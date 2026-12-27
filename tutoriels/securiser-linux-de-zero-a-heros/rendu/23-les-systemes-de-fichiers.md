@@ -46,7 +46,7 @@ Nous l'avons vu au chapitre précédent : tout le monde peut écrire dans `/tmp`
 root@srv-tilleuls:~# printf '#!/bin/sh\necho Le programme tourne en tant que $(whoami)\n' > /tmp/outil.sh
 root@srv-tilleuls:~# chmod +x /tmp/outil.sh
 root@srv-tilleuls:~# ls -l /tmp/outil.sh
--rwxr-xr-x 1 root root 57 Dec 23 16:01 /tmp/outil.sh
+-rwxr-xr-x 1 root root 57 Dec 23 16:00 /tmp/outil.sh
 root@srv-tilleuls:~# /tmp/outil.sh
 Le programme tourne en tant que root
 ```

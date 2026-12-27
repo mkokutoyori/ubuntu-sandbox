@@ -36,7 +36,7 @@ Deuxième question du curieux : *qui d'autre habite ici ?*
 
 {{step:ch01-appel}}
 
-`nmap` est un outil de cartographie. Avec `-sn`, il se contente de demander à chaque numéro de la rue, de `.0` à `.255` : « il y a quelqu'un ? » Cinq machines ont répondu, visiteur compris. En une douzaine de secondes, il connaît leur adresse, et il lui suffit de leur poser quelques questions pour savoir qui elles sont.
+`nmap` est un outil de cartographie. Avec `-sn`, il se contente de demander à chaque numéro de la rue, de `.0` à `.255` : « il y a quelqu'un ? » Cinq machines ont répondu, visiteur compris. En deux secondes, il connaît leur adresse, et il lui suffit de leur poser quelques questions pour savoir qui elles sont.
 
 Celle qui se termine par `.20`, par exemple. Il ouvre un navigateur, ou plus simplement :
 

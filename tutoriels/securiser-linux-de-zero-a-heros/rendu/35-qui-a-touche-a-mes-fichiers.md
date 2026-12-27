@@ -75,8 +75,8 @@ Number of entries:	3103
 ---------------------------------------------------
 root@srv-tilleuls:~# ls -l /var/lib/aide
 total 1760
--rw------- 1 root root 899063 Dec 23 17:28 aide.db
--rw------- 1 root root 899063 Dec 23 17:28 aide.db.new
+-rw------- 1 root root 899058 Dec 23 17:28 aide.db
+-rw------- 1 root root 899058 Dec 23 17:28 aide.db.new
 ```
 
 Plus de deux mille fichiers. `aide.db.new` est la base qu'il vient d'écrire, `aide.db` celle à laquelle on se comparera ; l'option `-y` a fait la copie.
@@ -273,7 +273,7 @@ root@srv-tilleuls:~# sed -i '/mises-a-jour/d' /etc/hosts
 root@srv-tilleuls:~# aide --update --config=/etc/aide/aide.conf > /dev/null
 root@srv-tilleuls:~# cp /var/lib/aide/aide.db.new /var/lib/aide/aide.db
 root@srv-tilleuls:~# sha256sum /var/lib/aide/aide.db
-12a2c945511df5d3663a4344f32b030b3346e6ca12fa7a3191fdc54f4a5174f9  /var/lib/aide/aide.db
+cb9f346148286aeec02f9ce0a8c09e0038b2b0dc3032f1574c9f761ed4d83b8f  /var/lib/aide/aide.db
 ```
 
 ### Et si l'on trafique la base ?
@@ -283,17 +283,17 @@ C'est la première idée d'un intrus sérieux : devenir `root`, installer ses ou
 Pas besoin de déplacer toute la base : son empreinte suffit. Camille la note dans le coffre, en passant par le bastion :
 
 ```console
-root@pc-admin:~# oathtool --totp -b 5PPWIM3OT6PZJU7P27KKQE7W3M
-154460
+root@pc-admin:~# oathtool --totp -b W4WUL4HRIEMT3IYX57S77E6BIY
+247866
 ```
 
 ```console
-user@portable-camille:~$ ssh sauvegarde 'echo "12a2c945511df5d3663a4344f32b030b3346e6ca12fa7a3191fdc54f4a5174f9  /var/lib/aide/aide.db" > empreinte-aide.txt; cat empreinte-aide.txt'
+user@portable-camille:~$ ssh sauvegarde 'echo "cb9f346148286aeec02f9ce0a8c09e0038b2b0dc3032f1574c9f761ed4d83b8f  /var/lib/aide/aide.db" > empreinte-aide.txt; cat empreinte-aide.txt'
 Clinique veterinaire des Tilleuls : acces reserve au personnel.
 Toute connexion est journalisee. Un acces non autorise est un delit
 (article 323-1 du Code penal).
 (camille@10.8.0.1) Verification code:
-12a2c945511df5d3663a4344f32b030b3346e6ca12fa7a3191fdc54f4a5174f9  /var/lib/aide/aide.db
+cb9f346148286aeec02f9ce0a8c09e0038b2b0dc3032f1574c9f761ed4d83b8f  /var/lib/aide/aide.db
 ```
 
 Le code est demandé par le bastion, comme au chapitre 32. Le jour du doute, on recalcule `sha256sum` sur le serveur, et l'on compare avec la valeur du coffre. Si elles diffèrent sans que personne ait accepté de changement, ce n'est plus un rapport qu'il faut lire : c'est le chapitre 29.

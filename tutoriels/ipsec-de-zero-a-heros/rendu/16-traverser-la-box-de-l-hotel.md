@@ -190,11 +190,11 @@ authentication of '192.168.1.21' (myself) with pre-shared key
 establishing CHILD_SA moulins{1}
 authentication of '203.0.113.2' with pre-shared key successful
 IKE_SA moulins[1] established between 192.168.1.21[192.168.1.21]...203.0.113.2[203.0.113.2]
-scheduling reauthentication in 9810s
-maximum IKE_SA lifetime 10350s
+scheduling reauthentication in 10202s
+maximum IKE_SA lifetime 10742s
 installing new virtual IP 10.99.0.10
 selected proposal: ESP:AES_CBC_256/HMAC_SHA2_256_128/NO_EXT_SEQ
-CHILD_SA moulins{1} established with SPIs 9f586c99_i 9be5193a_o and TS 10.99.0.10/32 === 10.10.0.0/24
+CHILD_SA moulins{1} established with SPIs a0cc4a15_i cc6a42b5_o and TS 10.99.0.10/32 === 10.10.0.0/24
 connection 'moulins' established successfully
 ```
 
@@ -227,12 +227,12 @@ reading from file sans-natt.pcap, link-type EN10MB (Ethernet), snapshot length 2
 13:19:16.150169 IP 203.0.113.2.500 > 203.0.113.6.500: isakmp: parent_sa ikev2_init[R]
 13:19:16.150192 IP 203.0.113.6.500 > 203.0.113.2.500: isakmp: child_sa  ikev2_auth[I]
 13:19:16.150201 IP 203.0.113.2.500 > 203.0.113.6.500: isakmp: child_sa  ikev2_auth[R]
-13:19:36.150217 IP 203.0.113.6 > 203.0.113.2: ESP(spi=0x9be5193a,seq=0x1), length 136
-13:19:36.150226 IP 203.0.113.2 > 203.0.113.6: ESP(spi=0x9f586c99,seq=0x1), length 136
-13:19:37.150235 IP 203.0.113.6 > 203.0.113.2: ESP(spi=0x9be5193a,seq=0x2), length 136
-13:19:37.150245 IP 203.0.113.2 > 203.0.113.6: ESP(spi=0x9f586c99,seq=0x2), length 136
-13:19:38.150254 IP 203.0.113.6 > 203.0.113.2: ESP(spi=0x9be5193a,seq=0x3), length 136
-13:19:38.150263 IP 203.0.113.2 > 203.0.113.6: ESP(spi=0x9f586c99,seq=0x3), length 136
+13:19:36.150217 IP 203.0.113.6 > 203.0.113.2: ESP(spi=0xcc6a42b5,seq=0x1), length 136
+13:19:36.150226 IP 203.0.113.2 > 203.0.113.6: ESP(spi=0xa0cc4a15,seq=0x1), length 136
+13:19:37.150235 IP 203.0.113.6 > 203.0.113.2: ESP(spi=0xcc6a42b5,seq=0x2), length 136
+13:19:37.150245 IP 203.0.113.2 > 203.0.113.6: ESP(spi=0xa0cc4a15,seq=0x2), length 136
+13:19:38.150253 IP 203.0.113.6 > 203.0.113.2: ESP(spi=0xcc6a42b5,seq=0x3), length 136
+13:19:38.150263 IP 203.0.113.2 > 203.0.113.6: ESP(spi=0xa0cc4a15,seq=0x3), length 136
 [1]+  Done                    tcpdump -i eth0 -n -w sans-natt.pcap host 203.0.113.6
 ```
 
@@ -242,7 +242,7 @@ Vu du portable de Yannick, cela donne :
 
 ```console
 root@nomade-lnx:~# ipsec statusall | grep bytes_i
-  moulins{1}:  AES_CBC_256/HMAC_SHA2_256_128, 0 bytes_i, 252 bytes_o (3 pkts, 40s ago), rekeying in 46 minutes
+  moulins{1}:  AES_CBC_256/HMAC_SHA2_256_128, 0 bytes_i, 252 bytes_o (3 pkts, 40s ago), rekeying in 47 minutes
 ```
 
 `0 bytes_i`, `252 bytes_o` : trois paquets sortis, aucun rentré. Et dans le carnet de la box :
@@ -313,11 +313,11 @@ authentication of '192.168.1.21' (myself) with pre-shared key
 establishing CHILD_SA moulins{2}
 authentication of '203.0.113.2' with pre-shared key successful
 IKE_SA moulins[2] established between 192.168.1.21[192.168.1.21]...203.0.113.2[203.0.113.2]
-scheduling reauthentication in 10146s
-maximum IKE_SA lifetime 10686s
+scheduling reauthentication in 10015s
+maximum IKE_SA lifetime 10555s
 installing new virtual IP 10.99.0.10
 selected proposal: ESP:AES_CBC_256/HMAC_SHA2_256_128/NO_EXT_SEQ
-CHILD_SA moulins{2} established with SPIs 37982288_i 92b61bfa_o and TS 10.99.0.10/32 === 10.10.0.0/24
+CHILD_SA moulins{2} established with SPIs 495cf7bf_i 0c11bf90_o and TS 10.99.0.10/32 === 10.10.0.0/24
 connection 'moulins' established successfully
 root@nomade-lnx:~# ping -c 3 10.10.0.20
 PING 10.10.0.20 (10.10.0.20) 56(84) bytes of data.
@@ -343,12 +343,12 @@ reading from file avec-natt.pcap, link-type EN10MB (Ethernet), snapshot length 2
 13:21:58.650353 IP 203.0.113.2.500 > 203.0.113.6.500: isakmp: parent_sa ikev2_init[R]
 13:21:58.650376 IP 203.0.113.6.4500 > 203.0.113.2.4500: NONESP-encap: isakmp: child_sa  ikev2_auth[I]
 13:21:58.650385 IP 203.0.113.2.4500 > 203.0.113.6.4500: NONESP-encap: isakmp: child_sa  ikev2_auth[R]
-13:21:58.650399 IP 203.0.113.6.4500 > 203.0.113.2.4500: UDP-encap: ESP(spi=0x92b61bfa,seq=0x1), length 136
-13:21:58.650409 IP 203.0.113.2.4500 > 203.0.113.6.4500: UDP-encap: ESP(spi=0x37982288,seq=0x1), length 136
-13:21:59.650421 IP 203.0.113.6.4500 > 203.0.113.2.4500: UDP-encap: ESP(spi=0x92b61bfa,seq=0x2), length 136
-13:21:59.650431 IP 203.0.113.2.4500 > 203.0.113.6.4500: UDP-encap: ESP(spi=0x37982288,seq=0x2), length 136
-13:22:00.650443 IP 203.0.113.6.4500 > 203.0.113.2.4500: UDP-encap: ESP(spi=0x92b61bfa,seq=0x3), length 136
-13:22:00.650453 IP 203.0.113.2.4500 > 203.0.113.6.4500: UDP-encap: ESP(spi=0x37982288,seq=0x3), length 136
+13:21:58.650399 IP 203.0.113.6.4500 > 203.0.113.2.4500: UDP-encap: ESP(spi=0x0c11bf90,seq=0x1), length 136
+13:21:58.650409 IP 203.0.113.2.4500 > 203.0.113.6.4500: UDP-encap: ESP(spi=0x495cf7bf,seq=0x1), length 136
+13:21:59.650421 IP 203.0.113.6.4500 > 203.0.113.2.4500: UDP-encap: ESP(spi=0x0c11bf90,seq=0x2), length 136
+13:21:59.650431 IP 203.0.113.2.4500 > 203.0.113.6.4500: UDP-encap: ESP(spi=0x495cf7bf,seq=0x2), length 136
+13:22:00.650443 IP 203.0.113.6.4500 > 203.0.113.2.4500: UDP-encap: ESP(spi=0x0c11bf90,seq=0x3), length 136
+13:22:00.650453 IP 203.0.113.2.4500 > 203.0.113.6.4500: UDP-encap: ESP(spi=0x495cf7bf,seq=0x3), length 136
 13:22:20.650484 IP 203.0.113.6.4500 > 203.0.113.2.4500: isakmp-nat-keep-alive
 [1]+  Done                    tcpdump -i eth0 -n -w avec-natt.pcap host 203.0.113.6
 ```
@@ -456,11 +456,11 @@ authentication of '192.168.1.21' (myself) with pre-shared key
 establishing CHILD_SA moulins{1}
 authentication of '203.0.113.2' with pre-shared key successful
 IKE_SA moulins[1] established between 192.168.1.21[192.168.1.21]...203.0.113.2[203.0.113.2]
-scheduling reauthentication in 10150s
-maximum IKE_SA lifetime 10690s
+scheduling reauthentication in 9969s
+maximum IKE_SA lifetime 10509s
 installing new virtual IP 10.99.0.10
 selected proposal: ESP:AES_CBC_256/HMAC_SHA2_256_128/NO_EXT_SEQ
-CHILD_SA moulins{1} established with SPIs c54ce637_i 064c6776_o and TS 10.99.0.10/32 === 10.10.0.0/24
+CHILD_SA moulins{1} established with SPIs d7634e7e_i ae5687e3_o and TS 10.99.0.10/32 === 10.10.0.0/24
 connection 'moulins' established successfully
 ```
 
@@ -515,11 +515,11 @@ authentication of '192.168.1.21' (myself) with pre-shared key
 establishing CHILD_SA moulins{1}
 authentication of '203.0.113.2' with pre-shared key successful
 IKE_SA moulins[1] established between 192.168.1.21[192.168.1.21]...203.0.113.2[203.0.113.2]
-scheduling reauthentication in 9778s
-maximum IKE_SA lifetime 10318s
+scheduling reauthentication in 9967s
+maximum IKE_SA lifetime 10507s
 installing new virtual IP 10.99.0.10
 selected proposal: ESP:AES_CBC_256/HMAC_SHA2_256_128/NO_EXT_SEQ
-CHILD_SA moulins{1} established with SPIs 85266bab_i e7a891dc_o and TS 10.99.0.10/32 === 10.10.0.0/24
+CHILD_SA moulins{1} established with SPIs 2cd1f992_i 5481cbbf_o and TS 10.99.0.10/32 === 10.10.0.0/24
 connection 'moulins' established successfully
 ```
 

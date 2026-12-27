@@ -272,14 +272,14 @@ root@ecoute:~# 8 packets captured
 0 packets dropped by kernel
 tcpdump -n -r gcm.pcap
 reading from file gcm.pcap, link-type EN10MB (Ethernet), snapshot length 262144
-08:49:32.958300 IP 203.0.113.2 > 203.0.113.10: ESP(spi=0x67149cae,seq=0x1), length 120
-08:49:32.958307 IP 203.0.113.10 > 203.0.113.2: ESP(spi=0x87a078e9,seq=0x1), length 120
-08:49:32.958368 IP 203.0.113.2 > 203.0.113.10: ESP(spi=0x67149cae,seq=0x2), length 1436
-08:49:32.958439 IP 203.0.113.10 > 203.0.113.2: ESP(spi=0x87a078e9,seq=0x2), length 1436
-08:49:53.108583 IP 203.0.113.14 > 203.0.113.10: ESP(spi=0xcf000970,seq=0x1), length 136
-08:49:53.108591 IP 203.0.113.10 > 203.0.113.14: ESP(spi=0x6e52c112,seq=0x1), length 136
-08:49:53.108641 IP 203.0.113.14 > 203.0.113.10: ESP(spi=0xcf000970,seq=0x2), length 1448
-08:49:53.108711 IP 203.0.113.10 > 203.0.113.14: ESP(spi=0x6e52c112,seq=0x2), length 1448
+08:49:32.958300 IP 203.0.113.2 > 203.0.113.10: ESP(spi=0x62d4ef06,seq=0x1), length 120
+08:49:32.958307 IP 203.0.113.10 > 203.0.113.2: ESP(spi=0xc6cb1a16,seq=0x1), length 120
+08:49:32.958368 IP 203.0.113.2 > 203.0.113.10: ESP(spi=0x62d4ef06,seq=0x2), length 1436
+08:49:32.958439 IP 203.0.113.10 > 203.0.113.2: ESP(spi=0xc6cb1a16,seq=0x2), length 1436
+08:49:53.108583 IP 203.0.113.14 > 203.0.113.10: ESP(spi=0x8e1f5dfe,seq=0x1), length 136
+08:49:53.108591 IP 203.0.113.10 > 203.0.113.14: ESP(spi=0x3bb7f6ae,seq=0x1), length 136
+08:49:53.108641 IP 203.0.113.14 > 203.0.113.10: ESP(spi=0x8e1f5dfe,seq=0x2), length 1448
+08:49:53.108711 IP 203.0.113.10 > 203.0.113.14: ESP(spi=0x3bb7f6ae,seq=0x2), length 1448
 [1]+  Done                    tcpdump -i eth0 -n -w gcm.pcap esp
 ```
 
@@ -396,10 +396,10 @@ root@ecoute:~# 8 packets captured
 0 packets dropped by kernel
 tcpdump -n -r pesee.pcap | grep "14 >"
 reading from file pesee.pcap, link-type EN10MB (Ethernet), snapshot length 262144
-08:51:53.308890 IP 203.0.113.14 > 203.0.113.10: ESP(spi=0xe8b6813d,seq=0x1), length 116
-08:51:53.308946 IP 203.0.113.14 > 203.0.113.10: ESP(spi=0xe8b6813d,seq=0x2), length 1436
-08:52:53.459159 IP 203.0.113.14 > 203.0.113.10: ESP(spi=0xcf9981f4,seq=0x1), length 152
-08:52:53.459217 IP 203.0.113.14 > 203.0.113.10: ESP(spi=0xcf9981f4,seq=0x2), length 1464
+08:51:53.308890 IP 203.0.113.14 > 203.0.113.10: ESP(spi=0xbce52127,seq=0x1), length 116
+08:51:53.308946 IP 203.0.113.14 > 203.0.113.10: ESP(spi=0xbce52127,seq=0x2), length 1436
+08:52:53.459159 IP 203.0.113.14 > 203.0.113.10: ESP(spi=0x181ec583,seq=0x1), length 152
+08:52:53.459217 IP 203.0.113.14 > 203.0.113.10: ESP(spi=0x181ec583,seq=0x2), length 1464
 [1]+  Done                    tcpdump -i eth0 -n -w pesee.pcap esp
 ```
 

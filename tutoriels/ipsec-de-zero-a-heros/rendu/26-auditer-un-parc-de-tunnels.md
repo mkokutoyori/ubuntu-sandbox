@@ -185,10 +185,10 @@ Remarquez surtout ce que le script ne fait pas : aucun `configure`, aucun `set`.
 root@srv-erp:~# export SSHPASS=Tamis-Fin-7719-Bluteau
 root@srv-erp:~# /root/collecte.sh
   157 ancelin.txt
-   71 brezac.txt
+   70 brezac.txt
   214 kermaric.txt
   285 treval.txt
-  727 total
+  726 total
 ```
 
 ::: warning
@@ -200,10 +200,10 @@ Trois reproches que vous pourriez me faire, et vous auriez raison. Le script se 
 ```console
 root@srv-erp:~# cd /root/audit/*/
 root@srv-erp:~/audit/2026-12-28# cat empreintes.sha256
-86934292be28f8fc6828956fdc0e22273556b5fb7046892ec52140dc6ddd99d4  ancelin.txt
-c9d43d73128a54baa84cbcd1cff52b5cffcf71eacd0cf146844762e9be46c32a  brezac.txt
-5c1fb6bcd5295e750ff52d7774f85410d776852da824a155d1791f84faf0c7b6  kermaric.txt
-95f5a873a289eb5c4c13332b9afa399614555b7b0512637dd5ac1aeab201e5e5  treval.txt
+48e30c76f0ecab03feee09c3b5303e470681f25f23e80493aed072baea602389  ancelin.txt
+21c1163a6bde28d72eea6b1466bfb1042e5b304265e3cdcc419be3e0826443e1  brezac.txt
+c48cc7fc2078a444bbf7bfd1c3229a3f1ef16046404b99c281bc842014af2261  kermaric.txt
+2deda3e4f6cb80aaa6d4cc0ee80d88a80ac57df9b27e4d6023a0bad15d5c438c  treval.txt
 root@srv-erp:~/audit/2026-12-28# sha256sum -c empreintes.sha256
 ancelin.txt: OK
 brezac.txt: OK
@@ -413,7 +413,7 @@ Est-ce un écart ? Cela dépend de votre critère, et c'est bien pour cela qu'on
 root@srv-erp:~/audit/2026-12-28# for f in kermaric ancelin treval brezac; do echo "== $f"; grep -A 2 -E 'show clock|display clock|system status|: date' $f.txt | grep -E '[0-9]:[0-9]'; grep -h 'System time' $f.txt; done
 == kermaric
 ### 2026-12-28 15:36:52 kermaric : show clock
-*15:36:52.925 UTC Mon Dec 28 2026
+*15:36:52.975 UTC Mon Dec 28 2026
 == ancelin
 ### 2026-12-28 15:36:53 ancelin : display clock
 2026-12-28 15:36:53

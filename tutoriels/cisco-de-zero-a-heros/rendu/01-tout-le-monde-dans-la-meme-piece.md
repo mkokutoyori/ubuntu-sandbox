@@ -59,10 +59,10 @@ MAC Address: 02:00:00:00:00:80 (Unknown)
 Nmap scan report for pc-visiteur (192.168.1.50)
 Host is up.
 
-Nmap done: 256 IP addresses (5 hosts up) scanned in 12.80 seconds
+Nmap done: 256 IP addresses (5 hosts up) scanned in 2.00 seconds
 ```
 
-`nmap` est un outil de cartographie. Avec `-sn`, il se contente de demander à chaque numéro de la rue, de `.0` à `.255` : « il y a quelqu'un ? » Cinq machines ont répondu, visiteur compris. En une douzaine de secondes, il connaît leur adresse, et il lui suffit de leur poser quelques questions pour savoir qui elles sont.
+`nmap` est un outil de cartographie. Avec `-sn`, il se contente de demander à chaque numéro de la rue, de `.0` à `.255` : « il y a quelqu'un ? » Cinq machines ont répondu, visiteur compris. En deux secondes, il connaît leur adresse, et il lui suffit de leur poser quelques questions pour savoir qui elles sont.
 
 Celle qui se termine par `.20`, par exemple. Il ouvre un navigateur, ou plus simplement :
 
@@ -88,7 +88,7 @@ PORT   STATE SERVICE
 80/tcp open  http
 MAC Address: 02:00:00:00:00:88 (Unknown)
 
-Nmap done: 1 IP address (1 host up) scanned in 0.05 seconds
+Nmap done: 1 IP address (1 host up) scanned in 0.00 seconds
 ```
 
 Une machine offre ses services derrière des **ports**, des portes numérotées. `nmap -F` toque aux cent plus courantes. Le serveur en a deux ouvertes : le site web (80), et l'administration à distance (22, SSH). Cette seconde porte est protégée par un mot de passe, soit. Mais elle est là, et le visiteur a tout son dimanche pour essayer des mots de passe.
@@ -190,7 +190,7 @@ PORT    STATE SERVICE
 445/tcp open  microsoft-ds
 MAC Address: 02:00:00:00:00:80 (Unknown)
 
-Nmap done: 1 IP address (1 host up) scanned in 0.05 seconds
+Nmap done: 1 IP address (1 host up) scanned in 1.80 seconds
 ```
 
 Quatre portes. `445` et `139` sont le partage de fichiers de Windows, `135` son standard téléphonique interne, et `22` une administration à distance. Aucune n'est une faute en soi : c'est ce que montre un Windows ordinaire à ses voisins. La faute, c'est que le visiteur de la galerie soit l'un de ces voisins.
