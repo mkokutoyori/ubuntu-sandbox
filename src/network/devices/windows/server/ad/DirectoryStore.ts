@@ -2253,6 +2253,7 @@ export class DirectoryStore {
       servicePrincipalNames: entry.attributes.get('serviceprincipalname') ?? [],
       sam: firstOf(entry.attributes.get('samaccountname')),
       sid: firstOf(entry.attributes.get('objectsid')),
+      creatorSid: firstOf(entry.attributes.get('ms-ds-creatorsid')) || undefined,
       guid: firstOf(entry.attributes.get('objectguid')),
       lastLogonDate: fileTimeInstant(firstOf(entry.attributes.get('lastlogontimestamp'))),
     };

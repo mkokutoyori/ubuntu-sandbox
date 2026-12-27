@@ -193,7 +193,7 @@ describe('joining computers', () => {
     expect(client.add(`CN=PC1,CN=Computers,${ROOT}`, computer('PC1')).ok).toBe(true);
     const [code, text] = answer(client.add(`CN=PC2,CN=Computers,${ROOT}`, computer('PC2')));
     expect([code, text.slice(0, 54)]).toEqual([53, '0000216D: Your computer could not be joined to the dom']);
-    const creator = await run(l.sh, "(Get-ADComputer PC1 -Properties 'mS-DS-CreatorSID').'mS-DS-CreatorSID'");
+    const creator = await run(l.sh, "(Get-ADComputer PC1 -Properties 'mS-DS-CreatorSID').'mS-DS-CreatorSID'.Value");
     expect(creator).toMatch(/^S-1-5-21-/);
     expect(creator).toBe(await run(l.sh, '(Get-ADUser alice).SID.Value'));
   });
@@ -211,8 +211,9 @@ describe('joining computers', () => {
 
 it('a remote cmdlet shows the Win32 text of the refusal', async () => {
   const l = await lab();
-  await run(l.shMember, 'Install-WindowsFeature -Name RSAT-AD-PowerShell');
-  const out = await run(l.shMember, 'Set-ADUser -Identity bob -Description "x" -Server "192.168.60.10" -AuthType Basic -Credential "alice:P@ssw0rd"');
+  await run(l.shMember, 'Install-WindowsFeature -Name AD-Domain-Services');
+  await run(l.shMember, `Install-ADDSForest -DomainName "autre.local" -Force ${DSRM}`);
+  const out = await run(l.shMember, 'Set-ADAccountControl -Identity bob -PasswordNeverExpires $true -Server "192.168.60.10" -AuthType Basic -Credential "alice:P@ssw0rd"');
   expect(out).toContain('Insufficient access rights to perform the operation.');
   expect(out).not.toContain('00002098');
 });

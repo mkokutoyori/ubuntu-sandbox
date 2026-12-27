@@ -346,7 +346,7 @@ export interface AdGroupInfo {
   properties: Record<string, string>; members: string[];
 }
 export interface AdComputerInfo {
-  sid?: string; guid?: string;
+  sid?: string; guid?: string; creatorSid?: string;
   lastLogonDate?: Date | null;
   name: string; dn: string; enabled: boolean; servicePrincipalNames: string[];
   sam?: string;
