@@ -217,7 +217,7 @@ root@srv-sauvegarde:~# smbclient //192.168.20.10/Compta -U 'marie%Trois-cafes-sa
   Archives                            D        0  Mon Dec 21 11:43:54 2026
   clients.csv                         A       94  Mon Dec 21 08:10:00 2026
 
-		26214400 blocks of size 4096. 26163412 blocks available
+		26214400 blocks of size 4096. 26163410 blocks available
 ```
 
 Tout va bien. Un peu plus tard, pourtant, le technicien se plaint : quand il branche une clé USB sur le serveur, Windows ne lui propose plus rien. C'était le travail de `ShellHWDetection`. Vous pourriez lui répondre qu'on ne branche pas de clé USB sur un serveur. Vous pouvez aussi montrer que vous avez pris une photo :

@@ -270,7 +270,7 @@ root@srv-sauvegarde:~# smbclient //192.168.20.10/Compta -U 'marie%Trois-cafes-sa
   Archives                            D        0  Mon Dec 21 11:43:54 2026
   clients.csv                         A       94  Mon Dec 21 08:10:00 2026
 
-		26214400 blocks of size 4096. 26163402 blocks available
+		26214400 blocks of size 4096. 26163401 blocks available
 ```
 
 Le poste de la comptabilité a-t-il lui aussi son antivirus à jour ?

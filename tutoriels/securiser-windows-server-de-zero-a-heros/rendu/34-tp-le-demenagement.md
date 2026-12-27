@@ -162,7 +162,7 @@ WARNING: ACTIONS REQUIRED:
     1. Save this numerical recovery password in a secure location away from
     your computer:
 
-    058278-050974-024816-162712-157476-056485-434500-522984
+    481800-599863-392568-160930-655633-042031-075328-648692
 
     To prevent data loss, save this password immediately. This password helps
     ensure that you can unlock the encrypted volume.
@@ -170,8 +170,8 @@ PS C:\Users\Administrator> Remove-BitLockerKeyProtector D: -KeyProtectorId $anci
 PS C:\Users\Administrator> Remove-Item C:\Compta\cles-disque.txt
 PS C:\Users\Administrator> $nouvelle = (Get-BitLockerVolume D:).KeyProtector | Where-Object KeyProtectorType -eq 'RecoveryPassword'
 PS C:\Users\Administrator> $nouvelle | Format-List KeyProtectorId,RecoveryPassword
-KeyProtectorId   : {98223B1C-4D89-4382-B134-E83F1541C28E}
-RecoveryPassword : 058278-050974-024816-162712-157476-056485-434500-522984
+KeyProtectorId   : {B9441CAE-A40D-4FF1-919E-C4DB24C69435}
+RecoveryPassword : 481800-599863-392568-160930-655633-042031-075328-648692
 ```
 
 On ajoute la nouvelle **avant** de retirer l'ancienne : le disque n'est jamais sans secours. Le disque n'a pas besoin d'être chiffré à nouveau, d'ailleurs. On a changé la clé du coffre-fort où dort la vraie clé, pas la vraie clé.
@@ -203,13 +203,13 @@ PS C:\Users\Administrator> (Get-NetFirewallRule -Name Arpege-Web | Get-NetFirewa
 80
 443
 PS C:\Users\Administrator> (Get-WebBinding -Name Agenda -Protocol https).certificateHash
-F64A2CB29DA6F4B685740515502A70FAA6542D83
+7908DDDD4984C5DFFEF73A205F9DAF29E632008E
 PS C:\Users\Administrator> Get-ChildItem Cert:\LocalMachine\My | Format-Table Subject,NotAfter,Thumbprint
 Subject                  NotAfter              Thumbprint
 -------                  --------              ----------
 CN=SRV-ARPEGE            12/21/2027 9:59:44 AM C759F847B67582053A54549420EEC74157951BEE
-CN=srv-arpege.arpege.lan 1/13/2028 8:40:14 AM  1DD56A1BF35018B1DFB8B3197FB63264F87FB81D
-CN=agenda                1/13/2028 8:40:16 AM  F64A2CB29DA6F4B685740515502A70FAA6542D83
+CN=srv-arpege.arpege.lan 1/13/2028 8:40:14 AM  EE1F16657BA765F6EBAFA647CA872C0E2BD3BD52
+CN=agenda                1/13/2028 8:40:16 AM  7908DDDD4984C5DFFEF73A205F9DAF29E632008E
 ```
 
 Tout y est. Une liaison `http` revenue sur le port 80, et le pare-feu rouvert pour elle. Une liaison `https` qui sert l'empreinte du certificat `CN=agenda`, fabriqué pendant le week-end. Et notre bon certificat, `CN=srv-arpege.arpege.lan`, toujours dans le magasin, que plus personne n'utilise.
@@ -232,7 +232,7 @@ PS C:\Users\Administrator> Get-ChildItem Cert:\LocalMachine\My | Format-Table Su
 Subject                  NotAfter              Thumbprint
 -------                  --------              ----------
 CN=SRV-ARPEGE            12/21/2027 9:59:44 AM C759F847B67582053A54549420EEC74157951BEE
-CN=srv-arpege.arpege.lan 1/13/2028 8:40:14 AM  1DD56A1BF35018B1DFB8B3197FB63264F87FB81D
+CN=srv-arpege.arpege.lan 1/13/2028 8:40:14 AM  EE1F16657BA765F6EBAFA647CA872C0E2BD3BD52
 ```
 
 Une liaison, un certificat pour le site, un autre pour l'administration à distance du chapitre 14. Un magasin de certificats bien tenu se lit d'un coup d'œil.
@@ -252,7 +252,7 @@ WARNING: ACTIONS REQUIRED:
     1. Save this numerical recovery password in a secure location away from
     your computer:
 
-    238073-521235-656876-068222-319891-304700-312279-657778
+    667447-216205-715407-396616-286528-627803-151866-141922
 
     To prevent data loss, save this password immediately. This password helps
     ensure that you can unlock the encrypted volume.

@@ -140,7 +140,7 @@ WARNING: ACTIONS REQUIRED:
     1. Save this numerical recovery password in a secure location away from
     your computer:
 
-    009086-119713-488543-586927-665720-664609-579414-137093
+    337205-399916-631554-380072-436513-601711-092521-416845
 
     To prevent data loss, save this password immediately. This password helps
     ensure that you can unlock the encrypted volume.
@@ -281,7 +281,7 @@ WARNING: ACTIONS REQUIRED:
     1. Save this numerical recovery password in a secure location away from
     your computer:
 
-    279169-704154-049280-462165-520190-304403-132198-168883
+    509080-062645-450681-432476-515273-270864-576928-670769
 
     To prevent data loss, save this password immediately. This password helps
     ensure that you can unlock the encrypted volume.

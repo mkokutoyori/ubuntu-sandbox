@@ -118,6 +118,7 @@ R-ARPEGE(config-ext-nacl)#end
 R-ARPEGE#write memory
 Building configuration...
 [OK]
+*Jan 12 07:19:46.945: %SEC-6-IPACCESSLOGP: list DEPUIS-SERVEURS denied udp 192.168.20.10(5353) -> 224.0.0.251(5353), 1 packet
 R-ARPEGE#show access-lists | include 192.168.20.30
     80 permit ip 192.168.10.0 0.0.0.255 host 192.168.20.30
     35 permit ip host 192.168.20.30 192.168.10.0 0.0.0.255
@@ -315,8 +316,8 @@ Entrer dans un domaine n'est pas anodin. Regardez les administrateurs du poste d
 PS C:\Users\Administrator> Get-LocalGroupMember Administrators
 ObjectClass Name                    PrincipalSource SID
 ----------- ----                    --------------- ---
-User        PC-COMPTA\Administrator Local           S-1-5-21-3623811015-3361044348-30300820-500
-Group       ARPEGE\Domain Admins    ActiveDirectory S-1-5-21-1411912960-1429560419-4068575458-512
+User        PC-COMPTA\Administrator Local           BinaryLength=28; AccountDomainSid=BinaryLength=24; Value=S-1-5-21-3623811015-3361044348-30300820; Value=S-1-5-21-3623811015-3361044348-30300820-500
+Group       ARPEGE\Domain Admins    ActiveDirectory BinaryLength=28; AccountDomainSid=BinaryLength=24; Value=S-1-5-21-1411912960-1429560419-4068575458; Value=S-1-5-21-1411912960-1429560419-4068575458-512
 ```
 
 Un nouveau membre est apparu : `ARPEGE\Domain Admins`. Quiconque est dans ce groupe est administrateur de **toutes** les machines du domaine. C'est pratique : un seul compte pour tout administrer. C'est dangereux pour exactement la même raison.

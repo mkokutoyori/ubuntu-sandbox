@@ -114,7 +114,7 @@ root@srv-sauvegarde:~# smbclient //192.168.20.10/Compta -U 'marie%Trois-cafes-sa
   Archives                            D        0  Mon Dec 21 11:43:54 2026
   clients.csv                         A       94  Mon Dec 21 08:10:00 2026
 
-		26214400 blocks of size 4096. 26163420 blocks available
+		26214400 blocks of size 4096. 26163418 blocks available
 ```
 
 Le serveur Linux n'a pas d'antivirus et n'a pas sourcillé. Mais le fichier n'est pas dans le partage. Qu'en dit Defender ?

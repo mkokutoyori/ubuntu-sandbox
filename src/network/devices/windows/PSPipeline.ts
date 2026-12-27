@@ -631,6 +631,7 @@ function renderObjectShort(value: unknown): string {
   const registered = registeredDisplay(value);
   if (registered !== null) return registered;
   if (isSecureStringValue(value)) return SECURE_STRING_TYPE_NAME;
+  if (Object.prototype.hasOwnProperty.call(value, 'toString')) return String(value);
   if (typeof value === 'object' && !(value instanceof Date)) {
     const entries = Object.entries(value as Record<string, unknown>);
     if (entries.length === 0) return '';

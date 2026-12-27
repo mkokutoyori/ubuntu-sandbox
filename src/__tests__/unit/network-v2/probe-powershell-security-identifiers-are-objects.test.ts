@@ -62,4 +62,14 @@ describe('a security identifier in PowerShell', () => {
     expect(await run('(Get-LocalUser -SID (Get-LocalUser Administrator).SID).Name')).toBe('Administrator');
     expect(await run('Get-LocalGroup | Where-Object SID -eq "S-1-5-32-555" | Select-Object -ExpandProperty Name')).toBe('Remote Desktop Users');
   });
+
+  it('is its text in a table, a list, a CSV line and a joined array', async () => {
+    const text = 'S-1-5-32-544';
+    const group = 'Get-LocalGroup Administrators';
+    expect((await run(`${group} | Select-Object Name, SID | Format-Table`)).split('\n').pop()?.trim()).toBe(`Administrators ${text}`);
+    expect(await run(`${group} | Format-List Name, SID`)).toMatch(new RegExp(`^SID\\s+: ${text}$`, 'm'));
+    expect(await run(`${group} | Select-Object SID | ConvertTo-Csv`)).toContain(`"${text}"`);
+    expect(await run(`@((${group}).SID) -join ','`)).toBe(text);
+    expect(await run('Get-LocalGroupMember Administrators')).toMatch(/Local\s+S-1-5-21-\d+-\d+-\d+-500$/m);
+  });
 });

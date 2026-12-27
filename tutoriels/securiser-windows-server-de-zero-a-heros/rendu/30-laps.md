@@ -55,15 +55,15 @@ La fiche d'un ordinateur n'a pas de case « mot de passe LAPS ». Il faut en ajo
 PS C:\Users\Administrator> Get-Command -Module LAPS
 CommandType     Name                                               Version    Source
 -----------     ----                                               -------    ------
-Cmdlet          Find-LapsADExtendedRights                          5.1.0      LAPS
-Cmdlet          Get-LapsADPassword                                 5.1.0      LAPS
-Cmdlet          Invoke-LapsPolicyProcessing                        5.1.0      LAPS
-Cmdlet          Reset-LapsPassword                                 5.1.0      LAPS
-Cmdlet          Set-LapsADComputerSelfPermission                   5.1.0      LAPS
-Cmdlet          Set-LapsADPasswordExpirationTime                   5.1.0      LAPS
-Cmdlet          Set-LapsADReadPasswordPermission                   5.1.0      LAPS
-Cmdlet          Set-LapsADResetPasswordPermission                  5.1.0      LAPS
-Cmdlet          Update-LapsADSchema                                5.1.0      LAPS
+Cmdlet          Find-LapsADExtendedRights                                     LAPS
+Cmdlet          Get-LapsADPassword                                            LAPS
+Cmdlet          Invoke-LapsPolicyProcessing                                   LAPS
+Cmdlet          Reset-LapsPassword                                            LAPS
+Cmdlet          Set-LapsADComputerSelfPermission                              LAPS
+Cmdlet          Set-LapsADPasswordExpirationTime                              LAPS
+Cmdlet          Set-LapsADReadPasswordPermission                              LAPS
+Cmdlet          Set-LapsADResetPasswordPermission                             LAPS
+Cmdlet          Update-LapsADSchema                                           LAPS
 PS C:\Users\Administrator> Update-LapsADSchema -Confirm:$false -Verbose
 VERBOSE: The 'ms-LAPS-PasswordExpirationTime' schema attribute needs to be added to the AD schema.
 VERBOSE: The 'ms-LAPS-Password' schema attribute needs to be added to the AD schema.
@@ -203,9 +203,9 @@ PS C:\Users\depannage> Get-LapsADPassword PC-COMPTA -AsPlainText
 ComputerName        : PC-COMPTA
 DistinguishedName   : CN=PC-COMPTA,OU=Postes,OU=Cabinet,DC=arpege,DC=lan
 Account             : Administrator
-Password            : yV.GeBXwOoZweT-4qA(+
-PasswordUpdateTime  : 1/12/2027 7:19:56 AM
-ExpirationTimestamp : 2/11/2027 7:19:56 AM
+Password            : {;lFvBDhvGpItX)qJA4x
+PasswordUpdateTime  : 1/12/2027 7:19:54 AM
+ExpirationTimestamp : 2/11/2027 7:19:54 AM
 Source              : EncryptedPassword
 DecryptionStatus    : Success
 AuthorizedDecryptor : ARPEGE\GG-Support
@@ -267,11 +267,11 @@ PS C:\Users\Administrator> Invoke-LapsPolicyProcessing
 PS C:\Users\Administrator> Get-WinEvent -LogName 'Microsoft-Windows-LAPS/Operational' -MaxEvents 5 | Format-Table Id,TimeCreated
    Id TimeCreated
    -- -----------
-10004 1/12/2027 7:19:56 AM
-10020 1/12/2027 7:19:56 AM
-10018 1/12/2027 7:19:56 AM
-10021 1/12/2027 7:19:56 AM
-10003 1/12/2027 7:19:56 AM
+10004 1/12/2027 7:19:54 AM
+10020 1/12/2027 7:19:54 AM
+10018 1/12/2027 7:19:54 AM
+10021 1/12/2027 7:19:54 AM
+10003 1/12/2027 7:19:54 AM
 ```
 
 Nouveau mot de passe, trente jours devant lui. Le papier du dépanneur ne vaut plus rien.
@@ -282,8 +282,8 @@ Et pour savoir si tout le parc est couvert, un tableau, **sans** aucun mot de pa
 PS C:\Users\Administrator> Get-ADComputer -Filter * -SearchBase 'OU=Postes,OU=Cabinet,DC=arpege,DC=lan' | ForEach-Object { Get-LapsADPassword $_.Name } | Format-Table ComputerName,PasswordUpdateTime,ExpirationTimestamp
 ComputerName PasswordUpdateTime   ExpirationTimestamp
 ------------ ------------------   -------------------
-PC-COMPTA    1/12/2027 7:19:56 AM 2/11/2027 7:19:56 AM
-PC-ADMIN     1/12/2027 7:19:56 AM 2/11/2027 7:19:56 AM
+PC-COMPTA    1/12/2027 7:19:54 AM 2/11/2027 7:19:54 AM
+PC-ADMIN     1/12/2027 7:19:54 AM 2/11/2027 7:19:54 AM
 ```
 
 Une ligne sans date, dans un tel tableau, serait un poste que LAPS n'a jamais visité, donc un poste qui ouvre peut-être encore avec `Arpege2020`.
