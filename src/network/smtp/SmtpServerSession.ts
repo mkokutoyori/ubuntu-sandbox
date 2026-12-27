@@ -2,9 +2,10 @@ import { simulationNowMs } from '@/network/core/SystemClock';
 
 import type { SmtpCommand, SmtpReply, SmtpSessionState, MailEnvelope, MimeMessage } from './types';
 import { reply, replyEnhanced, ENHANCED } from './replies';
-import { parseMailFromArgument, parseRcptToArgument, buildEnvelope, unstuffDotLines, splitHeadersAndBody } from './envelope';
+import { parseMailFromArgument, parseRcptToArgument, buildEnvelope, stuffDotLines, unstuffDotLines, splitHeadersAndBody } from './envelope';
 import { determineProtocolLabel, formatReceivedLine, type ReceivedHeader } from './trace';
-import { buildCapabilities, formatCapabilityLines, parseMailFromExtensionParams, hasNonAsciiBytes } from './extensions';
+import { GENERIC_DIALECT, type SmtpDialect, type SmtpSituation } from './dialect';
+import { buildCapabilities, parseMailFromExtensionParams, hasNonAsciiBytes } from './extensions';
 import {
   type AuthMechanism, toBase64, fromBase64, decodePlainResponse, generateCramMd5Challenge, decodeCramMd5Response, computeCramMd5Digest,
 } from './auth';
@@ -28,9 +29,12 @@ export interface SmtpServerConfig {
   readonly users?: ReadonlyMap<string, string>;
   readonly authenticate?: (username: string, password: string) => boolean;
   readonly submissionMode?: boolean;
+  readonly authEnabled?: boolean;
   readonly localDomains?: ReadonlySet<string>;
   readonly eventBus?: IEventBus;
   readonly policy?: SmtpServerPolicy;
+  readonly dialect?: SmtpDialect;
+  readonly heloRequired?: boolean;
 }
 
 export interface SmtpRecipientRequest {
@@ -46,6 +50,8 @@ export interface SmtpRecipientRequest {
 export interface SmtpServerPolicy {
   banner(): string;
   recipientRefusal(request: SmtpRecipientRequest): SmtpReply | null;
+  verification?(request: SmtpRecipientRequest): SmtpReply | null;
+  etrn?(domain: string): SmtpReply;
   receivedHeader(connectionId: string, facts: ReceivedHeader): string;
   accept(connectionId: string, message: SmtpDeliveredMessage): SmtpReply;
 }
@@ -60,6 +66,8 @@ export interface SmtpDeliveredMessage {
 }
 
 const CRLF = '\r\n';
+const MAIL_OPTIONS = /^(?:SIZE=\d+|BODY=(?:7BIT|8BITMIME)|AUTH=\S+|RET=(?:FULL|HDRS)|ENVID=\S+|SMTPUTF8)$/i;
+const RCPT_OPTIONS = /^(?:NOTIFY|ORCPT)=\S+$/i;
 const COMMANDS_BEFORE_TLS: ReadonlySet<string> = new Set(['HELO', 'EHLO', 'STARTTLS', 'NOOP', 'QUIT']);
 
 export class SmtpServerSession {
@@ -86,11 +94,20 @@ export class SmtpServerSession {
   authMechanism: AuthMechanism | null = null;
   lastDelivered: SmtpDeliveredMessage | null = null;
 
-  constructor(private readonly config: SmtpServerConfig, private readonly remoteIp: string = '0.0.0.0') {}
+  private readonly dialect: SmtpDialect;
+  private errors = 0;
+  private chunk: { readonly size: number; readonly last: boolean } | null = null;
+  private chunks = '';
+
+  constructor(private readonly config: SmtpServerConfig, private readonly remoteIp: string = '0.0.0.0') {
+    this.dialect = config.dialect ?? GENERIC_DIALECT;
+  }
+
+  private say(situation: SmtpSituation, detail?: string): SmtpReply { return this.dialect.reply(situation, this.config.hostname, detail); }
 
   greeting(): SmtpReply {
     if (this.config.policy) return reply(220, this.config.policy.banner());
-    return replyEnhanced(220, ENHANCED.SERVICE_READY, `${this.config.hostname} Ubuntu Sandbox SMTP server ready.`);
+    return this.say('greeting');
   }
 
   currentState(): SmtpSessionState {
@@ -100,10 +117,29 @@ export class SmtpServerSession {
   handle(cmd: SmtpCommand): readonly SmtpReply[] {
     this.config.eventBus?.publish({ topic: 'smtp.command.received', payload: { connectionId: this.connectionId, verb: cmd.verb } });
     const replies = this.dispatch(cmd);
-    this.lastCommand = cmd.verb.toUpperCase();
+    this.lastCommand = this.config.dialect === undefined || this.dialect.commands.has(cmd.verb) ? cmd.verb.toUpperCase() : 'UNKNOWN';
+    if (replies.length === 0) return replies;
     this.commandStats.record(cmd.verb, replies[0].code);
-    return replies;
+    return this.withinErrorLimit(replies);
   }
+
+  private withinErrorLimit(replies: readonly SmtpReply[]): readonly SmtpReply[] {
+    if (replies[0].code >= 400) this.errors++;
+    if (this.dialect.errorLimit === null || this.errors < this.dialect.errorLimit || this.result === 'closed') return replies;
+    this.result = 'closed';
+    this.limitReached = true;
+    return [...replies, this.say('too-many-errors')];
+  }
+
+  limitReached = false;
+
+  get acceptsBareLineFeed(): boolean { return this.dialect.acceptsBareLineFeed; }
+
+  badSyntax(): readonly SmtpReply[] { return this.withinErrorLimit([this.say('bad-syntax')]); }
+
+  lineTooLong(): SmtpReply { return this.say('line-too-long'); }
+
+  pipeliningRefused(): SmtpReply { return this.say('pipelining-refused'); }
 
   getRemoteIp(): string {
     return this.remoteIp;
@@ -116,49 +152,53 @@ export class SmtpServerSession {
   }
 
   private dispatch(cmd: SmtpCommand): readonly SmtpReply[] {
-    if (this.config.tlsRequired === true && !this.tlsActive && !COMMANDS_BEFORE_TLS.has(cmd.verb)) {
-      return [replyEnhanced(530, ENHANCED.SECURITY_POLICY, 'Must issue a STARTTLS command first')];
-    }
+    if (!this.dialect.commands.has(cmd.verb)) return [this.say('unknown-command', cmd.verb)];
+    if (this.config.tlsRequired === true && !this.tlsActive && !COMMANDS_BEFORE_TLS.has(cmd.verb)) return [this.say('tls-required')];
     switch (cmd.verb) {
       case 'HELO': return [this.handleHelo(cmd)];
       case 'EHLO': return [this.handleEhlo(cmd)];
       case 'MAIL': return [this.handleMail(cmd)];
       case 'RCPT': return [this.handleRcpt(cmd)];
       case 'DATA': return [this.handleData()];
+      case 'BDAT': return this.handleBdat(cmd);
       case 'RSET': return [this.handleRset()];
-      case 'NOOP': return [replyEnhanced(250, ENHANCED.OK, 'OK')];
-      case 'QUIT': {
+      case 'NOOP': return [this.say('noop')];
+      case 'QUIT':
         this.state = 'closed';
         this.result = 'closed';
-        return [replyEnhanced(221, ENHANCED.CLOSING, `${this.config.hostname} closing connection`)];
-      }
+        return [this.say('bye')];
       case 'VRFY': return [this.handleVrfy(cmd)];
       case 'EXPN': return [this.handleVrfy(cmd)];
+      case 'ETRN': return [this.handleEtrn(cmd)];
       case 'STARTTLS': return [this.handleStartTls(cmd)];
       case 'AUTH': return [this.handleAuth(cmd)];
-      case 'HELP': return [reply(214, 'Commands: HELO EHLO MAIL RCPT DATA RSET NOOP QUIT VRFY EXPN STARTTLS AUTH HELP')];
-      default: return [replyEnhanced(500, ENHANCED.SYNTAX_ERROR_COMMAND, `Command not recognized: '${cmd.verb}'`)];
+      default: return [this.say('help')];
     }
   }
 
   private handleHelo(cmd: SmtpCommand): SmtpReply {
-    if (!cmd.argument) return replyEnhanced(501, ENHANCED.SYNTAX_ERROR_ARGS, 'Syntax error in parameters.');
+    if (!cmd.argument) return this.say('helo-syntax');
     this.heloDomain = cmd.argument.trim();
     this.usedEhlo = false;
     this.resetTransaction();
     this.state = 'greeted';
-    return replyEnhanced(250, ENHANCED.OK, `${this.config.hostname} Hello ${this.heloDomain}`);
+    return this.dialect.helo(this.config.hostname, this.heloDomain);
   }
 
   private handleEhlo(cmd: SmtpCommand): SmtpReply {
-    if (!cmd.argument) return replyEnhanced(501, ENHANCED.SYNTAX_ERROR_ARGS, 'Syntax error in parameters.');
+    if (!cmd.argument) return this.say('ehlo-syntax');
     this.heloDomain = cmd.argument.trim();
     this.usedEhlo = true;
     this.resetTransaction();
     this.state = 'greeted';
-    const caps = this.currentCapabilities();
-    return reply(250, `${this.config.hostname} Hello ${this.heloDomain}`, ...formatCapabilityLines(caps));
+    const capabilities = this.currentCapabilities();
+    return this.dialect.ehlo(this.config.hostname, this.heloDomain, {
+      ...capabilities, authMechanisms: this.config.dialect === undefined || this.config.authEnabled === true ? capabilities.authMechanisms : [],
+      startTls: capabilities.startTls && this.offersTls(), vrfy: this.config.verifyEnabled,
+    });
   }
+
+  private offersTls(): boolean { return this.config.dialect === undefined || this.config.tlsSupported === true; }
 
   private currentCapabilities() {
     return buildCapabilities({
@@ -172,27 +212,29 @@ export class SmtpServerSession {
   }
 
   pipeliningNegotiated(): boolean {
-    return this.usedEhlo && (this.config.pipeliningEnabled ?? false);
+    return this.dialect.pipelinesAlways || (this.usedEhlo && (this.config.pipeliningEnabled ?? false));
   }
 
-  private rejectMail(argument: string | undefined, reason: string, code: number, enhancedCode: string, message: string): SmtpReply {
+  private rejectMail(argument: string | undefined, reason: string, situation: SmtpSituation, detail?: string): SmtpReply {
     this.config.eventBus?.publish({
       topic: 'smtp.mail.rejected', payload: { connectionId: this.connectionId, envelopeFrom: argument ?? '', reason },
     });
-    return replyEnhanced(code, enhancedCode, message);
+    return this.say(situation, detail);
   }
 
+  private get mustGreet(): boolean { return this.config.heloRequired ?? this.config.dialect === undefined; }
+
   private handleMail(cmd: SmtpCommand): SmtpReply {
-    if (this.state === 'connected') return this.rejectMail(cmd.argument, 'not-greeted', 503, ENHANCED.BAD_SEQUENCE, 'Send HELO/EHLO first.');
-    if (this.state !== 'greeted') return this.rejectMail(cmd.argument, 'transaction-in-progress', 503, ENHANCED.BAD_SEQUENCE, 'Mail transaction already in progress; send RSET first.');
-    if (this.config.submissionMode && !this.authActive) {
-      return this.rejectMail(cmd.argument, 'auth-required', 530, ENHANCED.AUTH_REQUIRED, 'Authentication required for mail submission.');
-    }
-    const from = parseMailFromArgument(cmd.argument);
-    if (from === null) return this.rejectMail(cmd.argument, 'syntax-error', 501, ENHANCED.SYNTAX_ERROR_ARGS, 'Syntax error in MAIL command.');
+    if (this.state === 'connected' && this.mustGreet) return this.rejectMail(cmd.argument, 'not-greeted', 'not-greeted');
+    if (this.state !== 'greeted' && this.state !== 'connected') return this.rejectMail(cmd.argument, 'transaction-in-progress', 'nested-mail');
+    if (this.config.submissionMode && !this.authActive) return this.rejectMail(cmd.argument, 'auth-required', 'auth-required');
+    const from = this.addressIn(cmd.argument, 'FROM', parseMailFromArgument);
+    if (typeof from !== 'string') return this.rejectMail(cmd.argument, 'syntax-error', from === null ? 'mail-syntax' : 'bad-sender');
+    const unsupported = this.unsupportedOption(cmd.argument, MAIL_OPTIONS);
+    if (unsupported !== null) return this.rejectMail(cmd.argument, 'syntax-error', 'unsupported-option', unsupported);
     const ext = parseMailFromExtensionParams(cmd.argument);
     if (ext.size !== undefined && this.config.maxMessageSize !== undefined && ext.size > this.config.maxMessageSize) {
-      return this.rejectMail(cmd.argument, 'size-exceeded', 552, ENHANCED.MESSAGE_TOO_LARGE, 'Message size exceeds fixed maximum message size.');
+      return this.rejectMail(cmd.argument, 'size-exceeded', 'message-too-large');
     }
     this.config.eventBus?.publish({ topic: 'smtp.mail.accepted', payload: { connectionId: this.connectionId, envelopeFrom: from } });
     this.envelopeFrom = from;
@@ -200,31 +242,87 @@ export class SmtpServerSession {
     this.envelopeSize = ext.size;
     this.envelopeBodyType = ext.bodyType;
     this.state = 'mail-set';
-    return replyEnhanced(250, ENHANCED.SENDER_OK, 'Sender ok');
+    return this.say('sender-ok');
   }
 
   private handleRcpt(cmd: SmtpCommand): SmtpReply {
-    if (this.state !== 'mail-set' && this.state !== 'rcpt-set') return replyEnhanced(503, ENHANCED.BAD_SEQUENCE, 'Need MAIL command first.');
-    const to = parseRcptToArgument(cmd.argument);
-    if (to === null) return replyEnhanced(501, ENHANCED.SYNTAX_ERROR_ARGS, 'Syntax error in RCPT command.');
+    if (this.state !== 'mail-set' && this.state !== 'rcpt-set') return this.say('need-mail');
+    const to = this.addressIn(cmd.argument, 'TO', parseRcptToArgument);
+    if (typeof to !== 'string') return this.say(to === null ? 'rcpt-syntax' : 'bad-recipient');
+    if (this.config.dialect !== undefined && to === '') return this.say('bad-recipient');
+    const unsupported = this.unsupportedOption(cmd.argument, RCPT_OPTIONS);
+    if (unsupported !== null) return this.say('unsupported-option', unsupported);
     if (this.config.localDomains && evaluateRcpt(to, this.config.localDomains, this.authActive) === 'deny-relay') {
-      return replyEnhanced(550, ENHANCED.RELAY_DENIED, 'Relaying denied.');
+      return this.say('relay-denied', to);
     }
-    const refusal = this.config.policy?.recipientRefusal({
-      connectionId: this.connectionId, clientIp: this.remoteIp, sender: this.envelopeFrom ?? '', recipient: to,
-      authenticated: this.authActive, protocol: this.usedEhlo ? 'ESMTP' : 'SMTP', helo: this.heloDomain ?? '',
-    });
+    const refusal = this.config.policy?.recipientRefusal(this.requestFor(to));
     if (refusal) return refusal;
     this.envelopeTo.push(to);
     this.envelopeToDsn.set(to, parseRcptDsnParams(cmd.argument));
     this.state = 'rcpt-set';
-    return replyEnhanced(250, ENHANCED.DEST_VALID, 'Recipient ok');
+    return this.say('recipient-ok');
   }
 
   private handleData(): SmtpReply {
-    if (this.state !== 'rcpt-set') return replyEnhanced(503, ENHANCED.BAD_SEQUENCE, 'Need RCPT (recipient) first.');
+    if (this.state !== 'rcpt-set') return this.say(this.state === 'mail-set' ? 'no-valid-recipient' : 'need-rcpt');
     this.state = 'data';
-    return replyEnhanced(354, ENHANCED.START_MAIL_INPUT, 'Start mail input; end with <CRLF>.<CRLF>');
+    return this.say('start-data');
+  }
+
+  private requestFor(recipient: string): SmtpRecipientRequest {
+    return {
+      connectionId: this.connectionId, clientIp: this.remoteIp, sender: this.envelopeFrom ?? '', recipient,
+      authenticated: this.authActive, protocol: this.usedEhlo ? 'ESMTP' : 'SMTP', helo: this.heloDomain ?? '',
+    };
+  }
+
+  private addressIn(argument: string | undefined, keyword: 'FROM' | 'TO', strict: (argument: string | undefined) => string | null): string | null | undefined {
+    if (!this.dialect.acceptsBareAddresses) return strict(argument);
+    const [, typed] = new RegExp(`^${keyword}:\\s*(<[^>]*>|\\S+)`, 'i').exec((argument ?? '').trim()) ?? [];
+    if (typed === undefined) return null;
+    const address = typed.replace(/^<(.*)>$/, '$1');
+    return /[<>\s]/.test(address) ? undefined : address;
+  }
+
+  private unsupportedOption(argument: string | undefined, known: RegExp): string | null {
+    if (this.config.dialect === undefined) return null;
+    const options = (argument ?? '').trim().replace(/^\w+:\s*(?:<[^>]*>|\S+)\s*/, '').split(/\s+/).filter((option) => option !== '');
+    return options.find((option) => !known.test(option)) ?? null;
+  }
+
+  private handleBdat(cmd: SmtpCommand): readonly SmtpReply[] {
+    const [, size, last] = /^(\d+)(?:\s+(LAST))?$/i.exec((cmd.argument ?? '').trim()) ?? [];
+    if (size === undefined) return [replyEnhanced(521, '5.5.4', 'Syntax: BDAT count [LAST]')];
+    this.chunk = { size: Number(size), last: last !== undefined };
+    return [];
+  }
+
+  get awaitedChunk(): number | null { return this.chunk?.size ?? null; }
+
+  handleChunk(text: string): SmtpReply {
+    const { size, last } = this.chunk!;
+    this.chunk = null;
+    const answer = this.acceptChunk(text, size, last);
+    this.commandStats.record('BDAT', answer.code);
+    return answer;
+  }
+
+  private acceptChunk(text: string, size: number, last: boolean): SmtpReply {
+    if (size === 0 && !last) return replyEnhanced(551, '5.7.1', 'Null BDAT request');
+    if (this.state !== 'rcpt-set') return this.say(this.state === 'mail-set' ? 'no-valid-recipient' : 'need-rcpt');
+    this.chunks += text;
+    if (!last) return replyEnhanced(250, '2.0.0', `Ok: ${size} bytes`);
+    const body = this.chunks.replace(/\r?\n/g, CRLF);
+    this.chunks = '';
+    this.state = 'data';
+    return this.handleDataBody(`${stuffDotLines(body)}${body.endsWith(CRLF) ? '' : CRLF}.${CRLF}`);
+  }
+
+  private handleEtrn(cmd: SmtpCommand): SmtpReply {
+    if (this.state === 'connected') return reply(503, 'Error: send HELO/EHLO first');
+    if (this.state !== 'greeted') return reply(503, 'Error: MAIL transaction in progress');
+    if (!cmd.argument || /\s/.test(cmd.argument.trim())) return reply(500, 'Syntax: ETRN domain');
+    return this.config.policy?.etrn?.(cmd.argument.trim()) ?? this.say('unknown-command', cmd.verb);
   }
 
   handleDataBody(rawBlob: string): SmtpReply {
@@ -235,7 +333,7 @@ export class SmtpServerSession {
   }
 
   private acceptDataBody(rawBlob: string): SmtpReply {
-    if (this.state !== 'data') return replyEnhanced(503, ENHANCED.BAD_SEQUENCE, 'DATA not expected.');
+    if (this.state !== 'data') return this.say('data-unexpected');
     const lines = rawBlob.split(CRLF);
     const termIdx = lines.indexOf('.');
     const bodyLines = termIdx === -1 ? lines : lines.slice(0, termIdx);
@@ -247,6 +345,12 @@ export class SmtpServerSession {
       this.resetTransaction();
       this.state = 'greeted';
       return replyEnhanced(554, ENHANCED.CONTENT_7BIT_VIOLATION, 'Transaction failed: message contains 8-bit data but 7BIT was declared.');
+    }
+
+    if (this.config.dialect !== undefined && this.config.maxMessageSize !== undefined && rawBlob.length > this.config.maxMessageSize) {
+      this.resetTransaction();
+      this.state = 'greeted';
+      return this.say('content-too-large');
     }
 
     let withSender = unstuffed;
@@ -286,20 +390,24 @@ export class SmtpServerSession {
   private handleRset(): SmtpReply {
     this.resetTransaction();
     this.state = this.heloDomain ? 'greeted' : 'connected';
-    return replyEnhanced(250, ENHANCED.OK, 'OK');
+    return this.say('reset');
   }
 
-  private handleVrfy(_cmd: SmtpCommand): SmtpReply {
-    if (!this.config.verifyEnabled) return replyEnhanced(502, ENHANCED.COMMAND_NOT_IMPLEMENTED, 'VRFY/EXPN disabled for security reasons.');
-    return replyEnhanced(252, ENHANCED.DEST_VALID, 'Cannot VRFY user, but will accept message and attempt delivery.');
+  private handleVrfy(cmd: SmtpCommand): SmtpReply {
+    if (this.config.verifyEnabled !== true) return this.say('vrfy-disabled');
+    if (this.config.dialect === undefined) return this.say('vrfy-ok');
+    const address = (cmd.argument ?? '').trim().replace(/\s+SMTPUTF8$/i, '');
+    if (address === '') return this.say('vrfy-syntax');
+    return this.config.policy?.verification?.(this.requestFor(address.replace(/^<(.*)>$/, '$1'))) ?? this.say('vrfy-ok', address);
   }
 
   private handleStartTls(cmd: SmtpCommand): SmtpReply {
-    if (cmd.argument) return replyEnhanced(501, ENHANCED.SYNTAX_ERROR_ARGS, 'Syntax error (no parameters allowed).');
-    if (!this.config.tlsSupported) return replyEnhanced(454, ENHANCED.SERVICE_NOT_AVAILABLE, 'TLS not available.');
-    if (this.tlsActive) return replyEnhanced(503, ENHANCED.BAD_SEQUENCE, 'TLS already active.');
+    if (cmd.argument) return this.say('tls-syntax');
+    if (this.config.dialect === undefined && !this.config.tlsSupported) return this.say('tls-unavailable');
+    if (this.tlsActive) return this.say('tls-active');
+    if (!this.config.tlsSupported) return this.say('tls-unavailable');
     this.pendingTlsUpgrade = true;
-    return replyEnhanced(220, ENHANCED.SERVICE_READY, 'Ready to start TLS');
+    return this.say('tls-ready');
   }
 
   consumeTlsUpgradeSignal(): boolean {
@@ -325,11 +433,12 @@ export class SmtpServerSession {
   }
 
   private handleAuth(cmd: SmtpCommand): SmtpReply {
-    if (this.authActive) return replyEnhanced(503, ENHANCED.BAD_SEQUENCE, 'Already authenticated.');
+    if (this.authActive) return this.say('already-authenticated');
+    if (this.config.dialect !== undefined && this.config.authEnabled !== true) return this.say('auth-unavailable');
     const [mechRaw, ...rest] = (cmd.argument ?? '').trim().split(/\s+/);
     const mechanism = mechRaw.toUpperCase();
     if (!this.currentCapabilities().authMechanisms.includes(mechanism as AuthMechanism)) {
-      return replyEnhanced(503, ENHANCED.AUTH_REQUIRED, 'AUTH not available.');
+      return this.say('auth-unavailable');
     }
     const initialResponse = rest.join(' ') || undefined;
     if (mechanism === 'PLAIN') return this.startAuthPlain(initialResponse);

@@ -29,5 +29,6 @@ export interface EsmtpCapabilities {
   readonly pipelining: boolean;
   readonly enhancedStatusCodes: boolean;
   readonly startTls: boolean;
+  readonly vrfy?: boolean;
   readonly authMechanisms: readonly ('PLAIN' | 'LOGIN' | 'CRAM-MD5')[];
 }

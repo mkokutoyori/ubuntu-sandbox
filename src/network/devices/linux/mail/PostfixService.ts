@@ -165,6 +165,8 @@ export class PostfixService implements MailSubmissionService {
     return {
       banner: () => this.parameters(overrides).value('smtpd_banner'),
       recipientRefusal: (request) => this.recipientRefusal(request, this.parameters(overrides)),
+      verification: (request) => this.verification(request, this.parameters(overrides)),
+      etrn: (domain) => reply(459, `<${domain}>: service unavailable`),
       receivedHeader: (connectionId, facts) => this.receivedHeader(connectionId, facts),
       accept: (connectionId, message) => this.accept(connectionId, message),
     };
@@ -180,8 +182,17 @@ export class PostfixService implements MailSubmissionService {
       }
       return null;
     }
+    return this.rejected('RCPT', request, verdict);
+  }
+
+  private verification(request: SmtpRecipientRequest, parameters: PostfixParameters): SmtpReply | null {
+    const verdict = this.relayVerdict(parameters, request) ?? this.unknownLocalRecipient(parameters, request.recipient);
+    return verdict === undefined ? null : this.rejected('VRFY', request, verdict);
+  }
+
+  private rejected(command: 'RCPT' | 'VRFY', request: SmtpRecipientRequest, verdict: Exclude<PermitOrDeny, string>): SmtpReply {
     const id = this.openQueueFiles.get(request.connectionId) ?? 'NOQUEUE';
-    this.smtpd(request.connectionId, `${id}: reject: RCPT from ${this.peer(request.clientIp)}: ${verdict.code} ${verdict.dsn} ${verdict.text};`
+    this.smtpd(request.connectionId, `${id}: reject: ${command} from ${this.peer(request.clientIp)}: ${verdict.code} ${verdict.dsn} ${verdict.text};`
       + ` from=<${request.sender}> to=<${request.recipient}> proto=${request.protocol} helo=<${request.helo}>`);
     return replyEnhanced(verdict.code, verdict.dsn, verdict.text);
   }
