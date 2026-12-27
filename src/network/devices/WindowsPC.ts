@@ -45,7 +45,7 @@ import { SftpWireSession } from '@/network/protocols/ssh/sftp/SftpWireSession';
 import { attachSftpServer } from '@/network/protocols/ssh/sftp/server/LocalSftpServer';
 import { sftpProgramOf } from '@/network/protocols/ssh/server/SftpServicePlan';
 import { SshUserContext } from '@/network/protocols/ssh/SshUserContext';
-import { accessDenied, accessIdentities, guardedFileSystem, principalOf, type FsPrincipal, type FsRight } from './windows/WindowsFsAccess';
+import { accessDenied, accessIdentities, guardedFileSystem, mayChangePermissions, mayReadPermissions, principalOf, type FsPrincipal, type FsRight } from './windows/WindowsFsAccess';
 import type { RegistryRight, RegistrySecurity } from './windows/RegistryAccess';
 import { fileSddl, ownedFileSddl, registryKeySddl, type SidLookup } from './windows/FileSddl';
 import { posixClientFlags, seedWindowsOpenSshFiles } from './windows/WindowsOpenSshFiles';
@@ -5619,7 +5619,7 @@ export class WindowsPC extends EndHost implements UserAccountHost {
     if (REMOTE_CAPABLE_COMMANDS.has(cmd) || takesOwnership) {
       const remote = takesOwnership ? remoteTakeown(args) : extractRemoteTarget(args);
       if (remote !== null) {
-        const local = ['localhost', '127.0.0.1', this.hostname.toLowerCase(), ...this.ownIPv4Addresses()].includes(remote.host.toLowerCase());
+        const local = ['localhost', '127.0.0.1', this.hostname.toLowerCase(), ...[...this.ports.values()].map((port) => port.getIPAddress()?.toString())].includes(remote.host.toLowerCase());
         if (!local) return this.runRemoteTool(cmd, remote);
         args = [...remote.rest];
       }
@@ -6036,6 +6036,11 @@ export class WindowsPC extends EndHost implements UserAccountHost {
     return this.currentAccessToken()?.privileges.some((held) => held.definition.name === privilege) ?? false;
   }
 
+  private backupFileSystem(): WindowsFileSystem | null {
+    if (!this.holdsPrivilege('SeBackupPrivilege') || !this.holdsPrivilege('SeRestorePrivilege')) return null;
+    return guardedFileSystem(this.fs, { ...this.currentPrincipal(), backupIntent: true });
+  }
+
   private takeownContext(files: WinFileCommandContext): TakeownContext {
     const principal = this.currentPrincipal();
     return {
@@ -6059,6 +6064,8 @@ export class WindowsPC extends EndHost implements UserAccountHost {
       inScript: this.runningInScript,
       timezone: this.identity.timezone,
       ask: this.askCommandInput,
+      mayList: (path) => !this.currentAccessDenied(path, 'read'),
+      openForBackup: () => this.backupFileSystem(),
       setEnv: (name: string, value: string) => this.setEnvVar(name, value),
       setCwd: (path: string) => this.changeCurrentDirectory(path),
       driveDirectory: (letter: string) => this.driveDirectory(letter),
@@ -7095,6 +7102,14 @@ export class WindowsPC extends EndHost implements UserAccountHost {
 
   currentFileSystem(): WindowsFileSystem {
     return guardedFileSystem(this.fs, this.currentPrincipal());
+  }
+
+  currentMayReadPermissions(path: string): boolean {
+    return mayReadPermissions(this.fs, path, this.currentPrincipal());
+  }
+
+  currentMayChangePermissions(path: string): boolean {
+    return mayChangePermissions(this.fs, path, this.currentPrincipal());
   }
 
   currentAccessDenied(path: string, right: FsRight): boolean {
