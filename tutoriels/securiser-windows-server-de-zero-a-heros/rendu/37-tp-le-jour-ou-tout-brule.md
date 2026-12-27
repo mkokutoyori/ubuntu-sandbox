@@ -58,9 +58,9 @@ Vous êtes le technicien. Le patron est derrière vous. Dans l'ordre :
 PS C:\Users\Administrator> Get-ChildItem C:\Compta | Format-Table Name,Length,LastWriteTime
 Name              Length LastWriteTime
 ----              ------ -------------
-Archives                 1/13/2027 10:11:23 AM
-clients.csv.perdu 20     1/14/2027 10:11:26 AM
-LISEZ-MOI.txt     52     1/14/2027 10:11:26 AM
+Archives                 1/13/2027 10:11:58 AM
+clients.csv.perdu 20     1/14/2027 10:12:01 AM
+LISEZ-MOI.txt     52     1/14/2027 10:12:01 AM
 PS C:\Users\Administrator> Get-Content C:\Compta\LISEZ-MOI.txt,C:\Compta\clients.csv.perdu
 Vos fichiers sont illisibles. Ceci est un exercice.
 #### illisible ####
@@ -97,10 +97,10 @@ Enter configuration commands, one per line.  End with CNTL/Z.
 SW-SERVEURS(config)#interface FastEthernet0/2
 SW-SERVEURS(config-if)#description SRV-ARPEGE isole
 SW-SERVEURS(config-if)#shutdown
-*Jan 14 10:13:26.282: %LINK-5-CHANGED: Interface FastEthernet0/2, changed state to administratively down
-*Jan 14 10:13:26.282: %LINEPROTO-5-UPDOWN: Line protocol on Interface FastEthernet0/2, changed state to down
+*Jan 14 10:14:01.808: %LINK-5-CHANGED: Interface FastEthernet0/2, changed state to administratively down
+*Jan 14 10:14:01.808: %LINEPROTO-5-UPDOWN: Line protocol on Interface FastEthernet0/2, changed state to down
 SW-SERVEURS(config-if)#end
-*Jan 14 10:13:26.282: %SYS-5-CONFIG_I: Configured from console by console
+*Jan 14 10:14:01.808: %SYS-5-CONFIG_I: Configured from console by console
 SW-SERVEURS#show interfaces FastEthernet0/2 status
 Port      Name               Status       Vlan       Duplex  Speed Type
 Fa0/2     SRV-ARPEGE isole   disabled     1            auto   auto 10/100BaseTX
@@ -139,7 +139,7 @@ On n'interroge pas le serveur : on lit la copie de ses journaux, partie avant la
 
 ```console
 root@srv-sauvegarde:/srv/copies/2027-01-14# grep ' 4688 ' /var/log/distants/192.168.20.10.log | grep 'vssadmin.exe' | grep delete | tail -n 1 | grep -oE '^[^ ]+|Account Name: [^ ]+|Process Command Line: .* Token' | sed 's/<109>1 //; s/ Token//'
-2027-01-14T10:11:26+00:00
+2027-01-14T10:12:01+00:00
 Account Name: Administrator
 Account Name: -
 Process Command Line: "C:\Windows\System32\vssadmin.exe" delete shadows /all /quiet
@@ -147,7 +147,7 @@ Process Command Line: "C:\Windows\System32\vssadmin.exe" delete shadows /all /qu
 
 ```console
 root@srv-sauvegarde:/srv/copies/2027-01-14# grep ' 4663 ' /var/log/distants/192.168.20.10.log | grep 'Compta.*clients.csv' | grep WriteData | tail -n 1 | cut -d ' ' -f 1-4
-2027-01-14T10:11:26+00:00 SRV-ARPEGE 5649 4663
+2027-01-14T10:12:01+00:00 SRV-ARPEGE 5650 4663
 ```
 
 Une heure, un compte, une ligne de commande. Il ne s'agit pas d'accuser une personne, vous connaissez la règle depuis le chapitre 26 : le journal nomme un **compte**. La session restée ouverte, voilà la vraie cause.
@@ -156,7 +156,7 @@ Reste à savoir si l'intrus a laissé de quoi revenir. Sur la console du serveur
 
 ```powershell
 PS C:\Users\Administrator> pwsh -File C:\Administration\controle.ps1
-Controle du 01/14/2027 10:13:26
+Controle du 01/14/2027 10:14:01
 Dernier correctif     : KB5073457
 Protection active     : True
 Age des signatures    : 1 jour(s)
@@ -205,14 +205,14 @@ SW-SERVEURS#configure terminal
 Enter configuration commands, one per line.  End with CNTL/Z.
 SW-SERVEURS(config)#interface FastEthernet0/1
 SW-SERVEURS(config-if)#shutdown
-*Jan 14 10:13:26.382: %LINK-5-CHANGED: Interface FastEthernet0/1, changed state to administratively down
-*Jan 14 10:13:26.382: %LINEPROTO-5-UPDOWN: Line protocol on Interface FastEthernet0/1, changed state to down
+*Jan 14 10:14:01.908: %LINK-5-CHANGED: Interface FastEthernet0/1, changed state to administratively down
+*Jan 14 10:14:01.908: %LINEPROTO-5-UPDOWN: Line protocol on Interface FastEthernet0/1, changed state to down
 SW-SERVEURS(config-if)#interface FastEthernet0/2
 SW-SERVEURS(config-if)#no shutdown
-*Jan 14 10:13:26.382: %LINK-3-UPDOWN: Interface FastEthernet0/2, changed state to up
-*Jan 14 10:13:26.382: %LINEPROTO-5-UPDOWN: Line protocol on Interface FastEthernet0/2, changed state to up
+*Jan 14 10:14:01.908: %LINK-3-UPDOWN: Interface FastEthernet0/2, changed state to up
+*Jan 14 10:14:01.908: %LINEPROTO-5-UPDOWN: Line protocol on Interface FastEthernet0/2, changed state to up
 SW-SERVEURS(config-if)#end
-*Jan 14 10:13:26.382: %SYS-5-CONFIG_I: Configured from console by console
+*Jan 14 10:14:01.908: %SYS-5-CONFIG_I: Configured from console by console
 SW-SERVEURS#show interfaces status | exclude notconnect
 Port      Name               Status       Vlan       Duplex  Speed Type
 Fa0/1                        disabled     1            auto   auto 10/100BaseTX
@@ -230,15 +230,15 @@ root@srv-sauvegarde:/srv/copies/2027-01-14# cp -r "$(ls -d /srv/copies/* | tail 
 root@srv-sauvegarde:/srv/copies/2027-01-14# chown -R retour: /home/retour/SRV-ARPEGE
 root@srv-sauvegarde:/srv/copies/2027-01-14# ls -l /home/retour
 total 4
-dr-xr-xr-x 5 retour retour 4096 Jan 14 10:13 SRV-ARPEGE
+dr-xr-xr-x 5 retour retour 4096 Jan 14 10:14 SRV-ARPEGE
 ```
 
 ```powershell
 PS C:\Users\Administrator> scp -r retour@192.168.20.20:SRV-ARPEGE D:\WindowsImageBackup\
-2665288c-7b32-4def-9c3b-0b9ea7982fd8.vhdx    100%   44KB  43.6KB/s   00:00
-SystemState.xml                              100%   72KB  72.2KB/s   00:00
-95e0f8c0-19aa-4a0a-9104-343031220eb4.vhdx    100%   44KB  43.7KB/s   00:00
-SystemState.xml                              100%   73KB  72.6KB/s   00:00
+2f5e9d8a-c07c-4dc4-a903-da28a7644266.vhdx    100%   44KB  43.6KB/s   00:00
+SystemState.xml                              100%   73KB  72.7KB/s   00:00
+cbc055c7-5c5e-4992-a735-567c92995040.vhdx    100%   44KB  43.7KB/s   00:00
+SystemState.xml                              100%   73KB  73.2KB/s   00:00
 GlobalCatalog                                100%  697     0.7KB/s   00:00
 PS C:\Users\Administrator> wbadmin get versions -backupTarget:D:
 wbadmin 1.0 - Backup command-line tool
@@ -248,13 +248,13 @@ Backup time: 1/13/2027 10:11 AM
 Backup target: Fixed Disk labeled D:
 Version identifier: 01/13/2027-10:11
 Can recover: Volume(s), File(s), Application(s), System State
-Snapshot ID: {e4014079-08aa-4115-81c3-9a3a736de168}
+Snapshot ID: {3379a86f-c186-47bc-ae64-1a39f1e25401}
 
 Backup time: 1/14/2027 1:00 AM
 Backup target: Fixed Disk labeled D:
 Version identifier: 01/14/2027-01:00
 Can recover: Volume(s), File(s), Application(s), System State
-Snapshot ID: {bbc67e9a-e58c-4f83-aca6-e0f265ba0fac}
+Snapshot ID: {fde28c00-5a20-4a69-8f05-b349978ec7f7}
 ```
 
 ```powershell
@@ -300,7 +300,7 @@ Avant toute autre chose, on se refait un filet, et l'on supprime le compte jetab
 ```powershell
 PS C:\Users\Administrator> wbadmin start backup -backupTarget:D: "-include:C:\Compta,C:\Administration" -systemState -quiet | Select-String successfully
 The backup operation successfully completed.
-The backup of the system state successfully completed [1/14/2027 10:13 AM].
+The backup of the system state successfully completed [1/14/2027 10:14 AM].
 The backup of volume (C:) completed successfully.
 Log of files successfully backed up:
 PS C:\Users\Administrator> vssadmin create shadow /for=C:
@@ -308,7 +308,7 @@ vssadmin 1.1 - Volume Shadow Copy Service administrative command-line tool
 (C) Copyright 2001-2013 Microsoft Corp.
 
 Successfully created shadow copy for 'C:\'
-    Shadow Copy ID: {ea4df113-393e-4890-bec4-68fdedfa0f68}
+    Shadow Copy ID: {ae025aed-6f87-43d7-99fe-38d4207a05cf}
     Shadow Copy Volume Name: \\?\GLOBALROOT\Device\HarddiskVolumeShadowCopy5
 ```
 
@@ -318,7 +318,7 @@ userdel: retour mail spool (/var/mail/retour) not found
 root@srv-sauvegarde:/srv/copies/2027-01-14# id retour
 id: ‘retour’: no such user
 root@srv-sauvegarde:/srv/copies/2027-01-14# copier-arpege | tail -n 1
-getting file \SRV-ARPEGE\Catalog\GlobalCatalog of size 1045 as SRV-ARPEGE/Catalog/GlobalCatalog (10450000.0 KiloBytes/sec) (average 117112.0 KiloBytes/sec)
+getting file \SRV-ARPEGE\Catalog\GlobalCatalog of size 1045 as SRV-ARPEGE/Catalog/GlobalCatalog (10450000.0 KiloBytes/sec) (average 176444.3 KiloBytes/sec)
 root@srv-sauvegarde:/srv/copies/2027-01-14# du -sh /srv/copies/*
 144K	/srv/copies/2027-01-13
 396K	/srv/copies/2027-01-14
@@ -332,12 +332,12 @@ SW-SERVEURS#configure terminal
 Enter configuration commands, one per line.  End with CNTL/Z.
 SW-SERVEURS(config)#interface FastEthernet0/1
 SW-SERVEURS(config-if)#no shutdown
-*Jan 14 10:13:26.579: %LINK-3-UPDOWN: Interface FastEthernet0/1, changed state to up
-*Jan 14 10:13:26.579: %LINEPROTO-5-UPDOWN: Line protocol on Interface FastEthernet0/1, changed state to up
+*Jan 14 10:14:02.155: %LINK-3-UPDOWN: Interface FastEthernet0/1, changed state to up
+*Jan 14 10:14:02.155: %LINEPROTO-5-UPDOWN: Line protocol on Interface FastEthernet0/1, changed state to up
 SW-SERVEURS(config-if)#interface FastEthernet0/2
 SW-SERVEURS(config-if)#no description
 SW-SERVEURS(config-if)#end
-*Jan 14 10:13:26.579: %SYS-5-CONFIG_I: Configured from console by console
+*Jan 14 10:14:02.155: %SYS-5-CONFIG_I: Configured from console by console
 SW-SERVEURS#show interfaces status | exclude notconnect
 Port      Name               Status       Vlan       Duplex  Speed Type
 Fa0/1                        connected    1          a-full  a-100 10/100BaseTX
@@ -355,7 +355,7 @@ Et la question rituelle, depuis Internet :
 
 ```console
 user@pc-pirate:~$ nmap -Pn 192.168.20.10
-Starting Nmap 7.94 ( https://nmap.org ) at 2027-01-14 10:14 UTC
+Starting Nmap 7.94 ( https://nmap.org ) at 2027-01-14 10:15 UTC
 Nmap scan report for 192.168.20.10
 Host is up.
 All 1000 scanned ports on 192.168.20.10 are in ignored states.
@@ -363,7 +363,7 @@ Not shown: 1000 filtered tcp ports (no-response)
 
 Nmap done: 1 IP address (1 host up) scanned in 201.00 seconds
 user@pc-pirate:~$ nmap -Pn 192.168.20.20
-Starting Nmap 7.94 ( https://nmap.org ) at 2027-01-14 10:14 UTC
+Starting Nmap 7.94 ( https://nmap.org ) at 2027-01-14 10:15 UTC
 Nmap scan report for 192.168.20.20
 Host is up.
 All 1000 scanned ports on 192.168.20.20 are in ignored states.
