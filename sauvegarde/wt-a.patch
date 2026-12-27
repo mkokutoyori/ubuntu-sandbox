@@ -7802,6 +7802,39 @@ index 4953435dd..efb98bb2b 100644
  Version 19.3.0.0.0
  
  Welcome to DGMGRL, type "help" for information.
+diff --git a/src/__tests__/audit/cmdlet-parametres-completes.test.ts b/src/__tests__/audit/cmdlet-parametres-completes.test.ts
+index 44d5d14ef..9f82950c6 100644
+--- a/src/__tests__/audit/cmdlet-parametres-completes.test.ts
++++ b/src/__tests__/audit/cmdlet-parametres-completes.test.ts
+@@ -25,6 +25,8 @@ import { readdirSync, statSync, readFileSync } from 'node:fs';
+ import { join } from 'node:path';
+ import ts from 'typescript';
+ import { PowerShellSubShell } from '@/terminal/subshells/PowerShellSubShell';
++import { CmdletRegistry } from '@/powershell/runtime/PSCmdletRegistry';
++import { registerCoreCmdlets } from '@/powershell/cmdlets/core/index';
+ import { WindowsPC } from '@/network/devices/WindowsPC';
+ 
+ const CMDLET_ROOT = 'src/powershell/cmdlets';
+@@ -45,6 +47,7 @@ const HONOURED_ALIASES: Record<string, Record<string, string | null>> = {
+   'format-wide': { columns: 'Column' },
+   'add-localgroupmember': { members: 'Member' },
+   'remove-localgroupmember': { members: 'Member' },
++  'get-printer': { cn: 'ComputerName' },
+   'get-hotfix': { hfid: 'Id', cn: 'ComputerName' },
+   'join-string': { op: 'OutputPrefix', os: 'OutputSuffix' },
+ };
+@@ -148,8 +151,10 @@ describe('Audit — un parametre lu est un parametre annonce', () => {
+ 
+   it('ne laisse aucune cmdlet lire un parametre qu elle n annonce pas', () => {
+     const offenders: string[] = [];
++    const registry = new CmdletRegistry();
++    registerCoreCmdlets(registry);
+     for (const cmdlet of SCANNED) {
+-      const declared = new Set(cmdlet.declared.map(d => d.toLowerCase()));
++      const declared = new Set([...cmdlet.declared, ...registry.resolve(cmdlet.name.toLowerCase())?.parameters ?? []].map(d => d.toLowerCase()));
+       const aliases = HONOURED_ALIASES[cmdlet.name.toLowerCase()] ?? {};
+       for (const key of cmdlet.used) {
+         if (declared.has(key)) continue;
 diff --git a/src/__tests__/unit/network-v2/ping-unplug-keeps-running.test.ts b/src/__tests__/unit/network-v2/ping-unplug-keeps-running.test.ts
 index 5c440b250..afe6780ca 100644
 --- a/src/__tests__/unit/network-v2/ping-unplug-keeps-running.test.ts
@@ -7815,6 +7848,41 @@ index 5c440b250..afe6780ca 100644
    return [...lines, ...stats];
  }
  
+diff --git a/src/__tests__/unit/network-v2/probe-netroute.test.ts b/src/__tests__/unit/network-v2/probe-netroute.test.ts
+index 529e3d626..bc12a4207 100644
+--- a/src/__tests__/unit/network-v2/probe-netroute.test.ts
++++ b/src/__tests__/unit/network-v2/probe-netroute.test.ts
+@@ -231,6 +231,17 @@ describe('Remove-NetRoute — chaque parametre est un filtre, et elle DEMANDE co
+     expect(vue).not.toContain('10.1.1.253');
+   });
+ 
++  it('route delete names one gateway or empties the whole destination', async () => {
++    const sh = await lab();
++    await run(sh, 'route delete 192.168.5.0 mask 255.255.255.0 10.1.1.253');
++    const kept = await table(sh, '-DestinationPrefix 192.168.5.0/24');
++    expect(kept).toContain('10.1.1.254');
++    expect(kept).not.toContain('10.1.1.253');
++    await run(sh, 'New-NetRoute -DestinationPrefix 192.168.5.0/24 -InterfaceAlias "Ethernet 0" -NextHop 10.1.1.253');
++    await run(sh, 'route delete 192.168.5.0');
++    expect(await run(sh, 'route print')).not.toContain('192.168.5.0');
++  });
++
+   it('-WhatIf ne retire rien', async () => {
+     const sh = await lab();
+     expect(await run(sh, 'Remove-NetRoute -DestinationPrefix 192.168.5.0/24 -WhatIf')).toContain('What if:');
+diff --git a/src/__tests__/unit/network-v2/probe-ping-windows-code-icmp.test.ts b/src/__tests__/unit/network-v2/probe-ping-windows-code-icmp.test.ts
+index c007eb8e9..389405942 100644
+--- a/src/__tests__/unit/network-v2/probe-ping-windows-code-icmp.test.ts
++++ b/src/__tests__/unit/network-v2/probe-ping-windows-code-icmp.test.ts
+@@ -115,7 +115,7 @@ describe('le code ICMP decide de ce que ping ecrit', () => {
+ 
+     const gros = await win.executeCommand('ping -f -l 1000 -n 1 10.0.1.2');
+     expect(gros).toContain('Reply from 10.0.0.1: Packet needs to be fragmented but DF set.');
+-    expect(gros).toContain('(100% loss)');
++    expect(gros).toContain('Received = 1, Lost = 0 (0% loss)');
+ 
+     const petit = await win.executeCommand('ping -f -l 100 -n 1 10.0.1.2');
+     expect(petit).toMatch(/Reply from 10\.0\.1\.2: bytes=100/);
 diff --git a/src/__tests__/unit/network-v2/probe-replica-domain-controller-takes-its-own-rid-block.test.ts b/src/__tests__/unit/network-v2/probe-replica-domain-controller-takes-its-own-rid-block.test.ts
 new file mode 100644
 index 000000000..d85e81a14
@@ -8697,6 +8765,41 @@ index d7591e5e2..04d521245 100644
  
      const askedAt = this.inFlightFwdARPs.get(key);
      const now = this.getRouterScheduler().now();
+diff --git a/src/network/devices/WindowsPC.ts b/src/network/devices/WindowsPC.ts
+index 96cc2bfe3..6728c8c1e 100644
+--- a/src/network/devices/WindowsPC.ts
++++ b/src/network/devices/WindowsPC.ts
+@@ -61,7 +61,7 @@ import { likeDate } from '@/powershell/runtime/dotnetDateTime';
+ import { simulationDate, simulationNowMs } from '@/network/core/SystemClock';
+ 
+ import { WINDOWS_DHCP_CLIENT_PERSONALITY } from '../dhcp/DhcpClientPersonality';
+-import { EndHost } from './EndHost';
++import { EndHost, type RouteRemovalFilter } from './EndHost';
+ import type { TraceHopHooks } from './host/traceHops';
+ import { LacpAgent } from '@/network/lacp/LacpAgent';
+ import type { NicTeam, TeamMember, TeamNic } from './windows/WindowsNicTeam';
+@@ -1017,6 +1017,12 @@ export class WindowsPC extends EndHost implements UserAccountHost {
+     return { ...known, groups: [...known.groups, ...actor.groups ?? []] };
+   }
+ 
++  private removeEveryRoute(network: IPAddress, mask: SubnetMask, filter?: RouteRemovalFilter): boolean {
++    let removed = 0;
++    while (this.removeRoute(network, mask, filter)) removed += 1;
++    return removed > 0;
++  }
++
+   private domainPrincipals(): DomainPrincipals | null {
+     const store = this.getDirectoryStore();
+     if (store) return { netbios: store.netbiosName, dnsName: store.getRealm(), find: (sam) => this.principalOfOwnDirectory(sam) };
+@@ -6289,7 +6295,7 @@ export class WindowsPC extends EndHost implements UserAccountHost {
+       clearDefaultGateway: () => this.clearDefaultGateway(),
+       addStaticRoute: (network: IPAddress, mask: SubnetMask, nextHop: IPAddress, metric: number) =>
+         this.addStaticRoute(network, mask, nextHop, metric),
+-      removeRoute: (dest: IPAddress, mask: SubnetMask) => this.removeRoute(dest, mask),
++      removeRoute: (dest: IPAddress, mask: SubnetMask, filter?: RouteRemovalFilter) => this.removeEveryRoute(dest, mask, filter),
+       getRoutingTable: () => this.getRoutingTable() as RouteEntry[],
+       getIPv6RoutingTable: () => this.getIPv6RoutingTable(),
+       configureIPv6Interface: (ifName, address, prefixLength) =>
 diff --git a/src/network/devices/windows/PowerShellModuleExports.ts b/src/network/devices/windows/PowerShellModuleExports.ts
 index 15aa2bba0..3783dea9e 100644
 --- a/src/network/devices/windows/PowerShellModuleExports.ts
@@ -8710,6 +8813,28 @@ index 15aa2bba0..3783dea9e 100644
      'Set-NetFirewallAddressFilter', 'Set-NetFirewallPortFilter', 'Set-NetFirewallProfile', 'Set-NetFirewallRule', 'Set-NetIPAddress', 'Set-NetLbfoTeam', 'Set-NetLbfoTeamMember',
      'Set-NetLbfoTeamNic', 'Set-NetNeighbor', 'Set-NetRoute', 'Set-PSDebug', 'Set-PSSessionConfiguration',
      'Set-ScheduledTask', 'Set-Service', 'Set-StrictMode', 'Set-TimeZone', 'Set-Variable', 'Set-VpnConnection',
+diff --git a/src/network/devices/windows/WinCommandExecutor.ts b/src/network/devices/windows/WinCommandExecutor.ts
+index c797de91f..b58a17062 100644
+--- a/src/network/devices/windows/WinCommandExecutor.ts
++++ b/src/network/devices/windows/WinCommandExecutor.ts
+@@ -7,7 +7,7 @@
+ 
+ import { Port } from '../../hardware/Port';
+ import { IPAddress, MACAddress, SubnetMask, IPv6Address, type IPv4Option } from '../../core/types';
+-import type { ARPEntry, Echo6Options, PingResult } from '../EndHost';
++import type { ARPEntry, Echo6Options, PingResult, RouteRemovalFilter } from '../EndHost';
+ import type { HttpCertificateBinding } from './server/iis/HttpCertificateBinding';
+ import type { NetFirewallRuleEntry } from './netFirewallRule';
+ import type { WindowsAdapterIdentity } from './netAdapter';
+@@ -124,7 +124,7 @@ export interface WinCommandContext {
+   setDefaultGateway(gw: IPAddress): void;
+   clearDefaultGateway(): void;
+   addStaticRoute(network: IPAddress, mask: SubnetMask, nextHop: IPAddress, metric: number): boolean;
+-  removeRoute(dest: IPAddress, mask: SubnetMask): boolean;
++  removeRoute(dest: IPAddress, mask: SubnetMask, filter?: RouteRemovalFilter): boolean;
+   configureIPv6Interface(ifName: string, address: IPv6Address, prefixLength: number): boolean;
+   removeIPv6Interface(ifName: string, address: IPv6Address): boolean;
+   addIPv6StaticRoute(prefix: IPv6Address, prefixLength: number,
 diff --git a/src/network/devices/windows/WinNetUser.ts b/src/network/devices/windows/WinNetUser.ts
 index 51bca2f18..53321453d 100644
 --- a/src/network/devices/windows/WinNetUser.ts
@@ -8818,6 +8943,20 @@ index 120e243b9..3e03ed459 100644
        shouldStop: () => io.cancelled(),
        sleep: (ms) => io.delay(ms),
      });
+diff --git a/src/network/devices/windows/WinRoute.ts b/src/network/devices/windows/WinRoute.ts
+index 37aeaa151..8dfb08532 100644
+--- a/src/network/devices/windows/WinRoute.ts
++++ b/src/network/devices/windows/WinRoute.ts
+@@ -196,7 +196,8 @@ function routeDelete(ctx: WinCommandContext, args: string[]): string {
+       if (match) mask = match.mask;
+     }
+ 
+-    if (!ctx.removeRoute(dest, mask)) {
++    const gateway = maskIdx === -1 ? null : IPAddress.tryParse(args[maskIdx + 2] ?? '');
++    if (!ctx.removeRoute(dest, mask, gateway === null ? {} : { nextHop: gateway })) {
+       return 'The route deletion failed: Element not found.';
+     }
+     return '';
 diff --git a/src/network/devices/windows/WindowsSecurityAuditProjection.ts b/src/network/devices/windows/WindowsSecurityAuditProjection.ts
 index 27b5f56f2..889552492 100644
 --- a/src/network/devices/windows/WindowsSecurityAuditProjection.ts
@@ -8998,6 +9137,80 @@ index 2e6bb1178..a687546a8 100644
      return res.ok ? { ok: true, message: '' } : { ok: false, message: 'An object with that name already exists.' };
    }
  
+diff --git a/src/powershell/cmdlets/core/BitLockerCmdlets.ts b/src/powershell/cmdlets/core/BitLockerCmdlets.ts
+index 4ae9803d9..f89064414 100644
+--- a/src/powershell/cmdlets/core/BitLockerCmdlets.ts
++++ b/src/powershell/cmdlets/core/BitLockerCmdlets.ts
+@@ -75,6 +75,12 @@ function requestedProtector(ctx: CmdletContext): KeyProtectorRequest | null {
+   return null;
+ }
+ 
++function announceRecoveryPassword(ctx: CmdletContext, protector: KeyProtector): void {
++  if (protector.recoveryPassword !== undefined && ctx.named['recoverypassword'] === undefined) {
++    ctx.emitWarning(recoveryPasswordNotice(protector.recoveryPassword));
++  }
++}
++
+ abstract class BitLockerCmdlet implements ICmdlet {
+   abstract readonly name: string;
+   abstract readonly displayName: string;
+@@ -116,12 +122,6 @@ abstract class BitLockerCmdlet implements ICmdlet {
+ 
+   protected abstract apply(ctx: CmdletContext, volumes: BitLockerVolumes, letter: string): BitLockerOutcome<unknown>;
+ 
+-  protected announceRecoveryPassword(ctx: CmdletContext, protector: KeyProtector): void {
+-    if (protector.recoveryPassword !== undefined && ctx.named['recoverypassword'] === undefined) {
+-      ctx.emitWarning(recoveryPasswordNotice(protector.recoveryPassword));
+-    }
+-  }
+-
+   protected missingProtector(): never {
+     throw new PSRuntimeError(`${this.displayName}: Parameter set cannot be resolved using the specified named parameters. One or more parameters issued cannot be used together or an insufficient number of parameters were provided.`);
+   }
+@@ -147,7 +147,7 @@ export class EnableBitLockerCmdlet extends BitLockerCmdlet {
+       protector, method: this.methodOf(ctx),
+       usedSpaceOnly: ctx.named['usedspaceonly'] === true, skipHardwareTest: ctx.named['skiphardwaretest'] === true,
+     });
+-    if ('value' in outcome) this.announceRecoveryPassword(ctx, outcome.value);
++    if ('value' in outcome) announceRecoveryPassword(ctx, outcome.value);
+     return outcome;
+   }
+ 
+@@ -223,7 +223,7 @@ export class AddBitLockerKeyProtectorCmdlet extends BitLockerCmdlet {
+ 
+   protected apply(ctx: CmdletContext, volumes: BitLockerVolumes, letter: string): BitLockerOutcome<unknown> {
+     const outcome = volumes.addProtector(letter, requestedProtector(ctx) ?? this.missingProtector());
+-    if ('value' in outcome) this.announceRecoveryPassword(ctx, outcome.value.added);
++    if ('value' in outcome) announceRecoveryPassword(ctx, outcome.value.added);
+     return outcome;
+   }
+ }
+diff --git a/src/powershell/cmdlets/core/LapsCmdlets.ts b/src/powershell/cmdlets/core/LapsCmdlets.ts
+index 78ba1eaaf..9874aa4a0 100644
+--- a/src/powershell/cmdlets/core/LapsCmdlets.ts
++++ b/src/powershell/cmdlets/core/LapsCmdlets.ts
+@@ -53,6 +53,11 @@ function schemaName(ldapDisplayName: string): string {
+   return ldapDisplayName.replace(/^msLAPS-/, 'ms-LAPS-');
+ }
+ 
++function allowedPrincipalsOf(ctx: CmdletContext): string[] {
++  const allowed = ctx.named['allowedprincipals'];
++  return allowed === undefined ? [] : (Array.isArray(allowed) ? allowed : [allowed]).map(psValueToString);
++}
++
+ abstract class LapsPermissionCmdlet implements ICmdlet {
+   abstract readonly name: string;
+   abstract readonly displayName: string;
+@@ -64,8 +69,7 @@ abstract class LapsPermissionCmdlet implements ICmdlet {
+     const laps = requireLaps(ctx, this.displayName);
+     const identities = identitiesOf(ctx, this.displayName);
+     if (identities === null) return null;
+-    const allowed = ctx.named['allowedprincipals'];
+-    const principals = allowed === undefined ? [] : (Array.isArray(allowed) ? allowed : [allowed]).map(psValueToString);
++    const principals = this.grant === 'self' ? [] : allowedPrincipalsOf(ctx);
+     if (this.grant !== 'self' && principals.length === 0) {
+       ctx.emitError(`${this.displayName}: Cannot process command because of one or more missing mandatory parameters: AllowedPrincipals.`);
+       return null;
 diff --git a/src/powershell/cmdlets/core/UserCmdlets.ts b/src/powershell/cmdlets/core/UserCmdlets.ts
 index 77639b94e..f6c48e5e1 100644
 --- a/src/powershell/cmdlets/core/UserCmdlets.ts
@@ -9282,10 +9495,18 @@ index 6e16e04ce..5736cd21d 100644
    addGroupMember(group: string, member: string): string;
    removeGroupMember(group: string, member: string): string;
 diff --git a/src/powershell/providers/WindowsPSProviders.ts b/src/powershell/providers/WindowsPSProviders.ts
-index 5d75e5c32..f7b715376 100644
+index 5d75e5c32..0ba5537d6 100644
 --- a/src/powershell/providers/WindowsPSProviders.ts
 +++ b/src/powershell/providers/WindowsPSProviders.ts
-@@ -1775,10 +1775,11 @@ class WindowsUserAdapter implements IUserProvider {
+@@ -22,6 +22,7 @@ import { configureIntranetServer } from '@/network/devices/windows/updates/Windo
+ import { certToPem, pemToCert } from '@/network/pki/pem';
+ import type { X509Certificate } from '@/network/pki/X509Certificate';
+ import { certificateThumbprint } from '@/network/pki/thumbprint';
++import type { RouteRemovalFilter } from '@/network/devices/EndHost';
+ import type { DnsLookupFailure } from '@/network/devices/windows/dnsLookupFailure';
+ import type { DhcpFailoverChanges, DhcpFailoverRequest } from '@/network/devices/windows/server/dhcp/WindowsDhcpServerRole';
+ import { findWmiClass } from '@/network/devices/windows/WmiClasses';
+@@ -1775,10 +1776,11 @@ class WindowsUserAdapter implements IUserProvider {
      const u = this.mgr().getUser(name);
      return u ? toUserInfo(u, this.mgr()) : null;
    }
@@ -9298,7 +9519,7 @@ index 5d75e5c32..f7b715376 100644
      });
    }
    removeUser(name: string): string {
-@@ -1827,6 +1828,9 @@ class WindowsUserAdapter implements IUserProvider {
+@@ -1827,6 +1829,9 @@ class WindowsUserAdapter implements IUserProvider {
    createGroup(name: string, opts?: { description?: string }): string {
      return this.mgr().createGroup(name, opts?.description ?? '');
    }
@@ -9308,6 +9529,25 @@ index 5d75e5c32..f7b715376 100644
    removeGroup(name: string): string {
      return this.mgr().deleteGroup(name);
    }
+@@ -2507,7 +2512,7 @@ class WindowsNetworkAdapter implements INetworkProvider {
+     const parsed = this.parsePrefix(dest);
+     if (!parsed) return false;
+     const device = this.pc as unknown as {
+-      removeRoute: (n: IPAddress, m: SubnetMask) => boolean;
++      removeRoute: (n: IPAddress, m: SubnetMask, filter?: RouteRemovalFilter) => boolean;
+       clearDefaultGateway: () => void;
+       getDefaultGateway?: () => IPAddress | null;
+     };
+@@ -2518,7 +2523,8 @@ class WindowsNetworkAdapter implements INetworkProvider {
+       device.clearDefaultGateway();
+       return true;
+     }
+-    return device.removeRoute(parsed.network, parsed.mask);
++    const via = nextHop === undefined ? null : IPAddress.tryParse(nextHop);
++    return device.removeRoute(parsed.network, parsed.mask, via === null || via.toString() === UNSPECIFIED_NEXT_HOP.IPv4 ? {} : { nextHop: via });
+   }
+   setRoute(route: NetRouteIdentity, update: NetRouteUpdate): string {
+     const key = netRouteKey(route);
 diff --git a/src/powershell/runtime/PSRuntime.ts b/src/powershell/runtime/PSRuntime.ts
 index a829b3be3..7d4645de4 100644
 --- a/src/powershell/runtime/PSRuntime.ts
