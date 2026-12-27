@@ -4,6 +4,10 @@ import { nextCalendarElapse, normalizeCalendar, parseCalendar } from '../../syst
 import { safeAtoi } from '../../systemd/SafeNumbers';
 import { fullUnitName, unitSuffix } from '../../systemd/DependencyGraph';
 import { securityDetails, securityOverview } from '../../systemd/SecurityAnalysis';
+import { BootAnalysis } from '../../systemd/analyze/BootAnalysis';
+import { listUnitFileMap } from '../../systemd/analyze/UnitFileMap';
+import { kernelHostname } from '../../KernelHostname';
+import { hostnamedOf } from '../../hostnamed/LinuxHostnamedPlatform';
 import { catConfig } from '../../systemd/analyze/CatConfig';
 import { analyzeHelp } from '../../systemd/analyze/AnalyzeHelp';
 import { listCapabilities, listExitStatuses, listSyscallFilters, listUnitPaths, type AnalyzeOutcome } from '../../systemd/analyze/AnalyzeListings';
@@ -28,6 +32,7 @@ interface AnalyzeSwitches {
   readonly from: readonly string[];
   readonly to: readonly string[];
   readonly checksManual: boolean;
+  readonly fuzzUsec: number;
 }
 
 interface AnalyzeOptions {
@@ -138,7 +143,7 @@ function analyseSecurity(ctx: LinuxCommandContext, names: readonly string[]): { 
   return { output: details + overview, exitCode: errors.length > 0 ? 1 : 0, ...(errors.length === 0 ? {} : { stderr: errors.join('\n') }) };
 }
 
-const VALUED_OPTIONS: ReadonlySet<string> = new Set(['--iterations', '--base-time', '--from-pattern', '--to-pattern']);
+const VALUED_OPTIONS: ReadonlySet<string> = new Set(['--fuzz', '--iterations', '--base-time', '--from-pattern', '--to-pattern']);
 
 const paintsOutput = (ctx: LinuxCommandContext): boolean => ctx.outputPiped !== true;
 
@@ -160,7 +165,23 @@ interface Listing {
   readonly show: (ctx: LinuxCommandContext, asked: readonly string[], switches: AnalyzeSwitches) => AnalyzeOutcome;
 }
 
+function bootAnalysis({ executor }: LinuxCommandContext): BootAnalysis {
+  const manager = executor.serviceMgr;
+  return new BootAnalysis(manager.inspector(), manager.list().map(({ name }) => fullUnitName(name)), manager.defaultTarget());
+}
+
 const LISTINGS: Readonly<Record<string, Listing>> = {
+  time: { takesNone: true, show: (ctx) => bootAnalysis(ctx).time() },
+  blame: { takesNone: true, show: (ctx) => bootAnalysis(ctx).blame(ctx.executor.systemdPalette(ctx.outputPiped)) },
+  'critical-chain': { show: (ctx, asked, { fuzzUsec }) => bootAnalysis(ctx).criticalChain(asked, fuzzUsec, ctx.executor.systemdPalette(ctx.outputPiped)) },
+  plot: {
+    takesNone: true,
+    show: (ctx) => {
+      const { identity, vfs } = ctx.executor;
+      return bootAnalysis(ctx).plot({ prettyName: hostnamedOf(ctx.executor).osRelease().prettyName ?? '', hostname: kernelHostname(vfs), kernelName: identity.kernel.sysname, kernelRelease: identity.kernel.release, kernelVersion: identity.kernel.version });
+    },
+  },
+  'unit-files': { show: (ctx, asked) => listUnitFileMap(ctx.executor.vfs, asked) },
   'unit-paths': { takesNone: true, show: () => listUnitPaths() },
   'exit-status': { show: (_ctx, asked) => listExitStatuses(asked) },
   capability: { show: (_ctx, asked) => listCapabilities(asked) },
@@ -191,6 +212,7 @@ export const systemdAnalyzeCommand: LinuxCommand = {
     let iterations = 1;
     let dependencies: GraphedDependencies = 'all';
     let checksManual = true;
+    let fuzzUsec = 0;
     const from: string[] = [];
     const to: string[] = [];
     let baseUsec = nowUsec;
@@ -220,7 +242,11 @@ export const systemdAnalyzeCommand: LinuxCommand = {
       }
       const value = inline ?? args[++index];
       if (value === undefined) return failure(`systemd-analyze: option '${option}' requires an argument`);
-      if (option === '--from-pattern') from.push(value);
+      if (option === '--fuzz') {
+        const span = parseSec(value);
+        if (span.ok === false) return failure('');
+        fuzzUsec = span.usec;
+      } else if (option === '--from-pattern') from.push(value);
       else if (option === '--to-pattern') to.push(value);
       else if (option === '--iterations') {
         const count = safeAtoi(value);
@@ -239,7 +265,7 @@ export const systemdAnalyzeCommand: LinuxCommand = {
     if (listing !== undefined) {
       if (listing.needsArgument === true && expressions.length === 0) return failure('Too few arguments.');
       if (listing.takesNone === true && expressions.length > 0) return failure('Too many arguments.');
-      return listing.show(ctx, expressions, { dependencies, from, to, checksManual });
+      return listing.show(ctx, expressions, { dependencies, from, to, checksManual, fuzzUsec });
     }
     if (!isExpressionKind(verb)) return failure(`Unknown command verb ${verb}.`);
     if (expressions.length === 0) return failure('Too few arguments.');

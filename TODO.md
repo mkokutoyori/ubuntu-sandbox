@@ -1099,15 +1099,6 @@ amorcage (local-fs.target), et `reboot` ne demonte ni ne remonte rien. Non ferme
 processus `mount` ni les dependances entre cibles ; le correctif s'en est tenu a remote-fs.target, que le lab Oracle de reference
 utilise.
 
-### [systemd] `systemd-analyze` ne sait pas dire la duree du demarrage
-
-Mesure : `systemd-analyze`, `time`, `blame`, `critical-chain` et `plot` repondent `Unknown command verb`, quand analyze.c (v249) y lit les
-instants `UserspaceTimestamp`, `FinishTimestamp` et ceux de chaque unite. `calendar`, `timestamp` et `timespan` sont portes.
-**Pourquoi ce n'est pas ferme** : l'amorcage du simulateur est instantane, donc chaque duree vaudrait zero et `blame` serait vide ; il faut
-un demarrage qui dure (le temps de chaque unite, l'ordre des cibles), et aucune capture d'une vraie jammy ne donne ces durees ici.
-`unit-files` (l'ordre de sortie est celui d'une table de hachage) et `dump` (tout l'etat interne du gestionnaire, `unit_dump()`) repondent encore
-`Unknown command verb` ; les autres verbes sont portes.
-
 ### [ssh] ce que sshd 8.9 ecrit encore et que le simulateur n'ecrit pas, ou ecrit autrement
 Les lignes de preauthentification (`Connection closed by authenticating|invalid user`), `ROOT LOGIN REFUSED FROM ... port N` et la cle de
 `Failed publickey` sont portees d'openssh-portable V_8_9_P1 (sonde `probe-sshd-preauth-lines-name-the-attempted-user.test.ts`) ; la

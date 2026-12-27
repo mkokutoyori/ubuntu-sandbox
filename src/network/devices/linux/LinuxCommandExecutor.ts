@@ -1638,7 +1638,8 @@ export class LinuxCommandExecutor {
   private bootMonotonicMs = this.clockPort.monotonic();
   private readonly waitScopes: number[] = [];
   private rtc = this.rtcSetToSystemTime();
-  private readonly wallNow = (): number => this.clockPort.wall() + this.pendingWaitMs();
+  private bootReplayMs = 0;
+  private readonly wallNow = (): number => this.clockPort.wall() + this.pendingWaitMs() + this.bootReplayMs;
   private cronEngine?: CronEngine;
   /** Per-shell command aliases — `alias` / `unalias`, shared with the interpreter. */
   get aliases(): AliasTable { return this.shellMemory.aliases; }
@@ -1834,7 +1835,7 @@ export class LinuxCommandExecutor {
       this.vfs.createFileAt(`${ORACLE_HOME_BIN}/lsnrctl`, binaryStubContent('lsnrctl'), ORACLE_HOME_PROGRAMS.lsnrctl, ORACLE_OS_UID, ORACLE_OS_GID);
     }
     this.serviceMgr = new LinuxServiceManager(this.vfs, this.processMgr, { isServer }, this.dynamicUsers);
-    this.serviceMgr.setClock(this.wallNow);
+    this.serviceMgr.setClock(this.wallNow, (byMs) => { this.bootReplayMs = byMs; });
     this.serviceMgr.setJournalMark(() => this.logMgr.journald.nextSeqnum());
     this.serviceMgr.setZone(() => this.identity.timezone);
     this.auditRules.bindActorContextProvider(() => this.snapshotActor());
@@ -2201,9 +2202,10 @@ export class LinuxCommandExecutor {
     this.utmpSync?.beginBoot(bootedAt);
     this.logMgr.beginNextBoot();
     this.spawnConsoleShell();
-    PathClock.wait(USERSPACE_READY_MS);
+    PathClock.wait(Math.max(0, USERSPACE_READY_MS - this.serviceMgr.plannedBootMs()));
     this.checkFilesystemsAtBoot();
     this.netConfig.whileBooting(() => this.serviceMgr.bootEnabledUnits());
+    this.journalStartup();
     this.mountFstabFileSystems();
     this.portActivityLog?.announceLinksAtBoot(this.hardware.adapters.map((adapter) => adapter.name).filter((name) => this.linkState(name)?.carrier === true));
   }
@@ -2239,6 +2241,11 @@ export class LinuxCommandExecutor {
     this.utmpSync?.beginBoot(bootedAt);
   }
 
+  private journalStartup(): void {
+    const line = this.serviceMgr.startupLine((this.lifecycle.bootedAt() ?? this.simulatedDate()).getTime());
+    if (line !== null) this.logMgr.logSystemd('systemd', line);
+  }
+
   bootFromRestoredDisk(keptRunning: ReadonlySet<string>, restoreLogs?: () => void): void {
     this.setUpMachineId();
     this.serviceJournal?.dispose();
@@ -2252,6 +2259,7 @@ export class LinuxCommandExecutor {
       this.portActivityLog?.announceLinksAtBoot(this.hardware.adapters.map((adapter) => adapter.name).filter((name) => this.linkState(name)?.carrier === true));
       this.openServiceJournal();
     });
+    this.journalStartup();
   }
 
   openAuditSocketOfJournald(): void {
@@ -2320,12 +2328,16 @@ export class LinuxCommandExecutor {
     if (this.bus === null || this.attachedDeviceId === null) return;
     this.serviceJournal = new LinuxServiceJournalProjection(this.bus, this.logMgr, this.attachedDeviceId, (name) => this.serviceMgr.status(name)?.description || `${name}.service`);
     this.auditTrail = new AuditTrailProjection(this.bus, this.auditLog, this.attachedDeviceId, () => this.auditSender(), () => this.controllingTerminal());
-    for (const event of this.serviceMgr.takeFirstBootEvents()) {
+    const firstBoot = this.serviceMgr.takeFirstBootEvents();
+    for (const { event, atMs } of firstBoot) {
+      this.bootReplayMs = Math.min(0, atMs - this.wallNow() + this.bootReplayMs);
       if (event.topic === 'linux.service.started' && event.payload.name === 'systemd-journald') this.openAuditSocketOfJournald();
       this.serviceJournal.observe(event);
       if (event.topic === 'linux.service.started' && event.payload.name === 'auditd') this.openAuditDaemon(this.bus, this.attachedDeviceId);
       this.auditTrail.observeService(event);
     }
+    if (firstBoot.length > 0) this.journalStartup();
+    this.bootReplayMs = 0;
     if (this.auditDaemonBus === this.bus) this.auditTrail.followServices();
   }
 

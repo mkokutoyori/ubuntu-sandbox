@@ -11,7 +11,7 @@ export interface OrderingResult {
   readonly cycle: string[] | null;
 }
 
-export function orderUnits(units: readonly string[], graph: OrderedUnits): OrderingResult {
+export function predecessorsWithin(units: readonly string[], graph: OrderedUnits): Map<string, Set<string>> {
   const members = new Set(units.map(unitName));
   const predecessors = new Map<string, Set<string>>();
   for (const unit of members) predecessors.set(unit, new Set());
@@ -24,6 +24,12 @@ export function orderUnits(units: readonly string[], graph: OrderedUnits): Order
       if (members.has(target)) predecessors.get(target)!.add(unit);
     }
   }
+  return predecessors;
+}
+
+export function orderUnits(units: readonly string[], graph: OrderedUnits): OrderingResult {
+  const members = new Set(units.map(unitName));
+  const predecessors = predecessorsWithin(units, graph);
 
   const order: string[] = [];
   const placed = new Set<string>();

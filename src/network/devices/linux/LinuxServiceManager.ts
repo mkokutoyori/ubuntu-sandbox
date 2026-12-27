@@ -33,7 +33,7 @@ import { LinuxService, type UnitCheck } from './service/LinuxService';
 import { conditionsHold } from './systemd/conditions/ConditionTests';
 import type { ConditionHost } from './systemd/conditions/ConditionHost';
 import { conditionsOf, type UnitCondition } from './systemd/conditions/UnitCondition';
-import { orderUnits } from './systemd/UnitOrdering';
+import { orderUnits, predecessorsWithin } from './systemd/UnitOrdering';
 import { DependencyGraph, fullUnitName, unitName, explainedFailure, jobFailedMessage, unitSuffix, type UnitNode } from './systemd/DependencyGraph';
 import { SystemdJobEngine } from './systemd/SystemdJobEngine';
 import { PathUnits, pathSettingsOf, type PathSettings, type PathUnitResult, type PathUnitState } from './systemd/PathUnits';
@@ -55,6 +55,8 @@ import { inFileOrder, unitFileProblems } from './systemd/UnitFileKeys';
 import type { UnitLoadState } from './systemd/properties/UnitProperties';
 import { UnitInspector, type InspectedMachine } from './systemd/properties/UnitInspector';
 import { canonicalBinPath } from './service/CriticalFiles';
+import { bufferedReadMs } from '../host/hardware/StorageDevice';
+import { BootAgenda, passingClock, planBoot, replayedClock, startupMessage, type BootClock, type BootPlan, type BootTimestamps } from './systemd/BootTimeline';
 import type { NotifySender } from './systemd/NotifyAccess';
 import { runtimeArtifactsFor } from './service/RuntimeArtifacts';
 import { ownedDirectoriesOf, runtimeDirectoriesToRemove } from './systemd/UnitConfinement';
@@ -694,11 +696,21 @@ function processUserOf(u: { readonly name: string; readonly user: string }): str
   return DROPS_PRIVILEGES_TO[u.name] ?? (u.user || 'root');
 }
 
+export interface AnnouncedEvent {
+  readonly event: DomainEvent;
+  readonly atMs: number;
+}
+
 export class LinuxServiceManager {
   private readonly mirroredUnits = new Set<string>();
-  private nowMs: () => number = simulationNowMs;
+  private clockShiftMs = 0;
+  private shiftClock: (byMs: number) => void = (byMs) => { this.clockShiftMs = byMs; };
+  private nowMs: () => number = () => simulationNowMs() + this.clockShiftMs;
 
-  setClock(now: () => number): void { this.nowMs = now; }
+  setClock(now: () => number, shift?: (byMs: number) => void): void {
+    this.nowMs = shift === undefined ? () => now() + this.clockShiftMs : now;
+    if (shift !== undefined) this.shiftClock = shift;
+  }
 
   private journalMark: () => number | undefined = () => undefined;
 
@@ -961,7 +973,7 @@ export class LinuxServiceManager {
   /** Reactive sink — null until a device attaches its bus. */
   private bus: IEventBus | null = null;
   private deviceId = '';
-  private announcedBeforeTheBus: DomainEvent[] = [];
+  private announcedBeforeTheBus: AnnouncedEvent[] = [];
 
   constructor(
     readonly vfs: VirtualFileSystem,
@@ -984,12 +996,12 @@ export class LinuxServiceManager {
   }
 
   private announce(event: DomainEvent): void {
-    if (this.bus === null) this.announcedBeforeTheBus.push(event);
+    if (this.bus === null) this.announcedBeforeTheBus.push({ event, atMs: this.nowMs() });
     else this.bus.publish(event);
   }
 
-  takeFirstBootEvents(): readonly DomainEvent[] {
-    const events = this.announcedBeforeTheBus.map((event) => ({ ...event, payload: { ...event.payload, deviceId: this.deviceId } }) as unknown as DomainEvent);
+  takeFirstBootEvents(): readonly AnnouncedEvent[] {
+    const events = this.announcedBeforeTheBus.map(({ event, atMs }) => ({ atMs, event: { ...event, payload: { ...event.payload, deviceId: this.deviceId } } as unknown as DomainEvent }));
     this.announcedBeforeTheBus = [];
     return events;
   }
@@ -1082,7 +1094,11 @@ export class LinuxServiceManager {
   private emitStateChanged(name: string, from: ServiceState, to: ServiceState): void {
     if (from === to) return;
     const unit = this.unitNamed(name);
-    if (unit) stampUnitTransition(unit.timestamps, from, to, this.nowUsec(), this.journalMark(), this.unitsLeavingInactive.has(name));
+    if (unit) {
+      const leaving = this.unitsLeavingInactive.has(name);
+      const atOnce = leaving && to === 'active' && SERVICE_TYPES_ACTIVE_ONCE_FORKED.has(unit.type) && this.runs?.has(name) !== true;
+      stampUnitTransition(unit.timestamps, from, to, (atOnce ? unit.timestamps.inactiveExitUsec : undefined) ?? this.nowUsec(), this.journalMark(), leaving);
+    }
     this.announce({
       topic: 'linux.service.state-changed',
       payload: { deviceId: this.deviceId, name, from, to },
@@ -1364,11 +1380,12 @@ export class LinuxServiceManager {
       this.deactivate(u);
       for (const stamp of Object.keys(u.timestamps) as (keyof UnitTimestamps)[]) delete u.timestamps[stamp];
       u.conditionCheck = { holds: false, usec: this.nowUsec() };
-      const concerns = ({ payload }: DomainEvent): boolean => (payload as { readonly name?: string }).name === u.name;
+      const concerns = ({ event }: AnnouncedEvent): boolean => (event.payload as { readonly name?: string }).name === u.name;
       const place = this.announcedBeforeTheBus.findIndex(concerns);
-      const later = place < 0 ? [] : this.announcedBeforeTheBus.splice(place).filter((event) => !concerns(event));
+      const later = place < 0 ? [] : this.announcedBeforeTheBus.splice(place).filter((announced) => !concerns(announced));
+      const atMs = this.announcedBeforeTheBus.at(-1)?.atMs ?? this.nowMs();
       this.decline(u, 'condition', { ok: true });
-      this.announcedBeforeTheBus.push(...later);
+      this.announcedBeforeTheBus.push(...this.announcedBeforeTheBus.splice(-1).map(({ event }) => ({ event, atMs })), ...later);
     }
   }
 
@@ -1471,6 +1488,13 @@ export class LinuxServiceManager {
         (timer as unknown as { unref: () => void }).unref();
       }
       return { ok: true };
+    }
+    const boot = this.bootInProgress;
+    const readyAtMs = boot?.plan.endsAt.get(u.name);
+    if (boot !== null && readyAtMs !== undefined && this.startCostMs(u) > 0) {
+      const begun = this.beginActivation(u);
+      if (begun.ok) boot.agenda.complete(readyAtMs, () => { if (u.state === 'activating') this.settleActivation(u, 'activating'); });
+      return begun;
     }
     const r = this.activate(u);
     return r.ok ? this.announceStarted(u) : r;
@@ -2009,10 +2033,22 @@ export class LinuxServiceManager {
     this.stopEveryUnit();
   }
 
+  plannedBootMs(): number {
+    return this.planOf(this.unitsOfTheBoot()).plan.durationMs;
+  }
+
   bootEnabledUnits(): void {
     this.environment.clear();
     this.daemonReload();
-    this.startEnabledServices();
+    this.startEnabledServices(() => passingClock());
+  }
+
+  startupLine(bootedMs: number): string | null {
+    return this.bootStamps === null ? null : startupMessage(this.bootStamps, bootedMs);
+  }
+
+  bootTimestamps(): BootTimestamps | null {
+    return this.bootStamps;
   }
 
   bootUnitsThatWereRunning(keptRunning: ReadonlySet<string>, whileDown: () => void): void {
@@ -2511,7 +2547,15 @@ export class LinuxServiceManager {
     }
     u.state = 'activating';
     const refused = this.spawnMain(u);
-    if (refused !== null) return refused;
+    return refused ?? this.enterActive(u, prev);
+  }
+
+  private settleActivation(u: LinuxService, prev: ServiceState): void {
+    const entered = this.enterActive(u, prev);
+    if (entered.ok) this.announceStarted(u);
+  }
+
+  private enterActive(u: LinuxService, prev: ServiceState): OperationResult {
     if (u.type === 'oneshot') return this.completeOneshot(u, prev);
     u.state = 'active';
     this.writeRuntimeArtifacts(u);
@@ -2794,28 +2838,62 @@ export class LinuxServiceManager {
     return unit.name.endsWith('.target') && reached.has(unitName(unit.name));
   }
 
-  private startEnabledServices(): void {
-    const reached = this.dependencyGraph().activationClosure(this.defaultTarget());
-    this.startInOrder([...this.units.values()].filter((u) => this.isTargetReached(u, reached)
-      || (u.enabled === 'enabled' && this.isWantedAtBoot(u, reached))
-      || ((u.enabled === 'static' || u.enabled === 'generated') && this.isWantedByDistribution(u, reached))));
+  private startEnabledServices(clock?: (durationMs: number) => BootClock): void {
+    this.startInOrder(this.unitsOfTheBoot(), clock);
   }
 
-  private startInOrder(units: readonly LinuxService[]): void {
+  private unitsOfTheBoot(): LinuxService[] {
+    const reached = this.dependencyGraph().activationClosure(this.defaultTarget());
+    return [...this.units.values()].filter((u) => this.isTargetReached(u, reached)
+      || (u.enabled === 'enabled' && this.isWantedAtBoot(u, reached))
+      || ((u.enabled === 'static' || u.enabled === 'generated') && this.isWantedByDistribution(u, reached)));
+  }
+
+  private bootInProgress: { readonly agenda: BootAgenda; readonly plan: BootPlan } | null = null;
+  private bootStamps: BootTimestamps | null = null;
+
+  private startCostMs(u: LinuxService): number {
+    if (unitSuffix(u.name) !== 'service' || SERVICE_TYPES_ACTIVE_ONCE_FORKED.has(u.type) || (this.runs !== null && this.runsForReal(u))) return 0;
+    const { startPre = [], start = [] } = u.settings?.commands ?? {};
+    const bytes = [...startPre, ...start].reduce((total, { path }) => total + (this.vfs.resolveInode(canonicalBinPath(path))?.size ?? 0), 0);
+    return Math.max(1, Math.round(bufferedReadMs(bytes)));
+  }
+
+  private planOf(units: readonly LinuxService[]): { readonly names: readonly string[]; readonly plan: BootPlan } {
     const early = this.dependencyGraph().activationClosure('sysinit.target');
     const last = unitName(this.defaultTarget());
     const byName = units.map((u) => unitName(u.name)).sort((a, b) => Number(a === last) - Number(b === last) || (a < b ? -1 : 1));
     const names = socketsFirst([...byName.filter((name) => early.has(name)), ...byName.filter((name) => !early.has(name))], (name) => name);
-    const { order } = orderUnits(names, this.inspector().bootOrder());
-    for (const name of new Set([...order, ...names])) {
-      const u = this.unitNamed(name);
-      if (u === undefined || u.state === 'active') continue;
-      if (u.name.endsWith('.target')) this.activate(u);
-      else {
-        this.startSocketsOf(u);
-        this.startOne(u.name);
-      }
+    const costs = new Map(names.map((name) => [name, this.startCostMs(this.unitNamed(name) as LinuxService)]));
+    const graph = this.inspector().bootOrder();
+    const ordered = [...new Set([...orderUnits(names, graph).order, ...names])];
+    return { names: ordered, plan: planBoot(ordered, predecessorsWithin(names, graph), (name) => costs.get(name) ?? 0) };
+  }
+
+  private startInOrder(units: readonly LinuxService[], clock: (durationMs: number) => BootClock = (durationMs) => replayedClock(durationMs, this.shiftClock)): void {
+    const { names, plan } = this.planOf(units);
+    const passing = clock(plan.durationMs);
+    const agenda = new BootAgenda();
+    this.bootInProgress = { agenda, plan };
+    this.bootStamps = null;
+    passing.reach(0);
+    const userspaceMs = this.nowMs();
+    for (const name of names) agenda.begin(plan.startsAt.get(name) ?? plan.durationMs, () => this.startAtBoot(name));
+    agenda.run(passing);
+    this.bootInProgress = null;
+    this.bootStamps = { userspaceMs, finishMs: this.nowMs() };
+    passing.end();
+  }
+
+  private startAtBoot(name: string): void {
+    const u = this.unitNamed(name);
+    if (u === undefined || u.state === 'active' || u.state === 'activating') return;
+    if (u.name.endsWith('.target')) {
+      this.activate(u);
+      return;
     }
+    this.startSocketsOf(u);
+    this.startOne(u.name);
   }
 }
 
