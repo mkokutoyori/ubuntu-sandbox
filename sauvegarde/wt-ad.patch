@@ -1,8 +1,8 @@
 diff --git a/TODO.md b/TODO.md
-index b1aa51e71..ce35e3e63 100644
+index 0fbac1eae..c38a3ef7d 100644
 --- a/TODO.md
 +++ b/TODO.md
-@@ -7070,11 +7070,10 @@ Les droits d'ouverture de session (types 2, 3, 4, 5, 8 et 10), `SeBackupPrivileg
+@@ -7071,11 +7071,10 @@ Les droits d'ouverture de session (types 2, 3, 4, 5, 8 et 10), `SeBackupPrivileg
  (3) l'avertissement de `schtasks /create` quand le compte n'a pas le droit de lot n'est pas écrit : le
  texte de `SCHED_S_BATCH_LOGON_PROBLEM` est connu, sa place dans la sortie ne l'est pas.
  
@@ -948,10 +948,10 @@ index b6bea3551..3e4a8e182 100644
    }
  }
 diff --git a/src/network/devices/Router.ts b/src/network/devices/Router.ts
-index c387a67cd..9dda3b3d1 100644
+index f4555635a..12ad5d10f 100644
 --- a/src/network/devices/Router.ts
 +++ b/src/network/devices/Router.ts
-@@ -1665,6 +1665,7 @@ export abstract class Router extends Equipment implements CredentialAuthenticato
+@@ -1666,6 +1666,7 @@ export abstract class Router extends Equipment implements CredentialAuthenticato
  
    override dispose(): void {
      this.shell.getLoggingConfig?.().detachFromBus();
