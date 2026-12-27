@@ -19,6 +19,10 @@
   "command": "ping -c 1 -s 70000 127.0.0.1",
   "reason": "environment: the capture was cut by its timeout with nothing flushed (rc=124), it shows no text to align on"
  },
+ "76": {
+  "command": "ping -c 1 -i abc 127.0.0.1",
+  "reason": "version: iputils 20211215 words the refusal `cannot flood; minimal interval allowed for user is 2ms` (ping_common.c), the capture is 20240117"
+ },
  "83": {
   "command": "ping6 -c 1 ::1",
   "reason": "environment: the kernel of the capture container refuses IPv6 ICMP sockets before the address is read, a real Ubuntu host has them"

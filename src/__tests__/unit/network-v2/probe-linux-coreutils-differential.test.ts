@@ -4,7 +4,8 @@
  * Fixed here: grep -A/-B/-C and -m validation, kill without operand, printf missing format character, date %q, awk exit status and unreadable file, the invalid-option gate of trap/unset/mapfile/readarray/export with the usage line taken from the help topic, read -t/-n/identifier checks, mapfile -n, getopts usage, set -o status, export -f of an unknown function, declare usage.
  * The coreutils corpus is replayed on the day it was captured (its `date +%Y%m%d%q` line reads 20261211), with only Date faked.
  * Measured before the fixes: the second test falls on every one of those lines. Known divergences are named with a reason; a known one that now matches must leave the list (third test). Quoting-style lines are the same messages that 13 older probes pin the other way round: arbitration is recorded in TODO.md.
- * `network` (172 lines): run with stdout and stderr apart, then joined as the capture was; version strings, times, ids and the DNS answer codes are masked (`_network-corpus-replay.ts`). On the commit before (2df14e25b) 104 lines differed, 10 remain: 9 are limits of the capture container, one is the usage of a later iputils.
+ * `network` (172 lines): run with stdout and stderr apart, then joined as the capture was; version strings, times, ids and the DNS answer codes are masked (`_network-corpus-replay.ts`). On the commit before (2df14e25b) 104 lines differed, 11 remain: 9 are limits of the capture container, two are words of a later iputils.
+ * `shell` is replayed through `bash -c` as it was captured: a line typed at the prompt words its syntax errors without `-c: line N:`. The capture dropped the `line N:` of the other diagnostics.
  */
 import { describe, it, expect, vi } from 'vitest';
 import { readFileSync } from 'fs';
@@ -13,7 +14,7 @@ import { replayWithSeparateStreams, withoutVolatileValues } from './_network-cor
 
 const dir = 'src/__tests__/unit/network-v2/linux-fixtures/';
 const setup = 'umask 022; rm -rf /tmp/w; mkdir -p /tmp/w/d /tmp/w/e; printf \'alpha\\nbeta\\ngamma\\n\' > /tmp/w/a.txt; echo hi > /tmp/w/b.txt; : > /tmp/w/empty; ln -s /tmp/w/a.txt /tmp/w/link; cd /tmp/w';
-const normalise = (text: string): string => text.replace(/[A-Z][a-z]{2} +\d+ +\d\d:\d\d/g, '<date>').replace(/\bubuntu\b/g, 'user').trimEnd();
+const normalise = (text: string): string => text.replace(/[A-Z][a-z]{2} +\d+ +\d\d:\d\d/g, '<date>').replace(/\bubuntu\b/g, 'user').replace(/^bash: line \d+: /gm, 'bash: ').trimEnd();
 
 interface Entry { index: number; command: string; output: string }
 
@@ -43,7 +44,7 @@ async function replayCapture(name: string, wrapped: Replay) {
     if (wrapped === 'streams') text = await replayWithSeparateStreams(machine, entry.command);
     else if (wrapped === 'merged') text = await machine.executeCommand(`{ ${entry.command} ; } 2>&1; echo rc=$?`);
     else {
-      const got = (await Promise.race([machine.executeCommand(entry.command), new Promise<string>(resolve => setTimeout(() => resolve('<timeout>'), 8000))])).trimEnd();
+      const got = (await Promise.race([machine.executeCommand(`bash -c '${entry.command.replace(/'/g, `'\\''`)}'`), new Promise<string>(resolve => setTimeout(() => resolve('<timeout>'), 8000))])).trimEnd();
       text = got + (got ? '\n' : '') + (await machine.executeCommand('echo rc=$?'));
     }
     rows.push({ index: entry.index, command: entry.command, real: comparable(entry.output), simulated: comparable(text) });
