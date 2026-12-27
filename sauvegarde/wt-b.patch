@@ -6427,7 +6427,7 @@ index 5d75e5c32..53b3bd642 100644
      dns:            pc.getRoleManager() ? new WindowsDnsServerAdapter(pc) : null,
      dnsClient:      new WindowsDnsClientAdapter(pc),
 diff --git a/src/powershell/providers/adRemoteDirectory.ts b/src/powershell/providers/adRemoteDirectory.ts
-index 743e6bbeb..de21b1cec 100644
+index 743e6bbeb..37030ea54 100644
 --- a/src/powershell/providers/adRemoteDirectory.ts
 +++ b/src/powershell/providers/adRemoteDirectory.ts
 @@ -1,66 +1,66 @@
@@ -6528,7 +6528,7 @@ index 743e6bbeb..de21b1cec 100644
 +function domainServedBy(client: LdapClient): RemoteDomain {
 +  const naming = client.search('', 'base', { kind: 'present', attr: 'objectClass' }, ['defaultNamingContext']).entries[0]?.attributes[0]?.values[0];
 +  if (naming === undefined) throw new DirectoryRefusal(UNREACHABLE);
-+  return { dnsName: parseDN(naming).map((rdn) => rdn.value).join('.') };
++  return { dnsName: parseDN(naming).map((rdn) => rdn[0].value).join('.') };
 +}
 +
 +function authenticated(
