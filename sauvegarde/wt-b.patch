@@ -2552,7 +2552,7 @@ index aab1dc639..056479338 100644
  
    /**
 diff --git a/src/network/devices/WindowsPC.ts b/src/network/devices/WindowsPC.ts
-index 3f6890326..61d6fd970 100644
+index 3f6890326..714a166f2 100644
 --- a/src/network/devices/WindowsPC.ts
 +++ b/src/network/devices/WindowsPC.ts
 @@ -200,7 +200,9 @@ import type { NetbiosName } from '@/network/netbios/NetbiosNamePacket';
@@ -2625,7 +2625,7 @@ index 3f6890326..61d6fd970 100644
    }
  
 -  private firewallAddressSets(): FirewallAddressSets {
-+  private firewallKeywordSets(): FirewallKeywordSets {
++  private firewallAddressSets(): FirewallKeywordSets {
      const ports = [...this.getPorts()];
      const unique = (values: ReadonlyArray<string | null>): string[] => [...new Set(values.filter((value): value is string => value !== null && value !== ''))];
      return {
@@ -2637,15 +2637,6 @@ index 3f6890326..61d6fd970 100644
        localSubnets: () => unique(ports.flatMap((port) => {
          const address = port.getIPAddress();
          const mask = port.getSubnetMask();
-@@ -1817,7 +1822,7 @@ export class WindowsPC extends EndHost implements UserAccountHost {
- 
-   private emptyAddressSetRules(): ReadonlyArray<{ ruleId: string; ruleName: string; attribute: string }> {
-     this.refreshSiteSubnets();
--    const sets = this.firewallAddressSets();
-+    const sets = this.firewallKeywordSets();
-     return [...this.firewallRules.values()].filter((rule) => rule.enabled).flatMap((rule) => [
-       ...(addressSetIsEmpty(rule.localAddress, sets) ? [{ ruleId: rule.name, ruleName: rule.displayName, attribute: 'Local Address' }] : []),
-       ...(addressSetIsEmpty(rule.remoteAddress, sets) ? [{ ruleId: rule.name, ruleName: rule.displayName, attribute: 'Remote Address' }] : []),
 @@ -2229,6 +2234,14 @@ export class WindowsPC extends EndHost implements UserAccountHost {
      return this.getDirectoryStore()?.getUser(sam) != null;
    }
@@ -2742,15 +2733,6 @@ index 3f6890326..61d6fd970 100644
          writeSecurityDescriptor: (dn, descriptor) => store.writeSecurityDescriptor(dn, descriptor),
        }),
      }).register(socket);
-@@ -9790,7 +9821,7 @@ export class WindowsPC extends EndHost implements UserAccountHost {
-     profile: NetFirewallProfileRow, packet: FilteredPacket, facts: FirewallPacketFacts,
-   ): { ruleName: string; protocol: string } | null {
-     if (rulesApplyTo(profile, facts.direction)) {
--      const sets = this.firewallAddressSets();
-+      const sets = this.firewallKeywordSets();
-       const matching = [...this.firewallRules.values()].filter(r => firewallRuleMatches(r, facts, sets));
-       const blocking = matching.find(r => r.action === 'Block');
-       if (blocking !== undefined) return { ruleName: blocking.name, protocol: blocking.protocol };
 diff --git a/src/network/devices/WindowsServer.ts b/src/network/devices/WindowsServer.ts
 index e4394cfd0..1b863037f 100644
 --- a/src/network/devices/WindowsServer.ts
