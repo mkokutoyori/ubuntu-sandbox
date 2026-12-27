@@ -259,8 +259,8 @@ describe('IGMP host client — CLI surfaces (P1)', () => {
 
   it('Linux: ip maddr rejects a missing dev and an unknown interface', async () => {
     const { pc } = lab();
-    expect(await pc.executeCommand('sudo ip maddr add 239.22.22.22')).toMatch(/"dev" argument is required/);
-    expect(await pc.executeCommand('sudo ip maddr add 239.22.22.22 dev eth9')).toMatch(/Cannot find device "eth9"/);
+    expect(await pc.executeCommand('sudo ip maddr add 239.22.22.22')).toMatch(/"dev" is required/);
+    expect(await pc.executeCommand('sudo ip maddr add 239.22.22.22 dev eth9')).toMatch(/ioctl: No such device/);
   });
 
   it('Windows: netsh interface ipv4 show joins lists the joined groups', async () => {

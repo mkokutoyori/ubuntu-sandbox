@@ -50,7 +50,8 @@ async function expectStrict(
   normalise: (s: string) => string = stripTrailing,
 ): Promise<void> {
   const local = normalise(await lan.pc2.executeCommand(cmd));
-  const ssh = normalise((await sshExec(lan.pc1, PC2_IP, cmd)).stdout);
+  const remote = await sshExec(lan.pc1, PC2_IP, cmd);
+  const ssh = normalise(`${remote.stdout}${remote.stderr}`);
   expect(local.toLowerCase()).not.toContain('command not found');
   expect(ssh.toLowerCase()).not.toContain('command not found');
   expect(ssh).toStrictEqual(local);

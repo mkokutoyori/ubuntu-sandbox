@@ -35,7 +35,7 @@ describe('route — table display', () => {
     const pc = await seededPc();
     await pc.executeCommand('sudo route add default gw 192.168.1.1');
     const out = await pc.executeCommand('route');
-    expect(out).toMatch(/^default\s+192\.168\.1\.1/m);
+    expect(out).toMatch(/^default +_gateway +0\.0\.0\.0 +UG /m);
     expect(out).not.toMatch(/^0\.0\.0\.0/m);
   });
 
