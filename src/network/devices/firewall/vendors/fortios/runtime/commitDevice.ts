@@ -206,6 +206,7 @@ export function buildCommitDevice(
       applyVdomSettings(settings) {
         fw.setCentralNat(settings.centralNat);
         fw.setTcpSessionWithoutSyn(settings.tcpSessionWithoutSyn);
+        fw.setRecordsDeniedSessions(settings.recordsDeniedSessions);
         fw.setStrictSourceCheck(settings.strictSourceCheck);
         fw.setAsymmetricRouting(settings.asymmetricRouting);
         fw.setOperationMode(settings.opmode);
@@ -315,6 +316,7 @@ export function buildCommitDevice(
           fw.setAdminServerCertificate(settings.adminServerCertificate);
         }
         if (settings.sessionTimers !== undefined) {
+          fw.setDeniedSessionTimeout(settings.sessionTimers.blockedSec);
           fw.setSessionTimers({
             tcpHandshake: settings.sessionTimers.tcpHalfOpenSec,
             tcpHalfClose: settings.sessionTimers.tcpHalfCloseSec,

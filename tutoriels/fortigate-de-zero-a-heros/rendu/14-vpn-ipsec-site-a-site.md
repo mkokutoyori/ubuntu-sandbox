@@ -58,11 +58,10 @@ Et les deux réseaux privés, eux, ne se voient pas. Essayons depuis le poste d'
 ```console
 root@pc-admin:~# ping -c 2 -W 1 10.50.0.10
 PING 10.50.0.10 (10.50.0.10) 56(84) bytes of data.
-From 203.0.113.1 icmp_seq=1 Destination Net Unreachable
 From 203.0.113.1 icmp_seq=2 Destination Net Unreachable
 
 --- 10.50.0.10 ping statistics ---
-2 packets transmitted, 0 received, +2 errors, 100% packet loss, time 1000ms
+2 packets transmitted, 0 received, +1 errors, 100% packet loss, time 1000ms
 ```
 
 `Destination Net Unreachable` vient du routeur de l'opérateur (`203.0.113.1`) : le paquet a pris la route par défaut, sorti vers Internet, et l'opérateur ne connaît pas `10.50.0.0/24`. Normal : c'est un réseau **privé**.
@@ -314,13 +313,13 @@ Depuis le poste d'administration de Brumevent, un ping vers le poste de Valmont 
 ```console
 root@pc-admin:~# ping -c 3 -W 1 10.50.0.10
 PING 10.50.0.10 (10.50.0.10) 56(84) bytes of data.
-64 bytes from 10.50.0.10: icmp_seq=1 ttl=62 time=0.013 ms
-64 bytes from 10.50.0.10: icmp_seq=2 ttl=62 time=0.013 ms
-64 bytes from 10.50.0.10: icmp_seq=3 ttl=62 time=0.013 ms
+64 bytes from 10.50.0.10: icmp_seq=1 ttl=62 time=0.052 ms
+64 bytes from 10.50.0.10: icmp_seq=2 ttl=62 time=0.014 ms
+64 bytes from 10.50.0.10: icmp_seq=3 ttl=62 time=0.014 ms
 
 --- 10.50.0.10 ping statistics ---
 3 packets transmitted, 3 received, 0% packet loss, time 2000ms
-rtt min/avg/max/mdev = 0.013/0.013/0.013/0.000 ms
+rtt min/avg/max/mdev = 0.014/0.026/0.052/0.017 ms
 ```
 
 Ça passe ! Remarquez le `ttl=62` : le paquet a traversé deux FortiGate. Le tunnel s'est monté tout seul : avec `auto-negotiate`, le FortiGate négocie la phase 2 de lui-même. Sans cette option, il attend le premier paquet à envoyer dans le tunnel. Vérifions l'état :
@@ -357,9 +356,9 @@ FGT-01 # diagnose sniffer packet wan1 'udp port 4500 or esp' 4 4
 interfaces=[wan1]
 filters=[udp port 4500 or esp]
 0.000000 wan1 -- 203.0.113.2 -> 203.0.113.6: ip-proto-50
-0.000004 wan1 -- 203.0.113.6 -> 203.0.113.2: ip-proto-50
-1.000010 wan1 -- 203.0.113.2 -> 203.0.113.6: ip-proto-50
-1.000020 wan1 -- 203.0.113.6 -> 203.0.113.2: ip-proto-50
+0.000012 wan1 -- 203.0.113.6 -> 203.0.113.2: ip-proto-50
+1.000028 wan1 -- 203.0.113.2 -> 203.0.113.6: ip-proto-50
+1.000039 wan1 -- 203.0.113.6 -> 203.0.113.2: ip-proto-50
 
 4 packets received by filter
 0 packets dropped by kernel

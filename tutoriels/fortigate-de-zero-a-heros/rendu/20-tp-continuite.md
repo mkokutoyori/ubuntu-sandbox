@@ -106,12 +106,12 @@ O     192.168.30.0/24 [110/2] via 203.0.113.2, 00:00:49, GigabitEthernet0/0
 ```console
 root@pc-admin:~# ping -c 2 198.51.100.10
 PING 198.51.100.10 (198.51.100.10) 56(84) bytes of data.
-64 bytes from 198.51.100.10: icmp_seq=1 ttl=62 time=0.008 ms
+64 bytes from 198.51.100.10: icmp_seq=1 ttl=62 time=0.007 ms
 64 bytes from 198.51.100.10: icmp_seq=2 ttl=62 time=0.007 ms
 
 --- 198.51.100.10 ping statistics ---
 2 packets transmitted, 2 received, 0% packet loss, time 1000ms
-rtt min/avg/max/mdev = 0.007/0.007/0.008/0.000 ms
+rtt min/avg/max/mdev = 0.007/0.007/0.007/0.000 ms
 ```
 
 ::: remember
@@ -186,10 +186,10 @@ R-OPB#configure terminal
 Enter configuration commands, one per line.  End with CNTL/Z.
 R-OPB(config)#interface GigabitEthernet0/1
 R-OPB(config-if)#shutdown
-*Dec 22 07:38:27.604: %LINK-5-CHANGED: Interface GigabitEthernet0/1, changed state to administratively down
-*Dec 22 07:38:27.604: %LINEPROTO-5-UPDOWN: Line protocol on Interface GigabitEthernet0/1, changed state to down
+*Dec 22 07:38:27.505: %LINK-5-CHANGED: Interface GigabitEthernet0/1, changed state to administratively down
+*Dec 22 07:38:27.505: %LINEPROTO-5-UPDOWN: Line protocol on Interface GigabitEthernet0/1, changed state to down
 R-OPB(config-if)#end
-*Dec 22 07:38:27.604: %SYS-5-CONFIG_I: Configured from console by console
+*Dec 22 07:38:27.505: %SYS-5-CONFIG_I: Configured from console by console
 ```
 
 ```fortios
@@ -232,10 +232,10 @@ R-OPB#configure terminal
 Enter configuration commands, one per line.  End with CNTL/Z.
 R-OPB(config)#interface GigabitEthernet0/1
 R-OPB(config-if)#no shutdown
-*Dec 22 07:38:58.605: %LINK-3-UPDOWN: Interface GigabitEthernet0/1, changed state to up
-*Dec 22 07:38:58.605: %LINEPROTO-5-UPDOWN: Line protocol on Interface GigabitEthernet0/1, changed state to up
+*Dec 22 07:38:58.505: %LINK-3-UPDOWN: Interface GigabitEthernet0/1, changed state to up
+*Dec 22 07:38:58.505: %LINEPROTO-5-UPDOWN: Line protocol on Interface GigabitEthernet0/1, changed state to up
 R-OPB(config-if)#end
-*Dec 22 07:38:58.605: %SYS-5-CONFIG_I: Configured from console by console
+*Dec 22 07:38:58.505: %SYS-5-CONFIG_I: Configured from console by console
 ```
 
 ::: warning
@@ -356,12 +356,12 @@ La raison est écrite noir sur blanc : `its override priority is larger`. Et les
 ```console
 root@pc-ha:~# ping -c 2 192.168.20.10
 PING 192.168.20.10 (192.168.20.10) 56(84) bytes of data.
-64 bytes from 192.168.20.10: icmp_seq=1 ttl=63 time=0.009 ms
+64 bytes from 192.168.20.10: icmp_seq=1 ttl=63 time=0.008 ms
 64 bytes from 192.168.20.10: icmp_seq=2 ttl=63 time=0.007 ms
 
 --- 192.168.20.10 ping statistics ---
 2 packets transmitted, 2 received, 0% packet loss, time 1000ms
-rtt min/avg/max/mdev = 0.007/0.008/0.009/0.001 ms
+rtt min/avg/max/mdev = 0.007/0.007/0.008/0.000 ms
 ```
 
 Ils n'ont rien vu.

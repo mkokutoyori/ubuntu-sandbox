@@ -117,6 +117,8 @@ export const FORTIOS_PROFILE: FirewallProfile = Object.freeze({
   }),
   sessionHelpers: FORTIOS_DEFAULT_SESSION_HELPERS,
   tcpSynCheckDefault: true,
+  recordsDeniedSessions: false,
+  deniedSessionSec: 30,
 
   deploymentScope: 'device',
   configurationModel: 'immediate',

@@ -49,7 +49,7 @@ R-ISP(config-router)#router-id 10.255.255.254
 R-ISP(config-router)#network 203.0.113.0 0.0.0.3 area 0
 R-ISP(config-router)#default-information originate always
 R-ISP(config-router)#end
-*Dec 22 07:30:30.101: %SYS-5-CONFIG_I: Configured from console by console
+*Dec 22 07:30:30.001: %SYS-5-CONFIG_I: Configured from console by console
 ```
 
 ### Côté FortiGate
@@ -216,12 +216,12 @@ Et la connectivité est intacte :
 ```console
 root@pc-admin:~# ping -c 2 198.51.100.10
 PING 198.51.100.10 (198.51.100.10) 56(84) bytes of data.
-64 bytes from 198.51.100.10: icmp_seq=1 ttl=62 time=0.009 ms
+64 bytes from 198.51.100.10: icmp_seq=1 ttl=62 time=0.007 ms
 64 bytes from 198.51.100.10: icmp_seq=2 ttl=62 time=0.007 ms
 
 --- 198.51.100.10 ping statistics ---
 2 packets transmitted, 2 received, 0% packet loss, time 1000ms
-rtt min/avg/max/mdev = 0.007/0.008/0.009/0.001 ms
+rtt min/avg/max/mdev = 0.007/0.007/0.007/0.000 ms
 ```
 
 ::: remember

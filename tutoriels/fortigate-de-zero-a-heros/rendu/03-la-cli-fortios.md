@@ -153,7 +153,7 @@ config system global
     set admin-server-cert "self-sign"
     set admin-sport 443
     set admin-ssh-password enable
-[... 42 lignes omises ...]
+[... 43 lignes omises ...]
     set user-history-password-threshold 3
     set wireless-controller enable
 end
