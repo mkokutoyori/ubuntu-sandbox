@@ -1213,6 +1213,34 @@ index 75a2c82eb..8800a1183 100644
    }
  
    private grantsOn(dn: DistinguishedName): Array<{ identity: string; displayName: string; rights: string }> {
+diff --git a/src/network/devices/windows/security/Sddl.ts b/src/network/devices/windows/security/Sddl.ts
+index 9cad00178..e23d5f5ed 100644
+--- a/src/network/devices/windows/security/Sddl.ts
++++ b/src/network/devices/windows/security/Sddl.ts
+@@ -22,6 +22,7 @@ export interface SddlAce {
+   readonly flags: string;
+   readonly rights: string;
+   readonly objectType: string;
++  readonly inheritedObjectType?: string;
+   readonly sid: string;
+ }
+ 
+@@ -32,11 +33,12 @@ export function sddlDacl(sddl: string): readonly SddlAce[] | null {
+   const end = rest.search(/S:(?![^(]*\))/);
+   const dacl = end < 0 ? rest : rest.slice(0, end);
+   return [...dacl.matchAll(/\(([^)]*)\)/g)].map(([, body]) => {
+-    const [type = '', flags = '', rights = '', objectType = '', , trustee = ''] = body.split(';');
+-    return { type: type.toUpperCase(), flags, rights, objectType: objectType.toLowerCase(), sid: SID_ALIASES[trustee.toUpperCase()] ?? trustee };
++    const [type = '', flags = '', rights = '', objectType = '', inheritedObjectType = '', trustee = ''] = body.split(';');
++    return { type: type.toUpperCase(), flags, rights, objectType: objectType.toLowerCase(),
++      ...(inheritedObjectType === '' ? {} : { inheritedObjectType: inheritedObjectType.toLowerCase() }), sid: SID_ALIASES[trustee.toUpperCase()] ?? trustee };
+   });
+ }
+ 
+ export function renderDacl(control: string, aces: readonly SddlAce[]): string {
+-  return `D:${control}${aces.map((ace) => `(${ace.type};${ace.flags};${ace.rights};${ace.objectType};;${ace.sid})`).join('')}`;
++  return `D:${control}${aces.map((ace) => `(${ace.type};${ace.flags};${ace.rights};${ace.objectType};${ace.inheritedObjectType ?? ''};${ace.sid})`).join('')}`;
+ }
 diff --git a/src/network/devices/windows/security/UserRights.ts b/src/network/devices/windows/security/UserRights.ts
 index 62b893e2d..3c541f727 100644
 --- a/src/network/devices/windows/security/UserRights.ts
@@ -1675,10 +1703,16 @@ index 2e6bb1178..410c39b85 100644
      const entry = this.resolveTargetEntry(dn);
      if (!entry) return null;
 diff --git a/src/network/devices/windows/server/ad/adUser.ts b/src/network/devices/windows/server/ad/adUser.ts
-index 7d090c16e..296a824fa 100644
+index 7d090c16e..844566a72 100644
 --- a/src/network/devices/windows/server/ad/adUser.ts
 +++ b/src/network/devices/windows/server/ad/adUser.ts
-@@ -62,6 +62,11 @@ export const USER_ACCOUNT_CONTROL = {
+@@ -1,4 +1,5 @@
+ import { fromFileTime, toFileTime } from '../../fileTime';
++import { objectTypeGuid } from './schema/directoryGuids';
+ 
+ export interface UserPropertySpec {
+   readonly parameter: string;
+@@ -62,6 +63,11 @@ export const USER_ACCOUNT_CONTROL = {
    PASSWORD_EXPIRED: 0x800000,
  } as const;
  
@@ -1690,7 +1724,7 @@ index 7d090c16e..296a824fa 100644
  export interface UserFlagSpec {
    readonly parameter: string;
    readonly bit: number;
-@@ -91,6 +96,13 @@ export function applyUserFlag(uac: number, spec: UserFlagSpec, wanted: boolean):
+@@ -91,6 +97,13 @@ export function applyUserFlag(uac: number, spec: UserFlagSpec, wanted: boolean):
    return set ? (uac | spec.bit) >>> 0 : (uac & ~spec.bit) >>> 0;
  }
  
@@ -1704,6 +1738,15 @@ index 7d090c16e..296a824fa 100644
  export function readUserFlag(uac: number, spec: UserFlagSpec): boolean {
    const set = (uac & spec.bit) !== 0;
    return spec.inverted ? !set : set;
+@@ -113,7 +126,7 @@ export function cannotChangePasswordAce(identitySam: string): {
+ export function isCannotChangePasswordAce(ace: { rights: string; accessControlType: string; objectType: string }): boolean {
+   return ace.accessControlType === 'Deny'
+     && ace.rights === CHANGE_PASSWORD_RIGHT
+-    && ace.objectType === CHANGE_PASSWORD_OBJECT_TYPE;
++    && objectTypeGuid(ace.objectType) === objectTypeGuid(CHANGE_PASSWORD_OBJECT_TYPE);
+ }
+ 
+ export const NEVER_EXPIRES = '9223372036854775807';
 diff --git a/src/network/devices/windows/server/ad/classSecurity.ts b/src/network/devices/windows/server/ad/classSecurity.ts
 new file mode 100644
 index 000000000..898f622a5
@@ -1812,10 +1855,18 @@ index 000000000..1256301e3
 +  return { sam, names, sids };
 +}
 diff --git a/src/network/devices/windows/server/ad/gpoSecurity.ts b/src/network/devices/windows/server/ad/gpoSecurity.ts
-index 08153e0bf..d2c67245a 100644
+index 08153e0bf..cdd915ded 100644
 --- a/src/network/devices/windows/server/ad/gpoSecurity.ts
 +++ b/src/network/devices/windows/server/ad/gpoSecurity.ts
-@@ -97,9 +97,11 @@ export function withGpoPermission(sddl: string, sid: string, level: GpoPermissio
+@@ -1,6 +1,7 @@
+ import { AUTHENTICATED_USERS_SID, EVERYONE_SID } from '../../security/AccessToken';
+ import { renderDacl, sddlDacl, type SddlAce } from '../../security/Sddl';
+ import type { AdAccessRule } from './AdTypes';
++import { objectTypeGuid } from './schema/directoryGuids';
+ 
+ const APPLY_GROUP_POLICY = 'edacfd8f-ffb3-11d1-b41d-00a0c968f939';
+ const READ_RIGHTS = 'RPLCLORC';
+@@ -97,9 +98,11 @@ export function withGpoPermission(sddl: string, sid: string, level: GpoPermissio
  const RIGHTS_BY_NAME: Readonly<Record<string, string>> = {
    GenericAll: FULL_RIGHTS, GenericRead: READ_RIGHTS, ExtendedRight: 'CR', ReadProperty: 'RP', WriteProperty: 'WP', CreateChild: 'CC',
    DeleteChild: 'DC', ListChildren: 'LC', ListObject: 'LO', ReadControl: 'RC', WriteDacl: 'WD', WriteOwner: 'WO', Delete: 'SD',
@@ -1828,7 +1879,7 @@ index 08153e0bf..d2c67245a 100644
  const sortedPairs = (rights: string): string => (rights.match(/../g) ?? []).sort().join('');
  
  function rightsNames(rights: string): string {
-@@ -108,6 +110,15 @@ function rightsNames(rights: string): string {
+@@ -108,20 +111,46 @@ function rightsNames(rights: string): string {
    return (rights.match(/../g) ?? []).map((pair) => Object.entries(RIGHTS_BY_NAME).find(([, text]) => text === pair)?.[0] ?? pair).join(', ');
  }
  
@@ -1843,12 +1894,48 @@ index 08153e0bf..d2c67245a 100644
 +
  const EMPTY_GUID = '00000000-0000-0000-0000-000000000000';
  
++const INHERITANCE_FLAGS: Readonly<Record<string, string>> = {
++  All: 'CI', None: '', Descendents: 'CIIO', Children: 'CINPIO', SelfAndChildren: 'CINP',
++};
++
++const flagsOf = (inheritanceType: string): string =>
++  Object.entries(INHERITANCE_FLAGS).find(([name]) => name.toLowerCase() === inheritanceType.toLowerCase())?.[1] ?? '';
++const inheritanceOf = (flags: string): string => {
++  const kept = sortedPairs((flags.match(/../g) ?? []).filter((flag) => flag !== 'ID').join(''));
++  return Object.entries(INHERITANCE_FLAGS).find(([, text]) => sortedPairs(text) === kept)?.[0] ?? 'None';
++};
++
  export function accessRulesOf(sddl: string, nameOf: (sid: string) => string): AdAccessRule[] {
+   return (sddlDacl(sddl) ?? []).map((ace) => ({
+     identitySam: nameOf(ace.sid), rights: rightsNames(ace.rights), accessControlType: ace.type.endsWith('D') ? 'Deny' : 'Allow',
+-    objectType: ace.objectType || EMPTY_GUID, inheritanceType: 'All', inheritedObjectType: EMPTY_GUID,
++    objectType: ace.objectType || EMPTY_GUID, inheritanceType: inheritanceOf(ace.flags), inheritedObjectType: ace.inheritedObjectType || EMPTY_GUID,
+   }));
+ }
+ 
+-export function securityOfAccessRules(rules: readonly AdAccessRule[], sidOf: (name: string) => string): string {
+-  return renderDacl('P', rules.map((rule) => {
+-    const objectType = rule.objectType === '' || rule.objectType === EMPTY_GUID ? '' : rule.objectType.toLowerCase();
++export function describesInSddl(rule: AdAccessRule, sidOf: (name: string) => string | null): boolean {
++  return rule.rights.split(/,\s*/).every((name) => RIGHTS_BY_NAME[name] !== undefined) && sidOf(rule.identitySam) !== null;
++}
++
++export function securityOfAccessRules(rules: readonly AdAccessRule[], sidOf: (name: string) => string, control = 'P'): string {
++  return renderDacl(control, rules.map((rule) => {
++    const objectType = objectTypeGuid(rule.objectType);
++    const inheritedObjectType = objectTypeGuid(rule.inheritedObjectType);
+     return {
+-      type: `${objectType === '' ? '' : 'O'}${rule.accessControlType === 'Deny' ? 'D' : 'A'}`, flags: 'CI', objectType,
++      type: `${objectType === '' && inheritedObjectType === '' ? '' : 'O'}${rule.accessControlType === 'Deny' ? 'D' : 'A'}`,
++      flags: flagsOf(rule.inheritanceType), objectType, inheritedObjectType,
+       rights: rule.rights.split(/,\s*/).map((name) => RIGHTS_BY_NAME[name] ?? '').join(''), sid: sidOf(rule.identitySam),
+     };
+   }));
 diff --git a/src/network/devices/windows/server/ad/ldap/DirectoryTree.ts b/src/network/devices/windows/server/ad/ldap/DirectoryTree.ts
-index b306348ac..7e619a44f 100644
+index b306348ac..d9cf59a92 100644
 --- a/src/network/devices/windows/server/ad/ldap/DirectoryTree.ts
 +++ b/src/network/devices/windows/server/ad/ldap/DirectoryTree.ts
-@@ -134,6 +134,8 @@ export class DirectoryTree {
+@@ -134,10 +134,12 @@ export class DirectoryTree {
    private readonly root: DirectoryEntry;
    private readonly byDn = new Map<string, DirectoryEntry>();
  
@@ -1857,7 +1944,12 @@ index b306348ac..7e619a44f 100644
    private readonly linkDeadlines = new Map<string, number>();
    private readonly canonicalAttributeNames = new Map<string, string>();
  
-@@ -208,6 +210,10 @@ export class DirectoryTree {
+-  private rememberAttributeNames(names: Iterable<string>): void {
++  protected rememberAttributeNames(names: Iterable<string>): void {
+     for (const name of names) {
+       const key = attrKey(name);
+       if (!this.canonicalAttributeNames.has(key)) this.canonicalAttributeNames.set(key, name);
+@@ -208,6 +210,16 @@ export class DirectoryTree {
      return { ok: true, message: '' };
    }
  
@@ -1865,10 +1957,16 @@ index b306348ac..7e619a44f 100644
 +    return this.removedPrincipals.get(sam.toLowerCase());
 +  }
 +
++  addMember(groupDn: DistinguishedName, memberDn: string, ttlSeconds?: number): TreeOpResult {
++    const added = this.modifyEntry(groupDn, [{ op: 'add', type: MEMBER_ATTRIBUTE, values: [memberDn] }]);
++    if (added.ok && ttlSeconds !== undefined) this.setLinkTtl(groupDn, memberDn, ttlSeconds);
++    return added;
++  }
++
    setLinkTtl(groupDn: DistinguishedName, memberDn: string, ttlSeconds: number): void {
      this.linkDeadlines.set(linkIndexKey(formatDN(groupDn), memberDn), this.now().getTime() + ttlSeconds * 1000);
    }
-@@ -247,6 +253,10 @@ export class DirectoryTree {
+@@ -247,6 +259,10 @@ export class DirectoryTree {
      const parent = parentDn ? this.getByDn(parentDn) : null;
      parent?.children.delete(rdnKey(dn));
      this.byDn.delete(this.dnIndexKey(dn));
@@ -1879,7 +1977,7 @@ index b306348ac..7e619a44f 100644
      return { ok: true, message: '' };
    }
  
-@@ -427,11 +437,13 @@ export class DirectoryTree {
+@@ -427,11 +443,13 @@ export class DirectoryTree {
    /** Rewrites `entry`'s own DN plus every descendant's — each keeps whatever RDN chain it had *above* `oldBase`, now rooted at `newBase` instead — and reindexes `byDn` to match. */
    private reindexSubtree(entry: DirectoryEntry, oldBase: DistinguishedName, newBase: DistinguishedName): void {
      const rewrite = (e: DirectoryEntry): void => {
@@ -2216,6 +2314,32 @@ index 000000000..0b831c712
 +    return Object.fromEntries(fields.filter((entry): entry is readonly [string, string] => entry[1] !== null));
 +  }
 +}
+diff --git a/src/network/devices/windows/server/ad/ldap/LdapClient.ts b/src/network/devices/windows/server/ad/ldap/LdapClient.ts
+index 395f6117e..a81d3820d 100644
+--- a/src/network/devices/windows/server/ad/ldap/LdapClient.ts
++++ b/src/network/devices/windows/server/ad/ldap/LdapClient.ts
+@@ -246,16 +246,17 @@ export class LdapClient {
+   /** `paging` (RFC 2696) requests one page of up to `size` entries; pass the previous call's `nextCookie` to fetch the following page. Omit for an ordinary unpaginated search (unchanged from before §5 P11). */
+   search(
+     baseObject: string, scope: SearchScope, filter: LdapFilter, attributes: string[] = [],
+-    paging?: { size: number; cookie?: Uint8Array },
++    paging?: { size: number; cookie?: Uint8Array }, extraControls: readonly LdapControl[] = [],
+   ): LdapSearchOutcome {
+-    const controls: LdapControl[] | undefined = paging ? [{
++    const pagingControls: LdapControl[] = paging ? [{
+       controlType: PAGED_RESULTS_CONTROL_OID, criticality: false,
+       controlValue: encodePagedResultsValue({ size: paging.size, cookie: paging.cookie ?? new Uint8Array(0) }),
+-    }] : undefined;
++    }] : [];
++    const controls = [...pagingControls, ...extraControls];
+     const replies = this.roundTrip({
+       kind: 'searchRequest', baseObject, scope, derefAliases: 0,
+       sizeLimit: 0, timeLimit: 0, typesOnly: false, filter, attributes,
+-    }, controls);
++    }, controls.length > 0 ? controls : undefined);
+     const entries: LdapSearchResultItem[] = [];
+     const references: string[] = [];
+     let done: LdapResult = NO_RESPONSE('searchResultDone');
 diff --git a/src/network/devices/windows/server/ad/ldap/LdapMessage.ts b/src/network/devices/windows/server/ad/ldap/LdapMessage.ts
 index a5034b15b..675c3bdc6 100644
 --- a/src/network/devices/windows/server/ad/ldap/LdapMessage.ts
@@ -2229,10 +2353,10 @@ index a5034b15b..675c3bdc6 100644
    noSuchObject: 32,
    invalidDNSyntax: 34,
 diff --git a/src/network/devices/windows/server/ad/ldap/LdapServer.ts b/src/network/devices/windows/server/ad/ldap/LdapServer.ts
-index 6043629ae..2404f3c07 100644
+index 6043629ae..25cdc1c5e 100644
 --- a/src/network/devices/windows/server/ad/ldap/LdapServer.ts
 +++ b/src/network/devices/windows/server/ad/ldap/LdapServer.ts
-@@ -12,13 +12,15 @@
+@@ -12,14 +12,17 @@
   */
  
  import type { TcpSocket } from '@/network/tcp/TcpStack';
@@ -2247,9 +2371,11 @@ index 6043629ae..2404f3c07 100644
 +import type { DirectoryWriteAccess } from './DirectoryWriteAccess';
 +import type { DirectoryWriteAudit } from './DirectoryWriteAudit';
  import { attributeToWire } from './LdapWireSyntax';
++import { expiringLinkValue, expiringMemberTtl, LINK_TTL_OID } from './directoryControls';
  import {
    SORT_REQUEST_OID, SORT_RESPONSE_OID, DOMAIN_SCOPE_OID, decodeSortKeys, encodeSortResponse, type SortKey,
-@@ -75,7 +77,10 @@ export interface LdapServerContext {
+ } from './LdapSortControl';
+@@ -75,15 +78,20 @@ export interface LdapServerContext {
    serverIdentity?: () => { hostname: string; dnsName: string; site: string | null };
    clientSite?: () => string | null;
    constructedAttributes?: (entry: DirectoryEntry, wanted: readonly string[]) => PartialAttribute[];
@@ -2257,11 +2383,34 @@ index 6043629ae..2404f3c07 100644
 +  writeAccess?: DirectoryWriteAccess;
 +  audit?: DirectoryWriteAudit;
 +  subjectName?: (bindName: string) => string;
++  operate?: (subject: string, changes: readonly Modification[]) => LdapResult;
++  functionalLevels?: () => { domain: number; forest: number };
 +  readAccess?: (subject: string, dn: DistinguishedName, attribute: string) => number;
  }
  
  const MEMBER_ATTRIBUTE = 'member';
-@@ -250,13 +255,18 @@ export class LdapServerHandler {
+ 
+-function expiringLinkTtl(attributeDescription: string): number | null {
+-  const match = /^member;ttl=(\d+)$/i.exec(attributeDescription.trim());
+-  return match ? parseInt(match[1], 10) : null;
+-}
++const NEVER_RETURNED: ReadonlySet<string> = new Set([
++  'currentvalue', 'dbcspwd', 'initialauthincoming', 'initialauthoutgoing', 'lmpwdhistory', 'ntpwdhistory', 'priorvalue',
++  'supplementalcredentials', 'trustauthincoming', 'trustauthoutgoing', 'unicodepwd', 'userpassword',
++]);
+ 
+ function treeMessageToResultCode(message: string): number {
+   if (message.startsWith('noSuchObject')) return LdapResultCode.noSuchObject;
+@@ -127,7 +135,7 @@ const NOT_BOUND: LdapResult = {
+   diagnosticMessage: '000004DC: LdapErr: DSID-0C090A69, comment: In order to perform this operation a successful bind must be completed on the connection., data 0, v4563',
+ };
+ 
+-const SUPPORTED_CONTROLS: readonly string[] = [PAGED_RESULTS_CONTROL_OID, SORT_REQUEST_OID, DOMAIN_SCOPE_OID];
++const SUPPORTED_CONTROLS: readonly string[] = [PAGED_RESULTS_CONTROL_OID, SORT_REQUEST_OID, DOMAIN_SCOPE_OID, LINK_TTL_OID];
+ const SUPPORTED_SASL_MECHANISMS: readonly ServerMechanism[] = ['GSSAPI', 'GSS-SPNEGO'];
+ const OPERATIONAL_ATTRIBUTES: ReadonlySet<string> = new Set([
+   'createtimestamp', 'modifytimestamp', 'subschemasubentry', 'structuralobjectclass', 'entrydn',
+@@ -250,13 +258,29 @@ export class LdapServerHandler {
      socket.send(this.stringWire ? bytesToBinaryString(bytes) : bytes);
    }
  
@@ -2274,16 +2423,42 @@ index 6043629ae..2404f3c07 100644
 +
 +  private readResult(dn: DistinguishedName, attribute: string): number {
 +    return this.ctx.readAccess?.(this.subject, dn, attribute) ?? LdapResultCode.success;
++  }
++
++  private withLinkTtls(entry: DirectoryEntry, attributes: PartialAttribute[]): PartialAttribute[] {
++    const ttls = this.ctx.tree.linkTtls(entry.dn);
++    return attributes.map((attribute) => (attribute.type.toLowerCase() !== MEMBER_ATTRIBUTE ? attribute : {
++      ...attribute,
++      values: attribute.values.map((dn) => {
++        const seconds = ttls.get(dn.toLowerCase());
++        return seconds === undefined ? dn : expiringLinkValue(dn, seconds);
++      }),
++    }));
    }
  
    private readableAttributes(entry: DirectoryEntry, wanted: readonly string[] = []): PartialAttribute[] {
      return [...entryToAttributes(this.ctx.tree, entry), ...(this.ctx.constructedAttributes?.(entry, wanted) ?? [])]
 -      .filter(attribute => this.accessResult(entry.dn, attribute.type, 'read') === LdapResultCode.success);
-+      .filter(attribute => this.readResult(entry.dn, attribute.type) === LdapResultCode.success);
++      .filter(attribute => !NEVER_RETURNED.has(attribute.type.toLowerCase()) && this.readResult(entry.dn, attribute.type) === LdapResultCode.success);
    }
  
    private handle(socket: TcpSocket, msg: LdapMessage): void {
-@@ -411,7 +421,10 @@ export class LdapServerHandler {
+@@ -390,11 +414,13 @@ export class LdapServerHandler {
+           page = page.slice(0, op.sizeLimit);
+           resultCode = LdapResultCode.sizeLimitExceeded;
+         }
++        const showsTtls = msg.controls?.some(c => c.controlType === LINK_TTL_OID) === true;
+         for (const entry of page) {
++          const readable = this.readableAttributes(entry, op.attributes);
+           this.reply(socket, msg.messageID, {
+             kind: 'searchResultEntry',
+             objectName: formatDN(entry.dn),
+-            attributes: selectAttributes(this.readableAttributes(entry, op.attributes), op.attributes, op.typesOnly).map(attributeToWire),
++            attributes: selectAttributes(showsTtls ? this.withLinkTtls(entry, readable) : readable, op.attributes, op.typesOnly).map(attributeToWire),
+           });
+         }
+         if (paged.responseControls) responseControls.push(...paged.responseControls);
+@@ -411,7 +437,10 @@ export class LdapServerHandler {
          if (!dn) { this.reply(socket, msg.messageID, { kind: 'addResponse', result: ldapResult(LdapResultCode.invalidDNSyntax) }); return; }
          const attrs: Record<string, string[]> = {};
          for (const a of op.attributes) attrs[a.type] = a.values;
@@ -2295,8 +2470,15 @@ index 6043629ae..2404f3c07 100644
          this.reply(socket, msg.messageID, {
            kind: 'addResponse',
            result: res.ok ? ldapResult(LdapResultCode.success) : ldapResult(treeMessageToResultCode(res.message), '', res.message),
-@@ -422,15 +435,16 @@ export class LdapServerHandler {
+@@ -420,18 +449,25 @@ export class LdapServerHandler {
+       }
+       case 'modifyRequest': {
          if (!this.authenticated) { this.reply(socket, msg.messageID, { kind: 'modifyResponse', result: NOT_BOUND }); return; }
++        if (op.object.trim() === '' && this.ctx.operate !== undefined) {
++          const result = this.ctx.operate(this.subject, op.changes.map(c => ({ op: c.operation, type: c.modification.type, values: c.modification.values })));
++          this.reply(socket, msg.messageID, { kind: 'modifyResponse', result });
++          return;
++        }
          const dn = this.tryParseDn(op.object);
          if (!dn) { this.reply(socket, msg.messageID, { kind: 'modifyResponse', result: ldapResult(LdapResultCode.invalidDNSyntax) }); return; }
 -        const refusal = op.changes.map(c => this.accessResult(dn, c.modification.type, 'write')).find(code => code !== LdapResultCode.success);
@@ -2312,15 +2494,17 @@ index 6043629ae..2404f3c07 100644
 -          return { op: c.operation, type: MEMBER_ATTRIBUTE, values: c.modification.values };
 -        }));
 +        const res = this.audited(dn, () => this.ctx.tree.modifyEntry(dn, decision.admitted.map(change => {
-+          const expiring = expiringLinkTtl(change.type);
++          const expiring = expiringMemberTtl(change.type);
 +          if (expiring === null) return change;
 +          if (change.op === 'add') for (const v of change.values) ttls.push({ member: v, seconds: expiring });
 +          return { ...change, type: MEMBER_ATTRIBUTE };
 +        })));
          if (res.ok) for (const { member, seconds } of ttls) this.ctx.tree.setLinkTtl(dn, member, seconds);
++        if (res.ok) decision.written?.();
          this.reply(socket, msg.messageID, {
            kind: 'modifyResponse',
-@@ -442,7 +456,9 @@ export class LdapServerHandler {
+           result: res.ok ? ldapResult(LdapResultCode.success) : ldapResult(treeMessageToResultCode(res.message), '', res.message),
+@@ -442,7 +478,9 @@ export class LdapServerHandler {
          if (!this.authenticated) { this.reply(socket, msg.messageID, { kind: 'delResponse', result: NOT_BOUND }); return; }
          const dn = this.tryParseDn(op.entry);
          if (!dn) { this.reply(socket, msg.messageID, { kind: 'delResponse', result: ldapResult(LdapResultCode.invalidDNSyntax) }); return; }
@@ -2331,7 +2515,7 @@ index 6043629ae..2404f3c07 100644
          this.reply(socket, msg.messageID, {
            kind: 'delResponse',
            result: res.ok ? ldapResult(LdapResultCode.success) : ldapResult(treeMessageToResultCode(res.message), '', res.message),
-@@ -453,7 +469,7 @@ export class LdapServerHandler {
+@@ -453,7 +491,7 @@ export class LdapServerHandler {
          if (!this.authenticated) { this.reply(socket, msg.messageID, { kind: 'compareResponse', result: NOT_BOUND }); return; }
          const dn = this.tryParseDn(op.entry);
          if (!dn) { this.reply(socket, msg.messageID, { kind: 'compareResponse', result: ldapResult(LdapResultCode.invalidDNSyntax) }); return; }
@@ -2340,7 +2524,7 @@ index 6043629ae..2404f3c07 100644
          if (refusal !== LdapResultCode.success) { this.reply(socket, msg.messageID, { kind: 'compareResponse', result: ldapResult(refusal) }); return; }
          const outcome = this.ctx.tree.compare(dn, op.attributeDesc, op.assertionValue);
          const result = outcome === 'noSuchObject' ? ldapResult(LdapResultCode.noSuchObject)
-@@ -471,6 +487,8 @@ export class LdapServerHandler {
+@@ -471,6 +509,8 @@ export class LdapServerHandler {
            if (!parsed) { this.reply(socket, msg.messageID, { kind: 'modifyDNResponse', result: ldapResult(LdapResultCode.invalidDNSyntax) }); return; }
            newSuperior = parsed;
          }
@@ -2349,12 +2533,283 @@ index 6043629ae..2404f3c07 100644
          const res = this.ctx.tree.renameEntry(dn, op.newRdn, op.deleteOldRdn, newSuperior);
          this.reply(socket, msg.messageID, {
            kind: 'modifyDNResponse',
+@@ -540,6 +580,10 @@ export class LdapServerHandler {
+       { type: 'supportedLDAPVersion', values: ['3', '2'] },
+       { type: 'supportedSASLMechanisms', values: [...SUPPORTED_SASL_MECHANISMS] },
+     ];
++    const levels = this.ctx.functionalLevels?.();
++    if (levels !== undefined) {
++      all.push({ type: 'domainFunctionality', values: [String(levels.domain)] }, { type: 'forestFunctionality', values: [String(levels.forest)] });
++    }
+     const clientSite = this.ctx.clientSite?.() ?? null;
+     if (clientSite !== null) all.push({ type: 'clientSiteName', values: [clientSite] });
+     const identity = this.ctx.serverIdentity?.();
+diff --git a/src/network/devices/windows/server/ad/ldap/RemoteDirectoryTree.ts b/src/network/devices/windows/server/ad/ldap/RemoteDirectoryTree.ts
+new file mode 100644
+index 000000000..d17d3d6ec
+--- /dev/null
++++ b/src/network/devices/windows/server/ad/ldap/RemoteDirectoryTree.ts
+@@ -0,0 +1,167 @@
++import type { LdapClient, LdapOpResult } from './LdapClient';
++import { DirectoryTree, type DirectoryEntry, type Modification, type SearchScope, type TreeOpResult } from './DirectoryTree';
++import { formatDN, parseDN, type DistinguishedName } from './LdapDN';
++import type { LdapFilter } from './LdapFilter';
++import { ldapFailureText } from './ldapDiagnostic';
++import { LdapResultCode, type PartialAttribute } from './LdapMessage';
++import { expiringMemberAttribute, LINK_TTL_OID, parseExpiringLink } from './directoryControls';
++
++export class DirectoryRefusal extends Error {}
++
++const EVERY_OBJECT: LdapFilter = { kind: 'present', attr: 'objectClass' };
++const SECURITY = 'ntsecuritydescriptor';
++const REQUESTED = ['*', 'nTSecurityDescriptor'];
++const HELD_BY_THE_SERVER: ReadonlySet<string> = new Set(['objectsid', 'memberof', 'badpwdcount', 'badpasswordtime']);
++const PASSWORD = 'userpassword';
++const PASSWORD_LAST_SET = 'pwdlastset';
++const MUST_CHANGE = '0';
++const CHANGED_NOW = '-1';
++
++class RemoteEntry implements DirectoryEntry {
++  readonly replMeta = null;
++  private loaded: Map<string, DirectoryEntry> | null = null;
++
++  constructor(
++    readonly dn: DistinguishedName,
++    readonly attributes: Map<string, string[]>,
++    readonly security: string | null,
++    private readonly readChildren: () => DirectoryEntry[],
++  ) {}
++
++  get children(): Map<string, DirectoryEntry> {
++    this.loaded ??= new Map(this.readChildren().map((child) => [formatDN([child.dn[0]]).toLowerCase(), child]));
++    return this.loaded;
++  }
++}
++
++export class RemoteDirectoryTree extends DirectoryTree {
++  private readonly entries = new Map<string, RemoteEntry | null>();
++  private readonly searches = new Map<string, DirectoryEntry[]>();
++  private rootAttributes: Map<string, string[]> | null = null;
++
++  constructor(private readonly client: LdapClient, namingContext: string) {
++    super(namingContext);
++  }
++
++  rootDse(attribute: string): string {
++    this.rootAttributes ??= new Map(
++      (this.client.search('', 'base', EVERY_OBJECT).entries[0]?.attributes ?? []).map((held) => [held.type.toLowerCase(), held.values]),
++    );
++    return this.rootAttributes.get(attribute.toLowerCase())?.[0] ?? '';
++  }
++
++  constructed(dn: string, attribute: string): string {
++    return this.client.search(dn, 'base', EVERY_OBJECT, [attribute]).entries[0]?.attributes[0]?.values[0] ?? '';
++  }
++
++  operate(attribute: string, value: string): void {
++    this.settled(this.client.modify('', [{ operation: 'add', modification: { type: attribute, values: [value] } }]));
++  }
++
++  securityOf(dn: string): string {
++    return this.read(dn)?.security ?? '';
++  }
++
++  writeSecurity(dn: string, descriptor: string): void {
++    this.settled(this.client.modify(dn, [{ operation: 'replace', modification: { type: 'nTSecurityDescriptor', values: [descriptor] } }]));
++  }
++
++  override getByDn(dn: DistinguishedName): DirectoryEntry | null {
++    return this.read(formatDN(dn));
++  }
++
++  override search(baseDn: DistinguishedName, scope: SearchScope, filter: LdapFilter): DirectoryEntry[] {
++    const base = formatDN(baseDn);
++    const key = JSON.stringify([base.toLowerCase(), scope, filter]);
++    const known = this.searches.get(key);
++    if (known !== undefined) return known;
++    const outcome = this.client.search(base, scope, filter, REQUESTED);
++    const code = outcome.result.resultCode;
++    if (!outcome.ok && code !== LdapResultCode.noSuchObject && code !== LdapResultCode.referral) {
++      throw new DirectoryRefusal(ldapFailureText(outcome.result, 'Unable to contact the server.'));
++    }
++    const found = outcome.entries.map((item) => this.remember(item.dn, item.attributes));
++    this.searches.set(key, found);
++    return found;
++  }
++
++  override allDescendants(dn: DistinguishedName): DirectoryEntry[] {
++    return this.search(dn, 'sub', EVERY_OBJECT);
++  }
++
++  override addEntry(dn: DistinguishedName, attributes: Record<string, string[]>): TreeOpResult {
++    const sent = Object.entries(attributes).filter(([type, values]) => values.length > 0 && !HELD_BY_THE_SERVER.has(type.toLowerCase())
++      && (type.toLowerCase() !== PASSWORD_LAST_SET || values[0] === MUST_CHANGE));
++    return this.settled(this.client.add(formatDN(dn), sent.map(([type, values]) => ({ type, values }))));
++  }
++
++  override modifyEntry(dn: DistinguishedName, changes: readonly Modification[]): TreeOpResult {
++    const setsPassword = changes.some((change) => change.type.toLowerCase() === PASSWORD);
++    const sent = changes.flatMap((change) => this.expressed(change, setsPassword));
++    if (sent.length === 0) return { ok: true, message: '' };
++    return this.settled(this.client.modify(formatDN(dn), sent.map(({ op, type, values }) => ({ operation: op, modification: { type, values } }))));
++  }
++
++  override deleteEntry(dn: DistinguishedName): TreeOpResult {
++    return this.settled(this.client.delete(formatDN(dn)));
++  }
++
++  override renameEntry(dn: DistinguishedName, newRdn: string, deleteOldRdn: boolean, newSuperior?: DistinguishedName): TreeOpResult {
++    return this.settled(this.client.modifyDN(formatDN(dn), newRdn, deleteOldRdn, newSuperior === undefined ? undefined : formatDN(newSuperior)));
++  }
++
++  override addMember(groupDn: DistinguishedName, memberDn: string, ttlSeconds?: number): TreeOpResult {
++    const type = ttlSeconds === undefined ? 'member' : expiringMemberAttribute(ttlSeconds);
++    return this.modifyEntry(groupDn, [{ op: 'add', type, values: [memberDn] }]);
++  }
++
++  override linkTtls(groupDn: DistinguishedName): Map<string, number> {
++    const outcome = this.client.search(formatDN(groupDn), 'base', EVERY_OBJECT, ['member'], undefined, [{ controlType: LINK_TTL_OID, criticality: false }]);
++    const members = outcome.entries[0]?.attributes.find((attribute) => attribute.type.toLowerCase() === 'member')?.values ?? [];
++    return new Map(members.map(parseExpiringLink).filter((link) => link !== null).map((link) => [link.dn.toLowerCase(), link.seconds]));
++  }
++
++  override expireLinks(): void {}
++
++  override recordLocally(): void {}
++
++  private read(dn: string): RemoteEntry | null {
++    const key = dn.toLowerCase();
++    if (!this.entries.has(key)) {
++      this.entries.set(key, null);
++      this.search(parseDN(dn), 'base', EVERY_OBJECT);
++    }
++    return this.entries.get(key) ?? null;
++  }
++
++  private remember(dn: string, attributes: readonly PartialAttribute[]): RemoteEntry {
++    const key = dn.toLowerCase();
++    const known = this.entries.get(key);
++    if (known) return known;
++    this.rememberAttributeNames(attributes.map((attribute) => attribute.type));
++    const held = new Map(attributes.map((attribute) => [attribute.type.toLowerCase(), [...attribute.values]]));
++    const security = held.get(SECURITY)?.[0] ?? null;
++    held.delete(SECURITY);
++    const parsed = parseDN(dn);
++    const entry = new RemoteEntry(parsed, held, security, () => this.search(parsed, 'one', EVERY_OBJECT));
++    this.entries.set(key, entry);
++    return entry;
++  }
++
++  private expressed(change: Modification, setsPassword: boolean): Modification[] {
++    const type = change.type.toLowerCase();
++    if (HELD_BY_THE_SERVER.has(type)) return [];
++    if (type === 'lockouttime' && change.values.length === 0) return [{ ...change, values: ['0'] }];
++    if (type !== PASSWORD_LAST_SET || change.values[0] === MUST_CHANGE) return [change];
++    return setsPassword ? [] : [{ ...change, values: [CHANGED_NOW] }];
++  }
++
++  private settled(outcome: LdapOpResult): TreeOpResult {
++    this.entries.clear();
++    this.searches.clear();
++    if (outcome.ok) return { ok: true, message: '' };
++    if (outcome.result.resultCode === LdapResultCode.entryAlreadyExists) return { ok: false, message: 'entryAlreadyExists' };
++    if (outcome.result.resultCode === LdapResultCode.noSuchObject) return { ok: false, message: 'noSuchObject' };
++    throw new DirectoryRefusal(ldapFailureText(outcome.result, 'The server is unwilling to process the request.'));
++  }
++}
+diff --git a/src/network/devices/windows/server/ad/ldap/directoryControls.ts b/src/network/devices/windows/server/ad/ldap/directoryControls.ts
+new file mode 100644
+index 000000000..307d22137
+--- /dev/null
++++ b/src/network/devices/windows/server/ad/ldap/directoryControls.ts
+@@ -0,0 +1,22 @@
++export const LINK_TTL_OID = '1.2.840.113556.1.4.2309';
++
++const EXPIRING_LINK = /^<TTL=(\d+)>,(.*)$/i;
++const EXPIRING_MEMBER = /^member;ttl=(\d+)$/i;
++
++export function expiringLinkValue(dn: string, seconds: number): string {
++  return `<TTL=${seconds}>,${dn}`;
++}
++
++export function parseExpiringLink(value: string): { dn: string; seconds: number } | null {
++  const match = EXPIRING_LINK.exec(value);
++  return match === null ? null : { dn: match[2], seconds: Number.parseInt(match[1], 10) };
++}
++
++export function expiringMemberAttribute(seconds: number): string {
++  return `member;TTL=${seconds}`;
++}
++
++export function expiringMemberTtl(attributeDescription: string): number | null {
++  const match = EXPIRING_MEMBER.exec(attributeDescription.trim());
++  return match === null ? null : Number.parseInt(match[1], 10);
++}
+diff --git a/src/network/devices/windows/server/ad/ldap/directoryOperations.ts b/src/network/devices/windows/server/ad/ldap/directoryOperations.ts
+new file mode 100644
+index 000000000..44a32517b
+--- /dev/null
++++ b/src/network/devices/windows/server/ad/ldap/directoryOperations.ts
+@@ -0,0 +1,53 @@
++import type { DomainFsmoRole, DirectoryStore } from '../DirectoryStore';
++import { featureWithGuid } from '../adOptionalFeatures';
++import type { Modification } from './DirectoryTree';
++import { ERROR_DS_INSUFF_ACCESS_RIGHTS, ERROR_NOT_SUPPORTED, win32LdapResult } from './ldapDiagnostic';
++import { LdapResultCode, ldapResult, type LdapResult } from './LdapMessage';
++
++export type ForestFsmoRole = 'SchemaMaster' | 'DomainNamingMaster';
++export type FsmoRole = DomainFsmoRole | ForestFsmoRole;
++
++export const ENABLE_OPTIONAL_FEATURE = 'enableOptionalFeature';
++
++export const ROLE_OPERATIONS: Readonly<Record<FsmoRole, string>> = {
++  RIDMaster: 'becomeRidMaster', PDCEmulator: 'becomePdc', InfrastructureMaster: 'becomeInfrastructureMaster',
++  SchemaMaster: 'becomeSchemaMaster', DomainNamingMaster: 'becomeDomainMaster',
++};
++
++const ADMINISTRATIVE_GROUPS: readonly string[] = ['domain admins', 'enterprise admins', 'administrators'];
++
++export interface DirectoryOperationHost {
++  readonly store: DirectoryStore;
++  takeRole(role: FsmoRole): void;
++}
++
++export function performDirectoryOperation(host: DirectoryOperationHost, subject: string, changes: readonly Modification[]): LdapResult {
++  const requester = host.store.accessControl().requester(subject);
++  if (!ADMINISTRATIVE_GROUPS.some((group) => requester.names.has(group))) {
++    return win32LdapResult(LdapResultCode.insufficientAccessRights, ERROR_DS_INSUFF_ACCESS_RIGHTS);
++  }
++  for (const change of changes) {
++    const refusal = perform(host, change);
++    if (refusal !== null) return refusal;
++  }
++  return ldapResult(LdapResultCode.success);
++}
++
++function perform(host: DirectoryOperationHost, change: Modification): LdapResult | null {
++  const name = change.type.toLowerCase();
++  const role = (Object.keys(ROLE_OPERATIONS) as FsmoRole[]).find((candidate) => ROLE_OPERATIONS[candidate].toLowerCase() === name);
++  if (role !== undefined) {
++    host.takeRole(role);
++    return null;
++  }
++  const refused = win32LdapResult(LdapResultCode.unwillingToPerform, ERROR_NOT_SUPPORTED);
++  if (name !== ENABLE_OPTIONAL_FEATURE.toLowerCase()) return refused;
++  const [scope = '', guid = ''] = splitOperand(change.values[0] ?? '');
++  const feature = featureWithGuid(guid);
++  return feature !== null && host.store.enableOptionalFeature(feature.name, scope).ok ? null : refused;
++}
++
++function splitOperand(value: string): readonly string[] {
++  const at = value.lastIndexOf(':');
++  return at < 0 ? [value] : [value.slice(0, at), value.slice(at + 1)];
++}
 diff --git a/src/network/devices/windows/server/ad/ldap/ldapDiagnostic.ts b/src/network/devices/windows/server/ad/ldap/ldapDiagnostic.ts
 new file mode 100644
-index 000000000..08c9cd4d0
+index 000000000..57aeb76b9
 --- /dev/null
 +++ b/src/network/devices/windows/server/ad/ldap/ldapDiagnostic.ts
-@@ -0,0 +1,19 @@
+@@ -0,0 +1,21 @@
 +import { WIN32_MESSAGES } from '../../../Win32Messages';
 +import { ldapResult, type LdapResult } from './LdapMessage';
 +
@@ -2363,6 +2818,8 @@ index 000000000..08c9cd4d0
 +export const ERROR_DS_MACHINE_ACCOUNT_QUOTA_EXCEEDED = 8557;
 +export const ERROR_INVALID_PARAMETER_CODE = 87;
 +export const ERROR_INVALID_PASSWORD = 86;
++export const ERROR_NOT_SUPPORTED = 50;
++export const ERROR_INVALID_SECURITY_DESCR = 1338;
 +
 +export function win32LdapResult(resultCode: number, win32: number): LdapResult {
 +  const code = win32.toString(16).toUpperCase().padStart(8, '0');
