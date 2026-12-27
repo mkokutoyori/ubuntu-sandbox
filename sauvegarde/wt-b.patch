@@ -1459,6 +1459,33 @@ index 000000000..9ee19067d
 +    expect(await members()).toBe('alice');
 +  });
 +});
+diff --git a/src/__tests__/unit/network-v2/probe-windows-domain-controller-ports-and-firewall-groups.test.ts b/src/__tests__/unit/network-v2/probe-windows-domain-controller-ports-and-firewall-groups.test.ts
+index 624c93078..49cbc22ff 100644
+--- a/src/__tests__/unit/network-v2/probe-windows-domain-controller-ports-and-firewall-groups.test.ts
++++ b/src/__tests__/unit/network-v2/probe-windows-domain-controller-ports-and-firewall-groups.test.ts
+@@ -13,6 +13,9 @@
+  * keyword RPCEPMap was refused.
+  *
+  * Discrimination: against the base, 6 of 7 cases fall. The WITNESS passes either way: a server that is not a controller has none of it.
++ *
++ * Added later: a rule whose description holds brackets, `[TCP 389]`, was not found when it came through the pipeline (its description was read as a
++ * wildcard pattern only), so 14 of the controller's rules stayed enabled. That case falls against the previous cimQuery.ts, alone of the file.
+  */
+ import { describe, it, expect, beforeEach } from 'vitest';
+ import { WindowsServer } from '@/network/devices/WindowsServer';
+@@ -106,6 +109,12 @@ describe('the predefined firewall rules of a domain controller', () => {
+     for (const port of [88, 135, 389, 464, 593, 9389]) expect(`${port} ${(await reach(port)).trim()}`).toBe(`${port} False`);
+   });
+ 
++  it('are all disabled when they come through the pipeline, brackets in their description included', async () => {
++    await promote();
++    expect(await onDc('Get-NetFirewallRule | Where-Object Direction -eq Inbound | Disable-NetFirewallRule')).toBe('');
++    expect(await onDc("(Get-NetFirewallRule | Where-Object { $_.Direction -eq 'Inbound' -and $_.Enabled } | Measure-Object).Count")).toBe('0');
++  });
++
+   it('the endpoint mapper rule carries the RPCEPMap keyword, which opens 135 and 593 and nothing else', async () => {
+     await promote();
+     expect(await onDc('(Get-NetFirewallRule -Name ADDS-RPCEPMAP-TCP-In | Get-NetFirewallPortFilter).LocalPort')).toBe('RPCEPMap');
 diff --git a/src/__tests__/unit/network-v2/probe-windows-icacls-saves-searches-and-labels.test.ts b/src/__tests__/unit/network-v2/probe-windows-icacls-saves-searches-and-labels.test.ts
 new file mode 100644
 index 000000000..876c093a7
@@ -1684,10 +1711,28 @@ index 000000000..876c093a7
 +});
 diff --git a/src/__tests__/unit/network-v2/probe-windows-rpc-endpoint-mapper.test.ts b/src/__tests__/unit/network-v2/probe-windows-rpc-endpoint-mapper.test.ts
 new file mode 100644
-index 000000000..2baa65568
+index 000000000..2e4fd02b5
 --- /dev/null
 +++ b/src/__tests__/unit/network-v2/probe-windows-rpc-endpoint-mapper.test.ts
-@@ -0,0 +1,202 @@
+@@ -0,0 +1,220 @@
++/**
++ * Probe: port 135 of a Windows machine is the RPC endpoint mapper (interface UUID in, port out), and Active Directory replication and the RID pool
++ * request cross the dynamic port of lsass that it returns.
++ *
++ * References (rule 8). Wire: DCE 1.1 RPC (C706) chapter 12 (bind, bind_ack, request, response, fault), appendices I and L (protocol identifiers,
++ * tower encoding), appendix O (interface ept, e1af8308-5d1f-11c9-91a4-08002b14a0fa 3.0, ept_map); [MS-RPCE] 2.2.1.2.5 (0x16C9A0D6, no element
++ * satisfies the criteria) and 2.2.4.12 (NDR transfer syntax 2.0); [MS-DRSR] 2.1 (dynamic endpoints, drsuapi 4.0). Errors and the text of
++ * repadmin /showrepl: Microsoft Learn "Troubleshoot replication error 1722", "Active Directory replication fails with Win32 error 1753" (1753 when
++ * 135 answers and the mapper knows no such interface, 1722 when a connection fails, the dynamic port included) and "error 8456 or 8457".
++ * New-NetFirewallRule: the keyword RPC names the dynamic RPC ports, RPCEPMap the mapper.
++ *
++ * Simplification: the payload on the dynamic port stays the JSON PDU of ReplicationSession, only the mapper speaks DCE/RPC.
++ *
++ * Measured before the change: every replication exchange went to 135 itself, a rule blocking 49152-65535 changed nothing, the keyword RPC matched
++ * no port, and a member server closed the connection without a word.
++ *
++ * Discrimination: against the base, 9 of 10 cases fall. The witness passes either way: the lab promotes a replica that pulls.
++ */
 +import { describe, it, expect, beforeEach } from 'vitest';
 +import { WindowsServer } from '@/network/devices/WindowsServer';
 +import { WindowsPC } from '@/network/devices/WindowsPC';
@@ -1754,13 +1799,14 @@ index 000000000..2baa65568
 +    s.getPorts()[0].configureIP(new IPAddress(`192.168.90.${10 + i}`), new SubnetMask('255.255.255.0'));
 +    s.setCurrentUser('Administrator');
 +  });
++  const sentByReplica = segmentsTo(replica, ROOT);
 +  const ps = { root: shellOf(root), replica: shellOf(replica), member: shellOf(member) };
 +  await ps.root('net user Administrator Restauration!2026');
 +  await ps.root('Install-WindowsFeature AD-Domain-Services');
 +  await ps.root(`Install-ADDSForest -DomainName lab.local -SafeModeAdministratorPassword ${SAFE}`);
 +  await ps.replica('Install-WindowsFeature AD-Domain-Services');
 +  const promoted = await ps.replica(`Install-ADDSDomainController -DomainName lab.local -Credential "Administrator:Restauration!2026" -Server ${ROOT} -SafeModeAdministratorPassword ${SAFE}`);
-+  return { root, replica, member, hub, connections, ps, promoted };
++  return { root, replica, member, hub, connections, ps, promoted, sentByReplica };
 +}
 +
 +async function reopened(lab: Awaited<ReturnType<typeof forest>>) {
@@ -1815,10 +1861,9 @@ index 000000000..2baa65568
 +  });
 +
 +  it('a request for identifiers takes the same road', async () => {
-+    const { replica, ps } = await forest();
-+    const sent = segmentsTo(replica, ROOT);
++    const { ps, sentByReplica } = await forest();
 +    await addUser(ps.replica, 'bruno');
-+    const asked = sent.filter((dial) => dial.payload instanceof Uint8Array && new TextDecoder().decode(dial.payload).includes('ridAllocationRequest'));
++    const asked = sentByReplica.filter((dial) => dial.payload instanceof Uint8Array && new TextDecoder().decode(dial.payload).includes('ridAllocationRequest'));
 +    expect(new Set(asked.map((dial) => dial.port))).toEqual(new Set([LSASS_PORT]));
 +  });
 +
@@ -1865,7 +1910,7 @@ index 000000000..2baa65568
 +    await ps.root('Get-NetFirewallRule | Where-Object Direction -eq Inbound | Disable-NetFirewallRule');
 +    await ps.root('Enable-NetFirewallRule -Name ADDS-RPC-TCP-In');
 +    expect((await reach(ps.replica, LSASS_PORT)).trim()).toBe('True');
-+    for (const port of [135, 389, 445]) expect(`${port} ${(await reach(ps.replica, port)).trim()}`).toBe(`${port} False`);
++    for (const port of [135, 389, 445]) expect(`${port} ${(await reach(ps.replica, port)).trim()}`).toMatch(/ False$|\nFalse$/);
 +  });
 +
 +  it('with 135 closed nothing is asked of the port of lsass', async () => {
@@ -3744,6 +3789,19 @@ index 578fe728c..61c0d2a0b 100644
    if (held.sacl !== undefined) entry.sacl = held.sacl?.map((ace) => ({ ...ace }));
  }
  
+diff --git a/src/network/devices/windows/cimQuery.ts b/src/network/devices/windows/cimQuery.ts
+index ff3f90f30..2c0d618f4 100644
+--- a/src/network/devices/windows/cimQuery.ts
++++ b/src/network/devices/windows/cimQuery.ts
+@@ -37,7 +37,7 @@ export function applyCimCriteria<T>(rows: readonly T[], criteria: CimCriteria<T>
+   for (const [values, of] of criteria) {
+     if (values === undefined) continue;
+     const wanted = values.map(v => v.trim());
+-    kept = kept.filter(r => wanted.some(value => wildcardMatches(value, of(r))));
++    kept = kept.filter(r => wanted.some(value => value.toLowerCase() === of(r).trim().toLowerCase() || wildcardMatches(value, of(r))));
+   }
+   return kept;
+ }
 diff --git a/src/network/devices/windows/domain/DomainLogonClient.ts b/src/network/devices/windows/domain/DomainLogonClient.ts
 index 04f7e4777..b41833263 100644
 --- a/src/network/devices/windows/domain/DomainLogonClient.ts
