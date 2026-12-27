@@ -13,7 +13,8 @@
  * Reason) » (racknotes.pro). No capture was found for a GPO whose settings are
  * disabled: it does not apply and gpresult does not name it.
  *
- * Discrimination: @@
+ * Discrimination (production files checked out before the fix): 12 cases of 13
+ * fall. The witness passes either way, a disabled link was already honoured.
  */
 import { beforeEach, describe, expect, it } from 'vitest';
 import { withPoliciesNamedByGuid } from '@/network/devices/windows/server/ad/adGpo';
