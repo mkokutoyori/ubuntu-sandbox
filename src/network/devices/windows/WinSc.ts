@@ -19,6 +19,7 @@
  */
 
 import { WIN32_MESSAGES } from './Win32Messages';
+import { ServiceControlError } from './WindowsServiceManager';
 import type { WindowsServiceManager, RecoveryAction, RecoveryActionType } from './WindowsServiceManager';
 import type { WindowsProcessManager } from './WindowsProcessManager';
 
@@ -147,15 +148,16 @@ function scStop(ctx: ScContext, args: string[]): string {
   return '';
 }
 
+function controlFailure(code: ServiceControlError): string {
+  const call = code === ServiceControlError.ServiceDoesNotExist || code === ServiceControlError.AccessDenied ? 'OpenService' : 'ControlService';
+  return `[SC] ${call} FAILED ${code}:\n\n${WIN32_MESSAGES.get(code) ?? ''}`;
+}
+
 function scPause(ctx: ScContext, args: string[]): string {
   if (args.length === 0) return '[SC] ControlService: service name required.';
   const name = args[0];
   const err = ctx.serviceManager.pauseService(name, ctx.isAdmin);
-  if (err) {
-    if (err.includes('cannot be paused')) return `[SC] ControlService FAILED 1052:\n\n${err}`;
-    if (err.includes('not running')) return `[SC] ControlService FAILED 1062:\n\n${err}`;
-    return `[SC] ControlService FAILED${errorNumberOf(err)}:\n\n${err}`;
-  }
+  if (err !== ServiceControlError.None) return controlFailure(err);
   // Show PAUSE_PENDING in output (real sc.exe shows pending state), then finalize to Paused
   const svc = ctx.serviceManager.getService(name)!;
   const saved = svc.state;
@@ -169,10 +171,7 @@ function scContinue(ctx: ScContext, args: string[]): string {
   if (args.length === 0) return '[SC] ControlService: service name required.';
   const name = args[0];
   const err = ctx.serviceManager.resumeService(name, ctx.isAdmin);
-  if (err) {
-    if (err.includes('not paused')) return `[SC] ControlService FAILED 1053:\n\n${err}`;
-    return `[SC] ControlService FAILED${errorNumberOf(err)}:\n\n${err}`;
-  }
+  if (err !== ServiceControlError.None) return controlFailure(err);
   // Show CONTINUE_PENDING in output (real sc.exe shows pending state), then finalize to Running
   const svc = ctx.serviceManager.getService(name)!;
   const saved = svc.state;

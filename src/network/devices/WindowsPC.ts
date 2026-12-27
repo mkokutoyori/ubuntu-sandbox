@@ -4300,22 +4300,23 @@ export class WindowsPC extends EndHost implements UserAccountHost {
   }
 
   private keygenHost(): SshKeygenHost {
+    const files = this.currentFileSystem();
     return {
       store: {
         read: (path: string) => {
-          const r = this.fs.readFile(this.fs.normalizePath(path, this.cwd));
+          const r = files.readFile(files.normalizePath(path, this.cwd));
           return r.ok ? (r.content ?? '') : null;
         },
         write: (path: string, content: string) => {
-          const target = this.fs.normalizePath(path, this.cwd);
-          if (this.fs.createFile(target, content).ok) return null;
-          return this.fs.isDirectory(target.slice(0, target.lastIndexOf('\\')))
+          const target = files.normalizePath(path, this.cwd);
+          if (files.createFile(target, content).ok) return null;
+          return files.isDirectory(target.slice(0, target.lastIndexOf('\\')))
             ? 'Permission denied'
             : 'No such file or directory';
         },
-        isDirectory: (path: string) => this.fs.isDirectory(this.fs.normalizePath(path, this.cwd)),
-        makePrivateDirectory: (path: string) => { this.fs.mkdirp(this.fs.normalizePath(path, this.cwd)); },
-        remove: (path: string) => { this.fs.deleteFile(this.fs.normalizePath(path, this.cwd)); },
+        isDirectory: (path: string) => files.isDirectory(files.normalizePath(path, this.cwd)),
+        makePrivateDirectory: (path: string) => { files.mkdirp(files.normalizePath(path, this.cwd)); },
+        remove: (path: string) => { files.deleteFile(files.normalizePath(path, this.cwd)); },
       },
       sshDir: `${this.userProfileDir()}/.ssh`,
       hostKeyDir: 'C:\\ProgramData\\ssh',
@@ -4337,7 +4338,8 @@ export class WindowsPC extends EndHost implements UserAccountHost {
         : 'Error connecting to agent: No such file or directory',
       reader: {
         readFile: (path: string) => {
-          const r = this.fs.readFile(this.fs.normalizePath(path, this.cwd));
+          const files = this.currentFileSystem();
+          const r = files.readFile(files.normalizePath(path, this.cwd));
           return r.ok ? (r.content ?? '') : null;
         },
       },

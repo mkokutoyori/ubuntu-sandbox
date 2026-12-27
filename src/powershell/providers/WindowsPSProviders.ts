@@ -450,10 +450,10 @@ class WindowsServiceAdapter implements IServiceProvider {
     if (opts.status === 'Stopped') msgs.push(m.stopService(name, admin));
     return msgs.filter(Boolean).join('\n');
   }
-  suspendService(name: string): string {
+  suspendService(name: string): number {
     return this.mgr().pauseService(name, this.isAdmin());
   }
-  resumeService(name: string): string {
+  resumeService(name: string): number {
     return this.mgr().resumeService(name, this.isAdmin());
   }
   newService(name: string, opts: { binaryPath: string; displayName?: string; startType?: string; description?: string; dependsOn?: string[] }): string {
