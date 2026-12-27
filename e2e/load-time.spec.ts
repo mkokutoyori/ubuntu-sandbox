@@ -16,6 +16,14 @@
  *     platform before the store handle appears, which is what the other
  *     specs rely on to call `addDevice` synchronously.
  *
+ * In the page as a visitor opens it nothing is lazy any more once the first
+ * screen is up: every platform, every terminal and Oracle are prepared in the
+ * background, because the first click paid for the whole load (3,4 s on a
+ * processor four times slower at 20 Mb/s, 5,5 s on a cold dev server) after
+ * that preparation had been taken away to save memory. The last test demands
+ * that a click then asks for no script, draws the device at once, and that the
+ * device and its terminal follow within a second (measured: 0,3 s and 0,14 s).
+ *
  * The thresholds sit far above what was measured (158 requests, 1.5 s cold)
  * and far below what the monolithic entry cost (3 788 requests, 29 s), so
  * they catch a regression of the old shape without tracking machine noise.
@@ -53,7 +61,42 @@ interface StoreHandle {
 }
 
 const MAX_SCRIPT_REQUESTS_FIRST_SCREEN = 400;
+const MAX_DRAWN_MS = 200;
+const MAX_GESTURE_MS = 1_000;
 const MAX_FIRST_SCREEN_MS = 15_000;
+
+async function lastRequestAnswered(page: Page, log: RequestLog): Promise<void> {
+  let before = -1;
+  await expect.poll(async () => {
+    const asked = log.paths.length;
+    const quiet = asked === before;
+    before = asked;
+    if (!quiet) await page.waitForTimeout(1_500);
+    return quiet;
+  }, { timeout: 60_000 }).toBe(true);
+}
+
+interface Gestures { drawn: number; built: number; terminal: number }
+
+async function watchGestures(page: Page): Promise<void> {
+  await page.evaluate(() => {
+    const seen: Record<string, number> = {};
+    (window as unknown as { __gestures: Record<string, number> }).__gestures = seen;
+    const note = (name: string): void => { seen[name] ??= performance.now(); };
+    addEventListener('click', () => note('click'), true);
+    addEventListener('dblclick', () => note('dblclick'), true);
+    new MutationObserver(() => {
+      if (document.querySelector('[data-arriving-device], [data-device-id]')) note('drawn');
+      if (document.querySelector('[data-device-id]')) note('built');
+      if (document.querySelector('[data-testid="terminal-modal"] input')) note('terminal');
+    }).observe(document.body, { childList: true, subtree: true });
+  });
+}
+
+async function readGestures(page: Page): Promise<Gestures> {
+  const seen = await page.evaluate(() => (window as unknown as { __gestures: Record<string, number> }).__gestures);
+  return { drawn: seen.drawn - seen.click, built: seen.built - seen.click, terminal: seen.terminal - seen.dblclick };
+}
 
 interface RequestLog {
   readonly paths: string[];
@@ -270,21 +313,34 @@ test.describe('lazy mode', () => {
 });
 
 test.describe('the page as a visitor opens it', () => {
-  test('with nothing saved, an idle page runs no platform: the Linux one is only downloaded ahead by the built page', async ({ page }) => {
-    test.setTimeout(90_000);
+  test('everything a first gesture needs is there before it, and the gestures answer at once', async ({ page }) => {
+    test.setTimeout(120_000);
     await enterLazyMode(page, 'idle');
     const log = recordScriptRequests(page);
     await page.goto('/');
     await expect(addButton(page, 'Linux PC')).toBeVisible({ timeout: MAX_FIRST_SCREEN_MS });
-    await waitForStore(page);
-    await page.waitForTimeout(6_000);
+    await expect.poll(() => log.matching('/adapters/oracle/oracleEngine').length, { timeout: 90_000 }).toBeGreaterThan(0);
+    await lastRequestAnswered(page, log);
     for (const platform of ['linux', 'windows', 'cisco', 'huawei', 'generic', 'asa', 'fortigate']) {
-      expect(log.matching(`/platforms/${platform}Platform`)).toEqual([]);
+      expect(log.matching(`/platforms/${platform}Platform`).length).toBeGreaterThan(0);
     }
-    expect(log.matching('/components/network/TerminalModal')).toEqual([]);
+    for (const session of ['Linux', 'Windows', 'Cisco', 'Huawei', 'Asa', 'Forti']) {
+      expect(log.matching(`/terminal/sessions/${session}TerminalSession`).length).toBeGreaterThan(0);
+    }
+    const askedBefore = log.paths.length;
 
+    await watchGestures(page);
     await addButton(page, 'Linux PC').click();
-    await expect(page.locator('[data-device-id]')).toHaveCount(1, { timeout: 60_000 });
+    const device = page.locator('[data-device-id]').first();
+    await expect(device).toBeVisible();
+    await device.dblclick();
+    await expect(page.locator('[data-testid="terminal-modal"] input').first()).toBeAttached();
+
+    const gestures = await readGestures(page);
+    expect(log.paths.slice(askedBefore)).toEqual([]);
+    expect(gestures.drawn).toBeLessThan(MAX_DRAWN_MS);
+    expect(gestures.built).toBeLessThan(MAX_GESTURE_MS);
+    expect(gestures.terminal).toBeLessThan(MAX_GESTURE_MS);
   });
 });
 

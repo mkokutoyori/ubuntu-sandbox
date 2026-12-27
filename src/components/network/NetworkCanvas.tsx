@@ -7,6 +7,7 @@ import { useRef, useCallback, useState, useEffect } from 'react';
 import { ZoomIn, ZoomOut, Maximize2, X } from 'lucide-react';
 import { useNetworkStore } from '@/store/networkStore';
 import { NetworkDevice } from './NetworkDevice';
+import { ArrivingDeviceCard } from './ArrivingDeviceCard';
 import { ConnectionLine, ConnectionLabel } from './ConnectionLine';
 import { shouldShowPortLabels } from './connection-line-logic';
 import { useCableRoutes } from './useCableRoutes';
@@ -40,6 +41,7 @@ export function NetworkCanvas({ onOpenTerminal, onOpenTerminalAsAdministrator }:
     setZoom,
     setPan,
     requestDevice,
+    arrivingDevices,
     clearSelection,
     clearAll,
     isConnecting,
@@ -342,6 +344,7 @@ export function NetworkCanvas({ onOpenTerminal, onOpenTerminalAsAdministrator }:
           </svg>
 
           {/* Devices layer */}
+          {arrivingDevices.map(arriving => <ArrivingDeviceCard key={arriving.key} device={arriving} />)}
           {devices.map(device => (
             <NetworkDevice
               key={device.id}
@@ -414,7 +417,7 @@ export function NetworkCanvas({ onOpenTerminal, onOpenTerminalAsAdministrator }:
       </div>
 
       {/* Empty state */}
-      {devices.length === 0 && (
+      {devices.length === 0 && arrivingDevices.length === 0 && (
         <div className="absolute inset-0 flex flex-col items-center justify-center pointer-events-none">
           <div className="text-center space-y-3">
             <div className="w-20 h-20 mx-auto rounded-2xl bg-white/5 border border-white/10 flex items-center justify-center">
