@@ -1,3 +1,19 @@
+/**
+ * Directory change events belong to the controller that executes the change.
+ *
+ * Measured before the change: New-ADGroup, Set-ADGroup and the membership
+ * cmdlets run with -Server wrote 4727/4728/4729/4737 on the machine that
+ * typed them and nothing on the target; Set-ADAccountControl,
+ * Set-ADAccountExpiration and New-ADObject accepted -Server and changed the
+ * LOCAL directory; no controller ever wrote 4741, 4742 or 4743.
+ * Fields, headings and MemberName (a distinguished name): the Microsoft pages
+ * event-4732, event-4741, event-4742, event-4743 and
+ * audit-security-group-management.
+ *
+ * 10 of the 13 cases fall before the change. Pass either way: the witness (a
+ * local creation), the refused change that writes nothing, and the join under
+ * a disabled subcategory (no event existed to write).
+ */
 import { describe, it, expect, beforeEach } from 'vitest';
 import { IPAddress, SubnetMask, resetCounters } from '@/network/core/types';
 import { WindowsServer } from '@/network/devices/WindowsServer';
