@@ -1,3 +1,4 @@
+import { deadInMs, ospfNeighborRole } from './ospfNeighborRole';
 import type { IEventBus } from '../../../../events/EventBus';
 import type { Port } from '../../../hardware/Port';
 import type { EthernetFrame, IPv6Packet } from '../../../core/types';
@@ -387,14 +388,12 @@ export class FirewallOspf6 {
   }
 
   private neighborFacts(engine: OSPFv3Engine, iface: OSPFv3Interface, neighbor: OSPFNeighbor): Ospf6NeighborFacts {
-    const elects = iface.networkType === 'broadcast' || iface.networkType === 'nbma';
-    const role = neighbor.routerId === iface.dr ? 'DR' : neighbor.routerId === iface.bdr ? 'Backup' : 'DROther';
     return {
       routerId: neighbor.routerId,
       priority: neighbor.priority,
       state: neighbor.state,
-      role: elects ? role : ' -',
-      deadInMs: Math.max(0, iface.deadInterval * 1000 - (engine.now() - neighbor.lastHelloReceived)),
+      role: ospfNeighborRole(iface, neighbor.routerId),
+      deadInMs: deadInMs(iface, neighbor.lastHelloReceived, engine.now()),
       iface: iface.name,
       instanceId: iface.instanceId ?? 0,
       address: neighbor.ipAddress,

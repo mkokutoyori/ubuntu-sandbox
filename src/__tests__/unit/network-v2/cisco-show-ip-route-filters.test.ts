@@ -137,14 +137,14 @@ describe('show ipv6 route <protocole>', () => {
     const r = await v6Lab();
     const out = await r.executeCommand('show ipv6 route static');
     // Le rendu cherchait une destination NOMMÉE « static ».
-    expect(out).not.toContain('% Route to static');
-    expect(out).toMatch(/S\s+2001:db8:50::\/64/);
+    expect(out).not.toContain('% Route not found');
+    expect(out).toMatch(/S\s+2001:DB8:50::\/64/);
   }, 30_000);
 
   it('une vraie destination absente garde son message', async () => {
     const r = await v6Lab();
     expect(await r.executeCommand('show ipv6 route 2001:db8:99::/64'))
-      .toContain('% Route to');
+      .toContain('% Route not found');
   }, 30_000);
 });
 

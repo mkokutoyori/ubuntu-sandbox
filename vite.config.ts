@@ -21,7 +21,16 @@ const oneByteChunks = (): Plugin => ({
   },
 });
 
-const DOWNLOADED_AHEAD = 'linuxPlatform';
+const PLATFORM_CODE = [
+  'linuxPlatform', 'TerminalModal', 'TerminalManager', 'sessionFactory', 'LinuxTerminalSession', 'ciscoPlatform', 'CiscoTerminalSession',
+  'windowsPlatform', 'WindowsTerminalSession', 'huaweiPlatform', 'HuaweiTerminalSession', 'genericPlatform', 'fortigatePlatform',
+  'FortiTerminalSession', 'asaPlatform', 'AsaTerminalSession', 'topologySerializer', 'oracleEngine',
+];
+
+const TRANSFORMED_AHEAD = [
+  './src/main.tsx', './src/network/devices/platforms/*Platform.ts', './src/terminal/sessions/*TerminalSession.ts', './src/terminal/sessions/TerminalManager.ts',
+  './src/components/network/TerminalModal.tsx', './src/store/topologySerializer.ts', './src/adapters/oracle/oracleEngine.ts',
+];
 
 const downloadedAhead = (): Plugin => ({
   name: 'downloaded-ahead',
@@ -30,9 +39,10 @@ const downloadedAhead = (): Plugin => ({
     order: 'post',
     handler(html, { bundle }) {
       const chunks = Object.values(bundle ?? {}).filter((file) => file.type === 'chunk');
-      const root = chunks.find((chunk) => chunk.name === DOWNLOADED_AHEAD);
-      if (root === undefined) return this.error(`no chunk is named ${DOWNLOADED_AHEAD}`);
-      const reached = new Set([root.fileName]);
+      const reached = new Set(PLATFORM_CODE.map((name) => {
+        const root = chunks.find((chunk) => chunk.name === name);
+        return root === undefined ? this.error(`no chunk is named ${name}`) : root.fileName;
+      }));
       for (const fileName of reached) {
         for (const imported of chunks.find((chunk) => chunk.fileName === fileName)?.imports ?? []) reached.add(imported);
       }
@@ -62,6 +72,7 @@ export default defineConfig(() => ({
   server: {
     host: '127.0.0.1',
     port: 8080,
+    warmup: { clientFiles: process.env.VITEST === 'true' ? [] : TRANSFORMED_AHEAD },
   },
   plugins: [react(), oneByteChunks(), downloadedAhead(), loadedUpFrontInTests()],
   resolve: {

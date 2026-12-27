@@ -169,6 +169,16 @@ export interface Ospf6InterfaceFacts {
   readonly adjacentCount: number;
 }
 
+export interface OspfNeighborFacts {
+  readonly routerId: string;
+  readonly priority: number;
+  readonly state: string;
+  readonly role: string;
+  readonly deadInMs: number;
+  readonly address: string;
+  readonly iface: string;
+}
+
 export interface Ospf6NeighborFacts {
   readonly routerId: string;
   readonly priority: number;

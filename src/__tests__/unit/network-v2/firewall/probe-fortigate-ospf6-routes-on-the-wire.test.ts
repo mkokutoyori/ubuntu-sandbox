@@ -270,14 +270,14 @@ describe('the routes', () => {
     await wait(200);
     expect(await view(a, 'ospf neighbor')).toMatch(/2\.2\.2\.2 +0 +Full\/ - +\S+ +vl-/);
     expect(await routes(a)).toContain('O IA    2001:db8:3::3/128 [110/2]');
-    expect(await r.executeCommand('show ipv6 route ospf')).toContain('2001:DB8:13::/64'.toLowerCase());
+    expect(await r.executeCommand('show ipv6 route ospf')).toContain('2001:DB8:13::/64');
   });
 
   it('of a stub area without summary shrink to one default route', async () => {
     const { r } = await border({ areaB: 'set type stub\nset stub-type no-summary\nset default-cost 25', areaType: 'area 1 stub' });
     const table = await r.executeCommand('show ipv6 route ospf');
     expect(table).toMatch(/OI\s+::\/0 \[110\/26\]/);
-    expect(table).not.toContain('2001:db8:12::/64');
+    expect(table).not.toContain('2001:DB8:12::/64');
   });
 
   it('of an NSSA carry the default the FortiGate originates there', async () => {

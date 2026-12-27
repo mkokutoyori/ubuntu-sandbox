@@ -150,6 +150,7 @@ export interface OSPFRouterContext {
    */
   maximumPathsFor?(proto: string): number;
   checksOspfMtu?(): boolean;
+  ospfLoopbacksAreFree?(): boolean;
   tunnelEndpoints?(): readonly string[];
   originateIpv4?(packet: IPv4Packet, destination: IPAddress): boolean;
 }
@@ -268,6 +269,7 @@ export class RouterOSPFIntegration {
     if (this.ospfEngine) return;
     this.ospfEngine = new OSPFEngine(processId);
     this.ospfEngine.setDeviceId(this.ctx.id);
+    this.ospfEngine.setLoopbacksAreFree(this.ctx.ospfLoopbacksAreFree?.() ?? false);
     const bus = this.ctx.getBus?.();
     if (bus) this.ospfEngine.setEventBus(bus);
 

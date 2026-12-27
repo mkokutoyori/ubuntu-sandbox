@@ -145,10 +145,9 @@ Après quelques secondes (le simulateur avance l'horloge pour nous), les deux ro
 
 ```fortios
 FGT-01 # get router info ospf neighbor
-OSPF process 1:
-Neighbor ID     Pri State           Dead Time   Address         Interface
-
-10.255.255.254  1   Full            00:00:38    203.0.113.1     wan1
+OSPF process 0, VRF 0:
+Neighbor ID     Pri   State           Dead Time   Address         Interface
+10.255.255.254    1   Full/DR         00:00:40    203.0.113.1     wan1
 ```
 
 `Full` : l'adjacence est complète. Le voisin se présente par son router-id (`10.255.255.254`), joint par `203.0.113.1` sur `wan1`. Même constat côté opérateur :

@@ -19,7 +19,8 @@ import { Toolbar } from './Toolbar';
 import { HelpDialog } from './HelpDialog';
 import { SettingsDialog } from '@/components/settings';
 import { SaveTopologyDialog } from './SaveTopologyDialog';
-import { useSavedTopologiesPreparation } from './useSavedTopologiesPreparation';
+import { useWorkspacePreparation } from './useWorkspacePreparation';
+import { loadTerminalModal } from './loadTerminalModal';
 import { ExportImageDialog } from './ExportImageDialog';
 import { OpenTopologyDialog } from './OpenTopologyDialog';
 import { ConfirmDialog } from './ConfirmDialog';
@@ -37,14 +38,14 @@ import { cn } from '@/lib/utils';
 import { lazyTerminalManager } from '@/terminal/lazyTerminalManager';
 import { reportChunkFailure } from '@/deploymentSkewBrowser';
 
-const TerminalModal = lazy(() => import('./TerminalModal').then((module) => ({ default: module.TerminalModal })));
+const TerminalModal = lazy(() => loadTerminalModal().then((module) => ({ default: module.TerminalModal })));
 
 /** Available tiling layout modes */
 export type TileLayout = 'stack' | 'split-h' | 'split-v' | 'grid' | 'master-stack';
 
 export function NetworkDesigner() {
   const { t } = useLocale();
-  useSavedTopologiesPreparation();
+  useWorkspacePreparation();
   const [projectName, setProjectName] = useState('My Network');
   const [leftCollapsed, setLeftCollapsed] = useState(false);
   const [rightCollapsed, setRightCollapsed] = useState(false);

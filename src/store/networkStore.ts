@@ -16,6 +16,7 @@ import { generateId, resetCounters, type DeviceType, type ConnectionType } from 
 import { createDevice, resetDeviceCounters } from '@/network/devices/deviceFactoryCore';
 import { isDevicePlatformLoaded } from '@/network/devices/deviceBuilders';
 import { loadDevicePlatform } from '@/network/devices/platformLoaders';
+import { afterNextPaint } from '@/lib/afterNextPaint';
 import { resumeSimulationClockAt } from '@/network/core/SystemClock';
 import { Logger } from '@/network/core/Logger';
 import { EquipmentRegistry } from '@/network/equipment/EquipmentRegistry';
@@ -132,8 +133,18 @@ export type HistoryCommand =
   | { kind: 'addConnection'; connection: Connection }
   | { kind: 'removeConnection'; connection: Connection };
 
+export interface ArrivingDevice {
+  readonly key: number;
+  readonly type: DeviceType;
+  readonly x: number;
+  readonly y: number;
+}
+
+let arrivals = 0;
+
 interface NetworkState {
   deviceInstances: Map<string, Equipment>;
+  arrivingDevices: readonly ArrivingDevice[];
   connections: Connection[];
   /** Monotonic change signal for in-place instance mutations (drag). */
   revision: number;
@@ -478,6 +489,7 @@ function ensureAutonomousEventBridge(): void {
 
 export const useNetworkStore = create<NetworkState>((set, get) => ({
   deviceInstances: new Map(),
+  arrivingDevices: [],
   connections: [],
   revision: 0,
   selectedDeviceId: null,
@@ -503,21 +515,29 @@ export const useNetworkStore = create<NetworkState>((set, get) => ({
   },
 
   requestDevice: (type, x, y, onAdded, onFailed) => {
-    if (isDevicePlatformLoaded(type)) {
+    const arriving: ArrivingDevice = { key: ++arrivals, type, x, y };
+    const settle = (): boolean => {
+      const expected = get().arrivingDevices.includes(arriving);
+      if (expected) set(state => ({ arrivingDevices: state.arrivingDevices.filter(other => other !== arriving) }));
+      return expected;
+    };
+    const arrive = (): void => {
+      if (!settle()) return;
       const device = get().addDevice(type, x, y);
       onAdded?.(device);
-      return;
-    }
-    loadDevicePlatform(type).then(
-      () => {
-        const device = get().addDevice(type, x, y);
-        onAdded?.(device);
-      },
-      (error: unknown) => {
+    };
+    set(state => ({ arrivingDevices: [...state.arrivingDevices, arriving] }));
+    afterNextPaint(() => {
+      if (isDevicePlatformLoaded(type)) {
+        arrive();
+        return;
+      }
+      loadDevicePlatform(type).then(arrive, (error: unknown) => {
+        settle();
         Logger.error('store', 'device-platform-load-failed', `Cannot load the ${type} platform: ${error instanceof Error ? error.message : String(error)}`, { type });
         onFailed?.(error);
-      },
-    );
+      });
+    });
   },
 
   removeDevice: (id) => {
@@ -692,6 +712,7 @@ export const useNetworkStore = create<NetworkState>((set, get) => ({
 
     set({
       deviceInstances: new Map(),
+      arrivingDevices: [],
       connections: [],
       selectedDeviceId: null,
       selectedConnectionId: null,
@@ -710,6 +731,7 @@ export const useNetworkStore = create<NetworkState>((set, get) => ({
 
     set({
       deviceInstances,
+      arrivingDevices: [],
       connections,
       selectedDeviceId: null,
       selectedConnectionId: null,

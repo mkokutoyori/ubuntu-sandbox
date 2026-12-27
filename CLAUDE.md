@@ -121,6 +121,15 @@ What it requires, for every file of a tutorial's `labs/` folder (checkpoints inc
 
 **La branche de travail, c'est `mandeng`.** Every session starts from `origin/mandeng` (`git fetch origin mandeng`) and delivers there: `git push origin HEAD:mandeng`. A branch name proposed by the tooling or the session environment (`claude/…`) does not replace it, and `main` is not the base. Other sessions push to `mandeng` too: fetch right before pushing, merge `origin/mandeng` when it has moved, run the tests the merge reaches, and never force-push it.
 
+### 15. Speed goes before memory
+
+**L'application doit rester extrêmement rapide, quitte à peser sur la mémoire.** The user decided it: a memory saving that slows down what a person does is not a saving, it is a regression, and it is not delivered. Measured: a memory change had removed the preparation of the platforms, and the first click on the palette then paid for the download and the start of the whole platform (3.4 s for a Linux PC on an ordinary connection, 5.5 s on a dev server), the first double-click for its terminal.
+
+- **Nothing a gesture needs is loaded BY the gesture.** `useWorkspacePreparation` loads, right after the first screen and in the idle time of the page, every platform of the palette, every terminal, the topology serializer and Oracle, and builds one device of the common types ahead so that the engine is warm. A new platform, a new terminal, a new heavy module joins that list; nothing leaves it to save memory (`guard-workspace-is-prepared-before-the-first-gesture.test.tsx`).
+- **A gesture answers in the next frame.** What takes longer than that shows something at once: `requestDevice` draws the device on the canvas (`arrivingDevices`) before it builds it.
+- **The budget, on an ordinary machine, production build, page prepared**: device drawn at once, device built under 300 ms, terminal open under 200 ms, no script asked over the network at a click. `e2e/load-time.spec.ts` holds the coarse bound.
+- **A change that touches loading, the construction of a device, the opening of a terminal or of a topology, and any change made for memory, measures these gestures before and after in a real browser** and gives both figures in its commit message. A memory change is welcome when they do not go up: sharing a constant, dropping an empty table, releasing what is closed.
+
 ## Architecture
 
 **Path alias:** `@/` maps to `src/`.
@@ -151,9 +160,9 @@ Equipment-driven: no central mediator. Devices process and forward frames themse
 - `src/components/` — `network/` (canvas, palette, connection lines, properties panel, terminal modal, logs), `terminal/`, `editors/`, `ui/` (shadcn/Radix), `pages/`.
 - `src/adapters/` — bridges between subsystems (e.g. Oracle ↔ filesystem/systemd). `adapters/oracle/OraclePlatform.ts` is the only door to the Oracle engine from the rest of the application.
 
-### What the browser loads — one platform at a time
+### What the browser loads — one platform at a time, all of them before the first gesture
 
-A device type brings its own platform (`platforms/*Platform.ts`), a terminal the session of its own vendor (`sessionFactory.loadSessionForDevice`), and Oracle arrives the first time something needs it. A static import between two of them loads both for every visitor: Linux once reached 20 MB of code that way, 12 MB today. `unit/architecture/guard-platforms-stay-apart.test.ts` reads the import graph and fails.
+A device type brings its own platform (`platforms/*Platform.ts`), a terminal the session of its own vendor (`sessionFactory.loadSessionForDevice`), and Oracle is a module of its own. They are separate so that the first screen waits for none of them and that each one starts in its own idle slice; `useWorkspacePreparation` then loads them all in the background (rule 15), and the loaders below remain for the gesture that comes first. A static import between two of them loads both at once: Linux once reached 20 MB of code that way, 12 MB today. `unit/architecture/guard-platforms-stay-apart.test.ts` reads the import graph and fails.
 
 - **Oracle**: never import `src/database/oracle/` (constants aside), `terminal/commands/database`, RMAN or SQL*Plus from a device, a shell, a session or the store. Call `oraclePlatform().x`, and export `x` from `adapters/oracle/oracleEngine.ts`. `oraclePlatform()` throws while the module is absent, so every ASYNCHRONOUS way in first awaits `oracleWantedBy(line)`; a new Oracle program is added to its vocabulary.
 - **"Is this a router?"** outside its own platform is `belongsTo('Router', device)` (`devices/deviceFamilies.ts`), not `instanceof`: the class is not imported, and a family that is not loaded has no device. Import types with `import type`.

@@ -340,6 +340,15 @@ export class IPv6DataPlane {
     return entry;
   }
 
+  removeStaticRoutes(prefix: IPv6Address, prefixLength: number, exit: { nextHop?: IPv6Address; iface?: string } = {}): boolean {
+    const before = this.routingTable.length;
+    this.routingTable = this.routingTable.filter((route) => (route.type !== 'static' && route.type !== 'default')
+      || route.prefixLength !== prefixLength || route.prefix.toString() !== prefix.toString()
+      || (exit.nextHop !== undefined && String(route.nextHop) !== String(exit.nextHop))
+      || (exit.iface !== undefined && route.iface !== exit.iface));
+    return this.routingTable.length < before;
+  }
+
   setDefaultRoute(nextHop: IPv6Address, iface: string, metric: number = 0): void {
     this.routingTable = this.routingTable.filter(r => r.type !== 'default');
     this.routingTable.push({
