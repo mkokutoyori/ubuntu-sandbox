@@ -106,7 +106,7 @@ Retournons nous asseoir à la place du garçon, dans la galerie :
 root@pc-visiteur:~# curl -s -m 3 http://192.168.1.20/ || echo "la caisse ne repond pas"
 la caisse ne repond pas
 root@pc-visiteur:~# nmap -sn 192.168.1.0/24 | tail -n 1
-Nmap done: 256 IP addresses (1 host up) scanned in 12.80 seconds
+Nmap done: 256 IP addresses (1 host up) scanned in 11.40 seconds
 ```
 
 La caisse ne répond plus. Et l'appel général, qui trouvait hier cinq machines, n'en trouve plus qu'**une seule : lui-même**. Aucun message d'erreur, aucun « accès refusé » : pour ce poste, le reste du musée a cessé d'exister.
