@@ -8014,6 +8014,28 @@ index 000000000..d85e81a14
 +    expect(ridIn(await sidOf(dc1, 'Get-ADUser alice'))).toBe(1103);
 +  });
 +});
+diff --git a/src/__tests__/unit/network-v2/probe-tuto-nat-dynamique-coherence.test.ts b/src/__tests__/unit/network-v2/probe-tuto-nat-dynamique-coherence.test.ts
+index b6311a689..d9de93475 100644
+--- a/src/__tests__/unit/network-v2/probe-tuto-nat-dynamique-coherence.test.ts
++++ b/src/__tests__/unit/network-v2/probe-tuto-nat-dynamique-coherence.test.ts
+@@ -40,7 +40,7 @@ describe('dynamic NAT coherence', () => {
+     const { win, lin } = await tutoNatLab(POOL_ONE);
+     expect(await lin.executeCommand('ping -c 1 203.0.113.9')).toContain('1 received');
+     const out = await win.executeCommand('ping -n 1 203.0.113.9');
+-    expect(received(out)).toBe(0);
++    expect(out).not.toContain('TTL=');
+     expect(out).toContain('Destination host unreachable');
+   });
+ 
+@@ -57,7 +57,7 @@ describe('dynamic NAT coherence', () => {
+     expect(rows(shown, '---')[0]).toMatch(/^---\s+203\.0\.113\.4\s+192\.168\.10\.22\s+---\s+---$/);
+     r._getNATEngine().purgeStale(0);
+     expect(rows(await r.executeCommand('show ip nat translations'), '---')).toHaveLength(1);
+-    expect(received(await win.executeCommand('ping -n 1 203.0.113.9'))).toBe(0);
++    expect(await win.executeCommand('ping -n 1 203.0.113.9')).not.toContain('TTL=');
+   });
+ 
+   it('counts the bound address in the pool and frees it with clear ip nat translation *', async () => {
 diff --git a/src/__tests__/unit/network-v2/probe-windows-ping-counts-every-reply-and-the-router-answers-from-the-asking-side.test.ts b/src/__tests__/unit/network-v2/probe-windows-ping-counts-every-reply-and-the-router-answers-from-the-asking-side.test.ts
 new file mode 100644
 index 000000000..e1ca7640c
@@ -8322,6 +8344,540 @@ index d552244b4..c40192410 100644
  
  🔧 **Une politique de mots de passe**
  
+diff --git a/src/labs/ciscoZeroToHero/labHealth.ts b/src/labs/ciscoZeroToHero/labHealth.ts
+index 12c4c7bf2..34d4ea715 100644
+--- a/src/labs/ciscoZeroToHero/labHealth.ts
++++ b/src/labs/ciscoZeroToHero/labHealth.ts
+@@ -1,7 +1,8 @@
+ import type { TutorialStep } from '@/labs/tutorial/engine';
++import { REPLIES } from '@/labs/tutorial/pingResults';
+ import { dotted, ios, linux, powershell } from '@/labs/tutorial/deviceSteps';
+ import { MUSEUM } from './plan';
+-import { ALL_LOST, ENABLE_SECRET, IOS_PINGED, NO_LOSS, REPLIES } from './steps/shared';
++import { ALL_LOST, ENABLE_SECRET, IOS_PINGED, NO_LOSS } from './steps/shared';
+ 
+ const { admin, direction, flat, operator, reserve, servers, tickets, transit, visitors } = MUSEUM;
+ const RESERVE_SWITCH = '10.2.0.3';
+@@ -44,7 +45,7 @@ const theFirstRoutersRoute = (lab: string): readonly TutorialStep[] => health(la
+ const theZonesWork = (lab: string): readonly TutorialStep[] => health(lab, [
+   linux('administration', 'PC-RESEAU', `for ip in ${admin.gateway} ${admin.welcome} ${admin.workshop} ${servers.server} ${operator.web}; do ping -c 3 -q $ip | grep packets; done`, [/(?:^.*, (?:0|33.*)% packet loss.*\n?){5}/m], { advanceMs: SETTLE_MS }),
+   powershell('nour', 'PC-BILLETTERIE', `ipconfig\ncurl.exe -s http://${servers.server}/\ncurl.exe -s http://${operator.web}/`, [new RegExp(dotted(tickets.network.replace(/0$/, ''))), /caisse et reservations/, /Gazette des Musees/]),
+-  powershell('adele', 'PC-DIRECTION', `ping -n 3 ${direction.gateway}\ncurl.exe -s http://${servers.server}/`, [/Received = 3, Lost = 0/, /caisse et reservations/]),
++  powershell('adele', 'PC-DIRECTION', `ping -n 3 ${direction.gateway}\ncurl.exe -s http://${servers.server}/`, [REPLIES(3), /caisse et reservations/]),
+   linux('visiteur', 'PC-VISITEUR', `ip -br address show eth0\ncurl -s http://${operator.web}/`, [new RegExp(dotted(visitors.network.replace(/0$/, ''))), /Gazette des Musees/]),
+ ]);
+ 
+diff --git a/src/labs/ciscoZeroToHero/steps/partOne.ts b/src/labs/ciscoZeroToHero/steps/partOne.ts
+index 113b4ab01..266d34d95 100644
+--- a/src/labs/ciscoZeroToHero/steps/partOne.ts
++++ b/src/labs/ciscoZeroToHero/steps/partOne.ts
+@@ -1,7 +1,8 @@
+ import type { TutorialStep } from '@/labs/tutorial/engine';
++import { NO_REPLY, REPLIES } from '@/labs/tutorial/pingResults';
+ import { dotted, ios, linux, powershell } from '@/labs/tutorial/deviceSteps';
+ import { MUSEUM } from '../plan';
+-import { ALL_LOST, CONFIGURED, ENABLE_SECRET, IOS_PINGED, NO_LOSS, NO_REPLY, REFUSED, REPLIES, SAVED, configure, elevated, upLine } from './shared';
++import { ALL_LOST, CONFIGURED, ENABLE_SECRET, IOS_PINGED, NO_LOSS, REFUSED, SAVED, configure, elevated, upLine } from './shared';
+ 
+ const { flat, operator, reserve } = MUSEUM;
+ const BANNER = 'Musee des Automates - acces reserve au personnel autorise';
+diff --git a/src/labs/ciscoZeroToHero/steps/partThree.ts b/src/labs/ciscoZeroToHero/steps/partThree.ts
+index 953b5985b..5cd53ef46 100644
+--- a/src/labs/ciscoZeroToHero/steps/partThree.ts
++++ b/src/labs/ciscoZeroToHero/steps/partThree.ts
+@@ -1,4 +1,5 @@
+ import type { TutorialStep } from '@/labs/tutorial/engine';
++import { NO_REPLY, REPLIES } from '@/labs/tutorial/pingResults';
+ import { dotted, ios, linux, powershell } from '@/labs/tutorial/deviceSteps';
+ import { MUSEUM } from '../plan';
+ import { ENABLE_SECRET, NO_LOSS, REFUSED, SAVED, configure } from './shared';
+@@ -234,10 +235,10 @@ const SAFETY_NET: readonly TutorialStep[] = [
+ 
+ const METHOD: readonly TutorialStep[] = [
+   settle('ch25-panne-un', 'SW-ACCUEIL', 'interface FastEthernet0/1\nswitchport access vlan 40'),
+-  powershell('ch25-un-symptome', 'PC-BILLETTERIE', `ping -n 2 ${servers.server}`, [/Lost = 2|unreachable|timed out/i]),
++  powershell('ch25-un-symptome', 'PC-BILLETTERIE', `ping -n 2 ${servers.server}`, [NO_REPLY(2)]),
+   ios('ch25-un-physique', 'SW-ACCUEIL', 'show interfaces FastEthernet0/1 switchport', [/^Access Mode VLAN: 40 \(VISITEURS\)$/m], REFUSED),
+   settle('ch25-un-repare', 'SW-ACCUEIL', 'interface FastEthernet0/1\nswitchport access vlan 10'),
+-  powershell('ch25-un-verif', 'PC-BILLETTERIE', `ipconfig /release\nipconfig /renew\nping -n 2 ${servers.server}`, [/Received = 2, Lost = 0/], { tail: 4, head: 0 }),
++  powershell('ch25-un-verif', 'PC-BILLETTERIE', `ipconfig /release\nipconfig /renew\nping -n 2 ${servers.server}`, [REPLIES(2)], { tail: 4, head: 0 }),
+   settle('ch25-panne-deux', 'R-ORVALLE', 'interface GigabitEthernet0/2\nip ospf hello-interval 5'),
+   linux('ch25-deux-symptome', 'PC-RESEAU', `ping -c 2 ${reserve.desk}\ntraceroute -n -m 4 ${reserve.desk}`, [/, 100% packet loss/], { advanceMs: 60_000 }),
+   ios('ch25-deux-couches', 'R-ORVALLE', `show ip interface brief\nping ${fibre.reserve}`, [/^GigabitEthernet0\/2 +10\.0\.0\.1 +YES \S+ +up +up$/m, /^Success rate is (?:80|100) percent/m], REFUSED),
+@@ -253,10 +254,10 @@ const METHOD: readonly TutorialStep[] = [
+   linux('ch25-ecoute-lue', 'PC-RESEAU', 'kill %1; sleep 1\ntcpdump -n -r direction.pcap host 10.1.50.21', [/10\.1\.50\.21\.80: Flags \[S\]/]),
+   settle('ch25-span-fin', 'SW-ATELIER', 'no monitor session 1'),
+   settle('ch25-ex-panne', 'SW-COEUR', 'interface Port-channel1\nswitchport trunk allowed vlan remove 10'),
+-  powershell('ch25-ex-symptome', 'PC-BILLETTERIE', `ping -n 2 ${servers.server}`, [/Lost = 2|unreachable/i], { advanceMs: 30_000 }),
++  powershell('ch25-ex-symptome', 'PC-BILLETTERIE', `ping -n 2 ${servers.server}`, [NO_REPLY(2)], { advanceMs: 30_000 }),
+   ios('ch25-ex-diagnostic', 'SW-COEUR', 'show interfaces trunk', [/^Po1 +20,40,50,99$/m], REFUSED),
+   settle('ch25-ex-repare', 'SW-COEUR', 'interface Port-channel1\nswitchport trunk allowed vlan add 10'),
+-  powershell('ch25-ex-verif', 'PC-BILLETTERIE', `ping -n 2 ${servers.server}`, [/Received = 2, Lost = 0/], { advanceMs: 60_000 }),
++  powershell('ch25-ex-verif', 'PC-BILLETTERIE', `ping -n 2 ${servers.server}`, [REPLIES(2)], { advanceMs: 60_000 }),
+ ];
+ 
+ const RESERVE_SWITCH = '10.2.0.3';
+diff --git a/src/labs/ciscoZeroToHero/steps/partTwo.ts b/src/labs/ciscoZeroToHero/steps/partTwo.ts
+index 51ef85e93..c4463414b 100644
+--- a/src/labs/ciscoZeroToHero/steps/partTwo.ts
++++ b/src/labs/ciscoZeroToHero/steps/partTwo.ts
+@@ -1,7 +1,8 @@
+ import type { TutorialStep } from '@/labs/tutorial/engine';
++import { NO_REPLY, REPLIES } from '@/labs/tutorial/pingResults';
+ import { administrator, dotted, ios, linux, powershell } from '@/labs/tutorial/deviceSteps';
+ import { MUSEUM } from '../plan';
+-import { ALL_LOST, CONFIGURED, IOS_PINGED, NO_LOSS, NO_REPLY, REFUSED, REPLIES, SAVED, configure, openAndConfigure } from './shared';
++import { ALL_LOST, CONFIGURED, IOS_PINGED, NO_LOSS, REFUSED, SAVED, configure, openAndConfigure } from './shared';
+ 
+ const { admin, direction, fibre, flat, operator, parking, reserve, servers, tickets, transit, visitors } = MUSEUM;
+ const CORE_LINKS = '10,20,40,50,99';
+@@ -172,7 +173,7 @@ const REHEARSAL: readonly TutorialStep[] = [
+   administrator('ch17-nour-verif', 'PC-BILLETTERIE', `ipconfig /release\nipconfig /renew\ncurl.exe -s http://${servers.server}/`, [/caisse et reservations/], { advanceMs: STP_SETTLES_MS }),
+   ios('ch17-piste-adele', 'SW-COEUR', 'show ip interface brief | include Vlan\nshow interfaces trunk', [/^Vlan20 +10\.1\.20\.1 +YES \S+ +administratively down down$/m, /^Fa0\/23 +10,40,50,99$/m], REFUSED),
+   configure('ch17-remede-adele', 'SW-COEUR', `interface vlan ${direction.vlan}\nno shutdown\ninterface FastEthernet0/23\nswitchport trunk allowed vlan add ${direction.vlan}`),
+-  powershell('ch17-adele-verif', 'PC-DIRECTION', `ping -n 4 ${servers.server}`, [/Received = [34], Lost = [01]/], { advanceMs: STP_SETTLES_MS }),
++  powershell('ch17-adele-verif', 'PC-DIRECTION', `ping -n 4 ${servers.server}`, [REPLIES(3)], { advanceMs: STP_SETTLES_MS }),
+   ios('ch17-piste-vous', 'R-ORVALLE', 'show running-config | include ip nat inside source\nshow access-lists 1', [/^ip nat inside source list 1 interface GigabitEthernet0\/0 overload$/m, /10 permit 10\.1\.0\.0, wildcard bits 0\.0\.15\.255/], REFUSED),
+   configure('ch17-remede-vous', 'R-ORVALLE', 'no access-list 1\naccess-list 1 permit 10.1.0.0 0.0.255.255'),
+   linux('ch17-vous-verif', 'PC-RESEAU', `ping -c 2 -q ${operator.web}`, [NO_LOSS]),
+diff --git a/src/labs/ciscoZeroToHero/steps/shared.ts b/src/labs/ciscoZeroToHero/steps/shared.ts
+index bf2be0fe5..0d6154c22 100644
+--- a/src/labs/ciscoZeroToHero/steps/shared.ts
++++ b/src/labs/ciscoZeroToHero/steps/shared.ts
+@@ -8,8 +8,6 @@ export const CONFIGURED = /%SYS-5-CONFIG_I: Configured from console/;
+ export const SAVED = /^\[OK\]$/m;
+ export const NO_LOSS = /, 0% packet loss/;
+ export const ALL_LOST = /, 100% packet loss/;
+-export const REPLIES = (count: number): RegExp => new RegExp(`Received = ${count}, Lost = 0`);
+-export const NO_REPLY = (count: number): RegExp => new RegExp(`Received = 0, Lost = ${count}`);
+ export const IOS_PINGED = /^Success rate is (?:80|100) percent/m;
+ 
+ export const elevated = (id: string, device: string, input = '', expects: readonly RegExp[] = [/^$/]): TutorialStep =>
+diff --git a/src/labs/ipsecZeroToHero/labHealth.ts b/src/labs/ipsecZeroToHero/labHealth.ts
+index ab9500fdb..383ec0d33 100644
+--- a/src/labs/ipsecZeroToHero/labHealth.ts
++++ b/src/labs/ipsecZeroToHero/labHealth.ts
+@@ -1,4 +1,5 @@
+ import type { TutorialStep } from '@/labs/tutorial/engine';
++import { REPLIES } from '@/labs/tutorial/pingResults';
+ import { administrator, dotted, fortios, ios, linux, vrp } from '@/labs/tutorial/deviceSteps';
+ import { MILLS, RECIPE_FILE, SALES_ACCOUNT } from './plan';
+ 
+@@ -12,7 +13,7 @@ const health = (lab: string, steps: readonly TutorialStep[]): readonly TutorialS
+ const internetWorks = (lab: string): readonly TutorialStep[] => health(lab, [
+   ios('operateur', 'R-OUEST', 'show ip interface brief', [new RegExp(dotted(treval.gateway)), new RegExp(dotted(extranet.gateway)), new RegExp(dotted(core.west))], { advanceMs: SETTLE_MS }),
+   linux('hotel-extranet', 'NOMADE-LNX', `ping -c 2 ${extranet.public}`, [NO_LOSS]),
+-  administrator('hotel-windows', 'NOMADE-WIN', `ping -n 2 ${extranet.public}`, [/Received = 2, Lost = 0/]),
++  administrator('hotel-windows', 'NOMADE-WIN', `ping -n 2 ${extranet.public}`, [REPLIES(2)]),
+ ]);
+ 
+ const dropboxIsOpen = (lab: string): readonly TutorialStep[] => health(lab, [
+@@ -39,8 +40,8 @@ const gatewaysAreBlank = (lab: string): readonly TutorialStep[] => health(lab, [
+ const gatewaysReachEachOther = (lab: string): readonly TutorialStep[] => health(lab, [
+   linux('tour', 'GW-BREZAC', `for ip in ${treval.public} ${kermaric.public} ${ancelin.public} ${hotel.public}; do ping -c 2 -q $ip | grep packets; done`, [/(?:^.*, 0% packet loss.*\n?){4}/m], { advanceMs: SETTLE_MS }),
+   fortios('treval-kermaric', 'FGT-TREVAL', `execute ping ${kermaric.public}`, [NO_LOSS]),
+-  administrator('passerelle-treval', 'PC-DIRECTION', `ping -n 2 ${treval.lanGateway}`, [/Received = 2, Lost = 0/]),
+-  administrator('passerelle-kermaric', 'PC-KERMARIC', `ping -n 2 ${kermaric.lanGateway}`, [/Received = 2, Lost = 0/]),
++  administrator('passerelle-treval', 'PC-DIRECTION', `ping -n 2 ${treval.lanGateway}`, [REPLIES(2)]),
++  administrator('passerelle-kermaric', 'PC-KERMARIC', `ping -n 2 ${kermaric.lanGateway}`, [REPLIES(2)]),
+   linux('passerelle-ancelin', 'PC-ANCELIN', `ping -c 2 ${ancelin.lanGateway}`, [NO_LOSS]),
+   linux('passerelle-brezac', 'SRV-LABO', `ping -c 2 ${brezac.lanGateway}`, [NO_LOSS]),
+ ]);
+@@ -55,21 +56,21 @@ const ancelinReachesBrezac = (lab: string): readonly TutorialStep[] => health(la
+ ]);
+ 
+ const kermaricReachesAncelin = (lab: string): readonly TutorialStep[] => health(lab, [
+-  administrator('tunnel-kermaric-ancelin', 'PC-KERMARIC', `ping -n 2 ${ancelin.desk}`, [/Received = 2, Lost = 0/]),
++  administrator('tunnel-kermaric-ancelin', 'PC-KERMARIC', `ping -n 2 ${ancelin.desk}`, [REPLIES(2)]),
+   ios('phase-1', 'R-KERMARIC', 'show crypto isakmp sa', [/203\.0\.113\.14 .*QM_IDLE/]),
+   linux('recette-par-le-tunnel', 'PC-ANCELIN', `ping -c 2 ${kermaric.desk}`, [NO_LOSS]),
+ ]);
+ 
+ const kermaricReachesTreval = (lab: string): readonly TutorialStep[] => health(lab, [
+-  administrator('tunnel-kermaric-treval', 'PC-KERMARIC', `ping -n 2 ${treval.desk}`, [/Received = 2, Lost = 0/]),
+-  administrator('tunnel-treval-kermaric', 'PC-DIRECTION', `ping -n 2 ${kermaric.desk}`, [/Received = 2, Lost = 0/]),
++  administrator('tunnel-kermaric-treval', 'PC-KERMARIC', `ping -n 2 ${treval.desk}`, [REPLIES(2)]),
++  administrator('tunnel-treval-kermaric', 'PC-DIRECTION', `ping -n 2 ${kermaric.desk}`, [REPLIES(2)]),
+   administrator('commandes', 'PC-KERMARIC', `curl.exe -s http://${treval.server}/`, [/commandes de farine/]),
+ ]);
+ 
+ const theTriangleIsClosed = (lab: string): readonly TutorialStep[] => health(lab, [
+   linux('ancelin-partout', 'PC-ANCELIN', `for ip in ${kermaric.desk} 10.21.0.1 ${treval.server}; do ping -c 2 -q $ip | grep packets; done`, [/(?:^.*, 0% packet loss.*\n?){3}/m]),
+   linux('treval-partout', 'SRV-ERP', `for ip in ${kermaric.desk} 10.21.0.1 ${ancelin.desk}; do ping -c 2 -q $ip | grep packets; done`, [/(?:^.*, 0% packet loss.*\n?){3}/m]),
+-  administrator('kermaric-internet', 'PC-KERMARIC', `ping -n 2 ${extranet.public}`, [/Received = 2, Lost = 0/]),
++  administrator('kermaric-internet', 'PC-KERMARIC', `ping -n 2 ${extranet.public}`, [REPLIES(2)]),
+   administrator('catalogue', 'PC-KERMARIC', `curl.exe -s -m 5 -o NUL -w "%{http_code} %{size_download}" http://${treval.server}/catalogue.txt`, [/^200 20000$/m]),
+ ]);
+ 
+@@ -81,8 +82,8 @@ const brezacReachesTreval = (lab: string): readonly TutorialStep[] => health(lab
+ ]);
+ 
+ const theFourMillsTalk = (lab: string): readonly TutorialStep[] => health(lab, [
+-  administrator('kermaric-ancelin', 'PC-KERMARIC', `ping -n 2 ${ancelin.desk}`, [/Received = 2, Lost = 0/]),
+-  administrator('kermaric-treval', 'PC-KERMARIC', `ping -n 2 ${treval.desk}`, [/Received = 2, Lost = 0/]),
++  administrator('kermaric-ancelin', 'PC-KERMARIC', `ping -n 2 ${ancelin.desk}`, [REPLIES(2)]),
++  administrator('kermaric-treval', 'PC-KERMARIC', `ping -n 2 ${treval.desk}`, [REPLIES(2)]),
+   ios('sessions', 'R-KERMARIC', 'enable\nshow crypto session', [/UP-ACTIVE\nPeer: 203\.0\.113\.14/, /UP-ACTIVE\nPeer: 203\.0\.113\.2 /]),
+ ]);
+ 
+@@ -94,7 +95,7 @@ const certificatesAreTrusted = (lab: string): readonly TutorialStep[] => health(
+ ]);
+ 
+ const roamersWork = (lab: string): readonly TutorialStep[] => health(lab, [
+-  administrator('solene', 'NOMADE-WIN', `rasdial Moulins solene Levain-Chef-7\nping -n 2 ${treval.server}\nrasdial Moulins /disconnect`, [/Successfully connected/, /Received = 2, Lost = 0/]),
++  administrator('solene', 'NOMADE-WIN', `rasdial Moulins solene Levain-Chef-7\nping -n 2 ${treval.server}\nrasdial Moulins /disconnect`, [/Successfully connected/, REPLIES(2)]),
+   linux('yannick', 'NOMADE-LNX', `ipsec up moulins | tail -n 1\ncurl -s http://${treval.server}/\nipsec down moulins | tail -n 1`, [/established successfully/, /commandes de farine/]),
+ ]);
+ 
+diff --git a/src/labs/ipsecZeroToHero/steps/partFour/dataPlane.ts b/src/labs/ipsecZeroToHero/steps/partFour/dataPlane.ts
+index e48647db4..0fbf076d9 100644
+--- a/src/labs/ipsecZeroToHero/steps/partFour/dataPlane.ts
++++ b/src/labs/ipsecZeroToHero/steps/partFour/dataPlane.ts
+@@ -1,8 +1,9 @@
+ import type { TutorialStep } from '@/labs/tutorial/engine';
++import { NO_REPLY, REPLIES } from '@/labs/tutorial/pingResults';
+ import { administrator, fortios, ios, linux, powershell, vrp } from '@/labs/tutorial/deviceSteps';
+ import { MILLS } from '../../plan';
+ import { FORTIOS_REFUSED, IOS_CONFIGURED, REFUSED, SILENT, VRP_CONFIGURED, VRP_REFUSED, listen, stopAndRead } from '../listening';
+-import { ALL_LOST, IOS_SAVED, NO_LOSS, NO_REPLY, REPLIES, VRP_SAVED, WILDCARD } from './shared';
++import { ALL_LOST, IOS_SAVED, NO_LOSS, VRP_SAVED, WILDCARD } from './shared';
+ 
+ const { treval, extranet, kermaric, ancelin, brezac } = MILLS;
+ const ABSENT_GATEWAY = '10.10.0.254';
+diff --git a/src/labs/ipsecZeroToHero/steps/partFour/fullDay.ts b/src/labs/ipsecZeroToHero/steps/partFour/fullDay.ts
+index 97466420b..7d84b90b6 100644
+--- a/src/labs/ipsecZeroToHero/steps/partFour/fullDay.ts
++++ b/src/labs/ipsecZeroToHero/steps/partFour/fullDay.ts
+@@ -1,4 +1,5 @@
+ import type { TutorialStep } from '@/labs/tutorial/engine';
++import { REPLIES } from '@/labs/tutorial/pingResults';
+ import { fortios, linux, powershell, vrp } from '@/labs/tutorial/deviceSteps';
+ import { MILLS } from '../../plan';
+ import { FORTIOS_REFUSED, SILENT, VRP_CONFIGURED, VRP_REFUSED } from '../listening';
+@@ -36,7 +37,7 @@ export const FULL_DAY: readonly TutorialStep[] = [
+   fortios('ch27-un-reparer-c', 'FGT-TREVAL', editPolicy(21, 'set service "HTTP" "PING"'), SILENT, FORTIOS_REFUSED),
+   linux('ch27-un-verifier', 'PC-ANCELIN', `ping -c 2 ${treval.server}`, [NO_LOSS]),
+ 
+-  powershell('ch27-deux-ping', 'PC-KERMARIC', `ping -n 2 ${treval.server}`, [/Received = 2, Lost = 0/]),
++  powershell('ch27-deux-ping', 'PC-KERMARIC', `ping -n 2 ${treval.server}`, [REPLIES(2)]),
+   linux('ch27-deux-serveur', 'SRV-ERP', 'ss -lnt | grep ":80 " || echo "personne sur le port 80"\nsystemctl is-active nginx', [/personne sur le port 80/, /inactive/]),
+   linux('ch27-deux-reparer', 'SRV-ERP', 'systemctl start nginx\nsystemctl is-active nginx', [/^active$/m]),
+   powershell('ch27-deux-verifier', 'PC-KERMARIC', orderPage, [/commandes de farine/]),
+diff --git a/src/labs/ipsecZeroToHero/steps/partFour/hardening.ts b/src/labs/ipsecZeroToHero/steps/partFour/hardening.ts
+index a2800939d..ea2255ba1 100644
+--- a/src/labs/ipsecZeroToHero/steps/partFour/hardening.ts
++++ b/src/labs/ipsecZeroToHero/steps/partFour/hardening.ts
+@@ -1,8 +1,9 @@
+ import type { TutorialStep } from '@/labs/tutorial/engine';
++import { REPLIES } from '@/labs/tutorial/pingResults';
+ import { fortios, ios, linux, powershell, vrp } from '@/labs/tutorial/deviceSteps';
+ import { MILLS } from '../../plan';
+ import { FORTIOS_REFUSED, IOS_CONFIGURED, REFUSED, SILENT, VRP_CONFIGURED, VRP_REFUSED } from '../listening';
+-import { ALL_LOST, IOS_SAVED, NO_LOSS, REPLIES, VRP_SAVED, WILDCARD, editPhaseOne } from './shared';
++import { ALL_LOST, IOS_SAVED, NO_LOSS, VRP_SAVED, WILDCARD, editPhaseOne } from './shared';
+ 
+ const { treval, extranet, kermaric, ancelin, brezac } = MILLS;
+ const SILO = '10.21.0.1';
+@@ -30,7 +31,7 @@ export const HARDENING: readonly TutorialStep[] = [
+   vrp('ch25-placard-huawei', 'R-ANCELIN', 'system-view\nundo ike proposal 10\nquit\ndisplay ike proposal\nsave', [/Number of IKE Proposals: 1/, ...VRP_SAVED], VRP_REFUSED),
+ 
+   ios('ch25-porte-cisco', 'R-KERMARIC', `configure terminal\nip access-list extended PORTE-INTERNET\nremark Les passerelles des moulins, et elles seules\n${[...gatewaysOnly('isakmp'), ...gatewaysOnly('non500-isakmp'), ...gatewaysOnly('esp')].join('\n')}\nremark Ce que le reseau doit pouvoir nous dire\npermit icmp any host ${kermaric.public} echo\npermit icmp any any echo-reply\npermit icmp any any unreachable\npermit icmp any any time-exceeded\nremark Les reponses a nos postes\npermit tcp any any established\ndeny ip any any log\nexit\ninterface GigabitEthernet0/0\nip access-group PORTE-INTERNET in\nexit\nno ip access-list extended FILTRE-INTERNET\nend\nclear crypto session\nwrite memory`, IOS_SAVED, REFUSED),
+-  powershell('ch25-porte-pings', 'PC-KERMARIC', `ping -n 1 ${ancelin.desk}\nping -n 1 ${treval.server}\nping -n 1 ${extranet.public}`, [/(?:[\s\S]*Received = 1, Lost = 0){3}/]),
++  powershell('ch25-porte-pings', 'PC-KERMARIC', `ping -n 1 ${ancelin.desk}\nping -n 1 ${treval.server}\nping -n 1 ${extranet.public}`, [REPLIES(3)]),
+   linux('ch25-porte-curieux', 'ECOUTE', `nmap -sU -p 500 ${kermaric.public}\nnmap -p 22,23 ${kermaric.public}`, [/22\/tcp +filtered/]),
+   ios('ch25-porte-compteurs', 'R-KERMARIC', 'show ip access-lists PORTE-INTERNET', [/permit udp host 203\.0\.113\.14 host 203\.0\.113\.10 eq isakmp \(\d+ match/, /permit esp host 203\.0\.113\.14 .*\(\d+ match/, /deny ip any any log \(\d+ match/]),
+   vrp('ch25-porte-huawei', 'R-ANCELIN', `system-view\nacl number 3100\nrule 5 permit udp source ${treval.public} 0 destination ${ancelin.public} 0 destination-port eq 500\nrule 10 permit udp source ${kermaric.public} 0 destination ${ancelin.public} 0 destination-port eq 500\nrule 15 permit udp source ${treval.public} 0 destination ${ancelin.public} 0 destination-port eq 4500\nrule 20 permit udp source ${kermaric.public} 0 destination ${ancelin.public} 0 destination-port eq 4500\nrule 25 permit 50 source ${treval.public} 0 destination ${ancelin.public} 0\nrule 30 permit 50 source ${kermaric.public} 0 destination ${ancelin.public} 0\nrule 35 permit icmp\nrule 40 permit tcp tcp-flag established\nrule 45 deny ip\nquit\ninterface GigabitEthernet0/0/0\ntraffic-filter inbound acl 3100\nquit\nquit\nsave`, VRP_SAVED, VRP_REFUSED),
+diff --git a/src/labs/ipsecZeroToHero/steps/partFour/method.ts b/src/labs/ipsecZeroToHero/steps/partFour/method.ts
+index 6b133f5d9..ee8d130d1 100644
+--- a/src/labs/ipsecZeroToHero/steps/partFour/method.ts
++++ b/src/labs/ipsecZeroToHero/steps/partFour/method.ts
+@@ -1,8 +1,9 @@
+ import type { TutorialStep } from '@/labs/tutorial/engine';
++import { NO_REPLY, REPLIES } from '@/labs/tutorial/pingResults';
+ import { fortios, ios, linux, powershell, vrp } from '@/labs/tutorial/deviceSteps';
+ import { MILLS } from '../../plan';
+ import { FORTIOS_REFUSED, IOS_CONFIGURED, REFUSED, listen, stopAndRead } from '../listening';
+-import { ALL_LOST, IOS_SAVED, NO_LOSS, NO_REPLY, REPLIES, VPN_LOG } from './shared';
++import { ALL_LOST, IOS_SAVED, NO_LOSS, VPN_LOG } from './shared';
+ 
+ const { treval, kermaric, ancelin } = MILLS;
+ 
+diff --git a/src/labs/ipsecZeroToHero/steps/partFour/phaseOne.ts b/src/labs/ipsecZeroToHero/steps/partFour/phaseOne.ts
+index d10d39c16..8d51380e9 100644
+--- a/src/labs/ipsecZeroToHero/steps/partFour/phaseOne.ts
++++ b/src/labs/ipsecZeroToHero/steps/partFour/phaseOne.ts
+@@ -1,9 +1,10 @@
+ import type { TutorialStep } from '@/labs/tutorial/engine';
++import { NO_REPLY, REPLIES } from '@/labs/tutorial/pingResults';
+ import { fortios, ios, linux, powershell, vrp } from '@/labs/tutorial/deviceSteps';
+ import { PRE_SHARED_KEYS } from '../../keys';
+ import { MILLS } from '../../plan';
+ import { FORTIOS_REFUSED, IOS_CONFIGURED, REFUSED, SILENT, VRP_CONFIGURED, VRP_REFUSED, listen, stopAndRead } from '../listening';
+-import { ALL_LOST, IOS_SAVED, LAST_RECORD, NO_LOSS, NO_REPLY, REPLIES, VPN_ERRORS, VRP_SAVED, editPhaseOne } from './shared';
++import { ALL_LOST, IOS_SAVED, LAST_RECORD, NO_LOSS, VPN_ERRORS, VRP_SAVED, editPhaseOne } from './shared';
+ 
+ const { treval, kermaric, ancelin, brezac } = MILLS;
+ const ANCELIN_CALLS = `ping -c 2 ${treval.server}`;
+diff --git a/src/labs/ipsecZeroToHero/steps/partFour/shared.ts b/src/labs/ipsecZeroToHero/steps/partFour/shared.ts
+index 681d23ba1..1e6664f0a 100644
+--- a/src/labs/ipsecZeroToHero/steps/partFour/shared.ts
++++ b/src/labs/ipsecZeroToHero/steps/partFour/shared.ts
+@@ -2,8 +2,6 @@ import type { StepExtra } from '@/labs/tutorial/oracleSteps';
+ 
+ export const NO_LOSS = /, 0% packet loss/;
+ export const ALL_LOST = /, 100% packet loss/;
+-export const REPLIES = (count: number): RegExp => new RegExp(`Received = ${count}, Lost = 0`);
+-export const NO_REPLY = (count: number): RegExp => new RegExp(`Received = 0, Lost = ${count}`);
+ export const VRP_SAVED = [/Save the configuration successfully\./];
+ export const IOS_SAVED = [/^\[OK\]$/m];
+ export const WILDCARD = '0.0.0.255';
+diff --git a/src/labs/ipsecZeroToHero/steps/partOne.ts b/src/labs/ipsecZeroToHero/steps/partOne.ts
+index 064549bdd..f456fac48 100644
+--- a/src/labs/ipsecZeroToHero/steps/partOne.ts
++++ b/src/labs/ipsecZeroToHero/steps/partOne.ts
+@@ -1,4 +1,5 @@
+ import type { TutorialStep } from '@/labs/tutorial/engine';
++import { REPLIES } from '@/labs/tutorial/pingResults';
+ import { dotted, fortios, ios, linux, powershell, vrp } from '@/labs/tutorial/deviceSteps';
+ import { PRE_SHARED_KEYS } from '../keys';
+ import { MILLS, RECIPE_FILE, SALES_ACCOUNT } from '../plan';
+@@ -46,7 +47,7 @@ const LABORATORY: readonly TutorialStep[] = [
+   linux('ch02-linux-adresses', 'GW-BREZAC', `hostnamectl set-hostname gw-brezac\ncat > /etc/netplan/01-netcfg.yaml <<'EOF'\nnetwork:\n  version: 2\n  ethernets:\n    eth0:\n      addresses: [${brezac.public}/30]\n      routes:\n        - to: default\n          via: ${brezac.gateway}\n    eth1:\n      addresses: [${brezac.lanGateway}/24]\nEOF\nnetplan apply\nip -br address\nip route`, [new RegExp(`^eth0 +UP +${dotted(brezac.public)}/30 `, 'm'), new RegExp(`^eth1 +UP +${dotted(brezac.lanGateway)}/24 `, 'm'), new RegExp(`^default via ${dotted(brezac.gateway)} dev eth0`, 'm')]),
+   linux('ch02-linux-relais', 'GW-BREZAC', "sysctl net.ipv4.ip_forward\necho 'net.ipv4.ip_forward = 1' > /etc/sysctl.d/90-passerelle.conf\nsysctl -p /etc/sysctl.d/90-passerelle.conf", [/^net\.ipv4\.ip_forward = 0$/m, /^net\.ipv4\.ip_forward = 1$/m]),
+   powershell('ch02-windows', 'PC-DIRECTION', 'ipconfig', [new RegExp(`IPv4 Address[ .]*: ${dotted(treval.desk)}$`, 'm'), new RegExp(`Default Gateway[ .]*: ${dotted(treval.lanGateway)}$`, 'm')], { head: 9, tail: 0 }),
+-  powershell('ch02-windows-ping', 'PC-DIRECTION', `ping -n 2 ${treval.lanGateway}`, [/Received = 2, Lost = 0 \(0% loss\)/]),
++  powershell('ch02-windows-ping', 'PC-DIRECTION', `ping -n 2 ${treval.lanGateway}`, [REPLIES(2)]),
+   linux('ch02-tour', 'GW-BREZAC', `for ip in ${treval.public} ${kermaric.public} ${ancelin.public} ${extranet.public}; do echo "$ip : $(ping -c 2 -q $ip | grep packets)"; done`, [/(?:^203\.0\.113\.\d+ : 2 packets transmitted, 2 received, 0% packet loss, time \d+ms\n?){4}/m]),
+   linux('ch02-prive-refuse', 'PC-ANCELIN', `ping -c 2 ${ancelin.lanGateway}\nping -c 2 ${brezac.server}`, [NO_LOSS, ALL_LOST]),
+   ios('ch02-pas-de-route', 'R-EST', `show ip route ${brezac.server}`, [/^% (?:Network|Subnet) not in table$/m]),
+@@ -145,7 +146,6 @@ const UNDER_THE_HOOD: readonly TutorialStep[] = [
+ ];
+ 
+ const LINK_LAN = '0.0.0.255';
+-const REPLIES = (count: number): RegExp => new RegExp(`Received = ${count}, Lost = 0 \\(0% loss\\)`);
+ const ESP = /IP 203\.0\.113\.10 > 203\.0\.113\.14: ESP\(spi=0x[0-9a-f]{8},seq=0x1\), length 104$/m;
+ const PING_ANCELIN = `ping -n 4 ${ancelin.desk}`;
+ 
+diff --git a/src/labs/ipsecZeroToHero/steps/partThree.ts b/src/labs/ipsecZeroToHero/steps/partThree.ts
+index a03563469..c1fd8efcc 100644
+--- a/src/labs/ipsecZeroToHero/steps/partThree.ts
++++ b/src/labs/ipsecZeroToHero/steps/partThree.ts
+@@ -1,4 +1,5 @@
+ import type { TutorialStep } from '@/labs/tutorial/engine';
++import { NO_REPLY, REPLIES } from '@/labs/tutorial/pingResults';
+ import { administrator, fortios, ios, linux, powershell } from '@/labs/tutorial/deviceSteps';
+ import { ESSAY_KEY } from '../keys';
+ import { MILLS, SALES_ACCOUNT } from '../plan';
+@@ -155,15 +156,15 @@ const CERTIFICATE_TUNNEL: readonly TutorialStep[] = [
+   fortios('ch18-fgt-pair', 'FGT-TREVAL', `config user peer\nedit "PAIR-KERMARIC"\nset ca "CA_Cert_1"\nset cn "${kermaric.public}"\nnext\nend\nconfig vpn ipsec phase1-interface\nedit "VPN-KERMARIC"\nset authmethod signature\nset certificate "FGT-VPN"\nset peertype peer\nset peer "PAIR-KERMARIC"\nnext\nend`, [/new entry 'PAIR-KERMARIC' added/], FORTIOS_REFUSED),
+   fortios('ch18-fgt-lire', 'FGT-TREVAL', 'show vpn ipsec phase1-interface VPN-KERMARIC', [/set authmethod signature/]),
+   ios('ch18-cisco-relancer', 'R-KERMARIC', 'clear crypto session', SILENT),
+-  powershell('ch18-moitie', 'PC-KERMARIC', `ping -n 2 ${treval.desk}`, [/Received = 0/]),
++  powershell('ch18-moitie', 'PC-KERMARIC', `ping -n 2 ${treval.desk}`, [NO_REPLY(2)]),
+   ios('ch18-cisco-profil', 'R-KERMARIC', 'configure terminal\ncrypto ikev2 profile PROFIL-TREVAL\nno authentication local pre-share\nno authentication remote pre-share\nauthentication local rsa-sig\nauthentication remote rsa-sig\nno keyring local CLES\npki trustpoint MOULINS\nend\nwrite memory\nshow running-config | section ikev2 profile', [/pki trustpoint MOULINS/], REFUSED),
+   listen('ch18-ecoute', 'certificats.pcap', `host ${treval.public} and host ${kermaric.public}`),
+-  powershell('ch18-pings', 'PC-KERMARIC', `ping -n 2 ${treval.desk}`, [/Received = 2/]),
++  powershell('ch18-pings', 'PC-KERMARIC', `ping -n 2 ${treval.desk}`, [REPLIES(2)]),
+   stopAndRead('ch18-lecture', "tcpdump -n -v -r certificats.pcap udp | grep -E 'proto|isakmp|v2e'", [/length 12\d\d\)/, /v2e/]),
+   ios('ch18-cisco-sa', 'R-KERMARIC', 'show crypto ikev2 sa', [/Auth sign: RSA, Auth verify: RSA/]),
+   ios('ch18-cisco-crl', 'R-KERMARIC', 'show crypto pki crls', [/203\.0\.113\.22\/moulins\.crl/]),
+   linux('ch18-nginx', 'SRV-EXTRANET', 'cat /var/log/nginx/access.log', [/^203\.0\.113\.10 .*GET \/moulins\.crl/m]),
+-  powershell('ch18-ancelin', 'PC-KERMARIC', `ping -n 2 ${ancelin.desk}`, [/Received = 2/]),
++  powershell('ch18-ancelin', 'PC-KERMARIC', `ping -n 2 ${ancelin.desk}`, [REPLIES(2)]),
+   ios('ch18-oublier-cle-cisco', 'R-KERMARIC', 'configure terminal\nno crypto ikev2 keyring CLES\nend\nwrite memory\nshow running-config | include Froment', [/\[OK\]/], REFUSED),
+   fortios('ch18-oublier-cle-fgt', 'FGT-TREVAL', 'config vpn ipsec phase1-interface\nedit "VPN-KERMARIC"\nunset psksecret\nnext\nend\nshow vpn ipsec phase1-interface VPN-KERMARIC', [/authmethod signature/], FORTIOS_REFUSED),
+ 
+@@ -171,14 +172,14 @@ const CERTIFICATE_TUNNEL: readonly TutorialStep[] = [
+ 
+   linux('ch18-revoquer', 'SRV-ERP', 'openssl ca -config ca.cnf -revoke emis/1000.pem -crl_reason keyCompromise\nhead -n 1 index.txt\n./publier-crl.sh\nopenssl crl -in moulins.crl -noout -text | sed -n "/Revoked Certificates/,/Signature/p"', [/^R\t/m, /Serial Number: 1000/]),
+   ios('ch18-toujours-crl', 'R-KERMARIC', 'clear crypto session\nshow crypto pki crls', [/NextUpdate/]),
+-  powershell('ch18-toujours', 'PC-KERMARIC', `ping -n 2 ${treval.desk}`, [/Received = 2/]),
++  powershell('ch18-toujours', 'PC-KERMARIC', `ping -n 2 ${treval.desk}`, [REPLIES(2)]),
+   ios('ch18-relire-crl', 'R-KERMARIC', 'clear crypto pki crls\nclear crypto session', SILENT),
+-  powershell('ch18-refuse', 'PC-KERMARIC', `ping -n 2 ${treval.desk}`, [/Received = 0/]),
++  powershell('ch18-refuse', 'PC-KERMARIC', `ping -n 2 ${treval.desk}`, [NO_REPLY(2)]),
+   ios('ch18-refuse-journal', 'R-KERMARIC', SHOW_LAST_PKI_LINES, [/%PKI-3-CERTIFICATE_REVOKED/]),
+   fortios('ch18-renouveler', 'FGT-TREVAL', `execute vpn certificate local generate rsa FGT-VPN-2 2048 ${treval.public} FR Bretagne Treval "Les Moulins de Treval" Informatique\nexecute vpn certificate local export tftp FGT-VPN-2 csr FGT-VPN-2.csr ${treval.server}`, SILENT, FORTIOS_REFUSED),
+   linux('ch18-renouveler-signer', 'SRV-ERP', `${SIGN} -in /srv/tftp/FGT-VPN-2.csr -out /srv/tftp/FGT-VPN-2.crt 2> /dev/null\ncut -c 1-60 index.txt`, [/^R\t[\s\S]*^V\t/m]),
+   fortios('ch18-renouveler-poser', 'FGT-TREVAL', `execute vpn certificate local import tftp FGT-VPN-2.crt ${treval.server}\nconfig vpn ipsec phase1-interface\nedit "VPN-KERMARIC"\nset certificate "FGT-VPN-2"\nnext\nend\nconfig vpn certificate local\ndelete "FGT-VPN"\nend`, SILENT, FORTIOS_REFUSED),
+-  powershell('ch18-renouveler-pings', 'PC-KERMARIC', `ping -n 2 ${treval.desk}`, [/Received = 2/]),
++  powershell('ch18-renouveler-pings', 'PC-KERMARIC', `ping -n 2 ${treval.desk}`, [REPLIES(2)]),
+ 
+   fortios('ch18-exo-fgt', 'FGT-TREVAL', `config user peer\nedit "PAIR-BREZAC"\nset ca "CA_Cert_1"\nset cn "${brezac.public}"\nnext\nend\nconfig vpn ipsec phase1-interface\nedit "VPN-BREZAC"\nset authmethod signature\nset certificate "FGT-VPN-2"\nset peertype peer\nset peer "PAIR-BREZAC"\nunset psksecret\nnext\nend`, [/new entry 'PAIR-BREZAC' added/], FORTIOS_REFUSED),
+   linux('ch18-exo-conf', 'GW-BREZAC', `sed -i 's/authby=secret/authby=pubkey/' /etc/ipsec.conf\ncat >> /etc/ipsec.conf <<'EOF'\n    leftcert=brezac.crt\n    rightid="C=FR, ST=*, L=*, O=Les Moulins de Treval, OU=*, CN=${treval.public}"\nEOF\necho ': RSA brezac.key' > /etc/ipsec.secrets\ncat /etc/ipsec.conf`, [/leftcert=brezac\.crt/]),
+@@ -201,7 +202,7 @@ const DIAL = `rasdial ${PROFILE} ${SOLENE.login} ${SOLENE.password}`;
+ const VPN_JOURNAL = 'execute log filter reset\nexecute log filter category event\nexecute log filter field subtype vpn\nexecute log filter view-lines 100';
+ 
+ const SOLENE_AT_THE_HOTEL: readonly TutorialStep[] = [
+-  powershell('ch19-avant', 'NOMADE-WIN', `ping -n 2 ${treval.server}`, [/Received = 0|unreachable/]),
++  powershell('ch19-avant', 'NOMADE-WIN', `ping -n 2 ${treval.server}`, [NO_REPLY(1)]),
+   fortios('ch19-comptes', 'FGT-TREVAL', `config user local\nedit "${SOLENE.login}"\nset type password\nset passwd "${SOLENE.password}"\nnext\nedit "${YANNICK.login}"\nset type password\nset passwd "${YANNICK.password}"\nnext\nend\nconfig user group\nedit "GRP-NOMADES"\nset member "${SOLENE.login}" "${YANNICK.login}"\nnext\nend`, [/new entry 'GRP-NOMADES' added/], FORTIOS_REFUSED),
+   fortios('ch19-phase1', 'FGT-TREVAL', `config vpn ipsec phase1-interface\nedit "VPN-NOMADES"\nset type dynamic\nset interface "wan1"\nset ike-version 2\nset authmethod signature\nset certificate "FGT-VPN-2"\nset peertype any\nset net-device disable\nset proposal aes256-sha256\nset dhgrp 14\nset eap enable\nset eap-identity send-request\nset authusrgrp "GRP-NOMADES"\nset mode-cfg enable\nset ipv4-start-ip ${ROAMER}\nset ipv4-end-ip 10.99.0.50\nset ipv4-netmask 255.255.255.0\nset ipv4-dns-server1 ${treval.server}\nset dpd on-idle\nset dpd-retryinterval 20\nnext\nend\nconfig vpn ipsec phase2-interface\nedit "VPN-NOMADES-P2"\nset phase1name "VPN-NOMADES"\nset proposal aes256-sha256\nset pfs enable\nset dhgrp 14\nnext\nend`, [/new entry 'VPN-NOMADES' added/], FORTIOS_REFUSED),
+   fortios('ch19-politique', 'FGT-TREVAL', 'config firewall address\nedit "NET-NOMADES"\nset subnet 10.99.0.0 255.255.255.0\nnext\nend\nconfig firewall policy\nedit 60\nset name "Nomades-vers-Treval"\nset srcintf "VPN-NOMADES"\nset dstintf "port1"\nset srcaddr "NET-NOMADES"\nset dstaddr "NET-TREVAL"\nset action accept\nset schedule "always"\nset service "HTTP" "PING" "DNS"\nnext\nend', [/new entry '60' added/], FORTIOS_REFUSED),
+@@ -214,7 +215,7 @@ const SOLENE_AT_THE_HOTEL: readonly TutorialStep[] = [
+   administrator('ch19-route', 'NOMADE-WIN', `Add-VpnConnectionRoute -ConnectionName "${PROFILE}" -AllUserConnection -DestinationPrefix 10.10.0.0/24`, SILENT),
+   listen('ch19-ecoute', 'solene.pcap', `host ${hotel.public}`),
+   administrator('ch19-connexion', 'NOMADE-WIN', DIAL, [/Successfully connected to Moulins\./]),
+-  administrator('ch19-pings', 'NOMADE-WIN', `ping -n 2 ${treval.server}\ncurl.exe -s http://${treval.server}/`, [/Received = 2/, /commandes de farine/]),
++  administrator('ch19-pings', 'NOMADE-WIN', `ping -n 2 ${treval.server}\ncurl.exe -s http://${treval.server}/`, [REPLIES(2), /commandes de farine/]),
+   stopAndRead('ch19-lecture', "tcpdump -n -r solene.pcap | head -n 14", [/4500/]),
+   administrator('ch19-adresse', 'NOMADE-WIN', 'ipconfig', [/10\.99\.0\.10/]),
+   administrator('ch19-routes', 'NOMADE-WIN', 'Get-NetRoute -AddressFamily IPv4 | Where-Object DestinationPrefix -in "0.0.0.0/0","10.10.0.0/24" | Format-Table DestinationPrefix, NextHop, InterfaceAlias', [/10\.10\.0\.0\/24/]),
+@@ -227,12 +228,12 @@ const SOLENE_AT_THE_HOTEL: readonly TutorialStep[] = [
+ 
+   administrator('ch19-exo-coulisses', 'NOMADE-WIN', DIAL, [/Successfully connected/]),
+   fortios('ch19-exo-fermer', 'FGT-TREVAL', `config user local\nedit "${SOLENE.login}"\nset status disable\nnext\nend`, SILENT, FORTIOS_REFUSED),
+-  administrator('ch19-exo-toujours', 'NOMADE-WIN', `ping -n 2 ${treval.server}`, [/Received = 2/]),
++  administrator('ch19-exo-toujours', 'NOMADE-WIN', `ping -n 2 ${treval.server}`, [REPLIES(2)]),
+   fortios('ch19-exo-couper', 'FGT-TREVAL', 'diagnose vpn ike gateway list name VPN-NOMADES\ndiagnose vpn ike gateway clear name VPN-NOMADES_0\ndiagnose vpn ike gateway list name VPN-NOMADES', [/eap-user: solene/]),
+-  administrator('ch19-exo-refuse', 'NOMADE-WIN', `ping -n 2 ${treval.server}\n${DIAL}`, [/Received = 0/, /691/]),
++  administrator('ch19-exo-refuse', 'NOMADE-WIN', `ping -n 2 ${treval.server}\n${DIAL}`, [NO_REPLY(2), /691/]),
+   fortios('ch19-exo-journal', 'FGT-TREVAL', `${VPN_JOURNAL}\nexecute log filter field action tunnel-down\nexecute log display | grep NOMADES`, [/tunnel-down.*user="solene"/]),
+   fortios('ch19-exo-retablir', 'FGT-TREVAL', `config user local\nedit "${SOLENE.login}"\nset passwd "${NEW_SOLENE_PASSWORD}"\nset status enable\nnext\nend`, SILENT, FORTIOS_REFUSED),
+-  administrator('ch19-exo-verifier', 'NOMADE-WIN', `rasdial ${PROFILE} ${SOLENE.login} ${NEW_SOLENE_PASSWORD}\nping -n 2 ${treval.server}\nrasdial ${PROFILE} /disconnect`, [/Successfully connected/, /Received = 2/]),
++  administrator('ch19-exo-verifier', 'NOMADE-WIN', `rasdial ${PROFILE} ${SOLENE.login} ${NEW_SOLENE_PASSWORD}\nping -n 2 ${treval.server}\nrasdial ${PROFILE} /disconnect`, [/Successfully connected/, REPLIES(2)]),
+ ];
+ 
+ const CONN_NOMADE = `cat > /etc/ipsec.conf <<'EOF'\nconn moulins\n    keyexchange=ikev2\n    left=%defaultroute\n    leftsourceip=%config\n    leftauth=eap-mschapv2\n    eap_identity=${YANNICK.login}\n    right=${treval.public}\n    rightauth=pubkey\n    rightid="C=FR, ST=*, L=*, O=Les Moulins de Treval, OU=*, CN=${treval.public}"\n    rightsubnet=10.10.0.0/24\n    ike=aes256-sha256-modp2048!\n    esp=aes256-sha256-modp2048!\n    dpdaction=restart\n    dpddelay=30s\n    auto=add\nEOF`;
+@@ -243,7 +244,7 @@ const YANNICK_NEXT_DOOR: readonly TutorialStep[] = [
+   linux('ch20-conf', 'NOMADE-LNX', `${CONN_NOMADE}\necho '${YANNICK.login} : EAP "${YANNICK.password}"' > /etc/ipsec.secrets\nchmod 600 /etc/ipsec.secrets\nipsec restart`, [/Starting strongSwan/]),
+   linux('ch20-monter', 'NOMADE-LNX', 'ipsec up moulins', [CONNECTED, /EAP method EAP_MSCHAPV2 succeeded/]),
+   linux('ch20-commandes', 'NOMADE-LNX', `curl -s http://${treval.server}/`, [/commandes de farine/]),
+-  administrator('ch20-solene-encore', 'NOMADE-WIN', `ping -n 2 ${treval.server}`, [/Received = 2/]),
++  administrator('ch20-solene-encore', 'NOMADE-WIN', `ping -n 2 ${treval.server}`, [REPLIES(2)]),
+   fortios('ch20-passerelles', 'FGT-TREVAL', 'diagnose vpn ike gateway list', [/eap-user: solene/, /eap-user: yannick/]),
+   ios('ch20-carnet', 'BOX-HOTEL', 'show ip nat translations', [/4500/]),
+   linux('ch20-adresse', 'NOMADE-LNX', 'ip -br address\nip route show table 220\ncat /etc/resolv.conf', [/10\.99\.0\.11/]),
+@@ -263,7 +264,7 @@ const YANNICK_NEXT_DOOR: readonly TutorialStep[] = [
+   fortios('ch20-exo-plage', 'FGT-TREVAL', 'show vpn ipsec phase1-interface VPN-NOMADES | grep ipv4\ndiagnose vpn ike gateway list name VPN-NOMADES', [/ipv4-end-ip 10\.99\.0\.10/]),
+   fortios('ch20-exo-reparer', 'FGT-TREVAL', `config vpn ipsec phase1-interface\nedit "VPN-NOMADES"\nset ipv4-end-ip 10.99.0.50\nnext\nend`, SILENT, FORTIOS_REFUSED),
+   linux('ch20-exo-verifier', 'NOMADE-LNX', 'ipsec up moulins | tail -n 1\ncurl -s http://commandes.moulins.example/', [CONNECTED, /commandes de farine/]),
+-  administrator('ch20-exo-solene', 'NOMADE-WIN', `ping -n 2 ${treval.server}`, [/Received = 2/]),
++  administrator('ch20-exo-solene', 'NOMADE-WIN', `ping -n 2 ${treval.server}`, [REPLIES(2)]),
+ ];
+ 
+ const LOAN_PASSWORD = 'Avoine-Grillee-58';
+@@ -273,7 +274,7 @@ const THE_LOST_LAPTOP: readonly TutorialStep[] = [
+   fortios('ch21-fermer', 'FGT-TREVAL', `config user local\nedit "${YANNICK.login}"\nset status disable\nnext\nend`, SILENT, FORTIOS_REFUSED),
+   fortios('ch21-couper', 'FGT-TREVAL', 'diagnose vpn ike gateway clear name VPN-NOMADES_1\ndiagnose vpn ike gateway list name VPN-NOMADES', [/eap-user: solene/], { forbids: [/yannick/] }),
+   linux('ch21-voleur', 'NOMADE-LNX', `ping -c 2 ${treval.server} | tail -n 2\nipsec restart > /dev/null\nsleep 2\nipsec up moulins | tail -n 3`, [/100% packet loss/, /establishing connection 'moulins' failed/]),
+-  administrator('ch21-solene', 'NOMADE-WIN', `ping -n 2 ${treval.server}`, [/Received = 2/]),
++  administrator('ch21-solene', 'NOMADE-WIN', `ping -n 2 ${treval.server}`, [REPLIES(2)]),
+   fortios('ch21-journal', 'FGT-TREVAL', `${VPN_JOURNAL}\nexecute log filter field level error\nexecute log display | grep yannick`, [/reason="EAP authentication failed" eapuser="yannick"/]),
+ 
+   fortios('ch21-nouveau-mot', 'FGT-TREVAL', `config user local\nedit "${YANNICK.login}"\nset passwd "${LOAN_PASSWORD}"\nset status enable\nnext\nend`, SILENT, FORTIOS_REFUSED),
+@@ -285,7 +286,7 @@ const THE_LOST_LAPTOP: readonly TutorialStep[] = [
+   fortios('ch21-sortie', 'FGT-TREVAL', `config firewall policy\nedit 62\nset name "Nomades-vers-Internet"\nset srcintf "VPN-NOMADES"\nset dstintf "wan1"\nset srcaddr "NET-NOMADES"\nset dstaddr "all"\nset action accept\nset schedule "always"\nset service "HTTP" "HTTPS" "PING"\nset nat enable\nset logtraffic all\nnext\nend`, [/new entry '62' added/], FORTIOS_REFUSED),
+   administrator('ch21-tout', 'NOMADE-WIN', `rasdial ${PROFILE} /disconnect\nSet-VpnConnection -Name "${PROFILE}" -AllUserConnection -SplitTunneling $false\nrasdial ${PROFILE} ${SOLENE.login} ${NEW_SOLENE_PASSWORD}`, [/Successfully connected/]),
+   listen('ch21-ecoute-apres', 'chambre-2.pcap', `host ${hotel.public} and not udp port 4500`),
+-  administrator('ch21-apres', 'NOMADE-WIN', `ping -n 2 ${extranet.public}\ncurl.exe -sI http://${extranet.public}/moulins.crl`, [/Received = 2/, /200 OK/]),
++  administrator('ch21-apres', 'NOMADE-WIN', `ping -n 2 ${extranet.public}\ncurl.exe -sI http://${extranet.public}/moulins.crl`, [REPLIES(2), /200 OK/]),
+   stopAndRead('ch21-lecture-apres', 'tcpdump -n -r chambre-2.pcap | wc -l', [/^0$/m]),
+   administrator('ch21-commandes', 'NOMADE-WIN', `curl.exe -s http://commandes.moulins.example/`, [/commandes de farine/]),
+ 
+diff --git a/src/labs/ipsecZeroToHero/steps/partTwo.ts b/src/labs/ipsecZeroToHero/steps/partTwo.ts
+index 1b5b3459a..50e8bdf06 100644
+--- a/src/labs/ipsecZeroToHero/steps/partTwo.ts
++++ b/src/labs/ipsecZeroToHero/steps/partTwo.ts
+@@ -1,4 +1,5 @@
+ import type { TutorialStep } from '@/labs/tutorial/engine';
++import { NO_REPLY, REPLIES } from '@/labs/tutorial/pingResults';
+ import { fortios, ios, linux, powershell, vrp } from '@/labs/tutorial/deviceSteps';
+ import { PRE_SHARED_KEYS } from '../keys';
+ import { MILLS } from '../plan';
+@@ -11,8 +12,6 @@ const CATALOGUE = `curl.exe -s -m 5 -o NUL -w "%{http_code} %{size_download} oct
+ const NO_LOSS = /, 0% packet loss/;
+ const ALL_LOST = /, 100% packet loss/;
+ const LINK_LAN = '0.0.0.255';
+-const REPLIES = (count: number): RegExp => new RegExp(`Received = ${count}, Lost = 0`);
+-const NO_REPLY = (count: number): RegExp => new RegExp(`Received = 0, Lost = ${count}`);
+ 
+ const TWO_SIZES = `for s in 56 1372; do ping -c 1 -q -s $s ${kermaric.desk} | grep packets; done`;
+ const TWICE_NO_LOSS = /(?:^.*, 0% packet loss.*\n?){2}/m;
+@@ -301,7 +300,7 @@ const POLICIES_OR_ROUTES: readonly TutorialStep[] = [
+   powershell('ch13-nat-pings', 'PC-KERMARIC', `ping -n 1 ${extranet.public}\nping -n 2 ${ancelin.desk}`, [REPLIES(1), /Destination net unreachable/]),
+   ios('ch13-nat-table', 'R-KERMARIC', 'show ip nat translations', [/10\.20\.0\.10:\d+ +10\.30\.0\.10/]),
+   ios('ch13-exemption', 'R-KERMARIC', `configure terminal\nip access-list extended SORTIE-INTERNET\ndeny ip 10.20.0.0 ${LINK_LAN} 10.10.0.0 ${LINK_LAN}\ndeny ip 10.20.0.0 ${LINK_LAN} 10.30.0.0 ${LINK_LAN}\npermit ip 10.20.0.0 ${LINK_LAN} any\nexit\nno ip nat inside source list 100 interface GigabitEthernet0/0 overload\nno access-list 100\nip nat inside source list SORTIE-INTERNET interface GigabitEthernet0/0 overload\nend\nclear ip nat translation *\nwrite memory`, [/^\[OK\]$/m], REFUSED),
+-  powershell('ch13-exemption-pings', 'PC-KERMARIC', `ping -n 1 ${extranet.public}\nping -n 1 ${ancelin.desk}\nping -n 1 ${treval.desk}`, [/(?:[\s\S]*Received = 1, Lost = 0){3}/]),
++  powershell('ch13-exemption-pings', 'PC-KERMARIC', `ping -n 1 ${extranet.public}\nping -n 1 ${ancelin.desk}\nping -n 1 ${treval.desk}`, [REPLIES(3)]),
+ ];
+ 
+ const SIZE_MATTERS: readonly TutorialStep[] = [
+@@ -339,7 +338,7 @@ const SIZE_MATTERS: readonly TutorialStep[] = [
+ ];
+ 
+ const GASPARD_CLEANS_UP: readonly TutorialStep[] = [
+-  powershell('ch15-silo-avant', 'PC-DIRECTION', `ping -n 1 ${SILO}`, [/Received = 0|unreachable/]),
++  powershell('ch15-silo-avant', 'PC-DIRECTION', `ping -n 1 ${SILO}`, [NO_REPLY(1)]),
+   ios('ch15-silo-cisco', 'R-KERMARIC', `configure terminal\nip access-list extended KERMARIC-TREVAL\npermit ip 10.21.0.0 ${LINK_LAN} 10.10.0.0 ${LINK_LAN}\nend\nwrite memory`, [/^\[OK\]$/m], REFUSED),
+   fortios('ch15-silo-fgt', 'FGT-TREVAL', 'config vpn ipsec phase2-interface\nedit "VPN-SILO-P2"\nset phase1name "VPN-KERMARIC"\nset proposal aes256gcm\nset pfs enable\nset dhgrp 19\nset src-subnet 10.10.0.0 255.255.255.0\nset dst-subnet 10.21.0.0 255.255.255.0\nnext\nend\nconfig firewall address\nedit "NET-SILO"\nset subnet 10.21.0.0 255.255.255.0\nnext\nend\nconfig router static\nedit 12\nset dst 10.21.0.0 255.255.255.0\nset device "VPN-KERMARIC"\nnext\nend\nconfig firewall policy\nedit 12\nset name "Treval-vers-Silo"\nset srcintf "port1"\nset dstintf "VPN-KERMARIC"\nset srcaddr "NET-TREVAL"\nset dstaddr "NET-SILO"\nset action accept\nset schedule "always"\nset service "ALL"\nnext\nend', [/new entry '12' added/], FORTIOS_REFUSED),
+   powershell('ch15-silo-apres', 'PC-DIRECTION', `ping -n 2 ${SILO}\nping -n 1 ${kermaric.desk}`, [REPLIES(2), REPLIES(1)]),
+diff --git a/src/labs/tutorial/pingResults.ts b/src/labs/tutorial/pingResults.ts
+new file mode 100644
+index 000000000..5ff071ee5
+--- /dev/null
++++ b/src/labs/tutorial/pingResults.ts
+@@ -0,0 +1,4 @@
++const lines = (pattern: string, count: number): RegExp => new RegExp(`(?:^${pattern}[\\s\\S]*?){${count}}`, 'm');
++
++export const REPLIES = (count: number): RegExp => lines('Reply from \\S+: bytes=', count);
++export const NO_REPLY = (count: number): RegExp => lines('(?:Request timed out|General failure|Reply from \\S+: (?!bytes=))', count);
+diff --git a/src/labs/tutorielFortigate/labHealth.ts b/src/labs/tutorielFortigate/labHealth.ts
+index 0d612c279..65eb8382d 100644
+--- a/src/labs/tutorielFortigate/labHealth.ts
++++ b/src/labs/tutorielFortigate/labHealth.ts
+@@ -1,4 +1,5 @@
+ import type { TutorialStep } from '@/labs/tutorial/engine';
++import { REPLIES } from '@/labs/tutorial/pingResults';
+ import { fortios, host, ios, powershell } from './steps/builders';
+ 
+ const SETTLE_MS = 60_000;
+@@ -13,7 +14,7 @@ const campusBase = (lab: string): readonly TutorialStep[] => health(lab, [
+   ios('fai', 'show ip interface brief', [/203\.0\.113\.1/, /198\.51\.100\.1/]),
+   host('admin-adresse', 'PC-ADMIN', 'ip -4 addr show eth0', [/192\.168\.10\.10\/24/]),
+   host('web-local', 'SRV-WEB', 'curl -s http://127.0.0.1/', [/prise de rendez-vous/]),
+-  powershell('nomade-adresse', 'PORTABLE-WIN', 'ipconfig\nping -n 1 203.0.113.13', [/203\.0\.113\.14/, /Received = 1/]),
++  powershell('nomade-adresse', 'PORTABLE-WIN', 'ipconfig\nping -n 1 203.0.113.13', [/203\.0\.113\.14/, REPLIES(1)]),
+   host('internet-local', 'INTERNET', 'curl -s http://127.0.0.1/', [/Bienvenue sur Internet/]),
+ ]);
+ 
+@@ -38,7 +39,7 @@ const vpnWork = (lab: string): readonly TutorialStep[] => health(lab, [
+   host('vers-valmont', 'PC-ADMIN', 'ping -c 3 -W 1 10.50.0.10', [/received/], { forbids: [LOST] }),
+   fortios('tunnel-valmont', 'get vpn ipsec tunnel summary', [/'VPN-Valmont' 203\.0\.113\.6:0\s+selectors\(total,up\): 1\/1/]),
+   host('teletravail', 'PORTABLE', 'ipsec up siege\nping -c 3 192.168.10.10', [/^connection 'siege' established successfully$/m, /3 received, 0% packet loss/]),
+-  powershell('nomade-windows', 'PORTABLE-WIN', 'rasdial Siege paul.martin Clientele2026!\nping -n 3 192.168.10.10', [/Successfully connected to Siege\./, /Received = 3/]),
++  powershell('nomade-windows', 'PORTABLE-WIN', 'rasdial Siege paul.martin Clientele2026!\nping -n 3 192.168.10.10', [/Successfully connected to Siege\./, REPLIES(3)]),
+   fortios('nomade-identifie', 'diagnose vpn ike gateway list name VPN-Nomades', [/paul\.martin/, /192\.168\.201\.1\d/]),
+ ]);
+ 
+diff --git a/src/labs/tutorielFortigate/steps/partFour.ts b/src/labs/tutorielFortigate/steps/partFour.ts
+index 93a14c8f6..8613f5499 100644
+--- a/src/labs/tutorielFortigate/steps/partFour.ts
++++ b/src/labs/tutorielFortigate/steps/partFour.ts
+@@ -1,4 +1,5 @@
+ import type { TutorialStep } from '@/labs/tutorial/engine';
++import { REPLIES } from '@/labs/tutorial/pingResults';
+ import { fortios, host, powershell } from './builders';
+ 
+ const ACCEPTED = /^(?![\s\S]*(?:error|Unknown action|Command fail|Parsing error|parse error))[\s\S]*$/i;
+@@ -130,7 +131,7 @@ export const TELEWORK_STEPS: readonly TutorialStep[] = [
+   host('ch16-routes-split', PORTABLE, 'ip route\nip rule\nip route show table 220', [/default via 203\.0\.113\.9/, /220:\s+from all lookup 220/, /192\.168\.10\.0\/24 via 203\.0\.113\.9 dev eth0 proto static src 192\.168\.200\.10/]),
+   host('ch16-deconnexion', PORTABLE, 'ipsec down siege\nip -4 addr show eth0', [/IKE_SA \[\d+\] closed successfully/], { forbids: [/inet 192\.168\.200\.10/] }),
+ 
+-  powershell('ch16w-poste', WINDOWS, 'ipconfig\nping -n 2 203.0.113.2', [/IPv4 Address[ .]*: 203\.0\.113\.14/, /Received = 2/]),
++  powershell('ch16w-poste', WINDOWS, 'ipconfig\nping -n 2 203.0.113.2', [/IPv4 Address[ .]*: 203\.0\.113\.14/, REPLIES(2)]),
+   host('ch16w-tftp', ADMIN, [
+     'apt install -y tftpd-hpa',
+     'sed -i \'s/TFTP_OPTIONS="--secure"/TFTP_OPTIONS="--secure --create"/\' /etc/default/tftpd-hpa',
+@@ -194,7 +195,7 @@ export const TELEWORK_STEPS: readonly TutorialStep[] = [
+   powershell('ch16w-connexion', WINDOWS, 'rasdial Siege paul.martin Clientele2026!', [/Successfully connected to Siege\./]),
+   powershell('ch16w-adresse', WINDOWS, 'ipconfig', [/PPP adapter Siege:[\s\S]*192\.168\.201\.10/], { head: 7, tail: 7 }),
+   fortios('ch16w-passerelle', 'diagnose vpn ike gateway list name VPN-Nomades', [/paul\.martin/, /192\.168\.201\.10/]),
+-  powershell('ch16w-ping', WINDOWS, 'ping -n 3 192.168.10.10\nroute print -4', [/Received = 3/, /192\.168\.10\.0\s+255\.255\.255\.0\s+On-link\s+192\.168\.201\.10/]),
++  powershell('ch16w-ping', WINDOWS, 'ping -n 3 192.168.10.10\nroute print -4', [REPLIES(3), /192\.168\.10\.0\s+255\.255\.255\.0\s+On-link\s+192\.168\.201\.10/]),
+   powershell('ch16w-deconnexion', WINDOWS, 'rasdial Siege /disconnect', [/Command completed successfully\./]),
+   fortios('ch16w-liberee', 'diagnose vpn ike gateway list name VPN-Nomades', [/^\s*$/]),
+ ];
 diff --git a/src/labs/windowsServerSecurityZeroToHero/arpege.ts b/src/labs/windowsServerSecurityZeroToHero/arpege.ts
 index ef076402b..c29b5d6eb 100644
 --- a/src/labs/windowsServerSecurityZeroToHero/arpege.ts
@@ -8335,6 +8891,38 @@ index ef076402b..c29b5d6eb 100644
    }
    await bench.powershell(server,
      'New-Item -ItemType Directory -Path C:\\Compta',
+diff --git a/src/labs/windowsServerSecurityZeroToHero/labHealth.ts b/src/labs/windowsServerSecurityZeroToHero/labHealth.ts
+index 4ac7d7502..c2deba8aa 100644
+--- a/src/labs/windowsServerSecurityZeroToHero/labHealth.ts
++++ b/src/labs/windowsServerSecurityZeroToHero/labHealth.ts
+@@ -1,4 +1,5 @@
+ import type { TutorialStep } from '@/labs/tutorial/engine';
++import { REPLIES } from '@/labs/tutorial/pingResults';
+ import { ARPEGE, DOMAIN_PASSWORDS, HARDENED_PASSWORDS } from './plan';
+ import { DOMAIN_SERVER } from './domainServer';
+ import { administrator, dotted, ios, linux, powershell, server } from './steps/builders';
+@@ -17,8 +18,8 @@ const departure = (lab: string): readonly TutorialStep[] => health(lab, [
+     new RegExp(`GigabitEthernet0/1\\s+${dotted(r.servers)}\\s+YES manual up\\s+up`),
+     new RegExp(`GigabitEthernet0/2\\s+${dotted(r.internet)}\\s+YES manual up\\s+up`),
+   ]),
+-  powershell('postes-vers-serveur', 'PC-ADMIN', `ping -n 2 ${s.windows}`, [/\(0% loss\)/]),
+-  powershell('compta-vers-serveur', 'PC-COMPTA', `ping -n 2 ${s.windows}`, [/\(0% loss\)/]),
++  powershell('postes-vers-serveur', 'PC-ADMIN', `ping -n 2 ${s.windows}`, [REPLIES(2)]),
++  powershell('compta-vers-serveur', 'PC-COMPTA', `ping -n 2 ${s.windows}`, [REPLIES(2)]),
+   linux('internet-vers-serveur', 'PC-PIRATE', `ping -c 2 ${s.windows}`, [/2 packets transmitted, 2 received, 0% packet loss/]),
+   linux('sauvegarde-vers-serveur', 'SRV-SAUVEGARDE', `ping -c 2 ${s.windows}`, [/2 packets transmitted, 2 received, 0% packet loss/]),
+   server('comptes', 'Get-LocalUser | Format-Table Name,Enabled', [/^marie\s+True\s*$/m, /^stagiaire\s+True\s*$/m]),
+@@ -29,8 +30,8 @@ const departure = (lab: string): readonly TutorialStep[] => health(lab, [
+ ]);
+ 
+ const network = (lab: string): readonly TutorialStep[] => health(lab, [
+-  powershell('postes-vers-serveur', 'PC-ADMIN', `ping -n 2 ${s.windows}`, [/\(0% loss\)/]),
+-  powershell('compta-vers-serveur', 'PC-COMPTA', `ping -n 2 ${s.windows}`, [/\(0% loss\)/]),
++  powershell('postes-vers-serveur', 'PC-ADMIN', `ping -n 2 ${s.windows}`, [REPLIES(2)]),
++  powershell('compta-vers-serveur', 'PC-COMPTA', `ping -n 2 ${s.windows}`, [REPLIES(2)]),
+   linux('sauvegarde-vers-serveur', 'SRV-SAUVEGARDE', `ping -c 2 ${s.windows}`, [/2 packets transmitted, 2 received, 0% packet loss/]),
+ ]);
+ 
 diff --git a/src/labs/windowsServerSecurityZeroToHero/steps/partEight.ts b/src/labs/windowsServerSecurityZeroToHero/steps/partEight.ts
 index 92f14b849..f2f058b8b 100644
 --- a/src/labs/windowsServerSecurityZeroToHero/steps/partEight.ts
@@ -8445,10 +9033,25 @@ index 7dac6ce3b..b315c67d1 100644
  
  const CUT = { server: 'FastEthernet0/2', uplink: 'FastEthernet0/1' } as const;
 diff --git a/src/labs/windowsServerSecurityZeroToHero/steps/partOne.ts b/src/labs/windowsServerSecurityZeroToHero/steps/partOne.ts
-index a399925f1..57b3ee688 100644
+index a399925f1..7da58989d 100644
 --- a/src/labs/windowsServerSecurityZeroToHero/steps/partOne.ts
 +++ b/src/labs/windowsServerSecurityZeroToHero/steps/partOne.ts
-@@ -25,6 +25,13 @@ export const PART_ONE_STEPS: readonly TutorialStep[] = [
+@@ -1,4 +1,5 @@
+ import type { TutorialStep } from '@/labs/tutorial/engine';
++import { REPLIES } from '@/labs/tutorial/pingResults';
+ import { ADMINISTRATOR_PASSWORD, ARPEGE } from '../plan';
+ import { attacker, dotted, ios, linux, powershell, server } from './builders';
+ 
+@@ -15,7 +16,7 @@ export const PART_ONE_STEPS: readonly TutorialStep[] = [
+   ]),
+ 
+   powershell('ch02-pc-admin', 'PC-ADMIN', 'hostname\nipconfig', [/^PC-ADMIN$/m, new RegExp(`IPv4 Address[ .]*: ${dotted(o.admin)}$`, 'm'), new RegExp(`Default Gateway[ .]*: ${dotted(r.offices)}$`, 'm')]),
+-  powershell('ch02-ping-serveur', 'PC-ADMIN', `ping -n 2 ${s.windows}`, [/Packets: Sent = 2, Received = 2, Lost = 0 \(0% loss\)/]),
++  powershell('ch02-ping-serveur', 'PC-ADMIN', `ping -n 2 ${s.windows}`, [REPLIES(2)]),
+   ios('ch02-routeur', 'R-ARPEGE', 'enable\nshow ip interface brief', [
+     new RegExp(`^GigabitEthernet0/0\\s+${dotted(r.offices)}\\s+YES manual up\\s+up$`, 'm'),
+     new RegExp(`^GigabitEthernet0/1\\s+${dotted(r.servers)}\\s+YES manual up\\s+up$`, 'm'),
+@@ -25,6 +26,13 @@ export const PART_ONE_STEPS: readonly TutorialStep[] = [
    linux('ch02-sauvegarde', 'SRV-SAUVEGARDE', 'hostname\nip -br address show eth0', [/^srv-sauvegarde$/m, new RegExp(`^eth0\\s+UP\\s+${dotted(s.backup)}/${s.prefix}`, 'm')]),
    attacker('ch02-pirate', `ip -br address show eth0\nping -c 2 ${s.windows}`, [new RegExp(`^eth0\\s+UP\\s+${dotted(i.attacker)}/${i.prefix}`, 'm'), RECEIVED]),
    powershell('ch02-partage', 'PC-ADMIN', `net use Z: \\\\${s.windows}\\Compta /user:marie Compta2020\ndir Z:\\`, [/The command completed successfully\./, /clients\.csv/]),
@@ -8462,7 +9065,7 @@ index a399925f1..57b3ee688 100644
  ];
  
  export const PART_ONE_CHAPTER_THREE: readonly TutorialStep[] = [
-@@ -42,6 +49,11 @@ export const PART_ONE_CHAPTER_THREE: readonly TutorialStep[] = [
+@@ -42,6 +50,11 @@ export const PART_ONE_CHAPTER_THREE: readonly TutorialStep[] = [
    server('ch03-select-string', 'Get-Content C:\\Compta\\clients.csv | Select-String Garage', [/^2;Garage Moteur;8790\.00$/m]),
    server('ch03-cmd', 'ver\nwhoami\nnet user', [/^Microsoft Windows \[Version 10\.0\.\d+\.\d+\]$/m, /^SRV-ARPEGE\\Administrator$/m, /marie/]),
    server('ch03-erreur', 'Stop-Process -Name inexistant', [/^Stop-Process: Cannot find a process with the name "inexistant"\./m]),
@@ -8475,10 +9078,25 @@ index a399925f1..57b3ee688 100644
  
  export const PART_ONE_CHAPTER_FOUR: readonly TutorialStep[] = [
 diff --git a/src/labs/windowsServerSecurityZeroToHero/steps/partSeven.ts b/src/labs/windowsServerSecurityZeroToHero/steps/partSeven.ts
-index 371715b72..33f1f49e7 100644
+index 371715b72..44dfc77cb 100644
 --- a/src/labs/windowsServerSecurityZeroToHero/steps/partSeven.ts
 +++ b/src/labs/windowsServerSecurityZeroToHero/steps/partSeven.ts
-@@ -50,6 +50,8 @@ export const PART_SEVEN_CHAPTER_TWENTY_SEVEN: readonly TutorialStep[] = [
+@@ -1,4 +1,5 @@
+ import type { TutorialStep } from '@/labs/tutorial/engine';
++import { REPLIES } from '@/labs/tutorial/pingResults';
+ import type { StepExtra } from '@/labs/tutorial/oracleSteps';
+ import { ARPEGE, DOMAIN_PASSWORDS, HARDENED_PASSWORDS } from '../plan';
+ import { DOMAIN_SERVER, placeDomainServer } from '../domainServer';
+@@ -25,7 +26,7 @@ export const PART_SEVEN_CHAPTER_TWENTY_SEVEN: readonly TutorialStep[] = [
+   domain('ch27-adresse', `New-NetIPAddress -InterfaceAlias "Ethernet 0" -IPAddress ${controller} -PrefixLength 24 -DefaultGateway ${ARPEGE.router.servers} | Out-Null\nSet-DnsClientServerAddress -InterfaceAlias "Ethernet 0" -ServerAddresses ${controller}\nRestart-Computer`, [SILENT]),
+   domain('ch27-muet', `hostname\nping -n 2 ${ARPEGE.offices.accounting}`, [/^SRV-DOMAINE$/m, /(?:Reply from 192\.168\.20\.1: Destination host unreachable\.\s+){2}/], { advanceMs: 60_000, forbids: [/Reply from 192\.168\.10\.20/] }),
+   router('ch27-routeur', 'enable\n' + configure(`ip access-list extended DEPUIS-BUREAUX\n80 permit ip 192.168.10.0 0.0.0.255 host ${controller}\nexit\nip access-list extended DEPUIS-SERVEURS\n35 permit ip host ${controller} 192.168.10.0 0.0.0.255`) + '\nwrite memory\nshow access-lists | include 192.168.20.30', [/^ {4}80 permit ip 192\.168\.10\.0 0\.0\.0\.255 host 192\.168\.20\.30/m, /^ {4}35 permit ip host 192\.168\.20\.30 192\.168\.10\.0 0\.0\.0\.255/m, /\[OK\]/], { typed: ROUTER_ENABLE }),
+-  domain('ch27-ping', `ping ${ARPEGE.offices.accounting}`, [/Received = 4/]),
++  domain('ch27-ping', `ping ${ARPEGE.offices.accounting}`, [REPLIES(4)]),
+   domain('ch27-role', 'Install-WindowsFeature AD-Domain-Services -IncludeManagementTools', [/^True\s+No\s+Success/m]),
+   domain('ch27-foret', '$restauration = Read-Host "Mot de passe de restauration" -AsSecureString\nInstall-ADDSForest -DomainName arpege.lan -DomainNetbiosName ARPEGE -SafeModeAdministratorPassword $restauration -Force | Out-Null', [/restauration/], { typed: DOMAIN_PASSWORDS.restoration }),
+   domain('ch27-domaine', 'whoami\nGet-ADDomain | Format-List DNSRoot,NetBIOSName,PDCEmulator\nGet-Service NTDS,Kdc,DNS', [/^ARPEGE\\Administrator$/im, /^DNSRoot\s+: arpege\.lan$/m, /^Running\s+Kdc\s+Kerberos Key Distribution Center/m]),
+@@ -50,6 +51,8 @@ export const PART_SEVEN_CHAPTER_TWENTY_SEVEN: readonly TutorialStep[] = [
    ].join('\n'), [/^Domain\s+Block\s+True/m]),
    administrator('ch27-toujours-membre', 'PC-COMPTA', 'Test-ComputerSecureChannel\nResolve-DnsName srv-arpege.arpege.lan', [/^True$/m, /192\.168\.20\.10/], { forbids: [FAILURE] }),
    attackerAs('ch27-pirate', 'user', `nmap -Pn ${controller}`, [/1000 filtered/], { forbids: [/\/tcp\s+open/] }),
@@ -8487,7 +9105,7 @@ index 371715b72..33f1f49e7 100644
  ];
  
  export const PART_SEVEN_CHAPTER_TWENTY_EIGHT: readonly TutorialStep[] = [
-@@ -68,6 +70,9 @@ export const PART_SEVEN_CHAPTER_TWENTY_EIGHT: readonly TutorialStep[] = [
+@@ -68,6 +71,9 @@ export const PART_SEVEN_CHAPTER_TWENTY_EIGHT: readonly TutorialStep[] = [
    domain('ch28-depart', 'Disable-ADAccount sophie\nGet-ADUser sophie | Format-List Name,Enabled', [/^Enabled\s*: False$/m]),
    administrator('ch28-porte', 'PC-COMPTA', 'runas /user:ARPEGE\\sophie powershell', [/RUNAS ERROR/], { typed: HARDENED_PASSWORDS.sophie }),
    domain('ch28-retour', 'Enable-ADAccount sophie\nSearch-ADAccount -AccountDisabled -UsersOnly | Format-Table Name', [/^krbtgt\s*$/m]),
@@ -8497,7 +9115,7 @@ index 371715b72..33f1f49e7 100644
  ];
  
  const GPO = 'Postes - protections';
-@@ -93,6 +98,12 @@ export const PART_SEVEN_CHAPTER_TWENTY_NINE: readonly TutorialStep[] = [
+@@ -93,6 +99,12 @@ export const PART_SEVEN_CHAPTER_TWENTY_NINE: readonly TutorialStep[] = [
    administrator('ch29-tricher', 'PC-COMPTA', "Set-ItemProperty 'HKLM:\\SOFTWARE\\Policies\\Microsoft\\Windows NT\\DNSClient' -Name EnableMulticast -Value 1\nGet-ItemProperty 'HKLM:\\SOFTWARE\\Policies\\Microsoft\\Windows NT\\DNSClient' | Format-List EnableMulticast\ngpupdate /force\nGet-ItemProperty 'HKLM:\\SOFTWARE\\Policies\\Microsoft\\Windows NT\\DNSClient' | Format-List EnableMulticast", [/^EnableMulticast\s*: 1$/m, /^EnableMulticast\s*: 0$/m]),
    administrator('ch29-admin', 'PC-ADMIN', "gpupdate /force\nGet-ItemProperty 'HKLM:\\SOFTWARE\\Policies\\Microsoft\\Windows NT\\DNSClient' | Format-List Enable*", [/^EnableMulticast\s*: 0$/m]),
    domain('ch29-lire', `Get-GPRegistryValue '${GPO}' -Key '${SYSTEM_POLICY}'`, [/InactivityTimeoutSecs/]),
@@ -8510,7 +9128,7 @@ index 371715b72..33f1f49e7 100644
  ];
  
  const LAPS_KEY = 'HKLM\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Policies\\LAPS';
-@@ -117,6 +128,9 @@ export const PART_SEVEN_CHAPTER_THIRTY: readonly TutorialStep[] = [
+@@ -117,6 +129,9 @@ export const PART_SEVEN_CHAPTER_THIRTY: readonly TutorialStep[] = [
    domain('ch30-changer', 'Set-LapsADPasswordExpirationTime PC-COMPTA', [/^CN=PC-COMPTA.*PasswordReset/m]),
    administrator('ch30-nouveau', 'PC-COMPTA', "Invoke-LapsPolicyProcessing\nGet-WinEvent -LogName 'Microsoft-Windows-LAPS/Operational' -MaxEvents 5 | Format-Table Id,TimeCreated", [/^10020\s/m]),
    domain('ch30-table', "Get-ADComputer -Filter * -SearchBase 'OU=Postes,OU=Cabinet,DC=arpege,DC=lan' | ForEach-Object { Get-LapsADPassword $_.Name } | Format-Table ComputerName,PasswordUpdateTime,ExpirationTimestamp", [/^PC-COMPTA\s/m, /^PC-ADMIN\s/m]),
@@ -8598,10 +9216,16 @@ index 8523babd9..ee527d857 100644
 +  powershell('ch14-exo-valise-pleine', 'PC-ADMIN', 'Invoke-Command -Session $serveur { "Service demande : [$using:service]"; (Get-Service $using:service).Status }\nRemove-PSSession $serveur', [/^Service demande : \[sshd\]$/m, /^Running$/m]),
  ];
 diff --git a/src/labs/windowsServerSecurityZeroToHero/steps/partThreeFirewall.ts b/src/labs/windowsServerSecurityZeroToHero/steps/partThreeFirewall.ts
-index 5a6fa119a..874cacfcc 100644
+index 5a6fa119a..616155cfc 100644
 --- a/src/labs/windowsServerSecurityZeroToHero/steps/partThreeFirewall.ts
 +++ b/src/labs/windowsServerSecurityZeroToHero/steps/partThreeFirewall.ts
-@@ -40,6 +40,7 @@ export const PART_THREE_CHAPTER_FIFTEEN: readonly TutorialStep[] = [
+@@ -1,4 +1,5 @@
+ import type { TutorialStep } from '@/labs/tutorial/engine';
++import { REPLIES } from '@/labs/tutorial/pingResults';
+ import { ARPEGE, HARDENED_PASSWORDS } from '../plan';
+ import { attackerAs, dotted, linux, powershell, server } from './builders';
+ import { fetchCompta } from './partTwo';
+@@ -40,6 +41,7 @@ export const PART_THREE_CHAPTER_FIFTEEN: readonly TutorialStep[] = [
    server('ch15-apres', 'netstat -an | Select-String "LISTENING|UDP"', [/0\.0\.0\.0:445\s/, /UDP\s+0\.0\.0\.0:123\s/], { forbids: [/:139\s/, /:5353\s/, /:5355\s/] }),
    linux('ch15-partage-marche', 'SRV-SAUVEGARDE', fetchCompta('sophie', HARDENED_PASSWORDS.sophie), [/^getting file \\clients\.csv/m]),
    attackerAs('ch15-pirate-apres', 'user', `nmap -Pn ${s.windows}`, [/^135\/tcp\s+open/m, /^445\/tcp\s+open/m], { forbids: [/^139\/tcp/m] }),
@@ -8609,7 +9233,16 @@ index 5a6fa119a..874cacfcc 100644
  ];
  
  export const PART_THREE_CHAPTER_SIXTEEN: readonly TutorialStep[] = [
-@@ -82,6 +83,12 @@ export const PART_THREE_CHAPTER_SIXTEEN: readonly TutorialStep[] = [
+@@ -67,7 +69,7 @@ export const PART_THREE_CHAPTER_SIXTEEN: readonly TutorialStep[] = [
+   attackerAs('ch16-pirate-encore', 'user', `nmap -Pn -p 22,135,445,3389,5985,5986 ${s.windows}`, [/^22\/tcp\s+filtered/m, /^5986\/tcp\s+filtered/m], { forbids: [/\/tcp\s+(open|closed)/] }),
+   powershell('ch16-ping-muet', 'PC-ADMIN', `ping -n 2 ${s.windows}`, [/^Request timed out\.$/m, /\(100% loss\)/]),
+   server('ch16-ping-ouvrir', `Get-NetFirewallRule -Name FPS-ICMP4-ERQ-In | Set-NetFirewallRule -Enabled True -RemoteAddress ${OFFICES}\nGet-NetFirewallRule -Name FPS-ICMP4-ERQ-In | Format-List DisplayName,Enabled,Action`, [/^Enabled\s+: True$/m], { forbids: [FAILURE] }),
+-  powershell('ch16-ping-cabinet', 'PC-ADMIN', `ping -n 2 ${s.windows}`, [/\(0% loss\)/]),
++  powershell('ch16-ping-cabinet', 'PC-ADMIN', `ping -n 2 ${s.windows}`, [REPLIES(2)]),
+   attackerAs('ch16-ping-pirate', 'user', `ping -c 2 -W 1 ${s.windows}`, [/100% packet loss/]),
+   server('ch16-journal-activer', 'Set-NetFirewallProfile -Profile Domain,Private,Public -LogBlocked True -LogMaxSizeKilobytes 16384\nGet-NetFirewallProfile -Profile Public | Format-List LogFileName,LogAllowed,LogBlocked,LogMaxSizeKilobytes', [
+     /^LogBlocked\s+: True$/m, /^LogMaxSizeKilobytes : 16384$/m,
+@@ -82,6 +84,12 @@ export const PART_THREE_CHAPTER_SIXTEEN: readonly TutorialStep[] = [
    server('ch16-inventaire', `New-Item -ItemType Directory ${INVENTORY} | Out-Null\nicacls ${INVENTORY} /inheritance:r /grant "Administrators:(OI)(CI)F" /grant "SYSTEM:(OI)(CI)F"\n${LISTENING_PORTS} | Set-Content ${INVENTORY}\\ports.txt\n${ENABLED_RULES} | Set-Content ${INVENTORY}\\regles.txt\nGet-Content ${INVENTORY}\\ports.txt\n(Get-Content ${INVENTORY}\\regles.txt).Count`, [
      /^22$/m, /^445$/m, /^5986$/m, /^22$/m,
    ], { forbids: [/^139$/m, FAILURE] }),
