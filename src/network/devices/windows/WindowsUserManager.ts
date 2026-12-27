@@ -490,6 +490,12 @@ export class WindowsUserManager {
     return this.users.get(lower)?.sid ?? this.groups.get(lower)?.sid ?? WELL_KNOWN_PRINCIPAL_SIDS[lower];
   }
 
+  principalNameOf(sid: string): string | undefined {
+    const wanted = sid.toUpperCase();
+    return this.localAccountNameOf(wanted) ?? [...this.groups.values()].find((group) => group.sid === wanted)?.name
+      ?? Object.keys(WELL_KNOWN_PRINCIPAL_SIDS).find((name) => WELL_KNOWN_PRINCIPAL_SIDS[name] === wanted);
+  }
+
   localAccountNameOf(sid: string): string | undefined {
     const account = [...this.users.values(), ...[...this.groups.values()].filter((group) => !group.builtIn)].find((entry) => entry.sid === sid);
     return account?.name;

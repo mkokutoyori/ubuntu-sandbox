@@ -152,7 +152,7 @@ Et la chaise pliante, une dernière fois :
 root@pc-intrus:~# nmap -p 22,23 10.1.99.1
 Starting Nmap 7.94 ( https://nmap.org ) at 2027-01-04 09:08 UTC
 Note: Host seems down. If it is really up, but blocking our ping probes, try -Pn
-Nmap done: 1 IP address (0 hosts up) scanned in 0.05 seconds
+Nmap done: 1 IP address (0 hosts up) scanned in 3.00 seconds
 root@pc-intrus:~# ping -c 2 -W 1 10.1.50.20
 PING 10.1.50.20 (10.1.50.20) 56(84) bytes of data.
 From 10.1.40.1 icmp_seq=1 Packet filtered

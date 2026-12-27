@@ -9,7 +9,12 @@
  * (ComputerInfo, FileHashInfo). Test-NetConnection stays untyped: its page says
  * NetConnectionResults, which is not a type name.
  *
- * Discrimination: @@
+ * Also: Out-String had its own table, Out-Host, Out-File and `>` wrote
+ * Key=Value; all four now write the default view of the console.
+ *
+ * Discrimination (production files checked out before the change): 30 cases of
+ * 33 fall. Passing either way: the two witnesses, and the selection that stays
+ * a PSCustomObject (non-regression).
  */
 import { beforeEach, describe, expect, it } from 'vitest';
 import { resetCounters } from '@/network/core/types';

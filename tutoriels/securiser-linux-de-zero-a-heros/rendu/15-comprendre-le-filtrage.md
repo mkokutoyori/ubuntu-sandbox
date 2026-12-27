@@ -65,7 +65,7 @@ PORT   STATE SERVICE
 22/tcp open  ssh
 80/tcp open  http
 
-Nmap done: 1 IP address (1 host up) scanned in 0.05 seconds
+Nmap done: 1 IP address (1 host up) scanned in 0.00 seconds
 ```
 
 Le verdict tient en trois lignes : les ports 21 (`ftp`), 22 (`ssh`) et 80 (`http`) sont `open`, ouverts. Le pirate sait désormais exactement par où entrer. La ligne `Not shown: 997 closed tcp ports (reset)` est tout aussi instructive : les 997 autres ports sont `closed`, fermés, et `nmap` le sait parce que le serveur le lui a **dit** (`reset`).
@@ -99,7 +99,7 @@ PORT    STATE  SERVICE
 123/udp closed ntp
 161/udp closed snmp
 
-Nmap done: 1 IP address (1 host up) scanned in 0.05 seconds
+Nmap done: 1 IP address (1 host up) scanned in 0.00 seconds
 ```
 
 Les trois ports sont `closed` : le noyau a répondu à chaque fois par un message ICMP *port unreachable*, l'équivalent UDP du RST. Le port 53 est pourtant utilisé par `systemd-resolve`, mais sur l'adresse de bouclage : vu du réseau, il n'existe pas.
@@ -169,8 +169,8 @@ On peut consulter la mémoire du concierge avec la commande `conntrack` :
 
 ```console
 root@srv-tilleuls:/srv/dossiers# conntrack -L -p tcp --dport 21
-tcp      6 5 CLOSE src=203.0.113.66 dst=192.168.20.10 sport=56249 dport=21 src=192.168.20.10 dst=203.0.113.66 sport=21 dport=56249 mark=0 use=1
-tcp      6 120 TIME_WAIT src=203.0.113.66 dst=192.168.20.10 sport=38652 dport=21 src=192.168.20.10 dst=203.0.113.66 sport=21 dport=38652 [ASSURED] mark=0 use=1
+tcp      6 5 CLOSE src=203.0.113.66 dst=192.168.20.10 sport=42918 dport=21 src=192.168.20.10 dst=203.0.113.66 sport=21 dport=42918 mark=0 use=1
+tcp      6 120 TIME_WAIT src=203.0.113.66 dst=192.168.20.10 sport=56228 dport=21 src=192.168.20.10 dst=203.0.113.66 sport=21 dport=56228 [ASSURED] mark=0 use=1
 conntrack v1.4.7 (conntrack-tools): 2 flow entries have been shown.
 ```
 

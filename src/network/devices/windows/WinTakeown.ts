@@ -2,7 +2,7 @@ import type { WindowsFileSystem, WinSecurityDescriptor } from './WindowsFileSyst
 import type { CommandInput } from './WinFileCommands';
 import { askLine } from './WinCommandInput';
 import { extractRemoteTarget, invalidSyntax, type RemoteTarget } from './WinRemoteTarget';
-import { joinPath, nameMatcher, splitFileSpec } from './WinPathSpec';
+import { entriesMatching, joinPath } from './WinPathSpec';
 import { WIN32_MESSAGES } from './Win32Messages';
 import { uncTargetOf } from './windowsPath';
 
@@ -141,14 +141,6 @@ function localPath(ctx: TakeownContext, file: string): string {
   return directory === null || unc === null ? ctx.fs.normalizePath(file, ctx.cwd) : joinPath(directory, unc.rest).replace(/\\+$/, '');
 }
 
-function targetsOf(ctx: TakeownContext, file: string): string[] {
-  const spec = splitFileSpec(ctx.fs, ctx.cwd, localPath(ctx, file));
-  if (spec === null) return [];
-  if (spec.pattern === null) return [ctx.fs.canonicalPath(spec.directory)];
-  const matches = nameMatcher(spec.pattern);
-  return ctx.fs.listDirectory(spec.directory).filter(({ name }) => matches(name)).map(({ name }) => joinPath(spec.directory, name));
-}
-
 function recordChange(ctx: TakeownContext, path: string, change: () => void): void {
   const previous = ctx.fs.effectiveDescriptorOf(path);
   change();
@@ -209,7 +201,7 @@ export async function cmdTakeown(ctx: TakeownContext, args: readonly string[]): 
   const request = parse(args);
   if (typeof request === 'string') return refuse(request);
   if (request.toAdministrators && !ctx.administrator) return refuse(`ERROR: ${WIN32_MESSAGES.get(1307)}`);
-  const targets = targetsOf(ctx, request.file);
+  const targets = entriesMatching(ctx.fs, ctx.cwd, localPath(ctx, request.file));
   if (targets.length === 0 || targets.some((path) => !ctx.fs.exists(path))) return refuse(`ERROR: ${WIN32_MESSAGES.get(2)}`);
   const walk: Walk = { ctx, request, output: [], failed: false };
   for (const path of targets) if (!(await visit(walk, path))) break;

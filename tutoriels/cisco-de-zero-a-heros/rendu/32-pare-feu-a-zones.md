@@ -81,7 +81,7 @@ rtt min/avg/max/mdev = 0.048/0.048/0.048/0.000 ms
 R-ORVALLE#show policy-map type inspect zone-pair sessions | include Established Sessions|Session [0-9]
         Number of Established Sessions = 2
         Established Sessions
-        Session 0000001 (10.1.99.10:44194)=>(198.51.100.10:80) tcp SIS_CLOSING
+        Session 0000001 (10.1.99.10:56044)=>(198.51.100.10:80) tcp SIS_CLOSING
         Session 0000002 (10.1.99.10:2)=>(198.51.100.10:2) icmp SIS_OPEN
 ```
 
@@ -99,7 +99,7 @@ PORT   STATE    SERVICE
 23/tcp filtered telnet
 80/tcp filtered http
 
-Nmap done: 1 IP address (1 host up) scanned in 0.05 seconds
+Nmap done: 1 IP address (1 host up) scanned in 1.20 seconds
 ```
 
 `filtered` : pas même un refus. Le silence.

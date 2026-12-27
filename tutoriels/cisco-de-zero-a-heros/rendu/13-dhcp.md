@@ -106,10 +106,10 @@ For info, please visit https://www.isc.org/software/dhcp/
 Listening on LPF/eth0/02:00:00:00:00:78
 Sending on   LPF/eth0/02:00:00:00:00:78
 Sending on   Socket/fallback
-DHCPDISCOVER on eth0 to 255.255.255.255 port 67 interval 3 (xid=0xd860d9a3)
+DHCPDISCOVER on eth0 to 255.255.255.255 port 67 interval 3 (xid=0xb4ba8988)
 DHCPOFFER of 10.1.40.11 from 10.1.40.1
-DHCPREQUEST for 10.1.40.11 on eth0 to 255.255.255.255 port 67 (xid=0xd860d9a3)
-DHCPACK of 10.1.40.11 from 10.1.40.1 (xid=0xd860d9a3)
+DHCPREQUEST for 10.1.40.11 on eth0 to 255.255.255.255 port 67 (xid=0xb4ba8988)
+DHCPACK of 10.1.40.11 from 10.1.40.1 (xid=0xb4ba8988)
 bound to 10.1.40.11 -- renewal in 43200 seconds.
 ```
 

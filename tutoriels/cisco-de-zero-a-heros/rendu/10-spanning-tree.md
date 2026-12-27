@@ -141,7 +141,7 @@ Enter configuration commands, one per line.  End with CNTL/Z.
 SW-ATELIER(config)#spanning-tree mode rapid-pvst
 SW-ATELIER(config)#spanning-tree vlan 1-999 root secondary
 SW-ATELIER(config)#end
-*Jan  4 07:31:33.367: %SYS-5-CONFIG_I: Configured from console by console
+*Jan  4 07:31:33.368: %SYS-5-CONFIG_I: Configured from console by console
 ```
 
 ```ios
@@ -149,7 +149,7 @@ SW-ACCUEIL#configure terminal
 Enter configuration commands, one per line.  End with CNTL/Z.
 SW-ACCUEIL(config)#spanning-tree mode rapid-pvst
 SW-ACCUEIL(config)#end
-*Jan  4 07:31:33.367: %SYS-5-CONFIG_I: Configured from console by console
+*Jan  4 07:31:33.368: %SYS-5-CONFIG_I: Configured from console by console
 ```
 
 `root primary` abaisse la priorité pour être sûr de gagner ; `root secondary` désigne le remplaçant, celui qui commandera si le chef meurt.
