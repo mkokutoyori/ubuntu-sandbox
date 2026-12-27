@@ -1,6 +1,9 @@
 import type { PSValue } from './PSEnvironment';
+import { registerPSDisplayFormatter } from './PSExpansion';
 
 export const SECURITY_IDENTIFIER_TYPE = 'System.Security.Principal.SecurityIdentifier';
+
+registerPSDisplayFormatter(SECURITY_IDENTIFIER_TYPE, (sid) => String(sid.Value));
 
 const SID_TEXT = /^S-1-(\d+)((?:-\d+)+)$/i;
 const ACCOUNT_SID = /^(S-1-5-21-\d+-\d+-\d+)(?:-\d+)?$/;

@@ -5,6 +5,7 @@
  * runas; RFC 4120 §3.3.3 (flags of a service ticket). Win32 codes 5, 1326 and 1331 come from the table WIN32_MESSAGES.
  * Discrimination: run on the previous code, 13 of the 15 cases fall. Two pass either way: the WITNESS « a member reaches the controller » and
  * « a known account without the right is refused by the share » (non-regression: the refusal existed, with another reason).
+ * "whoami shows the SID the directory gave to the account" was added later: run on the code of f7d7118d9, it falls alone, 1 of 16.
  */
 import { beforeEach, describe, expect, it } from 'vitest';
 import { restoreProductionDefaults } from '../../support/productionDefaults';

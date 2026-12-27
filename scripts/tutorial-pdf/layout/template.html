@@ -51,6 +51,8 @@ $body$
   const TEXT_HEIGHT = 257 * PIXELS_PER_MILLIMETRE;
   const TITLE_ROOM = 25 * PIXELS_PER_MILLIMETRE;
   const SHORT_LIST_HEIGHT = 70 * PIXELS_PER_MILLIMETRE;
+  const SPARSE_PAGE = 0.3;
+  const FEWEST_SPLIT_LINES = 4;
   document.body.style.width = TEXT_WIDTH + 'px';
   for (const table of document.querySelectorAll('table')) {
     if (table.getBoundingClientRect().width > TEXT_WIDTH + 1) table.classList.add('crowded');
@@ -77,19 +79,55 @@ $body$
     while (node.parentNode !== limit && node.previousElementSibling === null) node = node.parentNode;
     return node;
   };
+  const linesIn = (text) => text.split('\n').length - 1;
+  const nextCode = (node) => {
+    for (let element = node; element !== null; element = element.nextElementSibling) {
+      const code = element.matches('div.code') ? element : element.querySelector('div.code');
+      if (code !== null) return code;
+    }
+    return null;
+  };
+  const splitCodeRange = (node, rendered, bounds, layout) => {
+    const code = nextCode(node);
+    if (code === null) return undefined;
+    const opened = [];
+    for (let element = code; element !== rendered && element !== null; element = element.parentElement) opened.push(element);
+    for (const element of opened) element.style.breakInside = 'auto';
+    const split = layout.findOverflow(rendered, bounds);
+    const text = split === undefined ? null : split.startContainer;
+    if (text !== null && text.nodeType === Node.TEXT_NODE && code.contains(text)) {
+      const lineStart = text.textContent.lastIndexOf('\n', split.startOffset - 1) + 1;
+      if (linesIn(text.textContent.slice(0, lineStart)) >= FEWEST_SPLIT_LINES) {
+        split.setStart(text, lineStart);
+        return split;
+      }
+    }
+    if (split !== undefined && !code.contains(split.startContainer) && split.comparePoint(code, 0) < 0) return split;
+    for (const element of opened) element.style.breakInside = '';
+    return undefined;
+  };
   class KeepWithNext extends window.Paged.Handler {
-    onOverflow(range, rendered) {
+    onOverflow(range, rendered, bounds, layout) {
       if (range === undefined) return undefined;
       const container = range.startContainer;
       if (container.nodeType !== Node.ELEMENT_NODE) return undefined;
       const first = container.childNodes[range.startOffset];
       if (first === undefined || (first.nodeType !== Node.ELEMENT_NODE && first.previousSibling !== null)) return undefined;
-      let node = outermost(first.nodeType === Node.ELEMENT_NODE ? first : container, rendered);
+      const start = outermost(first.nodeType === Node.ELEMENT_NODE ? first : container, rendered);
+      let node = start;
       let moved = false;
       while (node.previousElementSibling !== null && staysWith(node.previousElementSibling, node)) {
         node = outermost(node.previousElementSibling, rendered);
         moved = true;
       }
+      let broken = node.previousElementSibling === null ? start : node;
+      while (broken.previousElementSibling === null && broken.nextElementSibling !== null && staysWith(broken, broken.nextElementSibling)) {
+        broken = broken.nextElementSibling;
+      }
+      if (broken.previousElementSibling === null) return undefined;
+      const filled = broken.previousElementSibling.getBoundingClientRect().bottom - bounds.top;
+      const split = filled < bounds.height * SPARSE_PAGE ? splitCodeRange(broken, rendered, bounds, layout) : undefined;
+      if (split !== undefined) return split;
       if (!moved || node.previousElementSibling === null) return undefined;
       const kept = range.cloneRange();
       kept.setStartBefore(node);

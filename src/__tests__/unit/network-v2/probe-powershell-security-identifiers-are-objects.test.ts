@@ -4,11 +4,12 @@
  * their order and the ArgumentException text come from SID.cs and
  * Strings.resx of System.Security.Principal.Windows, dotnet/runtime v10.0.0.
  *
- * DISCRIMINATION: read against f7d7118d9, not run on it: `.SID.Value` gave
- * nothing (two older probes compared that nothing with itself) and the cast
- * [SecurityIdentifier] returned its string, so "Value", "the domain part",
- * "typed", "cast" and "bare" fall. Witness, true on both sides: "still reads
- * as text in a string and in a comparison".
+ * DISCRIMINATION: run on the code of f7d7118d9, 5 of 7 cases fall:
+ * `.SID.Value` gave nothing (two older probes compared that nothing with
+ * itself) and the cast [SecurityIdentifier] returned its string. Two pass on
+ * both sides, because the SID was a string: "is its text in a table, a list,
+ * a CSV line and a joined array" (non-regression) and "still reads as text in
+ * a string and in a comparison" (witness).
  */
 import { describe, it, expect, beforeEach } from 'vitest';
 import { WindowsServer } from '@/network/devices/WindowsServer';
@@ -61,5 +62,15 @@ describe('a security identifier in PowerShell', () => {
     expect(await run('"S-1-5-32-544" -eq (Get-LocalGroup Administrators).SID')).toBe('True');
     expect(await run('(Get-LocalUser -SID (Get-LocalUser Administrator).SID).Name')).toBe('Administrator');
     expect(await run('Get-LocalGroup | Where-Object SID -eq "S-1-5-32-555" | Select-Object -ExpandProperty Name')).toBe('Remote Desktop Users');
+  });
+
+  it('is its text in a table, a list, a CSV line and a joined array', async () => {
+    const text = 'S-1-5-32-544';
+    const group = 'Get-LocalGroup Administrators';
+    expect((await run(`${group} | Select-Object Name, SID | Format-Table`)).split('\n').pop()?.trim()).toBe(`Administrators ${text}`);
+    expect(await run(`${group} | Format-List Name, SID`)).toMatch(new RegExp(`^SID\\s+: ${text}$`, 'm'));
+    expect(await run(`${group} | Select-Object SID | ConvertTo-Csv`)).toContain(`"${text}"`);
+    expect(await run(`@((${group}).SID) -join ','`)).toBe(text);
+    expect(await run('Get-LocalGroupMember Administrators')).toMatch(/Local\s+S-1-5-21-\d+-\d+-\d+-500$/m);
   });
 });

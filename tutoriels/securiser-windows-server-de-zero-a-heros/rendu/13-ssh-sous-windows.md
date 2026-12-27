@@ -133,18 +133,18 @@ Enter same passphrase again:
 Your identification has been saved in C:\Users\User/.ssh/id_ed25519
 Your public key has been saved in C:\Users\User/.ssh/id_ed25519.pub
 The key fingerprint is:
-SHA256:KT5DhDcueRvkC5tPseYsB8PTJSNauUThP7RuzFydH7E user@PC-ADMIN
+SHA256:A6b8PPtEnSZyVEpZHq5HaAM3x7nqpkZ/LMNyuhHfNC8 user@PC-ADMIN
 The key's randomart image is:
 +--[ED25519 256]--+
-|    ..           |
-|   ...           |
-|   .o.*     .    |
-|    =Xoo.o . o   |
-|   =++%+S o E    |
-|  . *&.X   . .   |
-|    o+/     .    |
-|    .B.o         |
-|     o+          |
+|      . ++=.     |
+|       +.Oo.     |
+|      o * +.     |
+|   . o + =..     |
+|    o o S.B      |
+|     o.*.B o     |
+|     .=+o.E .    |
+|      o=O o.     |
+|     .=O.+       |
 +----[SHA256]-----+
 ```
 
@@ -162,7 +162,7 @@ id_ed25519        444
 id_ed25519.pub     95
 known_hosts        95
 PS C:\Users\User> Get-Content C:\Users\User\.ssh\id_ed25519.pub
-ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIKK53P3QCQXydCBqjpSyRCpoaQR25woJpe2auA9gQy2P user@PC-ADMIN
+ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIGOR6rYBhriexGxZwsDxKcAL5wun+ZH+OAjGQXnFEygQ user@PC-ADMIN
 ```
 
 Le fichier sans extension est la clé privée : on ne la copie pas, on ne l'envoie pas, on ne la montre pas. Le fichier `.pub` est la clé publique. C'est lui que nous allons porter sur le serveur, avec `scp`, la commande de copie de SSH :
@@ -269,7 +269,7 @@ Identity added: C:\Users\User/.ssh/id_ed25519 (user@PC-ADMIN)
 
 ```powershell
 PS C:\Users\User> ssh-add -l
-256 SHA256:KT5DhDcueRvkC5tPseYsB8PTJSNauUThP7RuzFydH7E user@PC-ADMIN (ED25519)
+256 SHA256:A6b8PPtEnSZyVEpZHq5HaAM3x7nqpkZ/LMNyuhHfNC8 user@PC-ADMIN (ED25519)
 PS C:\Users\User> ssh adm-tech@192.168.20.10 hostname
 SRV-ARPEGE
 ```
@@ -351,11 +351,11 @@ SSH tient son propre journal, `OpenSSH/Operational` :
 
 ```powershell
 PS C:\Users\Administrator> Get-WinEvent -LogName OpenSSH/Operational -MaxEvents 30 | Where-Object Message -match "203.0.113.66|Accepted" | Select-Object -First 5 -ExpandProperty Message
-sshd: Connection closed by invalid user marie 203.0.113.66 port 49990 [preauth]
+sshd: Connection closed by invalid user marie 203.0.113.66 port 34204 [preauth]
 sshd: User marie from 203.0.113.66 not allowed because none of user's groups are listed in AllowGroups
-sshd: Connection closed by authenticating user adm-tech 203.0.113.66 port 49978 [preauth]
-sshd: Connection closed by 203.0.113.66 port 49972
-sshd: Connection closed by 203.0.113.66 port 49960
+sshd: Connection closed by authenticating user adm-tech 203.0.113.66 port 34200 [preauth]
+sshd: Connection closed by 203.0.113.66 port 34188
+sshd: Connection closed by 203.0.113.66 port 34182
 ```
 
 La réponse faite au pirate est la même pour Marie et pour `adm-tech` ; la vraie raison n'est écrite que dans le journal. C'est voulu : on n'explique pas à un inconnu pourquoi il n'entre pas.
