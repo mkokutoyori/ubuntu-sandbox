@@ -7848,6 +7848,101 @@ index 5c440b250..afe6780ca 100644
    return [...lines, ...stats];
  }
  
+diff --git a/src/__tests__/unit/network-v2/probe-a-failed-dial-does-not-open-later.test.ts b/src/__tests__/unit/network-v2/probe-a-failed-dial-does-not-open-later.test.ts
+new file mode 100644
+index 000000000..67a39d99c
+--- /dev/null
++++ b/src/__tests__/unit/network-v2/probe-a-failed-dial-does-not-open-later.test.ts
+@@ -0,0 +1,89 @@
++/**
++ * Probe: a client that gave up its connection does not connect later, when the port opens.
++ *
++ * Reference (rule 8): RFC 9293 section 3.10.4, CLOSE call in SYN-SENT: "Delete the TCB". An application that failed to connect closes its
++ * socket, so its SYN stops being retransmitted.
++ *
++ * Measured before the change, in chapter 15 of the Windows Server book: `mstsc` refused by the firewall in chapter 11 left its socket in
++ * SYN-SENT; the SYN sent again after the firewall was repaired opened a connection that nobody used, and `netstat` on the server showed it
++ * ESTABLISHED for the rest of the book.
++ *
++ * Discrimination (git show of the base files): the seven dial cases fall; the WITNESS passes either way.
++ */
++import { describe, it, expect, beforeEach } from 'vitest';
++import { WindowsServer } from '@/network/devices/WindowsServer';
++import { GenericSwitch } from '@/network/devices/GenericSwitch';
++import { Cable } from '@/network/hardware/Cable';
++import { IPAddress, SubnetMask } from '@/network/core/types';
++import { VirtualTimeScheduler, __setDefaultScheduler } from '@/events/Scheduler';
++import { PowerShellSubShell } from '@/terminal/subshells/PowerShellSubShell';
++import type { TcpStack } from '@/network/tcp/TcpStack';
++import { dialRdp } from '@/network/devices/windows/server/rdp/RdpClient';
++import { dialSmbShare, requestShareEnum } from '@/network/devices/windows/server/smb/SmbClient';
++import { dialLdap } from '@/network/devices/windows/server/ad/ldap/LdapClient';
++import { dialKdc } from '@/network/kerberos/KerberosClient';
++import { queryRemoteReplicationStatus } from '@/network/devices/windows/server/ad/replication/ReplicationSession';
++import { syncWithWsus } from '@/network/devices/windows/server/wsus/WsusRole';
++
++const SERVER = '10.0.0.1';
++const WINDOW_OF_RETRANSMISSION_MS = 20_000;
++
++let clock: VirtualTimeScheduler;
++let server: WindowsServer;
++let client: WindowsServer;
++let onServer: (line: string) => Promise<string>;
++
++beforeEach(() => {
++  clock = new VirtualTimeScheduler();
++  __setDefaultScheduler(clock);
++  server = new WindowsServer('windows-server', 'SRV');
++  client = new WindowsServer('windows-server', 'CLI');
++  const sw = new GenericSwitch('switch-generic', 'sw', 8, 0, 0);
++  const mask = new SubnetMask('255.255.255.0');
++  [server, client].forEach((device, index) => {
++    device.powerOn();
++    new Cable(`c${index}`).connect(device.getPorts()[0], sw.getPorts()[index]);
++    device.getPorts()[0].configureIP(new IPAddress(index === 0 ? SERVER : '10.0.0.2'), mask);
++  });
++  server.setCurrentUser('Administrator');
++  const { subShell } = PowerShellSubShell.create(server);
++  onServer = async (line) => (await subShell.processLine(line)).output.join('\n');
++});
++
++const listen = (port: number): void => {
++  server.getTcpStack().listen(port, { onAccept: () => undefined, reuseAddress: true } as never, SERVER);
++};
++const accepted = async (port: number): Promise<string> =>
++  onServer(`netstat -an | Select-String "${SERVER}:${port} .*ESTABLISHED"`);
++
++const CREDENTIALS = { username: 'x', password: 'y' };
++const DIALS: ReadonlyArray<readonly [string, number, (tcpStack: TcpStack) => unknown]> = [
++  ['Remote Desktop', 3389, (tcpStack) => dialRdp(tcpStack, SERVER, 'x', 'y', { verifier: { verify: () => ({ ok: true }) } } as never)],
++  ['an SMB session', 445, (tcpStack) => dialSmbShare({ tcpStack, targetIp: SERVER, share: 'X', ...CREDENTIALS } as never)],
++  ['the list of SMB shares', 445, (tcpStack) => requestShareEnum({ tcpStack, targetIp: SERVER, ...CREDENTIALS } as never)],
++  ['LDAP', 389, (tcpStack) => dialLdap(tcpStack, SERVER)],
++  ['a KDC', 88, (tcpStack) => dialKdc(tcpStack, SERVER)],
++  ['a replication partner', 135, (tcpStack) => queryRemoteReplicationStatus(tcpStack, SERVER)],
++  ['WSUS', 8530, (tcpStack) => syncWithWsus(tcpStack, SERVER, 8530, {} as never)],
++];
++
++describe('a dial dropped by the firewall', () => {
++  it('WITNESS: once the port is open, a new connection is accepted', async () => {
++    listen(8530);
++    await onServer('New-NetFirewallRule -Name open -DisplayName open -Direction Inbound -Protocol TCP -LocalPort 8530 -Action Allow');
++    expect(client.getTcpStack().connect(SERVER, 8530)?.state).toBe('established');
++    expect(await accepted(8530)).toContain('ESTABLISHED');
++  });
++
++  for (const [name, port, dial] of DIALS) {
++    it(`${name} stays failed after the firewall opens`, async () => {
++      listen(port);
++      await onServer(`New-NetFirewallRule -Name shut -DisplayName shut -Direction Inbound -Protocol TCP -LocalPort ${port} -Action Block`);
++      dial(client.getTcpStack());
++      await onServer('Remove-NetFirewallRule -Name shut');
++      await onServer(`New-NetFirewallRule -Name open -DisplayName open -Direction Inbound -Protocol TCP -LocalPort ${port} -Action Allow`);
++      clock.advance(WINDOW_OF_RETRANSMISSION_MS);
++      expect((await accepted(port)).trim()).toBe('');
++    });
++  }
++});
 diff --git a/src/__tests__/unit/network-v2/probe-netroute.test.ts b/src/__tests__/unit/network-v2/probe-netroute.test.ts
 index 529e3d626..bc12a4207 100644
 --- a/src/__tests__/unit/network-v2/probe-netroute.test.ts
@@ -9615,7 +9710,7 @@ index d7591e5e2..04d521245 100644
      const askedAt = this.inFlightFwdARPs.get(key);
      const now = this.getRouterScheduler().now();
 diff --git a/src/network/devices/WindowsPC.ts b/src/network/devices/WindowsPC.ts
-index 96cc2bfe3..6728c8c1e 100644
+index 96cc2bfe3..4e93bf235 100644
 --- a/src/network/devices/WindowsPC.ts
 +++ b/src/network/devices/WindowsPC.ts
 @@ -61,7 +61,7 @@ import { likeDate } from '@/powershell/runtime/dotnetDateTime';
@@ -9649,6 +9744,17 @@ index 96cc2bfe3..6728c8c1e 100644
        getRoutingTable: () => this.getRoutingTable() as RouteEntry[],
        getIPv6RoutingTable: () => this.getIPv6RoutingTable(),
        configureIPv6Interface: (ifName, address, prefixLength) =>
+@@ -8625,8 +8631,8 @@ export class WindowsPC extends EndHost implements UserAccountHost {
+ 
+   /** Real TCP connect+close reachability probe, used by `nltest /dsgetdc:` — not a topology shortcut. */
+   private probeTcpReachable(address: string, port: number): boolean {
+-    const socket = this.getTcpStack().connect(address, port);
+-    if (!socket || socket.state !== 'established') return false;
++    const socket = this.getTcpStack().connectNow(address, port);
++    if (!socket) return false;
+     socket.close();
+     return true;
+   }
 diff --git a/src/network/devices/windows/PowerShellModuleExports.ts b/src/network/devices/windows/PowerShellModuleExports.ts
 index 15aa2bba0..3783dea9e 100644
 --- a/src/network/devices/windows/PowerShellModuleExports.ts
@@ -10108,6 +10214,294 @@ index 2e6bb1178..a687546a8 100644
      return res.ok ? { ok: true, message: '' } : { ok: false, message: 'An object with that name already exists.' };
    }
  
+diff --git a/src/network/devices/windows/server/ad/ldap/LdapClient.ts b/src/network/devices/windows/server/ad/ldap/LdapClient.ts
+index 395f6117e..b37d67bf4 100644
+--- a/src/network/devices/windows/server/ad/ldap/LdapClient.ts
++++ b/src/network/devices/windows/server/ad/ldap/LdapClient.ts
+@@ -326,6 +326,7 @@ export function dialLdap(tcpStack: TcpStack, targetIp: string, port = 389): Ldap
+   const socket = tcpStack.connect(targetIp, port);
+   if (!socket || socket.state !== 'established') {
+     const reason = !socket ? 'unroutable' : socket.closeReason === 'rst' ? 'refused' : 'unanswered';
++    socket?.close();
+     return { ok: false, error: "A local error occurred (Can't contact LDAP server)", reason };
+   }
+   return { ok: true, client: new LdapClient(socket) };
+diff --git a/src/network/devices/windows/server/ad/replication/ReplicationSession.ts b/src/network/devices/windows/server/ad/replication/ReplicationSession.ts
+index 7b2a3d1bc..6adc64544 100644
+--- a/src/network/devices/windows/server/ad/replication/ReplicationSession.ts
++++ b/src/network/devices/windows/server/ad/replication/ReplicationSession.ts
+@@ -230,8 +230,8 @@ export function pullReplication(
+   /** PRD-Repadmin.md P8: `DISABLE_INBOUND_REPL` posed locally — the dial and exchange still happen (a real network round trip), but the received changes are discarded rather than applied. */
+   opts: { inboundReplDisabled?: boolean } = {},
+ ): ReplicationPullResult {
+-  const socket = tcpStack.connect(partnerIp, AD_REPLICATION_PORT);
+-  if (!socket || socket.state !== 'established') {
++  const socket = tcpStack.connectNow(partnerIp, AD_REPLICATION_PORT);
++  if (!socket) {
+     return { ok: false, error: "A local error occurred (Can't contact the replication partner)", applied: 0 };
+   }
+ 
+@@ -270,8 +270,8 @@ export interface RemoteReplicationStatus {
+ export function queryRemoteReplicationStatus(
+   tcpStack: TcpStack, targetIp: string, objectDn?: string,
+ ): RemoteReplicationStatus | null {
+-  const socket = tcpStack.connect(targetIp, AD_REPLICATION_PORT);
+-  if (!socket || socket.state !== 'established') return null;
++  const socket = tcpStack.connectNow(targetIp, AD_REPLICATION_PORT);
++  if (!socket) return null;
+ 
+   let response: ReplicationStatusResponse | null = null;
+   const unsubscribe = socket.onData((data) => {
+@@ -292,8 +292,8 @@ export function queryRemoteReplicationStatus(
+  * remote DC — dial its TCP/135 and set the option directly there.
+  */
+ export function setRemoteOption(tcpStack: TcpStack, targetIp: string, option: string, enabled: boolean): boolean {
+-  const socket = tcpStack.connect(targetIp, AD_REPLICATION_PORT);
+-  if (!socket || socket.state !== 'established') return false;
++  const socket = tcpStack.connectNow(targetIp, AD_REPLICATION_PORT);
++  if (!socket) return false;
+   let ack: ReplicationSetOptionAck | null = null;
+   const unsubscribe = socket.onData((data) => {
+     if (!(data instanceof Uint8Array)) return;
+@@ -311,8 +311,8 @@ export function setRemoteOption(tcpStack: TcpStack, targetIp: string, option: st
+  * when `<DestDC>` isn't the DC running the command.
+  */
+ export function triggerRemotePull(tcpStack: TcpStack, destIp: string, sourceIp: string): { ok: boolean; applied: number; error?: string } {
+-  const socket = tcpStack.connect(destIp, AD_REPLICATION_PORT);
+-  if (!socket || socket.state !== 'established') {
++  const socket = tcpStack.connectNow(destIp, AD_REPLICATION_PORT);
++  if (!socket) {
+     return { ok: false, error: "A local error occurred (Can't contact the replication partner)", applied: 0 };
+   }
+   let ack: ReplicationTriggerPullAck | null = null;
+@@ -335,8 +335,8 @@ export function triggerRemotePull(tcpStack: TcpStack, destIp: string, sourceIp:
+  * actually performs that pull.
+  */
+ export function notifySyncNow(tcpStack: TcpStack, partnerIp: string): { ok: boolean; error?: string } {
+-  const socket = tcpStack.connect(partnerIp, AD_REPLICATION_PORT);
+-  if (!socket || socket.state !== 'established') {
++  const socket = tcpStack.connectNow(partnerIp, AD_REPLICATION_PORT);
++  if (!socket) {
+     return { ok: false, error: "A local error occurred (Can't contact the replication partner)" };
+   }
+   let ack: ReplicationSyncNotifyAck | null = null;
+diff --git a/src/network/devices/windows/server/dfs/DfsReplicationGroup.ts b/src/network/devices/windows/server/dfs/DfsReplicationGroup.ts
+index d8ba99f1e..6da812946 100644
+--- a/src/network/devices/windows/server/dfs/DfsReplicationGroup.ts
++++ b/src/network/devices/windows/server/dfs/DfsReplicationGroup.ts
+@@ -137,8 +137,8 @@ export interface DfsrPullResult {
+ export function pullDfsReplication(
+   tcpStack: TcpStack, partnerIp: string, groupName: string, folder: DfsReplicatedFolder,
+ ): DfsrPullResult {
+-  const socket = tcpStack.connect(partnerIp, DFSR_PORT);
+-  if (!socket || socket.state !== 'established') {
++  const socket = tcpStack.connectNow(partnerIp, DFSR_PORT);
++  if (!socket) {
+     return { ok: false, error: "A local error occurred (Can't contact the replication partner)", applied: 0 };
+   }
+ 
+diff --git a/src/network/devices/windows/server/print/LpdTransport.ts b/src/network/devices/windows/server/print/LpdTransport.ts
+index 01587c755..dcbe21289 100644
+--- a/src/network/devices/windows/server/print/LpdTransport.ts
++++ b/src/network/devices/windows/server/print/LpdTransport.ts
+@@ -153,8 +153,8 @@ export function submitLpdPrintJob(
+   tcpStack: TcpStack, serverAddress: string, queueName: string,
+   documentName: string, owner: string, hostname: string, contentBytes: Uint8Array,
+ ): LpdSubmitResult {
+-  const socket = tcpStack.connect(serverAddress, LPD_PORT);
+-  if (!socket || socket.state !== 'established') {
++  const socket = tcpStack.connectNow(serverAddress, LPD_PORT);
++  if (!socket) {
+     return { ok: false, error: `lpr: could not connect to ${serverAddress}:${LPD_PORT}` };
+   }
+ 
+@@ -208,8 +208,8 @@ export function submitLpdPrintJob(
+ 
+ /** `Send queue state (short)` — one line per job, or `no entries`. */
+ export function queryLpdQueueState(tcpStack: TcpStack, serverAddress: string, queueName: string): string | null {
+-  const socket = tcpStack.connect(serverAddress, LPD_PORT);
+-  if (!socket || socket.state !== 'established') return null;
++  const socket = tcpStack.connectNow(serverAddress, LPD_PORT);
++  if (!socket) return null;
+ 
+   let response: Uint8Array | null = null;
+   const unsub = socket.onData((d) => { response = toBytes(d); });
+diff --git a/src/network/devices/windows/server/rdp/RdpClient.ts b/src/network/devices/windows/server/rdp/RdpClient.ts
+index 5448ccf36..12d96b973 100644
+--- a/src/network/devices/windows/server/rdp/RdpClient.ts
++++ b/src/network/devices/windows/server/rdp/RdpClient.ts
+@@ -35,8 +35,8 @@ export class RdpClientConnection {
+   private constructor(private readonly socket: TcpSocket) {}
+ 
+   static dial(tcpStack: TcpStack, targetIp: string, port: number): RdpClientConnection | null {
+-    const socket = tcpStack.connect(targetIp, port);
+-    return socket?.state === 'established' ? new RdpClientConnection(socket) : null;
++    const socket = tcpStack.connectNow(targetIp, port);
++    return socket === null ? null : new RdpClientConnection(socket);
+   }
+ 
+   close(): void {
+diff --git a/src/network/devices/windows/server/smb/SmbClient.ts b/src/network/devices/windows/server/smb/SmbClient.ts
+index 036cebd79..8c78d01d3 100644
+--- a/src/network/devices/windows/server/smb/SmbClient.ts
++++ b/src/network/devices/windows/server/smb/SmbClient.ts
+@@ -107,6 +107,7 @@ function connectFailure(stack: TcpStack, targetIp: string, socket: TcpSocket | n
+   const reason = socket?.connectRefused === true ? 'refused'
+     : stack.awaitsUnresolvedNeighbour(targetIp) ? 'host-unreachable'
+       : synchronousDialFailure(stack, targetIp, socket);
++  socket?.close();
+   const e = reason === 'refused' ? ERR_CONNECTION_REFUSED : ERR_NETWORK_PATH_NOT_FOUND;
+   return { ok: false, error: e.error, systemErrorCode: e.code, connectFailure: reason };
+ }
+@@ -141,8 +142,8 @@ export function requestDfsReferral(opts: {
+   workstation?: string;
+   path: string;
+ }): string[] {
+-  const socket = opts.tcpStack.connect(opts.targetIp, SMB_PORT);
+-  if (!socket || socket.state !== 'established') return [];
++  const socket = opts.tcpStack.connectNow(opts.targetIp, SMB_PORT);
++  if (!socket) return [];
+   try {
+     if (negotiate(socket, {}) === null) return [];
+     if (!roundTrip(socket, sessionSetupRequest(opts))?.ok) return [];
+diff --git a/src/network/devices/windows/server/wsus/WsusRole.ts b/src/network/devices/windows/server/wsus/WsusRole.ts
+index f100feca5..6dd4aa429 100644
+--- a/src/network/devices/windows/server/wsus/WsusRole.ts
++++ b/src/network/devices/windows/server/wsus/WsusRole.ts
+@@ -239,8 +239,8 @@ export class WsusServerHandler {
+ }
+ 
+ function exchange(tcpStack: TcpStack, address: string, port: number, request: WsusRequest): WsusReply | null {
+-  const socket = tcpStack.connect(address, port);
+-  if (!socket || socket.state !== 'established') return null;
++  const socket = tcpStack.connectNow(address, port);
++  if (!socket) return null;
+   let reply: WsusReply | null = null;
+   const unsubscribe = socket.onData((data) => { reply = decode<WsusReply>(data) ?? reply; });
+   socket.send(encode(request));
+diff --git a/src/network/dhcp/DhcpBulkLeasequery.ts b/src/network/dhcp/DhcpBulkLeasequery.ts
+index 06e2e5777..78f848ef7 100644
+--- a/src/network/dhcp/DhcpBulkLeasequery.ts
++++ b/src/network/dhcp/DhcpBulkLeasequery.ts
+@@ -179,8 +179,8 @@ export interface BulkLeasequeryOutcome {
+ }
+ 
+ export function bulkLeaseQuery(tcp: TcpStack, serverAddress: string, request: DHCPPacket): BulkLeasequeryOutcome {
+-  const socket = tcp.connect(serverAddress, BULK_LEASEQUERY_PORT);
+-  if (!socket || socket.state !== 'established') return { messages: [], complete: false, refused: true };
++  const socket = tcp.connectNow(serverAddress, BULK_LEASEQUERY_PORT);
++  if (!socket) return { messages: [], complete: false, refused: true };
+   let received = new Uint8Array(0);
+   const stop = socket.onData((data) => {
+     received = concatBytes([received, fromBinaryChunk(data)]);
+diff --git a/src/network/dhcp/failover/FailoverWire.ts b/src/network/dhcp/failover/FailoverWire.ts
+index d4adab147..5140d8b05 100644
+--- a/src/network/dhcp/failover/FailoverWire.ts
++++ b/src/network/dhcp/failover/FailoverWire.ts
+@@ -43,8 +43,8 @@ export function decodeMessage(text: string): FailoverMessage | null {
+ }
+ 
+ export function sendFailoverMessage(tcp: TcpStack, address: string, message: FailoverMessage): FailoverReply | null {
+-  const socket: TcpSocket | null = tcp.connect(address, DHCP_FAILOVER_PORT);
+-  if (!socket || socket.state !== 'established') return null;
++  const socket: TcpSocket | null = tcp.connectNow(address, DHCP_FAILOVER_PORT);
++  if (!socket) return null;
+   let reply: FailoverReply | null = null;
+   const unsubscribe = socket.onData((data) => {
+     try { reply = JSON.parse(String(data)) as FailoverReply; } catch { reply = null; }
+diff --git a/src/network/http/crl/CrlHttpClient.ts b/src/network/http/crl/CrlHttpClient.ts
+index 714f0891e..b1555f362 100644
+--- a/src/network/http/crl/CrlHttpClient.ts
++++ b/src/network/http/crl/CrlHttpClient.ts
+@@ -17,8 +17,8 @@ export function fetchPublishedCrl(deps: CrlWireDeps, url: string): CertificateRe
+   if (target === null) return null;
+   const address = IPAddress.tryParse(target.host)?.toString() ?? deps.resolve(target.host);
+   if (address === null) return null;
+-  const socket = deps.tcpStack().connect(address, target.port);
+-  if (!socket || socket.state !== 'established') return null;
++  const socket = deps.tcpStack().connectNow(address, target.port);
++  if (!socket) return null;
+   const session = new Http1ClientSession(deps.tcpStack(), address, target.port);
+   session.adopt(socket);
+   const request = createRequest('GET', target.path);
+diff --git a/src/network/http/http2/Http2Connection.ts b/src/network/http/http2/Http2Connection.ts
+index 4b37d640c..0c6968fe4 100644
+--- a/src/network/http/http2/Http2Connection.ts
++++ b/src/network/http/http2/Http2Connection.ts
+@@ -98,8 +98,8 @@ export class Http2Connection {
+   }
+ 
+   static connect(tcpStack: TcpStack, targetIp: string, port: number, eventBus?: IEventBus): Http2Connection | null {
+-    const socket = tcpStack.connect(targetIp, port);
+-    if (!socket || socket.state !== 'established') return null;
++    const socket = tcpStack.connectNow(targetIp, port);
++    if (!socket) return null;
+     return new Http2Connection(socket, 'client', undefined, eventBus);
+   }
+ 
+diff --git a/src/network/kerberos/KerberosClient.ts b/src/network/kerberos/KerberosClient.ts
+index 145f8f13c..2889c0c1c 100644
+--- a/src/network/kerberos/KerberosClient.ts
++++ b/src/network/kerberos/KerberosClient.ts
+@@ -306,8 +306,8 @@ export class KerberosClient {
+ 
+ /** Dial TCP/88 on `targetIp` and wrap the socket in a `KerberosClient`. */
+ export function dialKdc(tcpStack: TcpStack, targetIp: string, port = 88): KerberosConnectResult {
+-  const socket = tcpStack.connect(targetIp, port);
+-  if (!socket || socket.state !== 'established') {
++  const socket = tcpStack.connectNow(targetIp, port);
++  if (!socket) {
+     return { ok: false, error: "A local error occurred (Can't contact KDC)" };
+   }
+   return { ok: true, client: new KerberosClient(socket, () => tcpStack.nowMs()) };
+diff --git a/src/network/nts/NtsKeClient.ts b/src/network/nts/NtsKeClient.ts
+index e2b76b8a1..15585325a 100644
+--- a/src/network/nts/NtsKeClient.ts
++++ b/src/network/nts/NtsKeClient.ts
+@@ -26,8 +26,8 @@ export interface NtsKeOutcome {
+ export function runNtsKe(
+   tcp: TcpStack, address: string, port: number, serverName: string, verifier: CertificateVerifier,
+ ): NtsKeOutcome {
+-  const socket = tcp.connect(address, port);
+-  if (!socket || socket.state !== 'established') return { ok: false, reason: 'connection failed', stage: 'connect' };
++  const socket = tcp.connectNow(address, port);
++  if (!socket) return { ok: false, reason: 'connection failed', stage: 'connect' };
+   const tls = new TlsClientSession({ verifier, alpn: [NKE_ALPN], versions: ['1.3'], serverName, verifyHostname: true });
+   const trailing: TlsRecord[] = [];
+   runTlsHandshakeOverSocket(socket, tls, (records) => { trailing.push(...records); });
+diff --git a/src/network/radius/RadSecTransport.ts b/src/network/radius/RadSecTransport.ts
+index 837e773da..1cdda0987 100644
+--- a/src/network/radius/RadSecTransport.ts
++++ b/src/network/radius/RadSecTransport.ts
+@@ -107,8 +107,8 @@ export class RadSecClientConnection {
+   get ticket(): SessionTicket | null { return this.tls.receivedTicket; }
+ 
+   static open(tcp: TcpStack, address: string, port: number, tlsConfig: TlsClientConfig, checkPeer?: (certificate: X509Certificate | null) => string | null): RadSecClientConnection | { reason: string } {
+-    const socket = tcp.connect(address, port);
+-    if (!socket || socket.state !== 'established') return { reason: 'connection failed' };
++    const socket = tcp.connectNow(address, port);
++    if (!socket) return { reason: 'connection failed' };
+     const tls = new TlsClientSession(tlsConfig);
+     const trailing: TlsRecord[] = [];
+     runTlsHandshakeOverSocket(socket, tls, (records) => { trailing.push(...records); });
+diff --git a/src/network/tcp/TcpStack.ts b/src/network/tcp/TcpStack.ts
+index 6714405a4..9845675a0 100644
+--- a/src/network/tcp/TcpStack.ts
++++ b/src/network/tcp/TcpStack.ts
+@@ -1386,6 +1386,13 @@ export class TcpStack {
+     return false;
+   }
+ 
++  connectNow(remoteIp: string, remotePort: number, opts: TcpConnectOptions = {}): TcpSocket | null {
++    const socket = this.connect(remoteIp, remotePort, opts);
++    if (socket === null || socket.state === 'established') return socket;
++    socket.close();
++    return null;
++  }
++
+   connect(rawRemoteIp: string, remotePort: number, opts: TcpConnectOptions = {}): TcpSocket | null {
+     if (!this.enabled) return null;
+     const wantedIp = canonicalIpText(rawRemoteIp);
 diff --git a/src/powershell/cmdlets/core/BitLockerCmdlets.ts b/src/powershell/cmdlets/core/BitLockerCmdlets.ts
 index 4ae9803d9..f89064414 100644
 --- a/src/powershell/cmdlets/core/BitLockerCmdlets.ts
@@ -10963,6 +11357,19 @@ index 597cd78a4..4fa9fd813 100644
  ::: summary
  - **PowerShell** manipule des **objets** et pas du texte ; ses commandes (les **cmdlets**) s'appellent toutes **Verbe-Nom**.
  - `Get-Command` cherche une commande, `Get-Help` explique son usage.
+diff --git a/tutoriels/securiser-windows-server-de-zero-a-heros/sources/04-tp-le-premier-etat-des-lieux.md b/tutoriels/securiser-windows-server-de-zero-a-heros/sources/04-tp-le-premier-etat-des-lieux.md
+index 717d84eeb..ebdea5c16 100644
+--- a/tutoriels/securiser-windows-server-de-zero-a-heros/sources/04-tp-le-premier-etat-des-lieux.md
++++ b/tutoriels/securiser-windows-server-de-zero-a-heros/sources/04-tp-le-premier-etat-des-lieux.md
+@@ -95,7 +95,7 @@ Le serveur enregistre bien les ouvertures de session (`Logon`) en succès **et**
+ 
+ {{step:ch04-journal}}
+ 
+-Le journal de sécurité contient des événements, chacun avec son numéro : `4624` (une session s'est ouverte), `4672` (elle a reçu des privilèges d'administrateur), `4799` (quelqu'un a lu la liste des membres d'un groupe : c'est nous, à la question 2). Il est tenu, mais **personne ne le lit** et il n'est envoyé nulle part : si le serveur était compromis, l'attaquant effacerait la seule copie. **Défaut n°10 (moyen)**. *Commande : `Get-WinEvent`.*
++Le journal de sécurité contient des événements, chacun avec son numéro : `4624` (une session s'est ouverte), `4799` (quelqu'un a lu la liste des membres d'un groupe : c'est nous, à la question 2). Selon le moment, vous croiserez aussi `4634` (une session s'est fermée) ou `4672` (une session a reçu des privilèges d'administrateur). Il est tenu, mais **personne ne le lit** et il n'est envoyé nulle part : si le serveur était compromis, l'attaquant effacerait la seule copie. **Défaut n°10 (moyen)**. *Commande : `Get-WinEvent`.*
+ 
+ ### Le bilan
+ 
 diff --git a/tutoriels/securiser-windows-server-de-zero-a-heros/sources/05-utilisateurs-et-groupes.md b/tutoriels/securiser-windows-server-de-zero-a-heros/sources/05-utilisateurs-et-groupes.md
 index 21789ea63..ac1791705 100644
 --- a/tutoriels/securiser-windows-server-de-zero-a-heros/sources/05-utilisateurs-et-groupes.md
@@ -11351,10 +11758,18 @@ index d004d6487..1fc8bcc2a 100644
  - **WinRM** est actif d'origine sur un serveur : port **5985** en HTTP, **5986** en HTTPS.
  - Hors domaine, le poste doit pouvoir identifier le serveur : `TrustedHosts` (jamais `*`), ou mieux, un certificat.
 diff --git a/tutoriels/securiser-windows-server-de-zero-a-heros/sources/15-les-ports-ouverts.md b/tutoriels/securiser-windows-server-de-zero-a-heros/sources/15-les-ports-ouverts.md
-index b45084c4c..1bf4ec1f5 100644
+index b45084c4c..e534530b3 100644
 --- a/tutoriels/securiser-windows-server-de-zero-a-heros/sources/15-les-ports-ouverts.md
 +++ b/tutoriels/securiser-windows-server-de-zero-a-heros/sources/15-les-ports-ouverts.md
-@@ -70,6 +70,8 @@ C'est maintenant que le métier commence. Pour chaque port, une seule question c
+@@ -20,6 +20,7 @@ Lisons-la colonne par colonne.
+ 
+ - **`Proto`** : TCP ou UDP. TCP établit une connexion, comme un appel téléphonique ; UDP envoie un message, comme une carte postale. En UDP, il n'y a donc pas d'état `LISTENING` : la boîte aux lettres existe, c'est tout.
+ - **`Local Address`** : l'adresse et le port sur lesquels le programme attend. `0.0.0.0` veut dire « toutes mes adresses IPv4 », `[::]` « toutes mes adresses IPv6 ». Un programme qui écouterait sur `127.0.0.1` ne serait joignable que depuis le serveur lui-même.
++- **`State`** : `LISTENING` veut dire « j'attends ». Une ligne `TIME_WAIT` est une conversation terminée, que Windows garde encore quelques minutes dans ses papiers avant de la jeter.
+ - **`PID`** : le numéro du processus.
+ 
+ ::: info
+@@ -70,6 +71,8 @@ C'est maintenant que le métier commence. Pour chaque port, une seule question c
  
  Le 135 est un cas à part : des services internes de Windows s'appuient sur RPC, et l'arrêter casserait le serveur. On ne ferme donc pas le programme, on empêchera les visiteurs d'y arriver ; ce sera le travail du pare-feu, au chapitre 16. Les trois lignes « personne », en revanche, sont pour nous.
  
@@ -11363,7 +11778,7 @@ index b45084c4c..1bf4ec1f5 100644
  ::: warning
  « Je ne sais pas à quoi ça sert » n'est pas une raison de fermer. C'est une raison de **chercher**. Fermez un port dont vous ignorez le rôle, et vous découvrirez à quoi il servait au pire moment, un lundi à neuf heures.
  :::
-@@ -120,6 +122,31 @@ Et du point de vue du pirate :
+@@ -120,6 +123,31 @@ Et du point de vue du pirate :
  
  Le 139 n'est plus là. Restent le 135 et le 445, ouverts à Internet tout entier. Nous ne pouvons pas arrêter ces deux programmes : l'un est vital pour Windows, l'autre pour la comptabilité. Il faut donc que quelqu'un, à l'entrée, trie les visiteurs. C'est tout l'objet du prochain chapitre.
  
@@ -11742,10 +12157,19 @@ index 5086c255b..407550b9c 100644
  - Un journal **circulaire** écrase ses plus vieilles lignes : `wevtutil gl` pour voir, `wevtutil sl /ms:` pour agrandir.
  - `Get-WinEvent -FilterHashtable` trie **dans** le journal. `Where-Object` lit tout, puis jette.
 diff --git a/tutoriels/securiser-windows-server-de-zero-a-heros/sources/27-un-domaine-pour-le-cabinet.md b/tutoriels/securiser-windows-server-de-zero-a-heros/sources/27-un-domaine-pour-le-cabinet.md
-index 626f3762a..a7d8037f0 100644
+index 626f3762a..ae40cfebd 100644
 --- a/tutoriels/securiser-windows-server-de-zero-a-heros/sources/27-un-domaine-pour-le-cabinet.md
 +++ b/tutoriels/securiser-windows-server-de-zero-a-heros/sources/27-un-domaine-pour-le-cabinet.md
-@@ -207,6 +207,24 @@ Oui, et il trouve `srv-arpege.arpege.lan` : en entrant dans le domaine, notre se
+@@ -68,6 +68,8 @@ Les postes parleront sans cesse à leur contrôleur, dans les deux sens et sur b
+ 
+ {{step:ch27-routeur}}
+ 
++Si une ligne `%SEC-6-IPACCESSLOGP` vous coupe la parole pendant que vous tapez, laissez-la dire : c'est le routeur qui tient son carnet, comme au chapitre 23.
++
+ Un numéro devant chaque ligne la glisse à la bonne place : `80` avant le refus numéro 100, `35` avant le refus numéro 40.
+ 
+ {{step:ch27-ping}}
+@@ -207,6 +209,24 @@ Oui, et il trouve `srv-arpege.arpege.lan` : en entrant dans le domaine, notre se
  
  Mille ports, mille silences. La clé de toutes les portes est bien gardée.
  
