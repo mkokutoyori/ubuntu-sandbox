@@ -1466,10 +1466,10 @@ index 000000000..c49292116
 +});
 diff --git a/src/__tests__/unit/network-v2/probe-powershell-security-identifiers-are-objects.test.ts b/src/__tests__/unit/network-v2/probe-powershell-security-identifiers-are-objects.test.ts
 new file mode 100644
-index 000000000..4b0b91e0a
+index 000000000..1a5b0e99f
 --- /dev/null
 +++ b/src/__tests__/unit/network-v2/probe-powershell-security-identifiers-are-objects.test.ts
-@@ -0,0 +1,65 @@
+@@ -0,0 +1,75 @@
 +/*
 + * The SID of an account is a System.Security.Principal.SecurityIdentifier
 + * (Get-LocalUser, Get-LocalGroup, Get-ADUser...), not a string. Properties,
@@ -1533,6 +1533,16 @@ index 000000000..4b0b91e0a
 +    expect(await run('"S-1-5-32-544" -eq (Get-LocalGroup Administrators).SID')).toBe('True');
 +    expect(await run('(Get-LocalUser -SID (Get-LocalUser Administrator).SID).Name')).toBe('Administrator');
 +    expect(await run('Get-LocalGroup | Where-Object SID -eq "S-1-5-32-555" | Select-Object -ExpandProperty Name')).toBe('Remote Desktop Users');
++  });
++
++  it('is its text in a table, a list, a CSV line and a joined array', async () => {
++    const text = 'S-1-5-32-544';
++    const group = 'Get-LocalGroup Administrators';
++    expect((await run(`${group} | Select-Object Name, SID | Format-Table`)).split('\n').pop()?.trim()).toBe(`Administrators ${text}`);
++    expect(await run(`${group} | Format-List Name, SID`)).toMatch(new RegExp(`^SID\\s+: ${text}$`, 'm'));
++    expect(await run(`${group} | Select-Object SID | ConvertTo-Csv`)).toContain(`"${text}"`);
++    expect(await run(`@((${group}).SID) -join ','`)).toBe(text);
++    expect(await run('Get-LocalGroupMember Administrators')).toMatch(/Local\s+S-1-5-21-\d+-\d+-\d+-500$/m);
 +  });
 +});
 diff --git a/src/__tests__/unit/network-v2/probe-programme-natif-depuis-powershell.test.ts b/src/__tests__/unit/network-v2/probe-programme-natif-depuis-powershell.test.ts
@@ -3555,7 +3565,7 @@ index 000000000..3c643ecfe
 +    `\n\n    Directory: ${directory}\n\n${renderTable(rows, COLUMNS, { gap: 1, rule: true, ruleFitsHeader: true, padTrailing: false }).join('\n')}\n`).join('');
 +}
 diff --git a/src/network/devices/windows/PSPipeline.ts b/src/network/devices/windows/PSPipeline.ts
-index c9bc80494..92ec2e6de 100644
+index c9bc80494..40bb1b22b 100644
 --- a/src/network/devices/windows/PSPipeline.ts
 +++ b/src/network/devices/windows/PSPipeline.ts
 @@ -21,13 +21,16 @@ import { SECURE_STRING_TYPE_NAME, isSecureStringValue } from '@/powershell/crede
@@ -3575,7 +3585,15 @@ index c9bc80494..92ec2e6de 100644
  import { isHashtable } from '@/powershell/runtime/PSHashtable';
  import { JOB_TYPE } from '@/powershell/providers/JobTable';
  import { psValueToString, registeredDisplay, toCultureString } from '@/powershell/runtime/PSExpansion';
-@@ -677,7 +680,7 @@ export function formatTable(objects: PSObject[], args: string, isAlignedRight: (
+@@ -628,6 +631,7 @@ function renderObjectShort(value: unknown): string {
+   const registered = registeredDisplay(value);
+   if (registered !== null) return registered;
+   if (isSecureStringValue(value)) return SECURE_STRING_TYPE_NAME;
++  if (Object.prototype.hasOwnProperty.call(value, 'toString')) return String(value);
+   if (typeof value === 'object' && !(value instanceof Date)) {
+     const entries = Object.entries(value as Record<string, unknown>);
+     if (entries.length === 0) return '';
+@@ -677,7 +681,7 @@ export function formatTable(objects: PSObject[], args: string, isAlignedRight: (
    }
  
    if (properties === null && !hideHeaders) {
@@ -3584,7 +3602,7 @@ index c9bc80494..92ec2e6de 100644
      if (view !== null) return view;
    }
  
-@@ -738,6 +741,9 @@ export function formatList(objects: PSObject[], args: string): string {
+@@ -738,6 +742,9 @@ export function formatList(objects: PSObject[], args: string): string {
      }
    }
  
@@ -3594,7 +3612,7 @@ index c9bc80494..92ec2e6de 100644
    const blocks: string[] = [];
    for (const obj of objects) {
      const keys = properties || Object.keys(obj).filter(k => typeof obj[k] !== 'function');
-@@ -763,6 +769,7 @@ export function formatList(objects: PSObject[], args: string): string {
+@@ -763,6 +770,7 @@ export function formatList(objects: PSObject[], args: string): string {
   */
  export function formatDefault(objects: PSObject[]): string {
    if (objects.length === 0) return '';
@@ -3602,7 +3620,7 @@ index c9bc80494..92ec2e6de 100644
    const shown = showsComputerName(objects[0]);
    if (shown === null) return predefinedView(objects) ?? genericView(objects);
    const view = predefinedView(objects.map(entry => withoutKeys(entry, ['PSComputerName', 'RunspaceId'])));
-@@ -872,8 +879,12 @@ function predefinedView(objects: PSObject[]): string | null {
+@@ -872,8 +880,12 @@ function predefinedView(objects: PSObject[]): string | null {
    if (partitions !== null) return partitions;
    const members = memberDefinitionView(objects);
    if (members !== null) return members;
@@ -8934,13 +8952,16 @@ index 89d5b3737..7a3993825 100644
    } as Record<string, PSValue>;
 diff --git a/src/powershell/runtime/dotnetSecurityIdentifier.ts b/src/powershell/runtime/dotnetSecurityIdentifier.ts
 new file mode 100644
-index 000000000..4bf8d45d6
+index 000000000..8060c1823
 --- /dev/null
 +++ b/src/powershell/runtime/dotnetSecurityIdentifier.ts
-@@ -0,0 +1,46 @@
+@@ -0,0 +1,49 @@
 +import type { PSValue } from './PSEnvironment';
++import { registerPSDisplayFormatter } from './PSExpansion';
 +
 +export const SECURITY_IDENTIFIER_TYPE = 'System.Security.Principal.SecurityIdentifier';
++
++registerPSDisplayFormatter(SECURITY_IDENTIFIER_TYPE, (sid) => String(sid.Value));
 +
 +const SID_TEXT = /^S-1-(\d+)((?:-\d+)+)$/i;
 +const ACCOUNT_SID = /^(S-1-5-21-\d+-\d+-\d+)(?:-\d+)?$/;
@@ -70088,10 +70109,32 @@ index 40c6232f0..950b8f6bf 100644
  ```
  
  Résumons dans un tableau, qui vaut toutes les explications du monde le jour où l'on vous demande « qui peut entrer sur ce serveur ? » :
+diff --git a/tutoriels/securiser-windows-server-de-zero-a-heros/rendu/19-l-antivirus.md b/tutoriels/securiser-windows-server-de-zero-a-heros/rendu/19-l-antivirus.md
+index ee1dafcdc..d2d92a8ab 100644
+--- a/tutoriels/securiser-windows-server-de-zero-a-heros/rendu/19-l-antivirus.md
++++ b/tutoriels/securiser-windows-server-de-zero-a-heros/rendu/19-l-antivirus.md
+@@ -114,7 +114,7 @@ root@srv-sauvegarde:~# smbclient //192.168.20.10/Compta -U 'marie%Trois-cafes-sa
+   Archives                            D        0  Mon Dec 21 11:43:54 2026
+   clients.csv                         A       94  Mon Dec 21 08:10:00 2026
+ 
+-		26214400 blocks of size 4096. 26163420 blocks available
++		26214400 blocks of size 4096. 26163418 blocks available
+ ```
+ 
+ Le serveur Linux n'a pas d'antivirus et n'a pas sourcillé. Mais le fichier n'est pas dans le partage. Qu'en dit Defender ?
 diff --git a/tutoriels/securiser-windows-server-de-zero-a-heros/rendu/20-les-services-inutiles.md b/tutoriels/securiser-windows-server-de-zero-a-heros/rendu/20-les-services-inutiles.md
-index 2a28f5c00..fc4be3d87 100644
+index 2a28f5c00..d500719ba 100644
 --- a/tutoriels/securiser-windows-server-de-zero-a-heros/rendu/20-les-services-inutiles.md
 +++ b/tutoriels/securiser-windows-server-de-zero-a-heros/rendu/20-les-services-inutiles.md
+@@ -217,7 +217,7 @@ root@srv-sauvegarde:~# smbclient //192.168.20.10/Compta -U 'marie%Trois-cafes-sa
+   Archives                            D        0  Mon Dec 21 11:43:54 2026
+   clients.csv                         A       94  Mon Dec 21 08:10:00 2026
+ 
+-		26214400 blocks of size 4096. 26163412 blocks available
++		26214400 blocks of size 4096. 26163410 blocks available
+ ```
+ 
+ Tout va bien. Un peu plus tard, pourtant, le technicien se plaint : quand il branche une clé USB sur le serveur, Windows ne lui propose plus rien. C'était le travail de `ShellHWDetection`. Vous pourriez lui répondre qu'on ne branche pas de clé USB sur un serveur. Vous pouvez aussi montrer que vous avez pris une photo :
 @@ -414,7 +414,7 @@ L'événement **7045** est écrit chaque fois qu'un service est créé, avec son
  
  ### Désinstaller plutôt que désactiver
@@ -70102,9 +70145,18 @@ index 2a28f5c00..fc4be3d87 100644
  ```powershell
  PS C:\Users\julien> Stop-Service CopieNuit
 diff --git a/tutoriels/securiser-windows-server-de-zero-a-heros/rendu/21-tp-le-cousin-qui-s-y-connait.md b/tutoriels/securiser-windows-server-de-zero-a-heros/rendu/21-tp-le-cousin-qui-s-y-connait.md
-index 25a7167f3..66a79e4a6 100644
+index 25a7167f3..3bb9cdd94 100644
 --- a/tutoriels/securiser-windows-server-de-zero-a-heros/rendu/21-tp-le-cousin-qui-s-y-connait.md
 +++ b/tutoriels/securiser-windows-server-de-zero-a-heros/rendu/21-tp-le-cousin-qui-s-y-connait.md
+@@ -270,7 +270,7 @@ root@srv-sauvegarde:~# smbclient //192.168.20.10/Compta -U 'marie%Trois-cafes-sa
+   Archives                            D        0  Mon Dec 21 11:43:54 2026
+   clients.csv                         A       94  Mon Dec 21 08:10:00 2026
+ 
+-		26214400 blocks of size 4096. 26163402 blocks available
++		26214400 blocks of size 4096. 26163401 blocks available
+ ```
+ 
+ Le poste de la comptabilité a-t-il lui aussi son antivirus à jour ?
 @@ -286,13 +286,13 @@ Et le pirate, toujours devant ses dix mille ports :
  
  ```console
@@ -70153,7 +70205,7 @@ index bc20090df..f2aae86a8 100644
  	Network Account Name:	-
  	Source Network Address:	192.168.20.20
 diff --git a/tutoriels/securiser-windows-server-de-zero-a-heros/rendu/23-le-routeur-en-premiere-ligne.md b/tutoriels/securiser-windows-server-de-zero-a-heros/rendu/23-le-routeur-en-premiere-ligne.md
-index 20a8d90e3..06509f04b 100644
+index 20a8d90e3..26b960763 100644
 --- a/tutoriels/securiser-windows-server-de-zero-a-heros/rendu/23-le-routeur-en-premiere-ligne.md
 +++ b/tutoriels/securiser-windows-server-de-zero-a-heros/rendu/23-le-routeur-en-premiere-ligne.md
 @@ -25,7 +25,7 @@ PORT     STATE SERVICE
@@ -70179,7 +70231,7 @@ index 20a8d90e3..06509f04b 100644
  R-ARPEGE(config-if)#ip access-group DEPUIS-INTERNET in
  R-ARPEGE(config-if)#end
 -*Jan 11 12:01:28.671: %SYS-5-CONFIG_I: Configured from console by console
-+*Jan 11 12:01:27.871: %SYS-5-CONFIG_I: Configured from console by console
++*Jan 11 12:01:29.871: %SYS-5-CONFIG_I: Configured from console by console
  R-ARPEGE#show access-lists DEPUIS-INTERNET
  Extended IP access list DEPUIS-INTERNET
      remark Rien n entre sans avoir ete demande
@@ -70216,17 +70268,17 @@ index 20a8d90e3..06509f04b 100644
 -*Jan 11 12:01:34.771: %SEC-6-IPACCESSLOGP: list DEPUIS-INTERNET denied tcp 203.0.113.66(46948) -> 203.0.113.1(22), 1 packet
 -*Jan 11 12:01:34.771: %SEC-6-IPACCESSLOGP: list DEPUIS-INTERNET denied tcp 203.0.113.66(46948) -> 203.0.113.1(23), 1 packet
 -*Jan 11 12:01:34.771: %SEC-6-IPACCESSLOGP: list DEPUIS-INTERNET denied tcp 203.0.113.66(46948) -> 203.0.113.1(80), 1 packet
-+*Jan 11 12:01:32.871: %SEC-6-IPACCESSLOGDP: list DEPUIS-INTERNET denied icmp 203.0.113.66 -> 192.168.20.10 (8/0), 1 packet
-+*Jan 11 12:01:32.871: %SEC-6-IPACCESSLOGP: list DEPUIS-INTERNET denied tcp 203.0.113.66(54935) -> 192.168.20.20(22), 1 packet
-+*Jan 11 12:01:32.871: %SEC-6-IPACCESSLOGP: list DEPUIS-INTERNET denied tcp 203.0.113.66(54935) -> 192.168.20.20(1521), 1 packet
-+*Jan 11 12:01:34.871: %SEC-6-IPACCESSLOGP: list DEPUIS-INTERNET denied tcp 203.0.113.66(54937) -> 192.168.20.20(22), 1 packet
-+*Jan 11 12:01:34.871: %SEC-6-IPACCESSLOGP: list DEPUIS-INTERNET denied tcp 203.0.113.66(54937) -> 192.168.20.20(1521), 1 packet
-+*Jan 11 12:01:34.871: %SEC-6-IPACCESSLOGP: list DEPUIS-INTERNET denied tcp 203.0.113.66(36593) -> 203.0.113.1(22), 1 packet
-+*Jan 11 12:01:34.871: %SEC-6-IPACCESSLOGP: list DEPUIS-INTERNET denied tcp 203.0.113.66(36593) -> 203.0.113.1(23), 1 packet
-+*Jan 11 12:01:34.871: %SEC-6-IPACCESSLOGP: list DEPUIS-INTERNET denied tcp 203.0.113.66(36593) -> 203.0.113.1(80), 1 packet
-+*Jan 11 12:01:35.071: %SEC-6-IPACCESSLOGP: list DEPUIS-INTERNET denied tcp 203.0.113.66(36595) -> 203.0.113.1(22), 1 packet
-+*Jan 11 12:01:35.071: %SEC-6-IPACCESSLOGP: list DEPUIS-INTERNET denied tcp 203.0.113.66(36595) -> 203.0.113.1(23), 1 packet
-+*Jan 11 12:01:35.071: %SEC-6-IPACCESSLOGP: list DEPUIS-INTERNET denied tcp 203.0.113.66(36595) -> 203.0.113.1(80), 1 packet
++*Jan 11 12:01:34.871: %SEC-6-IPACCESSLOGDP: list DEPUIS-INTERNET denied icmp 203.0.113.66 -> 192.168.20.10 (8/0), 1 packet
++*Jan 11 12:01:34.871: %SEC-6-IPACCESSLOGP: list DEPUIS-INTERNET denied tcp 203.0.113.66(44229) -> 192.168.20.20(22), 1 packet
++*Jan 11 12:01:34.871: %SEC-6-IPACCESSLOGP: list DEPUIS-INTERNET denied tcp 203.0.113.66(44229) -> 192.168.20.20(1521), 1 packet
++*Jan 11 12:01:36.871: %SEC-6-IPACCESSLOGP: list DEPUIS-INTERNET denied tcp 203.0.113.66(44231) -> 192.168.20.20(22), 1 packet
++*Jan 11 12:01:36.871: %SEC-6-IPACCESSLOGP: list DEPUIS-INTERNET denied tcp 203.0.113.66(44231) -> 192.168.20.20(1521), 1 packet
++*Jan 11 12:01:36.871: %SEC-6-IPACCESSLOGP: list DEPUIS-INTERNET denied tcp 203.0.113.66(48075) -> 203.0.113.1(22), 1 packet
++*Jan 11 12:01:36.871: %SEC-6-IPACCESSLOGP: list DEPUIS-INTERNET denied tcp 203.0.113.66(48075) -> 203.0.113.1(23), 1 packet
++*Jan 11 12:01:36.871: %SEC-6-IPACCESSLOGP: list DEPUIS-INTERNET denied tcp 203.0.113.66(48075) -> 203.0.113.1(80), 1 packet
++*Jan 11 12:01:37.071: %SEC-6-IPACCESSLOGP: list DEPUIS-INTERNET denied tcp 203.0.113.66(48077) -> 203.0.113.1(22), 1 packet
++*Jan 11 12:01:37.071: %SEC-6-IPACCESSLOGP: list DEPUIS-INTERNET denied tcp 203.0.113.66(48077) -> 203.0.113.1(23), 1 packet
++*Jan 11 12:01:37.071: %SEC-6-IPACCESSLOGP: list DEPUIS-INTERNET denied tcp 203.0.113.66(48077) -> 203.0.113.1(80), 1 packet
  ```
  
  `(… matches)` compte les paquets arrêtés par chaque ligne. Et chaque ligne du journal donne l'expéditeur, la destination, et entre parenthèses les ports. Quelqu'un frappe à la porte 22 du serveur de sauvegarde : nous le savons maintenant.
@@ -70235,7 +70287,7 @@ index 20a8d90e3..06509f04b 100644
  R-ARPEGE(config-if)#ip access-group DEPUIS-BUREAUX in
  R-ARPEGE(config-if)#end
 -*Jan 11 12:01:34.772: %SYS-5-CONFIG_I: Configured from console by console
-+*Jan 11 12:01:35.072: %SYS-5-CONFIG_I: Configured from console by console
++*Jan 11 12:01:37.072: %SYS-5-CONFIG_I: Configured from console by console
  ```
  
  Tout y est. Marie décroche son téléphone avant même que nous ayons posé le clavier.
@@ -70244,7 +70296,7 @@ index 20a8d90e3..06509f04b 100644
  R-ARPEGE(config-ext-nacl)#120 permit tcp 192.168.10.0 0.0.0.255 any eq 443
  R-ARPEGE(config-ext-nacl)#end
 -*Jan 11 12:01:34.772: %SYS-5-CONFIG_I: Configured from console by console
-+*Jan 11 12:01:35.072: %SYS-5-CONFIG_I: Configured from console by console
++*Jan 11 12:01:37.072: %SYS-5-CONFIG_I: Configured from console by console
  R-ARPEGE#show access-lists DEPUIS-BUREAUX
  Extended IP access list DEPUIS-BUREAUX
      10 permit ip host 192.168.10.10 192.168.20.0 0.0.0.255
@@ -70253,7 +70305,7 @@ index 20a8d90e3..06509f04b 100644
  R-ARPEGE(config-if)#ip access-group DEPUIS-SERVEURS in
  R-ARPEGE(config-if)#end
 -*Jan 11 12:01:34.773: %SYS-5-CONFIG_I: Configured from console by console
-+*Jan 11 12:01:35.072: %SYS-5-CONFIG_I: Configured from console by console
++*Jan 11 12:01:37.073: %SYS-5-CONFIG_I: Configured from console by console
  R-ARPEGE#show access-lists DEPUIS-SERVEURS
  Extended IP access list DEPUIS-SERVEURS
      10 permit tcp 192.168.20.0 0.0.0.255 192.168.10.0 0.0.0.255 established
@@ -70267,12 +70319,12 @@ index 20a8d90e3..06509f04b 100644
 -*Jan 11 12:01:34.773: %SEC-6-IPACCESSLOGP: list DEPUIS-SERVEURS denied tcp 192.168.20.10(49153) -> 192.168.10.10(22), 1 packet
 -*Jan 11 12:01:34.773: %SEC-6-IPACCESSLOGDP: list DEPUIS-SERVEURS denied icmp 192.168.20.10 -> 192.168.10.10 (8/0), 1 packet
 -*Jan 11 12:01:34.773: %SEC-6-IPACCESSLOGP: list DEPUIS-SERVEURS denied tcp 192.168.20.10(49154) -> 192.168.10.10(445), 1 packet
-+*Jan 11 12:01:35.072: %SEC-6-IPACCESSLOGDP: list DEPUIS-SERVEURS denied icmp 192.168.20.10 -> 203.0.113.66 (8/0), 1 packet
-+*Jan 11 12:01:35.073: %SEC-6-IPACCESSLOGP: list DEPUIS-SERVEURS denied tcp 192.168.20.10(49152) -> 203.0.113.66(22), 1 packet
-+*Jan 11 12:01:35.073: %SEC-6-IPACCESSLOGDP: list DEPUIS-SERVEURS denied icmp 192.168.20.10 -> 192.168.10.10 (8/0), 1 packet
-+*Jan 11 12:01:35.073: %SEC-6-IPACCESSLOGP: list DEPUIS-SERVEURS denied tcp 192.168.20.10(49153) -> 192.168.10.10(22), 1 packet
-+*Jan 11 12:01:35.073: %SEC-6-IPACCESSLOGDP: list DEPUIS-SERVEURS denied icmp 192.168.20.10 -> 192.168.10.10 (8/0), 1 packet
-+*Jan 11 12:01:35.073: %SEC-6-IPACCESSLOGP: list DEPUIS-SERVEURS denied tcp 192.168.20.10(49154) -> 192.168.10.10(445), 1 packet
++*Jan 11 12:01:37.073: %SEC-6-IPACCESSLOGDP: list DEPUIS-SERVEURS denied icmp 192.168.20.10 -> 203.0.113.66 (8/0), 1 packet
++*Jan 11 12:01:37.073: %SEC-6-IPACCESSLOGP: list DEPUIS-SERVEURS denied tcp 192.168.20.10(49152) -> 203.0.113.66(22), 1 packet
++*Jan 11 12:01:37.073: %SEC-6-IPACCESSLOGDP: list DEPUIS-SERVEURS denied icmp 192.168.20.10 -> 192.168.10.10 (8/0), 1 packet
++*Jan 11 12:01:37.073: %SEC-6-IPACCESSLOGP: list DEPUIS-SERVEURS denied tcp 192.168.20.10(49153) -> 192.168.10.10(22), 1 packet
++*Jan 11 12:01:37.073: %SEC-6-IPACCESSLOGDP: list DEPUIS-SERVEURS denied icmp 192.168.20.10 -> 192.168.10.10 (8/0), 1 packet
++*Jan 11 12:01:37.073: %SEC-6-IPACCESSLOGP: list DEPUIS-SERVEURS denied tcp 192.168.20.10(49154) -> 192.168.10.10(445), 1 packet
  ```
  
  Un serveur qui tente soudain de sortir est l'un des meilleurs signaux d'alarme qui soient. Vous verrez peut-être aussi des lignes vers `192.168.20.1`, port 53 : ce sont des demandes de noms (DNS), adressées à un routeur qui n'a jamais su y répondre. Rien de méchant : juste un réglage oublié que le journal vient de nous montrer.
@@ -70281,7 +70333,7 @@ index 20a8d90e3..06509f04b 100644
  R-ARPEGE(config)#service password-encryption
  R-ARPEGE(config)#end
 -*Jan 11 12:01:34.773: %SYS-5-CONFIG_I: Configured from console by console
-+*Jan 11 12:01:35.073: %SYS-5-CONFIG_I: Configured from console by console
++*Jan 11 12:01:37.073: %SYS-5-CONFIG_I: Configured from console by console
  R-ARPEGE#show running-config | include username|secret
  enable secret 5 $1$24da9369$uMwSzMII7QoVpzMhqqmcp0
  username adm-tech privilege 15 secret 5 $1$e5d5921f$Y5378bo19tg9CksZJ6/9a0
@@ -70290,7 +70342,7 @@ index 20a8d90e3..06509f04b 100644
  R-ARPEGE(config-line)#exec-timeout 10 0
  R-ARPEGE(config-line)#end
 -*Jan 11 12:01:34.773: %SYS-5-CONFIG_I: Configured from console by console
-+*Jan 11 12:01:35.073: %SYS-5-CONFIG_I: Configured from console by console
++*Jan 11 12:01:37.073: %SYS-5-CONFIG_I: Configured from console by console
  R-ARPEGE#show ip ssh
  SSH Enabled - version 2.0
  Authentication timeout: 120 secs; Authentication retries: 3
@@ -70299,7 +70351,7 @@ index 20a8d90e3..06509f04b 100644
  Warning: Permanently added '192.168.10.1' (RSA) to the list of known hosts.
  (adm-tech@192.168.10.1) Password:
 -*12:01:34.774 UTC Mon Jan 11 2027
-+*12:01:35.074 UTC Mon Jan 11 2027
++*12:01:37.074 UTC Mon Jan 11 2027
  ```
  
  ```powershell
@@ -70308,7 +70360,7 @@ index 20a8d90e3..06509f04b 100644
  R-ARPEGE(config-if)#no ip unreachables
  R-ARPEGE(config-if)#end
 -*Jan 11 12:01:34.774: %SYS-5-CONFIG_I: Configured from console by console
-+*Jan 11 12:01:35.074: %SYS-5-CONFIG_I: Configured from console by console
++*Jan 11 12:01:37.074: %SYS-5-CONFIG_I: Configured from console by console
  R-ARPEGE#show running-config interface GigabitEthernet0/2
  Building configuration...
  
@@ -70317,7 +70369,7 @@ index 20a8d90e3..06509f04b 100644
  PS C:\Users\julien> Update-MpSignature
  PS C:\Users\julien> pwsh -File C:\Administration\controle.ps1
 -Controle du 01/11/2027 12:01:36
-+Controle du 01/11/2027 12:01:37
++Controle du 01/11/2027 12:01:39
  Dernier correctif     : KB5073457
  Protection active     : True
  Age des signatures    : 0 jour(s)
@@ -70358,7 +70410,7 @@ index 20a8d90e3..06509f04b 100644
  
  Trois machines, trois mille ports, trois fois rien. Voici le tableau à coller dans la baie :
 diff --git a/tutoriels/securiser-windows-server-de-zero-a-heros/rendu/24-l-audit.md b/tutoriels/securiser-windows-server-de-zero-a-heros/rendu/24-l-audit.md
-index d9c02447e..4f6519e49 100644
+index d9c02447e..2d32251c9 100644
 --- a/tutoriels/securiser-windows-server-de-zero-a-heros/rendu/24-l-audit.md
 +++ b/tutoriels/securiser-windows-server-de-zero-a-heros/rendu/24-l-audit.md
 @@ -110,10 +110,10 @@ PS C:\Users\julien> (Get-WinEvent -FilterHashtable @{LogName='Security';Id=4624}
@@ -70390,7 +70442,7 @@ index d9c02447e..4f6519e49 100644
  	Workstation Name:	SRV-SAUVEGARDE
  	Source Network Address:	192.168.20.20
 -	Source Port:		53698
-+	Source Port:		41050
++	Source Port:		49476
  
  Detailed Authentication Information:
  	Logon Process:		NtLmSsp
@@ -70419,9 +70471,9 @@ index d9c02447e..4f6519e49 100644
 -1/11/2027 12:01:43 PM 4726 A user account was deleted.
 -1/11/2027 12:01:43 PM 4732 A member was added to a security-enabled local group.
 -1/11/2027 12:01:43 PM 4720 A user account was created.
-+1/11/2027 12:01:46 PM 4726 A user account was deleted.
-+1/11/2027 12:01:46 PM 4732 A member was added to a security-enabled local group.
-+1/11/2027 12:01:46 PM 4720 A user account was created.
++1/11/2027 12:01:49 PM 4726 A user account was deleted.
++1/11/2027 12:01:49 PM 4732 A member was added to a security-enabled local group.
++1/11/2027 12:01:49 PM 4720 A user account was created.
  ```
  
  Tout y est, dans l'ordre : créé (**4720**), ajouté à des groupes (**4732**), supprimé (**4726**). Remarquez qu'effacer le compte n'efface pas son histoire.
@@ -70439,7 +70491,7 @@ index d9c02447e..4f6519e49 100644
  TimeCreated             Id Message
  -----------             -- -------
 -1/11/2027 12:01:43 PM 4767 A user account was unlocked.
-+1/11/2027 12:01:46 PM 4767 A user account was unlocked.
++1/11/2027 12:01:50 PM 4767 A user account was unlocked.
  ```
  
  Le **4740** contient le champ le plus utile de tout ce chapitre, *Caller Computer Name* : la machine **d'où viennent** les essais. Neuf fois sur dix, c'est un téléphone ou un lecteur réseau resté sur l'ancien mot de passe. La dixième fois, vous savez où aller.
@@ -70450,9 +70502,9 @@ index d9c02447e..4f6519e49 100644
 -01/11/2027 12:01:43 marie lit C:\Compta\clients.csv
 -01/11/2027 12:01:43 marie ecrit C:\Compta\devis.csv
 -01/11/2027 12:01:43 sophie efface C:\Compta\devis.csv
-+01/11/2027 12:01:46 marie lit C:\Compta\clients.csv
-+01/11/2027 12:01:46 marie ecrit C:\Compta\devis.csv
-+01/11/2027 12:01:46 sophie efface C:\Compta\devis.csv
++01/11/2027 12:01:50 marie lit C:\Compta\clients.csv
++01/11/2027 12:01:50 marie ecrit C:\Compta\devis.csv
++01/11/2027 12:01:50 sophie efface C:\Compta\devis.csv
  ```
  
  Voilà la réponse que le patron attendait : une heure, un nom, un verbe, un fichier. Le petit dictionnaire `$sens` traduit le **masque d'accès**, un code qui résume ce qui a été fait. Trois valeurs suffisent au quotidien :
@@ -70479,7 +70531,7 @@ index d9c02447e..4f6519e49 100644
  C'est une alarme, pas une preuve. Le défaut n° 9 est fermé, et le n° 10 vient de vous montrer pourquoi il figurait dans la liste. Au prochain chapitre, les journaux déménagent.
  
 diff --git a/tutoriels/securiser-windows-server-de-zero-a-heros/rendu/25-les-journaux-qui-partent.md b/tutoriels/securiser-windows-server-de-zero-a-heros/rendu/25-les-journaux-qui-partent.md
-index 945af4d32..d0942ab00 100644
+index 945af4d32..5f3853398 100644
 --- a/tutoriels/securiser-windows-server-de-zero-a-heros/rendu/25-les-journaux-qui-partent.md
 +++ b/tutoriels/securiser-windows-server-de-zero-a-heros/rendu/25-les-journaux-qui-partent.md
 @@ -208,11 +208,11 @@ Et de l'autre côté :
@@ -70492,9 +70544,9 @@ index 945af4d32..d0942ab00 100644
 -2027-01-11T12:01:43+00:00 SRV-ARPEGE 1253 1102 The audit log was cleared. Subject: Security ID: S-1-5-21-36238
 -2027-01-11T12:01:43+00:00 SRV-ARPEGE 1254 4688 A new process has been created. Creator Subject: Security ID: S
 -2027-01-11T12:01:43+00:00 SRV-ARPEGE 1255 4688 A new process has been created. Creator Subject: Security ID: S
-+2027-01-11T12:01:46+00:00 SRV-ARPEGE 1253 1102 The audit log was cleared. Subject: Security ID: S-1-5-21-36238
-+2027-01-11T12:01:46+00:00 SRV-ARPEGE 1254 4688 A new process has been created. Creator Subject: Security ID: S
-+2027-01-11T12:01:46+00:00 SRV-ARPEGE 1255 4688 A new process has been created. Creator Subject: Security ID: S
++2027-01-11T12:01:50+00:00 SRV-ARPEGE 1253 1102 The audit log was cleared. Subject: Security ID: S-1-5-21-36238
++2027-01-11T12:01:50+00:00 SRV-ARPEGE 1254 4688 A new process has been created. Creator Subject: Security ID: S
++2027-01-11T12:01:50+00:00 SRV-ARPEGE 1255 4688 A new process has been created. Creator Subject: Security ID: S
  root@srv-sauvegarde:~# grep -c ' 4625 ' /var/log/distants/192.168.20.10.log
  5
  ```
@@ -70504,8 +70556,8 @@ index 945af4d32..d0942ab00 100644
  root@srv-sauvegarde:~# grep -E ' (4720|4726) ' /var/log/distants/192.168.20.10.log | cut -c 1-95
 -2027-01-11T12:03:44+00:00 SRV-ARPEGE 1267 4720 A user account was created. Subject: Security ID
 -2027-01-11T12:03:44+00:00 SRV-ARPEGE 1268 4726 A user account was deleted. Subject: Security ID
-+2027-01-11T12:03:46+00:00 SRV-ARPEGE 1267 4720 A user account was created. Subject: Security ID
-+2027-01-11T12:03:46+00:00 SRV-ARPEGE 1268 4726 A user account was deleted. Subject: Security ID
++2027-01-11T12:03:50+00:00 SRV-ARPEGE 1267 4720 A user account was created. Subject: Security ID
++2027-01-11T12:03:50+00:00 SRV-ARPEGE 1268 4726 A user account was deleted. Subject: Security ID
  ```
  
  Le compte `essai`, créé **pendant** la panne, est bien arrivé. Le script a rattrapé son retard tout seul.
@@ -70518,11 +70570,11 @@ index 945af4d32..d0942ab00 100644
 -2027-01-11T12:08:44+00:00 SRV-ARPEGE 1274 4720 A user account was created. Subject: Security ID
 -2027-01-11T12:08:44+00:00 SRV-ARPEGE 1275 4732 A member was added to a security-enabled local g
 -2027-01-11T12:10:44+00:00 SRV-ARPEGE 1280 1102 The audit log was cleared. Subject: Security ID:
-+2027-01-11T12:03:46+00:00 SRV-ARPEGE 1267 4720 A user account was created. Subject: Security ID
-+2027-01-11T12:03:46+00:00 SRV-ARPEGE 1268 4726 A user account was deleted. Subject: Security ID
-+2027-01-11T12:08:46+00:00 SRV-ARPEGE 1274 4720 A user account was created. Subject: Security ID
-+2027-01-11T12:08:46+00:00 SRV-ARPEGE 1275 4732 A member was added to a security-enabled local g
-+2027-01-11T12:10:46+00:00 SRV-ARPEGE 1280 1102 The audit log was cleared. Subject: Security ID:
++2027-01-11T12:03:50+00:00 SRV-ARPEGE 1267 4720 A user account was created. Subject: Security ID
++2027-01-11T12:03:50+00:00 SRV-ARPEGE 1268 4726 A user account was deleted. Subject: Security ID
++2027-01-11T12:08:50+00:00 SRV-ARPEGE 1274 4720 A user account was created. Subject: Security ID
++2027-01-11T12:08:50+00:00 SRV-ARPEGE 1275 4732 A member was added to a security-enabled local g
++2027-01-11T12:10:50+00:00 SRV-ARPEGE 1280 1102 The audit log was cleared. Subject: Security ID:
  root@srv-sauvegarde:~# grep -c fantome /var/log/distants/192.168.20.10.log
  1
  ```
@@ -70531,7 +70583,7 @@ index 945af4d32..d0942ab00 100644
  >> '@ | Add-Content C:\Administration\controle.ps1
  PS C:\Users\julien> pwsh -File C:\Administration\controle.ps1
 -Controle du 01/11/2027 12:12:44
-+Controle du 01/11/2027 12:12:46
++Controle du 01/11/2027 12:12:50
  Dernier correctif     : KB5073457
  Protection active     : True
  Age des signatures    : 0 jour(s)
@@ -70545,7 +70597,7 @@ index 945af4d32..d0942ab00 100644
  Et pour l'œil humain, voici la ronde que nous ferons désormais :
  
 diff --git a/tutoriels/securiser-windows-server-de-zero-a-heros/rendu/26-tp-la-nuit-du-placard.md b/tutoriels/securiser-windows-server-de-zero-a-heros/rendu/26-tp-la-nuit-du-placard.md
-index ffde3df89..f64535b38 100644
+index ffde3df89..522ae50ec 100644
 --- a/tutoriels/securiser-windows-server-de-zero-a-heros/rendu/26-tp-la-nuit-du-placard.md
 +++ b/tutoriels/securiser-windows-server-de-zero-a-heros/rendu/26-tp-la-nuit-du-placard.md
 @@ -1,6 +1,6 @@
@@ -70561,7 +70613,7 @@ index ffde3df89..f64535b38 100644
  ```powershell
  PS C:\Users\adm-tech> pwsh -File C:\Administration\controle.ps1
 -Controle du 01/12/2027 07:18:45
-+Controle du 01/12/2027 07:18:48
++Controle du 01/12/2027 07:18:52
  Dernier correctif     : KB5073457
  Protection active     : True
  Age des signatures    : 0 jour(s)
@@ -70570,7 +70622,7 @@ index ffde3df89..f64535b38 100644
  ```powershell
  PS C:\Users\adm-tech> Get-WinEvent -FilterHashtable @{LogName='Security';Id=1102} -MaxEvents 1 | ForEach-Object { "$($_.TimeCreated) $($_.Properties[1].Value)" }
 -01/12/2027 00:18:45 adm-tech
-+01/12/2027 00:18:47 adm-tech
++01/12/2027 00:18:51 adm-tech
  PS C:\Users\adm-tech> Get-WinEvent -FilterHashtable @{LogName='Security';Id=4663,4720,4732,4698} -ErrorAction SilentlyContinue | Measure-Object | Format-List Count
  Count : 0
  ```
@@ -70579,7 +70631,7 @@ index ffde3df89..f64535b38 100644
  ```console
  root@srv-sauvegarde:~# grep ' 1102 ' /var/log/distants/192.168.20.10.log | tail -n 1 | sed -E 's/Subject.*(Account Name: [^ ]+).*/\1/'
 -2027-01-12T00:18:45+00:00 SRV-ARPEGE 2030 1102 The audit log was cleared. Account Name: adm-tech
-+2027-01-12T00:18:47+00:00 SRV-ARPEGE 2030 1102 The audit log was cleared. Account Name: adm-tech
++2027-01-12T00:18:51+00:00 SRV-ARPEGE 2030 1102 The audit log was cleared. Account Name: adm-tech
  ```
  
  La même information, au même instant, mais dans un fichier que l'intrus n'a pas pu toucher. Voilà notre borne de fin. Tout ce qui nous intéresse se trouve juste **avant**.
@@ -70588,11 +70640,11 @@ index ffde3df89..f64535b38 100644
  ```console
  root@srv-sauvegarde:~# grep 'Compta.clients.csv' /var/log/distants/192.168.20.10.log | grep -E 'ReadData|DELETE' | tail -n 2 | grep -oE '^[^ ]+|Account Name: [^ ]+|Accesses: [A-Za-z]+'
 -2027-01-12T00:12:45+00:00
-+2027-01-12T00:12:47+00:00
++2027-01-12T00:12:51+00:00
  Account Name: sophie
  Accesses: ReadData
 -2027-01-12T00:12:45+00:00
-+2027-01-12T00:12:47+00:00
++2027-01-12T00:12:51+00:00
  Account Name: sophie
  Accesses: DELETE
  ```
@@ -70604,10 +70656,10 @@ index ffde3df89..f64535b38 100644
 -2027-01-12T00:12:45+00:00 4625 adm-tech 192.168.10.20
 -2027-01-12T00:12:45+00:00 4625 adm-tech 192.168.10.20
 -2027-01-12T00:12:45+00:00 4624 sophie 192.168.10.20
-+2027-01-12T00:12:47+00:00 4625 adm-tech 192.168.10.20
-+2027-01-12T00:12:47+00:00 4625 adm-tech 192.168.10.20
-+2027-01-12T00:12:47+00:00 4625 adm-tech 192.168.10.20
-+2027-01-12T00:12:47+00:00 4624 sophie 192.168.10.20
++2027-01-12T00:12:51+00:00 4625 adm-tech 192.168.10.20
++2027-01-12T00:12:51+00:00 4625 adm-tech 192.168.10.20
++2027-01-12T00:12:51+00:00 4625 adm-tech 192.168.10.20
++2027-01-12T00:12:51+00:00 4624 sophie 192.168.10.20
  ```
  
  Trois échecs sur `adm-tech`, puis une réussite avec `sophie`, le tout depuis **192.168.10.20** : `PC-COMPTA`, le poste que partagent Marie et Sophie. Regardez l'heure : le cabinet était fermé depuis longtemps.
@@ -70617,8 +70669,8 @@ index ffde3df89..f64535b38 100644
  root@srv-sauvegarde:~# grep -E ' (4720|4732) ' /var/log/distants/192.168.20.10.log | grep adm-tech | sed -E 's/^([^ ]+) .* (4720|4732) ([^.]+)\. Subject: Security ID: [^ ]+ Account Name: ([^ ]+) .*(New Account|Group): .*(Account|Group) Name: ([^ ]+) (Account|Group) Domain.*/\1 \2 \5: \7 (\4)/'
 -2027-01-12T00:16:45+00:00 4720 New Account: support (adm-tech)
 -2027-01-12T00:16:45+00:00 4732 Group: Administrators (adm-tech)
-+2027-01-12T00:16:47+00:00 4720 New Account: support (adm-tech)
-+2027-01-12T00:16:47+00:00 4732 Group: Administrators (adm-tech)
++2027-01-12T00:16:51+00:00 4720 New Account: support (adm-tech)
++2027-01-12T00:16:51+00:00 4732 Group: Administrators (adm-tech)
  ```
  
  `support`, créé puis ajouté aux administrateurs en quelques secondes, par **adm-tech**. C'est écrit dans *Subject*, celui qui demande.
@@ -70629,9 +70681,9 @@ index ffde3df89..f64535b38 100644
 -2027-01-12T00:12:45+00:00 SRV-ARPEGE 2006 4625
 -2027-01-12T00:12:45+00:00 SRV-ARPEGE 2007 4625
 -2027-01-12T00:12:45+00:00 SRV-ARPEGE 2008 4625
-+2027-01-12T00:12:47+00:00 SRV-ARPEGE 2006 4625
-+2027-01-12T00:12:47+00:00 SRV-ARPEGE 2007 4625
-+2027-01-12T00:12:47+00:00 SRV-ARPEGE 2008 4625
++2027-01-12T00:12:51+00:00 SRV-ARPEGE 2006 4625
++2027-01-12T00:12:51+00:00 SRV-ARPEGE 2007 4625
++2027-01-12T00:12:51+00:00 SRV-ARPEGE 2008 4625
  ```
  
  Trois échecs, trois **4625**, et ensuite **rien**. Pas un seul 4624. Or `adm-tech` agit quatre minutes plus tard. La seule explication : une session était déjà ouverte, celle que le technicien n'avait pas fermée l'après-midi. L'intrus n'a pas forcé la porte, il a trouvé la chaise encore tiède.
@@ -70644,11 +70696,11 @@ index ffde3df89..f64535b38 100644
 -2027-01-12T00:16:45+00:00 pwsh.exe
 -2027-01-12T00:16:45+00:00 "C:\Windows\System32\net.exe" user support Je-reviendrai-souvent-1 /add
 -2027-01-12T00:16:45+00:00 "C:\Windows\System32\net.exe" localgroup Administrators support /add
-+2027-01-11T17:12:47+00:00 pwsh.exe
-+2027-01-12T00:16:47+00:00 pwsh.exe
-+2027-01-12T00:16:47+00:00 pwsh.exe
-+2027-01-12T00:16:47+00:00 "C:\Windows\System32\net.exe" user support Je-reviendrai-souvent-1 /add
-+2027-01-12T00:16:47+00:00 "C:\Windows\System32\net.exe" localgroup Administrators support /add
++2027-01-11T17:12:50+00:00 pwsh.exe
++2027-01-12T00:16:51+00:00 pwsh.exe
++2027-01-12T00:16:51+00:00 pwsh.exe
++2027-01-12T00:16:51+00:00 "C:\Windows\System32\net.exe" user support Je-reviendrai-souvent-1 /add
++2027-01-12T00:16:51+00:00 "C:\Windows\System32\net.exe" localgroup Administrators support /add
  ```
  
  La ligne de commande vaut toutes les explications : une console élevée, la création du compte, puis ses pouvoirs. Dans le placard, l'UAC n'a rien arrêté : devant l'écran d'un administrateur, il suffit de répondre « oui ». On y lit même le mot de passe choisi pour `support`. L'inconvénient du chapitre 24 est devenu un avantage, et c'est exactement pour cela que ce fichier est illisible aux curieux.
@@ -70657,7 +70709,7 @@ index ffde3df89..f64535b38 100644
  ```console
  root@srv-sauvegarde:~# grep ' 4698 ' /var/log/distants/192.168.20.10.log | tail -n 1 | grep -oE '^[^ ]+|Account Name: [^ ]+|Task Name: [^ ]+|<Command>.*</Arguments>'
 -2027-01-12T00:16:45+00:00
-+2027-01-12T00:16:47+00:00
++2027-01-12T00:16:51+00:00
  Account Name: adm-tech
  Task Name: \MajImprimante
  <Command>pwsh.exe</Command> <Arguments>-Command net user support /active:yes</Arguments>
@@ -70667,8 +70719,8 @@ index ffde3df89..f64535b38 100644
  root@srv-sauvegarde:~# sha256sum /var/log/distants/192.168.20.10.log /root/enquete.log
 -9dabf1ec8e665e099b9c216c1ef3b8d6d3981cd5601600ea5cca918142e73ac4  /var/log/distants/192.168.20.10.log
 -9dabf1ec8e665e099b9c216c1ef3b8d6d3981cd5601600ea5cca918142e73ac4  /root/enquete.log
-+7430154ee85ab889a1dca9e0352a551fc664c643ba5e2b025e81f70c126112af  /var/log/distants/192.168.20.10.log
-+7430154ee85ab889a1dca9e0352a551fc664c643ba5e2b025e81f70c126112af  /root/enquete.log
++c90868706f80aec82550a94a1b14fad4f319823827bdd324a2b54febcc89e86a  /var/log/distants/192.168.20.10.log
++c90868706f80aec82550a94a1b14fad4f319823827bdd324a2b54febcc89e86a  /root/enquete.log
  ```
  
  Une copie en lecture seule, et son **empreinte**. Si quelqu'un met le fichier en doute, il suffira de la recalculer : un seul caractère changé donnerait un résultat complètement différent. Notez-la sur le rapport, à la main s'il le faut.
@@ -70682,7 +70734,7 @@ index ffde3df89..f64535b38 100644
  Et le fichier des clients ? Nous n'en avons aucune sauvegarde. Par chance, l'intrus a oublié sa copie sur le poste de la comptabilité. Marie la remet à sa place :
  
 diff --git a/tutoriels/securiser-windows-server-de-zero-a-heros/rendu/27-un-domaine-pour-le-cabinet.md b/tutoriels/securiser-windows-server-de-zero-a-heros/rendu/27-un-domaine-pour-le-cabinet.md
-index a0ee6b06b..98a3675ef 100644
+index a0ee6b06b..4f54bb1ba 100644
 --- a/tutoriels/securiser-windows-server-de-zero-a-heros/rendu/27-un-domaine-pour-le-cabinet.md
 +++ b/tutoriels/securiser-windows-server-de-zero-a-heros/rendu/27-un-domaine-pour-le-cabinet.md
 @@ -8,7 +8,7 @@ Laboratoire de départ : `labs/26-fin-de-la-partie-6.json`.
@@ -70694,7 +70746,7 @@ index a0ee6b06b..98a3675ef 100644
  
  Avec trois machines, on en rit. Avec trente, on démissionne.
  
-@@ -114,7 +114,7 @@ R-ARPEGE(config-ext-nacl)#exit
+@@ -114,10 +114,11 @@ R-ARPEGE(config-ext-nacl)#exit
  R-ARPEGE(config)#ip access-list extended DEPUIS-SERVEURS
  R-ARPEGE(config-ext-nacl)#35 permit ip host 192.168.20.30 192.168.10.0 0.0.0.255
  R-ARPEGE(config-ext-nacl)#end
@@ -70703,7 +70755,22 @@ index a0ee6b06b..98a3675ef 100644
  R-ARPEGE#write memory
  Building configuration...
  [OK]
-@@ -351,6 +351,7 @@ Quatorze ports, et un pare-feu qui laisse tout entrer. Une partie de ces ports e
++*Jan 12 07:19:46.945: %SEC-6-IPACCESSLOGP: list DEPUIS-SERVEURS denied udp 192.168.20.10(5353) -> 224.0.0.251(5353), 1 packet
+ R-ARPEGE#show access-lists | include 192.168.20.30
+     80 permit ip 192.168.10.0 0.0.0.255 host 192.168.20.30
+     35 permit ip host 192.168.20.30 192.168.10.0 0.0.0.255
+@@ -315,8 +316,8 @@ Entrer dans un domaine n'est pas anodin. Regardez les administrateurs du poste d
+ PS C:\Users\Administrator> Get-LocalGroupMember Administrators
+ ObjectClass Name                    PrincipalSource SID
+ ----------- ----                    --------------- ---
+-User        PC-COMPTA\Administrator Local           S-1-5-21-3623811015-3361044348-30300820-500
+-Group       ARPEGE\Domain Admins    ActiveDirectory S-1-5-21-1411912960-1429560419-4068575458-512
++User        PC-COMPTA\Administrator Local           BinaryLength=28; AccountDomainSid=BinaryLength=24; Value=S-1-5-21-3623811015-3361044348-30300820; Value=S-1-5-21-3623811015-3361044348-30300820-500
++Group       ARPEGE\Domain Admins    ActiveDirectory BinaryLength=28; AccountDomainSid=BinaryLength=24; Value=S-1-5-21-1411912960-1429560419-4068575458; Value=S-1-5-21-1411912960-1429560419-4068575458-512
+ ```
+ 
+ Un nouveau membre est apparu : `ARPEGE\Domain Admins`. Quiconque est dans ce groupe est administrateur de **toutes** les machines du domaine. C'est pratique : un seul compte pour tout administrer. C'est dangereux pour exactement la même raison.
+@@ -351,6 +352,7 @@ Quatorze ports, et un pare-feu qui laisse tout entrer. Une partie de ces ports e
  | 445 | SMB : les stratégies s'y téléchargent | toutes |
  | 464 | changement de mot de passe | toutes |
  | 3268, 3269 | catalogue global, l'annuaire de la forêt | toutes |
@@ -70711,7 +70778,7 @@ index a0ee6b06b..98a3675ef 100644
  | 593 | RPC à travers HTTP, un héritage | personne au cabinet |
  | 9389 | le service qui répond aux commandes `Get-ADUser`, `New-ADUser`… lancées à distance | personne : nous les tapons sur le contrôleur lui-même |
  | 22, 5985 | SSH et WinRM | personne : on administre ce serveur devant sa console |
-@@ -392,13 +393,13 @@ Oui, et il trouve `srv-arpege.arpege.lan` : en entrant dans le domaine, notre se
+@@ -392,13 +394,13 @@ Oui, et il trouve `srv-arpege.arpege.lan` : en entrant dans le domaine, notre se
  
  ```console
  user@pc-pirate:~$ nmap -Pn 192.168.20.30
@@ -70728,7 +70795,7 @@ index a0ee6b06b..98a3675ef 100644
  
  Mille ports, mille silences. La clé de toutes les portes est bien gardée.
 diff --git a/tutoriels/securiser-windows-server-de-zero-a-heros/rendu/28-un-compte-pour-chacun.md b/tutoriels/securiser-windows-server-de-zero-a-heros/rendu/28-un-compte-pour-chacun.md
-index d8a907df4..0184e0b85 100644
+index d8a907df4..4aa5a01c7 100644
 --- a/tutoriels/securiser-windows-server-de-zero-a-heros/rendu/28-un-compte-pour-chacun.md
 +++ b/tutoriels/securiser-windows-server-de-zero-a-heros/rendu/28-un-compte-pour-chacun.md
 @@ -77,7 +77,7 @@ Compta *         ARPEGE\GG-Comptabilite Allow             Change
@@ -70747,9 +70814,9 @@ index d8a907df4..0184e0b85 100644
 -        Start Time: Tue, 12 Jan 2027 07:20:05 GMT
 -        End Time:   Tue, 12 Jan 2027 17:20:05 GMT
 -        Renew Time: Tue, 19 Jan 2027 07:20:05 GMT
-+        Start Time: Tue, 12 Jan 2027 07:19:56 GMT
-+        End Time:   Tue, 12 Jan 2027 17:19:56 GMT
-+        Renew Time: Tue, 19 Jan 2027 07:19:56 GMT
++        Start Time: Tue, 12 Jan 2027 07:19:54 GMT
++        End Time:   Tue, 12 Jan 2027 17:19:54 GMT
++        Renew Time: Tue, 19 Jan 2027 07:19:54 GMT
          Session Key Type: AES-256-CTS-HMAC-SHA1-96
  
  #1>     Client: marie @ ARPEGE.LAN
@@ -70759,14 +70826,14 @@ index d8a907df4..0184e0b85 100644
 -        Start Time: Tue, 12 Jan 2027 07:20:05 GMT
 -        End Time:   Tue, 12 Jan 2027 17:20:05 GMT
 -        Renew Time: Tue, 19 Jan 2027 07:20:05 GMT
-+        Start Time: Tue, 12 Jan 2027 07:19:56 GMT
-+        End Time:   Tue, 12 Jan 2027 17:19:56 GMT
-+        Renew Time: Tue, 19 Jan 2027 07:19:56 GMT
++        Start Time: Tue, 12 Jan 2027 07:19:54 GMT
++        End Time:   Tue, 12 Jan 2027 17:19:54 GMT
++        Renew Time: Tue, 19 Jan 2027 07:19:54 GMT
          Session Key Type: AES-256-CTS-HMAC-SHA1-96
  PS C:\Users\marie> exit
  ```
 diff --git a/tutoriels/securiser-windows-server-de-zero-a-heros/rendu/29-des-reglages-pour-tous.md b/tutoriels/securiser-windows-server-de-zero-a-heros/rendu/29-des-reglages-pour-tous.md
-index b77464de1..b87bf6e48 100644
+index b77464de1..7444dc4f0 100644
 --- a/tutoriels/securiser-windows-server-de-zero-a-heros/rendu/29-des-reglages-pour-tous.md
 +++ b/tutoriels/securiser-windows-server-de-zero-a-heros/rendu/29-des-reglages-pour-tous.md
 @@ -29,8 +29,8 @@ Cette règle s'appelle une **stratégie de groupe**, en anglais *Group Policy Ob
@@ -70775,7 +70842,7 @@ index b77464de1..b87bf6e48 100644
  -----------                       ---------          ----------------
 -Default Domain Policy             AllSettingsEnabled 1/12/2027 7:20:05 AM
 -Default Domain Controllers Policy AllSettingsEnabled 1/12/2027 7:19:56 AM
-+Default Domain Policy             AllSettingsEnabled 1/12/2027 7:19:56 AM
++Default Domain Policy             AllSettingsEnabled 1/12/2027 7:19:54 AM
 +Default Domain Controllers Policy AllSettingsEnabled 1/12/2027 7:19:46 AM
  ```
  
@@ -70790,8 +70857,8 @@ index b77464de1..b87bf6e48 100644
  Description      : Reglages communs a tous les postes
 -CreationTime     : 1/12/2027 7:20:05 AM
 -ModificationTime : 1/12/2027 7:20:05 AM
-+CreationTime     : 1/12/2027 7:19:56 AM
-+ModificationTime : 1/12/2027 7:19:56 AM
++CreationTime     : 1/12/2027 7:19:54 AM
++ModificationTime : 1/12/2027 7:19:54 AM
  UserVersion      : AD Version: 0, SysVol Version: 0
  ComputerVersion  : AD Version: 0, SysVol Version: 0
  WmiFilter        :
@@ -70800,11 +70867,34 @@ index b77464de1..b87bf6e48 100644
  ------------------
      CN=PC-COMPTA,OU=Postes,OU=Cabinet,DC=arpege,DC=lan
 -    Last time Group Policy was applied: 1/12/2027 at 7:20:05 AM
-+    Last time Group Policy was applied: 1/12/2027 at 7:19:56 AM
++    Last time Group Policy was applied: 1/12/2027 at 7:19:54 AM
      Group Policy was applied from:      SRV-DOMAINE.arpege.lan
      Group Policy slow link threshold:   500 kbps
      Domain Name:                        ARPEGE
-@@ -128,7 +128,7 @@ Oui : nous avons écrit une loi, mais nous n'avons pas dit **à qui** elle s'app
+@@ -120,6 +120,22 @@ COMPUTER SETTINGS
+     Applied Group Policy Objects
+     -----------------------------
+         Default Domain Policy
++
++    The following GPOs were not applied because they were filtered out
++    -------------------------------------------------------------------
++        Local Group Policy
++            Filtering:  Not Applied (Empty)
++
++    The computer is a part of the following security groups
++    -------------------------------------------------------
++        Domain Computers
++        Everyone
++        BUILTIN\Administrators
++        BUILTIN\Users
++        NT AUTHORITY\NETWORK
++        NT AUTHORITY\Authenticated Users
++        This Organization
++        System Mandatory Level
+ ```
+ 
+ Le rapport dit d'abord de qui il parle : la fiche du poste dans l'annuaire (`CN=PC-COMPTA`…), le contrôleur qui a répondu, et si la liaison est trop lente (`slow link`) pour tout télécharger. Puis vient la liste qui nous intéresse. Seulement `Default Domain Policy` : la nôtre a été ignorée. Avons-nous raté quelque chose ?
+@@ -128,7 +144,7 @@ Oui : nous avons écrit une loi, mais nous n'avons pas dit **à qui** elle s'app
  
  ```powershell
  PS C:\Users\Administrator> New-GPLink 'Postes - protections' -Target 'OU=Postes,OU=Cabinet,DC=arpege,DC=lan'
@@ -70813,17 +70903,40 @@ index b77464de1..b87bf6e48 100644
  DisplayName : Postes - protections
  Enabled     : True
  Enforced    : False
-@@ -165,7 +165,7 @@ Connected over a slow link?: No
+@@ -165,7 +181,7 @@ Connected over a slow link?: No
  COMPUTER SETTINGS
  ------------------
      CN=PC-COMPTA,OU=Postes,OU=Cabinet,DC=arpege,DC=lan
 -    Last time Group Policy was applied: 1/12/2027 at 7:20:05 AM
-+    Last time Group Policy was applied: 1/12/2027 at 7:19:56 AM
++    Last time Group Policy was applied: 1/12/2027 at 7:19:54 AM
      Group Policy was applied from:      SRV-DOMAINE.arpege.lan
      Group Policy slow link threshold:   500 kbps
      Domain Name:                        ARPEGE
+@@ -175,6 +191,22 @@ COMPUTER SETTINGS
+     -----------------------------
+         Postes - protections
+         Default Domain Policy
++
++    The following GPOs were not applied because they were filtered out
++    -------------------------------------------------------------------
++        Local Group Policy
++            Filtering:  Not Applied (Empty)
++
++    The computer is a part of the following security groups
++    -------------------------------------------------------
++        Domain Computers
++        Everyone
++        BUILTIN\Administrators
++        BUILTIN\Users
++        NT AUTHORITY\NETWORK
++        NT AUTHORITY\Authenticated Users
++        This Organization
++        System Mandatory Level
+ PS C:\Users\Administrator> Get-ItemProperty 'HKLM:\SOFTWARE\Policies\Microsoft\Windows NT\DNSClient' | Format-List Enable*
+ EnableMulticast : 0
+ EnableMDNS      : 0
 diff --git a/tutoriels/securiser-windows-server-de-zero-a-heros/rendu/30-laps.md b/tutoriels/securiser-windows-server-de-zero-a-heros/rendu/30-laps.md
-index af5c2c3e7..bd1de8f4d 100644
+index af5c2c3e7..6633ef2bd 100644
 --- a/tutoriels/securiser-windows-server-de-zero-a-heros/rendu/30-laps.md
 +++ b/tutoriels/securiser-windows-server-de-zero-a-heros/rendu/30-laps.md
 @@ -1,6 +1,6 @@
@@ -70834,6 +70947,31 @@ index af5c2c3e7..bd1de8f4d 100644
  
  Voyons ce que cela permet.
  
+@@ -55,15 +55,15 @@ La fiche d'un ordinateur n'a pas de case « mot de passe LAPS ». Il faut en ajo
+ PS C:\Users\Administrator> Get-Command -Module LAPS
+ CommandType     Name                                               Version    Source
+ -----------     ----                                               -------    ------
+-Cmdlet          Find-LapsADExtendedRights                          5.1.0      LAPS
+-Cmdlet          Get-LapsADPassword                                 5.1.0      LAPS
+-Cmdlet          Invoke-LapsPolicyProcessing                        5.1.0      LAPS
+-Cmdlet          Reset-LapsPassword                                 5.1.0      LAPS
+-Cmdlet          Set-LapsADComputerSelfPermission                   5.1.0      LAPS
+-Cmdlet          Set-LapsADPasswordExpirationTime                   5.1.0      LAPS
+-Cmdlet          Set-LapsADReadPasswordPermission                   5.1.0      LAPS
+-Cmdlet          Set-LapsADResetPasswordPermission                  5.1.0      LAPS
+-Cmdlet          Update-LapsADSchema                                5.1.0      LAPS
++Cmdlet          Find-LapsADExtendedRights                                     LAPS
++Cmdlet          Get-LapsADPassword                                            LAPS
++Cmdlet          Invoke-LapsPolicyProcessing                                   LAPS
++Cmdlet          Reset-LapsPassword                                            LAPS
++Cmdlet          Set-LapsADComputerSelfPermission                              LAPS
++Cmdlet          Set-LapsADPasswordExpirationTime                              LAPS
++Cmdlet          Set-LapsADReadPasswordPermission                              LAPS
++Cmdlet          Set-LapsADResetPasswordPermission                             LAPS
++Cmdlet          Update-LapsADSchema                                           LAPS
+ PS C:\Users\Administrator> Update-LapsADSchema -Confirm:$false -Verbose
+ VERBOSE: The 'ms-LAPS-PasswordExpirationTime' schema attribute needs to be added to the AD schema.
+ VERBOSE: The 'ms-LAPS-Password' schema attribute needs to be added to the AD schema.
 @@ -203,9 +203,9 @@ PS C:\Users\depannage> Get-LapsADPassword PC-COMPTA -AsPlainText
  ComputerName        : PC-COMPTA
  DistinguishedName   : CN=PC-COMPTA,OU=Postes,OU=Cabinet,DC=arpege,DC=lan
@@ -70841,9 +70979,9 @@ index af5c2c3e7..bd1de8f4d 100644
 -Password            : u/qvRtFAxErcbkUi00tO
 -PasswordUpdateTime  : 1/12/2027 7:20:05 AM
 -ExpirationTimestamp : 2/11/2027 7:20:05 AM
-+Password            : yV.GeBXwOoZweT-4qA(+
-+PasswordUpdateTime  : 1/12/2027 7:19:56 AM
-+ExpirationTimestamp : 2/11/2027 7:19:56 AM
++Password            : {;lFvBDhvGpItX)qJA4x
++PasswordUpdateTime  : 1/12/2027 7:19:54 AM
++ExpirationTimestamp : 2/11/2027 7:19:54 AM
  Source              : EncryptedPassword
  DecryptionStatus    : Success
  AuthorizedDecryptor : ARPEGE\GG-Support
@@ -70856,11 +70994,11 @@ index af5c2c3e7..bd1de8f4d 100644
 -10018 1/12/2027 7:20:05 AM
 -10021 1/12/2027 7:20:05 AM
 -10003 1/12/2027 7:20:05 AM
-+10004 1/12/2027 7:19:56 AM
-+10020 1/12/2027 7:19:56 AM
-+10018 1/12/2027 7:19:56 AM
-+10021 1/12/2027 7:19:56 AM
-+10003 1/12/2027 7:19:56 AM
++10004 1/12/2027 7:19:54 AM
++10020 1/12/2027 7:19:54 AM
++10018 1/12/2027 7:19:54 AM
++10021 1/12/2027 7:19:54 AM
++10003 1/12/2027 7:19:54 AM
  ```
  
  Nouveau mot de passe, trente jours devant lui. Le papier du dépanneur ne vaut plus rien.
@@ -70870,13 +71008,13 @@ index af5c2c3e7..bd1de8f4d 100644
  ------------ ------------------   -------------------
 -PC-COMPTA    1/12/2027 7:20:05 AM 2/11/2027 7:20:05 AM
 -PC-ADMIN     1/12/2027 7:20:05 AM 2/11/2027 7:20:05 AM
-+PC-COMPTA    1/12/2027 7:19:56 AM 2/11/2027 7:19:56 AM
-+PC-ADMIN     1/12/2027 7:19:56 AM 2/11/2027 7:19:56 AM
++PC-COMPTA    1/12/2027 7:19:54 AM 2/11/2027 7:19:54 AM
++PC-ADMIN     1/12/2027 7:19:54 AM 2/11/2027 7:19:54 AM
  ```
  
  Une ligne sans date, dans un tel tableau, serait un poste que LAPS n'a jamais visité, donc un poste qui ouvre peut-être encore avec `Arpege2020`.
 diff --git a/tutoriels/securiser-windows-server-de-zero-a-heros/rendu/31-tp-la-remplacante-pressee.md b/tutoriels/securiser-windows-server-de-zero-a-heros/rendu/31-tp-la-remplacante-pressee.md
-index d6fbef92a..2b4730872 100644
+index d6fbef92a..23d44ae89 100644
 --- a/tutoriels/securiser-windows-server-de-zero-a-heros/rendu/31-tp-la-remplacante-pressee.md
 +++ b/tutoriels/securiser-windows-server-de-zero-a-heros/rendu/31-tp-la-remplacante-pressee.md
 @@ -83,7 +83,7 @@ PS C:\Users\Administrator> Get-ADUser assistance -Properties whenCreated | Forma
@@ -70884,7 +71022,7 @@ index d6fbef92a..2b4730872 100644
  Enabled           : True
  DistinguishedName : CN=assistance,OU=Personnel,OU=Cabinet,DC=arpege,DC=lan
 -whenCreated       : 1/12/2027 7:20:05 AM
-+whenCreated       : 1/12/2027 7:19:56 AM
++whenCreated       : 1/12/2027 7:19:54 AM
  ```
  
  Paul cumule : tout-puissant, et avec un mot de passe qui n'expirera jamais. Quant à `assistance`, elle est rangée parmi le personnel, elle est active, et sa date de création tombe pendant votre absence. Un compte au nom vague, créé pour un prestataire dont personne n'a noté le nom : `stagiaire` a fait des petits.
@@ -70893,20 +71031,66 @@ index d6fbef92a..2b4730872 100644
  ------------------
      CN=PC-COMPTA,OU=Postes,OU=Cabinet,DC=arpege,DC=lan
 -    Last time Group Policy was applied: 1/12/2027 at 7:20:05 AM
-+    Last time Group Policy was applied: 1/12/2027 at 7:19:56 AM
++    Last time Group Policy was applied: 1/12/2027 at 7:19:54 AM
      Group Policy was applied from:      SRV-DOMAINE.arpege.lan
      Group Policy slow link threshold:   500 kbps
      Domain Name:                        ARPEGE
-@@ -208,7 +208,7 @@ Connected over a slow link?: No
+@@ -118,6 +118,22 @@ COMPUTER SETTINGS
+     -----------------------------
+         Postes - LAPS
+         Default Domain Policy
++
++    The following GPOs were not applied because they were filtered out
++    -------------------------------------------------------------------
++        Local Group Policy
++            Filtering:  Not Applied (Empty)
++
++    The computer is a part of the following security groups
++    -------------------------------------------------------
++        Domain Computers
++        Everyone
++        BUILTIN\Administrators
++        BUILTIN\Users
++        NT AUTHORITY\NETWORK
++        NT AUTHORITY\Authenticated Users
++        This Organization
++        System Mandatory Level
+ PS C:\Users\Administrator> Get-LocalGroupMember Administrators | Format-Table Name
+ Name
+ ----
+@@ -208,7 +224,7 @@ Connected over a slow link?: No
  COMPUTER SETTINGS
  ------------------
      CN=PC-COMPTA,OU=Postes,OU=Cabinet,DC=arpege,DC=lan
 -    Last time Group Policy was applied: 1/12/2027 at 7:20:05 AM
-+    Last time Group Policy was applied: 1/12/2027 at 7:19:56 AM
++    Last time Group Policy was applied: 1/12/2027 at 7:19:54 AM
      Group Policy was applied from:      SRV-DOMAINE.arpege.lan
      Group Policy slow link threshold:   500 kbps
      Domain Name:                        ARPEGE
-@@ -314,13 +314,13 @@ Et l'adversaire, devant le contrôleur :
+@@ -219,6 +235,22 @@ COMPUTER SETTINGS
+         Postes - protections
+         Postes - LAPS
+         Default Domain Policy
++
++    The following GPOs were not applied because they were filtered out
++    -------------------------------------------------------------------
++        Local Group Policy
++            Filtering:  Not Applied (Empty)
++
++    The computer is a part of the following security groups
++    -------------------------------------------------------
++        Domain Computers
++        Everyone
++        BUILTIN\Administrators
++        BUILTIN\Users
++        NT AUTHORITY\NETWORK
++        NT AUTHORITY\Authenticated Users
++        This Organization
++        System Mandatory Level
+ ```
+ 
+ `Postes - protections` est revenue dans la liste, et les deux ports se sont tus. Une dernière précaution, si vous êtes prudent : le compte `krbtgt`. Quelqu'un qui a été administrateur du domaine a pu en copier le secret et fabriquer ses propres bracelets. Dans une vraie enquête, on renouvelle son mot de passe **deux fois**, puisque l'annuaire accepte encore le précédent.
+@@ -314,13 +346,13 @@ Et l'adversaire, devant le contrôleur :
  
  ```console
  user@pc-pirate:~$ nmap -Pn 192.168.20.30
@@ -70923,7 +71107,7 @@ index d6fbef92a..2b4730872 100644
  
  ### Bilan de la partie
 diff --git a/tutoriels/securiser-windows-server-de-zero-a-heros/rendu/32-le-disque-chiffre.md b/tutoriels/securiser-windows-server-de-zero-a-heros/rendu/32-le-disque-chiffre.md
-index bbca3a8b8..af59275ec 100644
+index bbca3a8b8..d49ad878c 100644
 --- a/tutoriels/securiser-windows-server-de-zero-a-heros/rendu/32-le-disque-chiffre.md
 +++ b/tutoriels/securiser-windows-server-de-zero-a-heros/rendu/32-le-disque-chiffre.md
 @@ -53,7 +53,7 @@ Display Name                                            Name
@@ -70940,7 +71124,7 @@ index bbca3a8b8..af59275ec 100644
      your computer:
  
 -    356730-576829-285296-507969-094787-187605-677743-251053
-+    009086-119713-488543-586927-665720-664609-579414-137093
++    337205-399916-631554-380072-436513-601711-092521-416845
  
      To prevent data loss, save this password immediately. This password helps
      ensure that you can unlock the encrypted volume.
@@ -70958,12 +71142,12 @@ index bbca3a8b8..af59275ec 100644
      your computer:
  
 -    037202-034914-610126-144111-072468-103477-457721-500412
-+    279169-704154-049280-462165-520190-304403-132198-168883
++    509080-062645-450681-432476-515273-270864-576928-670769
  
      To prevent data loss, save this password immediately. This password helps
      ensure that you can unlock the encrypted volume.
 diff --git a/tutoriels/securiser-windows-server-de-zero-a-heros/rendu/33-le-site-en-https.md b/tutoriels/securiser-windows-server-de-zero-a-heros/rendu/33-le-site-en-https.md
-index f60a78f5d..15c33ba10 100644
+index f60a78f5d..6a80f7abf 100644
 --- a/tutoriels/securiser-windows-server-de-zero-a-heros/rendu/33-le-site-en-https.md
 +++ b/tutoriels/securiser-windows-server-de-zero-a-heros/rendu/33-le-site-en-https.md
 @@ -100,7 +100,7 @@ Subject       : CN=srv-arpege.arpege.lan
@@ -70971,7 +71155,7 @@ index f60a78f5d..15c33ba10 100644
  NotBefore     : 1/13/2027 8:40:14 AM
  NotAfter      : 1/13/2028 8:40:14 AM
 -Thumbprint    : F6ED532A087260A5FDB323A25F990EC2F53FBE4A
-+Thumbprint    : 1DD56A1BF35018B1DFB8B3197FB63264F87FB81D
++Thumbprint    : EE1F16657BA765F6EBAFA647CA872C0E2BD3BD52
  HasPrivateKey : True
  ```
  
@@ -70980,7 +71164,7 @@ index f60a78f5d..15c33ba10 100644
  -----------------------------------------
      IP:port                 : 0.0.0.0:443
 -    Certificate Hash        : f6ed532a087260a5fdb323a25f990ec2f53fbe4a
-+    Certificate Hash        : 1dd56a1bf35018b1dfb8b3197fb63264f87fb81d
++    Certificate Hash        : ee1f16657ba765f6ebafa647ca872c0e2bd3bd52
      Application ID          : {4dc3e181-e14b-4a21-b022-59fc669b0914}
  PS C:\Users\Administrator> curl.exe -k -s -o NUL -w "%{http_code}" https://localhost/
  401
@@ -70992,17 +71176,17 @@ index f60a78f5d..15c33ba10 100644
 -pJHSzBV0NIJ8GFBN3Mjvzs+hz1Cql1jc987ytDOie5T3FJK/CPmwX2LdHv1IZ2Ag
 -mMeJg+teQ2wqHEly3sc19T/aNMxBLAAxaICULvUJMVszzCZUBH79sNf7+SEdhOpA
 -5wIDAQABo1EwTzAJBgNVHRMEAjAAMAsGA1UdDwQEAwIFoDATBgNVHSUEDDAKBggr
-+DQEBAQUAA4GNADCBiQKBgQDOM1c2X8Ps8ov0KtUo6ez/aOqGtLMsyXxiffGxtuYW
-+MiRKwKgcNqUi108Yu24B3NVg1DTPfU5hZt/Er8VjISr3E18H2L2k/JAzT6W2KK3o
-+qz226vgWkRWyHEU9fcujEwKVAylfKyQ6fubfcVaZDkD7cs89jkWktbIqGhyjfKlG
-+cwIDAQABo1EwTzAJBgNVHRMEAjAAMAsGA1UdDwQEAwIFoDATBgNVHSUEDDAKBggr
++DQEBAQUAA4GNADCBiQKBgQDxIeURKEq8jA7Mfi7L7kA4W4eqltbIrkXQGoTl7eDG
++sSp8dDnHHATFpIYqu4KWe1z/rqBv6biZ6awASlgGXWIRtOO/Lc8J1FowSRzgEpZR
++ndHrTj5weG/KhhXGdM1QNL+GgeAuf5x1+47BwjCwHHKit8froWRBBasm8Z8TZ256
++ZwIDAQABo1EwTzAJBgNVHRMEAjAAMAsGA1UdDwQEAwIFoDATBgNVHSUEDDAKBggr
  BgEFBQcDATAgBgNVHREEGTAXghVzcnYtYXJwZWdlLmFycGVnZS5sYW4wDQYJKoZI
 -hvcNAQELBQADgYEAQe4iXGWrofDh+Fn2tYrSgJbEUTXO7V/YPPKOPLr463KLXx6K
 -XKXNKRaz0VdPp2+7tMH6fpmL1R7CfKvLmu0cuc3ozuTm4vbXJFsg21Kdz6f3C0JO
 -Qi230u4ZIUtNej+9BqE4NOmLOPaweIt05Rk6tCb/Kf2JGd0G/yQGZyiOyCU=
-+hvcNAQELBQADgYEAFBEgH6LhSTjB46LxQGVqfcZMrnYqQ0TS2T+xKe5A9AjmL/QD
-+O3q6z1gMGPJwdtErH8jg6EkU2P+Ai5BiwarWDrl8tLQ7+6JbA1oy/piWZ+THUr91
-+ouh7TO4EF1LaOLz+VLyRX70KsEkuNR6XT7E8/HP+ixSYOSR4SCWrFOSN1sQ=
++hvcNAQELBQADgYEALk9HoNg/W39Jo02HYLuQZTKgmd6N9vl4wwEwzBoyi0LM8nbl
++uB2RB8RRBIdKPti2wLIhj7QdGRS+3X5/g97CSkqlMBnSMbZCNH6Yj0pJgppq8lF7
++YedSskj2oRyztx5LEk+8gO13J7KZS7Q3Ewolg/VDn9KUYd8cNK9D7vcpPIE=
  -----END CERTIFICATE-----
  ```
  
@@ -71011,7 +71195,7 @@ index f60a78f5d..15c33ba10 100644
  Thumbprint                                Subject              EnhancedKeyUsageList
  ----------                                -------              --------------------
 -F6ED532A087260A5FDB323A25F990EC2F53FBE4A  CN=srv-arpege.arpeg… Server Authentication
-+1DD56A1BF35018B1DFB8B3197FB63264F87FB81D  CN=srv-arpege.arpeg… Server Authentication
++EE1F16657BA765F6EBAFA647CA872C0E2BD3BD52  CN=srv-arpege.arpeg… Server Authentication
  PS C:\Users\Administrator> curl.exe -s -o NUL -w "%{http_code} %{ssl_verify_result}" https://srv-arpege.arpege.lan/
  401 0
  ```
@@ -71025,7 +71209,7 @@ index f60a78f5d..15c33ba10 100644
  ```console
  root@srv-sauvegarde:~# openssl s_client -connect 192.168.20.10:443 -tls1_1 -cipher 'DEFAULT@SECLEVEL=0' </dev/null 2>&1 | grep -E 'alert|Protocol'
 -40B7F2408C7F0000:error:0A00042E:SSL routines:ssl3_read_bytes:tlsv1 alert protocol version:../ssl/record/rec_layer_s3.c:1584:SSL alert number 70
-+4037B44DFA7F0000:error:0A00042E:SSL routines:ssl3_read_bytes:tlsv1 alert protocol version:../ssl/record/rec_layer_s3.c:1584:SSL alert number 70
++40178CCE4D7F0000:error:0A00042E:SSL routines:ssl3_read_bytes:tlsv1 alert protocol version:../ssl/record/rec_layer_s3.c:1584:SSL alert number 70
      Protocol  : TLSv1.1
  root@srv-sauvegarde:~# openssl s_client -connect 192.168.20.10:443 -tls1_2 </dev/null 2>&1 | grep -E 'alert|New,'
  New, TLSv1.2, Cipher is ECDHE-RSA-AES256-GCM-SHA384
@@ -71034,7 +71218,7 @@ index f60a78f5d..15c33ba10 100644
  Thumbprint                                Subject              EnhancedKeyUsageList  PSComputerName
  ----------                                -------              --------------------  --------------
 -F6ED532A087260A5FDB323A25F990EC2F53FBE4A  CN=srv-arpege.arpeg… Server Authentication PC-COMPTA
-+1DD56A1BF35018B1DFB8B3197FB63264F87FB81D  CN=srv-arpege.arpeg… Server Authentication PC-COMPTA
++EE1F16657BA765F6EBAFA647CA872C0E2BD3BD52  CN=srv-arpege.arpeg… Server Authentication PC-COMPTA
  PS C:\Users\Administrator> Remove-PSSession $compta
  ```
  
@@ -71048,7 +71232,7 @@ index f60a78f5d..15c33ba10 100644
  
  Rien n'a changé pour lui. C'est le but.
 diff --git a/tutoriels/securiser-windows-server-de-zero-a-heros/rendu/34-tp-le-demenagement.md b/tutoriels/securiser-windows-server-de-zero-a-heros/rendu/34-tp-le-demenagement.md
-index 2152d4c48..5b3425e65 100644
+index 2152d4c48..e94aa681c 100644
 --- a/tutoriels/securiser-windows-server-de-zero-a-heros/rendu/34-tp-le-demenagement.md
 +++ b/tutoriels/securiser-windows-server-de-zero-a-heros/rendu/34-tp-le-demenagement.md
 @@ -150,9 +150,9 @@ C:\Compta\cles-disque.txt BUILTIN\Administrators:(I)(F)
@@ -71068,7 +71252,7 @@ index 2152d4c48..5b3425e65 100644
      your computer:
  
 -    297924-270886-293920-347754-282656-100628-584397-308726
-+    058278-050974-024816-162712-157476-056485-434500-522984
++    481800-599863-392568-160930-655633-042031-075328-648692
  
      To prevent data loss, save this password immediately. This password helps
      ensure that you can unlock the encrypted volume.
@@ -71078,8 +71262,8 @@ index 2152d4c48..5b3425e65 100644
  PS C:\Users\Administrator> $nouvelle | Format-List KeyProtectorId,RecoveryPassword
 -KeyProtectorId   : {BAC2A0B9-102E-4C1D-AE59-B4D9C06F37CA}
 -RecoveryPassword : 297924-270886-293920-347754-282656-100628-584397-308726
-+KeyProtectorId   : {98223B1C-4D89-4382-B134-E83F1541C28E}
-+RecoveryPassword : 058278-050974-024816-162712-157476-056485-434500-522984
++KeyProtectorId   : {B9441CAE-A40D-4FF1-919E-C4DB24C69435}
++RecoveryPassword : 481800-599863-392568-160930-655633-042031-075328-648692
  ```
  
  On ajoute la nouvelle **avant** de retirer l'ancienne : le disque n'est jamais sans secours. Le disque n'a pas besoin d'être chiffré à nouveau, d'ailleurs. On a changé la clé du coffre-fort où dort la vraie clé, pas la vraie clé.
@@ -71088,15 +71272,15 @@ index 2152d4c48..5b3425e65 100644
  443
  PS C:\Users\Administrator> (Get-WebBinding -Name Agenda -Protocol https).certificateHash
 -6A16E30108C8AD489D8C57214DEF3604CD5E7071
-+F64A2CB29DA6F4B685740515502A70FAA6542D83
++7908DDDD4984C5DFFEF73A205F9DAF29E632008E
  PS C:\Users\Administrator> Get-ChildItem Cert:\LocalMachine\My | Format-Table Subject,NotAfter,Thumbprint
  Subject                  NotAfter              Thumbprint
  -------                  --------              ----------
  CN=SRV-ARPEGE            12/21/2027 9:59:44 AM C759F847B67582053A54549420EEC74157951BEE
 -CN=srv-arpege.arpege.lan 1/13/2028 8:40:14 AM  F6ED532A087260A5FDB323A25F990EC2F53FBE4A
 -CN=agenda                1/13/2028 8:40:15 AM  6A16E30108C8AD489D8C57214DEF3604CD5E7071
-+CN=srv-arpege.arpege.lan 1/13/2028 8:40:14 AM  1DD56A1BF35018B1DFB8B3197FB63264F87FB81D
-+CN=agenda                1/13/2028 8:40:16 AM  F64A2CB29DA6F4B685740515502A70FAA6542D83
++CN=srv-arpege.arpege.lan 1/13/2028 8:40:14 AM  EE1F16657BA765F6EBAFA647CA872C0E2BD3BD52
++CN=agenda                1/13/2028 8:40:16 AM  7908DDDD4984C5DFFEF73A205F9DAF29E632008E
  ```
  
  Tout y est. Une liaison `http` revenue sur le port 80, et le pare-feu rouvert pour elle. Une liaison `https` qui sert l'empreinte du certificat `CN=agenda`, fabriqué pendant le week-end. Et notre bon certificat, `CN=srv-arpege.arpege.lan`, toujours dans le magasin, que plus personne n'utilise.
@@ -71105,7 +71289,7 @@ index 2152d4c48..5b3425e65 100644
  -------                  --------              ----------
  CN=SRV-ARPEGE            12/21/2027 9:59:44 AM C759F847B67582053A54549420EEC74157951BEE
 -CN=srv-arpege.arpege.lan 1/13/2028 8:40:14 AM  F6ED532A087260A5FDB323A25F990EC2F53FBE4A
-+CN=srv-arpege.arpege.lan 1/13/2028 8:40:14 AM  1DD56A1BF35018B1DFB8B3197FB63264F87FB81D
++CN=srv-arpege.arpege.lan 1/13/2028 8:40:14 AM  EE1F16657BA765F6EBAFA647CA872C0E2BD3BD52
  ```
  
  Une liaison, un certificat pour le site, un autre pour l'administration à distance du chapitre 14. Un magasin de certificats bien tenu se lit d'un coup d'œil.
@@ -71114,7 +71298,7 @@ index 2152d4c48..5b3425e65 100644
      your computer:
  
 -    194843-690316-103532-189739-719092-606166-142868-187891
-+    238073-521235-656876-068222-319891-304700-312279-657778
++    667447-216205-715407-396616-286528-627803-151866-141922
  
      To prevent data loss, save this password immediately. This password helps
      ensure that you can unlock the encrypted volume.
