@@ -1,8 +1,25 @@
 diff --git a/TODO.md b/TODO.md
-index b1aa51e71..ce35e3e63 100644
+index b1aa51e71..d5f481133 100644
 --- a/TODO.md
 +++ b/TODO.md
-@@ -7070,11 +7070,10 @@ Les droits d'ouverture de session (types 2, 3, 4, 5, 8 et 10), `SeBackupPrivileg
+@@ -7061,6 +7061,16 @@ The sshd jail is now a port of 0.11.2 (probe `probe-fail2ban-as-ubuntu-0-11-2-sh
+ 
+ ## Windows Server (mesures du livre « Administrer et sécuriser un serveur Windows »)
+ 
++### [windows] ports RPC dynamiques : numéros fixes, et un mappeur qui ne connaît que la réplication
++lsass, wininit, EventLog, Schedule, Spooler et services.exe écoutent de 49664 à 49669, en IPv4 et en IPv6, et chaque port se ferme
++avec son service. Simplification assumée : sur un vrai Windows ces numéros sont attribués au démarrage dans la plage 49152-65535 et
++peuvent changer d'un redémarrage à l'autre ; ici ils sont fixes et ne dépendent pas de l'ordre d'arrêt ou de relance des services, si
++bien qu'une liste de ports relevée avant un redémarrage reste comparable après. Le mappeur (135) ne rend que l'interface drsuapi d'un
++contrôleur de domaine : les interfaces des autres services (journaux, planificateur, impression, gestionnaire de services) ne sont pas
++servies, donc pas annoncées, et leur port refuse la liaison (bind_ack, abstract_syntax_not_supported). Ce qui manque est leur protocole
++([MS-EVEN6], [MS-TSCH], [MS-RPRN], [MS-SCMR]). Le programme d'une règle de pare-feu n'est évalué que pour la règle prédéfinie
++ADDS-RPC-TCP-In (lsass.exe) ; `-Program` reste refusé à la saisie.
++
+ ### [windows] droits utilisateur, jeton et UAC : ce qui n'est pas encore évalué
+ Les droits d'ouverture de session (types 2, 3, 4, 5, 8 et 10), `SeBackupPrivilege`/`SeRestorePrivilege`
+ (`robocopy /B` et `/ZB`), `SeTakeOwnershipPrivilege` (`takeown`), `SeSystemtimePrivilege` et
+@@ -7070,11 +7080,10 @@ Les droits d'ouverture de session (types 2, 3, 4, 5, 8 et 10), `SeBackupPrivileg
  (3) l'avertissement de `schtasks /create` quand le compte n'a pas le droit de lot n'est pas écrit : le
  texte de `SCHED_S_BATCH_LOGON_PROBLEM` est connu, sa place dans la sortie ne l'est pas.
  
@@ -939,6 +956,40 @@ index 000000000..68ee7f1b1
 +    expect(reference.deref()).toBeUndefined();
 +  });
 +});
+diff --git a/src/__tests__/unit/network-v2/probe-netstat-windows-nomme-trie-et-refuse-comme-windows.test.ts b/src/__tests__/unit/network-v2/probe-netstat-windows-nomme-trie-et-refuse-comme-windows.test.ts
+index 101766f49..e1bec699e 100644
+--- a/src/__tests__/unit/network-v2/probe-netstat-windows-nomme-trie-et-refuse-comme-windows.test.ts
++++ b/src/__tests__/unit/network-v2/probe-netstat-windows-nomme-trie-et-refuse-comme-windows.test.ts
+@@ -132,6 +132,8 @@ describe('a row is laid out the way the real tool lays it out', () => {
+   });
+ });
+ 
++const RPC_PORTS = [49664, 49665, 49666, 49667, 49668, 49669];
++
+ describe('the rows come in the order of the real tool', () => {
+   it('TCP rows are sorted by local address, numerically, and then by port; IPv4 before IPv6', async () => {
+     const { win } = await bench();
+@@ -145,8 +147,9 @@ describe('the rows come in the order of the real tool', () => {
+     win.getTcpStack().listen(7200, never, '::');
+     const tcp = dataRows(await win.executeCommand('netstat -an')).filter((row) => /^\s*TCP/.test(row));
+     expect(tcp.map((row) => cellsOf(row)[1])).toEqual([
+-      '0.0.0.0:22', '0.0.0.0:135', '0.0.0.0:445', '0.0.0.0:7100', '0.0.0.0:9100',
+-      '9.9.9.9:8300', '10.0.0.7:139', '10.0.0.7:8100', '127.0.0.1:8200', '[::]:22', '[::]:135', '[::]:445', '[::]:7200', '[::1]:7300',
++      '0.0.0.0:22', '0.0.0.0:135', '0.0.0.0:445', '0.0.0.0:7100', '0.0.0.0:9100', ...RPC_PORTS.map((port) => `0.0.0.0:${port}`),
++      '9.9.9.9:8300', '10.0.0.7:139', '10.0.0.7:8100', '127.0.0.1:8200', '[::]:22', '[::]:135', '[::]:445', '[::]:7200',
++      ...RPC_PORTS.map((port) => `[::]:${port}`), '[::1]:7300',
+     ]);
+   });
+ 
+@@ -294,7 +297,7 @@ describe('the protocols the listing is restricted to', () => {
+     const { win } = await bench();
+     win.getTcpStack().listen(7200, { onAccept: () => undefined }, '::');
+     const rows = dataRows(await win.executeCommand('netstat -a -p tcpv6'));
+-    expect(rows.map((row) => cellsOf(row)[1])).toEqual(['[::]:22', '[::]:135', '[::]:445', '[::]:7200']);
++    expect(rows.map((row) => cellsOf(row)[1])).toEqual(['[::]:22', '[::]:135', '[::]:445', '[::]:7200', ...RPC_PORTS.map((port) => `[::]:${port}`)]);
+   });
+ 
+   it('-p udp without -a lists no endpoint: UDP has no connection', async () => {
 diff --git a/src/__tests__/unit/network-v2/probe-rid-pool-comes-from-the-rid-master.test.ts b/src/__tests__/unit/network-v2/probe-rid-pool-comes-from-the-rid-master.test.ts
 new file mode 100644
 index 000000000..73845b58a
@@ -1486,6 +1537,20 @@ index 624c93078..49cbc22ff 100644
    it('the endpoint mapper rule carries the RPCEPMap keyword, which opens 135 and 593 and nothing else', async () => {
      await promote();
      expect(await onDc('(Get-NetFirewallRule -Name ADDS-RPCEPMAP-TCP-In | Get-NetFirewallPortFilter).LocalPort')).toBe('RPCEPMap');
+diff --git a/src/__tests__/unit/network-v2/probe-windows-ecoute-sur-les-deux-familles-ce-que-le-vrai-ecoute-ainsi.test.ts b/src/__tests__/unit/network-v2/probe-windows-ecoute-sur-les-deux-familles-ce-que-le-vrai-ecoute-ainsi.test.ts
+index baf911f7b..db87c241b 100644
+--- a/src/__tests__/unit/network-v2/probe-windows-ecoute-sur-les-deux-familles-ce-que-le-vrai-ecoute-ainsi.test.ts
++++ b/src/__tests__/unit/network-v2/probe-windows-ecoute-sur-les-deux-familles-ce-que-le-vrai-ecoute-ainsi.test.ts
+@@ -158,7 +158,8 @@ describe('the services the real Windows holds on both families', () => {
+   it('netstat -p tcpv6 lists exactly those rows', async () => {
+     const { windows } = await lab();
+     const rows = await rowsOf(windows, '-ano -p tcpv6');
+-    expect(rows.map((row) => row.local).sort()).toEqual(['[::]:135', '[::]:22', '[::]:445', '[::]:5985']);
++    expect(rows.map((row) => row.local).sort()).toEqual(['[::]:135', '[::]:22', '[::]:445',
++      '[::]:49664', '[::]:49665', '[::]:49666', '[::]:49667', '[::]:49668', '[::]:49669', '[::]:5985']);
+   });
+ 
+   it('Get-NetTCPConnection lists them too, with the owner of the IPv4 twin', async () => {
 diff --git a/src/__tests__/unit/network-v2/probe-windows-icacls-saves-searches-and-labels.test.ts b/src/__tests__/unit/network-v2/probe-windows-icacls-saves-searches-and-labels.test.ts
 new file mode 100644
 index 000000000..876c093a7
@@ -1711,10 +1776,10 @@ index 000000000..876c093a7
 +});
 diff --git a/src/__tests__/unit/network-v2/probe-windows-rpc-endpoint-mapper.test.ts b/src/__tests__/unit/network-v2/probe-windows-rpc-endpoint-mapper.test.ts
 new file mode 100644
-index 000000000..2e4fd02b5
+index 000000000..4fc99e7fa
 --- /dev/null
 +++ b/src/__tests__/unit/network-v2/probe-windows-rpc-endpoint-mapper.test.ts
-@@ -0,0 +1,220 @@
+@@ -0,0 +1,219 @@
 +/**
 + * Probe: port 135 of a Windows machine is the RPC endpoint mapper (interface UUID in, port out), and Active Directory replication and the RID pool
 + * request cross the dynamic port of lsass that it returns.
@@ -1867,10 +1932,9 @@ index 000000000..2e4fd02b5
 +    expect(new Set(asked.map((dial) => dial.port))).toEqual(new Set([LSASS_PORT]));
 +  });
 +
-+  it('the port of lsass exists on a controller only, and belongs to lsass', async () => {
++  it('the port the mapper returns belongs to lsass', async () => {
 +    const { ps } = await forest();
 +    expect((await listeningPorts(ps.root)).split(' ')).toContain(String(LSASS_PORT));
-+    expect((await listeningPorts(ps.member)).split(' ')).not.toContain(String(LSASS_PORT));
 +    expect(await ps.root(`(Get-Process -Id (Get-NetTCPConnection -State Listen -LocalPort ${LSASS_PORT} | Select-Object -First 1).OwningProcess).ProcessName`)).toBe('lsass');
 +  });
 +
@@ -1910,7 +1974,7 @@ index 000000000..2e4fd02b5
 +    await ps.root('Get-NetFirewallRule | Where-Object Direction -eq Inbound | Disable-NetFirewallRule');
 +    await ps.root('Enable-NetFirewallRule -Name ADDS-RPC-TCP-In');
 +    expect((await reach(ps.replica, LSASS_PORT)).trim()).toBe('True');
-+    for (const port of [135, 389, 445]) expect(`${port} ${(await reach(ps.replica, port)).trim()}`).toMatch(/ False$|\nFalse$/);
++    for (const port of [135, 389, 445, 49665, 49667]) expect(`${port} ${(await reach(ps.replica, port)).trim()}`).toMatch(/ False$|\nFalse$/);
 +  });
 +
 +  it('with 135 closed nothing is asked of the port of lsass', async () => {
@@ -1933,6 +1997,133 @@ index 000000000..2e4fd02b5
 +    await addUser(back.ps.replica, 'chloe');
 +    expect(back.root.replicateFrom(REPLICA)).toMatchObject({ ok: true });
 +    expect(back.root.getDirectoryStore()!.getUser('chloe')).not.toBeNull();
++  });
++});
+diff --git a/src/__tests__/unit/network-v2/probe-windows-rpc-service-listeners.test.ts b/src/__tests__/unit/network-v2/probe-windows-rpc-service-listeners.test.ts
+new file mode 100644
+index 000000000..b7f805a72
+--- /dev/null
++++ b/src/__tests__/unit/network-v2/probe-windows-rpc-service-listeners.test.ts
+@@ -0,0 +1,121 @@
++/**
++ * Probe: the RPC servers a Windows machine always runs listen on the dynamic range, each under its own process.
++ *
++ * References (rule 8): Microsoft Learn "Service overview and network port requirements for Windows" (RPC, randomly allocated high TCP ports
++ * 49152-65535) and a `netstat -abno` posted on Microsoft Q&A (question 2385255): 49664 lsass.exe, 49665 "Can not obtain ownership information",
++ * 49666 EventLog in svchost.exe, 49667 Schedule in svchost.exe, 49668 spoolsv.exe, 49669 without a name again, each on 0.0.0.0 and [::].
++ * The two nameless rows are taken for wininit.exe and services.exe. C706 chapter 12: a server that does not offer the interface answers the bind
++ * with a rejected context.
++ *
++ * Simplification stated in TODO.md: the numbers are fixed across restarts.
++ *
++ * Measured before the change: a workstation listened on 22, 135, 139 and 445 only.
++ */
++import { describe, it, expect, beforeEach } from 'vitest';
++import { WindowsPC } from '@/network/devices/WindowsPC';
++import { LinuxPC } from '@/network/devices/LinuxPC';
++import { GenericSwitch } from '@/network/devices/GenericSwitch';
++import { Cable } from '@/network/hardware/Cable';
++import { IPAddress, SubnetMask } from '@/network/core/types';
++import { PowerShellSubShell } from '@/terminal/subshells/PowerShellSubShell';
++import { NDR_TRANSFER_SYNTAX, RpcContextResult, RpcPduType, decodeRpcPdu, encodeRpcPdu } from '@/network/dcerpc/RpcPdu';
++import { restoreProductionDefaults } from '@/__tests__/support/productionDefaults';
++
++const TARGET = '10.0.0.7';
++const RPC_PORTS = [49664, 49665, 49666, 49667, 49668, 49669];
++
++let windows: WindowsPC;
++let linux: LinuxPC;
++let ps: (line: string) => Promise<string>;
++
++beforeEach(() => {
++  restoreProductionDefaults();
++  windows = new WindowsPC('windows-pc', 'PC1');
++  linux = new LinuxPC('linux-pc', 'NIX');
++  const hub = new GenericSwitch('switch-generic', 'SW1');
++  [windows, linux].forEach((device, index) => {
++    new Cable(`c${index}`).connect(device.getPorts()[0], hub.getPorts()[index]);
++    device.getPorts()[0].configureIP(new IPAddress(`10.0.0.${7 + index}`), new SubnetMask('255.255.255.0'));
++  });
++  windows.setCurrentUser('Administrator');
++  const sub = PowerShellSubShell.create(windows).subShell;
++  ps = async (line) => (await sub.processLine(line)).output.join('\n');
++});
++
++const dynamicPorts = async (): Promise<number[]> =>
++  (await ps('Get-NetTCPConnection -State Listen | Where-Object LocalPort -ge 49152 | ForEach-Object { "$($_.LocalAddress) $($_.LocalPort)" }'))
++    .split('\n').filter((row) => row.startsWith('0.0.0.0 ')).map((row) => Number(row.split(' ')[1])).sort((a, b) => a - b);
++
++const answers = (port: number): boolean => {
++  const socket = linux.getTcpStack().connectNow(TARGET, port);
++  socket?.close();
++  return socket !== null;
++};
++
++describe('the RPC listeners of a Windows machine', () => {
++  it('WITNESS: the machine is reachable, sshd and the mapper answer, a port nobody holds does not', () => {
++    expect([22, 135, 49700].map(answers)).toEqual([true, true, false]);
++  });
++
++  it('six ports are open, on both families', async () => {
++    expect(await dynamicPorts()).toEqual(RPC_PORTS);
++    const netstat = await windows.executeCommand('netstat -an');
++    for (const port of RPC_PORTS) {
++      expect(netstat).toMatch(new RegExp(`0\\.0\\.0\\.0:${port}\\s+0\\.0\\.0\\.0:0\\s+LISTENING`));
++      expect(netstat).toMatch(new RegExp(`\\[::\\]:${port}\\s+\\[::\\]:0\\s+LISTENING`));
++    }
++    expect(RPC_PORTS.map(answers)).toEqual(RPC_PORTS.map(() => true));
++  });
++
++  it('each belongs to the process of its service', async () => {
++    const owners: string[] = [];
++    for (const port of RPC_PORTS) {
++      owners.push(await ps(`(Get-Process -Id (Get-NetTCPConnection -State Listen -LocalPort ${port})[0].OwningProcess).ProcessName`));
++    }
++    expect(owners).toEqual(['lsass', 'wininit', 'svchost', 'svchost', 'spoolsv', 'services']);
++  });
++
++  it('netstat -b names what the real one names, and says of the two protected processes that it cannot', async () => {
++    const rows = (await windows.executeCommand('netstat -abno')).split('\n');
++    const under = (port: number): string[] => {
++      const at = rows.findIndex((row) => row.includes(`0.0.0.0:${port} `));
++      const next = rows.slice(at + 1).findIndex((row) => /^\s+(TCP|UDP)\s/.test(row));
++      return rows.slice(at + 1, at + 1 + next).map((row) => row.trim());
++    };
++    expect(RPC_PORTS.map(under)).toEqual([
++      ['[lsass.exe]'], ['Can not obtain ownership information'], ['EventLog', '[svchost.exe]'], ['Schedule', '[svchost.exe]'],
++      ['[spoolsv.exe]'], ['Can not obtain ownership information'],
++    ]);
++  });
++
++  it('a port closes with its service and comes back with the same number, whatever the order', async () => {
++    await ps('Stop-Service Spooler -Force');
++    await ps('Stop-Service Schedule -Force');
++    expect(await dynamicPorts()).toEqual([49664, 49665, 49666, 49669]);
++    expect(answers(49667)).toBe(false);
++    await ps('Start-Service Schedule');
++    expect(await dynamicPorts()).toEqual([49664, 49665, 49666, 49667, 49669]);
++    await ps('Start-Service Spooler');
++    expect(await dynamicPorts()).toEqual(RPC_PORTS);
++  });
++
++  it('a restart of the machine finds the same list', async () => {
++    windows.powerOff();
++    expect(answers(49664)).toBe(false);
++    windows.powerOn();
++    expect(await dynamicPorts()).toEqual(RPC_PORTS);
++  });
++
++  it('a bind to an interface nobody serves is answered with a rejection, not with silence', () => {
++    const socket = linux.getTcpStack().connectNow(TARGET, 49668)!;
++    const received: Uint8Array[] = [];
++    socket.onData((data) => { if (data instanceof Uint8Array) received.push(data); });
++    socket.send(encodeRpcPdu({
++      type: RpcPduType.BIND, callId: 7, transferSyntax: NDR_TRANSFER_SYNTAX,
++      abstractSyntax: { uuid: '12345678-1234-abcd-ef00-0123456789ab', major: 1, minor: 0 },
++    }));
++    expect(received.map(decodeRpcPdu)).toEqual([
++      { type: RpcPduType.BIND_ACK, callId: 7, secondaryAddress: '49668', result: RpcContextResult.PROVIDER_REJECTION },
++    ]);
 +  });
 +});
 diff --git a/src/__tests__/unit/network-v2/scenario-ad-recycle-bin.test.ts b/src/__tests__/unit/network-v2/scenario-ad-recycle-bin.test.ts
@@ -2091,25 +2282,23 @@ index b6bea3551..3e4a8e182 100644
  }
 diff --git a/src/network/dcerpc/EndpointMapper.ts b/src/network/dcerpc/EndpointMapper.ts
 new file mode 100644
-index 000000000..be78d0ea8
+index 000000000..898d07a77
 --- /dev/null
 +++ b/src/network/dcerpc/EndpointMapper.ts
-@@ -0,0 +1,124 @@
+@@ -0,0 +1,101 @@
 +import type { TcpSocket, TcpStack } from '@/network/tcp/TcpStack';
 +import { IPAddress } from '@/network/core/types';
 +import { PORT_ANY, PortNumber } from '@/network/core/ports/PortNumber';
 +import { NdrReader, NdrWriter } from './NdrStream';
 +import { decodeTcpTower, encodeTcpTower, type TcpTower } from './ProtocolTower';
-+import {
-+  NDR_TRANSFER_SYNTAX, RpcContextResult, RpcPduStream, RpcPduType, encodeRpcPdu, sameSyntax, type RpcPdu, type RpcSyntaxId,
-+} from './RpcPdu';
++import { NDR_TRANSFER_SYNTAX, RpcContextResult, RpcPduType, encodeRpcPdu, type RpcPdu, type RpcSyntaxId } from './RpcPdu';
++import { onRpcPdus, serveRpcInterfaces } from './RpcServer';
 +
 +export const ENDPOINT_MAPPER_PORT = PortNumber.of(135);
 +
 +const ENDPOINT_MAPPER_INTERFACE: RpcSyntaxId = { uuid: 'e1af8308-5d1f-11c9-91a4-08002b14a0fa', major: 3, minor: 0 };
 +const EPT_MAP = 3;
 +const EPT_S_NOT_REGISTERED = 0x16c9a0d6;
-+const NCA_S_OP_RNG_ERROR = 0x1c010002;
 +const MAX_TOWERS = 4;
 +const LOOKUP_HANDLE_LENGTH = 20;
 +const FIRST_REFERENT = 1;
@@ -2165,45 +2354,24 @@ index 000000000..be78d0ea8
 +  return port.value === PORT_ANY ? { outcome: 'not-registered' } : { outcome: 'mapped', port };
 +}
 +
-+function onPdus(socket: TcpSocket, handle: (pdu: RpcPdu) => void): () => void {
-+  const stream = new RpcPduStream();
-+  return socket.onData((data) => {
-+    try {
-+      const chunk = data instanceof Uint8Array ? data : new TextEncoder().encode(String(data));
-+      for (const pdu of stream.push(chunk)) handle(pdu);
-+    } catch {
-+      socket.close();
-+    }
-+  });
-+}
-+
 +export function serveEndpointMapper(socket: TcpSocket, resolve: EndpointResolver): void {
-+  const local = socket.localIp;
-+  const answer = (interfaceId: RpcSyntaxId): Uint8Array => {
-+    const port = resolve(interfaceId);
-+    const address = new IPAddress(IPAddress.isValid(local) ? local : ANY_ADDRESS);
-+    return encodeMapResponse(port === null ? null : { interfaceId, port, address });
-+  };
-+  onPdus(socket, (pdu) => {
-+    if (pdu.type === RpcPduType.BIND) {
-+      const known = sameSyntax(pdu.abstractSyntax, ENDPOINT_MAPPER_INTERFACE);
-+      socket.send(encodeRpcPdu({
-+        type: RpcPduType.BIND_ACK, callId: pdu.callId, secondaryAddress: String(ENDPOINT_MAPPER_PORT),
-+        result: known ? RpcContextResult.ACCEPTANCE : RpcContextResult.PROVIDER_REJECTION,
-+      }));
-+    } else if (pdu.type === RpcPduType.REQUEST) {
-+      socket.send(encodeRpcPdu(pdu.operation === EPT_MAP
-+        ? { type: RpcPduType.RESPONSE, callId: pdu.callId, stub: answer(decodeMapRequest(pdu.stub)) }
-+        : { type: RpcPduType.FAULT, callId: pdu.callId, status: NCA_S_OP_RNG_ERROR }));
-+    }
-+  });
++  const address = new IPAddress(IPAddress.isValid(socket.localIp) ? socket.localIp : ANY_ADDRESS);
++  serveRpcInterfaces(socket, [{
++    id: ENDPOINT_MAPPER_INTERFACE,
++    call: (operation, stub) => {
++      if (operation !== EPT_MAP) return null;
++      const interfaceId = decodeMapRequest(stub);
++      const port = resolve(interfaceId);
++      return encodeMapResponse(port === null ? null : { interfaceId, port, address });
++    },
++  }]);
 +}
 +
 +export function mapEndpoint(tcpStack: TcpStack, address: string, interfaceId: RpcSyntaxId): EndpointLookup {
 +  const socket = tcpStack.connectNow(address, ENDPOINT_MAPPER_PORT.value);
 +  if (socket === null) return { outcome: 'unavailable' };
 +  const answers: RpcPdu[] = [];
-+  const unsubscribe = onPdus(socket, (pdu) => { answers.push(pdu); });
++  const unsubscribe = onRpcPdus(socket, (pdu) => { answers.push(pdu); });
 +  const call = (pdu: RpcPdu): RpcPdu | undefined => {
 +    socket.send(encodeRpcPdu(pdu));
 +    return answers.shift();
@@ -2507,6 +2675,51 @@ index 000000000..40bfcf806
 +    return pdus;
 +  }
 +}
+diff --git a/src/network/dcerpc/RpcServer.ts b/src/network/dcerpc/RpcServer.ts
+new file mode 100644
+index 000000000..907c70dcf
+--- /dev/null
++++ b/src/network/dcerpc/RpcServer.ts
+@@ -0,0 +1,39 @@
++import type { TcpSocket } from '@/network/tcp/TcpStack';
++import { RpcContextResult, RpcPduStream, RpcPduType, encodeRpcPdu, sameSyntax, type RpcPdu, type RpcSyntaxId } from './RpcPdu';
++
++const NCA_S_OP_RNG_ERROR = 0x1c010002;
++
++export interface RpcInterface {
++  readonly id: RpcSyntaxId;
++  readonly call: (operation: number, stub: Uint8Array) => Uint8Array | null;
++}
++
++export function onRpcPdus(socket: TcpSocket, handle: (pdu: RpcPdu) => void): () => void {
++  const stream = new RpcPduStream();
++  return socket.onData((data) => {
++    try {
++      const chunk = data instanceof Uint8Array ? data : new TextEncoder().encode(String(data));
++      for (const pdu of stream.push(chunk)) handle(pdu);
++    } catch {
++      socket.close();
++    }
++  });
++}
++
++export function serveRpcInterfaces(socket: TcpSocket, offered: readonly RpcInterface[]): void {
++  let bound: RpcInterface | undefined;
++  onRpcPdus(socket, (pdu) => {
++    if (pdu.type === RpcPduType.BIND) {
++      bound = offered.find((candidate) => sameSyntax(candidate.id, pdu.abstractSyntax));
++      socket.send(encodeRpcPdu({
++        type: RpcPduType.BIND_ACK, callId: pdu.callId, secondaryAddress: String(socket.localPort),
++        result: bound === undefined ? RpcContextResult.PROVIDER_REJECTION : RpcContextResult.ACCEPTANCE,
++      }));
++    } else if (pdu.type === RpcPduType.REQUEST) {
++      const stub = bound?.call(pdu.operation, pdu.stub) ?? null;
++      socket.send(encodeRpcPdu(stub === null
++        ? { type: RpcPduType.FAULT, callId: pdu.callId, status: NCA_S_OP_RNG_ERROR }
++        : { type: RpcPduType.RESPONSE, callId: pdu.callId, stub }));
++    }
++  });
++}
 diff --git a/src/network/devices/LinuxMachine.ts b/src/network/devices/LinuxMachine.ts
 index 5be39ef74..ed1c633d3 100644
 --- a/src/network/devices/LinuxMachine.ts
@@ -2552,21 +2765,22 @@ index aab1dc639..056479338 100644
  
    /**
 diff --git a/src/network/devices/WindowsPC.ts b/src/network/devices/WindowsPC.ts
-index 3f6890326..714a166f2 100644
+index 3f6890326..d1e37c3fb 100644
 --- a/src/network/devices/WindowsPC.ts
 +++ b/src/network/devices/WindowsPC.ts
-@@ -200,7 +200,9 @@ import type { NetbiosName } from '@/network/netbios/NetbiosNamePacket';
+@@ -200,7 +200,10 @@ import type { NetbiosName } from '@/network/netbios/NetbiosNamePacket';
  import {
    NETBIOS_NAME_PORT, NetbiosNameService, SUFFIX_DOMAIN_CONTROLLERS, SUFFIX_FILE_SERVER, SUFFIX_WORKSTATION, type NetbiosInterface,
  } from '@/network/netbios/NetbiosNameService';
 -import type { DirectoryStore } from './windows/server/ad/DirectoryStore';
 +import type { DirectoryStore, DomainFsmoRole } from './windows/server/ad/DirectoryStore';
 +import { ENDPOINT_MAPPER_PORT, serveEndpointMapper } from '../dcerpc/EndpointMapper';
-+import { LSASS_RPC_PORT, WindowsRpcServers } from './windows/WindowsRpcServers';
++import { serveRpcInterfaces } from '../dcerpc/RpcServer';
++import { LSASS_IMAGE, LSASS_RPC_PORT, systemRpcServers, WindowsRpcServers } from './windows/WindowsRpcServers';
  import { AD_WEB_SERVICES_PORT, closeOnUnreadableRequest, greetWithRpcOverHttp, KPASSWD_PORT, RPC_OVER_HTTP_ENDPOINT_MAPPER_PORT } from './windows/server/ad/domainControllerPorts';
  import { accountNameOf, principalKeyAmong, type PrincipalKey } from './windows/PrincipalName';
  import { createAuditIdentity, SYSTEM_SID, WELL_KNOWN_ACCOUNT_SIDS, type AuditDomainView } from './windows/eventlog/AuditIdentity';
-@@ -285,7 +287,7 @@ import { KerberosTicketCache, type CachedTicket } from '@/network/kerberos/Kerbe
+@@ -285,7 +288,7 @@ import { KerberosTicketCache, type CachedTicket } from '@/network/kerberos/Kerbe
  import { KerberosSignalStore } from '@/network/kerberos/observables';
  import { KerberosSignalRefreshActor } from '@/network/kerberos/actors/KerberosSignalRefreshActor';
  import {
@@ -2575,7 +2789,7 @@ index 3f6890326..714a166f2 100644
    type ReplicationPullResult, type ReplicationLogEntry,
  } from './windows/server/ad/replication/ReplicationSession';
  import { encodeHighWatermarkVector } from './windows/server/ad/replication/HighWatermarkVector';
-@@ -419,7 +421,7 @@ import type { NetIPAddressEntry } from './windows/netIpAddress';
+@@ -419,7 +422,7 @@ import type { NetIPAddressEntry } from './windows/netIpAddress';
  import type { NetRouteEntry } from './windows/netRoute';
  import {
    type FirewallAddress, type FirewallPacketFacts, type NetFirewallDirection, type NetFirewallRuleEntry,
@@ -2584,7 +2798,7 @@ index 3f6890326..714a166f2 100644
    firewallRuleKey,
  } from './windows/netFirewallRule';
  import {
-@@ -1047,8 +1049,9 @@ export class WindowsPC extends EndHost implements UserAccountHost {
+@@ -1047,8 +1050,9 @@ export class WindowsPC extends EndHost implements UserAccountHost {
      return { netbios: membership.netbiosName, dnsName: membership.dnsName, find: (sam) => this.principalOfJoinedDomain(membership, sam) };
    }
  
@@ -2595,7 +2809,7 @@ index 3f6890326..714a166f2 100644
      const user = store.getUser(sam);
      if (user) return { account: `${store.netbiosName}\\${user.sam}`, kind: 'User', sid: user.sid };
      const sid = store.getGroupSid(sam);
-@@ -1057,7 +1060,7 @@ export class WindowsPC extends EndHost implements UserAccountHost {
+@@ -1057,7 +1061,7 @@ export class WindowsPC extends EndHost implements UserAccountHost {
  
    private principalOfJoinedDomain(membership: DomainMembership, sam: string): DomainPrincipal | null {
      const found = lookupDomainPrincipal(this.getTcpStack(), membership, { user: `${this.getHostname()}$`, password: membership.machineSecret }, sam);
@@ -2604,7 +2818,7 @@ index 3f6890326..714a166f2 100644
      return found;
    }
  
-@@ -1685,12 +1688,13 @@ export class WindowsPC extends EndHost implements UserAccountHost {
+@@ -1685,12 +1689,13 @@ export class WindowsPC extends EndHost implements UserAccountHost {
        families: DUAL_STACK,
      });
      this.servicePortProjection.declare({
@@ -2620,7 +2834,7 @@ index 3f6890326..714a166f2 100644
      this.servicePortProjection.declare({
        ports: [DFSR_PORT],
        owner: { service: 'DFSR' },
-@@ -1788,7 +1792,7 @@ export class WindowsPC extends EndHost implements UserAccountHost {
+@@ -1788,7 +1793,7 @@ export class WindowsPC extends EndHost implements UserAccountHost {
      conn.client.unbind();
    }
  
@@ -2629,30 +2843,32 @@ index 3f6890326..714a166f2 100644
      const ports = [...this.getPorts()];
      const unique = (values: ReadonlyArray<string | null>): string[] => [...new Set(values.filter((value): value is string => value !== null && value !== ''))];
      return {
-@@ -1804,6 +1808,7 @@ export class WindowsPC extends EndHost implements UserAccountHost {
+@@ -1804,6 +1809,9 @@ export class WindowsPC extends EndHost implements UserAccountHost {
          }),
          ...(this.getDirectoryStore()?.listSubnets().map((subnet) => subnet.cidr) ?? this.siteSubnets),
        ]),
 +      rpcPorts: () => this.rpcServers.listeningPorts(),
++      programListeningOn: (localPort) => this.getTcpStack().listListeners()
++        .find((listener) => listener.localPort === localPort)?.identity.processName ?? null,
        localSubnets: () => unique(ports.flatMap((port) => {
          const address = port.getIPAddress();
          const mask = port.getSubnetMask();
-@@ -2229,6 +2234,14 @@ export class WindowsPC extends EndHost implements UserAccountHost {
+@@ -2229,6 +2237,14 @@ export class WindowsPC extends EndHost implements UserAccountHost {
      return this.getDirectoryStore()?.getUser(sam) != null;
    }
  
 +  private readonly rpcServers = new WindowsRpcServers([{
 +    port: LSASS_RPC_PORT,
-+    owner: { image: 'lsass.exe' },
-+    active: () => this.isDomainController(),
-+    interfaces: () => [DIRECTORY_REPLICATION_INTERFACE],
-+    accept: (socket) => this.serveReplication(socket),
-+  }]);
++    owner: { image: LSASS_IMAGE },
++    active: () => true,
++    interfaces: () => (this.isDomainController() ? [DIRECTORY_REPLICATION_INTERFACE] : []),
++    accept: (socket) => (this.isDomainController() ? this.serveReplication(socket) : serveRpcInterfaces(socket, [])),
++  }, ...systemRpcServers((service) => this.svcMgr.isStarted(service))]);
 +
    private isDomainController(): boolean {
      return Boolean(this.getDirectoryStore());
    }
-@@ -2268,7 +2281,7 @@ export class WindowsPC extends EndHost implements UserAccountHost {
+@@ -2268,7 +2284,7 @@ export class WindowsPC extends EndHost implements UserAccountHost {
  
    /**
     * One AD replication pull cycle against `partnerIp` (PRD-Windows-
@@ -2661,7 +2877,7 @@ index 3f6890326..714a166f2 100644
     * high-watermark vectors, and applies whatever the partner has that
     * this DC doesn't. Manually triggered (no KCC/scheduled replication
     * modeled, per PRD §2.2 scope).
-@@ -2285,6 +2298,18 @@ export class WindowsPC extends EndHost implements UserAccountHost {
+@@ -2285,6 +2301,18 @@ export class WindowsPC extends EndHost implements UserAccountHost {
      return result;
    }
  
@@ -2680,7 +2896,7 @@ index 3f6890326..714a166f2 100644
    protected onDirectoryReplicated(_fromPartner: string): void {}
  
    private ownIpv4(): string | null {
-@@ -2363,7 +2388,7 @@ export class WindowsPC extends EndHost implements UserAccountHost {
+@@ -2363,7 +2391,7 @@ export class WindowsPC extends EndHost implements UserAccountHost {
              topic: 'replication.pull.failed',
              payload: {
                deviceId: this.getHostname(), invocationId: store.getInvocationId(), partnerAddress: partnerIp,
@@ -2689,7 +2905,7 @@ index 3f6890326..714a166f2 100644
              },
            },
      );
-@@ -5776,6 +5801,7 @@ export class WindowsPC extends EndHost implements UserAccountHost {
+@@ -5776,6 +5804,7 @@ export class WindowsPC extends EndHost implements UserAccountHost {
        case 'whoami':  return cmdWhoami({ hostname: this.hostname, logonDomain: this.getEnvVars().get('USERDOMAIN'), userManager: this.userMgr, domainSession: this.domainSession, token: () => this.currentAccessToken() }, args);
        case 'icacls':  return cmdIcacls({
          fs: this.fs, cwd: this.cwd, userManager: this.userMgr, principal: this.currentPrincipal(),
@@ -2697,7 +2913,7 @@ index 3f6890326..714a166f2 100644
          mayAssignOwner: (path, owner) => this.mayAssignOwner(path, owner),
          descriptorChanged: (path, previous) => this.announceDescriptorChange(path, previous),
        }, args);
-@@ -7217,12 +7243,15 @@ export class WindowsPC extends EndHost implements UserAccountHost {
+@@ -7217,12 +7246,15 @@ export class WindowsPC extends EndHost implements UserAccountHost {
      this.runDueWork(remaining);
    }
  
@@ -2713,7 +2929,7 @@ index 3f6890326..714a166f2 100644
      this.getDnsServerRole()?.tick();
      this.getDhcpServerRole()?.tick();
      this.svcMgr.advanceRecoveryTimers(this.simulatedDate().getTime());
-@@ -8187,7 +8216,8 @@ export class WindowsPC extends EndHost implements UserAccountHost {
+@@ -8187,7 +8219,8 @@ export class WindowsPC extends EndHost implements UserAccountHost {
        audit: new DirectoryWriteAudit(store.getTree(), this.directoryAudit()),
        subjectName: (name) => store.resolveIdentity(name.slice(name.lastIndexOf('\\') + 1)),
        constructedAttributes: (entry, wanted) => store.constructedAttributes(entry, wanted),
@@ -2723,7 +2939,7 @@ index 3f6890326..714a166f2 100644
        functionalLevels: () => ({ domain: rankOfDomainMode(store.domainMode), forest: rankOfForestMode(store.forestMode()) }),
        readAccess: (subject, dn, attribute) => new LapsDirectory(store).accessResult(subject, dn, attribute, 'read'),
        writeAccess: new DirectoryWriteAccess({
-@@ -8195,7 +8225,8 @@ export class WindowsPC extends EndHost implements UserAccountHost {
+@@ -8195,7 +8228,8 @@ export class WindowsPC extends EndHost implements UserAccountHost {
          holdsPrivilege: (privilege, sids) => this.userRights.heldBy(privilege, sids),
          delegatedAttribute: (subject, dn, attribute) =>
            (isLapsAttribute(attribute) ? new LapsDirectory(store).accessResult(subject, dn, attribute, 'write') : null),
@@ -3385,6 +3601,24 @@ index eb97a28ac..eef6ab5df 100644
 +  const refusal = saves?.kind === 'save' ? writeSaved(ctx, saves.file, found.saved) : null;
 +  return refusal === null ? text : `${refusal}\n${summary(0, 1)}`;
 +}
+diff --git a/src/network/devices/windows/WinNetstat.ts b/src/network/devices/windows/WinNetstat.ts
+index 4b0affd43..cb3d33912 100644
+--- a/src/network/devices/windows/WinNetstat.ts
++++ b/src/network/devices/windows/WinNetstat.ts
+@@ -308,10 +308,12 @@ function statistics(machine: NetstatMachine, options: NetstatOptions): string {
+   return options.ethernet ? `${interfaceStatistics(machine.linkCounters()).trimEnd()}\n${protocols}` : protocols;
+ }
+ 
++const PROTECTED_IMAGES: ReadonlySet<string> = new Set(['wininit.exe', 'services.exe']);
++
+ function componentLines(machine: NetstatMachine, row: NetstatRow): string[] {
+   const pid = row.entry.pid ?? 0;
+   const image = pid === 0 || pid === SYSTEM_PID ? null : machine.processImage(pid);
+-  if (image === null) return [' Can not obtain ownership information'];
++  if (image === null || PROTECTED_IMAGES.has(image.toLowerCase())) return [' Can not obtain ownership information'];
+   const service = row.entry.serviceName;
+   const hosted = image.toLowerCase() === SHARED_SERVICE_HOST && service !== undefined;
+   return hosted ? [`  ${service}`, ` [${image}]`] : [` [${image}]`];
 diff --git a/src/network/devices/windows/WinRepadmin.ts b/src/network/devices/windows/WinRepadmin.ts
 index 2409f0437..e558790cf 100644
 --- a/src/network/devices/windows/WinRepadmin.ts
@@ -3631,16 +3865,36 @@ index ee06d35d0..60c0f2504 100644
  type Guard = (fs: WindowsFileSystem, who: FsPrincipal, args: readonly unknown[]) => unknown | null;
 diff --git a/src/network/devices/windows/WindowsRpcServers.ts b/src/network/devices/windows/WindowsRpcServers.ts
 new file mode 100644
-index 000000000..54ee7d78e
+index 000000000..d2e533e8e
 --- /dev/null
 +++ b/src/network/devices/windows/WindowsRpcServers.ts
-@@ -0,0 +1,36 @@
+@@ -0,0 +1,56 @@
 +import { DUAL_STACK, type TcpAcceptHandler } from '../../tcp/TcpStack';
 +import { PortNumber } from '../../core/ports/PortNumber';
++import { serveRpcInterfaces } from '../../dcerpc/RpcServer';
 +import { sameSyntax, type RpcSyntaxId } from '../../dcerpc/RpcPdu';
 +import type { ListenerOwner, WindowsListenerDeclaration } from './WindowsServicePortProjection';
 +
++export const LSASS_IMAGE = 'lsass.exe';
++
 +export const LSASS_RPC_PORT = PortNumber.of(49664);
++
++const SYSTEM_RPC_SERVERS: ReadonlyArray<{ readonly port: PortNumber; readonly owner: ListenerOwner }> = [
++  { port: PortNumber.of(49665), owner: { image: 'wininit.exe' } },
++  { port: PortNumber.of(49666), owner: { service: 'EventLog' } },
++  { port: PortNumber.of(49667), owner: { service: 'Schedule' } },
++  { port: PortNumber.of(49668), owner: { service: 'Spooler' } },
++  { port: PortNumber.of(49669), owner: { image: 'services.exe' } },
++];
++
++export function systemRpcServers(isServiceStarted: (service: string) => boolean): readonly WindowsRpcServer[] {
++  return SYSTEM_RPC_SERVERS.map(({ port, owner }) => ({
++    port, owner,
++    active: () => !('service' in owner) || isServiceStarted(owner.service),
++    interfaces: () => [],
++    accept: (socket) => serveRpcInterfaces(socket, []),
++  }));
++}
 +
 +export interface WindowsRpcServer {
 +  readonly port: PortNumber;
@@ -3771,6 +4025,19 @@ index 578fe728c..61c0d2a0b 100644
    if (held.sacl !== undefined) entry.sacl = held.sacl?.map((ace) => ({ ...ace }));
  }
  
+diff --git a/src/network/devices/windows/builtInFirewallRules.ts b/src/network/devices/windows/builtInFirewallRules.ts
+index 6a8e4d307..17d777593 100644
+--- a/src/network/devices/windows/builtInFirewallRules.ts
++++ b/src/network/devices/windows/builtInFirewallRules.ts
+@@ -75,7 +75,7 @@ export const BUILT_IN_FIREWALL_RULES: readonly NetFirewallRuleEntry[] = [OPENSSH
+ const DOMAIN_CONTROLLER_RULES: readonly BuiltInRule[] = [
+   { name: 'W32Time-NTP-UDP-In', displayName: 'Active Directory Domain Controller - W32Time (NTP-UDP-In)', group: 'Active Directory Domain Services', protocol: 'UDP', localPort: '123', description: 'Inbound rule for the Active Directory Domain Controller service to allow NTP traffic for the Windows Time service. [UDP 123]' },
+   { name: 'ADDS-RPCEPMAP-TCP-In', displayName: 'Active Directory Domain Controller (RPC-EPMAP)', group: 'Active Directory Domain Services', protocol: 'TCP', localPort: 'RPCEPMap', description: 'Inbound rule for the RPCSS service to allow RPC/TCP traffic to the Active Directory Domain Controller service.' },
+-  { name: 'ADDS-RPC-TCP-In', displayName: 'Active Directory Domain Controller (RPC)', group: 'Active Directory Domain Services', protocol: 'TCP', localPort: 'RPC', description: 'Inbound rule to allow remote RPC/TCP access to the Active Directory Domain Controller service.' },
++  { name: 'ADDS-RPC-TCP-In', displayName: 'Active Directory Domain Controller (RPC)', group: 'Active Directory Domain Services', protocol: 'TCP', localPort: 'RPC', program: '%systemroot%\\System32\\lsass.exe', description: 'Inbound rule to allow remote RPC/TCP access to the Active Directory Domain Controller service.' },
+   { name: 'ADDS-LDAP-UDP-In', displayName: 'Active Directory Domain Controller - LDAP (UDP-In)', group: 'Active Directory Domain Services', protocol: 'UDP', localPort: '389', description: 'Inbound rule for the Active Directory Domain Controller service to allow remote LDAP traffic. [UDP 389]' },
+   { name: 'ADDS-LDAP-TCP-In', displayName: 'Active Directory Domain Controller - LDAP (TCP-In)', group: 'Active Directory Domain Services', protocol: 'TCP', localPort: '389', description: 'Inbound rule for the Active Directory Domain Controller service to allow remote LDAP traffic. [TCP 389]' },
+   { name: 'ADDS-LDAPSEC-TCP-In', displayName: 'Active Directory Domain Controller - Secure LDAP (TCP-In)', group: 'Active Directory Domain Services', protocol: 'TCP', localPort: '636', description: 'Inbound rule for the Active Directory Domain Controller service to allow remote Secure LDAP traffic. [TCP 636]' },
 diff --git a/src/network/devices/windows/cimQuery.ts b/src/network/devices/windows/cimQuery.ts
 index ff3f90f30..2c0d618f4 100644
 --- a/src/network/devices/windows/cimQuery.ts
@@ -3826,7 +4093,7 @@ index 596f4320a..196453a95 100644
 +  find(identity: string): DomainPrincipal | null;
  }
 diff --git a/src/network/devices/windows/netFirewallRule.ts b/src/network/devices/windows/netFirewallRule.ts
-index 25264e8aa..2f9d45d0d 100644
+index 25264e8aa..b081450fc 100644
 --- a/src/network/devices/windows/netFirewallRule.ts
 +++ b/src/network/devices/windows/netFirewallRule.ts
 @@ -1,4 +1,6 @@
@@ -3872,35 +4139,52 @@ index 25264e8aa..2f9d45d0d 100644
      if (range) return port >= parseInt(range[1], 10) && port <= parseInt(range[2], 10);
      return parseInt(part, 10) === port;
    });
-@@ -142,6 +142,10 @@ export interface FirewallAddressSets {
+@@ -142,6 +142,11 @@ export interface FirewallAddressSets {
    intranet(): readonly string[];
  }
  
 +export interface FirewallKeywordSets extends FirewallAddressSets {
 +  rpcPorts(): readonly number[];
++  programListeningOn(localPort: number): string | null;
 +}
 +
  const ADDRESS_KEYWORDS: Readonly<Record<string, keyof FirewallAddressSets>> = {
    localsubnet: 'localSubnets', dns: 'dns', dhcp: 'dhcp', wins: 'wins', defaultgateway: 'defaultGateway', intranet: 'intranet',
  };
-@@ -463,7 +467,7 @@ export interface FirewallPacketFacts {
+@@ -315,6 +320,7 @@ export interface NetFirewallRuleEntry {
+   remotePort: string;
+   localAddress: string;
+   remoteAddress: string;
++  program?: string;
+   builtIn: boolean;
+ }
+ 
+@@ -463,7 +469,12 @@ export interface FirewallPacketFacts {
    profile: NetFirewallProfile;
  }
  
 -export function firewallRuleMatches(rule: NetFirewallRuleEntry, packet: FirewallPacketFacts, sets?: FirewallAddressSets): boolean {
++function programMatches(program: string | undefined, listening: string | null): boolean {
++  if (program === undefined) return true;
++  return listening?.toLowerCase() === program.slice(program.lastIndexOf('\\') + 1).toLowerCase();
++}
++
 +export function firewallRuleMatches(rule: NetFirewallRuleEntry, packet: FirewallPacketFacts, sets?: FirewallKeywordSets): boolean {
    if (!rule.enabled) return false;
    if (rule.direction !== packet.direction) return false;
    const wanted = protocolNumberOf(rule.protocol);
-@@ -472,7 +476,7 @@ export function firewallRuleMatches(rule: NetFirewallRuleEntry, packet: Firewall
+@@ -472,9 +483,9 @@ export function firewallRuleMatches(rule: NetFirewallRuleEntry, packet: Firewall
    if (!icmpTypeSpecMatches(rule.icmpType, packet.icmpType, packet.icmpCode)) return false;
    if (!addressSpecMatches(rule.localAddress, packet.localAddress, sets)) return false;
    if (!addressSpecMatches(rule.remoteAddress, packet.remoteAddress, sets)) return false;
 -  if (!portSpecMatches(rule.localPort, packet.localPort)) return false;
 +  if (!portSpecMatches(rule.localPort, packet.localPort, sets?.rpcPorts)) return false;
    if (!portSpecMatches(rule.remotePort, packet.remotePort)) return false;
-   return true;
+-  return true;
++  return programMatches(rule.program, sets?.programListeningOn(packet.localPort) ?? null);
  }
+ 
+ export function firewallRuleKey(name: string): string {
 diff --git a/src/network/devices/windows/security/AccessToken.ts b/src/network/devices/windows/security/AccessToken.ts
 index 13b1aa62d..bde77b66e 100644
 --- a/src/network/devices/windows/security/AccessToken.ts
