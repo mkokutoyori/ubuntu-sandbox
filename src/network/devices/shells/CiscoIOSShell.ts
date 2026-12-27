@@ -17,6 +17,7 @@
  *   config-crypto-map, config-ipsec-profile, config-ikev2-*
  */
 
+import type { Ospfv3InterfaceSettings } from '../router/RouterOSPFIntegration';
 import type { ExecScope } from './cisco/CiscoExecScope';
 import type { CommandSpec } from '@/cli/CommandTable';
 import type { SocleLegend } from './CiscoShellBase';
@@ -184,7 +185,7 @@ import {
   ospfInterfaceSpecs,
   ospfIpv6ShowSpecs, routerOspfSpecs, routerOspfv3Specs,
   setOspfv3InterfaceParams, enableOspfv3OnInterface, disableOspfv3OnInterface,
-  setOspfv3InterfaceAuthentication,
+  ospfv3Association,
 } from './cisco/CiscoOspfCommands';
 import {
   buildIPSecGlobalCommands, buildISAKMPPolicyCommands, buildISAKMPProfileCommands, buildISAKMPKeyringCommands,
@@ -608,6 +609,7 @@ export class CiscoIOSShell extends CiscoShellBase<Router> implements IRouterShel
           this.setMode('config-router-ospfv3' as CiscoShellMode);
           return '';
         },
+        fermerOspf: () => { this.r()._disableOSPFv3(); return ''; },
         poserRoute: (mots) => this.poserRouteIpv6([...mots]),
       })),
       ...securityGlobalSpecs(this),
@@ -1089,14 +1091,16 @@ export class CiscoIOSShell extends CiscoShellBase<Router> implements IRouterShel
         description: 'Enable authentication',
         undoDescription: 'Disable authentication',
         modes: ['config-if', 'config-subif'], minPrivilege: 15,
-        run: () => {
+        run: (_session, args) => {
           const iface = this.selectedInterfaceName();
-          if (iface) setOspfv3InterfaceAuthentication(this.d(), iface, true);
+          if (iface) {
+            setOspfv3InterfaceParams(this.d(), iface, { authentication: ospfv3Association(args.spi, args.algorithme, args.cle) });
+          }
           return '';
         },
         undo: () => {
           const iface = this.selectedInterfaceName();
-          if (iface) setOspfv3InterfaceAuthentication(this.d(), iface, false);
+          if (iface) setOspfv3InterfaceParams(this.d(), iface, { authentication: undefined });
           return '';
         },
       },
@@ -1107,7 +1111,7 @@ export class CiscoIOSShell extends CiscoShellBase<Router> implements IRouterShel
         modes: ['config-if', 'config-subif'], minPrivilege: 15,
         run: () => {
           const iface = this.selectedInterfaceName();
-          if (iface) setOspfv3InterfaceAuthentication(this.d(), iface, false);
+          if (iface) setOspfv3InterfaceParams(this.d(), iface, { authentication: undefined });
           return '';
         },
       },
@@ -1143,7 +1147,7 @@ export class CiscoIOSShell extends CiscoShellBase<Router> implements IRouterShel
     ];
   }
 
-  private appliquerOspfv3(patch: Record<string, unknown>): string {
+  private appliquerOspfv3(patch: Ospfv3InterfaceSettings): string {
     const iface = this.selectedInterfaceName();
     if (iface) setOspfv3InterfaceParams(this.d(), iface, patch);
     return '';

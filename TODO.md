@@ -2819,14 +2819,19 @@ client n'est enregistre aupres d'une session) et `Uptime: 00:00:03`
 ici). Les ecrire avec des zeros annoncerait une mesure qui n'a pas lieu.
 
 
-### [ospfv3] aucune adjacence OSPFv3 par une interface Tunnel
-**Mesure** : deux routeurs Cisco relies par `interface Tunnel0` (GRE), `ipv6 ospf 1 area 0`
-des deux cotes : le ping IPv6 traverse le tunnel, `show ipv6 ospf neighbor` reste vide.
-**Report** : le moteur OSPFv3 n'echange sur le fil que des Hello. Le domaine
-(`collectOSPFv3Domain`), le prochain saut (`findIPv6NextHopTo`) et les routes
-(`v3ComputeRoutes`) sont lus dans les objets des pairs en suivant les cables, pas dans une
-LSDB. Le rendre reel (DD, LSR, LSU, SPF, comme OSPFv2) est un chantier de sous-systeme ;
-OSPFv2, EIGRP et RIP traversent deja le tunnel par de vraies trames.
+### [ospfv3] ce qui reste a sourcer ou a construire
+L'echange OSPFv3 est reel (moteur commun `ospf/LinkStateEngine.ts`). Restent :
+- **Textes non sources** : dans `show ipv6 ospf database`, seules les colonnes des sections Router et Net viennent d'une
+  capture (Genie, IOS XE) ; les colonnes Inter Area Prefix/Router, Link, Intra Area Prefix et Type-5, la lettre du champ `Bits`
+  et le texte de `%OSPFv3-4-NORTRID` sont ecrits de memoire (cisco.com refuse la lecture automatique). Les vues VRP
+  `display ospfv3 peer|lsdb|interface|routing-table` portent les vraies valeurs dans une mise en page propre au simulateur :
+  la page Huawei est une application JavaScript illisible d'ici. Il faut des captures.
+- **`bfd all-interfaces` sous `ipv6 router ospf`** est range et rendu, pas evalue : `bfd/BfdAgent.ts` ne porte que l'IPv4.
+- **Un seul processus par routeur** : `ipv6 router ospf 2` ouvre le processus deja lance.
+- **Pas de `debug ipv6 ospf`** ; `debug ip ospf` ne montre plus les evenements d'OSPFv3.
+- La `distance` des routes OSPFv3 vaut toujours 110 (la commande n'existe pas dans `ipv6 router ospf`).
+- `show ipv6 route` ne porte ni les locales `L`, ni la mise en page d'IOS (adresses en capitales, saut a la ligne avant `via`) :
+  captures disponibles dans Genie (`ShowIpv6Route`), a reprendre avec les tests qui lisent la forme actuelle.
 
 ### [acl/ipsec] l'autre moitie de « Crypto Access Check on Clear-Text Packets »
 La moitie ENTRANTE est fermee : une liste `in` ne rejuge plus le paquet
@@ -2934,15 +2939,6 @@ on veut laisser passer le temps. Le voisinage passe a FULL, R-AKWA est DR
 `O [110/2]`, `ping` et `traceroute` de bout en bout, l'echec d'aire / de hello
 / d'authentification se voit dans `%OSPF-4-ERRRCV` et tombe a 40 s
 (`InactivityTimer`). Ce qui sonne faux :
-- OSPFv3 : deux routeurs relies par un cable direct, sans horloge, s'elisent
-  CHACUN DR (R1 voit `dr = 1.1.1.1`, R2 `dr = 2.2.2.2`, BDR `0.0.0.0`).
-  L'accelerateur de WaitTimer de `v3AutoConverge` elit pendant que le voisin
-  est encore en Init (exclu des candidats) et `processHello` de
-  `OSPFv3Engine` ne relance pas l'election sur NbrChange (RFC 2328 §9.2, ce
-  que fait `processHello` de `OSPFEngine`) ; la voie « commutateur + horloge »
-  elit une fois les voisins connus et reste juste. Non ferme : relancer
-  l'election exige de reevaluer les adjacences (AdjOK), que la voie
-  rapide vers Full de v3 (`shouldFormAdjacency`) ne fait pas.
 - L'authentification OSPF n'a que deux etats (`authType` 0 / 1 / 2) et
   l'AIRE n'est jamais lue : `area 0 authentication message-digest` est
   range par `setAreaAuthentication` et rendu, mais le moteur ne lit pas
@@ -5200,7 +5196,7 @@ Limites mesurees de l'imprimeur NFS : le chemin UDP de print-udp.c (`NFS request
 
 Limites mesurees de l'imprimeur MPLS : seul l'IPv4 transporte est ecrit et relu (l'IPv6 et l'OSI que print-mpls.c devine par le premier octet ne le sont pas), l'ethertype 0x8848 (multicast) n'est pas traite, et le mot-cle `mpls` des filtres BPF n'existe pas (un filtre IP ne retient donc jamais une trame etiquetee, ce que fait un programme BPF sans ce mot-cle). Le bloc `ICMP Multi-Part extension` de print-icmp.c (RFC 4884/4950) est porte (classe MPLS Stack Entry : une entree imprimee, comme le C ; les autres classes en dump hexadecimal), et le simulateur ecrit l'extension (original padde a 128 octets, mot de longueur, somme) quand un routeur de transit expire le TTL d'une etiquette ; l'objet « Interface Identification » (classe 2, RFC 5837) n'est ni emis ni decode.
 
-Limites mesurees de l'imprimeur OSPFv3 : l'OSPFv3 du simulateur n'ecrit sur le fil que le Hello (`receivePacketV3` ignore tout autre type), donc DD, LSR, LSU et LS-Ack ne sont verifies que contre les captures du depot de tcpdump (15 paquets reels, dont les DD, LSR et LSU d'un routeur reel) ; les LSA Grace et Intra-Area TE (`ospf_grace_lsa_print`, `ospf_te_lsa_print` de print-ospf.c, que l'imprimeur OSPFv2 d'ici ne porte pas non plus) s'impriment `[|ospf3]` au lieu de leur detail.
+Limites mesurees de l'imprimeur OSPFv3 : les LSA Grace et Intra-Area TE (`ospf_grace_lsa_print`, `ospf_te_lsa_print` de print-ospf.c, que l'imprimeur OSPFv2 d'ici ne porte pas non plus) s'impriment `[|ospf3]` au lieu de leur detail.
 
 Limites mesurees de l'imprimeur ESP : l'ESP du simulateur scelle le JSON du paquet interieur (`encodePacket`), pas un datagramme IPv4 : les octets ecrits sont donc l'en-tete, le vecteur d'initialisation et le chiffre que le moteur produit, ce qui ne se dechiffre pas avec un `-E` reel ; la longueur declaree du paquet exterieur reste le calcul du moteur (20 + 8 + longueur interieure), qui ne compte ni le vecteur, ni le bourrage, ni l'ICV ; l'ESP dans UDP 4500 (NAT-T, `UDP-encap`) est imprime comme tcpdump le fait sans cle, et l'AH est imprime puis son protocole suivant.
 
@@ -5324,7 +5320,7 @@ sources enters OSPF. IS-IS as a source is not declared.
 
 ## OSPF process settings stored and rendered, not evaluated
 
-`distance` (all, intra-area, inter-area, external) now sets the administrative distance of the IPv4 routes OSPF installs, and `shutdown` removes the process interfaces and its routes and takes the router out of the convergence walk (`no shutdown` brings them back). Still stored and rendered only: `compatible rfc1583`, `ispf`, `prefix-suppression`, `discard-route external`, `segment-routing mpls`, `timers lsa arrival`, `timers pacing flood`, `timers pacing retransmission`, and the OSPFv3 routes keep distance 110. A neighbour of a shut-down router learns it is gone at its next convergence, not at the Hello dead interval (the domain walk is still synchronous, see CLAUDE.md known limits). Each remaining setting needs its brick (RFC 1583 external path selection, incremental SPF, the discard route).
+`distance` (all, intra-area, inter-area, external) now sets the administrative distance of the IPv4 routes OSPF installs, and `shutdown` removes the process interfaces and its routes and takes the router out of the convergence walk (`no shutdown` brings them back). Still stored and rendered only: `compatible rfc1583`, `ispf`, `prefix-suppression`, `discard-route external`, `segment-routing mpls`, `timers lsa arrival`, `timers pacing flood`, `timers pacing retransmission`. A neighbour of a shut-down router learns it is gone at its next convergence, not at the Hello dead interval (the domain walk is still synchronous, see CLAUDE.md known limits). Each remaining setting needs its brick (RFC 1583 external path selection, incremental SPF, the discard route).
 
 ## Interface translation: what stays English on purpose
 

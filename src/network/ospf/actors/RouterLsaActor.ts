@@ -17,22 +17,21 @@
  */
 
 import type { IEventBus, Unsubscribe as BusUnsubscribe } from '@/events/EventBus';
-import type { OSPFEngine } from '../OSPFEngine';
+import type { OspfRouterRef } from '../events';
+import type { LinkStateEngine } from '../LinkStateEngine';
 
 export class RouterLsaActor {
   private readonly subscriptions: BusUnsubscribe[] = [];
 
   constructor(
     private readonly bus: IEventBus,
-    private readonly engine: OSPFEngine,
+    private readonly engine: LinkStateEngine,
   ) {}
 
   start(): void {
     if (this.subscriptions.length > 0) return;
 
-    const isOurs = (e: { routerId: string; processId: number }) =>
-      e.routerId === this.engine.getRouterId() &&
-      e.processId === this.engine.getProcessId();
+    const isOurs = (e: OspfRouterRef) => this.engine.owns(e);
 
     this.subscriptions.push(
       this.bus.subscribeWhere('ospf.neighbor.state-changed', isOurs, (e) => {
@@ -46,6 +45,12 @@ export class RouterLsaActor {
         const areaId = this.engine.getInterfaceAreaId(e.payload.iface);
         if (!areaId) return;
         this.engine.originateRouterLSA(areaId);
+        const transitAreaId = this.engine.transitAreaOf(e.payload.iface);
+        if (transitAreaId) this.engine.originateRouterLSA(transitAreaId);
+      }),
+      this.bus.subscribeWhere('ospf.dr-election', isOurs, (e) => {
+        const areaId = this.engine.getInterfaceAreaId(e.payload.iface);
+        if (areaId) this.engine.originateRouterLSA(areaId);
       }),
     );
   }

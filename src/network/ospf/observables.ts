@@ -394,7 +394,7 @@ export function projectV3LsdbSummary(lsdb: LSDB): OSPFv3LSDBSummaryVM {
     perArea.set(areaId, areaDB.size);
     total += areaDB.size;
   }
-  total += lsdb.external.size;
+  total += lsdb.external.size + (lsdb.links?.size ?? 0);
   return {
     totalLSAs: total,
     perAreaCounts: perArea,

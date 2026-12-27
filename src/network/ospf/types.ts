@@ -189,6 +189,8 @@ export interface OSPFNeighbor {
   /** Options field from Hello */
   options: number;
   interfaceId?: number;
+  stateChanges?: number;
+  fullSince?: number;
   authSequence?: number;
   authKeyId?: number;
   /** DD retransmission timer handle (RFC 2328 §10.6) */
@@ -199,6 +201,7 @@ export interface OSPFNeighbor {
   lsuResent?: OSPFLsuResentCount;
   /** Last DD packet sent (for retransmission on timeout) */
   lastSentDD: OSPFDDPacket | null;
+  describedAll?: boolean;
 }
 
 export interface OSPFLsuResentCount {
@@ -254,6 +257,9 @@ export interface OSPFInterfaceOptions {
   authType?: number;
   authKey?: string;
   md5Keys?: ReadonlyMap<number, string>;
+  interfaceId?: number;
+  instanceId?: number;
+  addresses?: readonly OSPFv3InterfaceAddress[];
 }
 
 export interface OSPFInterface {
@@ -288,6 +294,7 @@ export interface OSPFInterface {
   costExplicit?: boolean;
   /** Hello timer handle */
   helloTimer: symbol | null;
+  helloArmedAt?: number;
   /** Wait timer handle (for DR election) */
   waitTimer: symbol | null;
   /** Neighbors seen on this interface */
@@ -313,7 +320,10 @@ export type LSAType =
   | 3   // Summary-LSA (IP network)
   | 4   // Summary-LSA (ASBR)
   | 5   // AS-External-LSA
-  | 7;  // NSSA-External-LSA (RFC 3101)
+  | 7  // NSSA-External-LSA (RFC 3101)
+  | OSPFv3LSAType;
+
+export type OSPFv3LSAType = 0x0008 | 0x2001 | 0x2002 | 0x2003 | 0x2004 | 0x2007 | 0x2009 | 0x4005;
 
 export interface LSAHeader {
   /** LSA Age (seconds, 0-3600) */
@@ -422,7 +432,7 @@ export interface NSSAExternalLSA extends LSAHeader {
   externalRouteTag: number;
 }
 
-export type LSA = RouterLSA | NetworkLSA | SummaryLSA | ASBRSummaryLSA | ExternalLSA | NSSAExternalLSA;
+export type LSA = RouterLSA | NetworkLSA | SummaryLSA | ASBRSummaryLSA | ExternalLSA | NSSAExternalLSA | OSPFv3LSA;
 
 // ─── OSPFv3 LSA Types (RFC 5340) ─────────────────────────────────────────
 
@@ -437,8 +447,61 @@ export interface OSPFv3Prefix {
   prefixOptions: number;
 }
 
+export type OSPFv3RouterLinkType = 1 | 2 | 4;
+
+export interface OSPFv3RouterLink {
+  type: OSPFv3RouterLinkType;
+  metric: number;
+  interfaceId: number;
+  neighborInterfaceId: number;
+  neighborRouterId: string;
+}
+
+export interface OSPFv3RouterLSA extends LSAHeader {
+  lsType: 0x2001;
+  flags: number;
+  links: OSPFv3RouterLink[];
+}
+
+export interface OSPFv3NetworkLSA extends LSAHeader {
+  lsType: 0x2002;
+  attachedRouters: string[];
+}
+
+export interface OSPFv3InterAreaPrefixLSA extends LSAHeader {
+  lsType: 0x2003;
+  metric: number;
+  prefix: string;
+  prefixLen: number;
+  prefixOptions: number;
+}
+
+export interface OSPFv3InterAreaRouterLSA extends LSAHeader {
+  lsType: 0x2004;
+  metric: number;
+  destinationRouterId: string;
+}
+
+export interface OSPFv3ExternalLSA extends LSAHeader {
+  lsType: 0x4005 | 0x2007;
+  metricType: 1 | 2;
+  metric: number;
+  prefix: string;
+  prefixLen: number;
+  prefixOptions: number;
+  forwardingAddress: string;
+  externalRouteTag: number;
+}
+
+export type OSPFv3LSA = OSPFv3RouterLSA | OSPFv3NetworkLSA | OSPFv3InterAreaPrefixLSA | OSPFv3InterAreaRouterLSA
+  | OSPFv3ExternalLSA | OSPFv3LinkLSA | OSPFv3IntraAreaPrefixLSA;
+
+export const OSPFV3_PREFIX_LA = 0x02;
+export const OSPFV3_ALL_SPF_ROUTERS = 'ff02::5';
+export const OSPFV3_ALL_DR_ROUTERS = 'ff02::6';
+
 /** OSPFv3 Link-LSA (Type 0x0008) — link-scoped, one per interface */
-export interface OSPFv3LinkLSA {
+export interface OSPFv3LinkLSA extends LSAHeader {
   lsAge: number;
   /** LSA type = 0x0008 */
   lsType: 0x0008;
@@ -460,7 +523,7 @@ export interface OSPFv3LinkLSA {
 }
 
 /** OSPFv3 Intra-Area-Prefix-LSA (Type 0x2009) — area-scoped */
-export interface OSPFv3IntraAreaPrefixLSA {
+export interface OSPFv3IntraAreaPrefixLSA extends LSAHeader {
   lsAge: number;
   /** LSA type = 0x2009 */
   lsType: 0x2009;
@@ -497,6 +560,7 @@ export interface LSDB {
   areas: Map<string, Map<LSDBKey, LSA>>;
   /** AS-external LSAs (type 5, not area-specific) */
   external: Map<LSDBKey, ExternalLSA>;
+  links?: Map<LSDBKey, OSPFv3LinkLSA>;
 }
 
 export function createEmptyLSDB(): LSDB {
@@ -522,6 +586,7 @@ export interface OSPFPacketHeader extends NetworkPdu {
   routerId: string;
   /** Area ID */
   areaId: string;
+  instanceId?: number;
   /** Authentication type (v2 only — 0 null, 1 simple password, 2 cryptographic) */
   authType?: number;
   /** Auth data — stamped at egress, validated at ingress (RFC 2328 §8.2). */
@@ -618,7 +683,7 @@ export interface SPFVertex {
   /** Parent vertex in SPF tree */
   parent: SPFVertex | null;
   /** Associated LSA */
-  lsa: RouterLSA | NetworkLSA;
+  lsa: RouterLSA | NetworkLSA | OSPFv3RouterLSA | OSPFv3NetworkLSA;
   /** Next-hop IP address */
   nextHop: string | null;
   /** Outgoing interface */
@@ -729,39 +794,15 @@ export interface OSPFv3Config extends OSPFConfig {
   ipv6: true;
 }
 
-export interface OSPFv3Interface {
-  /** Interface name */
-  name: string;
-  /** Instance ID (supports multiple instances per link) */
+export interface OSPFv3Interface extends OSPFInterface {
   instanceId: number;
-  /** Interface ID (unique per router, used in LSAs) */
   interfaceId: number;
-  /** Area ID */
-  areaId: string;
-  /** Current state */
-  state: OSPFInterfaceState;
-  /** Network type */
-  networkType: OSPFNetworkType;
-  /** Hello interval */
-  helloInterval: number;
-  /** Dead interval */
-  deadInterval: number;
-  /** Priority */
-  priority: number;
-  /** Cost */
-  cost: number;
-  /** DR Router ID */
-  dr: string;
-  /** BDR Router ID */
-  bdr: string;
-  /** Neighbors */
-  neighbors: Map<string, OSPFNeighbor>;
-  /** Hello timer */
-  helloTimer: symbol | null;
-  /** Wait timer */
-  waitTimer: symbol | null;
-  /** Passive */
-  passive: boolean;
+  addresses: readonly OSPFv3InterfaceAddress[];
+}
+
+export interface OSPFv3InterfaceAddress {
+  address: string;
+  prefixLen: number;
 }
 
 /** OSPFv3 Hello Packet */

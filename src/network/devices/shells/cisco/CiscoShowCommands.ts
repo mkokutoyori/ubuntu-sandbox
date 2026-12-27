@@ -5,6 +5,7 @@
  * Used by CiscoIOSShell for "show" commands in user and privileged modes.
  */
 
+import { ospfv3InterfaceConfigLines, ospfv3ProcessConfigLines } from './CiscoOspfv3Views';
 import { mplsGlobalRunningConfig, mplsInterfaceRunningConfig } from '@/cli/commands/mpls/mplsFamily';
 import { mplsHostOf } from './mplsHost';
 import type { EnableSecretAlgorithm } from '../../../equipment/Equipment';
@@ -757,6 +758,8 @@ export function showRunningConfig(router: Router): string {
     lines.push('!');
   }
 
+  lines.push(...ospfv3ProcessConfigLines(router));
+
   const vrfRoutes = (router as unknown as {
     _ciscoVrfRoutes?: Map<string, Array<{
       network: string; mask: string; nextHop: string | null; iface: string | null;
@@ -1192,7 +1195,7 @@ function lignesDAire(
   return lignes;
 }
 
-function defaultInformationLine(info: DefaultInformationOriginate): string {
+export function defaultInformationLine(info: DefaultInformationOriginate): string {
   return ['default-information originate',
     ...(info.always ? ['always'] : []),
     ...(info.metric !== undefined ? ['metric', String(info.metric)] : []),
@@ -1346,7 +1349,7 @@ function interfaceConfigLines(
     lines.push(' no ip address');
   }
   for (const sec of port.getSecondaryIPs()) lines.push(` ip address ${sec.ip} ${sec.mask} secondary`);
-  lines.push(...runningConfigInterfaceIPv6(port));
+  lines.push(...runningConfigInterfaceIPv6(port), ...ospfv3InterfaceConfigLines(router, name));
   // IOS ne rend que l'ecart au defaut du processus : `no ip
   // split-horizon` se voit, l'etat par defaut non.
   if (router.isRIPEnabled() && !router.ripSplitHorizonOn(name)) {

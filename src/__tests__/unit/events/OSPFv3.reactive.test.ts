@@ -63,8 +63,11 @@ function makeLinkLSA(routerId: string): LSA {
     advertisingRouter: routerId,
     lsSequenceNumber: OSPF_INITIAL_SEQUENCE_NUMBER,
     checksum: 0,
-    length: 32,
-  } as unknown as LSA;
+    length: 44,
+    priority: 1,
+    linkLocalAddress: 'fe80::2',
+    prefixes: [],
+  };
 }
 
 describe('OSPFv3 — observables surface', () => {

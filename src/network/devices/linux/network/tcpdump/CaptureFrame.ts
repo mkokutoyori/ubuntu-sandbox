@@ -64,7 +64,7 @@ import { VTP_SNAP_HEADER, vtpIsEncodable, vtpPayloadBytes } from '@/network/vtp/
 import { ETHERTYPE_VTP, type VtpFrame } from '@/network/vtp/types';
 import { ETHERTYPE_STP, PVST_PLUS_MAC, type StpBpdu } from '@/network/stp/types';
 import { ospfPacketBytes } from '@/network/ospf/OspfWire';
-import { ospfv3HelloBytes } from '@/network/ospf/Ospf3Wire';
+import { ospfv3PacketBytes } from '@/network/ospf/Ospf3Wire';
 import { espPacketBytes } from '@/network/ipsec/EspWire';
 import { netflowV5Bytes, netflowV9Bytes } from '@/network/netflow/NetFlowWire';
 import type { NetFlowV5Packet, NetFlowV9Packet } from '@/network/netflow/types';
@@ -73,7 +73,6 @@ import { greBytes } from '@/network/gre/GreWire';
 import type { GrePacket } from '@/network/gre/types';
 import { vxlanHeaderBytes } from '@/network/vxlan/VxlanWire';
 import type { VxlanPacket } from '@/network/vxlan/types';
-import type { OSPFv3HelloPacket } from '@/network/ospf/types';
 import { eigrpPacketBytes } from '@/network/eigrp/EigrpPacketBytes';
 import { ipv4ToBytes } from '@/network/core/WireBytes';
 import { pimPayloadBytes } from '@/network/pim/PimWire';
@@ -602,7 +601,7 @@ function synthL4BytesV6(pkt: IPv6Packet): number[] {
   if (payload?.type === 'udp') return synthUdpBytes(pkt.payload as UDPPacket, source, destination);
   if (payload?.type === 'udplite') return synthUdpLiteBytes(pkt.payload as UDPLitePacket);
   const ospf = pkt.payload as { type?: string; version?: number; packetType?: number };
-  if (ospf?.type === 'ospf' && ospf.version === 3 && ospf.packetType === 1) return ospfv3HelloBytes(pkt.payload as OSPFv3HelloPacket, source, destination);
+  if (ospf?.type === 'ospf' && ospf.version === 3) return ospfv3PacketBytes(pkt.payload as OSPFPacket, source, destination);
   return [];
 }
 

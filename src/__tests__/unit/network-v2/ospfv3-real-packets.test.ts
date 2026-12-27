@@ -96,10 +96,14 @@ async function twoRouterLab(
   const r2 = new CiscoRouter('R2');
   await setUpOspfv3(r1, '1.1.1.1', '2001:db8:12::1', { ipsec: options.ipsecSurR1 });
   await setUpOspfv3(r2, '1.1.1.2', '2001:db8:12::2', { passive: options.passiveSurR2 });
-  new Cable('c12').connect(r1.getPort('GigabitEthernet0/0')!, r2.getPort('GigabitEthernet0/0')!);
   const wire = observeWire(r1, r2);
+  new Cable('c12').connect(r1.getPort('GigabitEthernet0/0')!, r2.getPort('GigabitEthernet0/0')!);
   clock.advance(HELLO_ROUND_MS);
   return { r1, r2, wire };
+}
+
+function hellos(wire: ReturnType<typeof observeWire>): V3Frame[] {
+  return wire.sent.filter((t) => t.packetType === 1);
 }
 
 function neighbours(r: CiscoRouter): string[] {
@@ -145,12 +149,12 @@ describe('what the packet carries is what the RFC says', () => {
     // `every` on an empty array is true: without this line the case
     // would pass with no packet sent at all.
     expect(wire.sent.length).toBeGreaterThan(0);
-    expect(wire.sent.every((t) => t.destinationIP === 'ff02::5')).toBe(true);
+    expect(hellos(wire).every((t) => t.destinationIP === 'ff02::5')).toBe(true);
   });
 
   it('the Ethernet destination is 33:33:00:00:00:05 (RFC 2464 section 7)', async () => {
     const { wire } = await twoRouterLab();
-    const macs = new Set(wire.sent.map((t) => t.dstMAC.toLowerCase()));
+    const macs = new Set(hellos(wire).map((t) => t.dstMAC.toLowerCase()));
     expect([...macs]).toEqual(['33:33:00:00:00:05']);
   });
 
@@ -168,12 +172,12 @@ describe('what the packet carries is what the RFC says', () => {
     expect(wire.sent.every((t) => t.sourceIP.startsWith('fe80'))).toBe(true);
   });
 
-  it('these are Hellos, so packet type 1', async () => {
+  it('the five packet types of RFC 5340 appendix A.3 are exchanged', async () => {
     const { wire } = await twoRouterLab();
     // `every` on an empty array is true: without this line the case
     // would pass with no packet sent at all.
     expect(wire.sent.length).toBeGreaterThan(0);
-    expect(wire.sent.every((t) => t.packetType === 1)).toBe(true);
+    expect([...new Set(wire.sent.map((t) => t.packetType))].sort()).toEqual([1, 2, 3, 4, 5]);
   });
 });
 

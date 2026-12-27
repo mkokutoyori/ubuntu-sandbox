@@ -432,6 +432,16 @@ export function renderVrpLogbuffer(logging: LoggingConfig, infoCenter: InfoCente
   return logging.renderHuawei({ size: infoCenter.logbufferSize, channel, channelName: infoCenter.channelNames[channel] }, threshold);
 }
 
+const MIXED_CASE_FACILITIES: Readonly<Record<string, string>> = { ospfv3: 'OSPFv3' };
+
+function iosFacility(tag: string): string {
+  return MIXED_CASE_FACILITIES[tag] ?? tag.toUpperCase();
+}
+
+function ospfFacility(ref: { version?: 2 | 3 }): 'ospf' | 'ospfv3' {
+  return ref.version === 3 ? 'ospfv3' : 'ospf';
+}
+
 const capitalized = (state: string | undefined): string => (state === undefined ? '?' : `${state.charAt(0).toUpperCase()}${state.slice(1)}`);
 
 export class LoggingConfig {
@@ -782,7 +792,7 @@ export class LoggingConfig {
       : '');
     if (mnemonic === DEBUG_VERBATIM) return `${prefix}${text}`;
     const sevNum = this.SEVERITY_ORDER[severity];
-    return `${prefix}%${tag.toUpperCase()}-${sevNum}-${mnemonic.toUpperCase()}: ${text}`;
+    return `${prefix}%${iosFacility(tag)}-${sevNum}-${mnemonic.toUpperCase()}: ${text}`;
   }
 
   private uptimeNow(): number { return this.clock?.uptimeMs() ?? 0; }
@@ -1133,23 +1143,23 @@ export class LoggingConfig {
       }),
       bus.subscribeWhere('ospf.hello.mismatch', isOurs, (e) => {
         for (const ligne of ospfHelloMismatchLines(e.payload)) {
-          this.append('debugging', 'ospf', ligne, true, DEBUG_VERBATIM);
+          this.append('debugging', ospfFacility(e.payload), ligne, true, DEBUG_VERBATIM);
         }
       }),
       bus.subscribeWhere('ospf.router-id.unavailable', isOurs, (e) => {
-        this.append('warnings', 'ospf',
-          `OSPF process ${e.payload.processId} failed to allocate unique `
+        this.append('warnings', ospfFacility(e.payload),
+          `${iosFacility(ospfFacility(e.payload))} process ${e.payload.processId} failed to allocate unique `
           + 'router-id and cannot start', true, 'NORTRID');
       }),
       bus.subscribeWhere('ospf.area.mismatch', isOurs, (e) => {
         const p = e.payload;
-        this.append('warnings', 'ospf',
+        this.append('warnings', ospfFacility(e.payload),
           `Received invalid packet: ${p.reason}, from ${p.from}, ${p.iface}`, true, 'ERRRCV');
       }),
       bus.subscribeWhere('ospf.neighbor.state-changed', isOurs, (e) => {
         const p = e.payload;
         if (!(p.logged ?? adjacencyChangeIsLogged(DEFAULT_ADJACENCY_LOGGING, p.oldState, p.newState))) return;
-        this.append('notifications', 'ospf', adjacencyChangeText(p), true, 'ADJCHG');
+        this.append('notifications', ospfFacility(p), adjacencyChangeText(p), true, 'ADJCHG');
       }),
       bus.subscribeWhere('nat.session.created', isOurs, (e) => {
         if (e.payload.logged) this.append('informational', 'ipnat', natTranslationText(e.payload), true, 'CREATED');
@@ -2008,7 +2018,7 @@ export class LoggingConfig {
     for (const m of this.messages) {
       if (!this.compteCeMessage(m.severity)) continue;
       const sevNum = this.SEVERITY_ORDER[m.severity];
-      const key = `${m.tag.toUpperCase()}-${sevNum}-${m.mnemonic.toUpperCase()}`;
+      const key = `${iosFacility(m.tag)}-${sevNum}-${m.mnemonic.toUpperCase()}`;
       const prev = tally.get(key);
       if (prev) { prev.count++; prev.last = m.ts; }
       else tally.set(key, { count: 1, last: m.ts });
@@ -2159,7 +2169,7 @@ export class LoggingConfig {
         : ' SNMP notifications not enabled',
     ];
     for (const e of this.historyEntries) {
-      lines.push(`   entry number ${e.index} : ${e.tag.toUpperCase()}-${this.SEVERITY_ORDER[e.severity]}-${e.mnemonic}`);
+      lines.push(`   entry number ${e.index} : ${iosFacility(e.tag)}-${this.SEVERITY_ORDER[e.severity]}-${e.mnemonic}`);
       lines.push(`    ${e.text}`);
       lines.push(`    timestamp: ${e.uptimeTicks}`);
     }

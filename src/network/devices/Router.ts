@@ -665,8 +665,8 @@ export abstract class Router extends Equipment implements CredentialAuthenticato
       getDhcpv6Server: () => this.dhcpv6Server,
       getDhcpv6ServerPool: (iface) => this.dhcpv6InterfacePools.get(iface),
       getDhcpv6RelayDestinations: (iface) => this.dhcpv6RelayDestinations.get(iface) ?? [],
-      deliverOspfv3: (inPort, srcIP, packet, ipsecProtected) =>
-        this.ospfIntegration?.receivePacketV3(inPort, srcIP, packet, ipsecProtected),
+      deliverOspfv3: (inPort, srcIP, destinationIP, packet, authenticationHeader) =>
+        this.ospfIntegration?.receivePacketV3(inPort, srcIP, destinationIP, packet, authenticationHeader),
       deliverTcp6: (inPort, ipv6) => { this.tcpv2.handleIp6(inPort, ipv6.sourceIP, ipv6); },
       deliverUdp6: (_inPort, ipv6, udp) => this.deliverUdp6(ipv6, udp),
       ipv6FilterPermits: (iface, direction, pkt) => this.ipv6FilterPermits(iface, direction, pkt),
@@ -686,6 +686,7 @@ export abstract class Router extends Equipment implements CredentialAuthenticato
       sendFrame: (iface, frame) => { this.sendFrame(iface, frame); },
       getArpEntry: (ip) => this.arpTable.get(ip),
       tunnelEndpoints: () => this.tunnels.farEndpoints(),
+      originateIpv4: (packet, destination) => this.sendSelfOriginatedIPv4(packet, destination),
       getACLEngine: () => this.aclEngine,
       getIPv6Engine: () => this.ipv6Engine,
       getIPv6AccessLists: () => this.ipv6AccessLists,
@@ -2209,7 +2210,9 @@ export abstract class Router extends Equipment implements CredentialAuthenticato
   isIPv6RoutingEnabled(): boolean { return this.ipv6Engine.isRoutingEnabled(); }
 
   configureIPv6Interface(ifName: string, address: IPv6Address, prefixLength: number): boolean {
-    return this.ipv6Engine.configureInterface(ifName, address, prefixLength);
+    const configured = this.ipv6Engine.configureInterface(ifName, address, prefixLength);
+    if (configured && this.ospfIntegration.isOSPFv3Enabled()) this._ospfAutoConverge();
+    return configured;
   }
 
   // ─── Routing Table Management (Control Plane — RIB) ──────────
@@ -2546,6 +2549,7 @@ export abstract class Router extends Equipment implements CredentialAuthenticato
     const entry = this.ipv6Engine.addStaticRoute(
       prefix.getNetworkPrefix(prefixLength), prefixLength, nextHop, ifaceName, metric, opts?.iface !== undefined);
     if (opts?.preference !== undefined) entry.preference = opts.preference;
+    this.ospfIntegration.staticRoutesChanged();
     Logger.info(this.id, 'router:ipv6-route-add',
       `${this.name}: static route ${prefix}/${prefixLength} via ${nextHop} metric ${metric}`);
     return true;
@@ -2560,6 +2564,7 @@ export abstract class Router extends Equipment implements CredentialAuthenticato
     const table = this.ipv6Engine.getRoutingTableInternal();
     const entry = table[table.length - 1];
     if (entry && opts?.preference !== undefined) entry.preference = opts.preference;
+    this.ospfIntegration.staticRoutesChanged();
     return true;
   }
 
@@ -7226,6 +7231,8 @@ export abstract class Router extends Equipment implements CredentialAuthenticato
 
   /** @internal Used by CLI shells */
   _enableOSPFv3(processId: number = 1): void { this.ospfIntegration.enableOSPFv3(processId); }
+
+  _disableOSPFv3(): void { this.ospfIntegration.disableOSPFv3(); }
 
   /** Overridden by vendor subclasses that actually own a BfdAgent. */
   getBfdAgent(): import('../bfd/BfdAgent').BfdAgent | undefined { return undefined; }

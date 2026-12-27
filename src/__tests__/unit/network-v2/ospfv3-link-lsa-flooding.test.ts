@@ -1,6 +1,7 @@
 import { describe, it, expect, beforeEach } from 'vitest';
 import { CiscoRouter } from '@/network/devices/CiscoRouter';
 import { Cable } from '@/network/hardware/Cable';
+import { computeOSPFv3LSAChecksum } from '@/network/ospf/Ospf3Wire';
 import { MACAddress, resetCounters } from '@/network/core/types';
 import { resetDeviceCounters } from '@/network/devices/DeviceFactory';
 import { Logger } from '@/network/core/Logger';
@@ -51,17 +52,25 @@ describe('OSPFv3 Link-LSA flooding (RFC 5340 §4.4.1) — GAP §3.4', () => {
     expect(remoteOnR2.map((l) => l.advertisingRouter)).toContain('1.1.1.1');
   });
 
-  it('installRemoteLinkLSA refuses an older sequence number (RFC 5340 §4.6 freshness)', async () => {
+  it('an older instance received in an LS Update is not installed (RFC 2328 §13)', async () => {
     const r1 = new CiscoRouter('R1');
-    await configureOspfv3(r1, '1.1.1.1', '2001:db8::1');
-    const eng = r1._getOSPFv3EngineInternal();
-    expect(eng).toBeTruthy();
+    const r2 = new CiscoRouter('R2');
+    await configureOspfv3(r1, '1.1.1.1', '2001:db8:12::1');
+    await configureOspfv3(r2, '1.1.1.2', '2001:db8:12::2');
+    new Cable('c12').connect(r1.getPort('GigabitEthernet0/0')!, r2.getPort('GigabitEthernet0/0')!);
 
-    const newer = eng!.originateLinkLSA('Loopback0', 'fe80::a', []);
-    const older = { ...newer, advertisingRouter: '9.9.9.9', lsSequenceNumber: 0x80000001 };
-    const olderStill = { ...older, lsSequenceNumber: 0x80000000 };
-    expect(eng!.installRemoteLinkLSA('GigabitEthernet0/0', older as never)).toBe(true);
-    expect(eng!.installRemoteLinkLSA('GigabitEthernet0/0', olderStill as never)).toBe(false);
-    expect(eng!.installRemoteLinkLSA('GigabitEthernet0/0', { ...older, lsSequenceNumber: 0x80000005 } as never)).toBe(true);
+    const engine = r1._getOSPFv3EngineInternal()!;
+    const held = engine.getRemoteLinkLSAs('GigabitEthernet0/0')[0];
+    const update = (lsa: typeof held) => engine.processLSUpdate('GigabitEthernet0/0', held.linkLocalAddress, {
+      type: 'ospf', version: 3, packetType: 4, routerId: '1.1.1.2', areaId: '0', numLSAs: 1,
+      lsas: [{ ...lsa, checksum: computeOSPFv3LSAChecksum(lsa) }],
+    });
+    const received = () => engine.getRemoteLinkLSAs('GigabitEthernet0/0')[0];
+
+    update({ ...held, priority: 9, lsSequenceNumber: held.lsSequenceNumber - 1 });
+    expect(received().priority).toBe(held.priority);
+    engine.setBatchConvergence(true);
+    update({ ...held, priority: 9, lsSequenceNumber: held.lsSequenceNumber + 1 });
+    expect(received().priority).toBe(9);
   });
 });

@@ -27,6 +27,8 @@ import {
   IPV6_ALL_NODES_MULTICAST,
 } from '../../core/types';
 import { Logger } from '../../core/Logger';
+import type { AuthenticationHeader } from '../../ospf/Ospfv3Authentication';
+import type { OSPFPacket } from '../../ospf/types';
 import { iosInterfaceUsable } from '../inspection/InterfaceStatusView';
 import { NeighborCache, type NeighborCacheEntry } from '../host/NeighborCache';
 import { DHCPv6Server } from '../../dhcpv6/DHCPv6Server';
@@ -41,7 +43,7 @@ export interface IPv6RouteEntry {
   prefixLength: number;
   nextHop: IPv6Address | null;
   iface: string;
-  type: 'connected' | 'static' | 'default';
+  type: 'connected' | 'static' | 'default' | 'ospf';
   ad: number;
   metric: number;
   priority?: number;
@@ -115,7 +117,9 @@ export interface IPv6RouterContext {
    * OSPFv3 runs directly over IPv6 (next header 89, RFC 5340 §2). Narrow
    * port into the OSPF integration, absent on a router that has none.
    */
-  deliverOspfv3?(inPort: string, srcIP: string, packet: unknown, ipsecProtected: boolean): void;
+  deliverOspfv3?(
+    inPort: string, srcIP: string, destinationIP: string, packet: OSPFPacket, authenticationHeader?: AuthenticationHeader,
+  ): void;
   /**
    * An Echo Reply, or an ICMPv6 error ending a probe, addressed to this
    * router. The data plane owns the receive path; who is waiting for the
@@ -254,6 +258,8 @@ export class IPv6DataPlane {
   clearIpv6Counters(): void { Object.assign(this.v6Counters, emptyIpv6Counters()); }
 
   /** The clock the neighbour cache stamps its entries with. */
+  routeClockMs(): number { return this.neighborCacheNow(); }
+
   neighborCacheNow(): number { return this.neighborCache.nowMs(); }
 
   /** Drop every learned neighbour, timers included. */
@@ -461,7 +467,7 @@ export class IPv6DataPlane {
       const pkt = ipv6.payload as { type?: string; version?: number } | undefined;
       if (pkt?.type === 'ospf' && pkt.version === 3) {
         this.ctx.deliverOspfv3?.(
-          inPort, ipv6.sourceIP.toString(), ipv6.payload, !!ipv6.ipsecProtected,
+          inPort, ipv6.sourceIP.toString(), ipv6.destinationIP.toString(), ipv6.payload as OSPFPacket, ipv6.authenticationHeader,
         );
       }
       return;

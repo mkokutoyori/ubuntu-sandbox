@@ -7,6 +7,7 @@
  * Also provides registerDisplayCommands() to wire them onto a CommandTrie.
  */
 
+import { ospfv3InterfaceConfigLinesVrp, ospfv3ProcessConfigLinesVrp } from './HuaweiOspfCommands';
 import { huaweiIpsecConfigLines } from './HuaweiIpsecConfigLines';
 import { huaweiHeaderHost, headerConfigLines } from './HuaweiHeaders';
 import type { Router } from '../../Router';
@@ -692,6 +693,8 @@ export function displayCurrentConfig(
     }
   }
 
+  lines.push(...ospfv3ProcessConfigLinesVrp(router));
+
   // IPSec/IKE configuration
   const ipsecEng = router._getIPSecEngineInternal();
   if (ipsecEng) lines.push(...huaweiIpsecConfigLines(ipsecEng));
@@ -1353,9 +1356,7 @@ export function renderHuaweiInterfaceExtras(router: Router, port: any, portName:
     if (entry.origin !== 'static') continue;
     lines.push(` ipv6 address ${entry.address}/${entry.prefixLength}`);
   }
-  const v3 = (router as any)._getOSPFv3EngineInternal?.();
-  const v3Iface = v3?.getInterface?.(portName);
-  if (v3Iface) lines.push(` ospfv3 ${v3.getProcessId?.() ?? 1} area ${v3Iface.areaId}`);
+  lines.push(...ospfv3InterfaceConfigLinesVrp(router, portName));
   if (port.getIPv6MtuSetting() !== null) lines.push(` ipv6 mtu ${port.getIPv6MtuSetting()}`);
   if (port.ipv6NdRaHalt) lines.push(` ipv6 nd ra halt`);
   return lines;
