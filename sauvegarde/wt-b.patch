@@ -1,8 +1,8 @@
 diff --git a/TODO.md b/TODO.md
-index 9a739b081..c05ffbfc4 100644
+index 9a739b081..c211c2dce 100644
 --- a/TODO.md
 +++ b/TODO.md
-@@ -7075,8 +7075,7 @@ Les droits d'ouverture de session (types 2, 3, 4, 5, 8 et 10), `SeBackupPrivileg
+@@ -7075,15 +7075,14 @@ Les droits d'ouverture de session (types 2, 3, 4, 5, 8 et 10), `SeBackupPrivileg
  `SeTimeZonePrivilege` décident. Restent, faute de source ou de protocole :
  (1) le changement d'utilisateur de la console (`setCurrentUser`) ne passe par aucune ouverture de session ;
  (2) `tzutil /s` n'exige pas son privilège : le texte de son refus n'est pas sourcé ;
@@ -11,7 +11,19 @@ index 9a739b081..c05ffbfc4 100644
 +(3) l'avertissement de `schtasks /create` quand le compte n'a pas le droit de lot n'est pas écrit : le
  texte de `SCHED_S_BATCH_LOGON_PROBLEM` est connu, sa place dans la sortie ne l'est pas.
  
- ### [windows] icacls : /save, /restore, /substitute, /findsid, /verify, /setintegritylevel
+-### [windows] icacls : /save, /restore, /substitute, /findsid, /verify, /setintegritylevel
+-`icacls` parcourt l'arborescence (`/t`, `/c`, jokers), change le propriétaire et remet l'héritage, mais refuse
+-ces six options (`Invalid parameter`). La page `windows-commands/icacls` ne donne ni le format du fichier de
+-`/save` ni les lignes que `/findsid` et `/verify` écrivent ; il faut une capture. Le niveau d'intégrité demande
+-en plus que les objets NTFS en portent un.
++### [windows] icacls : libellé de `/findsid` traduit, aucun processus au niveau d'intégrité faible
++`SID Found: <fichier>` est la traduction d'une capture japonaise ; il manque une capture anglaise. Un objet marqué
++`Low` se comporte comme un objet moyen, car aucun processus du simulateur ne tourne au niveau faible : la règle
++`TOKEN_MANDATORY_POLICY_NEW_PROCESS_MIN` (le processus prend le plus bas des niveaux de l'utilisateur et du fichier
++lancé) demande un jeton par processus, que les programmes du simulateur n'ont pas.
+ 
+ ### [windows] Bureau à distance : textes non sourcés et options non évaluées
+ Constat (livre, chapitre 11) : l'écouteur `RDP-Tcp`, le droit `SeRemoteInteractiveLogonRight`, le
 diff --git a/src/__tests__/unit/network-v2/ad-forest.test.ts b/src/__tests__/unit/network-v2/ad-forest.test.ts
 index 5ac36e0b1..d43f0e2a7 100644
 --- a/src/__tests__/unit/network-v2/ad-forest.test.ts
@@ -770,6 +782,227 @@ index 000000000..9ee19067d
 +    expect(await members()).toBe('alice');
 +  });
 +});
+diff --git a/src/__tests__/unit/network-v2/probe-windows-icacls-saves-searches-and-labels.test.ts b/src/__tests__/unit/network-v2/probe-windows-icacls-saves-searches-and-labels.test.ts
+new file mode 100644
+index 000000000..624aa8351
+--- /dev/null
++++ b/src/__tests__/unit/network-v2/probe-windows-icacls-saves-searches-and-labels.test.ts
+@@ -0,0 +1,215 @@
++/**
++ * icacls /save, /restore, /substitute, /findsid, /verify and /setintegritylevel
++ * all answered « Invalid parameter », no file carried an integrity level, and
++ * an inherited denial won over an explicit grant.
++ *
++ * Authorities: official_docs windows-commands/icacls (syntax, levels, canonical
++ * order); Microsoft « How to Back Up and Restore NTFS and Share Permissions »
++ * (askds: relative names, SDDL lines, the failure of a restore on the wrong
++ * directory); « Windows Integrity Mechanism Design » (WRITE_OWNER, level not
++ * above the subject's, inheritance, no delete); « Appendix B: Icacls and File
++ * Integrity Levels » (no-write-up only, the implicit level is not shown);
++ * MS-DTYP 2.5.3.3 (mandatory check before the DACL); the Cygwin mailing list
++ * for the line of /verify.
++ *
++ * The line of /findsid is translated from a Japanese capture (atmarkit 1322).
++ *
++ * Discrimination on 4f00e0167: 13 cases of 14 fall; the witness (nothing
++ * labelled) passes either way.
++ */
++import { beforeEach, describe, expect, it } from 'vitest';
++import { resetCounters } from '@/network/core/types';
++import { resetDeviceCounters } from '@/network/devices/DeviceFactory';
++import { WindowsServer } from '@/network/devices/WindowsServer';
++import { IPAddress, SubnetMask } from '@/network/core/types';
++import { Cable } from '@/network/hardware/Cable';
++import { exportTopology, importTopology } from '@/store/topologySerializer';
++import { PowerShellSubShell } from '@/terminal/subshells/PowerShellSubShell';
++
++let srv: WindowsServer;
++const cmd = async (line: string): Promise<string> => (await srv.executeCommand(line)).trimEnd();
++const as = async (account: string, line: string): Promise<string> => {
++  srv.setCurrentUser(account);
++  const answer = await cmd(line);
++  srv.setCurrentUser('Administrator');
++  return answer;
++};
++const ok = (count: number): string => `Successfully processed ${count} files; Failed processing 0 files`;
++
++beforeEach(async () => {
++  resetCounters();
++  resetDeviceCounters();
++  srv = new WindowsServer('SRV');
++  srv.powerOn();
++  srv.setCurrentUser('Administrator');
++  for (const line of [
++    'net user marie Azerty-1234 /add', 'net user paul Azerty-1234 /add', 'mkdir C:\\Data\\Sub', 'echo a> C:\\Data\\a.txt', 'echo c> C:\\Data\\Sub\\c.txt',
++    'icacls C:\\Data /grant marie:(OI)(CI)M', 'icacls C:\\Data\\a.txt /grant paul:R',
++  ]) await cmd(line);
++});
++
++describe('/save and /restore', () => {
++  it('writes a relative name and an SDDL line per file, and puts them back from the parent', async () => {
++    const before = await cmd('icacls C:\\Data /t');
++    expect(await cmd('icacls C:\\Data /save C:\\acl.txt /t')).toBe([
++      'processed file: C:\\Data', 'processed file: C:\\Data\\a.txt', 'processed file: C:\\Data\\Sub', 'processed file: C:\\Data\\Sub\\c.txt', ok(4),
++    ].join('\n'));
++    const lines = (await cmd('type C:\\acl.txt')).split(/\r?\n/);
++    expect(lines.filter((_, index) => index % 2 === 0)).toEqual(['Data', 'Data\\a.txt', 'Data\\Sub', 'Data\\Sub\\c.txt']);
++    expect(lines[3]).toMatch(/^D:AI\(A;;FR;;;S-1-5-21-[\d-]+\)\(A;ID;0x1301bf;;;S-1-5-21-[\d-]+\)/);
++    await cmd('icacls C:\\Data /reset /t');
++    await cmd('icacls C:\\Data\\Sub /inheritance:r');
++    expect(await cmd('icacls C:\\Data /t')).not.toBe(before);
++    expect(await cmd('icacls C:\\ /restore C:\\acl.txt')).toContain(ok(4));
++    expect(await cmd('icacls C:\\Data /t')).toBe(before);
++  });
++
++  it('saves the files of a wildcard under their own names, to restore on the directory itself', async () => {
++    await cmd('icacls C:\\Data\\* /save C:\\acl.txt /t');
++    expect((await cmd('type C:\\acl.txt')).split(/\r?\n/)[0]).toBe('a.txt');
++    await cmd('icacls C:\\Data\\a.txt /remove paul');
++    expect(await cmd('icacls C:\\Data /restore C:\\acl.txt /q')).toBe(ok(3));
++    expect(await cmd('icacls C:\\Data\\a.txt')).toContain('SRV\\paul:(R)');
++  });
++
++  it('fails on the directory that was saved, as the documentation shows', async () => {
++    await cmd('icacls C:\\Data /save C:\\acl.txt /t /c');
++    expect(await cmd('icacls C:\\Data /restore C:\\acl.txt'))
++      .toBe('C:\\Data\\Data: The system cannot find the file specified.\nSuccessfully processed 0 files; Failed processing 1 files');
++    expect(await cmd('icacls C:\\Data /restore C:\\acl.txt /c')).toContain('Failed processing 4 files');
++  });
++
++  it('/substitute gives the rights of one account to another during the restore', async () => {
++    await cmd('icacls C:\\Data /save C:\\acl.txt /t');
++    await cmd('icacls C:\\ /restore C:\\acl.txt /substitute paul marie');
++    const shown = await cmd('icacls C:\\Data\\a.txt');
++    expect(shown).toContain('SRV\\marie:(R)');
++    expect(shown).not.toContain('paul');
++    expect(await cmd('icacls C:\\Data /substitute paul marie')).toContain('Invalid parameter');
++  });
++
++  it('is refused to who may not change the permissions, and a damaged file changes nothing', async () => {
++    await cmd('icacls C:\\Data\\a.txt /save C:\\acl.txt');
++    expect(await as('paul', 'icacls C:\\Data /restore C:\\acl.txt')).toContain('C:\\Data\\a.txt: Access is denied.');
++    const before = await cmd('icacls C:\\Data\\a.txt');
++    await cmd('echo a.txt> C:\\bad.txt');
++    await cmd('echo D:AI(A;;FR> C:\\bad2.txt');
++    await cmd('type C:\\bad2.txt >> C:\\bad.txt');
++    expect(await cmd('icacls C:\\Data /restore C:\\bad.txt')).toContain('The access control list (ACL) structure is invalid.');
++    expect(await cmd('icacls C:\\Data\\a.txt')).toBe(before);
++  });
++});
++
++describe('/findsid and /verify', () => {
++  it('names the files whose DACL mentions the account, by name or by SID', async () => {
++    expect(await cmd('icacls C:\\Data /findsid paul /t')).toBe(`SID Found: C:\\Data\\a.txt\n${ok(4)}`);
++    expect(await cmd('icacls C:\\Data /findsid *S-1-5-32-544 /t')).toContain('SID Found: C:\\Data\\Sub\\c.txt');
++    expect(await cmd('icacls C:\\Data /findsid *S-1-5-21-1-2-3-4444 /t')).toBe(ok(4));
++    expect(await cmd('icacls C:\\Data /findsid personne')).toContain('No mapping between account names and security IDs was done.');
++  });
++
++  it('reports an ACL whose grant precedes a denial, and the order then decides', async () => {
++    expect(await cmd('icacls C:\\Data /verify /t')).toBe(ok(4));
++    await cmd('icacls C:\\Data\\a.txt /inheritance:r /grant marie:R /deny marie:R');
++    expect(await as('marie', 'type C:\\Data\\a.txt')).toBe('Access is denied.');
++    await cmd('icacls C:\\Data\\a.txt /save C:\\acl.txt');
++    const [name, sddl] = (await cmd('type C:\\acl.txt')).split(/\r?\n/);
++    const aces = sddl.match(/\([^)]*\)/g)!;
++    await cmd(`echo ${name}> C:\\acl.txt`);
++    await cmd(`echo D:PAI${[...aces].reverse().join('')}>> C:\\acl.txt`);
++    expect(await cmd('icacls C:\\Data /restore C:\\acl.txt')).toContain(ok(1));
++    expect(await cmd('icacls C:\\Data /verify /t')).toBe(`C:\\Data\\a.txt: Ace entries not in canonical order.\n${ok(4)}`);
++    expect(await as('marie', 'type C:\\Data\\a.txt')).toBe('a');
++    await cmd('icacls C:\\Data\\a.txt /grant Administrators:F');
++    expect(await cmd('icacls C:\\Data /verify /t')).toBe(ok(4));
++  });
++
++  it('an explicit grant precedes an inherited denial', async () => {
++    await cmd('icacls C:\\Data /deny paul:(OI)(CI)R');
++    expect(await as('paul', 'type C:\\Data\\a.txt')).toBe('a');
++    expect(await as('paul', 'type C:\\Data\\Sub\\c.txt')).toBe('Access is denied.');
++  });
++});
++
++describe('/setintegritylevel', () => {
++  it('witness: marie modifies the files while nothing is labelled, and no label is shown', async () => {
++    expect(await as('marie', 'echo x>> C:\\Data\\a.txt')).toBe('');
++    expect(await cmd('icacls C:\\Data\\a.txt')).not.toContain('Mandatory Label');
++  });
++
++  it('a high label stops a medium subject from writing and deleting whatever the DACL grants, not from reading', async () => {
++    expect(await cmd('icacls C:\\Data\\a.txt /setintegritylevel H')).toBe(`processed file: C:\\Data\\a.txt\n${ok(1)}`);
++    expect(await cmd('icacls C:\\Data\\a.txt')).toContain('Mandatory Label\\High Mandatory Level:(NW)');
++    expect(await as('marie', 'echo x>> C:\\Data\\a.txt')).toBe('Access is denied.');
++    expect(await as('marie', 'type C:\\Data\\a.txt')).toBe('a');
++    await as('marie', 'del C:\\Data\\a.txt');
++    expect(await cmd('type C:\\Data\\a.txt')).toBe('a');
++    expect(await cmd('echo x>> C:\\Data\\a.txt')).toBe('');
++    await cmd('icacls C:\\Data\\a.txt /setintegritylevel M');
++    expect(await as('marie', 'echo y>> C:\\Data\\a.txt')).toBe('');
++  });
++
++  it('inherits through (OI)(CI), the flags being kept by directories only', async () => {
++    await cmd('icacls C:\\Data /setintegritylevel (CI)(OI)H');
++    expect(await cmd('icacls C:\\Data')).toContain('Mandatory Label\\High Mandatory Level:(OI)(CI)(NW)');
++    expect(await cmd('icacls C:\\Data\\Sub')).toContain('Mandatory Label\\High Mandatory Level:(I)(OI)(CI)(NW)');
++    expect(await cmd('icacls C:\\Data\\Sub\\c.txt')).toContain('Mandatory Label\\High Mandatory Level:(I)(NW)');
++    expect(await as('marie', 'echo x> C:\\Data\\Sub\\new.txt')).toBe('Access is denied.');
++    await cmd('icacls C:\\Data\\a.txt /setintegritylevel (OI)(CI)M');
++    expect(await cmd('icacls C:\\Data\\a.txt')).toContain('Mandatory Label\\Medium Mandatory Level:(NW)');
++  });
++
++  it('asks for the right to take ownership and refuses a level above the subject', async () => {
++    expect(await as('marie', 'icacls C:\\Data\\a.txt /setintegritylevel L')).toContain('C:\\Data\\a.txt: Access is denied.');
++    await cmd('icacls C:\\Data\\a.txt /grant marie:F');
++    expect(await as('marie', 'icacls C:\\Data\\a.txt /setintegritylevel H')).toContain('A required privilege is not held by the client.');
++    expect(await as('marie', 'icacls C:\\Data\\a.txt /setintegritylevel L')).toContain(ok(1));
++    expect(await cmd('icacls C:\\Data\\a.txt')).toContain('Mandatory Label\\Low Mandatory Level:(NW)');
++    expect(await cmd('icacls C:\\Data\\a.txt /setintegritylevel S')).toContain('Invalid parameter');
++  });
++});
++
++describe('elsewhere', () => {
++  it('labels and a kept order survive the export of the topology', async () => {
++    await cmd('icacls C:\\Data\\Sub /setintegritylevel (OI)(CI)H');
++    await cmd('icacls C:\\Data\\a.txt /inheritance:r');
++    await cmd('echo a.txt> C:\\acl.txt');
++    await cmd('echo D:PAI(A;;FA;;;BA)(D;;FW;;;BU)>> C:\\acl.txt');
++    await cmd('icacls C:\\Data /restore C:\\acl.txt');
++    const reads = ['icacls C:\\Data /t', 'icacls C:\\Data /verify /t'];
++    const before = [await cmd(reads[0]), await cmd(reads[1])];
++    expect(before[1]).toContain('not in canonical order');
++    const saved = JSON.parse(JSON.stringify(exportTopology('lab', new Map([[srv.getId(), srv]]), [])));
++    srv = [...(await importTopology(saved)).deviceInstances.values()][0] as WindowsServer;
++    expect([await cmd(reads[0]), await cmd(reads[1])]).toEqual(before);
++  });
++
++  it('a member server puts the rights of a domain account back under its name, asked to a controller by SID', async () => {
++    const dc = new WindowsServer('DC1');
++    dc.powerOn();
++    dc.setCurrentUser('Administrator');
++    new Cable('c').connect(dc.getPorts()[0], srv.getPorts()[0]);
++    dc.getPorts()[0].configureIP(new IPAddress('192.168.60.10'), new SubnetMask('255.255.255.0'));
++    srv.getPorts()[0].configureIP(new IPAddress('192.168.60.11'), new SubnetMask('255.255.255.0'));
++    const secure = '(ConvertTo-SecureString "P@ssw0rd" -AsPlainText -Force)';
++    const typed = async (machine: WindowsServer, lines: readonly string[]): Promise<void> => {
++      const { subShell } = PowerShellSubShell.create(machine);
++      for (const line of lines) await subShell.processLine(line);
++    };
++    await typed(dc, [
++      'Install-WindowsFeature -Name AD-Domain-Services', `Install-ADDSForest -DomainName "lab.local" -Force -SafeModeAdministratorPassword ${secure}`,
++      `New-ADUser -Name "alice" -SamAccountName "alice" -Enabled $true -AccountPassword ${secure}`,
++    ]);
++    await typed(srv, [
++      'Set-DnsClientServerAddress -InterfaceAlias "Ethernet 0" -ServerAddresses 192.168.60.10',
++      'Add-Computer -DomainName lab.local -Server 192.168.60.10 -Credential "Administrator:P@ssw0rd" -Force',
++    ]);
++    await cmd('icacls C:\\Data\\a.txt /grant LAB\\alice:M');
++    await cmd('icacls C:\\Data\\a.txt /save C:\\acl.txt');
++    await cmd('icacls C:\\Data\\a.txt /reset');
++    const quiet = dc.getPorts()[0].getCounters().framesIn;
++    await cmd('icacls C:\\Data /restore C:\\acl.txt');
++    expect(dc.getPorts()[0].getCounters().framesIn).toBeGreaterThan(quiet);
++    expect(await cmd('icacls C:\\Data\\a.txt')).toContain('LAB\\alice:(M)');
++  });
++});
 diff --git a/src/__tests__/unit/network-v2/probe-windows-ldap-write-access-check.test.ts b/src/__tests__/unit/network-v2/probe-windows-ldap-write-access-check.test.ts
 new file mode 100644
 index 000000000..06d6ad7db
@@ -1433,7 +1666,7 @@ index 323dce4f5..d7f8da3d6 100644
        ].join('\n'));
  
 diff --git a/src/network/devices/WindowsPC.ts b/src/network/devices/WindowsPC.ts
-index 96cc2bfe3..7e48a9004 100644
+index 96cc2bfe3..dc70110e4 100644
 --- a/src/network/devices/WindowsPC.ts
 +++ b/src/network/devices/WindowsPC.ts
 @@ -148,8 +148,9 @@ import { splitCmdArgs, separateCommandWord } from './windows/cmdline';
@@ -1524,7 +1757,26 @@ index 96cc2bfe3..7e48a9004 100644
        groupCreated: (group, scope, actor) => groups(() => audit().groupCreated(group, actor, scope)),
        groupDeleted: (group, scope, actor) => groups(() => audit().groupDeleted(group, actor, scope)),
        groupChanged: (group, scope, actor, samAccountName) => groups(() => audit().groupChanged(group, actor, scope, samAccountName)),
-@@ -1042,10 +1058,10 @@ export class WindowsPC extends EndHost implements UserAccountHost {
+@@ -1025,8 +1041,9 @@ export class WindowsPC extends EndHost implements UserAccountHost {
+     return { netbios: membership.netbiosName, dnsName: membership.dnsName, find: (sam) => this.principalOfJoinedDomain(membership, sam) };
+   }
+ 
+-  private principalOfOwnDirectory(sam: string): DomainPrincipal | null {
++  private principalOfOwnDirectory(identity: string): DomainPrincipal | null {
+     const store = this.getDirectoryStore()!;
++    const sam = store.resolveSidToSam(identity);
+     const user = store.getUser(sam);
+     if (user) return { account: `${store.netbiosName}\\${user.sam}`, kind: 'User', sid: user.sid };
+     const sid = store.getGroupSid(sam);
+@@ -1035,17 +1052,17 @@ export class WindowsPC extends EndHost implements UserAccountHost {
+ 
+   private principalOfJoinedDomain(membership: DomainMembership, sam: string): DomainPrincipal | null {
+     const found = lookupDomainPrincipal(this.getTcpStack(), membership, { user: `${this.getHostname()}$`, password: membership.machineSecret }, sam);
+-    if (found !== null && found.sid !== '') this.knownDomainSids.set(sam.toLowerCase(), found.sid);
++    if (found !== null && found.sid !== '') this.knownDomainSids.set(accountNameOf(found.account), found.sid);
+     return found;
+   }
+ 
    private auditDomainView(): AuditDomainView | null {
      const store = this.getDirectoryStore();
      if (store) {
@@ -1537,7 +1789,7 @@ index 96cc2bfe3..7e48a9004 100644
    }
  
    private runSecedit(args: string[], fs: WindowsFileSystem, cwd: string): string {
-@@ -1580,7 +1596,7 @@ export class WindowsPC extends EndHost implements UserAccountHost {
+@@ -1580,7 +1597,7 @@ export class WindowsPC extends EndHost implements UserAccountHost {
      this.securityAuditProjection = new WindowsSecurityAuditProjection(
        bus, this.securityAudit(), this.id, this.auditPolicy,
        () => this.isCommandLineAuditEnabled(),
@@ -1546,7 +1798,7 @@ index 96cc2bfe3..7e48a9004 100644
        () => this.firewallStartState(),
      );
      this.eventLogProjection?.dispose();
-@@ -2580,6 +2596,8 @@ export class WindowsPC extends EndHost implements UserAccountHost {
+@@ -2580,6 +2597,8 @@ export class WindowsPC extends EndHost implements UserAccountHost {
        accountLabel: (sam, viaDomain) => this.remoteAccountLabel(sam, viaDomain),
        networkTokenFiltered: (u) => this.uacFiltersToken(u, 'network'),
        acceptsNtlmV1: () => acceptsNtlmV1(this.registry),
@@ -1555,7 +1807,7 @@ index 96cc2bfe3..7e48a9004 100644
        shareConnected: (share, path, user, address, port) => this.auditShareAccessed(share, path, user, address, port),
      });
    }
-@@ -2707,6 +2725,8 @@ export class WindowsPC extends EndHost implements UserAccountHost {
+@@ -2707,6 +2726,8 @@ export class WindowsPC extends EndHost implements UserAccountHost {
      }
    }
  
@@ -1564,7 +1816,7 @@ index 96cc2bfe3..7e48a9004 100644
    private activeDomainSession(): DomainSession | null {
      const current = this.userMgr.currentUser;
      return this.domainSession?.sam.toLowerCase() === current.slice(current.indexOf('\\') + 1).toLowerCase() ? this.domainSession : null;
-@@ -2720,9 +2740,11 @@ export class WindowsPC extends EndHost implements UserAccountHost {
+@@ -2720,9 +2741,11 @@ export class WindowsPC extends EndHost implements UserAccountHost {
    }
  
    private lookedUpDomainSession(sam: string): DomainSession | null {
@@ -1577,7 +1829,7 @@ index 96cc2bfe3..7e48a9004 100644
    }
  
    private domainGroupsOf(sam: string): string[] {
-@@ -3184,6 +3206,7 @@ export class WindowsPC extends EndHost implements UserAccountHost {
+@@ -3184,6 +3207,7 @@ export class WindowsPC extends EndHost implements UserAccountHost {
      if (!parsed) return null;
      const result = logonDomainUser(this.getTcpStack(), this.domainMembership, parsed.sam, password);
      if (!result.ok) return { ok: false, sam: parsed.sam, groups: [], ...(result.cause ? { cause: result.cause } : {}) };
@@ -1585,7 +1837,7 @@ index 96cc2bfe3..7e48a9004 100644
      return { ok: true, sam: parsed.sam, groups: result.session?.groups ?? [] };
    }
  
-@@ -3639,11 +3662,11 @@ export class WindowsPC extends EndHost implements UserAccountHost {
+@@ -3639,11 +3663,11 @@ export class WindowsPC extends EndHost implements UserAccountHost {
      if (session !== null) {
        return logon !== 'network' && this.uacSettings().enableLua && this.userMgr.isAdmin(account) && !this.fullTokenRequested();
      }
@@ -1600,7 +1852,7 @@ index 96cc2bfe3..7e48a9004 100644
        logon, logon !== 'network' && this.fullTokenRequested(),
      );
    }
-@@ -3655,17 +3678,26 @@ export class WindowsPC extends EndHost implements UserAccountHost {
+@@ -3655,17 +3679,26 @@ export class WindowsPC extends EndHost implements UserAccountHost {
      return expandTokenIdentity(store.netbiosName, store.accountView(sam), dn => store.accountViewAt(dn));
    }
  
@@ -1632,7 +1884,7 @@ index 96cc2bfe3..7e48a9004 100644
      const directoryAliases = this.getDirectoryStore() ? groups.filter(group => isBuiltinAlias(group.sid) && !ownAliases.some(alias => alias.sid === group.sid)) : [];
      return buildLogonToken({
        userSid, domainGroups: groups.filter(group => !isBuiltinAlias(group.sid)), localAccount: false, logon, rights: this.userRights,
-@@ -3673,6 +3705,23 @@ export class WindowsPC extends EndHost implements UserAccountHost {
+@@ -3673,6 +3706,23 @@ export class WindowsPC extends EndHost implements UserAccountHost {
      });
    }
  
@@ -1656,7 +1908,7 @@ index 96cc2bfe3..7e48a9004 100644
    /**
     * `gpupdate /force` — pulls RSoP from the DC over the real network
     * (`GpoPullClient`, real LDAP) and applies it: the account-policy
-@@ -3947,7 +3996,7 @@ export class WindowsPC extends EndHost implements UserAccountHost {
+@@ -3947,7 +3997,7 @@ export class WindowsPC extends EndHost implements UserAccountHost {
      return held === undefined ? this.networkIdentity() : { account: held.user, secret: held.secret ?? '' };
    }
  
@@ -1665,7 +1917,15 @@ index 96cc2bfe3..7e48a9004 100644
      const named = account
        ?? (this.domainSession ? `${this.domainSession.netbiosName}\\${this.domainSession.sam}` : this.userMgr.currentUser || 'Administrator');
      const bare = named.includes('\\') ? named.slice(named.indexOf('\\') + 1) : named;
-@@ -7162,12 +7211,15 @@ export class WindowsPC extends EndHost implements UserAccountHost {
+@@ -5721,6 +5771,7 @@ export class WindowsPC extends EndHost implements UserAccountHost {
+       case 'whoami':  return cmdWhoami({ hostname: this.hostname, logonDomain: this.getEnvVars().get('USERDOMAIN'), userManager: this.userMgr, domainSession: this.domainSession, token: () => this.currentAccessToken() }, args);
+       case 'icacls':  return cmdIcacls({
+         fs: this.fs, cwd: this.cwd, userManager: this.userMgr, principal: this.currentPrincipal(),
++        sids: this.sidLookup(), mayRelabelAbove: this.holdsPrivilege('SeRelabelPrivilege'),
+         mayAssignOwner: (path, owner) => this.mayAssignOwner(path, owner),
+         descriptorChanged: (path, previous) => this.announceDescriptorChange(path, previous),
+       }, args);
+@@ -7162,12 +7213,15 @@ export class WindowsPC extends EndHost implements UserAccountHost {
      this.runDueWork(remaining);
    }
  
@@ -1681,7 +1941,7 @@ index 96cc2bfe3..7e48a9004 100644
      this.getDnsServerRole()?.tick();
      this.getDhcpServerRole()?.tick();
      this.svcMgr.advanceRecoveryTimers(this.simulatedDate().getTime());
-@@ -8110,6 +8162,7 @@ export class WindowsPC extends EndHost implements UserAccountHost {
+@@ -8110,6 +8164,7 @@ export class WindowsPC extends EndHost implements UserAccountHost {
        this.ldapStartTlsIdentity = selfSignedLdapCert(dnsHostName, [dnsHostName]);
      }
      const forest = getForestForDomain(store.dnsName);
@@ -1689,7 +1949,7 @@ index 96cc2bfe3..7e48a9004 100644
      const otherDomainRoots = forest
        ? forest.listDomains()
          .filter(d => d.dnsName.toLowerCase() !== store.dnsName.toLowerCase())
-@@ -8128,8 +8181,22 @@ export class WindowsPC extends EndHost implements UserAccountHost {
+@@ -8128,8 +8183,22 @@ export class WindowsPC extends EndHost implements UserAccountHost {
          site: store.siteForDc(this.getHostname()),
        }),
        clientSite: () => store.siteForIp(socket.remoteIp),
@@ -1872,6 +2132,113 @@ index 2cab0a007..6754d2a31 100644
    groupCreated(group: string, scope: DirectoryGroupScope, actor: string): void;
    groupDeleted(group: string, scope: DirectoryGroupScope, actor: string): void;
    groupChanged(group: string, scope: DirectoryGroupScope, actor: string, samAccountName?: string): void;
+diff --git a/src/network/devices/windows/FileRights.ts b/src/network/devices/windows/FileRights.ts
+index 448af24fa..4cd76600b 100644
+--- a/src/network/devices/windows/FileRights.ts
++++ b/src/network/devices/windows/FileRights.ts
+@@ -10,6 +10,20 @@ export function fileRightsMask(permissions: readonly string[]): number {
+   return permissions.reduce((mask, permission) => mask | (RIGHT_MASKS[permission.trim().toLowerCase()] ?? 0), 0);
+ }
+ 
++const COMPOSED_RIGHTS = ['FullControl', 'Modify', 'ReadAndExecute', 'Read', 'Write'] as const;
++
++export function fileRightsNames(mask: number): string[] {
++  const names: string[] = [];
++  let left = mask;
++  for (const name of [...COMPOSED_RIGHTS, ...Object.values(RIGHT_NAMES)]) {
++    const bits = fileRightsMask([name]);
++    if ((mask & bits) !== bits || (left & bits) === 0) continue;
++    names.push(name);
++    left &= ~bits;
++  }
++  return names;
++}
++
+ export const RIGHT_NAMES: Readonly<Record<string, string>> = {
+   DE: 'Delete', RC: 'ReadPermissions', WDAC: 'ChangePermissions', WO: 'TakeOwnership', S: 'Synchronize', RD: 'ReadData', WD: 'WriteData',
+   AD: 'AppendData', REA: 'ReadExtendedAttributes', WEA: 'WriteExtendedAttributes', X: 'Execute', DC: 'DeleteSubdirectoriesAndFiles',
+diff --git a/src/network/devices/windows/FileSddl.ts b/src/network/devices/windows/FileSddl.ts
+index 415fa07d6..173ef271f 100644
+--- a/src/network/devices/windows/FileSddl.ts
++++ b/src/network/devices/windows/FileSddl.ts
+@@ -1,7 +1,8 @@
+-import { fileRightsMask } from './FileRights';
++import { fileRightsMask, fileRightsNames } from './FileRights';
++import { sddlDacl, sddlDaclControl } from './security/Sddl';
+ import { accountNameOf } from './PrincipalName';
+ import type { RegistrySecurity } from './RegistryAccess';
+-import type { WinACE, WinAuditACE, WinSecurityDescriptor } from './WindowsFileSystem';
++import { isAceInheritFlag, type WinACE, type WinAuditACE, type WinSecurityDescriptor } from './WindowsFileSystem';
+ 
+ export interface SidLookup {
+   sidOf(account: string): string;
+@@ -15,6 +16,11 @@ const TRUSTEE_ALIASES: Readonly<Record<string, string>> = {
+ type RightsAliases = ReadonlyMap<number, string>;
+ 
+ const FILE_RIGHTS: RightsAliases = new Map([[0x1f01ff, 'FA'], [0x120089, 'FR'], [0x100116, 'FW'], [0x120116, 'FW']]);
++const GENERIC_RIGHTS: RightsAliases = new Map([[0x1f01ff, 'GA'], [0x1301bf, 'SDGXGWGR'], [0x1200a9, 'GXGR'], [0x120089, 'GR']]);
++const RIGHTS_BY_CODE: Readonly<Record<string, number>> = {
++  FA: 0x1f01ff, FR: 0x120089, FW: 0x120116, FX: 0x1200a0, GA: 0x1f01ff, GR: 0x120089, GW: 0x120116, GX: 0x1200a0,
++  SD: 0x10000, RC: 0x20000, WD: 0x40000, WO: 0x80000, CC: 0x1, DC: 0x2, LC: 0x4, SW: 0x8, RP: 0x10, WP: 0x20, DT: 0x40, LO: 0x80, CR: 0x100,
++};
+ const KEY_RIGHTS: RightsAliases = new Map([[0xf003f, 'KA'], [0x20019, 'KR'], [0x20006, 'KW']]);
+ 
+ function maskText(mask: number, aliases: RightsAliases): string {
+@@ -23,6 +29,45 @@ function maskText(mask: number, aliases: RightsAliases): string {
+ 
+ const rightsText = (permissions: readonly string[]): string => maskText(fileRightsMask(permissions), FILE_RIGHTS);
+ 
++function accessRightsText(ace: WinACE): string {
++  const isGeneric = ace.generic === true && (ace.inherit ?? []).includes('IO');
++  return (isGeneric ? GENERIC_RIGHTS.get(fileRightsMask(ace.permissions)) : undefined) ?? rightsText(ace.permissions);
++}
++
++function maskOfRights(text: string): number | null {
++  if (/^0x[0-9a-f]+$/i.test(text)) return Number.parseInt(text, 16);
++  const codes = text.toUpperCase().match(/../g) ?? [];
++  if (codes.join('').length !== text.length || !codes.every((code) => code in RIGHTS_BY_CODE)) return null;
++  return codes.reduce((mask, code) => mask | RIGHTS_BY_CODE[code], 0);
++}
++
++function trusteeOf(sid: string, nameOf: (sid: string) => string | null): string {
++  const alias = Object.keys(TRUSTEE_ALIASES).find((name) => TRUSTEE_ALIASES[name] === sid.toUpperCase());
++  return nameOf(alias ?? sid) ?? sid;
++}
++
++export interface FileDacl {
++  readonly acl: readonly WinACE[];
++  readonly aclProtected: boolean;
++}
++
++export function fileDaclFrom(sddl: string, nameOf: (sid: string) => string | null): FileDacl | null {
++  const aces = /^(O:[^:]+)?(G:[^:]+)?D:[A-Z]*(\([^()]*\))*(S:.*)?$/i.test(sddl) ? sddlDacl(sddl) : null;
++  if (aces === null) return null;
++  const acl: WinACE[] = [];
++  for (const { type, flags, rights, sid } of aces) {
++    const mask = maskOfRights(rights);
++    if (mask === null || sid === '' || (type !== 'A' && type !== 'D')) return null;
++    const listed: readonly string[] = flags.toUpperCase().match(/../g) ?? [];
++    const inherit = listed.filter(isAceInheritFlag);
++    acl.push({
++      principal: trusteeOf(sid, nameOf), type: type === 'A' ? 'allow' : 'deny', permissions: fileRightsNames(mask),
++      ...(inherit.length > 0 ? { inherit } : {}), ...(listed.includes('ID') ? { inherited: true } : {}), ...(/^(?!0x).*G[ARWX]/i.test(rights) ? { generic: true } : {}),
++    });
++  }
++  return { acl, aclProtected: sddlDaclControl(sddl).includes('P') };
++}
++
+ function trusteeText(principal: string, lookup: SidLookup): string {
+   const alias = TRUSTEE_ALIASES[accountNameOf(principal)];
+   if (alias !== undefined) return alias;
+@@ -39,7 +84,7 @@ function auditFlagText(ace: WinAuditACE): string {
+ 
+ export function fileSddl(descriptor: WinSecurityDescriptor, lookup: SidLookup): string {
+   const access = descriptor.acl.map((ace) =>
+-    `(${ace.type === 'allow' ? 'A' : 'D'};${inheritText(ace)};${rightsText(ace.permissions)};;;${trusteeText(ace.principal, lookup)})`);
++    `(${ace.type === 'allow' ? 'A' : 'D'};${inheritText(ace)};${accessRightsText(ace)};;;${trusteeText(ace.principal, lookup)})`);
+   const audit = descriptor.sacl.map((ace) =>
+     `(AU;${inheritText(ace)}${auditFlagText(ace)};${rightsText(ace.permissions)};;;${trusteeText(ace.principal, lookup)})`);
+   return `D:${descriptor.aclProtected ? 'P' : ''}AI${access.join('')}${audit.length > 0 ? `S:AI${audit.join('')}` : ''}`;
 diff --git a/src/network/devices/windows/NetworkDrive.ts b/src/network/devices/windows/NetworkDrive.ts
 index 420cad0fc..a5f9d0230 100644
 --- a/src/network/devices/windows/NetworkDrive.ts
@@ -1947,6 +2314,340 @@ index e59e95a45..1b458a69f 100644
    stat(path: string): { ok: boolean; node?: RemoteNode; canonical?: string; error?: string };
    list(path: string): { ok: boolean; entries?: RemoteNode[]; error?: string };
    read(path: string): { ok: boolean; content?: string; error?: string };
+diff --git a/src/network/devices/windows/WinIcacls.ts b/src/network/devices/windows/WinIcacls.ts
+index eb97a28ac..6b79343cf 100644
+--- a/src/network/devices/windows/WinIcacls.ts
++++ b/src/network/devices/windows/WinIcacls.ts
+@@ -1,7 +1,10 @@
+-import type { WindowsFileSystem, AceInheritFlag, WinACE, WinSecurityDescriptor } from './WindowsFileSystem';
++import { isCanonical, type WindowsFileSystem, type AceInheritFlag, type WinACE, type WinSecurityDescriptor } from './WindowsFileSystem';
+ import type { WindowsUserManager } from './WindowsUserManager';
+ import { WIN32_MESSAGES } from './Win32Messages';
+-import { mayChangePermissions, mayReadPermissions, permits, type FsPrincipal } from './WindowsFsAccess';
++import { accessIdentities, guardedFileSystem, mayChangePermissions, mayReadPermissions, permits, type FsPrincipal } from './WindowsFsAccess';
++import { fileDaclFrom, fileSddl, type SidLookup } from './FileSddl';
++import { dominates, labelIdentity, type IntegrityLevel } from './security/MandatoryLabel';
++import { parentPathOf } from './windowsPath';
+ import { fileRightsMask, RIGHT_NAMES } from './FileRights';
+ import { hasWildcard, joinPath, nameMatcher, splitFileSpec } from './WinPathSpec';
+ 
+@@ -10,6 +13,8 @@ export interface IcaclsContext {
+   cwd: string;
+   userManager: WindowsUserManager;
+   principal: FsPrincipal;
++  sids: SidLookup;
++  mayRelabelAbove: boolean;
+   mayAssignOwner(path: string, owner: string): 'yes' | 'access-denied' | 'not-assignable';
+   descriptorChanged?(path: string, previous: WinSecurityDescriptor): void;
+ }
+@@ -33,8 +38,19 @@ type Operation =
+   | { kind: 'remove'; only: 'allow' | 'deny' | null; principals: string[] }
+   | { kind: 'inheritance'; mode: 'e' | 'd' | 'r' }
+   | { kind: 'owner'; account: string }
++  | { kind: 'label'; level: IntegrityLevel; inherit: AceInheritFlag[] }
+   | { kind: 'reset' };
+ 
++type Inquiry =
++  | { kind: 'findsid'; account: string }
++  | { kind: 'verify' }
++  | { kind: 'save'; file: string };
++
++interface Substitution {
++  readonly from: string;
++  readonly to: string;
++}
++
+ interface ParsedSpec {
+   readonly principal: string;
+   readonly inherit: AceInheritFlag[];
+@@ -43,6 +59,9 @@ interface ParsedSpec {
+ 
+ interface Request {
+   readonly operations: Operation[];
++  readonly inquiries: readonly Inquiry[];
++  readonly restore: string | null;
++  readonly substitutions: readonly Substitution[];
+   readonly quiet: boolean;
+   readonly recurse: boolean;
+   readonly persist: boolean;
+@@ -60,8 +79,32 @@ function takeValues(args: readonly string[], from: number): string[] {
+   return values;
+ }
+ 
++const INTEGRITY_LEVELS: Readonly<Record<string, IntegrityLevel>> = { l: 'low', low: 'low', m: 'medium', medium: 'medium', h: 'high', high: 'high' };
++const NO_WRITE_UP = 'NW';
++
++function parseLabel(text: string): Operation | null {
++  const [, flags, level, policy] = /^((?:\([A-Z]{2}\))*)([A-Z]+)(?::\(?([A-Z]{2})\)?)?$/i.exec(text) ?? [];
++  const known = INTEGRITY_LEVELS[(level ?? '').toLowerCase()];
++  const asked: readonly string[] = (flags ?? '').toUpperCase().match(/[A-Z]{2}/g) ?? [];
++  if (known === undefined || (policy !== undefined && policy.toUpperCase() !== NO_WRITE_UP)) return null;
++  const inherit = INHERIT_ORDER.filter((flag) => asked.includes(flag));
++  return inherit.length === new Set(asked).size ? { kind: 'label', level: known, inherit } : null;
++}
++
++function substitutionsOf(values: readonly string[]): Substitution[] | null {
++  if (values.length === 0 || values.length % 2 !== 0) return null;
++  return values.flatMap((from, index) => (index % 2 === 0 ? [{ from, to: values[index + 1] }] : []));
++}
++
++function inquiryOf(flag: string, value: string): Inquiry {
++  return flag === '/save' ? { kind: 'save', file: value } : { kind: 'findsid', account: value };
++}
++
+ function parseOperations(args: readonly string[]): Request | string {
+   const operations: Operation[] = [];
++  const inquiries: Inquiry[] = [];
++  const substitutions: Substitution[] = [];
++  let restore: string | null = null;
+   let quiet = false;
+   let recurse = false;
+   let persist = false;
+@@ -94,14 +137,34 @@ function parseOperations(args: readonly string[]): Request | string {
+       i += 2;
+       continue;
+     }
+-    if (flag === '/reset') operations.push({ kind: 'reset' });
++    if (flag === '/save' || flag === '/findsid' || flag === '/restore' || flag === '/setintegritylevel') {
++      const value = args[i + 1];
++      const label = flag === '/setintegritylevel' && value !== undefined ? parseLabel(value) : null;
++      if (value === undefined || value.startsWith('/') || (flag === '/setintegritylevel' && label === null)) return `Invalid parameter "${value ?? args[i]}"`;
++      if (label !== null) operations.push(label);
++      else if (flag === '/restore') restore = value;
++      else inquiries.push(inquiryOf(flag, value));
++      i += 2;
++      continue;
++    }
++    if (flag === '/substitute') {
++      const values = takeValues(args, i + 1);
++      const pairs = substitutionsOf(values);
++      if (pairs === null) return `Invalid parameter "${args[i]}"`;
++      substitutions.push(...pairs);
++      i += 1 + values.length;
++      continue;
++    }
++    if (flag === '/verify') inquiries.push({ kind: 'verify' });
++    else if (flag === '/reset') operations.push({ kind: 'reset' });
+     else if (flag === '/q') quiet = true;
+     else if (flag === '/t') recurse = true;
+     else if (flag === '/c') persist = true;
+     else if (flag !== '/l') return `Invalid parameter "${args[i]}"`;
+     i++;
+   }
+-  return { operations, quiet, recurse, persist };
++  if (restore === null && substitutions.length > 0) return 'Invalid parameter "/substitute"';
++  return { operations, inquiries, restore, substitutions, quiet, recurse, persist };
+ }
+ 
+ function parseRights(text: string): string[] | null {
+@@ -159,6 +222,11 @@ export function icaclsAceText(ace: WinACE, displayName: string): string {
+ 
+ function aclLines(ctx: IcaclsContext, { path, shown }: Target): string {
+   const entries = ctx.fs.aclOf(path).map((ace) => icaclsAceText(ace, ctx.userManager.qualifiedAccountName(ace.principal) ?? ace.principal));
++  const label = ctx.fs.labelOf(path);
++  if (label !== null) {
++    const flags = [...(label.inherited ? ['I'] : []), ...(label.inherit ?? []), NO_WRITE_UP];
++    entries.push(`${labelIdentity(label.level).name}:${flags.map((flag) => `(${flag})`).join('')}`);
++  }
+   const indent = ' '.repeat(shown.length + 1);
+   const lines = entries.map((text, index) => (index === 0 ? `${shown} ${text}` : `${indent}${text}`));
+   return [...(lines.length > 0 ? lines : [shown]), ''].join('\n');
+@@ -172,8 +240,30 @@ function applyAnnounced(ctx: IcaclsContext, absPath: string, operation: Operatio
+ }
+ 
+ function accountNamed(ctx: IcaclsContext, account: string): string | null {
+-  const name = account.startsWith('*') ? ctx.userManager.principalNameOf(account.slice(1)) : account;
+-  return name === undefined ? null : ctx.userManager.accessEntryName(name);
++  if (!account.startsWith('*')) return ctx.userManager.accessEntryName(account);
++  return nameOfSid(ctx, account.slice(1));
++}
++
++function nameOfSid(ctx: IcaclsContext, sid: string): string | null {
++  const local = ctx.userManager.principalNameOf(sid) ?? (/^S-1-/i.test(sid) ? undefined : sid);
++  return local === undefined ? ctx.userManager.domainPrincipal(sid)?.account ?? null : ctx.userManager.accessEntryName(local);
++}
++
++function sidOfAccount(ctx: IcaclsContext, account: string): string | null {
++  if (/^\*S-1-/i.test(account)) return account.slice(1).toUpperCase();
++  const name = accountNamed(ctx, account);
++  return name === null ? null : sidOfTrustee(ctx, name);
++}
++
++function sidOfTrustee(ctx: IcaclsContext, principal: string): string {
++  return /^S-1-/i.test(principal) ? principal.toUpperCase() : ctx.sids.sidOf(principal);
++}
++
++function relabel(ctx: IcaclsContext, absPath: string, { level, inherit }: Extract<Operation, { kind: 'label' }>): string | null {
++  if (!permits(ctx.fs, absPath, ctx.principal, 'take-ownership')) return `${absPath}: ${WIN32_MESSAGES.get(5)}`;
++  if (!ctx.mayRelabelAbove && !dominates(ctx.fs.integrityOf(accessIdentities(ctx.principal)), level)) return `${absPath}: ${WIN32_MESSAGES.get(1314)}`;
++  ctx.fs.setLabel(absPath, { level, ...(inherit.length > 0 && ctx.fs.isDirectory(absPath) ? { inherit } : {}) });
++  return null;
+ }
+ 
+ function assignOwner(ctx: IcaclsContext, absPath: string, account: string): string | null {
+@@ -189,6 +279,8 @@ function assignOwner(ctx: IcaclsContext, absPath: string, account: string): stri
+ function apply(ctx: IcaclsContext, absPath: string, operation: Operation): string | null {
+   const entry = ctx.fs.resolve(absPath);
+   if (entry === null) return null;
++  if (operation.kind === 'label') return relabel(ctx, absPath, operation);
++  if (operation.kind !== 'owner') delete entry.keepsAclOrder;
+   if (operation.kind === 'inheritance') {
+     ctx.fs.setAclProtection(absPath, operation.mode !== 'e', operation.mode === 'd');
+     return null;
+@@ -256,7 +348,7 @@ function processOne(ctx: IcaclsContext, target: Target, operations: readonly Ope
+   const denied = `${target.shown}: ${WIN32_MESSAGES.get(5)}`;
+   if (target.unreadable === true) return denied;
+   if (operations.length === 0) return mayReadPermissions(ctx.fs, target.path, ctx.principal) ? null : denied;
+-  if (operations.some(({ kind }) => kind !== 'owner') && !mayChangePermissions(ctx.fs, target.path, ctx.principal)) return denied;
++  if (operations.some(({ kind }) => kind !== 'owner' && kind !== 'label') && !mayChangePermissions(ctx.fs, target.path, ctx.principal)) return denied;
+   for (const operation of operations) {
+     const error = applyAnnounced(ctx, target.path, operation);
+     if (error !== null) return error;
+@@ -264,26 +356,131 @@ function processOne(ctx: IcaclsContext, target: Target, operations: readonly Ope
+   return null;
+ }
+ 
+-export function cmdIcacls(ctx: IcaclsContext, args: string[]): string {
+-  if (args.length === 0) return USAGE;
+-  const request = parseOperations(args);
+-  if (typeof request === 'string') return request;
+-  const targets = targetsOf(ctx, args[0], request.recurse);
+-  if (targets.length === 0) return `${args[0]}: ${WIN32_MESSAGES.get(2)}\n${summary(0, 1)}`;
++function inquire(ctx: IcaclsContext, target: Target, inquiries: readonly Inquiry[], found: InquiryFindings): string | null {
++  for (const inquiry of inquiries) {
++    if (inquiry.kind === 'verify') {
++      if (!isCanonical(ctx.fs.aclOf(target.path))) found.lines.push(`${target.shown}: Ace entries not in canonical order.`);
++      continue;
++    }
++    if (inquiry.kind === 'findsid') {
++      const wanted = sidOfAccount(ctx, inquiry.account);
++      if (wanted === null) return `${inquiry.account}: ${WIN32_MESSAGES.get(1332)}`;
++      if (ctx.fs.aclOf(target.path).some((ace) => sidOfTrustee(ctx, ace.principal) === wanted)) found.lines.push(`SID Found: ${target.shown}`);
++      continue;
++    }
++    const descriptor = ctx.fs.effectiveDescriptorOf(target.path);
++    if (descriptor !== null) found.saved.push(relativeName(found.base, target.path), fileSddl({ ...descriptor, sacl: [] }, ctx.sids));
++  }
++  return null;
++}
++
++interface InquiryFindings {
++  readonly base: string;
++  readonly lines: string[];
++  readonly saved: string[];
++}
++
++const HERE = '.';
++
++function relativeName(base: string, path: string): string {
++  const prefix = joinPath(base, '');
++  return path.toLowerCase().startsWith(prefix.toLowerCase()) && path.length > prefix.length ? path.slice(prefix.length) : HERE;
++}
++
++function savedBaseOf(ctx: IcaclsContext, name: string): string {
++  const spec = splitFileSpec(ctx.fs, ctx.cwd, name);
++  if (spec === null) return ctx.cwd;
++  return spec.pattern === null ? parentPathOf(spec.directory) || spec.directory : spec.directory;
++}
++
++function writeSaved(ctx: IcaclsContext, file: string, saved: readonly string[]): string | null {
++  const path = ctx.fs.normalizePath(file, ctx.cwd);
++  const written = guardedFileSystem(ctx.fs, ctx.principal).createFile(path, saved.map((line) => `${line}\r\n`).join(''));
++  return written.ok ? null : `${file}: ${written.error}`;
++}
++
++function substituted(ctx: IcaclsContext, acl: readonly WinACE[], substitutions: readonly Substitution[]): WinACE[] | string {
++  const pairs: Array<{ from: string; to: string }> = [];
++  for (const { from, to } of substitutions) {
++    const former = sidOfAccount(ctx, from);
++    const next = accountNamed(ctx, to) ?? (/^\*S-1-/i.test(to) ? to.slice(1) : null);
++    if (former === null || next === null) return `${former === null ? from : to}: ${WIN32_MESSAGES.get(1332)}`;
++    pairs.push({ from: former, to: next });
++  }
++  return acl.map((ace) => {
++    const pair = pairs.find(({ from }) => from === sidOfTrustee(ctx, ace.principal));
++    return pair === undefined ? ace : { ...ace, principal: pair.to };
++  });
++}
++
++function restoreOne(ctx: IcaclsContext, path: string, shown: string, descriptor: string, substitutions: readonly Substitution[]): string | null {
++  const current = ctx.fs.securityDescriptorOf(path);
++  if (current === null) return `${shown}: ${WIN32_MESSAGES.get(2)}`;
++  if (!mayChangePermissions(ctx.fs, path, ctx.principal)) return `${shown}: ${WIN32_MESSAGES.get(5)}`;
++  const stored = fileDaclFrom(descriptor, (sid) => nameOfSid(ctx, sid));
++  if (stored === null) return `${shown}: ${WIN32_MESSAGES.get(1336)}`;
++  const acl = substituted(ctx, stored.acl.filter((ace) => !ace.inherited), substitutions);
++  if (typeof acl === 'string') return acl;
++  const previous = ctx.fs.effectiveDescriptorOf(path);
++  const { keepsAclOrder: _former, ...kept } = current;
++  ctx.fs.applySecurityDescriptor(path, { ...kept, acl, aclProtected: stored.aclProtected, ...(isCanonical(acl) ? {} : { keepsAclOrder: true as const }) });
++  if (previous !== null) ctx.descriptorChanged?.(path, previous);
++  return null;
++}
++
++function restoreAcls(ctx: IcaclsContext, name: string, file: string, request: Request): string {
++  const directory = ctx.fs.normalizePath(name, ctx.cwd);
++  if (!ctx.fs.isDirectory(directory)) return `${name}: ${WIN32_MESSAGES.get(2)}\n${summary(0, 1)}`;
++  const source = guardedFileSystem(ctx.fs, ctx.principal).readFile(ctx.fs.normalizePath(file, ctx.cwd));
++  if (!source.ok) return `${file}: ${source.error}\n${summary(0, 1)}`;
++  const stored = (source.content ?? '').split(/\r?\n/).filter((line) => line.trim() !== '');
++  const work = stored.flatMap((entry, index) => (index % 2 === 0 ? [{ entry, descriptor: stored[index + 1] ?? '' }] : []));
++  return report(work, request, ({ entry, descriptor }) => {
++    const shown = joinPath(name, entry);
++    const error = restoreOne(ctx, ctx.fs.normalizePath(joinPath(directory, entry), ctx.cwd), shown, descriptor, request.substitutions);
++    return error === null ? { line: request.quiet ? null : `processed file: ${shown}` } : { error };
++  });
++}
++
++type Outcome = { readonly error: string } | { readonly line: string | null };
++
++function report<Item>(work: readonly Item[], { persist }: Request, process: (item: Item) => Outcome): string {
+   const lines: string[] = [];
+   let processed = 0;
+   let failures = 0;
+-  for (const target of targets) {
+-    const error = processOne(ctx, target, request.operations);
+-    if (error !== null) {
+-      lines.push(error);
++  for (const item of work) {
++    const outcome = process(item);
++    if ('error' in outcome) {
++      lines.push(outcome.error);
+       failures++;
+-      if (!request.persist) break;
++      if (!persist) break;
+       continue;
+     }
+     processed++;
+-    if (request.operations.length === 0) lines.push(aclLines(ctx, target));
+-    else if (!request.quiet) lines.push(`processed file: ${target.shown}`);
++    if (outcome.line !== null) lines.push(outcome.line);
+   }
+   return [...lines, summary(processed, failures)].join('\n');
+ }
++
++export function cmdIcacls(ctx: IcaclsContext, args: string[]): string {
++  if (args.length === 0) return USAGE;
++  const request = parseOperations(args);
++  if (typeof request === 'string') return request;
++  if (request.restore !== null) return restoreAcls(ctx, args[0], request.restore, request);
++  const targets = targetsOf(ctx, args[0], request.recurse);
++  if (targets.length === 0) return `${args[0]}: ${WIN32_MESSAGES.get(2)}\n${summary(0, 1)}`;
++  const { operations, inquiries } = request;
++  const saves = inquiries.find((inquiry) => inquiry.kind === 'save');
++  const found: InquiryFindings = { base: savedBaseOf(ctx, args[0]), lines: [], saved: [] };
++  const text = report(targets, request, (target) => {
++    found.lines.length = 0;
++    const error = processOne(ctx, target, operations) ?? (inquiries.length === 0 ? null : inquire(ctx, target, inquiries, found));
++    if (error !== null) return { error };
++    if (operations.length === 0 && inquiries.length === 0) return { line: aclLines(ctx, target) };
++    const isAnnounced = !request.quiet && (operations.length > 0 || saves !== undefined);
++    const lines = [...found.lines, ...(isAnnounced ? [`processed file: ${target.shown}`] : [])];
++    return { line: lines.length === 0 ? null : lines.join('\n') };
++  });
++  const refusal = saves?.kind === 'save' ? writeSaved(ctx, saves.file, found.saved) : null;
++  return refusal === null ? text : `${refusal}\n${summary(0, 1)}`;
++}
 diff --git a/src/network/devices/windows/WinNetShare.ts b/src/network/devices/windows/WinNetShare.ts
 index 1dbb2bc03..7a750884d 100644
 --- a/src/network/devices/windows/WinNetShare.ts
@@ -2029,10 +2730,78 @@ index 37b76df09..a77e03801 100644
    ['Directory Service Changes', { success: true, failure: false }],
    ['Kerberos Authentication Service', { success: true, failure: false }],
 diff --git a/src/network/devices/windows/WindowsFileSystem.ts b/src/network/devices/windows/WindowsFileSystem.ts
-index 98b3c8026..47afb7a19 100644
+index 98b3c8026..62f3769f5 100644
 --- a/src/network/devices/windows/WindowsFileSystem.ts
 +++ b/src/network/devices/windows/WindowsFileSystem.ts
-@@ -212,6 +212,7 @@ export class WindowsFileSystem {
+@@ -28,6 +28,7 @@ import { SHIPPED_POWERSHELL_CONFIG } from '@/powershell/executionPolicy';
+ import { HostsFile } from '../HostsFile';
+ import { accountNameOf, type PrincipalKey } from './PrincipalName';
+ import { fileRightsMask } from './FileRights';
++import { dominates, objectLevel, subjectLevel, type IntegrityLevel, type MandatoryLabel } from './security/MandatoryLabel';
+ 
+ /**
+  * `%SystemRoot%\System32\drivers\etc\services` content — rendered from the
+@@ -63,6 +64,8 @@ const ROOT_ACL: readonly WinACE[] = [
+   { principal: 'NT AUTHORITY\\Authenticated Users', type: 'allow', permissions: ['AppendData'] },
+ ];
+ 
++const READING_RIGHTS: ReadonlySet<FsAccessRight> = new Set<FsAccessRight>(['read', 'read-permissions']);
++
+ interface InheritableRule {
+   permissions: string[];
+   inherit?: readonly AceInheritFlag[];
+@@ -95,8 +98,13 @@ function inheritedBy<Rule extends InheritableRule>(parentRules: readonly Rule[],
+   return children;
+ }
+ 
++const rank = (ace: WinACE): number => (ace.inherited ? 2 : 0) + (ace.type === 'deny' ? 0 : 1);
++
++export function isCanonical(acl: readonly WinACE[]): boolean {
++  return acl.every((ace, index) => index === 0 || rank(acl[index - 1]) <= rank(ace));
++}
++
+ function canonicalOrder(acl: readonly WinACE[]): WinACE[] {
+-  const rank = (ace: WinACE): number => (ace.inherited ? 2 : 0) + (ace.type === 'deny' ? 0 : 1);
+   return acl.map((ace, index) => ({ ace, index })).sort((x, y) => rank(x.ace) - rank(y.ace) || x.index - y.index).map(({ ace }) => ace);
+ }
+ 
+@@ -140,6 +148,8 @@ export interface WinFSEntry {
+   acl: WinACE[];                        // discretionary ACL
+   aclProtected?: boolean;              // true = inheritance disabled, only explicit ACEs apply
+   sacl?: WinAuditACE[];
++  label?: MandatoryLabel;
++  keepsAclOrder?: true;
+ }
+ 
+ export interface WinDirEntry {
+@@ -152,11 +162,26 @@ export interface WinSecurityDescriptor {
+   readonly acl: readonly WinACE[];
+   readonly aclProtected: boolean;
+   readonly sacl: readonly WinAuditACE[];
++  readonly label?: MandatoryLabel;
++  readonly keepsAclOrder?: true;
+ }
+ 
+ const copiedAce = (ace: WinACE): WinACE => ({ ...ace, permissions: [...ace.permissions], ...(ace.inherit ? { inherit: [...ace.inherit] } : {}) });
+ const copiedAuditAce = (ace: WinAuditACE): WinAuditACE => ({ ...ace, flags: [...ace.flags], permissions: [...ace.permissions], ...(ace.inherit ? { inherit: [...ace.inherit] } : {}) });
+ 
++export type SecurityMarks = Pick<WinSecurityDescriptor, 'label' | 'keepsAclOrder'>;
++
++export function securityMarksOf({ label, keepsAclOrder }: SecurityMarks): SecurityMarks {
++  return { ...(label === undefined ? {} : { label }), ...(keepsAclOrder ? { keepsAclOrder } : {}) };
++}
++
++function mark(entry: WinFSEntry, { label, keepsAclOrder }: SecurityMarks): void {
++  if (label === undefined) delete entry.label;
++  else entry.label = label;
++  if (keepsAclOrder) entry.keepsAclOrder = true;
++  else delete entry.keepsAclOrder;
++}
++
+ export interface WindowsProcessDirectories {
+   driveDirectory(letter: string): string;
+   directoriesInUse(): readonly string[];
+@@ -212,6 +237,7 @@ export class WindowsFileSystem {
    private processes: WindowsProcessDirectories | null = null;
  
    private remoteVolumes: RemoteVolumes | null = null;
@@ -2040,7 +2809,7 @@ index 98b3c8026..47afb7a19 100644
  
    private contentInspector: FileContentInspector | null = null;
  
-@@ -594,6 +595,16 @@ export class WindowsFileSystem {
+@@ -594,6 +620,16 @@ export class WindowsFileSystem {
      try { return work(); } finally { this.actor = previous; }
    }
  
@@ -2057,7 +2826,7 @@ index 98b3c8026..47afb7a19 100644
    stampModified(absPath: string, epochMs: number): void {
      const entry = this.resolve(absPath);
      if (entry) entry.mtime = new Date(epochMs);
-@@ -676,12 +687,12 @@ export class WindowsFileSystem {
+@@ -676,12 +712,12 @@ export class WindowsFileSystem {
      const share = uncRootOf(absPath);
      if (share !== null) {
        const [server, name] = share.slice(2).split('\\');
@@ -2072,10 +2841,117 @@ index 98b3c8026..47afb7a19 100644
      if (volume === null) return null;
      return { volume, root, path: absPath.substring(2).replace(/\//g, '\\').replace(/^\\+|\\+$/g, '') };
    }
+@@ -1098,6 +1134,7 @@ export class WindowsFileSystem {
+       entry.aclProtected = existing.aclProtected;
+       if (existing.sacl) entry.sacl = existing.sacl;
+       else delete entry.sacl;
++      mark(entry, existing);
+     }
+     entry.content = content;
+     entry.size = content.length;
+@@ -1215,6 +1252,7 @@ export class WindowsFileSystem {
+         copy.acl = srcEntry.acl.map((ace) => ({ ...ace, permissions: [...ace.permissions] }));
+         copy.aclProtected = srcEntry.aclProtected;
+         copy.sacl = srcEntry.sacl?.map(copiedAuditAce);
++        mark(copy, srcEntry);
+       }
+     }
+     return { ok: true };
+@@ -1522,10 +1560,37 @@ export class WindowsFileSystem {
+     const entry = this.resolve(absPath);
+     if (!entry) return [];
+     const explicit = entry.acl.map((ace) => ({ ...ace, permissions: [...ace.permissions] }));
+-    if (this.isRemote(absPath) || entry.aclProtected) return canonicalOrder(explicit);
++    const ordered = (acl: WinACE[]): WinACE[] => (entry.keepsAclOrder ? acl : canonicalOrder(acl));
++    if (this.isRemote(absPath) || entry.aclProtected) return ordered(explicit);
+     const parent = this.aclParentOf(absPath);
+-    if (parent === null) return canonicalOrder(explicit);
+-    return canonicalOrder([...explicit, ...inheritedBy(this.aclOf(parent), entry.type === 'directory')]);
++    if (parent === null) return ordered(explicit);
++    return ordered([...explicit, ...inheritedBy(this.aclOf(parent), entry.type === 'directory')]);
++  }
++
++  labelOf(absPath: string): MandatoryLabel | null {
++    const entry = this.isRemote(absPath) ? null : this.resolve(absPath);
++    if (entry === null) return null;
++    if (entry.label !== undefined) return entry.label;
++    const parent = this.aclParentOf(absPath);
++    const above = parent === null ? null : this.labelOf(parent);
++    if (above === null) return null;
++    const [inherited] = inheritedBy([{ ...above, permissions: [] }], entry.type === 'directory');
++    return inherited === undefined ? null : { level: inherited.level, inherited: true, ...(inherited.inherit === undefined ? {} : { inherit: inherited.inherit }) };
++  }
++
++  setLabel(absPath: string, label: MandatoryLabel): boolean {
++    const entry = this.isRemote(absPath) ? null : this.resolve(absPath);
++    if (entry === null) return false;
++    entry.label = label;
++    return true;
++  }
++
++  integrityOf(identities: Iterable<string>): IntegrityLevel {
++    return subjectLevel(this.keysOf(identities));
++  }
++
++  isLabelledAbove(absPath: string, identities: Iterable<string>): boolean {
++    return !dominates(this.integrityOf(identities), objectLevel(this.labelOf(absPath)));
+   }
+ 
+   attachPrincipalNaming(principalKey: PrincipalKey): void {
+@@ -1550,14 +1615,21 @@ export class WindowsFileSystem {
+     if (this.isRemote(absPath)) return true;
+     const entry = this.resolve(absPath);
+     if (!entry) return false;
++    if (!READING_RIGHTS.has(right) && this.isLabelledAbove(absPath, identities)) return false;
+     const acl = this.aclOf(absPath).filter((ace) => !(ace.inherit ?? []).includes('IO'));
+     if (acl.length === 0) return entry.aclProtected !== true;
+     const held = this.keysOf(identities);
+     const heldForDenial = this.keysOf(denyOnly);
+     const applies = (ace: WinACE): boolean => held.has(this.principalKey(ace.principal));
+     const deniedTo = (ace: WinACE): boolean => applies(ace) || heldForDenial.has(this.principalKey(ace.principal));
+-    if (acl.some((ace) => ace.type === 'deny' && deniedTo(ace) && grantsRight(ace.permissions, right))) return false;
+-    return acl.some((ace) => ace.type === 'allow' && applies(ace) && grantsRight(ace.permissions, right));
++    let missing = fileRightsMask(ACCESS_NEEDED[right]);
++    for (const ace of acl) {
++      const named = fileRightsMask(ace.permissions) & missing;
++      if (ace.type === 'deny' && named !== 0 && deniedTo(ace)) return false;
++      if (ace.type === 'allow' && applies(ace)) missing &= ~named;
++      if (missing === 0) return true;
++    }
++    return false;
+   }
+ 
+   getACL(absPath: string): WinACE[] {
+@@ -1582,7 +1654,7 @@ export class WindowsFileSystem {
+   securityDescriptorOf(absPath: string): WinSecurityDescriptor | null {
+     const entry = this.resolve(absPath);
+     if (!entry) return null;
+-    return { owner: entry.owner, acl: entry.acl.map(copiedAce), aclProtected: entry.aclProtected === true, sacl: (entry.sacl ?? []).map(copiedAuditAce) };
++    return { owner: entry.owner, acl: entry.acl.map(copiedAce), aclProtected: entry.aclProtected === true, sacl: (entry.sacl ?? []).map(copiedAuditAce), ...securityMarksOf(entry) };
+   }
+ 
+   applySecurityDescriptor(absPath: string, descriptor: WinSecurityDescriptor): boolean {
+@@ -1594,6 +1666,7 @@ export class WindowsFileSystem {
+     entry.aclProtected = descriptor.aclProtected;
+     if (descriptor.sacl.length > 0) entry.sacl = descriptor.sacl.map(copiedAuditAce);
+     else delete entry.sacl;
++    mark(entry, descriptor);
+     return true;
+   }
+ 
 diff --git a/src/network/devices/windows/WindowsFsAccess.ts b/src/network/devices/windows/WindowsFsAccess.ts
-index 3c6bec0cf..ee06d35d0 100644
+index 3c6bec0cf..60c0f2504 100644
 --- a/src/network/devices/windows/WindowsFsAccess.ts
 +++ b/src/network/devices/windows/WindowsFsAccess.ts
+@@ -38,7 +38,7 @@ export function mayReadPermissions(fs: WindowsFileSystem, path: string, who: FsP
+ }
+ 
+ export function mayChangePermissions(fs: WindowsFileSystem, path: string, who: FsPrincipal): boolean {
+-  return !fs.isRemote(path) && (ownsObject(fs, path, who) || permits(fs, path, who, 'change-permissions'));
++  return !fs.isRemote(path) && !fs.isLabelledAbove(path, accessIdentities(who)) && (ownsObject(fs, path, who) || permits(fs, path, who, 'change-permissions'));
+ }
+ 
+ export function permits(fs: WindowsFileSystem, path: string, who: FsPrincipal, right: FsRight): boolean {
 @@ -50,7 +50,7 @@ export function permits(fs: WindowsFileSystem, path: string, who: FsPrincipal, r
  
  function nearestExisting(fs: WindowsFileSystem, path: string): string {
@@ -2085,6 +2961,15 @@ index 3c6bec0cf..ee06d35d0 100644
    return current;
  }
  
+@@ -59,7 +59,7 @@ function mayCreateAt(fs: WindowsFileSystem, path: string, who: FsPrincipal, righ
+ }
+ 
+ function mayRemove(fs: WindowsFileSystem, path: string, who: FsPrincipal): boolean {
+-  return permits(fs, path, who, 'write') || permits(fs, parentOf(path), who, 'write');
++  return !fs.isLabelledAbove(path, accessIdentities(who)) && (permits(fs, path, who, 'write') || permits(fs, parentOf(path), who, 'write'));
+ }
+ 
+ type Guard = (fs: WindowsFileSystem, who: FsPrincipal, args: readonly unknown[]) => unknown | null;
 @@ -91,7 +91,10 @@ const CREATED_PATH: Readonly<Record<string, number>> = { createFile: 0, appendFi
  
  function firstMissing(fs: WindowsFileSystem, path: string): string | null {
@@ -2110,10 +2995,18 @@ index 3c6bec0cf..ee06d35d0 100644
            const keepsOwner = (args[2] as { security?: boolean } | undefined)?.security === true;
            const created = createdAt === undefined || keepsOwner ? null : args[createdAt] as string;
 diff --git a/src/network/devices/windows/WindowsSecurityAudit.ts b/src/network/devices/windows/WindowsSecurityAudit.ts
-index fafcd4d27..ed0a46f82 100644
+index fafcd4d27..a1e572bde 100644
 --- a/src/network/devices/windows/WindowsSecurityAudit.ts
 +++ b/src/network/devices/windows/WindowsSecurityAudit.ts
-@@ -55,6 +55,9 @@ export const SECURITY_EVENT = {
+@@ -12,6 +12,7 @@
+  * callers say *what happened* (`accountCreated`), not *which Event ID*.
+  */
+ 
++import { labelIdentity } from './security/MandatoryLabel';
+ import { nanosecondStamp } from './eventlog/NanosecondStamp';
+ import type { WindowsLogonDetails, WindowsLogonFailureCause, WindowsPrivilegeUsedPayload, WindowsSessionLinkEventPayload } from './events';
+ import type { AuditedRight } from './WindowsFileSystem';
+@@ -55,6 +56,9 @@ export const SECURITY_EVENT = {
    ACCOUNT_CHANGED: 4738,
    ACCOUNT_RENAMED: 4781,
    ACCOUNT_LOCKED_OUT: 4740,
@@ -2123,7 +3016,7 @@ index fafcd4d27..ed0a46f82 100644
    ACCOUNT_UNLOCKED: 4767,
    GROUP_MEMBER_ADDED: 4732,
    GROUP_MEMBER_REMOVED: 4733,
-@@ -125,38 +128,16 @@ export interface ProcessAuditDetails {
+@@ -125,38 +129,16 @@ export interface ProcessAuditDetails {
     * intégrité haute) ; `'default'` → session déjà ouverte directement en
     * administrateur, sans runas (%%1936) ; `'limited'` → membre du groupe
     * Administrators qui exécute SANS élever (%%1938, jeton filtré — le
@@ -2152,8 +3045,7 @@ index fafcd4d27..ed0a46f82 100644
  function resolveElevation(details: ProcessAuditDetails): { tokenElevationType: string; mandatoryLabel: string } {
    switch (details.elevation) {
 -    case 'full':    return { tokenElevationType: '%%1937', mandatoryLabel: 'S-1-16-12288' };
-+    case 'full': return { tokenElevationType: '%%1937', mandatoryLabel: 'S-1-16-12288' };
-     case 'limited': return { tokenElevationType: '%%1938', mandatoryLabel: 'S-1-16-8192' };
+-    case 'limited': return { tokenElevationType: '%%1938', mandatoryLabel: 'S-1-16-8192' };
 -    case 'default': return { tokenElevationType: '%%1936', mandatoryLabel: 'S-1-16-8192' };
 -    default: {
 -      const elevated = isElevatedAccount(details.owner);
@@ -2161,11 +3053,13 @@ index fafcd4d27..ed0a46f82 100644
 -        ? { tokenElevationType: '%%1937', mandatoryLabel: 'S-1-16-12288' }
 -        : { tokenElevationType: '%%1936', mandatoryLabel: 'S-1-16-8192' };
 -    }
-+    default: return { tokenElevationType: '%%1936', mandatoryLabel: 'S-1-16-8192' };
++    case 'full': return { tokenElevationType: '%%1937', mandatoryLabel: labelIdentity('high').sid };
++    case 'limited': return { tokenElevationType: '%%1938', mandatoryLabel: labelIdentity('medium').sid };
++    default: return { tokenElevationType: '%%1936', mandatoryLabel: labelIdentity('medium').sid };
    }
  }
  
-@@ -195,6 +176,11 @@ export interface FileAccess {
+@@ -195,6 +177,11 @@ export interface FileAccess {
    readonly process: AuditedProcess;
  }
  
@@ -2177,7 +3071,7 @@ index fafcd4d27..ed0a46f82 100644
  const NO_TRANSACTION = '{00000000-0000-0000-0000-000000000000}';
  const NULL_SUBJECT = { TargetUserSid: 'S-1-0-0', TargetUserName: '-', TargetDomainName: '-', TargetLogonId: '0x0' } as const;
  const NULL_CALLER: Record<string, string> = { SubjectUserSid: 'S-1-0-0', SubjectUserName: '-', SubjectDomainName: '-', SubjectLogonId: '0x0' };
-@@ -270,6 +256,21 @@ export class WindowsSecurityAudit {
+@@ -270,6 +257,21 @@ export class WindowsSecurityAudit {
      this.accountEvent(SECURITY_EVENT.ACCOUNT_CHANGED, name, subjectUserName, { PrivilegeList: '-', ...changed });
    }
  
@@ -2199,7 +3093,7 @@ index fafcd4d27..ed0a46f82 100644
    accountRenamed(oldName: string, newName: string, subjectUserName = 'Administrator'): void {
      const { TargetDomainName, TargetSid } = this.targetFields(newName);
      this.record(SECURITY_EVENT.ACCOUNT_RENAMED, 'SuccessAudit', {
-@@ -316,27 +317,25 @@ export class WindowsSecurityAudit {
+@@ -316,27 +318,25 @@ export class WindowsSecurityAudit {
      const eventId = scope === 'Global' ? SECURITY_EVENT.GROUP_MEMBER_ADDED_GLOBAL
        : scope === 'Universal' ? SECURITY_EVENT.GROUP_MEMBER_ADDED_UNIVERSAL
        : SECURITY_EVENT.GROUP_MEMBER_ADDED;
@@ -2232,7 +3126,7 @@ index fafcd4d27..ed0a46f82 100644
    }
  
    private callerFields(details: LogonDetails): Record<string, string> {
-@@ -353,7 +352,7 @@ export class WindowsSecurityAudit {
+@@ -353,7 +353,7 @@ export class WindowsSecurityAudit {
     * voit des connexions et des déconnexions sans pouvoir dire lesquelles
     * vont ensemble, donc sans pouvoir mesurer la durée d'une session.
     */
@@ -2241,7 +3135,7 @@ index fafcd4d27..ed0a46f82 100644
      const id = logonId ?? nextLogonId();
      this.identity.openSession(name, id);
      const target = this.targetFields(name);
-@@ -371,7 +370,7 @@ export class WindowsSecurityAudit {
+@@ -371,7 +371,7 @@ export class WindowsSecurityAudit {
        IpAddress: details.ipAddress ?? '-', IpPort: details.ipPort ?? '-',
        ImpersonationLevel: '%%1833', RestrictedAdminMode: '-',
        TargetOutboundUserName: '-', TargetOutboundDomainName: '-', VirtualAccount: '%%1843',
@@ -2424,6 +3318,81 @@ index 2c6608f0d..97259554f 100644
      this.publishAccount(newName, 'renamed', undefined, name);
      return '';
    }
+diff --git a/src/network/devices/windows/backup/BackupImage.ts b/src/network/devices/windows/backup/BackupImage.ts
+index 502f2b34f..e28a88516 100644
+--- a/src/network/devices/windows/backup/BackupImage.ts
++++ b/src/network/devices/windows/backup/BackupImage.ts
+@@ -1,4 +1,5 @@
+-import type { WindowsFileSystem, WinACE, WinAuditACE, WinFSEntry } from '../WindowsFileSystem';
++import { securityMarksOf, type WindowsFileSystem, type WinACE, type WinAuditACE, type WinFSEntry } from '../WindowsFileSystem';
++import type { MandatoryLabel } from '../security/MandatoryLabel';
+ 
+ export interface ImageNode {
+   readonly name: string;
+@@ -12,6 +13,8 @@ export interface ImageNode {
+   readonly acl: readonly WinACE[];
+   readonly aclProtected: boolean;
+   readonly sacl: readonly WinAuditACE[];
++  readonly label?: MandatoryLabel;
++  readonly keepsAclOrder?: true;
+   readonly children?: readonly ImageNode[];
+ }
+ 
+@@ -20,7 +23,7 @@ const IMAGE_SIGNATURE = 'vhdxfile';
+ export function imageOf(entry: WinFSEntry, excluded: (relative: string) => boolean, relative = ''): ImageNode {
+   const common = {
+     name: entry.name, type: entry.type, size: entry.size, modified: entry.mtime.getTime(), created: entry.ctime.getTime(),
+-    attributes: [...entry.attributes], owner: entry.owner, acl: entry.acl, aclProtected: entry.aclProtected === true, sacl: entry.sacl ?? [],
++    attributes: [...entry.attributes], owner: entry.owner, acl: entry.acl, aclProtected: entry.aclProtected === true, sacl: entry.sacl ?? [], ...securityMarksOf(entry),
+   };
+   if (entry.type === 'file') return { ...common, content: entry.content };
+   const children = [...entry.children.values()]
+@@ -78,7 +81,7 @@ function dress(fs: WindowsFileSystem, path: string, node: ImageNode, restoreAcl:
+   entry.mtime = new Date(node.modified);
+   if (!fs.isRemote(path)) entry.ctime = new Date(node.created);
+   entry.attributes = new Set(node.attributes);
+-  if (restoreAcl && !fs.isRemote(path)) fs.applySecurityDescriptor(path, { owner: node.owner, acl: node.acl, aclProtected: node.aclProtected, sacl: node.sacl });
++  if (restoreAcl && !fs.isRemote(path)) fs.applySecurityDescriptor(path, { owner: node.owner, acl: node.acl, aclProtected: node.aclProtected, sacl: node.sacl, ...securityMarksOf(node) });
+ }
+ 
+ export function recoverNode(fs: WindowsFileSystem, node: ImageNode, folder: string, options: RecoveryOptions, tally: RecoveryTally, top = true): void {
+diff --git a/src/network/devices/windows/backup/ShadowCopyDifferences.ts b/src/network/devices/windows/backup/ShadowCopyDifferences.ts
+index 578fe728c..61c0d2a0b 100644
+--- a/src/network/devices/windows/backup/ShadowCopyDifferences.ts
++++ b/src/network/devices/windows/backup/ShadowCopyDifferences.ts
+@@ -1,5 +1,6 @@
+ import { copyContent, isContentDeferred, type ContentHolder } from '@/network/core/DeferredContent';
+ import type { WinACE, WinAuditACE, WinFSEntry } from '../WindowsFileSystem';
++import type { MandatoryLabel } from '../security/MandatoryLabel';
+ import { entryAt, frozenTree } from './FrozenTree';
+ 
+ interface HeldFields {
+@@ -11,6 +12,8 @@ interface HeldFields {
+   readonly acl: readonly WinACE[];
+   readonly aclProtected: boolean;
+   readonly sacl: readonly WinAuditACE[] | null;
++  readonly label: MandatoryLabel | null;
++  readonly keepsAclOrder: boolean;
+ }
+ 
+ export interface HeldEntry extends Partial<HeldFields> {
+@@ -27,6 +30,7 @@ export interface VolumeDifferences {
+ const fieldsOf = (entry: WinFSEntry): HeldFields => ({
+   size: entry.size, mtime: entry.mtime.getTime(), ctime: entry.ctime.getTime(), attributes: [...entry.attributes],
+   owner: entry.owner, acl: entry.acl, aclProtected: entry.aclProtected === true, sacl: entry.sacl ?? null,
++  label: entry.label ?? null, keepsAclOrder: entry.keepsAclOrder === true,
+ });
+ 
+ const childPath = (parent: string, name: string): string => (parent === '' ? name : `${parent}\\${name}`);
+@@ -84,6 +88,8 @@ function applyHeld(entry: WinFSEntry, name: string, held: HeldEntry): void {
+   if (held.owner !== undefined) entry.owner = held.owner;
+   if (held.acl !== undefined) entry.acl = held.acl.map((ace) => ({ ...ace }));
+   if (held.aclProtected !== undefined) entry.aclProtected = held.aclProtected;
++  if (held.label !== undefined) entry.label = held.label ?? undefined;
++  if (held.keepsAclOrder !== undefined) entry.keepsAclOrder = held.keepsAclOrder || undefined;
+   if (held.sacl !== undefined) entry.sacl = held.sacl?.map((ace) => ({ ...ace }));
+ }
+ 
 diff --git a/src/network/devices/windows/domain/ComputerSecureChannelClient.ts b/src/network/devices/windows/domain/ComputerSecureChannelClient.ts
 index 914773480..0420542d6 100644
 --- a/src/network/devices/windows/domain/ComputerSecureChannelClient.ts
@@ -2492,6 +3461,47 @@ index b5f203f92..4ed3917a1 100644
      return {
        ok: false,
        message: `Computer '${opts.computerName}' failed to join domain '${opts.domainName}' from its current workgroup with following error message: ${reason}`,
+diff --git a/src/network/devices/windows/domain/DomainLogonClient.ts b/src/network/devices/windows/domain/DomainLogonClient.ts
+index 04f7e4777..b41833263 100644
+--- a/src/network/devices/windows/domain/DomainLogonClient.ts
++++ b/src/network/devices/windows/domain/DomainLogonClient.ts
+@@ -121,21 +121,22 @@ function readGroups(ldap: LdapClient, membership: DomainMembership, sam: string)
+ }
+ 
+ export function lookupDomainPrincipal(
+-  tcpStack: TcpStack, membership: DomainMembership, bind: { user: string; password: string }, sam: string,
++  tcpStack: TcpStack, membership: DomainMembership, bind: { user: string; password: string }, identity: string,
+ ): DomainPrincipal | null {
+   const session = bindLdapWithKerberos({
+     tcpStack, dcAddress: membership.dcAddress, domainName: membership.dnsName, user: bind.user, password: bind.password,
+   });
+   if (session.failure !== undefined || !session.client) return null;
+   const found = session.client.search(
+-    rootDnOf(membership.dnsName), 'sub', { kind: 'equalityMatch', attr: 'sAMAccountName', value: sam }, ['sAMAccountName', 'objectSid', 'objectClass'],
++    rootDnOf(membership.dnsName), 'sub', { kind: 'equalityMatch', attr: /^S-1-/i.test(identity) ? 'objectSid' : 'sAMAccountName', value: identity },
++    ['sAMAccountName', 'objectSid', 'objectClass'],
+   );
+   session.client.unbind();
+   const entry = found.entries[0];
+   if (entry === undefined) return null;
+   const valuesOf = (type: string): readonly string[] => entry.attributes.find((attribute) => attribute.type.toLowerCase() === type)?.values ?? [];
+   return {
+-    account: `${membership.netbiosName}\\${valuesOf('samaccountname')[0] ?? sam}`,
++    account: `${membership.netbiosName}\\${valuesOf('samaccountname')[0] ?? identity}`,
+     kind: valuesOf('objectclass').some((value) => value.toLowerCase() === 'group') ? 'Group' : 'User',
+     sid: valuesOf('objectsid')[0] ?? '',
+   };
+diff --git a/src/network/devices/windows/domain/DomainTypes.ts b/src/network/devices/windows/domain/DomainTypes.ts
+index 596f4320a..196453a95 100644
+--- a/src/network/devices/windows/domain/DomainTypes.ts
++++ b/src/network/devices/windows/domain/DomainTypes.ts
+@@ -93,5 +93,5 @@ export interface DomainPrincipal {
+ export interface DomainPrincipals {
+   readonly netbios: string;
+   readonly dnsName: string;
+-  find(sam: string): DomainPrincipal | null;
++  find(identity: string): DomainPrincipal | null;
+ }
 diff --git a/src/network/devices/windows/domain/KerberosLdapBind.ts b/src/network/devices/windows/domain/KerberosLdapBind.ts
 index b7aece9a5..3e2872721 100644
 --- a/src/network/devices/windows/domain/KerberosLdapBind.ts
@@ -2686,10 +3696,15 @@ index 75a2c82eb..8800a1183 100644
  
    private grantsOn(dn: DistinguishedName): Array<{ identity: string; displayName: string; rights: string }> {
 diff --git a/src/network/devices/windows/security/AccessToken.ts b/src/network/devices/windows/security/AccessToken.ts
-index 6be1b7bd5..ab84dbf33 100644
+index 6be1b7bd5..dd20c15e4 100644
 --- a/src/network/devices/windows/security/AccessToken.ts
 +++ b/src/network/devices/windows/security/AccessToken.ts
-@@ -40,6 +40,10 @@ export function isBuiltinAlias(sid: string): boolean {
+@@ -1,3 +1,4 @@
++import { labelIdentity } from './MandatoryLabel';
+ import { PRIVILEGES, UAC_FILTERED_TOKEN_PRIVILEGES, type PrivilegeDefinition, type UserRightsAssignment } from './UserRights';
+ 
+ export type TokenLogon = 'interactive' | 'remote-interactive' | 'network' | 'batch' | 'service';
+@@ -40,6 +41,10 @@ export function isBuiltinAlias(sid: string): boolean {
    return sid.startsWith(BUILTIN_DOMAIN_PREFIX);
  }
  
@@ -2700,7 +3715,7 @@ index 6be1b7bd5..ab84dbf33 100644
  export interface LocalLogonTokenInput {
    readonly userSid: string;
    readonly aliases: readonly TokenAlias[];
-@@ -61,6 +65,7 @@ export const LOCAL_ACCOUNT_SID = 'S-1-5-113';
+@@ -61,14 +66,12 @@ export const LOCAL_ACCOUNT_SID = 'S-1-5-113';
  export const LOCAL_ADMINISTRATOR_ACCOUNT_SID = 'S-1-5-114';
  export const ADMINISTRATORS_SID = 'S-1-5-32-544';
  export const USERS_SID = 'S-1-5-32-545';
@@ -2708,6 +3723,65 @@ index 6be1b7bd5..ab84dbf33 100644
  const BUILTIN_DOMAIN_PREFIX = 'S-1-5-32-';
  
  const ENABLED = 'Mandatory group, Enabled by default, Enabled group';
+ const DENY_ONLY = 'Group used for deny only';
+ 
+-const HIGH_LABEL = { sid: 'S-1-16-12288', name: 'Mandatory Label\\High Mandatory Level' };
+-const MEDIUM_LABEL = { sid: 'S-1-16-8192', name: 'Mandatory Label\\Medium Mandatory Level' };
+-
+ const wellKnown = (sid: string, name: string): TokenGroup => ({ sid, name, type: 'Well-known group', attributes: ENABLED, denyOnly: false });
+ 
+ function ridOf(sid: string): number {
+@@ -125,7 +128,7 @@ export function buildLogonToken(input: LocalLogonTokenInput): AccessToken {
+   const allSids = new Set([input.userSid, ...groups.map((group) => group.sid)]);
+   const held = input.rights.privilegesOf(allSids).filter((p) => !filtered || UAC_FILTERED_TOKEN_PRIVILEGES.has(p.name));
+   const elevated = administrator && !filtered;
+-  const label = elevated ? HIGH_LABEL : MEDIUM_LABEL;
++  const label = labelIdentity(elevated ? 'high' : 'medium');
+   return {
+     userSid: input.userSid,
+     label: { ...label, type: 'Label', attributes: '', denyOnly: false },
+diff --git a/src/network/devices/windows/security/MandatoryLabel.ts b/src/network/devices/windows/security/MandatoryLabel.ts
+new file mode 100644
+index 000000000..86e5e321b
+--- /dev/null
++++ b/src/network/devices/windows/security/MandatoryLabel.ts
+@@ -0,0 +1,36 @@
++import type { AceInheritFlag } from '../WindowsFileSystem';
++
++export type IntegrityLevel = 'low' | 'medium' | 'high' | 'system';
++
++export interface MandatoryLabel {
++  readonly level: IntegrityLevel;
++  readonly inherit?: readonly AceInheritFlag[];
++  readonly inherited?: boolean;
++}
++
++export interface LabelIdentity {
++  readonly sid: string;
++  readonly name: string;
++}
++
++const LEVEL_RIDS: Readonly<Record<IntegrityLevel, number>> = { low: 4096, medium: 8192, high: 12288, system: 16384 };
++const DEFAULT_OBJECT_LEVEL: IntegrityLevel = 'medium';
++const SYSTEM_IDENTITIES: readonly string[] = ['system', 'local service', 'network service'];
++const ELEVATED_IDENTITY = 'administrators';
++
++export function labelIdentity(level: IntegrityLevel): LabelIdentity {
++  return { sid: `S-1-16-${LEVEL_RIDS[level]}`, name: `Mandatory Label\\${level[0].toUpperCase()}${level.slice(1)} Mandatory Level` };
++}
++
++export function dominates(subject: IntegrityLevel, object: IntegrityLevel): boolean {
++  return LEVEL_RIDS[subject] >= LEVEL_RIDS[object];
++}
++
++export function objectLevel(label: MandatoryLabel | null): IntegrityLevel {
++  return label === null || (label.inherit ?? []).includes('IO') ? DEFAULT_OBJECT_LEVEL : label.level;
++}
++
++export function subjectLevel(identities: ReadonlySet<string>): IntegrityLevel {
++  if (SYSTEM_IDENTITIES.some((name) => identities.has(name))) return 'system';
++  return identities.has(ELEVATED_IDENTITY) ? 'high' : 'medium';
++}
 diff --git a/src/network/devices/windows/security/Sddl.ts b/src/network/devices/windows/security/Sddl.ts
 index 9cad00178..713d16886 100644
 --- a/src/network/devices/windows/security/Sddl.ts
@@ -3055,7 +4129,7 @@ index 000000000..caf51ce44
 +  }
 +}
 diff --git a/src/network/devices/windows/server/ad/DirectoryStore.ts b/src/network/devices/windows/server/ad/DirectoryStore.ts
-index 2e6bb1178..5d7a7b079 100644
+index 2e6bb1178..35ab039d8 100644
 --- a/src/network/devices/windows/server/ad/DirectoryStore.ts
 +++ b/src/network/devices/windows/server/ad/DirectoryStore.ts
 @@ -19,8 +19,13 @@ import type { DirectoryAccountView } from '@/network/devices/windows/domain/Doma
@@ -4146,7 +5220,7 @@ index 2e6bb1178..5d7a7b079 100644
      if (newSam === '' || holders.length > 0) return { ok: false, message: 'The specified account already exists' };
      this.tree.modifyEntry(entry.dn, [{ op: 'replace', type: 'sAMAccountName', values: [newSam] }]);
      return { ok: true, message: '' };
-@@ -2331,11 +2421,13 @@ export class DirectoryStore {
+@@ -2331,55 +2421,31 @@ export class DirectoryStore {
    ensureKrbtgtPrincipal(secret: string): DirOpResult {
      if (this.findUserEntry('krbtgt')) return { ok: true, message: '' };
      const created = this.createUserEntry('krbtgt', {
@@ -4160,7 +5234,10 @@ index 2e6bb1178..5d7a7b079 100644
      return created;
    }
  
-@@ -2345,41 +2437,15 @@ export class DirectoryStore {
+-  private resolveSidToSam(identity: string): string {
++  resolveSidToSam(identity: string): string {
+     if (!identity.startsWith('S-1-5-')) return identity;
+     const [entry] = this.tree.search(this.tree.getRootDn(), 'sub', { kind: 'equalityMatch', attr: 'objectSid', value: identity });
      return entry ? firstOf(entry.attributes.get('samaccountname')) : identity;
    }
  
@@ -7856,7 +8933,7 @@ index 6e16e04ce..4167e7606 100644
    /** `Get-ADDefaultDomainPasswordPolicy`. */
    getDefaultDomainPasswordPolicy(): AdPasswordPolicyInfo;
 diff --git a/src/powershell/providers/WindowsPSProviders.ts b/src/powershell/providers/WindowsPSProviders.ts
-index 5d75e5c32..4146335e1 100644
+index 5d75e5c32..a75a101c1 100644
 --- a/src/powershell/providers/WindowsPSProviders.ts
 +++ b/src/powershell/providers/WindowsPSProviders.ts
 @@ -27,7 +27,7 @@ import type { DhcpFailoverChanges, DhcpFailoverRequest } from '@/network/devices
@@ -7918,7 +8995,15 @@ index 5d75e5c32..4146335e1 100644
    };
  }
  
-@@ -604,28 +599,85 @@ class WindowsSmbAdapter implements ISmbProvider {
+@@ -363,6 +358,7 @@ class WindowsFileSystemAdapter implements IFileSystemProvider {
+       principal: users.accessEntryName(ace.principal) ?? ace.principal, type: ace.type, permissions: [...ace.permissions],
+       ...(ace.inherit && ace.inherit.length > 0 ? { inherit: ace.inherit.filter(isAceInheritFlag) } : {}),
+     }));
++    delete e.keepsAclOrder;
+     if (previous !== null) this.pc.announceDescriptorChange(abs, previous);
+     return true;
+   }
+@@ -604,28 +600,85 @@ class WindowsSmbAdapter implements ISmbProvider {
    unmapDrive(target: string) { return this.pc.unmapNetworkDrive(target); }
  }
  
@@ -8019,7 +9104,7 @@ index 5d75e5c32..4146335e1 100644
    }
  
    /** `Get/New/Set/Remove-AD*` only exist once the AD-Domain-Services role is installed — checked live, matching `WindowsSmbAdapter`'s FS-FileServer gate. */
-@@ -636,16 +688,17 @@ class WindowsAdAdapter implements IAdProvider {
+@@ -636,16 +689,17 @@ class WindowsAdAdapter implements IAdProvider {
    }
  
    /** Most AD cmdlets additionally need this server to actually be a promoted DC (`Install-ADDSForest` succeeded) — the real error a real DC-less member gets is a domain-controller-locator failure. */
@@ -8041,7 +9126,7 @@ index 5d75e5c32..4146335e1 100644
    }
  
    installForest(domainName: string, netbiosName: string | undefined, safeModeAdminPassword: string, opts?: AddsForestOptions): AdOpResult {
-@@ -681,7 +734,7 @@ class WindowsAdAdapter implements IAdProvider {
+@@ -681,7 +735,7 @@ class WindowsAdAdapter implements IAdProvider {
  
    listDomainControllers(): AdComputerInfo[] {
      const store = this.requireStore('Get-ADDomainController');
@@ -8050,7 +9135,7 @@ index 5d75e5c32..4146335e1 100644
      const selfIface = this.pc.getInterfaces().find(p => p.getIPAddress() !== null);
      const selfIp = selfIface?.getIPAddress()?.toString() ?? null;
      return store.listDomainControllers().map(c => {
-@@ -715,8 +768,7 @@ class WindowsAdAdapter implements IAdProvider {
+@@ -715,8 +769,7 @@ class WindowsAdAdapter implements IAdProvider {
  
    listReplicationConnections(): AdReplicationConnectionInfo[] {
      const store = this.requireStore('Get-ADReplicationConnection');
@@ -8060,7 +9145,7 @@ index 5d75e5c32..4146335e1 100644
      return store.listDomainControllers()
        .filter(c => c.name.toLowerCase() !== selfName)
        .map(c => ({
-@@ -768,9 +820,13 @@ class WindowsAdAdapter implements IAdProvider {
+@@ -768,9 +821,13 @@ class WindowsAdAdapter implements IAdProvider {
      return store.getAcl(dn);
    }
  
@@ -8076,7 +9161,7 @@ index 5d75e5c32..4146335e1 100644
    }
  
    getDefaultDomainPasswordPolicy(): AdPasswordPolicyInfo {
-@@ -877,7 +933,7 @@ class WindowsAdAdapter implements IAdProvider {
+@@ -877,7 +934,7 @@ class WindowsAdAdapter implements IAdProvider {
      return store.removeComputer(name);
    }
  
@@ -8085,7 +9170,7 @@ index 5d75e5c32..4146335e1 100644
      const store = this.requireStore('New-ADUser');
      const denied = this.requireAdmin('New-ADUser');
      if (denied) return denied;
-@@ -885,7 +941,7 @@ class WindowsAdAdapter implements IAdProvider {
+@@ -885,7 +942,7 @@ class WindowsAdAdapter implements IAdProvider {
        password: opts.password, fullName: opts.fullName, enabled: opts.enabled,
        ou: opts.path,
        department: opts.department, title: opts.title, emailAddress: opts.emailAddress,
@@ -8094,7 +9179,7 @@ index 5d75e5c32..4146335e1 100644
        commonName: opts.commonName, attributes: opts.attributes, flags: opts.flags, spns: opts.spns,
        accountExpires: opts.accountExpires, changePasswordAtLogon: opts.changePasswordAtLogon,
        cannotChangePassword: opts.cannotChangePassword,
-@@ -896,7 +952,7 @@ class WindowsAdAdapter implements IAdProvider {
+@@ -896,7 +953,7 @@ class WindowsAdAdapter implements IAdProvider {
      const u = store.getUser(store.resolveIdentity(identity));
      return u ? userInfoOf(u) : null;
    }
@@ -8103,7 +9188,7 @@ index 5d75e5c32..4146335e1 100644
      const store = this.requireStore('Set-ADUser');
      const denied = this.requireAdmin('Set-ADUser');
      if (denied) return denied;
-@@ -908,6 +964,9 @@ class WindowsAdAdapter implements IAdProvider {
+@@ -908,6 +965,9 @@ class WindowsAdAdapter implements IAdProvider {
      if (denied) return denied;
      return store.unlockUser(identity);
    }
@@ -8113,7 +9198,7 @@ index 5d75e5c32..4146335e1 100644
    setAccountControl(identity: string, change: { flags: Record<string, boolean>; cannotChangePassword?: boolean }): AdOpResult {
      const store = this.requireStore('Set-ADAccountControl');
      const denied = this.requireAdmin('Set-ADAccountControl');
-@@ -934,39 +993,12 @@ class WindowsAdAdapter implements IAdProvider {
+@@ -934,39 +994,12 @@ class WindowsAdAdapter implements IAdProvider {
    }
  
    newGroup(sam: string, scope: AdGroupInfo['scope'], path?: string, category?: AdGroupInfo['category'], opts?: GroupWriteOptions): AdOpResult {
@@ -8154,7 +9239,7 @@ index 5d75e5c32..4146335e1 100644
      const store = this.requireStore('Set-ADGroup');
      const denied = this.requireAdmin('Set-ADGroup');
      if (denied) return denied;
-@@ -980,9 +1012,15 @@ class WindowsAdAdapter implements IAdProvider {
+@@ -980,9 +1013,15 @@ class WindowsAdAdapter implements IAdProvider {
    listGroups(): AdGroupInfo[] {
      return this.requireStore('Get-ADGroup').listGroups().map(groupInfoOf);
    }
@@ -8171,7 +9256,7 @@ index 5d75e5c32..4146335e1 100644
      const denied = this.requireAdmin('Add-ADGroupMember');
      if (denied) return denied;
      if (opts.ttlSeconds !== undefined && !store.isOptionalFeatureEnabled(PRIVILEGED_ACCESS_MANAGEMENT_FEATURE)) {
-@@ -1013,35 +1051,6 @@ class WindowsAdAdapter implements IAdProvider {
+@@ -1013,35 +1052,6 @@ class WindowsAdAdapter implements IAdProvider {
      });
    }
  
@@ -8207,7 +9292,7 @@ index 5d75e5c32..4146335e1 100644
    groupMemberLinks(groupIdentity: string): AdMemberLink[] {
      const store = this.requireStore('Get-ADGroup');
      const group = store.resolveIdentity(groupIdentity);
-@@ -1052,8 +1061,9 @@ class WindowsAdAdapter implements IAdProvider {
+@@ -1052,8 +1062,9 @@ class WindowsAdAdapter implements IAdProvider {
      });
    }
    removeGroupMember(groupIdentity: string, members: string[], opts: AddGroupMemberOptions = {}): AdOpResult {
@@ -8218,7 +9303,7 @@ index 5d75e5c32..4146335e1 100644
      const denied = this.requireAdmin('Remove-ADGroupMember');
      if (denied) return denied;
      return store.removeGroupMembers(
-@@ -1102,11 +1112,16 @@ class WindowsAdAdapter implements IAdProvider {
+@@ -1102,11 +1113,16 @@ class WindowsAdAdapter implements IAdProvider {
      if (denied) return denied;
      return store.setObjectAttributes(dn, replace);
    }
@@ -8237,7 +9322,7 @@ index 5d75e5c32..4146335e1 100644
    }
  
    getComputer(identity: string): AdComputerInfo | null {
-@@ -1134,17 +1149,7 @@ class WindowsAdAdapter implements IAdProvider {
+@@ -1134,17 +1150,7 @@ class WindowsAdAdapter implements IAdProvider {
      return store.renameComputerSam(store.resolveIdentity(identity).replace(/\$$/, ''), newSam);
    }
  
@@ -8256,7 +9341,7 @@ index 5d75e5c32..4146335e1 100644
      const store = this.requireStore('Move-ADObject');
      const denied = this.requireAdmin('Move-ADObject');
      if (denied) return denied;
-@@ -1158,37 +1163,12 @@ class WindowsAdAdapter implements IAdProvider {
+@@ -1158,37 +1164,12 @@ class WindowsAdAdapter implements IAdProvider {
    }
  
    newOrganizationalUnit(name: string, path?: string, opts?: OrgUnitWriteOptions): AdOpResult {
@@ -8295,7 +9380,7 @@ index 5d75e5c32..4146335e1 100644
      const store = this.requireStore('Set-ADOrganizationalUnit');
      const denied = this.requireAdmin('Set-ADOrganizationalUnit');
      if (denied) return denied;
-@@ -1198,13 +1178,7 @@ class WindowsAdAdapter implements IAdProvider {
+@@ -1198,13 +1179,7 @@ class WindowsAdAdapter implements IAdProvider {
      }
      return store.setOrgUnitAttributes(identity, attributes);
    }
@@ -8310,7 +9395,7 @@ index 5d75e5c32..4146335e1 100644
      const store = this.requireStore('Remove-ADOrganizationalUnit');
      const denied = this.requireAdmin('Remove-ADOrganizationalUnit');
      if (denied) return denied;
-@@ -1275,14 +1249,8 @@ class WindowsAdAdapter implements IAdProvider {
+@@ -1275,14 +1250,8 @@ class WindowsAdAdapter implements IAdProvider {
    }
  
    moveDirectoryServer(identity: string, siteName: string): AdOpResult {
@@ -8327,7 +9412,7 @@ index 5d75e5c32..4146335e1 100644
    }
  
    newAttribute(schema: AdAttributeSchemaInfo): AdOpResult {
-@@ -1313,45 +1281,47 @@ class WindowsAdAdapter implements IAdProvider {
+@@ -1313,45 +1282,47 @@ class WindowsAdAdapter implements IAdProvider {
      return server.newADDomain(newDomainDnsName, netbiosName, parentDomainName, parentDcAddress, credentialUser, credentialPassword, safeModeAdminPassword, opts);
    }
  
@@ -8402,7 +9487,7 @@ index 5d75e5c32..4146335e1 100644
    }
  
    newTrust(
-@@ -1369,18 +1339,12 @@ class WindowsAdAdapter implements IAdProvider {
+@@ -1369,18 +1340,12 @@ class WindowsAdAdapter implements IAdProvider {
    }
  
    getTrust(remoteRealm: string): AdTrustInfo | null {
@@ -8424,7 +9509,7 @@ index 5d75e5c32..4146335e1 100644
    }
  }
  
-@@ -4291,7 +4255,7 @@ export function createWindowsPSProviders(
+@@ -4291,7 +4256,7 @@ export function createWindowsPSProviders(
      // the File Server role, and the adapter checks that itself on the two
      // operations that require it.
      smb:            new WindowsSmbAdapter(pc),
@@ -8562,3 +9647,17 @@ index 743e6bbeb..92c75fbb1 100644
 +  if (session.client) return session.client;
 +  throw new DirectoryRefusal(session.failure === 'bad-credential' ? BAD_CREDENTIAL : UNREACHABLE);
 +}
+diff --git a/src/store/windowsFileSecurity.ts b/src/store/windowsFileSecurity.ts
+index aee5638c3..1fc1db849 100644
+--- a/src/store/windowsFileSecurity.ts
++++ b/src/store/windowsFileSecurity.ts
+@@ -17,7 +17,8 @@ function sameDescriptor(left: WinSecurityDescriptor, right: WinSecurityDescripto
+ }
+ 
+ function isCreationDefault(descriptor: WinSecurityDescriptor): boolean {
+-  return descriptor.owner === CREATION_OWNER && descriptor.acl.length === 0 && !descriptor.aclProtected && descriptor.sacl.length === 0;
++  return descriptor.owner === CREATION_OWNER && descriptor.acl.length === 0 && !descriptor.aclProtected && descriptor.sacl.length === 0
++    && descriptor.label === undefined && !descriptor.keepsAclOrder;
+ }
+ 
+ function containsAny(directory: string, paths: readonly string[]): boolean {
