@@ -1,5 +1,5 @@
 diff --git a/TODO.md b/TODO.md
-index c38a3ef7d..27b3fe71c 100644
+index c38a3ef7d..8bc76653e 100644
 --- a/TODO.md
 +++ b/TODO.md
 @@ -245,17 +245,28 @@ En `mode udp`, quitter l'objet avec un port autre que 514 pose la question captu
@@ -25,7 +25,7 @@ index c38a3ef7d..27b3fe71c 100644
 +
 +### [fortios] la table des services predefinis est incomplete
 +`show firewall service custom` d'une machine d'usine (meme fichier
-+Azure/Azure-vpn-config-samples) liste 88 services ; `schema/predefined.ts`
++Azure/Azure-vpn-config-samples) liste 87 services ; `schema/predefined.ts`
 +en porte 38. Manquent KERBEROS, SAMBA, NFS, MS-SQL, LDAP_UDP, IMAPS, POP3S,
 +SMTPS, VNC, BGP, OSPF, RIP, ONC-RPC, WINS et d'autres ; TACACS+, SQL et
 +ORACLE n'y figurent pas. Non ferme ici : la meme table nomme les ports dans
@@ -411,10 +411,10 @@ index e073a0751..8a94b242f 100644
    const rows: Row[] = [
 diff --git a/src/__tests__/unit/network-v2/firewall/fortigate-dcerpc-session-helper.test.ts b/src/__tests__/unit/network-v2/firewall/fortigate-dcerpc-session-helper.test.ts
 new file mode 100644
-index 000000000..d8ab4d3f4
+index 000000000..5130acf06
 --- /dev/null
 +++ b/src/__tests__/unit/network-v2/firewall/fortigate-dcerpc-session-helper.test.ts
-@@ -0,0 +1,128 @@
+@@ -0,0 +1,139 @@
 +/**
 + * Probe: the `dcerpc` session helper of FortiOS (config system session-helper, factory entries 17 and 18, TCP and UDP 135) reads the answer of the RPC
 + * endpoint mapper on the wire and expects the announced port for that pair of hosts.
@@ -424,9 +424,11 @@ index 000000000..d8ab4d3f4
 + * deleting entries 17 and 18 returns the traffic to the policies) and the FortiOS handbook, "DCE-RPC session helper (dcerpc)" (no destination NAT).
 + *
 + * Measured before the change: the entry was listed by `show system session-helper` and opened nothing, so a policy limited to DCE-RPC let the mapper
-+ * answer and dropped replication on the port of lsass.
++ * answer and dropped replication on the port of lsass. The factory service DCE-RPC did not exist (its two ports come from the `show
++ * full-configuration` of a FortiGate published in Azure/Azure-vpn-config-samples, as the table of helpers does).
 + *
-+ * Discrimination: DISC
++ * Discrimination: 4 of 7 cases fall. The witness passes either way, and so do the two negative cases (an interface nobody offers, entries 17 and 18
++ * deleted): without the helper nothing was opened either, their counterpart is the case that a policy limited to TCP 135 replicates.
 + */
 +import { describe, it, expect, beforeEach } from 'vitest';
 +import { createDevice } from '@/network/devices/DeviceFactory';
@@ -482,7 +484,10 @@ index 000000000..d8ab4d3f4
 +  await replica.ps('Install-WindowsFeature AD-Domain-Services');
 +  const promoted = await replica.ps(`Install-ADDSDomainController -DomainName lab.local -Credential "Administrator:Restauration!2026" -Server ${ROOT} -SafeModeAdministratorPassword ${SAFE}`);
 +  await root.ps('New-ADUser -Name alice -AccountPassword (ConvertTo-SecureString "Passw0rd!123" -AsPlainText -Force) -Enabled $true');
-+  const only135 = () => taper(fw, ['config firewall policy', 'edit 1', 'set service "DCE-RPC"', 'next', 'end', 'diagnose sys session clear']);
++  const only135 = () => taper(fw, [
++    'config firewall service custom', 'edit "MAPPER"', 'set tcp-portrange 135', 'next', 'end',
++    'config firewall policy', 'edit 1', 'set service "MAPPER"', 'next', 'end', 'diagnose sys session clear',
++  ]);
 +  const alice = () => replica.server.getDirectoryStore()!.getUser('alice');
 +  const reaches = async (port: number) => (await replica.ps(`(Test-NetConnection -ComputerName ${ROOT} -Port ${port}).TcpTestSucceeded`)).trim().split('\n').pop();
 +  return { root, replica, fw, promoted, only135, alice, reaches };
@@ -496,7 +501,7 @@ index 000000000..d8ab4d3f4
 +    expect(alice()).not.toBeNull();
 +  });
 +
-+  it('a policy limited to the service DCE-RPC lets the directory replicate', async () => {
++  it('a policy limited to TCP 135 lets the directory replicate', async () => {
 +    const { replica, only135, alice } = await forestAcrossAFirewall();
 +    await only135();
 +    expect(replica.server.replicateFrom(ROOT)).toMatchObject({ ok: true });
@@ -541,6 +546,12 @@ index 000000000..d8ab4d3f4
 +    expect(mapEndpoint(replica.server.getTcpStack(), ROOT, DRSUAPI)).toMatchObject({ outcome: 'mapped' });
 +    expect(replica.server.replicateFrom(ROOT)).toMatchObject({ ok: false, status: 1722 });
 +    expect(alice()).toBeNull();
++  });
++
++  it('the factory service DCE-RPC is TCP and UDP 135', async () => {
++    const fw = createDevice('firewall-fortinet', 0, 0) as unknown as Cli;
++    const shown = await fw.executeCommand('show firewall service custom DCE-RPC');
++    expect(shown).toMatch(/set tcp-portrange 135\n\s+set udp-portrange 135/);
 +  });
 +});
 diff --git a/src/__tests__/unit/network-v2/linux-lan-sftp-suite.test.ts b/src/__tests__/unit/network-v2/linux-lan-sftp-suite.test.ts
