@@ -171,7 +171,7 @@ FACTURE_ID RESERVATION_ID    MONTANT P
 
 SQL> INSERT INTO hotel.factures_a_payer VALUES (6, 6, 136, 'O');
 INSERT INTO hotel.factures_a_payer VALUES (6, 6, 136, 'O')
-                  *
+            *
 ERROR at line 1:
 ORA-01402: view WITH CHECK OPTION where-clause violation
 

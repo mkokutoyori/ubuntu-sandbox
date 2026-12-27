@@ -1,7 +1,7 @@
 {
   "version": 1,
   "projectName": "Oracle de zero a heros - Hotel des Trois Sapins",
-  "exportedAt": "2026-12-24T14:25:14.104Z",
+  "exportedAt": "2026-12-27T03:30:41.241Z",
   "devices": [
     {
       "id": "1798445100000-1",
@@ -521,7 +521,7 @@
                 "nextSize": "5M",
                 "creation": {
                   "scn": 1001206,
-                  "timeMs": 1798445155000
+                  "timeMs": 1798445153000
                 },
                 "fileNo": 8
               }
@@ -567,7 +567,7 @@
           "format": "ORACLE-SIM-DATAPUMP",
           "version": 1,
           "mode": "FULL",
-          "exportedAt": "2026-12-28T08:05:55.000Z",
+          "exportedAt": "2026-12-28T08:05:53.000Z",
           "tables": [
             {
               "schema": "SCOTT",
@@ -657,7 +657,7 @@
               ],
               "constraints": [
                 {
-                  "name": "SYS_C010018",
+                  "name": "SYS_C0010018",
                   "type": "PRIMARY_KEY",
                   "columns": [
                     "EMPNO"
@@ -665,13 +665,13 @@
                   "enabled": true,
                   "validated": true,
                   "generated": true,
-                  "indexName": "SYS_C010018"
+                  "indexName": "SYS_C0010018"
                 }
               ],
               "tablespace": "USERS",
               "indexes": [
                 {
-                  "name": "SYS_C010018",
+                  "name": "SYS_C0010018",
                   "tableName": "EMP",
                   "columns": [
                     "EMPNO"
@@ -2019,7 +2019,7 @@
                     "lockedAt": null,
                     "lockReason": null,
                     "lastSuccessAt": {
-                      "$date": "2026-12-28T08:05:55.000Z"
+                      "$date": "2026-12-28T08:05:53.000Z"
                     }
                   }
                 ]
@@ -2331,7 +2331,7 @@
                     "updates": 0,
                     "deletes": 0,
                     "timestamp": {
-                      "$date": "2026-12-28T08:05:55.000Z"
+                      "$date": "2026-12-28T08:05:53.000Z"
                     }
                   }
                 ],
@@ -2342,13 +2342,465 @@
                     "updates": 0,
                     "deletes": 0,
                     "timestamp": {
-                      "$date": "2026-12-28T08:05:55.000Z"
+                      "$date": "2026-12-28T08:05:53.000Z"
                     }
                   }
                 ]
               ]
             }
           }
+        },
+        "auditTrails": {
+          "unifiedAuditTrail": [
+            {
+              "scn": 1000802,
+              "osProcess": "126",
+              "applicationContexts": null,
+              "sessionId": 2598806530,
+              "username": "SYS",
+              "actionName": "ALTER SYSTEM",
+              "objName": null,
+              "objOwner": null,
+              "returncode": 0,
+              "privUsed": "SYSDBA, ALTER SYSTEM",
+              "sqlText": "ALTER SYSTEM SET open_cursors = 500 COMMENT = 'logiciel de caisse' SCOPE = BOTH",
+              "sqlBind": null,
+              "statementType": "ALTER SYSTEM",
+              "osUsername": "oracle",
+              "userhost": "srv-ora",
+              "terminal": "tty1",
+              "timestamp": {
+                "$date": "2026-12-28T08:05:00.000Z"
+              },
+              "statementId": 5,
+              "clientIdentifier": null,
+              "policies": "ORA_SECURECONFIG",
+              "currentUser": "SYS",
+              "authenticationType": "(TYPE=(OS));(CLIENT ADDRESS=((PROTOCOL=beq)(HOST=192.168.60.10)));",
+              "programName": "sqlplus@srv-ora (TNS V1-V3)",
+              "entryId": 1
+            },
+            {
+              "scn": 1000802,
+              "osProcess": "128",
+              "applicationContexts": null,
+              "sessionId": 1173788243,
+              "username": "SYS",
+              "actionName": "ALTER SYSTEM",
+              "objName": null,
+              "objOwner": null,
+              "returncode": 0,
+              "privUsed": "SYSDBA, ALTER SYSTEM",
+              "sqlText": "ALTER SYSTEM SET job_queue_processes = 20 SCOPE = MEMORY",
+              "sqlBind": null,
+              "statementType": "ALTER SYSTEM",
+              "osUsername": "oracle",
+              "userhost": "srv-ora",
+              "terminal": "tty1",
+              "timestamp": {
+                "$date": "2026-12-28T08:05:00.000Z"
+              },
+              "statementId": 5,
+              "clientIdentifier": null,
+              "policies": "ORA_SECURECONFIG",
+              "currentUser": "SYS",
+              "authenticationType": "(TYPE=(OS));(CLIENT ADDRESS=((PROTOCOL=beq)(HOST=192.168.60.10)));",
+              "programName": "sqlplus@srv-ora (TNS V1-V3)",
+              "entryId": 1
+            },
+            {
+              "scn": 1000802,
+              "osProcess": "132",
+              "applicationContexts": null,
+              "sessionId": 223557816,
+              "username": "SYS",
+              "actionName": "ALTER SYSTEM",
+              "objName": null,
+              "objOwner": null,
+              "returncode": 2095,
+              "privUsed": "SYSDBA, ALTER SYSTEM",
+              "sqlText": "ALTER SYSTEM SET processes = 400",
+              "sqlBind": null,
+              "statementType": "ALTER SYSTEM",
+              "osUsername": "oracle",
+              "userhost": "srv-ora",
+              "terminal": "tty1",
+              "timestamp": {
+                "$date": "2026-12-28T08:05:00.000Z"
+              },
+              "statementId": 5,
+              "clientIdentifier": null,
+              "policies": "ORA_SECURECONFIG",
+              "currentUser": "SYS",
+              "authenticationType": "(TYPE=(OS));(CLIENT ADDRESS=((PROTOCOL=beq)(HOST=192.168.60.10)));",
+              "programName": "sqlplus@srv-ora (TNS V1-V3)",
+              "entryId": 1
+            },
+            {
+              "scn": 1000802,
+              "osProcess": "134",
+              "applicationContexts": null,
+              "sessionId": 2081993100,
+              "username": "SYS",
+              "actionName": "ALTER SYSTEM",
+              "objName": null,
+              "objOwner": null,
+              "returncode": 0,
+              "privUsed": "SYSDBA, ALTER SYSTEM",
+              "sqlText": "ALTER SYSTEM SET processes = 400 SCOPE = SPFILE",
+              "sqlBind": null,
+              "statementType": "ALTER SYSTEM",
+              "osUsername": "oracle",
+              "userhost": "srv-ora",
+              "terminal": "tty1",
+              "timestamp": {
+                "$date": "2026-12-28T08:05:00.000Z"
+              },
+              "statementId": 5,
+              "clientIdentifier": null,
+              "policies": "ORA_SECURECONFIG",
+              "currentUser": "SYS",
+              "authenticationType": "(TYPE=(OS));(CLIENT ADDRESS=((PROTOCOL=beq)(HOST=192.168.60.10)));",
+              "programName": "sqlplus@srv-ora (TNS V1-V3)",
+              "entryId": 1
+            },
+            {
+              "scn": 1000804,
+              "osProcess": "158",
+              "applicationContexts": null,
+              "sessionId": 2595081136,
+              "username": "SYS",
+              "actionName": "ALTER SYSTEM",
+              "objName": null,
+              "objOwner": null,
+              "returncode": 96,
+              "privUsed": "SYSDBA, ALTER SYSTEM",
+              "sqlText": "ALTER SYSTEM SET cursor_sharing = peutetre",
+              "sqlBind": null,
+              "statementType": "ALTER SYSTEM",
+              "osUsername": "oracle",
+              "userhost": "srv-ora",
+              "terminal": "tty1",
+              "timestamp": {
+                "$date": "2026-12-28T08:05:00.000Z"
+              },
+              "statementId": 5,
+              "clientIdentifier": null,
+              "policies": "ORA_SECURECONFIG",
+              "currentUser": "SYS",
+              "authenticationType": "(TYPE=(OS));(CLIENT ADDRESS=((PROTOCOL=beq)(HOST=192.168.60.10)));",
+              "programName": "sqlplus@srv-ora (TNS V1-V3)",
+              "entryId": 1
+            },
+            {
+              "scn": 1000804,
+              "osProcess": "162",
+              "applicationContexts": null,
+              "sessionId": 177550712,
+              "username": "SYS",
+              "actionName": "ALTER SYSTEM",
+              "objName": null,
+              "objOwner": null,
+              "returncode": 0,
+              "privUsed": "SYSDBA, ALTER SYSTEM",
+              "sqlText": "ALTER SYSTEM RESET open_cursors SCOPE = SPFILE",
+              "sqlBind": null,
+              "statementType": "ALTER SYSTEM",
+              "osUsername": "oracle",
+              "userhost": "srv-ora",
+              "terminal": "tty1",
+              "timestamp": {
+                "$date": "2026-12-28T08:05:00.000Z"
+              },
+              "statementId": 5,
+              "clientIdentifier": null,
+              "policies": "ORA_SECURECONFIG",
+              "currentUser": "SYS",
+              "authenticationType": "(TYPE=(OS));(CLIENT ADDRESS=((PROTOCOL=beq)(HOST=192.168.60.10)));",
+              "programName": "sqlplus@srv-ora (TNS V1-V3)",
+              "entryId": 1
+            },
+            {
+              "scn": 1000804,
+              "osProcess": "164",
+              "applicationContexts": null,
+              "sessionId": 3380721199,
+              "username": "SYS",
+              "actionName": "ALTER SYSTEM",
+              "objName": null,
+              "objOwner": null,
+              "returncode": 0,
+              "privUsed": "SYSDBA, ALTER SYSTEM",
+              "sqlText": "ALTER SYSTEM SET sga_max_size = 1G SCOPE = SPFILE",
+              "sqlBind": null,
+              "statementType": "ALTER SYSTEM",
+              "osUsername": "oracle",
+              "userhost": "srv-ora",
+              "terminal": "tty1",
+              "timestamp": {
+                "$date": "2026-12-28T08:05:00.000Z"
+              },
+              "statementId": 5,
+              "clientIdentifier": null,
+              "policies": "ORA_SECURECONFIG",
+              "currentUser": "SYS",
+              "authenticationType": "(TYPE=(OS));(CLIENT ADDRESS=((PROTOCOL=beq)(HOST=192.168.60.10)));",
+              "programName": "sqlplus@srv-ora (TNS V1-V3)",
+              "entryId": 1
+            },
+            {
+              "scn": 1000804,
+              "osProcess": "164",
+              "applicationContexts": null,
+              "sessionId": 3380721199,
+              "username": "SYS",
+              "actionName": "ALTER SYSTEM",
+              "objName": null,
+              "objOwner": null,
+              "returncode": 0,
+              "privUsed": "SYSDBA, ALTER SYSTEM",
+              "sqlText": "ALTER SYSTEM SET sga_target = 8G SCOPE = SPFILE",
+              "sqlBind": null,
+              "statementType": "ALTER SYSTEM",
+              "osUsername": "oracle",
+              "userhost": "srv-ora",
+              "terminal": "tty1",
+              "timestamp": {
+                "$date": "2026-12-28T08:05:00.000Z"
+              },
+              "statementId": 6,
+              "clientIdentifier": null,
+              "policies": "ORA_SECURECONFIG",
+              "currentUser": "SYS",
+              "authenticationType": "(TYPE=(OS));(CLIENT ADDRESS=((PROTOCOL=beq)(HOST=192.168.60.10)));",
+              "programName": "sqlplus@srv-ora (TNS V1-V3)",
+              "entryId": 2
+            },
+            {
+              "scn": 1000806,
+              "osProcess": "188",
+              "applicationContexts": null,
+              "sessionId": 1694239746,
+              "username": "SYS",
+              "actionName": "ALTER SYSTEM",
+              "objName": null,
+              "objOwner": null,
+              "returncode": 0,
+              "privUsed": "SYSDBA, ALTER SYSTEM",
+              "sqlText": "ALTER SYSTEM SET undo_retention = 3600 COMMENT = 'corrections de la reception' SCOPE = BOTH",
+              "sqlBind": null,
+              "statementType": "ALTER SYSTEM",
+              "osUsername": "oracle",
+              "userhost": "srv-ora",
+              "terminal": "tty1",
+              "timestamp": {
+                "$date": "2026-12-28T08:05:00.000Z"
+              },
+              "statementId": 5,
+              "clientIdentifier": null,
+              "policies": "ORA_SECURECONFIG",
+              "currentUser": "SYS",
+              "authenticationType": "(TYPE=(OS));(CLIENT ADDRESS=((PROTOCOL=beq)(HOST=192.168.60.10)));",
+              "programName": "sqlplus@srv-ora (TNS V1-V3)",
+              "entryId": 1
+            },
+            {
+              "scn": 1001179,
+              "osProcess": "106",
+              "applicationContexts": null,
+              "sessionId": 2611021093,
+              "username": "SYS",
+              "actionName": "ALTER DATABASE",
+              "objName": null,
+              "objOwner": null,
+              "returncode": 0,
+              "privUsed": "SYSDBA, ALTER DATABASE",
+              "sqlText": "ALTER DATABASE DATAFILE '/u01/app/oracle/oradata/ORCL/hotel01.dbf' RESIZE 40M",
+              "sqlBind": null,
+              "statementType": "ALTER DATABASE",
+              "osUsername": "oracle",
+              "userhost": "srv-ora",
+              "terminal": "tty1",
+              "timestamp": {
+                "$date": "2026-12-28T08:05:00.000Z"
+              },
+              "statementId": 5,
+              "clientIdentifier": null,
+              "policies": "ORA_SECURECONFIG",
+              "currentUser": "SYS",
+              "authenticationType": "(TYPE=(OS));(CLIENT ADDRESS=((PROTOCOL=beq)(HOST=192.168.60.10)));",
+              "programName": "sqlplus@srv-ora (TNS V1-V3)",
+              "entryId": 1
+            },
+            {
+              "scn": 1001184,
+              "osProcess": "112",
+              "applicationContexts": null,
+              "sessionId": 965679421,
+              "username": "SYS",
+              "actionName": "CREATE TABLE",
+              "objName": "OBJETS_TROUVES",
+              "objOwner": "HOTEL",
+              "returncode": 0,
+              "privUsed": "SYSDBA, CREATE ANY TABLE",
+              "sqlText": "CREATE TABLE hotel.objets_trouves (id NUMBER, description VARCHAR2(200)) TABLESPACE placard",
+              "sqlBind": null,
+              "statementType": "CREATE TABLE",
+              "osUsername": "oracle",
+              "userhost": "srv-ora",
+              "terminal": "tty1",
+              "timestamp": {
+                "$date": "2026-12-28T08:05:00.000Z"
+              },
+              "statementId": 6,
+              "clientIdentifier": null,
+              "policies": "ORA_SECURECONFIG",
+              "currentUser": "SYS",
+              "authenticationType": "(TYPE=(OS));(CLIENT ADDRESS=((PROTOCOL=beq)(HOST=192.168.60.10)));",
+              "programName": "sqlplus@srv-ora (TNS V1-V3)",
+              "entryId": 1
+            },
+            {
+              "scn": 1001187,
+              "osProcess": "112",
+              "applicationContexts": null,
+              "sessionId": 965679421,
+              "username": "SYS",
+              "actionName": "ALTER USER",
+              "objName": "HOTEL",
+              "objOwner": null,
+              "returncode": 0,
+              "privUsed": "SYSDBA, ALTER USER",
+              "sqlText": "ALTER USER hotel QUOTA UNLIMITED ON placard",
+              "sqlBind": null,
+              "statementType": "ALTER USER",
+              "osUsername": "oracle",
+              "userhost": "srv-ora",
+              "terminal": "tty1",
+              "timestamp": {
+                "$date": "2026-12-28T08:05:00.000Z"
+              },
+              "statementId": 7,
+              "clientIdentifier": null,
+              "policies": "ORA_SECURECONFIG",
+              "currentUser": "SYS",
+              "authenticationType": "(TYPE=(OS));(CLIENT ADDRESS=((PROTOCOL=beq)(HOST=192.168.60.10)));",
+              "programName": "sqlplus@srv-ora (TNS V1-V3)",
+              "entryId": 2
+            },
+            {
+              "scn": 1001189,
+              "osProcess": "114",
+              "applicationContexts": null,
+              "sessionId": 3961063250,
+              "username": "SYS",
+              "actionName": "ALTER DATABASE",
+              "objName": null,
+              "objOwner": null,
+              "returncode": 0,
+              "privUsed": "SYSDBA, ALTER DATABASE",
+              "sqlText": "ALTER DATABASE DATAFILE '/u01/app/oracle/oradata/ORCL/placard01.dbf' AUTOEXTEND ON NEXT 1M MAXSIZE 20M",
+              "sqlBind": null,
+              "statementType": "ALTER DATABASE",
+              "osUsername": "oracle",
+              "userhost": "srv-ora",
+              "terminal": "tty1",
+              "timestamp": {
+                "$date": "2026-12-28T08:05:25.000Z"
+              },
+              "statementId": 5,
+              "clientIdentifier": null,
+              "policies": "ORA_SECURECONFIG",
+              "currentUser": "SYS",
+              "authenticationType": "(TYPE=(OS));(CLIENT ADDRESS=((PROTOCOL=beq)(HOST=192.168.60.10)));",
+              "programName": "sqlplus@srv-ora (TNS V1-V3)",
+              "entryId": 1
+            },
+            {
+              "scn": 1001196,
+              "osProcess": "119",
+              "applicationContexts": null,
+              "sessionId": 4151132788,
+              "username": "SYS",
+              "actionName": "ALTER USER",
+              "objName": "KARIM",
+              "objOwner": null,
+              "returncode": 0,
+              "privUsed": "SYSDBA, ALTER USER",
+              "sqlText": "ALTER USER karim QUOTA 5M ON hotel_data",
+              "sqlBind": null,
+              "statementType": "ALTER USER",
+              "osUsername": "oracle",
+              "userhost": "srv-ora",
+              "terminal": "tty1",
+              "timestamp": {
+                "$date": "2026-12-28T08:05:53.000Z"
+              },
+              "statementId": 5,
+              "clientIdentifier": null,
+              "policies": "ORA_SECURECONFIG",
+              "currentUser": "SYS",
+              "authenticationType": "(TYPE=(OS));(CLIENT ADDRESS=((PROTOCOL=beq)(HOST=192.168.60.10)));",
+              "programName": "sqlplus@srv-ora (TNS V1-V3)",
+              "entryId": 1
+            },
+            {
+              "scn": 1001199,
+              "osProcess": "124",
+              "applicationContexts": null,
+              "sessionId": 515799408,
+              "username": "SYS",
+              "actionName": "ALTER DATABASE",
+              "objName": null,
+              "objOwner": null,
+              "returncode": 0,
+              "privUsed": "SYSDBA, ALTER DATABASE",
+              "sqlText": "ALTER DATABASE MOVE DATAFILE '/u01/app/oracle/oradata/ORCL/placard01.dbf' TO '/u01/app/oracle/oradata/ORCL/objets_trouves01.dbf'",
+              "sqlBind": null,
+              "statementType": "ALTER DATABASE",
+              "osUsername": "oracle",
+              "userhost": "srv-ora",
+              "terminal": "tty1",
+              "timestamp": {
+                "$date": "2026-12-28T08:05:53.000Z"
+              },
+              "statementId": 5,
+              "clientIdentifier": null,
+              "policies": "ORA_SECURECONFIG",
+              "currentUser": "SYS",
+              "authenticationType": "(TYPE=(OS));(CLIENT ADDRESS=((PROTOCOL=beq)(HOST=192.168.60.10)));",
+              "programName": "sqlplus@srv-ora (TNS V1-V3)",
+              "entryId": 1
+            },
+            {
+              "scn": 1001209,
+              "osProcess": "130",
+              "applicationContexts": null,
+              "sessionId": 3311523607,
+              "username": "SYS",
+              "actionName": "ALTER USER",
+              "objName": "HOTEL",
+              "objOwner": null,
+              "returncode": 0,
+              "privUsed": "SYSDBA, ALTER USER",
+              "sqlText": "ALTER USER hotel QUOTA UNLIMITED ON hotel_factures",
+              "sqlBind": null,
+              "statementType": "ALTER USER",
+              "osUsername": "oracle",
+              "userhost": "srv-ora",
+              "terminal": "tty1",
+              "timestamp": {
+                "$date": "2026-12-28T08:05:53.000Z"
+              },
+              "statementId": 6,
+              "clientIdentifier": null,
+              "policies": "ORA_SECURECONFIG",
+              "currentUser": "SYS",
+              "authenticationType": "(TYPE=(OS));(CLIENT ADDRESS=((PROTOCOL=beq)(HOST=192.168.60.10)));",
+              "programName": "sqlplus@srv-ora (TNS V1-V3)",
+              "entryId": 1
+            }
+          ]
         }
       },
       "oracleIdentity": {
@@ -2713,134 +3165,148 @@
           },
           {
             "recordId": 50,
-            "atMs": 1798445127000,
-            "wallIso": "2026-12-28T08:05:27.000",
+            "atMs": 1798445125000,
+            "wallIso": "2026-12-28T08:05:25.000",
             "offset": "+00:00",
             "text": "ORA-1653: unable to extend table HOTEL.OBJETS_TROUVES by 128 in tablespace PLACARD "
           },
           {
             "recordId": 51,
-            "atMs": 1798445127000,
-            "wallIso": "2026-12-28T08:05:27.000",
+            "atMs": 1798445125000,
+            "wallIso": "2026-12-28T08:05:25.000",
             "offset": "+00:00",
             "text": "ALTER DATABASE DATAFILE '/u01/app/oracle/oradata/ORCL/placard01.dbf' AUTOEXTEND ON NEXT 1M MAXSIZE 20M"
           },
           {
             "recordId": 52,
-            "atMs": 1798445127000,
-            "wallIso": "2026-12-28T08:05:27.000",
+            "atMs": 1798445125000,
+            "wallIso": "2026-12-28T08:05:25.000",
             "offset": "+00:00",
             "text": "Completed: ALTER DATABASE DATAFILE '/u01/app/oracle/oradata/ORCL/placard01.dbf' AUTOEXTEND ON NEXT 1M MAXSIZE 20M"
           },
           {
             "recordId": 53,
-            "atMs": 1798445149000,
-            "wallIso": "2026-12-28T08:05:49.000",
+            "atMs": 1798445146000,
+            "wallIso": "2026-12-28T08:05:46.000",
             "offset": "+00:00",
             "text": "Extending datafile /u01/app/oracle/oradata/ORCL/placard01.dbf from 2097152 to 3145728 bytes (tablespace PLACARD AUTOEXTEND)"
           },
           {
             "recordId": 54,
-            "atMs": 1798445152000,
-            "wallIso": "2026-12-28T08:05:52.000",
+            "atMs": 1798445150000,
+            "wallIso": "2026-12-28T08:05:50.000",
             "offset": "+00:00",
             "text": "Extending datafile /u01/app/oracle/oradata/ORCL/placard01.dbf from 3145728 to 4194304 bytes (tablespace PLACARD AUTOEXTEND)"
           },
           {
             "recordId": 55,
-            "atMs": 1798445153000,
-            "wallIso": "2026-12-28T08:05:53.000",
+            "atMs": 1798445151000,
+            "wallIso": "2026-12-28T08:05:51.000",
             "offset": "+00:00",
             "text": "Extending datafile /u01/app/oracle/oradata/ORCL/placard01.dbf from 4194304 to 5242880 bytes (tablespace PLACARD AUTOEXTEND)"
           },
           {
             "recordId": 56,
-            "atMs": 1798445155000,
-            "wallIso": "2026-12-28T08:05:55.000",
+            "atMs": 1798445152000,
+            "wallIso": "2026-12-28T08:05:52.000",
             "offset": "+00:00",
             "text": "Extending datafile /u01/app/oracle/oradata/ORCL/placard01.dbf from 5242880 to 6291456 bytes (tablespace PLACARD AUTOEXTEND)"
           },
           {
             "recordId": 57,
-            "atMs": 1798445155000,
-            "wallIso": "2026-12-28T08:05:55.000",
+            "atMs": 1798445153000,
+            "wallIso": "2026-12-28T08:05:53.000",
             "offset": "+00:00",
             "text": "ALTER DATABASE MOVE DATAFILE '/u01/app/oracle/oradata/ORCL/placard01.dbf' TO '/u01/app/oracle/oradata/ORCL/objets_trouves01.dbf'"
           },
           {
             "recordId": 58,
-            "atMs": 1798445155000,
-            "wallIso": "2026-12-28T08:05:55.000",
+            "atMs": 1798445153000,
+            "wallIso": "2026-12-28T08:05:53.000",
+            "offset": "+00:00",
+            "text": "Moving datafile /u01/app/oracle/oradata/ORCL/placard01.dbf (8) to /u01/app/oracle/oradata/ORCL/objets_trouves01.dbf"
+          },
+          {
+            "recordId": 59,
+            "atMs": 1798445153000,
+            "wallIso": "2026-12-28T08:05:53.000",
+            "offset": "+00:00",
+            "text": "Move operation committed for file /u01/app/oracle/oradata/ORCL/objets_trouves01.dbf"
+          },
+          {
+            "recordId": 60,
+            "atMs": 1798445153000,
+            "wallIso": "2026-12-28T08:05:53.000",
             "offset": "+00:00",
             "text": "Completed: ALTER DATABASE MOVE DATAFILE '/u01/app/oracle/oradata/ORCL/placard01.dbf' TO '/u01/app/oracle/oradata/ORCL/objets_trouves01.dbf'"
           },
           {
-            "recordId": 59,
-            "atMs": 1798445155000,
-            "wallIso": "2026-12-28T08:05:55.000",
+            "recordId": 61,
+            "atMs": 1798445153000,
+            "wallIso": "2026-12-28T08:05:53.000",
             "offset": "+00:00",
             "text": "ALTER TABLESPACE placard OFFLINE"
           },
           {
-            "recordId": 60,
-            "atMs": 1798445155000,
-            "wallIso": "2026-12-28T08:05:55.000",
+            "recordId": 62,
+            "atMs": 1798445153000,
+            "wallIso": "2026-12-28T08:05:53.000",
             "offset": "+00:00",
             "text": "Completed: ALTER TABLESPACE placard OFFLINE"
           },
           {
-            "recordId": 61,
-            "atMs": 1798445155000,
-            "wallIso": "2026-12-28T08:05:55.000",
+            "recordId": 63,
+            "atMs": 1798445153000,
+            "wallIso": "2026-12-28T08:05:53.000",
             "offset": "+00:00",
             "text": "ALTER TABLESPACE placard ONLINE"
           },
           {
-            "recordId": 62,
-            "atMs": 1798445155000,
-            "wallIso": "2026-12-28T08:05:55.000",
+            "recordId": 64,
+            "atMs": 1798445153000,
+            "wallIso": "2026-12-28T08:05:53.000",
             "offset": "+00:00",
             "text": "Completed: ALTER TABLESPACE placard ONLINE"
           },
           {
-            "recordId": 63,
-            "atMs": 1798445155000,
-            "wallIso": "2026-12-28T08:05:55.000",
+            "recordId": 65,
+            "atMs": 1798445153000,
+            "wallIso": "2026-12-28T08:05:53.000",
             "offset": "+00:00",
             "text": "DROP TABLESPACE placard"
           },
           {
-            "recordId": 64,
-            "atMs": 1798445155000,
-            "wallIso": "2026-12-28T08:05:55.000",
+            "recordId": 66,
+            "atMs": 1798445153000,
+            "wallIso": "2026-12-28T08:05:53.000",
             "offset": "+00:00",
             "text": "ORA-1549 signalled during: DROP TABLESPACE placard..."
           },
           {
-            "recordId": 65,
-            "atMs": 1798445155000,
-            "wallIso": "2026-12-28T08:05:55.000",
+            "recordId": 67,
+            "atMs": 1798445153000,
+            "wallIso": "2026-12-28T08:05:53.000",
             "offset": "+00:00",
             "text": "DROP TABLESPACE placard INCLUDING CONTENTS AND DATAFILES"
           },
           {
-            "recordId": 66,
-            "atMs": 1798445155000,
-            "wallIso": "2026-12-28T08:05:55.000",
+            "recordId": 68,
+            "atMs": 1798445153000,
+            "wallIso": "2026-12-28T08:05:53.000",
             "offset": "+00:00",
             "text": "Completed: DROP TABLESPACE placard INCLUDING CONTENTS AND DATAFILES"
           },
           {
-            "recordId": 67,
-            "atMs": 1798445155000,
-            "wallIso": "2026-12-28T08:05:55.000",
+            "recordId": 69,
+            "atMs": 1798445153000,
+            "wallIso": "2026-12-28T08:05:53.000",
             "offset": "+00:00",
             "text": "CREATE TABLESPACE hotel_factures\n  DATAFILE '/u01/app/oracle/oradata/ORCL/factures01.dbf' SIZE 5M AUTOEXTEND ON NEXT 5M MAXSIZE 30M"
           },
           {
-            "recordId": 68,
-            "atMs": 1798445155000,
-            "wallIso": "2026-12-28T08:05:55.000",
+            "recordId": 70,
+            "atMs": 1798445153000,
+            "wallIso": "2026-12-28T08:05:53.000",
             "offset": "+00:00",
             "text": "Completed: CREATE TABLESPACE hotel_factures\n  DATAFILE '/u01/app/oracle/oradata/ORCL/factures01.dbf' SIZE 5M AUTOEXTEND ON NEXT 5M MAXSIZE 30M"
           }
@@ -3309,7 +3775,7 @@
         },
         {
           "path": "/etc/hosts",
-          "content": "127.0.0.1\tlocalhost\n127.0.1.1\tpc-visiteur\n\n# The following lines are desirable for IPv6 capable hosts\n::1\tlocalhost ip6-localhost ip6-loopback\n",
+          "content": "127.0.0.1\tlocalhost\n127.0.1.1\tpc-visiteur\n\n# The following lines are desirable for IPv6 capable hosts\n::1\tip6-localhost ip6-loopback\nfe00::0\tip6-localnet\nff00::0\tip6-mcastprefix\nff02::1\tip6-allnodes\nff02::2\tip6-allrouters\nff02::3\tip6-allhosts\n",
           "uid": 0,
           "gid": 0,
           "mode": 420
