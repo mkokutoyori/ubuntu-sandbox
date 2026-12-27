@@ -616,19 +616,18 @@ export class PSRuntime {
   }
 
   private renderValue(result: PSValue): void {
-    if (result instanceof PSNumber || result instanceof PSChar) {
-      this.outputLines.push(psValueToString(result));
-      return;
-    }
-    if (result instanceof Date) {
-      this.outputLines.push('', displayedDate(result), '');
-      return;
-    }
+    this.outputLines.push(...this.displayBlocks(result));
+  }
+
+  private displayBlocks(result: PSValue): string[] {
+    if (result instanceof PSNumber || result instanceof PSChar) return [psValueToString(result)];
+    if (result instanceof Date) return ['', displayedDate(result), ''];
+    const blocks: string[] = [];
     const items = Array.isArray(result) ? result as PSValue[] : [result];
     let records: PSObject[] = [];
     const flushRecords = (): void => {
       const formatted = records.length === 0 ? '' : formatDefault(records);
-      if (formatted) this.outputLines.push(formatted);
+      if (formatted) blocks.push(formatted);
       records = [];
     };
     for (const item of items) {
@@ -638,9 +637,10 @@ export class PSRuntime {
         continue;
       }
       flushRecords();
-      this.outputLines.push(psValueToString(item));
+      blocks.push(psValueToString(item));
     }
     flushRecords();
+    return blocks;
   }
 
   private isFormattableRecord(value: PSValue): boolean {
@@ -1629,9 +1629,7 @@ export class PSRuntime {
     const emitted = this.outputLines.slice(before);
     const lines = emitted.length > 0
       ? emitted
-      : (Array.isArray(result)
-          ? (result as PSValue[]).map(v => psValueToString(v))
-          : result === null || result === undefined ? [] : [psValueToString(result)]);
+      : this.displayBlocks(result ?? null);
     redirect.success.write(lines.length ? lines.join('\n') + '\n' : '');
     this.outputLines.length = before;
     redirect.finish();
@@ -4749,6 +4747,7 @@ export class PSRuntime {
     if (!PASS_THROUGH_CMDLETS.has(cmdletDisplayName.toLowerCase())) pipeInput = unboxDeep(pipeInput);
 
     const runtimeRef: IRuntimeRef = {
+      displayBlocks: (value) => this.displayBlocks(value),
       locations:          self.locations,
       execute:            (code) => self.execute(code),
       executeInteractive: (code) => self.executeInteractive(code),
