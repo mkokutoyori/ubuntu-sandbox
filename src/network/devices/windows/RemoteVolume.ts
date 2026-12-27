@@ -18,6 +18,7 @@ export interface RemoteVolumeInformation {
 
 export interface RemoteVolume {
   readonly remote: string;
+  openedForBackup?(): RemoteVolume;
   stat(path: string): { ok: boolean; node?: RemoteNode; canonical?: string; error?: string };
   list(path: string): { ok: boolean; entries?: RemoteNode[]; error?: string };
   read(path: string): { ok: boolean; content?: string; error?: string };

@@ -212,6 +212,7 @@ export class WindowsFileSystem {
   private processes: WindowsProcessDirectories | null = null;
 
   private remoteVolumes: RemoteVolumes | null = null;
+  private backupIntent = false;
 
   private contentInspector: FileContentInspector | null = null;
 
@@ -594,6 +595,16 @@ export class WindowsFileSystem {
     try { return work(); } finally { this.actor = previous; }
   }
 
+  openingForBackup<T>(work: () => T): T {
+    const previous = this.backupIntent;
+    this.backupIntent = true;
+    try { return work(); } finally { this.backupIntent = previous; }
+  }
+
+  private intended(volume: RemoteVolume | null): RemoteVolume | null {
+    return this.backupIntent ? volume?.openedForBackup?.() ?? volume : volume;
+  }
+
   stampModified(absPath: string, epochMs: number): void {
     const entry = this.resolve(absPath);
     if (entry) entry.mtime = new Date(epochMs);
@@ -676,12 +687,12 @@ export class WindowsFileSystem {
     const share = uncRootOf(absPath);
     if (share !== null) {
       const [server, name] = share.slice(2).split('\\');
-      const volume = this.remoteVolumes.shareAt(server, name);
+      const volume = this.intended(this.remoteVolumes.shareAt(server, name));
       return volume === null ? null : { volume, root: share, path: absPath.slice(share.length).replace(/\//g, '\\').replace(/^\\+|\\+$/g, '') };
     }
     if (absPath.charAt(1) !== ':') return null;
     const root = absPath.substring(0, 2).toUpperCase();
-    const volume = this.remoteVolumes.volumeAt(root);
+    const volume = this.intended(this.remoteVolumes.volumeAt(root));
     if (volume === null) return null;
     return { volume, root, path: absPath.substring(2).replace(/\//g, '\\').replace(/^\\+|\\+$/g, '') };
   }

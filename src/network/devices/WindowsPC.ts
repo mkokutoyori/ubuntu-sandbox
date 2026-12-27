@@ -2589,6 +2589,8 @@ export class WindowsPC extends EndHost implements UserAccountHost {
       accountLabel: (sam, viaDomain) => this.remoteAccountLabel(sam, viaDomain),
       networkTokenFiltered: (u) => this.uacFiltersToken(u, 'network'),
       acceptsNtlmV1: () => acceptsNtlmV1(this.registry),
+      holdsPrivilege: (privilege, identities) =>
+        this.userRights.heldBy(privilege, new Set(identities.map(name => this.userMgr.getGroup(name)?.sid ?? this.principalSid(name)))),
       shareConnected: (share, path, user, address, port) => this.auditShareAccessed(share, path, user, address, port),
     });
   }
