@@ -706,8 +706,9 @@ export function cmdRobocopy(ctx: WinFileCommandContext, args: string[]): string 
     return finishWithLog(ctx, options, lines.join('\n'), EXIT_FATAL);
   }
 
-  if (!ctx.fs.isDirectory(source)) {
-    const missing = ctx.fs.exists(source);
+  const files = backupFiles ?? ctx.fs;
+  if (!files.isDirectory(source)) {
+    const missing = files.exists(source);
     lines.push(
       `${slashedTimestamp(ctx.timezone, started)} ERROR ${missing ? '267 (0x0000010B)' : '3 (0x00000003)'} Accessing Source Directory ${withSeparator(source)}`,
       missing ? 'The directory name is invalid.' : 'The system cannot find the path specified.',

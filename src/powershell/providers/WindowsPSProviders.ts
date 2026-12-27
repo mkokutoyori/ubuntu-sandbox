@@ -202,7 +202,7 @@ function gpoInfoOf(gpo: Gpo, store: DirectoryStore): GpoInfo {
 function computerInfoOf(c: AdComputer): AdComputerInfo {
   return {
     name: c.name, dn: c.dn, enabled: c.enabled, servicePrincipalNames: c.servicePrincipalNames,
-    sam: c.sam, sid: c.sid, guid: c.guid, lastLogonDate: c.lastLogonDate,
+    sam: c.sam, sid: c.sid, guid: c.guid, creatorSid: c.creatorSid, lastLogonDate: c.lastLogonDate,
   };
 }
 

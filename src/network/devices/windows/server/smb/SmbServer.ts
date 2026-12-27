@@ -13,7 +13,7 @@ import type { AuditedRight, FileActor, WindowsFileSystem, WinFSEntry } from '../
 import type { WindowsUserManager } from '../../WindowsUserManager';
 import type { SmbShareTable } from './SmbShareTable';
 import type { SmbSessionTable } from './SmbSessionTable';
-import type { SharePermission, SmbListEntry, SmbShare } from './SmbTypes';
+import { FILE_OPEN_FOR_BACKUP_INTENT, type SharePermission, type SmbListEntry, type SmbShare } from './SmbTypes';
 import { SMB_STATUS_MESSAGE, type SmbStatus } from './SmbStatus';
 import { KERBEROS_NETWORK_LOGON, NTLM_NETWORK_LOGON, type WindowsLogonFailureCause } from '../../events';
 import { shareTarget } from './SmbSharePath';
@@ -46,13 +46,14 @@ export interface SmbServerContext {
   accountLabel?(sam: string, viaDomain: boolean): string;
   networkTokenFiltered?: (username: string) => boolean;
   acceptsNtlmV1?: () => boolean;
+  holdsPrivilege?: (privilege: string, identities: readonly string[]) => boolean;
 }
 
 interface TreeInfo { shareName: string }
 
 const NETWORK_LOGON_IMPLICIT_GROUPS = ['Authenticated Users', 'NETWORK', 'Users'] as const;
 
-interface OpenTree { share: SmbShare; user: string; groups: string[]; denyOnly: string[]; canWrite: boolean }
+interface OpenTree { share: SmbShare; user: string; groups: string[]; denyOnly: string[]; canWrite: boolean; backup: boolean; restore: boolean }
 
 interface Located { abs: string; parent: string; root: boolean }
 
@@ -152,7 +153,14 @@ export class SmbServerHandler {
       const share = this.ctx.shares.get(tree.shareName)!;
       const perm = permissionFor(share.name);
       if (!perm) { denyAccess(); return null; }
-      return { share, user: labelled(user), groups: groupsFor(user), denyOnly: denyOnlyFor(user), canWrite: perm !== 'Read' };
+      const groups = groupsFor(user);
+      const forBackup = (Number(parsed.createOptions ?? 0) & FILE_OPEN_FOR_BACKUP_INTENT) !== 0;
+      const exercises = (privilege: string): boolean =>
+        forBackup && this.ctx.holdsPrivilege?.(privilege, [labelled(user!), ...groups]) === true;
+      return {
+        share, user: labelled(user), groups, denyOnly: denyOnlyFor(user), canWrite: perm !== 'Read',
+        backup: exercises('SeBackupPrivilege'), restore: exercises('SeRestorePrivilege'),
+      };
     };
 
     const remoteActor = (tree: OpenTree): FileActor => ({
@@ -194,10 +202,14 @@ export class SmbServerHandler {
       return false;
     };
 
-    const mayWrite = (tree: OpenTree, abs: string): boolean => this.ctx.fs.checkAccess(abs, tree.user, tree.groups, 'write', tree.denyOnly);
+    const mayRead = (tree: OpenTree, abs: string): boolean =>
+      tree.backup || this.ctx.fs.checkAccess(abs, tree.user, tree.groups, 'read', tree.denyOnly);
+
+    const mayWrite = (tree: OpenTree, abs: string): boolean =>
+      tree.restore || this.ctx.fs.checkAccess(abs, tree.user, tree.groups, 'write', tree.denyOnly);
 
     const mayReadAttributes = (tree: OpenTree, located: Located): boolean => [located.abs, ...(located.root ? [] : [located.parent])]
-      .some((abs) => this.ctx.fs.checkAccess(abs, tree.user, tree.groups, 'read', tree.denyOnly));
+      .some((abs) => mayRead(tree, abs));
 
     const setting = (name: string, fallback: boolean): boolean => {
       const value = this.ctx.configuration?.get(name);
@@ -348,7 +360,7 @@ export class SmbServerHandler {
           const located = locate(tree, parsed.path); if (!located) return;
           const entry = existing(located); if (!entry) return;
           if (entry.type === 'directory') { refuse('STATUS_FILE_IS_A_DIRECTORY'); return; }
-          if (!this.ctx.fs.checkAccess(located.abs, tree.user, tree.groups, 'read', tree.denyOnly)) { refuseAccess(tree, located, 'read'); return; }
+          if (!mayRead(tree, located.abs)) { refuseAccess(tree, located, 'read'); return; }
           const opened = this.ctx.fs.actingAs(remoteActor(tree), () => this.ctx.fs.readFile(located.abs));
           if (!opened.ok) { refuse('STATUS_VIRUS_INFECTED'); return; }
           reply({ ok: true, content: opened.content });
@@ -382,7 +394,7 @@ export class SmbServerHandler {
           const located = locate(tree, parsed.path); if (!located) return;
           const entry = existing(located); if (!entry) return;
           if (entry.type !== 'directory') { refuse('STATUS_NOT_A_DIRECTORY'); return; }
-          if (!this.ctx.fs.checkAccess(located.abs, tree.user, tree.groups, 'read', tree.denyOnly)) { refuseAccess(tree, located, 'read'); return; }
+          if (!mayRead(tree, located.abs)) { refuseAccess(tree, located, 'read'); return; }
           reply({ ok: true, entries: this.ctx.fs.actingAs(remoteActor(tree), () => this.ctx.fs.enumerateDirectory(located.abs)).map(({ name, entry: child }) => nodeOf(name, child)) });
           break;
         }

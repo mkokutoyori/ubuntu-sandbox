@@ -111,7 +111,8 @@ export function guardedFileSystem(fs: WindowsFileSystem, who: FsPrincipal, actor
       const createdAt = typeof property === 'string' && who.owner !== undefined ? CREATED_PATH[property] : undefined;
       return (...args: unknown[]) => {
         const refusal = guard?.(target, who, args) ?? null;
-        const run = (): unknown => (original as (...a: unknown[]) => unknown).apply(target, args);
+        const call = (): unknown => (original as (...a: unknown[]) => unknown).apply(target, args);
+        const run = (): unknown => (who.backupIntent === true ? target.openingForBackup(call) : call());
         const perform = (): unknown => {
           const keepsOwner = (args[2] as { security?: boolean } | undefined)?.security === true;
           const created = createdAt === undefined || keepsOwner ? null : args[createdAt] as string;

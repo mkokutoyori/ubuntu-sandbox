@@ -1,3 +1,22 @@
+/**
+ * The directory decides who may write, over LDAP as on the console.
+ *
+ * Measured before the change: any account that could bind added, modified,
+ * renamed and deleted any object, put itself in Domain Admins, wrote an
+ * arbitrary pwdLastSet, objectSid or badPwdCount and created any number of
+ * computers.
+ *
+ * Authorities: MS-ADTS 3.1.1.5 (add, modify, modify DN, delete, constraints),
+ * 5.1.3.3 (access check), 3.1.1.3.1.9 (eight hexadecimal digits at the head of
+ * the diagnostic), 3.1.1.6.1 and 6.1.1.5.1 (AdminSDHolder); MS-ADSC (default
+ * security descriptors), MS-ADA1 to 3 (attribute and property set GUIDs);
+ * MS-SAMR 3.1.1.8 (attributes owned by the accounts manager); « Add
+ * workstations to domain » for the quota. The rule on pwdLastSet values is
+ * written by MS-ADTS 3.1.1.5.3.2 for AD LDS; it is applied here to the domain.
+ *
+ * 13 of the 15 cases fall before the change. Pass either way: the witness, and
+ * the renamed object that keeps its descriptor, because everything was allowed.
+ */
 import { describe, it, expect, beforeEach } from 'vitest';
 import { IPAddress, SubnetMask, resetCounters } from '@/network/core/types';
 import { WindowsServer } from '@/network/devices/WindowsServer';
@@ -193,7 +212,7 @@ describe('joining computers', () => {
     expect(client.add(`CN=PC1,CN=Computers,${ROOT}`, computer('PC1')).ok).toBe(true);
     const [code, text] = answer(client.add(`CN=PC2,CN=Computers,${ROOT}`, computer('PC2')));
     expect([code, text.slice(0, 54)]).toEqual([53, '0000216D: Your computer could not be joined to the dom']);
-    const creator = await run(l.sh, "(Get-ADComputer PC1 -Properties 'mS-DS-CreatorSID').'mS-DS-CreatorSID'");
+    const creator = await run(l.sh, "(Get-ADComputer PC1 -Properties 'mS-DS-CreatorSID').'mS-DS-CreatorSID'.Value");
     expect(creator).toMatch(/^S-1-5-21-/);
     expect(creator).toBe(await run(l.sh, '(Get-ADUser alice).SID.Value'));
   });
@@ -211,8 +230,9 @@ describe('joining computers', () => {
 
 it('a remote cmdlet shows the Win32 text of the refusal', async () => {
   const l = await lab();
-  await run(l.shMember, 'Install-WindowsFeature -Name RSAT-AD-PowerShell');
-  const out = await run(l.shMember, 'Set-ADUser -Identity bob -Description "x" -Server "192.168.60.10" -AuthType Basic -Credential "alice:P@ssw0rd"');
+  await run(l.shMember, 'Install-WindowsFeature -Name AD-Domain-Services');
+  await run(l.shMember, `Install-ADDSForest -DomainName "autre.local" -Force ${DSRM}`);
+  const out = await run(l.shMember, 'Set-ADAccountControl -Identity bob -PasswordNeverExpires $true -Server "192.168.60.10" -AuthType Basic -Credential "alice:P@ssw0rd"');
   expect(out).toContain('Insufficient access rights to perform the operation.');
   expect(out).not.toContain('00002098');
 });

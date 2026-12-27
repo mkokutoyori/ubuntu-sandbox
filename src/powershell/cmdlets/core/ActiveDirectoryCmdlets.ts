@@ -347,6 +347,7 @@ function computerToPSObject(c: AdComputerInfo): Record<string, PSValue> {
     Name: c.name, SamAccountName: c.sam ?? `${c.name}$`, DistinguishedName: c.dn, Enabled: c.enabled, ObjectClass: 'computer',
     DNSHostName: suffix ? `${c.name}.${suffix}` : c.name,
     ServicePrincipalNames: [...c.servicePrincipalNames], SID: securityIdentifierOrNull(c.sid), ObjectGUID: c.guid ?? '',
+    'mS-DS-CreatorSID': securityIdentifierOrNull(c.creatorSid),
     LastLogonDate: (c.lastLogonDate ?? '') as unknown as PSValue,
   };
 }
