@@ -69,7 +69,7 @@ const MEDIUM_LABEL = { sid: 'S-1-16-8192', name: 'Mandatory Label\\Medium Mandat
 
 const wellKnown = (sid: string, name: string): TokenGroup => ({ sid, name, type: 'Well-known group', attributes: ENABLED, denyOnly: false });
 
-function ridOf(sid: string): number {
+export function ridOf(sid: string): number {
   return Number.parseInt(sid.slice(sid.lastIndexOf('-') + 1), 10);
 }
 

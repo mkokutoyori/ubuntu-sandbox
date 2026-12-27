@@ -66,7 +66,7 @@ SQL> SELECT COUNT(*) FROM audit_unified_policies WHERE policy_name = 'ORA_SECURE
 
   COUNT(*)
 ----------
-        48
+        49
 ```
 
 Créer un compte, le modifier, donner un rôle : tout cela laissait donc une trace, depuis le premier chapitre.
@@ -101,15 +101,51 @@ SQL> SELECT TO_CHAR(event_timestamp, 'HH24:MI') AS heure, dbusername, userhost, 
 
 HEURE DBUSERNAME USERHOST   ACTION_NAME  RETURN_CODE
 ----- ---------- ---------- ------------ -----------
+08:05 SYSTEM     pc-visiteu LOGON               1017
+                 r
+
+08:05 NADIA      srv-ora    LOGON               1045
+08:05 TOM        srv-ora    LOGON              28000
+08:05 SCOTT      srv-ora    LOGON               1017
+08:05 KARIM      srv-ora    LOGON               1017
+08:05 KARIM      srv-ora    LOGON               1017
+08:05 KARIM      srv-ora    LOGON               1017
+08:05 KARIM      srv-ora    LOGON              28000
+08:05            srv-ora    LOGON               1017
+08:05 SYSTEM     pc-visiteu LOGON               1017
+                 r
+
+08:05 SCOTT      pc-visiteu LOGON               1017
+                 r
+
+08:05 HOTEL      pc-visiteu LOGON               1017
+                 r
+
+08:05 KARIM      pc-visiteu LOGON               1017
+                 r
+
+08:05 TOM        pc-visiteu LOGON               1017
+                 r
+
+08:05 ODILE      pc-visiteu LOGON               1017
+                 r
+
+08:05 LUCIE      pc-visiteu LOGON               1017
+                 r
+
 08:05            srv-appli  LOGON               1017
 08:05            srv-ora    LOGON               1017
 08:05 KARIM      pc-admin   LOGON               1017
 08:05 KARIM      pc-admin   LOGON               1017
+
+20 rows selected.
 ```
 
 Qui, quand, depuis quelle machine, quoi, et avec quel résultat. `RETURN_CODE` est un numéro d'erreur Oracle : `0` veut dire que tout s'est bien passé, et `1017` est notre vieille connaissance `ORA-01017`, « mauvais nom ou mauvais mot de passe ».
 
-Deux échecs dans la même minute, c'est Karim avant son café. Deux cents, c'est autre chose. (Et vous avez bien fait de vous arrêter à deux : au troisième, le profil du chapitre 25 verrouillait son compte.)
+Les deux dernières lignes sont les nôtres : deux échecs coup sur coup, c'est Karim avant son café. Au-dessus, la caméra avait déjà filmé tout ce que nous avons raté exprès depuis le premier chapitre. Regardez ce que laisse un vrai curieux : depuis `pc-visiteur`, `SYSTEM`, `SCOTT`, `HOTEL`, `KARIM`, `TOM`, `ODILE`, `LUCIE`, un essai chacun, à la suite. Un étourdi se trompe de mot de passe ; un voleur se trompe de compte.
+
+(Et vous avez bien fait de vous arrêter à deux : au troisième, le profil du chapitre 25 verrouillait son compte.)
 
 ### Votre première politique
 
@@ -265,7 +301,7 @@ Essayons. D'abord l'application, chez elle :
 
 ```sqlplus
 user@srv-appli:~$ sqlplus appli/"Traineau-Rapide-1224"@//192.168.60.10:1521/ORCL
-Last Successful login time: Mon Dec 28 2026 08:05:13 +00:00
+Last Successful login time: Mon Dec 28 2026 08:05:25 +00:00
 
 Connected to:
 Oracle Database 19c Enterprise Edition Release 19.0.0.0.0 - Production
@@ -356,11 +392,19 @@ SQL> SELECT TO_CHAR(event_timestamp, 'HH24:MI') AS heure, sql_text, unified_audi
 
 HEURE SQL_TEXT                                           POLITIQUES
 ----- -------------------------------------------------- ----------------------------------
+08:05 ALTER USER karim IDENTIFIED BY *                   ORA_SECURECONFIG
+08:05 ALTER USER karim IDENTIFIED BY *                   ORA_SECURECONFIG
+08:05 ALTER USER karim IDENTIFIED BY *                   ORA_SECURECONFIG
+08:05 ALTER USER karim IDENTIFIED BY *                   ORA_SECURECONFIG
+08:05 ALTER USER karim PROFILE personnel                 ORA_SECURECONFIG
+08:05 ALTER USER karim ACCOUNT UNLOCK                    ORA_SECURECONFIG
 08:05 ALTER USER karim ACCOUNT LOCK                      ORA_SECURECONFIG,
                                                          ORA_ACCOUNT_MGMT, GESTES_SYS
 
 08:05 ALTER USER karim ACCOUNT UNLOCK                    ORA_SECURECONFIG,
                                                          ORA_ACCOUNT_MGMT, GESTES_SYS
+
+8 rows selected.
 ```
 
 `ONLY TOPLEVEL` ne garde que ce que vous tapez, et pas les centaines d'ordres qu'Oracle lance dans votre dos. Quant à `ORA_ACCOUNT_MGMT`, elle était fournie avec la base, toute prête mais éteinte. Une seule action peut réveiller plusieurs politiques : elle ne donne pourtant qu'**une** ligne, qui les cite toutes.
