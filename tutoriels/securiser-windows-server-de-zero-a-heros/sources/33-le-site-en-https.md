@@ -174,6 +174,34 @@ Et pour finir, un coup d'œil depuis la rue :
 
 Rien n'a changé pour lui. C'est le but.
 
+### À vous de jouer
+
+**1. Le grand nettoyage.** Quelqu'un a « fait le ménage » dans les certificats de `PC-ADMIN`, et l'agenda ne s'ouvre plus :
+
+{{step:ch33-exo-panne}}
+
+Le serveur est-il en panne ? Les autres postes sont-ils touchés ? Réparez sans désactiver la vérification.
+
+**2. L'échéance.** Notre recherche des certificats qui expirent dans les trente jours ne montre rien. Que montrera-t-elle si l'on regarde quatre cents jours devant soi ? Déduisez-en la date à noter dans l'agenda du cabinet.
+
+### Correction
+
+**1. Le grand nettoyage.** Le serveur va très bien, et Marie travaille. Le message parle du **poste** : il reçoit un certificat signé par quelqu'un qu'il ne connaît plus. La confiance se range sur la machine qui vérifie, pas sur celle qui présente. Nous avions gardé une copie du certificat ; rendons-la au magasin :
+
+{{step:ch33-exo-reparer}}
+
+`401 0` : le site demande un mot de passe, comme il se doit, et la vérification du certificat donne 0, aucune erreur.
+
+La tentation, c'est `-k`, ou le bouton « continuer quand même » du navigateur. La page s'ouvre, et le prochain imposteur passera par le même bouton. Remarquez aussi que l'on a comparé l'empreinte avant d'importer : elle doit être celle que le serveur affiche. Une confiance se donne en connaissance de cause.
+
+**2. L'échéance.**
+
+{{step:ch33-exo-dates}}
+
+Rien à trente jours, mais **deux** certificats à quatre cents. Celui de l'agenda, on l'attendait. L'autre, `CN=SRV-ARPEGE`, c'est celui de WinRM, posé au chapitre 14, et il expirera le premier. Ce jour-là, `Enter-PSSession` refusera d'entrer, et vous chercherez la panne partout sauf dans un certificat vieux d'un an. Si vous l'aviez oublié, l'exercice a fait son travail.
+
+Notez les deux dates avec **un mois d'avance**, et le nom de celui qui s'en occupe. Un certificat expire toujours pendant les vacances de la seule personne qui savait le renouveler.
+
 ::: summary
 - `Basic` n'est pas du chiffrement : le mot de passe voyage en **base64**, lisible par tous.
 - **TLS** apporte deux choses : une conversation illisible, et la preuve de l'identité du serveur.

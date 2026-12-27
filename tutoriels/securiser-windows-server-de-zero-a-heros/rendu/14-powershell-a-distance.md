@@ -253,7 +253,7 @@ PS C:\Users\Administrator> $cert
 
 Thumbprint                                Subject              EnhancedKeyUsageList
 ----------                                -------              --------------------
-A0D720C3B486D0F6B010CC0C3D7DF90CA33E74B4  CN=SRV-ARPEGE        Server Authentication
+2A1E8F79A875F34FBD634EC7389700098D179B8A  CN=SRV-ARPEGE        Server Authentication
 PS C:\Users\Administrator> Export-Certificate -Cert $cert -FilePath C:\Users\adm-tech\winrm.cer
     Directory: C:\Users\adm-tech
 
@@ -314,7 +314,7 @@ PS C:\Windows\System32> Import-Certificate -FilePath C:\Users\User\winrm.cer -Ce
 
 Thumbprint                                Subject              EnhancedKeyUsageList
 ----------                                -------              --------------------
-A0D720C3B486D0F6B010CC0C3D7DF90CA33E74B4  CN=SRV-ARPEGE        Server Authentication
+2A1E8F79A875F34FBD634EC7389700098D179B8A  CN=SRV-ARPEGE        Server Authentication
 PS C:\Windows\System32> Add-Content C:\Windows\System32\drivers\etc\hosts "192.168.20.10 SRV-ARPEGE"
 PS C:\Windows\System32> Set-Item WSMan:\localhost\Client\TrustedHosts -Value "" -Force
 PS C:\Windows\System32> exit
@@ -344,7 +344,7 @@ Listener
     Hostname
     Enabled = true
     URLPrefix = wsman
-    CertificateThumbprint = A0D720C3B486D0F6B010CC0C3D7DF90CA33E74B4
+    CertificateThumbprint = 2A1E8F79A875F34FBD634EC7389700098D179B8A
     ListeningOn = 127.0.0.1, 192.168.20.10, ::1
 ```
 
@@ -370,11 +370,65 @@ Ce journal, prenez l'habitude de le lire. L'événement **169** dit qui s'est pr
 PS C:\Users\Administrator> Get-WinEvent -LogName Microsoft-Windows-WinRM/Operational | Where-Object Id -in 91,169 | Select-Object -First 2 | Format-Table TimeCreated,Id,Message -Wrap
 TimeCreated            Id Message
 -----------            -- -------
-12/21/2026 9:59:44 AM  91 Creating WSMan shell on server with ResourceUri: http://schemas.microsoft.com/powershell/Microsoft.PowerShell
-12/21/2026 9:59:44 AM 169 User SRV-ARPEGE\adm-tech authenticated successfully using NTLM authentication
+12/21/2026 9:59:46 AM  91 Creating WSMan shell on server with ResourceUri: http://schemas.microsoft.com/powershell/Microsoft.PowerShell
+12/21/2026 9:59:46 AM 169 User SRV-ARPEGE\adm-tech authenticated successfully using NTLM authentication
 ```
 
 Une ouverture à trois heures du matin, ou depuis un compte qui n'administre rien : voilà ce qu'il faudra apprendre à repérer. Nous y consacrerons deux chapitres.
+
+### À vous de jouer
+
+**1. Le bon serveur, le mauvais nom.** Un collègue ne se souvient jamais des noms. Il tape l'adresse :
+
+```powershell
+PS C:\Users\User> Enter-PSSession -ComputerName 192.168.20.10 -UseSSL -Credential adm-tech
+PowerShell credential request
+Enter your credentials.
+Password for user adm-tech:
+Enter-PSSession: Connecting to remote server 192.168.20.10 failed with the following error message : The server certificate on the destination computer (192.168.20.10:5986) has the following errors:
+The SSL certificate contains a common name (CN) that does not match the hostname. For more information, see the about_Remote_Troubleshooting Help topic.
+```
+
+L'adresse est juste, le mot de passe aussi, et le certificat est celui que nous avons installé nous-mêmes. Pourquoi est-ce refusé ? Et que lui conseillez-vous ?
+
+**2. La valise oubliée.** Prédisez ce que le serveur va afficher entre les crochets, puis tapez ces trois lignes :
+
+```powershell
+$serveur = New-PSSession -ComputerName SRV-ARPEGE -UseSSL -Credential adm-tech
+$service = "sshd"
+Invoke-Command -Session $serveur { "Service demande : [$service]" }
+```
+
+### Correction
+
+**1. Le bon serveur, le mauvais nom.** Le certificat est une carte d'identité au nom de `SRV-ARPEGE`. Le poste a demandé `192.168.20.10`. Ce sont deux noms différents, et le poste n'a pas à deviner qu'ils désignent la même machine : c'est justement ce que ferait croire un imposteur.
+
+Le bon conseil est de taper le nom. Le mauvais, que l'on trouve partout sur Internet, est d'ajouter `-SkipCNCheck` dans les options de session. Cela revient à regarder la photo sur la carte et à se dire que tout le monde peut changer de tête.
+
+**2. La valise oubliée.**
+
+```powershell
+PS C:\Users\User> $serveur = New-PSSession -ComputerName SRV-ARPEGE -UseSSL -Credential adm-tech
+PowerShell credential request
+Enter your credentials.
+Password for user adm-tech:
+PS C:\Users\User> $service = "sshd"
+PS C:\Users\User> Invoke-Command -Session $serveur { "Service demande : [$service]" }
+Service demande : []
+```
+
+Rien du tout. Le bloc entre accolades part sur le serveur, et là-bas, personne n'a jamais défini `$service`. PowerShell ne se plaint pas : une variable inconnue est simplement vide. C'est ce qui rend cette erreur si pénible, surtout avec une commande qui efface.
+
+Il fallait la mettre dans la valise, avec `$using:` :
+
+```powershell
+PS C:\Users\User> Invoke-Command -Session $serveur { "Service demande : [$using:service]"; (Get-Service $using:service).Status }
+Service demande : [sshd]
+Running
+PS C:\Users\User> Remove-PSSession $serveur
+```
+
+Cette fois, le nom a fait le voyage. Et nous avons refermé la session, pour ne pas laisser une porte entrouverte derrière un exercice.
 
 ::: summary
 - **WinRM** est actif d'origine sur un serveur : port **5985** en HTTP, **5986** en HTTPS.

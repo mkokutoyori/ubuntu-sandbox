@@ -484,7 +484,7 @@ PS C:\Users\julien> Remove-ItemProperty HKLM:\SOFTWARE\Microsoft\Windows\Current
 PS C:\Users\julien> Remove-Item C:\Users\Public\assistant.exe,C:\Users\Public\qui.txt
 PS C:\Users\julien> Add-Content C:\Administration\controle.ps1 '"Demarrage auto        : $((Get-Item HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Run,HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\RunOnce).Property -join '', '')"'
 PS C:\Users\julien> pwsh -File C:\Administration\controle.ps1
-Controle du 01/11/2027 12:01:24
+Controle du 01/11/2027 12:00:56
 Dernier correctif     : KB5073457
 Protection active     : True
 Age des signatures    : 0 jour(s)
@@ -524,6 +524,71 @@ schannel.reg
 Le jour où quelqu'un aura « nettoyé le registre » avec un logiciel miracle, `reg import` remettra nos réglages en place en deux lignes. Et vous direz à ce quelqu'un qu'un registre ne se nettoie pas : il se règle.
 
 Notre serveur est maintenant bien fermé. Mais tout ce que nous avons fait se passe **sur lui**. S'il tombe, il n'y a plus rien derrière. Au prochain chapitre, nous allons donc placer un garde devant.
+
+### À vous de jouer
+
+**1. Le retour du fichier `.reg`.** Dans une clé d'essai, on écrit `Pain` à 1 et `Lait` à 2, puis on exporte. Ensuite, on change `Pain` en 12, on supprime `Lait`, et on ajoute `Biere` à 6 :
+
+```powershell
+PS C:\Users\julien> New-Item HKLM:\SOFTWARE\Essai | Out-Null
+PS C:\Users\julien> Set-ItemProperty HKLM:\SOFTWARE\Essai -Name Pain -Value 1 -Type DWord
+PS C:\Users\julien> Set-ItemProperty HKLM:\SOFTWARE\Essai -Name Lait -Value 2 -Type DWord
+PS C:\Users\julien> reg export HKLM\SOFTWARE\Essai C:\essai.reg /y
+The operation completed successfully.
+PS C:\Users\julien> Set-ItemProperty HKLM:\SOFTWARE\Essai -Name Pain -Value 12 -Type DWord
+PS C:\Users\julien> Remove-ItemProperty HKLM:\SOFTWARE\Essai -Name Lait
+PS C:\Users\julien> Set-ItemProperty HKLM:\SOFTWARE\Essai -Name Biere -Value 6 -Type DWord
+```
+
+On importe maintenant le fichier. Que contiendra la clé ? Écrivez les trois valeurs avant de regarder.
+
+**2. Trente minutes, ou presque.** Un collègue trouve notre `MaxIdleTime` illisible. « Un million huit cent mille, qui peut comprendre ça ? » Il le remplace par quelque chose de plus humain :
+
+```powershell
+PS C:\Users\julien> Set-ItemProperty "HKLM:\SOFTWARE\Policies\Microsoft\Windows NT\Terminal Services" -Name MaxIdleTime -Value "30 minutes"
+PS C:\Users\julien> (Get-ItemProperty "HKLM:\SOFTWARE\Policies\Microsoft\Windows NT\Terminal Services").MaxIdleTime
+30 minutes
+PS C:\Users\julien> reg query "HKLM\SOFTWARE\Policies\Microsoft\Windows NT\Terminal Services"
+HKEY_LOCAL_MACHINE\SOFTWARE\Policies\Microsoft\Windows NT\Terminal Services
+    MaxIdleTime    REG_SZ    30 minutes
+    MaxDisconnectionTime    REG_DWORD    0x36ee80
+```
+
+Pourquoi n'a-t-il reçu aucune erreur ? La limite s'applique-t-elle encore ? Réparez sans avoir à ressortir la calculatrice.
+
+### Correction
+
+**1. Le retour du fichier `.reg`.**
+
+```powershell
+PS C:\Users\julien> reg import C:\essai.reg
+The operation completed successfully.
+PS C:\Users\julien> reg query HKLM\SOFTWARE\Essai
+HKEY_LOCAL_MACHINE\SOFTWARE\Essai
+    Pain    REG_DWORD    0x1
+    Biere    REG_DWORD    0x6
+    Lait    REG_DWORD    0x2
+PS C:\Users\julien> Remove-Item HKLM:\SOFTWARE\Essai
+PS C:\Users\julien> Remove-Item C:\essai.reg
+```
+
+`Pain` est revenu à 1, `Lait` est ressuscité, et `Biere` est restée. L'importation **écrit** ce que contient le fichier, elle ne retire rien. Si vous aviez parié sur la disparition de la bière, vous pensiez à une photo que l'on remet en place. C'est plutôt une liste de courses : ce qui n'est pas dessus reste dans le frigo.
+
+La clé et le fichier sont partis à la poubelle : ils n'avaient pas d'autre but.
+
+**2. Trente minutes, ou presque.** Le registre range ce qu'on lui donne. « 30 minutes » est un texte tout à fait correct, donc `REG_SZ`, donc aucune erreur. Mais le Bureau à distance attend un **nombre**. Il trouve du texte, il l'ignore, et les sessions oubliées ne se ferment plus. Rien ne vous préviendra : seul `reg query` montre le type, et sa ligne détonne à côté de `MaxDisconnectionTime`.
+
+```powershell
+PS C:\Users\julien> Set-ItemProperty "HKLM:\SOFTWARE\Policies\Microsoft\Windows NT\Terminal Services" -Name MaxIdleTime -Value (30 * 60 * 1000) -Type DWord
+PS C:\Users\julien> reg query "HKLM\SOFTWARE\Policies\Microsoft\Windows NT\Terminal Services"
+HKEY_LOCAL_MACHINE\SOFTWARE\Policies\Microsoft\Windows NT\Terminal Services
+    MaxIdleTime    REG_DWORD    0x1b7740
+    MaxDisconnectionTime    REG_DWORD    0x36ee80
+PS C:\Users\julien> (Get-ItemProperty "HKLM:\SOFTWARE\Policies\Microsoft\Windows NT\Terminal Services").MaxIdleTime
+1800000
+```
+
+Laissons PowerShell faire la multiplication : trente minutes, soixante secondes, mille millisecondes. La valeur est redevenue un `REG_DWORD`. Le `0x1b7740` de `reg query` et le `1800000` de `Get-ItemProperty` sont le même nombre, l'un en hexadécimal, l'autre comme à l'école.
 
 ::: summary
 - Le registre est une armoire : des **ruches**, des **clés**, des **valeurs**. `HKLM` pour la machine, `HKCU` pour la personne connectée.

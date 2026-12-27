@@ -27,6 +27,13 @@ export const PART_TWO_CHAPTER_FIVE: readonly TutorialStep[] = [
     /^adm-tech\s+True\s+Compte d'administration nominatif\s*$/m,
   ]),
   server('ch05-bilan', 'Get-LocalGroupMember Administrators | Format-Table Name\nnet user paul', [/^SRV-ARPEGE\\adm-tech\s*$/m, /^Local Group Memberships\s+\*Users\s+\*Comptables$/m], { forbids: [/stagiaire/] }),
+
+  server('ch05-exo-jardinier', 'Rename-LocalUser -Name Administrator -NewName jardinier\nGet-LocalUser | Where-Object SID -like "*-500" | Select-Object Name,SID\nRename-LocalUser -Name jardinier -NewName Administrator\nGet-LocalUser | Format-Table Name,Enabled', [
+    new RegExp(`^jardinier\\s+${MACHINE_SID}-500\\s*$`, 'm'), /^Administrator\s+True\s*$/m,
+  ]),
+  server('ch05-exo-revenant', 'New-LocalGroup -Name Essais | Out-Null\n(Get-LocalGroup -Name Essais).SID.Value\nRemove-LocalGroup -Name Essais\nNew-LocalGroup -Name Essais | Out-Null\n(Get-LocalGroup -Name Essais).SID.Value\nRemove-LocalGroup -Name Essais', [
+    new RegExp(`${MACHINE_SID}-(\\d+)[\\s\\S]*${MACHINE_SID}-(?!\\1\\b)\\d+`),
+  ]),
 ];
 
 export const PART_TWO_CHAPTER_SIX: readonly TutorialStep[] = [
@@ -58,6 +65,17 @@ Get-WinEvent -FilterHashtable @{LogName='Security';Id=4625} -MaxEvents 1 | Forma
     /^Account active\s+Locked$/m, /^Id\s+: 4740$/m, /^Message : A user account was locked out\.$/m, new RegExp(`Source Network Address:\\s+${dotted(i.attacker)}`),
   ]),
   server('ch06-deverrouille', 'net user marie | Select-String "Account active"', [/^Account active\s+Yes$/m], { advanceMs: 16 * 60_000 }),
+
+  server('ch06-exo-candidats', [
+    ...['Soleil-2024', 'garnier-au-balcon-7', 'vive-les-vacances', '12345678901234', 'Trois-velos-dans-la-cour'].map((word) => `net user cobaye ${word} /add /fullname:"Paul Garnier"`),
+    'net user cobaye /delete',
+  ].join('\n'), [/(?:^The password does not meet the password policy requirements\.[\s\S]*?){4}(?:^The command completed successfully\.\s*?){2}/m]),
+  linux('ch06-exo-marie-bloquee', 'SRV-SAUVEGARDE', `for essai in 1 2 3 4 5 6; do smbclient //${s.windows}/Compta -U 'marie%Compta2020' -c ls; done`, [
+    /^session setup failed: NT_STATUS_LOGON_FAILURE$/m, /^session setup failed: NT_STATUS_ACCOUNT_LOCKED_OUT$/m,
+  ]),
+  server('ch06-exo-enquete', 'net user marie | Select-String "Account active"\n(Get-WinEvent -FilterHashtable @{LogName=\'Security\';Id=4625} -MaxEvents 1).Message | Select-String "Source Network Address:.*" | ForEach-Object { $_.Matches.Value }\nnet user marie /active:yes\nnet user marie | Select-String "Account active"', [
+    /^Account active\s+Locked$/m, new RegExp(`Source Network Address:\\s+${dotted(s.backup)}`), /^Account active\s+Yes$/m,
+  ]),
 ];
 
 const PROTECT_COMPTA = 'icacls C:\\Compta /inheritance:r /grant "Administrators:(OI)(CI)F" "SYSTEM:(OI)(CI)F" "Comptables:(OI)(CI)M"';
@@ -65,7 +83,7 @@ export const fetchCompta = (account: string, password: string): string =>
   `smbclient //${s.windows}/Compta -U '${account}%${password}' -c 'get clients.csv /tmp/clients.csv'`;
 
 export const PART_TWO_CHAPTER_SEVEN: readonly TutorialStep[] = [
-  server('ch07-julien', `New-LocalUser -Name julien -FullName "Julien Mercier" -Description "Commercial" -Password ${secure(HARDENED_PASSWORDS.julien)}\nnet user julien | Select-String "Local Group"`, [
+  server('ch07-julien', `New-LocalUser -Name julien -FullName "Julien Mercier" -Description "Commercial" -Password ${secure(HARDENED_PASSWORDS.julien)}\nAdd-LocalGroupMember -Group Users -Member julien\nnet user julien | Select-String "Local Group"`, [
     /^julien\s+True\s+Commercial\s*$/m, /^Local Group Memberships\s+\*Users$/m,
   ]),
   server('ch07-racine', 'icacls C:\\', [
@@ -90,6 +108,11 @@ export const PART_TWO_CHAPTER_SEVEN: readonly TutorialStep[] = [
   server('ch07-nouveau-fichier', 'Set-Content C:\\Compta\\factures-2024.csv "id;montant"\nicacls C:\\Compta\\factures-2024.csv', [
     /^C:\\Compta\\factures-2024\.csv BUILTIN\\Administrators:\(I\)\(F\)$/m, /^\s+SRV-ARPEGE\\Comptables:\(I\)\(M\)$/m,
   ], { forbids: [/Users:/] }),
+
+  server('ch07-exo-modeles', 'New-Item -ItemType Directory -Path C:\\Modeles | Out-Null\nicacls C:\\Modeles', [/^\s+NT AUTHORITY\\Authenticated Users:\(I\)\(M\)$/m]),
+  server('ch07-exo-lecture', 'icacls C:\\Modeles /inheritance:r /grant "Administrators:(OI)(CI)F" "SYSTEM:(OI)(CI)F" "Users:(OI)(CI)RX"\nicacls C:\\Modeles', [/^\s+BUILTIN\\Users:\(OI\)\(CI\)\(RX\)$/m], { forbids: [/Authenticated/] }),
+  server('ch07-exo-collegue', 'icacls C:\\Modeles /grant "Comptables:(OI)(CI)M"\nicacls C:\\Modeles /grant "Comptables:(OI)(CI)RX"\nicacls C:\\Modeles', [/^\s+SRV-ARPEGE\\Comptables:\(OI\)\(CI\)\(M\)$/m]),
+  server('ch07-exo-remplacer', 'icacls C:\\Modeles /grant:r "Comptables:(OI)(CI)RX"\nicacls C:\\Modeles\nRemove-Item C:\\Modeles', [/^\s+SRV-ARPEGE\\Comptables:\(OI\)\(CI\)\(RX\)$/m], { forbids: [/Comptables:\(OI\)\(CI\)\(M\)/] }),
 ];
 
 const COMPTA_CLIENT = ARPEGE.offices.accounting;
@@ -151,6 +174,15 @@ export const PART_TWO_CHAPTER_EIGHT: readonly TutorialStep[] = [
   powershell('ch08-chiffre', 'PC-COMPTA', `net use Z: /delete\n${mapCompta}\nGet-SmbConnection | Format-List ServerName,ShareName,Dialect,Encrypted,Signed`, [
     /^Dialect\s+: 3\.1\.1$/m, /^Encrypted\s+: True$/m, /^Signed\s+: False$/m,
   ]),
+
+  linux('ch08-exo-trois-portes', 'SRV-SAUVEGARDE', `${fetchCompta('julien', 'velo')}\n${fetchCompta('julien', HARDENED_PASSWORDS.julien)}\n${fetchCompta('marie', HARDENED_PASSWORDS.marie).replace('smbclient ', 'smbclient -m SMB2 ')}`, [
+    /^session setup failed: NT_STATUS_LOGON_FAILURE$/m, /^tree connect failed: NT_STATUS_ACCESS_DENIED$/m,
+  ]),
+  server('ch08-exo-lecture', 'Revoke-SmbShareAccess -Name Compta -AccountName Comptables -Force | Out-Null\nGrant-SmbShareAccess -Name Compta -AccountName Comptables -AccessRight Read -Force', [/^Compta\s+\*\s+Comptables\s+Allow\s+Read\s*$/m]),
+  linux('ch08-exo-marie', 'SRV-SAUVEGARDE', `echo "essai" > /tmp/essai.txt\n${fetchCompta('marie', HARDENED_PASSWORDS.marie)}\n${fetchCompta('marie', HARDENED_PASSWORDS.marie).replace('get clients.csv /tmp/clients.csv', 'put /tmp/essai.txt essai.txt')}`, [
+    /^getting file \\clients\.csv/m, /^NT_STATUS_ACCESS_DENIED opening remote file \\essai\.txt$/m,
+  ]),
+  server('ch08-exo-remettre', 'Revoke-SmbShareAccess -Name Compta -AccountName Comptables -Force | Out-Null\nGrant-SmbShareAccess -Name Compta -AccountName Comptables -AccessRight Change -Force', [/^Compta\s+\*\s+Comptables\s+Allow\s+Change\s*$/m], { forbids: [/Read/] }),
 ];
 
 const SYSTEM_POLICY = 'HKLM:\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Policies\\System';
@@ -202,6 +234,16 @@ Select-String -Path C:\\Windows\\Temp\\droits.inf -Pattern Deny`, [SECEDIT_DONE,
   server('ch09-journal', "(Get-WinEvent -FilterHashtable @{LogName='Security';Id=4625} -MaxEvents 1).Message -split \"`n\" | Select-String 'Failure Reason|Status:|Source Network Address'", [
     /Failure Reason:\s+The user has not been granted the requested logon type at this machine\./, /Status:\s+0xC000015B/, new RegExp(`Source Network Address:\\s+${dotted(i.attacker)}`),
   ]),
+
+  serverAs('ch09-exo-compta', 'adm-tech', 'Get-Content C:\\Compta\\clients.csv\nStart-Process pwsh -Verb RunAs\nGet-Content C:\\Compta\\clients.csv\nexit', [
+    /denied[\s\S]*^1;Boulangerie Dupain;1250\.40$/m,
+  ], { typed: 'yes' }),
+  attacker('ch09-exo-deux-essais', `smbclient -L //${s.windows} -U 'Administrator%Le-coffre-est-vide'\nsmbclient -L //${s.windows} -U 'Administrator%${HARDENED_PASSWORDS.administrator}'`, [
+    /^session setup failed: NT_STATUS_LOGON_FAILURE$/m, /^session setup failed: NT_STATUS_LOGON_TYPE_NOT_GRANTED$/m,
+  ]),
+  server('ch09-exo-statuts', "Get-WinEvent -FilterHashtable @{LogName='Security';Id=4625} -MaxEvents 2 | ForEach-Object { $_.Message -split \"`n\" | Select-String 'Account Name:\\s+Admin|Status:' }", [
+    /Status:\s+0xC000015B/, /Status:\s+0xC000006D/,
+  ]),
 ];
 
 const ARCHIVES = 'C:\\Compta\\Archives';
@@ -222,7 +264,7 @@ export const PART_TWO_CHAPTER_TEN: readonly TutorialStep[] = [
   server('ch10-sophie-faible', `New-LocalUser -Name sophie ${SOPHIE} -Password ${secure('Sophie2025')}`, [
     /^New-LocalUser: Unable to update the password\. The value provided for the new password does not meet the length, complexity, or history requirements of the domain\.$/m,
   ]),
-  server('ch10-sophie', `New-LocalUser -Name sophie ${SOPHIE} -Password ${secure(HARDENED_PASSWORDS.sophie)} | Out-Null\nAdd-LocalGroupMember -Group Comptables -Member sophie\nGet-LocalUser -Name paul,sophie | Format-Table Name,Enabled,SID\nnet user sophie | Select-String "Local Group"`, [
+  server('ch10-sophie', `New-LocalUser -Name sophie ${SOPHIE} -Password ${secure(HARDENED_PASSWORDS.sophie)} | Out-Null\nAdd-LocalGroupMember -Group Users -Member sophie\nAdd-LocalGroupMember -Group Comptables -Member sophie\nGet-LocalUser -Name paul,sophie | Format-Table Name,Enabled,SID\nnet user sophie | Select-String "Local Group"`, [
     new RegExp(`^paul\\s+False\\s+${MACHINE_SID}-1007\\s*$`, 'm'), new RegExp(`^sophie\\s+True\\s+${MACHINE_SID}-(\\d+)\\s*$`, 'm'),
     /^Local Group Memberships\s+\*Users\s+\*Comptables\s*$/m,
   ]),

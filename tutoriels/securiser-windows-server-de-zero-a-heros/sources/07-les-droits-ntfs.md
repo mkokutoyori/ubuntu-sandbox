@@ -6,7 +6,7 @@ Dans ce chapitre, nous allons apprendre à lire ces listes, comprendre comment e
 
 ### Un nouveau collègue
 
-Le cabinet vient d'embaucher Julien, un commercial. Il n'a rien à faire dans la comptabilité. Créons-lui un compte, avec ce que nous avons appris aux deux chapitres précédents (un mot de passe long, qui ne contient pas son nom) :
+Le cabinet vient d'embaucher Julien, un commercial. Il n'a rien à faire dans la comptabilité. Créons-lui un compte, avec ce que nous avons appris aux deux chapitres précédents (un mot de passe long, qui ne contient pas son nom). `New-LocalUser` crée le compte et s'arrête là : le nouveau venu n'appartient à **aucun** groupe. C'est à nous de le ranger dans `Users` :
 
 {{step:ch07-julien}}
 
@@ -124,6 +124,36 @@ Enfin, un fichier créé plus tard dans le dossier reçoit automatiquement les b
 `icacls` accepte aussi, à la place de `/grant`, une option `/deny`. Une entrée de **refus** l'emporte toujours sur une entrée d'autorisation : si Julien était membre de `Comptables` mais visé par un refus, il serait refusé.
 
 C'est tentant, mais c'est presque toujours une mauvaise idée. Les refus rendent les droits difficiles à lire (« pourquoi Paul n'a-t-il pas accès alors qu'il est dans le bon groupe ? »), et ils piègent souvent ceux qui ne s'y attendaient pas, des administrateurs compris. La bonne méthode est celle que nous venons d'appliquer : **ne rien accorder d'autre que le nécessaire**. Ce qui n'est pas accordé est refusé.
+
+### À vous de jouer
+
+**1. Les modèles de lettres.** Le patron veut un dossier `C:\Modeles` où tout le personnel vient **lire** les modèles de lettres. Seuls les administrateurs doivent pouvoir les modifier. Votre collègue crée le dossier et vous dit : « C'est bon, par défaut `Users` ne peut que lire. » Créez le dossier, lisez son ACL, et dites-lui ce qu'il a oublié. Puis réglez le problème en une seule commande.
+
+**2. Le droit qui colle.** Le même collègue veut ajouter les `Comptables`. Il leur donne `M`, se ravise, et retape la commande avec `RX`, sûr de les avoir ramenés à la lecture seule. Refaites ses deux commandes. Que peuvent vraiment faire les comptables ? Trouvez ce qu'il fallait ajouter à la seconde. Supprimez enfin le dossier, il n'a servi qu'à cela.
+
+### Correction
+
+**1. Les modèles de lettres.** Regardons ce que le dossier a reçu à sa naissance :
+
+{{step:ch07-exo-modeles}}
+
+Votre collègue a lu la ligne `Users` et s'est arrêté là. Or une personne reçoit **tout** ce que ses groupes lui donnent. Marie est dans `Users`, qui lit ; elle est aussi dans `Authenticated Users`, qui **modifie**. La somme des deux, c'est la modification.
+
+La solution est celle de `C:\Compta` : on coupe l'héritage et on pose sa propre liste.
+
+{{step:ch07-exo-lecture}}
+
+L'oubli fréquent, ici, ce sont les lignes `Administrators` et `SYSTEM`. Avec `/inheritance:r`, ce que vous n'écrivez pas n'existe plus. Un dossier que l'administrateur lui-même ne peut plus corriger, c'est une façon originale de commencer la semaine.
+
+**2. Le droit qui colle.** Les deux commandes de votre collègue se terminent sans la moindre plainte :
+
+{{step:ch07-exo-collegue}}
+
+Et pourtant les comptables ont toujours `(M)`. `/grant` veut dire « **ajoute** ce droit ». Ajouter la lecture à quelqu'un qui peut déjà modifier ne lui enlève rien. Pour **remplacer** ses droits, on écrit `/grant:r`, avec le `r` de *replace* :
+
+{{step:ch07-exo-remplacer}}
+
+Cette fois, `(RX)`. La leçon dépasse `icacls` : « la commande a réussi » ne veut pas dire « le résultat est celui que je voulais ». Après chaque changement de droits, on relit la liste.
 
 ::: summary
 - Chaque fichier et chaque dossier porte une **ACL**, une liste d'**ACE** : qui, quels drapeaux d'héritage, quels droits.

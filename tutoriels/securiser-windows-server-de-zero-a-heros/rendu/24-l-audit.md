@@ -85,8 +85,8 @@ Commençons par ce que nous avons déjà. L'événement **4624** est une ouvertu
 PS C:\Users\julien> Get-WinEvent -FilterHashtable @{LogName='Security';Id=4624} | Group-Object { $_.Properties[8].Value } | Sort-Object Count -Descending | Format-Table Count,Name
 Count Name
 ----- ----
-   50 3
-    7 10
+   58 3
+    9 10
     2 5
     2 8
 ```
@@ -124,10 +124,10 @@ Logon Information:
 Impersonation Level:		Impersonation
 
 New Logon:
-	Security ID:		S-1-5-21-3623811015-3361044348-30300820-1012
+	Security ID:		S-1-5-21-3623811015-3361044348-30300820-1015
 	Account Name:		sophie
 	Account Domain:		SRV-ARPEGE
-	Logon ID:		0x1004a
+	Logon ID:		0x10055
 	Linked Logon ID:		0x0
 	Network Account Name:	-
 	Network Account Domain:	-
@@ -140,7 +140,7 @@ Process Information:
 Network Information:
 	Workstation Name:	SRV-SAUVEGARDE
 	Source Network Address:	192.168.20.20
-	Source Port:		41368
+	Source Port:		35752
 
 Detailed Authentication Information:
 	Logon Process:		NtLmSsp
@@ -164,15 +164,15 @@ Subject:
 	Security ID:		S-1-5-21-3623811015-3361044348-30300820-1010
 	Account Name:		adm-tech
 	Account Domain:		SRV-ARPEGE
-	Logon ID:		0x10049
+	Logon ID:		0x10054
 
 Privileges:		SeSecurityPrivilege
+			SeTakeOwnershipPrivilege
+			SeLoadDriverPrivilege
 			SeBackupPrivilege
 			SeRestorePrivilege
-			SeTakeOwnershipPrivilege
 			SeDebugPrivilege
 			SeSystemEnvironmentPrivilege
-			SeLoadDriverPrivilege
 			SeImpersonatePrivilege
 ```
 
@@ -190,9 +190,9 @@ PS C:\Users\julien> Remove-LocalUser essai
 PS C:\Users\julien> Get-WinEvent -FilterHashtable @{LogName='Security';Id=4720,4732,4726} -MaxEvents 3 | Format-Table TimeCreated,Id,Message
 TimeCreated             Id Message
 -----------             -- -------
-1/11/2027 12:01:46 PM 4726 A user account was deleted.
-1/11/2027 12:01:46 PM 4732 A member was added to a security-enabled local group.
-1/11/2027 12:01:46 PM 4720 A user account was created.
+1/11/2027 12:01:14 PM 4726 A user account was deleted.
+1/11/2027 12:01:14 PM 4732 A member was added to a security-enabled local group.
+1/11/2027 12:01:14 PM 4720 A user account was created.
 ```
 
 Tout y est, dans l'ordre : créé (**4720**), ajouté à des groupes (**4732**), supprimé (**4726**). Remarquez qu'effacer le compte n'efface pas son histoire.
@@ -207,10 +207,10 @@ Subject:
 	Security ID:		S-1-5-21-3623811015-3361044348-30300820-500
 	Account Name:		Administrator
 	Account Domain:		SRV-ARPEGE
-	Logon ID:		0x1004b
+	Logon ID:		0x10056
 
 Member:
-	Security ID:		S-1-5-21-3623811015-3361044348-30300820-1013
+	Security ID:		S-1-5-21-3623811015-3361044348-30300820-1016
 	Account Name:		-
 
 Group:
@@ -251,7 +251,7 @@ Subject:
 	Logon ID:		0x3E7
 
 Account That Was Locked Out:
-	Security ID:		S-1-5-21-3623811015-3361044348-30300820-1012
+	Security ID:		S-1-5-21-3623811015-3361044348-30300820-1015
 	Account Name:		sophie
 
 Additional Information:
@@ -261,7 +261,7 @@ The command completed successfully.
 PS C:\Users\julien> Get-WinEvent -FilterHashtable @{LogName='Security';Id=4767} -MaxEvents 1 | Format-Table TimeCreated,Id,Message
 TimeCreated             Id Message
 -----------             -- -------
-1/11/2027 12:01:46 PM 4767 A user account was unlocked.
+1/11/2027 12:01:15 PM 4767 A user account was unlocked.
 ```
 
 Le **4740** contient le champ le plus utile de tout ce chapitre, *Caller Computer Name* : la machine **d'où viennent** les essais. Neuf fois sur dix, c'est un téléphone ou un lecteur réseau resté sur l'ancien mot de passe. La dixième fois, vous savez où aller.
@@ -379,9 +379,9 @@ Le serveur a-t-il vu quelque chose ?
 ```powershell
 PS C:\Users\julien> $sens = @{'0x1'='lit'; '0x6'='ecrit'; '0x10000'='efface'}
 PS C:\Users\julien> Get-WinEvent -FilterHashtable @{LogName='Security';Id=4663} -MaxEvents 3 | Sort-Object RecordId | ForEach-Object { "$($_.TimeCreated) $($_.Properties[1].Value) $($sens[$_.Properties[9].Value]) $($_.Properties[6].Value)" }
-01/11/2027 12:01:46 marie lit C:\Compta\clients.csv
-01/11/2027 12:01:46 marie ecrit C:\Compta\devis.csv
-01/11/2027 12:01:46 sophie efface C:\Compta\devis.csv
+01/11/2027 12:01:15 marie lit C:\Compta\clients.csv
+01/11/2027 12:01:15 marie ecrit C:\Compta\devis.csv
+01/11/2027 12:01:15 sophie efface C:\Compta\devis.csv
 ```
 
 Voilà la réponse que le patron attendait : une heure, un nom, un verbe, un fichier. Le petit dictionnaire `$sens` traduit le **masque d'accès**, un code qui résume ce qui a été fait. Trois valeurs suffisent au quotidien :
@@ -399,10 +399,10 @@ PS C:\Users\julien> (Get-WinEvent -FilterHashtable @{LogName='Security';Id=4663}
 An attempt was made to access an object.
 
 Subject:
-	Security ID:		S-1-5-21-3623811015-3361044348-30300820-1012
+	Security ID:		S-1-5-21-3623811015-3361044348-30300820-1015
 	Account Name:		sophie
 	Account Domain:		SRV-ARPEGE
-	Logon ID:		0x1004d
+	Logon ID:		0x10058
 
 Object:
 	Object Server:		Security
@@ -437,12 +437,12 @@ Toute surveillance se paie en lignes. Comptons-les :
 PS C:\Users\julien> Get-WinEvent -FilterHashtable @{LogName='Security'} | Group-Object Id | Sort-Object Count -Descending | Select-Object -First 6 | Format-Table Count,Name
 Count Name
 ----- ----
-   63 4624
-   57 4634
-   31 4625
-   27 4672
-    9 4799
-    8 4720
+   73 4624
+   67 4634
+   40 4625
+   25 4672
+   15 4732
+   10 4798
 ```
 
 Refaites ce compte après une journée normale. Si un numéro écrase tous les autres, posez-vous une seule question : *l'ai-je déjà lu ?* Si la réponse est non, restreignez la règle, ou éteignez la sous-catégorie.
@@ -469,18 +469,102 @@ Il reste un trou, et il est de taille. Si vous étiez l'intrus, que feriez-vous 
 PS C:\Users\julien> wevtutil cl Security
 PS C:\Users\julien> Get-WinEvent -LogName Security | Format-List Id,RecordId,Message
 Id       : 1102
-RecordId : 1253
+RecordId : 1301
 Message  : The audit log was cleared.
 Subject:
 	Security ID:	S-1-5-21-3623811015-3361044348-30300820-500
 	Account Name:	Administrator
 	Domain Name:	SRV-ARPEGE
-	Logon ID:	0x1004b
+	Logon ID:	0x10056
 ```
 
 Une commande, et des semaines d'histoire ont disparu : les connexions, les comptes, le devis effacé par Sophie. Windows proteste à sa façon, en écrivant un **1102** en tête du journal vide, avec le nom du coupable. Vous savez **qu'on** a effacé, et avec quel compte. Mais vous ne saurez jamais **quoi**.
 
 C'est une alarme, pas une preuve. Le défaut n° 9 est fermé, et le n° 10 vient de vous montrer pourquoi il figurait dans la liste. Au prochain chapitre, les journaux déménagent.
+
+### À vous de jouer
+
+**1. Le cahier muet.** Un collègue a trouvé que le serveur « écrivait beaucoup », et il a fait un peu de silence. Quelqu'un lit ensuite le fichier des clients :
+
+```powershell
+PS C:\Users\julien> auditpol /set /subcategory:"File System" /success:disable /failure:disable
+The command was successfully executed.
+PS C:\Users\julien> Get-Content C:\Compta\clients.csv | Select-Object -First 1
+id;client;solde
+```
+
+Oubliez que vous venez de lire la commande. Vous savez seulement que `C:\Administration\audit.csv` contient la bonne recette. Trouvez ce qui a changé, qui l'a changé, et remettez tout en place d'un seul geste.
+
+**2. Deux lectures, deux traces.** Sophie copie `clients.csv` depuis le réseau. Au même moment, vous l'ouvrez dans la console du serveur. Deux événements 4663 s'écrivent. Quel champ sera différent, en dehors du nom de compte ? Répondez avant de regarder.
+
+### Correction
+
+**1. Le cahier muet.** On photographie la stratégie du moment, et on la compare à la bonne :
+
+```powershell
+PS C:\Users\julien> auditpol /backup /file:C:\audit-actuel.csv
+The command was successfully executed.
+PS C:\Users\julien> Compare-Object (Get-Content C:\Administration\audit.csv) (Get-Content C:\audit-actuel.csv) | Format-List SideIndicator,InputObject
+SideIndicator : =>
+InputObject   : SRV-ARPEGE,System,File System,{0CCE921D-69AE-11D9-BED3-505054503030},No Auditing,,0
+
+SideIndicator : <=
+InputObject   : SRV-ARPEGE,System,File System,{0CCE921D-69AE-11D9-BED3-505054503030},Success and Failure,,3
+PS C:\Users\julien> (Get-WinEvent -FilterHashtable @{LogName='Security';Id=4719} -MaxEvents 1).Message
+System audit policy was changed.
+
+Subject:
+	Security ID:		S-1-5-21-3623811015-3361044348-30300820-500
+	Account Name:		Administrator
+	Account Domain:		SRV-ARPEGE
+	Logon ID:		0x10056
+
+Audit Policy Change:
+	Category:		Object Access
+	Subcategory:		File System
+	Subcategory GUID:	{0CCE921D-69AE-11D9-BED3-505054503030}
+	Changes:		Success Removed, Failure Removed
+```
+
+La flèche `<=` montre la ligne de notre recette, `=>` celle du serveur : `File System` est passé à `No Auditing`. Et l'événement **4719**, « la stratégie d'audit a été modifiée », donne le nom du coupable. Windows écrit celui-ci même quand on lui demande de se taire : faire taire un témoin, c'est déjà un témoignage.
+
+Pas besoin de retrouver la bonne ligne `auditpol /set` :
+
+```powershell
+PS C:\Users\julien> auditpol /restore /file:C:\Administration\audit.csv
+The command was successfully executed.
+PS C:\Users\julien> Remove-Item C:\audit-actuel.csv
+PS C:\Users\julien> auditpol /get /subcategory:"File System"
+System audit policy
+Category/Subcategory                      Setting
+Object Access
+  File System                             Success and Failure
+```
+
+L'erreur classique est de tout réactiver « pour être sûr ». Vous auriez réparé le silence en inventant le vacarme. Notez aussi ce qui est perdu pour de bon : la lecture du fichier, tout à l'heure, n'a laissé aucune trace. On répare l'avenir, jamais le passé.
+
+**2. Deux lectures, deux traces.** Sophie se sert par le réseau :
+
+```console
+root@srv-sauvegarde:~# smbclient //192.168.20.10/Compta -U 'sophie%Un-bureau-pres-de-la-fenetre!' -c 'get clients.csv'
+getting file \clients.csv of size 94 as clients.csv (940000.0 KiloBytes/sec) (average inf KiloBytes/sec)
+```
+
+Puis c'est notre tour, et nous comparons :
+
+```powershell
+PS C:\Users\julien> Get-Content C:\Compta\clients.csv | Out-Null
+PS C:\Users\julien> Get-WinEvent -FilterHashtable @{LogName='Security';Id=4663} -MaxEvents 2 | Format-List @{n='Compte';e={$_.Properties[1].Value}},@{n='Processus';e={$_.Properties[10].Value}},@{n='Programme';e={$_.Properties[11].Value}}
+Compte    : Administrator
+Processus : 0x148c
+Programme : C:\Program Files\PowerShell\7\pwsh.exe
+
+Compte    : sophie
+Processus : 0x4
+Programme :
+```
+
+Pour Sophie, processus `0x4` et pas de programme : c'est Windows qui a ouvert le fichier à sa place, à travers le partage. Pour nous, `pwsh.exe`, avec son numéro. Vous savez donc, sans interroger personne, si le coupable était devant le serveur ou de l'autre côté du câble.
 
 ::: summary
 - Windows n'écrit que ce qu'on lui demande : `auditpol /get` montre la **stratégie d'audit**, `auditpol /set` la change.

@@ -306,8 +306,8 @@ export class KerberosClient {
 
 /** Dial TCP/88 on `targetIp` and wrap the socket in a `KerberosClient`. */
 export function dialKdc(tcpStack: TcpStack, targetIp: string, port = 88): KerberosConnectResult {
-  const socket = tcpStack.connect(targetIp, port);
-  if (!socket || socket.state !== 'established') {
+  const socket = tcpStack.connectNow(targetIp, port);
+  if (!socket) {
     return { ok: false, error: "A local error occurred (Can't contact KDC)" };
   }
   return { ok: true, client: new KerberosClient(socket, () => tcpStack.nowMs()) };

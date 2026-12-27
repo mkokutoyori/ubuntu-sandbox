@@ -21,6 +21,7 @@ export interface KerberosLdapBindResult {
 export function bindLdapWithKerberos(opts: {
   tcpStack: TcpStack;
   dcAddress: string;
+  ldapPort?: number;
   domainName: string;
   user: string;
   password?: string;
@@ -50,7 +51,7 @@ export function bindLdapWithKerberos(opts: {
     clock: { nowMicroseconds: () => Math.floor(opts.tcpStack.nowMs() * 1000) },
   });
 
-  const conn = dialLdap(opts.tcpStack, opts.dcAddress);
+  const conn = dialLdap(opts.tcpStack, opts.dcAddress, opts.ldapPort);
   if (!conn.ok || !conn.client) return { failure: 'no-network-path' };
   const ldap = conn.client;
 

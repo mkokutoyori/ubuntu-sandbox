@@ -50,7 +50,7 @@ export function permits(fs: WindowsFileSystem, path: string, who: FsPrincipal, r
 
 function nearestExisting(fs: WindowsFileSystem, path: string): string {
   let current = path;
-  while (current.length > 3 && !fs.exists(current)) current = parentOf(current);
+  while (current.length > 3 && !fs.exists(current) && parentOf(current) !== current) current = parentOf(current);
   return current;
 }
 
@@ -91,7 +91,10 @@ const CREATED_PATH: Readonly<Record<string, number>> = { createFile: 0, appendFi
 
 function firstMissing(fs: WindowsFileSystem, path: string): string | null {
   let missing: string | null = null;
-  for (let current = path; current.length > 3 && !fs.exists(current); current = parentOf(current)) missing = current;
+  for (let current = path; current.length > 3 && !fs.exists(current); current = parentOf(current)) {
+    missing = current;
+    if (parentOf(current) === current) break;
+  }
   return missing;
 }
 
@@ -110,8 +113,9 @@ export function guardedFileSystem(fs: WindowsFileSystem, who: FsPrincipal, actor
       const guard = typeof property === 'string' ? GUARDS[property] : undefined;
       const createdAt = typeof property === 'string' && who.owner !== undefined ? CREATED_PATH[property] : undefined;
       return (...args: unknown[]) => {
-        const refusal = guard?.(target, who, args) ?? null;
-        const run = (): unknown => (original as (...a: unknown[]) => unknown).apply(target, args);
+        const call = (): unknown => (original as (...a: unknown[]) => unknown).apply(target, args);
+        const refusal = (who.backupIntent === true ? null : guard?.(target, who, args)) ?? null;
+        const run = (): unknown => (who.backupIntent === true ? target.openingForBackup(call) : call());
         const perform = (): unknown => {
           const keepsOwner = (args[2] as { security?: boolean } | undefined)?.security === true;
           const created = createdAt === undefined || keepsOwner ? null : args[createdAt] as string;

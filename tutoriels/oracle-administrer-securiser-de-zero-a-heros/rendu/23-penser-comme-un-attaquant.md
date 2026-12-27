@@ -28,7 +28,7 @@ PORT     STATE  SERVICE
 80/tcp   closed http
 1521/tcp open   oracle-tns
 
-Nmap done: 1 IP address (1 host up) scanned in 0.05 seconds
+Nmap done: 1 IP address (1 host up) scanned in 0.00 seconds
 ```
 
 L'outil `nmap` frappe à des portes et note celles qui s'ouvrent. Le port 1521 est ouvert, et il vous dit même son métier : `oracle-tns`. Notre visiteur sait maintenant qu'une base Oracle l'attend.

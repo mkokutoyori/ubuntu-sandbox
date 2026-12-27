@@ -105,18 +105,18 @@ Cached Tickets: (2)
         Server: krbtgt/ARPEGE.LAN @ ARPEGE.LAN
         KerbTicket Encryption Type: AES-256-CTS-HMAC-SHA1-96
         Ticket Flags 0x40e00000 -> forwardable renewable initial pre_authent
-        Start Time: Tue, 12 Jan 2027 07:19:59 GMT
-        End Time:   Tue, 12 Jan 2027 17:19:59 GMT
-        Renew Time: Tue, 19 Jan 2027 07:19:59 GMT
+        Start Time: Tue, 12 Jan 2027 07:36:24 GMT
+        End Time:   Tue, 12 Jan 2027 17:36:24 GMT
+        Renew Time: Tue, 19 Jan 2027 07:36:24 GMT
         Session Key Type: AES-256-CTS-HMAC-SHA1-96
 
 #1>     Client: marie @ ARPEGE.LAN
         Server: cifs/SRV-ARPEGE @ ARPEGE.LAN
         KerbTicket Encryption Type: AES-256-CTS-HMAC-SHA1-96
         Ticket Flags 0x40a00000 -> forwardable renewable pre_authent
-        Start Time: Tue, 12 Jan 2027 07:19:59 GMT
-        End Time:   Tue, 12 Jan 2027 17:19:59 GMT
-        Renew Time: Tue, 19 Jan 2027 07:19:59 GMT
+        Start Time: Tue, 12 Jan 2027 07:36:24 GMT
+        End Time:   Tue, 12 Jan 2027 17:36:24 GMT
+        Renew Time: Tue, 19 Jan 2027 07:36:24 GMT
         Session Key Type: AES-256-CTS-HMAC-SHA1-96
 PS C:\Users\marie> exit
 ```
@@ -171,13 +171,13 @@ PS C:\Users\Administrator> Disable-LocalUser marie,paul,sophie
 PS C:\Users\Administrator> Get-LocalUser | Format-Table Name,Enabled
 Name           Enabled
 ----           -------
+adm-tech          True
 Administrator     True
-Guest            False
 DefaultAccount   False
+Guest            False
+julien            True
 marie            False
 paul             False
-adm-tech          True
-julien            True
 sophie           False
 ```
 
@@ -297,6 +297,55 @@ krbtgt
 ```
 
 `Guest`, l'invité que nous n'avons jamais invité, et `krbtgt`, le compte dont le secret signe tous les bracelets. Il est toujours désactivé, c'est normal : personne ne doit ouvrir de session avec lui.
+
+### À vous de jouer
+
+**Paul remplace Marie.** Marie prend une semaine de congé, et Paul tiendra la comptabilité. Il doit pouvoir modifier `Compta` pendant ce temps, et plus du tout ensuite. Combien de commandes faut-il, sur quelle machine, et faut-il toucher aux droits du dossier ? Une fois que c'est fait, Paul dit que « ça ne marche pas », alors que sa session est ouverte depuis ce matin. Que lui répondez-vous ?
+
+### Correction
+
+**Paul remplace Marie.** Une seule commande, sur le contrôleur, et aucun droit à changer :
+
+```powershell
+PS C:\Users\Administrator> Add-ADGroupMember GG-Comptabilite paul
+PS C:\Users\Administrator> Get-ADPrincipalGroupMembership paul | Format-Table name
+name
+----
+Domain Users
+GG-Comptabilite
+```
+
+Le dossier connaît `GG-Comptabilite`. Paul vient d'y entrer, et il hérite de tout ce que le groupe peut faire. Dans une session **ouverte après** le changement :
+
+```powershell
+PS C:\Users\Administrator> runas /user:ARPEGE\paul powershell
+Enter the password for ARPEGE\paul:
+Attempting to start powershell as user "ARPEGE\paul" ...
+PowerShell 7.6.0
+PS C:\Users\paul> Get-Content \\SRV-ARPEGE\Compta\clients.csv
+id;client;solde
+1;Boulangerie Dupain;1250.40
+2;Garage Moteur;8790.00
+3;Cabinet Lumiere;430.15
+PS C:\Users\paul> exit
+```
+
+C'est la réponse à lui donner : « fermez votre session et rouvrez-la ». La liste de vos groupes est écrite dans vos tickets, au moment où l'on vous les remet. Paul se promène avec un bracelet imprimé ce matin, sur lequel la comptabilité ne figure pas. Personne ne le corrigera au stylo.
+
+L'erreur classique est de croire que la commande a échoué, puis d'ajouter `ARPEGE\paul` directement sur le dossier. Cela marche… et dans deux ans, quelqu'un se demandera pourquoi l'accueil lit les comptes.
+
+La semaine est finie, Marie est bronzée :
+
+```powershell
+PS C:\Users\Administrator> Remove-ADGroupMember GG-Comptabilite paul -Confirm:$false
+PS C:\Users\Administrator> Get-ADGroupMember GG-Comptabilite | Format-Table name
+name
+----
+marie
+sophie
+```
+
+Une ligne pour entrer, une ligne pour sortir. Retenez la même précaution dans l'autre sens : tant que Paul garde sa session, son ancien bracelet reste valable. Quand on retire un droit pour de bon, on fait aussi fermer la session.
 
 ::: summary
 - Un compte de domaine existe **une fois** et sert partout. `ARPEGE\marie` et `marie@arpege.lan` désignent la même personne.

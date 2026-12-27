@@ -70,7 +70,7 @@ describe('Install-ADDSForest — validation des noms', () => {
     const sortie = await run(`Install-ADDSForest -DomainName "x.local" -DomainNetbiosName "DIXSEPTCARACTERES" -Force ${MDP}`);
     expect('DIXSEPTCARACTERES'.length).toBeGreaterThan(15);
     expect(sortie).toContain('15 characters or less');
-    expect(await run('Get-ADDomain')).toContain('Unable to contact the server');
+    expect(await run('Get-ADDomain')).toContain('Unable to find a default server with Active Directory Web Services running');
   });
 
   it('accepte un nom NetBIOS de 15 caracteres exactement', async () => {
@@ -93,7 +93,7 @@ describe('Install-ADDSForest — -WhatIf est un essai', () => {
     const sortie = await run(`Install-ADDSForest -DomainName "y.local" -WhatIf ${MDP}`);
     expect(sortie).toContain('What if:');
     expect(sortie).toContain('Install-ADDSForest');
-    expect(await run('Get-ADDomain')).toContain('Unable to contact the server');
+    expect(await run('Get-ADDomain')).toContain('Unable to find a default server with Active Directory Web Services running');
   });
 
   it('la promotion reste possible apres l\'essai', async () => {
@@ -122,14 +122,14 @@ describe('Install-ADDSForest — niveaux fonctionnels', () => {
     const { run } = await pret('C3');
     const sortie = await run(`Install-ADDSForest -DomainName "v.local" -ForestMode Win2099 -Force ${MDP}`);
     expect(sortie).toContain('Win2012R2');
-    expect(await run('Get-ADDomain')).toContain('Unable to contact the server');
+    expect(await run('Get-ADDomain')).toContain('Unable to find a default server with Active Directory Web Services running');
   });
 
   it('refuse un domaine plus bas que sa foret', async () => {
     const { run } = await pret('C4');
     const sortie = await run(`Install-ADDSForest -DomainName "u.local" -ForestMode WinThreshold -DomainMode Win2008 -Force ${MDP}`);
     expect(sortie).toContain('cannot be lower than the forest functional level');
-    expect(await run('Get-ADDomain')).toContain('Unable to contact the server');
+    expect(await run('Get-ADDomain')).toContain('Unable to find a default server with Active Directory Web Services running');
   });
 
   it('sans niveau demande, la foret est au niveau de la plateforme', async () => {

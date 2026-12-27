@@ -159,6 +159,44 @@ Nous connaissons aujourd'hui l'état exact du serveur, et nous savons qu'il est 
 
 Cela s'appelle un **état de référence** (*baseline*). Le jour où quelque chose vous semblera louche, il suffira de comparer. Gardez ce jour en tête : il arrive au prochain chapitre.
 
+### À vous de jouer
+
+**1. La règle de trop.** Hier soir, quelqu'un a créé une règle « juste pour dépanner » :
+
+{{step:ch16-exo-depannage}}
+
+Ce matin, le pirate est tout content :
+
+{{step:ch16-exo-pirate}}
+
+Faites comme si vous ne connaissiez pas le nom de cette règle, car dans la vraie vie, vous ne le connaîtrez pas. En partant du **port**, retrouvez-la, dites ce qui cloche, et réglez le problème.
+
+**2. Le balayage qui n'en est pas un.** Dans `pfirewall.log`, vous remarquez une autre adresse que celle du pirate, et elle insiste. Est-ce un second pirate ? Résumez le journal pour les adresses du cabinet, et donnez votre diagnostic.
+
+### Correction
+
+**1. La règle de trop.** Nous connaissons le chemin inverse, du port vers la règle :
+
+{{step:ch16-exo-trouver}}
+
+Deux autorisations pour le même port. La nôtre est réservée au cabinet, l'autre a `RemoteAddress : Any` : tout Internet. Et il suffit d'**une** règle qui dit oui. Notre belle règle étroite ne protégeait plus rien, tout en ayant l'air parfaite.
+
+L'erreur classique est de lire la bonne règle, de la trouver correcte, et de chercher la panne ailleurs. On ne vérifie pas une règle, on vérifie **toutes** celles qui parlent du port. La règle de dépannage est partie, et le pirate retrouve son mur :
+
+{{step:ch16-exo-ferme}}
+
+**2. Le balayage qui n'en est pas un.** Il venait de là :
+
+{{step:ch16-exo-compta}}
+
+Et le résumé du journal :
+
+{{step:ch16-exo-journal}}
+
+`PC-COMPTA`, trois fois le **même** port, le 5986. Un pirate essaie des portes au hasard ; celui-ci revient toujours devant la même. C'est un utilisateur, ou un programme, qui croit avoir le droit d'administrer le serveur à distance. On ne bloque pas le poste : on va voir Marie, et on lui demande gentiment qui a travaillé sur son ordinateur ce matin.
+
+Et surtout, on n'ouvre pas le port pour faire cesser le bruit. Le 5986 est réservé à `PC-ADMIN`, et il l'est pour une bonne raison.
+
 ::: summary
 - **Tout interdire, puis autoriser le nécessaire** : `Set-NetFirewallProfile -DefaultInboundAction Block`, sur les **trois** profils.
 - L'ordre de décision : une règle qui bloque, puis une règle qui autorise, puis l'action par défaut. Les réponses aux conversations commencées par le serveur passent toujours.

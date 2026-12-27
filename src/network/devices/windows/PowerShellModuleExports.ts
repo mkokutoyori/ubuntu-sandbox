@@ -1226,7 +1226,7 @@ export const CANONICAL_COMMAND_NAMES: readonly string[] = [
     'Select-String', 'Send-MailMessage', 'Set-Acl', 'Set-Alias', 'Set-CimInstance', 'Set-Clipboard', 'Set-Content',
     'Set-Culture', 'Set-Date', 'Set-DnsClient', 'Set-DnsClientDohServerAddress', 'Set-DnsClientGlobalSetting',
     'Set-DnsClientNrptGlobal', 'Set-DnsClientNrptRule', 'Set-DnsClientServerAddress', 'Set-ExecutionPolicy',
-    'Set-Item', 'Set-ItemProperty', 'Set-LocalUser', 'Set-Location', 'Set-NetAdapter', 'Set-NetConnectionProfile',
+    'Set-Item', 'Set-ItemProperty', 'Set-LocalGroup', 'Set-LocalUser', 'Set-Location', 'Set-NetAdapter', 'Set-NetConnectionProfile',
     'Set-NetFirewallAddressFilter', 'Set-NetFirewallPortFilter', 'Set-NetFirewallProfile', 'Set-NetFirewallRule', 'Set-NetIPAddress', 'Set-NetLbfoTeam', 'Set-NetLbfoTeamMember',
     'Set-NetLbfoTeamNic', 'Set-NetNeighbor', 'Set-NetRoute', 'Set-PSDebug', 'Set-PSSessionConfiguration',
     'Set-ScheduledTask', 'Set-Service', 'Set-StrictMode', 'Set-TimeZone', 'Set-Variable', 'Set-VpnConnection',

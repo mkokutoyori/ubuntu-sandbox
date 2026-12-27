@@ -1386,6 +1386,13 @@ export class TcpStack {
     return false;
   }
 
+  connectNow(remoteIp: string, remotePort: number, opts: TcpConnectOptions = {}): TcpSocket | null {
+    const socket = this.connect(remoteIp, remotePort, opts);
+    if (socket === null || socket.state === 'established') return socket;
+    socket.close();
+    return null;
+  }
+
   connect(rawRemoteIp: string, remotePort: number, opts: TcpConnectOptions = {}): TcpSocket | null {
     if (!this.enabled) return null;
     const wantedIp = canonicalIpText(rawRemoteIp);

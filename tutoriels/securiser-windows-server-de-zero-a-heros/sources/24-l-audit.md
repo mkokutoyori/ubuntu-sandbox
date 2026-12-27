@@ -195,6 +195,40 @@ Une commande, et des semaines d'histoire ont disparu : les connexions, les compt
 
 C'est une alarme, pas une preuve. Le défaut n° 9 est fermé, et le n° 10 vient de vous montrer pourquoi il figurait dans la liste. Au prochain chapitre, les journaux déménagent.
 
+### À vous de jouer
+
+**1. Le cahier muet.** Un collègue a trouvé que le serveur « écrivait beaucoup », et il a fait un peu de silence. Quelqu'un lit ensuite le fichier des clients :
+
+{{step:ch24-exo-muet}}
+
+Oubliez que vous venez de lire la commande. Vous savez seulement que `C:\Administration\audit.csv` contient la bonne recette. Trouvez ce qui a changé, qui l'a changé, et remettez tout en place d'un seul geste.
+
+**2. Deux lectures, deux traces.** Sophie copie `clients.csv` depuis le réseau. Au même moment, vous l'ouvrez dans la console du serveur. Deux événements 4663 s'écrivent. Quel champ sera différent, en dehors du nom de compte ? Répondez avant de regarder.
+
+### Correction
+
+**1. Le cahier muet.** On photographie la stratégie du moment, et on la compare à la bonne :
+
+{{step:ch24-exo-comparer}}
+
+La flèche `<=` montre la ligne de notre recette, `=>` celle du serveur : `File System` est passé à `No Auditing`. Et l'événement **4719**, « la stratégie d'audit a été modifiée », donne le nom du coupable. Windows écrit celui-ci même quand on lui demande de se taire : faire taire un témoin, c'est déjà un témoignage.
+
+Pas besoin de retrouver la bonne ligne `auditpol /set` :
+
+{{step:ch24-exo-restaurer}}
+
+L'erreur classique est de tout réactiver « pour être sûr ». Vous auriez réparé le silence en inventant le vacarme. Notez aussi ce qui est perdu pour de bon : la lecture du fichier, tout à l'heure, n'a laissé aucune trace. On répare l'avenir, jamais le passé.
+
+**2. Deux lectures, deux traces.** Sophie se sert par le réseau :
+
+{{step:ch24-exo-sophie}}
+
+Puis c'est notre tour, et nous comparons :
+
+{{step:ch24-exo-qui}}
+
+Pour Sophie, processus `0x4` et pas de programme : c'est Windows qui a ouvert le fichier à sa place, à travers le partage. Pour nous, `pwsh.exe`, avec son numéro. Vous savez donc, sans interroger personne, si le coupable était devant le serveur ou de l'autre côté du câble.
+
 ::: summary
 - Windows n'écrit que ce qu'on lui demande : `auditpol /get` montre la **stratégie d'audit**, `auditpol /set` la change.
 - D'origine : les comptes (**4720**, **4732**, **4726**, **4740**) et les sessions (**4624**, **4625**, **4634**, **4672**). À ajouter : programmes (**4688**), services (**4697**), tâches (**4698**), fichiers (**4663**).

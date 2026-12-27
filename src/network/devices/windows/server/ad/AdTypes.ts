@@ -213,6 +213,7 @@ export interface AdComputer {
   sam?: string;
   sid?: string;
   guid?: string;
+  creatorSid?: string;
   lastLogonDate?: Date | null;
 }
 

@@ -94,16 +94,17 @@ PS C:\Users\adm-tech> New-LocalUser -Name sophie -FullName "Sophie Roux" -Descri
 New-LocalUser: Unable to update the password. The value provided for the new password does not meet the length, complexity, or history requirements of the domain.
 ```
 
-Refusé : dix caractères, c'est moins que les douze exigés depuis le chapitre 6. La politique fait son travail sans que vous ayez à surveiller qui choisit quoi. Avec une vraie phrase de passe, tout s'enchaîne :
+Refusé : dix caractères, c'est moins que les douze exigés depuis le chapitre 6. La politique fait son travail sans que vous ayez à surveiller qui choisit quoi. Avec une vraie phrase de passe, tout s'enchaîne : le compte, puis ses deux groupes, `Users` comme tout le monde et `Comptables` pour son métier :
 
 ```powershell
 PS C:\Users\adm-tech> New-LocalUser -Name sophie -FullName "Sophie Roux" -Description "Comptable" -Password (ConvertTo-SecureString "Un-bureau-pres-de-la-fenetre!" -AsPlainText -Force) | Out-Null
+PS C:\Users\adm-tech> Add-LocalGroupMember -Group Users -Member sophie
 PS C:\Users\adm-tech> Add-LocalGroupMember -Group Comptables -Member sophie
 PS C:\Users\adm-tech> Get-LocalUser -Name paul,sophie | Format-Table Name,Enabled,SID
 Name   Enabled SID
 ----   ------- ---
 paul     False S-1-5-21-3623811015-3361044348-30300820-1007
-sophie    True S-1-5-21-3623811015-3361044348-30300820-1012
+sophie    True S-1-5-21-3623811015-3361044348-30300820-1015
 PS C:\Users\adm-tech> net user sophie | Select-String "Local Group"
 Local Group Memberships      *Users                *Comptables
 ```
@@ -204,10 +205,10 @@ Rejouons les constats du chapitre 4 :
 PS C:\Users\adm-tech> Get-LocalUser | Where-Object Enabled | Format-Table Name
 Name
 ----
-Administrator
-marie
 adm-tech
+Administrator
 julien
+marie
 sophie
 PS C:\Users\adm-tech> Get-LocalGroupMember Administrators | Format-Table Name
 Name

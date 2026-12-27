@@ -55,6 +55,9 @@ export const SECURITY_EVENT = {
   ACCOUNT_CHANGED: 4738,
   ACCOUNT_RENAMED: 4781,
   ACCOUNT_LOCKED_OUT: 4740,
+  COMPUTER_CREATED: 4741,
+  COMPUTER_CHANGED: 4742,
+  COMPUTER_DELETED: 4743,
   ACCOUNT_UNLOCKED: 4767,
   GROUP_MEMBER_ADDED: 4732,
   GROUP_MEMBER_REMOVED: 4733,
@@ -125,38 +128,16 @@ export interface ProcessAuditDetails {
    * intégrité haute) ; `'default'` → session déjà ouverte directement en
    * administrateur, sans runas (%%1936) ; `'limited'` → membre du groupe
    * Administrators qui exécute SANS élever (%%1938, jeton filtré — le
-   * cas UAC le plus fréquent, absent jusqu'ici). Absent (la majorité des
-   * spawns) → repli sur `isElevatedAccount()`, comportement historique
-   * inchangé.
+   * cas UAC le plus fréquent, absent jusqu'ici).
    */
   elevation?: 'full' | 'default' | 'limited';
 }
 
-/** Les comptes dont le jeton est élevé — administrateurs et SYSTEM. */
-function isElevatedAccount(account?: string): boolean {
-  if (!account) return false;
-  const leaf = account.slice(account.indexOf('\\') + 1).toLowerCase();
-  return leaf === 'administrator' || leaf === 'system' || leaf.endsWith('admin');
-}
-
-/**
- * TokenElevationType/MandatoryLabel pour un 4688 (PRD-Winlogon.md §2.1
- * P5). `details.elevation`, quand fourni, porte la vérité — les trois
- * vraies valeurs Windows. Absent (aucun appelant ne connaît encore le
- * contexte réel), on retombe sur `isElevatedAccount()` : c'est le
- * comportement historique, préservé bit pour bit pour ne rien casser.
- */
 function resolveElevation(details: ProcessAuditDetails): { tokenElevationType: string; mandatoryLabel: string } {
   switch (details.elevation) {
-    case 'full':    return { tokenElevationType: '%%1937', mandatoryLabel: 'S-1-16-12288' };
+    case 'full': return { tokenElevationType: '%%1937', mandatoryLabel: 'S-1-16-12288' };
     case 'limited': return { tokenElevationType: '%%1938', mandatoryLabel: 'S-1-16-8192' };
-    case 'default': return { tokenElevationType: '%%1936', mandatoryLabel: 'S-1-16-8192' };
-    default: {
-      const elevated = isElevatedAccount(details.owner);
-      return elevated
-        ? { tokenElevationType: '%%1937', mandatoryLabel: 'S-1-16-12288' }
-        : { tokenElevationType: '%%1936', mandatoryLabel: 'S-1-16-8192' };
-    }
+    default: return { tokenElevationType: '%%1936', mandatoryLabel: 'S-1-16-8192' };
   }
 }
 
@@ -195,6 +176,11 @@ export interface FileAccess {
   readonly process: AuditedProcess;
 }
 
+const UNCHANGED_COMPUTER: Readonly<Record<string, string>> = Object.fromEntries([
+  'PrivilegeList', 'SamAccountName', 'DisplayName', 'UserPrincipalName', 'HomeDirectory', 'HomePath', 'ScriptPath', 'ProfilePath',
+  'UserWorkstations', 'PasswordLastSet', 'AccountExpires', 'PrimaryGroupId', 'AllowedToDelegateTo', 'OldUacValue', 'NewUacValue',
+  'UserAccountControl', 'UserParameters', 'SidHistory', 'LogonHours', 'DnsHostName', 'ServicePrincipalNames',
+].map((name) => [name, '-']));
 const NO_TRANSACTION = '{00000000-0000-0000-0000-000000000000}';
 const NULL_SUBJECT = { TargetUserSid: 'S-1-0-0', TargetUserName: '-', TargetDomainName: '-', TargetLogonId: '0x0' } as const;
 const NULL_CALLER: Record<string, string> = { SubjectUserSid: 'S-1-0-0', SubjectUserName: '-', SubjectDomainName: '-', SubjectLogonId: '0x0' };
@@ -270,6 +256,21 @@ export class WindowsSecurityAudit {
     this.accountEvent(SECURITY_EVENT.ACCOUNT_CHANGED, name, subjectUserName, { PrivilegeList: '-', ...changed });
   }
 
+  computerCreated(name: string, subjectUserName: string, attributes: Record<string, string>): void {
+    this.accountEvent(SECURITY_EVENT.COMPUTER_CREATED, name, subjectUserName, {
+      ...UNCHANGED_COMPUTER, PasswordLastSet: '%%1794', AccountExpires: '%%1794', PrimaryGroupId: '515',
+      OldUacValue: '0x0', NewUacValue: '0x80', UserAccountControl: '%%2087', LogonHours: '%%1793', ...attributes,
+    });
+  }
+
+  computerChanged(name: string, subjectUserName: string, attributes: Record<string, string>): void {
+    this.accountEvent(SECURITY_EVENT.COMPUTER_CHANGED, name, subjectUserName, { ComputerAccountChange: '-', ...UNCHANGED_COMPUTER, ...attributes });
+  }
+
+  computerDeleted(name: string, subjectUserName: string): void {
+    this.accountEvent(SECURITY_EVENT.COMPUTER_DELETED, name, subjectUserName, { PrivilegeList: '-' });
+  }
+
   accountRenamed(oldName: string, newName: string, subjectUserName = 'Administrator'): void {
     const { TargetDomainName, TargetSid } = this.targetFields(newName);
     this.record(SECURITY_EVENT.ACCOUNT_RENAMED, 'SuccessAudit', {
@@ -316,27 +317,25 @@ export class WindowsSecurityAudit {
     const eventId = scope === 'Global' ? SECURITY_EVENT.GROUP_MEMBER_ADDED_GLOBAL
       : scope === 'Universal' ? SECURITY_EVENT.GROUP_MEMBER_ADDED_UNIVERSAL
       : SECURITY_EVENT.GROUP_MEMBER_ADDED;
-    this.membershipEvent(eventId, group, member, scope, subjectUserName, 'added');
+    this.membershipEvent(eventId, group, member, scope, subjectUserName);
   }
 
   groupMemberRemoved(group: string, member: string, scope: 'Local' | 'Global' | 'Universal' = 'Local', subjectUserName = 'Administrator'): void {
     const eventId = scope === 'Global' ? SECURITY_EVENT.GROUP_MEMBER_REMOVED_GLOBAL
       : scope === 'Universal' ? SECURITY_EVENT.GROUP_MEMBER_REMOVED_UNIVERSAL
       : SECURITY_EVENT.GROUP_MEMBER_REMOVED;
-    this.membershipEvent(eventId, group, member, scope, subjectUserName, 'removed');
+    this.membershipEvent(eventId, group, member, scope, subjectUserName);
   }
 
   private membershipEvent(
     eventId: number, group: string, member: string, scope: 'Local' | 'Global' | 'Universal',
-    actor: string, direction: 'added' | 'removed',
+    actor: string,
   ): void {
     const fields = {
       ...this.groupFields(group), ...this.subjectFields(actor),
-      MemberName: scope === 'Local' ? '-' : member, MemberSid: this.identity.sidOf(member), PrivilegeList: '-',
+      MemberName: scope === 'Local' ? '-' : this.identity.distinguishedNameOf(member), MemberSid: this.identity.sidOf(member), PrivilegeList: '-',
     };
-    const message = scope === 'Local' ? null
-      : `A member was ${direction} ${direction === 'added' ? 'to' : 'from'} a security-enabled ${scope.toLowerCase()} group.\n\nMember:\t${member}\nGroup:\t${group}`;
-    this.record(eventId, 'SuccessAudit', fields, message);
+    this.record(eventId, 'SuccessAudit', fields);
   }
 
   private callerFields(details: LogonDetails): Record<string, string> {
@@ -353,7 +352,7 @@ export class WindowsSecurityAudit {
    * voit des connexions et des déconnexions sans pouvoir dire lesquelles
    * vont ensemble, donc sans pouvoir mesurer la durée d'une session.
    */
-  logonSuccess(name: string, logonType = 2, logonId?: string, details: LogonDetails = {}): void {
+  logonSuccess(name: string, logonType = 2, logonId?: string, details: LogonDetails = {}, elevated = false): void {
     const id = logonId ?? nextLogonId();
     this.identity.openSession(name, id);
     const target = this.targetFields(name);
@@ -371,7 +370,7 @@ export class WindowsSecurityAudit {
       IpAddress: details.ipAddress ?? '-', IpPort: details.ipPort ?? '-',
       ImpersonationLevel: '%%1833', RestrictedAdminMode: '-',
       TargetOutboundUserName: '-', TargetOutboundDomainName: '-', VirtualAccount: '%%1843',
-      TargetLinkedLogonId: '0x0', ElevatedToken: details.elevated ? '%%1842' : '%%1843',
+      TargetLinkedLogonId: '0x0', ElevatedToken: elevated ? '%%1842' : '%%1843',
     });
   }
 

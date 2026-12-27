@@ -230,8 +230,8 @@ export function pullReplication(
   /** PRD-Repadmin.md P8: `DISABLE_INBOUND_REPL` posed locally — the dial and exchange still happen (a real network round trip), but the received changes are discarded rather than applied. */
   opts: { inboundReplDisabled?: boolean } = {},
 ): ReplicationPullResult {
-  const socket = tcpStack.connect(partnerIp, AD_REPLICATION_PORT);
-  if (!socket || socket.state !== 'established') {
+  const socket = tcpStack.connectNow(partnerIp, AD_REPLICATION_PORT);
+  if (!socket) {
     return { ok: false, error: "A local error occurred (Can't contact the replication partner)", applied: 0 };
   }
 
@@ -270,8 +270,8 @@ export interface RemoteReplicationStatus {
 export function queryRemoteReplicationStatus(
   tcpStack: TcpStack, targetIp: string, objectDn?: string,
 ): RemoteReplicationStatus | null {
-  const socket = tcpStack.connect(targetIp, AD_REPLICATION_PORT);
-  if (!socket || socket.state !== 'established') return null;
+  const socket = tcpStack.connectNow(targetIp, AD_REPLICATION_PORT);
+  if (!socket) return null;
 
   let response: ReplicationStatusResponse | null = null;
   const unsubscribe = socket.onData((data) => {
@@ -292,8 +292,8 @@ export function queryRemoteReplicationStatus(
  * remote DC — dial its TCP/135 and set the option directly there.
  */
 export function setRemoteOption(tcpStack: TcpStack, targetIp: string, option: string, enabled: boolean): boolean {
-  const socket = tcpStack.connect(targetIp, AD_REPLICATION_PORT);
-  if (!socket || socket.state !== 'established') return false;
+  const socket = tcpStack.connectNow(targetIp, AD_REPLICATION_PORT);
+  if (!socket) return false;
   let ack: ReplicationSetOptionAck | null = null;
   const unsubscribe = socket.onData((data) => {
     if (!(data instanceof Uint8Array)) return;
@@ -311,8 +311,8 @@ export function setRemoteOption(tcpStack: TcpStack, targetIp: string, option: st
  * when `<DestDC>` isn't the DC running the command.
  */
 export function triggerRemotePull(tcpStack: TcpStack, destIp: string, sourceIp: string): { ok: boolean; applied: number; error?: string } {
-  const socket = tcpStack.connect(destIp, AD_REPLICATION_PORT);
-  if (!socket || socket.state !== 'established') {
+  const socket = tcpStack.connectNow(destIp, AD_REPLICATION_PORT);
+  if (!socket) {
     return { ok: false, error: "A local error occurred (Can't contact the replication partner)", applied: 0 };
   }
   let ack: ReplicationTriggerPullAck | null = null;
@@ -335,8 +335,8 @@ export function triggerRemotePull(tcpStack: TcpStack, destIp: string, sourceIp: 
  * actually performs that pull.
  */
 export function notifySyncNow(tcpStack: TcpStack, partnerIp: string): { ok: boolean; error?: string } {
-  const socket = tcpStack.connect(partnerIp, AD_REPLICATION_PORT);
-  if (!socket || socket.state !== 'established') {
+  const socket = tcpStack.connectNow(partnerIp, AD_REPLICATION_PORT);
+  if (!socket) {
     return { ok: false, error: "A local error occurred (Can't contact the replication partner)" };
   }
   let ack: ReplicationSyncNotifyAck | null = null;

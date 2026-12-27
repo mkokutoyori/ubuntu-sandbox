@@ -6,13 +6,19 @@ export class NetworkDrive implements RemoteVolume {
   constructor(
     private readonly entry: NetUseEntry,
     private readonly revive: (entry: NetUseEntry) => SmbConnection | string,
+    private readonly backupIntent = false,
   ) {}
+
+  openedForBackup(): NetworkDrive {
+    return new NetworkDrive(this.entry, this.revive, true);
+  }
 
   get remote(): string {
     return this.entry.remote;
   }
 
-  private through<T extends { ok: boolean }>(operate: (connection: SmbConnection) => T): T | { ok: boolean; error: string } {
+  private through<T extends { ok: boolean }>(perform: (connection: SmbConnection) => T): T | { ok: boolean; error: string } {
+    const operate = (connection: SmbConnection): T => (this.backupIntent ? connection.withBackupIntent(() => perform(connection)) : perform(connection));
     const held = this.entry.connection;
     const connection = held !== undefined && held.isConnected() ? held : this.revive(this.entry);
     if (typeof connection === 'string') return { ok: false, error: connection };

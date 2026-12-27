@@ -187,6 +187,24 @@ Souvenez-vous du chapitre 17 : la porte dérobée n'utilisait que des outils de 
 
 Il reste une barrière parmi d'autres. Celles des chapitres précédents gardent leur rôle : comme Sophie n'est pas administratrice, un programme malveillant qui passe entre les mailles n'aura que les droits de Sophie.
 
+### À vous de jouer
+
+**L'exclusion étroite.** L'éditeur du logiciel de comptabilité rappelle. Son `calcul.exe` est, dit-il, « injustement soupçonné ». Cette fois, vous n'excluez pas le dossier, mais **ce fichier-là**. Un virus déposé juste à côté, dans le même dossier, passera-t-il ? Faites votre pronostic, demandez son avis à `MpCmdRun`, puis essayez avec notre faux virus. N'oubliez pas de retirer l'exclusion.
+
+### Correction
+
+**L'exclusion étroite.** Demandons d'abord à Defender ce qu'il a compris :
+
+{{step:ch19-exo-exclusion}}
+
+L'exclusion vaut pour `calcul.exe` et pour lui seul. Déposons maintenant EICAR à côté :
+
+{{step:ch19-exo-essai}}
+
+`facture.com` n'a pas survécu une seconde, et `clients.csv` va bien. Comparez avec l'exclusion de dossier de tout à l'heure : la même demande de l'éditeur, le même dossier, et une différence énorme.
+
+Est-ce parfait ? Non. Un pirate qui connaît l'exclusion nommera son programme `calcul.exe`. C'est pourquoi on l'a retirée, et pourquoi la bonne réponse à un éditeur reste : « envoyez le fichier à Microsoft pour analyse ». L'exclusion étroite est un pansement ; l'exclusion large est une porte.
+
 ::: summary
 - `Get-MpComputerStatus` dit si Defender travaille, et surtout **de quand datent ses signatures**.
 - Le fichier **EICAR** sert à essayer un antivirus sans danger.

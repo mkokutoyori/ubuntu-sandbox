@@ -137,6 +137,30 @@ Fausse alerte, d'ailleurs : Sophie avait seulement pris son après-midi. Nous la
 
 `Guest`, l'invité que nous n'avons jamais invité, et `krbtgt`, le compte dont le secret signe tous les bracelets. Il est toujours désactivé, c'est normal : personne ne doit ouvrir de session avec lui.
 
+### À vous de jouer
+
+**Paul remplace Marie.** Marie prend une semaine de congé, et Paul tiendra la comptabilité. Il doit pouvoir modifier `Compta` pendant ce temps, et plus du tout ensuite. Combien de commandes faut-il, sur quelle machine, et faut-il toucher aux droits du dossier ? Une fois que c'est fait, Paul dit que « ça ne marche pas », alors que sa session est ouverte depuis ce matin. Que lui répondez-vous ?
+
+### Correction
+
+**Paul remplace Marie.** Une seule commande, sur le contrôleur, et aucun droit à changer :
+
+{{step:ch28-exo-remplacant}}
+
+Le dossier connaît `GG-Comptabilite`. Paul vient d'y entrer, et il hérite de tout ce que le groupe peut faire. Dans une session **ouverte après** le changement :
+
+{{step:ch28-exo-paul}}
+
+C'est la réponse à lui donner : « fermez votre session et rouvrez-la ». La liste de vos groupes est écrite dans vos tickets, au moment où l'on vous les remet. Paul se promène avec un bracelet imprimé ce matin, sur lequel la comptabilité ne figure pas. Personne ne le corrigera au stylo.
+
+L'erreur classique est de croire que la commande a échoué, puis d'ajouter `ARPEGE\paul` directement sur le dossier. Cela marche… et dans deux ans, quelqu'un se demandera pourquoi l'accueil lit les comptes.
+
+La semaine est finie, Marie est bronzée :
+
+{{step:ch28-exo-fin}}
+
+Une ligne pour entrer, une ligne pour sortir. Retenez la même précaution dans l'autre sens : tant que Paul garde sa session, son ancien bracelet reste valable. Quand on retire un droit pour de bon, on fait aussi fermer la session.
+
 ::: summary
 - Un compte de domaine existe **une fois** et sert partout. `ARPEGE\marie` et `marie@arpege.lan` désignent la même personne.
 - Les droits vont à des **groupes** du domaine, sur le NTFS **et** sur le partage.

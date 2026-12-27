@@ -8,8 +8,6 @@ export const CONFIGURED = /%SYS-5-CONFIG_I: Configured from console/;
 export const SAVED = /^\[OK\]$/m;
 export const NO_LOSS = /, 0% packet loss/;
 export const ALL_LOST = /, 100% packet loss/;
-export const REPLIES = (count: number): RegExp => new RegExp(`Received = ${count}, Lost = 0`);
-export const NO_REPLY = (count: number): RegExp => new RegExp(`Received = 0, Lost = ${count}`);
 export const IOS_PINGED = /^Success rate is (?:80|100) percent/m;
 
 export const elevated = (id: string, device: string, input = '', expects: readonly RegExp[] = [/^$/]): TutorialStep =>

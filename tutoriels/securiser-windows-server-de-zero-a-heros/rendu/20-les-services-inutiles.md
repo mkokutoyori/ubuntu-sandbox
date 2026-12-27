@@ -214,10 +214,10 @@ Silence : les mêmes portes sont ouvertes qu'avant. Et le partage de Marie ?
 root@srv-sauvegarde:~# smbclient //192.168.20.10/Compta -U 'marie%Trois-cafes-sans-sucre!' -c 'ls'
   .                                   D        0  Tue Jan  5 12:00:00 2027
   ..                                  D        0  Tue Jan  5 12:00:00 2027
-  Archives                            D        0  Mon Dec 21 11:41:18 2026
+  Archives                            D        0  Mon Dec 21 11:38:45 2026
   clients.csv                         A       94  Mon Dec 21 08:10:00 2026
 
-		26214400 blocks of size 4096. 26163394 blocks available
+		26214400 blocks of size 4096. 26163391 blocks available
 ```
 
 Tout va bien. Un peu plus tard, pourtant, le technicien se plaint : quand il branche une clé USB sur le serveur, Windows ne lui propose plus rien. C'était le travail de `ShellHWDetection`. Vous pourriez lui répondre qu'on ne branche pas de clé USB sur un serveur. Vous pouvez aussi montrer que vous avez pris une photo :
@@ -446,6 +446,76 @@ WpnService           Disabled  =>
 ```
 
 Douze services de moins, tous choisis, et `services.csv` rejoint `ports.txt` et `regles.txt` dans `C:\Administration`. Le jour où un service apparaîtra, vous le saurez en une commande.
+
+### À vous de jouer
+
+**1. Le service au nom bizarre.** Dans la liste, un collègue remarque `LanmanServer`. « LAN Man, ça date des années 1980, ça doit être un vieux truc. Je l'arrête ? » Trouvez à quoi il sert, puis prédisez : qui va vous téléphoner en premier ? Le soir, quand le cabinet est vide, faites l'essai, et remettez tout en marche.
+
+**2. Le chemin du fax.** Un logiciel de télécopie s'est installé dans `C:\Program Files\Outil Fax`, un dossier où les utilisateurs ne peuvent pas écrire. Son service a pourtant le même défaut que celui de la copie de nuit. Retrouvez-le et corrigez-le. Est-ce aussi grave que tout à l'heure ?
+
+### Correction
+
+**1. Le service au nom bizarre.** Son nom est vieux, mais sa description est claire :
+
+```powershell
+PS C:\Users\julien> Get-Service LanmanServer | Format-List Name,DisplayName,Description,Status
+Name        : LanmanServer
+DisplayName : Server
+Description : Supports file, print, and named-pipe sharing over the network for this computer. If you stop this service, these functions become unavailable. If you disable this service, any services that explicitly depend on it become unable to start.
+Status      : Running
+PS C:\Users\julien> Stop-Service LanmanServer -Force
+PS C:\Users\julien> Get-Service LanmanServer | Format-Table Name,Status,StartType
+Name          Status StartType
+----          ------ ---------
+LanmanServer Stopped Automatic
+```
+
+C'est le partage de fichiers. Marie serait la première à vous appeler :
+
+```console
+root@srv-sauvegarde:~# smbclient //192.168.20.10/Compta -U 'marie%Trois-cafes-sans-sucre!' -c 'ls'
+do_connect: Connection to 192.168.20.10 failed (Error NT_STATUS_IO_TIMEOUT)
+```
+
+Remettons-le en marche tout de suite, et vérifions :
+
+```powershell
+PS C:\Users\julien> Start-Service LanmanServer
+PS C:\Users\julien> Get-Service LanmanServer | Format-Table Name,Status,StartType
+Name          Status StartType
+----          ------ ---------
+LanmanServer Running Automatic
+PS C:\Users\julien> Compare-Object (Get-Content C:\Administration\ports.txt) (Get-NetTCPConnection -State Listen | Select-Object -ExpandProperty LocalPort | Sort-Object -Unique)
+PS C:\Users\julien> Get-SmbShare | Format-Table Name,Path
+Name   Path
+----   ----
+ADMIN$ C:\Windows
+C$     C:\
+Compta C:\Compta
+IPC$
+```
+
+Le service tourne, il démarre toujours avec Windows, la liste des ports est la même qu'avant, et les partages sont revenus tout seuls. L'erreur était de juger un service sur son nom. Chez Microsoft, les vieux noms cachent souvent les services les plus utiles, justement parce que personne n'ose plus y toucher.
+
+**2. Le chemin du fax.** Notre recherche le trouve, et la même correction s'applique. Comme personne n'envoie plus de fax, nous l'avons ensuite supprimé :
+
+```powershell
+PS C:\Users\julien> New-Service -Name Telecopie -BinaryPathName 'C:\Program Files\Outil Fax\fax.exe' -StartupType Manual | Out-Null
+PS C:\Users\julien> Get-CimInstance Win32_Service | Where-Object PathName -match '^[^"]* [^"]*\.exe' | Format-List Name,PathName
+Name     : Telecopie
+PathName : C:\Program Files\Outil Fax\fax.exe
+PS C:\Users\julien> sc.exe config Telecopie binPath= '"C:\Program Files\Outil Fax\fax.exe"'
+[SC] ChangeServiceConfig SUCCESS
+PS C:\Users\julien> Get-CimInstance Win32_Service | Where-Object PathName -match '^[^"]* [^"]*\.exe' | Measure-Object | Select-Object Count
+Count
+-----
+    0
+PS C:\Users\julien> Remove-Service Telecopie
+```
+
+Était-ce aussi grave ? Pas aujourd'hui. Windows essaierait `C:\Program.exe`, puis `C:\Program Files\Outil.exe`, et Julien ne peut écrire ni à la racine du disque, ni dans `Program Files`. Il faut **deux** défauts pour faire une brèche : un chemin ambigu et un dossier ouvert.
+
+On corrige quand même. Un droit de trop, ajouté dans deux ans pour « dépanner » un logiciel, et le premier défaut attendait déjà le second.
 
 ::: summary
 - Un **service** tourne sans session ouverte. `Status` dit ce qu'il fait maintenant, `StartType` ce qu'il fera au démarrage.

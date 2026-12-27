@@ -19,8 +19,8 @@ AntivirusSignatureAge         : 1757
 AntivirusSignatureLastUpdated : 3/8/2022 12:00:00 AM
 AntivirusSignatureVersion     : 1.360.723.0
 QuickScanAge                  : 0
-QuickScanEndTime              : 12/29/2026 2:00:33 AM
-QuickScanStartTime            : 12/29/2026 2:00:33 AM
+QuickScanEndTime              : 12/29/2026 2:00:59 AM
+QuickScanStartTime            : 12/29/2026 2:00:59 AM
 FullScanAge                   : 4294967295
 ```
 
@@ -109,12 +109,12 @@ La plupart des fichiers n'arrivent pas sur un serveur par son clavier, mais par 
 root@srv-sauvegarde:~# echo 'X5O!P%@AP[4\PZX54(P^)7CC)7}$EICAR''-STANDARD-ANTIVIRUS-TEST-FILE!$H+H*' > facture.com
 root@srv-sauvegarde:~# smbclient //192.168.20.10/Compta -U 'marie%Trois-cafes-sans-sucre!' -c 'put facture.com' >/dev/null 2>&1
 root@srv-sauvegarde:~# smbclient //192.168.20.10/Compta -U 'marie%Trois-cafes-sans-sucre!' -c 'ls'
-  .                                   D        0  Tue Dec 29 11:41:34 2026
-  ..                                  D        0  Tue Dec 29 11:41:34 2026
-  Archives                            D        0  Mon Dec 21 11:41:18 2026
+  .                                   D        0  Tue Dec 29 11:39:00 2026
+  ..                                  D        0  Tue Dec 29 11:39:00 2026
+  Archives                            D        0  Mon Dec 21 11:38:45 2026
   clients.csv                         A       94  Mon Dec 21 08:10:00 2026
 
-		26214400 blocks of size 4096. 26163403 blocks available
+		26214400 blocks of size 4096. 26163400 blocks available
 ```
 
 Le serveur Linux n'a pas d'antivirus et n'a pas sourcillé. Mais le fichier n'est pas dans le partage. Qu'en dit Defender ?
@@ -265,10 +265,10 @@ PS C:\Users\Administrator> & "C:\Program Files\Windows Defender\MpCmdRun.exe" -R
 The following items are quarantined:
 
 ThreatName = Virus:DOS/EICAR_Test_File
-      file:C:\Essais\eicar.com quarantined at 12/29/2026 11:41:34 AM (UTC)
-      file:C:\Compta\facture.com quarantined at 12/29/2026 11:41:34 AM (UTC)
-      file:C:\Compta\essai.com quarantined at 12/29/2026 11:41:34 AM (UTC)
-      file:C:\Essais\cache.com quarantined at 12/29/2026 11:41:34 AM (UTC)
+      file:C:\Essais\eicar.com quarantined at 12/29/2026 11:39:00 AM (UTC)
+      file:C:\Compta\facture.com quarantined at 12/29/2026 11:39:00 AM (UTC)
+      file:C:\Compta\essai.com quarantined at 12/29/2026 11:39:00 AM (UTC)
+      file:C:\Essais\cache.com quarantined at 12/29/2026 11:39:00 AM (UTC)
 ```
 
 Nos quatre essais y sont. Defender vide lui-même la quarantaine, au bout de 90 jours si l'on ne change rien. S'il a pris un fichier innocent, on le récupère avec `-Restore -Name`, suivi du nom de la menace. On y réfléchit à deux fois : un antivirus se trompe rarement, un utilisateur pressé souvent.
@@ -381,7 +381,7 @@ AntivirusSignatureVersion   : 1.465.1230.0
 AntivirusSignatureAge       : 0
 DefenderSignaturesOutOfDate : False
 PS C:\Users\Administrator> Get-MpComputerStatus | Format-List FullScanEndTime,LastFullScanSource
-FullScanEndTime    : 1/3/2027 1:00:42 AM
+FullScanEndTime    : 1/3/2027 1:00:08 AM
 LastFullScanSource : 2
 PS C:\Users\Administrator> (Get-WsusUpdate | Where-Object Classification -eq 'Definition Updates' | Measure-Object).Count
 8
@@ -394,6 +394,41 @@ Les signatures ont été rafraîchies sans nous, et l'analyse complète a eu lie
 Souvenez-vous du chapitre 17 : la porte dérobée n'utilisait que des outils de Windows. Defender n'avait rien à dire, car il n'y avait aucun fichier à reconnaître. Un antivirus arrête ce qui ressemble à ce qu'il a déjà vu. C'est beaucoup, et ce n'est pas tout.
 
 Il reste une barrière parmi d'autres. Celles des chapitres précédents gardent leur rôle : comme Sophie n'est pas administratrice, un programme malveillant qui passe entre les mailles n'aura que les droits de Sophie.
+
+### À vous de jouer
+
+**L'exclusion étroite.** L'éditeur du logiciel de comptabilité rappelle. Son `calcul.exe` est, dit-il, « injustement soupçonné ». Cette fois, vous n'excluez pas le dossier, mais **ce fichier-là**. Un virus déposé juste à côté, dans le même dossier, passera-t-il ? Faites votre pronostic, demandez son avis à `MpCmdRun`, puis essayez avec notre faux virus. N'oubliez pas de retirer l'exclusion.
+
+### Correction
+
+**L'exclusion étroite.** Demandons d'abord à Defender ce qu'il a compris :
+
+```powershell
+PS C:\Users\Administrator> Add-MpPreference -ExclusionPath C:\Compta\calcul.exe
+PS C:\Users\Administrator> & "C:\Program Files\Windows Defender\MpCmdRun.exe" -CheckExclusion -Path C:\Compta\calcul.exe
+C:\Compta\calcul.exe [\Device\HarddiskVolume1\Compta\calcul.exe] is excluded. Exit code is 0.
+PS C:\Users\Administrator> & "C:\Program Files\Windows Defender\MpCmdRun.exe" -CheckExclusion -Path C:\Compta\facture.com
+C:\Compta\facture.com [\Device\HarddiskVolume1\Compta\facture.com] is not excluded. Exit code is 1.
+```
+
+L'exclusion vaut pour `calcul.exe` et pour lui seul. Déposons maintenant EICAR à côté :
+
+```powershell
+PS C:\Users\Administrator> $eicar = 'X5O!P%@AP[4\PZX54(P^)7CC)7}$EICAR' + '-STANDARD-ANTIVIRUS-TEST-FILE!$H+H*'
+PS C:\Users\Administrator> Set-Content C:\Compta\facture.com $eicar
+PS C:\Users\Administrator> Get-ChildItem C:\Compta | Format-Table Name
+Name
+----
+Archives
+clients.csv
+PS C:\Users\Administrator> Remove-MpPreference -ExclusionPath C:\Compta\calcul.exe
+PS C:\Users\Administrator> (Get-MpPreference).ExclusionPath -contains "C:\Compta\calcul.exe"
+False
+```
+
+`facture.com` n'a pas survécu une seconde, et `clients.csv` va bien. Comparez avec l'exclusion de dossier de tout à l'heure : la même demande de l'éditeur, le même dossier, et une différence énorme.
+
+Est-ce parfait ? Non. Un pirate qui connaît l'exclusion nommera son programme `calcul.exe`. C'est pourquoi on l'a retirée, et pourquoi la bonne réponse à un éditeur reste : « envoyez le fichier à Microsoft pour analyse ». L'exclusion étroite est un pansement ; l'exclusion large est une porte.
 
 ::: summary
 - `Get-MpComputerStatus` dit si Defender travaille, et surtout **de quand datent ses signatures**.

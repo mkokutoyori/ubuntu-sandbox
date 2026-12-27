@@ -30,8 +30,8 @@ PS C:\> Get-LocalUser | Format-Table Name,Enabled,SID
 Name           Enabled SID
 ----           ------- ---
 Administrator     True S-1-5-21-3623811015-3361044348-30300820-500
-Guest            False S-1-5-21-3623811015-3361044348-30300820-501
 DefaultAccount   False S-1-5-21-3623811015-3361044348-30300820-503
+Guest            False S-1-5-21-3623811015-3361044348-30300820-501
 marie             True S-1-5-21-3623811015-3361044348-30300820-1006
 paul              True S-1-5-21-3623811015-3361044348-30300820-1007
 stagiaire         True S-1-5-21-3623811015-3361044348-30300820-1008
@@ -102,15 +102,15 @@ PS C:\> Get-LocalGroup | Format-Table Name,SID
 Name                            SID
 ----                            ---
 Administrators                  S-1-5-32-544
-Users                           S-1-5-32-545
-Guests                          S-1-5-32-546
-Power Users                     S-1-5-32-547
 Backup Operators                S-1-5-32-551
+Event Log Readers               S-1-5-32-573
+Guests                          S-1-5-32-546
+Network Configuration Operators S-1-5-32-556
 Performance Log Users           S-1-5-32-559
+Power Users                     S-1-5-32-547
 Remote Desktop Users            S-1-5-32-555
 Remote Management Users         S-1-5-32-580
-Network Configuration Operators S-1-5-32-556
-Event Log Readers               S-1-5-32-573
+Users                           S-1-5-32-545
 ```
 
 Les groupes intégrés ont des SID **identiques sur toutes les machines Windows du monde** : `S-1-5-32-544`, c'est `Administrators` partout. Le `32` désigne le domaine fictif `BUILTIN`, « intégré ». Les plus importants :
@@ -250,6 +250,53 @@ The command completed successfully.
 ```
 
 Deux administrateurs : le compte intégré, réservé aux urgences, et votre compte nominatif. Marie et Paul sont de simples utilisateurs, membres du groupe `Comptables`. Le stagiaire n'existe plus.
+
+### À vous de jouer
+
+**1. Le jardinier.** Un lecteur prudent a lu notre encadré et s'est dit : « Si je renomme `Administrator` en `jardinier`, le pirate ne le trouvera jamais. » Vous êtes le pirate, vous avez réussi à lire la liste des comptes. Retrouvez l'administrateur intégré **sans** vous fier aux noms. Faites l'essai pour de vrai, puis rendez son nom au compte.
+
+**2. Le revenant.** Vous créez un groupe `Essais`, vous le supprimez, et vous en recréez un autre, avec exactement le même nom. Avant de taper quoi que ce soit : les deux groupes auront-ils le même SID ? Le second retrouvera-t-il les droits qu'on aurait donnés au premier ? Vérifiez, puis nettoyez.
+
+### Correction
+
+**1. Le jardinier.** Le nom est une étiquette, le numéro ne bouge pas. Et le numéro de l'administrateur intégré finit par `-500` sur toutes les machines du monde. Il suffit donc de filtrer sur la fin du SID, avec `-like` et l'étoile du chapitre 3 :
+
+```powershell
+PS C:\> Rename-LocalUser -Name Administrator -NewName jardinier
+PS C:\> Get-LocalUser | Where-Object SID -like "*-500" | Select-Object Name,SID
+Name      SID
+----      ---
+jardinier S-1-5-21-3623811015-3361044348-30300820-500
+PS C:\> Rename-LocalUser -Name jardinier -NewName Administrator
+PS C:\> Get-LocalUser | Format-Table Name,Enabled
+Name           Enabled
+----           -------
+adm-tech          True
+Administrator     True
+DefaultAccount   False
+Guest            False
+marie             True
+paul              True
+```
+
+Le jardinier est démasqué en une ligne. Renommer le compte gêne les robots qui récitent « Administrator » à la chaîne ; cela n'arrête pas quelqu'un qui sait lire un SID. L'erreur classique est de croire le compte **caché**, et de se contenter d'un mot de passe moyen.
+
+Nous avons remis le nom d'origine tout de suite. La suite du livre se connecte avec `Administrator`, et rien n'est plus agaçant qu'un exercice qui change les serrures sans prévenir.
+
+**2. Le revenant.** Même nom, mais pas même groupe :
+
+```powershell
+PS C:\> New-LocalGroup -Name Essais | Out-Null
+PS C:\> (Get-LocalGroup -Name Essais).SID.Value
+S-1-5-21-3623811015-3361044348-30300820-1011
+PS C:\> Remove-LocalGroup -Name Essais
+PS C:\> New-LocalGroup -Name Essais | Out-Null
+PS C:\> (Get-LocalGroup -Name Essais).SID.Value
+S-1-5-21-3623811015-3361044348-30300820-1012
+PS C:\> Remove-LocalGroup -Name Essais
+```
+
+Le dernier nombre a changé. Windows distribue ces numéros dans l'ordre et ne redonne jamais un numéro déjà servi. Un droit accordé au premier groupe `Essais` désigne son SID, et ce SID n'existe plus : le second groupe ne récupère rien. Si vous aviez répondu « oui, puisque c'est le même nom », vous pensiez comme un humain. Windows, lui, ne lit que les numéros.
 
 ::: summary
 - Un compte **local** n'existe que sur sa machine, dans la base **SAM** ; un compte **de domaine** est enregistré dans Active Directory.

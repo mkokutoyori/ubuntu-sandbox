@@ -17,7 +17,7 @@ PING 192.168.10.10 (192.168.10.10) 56(84) bytes of data.
 1 packets transmitted, 1 received, 0% packet loss, time 0ms
 rtt min/avg/max/mdev = 0.038/0.038/0.038/0.000 ms
 root@pc-pirate:~# nmap -Pn 192.168.20.20
-Starting Nmap 7.94 ( https://nmap.org ) at 2027-01-11 12:01 UTC
+Starting Nmap 7.94 ( https://nmap.org ) at 2027-01-11 12:00 UTC
 Nmap scan report for 192.168.20.20
 Host is up (0.000024s latency).
 Not shown: 998 closed tcp ports (reset)
@@ -27,7 +27,7 @@ PORT     STATE SERVICE
 
 Nmap done: 1 IP address (1 host up) scanned in 0.00 seconds
 root@pc-pirate:~# nmap -Pn 203.0.113.1
-Starting Nmap 7.94 ( https://nmap.org ) at 2027-01-11 12:01 UTC
+Starting Nmap 7.94 ( https://nmap.org ) at 2027-01-11 12:00 UTC
 Nmap scan report for _gateway (203.0.113.1)
 Host is up (0.0000010s latency).
 Not shown: 999 closed tcp ports (reset)
@@ -113,7 +113,7 @@ R-ARPEGE(config-ext-nacl)#exit
 R-ARPEGE(config)#interface GigabitEthernet0/2
 R-ARPEGE(config-if)#ip access-group DEPUIS-INTERNET in
 R-ARPEGE(config-if)#end
-*Jan 11 12:01:29.071: %SYS-5-CONFIG_I: Configured from console by console
+*Jan 11 12:00:58.833: %SYS-5-CONFIG_I: Configured from console by console
 R-ARPEGE#show access-lists DEPUIS-INTERNET
 Extended IP access list DEPUIS-INTERNET
     remark Rien n entre sans avoir ete demande
@@ -172,17 +172,17 @@ Extended IP access list DEPUIS-INTERNET
     30 permit icmp any 192.168.0.0 0.0.255.255 echo-reply
     40 deny ip any any log (11 matches)
 R-ARPEGE#show logging | include DEPUIS-INTERNET
-*Jan 11 12:01:34.071: %SEC-6-IPACCESSLOGDP: list DEPUIS-INTERNET denied icmp 203.0.113.66 -> 192.168.20.10 (8/0), 1 packet
-*Jan 11 12:01:34.071: %SEC-6-IPACCESSLOGP: list DEPUIS-INTERNET denied tcp 203.0.113.66(36207) -> 192.168.20.20(22), 1 packet
-*Jan 11 12:01:34.071: %SEC-6-IPACCESSLOGP: list DEPUIS-INTERNET denied tcp 203.0.113.66(36207) -> 192.168.20.20(1521), 1 packet
-*Jan 11 12:01:36.071: %SEC-6-IPACCESSLOGP: list DEPUIS-INTERNET denied tcp 203.0.113.66(36209) -> 192.168.20.20(22), 1 packet
-*Jan 11 12:01:36.071: %SEC-6-IPACCESSLOGP: list DEPUIS-INTERNET denied tcp 203.0.113.66(36209) -> 192.168.20.20(1521), 1 packet
-*Jan 11 12:01:36.071: %SEC-6-IPACCESSLOGP: list DEPUIS-INTERNET denied tcp 203.0.113.66(49044) -> 203.0.113.1(22), 1 packet
-*Jan 11 12:01:36.071: %SEC-6-IPACCESSLOGP: list DEPUIS-INTERNET denied tcp 203.0.113.66(49044) -> 203.0.113.1(23), 1 packet
-*Jan 11 12:01:36.071: %SEC-6-IPACCESSLOGP: list DEPUIS-INTERNET denied tcp 203.0.113.66(49044) -> 203.0.113.1(80), 1 packet
-*Jan 11 12:01:36.271: %SEC-6-IPACCESSLOGP: list DEPUIS-INTERNET denied tcp 203.0.113.66(49046) -> 203.0.113.1(22), 1 packet
-*Jan 11 12:01:36.271: %SEC-6-IPACCESSLOGP: list DEPUIS-INTERNET denied tcp 203.0.113.66(49046) -> 203.0.113.1(23), 1 packet
-*Jan 11 12:01:36.271: %SEC-6-IPACCESSLOGP: list DEPUIS-INTERNET denied tcp 203.0.113.66(49046) -> 203.0.113.1(80), 1 packet
+*Jan 11 12:01:03.833: %SEC-6-IPACCESSLOGDP: list DEPUIS-INTERNET denied icmp 203.0.113.66 -> 192.168.20.10 (8/0), 1 packet
+*Jan 11 12:01:03.833: %SEC-6-IPACCESSLOGP: list DEPUIS-INTERNET denied tcp 203.0.113.66(57645) -> 192.168.20.20(22), 1 packet
+*Jan 11 12:01:03.833: %SEC-6-IPACCESSLOGP: list DEPUIS-INTERNET denied tcp 203.0.113.66(57645) -> 192.168.20.20(1521), 1 packet
+*Jan 11 12:01:05.833: %SEC-6-IPACCESSLOGP: list DEPUIS-INTERNET denied tcp 203.0.113.66(57647) -> 192.168.20.20(22), 1 packet
+*Jan 11 12:01:05.833: %SEC-6-IPACCESSLOGP: list DEPUIS-INTERNET denied tcp 203.0.113.66(57647) -> 192.168.20.20(1521), 1 packet
+*Jan 11 12:01:05.833: %SEC-6-IPACCESSLOGP: list DEPUIS-INTERNET denied tcp 203.0.113.66(60765) -> 203.0.113.1(22), 1 packet
+*Jan 11 12:01:05.833: %SEC-6-IPACCESSLOGP: list DEPUIS-INTERNET denied tcp 203.0.113.66(60765) -> 203.0.113.1(23), 1 packet
+*Jan 11 12:01:05.833: %SEC-6-IPACCESSLOGP: list DEPUIS-INTERNET denied tcp 203.0.113.66(60765) -> 203.0.113.1(80), 1 packet
+*Jan 11 12:01:06.033: %SEC-6-IPACCESSLOGP: list DEPUIS-INTERNET denied tcp 203.0.113.66(60767) -> 203.0.113.1(22), 1 packet
+*Jan 11 12:01:06.033: %SEC-6-IPACCESSLOGP: list DEPUIS-INTERNET denied tcp 203.0.113.66(60767) -> 203.0.113.1(23), 1 packet
+*Jan 11 12:01:06.033: %SEC-6-IPACCESSLOGP: list DEPUIS-INTERNET denied tcp 203.0.113.66(60767) -> 203.0.113.1(80), 1 packet
 ```
 
 `(… matches)` compte les paquets arrêtés par chaque ligne. Et chaque ligne du journal donne l'expéditeur, la destination, et entre parenthèses les ports. Quelqu'un frappe à la porte 22 du serveur de sauvegarde : nous le savons maintenant.
@@ -220,7 +220,7 @@ R-ARPEGE(config-ext-nacl)#exit
 R-ARPEGE(config)#interface GigabitEthernet0/0
 R-ARPEGE(config-if)#ip access-group DEPUIS-BUREAUX in
 R-ARPEGE(config-if)#end
-*Jan 11 12:01:36.272: %SYS-5-CONFIG_I: Configured from console by console
+*Jan 11 12:01:06.034: %SYS-5-CONFIG_I: Configured from console by console
 ```
 
 Tout y est. Marie décroche son téléphone avant même que nous ayons posé le clavier.
@@ -258,7 +258,7 @@ R-ARPEGE(config-ext-nacl)#100 deny ip any 192.168.20.0 0.0.0.255 log
 R-ARPEGE(config-ext-nacl)#110 permit tcp 192.168.10.0 0.0.0.255 any eq www
 R-ARPEGE(config-ext-nacl)#120 permit tcp 192.168.10.0 0.0.0.255 any eq 443
 R-ARPEGE(config-ext-nacl)#end
-*Jan 11 12:01:36.272: %SYS-5-CONFIG_I: Configured from console by console
+*Jan 11 12:01:06.034: %SYS-5-CONFIG_I: Configured from console by console
 R-ARPEGE#show access-lists DEPUIS-BUREAUX
 Extended IP access list DEPUIS-BUREAUX
     10 permit ip host 192.168.10.10 192.168.20.0 0.0.0.255
@@ -313,7 +313,7 @@ R-ARPEGE(config-ext-nacl)#exit
 R-ARPEGE(config)#interface GigabitEthernet0/1
 R-ARPEGE(config-if)#ip access-group DEPUIS-SERVEURS in
 R-ARPEGE(config-if)#end
-*Jan 11 12:01:36.272: %SYS-5-CONFIG_I: Configured from console by console
+*Jan 11 12:01:06.034: %SYS-5-CONFIG_I: Configured from console by console
 R-ARPEGE#show access-lists DEPUIS-SERVEURS
 Extended IP access list DEPUIS-SERVEURS
     10 permit tcp 192.168.20.0 0.0.0.255 192.168.10.0 0.0.0.255 established
@@ -348,12 +348,12 @@ Ni Internet, ni les postes des bureaux. En revanche, `SRV-SAUVEGARDE` répond to
 
 ```ios
 R-ARPEGE#show logging | include DEPUIS-SERVEURS
-*Jan 11 12:01:36.273: %SEC-6-IPACCESSLOGDP: list DEPUIS-SERVEURS denied icmp 192.168.20.10 -> 203.0.113.66 (8/0), 1 packet
-*Jan 11 12:01:36.273: %SEC-6-IPACCESSLOGP: list DEPUIS-SERVEURS denied tcp 192.168.20.10(49152) -> 203.0.113.66(22), 1 packet
-*Jan 11 12:01:36.273: %SEC-6-IPACCESSLOGDP: list DEPUIS-SERVEURS denied icmp 192.168.20.10 -> 192.168.10.10 (8/0), 1 packet
-*Jan 11 12:01:36.273: %SEC-6-IPACCESSLOGP: list DEPUIS-SERVEURS denied tcp 192.168.20.10(49153) -> 192.168.10.10(22), 1 packet
-*Jan 11 12:01:36.273: %SEC-6-IPACCESSLOGDP: list DEPUIS-SERVEURS denied icmp 192.168.20.10 -> 192.168.10.10 (8/0), 1 packet
-*Jan 11 12:01:36.273: %SEC-6-IPACCESSLOGP: list DEPUIS-SERVEURS denied tcp 192.168.20.10(49154) -> 192.168.10.10(445), 1 packet
+*Jan 11 12:01:06.034: %SEC-6-IPACCESSLOGDP: list DEPUIS-SERVEURS denied icmp 192.168.20.10 -> 203.0.113.66 (8/0), 1 packet
+*Jan 11 12:01:06.034: %SEC-6-IPACCESSLOGP: list DEPUIS-SERVEURS denied tcp 192.168.20.10(49152) -> 203.0.113.66(22), 1 packet
+*Jan 11 12:01:06.035: %SEC-6-IPACCESSLOGDP: list DEPUIS-SERVEURS denied icmp 192.168.20.10 -> 192.168.10.10 (8/0), 1 packet
+*Jan 11 12:01:06.035: %SEC-6-IPACCESSLOGP: list DEPUIS-SERVEURS denied tcp 192.168.20.10(49153) -> 192.168.10.10(22), 1 packet
+*Jan 11 12:01:06.035: %SEC-6-IPACCESSLOGDP: list DEPUIS-SERVEURS denied icmp 192.168.20.10 -> 192.168.10.10 (8/0), 1 packet
+*Jan 11 12:01:06.035: %SEC-6-IPACCESSLOGP: list DEPUIS-SERVEURS denied tcp 192.168.20.10(49154) -> 192.168.10.10(445), 1 packet
 ```
 
 Un serveur qui tente soudain de sortir est l'un des meilleurs signaux d'alarme qui soient. Vous verrez peut-être aussi des lignes vers `192.168.20.1`, port 53 : ce sont des demandes de noms (DNS), adressées à un routeur qui n'a jamais su y répondre. Rien de méchant : juste un réglage oublié que le journal vient de nous montrer.
@@ -373,7 +373,7 @@ R-ARPEGE(config)#enable secret Un-aiguillage-bien-garde-7
 R-ARPEGE(config)#username adm-tech privilege 15 secret La-cle-du-local-technique-9
 R-ARPEGE(config)#service password-encryption
 R-ARPEGE(config)#end
-*Jan 11 12:01:36.273: %SYS-5-CONFIG_I: Configured from console by console
+*Jan 11 12:01:06.035: %SYS-5-CONFIG_I: Configured from console by console
 R-ARPEGE#show running-config | include username|secret
 enable secret 5 $1$24da9369$uMwSzMII7QoVpzMhqqmcp0
 username adm-tech privilege 15 secret 5 $1$e5d5921f$Y5378bo19tg9CksZJ6/9a0
@@ -409,7 +409,7 @@ R-ARPEGE(config-line)#transport input ssh
 R-ARPEGE(config-line)#access-class ADMINISTRATION in
 R-ARPEGE(config-line)#exec-timeout 10 0
 R-ARPEGE(config-line)#end
-*Jan 11 12:01:36.273: %SYS-5-CONFIG_I: Configured from console by console
+*Jan 11 12:01:06.035: %SYS-5-CONFIG_I: Configured from console by console
 R-ARPEGE#show ip ssh
 SSH Enabled - version 2.0
 Authentication timeout: 120 secs; Authentication retries: 3
@@ -432,7 +432,7 @@ Le routeur a besoin d'un nom de domaine et d'une paire de clés pour chiffrer. L
 PS C:\Users\User> ssh -o StrictHostKeyChecking=accept-new adm-tech@192.168.10.1 "show clock"
 Warning: Permanently added '192.168.10.1' (RSA) to the list of known hosts.
 (adm-tech@192.168.10.1) Password:
-*12:01:36.274 UTC Mon Jan 11 2027
+*12:01:06.036 UTC Mon Jan 11 2027
 ```
 
 ```powershell
@@ -460,7 +460,7 @@ R-ARPEGE(config-if)#no cdp enable
 R-ARPEGE(config-if)#no ip proxy-arp
 R-ARPEGE(config-if)#no ip unreachables
 R-ARPEGE(config-if)#end
-*Jan 11 12:01:36.274: %SYS-5-CONFIG_I: Configured from console by console
+*Jan 11 12:01:06.036: %SYS-5-CONFIG_I: Configured from console by console
 R-ARPEGE#show running-config interface GigabitEthernet0/2
 Building configuration...
 
@@ -564,7 +564,7 @@ Le serveur, ses mises à jour et notre contrôle habituel :
 ```powershell
 PS C:\Users\julien> Update-MpSignature
 PS C:\Users\julien> pwsh -File C:\Administration\controle.ps1
-Controle du 01/11/2027 12:01:38
+Controle du 01/11/2027 12:01:08
 Dernier correctif     : KB5073457
 Protection active     : True
 Age des signatures    : 0 jour(s)
@@ -626,6 +626,125 @@ Trois machines, trois mille ports, trois fois rien. Voici le tableau à coller d
 Le patron repasse. « Alors, la boîte ? » Elle filtre, elle note, et elle ne parle plus aux inconnus. Il paraît que c'est aussi ce qu'il recommande à ses clients.
 
 Mais le routeur et le serveur écrivent maintenant beaucoup de choses, et personne ne les lit. C'est justement le sujet du prochain chapitre.
+
+### À vous de jouer
+
+**1. La ligne qui ne sert à rien.** Paul vous demande si `PC-COMPTA` pourrait joindre le serveur de sauvegarde en SSH, juste pour un essai. Un collègue ajoute la ligne qu'il faut, à la fin de la liste :
+
+```ios
+R-ARPEGE#configure terminal
+Enter configuration commands, one per line.  End with CNTL/Z.
+R-ARPEGE(config)#ip access-list extended DEPUIS-BUREAUX
+R-ARPEGE(config-ext-nacl)#130 permit tcp host 192.168.10.20 host 192.168.20.20 eq 22
+R-ARPEGE(config-ext-nacl)#end
+*Jan 11 12:01:14.945: %SYS-5-CONFIG_I: Configured from console by console
+```
+
+Et rien ne change :
+
+```powershell
+PS C:\Users\User> Test-NetConnection 192.168.20.20 -Port 22 -WarningAction SilentlyContinue | Format-List RemoteAddress,TcpTestSucceeded
+RemoteAddress    : 192.168.20.20
+TcpTestSucceeded : False
+```
+
+La ligne est pourtant juste : bonne source, bonne destination, bon port. Lisez la liste, trouvez pourquoi, et faites en sorte que l'essai passe. Ensuite, retirez tout.
+
+**2. Qui a dit non ?** Deux essais échouent, l'un depuis `PC-COMPTA`, l'autre depuis `PC-ADMIN` :
+
+```powershell
+PS C:\Users\User> 5986 | ForEach-Object { Test-NetConnection 192.168.20.10 -Port $_ -WarningAction SilentlyContinue } | Format-Table RemotePort,TcpTestSucceeded
+RemotePort TcpTestSucceeded
+---------- ----------------
+      5986            False
+```
+
+```powershell
+PS C:\Users\User> 135 | ForEach-Object { Test-NetConnection 192.168.20.10 -Port $_ -WarningAction SilentlyContinue } | Format-Table RemotePort,TcpTestSucceeded
+RemotePort TcpTestSucceeded
+---------- ----------------
+       135            False
+```
+
+Nous avons maintenant **deux** gardes : le routeur et le pare-feu de Windows. Pour chaque essai, lequel des deux a refusé ? Trouvez une preuve, pas une impression.
+
+### Correction
+
+**1. La ligne qui ne sert à rien.**
+
+```ios
+R-ARPEGE#show access-lists DEPUIS-BUREAUX
+Extended IP access list DEPUIS-BUREAUX
+    10 permit ip host 192.168.10.10 192.168.20.0 0.0.0.255 (46 matches)
+    20 permit tcp host 192.168.10.10 host 192.168.10.1 eq 22 (62 matches)
+    40 permit tcp 192.168.10.0 0.0.0.255 host 192.168.20.10 eq 445 (4 matches)
+    50 permit tcp 192.168.10.0 0.0.0.255 host 192.168.20.10 eq 3389 (4 matches)
+    60 permit tcp 192.168.10.0 0.0.0.255 host 192.168.20.10 eq 8530 (4 matches)
+    70 permit icmp 192.168.10.0 0.0.0.255 host 192.168.20.10 echo (4 matches)
+    100 deny ip any 192.168.20.0 0.0.0.255 log (5 matches)
+    110 permit tcp 192.168.10.0 0.0.0.255 any eq www
+    120 permit tcp 192.168.10.0 0.0.0.255 any eq 443
+    130 permit tcp host 192.168.10.20 host 192.168.20.20 eq 22
+```
+
+Un routeur lit de haut en bas et s'arrête à la **première** ligne qui correspond. La ligne 100 interdit tout le réseau des serveurs ; elle est lue avant la 130, qui ne le sera jamais. Le compteur le montre : la 100 compte des correspondances, la 130 n'en affiche aucune. Il faut passer devant :
+
+```ios
+R-ARPEGE#configure terminal
+Enter configuration commands, one per line.  End with CNTL/Z.
+R-ARPEGE(config)#ip access-list extended DEPUIS-BUREAUX
+R-ARPEGE(config-ext-nacl)#no 130
+R-ARPEGE(config-ext-nacl)#95 permit tcp host 192.168.10.20 host 192.168.20.20 eq 22
+R-ARPEGE(config-ext-nacl)#end
+*Jan 11 12:01:14.945: %SYS-5-CONFIG_I: Configured from console by console
+```
+
+```powershell
+PS C:\Users\User> Test-NetConnection 192.168.20.20 -Port 22 -WarningAction SilentlyContinue | Format-List RemoteAddress,TcpTestSucceeded
+RemoteAddress    : 192.168.20.20
+TcpTestSucceeded : True
+```
+
+Au chapitre 12, l'ordre des règles de Windows ne changeait rien. Ici, il change tout. C'est la différence entre les deux gardes, et la source de bien des soirées perdues.
+
+L'essai est fini, le serveur de sauvegarde retrouve sa tranquillité :
+
+```ios
+R-ARPEGE#configure terminal
+Enter configuration commands, one per line.  End with CNTL/Z.
+R-ARPEGE(config)#ip access-list extended DEPUIS-BUREAUX
+R-ARPEGE(config-ext-nacl)#no 95
+R-ARPEGE(config-ext-nacl)#end
+*Jan 11 12:01:14.945: %SYS-5-CONFIG_I: Configured from console by console
+R-ARPEGE#show access-lists DEPUIS-BUREAUX
+Extended IP access list DEPUIS-BUREAUX
+    10 permit ip host 192.168.10.10 192.168.20.0 0.0.0.255 (46 matches)
+    20 permit tcp host 192.168.10.10 host 192.168.10.1 eq 22 (62 matches)
+    40 permit tcp 192.168.10.0 0.0.0.255 host 192.168.20.10 eq 445 (4 matches)
+    50 permit tcp 192.168.10.0 0.0.0.255 host 192.168.20.10 eq 3389 (4 matches)
+    60 permit tcp 192.168.10.0 0.0.0.255 host 192.168.20.10 eq 8530 (4 matches)
+    70 permit icmp 192.168.10.0 0.0.0.255 host 192.168.20.10 echo (4 matches)
+    100 deny ip any 192.168.20.0 0.0.0.255 log (6 matches)
+    110 permit tcp 192.168.10.0 0.0.0.255 any eq www
+    120 permit tcp 192.168.10.0 0.0.0.255 any eq 443
+```
+
+**2. Qui a dit non ?** Chaque garde tient son carnet. Celui du routeur d'abord :
+
+```ios
+R-ARPEGE#show logging | include 5986|\(135\)
+*Jan 11 12:01:14.945: %SEC-6-IPACCESSLOGP: list DEPUIS-INTERNET denied tcp 203.0.113.66(60976) -> 203.0.113.1(5986), 1 packet
+*Jan 11 12:01:14.945: %SEC-6-IPACCESSLOGP: list DEPUIS-BUREAUX denied tcp 192.168.10.20(49164) -> 192.168.20.10(5986), 1 packet
+```
+
+La première ligne est un vieux souvenir du pirate, venu d'Internet. La seconde nous intéresse : l'essai de `PC-COMPTA` y est, refusé par le routeur : le paquet n'a jamais atteint le serveur. Celui de `PC-ADMIN` n'y est pas, car la première ligne de notre liste laisse passer ce poste vers les serveurs. Cherchons-le chez Windows :
+
+```powershell
+PS C:\Users\julien> Select-String -Path C:\Windows\System32\LogFiles\Firewall\pfirewall.log -Pattern "192.168.10.10 192.168.20.10 \d+ 135 " | Select-Object -Last 1 -ExpandProperty Line
+2027-01-11 12:01:14 DROP TCP 192.168.10.10 192.168.20.10 49168 135 60 S 3364389805 0 65535 - - - RECEIVE
+```
+
+`DROP` : c'est le pare-feu de Windows qui a refusé. Du côté du poste, les deux pannes se ressemblent parfaitement ; `TcpTestSucceeded` vaut `False` dans les deux cas. Sans les carnets, vous auriez une chance sur deux de modifier le mauvais appareil, et de passer l'après-midi à vous demander pourquoi rien ne bouge.
 
 ::: summary
 - Le pare-feu d'une machine ne protège qu'elle. Le routeur filtre **tout ce qui change de réseau**, mais rien de ce qui reste dans le même.

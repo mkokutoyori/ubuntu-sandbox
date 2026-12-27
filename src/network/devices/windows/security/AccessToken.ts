@@ -40,6 +40,10 @@ export function isBuiltinAlias(sid: string): boolean {
   return sid.startsWith(BUILTIN_DOMAIN_PREFIX);
 }
 
+export function isBuiltinAdministrator(sid: string): boolean {
+  return sid.startsWith('S-1-5-21-') && ridOf(sid) === BUILTIN_ADMINISTRATOR_RID;
+}
+
 export interface LocalLogonTokenInput {
   readonly userSid: string;
   readonly aliases: readonly TokenAlias[];
@@ -61,6 +65,7 @@ export const LOCAL_ACCOUNT_SID = 'S-1-5-113';
 export const LOCAL_ADMINISTRATOR_ACCOUNT_SID = 'S-1-5-114';
 export const ADMINISTRATORS_SID = 'S-1-5-32-544';
 export const USERS_SID = 'S-1-5-32-545';
+const BUILTIN_ADMINISTRATOR_RID = 500;
 const BUILTIN_DOMAIN_PREFIX = 'S-1-5-32-';
 
 const ENABLED = 'Mandatory group, Enabled by default, Enabled group';
@@ -71,7 +76,7 @@ const MEDIUM_LABEL = { sid: 'S-1-16-8192', name: 'Mandatory Label\\Medium Mandat
 
 const wellKnown = (sid: string, name: string): TokenGroup => ({ sid, name, type: 'Well-known group', attributes: ENABLED, denyOnly: false });
 
-function ridOf(sid: string): number {
+export function ridOf(sid: string): number {
   return Number.parseInt(sid.slice(sid.lastIndexOf('-') + 1), 10);
 }
 

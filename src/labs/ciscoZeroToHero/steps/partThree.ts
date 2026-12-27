@@ -1,4 +1,5 @@
 import type { TutorialStep } from '@/labs/tutorial/engine';
+import { NO_REPLY, REPLIES } from '@/labs/tutorial/pingResults';
 import { dotted, ios, linux, powershell } from '@/labs/tutorial/deviceSteps';
 import { MUSEUM } from '../plan';
 import { ENABLE_SECRET, NO_LOSS, REFUSED, SAVED, configure } from './shared';
@@ -234,10 +235,10 @@ const SAFETY_NET: readonly TutorialStep[] = [
 
 const METHOD: readonly TutorialStep[] = [
   settle('ch25-panne-un', 'SW-ACCUEIL', 'interface FastEthernet0/1\nswitchport access vlan 40'),
-  powershell('ch25-un-symptome', 'PC-BILLETTERIE', `ping -n 2 ${servers.server}`, [/Lost = 2|unreachable|timed out/i]),
+  powershell('ch25-un-symptome', 'PC-BILLETTERIE', `ping -n 2 ${servers.server}`, [NO_REPLY(2)]),
   ios('ch25-un-physique', 'SW-ACCUEIL', 'show interfaces FastEthernet0/1 switchport', [/^Access Mode VLAN: 40 \(VISITEURS\)$/m], REFUSED),
   settle('ch25-un-repare', 'SW-ACCUEIL', 'interface FastEthernet0/1\nswitchport access vlan 10'),
-  powershell('ch25-un-verif', 'PC-BILLETTERIE', `ipconfig /release\nipconfig /renew\nping -n 2 ${servers.server}`, [/Received = 2, Lost = 0/], { tail: 4, head: 0 }),
+  powershell('ch25-un-verif', 'PC-BILLETTERIE', `ipconfig /release\nipconfig /renew\nping -n 2 ${servers.server}`, [REPLIES(2)], { tail: 4, head: 0 }),
   settle('ch25-panne-deux', 'R-ORVALLE', 'interface GigabitEthernet0/2\nip ospf hello-interval 5'),
   linux('ch25-deux-symptome', 'PC-RESEAU', `ping -c 2 ${reserve.desk}\ntraceroute -n -m 4 ${reserve.desk}`, [/, 100% packet loss/], { advanceMs: 60_000 }),
   ios('ch25-deux-couches', 'R-ORVALLE', `show ip interface brief\nping ${fibre.reserve}`, [/^GigabitEthernet0\/2 +10\.0\.0\.1 +YES \S+ +up +up$/m, /^Success rate is (?:80|100) percent/m], REFUSED),
@@ -253,10 +254,10 @@ const METHOD: readonly TutorialStep[] = [
   linux('ch25-ecoute-lue', 'PC-RESEAU', 'kill %1; sleep 1\ntcpdump -n -r direction.pcap host 10.1.50.21', [/10\.1\.50\.21\.80: Flags \[S\]/]),
   settle('ch25-span-fin', 'SW-ATELIER', 'no monitor session 1'),
   settle('ch25-ex-panne', 'SW-COEUR', 'interface Port-channel1\nswitchport trunk allowed vlan remove 10'),
-  powershell('ch25-ex-symptome', 'PC-BILLETTERIE', `ping -n 2 ${servers.server}`, [/Lost = 2|unreachable/i], { advanceMs: 30_000 }),
+  powershell('ch25-ex-symptome', 'PC-BILLETTERIE', `ping -n 2 ${servers.server}`, [NO_REPLY(2)], { advanceMs: 30_000 }),
   ios('ch25-ex-diagnostic', 'SW-COEUR', 'show interfaces trunk', [/^Po1 +20,40,50,99$/m], REFUSED),
   settle('ch25-ex-repare', 'SW-COEUR', 'interface Port-channel1\nswitchport trunk allowed vlan add 10'),
-  powershell('ch25-ex-verif', 'PC-BILLETTERIE', `ping -n 2 ${servers.server}`, [/Received = 2, Lost = 0/], { advanceMs: 60_000 }),
+  powershell('ch25-ex-verif', 'PC-BILLETTERIE', `ping -n 2 ${servers.server}`, [REPLIES(2)], { advanceMs: 60_000 }),
 ];
 
 const RESERVE_SWITCH = '10.2.0.3';

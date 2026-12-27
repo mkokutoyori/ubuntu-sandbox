@@ -107,8 +107,8 @@ export class RadSecClientConnection {
   get ticket(): SessionTicket | null { return this.tls.receivedTicket; }
 
   static open(tcp: TcpStack, address: string, port: number, tlsConfig: TlsClientConfig, checkPeer?: (certificate: X509Certificate | null) => string | null): RadSecClientConnection | { reason: string } {
-    const socket = tcp.connect(address, port);
-    if (!socket || socket.state !== 'established') return { reason: 'connection failed' };
+    const socket = tcp.connectNow(address, port);
+    if (!socket) return { reason: 'connection failed' };
     const tls = new TlsClientSession(tlsConfig);
     const trailing: TlsRecord[] = [];
     runTlsHandshakeOverSocket(socket, tls, (records) => { trailing.push(...records); });

@@ -22,6 +22,7 @@ export interface SddlAce {
   readonly flags: string;
   readonly rights: string;
   readonly objectType: string;
+  readonly inheritedObjectType?: string;
   readonly sid: string;
 }
 
@@ -32,11 +33,12 @@ export function sddlDacl(sddl: string): readonly SddlAce[] | null {
   const end = rest.search(/S:(?![^(]*\))/);
   const dacl = end < 0 ? rest : rest.slice(0, end);
   return [...dacl.matchAll(/\(([^)]*)\)/g)].map(([, body]) => {
-    const [type = '', flags = '', rights = '', objectType = '', , trustee = ''] = body.split(';');
-    return { type: type.toUpperCase(), flags, rights, objectType: objectType.toLowerCase(), sid: SID_ALIASES[trustee.toUpperCase()] ?? trustee };
+    const [type = '', flags = '', rights = '', objectType = '', inheritedObjectType = '', trustee = ''] = body.split(';');
+    return { type: type.toUpperCase(), flags, rights, objectType: objectType.toLowerCase(),
+      ...(inheritedObjectType === '' ? {} : { inheritedObjectType: inheritedObjectType.toLowerCase() }), sid: SID_ALIASES[trustee.toUpperCase()] ?? trustee };
   });
 }
 
 export function renderDacl(control: string, aces: readonly SddlAce[]): string {
-  return `D:${control}${aces.map((ace) => `(${ace.type};${ace.flags};${ace.rights};${ace.objectType};;${ace.sid})`).join('')}`;
+  return `D:${control}${aces.map((ace) => `(${ace.type};${ace.flags};${ace.rights};${ace.objectType};${ace.inheritedObjectType ?? ''};${ace.sid})`).join('')}`;
 }

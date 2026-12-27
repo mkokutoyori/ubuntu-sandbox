@@ -68,6 +68,11 @@ export const PART_SIX_CHAPTER_TWENTY_FOUR: readonly TutorialStep[] = [
   server('ch24-bruit', `Get-WinEvent -FilterHashtable @{${SECURITY}} | Group-Object Id | Sort-Object Count -Descending | Select-Object -First 6 | Format-Table Count,Name`, [/4624/]),
   server('ch24-sauver', `auditpol /backup /file:${POLICY_BACKUP}\nGet-Content ${POLICY_BACKUP} | Select-String 'File System|Process Creation'`, [/File System/, /Success and Failure/]),
   server('ch24-effacer', `wevtutil cl Security\nGet-WinEvent -LogName Security | Format-List Id,RecordId,Message`, [/^Id\s+: 1102$/m, /The audit log was cleared/, /Account Name:\s+Administrator/]),
+  server('ch24-exo-muet', 'auditpol /set /subcategory:"File System" /success:disable /failure:disable\nGet-Content C:\\Compta\\clients.csv | Select-Object -First 1', [/The command was successfully executed/], { forbids: [FAILURE] }),
+  server('ch24-exo-comparer', `auditpol /backup /file:C:\\audit-actuel.csv\nCompare-Object (Get-Content ${POLICY_BACKUP}) (Get-Content C:\\audit-actuel.csv) | Format-List SideIndicator,InputObject\n(Get-WinEvent -FilterHashtable @{${SECURITY};Id=4719} -MaxEvents 1).Message`, [/^InputObject\s*: .*File System.*No Auditing/m, /Account Name:\s+Administrator/], { forbids: [FAILURE] }),
+  server('ch24-exo-restaurer', `auditpol /restore /file:${POLICY_BACKUP}\nRemove-Item C:\\audit-actuel.csv\nauditpol /get /subcategory:"File System"`, [/^\s+File System\s+Success and Failure$/m], { forbids: [FAILURE] }),
+  linux('ch24-exo-sophie', 'SRV-SAUVEGARDE', smb('sophie', HARDENED_PASSWORDS.sophie, 'get clients.csv'), [/getting file \\clients\.csv/]),
+  server('ch24-exo-qui', `Get-Content C:\\Compta\\clients.csv | Out-Null\nGet-WinEvent -FilterHashtable @{${SECURITY};Id=4663} -MaxEvents 2 | Format-List @{n='Compte';e={$_.Properties[1].Value}},@{n='Processus';e={$_.Properties[10].Value}},@{n='Programme';e={$_.Properties[11].Value}}`, [/^Compte\s*: Administrator$/m, /^Compte\s*: sophie$/m, /pwsh\.exe$/m]),
 ];
 
 const SENDER = 'C:\\Administration\\envoyer.ps1';
@@ -161,6 +166,12 @@ export const PART_SIX_CHAPTER_TWENTY_FIVE: readonly TutorialStep[] = [
     "'@ | Add-Content C:\\Administration\\controle.ps1",
     'pwsh -File C:\\Administration\\controle.ps1',
   ].join('\n'), [/^Audit modifie\s+:\s*$/m, /^Echecs de connexion\s+: \d+ en 24 h$/m, /^Journal efface\s+: [1-9] fois$/m, /^Dernier envoi\s+: il y a \d minute/m], { forbids: [FAILURE] }),
+  linux('ch25-exo-tablette', 'SRV-SAUVEGARDE', `for i in 1 2 3; do smbclient //${s.windows}/Compta -U 'sophie%Compta2023' -c ls; done`, [/NT_STATUS_LOGON_FAILURE/], { forbids: [/LOCKED/] }),
+  server('ch25-exo-portrait', `${FAILURES} | Group-Object { "$($_.Properties[19].Value) $($_.Properties[5].Value)" } | Format-Table Count,Name`, [/^\s*3 192\.168\.20\.20 sophie\s*$/m]),
+  server('ch25-exo-couper', 'Disable-ScheduledTask Arpege-Journaux | Format-Table TaskName,State', [/^Arpege-Journaux\s+Disabled/m]),
+  linux('ch25-exo-silence', 'SRV-SAUVEGARDE', 'find /var/log/distants -name "*.log" -mmin +10', [/192\.168\.20\.10\.log$/m], { advanceMs: 15 * MINUTE_MS }),
+  server('ch25-exo-chercher', `Get-ScheduledTask Arpege-* | Format-Table TaskName,State\nGet-WinEvent -FilterHashtable @{${SECURITY};Id=4701} -MaxEvents 1 | ForEach-Object { "$($_.TimeCreated) $($_.Properties[1].Value) $($_.Properties[4].Value)" }\nEnable-ScheduledTask Arpege-Journaux | Format-Table TaskName,State`, [/^Arpege-Journaux\s+Disabled/m, /Administrator \\Arpege-Journaux$/m, /^Arpege-Journaux\s+Ready/m], { forbids: [FAILURE] }),
+  linux('ch25-exo-rattrape', 'SRV-SAUVEGARDE', `find /var/log/distants -name "*.log" -mmin +10\ngrep -c ' 4701 ' ${COPY}`, [/^1$/m], { advanceMs: 2 * MINUTE_MS }),
 ];
 
 const ELEVATE = 'Start-Process pwsh -Verb RunAs';

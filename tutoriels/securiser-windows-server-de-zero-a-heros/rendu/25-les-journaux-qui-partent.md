@@ -40,7 +40,7 @@ PS C:\Users\julien> wevtutil sl Security /ms:536870912
 PS C:\Users\julien> Get-WinEvent -ListLog Security | Format-List MaximumSizeInBytes,LogMode,RecordCount
 MaximumSizeInBytes : 536870912
 LogMode            : Circular
-RecordCount        : 3
+RecordCount        : 13
 ```
 
 `Circular` confirme le fonctionnement en boucle. Il existe un autre réglage, `/rt:true`, qui refuse d'écraser. Il paraît plus sûr et c'est un piège : une fois plein, le journal cesse d'enregistrer. Il suffirait de le remplir pour devenir invisible.
@@ -200,19 +200,19 @@ Un essai à la main :
 ```powershell
 PS C:\Users\julien> pwsh -File C:\Administration\envoyer.ps1
 PS C:\Users\julien> Get-Content C:\Administration\envoye.txt
-1261
+1319
 ```
 
 Et de l'autre côté :
 
 ```console
 root@srv-sauvegarde:~# ls -l /var/log/distants
-total 12
--rw-r----- 1 syslog syslog 8842 Jan 11 12:01 192.168.20.10.log
+total 20
+-rw-r----- 1 syslog syslog 18794 Jan 11 12:01 192.168.20.10.log
 root@srv-sauvegarde:~# head -n 3 /var/log/distants/192.168.20.10.log | cut -c 1-110
-2027-01-11T12:01:46+00:00 SRV-ARPEGE 1253 1102 The audit log was cleared. Subject: Security ID: S-1-5-21-36238
-2027-01-11T12:01:46+00:00 SRV-ARPEGE 1254 4688 A new process has been created. Creator Subject: Security ID: S
-2027-01-11T12:01:46+00:00 SRV-ARPEGE 1255 4688 A new process has been created. Creator Subject: Security ID: S
+2027-01-11T12:01:15+00:00 SRV-ARPEGE 1301 1102 The audit log was cleared. Subject: Security ID: S-1-5-21-36238
+2027-01-11T12:01:15+00:00 SRV-ARPEGE 1302 4688 A new process has been created. Creator Subject: Security ID: S
+2027-01-11T12:01:15+00:00 SRV-ARPEGE 1303 4719 System audit policy was changed. Subject: Security ID: S-1-5-21
 root@srv-sauvegarde:~# grep -c ' 4625 ' /var/log/distants/192.168.20.10.log
 5
 ```
@@ -255,7 +255,7 @@ inactive
 
 ```powershell
 PS C:\Users\julien> Get-Content C:\Administration\envoye.txt
-1266
+1324
 PS C:\Users\julien> $secret = ConvertTo-SecureString 'Pendant-la-panne-1' -AsPlainText -Force
 PS C:\Users\julien> New-LocalUser essai -Password $secret | Out-Null
 PS C:\Users\julien> Remove-LocalUser essai
@@ -265,7 +265,7 @@ Trois minutes et trois essais plus tard :
 
 ```powershell
 PS C:\Users\julien> Get-Content C:\Administration\envoye.txt
-1266
+1324
 ```
 
 Le marque-page n'a pas bougé. Rallumons, et attendons un peu :
@@ -278,8 +278,8 @@ active
 
 ```console
 root@srv-sauvegarde:~# grep -E ' (4720|4726) ' /var/log/distants/192.168.20.10.log | cut -c 1-95
-2027-01-11T12:03:46+00:00 SRV-ARPEGE 1267 4720 A user account was created. Subject: Security ID
-2027-01-11T12:03:46+00:00 SRV-ARPEGE 1268 4726 A user account was deleted. Subject: Security ID
+2027-01-11T12:03:15+00:00 SRV-ARPEGE 1325 4720 A user account was created. Subject: Security ID
+2027-01-11T12:03:15+00:00 SRV-ARPEGE 1326 4726 A user account was deleted. Subject: Security ID
 ```
 
 Le compte `essai`, créé **pendant** la panne, est bien arrivé. Le script a rattrapé son retard tout seul.
@@ -307,11 +307,11 @@ Localement, plus une ligne ne parle de `fantome`. L'intrus est tranquille. Sur `
 
 ```console
 root@srv-sauvegarde:~# grep -E ' (4720|4732|4726|1102) ' /var/log/distants/192.168.20.10.log | tail -n 5 | cut -c 1-95
-2027-01-11T12:03:46+00:00 SRV-ARPEGE 1267 4720 A user account was created. Subject: Security ID
-2027-01-11T12:03:46+00:00 SRV-ARPEGE 1268 4726 A user account was deleted. Subject: Security ID
-2027-01-11T12:08:46+00:00 SRV-ARPEGE 1274 4720 A user account was created. Subject: Security ID
-2027-01-11T12:08:46+00:00 SRV-ARPEGE 1275 4732 A member was added to a security-enabled local g
-2027-01-11T12:10:46+00:00 SRV-ARPEGE 1280 1102 The audit log was cleared. Subject: Security ID:
+2027-01-11T12:03:15+00:00 SRV-ARPEGE 1325 4720 A user account was created. Subject: Security ID
+2027-01-11T12:03:15+00:00 SRV-ARPEGE 1326 4726 A user account was deleted. Subject: Security ID
+2027-01-11T12:08:15+00:00 SRV-ARPEGE 1332 4720 A user account was created. Subject: Security ID
+2027-01-11T12:08:15+00:00 SRV-ARPEGE 1333 4732 A member was added to a security-enabled local g
+2027-01-11T12:10:15+00:00 SRV-ARPEGE 1338 1102 The audit log was cleared. Subject: Security ID:
 root@srv-sauvegarde:~# grep -c fantome /var/log/distants/192.168.20.10.log
 1
 ```
@@ -328,8 +328,8 @@ Oui, car Windows numérote ses événements sans jamais sauter. Ce qui disparaî
 
 ```console
 root@srv-sauvegarde:~# awk 'NR > 1 && $3 != n + 1 { print "TROU entre", n, "et", $3 } { n = $3 } END { print NR, "lignes lues" }' /var/log/distants/192.168.20.10.log
-TROU entre 1277 et 1280
-28 lignes lues
+TROU entre 1335 et 1338
+38 lignes lues
 ```
 
 `awk` compare chaque numéro au précédent. Un seul trou, à l'endroit exact où le journal a été vidé. Vous ne saurez pas ce que disaient ces lignes, mais vous savez combien il y en avait, et à quelle heure. L'intrus a gagné une minute, pas davantage.
@@ -362,7 +362,7 @@ PS C:\Users\julien> @'
 >> "Dernier envoi         : il y a $([int]((Get-Date) - $envoi).TotalMinutes) minute(s)"
 >> '@ | Add-Content C:\Administration\controle.ps1
 PS C:\Users\julien> pwsh -File C:\Administration\controle.ps1
-Controle du 01/11/2027 12:12:46
+Controle du 01/11/2027 12:12:15
 Dernier correctif     : KB5073457
 Protection active     : True
 Age des signatures    : 0 jour(s)
@@ -391,6 +391,79 @@ Et pour l'œil humain, voici la ronde que nous ferons désormais :
 | au premier doute | quels programmes, avec quels arguments | 4688 |
 
 Dix minutes avec le café. Le **défaut n° 10** est fermé, et avec lui le dernier de la liste.
+
+### À vous de jouer
+
+**1. Dressez le portrait.** Le téléphone sonne : Sophie ne peut plus rien ouvrir « depuis la nouvelle tablette ». Sur le réseau, voici ce qui se passe :
+
+```console
+root@srv-sauvegarde:~# for i in 1 2 3; do smbclient //192.168.20.10/Compta -U 'sophie%Compta2023' -c ls; done
+session setup failed: NT_STATUS_LOGON_FAILURE
+session setup failed: NT_STATUS_LOGON_FAILURE
+session setup failed: NT_STATUS_LOGON_FAILURE
+```
+
+(Le cabinet n'a pas les moyens d'une vraie tablette de démonstration : `SRV-SAUVEGARDE` tient le rôle.)
+
+En **une** commande, faites apparaître sur la même ligne l'adresse, le compte et le nombre d'échecs. À quelle ligne du tableau des portraits cela ressemble-t-il ?
+
+**2. Un silence suspect.** Un quart d'heure plus tard, sur `SRV-SAUVEGARDE`, vous cherchez les journaux immobiles depuis plus de dix minutes :
+
+```console
+root@srv-sauvegarde:~# find /var/log/distants -name "*.log" -mmin +10
+/var/log/distants/192.168.20.10.log
+```
+
+Notre serveur ne dit plus rien. Est-il éteint, attaqué, ou simplement en panne de facteur ? Trouvez la cause, et surtout **qui** en est responsable. Puis réparez : a-t-on perdu des lignes ?
+
+### Correction
+
+**1. Dressez le portrait.** On regroupe sur les deux champs à la fois, en les collant dans un même texte :
+
+```powershell
+PS C:\Users\julien> Get-WinEvent -FilterHashtable @{LogName='Security';Id=4625;StartTime=(Get-Date).AddDays(-1)} | Group-Object { "$($_.Properties[19].Value) $($_.Properties[5].Value)" } | Format-Table Count,Name
+Count Name
+----- ----
+    3 192.168.20.20 sophie
+```
+
+Une adresse, un compte, plusieurs échecs : un appareil resté sur l'ancien mot de passe. Rien à voir avec les cinq comptes de tout à l'heure, essayés une fois chacun. On corrige la tablette avant le cinquième essai, sinon c'est le compte de Sophie qui se verrouille, et elle rappellera.
+
+**2. Un silence suspect.** Le serveur tourne, la réception aussi. Reste le facteur :
+
+```powershell
+PS C:\Users\julien> Get-ScheduledTask Arpege-* | Format-Table TaskName,State
+TaskName           State
+--------           -----
+Arpege-Definitions Ready
+Arpege-Controle    Ready
+Arpege-Journaux    Disabled
+PS C:\Users\julien> Get-WinEvent -FilterHashtable @{LogName='Security';Id=4701} -MaxEvents 1 | ForEach-Object { "$($_.TimeCreated) $($_.Properties[1].Value) $($_.Properties[4].Value)" }
+01/11/2027 12:12:15 Administrator \Arpege-Journaux
+PS C:\Users\julien> Enable-ScheduledTask Arpege-Journaux | Format-Table TaskName,State
+TaskName        State
+--------        -----
+Arpege-Journaux Ready
+```
+
+`Arpege-Journaux` est **Disabled**, et l'événement **4701**, « tâche désactivée », nomme l'auteur. Le voici, son geste, avec un quart d'heure de retard :
+
+```powershell
+PS C:\Users\julien> Disable-ScheduledTask Arpege-Journaux | Format-Table TaskName,State
+TaskName        State
+--------        -----
+Arpege-Journaux Disabled
+```
+
+C'était nous, bien sûr. Un intrus aurait fait exactement la même chose, et c'est pour cela que le silence est une alerte.
+
+```console
+root@srv-sauvegarde:~# find /var/log/distants -name "*.log" -mmin +10
+root@srv-sauvegarde:~# grep -c ' 4701 ' /var/log/distants/192.168.20.10.log
+1
+```
+
+`find` ne trouve plus rien d'immobile, et le 4701 lui-même est arrivé à bon port. Le marque-page a fait son travail : rien n'est perdu, tant que personne ne vide le journal pendant la pause. Un intrus soigneux ferait les deux.
 
 ::: summary
 - Un journal **circulaire** écrase ses plus vieilles lignes : `wevtutil gl` pour voir, `wevtutil sl /ms:` pour agrandir.

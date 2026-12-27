@@ -109,16 +109,12 @@ export function diffDirectory(live: DirectorySnapshot, factory: DirectorySnapsho
     }
     : { attributes: [], classes: [] };
 
-  const factoryScopes = new Map(factory.optionalFeatureScopes.map((s) => [s.name, JSON.stringify(s.scopes)]));
-  const optionalFeatureScopes = live.optionalFeatureScopes.filter((s) => factoryScopes.get(s.name) !== JSON.stringify(s.scopes));
-  const kdsRootKey = live.kdsRootKey && JSON.stringify(live.kdsRootKey) !== JSON.stringify(factory.kdsRootKey) ? live.kdsRootKey : null;
-
   const factoryWatermark = new Map(factory.highWatermark);
   const highWatermark = live.highWatermark.filter(([id, usn]) => factoryWatermark.get(id) !== usn);
 
   const unchanged = highWatermark.length + entries.length + removedDns.length + acls.length + removedAcls.length
-    + schema.attributes.length + schema.classes.length + optionalFeatureScopes.length === 0 && kdsRootKey === null;
+    + schema.attributes.length + schema.classes.length === 0;
   return unchanged
     ? null
-    : { entries, removedDns, acls, removedAcls, kdsRootKey, nextRid: live.nextRid, localUsn: live.localUsn, guidCounter: live.guidCounter, optionalFeatureScopes, schema, highWatermark };
+    : { entries, removedDns, acls, removedAcls, nextRid: live.nextRid, localUsn: live.localUsn, guidCounter: live.guidCounter, schema, highWatermark };
 }

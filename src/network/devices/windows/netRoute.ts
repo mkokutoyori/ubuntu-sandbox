@@ -185,6 +185,7 @@ export interface NetRouteEntry extends NetRouteIdentity {
   ifIndex?: number;
   validLifetimeSeconds?: number;
   preferredLifetimeSeconds?: number;
+  heldByStack?: boolean;
 }
 
 export interface NetRouteUpdate {

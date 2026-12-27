@@ -50,7 +50,9 @@ La vue `UNIFIED_AUDIT_TRAIL`, la **piste d'audit**, a une centaine de colonnes. 
 
 Qui, quand, depuis quelle machine, quoi, et avec quel résultat. `RETURN_CODE` est un numéro d'erreur Oracle : `0` veut dire que tout s'est bien passé, et `1017` est notre vieille connaissance `ORA-01017`, « mauvais nom ou mauvais mot de passe ».
 
-Deux échecs dans la même minute, c'est Karim avant son café. Deux cents, c'est autre chose. (Et vous avez bien fait de vous arrêter à deux : au troisième, le profil du chapitre 25 verrouillait son compte.)
+Les deux dernières lignes sont les nôtres : deux échecs coup sur coup, c'est Karim avant son café. Au-dessus, la caméra avait déjà filmé tout ce que nous avons raté exprès depuis le premier chapitre. Regardez ce que laisse un vrai curieux : depuis `pc-visiteur`, `SYSTEM`, `SCOTT`, `HOTEL`, `KARIM`, `TOM`, `ODILE`, `LUCIE`, un essai chacun, à la suite. Un étourdi se trompe de mot de passe ; un voleur se trompe de compte.
+
+(Et vous avez bien fait de vous arrêter à deux : au troisième, le profil du chapitre 25 verrouillait son compte.)
 
 ### Votre première politique
 
@@ -124,6 +126,8 @@ La lecture normale n'y est pas. Celle qui n'avait rien à faire là, si. Voilà 
 Vous avez tous les droits. C'est précisément pourquoi vos gestes doivent laisser une trace : le jour où l'on vous volera votre session, ou celui où l'on vous accusera à tort, vous serez heureux qu'elle existe.
 
 {{step:ch41-sys}}
+
+Les deux derniers gestes viennent d'avoir lieu. Les autres datent des chapitres où nous avons créé puis réglé le compte de Karim : `ORA_SECURECONFIG` était déjà là, toute seule.
 
 `ONLY TOPLEVEL` ne garde que ce que vous tapez, et pas les centaines d'ordres qu'Oracle lance dans votre dos. Quant à `ORA_ACCOUNT_MGMT`, elle était fournie avec la base, toute prête mais éteinte. Une seule action peut réveiller plusieurs politiques : elle ne donne pourtant qu'**une** ligne, qui les cite toutes.
 

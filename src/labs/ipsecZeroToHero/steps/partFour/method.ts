@@ -1,8 +1,9 @@
 import type { TutorialStep } from '@/labs/tutorial/engine';
+import { NO_REPLY, REPLIES } from '@/labs/tutorial/pingResults';
 import { fortios, ios, linux, powershell, vrp } from '@/labs/tutorial/deviceSteps';
 import { MILLS } from '../../plan';
 import { FORTIOS_REFUSED, IOS_CONFIGURED, REFUSED, listen, stopAndRead } from '../listening';
-import { ALL_LOST, IOS_SAVED, NO_LOSS, NO_REPLY, REPLIES, VPN_LOG } from './shared';
+import { ALL_LOST, IOS_SAVED, NO_LOSS, VPN_LOG } from './shared';
 
 const { treval, kermaric, ancelin } = MILLS;
 

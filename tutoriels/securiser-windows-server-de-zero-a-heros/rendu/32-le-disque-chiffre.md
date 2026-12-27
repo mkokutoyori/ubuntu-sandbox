@@ -140,7 +140,7 @@ WARNING: ACTIONS REQUIRED:
     1. Save this numerical recovery password in a secure location away from
     your computer:
 
-    499609-144760-068662-089595-173591-107921-296439-503635
+    542729-097603-048939-055451-256377-467247-237545-341033
 
     To prevent data loss, save this password immediately. This password helps
     ensure that you can unlock the encrypted volume.
@@ -281,7 +281,7 @@ WARNING: ACTIONS REQUIRED:
     1. Save this numerical recovery password in a secure location away from
     your computer:
 
-    358501-444202-718245-208780-147400-613668-617903-643225
+    580173-066715-650606-222244-376618-149160-124685-090354
 
     To prevent data loss, save this password immediately. This password helps
     ensure that you can unlock the encrypted volume.
@@ -378,11 +378,11 @@ Chaque protecteur ajouté ou retiré laisse une trace :
 PS C:\Users\Administrator> Get-WinEvent -LogName 'Microsoft-Windows-BitLocker/BitLocker Management' | Format-Table Id,TimeCreated
  Id TimeCreated
  -- -----------
-775 1/13/2027 8:40:07 AM
-775 1/13/2027 7:45:07 AM
-775 1/13/2027 7:45:07 AM
-775 1/13/2027 7:30:07 AM
-775 1/13/2027 7:20:07 AM
+775 1/13/2027 8:57:31 AM
+775 1/13/2027 8:02:31 AM
+775 1/13/2027 8:02:31 AM
+775 1/13/2027 7:47:31 AM
+775 1/13/2027 7:37:31 AM
 ```
 
 L'événement **775** signale un protecteur créé, le **776** un protecteur retiré. Si un 776 apparaît un jour où personne n'a touché à BitLocker, posez des questions : c'est ce que fait un rançongiciel qui veut être seul à posséder la clé.
@@ -407,6 +407,56 @@ D:         FullyEncrypted On
 ```
 
 Deux lignes, deux `On`. Le patron peut retourner petit-déjeuner.
+
+### À vous de jouer
+
+**1. Verrouillé, puis redémarré.** Vous verrouillez `D:`, puis vous redémarrez le serveur sans taper le moindre mot de passe. Au retour, `D:` sera-t-il ouvert ou fermé ? Écrivez votre réponse, et surtout votre **pourquoi**.
+
+**2. La pire perte.** Listez les protecteurs des deux disques. Pour chacun des accidents suivants, dites si les données de `C:` et de `D:` sont encore lisibles, et avec quoi : la carte mère grille ; quelqu'un oublie le mot de passe de `D:` ; la feuille des clés de secours brûle ; la feuille brûle **et** la carte mère grille.
+
+### Correction
+
+**1. Verrouillé, puis redémarré.**
+
+```powershell
+PS C:\Users\Administrator> Lock-BitLocker D: -ForceDismount | Out-Null
+PS C:\Users\Administrator> Test-Path D:\Archives\clients-2015.csv
+False
+PS C:\Users\Administrator> Restart-Computer
+```
+
+```powershell
+PS C:\Users\Administrator> Test-Path D:\Archives\clients-2015.csv
+True
+PS C:\Users\Administrator> Get-BitLockerVolume D: | Format-List MountPoint,LockStatus,AutoUnlockEnabled
+MountPoint        : D:
+LockStatus        : Unlocked
+AutoUnlockEnabled : True
+```
+
+Ouvert ! `Lock-BitLocker` ne ferme que jusqu'au prochain démarrage. `AutoUnlockEnabled` vaut `True` : la clé de `D:` est rangée sur `C:`, et dès que `C:` s'ouvre, grâce à la puce TPM, il ouvre `D:` à son tour. L'un tient la main de l'autre.
+
+Si vous avez répondu « fermé », vous comptiez sur le verrou pour protéger `D:` d'un voleur qui emporterait le serveur **entier**. Il ne le fait pas. Ce qui le protège encore, à ce moment-là, c'est l'écran de connexion de Windows, donc nos mots de passe.
+
+**2. La pire perte.**
+
+```powershell
+PS C:\Users\Administrator> Get-BitLockerVolume | Format-List MountPoint,KeyProtector
+MountPoint   : C:
+KeyProtector : {RecoveryPassword, Tpm}
+
+MountPoint   : D:
+KeyProtector : {Password, RecoveryPassword, ExternalKey}
+```
+
+| Accident | `C:` | `D:` |
+|----------|------|------|
+| la carte mère grille, et la puce avec elle | clé de secours | mot de passe ou clé de secours |
+| mot de passe de `D:` oublié | rien ne change | ouverture automatique, ou clé de secours |
+| la feuille des clés brûle | la puce ouvre toujours | mot de passe ou ouverture automatique |
+| la feuille brûle **et** la carte mère grille | **perdu** | le mot de passe, si quelqu'un s'en souvient |
+
+Un protecteur est une clé de plus, et **une** suffit. Le danger n'est donc pas d'en perdre une, c'est de ne pas s'en apercevoir. Le jour où la feuille brûle, on en imprime une neuve le jour même, tant que la puce répond encore. Et si vous avez pensé « de toute façon, il y a la sauvegarde », gardez cette idée : elle a son propre chapitre.
 
 ::: summary
 - Les droits NTFS sont appliqués par Windows. Un disque branché ailleurs n'a plus de gardien : seul le **chiffrement** le protège.

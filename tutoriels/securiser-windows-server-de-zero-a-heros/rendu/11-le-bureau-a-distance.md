@@ -381,6 +381,83 @@ Logon/Logoff
 
 Trois ouvertures : celle du technicien, la première de Marie, et sa reconnexion, car Windows vérifie de nouveau son identité avant de lui rendre sa session. Deux fermetures seulement, puisqu'il n'y a jamais eu que deux sessions. Et rien qui dise que Marie est partie puis revenue : trois 4624 pour deux sessions, c'est au lecteur du journal de le deviner. Nous reprendrons l'audit en entier dans la partie consacrée aux journaux. Pour l'instant, retenez qu'un journal ne contient que ce qu'on lui a demandé de noter.
 
+### À vous de jouer
+
+**Trois conditions, une panne.** Un collègue est passé sur le serveur et a « fait un petit réglage de rien du tout ». Depuis, voici ce que voit le technicien :
+
+```powershell
+PS C:\Users\User> mstsc /v:192.168.20.10
+Windows Security
+Enter your credentials
+User name: adm-tech
+Password:
+Remote Desktop can't connect to the remote computer for one of these reasons:
+
+1) Remote access to the server is not enabled
+2) The remote computer is turned off
+3) The remote computer is not available on the network
+
+Make sure the remote computer is turned on and connected to the network, and that remote access is enabled.
+```
+
+Au début du chapitre, nous avons vu qu'il faut trois choses pour que le Bureau à distance réponde : un service, un réglage du registre, une règle de pare-feu. Laquelle manque ? Vérifiez les trois **avant** de toucher à quoi que ce soit, puis réparez.
+
+### Correction
+
+**Trois conditions, une panne.** Avouons-le : le collègue, c'était nous. Voici son petit réglage, et ce qu'il devient dans la liste des ports :
+
+```powershell
+PS C:\Users\Administrator> Set-ItemProperty "HKLM:\SYSTEM\CurrentControlSet\Control\Terminal Server" -Name fDenyTSConnections -Value 1
+PS C:\Users\Administrator> netstat -an | Select-String ":3389.*LISTENING" | Measure-Object | Select-Object Count
+Count
+-----
+    0
+```
+
+Plus personne n'écoute sur le 3389. Passons les trois conditions en revue :
+
+```powershell
+PS C:\Users\Administrator> Get-Service TermService
+Status   Name               DisplayName
+------   ----               -----------
+Running  TermService        Remote Desktop Services
+PS C:\Users\Administrator> Get-NetFirewallRule -Name RemoteDesktop-UserMode-In-TCP | Format-List Name,Enabled
+Name    : RemoteDesktop-UserMode-In-TCP
+Enabled : True
+PS C:\Users\Administrator> Get-ItemProperty "HKLM:\SYSTEM\CurrentControlSet\Control\Terminal Server" | Format-List fDenyTSConnections
+fDenyTSConnections : 1
+PS C:\Users\Administrator> Set-ItemProperty "HKLM:\SYSTEM\CurrentControlSet\Control\Terminal Server" -Name fDenyTSConnections -Value 0
+PS C:\Users\Administrator> netstat -an | Select-String ":3389"
+  TCP    0.0.0.0:3389           0.0.0.0:0              LISTENING
+  TCP    192.168.20.10:3389     192.168.10.10:49152    TIME_WAIT
+  TCP    192.168.20.10:3389     192.168.10.20:49152    TIME_WAIT
+  TCP    192.168.20.10:3389     192.168.10.20:49153    TIME_WAIT
+  TCP    192.168.20.10:3389     192.168.10.20:49154    TIME_WAIT
+  TCP    [::]:3389              [::]:0                 LISTENING
+```
+
+Le service tourne, la règle est active, `fDenyTSConnections` vaut **1** : c'est lui. Remis à 0, le port revient aussitôt, sans redémarrage.
+
+L'erreur classique est de commencer par « désactiver le pare-feu, pour voir ». Ici, cela n'aurait rien changé, et le serveur serait resté grand ouvert pendant que vous cherchiez ailleurs. Le message de `mstsc`, lui, ne vous aide pas beaucoup : il propose trois causes et vous laisse choisir. On regarde, puis on touche.
+
+Le technicien peut-il de nouveau entrer ?
+
+```powershell
+PS C:\Users\User> mstsc /v:192.168.20.10
+Windows Security
+Enter your credentials
+User name: adm-tech
+Password:
+PowerShell 7.6.0
+PS C:\Users\adm-tech> hostname
+SRV-ARPEGE
+PS C:\Users\adm-tech> logoff
+PS C:\Users\User> hostname
+PC-ADMIN
+```
+
+Tout est comme avant l'exercice, et il a refermé sa session derrière lui.
+
 ::: summary
 - Le Bureau à distance (RDP) écoute sur le port **TCP 3389** ; il exige le service `TermService`, `fDenyTSConnections` à **0** et la règle de pare-feu `RemoteDesktop-UserMode-In-TCP`. Le port est la valeur `PortNumber` de la clé `RDP-Tcp`.
 - Le droit d'entrer est `SeRemoteInteractiveLogonRight`, donné à **Administrators** et à **Remote Desktop Users** : pour ouvrir le Bureau à distance à un utilisateur, on l'ajoute à **Remote Desktop Users**, jamais à **Administrators**.

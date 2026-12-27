@@ -95,7 +95,7 @@ Pinging 10.30.0.10 with 1411 bytes of data:
 Reply from 10.20.0.1: Packet needs to be fragmented but DF set.
 
 Ping statistics for 10.30.0.10:
-    Packets: Sent = 1, Received = 0, Lost = 1 (100% loss),
+    Packets: Sent = 1, Received = 1, Lost = 0 (0% loss),
 ```
 
 Et vers Tréval, dont le tunnel utilise GCM :

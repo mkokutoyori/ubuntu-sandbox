@@ -68,6 +68,8 @@ Les postes parleront sans cesse à leur contrôleur, dans les deux sens et sur b
 
 {{step:ch27-routeur}}
 
+Si une ligne `%SEC-6-IPACCESSLOGP` vous coupe la parole pendant que vous tapez, laissez-la dire : c'est le routeur qui tient son carnet, comme au chapitre 23.
+
 Un numéro devant chaque ligne la glisse à la bonne place : `80` avant le refus numéro 100, `35` avant le refus numéro 40.
 
 {{step:ch27-ping}}
@@ -206,6 +208,24 @@ Oui, et il trouve `srv-arpege.arpege.lan` : en entrant dans le domaine, notre se
 {{step:ch27-pirate}}
 
 Mille ports, mille silences. La clé de toutes les portes est bien gardée.
+
+### À vous de jouer
+
+**Le réseau marche, le domaine non.** Marie ne peut plus ouvrir ce qui dépend du domaine. Un cousin du patron a « réglé Internet » sur `PC-COMPTA`, puis il a tout redémarré « pour que ça prenne ». Vous rejouez ses gestes, et vous faites deux essais :
+
+{{step:ch27-exo-panne}}
+
+Le contrôleur répond bien sur le port 389, et pourtant le poste jure que le domaine n'existe pas. Comment est-ce possible ? Trouvez le réglage fautif et corrigez-le.
+
+### Correction
+
+**Le réseau marche, le domaine non.** `Test-NetConnection` vers une **adresse** ne demande rien à personne : le chemin est bon, c'est tout ce qu'il prouve. `nltest` part d'un **nom**, et pour cela il interroge le DNS. Avec `/force`, il ne se contente pas de ce que Windows a retenu, il redemande. Mais à quel serveur ?
+
+{{step:ch27-exo-dns}}
+
+`192.168.10.1`, c'est le routeur. Le cousin a mis « la box », comme à la maison. Elle ne sait rien d'`arpege.lan`, puisque ce nom n'existe que chez nous. Avec l'adresse de `SRV-DOMAINE`, le poste retrouve son contrôleur dans la seconde.
+
+L'erreur classique, devant cet écran, est de sortir le poste du domaine pour l'y faire rentrer. C'est long, il faut deux redémarrages, et cela échoue de toute façon : sans le bon DNS, il ne trouvera pas la porte d'entrée. Une autre erreur, plus discrète, consiste à ajouter la box en **second** serveur DNS « au cas où ». Le jour où le premier tarde à répondre, le poste se tourne vers la box, et la panne devient intermittente. Ce sont les pires.
 
 ::: summary
 - Hors domaine, chaque machine a **ses** comptes. Un domaine les remplace par un annuaire commun, **Active Directory**, tenu par un **contrôleur de domaine**.

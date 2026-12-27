@@ -26,8 +26,8 @@ export interface NtsKeOutcome {
 export function runNtsKe(
   tcp: TcpStack, address: string, port: number, serverName: string, verifier: CertificateVerifier,
 ): NtsKeOutcome {
-  const socket = tcp.connect(address, port);
-  if (!socket || socket.state !== 'established') return { ok: false, reason: 'connection failed', stage: 'connect' };
+  const socket = tcp.connectNow(address, port);
+  if (!socket) return { ok: false, reason: 'connection failed', stage: 'connect' };
   const tls = new TlsClientSession({ verifier, alpn: [NKE_ALPN], versions: ['1.3'], serverName, verifyHostname: true });
   const trailing: TlsRecord[] = [];
   runTlsHandshakeOverSocket(socket, tls, (records) => { trailing.push(...records); });

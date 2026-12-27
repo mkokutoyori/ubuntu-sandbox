@@ -57,6 +57,12 @@ export const PART_THREE_CHAPTER_ELEVEN: readonly TutorialStep[] = [
   server('ch11-audit', "Get-WinEvent -FilterHashtable @{LogName='Security';Id=4624,4634,4778,4779} | Where-Object { $_.Message -match 'Logon Type:\\s+10' } | Group-Object Id | Format-Table Name,Count\nauditpol /get /subcategory:\"Other Logon/Logoff Events\"", [
     /^4624\s+3\s*$/m, /^4634\s+2\s*$/m, /^\s+Other Logon\/Logoff Events\s+No Auditing$/m,
   ], { forbids: [/^477[89]\s/m] }),
+  server('ch11-exo-panne', `Set-ItemProperty "${TERMINAL_SERVER}" -Name fDenyTSConnections -Value 1\nnetstat -an | Select-String ":3389.*LISTENING" | Measure-Object | Select-Object Count`, [/^\s+0\s*$/m]),
+  powershell('ch11-exo-refus', 'PC-ADMIN', MSTSC, [/Remote Desktop/], { typed: TECHNICIAN_CREDENTIALS }),
+  server('ch11-exo-reparer', `Get-Service TermService\nGet-NetFirewallRule -Name RemoteDesktop-UserMode-In-TCP | Format-List Name,Enabled\nGet-ItemProperty "${TERMINAL_SERVER}" | Format-List fDenyTSConnections\nSet-ItemProperty "${TERMINAL_SERVER}" -Name fDenyTSConnections -Value 0\nnetstat -an | Select-String ":3389"`, [
+    /^fDenyTSConnections : 1$/m, /TCP\s+0\.0\.0\.0:3389\s+0\.0\.0\.0:0\s+LISTENING/,
+  ]),
+  powershell('ch11-exo-revenu', 'PC-ADMIN', `${MSTSC}\nhostname\nlogoff\nhostname`, [/^SRV-ARPEGE$/m, /^PC-ADMIN$/m], { typed: TECHNICIAN_CREDENTIALS }),
 ];
 
 const RDP_TCP = `${TERMINAL_SERVER}\\WinStations\\RDP-Tcp`;
@@ -107,6 +113,10 @@ export const PART_THREE_CHAPTER_TWELVE: readonly TutorialStep[] = [
   server('ch12-marie-inactive', 'quser', [/^ marie\s+\d+\s+Disc\s+\d+\s/m], { advanceMs: 32 * MINUTE }),
   server('ch12-marie-fermee', 'quser', [/^>administrator\s+console/m], { advanceMs: 61 * MINUTE, forbids: [/marie/] }),
   powershell('ch12-marie-chez-elle', 'PC-COMPTA', 'hostname\nhostname', [/^PC-COMPTA$/m]),
+  server('ch12-exo-regle', 'New-NetFirewallRule -Name RDP-Sauf-Compta -DisplayName "Pas de Bureau a distance depuis PC-COMPTA" -Direction Inbound -Protocol TCP -LocalPort 3389 -RemoteAddress 192.168.10.20 -Action Block | Format-List Name,Enabled,Action', [/^Action\s+: Block$/m]),
+  powershell('ch12-exo-compta', 'PC-COMPTA', MSTSC, [/Remote Desktop/], { typed: MARIE_CREDENTIALS, forbids: [/^PowerShell 7/m] }),
+  powershell('ch12-exo-admin', 'PC-ADMIN', `${MSTSC}\nhostname\nlogoff`, [/^SRV-ARPEGE$/m], { typed: TECHNICIAN_CREDENTIALS }),
+  server('ch12-exo-retirer', 'Remove-NetFirewallRule -Name RDP-Sauf-Compta\nGet-NetFirewallRule -DisplayName "*Bureau*distance*" | Format-Table Name,Action', [/^RDP-Hors-Cabinet\s+Block\s*$/m], { forbids: [/RDP-Sauf-Compta/] }),
 ];
 
 const SSH_DIRECTORY = 'C:\\ProgramData\\ssh';
@@ -172,6 +182,11 @@ export const PART_THREE_CHAPTER_THIRTEEN: readonly TutorialStep[] = [
   pirate('ch13-pirate-dehors', `nmap -Pn -p 22 ${s.windows}`, [/^22\/tcp filtered ssh$/m]),
   server('ch13-shell', 'New-ItemProperty -Path HKLM:\\SOFTWARE\\OpenSSH -Name DefaultShell -Value C:\\Windows\\System32\\WindowsPowerShell\\v1.0\\powershell.exe -PropertyType String -Force | Out-Null\nGet-ItemProperty HKLM:\\SOFTWARE\\OpenSSH | Format-List DefaultShell', [/^DefaultShell : .*powershell\.exe$/m]),
   technicianShell('ch13-powershell-distant', `${SSH_TECHNICIAN} "Get-Service sshd | Format-List Name,Status"\n${SSH_TECHNICIAN}\nhostname\nexit`, [/^Status : Running$/m, /^PowerShell 7\.6\.0$/m, /^SRV-ARPEGE$/m]),
+  server('ch13-exo-faute', `$config = Get-Content ${SSH_DIRECTORY}\\sshd_config\n"PermitEmptyPassword no",$config | Set-Content ${SSH_DIRECTORY}\\sshd_config\nC:\\Windows\\System32\\OpenSSH\\sshd.exe -t\nGet-Service sshd`, [/Bad configuration option: PermitEmptyPassword/, /^Running\s+sshd/m]),
+  server('ch13-exo-corriger', `(Get-Content ${SSH_DIRECTORY}\\sshd_config) -replace '^PermitEmptyPassword no','PermitEmptyPasswords no' | Set-Content ${SSH_DIRECTORY}\\sshd_config\nC:\\Windows\\System32\\OpenSSH\\sshd.exe -t\nRestart-Service sshd\nGet-Content ${SSH_DIRECTORY}\\sshd_config | Select-String "^P"`, [
+    /^PermitEmptyPasswords no$/m, /^PasswordAuthentication no$/m,
+  ], { forbids: [/line \d+/] }),
+  technicianShell('ch13-exo-entrer', `${SSH_TECHNICIAN} hostname`, [/^SRV-ARPEGE$/m]),
 ];
 
 const PROTECTED_ACCOUNTS = 'HKLM:\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Policies\\System';
@@ -229,4 +244,7 @@ export const PART_THREE_CHAPTER_FOURTEEN: readonly TutorialStep[] = [
   server('ch14-fermer-http', 'winrm delete winrm/config/Listener?Address=*+Transport=HTTP\nwinrm enumerate winrm/config/listener', [/^ {4}Transport = HTTPS$/m, /^ {4}Port = 5986$/m], { forbids: [/Transport = HTTP$/m] }),
   attackerAs('ch14-pirate', 'user', `nmap -Pn -p 5985,5986 ${s.windows}`, [/^5985\/tcp filtered wsman$/m, /^5986\/tcp filtered wsmans$/m]),
   server('ch14-journal', `Get-WinEvent -LogName ${WINRM_LOG} | Where-Object Id -in 91,169 | Select-Object -First 2 | Format-Table TimeCreated,Id,Message -Wrap`, [/ 91 Creating WSMan shell/, /169 User SRV-ARPEGE\\adm-tech authenticated/]),
+  powershell('ch14-exo-adresse', 'PC-ADMIN', `Enter-PSSession -ComputerName ${s.windows} -UseSSL -Credential adm-tech`, [/certificate/i], technician),
+  powershell('ch14-exo-valise-vide', 'PC-ADMIN', '$serveur = New-PSSession -ComputerName SRV-ARPEGE -UseSSL -Credential adm-tech\n$service = "sshd"\nInvoke-Command -Session $serveur { "Service demande : [$service]" }', [/^Service demande : \[\]$/m], { ...technician }),
+  powershell('ch14-exo-valise-pleine', 'PC-ADMIN', 'Invoke-Command -Session $serveur { "Service demande : [$using:service]"; (Get-Service $using:service).Status }\nRemove-PSSession $serveur', [/^Service demande : \[sshd\]$/m, /^Running$/m]),
 ];

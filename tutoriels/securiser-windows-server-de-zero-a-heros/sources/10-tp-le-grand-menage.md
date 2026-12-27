@@ -67,7 +67,7 @@ Sophie aimerait bien garder son mot de passe habituel :
 
 {{step:ch10-sophie-faible}}
 
-Refusé : dix caractères, c'est moins que les douze exigés depuis le chapitre 6. La politique fait son travail sans que vous ayez à surveiller qui choisit quoi. Avec une vraie phrase de passe, tout s'enchaîne :
+Refusé : dix caractères, c'est moins que les douze exigés depuis le chapitre 6. La politique fait son travail sans que vous ayez à surveiller qui choisit quoi. Avec une vraie phrase de passe, tout s'enchaîne : le compte, puis ses deux groupes, `Users` comme tout le monde et `Comptables` pour son métier :
 
 {{step:ch10-sophie}}
 

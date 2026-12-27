@@ -131,6 +131,36 @@ Et quand un poste ne se comporte pas comme prévu, suivez toujours le même chem
 2. Si elle n'y est pas : la machine est-elle dans le bon tiroir ? Le lien existe-t-il, est-il activé ?
 3. Si elle y est : une autre GPO, plus proche, dit-elle le contraire ?
 
+### À vous de jouer
+
+**La stratégie égarée.** Vous voulez interdire la caméra sur l'écran verrouillé de tous les postes. Un collègue prépare la stratégie :
+
+{{step:ch29-exo-egaree}}
+
+Tout a l'air parfait : elle existe, elle est active, elle contient un réglage. Mais sur `PC-COMPTA`, après un `gpupdate /force` :
+
+{{step:ch29-exo-absente}}
+
+Pas de trace de `Postes - camera`. Relisez la première commande du collègue. Où est l'erreur ? Corrigez-la, vérifiez, puis retirez cette stratégie d'essai.
+
+### Correction
+
+**La stratégie égarée.** Elle est liée au tiroir `Personnel`. Or `NoLockScreenCamera` s'écrit dans `HKLM` : c'est un réglage de **machine**. Dans `Personnel`, il n'y a que des gens. La stratégie attend donc un ordinateur qui ne viendra jamais, et personne ne vous le signale. Déplaçons le lien :
+
+{{step:ch29-exo-deplacer}}
+
+{{step:ch29-exo-appliquee}}
+
+Cette fois, elle arrive. Si vous aviez lancé `gpupdate` dix fois en espérant mieux, vous n'êtes pas seul. Devant une stratégie absente, on pose toujours la même question : **où est rangé l'objet que je veux régler**, et le lien est-il au-dessus de lui ?
+
+Ce n'était qu'un essai, retirons-la :
+
+{{step:ch29-exo-retirer}}
+
+{{step:ch29-exo-poste}}
+
+La valeur a quitté le poste avec sa stratégie. C'est l'avantage des clés `Policies` : elles se remplissent et se vident toutes seules. Un réglage écrit à la main, lui, resterait là jusqu'à la retraite de la machine.
+
 ::: summary
 - Une **GPO** est une liste de réglages rangée dans l'annuaire ; la plupart sont des valeurs de **registre**.
 - Une GPO par sujet, avec un nom parlant. On ne surcharge pas les deux GPO d'origine.

@@ -133,18 +133,18 @@ Enter same passphrase again:
 Your identification has been saved in C:\Users\User/.ssh/id_ed25519
 Your public key has been saved in C:\Users\User/.ssh/id_ed25519.pub
 The key fingerprint is:
-SHA256:x6IN38NTTS0hTcw06DHcgLW+aVshn/agYW9cGEQQapw user@PC-ADMIN
+SHA256:KLkeXSb5JiQT8jodNt3zpo79cQE8I4B6WhY4hUD9P6s user@PC-ADMIN
 The key's randomart image is:
 +--[ED25519 256]--+
-|           +*&*  |
-|         ..o=o*+ |
-|          E..+o .|
-|         o ..o.. |
-|      . S o + oo |
-|       = = . =.o.|
-|      . o = *.*. |
-|           = Boo |
-|            o.. .|
+|oo.+...          |
+|  +.o  . .       |
+|  .oo.  . =      |
+|  .o+= + . +     |
+|   =X B S   .    |
+|  .+ X B o   .   |
+|  o + o = + .    |
+|   o . * o o     |
+|    .Eo.+..      |
 +----[SHA256]-----+
 ```
 
@@ -162,7 +162,7 @@ id_ed25519        444
 id_ed25519.pub     95
 known_hosts        95
 PS C:\Users\User> Get-Content C:\Users\User\.ssh\id_ed25519.pub
-ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIAqHNHYwmYljX3JrxZbnvtNeRBgxo6ngUx5KFN5ym/Jf user@PC-ADMIN
+ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAINmcp1EeyiANZubNZVGn3W8xEDqAVSXE3upl2DaW7RPT user@PC-ADMIN
 ```
 
 Le fichier sans extension est la clé privée : on ne la copie pas, on ne l'envoie pas, on ne la montre pas. Le fichier `.pub` est la clé publique. C'est lui que nous allons porter sur le serveur, avec `scp`, la commande de copie de SSH :
@@ -269,7 +269,7 @@ Identity added: C:\Users\User/.ssh/id_ed25519 (user@PC-ADMIN)
 
 ```powershell
 PS C:\Users\User> ssh-add -l
-256 SHA256:x6IN38NTTS0hTcw06DHcgLW+aVshn/agYW9cGEQQapw user@PC-ADMIN (ED25519)
+256 SHA256:KLkeXSb5JiQT8jodNt3zpo79cQE8I4B6WhY4hUD9P6s user@PC-ADMIN (ED25519)
 PS C:\Users\User> ssh adm-tech@192.168.20.10 hostname
 SRV-ARPEGE
 ```
@@ -351,11 +351,11 @@ SSH tient son propre journal, `OpenSSH/Operational` :
 
 ```powershell
 PS C:\Users\Administrator> Get-WinEvent -LogName OpenSSH/Operational -MaxEvents 30 | Where-Object Message -match "203.0.113.66|Accepted" | Select-Object -First 5 -ExpandProperty Message
-sshd: Connection closed by invalid user marie 203.0.113.66 port 49026 [preauth]
+sshd: Connection closed by invalid user marie 203.0.113.66 port 46638 [preauth]
 sshd: User marie from 203.0.113.66 not allowed because none of user's groups are listed in AllowGroups
-sshd: Connection closed by authenticating user adm-tech 203.0.113.66 port 49020 [preauth]
-sshd: Connection closed by 203.0.113.66 port 49012
-sshd: Connection closed by 203.0.113.66 port 49008
+sshd: Connection closed by authenticating user adm-tech 203.0.113.66 port 46634 [preauth]
+sshd: Connection closed by 203.0.113.66 port 46632
+sshd: Connection closed by 203.0.113.66 port 46622
 ```
 
 La réponse faite au pirate est la même pour Marie et pour `adm-tech` ; la vraie raison n'est écrite que dans le journal. C'est voulu : on n'explique pas à un inconnu pourquoi il n'entre pas.
@@ -405,6 +405,50 @@ Connection to 192.168.20.10 closed.
 ```
 
 Nous administrons maintenant le serveur en PowerShell, depuis notre poste, sans mot de passe sur le réseau. PowerShell possède aussi son propre accès distant, capable de parler à dix serveurs à la fois : c'est le sujet du prochain chapitre.
+
+### À vous de jouer
+
+**Une lettre et tout s'arrête.** Un collègue veut interdire les comptes sans mot de passe. Il ajoute une ligne en tête de `sshd_config`, et vous laisse la main avant de redémarrer le service. Voici ce que dit la vérification :
+
+```powershell
+PS C:\Users\Administrator> $config = Get-Content C:\ProgramData\ssh\sshd_config
+PS C:\Users\Administrator> "PermitEmptyPassword no",$config | Set-Content C:\ProgramData\ssh\sshd_config
+PS C:\Users\Administrator> C:\Windows\System32\OpenSSH\sshd.exe -t
+C:\ProgramData\ssh\sshd_config: line 1: Bad configuration option: PermitEmptyPassword
+C:\ProgramData\ssh\sshd_config: terminating, 1 bad configuration options
+PS C:\Users\Administrator> Get-Service sshd
+Status   Name               DisplayName
+------   ----               -----------
+Running  sshd               OpenSSH SSH Server
+```
+
+Que se passerait-il si vous redémarriez maintenant ? Pourquoi `sshd` tourne-t-il encore malgré l'erreur ? Corrigez le fichier, vérifiez-le, puis redémarrez, dans cet ordre.
+
+### Correction
+
+**Une lettre et tout s'arrête.** `sshd` lit son fichier **au démarrage**, et une seule fois. Celui qui tourne a lu l'ancienne version ; il ignore tout de la nouvelle. Un redémarrage l'aurait arrêté pour de bon, puisqu'il refuse un mot qu'il ne connaît pas. Sur un serveur que vous n'administrez que par SSH, vous auriez scié la branche, assis dessus.
+
+Le mot juste prend un **s** : `PermitEmptyPasswords`.
+
+```powershell
+PS C:\Users\Administrator> (Get-Content C:\ProgramData\ssh\sshd_config) -replace '^PermitEmptyPassword no','PermitEmptyPasswords no' | Set-Content C:\ProgramData\ssh\sshd_config
+PS C:\Users\Administrator> C:\Windows\System32\OpenSSH\sshd.exe -t
+PS C:\Users\Administrator> Restart-Service sshd
+PS C:\Users\Administrator> Get-Content C:\ProgramData\ssh\sshd_config | Select-String "^P"
+PermitEmptyPasswords no
+PasswordAuthentication no
+```
+
+`-t` ne dit plus rien, donc tout va bien. Le redémarrage passe, et nous avons toujours notre clé pour entrer :
+
+```powershell
+PS C:\Users\User> ssh adm-tech@192.168.20.10 hostname
+SRV-ARPEGE
+```
+
+Avez-vous pensé à recopier la sauvegarde `sshd_config.avant` ? C'était le piège. Elle date d'**avant** notre durcissement : elle aurait réparé la faute, et rouvert les mots de passe au passage. Une sauvegarde rend tout, y compris ce que l'on ne voulait plus.
+
+Nous gardons cette ligne, sans nous raconter d'histoires : `no` est déjà la valeur par défaut de `sshd`. Elle écrit noir sur blanc ce que le serveur faisait déjà, et ne protège rien de plus. Tout ce travail pour une ligne inutile, avec une faute dedans : votre collègue est vraiment très fort.
 
 ::: summary
 - Le serveur OpenSSH est une **capacité** : `Add-WindowsCapability`, puis `Start-Service` **et** démarrage `Automatic`.

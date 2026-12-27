@@ -43,8 +43,8 @@ export function decodeMessage(text: string): FailoverMessage | null {
 }
 
 export function sendFailoverMessage(tcp: TcpStack, address: string, message: FailoverMessage): FailoverReply | null {
-  const socket: TcpSocket | null = tcp.connect(address, DHCP_FAILOVER_PORT);
-  if (!socket || socket.state !== 'established') return null;
+  const socket: TcpSocket | null = tcp.connectNow(address, DHCP_FAILOVER_PORT);
+  if (!socket) return null;
   let reply: FailoverReply | null = null;
   const unsubscribe = socket.onData((data) => {
     try { reply = JSON.parse(String(data)) as FailoverReply; } catch { reply = null; }

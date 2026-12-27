@@ -116,7 +116,6 @@ export interface WindowsLogonDetails {
   readonly workstation?: string;
   readonly ipAddress?: string;
   readonly ipPort?: string;
-  readonly elevated?: boolean;
   readonly validatedElsewhere?: boolean;
 }
 
@@ -259,6 +258,7 @@ export type WindowsDomainEvent =
   | { topic: 'windows.account.explicit-credentials'; payload: WindowsExplicitCredentialsEventPayload }
   | { topic: 'windows.group.created'; payload: WindowsGroupEventPayload }
   | { topic: 'windows.group.deleted'; payload: WindowsGroupEventPayload }
+  | { topic: 'windows.group.changed'; payload: WindowsGroupEventPayload }
   | { topic: 'windows.group.membership-changed'; payload: WindowsGroupMemberEventPayload }
   | { topic: 'windows.group.enumerated'; payload: WindowsGroupEnumeratedPayload }
   | { topic: 'windows.process.started'; payload: WindowsProcessEventPayload }

@@ -234,6 +234,54 @@ Le patron repasse. « Alors, la boîte ? » Elle filtre, elle note, et elle ne p
 
 Mais le routeur et le serveur écrivent maintenant beaucoup de choses, et personne ne les lit. C'est justement le sujet du prochain chapitre.
 
+### À vous de jouer
+
+**1. La ligne qui ne sert à rien.** Paul vous demande si `PC-COMPTA` pourrait joindre le serveur de sauvegarde en SSH, juste pour un essai. Un collègue ajoute la ligne qu'il faut, à la fin de la liste :
+
+{{step:ch23-exo-trop-tard}}
+
+Et rien ne change :
+
+{{step:ch23-exo-refus}}
+
+La ligne est pourtant juste : bonne source, bonne destination, bon port. Lisez la liste, trouvez pourquoi, et faites en sorte que l'essai passe. Ensuite, retirez tout.
+
+**2. Qui a dit non ?** Deux essais échouent, l'un depuis `PC-COMPTA`, l'autre depuis `PC-ADMIN` :
+
+{{step:ch23-exo-compta}}
+
+{{step:ch23-exo-admin}}
+
+Nous avons maintenant **deux** gardes : le routeur et le pare-feu de Windows. Pour chaque essai, lequel des deux a refusé ? Trouvez une preuve, pas une impression.
+
+### Correction
+
+**1. La ligne qui ne sert à rien.**
+
+{{step:ch23-exo-lire}}
+
+Un routeur lit de haut en bas et s'arrête à la **première** ligne qui correspond. La ligne 100 interdit tout le réseau des serveurs ; elle est lue avant la 130, qui ne le sera jamais. Le compteur le montre : la 100 compte des correspondances, la 130 n'en affiche aucune. Il faut passer devant :
+
+{{step:ch23-exo-avant}}
+
+{{step:ch23-exo-passe}}
+
+Au chapitre 12, l'ordre des règles de Windows ne changeait rien. Ici, il change tout. C'est la différence entre les deux gardes, et la source de bien des soirées perdues.
+
+L'essai est fini, le serveur de sauvegarde retrouve sa tranquillité :
+
+{{step:ch23-exo-retirer}}
+
+**2. Qui a dit non ?** Chaque garde tient son carnet. Celui du routeur d'abord :
+
+{{step:ch23-exo-routeur}}
+
+La première ligne est un vieux souvenir du pirate, venu d'Internet. La seconde nous intéresse : l'essai de `PC-COMPTA` y est, refusé par le routeur : le paquet n'a jamais atteint le serveur. Celui de `PC-ADMIN` n'y est pas, car la première ligne de notre liste laisse passer ce poste vers les serveurs. Cherchons-le chez Windows :
+
+{{step:ch23-exo-serveur}}
+
+`DROP` : c'est le pare-feu de Windows qui a refusé. Du côté du poste, les deux pannes se ressemblent parfaitement ; `TcpTestSucceeded` vaut `False` dans les deux cas. Sans les carnets, vous auriez une chance sur deux de modifier le mauvais appareil, et de passer l'après-midi à vous demander pourquoi rien ne bouge.
+
 ::: summary
 - Le pare-feu d'une machine ne protège qu'elle. Le routeur filtre **tout ce qui change de réseau**, mais rien de ce qui reste dans le même.
 - Une ACL se lit **de haut en bas**, s'arrête à la première ligne qui correspond, et se termine par un refus invisible. Elle n'agit qu'une fois accrochée à une interface, en `in` ou en `out`.

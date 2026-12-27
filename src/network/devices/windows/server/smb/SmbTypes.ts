@@ -8,6 +8,10 @@
 
 import type { SmbProtocol } from './SmbDialect';
 
+export const FILE_OPEN_FOR_BACKUP_INTENT = 0x00004000;
+
+export interface SmbOpenOptions { createOptions?: number }
+
 export type SharePermission = 'Full' | 'Change' | 'Read';
 
 export interface SmbShare {
@@ -60,16 +64,16 @@ export interface SmbNegotiateRequest { op: 'negotiate'; dialects?: SmbProtocol[]
 export interface SmbSessionSetupRequest { op: 'session_setup'; username: string; password: string; workstation?: string; encrypt?: boolean; signingRequired?: boolean }
 export interface SmbTreeConnectRequest { op: 'tree_connect'; share: string }
 export interface SmbTreeDisconnectRequest { op: 'tree_disconnect'; treeId: number }
-export interface SmbReadRequest { op: 'read'; treeId: number; path: string }
-export interface SmbWriteRequest { op: 'write'; treeId: number; path: string; content: string; declaredSize?: number }
-export interface SmbListRequest { op: 'list'; treeId: number; path: string }
-export interface SmbStatRequest { op: 'stat'; treeId: number; path: string }
-export interface SmbMkdirRequest { op: 'mkdir'; treeId: number; path: string }
-export interface SmbDeleteRequest { op: 'delete'; treeId: number; path: string }
-export interface SmbRmdirRequest { op: 'rmdir'; treeId: number; path: string }
-export interface SmbRenameRequest { op: 'rename'; treeId: number; path: string; target: string; replace?: boolean }
-export interface SmbSetAttributesRequest { op: 'set_attributes'; treeId: number; path: string; attributes: string[] }
-export interface SmbSetTimesRequest { op: 'set_times'; treeId: number; path: string; modified: number }
+export interface SmbReadRequest extends SmbOpenOptions { op: 'read'; treeId: number; path: string }
+export interface SmbWriteRequest extends SmbOpenOptions { op: 'write'; treeId: number; path: string; content: string; declaredSize?: number }
+export interface SmbListRequest extends SmbOpenOptions { op: 'list'; treeId: number; path: string }
+export interface SmbStatRequest extends SmbOpenOptions { op: 'stat'; treeId: number; path: string }
+export interface SmbMkdirRequest extends SmbOpenOptions { op: 'mkdir'; treeId: number; path: string }
+export interface SmbDeleteRequest extends SmbOpenOptions { op: 'delete'; treeId: number; path: string }
+export interface SmbRmdirRequest extends SmbOpenOptions { op: 'rmdir'; treeId: number; path: string }
+export interface SmbRenameRequest extends SmbOpenOptions { op: 'rename'; treeId: number; path: string; target: string; replace?: boolean }
+export interface SmbSetAttributesRequest extends SmbOpenOptions { op: 'set_attributes'; treeId: number; path: string; attributes: string[] }
+export interface SmbSetTimesRequest extends SmbOpenOptions { op: 'set_times'; treeId: number; path: string; modified: number }
 export interface SmbVolumeInfoRequest { op: 'volume_info'; treeId: number }
 export interface SmbLogoffRequest { op: 'logoff' }
 /** What a real client sends as FSCTL_DFS_GET_REFERRALS: asks this server which share a namespace path actually lives on. */

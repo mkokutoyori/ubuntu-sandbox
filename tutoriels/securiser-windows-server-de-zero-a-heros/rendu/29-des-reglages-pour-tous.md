@@ -29,8 +29,8 @@ Cette règle s'appelle une **stratégie de groupe**, en anglais *Group Policy Ob
 PS C:\Users\Administrator> Get-GPO -All | Format-Table DisplayName,GpoStatus,ModificationTime
 DisplayName                                GpoStatus ModificationTime
 -----------                                --------- ----------------
-Default Domain Policy             AllSettingsEnabled 1/12/2027 7:19:59 AM
-Default Domain Controllers Policy AllSettingsEnabled 1/12/2027 7:19:49 AM
+Default Domain Policy             AllSettingsEnabled 1/12/2027 7:36:24 AM
+Default Domain Controllers Policy AllSettingsEnabled 1/12/2027 7:36:18 AM
 ```
 
 `Default Domain Policy` porte notamment les règles de mot de passe que nous avons durcies au chapitre précédent. Vous aviez donc déjà modifié une GPO sans le savoir.
@@ -46,11 +46,11 @@ PS C:\Users\Administrator> New-GPO 'Postes - protections' -Comment 'Reglages com
 DisplayName      : Postes - protections
 DomainName       : arpege.lan
 Owner            : ARPEGE\Domain Admins
-Id               : 9d7c499b-b71a-4890-88e6-4a999fe0ed66
+Id               : e49b1df5-2f4f-410a-a5fc-03e31bc4fb48
 GpoStatus        : AllSettingsEnabled
 Description      : Reglages communs a tous les postes
-CreationTime     : 1/12/2027 7:19:59 AM
-ModificationTime : 1/12/2027 7:19:59 AM
+CreationTime     : 1/12/2027 7:36:24 AM
+ModificationTime : 1/12/2027 7:36:24 AM
 UserVersion      : AD Version: 0, SysVol Version: 0
 ComputerVersion  : AD Version: 0, SysVol Version: 0
 WmiFilter        :
@@ -111,7 +111,7 @@ Connected over a slow link?: No
 COMPUTER SETTINGS
 ------------------
     CN=PC-COMPTA,OU=Postes,OU=Cabinet,DC=arpege,DC=lan
-    Last time Group Policy was applied: 1/12/2027 at 7:19:59 AM
+    Last time Group Policy was applied: 1/12/2027 at 7:36:24 AM
     Group Policy was applied from:      SRV-DOMAINE.arpege.lan
     Group Policy slow link threshold:   500 kbps
     Domain Name:                        ARPEGE
@@ -144,7 +144,7 @@ Oui : nous avons écrit une loi, mais nous n'avons pas dit **à qui** elle s'app
 
 ```powershell
 PS C:\Users\Administrator> New-GPLink 'Postes - protections' -Target 'OU=Postes,OU=Cabinet,DC=arpege,DC=lan'
-GpoId       : 9d7c499b-b71a-4890-88e6-4a999fe0ed66
+GpoId       : e49b1df5-2f4f-410a-a5fc-03e31bc4fb48
 DisplayName : Postes - protections
 Enabled     : True
 Enforced    : False
@@ -184,7 +184,7 @@ Connected over a slow link?: No
 COMPUTER SETTINGS
 ------------------
     CN=PC-COMPTA,OU=Postes,OU=Cabinet,DC=arpege,DC=lan
-    Last time Group Policy was applied: 1/12/2027 at 7:19:59 AM
+    Last time Group Policy was applied: 1/12/2027 at 7:36:24 AM
     Group Policy was applied from:      SRV-DOMAINE.arpege.lan
     Group Policy slow link threshold:   500 kbps
     Domain Name:                        ARPEGE
@@ -329,6 +329,165 @@ Et quand un poste ne se comporte pas comme prévu, suivez toujours le même chem
 1. `gpresult /r /scope computer` : la GPO est-elle dans la liste ?
 2. Si elle n'y est pas : la machine est-elle dans le bon tiroir ? Le lien existe-t-il, est-il activé ?
 3. Si elle y est : une autre GPO, plus proche, dit-elle le contraire ?
+
+### À vous de jouer
+
+**La stratégie égarée.** Vous voulez interdire la caméra sur l'écran verrouillé de tous les postes. Un collègue prépare la stratégie :
+
+```powershell
+PS C:\Users\Administrator> New-GPO 'Postes - camera' | New-GPLink -Target 'OU=Personnel,OU=Cabinet,DC=arpege,DC=lan' | Out-Null
+PS C:\Users\Administrator> Set-GPRegistryValue 'Postes - camera' -Key 'HKLM\SOFTWARE\Policies\Microsoft\Windows\Personalization' -ValueName NoLockScreenCamera -Type DWord -Value 1 | Out-Null
+PS C:\Users\Administrator> Get-GPO 'Postes - camera' | Format-List DisplayName,GpoStatus,ComputerVersion
+DisplayName     : Postes - camera
+GpoStatus       : AllSettingsEnabled
+ComputerVersion : AD Version: 1, SysVol Version: 1
+```
+
+Tout a l'air parfait : elle existe, elle est active, elle contient un réglage. Mais sur `PC-COMPTA`, après un `gpupdate /force` :
+
+```powershell
+PS C:\Users\Administrator> gpupdate /force
+Updating policy...
+
+Computer Policy update has completed successfully.
+User Policy update has completed successfully.
+PS C:\Users\Administrator> gpresult /r /scope computer
+Microsoft (R) Windows (R) Operating System Group Policy Result tool v2.0
+Copyright (C) Microsoft Corp. 1981-2001
+
+RSOP data for  on PC-COMPTA : Logging Mode
+-------------------------------------------
+
+OS Configuration:            Member Workstation
+OS Version:                  10.0.22631 N/A Build 22631
+Site Name:                   Default-First-Site-Name
+Roaming Profile:
+Local Profile:
+Connected over a slow link?: No
+
+COMPUTER SETTINGS
+------------------
+    CN=PC-COMPTA,OU=Postes,OU=Cabinet,DC=arpege,DC=lan
+    Last time Group Policy was applied: 1/12/2027 at 7:36:24 AM
+    Group Policy was applied from:      SRV-DOMAINE.arpege.lan
+    Group Policy slow link threshold:   500 kbps
+    Domain Name:                        ARPEGE
+    Domain Type:                        Windows 2008 or later
+
+    Applied Group Policy Objects
+    -----------------------------
+        Postes - protections
+        Default Domain Policy
+
+    The following GPOs were not applied because they were filtered out
+    -------------------------------------------------------------------
+        Local Group Policy
+            Filtering:  Not Applied (Empty)
+
+    The computer is a part of the following security groups
+    -------------------------------------------------------
+        Domain Computers
+        Everyone
+        BUILTIN\Administrators
+        BUILTIN\Users
+        NT AUTHORITY\NETWORK
+        NT AUTHORITY\Authenticated Users
+        This Organization
+        System Mandatory Level
+```
+
+Pas de trace de `Postes - camera`. Relisez la première commande du collègue. Où est l'erreur ? Corrigez-la, vérifiez, puis retirez cette stratégie d'essai.
+
+### Correction
+
+**La stratégie égarée.** Elle est liée au tiroir `Personnel`. Or `NoLockScreenCamera` s'écrit dans `HKLM` : c'est un réglage de **machine**. Dans `Personnel`, il n'y a que des gens. La stratégie attend donc un ordinateur qui ne viendra jamais, et personne ne vous le signale. Déplaçons le lien :
+
+```powershell
+PS C:\Users\Administrator> Remove-GPLink 'Postes - camera' -Target 'OU=Personnel,OU=Cabinet,DC=arpege,DC=lan' | Out-Null
+PS C:\Users\Administrator> New-GPLink 'Postes - camera' -Target 'OU=Postes,OU=Cabinet,DC=arpege,DC=lan' | Out-Null
+PS C:\Users\Administrator> (Get-GPInheritance 'OU=Postes,OU=Cabinet,DC=arpege,DC=lan').GpoLinks | Format-Table DisplayName,Enabled,Order
+DisplayName          Enabled Order
+-----------          ------- -----
+Postes - protections    True     1
+Postes - camera         True     2
+```
+
+```powershell
+PS C:\Users\Administrator> gpupdate /force
+Updating policy...
+
+Computer Policy update has completed successfully.
+User Policy update has completed successfully.
+PS C:\Users\Administrator> gpresult /r /scope computer
+Microsoft (R) Windows (R) Operating System Group Policy Result tool v2.0
+Copyright (C) Microsoft Corp. 1981-2001
+
+RSOP data for  on PC-COMPTA : Logging Mode
+-------------------------------------------
+
+OS Configuration:            Member Workstation
+OS Version:                  10.0.22631 N/A Build 22631
+Site Name:                   Default-First-Site-Name
+Roaming Profile:
+Local Profile:
+Connected over a slow link?: No
+
+COMPUTER SETTINGS
+------------------
+    CN=PC-COMPTA,OU=Postes,OU=Cabinet,DC=arpege,DC=lan
+    Last time Group Policy was applied: 1/12/2027 at 7:36:24 AM
+    Group Policy was applied from:      SRV-DOMAINE.arpege.lan
+    Group Policy slow link threshold:   500 kbps
+    Domain Name:                        ARPEGE
+    Domain Type:                        Windows 2008 or later
+
+    Applied Group Policy Objects
+    -----------------------------
+        Postes - protections
+        Postes - camera
+        Default Domain Policy
+
+    The following GPOs were not applied because they were filtered out
+    -------------------------------------------------------------------
+        Local Group Policy
+            Filtering:  Not Applied (Empty)
+
+    The computer is a part of the following security groups
+    -------------------------------------------------------
+        Domain Computers
+        Everyone
+        BUILTIN\Administrators
+        BUILTIN\Users
+        NT AUTHORITY\NETWORK
+        NT AUTHORITY\Authenticated Users
+        This Organization
+        System Mandatory Level
+PS C:\Users\Administrator> (Get-ItemProperty HKLM:\SOFTWARE\Policies\Microsoft\Windows\Personalization).NoLockScreenCamera
+1
+```
+
+Cette fois, elle arrive. Si vous aviez lancé `gpupdate` dix fois en espérant mieux, vous n'êtes pas seul. Devant une stratégie absente, on pose toujours la même question : **où est rangé l'objet que je veux régler**, et le lien est-il au-dessus de lui ?
+
+Ce n'était qu'un essai, retirons-la :
+
+```powershell
+PS C:\Users\Administrator> Remove-GPO 'Postes - camera'
+PS C:\Users\Administrator> (Get-GPInheritance 'OU=Postes,OU=Cabinet,DC=arpege,DC=lan').GpoLinks | Format-Table DisplayName,Enabled,Order
+DisplayName          Enabled Order
+-----------          ------- -----
+Postes - protections    True     1
+```
+
+```powershell
+PS C:\Users\Administrator> gpupdate /force
+Updating policy...
+
+Computer Policy update has completed successfully.
+User Policy update has completed successfully.
+PS C:\Users\Administrator> (Get-ItemProperty HKLM:\SOFTWARE\Policies\Microsoft\Windows\Personalization -ErrorAction SilentlyContinue).NoLockScreenCamera
+```
+
+La valeur a quitté le poste avec sa stratégie. C'est l'avantage des clés `Policies` : elles se remplissent et se vident toutes seules. Un réglage écrit à la main, lui, resterait là jusqu'à la retraite de la machine.
 
 ::: summary
 - Une **GPO** est une liste de réglages rangée dans l'annuaire ; la plupart sont des valeurs de **registre**.

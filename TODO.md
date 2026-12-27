@@ -7067,8 +7067,7 @@ Les droits d'ouverture de session (types 2, 3, 4, 5, 8 et 10), `SeBackupPrivileg
 `SeTimeZonePrivilege` décident. Restent, faute de source ou de protocole :
 (1) le changement d'utilisateur de la console (`setCurrentUser`) ne passe par aucune ouverture de session ;
 (2) `tzutil /s` n'exige pas son privilège : le texte de son refus n'est pas sourcé ;
-(3) `robocopy /B` vers un partage n'emporte pas l'intention de sauvegarde (SMB simulé sans cette option) ;
-(4) l'avertissement de `schtasks /create` quand le compte n'a pas le droit de lot n'est pas écrit : le
+(3) l'avertissement de `schtasks /create` quand le compte n'a pas le droit de lot n'est pas écrit : le
 texte de `SCHED_S_BATCH_LOGON_PROBLEM` est connu, sa place dans la sortie ne l'est pas.
 
 ### [windows] icacls : /save, /restore, /substitute, /findsid, /verify, /setintegritylevel

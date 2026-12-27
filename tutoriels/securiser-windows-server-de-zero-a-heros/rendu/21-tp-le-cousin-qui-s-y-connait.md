@@ -267,10 +267,10 @@ Le partage de Marie, depuis le serveur de sauvegarde :
 root@srv-sauvegarde:~# smbclient //192.168.20.10/Compta -U 'marie%Trois-cafes-sans-sucre!' -c 'ls'
   .                                   D        0  Mon Jan 11 12:00:10 2027
   ..                                  D        0  Mon Jan 11 12:00:10 2027
-  Archives                            D        0  Mon Dec 21 11:41:18 2026
+  Archives                            D        0  Mon Dec 21 11:38:45 2026
   clients.csv                         A       94  Mon Dec 21 08:10:00 2026
 
-		26214400 blocks of size 4096. 26163385 blocks available
+		26214400 blocks of size 4096. 26163381 blocks available
 ```
 
 Le poste de la comptabilité a-t-il lui aussi son antivirus à jour ?

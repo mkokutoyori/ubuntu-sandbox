@@ -338,6 +338,7 @@ interface QueuedPacket {
   frame: IPv4Packet;
   mpls?: MplsPacket;
   outIface: string;
+  arrivedOn?: string;
   nextHopIP: IPAddress;
   timer: symbol;
 }
@@ -3959,7 +3960,7 @@ export abstract class Router extends Equipment implements CredentialAuthenticato
         });
       }
     } else {
-      for (const frag of outgoingFragments) this.queueAndResolve(frag, route.iface, nextHopIP, outPort);
+      for (const frag of outgoingFragments) this.queueAndResolve(frag, route.iface, nextHopIP, outPort, undefined, inPort);
     }
   }
 
@@ -4198,7 +4199,7 @@ export abstract class Router extends Equipment implements CredentialAuthenticato
 
   // ─── ARP Resolution + Packet Queue ────────────────────────────
 
-  private queueAndResolve(pkt: IPv4Packet, iface: string, nextHopIP: IPAddress, port: Port, mpls?: MplsPacket): void {
+  private queueAndResolve(pkt: IPv4Packet, iface: string, nextHopIP: IPAddress, port: Port, mpls?: MplsPacket, arrivedOn?: string): void {
     const key = nextHopIP.toString();
     const timer = this.routerTimers.setTimeout(() => {
       const abandonnes = this.packetQueue.filter(
@@ -4211,11 +4212,11 @@ export abstract class Router extends Equipment implements CredentialAuthenticato
       for (const q of abandonnes) {
         this._debugService?.emitLine('ip.packet',
           `IP: s=${q.frame.sourceIP} (${iface}), d=${q.frame.destinationIP}, encapsulation failed`);
-        this.sendICMPError(iface, q.frame, 'destination-unreachable', 1);
+        this.sendICMPError(q.arrivedOn ?? iface, q.frame, 'destination-unreachable', 1);
       }
     }, 2000);
 
-    this.packetQueue.push({ frame: pkt, outIface: iface, nextHopIP, timer, ...(mpls ? { mpls } : {}) });
+    this.packetQueue.push({ frame: pkt, outIface: iface, nextHopIP, timer, ...(mpls ? { mpls } : {}), ...(arrivedOn === undefined ? {} : { arrivedOn }) });
 
     const askedAt = this.inFlightFwdARPs.get(key);
     const now = this.getRouterScheduler().now();

@@ -191,6 +191,26 @@ C'est la panne la plus fréquente, et la plus sournoise : elle ne fait aucun bru
 
 Il nous reste à commettre l'erreur de tout le monde : croire que nous avons terminé.
 
+### À vous de jouer
+
+**Un octet de trop.** Un disque vieillit, un bit se retourne, et personne ne s'en rend compte. Imitons-le, mais **sur une copie de la copie**, dans `/tmp` :
+
+{{step:ch35-exo-abimer}}
+
+Un seul caractère a été ajouté, à un seul fichier. Rien n'a changé à l'œil nu. Comment le découvrir, et combien de fichiers seront signalés ? Une fois la réponse trouvée, jetez cette copie abîmée.
+
+### Correction
+
+**Un octet de trop.** C'est le travail des empreintes :
+
+{{step:ch35-exo-controler}}
+
+**Un** fichier en `FAILED`, tous les autres en `OK`. Une empreinte ne dit pas combien a changé, ni où : un octet ou la moitié du fichier, le résultat est le même, « ce n'est plus lui ». Et le code de retour vaut 1 au lieu de 0 : un script peut donc s'en apercevoir, même la nuit.
+
+Si vous aviez comparé les **tailles**, vous auriez gagné cette fois-ci, à un octet près. Mais un bit retourné ne change pas la taille. Et si vous aviez recalculé `empreintes.txt` pour que « tout redevienne vert »… vous auriez réussi à certifier un fichier abîmé.
+
+Voilà pourquoi une copie ne se croit pas sur parole. Celle du coffre, à laquelle nous n'avons pas touché, a gardé ses empreintes et ses droits en lecture seule.
+
 ::: summary
 - On sauvegarde ce qu'on ne sait pas refabriquer : les données, nos scripts, l'**état du système**.
 - **RPO** : combien de travail on accepte de perdre. **RTO** : combien de temps on accepte d'attendre.

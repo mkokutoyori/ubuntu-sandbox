@@ -460,10 +460,10 @@ Reply from 203.0.113.9: Destination net unreachable.
 Reply from 203.0.113.9: Destination net unreachable.
 
 Ping statistics for 10.30.0.10:
-    Packets: Sent = 2, Received = 0, Lost = 2 (100% loss),
+    Packets: Sent = 2, Received = 2, Lost = 0 (0% loss),
 ```
 
-Internet marche ! Et le tunnel ne marche plus. `Destination net unreachable`, répond… l'opérateur, qui n'aurait jamais dû voir passer ce paquet. Que s'est-il produit ?
+Internet marche ! Et le tunnel ne marche plus. `Destination net unreachable`, répond… l'opérateur, qui n'aurait jamais dû voir passer ce paquet. (Quant au « 0 % de perte », ne lui faites pas confiance : Windows compte aussi les réponses qui disent non.) Que s'est-il produit ?
 
 ```ios
 R-KERMARIC#show ip nat translations

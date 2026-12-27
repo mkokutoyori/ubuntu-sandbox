@@ -12,7 +12,6 @@
 import type { IEventBus, Unsubscribe } from '@/events/EventBus';
 import type { WindowsSecurityAudit, FirewallStartProfile } from './WindowsSecurityAudit';
 import { nextLogonId } from './WindowsSecurityAudit';
-import { BOOT_PRIVILEGE_LIST } from './PSEventLogProvider';
 import type { WindowsAuditPolicy } from './WindowsAuditPolicy';
 import { privilegeUseSubcategory } from './security/UserRights';
 import type {
@@ -38,6 +37,11 @@ import type {
   WindowsGroupEnumeratedPayload,
 } from './events';
 
+export interface LogonTokenReader {
+  tokenOf(logon: Pick<WindowsLogonEventPayload, 'account' | 'logonType' | 'details'>): { readonly elevated: boolean; readonly specialPrivileges: readonly string[] };
+  isElevated(account: string): boolean;
+}
+
 export interface FirewallStartState {
   profiles: ReadonlyArray<FirewallStartProfile>;
   rules: ReadonlyArray<{ ruleId: string; ruleName: string }>;
@@ -62,8 +66,7 @@ export class WindowsSecurityAuditProjection {
     private readonly auditPolicy?: WindowsAuditPolicy,
     /** Vrai quand `ProcessCreationIncludeCmdLine_Enabled` est posé. */
     private readonly commandLineAudited?: () => boolean,
-    /** Les comptes dont le jeton reçoit des privilèges (membres d'Administrators). */
-    private readonly isAdministrator?: (account: string) => boolean,
+    private readonly tokens?: LogonTokenReader,
     private readonly firewallStartState?: () => FirewallStartState,
   ) {
     this.subscriptions.push(
@@ -77,6 +80,7 @@ export class WindowsSecurityAuditProjection {
       bus.subscribe('windows.account.explicit-credentials', (e) => this.onExplicitCredentials(e.payload)),
       bus.subscribe('windows.group.created', (e) => this.onGroupCreated(e.payload)),
       bus.subscribe('windows.group.deleted', (e) => this.onGroupDeleted(e.payload)),
+      bus.subscribe('windows.group.changed', (e) => this.onGroupChanged(e.payload)),
       bus.subscribe('windows.group.membership-changed', (e) => this.onMembership(e.payload)),
       bus.subscribe('windows.group.enumerated', (e) => this.onGroupEnumerated(e.payload)),
       bus.subscribe('windows.process.started', (e) => this.onProcess(e.payload)),
@@ -213,12 +217,13 @@ export class WindowsSecurityAuditProjection {
       const logonId = nextLogonId();
       this.openSessions.delete(openLogonKey(p.account, p.logonType));
       this.openSessions.set(openLogonKey(p.account, p.logonType), { account: p.account.toLowerCase(), logonId, logonType: p.logonType });
-      this.audit.logonSuccess(p.account, p.logonType, logonId, p.details);
+      const token = this.tokens?.tokenOf(p) ?? { elevated: false, specialPrivileges: [] };
+      this.audit.logonSuccess(p.account, p.logonType, logonId, p.details, token.elevated);
       // 4672 — un compte privilégié reçoit ses privilèges à l'ouverture
       // de session, et Windows le journalise séparément du 4624. C'est
       // l'événement qu'on surveille pour repérer une session à pouvoirs.
-      if ((this.isAdministrator?.(p.account) === true || isPrivilegedAccount(p.account)) && this.gated('Special Logon', 'success')) {
-        this.audit.specialPrivileges(p.account, ADMIN_PRIVILEGES, logonId);
+      if (token.specialPrivileges.length > 0 && this.gated('Special Logon', 'success')) {
+        this.audit.specialPrivileges(p.account, token.specialPrivileges, logonId);
       }
     } else {
       if (!this.gated('Logon', 'failure')) return;
@@ -286,6 +291,12 @@ export class WindowsSecurityAuditProjection {
     this.audit.groupDeleted(p.group, p.actor);
   }
 
+  private onGroupChanged(p: WindowsGroupEventPayload): void {
+    if (p.deviceId !== this.deviceId) return;
+    if (!this.gated('Security Group Management', 'success')) return;
+    this.audit.groupChanged(p.group, p.actor);
+  }
+
   private onGroupEnumerated(p: WindowsGroupEnumeratedPayload): void {
     if (p.deviceId !== this.deviceId) return;
     if (!this.gated(p.kind === 'user-groups' ? 'User Account Management' : 'Security Group Management', 'success')) return;
@@ -308,7 +319,7 @@ export class WindowsSecurityAuditProjection {
       // plutôt que d'inclure le champ inconditionnellement, c'est ce qui
       // fait de ce réglage autre chose qu'une valeur décorative.
       commandLine: this.commandLineAudited?.() ? p.commandLine : undefined,
-      elevation: p.elevation, imagePath: p.imagePath,
+      elevation: p.elevation ?? (p.owner !== undefined && this.tokens?.isElevated(p.owner) === true ? 'full' : undefined), imagePath: p.imagePath,
     };
     if (p.started) {
       if (!this.gated('Process Creation', 'success')) return;
@@ -318,16 +329,4 @@ export class WindowsSecurityAuditProjection {
       this.audit.processTerminated(p.name, p.pid, details);
     }
   }
-}
-
-/**
- * Les privilèges qu'un jeton d'administrateur reçoit — la même liste que
- * les entrées 4672 de démarrage, pour que les deux ne divergent pas.
- */
-const ADMIN_PRIVILEGES = BOOT_PRIVILEGE_LIST.split('\n\t\t\t');
-
-/** Un compte qui ouvre une session à privilèges (4672). */
-function isPrivilegedAccount(account: string): boolean {
-  const leaf = account.slice(account.indexOf('\\') + 1).toLowerCase();
-  return leaf === 'administrator' || leaf === 'system' || leaf.endsWith('admin');
 }

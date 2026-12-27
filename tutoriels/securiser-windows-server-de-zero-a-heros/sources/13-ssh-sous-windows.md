@@ -182,6 +182,30 @@ Pas besoin de redémarrer le service :
 
 Nous administrons maintenant le serveur en PowerShell, depuis notre poste, sans mot de passe sur le réseau. PowerShell possède aussi son propre accès distant, capable de parler à dix serveurs à la fois : c'est le sujet du prochain chapitre.
 
+### À vous de jouer
+
+**Une lettre et tout s'arrête.** Un collègue veut interdire les comptes sans mot de passe. Il ajoute une ligne en tête de `sshd_config`, et vous laisse la main avant de redémarrer le service. Voici ce que dit la vérification :
+
+{{step:ch13-exo-faute}}
+
+Que se passerait-il si vous redémarriez maintenant ? Pourquoi `sshd` tourne-t-il encore malgré l'erreur ? Corrigez le fichier, vérifiez-le, puis redémarrez, dans cet ordre.
+
+### Correction
+
+**Une lettre et tout s'arrête.** `sshd` lit son fichier **au démarrage**, et une seule fois. Celui qui tourne a lu l'ancienne version ; il ignore tout de la nouvelle. Un redémarrage l'aurait arrêté pour de bon, puisqu'il refuse un mot qu'il ne connaît pas. Sur un serveur que vous n'administrez que par SSH, vous auriez scié la branche, assis dessus.
+
+Le mot juste prend un **s** : `PermitEmptyPasswords`.
+
+{{step:ch13-exo-corriger}}
+
+`-t` ne dit plus rien, donc tout va bien. Le redémarrage passe, et nous avons toujours notre clé pour entrer :
+
+{{step:ch13-exo-entrer}}
+
+Avez-vous pensé à recopier la sauvegarde `sshd_config.avant` ? C'était le piège. Elle date d'**avant** notre durcissement : elle aurait réparé la faute, et rouvert les mots de passe au passage. Une sauvegarde rend tout, y compris ce que l'on ne voulait plus.
+
+Nous gardons cette ligne, sans nous raconter d'histoires : `no` est déjà la valeur par défaut de `sshd`. Elle écrit noir sur blanc ce que le serveur faisait déjà, et ne protège rien de plus. Tout ce travail pour une ligne inutile, avec une faute dedans : votre collègue est vraiment très fort.
+
 ::: summary
 - Le serveur OpenSSH est une **capacité** : `Add-WindowsCapability`, puis `Start-Service` **et** démarrage `Automatic`.
 - À la première connexion, on compare l'**empreinte** affichée avec celle de la console avant de répondre `yes`.

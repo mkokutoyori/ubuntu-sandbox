@@ -115,7 +115,7 @@ describe('le code ICMP decide de ce que ping ecrit', () => {
 
     const gros = await win.executeCommand('ping -f -l 1000 -n 1 10.0.1.2');
     expect(gros).toContain('Reply from 10.0.0.1: Packet needs to be fragmented but DF set.');
-    expect(gros).toContain('(100% loss)');
+    expect(gros).toContain('Received = 1, Lost = 0 (0% loss)');
 
     const petit = await win.executeCommand('ping -f -l 100 -n 1 10.0.1.2');
     expect(petit).toMatch(/Reply from 10\.0\.1\.2: bytes=100/);

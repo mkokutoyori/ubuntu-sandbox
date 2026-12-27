@@ -311,21 +311,25 @@ async function pingIpv6(ctx: WinCommandContext, parsed: ParsedWinPing, target: I
   const results = await ctx.executePing6Sequence(target, parsed.count, parsed.timeoutMs, {
     ...echo6OptionsOf(parsed), pauseAfterErrorReplyMs: WINDOWS_PING_INTERVAL_MS,
   });
+  const replies = Array.from({ length: parsed.count }, (_, index) => formatWinPing6ReplyLine(results[index] ?? null));
   return [
     formatWinPingHeader(target, parsed.size, calledByName(parsed.targetStr, target)),
-    ...Array.from({ length: parsed.count }, (_, index) => formatWinPing6ReplyLine(results[index] ?? null)),
-    ...formatWinPingStats(target.toString(), parsed.count, results),
+    ...replies,
+    ...formatWinPingStats(target.toString(), parsed.count, results, replies),
   ].join('\n');
 }
 
-export function formatWinPingStats(targetIP: string, count: number, results: PingResult[]): string[] {
+const REPLY_LINE = 'Reply from ';
+
+export function formatWinPingStats(targetIP: string, count: number, results: readonly PingResult[], replyLines: readonly string[]): string[] {
   const received = results.filter(r => r.success);
-  const lost = count - received.length;
+  const answered = replyLines.filter((line) => line.startsWith(REPLY_LINE)).length;
+  const lost = count - answered;
   const lossPct = count === 0 ? 0 : Math.round((lost / count) * 100);
   const lines = [
     '',
     `Ping statistics for ${targetIP}:`,
-    `    Packets: Sent = ${count}, Received = ${received.length}, Lost = ${lost} (${lossPct}% loss),`,
+    `    Packets: Sent = ${count}, Received = ${answered}, Lost = ${lost} (${lossPct}% loss),`,
   ];
   if (received.length > 0) {
     const rtts = received.map(r => Math.round(r.rttMs));
@@ -433,7 +437,7 @@ function formatPingOutput(
   hostname: string | undefined,
   opts: ParsedWinPing & { selfSourceIP?: string },
 ): string {
-  const lines: string[] = [formatWinPingHeader(targetIP, size, hostname)];
+  const replies: string[] = [];
   if (results.length === 0) {
     // The path was usable — that was checked before sending — so an empty
     // run means the probes left and drew nothing back. On the local
@@ -443,11 +447,13 @@ function formatPingOutput(
     const line = opts.selfSourceIP
       ? `Reply from ${opts.selfSourceIP}: Destination host unreachable.`
       : 'Request timed out.';
-    for (let i = 0; i < count; i++) lines.push(line);
+    for (let i = 0; i < count; i++) replies.push(line);
   } else {
-    for (const r of results) lines.push(formatWinPingReplyLine(r, size));
+    for (const r of results) replies.push(formatWinPingReplyLine(r, size));
   }
-  lines.push(...formatWinPingStats(targetIP.toString(), count, results));
+  const lines: string[] = [
+    formatWinPingHeader(targetIP, size, hostname), ...replies, ...formatWinPingStats(targetIP.toString(), count, results, replies),
+  ];
 
   const answer = results.find(r => r.success && r.replyOptions !== undefined);
   const carried = (type: number): IPv4Option | undefined => answer?.replyOptions?.find(o => o.type === type);
@@ -509,9 +515,15 @@ export function createWinPingStream(
   io: WinPingStreamIO,
 ): WinPingStream {
   const results: PingResult[] = [];
+  const replies: string[] = [];
+  const record = (result: PingResult, line: string): void => {
+    results.push(result);
+    replies.push(line);
+    io.line(line);
+  };
   let label = parsed.targetStr;
   const emitStats = (): void => {
-    for (const text of formatWinPingStats(label, results.length, results)) io.line(text);
+    for (const text of formatWinPingStats(label, results.length, results, replies)) io.line(text);
   };
   const runIpv6 = async (target: IPv6Address): Promise<void> => {
     label = target.toString();
@@ -522,7 +534,7 @@ export function createWinPingStream(
     io.line(formatWinPingHeader(target, parsed.size, calledByName(parsed.targetStr, target)));
     await device.pingStream6?.(target, {
       count: parsed.continuous ? 0 : parsed.count, timeoutMs: parsed.timeoutMs, intervalMs: WINDOWS_PING_INTERVAL_MS, echo: echo6OptionsOf(parsed),
-      onResult: (result) => { results.push(result ?? NO_ANSWER); io.line(formatWinPing6ReplyLine(result)); },
+      onResult: (result) => record(result ?? NO_ANSWER, formatWinPing6ReplyLine(result)),
       shouldStop: () => io.cancelled(),
       sleep: (ms) => io.delay(ms),
     });
@@ -537,7 +549,7 @@ export function createWinPingStream(
       timeoutMs: 2000,
       intervalMs: 1000,
       onResolved: (ip, hostname) => { label = ip.toString(); io.line(formatWinPingHeader(ip, parsed.size, hostname)); },
-      onResult: (r) => { results.push(r); io.line(formatWinPingReplyLine(r, parsed.size)); },
+      onResult: (r) => record(r, formatWinPingReplyLine(r, parsed.size)),
       shouldStop: () => io.cancelled(),
       sleep: (ms) => io.delay(ms),
     });

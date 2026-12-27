@@ -1,6 +1,6 @@
 /**
  * UserCmdlets — Get/New/Set/Remove/Enable/Disable/Rename-LocalUser
- *               Get/New/Remove-LocalGroup
+ *               Get/New/Set/Rename/Remove-LocalGroup
  *               Add/Remove/Get-LocalGroupMember
  *
  * All routing goes through `ctx.providers.users`.
@@ -14,6 +14,7 @@ import { commandNotFoundMessage } from '@/powershell/commandNotFound';
 import type { PSValue } from '@/powershell/runtime/PSEnvironment';
 import type { UserInfo, GroupInfo, IUserProvider, LocalUserChanges } from '@/powershell/providers/PSProviders';
 import { declaredAs, psValueToString } from '@/powershell/runtime/PSExpansion';
+import { wildcardMatches } from '@/powershell/runtime/PSWildcard';
 import { securePasswordOf } from './SecurePassword';
 import { NERR_MESSAGES } from '@/network/devices/windows/NerrMessages';
 
@@ -115,7 +116,7 @@ export class NewLocalUserCmdlet implements ICmdlet {
   readonly name = 'new-localuser';
   readonly displayName = 'New-LocalUser';
   readonly aliases = [] as const;
-  readonly parameters = ['Description', 'FullName', 'Name', 'Password'] as const;
+  readonly parameters = ['AccountExpires', 'AccountNeverExpires', 'Description', 'Disabled', 'FullName', 'Name', 'NoPassword', 'Password', 'PasswordNeverExpires', 'UserMayNotChangePassword'] as const;
   readonly parameterValues = { Name: 'localUser' } as const;
 
   execute(ctx: CmdletContext): PSValue {
@@ -127,9 +128,18 @@ export class NewLocalUserCmdlet implements ICmdlet {
       password:    ctx.named['password']    ? securePasswordOf(ctx, 'password')    : undefined,
       fullName:    ctx.named['fullname']    ? psValueToString(ctx.named['fullname'])    : undefined,
       description: ctx.named['description'] ? psValueToString(ctx.named['description']) : undefined,
+      noPassword:  ctx.named['nopassword'] === true,
     };
     const msg = users.createUser(name, opts);
     reportAccountFailure(ctx, msg, /error|denied|exists/i);
+    if (msg !== '') return null;
+    const changes: LocalUserChanges = {};
+    const expires = ctx.named['accountexpires'];
+    if (expires instanceof Date) changes.accountExpires = expires;
+    if (ctx.named['disabled'] === true) changes.enabled = false;
+    if (ctx.named['passwordneverexpires'] === true) changes.passwordNeverExpires = true;
+    if (ctx.named['usermaynotchangepassword'] === true) changes.userMayChangePassword = false;
+    if (Object.keys(changes).length > 0) users.setUser(name, changes);
     const u = users.getUser(name);
     return u ? userToPSObject(u) : null;
   }
@@ -324,6 +334,17 @@ export class RemoveLocalGroupMemberCmdlet extends GroupMemberCmdlet {
   protected act(u: IUserProvider, g: string, m: string) { return u.removeGroupMember(g, m); }
 }
 
+export class SetLocalGroupCmdlet extends UserActionCmdlet {
+  readonly name = 'set-localgroup';
+  readonly supportsShouldProcess = true as const;
+  readonly displayName = 'Set-LocalGroup';
+  readonly aliases = ['slg'] as const;
+  readonly parameters = ['Description', 'Name'] as const;
+  protected act(users: IUserProvider, name: string, ctx: CmdletContext): string {
+    return users.describeGroup(name, psValueToString(ctx.named['description'] ?? ''));
+  }
+}
+
 export class RenameLocalGroupCmdlet implements ICmdlet {
   readonly name = 'rename-localgroup';
   readonly displayName = 'Rename-LocalGroup';
@@ -348,13 +369,19 @@ export class GetLocalGroupMemberCmdlet implements ICmdlet {
   readonly name = 'get-localgroupmember';
   readonly displayName = 'Get-LocalGroupMember';
   readonly aliases = [] as const;
-  readonly parameters = ['Group'] as const;
+  readonly parameters = ['Group', 'Name', 'SID', 'Member'] as const;
 
   execute(ctx: CmdletContext): PSValue {
     const users = requireUsers(ctx);
-    const group = psValueToString(ctx.named['group'] ?? ctx.positional[0] ?? '');
+    const sid = ctx.named['sid'] === undefined ? null : psValueToString(ctx.named['sid']);
+    const group = sid === null
+      ? psValueToString(ctx.named['group'] ?? ctx.named['name'] ?? ctx.positional[0] ?? '')
+      : users.listGroups().find((candidate) => candidate.sid === sid)?.name ?? '';
+    const wanted = ctx.named['member'] ?? ctx.positional[1];
     if (!group) { ctx.emitError('Get-LocalGroupMember requires -Group'); return null; }
-    const members = users.getGroupMembers(group);
+    const pattern = wanted === undefined ? null : psValueToString(wanted);
+    const members = users.getGroupMembers(group).filter((member) => pattern === null
+      || wildcardMatches(pattern, member.name) || wildcardMatches(pattern, member.name.slice(member.name.indexOf('\\') + 1)));
     return members.map(u => ({
       ObjectClass:     u.objectClass,
       Name:            u.name,

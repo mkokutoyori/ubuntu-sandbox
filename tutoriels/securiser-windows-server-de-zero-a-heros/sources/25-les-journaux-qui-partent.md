@@ -205,6 +205,44 @@ Et pour l'œil humain, voici la ronde que nous ferons désormais :
 
 Dix minutes avec le café. Le **défaut n° 10** est fermé, et avec lui le dernier de la liste.
 
+### À vous de jouer
+
+**1. Dressez le portrait.** Le téléphone sonne : Sophie ne peut plus rien ouvrir « depuis la nouvelle tablette ». Sur le réseau, voici ce qui se passe :
+
+{{step:ch25-exo-tablette}}
+
+(Le cabinet n'a pas les moyens d'une vraie tablette de démonstration : `SRV-SAUVEGARDE` tient le rôle.)
+
+En **une** commande, faites apparaître sur la même ligne l'adresse, le compte et le nombre d'échecs. À quelle ligne du tableau des portraits cela ressemble-t-il ?
+
+**2. Un silence suspect.** Un quart d'heure plus tard, sur `SRV-SAUVEGARDE`, vous cherchez les journaux immobiles depuis plus de dix minutes :
+
+{{step:ch25-exo-silence}}
+
+Notre serveur ne dit plus rien. Est-il éteint, attaqué, ou simplement en panne de facteur ? Trouvez la cause, et surtout **qui** en est responsable. Puis réparez : a-t-on perdu des lignes ?
+
+### Correction
+
+**1. Dressez le portrait.** On regroupe sur les deux champs à la fois, en les collant dans un même texte :
+
+{{step:ch25-exo-portrait}}
+
+Une adresse, un compte, plusieurs échecs : un appareil resté sur l'ancien mot de passe. Rien à voir avec les cinq comptes de tout à l'heure, essayés une fois chacun. On corrige la tablette avant le cinquième essai, sinon c'est le compte de Sophie qui se verrouille, et elle rappellera.
+
+**2. Un silence suspect.** Le serveur tourne, la réception aussi. Reste le facteur :
+
+{{step:ch25-exo-chercher}}
+
+`Arpege-Journaux` est **Disabled**, et l'événement **4701**, « tâche désactivée », nomme l'auteur. Le voici, son geste, avec un quart d'heure de retard :
+
+{{step:ch25-exo-couper}}
+
+C'était nous, bien sûr. Un intrus aurait fait exactement la même chose, et c'est pour cela que le silence est une alerte.
+
+{{step:ch25-exo-rattrape}}
+
+`find` ne trouve plus rien d'immobile, et le 4701 lui-même est arrivé à bon port. Le marque-page a fait son travail : rien n'est perdu, tant que personne ne vide le journal pendant la pause. Un intrus soigneux ferait les deux.
+
 ::: summary
 - Un journal **circulaire** écrase ses plus vieilles lignes : `wevtutil gl` pour voir, `wevtutil sl /ms:` pour agrandir.
 - `Get-WinEvent -FilterHashtable` trie **dans** le journal. `Where-Object` lit tout, puis jette.

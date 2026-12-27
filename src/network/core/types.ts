@@ -688,7 +688,10 @@ export class IPv6Address {
    */
   toString(): string {
     const mapped = this.ipv4Mapped();
-    if (mapped !== null) return `::ffff:${mapped}`;
+    return mapped !== null ? `::ffff:${mapped}` : this.toHextetString();
+  }
+
+  toHextetString(): string {
     // Find the longest run of zeros
     let bestStart = -1, bestLen = 0;
     let runStart = -1, runLen = 0;

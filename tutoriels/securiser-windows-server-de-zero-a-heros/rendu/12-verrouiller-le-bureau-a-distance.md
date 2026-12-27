@@ -107,10 +107,10 @@ Que se passe-t-il pour un client qui refuse NLA ? Sous Linux, le client du Burea
 
 ```console
 user@pc-pirate:~$ xfreerdp /v:192.168.20.10 /u:adm-tech /p:Arpege2020 /cert:ignore /sec:tls
-[08:26:40:153] [62:63] [WARN][com.freerdp.core.nego] - Error: HYBRID_REQUIRED_BY_SERVER
-[08:26:40:153] [62:63] [ERROR][com.freerdp.core.nego] - Protocol Security Negotiation Failure
-[08:26:40:153] [62:63] [ERROR][com.freerdp.core] - rdp_client_connect:freerdp_set_last_error_ex ERRCONNECT_SECURITY_NEGO_CONNECT_FAILED [0x0002000C]
-[08:26:40:153] [62:63] [ERROR][com.freerdp.core.connection] - Error: protocol security negotiation or connection failure
+[08:26:42:008] [62:63] [WARN][com.freerdp.core.nego] - Error: HYBRID_REQUIRED_BY_SERVER
+[08:26:42:008] [62:63] [ERROR][com.freerdp.core.nego] - Protocol Security Negotiation Failure
+[08:26:42:008] [62:63] [ERROR][com.freerdp.core] - rdp_client_connect:freerdp_set_last_error_ex ERRCONNECT_SECURITY_NEGO_CONNECT_FAILED [0x0002000C]
+[08:26:42:008] [62:63] [ERROR][com.freerdp.core.connection] - Error: protocol security negotiation or connection failure
 ```
 
 `HYBRID_REQUIRED_BY_SERVER` : le serveur exige NLA (son nom technique est « sécurité hybride »), et raccroche. Aucun mot de passe n'a été échangé, aucune session n'a été créée.
@@ -121,12 +121,12 @@ Le pirate accepte donc NLA. Il connaît un nom de compte, `adm-tech`, et essaie 
 
 ```console
 user@pc-pirate:~$ xfreerdp /v:192.168.20.10 /u:adm-tech /p:Arpege2020 /cert:ignore +auth-only
-[08:26:40:153] [62:63] [INFO][com.freerdp.client.x11] - Authentication only. Don't connect to X.
-[08:26:40:153] [62:63] [WARN][com.freerdp.core.nla] - SPNEGO received NTSTATUS: STATUS_LOGON_FAILURE [0xC000006D] from server
-[08:26:40:153] [62:63] [ERROR][com.freerdp.core] - nla_recv_pdu:freerdp_set_last_error_ex ERRCONNECT_LOGON_FAILURE [0x00020014]
-[08:26:40:153] [62:63] [ERROR][com.freerdp.core.rdp] - rdp_recv_callback: CONNECTION_STATE_NLA - nla_recv_pdu() fail
-[08:26:40:153] [62:63] [ERROR][com.freerdp.core.transport] - transport_check_fds: transport->ReceiveCallback() - -1
-[08:26:40:153] [62:63] [ERROR][com.freerdp.core] - Authentication only, exit status 1
+[08:26:42:008] [62:63] [INFO][com.freerdp.client.x11] - Authentication only. Don't connect to X.
+[08:26:42:009] [62:63] [WARN][com.freerdp.core.nla] - SPNEGO received NTSTATUS: STATUS_LOGON_FAILURE [0xC000006D] from server
+[08:26:42:009] [62:63] [ERROR][com.freerdp.core] - nla_recv_pdu:freerdp_set_last_error_ex ERRCONNECT_LOGON_FAILURE [0x00020014]
+[08:26:42:009] [62:63] [ERROR][com.freerdp.core.rdp] - rdp_recv_callback: CONNECTION_STATE_NLA - nla_recv_pdu() fail
+[08:26:42:009] [62:63] [ERROR][com.freerdp.core.transport] - transport_check_fds: transport->ReceiveCallback() - -1
+[08:26:42:009] [62:63] [ERROR][com.freerdp.core] - Authentication only, exit status 1
 ```
 
 Refusé : `STATUS_LOGON_FAILURE`. Le chapitre 6 a servi à quelque chose. Et comme toujours, le serveur a noté :
@@ -264,10 +264,10 @@ PORT     STATE    SERVICE
 
 Nmap done: 1 IP address (1 host up) scanned in 2.00 seconds
 user@pc-pirate:~$ xfreerdp /v:192.168.20.10 /u:adm-tech /p:peu-importe /cert:ignore +auth-only
-[08:26:42:657] [62:63] [INFO][com.freerdp.client.x11] - Authentication only. Don't connect to X.
-[08:26:42:657] [62:63] [ERROR][com.freerdp.core] - freerdp_tcp_connect:freerdp_set_last_error_ex ERRCONNECT_CONNECT_FAILED [0x00020006]
-[08:26:42:657] [62:63] [ERROR][com.freerdp.core] - failed to connect to 192.168.20.10
-[08:26:42:657] [62:63] [ERROR][com.freerdp.core] - Authentication only, exit status 1
+[08:26:44:412] [62:63] [INFO][com.freerdp.client.x11] - Authentication only. Don't connect to X.
+[08:26:44:412] [62:63] [ERROR][com.freerdp.core] - freerdp_tcp_connect:freerdp_set_last_error_ex ERRCONNECT_CONNECT_FAILED [0x00020006]
+[08:26:44:412] [62:63] [ERROR][com.freerdp.core] - failed to connect to 192.168.20.10
+[08:26:44:412] [62:63] [ERROR][com.freerdp.core] - Authentication only, exit status 1
 ```
 
 `filtered` : cette fois, le port 3389 se tait comme les autres. Le pirate n'atteint plus le service, donc il ne peut plus ni deviner un mot de passe, ni verrouiller un compte, ni exploiter une faille de RDP. Et le technicien, lui, entre toujours :
@@ -349,6 +349,66 @@ PC-COMPTA
 ::: info
 Sur un vrai Windows, un message prévient l'utilisateur deux minutes avant la déconnexion. Le simulateur, qui n'a pas de fenêtre graphique, ne l'affiche pas. Et attention : fermer une session **ferme ses programmes**, donc perd ce qui n'était pas enregistré. Choisissez des durées que vos utilisateurs peuvent accepter, et prévenez-les.
 :::
+
+### À vous de jouer
+
+**Qui a le dernier mot ?** Notre règle autorise tout le réseau des bureaux à ouvrir le Bureau à distance. Ajoutons-en une seconde, qui bloque le 3389 pour `PC-COMPTA` seulement. Marie est donc concernée par **deux** règles qui se contredisent. Entre-t-elle ? Et le technicien, sur `PC-ADMIN` ? Écrivez vos deux réponses, puis essayez.
+
+### Correction
+
+**Qui a le dernier mot ?** La règle à ajouter :
+
+```powershell
+PS C:\Users\Administrator> New-NetFirewallRule -Name RDP-Sauf-Compta -DisplayName "Pas de Bureau a distance depuis PC-COMPTA" -Direction Inbound -Protocol TCP -LocalPort 3389 -RemoteAddress 192.168.10.20 -Action Block | Format-List Name,Enabled,Action
+Name    : RDP-Sauf-Compta
+Enabled : True
+Action  : Block
+```
+
+Marie essaie :
+
+```powershell
+PS C:\Users\User> mstsc /v:192.168.20.10
+Windows Security
+Enter your credentials
+User name: marie
+Password:
+Remote Desktop can't connect to the remote computer for one of these reasons:
+
+1) Remote access to the server is not enabled
+2) The remote computer is turned off
+3) The remote computer is not available on the network
+
+Make sure the remote computer is turned on and connected to the network, and that remote access is enabled.
+```
+
+Refusée. Quand deux règles se contredisent, `Block` l'emporte sur `Allow`, toujours. Peu importe laquelle a été écrite la première, ou laquelle est la plus précise. Le technicien, lui, n'est visé que par l'autorisation :
+
+```powershell
+PS C:\Users\User> mstsc /v:192.168.20.10
+Windows Security
+Enter your credentials
+User name: adm-tech
+Password:
+PowerShell 7.6.0
+PS C:\Users\adm-tech> hostname
+SRV-ARPEGE
+PS C:\Users\adm-tech> logoff
+```
+
+Si vous aviez parié sur « la première règle gagne », vous venez sans doute du monde des routeurs, où c'est vrai. Patience : nous les retrouverons au chapitre 23, et il faudra raisonner dans l'autre sens.
+
+Marie a besoin de son Bureau à distance. Retirons donc la règle :
+
+```powershell
+PS C:\Users\Administrator> Remove-NetFirewallRule -Name RDP-Sauf-Compta
+PS C:\Users\Administrator> Get-NetFirewallRule -DisplayName "*Bureau*distance*" | Format-Table Name,Action
+Name             Action
+----             ------
+RDP-Hors-Cabinet Block
+```
+
+`Remove-NetFirewallRule`, et non `Disable` : une règle d'essai désactivée finit toujours par être réactivée, un soir, par quelqu'un qui ne sait pas ce qu'elle faisait là.
 
 ::: summary
 - `nmap -sV` reconnaît un service à sa réponse : **changer de port** réduit le bruit, pas le risque.

@@ -8,6 +8,7 @@ const MESSAGE_PARAMETERS: Record<string, string> = {
   '%%1793': NOT_SET,
   '%%1794': '<never>',
   '%%1797': 'All',
+  '%%2087': "'Workstation Trust Account' - Enabled",
   '%%1833': 'Impersonation',
   '%%1842': 'Yes',
   '%%1843': 'No',
@@ -156,6 +157,27 @@ function accountChanged(d: EventFields): string {
     `Changed Attributes:\n${attributes(d, true)}`,
     additionalPrivileges(d),
   ].join('\n\n');
+}
+
+function computerAttributes(d: EventFields, heading: string): string {
+  return `${heading}\n${attributes(d, true)}\n\tDNS Host Name:\t\t${field(d, 'DnsHostName')}\n\tService Principal Names:\t${field(d, 'ServicePrincipalNames')}`;
+}
+
+function computerCreated(d: EventFields): string {
+  return [
+    'A computer account was created.', subject(d), target(d, 'New Computer Account:'), computerAttributes(d, 'Attributes:'), additionalPrivileges(d),
+  ].join('\n\n');
+}
+
+function computerChanged(d: EventFields): string {
+  return [
+    'A computer account was changed.', subject(d), target(d, 'Computer Account That Was Changed:'),
+    computerAttributes(d, 'Changed Attributes:'), additionalPrivileges(d),
+  ].join('\n\n');
+}
+
+function computerDeleted(d: EventFields): string {
+  return ['A computer account was deleted.', subject(d), target(d, 'Target Computer:'), additionalPrivileges(d)].join('\n\n');
 }
 
 function accountRenamed(d: EventFields): string {
@@ -318,6 +340,10 @@ const TEMPLATES: Record<number, (d: EventFields) => string> = {
   4724: accountChange('An attempt was made to reset an account\'s password.'),
   4725: accountChange('A user account was disabled.'),
   4726: accountChange('A user account was deleted.', (d) => [additionalPrivileges(d)]),
+  4728: membership('A member was added to a security-enabled global group.'),
+  4729: membership('A member was removed from a security-enabled global group.'),
+  4756: membership('A member was added to a security-enabled universal group.'),
+  4757: membership('A member was removed from a security-enabled universal group.'),
   4727: groupLifecycle('A security-enabled global group was created.', 'New Group:'),
   4730: groupLifecycle('A security-enabled global group was deleted.', 'Deleted Group:'),
   4731: groupLifecycle('A security-enabled local group was created.', 'New Group:'),
@@ -332,6 +358,9 @@ const TEMPLATES: Record<number, (d: EventFields) => string> = {
   4738: accountChanged,
   4781: accountRenamed,
   4740: accountLockedOut,
+  4741: computerCreated,
+  4742: computerChanged,
+  4743: computerDeleted,
   4767: accountChange('A user account was unlocked.'),
   4944: firewallPolicyActive,
   4945: firewallRuleListed,

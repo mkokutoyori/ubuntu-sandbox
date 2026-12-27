@@ -45,10 +45,12 @@ import { ClusterService, type ClusterPeerConfig } from './windows/server/cluster
 import { WindowsWsusRole } from './windows/server/wsus/WsusRole';
 import { WindowsPrintServerRole } from './windows/server/print/PrintServerRole';
 import { randomSecret } from '@/network/kerberos/crypto';
+import { ldapFailureText } from './windows/server/ad/ldap/ldapDiagnostic';
 import { dialLdap } from './windows/server/ad/ldap/LdapClient';
 import { pullReplication, notifySyncNow } from './windows/server/ad/replication/ReplicationSession';
 import { ChangeNotificationReplicator, type ReplicationPeer } from './windows/server/ad/replication/ChangeNotificationReplicator';
 import { replicationPartners } from './windows/server/ad/replication/ReplicationTopology';
+import { assignOperationMasterRole, fsmoRoleNamed } from './windows/server/ad/ldap/directoryOperations';
 import { createForest, joinForestAsChildDomain, getForestForDomain, getSchemaValidatorForDomain, type Forest } from './windows/server/ad/forest/Forest';
 import { getExchangeOrganization, getOrCreateExchangeOrganization, type ExchangeServerRecord } from './windows/server/exchange/ExchangeOrganization';
 import { MailboxStore, type MailboxOpResult, type DeliverResult, type StoredMailItem } from './windows/server/exchange/MailboxStore';
@@ -602,6 +604,7 @@ export class WindowsServer extends WindowsPC {
     this.provisionDefaultDomainPolicy();
     this.logDirectoryServiceStartup();
     this.auditPolicy.seedDefaults('domain-controller');
+    this.userRights.grantDomainControllerRights();
     return { ok: true, message: '' };
   }
 
@@ -1520,20 +1523,11 @@ export class WindowsServer extends WindowsPC {
     if (!this.directoryStore) {
       return { ok: false, message: 'Move-ADDirectoryServerOperationMasterRole : This computer is not a domain controller.' };
     }
-    const forest = this.getForest();
     const target = targetHostname.split('.')[0];
-    const forestRoles = new Set(['schemamaster', 'domainnamingmaster']);
-    const domainRoles = new Set(['ridmaster', 'pdcemulator', 'infrastructuremaster']);
     for (const role of roles) {
-      const key = role.toLowerCase().replace(/\s+/g, '');
-      if (forestRoles.has(key)) {
-        forest?.transferFsmoRole(key === 'schemamaster' ? 'schemaMaster' : 'domainNamingMaster', target);
-      } else if (domainRoles.has(key)) {
-        const domainRole = key === 'ridmaster' ? 'RIDMaster' : key === 'pdcemulator' ? 'PDCEmulator' : 'InfrastructureMaster';
-        this.directoryStore.transferDomainFsmoRole(domainRole, target);
-      } else {
-        return { ok: false, message: `Move-ADDirectoryServerOperationMasterRole : "${role}" is not a valid operation master role.` };
-      }
+      const named = fsmoRoleNamed(role);
+      if (named === null) return { ok: false, message: `Move-ADDirectoryServerOperationMasterRole : "${role}" is not a valid operation master role.` };
+      assignOperationMasterRole(this.directoryStore, named, target);
     }
     return { ok: true, message: '' };
   }
@@ -1579,7 +1573,7 @@ export class WindowsServer extends WindowsPC {
     // `DirectoryStore.seedDefaults`) rather than fabricating one.
     const crossRefSearch = conn.client.search(
       `CN=Partitions,CN=Configuration,${remoteRootDn}`, 'sub',
-      { kind: 'equalityMatch', attr: 'objectClass', value: 'crossRef' }, ['nETBIOSName'],
+      { kind: 'and', filters: [{ kind: 'equalityMatch', attr: 'objectClass', value: 'crossRef' }, { kind: 'equalityMatch', attr: 'dnsRoot', value: remoteRealm }] }, ['nETBIOSName'],
     );
     const remoteNetbiosName = crossRefSearch.entries[0]?.attributes
       .find(a => a.type.toLowerCase() === 'netbiosname')?.values[0];
@@ -1602,7 +1596,7 @@ export class WindowsServer extends WindowsPC {
     ]);
     conn.client.unbind();
     if (!push.ok) {
-      return { ok: false, message: `New-ADTrust : ${push.result.diagnosticMessage || 'failed to establish the remote side of the trust'}` };
+      return { ok: false, message: `New-ADTrust : ${ldapFailureText(push.result, 'failed to establish the remote side of the trust')}` };
     }
     return { ok: true, message: '' };
   }
@@ -1781,28 +1775,7 @@ export class WindowsServer extends WindowsPC {
     this.provisionDomainDnsZone(domainName);
     this.logDirectoryServiceStartup();
     this.auditPolicy.seedDefaults('domain-controller');
-    return { ok: true, message: '' };
-  }
-
-  /**
-   * `Move-ADDirectoryServer -Identity <dc> -Site <site>` — explicit admin
-   * override of a DC's site membership (PRD-Windows-Server-Advanced.md
-   * §5 P6), independent of `siteForIp`'s subnet-derived guess — real
-   * AD's own reason this cmdlet exists: catching up a DC whose address
-   * doesn't (or no longer) matches any subnet object of the site it's
-   * actually meant to serve.
-   */
-  moveDirectoryServer(identity: string, siteName: string): AdDsOpResult {
-    if (!this.directoryStore) {
-      return { ok: false, message: 'Move-ADDirectoryServer : This computer is not a domain controller.' };
-    }
-    const dcName = identity.split('.')[0];
-    const dcs = this.directoryStore.listDomainControllers();
-    if (!dcs.some(d => d.name.toLowerCase() === dcName.toLowerCase())) {
-      return { ok: false, message: `Move-ADDirectoryServer : Cannot find an object with identity: '${identity}'.` };
-    }
-    const res = this.directoryStore.assignServerToSite(dcName, siteName);
-    if (!res.ok) return { ok: false, message: `Move-ADDirectoryServer : ${res.message}` };
+    this.userRights.grantDomainControllerRights();
     return { ok: true, message: '' };
   }
 

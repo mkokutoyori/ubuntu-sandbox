@@ -91,7 +91,7 @@ root@srv-ora:~# find /u01/app/oracle -type f -perm /o=r \( -name '*.dbf' -o -nam
 /u01/app/oracle/oradata/ORCL/hotel01.dbf
 /u01/app/oracle/admin/ORCL/wallet/ewallet.p12
 /u01/app/oracle/admin/ORCL/wallet/cwallet.sso
-/u01/app/oracle/admin/ORCL/wallet/ewallet_2026122808051200_avant_2027.p12
+/u01/app/oracle/admin/ORCL/wallet/ewallet_2026122808051300_avant_2027.p12
 ```
 
 Tous ces noms ont une raison d'être secrets : les données (`.dbf`), les journaux (`.log`, qui contiennent toutes les modifications), les fichiers de contrôle (`.ctl`), et les coffres. Remettons les droits d'origine :
@@ -212,31 +212,33 @@ Chaque programme qui écoute sur le réseau est une porte de plus, avec ses prop
 ```console
 root@srv-ora:~# ss -tulnp
 Netid   State    Recv-Q   Send-Q     Local Address:Port     Peer Address:Port   Process
-udp     UNCONN   0        0                0.0.0.0:1812          0.0.0.0:*       users:(("freeradius",pid=49,fd=3))
-udp     UNCONN   0        0                0.0.0.0:1813          0.0.0.0:*       users:(("freeradius",pid=49,fd=4))
-udp     UNCONN   0        0          127.0.0.53%lo:53            0.0.0.0:*       users:(("systemd-resolve",pid=53,fd=3))
-udp     UNCONN   0        0                0.0.0.0:123           0.0.0.0:*       users:(("chronyd",pid=56,fd=3))
-udp     UNCONN   0        0              127.0.0.1:323           0.0.0.0:*       users:(("chronyd",pid=56,fd=4))
-tcp     LISTEN   0        4096       127.0.0.53%lo:53            0.0.0.0:*       users:(("systemd-resolve",pid=53,fd=4))
-tcp     LISTEN   0        128              0.0.0.0:22            0.0.0.0:*       users:(("sshd",pid=59,fd=3))
+udp     UNCONN   0        0          127.0.0.53%lo:53            0.0.0.0:*       users:(("systemd-resolve",pid=57,fd=3))
+udp     UNCONN   0        0              127.0.0.1:323           0.0.0.0:*       users:(("chronyd",pid=60,fd=3))
+udp     UNCONN   0        0                0.0.0.0:1812          0.0.0.0:*       users:(("freeradius",pid=63,fd=3))
+udp     UNCONN   0        0                0.0.0.0:1813          0.0.0.0:*       users:(("freeradius",pid=63,fd=4))
+tcp     LISTEN   0        4096       127.0.0.53%lo:53            0.0.0.0:*       users:(("systemd-resolve",pid=57,fd=4))
+tcp     LISTEN   0        128              0.0.0.0:22            0.0.0.0:*       users:(("sshd",pid=68,fd=3))
 tcp     LISTEN   0        4096             0.0.0.0:1521          0.0.0.0:*       users:(("tnslsnr",pid=71,fd=3))
-tcp     LISTEN   0        128                 [::]:22               [::]:*       users:(("sshd",pid=59,fd=4))
+tcp     LISTEN   0        128                 [::]:22               [::]:*       users:(("sshd",pid=68,fd=4))
 tcp     LISTEN   0        4096                [::]:1521             [::]:*       users:(("tnslsnr",pid=71,fd=4))
 ```
 
 Lisons les colonnes utiles : l'adresse et le port d'écoute, puis le programme. Quand l'adresse commence par `127.`, seul le serveur lui-même peut l'atteindre. Avec `0.0.0.0` (ou `[::]`, son équivalent en IPv6), tout le réseau le peut.
 
+Deux programmes se mettent donc hors de cause tout seuls : `systemd-resolve`, qui traduit les noms, et `chronyd`, qui tient l'heure (des journaux sans heure juste ne valent rien). Ils n'écoutent que le serveur lui-même. Restent les autres :
+
 | Port | Programme | Verdict |
 |---|---|---|
 | 1521 | `tnslsnr` | le listener : c'est notre métier |
 | 22 | `sshd` | l'administration à distance : utile, à réserver au bureau |
-| 123 | `chronyd` | l'heure du serveur : utile (des journaux sans heure juste ne valent rien) |
 | 1812, 1813 | `freeradius` | … pardon ? |
 
 FreeRADIUS sert à authentifier les gens sur un réseau wifi. Que fait-il sur le serveur de base de données ? Personne ne le sait. Quelqu'un l'a sans doute essayé un jour, puis oublié. On demande autour de soi, on attend la réponse, et l'on ferme :
 
 ```console
 root@srv-ora:~# systemctl disable --now freeradius
+Synchronizing state of freeradius.service with SysV service script with /lib/systemd/systemd-sysv-install.
+Executing: /lib/systemd/systemd-sysv-install disable freeradius
 Removed /etc/systemd/system/multi-user.target.wants/freeradius.service.
 root@srv-ora:~# systemctl is-active freeradius
 inactive
@@ -304,14 +306,14 @@ Host is up.
 PORT     STATE    SERVICE
 1521/tcp filtered oracle-tns
 
-Nmap done: 1 IP address (1 host up) scanned in 0.05 seconds
+Nmap done: 1 IP address (1 host up) scanned in 2.00 seconds
 ```
 
 `filtered`. Hier, `nmap` disait `open`. Il ne sait même plus s'il y a quelque chose derrière. L'option `-Pn` lui demande de ne pas vérifier d'abord que la machine est allumée : sans elle, il conclurait qu'il n'y a personne. Et avec l'outil d'Oracle ?
 
 ```console
 user@pc-visiteur:~$ tnsping 192.168.60.10/ORCL
-TNS Ping Utility for Linux: Version 19.0.0.0.0 - Production on 28-DEC-2026 08:05:13
+TNS Ping Utility for Linux: Version 19.0.0.0.0 - Production on 28-DEC-2026 08:05:25
 
 Used parameter files:
 /u01/app/oracle/product/19c/dbhome_1/network/admin/sqlnet.ora
@@ -351,7 +353,7 @@ Et le gardien tient un carnet :
 
 ```console
 root@srv-ora:~# tail -n 1 /var/log/ufw.log
-Dec 28 08:05:13 srv-ora kernel: [   31.000014] [UFW BLOCK] IN=eth0 OUT= MAC=02:00:00:00:00:19:02:00:00:00:00:25:08:00 SRC=192.168.60.66 DST=192.168.60.10 LEN=60 TOS=0x00 PREC=0x00 TTL=64 ID=46838 DF PROTO=TCP SPT=55586 DPT=1521 WINDOW=65535 RES=0x00 SYN URGP=0
+Dec 28 08:05:25 srv-ora kernel: [    5.000013] [UFW BLOCK] IN=eth0 OUT= MAC=02:00:00:00:00:19:02:00:00:00:00:25:08:00 SRC=192.168.60.66 DST=192.168.60.10 LEN=60 TOS=0x00 PREC=0x00 TTL=64 ID=46838 DF PROTO=TCP SPT=46674 DPT=1521 WINDOW=65535 RES=0x00 SYN URGP=0
 ```
 
 L'adresse du curieux (`SRC`), la nôtre (`DST`), et le port qu'il voulait (`DPT`). Gardez ce journal en tête : la partie 7 parle justement de ce que l'on fait des traces.

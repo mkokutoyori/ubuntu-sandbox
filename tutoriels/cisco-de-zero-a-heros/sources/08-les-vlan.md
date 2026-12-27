@@ -79,6 +79,8 @@ Adèle, qui regardait par-dessus votre épaule, fait un drôle de bruit. « C'es
 
 Oups. Nour non plus ne joint plus le serveur. C'est parfaitement logique : elle est dans la pièce 10, et le serveur est resté dans la pièce 1. Un mur sépare, il ne choisit pas.
 
+Ne vous laissez pas rassurer par le « 0 % de perte » : Windows compte toutes les réponses, y compris celles qui disent non. C'est la phrase qui compte, pas le pourcentage.
+
 ::: remember
 Deux machines dans deux VLAN différents ne se parlent **plus du tout**, même branchées sur deux prises voisines du même commutateur. Pour qu'elles se reparlent, il faudra un routeur, c'est-à-dire un endroit où l'on *décide* qui passe.
 :::

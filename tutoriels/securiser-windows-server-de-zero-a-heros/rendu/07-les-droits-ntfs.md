@@ -6,13 +6,14 @@ Dans ce chapitre, nous allons apprendre à lire ces listes, comprendre comment e
 
 ### Un nouveau collègue
 
-Le cabinet vient d'embaucher Julien, un commercial. Il n'a rien à faire dans la comptabilité. Créons-lui un compte, avec ce que nous avons appris aux deux chapitres précédents (un mot de passe long, qui ne contient pas son nom) :
+Le cabinet vient d'embaucher Julien, un commercial. Il n'a rien à faire dans la comptabilité. Créons-lui un compte, avec ce que nous avons appris aux deux chapitres précédents (un mot de passe long, qui ne contient pas son nom). `New-LocalUser` crée le compte et s'arrête là : le nouveau venu n'appartient à **aucun** groupe. C'est à nous de le ranger dans `Users` :
 
 ```powershell
 PS C:\> New-LocalUser -Name julien -FullName "Julien Mercier" -Description "Commercial" -Password (ConvertTo-SecureString "Des-velos-pour-tous-2024" -AsPlainText -Force)
 Name   Enabled Description
 ----   ------- -----------
 julien True    Commercial
+PS C:\> Add-LocalGroupMember -Group Users -Member julien
 PS C:\> net user julien | Select-String "Local Group"
 Local Group Memberships      *Users
 ```
@@ -206,6 +207,82 @@ Successfully processed 1 files; Failed processing 0 files
 `icacls` accepte aussi, à la place de `/grant`, une option `/deny`. Une entrée de **refus** l'emporte toujours sur une entrée d'autorisation : si Julien était membre de `Comptables` mais visé par un refus, il serait refusé.
 
 C'est tentant, mais c'est presque toujours une mauvaise idée. Les refus rendent les droits difficiles à lire (« pourquoi Paul n'a-t-il pas accès alors qu'il est dans le bon groupe ? »), et ils piègent souvent ceux qui ne s'y attendaient pas, des administrateurs compris. La bonne méthode est celle que nous venons d'appliquer : **ne rien accorder d'autre que le nécessaire**. Ce qui n'est pas accordé est refusé.
+
+### À vous de jouer
+
+**1. Les modèles de lettres.** Le patron veut un dossier `C:\Modeles` où tout le personnel vient **lire** les modèles de lettres. Seuls les administrateurs doivent pouvoir les modifier. Votre collègue crée le dossier et vous dit : « C'est bon, par défaut `Users` ne peut que lire. » Créez le dossier, lisez son ACL, et dites-lui ce qu'il a oublié. Puis réglez le problème en une seule commande.
+
+**2. Le droit qui colle.** Le même collègue veut ajouter les `Comptables`. Il leur donne `M`, se ravise, et retape la commande avec `RX`, sûr de les avoir ramenés à la lecture seule. Refaites ses deux commandes. Que peuvent vraiment faire les comptables ? Trouvez ce qu'il fallait ajouter à la seconde. Supprimez enfin le dossier, il n'a servi qu'à cela.
+
+### Correction
+
+**1. Les modèles de lettres.** Regardons ce que le dossier a reçu à sa naissance :
+
+```powershell
+PS C:\> New-Item -ItemType Directory -Path C:\Modeles | Out-Null
+PS C:\> icacls C:\Modeles
+C:\Modeles BUILTIN\Administrators:(I)(OI)(CI)(F)
+           NT AUTHORITY\SYSTEM:(I)(OI)(CI)(F)
+           BUILTIN\Users:(I)(OI)(CI)(RX)
+           NT AUTHORITY\Authenticated Users:(I)(M)
+           NT AUTHORITY\Authenticated Users:(I)(OI)(CI)(IO)(M)
+
+Successfully processed 1 files; Failed processing 0 files
+```
+
+Votre collègue a lu la ligne `Users` et s'est arrêté là. Or une personne reçoit **tout** ce que ses groupes lui donnent. Marie est dans `Users`, qui lit ; elle est aussi dans `Authenticated Users`, qui **modifie**. La somme des deux, c'est la modification.
+
+La solution est celle de `C:\Compta` : on coupe l'héritage et on pose sa propre liste.
+
+```powershell
+PS C:\> icacls C:\Modeles /inheritance:r /grant "Administrators:(OI)(CI)F" "SYSTEM:(OI)(CI)F" "Users:(OI)(CI)RX"
+processed file: C:\Modeles
+Successfully processed 1 files; Failed processing 0 files
+PS C:\> icacls C:\Modeles
+C:\Modeles BUILTIN\Administrators:(OI)(CI)(F)
+           NT AUTHORITY\SYSTEM:(OI)(CI)(F)
+           BUILTIN\Users:(OI)(CI)(RX)
+
+Successfully processed 1 files; Failed processing 0 files
+```
+
+L'oubli fréquent, ici, ce sont les lignes `Administrators` et `SYSTEM`. Avec `/inheritance:r`, ce que vous n'écrivez pas n'existe plus. Un dossier que l'administrateur lui-même ne peut plus corriger, c'est une façon originale de commencer la semaine.
+
+**2. Le droit qui colle.** Les deux commandes de votre collègue se terminent sans la moindre plainte :
+
+```powershell
+PS C:\> icacls C:\Modeles /grant "Comptables:(OI)(CI)M"
+processed file: C:\Modeles
+Successfully processed 1 files; Failed processing 0 files
+PS C:\> icacls C:\Modeles /grant "Comptables:(OI)(CI)RX"
+processed file: C:\Modeles
+Successfully processed 1 files; Failed processing 0 files
+PS C:\> icacls C:\Modeles
+C:\Modeles BUILTIN\Administrators:(OI)(CI)(F)
+           NT AUTHORITY\SYSTEM:(OI)(CI)(F)
+           BUILTIN\Users:(OI)(CI)(RX)
+           SRV-ARPEGE\Comptables:(OI)(CI)(M)
+
+Successfully processed 1 files; Failed processing 0 files
+```
+
+Et pourtant les comptables ont toujours `(M)`. `/grant` veut dire « **ajoute** ce droit ». Ajouter la lecture à quelqu'un qui peut déjà modifier ne lui enlève rien. Pour **remplacer** ses droits, on écrit `/grant:r`, avec le `r` de *replace* :
+
+```powershell
+PS C:\> icacls C:\Modeles /grant:r "Comptables:(OI)(CI)RX"
+processed file: C:\Modeles
+Successfully processed 1 files; Failed processing 0 files
+PS C:\> icacls C:\Modeles
+C:\Modeles BUILTIN\Administrators:(OI)(CI)(F)
+           NT AUTHORITY\SYSTEM:(OI)(CI)(F)
+           BUILTIN\Users:(OI)(CI)(RX)
+           SRV-ARPEGE\Comptables:(OI)(CI)(RX)
+
+Successfully processed 1 files; Failed processing 0 files
+PS C:\> Remove-Item C:\Modeles
+```
+
+Cette fois, `(RX)`. La leçon dépasse `icacls` : « la commande a réussi » ne veut pas dire « le résultat est celui que je voulais ». Après chaque changement de droits, on relit la liste.
 
 ::: summary
 - Chaque fichier et chaque dossier porte une **ACL**, une liste d'**ACE** : qui, quels drapeaux d'héritage, quels droits.

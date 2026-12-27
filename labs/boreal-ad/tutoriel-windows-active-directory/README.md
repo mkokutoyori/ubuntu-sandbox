@@ -68,13 +68,24 @@ Ethernet adapter Ethernet 3:
    Connection-specific DNS Suffix  . :
    Media State . . . . . . . . . . . : Media disconnected
 PS C:\Users\Administrator> Get-WindowsFeature | Where-Object Installed
+Display Name                                            Name                       Install State
+------------------------------------------------------------------------------------------------
+[X] File and Storage Services                           FileAndStorage-Services    Installed
+[X] Storage Services                                    Storage-Services           Installed
+[X] .NET Framework 4.6 Features                         NET-Framework-45-Features  Installed
+[X] .NET Framework 4.6                                  NET-Framework-45-Core      Installed
+[X] WCF Services                                        NET-WCF-Services45         Installed
+[X] TCP Port Sharing                                    NET-WCF-TCP-PortSharing45  Installed
+[X] Windows Defender Features                           Windows-Defender-Features  Installed
+[X] Windows Defender                                    Windows-Defender           Installed
+[X] WoW64 Support                                       WoW64-Support              Installed
 ```
 
 ```
 PS C:\Users\Administrator> ping -n 2 10.30.10.1
 Pinging 10.30.10.1 with 32 bytes of data:
-Reply from 10.30.10.1: bytes=32 time=<1ms TTL=255
-Reply from 10.30.10.1: bytes=32 time=<1ms TTL=255
+Reply from 10.30.10.1: bytes=32 time<1ms TTL=255
+Reply from 10.30.10.1: bytes=32 time<1ms TTL=255
 
 Ping statistics for 10.30.10.1:
     Packets: Sent = 2, Received = 2, Lost = 0 (0% loss),
@@ -82,8 +93,8 @@ Approximate round trip times in milli-seconds:
     Minimum = 0ms, Maximum = 0ms, Average = 0ms
 PS C:\Users\Administrator> ping -n 2 10.30.20.10
 Pinging 10.30.20.10 with 32 bytes of data:
-Reply from 10.30.20.10: bytes=32 time=<1ms TTL=127
-Reply from 10.30.20.10: bytes=32 time=<1ms TTL=127
+Reply from 10.30.20.10: bytes=32 time<1ms TTL=127
+Reply from 10.30.20.10: bytes=32 time<1ms TTL=127
 
 Ping statistics for 10.30.20.10:
     Packets: Sent = 2, Received = 2, Lost = 0 (0% loss),
@@ -123,14 +134,24 @@ Success Restart Needed Exit Code      Feature Result
 True    No             Success        {Active Directory Domain Services, Active Directory module for Windows PowerShell}
 ```
 
+Le compte `Administrator` de cette machine va devenir l'administrateur de tout le domaine, **avec le mot de passe qu'il a aujourd'hui**. Donnons-lui-en un vrai avant de promouvoir :
+
+```
+PS C:\Users\Administrator> Set-LocalUser -Name Administrator -Password (ConvertTo-SecureString "DSRM@Bor3al!" -AsPlainText -Force)
+PS C:\Users\Administrator> Get-LocalUser -Name Administrator
+Name          Enabled Description
+----          ------- -----------
+Administrator True    Built-in account for administering the computer/domain
+```
+
 ```
 PS C:\Users\Administrator> Install-ADDSForest -DomainName boreal.local -DomainNetBiosName BOREAL -SafeModeAdministratorPassword (ConvertTo-SecureString "DSRM@Bor3al!" -AsPlainText -Force) -Force:$true
 Message  Context RebootRequired Status
 -------  ------- -------------- ------
-Success. DCPromo False               0
+Success. DCPromo          False      0
 ```
 
-👀 **Lire la sortie** : `Success.` et `RebootRequired False`. Sur une vraie machine, la promotion redémarre le serveur ; le simulateur n'a pas de redémarrage : le domaine est actif immédiatement.
+👀 **Lire la sortie** : `Success.`, puis la promotion redémarre le serveur toute seule. Au retour, le domaine est actif. Le mot de passe donné à `-SafeModeAdministratorPassword` n'est pas celui du domaine : il sert au mode de réparation de l'annuaire, le jour où il ne démarre plus. Dans ce lab, les deux sont identiques pour n'en retenir qu'un ; dans la vraie vie, on les choisit différents.
 
 ```
 PS C:\Users\Administrator> Get-ADDomain
@@ -289,7 +310,7 @@ True    No             Success        {Active Directory Domain Services, Active 
 PS C:\Users\Administrator> Install-ADDSDomainController -DomainName boreal.local -Credential "Administrator:DSRM@Bor3al!" -Server 10.30.10.10 -InstallDns:$true -SiteName LYON -SafeModeAdministratorPassword (ConvertTo-SecureString "DSRM@Bor3al!" -AsPlainText -Force) -Force:$true
 Message  Context RebootRequired Status
 -------  ------- -------------- ------
-Success. DCPromo False               0
+Success. DCPromo          False      0
 ```
 
 ```
@@ -313,25 +334,25 @@ Repadmin: running command /showrepl against server DC2.boreal.local
 DC2.boreal.local
 DSA Options: (none)
 Site Options: (none)
-DSA object GUID: 1cec5e5d-1b84-1cec-1b84-1cec5e1b847c
-DSA invocationID: invocation-1797683040915-h
+DSA object GUID: d88137b3-8b1e-d881-8b1e-d881378b1e1b
+DSA invocationID: invocation-1798350644050-h
 
 ==== INBOUND NEIGHBORS ======================================
 
 DC=boreal,DC=local
     Default-First-Site-Name\DC1 via RPC
         DC object GUID: 5f843df3-80ef-5f84-80ef-5f843d80ef89
-        Last attempt @ Sat, 19 Dec 2026 12:24:00 GMT was successful (inter-site).
-        USNs: 117 / current
+        Last attempt @ Sun, 27 Dec 2026 05:50:44 GMT was successful (inter-site).
+        USNs: 120 / current
 
 ==== OUTBOUND NEIGHBORS ======================================
 
 DC=boreal,DC=local
     Default-First-Site-Name\DC1 via RPC
         DC object GUID: 5f843df3-80ef-5f84-80ef-5f843d80ef89
-        Last attempt @ Sat, 19 Dec 2026 12:24:00 GMT was successful (inter-site).
+        Last attempt @ Sun, 27 Dec 2026 05:50:44 GMT was successful (inter-site).
 PS C:\Users\Administrator> repadmin /replsummary
-Replication Summary Start Time: Sat, 19 Dec 2026 12:24:00 GMT
+Replication Summary Start Time: Sun, 27 Dec 2026 05:50:44 GMT
 Beginning data collection for replication summary, this may take awhile:
     .
 
@@ -360,7 +381,7 @@ Section   : Answer
 IPAddress : 10.30.20.10
 PS C:\Users\Administrator> ping -n 1 dc2
 Pinging dc2 [10.30.20.10] with 32 bytes of data:
-Reply from 10.30.20.10: bytes=32 time=<1ms TTL=127
+Reply from 10.30.20.10: bytes=32 time<1ms TTL=127
 
 Ping statistics for 10.30.20.10:
     Packets: Sent = 1, Received = 1, Lost = 0 (0% loss),
@@ -396,60 +417,60 @@ PS C:\Users\Administrator> New-ADOrganizationalUnit -Name Postes -Path "OU=Borea
 PS C:\Users\Administrator> New-ADOrganizationalUnit -Name Serveurs -Path "OU=Boreal,DC=boreal,DC=local"
 PS C:\Users\Administrator> New-ADOrganizationalUnit -Name Groupes -Path "OU=Boreal,DC=boreal,DC=local"
 PS C:\Users\Administrator> Get-ADOrganizationalUnit -Filter * -SearchBase "OU=Boreal,DC=boreal,DC=local"
-Name                     : Boreal
+City                     :
+Country                  :
 DistinguishedName        : OU=Boreal,DC=boreal,DC=local
-ObjectClass              : organizationalUnit
-City                     :
-Country                  :
+LinkedGroupPolicyObjects : {}
 ManagedBy                :
+Name                     : Boreal
+ObjectClass              : organizationalUnit
 PostalCode               :
 State                    :
 StreetAddress            :
-LinkedGroupPolicyObjects : {}
 
-Name                     : Utilisateurs
+City                     :
+Country                  :
 DistinguishedName        : OU=Utilisateurs,OU=Boreal,DC=boreal,DC=local
-ObjectClass              : organizationalUnit
-City                     :
-Country                  :
+LinkedGroupPolicyObjects : {}
 ManagedBy                :
+Name                     : Utilisateurs
+ObjectClass              : organizationalUnit
 PostalCode               :
 State                    :
 StreetAddress            :
-LinkedGroupPolicyObjects : {}
 
-Name                     : Postes
+City                     :
+Country                  :
 DistinguishedName        : OU=Postes,OU=Boreal,DC=boreal,DC=local
-ObjectClass              : organizationalUnit
-City                     :
-Country                  :
+LinkedGroupPolicyObjects : {}
 ManagedBy                :
+Name                     : Postes
+ObjectClass              : organizationalUnit
 PostalCode               :
 State                    :
 StreetAddress            :
-LinkedGroupPolicyObjects : {}
 
-Name                     : Serveurs
+City                     :
+Country                  :
 DistinguishedName        : OU=Serveurs,OU=Boreal,DC=boreal,DC=local
-ObjectClass              : organizationalUnit
-City                     :
-Country                  :
+LinkedGroupPolicyObjects : {}
 ManagedBy                :
+Name                     : Serveurs
+ObjectClass              : organizationalUnit
 PostalCode               :
 State                    :
 StreetAddress            :
-LinkedGroupPolicyObjects : {}
 
-Name                     : Groupes
-DistinguishedName        : OU=Groupes,OU=Boreal,DC=boreal,DC=local
-ObjectClass              : organizationalUnit
 City                     :
 Country                  :
+DistinguishedName        : OU=Groupes,OU=Boreal,DC=boreal,DC=local
+LinkedGroupPolicyObjects : {}
 ManagedBy                :
+Name                     : Groupes
+ObjectClass              : organizationalUnit
 PostalCode               :
 State                    :
 StreetAddress            :
-LinkedGroupPolicyObjects : {}
 ```
 
 `-SearchBase` limite la recherche à une branche : les contrôleurs de domaine (`Domain Controllers`) n'apparaissent pas parce qu'ils sont hors de `Boreal`.
@@ -459,29 +480,29 @@ PS C:\Users\Administrator> New-ADGroup -Name GG-Compta -GroupScope Global -Path 
 PS C:\Users\Administrator> New-ADGroup -Name GG-RH -GroupScope Global -Path "OU=Groupes,OU=Boreal,DC=boreal,DC=local"
 PS C:\Users\Administrator> New-ADGroup -Name GG-IT -GroupScope Global -Path "OU=Groupes,OU=Boreal,DC=boreal,DC=local"
 PS C:\Users\Administrator> Get-ADGroup -Filter "Name -like 'GG-*'"
-Name              : GG-Compta
-SamAccountName    : GG-Compta
 DistinguishedName : CN=GG-Compta,OU=Groupes,OU=Boreal,DC=boreal,DC=local
-SID               : S-1-5-21-3161917295-3139274308-2740240993-1000
-GroupScope        : Global
 GroupCategory     : Security
+GroupScope        : Global
+Name              : GG-Compta
 ObjectClass       : group
+SamAccountName    : GG-Compta
+SID               : S-1-5-21-3161917295-3139274308-2740240993-1103
 
-Name              : GG-RH
-SamAccountName    : GG-RH
 DistinguishedName : CN=GG-RH,OU=Groupes,OU=Boreal,DC=boreal,DC=local
-SID               : S-1-5-21-3161917295-3139274308-2740240993-1001
-GroupScope        : Global
 GroupCategory     : Security
+GroupScope        : Global
+Name              : GG-RH
 ObjectClass       : group
+SamAccountName    : GG-RH
+SID               : S-1-5-21-3161917295-3139274308-2740240993-1104
 
-Name              : GG-IT
-SamAccountName    : GG-IT
 DistinguishedName : CN=GG-IT,OU=Groupes,OU=Boreal,DC=boreal,DC=local
-SID               : S-1-5-21-3161917295-3139274308-2740240993-1002
-GroupScope        : Global
 GroupCategory     : Security
+GroupScope        : Global
+Name              : GG-IT
 ObjectClass       : group
+SamAccountName    : GG-IT
+SID               : S-1-5-21-3161917295-3139274308-2740240993-1105
 ```
 
 ```
@@ -492,56 +513,63 @@ PS C:\Users\Administrator> Add-ADGroupMember -Identity GG-Compta -Members acompt
 PS C:\Users\Administrator> Add-ADGroupMember -Identity GG-RH -Members rrh
 PS C:\Users\Administrator> Add-ADGroupMember -Identity GG-IT -Members tit
 PS C:\Users\Administrator> Get-ADUser -Filter * -SearchBase "OU=Utilisateurs,OU=Boreal,DC=boreal,DC=local"
-SamAccountName    : acompta
-UserPrincipalName : acompta@boreal.local
 DistinguishedName : CN=Awa Compta,OU=Utilisateurs,OU=Boreal,DC=boreal,DC=local
-SID               : S-1-5-21-3161917295-3139274308-2740240993-1003
 Enabled           : True
+GivenName         : Awa
 Name              : Awa Compta
 ObjectClass       : user
-GivenName         : Awa
+ObjectGUID        : 7d1034c2-dec9-4991-9778-13d4466a0063
+SamAccountName    : acompta
+SID               : S-1-5-21-3161917295-3139274308-2740240993-1106
 Surname           : Compta
+UserPrincipalName : acompta@boreal.local
 
-SamAccountName    : rrh
-UserPrincipalName : rrh@boreal.local
 DistinguishedName : CN=Rene Ressources,OU=Utilisateurs,OU=Boreal,DC=boreal,DC=local
-SID               : S-1-5-21-3161917295-3139274308-2740240993-1004
 Enabled           : True
+GivenName         : Rene
 Name              : Rene Ressources
 ObjectClass       : user
-GivenName         : Rene
+ObjectGUID        : 78102ce3-dfc9-4b24-9678-12414b6a0842
+SamAccountName    : rrh
+SID               : S-1-5-21-3161917295-3139274308-2740240993-1107
 Surname           : Ressources
+UserPrincipalName : rrh@boreal.local
 
-SamAccountName    : tit
-UserPrincipalName : tit@boreal.local
 DistinguishedName : CN=Tidiane Admin,OU=Utilisateurs,OU=Boreal,DC=boreal,DC=local
-SID               : S-1-5-21-3161917295-3139274308-2740240993-1005
 Enabled           : True
+GivenName         : Tidiane
 Name              : Tidiane Admin
 ObjectClass       : user
-GivenName         : Tidiane
+ObjectGUID        : 77102b50-e0c9-4cb7-9578-10ae4c6a09d5
+SamAccountName    : tit
+SID               : S-1-5-21-3161917295-3139274308-2740240993-1108
 Surname           : Admin
+UserPrincipalName : tit@boreal.local
 PS C:\Users\Administrator> Get-ADGroupMember -Identity GG-Compta
-SamAccountName Name       DistinguishedName                                          objectClass
--------------- ----       -----------------                                          -----------
-acompta        Awa Compta CN=Awa Compta,OU=Utilisateurs,OU=Boreal,DC=boreal,DC=local user
+distinguishedName : CN=Awa Compta,OU=Utilisateurs,OU=Boreal,DC=boreal,DC=local
+name              : Awa Compta
+objectClass       : user
+objectGUID        : 7d1034c2-dec9-4991-9778-13d4466a0063
+SamAccountName    : acompta
+SID               : S-1-5-21-3161917295-3139274308-2740240993-1106
 ```
 
-👀 **Lire la sortie** : `UserPrincipalName` est le nom de connexion « courriel » (`acompta@boreal.local`) ; `DistinguishedName` est l'adresse complète de l'objet dans l'arbre. Le dernier tableau montre les membres du groupe `GG-Compta`.
+👀 **Lire la sortie** : `UserPrincipalName` est le nom de connexion « courriel » (`acompta@boreal.local`) ; `DistinguishedName` est l'adresse complète de l'objet dans l'arbre. La dernière fiche montre les membres du groupe `GG-Compta`.
 
 🔧 **Une politique de mots de passe**
 
 ```
 PS C:\Users\Administrator> Set-ADDefaultDomainPasswordPolicy -Identity boreal.local -MinPasswordLength 12 -ComplexityEnabled $true -LockoutThreshold 5
 PS C:\Users\Administrator> Get-ADDefaultDomainPasswordPolicy
-MinPasswordLength           : 12
-PasswordHistoryCount        : 24
-MaxPasswordAge              : 42.00:00:00
-MinPasswordAge              : 1.00:00:00
-LockoutThreshold            : 5
+ComplexityEnabled           : True
+DistinguishedName           : DC=boreal,DC=local
 LockoutDuration             : 00:30:00
 LockoutObservationWindow    : 00:30:00
-ComplexityEnabled           : True
+LockoutThreshold            : 5
+MaxPasswordAge              : 42.00:00:00
+MinPasswordAge              : 1.00:00:00
+MinPasswordLength           : 12
+PasswordHistoryCount        : 24
 ReversibleEncryptionEnabled : False
 ```
 
@@ -551,25 +579,27 @@ Douze caractères minimum, complexité exigée, verrouillage du compte après ci
 
 ```
 PS C:\Users\Administrator> Get-ADUser -Filter "Department -eq 'RH'"
-SamAccountName    : rrh
-UserPrincipalName : rrh@boreal.local
 DistinguishedName : CN=Rene Ressources,OU=Utilisateurs,OU=Boreal,DC=boreal,DC=local
-SID               : S-1-5-21-3161917295-3139274308-2740240993-1004
 Enabled           : True
+GivenName         : Rene
 Name              : Rene Ressources
 ObjectClass       : user
-GivenName         : Rene
+ObjectGUID        : 78102ce3-dfc9-4b24-9678-12414b6a0842
+SamAccountName    : rrh
+SID               : S-1-5-21-3161917295-3139274308-2740240993-1107
 Surname           : Ressources
+UserPrincipalName : rrh@boreal.local
 PS C:\Users\Administrator> Get-ADUser -Filter "SamAccountName -like 'a*' -and Department -eq 'Compta'"
-SamAccountName    : acompta
-UserPrincipalName : acompta@boreal.local
 DistinguishedName : CN=Awa Compta,OU=Utilisateurs,OU=Boreal,DC=boreal,DC=local
-SID               : S-1-5-21-3161917295-3139274308-2740240993-1003
 Enabled           : True
+GivenName         : Awa
 Name              : Awa Compta
 ObjectClass       : user
-GivenName         : Awa
+ObjectGUID        : 7d1034c2-dec9-4991-9778-13d4466a0063
+SamAccountName    : acompta
+SID               : S-1-5-21-3161917295-3139274308-2740240993-1106
 Surname           : Compta
+UserPrincipalName : acompta@boreal.local
 ```
 
 ⚠️ **Piège** : une recherche sans `-SearchBase` parcourt **tout** le domaine, y compris les comptes de service (`krbtgt`, `Administrator`). Borne toujours tes recherches.
@@ -604,15 +634,16 @@ Toujours rien. Quinze minutes plus tard :
 
 ```
 PS C:\Users\Administrator> Get-ADUser -Filter "SamAccountName -eq 'acompta'"
-SamAccountName    : acompta
-UserPrincipalName : acompta@boreal.local
 DistinguishedName : CN=Awa Compta,OU=Utilisateurs,OU=Boreal,DC=boreal,DC=local
-SID               : S-1-5-21-3161917295-3139274308-2740240993-1003
 Enabled           : True
+GivenName         : Awa
 Name              : Awa Compta
 ObjectClass       : user
-GivenName         : Awa
+ObjectGUID        : 7d1034c2-dec9-4991-9778-13d4466a0063
+SamAccountName    : acompta
+SID               : S-1-5-21-3161917295-3139274308-2740240993-1106
 Surname           : Compta
+UserPrincipalName : acompta@boreal.local
 ```
 
 Le compte est arrivé, avec son identifiant (`SID`) d'origine : `DC2` a reçu **le même objet**, pas une copie recréée.
@@ -680,7 +711,7 @@ Enter configuration commands, one per line.  End with CNTL/Z.
 R-BOREAL(config)#interface GigabitEthernet0/1
 R-BOREAL(config-if)#ip helper-address 10.30.10.10
 R-BOREAL(config-if)#end
-*Dec 19 12:39:16.915: %SYS-5-CONFIG_I: Configured from console by console
+*Dec 27 06:06:00.050: %SYS-5-CONFIG_I: Configured from console by console
 R-BOREAL#show running-config interface GigabitEthernet0/1
 Building configuration...
 
@@ -723,13 +754,13 @@ PS C:\Users\Administrator> Get-DhcpServerv4Lease -ScopeId 10.30.10.0
 IPAddress       : 10.30.10.100
 ClientId        : 02:00:00:00:00:3C
 ScopeId         : 10.30.10.0
-LeaseExpiryTime : 12/27/2026 12:39:16 PM
+LeaseExpiryTime : 1/4/2027 6:06:00 AM
 AddressState    : Active
 PS C:\Users\Administrator> Get-DhcpServerv4Lease -ScopeId 10.30.20.0
 IPAddress       : 10.30.20.100
 ClientId        : 02:00:00:00:00:44
 ScopeId         : 10.30.20.0
-LeaseExpiryTime : 12/27/2026 12:39:16 PM
+LeaseExpiryTime : 1/4/2027 6:06:00 AM
 AddressState    : Active
 ```
 
@@ -795,40 +826,55 @@ The command completed successfully
 
 ```
 PS C:\Users\Administrator> Get-ADComputer -Filter *
-Name              : FS1
-SamAccountName    : FS1$
 DistinguishedName : CN=FS1,CN=Computers,DC=boreal,DC=local
-Enabled           : True
-ObjectClass       : computer
 DNSHostName       : FS1.boreal.local
+Enabled           : True
+Name              : FS1
+ObjectClass       : computer
+ObjectGUID        : 7a103009-e1c9-4e4a-9478-0f1b496a051c
+SamAccountName    : FS1$
+SID               : S-1-5-21-3161917295-3139274308-2740240993-1109
+UserPrincipalName :
 
-Name              : WS1
-SamAccountName    : WS1$
 DistinguishedName : CN=WS1,CN=Computers,DC=boreal,DC=local
-Enabled           : True
-ObjectClass       : computer
 DNSHostName       : WS1.boreal.local
+Enabled           : True
+Name              : WS1
+ObjectClass       : computer
+ObjectGUID        : 79102e76-e2c9-4fdd-9378-0d884a6a06af
+SamAccountName    : WS1$
+SID               : S-1-5-21-3161917295-3139274308-2740240993-1110
+UserPrincipalName :
 
-Name              : WS2
-SamAccountName    : WS2$
 DistinguishedName : CN=WS2,CN=Computers,DC=boreal,DC=local
-Enabled           : True
-ObjectClass       : computer
 DNSHostName       : WS2.boreal.local
+Enabled           : True
+Name              : WS2
+ObjectClass       : computer
+ObjectGUID        : 84103fc7-d3c9-4840-9278-0bf54f6a0e8e
+SamAccountName    : WS2$
+SID               : S-1-5-21-3161917295-3139274308-2740240993-1111
+UserPrincipalName :
 
-Name              : DC1
-SamAccountName    : DC1$
 DistinguishedName : CN=DC1,OU=Domain Controllers,DC=boreal,DC=local
-Enabled           : True
-ObjectClass       : computer
 DNSHostName       : DC1.boreal.local
-
-Name              : DC2
-SamAccountName    : DC2$
-DistinguishedName : CN=DC2,OU=Domain Controllers,DC=boreal,DC=local
 Enabled           : True
+Name              : DC1
 ObjectClass       : computer
+ObjectGUID        : 61f5c447-ff25-4486-9f39-abe17ab23cc0
+SamAccountName    : DC1$
+SID               : S-1-5-21-3161917295-3139274308-2740240993-1000
+UserPrincipalName :
+
+DistinguishedName : CN=DC2,OU=Domain Controllers,DC=boreal,DC=local
 DNSHostName       : DC2.boreal.local
+Enabled           : True
+Name              : DC2
+ObjectClass       : computer
+ObjectGUID        : 535209fa-b86c-4491-a302-3784246eff1b
+SamAccountName    : DC2$
+SID               : S-1-5-21-3161917295-3139274308-2740240993-1600
+UserPrincipalName :
 ```
 
 Les ordinateurs sont tombés dans le conteneur par défaut `CN=Computers`, où aucune stratégie ne peut les cibler. On les range :
@@ -837,19 +883,25 @@ Les ordinateurs sont tombés dans le conteneur par défaut `CN=Computers`, où a
 PS C:\Users\Administrator> Get-ADComputer -Filter "Name -like 'WS*'" | Move-ADObject -TargetPath "OU=Postes,OU=Boreal,DC=boreal,DC=local"
 PS C:\Users\Administrator> Get-ADComputer -Identity FS1 | Move-ADObject -TargetPath "OU=Serveurs,OU=Boreal,DC=boreal,DC=local"
 PS C:\Users\Administrator> Get-ADComputer -Filter * -SearchBase "OU=Postes,OU=Boreal,DC=boreal,DC=local"
-Name              : WS1
-SamAccountName    : WS1$
 DistinguishedName : CN=WS1,OU=Postes,OU=Boreal,DC=boreal,DC=local
-Enabled           : True
-ObjectClass       : computer
 DNSHostName       : WS1.boreal.local
-
-Name              : WS2
-SamAccountName    : WS2$
-DistinguishedName : CN=WS2,OU=Postes,OU=Boreal,DC=boreal,DC=local
 Enabled           : True
+Name              : WS1
 ObjectClass       : computer
+ObjectGUID        : 79102e76-e2c9-4fdd-9378-0d884a6a06af
+SamAccountName    : WS1$
+SID               : S-1-5-21-3161917295-3139274308-2740240993-1110
+UserPrincipalName :
+
+DistinguishedName : CN=WS2,OU=Postes,OU=Boreal,DC=boreal,DC=local
 DNSHostName       : WS2.boreal.local
+Enabled           : True
+Name              : WS2
+ObjectClass       : computer
+ObjectGUID        : 84103fc7-d3c9-4840-9278-0bf54f6a0e8e
+SamAccountName    : WS2$
+SID               : S-1-5-21-3161917295-3139274308-2740240993-1111
+UserPrincipalName :
 ```
 
 ⚠️ **Piège** : laisser les ordinateurs dans `CN=Computers`. Une stratégie de groupe se lie à une **OU**, jamais à ce conteneur.
@@ -876,9 +928,9 @@ True    No             Success        {File Server}
 PS C:\Users\Administrator> New-Item -ItemType Directory -Path C:\Partages\Compta
     Directory: C:\Partages
 
-Mode         LastWriteTime Length Name
-----         ------------- ------ ----
-d----- 12/19/2026 12:39 PM        Compta
+Mode                 LastWriteTime         Length Name
+----                 -------------         ------ ----
+d----          12/27/2026  6:06 AM                Compta
 PS C:\Users\Administrator> New-SmbShare -Name Compta -Path C:\Partages\Compta -ChangeAccess BOREAL\GG-Compta
 Name   ScopeName Path               Description
 ----   --------- ----               -----------
@@ -886,9 +938,9 @@ Compta *         C:\Partages\Compta
 PS C:\Users\Administrator> New-Item -ItemType Directory -Path C:\Partages\RH
     Directory: C:\Partages
 
-Mode         LastWriteTime Length Name
-----         ------------- ------ ----
-d----- 12/19/2026 12:39 PM        RH
+Mode                 LastWriteTime         Length Name
+----                 -------------         ------ ----
+d----          12/27/2026  6:06 AM                RH
 PS C:\Users\Administrator> New-SmbShare -Name RH -Path C:\Partages\RH -ChangeAccess BOREAL\GG-RH
 Name ScopeName Path           Description
 ---- --------- ----           -----------
@@ -975,20 +1027,76 @@ Y: was deleted successfully.
 
 ```
 PS C:\Users\Administrator> New-GPO -Name "Postes-Securises"
-Id               DisplayName      Description Links
---               -----------      ----------- -----
-Postes-Securises Postes-Securises
+DisplayName      : Postes-Securises
+DomainName       : boreal.local
+Owner            : BOREAL\Domain Admins
+Id               : 83103e34-d4c9-49d3-9178-0a62506a1021
+GpoStatus        : AllSettingsEnabled
+Description      :
+CreationTime     : 12/27/2026 6:06:00 AM
+ModificationTime : 12/27/2026 6:06:00 AM
+UserVersion      : AD Version: 0, SysVol Version: 0
+ComputerVersion  : AD Version: 0, SysVol Version: 0
+WmiFilter        :
 PS C:\Users\Administrator> New-GPLink -Name "Postes-Securises" -Target "OU=Postes,OU=Boreal,DC=boreal,DC=local"
+GpoId       : 83103e34-d4c9-49d3-9178-0a62506a1021
+DisplayName : Postes-Securises
+Enabled     : True
+Enforced    : False
+Target      : OU=Postes,OU=Boreal,DC=boreal,DC=local
+Order       : 1
 PS C:\Users\Administrator> Set-GPRegistryValue -Name "Postes-Securises" -Key "HKLM\SOFTWARE\Policies\Microsoft\Windows\System" -ValueName EnableSmartScreen -Type DWord -Value 1
+DisplayName      : Postes-Securises
+DomainName       : boreal.local
+Owner            : BOREAL\Domain Admins
+Id               : 83103e34-d4c9-49d3-9178-0a62506a1021
+GpoStatus        : AllSettingsEnabled
+Description      :
+CreationTime     : 12/27/2026 6:06:00 AM
+ModificationTime : 12/27/2026 6:06:00 AM
+UserVersion      : AD Version: 0, SysVol Version: 0
+ComputerVersion  : AD Version: 1, SysVol Version: 1
+WmiFilter        :
 PS C:\Users\Administrator> Get-GPO -All
-Id                    DisplayName           Description Links
---                    -----------           ----------- -----
-Default Domain Policy Default Domain Policy             DC=boreal,DC=local
-Postes-Securises      Postes-Securises                  OU=Postes,OU=Boreal,DC=boreal,DC=local
+DisplayName      : Default Domain Policy
+DomainName       : boreal.local
+Owner            : BOREAL\Domain Admins
+Id               : 31b2f340-016d-11d2-945f-00c04fb984f9
+GpoStatus        : AllSettingsEnabled
+Description      :
+CreationTime     : 12/27/2026 5:50:44 AM
+ModificationTime : 12/27/2026 5:50:44 AM
+UserVersion      : AD Version: 0, SysVol Version: 0
+ComputerVersion  : AD Version: 2, SysVol Version: 2
+WmiFilter        :
+
+DisplayName      : Default Domain Controllers Policy
+DomainName       : boreal.local
+Owner            : BOREAL\Domain Admins
+Id               : 6ac1786c-016f-11d2-945f-00c04fb984f9
+GpoStatus        : AllSettingsEnabled
+Description      :
+CreationTime     : 12/27/2026 5:50:44 AM
+ModificationTime : 12/27/2026 5:50:44 AM
+UserVersion      : AD Version: 0, SysVol Version: 0
+ComputerVersion  : AD Version: 0, SysVol Version: 0
+WmiFilter        :
+
+DisplayName      : Postes-Securises
+DomainName       : boreal.local
+Owner            : BOREAL\Domain Admins
+Id               : 83103e34-d4c9-49d3-9178-0a62506a1021
+GpoStatus        : AllSettingsEnabled
+Description      :
+CreationTime     : 12/27/2026 6:06:00 AM
+ModificationTime : 12/27/2026 6:06:00 AM
+UserVersion      : AD Version: 0, SysVol Version: 0
+ComputerVersion  : AD Version: 1, SysVol Version: 1
+WmiFilter        :
 PS C:\Users\Administrator> Get-GPInheritance -Target "OU=Postes,OU=Boreal,DC=boreal,DC=local"
 Path                                   GpoInheritanceBlocked GpoLinks
 ----                                   --------------------- --------
-OU=Postes,OU=Boreal,DC=boreal,DC=local False                 {DisplayName=Postes-Securises; Enabled=True; Enforced=False; Order=1}
+OU=Postes,OU=Boreal,DC=boreal,DC=local                 False {DisplayName=Postes-Securises; Enabled=True; Enforced=False; Order=1}
 ```
 
 Sur `WS1` — un poste de l'OU `Postes` — on force l'application et on constate le résultat :
@@ -1004,26 +1112,76 @@ Microsoft (R) Windows (R) Operating System Group Policy Result tool v2.0
 Copyright (C) Microsoft Corp. 1981-2001
 
 RSOP data for WS1\Administrator on WS1 : Logging Mode
--------------------------------------------------------------
+------------------------------------------------------
+
+OS Configuration:            Member Workstation
+OS Version:                  10.0.22631 N/A Build 22631
+Site Name:                   Default-First-Site-Name
+Roaming Profile:             N/A
+Local Profile:               C:\Users\Administrator
+Connected over a slow link?: No
 
 COMPUTER SETTINGS
 ------------------
-    Last time Group Policy was applied: Sat Dec 19 2026 12:39:16 GMT+0000 (Coordinated Universal Time)
-    Group Policy was applied from:      10.30.10.10
+    CN=WS1,OU=Postes,OU=Boreal,DC=boreal,DC=local
+    Last time Group Policy was applied: 12/27/2026 at 6:06:00 AM
+    Group Policy was applied from:      DC1.boreal.local
+    Group Policy slow link threshold:   500 kbps
     Domain Name:                        BOREAL
-    Domain Type:                        Windows Active Directory
+    Domain Type:                        Windows 2008 or later
 
     Applied Group Policy Objects
     -----------------------------
         Postes-Securises
         Default Domain Policy
 
+    The following GPOs were not applied because they were filtered out
+    -------------------------------------------------------------------
+        Local Group Policy
+            Filtering:  Not Applied (Empty)
+
+    The computer is a part of the following security groups
+    -------------------------------------------------------
+        Domain Computers
+        Everyone
+        BUILTIN\Administrators
+        BUILTIN\Users
+        NT AUTHORITY\NETWORK
+        NT AUTHORITY\Authenticated Users
+        This Organization
+        System Mandatory Level
+
 USER SETTINGS
-------------------
+--------------
+    Last time Group Policy was applied: 12/27/2026 at 6:06:00 AM
+    Group Policy was applied from:      N/A
+    Group Policy slow link threshold:   500 kbps
+    Domain Name:                        WS1
+    Domain Type:                        <Local Computer>
 
     Applied Group Policy Objects
     -----------------------------
         N/A
+
+    The following GPOs were not applied because they were filtered out
+    -------------------------------------------------------------------
+        Local Group Policy
+            Filtering:  Not Applied (Empty)
+
+    The user is a part of the following security groups
+    ---------------------------------------------------
+        Everyone
+        NT AUTHORITY\Local account and member of Administrators group
+        BUILTIN\Administrators
+        BUILTIN\Users
+        NT AUTHORITY\INTERACTIVE
+        CONSOLE LOGON
+        NT AUTHORITY\Authenticated Users
+        This Organization
+        NT AUTHORITY\Local account
+        LOCAL
+        NT AUTHORITY\NTLM Authentication
+        High Mandatory Level
 PS C:\Users\Administrator> Get-ItemProperty "HKLM:\SOFTWARE\Policies\Microsoft\Windows\System" | Select-Object EnableSmartScreen
 EnableSmartScreen
 -----------------
@@ -1042,26 +1200,28 @@ EnableSmartScreen
 PS C:\Users\Administrator> Set-ADAccountPassword -Identity tit -Reset -NewPassword (ConvertTo-SecureString "Nouveau@Bor3al1!" -AsPlainText -Force)
 PS C:\Users\Administrator> Disable-ADAccount -Identity tit
 PS C:\Users\Administrator> Get-ADUser -Identity tit
-SamAccountName    : tit
-UserPrincipalName : tit@boreal.local
 DistinguishedName : CN=Tidiane Admin,OU=Utilisateurs,OU=Boreal,DC=boreal,DC=local
-SID               : S-1-5-21-3161917295-3139274308-2740240993-1005
 Enabled           : False
+GivenName         : Tidiane
 Name              : Tidiane Admin
 ObjectClass       : user
-GivenName         : Tidiane
+ObjectGUID        : 77102b50-e0c9-4cb7-9578-10ae4c6a09d5
+SamAccountName    : tit
+SID               : S-1-5-21-3161917295-3139274308-2740240993-1108
 Surname           : Admin
+UserPrincipalName : tit@boreal.local
 PS C:\Users\Administrator> Enable-ADAccount -Identity tit
 PS C:\Users\Administrator> Get-ADUser -Identity tit
-SamAccountName    : tit
-UserPrincipalName : tit@boreal.local
 DistinguishedName : CN=Tidiane Admin,OU=Utilisateurs,OU=Boreal,DC=boreal,DC=local
-SID               : S-1-5-21-3161917295-3139274308-2740240993-1005
 Enabled           : True
+GivenName         : Tidiane
 Name              : Tidiane Admin
 ObjectClass       : user
-GivenName         : Tidiane
+ObjectGUID        : 77102b50-e0c9-4cb7-9578-10ae4c6a09d5
+SamAccountName    : tit
+SID               : S-1-5-21-3161917295-3139274308-2740240993-1108
 Surname           : Admin
+UserPrincipalName : tit@boreal.local
 ```
 
 On réinitialise le mot de passe, on **désactive** puis on **réactive** un compte. Remarque `Enabled : False` puis `Enabled : True`. Un compte qu'on désactive n'est **pas supprimé** : c'est la bonne réponse à « il a quitté l'entreprise » (on garde l'historique, on coupe l'accès).
@@ -1090,7 +1250,7 @@ PS C:\Users\Administrator> New-ADUser -Name "Test Panne" -SamAccountName panne -
 ```
 PS C:\Users\Administrator> Get-ADUser -Filter "SamAccountName -eq 'panne'"
 PS C:\Users\Administrator> repadmin /failcache
-DC1	First failure: Sat, 19 Dec 2026 12:54:16 GMT	Failures: 1	Last error: Inbound replication is disabled
+DC1	First failure: Sun, 27 Dec 2026 06:21:00 GMT	Failures: 1	Last error: Inbound replication is disabled
 ```
 
 👀 **Lire la sortie** : le compte **n'est pas** là, et `repadmin /failcache` nomme le partenaire fautif (`DC1`), le nombre d'échecs et l'**erreur exacte** : `Inbound replication is disabled`. Le diagnostic est immédiat : ce n'est ni le réseau ni le DNS, c'est une **option** posée sur `DC2`.
@@ -1111,13 +1271,16 @@ SyncAll terminated with no errors.
 
 ```
 PS C:\Users\Administrator> Get-ADUser -Filter "SamAccountName -eq 'panne'"
-SamAccountName    : panne
-UserPrincipalName : panne@boreal.local
 DistinguishedName : CN=Test Panne,CN=Users,DC=boreal,DC=local
-SID               : S-1-5-21-3161917295-3139274308-2740240993-1006
 Enabled           : True
+GivenName         :
 Name              : Test Panne
 ObjectClass       : user
+ObjectGUID        : f60d21a6-61cc-4661-9475-d0844d6c49ff
+SamAccountName    : panne
+SID               : S-1-5-21-3161917295-3139274308-2740240993-1112
+Surname           :
+UserPrincipalName : panne@boreal.local
 ```
 
 Le compte est arrivé. **Leçon** : devant une réplication en panne, on lit d'abord `repadmin /failcache` et `repadmin /showrepl` ; l'erreur dit presque toujours où chercher.

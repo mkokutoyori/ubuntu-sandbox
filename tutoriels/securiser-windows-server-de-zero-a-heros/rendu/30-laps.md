@@ -23,7 +23,7 @@ d----          12/21/2026  8:10 AM                carl
 d----          12/21/2026  8:10 AM                dave
 d----          12/21/2026  8:10 AM                Default
 d----          12/21/2026  8:10 AM                Public
-d----           1/12/2027  7:18 AM                User
+d----           1/12/2027  7:35 AM                User
 PS C:\Users\Administrator> net use \\PC-ADMIN\C$ /delete
 \\PC-ADMIN\C$ was deleted successfully.
 ```
@@ -203,9 +203,9 @@ PS C:\Users\depannage> Get-LapsADPassword PC-COMPTA -AsPlainText
 ComputerName        : PC-COMPTA
 DistinguishedName   : CN=PC-COMPTA,OU=Postes,OU=Cabinet,DC=arpege,DC=lan
 Account             : Administrator
-Password            : Zv-s3og@h+[VwT-#UXKY
-PasswordUpdateTime  : 1/12/2027 7:19:59 AM
-ExpirationTimestamp : 2/11/2027 7:19:59 AM
+Password            : H9[T(YRic59gXQ5.TF55
+PasswordUpdateTime  : 1/12/2027 7:36:24 AM
+ExpirationTimestamp : 2/11/2027 7:36:24 AM
 Source              : EncryptedPassword
 DecryptionStatus    : Success
 AuthorizedDecryptor : ARPEGE\GG-Support
@@ -267,11 +267,11 @@ PS C:\Users\Administrator> Invoke-LapsPolicyProcessing
 PS C:\Users\Administrator> Get-WinEvent -LogName 'Microsoft-Windows-LAPS/Operational' -MaxEvents 5 | Format-Table Id,TimeCreated
    Id TimeCreated
    -- -----------
-10004 1/12/2027 7:19:59 AM
-10020 1/12/2027 7:19:59 AM
-10018 1/12/2027 7:19:59 AM
-10021 1/12/2027 7:19:59 AM
-10003 1/12/2027 7:19:59 AM
+10004 1/12/2027 7:36:24 AM
+10020 1/12/2027 7:36:24 AM
+10018 1/12/2027 7:36:24 AM
+10021 1/12/2027 7:36:24 AM
+10003 1/12/2027 7:36:24 AM
 ```
 
 Nouveau mot de passe, trente jours devant lui. Le papier du dépanneur ne vaut plus rien.
@@ -282,8 +282,8 @@ Et pour savoir si tout le parc est couvert, un tableau, **sans** aucun mot de pa
 PS C:\Users\Administrator> Get-ADComputer -Filter * -SearchBase 'OU=Postes,OU=Cabinet,DC=arpege,DC=lan' | ForEach-Object { Get-LapsADPassword $_.Name } | Format-Table ComputerName,PasswordUpdateTime,ExpirationTimestamp
 ComputerName PasswordUpdateTime   ExpirationTimestamp
 ------------ ------------------   -------------------
-PC-COMPTA    1/12/2027 7:19:59 AM 2/11/2027 7:19:59 AM
-PC-ADMIN     1/12/2027 7:19:59 AM 2/11/2027 7:19:59 AM
+PC-COMPTA    1/12/2027 7:36:24 AM 2/11/2027 7:36:24 AM
+PC-ADMIN     1/12/2027 7:36:24 AM 2/11/2027 7:36:24 AM
 ```
 
 Une ligne sans date, dans un tel tableau, serait un poste que LAPS n'a jamais visité, donc un poste qui ouvre peut-être encore avec `Arpege2020`.
@@ -295,6 +295,50 @@ LAPS sait aussi gérer le compte de restauration des contrôleurs de domaine, ce
 ### Les comptes locaux, au fond
 
 Une dernière question se pose : à quoi sert encore le compte local `Administrator`, maintenant que le support a `GG-Support` ? À un seul moment, celui où le poste **ne joint plus le domaine** : carte réseau en panne, câble coupé, relation de confiance rompue. C'est une issue de secours. On la garde fermée, avec une clé unique, et on vérifie de temps en temps qu'elle s'ouvre.
+
+### À vous de jouer
+
+**Périmé, et alors ?** Le technicien a utilisé le mot de passe de `PC-ADMIN` au téléphone, dans le train. Il faut le changer. Sur le contrôleur, vous le déclarez périmé, puis vous le relisez aussitôt :
+
+```powershell
+PS C:\Users\Administrator> Get-LapsADPassword PC-ADMIN | Format-List ComputerName,PasswordUpdateTime,ExpirationTimestamp
+ComputerName        : PC-ADMIN
+PasswordUpdateTime  : 1/12/2027 7:36:24 AM
+ExpirationTimestamp : 2/11/2027 7:36:24 AM
+PS C:\Users\Administrator> Set-LapsADPasswordExpirationTime PC-ADMIN
+DistinguishedName                                 Status
+-----------------                                 ------
+CN=PC-ADMIN,OU=Postes,OU=Cabinet,DC=arpege,DC=lan PasswordReset
+PS C:\Users\Administrator> Get-LapsADPassword PC-ADMIN | Format-List ComputerName,PasswordUpdateTime,ExpirationTimestamp
+ComputerName        : PC-ADMIN
+PasswordUpdateTime  : 1/12/2027 7:36:24 AM
+ExpirationTimestamp : 1/12/2027 7:37:24 AM
+```
+
+Quelqu'un qui a entendu l'ancien mot de passe peut-il encore entrer, à cet instant ? Comment le savez-vous ? Faites le nécessaire pour que ce soit non.
+
+### Correction
+
+**Périmé, et alors ?** Oui, il peut encore entrer. Regardez `PasswordUpdateTime` : la date n'a pas bougé. Seule `ExpirationTimestamp` a changé. Vous avez collé une étiquette « à changer » dans l'annuaire, et l'annuaire ne change jamais le mot de passe d'un poste. C'est le **poste** qui s'en charge, quand il fait son tour. S'il est éteint, ou dans une valise, rien ne se passe.
+
+Ne l'attendons pas :
+
+```powershell
+PS C:\Users\Administrator> Invoke-LapsPolicyProcessing
+```
+
+Silencieux, comme d'habitude. Le contrôleur, lui, a la réponse :
+
+```powershell
+PS C:\Users\Administrator> Get-LapsADPassword PC-ADMIN | Format-List ComputerName,PasswordUpdateTime,ExpirationTimestamp
+ComputerName        : PC-ADMIN
+PasswordUpdateTime  : 1/12/2027 7:37:24 AM
+ExpirationTimestamp : 2/11/2027 7:37:24 AM
+```
+
+La date est neuve, et l'échéance repart pour trente jours. L'ancien mot de passe ne vaut plus rien.
+
+L'erreur est de confondre l'**ordre** et le **travail**. Une commande qui réussit sur le contrôleur prouve que la demande est partie ; pour savoir si elle est exécutée, on regarde `PasswordUpdateTime`. C'est vrai pour LAPS, pour les stratégies de groupe, et un peu aussi pour les collègues.
 
 ::: summary
 - Le même mot de passe d'administrateur local sur tous les postes permet le **mouvement latéral** : un poste piégé ouvre tous les autres.

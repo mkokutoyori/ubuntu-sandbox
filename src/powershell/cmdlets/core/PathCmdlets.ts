@@ -10,9 +10,11 @@ import { rightsToken } from '@/network/devices/windows/WinIcacls';
 import { getWsmanItem, isWsmanPath, listWsmanItems, newWsmanItem, removeWsmanItem, setWsmanItem, wsmanItemExists } from './WsmanPaths';
 import { copyThroughSession } from './SessionCopy';
 import type { ICmdlet } from '../ICmdlet';
+import { throughDirectory } from './onDirectory';
 import type { CmdletContext } from '../CmdletContext';
 import type { PSValue } from '@/powershell/runtime/PSEnvironment';
 import { isScriptBlockValue } from '@/powershell/parser/PSASTNode';
+import { objectTypeGuid } from '@/network/devices/windows/server/ad/schema/directoryGuids';
 import { AD_NULL_GUID } from '@/network/devices/windows/server/ad/AdTypes';
 import { PSRuntimeError } from '@/powershell/runtime/PSRuntime';
 import { declaredAs, psValueToString } from '@/powershell/runtime/PSExpansion';
@@ -157,7 +159,8 @@ function besidePath(ctx: CmdletContext): PSValue | undefined {
 }
 
 function contentValue(ctx: CmdletContext): PSValue {
-  return ctx.named['value'] ?? besidePath(ctx) ?? ctx.pipeInput ?? '';
+  const value = ctx.named['value'] ?? besidePath(ctx) ?? ctx.pipeInput ?? '';
+  return Array.isArray(value) ? value.flatMap(entry => (Array.isArray(entry) ? entry : [entry])) : value;
 }
 
 function contentPaths(ctx: CmdletContext, fs: FileSystem, typed: string, allowNonexistent: boolean): string[] {
@@ -1982,10 +1985,10 @@ export class GetAclCmdlet implements ICmdlet {
     });
   }
 
-  private aclOf(ctx: CmdletContext, path: string): PSValue {
-    if (/^ad:/i.test(path)) {
-      const ad = ctx.providers.ad;
-      if (!ad) { ctx.emitFailure(driveNotFound('AD')); return null; }
+  private directoryAclOf(ctx: CmdletContext, path: string): PSValue {
+    const { ad } = ctx.providers;
+    if (!ad) { ctx.emitFailure(driveNotFound('AD')); return null; }
+    return throughDirectory(ctx, 'Get-Acl', () => {
       const dn = stripAdPathPrefix(path);
       const rules = ad.getAcl(dn);
       if (rules === null) { ctx.emitFailure(itemNotFound(ctx, path)); return null; }
@@ -1993,9 +1996,9 @@ export class GetAclCmdlet implements ICmdlet {
         IdentityReference: r.identitySam,
         ActiveDirectoryRights: r.rights,
         AccessControlType: r.accessControlType,
-        ObjectType: r.objectType,
+        ObjectType: objectTypeGuid(r.objectType) || AD_NULL_GUID,
         InheritanceType: r.inheritanceType,
-        InheritedObjectType: r.inheritedObjectType,
+        InheritedObjectType: objectTypeGuid(r.inheritedObjectType) || AD_NULL_GUID,
         IsInherited: false,
       } as unknown as PSValue));
       const result: Record<string, PSValue> = {
@@ -2005,7 +2008,11 @@ export class GetAclCmdlet implements ICmdlet {
         AddAccessRule: ((ace: PSValue) => { accessArr.push(ace); return null; }) as unknown as PSValue,
       };
       return result;
-    }
+    });
+  }
+
+  private aclOf(ctx: CmdletContext, path: string): PSValue {
+    if (/^ad:/i.test(path)) return this.directoryAclOf(ctx, path);
     if (isRegistryPath(path)) return this.registryAclOf(ctx, path);
     const fs = ctx.providers.filesystem;
     if (!fs || !path) { ctx.emitError("Get-Acl : Cannot bind argument to parameter 'Path' because it is an empty string."); return null; }
@@ -2177,10 +2184,10 @@ export class SetAclCmdlet implements ICmdlet {
     return perPath(ctx, path => this.apply(ctx, path));
   }
 
-  private apply(ctx: CmdletContext, path: string): PSValue {
-    if (/^ad:/i.test(path)) {
-      const ad = ctx.providers.ad;
-      if (!ad) { ctx.emitFailure(driveNotFound('AD')); return null; }
+  private applyToDirectory(ctx: CmdletContext, path: string): PSValue {
+    const { ad } = ctx.providers;
+    if (!ad) { ctx.emitFailure(driveNotFound('AD')); return null; }
+    return throughDirectory(ctx, 'Set-Acl', () => {
       const aclObj = ctx.named['aclobject'] ?? ctx.positional[1];
       if (typeof aclObj !== 'object' || aclObj === null || Array.isArray(aclObj)) {
         ctx.emitError("Set-Acl : Cannot process argument because the value of argument 'AclObject' is not valid.");
@@ -2203,7 +2210,11 @@ export class SetAclCmdlet implements ICmdlet {
       const res = ad.setAcl(dn, rules);
       if (!res.ok) ctx.emitError(`Set-Acl : ${res.message}`);
       return null;
-    }
+    });
+  }
+
+  private apply(ctx: CmdletContext, path: string): PSValue {
+    if (/^ad:/i.test(path)) return this.applyToDirectory(ctx, path);
     if (isRegistryPath(path)) return this.applyToRegistry(ctx, path);
     const fs = ctx.providers.filesystem;
     if (!fs) { ctx.emitFailure(driveNotFound('C')); return null; }

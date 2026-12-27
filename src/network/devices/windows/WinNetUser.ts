@@ -129,8 +129,9 @@ export function cmdNetUser(ctx: NetUserContext, args: string[]): string {
       const invalid = ctx.userManager.validateUserOption(option, value);
       if (invalid) return netError(invalid);
     }
-    const failure = ctx.userManager.createUser(username, password || '');
+    const failure = ctx.userManager.createUser(username, password || '', { fullName: new Map(options).get('fullname') });
     if (failure) return netError(failure);
+    ctx.userManager.addGroupMember('Users', username);
     const optionFailure = applyOptions();
     if (optionFailure) return optionFailure;
     return 'The command completed successfully.';

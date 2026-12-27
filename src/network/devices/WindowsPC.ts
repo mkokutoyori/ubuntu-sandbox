@@ -61,7 +61,7 @@ import { likeDate } from '@/powershell/runtime/dotnetDateTime';
 import { simulationDate, simulationNowMs } from '@/network/core/SystemClock';
 
 import { WINDOWS_DHCP_CLIENT_PERSONALITY } from '../dhcp/DhcpClientPersonality';
-import { EndHost } from './EndHost';
+import { EndHost, type RouteRemovalFilter } from './EndHost';
 import type { TraceHopHooks } from './host/traceHops';
 import { LacpAgent } from '@/network/lacp/LacpAgent';
 import type { NicTeam, TeamMember, TeamNic } from './windows/WindowsNicTeam';
@@ -148,8 +148,9 @@ import { splitCmdArgs, separateCommandWord } from './windows/cmdline';
 import { BatchInterpreter } from '@/cmd/interpreter/BatchInterpreter';
 import { createWindowsBatchHost } from './windows/WindowsBatchHost';
 import { WindowsAccountsPolicy } from './windows/security/WindowsAccountsPolicy';
-import { UserRightsAssignment } from './windows/security/UserRights';
-import { ADMINISTRATORS_SID, buildLogonToken, isBuiltinAlias, type AccessToken, type TokenLogon } from './windows/security/AccessToken';
+import { SPECIAL_LOGON_PRIVILEGES, UserRightsAssignment } from './windows/security/UserRights';
+import { SYSTEM_LOGON_PRIVILEGES } from './windows/eventlog/BootEvents';
+import { ADMINISTRATORS_SID, buildLogonToken, isBuiltinAdministrator, isBuiltinAlias, type AccessToken, type TokenLogon } from './windows/security/AccessToken';
 import { UAC_POLICY_KEY, tokenIsFiltered, uacSettingsFrom, type UacSettings } from './windows/security/UacPolicy';
 import { askForElevation, elevationDemandOf, type ElevationAnswer, type ElevationPrompt } from './windows/security/ElevationConsent';
 import { DoskeyTable } from './windows/cli/DoskeyTable';
@@ -192,7 +193,7 @@ import { moduleOfCommand, positionalParameterNames, pipelineParameterName, pipel
 import type { PipelineAuditPort } from './windows/PipelineAuditPort';
 import type { TranscriptPort } from './windows/TranscriptPort';
 import { WindowsShellSession } from './windows/shell/WindowsShellSession';
-import { WindowsUserManager, domainAccountNames, isSystemAccount, SYSTEM_TOKEN_SIDS, WELL_KNOWN_GROUP_SIDS } from './windows/WindowsUserManager';
+import { RIGHT_CHECKED_LOGONS, WindowsUserManager, domainAccountNames, isSystemAccount, SYSTEM_TOKEN_SIDS, WELL_KNOWN_GROUP_SIDS } from './windows/WindowsUserManager';
 import { WindowsSecurityAudit } from './windows/WindowsSecurityAudit';
 import { cmdNbtstat } from './windows/WinNbtstat';
 import type { NetbiosName } from '@/network/netbios/NetbiosNamePacket';
@@ -203,7 +204,7 @@ import type { DirectoryStore } from './windows/server/ad/DirectoryStore';
 import { AD_WEB_SERVICES_PORT, closeOnUnreadableRequest, greetWithRpcOverHttp, KPASSWD_PORT, RPC_OVER_HTTP_ENDPOINT_MAPPER_PORT } from './windows/server/ad/domainControllerPorts';
 import { accountNameOf, principalKeyAmong, type PrincipalKey } from './windows/PrincipalName';
 import { createAuditIdentity, SYSTEM_SID, WELL_KNOWN_ACCOUNT_SIDS, type AuditDomainView } from './windows/eventlog/AuditIdentity';
-import { NTLM_NETWORK_LOGON, type WindowsLogonDetails, type WindowsLogonFailureCause } from './windows/events';
+import { NTLM_NETWORK_LOGON, type WindowsLogonDetails, type WindowsLogonEventPayload, type WindowsLogonFailureCause } from './windows/events';
 import { WindowsSecurityAuditProjection, type FirewallStartState } from './windows/WindowsSecurityAuditProjection';
 import { WindowsEventLogProjection } from './windows/WindowsEventLogProjection';
 import { WindowsServicePortProjection, type WindowsEndpointDeclaration } from './windows/WindowsServicePortProjection';
@@ -267,10 +268,14 @@ import { dialSmbShare, type SmbDialResult, type SmbMappingRequirements } from '.
 import { WinRmServerHandler } from './windows/server/winrm/WinRmServer';
 import { parseSubscriptionXml, type WecSubscription } from './windows/server/wec/WecSubscription';
 import { LdapServerHandler } from './windows/server/ad/ldap/LdapServer';
+import { DirectoryWriteAccess } from './windows/server/ad/ldap/DirectoryWriteAccess';
+import { DirectoryWriteAudit } from './windows/server/ad/ldap/DirectoryWriteAudit';
 import { selfSignedLdapCert } from './windows/server/ad/ldap/ldapStartTls';
 import { dialLdap } from './windows/server/ad/ldap/LdapClient';
 import { parseFilter as parseLdapFilter } from './windows/server/ad/ldap/LdapFilterString';
 import { getForestForDomain } from './windows/server/ad/forest/Forest';
+import { rankOfDomainMode, rankOfForestMode } from './windows/server/ad/adFunctionalLevels';
+import { performDirectoryOperation } from './windows/server/ad/ldap/directoryOperations';
 import { verifyApReq } from '@/network/kerberos/ApReqVerifier';
 import { KdcSessionHandler } from '@/network/kerberos/KdcSession';
 import { dialKdc, buildApReq } from '@/network/kerberos/KerberosClient';
@@ -321,6 +326,7 @@ import { pullGroupPolicy } from './windows/domain/GpoPullClient';
 import { renderGroupPolicyResult } from './windows/domain/GroupPolicyResultReport';
 import { domainRoleOf, osConfigurationName, type WindowsDomainRole } from './windows/domain/DomainRole';
 import { processLapsPolicy } from './windows/laps/LapsClient';
+import { isLapsAttribute } from './windows/laps/LapsAttributes';
 import { LapsDirectory } from './windows/laps/LapsDirectory';
 import { httpCertificateBindings } from './windows/server/iis/HttpCertificateBinding';
 import { BitLockerVolumes } from './windows/bitlocker/BitLockerVolumes';
@@ -867,6 +873,7 @@ export class WindowsPC extends EndHost implements UserAccountHost {
     this.userMgr.attachUserRights(this.userRights);
     this.userMgr.attachTokenFilter(() => this.uacFiltersToken(this.userMgr.currentUser, this.currentLogon()));
     this.userMgr.attachDomain(() => this.domainPrincipals(), () => this.activeDomainSession());
+    this.userMgr.attachDirectoryMembership((account) => this.directoryNamesOf(account));
     this.userMgr.attachMachine({
       nowMs: () => this.simulatedDate().getTime(),
       hostname: () => this.hostname,
@@ -984,6 +991,9 @@ export class WindowsPC extends EndHost implements UserAccountHost {
     const groups = (write: () => void): void => {
       if (this.auditPolicy.isEnabled('Security Group Management', 'success')) write();
     };
+    const computers = (write: () => void): void => {
+      if (this.auditPolicy.isEnabled('Computer Account Management', 'success')) write();
+    };
     const audit = (): WindowsSecurityAudit => this.securityAudit();
     return {
       actor: () => this.userMgr.currentUser || 'Administrator',
@@ -992,9 +1002,15 @@ export class WindowsPC extends EndHost implements UserAccountHost {
       accountDisabled: (account, actor) => accounts(() => audit().accountDisabled(account, actor)),
       accountChanged: (account, actor) => accounts(() => audit().accountChanged(account, actor)),
       accountDeleted: (account, actor) => accounts(() => audit().accountDeleted(account, actor)),
-      accountRenamed: (account, newName, actor) => accounts(() => audit().accountRenamed(account, newName, actor)),
+      accountRenamed: (account, newName, actor) => {
+        accounts(() => audit().accountRenamed(account, newName, actor));
+        this.userMgr.followRename(account, newName);
+      },
       accountUnlocked: (account, actor) => accounts(() => audit().accountUnlocked(account, actor)),
       passwordReset: (account, actor) => accounts(() => audit().passwordReset(account, actor)),
+      computerCreated: (computer, actor, attributes) => computers(() => audit().computerCreated(computer, actor, attributes)),
+      computerChanged: (computer, actor, attributes) => computers(() => audit().computerChanged(computer, actor, attributes)),
+      computerDeleted: (computer, actor) => computers(() => audit().computerDeleted(computer, actor)),
       groupCreated: (group, scope, actor) => groups(() => audit().groupCreated(group, actor, scope)),
       groupDeleted: (group, scope, actor) => groups(() => audit().groupDeleted(group, actor, scope)),
       groupChanged: (group, scope, actor, samAccountName) => groups(() => audit().groupChanged(group, actor, scope, samAccountName)),
@@ -1015,6 +1031,12 @@ export class WindowsPC extends EndHost implements UserAccountHost {
     const local = !this.principalKey(actor.user).includes('\\');
     const known = local || signedIn ? principalOf(this.userMgr, accountNameOf(actor.user)) : { name: actor.user, groups: [], administrator: false };
     return { ...known, groups: [...known.groups, ...actor.groups ?? []] };
+  }
+
+  private removeEveryRoute(network: IPAddress, mask: SubnetMask, filter?: RouteRemovalFilter): boolean {
+    let removed = 0;
+    while (this.removeRoute(network, mask, filter)) removed += 1;
+    return removed > 0;
   }
 
   private domainPrincipals(): DomainPrincipals | null {
@@ -1042,10 +1064,10 @@ export class WindowsPC extends EndHost implements UserAccountHost {
   private auditDomainView(): AuditDomainView | null {
     const store = this.getDirectoryStore();
     if (store) {
-      return { netbios: store.netbiosName, accountSid: (sam) => store.getUser(sam)?.sid || undefined, groupSid: (name) => store.getGroupSid(name) ?? undefined };
+      return { netbios: store.netbiosName, accountSid: (sam) => store.principalNamed(sam)?.sid, accountDn: (sam) => store.principalNamed(sam)?.dn };
     }
     const membership = this.domainMembership;
-    return membership === null ? null : { netbios: membership.netbiosName, accountSid: (sam) => this.knownDomainSids.get(sam.toLowerCase()), groupSid: () => undefined };
+    return membership === null ? null : { netbios: membership.netbiosName, accountSid: (sam) => this.knownDomainSids.get(sam.toLowerCase()) };
   }
 
   private runSecedit(args: string[], fs: WindowsFileSystem, cwd: string): string {
@@ -1580,7 +1602,7 @@ export class WindowsPC extends EndHost implements UserAccountHost {
     this.securityAuditProjection = new WindowsSecurityAuditProjection(
       bus, this.securityAudit(), this.id, this.auditPolicy,
       () => this.isCommandLineAuditEnabled(),
-      (account) => this.userMgr.isAdmin(account),
+      { tokenOf: (logon) => this.auditedLogonToken(logon), isElevated: (account) => this.userMgr.isAdmin(this.localAccountOf(account) ?? account) },
       () => this.firewallStartState(),
     );
     this.eventLogProjection?.dispose();
@@ -2580,6 +2602,8 @@ export class WindowsPC extends EndHost implements UserAccountHost {
       accountLabel: (sam, viaDomain) => this.remoteAccountLabel(sam, viaDomain),
       networkTokenFiltered: (u) => this.uacFiltersToken(u, 'network'),
       acceptsNtlmV1: () => acceptsNtlmV1(this.registry),
+      holdsPrivilege: (privilege, identities) =>
+        this.userRights.heldBy(privilege, new Set(identities.map(name => this.userMgr.getGroup(name)?.sid ?? this.principalSid(name)))),
       shareConnected: (share, path, user, address, port) => this.auditShareAccessed(share, path, user, address, port),
     });
   }
@@ -2707,6 +2731,8 @@ export class WindowsPC extends EndHost implements UserAccountHost {
     }
   }
 
+  private authenticatedSession: DomainSession | null = null;
+
   private activeDomainSession(): DomainSession | null {
     const current = this.userMgr.currentUser;
     return this.domainSession?.sam.toLowerCase() === current.slice(current.indexOf('\\') + 1).toLowerCase() ? this.domainSession : null;
@@ -2720,9 +2746,11 @@ export class WindowsPC extends EndHost implements UserAccountHost {
   }
 
   private lookedUpDomainSession(sam: string): DomainSession | null {
-    return this.domainMembership === null || this.getDirectoryStore() !== null ? null : lookupDomainSession(
+    if (this.domainMembership === null || this.getDirectoryStore() !== null) return null;
+    this.authenticatedSession = lookupDomainSession(
       this.getTcpStack(), this.domainMembership,
       { user: `${this.getHostname()}$`, password: this.domainMembership.machineSecret }, sam);
+    return this.authenticatedSession;
   }
 
   private domainGroupsOf(sam: string): string[] {
@@ -3184,6 +3212,7 @@ export class WindowsPC extends EndHost implements UserAccountHost {
     if (!parsed) return null;
     const result = logonDomainUser(this.getTcpStack(), this.domainMembership, parsed.sam, password);
     if (!result.ok) return { ok: false, sam: parsed.sam, groups: [], ...(result.cause ? { cause: result.cause } : {}) };
+    this.authenticatedSession = result.session ?? null;
     return { ok: true, sam: parsed.sam, groups: result.session?.groups ?? [] };
   }
 
@@ -3639,11 +3668,11 @@ export class WindowsPC extends EndHost implements UserAccountHost {
     if (session !== null) {
       return logon !== 'network' && this.uacSettings().enableLua && this.userMgr.isAdmin(account) && !this.fullTokenRequested();
     }
-    const user = this.userMgr.getUser(account);
-    if (user === undefined) return false;
+    const sid = this.directoryTokenIdentity(account)?.userSid ?? this.userMgr.getUser(account)?.sid;
+    if (sid === undefined) return false;
     return tokenIsFiltered(
       this.uacSettings(),
-      { administratorsMember: this.userMgr.isAdmin(user.name), builtinAdministrator: user.sid === WELL_KNOWN_ACCOUNT_SIDS.administrator },
+      { administratorsMember: this.userMgr.isAdmin(account), builtinAdministrator: isBuiltinAdministrator(sid) },
       logon, logon !== 'network' && this.fullTokenRequested(),
     );
   }
@@ -3655,22 +3684,48 @@ export class WindowsPC extends EndHost implements UserAccountHost {
     return expandTokenIdentity(store.netbiosName, store.accountView(sam), dn => store.accountViewAt(dn));
   }
 
+  private directoryNamesOf(account: string): string[] | null {
+    const identity = this.directoryTokenIdentity(account);
+    if (identity === null) return null;
+    return [`${this.getDirectoryStore()!.netbiosName}\\${accountNameOf(account)}`, ...identity.groups.map(({ name }) => name)];
+  }
+
   currentAccessToken(): AccessToken | null {
     const current = this.userMgr.currentUser;
     const logon = this.currentLogon();
     const filtered = this.uacFiltersToken(current, logon);
-    const session = this.activeDomainSession();
-    const identity = this.directoryTokenIdentity(current) ?? session?.token ?? null;
-    if (session === null && identity === null) return this.userMgr.logonToken(current, logon, filtered);
-    const userSid = identity?.userSid ?? this.userMgr.domainPrincipal(current)?.sid;
+    return this.accessTokenOf(current, this.activeDomainSession(), logon, filtered);
+  }
+
+  private accessTokenOf(account: string, session: DomainSession | null, logon: TokenLogon, filtered: boolean): AccessToken | null {
+    const identity = this.directoryTokenIdentity(account) ?? session?.token ?? null;
+    if (session === null && identity === null) return this.userMgr.logonToken(account, logon, filtered);
+    const userSid = identity?.userSid ?? this.userMgr.domainPrincipal(account)?.sid;
     if (userSid === undefined) return null;
     const groups = identity?.groups ?? [];
-    const ownAliases = this.userMgr.tokenAliasesOf(current);
+    const ownAliases = this.userMgr.tokenAliasesOf(account, session === null ? undefined : domainAccountNames(session));
     const directoryAliases = this.getDirectoryStore() ? groups.filter(group => isBuiltinAlias(group.sid) && !ownAliases.some(alias => alias.sid === group.sid)) : [];
     return buildLogonToken({
       userSid, domainGroups: groups.filter(group => !isBuiltinAlias(group.sid)), localAccount: false, logon, rights: this.userRights,
       filtered, aliases: [...ownAliases, ...directoryAliases],
     });
+  }
+
+  private auditedLogonToken(
+    { account, logonType, details }: Pick<WindowsLogonEventPayload, 'account' | 'logonType' | 'details'>,
+  ): { elevated: boolean; specialPrivileges: readonly string[] } {
+    if (isSystemAccount(account)) return { elevated: true, specialPrivileges: SYSTEM_LOGON_PRIVILEGES };
+    const local = this.localAccountOf(account);
+    const filtered = local !== null && logonType === NETWORK_LOGON && details?.authenticationPackage === 'NTLM' && this.uacFiltersToken(local, 'network');
+    const token = this.accessTokenOf(local ?? accountNameOf(account), local === null ? this.authenticatedSessionOf(account) : null, RIGHT_CHECKED_LOGONS.get(logonType)?.token ?? 'interactive', filtered);
+    const held = new Set(token?.privileges.map(({ definition }) => definition.name));
+    return { elevated: token?.elevated === true, specialPrivileges: SPECIAL_LOGON_PRIVILEGES.filter((name) => held.has(name)) };
+  }
+
+  private authenticatedSessionOf(account: string): DomainSession | null {
+    const sam = accountNameOf(this.domainAccountOf(account)).toLowerCase();
+    const known = [this.authenticatedSession, this.domainSession].find((session) => session?.sam.toLowerCase() === sam);
+    return known ?? this.lookedUpDomainSession(sam);
   }
 
   /**
@@ -3947,7 +4002,7 @@ export class WindowsPC extends EndHost implements UserAccountHost {
     return held === undefined ? this.networkIdentity() : { account: held.user, secret: held.secret ?? '' };
   }
 
-  private networkIdentity(account?: string): { account: string; secret: string } {
+  networkIdentity(account?: string): { account: string; secret: string } {
     const named = account
       ?? (this.domainSession ? `${this.domainSession.netbiosName}\\${this.domainSession.sam}` : this.userMgr.currentUser || 'Administrator');
     const bare = named.includes('\\') ? named.slice(named.indexOf('\\') + 1) : named;
@@ -6289,7 +6344,7 @@ export class WindowsPC extends EndHost implements UserAccountHost {
       clearDefaultGateway: () => this.clearDefaultGateway(),
       addStaticRoute: (network: IPAddress, mask: SubnetMask, nextHop: IPAddress, metric: number) =>
         this.addStaticRoute(network, mask, nextHop, metric),
-      removeRoute: (dest: IPAddress, mask: SubnetMask) => this.removeRoute(dest, mask),
+      removeRoute: (dest: IPAddress, mask: SubnetMask, filter?: RouteRemovalFilter) => this.removeEveryRoute(dest, mask, filter),
       getRoutingTable: () => this.getRoutingTable() as RouteEntry[],
       getIPv6RoutingTable: () => this.getIPv6RoutingTable(),
       configureIPv6Interface: (ifName, address, prefixLength) =>
@@ -8110,6 +8165,7 @@ export class WindowsPC extends EndHost implements UserAccountHost {
       this.ldapStartTlsIdentity = selfSignedLdapCert(dnsHostName, [dnsHostName]);
     }
     const forest = getForestForDomain(store.dnsName);
+    if (forest !== null && forest.listDomains().length > 1) store.publishForestPartitions(forest.listDomains());
     const otherDomainRoots = forest
       ? forest.listDomains()
         .filter(d => d.dnsName.toLowerCase() !== store.dnsName.toLowerCase())
@@ -8128,8 +8184,20 @@ export class WindowsPC extends EndHost implements UserAccountHost {
         site: store.siteForDc(this.getHostname()),
       }),
       clientSite: () => store.siteForIp(socket.remoteIp),
+      audit: new DirectoryWriteAudit(store.getTree(), this.directoryAudit()),
+      subjectName: (name) => store.resolveIdentity(name.slice(name.lastIndexOf('\\') + 1)),
       constructedAttributes: (entry, wanted) => store.constructedAttributes(entry, wanted),
-      attributeAccess: (subject, dn, attribute, access) => new LapsDirectory(store).accessResult(subject, dn, attribute, access),
+      operate: (subject, changes) => performDirectoryOperation(store, this.getHostname(), subject, changes),
+      functionalLevels: () => ({ domain: rankOfDomainMode(store.domainMode), forest: rankOfForestMode(store.forestMode()) }),
+      readAccess: (subject, dn, attribute) => new LapsDirectory(store).accessResult(subject, dn, attribute, 'read'),
+      writeAccess: new DirectoryWriteAccess({
+        tree: store.getTree(), access: store.accessControl(), now: () => new Date(this.getSystemClockMs()),
+        holdsPrivilege: (privilege, sids) => this.userRights.heldBy(privilege, sids),
+        delegatedAttribute: (subject, dn, attribute) =>
+          (isLapsAttribute(attribute) ? new LapsDirectory(store).accessResult(subject, dn, attribute, 'write') : null),
+        completeCreation: (dn, creator) => store.completeCreation(dn, creator),
+        writeSecurityDescriptor: (dn, descriptor) => store.writeSecurityDescriptor(dn, descriptor),
+      }),
     }).register(socket);
   }
 
@@ -8625,8 +8693,8 @@ export class WindowsPC extends EndHost implements UserAccountHost {
 
   /** Real TCP connect+close reachability probe, used by `nltest /dsgetdc:` — not a topology shortcut. */
   private probeTcpReachable(address: string, port: number): boolean {
-    const socket = this.getTcpStack().connect(address, port);
-    if (!socket || socket.state !== 'established') return false;
+    const socket = this.getTcpStack().connectNow(address, port);
+    if (!socket) return false;
     socket.close();
     return true;
   }

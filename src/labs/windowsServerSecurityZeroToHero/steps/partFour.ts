@@ -23,6 +23,8 @@ const pointAt = (address: string, group: string): string => [
 ].join('\n');
 
 const SEARCH = "$session = New-Object -ComObject Microsoft.Update.Session\n$trouve = $session.CreateUpdateSearcher().Search(\"IsInstalled=0 and Type='Software'\")";
+const retypeServer = (port: number): string =>
+  `"WUServer","WUStatusServer" | ForEach-Object { Set-ItemProperty "${WU_POLICY}" $_ "http://${s.windows}:${port}" }`;
 const approve = (kb: string): string => `Get-WsusUpdate | Where-Object Title -match ${kb} | Approve-WsusUpdate -Action Install -TargetGroupName Serveurs`;
 
 export const PART_FOUR_CHAPTER_EIGHTEEN: readonly TutorialStep[] = [
@@ -52,6 +54,9 @@ export const PART_FOUR_CHAPTER_EIGHTEEN: readonly TutorialStep[] = [
   server('ch18-approuver-janvier', `${approve(JANUARY)}\nGet-WsusUpdate -Approval Approved | Format-List Title,Approved`, [/KB5073457/], { forbids: [FAILURE] }),
   server('ch18-lundi', "Get-Date\ncmd /c ver\nGet-HotFix\nGet-WinEvent -FilterHashtable @{LogName='System';Id=1074} -MaxEvents 1 | Format-List TimeCreated,Message", [/20348\.4648/, /KB5073457/, /svchost\.exe/], { advanceMs: 8 * DAY_MS }),
   server('ch18-bilan', 'Get-WsusUpdate -Status Needed | Measure-Object | Select-Object Count\nGet-WsusComputer', [/^\s+0\s*$/m]),
+  administrator('ch18-exo-panne', 'PC-COMPTA', `${retypeServer(8350)}\n${SEARCH}`, [/0x80072EE2/]),
+  administrator('ch18-exo-chercher', 'PC-COMPTA', `Get-ItemProperty "${WU_POLICY}" | Format-List WU*,Target*\nTest-NetConnection ${s.windows} -Port 8530 -WarningAction SilentlyContinue | Format-List RemotePort,TcpTestSucceeded`, [/^WUServer\s+: .*:8350$/m, /^WUStatusServer\s*: .*:8350$/m, /^TcpTestSucceeded : True$/m]),
+  administrator('ch18-exo-reparer', 'PC-COMPTA', `${retypeServer(8530)}\n${SEARCH}\n$trouve.Updates.Count`, [/^0$/m], { forbids: [FAILURE] }),
 ];
 
 const EICAR = '$eicar = \'X5O!P%@AP[4\\PZX54(P^)7CC)7}$EICAR\' + \'-STANDARD-ANTIVIRUS-TEST-FILE!$H+H*\'';
@@ -87,4 +92,6 @@ export const PART_FOUR_CHAPTER_NINETEEN: readonly TutorialStep[] = [
   server('ch19-horaire', 'Set-MpPreference -ScanParameters FullScan -ScanScheduleDay Sunday -ScanScheduleTime 01:00:00\nGet-MpPreference | Format-List ScanParameters,ScanScheduleDay,ScanScheduleTime', [/^ScanParameters\s+: 2$/m, /^ScanScheduleDay\s+: 1$/m, /^ScanScheduleTime : 01:00:00$/m], { forbids: [FAILURE] }),
   administrator('ch19-poste-maj', 'PC-COMPTA', `Set-MpPreference -SignatureFallbackOrder InternalDefinitionUpdateServer -SignatureUpdateInterval 4\nUpdate-MpSignature\n${DEFINITION_STATUS}`, [/^AntivirusSignatureAge\s+: 0$/m], { forbids: [FAILURE] }),
   server('ch19-semaine', `Get-Date\n${DEFINITION_STATUS}\nGet-MpComputerStatus | Format-List FullScanEndTime,LastFullScanSource\n(${DEFINITIONS} | Measure-Object).Count`, [/^AntivirusSignatureAge\s+: 0$/m, /^LastFullScanSource : 2$/m], { advanceMs: 7 * DAY_MS, untilUtcClock: '12:00', forbids: [FAILURE] }),
+  server('ch19-exo-exclusion', `Add-MpPreference -ExclusionPath C:\\Compta\\calcul.exe\n${MPCMDRUN} -CheckExclusion -Path C:\\Compta\\calcul.exe\n${MPCMDRUN} -CheckExclusion -Path C:\\Compta\\facture.com`, [/calcul\.exe\] is excluded\./, /facture\.com\] is not excluded\./]),
+  server('ch19-exo-essai', `${EICAR}\nSet-Content C:\\Compta\\facture.com $eicar\nGet-ChildItem C:\\Compta | Format-Table Name\nRemove-MpPreference -ExclusionPath C:\\Compta\\calcul.exe\n(Get-MpPreference).ExclusionPath -contains "C:\\Compta\\calcul.exe"`, [/^clients\.csv\s*$/m, /^False$/m], { forbids: [/^facture\.com/m, FAILURE] }),
 ];

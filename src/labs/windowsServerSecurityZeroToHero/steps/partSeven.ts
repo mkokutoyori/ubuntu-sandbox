@@ -1,4 +1,5 @@
 import type { TutorialStep } from '@/labs/tutorial/engine';
+import { REPLIES } from '@/labs/tutorial/pingResults';
 import type { StepExtra } from '@/labs/tutorial/oracleSteps';
 import { ARPEGE, DOMAIN_PASSWORDS, HARDENED_PASSWORDS } from '../plan';
 import { DOMAIN_SERVER, placeDomainServer } from '../domainServer';
@@ -25,7 +26,7 @@ export const PART_SEVEN_CHAPTER_TWENTY_SEVEN: readonly TutorialStep[] = [
   domain('ch27-adresse', `New-NetIPAddress -InterfaceAlias "Ethernet 0" -IPAddress ${controller} -PrefixLength 24 -DefaultGateway ${ARPEGE.router.servers} | Out-Null\nSet-DnsClientServerAddress -InterfaceAlias "Ethernet 0" -ServerAddresses ${controller}\nRestart-Computer`, [SILENT]),
   domain('ch27-muet', `hostname\nping -n 2 ${ARPEGE.offices.accounting}`, [/^SRV-DOMAINE$/m, /(?:Reply from 192\.168\.20\.1: Destination host unreachable\.\s+){2}/], { advanceMs: 60_000, forbids: [/Reply from 192\.168\.10\.20/] }),
   router('ch27-routeur', 'enable\n' + configure(`ip access-list extended DEPUIS-BUREAUX\n80 permit ip 192.168.10.0 0.0.0.255 host ${controller}\nexit\nip access-list extended DEPUIS-SERVEURS\n35 permit ip host ${controller} 192.168.10.0 0.0.0.255`) + '\nwrite memory\nshow access-lists | include 192.168.20.30', [/^ {4}80 permit ip 192\.168\.10\.0 0\.0\.0\.255 host 192\.168\.20\.30/m, /^ {4}35 permit ip host 192\.168\.20\.30 192\.168\.10\.0 0\.0\.0\.255/m, /\[OK\]/], { typed: ROUTER_ENABLE }),
-  domain('ch27-ping', `ping ${ARPEGE.offices.accounting}`, [/Received = 4/]),
+  domain('ch27-ping', `ping ${ARPEGE.offices.accounting}`, [REPLIES(4)]),
   domain('ch27-role', 'Install-WindowsFeature AD-Domain-Services -IncludeManagementTools', [/^True\s+No\s+Success/m]),
   domain('ch27-foret', '$restauration = Read-Host "Mot de passe de restauration" -AsSecureString\nInstall-ADDSForest -DomainName arpege.lan -DomainNetbiosName ARPEGE -SafeModeAdministratorPassword $restauration -Force | Out-Null', [/restauration/], { typed: DOMAIN_PASSWORDS.restoration }),
   domain('ch27-domaine', 'whoami\nGet-ADDomain | Format-List DNSRoot,NetBIOSName,PDCEmulator\nGet-Service NTDS,Kdc,DNS', [/^ARPEGE\\Administrator$/im, /^DNSRoot\s+: arpege\.lan$/m, /^Running\s+Kdc\s+Kerberos Key Distribution Center/m]),
@@ -50,6 +51,8 @@ export const PART_SEVEN_CHAPTER_TWENTY_SEVEN: readonly TutorialStep[] = [
   ].join('\n'), [/^Domain\s+Block\s+True/m]),
   administrator('ch27-toujours-membre', 'PC-COMPTA', 'Test-ComputerSecureChannel\nResolve-DnsName srv-arpege.arpege.lan', [/^True$/m, /192\.168\.20\.10/], { forbids: [FAILURE] }),
   attackerAs('ch27-pirate', 'user', `nmap -Pn ${controller}`, [/1000 filtered/], { forbids: [/\/tcp\s+open/] }),
+  administrator('ch27-exo-panne', 'PC-COMPTA', `Set-DnsClientServerAddress -InterfaceAlias "Ethernet 0" -ServerAddresses ${ARPEGE.router.offices}\nClear-DnsClientCache\nTest-NetConnection ${controller} -Port 389 -WarningAction SilentlyContinue | Format-List RemotePort,TcpTestSucceeded\nnltest /dsgetdc:arpege.lan /force`, [/^TcpTestSucceeded : True$/m, /ERROR_NO_SUCH_DOMAIN/]),
+  administrator('ch27-exo-dns', 'PC-COMPTA', `(Get-DnsClientServerAddress -InterfaceAlias "Ethernet 0" -AddressFamily IPv4).ServerAddresses\nSet-DnsClientServerAddress -InterfaceAlias "Ethernet 0" -ServerAddresses ${controller}\nnltest /dsgetdc:arpege.lan`, [/^192\.168\.10\.1$/m, /SRV-DOMAINE/, /The command completed successfully/], { forbids: [FAILURE] }),
 ];
 
 export const PART_SEVEN_CHAPTER_TWENTY_EIGHT: readonly TutorialStep[] = [
@@ -68,6 +71,9 @@ export const PART_SEVEN_CHAPTER_TWENTY_EIGHT: readonly TutorialStep[] = [
   domain('ch28-depart', 'Disable-ADAccount sophie\nGet-ADUser sophie | Format-List Name,Enabled', [/^Enabled\s*: False$/m]),
   administrator('ch28-porte', 'PC-COMPTA', 'runas /user:ARPEGE\\sophie powershell', [/RUNAS ERROR/], { typed: HARDENED_PASSWORDS.sophie }),
   domain('ch28-retour', 'Enable-ADAccount sophie\nSearch-ADAccount -AccountDisabled -UsersOnly | Format-Table Name', [/^krbtgt\s*$/m]),
+  domain('ch28-exo-remplacant', 'Add-ADGroupMember GG-Comptabilite paul\nGet-ADPrincipalGroupMembership paul | Format-Table name', [/^GG-Comptabilite\s*$/m]),
+  administrator('ch28-exo-paul', 'PC-COMPTA', 'runas /user:ARPEGE\\paul powershell\nGet-Content \\\\SRV-ARPEGE\\Compta\\clients.csv\nexit', [/Boulangerie Dupain/], { typed: HARDENED_PASSWORDS.paul, forbids: [FAILURE] }),
+  domain('ch28-exo-fin', 'Remove-ADGroupMember GG-Comptabilite paul -Confirm:$false\nGet-ADGroupMember GG-Comptabilite | Format-Table name', [/^marie\s*$/m, /^sophie\s*$/m], { forbids: [FAILURE, /^paul/m] }),
 ];
 
 const GPO = 'Postes - protections';
@@ -93,6 +99,12 @@ export const PART_SEVEN_CHAPTER_TWENTY_NINE: readonly TutorialStep[] = [
   administrator('ch29-tricher', 'PC-COMPTA', "Set-ItemProperty 'HKLM:\\SOFTWARE\\Policies\\Microsoft\\Windows NT\\DNSClient' -Name EnableMulticast -Value 1\nGet-ItemProperty 'HKLM:\\SOFTWARE\\Policies\\Microsoft\\Windows NT\\DNSClient' | Format-List EnableMulticast\ngpupdate /force\nGet-ItemProperty 'HKLM:\\SOFTWARE\\Policies\\Microsoft\\Windows NT\\DNSClient' | Format-List EnableMulticast", [/^EnableMulticast\s*: 1$/m, /^EnableMulticast\s*: 0$/m]),
   administrator('ch29-admin', 'PC-ADMIN', "gpupdate /force\nGet-ItemProperty 'HKLM:\\SOFTWARE\\Policies\\Microsoft\\Windows NT\\DNSClient' | Format-List Enable*", [/^EnableMulticast\s*: 0$/m]),
   domain('ch29-lire', `Get-GPRegistryValue '${GPO}' -Key '${SYSTEM_POLICY}'`, [/InactivityTimeoutSecs/]),
+  domain('ch29-exo-egaree', `New-GPO 'Postes - camera' | New-GPLink -Target '${STAFF_UNIT}' | Out-Null\nSet-GPRegistryValue 'Postes - camera' -Key 'HKLM\\SOFTWARE\\Policies\\Microsoft\\Windows\\Personalization' -ValueName NoLockScreenCamera -Type DWord -Value 1 | Out-Null\nGet-GPO 'Postes - camera' | Format-List DisplayName,GpoStatus,ComputerVersion`, [/^GpoStatus\s*: AllSettingsEnabled$/m]),
+  administrator('ch29-exo-absente', 'PC-COMPTA', 'gpupdate /force\ngpresult /r /scope computer', [/Postes - protections/], { forbids: [/camera/] }),
+  domain('ch29-exo-deplacer', `Remove-GPLink 'Postes - camera' -Target '${STAFF_UNIT}' | Out-Null\nNew-GPLink 'Postes - camera' -Target '${OFFICES}' | Out-Null\n(Get-GPInheritance '${OFFICES}').GpoLinks | Format-Table DisplayName,Enabled,Order`, [/^Postes - camera\s+True/m]),
+  administrator('ch29-exo-appliquee', 'PC-COMPTA', "gpupdate /force\ngpresult /r /scope computer\n(Get-ItemProperty HKLM:\\SOFTWARE\\Policies\\Microsoft\\Windows\\Personalization).NoLockScreenCamera", [/Postes - camera/, /^1$/m]),
+  domain('ch29-exo-retirer', `Remove-GPO 'Postes - camera'\n(Get-GPInheritance '${OFFICES}').GpoLinks | Format-Table DisplayName,Enabled,Order`, [/^Postes - protections\s+True/m], { forbids: [FAILURE, /camera/] }),
+  administrator('ch29-exo-poste', 'PC-COMPTA', "gpupdate /force\n(Get-ItemProperty HKLM:\\SOFTWARE\\Policies\\Microsoft\\Windows\\Personalization -ErrorAction SilentlyContinue).NoLockScreenCamera", [/Computer Policy update has completed successfully/], { forbids: [/^1$/m] }),
 ];
 
 const LAPS_KEY = 'HKLM\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Policies\\LAPS';
@@ -117,6 +129,9 @@ export const PART_SEVEN_CHAPTER_THIRTY: readonly TutorialStep[] = [
   domain('ch30-changer', 'Set-LapsADPasswordExpirationTime PC-COMPTA', [/^CN=PC-COMPTA.*PasswordReset/m]),
   administrator('ch30-nouveau', 'PC-COMPTA', "Invoke-LapsPolicyProcessing\nGet-WinEvent -LogName 'Microsoft-Windows-LAPS/Operational' -MaxEvents 5 | Format-Table Id,TimeCreated", [/^10020\s/m]),
   domain('ch30-table', "Get-ADComputer -Filter * -SearchBase 'OU=Postes,OU=Cabinet,DC=arpege,DC=lan' | ForEach-Object { Get-LapsADPassword $_.Name } | Format-Table ComputerName,PasswordUpdateTime,ExpirationTimestamp", [/^PC-COMPTA\s/m, /^PC-ADMIN\s/m]),
+  domain('ch30-exo-perimer', "Get-LapsADPassword PC-ADMIN | Format-List ComputerName,PasswordUpdateTime,ExpirationTimestamp\nSet-LapsADPasswordExpirationTime PC-ADMIN\nGet-LapsADPassword PC-ADMIN | Format-List ComputerName,PasswordUpdateTime,ExpirationTimestamp", [/^ComputerName\s*: PC-ADMIN$/m, /PasswordReset/], { advanceMs: 60_000 }),
+  administrator('ch30-exo-passage', 'PC-ADMIN', 'Invoke-LapsPolicyProcessing', [SILENT]),
+  domain('ch30-exo-change', 'Get-LapsADPassword PC-ADMIN | Format-List ComputerName,PasswordUpdateTime,ExpirationTimestamp', [/^ComputerName\s*: PC-ADMIN$/m]),
 ];
 
 const AS_MARIE = `runas /user:ARPEGE\\marie powershell`;

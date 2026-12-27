@@ -196,7 +196,8 @@ function routeDelete(ctx: WinCommandContext, args: string[]): string {
       if (match) mask = match.mask;
     }
 
-    if (!ctx.removeRoute(dest, mask)) {
+    const gateway = maskIdx === -1 ? null : IPAddress.tryParse(args[maskIdx + 2] ?? '');
+    if (!ctx.removeRoute(dest, mask, gateway === null ? {} : { nextHop: gateway })) {
       return 'The route deletion failed: Element not found.';
     }
     return '';

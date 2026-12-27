@@ -1,4 +1,5 @@
 import type { TutorialStep } from '@/labs/tutorial/engine';
+import { REPLIES } from '@/labs/tutorial/pingResults';
 import { ADMINISTRATOR_PASSWORD, ARPEGE } from '../plan';
 import { attacker, dotted, ios, linux, powershell, server } from './builders';
 
@@ -15,7 +16,7 @@ export const PART_ONE_STEPS: readonly TutorialStep[] = [
   ]),
 
   powershell('ch02-pc-admin', 'PC-ADMIN', 'hostname\nipconfig', [/^PC-ADMIN$/m, new RegExp(`IPv4 Address[ .]*: ${dotted(o.admin)}$`, 'm'), new RegExp(`Default Gateway[ .]*: ${dotted(r.offices)}$`, 'm')]),
-  powershell('ch02-ping-serveur', 'PC-ADMIN', `ping -n 2 ${s.windows}`, [/Packets: Sent = 2, Received = 2, Lost = 0 \(0% loss\)/]),
+  powershell('ch02-ping-serveur', 'PC-ADMIN', `ping -n 2 ${s.windows}`, [REPLIES(2)]),
   ios('ch02-routeur', 'R-ARPEGE', 'enable\nshow ip interface brief', [
     new RegExp(`^GigabitEthernet0/0\\s+${dotted(r.offices)}\\s+YES manual up\\s+up$`, 'm'),
     new RegExp(`^GigabitEthernet0/1\\s+${dotted(r.servers)}\\s+YES manual up\\s+up$`, 'm'),
@@ -25,6 +26,13 @@ export const PART_ONE_STEPS: readonly TutorialStep[] = [
   linux('ch02-sauvegarde', 'SRV-SAUVEGARDE', 'hostname\nip -br address show eth0', [/^srv-sauvegarde$/m, new RegExp(`^eth0\\s+UP\\s+${dotted(s.backup)}/${s.prefix}`, 'm')]),
   attacker('ch02-pirate', `ip -br address show eth0\nping -c 2 ${s.windows}`, [new RegExp(`^eth0\\s+UP\\s+${dotted(i.attacker)}/${i.prefix}`, 'm'), RECEIVED]),
   powershell('ch02-partage', 'PC-ADMIN', `net use Z: \\\\${s.windows}\\Compta /user:marie Compta2020\ndir Z:\\`, [/The command completed successfully\./, /clients\.csv/]),
+  powershell('ch02-exo-deux-routes', 'PC-COMPTA', `ping -n 2 ${o.admin}\nping -n 2 ${s.backup}`, [
+    new RegExp(`^Reply from ${dotted(o.admin)}: bytes=32 .*TTL=128$`, 'm'), new RegExp(`^Reply from ${dotted(s.backup)}: bytes=32 .*TTL=63$`, 'm'),
+  ]),
+  powershell('ch02-exo-personne', 'PC-ADMIN', 'ping -n 2 192.168.20.77', [
+    new RegExp(`^Reply from ${dotted(r.offices)}: Destination host unreachable\\.$`, 'm'), /Packets: Sent = 2, Received = 2, Lost = 0 \(0% loss\)/,
+  ]),
+  powershell('ch02-exo-voisin', 'PC-ADMIN', 'ping -n 2 192.168.10.77', [new RegExp(`^Reply from ${dotted(o.admin)}: Destination host unreachable\\.$`, 'm')]),
 ];
 
 export const PART_ONE_CHAPTER_THREE: readonly TutorialStep[] = [
@@ -42,6 +50,11 @@ export const PART_ONE_CHAPTER_THREE: readonly TutorialStep[] = [
   server('ch03-select-string', 'Get-Content C:\\Compta\\clients.csv | Select-String Garage', [/^2;Garage Moteur;8790\.00$/m]),
   server('ch03-cmd', 'ver\nwhoami\nnet user', [/^Microsoft Windows \[Version 10\.0\.\d+\.\d+\]$/m, /^SRV-ARPEGE\\Administrator$/m, /marie/]),
   server('ch03-erreur', 'Stop-Process -Name inexistant', [/^Stop-Process: Cannot find a process with the name "inexistant"\./m]),
+  server('ch03-exo-faux', 'Get-LocalUser | Where-Object Enabled -eq "False" | Select-Object Name', [/^marie\s*$/m, /^Administrator\s*$/m], { forbids: [/^Guest\s*$/m] }),
+  server('ch03-exo-vrai-faux', 'Get-LocalUser | Where-Object Enabled -eq $false | Select-Object Name', [/^Guest\s*$/m, /^DefaultAccount\s*$/m], { forbids: [/^marie\s*$/m] }),
+  server('ch03-exo-rapport', 'Get-LocalUser | Format-Table Name,Enabled | Export-Csv C:\\rapport.csv\nGet-Content C:\\rapport.csv', [/^"ClassId2e4f51ef21dd47e99d3c952918aff9cd",/m], { forbids: [/marie/] }),
+  server('ch03-exo-rapport-lisible', 'Get-LocalUser | Select-Object Name,Enabled | Export-Csv C:\\rapport.csv\nGet-Content C:\\rapport.csv\nRemove-Item C:\\rapport.csv', [/^"marie","True"$/m]),
+  server('ch03-exo-famille', 'Get-Command -Noun LocalGroup* | Select-Object Name\nGet-Help Get-LocalGroupMember', [/^Get-LocalGroupMember\s*$/m, /^Rename-LocalGroup\s*$/m, /SYNTAX/]),
 ];
 
 export const PART_ONE_CHAPTER_FOUR: readonly TutorialStep[] = [

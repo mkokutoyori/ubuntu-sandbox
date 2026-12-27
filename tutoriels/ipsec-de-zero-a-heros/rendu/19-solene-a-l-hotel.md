@@ -13,7 +13,7 @@ Reply from 203.0.113.5: Destination net unreachable.
 Reply from 203.0.113.5: Destination net unreachable.
 
 Ping statistics for 10.10.0.20:
-    Packets: Sent = 2, Received = 0, Lost = 2 (100% loss),
+    Packets: Sent = 2, Received = 2, Lost = 0 (0% loss),
 ```
 
 L'opérateur de l'hôtel ne connaît pas `10.10.0.20`. Rien d'étonnant, vous ne le connaissiez pas non plus au chapitre 1.
@@ -524,7 +524,7 @@ Reply from 203.0.113.5: Destination net unreachable.
 Reply from 203.0.113.5: Destination net unreachable.
 
 Ping statistics for 10.10.0.20:
-    Packets: Sent = 2, Received = 0, Lost = 2 (100% loss),
+    Packets: Sent = 2, Received = 2, Lost = 0 (0% loss),
 PS C:\Users\Administrator> rasdial Moulins solene Sarrasin-2026
 Connecting to Moulins...
 Verifying username and password...

@@ -1,4 +1,5 @@
 import type { TutorialStep } from '@/labs/tutorial/engine';
+import { REPLIES } from '@/labs/tutorial/pingResults';
 import { ARPEGE, DOMAIN_PASSWORDS, HARDENED_PASSWORDS } from './plan';
 import { DOMAIN_SERVER } from './domainServer';
 import { administrator, dotted, ios, linux, powershell, server } from './steps/builders';
@@ -17,8 +18,8 @@ const departure = (lab: string): readonly TutorialStep[] => health(lab, [
     new RegExp(`GigabitEthernet0/1\\s+${dotted(r.servers)}\\s+YES manual up\\s+up`),
     new RegExp(`GigabitEthernet0/2\\s+${dotted(r.internet)}\\s+YES manual up\\s+up`),
   ]),
-  powershell('postes-vers-serveur', 'PC-ADMIN', `ping -n 2 ${s.windows}`, [/\(0% loss\)/]),
-  powershell('compta-vers-serveur', 'PC-COMPTA', `ping -n 2 ${s.windows}`, [/\(0% loss\)/]),
+  powershell('postes-vers-serveur', 'PC-ADMIN', `ping -n 2 ${s.windows}`, [REPLIES(2)]),
+  powershell('compta-vers-serveur', 'PC-COMPTA', `ping -n 2 ${s.windows}`, [REPLIES(2)]),
   linux('internet-vers-serveur', 'PC-PIRATE', `ping -c 2 ${s.windows}`, [/2 packets transmitted, 2 received, 0% packet loss/]),
   linux('sauvegarde-vers-serveur', 'SRV-SAUVEGARDE', `ping -c 2 ${s.windows}`, [/2 packets transmitted, 2 received, 0% packet loss/]),
   server('comptes', 'Get-LocalUser | Format-Table Name,Enabled', [/^marie\s+True\s*$/m, /^stagiaire\s+True\s*$/m]),
@@ -29,8 +30,8 @@ const departure = (lab: string): readonly TutorialStep[] => health(lab, [
 ]);
 
 const network = (lab: string): readonly TutorialStep[] => health(lab, [
-  powershell('postes-vers-serveur', 'PC-ADMIN', `ping -n 2 ${s.windows}`, [/\(0% loss\)/]),
-  powershell('compta-vers-serveur', 'PC-COMPTA', `ping -n 2 ${s.windows}`, [/\(0% loss\)/]),
+  powershell('postes-vers-serveur', 'PC-ADMIN', `ping -n 2 ${s.windows}`, [REPLIES(2)]),
+  powershell('compta-vers-serveur', 'PC-COMPTA', `ping -n 2 ${s.windows}`, [REPLIES(2)]),
   linux('sauvegarde-vers-serveur', 'SRV-SAUVEGARDE', `ping -c 2 ${s.windows}`, [/2 packets transmitted, 2 received, 0% packet loss/]),
 ]);
 

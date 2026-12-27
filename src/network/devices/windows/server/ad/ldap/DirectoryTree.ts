@@ -115,9 +115,11 @@ function rdnKey(dn: DistinguishedName): string {
   return leaf ? rdnCanonicalKey(leaf) : '';
 }
 
-export function entryAttributeSource(entry: DirectoryEntry): AttributeSource {
+export type AttributeDisclosure = (dn: DistinguishedName, attribute: string) => boolean;
+
+export function entryAttributeSource(entry: DirectoryEntry, disclosed?: AttributeDisclosure): AttributeSource {
   return {
-    get: (attr: string) => entry.attributes.get(attrKey(attr)),
+    get: (attr: string) => (disclosed === undefined || disclosed(entry.dn, attr) ? entry.attributes.get(attrKey(attr)) : undefined),
     dnComponents: () => entry.dn.flatMap(rdn => rdn.map(ava => ({ type: ava.type, value: ava.value }))),
   };
 }
@@ -134,10 +136,12 @@ export class DirectoryTree {
   private readonly root: DirectoryEntry;
   private readonly byDn = new Map<string, DirectoryEntry>();
 
+  onEntryMoved: ((from: DistinguishedName, to: DistinguishedName | null) => void) | null = null;
+  private readonly removedPrincipals = new Map<string, { dn: string; sid: string }>();
   private readonly linkDeadlines = new Map<string, number>();
   private readonly canonicalAttributeNames = new Map<string, string>();
 
-  private rememberAttributeNames(names: Iterable<string>): void {
+  protected rememberAttributeNames(names: Iterable<string>): void {
     for (const name of names) {
       const key = attrKey(name);
       if (!this.canonicalAttributeNames.has(key)) this.canonicalAttributeNames.set(key, name);
@@ -208,6 +212,16 @@ export class DirectoryTree {
     return { ok: true, message: '' };
   }
 
+  removedPrincipal(sam: string): { dn: string; sid: string } | undefined {
+    return this.removedPrincipals.get(sam.toLowerCase());
+  }
+
+  addMember(groupDn: DistinguishedName, memberDn: string, ttlSeconds?: number): TreeOpResult {
+    const added = this.modifyEntry(groupDn, [{ op: 'add', type: MEMBER_ATTRIBUTE, values: [memberDn] }]);
+    if (added.ok && ttlSeconds !== undefined) this.setLinkTtl(groupDn, memberDn, ttlSeconds);
+    return added;
+  }
+
   setLinkTtl(groupDn: DistinguishedName, memberDn: string, ttlSeconds: number): void {
     this.linkDeadlines.set(linkIndexKey(formatDN(groupDn), memberDn), this.now().getTime() + ttlSeconds * 1000);
   }
@@ -247,6 +261,10 @@ export class DirectoryTree {
     const parent = parentDn ? this.getByDn(parentDn) : null;
     parent?.children.delete(rdnKey(dn));
     this.byDn.delete(this.dnIndexKey(dn));
+    this.onEntryMoved?.(dn, null);
+    const sam = entry.attributes.get('samaccountname')?.[0];
+    const sid = entry.attributes.get('objectsid')?.[0];
+    if (sam !== undefined && sid !== undefined) this.removedPrincipals.set(sam.toLowerCase(), { dn: formatDN(dn), sid });
     return { ok: true, message: '' };
   }
 
@@ -427,18 +445,20 @@ export class DirectoryTree {
   /** Rewrites `entry`'s own DN plus every descendant's — each keeps whatever RDN chain it had *above* `oldBase`, now rooted at `newBase` instead — and reindexes `byDn` to match. */
   private reindexSubtree(entry: DirectoryEntry, oldBase: DistinguishedName, newBase: DistinguishedName): void {
     const rewrite = (e: DirectoryEntry): void => {
+      const from = e.dn;
       this.byDn.delete(this.dnIndexKey(e.dn));
       const suffix = e.dn.slice(0, e.dn.length - oldBase.length);
       const newEntryDn = [...suffix, ...newBase];
       (e as unknown as { dn: DistinguishedName }).dn = newEntryDn;
       this.byDn.set(this.dnIndexKey(newEntryDn), e);
+      this.onEntryMoved?.(from, newEntryDn);
       for (const child of e.children.values()) rewrite(child);
     };
     rewrite(entry);
   }
 
   /** RFC 4511 §4.5 SearchRequest — real scope + filter evaluation over the tree. */
-  search(baseDn: DistinguishedName, scope: SearchScope, filter: LdapFilter): DirectoryEntry[] {
+  search(baseDn: DistinguishedName, scope: SearchScope, filter: LdapFilter, disclosed?: AttributeDisclosure): DirectoryEntry[] {
     const base = this.getByDn(baseDn);
     if (!base) return [];
     const candidates: DirectoryEntry[] = [];
@@ -461,7 +481,7 @@ export class DirectoryTree {
       };
       walk(base);
     }
-    return candidates.filter(e => evaluateFilter(filter, entryAttributeSource(e)));
+    return candidates.filter(e => evaluateFilter(filter, entryAttributeSource(e, disclosed)));
   }
 
   /** RFC 4511 §4.10 CompareRequest. */

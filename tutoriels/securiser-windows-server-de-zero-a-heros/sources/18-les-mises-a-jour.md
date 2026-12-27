@@ -223,6 +223,28 @@ WSUS est ancien : Microsoft a annoncé en 2024 qu'il ne recevrait plus de nouvea
 
 Windows Update s'occupe de Windows. Il ne connaît ni le logiciel de comptabilité, ni le lecteur de PDF, ni le navigateur s'il n'est pas de Microsoft, ni le serveur Linux de sauvegarde, ni le routeur. Tenez une liste : une ligne par logiciel, sa version, et l'endroit où son éditeur publie ses correctifs. Un quart d'heure par mois suffit, le deuxième mercredi par exemple : Microsoft publie ses correctifs le deuxième **mardi** de chaque mois, le fameux *Patch Tuesday*.
 
+### À vous de jouer
+
+**Deux chiffres à l'envers.** Sur `PC-COMPTA`, quelqu'un a retapé à la main l'adresse du serveur WSUS. Depuis, la recherche échoue :
+
+{{step:ch18-exo-panne}}
+
+Le code est `0x80072EE2`. Avant de le chercher sur Internet, posez-vous deux questions : **à qui** ce poste demande-t-il ses mises à jour, et ce port-là répond-il ? Trouvez la faute et corrigez-la.
+
+### Correction
+
+**Deux chiffres à l'envers.** Le code veut dire « délai dépassé » : le poste a frappé, personne n'a ouvert. Relisons donc l'adresse, et frappons nous-mêmes à la bonne porte :
+
+{{step:ch18-exo-chercher}}
+
+Le serveur répond très bien sur le **8530**. Mais `WUServer` et `WUStatusServer` disent **8350**. Deux chiffres inversés, comme sur un numéro de téléphone. Corrigeons les deux valeurs, car Windows exige qu'elles soient identiques :
+
+{{step:ch18-exo-reparer}}
+
+Plus d'erreur, et zéro mise à jour manquante.
+
+Le mauvais réflexe serait d'effacer la stratégie pour que le poste retourne chez Microsoft. La recherche marcherait, et vous n'auriez plus aucune nouvelle de ce poste dans le tableau de WSUS. Un poste muet ne se plaint pas ; c'est bien le problème.
+
 ::: summary
 - `ver` donne la révision de Windows, `Get-HotFix` les correctifs installés. Une mise à jour **cumulative** contient toutes les précédentes.
 - **WSUS** distribue sur le port 8530 ce qu'un administrateur a **approuvé**, groupe par groupe : `Get-WsusUpdate`, `Approve-WsusUpdate`.

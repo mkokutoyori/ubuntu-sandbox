@@ -38,7 +38,7 @@ import type { GpInheritanceInfo, GpoPermissionInfo, GroupWriteOptions, OrgUnitWr
 import type { AccountLockoutState } from '@/network/devices/windows/server/ad/adUser';
 import type { GpoPermissionLevel } from '@/network/devices/windows/server/ad/gpoSecurity';
 import type { AddsForestOptions } from '@/network/devices/windows/server/ad/adFunctionalLevels';
-import type { RemoteDirectoryTarget } from './adRemoteDirectory';
+import type { DirectoryTarget } from './adRemoteDirectory';
 import type { NetRouteIdentity, NetRouteUpdate } from '@/network/devices/windows/netRoute';
 import type { NetFirewallRuleEntry } from '@/network/devices/windows/netFirewallRule';
 import type {
@@ -327,7 +327,6 @@ export interface AddGroupMemberOptions {
   permissiveModify?: boolean;
   ttlSeconds?: number;
   partition?: string;
-  target?: RemoteDirectoryTarget;
 }
 
 export interface AdOptionalFeatureInfo { name: string; enabledScopes: string[] }
@@ -346,7 +345,7 @@ export interface AdGroupInfo {
   properties: Record<string, string>; members: string[];
 }
 export interface AdComputerInfo {
-  sid?: string; guid?: string;
+  sid?: string; guid?: string; creatorSid?: string;
   lastLogonDate?: Date | null;
   name: string; dn: string; enabled: boolean; servicePrincipalNames: string[];
   sam?: string;
@@ -370,6 +369,8 @@ export interface AdSiteLinkInfo {
 export interface AdUpToDatenessVectorRowInfo { server: string; usnFilter: number; lastReplicationSuccess: string }
 
 export interface IAdProvider {
+  withDirectory<T>(cmdletName: string, target: DirectoryTarget, work: () => T): T;
+  readonly servedRemotely: boolean;
   /** `Install-ADDSForest` — promotes this server to a new forest's first DC. Fails if already promoted. */
   installForest(domainName: string, netbiosName: string | undefined, safeModeAdminPassword: string, opts?: AddsForestOptions): AdOpResult;
   /** Whether this server has already been promoted (`Install-ADDSForest` succeeded). */
@@ -385,12 +386,13 @@ export interface IAdProvider {
   /** `Remove-ADDomainController` — AD metadata cleanup for a DC that will never come back online (the `ntdsutil metadata cleanup` equivalent). */
   removeDomainController(name: string): AdOpResult;
 
-  newUser(sam: string, opts: { password: string; fullName?: string; path?: string; enabled?: boolean; department?: string; title?: string; emailAddress?: string; passwordNeverExpires?: boolean; actingSam?: string } & UserWriteOptions): AdOpResult;
+  newUser(sam: string, opts: { password: string; fullName?: string; path?: string; enabled?: boolean; department?: string; title?: string; emailAddress?: string; passwordNeverExpires?: boolean } & UserWriteOptions): AdOpResult;
   getUser(identity: string): AdUserInfo | null;
   listUsers(): AdUserInfo[];
-  setUser(identity: string, opts: { enabled?: boolean; fullName?: string; password?: string; department?: string; title?: string; addSpns?: string[]; removeSpns?: string[]; actingSam?: string; profilePath?: string; homeDirectory?: string; homeDrive?: string; samAccountName?: string } & UserStateChanges): AdOpResult;
+  setUser(identity: string, opts: { enabled?: boolean; fullName?: string; password?: string; department?: string; title?: string; addSpns?: string[]; removeSpns?: string[]; profilePath?: string; homeDirectory?: string; homeDrive?: string; samAccountName?: string } & UserStateChanges): AdOpResult;
   /** `Unlock-ADAccount -Identity <user>` — clears the lockout and the bad-password counter. */
   unlockAccount(identity: string): AdOpResult;
+  setAccountExpiration(cmdletName: string, identity: string, accountExpires: string): AdOpResult;
   /** `Set-ADAccountControl -Identity <user> [-Enabled ...]` — flips userAccountControl bits (parameter names as in `ACCOUNT_CONTROL_FLAGS`), keeping every other bit. */
   setAccountControl(identity: string, change: { flags: Record<string, boolean>; cannotChangePassword?: boolean }): AdOpResult;
   removeUser(identity: string): AdOpResult;
@@ -401,7 +403,7 @@ export interface IAdProvider {
   lockoutState(identity: string): AccountLockoutState;
 
   newGroup(sam: string, scope: AdGroupInfo['scope'], path?: string, category?: AdGroupInfo['category'], opts?: GroupWriteOptions): AdOpResult;
-  setGroup(identity: string, attributes: Record<string, string>, target?: RemoteDirectoryTarget): AdOpResult;
+  setGroup(identity: string, attributes: Record<string, string>): AdOpResult;
   getGroup(identity: string): AdGroupInfo | null;
   listGroups(): AdGroupInfo[];
   addGroupMember(groupIdentity: string, members: string[], opts?: AddGroupMemberOptions): AdOpResult;
@@ -435,13 +437,13 @@ export interface IAdProvider {
   setComputerSamAccountName(identity: string, newSam: string): AdOpResult;
 
   /** `Move-ADObject -Identity <dn|sam> -TargetPath <ou dn>` — LDAP ModifyDN with a new superior, keeping the object's RDN. */
-  moveObject(identity: string, targetPath: string, target?: RemoteDirectoryTarget): AdOpResult;
+  moveObject(identity: string, targetPath: string): AdOpResult;
   /** `Get-ADPrincipalGroupMembership -Identity <principal>` — the groups this principal is a direct member of (its primary group included). null when the principal is not found. */
   getPrincipalGroups(identity: string): AdGroupInfo[] | null;
 
   newOrganizationalUnit(name: string, path?: string, opts?: OrgUnitWriteOptions): AdOpResult;
-  setOrganizationalUnit(identity: string, attributes: Record<string, string>, protectedFlag?: boolean, target?: RemoteDirectoryTarget): AdOpResult;
-  removeOrganizationalUnit(identity: string, recursive?: boolean, target?: RemoteDirectoryTarget): AdOpResult;
+  setOrganizationalUnit(identity: string, attributes: Record<string, string>, protectedFlag?: boolean): AdOpResult;
+  removeOrganizationalUnit(identity: string, recursive?: boolean): AdOpResult;
   getOrganizationalUnit(identity: string): AdOrgUnitInfo | null;
   listOrganizationalUnits(): AdOrgUnitInfo[];
 
@@ -487,11 +489,11 @@ export interface IAdProvider {
     opts?: { installDns?: boolean },
   ): AdOpResult;
   /** `Get-ADForest` — null if this server isn't a DC. */
-  getForest(): AdForestInfo | null;
+  getForest(): AdForestInfo;
   /** `Get-ADDomain` — null if this server isn't a DC. */
-  getDomain(): AdDomainInfo | null;
+  getDomain(): AdDomainInfo;
   /** `Move-ADDirectoryServerOperationMasterRole -Identity <dc> -OperationMasterRole <roles> [-Force]`. */
-  moveOperationMasterRole(targetHostname: string, roles: string[], force: boolean): AdOpResult;
+  moveOperationMasterRole(targetHostname: string, roles: string[], force: boolean, target: DirectoryTarget): AdOpResult;
 
   /** `New-ADTrust`/`netdom trust` (PRD-Windows-Server-Advanced.md §5 P9) — a simple trust with the domain reached at `remoteDcAddress`. */
   newTrust(
@@ -1014,6 +1016,7 @@ export interface IPkiProvider {
   /** `Import-Certificate -CertStoreLocation Cert:\LocalMachine\Root` — adds a trusted root authority from certificate text; null when the text holds no certificate. */
   trustRootCertificate(pem: string): StoredCertificateInfo | null;
   exportCertificate(thumbprint: string): string | null;
+  readCertificate(text: string): StoredCertificateInfo | null;
   /** `Get-ChildItem Cert:\<location>` — the store names of a location, null for an unknown location. */
   certificateStores(location: string): readonly string[] | null;
   /** `Get-ChildItem Cert:\<location>\<store>` — the certificates of one store, null for an unknown store. */
@@ -1921,7 +1924,7 @@ export interface INetworkProvider {
 export interface IUserProvider {
   listUsers(): UserInfo[];
   getUser(name: string): UserInfo | null;
-  createUser(name: string, opts: { password?: string; fullName?: string; description?: string }): string;
+  createUser(name: string, opts: { password?: string; fullName?: string; description?: string; noPassword?: boolean }): string;
   removeUser(name: string): string;
   setUser(name: string, opts: LocalUserChanges): string;
   changePassword(name: string, oldPassword: string, newPassword: string): string;
@@ -1933,6 +1936,7 @@ export interface IUserProvider {
   getGroup(name: string): GroupInfo | null;
   createGroup(name: string, opts?: { description?: string }): string;
   removeGroup(name: string): string;
+  describeGroup(name: string, description: string): string;
   renameGroup(oldName: string, newName: string): string;
   addGroupMember(group: string, member: string): string;
   removeGroupMember(group: string, member: string): string;

@@ -126,6 +126,28 @@ Vérifions le résultat final :
 
 Deux administrateurs : le compte intégré, réservé aux urgences, et votre compte nominatif. Marie et Paul sont de simples utilisateurs, membres du groupe `Comptables`. Le stagiaire n'existe plus.
 
+### À vous de jouer
+
+**1. Le jardinier.** Un lecteur prudent a lu notre encadré et s'est dit : « Si je renomme `Administrator` en `jardinier`, le pirate ne le trouvera jamais. » Vous êtes le pirate, vous avez réussi à lire la liste des comptes. Retrouvez l'administrateur intégré **sans** vous fier aux noms. Faites l'essai pour de vrai, puis rendez son nom au compte.
+
+**2. Le revenant.** Vous créez un groupe `Essais`, vous le supprimez, et vous en recréez un autre, avec exactement le même nom. Avant de taper quoi que ce soit : les deux groupes auront-ils le même SID ? Le second retrouvera-t-il les droits qu'on aurait donnés au premier ? Vérifiez, puis nettoyez.
+
+### Correction
+
+**1. Le jardinier.** Le nom est une étiquette, le numéro ne bouge pas. Et le numéro de l'administrateur intégré finit par `-500` sur toutes les machines du monde. Il suffit donc de filtrer sur la fin du SID, avec `-like` et l'étoile du chapitre 3 :
+
+{{step:ch05-exo-jardinier}}
+
+Le jardinier est démasqué en une ligne. Renommer le compte gêne les robots qui récitent « Administrator » à la chaîne ; cela n'arrête pas quelqu'un qui sait lire un SID. L'erreur classique est de croire le compte **caché**, et de se contenter d'un mot de passe moyen.
+
+Nous avons remis le nom d'origine tout de suite. La suite du livre se connecte avec `Administrator`, et rien n'est plus agaçant qu'un exercice qui change les serrures sans prévenir.
+
+**2. Le revenant.** Même nom, mais pas même groupe :
+
+{{step:ch05-exo-revenant}}
+
+Le dernier nombre a changé. Windows distribue ces numéros dans l'ordre et ne redonne jamais un numéro déjà servi. Un droit accordé au premier groupe `Essais` désigne son SID, et ce SID n'existe plus : le second groupe ne récupère rien. Si vous aviez répondu « oui, puisque c'est le même nom », vous pensiez comme un humain. Windows, lui, ne lit que les numéros.
+
 ::: summary
 - Un compte **local** n'existe que sur sa machine, dans la base **SAM** ; un compte **de domaine** est enregistré dans Active Directory.
 - Pour Windows, un compte **est** son **SID** ; le nom n'est qu'une étiquette. Le **RID**, à la fin du SID, vaut 500 pour l'administrateur intégré et 501 pour l'invité.

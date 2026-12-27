@@ -1,66 +1,74 @@
+import type { Ticket } from '@/network/kerberos/types';
 import type { TcpStack } from '@/network/tcp/TcpStack';
-import { dialLdap } from '@/network/devices/windows/server/ad/ldap/LdapClient';
-import type { LdapClient } from '@/network/devices/windows/server/ad/ldap/LdapClient';
-import { IPAddress } from '@/network/core/types';
+import { RemoteDirectoryStore, type RemoteDomain } from '@/network/devices/windows/server/ad/RemoteDirectoryStore';
+import { dialLdap, type LdapClient } from '@/network/devices/windows/server/ad/ldap/LdapClient';
+import { parseDN } from '@/network/devices/windows/server/ad/ldap/LdapDN';
+import { DirectoryRefusal } from '@/network/devices/windows/server/ad/ldap/RemoteDirectoryTree';
 import { bindLdapWithKerberos } from '@/network/devices/windows/domain/KerberosLdapBind';
 
-export interface RemoteDirectoryTarget {
-  server: string;
-  bindUser: string;
-  bindPassword: string;
-  authType: string;
-  domainName?: string;
+export interface DirectoryTarget {
+  readonly server?: string;
+  readonly credential?: { readonly username: string; readonly password: string };
+  readonly authType?: string;
 }
 
-export interface RemoteDirectoryResult { ok: boolean; message: string }
-
-export type RemoteDirectoryWork<T> = (client: LdapClient) => T;
-
-export interface RemoteDirectoryHost {
-  tcpStack(): TcpStack;
-  resolveAddress(name: string): IPAddress | null;
+interface RemoteDirectoryHost {
+  readonly tcpStack: TcpStack;
+  readonly now: () => Date;
 }
 
-export interface RemoteDirectoryOutcome<T> {
-  value?: T;
-  failure?: string;
+export interface DirectoryIdentity {
+  readonly username: string;
+  readonly password: string;
+  readonly ticketGranting?: { readonly domain: string; readonly ticket: Ticket; readonly sessionKey: Uint8Array };
 }
+
+export interface DirectoryServer {
+  readonly address: string;
+  readonly port: number;
+}
+
+const BASIC = 'basic';
+export const UNREACHABLE = 'Unable to contact the server. This may be because this server does not exist, it is currently down, or it does not have the Active Directory Web Services running.';
+const BAD_CREDENTIAL = 'The supplied credential is invalid.';
 
 export function withRemoteDirectory<T>(
-  host: RemoteDirectoryHost,
-  target: RemoteDirectoryTarget,
-  cmdletName: string,
-  work: RemoteDirectoryWork<T>,
-): RemoteDirectoryOutcome<T> {
-  const address = host.resolveAddress(target.server);
-  if (!address) {
-    return { failure: `${cmdletName} : Unable to contact the server. This may be because this server does not exist, it is currently down, or it does not have the Active Directory Web Services running.` };
-  }
-  const conn = dialLdap(host.tcpStack(), address.toString());
-  if (!conn.ok || !conn.client) {
-    return { failure: `${cmdletName} : Unable to contact the server. ${conn.error ?? ''}`.trim() };
-  }
-  let client = conn.client;
-  if (target.authType.toLowerCase() === 'negotiate' && target.domainName) {
-    client.unbind();
-    const session = bindLdapWithKerberos({
-      tcpStack: host.tcpStack(), dcAddress: address.toString(),
-      domainName: target.domainName, user: target.bindUser, password: target.bindPassword,
-    });
-    if (session.failure === 'no-network-path' || !session.client) {
-      return { failure: `${cmdletName} : ${session.failure === 'bad-credential' ? 'The supplied credential is invalid.' : 'Unable to contact the server.'}` };
-    }
-    client = session.client;
-  } else {
-    const bind = client.bind(target.bindUser, target.bindPassword);
-    if (!bind.ok) {
-      client.unbind();
-      return { failure: `${cmdletName} : The supplied credential is invalid.` };
-    }
-  }
+  host: RemoteDirectoryHost, server: DirectoryServer,
+  identity: DirectoryIdentity, authType: string | undefined,
+  work: (store: RemoteDirectoryStore) => T,
+): T {
+  const conn = dialLdap(host.tcpStack, server.address, server.port);
+  if (!conn.ok || !conn.client) throw new DirectoryRefusal(UNREACHABLE);
+  const domain = domainServedBy(conn.client);
+  const client = authenticated(host, server, conn.client, domain, identity, authType);
   try {
-    return { value: work(client) };
+    return work(new RemoteDirectoryStore(client, domain, host.now));
   } finally {
     client.unbind();
   }
+}
+
+function domainServedBy(client: LdapClient): RemoteDomain {
+  const naming = client.search('', 'base', { kind: 'present', attr: 'objectClass' }, ['defaultNamingContext']).entries[0]?.attributes[0]?.values[0];
+  if (naming === undefined) throw new DirectoryRefusal(UNREACHABLE);
+  return { dnsName: parseDN(naming).map((rdn) => rdn[0].value).join('.') };
+}
+
+function authenticated(
+  host: RemoteDirectoryHost, server: DirectoryServer, client: LdapClient, domain: RemoteDomain,
+  identity: DirectoryIdentity, authType: string | undefined,
+): LdapClient {
+  if (authType?.toLowerCase() === BASIC) {
+    if (client.bind(identity.username, identity.password).ok) return client;
+    client.unbind();
+    throw new DirectoryRefusal(BAD_CREDENTIAL);
+  }
+  client.unbind();
+  const ticketGranting = identity.ticketGranting?.domain.toLowerCase() === domain.dnsName.toLowerCase() ? identity.ticketGranting : undefined;
+  const session = bindLdapWithKerberos({
+    tcpStack: host.tcpStack, dcAddress: server.address, ldapPort: server.port,
+    domainName: domain.dnsName, user: identity.username, password: identity.password, ticketGranting,
+  });
+  if (session.client) return session.client;
+  throw new DirectoryRefusal(session.failure === 'bad-credential' ? BAD_CREDENTIAL : UNREACHABLE);
 }

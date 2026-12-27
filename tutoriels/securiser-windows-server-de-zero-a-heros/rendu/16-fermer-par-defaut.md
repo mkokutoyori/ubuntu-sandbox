@@ -122,7 +122,7 @@ Public  True    Block                Allow
 
 ```console
 user@pc-pirate:~$ nmap -Pn 192.168.20.10
-Starting Nmap 7.94 ( https://nmap.org ) at 2026-12-21 10:08 UTC
+Starting Nmap 7.94 ( https://nmap.org ) at 2026-12-21 10:06 UTC
 Nmap scan report for 192.168.20.10
 Host is up (0.000081s latency).
 Not shown: 999 filtered tcp ports (no-response)
@@ -167,7 +167,7 @@ Le pirate revient :
 
 ```console
 user@pc-pirate:~$ nmap -Pn 192.168.20.10
-Starting Nmap 7.94 ( https://nmap.org ) at 2026-12-21 10:08 UTC
+Starting Nmap 7.94 ( https://nmap.org ) at 2026-12-21 10:06 UTC
 Nmap scan report for 192.168.20.10
 Host is up.
 All 1000 scanned ports on 192.168.20.10 are in ignored states.
@@ -226,7 +226,7 @@ Quatre lignes. Voilà, en entier, qui peut entrer sur `SRV-ARPEGE`. Vous pourrie
 
 ```console
 user@pc-pirate:~$ nmap -Pn -p 22,135,445,3389,5985,5986 192.168.20.10
-Starting Nmap 7.94 ( https://nmap.org ) at 2026-12-21 10:08 UTC
+Starting Nmap 7.94 ( https://nmap.org ) at 2026-12-21 10:06 UTC
 Nmap scan report for 192.168.20.10
 Host is up.
 PORT     STATE    SERVICE
@@ -305,7 +305,7 @@ Le pirate, qui s'obstine, frappe à quelques portes :
 
 ```console
 user@pc-pirate:~$ nmap -Pn -p 21,22,23,80,445,3389 192.168.20.10
-Starting Nmap 7.94 ( https://nmap.org ) at 2026-12-21 10:08 UTC
+Starting Nmap 7.94 ( https://nmap.org ) at 2026-12-21 10:06 UTC
 Nmap scan report for 192.168.20.10
 Host is up.
 PORT     STATE    SERVICE
@@ -330,9 +330,9 @@ PS C:\Users\Administrator> Get-Content C:\Windows\System32\LogFiles\Firewall\pfi
 #Time Format: Local
 #Fields: date time action protocol src-ip dst-ip src-port dst-port size tcpflags tcpsyn tcpack tcpwin icmptype icmpcode info path
 
-2026-12-21 10:08:53 DROP TCP 203.0.113.66 192.168.20.10 59576 21 60 S 2434811041 0 65535 - - - RECEIVE
-2026-12-21 10:08:53 DROP TCP 203.0.113.66 192.168.20.10 55586 22 60 S 180121720 0 65535 - - - RECEIVE
-2026-12-21 10:08:53 DROP TCP 203.0.113.66 192.168.20.10 59220 23 60 S 773897953 0 65535 - - - RECEIVE
+2026-12-21 10:06:49 DROP TCP 203.0.113.66 192.168.20.10 55296 21 60 S 289228016 0 65535 - - - RECEIVE
+2026-12-21 10:06:49 DROP TCP 203.0.113.66 192.168.20.10 54620 22 60 S 3455684260 0 65535 - - - RECEIVE
+2026-12-21 10:06:49 DROP TCP 203.0.113.66 192.168.20.10 49588 23 60 S 2315792594 0 65535 - - - RECEIVE
 ```
 
 La ligne `#Fields` donne le sens des colonnes : la date, l'heure, l'action (`DROP`, « jeté »), le protocole, l'adresse source, l'adresse de destination, puis les ports source et destination. Tout à droite, `RECEIVE` dit que le paquet arrivait. Un fichier de plusieurs milliers de lignes ne se lit pas à l'œil : on le résume. On découpe chaque ligne en mots, on garde l'adresse source et le port visé, et on compte :
@@ -377,6 +377,92 @@ PS C:\Users\Administrator> (Get-Content C:\Administration\regles.txt).Count
 ```
 
 Cela s'appelle un **état de référence** (*baseline*). Le jour où quelque chose vous semblera louche, il suffira de comparer. Gardez ce jour en tête : il arrive au prochain chapitre.
+
+### À vous de jouer
+
+**1. La règle de trop.** Hier soir, quelqu'un a créé une règle « juste pour dépanner » :
+
+```powershell
+PS C:\Users\Administrator> New-NetFirewallRule -Name Depannage -DisplayName "Depannage du soir" -Direction Inbound -Protocol TCP -LocalPort 3389 -Action Allow | Format-List DisplayName,Enabled
+DisplayName : Depannage du soir
+Enabled     : True
+```
+
+Ce matin, le pirate est tout content :
+
+```console
+user@pc-pirate:~$ nmap -Pn -p 22,445,3389 192.168.20.10
+Starting Nmap 7.94 ( https://nmap.org ) at 2026-12-21 10:06 UTC
+Nmap scan report for 192.168.20.10
+Host is up (0.000081s latency).
+PORT     STATE    SERVICE
+22/tcp   filtered ssh
+445/tcp  filtered microsoft-ds
+3389/tcp open     ms-wbt-server
+
+Nmap done: 1 IP address (1 host up) scanned in 1.20 seconds
+```
+
+Faites comme si vous ne connaissiez pas le nom de cette règle, car dans la vraie vie, vous ne le connaîtrez pas. En partant du **port**, retrouvez-la, dites ce qui cloche, et réglez le problème.
+
+**2. Le balayage qui n'en est pas un.** Dans `pfirewall.log`, vous remarquez une autre adresse que celle du pirate, et elle insiste. Est-ce un second pirate ? Résumez le journal pour les adresses du cabinet, et donnez votre diagnostic.
+
+### Correction
+
+**1. La règle de trop.** Nous connaissons le chemin inverse, du port vers la règle :
+
+```powershell
+PS C:\Users\Administrator> Get-NetFirewallPortFilter | Where-Object LocalPort -eq 3389 | Get-NetFirewallRule | Format-Table Name,Enabled,Action
+Name                          Enabled Action
+----                          ------- ------
+RemoteDesktop-UserMode-In-TCP    True Allow
+RemoteDesktop-UserMode-In-UDP   False Allow
+Depannage                        True Allow
+PS C:\Users\Administrator> Get-NetFirewallRule -Name Depannage | Get-NetFirewallAddressFilter | Format-List RemoteAddress
+RemoteAddress : Any
+PS C:\Users\Administrator> Remove-NetFirewallRule -Name Depannage
+```
+
+Deux autorisations pour le même port. La nôtre est réservée au cabinet, l'autre a `RemoteAddress : Any` : tout Internet. Et il suffit d'**une** règle qui dit oui. Notre belle règle étroite ne protégeait plus rien, tout en ayant l'air parfaite.
+
+L'erreur classique est de lire la bonne règle, de la trouver correcte, et de chercher la panne ailleurs. On ne vérifie pas une règle, on vérifie **toutes** celles qui parlent du port. La règle de dépannage est partie, et le pirate retrouve son mur :
+
+```console
+user@pc-pirate:~$ nmap -Pn -p 22,445,3389 192.168.20.10
+Starting Nmap 7.94 ( https://nmap.org ) at 2026-12-21 10:06 UTC
+Nmap scan report for 192.168.20.10
+Host is up.
+PORT     STATE    SERVICE
+22/tcp   filtered ssh
+445/tcp  filtered microsoft-ds
+3389/tcp filtered ms-wbt-server
+
+Nmap done: 1 IP address (1 host up) scanned in 3.00 seconds
+```
+
+**2. Le balayage qui n'en est pas un.** Il venait de là :
+
+```powershell
+PS C:\Users\User> 1..3 | ForEach-Object { Test-NetConnection 192.168.20.10 -Port 5986 -WarningAction SilentlyContinue } | Format-Table RemotePort,TcpTestSucceeded
+RemotePort TcpTestSucceeded
+---------- ----------------
+      5986            False
+      5986            False
+      5986            False
+```
+
+Et le résumé du journal :
+
+```powershell
+PS C:\Users\Administrator> Select-String -Path C:\Windows\System32\LogFiles\Firewall\pfirewall.log -Pattern "DROP" | ForEach-Object { $champs = -split $_.Line; [pscustomobject]@{ Source = $champs[4]; Port = $champs[7] } } | Where-Object Source -like "192.168.*" | Group-Object Source,Port -NoElement
+Count Name
+----- ----
+    3 192.168.10.20, 5986
+```
+
+`PC-COMPTA`, trois fois le **même** port, le 5986. Un pirate essaie des portes au hasard ; celui-ci revient toujours devant la même. C'est un utilisateur, ou un programme, qui croit avoir le droit d'administrer le serveur à distance. On ne bloque pas le poste : on va voir Marie, et on lui demande gentiment qui a travaillé sur son ordinateur ce matin.
+
+Et surtout, on n'ouvre pas le port pour faire cesser le bruit. Le 5986 est réservé à `PC-ADMIN`, et il l'est pour une bonne raison.
 
 ::: summary
 - **Tout interdire, puis autoriser le nécessaire** : `Set-NetFirewallProfile -DefaultInboundAction Block`, sur les **trois** profils.

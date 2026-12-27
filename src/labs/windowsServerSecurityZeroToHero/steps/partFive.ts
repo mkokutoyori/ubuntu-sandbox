@@ -86,6 +86,10 @@ export const PART_FIVE_CHAPTER_TWENTY_TWO: readonly TutorialStep[] = [
     /^Services modifies\s+:\s*$/m, /^Ports modifies\s+:\s*$/m, /^Regles modifiees\s+:\s*$/m, /^Demarrage auto\s+:\s*$/m,
   ], NO_REFUSAL),
   server('ch22-ranger', `reg export HKLM\\SYSTEM\\CurrentControlSet\\Control\\Lsa ${INVENTORY}\\lsa.reg /y\nreg export HKLM\\SYSTEM\\CurrentControlSet\\Control\\SecurityProviders\\SCHANNEL ${INVENTORY}\\schannel.reg /y\nRemove-Item ${OWN_KEY}\nGet-ChildItem ${INVENTORY}\\*.reg | Format-Table Name`, [/^arpege\.reg\s*$/m, /^lsa\.reg\s*$/m, /^schannel\.reg\s*$/m], NO_REFUSAL),
+  server('ch22-exo-prediction', `New-Item HKLM:\\SOFTWARE\\Essai | Out-Null\nSet-ItemProperty HKLM:\\SOFTWARE\\Essai -Name Pain -Value 1 -Type DWord\nSet-ItemProperty HKLM:\\SOFTWARE\\Essai -Name Lait -Value 2 -Type DWord\nreg export HKLM\\SOFTWARE\\Essai C:\\essai.reg /y\nSet-ItemProperty HKLM:\\SOFTWARE\\Essai -Name Pain -Value 12 -Type DWord\nRemove-ItemProperty HKLM:\\SOFTWARE\\Essai -Name Lait\nSet-ItemProperty HKLM:\\SOFTWARE\\Essai -Name Biere -Value 6 -Type DWord`, [/The operation completed successfully\./], NO_REFUSAL),
+  server('ch22-exo-retour', 'reg import C:\\essai.reg\nreg query HKLM\\SOFTWARE\\Essai\nRemove-Item HKLM:\\SOFTWARE\\Essai\nRemove-Item C:\\essai.reg', [/Pain\s+REG_DWORD\s+0x1$/m, /Lait\s+REG_DWORD\s+0x2$/m, /Biere\s+REG_DWORD\s+0x6$/m], NO_REFUSAL),
+  server('ch22-exo-collegue', `Set-ItemProperty "${RDP_POLICY}" -Name MaxIdleTime -Value "30 minutes"\n(Get-ItemProperty "${RDP_POLICY}").MaxIdleTime\nreg query "HKLM\\SOFTWARE\\Policies\\Microsoft\\Windows NT\\Terminal Services"`, [/MaxIdleTime\s+REG_SZ\s+30 minutes$/m, /MaxDisconnectionTime\s+REG_DWORD/], NO_REFUSAL),
+  server('ch22-exo-type', `Set-ItemProperty "${RDP_POLICY}" -Name MaxIdleTime -Value (30 * 60 * 1000) -Type DWord\nreg query "HKLM\\SOFTWARE\\Policies\\Microsoft\\Windows NT\\Terminal Services"\n(Get-ItemProperty "${RDP_POLICY}").MaxIdleTime`, [/MaxIdleTime\s+REG_DWORD\s+0x1b7740$/m, /^1800000$/m], NO_REFUSAL),
 ];
 
 export const ROUTER_ENABLE = 'Un-aiguillage-bien-garde-7';
@@ -131,4 +135,14 @@ export const PART_FIVE_CHAPTER_TWENTY_THREE: readonly TutorialStep[] = [
   server('ch23-bilan-serveur', `Update-MpSignature\npwsh -File ${INVENTORY}\\controle.ps1`, [/^Protection active\s+: True$/m, /^Ports modifies\s+:\s*$/m, /^Demarrage auto\s+:\s*$/m], NO_REFUSAL),
   linux('ch23-bilan-sauvegarde', 'SRV-SAUVEGARDE', fetchCompta('sophie', HARDENED_PASSWORDS.sophie), [/^getting file \\clients\.csv/m]),
   attacker('ch23-bilan-pirate', `nmap -Pn ${s.windows}\nnmap -Pn ${s.backup}\nnmap -Pn ${ARPEGE.router.internet}`, [/1000 filtered/], { forbids: [/\/tcp\s+open/] }),
+  router('ch23-exo-trop-tard', configure(`ip access-list extended DEPUIS-BUREAUX\n130 permit tcp host ${o.accounting} host ${s.backup} eq 22`), [/%SYS-5-CONFIG_I: Configured from console/]),
+  powershell('ch23-exo-refus', 'PC-COMPTA', PORT_22(s.backup), [/^TcpTestSucceeded : False$/m]),
+  router('ch23-exo-lire', OFFICES, [/^ {4}100 deny ip any 192\.168\.20\.0 0\.0\.0\.255 log \(\d+ matches\)$/m, /^ {4}130 permit tcp host 192\.168\.10\.20 host 192\.168\.20\.20 eq 22$/m]),
+  router('ch23-exo-avant', configure(`ip access-list extended DEPUIS-BUREAUX\nno 130\n95 permit tcp host ${o.accounting} host ${s.backup} eq 22`), [/%SYS-5-CONFIG_I: Configured from console/]),
+  powershell('ch23-exo-passe', 'PC-COMPTA', PORT_22(s.backup), [/^TcpTestSucceeded : True$/m]),
+  router('ch23-exo-retirer', configure('ip access-list extended DEPUIS-BUREAUX\nno 95') + `\n${OFFICES}`, [/^ {4}100 deny ip any/m], { forbids: [/eq 22$.*host 192\.168\.20\.20/m, /^ {4}(95|130) /m] }),
+  powershell('ch23-exo-compta', 'PC-COMPTA', reach('5986'), [reached(5986, false)]),
+  powershell('ch23-exo-admin', 'PC-ADMIN', reach('135'), [reached(135, false)]),
+  router('ch23-exo-routeur', 'show logging | include 5986|\\(135\\)', [/192\.168\.10\.20\(\d+\) -> 192\.168\.20\.10\(5986\)/], { forbids: [/\(135\),/] }),
+  server('ch23-exo-serveur', 'Select-String -Path C:\\Windows\\System32\\LogFiles\\Firewall\\pfirewall.log -Pattern "192.168.10.10 192.168.20.10 \\d+ 135 " | Select-Object -Last 1 -ExpandProperty Line', [/DROP TCP 192\.168\.10\.10 192\.168\.20\.10 \d+ 135 /], NO_REFUSAL),
 ];

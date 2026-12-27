@@ -75,6 +75,12 @@ function requestedProtector(ctx: CmdletContext): KeyProtectorRequest | null {
   return null;
 }
 
+function announceRecoveryPassword(ctx: CmdletContext, protector: KeyProtector): void {
+  if (protector.recoveryPassword !== undefined && ctx.named['recoverypassword'] === undefined) {
+    ctx.emitWarning(recoveryPasswordNotice(protector.recoveryPassword));
+  }
+}
+
 abstract class BitLockerCmdlet implements ICmdlet {
   abstract readonly name: string;
   abstract readonly displayName: string;
@@ -116,12 +122,6 @@ abstract class BitLockerCmdlet implements ICmdlet {
 
   protected abstract apply(ctx: CmdletContext, volumes: BitLockerVolumes, letter: string): BitLockerOutcome<unknown>;
 
-  protected announceRecoveryPassword(ctx: CmdletContext, protector: KeyProtector): void {
-    if (protector.recoveryPassword !== undefined && ctx.named['recoverypassword'] === undefined) {
-      ctx.emitWarning(recoveryPasswordNotice(protector.recoveryPassword));
-    }
-  }
-
   protected missingProtector(): never {
     throw new PSRuntimeError(`${this.displayName}: Parameter set cannot be resolved using the specified named parameters. One or more parameters issued cannot be used together or an insufficient number of parameters were provided.`);
   }
@@ -147,7 +147,7 @@ export class EnableBitLockerCmdlet extends BitLockerCmdlet {
       protector, method: this.methodOf(ctx),
       usedSpaceOnly: ctx.named['usedspaceonly'] === true, skipHardwareTest: ctx.named['skiphardwaretest'] === true,
     });
-    if ('value' in outcome) this.announceRecoveryPassword(ctx, outcome.value);
+    if ('value' in outcome) announceRecoveryPassword(ctx, outcome.value);
     return outcome;
   }
 
@@ -223,7 +223,7 @@ export class AddBitLockerKeyProtectorCmdlet extends BitLockerCmdlet {
 
   protected apply(ctx: CmdletContext, volumes: BitLockerVolumes, letter: string): BitLockerOutcome<unknown> {
     const outcome = volumes.addProtector(letter, requestedProtector(ctx) ?? this.missingProtector());
-    if ('value' in outcome) this.announceRecoveryPassword(ctx, outcome.value.added);
+    if ('value' in outcome) announceRecoveryPassword(ctx, outcome.value.added);
     return outcome;
   }
 }

@@ -1,4 +1,5 @@
 import { fromFileTime, toFileTime } from '../../fileTime';
+import { objectTypeGuid } from './schema/directoryGuids';
 
 export interface UserPropertySpec {
   readonly parameter: string;
@@ -62,6 +63,11 @@ export const USER_ACCOUNT_CONTROL = {
   PASSWORD_EXPIRED: 0x800000,
 } as const;
 
+export function isEnabledFromUac(values: readonly string[] | undefined): boolean {
+  const uac = Number(values?.[0] ?? '');
+  return Number.isFinite(uac) && (uac & USER_ACCOUNT_CONTROL.ACCOUNTDISABLE) === 0;
+}
+
 export interface UserFlagSpec {
   readonly parameter: string;
   readonly bit: number;
@@ -91,6 +97,13 @@ export function applyUserFlag(uac: number, spec: UserFlagSpec, wanted: boolean):
   return set ? (uac | spec.bit) >>> 0 : (uac & ~spec.bit) >>> 0;
 }
 
+export function userAccountControlAfter(current: number, flags: Record<string, boolean | undefined>): number {
+  return ACCOUNT_CONTROL_FLAGS.reduce((uac, spec) => {
+    const wanted = flags[spec.parameter];
+    return wanted === undefined ? uac : applyUserFlag(uac, spec, wanted);
+  }, current);
+}
+
 export function readUserFlag(uac: number, spec: UserFlagSpec): boolean {
   const set = (uac & spec.bit) !== 0;
   return spec.inverted ? !set : set;
@@ -113,7 +126,7 @@ export function cannotChangePasswordAce(identitySam: string): {
 export function isCannotChangePasswordAce(ace: { rights: string; accessControlType: string; objectType: string }): boolean {
   return ace.accessControlType === 'Deny'
     && ace.rights === CHANGE_PASSWORD_RIGHT
-    && ace.objectType === CHANGE_PASSWORD_OBJECT_TYPE;
+    && objectTypeGuid(ace.objectType) === objectTypeGuid(CHANGE_PASSWORD_OBJECT_TYPE);
 }
 
 export const NEVER_EXPIRES = '9223372036854775807';

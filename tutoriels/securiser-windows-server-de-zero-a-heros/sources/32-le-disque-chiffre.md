@@ -202,6 +202,37 @@ Autrement dit, BitLocker ne remplace rien de ce que nous avons fait avant. Il fe
 
 Deux lignes, deux `On`. Le patron peut retourner petit-déjeuner.
 
+### À vous de jouer
+
+**1. Verrouillé, puis redémarré.** Vous verrouillez `D:`, puis vous redémarrez le serveur sans taper le moindre mot de passe. Au retour, `D:` sera-t-il ouvert ou fermé ? Écrivez votre réponse, et surtout votre **pourquoi**.
+
+**2. La pire perte.** Listez les protecteurs des deux disques. Pour chacun des accidents suivants, dites si les données de `C:` et de `D:` sont encore lisibles, et avec quoi : la carte mère grille ; quelqu'un oublie le mot de passe de `D:` ; la feuille des clés de secours brûle ; la feuille brûle **et** la carte mère grille.
+
+### Correction
+
+**1. Verrouillé, puis redémarré.**
+
+{{step:ch32-exo-verrou}}
+
+{{step:ch32-exo-reveil}}
+
+Ouvert ! `Lock-BitLocker` ne ferme que jusqu'au prochain démarrage. `AutoUnlockEnabled` vaut `True` : la clé de `D:` est rangée sur `C:`, et dès que `C:` s'ouvre, grâce à la puce TPM, il ouvre `D:` à son tour. L'un tient la main de l'autre.
+
+Si vous avez répondu « fermé », vous comptiez sur le verrou pour protéger `D:` d'un voleur qui emporterait le serveur **entier**. Il ne le fait pas. Ce qui le protège encore, à ce moment-là, c'est l'écran de connexion de Windows, donc nos mots de passe.
+
+**2. La pire perte.**
+
+{{step:ch32-exo-protecteurs}}
+
+| Accident | `C:` | `D:` |
+|----------|------|------|
+| la carte mère grille, et la puce avec elle | clé de secours | mot de passe ou clé de secours |
+| mot de passe de `D:` oublié | rien ne change | ouverture automatique, ou clé de secours |
+| la feuille des clés brûle | la puce ouvre toujours | mot de passe ou ouverture automatique |
+| la feuille brûle **et** la carte mère grille | **perdu** | le mot de passe, si quelqu'un s'en souvient |
+
+Un protecteur est une clé de plus, et **une** suffit. Le danger n'est donc pas d'en perdre une, c'est de ne pas s'en apercevoir. Le jour où la feuille brûle, on en imprime une neuve le jour même, tant que la puce répond encore. Et si vous avez pensé « de toute façon, il y a la sauvegarde », gardez cette idée : elle a son propre chapitre.
+
 ::: summary
 - Les droits NTFS sont appliqués par Windows. Un disque branché ailleurs n'a plus de gardien : seul le **chiffrement** le protège.
 - `Install-WindowsFeature BitLocker`, puis un redémarrage. `Get-BitLockerVolume` montre l'état : on veut `FullyEncrypted` **et** `On`.

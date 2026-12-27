@@ -1,8 +1,9 @@
 import type { TutorialStep } from '@/labs/tutorial/engine';
+import { NO_REPLY, REPLIES } from '@/labs/tutorial/pingResults';
 import { administrator, fortios, ios, linux, powershell, vrp } from '@/labs/tutorial/deviceSteps';
 import { MILLS } from '../../plan';
 import { FORTIOS_REFUSED, IOS_CONFIGURED, REFUSED, SILENT, VRP_CONFIGURED, VRP_REFUSED, listen, stopAndRead } from '../listening';
-import { ALL_LOST, IOS_SAVED, NO_LOSS, NO_REPLY, REPLIES, VRP_SAVED, WILDCARD } from './shared';
+import { ALL_LOST, IOS_SAVED, NO_LOSS, VRP_SAVED, WILDCARD } from './shared';
 
 const { treval, extranet, kermaric, ancelin, brezac } = MILLS;
 const ABSENT_GATEWAY = '10.10.0.254';

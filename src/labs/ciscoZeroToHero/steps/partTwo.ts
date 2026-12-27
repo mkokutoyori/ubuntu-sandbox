@@ -1,7 +1,8 @@
 import type { TutorialStep } from '@/labs/tutorial/engine';
+import { NO_REPLY, REPLIES } from '@/labs/tutorial/pingResults';
 import { administrator, dotted, ios, linux, powershell } from '@/labs/tutorial/deviceSteps';
 import { MUSEUM } from '../plan';
-import { ALL_LOST, CONFIGURED, IOS_PINGED, NO_LOSS, NO_REPLY, REFUSED, REPLIES, SAVED, configure, openAndConfigure } from './shared';
+import { ALL_LOST, CONFIGURED, IOS_PINGED, NO_LOSS, REFUSED, SAVED, configure, openAndConfigure } from './shared';
 
 const { admin, direction, fibre, flat, operator, parking, reserve, servers, tickets, transit, visitors } = MUSEUM;
 const CORE_LINKS = '10,20,40,50,99';
@@ -172,7 +173,7 @@ const REHEARSAL: readonly TutorialStep[] = [
   administrator('ch17-nour-verif', 'PC-BILLETTERIE', `ipconfig /release\nipconfig /renew\ncurl.exe -s http://${servers.server}/`, [/caisse et reservations/], { advanceMs: STP_SETTLES_MS }),
   ios('ch17-piste-adele', 'SW-COEUR', 'show ip interface brief | include Vlan\nshow interfaces trunk', [/^Vlan20 +10\.1\.20\.1 +YES \S+ +administratively down down$/m, /^Fa0\/23 +10,40,50,99$/m], REFUSED),
   configure('ch17-remede-adele', 'SW-COEUR', `interface vlan ${direction.vlan}\nno shutdown\ninterface FastEthernet0/23\nswitchport trunk allowed vlan add ${direction.vlan}`),
-  powershell('ch17-adele-verif', 'PC-DIRECTION', `ping -n 4 ${servers.server}`, [/Received = [34], Lost = [01]/], { advanceMs: STP_SETTLES_MS }),
+  powershell('ch17-adele-verif', 'PC-DIRECTION', `ping -n 4 ${servers.server}`, [REPLIES(3)], { advanceMs: STP_SETTLES_MS }),
   ios('ch17-piste-vous', 'R-ORVALLE', 'show running-config | include ip nat inside source\nshow access-lists 1', [/^ip nat inside source list 1 interface GigabitEthernet0\/0 overload$/m, /10 permit 10\.1\.0\.0, wildcard bits 0\.0\.15\.255/], REFUSED),
   configure('ch17-remede-vous', 'R-ORVALLE', 'no access-list 1\naccess-list 1 permit 10.1.0.0 0.0.255.255'),
   linux('ch17-vous-verif', 'PC-RESEAU', `ping -c 2 -q ${operator.web}`, [NO_LOSS]),

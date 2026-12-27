@@ -128,6 +128,30 @@ LAPS sait aussi gérer le compte de restauration des contrôleurs de domaine, ce
 
 Une dernière question se pose : à quoi sert encore le compte local `Administrator`, maintenant que le support a `GG-Support` ? À un seul moment, celui où le poste **ne joint plus le domaine** : carte réseau en panne, câble coupé, relation de confiance rompue. C'est une issue de secours. On la garde fermée, avec une clé unique, et on vérifie de temps en temps qu'elle s'ouvre.
 
+### À vous de jouer
+
+**Périmé, et alors ?** Le technicien a utilisé le mot de passe de `PC-ADMIN` au téléphone, dans le train. Il faut le changer. Sur le contrôleur, vous le déclarez périmé, puis vous le relisez aussitôt :
+
+{{step:ch30-exo-perimer}}
+
+Quelqu'un qui a entendu l'ancien mot de passe peut-il encore entrer, à cet instant ? Comment le savez-vous ? Faites le nécessaire pour que ce soit non.
+
+### Correction
+
+**Périmé, et alors ?** Oui, il peut encore entrer. Regardez `PasswordUpdateTime` : la date n'a pas bougé. Seule `ExpirationTimestamp` a changé. Vous avez collé une étiquette « à changer » dans l'annuaire, et l'annuaire ne change jamais le mot de passe d'un poste. C'est le **poste** qui s'en charge, quand il fait son tour. S'il est éteint, ou dans une valise, rien ne se passe.
+
+Ne l'attendons pas :
+
+{{step:ch30-exo-passage}}
+
+Silencieux, comme d'habitude. Le contrôleur, lui, a la réponse :
+
+{{step:ch30-exo-change}}
+
+La date est neuve, et l'échéance repart pour trente jours. L'ancien mot de passe ne vaut plus rien.
+
+L'erreur est de confondre l'**ordre** et le **travail**. Une commande qui réussit sur le contrôleur prouve que la demande est partie ; pour savoir si elle est exécutée, on regarde `PasswordUpdateTime`. C'est vrai pour LAPS, pour les stratégies de groupe, et un peu aussi pour les collègues.
+
 ::: summary
 - Le même mot de passe d'administrateur local sur tous les postes permet le **mouvement latéral** : un poste piégé ouvre tous les autres.
 - **LAPS** donne à chaque machine un mot de passe unique, aléatoire, renouvelé, rangé chiffré dans l'annuaire.

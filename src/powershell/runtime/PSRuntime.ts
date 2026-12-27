@@ -16,6 +16,7 @@
  *   5. Helper utilities
  */
 
+import { displayedFormatRecords, formatRecords, isFormatCommand, readsFormattedText } from './formatRecords';
 import { declareOutputType } from './semantics/CmdletOutputTypes';
 import { securityIdentifierOrNull } from './dotnetSecurityIdentifier';
 import { ENCODING_STATICS, fromBase64, toBase64 } from './dotnetEncoding';
@@ -3352,10 +3353,26 @@ export class PSRuntime {
       if (valueIsConsumed) this.takeNonStreamLines(printedByThisStage);
       const variable = this.pipelineVariableOf(commands[i], env);
       if (variable !== null && i < to - 1) return this.flowPerItem(commands, i + 1, to, result, variable, env, final);
+      if (i < to - 1) result = this.handedOverRecords(commands[i], commands[i + 1], pipeInput, result, env);
       pipeInput = i === 0 && input === undefined && result === null && this.isExplicitNull(commands[i], commands[i + 1], env) ? [null] : result;
     }
+    if (final) result = displayedFormatRecords(result);
     if (failedStage) this.setStatus(false);
     return result;
+  }
+
+  private registeredName(command: PSCommand, env: PSEnvironment): string | undefined {
+    if (command.name.type === 'ScriptBlock') return undefined;
+    return this.registry.resolve(this.resolveCommandName(command.name, env).toLowerCase())?.name;
+  }
+
+  private handedOverRecords(source: PSCommand, consumer: PSCommand, input: PSValue, produced: PSValue, env: PSEnvironment): PSValue {
+    if (typeof produced !== 'string' || produced === '') return produced;
+    const formatter = this.registeredName(source, env);
+    if (formatter === undefined || !isFormatCommand(formatter)) return produced;
+    const reader = this.registeredName(consumer, env);
+    if (reader === undefined || readsFormattedText(reader)) return produced;
+    return formatRecords(formatter, produced, Array.isArray(input) ? input.length : 1);
   }
 
   private isExplicitNull(source: PSCommand, consumer: PSCommand | undefined, env: PSEnvironment): boolean {

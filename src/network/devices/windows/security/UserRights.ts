@@ -60,6 +60,12 @@ export const UAC_FILTERED_TOKEN_PRIVILEGES: ReadonlySet<string> = new Set([
   'SeShutdownPrivilege', 'SeChangeNotifyPrivilege', 'SeUndockPrivilege', 'SeIncreaseWorkingSetPrivilege', 'SeTimeZonePrivilege',
 ]);
 
+export const SPECIAL_LOGON_PRIVILEGES: readonly string[] = PRIVILEGES.map((p) => p.name).filter((name) => new Set([
+  'SeTcbPrivilege', 'SeBackupPrivilege', 'SeCreateTokenPrivilege', 'SeDebugPrivilege', 'SeEnableDelegationPrivilege', 'SeAuditPrivilege',
+  'SeImpersonatePrivilege', 'SeLoadDriverPrivilege', 'SeSecurityPrivilege', 'SeSystemEnvironmentPrivilege', 'SeAssignPrimaryTokenPrivilege',
+  'SeRestorePrivilege', 'SeTakeOwnershipPrivilege',
+]).has(name));
+
 const SENSITIVE_PRIVILEGES: ReadonlySet<string> = new Set([
   'SeAssignPrimaryTokenPrivilege', 'SeAuditPrivilege', 'SeCreateTokenPrivilege', 'SeDebugPrivilege', 'SeImpersonatePrivilege',
   'SeLoadDriverPrivilege', 'SeSystemEnvironmentPrivilege', 'SeTcbPrivilege', 'SeEnableDelegationPrivilege',
@@ -100,6 +106,7 @@ const ALL_SERVICES = 'S-1-5-80-0';
 const VIRTUAL_MACHINES = 'S-1-5-83-0';
 const RESTRICTED_SERVICES = 'S-1-5-99-0';
 const WDI_SERVICE_HOST = 'S-1-5-80-3139157870-2983391045-3678747466-658725712-1809340420';
+const AUTHENTICATED_USERS = 'S-1-5-11';
 const RESTRICTED_SERVICE_IMPERSONATION = 'S-1-5-99-216390572-1995538116-3857911515-2404958512-2623887229';
 
 function serverDefaults(): Array<[string, string[]]> {
@@ -180,6 +187,11 @@ export class UserRightsAssignment {
 
   constructor(edition: WindowsEdition, guestSid: string) {
     for (const [right, holders] of edition === 'server' ? serverDefaults() : clientDefaults(guestSid)) this.rights.set(right, holders);
+  }
+
+  grantDomainControllerRights(): void {
+    this.assign('SeMachineAccountPrivilege', [AUTHENTICATED_USERS]);
+    this.assign('SeEnableDelegationPrivilege', [ADMINISTRATORS]);
   }
 
   holders(right: string): readonly string[] {

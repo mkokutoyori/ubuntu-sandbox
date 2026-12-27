@@ -7,7 +7,7 @@
 
 import { Port } from '../../hardware/Port';
 import { IPAddress, MACAddress, SubnetMask, IPv6Address, type IPv4Option } from '../../core/types';
-import type { ARPEntry, Echo6Options, PingResult } from '../EndHost';
+import type { ARPEntry, Echo6Options, PingResult, RouteRemovalFilter } from '../EndHost';
 import type { HttpCertificateBinding } from './server/iis/HttpCertificateBinding';
 import type { NetFirewallRuleEntry } from './netFirewallRule';
 import type { WindowsAdapterIdentity } from './netAdapter';
@@ -124,7 +124,7 @@ export interface WinCommandContext {
   setDefaultGateway(gw: IPAddress): void;
   clearDefaultGateway(): void;
   addStaticRoute(network: IPAddress, mask: SubnetMask, nextHop: IPAddress, metric: number): boolean;
-  removeRoute(dest: IPAddress, mask: SubnetMask): boolean;
+  removeRoute(dest: IPAddress, mask: SubnetMask, filter?: RouteRemovalFilter): boolean;
   configureIPv6Interface(ifName: string, address: IPv6Address, prefixLength: number): boolean;
   removeIPv6Interface(ifName: string, address: IPv6Address): boolean;
   addIPv6StaticRoute(prefix: IPv6Address, prefixLength: number,

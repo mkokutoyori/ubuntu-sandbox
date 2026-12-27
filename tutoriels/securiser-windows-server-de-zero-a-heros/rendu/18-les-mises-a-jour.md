@@ -22,7 +22,7 @@ Source        Description      HotFixID      InstalledBy          InstalledOn
 ------        -----------      --------      -----------          -----------
 SRV-ARPEGE    Security Update  KB5011497     NT AUTHORITY\SYSTEM  3/8/2022 12:00:00 AM
 PS C:\Users\Administrator> Get-Date
-Monday, December 21, 2026 11:41:18 AM
+Monday, December 21, 2026 11:38:45 AM
 ```
 
 La première ligne donne la version complète de Windows. Découpons-la :
@@ -379,8 +379,8 @@ Ne laissez jamais le port 8530 visible d'Internet. En octobre 2025, une faille d
 PS C:\Users\Administrator> Get-WsusComputer
 Computer   IP Address    Operating System                       Last Status Report
 --------   ----------    ----------------                       ------------------
-SRV-ARPEGE 127.0.0.1     Microsoft Windows Server 2022 Standard 12/21/2026 11:41:20 AM
-PC-COMPTA  192.168.10.20 Microsoft Windows 11 Pro               12/21/2026 11:41:20 AM
+SRV-ARPEGE 127.0.0.1     Microsoft Windows Server 2022 Standard 12/21/2026 11:38:47 AM
+PC-COMPTA  192.168.10.20 Microsoft Windows 11 Pro               12/21/2026 11:38:47 AM
 PS C:\Users\Administrator> Get-WsusUpdate -Status Needed | Format-Table Title,Approved -Wrap
 Title                                                                                                          Approved
 -----                                                                                                          --------
@@ -423,7 +423,7 @@ Une semaine passe.
 
 ```powershell
 PS C:\Users\Administrator> Get-Date
-Tuesday, December 29, 2026 11:41:34 AM
+Tuesday, December 29, 2026 11:39:00 AM
 PS C:\Users\Administrator> cmd /c ver
 Microsoft Windows [Version 10.0.20348.4648]
 PS C:\Users\Administrator> Get-HotFix
@@ -431,7 +431,7 @@ Source        Description      HotFixID      InstalledBy          InstalledOn
 ------        -----------      --------      -----------          -----------
 SRV-ARPEGE    Security Update  KB5073457     NT AUTHORITY\SYSTEM  12/27/2026 12:00:00 AM
 PS C:\Users\Administrator> Get-WinEvent -FilterHashtable @{LogName='System';Id=1074} -MaxEvents 1 | Format-List TimeCreated,Message
-TimeCreated : 12/27/2026 3:15:30 AM
+TimeCreated : 12/27/2026 3:15:56 AM
 Message     : The process C:\Windows\system32\svchost.exe (SRV-ARPEGE) has initiated the restart of computer SRV-ARPEGE on behalf of user NT AUTHORITY\SYSTEM for the following reason: Operating System: Service pack (Planned)
  Reason Code: 0x80020010
  Shutdown Type: restart
@@ -448,8 +448,8 @@ Count
 PS C:\Users\Administrator> Get-WsusComputer
 Computer   IP Address    Operating System                       Last Status Report
 --------   ----------    ----------------                       ------------------
-SRV-ARPEGE 127.0.0.1     Microsoft Windows Server 2022 Standard 12/28/2026 7:42:33 PM
-PC-COMPTA  192.168.10.20 Microsoft Windows 11 Pro               12/21/2026 11:41:20 AM
+SRV-ARPEGE 127.0.0.1     Microsoft Windows Server 2022 Standard 12/28/2026 7:39:59 PM
+PC-COMPTA  192.168.10.20 Microsoft Windows 11 Pro               12/21/2026 11:38:47 AM
 ```
 
 Plus rien ne manque. Vous gardez la seule décision qui compte, **approuver**, et la machine fait le reste.
@@ -461,6 +461,48 @@ WSUS est ancien : Microsoft a annoncé en 2024 qu'il ne recevrait plus de nouvea
 ### Et le reste ?
 
 Windows Update s'occupe de Windows. Il ne connaît ni le logiciel de comptabilité, ni le lecteur de PDF, ni le navigateur s'il n'est pas de Microsoft, ni le serveur Linux de sauvegarde, ni le routeur. Tenez une liste : une ligne par logiciel, sa version, et l'endroit où son éditeur publie ses correctifs. Un quart d'heure par mois suffit, le deuxième mercredi par exemple : Microsoft publie ses correctifs le deuxième **mardi** de chaque mois, le fameux *Patch Tuesday*.
+
+### À vous de jouer
+
+**Deux chiffres à l'envers.** Sur `PC-COMPTA`, quelqu'un a retapé à la main l'adresse du serveur WSUS. Depuis, la recherche échoue :
+
+```powershell
+PS C:\Users\Administrator> "WUServer","WUStatusServer" | ForEach-Object { Set-ItemProperty "HKLM:\SOFTWARE\Policies\Microsoft\Windows\WindowsUpdate" $_ "http://192.168.20.10:8350" }
+PS C:\Users\Administrator> $session = New-Object -ComObject Microsoft.Update.Session
+PS C:\Users\Administrator> $trouve = $session.CreateUpdateSearcher().Search("IsInstalled=0 and Type='Software'")
+OperationStopped: Exception from HRESULT: 0x80072EE2
+```
+
+Le code est `0x80072EE2`. Avant de le chercher sur Internet, posez-vous deux questions : **à qui** ce poste demande-t-il ses mises à jour, et ce port-là répond-il ? Trouvez la faute et corrigez-la.
+
+### Correction
+
+**Deux chiffres à l'envers.** Le code veut dire « délai dépassé » : le poste a frappé, personne n'a ouvert. Relisons donc l'adresse, et frappons nous-mêmes à la bonne porte :
+
+```powershell
+PS C:\Users\Administrator> Get-ItemProperty "HKLM:\SOFTWARE\Policies\Microsoft\Windows\WindowsUpdate" | Format-List WU*,Target*
+WUServer           : http://192.168.20.10:8350
+WUStatusServer     : http://192.168.20.10:8350
+TargetGroup        : Postes
+TargetGroupEnabled : 1
+PS C:\Users\Administrator> Test-NetConnection 192.168.20.10 -Port 8530 -WarningAction SilentlyContinue | Format-List RemotePort,TcpTestSucceeded
+RemotePort       : 8530
+TcpTestSucceeded : True
+```
+
+Le serveur répond très bien sur le **8530**. Mais `WUServer` et `WUStatusServer` disent **8350**. Deux chiffres inversés, comme sur un numéro de téléphone. Corrigeons les deux valeurs, car Windows exige qu'elles soient identiques :
+
+```powershell
+PS C:\Users\Administrator> "WUServer","WUStatusServer" | ForEach-Object { Set-ItemProperty "HKLM:\SOFTWARE\Policies\Microsoft\Windows\WindowsUpdate" $_ "http://192.168.20.10:8530" }
+PS C:\Users\Administrator> $session = New-Object -ComObject Microsoft.Update.Session
+PS C:\Users\Administrator> $trouve = $session.CreateUpdateSearcher().Search("IsInstalled=0 and Type='Software'")
+PS C:\Users\Administrator> $trouve.Updates.Count
+0
+```
+
+Plus d'erreur, et zéro mise à jour manquante.
+
+Le mauvais réflexe serait d'effacer la stratégie pour que le poste retourne chez Microsoft. La recherche marcherait, et vous n'auriez plus aucune nouvelle de ce poste dans le tableau de WSUS. Un poste muet ne se plaint pas ; c'est bien le problème.
 
 ::: summary
 - `ver` donne la révision de Windows, `Get-HotFix` les correctifs installés. Une mise à jour **cumulative** contient toutes les précédentes.

@@ -467,6 +467,16 @@ describe('nltest /dsgetdc:', () => {
     const out = await member.executeCmdCommand('nltest /dsgetdc:lab.local');
     expect(out).toMatch(/RPC_S_SERVER_UNAVAILABLE/);
   });
+
+  it('/force asks the DNS again, and a server that does not know the domain ends the search', async () => {
+    const { member } = await buildLan();
+    await run(ps(member), 'Add-Computer -DomainName lab.local -Credential "Administrator:P@ssw0rd" -Server 192.168.40.10');
+    await run(ps(member), 'Set-DnsClientServerAddress -InterfaceAlias "Ethernet 0" -ServerAddresses 192.168.40.10');
+    expect(await member.executeCmdCommand('nltest /dsgetdc:lab.local /force')).toMatch(/command completed successfully/i);
+    await run(ps(member), 'Set-DnsClientServerAddress -InterfaceAlias "Ethernet 0" -ServerAddresses 192.168.40.77\nClear-DnsClientCache');
+    expect(await member.executeCmdCommand('nltest /dsgetdc:lab.local')).toMatch(/command completed successfully/i);
+    expect(await member.executeCmdCommand('nltest /dsgetdc:lab.local /force')).toMatch(/ERROR_NO_SUCH_DOMAIN/);
+  });
 });
 
 describe('dcdiag', () => {

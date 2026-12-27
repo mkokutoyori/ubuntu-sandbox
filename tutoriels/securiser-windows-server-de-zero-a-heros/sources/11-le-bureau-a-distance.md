@@ -160,6 +160,34 @@ Chaque ouverture de session par le Bureau à distance laisse un **4624** de type
 
 Trois ouvertures : celle du technicien, la première de Marie, et sa reconnexion, car Windows vérifie de nouveau son identité avant de lui rendre sa session. Deux fermetures seulement, puisqu'il n'y a jamais eu que deux sessions. Et rien qui dise que Marie est partie puis revenue : trois 4624 pour deux sessions, c'est au lecteur du journal de le deviner. Nous reprendrons l'audit en entier dans la partie consacrée aux journaux. Pour l'instant, retenez qu'un journal ne contient que ce qu'on lui a demandé de noter.
 
+### À vous de jouer
+
+**Trois conditions, une panne.** Un collègue est passé sur le serveur et a « fait un petit réglage de rien du tout ». Depuis, voici ce que voit le technicien :
+
+{{step:ch11-exo-refus}}
+
+Au début du chapitre, nous avons vu qu'il faut trois choses pour que le Bureau à distance réponde : un service, un réglage du registre, une règle de pare-feu. Laquelle manque ? Vérifiez les trois **avant** de toucher à quoi que ce soit, puis réparez.
+
+### Correction
+
+**Trois conditions, une panne.** Avouons-le : le collègue, c'était nous. Voici son petit réglage, et ce qu'il devient dans la liste des ports :
+
+{{step:ch11-exo-panne}}
+
+Plus personne n'écoute sur le 3389. Passons les trois conditions en revue :
+
+{{step:ch11-exo-reparer}}
+
+Le service tourne, la règle est active, `fDenyTSConnections` vaut **1** : c'est lui. Remis à 0, le port revient aussitôt, sans redémarrage.
+
+L'erreur classique est de commencer par « désactiver le pare-feu, pour voir ». Ici, cela n'aurait rien changé, et le serveur serait resté grand ouvert pendant que vous cherchiez ailleurs. Le message de `mstsc`, lui, ne vous aide pas beaucoup : il propose trois causes et vous laisse choisir. On regarde, puis on touche.
+
+Le technicien peut-il de nouveau entrer ?
+
+{{step:ch11-exo-revenu}}
+
+Tout est comme avant l'exercice, et il a refermé sa session derrière lui.
+
 ::: summary
 - Le Bureau à distance (RDP) écoute sur le port **TCP 3389** ; il exige le service `TermService`, `fDenyTSConnections` à **0** et la règle de pare-feu `RemoteDesktop-UserMode-In-TCP`. Le port est la valeur `PortNumber` de la clé `RDP-Tcp`.
 - Le droit d'entrer est `SeRemoteInteractiveLogonRight`, donné à **Administrators** et à **Remote Desktop Users** : pour ouvrir le Bureau à distance à un utilisateur, on l'ajoute à **Remote Desktop Users**, jamais à **Administrators**.

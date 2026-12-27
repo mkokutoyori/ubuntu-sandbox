@@ -99,9 +99,9 @@ Même numéro, `29517242`, état `SUCCESS`. Les deux moitiés sont d'accord. `da
 
 ```console
 oracle@srv-ora:/u01/app/oracle/product/19c/dbhome_1/OPatch$ $ORACLE_HOME/OPatch/datapatch -verbose
-SQL Patching tool version 19.3.0.0.0 Production on Mon Dec 28 08:05:18 2026
+SQL Patching tool version 19.3.0.0.0 Production on Mon Dec 28 08:05:31 2026
 
-Log file for this invocation: /u01/app/oracle/cfgtoollogs/sqlpatch/sqlpatch_14118_2026_12_28_08_05_18/sqlpatch_invocation.log
+Log file for this invocation: /u01/app/oracle/cfgtoollogs/sqlpatch/sqlpatch_14131_2026_12_28_08_05_31/sqlpatch_invocation.log
 
 Connecting to database...OK
 Gathering database info...done
@@ -115,7 +115,7 @@ Current state of release update SQL patches:
   Binary registry:
     19.3.0.0.0 Release_Update 190410122720: Installed
   SQL registry:
-    Applied 19.3.0.0.0 Release_Update 190410122720 successfully on 28-DEC-26 08.05.18.000000 AM
+    Applied 19.3.0.0.0 Release_Update 190410122720 successfully on 28-DEC-26 08.05.31.000000 AM
 
 Adding patches to installation queue and performing prereq checks...done
 Installation queue:
@@ -123,7 +123,7 @@ Installation queue:
   No release update patches need to be installed
   No interim patches need to be applied
 
-SQL Patching tool complete on Mon Dec 28 08:05:18 2026
+SQL Patching tool complete on Mon Dec 28 08:05:31 2026
 ```
 
 « *Binary registry* », c'est la maison. « *SQL registry* », c'est la base. Tout est aligné, il n'y a rien à faire. Vous pouvez donc le lancer sans crainte, aussi souvent que vous le voulez.

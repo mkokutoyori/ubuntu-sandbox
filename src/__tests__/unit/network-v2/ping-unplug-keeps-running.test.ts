@@ -131,7 +131,7 @@ async function transcript(
   });
   const stats = render === 'linux'
     ? formatPingStats(target, results.length, results as never, Date.now() - startedAt)
-    : formatWinPingStats(target, results.length, results as never);
+    : formatWinPingStats(target, results.length, results as never, lines);
   return [...lines, ...stats];
 }
 

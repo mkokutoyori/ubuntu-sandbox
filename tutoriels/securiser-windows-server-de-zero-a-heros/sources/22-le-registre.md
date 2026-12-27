@@ -247,6 +247,36 @@ Le jour où quelqu'un aura « nettoyé le registre » avec un logiciel miracle, 
 
 Notre serveur est maintenant bien fermé. Mais tout ce que nous avons fait se passe **sur lui**. S'il tombe, il n'y a plus rien derrière. Au prochain chapitre, nous allons donc placer un garde devant.
 
+### À vous de jouer
+
+**1. Le retour du fichier `.reg`.** Dans une clé d'essai, on écrit `Pain` à 1 et `Lait` à 2, puis on exporte. Ensuite, on change `Pain` en 12, on supprime `Lait`, et on ajoute `Biere` à 6 :
+
+{{step:ch22-exo-prediction}}
+
+On importe maintenant le fichier. Que contiendra la clé ? Écrivez les trois valeurs avant de regarder.
+
+**2. Trente minutes, ou presque.** Un collègue trouve notre `MaxIdleTime` illisible. « Un million huit cent mille, qui peut comprendre ça ? » Il le remplace par quelque chose de plus humain :
+
+{{step:ch22-exo-collegue}}
+
+Pourquoi n'a-t-il reçu aucune erreur ? La limite s'applique-t-elle encore ? Réparez sans avoir à ressortir la calculatrice.
+
+### Correction
+
+**1. Le retour du fichier `.reg`.**
+
+{{step:ch22-exo-retour}}
+
+`Pain` est revenu à 1, `Lait` est ressuscité, et `Biere` est restée. L'importation **écrit** ce que contient le fichier, elle ne retire rien. Si vous aviez parié sur la disparition de la bière, vous pensiez à une photo que l'on remet en place. C'est plutôt une liste de courses : ce qui n'est pas dessus reste dans le frigo.
+
+La clé et le fichier sont partis à la poubelle : ils n'avaient pas d'autre but.
+
+**2. Trente minutes, ou presque.** Le registre range ce qu'on lui donne. « 30 minutes » est un texte tout à fait correct, donc `REG_SZ`, donc aucune erreur. Mais le Bureau à distance attend un **nombre**. Il trouve du texte, il l'ignore, et les sessions oubliées ne se ferment plus. Rien ne vous préviendra : seul `reg query` montre le type, et sa ligne détonne à côté de `MaxDisconnectionTime`.
+
+{{step:ch22-exo-type}}
+
+Laissons PowerShell faire la multiplication : trente minutes, soixante secondes, mille millisecondes. La valeur est redevenue un `REG_DWORD`. Le `0x1b7740` de `reg query` et le `1800000` de `Get-ItemProperty` sont le même nombre, l'un en hexadécimal, l'autre comme à l'école.
+
 ::: summary
 - Le registre est une armoire : des **ruches**, des **clés**, des **valeurs**. `HKLM` pour la machine, `HKCU` pour la personne connectée.
 - Une valeur a un **type**. Un `REG_SZ` à la place d'un `REG_DWORD`, et le réglage ne fait rien.

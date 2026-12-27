@@ -158,9 +158,9 @@ PS C:\> Set-LocalUser -Name Administrator -Password (ConvertTo-SecureString "Le-
 PS C:\> Get-LocalUser -Name Administrator,marie,paul | Format-Table Name,PasswordLastSet
 Name          PasswordLastSet
 ----          ---------------
-Administrator 12/21/2026 8:10:09 AM
-marie         12/21/2026 8:10:09 AM
-paul          12/21/2026 8:10:09 AM
+Administrator 12/21/2026 8:10:15 AM
+marie         12/21/2026 8:10:15 AM
+paul          12/21/2026 8:10:15 AM
 ```
 
 ::: warning
@@ -230,7 +230,7 @@ Process Information:
 Network Information:
 	Workstation Name:	PC-PIRATE
 	Source Network Address:	203.0.113.66
-	Source Port:		40746
+	Source Port:		36190
 
 Detailed Authentication Information:
 	Logon Process:		NtLmSsp
@@ -260,6 +260,84 @@ Account active               Yes
 ```
 
 En cas d'urgence, un administrateur peut aussi déverrouiller un compte immédiatement avec `net user marie /active:yes`. Mais la vraie solution contre l'attaquant est ailleurs : ne pas exposer le partage de fichiers à Internet. C'est le travail du pare-feu, au chapitre 16.
+
+### À vous de jouer
+
+**1. Le casting.** Cinq mots de passe se présentent pour un compte `cobaye`, dont le nom complet est « Paul Garnier ». La politique est celle que nous venons de poser : 12 caractères au moins, et la complexité.
+
+- `Soleil-2024`
+- `garnier-au-balcon-7`
+- `vive-les-vacances`
+- `12345678901234`
+- `Trois-velos-dans-la-cour`
+
+Un seul sera engagé. Lequel, et pourquoi les autres sont-ils recalés ? Répondez sur papier, puis faites passer l'audition à Windows. Un indice pour la frappe : `net user cobaye <mot de passe> /add /fullname:"Paul Garnier"` crée le compte d'un coup.
+
+**2. « Je n'ai rien touché ! »** Marie appelle, un peu fâchée. Son compte est bloqué, et elle jure qu'elle n'a pas tapé une seule fois son mot de passe ce matin. Sur `SRV-SAUVEGARDE`, une petite copie nocturne écrite l'an passé vient justement de tourner :
+
+```console
+root@srv-sauvegarde:~# for essai in 1 2 3 4 5 6; do smbclient //192.168.20.10/Compta -U 'marie%Compta2020' -c ls; done
+session setup failed: NT_STATUS_LOGON_FAILURE
+session setup failed: NT_STATUS_LOGON_FAILURE
+session setup failed: NT_STATUS_LOGON_FAILURE
+session setup failed: NT_STATUS_LOGON_FAILURE
+session setup failed: NT_STATUS_LOGON_FAILURE
+session setup failed: NT_STATUS_ACCOUNT_LOCKED_OUT
+```
+
+Marie dit-elle vrai ? Que s'est-il passé ? Prouvez-le avec le journal du serveur, puis rendez-lui son compte. Et réfléchissez : que faut-il réparer pour qu'elle ne rappelle pas demain ?
+
+### Correction
+
+**1. Le casting.** Voici le verdict, dans l'ordre :
+
+```powershell
+PS C:\> net user cobaye Soleil-2024 /add /fullname:"Paul Garnier"
+The password does not meet the password policy requirements. Check the minimum password length, password complexity and password history requirements.
+
+More help is available by typing NET HELPMSG 2245.
+PS C:\> net user cobaye garnier-au-balcon-7 /add /fullname:"Paul Garnier"
+The password does not meet the password policy requirements. Check the minimum password length, password complexity and password history requirements.
+
+More help is available by typing NET HELPMSG 2245.
+PS C:\> net user cobaye vive-les-vacances /add /fullname:"Paul Garnier"
+The password does not meet the password policy requirements. Check the minimum password length, password complexity and password history requirements.
+
+More help is available by typing NET HELPMSG 2245.
+PS C:\> net user cobaye 12345678901234 /add /fullname:"Paul Garnier"
+The password does not meet the password policy requirements. Check the minimum password length, password complexity and password history requirements.
+
+More help is available by typing NET HELPMSG 2245.
+PS C:\> net user cobaye Trois-velos-dans-la-cour /add /fullname:"Paul Garnier"
+The command completed successfully.
+PS C:\> net user cobaye /delete
+The command completed successfully.
+```
+
+- `Soleil-2024` compte onze caractères. Un de moins que la barre, dommage ;
+- `garnier-au-balcon-7` est long, mais contient `garnier`, un morceau du nom complet. Majuscule ou minuscule, Windows ne fait pas la différence ;
+- `vive-les-vacances` n'a que deux catégories : des minuscules et un caractère spécial, le tiret. Il en faut trois ;
+- `12345678901234` n'en a qu'une, et c'est l'un des premiers mots de passe qu'essaie un robot ;
+- `Trois-velos-dans-la-cour` a une majuscule, des minuscules et des tirets : trois catégories, vingt-quatre caractères. Engagé !
+
+Le piège était `vive-les-vacances`. Il est long, il a l'air sérieux, et il est refusé. Windows compte les catégories sans chercher à savoir si le mot de passe est bon. La dernière commande supprime le cobaye : un compte d'essai oublié est un compte `stagiaire` qui s'ignore.
+
+**2. « Je n'ai rien touché ! »** Marie dit vrai. La copie nocturne se connecte avec `Compta2020`, l'**ancien** mot de passe, celui que nous avons changé dans ce chapitre. Elle insiste cinq fois, le compte se verrouille, et c'est Marie qui paie. Le journal du serveur désigne le coupable :
+
+```powershell
+PS C:\> net user marie | Select-String "Account active"
+Account active               Locked
+PS C:\> (Get-WinEvent -FilterHashtable @{LogName='Security';Id=4625} -MaxEvents 1).Message | Select-String "Source Network Address:.*" | ForEach-Object { $_.Matches.Value }
+Source Network Address:	192.168.20.20
+PS C:\> net user marie /active:yes
+The command completed successfully.
+PS C:\> net user marie | Select-String "Account active"
+Account active               Yes
+```
+
+`192.168.20.20`, c'est `SRV-SAUVEGARDE`. L'événement 4625 dit toujours **d'où** vient l'essai, et c'est la première chose à lire quand un compte se bloque « tout seul ».
+
+L'erreur serait de s'arrêter au `net user marie /active:yes`. Marie travaillerait jusqu'à la prochaine nuit, et rappellerait. Le vrai remède est de corriger la copie nocturne ; mieux encore, de ne pas lui confier le mot de passe d'une personne. Nous ferons les choses proprement au chapitre 35, avec un compte réservé aux sauvegardes. Ici, l'essai n'a été lancé qu'une fois, à la main : il ne reste rien à réparer sur `SRV-SAUVEGARDE`.
 
 ::: summary
 - Windows ne garde pas les mots de passe, mais leur **empreinte** (hash NT) ; un attaquant procède par **essais**, en ligne ou hors ligne.

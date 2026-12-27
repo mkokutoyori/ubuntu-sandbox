@@ -1,4 +1,5 @@
 import type { TutorialStep } from '@/labs/tutorial/engine';
+import { REPLIES } from '@/labs/tutorial/pingResults';
 import { fortios, linux, powershell, vrp } from '@/labs/tutorial/deviceSteps';
 import { MILLS } from '../../plan';
 import { FORTIOS_REFUSED, SILENT, VRP_CONFIGURED, VRP_REFUSED } from '../listening';
@@ -36,7 +37,7 @@ export const FULL_DAY: readonly TutorialStep[] = [
   fortios('ch27-un-reparer-c', 'FGT-TREVAL', editPolicy(21, 'set service "HTTP" "PING"'), SILENT, FORTIOS_REFUSED),
   linux('ch27-un-verifier', 'PC-ANCELIN', `ping -c 2 ${treval.server}`, [NO_LOSS]),
 
-  powershell('ch27-deux-ping', 'PC-KERMARIC', `ping -n 2 ${treval.server}`, [/Received = 2, Lost = 0/]),
+  powershell('ch27-deux-ping', 'PC-KERMARIC', `ping -n 2 ${treval.server}`, [REPLIES(2)]),
   linux('ch27-deux-serveur', 'SRV-ERP', 'ss -lnt | grep ":80 " || echo "personne sur le port 80"\nsystemctl is-active nginx', [/personne sur le port 80/, /inactive/]),
   linux('ch27-deux-reparer', 'SRV-ERP', 'systemctl start nginx\nsystemctl is-active nginx', [/^active$/m]),
   powershell('ch27-deux-verifier', 'PC-KERMARIC', orderPage, [/commandes de farine/]),

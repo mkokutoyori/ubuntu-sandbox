@@ -35,8 +35,8 @@ export class RdpClientConnection {
   private constructor(private readonly socket: TcpSocket) {}
 
   static dial(tcpStack: TcpStack, targetIp: string, port: number): RdpClientConnection | null {
-    const socket = tcpStack.connect(targetIp, port);
-    return socket?.state === 'established' ? new RdpClientConnection(socket) : null;
+    const socket = tcpStack.connectNow(targetIp, port);
+    return socket === null ? null : new RdpClientConnection(socket);
   }
 
   close(): void {

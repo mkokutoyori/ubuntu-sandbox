@@ -116,10 +116,10 @@ Summary of the backup operation:
 ------------------
 
 The backup operation successfully completed.
-The backup of the system state successfully completed [1/13/2027 10:11 AM].
+The backup of the system state successfully completed [1/13/2027 10:28 AM].
 The backup of volume (C:) completed successfully.
 Log of files successfully backed up:
-C:\Windows\Logs\WindowsServerBackup\Backup-13-01-2027_10-11-17.log
+C:\Windows\Logs\WindowsServerBackup\Backup-13-01-2027_10-28-40.log
 ```
 
 Lisons la commande :
@@ -140,11 +140,11 @@ PS C:\Users\Administrator> wbadmin get versions
 wbadmin 1.0 - Backup command-line tool
 (C) Copyright Microsoft Corporation. All rights reserved.
 
-Backup time: 1/13/2027 10:11 AM
+Backup time: 1/13/2027 10:28 AM
 Backup target: Fixed Disk labeled D:
-Version identifier: 01/13/2027-10:11
+Version identifier: 01/13/2027-10:28
 Can recover: Volume(s), File(s), Application(s), System State
-Snapshot ID: {15372491-d66c-4079-8d8a-634595d7c726}
+Snapshot ID: {40130541-471a-4e11-a163-fc3aad1eb463}
 ```
 
 Trois lignes à savoir lire. `Version identifier` est le nom de cette copie : il faudra le donner pour restaurer. `Can recover` dit ce qu'elle contient. `Backup target` dit où elle est.
@@ -154,10 +154,10 @@ PS C:\Users\Administrator> Get-ChildItem D:\WindowsImageBackup -Recurse | Format
 Name                                      Length
 ----                                      ------
 SRV-ARPEGE
-Backup 2027-01-13 101117
+Backup 2027-01-13 102840
 Catalog
-f89ccf48-f0a7-4904-a5d9-6f088751a7bf.vhdx 44681
-SystemState.xml                           74488
+56d665bf-b432-4844-bdeb-9d2d907f1820.vhdx 44681
+SystemState.xml                           74477
 GlobalCatalog                             349
 ```
 
@@ -261,7 +261,7 @@ password = Une-copie-loin-du-feu-3
 FIN
 root@srv-sauvegarde:~# chmod 600 /root/.arpege
 root@srv-sauvegarde:~# ls -l /root/.arpege
--rw------- 1 root root 57 Jan 13 10:11 /root/.arpege
+-rw------- 1 root root 57 Jan 13 10:28 /root/.arpege
 ```
 
 Puis le script :
@@ -277,9 +277,9 @@ chmod -R a-w "$jour"
 FIN
 root@srv-sauvegarde:~# chmod 700 /usr/local/bin/copier-arpege
 root@srv-sauvegarde:~# copier-arpege
-getting file \SRV-ARPEGE\Backup 2027-01-13 101117\f89ccf48-f0a7-4904-a5d9-6f088751a7bf.vhdx of size 44681 as SRV-ARPEGE/Backup 2027-01-13 101117/f89ccf48-f0a7-4904-a5d9-6f088751a7bf.vhdx (446810000.0 KiloBytes/sec) (average inf KiloBytes/sec)
-getting file \SRV-ARPEGE\Backup 2027-01-13 101117\SystemState.xml of size 74488 as SRV-ARPEGE/Backup 2027-01-13 101117/SystemState.xml (72735.1 KiloBytes/sec) (average 116376.0 KiloBytes/sec)
-getting file \SRV-ARPEGE\Catalog\GlobalCatalog of size 349 as SRV-ARPEGE/Catalog/GlobalCatalog (3490000.0 KiloBytes/sec) (average 116716.8 KiloBytes/sec)
+getting file \SRV-ARPEGE\Backup 2027-01-13 102840\56d665bf-b432-4844-bdeb-9d2d907f1820.vhdx of size 44681 as SRV-ARPEGE/Backup 2027-01-13 102840/56d665bf-b432-4844-bdeb-9d2d907f1820.vhdx (446810000.0 KiloBytes/sec) (average inf KiloBytes/sec)
+getting file \SRV-ARPEGE\Backup 2027-01-13 102840\SystemState.xml of size 74477 as SRV-ARPEGE/Backup 2027-01-13 102840/SystemState.xml (72724.3 KiloBytes/sec) (average 116365.2 KiloBytes/sec)
+getting file \SRV-ARPEGE\Catalog\GlobalCatalog of size 349 as SRV-ARPEGE/Catalog/GlobalCatalog (3490000.0 KiloBytes/sec) (average 116706.1 KiloBytes/sec)
 root@srv-sauvegarde:~# du -sh /srv/copies/*
 144K	/srv/copies/2027-01-13
 ```
@@ -290,8 +290,8 @@ L'empreinte sert à cela :
 
 ```console
 root@srv-sauvegarde:~# cd /srv/copies/* && sha256sum -c empreintes.txt
-SRV-ARPEGE/Backup 2027-01-13 101117/f89ccf48-f0a7-4904-a5d9-6f088751a7bf.vhdx: OK
-SRV-ARPEGE/Backup 2027-01-13 101117/SystemState.xml: OK
+SRV-ARPEGE/Backup 2027-01-13 102840/56d665bf-b432-4844-bdeb-9d2d907f1820.vhdx: OK
+SRV-ARPEGE/Backup 2027-01-13 102840/SystemState.xml: OK
 SRV-ARPEGE/Catalog/GlobalCatalog: OK
 ```
 
@@ -360,7 +360,7 @@ The backup of the system state successfully completed [1/14/2027 1:00 AM].
 The backup of volume (C:) completed successfully.
 Log of files successfully backed up:
 PS C:\Users\Administrator> wbadmin get versions | Select-String identifier
-Version identifier: 01/13/2027-10:11
+Version identifier: 01/13/2027-10:28
 Version identifier: 01/14/2027-01:00
 ```
 
@@ -369,8 +369,8 @@ root@srv-sauvegarde:/srv/copies/2027-01-13# du -sh /srv/copies/*
 144K	/srv/copies/2027-01-13
 268K	/srv/copies/2027-01-14
 root@srv-sauvegarde:/srv/copies/2027-01-13# tail -n 2 /var/log/copier-arpege.log
-getting file \SRV-ARPEGE\Backup 2027-01-14 010000\SystemState.xml of size 74915 as SRV-ARPEGE/Backup 2027-01-14 010000/SystemState.xml (749150000.0 KiloBytes/sec) (average 233262.7 KiloBytes/sec)
-getting file \SRV-ARPEGE\Catalog\GlobalCatalog of size 697 as SRV-ARPEGE/Catalog/GlobalCatalog (6970000.0 KiloBytes/sec) (average 233943.4 KiloBytes/sec)
+getting file \SRV-ARPEGE\Backup 2027-01-14 010000\SystemState.xml of size 74919 as SRV-ARPEGE/Backup 2027-01-14 010000/SystemState.xml (749190000.0 KiloBytes/sec) (average 233255.9 KiloBytes/sec)
+getting file \SRV-ARPEGE\Catalog\GlobalCatalog of size 697 as SRV-ARPEGE/Catalog/GlobalCatalog (6970000.0 KiloBytes/sec) (average 233936.5 KiloBytes/sec)
 ```
 
 Deux versions sur `D:`, deux dossiers dans le coffre. Personne n'a rien tapé.
@@ -382,6 +382,42 @@ Et si, une nuit, la copie échoue ?
 C'est la panne la plus fréquente, et la plus sournoise : elle ne fait aucun bruit. On la découvre le jour où l'on a besoin de la copie. Ajoutez donc `Get-Content C:\Administration\sauvegarde.txt` à votre lecture du matin, juste après le contrôle du chapitre 21. Dix secondes.
 
 Il nous reste à commettre l'erreur de tout le monde : croire que nous avons terminé.
+
+### À vous de jouer
+
+**Un octet de trop.** Un disque vieillit, un bit se retourne, et personne ne s'en rend compte. Imitons-le, mais **sur une copie de la copie**, dans `/tmp` :
+
+```console
+root@srv-sauvegarde:/srv/copies/2027-01-13# cp -r "$(ls -d /srv/copies/* | tail -n 1)" /tmp/essai
+root@srv-sauvegarde:/srv/copies/2027-01-13# chmod -R u+w /tmp/essai
+root@srv-sauvegarde:/srv/copies/2027-01-13# printf x >> "$(find /tmp/essai -name GlobalCatalog)"
+root@srv-sauvegarde:/srv/copies/2027-01-13# ls -l "$(find /tmp/essai -name GlobalCatalog)"
+-rw-r--r-- 1 root root 698 Jan 14 10:28 /tmp/essai/SRV-ARPEGE/Catalog/GlobalCatalog
+```
+
+Un seul caractère a été ajouté, à un seul fichier. Rien n'a changé à l'œil nu. Comment le découvrir, et combien de fichiers seront signalés ? Une fois la réponse trouvée, jetez cette copie abîmée.
+
+### Correction
+
+**Un octet de trop.** C'est le travail des empreintes :
+
+```console
+root@srv-sauvegarde:/srv/copies/2027-01-13# cd /tmp/essai && sha256sum -c empreintes.txt; echo "code $?"
+SRV-ARPEGE/Backup 2027-01-13 102840/56d665bf-b432-4844-bdeb-9d2d907f1820.vhdx: OK
+SRV-ARPEGE/Backup 2027-01-13 102840/SystemState.xml: OK
+SRV-ARPEGE/Backup 2027-01-14 010000/a9cb9a9a-2980-4039-a795-455712293303.vhdx: OK
+SRV-ARPEGE/Backup 2027-01-14 010000/SystemState.xml: OK
+SRV-ARPEGE/Catalog/GlobalCatalog: FAILED
+sha256sum: WARNING: 1 computed checksum did NOT match
+code 1
+root@srv-sauvegarde:/tmp/essai# cd && rm -r /tmp/essai
+```
+
+**Un** fichier en `FAILED`, tous les autres en `OK`. Une empreinte ne dit pas combien a changé, ni où : un octet ou la moitié du fichier, le résultat est le même, « ce n'est plus lui ». Et le code de retour vaut 1 au lieu de 0 : un script peut donc s'en apercevoir, même la nuit.
+
+Si vous aviez comparé les **tailles**, vous auriez gagné cette fois-ci, à un octet près. Mais un bit retourné ne change pas la taille. Et si vous aviez recalculé `empreintes.txt` pour que « tout redevienne vert »… vous auriez réussi à certifier un fichier abîmé.
+
+Voilà pourquoi une copie ne se croit pas sur parole. Celle du coffre, à laquelle nous n'avons pas touché, a gardé ses empreintes et ses droits en lecture seule.
 
 ::: summary
 - On sauvegarde ce qu'on ne sait pas refabriquer : les données, nos scripts, l'**état du système**.

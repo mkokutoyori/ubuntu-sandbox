@@ -14,7 +14,7 @@ import { FIREWALL_OPERATIONAL_LOG } from './firewallOperationalLog';
 import { BITLOCKER_LOG } from './bitlocker/BitLockerLog';
 import { LAPS_OPERATIONAL_LOG } from './laps/LapsEvents';
 import { WINRM_OPERATIONAL_LOG } from './server/winrm/WinRmEvents';
-import { bootSecurityEvents } from './eventlog/BootEvents';
+import { bootSecurityEvents, SYSTEM_LOGON_PRIVILEGES } from './eventlog/BootEvents';
 import { nanosecondStamp } from './eventlog/NanosecondStamp';
 import { channelGrants, type ChannelRight } from './eventlog/ChannelAccess';
 import { padToWidth } from '@/network/devices/shells/cli/TextTable';
@@ -141,22 +141,9 @@ function buildSecurityLog(next: () => number): EventLogEntry[] {
     entry(next, 'SuccessAudit', 'Microsoft-Windows-Security-Auditing', 4672,
       'Special privileges assigned to new logon.',
       { SubjectUserName: 'SYSTEM', SubjectDomainName: 'NT AUTHORITY',
-        PrivilegeList: BOOT_PRIVILEGE_LIST }),
+        PrivilegeList: SYSTEM_LOGON_PRIVILEGES.join('\n\t\t\t') }),
   ];
 }
-
-/**
- * Les privilèges qu'un jeton d'administrateur reçoit à l'ouverture de
- * session, et que 4672 énumère. La liste est celle que Windows nomme —
- * `SeDebugPrivilege` et `SeImpersonatePrivilege` en sont les deux plus
- * surveillées, parce qu'elles suffisent à prendre la main sur un autre
- * processus.
- */
-export const BOOT_PRIVILEGE_LIST = [
-  'SeSecurityPrivilege', 'SeBackupPrivilege', 'SeRestorePrivilege',
-  'SeTakeOwnershipPrivilege', 'SeDebugPrivilege', 'SeSystemEnvironmentPrivilege',
-  'SeLoadDriverPrivilege', 'SeImpersonatePrivilege',
-].join('\n\t\t\t');
 
 /** Assumed average serialized size of one entry, used to derive a fillable entry-count cap from `maxSizeKB` (CrashOnAuditFail, PRD-Auditpol.md §2.1 P10). */
 const AVG_ENTRY_BYTES = 500;

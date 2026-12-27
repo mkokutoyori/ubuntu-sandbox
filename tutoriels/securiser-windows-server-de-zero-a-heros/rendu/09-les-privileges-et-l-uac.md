@@ -367,6 +367,65 @@ Mais alors, comment l'administrateur administre-t-il le serveur à distance ?
 
 Pas par un partage ! Il se connecte avec son compte nominatif `adm-tech`, par le **Bureau à distance** (un autre type de session, `RemoteInteractive`, que nous n'avons pas interdit), et il élève ses droits **sur place**, à travers l'UAC. C'est le sujet de la troisième partie.
 
+### À vous de jouer
+
+**1. L'administrateur à la porte.** Ouvrez une session `adm-tech` sur `SRV-ARPEGE`. Il est membre d'`Administrators`, et ce groupe a le contrôle total de `C:\Compta`. Si vous tapez `Get-Content C:\Compta\clients.csv` dans sa console, que se passe-t-il ? Et pourquoi ? Trouvez comment lire quand même le fichier, sans changer un seul droit.
+
+**2. Lequel vous empêche de dormir ?** Le pirate vient de faire deux essais sur le compte `Administrator` :
+
+```console
+root@pc-pirate:~# smbclient -L //192.168.20.10 -U 'Administrator%Le-coffre-est-vide'
+session setup failed: NT_STATUS_LOGON_FAILURE
+root@pc-pirate:~# smbclient -L //192.168.20.10 -U 'Administrator%Le-coffre-du-cabinet-est-ferme-2024'
+session setup failed: NT_STATUS_LOGON_TYPE_NOT_GRANTED
+```
+
+Les deux ont échoué. L'un est une simple gêne, l'autre une urgence. Lequel, et à quoi le verrez-vous dans le journal du serveur, où les mots de passe ne sont évidemment pas écrits ?
+
+### Correction
+
+**1. L'administrateur à la porte.** Refusé, tout administrateur qu'il est :
+
+```powershell
+PS C:\Users\adm-tech> Get-Content C:\Compta\clients.csv
+Get-Content: Access to the path 'C:\Compta\clients.csv' is denied.
+PS C:\Users\adm-tech> Start-Process pwsh -Verb RunAs
+User Account Control
+Do you want to allow this app to make changes to your device?
+
+PowerShell 7
+Verified publisher: Microsoft Corporation
+File origin: Hard drive on this computer
+
+Yes / No: yes
+PS C:\Windows\System32> Get-Content C:\Compta\clients.csv
+id;client;solde
+1;Boulangerie Dupain;1250.40
+2;Garage Moteur;8790.00
+3;Cabinet Lumiere;430.15
+PS C:\Windows\System32> exit
+```
+
+Sa console porte le jeton **filtré**. Le groupe `Administrators` y figure, mais il ne sert plus qu'à refuser. Et `adm-tech` n'est pas dans `Comptables`. Pour NTFS, il ne reste donc plus personne à qui dire oui.
+
+Dans la console élevée, le même compte lit le même fichier : seul le jeton a changé. Le mauvais réflexe, que l'on voit partout, serait d'ajouter `adm-tech` à la liste du dossier. Le problème aurait l'air réglé, et le moindre programme lancé dans sa session pourrait désormais lire la compta. Le garde du corps, on lui répond ; on ne le met pas à la porte.
+
+**2. Lequel vous empêche de dormir ?** Demandons au journal les deux derniers 4625, le plus récent en premier :
+
+```powershell
+PS C:\Users\adm-tech> Get-WinEvent -FilterHashtable @{LogName='Security';Id=4625} -MaxEvents 2 | ForEach-Object { $_.Message -split "`n" | Select-String 'Account Name:\s+Admin|Status:' }
+	Account Name:		Administrator
+	Status:			0xC000015B
+	Sub Status:		0x0
+	Account Name:		Administrator
+	Status:			0xC000006D
+	Sub Status:		0xC000006A
+```
+
+Le statut `0xC000006D`, c'est l'essai raté ordinaire : mauvais mot de passe. Un serveur visible depuis Internet en reçoit toute la journée. Le statut `0xC000015B` dit : « le mot de passe était **bon**, mais ce compte n'entre pas par ici ». Quelqu'un, dehors, possède la clé. Notre interdiction a tenu, mais il faut changer ce mot de passe sans attendre, et chercher par où il est parti. (Dans notre laboratoire, c'est nous qui avons prêté la clé au pirate : inutile de changer la serrure.)
+
+Le piège est de trier ces lignes par nombre. Mille `0xC000006D` font du bruit, un seul `0xC000015B` est une alarme.
+
 ::: summary
 - À l'ouverture de session, Windows fabrique un **jeton d'accès** : le SID, tous les groupes (y compris des groupes automatiques comme `INTERACTIVE` ou `NETWORK`) et les privilèges. `whoami /groups` et `whoami /priv` le lisent.
 - Un **privilège** autorise une action sur le système (déboguer, sauvegarder, charger un pilote…). Certains, comme `SeDebugPrivilege` ou `SeBackupPrivilege`, valent les pleins pouvoirs.

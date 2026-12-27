@@ -81,6 +81,8 @@ export const PART_NINE_CHAPTER_THIRTY_FIVE: readonly TutorialStep[] = [
   linux('ch35-cron', 'SRV-SAUVEGARDE', "echo '30 3 * * * root /usr/local/bin/copier-arpege > /var/log/copier-arpege.log 2>&1' > /etc/cron.d/copier-arpege\ncat /etc/cron.d/copier-arpege", [/^30 3 \* \* \* root/m]),
   server('ch35-lendemain', 'Get-Content C:\\Administration\\sauvegarde.txt | Select-String successfully\nwbadmin get versions | Select-String identifier', [/The backup operation successfully completed\./, /Version identifier.*\n+.*Version identifier/], { advanceMs: DAY_MS }),
   linux('ch35-deux-copies', 'SRV-SAUVEGARDE', `du -sh ${VAULT}/*\ntail -n 2 /var/log/copier-arpege.log`, [/(?:\/srv\/copies\/\d{4}-\d\d-\d\d\s+){1}\S+\s+\/srv\/copies\//, /KiloBytes\/sec/], { forbids: [/NT_STATUS/] }),
+  linux('ch35-exo-abimer', 'SRV-SAUVEGARDE', `cp -r "$(ls -d ${VAULT}/* | tail -n 1)" /tmp/essai\nchmod -R u+w /tmp/essai\nprintf x >> "$(find /tmp/essai -name GlobalCatalog)"\nls -l "$(find /tmp/essai -name GlobalCatalog)"`, [/GlobalCatalog$/m]),
+  linux('ch35-exo-controler', 'SRV-SAUVEGARDE', 'cd /tmp/essai && sha256sum -c empreintes.txt; echo "code $?"\ncd && rm -r /tmp/essai', [/GlobalCatalog: FAILED$/m, /WARNING: 1 computed checksum did NOT match/, /^code 1$/m]),
 ];
 
 export const PART_NINE_CHAPTER_THIRTY_SIX: readonly TutorialStep[] = [
@@ -106,6 +108,7 @@ export const PART_NINE_CHAPTER_THIRTY_SIX: readonly TutorialStep[] = [
   server('ch36-ramener', FETCH, [/\.vhdx\s+100%/, /Version identifier: /], { typed: CARRIER.password, forbids: [FAILURE] }),
   server('ch36-preuve', `${VERSION}\nRemove-Item C:\\Compta\\clients.csv\nwbadmin start recovery ${RECOVER} -items:C:\\Compta\\clients.csv -itemType:File -overwrite:Overwrite -quiet | Select-String Total\nGet-Content C:\\Compta\\clients.csv`, [/Total files recovered: 1/, /Boulangerie Dupain/], { forbids: [FAILURE] }),
   linux('ch36-ranger', 'SRV-SAUVEGARDE', PUT_AWAY, [GONE]),
+  server('ch36-exo-memo', `Set-Content C:\\Compta\\memo.txt 'Rappeler M. Dubois'\nRemove-Item C:\\Compta\\memo.txt\n${VERSION}\nwbadmin start recovery ${RECOVER} -items:C:\\Compta\\memo.txt -itemType:File -quiet`, [/ERROR|recovered: 0|not/i]),
 ];
 
 const CUT = { server: 'FastEthernet0/2', uplink: 'FastEthernet0/1' } as const;

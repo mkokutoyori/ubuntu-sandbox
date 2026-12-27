@@ -220,6 +220,36 @@ Et l'inventaire, pour finir. Comparons la photo d'avant et celle d'après :
 
 Douze services de moins, tous choisis, et `services.csv` rejoint `ports.txt` et `regles.txt` dans `C:\Administration`. Le jour où un service apparaîtra, vous le saurez en une commande.
 
+### À vous de jouer
+
+**1. Le service au nom bizarre.** Dans la liste, un collègue remarque `LanmanServer`. « LAN Man, ça date des années 1980, ça doit être un vieux truc. Je l'arrête ? » Trouvez à quoi il sert, puis prédisez : qui va vous téléphoner en premier ? Le soir, quand le cabinet est vide, faites l'essai, et remettez tout en marche.
+
+**2. Le chemin du fax.** Un logiciel de télécopie s'est installé dans `C:\Program Files\Outil Fax`, un dossier où les utilisateurs ne peuvent pas écrire. Son service a pourtant le même défaut que celui de la copie de nuit. Retrouvez-le et corrigez-le. Est-ce aussi grave que tout à l'heure ?
+
+### Correction
+
+**1. Le service au nom bizarre.** Son nom est vieux, mais sa description est claire :
+
+{{step:ch20-exo-serveur}}
+
+C'est le partage de fichiers. Marie serait la première à vous appeler :
+
+{{step:ch20-exo-marie}}
+
+Remettons-le en marche tout de suite, et vérifions :
+
+{{step:ch20-exo-relancer}}
+
+Le service tourne, il démarre toujours avec Windows, la liste des ports est la même qu'avant, et les partages sont revenus tout seuls. L'erreur était de juger un service sur son nom. Chez Microsoft, les vieux noms cachent souvent les services les plus utiles, justement parce que personne n'ose plus y toucher.
+
+**2. Le chemin du fax.** Notre recherche le trouve, et la même correction s'applique. Comme personne n'envoie plus de fax, nous l'avons ensuite supprimé :
+
+{{step:ch20-exo-telecopie}}
+
+Était-ce aussi grave ? Pas aujourd'hui. Windows essaierait `C:\Program.exe`, puis `C:\Program Files\Outil.exe`, et Julien ne peut écrire ni à la racine du disque, ni dans `Program Files`. Il faut **deux** défauts pour faire une brèche : un chemin ambigu et un dossier ouvert.
+
+On corrige quand même. Un droit de trop, ajouté dans deux ans pour « dépanner » un logiciel, et le premier défaut attendait déjà le second.
+
 ::: summary
 - Un **service** tourne sans session ouverte. `Status` dit ce qu'il fait maintenant, `StartType` ce qu'il fera au démarrage.
 - `LocalSystem` peut tout. Un service qui n'en a pas besoin doit tourner en `LocalService` ou en `NetworkService`.

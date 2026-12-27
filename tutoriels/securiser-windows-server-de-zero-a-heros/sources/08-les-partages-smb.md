@@ -186,6 +186,40 @@ Et si un vieux logiciel indispensable ne parle que SMB 2 ?
 
 Le réglage `RejectUnencryptedAccess` du serveur décide. Il vaut `True` par défaut : les clients incapables de chiffrer sont refusés. Le passer à `False` (`Set-SmbServerConfiguration -RejectUnencryptedAccess $false`) les laisse entrer… en clair. C'est un compromis, à n'accepter qu'en sachant ce qu'on y perd, et le temps de remplacer le logiciel. On peut aussi chiffrer **tout** le serveur d'un coup avec `Set-SmbServerConfiguration -EncryptData $true`.
 
+### À vous de jouer
+
+**1. Trois refus.** Depuis `SRV-SAUVEGARDE`, trois personnes frappent au partage de la compta, et toutes trois restent dehors :
+
+{{step:ch08-exo-trois-portes}}
+
+Pour chacune, dites **quelle porte** l'a arrêtée, et qui il faudrait aller voir pour l'aider. Attention, deux messages sont identiques et n'ont pas la même cause.
+
+**2. Prédire avant de taper.** Vous passez `Comptables` de `Change` à `Read` sur le **partage**, sans toucher à NTFS, où ils gardent `M`. Marie pourra-t-elle encore lire `clients.csv` ? Pourra-t-elle déposer un fichier ? Écrivez vos deux réponses, faites l'essai, puis remettez tout en place.
+
+### Correction
+
+**1. Trois refus.** Le début de chaque message dit à quelle porte on se trouve :
+
+- la première, c'est Julien avec un mauvais mot de passe. `session setup failed` : l'accueil. Le serveur ne sait même pas qui il est, on ne parle pas encore de partage. Il lui faut un bon mot de passe, pas des droits ;
+- la deuxième, c'est encore Julien, mot de passe correct. `tree connect failed` : la porte du partage. On sait qui il est, et il n'est pas sur la liste. Tout va bien, c'est voulu ;
+- la troisième, c'est **Marie**, dont le nom est bien sur la liste ! Même message pourtant. Relisez la commande : `-m SMB2`. Son client ne sait pas chiffrer, et le partage n'accepte plus que des échanges chiffrés.
+
+L'erreur, pour la troisième, serait d'aller ajouter des droits à Marie. On pourrait lui donner la terre entière, elle resterait dehors. Quand les droits sont bons et que la porte reste fermée, regardez **comment** la personne se présente.
+
+**2. Prédire avant de taper.** Baissons le droit du partage. On retire d'abord l'ancien, puis on pose le nouveau :
+
+{{step:ch08-exo-lecture}}
+
+Marie lit le fichier, puis essaie d'en déposer un :
+
+{{step:ch08-exo-marie}}
+
+La lecture passe, le dépôt est refusé. NTFS lui accordait `M`, le partage ne lui accorde que `Read`, et Windows retient le plus restrictif. Si vous avez répondu « elle peut écrire, puisque NTFS le dit », vous avez oublié la première des deux portes.
+
+On remet `Change`, sinon Marie nous appellera dans l'heure, et le TP de cette partie ne marcherait plus :
+
+{{step:ch08-exo-remettre}}
+
 ::: summary
 - Un dossier publié sur le réseau a **deux** listes de droits : celle du **partage** et celle de **NTFS**. Windows applique la plus restrictive.
 - `Get-SmbShare` liste les partages ; `Get-SmbShareAccess`, `Grant-SmbShareAccess` et `Revoke-SmbShareAccess` lisent et règlent leurs droits (`Read`, `Change`, `Full`). On ajoute d'abord, on retire ensuite.

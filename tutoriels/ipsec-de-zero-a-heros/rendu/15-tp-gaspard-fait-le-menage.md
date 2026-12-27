@@ -114,7 +114,7 @@ Reply from 203.0.113.9: Destination net unreachable.
 Reply from 203.0.113.9: Destination net unreachable.
 
 Ping statistics for 10.30.0.10:
-    Packets: Sent = 2, Received = 0, Lost = 2 (100% loss),
+    Packets: Sent = 2, Received = 2, Lost = 0 (0% loss),
 ```
 
 Et la directrice, qui voulait parler à Brezac :
@@ -401,7 +401,7 @@ Reply from 203.0.113.9: Destination net unreachable.
 Reply from 203.0.113.9: Destination net unreachable.
 
 Ping statistics for 10.30.0.10:
-    Packets: Sent = 2, Received = 0, Lost = 2 (100% loss),
+    Packets: Sent = 2, Received = 2, Lost = 0 (0% loss),
 ```
 
 La ligne est là, on la voit, et rien n'a changé. Regardez son numéro : **40**, après le `permit` numéro 30. Une liste d'accès se lit de haut en bas et s'arrête à la première ligne qui convient ; le `permit … any` convient à tout, et personne ne lira jamais la suite. On la retire, et on la remet à sa place :

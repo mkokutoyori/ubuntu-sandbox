@@ -153,6 +153,40 @@ Ce journal, prenez l'habitude de le lire. L'événement **169** dit qui s'est pr
 
 Une ouverture à trois heures du matin, ou depuis un compte qui n'administre rien : voilà ce qu'il faudra apprendre à repérer. Nous y consacrerons deux chapitres.
 
+### À vous de jouer
+
+**1. Le bon serveur, le mauvais nom.** Un collègue ne se souvient jamais des noms. Il tape l'adresse :
+
+{{step:ch14-exo-adresse}}
+
+L'adresse est juste, le mot de passe aussi, et le certificat est celui que nous avons installé nous-mêmes. Pourquoi est-ce refusé ? Et que lui conseillez-vous ?
+
+**2. La valise oubliée.** Prédisez ce que le serveur va afficher entre les crochets, puis tapez ces trois lignes :
+
+```powershell
+$serveur = New-PSSession -ComputerName SRV-ARPEGE -UseSSL -Credential adm-tech
+$service = "sshd"
+Invoke-Command -Session $serveur { "Service demande : [$service]" }
+```
+
+### Correction
+
+**1. Le bon serveur, le mauvais nom.** Le certificat est une carte d'identité au nom de `SRV-ARPEGE`. Le poste a demandé `192.168.20.10`. Ce sont deux noms différents, et le poste n'a pas à deviner qu'ils désignent la même machine : c'est justement ce que ferait croire un imposteur.
+
+Le bon conseil est de taper le nom. Le mauvais, que l'on trouve partout sur Internet, est d'ajouter `-SkipCNCheck` dans les options de session. Cela revient à regarder la photo sur la carte et à se dire que tout le monde peut changer de tête.
+
+**2. La valise oubliée.**
+
+{{step:ch14-exo-valise-vide}}
+
+Rien du tout. Le bloc entre accolades part sur le serveur, et là-bas, personne n'a jamais défini `$service`. PowerShell ne se plaint pas : une variable inconnue est simplement vide. C'est ce qui rend cette erreur si pénible, surtout avec une commande qui efface.
+
+Il fallait la mettre dans la valise, avec `$using:` :
+
+{{step:ch14-exo-valise-pleine}}
+
+Cette fois, le nom a fait le voyage. Et nous avons refermé la session, pour ne pas laisser une porte entrouverte derrière un exercice.
+
 ::: summary
 - **WinRM** est actif d'origine sur un serveur : port **5985** en HTTP, **5986** en HTTPS.
 - Hors domaine, le poste doit pouvoir identifier le serveur : `TrustedHosts` (jamais `*`), ou mieux, un certificat.

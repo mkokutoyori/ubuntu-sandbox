@@ -16,7 +16,7 @@ import { commonSystemError } from '../../commonNetMessages';
 import type { TcpStack, TcpSocket } from '@/network/tcp/TcpStack';
 import { synchronousDialFailure } from '@/network/tcp/dial';
 import type { TcpDialFailure } from '@/network/tcp/types';
-import type { SmbEnumeratedShare, SmbListEntry, SmbVolumeInfo } from './SmbTypes';
+import { FILE_OPEN_FOR_BACKUP_INTENT, type SmbEnumeratedShare, type SmbListEntry, type SmbVolumeInfo } from './SmbTypes';
 import { isSmbProtocol, SMB2_AND_LATER, supportsEncryption, type SmbProtocol } from './SmbDialect';
 
 export interface SmbConnection {
@@ -37,6 +37,7 @@ export interface SmbConnection {
   setAttributes(path: string, attributes: string[]): { ok: boolean; error?: string };
   setModified(path: string, modified: number): { ok: boolean; error?: string };
   volumeInfo(): { ok: boolean; volume?: SmbVolumeInfo; error?: string };
+  withBackupIntent<T>(work: () => T): T;
   disconnect(): void;
 }
 
@@ -107,6 +108,7 @@ function connectFailure(stack: TcpStack, targetIp: string, socket: TcpSocket | n
   const reason = socket?.connectRefused === true ? 'refused'
     : stack.awaitsUnresolvedNeighbour(targetIp) ? 'host-unreachable'
       : synchronousDialFailure(stack, targetIp, socket);
+  socket?.close();
   const e = reason === 'refused' ? ERR_CONNECTION_REFUSED : ERR_NETWORK_PATH_NOT_FOUND;
   return { ok: false, error: e.error, systemErrorCode: e.code, connectFailure: reason };
 }
@@ -141,8 +143,8 @@ export function requestDfsReferral(opts: {
   workstation?: string;
   path: string;
 }): string[] {
-  const socket = opts.tcpStack.connect(opts.targetIp, SMB_PORT);
-  if (!socket || socket.state !== 'established') return [];
+  const socket = opts.tcpStack.connectNow(opts.targetIp, SMB_PORT);
+  if (!socket) return [];
   try {
     if (negotiate(socket, {}) === null) return [];
     if (!roundTrip(socket, sessionSetupRequest(opts))?.ok) return [];
@@ -238,6 +240,7 @@ export function dialSmbShare(opts: {
   const encrypted = tree.encrypted === true;
   const signingRequired = opts.sign === true || negotiated.serverRequiresSigning;
   let disconnected = false;
+  let createOptions = 0;
   socket.onClose?.(() => { disconnected = true; });
 
   /**
@@ -254,7 +257,7 @@ export function dialSmbShare(opts: {
 
   const call = (payload: Record<string, unknown>): { ok: boolean; reply: Record<string, unknown>; error?: string } => {
     if (disconnected) return { ok: false, reply: {}, error: 'The specified network name is no longer available.' };
-    const r = exchange({ ...payload, treeId });
+    const r = exchange({ ...payload, treeId, ...(createOptions === 0 ? {} : { createOptions }) });
     return r?.ok
       ? { ok: true, reply: r }
       : { ok: false, reply: {}, error: (r as { message?: string } | null)?.message ?? 'The specified network name is no longer available.' };
@@ -294,6 +297,11 @@ export function dialSmbShare(opts: {
     volumeInfo() {
       const r = call({ op: 'volume_info' });
       return r.ok ? { ok: true, volume: r.reply.volume as SmbVolumeInfo } : { ok: false, error: r.error };
+    },
+    withBackupIntent(work) {
+      const previous = createOptions;
+      createOptions = previous | FILE_OPEN_FOR_BACKUP_INTENT;
+      try { return work(); } finally { createOptions = previous; }
     },
     disconnect() {
       if (disconnected) return;

@@ -53,6 +53,11 @@ function schemaName(ldapDisplayName: string): string {
   return ldapDisplayName.replace(/^msLAPS-/, 'ms-LAPS-');
 }
 
+function allowedPrincipalsOf(ctx: CmdletContext): string[] {
+  const allowed = ctx.named['allowedprincipals'];
+  return allowed === undefined ? [] : (Array.isArray(allowed) ? allowed : [allowed]).map(psValueToString);
+}
+
 abstract class LapsPermissionCmdlet implements ICmdlet {
   abstract readonly name: string;
   abstract readonly displayName: string;
@@ -64,8 +69,7 @@ abstract class LapsPermissionCmdlet implements ICmdlet {
     const laps = requireLaps(ctx, this.displayName);
     const identities = identitiesOf(ctx, this.displayName);
     if (identities === null) return null;
-    const allowed = ctx.named['allowedprincipals'];
-    const principals = allowed === undefined ? [] : (Array.isArray(allowed) ? allowed : [allowed]).map(psValueToString);
+    const principals = this.grant === 'self' ? [] : allowedPrincipalsOf(ctx);
     if (this.grant !== 'self' && principals.length === 0) {
       ctx.emitError(`${this.displayName}: Cannot process command because of one or more missing mandatory parameters: AllowedPrincipals.`);
       return null;

@@ -44,8 +44,8 @@ PS C:\> Get-LocalUser | Format-Table Name,Enabled,Description
 Name           Enabled Description
 ----           ------- -----------
 Administrator     True Built-in account for administering the computer/domain
-Guest            False Built-in account for guest access to the computer/domain
 DefaultAccount   False A user account managed by the system.
+Guest            False Built-in account for guest access to the computer/domain
 marie             True Comptable
 paul              True Collaborateur
 stagiaire         True Compte oublie
@@ -195,11 +195,11 @@ PS C:\> Get-WinEvent -LogName Security -MaxEvents 3 | Format-Table Id,Message
   Id Message
   -- -------
 4799 A security-enabled local group membership was enumerated.
-4672 Special privileges assigned to new logon.
 4624 An account was successfully logged on.
+4634 An account was logged off.
 ```
 
-Le journal de sécurité contient des événements, chacun avec son numéro : `4624` (une session s'est ouverte), `4672` (elle a reçu des privilèges d'administrateur), `4799` (quelqu'un a lu la liste des membres d'un groupe : c'est nous, à la question 2). Il est tenu, mais **personne ne le lit** et il n'est envoyé nulle part : si le serveur était compromis, l'attaquant effacerait la seule copie. **Défaut n°10 (moyen)**. *Commande : `Get-WinEvent`.*
+Le journal de sécurité contient des événements, chacun avec son numéro : `4624` (une session s'est ouverte), `4799` (quelqu'un a lu la liste des membres d'un groupe : c'est nous, à la question 2). Selon le moment, vous croiserez aussi `4634` (une session s'est fermée) ou `4672` (une session a reçu des privilèges d'administrateur). Il est tenu, mais **personne ne le lit** et il n'est envoyé nulle part : si le serveur était compromis, l'attaquant effacerait la seule copie. **Défaut n°10 (moyen)**. *Commande : `Get-WinEvent`.*
 
 ### Le bilan
 

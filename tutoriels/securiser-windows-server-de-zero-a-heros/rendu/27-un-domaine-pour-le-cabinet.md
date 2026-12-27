@@ -21,11 +21,11 @@ PS C:\Users\Administrator> Get-LocalUser | Where-Object Enabled | Format-Table N
 Name          PasswordLastSet
 ----          ---------------
 Administrator 12/21/2026 8:10:00 AM
-User          12/21/2026 8:10:00 AM
 alice         12/21/2026 8:10:00 AM
 bob           12/21/2026 8:10:00 AM
 carl          12/21/2026 8:10:00 AM
 dave          12/21/2026 8:10:00 AM
+User          12/21/2026 8:10:00 AM
 PS C:\Users\Administrator> (Get-CimInstance Win32_ComputerSystem).Workgroup
 WORKGROUP
 ```
@@ -72,8 +72,8 @@ PS C:\Users\Administrator> Get-LocalUser
 Name           Enabled Description
 ----           ------- -----------
 Administrator  True    Built-in account for administering the computer/domain
-Guest          False   Built-in account for guest access to the computer/domain
 DefaultAccount False   A user account managed by the system.
+Guest          False   Built-in account for guest access to the computer/domain
 ```
 
 Le mot de passe que j'ai tapé est `Une-boussole-sous-la-neige-7`. Prenez soin de celui-ci : dans quelques minutes, ce compte deviendra l'administrateur du domaine entier.
@@ -97,7 +97,7 @@ Reply from 192.168.20.1: Destination host unreachable.
 Reply from 192.168.20.1: Destination host unreachable.
 
 Ping statistics for 192.168.10.20:
-    Packets: Sent = 2, Received = 0, Lost = 2 (100% loss),
+    Packets: Sent = 2, Received = 2, Lost = 0 (0% loss),
 ```
 
 Le nom est bon, mais le poste de la comptabilité reste injoignable. Un câble mal branché ? Lisez bien qui parle : ces réponses viennent de `192.168.20.1`, c'est-à-dire du routeur. C'est lui qui nous dit non. Souvenez-vous du chapitre 23 : il ne laisse passer entre les deux réseaux que ce que nous avons autorisé, et personne ne lui a parlé de ce nouveau serveur. Il fait exactement son travail, et c'est à nous de faire le nôtre.
@@ -106,6 +106,7 @@ Les postes parleront sans cesse à leur contrôleur, dans les deux sens et sur b
 
 ```ios
 R-ARPEGE>enable
+*Jan 12 07:36:18.038: %SEC-6-IPACCESSLOGP: list DEPUIS-SERVEURS denied udp 192.168.20.10(5353) -> 224.0.0.251(5353), 1 packet
 R-ARPEGE#configure terminal
 Enter configuration commands, one per line.  End with CNTL/Z.
 R-ARPEGE(config)#ip access-list extended DEPUIS-BUREAUX
@@ -114,14 +115,17 @@ R-ARPEGE(config-ext-nacl)#exit
 R-ARPEGE(config)#ip access-list extended DEPUIS-SERVEURS
 R-ARPEGE(config-ext-nacl)#35 permit ip host 192.168.20.30 192.168.10.0 0.0.0.255
 R-ARPEGE(config-ext-nacl)#end
-*Jan 12 07:19:49.296: %SYS-5-CONFIG_I: Configured from console by console
+*Jan 12 07:36:18.038: %SYS-5-CONFIG_I: Configured from console by console
 R-ARPEGE#write memory
 Building configuration...
 [OK]
+*Jan 12 07:36:18.038: %SEC-6-IPACCESSLOGP: list DEPUIS-SERVEURS denied udp 192.168.20.30(50967) -> 224.0.0.251(5353), 1 packet
 R-ARPEGE#show access-lists | include 192.168.20.30
     80 permit ip 192.168.10.0 0.0.0.255 host 192.168.20.30
     35 permit ip host 192.168.20.30 192.168.10.0 0.0.0.255
 ```
+
+Si une ligne `%SEC-6-IPACCESSLOGP` vous coupe la parole pendant que vous tapez, laissez-la dire : c'est le routeur qui tient son carnet, comme au chapitre 23.
 
 Un numéro devant chaque ligne la glisse à la bonne place : `80` avant le refus numéro 100, `35` avant le refus numéro 40.
 
@@ -393,7 +397,7 @@ Oui, et il trouve `srv-arpege.arpege.lan` : en entrant dans le domaine, notre se
 
 ```console
 user@pc-pirate:~$ nmap -Pn 192.168.20.30
-Starting Nmap 7.94 ( https://nmap.org ) at 2027-01-12 07:19 UTC
+Starting Nmap 7.94 ( https://nmap.org ) at 2027-01-12 07:36 UTC
 Nmap scan report for 192.168.20.30
 Host is up.
 All 1000 scanned ports on 192.168.20.30 are in ignored states.
@@ -403,6 +407,42 @@ Nmap done: 1 IP address (1 host up) scanned in 201.00 seconds
 ```
 
 Mille ports, mille silences. La clé de toutes les portes est bien gardée.
+
+### À vous de jouer
+
+**Le réseau marche, le domaine non.** Marie ne peut plus ouvrir ce qui dépend du domaine. Un cousin du patron a « réglé Internet » sur `PC-COMPTA`, puis il a tout redémarré « pour que ça prenne ». Vous rejouez ses gestes, et vous faites deux essais :
+
+```powershell
+PS C:\Users\Administrator> Set-DnsClientServerAddress -InterfaceAlias "Ethernet 0" -ServerAddresses 192.168.10.1
+PS C:\Users\Administrator> Clear-DnsClientCache
+PS C:\Users\Administrator> Test-NetConnection 192.168.20.30 -Port 389 -WarningAction SilentlyContinue | Format-List RemotePort,TcpTestSucceeded
+RemotePort       : 389
+TcpTestSucceeded : True
+PS C:\Users\Administrator> nltest /dsgetdc:arpege.lan /force
+Getting DC name failed: Status = 1355 0x54b ERROR_NO_SUCH_DOMAIN
+```
+
+Le contrôleur répond bien sur le port 389, et pourtant le poste jure que le domaine n'existe pas. Comment est-ce possible ? Trouvez le réglage fautif et corrigez-le.
+
+### Correction
+
+**Le réseau marche, le domaine non.** `Test-NetConnection` vers une **adresse** ne demande rien à personne : le chemin est bon, c'est tout ce qu'il prouve. `nltest` part d'un **nom**, et pour cela il interroge le DNS. Avec `/force`, il ne se contente pas de ce que Windows a retenu, il redemande. Mais à quel serveur ?
+
+```powershell
+PS C:\Users\Administrator> (Get-DnsClientServerAddress -InterfaceAlias "Ethernet 0" -AddressFamily IPv4).ServerAddresses
+192.168.10.1
+PS C:\Users\Administrator> Set-DnsClientServerAddress -InterfaceAlias "Ethernet 0" -ServerAddresses 192.168.20.30
+PS C:\Users\Administrator> nltest /dsgetdc:arpege.lan
+           DC: \\SRV-DOMAINE.arpege.lan
+      Address: \\192.168.20.30
+     Dom Name: arpege.lan
+ Dc Site Name: Default-First-Site-Name
+The command completed successfully
+```
+
+`192.168.10.1`, c'est le routeur. Le cousin a mis « la box », comme à la maison. Elle ne sait rien d'`arpege.lan`, puisque ce nom n'existe que chez nous. Avec l'adresse de `SRV-DOMAINE`, le poste retrouve son contrôleur dans la seconde.
+
+L'erreur classique, devant cet écran, est de sortir le poste du domaine pour l'y faire rentrer. C'est long, il faut deux redémarrages, et cela échoue de toute façon : sans le bon DNS, il ne trouvera pas la porte d'entrée. Une autre erreur, plus discrète, consiste à ajouter la box en **second** serveur DNS « au cas où ». Le jour où le premier tarde à répondre, le poste se tourne vers la box, et la panne devient intermittente. Ce sont les pires.
 
 ::: summary
 - Hors domaine, chaque machine a **ses** comptes. Un domaine les remplace par un annuaire commun, **Active Directory**, tenu par un **contrôleur de domaine**.

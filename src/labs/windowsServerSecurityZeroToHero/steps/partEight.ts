@@ -41,6 +41,9 @@ export const PART_EIGHT_CHAPTER_THIRTY_TWO: readonly TutorialStep[] = [
   sound('ch32-reprise', '(Get-BitLockerVolume C:).ProtectionStatus', [/^On$/m]),
   sound('ch32-journal', "Get-WinEvent -LogName 'Microsoft-Windows-BitLocker/BitLocker Management' | Format-Table Id,TimeCreated", [/^775\s/m]),
   sound('ch32-bilan', 'Get-BitLockerVolume | Format-Table MountPoint,VolumeStatus,ProtectionStatus', [/^C:\s+FullyEncrypted\s+On/m, /^D:\s+FullyEncrypted\s+On/m]),
+  sound('ch32-exo-verrou', 'Lock-BitLocker D: -ForceDismount | Out-Null\nTest-Path D:\\Archives\\clients-2015.csv\nRestart-Computer', [/^False$/m]),
+  sound('ch32-exo-reveil', 'Test-Path D:\\Archives\\clients-2015.csv\nGet-BitLockerVolume D: | Format-List MountPoint,LockStatus,AutoUnlockEnabled', [/^True$/m, /^LockStatus\s*: Unlocked$/m]),
+  sound('ch32-exo-protecteurs', 'Get-BitLockerVolume | Format-List MountPoint,KeyProtector', [/^KeyProtector\s*: \{RecoveryPassword, Tpm\}$/m, /^KeyProtector\s*: \{Password, RecoveryPassword/m]),
 ];
 
 const SITE = 'srv-arpege.arpege.lan';
@@ -82,6 +85,9 @@ export const PART_EIGHT_CHAPTER_THIRTY_THREE: readonly TutorialStep[] = [
   sound('ch33-controle', `pwsh -File ${INVENTORY}\\controle.ps1`, [/^Ports modifies\s+: .*443/m, /^Regles modifiees\s+: .*Arpege-Web/m]),
   sound('ch33-photo', `Set-NetFirewallRule -Name Arpege-Web -LocalPort 443\n${LISTENING_PORTS} | Set-Content ${INVENTORY}\\ports.txt\n${ENABLED_RULES} | Set-Content ${INVENTORY}\\regles.txt\nGet-Service | Select-Object Name,Status,StartType,UserName,BinaryPathName | Export-Csv ${INVENTORY}\\services.csv\npwsh -File ${INVENTORY}\\controle.ps1`, [/^Services modifies\s+:\s*$/m, /^Ports modifies\s+:\s*$/m, /^Regles modifiees\s+:\s*$/m]),
   attackerAs('ch33-pirate', 'user', `nmap -Pn -p 80,443 ${s.windows}`, [/^80\/tcp\s+filtered/m, /^443\/tcp\s+filtered/m]),
+  administrator('ch33-exo-panne', 'PC-ADMIN', `Get-ChildItem Cert:\\LocalMachine\\Root | Where-Object Subject -eq 'CN=${SITE}' | Remove-Item\ncurl.exe https://${SITE}/`, [/^curl: \(60\) SSL certificate problem/m]),
+  administrator('ch33-exo-reparer', 'PC-ADMIN', `(Get-PfxCertificate $HOME\\agenda.cer).Thumbprint\n${trustAgenda}\n${STATUS}`, [/^[0-9A-F]{40}\s+CN=srv-arpege\.arpeg/m, /^401 0$/m], { forbids: [FAILURE] }),
+  sound('ch33-exo-dates', 'foreach ($jours in 30,400) { "$jours jours : $((Get-ChildItem Cert:\\LocalMachine\\My | Where-Object NotAfter -lt (Get-Date).AddDays($jours)).Subject -join ", ")" }', [/^30 jours :\s*$/m, /^400 jours : CN=SRV-ARPEGE, CN=srv-arpege\.arpege\.lan$/m]),
 ];
 
 const VAULT = `${INVENTORY}\\coffre.ps1`;

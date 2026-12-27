@@ -1,10 +1,10 @@
 {
   "version": 1,
   "projectName": "Oracle de zero a heros - Hotel des Trois Sapins",
-  "exportedAt": "2026-12-24T12:13:57.528Z",
+  "exportedAt": "2026-12-27T03:30:27.985Z",
   "devices": [
     {
-      "id": "1798445100000-1",
+      "id": "1798445108000-1",
       "type": "switch-generic",
       "name": "SW-HOTEL",
       "x": 420,
@@ -110,7 +110,7 @@
       ]
     },
     {
-      "id": "1798445100000-2",
+      "id": "1798445108000-2",
       "type": "linux-server",
       "name": "SRV-ORA",
       "x": 120,
@@ -357,33 +357,6 @@
       "removedPaths": [
         "/var/log/journal/b17544de305ea2d5ad6d64497f4e0c83"
       ],
-      "linuxServices": [
-        {
-          "name": "apparmor",
-          "enabled": "enabled",
-          "active": false
-        },
-        {
-          "name": "systemd-journald",
-          "enabled": "static",
-          "active": false
-        },
-        {
-          "name": "systemd-journald-audit.socket",
-          "enabled": "static",
-          "active": false
-        },
-        {
-          "name": "systemd-journald-dev-log.socket",
-          "enabled": "static",
-          "active": false
-        },
-        {
-          "name": "systemd-journald.socket",
-          "enabled": "static",
-          "active": false
-        }
-      ],
       "oracle": {
         "users": [
           {
@@ -509,7 +482,7 @@
           "format": "ORACLE-SIM-DATAPUMP",
           "version": 1,
           "mode": "FULL",
-          "exportedAt": "2026-12-28T08:05:00.000Z",
+          "exportedAt": "2026-12-28T08:05:08.000Z",
           "tables": [
             {
               "schema": "SCOTT",
@@ -599,7 +572,7 @@
               ],
               "constraints": [
                 {
-                  "name": "SYS_C010018",
+                  "name": "SYS_C0010018",
                   "type": "PRIMARY_KEY",
                   "columns": [
                     "EMPNO"
@@ -607,13 +580,13 @@
                   "enabled": true,
                   "validated": true,
                   "generated": true,
-                  "indexName": "SYS_C010018"
+                  "indexName": "SYS_C0010018"
                 }
               ],
               "tablespace": "USERS",
               "indexes": [
                 {
-                  "name": "SYS_C010018",
+                  "name": "SYS_C0010018",
                   "tableName": "EMP",
                   "columns": [
                     "EMPNO"
@@ -1646,36 +1619,6 @@
             "owner": "SYS",
             "name": "AUDSES$",
             "ddl": "CREATE SEQUENCE  \"SYS\".\"AUDSES$\"  MINVALUE 1 MAXVALUE 2000000000 INCREMENT BY 1 START WITH 5 CACHE 10000 NOORDER  CYCLE  NOKEEP  NOSCALE  GLOBAL"
-          },
-          {
-            "kind": "INDEX",
-            "owner": "HOTEL",
-            "name": "SYS_C010043",
-            "ddl": "CREATE UNIQUE INDEX \"HOTEL\".\"SYS_C010043\" ON \"HOTEL\".\"CHAMBRES\" (\"CHAMBRE_ID\") \n  PCTFREE 10 INITRANS 2 MAXTRANS 255 \n  STORAGE(INITIAL 65536 NEXT 1048576 MINEXTENTS 1 MAXEXTENTS 2147483645\n  PCTINCREASE 0 FREELISTS 1 FREELIST GROUPS 1\n  BUFFER_POOL DEFAULT FLASH_CACHE DEFAULT CELL_FLASH_CACHE DEFAULT)\n  TABLESPACE \"HOTEL_DATA\""
-          },
-          {
-            "kind": "INDEX",
-            "owner": "HOTEL",
-            "name": "SYS_C010045",
-            "ddl": "CREATE UNIQUE INDEX \"HOTEL\".\"SYS_C010045\" ON \"HOTEL\".\"CLIENTS\" (\"CLIENT_ID\") \n  PCTFREE 10 INITRANS 2 MAXTRANS 255 \n  STORAGE(INITIAL 65536 NEXT 1048576 MINEXTENTS 1 MAXEXTENTS 2147483645\n  PCTINCREASE 0 FREELISTS 1 FREELIST GROUPS 1\n  BUFFER_POOL DEFAULT FLASH_CACHE DEFAULT CELL_FLASH_CACHE DEFAULT)\n  TABLESPACE \"HOTEL_DATA\""
-          },
-          {
-            "kind": "INDEX",
-            "owner": "HOTEL",
-            "name": "SYS_C010050",
-            "ddl": "CREATE UNIQUE INDEX \"HOTEL\".\"SYS_C010050\" ON \"HOTEL\".\"RESERVATIONS\" (\"RESERVATION_ID\") \n  PCTFREE 10 INITRANS 2 MAXTRANS 255 \n  STORAGE(INITIAL 65536 NEXT 1048576 MINEXTENTS 1 MAXEXTENTS 2147483645\n  PCTINCREASE 0 FREELISTS 1 FREELIST GROUPS 1\n  BUFFER_POOL DEFAULT FLASH_CACHE DEFAULT CELL_FLASH_CACHE DEFAULT)\n  TABLESPACE \"HOTEL_DATA\""
-          },
-          {
-            "kind": "INDEX",
-            "owner": "HOTEL",
-            "name": "SYS_C010056",
-            "ddl": "CREATE UNIQUE INDEX \"HOTEL\".\"SYS_C010056\" ON \"HOTEL\".\"FACTURES\" (\"FACTURE_ID\") \n  PCTFREE 10 INITRANS 2 MAXTRANS 255 \n  STORAGE(INITIAL 65536 NEXT 1048576 MINEXTENTS 1 MAXEXTENTS 2147483645\n  PCTINCREASE 0 FREELISTS 1 FREELIST GROUPS 1\n  BUFFER_POOL DEFAULT FLASH_CACHE DEFAULT CELL_FLASH_CACHE DEFAULT)\n  TABLESPACE \"HOTEL_DATA\""
-          },
-          {
-            "kind": "INDEX",
-            "owner": "HOTEL",
-            "name": "SYS_C010061",
-            "ddl": "CREATE UNIQUE INDEX \"HOTEL\".\"SYS_C010061\" ON \"HOTEL\".\"EMPLOYES\" (\"EMPLOYE_ID\") \n  PCTFREE 10 INITRANS 2 MAXTRANS 255 \n  STORAGE(INITIAL 65536 NEXT 1048576 MINEXTENTS 1 MAXEXTENTS 2147483645\n  PCTINCREASE 0 FREELISTS 1 FREELIST GROUPS 1\n  BUFFER_POOL DEFAULT FLASH_CACHE DEFAULT CELL_FLASH_CACHE DEFAULT)\n  TABLESPACE \"HOTEL_DATA\""
           }
         ],
         "droppedObjects": [
@@ -1693,36 +1636,6 @@
             "kind": "SEQUENCE",
             "owner": "HR",
             "name": "LOCATIONS_SEQ"
-          },
-          {
-            "kind": "INDEX",
-            "owner": "HR",
-            "name": "SYS_C010000"
-          },
-          {
-            "kind": "INDEX",
-            "owner": "HR",
-            "name": "SYS_C010001"
-          },
-          {
-            "kind": "INDEX",
-            "owner": "HR",
-            "name": "SYS_C010003"
-          },
-          {
-            "kind": "INDEX",
-            "owner": "HR",
-            "name": "SYS_C010005"
-          },
-          {
-            "kind": "INDEX",
-            "owner": "HR",
-            "name": "SYS_C010007"
-          },
-          {
-            "kind": "INDEX",
-            "owner": "HR",
-            "name": "SYS_C010012"
           },
           {
             "kind": "PROCEDURE",
@@ -1956,7 +1869,7 @@
                     "lockedAt": null,
                     "lockReason": null,
                     "lastSuccessAt": {
-                      "$date": "2026-12-28T08:05:00.000Z"
+                      "$date": "2026-12-28T08:05:01.000Z"
                     }
                   }
                 ],
@@ -2026,12 +1939,189 @@
                 ]
               ]
             }
+          },
+          "optimizerStatistics": {
+            "columnsUsed": {
+              "$set": [
+                "HOTEL.RESERVATIONS.ARRIVEE",
+                "HOTEL.CLIENTS.CLIENT_ID",
+                "HOTEL.CHAMBRES.CHAMBRE_ID"
+              ]
+            }
           }
+        },
+        "auditTrails": {
+          "unifiedAuditTrail": [
+            {
+              "scn": 1002674,
+              "osProcess": "114",
+              "applicationContexts": null,
+              "sessionId": 2575271081,
+              "username": "SYS",
+              "actionName": "ALTER DATABASE",
+              "objName": null,
+              "objOwner": null,
+              "returncode": 0,
+              "privUsed": "SYSDBA, ALTER DATABASE",
+              "sqlText": "ALTER DATABASE MOUNT",
+              "sqlBind": null,
+              "statementType": "ALTER DATABASE",
+              "osUsername": "oracle",
+              "userhost": "srv-ora",
+              "terminal": "tty1",
+              "timestamp": {
+                "$date": "2026-12-28T08:05:08.000Z"
+              },
+              "statementId": 5,
+              "clientIdentifier": null,
+              "policies": "ORA_SECURECONFIG",
+              "currentUser": "SYS",
+              "authenticationType": "(TYPE=(OS));(CLIENT ADDRESS=((PROTOCOL=beq)(HOST=192.168.60.10)));",
+              "programName": "sqlplus@srv-ora (TNS V1-V3)",
+              "entryId": 1
+            },
+            {
+              "scn": 1002675,
+              "osProcess": "116",
+              "applicationContexts": null,
+              "sessionId": 3571431988,
+              "username": "SYS",
+              "actionName": "ALTER DATABASE",
+              "objName": null,
+              "objOwner": null,
+              "returncode": 0,
+              "privUsed": "SYSDBA, ALTER DATABASE",
+              "sqlText": "ALTER DATABASE OPEN",
+              "sqlBind": null,
+              "statementType": "ALTER DATABASE",
+              "osUsername": "oracle",
+              "userhost": "srv-ora",
+              "terminal": "tty1",
+              "timestamp": {
+                "$date": "2026-12-28T08:05:08.000Z"
+              },
+              "statementId": 5,
+              "clientIdentifier": null,
+              "policies": "ORA_SECURECONFIG",
+              "currentUser": "SYS",
+              "authenticationType": "(TYPE=(OS));(CLIENT ADDRESS=((PROTOCOL=beq)(HOST=192.168.60.10)));",
+              "programName": "sqlplus@srv-ora (TNS V1-V3)",
+              "entryId": 1
+            },
+            {
+              "scn": 1002675,
+              "osProcess": "120",
+              "applicationContexts": null,
+              "sessionId": 4263949321,
+              "username": "SYS",
+              "actionName": "ALTER SYSTEM",
+              "objName": null,
+              "objOwner": null,
+              "returncode": 0,
+              "privUsed": "SYSDBA, ALTER SYSTEM",
+              "sqlText": "ALTER SYSTEM ENABLE RESTRICTED SESSION",
+              "sqlBind": null,
+              "statementType": "ALTER SYSTEM",
+              "osUsername": "oracle",
+              "userhost": "srv-ora",
+              "terminal": "tty1",
+              "timestamp": {
+                "$date": "2026-12-28T08:05:08.000Z"
+              },
+              "statementId": 5,
+              "clientIdentifier": null,
+              "policies": "ORA_SECURECONFIG",
+              "currentUser": "SYS",
+              "authenticationType": "(TYPE=(OS));(CLIENT ADDRESS=((PROTOCOL=beq)(HOST=192.168.60.10)));",
+              "programName": "sqlplus@srv-ora (TNS V1-V3)",
+              "entryId": 1
+            },
+            {
+              "scn": 1002675,
+              "osProcess": "121",
+              "sessionId": 2552693355,
+              "username": "KARIM",
+              "actionName": "LOGON",
+              "returncode": 1035,
+              "osUsername": "oracle",
+              "userhost": "srv-ora",
+              "terminal": "tty1",
+              "timestamp": {
+                "$date": "2026-12-28T08:05:08.000Z"
+              },
+              "objName": null,
+              "objOwner": null,
+              "sqlText": null,
+              "privUsed": null,
+              "statementType": "LOGON",
+              "policies": "ORA_LOGON_FAILURES",
+              "currentUser": "KARIM",
+              "authenticationType": "(TYPE=(DATABASE));(CLIENT ADDRESS=((PROTOCOL=beq)(HOST=192.168.60.10)));",
+              "programName": "sqlplus@srv-ora (TNS V1-V3)",
+              "entryId": 1
+            },
+            {
+              "scn": 1002675,
+              "osProcess": "122",
+              "applicationContexts": null,
+              "sessionId": 779631243,
+              "username": "SYS",
+              "actionName": "ALTER SYSTEM",
+              "objName": null,
+              "objOwner": null,
+              "returncode": 0,
+              "privUsed": "SYSDBA, ALTER SYSTEM",
+              "sqlText": "ALTER SYSTEM DISABLE RESTRICTED SESSION",
+              "sqlBind": null,
+              "statementType": "ALTER SYSTEM",
+              "osUsername": "oracle",
+              "userhost": "srv-ora",
+              "terminal": "tty1",
+              "timestamp": {
+                "$date": "2026-12-28T08:05:08.000Z"
+              },
+              "statementId": 5,
+              "clientIdentifier": null,
+              "policies": "ORA_SECURECONFIG",
+              "currentUser": "SYS",
+              "authenticationType": "(TYPE=(OS));(CLIENT ADDRESS=((PROTOCOL=beq)(HOST=192.168.60.10)));",
+              "programName": "sqlplus@srv-ora (TNS V1-V3)",
+              "entryId": 1
+            },
+            {
+              "scn": 1002677,
+              "osProcess": "138",
+              "applicationContexts": null,
+              "sessionId": 2427061017,
+              "username": "SYS",
+              "actionName": "ALTER DATABASE",
+              "objName": null,
+              "objOwner": null,
+              "returncode": 0,
+              "privUsed": "SYSDBA, ALTER DATABASE",
+              "sqlText": "ALTER DATABASE OPEN READ ONLY",
+              "sqlBind": null,
+              "statementType": "ALTER DATABASE",
+              "osUsername": "oracle",
+              "userhost": "srv-ora",
+              "terminal": "tty1",
+              "timestamp": {
+                "$date": "2026-12-28T08:05:08.000Z"
+              },
+              "statementId": 1,
+              "clientIdentifier": null,
+              "policies": "ORA_SECURECONFIG",
+              "currentUser": "SYS",
+              "authenticationType": "(TYPE=(OS));(CLIENT ADDRESS=((PROTOCOL=beq)(HOST=192.168.60.10)));",
+              "programName": "sqlplus@srv-ora (TNS V1-V3)",
+              "entryId": 1
+            }
+          ]
         }
       },
       "oracleIdentity": {
         "dbid": 1052093951,
-        "scn": 1002682,
+        "scn": 1002684,
         "incarnations": [
           {
             "key": 1,
@@ -2043,10 +2133,462 @@
         ],
         "archiveLogMode": false,
         "forceLogging": false
+      },
+      "oracleControlFile": {
+        "alertLog": [
+          {
+            "recordId": 1,
+            "atMs": 1798445100000,
+            "wallIso": "2026-12-28T08:05:00.000",
+            "offset": "+00:00",
+            "text": "Starting ORACLE instance (normal)"
+          },
+          {
+            "recordId": 2,
+            "atMs": 1798445100000,
+            "wallIso": "2026-12-28T08:05:00.000",
+            "offset": "+00:00",
+            "text": "ALTER DATABASE   MOUNT"
+          },
+          {
+            "recordId": 3,
+            "atMs": 1798445100000,
+            "wallIso": "2026-12-28T08:05:00.000",
+            "offset": "+00:00",
+            "text": "Completed: ALTER DATABASE   MOUNT"
+          },
+          {
+            "recordId": 4,
+            "atMs": 1798445100000,
+            "wallIso": "2026-12-28T08:05:00.000",
+            "offset": "+00:00",
+            "text": "ALTER DATABASE OPEN"
+          },
+          {
+            "recordId": 5,
+            "atMs": 1798445100000,
+            "wallIso": "2026-12-28T08:05:00.000",
+            "offset": "+00:00",
+            "text": "Completed checkpoint up to RBA, SCN: 1000432"
+          },
+          {
+            "recordId": 6,
+            "atMs": 1798445100000,
+            "wallIso": "2026-12-28T08:05:00.000",
+            "offset": "+00:00",
+            "text": "Completed: ALTER DATABASE OPEN"
+          },
+          {
+            "recordId": 7,
+            "atMs": 1798445108000,
+            "wallIso": "2026-12-28T08:05:08.000",
+            "offset": "+00:00",
+            "text": "Shutting down ORACLE instance (immediate)"
+          },
+          {
+            "recordId": 8,
+            "atMs": 1798445108000,
+            "wallIso": "2026-12-28T08:05:08.000",
+            "offset": "+00:00",
+            "text": "Shutting down instance: further logons disabled"
+          },
+          {
+            "recordId": 9,
+            "atMs": 1798445108000,
+            "wallIso": "2026-12-28T08:05:08.000",
+            "offset": "+00:00",
+            "text": "ALTER DATABASE CLOSE NORMAL"
+          },
+          {
+            "recordId": 10,
+            "atMs": 1798445108000,
+            "wallIso": "2026-12-28T08:05:08.000",
+            "offset": "+00:00",
+            "text": "Completed checkpoint up to RBA, SCN: 1002674"
+          },
+          {
+            "recordId": 11,
+            "atMs": 1798445108000,
+            "wallIso": "2026-12-28T08:05:08.000",
+            "offset": "+00:00",
+            "text": "Completed: ALTER DATABASE CLOSE NORMAL"
+          },
+          {
+            "recordId": 12,
+            "atMs": 1798445108000,
+            "wallIso": "2026-12-28T08:05:08.000",
+            "offset": "+00:00",
+            "text": "ALTER DATABASE DISMOUNT"
+          },
+          {
+            "recordId": 13,
+            "atMs": 1798445108000,
+            "wallIso": "2026-12-28T08:05:08.000",
+            "offset": "+00:00",
+            "text": "Completed: ALTER DATABASE DISMOUNT"
+          },
+          {
+            "recordId": 14,
+            "atMs": 1798445108000,
+            "wallIso": "2026-12-28T08:05:08.000",
+            "offset": "+00:00",
+            "text": "Instance shutdown complete"
+          },
+          {
+            "recordId": 15,
+            "atMs": 1798445108000,
+            "wallIso": "2026-12-28T08:05:08.000",
+            "offset": "+00:00",
+            "text": "Starting ORACLE instance (normal)"
+          },
+          {
+            "recordId": 16,
+            "atMs": 1798445108000,
+            "wallIso": "2026-12-28T08:05:08.000",
+            "offset": "+00:00",
+            "text": "Instance started in NOMOUNT mode"
+          },
+          {
+            "recordId": 17,
+            "atMs": 1798445108000,
+            "wallIso": "2026-12-28T08:05:08.000",
+            "offset": "+00:00",
+            "text": "ALTER DATABASE MOUNT"
+          },
+          {
+            "recordId": 18,
+            "atMs": 1798445108000,
+            "wallIso": "2026-12-28T08:05:08.000",
+            "offset": "+00:00",
+            "text": "Completed: ALTER DATABASE MOUNT"
+          },
+          {
+            "recordId": 19,
+            "atMs": 1798445108000,
+            "wallIso": "2026-12-28T08:05:08.000",
+            "offset": "+00:00",
+            "text": "ALTER DATABASE OPEN"
+          },
+          {
+            "recordId": 20,
+            "atMs": 1798445108000,
+            "wallIso": "2026-12-28T08:05:08.000",
+            "offset": "+00:00",
+            "text": "Completed checkpoint up to RBA, SCN: 1002675"
+          },
+          {
+            "recordId": 21,
+            "atMs": 1798445108000,
+            "wallIso": "2026-12-28T08:05:08.000",
+            "offset": "+00:00",
+            "text": "Completed: ALTER DATABASE OPEN"
+          },
+          {
+            "recordId": 22,
+            "atMs": 1798445108000,
+            "wallIso": "2026-12-28T08:05:08.000",
+            "offset": "+00:00",
+            "text": "Shutting down ORACLE instance (immediate)"
+          },
+          {
+            "recordId": 23,
+            "atMs": 1798445108000,
+            "wallIso": "2026-12-28T08:05:08.000",
+            "offset": "+00:00",
+            "text": "Shutting down instance: further logons disabled"
+          },
+          {
+            "recordId": 24,
+            "atMs": 1798445108000,
+            "wallIso": "2026-12-28T08:05:08.000",
+            "offset": "+00:00",
+            "text": "ALTER DATABASE CLOSE NORMAL"
+          },
+          {
+            "recordId": 25,
+            "atMs": 1798445108000,
+            "wallIso": "2026-12-28T08:05:08.000",
+            "offset": "+00:00",
+            "text": "Completed checkpoint up to RBA, SCN: 1002676"
+          },
+          {
+            "recordId": 26,
+            "atMs": 1798445108000,
+            "wallIso": "2026-12-28T08:05:08.000",
+            "offset": "+00:00",
+            "text": "Completed: ALTER DATABASE CLOSE NORMAL"
+          },
+          {
+            "recordId": 27,
+            "atMs": 1798445108000,
+            "wallIso": "2026-12-28T08:05:08.000",
+            "offset": "+00:00",
+            "text": "ALTER DATABASE DISMOUNT"
+          },
+          {
+            "recordId": 28,
+            "atMs": 1798445108000,
+            "wallIso": "2026-12-28T08:05:08.000",
+            "offset": "+00:00",
+            "text": "Completed: ALTER DATABASE DISMOUNT"
+          },
+          {
+            "recordId": 29,
+            "atMs": 1798445108000,
+            "wallIso": "2026-12-28T08:05:08.000",
+            "offset": "+00:00",
+            "text": "Instance shutdown complete"
+          },
+          {
+            "recordId": 30,
+            "atMs": 1798445108000,
+            "wallIso": "2026-12-28T08:05:08.000",
+            "offset": "+00:00",
+            "text": "Starting ORACLE instance (normal)"
+          },
+          {
+            "recordId": 31,
+            "atMs": 1798445108000,
+            "wallIso": "2026-12-28T08:05:08.000",
+            "offset": "+00:00",
+            "text": "ALTER DATABASE   MOUNT"
+          },
+          {
+            "recordId": 32,
+            "atMs": 1798445108000,
+            "wallIso": "2026-12-28T08:05:08.000",
+            "offset": "+00:00",
+            "text": "Completed: ALTER DATABASE   MOUNT"
+          },
+          {
+            "recordId": 33,
+            "atMs": 1798445108000,
+            "wallIso": "2026-12-28T08:05:08.000",
+            "offset": "+00:00",
+            "text": "ALTER DATABASE OPEN READ ONLY"
+          },
+          {
+            "recordId": 34,
+            "atMs": 1798445108000,
+            "wallIso": "2026-12-28T08:05:08.000",
+            "offset": "+00:00",
+            "text": "Completed checkpoint up to RBA, SCN: 1002677"
+          },
+          {
+            "recordId": 35,
+            "atMs": 1798445108000,
+            "wallIso": "2026-12-28T08:05:08.000",
+            "offset": "+00:00",
+            "text": "Completed: ALTER DATABASE OPEN READ ONLY"
+          },
+          {
+            "recordId": 36,
+            "atMs": 1798445108000,
+            "wallIso": "2026-12-28T08:05:08.000",
+            "offset": "+00:00",
+            "text": "Shutting down ORACLE instance (immediate)"
+          },
+          {
+            "recordId": 37,
+            "atMs": 1798445108000,
+            "wallIso": "2026-12-28T08:05:08.000",
+            "offset": "+00:00",
+            "text": "Shutting down instance: further logons disabled"
+          },
+          {
+            "recordId": 38,
+            "atMs": 1798445108000,
+            "wallIso": "2026-12-28T08:05:08.000",
+            "offset": "+00:00",
+            "text": "ALTER DATABASE CLOSE NORMAL"
+          },
+          {
+            "recordId": 39,
+            "atMs": 1798445108000,
+            "wallIso": "2026-12-28T08:05:08.000",
+            "offset": "+00:00",
+            "text": "Completed checkpoint up to RBA, SCN: 1002682"
+          },
+          {
+            "recordId": 40,
+            "atMs": 1798445108000,
+            "wallIso": "2026-12-28T08:05:08.000",
+            "offset": "+00:00",
+            "text": "Completed: ALTER DATABASE CLOSE NORMAL"
+          },
+          {
+            "recordId": 41,
+            "atMs": 1798445108000,
+            "wallIso": "2026-12-28T08:05:08.000",
+            "offset": "+00:00",
+            "text": "ALTER DATABASE DISMOUNT"
+          },
+          {
+            "recordId": 42,
+            "atMs": 1798445108000,
+            "wallIso": "2026-12-28T08:05:08.000",
+            "offset": "+00:00",
+            "text": "Completed: ALTER DATABASE DISMOUNT"
+          },
+          {
+            "recordId": 43,
+            "atMs": 1798445108000,
+            "wallIso": "2026-12-28T08:05:08.000",
+            "offset": "+00:00",
+            "text": "Instance shutdown complete"
+          },
+          {
+            "recordId": 44,
+            "atMs": 1798445108000,
+            "wallIso": "2026-12-28T08:05:08.000",
+            "offset": "+00:00",
+            "text": "Starting ORACLE instance (normal)"
+          },
+          {
+            "recordId": 45,
+            "atMs": 1798445108000,
+            "wallIso": "2026-12-28T08:05:08.000",
+            "offset": "+00:00",
+            "text": "ALTER DATABASE   MOUNT"
+          },
+          {
+            "recordId": 46,
+            "atMs": 1798445108000,
+            "wallIso": "2026-12-28T08:05:08.000",
+            "offset": "+00:00",
+            "text": "Completed: ALTER DATABASE   MOUNT"
+          },
+          {
+            "recordId": 47,
+            "atMs": 1798445108000,
+            "wallIso": "2026-12-28T08:05:08.000",
+            "offset": "+00:00",
+            "text": "ALTER DATABASE OPEN"
+          },
+          {
+            "recordId": 48,
+            "atMs": 1798445108000,
+            "wallIso": "2026-12-28T08:05:08.000",
+            "offset": "+00:00",
+            "text": "Completed checkpoint up to RBA, SCN: 1002683"
+          },
+          {
+            "recordId": 49,
+            "atMs": 1798445108000,
+            "wallIso": "2026-12-28T08:05:08.000",
+            "offset": "+00:00",
+            "text": "Completed: ALTER DATABASE OPEN"
+          },
+          {
+            "recordId": 50,
+            "atMs": 1798445108000,
+            "wallIso": "2026-12-28T08:05:08.000",
+            "offset": "+00:00",
+            "text": "Shutting down ORACLE instance (abort)"
+          },
+          {
+            "recordId": 51,
+            "atMs": 1798445108000,
+            "wallIso": "2026-12-28T08:05:08.000",
+            "offset": "+00:00",
+            "text": "Instance terminated by USER"
+          },
+          {
+            "recordId": 52,
+            "atMs": 1798445108000,
+            "wallIso": "2026-12-28T08:05:08.000",
+            "offset": "+00:00",
+            "text": "Starting ORACLE instance (normal)"
+          },
+          {
+            "recordId": 53,
+            "atMs": 1798445108000,
+            "wallIso": "2026-12-28T08:05:08.000",
+            "offset": "+00:00",
+            "text": "ALTER DATABASE   MOUNT"
+          },
+          {
+            "recordId": 54,
+            "atMs": 1798445108000,
+            "wallIso": "2026-12-28T08:05:08.000",
+            "offset": "+00:00",
+            "text": "Completed: ALTER DATABASE   MOUNT"
+          },
+          {
+            "recordId": 55,
+            "atMs": 1798445108000,
+            "wallIso": "2026-12-28T08:05:08.000",
+            "offset": "+00:00",
+            "text": "ALTER DATABASE OPEN"
+          },
+          {
+            "recordId": 56,
+            "atMs": 1798445108000,
+            "wallIso": "2026-12-28T08:05:08.000",
+            "offset": "+00:00",
+            "text": "Beginning crash recovery of 1 threads\n Thread 1: Recovery starting at checkpoint rba (logseq 1 block 573), scn 0"
+          },
+          {
+            "recordId": 57,
+            "atMs": 1798445108000,
+            "wallIso": "2026-12-28T08:05:08.000",
+            "offset": "+00:00",
+            "text": "Started redo scan"
+          },
+          {
+            "recordId": 58,
+            "atMs": 1798445108000,
+            "wallIso": "2026-12-28T08:05:08.000",
+            "offset": "+00:00",
+            "text": "Completed redo scan\n read 0 KB redo, 0 data blocks need recovery"
+          },
+          {
+            "recordId": 59,
+            "atMs": 1798445108000,
+            "wallIso": "2026-12-28T08:05:08.000",
+            "offset": "+00:00",
+            "text": "Started redo application at\n Thread 1: logseq 1, block 573, offset 0"
+          },
+          {
+            "recordId": 60,
+            "atMs": 1798445108000,
+            "wallIso": "2026-12-28T08:05:08.000",
+            "offset": "+00:00",
+            "text": "Recovery of Online Redo Log: Thread 1 Group 1 Seq 1 Reading mem 0\n  Mem# 0: /u01/app/oracle/oradata/ORCL/redo01.log"
+          },
+          {
+            "recordId": 61,
+            "atMs": 1798445108000,
+            "wallIso": "2026-12-28T08:05:08.000",
+            "offset": "+00:00",
+            "text": "Completed redo application of 0.00MB"
+          },
+          {
+            "recordId": 62,
+            "atMs": 1798445108000,
+            "wallIso": "2026-12-28T08:05:08.000",
+            "offset": "+00:00",
+            "text": "Completed crash recovery at\n Thread 1: RBA 1.573.16, nab 573, scn 0x00000000000f4cbb\n 0 data blocks read, 0 data blocks written, 0 redo k-bytes read"
+          },
+          {
+            "recordId": 63,
+            "atMs": 1798445108000,
+            "wallIso": "2026-12-28T08:05:08.000",
+            "offset": "+00:00",
+            "text": "Completed checkpoint up to RBA, SCN: 1002684"
+          },
+          {
+            "recordId": 64,
+            "atMs": 1798445108000,
+            "wallIso": "2026-12-28T08:05:08.000",
+            "offset": "+00:00",
+            "text": "Completed: ALTER DATABASE OPEN"
+          }
+        ]
       }
     },
     {
-      "id": "1798445100000-3",
+      "id": "1798445108000-3",
       "type": "linux-server",
       "name": "SRV-APPLI",
       "x": 270,
@@ -2252,33 +2794,6 @@
       "removedPaths": [
         "/var/log/journal/2e3673de1e0bced1f0f63e1c86c8f7cf"
       ],
-      "linuxServices": [
-        {
-          "name": "apparmor",
-          "enabled": "enabled",
-          "active": false
-        },
-        {
-          "name": "systemd-journald",
-          "enabled": "static",
-          "active": false
-        },
-        {
-          "name": "systemd-journald-audit.socket",
-          "enabled": "static",
-          "active": false
-        },
-        {
-          "name": "systemd-journald-dev-log.socket",
-          "enabled": "static",
-          "active": false
-        },
-        {
-          "name": "systemd-journald.socket",
-          "enabled": "static",
-          "active": false
-        }
-      ],
       "oracleInstalled": true,
       "oracleIdentity": {
         "dbid": 3420712694,
@@ -2294,10 +2809,56 @@
         ],
         "archiveLogMode": false,
         "forceLogging": false
+      },
+      "oracleControlFile": {
+        "alertLog": [
+          {
+            "recordId": 1,
+            "atMs": 1798445100000,
+            "wallIso": "2026-12-28T08:05:00.000",
+            "offset": "+00:00",
+            "text": "Starting ORACLE instance (normal)"
+          },
+          {
+            "recordId": 2,
+            "atMs": 1798445100000,
+            "wallIso": "2026-12-28T08:05:00.000",
+            "offset": "+00:00",
+            "text": "ALTER DATABASE   MOUNT"
+          },
+          {
+            "recordId": 3,
+            "atMs": 1798445100000,
+            "wallIso": "2026-12-28T08:05:00.000",
+            "offset": "+00:00",
+            "text": "Completed: ALTER DATABASE   MOUNT"
+          },
+          {
+            "recordId": 4,
+            "atMs": 1798445100000,
+            "wallIso": "2026-12-28T08:05:00.000",
+            "offset": "+00:00",
+            "text": "ALTER DATABASE OPEN"
+          },
+          {
+            "recordId": 5,
+            "atMs": 1798445100000,
+            "wallIso": "2026-12-28T08:05:00.000",
+            "offset": "+00:00",
+            "text": "Completed checkpoint up to RBA, SCN: 1000368"
+          },
+          {
+            "recordId": 6,
+            "atMs": 1798445100000,
+            "wallIso": "2026-12-28T08:05:00.000",
+            "offset": "+00:00",
+            "text": "Completed: ALTER DATABASE OPEN"
+          }
+        ]
       }
     },
     {
-      "id": "1798445100000-4",
+      "id": "1798445108000-4",
       "type": "linux-server",
       "name": "SRV-COFFRE",
       "x": 420,
@@ -2482,37 +3043,10 @@
       ],
       "removedPaths": [
         "/var/log/journal/65ae255d8c49b4b5858bdaeb53d17dd8"
-      ],
-      "linuxServices": [
-        {
-          "name": "apparmor",
-          "enabled": "enabled",
-          "active": false
-        },
-        {
-          "name": "systemd-journald",
-          "enabled": "static",
-          "active": false
-        },
-        {
-          "name": "systemd-journald-audit.socket",
-          "enabled": "static",
-          "active": false
-        },
-        {
-          "name": "systemd-journald-dev-log.socket",
-          "enabled": "static",
-          "active": false
-        },
-        {
-          "name": "systemd-journald.socket",
-          "enabled": "static",
-          "active": false
-        }
       ]
     },
     {
-      "id": "1798445100000-5",
+      "id": "1798445108000-5",
       "type": "linux-pc",
       "name": "PC-VISITEUR",
       "x": 570,
@@ -2584,7 +3118,7 @@
         },
         {
           "path": "/etc/hosts",
-          "content": "127.0.0.1\tlocalhost\n127.0.1.1\tpc-visiteur\n\n# The following lines are desirable for IPv6 capable hosts\n::1\tlocalhost ip6-localhost ip6-loopback\n",
+          "content": "127.0.0.1\tlocalhost\n127.0.1.1\tpc-visiteur\n\n# The following lines are desirable for IPv6 capable hosts\n::1\tip6-localhost ip6-loopback\nfe00::0\tip6-localnet\nff00::0\tip6-mcastprefix\nff02::1\tip6-allnodes\nff02::2\tip6-allrouters\nff02::3\tip6-allhosts\n",
           "uid": 0,
           "gid": 0,
           "mode": 420
@@ -2690,37 +3224,10 @@
       ],
       "removedPaths": [
         "/var/log/journal/f84977272ed9507d6267a66a3f6c117e"
-      ],
-      "linuxServices": [
-        {
-          "name": "apparmor",
-          "enabled": "enabled",
-          "active": false
-        },
-        {
-          "name": "systemd-journald",
-          "enabled": "static",
-          "active": false
-        },
-        {
-          "name": "systemd-journald-audit.socket",
-          "enabled": "static",
-          "active": false
-        },
-        {
-          "name": "systemd-journald-dev-log.socket",
-          "enabled": "static",
-          "active": false
-        },
-        {
-          "name": "systemd-journald.socket",
-          "enabled": "static",
-          "active": false
-        }
       ]
     },
     {
-      "id": "1798445100000-6",
+      "id": "1798445108000-6",
       "type": "linux-pc",
       "name": "PC-ADMIN",
       "x": 720,
@@ -2906,33 +3413,6 @@
       "removedPaths": [
         "/var/log/journal/fca78d953324a74525a2293f3b7db51a"
       ],
-      "linuxServices": [
-        {
-          "name": "apparmor",
-          "enabled": "enabled",
-          "active": false
-        },
-        {
-          "name": "systemd-journald",
-          "enabled": "static",
-          "active": false
-        },
-        {
-          "name": "systemd-journald-audit.socket",
-          "enabled": "static",
-          "active": false
-        },
-        {
-          "name": "systemd-journald-dev-log.socket",
-          "enabled": "static",
-          "active": false
-        },
-        {
-          "name": "systemd-journald.socket",
-          "enabled": "static",
-          "active": false
-        }
-      ],
       "oracleInstalled": true,
       "oracleIdentity": {
         "dbid": 1841917075,
@@ -2948,42 +3428,88 @@
         ],
         "archiveLogMode": false,
         "forceLogging": false
+      },
+      "oracleControlFile": {
+        "alertLog": [
+          {
+            "recordId": 1,
+            "atMs": 1798445100000,
+            "wallIso": "2026-12-28T08:05:00.000",
+            "offset": "+00:00",
+            "text": "Starting ORACLE instance (normal)"
+          },
+          {
+            "recordId": 2,
+            "atMs": 1798445100000,
+            "wallIso": "2026-12-28T08:05:00.000",
+            "offset": "+00:00",
+            "text": "ALTER DATABASE   MOUNT"
+          },
+          {
+            "recordId": 3,
+            "atMs": 1798445100000,
+            "wallIso": "2026-12-28T08:05:00.000",
+            "offset": "+00:00",
+            "text": "Completed: ALTER DATABASE   MOUNT"
+          },
+          {
+            "recordId": 4,
+            "atMs": 1798445100000,
+            "wallIso": "2026-12-28T08:05:00.000",
+            "offset": "+00:00",
+            "text": "ALTER DATABASE OPEN"
+          },
+          {
+            "recordId": 5,
+            "atMs": 1798445100000,
+            "wallIso": "2026-12-28T08:05:00.000",
+            "offset": "+00:00",
+            "text": "Completed checkpoint up to RBA, SCN: 1000368"
+          },
+          {
+            "recordId": 6,
+            "atMs": 1798445100000,
+            "wallIso": "2026-12-28T08:05:00.000",
+            "offset": "+00:00",
+            "text": "Completed: ALTER DATABASE OPEN"
+          }
+        ]
       }
     }
   ],
   "connections": [
     {
-      "sourceDeviceId": "1798445100000-2",
+      "sourceDeviceId": "1798445108000-2",
       "sourceInterfaceId": "eth0",
-      "targetDeviceId": "1798445100000-1",
+      "targetDeviceId": "1798445108000-1",
       "targetInterfaceId": "eth1",
       "type": "ethernet"
     },
     {
-      "sourceDeviceId": "1798445100000-3",
+      "sourceDeviceId": "1798445108000-3",
       "sourceInterfaceId": "eth0",
-      "targetDeviceId": "1798445100000-1",
+      "targetDeviceId": "1798445108000-1",
       "targetInterfaceId": "eth2",
       "type": "ethernet"
     },
     {
-      "sourceDeviceId": "1798445100000-4",
+      "sourceDeviceId": "1798445108000-4",
       "sourceInterfaceId": "eth0",
-      "targetDeviceId": "1798445100000-1",
+      "targetDeviceId": "1798445108000-1",
       "targetInterfaceId": "eth3",
       "type": "ethernet"
     },
     {
-      "sourceDeviceId": "1798445100000-5",
+      "sourceDeviceId": "1798445108000-5",
       "sourceInterfaceId": "eth0",
-      "targetDeviceId": "1798445100000-1",
+      "targetDeviceId": "1798445108000-1",
       "targetInterfaceId": "eth4",
       "type": "ethernet"
     },
     {
-      "sourceDeviceId": "1798445100000-6",
+      "sourceDeviceId": "1798445108000-6",
       "sourceInterfaceId": "eth0",
-      "targetDeviceId": "1798445100000-1",
+      "targetDeviceId": "1798445108000-1",
       "targetInterfaceId": "eth5",
       "type": "ethernet"
     }
