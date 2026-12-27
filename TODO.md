@@ -5943,7 +5943,6 @@ en changeaient de comportement (iptables, ip6tables, ifconfig, lsblk, timedatect
 - `Get-WinEvent -ListProvider` rend des fournisseurs sans `Opcodes`, `Tasks`, `Keywords`, `Levels`, `Events` ni chemins de messages : le catalogue de manifestes n'existe pas ; seuls les fournisseurs qui ont ecrit dans un journal ou ete enregistres par `New-EventLog` sont listes.
 - Les cmdlets `*-EventLog` sont retirees de PowerShell 7 (« not recognized », comme le vrai 7.6) ; les tests qui les prenaient pour contrat ecrivent par `eventcreate` (identifiants 1 a 1000, source enregistree dans le registre) et lisent par `Get-WinEvent`, `wevtutil cl` efface. Aucun test ne peut plus forger un evenement du journal Security : seul le moteur d'audit y ecrit.
 - Les fichiers `C:\Windows\System32\winevt\Logs\*.evtx` sont du texte lisible (`Get-Content ...\System.evtx -TotalCount 2` rend `# Windows Event Log: System` puis `# Records: 7  MaxSize: 20480 KB  Retention: OverwriteOlder`), la ou un vrai `.evtx` est binaire (signature `ElfFile`, morceaux `ElfChnk`, XML binaire) ; `renderEvtx` et `readExportedEntries` (`PSEventLogProvider.ts`) en sont l'ecriture et la relecture, `wevtutil epl` et `Get-WinEvent -Path` les lisent. Non ferme : il faut un codec EVTX dans les deux sens et un contenu binaire dans le VFS Windows.
-- `Suspend-Service` et `Resume-Service` ecrivent encore les phrases du gestionnaire de services sur la sortie (« Access is denied. », « Service 'X' cannot be paused. », « The service is not running. ») au lieu des erreurs de `Service.cs` (`CouldNotSuspendService`, `CouldNotSuspendServiceNotRunning`, `CouldNotSuspendServiceNotSupported`, et leurs pendants `Resume`) : la reponse de Windows a un `Resume-Service` sur un service deja en marche n'est pas sourcee. `Start-Service`, `Stop-Service` et `Restart-Service` suivent la reference (sonde `probe-service-cmdlets-refuse-as-powershell`).
 - `powershell "<script>"` depuis cmd confie maintenant au moteur toute phrase dont la tete releve de PowerShell et qui porte une etape autre que `Select-String` (`Format-List`, `Select-Object`, `Measure-Object`...) ; le raccourci `Select-String` du shim et les tetes cmd gardent leur chemin, et une etape inconnue derriere une tete cmd est encore ignoree.
 - Une date s'ecrit maintenant avec ses secondes (`5/15/2026 11:10:12 AM`, DateTime.ToString() en-US) dans `Format-List` et dans un `Format-Table` ordinaire ; seule la liste du systeme de fichiers (`Get-ChildItem`) garde la forme courte. La vue source `FileSystem.format.ps1xml` n'est pas joignable : l'exception repose sur la sortie documentee de `Get-ChildItem`, et d'autres vues a dates courtes (processus, services) n'ont pas ete relevees.
 - `eventcreate` enregistre sa source sous `HKLM\SYSTEM\CurrentControlSet\Services\EventLog\<journal>\<source>` (par un crochet du magasin de journaux, une seule ecriture) avec `CustomSource` (REG_DWORD 1) et `EventMessageFile` (`%SystemRoot%\System32\EventCreate.exe`, REG_EXPAND_SZ), et refuse une source dont la cle existe sans `CustomSource` (« Source parameter is used to identify custom applications/scripts only (not installed applications). »). `CustomSource` et ce refus viennent d'un billet de Microsoft (Aaron Margosis, archive Microsoft Learn) ; `EventMessageFile` = EventCreate.exe vient de la reimplementation ReactOS (`eventcreate.c`), qui documente que l'EventCreate.exe de Windows est son propre fichier de messages, et d'un exemple `.reg` du depot golang/go (ticket 1108) qui associe `EventMessageFile` = `%SystemRoot%\System32\EventCreate.exe` et `CustomSource` = 1 : aucune des deux n'est une page Microsoft, et l'exemple Go decrit une pratique d'enregistrement, pas ce qu'ecrit `eventcreate`. `TypesSupported` n'est pas ecrit (« unused » selon la page Event Sources). Les sources des fournisseurs de la machine (MsiInstaller, Service Control Manager, SecurityCenter...) ont leur cle, sans `CustomSource`, des leur premiere ecriture ou des la creation de la machine : `eventcreate` les refuse comme applications installees. `EventMessageFile` des fournisseurs de la machine vient des tables de winevt-kb (libyal/winevt-kb, base de connaissances forensique construite sur de vraies installations Windows ; entree vue sur Windows 10 et 11) : Service Control Manager `services.exe`, MsiInstaller `msimsg.dll`, SecurityCenter `wscsvc.dll`, Tcpip et EventLog `netevent.dll`, Time-Service `w32time.dll`, Security-Auditing `adtschema.dll`, Kernel-General et Kernel-Boot `Microsoft-Windows-System-Events.dll` ; ce n'est pas une page Microsoft. Le fournisseur `Microsoft-Windows-Winlogon` du simulateur est enregistre comme dans la table : source `Winlogon` du journal Application (`winlogon.exe`), sans cle de son nom dans System. Limite : les fournisseurs du simulateur absents de la table de winevt-kb n'ont pas de valeur, et les canaux a nom compose (`Microsoft-Windows-.../Operational`) n'ont pas de cle classique, ce qui est le comportement d'un vrai poste.
@@ -7250,12 +7249,6 @@ ne passe par aucune ouverture de session.
 (2) `SeSystemtimePrivilege` (`Set-Date`, `date`, `time`) et `SeTimeZonePrivilege` (`Set-TimeZone`) sont
 exigés, et l'usage du premier s'audite (4673) ; `tzutil /s` ne l'est pas, faute du texte de son refus. `SeBackupPrivilege` ne contourne pas
 NTFS et `takeown` n'existe pas.
-(7) `ssh-keygen` sous Windows écrit et lit le disque sans la garde NTFS (`WindowsPC.keygenHost`
-appelle `this.fs` directement) : l'utilisateur standard `User` d'un `windows-pc` crée `C:\cle` à la
-racine, où `Set-Content` et `copy` lui sont refusés, et relit la clé privée d'hôte de
-`C:\ProgramData\ssh`. Brancher la garde fait tomber 20 cas dans 12 fichiers de tests SSH qui
-génèrent leurs clés à la racine de `C:\` en tant que `User` ; ils sont à déplacer sous le profil
-avec la partie 3 du livre (SSH sous Windows), qui fermera l'écart.
 
 ### [windows] Bureau à distance : textes non sourcés et options non évaluées
 Constat (livre, chapitre 11) : l'écouteur `RDP-Tcp`, le droit `SeRemoteInteractiveLogonRight`, le
@@ -7278,11 +7271,7 @@ autre serveur demande l'interface RPC de MS-TSTS, absente.
 fichier non sourcées) : `where mstsc` ne les trouve pas. `cmdkey` n'existe pas : seule la ligne
 `CMDKEY: Credential added successfully.` est sourcée, ni la mise en page de `/list` ni la sortie de
 `/delete` ne le sont.
-(5) NLA : CredSSP vérifie le mot de passe et le droit de type 10, mais pas `SeNetworkLogonRight` ni
-`SeDenyNetworkLogonRight`, qu'une authentification réseau préalable exige sur un Windows réel ; les
-valeurs `UserAuthentication` et `SecurityLayer` de `RDP-Tcp` ne sont ni écrites ni lues. Prévu avec
-le client `xfreerdp` du chapitre 12.
-(6) Une reconnexion n'écrit pas de 4624 (une capture montre parfois un type 7 à la reconnexion, non confirmé).
+(5) Une reconnexion n'écrit pas de 4624 (une capture montre parfois un type 7 à la reconnexion, non confirmé).
 
 ### [windows] `whoami` : ce que les formats ne disent pas encore, et un `getmac /fo list` écrit à part
 Constat : `whoami /user|/groups|/priv|/all` accepte `/fo table|list|csv` et `/nh`, et plusieurs
@@ -7469,14 +7458,6 @@ The book does not rely on any of them.
   after it are the simulator's (the group header comes from the formatter's group-by, whose line
   layout is not in the format file). A captured 7.6 console closes the second.
 
-
-### [powershell] records that still answer `System.Management.Automation.PSCustomObject`
-
-`describeObjectType` (`runtime/semantics/ObjectType.ts`) is the one place that names a type; processes,
-files, services, local accounts and events declare theirs (`declaredAs`). The records built from CIM classes
-(`Get-NetIPAddress`, `Get-SmbShare`, `Get-Volume`…) answer PSCustomObject where PowerShell says
-`Microsoft.Management.Infrastructure.CimInstance`, and so do the ActiveDirectory ones. Each family is built in
-its own cmdlet file; to close, declare the type there.
 
 ### [rman] a piece RMAN cannot create: the causes the VFS decides alone have no OS line yet
 **Measured** while writing chapter 7 of the RMAN book (probe `probe-rman-piece-create-errors-and-autobackup-sequence`). A piece is now refused with

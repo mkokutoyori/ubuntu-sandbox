@@ -249,14 +249,15 @@ describe('sc pause / continue', () => {
     const pc = createPC();
     pc.setCurrentUser('Administrator');
     const output = await pc.executeCommand('sc pause Dhcp');
-    expect(output).toContain('cannot be paused');
+    expect(output).toContain('[SC] ControlService FAILED 1052:');
+    expect(output).toContain('The requested control is not valid for this service.');
   });
 
-  it('should fail to continue a non-paused service', async () => {
+  it('should fail to continue a service that does not pause', async () => {
     const pc = createPC();
     pc.setCurrentUser('Administrator');
     const output = await pc.executeCommand('sc continue Dhcp');
-    expect(output).toContain('not paused');
+    expect(output).toContain('[SC] ControlService FAILED 1052:');
   });
 });
 

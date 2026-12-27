@@ -16,6 +16,7 @@
  *   5. Helper utilities
  */
 
+import { declareOutputType } from './semantics/CmdletOutputTypes';
 import { securityIdentifierOrNull } from './dotnetSecurityIdentifier';
 import { ENCODING_STATICS, fromBase64, toBase64 } from './dotnetEncoding';
 import { simulationNowMs } from '@/network/core/SystemClock';
@@ -4436,6 +4437,8 @@ export class PSRuntime {
       if (this.interactive !== null && !replaySafe(cmdlet)) this.interactive.dirty = true;
       if (cmdlet.reportsExitCode !== true) this.setStatus(this.errorsWritten === errorsBefore);
       result = adoptMachineDates(result, this.providers);
+      declareOutputType(cmdlet.name, result);
+      declareOutputType(cmdlet.name, emittedValues);
       for (let i = 0; i < emittedValues.length; i++) emittedValues[i] = adoptMachineDates(emittedValues[i], this.providers);
     } catch (err) {
       if (err instanceof AwaitedWork) throw err;

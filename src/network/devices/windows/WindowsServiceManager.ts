@@ -810,12 +810,11 @@ export class WindowsServiceManager {
     }
   }
 
-  pauseService(name: string, isAdmin: boolean): string {
-    if (!isAdmin) return 'Access is denied.';
+  pauseService(name: string, isAdmin: boolean): ServiceControlError {
+    const refusal = this.pauseControlRefusal(name, isAdmin);
     const svc = this.services.get(name.toLowerCase());
-    if (!svc) return `The specified service does not exist.`;
-    if (!svc.canPauseAndContinue) return `Service '${svc.displayName}' cannot be paused.`;
-    if (svc.state !== 'Running') return `The service is not running.`;
+    if (refusal !== ServiceControlError.None || svc === undefined) return refusal;
+    if (svc.state === 'Paused') return ServiceControlError.None;
     const prev = svc.state;
     svc.state = 'Paused';
     this.publishControlSent(svc, 'pause');
@@ -824,14 +823,22 @@ export class WindowsServiceManager {
       payload: { deviceId: this.deviceId, serviceName: svc.name, displayName: svc.displayName, running: false },
     });
     this.notifyWatchers(svc, prev);
-    return '';
+    return ServiceControlError.None;
   }
 
-  resumeService(name: string, isAdmin: boolean): string {
-    if (!isAdmin) return 'Access is denied.';
+  private pauseControlRefusal(name: string, isAdmin: boolean): ServiceControlError {
+    if (!isAdmin) return ServiceControlError.AccessDenied;
     const svc = this.services.get(name.toLowerCase());
-    if (!svc) return `The specified service does not exist.`;
-    if (svc.state !== 'Paused') return `The service is not paused.`;
+    if (svc === undefined) return ServiceControlError.ServiceDoesNotExist;
+    if (svc.state === 'Stopped') return ServiceControlError.ServiceNotActive;
+    return svc.canPauseAndContinue ? ServiceControlError.None : ServiceControlError.InvalidServiceControl;
+  }
+
+  resumeService(name: string, isAdmin: boolean): ServiceControlError {
+    const refusal = this.pauseControlRefusal(name, isAdmin);
+    const svc = this.services.get(name.toLowerCase());
+    if (refusal !== ServiceControlError.None || svc === undefined) return refusal;
+    if (svc.state === 'Running') return ServiceControlError.None;
     const prev = svc.state;
     svc.state = 'Running';
     this.publishControlSent(svc, 'continue');
@@ -840,7 +847,7 @@ export class WindowsServiceManager {
       payload: { deviceId: this.deviceId, serviceName: svc.name, displayName: svc.displayName, running: true },
     });
     this.notifyWatchers(svc, prev);
-    return '';
+    return ServiceControlError.None;
   }
 
   // ─── Configuration ──────────────────────────────────────────────
