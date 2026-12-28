@@ -9685,6 +9685,8 @@ export class LinuxCommandExecutor {
       nameNextImage: (argumentZero: string) => { this.imageName = argumentZero; },
       executablePath: (name: string, searchPath: string) => this.resolveExecutablePath(name, searchPath),
       beginBackgroundSubshell: (label: string) => this.beginBackgroundSubshell(label),
+      beginBackgroundPipeline: () => { this.waitScopes.push(0); },
+      endBackgroundPipeline: () => { this.waitScopes.pop(); },
       endBackgroundSubshell: (pid, outcome) => this.endBackgroundSubshell(pid, outcome),
       elapsedClock: () => this.currentTime(),
       awaitBackground: (pid: number) => {

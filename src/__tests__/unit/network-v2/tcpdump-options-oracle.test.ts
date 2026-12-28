@@ -93,6 +93,8 @@ import type { VirtualFileSystem } from '@/network/devices/linux/VirtualFileSyste
 interface Lab { pcap: string; outputs: Record<string, string> }
 const fixture = JSON.parse(readFileSync(new URL('../../support/oracle/tcpdump-options-4.99.4.json', import.meta.url), 'utf8')) as { labs: Record<string, Lab> };
 
+const HOSTS_OF_THE_RECORDER = '127.0.0.1 localhost\n';
+
 function normalised(text: string): string {
   return text.split('\n').filter(line => !line.startsWith('reading from file '))
     .map(line => line.replace(/^(\d{4}-\d\d-\d\d )?\d\d:\d\d:\d\d(?=\.\d)/, 'T')).join('\n').replace(/\n+$/, '');
@@ -101,6 +103,7 @@ function normalised(text: string): string {
 async function replay(lab: Lab, options: string): Promise<string> {
   const pc = new LinuxPC('PC1', 0, 0);
   const vfs = (pc as unknown as { executor: { vfs: VirtualFileSystem } }).executor.vfs;
+  vfs.writeFile('/etc/hosts', HOSTS_OF_THE_RECORDER, 0, 0, 0o022);
   vfs.writeFile('/tmp/replay.cap', bytesToFileText(base64ToBytes(lab.pcap)), 0, 0, 0o022);
   return pc.executeCommand(`sudo tcpdump ${options} -r /tmp/replay.cap`);
 }
