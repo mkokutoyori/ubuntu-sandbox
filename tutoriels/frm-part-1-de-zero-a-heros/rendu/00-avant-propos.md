@@ -28,7 +28,7 @@ C'est tout. Vous n'avez besoin ni de connaître les options, ni d'avoir déjà v
 J'ai entendu dire que le FRM était un examen de mathématiques…
 :::
 
-C'est un examen de **risque**, qui parle la langue des chiffres. Les calculs eux-mêmes tiennent sur une petite calculatrice de bureau : des additions, des racines, des exponentielles. Ce qui est difficile, c'est de savoir **lequel** faire, et ce que veut dire le résultat. Un bon tiers des questions ne contient d'ailleurs presque aucun calcul.
+C'est un examen de **risque**, qui parle la langue des chiffres. Les calculs eux-mêmes tiennent sur une petite calculatrice de bureau : des additions, des racines, des exponentielles. Ce qui est difficile, c'est de savoir **lequel** faire, et ce que veut dire le résultat. Et beaucoup de questions ne demandent aucun calcul.
 
 ### La Banque Tamarin
 

@@ -10,6 +10,6 @@ import { describeExamBook } from '@/__tests__/support/examBook';
 describeExamBook({
   title: 'the FRM Part I book',
   folder: 'frm-part-1-de-zero-a-heros',
-  mockExams: [],
+  mockExams: ['examen-blanc'],
   weights: { F: 20, Q: 20, M: 30, V: 30 },
 });
