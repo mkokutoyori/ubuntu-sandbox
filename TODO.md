@@ -2823,17 +2823,20 @@ ici). Les ecrire avec des zeros annoncerait une mesure qui n'a pas lieu.
 - `% Route not found` de `show ipv6 route <prefixe>` et de `no ipv6 route` : texte non atteste par une capture (cisco.com refuse la lecture).
 - Une route `Null0` jette en silence en IPv4 comme en IPv6 ; un vrai IOS renvoie un ICMP « unreachable » (`ip unreachables` de `Null0`), que
   le simulateur ne modelise pas : il n'a pas d'interface `Null0` a configurer.
-- VRP, vues restantes : `display ip routing-table` (et `protocol`) n'a pas la mise en page des captures (prefixe aligne a droite, ligne
-  vide apres les colonnes, drapeau `D` pour OSPF, routes /32 locales, `.255/32`, `127.0.0.0/8`, `InLoopBack0`) ; c'est un chantier a
-  part, 23 fichiers de test lisent cette vue. `display ospf statistics|cumulative|error|nexthop|sham-link` gardent un texte non atteste.
-- VRP, reglages d'OSPF encore acceptes puis ranges sans effet : `asbr-summary`, `stub-router`, `graceful-restart`, `lsa-originate-count`,
-  `lsa-arrival-interval`, `lsa-originate-interval`, `sham-link`, `opaque-capability`, `peer`, et la cle de `authentication-mode` d'une
-  zone (seul le mode est garde). Ils ne sont pas relus par `display current-configuration`. Cote IOS, `summary-address` et `max-metric`
-  sont dans le meme cas : stockes et affiches, jamais evalues par le moteur.
+- VRP, vues restantes : `display ospf statistics|cumulative|error|nexthop|sham-link`, `display fib` (rend la table de routage),
+  `display ip routing-table statistics|limit` et la phrase `Route does not exist.` gardent un texte non atteste (pages Huawei
+  illisibles d'ici). `display ip routing-table verbose` est refuse sur un commutateur : `SwitchSvi` ne date pas ses routes. Le
+  commutateur montre aussi la route directe d'un `Vlanif` dont le protocole est a l'arret.
+- Reglages d'OSPF encore ranges sans effet, chacun de la taille d'un sous-systeme : `graceful-restart` (aucune Grace-LSA dans
+  `ospf/LinkStateEngine.ts`), `max-lsa` et `lsa-originate-count` (l'etat « ignore » du processus n'existe pas), `sham-link` (suppose
+  OSPF dans une VRF), `capability opaque` / `opaque-capability`, `timers pacing flood|retransmission` (l'inondation est synchrone).
+  `max-metric router-lsa on-startup wait-for-bgp` est refuse, et `router ospfv3` n'a ni `max-metric` ni `summary-prefix`.
+- `summary-address`, `asbr-summary` et les agregats d'ABR n'installent pas la route de rejet vers `Null0` qu'un vrai routeur pose.
+- Cout du resume VRP : `+1` atteste pour le type 2 (transcription eNSP, RFC 3101), cout le plus haut sans ajout pour le type 1 (RFC 3101
+  seule). Textes non attestes : `Condition: on start-up for <n> seconds` et `Router is not originating router-LSAs with maximum metric`
+  de `show ip ospf max-metric` ; la page VRP de `lsa-originate-interval` (accepte ici un nombre de millisecondes) est illisible d'ici.
 - `redistribute ospf|isis` et `import-route ospf|isis|unr` sont ranges et relus mais n'importent rien : il n'y a qu'un processus OSPF
   par routeur et pas d'IS-IS.
-- Un routeur VRP garde les distances de Cisco pour RIP (120 au lieu de 100) et eBGP (20 au lieu de 255) dans le choix de la route,
-  alors que sa table affiche 100 et 255 ; OSPF (10 et 150) et les statiques (60) sont justes.
 
 ### [ospfv3] ce qui reste a sourcer ou a construire
 L'echange OSPFv3 est reel (moteur commun `ospf/LinkStateEngine.ts`). Restent :

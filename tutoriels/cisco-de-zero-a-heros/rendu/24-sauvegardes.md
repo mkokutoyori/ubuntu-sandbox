@@ -172,7 +172,7 @@ rtt min/avg/max/mdev = 0.043/0.043/0.043/0.000 ms
 R-ORVALLE>enable
 R-ORVALLE#show version | include uptime|returned
 R-ORVALLE uptime is 2 minutes
-System returned to ROM by reload at 09:42:01 CET Mon Jan 4 2027
+System returned to ROM by reload at 09:42:00 CET Mon Jan 4 2027
 R-ORVALLE#show running-config interface GigabitEthernet0/1
 Building configuration...
 
@@ -194,7 +194,7 @@ end
 ```console
 root@pc-reseau:~# ssh 10.1.100.2 show clock
 (adminreseau@10.1.100.2) Password:
-*09:44:03.396 CET Mon Jan 4 2027
+*09:44:02.077 CET Mon Jan 4 2027
 ```
 
 ::: question

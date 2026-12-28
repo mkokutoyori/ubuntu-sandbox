@@ -120,8 +120,8 @@ describe('the VRP views of OSPF', () => {
 
   it('an external route costs 150 and an internal one 10, below a static route of 60', async () => {
     const table = await type(lab.ar1, 'display ip routing-table');
-    expect(table).toMatch(/^192\.0\.2\.0\/24 +OSPF +150 /m);
-    expect(table).toMatch(/^10\.0\.34\.0\/24 +OSPF +10 /m);
+    expect(table).toMatch(/^ +192\.0\.2\.0\/24 +O_ASE +150 /m);
+    expect(table).toMatch(/^ +10\.0\.34\.0\/24 +OSPF +10 /m);
     await type(lab.ar1, 'system-view', 'ip route-static 10.0.34.0 24 NULL0', 'return');
     const replies = lab.ar1.executeCommand('ping -c 1 10.0.34.4');
     await lab.pass(3);

@@ -52,7 +52,7 @@ export const OSPF_AD_EXTERNAL = 110;
 
 /** Metric */
 export const OSPF_DEFAULT_REFERENCE_BANDWIDTH = 100_000_000; // 100 Mbps (in bps)
-export const OSPF_INFINITY_METRIC = 0xFFFF;
+export const OSPF_INFINITY_METRIC = 0xFFFFFF;
 
 // ─── Area Types ──────────────────────────────────────────────────────
 

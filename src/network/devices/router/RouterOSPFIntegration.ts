@@ -11,6 +11,7 @@
  */
 
 import { isTunnelInterface } from './tunnel/TunnelInterfaces';
+import { aggregateExternalRoutes, lowestMetric, type ExternalSummary, type ExternalSummaryRules } from '@/network/ospf/ExternalSummary';
 import type { RoutePolicyResult, RoutePolicyRouteInput } from './policy/RoutePolicy';
 import type { Port } from '../../hardware/Port';
 import {
@@ -25,10 +26,11 @@ import { installOspfv3Routes, ospfv3AddressesOf, sendOspfv3 } from '../../ospf/O
 import { resolveAcrossTransparentDevices } from '../../equipment/TopologyWalk';
 import { ipv4MulticastToMac } from '../../core/ip';
 import { Logger } from '../../core/Logger';
+import { OSPF_CONSTANTS } from '../../core/constants';
 import { OSPFEngine } from '../../ospf/OSPFEngine';
-import type { LinkStateEngine, RedistributedRoute } from '../../ospf/LinkStateEngine';
+import type { LinkStateEngine, MaximumMetric, RedistributedRoute } from '../../ospf/LinkStateEngine';
 import { OSPFv3Engine } from '../../ospf/OSPFv3Engine';
-import type { OSPFPacket, OSPFPacketHeader, OSPFInterface, OSPFNetworkType, OSPFRouteEntry } from '../../ospf/types';
+import type { OSPFPacket, OSPFPacketHeader, OSPFInterface, OSPFNetworkType, OSPFRouteEntry, OspfUnicastNeighbor } from '../../ospf/types';
 import { OSPF_ROUTER_ID_ABSENT, areasEqual, isBackboneAreaId } from '../../ospf/types';
 import { carriedInstallTime } from '../../routing/RouteInstallTime';
 import type { ACLEngine } from './ACLEngine';
@@ -53,11 +55,9 @@ export interface OspfInterfaceSettings {
   area?: string; processId?: number;
 }
 
-function applyInterfaceAuthentication(iface: OSPFInterface, settings: OspfInterfaceSettings): void {
-  if (settings.authType !== undefined) iface.authType = settings.authType;
-  if (settings.authKey !== undefined) iface.authKey = settings.authKey;
-  if (settings.md5Keys !== undefined) iface.md5Keys = new Map(settings.md5Keys);
-}
+const AUTHENTICATION_TYPES: Readonly<Record<'simple' | 'message-digest' | 'null', number>> = { null: 0, simple: 1, 'message-digest': 2 };
+const DEFAULT_KEY_ID = 0;
+const DEFAULT_POLL_INTERVAL_SEC = 120;
 
 export interface DefaultInformationOriginate {
   always: boolean;
@@ -118,15 +118,18 @@ export interface OSPFExtraConfig {
   virtualLinks: Map<string, string>;
   areaDefaultCost: Map<string, number>;
   areaAuthentication: Map<string, 'simple' | 'message-digest' | 'null'>;
+  areaKeys: Map<string, Pick<OspfInterfaceSettings, 'authKey' | 'md5Keys'>>;
+  timersLsaArrivalMs?: number;
+  timersLsaIntervalMs?: number;
   shamLinks?: Map<string, { areaId: string; source: string; destination: string }>;
   distributeList?: { aclId?: string; prefixListName?: string; direction: 'in' | 'out' };
   defaultInformation?: DefaultInformationOriginate;
   defaultMetric?: number;
   pendingIfConfig: Map<string, OspfInterfaceSettings>;
   v3: Ospfv3Settings;
-  maxMetric?: { enabled: boolean; onStartup?: number };
+  maxMetric?: MaximumMetric;
   nbmaNeighbors?: Array<{ ip: string; priority?: number; pollInterval?: number }>;
-  summaryAddresses?: Array<{ network: string; mask: string }>;
+  summaryAddresses?: ExternalSummary[];
   capabilities?: { transit?: boolean; opaque?: boolean };
 }
 
@@ -157,7 +160,9 @@ export interface OSPFRouterContext {
   maximumPathsFor?(proto: string): number;
   checksOspfMtu?(): boolean;
   ospfLoopbacksAreFree?(): boolean;
+  getMonotonicClockMs?(): number;
   defaultOspfPreference?(external: boolean): number;
+  summaryMetricOf?: ExternalSummaryRules['metricOf'];
   evaluateRoutePolicy?(name: string, route: RoutePolicyRouteInput): RoutePolicyResult | null;
   tunnelEndpoints?(): readonly string[];
   originateIpv4?(packet: IPv4Packet, destination: IPAddress): boolean;
@@ -206,6 +211,7 @@ export class RouterOSPFIntegration {
     virtualLinks: new Map(),
     areaDefaultCost: new Map(),
     areaAuthentication: new Map(),
+    areaKeys: new Map(),
     pendingIfConfig: new Map(),
     v3: { interfaces: new Map(), virtualLinks: new Map() },
   };
@@ -276,6 +282,7 @@ export class RouterOSPFIntegration {
   enableOSPF(processId: number = 1): void {
     if (this.ospfEngine) return;
     this.ospfEngine = new OSPFEngine(processId);
+    this.enabledAtMs = this.ctx.getMonotonicClockMs?.() ?? 0;
     this.ospfEngine.setDeviceId(this.ctx.id);
     this.ospfEngine.setLoopbacksAreFree(this.ctx.ospfLoopbacksAreFree?.() ?? false);
     const bus = this.ctx.getBus?.();
@@ -562,8 +569,8 @@ export class RouterOSPFIntegration {
     this.extraConfig.pendingIfConfig.set(ifName, pending);
     const iface = this.ospfEngine?.getInterface(ifName);
     if (this.ospfEngine && iface) {
+      iface.unicastNeighbors = this.polledNeighbors(engineNetworkType(updates.networkType) ?? iface.networkType, iface);
       this.applyLiveSettings(this.ospfEngine, iface, updates, effectiveDeadInterval(pending));
-      applyInterfaceAuthentication(iface, updates);
       if (updates.retransmitInterval !== undefined) iface.retransmitInterval = updates.retransmitInterval;
       if (updates.transmitDelay !== undefined) iface.transmitDelay = updates.transmitDelay;
     }
@@ -697,6 +704,7 @@ export class RouterOSPFIntegration {
 
   private activateConfiguredInterfaces(): void {
     if (!this.ospfEngine) return;
+    this.tuneProcess(this.ospfEngine);
     const candidates = this.usableIpv4Interfaces();
     const matches = new Map(this.ospfEngine.matchInterfaces(candidates).map((m) => [m.name, m]));
     for (const candidate of candidates) {
@@ -708,8 +716,59 @@ export class RouterOSPFIntegration {
       if (active) active.mtu = this.ctx.getPorts().get(match.name)?.getMTU() ?? active.mtu;
       else this.activateMatched(match);
     }
+    for (const iface of this.ospfEngine.getInterfaces().values()) {
+      Object.assign(iface, this.authenticationOf(iface.name, iface.areaId));
+      iface.unicastNeighbors = this.polledNeighbors(iface.networkType, iface);
+    }
     this.applyVirtualLinks(this.ospfEngine, this.extraConfig.virtualLinks);
   }
+
+  private authenticationOf(ifName: string, areaId: string): Pick<OspfInterfaceSettings, 'authType' | 'authKey' | 'md5Keys'> {
+    const own = this.extraConfig.pendingIfConfig.get(ifName);
+    const ofArea = <T>(held: ReadonlyMap<string, T>): T | undefined => [...held].find(([id]) => areasEqual(id, areaId))?.[1];
+    const keys = ofArea(this.extraConfig.areaKeys);
+    const authType = own?.authType ?? AUTHENTICATION_TYPES[ofArea(this.extraConfig.areaAuthentication) ?? 'null'];
+    const md5Keys = own?.md5Keys ?? keys?.md5Keys;
+    return {
+      authType, authKey: own?.authKey ?? keys?.authKey,
+      md5Keys: authType === 2 && !md5Keys?.size ? new Map([[DEFAULT_KEY_ID, '']]) : new Map(md5Keys),
+    };
+  }
+
+  private polledNeighbors(
+    networkType: OSPFNetworkType | undefined, iface: { readonly ipAddress: string; readonly mask: string },
+  ): OspfUnicastNeighbor[] | undefined {
+    if (networkType !== 'nbma') return undefined;
+    const [address, mask] = [new IPAddress(iface.ipAddress), new SubnetMask(iface.mask)];
+    return (this.extraConfig.nbmaNeighbors ?? []).filter((neighbor) => new IPAddress(neighbor.ip).isInSameSubnet(address, mask))
+      .map((neighbor) => ({ address: neighbor.ip, pollIntervalSec: neighbor.pollInterval ?? DEFAULT_POLL_INTERVAL_SEC }));
+  }
+
+  private tuneProcess(engine: OSPFEngine): void {
+    const { maxMetric, timersLsaArrivalMs, timersLsaIntervalMs, spfThrottle } = this.extraConfig;
+    engine.setMaximumMetric(maxMetric ?? null);
+    engine.setLsaPacing(timersLsaArrivalMs, timersLsaIntervalMs);
+    engine.setThrottleSPF(
+      spfThrottle?.initial ?? OSPF_CONSTANTS.SPF_THROTTLE_INITIAL_MS, spfThrottle?.hold ?? OSPF_CONSTANTS.SPF_THROTTLE_HOLD_MS,
+      spfThrottle?.max ?? OSPF_CONSTANTS.SPF_THROTTLE_MAX_MS,
+    );
+  }
+
+  private enabledAtMs = 0;
+
+  startedAtMs(): number { return this.enabledAtMs; }
+
+  machineStarted(): void {
+    if (!this.ospfEngine) return;
+    this.tuneProcess(this.ospfEngine);
+    this.ospfEngine.startupBegins();
+  }
+
+  externalSummaries(): ReadonlyMap<ExternalSummary, RedistributedRoute | null> {
+    return this.aggregated;
+  }
+
+  private aggregated: ReadonlyMap<ExternalSummary, RedistributedRoute | null> = new Map();
 
   private usableIpv4Interfaces(): Array<{ name: string; ip: string; mask: string }> {
     const usable: Array<{ name: string; ip: string; mask: string }> = [];
@@ -780,16 +839,16 @@ export class RouterOSPFIntegration {
 
   private activateMatched(match: { name: string; ip: string; mask: string; areaId: string }): void {
     const pending = this.extraConfig.pendingIfConfig.get(match.name);
+    const networkType: OSPFNetworkType | undefined = engineNetworkType(pending?.networkType)
+      ?? (isTunnelInterface(match.name) ? 'point-to-point' : undefined);
     this.ospfEngine!.activateInterface(match.name, match.ip, match.mask, match.areaId, {
+      unicastNeighbors: this.polledNeighbors(networkType, { ipAddress: match.ip, mask: match.mask }),
       cost: pending?.cost,
       priority: pending?.priority,
       helloInterval: pending?.helloInterval,
       deadInterval: effectiveDeadInterval(pending),
-      networkType: (pending?.networkType
-        ?? (isTunnelInterface(match.name) ? 'point-to-point' : undefined)) as OSPFNetworkType | undefined,
-      authType: pending?.authType,
-      authKey: pending?.authKey,
-      md5Keys: pending?.md5Keys,
+      networkType,
+      ...this.authenticationOf(match.name, match.areaId),
       mtu: this.ctx.getPorts().get(match.name)?.getMTU(),
       mtuIgnore: pending?.mtuIgnore ?? !this.checksMtu(),
     });
@@ -1056,7 +1115,13 @@ export class RouterOSPFIntegration {
       if (other.protocol === 'bgp' || other.protocol === 'eigrp') redistribute(other, (route) => route.type === other.protocol);
     }
 
-    this.ospfEngine.replaceRedistributedRoutes(routes);
+    const { routes: advertised, components } = aggregateExternalRoutes(routes, extra.summaryAddresses ?? [], {
+      covers: (summary, route) => new SubnetMask(route.mask).toCIDR() >= new SubnetMask(summary.mask).toCIDR()
+        && new IPAddress(route.network).isInSameSubnet(new IPAddress(summary.network), new SubnetMask(summary.mask)),
+      metricOf: this.ctx.summaryMetricOf ?? lowestMetric,
+    });
+    this.aggregated = components;
+    this.ospfEngine.replaceRedistributedRoutes(advertised);
   }
 
   private redistributed(route: RouteEntry, settings: Ospfv2Redistribution): RedistributedRoute | null {

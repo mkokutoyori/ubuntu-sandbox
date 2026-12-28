@@ -1,3 +1,4 @@
+import { aggregateExternalRoutes, highestMetric } from '@/network/ospf/ExternalSummary';
 import { deadInMs, ospfNeighborRole } from './ospfNeighborRole';
 import type { IEventBus } from '../../../../events/EventBus';
 import type { Port } from '../../../hardware/Port';
@@ -253,24 +254,15 @@ export class FirewallOspf6 {
   }
 
   private summarize(routes: readonly RedistributedRoute[], config: Ospf6Configuration): RedistributedRoute[] {
-    const kept: RedistributedRoute[] = [];
-    const summaries = new Map<string, RedistributedRoute>();
-    for (const route of routes) {
-      const covering = config.summaries.find((entry) => Number(route.mask) >= entry.prefixLength
-        && new IPv6Address(route.network).isInSameSubnet(new IPv6Address(entry.network), entry.prefixLength));
-      if (!covering) {
-        kept.push(route);
-        continue;
-      }
-      if (!covering.advertise) continue;
-      const network = new IPv6Address(covering.network).getNetworkPrefix(covering.prefixLength).toString();
-      const known = summaries.get(network);
-      summaries.set(network, {
-        network, mask: String(covering.prefixLength), metricType: route.metricType, tag: covering.tag,
-        metric: Math.max(known?.metric ?? 0, route.metric),
-      });
-    }
-    return [...kept, ...summaries.values()];
+    const summaries = config.summaries.map((entry) => ({
+      network: new IPv6Address(entry.network).getNetworkPrefix(entry.prefixLength).toString(), mask: String(entry.prefixLength),
+      advertise: entry.advertise, tag: entry.tag,
+    }));
+    return aggregateExternalRoutes(routes, summaries, {
+      covers: (summary, route) => Number(route.mask) >= Number(summary.mask)
+        && new IPv6Address(route.network).isInSameSubnet(new IPv6Address(summary.network), Number(summary.mask)),
+      metricOf: highestMetric,
+    }).routes;
   }
 
   private installRoutes(routes: ReadonlyArray<OSPFRouteEntry>): void {

@@ -956,6 +956,7 @@ export class BGPEngine extends AbstractRoutingProtocolEngine<BGPConfig> {
       protocol: 'bgp',
       adminDistance: e.source === 'ibgp' ? IBGP_AD : EBGP_AD,
       metric: 0,
+      learnedBy: e.source === 'ibgp' ? 'ibgp' : 'ebgp',
     };
   }
 

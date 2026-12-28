@@ -16,6 +16,8 @@ import { normalizeOspfRouteType, ospfRouteCode } from '@/network/ospf/routeCodes
 import { isLearnedRouteType, renderIpRouteTable, routerRouteTableHost } from './CiscoShowCommands';
 import { formatIosElapsed } from './iosElapsed';
 import { CliIncomplete, CliInvalidInput } from '../cli/CliDiagnostic';
+import type { OSPFEngine } from '../../../ospf/OSPFEngine';
+import type { MaximumMetric } from '../../../ospf/LinkStateEngine';
 import { isAreaId, isBackboneAreaId, type LSAHeader, type OSPFAreaType, type OSPFNeighborState, type OSPFNetworkType } from '../../../ospf/types';
 import { boundedInteger, INTERFACE_NAME } from '@/cli/ArgumentTypes';
 import { refuseUnknownSelector } from './showSelectors';
@@ -315,6 +317,7 @@ function adresseReseau(ip: string, wildcard: string): string {
       hold: bornes[1] as number,
       max: bornes[2] as number,
     };
+    ctx.r()._ospfAutoConverge?.();
     return '';
   });
 
@@ -347,19 +350,6 @@ function adresseReseau(ip: string, wildcard: string): string {
   });
 
 
-
-
-  trie.registerGreedy('summary-address', 'Summarize external routes for ASBR', (args) => {
-    if (args.length < 2) return '% Incomplete command.';
-    const network = args[0];
-    const mask = args[1];
-    const extra = ctx.r()._getOSPFExtraConfig();
-    if (!extra.summaryAddresses) extra.summaryAddresses = [];
-    const existing = extra.summaryAddresses.findIndex(s => s.network === network && s.mask === mask);
-    if (existing < 0) extra.summaryAddresses.push({ network, mask });
-    ctx.r()._ospfAutoConverge?.();
-    return '';
-  });
 
 
   trie.register('version 2', 'Use RIPv2', () => {
@@ -868,8 +858,8 @@ export function registerOSPFInterfaceCommands(configIfTrie: CommandTrie, ctx: Ci
     'no ip ospf hello-interval': { helloInterval: 10 },
     'no ip ospf dead-interval': { deadInterval: 40 },
     'no ip ospf network': { networkType: 'broadcast' },
-    'no ip ospf authentication': { authType: 0 },
-    'no ip ospf authentication-key': { authKey: '' },
+    'no ip ospf authentication': { authType: undefined },
+    'no ip ospf authentication-key': { authKey: undefined },
     'no ip ospf retransmit-interval': { retransmitInterval: 5 },
     'no ip ospf transmit-delay': { transmitDelay: 1 },
     'no ip ospf mtu-ignore': { mtuIgnore: false },
@@ -1093,10 +1083,6 @@ Readonly<Record<string, ArgumentSpec | readonly ArgumentSpec[] | null>> = {
   network: [
     { name: 'reseau', type: 'IP_ADDR', description: 'Network number' },
     { name: 'masque', type: 'IP_ADDR', optional: true, description: 'OSPF wild card bits' },
-  ],
-  'summary-address': [
-    { name: 'adresse', type: 'IP_ADDR', description: 'Summary address' },
-    { name: 'masque', type: 'SUBNET_MASK', description: 'Summary mask' },
   ],
   'router-id': { name: 'id', type: 'IP_ADDR', description: 'OSPF router-id in IP address format' },
   'default-metric': OSPF_INT('metrique', 1, 16777214, 'Default metric of redistributed routes'),
@@ -1332,6 +1318,8 @@ type ProcessSettings = {
   segmentRoutingMpls?: boolean; discardRouteExternal?: boolean;
 };
 
+const OSPF_MAX_METRIC_DEFAULT = 16711680;
+
 const positiveNumber = (name: string, description: string): ArgumentSpec => ({
   name, type: 'WORD', description, pattern: /^[1-9]\d{0,9}$|^0$/,
   alternatives: [{ keyword: '<number>', description }],
@@ -1349,6 +1337,8 @@ const DIRECTION: ArgumentSpec = {
 function processFeatureSpecs(ctx: CiscoShellContext): CommandSpec[] {
   const base = { modes: ['config-router-ospf'], minPrivilege: 15 };
   const extra = () => ctx.r()._getOSPFExtraConfig();
+  const summariesWithout = (network: string, mask: string) =>
+    (extra().summaryAddresses ?? []).filter((summary) => summary.network !== network || summary.mask !== mask);
   const converge = (): string => { ctx.r()._ospfAutoConverge?.(); return ''; };
   const neighbor: CommandSpec = {
     ...base, id: 'ospf-neighbor',
@@ -1429,20 +1419,55 @@ function processFeatureSpecs(ctx: CiscoShellContext): CommandSpec[] {
     },
     {
       ...base, id: 'ospf-max-metric-router-lsa', path: ['max-metric', 'router-lsa'],
-      options: [{
-        keyword: 'on-startup', description: 'Set maximum metric temporarily after reboot',
-        argument: positiveNumber('seconds', 'Seconds after startup'),
-      }],
+      options: [
+        {
+          keyword: 'external-lsa', description: 'Override external-lsa metric with max-metric value',
+          argument: { ...OSPF_INT('external-metric', 1, 16777215, 'Overriding metric in external-LSAs'), optional: true },
+        },
+        { keyword: 'include-stub', description: 'Set maximum metric for stub links in router-LSAs' },
+        {
+          keyword: 'on-startup', description: 'Set maximum metric temporarily after reboot',
+          argument: OSPF_INT('seconds', 5, 86400, 'Time, in seconds, router-LSAs are originated with max-metric'),
+        },
+        {
+          keyword: 'summary-lsa', description: 'Override summary-lsa metric with max-metric value',
+          argument: { ...OSPF_INT('summary-metric', 1, 16777215, 'Overriding metric in summary-LSAs'), optional: true },
+        },
+      ],
       description: 'Configure OSPF max metric (stub router RFC 3137)',
-      undoDescription: 'Remove stub router configuration',
+      undoDescription: 'Remove stub router configuration', undoOmitsArguments: true,
       run: (_session, args) => {
+        const overridden = (keyword: string, value: string): number | undefined =>
+          (args[value] !== undefined ? Number(args[value]) : args[keyword] !== undefined ? OSPF_MAX_METRIC_DEFAULT : undefined);
         extra().maxMetric = {
-          enabled: true,
-          ...(args.seconds !== undefined ? { onStartup: Number(args.seconds) } : {}),
+          includeStub: args['include-stub'] !== undefined,
+          externalMetric: overridden('external-lsa', 'external-metric'), summaryMetric: overridden('summary-lsa', 'summary-metric'),
+          onStartupSec: args.seconds === undefined ? undefined : Number(args.seconds),
         };
         return converge();
       },
-      undo: () => { extra().maxMetric = { enabled: false }; return converge(); },
+      undo: () => { extra().maxMetric = undefined; return converge(); },
+    },
+    {
+      ...base, id: 'ospf-summary-address',
+      path: ['summary-address', { name: 'network', type: 'IP_ADDR', description: 'IP summary address' },
+        { name: 'mask', type: 'SUBNET_MASK', description: 'Summary mask' }],
+      options: [
+        { keyword: 'not-advertise', description: 'Do not advertise or translate' },
+        { keyword: 'tag', description: 'Set tag', argument: OSPF_INT('tag', 0, 4294967295, '32-bit tag value') },
+      ],
+      description: 'Configure IP address summaries', undoDescription: 'Remove an IP address summary',
+      run: (_session, args) => {
+        const network = new IPAddress(args.network).networkAddress(new SubnetMask(args.mask)).toString();
+        extra().summaryAddresses = [...summariesWithout(network, args.mask), {
+          network, mask: args.mask, advertise: args['not-advertise'] === undefined, tag: args.tag === undefined ? undefined : Number(args.tag),
+        }];
+        return converge();
+      },
+      undo: (_session, args) => {
+        extra().summaryAddresses = summariesWithout(new IPAddress(args.network).networkAddress(new SubnetMask(args.mask)).toString(), args.mask);
+        return converge();
+      },
     },
     distribute('ospf-distribute-list-prefix',
       ['distribute-list', 'prefix', { name: 'name', type: 'WORD', description: 'IP prefix-list name' }],
@@ -1482,8 +1507,8 @@ function processSettingSpecs(ctx: CiscoShellContext): CommandSpec[] {
   ): CommandSpec => ({
     ...base, id, path: [...path, positiveNumber('milliseconds', 'Milliseconds')], description,
     undoDescription: 'Restore the default', undoOmitsArguments: true,
-    run: (_session, args) => { settings()[field] = Number(args.milliseconds); return ''; },
-    undo: () => { settings()[field] = undefined; return ''; },
+    run: (_session, args) => { settings()[field] = Number(args.milliseconds); return converge(); },
+    undo: () => { settings()[field] = undefined; return converge(); },
   });
   return [
     {
@@ -1995,12 +2020,7 @@ function showIpOspf(router: Router): string {
     ` Reference bandwidth unit is ${config.autoCostReferenceBandwidth} mbps`,
   ];
 
-  if (extra.maxMetric?.enabled) {
-    lines.push(` This router is a Stub Router (RFC 3137) - max-metric router-lsa is configured`);
-    if (extra.maxMetric.onStartup !== undefined) {
-      lines.push(` Stub router advertisement is permanent`);
-    }
-  }
+  if (extra.maxMetric) lines.push(...maximumMetricLines(ospf, extra.maxMetric));
 
   if (extra.capabilities?.transit) {
     lines.push(` Capability: Transit capability enabled`);
@@ -2549,15 +2569,36 @@ function showIpOspfFloodList(router: Router): string {
   return lines.join('\n');
 }
 
+function stopwatch(ms: number): string {
+  const total = Math.max(0, Math.floor(ms));
+  const seconds = Math.floor(total / 1000);
+  const two = (value: number) => String(value).padStart(2, '0');
+  if (seconds >= 86400) return `${Math.floor(seconds / 86400)}d${two(Math.floor(seconds / 3600) % 24)}h`;
+  return `${two(Math.floor(seconds / 3600))}:${two(Math.floor(seconds / 60) % 60)}:${two(seconds % 60)}.${String(total % 1000).padStart(3, '0')}`;
+}
+
+function maximumMetricLines(ospf: OSPFEngine, settings: MaximumMetric): string[] {
+  const condition = settings.onStartupSec === undefined ? 'always' : `on start-up for ${settings.onStartupSec} seconds`;
+  return [
+    ' Originating router-LSAs with maximum metric',
+    `    Condition: ${condition}, State: ${ospf.announcesMaximumMetric() ? 'active' : 'inactive'}`,
+    ...(settings.includeStub ? ['    Advertise stub links with maximum metric in router-LSAs'] : []),
+    ...(settings.summaryMetric !== undefined ? [`    Advertise summary-LSAs with metric ${settings.summaryMetric}`] : []),
+    ...(settings.externalMetric !== undefined ? [`    Advertise external-LSAs with metric ${settings.externalMetric}`] : []),
+  ];
+}
+
 function showIpOspfMaxMetric(router: Router): string {
   const ospf = router._getOSPFEngineInternal();
   if (!ospf) return '';
   const extra = router._getOSPFExtraConfig();
-  const mm = extra.maxMetric;
-  const header = `OSPF Router with ID (${ospf.getConfig().routerId}) (Process ID ${ospf.getConfig().processId})`;
-  if (!mm?.enabled) return `${header}\n  Originating router-LSAs with maximum metric: not configured`;
-  const start = mm.onStartup !== undefined ? `${mm.onStartup} seconds on startup` : 'permanent';
-  return `${header}\n  Originating router-LSAs with maximum metric (${start})`;
+  const now = router.getMonotonicClockMs();
+  return [
+    `Routing Process "ospf ${ospf.getProcessId()}" with ID ${ospf.getRouterId()}`,
+    ` Start time: ${stopwatch(router._getOSPFIntegration().startedAtMs() - (now - router.getUptimeMs()))}, `
+      + `Time elapsed: ${stopwatch(now - router._getOSPFIntegration().startedAtMs())}`,
+    ...(extra.maxMetric ? maximumMetricLines(ospf, extra.maxMetric) : [' Router is not originating router-LSAs with maximum metric']),
+  ].join('\n');
 }
 
 function showIpOspfRib(router: Router): string {
@@ -2584,11 +2625,11 @@ function showIpOspfRib(router: Router): string {
 function showIpOspfSummaryAddress(router: Router): string {
   const ospf = router._getOSPFEngineInternal();
   if (!ospf) return '';
-  const extra = router._getOSPFExtraConfig();
-  const summaries = extra.summaryAddresses ?? [];
-  const header = `OSPF Router with ID (${ospf.getConfig().routerId}) (Process ID ${ospf.getConfig().processId}), Summary-address`;
-  if (summaries.length === 0) return `${header}\n  (no summary-address configured)`;
-  return [header, ...summaries.map(s => `  ${s.network} ${s.mask}`)].join('\n');
+  return [
+    `OSPF Process ${ospf.getProcessId()}, Summary-address`, '',
+    ...[...router._getOSPFIntegration().externalSummaries()].map(([summary, route]) =>
+      `${summary.network}/${summary.mask} Metric ${route?.metric ?? -1}, Type ${route?.metricType ?? 0}, Tag ${summary.tag ?? 0}`),
+  ].join('\n');
 }
 
 function showIpOspfSegmentRouting(router: Router): string {

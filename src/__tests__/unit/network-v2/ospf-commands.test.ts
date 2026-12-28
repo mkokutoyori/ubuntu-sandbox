@@ -615,8 +615,7 @@ describe('max-metric router-lsa', () => {
     await r1.executeCommand('end');
 
     const output = await r1.executeCommand('show ip ospf');
-    // Should mention stub router or max-metric
-    expect(output).toMatch(/[Ss]tub [Rr]outer|max-metric|MAX-METRIC/);
+    expect(output).toContain(' Originating router-LSAs with maximum metric');
   });
 });
 

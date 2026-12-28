@@ -396,7 +396,7 @@ export class OSPFEngine extends LinkStateEngine {
       length: 24 + links.length * 12,
       flags,
       numLinks: links.length,
-      links,
+      links: links.map((link) => ({ ...link, metric: this.linkMetric(link.metric, link.type === 3) })),
     };
 
     return this.originateOwnLSA(areaId, lsa);
@@ -460,7 +460,7 @@ export class OSPFEngine extends LinkStateEngine {
       // 20-byte header + 4 (networkMask) + 4 (TOS count 1B pad + 3B metric) = 28
       length: 28,
       networkMask: mask,
-      metric,
+      metric: this.summaryMetric(metric),
     };
     return this.originateOwnLSA(intoAreaId, lsa);
   }
@@ -483,7 +483,7 @@ export class OSPFEngine extends LinkStateEngine {
       checksum: 0,
       length: 28,
       networkMask: '0.0.0.0',
-      metric,
+      metric: this.summaryMetric(metric),
     };
     return this.originateOwnLSA(intoAreaId, lsa);
   }
@@ -572,7 +572,7 @@ export class OSPFEngine extends LinkStateEngine {
       length: 36,
       networkMask: mask,
       metricType,
-      metric,
+      metric: this.externalMetric(metric),
       forwardingAddress,
       externalRouteTag,
     };

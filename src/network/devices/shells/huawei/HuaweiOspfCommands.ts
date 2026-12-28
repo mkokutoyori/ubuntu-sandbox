@@ -18,7 +18,10 @@ import { OSPF_VIEWS, displayOspf, displayOspfOfProcess, vrpLsaTypeName, type Osp
 import type { Router } from '../../Router';
 import { estAdresseIPv4, huaweiDisplayInterfaceName, refuseMotInattenduVrp } from '../cli-utils';
 import { CommandTrie } from '../CommandTrie';
-import { IPv6Address, SubnetMask } from '../../../core/types';
+import { IPAddress, IPv6Address, SubnetMask } from '../../../core/types';
+import { isValidIPv4 } from '../../../core/ip';
+import type { MaximumMetric } from '../../../ospf/LinkStateEngine';
+import type { ExternalSummary } from '../../../ospf/ExternalSummary';
 import { areasEqual, isBackboneAreaId, parseAreaId, type LSA, type LSAHeader, type OSPFArea, type OSPFAreaType, type OSPFNeighbor, type OSPFNetworkType } from '@/network/ospf/types';
 import type { OSPFv3Engine } from '@/network/ospf/OSPFv3Engine';
 import type {
@@ -145,6 +148,74 @@ function storeVrpImport(router: Router, source: VrpImportSource, settings: Ospfv
   }
 }
 
+const VRP_STUB_ROUTER_STARTUP_SEC = 500;
+const VRP_STUB_ROUTER_METRIC = 16711680;
+const VRP_DIGEST_MODES = new Set(['md5', 'hmac-md5']);
+
+function vrpStubRouter(args: readonly string[]): MaximumMetric | string {
+  const metrics: { summaryMetric?: number; externalMetric?: number } = {};
+  let includeStub = false;
+  let onStartupSec: number | undefined;
+  const following = (index: number, maximum: number, minimum: number): number | null => vrpNumber(args[index], minimum, maximum);
+  for (let i = 0; i < args.length; i++) {
+    const word = args[i].toLowerCase();
+    if (word === 'include-stub') includeStub = true;
+    else if (word === 'on-startup') {
+      onStartupSec = following(i + 1, 65535, 5) ?? undefined;
+      if (onStartupSec !== undefined) i++;
+      else if (/^\d/.test(args[i + 1] ?? '')) return VRP_WRONG_PARAMETER;
+      onStartupSec ??= VRP_STUB_ROUTER_STARTUP_SEC;
+    } else if (word === 'summary-lsa' || word === 'external-lsa') {
+      const metric = following(i + 1, 16777215, 1);
+      if (metric !== null) i++;
+      metrics[word === 'summary-lsa' ? 'summaryMetric' : 'externalMetric'] = metric ?? VRP_STUB_ROUTER_METRIC;
+    } else {
+      return VRP_WRONG_PARAMETER;
+    }
+  }
+  return { includeStub, onStartupSec, ...metrics };
+}
+
+function vrpSummary(args: readonly string[]): ExternalSummary | string {
+  if (args.length < 2) return VRP_INCOMPLETE;
+  if (!isValidIPv4(args[0]) || !isValidIPv4(args[1])) return VRP_WRONG_PARAMETER;
+  const options: { advertise: boolean; tag: number; cost?: number } = { advertise: true, tag: VRP_IMPORTED_TAG };
+  for (let i = 2; i < args.length; i++) {
+    const word = args[i].toLowerCase();
+    if (word === 'not-advertise') { options.advertise = false; continue; }
+    if (word !== 'tag' && word !== 'cost') return VRP_WRONG_PARAMETER;
+    const value = vrpNumber(args[++i], 0, word === 'tag' ? 4294967295 : 16777214);
+    if (value === null) return args[i] === undefined ? VRP_INCOMPLETE : VRP_WRONG_PARAMETER;
+    options[word] = value;
+  }
+  const mask = new SubnetMask(args[1]);
+  return { network: new IPAddress(args[0]).networkAddress(mask).toString(), mask: mask.toString(), ...options };
+}
+
+const withoutSummary = (held: readonly ExternalSummary[] | undefined, gone: ExternalSummary): ExternalSummary[] =>
+  (held ?? []).filter((summary) => summary.network !== gone.network || summary.mask !== gone.mask);
+
+function vrpAuthentication(args: readonly string[]): { authType: 0 | 1 | 2; authKey?: string; md5Keys?: ReadonlyMap<number, string> } | string {
+  const mode = args[0]?.toLowerCase();
+  if (mode === undefined) return VRP_INCOMPLETE;
+  const secret = (from: number): string | undefined => (/^(cipher|plain)$/i.test(args[from] ?? '') ? args[from + 1] : args[from]);
+  if (mode === 'null') return { authType: 0 };
+  if (mode === 'simple') return { authType: 1, authKey: secret(1) ?? '' };
+  if (!VRP_DIGEST_MODES.has(mode)) return VRP_WRONG_PARAMETER;
+  if (args[1] === undefined) return { authType: 2 };
+  const keyId = vrpNumber(args[1], 1, 255);
+  if (keyId === null) return VRP_WRONG_PARAMETER;
+  return { authType: 2, md5Keys: new Map([[keyId, secret(2) ?? '']]) };
+}
+
+export const vrpAuthenticationLine = (settings: { authType?: number; authKey?: string; md5Keys?: ReadonlyMap<number, string> }): string | null => {
+  if (settings.authType === 0) return 'authentication-mode null';
+  if (settings.authType === 1) return `authentication-mode simple${settings.authKey ? ` cipher ${settings.authKey}` : ''}`;
+  if (settings.authType !== 2) return null;
+  const [key] = [...(settings.md5Keys ?? [])];
+  return `authentication-mode md5${key ? ` ${key[0]}${key[1] ? ` cipher ${key[1]}` : ''}` : ''}`;
+};
+
 export function buildOSPFViewCommands(
   trie: CommandTrie,
   ctx: HuaweiOSPFShellContext,
@@ -212,14 +283,18 @@ export function buildOSPFViewCommands(
   });
 
   trie.registerGreedy('lsa-arrival-interval', 'Min LSA arrival interval (ms)', (args) => {
-    const n = parseInt(args[0] ?? '', 10);
-    if (!isNaN(n)) (ctx.r()._getOSPFExtraConfig() as any).lsaArrivalIntervalMs = n;
+    const interval = vrpNumber(args[0], 0, 10000);
+    if (interval === null) return args.length === 0 ? VRP_INCOMPLETE : VRP_WRONG_PARAMETER;
+    ctx.r()._getOSPFExtraConfig().timersLsaArrivalMs = interval;
+    ctx.r()._ospfAutoConverge();
     return '';
   });
 
   trie.registerGreedy('lsa-originate-interval', 'Min LSA originate interval (ms)', (args) => {
-    const n = parseInt(args[0] ?? '', 10);
-    if (!isNaN(n)) (ctx.r()._getOSPFExtraConfig() as any).lsaOriginateIntervalMs = n;
+    const interval = vrpNumber(args[0], 0, 10000);
+    if (interval === null) return args.length === 0 ? VRP_INCOMPLETE : VRP_WRONG_PARAMETER;
+    ctx.r()._getOSPFExtraConfig().timersLsaIntervalMs = interval;
+    ctx.r()._ospfAutoConverge();
     return '';
   });
 
@@ -346,20 +421,16 @@ export function buildOSPFViewCommands(
     return '';
   });
 
-  trie.registerGreedy('stub-router', 'Configure stub router (max-metric)', (args) => {
-    const extra = ctx.r()._getOSPFExtraConfig();
-    let onStartup: number | undefined;
-    if (args[0]?.toLowerCase() === 'on-startup' && args[1]) {
-      onStartup = parseInt(args[1], 10);
-    }
-    extra.maxMetric = { enabled: true, onStartup };
+  trie.registerGreedy('stub-router', 'Advertise the router as a stub router', (args) => {
+    const parsed = vrpStubRouter(args);
+    if (typeof parsed === 'string') return parsed;
+    ctx.r()._getOSPFExtraConfig().maxMetric = parsed;
     ctx.r()._ospfAutoConverge();
     return '';
   });
 
   trie.registerGreedy('undo stub-router', 'Remove stub router configuration', (_args) => {
-    const extra = ctx.r()._getOSPFExtraConfig();
-    extra.maxMetric = { enabled: false };
+    ctx.r()._getOSPFExtraConfig().maxMetric = undefined;
     ctx.r()._ospfAutoConverge();
     return '';
   });
@@ -373,19 +444,19 @@ export function buildOSPFViewCommands(
 
   trie.registerGreedy('peer', 'Configure NBMA neighbor', (args) => {
     if (args.length < 1) return 'Error: Incomplete command.';
-    const ip = args[0];
+    if (!isValidIPv4(args[0])) return VRP_WRONG_PARAMETER;
+    const priority = args[1]?.toLowerCase() === 'dr-priority' ? vrpNumber(args[2], 0, 255) : undefined;
+    if (priority === null || args.length > (priority === undefined ? 1 : 3)) return VRP_WRONG_PARAMETER;
     const extra = ctx.r()._getOSPFExtraConfig();
-    if (!extra.nbmaNeighbors) extra.nbmaNeighbors = [];
-    let priority: number | undefined;
-    let pollInterval: number | undefined;
-    for (let i = 1; i < args.length - 1; i++) {
-      if (args[i].toLowerCase() === 'dr-priority') priority = parseInt(args[i + 1], 10);
-      if (args[i].toLowerCase() === 'poll-interval') pollInterval = parseInt(args[i + 1], 10);
-    }
-    const existing = extra.nbmaNeighbors.findIndex(n => n.ip === ip);
-    const entry = { ip, priority, pollInterval };
-    if (existing >= 0) extra.nbmaNeighbors[existing] = entry;
-    else extra.nbmaNeighbors.push(entry);
+    extra.nbmaNeighbors = [...(extra.nbmaNeighbors ?? []).filter((neighbor) => neighbor.ip !== args[0]), { ip: args[0], priority }];
+    ctx.r()._ospfAutoConverge();
+    return '';
+  });
+
+  trie.registerGreedy('undo peer', 'Remove the NBMA neighbor', (args) => {
+    if (args.length < 1) return VRP_INCOMPLETE;
+    const extra = ctx.r()._getOSPFExtraConfig();
+    extra.nbmaNeighbors = (extra.nbmaNeighbors ?? []).filter((neighbor) => neighbor.ip !== args[0]);
     ctx.r()._ospfAutoConverge();
     return '';
   });
@@ -396,11 +467,20 @@ export function buildOSPFViewCommands(
     return '';
   });
 
-  trie.registerGreedy('asbr-summary', 'Summarize external routes for ASBR', (args) => {
-    if (args.length < 2) return 'Error: Incomplete command.';
+  trie.registerGreedy('asbr-summary', 'Summarize the imported routes', (args) => {
+    const summary = vrpSummary(args);
+    if (typeof summary === 'string') return summary;
     const extra = ctx.r()._getOSPFExtraConfig();
-    if (!extra.summaryAddresses) extra.summaryAddresses = [];
-    extra.summaryAddresses.push({ network: args[0], mask: args[1] });
+    extra.summaryAddresses = [...withoutSummary(extra.summaryAddresses, summary), summary];
+    ctx.r()._ospfAutoConverge();
+    return '';
+  });
+
+  trie.registerGreedy('undo asbr-summary', 'Stop summarizing the imported routes', (args) => {
+    const summary = vrpSummary(args.slice(0, 2));
+    if (typeof summary === 'string') return summary;
+    const extra = ctx.r()._getOSPFExtraConfig();
+    extra.summaryAddresses = withoutSummary(extra.summaryAddresses, summary);
     ctx.r()._ospfAutoConverge();
     return '';
   });
@@ -486,12 +566,24 @@ export function buildOSPFAreaViewCommands(
 
   trie.registerGreedy('authentication-mode', 'Set area authentication mode', (args) => {
     const areaId = getOSPFArea();
-    if (!areaId) return '';
-    const mode = (args[0] ?? '').toLowerCase();
-    const authMap = ctx.r()._getOSPFExtraConfig().areaAuthentication;
-    if (mode === 'md5' || mode === 'hmac-sha256' || mode === 'hmac-md5') authMap.set(areaId, 'message-digest');
-    else if (mode === 'simple') authMap.set(areaId, 'simple' as any);
-    else if (mode === 'null' || mode === 'none') authMap.set(areaId, 'null');
+    if (!areaId) return 'Error: Not in area view.';
+    const parsed = vrpAuthentication(args);
+    if (typeof parsed === 'string') return parsed;
+    const extra = ctx.r()._getOSPFExtraConfig();
+    extra.areaAuthentication.set(areaId, (['null', 'simple', 'message-digest'] as const)[parsed.authType]);
+    extra.areaKeys.set(areaId, { authKey: parsed.authKey, md5Keys: parsed.md5Keys });
+    ctx.r()._getOSPFEngineInternal()?.setAreaAuthentication(areaId, (['null', 'simple', 'message-digest'] as const)[parsed.authType]);
+    ctx.r()._ospfAutoConverge();
+    return '';
+  });
+
+  trie.registerGreedy('undo authentication-mode', 'Remove the area authentication', () => {
+    const areaId = getOSPFArea();
+    if (!areaId) return 'Error: Not in area view.';
+    const extra = ctx.r()._getOSPFExtraConfig();
+    extra.areaAuthentication.delete(areaId);
+    extra.areaKeys.delete(areaId);
+    ctx.r()._getOSPFEngineInternal()?.setAreaAuthentication(areaId, 'null');
     ctx.r()._ospfAutoConverge();
     return '';
   });
@@ -787,23 +879,9 @@ export function registerOSPFInterfaceCommands(
     if (args.length < 1) return 'Error: Incomplete command.';
     const ifName = ctx.getSelectedInterface();
     if (!ifName) return 'Error: No interface selected.';
-    const mode = args[0].toLowerCase();
-    const cle = (depuis: number): string | undefined => {
-      const mot = args.findIndex((a, i) => i >= depuis
-        && (a.toLowerCase() === 'cipher' || a.toLowerCase() === 'plain'));
-      return mot >= 0 ? args[mot + 1] : args[depuis];
-    };
-    if (mode === 'md5') {
-      const keyId = parseInt(args[1] ?? '', 10);
-      if (isNaN(keyId)) return 'Error: Incomplete command.';
-      setPendingOspfIf(ifName, { authType: 2, md5Keys: new Map([[keyId, cle(2) ?? '']]) });
-    } else if (mode === 'simple') {
-      setPendingOspfIf(ifName, { authType: 1, authKey: cle(1) });
-    } else if (mode === 'null') {
-      setPendingOspfIf(ifName, { authType: 0, authKey: undefined });
-    } else {
-      return 'Error: Wrong parameter found at \'^\' position.';
-    }
+    const parsed = vrpAuthentication(args);
+    if (typeof parsed === 'string') return parsed;
+    setPendingOspfIf(ifName, parsed);
     return '';
   });
 
@@ -837,7 +915,7 @@ export function registerOSPFInterfaceCommands(
   const undoOspfIf: Record<string, OspfInterfaceSettings> = {
     'undo ospf dr-priority': { priority: 1 },
     'undo ospf network-type': { networkType: 'broadcast' },
-    'undo ospf authentication-mode': { authType: 0, authKey: '' },
+    'undo ospf authentication-mode': { authType: undefined, authKey: undefined, md5Keys: undefined },
     'undo ospf timer hello': { helloInterval: 10 },
     'undo ospf timer dead': { deadInterval: 40 },
   };
@@ -1199,6 +1277,21 @@ function vrpAreaLines(area: OSPFArea, defaultCost: number | undefined, networks:
   ];
 }
 
+const vrpStubRouterLine = (settings: MaximumMetric): string => [
+  ' stub-router', ...(settings.onStartupSec !== undefined ? [`on-startup ${settings.onStartupSec}`] : []),
+  ...(settings.includeStub ? ['include-stub'] : []),
+  ...(settings.summaryMetric !== undefined ? [`summary-lsa ${settings.summaryMetric}`] : []),
+  ...(settings.externalMetric !== undefined ? [`external-lsa ${settings.externalMetric}`] : []),
+].join(' ');
+
+const vrpSummaryLine = (summary: ExternalSummary): string => [
+  ` asbr-summary ${summary.network} ${summary.mask}`, ...(summary.advertise ? [] : ['not-advertise']),
+  ...(summary.tag !== undefined && summary.tag !== VRP_IMPORTED_TAG ? [`tag ${summary.tag}`] : []),
+  ...(summary.cost !== undefined ? [`cost ${summary.cost}`] : []),
+].join(' ');
+
+const AREA_AUTHENTICATION_TYPES = { null: 0, simple: 1, 'message-digest': 2 } as const;
+
 export function ospfProcessConfigLinesVrp(router: Router): string[] {
   const engine = router._getOSPFEngineInternal();
   if (!engine) return [];
@@ -1221,12 +1314,22 @@ export function ospfProcessConfigLinesVrp(router: Router): string[] {
       ? [` filter-policy ${distributeList.prefixListName !== undefined ? `ip-prefix ${distributeList.prefixListName}` : distributeList.aclId}`
         + ` ${distributeList.direction === 'in' ? 'import' : 'export'}`] : []),
     ...(spfThrottle ? [` spf-schedule-interval millisecond ${spfThrottle.initial} ${spfThrottle.hold} ${spfThrottle.max}`] : []),
+    ...(extra.maxMetric ? [vrpStubRouterLine(extra.maxMetric)] : []),
+    ...(extra.summaryAddresses ?? []).map(vrpSummaryLine),
+    ...(extra.nbmaNeighbors ?? []).map((neighbor) => ` peer ${neighbor.ip}${neighbor.priority === undefined ? '' : ` dr-priority ${neighbor.priority}`}`),
+    ...(extra.timersLsaArrivalMs !== undefined ? [` lsa-arrival-interval ${extra.timersLsaArrivalMs}`] : []),
+    ...(extra.timersLsaIntervalMs !== undefined ? [` lsa-originate-interval ${extra.timersLsaIntervalMs}`] : []),
     ...(loadBalancing !== undefined ? [` maximum load-balancing ${loadBalancing}`] : []),
     ...(extra.bfdAllInterfaces ? [' bfd all-interfaces enable'] : []),
     ...[...config.areas.values()].flatMap((area) => {
       const networks = config.networks.filter((network) => areasEqual(network.areaId, area.areaId));
       const peers = [...extra.virtualLinks].filter(([transit]) => areasEqual(transit, area.areaId)).map(([, peer]) => `  vlink-peer ${peer}`);
-      const lines = [...vrpAreaLines(area, extra.areaDefaultCost.get(area.areaId), networks), ...peers];
+      const mode = extra.areaAuthentication.get(area.areaId);
+      const authentication = mode === undefined
+        ? null : vrpAuthenticationLine({ authType: AREA_AUTHENTICATION_TYPES[mode], ...extra.areaKeys.get(area.areaId) });
+      const lines = [
+        ...vrpAreaLines(area, extra.areaDefaultCost.get(area.areaId), networks), ...(authentication === null ? [] : [`  ${authentication}`]), ...peers,
+      ];
       return lines.length > 1 ? lines : [];
     }),
   ];

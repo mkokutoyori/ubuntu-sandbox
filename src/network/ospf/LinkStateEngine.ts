@@ -54,6 +54,15 @@ export interface RedistributedRoute {
   readonly tag?: number;
 }
 
+export interface MaximumMetric {
+  readonly includeStub: boolean;
+  readonly summaryMetric?: number;
+  readonly externalMetric?: number;
+  readonly onStartupSec?: number;
+}
+
+const MAX_LINK_METRIC = 0xFFFF;
+
 function redistributedPrefixKey(network: string, mask: string): string {
   return `${network}/${mask}`;
 }
@@ -696,6 +705,53 @@ export abstract class LinkStateEngine implements IProtocolEngine {
 
   setAreaDefaultCost(areaId: string, cost: number | undefined): void {
     this.ensureArea(areaId).defaultCost = cost;
+  }
+
+  protected minimumLsArrivalMs = OSPF_MIN_LS_ARRIVAL * 1000;
+  protected minimumLsIntervalMs = OSPF_MIN_LS_INTERVAL * 1000;
+
+  setLsaPacing(minimumArrivalMs: number | undefined, minimumIntervalMs: number | undefined): void {
+    this.minimumLsArrivalMs = minimumArrivalMs ?? OSPF_MIN_LS_ARRIVAL * 1000;
+    this.minimumLsIntervalMs = minimumIntervalMs ?? OSPF_MIN_LS_INTERVAL * 1000;
+  }
+
+  private maximumMetric: MaximumMetric | null = null;
+  private maximumMetricUntil = 0;
+  private redistributedRoutes: readonly RedistributedRoute[] = [];
+
+  setMaximumMetric(settings: MaximumMetric | null): void {
+    this.maximumMetric = settings;
+  }
+
+  announcesMaximumMetric(): boolean {
+    if (this.maximumMetric === null) return false;
+    return this.maximumMetric.onStartupSec === undefined || this.now() < this.maximumMetricUntil;
+  }
+
+  startupBegins(): void {
+    const seconds = this.maximumMetric?.onStartupSec;
+    if (seconds === undefined) return;
+    this.maximumMetricUntil = this.now() + seconds * 1000;
+    this.originateEverything();
+    this.timers.setTimeout(() => this.originateEverything(), seconds * 1000);
+  }
+
+  originateEverything(): void {
+    this.originateLocalLSAs();
+    this.replaceRedistributedRoutes(this.redistributedRoutes);
+    this.scheduleSPF();
+  }
+
+  protected linkMetric(metric: number, leadsToStub: boolean): number {
+    return this.announcesMaximumMetric() && (!leadsToStub || this.maximumMetric!.includeStub) ? MAX_LINK_METRIC : metric;
+  }
+
+  protected summaryMetric(metric: number): number {
+    return this.announcesMaximumMetric() ? this.maximumMetric!.summaryMetric ?? metric : metric;
+  }
+
+  protected externalMetric(metric: number): number {
+    return this.announcesMaximumMetric() ? this.maximumMetric!.externalMetric ?? metric : metric;
   }
 
   setAbrRequiresBackbone(required: boolean): void {
@@ -2330,7 +2386,7 @@ export abstract class LinkStateEngine implements IProtocolEngine {
         const now = this.now();
         if (!this.batchConvergence && existing && this.lsArrivalTimes.has(arrKey)) {
           const lastArrival = this.lsArrivalTimes.get(arrKey)!;
-          if (now - lastArrival < OSPF_MIN_LS_ARRIVAL * 1000) {
+          if (now - lastArrival < this.minimumLsArrivalMs) {
             continue; // Drop — arrived too quickly (MinLSArrival)
           }
         }
@@ -2450,7 +2506,7 @@ export abstract class LinkStateEngine implements IProtocolEngine {
       return current;
     }
     const last = this.lastOriginationAt.get(key);
-    const wait = this.batchConvergence || last === undefined ? 0 : last + OSPF_MIN_LS_INTERVAL * 1000 - this.now();
+    const wait = this.batchConvergence || last === undefined ? 0 : last + this.minimumLsIntervalMs - this.now();
     if (wait > 0) {
       this.deferOrigination(key, areaId, lsa, wait);
       return current ?? lsa;
@@ -2711,6 +2767,7 @@ export abstract class LinkStateEngine implements IProtocolEngine {
   }
 
   replaceRedistributedRoutes(routes: readonly RedistributedRoute[]): void {
+    this.redistributedRoutes = routes;
     const wanted = new Set<string>();
     for (const route of routes) {
       wanted.add(redistributedPrefixKey(route.network, route.mask));

@@ -13,6 +13,8 @@ import { simulationNowMs } from '@/network/core/SystemClock';
 
 import { C2900_SOFTWARE, CISCO_COPYRIGHT, ciscoSoftwareDescriptor } from './CiscoPlatform';
 import { OSPF_DEFAULT_REFERENCE_BANDWIDTH } from '../../../ospf/types';
+import type { MaximumMetric } from '../../../ospf/LinkStateEngine';
+import type { ExternalSummary } from '../../../ospf/ExternalSummary';
 import { ARP_TIMEOUT_DEFAULT_SEC } from '../../../arp/ArpCache';
 import type { Router } from '../../Router';
 import type { DefaultInformationOriginate } from '../../router/RouterOSPFIntegration';
@@ -1095,8 +1097,8 @@ function lignesDAire(
       }>;
       distributeList?: { aclId?: string; prefixListName?: string; direction: 'in' | 'out' };
       maxLsa?: number;
-      maxMetric?: { enabled: boolean; onStartup?: number };
-      summaryAddresses?: Array<{ network: string; mask: string }>;
+      maxMetric?: MaximumMetric;
+      summaryAddresses?: ExternalSummary[];
       bfdAllInterfaces?: boolean;
       gracefulRestart?: { enabled: boolean; gracePeriod: number };
       maximumPaths?: number;
@@ -1175,12 +1177,9 @@ function lignesDAire(
   if (extra?.segmentRoutingMpls) lignes.push('segment-routing mpls');
   if (extra?.shutdown) lignes.push('shutdown');
   if (extra?.maxLsa) lignes.push(`max-lsa ${extra.maxLsa}`);
-  if (extra?.maxMetric?.enabled) {
-    lignes.push(`max-metric router-lsa${
-      extra.maxMetric.onStartup !== undefined ? ` on-startup ${extra.maxMetric.onStartup}` : ''}`);
-  }
+  if (extra?.maxMetric) lignes.push(maximumMetricLine(extra.maxMetric));
   for (const resume of extra?.summaryAddresses ?? []) {
-    lignes.push(`summary-address ${resume.network} ${resume.mask}`);
+    lignes.push(`summary-address ${resume.network} ${resume.mask}${resume.advertise ? '' : ' not-advertise'}${resume.tag === undefined ? '' : ` tag ${resume.tag}`}`);
   }
   if (extra?.distributeList) {
     const filtre = extra.distributeList;
@@ -1257,6 +1256,15 @@ function horodatageIos(router: Router, ms: number): string {
  * where the per-interface view showed neither. Two possible answers
  * to one question is the defect; there is one builder now.
  */
+function maximumMetricLine(settings: MaximumMetric): string {
+  return ['max-metric router-lsa',
+    ...(settings.externalMetric !== undefined ? [`external-lsa ${settings.externalMetric}`] : []),
+    ...(settings.includeStub ? ['include-stub'] : []),
+    ...(settings.onStartupSec !== undefined ? [`on-startup ${settings.onStartupSec}`] : []),
+    ...(settings.summaryMetric !== undefined ? [`summary-lsa ${settings.summaryMetric}`] : []),
+  ].join(' ');
+}
+
 const OSPF_IF_DEFAULTS: Record<string, unknown> = {
   priority: 1, helloInterval: 10, deadInterval: 40, networkType: 'broadcast',
   retransmitInterval: 5, transmitDelay: 1, authType: 0,
@@ -1274,6 +1282,7 @@ function ospfInterfaceRunningConfigLines(pending: Record<string, unknown>, servi
   if (ecart('networkType')) lines.push(` ip ospf network ${pending.networkType}`);
   if (ecart('retransmitInterval')) lines.push(` ip ospf retransmit-interval ${pending.retransmitInterval}`);
   if (ecart('transmitDelay')) lines.push(` ip ospf transmit-delay ${pending.transmitDelay}`);
+  if (pending.authType === 0) lines.push(' ip ospf authentication null');
   if (pending.authType === 1) lines.push(' ip ospf authentication');
   if (pending.authType === 2) lines.push(' ip ospf authentication message-digest');
   if (pending.authKey) lines.push(` ip ospf authentication-key ${pending.authKey}`);
