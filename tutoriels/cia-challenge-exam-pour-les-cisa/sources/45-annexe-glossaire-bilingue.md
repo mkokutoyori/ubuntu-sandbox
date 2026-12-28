@@ -1,6 +1,6 @@
 ## Annexe : glossaire français-anglais
 
-Les termes français sont ceux de ce livre. La version française de l'examen peut en employer d'autres : en cas de doute, cherchez l'original anglais derrière la formule.
+Les termes français sont ceux de ce livre. Le programme officiel en français en emploie parfois d'autres : ils sont réunis à la fin, dans un tableau à lire avant le grand jour.
 
 ### De A à C
 
@@ -71,3 +71,30 @@ Les termes français sont ceux de ce livre. La version française de l'examen pe
 | tolérance au risque | *risk tolerance* | l'écart acceptable |
 | ton donné par la direction | *tone at the top* | l'exemple vient d'en haut |
 | univers d'audit | *audit universe* | tout ce qui est auditable |
+
+### Les mots du programme français
+
+Même notion, autre mot. À gauche, ce que vous avez lu ici ; au milieu, ce qu'écrit le programme officiel :
+
+| Dans ce livre | Dans le programme français | En anglais |
+|---------------|----------------------------|------------|
+| direction générale | **haute direction** | *senior management* |
+| Conseil | **conseil d'administration** | *board* |
+| appétence pour le risque | **appétit** pour le risque | *risk appetite* |
+| constat | **constatation**, ou constat | *finding* |
+| dossiers de travail | **documents de travail** | *workpapers* |
+| preuve | **éléments probants** | *evidence* |
+| cause racine | **cause profonde** | *root cause* |
+| biais d'auto-révision | biais d'**auto-évaluation** | *self-review bias* |
+| surveillance continue (programme qualité) | **suivi continu** | *ongoing monitoring* |
+| exact (une communication) | **précis** | *accurate* |
+| services de conseil | **services-conseils** | *advisory services* |
+| comparaison externe | **étalonnage** | *benchmarking* |
+| tableau de bord équilibré | **tableau de bord de l'audit interne** | *scorecard* |
+| retour constructif | **rétroaction constructive** | *constructive feedback* |
+| structure plate | structure **horizontale** | *flat structure* |
+| Modèle des Trois Lignes | modèle des trois lignes **de défense** | *Three Lines Model* |
+
+::: warning
+Le piège est dans l'**auto-évaluation**. Le même mot y désigne le *biais* de celui qui juge son propre travail, l'*évaluation périodique* de la fonction d'audit, et les ateliers où les équipes évaluent leurs contrôles. Seul le reste de la phrase vous dira lequel.
+:::

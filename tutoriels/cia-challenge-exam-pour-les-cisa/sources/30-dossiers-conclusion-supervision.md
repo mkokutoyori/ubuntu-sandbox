@@ -34,6 +34,17 @@ Et des **renvois croisés** (*cross-references*) : du rapport vers le constat, d
 Complet ne veut pas dire **volumineux**. Un dossier ne contient pas tout ce qu'on a ramassé, mais tout ce qui est **nécessaire** pour comprendre et refaire. Une copie intégrale du contrat de deux cents pages, quand la page 14 suffisait, n'aide personne.
 :::
 
+### Relire, puis approuver
+
+La Norme 14.6 prévoit **deux** étages :
+
+1. les **auditeurs et leur superviseur** relisent la documentation : est-elle **exacte, pertinente et complète** ?
+2. le **responsable de l'audit interne** la revoit et l'**approuve**.
+
+::: warning
+Dans bien des équipes, la signature du chef de mission suffit. Pour les Normes, le dernier mot sur le dossier revient au responsable de l'audit interne, et jamais à l'audité.
+:::
+
 ### Conserver
 
 Combien de temps ? Les Normes ne donnent **aucun chiffre**. Elles renvoient aux **lois et règlements**, aux politiques de la fonction et à celles de l'organisation. C'est le responsable de l'audit qui établit ces règles. Méfiez-vous de toute réponse qui affirme « sept ans, selon les Normes ».
@@ -112,6 +123,7 @@ L'auditeur prévient son superviseur, qui prévient le responsable de l'audit in
 
 ::: summary
 - Un dossier permet à une personne compétente de **refaire** le travail et d'arriver au même résultat. Complet, pas volumineux.
+- Auditeurs et superviseur le **relisent** ; le responsable de l'audit interne l'**approuve**.
 - **Aucune durée** de conservation dans les Normes : lois et politiques décident.
 - La conclusion **agrège** les constats avec un jugement professionnel, répond aux objectifs, et dit aussi ce qui fonctionne.
 - La supervision va de la planification à la fin, laisse une **trace**, s'adapte à l'expérience et ne tombe jamais à zéro.

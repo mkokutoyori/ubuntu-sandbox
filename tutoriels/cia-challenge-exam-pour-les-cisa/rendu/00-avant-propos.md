@@ -101,7 +101,7 @@ Le réflexe CISA, et ce qu'il devient dans la peau d'un CIA.
 Trois documents font autorité, tous publiés par l'IIA sur `theiia.org`, et tous lus pour écrire ce livre :
 
 - le **syllabus** du CIA Challenge Exam, en vigueur depuis juin 2026 ;
-- les **Normes internationales de l'audit interne** (*Global Internal Audit Standards*), publiées en janvier 2024 et applicables depuis janvier 2025. Je les cite par leur numéro : « Norme 7.1 » ;
+- les **Normes internationales d'audit interne** (*Global Internal Audit Standards*), publiées en janvier 2024 et applicables depuis janvier 2025. Je les cite par leur numéro : « Norme 7.1 » ;
 - les **Exigences Thématiques** (*Topical Requirements*), et le manuel du candidat.
 
 Je les explique avec mes mots. Le texte des Normes se télécharge gratuitement sur le site de l'IIA : lisez-le au moins une fois en entier, c'est le meilleur investissement de toute votre préparation.

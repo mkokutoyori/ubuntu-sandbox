@@ -67,15 +67,19 @@ Où chaque sujet du syllabus de juin 2026 est-il traité dans ce livre ? Servez-
 | **E7** suivi des plans d'actions | 35 |
 | **E8** escalade | 35 |
 
+::: info
+Si vous lisez le programme officiel **en français**, le sujet B3 vous étonnera : il répète mot pour mot le sujet B1. C'est une erreur de copie. L'original anglais traite, en B3, de la **stratégie** de l'audit interne, et c'est lui qu'il faut suivre.
+:::
+
 ### Les sources de ce livre
 
 Toutes ont été lues sur `theiia.org` en décembre 2026 :
 
-- *CIA Challenge Exam Syllabus*, en vigueur en juin 2026 ;
+- *CIA Challenge Exam Syllabus*, en vigueur en juin 2026, en anglais et en français ;
 - *Global Internal Audit Standards*, 9 janvier 2024 ;
 - pages *CIA Challenge Exam for CISA Holders* et *CPE Requirements* ;
-- *Manuel du candidat à la certification* ;
-- Exigences Thématiques *Cybersécurité* et *Tierces parties*, et leur page de présentation ;
+- *Manuel du candidat à la certification*, et la politique de renouvellement annuel ;
+- les cinq Exigences Thématiques publiées, et leur page de présentation ;
 - *Le Modèle des Trois Lignes de l'IIA*, 2020.
 
 Les notions de comptabilité, de fraude, de contrôle interne et de management viennent de la culture commune de la profession ; le référentiel COSO en est la référence la plus citée.

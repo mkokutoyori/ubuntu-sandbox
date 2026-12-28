@@ -92,9 +92,27 @@ Vous attendiez ce moment. Je serai bref, car le danger ici est d'en faire **trop
 | **protection des données** | collecter le nécessaire, pour un but annoncé, garder le temps utile, respecter les droits des personnes |
 | **continuité** (*business continuity*) | maintenir l'**activité** |
 | **reprise** (*disaster recovery*) | rétablir l'**informatique** |
+| **résilience** (*business resilience*) | absorber le choc et s'**adapter**. Elle englobe continuité et reprise |
+| **gestion des incidents** (*incident management*) | détecter, classer par priorité, contenir, rétablir, puis **tirer les leçons** |
 | **analyse d'impact** (*BIA*) | elle vient **en premier** : quelles activités sont critiques, combien de temps peuvent-elles attendre ? |
 | **RTO / RPO** | durée d'arrêt acceptable / quantité de données qu'on accepte de perdre |
 | **test des sauvegardes** | une sauvegarde jamais restaurée est une hypothèse |
+
+Le dernier point de la gestion des incidents est le plus oublié. Le service est rétabli, tout le monde souffle, et personne ne demande **pourquoi** c'est arrivé. Le mois suivant, on recommence.
+
+### La cybersécurité, pour un généraliste
+
+Le syllabus cite les risques de cybersécurité « existants et émergents », et les contrôles courants. Vous en savez dix fois plus que lui. L'enjeu est de répondre avec **ses** mots, en reliant chaque risque à l'activité :
+
+| Risque | Ce qu'il fait à l'activité | Contrôles courants |
+|--------|----------------------------|--------------------|
+| **hameçonnage** (*phishing*) | un comptable donne son mot de passe, ou paie un faux fournisseur | sensibilisation, authentification à plusieurs facteurs, rappel du fournisseur à un numéro connu |
+| **rançongiciel** (*ransomware*) | tout s'arrête | correctifs, sauvegardes **isolées** et testées, réponse aux incidents |
+| accès excessifs | fraude, fuite de données | moindre privilège, revue périodique, retrait au départ |
+| faille chez un **fournisseur** | l'attaque arrive par la porte de service | vérification préalable, clauses, suivi |
+| **intelligence artificielle** | messages et voix imités à la perfection ; données confiées à un outil public | confirmation par une autre voie, règles d'usage |
+
+Et les **politiques de sécurité des données** ? L'auditeur cherche cinq choses : les données sont-elles **classées** selon leur sensibilité ? qui peut y **accéder** ? comment sont-elles **protégées**, au repos et en transit ? combien de temps sont-elles **gardées** ? comment sont-elles **détruites** ?
 
 ::: warning
 Une question sur la continuité dont les réponses sont « acheter un second centre de données », « réaliser l'analyse d'impact », « tester le plan », « former le personnel » demande presque toujours **l'ordre**. L'analyse d'impact précède tout le reste.
@@ -111,4 +129,5 @@ Une question sur la continuité dont les réponses sont « acheter un second cen
 - **COSO** : environnement de contrôle, évaluation des risques, activités de contrôle, information et communication, pilotage.
 - Achats : rapprochement à trois, création des fournisseurs séparée, revue des seuils.
 - Des contrôles généraux informatiques faibles **fragilisent** les contrôles automatisés. L'**analyse d'impact** ouvre toute démarche de continuité.
+- Un incident se détecte, se classe, se contient, se répare, puis **s'analyse**. La **résilience** englobe continuité et reprise.
 :::

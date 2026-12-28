@@ -2,7 +2,7 @@
 
 Pendant longtemps, deux auditeurs qui auditaient « la cybersécurité » pouvaient regarder deux choses sans aucun rapport. L'un testait les mots de passe, l'autre lisait la politique. Leurs deux rapports portaient le même titre.
 
-L'IIA a décidé d'y mettre bon ordre, avec les **Exigences Thématiques** (*Topical Requirements*). Elles sont citées dans **quatre** sections du syllabus sur cinq. Autrement dit : elles tomberont.
+L'IIA a décidé d'y mettre bon ordre, avec les **Exigences Thématiques** (*Topical Requirements*). Le syllabus les cite **cinq fois**, dans trois sections : la qualité (A), les sources de missions (B) et, à trois reprises, la planification (C). Autrement dit : attendez-vous à les voir.
 
 ### De quoi s'agit-il ?
 
@@ -24,7 +24,7 @@ Vous reconnaissez le trio du chapitre 3.
 | Résilience organisationnelle (*Organizational Resilience*) | 30 avril 2027 |
 | Lutte contre la corruption (*Anti-Corruption*) | 23 novembre 2027 |
 
-Chacune entre en vigueur **douze mois** après sa publication. L'IIA encourage à l'appliquer plus tôt.
+Chacune entre en vigueur **douze mois** après sa publication. L'IIA encourage à l'appliquer plus tôt. Une sixième est annoncée, sur la gestion des talents (*Talent Management*).
 
 ::: info
 Selon la politique de l'IIA pour l'examen du CIA, les questions **notées** sur une nouvelle Exigence Thématique n'apparaissent qu'à partir de six mois au moins après son entrée en vigueur. Pour une session de 2027, la cybersécurité est donc la candidate la plus sérieuse, et les tierces parties la suivent. Connaissez surtout le **mécanisme**, qui est le même pour toutes.
@@ -82,14 +82,15 @@ L'Exigence suit le **cycle de vie** de la relation, et c'est un excellent plan d
 4. **suivi** : performance, risques, incidents ;
 5. **désengagement** (*offboarding*) : accès coupés, données rendues ou détruites.
 
-Elle demande aussi de classer les tiers **par priorité, selon le risque**, et de regarder **en aval** : le fournisseur de votre fournisseur.
+Elle demande aussi de classer les tiers **par priorité, selon le risque**, et de regarder **en aval** : le fournisseur de votre fournisseur. Tout commence d'ailleurs par une question embarrassante : avons-nous la **liste complète** de nos tierces parties ? À la Banque Tamarin, trois services en tiennent une. Elles ne se ressemblent pas.
 
-### Le comportement et la résilience
+### Le comportement, la résilience, la corruption
 
-Les deux suivantes, en deux phrases chacune :
+Les trois suivantes, en quelques phrases chacune :
 
-- le **comportement organisationnel** s'intéresse à la part humaine du risque : les actions, les décisions et les relations **observables** des personnes et des groupes. Nous en reparlerons avec la culture, au chapitre 23 ;
-- la **résilience organisationnelle** est la capacité d'anticiper une perturbation, de l'absorber et de s'y adapter. Vos connaissances en continuité d'activité vous y attendent.
+- le **comportement organisationnel** s'intéresse aux choix **observables** que font les salariés dans leur travail, et à leur façon de travailler ensemble. C'est une partie de la culture : « notre manière de faire ». L'auditeur regarde par exemple si les primes encouragent le bon comportement, et si l'on peut signaler un problème sans risque. Nous en reparlerons au chapitre 23 ;
+- la **résilience organisationnelle** est la capacité d'absorber une perturbation et de s'y adapter. Les plans de continuité et de reprise en font partie, mais elle est plus large : finances, fournisseurs, personnel, et même les changements lents que personne ne voit venir. Elle regarde **avant, pendant et après** la crise ;
+- la **lutte contre la corruption** porte sur l'**abus d'un pouvoir confié**, pour un gain privé ou pour celui de l'organisation : pots-de-vin, cadeaux, faux dons, embauche de complaisance, paiements de facilitation. L'auditeur évalue le **programme** de l'organisation ; l'Exigence ne couvre pas les enquêtes.
 
 ### Où les trouve-t-on dans une mission ?
 

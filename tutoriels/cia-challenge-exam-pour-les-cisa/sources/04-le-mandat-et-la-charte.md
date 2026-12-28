@@ -37,7 +37,7 @@ La **charte d'audit interne** (*internal audit charter*) est le document où ce 
 
 Voici celle de la Banque Tamarin, en version abrégée :
 
-> *L'audit interne fournit au Conseil et à la direction générale une assurance et des conseils indépendants. Il exerce son activité conformément aux Normes internationales de l'audit interne. Il a accès, sans restriction, aux données, aux documents, aux personnes et aux locaux nécessaires à ses missions, dans toutes les entités du groupe. Son responsable est rattaché au comité d'audit pour les questions de fond et au directeur général pour l'administration courante. Approuvé par le Conseil le 14 mars.*
+> *L'audit interne fournit au Conseil et à la direction générale une assurance et des conseils indépendants. Il exerce son activité conformément aux Normes internationales d'audit interne. Il a accès, sans restriction, aux données, aux documents, aux personnes et aux locaux nécessaires à ses missions, dans toutes les entités du groupe. Son responsable est rattaché au comité d'audit pour les questions de fond et au directeur général pour l'administration courante. Approuvé par le Conseil le 14 mars.*
 
 Relisez la dernière phrase, c'est la plus importante. Vous montrez ce paragraphe à Bastien Roux. Il hoche la tête, et vous ouvre l'accès l'après-midi même.
 

@@ -52,7 +52,7 @@ Ici, presque toutes les questions demandent **la prochaine étape**. Avant de r�
 :::
 
 ::: exam-question
-**Question 6.** Quand peut-on écrire qu'une mission a été réalisée conformément aux Normes internationales de l'audit interne ?
+**Question 6.** Quand peut-on écrire qu'une mission a été réalisée conformément aux Normes internationales d'audit interne ?
 
 **A.** Quand la direction auditée n'a contesté aucun des constats du rapport.\
 **B.** Quand l'auditeur qui l'a réalisée est titulaire du CIA en activité.\

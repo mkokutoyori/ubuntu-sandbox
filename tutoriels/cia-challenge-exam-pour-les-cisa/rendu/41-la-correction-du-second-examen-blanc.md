@@ -1158,7 +1158,7 @@ Au-dessus de **112 bonnes réponses** aux deux examens, arrêtez d'accumuler. Re
 :::
 
 ::: exam-answer
-**Question 138, réponse A** *(C1, Norme 13.1)*. Annoncer un comptage lui retirerait sa valeur ; l'approche se prévoit et se justifie dans la planification.
+**Question 138, réponse A** *(C1, Norme 13.1)*. La Norme 13.1 demande de communiquer avec la direction, pas avec chaque agence : on prévient un niveau supérieur, selon la politique de la fonction. Annoncer un comptage lui retirerait sa valeur.
 
 **B** : La vérification n'aurait plus d'intérêt.\
 **C** : L'argument est faux et peu courtois.\

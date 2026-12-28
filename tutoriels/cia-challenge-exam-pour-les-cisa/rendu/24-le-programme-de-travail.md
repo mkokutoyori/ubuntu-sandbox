@@ -52,6 +52,20 @@ Et le **sens** du test compte beaucoup :
 Le grand classique : *« L'auditeur veut savoir si toutes les livraisons ont été facturées. D'où part-il ? »* Des **bons de livraison**. S'il part des factures, il ne verra jamais une livraison sans facture. Pour trouver ce qui **manque**, on part toujours de là où cela **devrait** apparaître en premier.
 :::
 
+### Des tests selon le domaine
+
+Le syllabus cite cinq domaines. Les procédures sont partout les mêmes ; ce qui change, c'est la question qu'on leur pose :
+
+| Domaine | La question | Des tests typiques |
+|---------|-------------|--------------------|
+| **comptabilité** | les opérations sont-elles réelles, toutes enregistrées, au bon montant et dans la **bonne période** ? | recalcul, rapprochement, test des deux sens, examen des dernières pièces de l'année et des premières de la suivante (***cut-off***) |
+| **finance** | les engagements et la trésorerie respectent-ils les limites ? | confirmation bancaire, recalcul d'intérêts, comparaison aux limites **approuvées** |
+| **informatique** | les accès et les changements sont-ils maîtrisés ? | changements remontés jusqu'à leur approbation, comptes actifs comparés aux effectifs, restauration d'une sauvegarde |
+| **opérations** | l'activité atteint-elle son but, à temps, au juste coût ? | observation, cheminement, mesure des délais, comparaison externe |
+| **cybersécurité** | saurait-on empêcher, voir et arrêter une attaque ? | configuration comparée au référentiel, délai de pose des correctifs, compte rendu du dernier exercice de réponse |
+
+Pour ce dernier domaine, un test d'intrusion se confie à un spécialiste. Vous jugerez son périmètre, ses résultats, et ce que la direction en a fait.
+
 ### Quelle approche ?
 
 | Approche | Principe | Quand ? |
@@ -105,20 +119,37 @@ Avant de l'envoyer à Irène, relisez-le avec ces questions :
 ### À l'examen
 
 ::: exam-question
-**Question.** Un auditeur veut vérifier que toutes les marchandises expédiées ont bien été facturées. Quel test est le plus approprié ?
+**Question 1.** Un auditeur veut vérifier que toutes les marchandises expédiées ont bien été facturées. Quel test est le plus approprié ?
 
 **A.** Demander au responsable des expéditions s'il transmet tous ses bons à la facturation.\
 **B.** Choisir des bons d'expédition et rechercher les factures correspondantes.\
-**C.** Choisir des factures et rechercher les bons d'expédition correspondants.\
-**D.** Recalculer le montant des factures émises pendant le dernier mois de la période.
+**C.** Recalculer le montant des factures émises pendant le dernier mois de la période.\
+**D.** Choisir des factures et rechercher les bons d'expédition correspondants.
+:::
+
+::: exam-question
+**Question 2.** Un auditeur craint que des ventes de janvier aient été comptabilisées en décembre. Quel test répond le mieux à cette crainte ?
+
+**A.** Recalculer le montant de toutes les factures émises au mois de décembre.\
+**B.** Confirmer auprès de la banque le solde des comptes à la fin de l'année.\
+**C.** Comparer les dates d'expédition et d'enregistrement autour de la clôture.\
+**D.** Compter les produits présents dans l'entrepôt au milieu du mois de juin.
 :::
 
 ::: exam-answer
-**Question, réponse B** *(C6, Norme 13.6)*. Pour tester l'exhaustivité, on part de la source : une expédition sans facture ne peut apparaître que dans ce sens.
+**Question 1, réponse B** *(C6, Norme 13.6)*. Pour tester l'exhaustivité, on part de la source : une expédition sans facture ne peut apparaître que dans ce sens.
 
 **A** : Un entretien seul n'est pas une preuve suffisante.\
-**C** : Ce sens vérifie que les factures correspondent à de vraies expéditions, pas que toutes ont été facturées.\
-**D** : Ce test porte sur l'exactitude, pas sur l'exhaustivité.
+**C** : Ce test porte sur l'exactitude, pas sur l'exhaustivité.\
+**D** : Ce sens vérifie que les factures correspondent à de vraies expéditions, pas que toutes ont été facturées.
+:::
+
+::: exam-answer
+**Question 2, réponse C** *(C6)*. C'est un test de séparation des périodes : il montre si chaque vente figure dans la bonne année.
+
+**A** : Le montant peut être juste et la période fausse.\
+**B** : Le solde bancaire ne dit rien de la date des ventes.\
+**D** : Ni la date ni l'objet ne correspondent à la crainte.
 :::
 
 ::: summary

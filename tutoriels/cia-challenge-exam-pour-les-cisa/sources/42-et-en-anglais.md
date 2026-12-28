@@ -25,6 +25,10 @@ Si vous dépassez nettement ce temps, ou si vous avez dû relire chaque question
 | *impairment* | atteinte (à l'indépendance, à l'objectivité) |
 | *reasonable*, *adequate*, *sufficient* | raisonnable, adéquat, suffisant |
 
+### Et si vous restez en français ?
+
+Méfiez-vous d'une autre surprise : le français de l'IIA n'est pas toujours celui de ce livre, ni celui de votre service. Le programme officiel écrit *haute direction*, *documents de travail*, *éléments probants*. L'annexe « glossaire » se termine par le tableau de ces mots-là. Lisez-le deux fois avant le grand jour.
+
 ### The questions
 
 {{questions-en:anglais}}

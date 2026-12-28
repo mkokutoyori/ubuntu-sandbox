@@ -560,7 +560,7 @@ Une mission exige l'analyse de dix millions d'opérations. L'équipe ne dispose 
 
 # C1 (Norme 13.1)
 Pour une vérification de caisse, l'équipe se présente sans prévenir. Le chef d'agence invoque les Normes, qui demandent d'annoncer les missions. Que lui répondre ?
-+ L'effet de surprise est nécessaire à l'objectif de cette mission. | Annoncer un comptage lui retirerait sa valeur ; l'approche se prévoit et se justifie dans la planification.
++ L'effet de surprise est nécessaire à l'objectif de cette mission. | La Norme 13.1 demande de communiquer avec la direction, pas avec chaque agence : on prévient un niveau supérieur, selon la politique de la fonction. Annoncer un comptage lui retirerait sa valeur.
 - Les Normes ne demandent jamais de communiquer avec la direction auditée. | Elles le demandent, pour les objectifs, le périmètre et le calendrier.
 - Il aurait dû être prévenu, et l'équipe doit repartir et fixer une date. | La vérification n'aurait plus d'intérêt.
 - Les agences n'ont pas à être informées, car elles ne sont pas des directions. | L'argument est faux et peu courtois.

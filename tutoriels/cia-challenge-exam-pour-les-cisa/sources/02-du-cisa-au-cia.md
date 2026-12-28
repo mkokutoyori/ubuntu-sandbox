@@ -15,7 +15,7 @@ Voilà toute la différence. Le CISA vous a appris à regarder les **systèmes d
 | | CISA (ISACA) | CIA (IIA) |
 |---|---|---|
 | Vous êtes | un auditeur de systèmes d'information, interne ou externe | un auditeur **interne**, au service du Conseil |
-| Le texte de référence | les normes ITAF, COBIT | les Normes internationales de l'audit interne |
+| Le texte de référence | les normes ITAF, COBIT | les Normes internationales d'audit interne |
 | La question de départ | le système est-il protégé, disponible, fiable ? | l'organisation atteindra-t-elle ses **objectifs** ? |
 | Les sujets | tout ce qui touche au système d'information | gouvernance, finance, achats, fraude, éthique, culture… et informatique |
 | Votre interlocuteur principal | la direction de l'activité, la direction informatique | l'activité, la direction générale **et le Conseil** |

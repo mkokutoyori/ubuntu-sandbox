@@ -72,6 +72,6 @@ Voici les cinquante-deux normes, avec l'idée à retenir de chacune. Les titres 
 | 14.3 | Évaluation des constats | cause, effet, importance |
 | 14.4 | Recommandations et plans d'actions | discuter, traiter la cause |
 | 14.5 | Conclusions de la mission | un jugement, y compris quand tout va bien |
-| 14.6 | Documentation de la mission | quelqu'un d'autre pourrait refaire le travail |
+| 14.6 | Documentation de la mission | quelqu'un d'autre pourrait refaire le travail ; **approuvée** par le responsable de l'audit |
 | 15.1 | Communication finale | contenu, responsables, dates |
 | 15.2 | Confirmation de la mise en œuvre | selon l'importance ; inaction = risque accepté |

@@ -28,7 +28,7 @@ Un écart se déclare avec **ses circonstances, ce qu'on a fait à la place, l'e
 
 ### « Réalisé conformément aux Normes »
 
-Cette formule, au bas d'un rapport, a de la valeur. On n'a pas le droit de l'écrire par habitude. On ne l'utilise que si les résultats de la **supervision** de la mission et du **programme qualité** la soutiennent. Mission sans supervision ? Pas de formule. Pas de programme qualité ? Pas de formule. L'évaluation externe est en retard de plusieurs années ? Pas de formule non plus.
+Cette formule, au bas d'un rapport, a de la valeur. Les Normes recommandent de la faire figurer dans la communication finale. Mais on n'a pas le droit de l'écrire par habitude. On ne l'utilise que si les résultats de la **supervision** de la mission et du **programme qualité** la soutiennent. Mission sans supervision ? Pas de formule. Pas de programme qualité ? Pas de formule. L'évaluation externe est en retard de plusieurs années ? Pas de formule non plus.
 
 ::: question
 Et la fonction toute neuve, créée il y a un an, qui n'a pas encore eu d'évaluation externe ?
