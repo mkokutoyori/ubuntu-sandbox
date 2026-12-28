@@ -231,6 +231,8 @@ export interface IOContext {
   releaseShellDescriptor?(fd: number): void;
   holdBackgroundStdin?(pid: number, path: string): void;
   beginBackgroundSubshell?(label: string): number;
+  beginBackgroundPipeline?(): void;
+  endBackgroundPipeline?(): void;
   endBackgroundSubshell?(pid: number, outcome: { cwd: string; image: readonly string[] | null; output: readonly BackgroundChunk[]; exitCode: number; parked: boolean }): void;
   elapsedClock?(): number;
   awaitBackground?(pid: number): number | 'interrupted' | undefined;
@@ -1202,12 +1204,15 @@ export class BashInterpreter {
       return;
     }
     if (node.background && node.rest.length === 0 && isPlainPipeline(node.first)
-        && node.first.commands.length > 1 && node.first.commands.every((command) => command.type === 'SimpleCommand')) {
+        && node.first.commands.length > 1 && node.first.commands.every((command) => command.type === 'SimpleCommand')
+        && !this.runsInsideTheShell(node.first.commands[node.first.commands.length - 1] as SimpleCommand)) {
       this.backgroundLastStage = true;
       this.pipelineLabel = andOrString(node);
+      this.io?.beginBackgroundPipeline?.();
       try {
         yield* this.visitPipeline(node.first);
       } finally {
+        this.io?.endBackgroundPipeline?.();
         this.pipelineLabel = null;
         this.backgroundLastStage = false;
         this.pendingBackground = false;

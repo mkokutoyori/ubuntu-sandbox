@@ -152,6 +152,17 @@ export class TimerUnits {
     }
   }
 
+  bootedEarlier(): void {
+    const now = this.momentAt();
+    for (const timer of [...this.armed.values()]) {
+      for (const lately of [timer.nextMonotonic, now.monotonic]) {
+        if (timer.state !== 'waiting' || !elapsed(timer.nextMonotonic, now.monotonic)) break;
+        timer.last = { realtime: lately + this.host.bootUsec(), monotonic: lately };
+        this.enterWaiting(timer);
+      }
+    }
+  }
+
   disarm(unit: string): void {
     this.armed.get(unit)?.cancelWake();
     this.armed.delete(unit);

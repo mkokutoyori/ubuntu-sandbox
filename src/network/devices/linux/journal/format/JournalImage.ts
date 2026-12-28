@@ -96,7 +96,7 @@ export class JournalImage {
     this.ensure(this.tailLength);
   }
 
-  readEntries(): ReadonlyArray<{ readonly offset: number; readonly seqnum: number; readonly realtime: number; readonly monotonic: number; readonly bootId: Uint8Array; readonly xorHash: bigint; readonly fields: JournalField[] }> {
+  entryOffsets(): number[] {
     const limit = this.store.capacity;
     const total = this.u64(HEADER.nEntries);
     const offsets: number[] = [];
@@ -113,23 +113,28 @@ export class JournalImage {
         offsets.push(item);
       }
     }
-    const entries = [];
-    for (const offset of offsets) {
-      if (offset < this.format.headerSize || offset + ENTRY.items > limit) break;
-      const fields: JournalField[] = [];
-      const count = Math.max(0, Math.floor((this.u64(offset + 8) - ENTRY.items) / this.format.entryItemSize));
-      for (let index = 0; index < count && offset + ENTRY.items + (index + 1) * this.format.entryItemSize <= limit; index++) {
-        const data = this.entryItemAt(offset, index);
-        if (data < this.format.headerSize || data + this.format.dataPayload > limit) continue;
-        const field = this.sharedFieldAt(data);
-        if (field !== null) fields.push(field);
-      }
-      entries.push({
-        offset, seqnum: this.u64(offset + ENTRY.seqnum), realtime: this.u64(offset + ENTRY.realtime), monotonic: this.u64(offset + ENTRY.monotonic),
-        bootId: this.slice(offset + ENTRY.bootId, 16), xorHash: this.bigU64(offset + ENTRY.xorHash), fields,
-      });
-    }
-    return entries;
+    const unreadable = offsets.findIndex((offset) => offset < this.format.headerSize || offset + ENTRY.items > limit);
+    return unreadable < 0 ? offsets : offsets.slice(0, unreadable);
+  }
+
+  seqnumOf(entry: number): number {
+    return this.u64(entry + ENTRY.seqnum);
+  }
+
+  realtimeOf(entry: number): number {
+    return this.u64(entry + ENTRY.realtime);
+  }
+
+  monotonicOf(entry: number): number {
+    return this.u64(entry + ENTRY.monotonic);
+  }
+
+  bootIdOf(entry: number): Uint8Array {
+    return this.slice(entry + ENTRY.bootId, 16);
+  }
+
+  xorHashOf(entry: number): bigint {
+    return this.bigU64(entry + ENTRY.xorHash);
   }
 
   setSeqnumId(seqnumId: Uint8Array): void {
@@ -430,23 +435,25 @@ export class JournalImage {
     for (const payload of payloads) this.appendData(payload);
   }
 
-  entryFields(entryOffset: number): JournalField[] {
-    const count = (this.u64(entryOffset + 8) - ENTRY.items) / this.format.entryItemSize;
+  entryFields(entry: number): JournalField[] {
+    const limit = this.store.capacity;
+    const { entryItemSize, headerSize, dataPayload } = this.format;
+    const count = Math.max(0, Math.floor((this.u64(entry + 8) - ENTRY.items) / entryItemSize));
     const out: JournalField[] = [];
-    for (let index = 0; index < count; index++) {
-      const field = this.sharedFieldAt(this.entryItemAt(entryOffset, index));
+    for (let index = 0; index < count && entry + ENTRY.items + (index + 1) * entryItemSize <= limit; index++) {
+      const data = this.entryItemAt(entry, index);
+      if (data < headerSize || data + dataPayload > limit) continue;
+      const field = this.fields.get(data) ?? this.decodeField(data);
       if (field !== null) out.push(field);
     }
     return out;
   }
 
-  private sharedFieldAt(offset: number): JournalField | null {
-    const known = this.fields.get(offset);
-    if (known !== undefined) return known;
-    const payload = this.dataPayloadAt(offset);
+  private decodeField(data: number): JournalField | null {
+    const payload = this.dataPayloadAt(data);
     if (payload === null) return null;
     const field = journalFieldOf(payload);
-    this.fields.set(offset, field);
+    this.fields.set(data, field);
     return field;
   }
 

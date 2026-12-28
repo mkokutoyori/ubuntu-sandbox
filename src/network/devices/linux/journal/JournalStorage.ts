@@ -130,6 +130,7 @@ export class JournalStorage {
   }
 
   adopt(onDisk: readonly JournalOnDisk[]): void {
+    this.retired = [];
     const byUser = new Map<number, JournalFile[]>();
     for (const { path, bytes } of onDisk) {
       const name = JOURNAL_NAME.exec(baseName(path));
@@ -360,6 +361,11 @@ export class JournalStorage {
 
   fileInfos(): JournalFileInfo[] {
     return this.allFiles().map((file) => file.info({ rotateSuggested: file.rotateSuggested(0, 0) }));
+  }
+
+  lastRecord(): JournalRecord | undefined {
+    const last = this.allFiles().flatMap((file) => file.records.slice(-1));
+    return last.reduce<JournalRecord | undefined>((latest, record) => (latest === undefined || record.seqnum > latest.seqnum ? record : latest), undefined);
   }
 
   records(): readonly JournalRecord[] {

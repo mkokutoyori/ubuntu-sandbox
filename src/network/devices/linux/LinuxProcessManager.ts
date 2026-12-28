@@ -539,6 +539,16 @@ export class LinuxProcessManager {
     this.runningShellHook = receives;
   }
 
+  private departureHook: ((pid: number) => void) | null = null;
+
+  startedEarlier(byMs: number): void {
+    for (const process of this.processes.values()) process.startTime = new Date(process.startTime.getTime() - byMs);
+  }
+
+  attachDepartures(departed: (pid: number) => void): void {
+    this.departureHook = departed;
+  }
+
   attachSignalTrapHandler(fn: (pid: number, signal: Signal) => 'terminated' | 'handled' | 'no-trap'): void {
     this.trapHandlerHook = fn;
   }
@@ -906,6 +916,7 @@ export class LinuxProcessManager {
     this.uninterruptible.forget(pid);
     this.pendingWhileStopped.delete(pid);
     this.daemonTraps.delete(pid);
+    this.departureHook?.(pid);
     let reparented = 0;
     for (const child of this.processes.values()) {
       if (child.ppid === pid) {

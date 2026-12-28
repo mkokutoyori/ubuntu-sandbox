@@ -1518,6 +1518,11 @@ export class LinuxServiceManager {
     return this.conditionHost === null || conditionsHold(list, this.conditionHost(), (level, message) => { if (level === 'warning') this.journalUnitMessage(u.name, message, 'warning'); });
   }
 
+  startedEarlier(byMs: number): void {
+    for (const unit of this.units.values()) unit.startedEarlier(byMs * 1000);
+    this.timers.bootedEarlier();
+  }
+
   retestDeclinedUnits(): void {
     for (const u of this.units.values()) if (u.conditionCheck?.holds === false) this.testConditions(u, u.conditions.conditions);
   }

@@ -19,7 +19,7 @@ export interface AppArmorKernelHost {
 
 interface LoadedProfile {
   readonly profile: SecurityProfile;
-  readonly fingerprint: string;
+  readonly fingerprint: () => string;
 }
 
 type Decision = 'allowed' | 'denied';
@@ -95,7 +95,7 @@ export class AppArmorKernel {
     });
   }
 
-  load(profile: SecurityProfile, fingerprint: string, replaces: boolean, subject: SecurityLabel): number {
+  load(profile: SecurityProfile, fingerprint: () => string, replaces: boolean, subject: SecurityLabel): number {
     const family = profile.family();
     const present = this.profiles().findIndex((known) => known.profile.name === profile.name);
     if (present >= 0 && !replaces) {
@@ -104,7 +104,7 @@ export class AppArmorKernel {
     }
     const previous = present < 0 ? undefined : this.loaded[present];
     const known = new Set(previous?.profile.family().map(({ name }) => name) ?? []);
-    const same = previous?.fingerprint === fingerprint;
+    const same = previous !== undefined && (previous.profile === profile || previous.fingerprint() === fingerprint());
     for (const { name } of family) {
       this.status(known.has(name) ? 'profile_replace' : 'profile_load', subject, name, same ? 'same as current profile, skipping' : undefined);
     }

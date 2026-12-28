@@ -43,7 +43,7 @@ class SearchedPolicySource implements PolicySource {
 
 export interface CompiledPolicy {
   readonly document: PolicyDocument;
-  readonly profiles: readonly { readonly profile: SecurityProfile; readonly fingerprint: string }[];
+  readonly profiles: readonly { readonly profile: SecurityProfile; readonly fingerprint: () => string }[];
 }
 
 interface RememberedPolicy {
@@ -115,7 +115,7 @@ export function compiledPolicyOf(files: PolicyFilesystem, request: PolicyRequest
   const document = readPolicy(recording, request);
   const profiles = compilePolicy(document);
   const policy: CompiledPolicy = {
-    document, profiles: profiles.map((profile, at) => ({ profile, fingerprint: fingerprintOf(document.profiles[at], document) })),
+    document, profiles: profiles.map((profile, at) => ({ profile, fingerprint: () => fingerprintOf(document.profiles[at], document) })),
   };
   remembered.unshift({ key, text: request.text, answers: recording.answers, policy });
   remembered.length = Math.min(remembered.length, REMEMBERED_POLICIES);

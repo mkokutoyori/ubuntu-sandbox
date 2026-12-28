@@ -9,6 +9,10 @@
  *
  * Discriminated against the parent commit: 46 of 73 cases fall. The others have no job that writes late (a job redirected to a file, a status
  * read by `wait`, a foreground `2>`) and serve as witnesses.
+ *
+ * A pipeline in the background (measured on 6eeddfc29): only its last stage left the shell, so that `sleep 3 | cat &` held the shell for three seconds,
+ * `jobs` missed the pipeline one time in four, and `sleep 2 | false &` was no job at all. The cases with SECONDS and `false` fall there; `sleep 1 | cat & jobs`
+ * and `echo a | f &` fall by moments. The terminal is a login shell, whose messages begin with `-bash:`.
  */
 import { describe, it, expect, beforeAll } from 'vitest';
 import { LinuxServer } from '@/network/devices/LinuxServer';
@@ -87,6 +91,9 @@ describe('in a script and under -c', () => {
     ["jobs; sleep 1 & jobs; wait; jobs", "[1]+  Running                 sleep 1 &\nrc=0\n"],
     ["jobs; { sleep 1; echo x; } & jobs; wait", "[1]+  Running                 { sleep 1; echo x; } &\nx\nrc=0\n"],
     ["sleep 1 | cat & jobs; wait", "[1]+  Running                 sleep 1 | cat &\nrc=0\n"],
+    ["SECONDS=0; sleep 3 | cat & echo $SECONDS; wait; echo $SECONDS", "0\n3\nrc=0\n"],
+    ["sleep 2 | false & wait $!; echo $?", "1\nrc=0\n"],
+    ["f() { cat; echo f; }; echo a | f & wait; echo z", "a\nf\nz\nrc=0\n"],
     ["sleep 0.2 && echo hi & jobs; wait", "[1]+  Running                 sleep 0.2 && echo hi &\nhi\nrc=0\n"],
     ["echo '(sleep 1; echo hi) &' > f; bash f; echo a; sleep 2; echo z", "a\nhi\nz\nrc=0\n"],
     ["echo '(sleep 1; echo hi) &' > f; bash f > o; echo a; sleep 2; cat o; echo z", "a\nhi\nz\nrc=0\n"],
@@ -117,7 +124,7 @@ describe('at a terminal', () => {
     expect(await type('sleep 2')).toBe('hi\n[1]+  Done                    ( sleep 1; echo hi )');
     expect(await type('{ echo a; sleep 2; echo b; } & sleep 1; echo z; wait')).toBe('[1] PID\na\nz\nb\n[1]+  Done                    { echo a; sleep 2; echo b; }');
     expect(await type('sleep 3 & wait %1')).toBe('[1] PID\n[1]+  Done                    sleep 3');
-    expect(await type('nosuch &')).toBe('[1] PID\nbash: nosuch: command not found');
+    expect(await type('nosuch &')).toBe('[1] PID\n-bash: nosuch: command not found');
     expect(await type('sleep 1 | cat & jobs')).toBe('[2] PID\n[1]-  Exit 127                nosuch\n[2]+  Running                 sleep 1 | cat &');
   });
 
