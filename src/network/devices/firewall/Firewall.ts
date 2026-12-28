@@ -1562,10 +1562,8 @@ export class Firewall extends Equipment {
   }
 
   private signalFailedLinks(): void {
-    const { linkFailedSignal, heartbeatDevices, managementStatus, managementInterfaces } = this.haConfiguration;
-    if (!linkFailedSignal) return;
-    const spared = new Set([...heartbeatDevices.map(device => device.iface), ...(managementStatus ? managementInterfaces : [])]);
-    const flapped = [...this.portMap().values()].filter(port => !spared.has(port.getName()));
+    if (!this.haConfiguration.linkFailedSignal) return;
+    const flapped = [...this.portMap().values()].filter(port => !this.belongsToTheMember(port.getName()));
     for (const port of flapped) port.setDevicePowered(false);
     this.getScheduler().setTimeout(() => {
       if (this.isPoweredOn) for (const port of flapped) port.setDevicePowered(true);
@@ -1575,12 +1573,11 @@ export class Firewall extends Equipment {
   private announceTakeover(transition: HaTransition): void {
     if (transition.kind !== 'takeover' && transition.kind !== 'elected') return;
 
-    const { gratuitousArps, gratuitousArpIntervalSec, heartbeatDevices } = this.haConfiguration;
+    const { gratuitousArps, gratuitousArpIntervalSec } = this.haConfiguration;
     if (gratuitousArps === 0) return;
-    const heartbeat = new Set(heartbeatDevices.map(device => device.iface));
     const announce = (): void => {
       for (const { name, ip } of this.interfaces.all()) {
-        if (ip === undefined || heartbeat.has(name) || this.getPort(name)?.isOperationallyUp() !== true) continue;
+        if (ip === undefined || this.belongsToTheMember(name) || this.getPort(name)?.isOperationallyUp() !== true) continue;
         const packet = this.arp.buildGratuitous(name);
         if (packet !== undefined) this.emitArp(packet, name);
       }
@@ -1765,14 +1762,13 @@ export class Firewall extends Equipment {
   }
 
   private applyClusterVirtualMacs(c: HaConfiguration): void {
-    const heartbeat = new Set(c.heartbeatDevices.map((d) => d.iface));
     this.getPorts().forEach((port, index) => {
       const name = port.getName();
       this.rememberFactoryMac(name, port.getMAC());
       if (!this.permanentMacs.has(name)) this.permanentMacs.set(name, port.getMAC());
       const permanent = this.permanentMacs.get(name);
       if (!permanent) return;
-      port.setMAC(c.mode === 'standalone' || heartbeat.has(name)
+      port.setMAC(c.mode === 'standalone' || this.belongsToTheMember(name)
         ? permanent
         : clusterVirtualMac(c.groupId, index));
     });
@@ -3922,10 +3918,11 @@ export class Firewall extends Equipment {
   }
 
   private subordinateIsSilentOn(portName: string): boolean {
-    const ha = this.haService.agent;
-    const config = ha.getConfiguration();
-    if (config.mode !== 'a-p' || ha.role() !== 'slave') return false;
-    return !config.heartbeatDevices.some((device) => device.iface === portName);
+    return !this.forwardsTransit() && !this.belongsToTheMember(portName);
+  }
+
+  private belongsToTheMember(iface: string): boolean {
+    return this.haConfiguration.heartbeatDevices.some((device) => device.iface === iface) || this.isHaManagementInterface(iface);
   }
 
   private bridgeSoftSwitch(
@@ -4266,7 +4263,7 @@ export class Firewall extends Equipment {
   private handleArpFrame(portName: string, packet: ARPPacket): void {
     if (!packet || packet.type !== 'arp') return;
     if (packet.operation === 'reply') { this.arp.handleReply(packet, portName); return; }
-    if (!this.forwardsTransit()) return;
+    if (this.subordinateIsSilentOn(portName)) return;
     const answer = this.arp.handleRequest(packet, portName);
     if (answer) this.emitArp(answer, portName);
   }
