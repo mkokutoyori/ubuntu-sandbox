@@ -1,0 +1,6 @@
+# A6 (Norme 8.4)
+Une petite fonction d'audit interne n'a pas les moyens d'une évaluation externe complète. Quelle solution respecte les Normes ?
++ Une auto-évaluation, dont les résultats sont validés par un évaluateur externe qualifié. | Les Normes acceptent cette formule en remplacement de l'évaluation complète, avec les mêmes exigences d'indépendance et de qualification.
+- Une auto-évaluation annuelle approuvée par le comité d'audit pendant cinq années de suite. | Le Conseil surveille, mais il n'est pas un évaluateur externe indépendant ; il manque la validation.
+- Une évaluation par l'audit interne de la société mère, qui connaît les Normes. | La société mère appartient au même groupe : elle n'est pas externe.
+- Une évaluation croisée avec une fonction voisine, chacune évaluant l'autre gratuitement. | Deux fonctions qui s'évaluent réciproquement ne sont pas considérées comme indépendantes.

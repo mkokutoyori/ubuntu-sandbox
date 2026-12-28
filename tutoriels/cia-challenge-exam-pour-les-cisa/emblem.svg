@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 200" role="img" aria-label="Une boussole posée sur une liste de contrôle">
+  <circle cx="100" cy="100" r="92" fill="none" stroke="#1f4e79" stroke-width="8"/>
+  <circle cx="100" cy="100" r="80" fill="none" stroke="#1f4e79" stroke-width="2" stroke-dasharray="6 6"/>
+  <g>
+    <rect x="62" y="48" width="76" height="104" rx="6" fill="#ffffff" stroke="#1f4e79" stroke-width="4"/>
+    <rect x="84" y="40" width="32" height="14" rx="4" fill="#c0504d"/>
+    <g stroke="#1f4e79" stroke-width="4" stroke-linecap="round">
+      <path d="M92 74 H126 M92 92 H126"/>
+    </g>
+    <g fill="none" stroke="#3f7d20" stroke-width="4.5" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M72 74 l4 4 l8 -9 M72 92 l4 4 l8 -9"/>
+    </g>
+  </g>
+  <g transform="translate(118 126)">
+    <circle r="28" fill="#ffffff" stroke="#c0504d" stroke-width="5"/>
+    <path d="M0 -20 L6 0 L0 20 L-6 0 Z" fill="#1f4e79" transform="rotate(35)"/>
+    <path d="M0 -20 L6 0 L-6 0 Z" fill="#c0504d" transform="rotate(35)"/>
+    <circle r="2.6" fill="#ffffff"/>
+  </g>
+</svg>

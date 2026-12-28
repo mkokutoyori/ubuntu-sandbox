@@ -1,0 +1,6 @@
+# A3 (Norme 7.1)
+Une organisation lance sa première démarche de gestion des risques. Le directeur général demande à l'audit interne d'y participer. Quelle demande le responsable de l'audit interne doit-il refuser, quelles que soient les mesures de protection ?
++ Choisir la réponse à apporter à chacun des risques majeurs. | C'est une décision de gestion. Aucune mesure de protection ne permet à l'audit interne de décider à la place de la direction.
+- Animer les ateliers au cours desquels les directeurs identifient leurs risques. | Une activité de conseil légitime : les directeurs restent les auteurs de l'évaluation.
+- Former les managers au vocabulaire et aux méthodes de la gestion des risques. | Former est un service de conseil classique.
+- Rassembler dans un rapport unique les évaluations établies par chaque direction. | Possible avec des mesures de protection, car l'audit interne ne modifie ni n'approuve les évaluations.

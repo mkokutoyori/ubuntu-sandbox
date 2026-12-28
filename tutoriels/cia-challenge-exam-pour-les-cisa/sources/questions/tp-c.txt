@@ -1,0 +1,209 @@
+# C1 (Norme 13.3)
+Lequel de ces énoncés constitue le meilleur objectif de mission ?
++ Déterminer si les prêts sont accordés dans le respect des limites approuvées. | Il est vérifiable, lié à un risque et associé à un critère.
+- Passer en revue le service des prêts dans son ensemble et rencontrer ses principaux responsables. | C'est une activité, sans but vérifiable.
+- Obtenir une réduction de dix pour cent des pertes sur les prêts accordés cette année. | C'est un objectif de gestion, qui appartient à la direction.
+- Vérifier que le directeur des prêts exerce correctement les fonctions de son poste. | L'audit porte sur des processus, pas sur une personne.
+
+# C1 (Norme 13.3)
+Qui doit approuver une modification importante du périmètre pendant une mission ?
++ Le responsable de l'audit interne. | La Norme 13.3 lui confie l'approbation des objectifs, du périmètre et de leurs changements.
+- Le directeur de l'activité auditée. | Il en est informé rapidement, mais il ne l'approuve pas.
+- Le chef de mission, puis le Conseil. | Le Conseil n'approuve pas le périmètre de chaque mission.
+- L'auditeur qui a découvert le besoin. | Il le propose à son superviseur.
+
+# C1 (Norme 13.3)
+La direction refuse à l'équipe l'accès aux courriels d'un projet, pour une raison juridique sérieuse. Aucune solution n'est trouvée. Que doit contenir la documentation de la mission ?
++ La limitation, ses raisons et son effet sur le travail. | Une limitation de périmètre se discute, s'escalade si elle n'est pas résolue, et se documente.
+- La mention que les courriels n'étaient pas nécessaires à la mission. | Ce serait maquiller la limitation.
+- Le nom du juriste qui s'est opposé à l'accès aux courriels du projet. | Le nom importe moins que la limitation et ses conséquences.
+- Une copie des courriels obtenue auprès du service informatique, sans en avertir la direction. | Ce serait contourner un refus au lieu de le traiter.
+
+# C1 (Norme 13.3)
+La limite de perte acceptée sur les fraudes par carte est de 0,05 % du volume, avec un maximum de 0,07 % au cours d'un même mois. Que représente ce maximum ?
++ Une tolérance au risque. | C'est la variation acceptable autour d'un objectif de performance.
+- Une appétence pour le risque. | L'appétence exprime, plus largement, le niveau et la nature des risques que l'on accepte de prendre.
+- Un risque résiduel. | Le risque résiduel est ce qui reste après les actions de la direction ; ici, on fixe une limite.
+- Un risque inhérent. | Le risque inhérent existe avant toute action de la direction.
+
+# C1 (Exigences Thématiques)
+Dans quel cas l'application d'une Exigence Thématique est-elle seulement recommandée ?
++ Une mission de conseil portant sur le sujet qu'elle traite. | Obligatoire pour l'assurance, elle est recommandée pour le conseil.
+- Une mission d'assurance demandée en dehors du plan. | Une demande hors plan fait partie des cas d'application obligatoire.
+- Une mission d'assurance où le sujet apparaît en cours de travail. | Le sujet rencontré pendant la mission déclenche aussi l'obligation.
+- Une mission d'assurance réalisée par un prestataire externe. | Les Normes s'appliquent quel que soit celui qui réalise le travail.
+
+# C2 (Norme 13.4)
+La direction mesure la satisfaction des clients avec un indicateur clair, suivi et approuvé par le Conseil. Comment l'auditeur doit-il le considérer pour sa mission ?
++ Comme le critère à utiliser, puisqu'il est adéquat. | Des critères adéquats établis par la direction ou le Conseil doivent être utilisés.
+- Comme une information sans valeur, car elle vient de l'audité. | L'origine n'est pas un défaut si le critère est adéquat.
+- Comme un critère à remplacer par une norme du secteur, jugée plus objective. | On ne remplace pas un critère adéquat par préférence personnelle.
+- Comme un constat, car la direction ne devrait pas choisir ses propres critères. | C'est au contraire son rôle.
+
+# C2 (Norme 13.4)
+Lequel de ces critères permettra la comparaison la plus fiable ?
++ « Les réclamations reçoivent une réponse écrite sous dix jours ouvrés. » | Il est spécifique et mesurable : deux auditeurs arriveront au même jugement.
+- « Les réclamations sont traitées avec tout le soin et toute la diligence nécessaires. » | Chacun mettra ce qu'il veut derrière ces mots.
+- « Les réclamations font l'objet d'une attention particulière de la part de l'encadrement. » | Rien n'est mesurable.
+- « Les réclamations sont traitées aussi vite que chez les meilleurs concurrents. » | Il faudrait connaître les chiffres des concurrents, et savoir lesquels.
+
+# C3
+Une entreprise a un actif à court terme de 480 000, des dettes à court terme de 320 000 et des dettes à long terme de 200 000. Quel est son fonds de roulement ?
++ 160 000 | 480 000 − 320 000. Les dettes à long terme n'entrent pas dans ce calcul.
+- −40 000 | Ce calcul retire aussi les dettes à long terme.
+- 280 000 | Ce calcul retire les dettes à long terme au lieu des dettes à court terme.
+- 800 000 | Ce calcul additionne au lieu de soustraire.
+
+# C3
+Une entreprise affiche un bénéfice en hausse et ne parvient plus à payer ses fournisseurs. Quelle explication est la plus plausible ?
++ Ses clients règlent de plus en plus tard. | Les ventes sont enregistrées dès leur réalisation ; l'argent, lui, n'est pas encore entré.
+- Elle a oublié d'enregistrer des ventes. | Le bénéfice serait plus faible, pas plus élevé.
+- Elle amortit trop vite ses équipements. | L'amortissement réduit le bénéfice sans sortie d'argent.
+- Elle a émis de nouvelles actions. | L'émission apporterait de la trésorerie.
+
+# C3
+Les prix d'achat augmentent régulièrement. Quelle méthode d'évaluation des stocks donnera le bénéfice le plus élevé ?
++ Premier entré, premier sorti. | Les unités vendues sont évaluées aux prix les plus anciens, donc les plus bas.
+- Dernier entré, premier sorti. | Les unités vendues sont évaluées aux prix récents, plus élevés : le bénéfice est plus faible.
+- Le coût moyen pondéré. | Il donne un résultat intermédiaire.
+- Le bénéfice est identique avec les trois. | La méthode change le coût des ventes, donc le bénéfice.
+
+# C3
+Un produit se vend 25, son coût variable est de 15 et les coûts fixes s'élèvent à 60 000. Combien d'unités faut-il vendre pour atteindre le seuil de rentabilité ?
++ 6 000 | 60 000 ÷ (25 − 15) = 6 000.
+- 2 400 | Ce calcul divise par le prix de vente entier.
+- 4 000 | Ce calcul divise par le coût variable.
+- 1 500 | Ce calcul divise par la somme du prix et du coût.
+
+# C3
+Dans un processus d'achat, à quoi sert le rapprochement entre la commande, le bon de réception et la facture ?
++ À ne payer que ce qui a été commandé et reçu. | C'est le but du rapprochement à trois.
+- À choisir le fournisseur qui propose le meilleur prix. | La mise en concurrence s'en charge, bien avant.
+- À vérifier que la demande d'achat était nécessaire. | L'approbation de la demande y répond.
+- À protéger les marchandises après leur livraison. | C'est le rôle des contrôles physiques.
+
+# C3
+Dans une entreprise, le magasinier garde le stock et met aussi à jour le fichier des quantités. Quel contrôle compense le mieux cette situation ?
++ Un inventaire réalisé par une personne indépendante du magasin. | Il compare le réel au fichier, sans dépendre de celui qui garde et enregistre.
+- Un mot de passe plus long pour accéder au fichier des quantités en stock. | Le magasinier y garderait un accès légitime.
+- Une formation du magasinier aux règles de tenue des stocks de l'entreprise. | La formation ne remplace pas la séparation des tâches.
+- Une approbation des commandes d'achat par le directeur financier de l'entreprise. | Elle porte sur une autre étape du processus.
+
+# C3
+Les contrôles généraux informatiques d'une organisation sont jugés très faibles. Quelle est la conséquence pour une mission sur la facturation ?
++ L'auditeur peut moins s'appuyer sur les contrôles automatisés de l'application. | Si n'importe qui peut modifier un programme ou des droits, rien ne garantit que le contrôle automatisé a fonctionné toute la période.
+- L'auditeur doit annuler la mission jusqu'à la correction des faiblesses informatiques. | Il adapte ses tests ; il n'abandonne pas.
+- L'auditeur peut ignorer cette information, qui relève de l'audit informatique. | Elle influence directement la fiabilité des contrôles de la facturation.
+- L'auditeur doit augmenter le nombre de contrôles manuels dans l'application. | La mise en place de contrôles relève de la direction.
+
+# C3
+Quelle étape doit précéder toutes les autres dans une démarche de continuité d'activité ?
++ L'analyse d'impact sur l'activité. | Elle détermine les activités critiques et les délais acceptables, dont tout le reste dépend.
+- Le choix d'un site de secours. | On ne peut pas le dimensionner sans connaître les besoins.
+- La rédaction du plan de reprise. | Le plan répond à des priorités que l'analyse doit d'abord établir.
+- Le test de restauration des sauvegardes. | Il vérifie une solution déjà en place.
+
+# C3
+Un acheteur commande dix fois du matériel à 4 950 au même fournisseur en deux semaines. Toute commande de 5 000 ou plus doit être approuvée par un directeur. Que faut-il d'abord soupçonner ?
++ Un fractionnement destiné à éviter l'approbation. | Des montants répétés juste sous un seuil sont un signal d'alerte classique.
+- Une erreur du système dans le calcul des montants. | Une erreur ne produirait pas des montants aussi bien placés.
+- Un report de paiements entre plusieurs fournisseurs. | Ce stratagème concerne l'encaissement des règlements de clients.
+- Une remise pour quantité accordée par le fournisseur. | Une remise pousserait à grouper les commandes, pas à les diviser.
+
+# C3
+Un auditeur découvre un indice sérieux de fraude commise par un chef de service. Que doit-il faire en premier ?
++ En informer le responsable de l'audit interne, sans alerter l'intéressé. | On préserve les éléments et on laisse la procédure prévue suivre son cours.
+- Demander des explications au chef de service, pour respecter son droit de réponse. | Ce droit s'exercera dans l'enquête ; le prévenir maintenant met les preuves en danger.
+- Poursuivre seul les tests jusqu'à obtenir une preuve complète et incontestable. | Il retarde l'alerte et risque de compromettre l'enquête.
+- Prévenir la police, puisque la fraude est une infraction pénale dans la plupart des pays. | Cette décision revient à l'organisation, avec son service juridique.
+
+# C3
+Quel élément du triangle de la fraude une organisation peut-elle le plus directement réduire par ses contrôles internes ?
++ L'occasion. | Séparer les tâches, vérifier, limiter les accès : les contrôles réduisent les possibilités d'agir.
+- La pression. | Elle vient souvent de la vie personnelle ou d'objectifs trop ambitieux.
+- La rationalisation. | Elle dépend surtout de la culture et de la personne.
+- La capacité. | Ce n'est pas un des trois côtés du triangle.
+
+# C3
+Quelle catégorie de fraude est la plus rare, mais en général la plus coûteuse ?
++ La falsification des états financiers. | Commise à un niveau élevé, elle porte sur des montants considérables.
+- Le vol de fournitures de bureau. | Fréquent, et de faible valeur.
+- Les fausses notes de frais. | Une forme de détournement d'actifs, fréquente et souvent limitée.
+- Le vol d'encaissements au guichet. | Un détournement d'actifs également.
+
+# C4 (Norme 13.1)
+Un nouveau système est en cours de déploiement et ses priorités changent toutes les trois semaines. Le Conseil souhaite des retours fréquents. Quelle approche d'audit est la plus adaptée ?
++ L'approche agile. | Des cycles courts, des priorités revues et des résultats communiqués au fil de l'eau conviennent à un sujet mouvant.
+- L'approche traditionnelle. | Un plan fixé au départ serait vite dépassé, et les résultats arriveraient à la fin.
+- L'audit à distance. | Il répond à une question de lieu, pas de rythme.
+- L'auto-évaluation par la direction. | Elle n'est pas une approche d'audit indépendante.
+
+# C4
+Une mission comprend quatre tâches : A (4 jours), puis B (6 jours) et C (3 jours) en parallèle après A, puis D (2 jours) après B et C. Quelle est la durée minimale de la mission ?
++ 12 jours | Le chemin critique est A-B-D : 4 + 6 + 2.
+- 15 jours | C'est la somme de toutes les tâches, comme si aucune n'était menée en parallèle.
+- 9 jours | C'est le chemin A-C-D, qui n'est pas le plus long.
+- 10 jours | Ce calcul oublie la tâche D.
+
+# C5 (Norme 13.2)
+Une activité a été auditée il y a deux ans, avec une évaluation complète de ses risques. Que demande la Norme pour la nouvelle mission ?
++ Revoir et mettre à jour l'évaluation précédente. | Quand les risques pertinents ont déjà été identifiés, une revue et une mise à jour suffisent.
+- Reprendre l'évaluation précédente sans la modifier. | L'activité a pu changer en deux ans.
+- Refaire l'intégralité de l'évaluation, sans lire l'ancienne. | Ce serait se priver d'une information utile.
+- Se passer d'évaluation, puisque les risques sont déjà connus. | Elle reste nécessaire pour décider des objectifs et du périmètre.
+
+# C5 (Norme 13.2)
+Une entreprise vient de fusionner deux services, de changer de logiciel et de perdre son directeur financier. Comment l'auditeur doit-il en tenir compte ?
++ Relever le niveau de risque de l'activité. | Personnes, processus et systèmes ont changé en même temps : les contrôles habituels peuvent ne plus fonctionner.
+- Repousser la mission jusqu'à la stabilisation complète. | Le risque est présent maintenant.
+- Conserver le même niveau, les contrôles écrits n'ayant pas changé. | Un contrôle écrit ne vaut que par ceux qui l'appliquent et le système qui le porte.
+- Abaisser le niveau, car une fusion simplifie l'organisation. | Elle crée d'abord de l'incertitude.
+
+# C5 (Norme 13.2)
+Quel est le principal risque de contrôle dans une organisation très décentralisée ?
++ Des pratiques différentes d'une entité à l'autre. | L'autonomie locale favorise l'adaptation, mais aussi l'application inégale des contrôles.
+- Des décisions prises trop loin du terrain. | C'est le défaut d'une organisation centralisée.
+- Une information déformée par de nombreux niveaux hiérarchiques. | C'est le défaut d'une organisation très hiérarchisée.
+- L'impossibilité d'appliquer une politique commune. | C'est plus difficile, pas impossible.
+
+# C5
+Dans une filiale, les collaborateurs qui signalent un problème sont régulièrement écartés des promotions. Quel est l'effet le plus important pour l'auditeur ?
++ Un environnement de contrôle affaibli, qui réduit la confiance dans les autres contrôles. | Si les mauvaises nouvelles sont punies, elles ne remontent plus, et tous les contrôles en souffrent.
+- Une question de ressources humaines, sans lien avec les objectifs d'une mission d'audit interne. | La culture influence directement le contrôle interne.
+- Une preuve suffisante qu'une fraude est commise par la direction de cette filiale. | C'est un signal d'alerte, pas une preuve.
+- Une raison de supprimer les entretiens individuels du programme de travail de la mission. | Au contraire, il faudra les préparer avec plus de soin.
+
+# C5 (Norme 13.2)
+Comment évaluer un risque émergent pour lequel il n'existe aucune donnée passée ?
++ Construire des scénarios avec des personnes compétentes. | Sans historique, on s'appuie sur des scénarios, des avis d'experts et une veille.
+- Lui attribuer une probabilité nulle jusqu'au premier incident. | L'absence de données n'est pas l'absence de risque.
+- Attendre que la direction des risques l'inscrive à son registre. | L'audit interne a aussi son propre jugement.
+- Lui donner automatiquement la note la plus élevée de l'échelle. | Une note sans analyse n'aide pas à choisir.
+
+# C6 (Norme 13.6)
+Quand le programme de travail doit-il être approuvé par le responsable de l'audit interne ?
++ Avant sa mise en œuvre, puis rapidement à chaque modification. | C'est l'exigence de la Norme 13.6.
+- Après les premiers tests, lorsque sa faisabilité est démontrée. | L'approbation doit précéder l'exécution.
+- À la fin de la mission, en même temps que la communication finale. | Il serait trop tard pour corriger une lacune.
+- Seulement si la mission porte sur une activité à haut risque. | L'exigence vaut pour toutes les missions.
+
+# C6
+Un contrôle est appliqué chaque jour par la bonne personne, mais il ne peut pas empêcher l'erreur qu'il vise. Quel est le problème ?
++ Sa conception. | Même parfaitement appliqué, il ne réduit pas le risque.
+- Son efficacité opérationnelle. | Il fonctionne comme prévu ; c'est la prévision qui est mauvaise.
+- Son efficience. | L'efficience porte sur le coût, pas sur la capacité à réduire le risque.
+- Sa fréquence. | L'appliquer plus souvent ne changerait rien.
+
+# C6
+Quelle procédure donne l'assurance la plus forte qu'un rapprochement bancaire est correctement effectué ?
++ Refaire le rapprochement à partir des documents d'origine. | La réexécution montre directement si le contrôle donne le bon résultat.
+- Demander à la comptable de décrire la façon dont elle procède chaque mois. | Un entretien dit ce que la personne pense faire.
+- Vérifier que le rapprochement porte la signature du chef comptable. | Une signature ne prouve pas l'attention de celui qui l'a apposée.
+- Observer la comptable pendant qu'elle réalise le rapprochement du mois. | On travaille souvent mieux quand on est regardé.
+
+# C7 (Norme 13.5)
+En préparant une mission complexe, une auditrice comprend que le temps prévu ne permettra pas d'atteindre les objectifs. Que doit-elle faire ?
++ En discuter avec le responsable de l'audit interne pour obtenir une solution. | La Norme 13.5 le demande lorsque les ressources sont inappropriées ou insuffisantes.
+- Réduire discrètement la taille des échantillons pour respecter le délai prévu. | Les conclusions perdraient leur appui, sans que personne le sache.
+- Demander à la direction auditée de réaliser elle-même une partie des tests. | L'assurance ne serait plus indépendante.
+- Terminer dans le délai et signaler ensuite le manque de temps dans son évaluation annuelle. | Le problème doit être traité avant, pas commenté après.

@@ -1,0 +1,6 @@
+# C1 (Exigence Thématique Cybersécurité)
+Pendant une mission d'assurance sur la paie, l'évaluation des risques révèle une exposition importante à la cybersécurité. Que doit faire l'équipe au sujet de l'Exigence Thématique correspondante ?
++ Évaluer l'applicabilité de chaque exigence et justifier celles qu'elle écarte. | L'Exigence s'applique aussi quand le sujet est rencontré pendant une mission portant sur autre chose.
+- L'ignorer, puisque la cybersécurité n'était pas l'objet de la mission inscrite au plan. | Le sujet identifié en cours de mission fait partie des cas d'application.
+- Appliquer toutes les exigences sans exception, même celles qui sont sans rapport avec la paie. | Les exigences non pertinentes peuvent être écartées, avec une justification conservée.
+- Remettre la question à une mission de conseil, où l'Exigence deviendra obligatoire. | C'est l'inverse : elle est obligatoire pour l'assurance et recommandée pour le conseil.

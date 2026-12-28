@@ -1,0 +1,6 @@
+# B2 (Norme 10.2)
+Une fonction d'audit interne compte assez d'heures pour réaliser son plan, mais aucun auditeur ne sait évaluer les contrats dérivés qui y figurent. Comment qualifier ses ressources humaines ?
++ Suffisantes, mais pas appropriées. | Suffisantes concerne la quantité ; appropriées, le mélange de connaissances et de compétences.
+- Appropriées, mais pas suffisantes. | C'est l'inverse : les heures sont là, la compétence manque.
+- Ni appropriées ni suffisantes, car une compétence manque. | Le nombre d'heures, lui, couvre bien le plan.
+- Appropriées et suffisantes, si les auditeurs sont motivés. | La motivation ne remplace pas la compétence.

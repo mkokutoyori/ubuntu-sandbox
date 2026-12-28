@@ -1,0 +1,6 @@
+# C3
+Un même employé crée les fournisseurs dans le système et approuve le paiement de leurs factures. Quel risque cette organisation fait-elle surtout courir ?
++ Des paiements à un fournisseur fictif. | Il peut créer un faux fournisseur, puis se payer lui-même : deux tâches incompatibles sont réunies.
+- Des livraisons incomplètes non signalées. | Ce risque concerne la réception, qu'il n'assure pas.
+- Des achats inutiles pour l'organisation. | Ce risque relève de la demande et de son approbation.
+- Des remises commerciales insuffisantes. | Il relève de la négociation et de la mise en concurrence.

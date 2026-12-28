@@ -1,0 +1,6 @@
+# E1 (Norme 11.2)
+« Le chef du dépôt, manifestement dépassé, a laissé la situation se dégrader par pure indifférence. » Quelle qualité manque avant tout à cette phrase d'un rapport ?
++ L'objectivité. | Elle juge une personne et ses intentions, au lieu de décrire des faits de façon impartiale.
+- La clarté. | On comprend très bien ce qu'elle veut dire, malheureusement.
+- La concision. | Elle est courte.
+- L'opportunité. | Rien ne permet de juger du moment de l'envoi.

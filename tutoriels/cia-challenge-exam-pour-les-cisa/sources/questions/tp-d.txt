@@ -1,0 +1,265 @@
+# D1
+Un auditeur prépare un entretien avec un employé qui traite les réclamations. Par quel type de question doit-il commencer ?
++ Une question ouverte sur sa façon de travailler. | Elle laisse la personne décrire la réalité, avec les détails et les exceptions que l'auditeur ignore.
+- Une question fermée sur le respect de la procédure. | La réponse sera « oui », et l'entretien n'apprendra rien.
+- Une question qui suggère la bonne pratique attendue. | Elle oriente la réponse.
+- Une question sur les erreurs commises par ses collègues. | Elle met la personne sur la défensive dès la première minute.
+
+# D1
+Une fonction d'audit doit connaître rapidement l'état des contrôles dans 150 magasins. Quel moyen est le plus adapté pour commencer ?
++ Un questionnaire de contrôle interne, complété par des tests ciblés. | Il couvre vite un grand nombre de sites ; les tests vérifient ensuite les réponses.
+- Un entretien individuel avec chaque responsable de magasin, conduit sur place. | Beaucoup trop long pour une première vue.
+- Une observation de deux jours dans chacun des 150 magasins de l'enseigne. | Même remarque, avec un coût considérable.
+- Une lecture de la politique du siège, applicable à l'ensemble des magasins. | Elle dit ce qui devrait se faire, pas ce qui se fait.
+
+# D1
+Quel est le but principal d'un test de cheminement ?
++ Comprendre le processus et vérifier la conception des contrôles. | On suit une opération de bout en bout, pour confirmer ce que l'on a compris.
+- Mesurer le taux d'erreur du processus pendant toute l'année. | Il faudrait un échantillon représentatif.
+- Estimer le montant total des erreurs dans la population. | C'est le but d'un échantillonnage par variables.
+- Évaluer la performance individuelle des employés concernés. | L'audit porte sur le processus.
+
+# D1
+Quel est le principal avantage d'une auto-évaluation des contrôles conduite par les équipes ?
++ Elle responsabilise les équipes face à leurs propres risques. | Ceux qui font le travail identifient les risques et s'approprient les solutions.
+- Elle dispense l'audit interne de tester ces contrôles. | Ses résultats restent à vérifier.
+- Elle garantit une évaluation objective des contrôles. | Les équipes jugent leur propre travail.
+- Elle transfère la responsabilité des risques à l'audit interne. | C'est l'inverse : elle la renforce chez les opérationnels.
+
+# D2 (Norme 14.1)
+Un auditeur veut savoir si les achats sont autorisés. Il vérifie que les montants des factures sont exacts. Quel est le défaut de cette preuve ?
++ Elle n'est pas pertinente. | L'exactitude d'un montant ne dit rien de l'autorisation de l'achat.
+- Elle n'est pas fiable. | Les factures peuvent être parfaitement authentiques.
+- Elle n'est pas suffisante. | En ajouter davantage ne répondrait toujours pas à la question.
+- Elle n'est pas confidentielle. | Ce n'est pas une qualité de la preuve.
+
+# D2 (Norme 14.1)
+Laquelle de ces situations augmente le plus la fiabilité d'un rapport produit par un système ?
++ Le système est soumis à des contrôles internes efficaces. | Les Normes citent ce facteur : la qualité du système rejaillit sur celle de l'information.
+- Le rapport est présenté sous forme de graphiques clairs. | La présentation ne change pas la fiabilité.
+- Le rapport a été préparé spécialement pour l'audit. | C'est au contraire une raison d'être prudent.
+- Le système est utilisé depuis de nombreuses années. | L'ancienneté ne prouve pas la qualité des contrôles.
+
+# D2 (Norme 14.1)
+Comment définir une information suffisante ?
++ Elle permettrait à une personne compétente d'aboutir à la même conclusion. | C'est le test donné par les Normes.
+- Elle couvre au moins dix pour cent de la population. | Aucun pourcentage n'est fixé.
+- Elle a été confirmée par la direction de l'activité. | La direction confirme des faits ; elle ne juge pas la suffisance.
+- Elle est disponible sous forme numérique et archivée. | C'est une question de format.
+
+# D2 (Norme 14.1)
+Un auditeur ne trouve aucune trace des approbations exigées par la politique, malgré plusieurs recherches. Que doit-il envisager ?
++ De considérer cette absence comme un constat potentiel. | Si une preuve pertinente ne peut être obtenue, il faut déterminer si c'est en soi un constat.
+- De supposer que les approbations ont été données oralement. | Une supposition n'est pas une preuve.
+- De retirer ce point du programme, faute d'éléments à tester. | Il ferait disparaître le problème le plus intéressant.
+- De demander à la direction de créer les documents manquants. | Des documents antidatés seraient une faute grave.
+
+# D2
+Classez ces preuves de l'existence d'un stock. Laquelle est la plus fiable ?
++ Le comptage réalisé par l'auditeur dans l'entrepôt. | Obtenue directement par l'auditeur, elle est la plus solide pour l'existence.
+- La fiche de stock imprimée par le magasinier. | Un document interne, produit par celui qui garde les biens.
+- Une attestation signée par le directeur de l'entrepôt. | Une déclaration, même écrite, reste une déclaration.
+- Les factures d'achat des douze derniers mois. | Elles prouvent des achats, pas la présence actuelle des biens.
+
+# D3
+Quel outil capture des opérations choisies au moment même où elles passent dans l'application auditée ?
++ Un module d'audit intégré. | Il est placé dans l'application et sélectionne les opérations selon des critères fixés.
+- Un tableau de bord. | Il présente des indicateurs, sans capturer d'opérations.
+- Un robot logiciel. | Il reproduit des actions à travers l'interface des applications.
+- Un tableur partagé. | Il traite des données déjà extraites.
+
+# D3
+Un auditeur utilise une intelligence artificielle pour résumer 300 contrats et repérer les clauses à risque. Quelle précaution est la plus importante ?
++ Vérifier un échantillon des résultats par rapport aux contrats d'origine. | L'outil peut produire des erreurs plausibles ; l'auditeur reste responsable de ses conclusions.
+- Conserver les 300 résumés, en remplacement des contrats, dans le dossier de travail. | Un résumé non vérifié n'est pas une preuve.
+- Demander au fournisseur de l'outil un certificat d'exactitude pour chaque résumé. | Il ne remplace pas la vérification de l'auditeur.
+- Utiliser deux outils différents et retenir uniquement les résultats qui coïncident. | Deux outils peuvent commettre la même erreur ou la même omission.
+
+# D4
+Dans une matrice RACI, une étape de contrôle comporte deux personnes désignées par la lettre A. Quel est le risque ?
++ Personne ne se sent réellement responsable du résultat. | Une seule personne doit répondre de chaque étape ; à deux, chacun compte sur l'autre.
+- L'étape sera réalisée deux fois par deux personnes différentes. | La lettre A ne désigne pas celui qui réalise.
+- Trop de personnes seront informées du résultat de l'étape. | C'est la lettre I qui désigne les personnes informées.
+- Les personnes consultées donneront des avis contradictoires. | C'est la lettre C qui désigne les personnes consultées.
+
+# D4
+Un auditeur veut voir clairement à quels moments un dossier passe d'un service à l'autre. Quelle représentation convient le mieux ?
++ Un logigramme en couloirs. | Chaque couloir correspond à un acteur : les passages de l'un à l'autre sautent aux yeux.
+- Un organigramme. | Il montre la hiérarchie, pas le déroulement du travail.
+- Un diagramme de Gantt. | Il montre un calendrier de tâches.
+- Une matrice de probabilité et d'impact. | Elle classe des risques.
+
+# D4
+Laquelle de ces sources contient des données non structurées ?
++ Les enregistrements des appels au service client. | Un son n'a ni lignes ni colonnes : il faut le transformer avant de l'analyser.
+- La table des ventes du progiciel de gestion. | Des lignes et des colonnes : données structurées.
+- Le journal des connexions au réseau. | Des champs définis, donc structurés.
+- Le fichier des soldes de comptes clients. | Structuré également.
+
+# D4
+Dans quel ordre se déroule une analyse de données ?
++ Objectif, obtention, normalisation, analyse, communication. | C'est l'ordre du syllabus : la question vient avant les données.
+- Obtention, objectif, analyse, normalisation, communication. | Sans objectif, on ne sait pas quelles données obtenir.
+- Objectif, obtention, analyse, normalisation, communication. | Des données non normalisées faussent l'analyse.
+- Obtention, normalisation, analyse, objectif, communication. | L'objectif arriverait trop tard.
+
+# D4
+Une analyse montre que les agences sans adjoint ont trois fois plus d'erreurs de caisse. L'auditeur cherche à comprendre d'où vient cette différence. Quelle sorte d'analyse réalise-t-il ?
++ Diagnostique. | Il cherche la raison d'un fait déjà observé.
+- Prédictive. | Elle estimerait les erreurs à venir.
+- Prescriptive. | Elle recommanderait la meilleure action.
+- Descriptive. | Elle s'arrêterait à la constatation de la différence.
+
+# D4
+Une banque veut repérer des virements inhabituels sans savoir à l'avance à quoi ils ressemblent. Quelle méthode est la plus adaptée ?
++ La détection d'anomalies. | Elle signale ce qui s'écarte du comportement habituel, sans règle fixée d'avance.
+- L'analyse de texte. | Elle s'applique à des documents écrits.
+- L'analyse prescriptive. | Elle propose une action, à partir d'objectifs et de contraintes.
+- L'échantillonnage aléatoire. | Il aurait peu de chances de tomber sur des cas rares.
+
+# D4
+Un auditeur observe que les magasins qui forment le plus leur personnel ont aussi les meilleures ventes. Quelle conclusion est justifiée ?
++ Les deux phénomènes sont liés, sans que l'un prouve l'autre. | Une corrélation n'établit pas une cause : les magasins riches forment peut-être davantage.
+- La formation provoque l'augmentation des ventes. | C'est possible, mais l'observation ne le démontre pas.
+- Les ventes provoquent l'augmentation de la formation. | Même remarque, en sens inverse.
+- Les deux phénomènes sont indépendants l'un de l'autre. | L'observation montre au contraire un lien.
+
+# D5
+Quelle est la première étape d'une procédure analytique ?
++ Se former une attente sur la valeur du chiffre. | Sans attente préalable, on ne peut pas dire si le chiffre est surprenant.
+- Demander à la direction d'expliquer les variations. | On ne sait pas encore lesquelles méritent une explication.
+- Comparer le chiffre à celui de l'année précédente. | C'est une façon de comparer, qui suppose de savoir ce que l'on attend.
+- Étendre les tests sur les postes les plus importants. | Cette décision dépend du résultat de la comparaison.
+
+# D5
+Une entreprise a un actif à court terme de 900 000, dont 500 000 de stocks, et des dettes à court terme de 400 000. Quel est son ratio de liquidité réduite ?
++ 1,00 | (900 000 − 500 000) ÷ 400 000.
+- 2,25 | C'est le ratio de liquidité générale, stocks compris.
+- 1,25 | C'est le rapport des stocks aux dettes.
+- 0,44 | C'est le rapport inversé des dettes à l'actif.
+
+# D5
+Le coût des ventes est de 720 000 et le stock moyen de 90 000. Combien de fois le stock tourne-t-il par an ?
++ 8 fois | 720 000 ÷ 90 000.
+- 0,125 fois | Le rapport est inversé.
+- 45 fois | C'est à peu près le nombre de jours de stock : 365 ÷ 8.
+- 4 fois | Ce calcul double à tort le stock moyen.
+
+# D5
+La marge brute d'une entreprise passe de 32 % à 41 % sans changement de prix, de produits ni de fournisseurs. Que faut-il examiner en priorité ?
++ L'évaluation du stock final. | Un stock final surévalué réduit le coût des ventes et gonfle la marge brute.
+- Le montant des intérêts payés. | Ils n'entrent pas dans la marge brute.
+- La rémunération des dirigeants. | C'est une charge d'administration, hors marge brute.
+- Le délai de paiement des clients. | Il touche la trésorerie, pas la marge.
+
+# D5
+Un auditeur estime la masse salariale en multipliant l'effectif moyen par le salaire moyen, puis compare le résultat au montant comptabilisé. Comment appelle-t-on ce test ?
++ Un test de vraisemblance. | Il compare un chiffre à une estimation faite à partir de données indépendantes.
+- Une analyse de tendance. | Elle compare des périodes successives.
+- Une comparaison externe. | Elle compare l'organisation à d'autres.
+- Un recalcul. | Il reprendrait le calcul exact de la paie.
+
+# D5
+L'auditeur veut estimer le pourcentage de dossiers de prêt sans pièce d'identité. Quelle méthode d'échantillonnage convient ?
++ L'échantillonnage par attributs. | La question porte sur un taux : la pièce est présente, ou non.
+- L'échantillonnage par variables. | Il estime un montant.
+- L'échantillonnage par unités monétaires. | Il favorise les gros montants, sans lien avec la question.
+- L'échantillonnage au jugement. | Il ne permet pas d'estimer un pourcentage avec une précision mesurée.
+
+# D5
+Toutes choses égales par ailleurs, qu'est-ce qui permet de réduire la taille d'un échantillon par attributs ?
++ Accepter un taux d'erreur tolérable plus élevé. | Plus on tolère d'erreurs, moins il faut d'éléments pour conclure.
+- Exiger un niveau de confiance plus élevé. | La taille augmente.
+- S'attendre à un taux d'erreur plus élevé. | La taille augmente également.
+- Rechercher une plus grande précision. | La taille augmente aussi.
+
+# D6 (Norme 14.2)
+Un auditeur compare le critère et la condition, et ne trouve aucune différence. Que doit-il faire ?
++ Fournir une assurance sur l'efficacité des processus dans sa conclusion. | Quand il n'y a pas d'écart, les Normes demandent de le dire.
+- Étendre ses tests jusqu'à trouver au moins une exception à rapporter. | On ne cherche pas un constat à tout prix.
+- Ne rien écrire sur ce point, puisqu'il n'y a pas de constat. | Le lecteur ne saurait pas que ce point a été examiné.
+- Choisir un critère plus exigeant, puis refaire la comparaison. | Changer la règle après coup serait déloyal.
+
+# D6 (Norme 14.3)
+Des employés oublient souvent de verrouiller la réserve. Quelle affirmation décrit le mieux une cause racine ?
++ La serrure automatique est en panne et personne n'est chargé de la réparer. | Elle explique pourquoi l'écart se produit et indique ce qu'il faut corriger.
+- Des employés ne respectent pas la consigne affichée sur la porte de la réserve. | C'est une autre façon de décrire l'écart.
+- La réserve est restée ouverte onze fois pendant les trois derniers mois. | C'est la condition.
+- Des marchandises pourraient être volées dans la réserve pendant la nuit. | C'est l'effet.
+
+# D6 (Norme 14.3)
+Un écart de faible montant a été commis volontairement par un cadre dirigeant. Comment apprécier son importance ?
++ En tenant compte de sa nature, au-delà de son montant. | Les facteurs qualitatifs comptent : l'intégrité d'un dirigeant touche tout l'environnement de contrôle.
+- En le comparant au total du bilan de l'organisation. | Cette seule mesure le ferait paraître négligeable à tort.
+- En le classant comme mineur, puisque la perte est faible. | Même erreur.
+- En le retirant du rapport, pour préserver la confidentialité. | Un risque significatif doit être documenté et communiqué.
+
+# D6 (Norme 14.3)
+Un contrôle exigé par la politique n'est pas appliqué, mais une revue hebdomadaire indépendante détecte les mêmes erreurs. Quel est l'effet sur le constat ?
++ L'écart demeure, mais son importance diminue. | Le contrôle compensatoire réduit le risque, sans supprimer l'écart à la politique.
+- L'écart disparaît, puisque le risque est couvert. | La politique n'est toujours pas respectée.
+- L'importance augmente, car deux contrôles sont en cause. | La revue fonctionne : elle réduit le risque.
+- Rien ne change, car seuls les contrôles prévus comptent. | Les contrôles compensatoires se prennent en compte.
+
+# D7 (Norme 14.6)
+Quel est le meilleur critère pour juger la qualité d'un dossier de travail ?
++ Un auditeur compétent, étranger à la mission, pourrait refaire le travail. | Il arriverait au même résultat : c'est l'exigence de la Norme 14.6.
+- Il contient une copie de tous les documents reçus pendant la mission. | L'abondance rend le dossier difficile à utiliser.
+- Il a été rédigé dans l'ordre exact où les tests ont été réalisés. | L'ordre doit être logique, pas chronologique.
+- Il a été relu et approuvé par la direction de l'activité auditée. | Elle confirme les faits ; elle n'approuve pas le dossier.
+
+# D7 (Norme 14.6)
+Qui détermine la durée de conservation des dossiers de travail ?
++ Le responsable de l'audit interne, selon les lois et les politiques applicables. | Les Normes ne fixent aucune durée et renvoient aux exigences légales et internes.
+- L'IIA, qui impose une durée minimale de sept ans à toutes les fonctions d'audit. | Aucune durée de ce genre ne figure dans les Normes.
+- La direction auditée, puisque les informations du dossier lui appartiennent. | Les dossiers relèvent de l'audit interne.
+- L'auditeur externe, qui peut en avoir besoin pour la certification des comptes. | Il peut les consulter, mais ne fixe pas la règle.
+
+# D7 (Norme 14.6)
+Une directrice conteste un chiffre du rapport. L'auditeur ne parvient pas à retrouver le test dont il provient. Que manquait-il au dossier ?
++ Des renvois entre le rapport, les constats et les tests. | Ils relient chaque affirmation à sa preuve.
+- Un plus grand nombre de pièces justificatives. | Le problème est de retrouver la bonne pièce, pas d'en avoir plus.
+- Une approbation préalable du chiffre par la directrice. | La discussion des faits aide, mais ne remplace pas la traçabilité.
+- Une durée de conservation plus longue des documents. | La pièce existe peut-être ; on ne sait pas où.
+
+# D8 (Norme 14.5)
+Une mission aboutit à six constats, tous jugés modérés, qui viennent d'une même faiblesse du pilotage. Quelle conclusion d'ensemble l'équipe peut-elle formuler ?
++ Une conclusion plus sévère que chaque constat pris isolément. | L'agrégation, avec un jugement professionnel, peut révéler un problème plus grave que ses parties.
+- Une conclusion modérée, égale à la moyenne des six notes. | La conclusion n'est pas une moyenne arithmétique.
+- Aucune, tant qu'un constat au moins n'est pas jugé élevé. | Toute mission d'assurance doit aboutir à une conclusion.
+- Une conclusion favorable, puisque aucun constat n'est grave. | Elle ignorerait la cause commune.
+
+# D8 (Norme 14.5)
+Que doit obligatoirement contenir la conclusion d'une mission d'assurance ?
++ Un jugement sur l'efficacité des processus examinés. | Gouvernance, gestion des risques ou contrôles, y compris lorsqu'ils sont efficaces.
+- Une garantie qu'aucune erreur ne subsiste dans l'activité. | L'audit ne donne pas de garantie absolue.
+- Une comparaison avec les résultats de l'année précédente. | Elle peut être utile, mais n'est pas exigée.
+- Une appréciation du travail des responsables de l'activité. | La conclusion porte sur les processus.
+
+# D9 (Norme 12.3)
+À quel moment la supervision d'une mission doit-elle commencer ?
++ Dès la planification. | Elle s'exerce tout au long de la mission, affectation des auditeurs et programme compris.
+- Au début des tests. | La planification aurait échappé à tout regard.
+- À la relecture des dossiers. | Il serait trop tard pour corriger la direction prise.
+- Avant l'envoi du rapport. | Même remarque.
+
+# D9 (Norme 12.3)
+Un auditeur et son superviseur interprètent différemment les mêmes preuves, et leur désaccord persiste après discussion. Quelle est la bonne pratique ?
++ Documenter les deux points de vue et suivre la méthode prévue pour trancher. | Le responsable de l'audit établit un moyen de résoudre les différences de jugement professionnel.
+- Retenir l'avis du superviseur et effacer du dossier toute trace de la discussion. | On perdrait une information utile sur la solidité de la conclusion.
+- Demander à la direction auditée de choisir l'interprétation qui lui paraît juste. | Ce n'est pas à l'audité de juger.
+- Retirer le constat, puisque les deux auditeurs ne sont pas du même avis. | Un désaccord n'efface pas les faits.
+
+# D10 (Norme 13.1)
+En pleine mission, l'équipe découvre que les données médicales des salariés sont accessibles à tout le personnel. Que faire ?
++ Prévenir sans attendre les responsables concernés, puis confirmer par écrit. | Un risque important et immédiat justifie une communication intermédiaire.
+- Attendre la réunion de clôture, pour présenter tous les constats ensemble. | Les données resteraient exposées pendant des semaines.
+- Fermer soi-même l'accès au dossier, puis poursuivre les tests prévus. | Corriger appartient à la direction.
+- Ajouter le point au rapport final, avec une note de gravité maximale. | La note est justifiée ; le délai, non.
+
+# D10 (Norme 13.1)
+Quel est le meilleur moyen de confirmer un changement important de périmètre à la direction de l'activité ?
++ Une communication écrite, envoyée rapidement. | Les objectifs, le périmètre et leurs changements se communiquent en temps utile, avec une trace.
+- Une remarque orale au cours d'un déjeuner. | Trop informel pour un sujet qui engage.
+- Une mention dans le rapport final de la mission. | L'information arriverait trop tard.
+- Un message à l'employé qui a fourni les documents. | Ce n'est pas le bon interlocuteur.

@@ -1,0 +1,209 @@
+# A1 (Norme 6.1)
+Qui a la responsabilité finale de décider de l'autorité, du rôle et des responsabilités de la fonction d'audit interne ?
++ Le Conseil. | Le mandat vient du Conseil, ou de la loi dans certains cas, après discussion avec le responsable de l'audit et la direction générale.
+- Le directeur général, qui emploie le personnel de l'audit interne. | Il donne son avis et soutient le mandat, mais n'en décide pas.
+- Le responsable de l'audit interne, qui rédige la charte. | Il fournit l'information et rédige ; il ne s'accorde pas lui-même son autorité.
+- L'IIA, au moyen de ses Normes. | Les Normes décrivent comment établir le mandat ; elles ne l'attribuent pas.
+
+# A1 (Norme 6.2)
+Une charte d'audit interne contient l'objet de la fonction, son mandat et ses rattachements. Quel élément minimal manque-t-il ?
++ L'engagement à respecter les Normes internationales de l'audit interne. | Il fait partie du contenu minimal de la charte, avec l'objet, le mandat, la position et les rattachements.
+- La liste des missions prévues pour l'année à venir et leur calendrier détaillé. | Elle appartient au plan d'audit, qui change bien plus souvent que la charte.
+- Le budget de la fonction, avec le détail des frais de formation et de déplacement. | Le budget est approuvé séparément par le Conseil.
+- La méthode d'échantillonnage que les auditeurs doivent utiliser dans leurs tests. | C'est une question de méthodologie, à sa place dans le manuel d'audit.
+
+# A1 (Norme 6.3)
+Laquelle de ces actions montre le mieux le soutien du Conseil à l'audit interne ?
++ Rencontrer régulièrement son responsable sans la présence de la direction générale. | Ces rencontres permettent d'aborder librement les sujets sensibles et font partie des conditions essentielles.
+- Choisir lui-même les échantillons des missions les plus sensibles de l'année. | Ce serait entrer dans l'exécution : le Conseil surveille, il n'audite pas.
+- Demander à la direction générale de valider chaque rapport avant de le lire. | Cela placerait un filtre entre l'audit interne et le Conseil.
+- Confier l'évaluation annuelle du responsable de l'audit au seul directeur financier. | Le Conseil doit contribuer à cette évaluation, et le directeur financier est un audité.
+
+# A1 (Norme 6.1)
+Une entreprise ouvre une activité d'assurance, soumise à une réglementation nouvelle pour elle. Que doit faire le responsable de l'audit interne au sujet du mandat ?
++ Évaluer si ce changement justifie une discussion avec le Conseil. | Il réexamine périodiquement si les circonstances justifient une discussion sur le mandat.
+- Attendre la révision annuelle de la charte, imposée par les Normes. | Les Normes demandent un examen périodique, sans imposer de fréquence annuelle, et un tel changement n'attend pas.
+- Modifier la charte et en informer le Conseil lors de la réunion suivante. | La charte doit être approuvée par le Conseil, pas seulement portée à sa connaissance.
+- Laisser le mandat inchangé et ajouter une mission de conformité au plan d'audit. | Ajouter une mission ne règle pas la question de l'autorité sur la nouvelle activité.
+
+# A1 (Norme 6.2)
+Une association n'a ni conseil d'administration ni comité d'audit ; une assemblée de cinq fondateurs prend toutes les décisions importantes. Qui doit approuver la charte d'audit interne ?
++ L'assemblée des fondateurs, qui est l'organe de gouvernance le plus élevé. | Quand il n'y a pas de Conseil au sens strict, c'est le groupe ou la personne qui gouverne au plus haut niveau qui en tient lieu.
+- Le trésorier, qui est responsable du contrôle interne de l'association. | Le trésorier dirige une activité auditable et n'est pas l'organe de gouvernance.
+- Personne : sans Conseil, l'audit interne ne peut pas exister de façon conforme. | Les Normes prévoient explicitement ce cas.
+- Le commissaire aux comptes, seul acteur réellement indépendant de l'association. | Un auditeur externe ne gouverne pas l'organisation.
+
+# A2 (Norme 7.1)
+À quelle fréquence le responsable de l'audit interne doit-il confirmer au Conseil l'indépendance de la fonction ?
++ Au moins une fois par an. | C'est l'une des rares fréquences chiffrées des Normes ; une atteinte se signale en plus, sans attendre.
+- Au moins une fois tous les cinq ans. | Cinq ans, c'est l'intervalle maximal entre deux évaluations externes de la qualité.
+- À la fin de chaque mission d'assurance. | Aucune norme ne le demande.
+- Seulement lorsqu'une atteinte a été constatée. | La confirmation est due même quand tout va bien.
+
+# A2 (Norme 7.1)
+Le responsable de l'audit interne est rattaché, fonctionnellement et administrativement, au directeur financier. Quelle est la principale conséquence ?
++ L'indépendance de la fonction est atteinte, notamment pour auditer les finances. | Sans rattachement fonctionnel au Conseil, la fonction peut être empêchée d'agir librement, et l'audit des finances devient un cas flagrant.
+- L'audit interne peut continuer sans changement si ses auditeurs sont expérimentés. | L'expérience des personnes ne corrige pas une mauvaise position dans l'organisation.
+- Le directeur financier devient responsable de la conformité de l'audit aux Normes. | Cette responsabilité reste celle du responsable de l'audit interne.
+- Seules les missions de conseil restent possibles, l'assurance étant interdite. | Les Normes demandent de traiter et de déclarer l'atteinte ; elles ne posent pas cette interdiction générale.
+
+# A2 (Norme 8.2)
+Le budget de l'audit interne est réduit de 40 % pour l'année à venir. Quelle doit être la réaction du responsable de l'audit interne ?
++ Expliquer au Conseil l'effet sur la couverture des risques et proposer comment y répondre. | Il doit informer le Conseil de l'impact de ressources insuffisantes, avec une stratégie pour combler le manque.
+- Réduire le nombre d'heures de chaque mission afin de maintenir tout le plan. | Un travail insuffisant partout produit des conclusions fragiles partout, sans que personne le sache.
+- Supprimer les missions les plus coûteuses et en informer les directions concernées. | Un changement significatif du plan doit être approuvé par le Conseil, et le coût n'est pas le bon critère.
+- Refuser le budget, car toute réduction constitue une atteinte à l'indépendance. | Elle ne devient une atteinte que si la fonction ne peut plus remplir son mandat.
+
+# A2 (Norme 13.3)
+Pendant une mission, la directrice d'un service refuse de fournir des contrats, pour une raison qu'elle ne veut pas donner. L'auditeur en a parlé avec elle, en vain. Que doit-il faire ensuite ?
++ Informer le responsable de l'audit interne et lui laisser la suite. | La limitation se discute d'abord avec la direction ; sans solution, c'est le responsable de l'audit, et non l'auditeur, qui saisit le Conseil.
+- Écrire directement au président du Conseil pour lui signaler le refus d'accès. | L'escalade passe par le responsable de l'audit interne.
+- Terminer la mission sans les contrats et les mentionner comme non pertinents. | Ce serait présenter une limitation comme un choix : un mensonge.
+- Obtenir les contrats auprès d'un collègue du service sans prévenir la directrice. | Contourner l'obstacle n'est ni transparent ni professionnel.
+
+# A2 (Norme 7.1)
+Le responsable de l'audit interne accepte de diriger la conformité pendant neuf mois, avec l'accord du Conseil. Qui peut fournir l'assurance sur la conformité, et pendant combien de temps ?
++ Un tiers indépendant, pendant ces neuf mois et les douze mois suivants. | C'est la règle prévue pour un rôle temporaire extérieur à l'audit.
+- L'équipe d'audit interne, si son responsable ne signe pas les rapports. | L'équipe reste sous son autorité : l'apparence d'atteinte demeure.
+- Un tiers indépendant, pendant ces neuf mois seulement. | La période de douze mois qui suit doit aussi être couverte.
+- L'équipe d'audit interne, douze mois après le début de l'intérim. | Le délai court à partir de la fin du rôle, pas de son début.
+
+# A2 (Norme 7.1)
+Laquelle de ces situations porte atteinte à l'indépendance de la fonction, plutôt qu'à l'objectivité d'un auditeur ?
++ La direction générale interdit à l'audit interne d'examiner une filiale. | La restriction frappe la fonction entière dans sa capacité à remplir son mandat.
+- Un auditeur contrôle un service dirigé par son épouse. | Un conflit d'intérêts personnel : c'est son objectivité qui est en cause.
+- Une auditrice évalue une procédure qu'elle a rédigée. | L'auto-révision touche la personne, pas la fonction.
+- Un auditeur accepte un voyage payé par un fournisseur audité. | Un avantage personnel, donc une atteinte à l'objectivité.
+
+# A3 (Modèle des Trois Lignes)
+Dans le Modèle des Trois Lignes, à qui appartient la gestion d'un risque opérationnel dans une agence bancaire ?
++ À la direction de l'agence, en première ligne. | Celui qui fournit le service gère les risques qui l'accompagnent.
+- Au directeur des risques, en deuxième ligne. | Il apporte expertise, suivi et regard critique ; il ne devient pas propriétaire du risque.
+- À l'audit interne, en troisième ligne. | Il fournit une assurance indépendante, sans posséder les risques de l'organisation.
+- Au Conseil, qui fixe l'appétence pour le risque. | Il surveille et délègue ; il ne gère pas le risque d'une agence.
+
+# A3 (Modèle des Trois Lignes)
+Un directeur affirme que les fonctions de première et de deuxième ligne doivent toujours être dans des services séparés. Que répondre ?
++ Le modèle décrit des rôles, qui peuvent être réunis ou séparés selon l'organisation. | Première et deuxième lignes sont toutes deux du côté de la direction. Seule l'indépendance de la troisième est impérative.
+- C'est exact : leur séparation est la condition de tout contrôle interne efficace. | Le modèle ne l'exige pas ; il demande de l'adapter à la taille et aux objectifs.
+- C'est exact, sauf si l'audit interne accepte d'assurer la deuxième ligne. | L'audit interne n'a pas vocation à occuper la deuxième ligne.
+- C'est inexact : les trois lignes peuvent être réunies dans une seule équipe. | La troisième ligne doit rester indépendante de la direction.
+
+# A3 (Norme 7.1)
+L'audit interne a créé un outil qui signale chaque nuit les paiements en double. La comptabilité attend désormais cette liste avant de payer. Quel est le principal problème ?
++ L'audit interne est devenu une partie du contrôle de la direction. | L'activité relève maintenant de la première ligne : il faut transférer l'outil, puis évaluer l'usage qui en est fait.
+- L'outil devrait fonctionner en temps réel et non une fois par nuit. | C'est une question technique, qui ne règle pas le problème de rôle.
+- L'audit interne n'a pas le droit d'utiliser l'analyse de données en continu. | Il en a le droit, pour ses propres besoins d'assurance.
+- La comptabilité devrait payer sans attendre, pour ne pas retarder les fournisseurs. | Cela supprimerait un contrôle utile sans clarifier les responsabilités.
+
+# A3 (Norme 7.1)
+L'audit interne doit provisoirement tenir le registre des risques. Quelle mesure protège le mieux son indépendance ?
++ Laisser à la direction toute décision sur les risques, et fixer une date de fin. | Le rôle est limité dans le temps et la responsabilité de gestion ne change pas de mains.
+- Demander aux auditeurs concernés de signer un engagement à rester impartiaux. | Une promesse ne modifie ni la situation ni l'apparence.
+- Faire relire chaque mois le registre par le responsable de l'audit interne, qui en certifiera l'exactitude. | Il appartient à la même fonction : la relecture ne supprime pas l'atteinte.
+- Attribuer la tâche à l'auditeur qui connaît le mieux la gestion des risques. | C'est utile pour la compétence, pas pour l'indépendance.
+
+# A4 (Norme 2.2)
+Un auditeur interne a quitté la direction de l'entrepôt il y a dix mois. Il est affecté à une mission d'assurance sur les stocks de cet entrepôt. Quelle est la bonne décision ?
++ L'affecter à une autre mission, car son objectivité est présumée atteinte. | Il a eu la responsabilité de l'activité au cours des douze mois précédents.
+- Le maintenir, à condition que son superviseur relise la totalité de son travail. | La supervision ne lève pas la présomption posée par les Normes.
+- Le maintenir, car sa connaissance de l'entrepôt rendra la mission plus efficace. | L'expertise est réelle, et l'atteinte aussi.
+- Le maintenir, s'il déclare sa situation au directeur actuel de l'entrepôt. | Déclarer suffit pour un service de conseil, pas pour une assurance.
+
+# A4 (Norme 2.2)
+Quelle situation illustre le mieux le biais d'auto-révision ?
++ Évaluer les contrôles d'une application dont on a rédigé les spécifications. | L'auditeur juge son propre travail.
+- Auditer pour la septième année de suite la même équipe, devenue amicale. | C'est le biais de familiarité.
+- Retenir surtout les preuves qui confirment la première impression. | C'est le biais de confirmation.
+- Modérer ses critiques parce que l'on espère un poste dans le service audité. | C'est un conflit d'intérêts personnel.
+
+# A4 (Norme 2.3)
+Une auditrice découvre en cours de mission que son frère vient d'être embauché dans le service audité. Que doit-elle faire en premier ?
++ En informer sans délai le responsable de l'audit interne ou son superviseur. | L'atteinte, même apparente, se déclare rapidement ; c'est le responsable de l'audit qui décide des suites.
+- Poursuivre, puisque son frère n'était pas en poste pendant la période auditée. | Cet argument aidera peut-être à décider, mais ce n'est pas à elle seule d'en juger.
+- Se retirer de la mission et demander à un collègue de la remplacer. | La décision de réaffecter appartient au responsable de l'audit, qui doit d'abord savoir.
+- Mentionner la situation dans la communication finale de la mission. | Trop tard : l'atteinte doit être traitée avant que le travail continue.
+
+# A4 (Norme 2.3)
+Un mois après l'émission d'un rapport, on apprend que l'auditeur principal négociait un emploi avec le service audité. Que doit faire le responsable de l'audit interne ?
++ Évaluer l'effet sur les résultats, puis en discuter avec les parties concernées. | Une atteinte découverte après coup doit être discutée avec la direction, le Conseil et les autres personnes touchées, puis résolue.
+- Annuler le rapport et refaire toute la mission avec une nouvelle équipe. | C'est peut-être la conclusion, mais l'évaluation vient d'abord.
+- Prendre une sanction interne, sans revenir sur un rapport déjà émis. | Les lecteurs s'appuient toujours sur des résultats peut-être faussés.
+- Attendre la prochaine évaluation externe de la qualité pour faire examiner ce cas par un tiers. | L'atteinte à la fiabilité ne peut pas attendre.
+
+# A4 (Norme 2.2)
+Le directeur d'une usine offre à toute l'équipe d'audit, à la fin de la mission, une montre de valeur. Que doit faire l'équipe ?
++ Refuser les montres et suivre la politique de l'organisation sur les cadeaux. | Rien qui puisse nuire, ou sembler nuire, à l'objectivité ne doit être accepté.
+- Accepter, car la mission est terminée et le rapport est déjà rédigé. | L'apparence compte, et l'équipe reviendra pour le suivi.
+- Accepter, à condition de le déclarer dans le dossier de travail. | Déclarer un cadeau inacceptable ne le rend pas acceptable.
+- Accepter au nom de la fonction et exposer les montres dans une vitrine. | L'avantage reste reçu d'un audité.
+
+# A5 (Norme 5.1)
+Quel comportement respecte le mieux les exigences d'utilisation de l'information ?
++ Ne demander que les données nécessaires aux objectifs de la mission. | L'information sert un but professionnel : en collecter moins, c'est aussi en exposer moins.
+- Conserver toutes les données obtenues, en prévision de futures missions. | Les données inutiles doivent être rendues ou détruites selon les règles.
+- Partager des extraits avec un confrère d'une autre société pour comparer. | C'est une divulgation à une personne non autorisée.
+- Prévenir ses proches salariés de l'entreprise d'une restructuration à venir. | Un usage personnel d'une information confidentielle.
+
+# A5 (Norme 5.2)
+Un prestataire externe participe à une mission interne. Qui doit s'assurer qu'il protège l'information comme le font les auditeurs internes ?
++ Le responsable de l'audit interne. | Il répond du respect des mêmes exigences par toutes les personnes qui assistent la fonction.
+- Le directeur de la sécurité de l'information. | Il peut aider, mais les travaux d'audit relèvent du responsable de l'audit.
+- Le prestataire lui-même, dès lors qu'un contrat a été signé. | Le contrat est utile ; la responsabilité de la fonction demeure.
+- Le Conseil, qui a approuvé le budget de la mission. | Approuver un budget n'est pas surveiller l'exécution.
+
+# A6 (Norme 8.3)
+Quelle affirmation décrit le mieux le programme d'assurance et d'amélioration qualité ?
++ Il couvre toute la fonction, par des évaluations internes et externes. | C'est sa définition : conformité, performance et amélioration continue.
+- Il vérifie que les rapports d'audit sont corrects avant leur envoi au Conseil. | Ce n'est qu'un petit élément de la surveillance continue.
+- Il est géré par l'évaluateur externe entre deux évaluations successives. | Il est placé sous la responsabilité du responsable de l'audit interne.
+- Il évalue la qualité des contrôles internes de toute l'organisation. | C'est l'objet des missions d'audit, pas du programme qualité.
+
+# A6 (Norme 8.4)
+Laquelle de ces équipes peut réaliser l'évaluation externe de la qualité ?
++ Un cabinet sans autre lien avec l'organisation, dont un membre est CIA en activité. | Indépendance et qualification sont réunies, avec au moins un titulaire du CIA.
+- L'équipe d'audit interne d'une société sœur, composée uniquement de titulaires du CIA. | La société sœur appartient au même groupe.
+- Le cabinet qui cotraite un tiers des missions d'audit interne de l'organisation. | Il évaluerait en partie son propre travail.
+- Une équipe de consultants indépendants, très expérimentés, mais sans aucun CIA. | Les Normes exigent au moins un CIA en activité.
+
+# A6 (Normes 8.3 et 8.4)
+Quand le responsable de l'audit doit-il communiquer au Conseil les résultats des évaluations de la qualité ?
++ Les internes au moins une fois par an, l'externe dès qu'elle est terminée. | Ce sont les deux règles posées par la Norme 8.3.
+- Les internes et l'externe ensemble, une fois tous les cinq ans. | Cinq ans est l'intervalle maximal de l'évaluation externe seulement.
+- Les internes sur demande du Conseil, l'externe une fois par an. | La communication des évaluations internes n'attend pas une demande.
+- Seulement lorsqu'elles révèlent une non-conformité importante. | Les bons résultats se communiquent aussi.
+
+# A6 (Norme 12.1)
+Un responsable de l'audit interne envoie un questionnaire à chaque audité à la fin de la mission et analyse les réponses tous les trimestres. De quel élément du programme qualité s'agit-il ?
++ De la surveillance continue. | Elle est intégrée aux activités courantes, mission après mission.
+- De l'auto-évaluation périodique. | Celle-ci compare, à un moment donné, la fonction entière aux Normes.
+- De l'évaluation externe. | Elle est réalisée par un évaluateur indépendant de l'organisation.
+- De la validation indépendante. | Elle vérifie une auto-évaluation préparée par la fonction.
+
+# A7 (Norme 15.1)
+Une mission a été réalisée sans respecter une exigence des Normes. Que doit préciser la communication finale ?
++ La norme concernée, la raison et l'effet sur les résultats. | Ce sont les trois informations demandées par la Norme 15.1.
+- Le nom de l'auditeur responsable et la sanction qui a été décidée. | La communication informe sur les résultats ; elle ne juge pas les personnes.
+- Rien, si le responsable de l'audit estime les conclusions correctes. | L'écart se déclare même quand son effet est jugé faible.
+- La mention que la mission doit être considérée comme nulle. | Une non-conformité n'invalide pas automatiquement les résultats.
+
+# A7 (Norme 8.3)
+La dernière évaluation externe de la qualité remonte à huit ans. Un nouveau responsable de l'audit interne le découvre. Que doit-il faire ?
++ Informer le Conseil et la direction générale de l'écart et de son effet. | L'écart concerne la fonction entière ; il se déclare à ceux qui la surveillent.
+- Organiser l'évaluation, puis informer le Conseil une fois le résultat connu. | L'écart existe déjà : on n'attend pas de l'avoir corrigé pour le dire.
+- Le mentionner dans chaque communication finale envoyée aux directions des services audités. | Retirer la formule de conformité est juste, mais ce sont le Conseil et la direction générale qu'il faut informer.
+- Ne rien signaler, puisque l'écart est antérieur à son arrivée. | La responsabilité est attachée au poste, pas à la personne.
+
+# A8 (Norme 12.2)
+Le responsable de l'audit interne propose l'indicateur « délai moyen d'émission des rapports ». Que manque-t-il pour qu'il soit vraiment utile ?
++ Une cible liée à un objectif de la fonction. | Sans objectif ni cible, on ne sait pas si le délai mesuré est bon ou mauvais.
+- Une comparaison avec tous les services de l'organisation. | Les autres services ne rédigent pas de rapports d'audit : la comparaison n'apprendrait rien.
+- Une seconde mesure faite par un évaluateur externe chaque trimestre. | Un indicateur courant n'a pas besoin de cette lourdeur.
+- L'accord écrit de chaque service audité au cours de l'année. | Les attentes à recueillir sont d'abord celles du Conseil et de la direction générale.
+
+# A8 (Norme 12.2)
+Quelle est la meilleure raison de combiner des indicateurs quantitatifs et qualitatifs pour évaluer l'audit interne ?
++ Un chiffre peut progresser alors que l'utilité réelle du travail diminue. | Le nombre de constats ou de rapports ne dit rien de leur valeur : l'avis des parties prenantes complète la mesure.
+- Les Normes imposent au moins quatre indicateurs de chacune de ces deux familles. | Aucune exigence de ce genre n'existe.
+- Les indicateurs qualitatifs sont plus fiables, car ils ne se manipulent pas. | Ils dépendent des personnes interrogées et peuvent aussi être biaisés.
+- Les indicateurs quantitatifs ne peuvent mesurer que les aspects financiers. | Ils mesurent aussi des délais, des volumes et une part de la qualité.
