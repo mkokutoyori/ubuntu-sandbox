@@ -1,0 +1,154 @@
+
+User created.
+
+
+Grant succeeded.
+
+
+Table created.
+
+
+Table created.
+
+
+Materialized view log created.
+
+create materialized view m1 refresh fast on demand as select a, count(*) n from t group by a
+                                                                                *
+ERROR at line 1:
+ORA-12032: cannot use rowid column from materialized view log on "ZML"."T"
+
+
+create materialized view m2 refresh fast on demand as select a, b from t
+                                                                       *
+ERROR at line 1:
+ORA-12016: materialized view does not include all primary key columns
+
+
+create materialized view m3 refresh fast on demand as select t.rowid r1, c.rowid r2, t.id, c.id cid from t, c where c.tid = t.id
+                                                                                                         *
+ERROR at line 1:
+ORA-23413: table "ZML"."C" does not have a materialized view log
+
+
+create materialized view m4 refresh fast on demand with rowid as select a, b from t
+                                                                                  *
+ERROR at line 1:
+ORA-12032: cannot use rowid column from materialized view log on "ZML"."T"
+
+
+create materialized view m6 refresh fast on demand as select id, sysdate d from t
+                                                                 *
+ERROR at line 1:
+ORA-12015: cannot create a fast refresh materialized view from a complex query
+
+
+create materialized view m7 refresh fast on demand as select distinct id from t
+                                                                              *
+ERROR at line 1:
+ORA-12015: cannot create a fast refresh materialized view from a complex query
+
+
+
+Materialized view log dropped.
+
+
+Materialized view log created.
+
+create materialized view m1 refresh fast on demand as select a, count(*) n from t group by a
+                                                                                *
+ERROR at line 1:
+ORA-32401: materialized view log on "ZML"."T" does not have new values
+
+
+create materialized view m2 refresh fast on demand as select id, a from t
+                                                                        *
+ERROR at line 1:
+ORA-23415: materialized view log for "ZML"."T" does not record the primary key
+
+
+
+Materialized view created.
+
+
+1 row created.
+
+
+Commit complete.
+
+
+PL/SQL procedure successfully completed.
+
+
+A                   B
+---------- ----------
+a                   1
+
+1 row selected.
+
+
+Materialized view log dropped.
+
+
+Materialized view log created.
+
+
+Materialized view created.
+
+create materialized view m8 refresh fast on demand as select a, sum(b) s, count(*) n from t group by a
+                                                                                          *
+ERROR at line 1:
+ORA-12033: cannot use filter columns from materialized view log on "ZML"."T"
+
+
+
+Materialized view log created.
+
+
+Materialized view created.
+
+create materialized view m9 refresh fast on demand as select t.id, c.id cid from t, c where c.tid = t.id
+                                                                                 *
+ERROR at line 1:
+ORA-12052: cannot fast refresh materialized view ZML.M9
+
+
+
+1 row created.
+
+
+1 row created.
+
+
+Commit complete.
+
+
+PL/SQL procedure successfully completed.
+
+
+PL/SQL procedure successfully completed.
+
+
+A                   N
+---------- ----------
+a                   2
+
+1 row selected.
+
+
+        ID        CID
+---------- ----------
+         2          7
+
+1 row selected.
+
+
+  COUNT(*)
+----------
+         0
+
+1 row selected.
+
+
+User dropped.
+

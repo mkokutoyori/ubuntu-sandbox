@@ -1,0 +1,187 @@
+
+User created.
+
+
+Grant succeeded.
+
+
+Table created.
+
+
+Materialized view log created.
+
+
+PUR S
+--- -
+PURGE_INTERVAL
+----------------------------------------------------------------------------------------------------------------------------------------------------------------
+YES y
+sysdate+2
+
+
+1 row selected.
+
+
+Materialized view created.
+
+
+1 row created.
+
+
+Commit complete.
+
+
+PL/SQL procedure successfully completed.
+
+
+        ID Y
+---------- ----
+         1 2026
+
+1 row selected.
+
+
+PL/SQL procedure successfully completed.
+
+
+  COUNT(*)
+----------
+         0
+
+1 row selected.
+
+
+Materialized view log dropped.
+
+
+Materialized view log created.
+
+
+PUR S
+--- -
+PURGE_INTERVAL
+----------------------------------------------------------------------------------------------------------------------------------------------------------------
+YES y
+sysdate+2
+
+
+1 row selected.
+
+
+Materialized view log dropped.
+
+create materialized view log on t purge immediate zorg
+                                                  *
+ERROR at line 1:
+ORA-00933: SQL command not properly ended
+
+
+
+Materialized view log created.
+
+
+1 row created.
+
+
+1 row created.
+
+
+Savepoint created.
+
+
+1 row created.
+
+
+Rollback complete.
+
+
+Commit complete.
+
+
+  COUNT(*)
+----------
+         2
+
+1 row selected.
+
+
+PL/SQL procedure successfully completed.
+
+
+PL/SQL procedure successfully completed.
+
+
+PL/SQL procedure successfully completed.
+
+BEGIN dbms_mview.refresh('MV','Z'); END;
+
+*
+ERROR at line 1:
+ORA-01760: illegal argument for function
+ORA-06512: at "SYS.DBMS_SNAPSHOT_KKXRCA", line 3012
+ORA-06512: at "SYS.DBMS_SNAPSHOT_KKXRCA", line 2424
+ORA-06512: at "SYS.DBMS_SNAPSHOT_KKXRCA", line 88
+ORA-06512: at "SYS.DBMS_SNAPSHOT_KKXRCA", line 253
+ORA-06512: at "SYS.DBMS_SNAPSHOT_KKXRCA", line 2405
+ORA-06512: at "SYS.DBMS_SNAPSHOT_KKXRCA", line 2968
+ORA-06512: at "SYS.DBMS_SNAPSHOT_KKXRCA", line 3255
+ORA-06512: at "SYS.DBMS_SNAPSHOT_KKXRCA", line 3287
+ORA-06512: at "SYS.DBMS_SNAPSHOT", line 16
+ORA-06512: at line 1
+
+
+BEGIN dbms_mview.refresh('MV,MV2','C'); END;
+
+*
+ERROR at line 1:
+ORA-20000: ORA-01031: insufficient privileges
+ORA-06512: at "SYS.DBMS_SNAPSHOT_KKXRCA", line 3012
+ORA-06512: at "SYS.DBMS_IREFRESH", line 186
+ORA-06512: at "SYS.DBMS_ISNAPSHOT", line 189
+ORA-06512: at "SYS.DBMS_SNAPSHOT_KKXRCA", line 2844
+ORA-06512: at "SYS.DBMS_SNAPSHOT_KKXRCA", line 3255
+ORA-06512: at "SYS.DBMS_SNAPSHOT_KKXRCA", line 3287
+ORA-06512: at "SYS.DBMS_SNAPSHOT", line 16
+ORA-06512: at line 1
+
+
+
+Materialized view created.
+
+
+PL/SQL procedure successfully completed.
+
+BEGIN dbms_mview.refresh('MV2','F'); END;
+
+*
+ERROR at line 1:
+ORA-12032: cannot use rowid column from materialized view log on "ZML"."T"
+ORA-06512: at "SYS.DBMS_SNAPSHOT_KKXRCA", line 3012
+ORA-06512: at "SYS.DBMS_SNAPSHOT_KKXRCA", line 2424
+ORA-06512: at "SYS.DBMS_SNAPSHOT_KKXRCA", line 88
+ORA-06512: at "SYS.DBMS_SNAPSHOT_KKXRCA", line 253
+ORA-06512: at "SYS.DBMS_SNAPSHOT_KKXRCA", line 2405
+ORA-06512: at "SYS.DBMS_SNAPSHOT_KKXRCA", line 2968
+ORA-06512: at "SYS.DBMS_SNAPSHOT_KKXRCA", line 3255
+ORA-06512: at "SYS.DBMS_SNAPSHOT_KKXRCA", line 3287
+ORA-06512: at "SYS.DBMS_SNAPSHOT", line 16
+ORA-06512: at line 1
+
+
+
+PL/SQL procedure successfully completed.
+
+
+PL/SQL procedure successfully completed.
+
+
+MVIEW_NAME                                                                                                                       LAST_REF STALENESS
+-------------------------------------------------------------------------------------------------------------------------------- -------- -------------------
+MV                                                                                                                               FAST     FRESH
+MV2                                                                                                                              COMPLETE FRESH
+
+2 rows selected.
+
+
+User dropped.
+

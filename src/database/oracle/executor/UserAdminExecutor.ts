@@ -296,6 +296,7 @@ export class UserAdminExecutor {
     for (const name of views) storage.dropView(username, name);
     for (const name of sequences) storage.dropSequence(username, name);
     for (const synonym of storage.getAllSynonyms().filter(s => !s.isPublic && s.owner === username)) storage.dropSynonym(synonym.owner, synonym.name);
+    catalog.forgetMaterializedViewsOf(username);
     catalog.dropStoredUnitsOf(username);
     catalog.forgetCompilationErrorsOf(username);
     const killedSids = catalog.getSecurityEngine()?.dropUserCleanup(username) ?? [];

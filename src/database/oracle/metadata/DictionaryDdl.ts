@@ -24,14 +24,14 @@ import type { TypeRegistry } from './TypeRegistry';
 export type DictionaryObjectType =
   | 'CLUSTER' | 'TABLE' | 'VIEW' | 'INDEX' | 'SEQUENCE' | 'SYNONYM' | 'TRIGGER' | 'USER' | 'ROLE' | 'PROFILE' | 'TABLESPACE'
   | 'PROCEDURE' | 'FUNCTION' | 'PACKAGE' | 'PACKAGE_SPEC' | 'PACKAGE_BODY' | 'TYPE' | 'TYPE_SPEC' | 'TYPE_BODY'
-  | 'MATERIALIZED_VIEW' | 'CONSTRAINT' | 'REF_CONSTRAINT';
+  | 'MATERIALIZED_VIEW' | 'MATERIALIZED_VIEW_LOG' | 'CONSTRAINT' | 'REF_CONSTRAINT';
 
 export type DependentObjectType = 'INDEX' | 'TRIGGER' | 'CONSTRAINT' | 'REF_CONSTRAINT' | 'COMMENT' | 'OBJECT_GRANT';
 export type GrantedObjectType = 'SYSTEM_GRANT' | 'ROLE_GRANT' | 'OBJECT_GRANT' | 'DEFAULT_ROLE' | 'TABLESPACE_QUOTA';
 
 export const DICTIONARY_OBJECT_TYPES: ReadonlySet<string> = new Set<DictionaryObjectType>([
   'CLUSTER', 'TABLE', 'VIEW', 'INDEX', 'SEQUENCE', 'SYNONYM', 'TRIGGER', 'USER', 'ROLE', 'PROFILE', 'TABLESPACE', 'PROCEDURE', 'FUNCTION',
-  'PACKAGE', 'PACKAGE_SPEC', 'PACKAGE_BODY', 'TYPE', 'TYPE_SPEC', 'TYPE_BODY', 'MATERIALIZED_VIEW', 'CONSTRAINT', 'REF_CONSTRAINT',
+  'PACKAGE', 'PACKAGE_SPEC', 'PACKAGE_BODY', 'TYPE', 'TYPE_SPEC', 'TYPE_BODY', 'MATERIALIZED_VIEW', 'MATERIALIZED_VIEW_LOG', 'CONSTRAINT', 'REF_CONSTRAINT',
 ]);
 export const DEPENDENT_OBJECT_TYPES: ReadonlySet<string> = new Set<DependentObjectType>(['INDEX', 'TRIGGER', 'CONSTRAINT', 'REF_CONSTRAINT', 'COMMENT', 'OBJECT_GRANT']);
 export const GRANTED_OBJECT_TYPES: ReadonlySet<string> = new Set<GrantedObjectType>(['SYSTEM_GRANT', 'ROLE_GRANT', 'OBJECT_GRANT', 'DEFAULT_ROLE', 'TABLESPACE_QUOTA']);
@@ -185,6 +185,7 @@ export class DictionaryDdl {
       case 'ROLE': return this.role(name);
       case 'PROFILE': return this.profile(name);
       case 'TABLESPACE': return this.tablespace(name);
+      case 'MATERIALIZED_VIEW_LOG': return null;
       case 'MATERIALIZED_VIEW': return this.materializedView(owner, name);
       case 'CONSTRAINT': case 'REF_CONSTRAINT': return this.constraint(objectType, owner, name);
     }

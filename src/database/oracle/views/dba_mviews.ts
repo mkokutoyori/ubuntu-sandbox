@@ -33,7 +33,7 @@ registerView({
         mv.buildMode, 'DIRLOAD_DML', mv.buildMode === 'DEFERRED' ? 'NA' : mv.lastRefreshType, mv.lastRefresh,
         mv.lastRefresh, mv.staleness, mv.refreshMethod === 'COMPLETE' || mv.staleness === 'UNUSABLE' ? 'NA' : mv.staleness,
         'N', 'N', 'N', 'N', 'N', 'N',
-        mv.staleness === 'NEEDS_COMPILE' ? 'NEEDS_COMPILE' : 'VALID', 'N', null, 0,
+        mv.needsCompile ? 'NEEDS_COMPILE' : 'VALID', 'N', null, 0,
         null, null, 'YES',
         null, null, null, 'USING_NLS_COMP',
         'N', 'NO', 'N',
