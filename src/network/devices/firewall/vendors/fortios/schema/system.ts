@@ -911,6 +911,7 @@ export const SYSTEM_INTERFACE: FortiTableSpec = {
       ip: ip[0],
       mask: ip[1],
       remoteIp: object.effective('remote-ip')[0] ?? '',
+      loopback: interfaceType(object) === 'loopback',
       netflowSampler: (object.effective('netflow-sampler')[0] ?? 'disable') as 'disable' | 'tx' | 'rx' | 'both',
       up: object.effective('status')[0] !== 'down',
       allowAccess: object.effective('allowaccess'),

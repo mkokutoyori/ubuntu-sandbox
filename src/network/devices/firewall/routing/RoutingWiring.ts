@@ -1,6 +1,6 @@
 import {
   IP_PROTO_OSPF,
-  type EthernetFrame, type IPv4Packet, type MACAddress, type IPAddress,
+  type EthernetFrame, type IPv4Packet, MACAddress, type IPAddress,
 } from '../../../core/types';
 import type { IEventBus } from '../../../../events/EventBus';
 import type { ConnectedRoute, InterfaceTable } from '../l3/InterfaceTable';
@@ -87,14 +87,17 @@ export function deliverToRoutingProtocol(
   return true;
 }
 
+const LOOPBACK_MAC = new MACAddress('00:00:00:00:00:00');
+
 export function routingPortFacts(
   interfaces: InterfaceTable, portOf: (name: string) => Port | undefined,
 ): readonly RoutingPortFacts[] {
   const facts: RoutingPortFacts[] = [];
   for (const iface of interfaces.all()) {
     const port = portOf(iface.name);
-    if (!port || !iface.ip || !iface.mask) continue;
-    facts.push({ name: iface.name, ip: iface.ip, mask: iface.mask, mac: port.getMAC() });
+    const loopback = interfaces.isLoopback(iface.name);
+    if ((!port && !loopback) || !iface.ip || !iface.mask) continue;
+    facts.push({ name: iface.name, ip: iface.ip, mask: iface.mask, mac: port?.getMAC() ?? LOOPBACK_MAC, loopback });
   }
   return Object.freeze(facts);
 }

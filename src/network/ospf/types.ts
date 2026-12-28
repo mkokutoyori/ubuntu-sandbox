@@ -202,9 +202,22 @@ export interface OSPFNeighbor {
   lsrRetransmitTimer: symbol | null;
   lsuRetransmitTimer?: symbol | null;
   lsuResent?: OSPFLsuResentCount;
+  opaqueCapable?: boolean;
+  helping?: NeighborHelp;
   /** Last DD packet sent (for retransmission on timeout) */
   lastSentDD: OSPFDDPacket | null;
   describedAll?: boolean;
+}
+
+export interface NeighborHelp {
+  readonly endsAt: number;
+  readonly reason: GracefulRestartReason;
+  readonly fullSince?: number;
+  heardOneWay: boolean;
+}
+
+export function announcedAsFull(neighbor: OSPFNeighbor | undefined): boolean {
+  return neighbor !== undefined && (neighbor.state === 'Full' || neighbor.helping !== undefined);
 }
 
 export interface OSPFLsuResentCount {
@@ -337,9 +350,10 @@ export type LSAType =
   | 4   // Summary-LSA (ASBR)
   | 5   // AS-External-LSA
   | 7  // NSSA-External-LSA (RFC 3101)
+  | 9
   | OSPFv3LSAType;
 
-export type OSPFv3LSAType = 0x0008 | 0x2001 | 0x2002 | 0x2003 | 0x2004 | 0x2007 | 0x2009 | 0x4005;
+export type OSPFv3LSAType = 0x0008 | 0x000b | 0x2001 | 0x2002 | 0x2003 | 0x2004 | 0x2007 | 0x2009 | 0x4005;
 
 export interface LSAHeader {
   /** LSA Age (seconds, 0-3600) */
@@ -448,7 +462,16 @@ export interface NSSAExternalLSA extends LSAHeader {
   externalRouteTag: number;
 }
 
-export type LSA = RouterLSA | NetworkLSA | SummaryLSA | ASBRSummaryLSA | ExternalLSA | NSSAExternalLSA | OSPFv3LSA;
+export type GracefulRestartReason = 0 | 1 | 2 | 3;
+
+export interface GraceLSA extends LSAHeader {
+  lsType: 9 | 0x000b;
+  gracePeriodSec: number;
+  reason: GracefulRestartReason;
+  interfaceAddress?: string;
+}
+
+export type LSA = GraceLSA | RouterLSA | NetworkLSA | SummaryLSA | ASBRSummaryLSA | ExternalLSA | NSSAExternalLSA | OSPFv3LSA;
 
 // ─── OSPFv3 LSA Types (RFC 5340) ─────────────────────────────────────────
 

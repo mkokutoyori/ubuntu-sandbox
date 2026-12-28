@@ -8,6 +8,7 @@ import { invalidAddressKey, invalidAddressValue } from './rejections';
 import { isValidIPv6 } from '../../../../../core/ip';
 import { parseIpv6Prefix } from '../../../../../core/Ipv6Arithmetic';
 import { ospfRedistribute } from './ospfRedistribute';
+import { ospfRestartOf, ospfRestartTuning } from './ospfRestart';
 import { bytesToHex, utf8ToBytes } from '@/crypto/encoding';
 
 const HELLO_SECONDS = 10;
@@ -345,6 +346,7 @@ export const ROUTER_OSPF6: FortiTableSpec = {
       { keyword: 'none', description: 'Hitless restart disabled.' },
       { keyword: 'graceful-restart', description: 'Graceful Restart.' },
     ], 'none'),
+    ...ospfRestartTuning(),
     { ...text('passive-interface', 'Passive interface configuration.'), multiValue: true, quoted: true },
   ],
   children: [AREA, INTERFACE, ospfRedistribute('ospf6'), SUMMARY_ADDRESS],
@@ -362,6 +364,7 @@ export const ROUTER_OSPF6: FortiTableSpec = {
       spfDelaySec: delay,
       spfHoldSec: hold ?? delay,
       bfd: object.effective('bfd')[0] === 'enable',
+      restart: ospfRestartOf(object),
       logNeighbourChanges: object.effective('log-neighbour-changes')[0] !== 'disable',
       areas: areas.map(areaOf),
       interfaces: interfaces.map((entry) => ({

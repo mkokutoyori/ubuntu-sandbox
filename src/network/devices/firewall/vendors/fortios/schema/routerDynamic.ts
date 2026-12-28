@@ -10,6 +10,7 @@ import type { KeyLifetime } from '../../../routing/DynamicRoutingTypes';
 import type { IpPrefixEntry } from '../../../../router/policy/IpPrefixList';
 import * as rejections from './rejections';
 import { ospfRedistribute } from './ospfRedistribute';
+import { OSPF_RESTART_MODE, ospfRestartOf, ospfRestartTuning } from './ospfRestart';
 import { ROUTER_OSPF6 } from './routerOspf6';
 import { ROUTER_PREFIX_LIST6 } from './routerPrefixList6';
 import { invalidAddressKey, invalidAddressValue, invalidAsNumber, invalidCommunity, zeroRemoteAs } from './rejections';
@@ -426,6 +427,8 @@ export const ROUTER_OSPF: FortiTableSpec = {
       { keyword: 'always', description: 'Always generate the default route.' },
       { keyword: 'disable', description: 'Disable generation of default route.' },
     ], 'disable'),
+    OSPF_RESTART_MODE,
+    ...ospfRestartTuning(),
     count('default-metric', 'Default metric of redistribute routes.', 1, 16777214, 10),
     {
       ...text('passive-interface', 'Interfaces that listen without advertising.'),
@@ -485,6 +488,7 @@ export const ROUTER_OSPF: FortiTableSpec = {
           routeMap: entry.effective('routemap')[0] || undefined,
         })),
       distributeListIn: object.effective('distribute-list-in')[0] || undefined,
+      restart: ospfRestartOf(object),
     });
   },
 };

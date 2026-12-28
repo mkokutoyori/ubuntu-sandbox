@@ -47,6 +47,7 @@ import {
 } from './CiscoNATCommands';
 import { ipSlaRunningConfigLines, trackRunningConfigLines } from './ciscoIpSlaRunningConfig';
 import { orderCiscoConfigBlocks, routingProcessConfigLines, policyConfigLines } from './ciscoConfigSerializer';
+import { nonStopForwardingLines } from './ciscoOspfNonStopForwarding';
 import { igmpInterfaceRunningConfigLines } from './CiscoIgmpCommands';
 import { pimInterfaceRunningConfigLines, pimGlobalRunningConfigLines } from './CiscoPimCommands';
 import { globalConfigRunningConfigLines } from '../../router/config/CiscoGlobalConfig';
@@ -992,7 +993,7 @@ export function showRunningConfig(router: Router): string {
     const ospfCfg = router._getOSPFEngineInternal?.()?.getConfig();
     const routingLines = routingProcessConfigLines(routingRepo, ospfCfg ? {
       processId: ospfCfg.processId,
-      routerId: ospfCfg.routerId,
+      routerId: router.getOspfIntegration().configuredRouterId() ?? ospfCfg.routerId,
       networks: ospfCfg.networks,
       areas: lignesDAire(router, ospfCfg),
       passiveDefault: ospfCfg.passiveInterfaceDefault === true,
@@ -1100,7 +1101,6 @@ function lignesDAire(
       maxMetric?: MaximumMetric;
       summaryAddresses?: ExternalSummary[];
       bfdAllInterfaces?: boolean;
-      gracefulRestart?: { enabled: boolean; gracePeriod: number };
       maximumPaths?: number;
       compatibleRfc1583?: boolean;
       distance?: { all?: number; intraArea?: number; interArea?: number; external?: number };
@@ -1124,7 +1124,7 @@ function lignesDAire(
     lignes.push(`auto-cost reference-bandwidth ${
       Math.round(ospfCfg.referenceBandwidth / 1_000_000)}`);
   }
-  if (extra?.capabilities?.opaque) lignes.push('capability opaque');
+  if (extra?.capabilities?.opaque === false) lignes.push('no capability opaque');
   if (extra?.capabilities?.transit) lignes.push('capability transit');
   const lsa = extra?.timersThrottleLsa;
   if (lsa) lignes.push(`timers throttle lsa ${lsa.startMs} ${lsa.holdMs} ${lsa.maxMs}`);
@@ -1187,9 +1187,7 @@ function lignesDAire(
       ? `prefix ${filtre.prefixListName}` : filtre.aclId} ${filtre.direction}`);
   }
   if (extra?.bfdAllInterfaces) lignes.push('bfd all-interfaces');
-  if (extra?.gracefulRestart?.enabled) {
-    lignes.push(`graceful-restart grace-period ${extra.gracefulRestart.gracePeriod}`);
-  }
+  lignes.push(...nonStopForwardingLines(router));
   if (extra?.defaultMetric !== undefined) lignes.push(`default-metric ${extra.defaultMetric}`);
   if (extra?.defaultInformation) lignes.push(defaultInformationLine(extra.defaultInformation));
   return lignes;

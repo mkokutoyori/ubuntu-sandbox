@@ -10,6 +10,7 @@
  * without importing Router directly (avoids circular dependencies).
  */
 
+import type { GracefulHelperPolicy } from '../../ospf/GracefulRestart';
 import { isTunnelInterface } from './tunnel/TunnelInterfaces';
 import { aggregateExternalRoutes, lowestMetric, type ExternalSummary, type ExternalSummaryRules } from '@/network/ospf/ExternalSummary';
 import type { RoutePolicyResult, RoutePolicyRouteInput } from './policy/RoutePolicy';
@@ -99,15 +100,30 @@ export interface Ospfv3Settings {
   defaultInformation?: DefaultInformationOriginate;
   distributeList?: { name: string; direction: 'in' | 'out' };
   bfdAllInterfaces?: boolean;
-  gracefulRestart?: { enabled: boolean; gracePeriod: number };
+  restart?: OspfRestartConfiguration;
 }
+
+export interface OspfRestartConfiguration {
+  readonly periodSec?: number;
+  readonly helper?: Partial<GracefulHelperPolicy>;
+}
+
+export interface OspfRestartDefaults {
+  readonly opaqueCapability: boolean;
+  readonly helper: GracefulHelperPolicy;
+}
+
+export const RESTART_HELPER_BY_DEFAULT: OspfRestartDefaults = Object.freeze({
+  opaqueCapability: true, helper: { enabled: true, strictLsaChecking: false },
+});
 
 export interface OSPFExtraConfig {
   distance?: { all?: number; intraArea?: number; interArea?: number; external?: number };
   shutdown?: boolean;
   spfThrottle?: { initial: number; hold: number; max: number };
   maxLsa?: number;
-  gracefulRestart?: { enabled: boolean; gracePeriod: number };
+  restart?: OspfRestartConfiguration;
+  ciscoNsf?: { enabled: boolean; enforceGlobal: boolean; helperDisabled: boolean };
   bfdAllInterfaces?: boolean;
   redistributeStatic?: Ospfv2Redistribution;
   redistributeConnected?: Ospfv2Redistribution;
@@ -159,6 +175,7 @@ export interface OSPFRouterContext {
    */
   maximumPathsFor?(proto: string): number;
   checksOspfMtu?(): boolean;
+  ospfRestartDefaults?(): OspfRestartDefaults;
   ospfLoopbacksAreFree?(): boolean;
   getMonotonicClockMs?(): number;
   defaultOspfPreference?(external: boolean): number;
@@ -232,7 +249,14 @@ export class RouterOSPFIntegration {
   // Public Methods — Enable/Disable/Getters
   // ════════════════════════════════════════════════════════════════
 
-  routerIdManuel = false;
+  private manualRouterId: string | null = null;
+
+  configureRouterId(routerId: string): void {
+    this.manualRouterId = routerId;
+    if (this.ospfEngine?.getNeighborCount() === 0) this.ospfEngine.setRouterId(routerId);
+  }
+
+  configuredRouterId(): string | null { return this.manualRouterId ?? this.ospfEngine?.getRouterId() ?? null; }
 
   routerIdAutomatique(): string | null {
     const candidates: RouterIdCandidate[] = [];
@@ -243,14 +267,6 @@ export class RouterOSPFIntegration {
       candidates.push({ iface: nom, ip: ip.toString() });
     }
     return electRouterId(candidates);
-  }
-
-  reelireRouterId(): string | null {
-    if (!this.ospfEngine) return null;
-    if (this.routerIdManuel) return this.ospfEngine.getRouterId();
-    const auto = this.routerIdAutomatique();
-    if (auto) this.ospfEngine.setRouterId(auto);
-    return auto;
   }
 
   /**
@@ -272,7 +288,7 @@ export class RouterOSPFIntegration {
    * main n'est jamais touche.
    */
   private allouerRouterIdSiManquant(): void {
-    if (!this.ospfEngine || this.routerIdManuel) return;
+    if (!this.ospfEngine || this.manualRouterId !== null) return;
     if (this.ospfEngine.getRouterId() !== OSPF_ROUTER_ID_ABSENT) return;
     const auto = this.routerIdAutomatique();
     if (auto) this.ospfEngine.setRouterId(auto);
@@ -318,6 +334,7 @@ export class RouterOSPFIntegration {
     if (this.ospfEngine) {
       this.ospfEngine.shutdown();
       this.ospfEngine = null;
+      this.manualRouterId = null;
       this.ctx.setRoutingTable(this.ctx.getRoutingTable().filter(r => r.type !== 'ospf'));
       Logger.info(this.ctx.id, 'ospf:disabled', `${this.ctx.name}: OSPF disabled`);
     }
@@ -747,11 +764,38 @@ export class RouterOSPFIntegration {
   private tuneProcess(engine: OSPFEngine): void {
     const { maxMetric, timersLsaArrivalMs, timersLsaIntervalMs, spfThrottle } = this.extraConfig;
     engine.setMaximumMetric(maxMetric ?? null);
+    engine.setOpaqueCapability(this.isOpaqueCapable());
+    engine.setGracefulHelper(this.restartHelperOf(this.extraConfig.restart));
     engine.setLsaPacing(timersLsaArrivalMs, timersLsaIntervalMs);
     engine.setThrottleSPF(
       spfThrottle?.initial ?? OSPF_CONSTANTS.SPF_THROTTLE_INITIAL_MS, spfThrottle?.hold ?? OSPF_CONSTANTS.SPF_THROTTLE_HOLD_MS,
       spfThrottle?.max ?? OSPF_CONSTANTS.SPF_THROTTLE_MAX_MS,
     );
+  }
+
+  private restartDefaults(): OspfRestartDefaults { return this.ctx.ospfRestartDefaults?.() ?? RESTART_HELPER_BY_DEFAULT; }
+
+  isOpaqueCapable(): boolean { return this.extraConfig.capabilities?.opaque ?? this.restartDefaults().opaqueCapability; }
+
+  restartHelperOf(configured: OspfRestartConfiguration | undefined): GracefulHelperPolicy {
+    return { ...this.restartDefaults().helper, ...configured?.helper };
+  }
+
+  tuneRestart(): void {
+    this.ospfEngine?.setOpaqueCapability(this.isOpaqueCapable());
+    this.ospfEngine?.setGracefulHelper(this.restartHelperOf(this.extraConfig.restart));
+    this.ospfv3Engine?.setGracefulHelper(this.restartHelperOf(this.extraConfig.v3.restart));
+  }
+
+  resetProcess(): void {
+    const engine = this.ospfEngine;
+    if (!engine || this.extraConfig.shutdown) return;
+    this.tuneProcess(engine);
+    engine.restart(null, this.manualRouterId ?? this.routerIdAutomatique() ?? engine.getRouterId());
+  }
+
+  resetV3Process(): void {
+    this.ospfv3Engine?.restart(null);
   }
 
   private enabledAtMs = 0;
@@ -760,6 +804,7 @@ export class RouterOSPFIntegration {
 
   machineStarted(): void {
     if (!this.ospfEngine) return;
+    if (this.manualRouterId !== null && this.manualRouterId !== this.ospfEngine.getRouterId()) this.resetProcess();
     this.tuneProcess(this.ospfEngine);
     this.ospfEngine.startupBegins();
   }
@@ -796,6 +841,7 @@ export class RouterOSPFIntegration {
   private activateV3Interfaces(): void {
     this.electRouterIdV3();
     const engine = this.ospfv3Engine;
+    engine?.setGracefulHelper(this.restartHelperOf(this.extraConfig.v3.restart));
     if (!engine || engine.getRouterId() === OSPF_ROUTER_ID_ABSENT) return;
     const { interfaces, virtualLinks } = this.extraConfig.v3;
     for (const [name, iface] of [...engine.getInterfaces()]) {

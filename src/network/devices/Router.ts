@@ -213,7 +213,9 @@ export type { RIPConfig } from './router/RouterRIPEngine';
 import { IPv6DataPlane } from './router/IPv6DataPlane';
 export type { IPv6RouteEntry, NeighborState, NeighborCacheEntry, RAConfig } from './router/IPv6DataPlane';
 import { RouterDhcpClient } from './router/RouterDhcpClient';
-import { RouterOSPFIntegration, type OspfInterfaceSettings } from './router/RouterOSPFIntegration';
+import {
+  RESTART_HELPER_BY_DEFAULT, RouterOSPFIntegration, type OspfInterfaceSettings, type OspfRestartDefaults,
+} from './router/RouterOSPFIntegration';
 import { RouterDynamicRouting } from './router/RouterDynamicRouting';
 import { NetworkOsCredentialStore } from './router/aaa/NetworkOsCredentialStore';
 import { SecurityAuditLog } from './router/aaa/SecurityAuditLog';
@@ -697,6 +699,7 @@ export abstract class Router extends Equipment implements CredentialAuthenticato
       sendFrame: (iface, frame) => { this.sendFrame(iface, frame); },
       getArpEntry: (ip) => this.arpTable.get(ip),
       checksOspfMtu: () => this.checksOspfMtu(),
+      ospfRestartDefaults: () => this.ospfRestartDefaults(),
       ospfLoopbacksAreFree: () => this.ospfLoopbacksAreFree(),
       getMonotonicClockMs: () => this.getMonotonicClockMs(),
       summaryMetricOf: this.ospfSummaryMetric(),
@@ -2003,6 +2006,8 @@ export abstract class Router extends Equipment implements CredentialAuthenticato
   protected abstract getVendorPortName(index: number): string;
 
   protected checksOspfMtu(): boolean { return false; }
+
+  protected ospfRestartDefaults(): OspfRestartDefaults { return RESTART_HELPER_BY_DEFAULT; }
 
   protected ospfLoopbacksAreFree(): boolean { return false; }
 

@@ -28,6 +28,8 @@ import type {
   DefaultInformationOriginate, OspfInterfaceSettings, Ospfv2Redistribution, Ospfv3InterfaceSettings, Ospfv3Redistribution,
 } from '../../router/RouterOSPFIntegration';
 import { VRP_WRONG_PARAMETER } from './HuaweiConfigCommands';
+import { vrpRestart, vrpRestartLines } from './vrpOspfRestart';
+import type { OspfRestartConfiguration } from '../../router/RouterOSPFIntegration';
 import { resolveHuaweiInterfaceName } from './HuaweiDisplayCommands';
 import { padToWidth } from '@/network/devices/shells/cli/TextTable';
 
@@ -89,7 +91,7 @@ export function registerOSPFSystemCommands(
     if (!router._getOSPFEngineInternal()) {
       router._enableOSPF(processId);
     }
-    if (routerId) router._getOSPFEngineInternal()?.setRouterId(routerId);
+    if (routerId) router.getOspfIntegration().configureRouterId(routerId);
     ctx.setMode('ospf');
     return '';
   });
@@ -228,9 +230,8 @@ export function buildOSPFViewCommands(
     // Le message nu suffit : la normalisation du point de sortie (V4)
     // lui donne l'echo de la ligne et le curseur.
     if (!estAdresseIPv4(args[0])) return 'Error: Wrong parameter.';
-    const ospf = ctx.r()._getOSPFEngineInternal();
-    if (!ospf) return 'Error: OSPF is not enabled.';
-    ospf.setRouterId(args[0]);
+    if (!ctx.r()._getOSPFEngineInternal()) return 'Error: OSPF is not enabled.';
+    ctx.r().getOspfIntegration().configureRouterId(args[0]);
     return '';
   });
 
@@ -406,14 +407,19 @@ export function buildOSPFViewCommands(
     return '';
   });
 
-  trie.registerGreedy('graceful-restart', 'Configure graceful restart', (args) => {
-    const extra = ctx.r()._getOSPFExtraConfig();
-    let gracePeriod = 120;
-    for (let i = 0; i < args.length - 1; i++) {
-      if (args[i].toLowerCase() === 'interval') gracePeriod = parseInt(args[i + 1], 10);
-    }
-    extra.gracefulRestart = { enabled: true, gracePeriod };
+  const settleRestart = (restart: OspfRestartConfiguration | undefined): string => {
+    ctx.r()._getOSPFExtraConfig().restart = restart;
+    ctx.r().getOspfIntegration().tuneRestart();
     return '';
+  };
+  trie.registerGreedy('graceful-restart', 'Configure graceful restart', (args) => {
+    const wanted = vrpRestart(args, ctx.r()._getOSPFExtraConfig().restart);
+    return typeof wanted === 'string' ? wanted : settleRestart(wanted);
+  });
+  trie.registerGreedy('undo graceful-restart', 'Disable graceful restart', (args) => {
+    const { restart } = ctx.r()._getOSPFExtraConfig();
+    if (args[0]?.toLowerCase() !== 'helper-role') return settleRestart(undefined);
+    return settleRestart(restart?.periodSec === undefined ? undefined : { periodSec: restart.periodSec, helper: { enabled: true } });
   });
 
   trie.register('log-peer-change', 'Log OSPF adjacency changes', () => {
@@ -485,9 +491,14 @@ export function buildOSPFViewCommands(
     return '';
   });
 
-  trie.register('opaque-capability enable', 'Enable OSPF opaque capability', () => {
+  const opaqueCapability = (opaque: boolean): string => {
+    const extra = ctx.r()._getOSPFExtraConfig();
+    extra.capabilities = { ...extra.capabilities, opaque };
+    ctx.r().getOspfIntegration().tuneRestart();
     return '';
-  });
+  };
+  trie.register('opaque-capability enable', 'Enable OSPF opaque capability', () => opaqueCapability(true));
+  trie.register('undo opaque-capability', 'Disable OSPF opaque capability', () => opaqueCapability(false));
 }
 
 // ─── OSPF Area View Commands ─────────────────────────────────────────
@@ -741,10 +752,16 @@ export function buildOSPFv3ViewCommands(
     return converge();
   });
 
-  trie.registerGreedy('graceful-restart', 'Configure OSPFv3 graceful restart', () => {
-    settings().gracefulRestart = { enabled: true, gracePeriod: 120 };
+  const settleRestart = (restart: OspfRestartConfiguration | undefined): string => {
+    settings().restart = restart;
+    ctx.r().getOspfIntegration().tuneRestart();
     return '';
+  };
+  trie.registerGreedy('graceful-restart', 'Configure OSPFv3 graceful restart', (args) => {
+    const wanted = vrpRestart(args, settings().restart);
+    return typeof wanted === 'string' ? wanted : settleRestart(wanted);
   });
+  trie.registerGreedy('undo graceful-restart', 'Disable OSPFv3 graceful restart', () => settleRestart(undefined));
 }
 
 export function buildOSPFv3AreaCommands(
@@ -1074,13 +1091,19 @@ export function registerOSPFDisplayCommands(trie: CommandTrie, getRouter: () => 
     () => displayOspfNeighborQueue(getRouter(), 'Request', (_ospf, nbr) => nbr.lsRequestList));
   trie.register('display ospf retrans-queue', 'Display OSPF retransmission queue',
     () => displayOspfNeighborQueue(getRouter(), 'Retransmit', (ospf, nbr) => ospf.lsuRetransmissionOf(nbr).queue));
-  trie.registerGreedy('reset ospf process', 'Restart OSPF process', (_args) => {
-    return 'Warning: The OSPF process will be reset. Continue? [Y/N]: Y\nOSPF process reset.';
-  });
+  const resetProcess = (): string => {
+    getRouter().getOspfIntegration().resetProcess();
+    return 'Warning: The OSPF process will be reset. Continue? [Y/N]:y';
+  };
+  trie.register('reset ospf process', 'Restart OSPF process', resetProcess);
   trie.registerGreedy('reset ospf', 'Reset OSPF data (counters/process)', (args) => {
-    if (args.includes('counters')) return 'OSPF counters reset.';
-    if (args.includes('process')) return 'OSPF process reset.';
-    return '';
+    const engine = getRouter()._getOSPFEngineInternal();
+    const [first, second] = args;
+    const action = /^\d+$/.test(first ?? '') ? second : first;
+    if (action !== first && engine?.getProcessId() !== Number(first)) return VRP_WRONG_PARAMETER;
+    if (action?.toLowerCase() === 'process') return resetProcess();
+    if (action?.toLowerCase() === 'counters') { engine?.resetPacketStats(); return ''; }
+    return VRP_WRONG_PARAMETER;
   });
 }
 
@@ -1296,12 +1319,13 @@ export function ospfProcessConfigLinesVrp(router: Router): string[] {
   const engine = router._getOSPFEngineInternal();
   if (!engine) return [];
   const config = engine.getConfig();
+  const configuredRouterId = router.getOspfIntegration().configuredRouterId();
   const extra = router._getOSPFExtraConfig();
   const { defaultInformation, distance, distributeList, spfThrottle } = extra;
   const loadBalancing = (extra as { maximumPaths?: number }).maximumPaths;
   return [
     '#', `ospf ${config.processId}`,
-    ...(config.routerId && config.routerId !== '0.0.0.0' ? [` router-id ${config.routerId}`] : []),
+    ...(configuredRouterId && configuredRouterId !== '0.0.0.0' ? [` router-id ${configuredRouterId}`] : []),
     ...(defaultInformation
       ? [[' default-route-advertise', ...(defaultInformation.always ? ['always'] : []), ...vrpRouteOptionWords(defaultInformation)].join(' ')] : []),
     ...(distance?.intraArea !== undefined ? [` preference ${distance.intraArea}`] : []),
@@ -1320,6 +1344,8 @@ export function ospfProcessConfigLinesVrp(router: Router): string[] {
     ...(extra.timersLsaArrivalMs !== undefined ? [` lsa-arrival-interval ${extra.timersLsaArrivalMs}`] : []),
     ...(extra.timersLsaIntervalMs !== undefined ? [` lsa-originate-interval ${extra.timersLsaIntervalMs}`] : []),
     ...(loadBalancing !== undefined ? [` maximum load-balancing ${loadBalancing}`] : []),
+    ...(extra.capabilities?.opaque ? [' opaque-capability enable'] : []),
+    ...vrpRestartLines(extra.restart),
     ...(extra.bfdAllInterfaces ? [' bfd all-interfaces enable'] : []),
     ...[...config.areas.values()].flatMap((area) => {
       const networks = config.networks.filter((network) => areasEqual(network.areaId, area.areaId));
@@ -1347,6 +1373,7 @@ export function ospfv3ProcessConfigLinesVrp(router: Router): string[] {
       ? [[' default-route-advertise', ...(v3.defaultInformation.always ? ['always'] : []), ...vrpRouteOptionWords(v3.defaultInformation)].join(' ')] : []),
     ...vrpImportLine('direct', v3.redistributeConnected), ...vrpImportLine('static', v3.redistributeStatic),
     ...[...engine.getConfig().passiveInterfaces].sort().map((name) => ` silent-interface ${huaweiDisplayInterfaceName(name)}`),
+    ...vrpRestartLines(v3.restart),
     ...(v3.distributeList ? [` filter-policy ipv6-prefix ${v3.distributeList.name} ${v3.distributeList.direction === 'in' ? 'import' : 'export'}`] : []),
   ];
   for (const area of engine.getConfig().areas.values()) {

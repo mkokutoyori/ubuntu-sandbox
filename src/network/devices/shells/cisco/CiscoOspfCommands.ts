@@ -28,6 +28,9 @@ import { classfulMask, inSameSubnet, isValidIPv4 } from '../../../core/ip';
 import { CommandTrie } from '../CommandTrie';
 import { EIGRP_EXTERNAL_AD } from '../../../eigrp/EIGRPEngine';
 import { IPAddress, IPv6Address, SubnetMask } from '../../../core/types';
+import {
+  MAX_RESTART_INTERVAL_SEC, configureOspfv3Restart, nonStopForwardingSpecs, showIpOspfNsf, showIpv6OspfGracefulRestart,
+} from './ciscoOspfNonStopForwarding';
 import type { CiscoShellContext } from './CiscoConfigCommands';
 import { iosShortInterfaceName, iosInterfaceStatus }
   from '@/network/devices/inspection/InterfaceStatusView';
@@ -217,10 +220,8 @@ function adresseReseau(ip: string, wildcard: string): string {
   trie.registerGreedy('router-id', 'Set OSPF Router ID', (args) => {
     if (args.length < 1) return '% Incomplete command.';
     if (!isValidIPv4(args[0])) return "% Invalid input detected at '^' marker.";
-    ctx.r().getOspfIntegration().routerIdManuel = true;
-    const ospf = ctx.r()._getOSPFEngineInternal();
-    if (!ospf) return '% OSPF is not configured';
-    ospf.setRouterId(args[0]);
+    if (!ctx.r()._getOSPFEngineInternal()) return '% OSPF is not configured';
+    ctx.r().getOspfIntegration().configureRouterId(args[0]);
     return '';
   });
 
@@ -484,15 +485,8 @@ export function buildConfigRouterOSPFv3Commands(trie: CommandTrie, ctx: CiscoShe
   trie.registerGreedy('area', 'OSPFv3 area parameters', (args) => configureOspfv3Area(ctx, args, true));
   trie.registerGreedy('no area', 'Remove OSPFv3 area parameters', (args) => configureOspfv3Area(ctx, args, false));
 
-  trie.registerGreedy('graceful-restart', 'Configure graceful restart', (_args) => {
-    const extra = ctx.r()._getOSPFExtraConfig().v3;
-    let gracePeriod = 120;
-    for (let i = 0; i < _args.length - 1; i++) {
-      if (_args[i].toLowerCase() === 'grace-period') gracePeriod = parseInt(_args[i + 1], 10);
-    }
-    extra.gracefulRestart = { enabled: true, gracePeriod };
-    return '';
-  });
+  trie.registerGreedy('graceful-restart', 'Configure graceful restart', (args) => configureOspfv3Restart(ctx, args, true));
+  trie.registerGreedy('no graceful-restart', 'Remove a graceful restart setting', (args) => configureOspfv3Restart(ctx, args, false));
 
   trie.registerGreedy('distribute-list', 'Filter routes', (args) => {
     if (args.length < 3) return '';
@@ -1401,22 +1395,7 @@ function processFeatureSpecs(ctx: CiscoShellContext): CommandSpec[] {
       run: () => { extra().bfdAllInterfaces = true; return converge(); },
       undo: () => { extra().bfdAllInterfaces = false; return converge(); },
     },
-    {
-      ...base, id: 'ospf-graceful-restart', path: ['graceful-restart'],
-      description: 'Configure graceful restart', undoDescription: 'Disable graceful restart',
-      run: () => { extra().gracefulRestart = { enabled: true, gracePeriod: 120 }; return ''; },
-      undo: () => { extra().gracefulRestart = undefined; return ''; },
-    },
-    {
-      ...base, id: 'ospf-graceful-restart-grace-period',
-      path: ['graceful-restart', 'grace-period', positiveNumber('seconds', 'Grace period in seconds')],
-      description: 'Grace period in seconds', undoDescription: 'Disable graceful restart',
-      run: (_session, args) => {
-        extra().gracefulRestart = { enabled: true, gracePeriod: Number(args.seconds) };
-        return '';
-      },
-      undo: () => { extra().gracefulRestart = undefined; return ''; },
-    },
+    ...nonStopForwardingSpecs(ctx),
     {
       ...base, id: 'ospf-max-metric-router-lsa', path: ['max-metric', 'router-lsa'],
       options: [
@@ -1759,10 +1738,22 @@ const ROUTER_OSPFV3_KEYWORDS:
 Readonly<Record<string, ReadonlyArray<AdapterKeyword>>> = {
   'passive-interface': [{ keyword: 'default', description: 'Suppress routing updates on all interfaces', argument: null }],
   'default-information originate': ROUTER_OSPF_KEYWORDS['default-information originate'],
-  'graceful-restart': [{
-    keyword: 'grace-period', description: 'Maximum time before the restart completes',
-    argument: OSPF_INT('secondes', 1, 1800, 'Grace period in seconds'),
-  }],
+  'graceful-restart': [
+    {
+      keyword: 'restart-interval', description: 'Graceful restart interval',
+      argument: OSPF_INT('seconds', 1, MAX_RESTART_INTERVAL_SEC, 'Seconds'),
+    },
+    {
+      keyword: 'helper', description: 'Graceful restart helper support',
+      argument: {
+        name: 'helper', type: 'ENUM', description: 'Helper support', optional: true,
+        values: [
+          { keyword: 'disable', description: 'Disable helper support' },
+          { keyword: 'strict-lsa-checking', description: 'Enable helper strict LSA checking' },
+        ],
+      },
+    },
+  ],
   bfd: [{ keyword: 'all-interfaces', description: 'Enable BFD on all interfaces', argument: null }],
   area: [
     {
@@ -1826,6 +1817,7 @@ export function registerOSPFShowCommands(trie: CommandTrie, getRouter: () => Rou
     return [lines[0], ...matched].join('\n');
   });
   trie.register('show ip ospf summary-address', 'Display OSPF summary addresses', () => showIpOspfSummaryAddress(getRouter()));
+  trie.register('show ip ospf nsf', 'NSF state information', () => showIpOspfNsf(getRouter()));
   trie.register('show ip ospf rib', 'Display OSPF local RIB', () => showIpOspfRib(getRouter()));
   trie.register('show ip ospf events', 'Display OSPF event log', () => showIpOspfEvents(getRouter()));
   trie.register('show ip ospf timers', 'Display OSPF timers', () => showIpOspfTimers(getRouter()));
@@ -1844,8 +1836,8 @@ export function registerOSPFShowCommands(trie: CommandTrie, getRouter: () => Rou
     else if (last === 'redistribution') router._ospfAutoConverge();
     else if (last === 'process' || last === 'force-spf' || args.length === 0) {
       ospf.clearEventLog();
-      if (last === 'process') router.getOspfIntegration().reelireRouterId();
-      router._ospfAutoConverge();
+      if (last === 'process') router.getOspfIntegration().resetProcess();
+      else router._ospfAutoConverge();
     }
     return '';
   });
@@ -1932,6 +1924,7 @@ export function registerOSPFShowCommands(trie: CommandTrie, getRouter: () => Rou
     const router = getRouter();
     switch (view?.toLowerCase()) {
       case undefined: return showIpv6Ospf(router, processId);
+      case 'graceful-restart': return showIpv6OspfGracefulRestart(router);
       case 'neighbor': return showIpv6OspfNeighbor(router, rest);
       case 'interface': return showIpv6OspfInterface(router, rest.length > 0 ? resolveOSPFIfName(rest.join('')) : undefined);
       case 'database': {
@@ -2036,9 +2029,6 @@ function showIpOspf(router: Router): string {
   }
   if (extra.maxLsa) {
     lines.push(` Maximum number of LSAs allowed: ${extra.maxLsa}`);
-  }
-  if (extra.gracefulRestart?.enabled) {
-    lines.push(` Graceful restart enabled, grace period ${extra.gracefulRestart.gracePeriod}`);
   }
 
   // NBMA neighbors
@@ -2983,6 +2973,7 @@ export function ospfIpv6ShowSpecs(getRouter: () => Router): CommandSpec[] {
       keywordsFor: (path) => ({
         'show ipv6 ospf': [
           { keyword: 'database', description: 'Database contents' },
+          { keyword: 'graceful-restart', description: 'Graceful restart state information' },
           { keyword: 'interface', description: 'Interface configuration' },
           { keyword: 'neighbor', description: 'Neighbor information' },
         ],

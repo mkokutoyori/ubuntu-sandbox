@@ -135,6 +135,22 @@ function undoInterfacePlan(ifName: string): CommandInteractionPlan {
   };
 }
 
+function resetOspfProcessPlan(command: string): CommandInteractionPlan {
+  return {
+    steps: [
+      { kind: 'output', lines: ['Warning: The OSPF process will be reset. Continue? [Y/N]:'] },
+      {
+        kind: 'confirmation',
+        prompt: '',
+        defaultAnswer: 'no',
+        storeAs: 'reset_ospf_confirmed',
+        validate: cancelOnNo('Info: The operation is canceled.'),
+      },
+      { kind: 'run', run: async (rt) => { await rt.exec(command); } },
+    ],
+  };
+}
+
 export function huaweiInteractionPlanFor(commandLine: string): CommandInteractionPlan | null {
   const toks = commandLine.trim().split(/\s+/).filter(Boolean);
   if (toks.length === 0) return null;
@@ -145,6 +161,9 @@ export function huaweiInteractionPlanFor(commandLine: string): CommandInteractio
     return undoInterfacePlan(toks.slice(2).join(''));
   }
 
+  if (matchesKeyword(toks[0], 'reset') && toks[1]?.toLowerCase() === 'ospf' && matchesKeyword(toks[toks.length - 1], 'process')) {
+    return resetOspfProcessPlan(toks.join(' '));
+  }
   if (toks.length === 1 && toks[0].toLowerCase() === 'save') return savePlan();
   if (toks.length === 1 && toks[0].toLowerCase() === 'reboot') return rebootPlan();
   if (toks.length === 2 && toks[0].toLowerCase() === 'reset' && matchesKeyword(toks[1], 'saved-configuration')) {

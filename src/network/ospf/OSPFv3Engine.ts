@@ -7,8 +7,10 @@ import type {
 } from './types';
 import {
   OSPFV3_ALL_SPF_ROUTERS, OSPFV3_PREFIX_LA, OSPF_INFINITY_METRIC, OSPF_INITIAL_SEQUENCE_NUMBER, OSPF_MAX_AGE, OSPF_VERSION_3,
-  areasEqual, isBackboneAreaId, makeLSDBKey,
+  announcedAsFull, areasEqual, isBackboneAreaId, makeLSDBKey, type GraceLSA,
 } from './types';
+import { OSPFV3_LSA_GRACE } from './GraceLsa';
+import type { AdjacencyStanding, GracefulRestartRequest } from './GracefulRestart';
 import {
   OSPFV3_UNSPECIFIED, computeOSPFv3LSAChecksum, ospfv3LsaLength, verifyOSPFv3LSAChecksum,
 } from './Ospf3Wire';
@@ -205,6 +207,35 @@ export class OSPFv3Engine extends LinkStateEngine {
     return V6_BIT | R_BIT | external;
   }
 
+  protected composeGrace(iface: OSPFInterface, request: GracefulRestartRequest, sequence: number): GraceLSA {
+    const lsa: GraceLSA = {
+      lsAge: 0, options: 0, lsType: OSPFV3_LSA_GRACE, linkStateId: String((iface as OSPFv3Interface).interfaceId),
+      advertisingRouter: this.config.routerId, lsSequenceNumber: sequence, checksum: 0, length: 0,
+      gracePeriodSec: request.periodSec, reason: request.reason,
+    };
+    lsa.length = ospfv3LsaLength(lsa);
+    return lsa;
+  }
+
+  protected adjacenciesOf(areaId: string, own: LSA): AdjacencyStanding[] {
+    return (own as OSPFv3RouterLSA).links.flatMap((link) => {
+      const peer = link.neighborRouterId;
+      if (link.type !== 2) {
+        const answers = this.lookupLSA(areaId, OSPFV3_LSA_ROUTER, ROUTER_LSA_ID, peer) as OSPFv3RouterLSA | undefined;
+        const answered = answers?.links.some((back) => back.type === link.type && back.neighborRouterId === this.config.routerId);
+        return [this.standingOf(peer, answered)];
+      }
+      const network = this.lookupLSA(areaId, OSPFV3_LSA_NETWORK, String(link.neighborInterfaceId), peer) as OSPFv3NetworkLSA | undefined;
+      if (peer === this.config.routerId) return this.attachedStandings(network?.attachedRouters);
+      return [this.standingOf(peer, network?.attachedRouters.includes(this.config.routerId))];
+    });
+  }
+
+  protected override forgetDatabase(): void {
+    super.forgetDatabase();
+    this.linkOf.clear();
+  }
+
   protected designationOf(party: { routerId: string }): string {
     return party.routerId;
   }
@@ -361,7 +392,7 @@ export class OSPFv3Engine extends LinkStateEngine {
   private isTransit(iface: OSPFInterface): boolean {
     if (iface.networkType !== 'broadcast' && iface.networkType !== 'nbma') return false;
     if (iface.state === 'DR') return this.hasFullNeighborOnInterface(iface);
-    return iface.neighbors.get(iface.dr)?.state === 'Full';
+    return announcedAsFull(iface.neighbors.get(iface.dr));
   }
 
   private routerLinksOf(iface: OSPFv3Interface): OSPFv3RouterLink[] {
@@ -376,7 +407,7 @@ export class OSPFv3Engine extends LinkStateEngine {
       }];
     }
     if (iface.state !== 'PointToPoint') return [];
-    return [...iface.neighbors.values()].filter((neighbor) => neighbor.state === 'Full').map((neighbor) => ({
+    return [...iface.neighbors.values()].filter((neighbor) => announcedAsFull(neighbor)).map((neighbor) => ({
       type: this.isVirtual(iface) ? 4 : 1,
       metric: iface.unicastNeighbors?.find((entry) => entry.address === neighbor.ipAddress)?.cost || iface.cost,
       interfaceId: iface.interfaceId,
@@ -458,7 +489,7 @@ export class OSPFv3Engine extends LinkStateEngine {
       options: this.optionsFor(iface.areaId),
       attachedRouters: [
         this.config.routerId,
-        ...[...iface.neighbors.values()].filter((neighbor) => neighbor.state === 'Full').map((neighbor) => neighbor.routerId),
+        ...[...iface.neighbors.values()].filter((neighbor) => announcedAsFull(neighbor)).map((neighbor) => neighbor.routerId),
       ],
     }));
     this.originateNetworkPrefixes(v3);
@@ -470,7 +501,7 @@ export class OSPFv3Engine extends LinkStateEngine {
     const prefixes = new Map<string, OSPFv3Prefix>();
     for (const lsa of this.linkLSAsOn(iface.name)) {
       const own = lsa.advertisingRouter === this.config.routerId;
-      if (!own && iface.neighbors.get(lsa.advertisingRouter)?.state !== 'Full') continue;
+      if (!own && !announcedAsFull(iface.neighbors.get(lsa.advertisingRouter))) continue;
       for (const entry of lsa.prefixes) {
         prefixes.set(`${entry.prefix}/${entry.prefixLen}`, { ...entry, metric: 0 });
       }

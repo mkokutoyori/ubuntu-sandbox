@@ -63,7 +63,8 @@ const REGLAGES = [
   'default-information originate',
   'default-information originate always',
   'graceful-restart',
-  'graceful-restart grace-period 240',
+  'graceful-restart restart-interval 240',
+  'graceful-restart helper strict-lsa-checking',
   'bfd all-interfaces',
   'distribute-list prefix-list FOO in',
 ];

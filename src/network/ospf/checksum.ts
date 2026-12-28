@@ -6,6 +6,7 @@
  * independently testable.
  */
 
+import { graceTlvBytes, isGraceLsa } from './GraceLsa';
 import type { LSA, RouterLSA, NetworkLSA, SummaryLSA, ExternalLSA, NSSAExternalLSA } from './types';
 
 /**
@@ -72,6 +73,8 @@ function serializeLSAForChecksum(lsa: LSA): number[] {
     const tag = e.externalRouteTag >>> 0;
     bytes.push((tag >>> 24) & 0xFF, (tag >>> 16) & 0xFF, (tag >>> 8) & 0xFF, tag & 0xFF);
   }
+
+  if (isGraceLsa(lsa)) bytes.push(...graceTlvBytes(lsa));
 
   return bytes;
 }

@@ -7,6 +7,7 @@
  *   - Boot sequence: Huawei VRP bootstrap
  */
 
+import type { OspfRestartDefaults } from './router/RouterOSPFIntegration';
 import { vrpVtyBanners, type VtyBanners } from './router/vty/vtyBanners';
 import type { SshClientProfile } from '../protocols/ssh/SshClientProfile';
 import { SSH_HUAWEI_VRP_IDENTIFICATION } from '@/network/protocols/ssh/serverIdentification';
@@ -83,6 +84,10 @@ const VRP_DEFAULT_PREFERENCES: Readonly<Record<RouteSourceWithPreference, number
 
 export class HuaweiRouter extends Router {
   protected override ospfLoopbacksAreFree(): boolean { return true; }
+
+  protected override ospfRestartDefaults(): OspfRestartDefaults {
+    return { opaqueCapability: false, helper: { enabled: false, strictLsaChecking: true } };
+  }
 
   protected override ospfSummaryMetric(): ExternalSummaryRules['metricOf'] { return highestMetricAboveComponents; }
 

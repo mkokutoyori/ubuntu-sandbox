@@ -1,5 +1,8 @@
 import { aggregateExternalRoutes, highestMetric } from '@/network/ospf/ExternalSummary';
-import { deadInMs, ospfNeighborRole } from './ospfNeighborRole';
+import {
+  CONTROL_PROCESSOR_SWITCH, SOFTWARE_RESTART, applyRestartSettings, gracefulRestartOf,
+} from './ospfRestart';
+import { deadTimeOf, ospfNeighborRole } from './ospfNeighborRole';
 import type { IEventBus } from '../../../../events/EventBus';
 import type { Port } from '../../../hardware/Port';
 import type { EthernetFrame, IPv6Packet } from '../../../core/types';
@@ -93,6 +96,7 @@ export class FirewallOspf6 {
     engine.setThrottleSPF(config.spfDelaySec * 1000, config.spfHoldSec * 1000, config.spfHoldSec * 1000);
     engine.setAbrRequiresBackbone(config.abrType !== 'standard');
     engine.setAdjacencyLogging(config.logNeighbourChanges, false);
+    applyRestartSettings(engine, config.restart);
     engine.setSendCallback((iface, packet, destination, virtualSource) => {
       sendOspfv3({
         port: (name) => this.portNamed(name), dataPlane: this.deps.dataPlane, sendFrame: this.deps.sendFrame,
@@ -116,10 +120,17 @@ export class FirewallOspf6 {
     this.installRoutes([]);
   }
 
-  restart(): boolean {
-    if (this.engine === null || this.config === null) return false;
-    this.apply(this.config);
-    return true;
+  clearProcess(): boolean {
+    this.engine?.restart(null);
+    return this.engine !== null;
+  }
+
+  restartRoutingSoftware(): void {
+    this.engine?.restart(gracefulRestartOf(this.config?.restart, SOFTWARE_RESTART));
+  }
+
+  resumeAfterTakeover(): void {
+    this.engine?.restart(gracefulRestartOf(this.config?.restart, CONTROL_PROCESSOR_SWITCH));
   }
 
   private declareArea(engine: OSPFv3Engine, area: Ospf6Area): void {
@@ -385,7 +396,7 @@ export class FirewallOspf6 {
       priority: neighbor.priority,
       state: neighbor.state,
       role: ospfNeighborRole(iface, neighbor.routerId),
-      deadInMs: deadInMs(iface, neighbor.lastHelloReceived, engine.now()),
+      ...deadTimeOf(iface, neighbor, engine.now()),
       iface: iface.name,
       instanceId: iface.instanceId ?? 0,
       address: neighbor.ipAddress,

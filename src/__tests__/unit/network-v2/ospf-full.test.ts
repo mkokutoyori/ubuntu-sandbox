@@ -824,12 +824,12 @@ describe('OSPFv2 – Advanced Features', () => {
     const r = Router('router-cisco', 'R1');
     await r.executeCommand('enable'); await r.executeCommand('configure terminal');
     await r.executeCommand('router ospf 1');
-    await r.executeCommand('graceful-restart grace-period 120');
+    await r.executeCommand('nsf ietf restart-interval 120');
     await r.executeCommand('end');
 
-    const output = await r.executeCommand('show ip ospf');
-    expect(output).toContain('Graceful restart enabled');
-    expect(output).toContain('grace period 120');
+    const output = await r.executeCommand('show ip ospf nsf');
+    expect(output).toContain('Non-Stop Forwarding enabled');
+    expect(output).toContain('IETF NSF helper support enabled');
   });
 
   // 3.29 – OSPF with BFD
@@ -1283,11 +1283,11 @@ describe('OSPFv3 – Advanced & Dual Stack', () => {
     const r = Router('router-cisco', 'R1');
     await r.executeCommand('enable'); await r.executeCommand('configure terminal');
     await r.executeCommand('ipv6 router ospf 1');
-    await r.executeCommand('graceful-restart grace-period 90');
+    await r.executeCommand('graceful-restart restart-interval 90');
     await r.executeCommand('end');
 
-    const output = await r.executeCommand('show ipv6 ospf');
-    expect(output).toContain('Graceful restart enabled');
+    const output = await r.executeCommand('show ipv6 ospf graceful-restart');
+    expect(output).toContain(' Graceful Restart enabled\n    restart-interval limit: 90 sec\n Graceful Restart helper support enabled');
   });
 
   // 5.46 – OSPFv3 loopback advertisement between two routers
