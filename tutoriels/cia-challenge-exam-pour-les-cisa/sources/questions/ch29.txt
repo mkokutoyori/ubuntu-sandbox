@@ -1,0 +1,6 @@
+# D6 (Norme 14.3)
+« Vingt-deux des cinquante contrats examinés n'ont pas été relus par le service juridique, comme l'exige la politique. L'organisation risque d'accepter des clauses défavorables. » Quel élément manque à ce constat ?
++ La cause. | On connaît le critère (la politique), la condition (22 sur 50) et l'effet (clauses défavorables), mais pas la raison.
+- Le critère. | C'est la relecture exigée par la politique.
+- La condition. | Ce sont les vingt-deux contrats non relus.
+- L'effet. | C'est le risque de clauses défavorables.

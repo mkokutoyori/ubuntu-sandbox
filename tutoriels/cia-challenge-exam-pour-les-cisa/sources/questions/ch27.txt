@@ -1,0 +1,6 @@
+# D4
+Un auditeur a reçu un fichier de 80 000 ventes pour rechercher des remises non autorisées. Que doit-il faire avant de lancer son analyse ?
++ Rapprocher le nombre et le total des ventes avec le grand livre. | Il doit s'assurer que les données sont complètes et exactes ; sinon, toute conclusion est fragile.
+- Trier les ventes par montant, afin de concentrer son attention sur les plus importantes. | C'est déjà de l'analyse, sur des données dont il ne sait rien.
+- Supprimer les ventes sans remise, qui alourdissent inutilement le fichier à traiter. | Il ferait disparaître une partie de la population avant de l'avoir vérifiée.
+- Demander au directeur commercial la liste des remises qu'il juge anormales. | Cela remplacerait l'analyse par l'opinion de l'audité.

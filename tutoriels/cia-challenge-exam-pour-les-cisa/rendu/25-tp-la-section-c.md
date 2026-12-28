@@ -1,6 +1,6 @@
 ## TP : la section C avant de partir en mission
 
-Trente questions, **36 minutes**. Cette fois, vous allez croiser de la comptabilité, des processus, de la fraude et des calculs. Prenez une calculatrice simple : l'examen en fournit une à l'écran, du même genre.
+Trente questions, **36 minutes**. Cette fois, vous allez croiser de la comptabilité, des processus, de la fraude et des calculs. Faites-les sur une feuille : les nombres sont choisis pour cela, et vous arriverez plus serein que celui qui compte sur sa calculatrice.
 
 Un conseil : dans les questions de contrôle, soulignez mentalement **qui fait quoi**, et cherchez les trois verbes : autoriser, enregistrer, garder.
 

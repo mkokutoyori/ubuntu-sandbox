@@ -1,0 +1,6 @@
+# D9 (Norme 12.3)
+Une auditrice très expérimentée, titulaire du CIA depuis quinze ans, réalise une mission qu'elle a déjà conduite trois fois. Quelle supervision convient ?
++ Une supervision allégée, avec une trace de la relecture. | L'étendue dépend de l'expérience et de la complexité, mais la supervision existe toujours et se documente.
+- Aucune, puisque ses qualifications garantissent la qualité de ses travaux. | Aucune certification ne dispense de supervision.
+- La même que pour un auditeur débutant, par souci d'égalité de traitement. | Elle s'adapte à la personne et à la mission.
+- Une relecture par la direction auditée, qui connaît le mieux cette activité. | L'audité n'a pas à superviser une mission d'audit.
