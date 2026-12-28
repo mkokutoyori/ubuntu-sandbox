@@ -1,0 +1,313 @@
+
+User created.
+
+
+Grant succeeded.
+
+
+Table created.
+
+create materialized view log on t with zorglub
+                                       *
+ERROR at line 1:
+ORA-00922: missing or invalid option
+
+
+create materialized view log on t zorglub
+                                  *
+ERROR at line 1:
+ORA-12044: invalid CREATE MATERIALIZED VIEW LOG option
+
+
+create materialized view log on t with primary key (a) zorglub
+                                                       *
+ERROR at line 1:
+ORA-00933: SQL command not properly ended
+
+
+create materialized view log on t with primary
+                                             *
+ERROR at line 1:
+ORA-02000: missing KEY keyword
+
+
+create materialized view log on t with primary key, primary key
+                                                    *
+ERROR at line 1:
+ORA-00922: missing or invalid option
+
+
+create materialized view log on t with rowid, rowid
+                                              *
+ERROR at line 1:
+ORA-00922: missing or invalid option
+
+
+create materialized view log on t with object id
+*
+ERROR at line 1:
+ORA-12086: table "ZML"."T" is not an object table
+
+
+create materialized view log on t including values
+                                            *
+ERROR at line 1:
+ORA-02000: missing NEW keyword
+
+
+create materialized view log on t purge
+                                      *
+ERROR at line 1:
+ORA-00922: missing or invalid option
+
+
+create materialized view log on t with ()
+                                        *
+ERROR at line 1:
+ORA-00936: missing expression
+
+
+
+Materialized view log created.
+
+
+FIL PRI ROW
+--- --- ---
+YES YES NO
+
+1 row selected.
+
+
+Materialized view log dropped.
+
+
+Materialized view log created.
+
+
+INC
+---
+YES
+
+1 row selected.
+
+
+Materialized view log dropped.
+
+
+Materialized view log created.
+
+create materialized view log on t tablespace nosuch
+*
+ERROR at line 1:
+ORA-12000: a materialized view log already exists on table 'T'
+
+
+
+Materialized view log dropped.
+
+create materialized view log on t tablespace nosuch
+*
+ERROR at line 1:
+ORA-00959: tablespace 'NOSUCH' does not exist
+
+
+
+Materialized view log created.
+
+
+COLUMN_NAME
+--------------------------------------------------------------------------------------------------------------------------------
+ID
+B
+A
+M_ROW$$
+SEQUENCE$$
+SNAPTIME$$
+DMLTYPE$$
+OLD_NEW$$
+CHANGE_VECTOR$$
+XID$$
+
+10 rows selected.
+
+
+TABLESPACE_NAME                  PCT_FREE LOG
+------------------------------ ---------- ---
+USERS                                  20 NO
+
+1 row selected.
+
+
+Materialized view log dropped.
+
+
+Materialized view log created.
+
+ Name                                                                                      Null?    Type
+ ----------------------------------------------------------------------------------------- -------- ------------------------------------------------------------
+ ID                                                                                                 NUMBER
+ DMLTYPE$$                                                                                          VARCHAR2(1)
+ OLD_NEW$$                                                                                          VARCHAR2(1)
+ CHANGE_VECTOR$$                                                                                    RAW(255)
+ XID$$                                                                                              NUMBER
+
+
+COM
+---
+YES
+
+1 row selected.
+
+
+1 row created.
+
+
+        ID D O
+---------- - -
+CHANGE_VECTOR$$
+----------------------------------------------------------------------------------------------------------------------------------------------------------------
+X
+---
+         1 I N
+FE
+xid
+
+
+1 row selected.
+
+
+Commit complete.
+
+
+Materialized view created.
+
+
+1 row created.
+
+
+Commit complete.
+
+
+PL/SQL procedure successfully completed.
+
+
+  COUNT(*)
+----------
+         0
+
+1 row selected.
+
+
+INDEX_NAME
+--------------------------------------------------------------------------------------------------------------------------------
+COLUMN_NAME
+----------------------------------------------------------------------------------------------------------------------------------------------------------------
+I_MLOG$_T
+XID$$
+
+
+1 row selected.
+
+
+Materialized view log dropped.
+
+
+Materialized view log created.
+
+
+PUR PUR
+--- ---
+YES NO
+
+1 row selected.
+
+
+Materialized view log dropped.
+
+
+Materialized view log created.
+
+
+PUR PUR
+--- ---
+PURGE_INTERVAL
+----------------------------------------------------------------------------------------------------------------------------------------------------------------
+NO  YES
+sysdate+1
+
+
+1 row selected.
+
+
+Materialized view log dropped.
+
+create view v as select * from t
+            *
+ERROR at line 1:
+ORA-01031: insufficient privileges
+
+
+create materialized view log on v
+*
+ERROR at line 1:
+ORA-00942: table or view does not exist
+
+
+
+Table created.
+
+create materialized view log on gt
+*
+ERROR at line 1:
+ORA-14451: unsupported feature with temporary table
+
+
+alter materialized view log on t add rowid
+*
+ERROR at line 1:
+ORA-12002: there is no materialized view log on table "ZML"."T"
+
+
+
+Materialized view log created.
+
+
+Materialized view log altered.
+
+
+Materialized view log altered.
+
+alter materialized view log on t add primary key
+*
+ERROR at line 1:
+ORA-12025: materialized view log on "ZML"."T" already has primary keys
+
+
+
+Materialized view log altered.
+
+
+COLUMN_NAME
+--------------------------------------------------------------------------------------------------------------------------------
+ID
+SNAPTIME$$
+DMLTYPE$$
+OLD_NEW$$
+CHANGE_VECTOR$$
+XID$$
+M_ROW$$
+A
+SEQUENCE$$
+
+9 rows selected.
+
+
+ROW PRI FIL SEQ INC
+--- --- --- --- ---
+YES YES YES YES YES
+
+1 row selected.
+
+
+User dropped.
+

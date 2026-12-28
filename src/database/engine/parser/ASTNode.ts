@@ -1803,17 +1803,45 @@ export interface CreateMaterializedViewStatement extends ASTNode {
   buildMode?: 'IMMEDIATE' | 'DEFERRED';
   refreshMethod?: 'COMPLETE' | 'FORCE' | 'FAST';
   refreshMode?: 'DEMAND' | 'COMMIT';
+  keyedByRowid?: boolean;
+}
+
+export interface MviewLogRecording {
+  rowid: boolean;
+  primaryKey: boolean;
+  sequence: boolean;
+  objectId: boolean;
+  commitScn: boolean;
+  filterColumns: { name: string; offset: number }[];
+}
+
+export interface MviewLogPurge {
+  mode: 'SYNCHRONOUS' | 'ASYNCHRONOUS' | 'DEFERRED';
+  start?: Expression;
+  next?: Expression;
+  nextText?: string;
 }
 
 export interface CreateMviewLogStatement extends ASTNode {
   type: 'CreateMviewLogStatement';
   schema?: string;
   table: string;
-  withRowid: boolean;
-  withPrimaryKey: boolean;
-  withSequence: boolean;
-  filterColumns?: string[];
+  recording: MviewLogRecording;
+  physical: PhysicalAttributes;
+  tablespace?: string;
+  includeNewValues: boolean;
+  purge?: MviewLogPurge;
+}
+
+export interface AlterMviewLogStatement extends ASTNode {
+  type: 'AlterMviewLogStatement';
+  schema?: string;
+  table: string;
+  force: boolean;
+  added?: MviewLogRecording;
+  physical: PhysicalAttributes;
   includeNewValues?: boolean;
+  purge?: MviewLogPurge;
 }
 
 export interface DropMviewLogStatement extends ASTNode {
@@ -1888,6 +1916,6 @@ export type Statement =
   // Database links / materialized views (stubs)
   | CreateDbLinkStatement | DropDbLinkStatement
   | CreateMaterializedViewStatement | DropMaterializedViewStatement | AlterMaterializedViewStatement
-  | CreateMviewLogStatement | DropMviewLogStatement
+  | CreateMviewLogStatement | AlterMviewLogStatement | DropMviewLogStatement
   // PL/SQL
   | PLSQLBlock;

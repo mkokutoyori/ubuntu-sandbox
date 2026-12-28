@@ -1,0 +1,208 @@
+
+User created.
+
+
+Grant succeeded.
+
+
+Table created.
+
+
+Materialized view log created.
+
+
+Materialized view log altered.
+
+alter materialized view log on t zorg
+                                 *
+ERROR at line 1:
+ORA-12045: invalid ALTER MATERIALIZED VIEW LOG option
+
+
+alter materialized view log on t add zorg
+                                     *
+ERROR at line 1:
+ORA-00905: missing keyword
+
+
+
+Materialized view log altered.
+
+alter materialized view log on t add rowid
+*
+ERROR at line 1:
+ORA-12022: materialized view log on "ZML"."T" already has rowid
+
+
+alter materialized view log on t add sequence
+*
+ERROR at line 1:
+ORA-12100: materialized view log on "ZML"."T" already has sequence
+
+
+alter materialized view log on t add (a)
+*
+ERROR at line 1:
+ORA-12027: duplicate filter column
+
+
+alter materialized view log on t add (id)
+*
+ERROR at line 1:
+ORA-12027: duplicate filter column
+
+
+alter materialized view log on t add (nosuch)
+*
+ERROR at line 1:
+ORA-12026: invalid filter column detected
+
+
+
+Materialized view log altered.
+
+
+INC
+---
+NO
+
+1 row selected.
+
+
+Materialized view log altered.
+
+
+  PCT_FREE
+----------
+        30
+
+1 row selected.
+
+
+Materialized view log altered.
+
+
+PUR
+---
+PURGE_INTERVAL
+----------------------------------------------------------------------------------------------------------------------------------------------------------------
+YES
+sysdate+2
+
+
+1 row selected.
+
+
+Materialized view log altered.
+
+
+PUR
+---
+PURGE_INTERVAL
+----------------------------------------------------------------------------------------------------------------------------------------------------------------
+NO
+
+
+
+1 row selected.
+
+
+Materialized view log altered.
+
+alter materialized view log on nosuch add rowid
+*
+ERROR at line 1:
+ORA-00942: table or view does not exist
+
+
+
+1 row created.
+
+
+1 row updated.
+
+
+1 row deleted.
+
+
+        ID A                   B D O
+---------- ---------- ---------- - -
+CHANGE_VECTOR$$
+----------------------------------------------------------------------------------------------------------------------------------------------------------------
+         1 a                   1 I N
+FE
+
+         1 a                   1 U O
+08
+
+         1 a                   2 D O
+00
+
+
+3 rows selected.
+
+
+Materialized view log dropped.
+
+
+Materialized view log created.
+
+
+Materialized view log dropped.
+
+
+Materialized view log created.
+
+create materialized view log on t with rowid (a), sequence
+*
+ERROR at line 1:
+ORA-12000: a materialized view log already exists on table 'T'
+
+
+create materialized view log on t with rowid (a) sequence
+                                                 *
+ERROR at line 1:
+ORA-00933: SQL command not properly ended
+
+
+create materialized view log on t with sequence (a, b), rowid including new values
+*
+ERROR at line 1:
+ORA-12000: a materialized view log already exists on table 'T'
+
+
+
+COLUMN_NAME
+--------------------------------------------------------------------------------------------------------------------------------
+ID
+A
+M_ROW$$
+SNAPTIME$$
+DMLTYPE$$
+OLD_NEW$$
+CHANGE_VECTOR$$
+XID$$
+
+8 rows selected.
+
+
+Materialized view log dropped.
+
+create materialized view log on t with rowid including new values pctfree 5
+                                                                  *
+ERROR at line 1:
+ORA-00933: SQL command not properly ended
+
+
+
+Materialized view log created.
+
+create materialized view log on t with rowid including new values
+*
+ERROR at line 1:
+ORA-12000: a materialized view log already exists on table 'T'
+
+
+
+User dropped.
+

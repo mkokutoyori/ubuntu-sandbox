@@ -1,0 +1,376 @@
+
+User created.
+
+
+Grant succeeded.
+
+
+Table created.
+
+
+Materialized view log created.
+
+
+Materialized view created.
+
+
+INDEX_NAME
+--------------------------------------------------------------------------------------------------------------------------------
+COLUMN_NAME
+----------------------------------------------------------------------------------------------------------------------------------------------------------------
+I_MLOG$_T
+XID$$
+
+
+1 row selected.
+
+
+INDEX_NAME                                                                                                                       UNIQUENES
+-------------------------------------------------------------------------------------------------------------------------------- ---------
+INDEX_TYPE
+---------------------------
+I_MLOG$_T                                                                                                                        NONUNIQUE
+NORMAL
+
+
+1 row selected.
+
+
+COMMENTS
+----------------------------------------------------------------------------------------------------------------------------------------------------------------
+snapshot log for master table ZML.T
+
+1 row selected.
+
+
+TABLE_NAME
+--------------------------------------------------------------------------------------------------------------------------------
+COMMENTS
+----------------------------------------------------------------------------------------------------------------------------------------------------------------
+RUPD$_T
+temporary updatable snapshot log
+
+
+1 row selected.
+
+
+COLUMN_NAME
+--------------------------------------------------------------------------------------------------------------------------------
+DATA_TYPE                                                                                                                        DATA_LENGTH DATA_PRECISION
+-------------------------------------------------------------------------------------------------------------------------------- ----------- --------------
+DATA_SCALE N
+---------- -
+ID
+NUMBER                                                                                                                                    22
+           Y
+
+SNAPTIME$$
+DATE                                                                                                                                       7
+           Y
+
+DMLTYPE$$
+VARCHAR2                                                                                                                                   1
+           Y
+
+OLD_NEW$$
+VARCHAR2                                                                                                                                   1
+           Y
+
+CHANGE_VECTOR$$
+RAW                                                                                                                                      255
+           Y
+
+XID$$
+NUMBER                                                                                                                                    22
+           Y
+
+
+6 rows selected.
+
+
+no rows selected
+
+
+  PCT_FREE  INI_TRANS LOG
+---------- ---------- ---
+        10          1 YES
+
+1 row selected.
+
+
+1 row created.
+
+
+1 row created.
+
+
+1 row created.
+
+
+Commit complete.
+
+
+1 row deleted.
+
+
+Commit complete.
+
+
+PL/SQL procedure successfully completed.
+
+
+        ID
+----------
+         1
+
+1 row selected.
+
+
+  COUNT(*)
+----------
+         0
+
+1 row selected.
+
+
+1 row updated.
+
+
+1 row updated.
+
+
+Commit complete.
+
+
+PL/SQL procedure successfully completed.
+
+
+        ID          B
+---------- ----------
+         3          8
+
+1 row selected.
+
+
+PL/SQL procedure successfully completed.
+
+
+        ID          B
+---------- ----------
+         2          6
+         3          8
+
+2 rows selected.
+
+
+1 row created.
+
+
+  COUNT(*)
+----------
+         1
+
+1 row selected.
+
+
+Rollback complete.
+
+
+  COUNT(*)
+----------
+         0
+
+1 row selected.
+
+
+1 row created.
+
+
+PL/SQL procedure successfully completed.
+
+
+        ID          B
+---------- ----------
+         2          6
+         3          8
+         4          9
+
+3 rows selected.
+
+
+Rollback complete.
+
+
+  COUNT(*)
+----------
+         4
+
+1 row selected.
+
+
+Materialized view log dropped.
+
+
+1 row created.
+
+
+Commit complete.
+
+BEGIN dbms_mview.refresh('MV','F'); END;
+
+*
+ERROR at line 1:
+ORA-23413: table "ZML"."T" does not have a materialized view log
+ORA-06512: at "SYS.DBMS_SNAPSHOT_KKXRCA", line 3012
+ORA-06512: at "SYS.DBMS_SNAPSHOT_KKXRCA", line 2424
+ORA-06512: at "SYS.DBMS_SNAPSHOT_KKXRCA", line 88
+ORA-06512: at "SYS.DBMS_SNAPSHOT_KKXRCA", line 253
+ORA-06512: at "SYS.DBMS_SNAPSHOT_KKXRCA", line 2405
+ORA-06512: at "SYS.DBMS_SNAPSHOT_KKXRCA", line 2968
+ORA-06512: at "SYS.DBMS_SNAPSHOT_KKXRCA", line 3255
+ORA-06512: at "SYS.DBMS_SNAPSHOT_KKXRCA", line 3287
+ORA-06512: at "SYS.DBMS_SNAPSHOT", line 16
+ORA-06512: at line 1
+
+
+
+Materialized view log created.
+
+
+PL/SQL procedure successfully completed.
+
+
+1 row created.
+
+
+Commit complete.
+
+
+PL/SQL procedure successfully completed.
+
+
+        ID          B
+---------- ----------
+         2          6
+         3          8
+         4          9
+         5          9
+         6          9
+
+5 rows selected.
+
+
+1 row created.
+
+
+Commit complete.
+
+
+PL/SQL procedure successfully completed.
+
+
+LAST_REF STALENESS           FAST_REFRESHABLE   REFRESH_
+-------- ------------------- ------------------ --------
+FAST     FRESH               DIRLOAD_DML        FAST
+
+1 row selected.
+
+
+Table altered.
+
+
+Table altered.
+
+
+0 rows deleted.
+
+
+0 rows updated.
+
+
+Table created.
+
+
+Materialized view log created.
+
+
+3 rows created.
+
+
+Commit complete.
+
+
+  COUNT(*)
+----------
+         3
+
+1 row selected.
+
+
+MVIEW_NAME
+--------------------------------------------------------------------------------------------------------------------------------
+MV
+
+1 row selected.
+
+
+Table dropped.
+
+
+no rows selected
+
+
+Table created.
+
+
+Table created.
+
+
+Materialized view log created.
+
+
+LOG_TABLE
+--------------------------------------------------------------------------------------------------------------------------------
+MLOG$_G1
+
+1 row selected.
+
+
+Table created.
+
+
+Materialized view log created.
+
+
+LOG_TABLE
+--------------------------------------------------------------------------------------------------------------------------------
+MLOG$_A_TABLE_WITH_A_VERY_LONG_NAME_INDEED
+
+1 row selected.
+
+
+OBJECT_NAME
+--------------------------------------------------------------------------------------------------------------------------------
+A_TABLE_WITH_A_VERY_LONG_NAME_INDEED
+I_MLOG$_A_TABLE_WITH_A_VERY_LONG_NAME_INDEED
+MLOG$_A_TABLE_WITH_A_VERY_LONG_NAME_INDEED
+RUPD$_A_TABLE_WITH_A_VERY_LONG_NAME_INDEED
+
+4 rows selected.
+
+
+Table created.
+
+
+Materialized view log created.
+
+
+LOG_TABLE
+--------------------------------------------------------------------------------------------------------------------------------
+MLOG$_Mixed
+
+1 row selected.
+
+
+User dropped.
+

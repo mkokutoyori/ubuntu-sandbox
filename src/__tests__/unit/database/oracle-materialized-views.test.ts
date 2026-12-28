@@ -153,7 +153,7 @@ describe('Materialized view logs and REFRESH FAST', () => {
   });
 
   it('REFRESH FAST with a log creates, goes stale on DML, refreshes', () => {
-    run('CREATE MATERIALIZED VIEW LOG ON hr.emp WITH PRIMARY KEY;');
+    run('CREATE MATERIALIZED VIEW LOG ON hr.emp WITH ROWID INCLUDING NEW VALUES;');
     expect(run('CREATE MATERIALIZED VIEW hr.fast_mv REFRESH FAST ON DEMAND AS SELECT COUNT(*) AS n FROM hr.emp;'))
       .toMatch(/Materialized view created/);
     expect(run("SELECT refresh_method FROM dba_mviews WHERE mview_name = 'FAST_MV';")).toMatch(/FAST/);
