@@ -20,7 +20,7 @@ const sqlplus = async (script: string): Promise<string[]> =>
   String(await server.executeCommand(`su - oracle -c "sqlplus -s / as sysdba" <<'EOF'\nset pages 100 lines 160\n${script}\nEOF`)).split('\n');
 const captured = (name: string): string => readFileSync(join(CAPTURES, name), 'utf8');
 const comparable = (lines: readonly string[]): string[] => lines
-  .map(line => line.replace(/\s+/g, ' ').replace(/_\d+\.(log|bad)\b/, '_n.$1').trim())
+  .map(line => line.replace(/\s+/g, ' ').replace(/(opened at )\d\d\/\d\d\/\d\d /, '$1D ').replace(/_\d+\.(log|bad)\b/, '_n.$1').trim())
   .filter(line => line !== '' && !/^-[- ]*$/.test(line));
 
 const PROGRAM_TABLE = [

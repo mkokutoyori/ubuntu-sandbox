@@ -105,6 +105,7 @@ import type { Statement, SelectStatement, SetOperator, InsertStatement, UpdateSt
   OrderByItem,
   CreateSynonymStatement, DropSynonymStatement, AlterSequenceStatement, AlterIndexStatement, SegmentSpaceChange,
   ColumnEncryptionClause, EncryptionAlgorithmName,
+  SubqueryTableRef,
 } from '../engine/parser/ASTNode';
 import type { OracleStorage } from './OracleStorage';
 import type { OracleCatalog } from './OracleCatalog';

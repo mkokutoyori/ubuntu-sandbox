@@ -7566,3 +7566,4 @@ se ferment avec leur service, mais n'echangent rien ; 138 (datagrammes NetBIOS) 
 n'existe pas. Les regles SORTANTES du groupe `Active Directory Domain Services` et le groupe `DNS Service` ne sont pas crees : leurs noms internes
 n'ont pas ete trouves dans une source publique. **Pourquoi ce n'est pas ferme** : trois protocoles entiers (kpasswd, MS-WSDS,
 MS-MAIL/BROWSER) et des noms de regles sans source.
+- **[oracle-rows-of-mixed-length]** Measured on 19.3 (December 2026): the gifts table of the RMAN book, rows of 24 then 33 bytes, fills its blocks with 249, 204, then 191 rows; the simulator puts 199 in every block, because `RowLocator` derives one `rowsPerBlock` from the average row length when the segment gets its first rows. To close: fill the blocks row by row from the stored length of each (`layoutOf`, `rowsPerDataBlock`, `SegmentFullness`, `noteChangedRows`), then run the RMAN book chapter 21 again.
