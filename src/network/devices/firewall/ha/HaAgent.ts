@@ -1,12 +1,14 @@
 import { MACAddress, type EthernetFrame } from '../../../core/types';
 import {
-  HA_DEFAULTS, electPrimary,
+  HA_DEFAULTS, electPrimary, failuresOf,
   type HaCandidate, type HaCommandKind, type HaCommandReply,
-  type HaCommandRequest, type HaConfiguration, type HaElection, type HaElectionRecord,
+  type HaCommandRequest, type HaConfiguration, type HaElection, type HaElectionReason, type HaElectionRecord,
   type HaHeartbeat, type HaInterfaceStats, type HaMemberUsage,
-  type HaPeer, type HaRole, type HaRouteUpdate, type HaSyncedRoutes, type HaSyncedSession,
+  type HaPeer, type HaRole, type HaRouteUpdate, type HaStanding, type HaSyncedRoutes, type HaSyncedSession,
 } from './HaTypes';
 import { HaRouteSync } from './HaRouteSync';
+import { MemoryExhaustion, PingServerPenalty } from './HaDistress';
+import type { SessionPickup } from './HaSessionSync';
 
 export const ETHERTYPE_FGCP = 0x8890;
 
@@ -21,12 +23,14 @@ export interface HaAgentDeps {
   readonly interfaceUp: (iface: string) => boolean;
   readonly configurationText: () => string;
   readonly applyConfiguration: (text: string) => void;
-  readonly exportSessions: () => readonly HaSyncedSession[];
+  readonly exportSessions: (pickup: SessionPickup) => readonly HaSyncedSession[];
   readonly sessionCount: () => number;
   readonly cpuStates: () => {
     user: number; nice: number; system: number; idle: number;
   };
   readonly memoryPercent: () => number;
+  readonly conserveThresholdPercent: () => number;
+  readonly deadMonitorsWeight: (ifaces: readonly string[]) => number;
   readonly interfaceStats: (iface: string) => HaInterfaceStats | undefined;
   readonly importSessions: (sessions: readonly HaSyncedSession[]) => void;
   readonly exportRoutes: () => HaSyncedRoutes;
@@ -51,6 +55,7 @@ const NO_ANSWER: HaCommandOutcome = Object.freeze({
 export type HaTransition =
   | { readonly kind: 'takeover' }
   | { readonly kind: 'elected' }
+  | { readonly kind: 'demoted' }
   | { readonly kind: 'member-joined'; readonly serial: string }
   | { readonly kind: 'member-lost'; readonly serial: string };
 
@@ -61,8 +66,11 @@ export class HaAgent {
   private readonly electionRecords: HaElectionRecord[] = [];
   private startedAt: number;
   private uptimeBonusMs = 0;
-  private lastMonitoredUp: number | null = null;
+  private lastLinkFailures: number | null = null;
+  private overrideWaitUntil = 0;
+  private roleChangeWantedSince: number | null = null;
   private forcedFailover = false;
+  private helloSince: number | null = null;
   private exchangeCounter = 0;
   private grantCounter = 0;
   private readonly pending = new Map<number, HaCommandOutcome>();
@@ -73,9 +81,13 @@ export class HaAgent {
   private knownPrimary: string | null = null;
 
   private readonly routes: HaRouteSync;
+  private readonly pingServers: PingServerPenalty;
+  private readonly memory: MemoryExhaustion;
 
   constructor(private readonly deps: HaAgentDeps) {
     this.startedAt = deps.now();
+    this.pingServers = new PingServerPenalty(() => deps.now());
+    this.memory = new MemoryExhaustion(() => deps.now());
     this.routes = new HaRouteSync({
       now: () => deps.now(),
       exportRoutes: () => deps.exportRoutes(),
@@ -90,10 +102,43 @@ export class HaAgent {
       this.currentRole = 'standalone';
       this.peers.clear();
       this.knownPrimary = null;
+      this.pingServers.reset();
+      this.memory.reset();
       this.routes.left();
       return;
     }
-    if (this.currentRole === 'standalone') this.currentRole = 'slave';
+    if (this.currentRole !== 'standalone') return;
+    this.currentRole = 'slave';
+    this.enterHelloState();
+  }
+
+  powerLost(): void {
+    this.peers.clear();
+    this.granted.clear();
+    this.knownPrimary = null;
+    this.forcedFailover = false;
+    this.lastLinkFailures = null;
+    this.roleChangeWantedSince = null;
+    this.pingServers.reset();
+    this.memory.reset();
+    this.routes.left();
+    if (this.config.mode !== 'standalone') this.currentRole = 'slave';
+  }
+
+  boot(): void {
+    this.resetUptime();
+    if (this.config.mode === 'standalone') return;
+    this.enterHelloState();
+    this.overrideWaitUntil = this.config.override ? this.deps.now() + this.config.overrideWaitSec * 1000 : 0;
+  }
+
+  private enterHelloState(): void { this.helloSince = this.deps.now(); }
+
+  private stillInHelloState(): boolean {
+    if (this.helloSince === null) return false;
+    if (this.peers.size === 0 && this.deps.now() - this.helloSince < this.config.helloHolddownSec * 1000) return true;
+    this.helloSince = null;
+    return false;
   }
 
   getConfiguration(): HaConfiguration { return this.config; }
@@ -103,7 +148,7 @@ export class HaAgent {
   }
 
   private announce(transition: HaTransition): void {
-    if (this.holdingTransitions) {
+    if (this.holdingTransitions || this.helloSince !== null) {
       this.heldTransitions.push(transition);
       return;
     }
@@ -112,6 +157,7 @@ export class HaAgent {
 
   private releaseTransitions(): void {
     this.holdingTransitions = false;
+    if (this.helloSince !== null) return;
     for (const transition of this.heldTransitions.splice(0)) this.announce(transition);
   }
 
@@ -128,10 +174,27 @@ export class HaAgent {
     this.uptimeBonusMs = 0;
   }
 
-  private noteMonitoredLoss(): void {
-    const up = this.monitoredUp();
-    if (this.lastMonitoredUp !== null && up < this.lastMonitoredUp) this.resetUptime();
-    this.lastMonitoredUp = up;
+  forgivePingServers(): void { this.pingServers.clearLatched(); }
+
+  standing(): HaStanding {
+    return {
+      linkFailures: this.linkFailures(),
+      pingServerFailures: this.pingServers.value(),
+      memoryExhausted: this.memory.isExhausted(),
+      awaitingOverride: this.config.override && this.deps.now() < this.overrideWaitUntil,
+      uptimeMs: this.uptimeMs(),
+    };
+  }
+
+  private noteDistress(): void {
+    const failures = this.linkFailures();
+    const linkLost = this.lastLinkFailures !== null && failures > this.lastLinkFailures;
+    this.lastLinkFailures = failures;
+    const { pingServerFailover, memoryFailover } = this.config;
+    const pingLost = this.pingServers.observe(
+      pingServerFailover, this.currentRole === 'master', this.deps.deadMonitorsWeight(pingServerFailover.interfaces));
+    this.memory.observe(memoryFailover, () => this.deps.memoryPercent(), () => this.deps.conserveThresholdPercent());
+    if (linkLost || pingLost) this.resetUptime();
   }
 
   requestSynchronisation(): boolean {
@@ -217,6 +280,10 @@ export class HaAgent {
     return digestOf(this.deps.configurationText());
   }
 
+  private linkFailures(): number {
+    return this.config.monitored.length - this.monitoredUp();
+  }
+
   monitoredUp(): number {
     return this.config.monitored.filter(iface => this.deps.interfaceUp(iface)).length;
   }
@@ -224,12 +291,12 @@ export class HaAgent {
   tick(): void {
     if (this.config.mode === 'standalone') return;
 
-    this.noteMonitoredLoss();
+    this.noteDistress();
 
     this.holdingTransitions = true;
     this.emitHeartbeat();
     this.ageOutPeers();
-    this.elect();
+    if (!this.stillInHelloState()) this.elect();
     this.releaseTransitions();
     if (this.currentRole === 'master') this.routes.primaryTick(this.config.routeTimers);
   }
@@ -260,14 +327,14 @@ export class HaAgent {
     if (beat.passwordDigest !== digestOf(this.config.password)) return true;
     if (beat.serial === this.deps.serial()) return true;
 
+    if (beat.steppingDown && this.peers.get(beat.serial)?.steppingDown === false) this.forcedFailover = false;
     const joined = !this.peers.has(beat.serial);
     this.peers.set(beat.serial, {
       serial: beat.serial,
       hostname: beat.hostname,
       priority: beat.priority,
       override: beat.override,
-      monitoredUp: beat.monitoredUp,
-      uptimeMs: beat.uptimeMs,
+      standing: beat.standing,
       role: beat.role,
       steppingDown: beat.steppingDown,
       configurationDigest: beat.configurationDigest,
@@ -398,14 +465,13 @@ export class HaAgent {
       hostname: this.deps.hostname(),
       priority: this.config.priority,
       override: this.config.override,
-      monitoredUp: this.monitoredUp(),
-      uptimeMs: this.uptimeMs(),
+      standing: this.standing(),
       role: this.currentRole,
       configurationDigest: this.configurationDigest(),
       configuration: this.deps.configurationText(),
       sessionPickup: this.config.sessionPickup,
       steppingDown: this.forcedFailover,
-      sessions: this.config.sessionPickup ? this.deps.exportSessions() : [],
+      sessions: this.config.sessionPickup ? this.deps.exportSessions(this.config) : [],
       usage: this.localUsage(),
     };
 
@@ -434,16 +500,14 @@ export class HaAgent {
     const mine: HaCandidate = {
       serial: this.deps.serial(),
       priority: this.config.priority,
-      monitoredUp: this.monitoredUp(),
-      uptimeMs: this.uptimeMs(),
+      standing: this.standing(),
     };
     const candidates: HaCandidate[] = [mine];
     for (const peer of this.peers.values()) {
       candidates.push({
         serial: peer.serial,
         priority: peer.priority,
-        monitoredUp: peer.monitoredUp,
-        uptimeMs: peer.uptimeMs,
+        standing: peer.standing,
       });
     }
 
@@ -456,10 +520,8 @@ export class HaAgent {
     const standing = candidates.filter(c => !steppingDown.has(c.serial));
     const eligible = standing.length > 0 ? standing : candidates;
 
-    const outcome = this.incumbentKeepsRole(eligible)
-      ?? electPrimary(eligible, this.config.override);
-    const failures = (serial: string): number =>
-      this.config.monitored.length - (candidates.find(candidate => candidate.serial === serial)?.monitoredUp ?? 0);
+    const outcome = electPrimary(eligible, this.config);
+    const failures = (serial: string): number => candidates.filter(candidate => candidate.serial === serial).map(failuresOf)[0] ?? 0;
     const forcedPeer = [...steppingDown].find(serial => serial !== outcome.winner);
 
     if (forcedPeer !== undefined && !steppingDown.has(outcome.winner)) {
@@ -469,35 +531,35 @@ export class HaAgent {
     this.settleRole(outcome, failures(outcome.winner));
   }
 
-  private incumbentKeepsRole(
-    candidates: readonly HaCandidate[],
-  ): HaElection | null {
-    if (this.config.override || candidates.length < 2) return null;
-
-    const claiming = candidates.filter(candidate => this.claimsMaster(candidate.serial));
-    if (claiming.length !== 1) return null;
-
-    const incumbent = claiming[0];
-    const contest = electPrimary(candidates, false);
-    if (contest.winner === incumbent.serial) {
-      return contest;
+  private holdsFailover(nextRole: HaRole): boolean {
+    const anotherPrimary = [...this.peers.values()].some(peer => peer.role === 'master');
+    const failover = nextRole === 'master' ? this.knownPrimary !== null : !anotherPrimary;
+    if (nextRole === this.currentRole || !failover) {
+      this.roleChangeWantedSince = null;
+      return false;
     }
-    if (contest.reason === 'monitored-interfaces' || contest.reason === 'uptime') {
-      return null;
-    }
-    return { winner: incumbent.serial, reason: 'uptime', runnerUp: contest.winner };
+    this.roleChangeWantedSince ??= this.deps.now();
+    if (this.deps.now() - this.roleChangeWantedSince < this.config.failoverHoldSec * 1000) return true;
+    this.roleChangeWantedSince = null;
+    return false;
   }
 
-  private claimsMaster(serial: string): boolean {
-    if (serial === this.deps.serial()) return this.currentRole === 'master';
-    return this.peers.get(serial)?.role === 'master';
+  private noteFailoverCause(reason: HaElectionReason, rival: string): void {
+    const penalties = [this.pingServers.value(), this.peers.get(rival)?.standing.pingServerFailures ?? 0];
+    if (reason === 'failures' && penalties.some(penalty => penalty > 0)) this.pingServers.failedOver(this.config.pingServerFailover);
+    if (reason === 'memory' && this.memory.isExhausted()) this.memory.failedOver(this.config.memoryFailover);
   }
 
-  private settleRole({ winner, reason, runnerUp }: HaElection, linkFailures: number): void {
+  private settleRole({ winner, reason, runnerUp }: HaElection, failures: number): void {
     const nextRole: HaRole = winner === this.deps.serial() ? 'master' : 'slave';
+    if (this.holdsFailover(nextRole)) return;
     const previous = this.currentRole;
     this.currentRole = nextRole;
-    if (previous === 'master' && nextRole === 'slave') this.routes.demoted();
+    if (previous !== nextRole) this.noteFailoverCause(reason, runnerUp ?? '');
+    if (previous === 'master' && nextRole === 'slave') {
+      this.routes.demoted();
+      this.announce({ kind: 'demoted' });
+    }
     if (previous === 'slave' && nextRole === 'master') {
       this.routes.promoted();
       this.announce({ kind: this.knownPrimary !== null ? 'takeover' : 'elected' });
@@ -508,7 +570,7 @@ export class HaAgent {
     const last = this.electionRecords[this.electionRecords.length - 1];
     if (last && last.serial === winner && last.reason === reason) return;
 
-    this.electionRecords.push({ at: this.deps.now(), serial: winner, reason, peer: runnerUp, linkFailures });
+    this.electionRecords.push({ at: this.deps.now(), serial: winner, reason, peer: runnerUp, failures });
   }
 }
 

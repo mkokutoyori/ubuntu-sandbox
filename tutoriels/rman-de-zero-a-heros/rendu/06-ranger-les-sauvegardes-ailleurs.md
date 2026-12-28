@@ -98,7 +98,7 @@ channel ORA_DISK_1: backup set complete, elapsed time: 00:00:27
 Finished backup at 21-DEC-26
 
 Starting Control File and SPFILE Autobackup at 21-DEC-26
-piece handle=/u01/app/oracle/fast_recovery_area/ORCL/autobackup/2026_12_21/o1_mf_s_1252602564_1c5qd3i4_.bkp comment=NONE
+piece handle=/u01/app/oracle/fast_recovery_area/ORCL/autobackup/2026_12_21/o1_mf_s_1252602564_coc8cro0_.bkp comment=NONE
 Finished Control File and SPFILE Autobackup at 21-DEC-26
 ```
 
@@ -170,7 +170,7 @@ channel ORA_DISK_1: backup set complete, elapsed time: 00:00:01
 Finished backup at 21-DEC-26
 
 Starting Control File and SPFILE Autobackup at 21-DEC-26
-piece handle=/u01/app/oracle/fast_recovery_area/ORCL/autobackup/2026_12_21/o1_mf_s_1252602566_xxuaeihe_.bkp comment=NONE
+piece handle=/u01/app/oracle/fast_recovery_area/ORCL/autobackup/2026_12_21/o1_mf_s_1252602566_zb0hiz01_.bkp comment=NONE
 Finished Control File and SPFILE Autobackup at 21-DEC-26
 ```
 
@@ -237,7 +237,7 @@ channel ORA_DISK_1: backup set complete, elapsed time: 00:00:27
 Finished backup at 21-DEC-26
 
 Starting Control File and SPFILE Autobackup at 21-DEC-26
-piece handle=/u01/app/oracle/fast_recovery_area/ORCL/autobackup/2026_12_21/o1_mf_s_1252602594_px259b1o_.bkp comment=NONE
+piece handle=/u01/app/oracle/fast_recovery_area/ORCL/autobackup/2026_12_21/o1_mf_s_1252602594_dr9qzou0_.bkp comment=NONE
 Finished Control File and SPFILE Autobackup at 21-DEC-26
 ```
 
@@ -279,7 +279,7 @@ channel disque1: backup set complete, elapsed time: 00:00:27
 Finished backup at 21-DEC-26
 
 Starting Control File and SPFILE Autobackup at 21-DEC-26
-piece handle=/u01/app/oracle/fast_recovery_area/ORCL/autobackup/2026_12_21/o1_mf_s_1252602622_s8xikypz_.bkp comment=NONE
+piece handle=/u01/app/oracle/fast_recovery_area/ORCL/autobackup/2026_12_21/o1_mf_s_1252602622_o5gkwgsf_.bkp comment=NONE
 Finished Control File and SPFILE Autobackup at 21-DEC-26
 released channel: disque1
 ```
@@ -347,14 +347,14 @@ BS Key  Type LV Size       Device Type Elapsed Time Completion Time
 ------- ---- -- ---------- ----------- ------------ ---------------
 2       Full    9.20M      DISK        00:00:01     21-DEC-26
         BP Key: 2   Status: AVAILABLE  Compressed: NO  Tag: TAG20261221T170828
-        Piece Name: /u01/app/oracle/fast_recovery_area/ORCL/autobackup/2026_12_21/o1_mf_s_1252602508_zvbfs2b8_.bkp
+        Piece Name: /u01/app/oracle/fast_recovery_area/ORCL/autobackup/2026_12_21/o1_mf_s_1252602508_6aj4dlmk_.bkp
   Control File Included: Ckp SCN: 1000732      Ckp time: 21-DEC-26
 [... 29 lignes omises ...]
 BS Key  Type LV Size       Device Type Elapsed Time Completion Time
 ------- ---- -- ---------- ----------- ------------ ---------------
 12      Full    9.20M      DISK        00:00:01     21-DEC-26
         BP Key: 12   Status: AVAILABLE  Compressed: NO  Tag: TAG20261221T171022
-        Piece Name: /u01/app/oracle/fast_recovery_area/ORCL/autobackup/2026_12_21/o1_mf_s_1252602622_s8xikypz_.bkp
+        Piece Name: /u01/app/oracle/fast_recovery_area/ORCL/autobackup/2026_12_21/o1_mf_s_1252602622_o5gkwgsf_.bkp
   Control File Included: Ckp SCN: 1000738      Ckp time: 21-DEC-26
 ```
 
@@ -407,7 +407,7 @@ channel ORA_DISK_1: backup set complete, elapsed time: 00:00:01
 Finished backup at 21-DEC-26
 
 Starting Control File and SPFILE Autobackup at 21-DEC-26
-piece handle=/u01/app/oracle/fast_recovery_area/ORCL/autobackup/2026_12_21/o1_mf_s_1252602624_dhhuicv6_.bkp comment=NONE
+piece handle=/u01/app/oracle/fast_recovery_area/ORCL/autobackup/2026_12_21/o1_mf_s_1252602624_dlpozkur_.bkp comment=NONE
 Finished Control File and SPFILE Autobackup at 21-DEC-26
 ```
 

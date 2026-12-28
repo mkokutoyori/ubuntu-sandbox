@@ -18,6 +18,7 @@
  * the public `processLine` always routes to the top of the stack.
  */
 
+import { wordEndAt } from '@/terminal/completion/caret';
 import type { Equipment } from '@/network';
 import type { IShell, ShellConnection, ShellLineResult, ShellKeyEvent, ShellSpecialAction } from './IShell';
 import { ShellFactory } from './ShellFactory';
@@ -221,6 +222,14 @@ export class CrossVendorRemoteShell implements IShell {
 
   completionStart(line: string): number | null {
     return this.top.completionStart?.(line) ?? null;
+  }
+
+  completionEnd(line: string, cursor: number = line.length): number {
+    return this.top.completionEnd?.(line, cursor) ?? wordEndAt(line, cursor);
+  }
+
+  getGhostCompletions(line: string): readonly string[] {
+    return this.top.getGhostCompletions?.(line) ?? this.top.getCompletions(line);
   }
 
   scriptHost(): ScriptHost | null {

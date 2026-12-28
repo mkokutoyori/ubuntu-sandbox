@@ -1,7 +1,7 @@
 import { packageOfCommand } from '../commands/LinuxCommandPackages';
 
 const NAMED_AS_TYPED: ReadonlySet<string> = new Set([
-  'coreutils', 'diffutils', 'findutils', 'grep', 'iputils-arping', 'iputils-ping', 'iputils-tracepath', 'sed', 'tar',
+  'binutils', 'coreutils', 'diffutils', 'findutils', 'grep', 'iputils-arping', 'iputils-ping', 'iputils-tracepath', 'libc-bin', 'sed', 'tar',
 ]);
 const NAMED_BY_FILE: ReadonlySet<string> = new Set(['bsdextrautils', 'bsdutils', 'gzip', 'login', 'mount', 'netcat-openbsd', 'passwd', 'procps', 'util-linux']);
 

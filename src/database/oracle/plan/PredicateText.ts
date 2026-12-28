@@ -1,5 +1,6 @@
 import type { Expression } from '../../engine/parser/ASTNode';
 import { constantOf } from './PlanConstant';
+import { runtimeValueOf } from './RuntimeValue';
 
 export const COMPARISONS: Readonly<Record<string, string>> = { '=': '=', '<': '<', '>': '>', '<=': '<=', '>=': '>=', '<>': '<>', '!=': '<>', '^=': '<>' };
 export const NEGATED: Readonly<Record<string, string>> = { '=': '<>', '<>': '=', '<': '>=', '>=': '<', '>': '<=', '<=': '>' };
@@ -12,7 +13,7 @@ export function conjunctsOf(expr: Expression | undefined): Expression[] {
   return [expr];
 }
 
-function disjunctsOf(expr: Expression): Expression[] {
+export function disjunctsOf(expr: Expression): Expression[] {
   if (expr.type === 'ParenExpr') return disjunctsOf(expr.expr);
   if (expr.type === 'BinaryExpr' && expr.operator.toUpperCase() === 'OR') return [...disjunctsOf(expr.left), ...disjunctsOf(expr.right)];
   return [expr];
@@ -42,6 +43,8 @@ export function operandText(expr: Expression): string | null {
     case 'Identifier': {
       const name = expr.name.toUpperCase();
       if (name === 'ROWNUM') return name;
+      const atRuntime = runtimeValueOf(expr);
+      if (atRuntime !== null) return atRuntime.text;
       return `${expr.table === undefined ? '' : `"${expr.table.toUpperCase()}".`}"${name}"${expr.outerJoin === true ? '(+)' : ''}`;
     }
     case 'Literal':
@@ -99,6 +102,8 @@ function conditionText(expr: Expression, insideAnd: boolean): string | null {
   return comparisonText(expr, false);
 }
 
-export function predicateText(conjuncts: readonly Expression[]): string | null {
-  return joined(cheapestFirst(conjuncts).map((part) => conditionText(part, conjuncts.length > 1)), ' AND ');
+export function orderedPredicateText(conjuncts: readonly Expression[]): string | null {
+  return joined(conjuncts.map((part) => conditionText(part, conjuncts.length > 1)), ' AND ');
 }
+
+export const predicateText = (conjuncts: readonly Expression[]): string | null => orderedPredicateText(cheapestFirst(conjuncts));

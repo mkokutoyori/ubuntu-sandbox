@@ -1,5 +1,6 @@
 import type { Expression } from '../../engine/parser/ASTNode';
-import { constantOf, fractionBetween, textConstant, type PlanConstant } from './PlanConstant';
+import { constantOf, fractionBetween, textConstant, type PlanConstant, type Scalar } from './PlanConstant';
+import { runtimeValueOf } from './RuntimeValue';
 import type { ColumnEstimate } from './OptimizerStatistics';
 
 const UNKNOWN_EQUALITY = 0.01;
@@ -22,7 +23,7 @@ export type ColumnLookup = (reference: ColumnReference) => ColumnEstimate | null
 
 export function columnReference(expr: Expression): ColumnReference | null {
   if (expr.type === 'ParenExpr') return columnReference(expr.expr);
-  if (expr.type !== 'Identifier' || expr.name.toUpperCase() === 'ROWNUM') return null;
+  if (expr.type !== 'Identifier' || expr.name.toUpperCase() === 'ROWNUM' || runtimeValueOf(expr) !== null) return null;
   return { table: expr.table?.toUpperCase() ?? null, column: expr.name.toUpperCase() };
 }
 
@@ -87,16 +88,26 @@ function equalityShare(column: ColumnEstimate, value: Expression): number {
   return at === null ? present : present * Math.max(0, 1 - Math.max(-at, at - 1, 0));
 }
 
+function besideTheOnlyValue(only: Scalar, value: Scalar): number | null {
+  return typeof only !== typeof value || only === value ? null : value > only ? 2 : -1;
+}
+
+function beyondTheRange(bounds: readonly RangeBound[], from: number, to: number): number {
+  if (bounds.every(({ operator }) => operator.startsWith('>'))) return from - 1;
+  return bounds.every(({ operator }) => operator.startsWith('<')) ? -to : 0;
+}
+
 function rangeShare(column: ColumnEstimate, bounds: readonly RangeBound[]): number {
   const present = 1 - column.nullFraction;
   let [from, to, endpoints] = [0, 1, 0];
   for (const { operator, value } of bounds) {
-    const at = value === null || column.range === null ? null : fractionBetween(...column.range, value.scalar);
+    const at = value === null || column.range === null ? null : fractionBetween(...column.range, value.scalar) ?? besideTheOnlyValue(column.range[0], value.scalar);
     if (at === null) return present * UNKNOWN_RANGE ** bounds.length;
     if (operator.startsWith('>')) from = Math.max(from, at); else to = Math.min(to, at);
     if (operator.endsWith('=')) endpoints++;
   }
-  return to < from ? present / column.distinct : present * Math.min(1, to - from + endpoints / column.distinct);
+  if (to < from) return present / column.distinct * Math.max(0, 1 - beyondTheRange(bounds, from, to));
+  return present * Math.min(1, to - from + endpoints / column.distinct);
 }
 
 export function conjunctionSelectivity(conjuncts: readonly Expression[], lookup: ColumnLookup): number {
@@ -162,6 +173,8 @@ function comparisonSelectivity(part: Expression, lookup: ColumnLookup): number {
   const comparison = columnComparison(part);
   if (comparison === null) {
     if (comparisonsOf(part)[0]?.operator !== '=') return UNKNOWN_RANGE;
+    const compared = comparisonsOf(part).map(({ subject }) => columnReference(subject)).map(reference => (reference === null ? null : lookup(reference)));
+    if (compared.length === 2 && compared.every(column => column !== null)) return 1 / Math.max(...compared.map(column => column!.distinct));
     const converted = convertedColumn(part, lookup);
     return converted === null ? UNKNOWN_EQUALITY : (1 - converted.nullFraction) / converted.distinct;
   }

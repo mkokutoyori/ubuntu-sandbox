@@ -1,0 +1,217 @@
+
+Table created.
+
+
+         A          B
+---------- ----------
+         2          2
+
+1 row selected.
+
+
+2 rows created.
+
+
+         A          B
+---------- ----------
+         2          2
+         3          3
+         4          4
+
+3 rows selected.
+
+
+View created.
+
+
+         A
+----------
+         3
+
+1 row selected.
+
+
+         A
+----------
+         2
+
+1 row selected.
+
+
+         A
+----------
+         3
+
+1 row selected.
+
+
+         X
+----------
+         1
+
+1 row selected.
+
+
+         N
+----------
+         2
+         1
+
+2 rows selected.
+
+
+         N
+----------
+         2
+
+1 row selected.
+
+
+         1          1
+---------- ----------
+         1          1
+
+1 row selected.
+
+
+N
+---
+
+
+abc
+
+3 rows selected.
+
+select 1 n from dual union all select null from dual union all select 'abc' from dual
+       *
+ERROR at line 1:
+ORA-01790: expression must have same datatype as corresponding expression
+
+
+
+         N
+----------
+         1
+      2.55
+
+
+3 rows selected.
+
+
+C
+------
+a
+abcdef
+abc
+
+3 rows selected.
+
+select 1 a from dual union select 2 from dual order by b
+                                                       *
+ERROR at line 1:
+ORA-00904: "B": invalid identifier
+
+
+select 1 a from dual union (select 2 b from dual) order by b
+                                                           *
+ERROR at line 1:
+ORA-00904: "B": invalid identifier
+
+
+select 1 a from dual union (select 2 b from dual) order by 2
+                                                           *
+ERROR at line 1:
+ORA-01785: ORDER BY item must be the number of a SELECT-list expression
+
+
+select 1 a from dual union (select 2 b from dual order by 1) order by 1
+                                                 *
+ERROR at line 1:
+ORA-00907: missing right parenthesis
+
+
+(select 1 a from dual union select 2 from dual order by 1) minus select 1 from dual
+                                               *
+ERROR at line 1:
+ORA-00907: missing right parenthesis
+
+
+(select 1 a from dual order by 1) order by 1
+                      *
+ERROR at line 1:
+ORA-00907: missing right parenthesis
+
+
+select 1 a from dual order by 1 union select 2 from dual
+                                *
+ERROR at line 1:
+ORA-00933: SQL command not properly ended
+
+
+select 1 a from dual union select 2 from dual) order by 1
+                                             *
+ERROR at line 1:
+ORA-00933: SQL command not properly ended
+
+
+
+         A
+----------
+         1
+
+1 row selected.
+
+
+         A
+----------
+         2
+         1
+
+2 rows selected.
+
+c 2
+f 6
+f 5
+0
+
+PL/SQL procedure successfully completed.
+
+ERROR:
+ORA-01476: divisor is equal to zero
+
+
+
+no rows selected
+
+ERROR:
+ORA-01476: divisor is equal to zero
+
+
+
+no rows selected
+
+ERROR:
+ORA-01476: divisor is equal to zero
+
+
+
+no rows selected
+
+select 1 a, 2 b from dual minus select 1 from dual minus select 1, 2 from dual
+                                *
+ERROR at line 1:
+ORA-01789: query block has incorrect number of result columns
+
+
+select 1 from dual except select 2 from dual
+                          *
+ERROR at line 1:
+ORA-00933: SQL command not properly ended
+
+
+
+View dropped.
+
+
+Table dropped.
+

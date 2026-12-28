@@ -1,7 +1,7 @@
 import { strerror } from '@/network/core/Errno';
 import { getoptDiagnostic, shortOptions, type LongOption } from '../commands/Getopt';
 import { actorOf, expandGlob, type ShellContext } from '../LinuxFileCommands';
-import { Streams, docsResult, quoteLocale, usageFailure, type CoreutilsRun } from './CoreutilsKit';
+import { Streams, docsResult, quoteLocale, quoteShell, usageFailure, type CoreutilsRun } from './CoreutilsKit';
 
 const LONG_OPTIONS: readonly LongOption[] = [
   { name: 'changes', letter: 'c', takesArgument: false },
@@ -152,7 +152,7 @@ function run(ctx: ShellContext, program: 'chown' | 'chgrp', args: readonly strin
   const visit = (typed: string, absolute: string, topLevel: boolean): void => {
     const link = ctx.vfs.lstat(absolute);
     if (link === null) {
-      if (!quiet) streams.diagnostic(`${program}: cannot access ${quoteLocale(typed)}: No such file or directory`);
+      if (!quiet) streams.diagnostic(`${program}: cannot access ${quoteShell(typed)}: No such file or directory`);
       streams.exitCode = 1;
       return;
     }

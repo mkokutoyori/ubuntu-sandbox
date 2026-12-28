@@ -56,9 +56,9 @@ import type { WindowsService } from '@/network/devices/windows/WindowsServiceMan
 import { loadedOraclePlatform, loadOraclePlatform, oraclePlatform } from '@/adapters/oracle/OraclePlatform';
 import type { OracleControlFileState, OracleIdentityState, OracleTopologyState } from '@/terminal/commands/database';
 import { VirtualFileSystem, type INode } from '@/network/devices/linux/VirtualFileSystem';
-import { equalBytes, fileTextByteLength } from '@/crypto/encoding/index';
-import { deflatedText, inflatedText, packedExactJson, packedJson, unpackedJson, withTextsUnpackedAhead } from './packedJson';
-import { bytesWithoutNulRuns, nulRunsOf, withNulRuns, withoutNulRuns, type NulRuns } from './nulRuns';
+import { equalBytes, fileTextByteLength, fileTextToBytes } from '@/crypto/encoding/index';
+import { deflatedText, inflatedBytes, inflatedText, packedExactJson, packedJson, unpackedJson, withTextsUnpackedAhead } from './packedJson';
+import { bytesWithoutNulRuns, nulRunsOf, withNulRuns, withoutNulRuns, type NulRuns } from '@/network/core/nulRuns';
 import type { SavedShadowCopies } from '@/network/devices/windows/backup/ShadowCopyStore';
 import { captureDeviceLogs, restoreDeviceLogs } from './savedLogs';
 import {
@@ -610,8 +610,8 @@ function hasNulRuns({ encoding }: TopologyFileExport): boolean {
 }
 
 function writeSavedFile(vfs: VirtualFileSystem, file: TopologyFileExport): boolean {
-  if (file.size === undefined && hasNulRuns(file) && file.path.endsWith(JOURNAL_SUFFIX)) {
-    const written = file.encoding === 'nul-runs' ? file.content : inflatedText(file.content);
+  if (file.size === undefined && hasNulRuns(file)) {
+    const written = file.encoding === 'nul-runs' ? fileTextToBytes(file.content) : inflatedBytes(file.content);
     return vfs.writeFileBytes(file.path, bytesWithoutNulRuns(written), 0, 0, 0o022);
   }
   const content = unpackedContent(file);
@@ -632,7 +632,7 @@ function captureLinuxFiles(device: LinuxMachine, twin: LinuxMachine, moment: boo
     const inode = vfs.resolveInode(path);
     if (!inode || inode.generator) continue; // synthetic — regenerated on read, not real content
     if (isContentDeferred(inode) && sameMetadata(pristine.resolveInode(path), inode)) continue;
-    const inBytes = moment && path.endsWith(JOURNAL_SUFFIX);
+    const inBytes = moment && (path.endsWith(JOURNAL_SUFFIX) || vfs.isHeldInBytes(path));
     const content = inBytes ? vfs.readBytesAt(path, 0, Infinity) : vfs.readFile(path);
     if (content === null) continue;
     const baseline = pristine.resolveInode(path);
@@ -1719,7 +1719,7 @@ function restoreLinuxFiles(
     if (current !== null) vfs.rmrf(link.path);
     vfs.createSymlink(link.path, link.target, link.uid, link.gid);
   }
-  restoreFileContents(vfs, files.filter((file) => !holdsFormerResolverState(file)));
+  restoreFileContents(vfs, files.filter((file) => !holdsFormerResolverState(file) && !vfs.isBackedFile(file.path)));
   for (const d of directories) if (d.attributes !== undefined) vfs.setInodeFlags(d.path, d.attributes);
 }
 
@@ -2161,7 +2161,7 @@ async function rebuiltTopology(json: TopologyExport): Promise<ImportResult> {
     const device = idMap.get(devData.id);
     if (startsAgain || !(belongsTo('LinuxMachine', device))) continue;
     if (devData.kernelAudit !== undefined) device.resumeKernelAudit(devData.kernelAudit);
-    restoreFileContents(linuxVfs(device), (devData.files ?? []).filter((file) => underLogRoot(file.path)));
+    device.resumeSavedLogs(() => restoreFileContents(linuxVfs(device), (devData.files ?? []).filter((file) => underLogRoot(file.path))));
   }
   for (const settle of settledDisks) settle();
   for (const devData of json.devices) {

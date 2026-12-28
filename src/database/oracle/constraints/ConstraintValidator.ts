@@ -25,6 +25,7 @@ import { OracleLexer } from '../OracleLexer';
 import { OracleParser } from '../OracleParser';
 import { compareValues } from '../functions/valueUtils';
 import { roundNumber } from '../functions/numericFunctions';
+import { withFractionalPrecision } from '../time/OracleTimeZone';
 import { binaryFloatingAsNumber, parseBinaryFloating, toBinaryFloating } from '../functions/binaryFloating';
 
 /** Condition evaluator supplied by the executor (full expression machinery). */
@@ -288,6 +289,8 @@ export class ConstraintValidator {
           if (typeName === 'CHAR' || typeName === 'NCHAR') row[i] = strVal.padEnd(maxLen);
         }
       }
+
+      if (typeName.startsWith('TIMESTAMP') && typeof dt !== 'string' && typeof val === 'string') row[i] = withFractionalPrecision(val, dt.precision ?? undefined);
 
       if (typeName === 'RAW' && typeof dt !== 'string') {
         if (typeof val === 'string' && !/^[0-9A-Fa-f]*$/.test(val)) throw oracleFailure(ORACLE_ERRORS.ORA_01465);

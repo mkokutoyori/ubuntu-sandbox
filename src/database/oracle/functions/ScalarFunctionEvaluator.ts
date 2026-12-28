@@ -46,6 +46,7 @@ import {
   addMonths, attachTimeZone, roundDate, extractField, extractUtc, lastDay, monthsBetween, newTime, nextDay, truncateDate,
 } from './dateArithmetic';
 import { hostNowMs } from '../time/OracleHostClock';
+import { DATE_BYTES, momentBytes } from '../storage/BlockModel';
 
 // Re-exported under their historical names for existing consumers.
 export { coerceDate, formatDate };
@@ -276,7 +277,11 @@ export class ScalarFunctionEvaluator {
       const instant = this.wallDate(args[0]);
       if (instant !== null) return dumpDate(instant, (expr.args[0].type === 'Literal' && expr.args[0].settledAs !== undefined) || (expr.args[0].type === 'Identifier' && !/^(?:SYSDATE|CURRENT_DATE)$/i.test(expr.args[0].name)));
     }
-    if (name === 'VSIZE' && args[0] != null && this.host.expressionType(expr.args[0], columns)?.baseType === 'DATE') return 7;
+    if (name === 'VSIZE' && args[0] != null) {
+      const type = this.host.expressionType(expr.args[0], columns);
+      const temporal = type?.baseType === 'DATE' ? DATE_BYTES : momentBytes(args[0], type?.name ?? '');
+      if (temporal !== null) return temporal;
+    }
     if (name === 'DUMP' && (typeof args[0] === 'string' || args[0] instanceof RawValue)) {
       const baseType = this.host.expressionType(expr.args[0], columns).baseType;
       return dumpText(String(args[0]), args[1], args[0] instanceof RawValue ? RAW_DUMP_TYPE : baseType === 'CHAR' ? CHAR_DUMP_TYPE : baseType === 'RAW' ? RAW_DUMP_TYPE : VARCHAR2_DUMP_TYPE);

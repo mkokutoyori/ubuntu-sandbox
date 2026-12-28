@@ -9,6 +9,8 @@ import { builtinPackageConstant } from '../packages/BuiltinPackageConstants';
 import { callDbmsSession } from '../packages/DbmsSessionPackage';
 import { requestedSleep } from '../packages/SleepPackages';
 import { callDbmsJob } from '../packages/DbmsJobPackage';
+import { callDbmsSqltune } from '../packages/DbmsSqltunePackage';
+import { callDbmsSpace } from '../packages/DbmsSpacePackage';
 import { callSchedulerCalendar } from '../packages/SchedulerCalendarPackage';
 import type {
   Block, Stmt, Expr, Declaration, TypeRef, CallArg, AssignTarget, SubprogramDecl,
@@ -1201,7 +1203,7 @@ export class PlsqlInterpreter {
     }
 
     if (this.callUtlFile(up, args, scope).handled || this.callUtlNetwork(up, args, scope).handled
-      || callSchedulerCalendar(this.host.schedulerCalendar, up, args, this.packageCallSite(scope)).handled || callDbmsSession(this.host.session, up, args, this.packageCallSite(scope)).handled || callDbmsJob(this.host.jobQueue, up, args, this.packageCallSite(scope)).handled
+      || callSchedulerCalendar(this.host.schedulerCalendar, up, args, this.packageCallSite(scope)).handled || callDbmsSession(this.host.session, up, args, this.packageCallSite(scope)).handled || callDbmsJob(this.host.jobQueue, up, args, this.packageCallSite(scope)).handled || callDbmsSqltune(this.host.advisor, up, args, this.packageCallSite(scope)).handled || callDbmsSpace(this.host.space, up, args, this.packageCallSite(scope)).handled
       || this.callDbmsSql(up, args, scope).handled) return;
 
     if (up.startsWith('DBMS_LOB.') && this.execLobProc(up.slice('DBMS_LOB.'.length), args, scope)) return;
@@ -1779,6 +1781,10 @@ export class PlsqlInterpreter {
     if (session.handled) return session.value;
     const jobQueue = callDbmsJob(this.host.jobQueue, up, args, this.packageCallSite(scope));
     if (jobQueue.handled) return jobQueue.value;
+    const advised = callDbmsSqltune(this.host.advisor, up, args, this.packageCallSite(scope));
+    if (advised.handled) return advised.value;
+    const space = callDbmsSpace(this.host.space, up, args, this.packageCallSite(scope));
+    if (space.handled) return space.value;
     const dynamicSql = this.callDbmsSql(up, args, scope);
     if (dynamicSql.handled) return dynamicSql.value;
 
@@ -1827,11 +1833,21 @@ export class PlsqlInterpreter {
         if (target) this.execAssign(target, value, scope);
       },
       text: value => this.toText(value),
+      typeOf: ({ value }) => (value.kind === 'ident' ? scope.findSlot(value.name)?.type.name.toUpperCase() ?? null : null),
     };
   }
 
+  private literalArguments(args: readonly Scalar[], names?: readonly (string | null)[]): CallArg[] {
+    return args.map((value, at): CallArg => ({ name: names?.[at] ?? null, value: value === null ? { kind: 'null' } : typeof value === 'number' ? { kind: 'num', value } : { kind: 'str', value: String(value) } }));
+  }
+
+  callAdvisorFunction(name: string, args: readonly Scalar[], names?: readonly (string | null)[]): PlsqlValue {
+    const outcome = callDbmsSqltune(this.host.advisor, name, this.literalArguments(args, names), this.packageCallSite(new Scope(null)));
+    return outcome.handled ? outcome.value ?? null : null;
+  }
+
   callDynamicSqlFunction(member: string, args: readonly Scalar[]): PlsqlValue {
-    const given = args.map((value): CallArg => ({ name: null, value: value === null ? { kind: 'null' } : typeof value === 'number' ? { kind: 'num', value } : { kind: 'str', value: String(value) } }));
+    const given = this.literalArguments(args);
     const outcome = this.callDbmsSql(`DBMS_SQL.${member}`, given, new Scope(null));
     return outcome.handled ? outcome.value ?? null : null;
   }

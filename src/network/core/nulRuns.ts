@@ -1,3 +1,4 @@
+import { bytesOnDemand, type BytesOnDemand } from './DeferredContent';
 import { bytesToFileText, fileTextByteLength, fileTextToBytes } from '@/crypto/encoding/index';
 
 const WORD = 4;
@@ -25,10 +26,14 @@ export function withNulRuns(content: string): NulRuns {
   return { text, bytes: bytes + fileTextByteLength(text) };
 }
 
-export function nulRunsOf(content: Uint8Array): NulRuns {
+function withNulRunsWritten(content: Uint8Array): Uint8Array {
   const compact = new Uint8Array(compactInto(content, null));
   compactInto(content, compact);
-  return { text: bytesToFileText(compact), bytes: content.length };
+  return compact;
+}
+
+export function nulRunsOf(content: Uint8Array): NulRuns {
+  return { text: bytesToFileText(withNulRunsWritten(content)), bytes: content.length };
 }
 
 function compactInto(content: Uint8Array, out: Uint8Array | null): number {
@@ -59,11 +64,17 @@ export function withoutNulRuns(written: string): NulRuns {
   return { text, bytes };
 }
 
-export function bytesWithoutNulRuns(written: string): Uint8Array {
-  const compact = fileTextToBytes(written);
-  const bytes = new Uint8Array(expandInto(compact, null));
-  expandInto(compact, bytes);
-  return bytes;
+export function bytesWithoutNulRuns(written: Uint8Array): BytesOnDemand {
+  const length = expandInto(written, null);
+  return bytesOnDemand(length, () => {
+    const bytes = new Uint8Array(length);
+    expandInto(written, bytes);
+    return bytes;
+  });
+}
+
+export function compactBytes(bytes: Uint8Array): BytesOnDemand {
+  return bytesWithoutNulRuns(withNulRunsWritten(bytes));
 }
 
 function expandInto(compact: Uint8Array, out: Uint8Array | null): number {

@@ -1,0 +1,86 @@
+
+Table created.
+
+
+Table created.
+
+
+Table created.
+
+
+1 row created.
+
+
+1 row created.
+
+
+1 row created.
+
+select * from ta a join tb b using (y)
+                                    *
+ERROR at line 1:
+ORA-00904: "A"."Y": invalid identifier
+
+
+select * from tb b join ta a using (y)
+                                    *
+ERROR at line 1:
+ORA-00904: "A"."Y": invalid identifier
+
+
+select * from ta join tb using (y)
+                                *
+ERROR at line 1:
+ORA-00904: "TA"."Y": invalid identifier
+
+
+select * from ta a join tb b using (nosuch)
+                                    *
+ERROR at line 1:
+ORA-00904: "B"."NOSUCH": invalid identifier
+
+
+select * from ta a join tb b using (id, y)
+                                        *
+ERROR at line 1:
+ORA-00904: "A"."Y": invalid identifier
+
+
+select * from ta a join tb b using (id) join tc c using (z)
+                                                         *
+ERROR at line 1:
+ORA-00904: "from$_subquery$_003"."Z": invalid identifier
+
+
+
+	ID	    Y	       X	  Z
+---------- ---------- ---------- ----------
+	 1	  100	      10	  5
+
+select * from ta a join tb b on a.id = b.id join tc c using (x)
+                                                             *
+ERROR at line 1:
+ORA-00904: "C"."X": invalid identifier
+
+
+select * from ta a left join (select id, y from tb) b using (x)
+                                                             *
+ERROR at line 1:
+ORA-00904: "B"."X": invalid identifier
+
+
+create view zv as select a.x from ta a join tb b using (y)
+                                                        *
+ERROR at line 1:
+ORA-00904: "A"."Y": invalid identifier
+
+
+
+Table dropped.
+
+
+Table dropped.
+
+
+Table dropped.
+

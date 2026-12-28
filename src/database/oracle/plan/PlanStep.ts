@@ -35,7 +35,7 @@ function firstEstimated(steps: readonly PlanNode[]): PlanNode | undefined {
   return steps.find(node => !hasNoEstimate(node) && !hasNoCost(node)) ?? steps.find(node => !hasNoEstimate(node));
 }
 
-export function planNodes(statement: StatementOperation, body: PlanStep | null, wholeCost?: Cost, width = 0): PlanNode[] {
+export function planNodes(statement: StatementOperation, body: PlanStep | null, whole?: Pick<PlanStep, 'rows' | 'width' | 'cost'>, width = 0): PlanNode[] {
   const nodes: PlanNode[] = [nodeOf({ operation: statement, rows: 1, width, cost: { io: 1, cpu: 0 } }, 0, null, 0)];
   const place = (step: PlanStep, parent: PlanNode, position: number): void => {
     const node = nodeOf(step, nodes.length, parent, position);
@@ -47,8 +47,10 @@ export function planNodes(statement: StatementOperation, body: PlanStep | null, 
   const estimated = below.find(node => !hasNoEstimate(node));
   const costed = firstEstimated(below);
   if (estimated !== undefined && costed !== undefined) {
-    const { cost, ioCost, cpuCost } = wholeCost === undefined ? costed : nodeOf({ operation: statement, rows: 1, width: 0, cost: wholeCost }, 0, null, 0);
-    nodes[0] = new PlanNode(0, null, 0, 0, statement, '', null, null, null, cost, estimated.cardinality, estimated.bytes, cpuCost, ioCost, null, null, null);
+    const own = whole === undefined ? null : nodeOf({ operation: statement, ...whole }, 0, null, 0);
+    const { cost, ioCost, cpuCost } = own ?? costed;
+    const { cardinality, bytes } = own ?? estimated;
+    nodes[0] = new PlanNode(0, null, 0, 0, statement, '', null, null, null, cost, cardinality, bytes, cpuCost, ioCost, null, null, null);
   }
   return nodes;
 }

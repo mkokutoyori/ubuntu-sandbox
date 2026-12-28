@@ -518,6 +518,7 @@ export class SQLPlusSession {
   private withBinds(statement: string, isBlock: boolean): string {
     this.bindHeadings = [];
     const names = this.referencedBinds(statement);
+    if (/^\s*EXPLAIN\s+PLAN\b/i.test(statement)) return statement;
     if (names.length === 0) return statement;
     const returningTail = isBlock ? null : /\bRETURN(?:ING)?\b[\s\S]*?\bINTO\b([\s\S]*)$/i.exec(statement);
     const outputsFrom = returningTail === null ? Infinity : statement.length - returningTail[1].length;
@@ -2350,7 +2351,7 @@ export class SQLPlusSession {
   }
 
   private renderSqlError(sql: string, err: unknown): string[] {
-    if (err instanceof Error && (FETCH_FAILURES.includes(oracleErrorCode(err.message)) || (/^\s*select\b/i.test(sql) && XML_FETCH_FAILURES.includes(oracleErrorCode(err.message))))) return ['ERROR:', this.wrapErrorMessage(err.message.startsWith('ORA-') ? err.message : `ORA-01436: ${err.message}`), ...(this.settings.feedback ? ['', this.clientText('no rows selected')] : [])];
+    if (err instanceof Error && ((err instanceof OracleError && err.raisedByFetch === true) || FETCH_FAILURES.includes(oracleErrorCode(err.message)) || (/^\s*select\b/i.test(sql) && XML_FETCH_FAILURES.includes(oracleErrorCode(err.message))))) return ['ERROR:', this.wrapErrorMessage(err.message.startsWith('ORA-') ? err.message : `ORA-01436: ${err.message}`), ...(this.settings.feedback ? ['', this.clientText('no rows selected')] : [])];
     const written = this.blockSource !== null && this.blockSource.executed === sql ? this.blockSource.written : null;
     const srcLines = (written ?? sql.replace(/;\s*$/, '')).split('\n');
     const statement = srcLines.join('\n');

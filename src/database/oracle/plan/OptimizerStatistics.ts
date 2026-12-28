@@ -2,7 +2,8 @@ import { indexOwnerOf, type IndexMeta, type TableMeta } from '../../engine/stora
 import type { OracleStorage } from '../OracleStorage';
 import type { OracleInstance } from '../OracleInstance';
 import type { ColumnStatistics, IndexStatistics } from '../statistics/StatisticsManager';
-import { tableDataBlocks } from '../storage/BlockModel';
+import { assumedLeafBlocks, expectedColumnLength, tableDataBlocks } from '../storage/BlockModel';
+import { footprintOf } from '../storage/SegmentCatalog';
 import { scalarOfCell, type Scalar } from './PlanConstant';
 import { indexedKeyText } from './PredicateText';
 
@@ -12,7 +13,6 @@ const EXTERNAL_TABLE_BLOCKS = 1250;
 const UNKNOWN_ROW_LENGTH = 100;
 const SAMPLED_ROWS = 500;
 const MOST_SAMPLED_VALUES = 254;
-const DECLARED_LENGTHS: Readonly<Record<string, number>> = { NUMBER: 13, DATE: 9, TIMESTAMP: 13, CLOB: 2002, BLOB: 2002, ROWID: 10 };
 
 export interface TableEstimate {
   readonly rows: number;
@@ -40,6 +40,13 @@ export interface IndexEstimate {
   readonly clustering: number;
   readonly distinctKeys: number;
   readonly expressionsMeasured: boolean;
+  readonly assumed?: boolean;
+}
+
+export interface AssumedIndex {
+  readonly schema: string;
+  readonly table: string;
+  readonly index: IndexEstimate;
 }
 
 interface LiveMeasures {
@@ -48,13 +55,6 @@ interface LiveMeasures {
   readonly indexes: Map<string, IndexStatistics>;
   readonly shares: Map<string, ReadonlyMap<string, number> | null>;
   rowLength?: number;
-}
-
-function declaredLength(column: TableMeta['columns'][number]): number {
-  const { baseType, precision } = column.dataType as { baseType: string; precision?: number };
-  const known = DECLARED_LENGTHS[baseType.toUpperCase()];
-  if (known !== undefined) return known;
-  return /CHAR|RAW/i.test(baseType) ? Math.floor((precision ?? 1) / 2) + 2 : 13;
 }
 
 function rangeOf({ bounds }: ColumnStatistics, baseType: string): ColumnEstimate['range'] {
@@ -66,6 +66,7 @@ function rangeOf({ bounds }: ColumnStatistics, baseType: string): ColumnEstimate
 
 export class OptimizerStatistics {
   private readonly live = new WeakMap<TableMeta, LiveMeasures>();
+  private assumed: readonly AssumedIndex[] = [];
 
   constructor(private readonly storage: OracleStorage, private readonly instance: OracleInstance) {}
 
@@ -75,9 +76,10 @@ export class OptimizerStatistics {
     const meta = this.storage.getTableMeta(schema, name);
     if (meta === undefined) return { rows: UNKNOWN_TABLE_ROWS, blocks: tableDataBlocks(UNKNOWN_TABLE_ROWS, UNKNOWN_ROW_LENGTH), rowLength: UNKNOWN_ROW_LENGTH };
     const rows = meta.rowCount ?? 0;
-    const rowLength = meta.columns.reduce((sum, column) => sum + declaredLength(column), 0);
+    const rowLength = meta.columns.reduce((sum, column) => sum + expectedColumnLength(column), 0);
+    const peak = Math.max(rows, meta.peakRowCount ?? 0);
     if (meta.external !== undefined) return { rows: Math.floor(EXTERNAL_TABLE_BYTES / Math.max(1, rowLength)), blocks: EXTERNAL_TABLE_BLOCKS, rowLength };
-    return { rows, blocks: tableDataBlocks(Math.max(rows, meta.peakRowCount ?? 0), this.sampledRowLength(schema, meta)), rowLength };
+    return { rows, blocks: footprintOf(this.storage, meta, peak, this.sampledRowLength(schema, meta)).formatted, rowLength };
   }
 
   column(schema: string, table: string, column: string): ColumnEstimate | null {
@@ -93,10 +95,14 @@ export class OptimizerStatistics {
       distinct: Math.max(1, measured.numDistinct),
       nullFraction: rows === 0 ? 0 : Math.min(1, measured.numNulls / rows),
       range: rangeOf(measured, meta.columns[position].dataType.baseType),
-      length: gathered ? measured.avgColLen : declaredLength(meta.columns[position]),
+      length: gathered ? measured.avgColLen : expectedColumnLength(meta.columns[position]),
       frequencies: !gathered ? this.sampledShares(schema, meta, position) : measured.histogram === 'FREQUENCY' ? this.frequencies(measured) : null,
       sampled: !gathered,
     };
+  }
+
+  typeOf(schema: string, table: string, column: string): string {
+    return this.storage.getTableMeta(schema, table)?.columns.find(({ name }) => name.toUpperCase() === column)?.dataType.name.toUpperCase() ?? '';
   }
 
   rowLength(schema: string, table: string): number | null {
@@ -116,7 +122,47 @@ export class OptimizerStatistics {
   usableIndexes(schema: string, table: string): IndexEstimate[] {
     return this.storage.getIndexes(schema, table)
       .filter(index => index.visible !== false && index.unusable !== true && index.columns.length > 0)
-      .map(index => this.index(schema, table, index));
+      .map(index => this.index(schema, table, index))
+      .concat(this.assumed.filter(candidate => candidate.schema === schema && candidate.table === table).map(({ index }) => index));
+  }
+
+  assuming<T>(indexes: readonly AssumedIndex[], run: () => T): T {
+    const outer = this.assumed;
+    this.assumed = indexes;
+    try {
+      return run();
+    } finally {
+      this.assumed = outer;
+    }
+  }
+
+  assumedIndex(schema: string, table: string, key: readonly { readonly name: string; readonly expression: string | null }[], name: string): IndexEstimate | null {
+    const index: IndexMeta = {
+      name, owner: schema, tableSchema: schema, tableName: table, unique: false,
+      columns: key.map(column => column.expression ?? column.name),
+      ...(key.some(({ expression }) => expression !== null) ? { expressions: key.map(({ expression }) => expression) } : {}),
+    };
+    const measured = this.instance.statistics?.measureIndex(schema, table, index) ?? null;
+    if (measured === null) return null;
+    return {
+      owner: schema, name, unique: false, columns: index.columns.map(indexedKeyText), gathered: false, levels: measured.bLevel,
+      leafBlocks: assumedLeafBlocks(this.table(schema, table).rows, key.map(({ name: column }) => this.column(schema, table, column)?.length ?? 0)),
+      clustering: measured.clusterFactor, distinctKeys: this.assumedKeys(schema, table, key.map(({ name: column }) => column), measured.distinctKeys), expressionsMeasured: false, assumed: true,
+    };
+  }
+
+  private assumedKeys(schema: string, table: string, columns: readonly string[], measured: number): number {
+    if (columns.length === 1) return Math.max(1, measured);
+    const combined = columns.reduce((keys, column) => keys * (this.column(schema, table, column)?.distinct ?? 1), 1) / Math.SQRT2 ** (columns.length - 1);
+    return Math.max(1, Math.min(this.table(schema, table).rows, combined));
+  }
+
+  holds(schema: string, table: string): boolean {
+    return this.storage.getTableMeta(schema, table) !== undefined;
+  }
+
+  modifiedShare(schema: string, table: string): number | null {
+    return this.instance.statistics?.modifiedShare(schema, table) ?? null;
   }
 
   index(schema: string, table: string, index: IndexMeta): IndexEstimate {

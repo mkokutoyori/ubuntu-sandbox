@@ -19,6 +19,8 @@ export interface FirewallHaDeps {
     user: number; nice: number; system: number; idle: number;
   };
   readonly memoryPercent: () => number;
+  readonly conserveThresholdPercent: () => number;
+  readonly deadMonitorsWeight: (ifaces: readonly string[]) => number;
   readonly interfaceStats: (iface: string) => HaInterfaceStats | undefined;
   readonly authenticateAdmin: (admin: string, secret: string) => boolean;
   readonly runCommand: (admin: string, line: string) => string;
@@ -41,10 +43,12 @@ export class FirewallHa {
       interfaceUp: deps.interfaceUp,
       configurationText: () => this.read?.() ?? '',
       applyConfiguration: (text) => { this.apply?.(text); },
-      exportSessions: () => exportSessions(deps.sessions()),
+      exportSessions: (pickup) => exportSessions(deps.sessions(), pickup, deps.now()),
       sessionCount: () => deps.sessions().reduce((total, { table }) => total + table.count(), 0),
       cpuStates: deps.cpuStates,
       memoryPercent: deps.memoryPercent,
+      conserveThresholdPercent: deps.conserveThresholdPercent,
+      deadMonitorsWeight: deps.deadMonitorsWeight,
       interfaceStats: deps.interfaceStats,
       importSessions: (sessions) => { importSessions(deps.sessions(), sessions); },
       exportRoutes: () => exportKernelRoutes(deps.routes(), deps.ipv6()),
@@ -83,6 +87,8 @@ export interface HaWiringHost {
   ipv6DataPlane(): IPv6DataPlane;
   cpuStates(): { user: number; nice: number; system: number; idle: number };
   memoryPercent(): number;
+  conserveThresholdPercent(): number;
+  deadMonitorsWeight(ifaces: readonly string[]): number;
   interfaceStats(iface: string): HaInterfaceStats | undefined;
   authenticateAdmin(admin: string, secret: string): boolean;
   runManagementCommand(admin: string, line: string): string;
@@ -106,6 +112,8 @@ export function buildFirewallHa(host: HaWiringHost): FirewallHa {
     ipv6: () => host.ipv6DataPlane(),
     cpuStates: () => host.cpuStates(),
     memoryPercent: () => host.memoryPercent(),
+    conserveThresholdPercent: () => host.conserveThresholdPercent(),
+    deadMonitorsWeight: (ifaces) => host.deadMonitorsWeight(ifaces),
     interfaceStats: (iface) => host.interfaceStats(iface),
     authenticateAdmin: (admin, secret) => host.authenticateAdmin(admin, secret),
     runCommand: (admin, line) => host.runManagementCommand(admin, line),

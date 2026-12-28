@@ -1,0 +1,25 @@
+|   1 |  TABLE ACCESS FULL| A    |  1462 | 10234 |
+|   1 |  TABLE ACCESS FULL| A    |  1463 | 10241 |
+|   1 |  TABLE ACCESS FULL| A    | 14628 |    99K|
+|   1 |  TABLE ACCESS FULL| A    | 99999 |   683K|
+|   1 |  TABLE ACCESS FULL| A    |   100K|   683K|
+|   1 |  TABLE ACCESS FULL| A    |  1462K|  9999K|
+|   1 |  TABLE ACCESS FULL| A    |  1462K|     9M|
+|   1 |  TABLE ACCESS FULL| A    |  9999K|    66M|
+|   1 |  TABLE ACCESS FULL| A    |    10M|    66M|
+|   1 |  TABLE ACCESS FULL| A    |    99M|   667M|
+|   1 |  TABLE ACCESS FULL| A    |   100M|   667M|
+|   1 |  TABLE ACCESS FULL| A    |  1533M|     9G|
+|   1 |  TABLE ACCESS FULL| A    |    10G|    65G|
+
+----------------------------------
+| Id  | Operation         | Name |
+----------------------------------
+|   0 | SELECT STATEMENT  |      |
+|*  1 |  TABLE ACCESS FULL| A    |
+----------------------------------
+
+Predicate Information (identified by operation id):
+---------------------------------------------------
+
+   1 - filter("N"=TO_NUMBER(:B))

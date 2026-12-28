@@ -54,10 +54,10 @@ export function parsePlanFormat(format: string | null | undefined, preset = PRES
 function abbreviate(value: number, base: number): string {
   if (value < 100000) return `${Math.round(value)} `;
   const units = ['K', 'M', 'G', 'T', 'P'];
-  let scaled = value;
-  let unit = -1;
-  while (scaled >= 100000 && unit < units.length - 1) { scaled /= base; unit++; }
-  return `${Math.round(scaled)}${units[unit]}`;
+  let scaled = value / base;
+  let unit = 0;
+  while (scaled >= 10000 && unit < units.length - 1) { scaled /= base; unit++; }
+  return `${Math.floor(scaled)}${units[unit]}`;
 }
 
 function pad(text: string, width: number): string {
@@ -120,7 +120,7 @@ export function formatPlan(plan: ExecutionPlan, options: PlanFormatOptions, stat
     });
   }
   if (withBytes && !uncosted) addColumn(options.runtimeStatistics ? 'E-Bytes' : ' Bytes ', n => (hasBytes(n, nodes) && !isRoot(n) ? lpad(abbreviate(n.bytes, 1024), 7) : '       '));
-  if (options.cost && !uncosted) addColumn(' Cost (%CPU)', n => (hasNoCost(n) ? ' '.repeat(12) : ` ${lpad(String(n.cost), 5)} ${lpad(isRoot(n) ? FULL_COST : cpuShare(n), 5)}`));
+  if (options.cost && !uncosted) addColumn(' Cost (%CPU)', n => (hasNoCost(n) ? ' '.repeat(12) : ` ${lpad(abbreviate(n.cost, 1000), 6)}${lpad(isRoot(n) ? FULL_COST : cpuShare(n), 5)}`));
   if (options.cost && uncosted) addColumn(' Cost  ', n => (hasNoCost(n) ? '       ' : `${lpad(String(n.cost), 6)} `));
   if (options.time && !uncosted) addColumn(' Time     ', n => (hasNoCost(n) || isRoot(n) || (executed && n.cost === 0) ? ' '.repeat(10) : ' 00:00:01 '));
 

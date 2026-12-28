@@ -1,5 +1,5 @@
-import type { SessionTables, TableData } from './SessionTables';
-import { carrySerial, forgetNumbering, keepNumbering, numberStoredRows, restartNumbering } from './RowIdentity';
+import type { OccupiedTable, SessionTables, TableData } from './SessionTables';
+import { carrySerial, forgetNumbering, keepNumbering, numberStoredRows, renumber, restartNumbering } from './RowIdentity';
 /**
  * BaseStorage — Abstract in-memory storage layer for a SQL database.
  *
@@ -185,6 +185,7 @@ export interface IndexMeta {
   nestedKey?: boolean;
   onCluster?: boolean;
   computedAtBuild?: boolean;
+  builtOverRows?: number;
   heldExtents?: readonly HeldExtent[];
   owner?: string;
   tableSchema?: string;
@@ -261,6 +262,7 @@ export interface TableMeta {
   encryptionKey?: EncryptionKeyRecord;
   rowCount: number;
   peakRowCount?: number;
+  directlyLoadedRows?: number;
   segmentCreated?: boolean;
   rowMovement?: boolean;
   physical?: import('../parser/ASTNode').PhysicalAttributes;
@@ -408,7 +410,12 @@ export abstract class BaseStorage {
 
   // ── Table operations ─────────────────────────────────────────────
 
+  forgetSessionTables(): void {
+    this.sessions.clear();
+  }
+
   closeSession(sid: number): void {
+    this.temporaryRowsLeaving();
     for (const open of this.sessions) if (open.sid() === sid) this.sessions.delete(open);
   }
 
@@ -420,6 +427,12 @@ export abstract class BaseStorage {
     } finally {
       this.session = outer;
     }
+  }
+
+  protected temporaryRowsLeaving(): void {}
+
+  temporaryTablesInUse(): (OccupiedTable & { readonly sid: number })[] {
+    return [...this.sessions].flatMap(session => session.occupied().map(table => ({ sid: session.sid(), ...table })));
   }
 
   usedByAnySession(meta: TableMeta): boolean {
@@ -648,6 +661,7 @@ export abstract class BaseStorage {
   lowerHighWaterMark(schema: string, tableName: string): void {
     const table = this.getTableData(schema, tableName);
     table.meta.peakRowCount = table.rows.length;
+    renumber(table.meta, table.rows);
     delete table.meta.heldExtents;
   }
 
@@ -659,7 +673,9 @@ export abstract class BaseStorage {
   }
 
   private keepTrackOf(session: SessionTables): void {
-    if (session.sid() > 0) this.sessions.add(session);
+    if (session.sid() <= 0) return;
+    this.sessions.add(session);
+    session.beforeRelease ??= () => this.temporaryRowsLeaving();
   }
 
   truncateTable(schema: string, tableName: string): void {
@@ -784,7 +800,7 @@ export abstract class BaseStorage {
     const home = indexedTableSchemaOf({ ...definition, tableSchema: tableSchema?.toUpperCase() }, s);
     if (home !== s) this.indexesAcrossSchemas = true;
     this.indexes.get(s)!.set(idx.name.toUpperCase(), {
-      ...definition, tableName: idx.tableName.toUpperCase(), ...(home === s ? {} : { owner: s, tableSchema: home }),
+      builtOverRows: this.getTableMeta(home, idx.tableName)?.rowCount ?? 0, ...definition, tableName: idx.tableName.toUpperCase(), ...(home === s ? {} : { owner: s, tableSchema: home }),
     });
   }
 

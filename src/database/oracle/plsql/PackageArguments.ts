@@ -5,6 +5,7 @@ export interface PackageCallSite {
   evaluate(argument: CallArg): PlsqlValue;
   assign(argument: CallArg, value: PlsqlValue): void;
   text(value: PlsqlValue): string;
+  typeOf(argument: CallArg): string | null;
 }
 
 export type PackageOutcome = { readonly handled: false } | { readonly handled: true; readonly value: PlsqlValue };

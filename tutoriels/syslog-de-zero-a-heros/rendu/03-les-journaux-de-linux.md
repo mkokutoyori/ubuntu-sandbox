@@ -205,14 +205,14 @@ Deux échecs, et pour chacun le même petit message : `Permission denied, please
 root@srv-web:~# grep sshd /var/log/auth.log
 Jan  4 08:05:00 srv-web sshd[74]: Server listening on 0.0.0.0 port 22.
 Jan  4 08:05:00 srv-web sshd[74]: Server listening on :: port 22.
-Jan  4 08:05:02 srv-web sshd[80]: Invalid user admin from 192.168.10.20 port 50940
+Jan  4 08:05:02 srv-web sshd[80]: Invalid user admin from 192.168.10.20 port 60022
 Jan  4 08:05:02 srv-web sshd[80]: pam_unix(sshd:auth): check pass; user unknown
 Jan  4 08:05:02 srv-web sshd[80]: pam_unix(sshd:auth): authentication failure; logname= uid=0 euid=0 tty=ssh ruser= rhost=192.168.10.20
-Jan  4 08:05:02 srv-web sshd[80]: Failed password for invalid user admin from 192.168.10.20 port 50940 ssh2
-Jan  4 08:05:02 srv-web sshd[80]: Connection closed by invalid user admin 192.168.10.20 port 50940 [preauth]
+Jan  4 08:05:02 srv-web sshd[80]: Failed password for invalid user admin from 192.168.10.20 port 60022 ssh2
+Jan  4 08:05:02 srv-web sshd[80]: Connection closed by invalid user admin 192.168.10.20 port 60022 [preauth]
 Jan  4 08:05:02 srv-web sshd[81]: pam_unix(sshd:auth): authentication failure; logname= uid=0 euid=0 tty=ssh ruser= rhost=192.168.10.20  user=margot
-Jan  4 08:05:02 srv-web sshd[81]: Failed password for margot from 192.168.10.20 port 50952 ssh2
-Jan  4 08:05:02 srv-web sshd[81]: Connection closed by authenticating user margot 192.168.10.20 port 50952 [preauth]
+Jan  4 08:05:02 srv-web sshd[81]: Failed password for margot from 192.168.10.20 port 60026 ssh2
+Jan  4 08:05:02 srv-web sshd[81]: Connection closed by authenticating user margot 192.168.10.20 port 60026 [preauth]
 ```
 
 Le serveur a tout vu, et il est bavard ! Lisons ces lignes dans l'ordre :
@@ -252,11 +252,11 @@ On lit le journal de systemd avec la commande `journalctl`. Sans option, elle af
 
 ```console
 root@srv-web:~# journalctl -n 5
-Jan 04 08:05:02 srv-web sshd[80]: Failed password for invalid user admin from 192.168.10.20 port 50940 ssh2
-Jan 04 08:05:02 srv-web sshd[80]: Connection closed by invalid user admin 192.168.10.20 port 50940 [preauth]
+Jan 04 08:05:02 srv-web sshd[80]: Failed password for invalid user admin from 192.168.10.20 port 60022 ssh2
+Jan 04 08:05:02 srv-web sshd[80]: Connection closed by invalid user admin 192.168.10.20 port 60022 [preauth]
 Jan 04 08:05:02 srv-web sshd[81]: pam_unix(sshd:auth): authentication failure; logname= uid=0 euid=0 tty=ssh ruser= rhost=192.168.10.20  user=margot
-Jan 04 08:05:02 srv-web sshd[81]: Failed password for margot from 192.168.10.20 port 50952 ssh2
-Jan 04 08:05:02 srv-web sshd[81]: Connection closed by authenticating user margot 192.168.10.20 port 50952 [preauth]
+Jan 04 08:05:02 srv-web sshd[81]: Failed password for margot from 192.168.10.20 port 60026 ssh2
+Jan 04 08:05:02 srv-web sshd[81]: Connection closed by authenticating user margot 192.168.10.20 port 60026 [preauth]
 ```
 
 On y retrouve, sans surprise, la fin de notre tentative d'intrusion. Là où `journalctl` devient vraiment intéressant, c'est avec ses filtres. L'option `-t` sélectionne les messages par étiquette, comme notre `brulerie` :
@@ -281,14 +281,14 @@ Jan 04 08:05:00 srv-web systemd[1]: Starting OpenBSD Secure Shell server...
 Jan 04 08:05:00 srv-web systemd[1]: Started OpenBSD Secure Shell server.
 Jan 04 08:05:00 srv-web sshd[74]: Server listening on 0.0.0.0 port 22.
 Jan 04 08:05:00 srv-web sshd[74]: Server listening on :: port 22.
-Jan 04 08:05:02 srv-web sshd[80]: Invalid user admin from 192.168.10.20 port 50940
+Jan 04 08:05:02 srv-web sshd[80]: Invalid user admin from 192.168.10.20 port 60022
 Jan 04 08:05:02 srv-web sshd[80]: pam_unix(sshd:auth): check pass; user unknown
 Jan 04 08:05:02 srv-web sshd[80]: pam_unix(sshd:auth): authentication failure; logname= uid=0 euid=0 tty=ssh ruser= rhost=192.168.10.20
-Jan 04 08:05:02 srv-web sshd[80]: Failed password for invalid user admin from 192.168.10.20 port 50940 ssh2
-Jan 04 08:05:02 srv-web sshd[80]: Connection closed by invalid user admin 192.168.10.20 port 50940 [preauth]
+Jan 04 08:05:02 srv-web sshd[80]: Failed password for invalid user admin from 192.168.10.20 port 60022 ssh2
+Jan 04 08:05:02 srv-web sshd[80]: Connection closed by invalid user admin 192.168.10.20 port 60022 [preauth]
 Jan 04 08:05:02 srv-web sshd[81]: pam_unix(sshd:auth): authentication failure; logname= uid=0 euid=0 tty=ssh ruser= rhost=192.168.10.20  user=margot
-Jan 04 08:05:02 srv-web sshd[81]: Failed password for margot from 192.168.10.20 port 50952 ssh2
-Jan 04 08:05:02 srv-web sshd[81]: Connection closed by authenticating user margot 192.168.10.20 port 50952 [preauth]
+Jan 04 08:05:02 srv-web sshd[81]: Failed password for margot from 192.168.10.20 port 60026 ssh2
+Jan 04 08:05:02 srv-web sshd[81]: Connection closed by authenticating user margot 192.168.10.20 port 60026 [preauth]
 ```
 
 On y voit son démarrage, puis toute notre tentative d'intrusion, sans avoir eu à fouiller `auth.log`.

@@ -22,14 +22,14 @@ root@srv-web:~# logger -t brulerie "Colis 1 expedie"
 root@srv-web:~# logger -t brulerie "Colis 2 expedie"
 root@srv-web:~# logger -t brulerie "Colis 3 expedie"
 root@srv-web:~# ss -tn | grep ':514 '
-ESTAB 0      0      192.168.50.20:35316 192.168.50.10:514
+ESTAB 0      0      192.168.50.20:55412 192.168.50.10:514
 ```
 
 Aucune erreur, et `Send-Q` vaut `0` : rien n'attend d'être envoyé. Pour `SRV-WEB`, l'affaire est réglée. Pourtant, chez `SRV-LOGS` :
 
 ```console
 root@srv-logs:~# ss -tn | grep 192.168.50.20
-ESTAB 162    0      192.168.50.10:514  192.168.50.20:35316
+ESTAB 162    0      192.168.50.10:514  192.168.50.20:55412
 root@srv-logs:~# grep -c Colis /var/log/machines/srv-web/messages.log
 0
 ```
@@ -131,7 +131,7 @@ rsyslogd: version 8.2610.0, config validation run (level 1), master config /etc/
 rsyslogd: End of config validation run. Bye.
 root@srv-web:~# systemctl restart rsyslog
 root@srv-web:~# ss -tn | grep 2514
-ESTAB 0      0      192.168.50.20:55240 192.168.50.10:2514
+ESTAB 0      0      192.168.50.20:60368 192.168.50.10:2514
 ```
 
 La file d'attente du chapitre 9 est toujours là, mot pour mot. Elle garde les messages quand le collecteur est **absent** ; RELP, lui, s'occupe de ceux qui sont **en chemin**. Les deux se complètent. Une seule ligne a disparu, `protocol="tcp"` : RELP passe toujours par TCP.
@@ -151,7 +151,7 @@ root@srv-web:~# logger -t brulerie "Le facteur est passe"
 
 ```console
 root@srv-logs:~# grep -a -o -E '[0-9]+ (syslog|rsp) .*' /tmp/relp.txt
-14 syslog 75 <13>2027-01-04T09:22:10.495000+00:00 srv-web brulerie: Le facteur est passe
+14 syslog 75 <13>2027-01-04T09:22:10.476000+00:00 srv-web brulerie: Le facteur est passe
 14 rsp 6 200 OK
 [1]+  Done                    tcpdump -n -A -c 2 -i eth0 tcp port 2514 > /tmp/relp.txt 2>/dev/null
 ```
@@ -187,7 +187,7 @@ On constate qu'ils sont dans la boîte, puis on y met le feu :
 
 ```console
 root@srv-logs:~# ss -tn | grep 192.168.50.20
-ESTAB      168    0      192.168.50.10:2514 192.168.50.20:55240
+ESTAB      168    0      192.168.50.10:2514 192.168.50.20:60368
 root@srv-logs:~# systemctl kill -s KILL rsyslog
 ```
 
@@ -206,9 +206,9 @@ root@srv-web:~# logger -t brulerie "Colis 6 expedie"
 
 ```console
 root@srv-logs:~# grep Colis /var/log/machines/srv-web/messages.log
-2027-01-04T09:22:12.495000+00:00 srv-web notice brulerie: Colis 4 expedie
-2027-01-04T09:22:12.495000+00:00 srv-web notice brulerie: Colis 5 expedie
-2027-01-04T09:22:14.495000+00:00 srv-web notice brulerie: Colis 6 expedie
+2027-01-04T09:22:12.476000+00:00 srv-web notice brulerie: Colis 4 expedie
+2027-01-04T09:22:12.476000+00:00 srv-web notice brulerie: Colis 5 expedie
+2027-01-04T09:22:14.476000+00:00 srv-web notice brulerie: Colis 6 expedie
 ```
 
 Quatre, cinq, six. Rien ne manque, et l'heure écrite sur chaque ligne est bien celle de l'expédition. Le journal de `SRV-WEB` raconte la scène :
@@ -274,10 +274,10 @@ root@pc-admin:~# logger -t brulerie "Bien recu, merci"
 
 ```console
 root@srv-logs:~# tail -n 1 /var/log/machines/pc-admin/messages.log
-2027-01-04T09:22:20.498000+00:00 pc-admin notice brulerie: Bien recu, merci
+2027-01-04T09:22:20.479000+00:00 pc-admin notice brulerie: Bien recu, merci
 root@srv-logs:~# ss -tn | grep ':2514 '
-ESTAB 0      0      192.168.50.10:2514 192.168.50.20:38328
-ESTAB 0      0      192.168.50.10:2514 192.168.10.20:40304
+ESTAB 0      0      192.168.50.10:2514 192.168.50.20:47040
+ESTAB 0      0      192.168.50.10:2514 192.168.10.20:34194
 ```
 
 Deux abonnés au recommandé : `192.168.50.20`, la boutique, et `192.168.10.20`, le poste d'administration.

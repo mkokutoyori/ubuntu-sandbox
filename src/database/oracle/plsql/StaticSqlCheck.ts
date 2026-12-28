@@ -24,9 +24,9 @@ export interface StaticSqlDictionary {
   namesCallable(name: string): boolean;
   namesQualifier(name: string): boolean;
   packageLacks(packageName: string, member: string): boolean;
-  packageCallFault?(packageName: string, member: string, given: readonly { readonly name: string | null }[], use: PackageUse): PackageCallFault | null;
+  packageCallFault?(packageName: string, member: string, given: readonly { readonly name: string | null; readonly text?: boolean }[], use: PackageUse): PackageCallFault | null;
   objectAttributeCount?(name: string): number | undefined;
-  callModes?(name: string, given: readonly { readonly name: string | null }[]): readonly FormalArgument[] | null;
+  callModes?(name: string, given: readonly { readonly name: string | null; readonly text?: boolean }[]): readonly FormalArgument[] | null;
   returnType?(name: string): string | null;
   invalidPackage?(name: string): string | null;
   refusedPackage?(name: string): string | null;

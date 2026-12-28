@@ -68,7 +68,7 @@ describe('Filesystem path completion', () => {
     await sh.processLine('New-Item -Path C:\\Demo -ItemType Directory -Force | Out-Null');
     await sh.processLine('Set-Location C:\\');
     const c = sh.getCompletions!('Get-ChildItem De');
-    expect(c).toContain('Demo\\');
+    expect(c).toContain('.\\Demo\\');
   });
 
   it('completes a file by prefix', async () => {
@@ -76,7 +76,7 @@ describe('Filesystem path completion', () => {
     await sh.processLine('Set-Content -Path C:\\report.txt -Value hi');
     await sh.processLine('Set-Location C:\\');
     const c = sh.getCompletions!('Get-Content rep');
-    expect(c).toContain('report.txt');
+    expect(c).toContain('.\\report.txt');
   });
 
   it('completes inside an absolute sub-path', async () => {

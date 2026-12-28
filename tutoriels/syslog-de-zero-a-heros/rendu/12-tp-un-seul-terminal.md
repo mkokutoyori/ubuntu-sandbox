@@ -135,16 +135,7 @@ Bonne remarque ! Le message peut alors se perdre : TCP nous dit que l'autre mach
 
 #### 2. PC-COMPTA entre dans la danse
 
-`PC-COMPTA` n'a pas le module Posh-SYSLOG. Le plus simple est de le lui prêter depuis `SRV-FICHIERS`, qui l'a déjà dans `C:\Logiciels`. C'est un serveur de fichiers, après tout ! Partageons ce dossier, en lecture seule, pour tout le monde :
-
-```powershell
-PS C:\Users\Administrator> New-SmbShare -Name Logiciels -Path C:\Logiciels -ReadAccess Everyone
-Name      ScopeName Path         Description
-----      --------- ----         -----------
-Logiciels *         C:\Logiciels
-```
-
-Passons sur `PC-COMPTA`. Vous y êtes connecté avec le compte `User`, qui n'a le droit ni d'installer un module pour tous, ni de créer une tâche pour `SYSTEM` : c'était tout l'objet du refus du chapitre 5. Il nous faut une fenêtre PowerShell **administrateur**. Le verbe `RunAs` demande à Windows de l'ouvrir, et Windows vous demande alors un compte qui en a le droit (`Administrator`, mot de passe `admin`) :
+Passons sur `PC-COMPTA`. Vous y êtes connecté avec le compte `User`, qui n'a pas le droit de créer une tâche pour `SYSTEM` : c'était tout l'objet du refus du chapitre 5. Il nous faut une fenêtre PowerShell **administrateur**. Le verbe `RunAs` demande à Windows de l'ouvrir, et Windows vous demande alors un compte qui en a le droit (`Administrator`, mot de passe `admin`) :
 
 ```powershell
 PS C:\Users\User> Start-Process pwsh -Verb RunAs
@@ -162,21 +153,16 @@ PS C:\Windows\System32> $env:USERNAME
 Administrator
 ```
 
-Cette question s'appelle le **contrôle de compte d'utilisateur**, ou UAC. Remarquez l'invite : la nouvelle fenêtre s'ouvre dans `C:\Windows\System32`, et `$env:USERNAME` confirme que nous avons changé d'identité. Copions le module :
+Cette question s'appelle le **contrôle de compte d'utilisateur**, ou UAC. Remarquez l'invite : la nouvelle fenêtre s'ouvre dans `C:\Windows\System32`, et `$env:USERNAME` confirme que nous avons changé d'identité. Le module Posh-SYSLOG est-il là, lui aussi ? Demandons-le à `Get-Command` :
 
 ```powershell
-PS C:\Windows\System32> net use Z: \\srv-fichiers\Logiciels /user:Administrator admin
-The command completed successfully.
-PS C:\Windows\System32> Copy-Item Z:\Posh-SYSLOG 'C:\Program Files\PowerShell\Modules' -Recurse
-PS C:\Windows\System32> net use Z: /delete
-Z: was deleted successfully.
 PS C:\Windows\System32> Get-Command Send-SyslogMessage
 CommandType     Name                                               Version    Source
 -----------     ----                                               -------    ------
 Function        Send-SyslogMessage                                 4.1.5      Posh-SYSLOG
 ```
 
-`net use` a branché le partage `\\srv-fichiers\Logiciels` sur la lettre `Z:`, comme s'il s'agissait d'un disque de plus ; une fois la copie faite, nous l'avons débranché. `Get-Command` retrouve `Send-SyslogMessage` : le module est bien rangé.
+Il est bien là, dans le dossier commun à tous les comptes : la tâche de `SYSTEM` le trouvera.
 
 Donnons aussi à la carte réseau son suffixe DNS, pour que le poste signe ses messages de son nom et non de son adresse (chapitre 11) :
 
@@ -276,12 +262,12 @@ Les machines Linux et les équipements Cisco envoient leurs messages à l'instan
 
 ```console
 root@srv-logs:~# grep -h 'Failed password\|Transfert-Echecs\|UPDOWN' /var/log/auth.log /var/log/cisco.log | sort | tail -n 8
-Jan  4 08:51:55 SRV-FICHIERS.mirabelle.lan Transfert-Echecs.ps1[5280] Echec de connexion pour Administrator via sshd.exe (evenement 1012)
+Jan  4 08:51:55 SRV-FICHIERS.mirabelle.lan Transfert-Echecs.ps1[5280] Echec de connexion pour Administrator via sshd.exe (evenement 1009)
 Jan  4 08:51:55 SW-BUREAU %LINEPROTO-5-UPDOWN: Line protocol on Interface FastEthernet0/2, changed state to down
 Jan  4 08:51:55 SW-BUREAU %LINK-3-UPDOWN: Interface FastEthernet0/2, changed state to down
-Jan  4 08:51:55 srv-web sshd[128]: Failed password for root from 192.168.10.20 port 60706 ssh2
-Jan  4 08:51:55 srv-web sshd[129]: Failed password for invalid user test from 192.168.10.20 port 60722 ssh2
-Jan  4 08:51:55 srv-web sshd[130]: Failed password for invalid user stagiaire from 192.168.10.20 port 60728 ssh2
+Jan  4 08:51:55 srv-web sshd[128]: Failed password for root from 192.168.10.20 port 35386 ssh2
+Jan  4 08:51:55 srv-web sshd[129]: Failed password for invalid user test from 192.168.10.20 port 35388 ssh2
+Jan  4 08:51:55 srv-web sshd[130]: Failed password for invalid user stagiaire from 192.168.10.20 port 35392 ssh2
 Jan  4 08:52:03 SW-BUREAU %LINEPROTO-5-UPDOWN: Line protocol on Interface FastEthernet0/2, changed state to up
 Jan  4 08:52:03 SW-BUREAU %LINK-3-UPDOWN: Interface FastEthernet0/2, changed state to up
 ```
@@ -354,7 +340,6 @@ Le patron voulait un seul écran, il l'a. Mais regardez encore une fois le conte
 - Un script de transfert fiable retient le numéro (`RecordId`) du **dernier événement envoyé**, et ne le retient qu'après un envoi réussi.
 - En UDP, un envoi vers un serveur éteint semble réussir. En **TCP** (`-Transport TCP`), il échoue, et `try { … } catch { … }` permet d'y réagir.
 - Sous Windows, `Start-Process pwsh -Verb RunAs` ouvre une fenêtre administrateur après la question de l'UAC ; `exit` la referme.
-- `New-SmbShare` partage un dossier, et `net use Z: \\serveur\partage` le branche sur une lettre de lecteur.
 - Les niveaux de Windows (1 critique, 2 erreur, 3 avertissement, 4 information) ne sont **pas** les gravités syslog : il faut les traduire.
 - `grep -h 'A\|B' fichiers | sort` fusionne plusieurs journaux en une seule histoire, tant qu'elle tient dans un même mois.
 - `awk '{print $4}' | sort | uniq -c` compte les messages de chaque machine : une machine qui n'y est plus est une machine qui ne parle plus.

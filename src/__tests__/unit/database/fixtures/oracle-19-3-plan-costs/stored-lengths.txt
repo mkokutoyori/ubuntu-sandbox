@@ -1,0 +1,40 @@
+
+User created.
+
+
+Grant succeeded.
+
+
+Table created.
+
+
+20 rows created.
+
+
+Commit complete.
+
+
+PL/SQL procedure successfully completed.
+
+
+COLUMN_NAME                                                                                                                      AVG_COL_LEN
+-------------------------------------------------------------------------------------------------------------------------------- -----------
+I                                                                                                                                         11
+L                                                                                                                                         11
+T                                                                                                                                         11
+U                                                                                                                                          7
+V                                                                                                                                         13
+W                                                                                                                                          4
+Y                                                                                                                                          5
+
+7 rows selected.
+
+
+  VSIZE(T)   VSIZE(U)   VSIZE(V)   VSIZE(W)   VSIZE(I)   VSIZE(Y)   VSIZE(L)
+---------- ---------- ---------- ---------- ---------- ---------- ----------
+        11          7         13          3         11          5         11
+        11          7         13          3         11          5         11
+
+
+User dropped.
+

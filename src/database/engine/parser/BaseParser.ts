@@ -17,7 +17,7 @@ import { ParserError } from './ParserError';
 
 const COMPARISON_OPERATORS = new Set(['=', '<', '>', '<=', '>=', '<>', '!=', '^=']);
 import type {
-  Statement, Expression, SelectStatement, SelectItem, OrderByItem,
+  Statement, Expression, SelectStatement, SetOperator, SelectItem, OrderByItem,
   TableRef, JoinClause, TableReference, Assignment,
   InsertStatement, UpdateStatement, DeleteStatement,
   ColumnDefinition, TableConstraint, ColumnConstraint, TypeSpec,
@@ -136,6 +136,24 @@ function declaresPrimaryKey(columns: readonly ColumnDefinition[], constraints: r
   return constraints.some(constraint => constraint.constraintType === 'PRIMARY_KEY') || columns.some(column => column.constraints.some(constraint => constraint.constraintType === 'PRIMARY_KEY'));
 }
 
+
+const lastOperand = (query: SelectStatement): SelectStatement => (query.setOp === undefined ? query : lastOperand(query.setOp.right));
+
+function withLastOperand(query: SelectStatement, change: (operand: SelectStatement) => SelectStatement): SelectStatement {
+  return query.setOp === undefined ? change(query) : { ...query, setOp: { ...query.setOp, right: withLastOperand(query.setOp.right, change) } };
+}
+
+const withOperand = (query: SelectStatement, op: SetOperator, right: SelectStatement): SelectStatement =>
+  withLastOperand(query, operand => ({ ...operand, setOp: { op, right } }));
+
+function derivedFrom(query: SelectStatement): SelectStatement {
+  const { position } = query;
+  return {
+    type: 'SelectStatement', position, columns: [{ type: 'SelectItem', position, expr: { type: 'Star', position } }],
+    from: [{ type: 'SubqueryTableRef', position, query, alias: 'subquery', enclosed: true }],
+  };
+}
+
 export abstract class BaseParser {
   protected tokens: Token[] = [];
   protected pos: number = 0;
@@ -204,19 +222,7 @@ export abstract class BaseParser {
       }
     }
 
-    // Parenthesized SELECT: (SELECT ...) UNION (SELECT ...) etc.
-    if (token.type === TokenType.LPAREN) {
-      const next = this.peekNext();
-      if (next && next.type === TokenType.KEYWORD && (next.value === 'SELECT' || next.value === 'WITH')) {
-        this.advance(); // consume (
-        const innerStart = this.pos;
-        const inner = this.parseSelect();
-        this.expect(TokenType.RPAREN);
-        if (inner.orderBy !== undefined && this.check(TokenType.KEYWORD) && ['UNION', 'INTERSECT', 'MINUS'].includes(String(this.current().value).toUpperCase())) throw this.misplacedOrderBy(innerStart);
-        // Check for set operations (UNION, INTERSECT, MINUS, EXCEPT)
-        return this.parseSetOperation(inner);
-      }
-    }
+    if (this.queryEnclosedAhead()) return this.parseSelect();
 
     // Let dialect handle
     const dialectStmt = this.parseDialectStatement();
@@ -240,7 +246,16 @@ export abstract class BaseParser {
 
     // WITH clause
     if (this.matchKeyword('WITH')) {
+      if (this.inFactoredQuery) throw this.misplacedWithClause(pos.offset);
       withClause = this.parseWithClause(pos);
+    }
+
+    if (this.queryEnclosedAhead()) {
+      const enclosedFrom = this.pos + 1;
+      const first = this.parseEnclosedQuery();
+      if (withClause !== undefined) this.refuseOwnWithClause(first);
+      const query = this.parseSetOperation(first, enclosedFrom);
+      return withClause === undefined ? query : { ...query, withClause };
     }
 
     this.expectKeyword('SELECT');
@@ -292,7 +307,7 @@ export abstract class BaseParser {
     const fetch = this.parseFetchClause();
     const forUpdate = this.parseForUpdateClause();
 
-    let stmt: SelectStatement = {
+    const stmt: SelectStatement = {
       type: 'SelectStatement',
       position: pos,
       withClause,
@@ -311,10 +326,7 @@ export abstract class BaseParser {
       forUpdate: forUpdate || undefined,
     };
 
-    // Set operations
-    stmt = this.parseSetOperation(stmt);
-
-    return stmt;
+    return orderBy === undefined && !fetch ? this.parseSetOperation(stmt) : stmt;
   }
 
   protected parseWithClause(pos: import('../lexer/Token').SourcePosition): WithClause {
@@ -332,13 +344,28 @@ export abstract class BaseParser {
       }
       this.expectKeyword('AS');
       this.expect(TokenType.LPAREN);
-      const query = this.parseSelect();
+      const query = this.parseFactoredQuery();
       this.expect(TokenType.RPAREN);
       const search = this.parseCteSearchClause();
       const cycle = this.parseCteCycleClause();
       ctes.push({ type: 'CTEDefinition', position: pos, name: cteName, columns, query, ...(search ? { search } : {}), ...(cycle ? { cycle } : {}) });
     } while (this.match(TokenType.COMMA));
     return { type: 'WithClause', position: pos, recursive, ctes };
+  }
+
+  private inFactoredQuery = false;
+
+  private parseFactoredQuery(): SelectStatement {
+    this.inFactoredQuery = true;
+    try {
+      return this.parseSelect();
+    } finally {
+      this.inFactoredQuery = false;
+    }
+  }
+
+  protected misplacedWithClause(_offset: number): Error {
+    return this.error('Unsupported use of WITH clause');
   }
 
   private parseCteSearchClause(): CTEDefinition['search'] {
@@ -860,34 +887,84 @@ export abstract class BaseParser {
     return { columns, wait };
   }
 
-  protected parseSetOperation(left: SelectStatement): SelectStatement {
-    while (true) {
-      let op: 'UNION' | 'UNION_ALL' | 'INTERSECT' | 'MINUS' | null = null;
-      if (this.matchKeyword('UNION')) {
-        op = this.matchKeyword('ALL') ? 'UNION_ALL' : 'UNION';
-      } else if (this.matchKeyword('INTERSECT')) {
-        op = 'INTERSECT';
-      } else if (this.matchKeyword('MINUS')) {
-        op = 'MINUS';
+  protected parseSetOperation(first: SelectStatement, enclosedFrom?: number): SelectStatement {
+    let query = first;
+    let enclosed = enclosedFrom !== undefined;
+    for (let op = this.matchSetOperator(); op !== null; op = this.matchSetOperator()) {
+      if (enclosed && query === first) {
+        this.refuseOwnWithClause(first, this.previousClosingAt);
+        query = this.asOperand(first, enclosedFrom!, false);
       }
-      if (!op) break;
-
-      // Parse the right side — may be parenthesized: (SELECT ...) or plain SELECT ...
-      let right: SelectStatement;
-      if (this.check(TokenType.LPAREN)) {
-        this.advance(); // consume (
-        const operandStart = this.pos;
-        right = this.parseSelect();
-        if (right.orderBy !== undefined) throw this.misplacedOrderBy(operandStart);
-        this.expect(TokenType.RPAREN);
-      } else {
-        this.expectKeyword('SELECT');
-        this.pos--; // back up so parseSelect can consume SELECT
-        right = this.parseSelect();
+      enclosed = this.check(TokenType.LPAREN);
+      if (enclosed) {
+        const start = this.pos + 1;
+        const right = this.parseEnclosedQuery();
+        this.refuseOwnWithClause(right);
+        query = withOperand(query, op, this.asOperand(right, start, true));
+        continue;
       }
-      left = { ...left, setOp: { op, right } };
+      if (this.checkKeyword('WITH')) {
+        this.parseWithClause(this.advance().position);
+        throw this.misplacedWithClause(this.current().position.offset);
+      }
+      this.expectKeyword('SELECT');
+      this.pos--;
+      query = withOperand(query, op, this.parseSelect());
     }
-    return left;
+    return enclosed ? this.withClosingClauses(query, enclosedFrom) : query;
+  }
+
+  private matchSetOperator(): SetOperator | null {
+    if (this.matchKeyword('UNION')) return this.matchKeyword('ALL') ? 'UNION_ALL' : 'UNION';
+    if (this.matchKeyword('INTERSECT')) return 'INTERSECT';
+    return this.matchKeyword('MINUS') ? 'MINUS' : null;
+  }
+
+  protected queryEnclosedAhead(): boolean {
+    let at = this.pos;
+    while (this.tokens[at]?.type === TokenType.LPAREN) at++;
+    return at > this.pos && this.tokens[at]?.type === TokenType.KEYWORD && /^(?:SELECT|WITH)$/i.test(this.tokens[at].value);
+  }
+
+  private queryAhead(): boolean {
+    if (this.checkKeyword('SELECT') || this.checkKeyword('WITH')) return true;
+    if (!this.queryEnclosedAhead()) return false;
+    let at = this.pos;
+    for (let depth = 0; at < this.tokens.length; at++) {
+      if (this.tokens[at].type === TokenType.LPAREN) depth++;
+      else if (this.tokens[at].type === TokenType.RPAREN && --depth === 0) break;
+    }
+    const after = this.tokens[at + 1];
+    return after?.type === TokenType.RPAREN || (after?.type === TokenType.KEYWORD && /^(?:UNION|INTERSECT|MINUS|ORDER|FETCH|OFFSET)$/i.test(after.value));
+  }
+
+  private parseEnclosedQuery(): SelectStatement {
+    this.expect(TokenType.LPAREN);
+    const query = this.parseSelect();
+    this.previousClosingAt = this.current().position.offset;
+    this.expect(TokenType.RPAREN);
+    return query;
+  }
+
+  private previousClosingAt = 0;
+
+  private refuseOwnWithClause(query: SelectStatement, at = this.previousClosingAt): void {
+    if (query.withClause !== undefined) throw this.misplacedWithClause(at);
+  }
+
+  private asOperand(query: SelectStatement, from: number, onTheRight: boolean): SelectStatement {
+    const last = lastOperand(query);
+    if (last.orderBy !== undefined) throw this.misplacedOrderBy(from);
+    return last.fetch !== undefined || (onTheRight && query.setOp !== undefined) ? derivedFrom(query) : query;
+  }
+
+  private withClosingClauses(query: SelectStatement, from: number | undefined): SelectStatement {
+    const orderBy = this.matchKeyword('ORDER') ? (this.expectKeyword('BY'), this.parseOrderByList()) : undefined;
+    const fetch = this.parseFetchClause() ?? undefined;
+    if (orderBy === undefined && fetch === undefined) return query;
+    const last = lastOperand(query);
+    if (last.orderBy !== undefined && orderBy !== undefined && from !== undefined) throw this.misplacedOrderBy(from);
+    return withLastOperand(last.orderBy !== undefined || last.fetch !== undefined ? derivedFrom(query) : query, operand => ({ ...operand, orderBy, fetch }));
   }
 
   /** Oracle CONNECT BY — base implementation returns null. Override in OracleParser. */
@@ -904,7 +981,7 @@ export abstract class BaseParser {
     this.expectKeyword('INTO');
 
     const table = this.parseDmlTarget();
-    const columnTargets = this.match(TokenType.LPAREN) ? this.parseColumnTargets() : undefined;
+    const columnTargets = !this.queryEnclosedAhead() && this.match(TokenType.LPAREN) ? this.parseColumnTargets() : undefined;
     const columns = columnTargets?.map(target => target.column);
 
     let values: Expression[][] | undefined;
@@ -917,7 +994,7 @@ export abstract class BaseParser {
         values.push(this.parseExpressionList());
         this.expectEndOfValues();
       } while (this.match(TokenType.COMMA));
-    } else if (this.checkKeyword('SELECT') || this.checkKeyword('WITH')) {
+    } else if (this.checkKeyword('SELECT') || this.checkKeyword('WITH') || this.queryEnclosedAhead()) {
       query = this.parseSelect();
     } else {
       throw this.error("Expected keyword 'VALUES'");
@@ -1076,7 +1153,7 @@ export abstract class BaseParser {
     const properties = this.parseTableProperties(temporary, declaresPrimaryKey(columns, constraints));
     if (!fromQuery) return { type: 'CreateTableStatement', position: pos, schema, name, columns, constraints, ...properties };
     this.expectKeyword('AS');
-    return { type: 'CreateTableStatement', position: pos, schema, name, columns, constraints, ...properties, asSelect: this.parseCreatingQuery() };
+    return { type: 'CreateTableStatement', position: pos, schema, name, columns, constraints, ...properties, asSelect: this.parseSelect() };
   }
 
   protected parseExternalOrganization(_temporary: boolean): import('./ASTNode').ExternalTableClause {
@@ -1094,13 +1171,6 @@ export abstract class BaseParser {
 
   protected parseSharingClause(): void {
     return;
-  }
-
-  protected parseCreatingQuery(): SelectStatement {
-    if (!this.match(TokenType.LPAREN)) return this.parseSelect();
-    const query = this.parseCreatingQuery();
-    this.expect(TokenType.RPAREN);
-    return this.parseSetOperation(query);
   }
 
   protected createsTableFromQuery(): boolean {
@@ -3134,6 +3204,10 @@ export abstract class BaseParser {
 
   protected parseTruncateCluster(_pos: import('../lexer/Token').SourcePosition): Statement | null { return null; }
 
+  protected unknownTruncateOption(): Error {
+    return this.error('Unexpected token: ' + this.current().value);
+  }
+
   protected parseTruncate(): Statement {
     const pos = this.current().position;
     this.expectKeyword('TRUNCATE');
@@ -3145,17 +3219,18 @@ export abstract class BaseParser {
     let name = this.expectObjectName(MISSING_TABLE_NAME);
     if (this.match(TokenType.DOT)) { schema = name; name = this.expectObjectName(MISSING_TABLE_NAME); }
     let cascade = false;
-    let reuseStorage = false;
+    let storage: import('./ASTNode').TruncatedStorage | undefined;
     while (!this.isStatementBoundary()) {
       if (this.matchWord('PRESERVE') || this.matchWord('PURGE')) { this.expectKeyword('MATERIALIZED'); this.expectKeyword('VIEW'); this.expectKeyword('LOG'); }
-      else if (this.checkIdentifierOrKeyword('DROP') || this.checkIdentifierOrKeyword('REUSE')) {
-        reuseStorage = this.advance().value.toUpperCase() === 'REUSE';
-        this.expectKeyword('STORAGE');
+      else if (storage === undefined && (this.checkIdentifierOrKeyword('DROP') || this.checkIdentifierOrKeyword('REUSE'))) {
+        const reused = this.advance().value.toUpperCase() === 'REUSE';
+        storage = reused ? 'REUSE' : this.matchWord('ALL') ? 'DROP ALL' : 'DROP';
+        if (!this.matchWord('STORAGE')) throw this.unknownTruncateOption();
       }
       else if (this.matchWord('CASCADE')) cascade = true;
       else break;
     }
-    return { type: 'TruncateTableStatement', position: pos, schema, name, nameOffset, ...(cascade ? { cascade } : {}), ...(reuseStorage ? { reuseStorage } : {}) };
+    return { type: 'TruncateTableStatement', position: pos, schema, name, nameOffset, ...(cascade ? { cascade } : {}), ...(storage !== undefined ? { storage } : {}) };
   }
 
   // ── GRANT / REVOKE ────────────────────────────────────────────────
@@ -3546,7 +3621,7 @@ export abstract class BaseParser {
     // [NOT] IN
     if (this.matchKeyword('IN')) {
       this.expect(TokenType.LPAREN);
-      if (this.checkKeyword('SELECT')) {
+      if (this.queryAhead()) {
         const query = this.parseSelect();
         this.expect(TokenType.RPAREN);
         return { type: 'InExpr', position: pos, expr: left, values: query, negated: notBetween };
@@ -3576,7 +3651,7 @@ export abstract class BaseParser {
         ? (this.advance().value.toUpperCase() === 'ALL' ? 'ALL' : 'ANY') : undefined;
       if (quantifier !== undefined) {
         this.expect(TokenType.LPAREN);
-        const values = this.checkKeyword('SELECT') ? this.parseSelect() : this.parseExpressionList();
+        const values = this.queryAhead() ? this.parseSelect() : this.parseExpressionList();
         this.expect(TokenType.RPAREN);
         return { type: 'QuantifiedExpr', position: pos, expr: left, operator: op, quantifier, values };
       }
@@ -3856,7 +3931,7 @@ export abstract class BaseParser {
     // Parenthesized expression or subquery
     if (this.check(TokenType.LPAREN)) {
       this.advance();
-      if (this.checkKeyword('SELECT')) {
+      if (this.queryAhead()) {
         const query = this.parseSelect();
         this.expect(TokenType.RPAREN);
         return { type: 'SubqueryExpr', position: pos, query };

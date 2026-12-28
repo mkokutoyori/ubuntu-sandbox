@@ -4,6 +4,7 @@
  * Adds tablespace management, DUAL table, and Oracle data file tracking.
  */
 
+import { TemporarySpace } from './storage/TemporarySpace';
 import { parseCells } from './functions/TypeInstance';
 import { createDataKey, rewrapDataKey, seal, unseal, type MasterKeyRing, type SealedData, type WrappedKey } from './security/TdeCipher';
 import type { SegmentRedo } from './storage/RedoStream';
@@ -213,6 +214,10 @@ export class OracleStorage extends BaseStorage {
   private readonly sealedOnce = new Map<string, { readonly text: string; readonly key: string; readonly sealed: SealedData }>();
   private readonly pendingImages = new Map<string, SerializedTable>();
 
+  readonly temporarySpace = new TemporarySpace(this);
+
+  protected temporaryRowsLeaving(): void { this.temporarySpace.noteUsage(); }
+
   useKeyRing(ring: MasterKeyRing): void { this.keyRing = ring; }
 
   tablespaceKeyOf(schema: string, table: string): WrappedKey | undefined {
@@ -377,7 +382,7 @@ export class OracleStorage extends BaseStorage {
     const meta = this.getTableMeta(schema, tableName);
     if (!meta || rows.length === 0 || (meta.rowLengthSamples ?? 0) >= 2000) return;
     for (const row of rows) {
-      meta.rowLengthTotal = (meta.rowLengthTotal ?? 0) + meta.columns.reduce((sum, c, i) => sum + storedValueLength(row[i], c.dataType.baseType === 'DATE'), 0);
+      meta.rowLengthTotal = (meta.rowLengthTotal ?? 0) + meta.columns.reduce((sum, c, i) => sum + storedValueLength(row[i], c.dataType.name), 0);
       meta.rowLengthSamples = (meta.rowLengthSamples ?? 0) + 1;
     }
   }

@@ -39,10 +39,6 @@
   "command": "tar tzf /tmp/w/a.txt",
   "reason": "not reproduced yet, see TODO.md"
  },
- "184": {
-  "command": "split /tmp/w/nothere",
-  "reason": "quoting style: 13 older probes pin the opposite wording for the same message, see TODO.md"
- },
  "216": {
   "command": "column /tmp/w/nothere",
   "reason": "not reproduced yet, see TODO.md"
@@ -99,10 +95,6 @@
   "command": "mktemp /tmp/w/noX",
   "reason": "quoting style: 13 older probes pin the opposite wording for the same message, see TODO.md"
  },
- "263": {
-  "command": "mktemp /tmp/w/nodir/XXXX",
-  "reason": "quoting style: 13 older probes pin the opposite wording for the same message, see TODO.md"
- },
  "273": {
   "command": "nohup nosuchcommand",
   "reason": "not reproduced yet, see TODO.md"
@@ -117,10 +109,6 @@
  },
  "292": {
   "command": "w -z",
-  "reason": "not reproduced yet, see TODO.md"
- },
- "294": {
-  "command": "free -z",
   "reason": "not reproduced yet, see TODO.md"
  },
  "295": {

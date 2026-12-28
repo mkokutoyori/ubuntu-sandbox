@@ -1,7 +1,7 @@
 import { indexPartitionOf } from '../partitioning/IndexPartitions';
 import { indexOwnerOf } from '../../engine/storage/BaseStorage';
 import type { OracleStorage } from '../OracleStorage';
-import { allocateExtents, allocatePartitionExtents, indexSegmentBlocks, storedValueLength, tableHighWaterBlocks } from './BlockModel';
+import { allocateExtents, tableExtents, allocatePartitionExtents, expectedColumnLength, tableFootprint, unsegmentedFootprint, type TableFootprint, indexSegmentBlocks, storedValueLength, tableHighWaterBlocks } from './BlockModel';
 import { hashBlocksOf } from '../clusters/ClusterRules';
 import { parseSize } from '../views/_fileSize';
 import type { ClusterMeta, HeldExtent, StorageRow, TableMeta } from '../../engine/storage/BaseStorage';
@@ -26,11 +26,11 @@ const DEFAULT_KEY_LENGTH = 5;
 const DEFAULT_ROW_LENGTH = 100;
 const BITMAP_BLOCKS = 2;
 
-function averageStoredLength(rows: readonly (readonly unknown[])[], indices: readonly number[], dateColumns: readonly boolean[]): number {
+function averageStoredLength(rows: readonly (readonly unknown[])[], indices: readonly number[], typeNames: readonly string[]): number {
   const sample = rows.slice(0, SAMPLE_ROWS);
   if (sample.length === 0) return 0;
   let total = 0;
-  for (const row of sample) for (const i of indices) total += storedValueLength(row[i], dateColumns[i]);
+  for (const row of sample) for (const i of indices) total += storedValueLength(row[i], typeNames[i]);
   return Math.round(total / sample.length);
 }
 
@@ -73,7 +73,7 @@ export function estimateTablespaceUsedBytes(storage: OracleStorage, tablespace: 
       blocks += populated * allocatePartitionExtents(tableHighWaterBlocks(peak, rowLength)).reduce((sum, b) => sum + b, 0);
       for (const partition of meta.partitioning.partitions) if (partition.heldExtents !== undefined) blocks += Math.max(0, blocksOf(partition.heldExtents) - allocatePartitionExtents(0)[0]);
     } else if (home === target && meta.cluster === undefined) {
-      blocks += Math.max(blocksOf(meta.heldExtents ?? []), allocateExtents(tableHighWaterBlocks(peak, rowLength), uniformBlocksOf(storage, target)).reduce((sum, b) => sum + b, 0));
+      blocks += Math.max(blocksOf(meta.heldExtents ?? []), tableExtents(tableHighWaterBlocks(peak, rowLength), uniformBlocksOf(storage, target)).reduce((sum, b) => sum + b, 0));
     }
     for (const index of storage.getIndexes(meta.schema, meta.name)) {
       if ((index.tablespace?.toUpperCase() ?? home) !== target) continue;
@@ -86,9 +86,16 @@ export function estimateTablespaceUsedBytes(storage: OracleStorage, tablespace: 
   return blocks * 8192;
 }
 
+function keyLengthBeforeDeletion(meta: TableMeta, key: readonly number[]): number {
+  if (meta.rowLengthSamples === undefined || meta.rowLengthSamples === 0 || key.length === 0) return DEFAULT_KEY_LENGTH;
+  const declared = meta.columns.map(expectedColumnLength);
+  const share = key.reduce((sum, position) => sum + declared[position], 0) / declared.reduce((sum, length) => sum + length, 0);
+  return Math.max(1, Math.round((meta.rowLengthTotal ?? 0) / meta.rowLengthSamples * share));
+}
+
 export function keyLengthOf(meta: TableMeta, rows: readonly StorageRow[], columns: readonly string[]): number {
   const keyIndices = columns.map(c => meta.columns.findIndex(m => m.name.toUpperCase() === c.toUpperCase())).filter(i => i >= 0);
-  return rows.length > 0 ? averageStoredLength(rows, keyIndices, meta.columns.map(c => c.dataType.baseType === 'DATE')) : DEFAULT_KEY_LENGTH;
+  return rows.length > 0 ? averageStoredLength(rows, keyIndices, meta.columns.map(c => c.dataType.name)) : keyLengthBeforeDeletion(meta, keyIndices);
 }
 
 export function segmentBytes(segment: SegmentDescription): number {
@@ -99,6 +106,13 @@ export function describeSegments(storage: OracleStorage): SegmentDescription[] {
   return [...storage.getAllTables().flatMap(meta => tableSegments(storage, meta)), ...storage.getAllClusters().flatMap(cluster => clusterSegments(storage, cluster))];
 }
 
+export const isManuallyManaged = (storage: OracleStorage, tablespace: string): boolean => storage.getTablespace(tablespace)?.segmentSpaceManagement === 'MANUAL';
+
+export function footprintOf(storage: OracleStorage, meta: TableMeta, peakRows: number, rowLength: number): TableFootprint {
+  if (meta.external !== undefined) return unsegmentedFootprint(peakRows, rowLength);
+  return tableFootprint(peakRows, rowLength, meta.directlyLoadedRows === peakRows, isManuallyManaged(storage, storage.tablespaceOf(meta)));
+}
+
 export function clusterSegments(storage: OracleStorage, cluster: ClusterMeta): SegmentDescription[] {
   const tables = storage.tablesOfCluster(cluster.schema, cluster.name);
   const peaks = tables.map(table => Math.max(table.peakRowCount ?? 0, table.rowCount));
@@ -106,7 +120,7 @@ export function clusterSegments(storage: OracleStorage, cluster: ClusterMeta): S
   const rowLength = peak === 0 ? DEFAULT_ROW_LENGTH : Math.max(1, Math.round(tables.reduce((total, table, position) => total + averageRowLengthOf(table) * peaks[position], 0) / peak));
   const rowBlocks = tableHighWaterBlocks(peak, rowLength);
   const hashBlocks = hashBlocksOf(cluster);
-  const overhead = storage.getTablespace(cluster.tablespace)?.segmentSpaceManagement === 'AUTO' ? BITMAP_BLOCKS + 1 : 1;
+  const overhead = isManuallyManaged(storage, cluster.tablespace) ? 1 : BITMAP_BLOCKS + 1;
   const used = Math.max(rowBlocks, hashBlocks === 0 ? 0 : hashBlocks + overhead);
   const initial = Math.ceil(parseSize(cluster.physical?.initial) / 8192);
   const uniform = uniformBlocksOf(storage, cluster.tablespace);
@@ -130,8 +144,8 @@ export function tableSegments(storage: OracleStorage, meta: TableMeta, peak = Ma
   const segments: SegmentDescription[] = [];
   if (meta.temporary === true || !hasSegment(meta)) return segments;
   const rows = storage.getRows(meta.schema, meta.name);
-  const dateColumns = meta.columns.map(c => c.dataType.baseType === 'DATE');
-  const rowLength = meta.rowLengthSamples ? Math.round((meta.rowLengthTotal ?? 0) / meta.rowLengthSamples) : averageStoredLength(rows, meta.columns.map((_, i) => i), dateColumns);
+  const typeNames = meta.columns.map(c => c.dataType.name);
+  const rowLength = meta.rowLengthSamples ? Math.round((meta.rowLengthTotal ?? 0) / meta.rowLengthSamples) : averageStoredLength(rows, meta.columns.map((_, i) => i), typeNames);
   const tablespace = storage.tablespaceOf(meta);
   const partitions = meta.partitioning?.partitions;
   const perPartition = new Map<number, number>();
@@ -171,7 +185,7 @@ export function tableSegments(storage: OracleStorage, meta: TableMeta, peak = Ma
     });
   } else if (meta.cluster === undefined) {
     const tableBlocks = tableHighWaterBlocks(peak, rowLength);
-    segments.push({ owner: meta.schema, name: meta.name, type: meta.nestedIn === undefined ? 'TABLE' : 'NESTED TABLE', tablespace, usedBlocks: tableBlocks, ...extentsOf(tableBlocks, allocateExtents(tableBlocks, uniformBlocksOf(storage, tablespace)), meta.heldExtents, uniformBlocksOf(storage, tablespace)) });
+    segments.push({ owner: meta.schema, name: meta.name, type: meta.nestedIn === undefined ? 'TABLE' : 'NESTED TABLE', tablespace, usedBlocks: tableBlocks, ...extentsOf(tableBlocks, tableExtents(tableBlocks, uniformBlocksOf(storage, tablespace)), meta.heldExtents, uniformBlocksOf(storage, tablespace)) });
   }
   for (const index of storage.getIndexes(meta.schema, meta.name)) {
     const owner = indexOwnerOf(index, meta.schema);

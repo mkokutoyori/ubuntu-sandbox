@@ -33,6 +33,7 @@ export interface L3ServiceHost {
   interfaces(): InterfaceTable;
   port(iface: string): Port | undefined;
   resolvedMac(ip: string, iface: string): MACAddress | undefined;
+  runsRoutingDaemons(): boolean;
   emitFrame(iface: string, frame: EthernetFrame): void;
   emitArpAware(iface: string, packet: IPv4Packet, nextHop: IPAddress): void;
   ensureBfdSession(iface: string, neighborIp: string): void;
@@ -96,6 +97,7 @@ export function buildL3Services(host: L3ServiceHost): L3Services {
         return route === undefined || local === undefined ? null : { localIp: local, localIface: route.iface };
       },
       listenBgp: (accept) => { listenBgp(vdom, accept); },
+      runsDaemons: () => host.runsRoutingDaemons(),
       emitFrame: (iface, frame) => { if (host.port(iface)) host.emitFrame(iface, frame); },
       emitArpAware: (iface, packet, nextHop) => { host.emitArpAware(iface, packet, nextHop); },
       ensureBfdSession: (iface, neighborIp) => { host.ensureBfdSession(iface, neighborIp); },

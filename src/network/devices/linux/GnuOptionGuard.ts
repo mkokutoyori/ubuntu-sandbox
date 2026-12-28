@@ -19,6 +19,33 @@ const optional = (name: string, letter = ''): LongOption => ({ name, letter, tak
 const HELP_VERSION: readonly LongOption[] = [flag('help'), flag('version')];
 
 
+const FREE_USAGE = [
+  '', 'Usage:', ' free [options]', '', 'Options:',
+  ' -b, --bytes         show output in bytes',
+  '     --kilo          show output in kilobytes',
+  '     --mega          show output in megabytes',
+  '     --giga          show output in gigabytes',
+  '     --tera          show output in terabytes',
+  '     --peta          show output in petabytes',
+  ' -k, --kibi          show output in kibibytes',
+  ' -m, --mebi          show output in mebibytes',
+  ' -g, --gibi          show output in gibibytes',
+  '     --tebi          show output in tebibytes',
+  '     --pebi          show output in pebibytes',
+  ' -h, --human         show human-readable output',
+  '     --si            use powers of 1000 not 1024',
+  ' -l, --lohi          show detailed low and high memory statistics',
+  ' -L, --line          show output on a single line',
+  ' -t, --total         show total for RAM + swap',
+  ' -v, --committed     show committed memory and commit limit',
+  ' -s N, --seconds N   repeat printing every N seconds',
+  ' -c N, --count N     repeat printing N times, then exit',
+  ' -w, --wide          wide output',
+  '', '     --help     display this help and exit',
+  ' -V, --version  output version information and exit', '',
+  'For more details see free(1).',
+].join('\n');
+
 const SYSCTL_USAGE = [
   '', 'Usage:', ' sysctl [options] [variable[=value] ...]', '', 'Options:',
   '  -a, --all            display all variables',
@@ -201,6 +228,7 @@ export const GNU_OPTION_SETS: Readonly<Record<string, GnuOptionSet>> = {
   grep: GREP_OPTIONS,
   egrep: GREP_OPTIONS,
   fgrep: GREP_OPTIONS,
+  pwd: { optstring: 'LP', long: [flag('logical', 'L'), flag('physical', 'P'), ...HELP_VERSION], operands: true },
   whoami: { optstring: '', long: HELP_VERSION, operands: false },
   groups: { optstring: '', long: HELP_VERSION, operands: true },
   tty: { optstring: 's', long: [flag('silent', 's'), flag('quiet', 's'), ...HELP_VERSION], operands: false, failureStatus: 2 },
@@ -217,6 +245,8 @@ export const GNU_OPTION_SETS: Readonly<Record<string, GnuOptionSet>> = {
       valued('seconds', 's'), valued('count', 'c'), flag('help'), flag('version', 'V'),
     ],
     operands: false,
+    usage: FREE_USAGE,
+    trailer: '',
   },
   ls: {
     optstring: 'aAbBcCdDfFgGhHI:iklLmnNopqQrRsStT:uUvw:xXZ1',

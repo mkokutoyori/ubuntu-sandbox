@@ -1,0 +1,292 @@
+
+Table created.
+
+
+Table created.
+
+
+1 row created.
+
+
+1 row created.
+
+
+1 row created.
+
+
+1 row created.
+
+
+1 row created.
+
+
+Commit complete.
+
+
+View created.
+
+
+View created.
+
+
+View created.
+
+
+View created.
+
+
+View created.
+
+
+View created.
+
+
+View created.
+
+
+View created.
+
+
+View created.
+
+
+TABLE COLUMN UPD INS DEL
+----- ------ --- --- ---
+ZV1   ENAME  YES YES YES
+ZV1   ID     YES YES YES
+ZV1   LOC    NO  NO  NO
+ZV1   NM     NO  NO  NO
+ZV1   SAL    YES YES YES
+ZV2   ENAME  YES YES YES
+ZV2   ID     YES YES YES
+ZV2   NM     NO  NO  NO
+ZV2   SAL    YES YES YES
+ZV3   ENAME  YES YES YES
+ZV3   ID     YES YES YES
+ZV3   NM     NO  NO  NO
+ZV3   SAL    YES YES YES
+ZV4   ENAME  YES YES YES
+ZV4   ID     YES YES YES
+ZV4   NM     NO  NO  NO
+ZV5   ENAME  NO  NO  NO
+ZV5   ID     NO  NO  NO
+ZV5   NM     NO  NO  NO
+ZV6   ENAME  YES YES YES
+ZV6   ID     YES YES YES
+ZV6   SAL    YES YES YES
+ZV7   ENAME  NO  NO  NO
+ZV7   ID     NO  NO  NO
+ZV7   NM     NO  NO  NO
+ZV8   ENAME  YES YES YES
+ZV8   ID     YES YES YES
+ZV8   NM     NO  NO  NO
+ZV9   ENAME  YES YES YES
+ZV9   ID     YES YES YES
+ZV9   NM     NO  NO  NO
+
+31 rows selected.
+
+
+2 rows updated.
+
+update zv1 set loc = 'Q'
+               *
+ERROR at line 1:
+ORA-01779: cannot modify a column which maps to a non key-preserved table
+
+
+update zv1 set sal = 1, nm = 'z'
+                        *
+ERROR at line 1:
+ORA-01776: cannot modify more than one base table through a join view
+
+
+
+1 row created.
+
+insert into zv1 (id, nm) values (21, 'N')
+                     *
+ERROR at line 1:
+ORA-01776: cannot modify more than one base table through a join view
+
+
+insert into zv1 (nm) values ('N')
+                 *
+ERROR at line 1:
+ORA-01779: cannot modify a column which maps to a non key-preserved table
+
+
+
+1 row deleted.
+
+
+	ID NM	      LOC
+---------- ---------- ----------
+	 1 A	      X
+	 2 B	      Y
+
+
+	ID ENAME	     SAL
+---------- ---------- ----------
+	11 E2		     201
+	12 E3		     300
+	20 N
+
+
+Rollback complete.
+
+
+3 rows updated.
+
+update zv2 set nm = 'z'
+               *
+ERROR at line 1:
+ORA-01779: cannot modify a column which maps to a non key-preserved table
+
+
+
+1 row deleted.
+
+
+Rollback complete.
+
+
+2 rows updated.
+
+
+0 rows deleted.
+
+
+	ID	  SAL
+---------- ----------
+	10	  100
+	11	    7
+	12	    7
+
+
+Rollback complete.
+
+
+3 rows updated.
+
+insert into zv4 (id, ename) values (30, 'x')
+                 *
+ERROR at line 1:
+ORA-01733: virtual column not allowed here
+
+
+
+1 row deleted.
+
+
+Rollback complete.
+
+update zv5 set ename = 'x'
+               *
+ERROR at line 1:
+ORA-01779: cannot modify a column which maps to a non key-preserved table
+
+
+delete from zv5
+            *
+ERROR at line 1:
+ORA-01752: cannot delete from view without exactly one key-preserved table
+
+
+
+3 rows updated.
+
+
+3 rows updated.
+
+
+1 row deleted.
+
+
+	ID	  SAL
+---------- ----------
+	11	    0
+	12	    0
+
+
+Rollback complete.
+
+update zv7 set ename = 'x'
+               *
+ERROR at line 1:
+ORA-01779: cannot modify a column which maps to a non key-preserved table
+
+
+delete from zv7
+            *
+ERROR at line 1:
+ORA-01752: cannot delete from view without exactly one key-preserved table
+
+
+
+3 rows updated.
+
+update zv8 set nm = 'x'
+               *
+ERROR at line 1:
+ORA-01779: cannot modify a column which maps to a non key-preserved table
+
+
+
+1 row deleted.
+
+
+Rollback complete.
+
+
+1 row deleted.
+
+
+1 row updated.
+
+update (select e.sal, d.nm from zem e, zdp d where e.dp = d.id) set nm = 'z'
+                                                                    *
+ERROR at line 1:
+ORA-01779: cannot modify a column which maps to a non key-preserved table
+
+
+
+1 row deleted.
+
+
+1 row created.
+
+
+	ID	  SAL
+---------- ----------
+	11	    0
+	50	    1
+
+
+Rollback complete.
+
+merge into zv1 t using (select 10 i from dual) s on (t.id = s.i) when matched then update set t.sal = 77
+           *
+ERROR at line 1:
+ORA-38106: MERGE not supported on join view or view with INSTEAD OF trigger.
+
+
+
+	ID	  SAL
+---------- ----------
+	10	  100
+	11	  200
+	12	  300
+
+
+Rollback complete.
+
+
+PL/SQL procedure successfully completed.
+
+
+Table dropped.
+
+
+Table dropped.
+

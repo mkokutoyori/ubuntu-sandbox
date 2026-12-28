@@ -718,7 +718,8 @@ export class PSParser {
     // string/bitwise-operator-named params like `-Replace` are real cmdlet
     // parameters and DO need their value consumed).
     let value: PSExpression | null = null;
-    if (!PS_AMBIGUOUS_OPERATOR_PARAMS.has(name)
+    const followedByParameter = this.check(PSTokenType.PARAMETER) && !this.startsDashedGenericToken();
+    if (!PS_AMBIGUOUS_OPERATOR_PARAMS.has(name) && !followedByParameter
         && this.startsCommandArgument()
         && !this.isTerminator() && !this.check(PSTokenType.PIPE)) {
       value = this.parseCommandArgument();

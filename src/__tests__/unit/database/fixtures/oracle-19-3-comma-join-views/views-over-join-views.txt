@@ -1,0 +1,300 @@
+
+Table created.
+
+
+Table created.
+
+
+Table created.
+
+
+Index created.
+
+
+1 row created.
+
+
+1 row created.
+
+
+1 row created.
+
+
+1 row created.
+
+
+1 row created.
+
+
+Commit complete.
+
+
+View created.
+
+
+View created.
+
+
+View created.
+
+
+View created.
+
+
+View created.
+
+
+View created.
+
+
+View created.
+
+
+View created.
+
+
+View created.
+
+
+View created.
+
+
+View created.
+
+
+	ID	    X	       Y	  Z
+---------- ---------- ---------- ----------
+	 1	   10	     100	500
+	 2	   20
+
+
+TABLE COLUMN UPD INS DEL
+----- ------ --- --- ---
+ZV01  ID     YES YES YES
+ZV01  X      YES YES YES
+ZV01  Y      NO  NO  NO
+ZV02  ID     YES YES YES
+ZV02  X      YES YES YES
+ZV02  Y      NO  NO  NO
+ZV03  I      YES YES YES
+ZV03  XX     NO  NO  NO
+ZV03  YY     NO  NO  NO
+ZV04  ID     YES YES YES
+ZV04  X      YES YES YES
+ZV04  Y      NO  NO  NO
+ZV05  ID     YES YES YES
+ZV05  X      YES YES YES
+ZV05  Y      NO  NO  NO
+ZV05  Z      NO  NO  NO
+ZV06  N1     YES YES YES
+ZV06  N2     YES YES YES
+ZV06  N3     YES YES YES
+ZV07  ID     NO  NO  NO
+ZV07  X      NO  NO  NO
+ZV07  Y      NO  NO  NO
+ZV08  ID     NO  NO  NO
+ZV08  M      NO  NO  NO
+ZV09  ID     NO  NO  NO
+ZV09  X      NO  NO  NO
+ZV09  Y      NO  NO  NO
+ZV10  ID     YES YES YES
+ZV10  RN     NO  NO  NO
+ZV11  K      NO  NO  NO
+ZV11  N      NO  NO  NO
+ZV11  X      YES YES YES
+
+32 rows selected.
+
+
+1 row updated.
+
+
+1 row updated.
+
+update zv02 set y = 12
+                *
+ERROR at line 1:
+ORA-01779: cannot modify a column which maps to a non key-preserved table
+
+
+
+1 row deleted.
+
+
+Rollback complete.
+
+
+1 row updated.
+
+update zv03 set xx = 13
+                *
+ERROR at line 1:
+ORA-01733: virtual column not allowed here
+
+
+update zv03 set yy = 13
+                *
+ERROR at line 1:
+ORA-01779: cannot modify a column which maps to a non key-preserved table
+
+
+
+1 row created.
+
+
+Rollback complete.
+
+
+1 row updated.
+
+update zv04 set y = 14
+                *
+ERROR at line 1:
+ORA-01779: cannot modify a column which maps to a non key-preserved table
+
+
+
+1 row deleted.
+
+
+Rollback complete.
+
+
+2 rows updated.
+
+update zv05 set y = 15
+                *
+ERROR at line 1:
+ORA-01779: cannot modify a column which maps to a non key-preserved table
+
+
+update zv05 set z = 15
+                *
+ERROR at line 1:
+ORA-01779: cannot modify a column which maps to a non key-preserved table
+
+
+
+1 row deleted.
+
+
+  COUNT(*)
+----------
+	 1
+
+
+Rollback complete.
+
+
+1 row updated.
+
+
+1 row created.
+
+
+0 rows deleted.
+
+
+Rollback complete.
+
+update zv07 set x = 1
+       *
+ERROR at line 1:
+ORA-01732: data manipulation operation not legal on this view
+
+
+delete from zv07
+            *
+ERROR at line 1:
+ORA-01732: data manipulation operation not legal on this view
+
+
+insert into zv07 (id) values (1)
+            *
+ERROR at line 1:
+ORA-01732: data manipulation operation not legal on this view
+
+
+update zv08 set id = 1
+       *
+ERROR at line 1:
+ORA-01732: data manipulation operation not legal on this view
+
+
+delete from zv08
+            *
+ERROR at line 1:
+ORA-01732: data manipulation operation not legal on this view
+
+
+
+1 row created.
+
+update zv09 set x = 1
+       *
+ERROR at line 1:
+ORA-01732: data manipulation operation not legal on this view
+
+
+insert into zv09 (id) values (1)
+            *
+ERROR at line 1:
+ORA-01732: data manipulation operation not legal on this view
+
+
+update zv10 set id = 1
+       *
+ERROR at line 1:
+ORA-01732: data manipulation operation not legal on this view
+
+
+insert into zv10 (id) values (1)
+            *
+ERROR at line 1:
+ORA-01732: data manipulation operation not legal on this view
+
+
+update zv11 set n = 1
+                *
+ERROR at line 1:
+ORA-01733: virtual column not allowed here
+
+
+update zv11 set k = 'z', x = 2
+                *
+ERROR at line 1:
+ORA-01733: virtual column not allowed here
+
+
+
+1 row created.
+
+insert into zv11 (x, k) values (9, 'k')
+                     *
+ERROR at line 1:
+ORA-01733: virtual column not allowed here
+
+
+
+	ID	    X	      ZN
+---------- ---------- ----------
+	 1	   10	       1
+	 1
+	 2	   20	       2
+		    9
+
+
+Rollback complete.
+
+
+PL/SQL procedure successfully completed.
+
+
+Table dropped.
+
+
+Table dropped.
+
+
+Table dropped.
+

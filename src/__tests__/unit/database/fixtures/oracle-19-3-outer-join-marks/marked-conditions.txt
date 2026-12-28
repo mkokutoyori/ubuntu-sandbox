@@ -1,0 +1,246 @@
+
+Table created.
+
+
+Table created.
+
+
+Table created.
+
+
+1 row created.
+
+
+1 row created.
+
+
+1 row created.
+
+
+1 row created.
+
+
+1 row created.
+
+
+1 row created.
+
+
+	ID	    Y
+---------- ----------
+	 1	  100
+	 2	  200
+	 3
+
+select a.id, b.y from ta a, tb b where (b.id(+) = 1 or a.id = b.id(+)) order by 1
+                                                            *
+ERROR at line 1:
+ORA-01719: outer join operator (+) not allowed in operand of OR or IN
+
+
+
+	ID	    Y
+---------- ----------
+	 1
+	 2	  200
+	 3
+
+
+	ID	    Y
+---------- ----------
+	 1	  100
+	 2	  200
+	 3
+
+
+	ID	    Y
+---------- ----------
+	 1
+	 2
+	 3
+
+
+	ID	    Y
+---------- ----------
+	 1	  100
+	 2
+	 3
+
+
+	ID	    Y
+---------- ----------
+	 1	  100
+	 2	  200
+	 3
+
+
+	ID	    Y
+---------- ----------
+	 1
+	 2	  200
+	 3
+
+
+	ID	    Y
+---------- ----------
+	 1
+	 2	  200
+	 3
+
+
+	ID	    Y
+---------- ----------
+	 1
+	 2	  200
+	 3
+
+select a.id, b.y from ta a, tb b where a.id(+) = b.id(+)
+                                               *
+ERROR at line 1:
+ORA-01468: a predicate may reference only one outer-joined table
+
+
+select a.id, b.y from ta a, tb b where a.id = b.id(+) + a.x(+)
+                                            *
+ERROR at line 1:
+ORA-01468: a predicate may reference only one outer-joined table
+
+
+select a.id, b.y from ta a, tb b where a.id = b.id(+) and b.y(+) = (select 100 from dual) order by 1
+                                                                                          *
+ERROR at line 1:
+ORA-01799: a column may not be outer-joined to a subquery
+
+
+
+	ID	    Y
+---------- ----------
+	 1	  100
+
+
+	ID	    M
+---------- ----------
+	 1	    5
+	 2
+	 3
+
+
+	ID
+----------
+	 1
+
+select a.id from ta a where a.id = (select b.id from tb b where b.id = a.id(+)) order by 1
+                                                                         *
+ERROR at line 1:
+ORA-01705: an outer join cannot be specified on a correlation column
+
+
+select id(+) from ta
+         *
+ERROR at line 1:
+ORA-30563: outer join operator (+) is not allowed here
+
+
+select a.id from ta a, tb b where a.id = b.id(+) order by b.id(+)
+                                                          *
+ERROR at line 1:
+ORA-30563: outer join operator (+) is not allowed here
+
+
+
+	ID	    N
+---------- ----------
+	 3	    0
+
+
+	ID	    Y	      ID	  X	    ID		Z
+---------- ---------- ---------- ---------- ---------- ----------
+	 1	  100	       1	 10	     1		5
+	 2	  200	       2	 20
+			       3	 30
+
+
+	ID	    Y	      ID	  X
+---------- ---------- ---------- ----------
+	 1	  100	       1	 10
+	 2	  200	       2	 20
+			       3	 30
+
+
+	ID	    Y	       X
+---------- ---------- ----------
+	 1	  100	      10
+	 2	  200	      20
+			      30
+
+
+	ID	    Y
+---------- ----------
+	 1
+	 2	  200
+	 3
+
+
+no rows selected
+
+
+	ID	   ID	      ID
+---------- ---------- ----------
+	 2	    2
+	 3
+
+
+	ID	    Y	       Z
+---------- ---------- ----------
+	 1	  100	       5
+	 2	  200
+	 3
+
+
+	ID USERNAME
+---------- --------------------------------------------------------------------------------------------------------------------------------
+	 1
+	 2
+	 3
+
+
+Table created.
+
+
+	ID	    Y	       Z
+---------- ---------- ----------
+	 1	  100	       5
+	 2	  200
+	 3
+
+
+3 rows created.
+
+
+3 rows updated.
+
+
+	ID	    X
+---------- ----------
+	 1	    5
+	 2
+	 3
+
+1/100/5
+2/200/
+3//
+
+PL/SQL procedure successfully completed.
+
+
+Table dropped.
+
+
+Table dropped.
+
+
+Table dropped.
+
+
+Table dropped.
+

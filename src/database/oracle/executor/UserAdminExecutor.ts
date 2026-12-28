@@ -303,6 +303,7 @@ export class UserAdminExecutor {
     catalog.dropUser(username);
     this.deps.instance.networkAcls.removePrincipal(username);
     this.deps.instance.resourceManager.forgetPrincipal(username);
+    this.deps.instance.advisorTasks.dropOwnedBy(username);
     this.emitUserActivity(username, 'DROPPED', {});
     return emptyResult('User dropped.');
   }

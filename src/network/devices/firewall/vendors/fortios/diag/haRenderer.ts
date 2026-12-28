@@ -90,7 +90,7 @@ function preamble(
 function pickupLines(ha: HaAgent): string[] {
   const config = ha.getConfiguration();
   return [
-    `ses_pickup: ${config.sessionPickup ? 'enable, ses_pickup_delay=disable' : 'disable'}`,
+    `ses_pickup: ${config.sessionPickup ? `enable, ses_pickup_delay=${config.pickupDelayed ? 'enable' : 'disable'}` : 'disable'}`,
     `override: ${config.override ? 'enable' : 'disable'}`,
   ];
 }

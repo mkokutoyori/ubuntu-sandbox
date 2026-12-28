@@ -255,6 +255,25 @@ restent soumis a la politique comme n'importe quel flux. C'est le cote
 sur (un assistant ELARGIT ce qui passe), mais une maquette qui compte sur
 eux echouera.
 
+## Systeme de fichiers Linux
+
+### [vfs] un chemin qui traverse un fichier repond « No such file or directory »
+
+Vu le 2026-12-28 en ecrivant une sonde : sur un serveur Linux, `ls /etc/passwd/x`,
+`cat`, `stat`, `cp`, `mv`, `rm`, `touch`, `head`, `tail`, `wc`, `grep`, `sort`,
+`file`, `du`, `find`, `chmod`, `chown`, `rmdir` et `readlink -v` repondent
+`No such file or directory` ; path_resolution(7) rend ENOTDIR, donc
+`Not a directory`, des qu'un composant intermediaire n'est pas un repertoire.
+`mkdir`, `ln -s`, `cd` et la redirection `>` repondent deja juste. `ls
+/etc/passwd/` (barre finale) liste le fichier au lieu de refuser de meme.
+
+Cause : `VirtualFileSystem.resolveInode` rend `null` sans dire pourquoi, et 169
+fichiers de `src/network/devices/linux` ecrivent eux-memes la phrase (301 fois).
+Pourquoi ce n'est pas ferme : c'est un chantier a lui seul — donner a la
+resolution d'un chemin la raison de son echec (ENOENT, ENOTDIR, ELOOP, EACCES ;
+`VfsPath` et `PathError` en portent deja trois), puis faire passer chaque
+commande par `strerror` au lieu de sa phrase.
+
 ## Pile TCP/IP
 
 ### [netfilter] la ligne LOG d'IPv6 et `--log-uid` ne suivent pas encore nf_log_syslog.c
@@ -6300,7 +6319,7 @@ Mesuré ensuite dans un Chromium réel (CDP, tas après `gc`, 15 000 lignes) : l
 
 ## FortiOS — visible attributes: 104 still differ from the real image (inventory capture)
 
-Seen with `get` on every table of the schema at its default state (corpus generated from the schema, replayed on the 7.6.2 build3462 image and on the simulator; the lists are compared as sets). Left: attributes that exist only in the simulator (`ssh-kex-algo` family and `vdom-mode` in `system global`, console `mode`/`baudrate`, `vcluster`, `span-*`, `ssh` algorithms…), tables a single-vdom FortiGate refuses (`config vdom`, `config system vdom-property`, `config system nat64`), `tos`/`tos-negate` (real shows them only once `tos-mask` is set) and `ha-mgmt-status` (real hides it in standalone mode; gating it needs `set mode a-p`, and a lone `a-p` unit in the simulator stops forwarding — separate defect). Also: 1288 attributes the real `get` lists that the schema does not declare (184 in `system global`, 107 in `system settings`, 83 in `system interface`…); their types are not readable from `get`.
+Seen with `get` on every table of the schema at its default state (corpus generated from the schema, replayed on the 7.6.2 build3462 image and on the simulator; the lists are compared as sets). Left: attributes that exist only in the simulator (`ssh-kex-algo` family and `vdom-mode` in `system global`, console `mode`/`baudrate`, `vcluster`, `span-*`, `ssh` algorithms…), tables a single-vdom FortiGate refuses (`config vdom`, `config system vdom-property`, `config system nat64`), `tos`/`tos-negate` (real shows them only once `tos-mask` is set). Also: 1288 attributes the real `get` lists that the schema does not declare (184 in `system global`, 107 in `system settings`, 83 in `system interface`…); their types are not readable from `get`.
 - [oracle-sqlplus] Measured on Oracle Free 23.26.4 (script of 60 client commands): EDIT is unknown (LIST, CHANGE, APPEND, DEL, INPUT, SAVE and GET exist); SET ECHO ON does not echo the commands of a script.
 
 - [oracle-plan] `EXPLAIN PLAN FOR` and `SELECT * FROM TABLE(DBMS_XPLAN.DISPLAY[(table, statement_id, format)])` answer the measured layout (rows of the plan table, `plan/PlanTable.ts` and `plan/PlanFormatter.ts`), and SET AUTOTRACE prints that table in its `Execution Plan` section. EXPLAIN PLAN resolves the statement it explains (ORA-00942, ORA-00904, ORA-01039 for the objects under a view and for a dictionary view without SELECT ANY DICTIONARY), so AUTOTRACE reaches SP2-0612. Measured on Oracle Free 23.26.4, still open: a MODEL clause is not parsed there (ORA-00900 where Oracle explains it); EXPLAIN PLAN of V$MYSTAT by a user holding only SELECT_CATALOG_ROLE answers `ORA-28113: A virtual private database policy (VPD) predicate error has occurred.` on 23.26, where the simulator explains it; PLAN_TABLE is not a table (`select`/`delete from plan_table` answer ORA-00942), so the plan AUTOTRACE explains stays in the session store where SQL*Plus deletes it, and the `SELECT COUNT(*) FROM SYS.USER_TABLES WHERE TABLE_NAME = 'PLAN_TABLE'` check is not sent. Also open, remeasured on 19.3 (captures cag17, cag32): DISPLAY_CURSOR / DISPLAY_AWR; the sections of ALL and ADVANCED (Query Block Name / Object Alias, Outline Data, Column Projection, Query Block Registry), both accepted and printed as TYPICAL; the plan hash value; cost, rows and bytes, which are the simulator's own estimates (real: a full scan of a small table costs 3, `(%CPU)` is 25 on a sort above it, rows follow the selectivity of the predicate, bytes the average length of the columns read); everything the cost decides, that is the MERGE JOIN and the join order, an index range scan chosen for BETWEEN or `<`, an EXISTS turned into a join with its index access, the FULL SCAN / FAST FULL SCAN choice of COUNT(*) on a large table; the predicates of joins; the note `estimated index size: 65536  bytes` of CREATE INDEX; MERGE, which is explained as a bare SELECT STATEMENT; the 'adaptive plan' Note. All of it needs an optimizer cost model, a subsystem of its own. Columns of PLAN_TABLE left null or simplified (measured on 19.3): OBJECT_ALIAS, OBJECT_INSTANCE, QBLOCK_NAME, PROJECTION, and OTHER_XML without `qb_registry` nor `outline_data`.
@@ -6993,8 +7012,6 @@ Measured in battery q122 (19.9): `xmlelement`, `xmlagg`, `extractvalue(xmltype(.
 
 - **[oracle-sequence-scale-session]** Measured on 19c (q216): `CREATE SEQUENCE ... SCALE [EXTEND|NOEXTEND]` and `SESSION`/`GLOBAL` are accepted (SCALE_FLAG/EXTEND_FLAG/SESSION_FLAG Y in USER_SEQUENCES, a scalable NEXTVAL is a 6-digit instance+session prefix followed by the value, 34 digits with EXTEND: 1.0127E+33), the simulator refuses them as an unexpected token (KEEP/NOKEEP is now stored and shown). Not closed: a scalable value exceeds the 15 digits of a JavaScript number, so NEXTVAL needs an arbitrary-precision number first.
 
-- **[oracle-view-comma-join-dml]** Measured on 19c (q219): a view over a comma join (`from t, t t2 where t.id = t2.id`) is a join view: INSERT and UPDATE of its columns are `ORA-01779: cannot modify a column which maps to a non key-preserved table` (caret under the column), where the simulator answers ORA-01732 (its join-view classifier needs explicit JOIN ... ON, so the key-preserved test never sees WHERE equalities). Not closed: keyPreservedAliasesOf reads ON conditions only.
-
 - **[oracle-password-prompts-script-mode]** Measured on 19c (q227): in a script run (`sqlplus @file < /dev/null`), the forced password change after `CONNECT` to an expired account prints `New password: ` and `Retype new password: `; the simulator prints neither. Not closed: the prompt text belongs to the terminal layer and the script path does not pass through it.
 
 - **[oracle-plsql-call-with-member-access]** Measured on 19c (q235): `begin foo(1).x qux; end;` is parsed by Oracle as an assignment target and the error lands on `qux` (column 16); the simulator stops at the `.` (column 13).
@@ -7515,15 +7532,14 @@ chantier de sous-systeme, comme indique.
   et `WEEKLY`/`HOURLY` : 19.3 perd l'alignement en sautant des mois. La regle interne n'est pas documentee et les captures n'en donnent pas une seule.
 - **Verrous de ligne** : un UPDATE en conflit dans un bloc PL/SQL ou par une connexion Oracle Net echoue tout de suite (ORA-00054) ; `WAIT n` rend ORA-30006
   sans attendre ; ORA-00060 n'est pas ecrit dans le journal d'alerte. L'executeur est synchrone.
-- **Cout de l'optimiseur** : un parcours complet de 60 000 lignes coute 216 pour 223 en 19.3, sans part de CPU. Mesure aussi sur 19.3 : `id in (3,4)` sur une cle passe par `INLIST ITERATOR`,
-  une auto-jointure sur la cle primaire est eliminee, `z like 'b%'` et `z <> 'c'` gardent toutes les lignes d'une colonne a une seule valeur, et les conjonctions d'un filtre sont triees
-  par cout. Ici : parcours complet, `NESTED LOOPS`, 1 ligne, ordre du texte. Chantier : la formule de cout d'Oracle n'est pas publiee.
+- **Cout de l'optimiseur** : les couts d'un parcours, d'un index, d'une jointure par hachage et des operateurs ensemblistes suivent les captures de 19.3 (fixtures
+  `oracle-19-3-plan-costs`). Restent mesures et non reproduits : deux index lus ensemble (`BITMAP CONVERSION FROM ROWIDS`, `BITMAP AND`, `BITMAP OR`) pour `b = 3 or id = 4` ou `id in (3,4) and b = 3` sur 10 000 lignes, une auto-jointure sur la cle primaire est eliminee, un
+  `UNION ALL` au-dessus d'un `MINUS` perd le cout de son tri, `EXPLAIN PLAN` d'une requete `WITH`, un facteur de regroupement d'index a 3 ou 4 % pres. La formule n'est pas publiee.
 - **Vues et colonnes** : `V$UNDOSTAT` est vide ; `V$SYSTEM_EVENT` ne range pas toutes les classes d'attente.
   `DBMS_XPLAN.DISPLAY_CURSOR` n'imprime pas les sections `Query Block Name`, `Outline Data` et `Column Projection` des formats `ALL` et `ADVANCED` : le nom d'un bloc fusionne
   (`SEL$58A6D7F6`) est un hachage qu'Oracle ne publie pas. Avec `gather_plan_statistics` ou `STATISTICS_LEVEL = ALL`, les colonnes `Starts`, `A-Rows`, `A-Time` et `Buffers` manquent :
   l'executeur ne compte pas les lignes par operation du plan, il faut l'instrumenter. `DBA_UNDO_EXTENTS` montre les deux extensions d'une base neuve et ne grossit pas avec les transactions ; `DBA_SEGMENTS` ne liste
   pas les segments `TYPE2 UNDO` ; `V$LOCK` n'a pas le verrou `AE` (mode 4) que chaque session de 19.3 tient. Il faut un vrai stockage de l'annulation.
-- **`DBMS_SPACE.SPACE_USAGE`** ne rend rien ; les segments d'index gardent la taille de pointe de la table apres `TRUNCATE` ou `MOVE`.
 - **`CREATE DATABASE` / `DROP DATABASE`** : 19.3 rend ORA-01501 + ORA-01100 et ORA-01586 sur une base ouverte ; ici ORA-00900. `DROP DATABASE` demande un effacement reel des
   fichiers en `MOUNT EXCLUSIVE RESTRICT`. `ALTER TABLESPACE … RETENTION GUARANTEE` est range et affiche, pas applique : il n'y a pas de stockage de l'annulation a reserver.
 - **`SELECT … AS OF`** dans les secondes qui suivent un CTAS rend ORA-01466.
@@ -7545,6 +7561,19 @@ edition = ezz` change `SYS_CONTEXT('USERENV','CURRENT_EDITION_NAME')`. Le simula
 
 Measured on 19.3 (scripts lj, lk): `xmlparse(content '<a' wellformed)` fails with OCI-31011 when the value is printed, the simulator raises ORA-31011; the generated `<?xml encoding=...?>` names the database character set of the measured server (US-ASCII), the simulator writes UTF-8. Not closed: WELLFORMED needs an unparsed XMLTYPE value (a value is its text here), and only one database character set was measured.
 
+## [oracle-advisor-rest] What the advisor framework still does not do
+
+Measured on 19.3 while writing `advisor/` (fixtures `oracle-19-3-sql-tuning`): `DBMS_SQLTUNE` tunes one statement (`CREATE_TUNING_TASK` by text or by SQL_ID, `EXECUTE_TUNING_TASK`, `REPORT_TUNING_TASK`, `RESET`, `DROP`,
+`SET_TUNING_TASK_PARAMETER`) and finds missing or stale statistics, a missing index and a predicate that prevents an index. Not built: the SQL profile finding (parallel execution or corrected cardinality, which needs
+the statement to be executed operation by operation), `ACCEPT_SQL_PROFILE`, `IMPLEMENT_TUNING_TASK`, `SCRIPT_TUNING_TASK`, the HTML and XML reports (refused, only TEXT is accepted), SQL tuning sets,
+`DBMS_ADVISOR.CREATE_TASK` for the advisors other than the Segment Advisor, the views `DBA_ADVISOR_USAGE`, `_SQLSTATS` and `_SQLPLANS`; of `DBMS_SPACE`, the functions fed by the
+workload repository (`OBJECT_GROWTH_TREND`, `ASA_RECOMMENDATIONS`) and the SecureFiles forms of `SPACE_USAGE`. Blocked by: the executor does not count what each plan operation returns, a subsystem of its own.
+
+## [oracle-temporary-lobs] Temporary LOBs have no identity
+
+Measured on 19.3: `DBMS_LOB.CREATETEMPORARY` allocates a `LOB_DATA` segment of 128 blocks shown in `V$SORT_USAGE`, and `V$TEMPORARY_LOBS` counts the session's cached and uncached temporary LOBs. In the simulator the view answers
+ORA-00942 and the call allocates nothing. Not closed: a LOB is a plain string in the PL/SQL interpreter, so nothing can tell when a temporary one is created, copied, freed or left behind; it needs a LOB locator, a subsystem of its own.
+
 - `openssl s_client -security_debug` and `-security_debug_verbose` are accepted and print nothing. Measured on openssl 3.0.13: every line is one call of the libssl security callback (`security_callback_debug`, apps/lib/s_cb.c), and the number and the order of the lines are the internal call order of libssl (the version is asked three times, the cipher list is walked several times). Not closed because reproducing it means porting the call graph of ssl/t1_lib.c and ssl/statem, not one command. `-dtls*` ends in a refused connection: the simulator has no DTLS stack (a subsystem of its own).
 - `openssl s_server`: `-unix` and `-dtls*` are refused in the simulator's own words (no stream socket of the UNIX domain behind the TLS engine, no DTLS stack); `-nextprotoneg` (NPN), `-serverinfo`, `-stateless` (cookie of the HelloRetryRequest), `-strict` (certificate checks of tls1_check_chain), `-security_debug` are read and have no effect. Each one is an extension of the TLS engine, not of the command.
 - `openssl s_server -srpvfile`: the SRP suites are listed by `openssl ciphers` and never negotiated. Measured on openssl 3.0.13: the real server ends in a segmentation fault at the first ClientHello of an SRP client (three runs out of three, known and unknown user), because `set_up_srp_verifier_file` (apps/lib/tlssrp_depr.c, the same text in 3.0.2) hands the library the address of one of its own parameters. There is no exchange to compare with, so none is written; the simulated server answers `no shared cipher`.
@@ -7556,3 +7585,14 @@ se ferment avec leur service, mais n'echangent rien ; 138 (datagrammes NetBIOS) 
 n'existe pas. Les regles SORTANTES du groupe `Active Directory Domain Services` et le groupe `DNS Service` ne sont pas crees : leurs noms internes
 n'ont pas ete trouves dans une source publique. **Pourquoi ce n'est pas ferme** : trois protocoles entiers (kpasswd, MS-WSDS,
 MS-MAIL/BROWSER) et des noms de regles sans source.
+- **[oracle-rows-of-mixed-length]** Measured on 19.3 (December 2026): the gifts table of the RMAN book, rows of 24 then 33 bytes, fills its blocks with 249, 204, then 191 rows; the simulator puts 199 in every block, because `RowLocator` derives one `rowsPerBlock` from the average row length when the segment gets its first rows. To close: fill the blocks row by row from the stored length of each (`layoutOf`, `rowsPerDataBlock`, `SegmentFullness`, `noteChangedRows`), then run the RMAN book chapter 21 again.
+
+### FortiGate HA: what `config system ha` still refuses
+
+Measured against the CLI reference 7.6.7: `authentication`, `encryption`, `key`, `ipsec-phase2-proposal`, `backup-hbdev`, `bounce-intf-upon-failover`, `ssd-failover`, `ha-direct`, `config vcluster`, the unicast
+heartbeat, the FGSP settings (`standalone-config-sync`, `session-sync-dev`, `session-pickup-nat`, `session-pickup-expectation`) and the whole a-a balancing (`schedule`, `weight`, the `*-threshold` list) answer
+`command parse error`. Virtual clusters and a-a balancing are each a subsystem (one election and one forwarding decision per VDOM, sessions handed to a subordinate over the heartbeat).
+`diagnose sys ha dump-by group` is known from three captures (Fortinet community, administration guide), but `state/o/chg_time`, `linkfails`, the truncated heartbeat MAC and the jiffies base are not explained by any of them: not
+rendered rather than guessed. `diagnose sys ha history read` has no capture at all.
+`config ha-mgmt-interfaces` has no `gateway`, `gateway6`, `dst`, `dst6`: a reserved interface answers its own subnet only. The real unit keeps these routes in a hidden virtual domain of its own (`vsys_hamgmt`), which the
+simulator does not have.

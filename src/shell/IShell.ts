@@ -149,6 +149,7 @@ export interface IShell extends IShellBase {
   scriptHost?(): ScriptHost | null;
 
   completionEnd?(line: string, cursor?: number): number;
+  getGhostCompletions?(line: string): readonly string[];
 
   completionItems?(line: string, cursor?: number): readonly CompletionItem[];
 

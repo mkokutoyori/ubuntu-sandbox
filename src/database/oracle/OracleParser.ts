@@ -825,7 +825,7 @@ export class OracleParser extends XmlCallParser {
     };
     if (!fromQuery) return table;
     this.expectKeyword('AS');
-    return { ...table, asSelect: this.parseCreatingQuery() };
+    return { ...table, asSelect: this.parseSelect() };
   }
 
   private parsePrivateColumn(typedByQuery: boolean): ColumnDefinition {
@@ -1685,6 +1685,8 @@ export class OracleParser extends XmlCallParser {
     if (!this.matchKeyword('BY')) throw oracleFailureAt(this.current().position.offset, ORACLE_ERRORS.ORA_00924);
   }
 
+  protected override misplacedWithClause(offset: number): Error { return oracleFailureAt(offset, ORACLE_ERRORS.ORA_32034); }
+
   protected override missingPrivilege(): Error { return oracleFailureAt(this.current().position.offset, ORACLE_ERRORS.ORA_00990); }
 
   protected override requireProfileResource(name: string): void {
@@ -1836,6 +1838,10 @@ export class OracleParser extends XmlCallParser {
       this.expectKeyword('STORAGE');
     }
     return statement;
+  }
+
+  protected override unknownTruncateOption(): Error {
+    return oracleFailureAt(this.current().position.offset, ORACLE_ERRORS.ORA_03291);
   }
 
   private refuseHere(template: string, ...values: string[]): never {

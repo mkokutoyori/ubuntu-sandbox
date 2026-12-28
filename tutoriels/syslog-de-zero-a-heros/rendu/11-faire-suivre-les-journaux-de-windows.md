@@ -2,31 +2,54 @@
 
 Une machine manque encore à l'appel de `SRV-LOGS` : `SRV-FICHIERS`, notre serveur Windows. Elle a pourtant des choses à dire. Souvenez-vous du chapitre 5 : quelqu'un, depuis `PC-ADMIN`, a tenté de se connecter à `SRV-FICHIERS` avec un mauvais mot de passe, et seul le journal `Security` de Windows en a gardé la trace. Si `SRV-FICHIERS` tombe en panne, ou si l'intrus réussit et efface ce journal, la trace disparaît avec lui.
 
-Le problème, vous le connaissez depuis le chapitre 5 : Windows ne parle pas syslog. Ses journaux sont des événements, rangés dans des fichiers `.evtx`, et aucun service livré avec Windows ne les envoie à un serveur syslog. Il nous faut donc un outil de plus. Dans ce chapitre, nous allons l'installer, l'apprivoiser, puis lui confier une mission : prévenir `SRV-LOGS` à chaque échec de connexion.
+Le problème, vous le connaissez depuis le chapitre 5 : Windows ne parle pas syslog. Ses journaux sont des événements, rangés dans des fichiers `.evtx`, et aucun service livré avec Windows ne les envoie à un serveur syslog. Il nous faut donc un outil de plus. Dans ce chapitre, nous allons faire sa connaissance, l'apprivoiser, puis lui confier une mission : prévenir `SRV-LOGS` à chaque échec de connexion.
 
-### Un outil qui n'est pas là
+### Un outil déjà en place
 
-L'outil s'appelle `Send-SyslogMessage`. C'est une commande PowerShell, mais elle ne fait pas partie de PowerShell. Vérifions-le sur `SRV-FICHIERS`, dans la session administrateur du chapitre 5 :
+L'outil s'appelle `Send-SyslogMessage`. C'est une commande PowerShell, et `Get-Command` nous dit d'où elle vient. Tapons ceci sur `SRV-FICHIERS`, dans la session administrateur du chapitre 5 :
 
 ```powershell
 PS C:\Users\Administrator> Get-Command Send-SyslogMessage
-Get-Command: The term 'Send-SyslogMessage' is not recognized as a name of a cmdlet, function, script file, or executable program.
-Check the spelling of the name, or if a path was included, verify that the path is correct and try again.
+CommandType     Name                                               Version    Source
+-----------     ----                                               -------    ------
+Function        Send-SyslogMessage                                 4.1.5      Posh-SYSLOG
 ```
 
-PowerShell ne la connaît pas. `Send-SyslogMessage` vient d'un **module**, c'est-à-dire d'un paquet de commandes qu'on ajoute à PowerShell. Celui-ci s'appelle Posh-SYSLOG, il est publié sous licence libre (MIT) sur la PowerShell Gallery, le grand dépôt public des modules PowerShell.
+La colonne `Source` donne la réponse : la commande n'est pas livrée avec PowerShell, elle vient d'un **module**, c'est-à-dire d'un paquet de commandes qu'on ajoute à PowerShell. Celui-ci s'appelle Posh-SYSLOG, et la colonne `Version` nous apprend que nous avons la version 4.1.5. Il est publié sous licence libre (MIT) sur la PowerShell Gallery, le grand dépôt public des modules PowerShell.
 
 ::: info
-Sur une machine reliée à Internet, une seule commande suffirait à l'installer : `Install-Module Posh-SYSLOG`. Mais un serveur de fichiers n'a pas à sortir sur Internet, et le nôtre n'y a pas accès. L'administrateur de la Brûlerie a donc téléchargé le module à l'avance, depuis un autre poste, et l'a déposé dans `C:\Logiciels`. C'est une pratique très courante en entreprise.
+Dans le simulateur, toutes les machines Windows ont Posh-SYSLOG dès leur création. **Un vrai Windows, lui, ne l'a pas** : `Get-Command` vous répondrait que le terme `Send-SyslogMessage` n'est pas reconnu. Sur une machine reliée à Internet, une seule commande suffit alors à l'installer : `Install-Module Posh-SYSLOG`.
 :::
+
+### Où PowerShell cherche ses modules
+
+Comment PowerShell a-t-il trouvé ce module ? Il ne fouille pas tout le disque : il ne cherche ses modules que dans quelques dossiers, dont la liste est rangée dans la variable d'environnement `PSModulePath`. Les dossiers y sont séparés par des points-virgules, découpons-la :
+
+```powershell
+PS C:\Users\Administrator> $env:PSModulePath -split ';'
+C:\Users\Administrator\Documents\PowerShell\Modules
+C:\Program Files\PowerShell\Modules
+c:\program files\powershell\7\Modules
+C:\Program Files\WindowsPowerShell\Modules
+C:\Windows\system32\WindowsPowerShell\v1.0\Modules
+```
+
+Lisons-les dans l'ordre :
+
+1. le dossier `Documents\PowerShell\Modules` de l'utilisateur : un module rangé là n'existe que pour lui ;
+2. `C:\Program Files\PowerShell\Modules` : un module rangé là existe pour **tous** les utilisateurs de la machine ;
+3. le dossier `Modules` de PowerShell lui-même, réservé aux modules livrés avec lui ;
+4. les deux derniers appartiennent à Windows PowerShell, l'ancêtre de PowerShell 7, toujours présent dans Windows.
+
+Posh-SYSLOG est dans le deuxième. Cela tombe bien : notre script devra tourner sans personne devant l'écran, sous un autre compte que le nôtre, et le module doit donc être visible de tous.
 
 ### Ce que contient un module
 
-Jetons un œil au paquet :
+Allons voir ce dossier de plus près :
 
 ```powershell
-PS C:\Users\Administrator> Get-ChildItem C:\Logiciels\Posh-SYSLOG\4.1.5
-    Directory: C:\Logiciels\Posh-SYSLOG\4.1.5
+PS C:\Users\Administrator> Get-ChildItem 'C:\Program Files\PowerShell\Modules\Posh-SYSLOG\4.1.5'
+    Directory: C:\Program Files\PowerShell\Modules\Posh-SYSLOG\4.1.5
 
 Mode                 LastWriteTime         Length Name
 ----                 -------------         ------ ----
@@ -48,49 +71,15 @@ Un module PowerShell, c'est un dossier, au nom du module, qui contient un sous-d
 Le manifeste est un simple fichier texte. Cherchons-y les trois lignes qui nous intéressent avec `Select-String`, le `grep` de PowerShell :
 
 ```powershell
-PS C:\Users\Administrator> Select-String -Path C:\Logiciels\Posh-SYSLOG\4.1.5\Posh-SYSLOG.psd1 -Pattern 'ModuleVersion|FunctionsToExport|PowerShellVersion'
-C:\Logiciels\Posh-SYSLOG\4.1.5\Posh-SYSLOG.psd1:15:ModuleVersion = '4.1.5'
-C:\Logiciels\Posh-SYSLOG\4.1.5\Posh-SYSLOG.psd1:33:PowerShellVersion = '3.0'
-C:\Logiciels\Posh-SYSLOG\4.1.5\Posh-SYSLOG.psd1:69:FunctionsToExport = 'Send-SyslogMessage'
+PS C:\Users\Administrator> Select-String -Path 'C:\Program Files\PowerShell\Modules\Posh-SYSLOG\4.1.5\Posh-SYSLOG.psd1' -Pattern 'ModuleVersion|FunctionsToExport|PowerShellVersion'
+C:\Program Files\PowerShell\Modules\Posh-SYSLOG\4.1.5\Posh-SYSLOG.psd1:15:ModuleVersion = '4.1.5'
+C:\Program Files\PowerShell\Modules\Posh-SYSLOG\4.1.5\Posh-SYSLOG.psd1:33:PowerShellVersion = '3.0'
+C:\Program Files\PowerShell\Modules\Posh-SYSLOG\4.1.5\Posh-SYSLOG.psd1:69:FunctionsToExport = 'Send-SyslogMessage'
 ```
 
 Comme `grep -n`, `Select-String` donne le fichier et le numéro de la ligne trouvée. `FunctionsToExport` le confirme : le module n'apporte qu'une seule commande, `Send-SyslogMessage`. C'est une **fonction**, écrite en PowerShell, et non une cmdlet compilée comme `Get-WinEvent`. Son code se lit donc comme un texte, et nous ne nous en priverons pas.
 
-### Où PowerShell cherche ses modules
-
-Le module est sur le disque, et pourtant PowerShell ne le trouve pas. C'est qu'il ne fouille pas tout le disque : il ne cherche ses modules que dans quelques dossiers, dont la liste est rangée dans la variable d'environnement `PSModulePath`. Les dossiers y sont séparés par des points-virgules, découpons-la :
-
-```powershell
-PS C:\Users\Administrator> $env:PSModulePath -split ';'
-C:\Users\Administrator\Documents\PowerShell\Modules
-C:\Program Files\PowerShell\Modules
-c:\program files\powershell\7\Modules
-C:\Program Files\WindowsPowerShell\Modules
-C:\Windows\system32\WindowsPowerShell\v1.0\Modules
-```
-
-Lisons-les dans l'ordre :
-
-1. le dossier `Documents\PowerShell\Modules` de l'utilisateur : un module rangé là n'existe que pour lui ;
-2. `C:\Program Files\PowerShell\Modules` : un module rangé là existe pour **tous** les utilisateurs de la machine ;
-3. le dossier `Modules` de PowerShell lui-même, réservé aux modules livrés avec lui ;
-4. les deux derniers appartiennent à Windows PowerShell, l'ancêtre de PowerShell 7, toujours présent dans Windows.
-
-Notre script devra tourner sans personne devant l'écran, sous un autre compte que le nôtre. Le module doit donc être visible de tous : ce sera le deuxième dossier.
-
-### Installer le module
-
-Installer un module à la main, c'est simplement copier son dossier au bon endroit. `Copy-Item` avec `-Recurse` copie le dossier `Posh-SYSLOG` et tout ce qu'il contient ; puis `Get-Command -Module` nous dit ce que PowerShell trouve maintenant dans ce module :
-
-```powershell
-PS C:\Users\Administrator> Copy-Item C:\Logiciels\Posh-SYSLOG 'C:\Program Files\PowerShell\Modules' -Recurse
-PS C:\Users\Administrator> Get-Command -Module Posh-SYSLOG
-CommandType     Name                                               Version    Source
------------     ----                                               -------    ------
-Function        Send-SyslogMessage                                 4.1.5      Posh-SYSLOG
-```
-
-Cette fois, PowerShell trouve `Send-SyslogMessage`. La colonne `CommandType` confirme que c'est une fonction, `Version` reprend le numéro du manifeste, et `Source` le nom du module. Pas besoin de « charger » le module : la première fois que vous taperez la commande, PowerShell importera le module tout seul.
+Installer un module à la main, c'est donc simplement copier son dossier au bon endroit : `Copy-Item` avec `-Recurse` copie le dossier `Posh-SYSLOG` et tout ce qu'il contient. C'est ce que fait un administrateur quand son serveur n'a pas accès à Internet : il télécharge le module depuis un autre poste, puis l'apporte. Et pas besoin de le « charger » : la première fois que vous taperez une de ses commandes, PowerShell importera le module tout seul.
 
 ### Le mode d'emploi est dans le fichier
 
@@ -166,9 +155,9 @@ True
 
 ```console
 root@srv-logs:~# cat /tmp/windows.txt
-08:22:40.244094 IP 192.168.50.30.60899 > 192.168.50.10.514: SYSLOG user.info, length: 107
+08:22:40.244094 IP 192.168.50.30.52389 > 192.168.50.10.514: SYSLOG user.info, length: 107
 E....1....w...2...2
-.....s7.<14>1 2027-01-04T08:22:40.244000+00:00 192.168.50.30 PowerShell 5248 - - Bonjour SRV-LOGS, ici SRV-FICHIERS
+.....sX?<14>1 2027-01-04T08:22:40.244000+00:00 192.168.50.30 PowerShell 5248 - - Bonjour SRV-LOGS, ici SRV-FICHIERS
 [1]+  Done                    tcpdump -n -A -c 1 -i eth0 udp port 514 and host 192.168.50.30 > /tmp/windows.txt 2>/dev/null
 root@srv-logs:~# grep -i fichiers /var/log/syslog
 Jan  4 08:22:40 192.168.50.30 PowerShell[5248] Bonjour SRV-LOGS, ici SRV-FICHIERS
@@ -502,9 +491,9 @@ Un nouveau `pwsh.exe`, avec un nouveau numéro. Voyons ce que le micro a entendu
 
 ```console
 root@srv-logs:~# cat /tmp/windows.txt
-08:29:15.246997 IP 192.168.50.30.55548 > 192.168.50.10.514: SYSLOG authpriv.warning, length: 166
+08:29:15.246997 IP 192.168.50.30.50357 > 192.168.50.10.514: SYSLOG authpriv.warning, length: 166
 E....m....wD..2...2
-......'.<84>1 2027-01-04T08:24:45.251000+00:00 SRV-FICHIERS.mirabelle.lan Transfert-Echecs.ps1 5260 4625 - Echec de connexion pour Administrator via sshd.exe (evenement 1007)
+......<.<84>1 2027-01-04T08:24:45.251000+00:00 SRV-FICHIERS.mirabelle.lan Transfert-Echecs.ps1 5260 4625 - Echec de connexion pour Administrator via sshd.exe (evenement 1007)
 [1]+  Done                    tcpdump -n -A -c 1 -i eth0 udp port 514 and host 192.168.50.30 > /tmp/windows.txt 2>/dev/null
 ```
 

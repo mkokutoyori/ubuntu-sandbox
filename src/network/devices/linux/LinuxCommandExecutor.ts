@@ -135,7 +135,7 @@ import { ShellMemory, spokenShellName } from '@/bash/runtime/ShellMemory';
 import { PamReturn, pamStrError } from './pam/PamReturnCode';
 import { KeyringTable } from './kernel/KeyringTable';
 import { LinuxNetworkConfigManager } from './LinuxNetworkConfigManager';
-import { type ShellContext, cmdTouch, cmdLs, cmdEcho, cmdInstall, installOperands, cmdPwd, expandGlob } from './LinuxFileCommands';
+import { type ShellContext, cmdTouch, cmdLs, cmdEcho, cmdInstall, installOperands, runPwd, expandGlob } from './LinuxFileCommands';
 import { cmdGrep, cmdSed } from './LinuxTextCommands';
 import { headIsServed, runHead } from './coreutils/HeadCommand';
 import { runWc } from './coreutils/WcCommand';
@@ -191,7 +191,7 @@ import { runMknod } from './coreutils/MknodCommand';
 import { runRmdir } from './coreutils/RmdirCommand';
 import { runSort } from './coreutils/SortCommand';
 import { COREUTILS_DOCS } from './coreutils/CoreutilsDocs';
-import { asDispatch, docsResult, quoteLocale } from './coreutils/CoreutilsKit';
+import { asDispatch, docsResult, quoteLocale, quoteShell } from './coreutils/CoreutilsKit';
 import { ShutdownScheduler, type PowerAction, type PowerChange } from './power/ShutdownScheduler';
 import { ENVIRONMENT_NAME } from './systemd/ManagerEnvironment';
 import { parseSystemctlPowerVerb, runHalt, runShutdown, runSystemctlPower, type PowerCommandHost } from './power/PowerCommands';
@@ -1817,6 +1817,7 @@ export class LinuxCommandExecutor {
       this.shellSignals.post(pid, signal.replace(/^SIG/, ''), this.jobScriptPid !== null);
       return true;
     });
+    this.processMgr.attachDepartures((pid) => this.shellSignals.forget(pid));
     this.processMgr.attachSignalTrapHandler((pid, signal) => {
       const job = this.jobTable.findByPid(pid);
       if (!job?.parkedInterp) return 'no-trap';
@@ -2197,7 +2198,7 @@ export class LinuxCommandExecutor {
     if (this.powerSupply === null) this.lifecycle.reboot();
     const bootedAt = this.lifecycle.bootedAt() ?? this.simulatedDate();
     this.setUpMachineId();
-    this.identity.bootId = bootIdFor(`${this.identity.machineId}:${this.lifecycle.bootCountValue}`);
+    this.identity.bootId = bootIdFor(`${this.identity.machineId}:${this.lifecycle.bootCountValue}:${bootedAt.getTime()}`);
     this.bootImage?.restore(this.vfs);
     this.bootKernelHostname();
     this.kernelDomainNameValue = '(none)';
@@ -2255,6 +2256,18 @@ export class LinuxCommandExecutor {
       this.portActivityLog?.announceLinksAtBoot(this.hardware.adapters.map((adapter) => adapter.name).filter((name) => this.linkState(name)?.carrier === true));
       this.openServiceJournal();
     });
+  }
+
+  resumeSavedLogs(restoreLogs: () => void): void {
+    this.logMgr.resumeSavedLogs(restoreLogs);
+    const last = this.logMgr.journald.lastRecord();
+    if (last === undefined || !this.lifecycle.isPoweredOn()) return;
+    const uptimeMs = this.wallNow() - (last.realtimeUsec - last.monotonicUsec) / 1000;
+    const earlierMs = uptimeMs - this.lifecycle.uptimeMs();
+    this.identity.bootId = last.bootId;
+    this.lifecycle.startedEarlier(uptimeMs);
+    this.processMgr.startedEarlier(earlierMs);
+    this.serviceMgr.startedEarlier(earlierMs);
   }
 
   openAuditSocketOfJournald(): void {
@@ -8552,7 +8565,7 @@ export class LinuxCommandExecutor {
     wrapper: string, program: string, errno: 'ENOENT' | 'EACCES', form: 'quoted' | 'failed-to-run' | 'failed-to-execute', before = '',
   ): { output: string; exitCode: number; stderr: string; interleaved: string } {
     const what = form === 'quoted' ? quoteLocale(program)
-      : form === 'failed-to-execute' ? `failed to execute ${program}` : `failed to run command ${quoteLocale(program)}`;
+      : form === 'failed-to-execute' ? `failed to execute ${program}` : `failed to run command ${wrapper === 'nohup' ? quoteShell(program) : quoteLocale(program)}`;
     const line = `${before}${wrapper}: ${what}: ${strerror(errno)}\n`;
     return { output: '', exitCode: errno === 'ENOENT' ? 127 : 126, stderr: line, interleaved: line };
   }
@@ -9672,6 +9685,8 @@ export class LinuxCommandExecutor {
       nameNextImage: (argumentZero: string) => { this.imageName = argumentZero; },
       executablePath: (name: string, searchPath: string) => this.resolveExecutablePath(name, searchPath),
       beginBackgroundSubshell: (label: string) => this.beginBackgroundSubshell(label),
+      beginBackgroundPipeline: () => { this.waitScopes.push(0); },
+      endBackgroundPipeline: () => { this.waitScopes.pop(); },
       endBackgroundSubshell: (pid, outcome) => this.endBackgroundSubshell(pid, outcome),
       elapsedClock: () => this.currentTime(),
       awaitBackground: (pid: number) => {
@@ -10590,7 +10605,7 @@ export class LinuxCommandExecutor {
         }
         return asDispatch(runLn(c, args, stdin));
       }
-      case 'pwd': return { output: cmdPwd(c), exitCode: 0 };
+      case 'pwd': return asDispatch(runPwd(c, args));
       case 'tee': {
         return asDispatch(runTee(c, args, stdin ?? ''));
       }

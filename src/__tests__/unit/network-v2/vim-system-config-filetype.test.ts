@@ -221,7 +221,8 @@ describe('Scénario 9 — /etc/ssh/sshd_config : filetype, substitutions, valida
     exCommand(vim, 'w');
 
     exCommand(vim, '!sshd -t -f %');
-    expect(vim.shellOutput).toContain('/etc/ssh/sshd_config line 13: Badly formatted port number.');
+    const portLine = original.split('\n').findIndex((line) => line.startsWith('#Port')) + 1;
+    expect(vim.shellOutput).toContain(`/etc/ssh/sshd_config line ${portLine}: Badly formatted port number.`);
 
     exCommand(vim, 'q');
 

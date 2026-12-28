@@ -4079,6 +4079,21 @@ export class WindowsPC extends EndHost implements UserAccountHost {
     return this.networkDriveFor(entry);
   }
 
+  reachesNetwork(absolutePath: string): boolean {
+    return absolutePath.startsWith('\\\\') || [...this.netUseTable.values()].some((held) => held.local !== '' && absolutePath.toUpperCase().startsWith(held.local.toUpperCase()));
+  }
+
+  sharesOfferedBy(server: string): string[] {
+    const address = this.resolveHostnameSync(server);
+    if (!address) return [];
+    const identity = this.identityOnServer(server);
+    const answer = requestShareEnum({
+      tcpStack: this.getTcpStack(), targetIp: address.toString(), username: identity.account, password: identity.secret, workstation: this.hostname,
+      ntlmV1: sendsNtlmV1(this.registry),
+    });
+    return (answer.shares ?? []).filter((share) => share.type === 'Disk').map((share) => share.name);
+  }
+
   /** Re-establish a mapped drive's session with the identity that holds it. */
   private redialMapping(
     mapped: NetUseEntry,

@@ -1,6 +1,6 @@
 import { getoptDiagnostic, shortOptions, type LongOption } from '../commands/Getopt';
 import { actorOf, type ShellContext } from '../LinuxFileCommands';
-import { Streams, docsResult, quoteLocale, usageFailure, type CoreutilsRun } from './CoreutilsKit';
+import { Streams, docsResult, quoteShell, usageFailure, type CoreutilsRun } from './CoreutilsKit';
 
 const LONG_OPTIONS: readonly LongOption[] = [
   { name: 'data', letter: 'd', takesArgument: false },
@@ -32,7 +32,7 @@ export function runSync(ctx: ShellContext, args: readonly string[]): CoreutilsRu
   for (const operand of operands) {
     const node = ctx.vfs.path(operand, ctx.cwd, actor).lstatNode();
     if (node === null) {
-      streams.diagnostic(`sync: error opening ${quoteLocale(operand)}: No such file or directory`);
+      streams.diagnostic(`sync: error opening ${quoteShell(operand)}: No such file or directory`);
       streams.exitCode = 1;
     }
   }

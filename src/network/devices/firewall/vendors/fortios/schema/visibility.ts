@@ -24,6 +24,18 @@ const absentOnThisBuild: Condition = () => false;
 const GATES: readonly Gate[] = [
   { path: 'firewall local-in-policy', names: ['ha-mgmt-intf-only'], when: absentOnThisBuild },
   { path: 'system console', names: ['mode', 'baudrate', 'fortiexplorer'], when: absentOnThisBuild },
+  { path: 'system ha', names: ['session-pickup-connectionless', 'session-pickup-delay'], when: equals('session-pickup', 'enable', 'disable') },
+  { path: 'system ha', names: ['ha-mgmt-status'], when: (object) => (value(object, 'mode') ?? 'standalone') !== 'standalone' },
+  { path: 'system ha', names: ['override-wait-time'], when: equals('override', 'enable', 'disable') },
+  {
+    path: 'system ha',
+    names: ['memory-failover-threshold', 'memory-failover-monitor-period', 'memory-failover-sample-rate', 'memory-failover-flip-timeout'],
+    when: equals('memory-based-failover', 'enable', 'disable'),
+  },
+  {
+    path: 'system ha', names: ['pingserver-failover-threshold', 'pingserver-secondary-force-reset', 'pingserver-flip-timeout'],
+    when: (object) => value(object, 'pingserver-monitor-interface') !== undefined,
+  },
   { path: 'log setting', names: ['log-invalid-packet'], when: absentOnThisBuild },
   { path: 'system email-server', names: ['reply-to'], when: absentOnThisBuild },
   { path: 'system global', names: ['ssh-kex-algo', 'ssh-enc-algo', 'ssh-mac-algo', 'ssh-hostkey-algo', 'strong-crypto'], when: absentOnThisBuild },

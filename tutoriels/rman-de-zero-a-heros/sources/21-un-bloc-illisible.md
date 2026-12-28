@@ -66,7 +66,7 @@ Trois requêtes, trois résultats :
 
 - compter les dons fonctionne : Oracle les compte dans l'**index** de la clé primaire, sans ouvrir la table ;
 - le don 9004 fonctionne : il habite un autre bloc ;
-- le don 2000 échoue : lui, il habite le bloc 205.
+- le don 2100 échoue : lui, il habite le bloc 205.
 
 ::: remember
 Un bloc corrompu ne rend pas la base inutilisable, ni même la table. Il rend inutilisables les requêtes qui **passent par lui**.

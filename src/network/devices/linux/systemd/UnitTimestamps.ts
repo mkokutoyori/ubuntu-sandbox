@@ -24,6 +24,18 @@ export function stampUnitTransition(
   else if (isActiveOrReloading(from) && !isActiveOrReloading(to)) timestamps.activeExitUsec = nowUsec;
 }
 
+export const earlierBy = (usec: number, at: number | undefined): number | undefined => (at === undefined ? undefined : at - usec);
+
+export function unitTransitionsEarlier(timestamps: UnitTimestamps, byUsec: number): UnitTimestamps {
+  return {
+    ...timestamps,
+    inactiveExitUsec: earlierBy(byUsec, timestamps.inactiveExitUsec),
+    activeEnterUsec: earlierBy(byUsec, timestamps.activeEnterUsec),
+    activeExitUsec: earlierBy(byUsec, timestamps.activeExitUsec),
+    inactiveEnterUsec: earlierBy(byUsec, timestamps.inactiveEnterUsec),
+  };
+}
+
 export function statusTimestampUsec(timestamps: UnitTimestamps, state: ServiceState): number | undefined {
   if (state === 'active') return timestamps.activeEnterUsec;
   if (isInactiveOrFailed(state)) return timestamps.inactiveEnterUsec;

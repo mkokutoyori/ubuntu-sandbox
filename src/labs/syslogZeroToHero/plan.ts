@@ -16,4 +16,4 @@ export const BRULERIE_DEVICES = [
 
 export const BRULERIE_LINKS = 7;
 
-export const POSH_SYSLOG = { name: 'Posh-SYSLOG', version: '4.1.5', package: 'C:\\Logiciels\\Posh-SYSLOG\\4.1.5' } as const;
+export const POSH_SYSLOG = { name: 'Posh-SYSLOG', version: '4.1.5', folder: 'C:\\Program Files\\PowerShell\\Modules\\Posh-SYSLOG\\4.1.5' } as const;

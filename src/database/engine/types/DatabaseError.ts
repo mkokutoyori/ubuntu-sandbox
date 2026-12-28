@@ -33,6 +33,7 @@ export class OracleError extends DatabaseError {
   }
 
   subject?: string;
+  raisedByFetch?: boolean;
 
   about(subject: string): this {
     this.subject = subject;

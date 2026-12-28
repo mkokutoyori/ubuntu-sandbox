@@ -87,7 +87,7 @@ ALTER SYSTEM CHECKPOINT
 ERROR at line 1:
 ORA-03113: end-of-file on communication channel
 Process ID: 2521
-Session ID: 754 Serial number: 48712
+Session ID: 754 Serial number: 40022
 ```
 
 La première requête répond encore, puis l'instance s'effondre sous nos yeux : `ORA-03113`, la connexion est coupée. Une instance qui meurt toute seule, c'est presque toujours un fichier **vital** qui manque. Essayons de la relancer :
@@ -119,7 +119,7 @@ ORA-205 signalled during: ALTER DATABASE   MOUNT...
 
 ```console
 oracle@srv-ora:/u01/app/oracle/oradata/ORCL$ ls -l /u02/oradata/ORCL /u01/app/oracle/oradata/ORCL/control01.ctl
--rw-r----- 1 oracle oinstall 15941632 Jan 18 14:19 /u01/app/oracle/oradata/ORCL/control01.ctl
+-rw-r----- 1 oracle oinstall 15941632 Jan 18 14:18 /u01/app/oracle/oradata/ORCL/control01.ctl
 
 /u02/oradata/ORCL:
 total 0
@@ -170,8 +170,8 @@ channel ORA_DISK_2: SID=761 device type=DISK
 channel ORA_DISK_1: starting datafile backup set restore
 channel ORA_DISK_1: specifying datafile(s) to restore from backup set
 channel ORA_DISK_1: restoring datafile 00007 to /u02/oradata/ORCL/photos01.dbf
-channel ORA_DISK_1: reading from backup piece /sauvegardes/ORCL_20270118_6e5crt67_1_1.bkp
-channel ORA_DISK_1: piece handle=/sauvegardes/ORCL_20270118_6e5crt67_1_1.bkp tag=TAG20270118T141847
+channel ORA_DISK_1: reading from backup piece /sauvegardes/ORCL_20270118_6e5crt61_1_1.bkp
+channel ORA_DISK_1: piece handle=/sauvegardes/ORCL_20270118_6e5crt61_1_1.bkp tag=TAG20270118T141841
 channel ORA_DISK_1: restored backup piece 1
 channel ORA_DISK_1: restore complete, elapsed time: 00:00:01
 Finished restore at 18-JAN-27
@@ -183,7 +183,7 @@ using channel ORA_DISK_2
 
 starting media recovery
 
-archived log for thread 1 with sequence 4 is already on disk as file /u01/app/oracle/archivelog/1_4_1255011490.dbf
+archived log for thread 1 with sequence 4 is already on disk as file /u01/app/oracle/archivelog/1_4_1255011484.dbf
 media recovery complete, elapsed time: 00:00:01
 Finished recover at 18-JAN-27
 
@@ -246,17 +246,17 @@ allocated channel: ORA_DISK_2
 channel ORA_DISK_2: SID=767 device type=DISK
 channel ORA_DISK_1: starting archived log backup set
 channel ORA_DISK_1: specifying archived log(s) in backup set
-input archived log thread=1 sequence=5 RECID=53 STAMP=1255017667
+input archived log thread=1 sequence=5 RECID=53 STAMP=1255017661
 channel ORA_DISK_1: starting piece 1 at 18-JAN-27
 channel ORA_DISK_2: starting archived log backup set
 channel ORA_DISK_2: specifying archived log(s) in backup set
-input archived log thread=1 sequence=6 RECID=54 STAMP=1255017667
+input archived log thread=1 sequence=6 RECID=54 STAMP=1255017661
 channel ORA_DISK_2: starting piece 1 at 18-JAN-27
 channel ORA_DISK_1: finished piece 1 at 18-JAN-27
-piece handle=/sauvegardes/ORCL_20270118_6i5cs363_1_1.bkp tag=TAG20270118T160107 comment=NONE
+piece handle=/sauvegardes/ORCL_20270118_6i5cs35t_1_1.bkp tag=TAG20270118T160101 comment=NONE
 channel ORA_DISK_1: backup set complete, elapsed time: 00:00:01
 channel ORA_DISK_2: finished piece 1 at 18-JAN-27
-piece handle=/sauvegardes/ORCL_20270118_6j5cs363_1_1.bkp tag=TAG20270118T160107 comment=NONE
+piece handle=/sauvegardes/ORCL_20270118_6j5cs35t_1_1.bkp tag=TAG20270118T160101 comment=NONE
 channel ORA_DISK_2: backup set complete, elapsed time: 00:00:01
 Finished backup at 18-JAN-27
 
@@ -352,15 +352,15 @@ channel ORA_DISK_2: SID=773 device type=DISK
 channel ORA_DISK_1: starting datafile backup set restore
 channel ORA_DISK_1: specifying datafile(s) to restore from backup set
 channel ORA_DISK_1: restoring datafile 00008 to /u01/app/oracle/oradata/ORCL/soins01.dbf
-channel ORA_DISK_1: reading from backup piece /sauvegardes/ORCL_20270118_6f5crt67_1_1.bkp
+channel ORA_DISK_1: reading from backup piece /sauvegardes/ORCL_20270118_6f5crt61_1_1.bkp
 channel ORA_DISK_2: starting datafile backup set restore
 channel ORA_DISK_2: specifying datafile(s) to restore from backup set
 channel ORA_DISK_2: restoring datafile 00005 to /u01/app/oracle/oradata/ORCL/refuge01.dbf
-channel ORA_DISK_2: reading from backup piece /sauvegardes/ORCL_20270118_6e5crt67_1_1.bkp
-channel ORA_DISK_1: piece handle=/sauvegardes/ORCL_20270118_6f5crt67_1_1.bkp tag=TAG20270118T141847
+channel ORA_DISK_2: reading from backup piece /sauvegardes/ORCL_20270118_6e5crt61_1_1.bkp
+channel ORA_DISK_1: piece handle=/sauvegardes/ORCL_20270118_6f5crt61_1_1.bkp tag=TAG20270118T141841
 channel ORA_DISK_1: restored backup piece 1
 channel ORA_DISK_1: restore complete, elapsed time: 00:00:01
-channel ORA_DISK_2: piece handle=/sauvegardes/ORCL_20270118_6e5crt67_1_1.bkp tag=TAG20270118T141847
+channel ORA_DISK_2: piece handle=/sauvegardes/ORCL_20270118_6e5crt61_1_1.bkp tag=TAG20270118T141841
 channel ORA_DISK_2: restored backup piece 1
 channel ORA_DISK_2: restore complete, elapsed time: 00:00:01
 Finished restore at 18-JAN-27
@@ -374,11 +374,11 @@ starting media recovery
 channel ORA_DISK_1: starting archived log restore to default destination
 channel ORA_DISK_1: restoring archived log
 archived log thread=1 sequence=4
-channel ORA_DISK_1: reading from backup piece /sauvegardes/ORCL_20270118_6g5crt6n_1_1.bkp
-channel ORA_DISK_1: piece handle=/sauvegardes/ORCL_20270118_6g5crt6n_1_1.bkp tag=TAG20270118T141903
+channel ORA_DISK_1: reading from backup piece /sauvegardes/ORCL_20270118_6g5crt6h_1_1.bkp
+channel ORA_DISK_1: piece handle=/sauvegardes/ORCL_20270118_6g5crt6h_1_1.bkp tag=TAG20270118T141857
 channel ORA_DISK_1: restored backup piece 1
 channel ORA_DISK_1: restore complete, elapsed time: 00:00:01
-archived log file name=/u01/app/oracle/archivelog/1_4_1255011490.dbf thread=1 sequence=4
+archived log file name=/u01/app/oracle/archivelog/1_4_1255011484.dbf thread=1 sequence=4
 media recovery complete, elapsed time: 00:00:01
 Finished recover at 18-JAN-27
 
@@ -428,7 +428,7 @@ channel ORA_DISK_2: SID=778 device type=DISK
 RMAN-00571: ===========================================================
 RMAN-00569: =============== ERROR MESSAGE STACK FOLLOWS ===============
 RMAN-00571: ===========================================================
-RMAN-03002: failure of backup plus archivelog command at 01/18/2027 16:01:12
+RMAN-03002: failure of backup plus archivelog command at 01/18/2027 16:01:06
 RMAN-06059: expected archived log not found, loss of archived log compromises recoverability
 ORA-19625: error identifying file /u01/app/oracle/archivelog/1_39_1252283503.dbf
 ORA-27037: unable to obtain file status
@@ -456,16 +456,16 @@ channel ORA_DISK_1: SID=781 device type=DISK
 allocated channel: ORA_DISK_2
 channel ORA_DISK_2: SID=782 device type=DISK
 validation failed for archived log
-archived log file name=/u01/app/oracle/archivelog/1_39_1252283503.dbf RECID=38 STAMP=1255001368
+archived log file name=/u01/app/oracle/archivelog/1_39_1252283503.dbf RECID=38 STAMP=1255001362
 validation failed for archived log
-archived log file name=/u01/app/oracle/archivelog/1_40_1252283503.dbf RECID=39 STAMP=1255001389
+archived log file name=/u01/app/oracle/archivelog/1_40_1252283503.dbf RECID=39 STAMP=1255001383
 validation failed for archived log
-archived log file name=/u01/app/oracle/archivelog/1_1_1255001389.dbf RECID=40 STAMP=1255001390
+archived log file name=/u01/app/oracle/archivelog/1_1_1255001383.dbf RECID=40 STAMP=1255001384
 validation failed for archived log
 [... 28 lignes omises ...]
 
 validation succeeded for archived log
-archived log file name=/u01/app/oracle/archivelog/1_7_1255011490.dbf RECID=55 STAMP=1255017672
+archived log file name=/u01/app/oracle/archivelog/1_7_1255011484.dbf RECID=55 STAMP=1255017666
 Crosschecked 9 objects
 
 RMAN> DELETE NOPROMPT EXPIRED ARCHIVELOG ALL;
@@ -476,15 +476,15 @@ channel ORA_DISK_1: SID=781 device type=DISK
 allocated channel: ORA_DISK_2
 channel ORA_DISK_2: SID=782 device type=DISK
 deleted archived log
-archived log file name=/u01/app/oracle/archivelog/1_39_1252283503.dbf RECID=38 STAMP=1255001368
+archived log file name=/u01/app/oracle/archivelog/1_39_1252283503.dbf RECID=38 STAMP=1255001362
 deleted archived log
-archived log file name=/u01/app/oracle/archivelog/1_40_1252283503.dbf RECID=39 STAMP=1255001389
+archived log file name=/u01/app/oracle/archivelog/1_40_1252283503.dbf RECID=39 STAMP=1255001383
 deleted archived log
-archived log file name=/u01/app/oracle/archivelog/1_1_1255001389.dbf RECID=40 STAMP=1255001390
+archived log file name=/u01/app/oracle/archivelog/1_1_1255001383.dbf RECID=40 STAMP=1255001384
 [... 25 lignes omises ...]
 
 deleted archived log
-archived log file name=/u01/app/oracle/archivelog/1_6_1255011490.dbf RECID=54 STAMP=1255017667
+archived log file name=/u01/app/oracle/archivelog/1_6_1255011484.dbf RECID=54 STAMP=1255017661
 Deleted 8 EXPIRED objects
 ```
 
@@ -693,15 +693,15 @@ using channel ORA_DISK_2
 channel ORA_DISK_1: starting datafile backup set restore
 channel ORA_DISK_1: specifying datafile(s) to restore from backup set
 channel ORA_DISK_1: restoring datafile 00006 to /u01/app/oracle/oradata/ORCL/archives01.dbf
-channel ORA_DISK_1: reading from backup piece /sauvegardes/ORCL_20270105_2t5bpujh_1_1.bkp
+channel ORA_DISK_1: reading from backup piece /sauvegardes/ORCL_20270105_2t5bpujc_1_1.bkp
 channel ORA_DISK_2: starting datafile backup set restore
 channel ORA_DISK_2: specifying datafile(s) to restore from backup set
 channel ORA_DISK_2: restoring datafile 00002 to /u01/app/oracle/oradata/ORCL/sysaux01.dbf
 channel ORA_DISK_2: restoring datafile 00003 to /u01/app/oracle/oradata/ORCL/undotbs01.dbf
 channel ORA_DISK_2: restoring datafile 00004 to /u01/app/oracle/oradata/ORCL/users01.dbf
 channel ORA_DISK_2: restoring datafile 00008 to /u01/app/oracle/oradata/ORCL/soins01.dbf
-channel ORA_DISK_2: reading from backup piece /sauvegardes/ORCL_20270118_6o5cs369_1_1.bkp
-channel ORA_DISK_1: piece handle=/sauvegardes/ORCL_20270105_2t5bpujh_1_1.bkp tag=BILAN_2026
+channel ORA_DISK_2: reading from backup piece /sauvegardes/ORCL_20270118_6o5cs363_1_1.bkp
+channel ORA_DISK_1: piece handle=/sauvegardes/ORCL_20270105_2t5bpujc_1_1.bkp tag=BILAN_2026
 channel ORA_DISK_1: restored backup piece 1
 channel ORA_DISK_1: restore complete, elapsed time: 00:00:01
 channel ORA_DISK_1: starting datafile backup set restore
@@ -709,11 +709,11 @@ channel ORA_DISK_1: specifying datafile(s) to restore from backup set
 channel ORA_DISK_1: restoring datafile 00001 to /u01/app/oracle/oradata/ORCL/system01.dbf
 channel ORA_DISK_1: restoring datafile 00005 to /u01/app/oracle/oradata/ORCL/refuge01.dbf
 channel ORA_DISK_1: restoring datafile 00007 to /u02/oradata/ORCL/photos01.dbf
-channel ORA_DISK_1: reading from backup piece /sauvegardes/ORCL_20270118_6n5cs369_1_1.bkp
-channel ORA_DISK_2: piece handle=/sauvegardes/ORCL_20270118_6o5cs369_1_1.bkp tag=TAG20270118T160113
+channel ORA_DISK_1: reading from backup piece /sauvegardes/ORCL_20270118_6n5cs363_1_1.bkp
+channel ORA_DISK_2: piece handle=/sauvegardes/ORCL_20270118_6o5cs363_1_1.bkp tag=TAG20270118T160107
 channel ORA_DISK_2: restored backup piece 1
 channel ORA_DISK_2: restore complete, elapsed time: 00:00:18
-channel ORA_DISK_1: piece handle=/sauvegardes/ORCL_20270118_6n5cs369_1_1.bkp tag=TAG20270118T160113
+channel ORA_DISK_1: piece handle=/sauvegardes/ORCL_20270118_6n5cs363_1_1.bkp tag=TAG20270118T160107
 channel ORA_DISK_1: restored backup piece 1
 channel ORA_DISK_1: restore complete, elapsed time: 00:00:18
 Finished restore at 18-JAN-27
@@ -739,18 +739,18 @@ starting media recovery
 channel ORA_DISK_1: starting archived log restore to default destination
 channel ORA_DISK_1: restoring archived log
 archived log thread=1 sequence=9
-channel ORA_DISK_1: reading from backup piece /sauvegardes/ORCL_20270118_6p5cs36p_1_1.bkp
-channel ORA_DISK_1: piece handle=/sauvegardes/ORCL_20270118_6p5cs36p_1_1.bkp tag=TAG20270118T160129
+channel ORA_DISK_1: reading from backup piece /sauvegardes/ORCL_20270118_6p5cs36j_1_1.bkp
+channel ORA_DISK_1: piece handle=/sauvegardes/ORCL_20270118_6p5cs36j_1_1.bkp tag=TAG20270118T160123
 channel ORA_DISK_1: restored backup piece 1
 channel ORA_DISK_1: restore complete, elapsed time: 00:00:01
-archived log file name=/u01/app/oracle/archivelog/1_9_1255011490.dbf thread=1 sequence=9
+archived log file name=/u01/app/oracle/archivelog/1_9_1255011484.dbf thread=1 sequence=9
 unable to find archived log
 archived log thread=1 sequence=10
 
 RMAN-00571: ===========================================================
 RMAN-00569: =============== ERROR MESSAGE STACK FOLLOWS ===============
 RMAN-00571: ===========================================================
-RMAN-03002: failure of recover command at 01/18/2027 18:11:51
+RMAN-03002: failure of recover command at 01/18/2027 18:11:45
 RMAN-06054: media recovery requesting unknown archived log for thread 1 with sequence 10 and starting SCN of 1001083
 ```
 
@@ -769,7 +769,7 @@ SQL> SELECT TO_CHAR(MAX(next_time), 'DD/MM HH24:MI:SS') AS fin_connue,
 
 FIN_CONNUE     MAINTENANT
 -------------- --------------
-18/01 16:01:29 18/01 18:11:51
+18/01 16:01:23 18/01 18:11:45
 ```
 
 La première colonne est la fin du dernier journal sauvegardé. La seconde, l'heure qu'il est. Entre les deux, tout ce qui a été saisi est perdu. Il n'y a rien d'autre à rejouer ; on ouvre, en commençant une nouvelle histoire :
@@ -815,13 +815,13 @@ channel ORA_DISK_1: SID=806 device type=DISK
 allocated channel: ORA_DISK_2
 channel ORA_DISK_2: SID=807 device type=DISK
 validation failed for archived log
-archived log file name=/u01/app/oracle/archivelog/1_4_1255011490.dbf RECID=52 STAMP=1255011543
+archived log file name=/u01/app/oracle/archivelog/1_4_1255011484.dbf RECID=52 STAMP=1255011537
 validation failed for archived log
-archived log file name=/u01/app/oracle/archivelog/1_7_1255011490.dbf RECID=55 STAMP=1255017672
+archived log file name=/u01/app/oracle/archivelog/1_7_1255011484.dbf RECID=55 STAMP=1255017666
 validation failed for archived log
 [... 3 lignes omises ...]
 validation succeeded for archived log
-archived log file name=/u01/app/oracle/archivelog/1_9_1255011490.dbf RECID=57 STAMP=1255017689
+archived log file name=/u01/app/oracle/archivelog/1_9_1255011484.dbf RECID=57 STAMP=1255017683
 Crosschecked 2 objects
 
 RMAN> DELETE NOPROMPT EXPIRED ARCHIVELOG ALL;
@@ -832,12 +832,12 @@ channel ORA_DISK_1: SID=806 device type=DISK
 allocated channel: ORA_DISK_2
 channel ORA_DISK_2: SID=807 device type=DISK
 deleted archived log
-archived log file name=/u01/app/oracle/archivelog/1_4_1255011490.dbf RECID=52 STAMP=1255011543
+archived log file name=/u01/app/oracle/archivelog/1_4_1255011484.dbf RECID=52 STAMP=1255011537
 deleted archived log
-archived log file name=/u01/app/oracle/archivelog/1_7_1255011490.dbf RECID=55 STAMP=1255017672
+archived log file name=/u01/app/oracle/archivelog/1_7_1255011484.dbf RECID=55 STAMP=1255017666
 [... 2 lignes omises ...]
 deleted archived log
-archived log file name=/u01/app/oracle/archivelog/1_8_1255011490.dbf RECID=56 STAMP=1255017672
+archived log file name=/u01/app/oracle/archivelog/1_8_1255011484.dbf RECID=56 STAMP=1255017666
 Deleted 2 EXPIRED objects
 
 RMAN> BACKUP DATABASE PLUS ARCHIVELOG;
@@ -847,7 +847,7 @@ using channel ORA_DISK_1
 using channel ORA_DISK_2
 channel ORA_DISK_1: starting archived log backup set
 channel ORA_DISK_1: specifying archived log(s) in backup set
-input archived log thread=1 sequence=9 RECID=57 STAMP=1255017689
+input archived log thread=1 sequence=9 RECID=57 STAMP=1255017683
 channel ORA_DISK_1: starting piece 1 at 18-JAN-27
 channel ORA_DISK_2: starting archived log backup set
 channel ORA_DISK_2: specifying archived log(s) in backup set
@@ -879,14 +879,14 @@ SQL> SELECT operation, object_type, status,
 
 OPERATION  OBJECT_TYPE    STATUS     DEBUT      SECONDES
 ---------- -------------- ---------- -------- ----------
-RESTORE    DATAFILE FULL  COMPLETED  15:06:05          1
-RECOVER    DATAFILE FULL  COMPLETED  15:06:06          1
-RESTORE    DATAFILE FULL  COMPLETED  16:01:09          1
-RECOVER    DATAFILE FULL  COMPLETED  16:01:10          2
-RESTORE    SPFILE         COMPLETED  18:11:31          0
-RESTORE    CONTROLFILE    COMPLETED  18:11:31          0
-RESTORE    DB FULL        COMPLETED  18:11:31         19
-RECOVER    DB FULL        FAILED     18:11:50          1
+RESTORE    DATAFILE FULL  COMPLETED  15:05:59          1
+RECOVER    DATAFILE FULL  COMPLETED  15:06:00          1
+RESTORE    DATAFILE FULL  COMPLETED  16:01:03          1
+RECOVER    DATAFILE FULL  COMPLETED  16:01:04          2
+RESTORE    SPFILE         COMPLETED  18:11:25          0
+RESTORE    CONTROLFILE    COMPLETED  18:11:25          0
+RESTORE    DB FULL        COMPLETED  18:11:25         19
+RECOVER    DB FULL        FAILED     18:11:44          1
 
 8 rows selected.
 ```

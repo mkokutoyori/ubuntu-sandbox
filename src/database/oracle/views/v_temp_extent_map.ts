@@ -1,33 +1,25 @@
-/**
- * V$TEMP_EXTENT_MAP — temp extent map.
- */
-
-import { col } from './_columns';
+import { columnsOf } from './_columns';
 import { queryResult } from '../../engine/executor/ResultSet';
 import { registerView } from './registry';
+import { DEFAULT_BLOCK_SIZE, parseSize } from './_fileSize';
+import { TEMPORARY_EXTENT_BLOCKS } from '../storage/TemporarySpace';
+
+const EXTENT_BYTES = TEMPORARY_EXTENT_BLOCKS * DEFAULT_BLOCK_SIZE;
 
 registerView({
   name: 'V$TEMP_EXTENT_MAP',
   comment: 'Temporary extent map',
   query({ storage }) {
-    const tempfiles = storage.getAllTablespaces()
-      .filter(ts => ts.type === 'TEMPORARY')
-      .flatMap(ts => ts.datafiles.map((_, i) => ({ ts: ts.name, file: i + 1 })));
-    const rows: (string | number)[][] = [];
-    for (const t of tempfiles) {
-      for (let i = 0; i < 4; i++) {
-        rows.push([t.ts, t.file, 100 + i * 128, 128, i % 2 === 0 ? 'FREE' : 'USED']);
-      }
-    }
     return queryResult(
-      [
-        col.str('TABLESPACE_NAME', 30),
-        col.num('FILE_ID'),
-        col.num('BLOCK_ID'),
-        col.num('BLOCKS'),
-        col.str('OWNER', 16),
-      ],
-      rows
+      columnsOf([
+        ['TABLESPACE_NAME', 'str', 30], ['FILE_ID', 'num'], ['BLOCK_ID', 'num'], ['BYTES', 'num'], ['BLOCKS', 'num'], ['OWNER', 'num'], ['RELATIVE_FNO', 'num'], ['CON_ID', 'num'],
+      ]),
+      storage.temporarySpace.pools().flatMap(({ tablespace, cachedExtents }) => tablespace.datafiles.flatMap((file, index) => {
+        const extents = Math.max(0, Math.floor(parseSize(file.size) / EXTENT_BYTES) - 1);
+        return Array.from({ length: extents }, (_, at) => [
+          tablespace.name, index + 1, (at + 1) * TEMPORARY_EXTENT_BLOCKS, EXTENT_BYTES, TEMPORARY_EXTENT_BLOCKS, index === 0 && at < cachedExtents ? 1 : 0, index + 1, 0,
+        ]);
+      })),
     );
   },
 });

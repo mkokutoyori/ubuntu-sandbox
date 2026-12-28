@@ -4,6 +4,7 @@ import { utf8 } from './JournalText';
 import { bytesToBinaryString, concatBytes } from '@/crypto/encoding';
 import { SealChain, type SealKey } from './seal/SealChain';
 import { JournalImage } from './format/JournalImage';
+import { StoredRecord } from './StoredRecord';
 import { jenkinsHash64 } from './format/JenkinsHash';
 import {
   COMPATIBLE_SEALED, COMPATIBLE_SEALED_CONTINUOUS, COMPATIBLE_TAIL_ENTRY_BOOT_ID, HEADER, INCOMPATIBLE_COMPACT, INCOMPATIBLE_COMPRESSED_ZSTD, INCOMPATIBLE_KEYED_HASH, REGULAR_FORMAT,
@@ -196,18 +197,15 @@ export class JournalFile {
     this.image.load(bytes);
     this.allocated = bytes.length;
     this.records.length = 0;
-    for (const entry of this.image.readEntries()) {
-      this.records.push({
-        fields: entry.fields, realtimeUsec: entry.realtime, monotonicUsec: entry.monotonic, seqnum: entry.seqnum,
-        seqnumId: this.identity.seqnumId, bootId: this.bootIdOf(entry.bootId), xorHash: entry.xorHash.toString(16),
-      });
-    }
+    for (const entry of this.image.entryOffsets()) this.record(entry, hexOf(this.image.bootIdOf(entry)));
     this.version++;
   }
 
-  private bootIdOf(bytes: Uint8Array): string {
-    const bootId = hexOf(bytes);
-    return this.records.at(-1)?.bootId === bootId ? this.records.at(-1)!.bootId : bootId;
+  private record(entry: number, bootId: string): JournalRecord {
+    const previous = this.records.at(-1)?.bootId;
+    const record = new StoredRecord(this.image, entry, this.identity.seqnumId, previous === bootId ? previous : bootId);
+    this.records.push(record);
+    return record;
   }
 
   sync(): void {
@@ -250,10 +248,7 @@ export class JournalFile {
 
   append(items: readonly Uint8Array[], realtimeUsec: number, monotonicUsec: number, seqnum: number, bootId: string): JournalRecord {
     const entry = this.image.appendEntry(items, realtimeUsec, monotonicUsec, seqnum, hexBytes(bootId));
-    const record: JournalRecord = {
-      fields: this.image.entryFields(entry.offset), realtimeUsec, monotonicUsec, seqnum, seqnumId: this.identity.seqnumId, bootId, xorHash: entry.xorHash.toString(16),
-    };
-    this.records.push(record);
+    const record = this.record(entry.offset, bootId);
     this.dirty = true;
     this.version++;
     return record;

@@ -1,0 +1,87 @@
+
+Table created.
+
+
+Table created.
+
+
+1 row created.
+
+
+1 row created.
+
+select a.id from ta a join tb b using (id)
+       *
+ERROR at line 1:
+ORA-25154: column part of USING clause cannot have qualifier
+
+
+select x from ta a join tb b using (id) where a.id = 1
+                                              *
+ERROR at line 1:
+ORA-25154: column part of USING clause cannot have qualifier
+
+
+select x from ta a join tb b using (id) order by b.id
+                                                 *
+ERROR at line 1:
+ORA-25154: column part of USING clause cannot have qualifier
+
+
+select a.id from ta a natural join tb b
+       *
+ERROR at line 1:
+ORA-25155: column used in NATURAL join cannot have qualifier
+
+
+select x from ta a natural join tb b where b.id = 1
+                                           *
+ERROR at line 1:
+ORA-25155: column used in NATURAL join cannot have qualifier
+
+
+
+	 X	    Y	      ID
+---------- ---------- ----------
+	10	  100	       1
+
+select a.*, b.y from ta a join tb b using (id)
+         *
+ERROR at line 1:
+ORA-25154: column part of USING clause cannot have qualifier
+
+
+
+	ID
+----------
+	 1
+
+
+	ID
+----------
+	 1
+
+create view zv as select a.id from ta a natural join tb b
+                         *
+ERROR at line 1:
+ORA-25155: column used in NATURAL join cannot have qualifier
+
+
+create table tc as select a.id from ta a join tb b using (id)
+                          *
+ERROR at line 1:
+ORA-25154: column part of USING clause cannot have qualifier
+
+
+insert into ta select a.id, 2 from ta a join tb b using (id)
+                      *
+ERROR at line 1:
+ORA-25154: column part of USING clause cannot have qualifier
+
+
+
+Table dropped.
+
+
+Table dropped.
+

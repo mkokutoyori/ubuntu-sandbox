@@ -16,7 +16,8 @@ import { indexOwnerOf, indexedTableSchemaOf } from '../../engine/storage/BaseSto
 import type { CellValue, ClusterMeta, IndexMeta, StorageRow, TableMeta } from '../../engine/storage/BaseStorage';
 import type { OracleStorage } from '../OracleStorage';
 import { hostNowDate } from '../time/OracleHostClock';
-import { allocateExtents, allocatePartitionExtents, BLOCK_HEADER_BYTES, indexLeafBlocks, ROW_SLOT_BYTES, rowsPerBlock, storedValueLength, tableDataBlocks, tableHighWaterBlocks } from '../storage/BlockModel';
+import { allocateExtents, allocatePartitionExtents, BLOCK_HEADER_BYTES, indexLeafBlocks, ROW_SLOT_BYTES, rowsPerBlock, storedValueLength, tableHighWaterBlocks } from '../storage/BlockModel';
+import { footprintOf } from '../storage/SegmentCatalog';
 import { locatePartition } from '../partitioning/PartitionRouter';
 import { StatisticsPreferences } from './StatisticsPreferences';
 import { columnStatisticsInternalHex, compareColumnValues } from './ColumnValueEncoding';
@@ -182,6 +183,27 @@ export interface TableModifications {
   timestamp: Date;
 }
 
+function averageStoredLength(values: readonly CellValue[], typeName: string): number {
+  const present = values.filter(value => value !== null && value !== undefined);
+  return present.length === 0 ? 0 : present.reduce<number>((sum, value) => sum + storedValueLength(value, typeName), 0) / present.length;
+}
+
+function compareKeyParts(left: CellValue, right: CellValue): number {
+  if (left === null || right === null || left === undefined || right === undefined) return Number(left === null || left === undefined) - Number(right === null || right === undefined);
+  if (typeof left === 'number' && typeof right === 'number') return left - right;
+  if (left instanceof Date && right instanceof Date) return left.getTime() - right.getTime();
+  const [one, other] = [String(left), String(right)];
+  return one < other ? -1 : one > other ? 1 : 0;
+}
+
+function compareKeys(left: readonly CellValue[], right: readonly CellValue[]): number {
+  for (const [at, part] of left.entries()) {
+    const order = compareKeyParts(part, right[at]);
+    if (order !== 0) return order;
+  }
+  return 0;
+}
+
 export class StatisticsManager {
   private tableStats = new Map<string, TableStatistics>();
   private columnStats = new Map<string, ColumnStatistics>();
@@ -239,7 +261,7 @@ export class StatisticsManager {
     if (meta === undefined) return undefined;
     const rows = this.storage.getRows(owner, table).slice(0, sampledRows);
     if (rows.length === 0) return 0;
-    const total = rows.reduce((sum, row) => sum + meta.columns.reduce((length, column, at) => length + storedValueLength(row[at], column.dataType.baseType === 'DATE'), 0), 0);
+    const total = rows.reduce((sum, row) => sum + meta.columns.reduce((length, column, at) => length + storedValueLength(row[at], column.dataType.name), 0), 0);
     return Math.round(total / rows.length);
   }
 
@@ -265,19 +287,16 @@ export class StatisticsManager {
     const colIndices = this.indexedPositions(idx, meta);
     const keyTuples = rows.map((r) => colIndices.map((ci) => ci >= 0 ? String(r[ci] ?? '') : '').join('\x00'));
     const distinctKeys = idx.unique ? rows.length : Math.max(1, new Set(keyTuples).size);
-    const keyLength = rows.length === 0 ? 0 : Math.round(rows.slice(0, 500).reduce((sum, r) => sum + colIndices.reduce((inner, ci) => inner + (ci >= 0 ? storedValueLength(r[ci], meta.columns[ci].dataType.baseType === 'DATE') : 0), 0), 0) / Math.min(rows.length, 500));
+    const keyLength = rows.length === 0 ? 0 : colIndices.reduce((sum, ci) => sum + (ci < 0 ? 0 : rows.reduce((total, row) => total + storedValueLength(row[ci], meta.columns[ci].dataType.name), 0) / rows.length), 0);
     const leafBlocks = indexLeafBlocks(rows.length, keyLength);
     const bLevel = leafBlocks <= 1 ? 0 : Math.ceil(Math.log(leafBlocks) / Math.log(320));
     const avgLeafBlocksPerKey = Math.max(1, Math.round(leafBlocks / distinctKeys));
     const perBlock = rowsPerBlock(avgRowLen);
     const dataBlocks = Math.max(1, Math.ceil(rows.length / perBlock));
     const avgDataBlocksPerKey = Math.max(1, Math.round(dataBlocks / distinctKeys));
-    const indexed = keyTuples
-      .map((k, i) => ({ k, block: Math.floor(i / perBlock) }))
-      .sort((a, b) => {
-        const na = Number(a.k), nb = Number(b.k);
-        return Number.isNaN(na) || Number.isNaN(nb) ? a.k.localeCompare(b.k) : na - nb;
-      });
+    const indexed = rows
+      .map((row, at) => ({ key: colIndices.map(ci => (ci >= 0 ? row[ci] : null)), block: Math.floor(at / perBlock) }))
+      .sort((left, right) => compareKeys(left.key, right.key));
     let clusterFactor = indexed.length > 0 ? 1 : 0;
     for (let i = 1; i < indexed.length; i++) {
       if (indexed[i].block !== indexed[i - 1].block) clusterFactor++;
@@ -289,14 +308,13 @@ export class StatisticsManager {
   }
 
   private columnStatisticsOf(
-    owner: string, tableName: string, c: { name: string; dataType: { baseType: string } }, values: readonly CellValue[], now: Date, sampleRatio: number, analyzed: boolean = false,
+    owner: string, tableName: string, c: { name: string; dataType: { name: string; baseType: string } }, values: readonly CellValue[], now: Date, sampleRatio: number, analyzed: boolean = false,
   ): ColumnStatistics {
     const non = values.filter(v => v !== null && v !== undefined);
     const distinct = new Set(non.map(v => String(v))).size;
     const ordered = [...non].sort(compareColumnValues);
     const encoded = (value: CellValue | undefined): string => (value === undefined ? '' : columnStatisticsInternalHex(value, c.dataType.baseType));
-    const avgColLen = non.length === 0 ? 0
-      : Math.max(1, Math.round(non.reduce<number>((sum, v) => sum + storedValueLength(v, c.dataType.baseType === 'DATE'), 0) / non.length));
+    const avgColLen = Math.ceil(averageStoredLength(non, c.dataType.name));
     return new ColumnStatistics(
       owner, tableName, c.name.toUpperCase(), distinct, values.length - non.length, 1,
       distinct === 0 ? 0 : Math.round(1e9 / distinct) / 1e9, avgColLen,
@@ -330,7 +348,7 @@ export class StatisticsManager {
       const c = meta.columns[ci];
       const values = rows.map(r => r[ci]);
       const stats = this.columnStatisticsOf(owner, tableName, c, values, now, sampleRatio, analyze);
-      avgRowLen += stats.avgColLen;
+      avgRowLen += Math.round(averageStoredLength(values, c.dataType.name));
       const present = values.filter(v => v !== null && v !== undefined).sort(compareColumnValues);
       const low = present.length === 0 ? '' : String(present[0]);
       const high = present.length === 0 ? '' : String(present[present.length - 1]);
@@ -354,12 +372,11 @@ export class StatisticsManager {
       }
     }
     const peakRows = Math.max(meta.peakRowCount ?? 0, rows.length);
-    const blocks = tableDataBlocks(peakRows, avgRowLen);
+    const { empty, formatted: blocks, filled } = footprintOf(this.storage, meta, peakRows, avgRowLen);
     const analyzedRowLen = analyze ? avgRowLen + 3 : avgRowLen;
-    const segmentBlocks = peakRows === 0 ? 0 : allocateExtents(tableHighWaterBlocks(peakRows, avgRowLen)).reduce((sum, b) => sum + b, 0);
     const previous = this.tableStats.get(`${owner}.${tableName}`);
-    const emptyBlocks = analyze ? (peakRows > 0 ? Math.max(0, segmentBlocks - blocks - 1) : 0) : previous?.emptyBlocks ?? 0;
-    const averageSpace = analyze ? (blocks > 0 ? Math.round(8192 - BLOCK_HEADER_BYTES - (rows.length * (analyzedRowLen + ROW_SLOT_BYTES)) / blocks) : 0) : previous?.avgSpace ?? 0;
+    const emptyBlocks = analyze ? empty : previous?.emptyBlocks ?? 0;
+    const averageSpace = analyze ? (filled > 0 ? Math.round(8192 - BLOCK_HEADER_BYTES - (rows.length * (analyzedRowLen + ROW_SLOT_BYTES)) / filled) : 0) : previous?.avgSpace ?? 0;
     this.partitionStats.delete(`${owner}.${tableName}`);
     this.partitionColumnStats.delete(`${owner}.${tableName}`);
     if (meta.partitioning) {
@@ -424,7 +441,7 @@ export class StatisticsManager {
     if (idx === undefined || meta === undefined || idx.local || meta.partitioning) return;
     const rows = this.storage.getRows(tableOwner, meta.name);
     const now = hostNowDate();
-    const avgRowLen = meta.columns.reduce((sum, column, index) => sum + this.columnStatisticsOf(tableOwner, meta.name, column, rows.map(row => row[index]), now, 1).avgColLen, 0);
+    const avgRowLen = meta.columns.reduce((sum, column, index) => sum + Math.round(averageStoredLength(rows.map(row => row[index]), column.dataType.name)), 0);
     this.indexStats.set(`${owner}.${idx.name}`, this.indexStatisticsOf(owner, idx, meta, rows, avgRowLen, now, 1));
   }
 
@@ -546,11 +563,17 @@ export class StatisticsManager {
   getModifications(): ReadonlyMap<string, TableModifications> { return this.modifications; }
 
   isStale(owner: string, table: string): boolean {
+    return (this.modifiedShare(owner, table) ?? 0) > Number(this.preferences.read('STALE_PERCENT', owner, table)) / 100;
+  }
+
+  modifiedShare(owner: string, table: string): number | null {
     const key = `${owner.toUpperCase()}.${table.toUpperCase()}`;
     const stats = this.tableStats.get(key);
+    if (stats === undefined) return null;
     const changed = this.modifications.get(key);
-    if (!stats || !changed) return false;
-    return (changed.inserts + changed.updates + changed.deletes) > stats.numRows * (Number(this.preferences.read('STALE_PERCENT', owner, table)) / 100);
+    if (changed === undefined) return 0;
+    const rows = changed.inserts + changed.updates + changed.deletes;
+    return rows === 0 ? 0 : rows / stats.numRows;
   }
 
   // ── Read APIs (consumed by views) ────────────────────────────────

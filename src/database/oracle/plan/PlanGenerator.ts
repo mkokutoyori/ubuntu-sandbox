@@ -1,16 +1,19 @@
 import { indexOwnerOf, type IndexMeta } from '../../engine/storage/BaseStorage';
-import type { Expression, Statement, SelectStatement, InsertStatement, UpdateStatement, DeleteStatement,
+import type { Expression, Statement, SelectStatement, SetOperator, InsertStatement, UpdateStatement, DeleteStatement,
   CreateIndexStatement, CreateTableStatement, JoinClause, OrderByItem, TableFunctionRef, TableRef, TableReference } from '../../engine/parser/ASTNode';
 import { isAggregateFunction } from '../functions/aggregateFunctions';
-import { conjunctsOf, predicateText } from './PredicateText';
+import { asSeparateBounds } from './ConditionCost';
+import { isKnownAtRuntimeOnly } from './RuntimeValue';
+import { withImpliedConversions } from './ImpliedConversions';
+import { conjunctsOf, orderedPredicateText, predicateText } from './PredicateText';
 import type { OracleStorage } from '../OracleStorage';
 import type { OracleInstance } from '../OracleInstance';
-import { ExecutionPlan } from './ExecutionPlan';
-import { AccessPathChooser, addCosts, cpuCost, FREE, type AccessPath, type AccessRequest, type Cost } from './AccessPath';
-import { OptimizerStatistics } from './OptimizerStatistics';
+import { ExecutionPlan, type PlanOperation } from './ExecutionPlan';
+import { AccessPathChooser, addCosts, cpuCost, FREE, scanCost, sortCost, type AccessPath, type AccessRequest, type Cost } from './AccessPath';
+import { OptimizerStatistics, type AssumedIndex, type IndexEstimate } from './OptimizerStatistics';
 import { planNodes, type AccessedObject, type PlanStep } from './PlanStep';
 import { planJoin, type JoinSource } from './JoinPlanner';
-import { columnReference, comparisonsOf } from './Selectivity';
+import { columnReference, comparisonsOf, rangeBounds } from './Selectivity';
 import { constantOf } from './PlanConstant';
 import { containsQuery, mapIdentifiers, mentionedColumns, neededColumns, tablesOf, type MentionedColumns } from './StatementColumns';
 
@@ -23,7 +26,7 @@ const COLLECTION_EQUALITY = 0.01;
 const UNKNOWN_SOURCE_ROWS = 1000;
 const UNKNOWN_SOURCE_WIDTH = 100;
 const FILTERED_GROUPS = 0.05;
-const DATE_CONSUMERS: ReadonlySet<string> = new Set(['TO_CHAR', 'TRUNC']);
+const ASSUMED_COLUMN = 'SYS_QSMMIX_VCOL_5001';
 
 interface PlannedStatement {
   readonly step: PlanStep;
@@ -91,14 +94,43 @@ function oneSortMore(cost: Cost): Cost {
   return addCosts(cost, cpuCost(1));
 }
 
-function startBeforeStop(condition: Expression): Expression[] {
-  if (condition.type !== 'BetweenExpr' || condition.negated) return [condition];
-  const { position, expr: left } = condition;
-  return [{ type: 'BinaryExpr', position, operator: '>=', left, right: condition.low }, { type: 'BinaryExpr', position, operator: '<=', left, right: condition.high }];
+const SET_OPERATIONS: ReadonlySet<PlanOperation> = new Set(['UNION-ALL', 'MINUS', 'INTERSECTION']);
+
+interface Combined {
+  readonly branches: readonly PlanStep[];
+  readonly distinct: boolean;
+}
+
+const bytesOf = (steps: readonly PlanStep[]): number => steps.reduce((bytes, step) => bytes + step.rows * step.width, 0);
+
+function gathered(branches: readonly PlanStep[]): PlanStep {
+  if (branches.length === 1) return branches[0];
+  const rows = branches.reduce((total, step) => total + step.rows, 0);
+  return { operation: 'UNION-ALL', rows, width: bytesOf(branches) / Math.max(1, rows), cost: addCosts(...branches.map(({ cost }) => cost)), children: branches };
+}
+
+const COMPARED_SETS: ReadonlySet<PlanOperation> = new Set(['MINUS', 'INTERSECTION']);
+
+function sortedSet(step: PlanStep, everyBranch = false): PlanStep {
+  if (COMPARED_SETS.has(step.operation)) return step;
+  if (step.operation === 'SORT UNIQUE') return sortedSet(step.children![0], everyBranch);
+  const branches = step.operation === 'UNION-ALL' ? step.children ?? [] : [step];
+  const ordered = step.operation === 'INDEX' && step.options !== 'FAST FULL SCAN';
+  return {
+    operation: 'SORT UNIQUE', options: ordered ? 'NOSORT' : '', rows: step.rows, width: step.width,
+    cost: addCosts(step.cost, ...branches.filter(({ operation, rows }) => everyBranch || branches.length === 1 || (rows > 1 && !COMPARED_SETS.has(operation))).map(({ rows }) => sortCost(rows))), children: [step],
+  };
+}
+
+function comparedSets(operation: 'MINUS' | 'INTERSECTION', kept: PlanStep, compared: PlanStep): PlanStep {
+  const rows = operation === 'MINUS' ? kept.rows : Math.min(kept.rows, compared.rows);
+  const whole = { rows, width: bytesOf([kept, compared]) / Math.max(1, rows), cost: addCosts(kept.cost, compared.cost) };
+  const asWhole = (side: PlanStep): PlanStep => (side.children?.[0].operation === 'UNION-ALL' ? { ...side, ...whole } : side);
+  return { operation, ...whole, children: [asWhole(kept), asWhole(compared)] };
 }
 
 export class PlanGenerator {
-  private readonly statistics: OptimizerStatistics;
+  readonly statistics: OptimizerStatistics;
   private readonly paths: AccessPathChooser;
 
   constructor(
@@ -109,14 +141,22 @@ export class PlanGenerator {
     this.paths = new AccessPathChooser(this.statistics);
   }
 
-  generate(stmt: Statement, sqlId: string, sqlText: string, defaultSchema: string): ExecutionPlan {
+  accessRequests(statement: Statement, defaultSchema: string): readonly AccessRequest[] {
+    return this.paths.requestsMadeBy(() => this.planned(statement, '', '', defaultSchema));
+  }
+
+  generate(stmt: Statement, sqlId: string, sqlText: string, defaultSchema: string, assumed: readonly AssumedIndex[] = []): ExecutionPlan {
+    return this.statistics.assuming(assumed, () => this.planned(stmt, sqlId, sqlText, defaultSchema));
+  }
+
+  private planned(stmt: Statement, sqlId: string, sqlText: string, defaultSchema: string): ExecutionPlan {
     let adaptive = false;
     const settle = (planned: PlannedStatement): PlanStep => { adaptive = planned.adaptive; return planned.step; };
     const nodes = (() => {
       switch (stmt.type) {
         case 'SelectStatement': {
           const query = settle(this.planQuery(stmt, defaultSchema));
-          return planNodes('SELECT STATEMENT', query, query.operation === 'UNION-ALL' ? query.cost : undefined);
+          return planNodes('SELECT STATEMENT', query, SET_OPERATIONS.has(query.operation) ? query : undefined);
         }
         case 'InsertStatement': {
           const load = settle(this.planInsert(stmt, defaultSchema));
@@ -133,7 +173,7 @@ export class PlanGenerator {
   }
 
   private planQuery(select: SelectStatement, defaultSchema: string, stopKey: Expression | null = null): PlannedStatement {
-    if (select.setOp?.op === 'UNION' || select.setOp?.op === 'UNION_ALL') return this.planUnion(select, defaultSchema);
+    if (select.setOp !== undefined) return this.planSetOperations(select, defaultSchema);
     const from = select.from ?? [];
     const soleTable = from.length === 1 && !select.joins?.length && from[0].type === 'TableRef' ? from[0] : null;
     const onlyDual = soleTable?.name.toUpperCase() === 'DUAL' && (soleTable.schema ?? 'SYS').toUpperCase() === 'SYS';
@@ -151,7 +191,17 @@ export class PlanGenerator {
     const source = soleTable === null
       ? this.planSources(select, remaining, mentioned, defaultSchema, limits[0] ?? null)
       : { step: this.keyOnlyScan(select, soleTable, remaining, defaultSchema) ?? this.tableAccess(soleTable, remaining, mentioned, defaultSchema), adaptive: false };
-    return { step: this.aboveSources(select, source.step, limits, soleTable, stopKey, defaultSchema), adaptive: source.adaptive };
+    const read = soleTable === null || limits.length === 0 ? source.step : this.stoppedEarly(source.step, rowLimitOf(limits[0]));
+    return { step: this.aboveSources(select, read, limits, soleTable, stopKey, defaultSchema), adaptive: source.adaptive };
+  }
+
+  private stoppedEarly(step: PlanStep, wanted: number): PlanStep {
+    if (step.operation !== 'TABLE ACCESS' || step.options !== 'FULL' || step.object === undefined || wanted >= step.rows) return step;
+    const table = this.statistics.table(step.object.owner, step.object.name);
+    const share = wanted / step.rows;
+    const blocks = Math.ceil(table.blocks * share);
+    const cpuPerRow = (step.cost.cpu - scanCost(table.blocks, 0, 0).cpu) / Math.max(1, table.rows);
+    return { ...step, rows: wanted, cost: scanCost(blocks, Math.ceil(table.rows * share), cpuPerRow) };
   }
 
   private aboveSources(select: SelectStatement, source: PlanStep, limits: readonly Expression[], soleTable: TableRef | null, stopKey: Expression | null, defaultSchema: string): PlanStep {
@@ -191,20 +241,29 @@ export class PlanGenerator {
     return Math.max(1, Math.min(rows, distinct.reduce<number>((product, count) => product * (count ?? 1), 1)));
   }
 
-  private planUnion(select: SelectStatement, defaultSchema: string): PlannedStatement {
-    const branches: SelectStatement[] = [];
-    const operations = new Set<string>();
+  private planSetOperations(select: SelectStatement, defaultSchema: string): PlannedStatement {
+    const branches: { readonly query: SelectStatement; readonly operation: SetOperator | null }[] = [];
+    let operation: SetOperator | null = null;
+    let orderBy = select.orderBy;
     for (let branch: SelectStatement | undefined = select; branch !== undefined; branch = branch.setOp?.right) {
-      branches.push({ ...branch, setOp: undefined, ...(branch === select ? { orderBy: undefined } : {}) });
-      if (branch.setOp !== undefined) operations.add(branch.setOp.op);
+      const [source] = branch.from ?? [];
+      branches.push({ query: source?.type === 'SubqueryTableRef' && source.enclosed === true ? source.query : { ...branch, setOp: undefined, orderBy: undefined }, operation });
+      orderBy = branch.orderBy ?? orderBy;
+      operation = branch.setOp?.op ?? null;
     }
-    const planned = branches.map((branch) => this.planQuery(branch, defaultSchema));
-    const children = planned.map(({ step }) => step);
-    const rows = children.reduce((total, step) => total + step.rows, 0);
-    const width = Math.max(...children.map((step) => step.width));
-    let step: PlanStep = { operation: 'UNION-ALL', rows, width, cost: addCosts(...children.map(({ cost }) => cost)), children };
-    if (operations.has('UNION')) step = { operation: 'SORT UNIQUE', rows, width, cost: oneSortMore(step.cost), children: [step] };
-    if (select.orderBy && select.orderBy.length > 0) step = { operation: 'SORT ORDER BY', rows, width, cost: oneSortMore(step.cost), children: [step] };
+    const planned = branches.map(branch => ({ ...this.planQuery(branch.query, defaultSchema), operation: branch.operation }));
+    const [first, ...rest] = planned;
+    let combined: Combined = { branches: [first.step], distinct: false };
+    for (const { step, operation: joining } of rest) {
+      combined = joining === 'UNION' || joining === 'UNION_ALL' ? { branches: [...combined.branches, step], distinct: joining === 'UNION' }
+        : { branches: [comparedSets(joining === 'MINUS' ? 'MINUS' : 'INTERSECTION', sortedSet(gathered(combined.branches), true), sortedSet(step, true))], distinct: false };
+    }
+    const united = gathered(combined.branches);
+    let step = combined.distinct ? sortedSet(united) : united;
+    if (orderBy !== undefined && orderBy.length > 0) {
+      step = COMPARED_SETS.has(step.operation) ? { ...step, cost: addCosts(step.cost, sortCost(step.rows)) }
+        : { operation: 'SORT ORDER BY', rows: step.rows, width: step.width, cost: oneSortMore(step.cost), children: [step] };
+    }
     return { step, adaptive: planned.some(({ adaptive }) => adaptive) };
   }
 
@@ -251,10 +310,12 @@ export class PlanGenerator {
       const right = tables[(select.from?.length ?? 0) + at];
       return this.joinConditions(join, right, tables, defaultSchema).map((part) => qualify(part, right.outer ? right.alias : null));
     });
-    const predicates = this.withDerivedConstants([...where.map((part) => qualify(part, null)), ...joined], tables);
+    const written = [...where.map((part) => qualify(part, null)), ...joined];
+    const predicates = this.withDerivedConstants(written, tables);
+    const retained = written.filter((part, at) => part !== predicates[at]);
     const local = (alias: string): Expression[] => predicates.filter((part) => !containsQuery(part) && tablesOf(part).size === 1 && tablesOf(part).has(alias));
     const sources = tables.map((source) => this.joinSource(source, local(source.alias), mentioned, defaultSchema));
-    return planJoin(sources, predicates.filter((part) => !containsQuery(part) && tablesOf(part).size > 1));
+    return planJoin(sources, predicates.filter((part) => !containsQuery(part) && tablesOf(part).size > 1), retained);
   }
 
   private joinConditions(join: JoinClause, right: SourceTable, tables: readonly SourceTable[], defaultSchema: string): readonly Expression[] {
@@ -298,12 +359,14 @@ export class PlanGenerator {
       const inner = table.type === 'SubqueryTableRef' ? this.planQuery(table.query, defaultSchema).step : null;
       const alone: PlanStep = table.type === 'TableFunctionRef' ? this.collectionSource(table, conjuncts, mentioned) : inner === null ? this.unknownSource()
         : { operation: 'VIEW', rows: inner.rows, width: inner.width, cost: inner.cost, filter: predicateText(conjuncts), children: [inner] };
-      return { alias, outer, alone, path: () => null, step: () => alone, distinct: () => alone.rows };
+      return { alias, outer, alone, scannedBlocks: null, path: () => null, step: () => alone, distinct: () => alone.rows };
     }
     const request = this.request(table, alias, conjuncts, mentioned, defaultSchema);
     const step = (path: AccessPath): PlanStep => this.accessStep(request, path);
+    const path = this.paths.choose(request);
+    const scannedBlocks = path.kind === 'FULL' ? this.statistics.table(request.schema, request.table).blocks : path.access.length === 0 ? path.index?.leafBlocks ?? null : null;
     return {
-      alias, outer, step, alone: step(this.paths.choose(request)),
+      alias, outer, step, alone: step(path), scannedBlocks,
       path: (probes) => this.paths.choose({ ...request, probes }),
       distinct: (column) => this.statistics.column(request.schema, request.table, column)?.distinct ?? this.statistics.table(request.schema, request.table).rows,
     };
@@ -336,7 +399,15 @@ export class PlanGenerator {
 
   private tableAccess(table: TableRef, conjuncts: readonly Expression[], mentioned: MentionedColumns, defaultSchema: string): PlanStep {
     const request = this.request(table, aliasOf(table, 0), conjuncts, mentioned, defaultSchema);
-    return this.accessStep(request, this.paths.choose(request));
+    const step = this.accessStep(request, this.paths.choose(request));
+    const possible = conjuncts.flatMap((part) => this.boundsInOrder(request, part));
+    return possible.length === 0 ? step : { operation: 'FILTER', rows: step.rows, width: step.width, cost: step.cost, filter: predicateText(possible), children: [step] };
+  }
+
+  private boundsInOrder({ schema, table }: AccessRequest, part: Expression): Expression[] {
+    if (part.type !== 'BetweenExpr' || part.negated || !isKnownAtRuntimeOnly(part.low) || !isKnownAtRuntimeOnly(part.high)) return [];
+    const converted = withImpliedConversions(part, (column) => this.statistics.typeOf(schema, table, column));
+    return converted.type !== 'BetweenExpr' ? [] : [{ type: 'BinaryExpr', position: part.position, operator: '>=', left: converted.high, right: converted.low }];
   }
 
   private widthOf({ schema, table, neededColumns: needed }: AccessRequest): number {
@@ -346,8 +417,26 @@ export class PlanGenerator {
   }
 
   private accessStep(request: AccessRequest, path: AccessPath, use: TableUse = 'QUERY'): PlanStep {
+    const step = this.singleAccessStep(request, path, use);
+    if (path.iterated !== true) return step;
+    const { rows, width, cost, sortedBy } = step;
+    return { operation: 'INLIST ITERATOR', rows, width, cost, ...(sortedBy === undefined ? {} : { sortedBy }), children: [step] };
+  }
+
+  private singleAccessStep(request: AccessRequest, path: AccessPath, use: TableUse): PlanStep {
     const { schema, table } = request;
-    const text = (parts: readonly Expression[]): string | null => predicateText(parts.map((part) => this.withConversions(part, schema, table)));
+    const text = (parts: readonly Expression[]): string | null => orderedPredicateText(parts.map((part) => withImpliedConversions(part, (column) => this.statistics.typeOf(schema, table, column))));
+    const accessText = (index: IndexEstimate): string | null => {
+      const written = text(path.access.flatMap(asSeparateBounds));
+      const last = path.access.at(-1);
+      const bound = last === undefined ? undefined : rangeBounds(last)[0];
+      const bounds = bound === undefined ? [] : path.access.flatMap(rangeBounds).filter(({ column }) => column.column === bound.column.column);
+      const endless = bounds.length > 0 && index.columns.length > 1 && bounds.every(({ operator }) => operator.startsWith('>'));
+      const openEnded = endless ? written?.concat(` AND ${/(?:"[^"]+"\.)?"[^"]+"/.exec(predicateText([last!]) ?? '')?.[0] ?? ''} IS NOT NULL`) ?? null : written;
+      const [computed] = index.columns;
+      if (index.assumed !== true || openEnded === null || !/[^\w$#]/.test(computed)) return openEnded;
+      return openEnded.replace(/^.*(?=[=<>])/, `"${table}"."${ASSUMED_COLUMN}"`);
+    };
     const width = this.widthOf(request);
     const target: AccessedObject = { owner: schema, name: table, type: 'TABLE' };
     const whole = this.storage.getTableMeta(schema, table)?.external === undefined ? 'TABLE ACCESS' : 'EXTERNAL TABLE ACCESS';
@@ -356,7 +445,7 @@ export class PlanGenerator {
     const direct = path.covering || (use !== 'QUERY' && path.filter.length === 0);
     const index: PlanStep = {
       operation: 'INDEX', options, object: { owner: path.index.owner, name: path.index.name, type: path.index.unique ? 'INDEX (UNIQUE)' : 'INDEX' }, rows: direct ? path.rows : path.indexRows, width,
-      cost: path.indexCost, access: text(path.access.flatMap(startBeforeStop)), filter: direct ? text(path.filter) : null,
+      cost: path.indexCost, access: accessText(path.index), filter: text([...path.access.filter(({ type }) => type === 'LikeExpr'), ...(direct ? path.filter : [])]),
     };
     const sortedBy = path.index.columns.slice(path.access.filter((part) => comparisonsOf(part).some(({ operator, value }) => operator === '=' && columnReference(value) === null)).length);
     if (direct) return { ...index, ...(path.kind === 'FAST FULL' ? {} : { sortedBy }) };
@@ -364,30 +453,6 @@ export class PlanGenerator {
       operation: 'TABLE ACCESS', options: path.kind === 'UNIQUE' ? 'BY INDEX ROWID' : 'BY INDEX ROWID BATCHED', object: target,
       rows: path.rows, width, cost: path.cost, filter: text(path.filter), children: [index],
     };
-  }
-
-  private withConversions(part: Expression, schema: string, table: string): Expression {
-    const typeOf = (expr: Expression): string => {
-      const column = columnReference(expr)?.column;
-      return this.storage.getTableMeta(schema, table)?.columns.find(({ name }) => name.toUpperCase() === column)?.dataType.baseType.toUpperCase() ?? '';
-    };
-    const converted = (node: unknown): unknown => {
-      if (node === null || typeof node !== 'object' || node instanceof Date) return node;
-      if (Array.isArray(node)) return node.map(converted);
-      const expr = node as Expression;
-      if (expr.type === 'SelectStatement' as string) return node;
-      if (expr.type === 'FunctionCall' && DATE_CONSUMERS.has(expr.name.toUpperCase()) && expr.args.length > 0 && typeOf(expr.args[0]) === 'DATE') {
-        const [first, ...others] = expr.args;
-        return { ...expr, args: [{ type: 'FunctionCall', name: 'INTERNAL_FUNCTION', args: [first], position: expr.position }, ...others] };
-      }
-      const comparison = comparisonsOf(expr).find(({ subject, value }) => value.type === 'BindVariable' && typeOf(subject) === 'NUMBER');
-      if (comparison !== undefined && expr.type === 'BinaryExpr') {
-        const asNumber = (side: Expression): Expression => (side === comparison.value ? { type: 'FunctionCall', name: 'TO_NUMBER', args: [side], position: side.position } : side);
-        return { ...expr, left: asNumber(expr.left), right: asNumber(expr.right) };
-      }
-      return Object.fromEntries(Object.entries(node).map(([key, value]) => [key, converted(value)]));
-    };
-    return converted(part) as Expression;
   }
 
   private planInsert(insert: InsertStatement, defaultSchema: string): PlannedStatement {
@@ -404,13 +469,19 @@ export class PlanGenerator {
     const conjuncts = conjunctsOf(change.where);
     const read = mentionedColumns([change.where, change.type === 'UpdateStatement' ? change.assignments.map(({ column }) => ({ type: 'Identifier', name: column })) : []]);
     const request = this.request(change.table, aliasOf(change.table, 0), conjuncts, read, defaultSchema);
-    const path = this.paths.choose({ ...request, indexUse: conjuncts.length === 0 ? 'NONE' : 'LOCATE' });
-    const access = this.accessStep(request, path, operation);
+    const path = this.paths.choose({ ...request, indexUse: conjuncts.length === 0 ? 'NONE' : operation === 'DELETE' ? 'DELETE' : 'LOCATE' });
+    const access = this.accessStep(operation === 'DELETE' ? this.withMaintainedColumns(request, path) : request, path, operation);
     const key = operation === 'DELETE' && conjuncts.length === 0 ? this.primaryKeyIndex(schema, change.table.name) : null;
     const body: PlanStep = key === null ? access
       : { operation: 'INDEX', options: 'FULL SCAN', object: { owner: indexOwnerOf(key, schema), name: key.name, type: 'INDEX' }, rows: path.rows, width: 0, cost: { io: 1, cpu: 0 } };
     const object: AccessedObject = { owner: schema, name: change.table.name.toUpperCase(), type: 'TABLE' };
-    return planNodes(`${operation} STATEMENT`, { operation, object, rows: path.rows, width: body.width, cost: FREE, children: [body] }, key === null ? path.cost : body.cost);
+    return planNodes(`${operation} STATEMENT`, { operation, object, rows: path.rows, width: body.width, cost: FREE, children: [body] }, { ...body, cost: key === null ? path.cost : body.cost });
+  }
+
+  private withMaintainedColumns(request: AccessRequest, { index }: AccessPath): AccessRequest {
+    if (index?.assumed === true) return { ...request, neededColumns: null };
+    const maintained = this.storage.getIndexes(request.schema, request.table).flatMap(({ columns }) => columns.map((name) => name.toUpperCase()));
+    return { ...request, neededColumns: request.neededColumns === null ? null : new Set([...request.neededColumns, ...maintained]) };
   }
 
   private planCreateTable(create: CreateTableStatement, query: SelectStatement, defaultSchema: string): PlannedStatement {

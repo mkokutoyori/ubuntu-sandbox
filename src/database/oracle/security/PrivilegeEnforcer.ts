@@ -13,6 +13,7 @@
  * the session's current user, and the SecurityEngine through the catalog.
  */
 
+import { isFactoredSchema } from '../naming/FactoredQueries';
 import { sysPackageAccess } from '../naming/SysPackages';
 import { OracleError } from '../../engine/types/DatabaseError';
 import { missingRelation, oracleFailure } from '../OracleFailure';
@@ -257,7 +258,7 @@ export class PrivilegeEnforcer {
     const user = this.currentUser;
     if (user === 'SYS') return;
     const targetUpper = targetSchema.toUpperCase();
-    if (targetUpper === user || targetUpper === '__CTE__') return;
+    if (targetUpper === user || isFactoredSchema(targetUpper)) return;
     const engine = this.catalog.getSecurityEngine();
     if (!engine) return;
     const enabled = this.enabledRoles;

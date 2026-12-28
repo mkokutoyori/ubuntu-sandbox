@@ -540,7 +540,7 @@ class Differ {
     const statA = this.fs.stat(absA);
     const statB = this.fs.stat(absB);
     const missing = (path: string, stat: DiffEntryStat | null): boolean => stat === null && !this.options.newFile && (this.trouble(`diff: ${path}: ${this.fs.readRefusal?.(this.fs.normalizePath(path, this.cwd)) ?? 'No such file or directory'}`), true);
-    if (missing(pathA, statA) || missing(pathB, statB)) return;
+    if ([missing(pathA, statA), missing(pathB, statB)].includes(true)) return;
     const refusedA = statA !== null && this.refused(pathA);
     const refusedB = statB !== null && this.refused(pathB);
     if (refusedA || refusedB) return;

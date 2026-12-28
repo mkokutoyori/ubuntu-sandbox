@@ -92,6 +92,7 @@ const FAULT_TEMPLATES: Readonly<Record<Exclude<PackageCallFault, 'missing' | 'no
   'no-function': ORACLE_ERRORS.PLS_00222,
   'wrong-arguments': ORACLE_ERRORS.PLS_00306,
   'repeated-argument': ORACLE_ERRORS.PLS_00703,
+  ambiguous: ORACLE_ERRORS.PLS_00307,
 };
 
 class SemanticNames {
@@ -546,7 +547,7 @@ class SemanticNames {
     if (offset === undefined || scope.has(parts[0])) return;
     const [packageName, member] = parts.slice(-NAMED_PARTS);
     if (member === undefined || (parts.length > NAMED_PARTS && parts[0] !== 'SYS') || parts.length > NAMED_PARTS + 1) return;
-    const fault = this.settings.dictionary.packageCallFault?.(packageName, member, given, use) ?? null;
+    const fault = this.settings.dictionary.packageCallFault?.(packageName, member, given.map(({ name, value }) => ({ name, text: value.kind === 'str' })), use) ?? null;
     if (fault === null) return;
     const memberAt = offset + written.length - member.length;
     if (fault === 'missing') throw missingComponent(member, memberAt);

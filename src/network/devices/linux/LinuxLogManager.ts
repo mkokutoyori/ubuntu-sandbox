@@ -376,6 +376,13 @@ export class LinuxLogManager {
     this.syncJournalFiles();
   }
 
+  resumeSavedLogs(restoreLogs: () => void): void {
+    for (const file of this.journald.files()) this.vfs.releaseBackedFile(file.path);
+    restoreLogs();
+    this.journald.adopt(this.journalsOnDisk());
+    this.syncJournalFiles();
+  }
+
   private journalsOnDisk(): JournalOnDisk[] {
     const directory = this.journald.directory;
     return (this.vfs.listDirectory(directory) ?? []).filter(({ inode }) => inode.type === 'file').map(({ name }) => {

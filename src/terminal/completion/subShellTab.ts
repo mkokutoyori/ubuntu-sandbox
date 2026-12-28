@@ -10,17 +10,40 @@ export interface SubShellCompletionTarget {
   completesWholeLine?(): boolean;
   completionStyle?(): 'readline' | 'cycling';
   completionStart?(line: string): number | null;
+  completionEnd?(line: string, cursor?: number): number;
+  getGhostCompletions?(line: string): string[];
+}
+
+interface AppliedCompletion {
+  readonly line: string;
+  readonly caret: number;
+  readonly head: string;
 }
 
 export class SubShellCompletionControllers {
   private readonly cycling = new CompletionController(new CyclingPolicy());
   private readonly readline = new CompletionController(new ReadlinePolicy({ caseInsensitive: false }));
 
+  private applied: AppliedCompletion | null = null;
+
+  remember(applied: AppliedCompletion): void {
+    this.applied = applied;
+  }
+
+  headOf(sub: SubShellCompletionTarget, line: string, caret: number): { readonly head: string; readonly tail: string } {
+    if (this.applied !== null && this.applied.line === line && this.applied.caret === caret) {
+      return { head: this.applied.head, tail: line.slice(this.applied.head.length) };
+    }
+    if (caret >= line.length || sub.completionEnd === undefined || sub.completesWholeLine?.() === true) return { head: line, tail: '' };
+    return { head: line.slice(0, caret), tail: line.slice(sub.completionEnd(line, caret)) };
+  }
+
   select(sub: SubShellCompletionTarget): CompletionController {
     return sub.completionStyle?.() === 'readline' ? this.readline : this.cycling;
   }
 
   reset(): void {
+    this.applied = null;
     this.cycling.reset();
     this.readline.reset();
   }
@@ -79,7 +102,8 @@ export class RemoteGhost {
 
 export interface SubShellTabHost {
   readBuffer(): string;
-  applyTab(input: string, suggestions: readonly string[] | null): void;
+  caret?(): number;
+  applyTab(input: string, suggestions: readonly string[] | null, caret?: number): void;
 }
 
 export function hasSubShellCompletion(sub: SubShellCompletionTarget | null): boolean {
@@ -102,7 +126,12 @@ export function subShellCompletionSource(
 
 export function subShellGhostRemainder(sub: SubShellCompletionTarget | null, line: string): string | null {
   if (sub === null || typeof sub.getCompletions !== 'function' || line.trim() === '') return null;
-  return ghostRemainder(line, subShellCompletionSource(sub, sub.getCompletions(line)));
+  return ghostRemainder(line, subShellCompletionSource(sub, sub.getGhostCompletions?.(line) ?? sub.getCompletions(line)));
+}
+
+function caretAfter(sub: SubShellCompletionTarget, completed: string): number {
+  const insideDirectory = sub.completionStyle?.() !== 'readline' && /\\['"]$/.test(completed);
+  return insideDirectory ? completed.length - 1 : completed.length;
 }
 
 function applyCandidates(
@@ -110,13 +139,27 @@ function applyCandidates(
   host: SubShellTabHost,
   controllers: SubShellCompletionControllers,
   reverse: boolean,
-  asked: string,
+  asked: AskedCompletion,
   candidates: readonly string[],
 ): void {
-  if (host.readBuffer() !== asked) return;
-  const out = controllers.select(sub).handleTab(asked, subShellCompletionSource(sub, candidates), reverse);
+  if (host.readBuffer() !== asked.line) return;
+  const out = controllers.select(sub).handleTab(asked.head, subShellCompletionSource(sub, candidates), reverse);
   if (!out.changed && out.suggestions === null) return;
-  host.applyTab(out.input, out.suggestions && out.suggestions.length > 1 ? out.suggestions : null);
+  const line = out.input + asked.tail;
+  const caret = out.changed ? caretAfter(sub, out.input) : asked.head.length;
+  controllers.remember({ line, caret, head: out.input });
+  host.applyTab(line, out.suggestions && out.suggestions.length > 1 ? out.suggestions : null, caret);
+}
+
+interface AskedCompletion {
+  readonly line: string;
+  readonly head: string;
+  readonly tail: string;
+}
+
+function askedAt(sub: SubShellCompletionTarget, host: SubShellTabHost, controllers: SubShellCompletionControllers): AskedCompletion {
+  const line = host.readBuffer();
+  return { line, ...controllers.headOf(sub, line, host.caret?.() ?? line.length) };
 }
 
 async function driveAsync(
@@ -125,8 +168,8 @@ async function driveAsync(
   controllers: SubShellCompletionControllers,
   reverse: boolean,
 ): Promise<void> {
-  const asked = host.readBuffer();
-  const candidates = await sub.getCompletionsAsync!(asked);
+  const asked = askedAt(sub, host, controllers);
+  const candidates = await sub.getCompletionsAsync!(asked.head);
   applyCandidates(sub, host, controllers, reverse, asked, candidates);
 }
 
@@ -143,7 +186,7 @@ export function driveSubShellTab(
     return true;
   }
 
-  const asked = host.readBuffer();
-  applyCandidates(sub, host, controllers, reverse, asked, sub.getCompletions!(asked));
+  const asked = askedAt(sub, host, controllers);
+  applyCandidates(sub, host, controllers, reverse, asked, sub.getCompletions!(asked.head));
   return true;
 }

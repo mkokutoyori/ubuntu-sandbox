@@ -1,0 +1,477 @@
+
+Table created.
+
+
+Table created.
+
+
+Table created.
+
+
+Table created.
+
+
+1 row created.
+
+
+1 row created.
+
+
+1 row created.
+
+
+1 row created.
+
+
+1 row created.
+
+
+1 row created.
+
+
+Commit complete.
+
+
+View created.
+
+create view zv02 as select id, ename, d.nm from zem, zdp d where dp = d.id
+                           *
+ERROR at line 1:
+ORA-00918: column ambiguously defined
+
+
+
+View created.
+
+
+View created.
+
+
+View created.
+
+
+View created.
+
+
+View created.
+
+
+View created.
+
+
+View created.
+
+
+View created.
+
+
+View created.
+
+
+View created.
+
+
+View created.
+
+
+View created.
+
+
+View created.
+
+
+View created.
+
+
+View created.
+
+create view zv17 as select e.id, e.ename, d.nm from zem e inner join zdp d using (lc)
+                                                                                  *
+ERROR at line 1:
+ORA-00904: "E"."LC": invalid identifier
+
+
+create view zv17 as select e.id, e.ename, n.txt from zem e join zno n using (id)
+                           *
+ERROR at line 1:
+ORA-25154: column part of USING clause cannot have qualifier
+
+
+
+View created.
+
+
+View created.
+
+
+View created.
+
+
+View created.
+
+
+View created.
+
+
+View created.
+
+
+View created.
+
+
+View created.
+
+
+TABLE_ COLUMN UPD INS DEL
+------ ------ --- --- ---
+ZV01   CITY   NO  NO  NO
+ZV01   ENAME  YES YES YES
+ZV01   ID     YES YES YES
+ZV01   NM     NO  NO  NO
+ZV02B  ENAME  YES YES YES
+ZV02B  NM     NO  NO  NO
+ZV02B  SAL    YES YES YES
+ZV03   DP     YES YES YES
+ZV03   ENAME  YES YES YES
+ZV03   ID     YES YES YES
+ZV03   MAIL   YES YES YES
+ZV03   NM     NO  NO  NO
+ZV03   SAL    YES YES YES
+ZV04   DBL    NO  NO  NO
+ZV04   ID     YES YES YES
+ZV04   NM     NO  NO  NO
+ZV05   ENAME  YES YES YES
+ZV05   ID     YES YES YES
+ZV05   NM     NO  NO  NO
+ZV06   ENAME  NO  NO  NO
+ZV06   ID     NO  NO  NO
+ZV06   NM     NO  NO  NO
+ZV07   ENAME  NO  NO  NO
+ZV07   ID     NO  NO  NO
+ZV07   NM     NO  NO  NO
+ZV08   ENAME  NO  NO  NO
+ZV08   ID     NO  NO  NO
+ZV08   TXT    YES YES YES
+ZV09   ENAME  YES YES YES
+ZV09   ID     YES YES YES
+ZV09   NM     NO  NO  NO
+ZV10   ENAME  NO  NO  NO
+ZV10   ID     NO  NO  NO
+ZV10   NM     NO  NO  NO
+ZV11   ENAME  NO  NO  NO
+ZV11   ID     NO  NO  NO
+ZV11   NM     NO  NO  NO
+ZV12   ENAME  YES YES YES
+ZV12   ID     YES YES YES
+ZV12   NM     NO  NO  NO
+ZV13   ENAME  YES YES YES
+ZV13   ID     YES YES YES
+ZV13   OTHER  NO  NO  NO
+ZV13   SAL    NO  NO  NO
+ZV14   DID    NO  NO  NO
+ZV14   DP     NO  NO  NO
+ZV14   ID     YES YES YES
+ZV14   NM     NO  NO  NO
+ZV15   ENAME  NO  NO  NO
+ZV15   ID     NO  NO  NO
+ZV15   NM     NO  NO  NO
+ZV16   ENAME  YES YES YES
+ZV16   ID     YES YES YES
+ZV16   NM     NO  NO  NO
+ZV18   ENAME  NO  NO  NO
+ZV18   ID     YES YES YES
+ZV18   TXT    YES YES YES
+ZV19   ENAME  YES YES YES
+ZV19   ID     YES YES YES
+ZV19   NM     NO  NO  NO
+ZV20   ENAME  YES YES YES
+ZV20   ID     YES YES YES
+ZV20   NM     NO  NO  NO
+ZV21   ENAME  YES YES YES
+ZV21   ID     YES YES YES
+ZV21   NM     NO  NO  NO
+ZV22   ENAME  YES YES YES
+ZV22   ID     YES YES YES
+ZV22   NM     YES YES YES
+ZV23   ID     NO  NO  NO
+ZV23   NM     NO  NO  NO
+ZV24   ID     NO  NO  NO
+ZV24   TXT    YES YES YES
+ZV25   ENAME  YES YES YES
+ZV25   ID     YES YES YES
+ZV25   MID    YES YES YES
+ZV25   SAL    YES YES YES
+
+77 rows selected.
+
+
+2 rows updated.
+
+update zv01 set nm = 'x'
+                *
+ERROR at line 1:
+ORA-01779: cannot modify a column which maps to a non key-preserved table
+
+
+
+1 row deleted.
+
+
+Rollback complete.
+
+update zv02 set ename = 'x' where nm = 'A'
+       *
+ERROR at line 1:
+ORA-00942: table or view does not exist
+
+
+
+1 row updated.
+
+delete from zv02 where nm = 'A'
+            *
+ERROR at line 1:
+ORA-00942: table or view does not exist
+
+
+
+2 rows updated.
+
+
+1 row created.
+
+update zv04 set dbl = 5
+                *
+ERROR at line 1:
+ORA-01733: virtual column not allowed here
+
+
+
+2 rows updated.
+
+
+2 rows deleted.
+
+
+Rollback complete.
+
+
+2 rows updated.
+
+update zv05 set nm = 'x'
+                *
+ERROR at line 1:
+ORA-01779: cannot modify a column which maps to a non key-preserved table
+
+
+
+1 row deleted.
+
+
+Rollback complete.
+
+update zv06 set ename = 'x'
+                *
+ERROR at line 1:
+ORA-01779: cannot modify a column which maps to a non key-preserved table
+
+
+update zv06 set nm = 'x'
+                *
+ERROR at line 1:
+ORA-01779: cannot modify a column which maps to a non key-preserved table
+
+
+delete from zv06 where id = 10
+            *
+ERROR at line 1:
+ORA-01752: cannot delete from view without exactly one key-preserved table
+
+
+
+Rollback complete.
+
+update zv07 set ename = 'x'
+                *
+ERROR at line 1:
+ORA-01779: cannot modify a column which maps to a non key-preserved table
+
+
+update zv08 set ename = 'x'
+                *
+ERROR at line 1:
+ORA-01779: cannot modify a column which maps to a non key-preserved table
+
+
+
+1 row updated.
+
+
+1 row deleted.
+
+
+  COUNT(*)
+----------
+	 2
+
+
+  COUNT(*)
+----------
+	 0
+
+
+Rollback complete.
+
+
+2 rows updated.
+
+update zv10 set ename = 'x'
+                *
+ERROR at line 1:
+ORA-01779: cannot modify a column which maps to a non key-preserved table
+
+
+update zv11 set ename = 'x'
+                *
+ERROR at line 1:
+ORA-01779: cannot modify a column which maps to a non key-preserved table
+
+
+
+0 rows updated.
+
+
+Rollback complete.
+
+
+2 rows updated.
+
+update zv13 set other = 'x'
+                *
+ERROR at line 1:
+ORA-01779: cannot modify a column which maps to a non key-preserved table
+
+
+
+1 row deleted.
+
+
+Rollback complete.
+
+update zv14 set dp = 2 where id = 10
+                *
+ERROR at line 1:
+ORA-01733: virtual column not allowed here
+
+
+update zv14 set did = 2 where id = 10
+                *
+ERROR at line 1:
+ORA-01779: cannot modify a column which maps to a non key-preserved table
+
+
+
+1 row updated.
+
+
+1 row deleted.
+
+
+Rollback complete.
+
+update zv15 set ename = 'x'
+                *
+ERROR at line 1:
+ORA-42399: cannot perform a DML operation on a read-only view
+
+
+delete from zv15
+            *
+ERROR at line 1:
+ORA-42399: cannot perform a DML operation on a read-only view
+
+
+insert into zv15 (id) values (3)
+                  *
+ERROR at line 1:
+ORA-42399: cannot perform a DML operation on a read-only view
+
+
+
+2 rows updated.
+
+update zv17 set ename = 'x'
+       *
+ERROR at line 1:
+ORA-00942: table or view does not exist
+
+
+update zv18 set ename = 'x'
+                *
+ERROR at line 1:
+ORA-01779: cannot modify a column which maps to a non key-preserved table
+
+
+
+1 row updated.
+
+
+0 rows updated.
+
+
+2 rows updated.
+
+
+1 row updated.
+
+update zv20 set nm = 'x'
+                *
+ERROR at line 1:
+ORA-01779: cannot modify a column which maps to a non key-preserved table
+
+
+
+2 rows updated.
+
+
+0 rows updated.
+
+
+0 rows updated.
+
+update zv23 set id = 3
+       *
+ERROR at line 1:
+ORA-01732: data manipulation operation not legal on this view
+
+
+
+0 rows updated.
+
+
+1 row updated.
+
+
+1 row updated.
+
+
+1 row deleted.
+
+
+Rollback complete.
+
+
+PL/SQL procedure successfully completed.
+
+
+Table dropped.
+
+
+Table dropped.
+
+
+Table dropped.
+
+
+Table dropped.
+

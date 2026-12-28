@@ -1,4 +1,6 @@
 import type { Expression } from '../../engine/parser/ASTNode';
+import { runtimeValueOf } from './RuntimeValue';
+import { hostNowDate } from '../time/OracleHostClock';
 import { parseDateText } from '../functions/dateSupport';
 import { tokenizeDateInputFormat } from '../functions/dateFormatModel';
 
@@ -55,6 +57,18 @@ function numberConstant(value: number): PlanConstant {
   return { text: String(value), scalar: value, day: null };
 }
 
+function momentOf(expr: Expression): number | null {
+  if (expr.type === 'ParenExpr') return momentOf(expr.expr);
+  if (runtimeValueOf(expr)?.isMoment === true) return hostNowDate().getTime() / DAY_MS;
+  if (expr.type === 'FunctionCall' && expr.name.toUpperCase() === 'TRUNC' && expr.args.length === 1) {
+    const moment = momentOf(expr.args[0]);
+    return moment === null ? null : Math.floor(moment);
+  }
+  if (expr.type !== 'BinaryExpr' || (expr.operator !== '+' && expr.operator !== '-')) return null;
+  const [moment, days] = [momentOf(expr.left), constantOf(expr.right)?.scalar];
+  return moment === null || typeof days !== 'number' ? null : expr.operator === '+' ? moment + days : moment - days;
+}
+
 export function constantOf(expr: Expression): PlanConstant | null {
   if (expr.type === 'ParenExpr') return constantOf(expr.expr);
   if (expr.type === 'UnaryExpr' && expr.operator === '-') {
@@ -66,6 +80,8 @@ export function constantOf(expr: Expression): PlanConstant | null {
     if (expr.dataType === 'string') return textConstant(String(expr.value));
     return expr.dataType === 'date' ? dayConstant(String(expr.value)) : null;
   }
+  const moment = momentOf(expr);
+  if (moment !== null) return { text: String(moment), scalar: moment, day: null };
   if (expr.type !== 'FunctionCall' || expr.name.toUpperCase() !== 'TO_DATE' || expr.args.length !== 2) return null;
   const [text, format] = expr.args.map(constantOf);
   if (typeof text?.scalar !== 'bigint' || typeof format?.scalar !== 'bigint') return null;
