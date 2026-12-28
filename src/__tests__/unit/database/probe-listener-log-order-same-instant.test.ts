@@ -13,7 +13,7 @@ function listener(): ListenerControl {
   const server = new LinuxServer('linux-server', 'ORA');
   const running = getOracleDatabase(server.id).instance.listenerNamed('LISTENER');
   if (!(running instanceof ListenerControl)) throw new Error('no listener');
-  const frozen = new Date('2026-12-28T08:05:00Z');
+  const frozen = new Date(Date.now() + 3_600_000);
   Object.defineProperty(running, 'now', { value: () => frozen });
   return running;
 }
