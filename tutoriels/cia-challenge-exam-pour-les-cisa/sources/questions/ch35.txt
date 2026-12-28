@@ -1,0 +1,6 @@
+# E7 (Norme 15.2)
+La direction informe l'audit interne qu'elle a corrigé un constat d'importance élevée, par une autre méthode que celle recommandée. Que doit faire l'auditeur ?
++ Vérifier que la solution retenue réduit effectivement le risque. | La direction choisit son action ; l'audit interne confirme qu'elle traite le risque, avec un effort proportionné à l'importance.
+- Demander à la direction d'appliquer la recommandation telle qu'elle figure dans le rapport. | L'audit interne n'impose pas une solution : c'est le risque qui compte.
+- Clore le constat, puisque la direction a confirmé par écrit que la correction était terminée. | Une simple déclaration ne suffit pas pour un constat important.
+- Informer le Conseil que la direction n'a pas suivi la recommandation du rapport. | Il n'y a rien à escalader si le risque est traité.

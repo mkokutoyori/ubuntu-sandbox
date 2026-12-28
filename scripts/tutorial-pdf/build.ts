@@ -15,6 +15,7 @@ interface Book {
   readonly emblem?: string;
   readonly output: string;
   readonly numberedChapters?: boolean;
+  readonly mathematics?: boolean;
   readonly chapters: readonly string[];
 }
 
@@ -41,6 +42,7 @@ execFileSync('pandoc', [
   '--lua-filter', join(layout, 'filter.lua'),
   '--template', join(layout, 'template.html'),
   '--highlight-style', 'pygments',
+  ...(book.mathematics === true ? ['--mathml'] : []),
   '--metadata', `title=${book.title}`,
   '-V', `subtitle=${book.subtitle}`,
   '-V', `byline=${book.byline}`,

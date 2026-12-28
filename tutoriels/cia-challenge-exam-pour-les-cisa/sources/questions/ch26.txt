@@ -1,0 +1,6 @@
+# D2 (Norme 14.1)
+Un auditeur doit s'assurer qu'une créance importante existe réellement. Quelle preuve est la plus fiable ?
++ Une confirmation écrite du client, reçue directement par l'auditeur. | Elle vient d'une source indépendante et ne passe pas par l'audité.
+- Une facture émise par l'entreprise, accompagnée de l'accord du directeur commercial. | Deux documents internes, produits par ceux que l'on contrôle.
+- Une confirmation du client, transmise à l'auditeur par le service des ventes. | Elle a pu être modifiée ou choisie en chemin.
+- L'affirmation du chef comptable que ce client a toujours réglé ses factures. | Une déclaration orale non corroborée, qui parle du passé.

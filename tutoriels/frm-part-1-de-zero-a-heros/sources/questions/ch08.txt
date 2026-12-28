@@ -1,0 +1,6 @@
+# F9
+Un fonds emprunte 25 fois son capital pour acheter des obligations peu liquides et vendre des obligations presque identiques, plus liquides. Lors d'une crise lointaine, tous ses paris perdent en même temps. Quelle leçon ce cas illustre-t-il le mieux ?
++ En période de crise, les corrélations augmentent et la diversification disparaît. | C'est l'histoire de LTCM : des positions jugées indépendantes ont toutes souffert de la fuite vers la sécurité.
+- La négociation et le contrôle des opérations doivent être confiés à des personnes différentes. | C'est la leçon de Barings.
+- Un changement de modèle ne doit jamais servir à rentrer dans une limite de risque. | C'est la leçon de la « baleine de Londres ».
+- Un décalage de durée entre les dépôts et les prêts expose une banque à la hausse des taux. | C'est la leçon des caisses d'épargne américaines.

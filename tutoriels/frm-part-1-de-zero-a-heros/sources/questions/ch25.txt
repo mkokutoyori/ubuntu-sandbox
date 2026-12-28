@@ -1,0 +1,13 @@
+# M13
+Une action sans dividende vaut 40. Un *put* européen à un an, de prix d'exercice 42, coûte 4,10. Le taux continu est de 5 %. Quel est le prix du *call* de mêmes caractéristiques ?
++ {{= 4.1+40-42*exp(-0.05) ; 2}} | c = p + S − K e^−rT^ = 4,10 + 40 − 42 e^−0,05^.
+- {{= 4.1+40-42 ; 2}} | Ce calcul oublie d'actualiser le prix d'exercice.
+- {{= 4.1-40+42*exp(-0.05) ; 2}} | Les signes de l'action et du prix d'exercice sont inversés.
+- {{= 4.1 ; 2}} | Le *call* et le *put* n'ont le même prix que si S = K e^−rT^.
+
+# M13
+Une action ne verse pas de dividende. Quand est-il optimal d'exercer un *call* américain avant l'échéance ?
++ Jamais. | Le vendre rapporte au moins S − K e^−rT^, plus que S − K.
+- Quand il est très largement dans la monnaie. | Même dans ce cas, l'option vaut plus que son exercice immédiat.
+- Quand on prévoit une baisse prochaine de l'action. | On vend alors l'option, ce qui rapporte davantage.
+- Quand la volatilité augmente fortement. | Cela augmente la valeur de l'option vivante.

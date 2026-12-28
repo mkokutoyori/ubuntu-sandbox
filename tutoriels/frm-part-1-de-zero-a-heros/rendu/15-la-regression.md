@@ -1,0 +1,129 @@
+## La régression : tracer une droite dans un nuage
+
+De combien baisse un fonds quand le marché perd 1 % ? On pourrait demander au gérant. On peut aussi demander aux **données**. L'outil s'appelle la **régression linéaire** (*linear regression*).
+
+### Une droite, deux coefficients
+
+$$ Y_i = \alpha + \beta X_i + \varepsilon_i $$
+
+- **Y** : la variable **expliquée** (*dependent*), le rendement du fonds ;
+- **X** : la variable **explicative** (*independent, explanatory*), le rendement du marché ;
+- **α** : l'**ordonnée à l'origine** (*intercept*), la valeur de Y quand X = 0 ;
+- **β** : la **pente** (*slope*), de combien bouge Y quand X augmente de 1 ;
+- **ε** : l'**erreur**, tout ce que X n'explique pas.
+
+<figure><img src="figures/regression.svg" alt="Un nuage de points et sa droite de régression"/><figcaption>La droite qui rend la somme des carrés des écarts la plus petite possible</figcaption></figure>
+
+La méthode des **moindres carrés ordinaires** (*ordinary least squares*, **OLS**) choisit la droite qui minimise la somme des **carrés** des écarts verticaux. Elle donne :
+
+$$ \hat{\beta} = \frac{\text{Cov}(X,Y)}{\text{Var}(X)} = \rho\,\frac{s_Y}{s_X} \qquad \hat{\alpha} = \bar{Y} - \hat{\beta}\,\bar{X} $$
+
+Tiens, cette pente… C'est exactement le **bêta** du MEDAF. Il n'y a pas de hasard.
+
+À la main, avec cinq mois : marché −2, −1, 1, 2, 5 ; fonds −3, −1, 2, 2, 5. Les moyennes valent 1 et 1. La covariance vaut 8,25, la variance du marché 7,50. Donc β = **1,100** et α = 1 − 1,100 × 1 = **−0,100**.
+
+### La droite est-elle bonne ? Le R²
+
+On découpe la dispersion de Y en deux morceaux :
+
+$$ TSS = ESS + RSS $$
+
+- **TSS** (*total sum of squares*) : toute la dispersion ;
+- **ESS** (*explained*) : la part expliquée par la droite ;
+- **RSS** (*residual*) : ce qui reste.
+
+$$ R^2 = \frac{ESS}{TSS} = 1 - \frac{RSS}{TSS} $$
+
+Un R² de 0,70 signifie que 70 % des variations de Y s'expliquent par X. Avec **une seule** variable explicative, R² est le **carré de la corrélation**. Un fonds dont la corrélation au marché est 0,9 a un R² de 0,81.
+
+### Tester la pente
+
+La pente estimée vient d'un échantillon. Est-elle vraiment différente de zéro ? Même recette qu'au chapitre précédent, avec **n − 2** degrés de liberté (nous avons estimé deux coefficients) :
+
+$$ t = \frac{\hat{\beta} - \beta_0}{\text{erreur type}(\hat{\beta})} $$
+
+Une pente de 0,8 avec une erreur type de 0,25 donne t = **3,2** contre l'hypothèse « β = 0 ». Significatif. Mais contre l'hypothèse « β = **1** » : (0,8 − 1) ÷ 0,25 = **−0,8**. On ne peut pas exclure que ce fonds suive exactement le marché. Lisez toujours **quelle** hypothèse on teste !
+
+### Plusieurs variables
+
+$$ Y = \alpha + \beta_1X_1 + \beta_2X_2 + \dots + \beta_kX_k + \varepsilon $$
+
+β~1~ mesure maintenant l'effet de X~1~ **toutes choses égales par ailleurs** (*holding the other variables constant*). On parle de coefficient **partiel**.
+
+::: warning
+Ajouter une variable ne fait **jamais** baisser le R². Même la pointure du trader ! On utilise donc le **R² ajusté** (*adjusted R²*), qui pénalise les variables inutiles :
+
+$$ \bar{R}^2 = 1 - \frac{n-1}{n-k-1}\,(1-R^2) $$
+:::
+
+Avec n = 60, k = 5 et R² = 0,40 : 1 − 59/54 × 0,60 = **0,344**.
+
+Pour tester **toutes** les pentes d'un coup (« sont-elles toutes nulles ? »), on utilise le **test F** :
+
+$$ F = \frac{(RSS_R - RSS_U)/q}{RSS_U/(n-k-1)} $$
+
+*RSS~R~* est le résidu du modèle **restreint**, sans les *q* variables testées ; *RSS~U~* celui du modèle complet.
+
+### Quand la régression ment
+
+Les moindres carrés sont le meilleur choix **sous conditions**. Voici les maladies classiques, et leurs remèdes :
+
+| Maladie | Symptôme | Conséquence | Remède |
+|---------|----------|-------------|--------|
+| **variable omise** (*omitted variable*) | une cause importante manque, et elle est **corrélée** à X | coefficients **biaisés** | l'ajouter |
+| **hétéroscédasticité** (*heteroskedasticity*) | la dispersion des résidus varie | coefficients sans biais, mais **erreurs types fausses** | erreurs types robustes (White) |
+| **multicolinéarité** (*multicollinearity*) | les variables explicatives se ressemblent trop | erreurs types énormes : bon R², mais rien n'est significatif | retirer une variable |
+| **autocorrélation** des résidus | l'erreur d'hier annonce celle d'aujourd'hui | erreurs types fausses | erreurs types adaptées, meilleur modèle |
+| **valeurs aberrantes** (*outliers*) | un point tire la droite à lui seul | coefficients instables | examiner le point (distance de **Cook**) |
+
+- L'hétéroscédasticité se teste en régressant les **carrés** des résidus sur les variables, leurs carrés et leurs produits : c'est le **test de White**, dont la statistique n × R² suit un khi-deux.
+- La multicolinéarité se mesure par le **VIF** (*variance inflation factor*) : 1 ÷ (1 − R~j~²), où R~j~² vient de la régression de X~j~ sur les **autres** variables. Au-dessus de 10, on s'inquiète. Cela correspond à R~j~² = 0,9.
+
+::: remember
+**Biais** : variable omise. **Erreurs types fausses** : hétéroscédasticité et autocorrélation. **Erreurs types énormes** : multicolinéarité.
+:::
+
+Et entre un modèle trop simple, **biaisé**, et un modèle trop riche, qui apprend le bruit ? C'est le **compromis biais-variance** (*bias-variance tradeoff*). On le règle par validation sur des données **non utilisées** pour l'estimation. Nous y reviendrons au chapitre 18.
+
+### À l'examen
+
+::: exam-question
+**Question 1.** Un modèle à quatre variables explicatives, estimé sur 45 observations, a un R² de 0,55. Quel est son R² ajusté ?
+
+**A.** 0,517\
+**B.** 0,500\
+**C.** 0,591\
+**D.** 0,505
+:::
+
+::: exam-question
+**Question 2.** Dans une régression multiple, le test F est très significatif et le R² vaut 0,88, mais aucun coefficient n'est significatif pris seul. Quelle est l'explication la plus probable ?
+
+**A.** Les variables explicatives sont fortement corrélées entre elles.\
+**B.** La relation entre Y et les variables explicatives est nulle.\
+**C.** La variance des résidus change avec le niveau de l'une des variables.\
+**D.** Une variable importante et corrélée aux autres a été oubliée.
+:::
+
+::: exam-answer
+**Question 1, réponse D** *(Q8)*. 1 − (44/40) × 0,45.
+
+**A** : Le dénominateur est n − k − 1 = 40, et non n − k.\
+**B** : La correction porte sur la part inexpliquée, 1 − R².\
+**C** : Le rapport est inversé : l'ajustement doit faire baisser le R².
+:::
+
+::: exam-answer
+**Question 2, réponse A** *(Q9)*. La multicolinéarité gonfle les erreurs types : l'ensemble explique, mais on ne sait plus qui explique quoi.
+
+**B** : Le test F, très significatif, dit le contraire.\
+**C** : L'hétéroscédasticité fausse les erreurs types sans produire ce contraste typique.\
+**D** : L'omission biaise les coefficients, elle n'explique pas ce contraste.
+:::
+
+::: summary
+- **OLS** : β = Cov ÷ Var(X) ; α = Ȳ − βX̄. La droite passe par le point moyen.
+- **R²** = part expliquée = ρ² avec une seule variable. **R² ajusté** pour comparer des modèles.
+- Test t avec n − 2 degrés (ou n − k − 1) ; attention à l'hypothèse testée. Test **F** pour plusieurs pentes.
+- Omission : biais. Hétéroscédasticité : erreurs types fausses, **White**. Multicolinéarité : **VIF** > 10.
+:::

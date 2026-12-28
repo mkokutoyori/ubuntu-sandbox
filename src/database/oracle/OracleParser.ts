@@ -2458,7 +2458,12 @@ export class OracleParser extends XmlCallParser {
     let buildMode: 'IMMEDIATE' | 'DEFERRED' | undefined;
     let refreshMethod: 'COMPLETE' | 'FORCE' | 'FAST' | undefined;
     let refreshMode: 'DEMAND' | 'COMMIT' | undefined;
+    let keyedByRowid = false;
     while (!this.check(TokenType.EOF) && !this.checkKeyword('AS')) {
+      if (this.matchKeyword('WITH')) {
+        if (this.matchWord('ROWID')) keyedByRowid = true;
+        continue;
+      }
       if (this.matchKeyword('BUILD')) {
         if (this.matchKeyword('IMMEDIATE')) buildMode = 'IMMEDIATE';
         else if (this.matchKeyword('DEFERRED')) buildMode = 'DEFERRED';
@@ -2484,12 +2489,13 @@ export class OracleParser extends XmlCallParser {
       .join(' ');
     return {
       type: 'CreateMaterializedViewStatement', position: pos, schema, name,
-      query, queryText, buildMode, refreshMethod, refreshMode,
+      query, queryText, buildMode, refreshMethod, refreshMode, keyedByRowid,
     };
   }
 
-  private parseAlterMaterializedView(pos: SourcePosition): import('../engine/parser/ASTNode').AlterMaterializedViewStatement {
+  private parseAlterMaterializedView(pos: SourcePosition): import('../engine/parser/ASTNode').AlterMaterializedViewStatement | import('../engine/parser/ASTNode').AlterMviewLogStatement {
     this.expectKeyword('VIEW');
+    if (this.matchKeyword('LOG')) return this.parseAlterMviewLog(pos);
     const schema = this.parseSchemaPrefix();
     const name = this.expectIdentifier();
     const base = { type: 'AlterMaterializedViewStatement' as const, position: pos, schema, name };
@@ -2520,22 +2526,92 @@ export class OracleParser extends XmlCallParser {
     this.expectKeyword('ON');
     const schema = this.parseSchemaPrefix();
     const table = this.expectIdentifier();
-    let withRowid = false, withPrimaryKey = false, withSequence = false, includeNewValues = false;
-    const filterColumns: string[] = [];
-    while (!this.check(TokenType.SEMICOLON) && !this.check(TokenType.EOF)) {
-      if (this.matchKeyword('WITH')) continue;
-      if (this.matchKeyword('ROWID')) { withRowid = true; continue; }
-      if (this.matchKeyword('PRIMARY')) { this.matchKeyword('KEY'); withPrimaryKey = true; continue; }
-      if (this.matchKeyword('SEQUENCE')) { withSequence = true; continue; }
-      if (this.match(TokenType.LPAREN)) {
-        do { filterColumns.push(this.expectIdentifier().toUpperCase()); } while (this.match(TokenType.COMMA));
-        this.expect(TokenType.RPAREN);
-        continue;
-      }
-      if (this.matchKeyword('INCLUDING')) { this.matchKeyword('NEW'); this.matchKeyword('VALUES'); includeNewValues = true; continue; }
-      this.advance();
+    const physical: import('../engine/parser/ASTNode').PhysicalAttributes = {};
+    let tablespace: string | undefined;
+    for (;;) {
+      if (this.matchKeyword('TABLESPACE')) tablespace = this.expectIdentifier().toUpperCase();
+      else if (!this.parsePhysicalAttribute(physical)) break;
     }
-    return { type: 'CreateMviewLogStatement', position: pos, schema, table, withRowid, withPrimaryKey, withSequence, filterColumns, includeNewValues };
+    const clausesFrom = this.pos;
+    const recording = this.matchKeyword('WITH') ? this.parseMviewLogRecording() : this.emptyMviewLogRecording();
+    const includeNewValues = this.parseMviewLogNewValues() ?? false;
+    const purge = this.matchWord('PURGE') ? this.parseMviewLogPurge() : undefined;
+    if (!this.atStatementEnd()) this.refuseHere(this.pos === clausesFrom ? ORACLE_ERRORS.ORA_12044 : ORACLE_ERRORS.ORA_00933);
+    return { type: 'CreateMviewLogStatement', position: pos, schema, table, recording, physical, tablespace, includeNewValues, purge };
+  }
+
+  private parseAlterMviewLog(pos: SourcePosition): import('../engine/parser/ASTNode').AlterMviewLogStatement {
+    const force = this.matchWord('FORCE');
+    this.expectKeyword('ON');
+    const schema = this.parseSchemaPrefix();
+    const table = this.expectIdentifier();
+    const physical: import('../engine/parser/ASTNode').PhysicalAttributes = {};
+    while (this.parsePhysicalAttribute(physical)) continue;
+    const added = this.matchKeyword('ADD') ? this.parseMviewLogRecording(ORACLE_ERRORS.ORA_00905, false) : undefined;
+    const includeNewValues = this.parseMviewLogNewValues();
+    const purge = this.matchWord('PURGE') ? this.parseMviewLogPurge() : undefined;
+    if (!this.atStatementEnd()) this.refuseHere(added === undefined && purge === undefined ? ORACLE_ERRORS.ORA_12045 : ORACLE_ERRORS.ORA_00933);
+    return { type: 'AlterMviewLogStatement', position: pos, schema, table, force, added, physical, includeNewValues, purge };
+  }
+
+  private emptyMviewLogRecording(): import('../engine/parser/ASTNode').MviewLogRecording {
+    return { rowid: false, primaryKey: false, sequence: false, objectId: false, commitScn: false, filterColumns: [] };
+  }
+
+  private parseMviewLogRecording(refusal: string = ORACLE_ERRORS.ORA_00922, keysImplied = true): import('../engine/parser/ASTNode').MviewLogRecording {
+    const recording = this.emptyMviewLogRecording();
+    do {
+      if (!recording.rowid && this.matchWord('ROWID')) recording.rowid = true;
+      else if (!recording.primaryKey && this.matchKeyword('PRIMARY')) { this.requireMviewLogWord('KEY'); recording.primaryKey = true; }
+      else if (!recording.sequence && this.matchWord('SEQUENCE')) recording.sequence = true;
+      else if (!recording.objectId && this.matchWord('OBJECT')) { this.requireMviewLogWord('ID'); recording.objectId = true; }
+      else if (!recording.commitScn && this.matchKeyword('COMMIT')) { this.requireMviewLogWord('SCN'); recording.commitScn = true; }
+      else if (this.check(TokenType.LPAREN)) recording.primaryKey = keysImplied || recording.primaryKey;
+      else this.refuseHere(refusal);
+      this.parseMviewLogFilterColumns(recording);
+    } while (this.match(TokenType.COMMA));
+    return recording;
+  }
+
+  private parseMviewLogFilterColumns(recording: import('../engine/parser/ASTNode').MviewLogRecording): void {
+    if (!this.match(TokenType.LPAREN)) return;
+    if (this.check(TokenType.RPAREN)) this.refuseHere(ORACLE_ERRORS.ORA_00936);
+    do {
+      const offset = this.current().position.offset;
+      const name = this.expectIdentifier().toUpperCase();
+      if (recording.filterColumns.some(column => column.name === name)) throw oracleFailureAt(offset, ORACLE_ERRORS.ORA_00957);
+      recording.filterColumns.push({ name, offset });
+    } while (this.match(TokenType.COMMA));
+    this.expect(TokenType.RPAREN);
+  }
+
+  private requireMviewLogWord(word: string): void {
+    if (!this.matchWord(word)) this.refuseHere(ORACLE_ERRORS.ORA_02000, word);
+  }
+
+  private parseMviewLogNewValues(): boolean | undefined {
+    const including = this.matchKeyword('INCLUDING');
+    if (!including && !this.matchWord('EXCLUDING')) return undefined;
+    this.requireMviewLogWord('NEW');
+    this.requireMviewLogWord('VALUES');
+    return including;
+  }
+
+  private parseMviewLogPurge(): import('../engine/parser/ASTNode').MviewLogPurge {
+    if (this.matchKeyword('IMMEDIATE')) {
+      if (this.matchWord('ASYNCHRONOUS')) return { mode: 'ASYNCHRONOUS' };
+      this.matchWord('SYNCHRONOUS');
+      return { mode: 'SYNCHRONOUS' };
+    }
+    const purge: import('../engine/parser/ASTNode').MviewLogPurge = { mode: 'DEFERRED' };
+    if (this.matchKeyword('START')) { this.expectKeyword('WITH'); purge.start = this.parseExpression(); }
+    if (this.matchKeyword('NEXT')) {
+      const from = this.pos;
+      purge.next = this.parseExpression();
+      purge.nextText = this.writtenText(from, this.pos);
+    }
+    if (purge.start === undefined && purge.next === undefined) this.refuseHere(ORACLE_ERRORS.ORA_00922);
+    return purge;
   }
 
   // ── Unified audit policies ─────────────────────────────────────

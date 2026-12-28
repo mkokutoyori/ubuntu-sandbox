@@ -1,0 +1,6 @@
+# C5 (Norme 13.2)
+En planifiant une mission, l'auditeur identifie un risque inhérent élevé pour lequel la direction n'a prévu aucun contrôle. Quelle est la suite logique ?
++ Noter l'absence de contrôle comme un constat potentiel et en mesurer les conséquences. | Il n'y a pas de contrôle à tester : l'écart de conception existe déjà, et il reste à en évaluer l'effet.
+- Tester un large échantillon d'opérations pour vérifier l'efficacité du contrôle. | On ne teste pas l'efficacité d'un contrôle qui n'existe pas.
+- Écarter ce risque du programme de travail, puisqu'il n'y a rien à tester. | C'est au contraire le plus préoccupant de tous.
+- Concevoir le contrôle manquant et l'installer avant la fin des travaux sur place. | C'est une responsabilité de la direction.

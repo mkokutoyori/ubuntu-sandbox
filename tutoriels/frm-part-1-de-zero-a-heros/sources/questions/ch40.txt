@@ -1,0 +1,13 @@
+# V16
+Un trader a vendu 200 contrats de *puts* (100 options chacun), de delta −0,35. Comment rendre sa position insensible aux petits mouvements de l'action ?
++ Vendre {{= 7000 ; 0}} actions. | Son delta est de −20 000 × −0,35 = +7 000 : il faut −7 000 actions.
+- Acheter {{= 7000 ; 0}} actions. | Un vendeur de *puts* gagne déjà quand l'action monte : cela doublerait son exposition.
+- Vendre {{= 13000 ; 0}} actions. | Ce calcul utilise le delta d'un *call* de mêmes caractéristiques.
+- Acheter {{= 70 ; 0}} actions. | Ce calcul oublie que chaque contrat porte sur 100 options.
+
+# V16
+Un portefeuille d'options est delta neutre et a un gamma fortement négatif. Quel scénario lui est le plus défavorable ?
++ Un grand mouvement de l'action, à la hausse ou à la baisse. | La perte vaut environ ½ Γ (ΔS)², négative dans les deux sens.
+- Une longue période où l'action ne bouge presque pas. | Le thêta, positif dans ce cas, lui rapporte de l'argent.
+- Une forte hausse de l'action, mais pas une forte baisse. | Le carré de la variation rend les deux sens équivalents.
+- Une baisse de la volatilité implicite du marché. | Les options vendues valent alors moins, ce qui l'arrange.

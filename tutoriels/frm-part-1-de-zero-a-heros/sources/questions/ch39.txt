@@ -1,0 +1,13 @@
+# V15
+Une option européenne sur une action sans dividende a N(d~1~) = 0,62 et N(d~2~) = 0,54. S = 45, K = 44, le taux est de 4 % et l'échéance d'un an. Quel est le prix du *call* ?
++ {{= 45*0.62-44*exp(-0.04)*0.54 ; 2}} | 45 × 0,62 − 44 e^−0,04^ × 0,54.
+- {{= 45*0.62-44*0.54 ; 2}} | Ce calcul oublie d'actualiser le prix d'exercice.
+- {{= 45*0.54-44*exp(-0.04)*0.62 ; 2}} | N(d~1~) et N(d~2~) sont inversés ; un prix négatif doit alerter.
+- {{= 44*exp(-0.04)*0.46-45*0.38 ; 2}} | C'est le prix du *put*.
+
+# V15
+Deux investisseurs sont d'accord sur tout, sauf sur le rendement attendu d'une action : 5 % pour l'un, 15 % pour l'autre. Que disent-ils du prix Black-Scholes-Merton d'un *call* ?
++ Ils trouvent le même prix. | Le rendement attendu n'entre pas dans la formule : il est déjà contenu dans le cours.
+- L'optimiste trouve un prix plus élevé. | Cela violerait l'arbitrage qui fonde le modèle.
+- L'optimiste trouve un prix plus faible. | Le rendement attendu n'a aucun effet, dans un sens ou dans l'autre.
+- Aucun prix ne peut être calculé sans accord. | Toutes les données nécessaires sont connues des deux.

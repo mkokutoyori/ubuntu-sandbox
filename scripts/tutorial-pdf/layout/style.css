@@ -360,3 +360,25 @@ hr { border: none; border-top: 0.6pt solid #c9ced4; margin: 5mm 0; }
 
 ul.task-list { list-style: none; padding-left: 0.4em; }
 ul.task-list input { margin-right: 0.5em; }
+
+.exam-question {
+  break-inside: avoid;
+  margin: 3mm 0 4.5mm 0;
+  padding: 2.5mm 3.5mm;
+  border: 0.8pt solid #c4ccd6;
+  border-left: 2.5pt solid var(--blue-light);
+  border-radius: 3px;
+  background: #fbfcfe;
+}
+
+.exam-question p { text-align: left; margin-bottom: 1.6mm; }
+.exam-question p:last-child { margin-bottom: 0; }
+
+.exam-answer { break-inside: avoid; margin: 0 0 4mm 0; padding-left: 3.5mm; border-left: 2.5pt solid #9cc48a; }
+.exam-answer p { text-align: left; margin-bottom: 1mm; }
+.exam-answer p:last-child { font-size: 9.2pt; color: #4a525b; margin-bottom: 0; }
+
+math { font-family: "Liberation Serif", serif; font-size: 1.02em; }
+math mi { text-transform: none; font-style: italic; }
+math mi[mathvariant="normal"], math mo, math mn, math mtext { font-style: normal; }
+math[display="block"] { margin: 3mm 0; font-size: 1.12em; break-inside: avoid; }

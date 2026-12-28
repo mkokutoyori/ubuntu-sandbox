@@ -1,0 +1,142 @@
+# F1
+Une entreprise lance un produit totalement nouveau. Personne ne peut estimer sérieusement la probabilité qu'il se vende. Selon la distinction de Knight, de quoi s'agit-il ?
++ D'incertitude. | Les probabilités elles-mêmes sont inconnues.
+- De risque. | On parle de risque quand les probabilités peuvent être estimées.
+- De perte attendue. | Elle suppose une probabilité connue.
+- De risque spécifique. | Ce terme désigne le risque propre à une entreprise, que l'on peut diversifier.
+
+# F1
+Un fonds doit vendre un gros paquet d'actions d'une petite société. Chaque vente fait baisser le cours. Quel risque subit-il ?
++ Le risque de liquidité de marché. | Il ne peut pas vendre rapidement sans dégrader le prix.
+- Le risque de liquidité de financement. | Il concerne la capacité à payer ce que l'on doit.
+- Le risque de crédit de la société. | La société ne fait pas défaut dans l'énoncé.
+- Le risque opérationnel de la vente. | Aucune erreur ni panne n'est décrite.
+
+# F1
+{{let p = [[40,0.01,0.45],[25,0.03,0.6]]}}
+Une banque a deux prêts : 40 millions (probabilité de défaut 1 %, perte en cas de défaut 45 %) et 25 millions (3 %, 60 %). Quelle est la perte attendue du portefeuille ?
++ {{= (40*0.01*0.45+25*0.03*0.6)*1000 ; 0}} milliers d'euros | Les pertes attendues s'additionnent, quelle que soit la corrélation : 180 + 450.
+- {{= (40*0.01+25*0.03)*1000 ; 0}} milliers d'euros | Ce calcul oublie la perte en cas de défaut.
+- {{= (65*0.02*0.525)*1000 ; 1}} milliers d'euros | Ce calcul fait la moyenne des probabilités et des pertes sans tenir compte des montants.
+- {{= 25*0.03*0.6*1000 ; 0}} milliers d'euros | Ce calcul oublie le premier prêt.
+
+# F2
+Une division rapporte 9 millions après impôt et après pertes attendues. Elle mobilise 75 millions de capital économique. Les actionnaires exigent 14 %. Que faut-il en conclure ?
++ Son RAROC est de {{= 9/75*100 ; 0}} % : elle détruit de la valeur. | 9 ÷ 75, un résultat inférieur au taux critique de 14 %.
+- Son RAROC est de {{= 9/75*100 ; 0}} % : elle crée de la valeur, car elle est bénéficiaire. | Un bénéfice ne suffit pas : il doit dépasser le coût du capital.
+- Son RAROC est de {{= 75/9 ; 1}} % : elle détruit de la valeur. | Le rapport est inversé.
+- Son RAROC est de 14 % : elle ne crée ni ne détruit de valeur. | 14 % est le taux exigé, pas le résultat.
+
+# F2
+Dans un monde sans impôts, sans frais de transaction et sans coût de faillite, quel est l'effet d'une couverture sur la valeur d'une entreprise ?
++ Aucun effet. | L'actionnaire pourrait se couvrir lui-même : c'est l'esprit du théorème de Modigliani et Miller.
+- Une hausse, car les bénéfices deviennent plus stables. | La stabilité n'a de valeur que si l'instabilité coûte quelque chose.
+- Une baisse, car la couverture supprime les gains possibles. | Elle supprime aussi les pertes, à un prix juste.
+- Une hausse, égale au montant couvert. | Rien ne justifie un tel gain.
+
+# F3
+Quelle disposition réduit le mieux l'incitation d'un trader à prendre des risques excessifs ?
++ Une prime étalée sur plusieurs années, avec une clause de reprise. | Le trader supporte aussi les conséquences tardives de ses décisions.
+- Une prime plus élevée, versée intégralement en fin d'année. | Elle renforce l'incitation à court terme.
+- Une prime calculée sur le volume des opérations réalisées. | Le volume n'est pas un indicateur de bonne gestion.
+- Une prime identique pour tous les traders de la salle. | Elle n'a pas de lien avec le risque pris.
+
+# F3
+Une banque peut supporter au maximum 900 millions de pertes sans être en danger. Son Conseil décide de ne pas en risquer plus de 400. Comment nommer ces deux montants ?
++ Capacité : 900 ; appétence : 400. | La capacité est la limite supportable ; l'appétence, le niveau choisi.
+- Appétence : 900 ; capacité : 400. | Les deux notions sont inversées.
+- Appétence : 900 ; perte attendue : 400. | La perte attendue est une moyenne, pas une décision.
+- Capacité : 900 ; perte inattendue : 400. | La perte inattendue se mesure ; elle ne se décide pas.
+
+# F3
+Quel est l'avantage principal d'une démarche de gestion des risques à l'échelle de l'entreprise (ERM) ?
++ Repérer les concentrations et les compensations entre services. | Vue par silos, l'exposition totale à un même client ou à un même facteur reste invisible.
+- Supprimer les risques qui dépassent la perte attendue. | Aucun dispositif ne les supprime.
+- Remplacer les limites propres à chaque métier par une seule. | L'ERM relie les limites, il ne les fait pas disparaître.
+- Confier tous les risques au directeur financier. | Le responsable du dispositif est en général le directeur des risques.
+
+# F4
+Une banque achète un CDS de 30 millions sur une entreprise. Celle-ci fait défaut et ses obligations se négocient à 25 % du nominal. Le vendeur de protection paie. Quel montant reçoit la banque ?
++ {{= 30*0.75 ; 1}} millions | 30 × (1 − 25 %).
+- {{= 30*0.25 ; 1}} millions | C'est la valeur de recouvrement.
+- {{= 30 ; 1}} millions | Le nominal entier ne serait dû que si l'obligation ne valait plus rien.
+- {{= 30*0.75*0.25 ; 1}} millions | Ce calcul multiplie la perte et le recouvrement.
+
+# F4
+Un investisseur achète un titre lié au crédit (*credit-linked note*). Quelle différence avec un vendeur de CDS ?
++ Il a versé le capital d'avance. | L'acheteur de protection ne craint donc pas que l'investisseur ne paie pas.
+- Il ne supporte pas le risque de l'entité de référence. | Il le supporte : son remboursement en dépend.
+- Il paie la prime au lieu de la recevoir. | Il reçoit un intérêt plus élevé, qui rémunère le risque.
+- Il est protégé par une chambre de compensation. | Ce n'est pas une propriété de ce titre.
+
+# F4
+Dans une titrisation, la corrélation entre les défauts des emprunteurs augmente, sans que leur probabilité moyenne change. Quelle tranche en profite ?
++ La tranche equity. | Les cas où presque personne ne fait défaut deviennent plus fréquents, et elle avait déjà peu à espérer du reste.
+- La tranche senior. | Elle souffre : les pertes massives deviennent plus probables.
+- Les deux de la même façon. | Leurs positions face à la corrélation sont opposées.
+- Aucune, car la moyenne n'a pas changé. | La répartition des pertes entre les tranches, elle, a changé.
+
+# F5
+{{let s = sqrt(0.25*0.0225+0.25*0.0625+2*0.25*0.2*0.15*0.25)}}
+Un portefeuille est composé à parts égales de deux actifs, de volatilités 15 % et 25 %, avec une corrélation de 0,2. Quelle est sa volatilité ?
++ {{= s*100 ; 1}} % | √(0,25 × 0,0225 + 0,25 × 0,0625 + 2 × 0,25 × 0,2 × 0,15 × 0,25).
+- {{= 20 ; 1}} % | C'est la moyenne des volatilités, exacte seulement si la corrélation vaut 1.
+- {{= sqrt(0.25*0.0225+0.25*0.0625)*100 ; 1}} % | Ce calcul oublie la covariance.
+- {{= s*s*100 ; 1}} % | C'est la variance : il manque la racine carrée.
+
+# F5
+{{let b = 0.5*24/16}}
+Une action a une volatilité de 24 % et une corrélation de 0,5 avec un marché de volatilité 16 %. Quel est son bêta ?
++ {{= b ; 2}} | 0,5 × 24 ÷ 16.
+- {{= 0.5*16/24 ; 2}} | Le rapport des volatilités est inversé.
+- {{= 24/16 ; 2}} | Ce calcul oublie la corrélation.
+- {{= 0.5 ; 2}} | C'est la corrélation elle-même.
+
+# F5
+Le taux sans risque est de 3 %, la prime de risque du marché de 5 %. Une action de bêta 1,4 devrait rapporter, selon les analystes, 9 %. Comment la situer ?
++ Sous la droite de marché des titres : elle est surévaluée. | Le MEDAF exige 3 + 1,4 × 5 = {{= 3+1.4*5 ; 0}} %, plus que les 9 % attendus.
+- Sur la droite de marché des titres : elle est bien évaluée. | Il faudrait un rendement attendu de {{= 3+1.4*5 ; 0}} %.
+- Au-dessus de la droite de marché des titres : elle est sous-évaluée. | Son rendement attendu est inférieur au rendement exigé.
+- Au-dessus de la droite de marché des capitaux : elle est efficiente. | Cette droite utilise la volatilité totale, que l'énoncé ne donne pas.
+
+# F5
+Un investisseur possède déjà un portefeuille mondial très diversifié. Il cherche un petit fonds à y ajouter. Quelle mesure lui convient le mieux pour comparer les candidats ?
++ Le ratio de Treynor. | Dans un ensemble diversifié, seul le risque systématique, mesuré par le bêta, compte.
+- Le ratio de Sharpe. | Il utilise le risque total, pertinent si le fonds représentait toute sa fortune.
+- Le rendement brut. | Il ignore complètement le risque.
+- L'écart type. | Il mesure un risque, sans le comparer au rendement.
+
+# F5
+Un fonds a battu son indice de 2,4 % par an en moyenne. L'écart type de cette différence est de 4 %. Quel est son ratio d'information ?
++ {{= 2.4/4 ; 2}} | Surperformance moyenne divisée par l'erreur de suivi.
+- {{= 4/2.4 ; 2}} | Le rapport est inversé.
+- {{= 2.4*4/10 ; 2}} | Les deux termes ne se multiplient pas.
+- {{= 2.4/16 ; 2}} | Ce calcul divise par la variance.
+
+# F6
+Taux sans risque 2 %, prime de marché 6 %, prime SMB 2,5 %, prime HML 3 %. Un fonds a des bêtas de 0,9, 0,6 et 0,5. Quel rendement attend-on ?
++ {{= 2+0.9*6+0.6*2.5+0.5*3 ; 1}} % | 2 + 0,9 × 6 + 0,6 × 2,5 + 0,5 × 3.
+- {{= 0.9*6+0.6*2.5+0.5*3 ; 1}} % | Il manque le taux sans risque.
+- {{= 2+0.9*6 ; 1}} % | C'est le résultat du MEDAF, avec un seul facteur.
+- {{= 2+6+2.5+3 ; 1}} % | Ce calcul oublie les sensibilités.
+
+# F9
+Une entreprise promet du carburant à prix fixe pour dix ans et se couvre avec des contrats à terme d'un mois. Le prix baisse fortement. Quel est son problème immédiat ?
++ Payer les appels de marge avant d'encaisser les gains des clients. | C'est l'histoire de Metallgesellschaft : la couverture perd tout de suite, les contrats gagnent plus tard.
+- Livrer du carburant qu'elle ne possède pas. | Le prix baisse : elle peut en acheter facilement.
+- Subir une perte définitive sur les contrats des clients. | Ils deviennent au contraire plus rentables pour elle.
+- Voir ses clients demander une hausse du prix. | Ils voudraient plutôt une baisse.
+
+# F10
+En 2007 et 2008, quel mécanisme a transformé des pertes immobilières en crise de liquidité ?
++ Le refus des investisseurs de renouveler les financements à court terme. | Les marchés de l'ABCP et du repo se sont fermés à des institutions qui en dépendaient chaque jour.
+- La hausse brutale des taux directeurs décidée par la Réserve fédérale en 2008. | Elle les a au contraire fortement baissés.
+- L'interdiction des CDS par les régulateurs américains à l'été 2007. | Aucune interdiction de ce genre n'a eu lieu.
+- La disparition des dépôts assurés dans toutes les banques commerciales. | Les dépôts assurés sont restés plutôt stables ; la panique venait des marchés.
+
+# F11
+Un titulaire du FRM reçoit d'un client une montre de grande valeur, juste avant d'évaluer le risque de ce client. Il le déclare à son employeur et garde la montre. Que dit l'esprit du code de conduite ?
++ Il ne devait pas accepter un cadeau susceptible de fausser son jugement. | La déclaration ne rend pas acceptable un avantage qui compromet son indépendance.
+- Il a bien agi, car la transparence suffit dans tous les cas. | Déclarer est nécessaire, mais pas toujours suffisant.
+- Il a bien agi, si la montre vaut moins que son salaire mensuel. | Aucun seuil de ce genre n'existe.
+- Il devait garder la montre et refuser d'évaluer tout autre client. | Le problème reste entier pour celui qui l'a offerte.

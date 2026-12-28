@@ -1,0 +1,6 @@
+# F11
+Hugo demande à une analyste, certifiée FRM, de retirer d'un rapport destiné au Conseil la phrase qui rappelle que le modèle a été construit sur des années sans crise. « Cela va les inquiéter pour rien », dit-il. Que doit-elle faire, selon le code de conduite ?
++ Conserver l'information, car les limites d'un modèle doivent être communiquées. | Omettre une hypothèse essentielle fausserait le jugement des lecteurs ; l'ordre d'un supérieur n'est pas une excuse.
+- Retirer la phrase, puisque son supérieur est responsable du rapport. | Le code engage chaque titulaire personnellement.
+- Retirer la phrase du rapport, mais la conserver dans ses propres notes. | Le Conseil resterait mal informé.
+- Conserver la phrase et transmettre elle-même le rapport à la presse. | Ce serait violer la confidentialité.

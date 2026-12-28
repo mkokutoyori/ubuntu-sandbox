@@ -1,0 +1,13 @@
+# M16
+Les taux zéro continus à 2 et 5 ans sont de 3,0 % et 3,9 %. Quel est le taux à terme entre la deuxième et la cinquième année ?
++ {{= (3.9*5-3*2)/3 ; 2}} % | (3,9 × 5 − 3,0 × 2) ÷ 3.
+- {{= 3.9+0.9 ; 2}} % | Ce calcul ajoute l'écart des taux sans tenir compte des durées.
+- {{= (3.9+3)/2 ; 2}} % | Une moyenne ne respecte pas l'arbitrage, et le taux à terme doit dépasser 3,9 %.
+- {{= (3.9*5-3*2)/5 ; 2}} % | On divise par la durée de la période, 3 ans.
+
+# M17
+Une entreprise en bonne santé annonce son rachat, financé par une dette énorme. Ses anciennes obligations perdent 12 % en un jour, sans défaut. Quel risque s'est matérialisé ?
++ Le risque d'événement, par la hausse de l'écart de crédit. | La structure financière change soudain, et le marché exige un rendement plus élevé.
+- Le risque de défaut, puisque le prix a fortement baissé. | Aucun paiement n'a été manqué.
+- Le risque de taux, car le taux sans risque a augmenté. | L'énoncé n'en parle pas ; la cause est propre à l'entreprise.
+- Le risque de remboursement anticipé, car la dette est rachetée. | Un remboursement au nominal ne provoquerait pas une telle chute.

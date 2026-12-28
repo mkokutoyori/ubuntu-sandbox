@@ -743,7 +743,7 @@ connected to target database: ORCL (DBID=2256424894)
 RMAN> BACKUP DATABASE PLUS ARCHIVELOG;
 Starting backup at 18-JAN-27
 [... 9 lignes omises ...]
-piece handle=/u01/app/oracle/fast_recovery_area/ORCL/backupset/2027_01_18/o1_mf_annnn_TAG20270118T191311_t8mmxzer_.bkp tag=TAG20270118T191311 comment=NONE
+piece handle=/u01/app/oracle/fast_recovery_area/ORCL/backupset/2027_01_18/o1_mf_annnn_TAG20270118T191311_5jg1cypp_.bkp tag=TAG20270118T191311 comment=NONE
 [... 1 ligne omise ...]
 Finished backup at 18-JAN-27
 
@@ -751,18 +751,18 @@ Starting backup at 18-JAN-27
 [... 7 lignes omises ...]
 input datafile file number=00005 name=/u01/app/oracle/oradata/ORCL/rcat01.dbf
 [... 2 lignes omises ...]
-piece handle=/u01/app/oracle/fast_recovery_area/ORCL/backupset/2027_01_18/o1_mf_nnndf_TAG20270118T191312_gcszzjv3_.bkp tag=TAG20270118T191312 comment=NONE
+piece handle=/u01/app/oracle/fast_recovery_area/ORCL/backupset/2027_01_18/o1_mf_nnndf_TAG20270118T191312_5gvmz2e0_.bkp tag=TAG20270118T191312 comment=NONE
 [... 1 ligne omise ...]
 Finished backup at 18-JAN-27
 
 Starting backup at 18-JAN-27
 [... 7 lignes omises ...]
-piece handle=/u01/app/oracle/fast_recovery_area/ORCL/backupset/2027_01_18/o1_mf_annnn_TAG20270118T191339_4utl3xye_.bkp tag=TAG20270118T191339 comment=NONE
+piece handle=/u01/app/oracle/fast_recovery_area/ORCL/backupset/2027_01_18/o1_mf_annnn_TAG20270118T191339_t4zup4xe_.bkp tag=TAG20270118T191339 comment=NONE
 [... 1 ligne omise ...]
 Finished backup at 18-JAN-27
 
 Starting Control File and SPFILE Autobackup at 18-JAN-27
-piece handle=/u01/app/oracle/fast_recovery_area/ORCL/autobackup/2027_01_18/o1_mf_s_1255029220_tcob9mtw_.bkp comment=NONE
+piece handle=/u01/app/oracle/fast_recovery_area/ORCL/autobackup/2027_01_18/o1_mf_s_1255029220_0tl0vyak_.bkp comment=NONE
 Finished Control File and SPFILE Autobackup at 18-JAN-27
 ```
 

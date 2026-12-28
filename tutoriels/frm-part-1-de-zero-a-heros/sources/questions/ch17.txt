@@ -1,0 +1,13 @@
+# Q13
+Une simulation de 2 500 tirages donne un prix moyen avec une erreur type de 0,40. Combien de tirages faut-il environ pour la ramener à 0,10 ?
++ {{= 2500*16 ; 0}} | L'erreur varie comme l'inverse de la racine : diviser par 4 demande 16 fois plus de tirages.
+- {{= 2500*4 ; 0}} | L'erreur n'est pas inversement proportionnelle au nombre de tirages.
+- {{= 2500*2 ; 0}} | Doubler les tirages ne divise l'erreur que par 1,41.
+- {{= 2500*256 ; 0}} | Le facteur 4 est élevé au carré, pas à la puissance quatre.
+
+# Q12
+Un échantillon de 240 rendements a une asymétrie de −0,3 et une kurtosis de 3,6. Que dit le test de Jarque-Bera au seuil de 5 % ?
++ JB = {{= 40*(0.09+0.36/4) ; 1}} : on rejette la normalité. | 240/6 × (0,09 + 0,36/4), supérieur à 5,99.
+- JB = {{= 40*(0.09+3.6*3.6/4) ; 1}} : on rejette la normalité. | Ce calcul utilise la kurtosis au lieu de son excès par rapport à 3.
+- JB = {{= 40*0.09 ; 1}} : on ne rejette pas la normalité. | Ce calcul oublie le terme de kurtosis.
+- JB = {{= 40*(-0.3+0.6/4) ; 1}} : on ne rejette pas la normalité. | L'asymétrie et l'excès de kurtosis doivent être élevés au carré.

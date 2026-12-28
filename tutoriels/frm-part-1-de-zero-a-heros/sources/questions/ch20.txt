@@ -1,0 +1,13 @@
+# M2
+Un assureur dommages affiche 68 % de sinistres, 34 % de frais, 1 % de dividendes aux assurés et 4 % de revenus de placement, rapportés aux primes. Que valent son ratio combiné et son ratio opérationnel ?
++ {{= 102 ; 0}} % et {{= 99 ; 0}} % | 68 + 34 ; puis on ajoute les dividendes et on retire les revenus de placement.
+- {{= 102 ; 0}} % et {{= 107 ; 0}} % | Les revenus de placement améliorent le résultat : ils se retranchent.
+- {{= 98 ; 0}} % et {{= 99 ; 0}} % | Le ratio combiné ne tient pas compte des placements.
+- {{= 68 ; 0}} % et {{= 102 ; 0}} % | 68 % est le seul ratio de sinistres.
+
+# M3
+Un hedge fund prélève 2 % des actifs et 20 % des gains, avec une ligne des hautes eaux. Il perd 10 % la première année et gagne 8 % la deuxième, avant frais. Que touche-t-il la deuxième année ?
++ Les 2 % seulement. | La perte passée n'est pas effacée : la valeur reste sous son sommet.
+- Les 2 % et 20 % des gains de l'année. | La ligne des hautes eaux interdit cette prime tant que les pertes ne sont pas rattrapées.
+- Rien du tout. | Les frais de gestion ne dépendent pas du résultat.
+- 20 % des gains de l'année seulement. | C'est l'inverse : la prime est suspendue, pas les frais de gestion.

@@ -1,0 +1,6 @@
+# F3
+Un superviseur demande un matin à trois banques leur exposition totale à une compagnie d'assurance en difficulté. La première répond le soir même. La deuxième répond après dix jours. La troisième répond le soir même, mais a oublié deux filiales. Quel principe d'agrégation des données la **troisième** banque a-t-elle le moins bien respecté ?
++ L'exhaustivité (*completeness*). | Toutes les expositions importantes du groupe doivent être prises en compte ; deux filiales manquent.
+- La rapidité (*timeliness*). | Elle a répondu le soir même.
+- L'adaptabilité (*adaptability*). | Elle a su répondre à une demande imprévue, même si la réponse est partielle.
+- La clarté (*clarity*). | Rien n'indique que la réponse soit difficile à comprendre.

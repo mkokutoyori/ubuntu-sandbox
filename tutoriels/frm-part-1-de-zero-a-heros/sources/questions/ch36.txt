@@ -1,0 +1,13 @@
+# V9
+Les facteurs d'actualisation à 6 mois et 1 an sont de 0,9800 et 0,9590. Quel est le prix d'une obligation à un an, de coupon annuel 7 % payé en deux fois, pour un nominal de 100 ?
++ {{= 3.5*0.98+103.5*0.959 ; 2}} | 3,5 × 0,9800 + 103,5 × 0,9590.
+- {{= 107*0.959 ; 2}} | Ce calcul place les deux coupons à la fin de l'année.
+- {{= 7*0.98+107*0.959 ; 2}} | Le coupon semestriel est de 3,5, pas de 7.
+- {{= 3.5+103.5*0.959 ; 2}} | Le premier coupon doit aussi être actualisé.
+
+# V11
+Une obligation a un coupon de 5 % et un rendement à l'échéance de 3,8 %. Que devient son prix si le rendement ne change pas pendant un an ?
++ Il baisse vers 100. | Elle vaut plus de 100, et son prix se rapproche du nominal avec le temps.
+- Il monte vers 100. | Ce serait le cas d'une obligation cotée sous le pair.
+- Il reste le même. | Un prix constant suppose un coupon égal au rendement.
+- Il monte de 3,8 %. | Le rendement comprend les coupons ; ici, le prix baisse.

@@ -1,0 +1,13 @@
+# M7
+Un investisseur vend 3 contrats de 1 000 barils à 80 dollars. La marge initiale est de 5 000 dollars par contrat, la marge de maintien de 4 000. Le lendemain, le prix est de 81,50 dollars. Que doit-il verser ?
++ {{= 4500 ; 0}} dollars | Perte de 1,5 × 3 000 = 4 500 : le solde passe de 15 000 à 10 500, sous 12 000 ; il faut revenir à 15 000.
+- {{= 1500 ; 0}} dollars | On remonte à la marge initiale, pas à la marge de maintien.
+- {{= 0 ; 0}} dollar | Un vendeur perd quand le prix monte, et le solde est passé sous 12 000.
+- {{= 3000 ; 0}} dollars | C'est l'écart entre marge initiale et marge de maintien, sans rapport avec la perte.
+
+# M8
+Un gérant a un portefeuille de 45 millions d'euros de bêta 0,8 et veut porter ce bêta à 1,2. Un contrat futures sur indice vaut 150 000 euros. Que doit-il faire ?
++ Acheter {{= 0.4*300 ; 0}} contrats | (1,2 − 0,8) × 45 000 000 ÷ 150 000.
+- Vendre {{= 0.4*300 ; 0}} contrats | Il veut augmenter son exposition au marché, donc acheter.
+- Acheter {{= 1.2*300 ; 0}} contrats | Ce calcul oublie le bêta déjà présent.
+- Vendre {{= 0.8*300 ; 0}} contrats | Cette opération ramènerait le bêta à zéro.

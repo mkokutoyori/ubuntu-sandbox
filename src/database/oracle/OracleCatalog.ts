@@ -133,6 +133,10 @@ export interface MaterializedViewMeta {
   lastRefreshType: 'COMPLETE' | 'FAST';
   staleness: 'FRESH' | 'NEEDS_COMPILE' | 'UNUSABLE';
   rewriteEnabled: boolean;
+  keyedByRowid: boolean;
+  refreshedAt: number;
+  snapshotId: number;
+  needsCompile: boolean;
 }
 
 /** One database link — PUBLIC links are owned by 'PUBLIC'. */
@@ -166,13 +170,28 @@ export interface MviewLogMeta {
   owner: string;
   master: string;
   logTable: string;
+  updatableLogTable: string | null;
   withRowid: boolean;
   withPrimaryKey: boolean;
   withSequence: boolean;
-  filterColumns?: readonly string[];
-  includeNewValues?: boolean;
-  pendingChanges: number;
+  commitScnBased: boolean;
+  filterColumns: string[];
+  includeNewValues: boolean;
+  purge: MviewLogPurgePlan;
+  subscribers: Map<string, string>;
+  commitSubscribers: Set<string>;
+  transactionStamps: Map<number, string>;
+  truncatedAt: number;
+  lastSequence: number;
   created: Date;
+}
+
+export interface MviewLogPurgePlan {
+  mode: 'SYNCHRONOUS' | 'ASYNCHRONOUS' | 'DEFERRED';
+  start: string | null;
+  interval: string | null;
+  next: import('../engine/parser/ASTNode').Expression | null;
+  lastPurge: { at: string; rows: number };
 }
 
 export interface AuditEntryCore {
@@ -1246,11 +1265,28 @@ export class OracleCatalog extends BaseCatalog {
     return this.mviewLogs.delete(OracleCatalog.mvKey(owner, master));
   }
 
+  hasMviewLogs(): boolean { return this.mviewLogs.size > 0; }
+
+  mviewLogKeptIn(owner: string, table: string): MviewLogMeta | undefined {
+    return this.getMviewLogs().find(log => log.owner === owner && log.logTable === table);
+  }
+
+  forgetMaterializedViewsOf(owner: string): void {
+    for (const view of this.getMaterializedViews()) if (view.owner === owner) this.dropMaterializedView(owner, view.name);
+    for (const log of this.getMviewLogs()) if (log.owner === owner) this.dropMviewLog(owner, log.master);
+  }
+
+  private snapshotIds = 0;
+
+  nextSnapshotId(): number { return ++this.snapshotIds; }
+
+  private mviewEvents = 0;
+
+  nextMviewEvent(): number { return ++this.mviewEvents; }
+
   /** DML touched schema.table — every MV reading it is no longer fresh. */
   markMaterializedViewsStale(schema: string, table: string): void {
     const s = schema.toUpperCase(); const t = table.toUpperCase();
-    const log = this.mviewLogs.get(OracleCatalog.mvKey(s, t));
-    if (log) log.pendingChanges++;
     for (const mv of this.materializedViews.values()) {
       if (mv.baseTables.some(b => b.schema === s && b.table === t)) {
         this.pendingStaleViews.add(mv);
@@ -1259,7 +1295,10 @@ export class OracleCatalog extends BaseCatalog {
   }
 
   commitMaterializedViewStaleness(): void {
-    for (const mv of this.pendingStaleViews) mv.staleness = 'NEEDS_COMPILE';
+    for (const mv of this.pendingStaleViews) {
+      mv.needsCompile = true;
+      if (mv.staleness !== 'UNUSABLE') mv.staleness = 'NEEDS_COMPILE';
+    }
     this.pendingStaleViews.clear();
   }
 

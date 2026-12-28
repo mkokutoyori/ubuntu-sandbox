@@ -1,0 +1,13 @@
+# Q6
+Sur 144 mois, un fonds a rapporté en moyenne 0,9 % par mois, avec un écart type de 4,8 %. On teste, au seuil de 5 %, l'hypothèse nulle d'un rendement moyen nul contre l'alternative d'un rendement non nul. Que conclure ?
++ t = {{= 0.9/(4.8/12) ; 2}} : on rejette l'hypothèse nulle. | 0,9 ÷ (4,8 ÷ √144) = 0,9 ÷ 0,4, supérieur à 1,96.
+- t = {{= 0.9/(4.8/12) ; 2}} : on ne rejette pas l'hypothèse nulle. | La statistique dépasse le seuil bilatéral de 1,96.
+- t = {{= 0.9/4.8 ; 2}} : on ne rejette pas l'hypothèse nulle. | Ce calcul oublie de diviser l'écart type par la racine du nombre de mois.
+- t = {{= 0.9/(4.8/144) ; 2}} : on rejette l'hypothèse nulle. | Ce calcul divise par le nombre de mois et non par sa racine.
+
+# Q6
+Un analyste passe d'un seuil de 5 % à un seuil de 1 %, avec les mêmes données. Quel est l'effet ?
++ Moins d'erreurs de type I, et une puissance plus faible. | On rejette plus difficilement : moins de fausses alertes, plus d'effets réels manqués.
+- Moins d'erreurs de type I et de type II. | Améliorer les deux à la fois demande plus de données.
+- Plus d'erreurs de type I, et une puissance plus forte. | C'est l'effet d'un seuil relevé, pas abaissé.
+- Aucun effet, car l'échantillon ne change pas. | Le seuil modifie la règle de décision.

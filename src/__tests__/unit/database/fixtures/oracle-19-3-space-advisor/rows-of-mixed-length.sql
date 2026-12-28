@@ -1,0 +1,20 @@
+set define off tab off lines 200 pages 100
+create table zmix (don_id number primary key, donateur varchar2(25) not null, montant number(8,2) not null, jour date not null) tablespace users;
+insert into zmix values (1, 'Boulangerie Le Fournil', 200, date '2026-01-10');
+insert into zmix values (2, 'Anonyme', 50, date '2026-01-28');
+insert into zmix values (3, 'Ecole Jules Verne', 120.5, date '2026-02-17');
+insert into zmix values (4, 'Claire Fontaine', 30, date '2026-03-03');
+insert into zmix values (5, 'Mairie de Rennes', 1500, date '2026-03-20');
+insert into zmix select 100 + level, 'Kermesse', 5, date '2026-04-04' from dual connect by level <= 300;
+insert into zmix select 400 + level, 'Collecte du lundi', 10, date '2026-04-06' from dual connect by level <= 1000;
+insert into zmix select 1400 + level, 'Collecte du mardi', 10, date '2026-04-07' from dual connect by level <= 2000;
+commit;
+select count(*) n, min(don_id), max(don_id) from zmix group by dbms_rowid.rowid_relative_fno(rowid), dbms_rowid.rowid_block_number(rowid) order by 2;
+delete from zmix where don_id between 700 and 900;
+commit;
+select count(*) n, min(don_id), max(don_id) from zmix group by dbms_rowid.rowid_relative_fno(rowid), dbms_rowid.rowid_block_number(rowid) order by 2;
+truncate table zmix;
+insert into zmix select level, rpad('x', 20, 'x'), 5, date '2026-04-04' from dual connect by level <= 600;
+commit;
+select count(*) n, min(don_id), max(don_id) from zmix group by dbms_rowid.rowid_relative_fno(rowid), dbms_rowid.rowid_block_number(rowid) order by 2;
+drop table zmix purge;

@@ -1,0 +1,6 @@
+# A7 (Norme 4.1)
+Dans le pays où opère une filiale, la loi interdit de transmettre certains dossiers à une personne étrangère à l'entreprise, ce qui empêche de respecter une exigence des Normes. Que doit faire le responsable de l'audit interne ?
++ Respecter la loi, appliquer toutes les autres exigences et déclarer l'écart. | Une impossibilité légale ne concerne que l'exigence visée : le reste des Normes demeure applicable, et l'écart se communique.
+- Suspendre toute référence aux Normes dans cette filiale jusqu'au changement de la loi. | Une exigence empêchée ne dispense pas des autres.
+- Appliquer les Normes, puisqu'elles l'emportent sur la réglementation locale. | Les Normes ne permettent jamais de violer la loi.
+- Respecter la loi et ne rien signaler, car la situation ne dépend pas de l'audit interne. | L'écart doit être communiqué, même quand personne n'en est responsable.

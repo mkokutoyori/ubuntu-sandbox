@@ -1,0 +1,6 @@
+# B6 (Norme 9.4)
+Le plan d'audit a été approuvé en décembre. En mars, l'organisation annonce la fermeture d'une usine, qui devait faire l'objet de deux missions, et le lancement d'une activité dans un pays à haut risque. Que doit faire le responsable de l'audit interne ?
++ Réévaluer les risques, réviser le plan et soumettre les changements importants au Conseil. | Le plan est dynamique : il suit les changements de l'organisation, et ses modifications significatives doivent être approuvées par le Conseil.
+- Conserver le plan, puisqu'il a été approuvé, et traiter le nouveau pays dans le plan de l'année suivante. | L'approbation ne fige pas le plan ; attendre laisserait un risque élevé sans couverture.
+- Remplacer les deux missions par une mission dans le nouveau pays, puis en informer le Conseil en fin d'année. | La direction est bonne, mais le Conseil doit approuver un tel changement en temps utile.
+- Demander à la direction générale de choisir les missions qui occuperont le temps ainsi libéré. | Son avis est utile, mais c'est le responsable de l'audit qui propose, à partir des risques.

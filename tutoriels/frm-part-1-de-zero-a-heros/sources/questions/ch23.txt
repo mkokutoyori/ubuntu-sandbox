@@ -1,0 +1,14 @@
+# M10
+{{let F = 2500*exp((0.045-0.015)*0.5)}}
+Un indice vaut 2 500, son rendement en dividendes est de 1,5 %, le taux sans risque de 4,5 % (tous deux continus). Un futures à six mois cote 2 560. Que faire ?
++ Acheter les actions de l'indice et vendre le futures. | Le prix théorique est {{= F ; 1}} : le futures est trop cher.
+- Vendre les actions de l'indice et acheter le futures. | Cette stratégie suppose un futures trop bon marché.
+- Rien, car 2 560 est supérieur au prix comptant. | On compare au prix théorique de {{= F ; 1}}, pas au comptant.
+- Rien, car le prix théorique dépasse 2 560. | Il vaut {{= F ; 1}}, soit moins que 2 560 ; même en oubliant les dividendes, il resterait en dessous.
+
+# M9
+Le cours USDJPY est de 150 (150 yens pour un dollar). Les taux annuels sont de 5 % en dollars et 1 % en yens, en composition annuelle. Quel est le cours à terme à un an ?
++ {{= 150*1.01/1.05 ; 2}} | La devise de cotation est le yen : 150 × 1,01 ÷ 1,05.
+- {{= 150*1.05/1.01 ; 2}} | Les deux taux sont inversés.
+- {{= 150*1.05 ; 2}} | Ce calcul oublie le taux du yen.
+- {{= 150*(1.05-0.01) ; 2}} | On fait le rapport des facteurs de capitalisation, dans le bon sens.

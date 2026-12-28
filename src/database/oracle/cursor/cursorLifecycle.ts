@@ -44,7 +44,7 @@ const STATEMENT_ACTIONS: Readonly<Record<string, string>> = {
   DropDirectoryStatement: 'DROP DIRECTORY', CreateContextStatement: 'CREATE CONTEXT', DropContextStatement: 'DROP CONTEXT',
   CreateMaterializedViewStatement: 'CREATE MATERIALIZED VIEW', AlterMaterializedViewStatement: 'ALTER MATERIALIZED VIEW',
   DropMaterializedViewStatement: 'DROP MATERIALIZED VIEW', CreateMviewLogStatement: 'CREATE MATERIALIZED VIEW LOG',
-  DropMviewLogStatement: 'DROP MATERIALIZED VIEW LOG', CommitStatement: 'COMMIT', RollbackStatement: 'ROLLBACK',
+  AlterMviewLogStatement: 'ALTER MATERIALIZED VIEW LOG', DropMviewLogStatement: 'DROP MATERIALIZED VIEW LOG', CommitStatement: 'COMMIT', RollbackStatement: 'ROLLBACK',
   SavepointStatement: 'SAVEPOINT', SetConstraintsStatement: 'SET CONSTRAINTS', CreateRestorePointStatement: 'CREATE RESTORE POINT',
   DropRestorePointStatement: 'DROP RESTORE POINT', CreateFlashbackArchiveStatement: 'CREATE FLASHBACK ARCHIVE',
   DropFlashbackArchiveStatement: 'DROP FLASHBACK ARCHIVE', CreateAuditPolicyStatement: 'CREATE AUDIT POLICY',

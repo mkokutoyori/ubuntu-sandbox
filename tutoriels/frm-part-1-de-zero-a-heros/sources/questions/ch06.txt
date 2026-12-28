@@ -1,0 +1,6 @@
+# F5
+La covariance entre les rendements d'une action et ceux du marché est de 0,0216. La volatilité du marché est de 18 %. Le taux sans risque est de 2,5 % et le rendement attendu du marché de 8,5 %. Quel rendement le MEDAF exige-t-il de cette action ?
++ {{= 2.5+0.0216/0.18**2*6 ; 1}} % | Le bêta vaut 0,0216 ÷ 0,18² = 0,667, puis 2,5 % + 0,667 × 6 %.
+- {{= 2.5+0.0216/0.18*6 ; 1}} % | Ce calcul divise la covariance par la volatilité, et non par la variance du marché.
+- {{= 2.5+0.0216/0.18**2*8.5 ; 1}} % | Ce calcul multiplie le bêta par le rendement du marché au lieu de la prime de risque.
+- {{= 8.5 ; 1}} % | C'est le rendement du marché, exigé pour un bêta de 1.

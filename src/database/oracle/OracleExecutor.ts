@@ -17,7 +17,10 @@ import { schemaObjectEvent, type SystemEvent } from './triggers/systemEvents';
 import { isAdministrativeMethod, isSqlPlusProgram, SQL_LOADER_MODULES, type OracleSession } from './security/OracleSession';
 import { sysOperationsAudited } from './security/audit/OsAuditTrail';
 import type { OracleNetTraffic } from '@/network/oracle-net/wire/OracleNetCall';
-import { transactionXid, undoSegmentName } from './storage/UndoSegments';
+import { transactionNumberOf, transactionXid, undoSegmentName } from './storage/UndoSegments';
+import { MviewLogKeeper } from './mview/MviewLogKeeper';
+import { loggedChangeOf } from './mview/MviewLogTable';
+import { fastRefreshRefusal, isKeyedQuery, keyOf, keyPositions, type FastRefreshRefusal, type RefreshDictionary, type RefreshedView } from './mview/FastRefresh';
 import { jsonPathMatches, parseJson, type JsonValue } from './functions/jsonPath';
 import { parametersOfRoutines, triggerColumnUsage } from './triggers/TriggerColumnUsage';
 import { displayedXml, KEPT_AS_WRITTEN, passedValues, queriedValues, serializedValues, stringValueOf, valuesWithin, valueText, xmlAggregate, xmlCall, XML_CALLS, xmlDocument, xmlScalarText, type XmlEntry } from './xml/XmlFunctions';
@@ -59,7 +62,7 @@ import { MAINTAINED_ACCOUNTS_CREATED_19C } from './security/maintainedAccounts19
 import { builtinPackageCallFault, requireBuiltinSqlFunction } from './packages/BuiltinPackageCalls';
 import { DBMS_XPLAN_ERRORS, ORACLE_ERRORS, oracleError, oracleErrorCode } from './OracleConfig';
 import { CONVERSION_ERROR_CODES } from './functions/ScalarFunctionEvaluator';
-import type { AuditEntry, UnifiedAuditEntry } from './OracleCatalog';
+import type { AuditEntry, MaterializedViewMeta, MviewLogMeta, UnifiedAuditEntry } from './OracleCatalog';
 import { OracleLexer } from './OracleLexer';
 import { OracleParser } from './OracleParser';
 import { auditActionNumber } from './security/audit/classic/AuditActionCatalog';
@@ -95,7 +98,7 @@ import { MetadataApi, type MetadataFunction } from './metadata/MetadataApi';
 import { type ResultSet, emptyResult, queryResult, type ColumnMeta, type Row } from '../engine/executor/ResultSet';
 import { through, settle, andThen } from '../engine/executor/Continuation';
 import type { Statement, SelectStatement, SetOperator, InsertStatement, UpdateStatement, DeleteStatement,
-  CreateTableStatement, ExternalTableClause, TableRef, DropTableStatement, TruncateTableStatement, TruncatedStorage, AlterTableStatement, AlterTableAction,
+  SubqueryTableRef, AlterMviewLogStatement, CreateMviewLogStatement, DropMviewLogStatement, CreateTableStatement, ExternalTableClause, TableRef, DropTableStatement, TruncateTableStatement, TruncatedStorage, AlterTableStatement, AlterTableAction,
   CreateIndexStatement, DropIndexStatement, CreateSequenceStatement, DropSequenceStatement,
   CreateViewStatement, DropViewStatement,
   CommitStatement, RollbackStatement, GrantStatement, RevokeStatement,
@@ -105,7 +108,6 @@ import type { Statement, SelectStatement, SetOperator, InsertStatement, UpdateSt
   OrderByItem,
   CreateSynonymStatement, DropSynonymStatement, AlterSequenceStatement, AlterIndexStatement, SegmentSpaceChange,
   ColumnEncryptionClause, EncryptionAlgorithmName,
-  SubqueryTableRef,
 } from '../engine/parser/ASTNode';
 import type { OracleStorage } from './OracleStorage';
 import type { OracleCatalog } from './OracleCatalog';
@@ -236,7 +238,7 @@ const DDL_STATEMENT_TYPES: ReadonlySet<string> = new Set([
   'CreateClusterStatement', 'AlterClusterStatement', 'DropClusterStatement', 'TruncateClusterStatement',
   'CreateViewStatement', 'DropViewStatement',
   'CreateMaterializedViewStatement', 'DropMaterializedViewStatement', 'AlterMaterializedViewStatement',
-  'CreateMviewLogStatement', 'DropMviewLogStatement',
+  'CreateMviewLogStatement', 'AlterMviewLogStatement', 'DropMviewLogStatement',
   'GrantStatement', 'RevokeStatement',
   'CreateUserStatement', 'AlterUserStatement', 'DropUserStatement',
   'CreateRoleStatement', 'AlterRoleStatement', 'DropRoleStatement',
@@ -265,7 +267,7 @@ const REQUIRES_OPEN_DATABASE: ReadonlySet<string> = new Set([
   'CreateClusterStatement', 'AlterClusterStatement', 'DropClusterStatement', 'TruncateClusterStatement',
   'CreateViewStatement', 'DropViewStatement',
   'CreateMaterializedViewStatement', 'DropMaterializedViewStatement', 'AlterMaterializedViewStatement',
-  'CreateMviewLogStatement', 'DropMviewLogStatement',
+  'CreateMviewLogStatement', 'AlterMviewLogStatement', 'DropMviewLogStatement',
   'CreateTriggerStatement', 'DropTriggerStatement', 'AlterTriggerStatement',
   'CreateSynonymStatement', 'DropSynonymStatement',
   'CreateTablespaceStatement', 'DropTablespaceStatement',
@@ -1117,6 +1119,7 @@ export class OracleExecutor extends BaseExecutor {
   }
 
   executeSliced(statement: Statement, sliceMs: number): ResultSet {
+    if (this.executionDepth === 0) this.mviewLogs.purgeDue();
     this.uncorrelatedSubqueries.clear();
     const { rowid, rowScn } = this.pseudoColumnsOf(statement);
     this.rowidWanted = rowid;
@@ -1943,12 +1946,16 @@ export class OracleExecutor extends BaseExecutor {
   }
 
   describeQuery(query: SelectStatement): ResultSet['columns'] {
+    return this.withPseudoColumnsOf(query, () => this.runRecursive(() => this.executeSelect(withoutRows(query))).columns);
+  }
+
+  private withPseudoColumnsOf<T>(query: SelectStatement, run: () => T): T {
     const outer = { rowid: this.rowidWanted, rowScn: this.rowScnWanted };
     const { rowid, rowScn } = this.pseudoColumnsOf(query);
     this.rowidWanted = rowid;
     this.rowScnWanted = rowScn;
     try {
-      return this.runRecursive(() => this.executeSelect(withoutRows(query))).columns;
+      return run();
     } finally {
       this.rowidWanted = outer.rowid;
       this.rowScnWanted = outer.rowScn;
@@ -2414,6 +2421,9 @@ export class OracleExecutor extends BaseExecutor {
       CreateMaterializedViewStatement: 'CREATE MATERIALIZED VIEW',
       DropMaterializedViewStatement: 'DROP MATERIALIZED VIEW',
       AlterMaterializedViewStatement: 'ALTER MATERIALIZED VIEW',
+      CreateMviewLogStatement: 'CREATE MATERIALIZED VIEW LOG',
+      AlterMviewLogStatement: 'ALTER MATERIALIZED VIEW LOG',
+      DropMviewLogStatement: 'DROP MATERIALIZED VIEW LOG',
     };
     return map[stmt.type] ?? null;
   }
@@ -2808,6 +2818,7 @@ export class OracleExecutor extends BaseExecutor {
       case 'DropMaterializedViewStatement': return this.executeDropMaterializedView(statement);
       case 'AlterMaterializedViewStatement': return this.executeAlterMaterializedView(statement);
       case 'CreateMviewLogStatement': return this.executeCreateMviewLog(statement);
+      case 'AlterMviewLogStatement': return this.executeAlterMviewLog(statement);
       case 'DropMviewLogStatement': return this.executeDropMviewLog(statement);
       case 'CreateProfileStatement': return this.userAdmin.executeCreateProfile(statement);
       case 'AlterProfileStatement': return this.userAdmin.executeAlterProfile(statement);
@@ -3149,6 +3160,7 @@ export class OracleExecutor extends BaseExecutor {
     this.catalog.commitMaterializedViewStaleness();
     for (const mv of this.catalog.getMaterializedViews()) {
       if (mv.refreshMode !== 'COMMIT' || mv.staleness !== 'NEEDS_COMPILE') continue;
+      if (mv.refreshMethod === 'FAST' && this.fastRefreshRefusalOf(mv) !== null) continue;
       this.refreshMaterializedView(mv.owner, mv.name);
     }
   }
@@ -8699,13 +8711,9 @@ export class OracleExecutor extends BaseExecutor {
     if (this.catalog.getMaterializedView(owner, name)) this.refuse(ORACLE_ERRORS.ORA_12006, owner, name);
     if (this.storage.tableExists(owner, name)) this.refuse(ORACLE_ERRORS.ORA_00955);
 
-    if (stmt.refreshMethod === 'FAST') {
-      for (const base of this.collectBaseTables(stmt.query)) {
-        if (!(this.catalog as OracleCatalog).getMviewLog(base.schema, base.table)) {
-          throw new OracleError(23413, `table "${base.schema}"."${base.table}" does not have a materialized view log`);
-        }
-      }
-    }
+    const refreshed: RefreshedView = { owner, name, query: stmt.query, keyedByRowid: stmt.keyedByRowid === true, baseTables: this.collectBaseTables(stmt.query) };
+    const refusal = fastRefreshRefusal(refreshed, this.refreshDictionary);
+    if (stmt.refreshMethod === 'FAST' && refusal !== null) throw this.positionedFailure(refusal.offset, refusal.template, ...refusal.values);
 
     if (owner !== this.context.currentUser && this.catalog.getSecurityEngine()?.privileges.hasSystemPrivilege(owner, 'CREATE TABLE', new Set()) === false) {
       const source = stmt.query.from?.[0];
@@ -8719,24 +8727,41 @@ export class OracleExecutor extends BaseExecutor {
     this.storage.ensureSchema(owner);
     const deferred = stmt.buildMode === 'DEFERRED';
     this.createFilledTable({
-      schema: owner, name, columns, constraints: [],
+      schema: owner, name, columns, constraints: this.containerKeyOf(refreshed),
       tablespace: this.defaultTablespaceOf(owner), rowCount: 0, segmentCreated: !deferred && result.rows.length > 0,
     }, deferred ? [] : result.rows as StorageRow[], stmt.query);
-    this.catalog.registerMaterializedView({
+    const registered: MaterializedViewMeta = {
       owner, name,
       queryAst: stmt.query,
       queryText: (/\bAS\s+(\(?\s*(?:SELECT|WITH)\b[\s\S]*?)\s*;?\s*$/i.exec((stmt as unknown as { sourceText?: string }).sourceText ?? '')?.[1]) ?? stmt.queryText ?? '',
       buildMode: stmt.buildMode ?? 'IMMEDIATE',
       refreshMethod: stmt.refreshMethod ?? 'FORCE',
       refreshMode: stmt.refreshMode ?? 'DEMAND',
-      baseTables: this.collectBaseTables(stmt.query),
+      baseTables: [...refreshed.baseTables],
       lastRefresh: deferred ? null : hostNowDate(),
       lastRefreshType: 'COMPLETE',
       staleness: deferred ? 'UNUSABLE' : 'FRESH',
       rewriteEnabled: false,
-    });
+      keyedByRowid: refreshed.keyedByRowid,
+      refreshedAt: this.catalog.nextMviewEvent(),
+      snapshotId: this.catalog.nextSnapshotId(),
+      needsCompile: false,
+    };
+    for (const constraint of this.requireTableMeta(owner, name).constraints) this.createConstraintIndex(owner, name, constraint, undefined, this.defaultTablespaceOf(owner));
+    this.catalog.registerMaterializedView(registered);
+    if (refusal === null) for (const base of refreshed.baseTables) this.mviewLogs.subscribe(registered, this.catalog.getMviewLog(base.schema, base.table)!);
     this.emitDdl('CREATE MATERIALIZED VIEW', `${owner}.${name}`);
     return emptyResult('Materialized view created.');
+  }
+
+  private containerKeyOf(view: RefreshedView): ConstraintMeta[] {
+    const [base] = view.baseTables;
+    const master = view.baseTables.length === 1 ? this.storage.getTableMeta(base.schema, base.table) : undefined;
+    if (master === undefined || view.keyedByRowid || !isKeyedQuery(view.query)) return [];
+    const positions = keyPositions(view.query, master);
+    if (positions === null) return [];
+    const projected = view.query.columns.flatMap(item => (item.expr.type === 'Star' ? master.columns.map(column => column.name) : [item.alias ?? (item.expr.type === 'Identifier' ? item.expr.name : '')]));
+    return [{ name: this.generatedConstraintName(), type: 'PRIMARY_KEY', columns: positions.map(position => projected[position].toUpperCase()), generated: true }];
   }
 
   private executeAlterMaterializedView(
@@ -8751,6 +8776,7 @@ export class OracleExecutor extends BaseExecutor {
     if (stmt.action === 'CONSIDER_FRESH') {
       if (meta.staleness === 'FRESH') this.refuse(ORACLE_ERRORS.ORA_30374);
       meta.staleness = 'FRESH';
+      meta.needsCompile = false;
     }
     if (stmt.action === 'REFRESH') {
       meta.refreshMethod = stmt.refreshMethod ?? meta.refreshMethod;
@@ -8772,74 +8798,133 @@ export class OracleExecutor extends BaseExecutor {
       this.refuse(ORACLE_ERRORS.ORA_12003, owner, name);
     }
     this.catalog.dropMaterializedView(owner, name);
+    this.mviewLogs.unsubscribe(meta);
     if (this.storage.tableExists(owner, name)) this.storage.dropTable(owner, name);
     this.emitDdl('DROP MATERIALIZED VIEW', `${owner}.${name}`);
     return emptyResult('Materialized view dropped.');
   }
 
-  /**
-   * Complete refresh: re-run the defining query and replace the container
-   * rows. Exposed for DBMS_MVIEW.REFRESH. ORA-12003 when unknown.
-   */
-  refreshMaterializedView(owner: string, name: string, complete = false): void {
+  refreshMaterializedView(owner: string, name: string, method: MaterializedViewMeta['refreshMethod'] | null = null): void {
     const o = owner.toUpperCase(); const n = name.toUpperCase();
     const meta = this.catalog.getMaterializedView(o, n);
     if (!meta) {
       this.refuse(ORACLE_ERRORS.ORA_12003, o, n);
     }
-    if (meta.refreshMethod === 'FAST') {
-      for (const base of meta.baseTables) {
-        const log = (this.catalog as OracleCatalog).getMviewLog(base.schema, base.table);
-        if (!log) {
-          throw new OracleError(23413, `table "${base.schema}"."${base.table}" does not have a materialized view log`);
-        }
-        log.pendingChanges = 0;
-      }
-    }
-    const result = this.executeSelect(meta.queryAst as SelectStatement);
-    this.storage.deleteRows(o, n, () => true);
-    for (const row of result.rows) this.storage.insertRow(o, n, row as StorageRow);
+    const wanted = method ?? meta.refreshMethod;
+    const refusal = wanted === 'COMPLETE' ? null : this.fastRefreshRefusalOf(meta);
+    if (wanted === 'FAST' && refusal !== null) throw oracleFailure(refusal.template, ...refusal.values);
+    const fast = wanted !== 'COMPLETE' && refusal === null;
+    const logs = meta.baseTables.map(base => ({ base, log: this.catalog.getMviewLog(base.schema, base.table) }));
+    if (!fast || !this.refreshChangedKeys(meta, logs)) this.replaceMaterializedRows(meta);
     meta.lastRefresh = hostNowDate();
-    meta.lastRefreshType = complete || meta.refreshMethod === 'COMPLETE' ? 'COMPLETE' : 'FAST';
+    meta.lastRefreshType = fast ? 'FAST' : 'COMPLETE';
     meta.staleness = 'FRESH';
+    meta.needsCompile = false;
+    meta.refreshedAt = this.catalog.nextMviewEvent();
+    const readsLogs = fastRefreshRefusal(this.refreshedView(meta), this.refreshDictionary) === null;
+    for (const { log } of logs) if (readsLogs && log !== undefined) this.mviewLogs.refreshed(meta, log);
   }
 
-  private executeCreateMviewLog(
-    stmt: import('../engine/parser/ASTNode').CreateMviewLogStatement,
-  ): ResultSet {
-    const owner = this.resolveSchema(stmt.schema);
-    const master = stmt.table.toUpperCase();
-    const table = this.requireTableMeta(owner, master);
-    const catalog = this.catalog as OracleCatalog;
-    const recordsRowidOnly = stmt.withRowid && !stmt.withPrimaryKey;
-    if (owner === 'SYS') throw this.positionedFailure(0, ORACLE_ERRORS.ORA_12010);
-    if (catalog.getMviewLog(owner, master)) throw this.positionedFailure(0, ORACLE_ERRORS.ORA_12000, master);
-    if (!recordsRowidOnly && !table.constraints.some(constraint => constraint.type === 'PRIMARY_KEY')) throw this.positionedFailure(0, ORACLE_ERRORS.ORA_12014, master);
-    catalog.registerMviewLog({
-      owner, master,
-      logTable: `MLOG$_${master.slice(0, 25)}`,
-      withRowid: stmt.withRowid,
-      withPrimaryKey: stmt.withPrimaryKey || !stmt.withRowid,
-      withSequence: stmt.withSequence,
-      filterColumns: stmt.filterColumns ?? [],
-      includeNewValues: stmt.includeNewValues === true,
-      pendingChanges: 0,
-      created: hostNowDate(),
+  private replaceMaterializedRows(meta: MaterializedViewMeta): void {
+    const result = this.withPseudoColumnsOf(meta.queryAst as SelectStatement, () => this.executeSelect(meta.queryAst as SelectStatement));
+    this.storage.deleteRows(meta.owner, meta.name, () => true);
+    for (const row of result.rows) this.storage.insertRow(meta.owner, meta.name, row as StorageRow);
+  }
+
+  private refreshChangedKeys(meta: MaterializedViewMeta, logs: readonly { base: { schema: string; table: string }; log: MviewLogMeta | undefined }[]): boolean {
+    const [{ base, log }] = logs;
+    const query = meta.queryAst as SelectStatement;
+    if (logs.length !== 1 || log === undefined || meta.keyedByRowid || !log.withPrimaryKey) return false;
+    const master = this.requireTableMeta(base.schema, base.table);
+    const positions = isKeyedQuery(query) ? keyPositions(query, master) : null;
+    if (positions === null) return false;
+    const changed = this.mviewLogs.changedKeysFor(meta, log, master);
+    if (changed.size === 0) return true;
+    const fresh = new Map((this.executeSelect(query).rows as StorageRow[]).map(row => [keyOf(row, positions), row] as const).filter(([key]) => changed.has(key)));
+    this.storage.deleteRows(meta.owner, meta.name, row => { const key = keyOf(row, positions); return changed.has(key) && !fresh.has(key); });
+    this.storage.updateRows(meta.owner, meta.name, row => fresh.has(keyOf(row, positions)), row => {
+      const key = keyOf(row, positions);
+      const updated = fresh.get(key)!;
+      fresh.delete(key);
+      return updated;
     });
-    this.emitDdl('CREATE MATERIALIZED VIEW LOG', `${owner}.${master}`);
+    for (const row of fresh.values()) this.storage.insertRow(meta.owner, meta.name, row);
+    return true;
+  }
+
+  private readonly refreshDictionary: RefreshDictionary = {
+    logOf: (schema, table) => this.catalog.getMviewLog(schema, table),
+    tableOf: (schema, table) => this.storage.getTableMeta(schema, table),
+  };
+
+  private refreshedView(meta: MaterializedViewMeta): RefreshedView {
+    return { owner: meta.owner, name: meta.name, query: meta.queryAst as SelectStatement, keyedByRowid: meta.keyedByRowid, baseTables: meta.baseTables };
+  }
+
+  private fastRefreshRefusalOf(meta: MaterializedViewMeta): Pick<FastRefreshRefusal, 'template' | 'values'> | null {
+    const shape = fastRefreshRefusal(this.refreshedView(meta), this.refreshDictionary);
+    if (shape !== null) return shape;
+    if (meta.staleness === 'UNUSABLE') return { template: ORACLE_ERRORS.ORA_12057, values: [meta.owner, meta.name] };
+    for (const { schema, table } of meta.baseTables) {
+      const log = this.catalog.getMviewLog(schema, table)!;
+      if (log.truncatedAt > meta.refreshedAt) return { template: ORACLE_ERRORS.ORA_32321, values: [meta.owner, meta.name] };
+      if (!this.mviewLogs.isSubscribed(meta, log)) return { template: ORACLE_ERRORS.ORA_12034, values: [schema, table] };
+    }
+    return null;
+  }
+
+  private mviewLogKeeper: MviewLogKeeper | undefined;
+
+  private get mviewLogs(): MviewLogKeeper {
+    this.mviewLogKeeper ??= this.buildMviewLogKeeper();
+    return this.mviewLogKeeper;
+  }
+
+  private buildMviewLogKeeper(): MviewLogKeeper {
+    return new MviewLogKeeper({
+      storage: this.storage as OracleStorage,
+      catalog: this.catalog as OracleCatalog,
+      now: () => this.oracleClock().sysdate,
+      evaluateDate: expression => String(this.castValue(this.evaluateExpression(expression, [], []), 'DATE')),
+      tablespaceOf: (owner, named) => {
+        if (named === undefined) return this.defaultTablespaceOf(owner);
+        if (!(this.storage as OracleStorage).tablespaceExists(named)) throw this.positionedFailure(0, ORACLE_ERRORS.ORA_00959, named);
+        return named;
+      },
+      rowidOf: (owner, master, change) => {
+        const stored = change.kind === 'INSERT' ? change.after : change.before;
+        return this.rowidsOf(owner, master.name, master, [stored])[0];
+      },
+      transactionNumber: () => transactionNumberOf(this.txn.activeTxId),
+    });
+  }
+
+
+  purgeMviewLog(owner: string, master: string, views: number, evenUnread: boolean): void {
+    this.mviewLogs.purgeOldest(owner, master, views, evenUnread);
+  }
+
+  private executeCreateMviewLog(stmt: CreateMviewLogStatement): ResultSet {
+    const owner = this.resolveSchema(stmt.schema);
+    const master = this.requireTableMeta(owner, stmt.table.toUpperCase());
+    this.mviewLogs.create(stmt, master);
+    this.emitDdl('CREATE MATERIALIZED VIEW LOG', `${owner}.${master.name}`);
     return emptyResult('Materialized view log created.');
   }
 
-  private executeDropMviewLog(
-    stmt: import('../engine/parser/ASTNode').DropMviewLogStatement,
-  ): ResultSet {
+  private executeAlterMviewLog(stmt: AlterMviewLogStatement): ResultSet {
     const owner = this.resolveSchema(stmt.schema);
-    const master = stmt.table.toUpperCase();
-    this.requireTableMeta(owner, master);
-    if (!(this.catalog as OracleCatalog).dropMviewLog(owner, master)) {
-      throw this.positionedFailure(0, ORACLE_ERRORS.ORA_12002, owner, master);
-    }
-    this.emitDdl('DROP MATERIALIZED VIEW LOG', `${owner}.${master}`);
+    const master = this.requireTableMeta(owner, stmt.table.toUpperCase());
+    this.mviewLogs.alter(stmt, master);
+    this.emitDdl('ALTER MATERIALIZED VIEW LOG', `${owner}.${master.name}`);
+    return emptyResult('Materialized view log altered.');
+  }
+
+  private executeDropMviewLog(stmt: DropMviewLogStatement): ResultSet {
+    const owner = this.resolveSchema(stmt.schema);
+    const master = this.requireTableMeta(owner, stmt.table.toUpperCase());
+    this.mviewLogs.drop(master);
+    this.emitDdl('DROP MATERIALIZED VIEW LOG', `${owner}.${master.name}`);
     return emptyResult('Materialized view log dropped.');
   }
 
@@ -9310,6 +9395,7 @@ export class OracleExecutor extends BaseExecutor {
       throw missingRelation();
     }
     if (this.catalog.getMaterializedView(schema, tableName)) this.refuse(ORACLE_ERRORS.ORA_12083, schema, tableName);
+    if (this.catalog.mviewLogKeptIn(schema, tableName)) throw this.positionedFailure(this.offsetOfWord(stmt.name, 0) ?? 0, ORACLE_ERRORS.ORA_32417, schema, tableName);
     const dropped = this.requireTableMeta(schema, tableName);
     if (dropped.privateDefinition !== undefined) {
       this.storage.dropTable(schema, tableName);
@@ -9322,6 +9408,9 @@ export class OracleExecutor extends BaseExecutor {
     // A parent referenced by enabled foreign keys needs CASCADE
     // CONSTRAINTS (ORA-02449); with it, the referencing FKs are dropped.
     this.releaseForeignKeysOn(schema, tableName, stmt.cascade === true);
+    this.mviewLogs.masterDropped(schema, tableName);
+    this.catalog.markMaterializedViewsStale(schema, tableName);
+    this.catalog.commitMaterializedViewStaleness();
 
     // Unless PURGE is specified, soft-drop into the recyclebin so
     // FLASHBACK TABLE … TO BEFORE DROP can restore it.
@@ -9414,7 +9503,12 @@ export class OracleExecutor extends BaseExecutor {
     const truncated = this.truncationOrder(schema, tableName, stmt.cascade === true, stmt.nameOffset);
     for (const table of truncated) this.requireNoReadOnlyConstraint(this.requireTableMeta(schema, table));
     for (const table of truncated) this.requireDecipherable(schema, table);
-    for (const table of truncated) this.emptyTable(schema, table, stmt.storage ?? 'DROP');
+    for (const table of truncated) {
+      this.emptyTable(schema, table, stmt.storage ?? 'DROP');
+      this.mviewLogs.masterTruncated(schema, table);
+      this.catalog.markMaterializedViewsStale(schema, table);
+    }
+    this.catalog.commitMaterializedViewStaleness();
     return emptyResult('Table truncated.');
   }
 
@@ -9811,6 +9905,7 @@ export class OracleExecutor extends BaseExecutor {
       } else if (action.action === 'RENAME_TABLE') {
         if (action.qualified) this.refuse(ORACLE_ERRORS.ORA_14047);
         this.requireTableMeta(schema, tableName);
+        if (this.catalog.getMviewLog(schema, tableName)) throw this.positionedFailure(0, ORACLE_ERRORS.ORA_26563);
         const newUpper = action.newName.toUpperCase();
         if (this.schemaObjectNameUsed(schema, newUpper)) {
           throw new OracleError(955, 'name is already used by an existing object');
@@ -11307,6 +11402,7 @@ export class OracleExecutor extends BaseExecutor {
     timing: 'BEFORE' | 'AFTER' | 'INSTEAD OF', oldRow: StorageRow | null, newRow: StorageRow | null, updatedColumns?: readonly string[],
   ): void {
     if (this.loadsDirectly(schema, tableName)) return;
+    if (timing === 'AFTER') this.mviewLogs.rowChanged(tableMeta, loggedChangeOf(oldRow, newRow, updatedColumns ?? []));
     const triggers = this.triggersFor(schema, tableName, event, timing, true, updatedColumns);
     if (timing === 'BEFORE' && newRow !== null && triggers.length > 0) {
       this.coerceTemporalColumns(tableMeta, newRow);

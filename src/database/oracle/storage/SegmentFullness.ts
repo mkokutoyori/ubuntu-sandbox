@@ -1,6 +1,7 @@
 import type { IndexMeta, StorageRow, TableMeta } from '../../engine/storage/BaseStorage';
 import type { OracleStorage } from '../OracleStorage';
 import { indexLeafBlocks, managementBlocks, manualHighWater, storedValueLength } from './BlockModel';
+import { packingOf } from './BlockPacking';
 import { rowsPerDataBlock, rowsPerBlockOf } from './RowLocator';
 import { isManuallyManaged, keyLengthOf, segmentExtents, tableSegments, type SegmentDescription } from './SegmentCatalog';
 import { indexPartitionOf } from '../partitioning/IndexPartitions';
@@ -71,13 +72,12 @@ function packed(count: number, perBlock: number): number[] {
 
 function occupiedByTable(storage: OracleStorage, meta: TableMeta): BlockOccupancy {
   const rows = storage.getRows(meta.schema, meta.name);
-  const perBlock = rowsPerBlockOf(meta);
   const peak = Math.max(meta.peakRowCount ?? 0, rows.length);
-  const blocks = Math.ceil(peak / perBlock);
+  const packing = packingOf(storage, meta);
   const loadedDirectly = meta.directlyLoadedRows === peak;
   return {
-    rowsInBlocks: rowsPerDataBlock(storage, meta, blocks), rowBytes: averageRowBytes(meta, rows), loadedDirectly,
-    originalRows: block => Math.min(perBlock, peak - block * perBlock),
+    rowsInBlocks: rowsPerDataBlock(storage, meta, packing), rowBytes: averageRowBytes(meta, rows), loadedDirectly,
+    originalRows: block => packing.rowsPlacedIn(block),
   };
 }
 

@@ -1,0 +1,7 @@
+# F6
+{{let base = 7}}
+Une action a un rendement attendu de 7 %. Ses sensibilités sont de 0,9 à la croissance et de −1,5 à l'inflation. La croissance est de 3 % alors que 2 % étaient attendus. L'inflation est de 4 %, comme prévu. L'effet propre à l'entreprise est nul. Quel est le rendement réalisé selon le modèle ?
++ {{= 7+0.9*1 ; 1}} % | Seules les surprises comptent : +1 point sur la croissance, 0 sur l'inflation.
+- {{= 7+0.9*3-1.5*4 ; 1}} % | Ce calcul utilise les niveaux des facteurs au lieu des surprises.
+- {{= 7+0.9*1-1.5*4 ; 1}} % | L'inflation était attendue : sa surprise est nulle.
+- {{= 7+0.9*3 ; 1}} % | La surprise sur la croissance est de 1 point, pas de 3.

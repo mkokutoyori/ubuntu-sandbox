@@ -1,0 +1,6 @@
+# E4 (Norme 11.4)
+Deux semaines après l'envoi d'un rapport au Conseil, au directeur général et à trois directeurs, le responsable de l'audit interne découvre une erreur importante dans l'un des constats. À qui doit-il envoyer la correction ?
++ À tous ceux qui ont reçu le rapport d'origine. | La Norme 11.4 demande de prévenir rapidement toutes les personnes destinataires.
+- Au Conseil et au directeur général, qui décideront s'il faut informer les trois directeurs concernés. | Chaque destinataire s'appuie peut-être déjà sur l'information fausse.
+- Au seul directeur concerné par le constat erroné, pour éviter toute confusion. | Les autres resteraient trompés.
+- À personne, mais en corrigeant le point dans le rapport annuel de la fonction. | La correction doit être rapide et explicite.
