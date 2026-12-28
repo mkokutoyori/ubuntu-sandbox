@@ -36,7 +36,7 @@ import {
 } from './time/OracleTimeZone';
 import { OracleStorage } from './OracleStorage';
 import { parseDatafileImage } from './storage/DatafileImage';
-import { OracleCatalog, UNIFIED_AUDIT_OWNER, type AuditRecordContext, type DependentsScope, type LogoffStatistics, type PackageMemberRow } from './OracleCatalog';
+import { OracleCatalog, UNIFIED_AUDIT_OWNER, type AuditRecordContext, type DependentsScope, type LogoffStatistics, type MaterializedViewMeta, type PackageMemberRow } from './OracleCatalog';
 import { sysOperationsAudited, type OsAuditProcess } from './security/audit/OsAuditTrail';
 import { sysAuditRecord, type SysAuditFields } from './security/audit/OsAuditFile';
 import {
@@ -338,7 +338,7 @@ const LOGON_WITHOUT_SESSION = ['Process ID: 0', 'Session ID: 0 Serial number: 0'
 
 const ENUMERATED_SESSION_PARAMETERS: ReadonlySet<string> = new Set(['OPTIMIZER_MODE', 'CURSOR_SHARING', 'STATISTICS_LEVEL']);
 
-const MVIEW_REFRESH_UNKNOWN_TRACE = [['DBMS_SNAPSHOT_KKXRCA', 3020], ['DBMS_IREFRESH', 186], ['DBMS_ISNAPSHOT', 189], ['DBMS_SNAPSHOT_KKXRCA', 2852], ['DBMS_SNAPSHOT_KKXRCA', 3263], ['DBMS_SNAPSHOT_KKXRCA', 3295], ['DBMS_SNAPSHOT', 16]]
+const MVIEW_REFRESH_UNKNOWN_TRACE = [['DBMS_SNAPSHOT_KKXRCA', 3012], ['DBMS_IREFRESH', 186], ['DBMS_ISNAPSHOT', 189], ['DBMS_SNAPSHOT_KKXRCA', 2844], ['DBMS_SNAPSHOT_KKXRCA', 3255], ['DBMS_SNAPSHOT_KKXRCA', 3287], ['DBMS_SNAPSHOT', 16]]
   .map(([unit, line]) => `ORA-06512: at "SYS.${unit}", line ${line}`).join('\n');
 
 export type SessionEnding = 'LOGOFF' | 'LOGOFF BY CLEANUP';
@@ -458,7 +458,8 @@ export class OracleDatabase implements SqlCommandHost {
       scheduler: this.scheduler,
       storage: this.storage,
       materializedViews: {
-        refresh: (owner, name, complete) => this.refreshMaterializedView(owner, name, complete),
+        refresh: (owner, name, method) => this.refreshMaterializedView(owner, name, method),
+        purgeLog: (owner, master, views, evenUnread) => this.executorOf(owner.toUpperCase()).purgeMviewLog(owner.toUpperCase(), master.toUpperCase(), views, evenUnread),
       },
       audit: this.auditManagement,
       fga: new FgaManager(this.catalog, this.storage),
@@ -545,19 +546,10 @@ export class OracleDatabase implements SqlCommandHost {
     setJobInterval: (name, hours) => { this.scheduler.setAttribute(UNIFIED_AUDIT_OWNER, name, 'repeat_interval', `FREQ=HOURLY;INTERVAL=${hours}`); },
   });
 
-  /**
-   * Complete refresh of a materialized view, re-executing its defining
-   * query with the MV owner's name resolution (definer semantics, like
-   * the real DBMS_MVIEW.REFRESH). Throws ORA-12003 when unknown.
-   */
-  refreshMaterializedView(owner: string, name: string, complete = false): void {
-    const o = owner.toUpperCase();
-    if (!this.catalog.getMaterializedView(o, name.toUpperCase())) {
-      throw new OracleError(20000, `ORA-20000: ${ORACLE_ERRORS.ORA_01031}\n${MVIEW_REFRESH_UNKNOWN_TRACE}`);
-    }
+  private executorOf(owner: string): OracleExecutor {
     const context: ExecutionContext = {
-      currentUser: o,
-      currentSchema: o,
+      currentUser: owner,
+      currentSchema: owner,
       serverOutput: false,
       feedback: false,
       timing: false,
@@ -566,7 +558,15 @@ export class OracleDatabase implements SqlCommandHost {
     executor.setCommandHost(this);
     executor.setDatabaseRef(this);
     executor.utlNetwork = this.networkPackagesOf(executor);
-    executor.refreshMaterializedView(o, name, complete);
+    return executor;
+  }
+
+  refreshMaterializedView(owner: string, name: string, method: MaterializedViewMeta['refreshMethod'] | null = null): void {
+    const o = owner.toUpperCase();
+    if (!this.catalog.getMaterializedView(o, name.toUpperCase())) {
+      throw new OracleError(20000, `ORA-20000: ${ORACLE_ERRORS.ORA_01031}\n${MVIEW_REFRESH_UNKNOWN_TRACE}`);
+    }
+    this.executorOf(o).refreshMaterializedView(o, name, method);
   }
 
   runFgaHandler(executor: BaseExecutor, handlerSchema: string, handlerModule: string, objectSchema: string, objectName: string, policyName: string): void {

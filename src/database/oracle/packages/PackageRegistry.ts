@@ -46,7 +46,7 @@ export interface PackageServices {
   readonly storage?: OracleStorage;
   readonly commit?: () => void;
   /** Materialized-view maintenance (DBMS_MVIEW) — owner-resolved refresh. */
-  readonly materializedViews?: { refresh(owner: string, name: string, complete?: boolean): void };
+  readonly materializedViews?: { refresh(owner: string, name: string, method: 'COMPLETE' | 'FORCE' | 'FAST' | null): void; purgeLog(owner: string, master: string, views: number, evenUnread: boolean): void };
   readonly audit?: import('../security/audit/management/AuditManagement').AuditManagement;
   readonly fga?: import('../security/audit/fga/FgaManager').FgaManager;
   readonly catalog?: import('../OracleCatalog').OracleCatalog;

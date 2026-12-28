@@ -25,6 +25,14 @@ export function transactionXid(txId: number): { usn: number; slot: number; sqn: 
   return { usn: 1 + (txId % count), slot: Math.floor(txId / count) % TRANSACTION_SLOTS, sqn: txId };
 }
 
+const XID_SEGMENT_WEIGHT = 2 ** 48;
+const XID_SLOT_WEIGHT = 2 ** 32;
+
+export function transactionNumberOf(txId: number): number {
+  const { usn, slot, sqn } = transactionXid(txId);
+  return usn * XID_SEGMENT_WEIGHT + slot * XID_SLOT_WEIGHT + sqn;
+}
+
 export function undoSegmentName(usn: number): string {
   return `_SYSSMU${usn}_${SEGMENT_SUFFIXES[usn - 1]}$`;
 }

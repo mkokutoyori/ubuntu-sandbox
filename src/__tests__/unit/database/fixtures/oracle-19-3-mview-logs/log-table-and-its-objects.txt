@@ -1,0 +1,248 @@
+
+User created.
+
+
+Grant succeeded.
+
+
+Table created.
+
+
+Materialized view log created.
+
+
+Table created.
+
+
+Materialized view log created.
+
+
+OBJECT_NAME                                                                                                                      OBJECT_TYPE             STATUS  G T
+-------------------------------------------------------------------------------------------------------------------------------- ----------------------- ------- - -
+I_MLOG$_T                                                                                                                        INDEX                   VALID   N N
+I_MLOG$_U                                                                                                                        INDEX                   VALID   N N
+MLOG$_T                                                                                                                          TABLE                   VALID   N N
+MLOG$_U                                                                                                                          TABLE                   VALID   N N
+RUPD$_T                                                                                                                          TABLE                   VALID   N Y
+SYS_C0010935                                                                                                                     INDEX                   VALID   Y N
+T                                                                                                                                TABLE                   VALID   N N
+U                                                                                                                                TABLE                   VALID   N N
+
+8 rows selected.
+
+
+TABLE_NAME                                                                                                                       T DURATION        TABLESPACE_NAME
+-------------------------------------------------------------------------------------------------------------------------------- - --------------- ------------------------------
+MLOG$_T                                                                                                                          N                 USERS
+MLOG$_U                                                                                                                          N                 USERS
+RUPD$_T                                                                                                                          Y SYS$SESSION
+T                                                                                                                                N                 USERS
+U                                                                                                                                N                 USERS
+
+ Name                                                                                                              Null?    Type
+ ----------------------------------------------------------------------------------------------------------------- -------- ----------------------------------------------------------------------------
+ ID                                                                                                                         NUMBER
+ SNAPTIME$$                                                                                                                 DATE
+ DMLTYPE$$                                                                                                                  VARCHAR2(1)
+ OLD_NEW$$                                                                                                                  VARCHAR2(1)
+ CHANGE_VECTOR$$                                                                                                            RAW(255)
+ XID$$                                                                                                                      NUMBER
+
+ Name                                                                                                              Null?    Type
+ ----------------------------------------------------------------------------------------------------------------- -------- ----------------------------------------------------------------------------
+ A                                                                                                                          VARCHAR2(10)
+ M_ROW$$                                                                                                                    VARCHAR2(255)
+ SEQUENCE$$                                                                                                                 NUMBER
+ SNAPTIME$$                                                                                                                 DATE
+ DMLTYPE$$                                                                                                                  VARCHAR2(1)
+ OLD_NEW$$                                                                                                                  VARCHAR2(1)
+ CHANGE_VECTOR$$                                                                                                            RAW(255)
+ XID$$                                                                                                                      NUMBER
+
+ Name                                                                                                              Null?    Type
+ ----------------------------------------------------------------------------------------------------------------- -------- ----------------------------------------------------------------------------
+ ID                                                                                                                         NUMBER
+ DMLTYPE$$                                                                                                                  VARCHAR2(1)
+ SNAPID                                                                                                                     NUMBER(38)
+ CHANGE_VECTOR$$                                                                                                            RAW(255)
+
+
+1 row created.
+
+
+1 row created.
+
+
+1 row updated.
+
+
+1 row updated.
+
+
+1 row deleted.
+
+
+1 row created.
+
+
+1 row updated.
+
+
+Commit complete.
+
+
+        ID Y    D O
+---------- ---- - -
+CHANGE_VECTOR$$
+--------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
+         1 4000 I N
+FE
+
+         2 4000 I N
+FE
+
+         1 4000 U U
+04
+
+         2 4000 D O
+00
+
+         3 4000 I N
+FF
+
+         1 4000 D O
+00
+
+
+6 rows selected.
+
+
+D O
+- -
+CHANGE_VECTOR$$
+--------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
+A
+----------
+I N
+FE
+x
+
+U U
+04
+x
+
+U N
+04
+y
+
+
+
+LOG_TABLE                                                                                                                        ROW PRI OBJ FIL SEQ INC PUR PUR COM
+-------------------------------------------------------------------------------------------------------------------------------- --- --- --- --- --- --- --- --- ---
+MLOG$_T                                                                                                                          NO  YES NO  NO  NO  NO  NO  NO  NO
+MLOG$_U                                                                                                                          YES NO  NO  YES YES YES NO  NO  NO
+
+
+INDEX_NAME
+--------------------------------------------------------------------------------------------------------------------------------
+TABLE_NAME
+--------------------------------------------------------------------------------------------------------------------------------
+I_MLOG$_T
+MLOG$_T
+
+I_MLOG$_U
+MLOG$_U
+
+SYS_C0010935
+T
+
+
+
+1 row created.
+
+
+1 row deleted.
+
+
+Index created.
+
+drop table mlog$_t
+           *
+ERROR at line 1:
+ORA-32417: must use DROP MATERIALIZED VIEW LOG to drop "ZML"."MLOG$_T"
+
+
+
+Table altered.
+
+
+Table dropped.
+
+
+Table truncated.
+
+
+  COUNT(*)
+----------
+         0
+
+create materialized view log on t
+*
+ERROR at line 1:
+ORA-12000: a materialized view log already exists on table 'T'
+
+
+
+Materialized view created.
+
+
+1 row created.
+
+
+Commit complete.
+
+
+  COUNT(*)
+----------
+         1
+
+
+PL/SQL procedure successfully completed.
+
+
+  COUNT(*)
+----------
+         0
+
+
+Materialized view log dropped.
+
+
+OBJECT_NAME                                                                                                                      OBJECT_TYPE
+-------------------------------------------------------------------------------------------------------------------------------- -----------------------
+I_MLOG$_U                                                                                                                        INDEX
+MLOG$_U                                                                                                                          TABLE
+MV                                                                                                                               TABLE
+MV                                                                                                                               MATERIALIZED VIEW
+SYS_C0010935                                                                                                                     INDEX
+SYS_C0010936                                                                                                                     INDEX
+T                                                                                                                                TABLE
+U                                                                                                                                TABLE
+
+8 rows selected.
+
+
+Table dropped.
+
+
+OBJECT_NAME                                                                                                                      OBJECT_TYPE
+-------------------------------------------------------------------------------------------------------------------------------- -----------------------
+MV                                                                                                                               TABLE
+MV                                                                                                                               MATERIALIZED VIEW
+SYS_C0010935                                                                                                                     INDEX
+SYS_C0010936                                                                                                                     INDEX
+T                                                                                                                                TABLE
+
+
+User dropped.
+
