@@ -1,0 +1,14 @@
+# V3
+{{let v = 0.96*0.018**2+0.04*0.005**2}}
+Avec un modèle EWMA (λ = 0,96), la volatilité estimée hier était de 1,8 %, et le rendement d'hier de 0,5 %. Quelle est la nouvelle volatilité ?
++ {{= sqrt(v)*100 ; 2}} % | √(0,96 × 0,018² + 0,04 × 0,005²) : un jour calme la fait légèrement baisser.
+- {{= sqrt(0.04*0.018**2+0.96*0.005**2)*100 ; 2}} % | Les deux poids sont inversés.
+- {{= (0.96*1.8+0.04*0.5) ; 2}} % | La moyenne se fait sur les variances, pas sur les volatilités.
+- {{= 1.8 ; 2}} % | La volatilité change dès qu'un rendement différent est observé.
+
+# V3
+Un modèle GARCH(1,1) a pour paramètres ω = 0,000004, α = 0,08 et β = 0,87. Quelle est la volatilité quotidienne de long terme ?
++ {{= sqrt(0.000004/0.05)*100 ; 2}} % | √(0,000004 ÷ 0,05).
+- {{= 0.000004/0.05*100 ; 3}} % | C'est la variance : il manque la racine carrée.
+- {{= sqrt(0.000004/0.13)*100 ; 2}} % | Le dénominateur est 1 − α − β, et non 1 − β.
+- {{= sqrt(0.000004/0.95)*100 ; 2}} % | Le dénominateur est 1 − α − β, et non α + β.

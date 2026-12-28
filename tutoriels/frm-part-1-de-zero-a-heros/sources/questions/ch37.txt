@@ -1,0 +1,14 @@
+# V12
+Une obligation vaut 104,00. Si les taux montent de 25 points de base, elle vaut 102,10 ; s'ils baissent d'autant, 105,95. Quelle est sa duration effective ?
++ {{= (105.95-102.1)/(2*104*0.0025) ; 2}} | (105,95 − 102,10) ÷ (2 × 104 × 0,0025).
+- {{= (105.95-102.1)/(104*0.0025) ; 2}} | Il faut diviser par 2 : les taux ont bougé dans les deux sens.
+- {{= (105.95-104)/(2*104*0.0025) ; 2}} | On utilise l'écart total entre les deux prix.
+- {{= (105.95-102.1)/(2*0.0025)/100 ; 2}} | On divise par le prix, 104, et non par 100.
+
+# V12
+{{let r = -7.2*0.0075+0.5*68*0.0075**2}}
+Un portefeuille de 80 millions a une duration modifiée de 7,2 et une convexité de 68. Les taux montent de 75 points de base. Quelle est la variation approximative de sa valeur ?
++ {{= 80*r ; 2}} millions | 80 × (−7,2 × 0,0075 + ½ × 68 × 0,0075²).
+- {{= -80*7.2*0.0075 ; 2}} millions | Ce calcul oublie la convexité.
+- {{= 80*(-7.2*0.0075-0.5*68*0.0075**2) ; 2}} millions | La convexité positive réduit la perte.
+- {{= 80*(-7.2*0.0075+68*0.0075**2) ; 2}} millions | Le terme de convexité est multiplié par un demi.

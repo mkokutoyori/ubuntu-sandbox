@@ -2,6 +2,7 @@ import { writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { boxes } from '../../../scripts/tutorial-pdf/diagram.mjs';
+import { blackScholes } from '../../../scripts/tutorial-pdf/exam/finance.ts';
 import { curves } from '../../../scripts/tutorial-pdf/plot.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -28,6 +29,25 @@ const range = (from, to, count) => Array.from({ length: count + 1 }, (_, i) => f
 const line = (from, to, count, f) => range(from, to, count).map((x) => [x, f(x)]);
 const call = (x, k) => Math.max(x - k, 0);
 const put = (x, k) => Math.max(k - x, 0);
+
+const bondPrice = (percent) => Array.from({ length: 10 }, (_, k) => (k === 9 ? 103.75 : 3.75) / (1 + percent / 100) ** (k + 1)).reduce((sum, flow) => sum + flow, 0);
+const callDelta = (spot, years) => blackScholes({ S: spot, K: 100, r: 0.03, sigma: 0.25, T: years }).deltaCall;
+
+const twoStepPut = () => {
+  const [spot, strike, rate, step] = [50, 52, 0.05, 0.5];
+  const up = Math.exp(0.3 * Math.sqrt(step));
+  const growth = Math.exp(rate * step);
+  const p = (growth - 1 / up) / (up - 1 / up);
+  const back = (high, low) => (p * high + (1 - p) * low) / growth;
+  const node = (price, value) => [price, value].map((x) => x.toFixed(2).replace('.', ',')).join('\nput : ');
+  const lowest = strike - spot / up ** 2;
+  const [afterUp, afterDown] = [back(0, 2), back(2, lowest)];
+  return {
+    root: node(spot, back(afterUp, afterDown)), up: node(spot * up, afterUp), down: node(spot / up, afterDown),
+    upUp: node(spot * up * up, 0), middle: node(spot, 2), downDown: node(spot / up ** 2, lowest),
+  };
+};
+const TREE = twoStepPut();
 
 const withLinks = (svg, links) => svg.replace('>', `>${links.map(([x1, y1, x2, y2]) => `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="#2c3a44" stroke-width="1.6"/>`).join('')}`);
 
@@ -127,6 +147,39 @@ const figures = {
       { points: line(1, 9, 60, (y) => 103 - 8.2 * Math.log(1 + Math.exp((y - 4.6) * 1.1)) / 1.1), color: '#d9822b', label: { x: 1.4, y: 95, text: 'MBS : le prix plafonne' } },
     ],
     xTicks: [[2, '2'], [4, '4'], [6, '6'], [8, '8']], yTicks: [[80, '80'], [100, '100'], [120, '120'], [140, '140']],
+  }),
+  'var-es': curves({
+    width: 620, height: 230, x: [-4, 4], y: [0, 0.45], xLabel: 'gain (en écarts types)', yLabel: 'densité',
+    areas: [{ points: line(-4, -1.645, 60, density), color: '#c0392b' }],
+    lines: [{ points: line(-4, 4, 160, density), color: '#2f6fb0' }],
+    marks: [{ x: -1.645, label: 'VaR 95 %' }, { x: -2.063, label: '' }],
+    dots: [{ x: -2.063, y: 0.0, label: 'ES : moyenne de la zone rouge', dx: -122, dy: -48 }],
+    xTicks: [[-3, '−3'], [-2, '−2'], [-1, '−1'], [0, '0'], [1, '1'], [2, '2'], [3, '3']],
+  }),
+  'duration-convexite': curves({
+    width: 620, height: 240, x: [0, 10], y: [50, 145], xLabel: 'rendement (%)', yLabel: 'prix',
+    lines: [
+      { points: line(0, 10, 80, bondPrice), color: '#2f6fb0', label: { x: 7.4, y: 84, text: 'prix exact' } },
+      { points: line(0, 9.6, 2, (x) => 100 - 8.21 * (x - 3.75)), color: '#d9822b', dashed: true, label: { x: 6.2, y: 66, text: 'estimation par la duration' } },
+    ],
+    dots: [{ x: 3.75, y: 100, label: "aujourd'hui", dy: -8 }],
+    xTicks: [[2, '2'], [4, '4'], [6, '6'], [8, '8']], yTicks: [[60, '60'], [80, '80'], [100, '100'], [120, '120'], [140, '140']],
+  }),
+  arbre: withLinks(boxes({
+    width: 640, height: 210,
+    items: [
+      box('s', 20, 84, 120, 44, TREE.root, BLUE),
+      box('u', 250, 38, 120, 44, TREE.up, BLUE), box('d', 250, 130, 120, 44, TREE.down, BLUE),
+      box('uu', 490, 2, 130, 44, TREE.upUp, GREEN), box('ud', 490, 84, 130, 44, TREE.middle, GREEN), box('dd', 490, 164, 130, 44, TREE.downDown, GREEN),
+    ],
+  }), [[140, 106, 250, 60], [140, 106, 250, 152], [370, 60, 490, 24], [370, 60, 490, 106], [370, 152, 490, 106], [370, 152, 490, 186]]),
+  delta: curves({
+    width: 620, height: 220, x: [60, 140], y: [0, 1.08], xLabel: "prix de l'action (prix d'exercice : 100)", yLabel: 'delta',
+    lines: [
+      { points: line(60, 140, 120, (s) => callDelta(s, 0.5)), color: '#2f6fb0', label: { x: 66, y: 0.2, text: 'six mois' } },
+      { points: line(60, 140, 200, (s) => callDelta(s, 0.03)), color: '#d9822b', label: { x: 104, y: 0.45, text: 'dix jours' } },
+    ],
+    xTicks: [[80, '80'], [100, '100'], [120, '120']], yTicks: [[0.5, '0,5'], [1, '1']],
   }),
 };
 

@@ -1,0 +1,13 @@
+# V1
+Un portefeuille de 12 millions d'euros a une volatilité annuelle de 20 % et un rendement moyen négligeable. Quelle est sa VaR 95 % à 10 jours, avec 252 jours par an ?
++ {{= 12e6*0.2*sqrt(10/252)*1.645 ; 0}} euros | 12 000 000 × 20 % × √(10/252) × 1,645.
+- {{= 12e6*0.2*sqrt(10/252)*1.96 ; 0}} euros | 1,96 est le seuil d'un test bilatéral ; la VaR n'a qu'un côté.
+- {{= 12e6*0.2*10/252*1.645 ; 0}} euros | La volatilité varie avec la racine du temps.
+- {{= 12e6*0.2*1.645 ; 0}} euros | C'est la VaR à un an.
+
+# V1
+Quelle propriété d'une mesure cohérente l'*expected shortfall* respecte-t-il toujours, contrairement à la VaR ?
++ La sous-additivité. | La VaR d'un ensemble peut dépasser la somme des VaR ; l'ES ne le permet pas.
+- La monotonie. | Les deux mesures la respectent.
+- L'homogénéité. | Doubler une position double les deux mesures.
+- L'invariance par translation. | Ajouter des liquidités réduit les deux du même montant.

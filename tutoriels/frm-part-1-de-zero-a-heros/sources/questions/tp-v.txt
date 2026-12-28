@@ -1,0 +1,216 @@
+# V1
+Un portefeuille a un gain annuel normal, de moyenne 4 millions et d'écart type 10 millions. Quelle est sa VaR 99 % à un an ?
++ {{= 23.26-4 ; 2}} millions | 2,326 × 10 − 4.
+- {{= 23.26 ; 2}} millions | Ce calcul oublie le gain moyen, important sur un an.
+- {{= 27.26 ; 2}} millions | Un gain moyen réduit la perte possible.
+- {{= 16.45-4 ; 2}} millions | C'est la VaR à 95 %.
+
+# V1
+La VaR 95 % à un jour est de 2 millions, sous l'hypothèse de rendements normaux de moyenne nulle. Quelle est la VaR 99 % à 5 jours ?
++ {{= 2*2.326/1.645*sqrt(5) ; 2}} millions | 2 × (2,326 ÷ 1,645) × √5.
+- {{= 2*sqrt(5) ; 2}} millions | Ce calcul oublie de changer le niveau de confiance.
+- {{= 2*2.326/1.645*5 ; 2}} millions | L'horizon intervient par sa racine carrée.
+- {{= 2*1.645/2.326*sqrt(5) ; 2}} millions | Le rapport des seuils est inversé.
+
+# V2
+Une simulation historique sur 200 jours donne, comme pires pertes : 58, 51, 47, 44, 40, 39, 37, 36, 34, 33, 31… Quelle est la VaR 95 %, prise comme la dixième pire perte, et l'ES, moyenne des pertes qui la dépassent ?
++ 33 et {{= (58+51+47+44+40+39+37+36+34)/9 ; 1}} | L'ES est la moyenne des neuf pertes supérieures à 33.
+- 40 et {{= (58+51+47+44)/4 ; 1}} | C'est le résultat pour la cinquième pire perte, soit 97,5 %.
+- 33 et {{= 33 ; 1}} | L'ES regarde au-delà de la VaR : elle est plus grande.
+- 58 et {{= 58 ; 1}} | La pire perte n'est pas la VaR à 95 %.
+
+# V2
+Un portefeuille contient beaucoup d'options proches de la monnaie. Quelle méthode de VaR est la moins adaptée ?
++ La méthode delta-normale. | Elle suppose une relation linéaire et ignore la courbure des options.
+- La simulation historique avec réévaluation complète. | Elle recalcule le prix des options dans chaque scénario.
+- La simulation de Monte-Carlo avec réévaluation complète. | Elle traite bien les produits non linéaires.
+- La méthode delta-gamma. | Elle tient compte de la courbure, au moins en partie.
+
+# V3
+{{let v = 0.000002+0.06*0.0009+0.92*0.0004}}
+Un modèle GARCH(1,1) a pour paramètres ω = 0,000002, α = 0,06, β = 0,92. Hier, la volatilité était de 2 % et le rendement de −3 %. Quelle est la nouvelle volatilité ?
++ {{= sqrt(v)*100 ; 2}} % | √(0,000002 + 0,06 × 0,0009 + 0,92 × 0,0004).
+- {{= sqrt(0.000002+0.92*0.0009+0.06*0.0004)*100 ; 2}} % | Les poids α et β sont inversés.
+- {{= sqrt(0.000002/0.02)*100 ; 2}} % | C'est la volatilité de long terme.
+- {{= sqrt(0.92*0.0004)*100 ; 2}} % | Ce calcul oublie le rendement d'hier et la constante.
+
+# V3
+Quelle est la différence essentielle entre un modèle EWMA et un GARCH(1,1) ?
++ Le GARCH prévoit un retour vers une variance de long terme. | L'EWMA correspond à une persistance de 1, sans variance d'équilibre.
+- L'EWMA donne plus de poids aux données anciennes. | Ses poids décroissent avec l'ancienneté.
+- Le GARCH ignore le rendement de la veille. | Il l'utilise, avec le poids α.
+- L'EWMA suppose une volatilité constante. | Elle la met à jour chaque jour.
+
+# V4
+Une entreprise a une intensité de défaut constante de 2,5 % par an. Quelle est la probabilité qu'elle survive quatre ans ?
++ {{= exp(-0.1)*100 ; 1}} % | e^−0,025×4^.
+- {{= (1-exp(-0.1))*100 ; 1}} % | C'est la probabilité de défaut avant quatre ans.
+- {{= 97.5 ; 1}} % | C'est à peu près la survie à un an.
+- {{= 90 ; 1}} % | Une soustraction simple ignore la composition.
+
+# V4
+Une agence note une entreprise à travers le cycle économique. Que faut-il en attendre ?
++ Des notes stables, mais lentes à réagir. | Elle cherche à ne pas suivre chaque variation de la conjoncture.
+- Des notes qui changent souvent avec la conjoncture. | C'est le cas d'une notation *point-in-time*.
+- Des notes identiques à celles déduites des écarts de CDS. | Les CDS réagissent immédiatement aux nouvelles.
+- Des notes réservées aux émetteurs souverains. | La méthode s'applique à tous les émetteurs.
+
+# V5
+Deux États émettent des obligations à dix ans, l'un en dollars, l'autre dans sa monnaie locale. Leurs rendements diffèrent de 5 %. Que mesure cet écart ?
++ Un mélange de risque de crédit, d'inflation et de change. | Dans deux monnaies différentes, l'écart ne se résume pas au crédit.
+- Le seul risque de défaut du second État. | Il faudrait comparer deux dettes dans la même monnaie.
+- La probabilité que le second État fasse défaut. | Un écart de taux n'est pas une probabilité.
+- Le seul risque de liquidité du second marché. | La liquidité peut y contribuer, parmi d'autres causes.
+
+# V6
+Un portefeuille de 100 prêts identiques a un écart type individuel de 80 000 euros et une corrélation des pertes de 0,04. Quel est l'écart type du portefeuille ?
++ {{= 80000*sqrt(100+9900*0.04) ; 0}} euros | 80 000 × √(100 + 100 × 99 × 0,04).
+- {{= 80000*10 ; 0}} euros | Ce calcul suppose des pertes indépendantes.
+- {{= 80000*100 ; 0}} euros | Ce calcul suppose une corrélation de 1.
+- {{= 80000*sqrt(100*0.04) ; 0}} euros | Ce calcul oublie les variances individuelles et le nombre de paires.
+
+# V6
+Dans le modèle à un facteur, le pire taux de défaut à 99,9 % est de 14 %, la PD de 1,5 %, la LGD de 40 % et l'exposition de 500 millions. Quel est le capital requis ?
++ {{= 0.125*0.4*500 ; 1}} millions | (14 % − 1,5 %) × 40 % × 500.
+- {{= 0.14*0.4*500 ; 1}} millions | Le capital ne couvre que ce qui dépasse la perte attendue.
+- {{= 0.015*0.4*500 ; 1}} millions | C'est la perte attendue.
+- {{= 0.125*500 ; 1}} millions | Ce calcul oublie la perte en cas de défaut.
+
+# V6
+Selon le modèle de Merton, à quoi ressemble la position des actionnaires d'une entreprise endettée ?
++ À un *call* acheté sur les actifs de l'entreprise. | Ils touchent ce qui dépasse la dette, et rien si les actifs valent moins.
+- À un *put* acheté sur les actifs de l'entreprise. | Ils gagnent quand les actifs montent, pas quand ils baissent.
+- À une obligation sans risque du même montant. | Leur gain dépend de la valeur des actifs.
+- À un *call* vendu sur la dette de l'entreprise. | Leur perte est limitée à leur mise, contrairement à un vendeur d'option.
+
+# V7
+Une banque modélise ses pertes opérationnelles par une fréquence et une gravité. Quel choix est le plus habituel ?
++ Poisson pour la fréquence, lognormale pour la gravité. | L'une compte des événements rares, l'autre a une longue queue à droite.
+- Lognormale pour la fréquence, Poisson pour la gravité. | Un nombre d'événements est entier, une taille de perte ne l'est pas.
+- Normale pour la fréquence, normale pour la gravité. | La loi normale autorise des valeurs négatives.
+- Uniforme pour la fréquence, binomiale pour la gravité. | Aucune des deux ne correspond aux données observées.
+
+# V7
+Lequel de ces événements n'entre pas dans la définition du risque opérationnel de Bâle ?
++ Un investissement stratégique qui échoue. | Le risque stratégique est exclu, comme le risque de réputation.
+- Un procès perdu face à un client. | Le risque juridique est inclus.
+- Un incendie dans un centre informatique. | Les événements extérieurs et dommages aux actifs sont inclus.
+- Une erreur de saisie d'un ordre de bourse. | C'est un défaut d'exécution, au cœur de la définition.
+
+# V8
+Quelle affirmation sur les tests de résistance est exacte ?
++ Ils complètent la VaR en explorant des scénarios absents de l'historique. | Ils peuvent imaginer des événements jamais observés.
+- Ils remplacent la VaR, car ils donnent une probabilité plus précise. | Leurs scénarios ont rarement une probabilité.
+- Ils doivent être conçus sans l'intervention du Conseil. | Le Conseil et la direction doivent au contraire les examiner.
+- Ils portent toujours sur un horizon d'une seule journée. | Leur horizon est souvent de plusieurs trimestres.
+
+# V9
+Une obligation à un an verse 104 à l'échéance et vaut 100,50. Une autre, à deux ans, verse 5 puis 105 et vaut 102. Quel est le facteur d'actualisation à deux ans ?
+{{let e1 = 100.5/104}}
++ {{= (102-5*e1)/105 ; 4}} | d(1) = 100,5 ÷ 104 = {{= e1 ; 4}}, puis (102 − 5 × d(1)) ÷ 105.
+- {{= 102/110 ; 4}} | Ce calcul place tous les flux à la deuxième année.
+- {{= 102/105 ; 4}} | Ce calcul oublie le coupon de la première année.
+- {{= e1 ; 4}} | C'est le facteur à un an.
+
+# V10
+Un taux de 7 % composé deux fois par an équivaut à quel taux annuel effectif ?
++ {{= (1.035**2-1)*100 ; 3}} % | (1 + 0,07/2)² − 1.
+- {{= 7 ; 3}} % | La capitalisation intermédiaire rapporte un peu plus.
+- {{= 2*ln(1.035)*100 ; 3}} % | C'est le taux continu équivalent.
+- {{= (exp(0.07)-1)*100 ; 3}} % | Ce calcul suppose que les 7 % sont continus.
+
+# V11
+Un investisseur achète une obligation à 98, reçoit un coupon de 4,50 et la revend 96,80 un an plus tard. L'achat a été financé à 2,5 %. Quel est son rendement net ?
+{{let g = (96.8+4.5)/98-1}}
++ {{= g*100-2.5 ; 2}} % | (96,80 + 4,50) ÷ 98 − 1 = {{= g*100 ; 2}} %, moins le coût du financement.
+- {{= g*100 ; 2}} % | C'est le rendement brut.
+- {{= 4.5/98*100-2.5 ; 2}} % | Ce calcul oublie la baisse du prix.
+- {{= (96.8/98-1)*100 ; 2}} % | Ce calcul oublie le coupon et le financement.
+
+# V11
+Quelle hypothèse est nécessaire pour gagner exactement le rendement à l'échéance d'une obligation à coupons ?
++ Les coupons sont replacés à ce même taux, et le titre est conservé. | Sinon, le rendement réalisé sera différent.
+- Les taux du marché montent régulièrement jusqu'à l'échéance. | Les coupons seraient replacés à des taux différents.
+- Le titre est revendu avant l'échéance à son prix d'achat. | Le rendement réalisé dépendrait de la date et du prix.
+- Les coupons sont dépensés dès leur réception. | Il manquerait les intérêts sur les coupons.
+
+# V12
+Une obligation a une duration de Macaulay de 6,3 ans et un rendement de 5 %, composé deux fois par an. Quelle est sa duration modifiée ?
++ {{= 6.3/1.025 ; 2}} | 6,3 ÷ (1 + 0,05/2).
+- {{= 6.3/1.05 ; 2}} | Le taux par période est de 2,5 %.
+- {{= 6.3*1.025 ; 2}} | On divise, on ne multiplie pas.
+- {{= 6.3 ; 2}} | Les deux ne sont égales qu'en composition continue.
+
+# V12
+Une position a une DV01 de 24 000 euros. Un contrat à terme a une DV01 de 75 euros. La position perd quand les taux montent. Comment la couvrir ?
++ Vendre {{= 320 ; 0}} contrats. | 24 000 ÷ 75 ; le vendeur d'un futures sur obligation gagne quand les taux montent.
+- Acheter {{= 320 ; 0}} contrats. | Cela doublerait l'exposition aux taux.
+- Vendre {{= 32 ; 0}} contrats. | Une erreur de facteur dix : 32 contrats ne couvrent que 2 400 euros.
+- Acheter {{= 1800 ; 0}} contrats. | On divise les deux DV01, on ne les multiplie pas.
+
+# V12
+Un gérant peut choisir entre un *bullet* à 10 ans et un *barbell* de 2 et 30 ans, de même valeur et de même duration. Les taux font un grand mouvement parallèle. Quel portefeuille s'en sort le mieux ?
++ Le *barbell*, dans les deux sens. | À duration égale, il a plus de convexité.
+- Le *bullet*, dans les deux sens. | Sa convexité est plus faible.
+- Le *barbell* si les taux baissent, le *bullet* s'ils montent. | La convexité aide dans les deux sens.
+- Aucun : leurs résultats sont identiques. | C'est vrai seulement pour un mouvement minuscule.
+
+# V13
+Une analyse en composantes principales des taux donne trois facteurs. Lequel explique le plus de variance ?
++ Le niveau : tous les taux bougent dans le même sens. | C'est de loin le mouvement le plus fréquent.
+- La pente : les taux courts et longs s'écartent. | C'est le deuxième facteur.
+- La courbure : le milieu bouge contre les extrémités. | C'est le troisième facteur.
+- Aucun : les trois ont le même poids par construction. | Les composantes sont classées par part de variance décroissante.
+
+# V14
+{{let u = exp(0.2)}}
+{{let p = (exp(0.05)-1/u)/(u-1/u)}}
+Un arbre à une étape d'un an, avec une volatilité de 20 % et un taux de 5 %, utilise u = e^σ√Δt^ et d = 1/u. Quelle est la probabilité risque-neutre de hausse ?
++ {{= p ; 4}} | u = {{= u ; 4}}, d = {{= 1/u ; 4}} ; p = (e^0,05^ − d) ÷ (u − d).
+- {{= 1-p ; 4}} | C'est la probabilité de baisse.
+- {{= 0.5 ; 4}} | La probabilité risque-neutre dépend du taux et de la volatilité.
+- {{= (1-1/u)/(u-1/u) ; 4}} | Ce calcul suppose un taux nul, comme pour un futures.
+
+# V14
+Dans un arbre à une étape, un *call* vaudra 12 si l'action monte à 112 et 0 si elle baisse à 92. Combien d'actions faut-il acheter pour couvrir un *call* vendu ?
++ {{= 0.6 ; 2}} | (12 − 0) ÷ (112 − 92).
+- {{= 20/12 ; 2}} | Le rapport est inversé.
+- {{= 12/112 ; 2}} | On divise par l'écart entre les deux prix.
+- {{= 1 ; 2}} | Une action entière dépasserait la sensibilité de l'option.
+
+# V15
+{{let b = BS({S:100,K:100,r:0.05,sigma:0.2,T:1})}}
+S = 100, K = 100, taux 5 %, volatilité 20 %, un an, sans dividende. On donne N(0,35) = {{= N(0.35) ; 4}} et N(0,15) = {{= N(0.15) ; 4}}. Quel est le prix du *call* européen ?
++ {{= b.call ; 2}} | d~1~ = 0,35 et d~2~ = 0,15 : 100 N(d~1~) − 100 e^−0,05^ N(d~2~).
+- {{= b.put ; 2}} | C'est le prix du *put*.
+- {{= 100*N(0.35)-100*N(0.15) ; 2}} | Ce calcul oublie d'actualiser le prix d'exercice.
+- {{= 100*N(0.35)-100*exp(-0.05)*N(0.35) ; 2}} | Ce calcul utilise N(d~1~) deux fois.
+
+# V15
+Une entreprise a 5 millions d'actions et émet 500 000 warrants. Un *call* ordinaire de mêmes caractéristiques vaut 8,80. Que vaut un warrant ?
++ {{= 8.8*10/11 ; 2}} | 8,80 × 5 ÷ (5 + 0,5) : l'exercice dilue les actions.
+- {{= 8.8 ; 2}} | Ce calcul oublie la dilution.
+- {{= 8.8*0.9 ; 2}} | Le facteur est N ÷ (N + M), pas 1 − M ÷ N.
+- {{= 8.8*1.1 ; 2}} | La dilution réduit la valeur.
+
+# V15
+La volatilité implicite d'une option passe de 22 % à 30 %, sans que l'action bouge. Que s'est-il passé ?
++ Le prix de l'option a augmenté. | La volatilité implicite est déduite du prix : elles montent ensemble.
+- L'action a été plus volatile dans le passé. | La volatilité implicite regarde l'avenir, pas l'historique.
+- Le prix d'exercice de l'option a été relevé. | Il est fixé par le contrat.
+- L'échéance de l'option s'est éloignée. | Elle ne peut que se rapprocher.
+
+# V16
+{{let nn = 6000/1.5}}
+Un portefeuille delta neutre a un gamma de −6 000. Une option négociable a un gamma de 1,5 et un delta de 0,55. Comment le rendre neutre en gamma et en delta ?
++ Acheter {{= 4000 ; 0}} options et vendre {{= 2200 ; 0}} actions. | 6 000 ÷ 1,5 ; elles apportent un delta de 4 000 × 0,55, que l'on annule.
+- Acheter {{= 4000 ; 0}} options et acheter {{= 2200 ; 0}} actions. | Les options apportent un delta positif : il faut vendre des actions.
+- Acheter {{= 4000 ; 0}} options, sans toucher aux actions. | Le portefeuille n'est plus neutre en delta.
+- Vendre {{= 4000 ; 0}} options et acheter {{= 2200 ; 0}} actions. | Le gamma serait encore plus négatif.
+
+# V16
+Quelle option a le gamma le plus élevé ?
++ Une option à la monnaie, à une semaine de l'échéance. | Le delta peut y passer presque d'un coup de 0 à 1.
+- Une option à la monnaie, à deux ans de l'échéance. | Son delta change lentement ; c'est son vega qui est élevé.
+- Une option très en dehors, à une semaine de l'échéance. | Son delta reste proche de zéro.
+- Une option très dans la monnaie, à deux ans de l'échéance. | Son delta reste proche de 1.

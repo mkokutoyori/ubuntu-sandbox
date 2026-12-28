@@ -1,0 +1,14 @@
+# V14
+{{let p = (exp(0.03*0.5)-0.88)/(1.14-0.88)}}
+Une action de 80 vaudra dans six mois 14 % de plus ou 12 % de moins. Le taux continu est de 3 %. Quel est le prix d'un *call* européen à six mois de prix d'exercice 82 ?
++ {{= exp(-0.015)*p*9.2 ; 2}} | p = (e^0,015^ − 0,88) ÷ 0,26 = {{= p ; 4}} ; gain de 91,2 − 82 = 9,20 en cas de hausse.
+- {{= p*9.2 ; 2}} | Ce calcul oublie d'actualiser.
+- {{= exp(-0.015)*0.5*9.2 ; 2}} | La probabilité risque-neutre n'est pas de 50 %.
+- {{= exp(-0.015)*(1-p)*9.2 ; 2}} | Les probabilités de hausse et de baisse sont inversées.
+
+# V14
+Un *put* européen vaut 6,10 dans un arbre binomial. À un nœud intermédiaire, exercer rapporterait plus que continuer. Que peut-on dire du *put* américain identique ?
++ Il vaut plus de 6,10. | La possibilité d'exercer à ce nœud augmente sa valeur, et tous les nœuds précédents.
+- Il vaut exactement 6,10. | L'égalité suppose qu'un exercice anticipé ne soit jamais intéressant.
+- Il vaut moins de 6,10. | Un droit supplémentaire ne peut pas réduire le prix.
+- Il ne peut pas être évalué par cet arbre. | L'arbre binomial est justement bien adapté aux options américaines.

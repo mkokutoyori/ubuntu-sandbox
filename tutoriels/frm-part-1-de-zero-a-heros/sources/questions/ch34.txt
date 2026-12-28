@@ -1,0 +1,14 @@
+# V6
+{{let sd = 3*0.45*sqrt(0.04*0.96)}}
+Un prêt de 3 millions a une PD de 4 % et une LGD de 45 %. Quel est l'écart type de la perte ?
++ {{= sd*1e6 ; 0}} euros | 3 000 000 × 45 % × √(0,04 × 0,96).
+- {{= 3e6*0.45*0.04 ; 0}} euros | C'est la perte attendue.
+- {{= 3e6*sqrt(0.04*0.96) ; 0}} euros | Ce calcul oublie la perte en cas de défaut.
+- {{= 3e6*0.45*0.04*0.96 ; 0}} euros | Il manque la racine carrée.
+
+# V6
+L'écart de crédit d'une entreprise est de 240 points de base et le taux de recouvrement supposé de 60 %. Quelle est son intensité de défaut approximative ?
++ {{= 6 ; 1}} % par an | 2,4 % ÷ (1 − 0,60).
+- {{= 4 ; 1}} % par an | Ce calcul divise par le recouvrement au lieu de la perte.
+- {{= 2.4 ; 1}} % par an | Ce calcul suppose un recouvrement nul.
+- {{= 0.96 ; 1}} % par an | On divise par la perte en cas de défaut, on ne multiplie pas.

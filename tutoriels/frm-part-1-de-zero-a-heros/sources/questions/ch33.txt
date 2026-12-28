@@ -1,0 +1,13 @@
+# V4
+Les taux de défaut cumulés d'une catégorie sont de 3,0 % à 3 ans, 4,6 % à 4 ans et 6,5 % à 5 ans. Quelle est la probabilité de faire défaut pendant la cinquième année, sachant que l'entreprise a survécu quatre ans ?
++ {{= 1.9/95.4*100 ; 2}} % | (6,5 − 4,6) ÷ (100 − 4,6).
+- {{= 1.9 ; 2}} % | C'est la probabilité inconditionnelle, vue d'aujourd'hui.
+- {{= 1.9/93.5*100 ; 2}} % | On divise par la survie à quatre ans, pas à cinq.
+- {{= 6.5/5 ; 2}} % | Une moyenne annuelle ignore la forme de la courbe.
+
+# V5
+Pourquoi un État fait-il parfois défaut sur une dette libellée dans sa propre monnaie ?
++ Parce que créer de la monnaie coûterait trop cher en inflation. | L'inflation et la dépréciation peuvent faire plus de dégâts qu'un défaut.
+- Parce qu'il n'a pas le droit d'imposer ses propres citoyens. | Il en a le pouvoir, même s'il peut hésiter à l'utiliser.
+- Parce que sa dette est toujours garantie par un autre État. | Ce n'est pas le cas en général.
+- Parce que les agences refusent de noter ce type de dette. | Elles notent aussi bien la dette locale que la dette en devises.
