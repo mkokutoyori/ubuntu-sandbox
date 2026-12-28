@@ -19,7 +19,6 @@ import { PowerShellSubShell } from '@/terminal/subshells/PowerShellSubShell';
 import { resetCounters } from '@/network/core/types';
 import { resetDeviceCounters } from '@/network/devices/DeviceFactory';
 import { Logger } from '@/network/core/Logger';
-import { installPoshSyslog } from '@/__tests__/support/poshSyslog';
 
 let sub: PowerShellSubShell;
 const ps = async (line: string): Promise<string> => (await sub.processLine(line)).output.join('\n');
@@ -59,8 +58,6 @@ describe('a line stopped half-way', () => {
 });
 
 describe('Send-SyslogMessage fails with terminating errors', () => {
-  beforeEach(() => installPoshSyslog(ps));
-
   it('an unreachable server is caught', async () => {
     expect((await ps("try { Send-SyslogMessage -Server 192.0.2.1 -Transport TCP -Message m -Severity Error -Facility local0; 'sent' } catch { 'caught' }")).trim()).toBe('caught');
   });

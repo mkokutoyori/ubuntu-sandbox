@@ -26,9 +26,10 @@
  * la completion de chemin de PowerShell (TabExpansion2 / CompleteFilename) :
  * dossiers suivis de `\`, chemin entre apostrophes si le nom contient une
  * espace ou un caractere special, dossiers seuls pour `Set-Location` et
- * `Push-Location` (de memoire : aucune transcription n'est atteignable d'ici),
- * `~` developpe en dossier personnel, jokers acceptes, les barres obliques
- * rendues en barres inverses. Pour cmd.exe : la completion (CompletionChar)
+ * `Push-Location`, `~` developpe en dossier personnel, jokers acceptes, les
+ * barres obliques rendues en barres inverses ; un nom relatif revient avec `.\`
+ * et un chemin depuis la racine avec son lecteur (CompletionCompleters.cs,
+ * tag v7.6.0). Pour cmd.exe : la completion (CompletionChar)
  * ne rend que le nom, entoure de guillemets s'il contient une espace, sans
  * barre finale sur un dossier, et `cd` ne parcourt que les dossiers. Aucun
  * des deux n'ajoute de completion dans `Read-Host` : PowerShell y laisse la
@@ -124,26 +125,26 @@ async function enter(session: WindowsTerminalSession, line: string): Promise<voi
 describe('path completion from the engine', () => {
   it('completes from the root of the drive with a leading backslash', async () => {
     const ps = await engine();
-    expect(ps.getCompletions('Get-ChildItem \\Alp')).toEqual(['\\Alpha\\']);
+    expect(ps.getCompletions('Get-ChildItem \\Alp')).toEqual(['C:\\Alpha\\']);
   });
 
   it('lists the root with a lone backslash', async () => {
     const ps = await engine();
     const found = ps.getCompletions('Get-ChildItem \\');
-    expect(found).toContain('\\Alpha\\');
-    expect(found).toContain('\\Beta\\');
-    expect(found).toContain('\\Users\\');
+    expect(found).toContain('C:\\Alpha\\');
+    expect(found).toContain('C:\\Beta\\');
+    expect(found).toContain('C:\\Users\\');
   });
 
   it('completes the root for Set-Location and cd, directories only', async () => {
     const ps = await engine();
-    expect(ps.getCompletions('cd \\Al')).toEqual(['\\Alpha\\']);
-    expect(ps.getCompletions('Set-Location \\Alpha\\')).toEqual(['\\Alpha\\Deep\\', '\\Alpha\\Sub\\']);
+    expect(ps.getCompletions('cd \\Al')).toEqual(['C:\\Alpha\\']);
+    expect(ps.getCompletions('Set-Location \\Alpha\\')).toEqual(['C:\\Alpha\\Deep\\', 'C:\\Alpha\\Sub\\']);
   });
 
   it('completes with a forward slash from the root and answers with backslashes', async () => {
     const ps = await engine();
-    expect(ps.getCompletions('Get-ChildItem /Alp')).toEqual(['\\Alpha\\']);
+    expect(ps.getCompletions('Get-ChildItem /Alp')).toEqual(['C:\\Alpha\\']);
   });
 
   it('lists the drive root after C:\\', async () => {
@@ -161,14 +162,15 @@ describe('path completion from the engine', () => {
 
   it('completes relative names, .\\ and ..\\ — WITNESS', async () => {
     const ps = await engine();
-    expect(ps.getCompletions('Get-ChildItem Doc')).toEqual(['Documents\\']);
+    expect(ps.getCompletions('Get-ChildItem Doc')).toEqual(['.\\Documents\\']);
     expect(ps.getCompletions('Get-ChildItem .\\Do')).toEqual(['.\\Documents\\', '.\\Downloads\\']);
-    expect(ps.getCompletions('Get-ChildItem ..\\Administrator\\to')).toEqual(['..\\Administrator\\todo.txt']);
+    expect(ps.getCompletions('Get-ChildItem ..\\Defa')).toEqual(['..\\Default\\']);
+    expect(ps.getCompletions('Get-ChildItem ..\\Administrator\\to')).toEqual(['.\\todo.txt']);
   });
 
   it('expands ~ to the home directory', async () => {
     const ps = await engine('C:\\Alpha');
-    expect(ps.getCompletions('Get-ChildItem ~\\Do')).toEqual(['~\\Documents\\', '~\\Downloads\\']);
+    expect(ps.getCompletions('Get-ChildItem ~\\Do')).toEqual(['C:\\Users\\Administrator\\Documents\\', 'C:\\Users\\Administrator\\Downloads\\']);
   });
 
   it('keeps the quote when a name has a space', async () => {
@@ -182,24 +184,24 @@ describe('path completion from the engine', () => {
   it('offers only directories to Set-Location and files too to Get-Content', async () => {
     const ps = await engine('C:\\Alpha');
     expect(ps.getCompletions('Set-Location n')).toEqual([]);
-    expect(ps.getCompletions('Get-Content n')).toEqual(['notes.md', 'notes.txt']);
+    expect(ps.getCompletions('Get-Content n')).toEqual(['.\\notes.md', '.\\notes.txt']);
   });
 
   it('completes a wildcard pattern', async () => {
     const ps = await engine('C:\\Alpha');
-    expect(ps.getCompletions('Get-ChildItem *.tx')).toEqual(['notes.txt', 'readme.txt']);
+    expect(ps.getCompletions('Get-ChildItem *.tx')).toEqual(['.\\notes.txt', '.\\readme.txt']);
   });
 
   it('completes after a parameter that takes a path', async () => {
     const ps = await engine();
-    expect(ps.getCompletions('Get-ChildItem -Path \\Be')).toEqual(['\\Beta\\']);
+    expect(ps.getCompletions('Get-ChildItem -Path \\Be')).toEqual(['C:\\Beta\\']);
     expect(ps.getCompletions('Get-Content -LiteralPath C:\\Beta\\d')).toEqual(['C:\\Beta\\data.csv']);
   });
 
   it('completes a path inside a subexpression or after a pipe', async () => {
     const ps = await engine();
-    expect(ps.getCompletions('Get-Process | Out-File \\Al')).toEqual(['\\Alpha\\']);
-    expect(ps.getCompletions('(Get-Content \\Alpha\\rea')).toEqual(['\\Alpha\\readme.txt']);
+    expect(ps.getCompletions('Get-Process | Out-File \\Al')).toEqual(['C:\\Alpha\\']);
+    expect(ps.getCompletions('(Get-Content \\Alpha\\rea')).toEqual(['C:\\Alpha\\readme.txt']);
   });
 });
 
@@ -229,7 +231,7 @@ describe('a command split by a trailing backtick', () => {
     const ps = await engine();
     await ps.processLine(`Get-ChildItem -Path ${BACKTICK}`);
 
-    expect(ps.getCompletions('  \\Alp')).toEqual(['\\Alpha\\']);
+    expect(ps.getCompletions('  \\Alp')).toEqual(['C:\\Alpha\\']);
   });
 
   it('completes the value of a parameter named on the line before', async () => {
@@ -265,7 +267,7 @@ describe('values that PowerShell enumerates', () => {
   it('completes a command name at command position when the word is a path', async () => {
     const ps = await engine();
     expect(ps.getCompletions('.\\Doc')).toEqual(['.\\Documents\\']);
-    expect(ps.getCompletions('\\Alp')).toEqual(['\\Alpha\\']);
+    expect(ps.getCompletions('\\Alp')).toEqual(['C:\\Alpha\\']);
   });
 });
 
@@ -273,7 +275,7 @@ describe('Tab in the graphical Windows terminal, PowerShell', () => {
   it('completes a path from the root', async () => {
     const session = await terminal();
 
-    expect(tab(session, 'cd \\Alp')).toBe('cd \\Alpha\\');
+    expect(tab(session, 'cd \\Alp')).toBe('cd C:\\Alpha\\');
   });
 
   it('completes a parameter behind the >> prompt', async () => {
@@ -288,7 +290,7 @@ describe('Tab in the graphical Windows terminal, PowerShell', () => {
     const session = await terminal();
     await enter(session, `Get-ChildItem -Path ${BACKTICK}`);
 
-    expect(tab(session, '  \\Alp')).toBe('  \\Alpha\\');
+    expect(tab(session, '  \\Alp')).toBe('  C:\\Alpha\\');
   });
 
   it('cycles through the candidates of a directory and comes back with Shift+Tab', async () => {
@@ -300,8 +302,8 @@ describe('Tab in the graphical Windows terminal, PowerShell', () => {
     const second = session.getInputBuf();
     session.handleKey(key('Tab', true));
 
-    expect(first).toBe('cd \\Alpha\\Deep\\');
-    expect(second).toBe('cd \\Alpha\\Sub\\');
+    expect(first).toBe('cd C:\\Alpha\\Deep\\');
+    expect(second).toBe('cd C:\\Alpha\\Sub\\');
     expect(session.getInputBuf()).toBe(first);
   });
 

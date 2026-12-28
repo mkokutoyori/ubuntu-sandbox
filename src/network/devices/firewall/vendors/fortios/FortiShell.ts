@@ -1,3 +1,4 @@
+import { withoutReservedInterfaces } from './runtime/reservedInterfaceBlocks';
 import { GET_INCOMPLETE_BRANCHES, GET_SILENT_BRANCHES } from './diag/diagnoseBranches';
 import { procCpuinfoLines, procMeminfoLines, VIRTUAL_CPU_NAME } from './diag/systemLoad';
 import { renderBfdNeighbors, renderIpsecCryptoStats, renderKernelRoutes } from './diag/kernelViews';
@@ -140,7 +141,7 @@ function outsideOspf(name: string, physical: boolean): OspfInterfaceFacts {
 
 export { FORTI_COMMAND_FAIL };
 
-const PER_MEMBER_LINE = /^set (priority|hostname)\b/;
+const PER_MEMBER_LINE = /^set (priority|hostname|ha-priority)\b/;
 
 const DEFAULT_ADMINISTRATIVE_INTERFACE = 'jsconsole';
 
@@ -529,7 +530,7 @@ export class FortiShell {
     let insideLocalCertificates = false;
     let entry: string[] | null = null;
 
-    for (const line of this.wholeConfiguration({ full: false })) {
+    for (const line of withoutReservedInterfaces(this.wholeConfiguration({ full: false }), (name) => this.fw.isHaManagementInterface(name))) {
       const trimmed = line.trim();
       if (trimmed === 'config system ha') { insideHa = true; continue; }
       if (insideHa) { if (trimmed === 'end') insideHa = false; continue; }

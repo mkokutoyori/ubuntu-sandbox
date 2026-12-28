@@ -21,7 +21,7 @@ const memberConfiguration = (hostname: string, priority: number): string[] => [
   'config firewall policy', 'edit 1', 'set name "LAN-vers-REGION"', 'set srcintf "port1"', 'set dstintf "port2"', 'set srcaddr "all"', 'set dstaddr "all"',
   'set service "ALL"', 'set action accept', 'set schedule "always"', 'next', 'end',
   'config system ha', 'set group-name "CLUSTER-BRUMEVENT"', 'set mode a-p', 'set password "HAdeBrumevent2026!"', 'set hbdev "port5" 50 "port6" 100',
-  'set session-pickup enable', `set priority ${priority}`, 'set override disable', 'set monitor "port1" "port2"', 'end',
+  'set session-pickup enable', `set priority ${priority}`, 'set override disable', 'set ha-uptime-diff-margin 10', 'set monitor "port1" "port2"', 'end',
 ];
 
 export async function buildHaRoutingLab(): Promise<CampusLab> {

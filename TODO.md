@@ -255,6 +255,25 @@ restent soumis a la politique comme n'importe quel flux. C'est le cote
 sur (un assistant ELARGIT ce qui passe), mais une maquette qui compte sur
 eux echouera.
 
+## Systeme de fichiers Linux
+
+### [vfs] un chemin qui traverse un fichier repond « No such file or directory »
+
+Vu le 2026-12-28 en ecrivant une sonde : sur un serveur Linux, `ls /etc/passwd/x`,
+`cat`, `stat`, `cp`, `mv`, `rm`, `touch`, `head`, `tail`, `wc`, `grep`, `sort`,
+`file`, `du`, `find`, `chmod`, `chown`, `rmdir` et `readlink -v` repondent
+`No such file or directory` ; path_resolution(7) rend ENOTDIR, donc
+`Not a directory`, des qu'un composant intermediaire n'est pas un repertoire.
+`mkdir`, `ln -s`, `cd` et la redirection `>` repondent deja juste. `ls
+/etc/passwd/` (barre finale) liste le fichier au lieu de refuser de meme.
+
+Cause : `VirtualFileSystem.resolveInode` rend `null` sans dire pourquoi, et 169
+fichiers de `src/network/devices/linux` ecrivent eux-memes la phrase (301 fois).
+Pourquoi ce n'est pas ferme : c'est un chantier a lui seul — donner a la
+resolution d'un chemin la raison de son echec (ENOENT, ENOTDIR, ELOOP, EACCES ;
+`VfsPath` et `PathError` en portent deja trois), puis faire passer chaque
+commande par `strerror` au lieu de sa phrase.
+
 ## Pile TCP/IP
 
 ### [netfilter] la ligne LOG d'IPv6 et `--log-uid` ne suivent pas encore nf_log_syslog.c
@@ -6300,7 +6319,7 @@ Mesuré ensuite dans un Chromium réel (CDP, tas après `gc`, 15 000 lignes) : l
 
 ## FortiOS — visible attributes: 104 still differ from the real image (inventory capture)
 
-Seen with `get` on every table of the schema at its default state (corpus generated from the schema, replayed on the 7.6.2 build3462 image and on the simulator; the lists are compared as sets). Left: attributes that exist only in the simulator (`ssh-kex-algo` family and `vdom-mode` in `system global`, console `mode`/`baudrate`, `vcluster`, `span-*`, `ssh` algorithms…), tables a single-vdom FortiGate refuses (`config vdom`, `config system vdom-property`, `config system nat64`), `tos`/`tos-negate` (real shows them only once `tos-mask` is set) and `ha-mgmt-status` (real hides it in standalone mode; gating it needs `set mode a-p`, and a lone `a-p` unit in the simulator stops forwarding — separate defect). Also: 1288 attributes the real `get` lists that the schema does not declare (184 in `system global`, 107 in `system settings`, 83 in `system interface`…); their types are not readable from `get`.
+Seen with `get` on every table of the schema at its default state (corpus generated from the schema, replayed on the 7.6.2 build3462 image and on the simulator; the lists are compared as sets). Left: attributes that exist only in the simulator (`ssh-kex-algo` family and `vdom-mode` in `system global`, console `mode`/`baudrate`, `vcluster`, `span-*`, `ssh` algorithms…), tables a single-vdom FortiGate refuses (`config vdom`, `config system vdom-property`, `config system nat64`), `tos`/`tos-negate` (real shows them only once `tos-mask` is set). Also: 1288 attributes the real `get` lists that the schema does not declare (184 in `system global`, 107 in `system settings`, 83 in `system interface`…); their types are not readable from `get`.
 - [oracle-sqlplus] Measured on Oracle Free 23.26.4 (script of 60 client commands): EDIT is unknown (LIST, CHANGE, APPEND, DEL, INPUT, SAVE and GET exist); SET ECHO ON does not echo the commands of a script.
 
 - [oracle-plan] `EXPLAIN PLAN FOR` and `SELECT * FROM TABLE(DBMS_XPLAN.DISPLAY[(table, statement_id, format)])` answer the measured layout (rows of the plan table, `plan/PlanTable.ts` and `plan/PlanFormatter.ts`), and SET AUTOTRACE prints that table in its `Execution Plan` section. EXPLAIN PLAN resolves the statement it explains (ORA-00942, ORA-00904, ORA-01039 for the objects under a view and for a dictionary view without SELECT ANY DICTIONARY), so AUTOTRACE reaches SP2-0612. Measured on Oracle Free 23.26.4, still open: a MODEL clause is not parsed there (ORA-00900 where Oracle explains it); EXPLAIN PLAN of V$MYSTAT by a user holding only SELECT_CATALOG_ROLE answers `ORA-28113: A virtual private database policy (VPD) predicate error has occurred.` on 23.26, where the simulator explains it; PLAN_TABLE is not a table (`select`/`delete from plan_table` answer ORA-00942), so the plan AUTOTRACE explains stays in the session store where SQL*Plus deletes it, and the `SELECT COUNT(*) FROM SYS.USER_TABLES WHERE TABLE_NAME = 'PLAN_TABLE'` check is not sent. Also open, remeasured on 19.3 (captures cag17, cag32): DISPLAY_CURSOR / DISPLAY_AWR; the sections of ALL and ADVANCED (Query Block Name / Object Alias, Outline Data, Column Projection, Query Block Registry), both accepted and printed as TYPICAL; the plan hash value; cost, rows and bytes, which are the simulator's own estimates (real: a full scan of a small table costs 3, `(%CPU)` is 25 on a sort above it, rows follow the selectivity of the predicate, bytes the average length of the columns read); everything the cost decides, that is the MERGE JOIN and the join order, an index range scan chosen for BETWEEN or `<`, an EXISTS turned into a join with its index access, the FULL SCAN / FAST FULL SCAN choice of COUNT(*) on a large table; the predicates of joins; the note `estimated index size: 65536  bytes` of CREATE INDEX; MERGE, which is explained as a bare SELECT STATEMENT; the 'adaptive plan' Note. All of it needs an optimizer cost model, a subsystem of its own. Columns of PLAN_TABLE left null or simplified (measured on 19.3): OBJECT_ALIAS, OBJECT_INSTANCE, QBLOCK_NAME, PROJECTION, and OTHER_XML without `qb_registry` nor `outline_data`.
@@ -7567,3 +7586,13 @@ n'existe pas. Les regles SORTANTES du groupe `Active Directory Domain Services` 
 n'ont pas ete trouves dans une source publique. **Pourquoi ce n'est pas ferme** : trois protocoles entiers (kpasswd, MS-WSDS,
 MS-MAIL/BROWSER) et des noms de regles sans source.
 - **[oracle-rows-of-mixed-length]** Measured on 19.3 (December 2026): the gifts table of the RMAN book, rows of 24 then 33 bytes, fills its blocks with 249, 204, then 191 rows; the simulator puts 199 in every block, because `RowLocator` derives one `rowsPerBlock` from the average row length when the segment gets its first rows. To close: fill the blocks row by row from the stored length of each (`layoutOf`, `rowsPerDataBlock`, `SegmentFullness`, `noteChangedRows`), then run the RMAN book chapter 21 again.
+
+### FortiGate HA: what `config system ha` still refuses
+
+Measured against the CLI reference 7.6.7: `authentication`, `encryption`, `key`, `ipsec-phase2-proposal`, `backup-hbdev`, `bounce-intf-upon-failover`, `ssd-failover`, `ha-direct`, `config vcluster`, the unicast
+heartbeat, the FGSP settings (`standalone-config-sync`, `session-sync-dev`, `session-pickup-nat`, `session-pickup-expectation`) and the whole a-a balancing (`schedule`, `weight`, the `*-threshold` list) answer
+`command parse error`. Virtual clusters and a-a balancing are each a subsystem (one election and one forwarding decision per VDOM, sessions handed to a subordinate over the heartbeat).
+`diagnose sys ha dump-by group` is known from three captures (Fortinet community, administration guide), but `state/o/chg_time`, `linkfails`, the truncated heartbeat MAC and the jiffies base are not explained by any of them: not
+rendered rather than guessed. `diagnose sys ha history read` has no capture at all.
+`config ha-mgmt-interfaces` has no `gateway`, `gateway6`, `dst`, `dst6`: a reserved interface answers its own subnet only. The real unit keeps these routes in a hidden virtual domain of its own (`vsys_hamgmt`), which the
+simulator does not have.

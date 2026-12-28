@@ -5,17 +5,6 @@ import { Cable } from '@/network/hardware/Cable';
 import { IPAddress, SubnetMask } from '@/network/core/types';
 import { PowerShellSubShell } from '@/terminal/subshells/PowerShellSubShell';
 
-export const POSH_SYSLOG_HOME = 'C:\\Program Files\\PowerShell\\Modules\\Posh-SYSLOG\\4.1.5';
-
-export const POSH_SYSLOG_INSTALL = [
-  `New-Item -ItemType Directory -Path '${POSH_SYSLOG_HOME}' -Force | Out-Null`,
-  `Set-Content -Path '${POSH_SYSLOG_HOME}\\Posh-SYSLOG.psd1' -Value "ModuleVersion = '4.1.5'", "FunctionsToExport = @('Send-SyslogMessage')"`,
-] as const;
-
-export async function installPoshSyslog(run: (line: string) => Promise<unknown>): Promise<void> {
-  for (const line of POSH_SYSLOG_INSTALL) await run(line);
-}
-
 export type PoshShell = ReturnType<typeof PowerShellSubShell.create>['subShell'];
 
 export const runPosh = async (shell: PoshShell, line: string): Promise<string> => (await shell.processLine(line)).output.join('\n');
@@ -34,6 +23,5 @@ export async function poshSyslogLab(): Promise<{ windows: WindowsPC; collector: 
   await collector.executeCommand('sudo systemctl restart rsyslog');
   windows.setCurrentUser('Administrator');
   const shell = PowerShellSubShell.create(windows).subShell;
-  await installPoshSyslog(line => runPosh(shell, line));
   return { windows, collector, shell };
 }

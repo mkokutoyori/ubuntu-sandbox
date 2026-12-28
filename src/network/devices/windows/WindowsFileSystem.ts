@@ -16,6 +16,7 @@ import { IanaServiceRegistry } from '../../core/ports/IanaServiceRegistry';
 import { normalizeWindowsPath, uncRootOf } from './windowsPath';
 import { WINDOWS_PROGRAMS, type WinProgram } from './WinPrograms';
 import { homeModuleManifests } from './PowerShellHomeModules';
+import { sharedModuleFiles } from './PowerShellSharedModules';
 import {
   ERROR_ACCESS_DENIED, ERROR_DIR_NOT_EMPTY, ERROR_DIRECTORY, ERROR_DUPLICATE_NAME, ERROR_FILE_NOT_FOUND,
   ERROR_INVALID_NAME, ERROR_NOT_SAME_DEVICE, ERROR_NOT_SUPPORTED, ERROR_PATH_NOT_FOUND, ERROR_SHARING_VIOLATION,
@@ -540,7 +541,7 @@ export class WindowsFileSystem {
     }
 
     for (const program of WINDOWS_PROGRAMS) this.installProgram(program);
-    for (const [path, content] of homeModuleManifests()) {
+    for (const [path, content] of [...homeModuleManifests(), ...sharedModuleFiles()]) {
       this.mkdirp(path.slice(0, path.lastIndexOf('\\')));
       this.createFile(path, content);
     }

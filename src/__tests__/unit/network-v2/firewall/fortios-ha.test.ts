@@ -44,6 +44,15 @@ import { makeFlowKey } from '@/network/devices/firewall/session/FlowKey';
 import { resetCounters, MACAddress } from '@/network/core/types';
 import { resetDeviceCounters } from '@/network/devices/DeviceFactory';
 import { Logger } from '@/network/core/Logger';
+import { VirtualTimeScheduler, __setDefaultScheduler } from '@/events/Scheduler';
+
+const HELLO_STATE_MS = 21_000;
+
+function horloge(): VirtualTimeScheduler {
+  const clock = new VirtualTimeScheduler();
+  __setDefaultScheduler(clock);
+  return clock;
+}
 
 function run(sh: FortiShell, ...lines: string[]): string {
   let last = '';
@@ -186,20 +195,22 @@ describe('les battements de coeur traversent le fil', () => {
   });
 
   it('un groupe different n`est pas la meme grappe', () => {
+    const clock = horloge();
     const labo = laboratoire();
     run(labo.b.sh, 'config system ha', 'set group-id 99', 'end');
 
-    battre(labo);
+    clock.advance(HELLO_STATE_MS);
 
     expect(role(labo.a)).toBe('master');
     expect(role(labo.b)).toBe('master');
   });
 
   it('un mot de passe different est rejete', () => {
+    const clock = horloge();
     const labo = laboratoire();
     run(labo.b.sh, 'config system ha', 'set password "AutreSecret"', 'end');
 
-    battre(labo);
+    clock.advance(HELLO_STATE_MS);
 
     expect(role(labo.b)).toBe('master');
   });
@@ -296,9 +307,10 @@ describe('get system ha status', () => {
 
   it('le membre seul le dit dans le meme champ', () => {
     resetCounters(); resetDeviceCounters(); MACAddress.resetCounter(); Logger.reset();
+    const clock = horloge();
     const seul = membre('FGT-SEUL', '192.168.1.1');
     grappe(seul, 128);
-    seul.fw.getHa().tick();
+    clock.advance(HELLO_STATE_MS);
 
     expect(seul.sh.execute('get system ha status'))
       .toMatch(/only member in the cluster/);
@@ -352,9 +364,10 @@ describe('la configuration se synchronise par le fil', () => {
 });
 
 describe('override et le retour du membre', () => {
-  it('sans `override`, le membre revenu reste secondaire', () => {
+  it('sans `override`, le membre revenu reste secondaire si son pair a plus de cinq minutes de plus', () => {
     const labo = laboratoire();
     battre(labo);
+    labo.b.fw.getHa().advanceUptime(6 * 60 * 1000);
     labo.lanA.disconnect();
     battre(labo);
     expect(role(labo.b)).toBe('master');

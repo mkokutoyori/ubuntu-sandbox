@@ -5,19 +5,42 @@ export interface ContentHolder {
   size: number;
 }
 
+export interface BytesOnDemand {
+  readonly length: number;
+  read(): Uint8Array;
+}
+
 const pending = new WeakMap<ContentHolder, () => string>();
-const inBytes = new WeakMap<ContentHolder, Uint8Array>();
+const inBytes = new WeakMap<ContentHolder, BytesOnDemand>();
 
 export function isContentDeferred(holder: ContentHolder): boolean {
   return pending.has(holder) && !inBytes.has(holder);
 }
 
-export function bytesHeldBy(holder: ContentHolder): Uint8Array | undefined {
-  return inBytes.get(holder);
+export function holdsBytes(holder: ContentHolder): boolean {
+  return inBytes.has(holder);
 }
 
-export function holdBytes(holder: ContentHolder, bytes: Uint8Array): void {
-  deferContent(holder, () => bytesToFileText(bytes), bytes.length, () => bytes.length);
+export function bytesHeldBy(holder: ContentHolder): Uint8Array | undefined {
+  return inBytes.get(holder)?.read();
+}
+
+export function bytesOnDemand(length: number, produce: () => Uint8Array): BytesOnDemand {
+  let produced: WeakRef<Uint8Array> | null = null;
+  return {
+    length,
+    read(): Uint8Array {
+      const known = produced?.deref();
+      if (known !== undefined) return known;
+      const bytes = produce();
+      produced = new WeakRef(bytes);
+      return bytes;
+    },
+  };
+}
+
+export function holdBytes(holder: ContentHolder, bytes: BytesOnDemand): void {
+  deferContent(holder, () => bytesToFileText(bytes.read()), bytes.length, () => bytes.length);
   inBytes.set(holder, bytes);
 }
 

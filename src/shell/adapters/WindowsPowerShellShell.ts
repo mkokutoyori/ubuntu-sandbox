@@ -120,6 +120,14 @@ export class WindowsPowerShellShell extends AbstractShell {
     return this.subShell.completionStart?.(line) ?? null;
   }
 
+  completionEnd(line: string, cursor?: number): number {
+    return this.subShell.completionEnd(line, cursor);
+  }
+
+  getGhostCompletions(line: string): readonly string[] {
+    return this.subShell.getGhostCompletions(line);
+  }
+
   scriptHost(): ScriptHost {
     return this.subShell;
   }

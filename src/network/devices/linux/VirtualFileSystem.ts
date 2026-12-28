@@ -14,7 +14,8 @@ import type { Errno } from '@/network/core/Errno';
 import type { FileCapabilitySet } from './security/FileCapabilities';
 import { UFW_PACKAGE_FILES } from './netfilter/UfwPackageFiles';
 import { UFW_RULES_FILES, UFW_SHARED_RULES_DIRECTORY } from './netfilter/UfwInit';
-import { bytesHeldBy, deferContent, forgetDeferral, holdBytes } from '@/network/core/DeferredContent';
+import { compactBytes } from '@/network/core/nulRuns';
+import { bytesHeldBy, bytesOnDemand, holdsBytes, deferContent, forgetDeferral, holdBytes, type BytesOnDemand } from '@/network/core/DeferredContent';
 import { UBUNTU_2204_SSH_CONFIG } from '@/network/protocols/ssh/client/UbuntuSshClientConfigFile';
 import { bytesToFileText, fileTextByteLength, fileTextToBytes, joinFileText } from '@/crypto/encoding';
 /**
@@ -22,7 +23,7 @@ import { bytesToFileText, fileTextByteLength, fileTextToBytes, joinFileText } fr
  * Supports files, directories, symlinks, hard links, FIFOs, and special devices.
  */
 
-import { remembered } from '@/network/core/Remembered';
+import { PathMemory } from './PathMemory';
 import { simulationNowMs } from '../../core/SystemClock';
 import { SAMPLE_SCRIPTS } from './SampleScripts';
 import { binaryStubContent, shippedProgramContent, programFileStoodFor } from './service/CriticalFiles';
@@ -290,28 +291,41 @@ export type DirectoryCover = { readonly path: string; readonly permissions: numb
 const OPEN_DESCRIPTORS = '/proc/self/fd';
 const STANDARD_DESCRIPTORS = ['stdin', 'stdout', 'stderr'] as const;
 
+class NoEntries extends Map<string, number> {
+  override set(name: string): never {
+    throw new Error(`${name}: only a directory holds entries`);
+  }
+}
+
+const NO_ENTRIES: Map<string, number> = new NoEntries();
+
 const PROCESS_TREE = '/proc';
-const PATH_COMPONENTS = new Map<string, readonly string[]>();
-const NORMALIZED_PATHS = new Map<string, string>();
+
+const PATH_COMPONENTS = new PathMemory<readonly string[]>((path) => Object.freeze(path.split('/').filter(Boolean)));
 
 function pathComponents(path: string): readonly string[] {
-  return PATH_COMPONENTS.get(path) ?? remembered(PATH_COMPONENTS, path, Object.freeze(path.split('/').filter(Boolean)));
+  return PATH_COMPONENTS.of(path);
 }
+
+const NORMALIZED_PATHS = new PathMemory<string>((path) => {
+  const resolved: string[] = [];
+  for (const part of pathComponents(path)) {
+    if (part === '.') continue;
+    if (part === '..') resolved.pop();
+    else resolved.push(part);
+  }
+  return `/${resolved.join('/')}`;
+});
 
 interface PlaceOfPath {
   readonly directory: string;
   readonly name: string;
 }
 
-const PLACES = new Map<string, PlaceOfPath | null>();
-
-function placeOf(path: string): PlaceOfPath | null {
-  const known = PLACES.get(path);
-  if (known !== undefined) return known;
+const PLACES = new PathMemory<PlaceOfPath | null>((path) => {
   const parts = pathComponents(path);
-  const place = parts.length === 0 ? null : { directory: `/${parts.slice(0, -1).join('/')}`, name: parts[parts.length - 1] };
-  return remembered(PLACES, path, place);
-}
+  return parts.length === 0 ? null : { directory: `/${parts.slice(0, -1).join('/')}`, name: parts[parts.length - 1] };
+});
 
 export class VirtualFileSystem {
   readonly locks = new FileLockTable();
@@ -1186,7 +1200,7 @@ export class VirtualFileSystem {
       gid,
       content: '',
       target: '',
-      children: new Map(),
+      children: type === 'directory' ? new Map() : NO_ENTRIES,
       linkCount: type === 'directory' ? 2 : 1,
       size: 0,
       mtime: now,
@@ -1226,18 +1240,7 @@ export class VirtualFileSystem {
     if (!path.startsWith('/')) {
       path = cwd.replace(/\/$/, '') + '/' + path;
     }
-    const known = NORMALIZED_PATHS.get(path);
-    if (known !== undefined) return known;
-    const resolved: string[] = [];
-    for (const p of pathComponents(path)) {
-      if (p === '.') continue;
-      if (p === '..') {
-        resolved.pop();
-      } else {
-        resolved.push(p);
-      }
-    }
-    return remembered(NORMALIZED_PATHS, path, '/' + resolved.join('/'));
+    return NORMALIZED_PATHS.of(path);
   }
 
   path(input: string, cwd = '/', actor?: PathActor): VfsPath {
@@ -1309,7 +1312,7 @@ export class VirtualFileSystem {
 
     if (path.startsWith(PROCESS_TREE)) this.refreshProcesses?.();
     if (maxDepth === FULL_LINK_DEPTH && this.hasNoRemoteMount()) {
-      const place = placeOf(path);
+      const place = PLACES.of(path);
       const directory = place === null ? undefined : this.reachedDirectories.get(place.directory);
       if (place !== null && directory !== undefined) {
         const child = this.inodes.get(directory.children.get(place.name) ?? 0);
@@ -1349,7 +1352,7 @@ export class VirtualFileSystem {
       }
 
       if (current.type !== 'directory') return null;
-      if (stableWalk && i === parts.length - 1) this.reachedDirectories.set(placeOf(path)!.directory, current);
+      if (stableWalk && i === parts.length - 1) this.reachedDirectories.set(PLACES.of(path)!.directory, current);
 
       const childId = current.children.get(parts[i]);
       if (childId === undefined) return null;
@@ -1406,7 +1409,7 @@ export class VirtualFileSystem {
    * Resolve the parent directory and return [parentInode, basename].
    */
   resolveParent(path: string): [INode, string] | null {
-    const place = placeOf(path);
+    const place = PLACES.of(path);
     if (place === null) return null; // root has no parent
 
     const parentInode = this.resolveInode(place.directory);
@@ -1522,7 +1525,7 @@ export class VirtualFileSystem {
    */
   registerBackedFile(
     path: string,
-    backing: { read(): string; write(text: string): void; readonly bytes?: ContentInBytes },
+    backing: { read(): string; write(text: string): void; readonly bytes: ContentInBytes },
     size: number,
     permissions = 0o640,
     uid = 0,
@@ -1538,10 +1541,27 @@ export class VirtualFileSystem {
       get: () => backing.read(),
       set: (text: string) => backing.write(text),
     });
-    if (backing.bytes === undefined) this.backedInBytes.delete(inode);
-    else this.backedInBytes.set(inode, backing.bytes);
+    this.backedInBytes.set(inode, backing.bytes);
     this.resize(inode, size);
     return inode;
+  }
+
+  isBackedFile(path: string): boolean {
+    const inode = this.resolveInode(path);
+    return inode !== null && this.backedInBytes.has(inode);
+  }
+
+  isHeldInBytes(path: string): boolean {
+    const inode = this.resolveInode(path);
+    return inode !== null && holdsBytes(inode);
+  }
+
+  releaseBackedFile(path: string): void {
+    const inode = this.resolveInode(path);
+    const backing = inode === null ? undefined : this.backedInBytes.get(inode);
+    if (inode === null || backing === undefined) return;
+    this.backedInBytes.delete(inode);
+    holdBytes(inode, bytesOnDemand(inode.size, () => backing.read()));
   }
 
   registerWritableGeneratedFile(
@@ -1699,22 +1719,11 @@ export class VirtualFileSystem {
   }
 
   writeBytesAt(path: string, offset: number, bytes: Uint8Array, uid: number, gid: number, umask: number): boolean {
-    const remote = this.remoteFor(path);
-    const inode = remote ? null : this.resolveInode(path);
-    const local = inode?.type === 'file' && !inode.generator ? inode : null;
-    const current = remote ? remote.read(this.canonicalKey(path)) ?? '' : local?.content ?? '';
-    const size = remote ? fileTextByteLength(current) : local?.size ?? 0;
-    const nextSize = Math.max(size, offset + bytes.length);
-    if (!remote && current.length === size) {
-      const head = current.length >= offset ? current.slice(0, offset) : current + '\0'.repeat(offset - current.length);
-      const content = joinFileText(joinFileText(head, bytesToFileText(bytes)), current.slice(offset + bytes.length));
-      return this.writeFile(path, content, uid, gid, umask, false, nextSize);
-    }
-    const whole = fileTextToBytes(current);
-    const next = new Uint8Array(Math.max(whole.length, offset + bytes.length));
-    next.set(whole);
+    const current = this.readBytesAt(path, 0, Infinity) ?? new Uint8Array(0);
+    const next = new Uint8Array(Math.max(current.length, offset + bytes.length));
+    next.set(current);
     next.set(bytes, offset);
-    return this.writeFile(path, bytesToFileText(next), uid, gid, umask, false, nextSize);
+    return this.writeFileBytes(path, compactBytes(next), uid, gid, umask);
   }
 
   /** POSIX-ish write check on an existing file: root bypass, owner→
@@ -2129,20 +2138,21 @@ export class VirtualFileSystem {
     }
   }
 
-  writeFileBytes(path: string, bytes: Uint8Array, uid: number, gid: number, umask: number): boolean {
+  writeFileBytes(path: string, bytes: BytesOnDemand, uid: number, gid: number, umask: number): boolean {
     const plainly = this.sizeCeiling === null && !this.remoteFor(path) && !this.isWatched(path) && !this.isReadOnly(path);
     const existing = this.resolveInode(path);
-    if (plainly && existing === null) {
+    const backing = existing === null ? undefined : this.backedInBytes.get(existing);
+    if (plainly && backing === undefined && (existing === null || (existing.type === 'file' && existing.generator === undefined))) {
       if (!this.writeFile(path, '', uid, gid, umask, false, bytes.length)) return false;
-      const created = this.resolveInode(path);
-      if (created !== null) holdBytes(created, bytes);
-      return created !== null;
+      const written = this.resolveInode(path);
+      if (written !== null) holdBytes(written, bytes);
+      return written !== null;
     }
-    const backed = plainly && existing !== null && this.canWriteFile(existing, uid, gid) ? this.backedInBytes.get(existing) : undefined;
-    if (existing === null || backed === undefined) return this.writeFile(path, bytesToFileText(bytes), uid, gid, umask, false, bytes.length);
+    const backed = plainly && existing !== null && this.canWriteFile(existing, uid, gid) ? backing : undefined;
+    if (existing === null || backed === undefined) return this.writeFile(path, bytesToFileText(bytes.read()), uid, gid, umask, false, bytes.length);
     if (this.mayOpenForWrite(path, { append: false, truncate: true }) !== null) return false;
     if (!this.fitsBytes(bytes.length - existing.size, path)) return false;
-    backed.write(bytes);
+    backed.write(bytes.read());
     delete existing.overwrittenRanges;
     this.resize(existing, bytes.length);
     this.stampContent(existing);

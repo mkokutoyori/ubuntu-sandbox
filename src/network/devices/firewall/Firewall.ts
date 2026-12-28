@@ -359,7 +359,7 @@ export interface ReplayRejection {
 
 const REPLAY_REFUSAL = /Command fail|Unknown action|parse error|^% ?Invalid|Invalid input|unknown command/im;
 
-const HA_HEARTBEAT_UNIT_MS = 100;
+const LINK_FAILED_SIGNAL_MS = 1000;
 
 const SINGLE_VDOM_LEGACY_BLOCKS: readonly string[] = ['config vdom', 'config system vdom-property'];
 
@@ -603,6 +603,7 @@ export class Firewall extends Equipment {
     gatewayTowards: (address, iface) => this.gatewayTowards(address, iface),
     resolve: (server) => (isValidIPv4(server) ? server : this.resolveHostName(server) ?? undefined),
     onChange: (status) => { this.onLinkMonitorChange(status); },
+    probes: () => this.isPoweredOn && this.runsRoutingDaemons(),
   });
   private readonly declaredStaticRoutes = new Map<string, DeclaredStaticRoute>();
 
@@ -907,6 +908,9 @@ export class Firewall extends Equipment {
       deliverSecondFactorCode: (vdom, recipient, code) => this.deliverSecondFactorCode(vdom, recipient, code),
       serial: () => this.serialNumber(),
       cpuStates: () => this.getSystemLoad().cpuStates(),
+      conserveThresholdPercent: () => this.getSystemLoad().getThresholds().redPercent,
+      deadMonitorsWeight: (ifaces) => this.linkMonitors.dead().filter(({ config }) => ifaces.includes(config.srcintf))
+        .reduce((total, { config }) => total + config.haPriority, 0),
       memoryPercent: () => {
         const memory = this.getSystemLoad().memory();
         return Math.round((memory.usedKib / memory.totalKib) * 100);
@@ -982,6 +986,8 @@ export class Firewall extends Equipment {
       this.announceTakeover(transition);
       if (transition.kind === 'takeover') for (const routing of this.l3.routings()) routing.resumeOspfAfterTakeover();
       if (transition.kind === 'demoted') for (const routing of this.l3.routings()) routing.clearOspfProcesses();
+      if (transition.kind === 'takeover') this.linkMonitors.restart();
+      if (transition.kind === 'demoted') this.signalFailedLinks();
       if (transition.kind === 'takeover') this.automation.engine.raise('ha-failover');
     });
     this.ntp = mgmt.ntp;
@@ -1315,6 +1321,7 @@ export class Firewall extends Equipment {
     if (booting) {
       this.haService.agent.boot();
       for (const routing of this.l3.routings()) routing.boot();
+      this.linkMonitors.restart();
     }
     this.rebootReason = 'power cycle';
     this.ipConflicts?.probeWhenEnabled();
@@ -1554,14 +1561,23 @@ export class Firewall extends Equipment {
     return { engineId: () => new Uint8Array(0), sysObjectId: '0.0', objects: new Map(), tables: () => new Map(), traps: () => [] };
   }
 
+  private signalFailedLinks(): void {
+    if (!this.haConfiguration.linkFailedSignal) return;
+    const flapped = [...this.portMap().values()].filter(port => !this.belongsToTheMember(port.getName()));
+    for (const port of flapped) port.setDevicePowered(false);
+    this.getScheduler().setTimeout(() => {
+      if (this.isPoweredOn) for (const port of flapped) port.setDevicePowered(true);
+    }, LINK_FAILED_SIGNAL_MS);
+  }
+
   private announceTakeover(transition: HaTransition): void {
     if (transition.kind !== 'takeover' && transition.kind !== 'elected') return;
 
-    const { gratuitousArps, gratuitousArpIntervalSec, heartbeatDevices } = this.haConfiguration;
-    const heartbeat = new Set(heartbeatDevices.map(device => device.iface));
+    const { gratuitousArps, gratuitousArpIntervalSec } = this.haConfiguration;
+    if (gratuitousArps === 0) return;
     const announce = (): void => {
       for (const { name, ip } of this.interfaces.all()) {
-        if (ip === undefined || heartbeat.has(name) || this.getPort(name)?.isOperationallyUp() !== true) continue;
+        if (ip === undefined || this.belongsToTheMember(name) || this.getPort(name)?.isOperationallyUp() !== true) continue;
         const packet = this.arp.buildGratuitous(name);
         if (packet !== undefined) this.emitArp(packet, name);
       }
@@ -1712,7 +1728,7 @@ export class Firewall extends Equipment {
   private haClockPeriodMs = 0;
 
   private syncHaClock(c: HaConfiguration): void {
-    const period = c.mode === 'standalone' ? 0 : c.heartbeatIntervalTicks * HA_HEARTBEAT_UNIT_MS;
+    const period = c.mode === 'standalone' ? 0 : c.heartbeatIntervalMs;
     if (period === this.haClockPeriodMs) return;
     if (this.haClock !== null) this.getScheduler().clear(this.haClock);
     this.haClock = period === 0
@@ -1746,14 +1762,13 @@ export class Firewall extends Equipment {
   }
 
   private applyClusterVirtualMacs(c: HaConfiguration): void {
-    const heartbeat = new Set(c.heartbeatDevices.map((d) => d.iface));
     this.getPorts().forEach((port, index) => {
       const name = port.getName();
       this.rememberFactoryMac(name, port.getMAC());
       if (!this.permanentMacs.has(name)) this.permanentMacs.set(name, port.getMAC());
       const permanent = this.permanentMacs.get(name);
       if (!permanent) return;
-      port.setMAC(c.mode === 'standalone' || heartbeat.has(name)
+      port.setMAC(c.mode === 'standalone' || this.belongsToTheMember(name)
         ? permanent
         : clusterVirtualMac(c.groupId, index));
     });
@@ -3903,10 +3918,11 @@ export class Firewall extends Equipment {
   }
 
   private subordinateIsSilentOn(portName: string): boolean {
-    const ha = this.haService.agent;
-    const config = ha.getConfiguration();
-    if (config.mode !== 'a-p' || ha.role() !== 'slave') return false;
-    return !config.heartbeatDevices.some((device) => device.iface === portName);
+    return !this.forwardsTransit() && !this.belongsToTheMember(portName);
+  }
+
+  private belongsToTheMember(iface: string): boolean {
+    return this.haConfiguration.heartbeatDevices.some((device) => device.iface === iface) || this.isHaManagementInterface(iface);
   }
 
   private bridgeSoftSwitch(
@@ -4247,7 +4263,7 @@ export class Firewall extends Equipment {
   private handleArpFrame(portName: string, packet: ARPPacket): void {
     if (!packet || packet.type !== 'arp') return;
     if (packet.operation === 'reply') { this.arp.handleReply(packet, portName); return; }
-    if (!this.forwardsTransit()) return;
+    if (this.subordinateIsSilentOn(portName)) return;
     const answer = this.arp.handleRequest(packet, portName);
     if (answer) this.emitArp(answer, portName);
   }

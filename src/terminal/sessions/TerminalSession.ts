@@ -947,6 +947,7 @@ export abstract class TerminalSession {
     return this._inputBuf;
   }
   setInputBuf(value: string): void {
+    if (value !== this._inputBuf) this._caret = null;
     this._inputBuf = value;
     this.notifyNow();
   }

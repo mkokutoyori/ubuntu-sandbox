@@ -1817,6 +1817,7 @@ export class LinuxCommandExecutor {
       this.shellSignals.post(pid, signal.replace(/^SIG/, ''), this.jobScriptPid !== null);
       return true;
     });
+    this.processMgr.attachDepartures((pid) => this.shellSignals.forget(pid));
     this.processMgr.attachSignalTrapHandler((pid, signal) => {
       const job = this.jobTable.findByPid(pid);
       if (!job?.parkedInterp) return 'no-trap';
@@ -2197,7 +2198,7 @@ export class LinuxCommandExecutor {
     if (this.powerSupply === null) this.lifecycle.reboot();
     const bootedAt = this.lifecycle.bootedAt() ?? this.simulatedDate();
     this.setUpMachineId();
-    this.identity.bootId = bootIdFor(`${this.identity.machineId}:${this.lifecycle.bootCountValue}`);
+    this.identity.bootId = bootIdFor(`${this.identity.machineId}:${this.lifecycle.bootCountValue}:${bootedAt.getTime()}`);
     this.bootImage?.restore(this.vfs);
     this.bootKernelHostname();
     this.kernelDomainNameValue = '(none)';
@@ -2255,6 +2256,18 @@ export class LinuxCommandExecutor {
       this.portActivityLog?.announceLinksAtBoot(this.hardware.adapters.map((adapter) => adapter.name).filter((name) => this.linkState(name)?.carrier === true));
       this.openServiceJournal();
     });
+  }
+
+  resumeSavedLogs(restoreLogs: () => void): void {
+    this.logMgr.resumeSavedLogs(restoreLogs);
+    const last = this.logMgr.journald.lastRecord();
+    if (last === undefined || !this.lifecycle.isPoweredOn()) return;
+    const uptimeMs = this.wallNow() - (last.realtimeUsec - last.monotonicUsec) / 1000;
+    const earlierMs = uptimeMs - this.lifecycle.uptimeMs();
+    this.identity.bootId = last.bootId;
+    this.lifecycle.startedEarlier(uptimeMs);
+    this.processMgr.startedEarlier(earlierMs);
+    this.serviceMgr.startedEarlier(earlierMs);
   }
 
   openAuditSocketOfJournald(): void {
@@ -9672,6 +9685,8 @@ export class LinuxCommandExecutor {
       nameNextImage: (argumentZero: string) => { this.imageName = argumentZero; },
       executablePath: (name: string, searchPath: string) => this.resolveExecutablePath(name, searchPath),
       beginBackgroundSubshell: (label: string) => this.beginBackgroundSubshell(label),
+      beginBackgroundPipeline: () => { this.waitScopes.push(0); },
+      endBackgroundPipeline: () => { this.waitScopes.pop(); },
       endBackgroundSubshell: (pid, outcome) => this.endBackgroundSubshell(pid, outcome),
       elapsedClock: () => this.currentTime(),
       awaitBackground: (pid: number) => {

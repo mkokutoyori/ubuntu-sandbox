@@ -52,6 +52,8 @@ export interface ManagementHost {
   serial(): string;
   cpuStates(): { user: number; nice: number; system: number; idle: number };
   memoryPercent(): number;
+  conserveThresholdPercent(): number;
+  deadMonitorsWeight(ifaces: readonly string[]): number;
   port(iface: string): Port | undefined;
   ports(): Port[];
   sendFrame(iface: string, frame: EthernetFrame): void;
@@ -149,6 +151,8 @@ export function buildManagementServices(host: ManagementHost): ManagementService
     ipv6DataPlane: () => host.ipv6DataPlane(),
     cpuStates: () => host.cpuStates(),
     memoryPercent: () => host.memoryPercent(),
+    conserveThresholdPercent: () => host.conserveThresholdPercent(),
+    deadMonitorsWeight: (ifaces) => host.deadMonitorsWeight(ifaces),
     interfaceStats: (iface) => interfaceStatsOf(host.port(iface)),
     authenticateAdmin: (admin, secret) =>
       host.authenticateAdmin(admin, secret, HA_COMMAND_SOURCE),

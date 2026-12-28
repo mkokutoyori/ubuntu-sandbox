@@ -91,7 +91,7 @@ describe('a cluster member and its power', () => {
   });
 
   it('a member that comes back leaves the primary role where it is', async () => {
-    const { a, b } = await cluster();
+    const { a, b } = await cluster('set ha-uptime-diff-margin 30');
     a.powerOff();
     await pass(60);
     expect(await isPrimary(b)).toBe(true);

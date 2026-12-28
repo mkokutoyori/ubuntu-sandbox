@@ -229,6 +229,10 @@ export class LinuxJournald {
     return () => { this.listeners.delete(listener); };
   }
 
+  lastRecord(): JournalRecord | undefined {
+    return this.storage.lastRecord();
+  }
+
   records(): readonly JournalRecord[] {
     return this.storage.records();
   }

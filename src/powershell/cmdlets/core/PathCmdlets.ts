@@ -135,6 +135,10 @@ function explicitSources(ctx: CmdletContext): PSValue[] | null {
   return explicit === undefined ? null : listOf(explicit);
 }
 
+function nothingPiped(ctx: CmdletContext): boolean {
+  return ctx.pipeInput !== undefined && explicitSources(ctx) === null && listOf(ctx.pipeInput).length === 0;
+}
+
 function pathSources(ctx: CmdletContext): PSValue[] {
   return explicitSources(ctx) ?? listOf(ctx.pipeInput);
 }
@@ -379,10 +383,12 @@ export class GetChildItemCmdlet implements ICmdlet {
   readonly parameters = ['Path', 'LiteralPath', 'Filter', 'Include', 'Exclude', 'Recurse', 'Depth', 'Force', 'Name', 'Attributes', 'Directory', 'File', 'Hidden', 'ReadOnly', 'System'] as const;
   readonly parameterValues = { Path: 'path', LiteralPath: 'path' } as const;
   readonly displayName = 'Get-ChildItem';
+  readonly dynamicParameters = ['Attributes', 'Directory', 'File', 'Hidden', 'ReadOnly', 'System'] as const;
   readonly switchParameters = ['Recurse', 'Force', 'Name', 'Directory', 'File', 'Hidden', 'ReadOnly', 'System'] as const;
   readonly aliases = ['ls', 'dir', 'gci'] as const;
 
   execute(ctx: CmdletContext): PSValue {
+    if (nothingPiped(ctx)) return null;
     const typed = pathInputs(ctx);
     const paths = (typed.length === 0 ? ['.'] : typed).map(path => locatedPath(ctx, path));
     if (paths.length === 1) return this.listing(ctx, paths[0]);
@@ -594,6 +600,7 @@ export class GetContentCmdlet implements ICmdlet {
   readonly name = 'get-content';
   readonly displayName = 'Get-Content';
   readonly parameters = ['Path', 'LiteralPath', 'ReadCount', 'TotalCount', 'First', 'Head', 'Tail', 'Last', 'Filter', 'Include', 'Exclude', 'Force', 'Raw', 'Encoding', 'Delimiter', 'Wait', 'Stream', 'AsByteStream'] as const;
+  readonly dynamicParameters = ['Raw', 'Encoding', 'Delimiter', 'Wait', 'Stream', 'AsByteStream'] as const;
   readonly switchParameters = ['Force', 'Raw', 'Wait', 'AsByteStream'] as const;
   readonly parameterValues = { Path: 'path', LiteralPath: 'path' } as const;
   readonly aliases = ['cat', 'type', 'gc'] as const;
@@ -1043,7 +1050,9 @@ class Removal {
 
 export class RemoveItemCmdlet implements ICmdlet {
   readonly name = 'remove-item';
-  readonly parameters = ['Path', 'LiteralPath', 'Filter', 'Include', 'Exclude', 'Recurse', 'Force', 'Stream', 'WhatIf'] as const;
+  readonly displayName = 'Remove-Item';
+  readonly closedParameterSet = true as const;
+  readonly parameters = ['Path', 'LiteralPath', 'Filter', 'Include', 'Exclude', 'Recurse', 'Force', 'Stream', 'WhatIf', 'Confirm', 'Credential'] as const;
   readonly switchParameters = ['Recurse', 'Force'] as const;
   readonly parameterValues = { Path: 'path', LiteralPath: 'path' } as const;
   readonly aliases = ['rm', 'del', 'ri', 'rmdir', 'erase', 'rd'] as const;
@@ -1051,6 +1060,7 @@ export class RemoveItemCmdlet implements ICmdlet {
   execute(ctx: CmdletContext): PSValue {
     const recurse = ctx.named['recurse'] === true;
 
+    if (nothingPiped(ctx)) return null;
     const targets = pathInputs(ctx);
     if (targets.length === 0) return null;
 
@@ -1195,6 +1205,7 @@ class Copier {
       this.ctx.emitFailure(directoryExists(path));
       return;
     }
+    if (!this.ctx.shouldProcess(`Destination: ${path}`, 'Create Directory')) return;
     if (this.fs.exists(path) && !this.fs.isDirectory(path)) return;
     try {
       this.fs.createDir(path);
@@ -1288,8 +1299,10 @@ class Copier {
 
 export class CopyItemCmdlet implements ICmdlet {
   readonly name = 'copy-item';
+  readonly closedParameterSet = true as const;
   readonly displayName = 'Copy-Item';
   readonly parameters = ['Path', 'LiteralPath', 'Destination', 'Filter', 'Include', 'Exclude', 'Recurse', 'Force', 'PassThru', 'Container', 'WhatIf', 'Confirm', 'Credential', 'ToSession', 'FromSession'] as const;
+  readonly dynamicParameters = ['ToSession', 'FromSession'] as const;
   readonly switchParameters = ['Recurse', 'Force', 'PassThru', 'Container'] as const;
   readonly parameterValues = { Path: 'path', LiteralPath: 'path', Destination: 'path' } as const;
   readonly aliases = ['cp', 'copy', 'cpi'] as const;
@@ -1297,6 +1310,7 @@ export class CopyItemCmdlet implements ICmdlet {
   execute(ctx: CmdletContext): PSValue {
     const fs = ctx.providers.filesystem;
     if (!fs) return null;
+    if (nothingPiped(ctx)) return null;
     const literal = ctx.named['literalpath'] !== undefined;
     const specs = pathInputs(ctx);
     if (specs.length === 0) {
@@ -1465,7 +1479,9 @@ function moveItem(ctx: CmdletContext, fs: FileSystem, source: string, destinatio
 
 export class MoveItemCmdlet implements ICmdlet {
   readonly name = 'move-item';
-  readonly parameters = ['Path', 'LiteralPath', 'Destination', 'Filter', 'Include', 'Exclude', 'Force', 'PassThru', 'WhatIf'] as const;
+  readonly displayName = 'Move-Item';
+  readonly closedParameterSet = true as const;
+  readonly parameters = ['Path', 'LiteralPath', 'Destination', 'Filter', 'Include', 'Exclude', 'Force', 'PassThru', 'WhatIf', 'Confirm', 'Credential'] as const;
   readonly switchParameters = ['Force', 'PassThru'] as const;
   readonly parameterValues = { Path: 'path', LiteralPath: 'path', Destination: 'path' } as const;
   readonly aliases = ['mv', 'move', 'mi'] as const;
@@ -1473,6 +1489,7 @@ export class MoveItemCmdlet implements ICmdlet {
   execute(ctx: CmdletContext): PSValue {
     const fs = ctx.providers.filesystem;
     if (!fs) return null;
+    if (nothingPiped(ctx)) return null;
     const specs = pathInputs(ctx);
     if (specs.length === 0) {
       ctx.emitError('Move-Item : Cannot process command because of one or more missing mandatory parameters: Path.');
@@ -1535,12 +1552,15 @@ function renameItem(ctx: CmdletContext, fs: FileSystem, typed: string, name: str
 
 export class RenameItemCmdlet implements ICmdlet {
   readonly name = 'rename-item';
-  readonly parameters = ['Path', 'LiteralPath', 'NewName', 'Force', 'PassThru', 'WhatIf'] as const;
+  readonly displayName = 'Rename-Item';
+  readonly closedParameterSet = true as const;
+  readonly parameters = ['Path', 'LiteralPath', 'NewName', 'Force', 'PassThru', 'WhatIf', 'Confirm', 'Credential'] as const;
   readonly switchParameters = ['Force', 'PassThru'] as const;
   readonly parameterValues = { Path: 'path', LiteralPath: 'path' } as const;
   readonly aliases = ['ren', 'rni'] as const;
 
   execute(ctx: CmdletContext): PSValue {
+    if (nothingPiped(ctx)) return null;
     const items = pathSources(ctx);
     const newName = ctx.named['newname'] ?? ctx.positional[1];
     if (items.length === 0 || newName === undefined) {

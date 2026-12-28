@@ -71,6 +71,7 @@ export interface ICmdlet {
    * means only the common parameters complete.
    */
   readonly parameters?: readonly string[];
+  readonly dynamicParameters?: readonly string[];
   readonly closedParameterSet?: true;
   readonly parameterAliases?: Readonly<Record<string, string>>;
   /**

@@ -18,6 +18,8 @@ const BEYOND_ASCII = /[\u0080-\uffff]/;
 
 const textEncoder = new TextEncoder();
 const textDecoder = new TextDecoder();
+const strictDecoder = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true });
+const LONE_SURROGATE = /\p{Surrogate}/u;
 
 /** Encode a JavaScript string into its UTF-8 byte sequence. */
 export function utf8ToBytes(text: string): Uint8Array {
@@ -51,7 +53,19 @@ function stringOfCodeUnits(units: Uint16Array): string {
   return parts.join('');
 }
 
+function wellFormedText(bytes: Uint8Array): string | null {
+  try {
+    return strictDecoder.decode(bytes);
+  } catch {
+    return null;
+  }
+}
+
 export function bytesToFileText(bytes: Uint8Array): string {
+  return (bytes.length > SHORT_TEXT ? wellFormedText(bytes) : null) ?? fileTextWithEscapes(bytes);
+}
+
+function fileTextWithEscapes(bytes: Uint8Array): string {
   const units = new Uint16Array(bytes.length);
   let written = 0;
   let i = 0;
@@ -84,6 +98,7 @@ export function bytesToFileText(bytes: Uint8Array): string {
 }
 
 export function fileTextToBytes(text: string): Uint8Array {
+  if (text.length > SHORT_TEXT && !LONE_SURROGATE.test(text)) return textEncoder.encode(text);
   const out = new Uint8Array(fileTextByteLength(text));
   let at = 0;
   for (let i = 0; i < text.length; i++) {

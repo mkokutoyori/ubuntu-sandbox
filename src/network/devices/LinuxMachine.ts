@@ -2699,6 +2699,10 @@ export abstract class LinuxMachine extends EndHost
     for (const session of this.shellSessions.values()) this.logInAgain(session);
   }
 
+  resumeSavedLogs(restoreLogs: () => void): void {
+    this.executor.resumeSavedLogs(restoreLogs);
+  }
+
   savedKernelAudit(): string | undefined {
     return this.executor.serviceMgr.status('auditd') === null ? undefined : saveKernelAudit(this.executor);
   }

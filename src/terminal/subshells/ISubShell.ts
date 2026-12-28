@@ -154,6 +154,7 @@ export interface ISubShell extends IShellBase {
   completionStart?(line: string, cursor?: number): number | null;
 
   completionEnd?(line: string, cursor?: number): number;
+  getGhostCompletions?(line: string): string[];
 
   getCompletionItems?(line: string, cursor?: number): readonly CompletionItem[];
 

@@ -1654,8 +1654,10 @@ export class WindowsTerminalSession extends TerminalSession {
   private subShellTabHost(): SubShellTabHost {
     return {
       readBuffer: () => this.subShellLine.read(),
-      applyTab: (input, suggestions) => {
+      caret: () => this.caretWithin(this.subShellLine.peek()),
+      applyTab: (input, suggestions, caret) => {
         this.subShellLine.write(input);
+        this.placeCaret(caret ?? input.length);
         this.tabSuggestions = suggestions ? [...suggestions] : null;
         this.notify();
       },
