@@ -3,7 +3,7 @@
   "subtitle": "Comprendre et réussir la première partie du Financial Risk Manager, avec la Banque Tamarin",
   "byline": "Un cours en français pour un examen en anglais",
   "footer": "FRM Part I, de zéro à héros",
-  "coverNote": "Les quatre domaines du programme, des centaines de calculs pas à pas, un examen blanc de 100 questions en anglais",
+  "coverNote": "Les quatre domaines du programme, des centaines de calculs pas à pas, deux examens blancs de 100 questions en anglais",
   "emblem": "emblem.svg",
   "output": "frm-part-1-de-zero-a-heros.pdf",
   "numberedChapters": true,
@@ -54,9 +54,11 @@
     "rendu/42-la-derniere-ligne-droite.md",
     "rendu/43-examen-blanc.md",
     "rendu/44-la-correction.md",
-    "rendu/45-annexe-les-formules.md",
-    "rendu/46-annexe-le-glossaire.md",
-    "rendu/47-annexe-la-table-normale.md",
-    "rendu/48-annexe-le-programme.md"
+    "rendu/45-second-examen-blanc.md",
+    "rendu/46-la-seconde-correction.md",
+    "rendu/47-annexe-les-formules.md",
+    "rendu/48-annexe-le-glossaire.md",
+    "rendu/49-annexe-la-table-normale.md",
+    "rendu/50-annexe-le-programme.md"
   ]
 }

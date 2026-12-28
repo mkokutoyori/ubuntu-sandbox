@@ -52,9 +52,9 @@ Le programme officiel compte quatre livres. Nous les suivrons dans l'ordre, avec
 3. **Analyse quantitative** (20 %). Probabilités, statistiques, régressions, séries temporelles, simulation, apprentissage automatique.
 4. **Marchés et produits financiers** (30 %). Banques, bourses, contrats à terme, options, obligations, swaps.
 5. **Évaluation et modèles de risque** (30 %). La valeur en risque, le risque de crédit, les obligations de près, et le prix des options.
-6. **Le grand jour.** La méthode, un programme de révision, et un examen blanc de 100 questions **en anglais**, corrigées en français.
+6. **Le grand jour.** La méthode, un programme de révision, et deux examens blancs de 100 questions **en anglais**, corrigés en français.
 
-Chaque chapitre se termine par une question « à l'examen » et un résumé. Chaque partie se termine par un **TP** chronométré.
+Chaque chapitre se termine par quelques questions « à l'examen » et un résumé. Chaque partie se termine par un **TP** chronométré.
 
 Tout au long du cours, vous croiserez ces encadrés :
 
@@ -83,7 +83,7 @@ Un raisonnement faux, mais séduisant. L'examinateur l'aime beaucoup.
 Le FRM se passe **en anglais** (la Chine continentale propose aussi le chinois). Ce cours est en français, parce qu'on comprend mieux une idée nouvelle dans sa langue. Mais je vous donnerai **toujours** le terme anglais, *en italique*, à la première rencontre : c'est lui que vous lirez à l'écran. L'examen blanc est en anglais, et un glossaire bilingue vous attend à la fin.
 
 ::: warning
-Une conséquence amusante : en français, on écrit 1 234,5 ; en anglais, 1,234.5. Dans les chapitres, les nombres sont écrits à la française. Dans l'examen blanc, à l'anglaise. Ne prenez pas une virgule pour une autre.
+Une conséquence amusante : en français, on écrit 1 234,5 ; en anglais, 1,234.5. Dans les chapitres, les nombres sont écrits à la française. Dans les examens blancs, à l'anglaise. Ne prenez pas une virgule pour une autre.
 :::
 
 ### D'où vient ce que vous allez lire

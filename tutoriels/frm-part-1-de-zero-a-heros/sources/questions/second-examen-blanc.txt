@@ -1,0 +1,699 @@
+# F1
+A loan portfolio has an expected loss of USD 6 million. In 99.9% of scenarios, losses do not exceed USD 41 million. What economic capital covers the unexpected loss at that level?
++ USD {{= 41-6 ; 0}} million | La perte attendue est déjà couverte par la marge : 41 − 6.
+- USD {{= 41 ; 0}} million | C'est la perte extrême entière, dont une part est déjà payée par les clients.
+- USD {{= 47 ; 0}} million | On retranche la perte attendue, on ne l'ajoute pas.
+- USD {{= 6 ; 0}} million | C'est la perte attendue, qui n'exige pas de capital.
+
+# F1
+A bank can sell a large bond position only by accepting a price well below the last quoted price. Which risk has materialized?
++ Market liquidity risk | L'actif ne se vend pas vite sans une forte concession de prix.
+- Funding liquidity risk | Ce risque concerne la capacité à payer ses propres dettes.
+- Counterparty credit risk | Personne n'a manqué à ses engagements.
+- Operational risk | Aucune erreur de processus ni de personne n'est en cause.
+
+# F2
+A loan generates a margin of USD 3.0 million, operating costs of USD 0.8 million and an expected loss of USD 0.7 million. The economic capital is USD 10 million, and the tax rate is 20%. Ignoring the return on capital invested, what is the RAROC?
++ {{= (3-0.8-0.7)*0.8*10 ; 1}}% | (3,0 − 0,8 − 0,7) × 0,8 ÷ 10.
+- {{= 15 ; 1}}% | Ce calcul oublie l'impôt.
+- {{= (3-0.8)*0.8*10 ; 1}}% | Ce calcul oublie la perte attendue.
+- {{= 30 ; 1}}% | C'est la marge brute divisée par le capital.
+
+# F2
+A European manufacturer moves part of its production to the United States, where it already sells most of its goods. What is this risk management technique called?
++ An operational hedge | Les coûts et les ventes sont désormais dans la même devise, sans aucun dérivé.
+- A static financial hedge | Aucun instrument financier n'est utilisé.
+- A credit risk transfer | C'est un risque de change qui diminue, pas un risque de crédit.
+- A diversification of suppliers | Le but est d'aligner les devises des coûts et des ventes.
+
+# F3
+Which arrangement most weakens the independence of a bank's chief risk officer?
++ A bonus tied to trading revenue | Le contrôleur gagnerait alors à laisser passer le risque qu'il surveille.
+- A direct reporting line to the board | Cet accès renforce au contraire l'indépendance.
+- A right to veto large transactions | Ce pouvoir donne du poids à la fonction de risque.
+- Regular meetings with internal audit | L'échange avec la troisième ligne ne menace pas l'indépendance.
+
+# F3
+In the three lines of defence model, what is the role of internal audit?
++ To provide independent assurance over the first two lines | La troisième ligne vérifie les métiers et la fonction de risque.
+- To set risk limits and to monitor them on a daily basis | C'est le travail de la deuxième ligne.
+- To take risks within the limits approved by the board | C'est le rôle des métiers, en première ligne.
+- To approve the risk appetite statement of the entire bank | Cette décision revient au Conseil d'administration.
+
+# F4
+An investor receives the total return on a bond and pays SOFR plus a spread. During the year, the bond pays a coupon of 5 and falls in value by 8, while the financing leg costs 4, all per 100 of notional. What is the investor's net cash flow?
++ {{= 5-8-4 ; 0}} | Coupon de 5, baisse de 8 à compenser, financement de 4.
+- {{= 1 ; 0}} | Ce calcul oublie la baisse de l'obligation, que l'investisseur supporte.
+- {{= 9 ; 0}} | La baisse de valeur est à la charge de celui qui reçoit le rendement total.
+- {{= -3 ; 0}} | Ce calcul oublie le coût du financement.
+
+# F4
+Which feature of a covered bond protects investors more than a standard securitization does?
++ Recourse to the issuing bank as well as to the asset pool | L'investisseur a deux débiteurs : la banque, puis le panier de prêts.
+- Removal of the loans from the balance sheet of the issuing bank | Les prêts restent au contraire au bilan de la banque.
+- Division of the asset pool into tranches with different seniority | C'est la technique de la titrisation, pas de l'obligation sécurisée.
+- A guarantee by the government covering all principal and interest | Aucune garantie de l'État n'est attachée à ces titres.
+
+# F5
+A portfolio is invested 60% in a fund with a volatility of 15% and 40% in the risk-free asset. The fund's Sharpe ratio is 0.5 and the risk-free rate is 2%. What is the portfolio's expected return?
++ {{= 2+0.5*9 ; 1}}% | Risque de 0,6 × 15 = 9 %, puis 2 + 0,5 × 9.
+- {{= 2+0.5*15 ; 1}}% | C'est le rendement du fonds seul.
+- {{= 4.5 ; 1}}% | Il manque le taux sans risque.
+- {{= 0.6*9.5 ; 1}}% | Les 40 % placés sans risque rapportent aussi 2 %.
+
+# F5
+A fund has an active return of 1.8% per year over its benchmark and a tracking error of 4.5%. What is its information ratio?
++ {{= 0.4 ; 2}} | 1,8 ÷ 4,5.
+- {{= 2.5 ; 2}} | Le rapport est inversé.
+- {{= 8.1 ; 2}} | On divise, on ne multiplie pas.
+- {{= 0.04 ; 2}} | Erreur d'un facteur dix.
+
+# F5
+Two assets have the same expected return and the same volatility. Their correlation is 0.2. What is true of an equally weighted portfolio of the two?
++ It has the same expected return and a lower volatility. | Une corrélation inférieure à 1 réduit la dispersion, jamais la moyenne.
+- It has the same expected return and the same volatility. | Ce ne serait vrai qu'avec une corrélation de 1.
+- It has a higher expected return and a lower volatility. | Le rendement attendu est la simple moyenne des deux.
+- It has a lower expected return and a lower volatility. | Diversifier ne coûte rien en rendement attendu.
+
+# F6
+A portfolio of USD 20 million has a beta of 1.3 to a market factor and 0.4 to a size factor. Which trades neutralize both exposures, using factor portfolios with a sensitivity of 1?
++ Sell USD 26 million of the market factor and USD 8 million of the size factor. | 20 × 1,3 et 20 × 0,4, dans le sens opposé.
+- Buy USD 26 million of the market factor and USD 8 million of the size factor. | Cela doublerait les expositions au lieu de les annuler.
+- Sell USD 20 million of the market factor and USD 20 million of the size factor. | Il faut multiplier la valeur par chaque sensibilité.
+- Sell USD 34 million of the market factor and no size factor. | Un seul facteur ne peut pas couvrir les deux.
+
+# F6
+Which assumption is made by the CAPM, but not required by the arbitrage pricing theory?
++ All investors hold mean-variance efficient portfolios. | L'APT demande seulement l'absence d'arbitrage et un modèle à facteurs.
+- Idiosyncratic risk can be diversified away. | L'APT repose elle aussi sur cette idée.
+- Asset returns depend on systematic factors. | C'est le point de départ même de l'APT.
+- Arbitrage opportunities do not persist. | C'est l'hypothèse centrale de l'APT.
+
+# F7
+Before a merger, a bank discovers that its loan and trading systems identify the same client with different codes. Which BCBS 239 principle is most clearly at risk when exposures are aggregated?
++ Accuracy and integrity | Sans identifiant commun, les totaux par client sont faux ou incomplets.
+- Clarity and usefulness | Ce principe concerne la lisibilité des rapports, pas la qualité des données.
+- Distribution | Ce principe vise la transmission des rapports aux bonnes personnes.
+- Frequency | Ce principe porte sur le rythme de production des rapports.
+
+# F8
+Which observation best indicates a weak risk culture?
++ Staff who report problems are later passed over for promotion. | Punir ceux qui parlent apprend à tous à se taire.
+- Risk limits are reviewed once a year by the board of directors. | Une revue régulière est au contraire un bon signe.
+- Business lines disagree openly with the risk management team. | Un débat franc est préférable au silence.
+- The risk appetite statement contains qualitative statements. | Une déclaration peut combiner chiffres et phrases.
+
+# F9
+What do the failure of Barings in 1995 and the trading loss of Société Générale in 2008 have in common?
++ Weak controls let one trader hide large directional positions. | Les deux affaires combinent paris directionnels et contrôles contournés.
+- Complex models underestimated correlations during a market crisis. | C'est plutôt l'histoire de LTCM.
+- Short-term wholesale funding disappeared within a few days. | C'est plutôt celle de Northern Rock.
+- Long-dated customer contracts were hedged with short futures. | C'est l'affaire Metallgesellschaft.
+
+# F9
+Why was Long-Term Capital Management unable to wait for its trades to converge in 1998?
++ High leverage led to margin calls that exhausted its capital. | Avec un fort levier, de petites pertes suffisent à vider le capital avant la convergence.
+- Regulators ordered the fund to close its arbitrage positions. | Aucune autorité ne l'y a forcé ; ce sont les pertes et les appels de marge.
+- Its investors were allowed to redeem their shares every day. | Leur argent était au contraire bloqué pour longtemps.
+- Its positions were unauthorized and had to be reversed at once. | Les positions étaient la stratégie même du fonds.
+
+# F10
+In the originate-to-distribute model, why did the quality of US mortgages decline before 2007?
++ Lenders sold the loans and kept little of the credit risk. | Celui qui ne garde pas le risque perd l'envie de vérifier le dossier.
+- Lenders had to keep every loan until its final maturity date. | C'est l'ancien modèle, qui poussait à la prudence.
+- Regulators required lenders to offer only fixed-rate loans. | Beaucoup de prêts étaient au contraire à taux ajustable.
+- Rising policy rates made borrowers more careful with debt. | La dégradation a commencé quand l'argent était bon marché.
+
+# F10
+A structured investment vehicle finances long-term assets with asset-backed commercial paper. Which event would threaten it first?
++ Investors refuse to roll over its short-term paper. | Le véhicule doit se refinancer sans cesse ; un seul refus généralisé suffit.
+- Its long-term assets pay their coupons on time. | C'est la situation normale, sans danger.
+- The yield curve becomes steeper than before. | Emprunter court et prêter long devient alors plus rentable.
+- Its sponsor bank increases its capital ratio. | Une banque marraine plus solide rassure les investisseurs.
+
+# F11
+A certified FRM receives an expensive holiday from a broker who hopes to win the firm's business. Under the GARP Code of Conduct, what is the most appropriate action?
++ Decline the gift, as it could compromise independent judgment. | Le code interdit les cadeaux de nature à fausser l'indépendance.
+- Accept the gift, provided that the broker is not selected. | L'apparence d'un conflit subsiste, quel que soit le choix final.
+- Accept the gift, and mention it at the next annual review. | Une déclaration tardive ne rend pas un tel cadeau acceptable.
+- Accept the gift, provided that its value is shared by the team. | Le partage ne supprime pas l'influence recherchée.
+
+# Q1
+In a loan book, 70% of borrowers are companies and 30% are individuals. Annual default rates are 1% for companies and 4% for individuals. Given that a borrower defaulted, what is the probability that it is an individual?
++ {{= 100*0.012/0.019 ; 1}}% | 0,3 × 4 % ÷ (0,3 × 4 % + 0,7 × 1 %).
+- {{= 30 ; 1}}% | C'est la proportion avant de connaître le défaut.
+- {{= 80 ; 1}}% | On ne peut pas comparer les taux sans tenir compte des proportions.
+- {{= 1.9 ; 1}}% | C'est la probabilité de défaut d'un emprunteur quelconque.
+
+# Q1
+For two events, P(A) = 0.40, P(B) = 0.50 and P(A or B) = 0.75. What is the probability of A given B?
++ {{= 0.3 ; 2}} | P(A et B) = 0,40 + 0,50 − 0,75 = 0,15 ; puis 0,15 ÷ 0,50.
+- {{= 0.4 ; 2}} | Ce serait vrai si A et B étaient indépendants.
+- {{= 0.15 ; 2}} | C'est la probabilité que les deux se produisent.
+- {{= 0.375 ; 2}} | C'est la probabilité de B sachant A : 0,15 ÷ 0,40.
+
+# Q2
+A random variable equals −10 with probability 0.2, 0 with probability 0.5 and 20 with probability 0.3. What is its standard deviation?
++ {{= sqrt(0.2*100+0.3*400-16) ; 2}} | E(X) = 4 et E(X²) = 140 ; √(140 − 16).
+- {{= sqrt(140) ; 2}} | Il manque le carré de la moyenne à retrancher.
+- {{= 124 ; 2}} | C'est la variance.
+- {{= 4 ; 2}} | C'est la moyenne.
+
+# Q3
+Daily returns are normally distributed with a mean of 0.1% and a standard deviation of 2%. What is the probability of a return below −3.19%?
++ {{= 5 ; 1}}% | (−3,19 − 0,1) ÷ 2 = −1,645.
+- {{= 2.5 ; 1}}% | Il faudrait un écart de 1,96 écart type.
+- {{= 1 ; 1}}% | Il faudrait un écart de 2,326 écarts types.
+- {{= 10 ; 1}}% | Il faudrait un écart de 1,28 écart type.
+
+# Q3
+The logarithm of a stock price in one year is normally distributed. What can be said about the stock price itself?
++ It cannot be negative, and its distribution is skewed to the right. | Une lognormale est toujours positive, avec une longue queue de hausses.
+- It can be negative, and its distribution is symmetric around zero. | L'exponentielle d'un nombre n'est jamais négative.
+- It cannot be negative, and its mean is equal to its median value. | L'asymétrie place la moyenne au-dessus de la médiane.
+- It can be negative, and its distribution is skewed to the left. | Les deux affirmations sont fausses pour une lognormale.
+
+# Q4
+X and Y have standard deviations of 3 and 5, and Cov(X, Y) = −6. What is the variance of 2X + Y?
++ {{= 4*9+25-24 ; 0}} | 4 × 9 + 25 + 2 × 2 × (−6).
+- {{= 4*9+25+24 ; 0}} | Le signe de la covariance a été perdu.
+- {{= 4*9+25-12 ; 0}} | Le terme croisé est 2ab Cov, avec a = 2.
+- {{= 4*9+25 ; 0}} | Ce serait le résultat pour une covariance nulle.
+
+# Q5
+A sample of four monthly returns is 2%, 4%, −1% and 3%. What is the unbiased estimate of the variance, in squared percentage points?
++ {{= sampleVariance([2,4,-1,3]) ; 2}} | Somme des carrés des écarts à 2, soit 14, divisée par 3.
+- {{= 14/4 ; 2}} | Il faut diviser par n − 1 pour un estimateur sans biais.
+- {{= 14 ; 2}} | C'est la somme des carrés, avant la division.
+- {{= sqrt(14/3) ; 2}} | C'est l'écart type.
+
+# Q6
+An analyst lowers the significance level of a test from 5% to 1%, with the same sample. What happens?
++ Type I errors become less likely, and the power of the test falls. | Être plus exigeant pour rejeter fait manquer plus de vrais effets.
+- Type I errors become more likely, and the power of the test rises. | C'est l'effet d'un seuil relevé, non abaissé.
+- Type I and Type II errors both become less likely than before. | À échantillon constant, l'un baisse quand l'autre monte.
+- Type I and Type II errors are not affected by the change. | Le niveau du test est justement la probabilité de l'erreur de type I.
+
+# Q6
+A portfolio's volatility is claimed to be 12%. A sample of 31 observations gives 15%. What is the chi-squared statistic for testing the claim?
++ {{= 30*225/144 ; 2}} | 30 × 15² ÷ 12².
+- {{= 31*225/144 ; 2}} | On utilise n − 1 = 30 degrés de liberté.
+- {{= 30*15/12 ; 2}} | Le test porte sur les variances, pas sur les écarts types.
+- {{= 30*144/225 ; 2}} | Le rapport est inversé.
+
+# Q7
+A regression has a slope of 1.2. The explanatory variable has a standard deviation of 4 and the dependent variable a standard deviation of 8. What is the R²?
++ {{= 0.36 ; 2}} | ρ = 1,2 × 4 ÷ 8 = 0,6, puis 0,6².
+- {{= 0.6 ; 2}} | C'est la corrélation, avant le carré.
+- {{= 0.72 ; 2}} | On prend le carré de la corrélation, pas la moitié de la pente au carré.
+- {{= 0.3 ; 2}} | Il faut d'abord calculer la corrélation, puis l'élever au carré.
+
+# Q8
+A regression with 4 explanatory variables and 105 observations has a TSS of 500 and an ESS of 200. What is the F-statistic for the joint significance of the slopes?
++ {{= (200/4)/(300/100) ; 2}} | (200 ÷ 4) ÷ (300 ÷ 100).
+- {{= (300/4)/(200/100) ; 2}} | Les sommes expliquée et résiduelle sont échangées.
+- {{= 200/300 ; 2}} | Il manque les degrés de liberté.
+- {{= (500/4)/(300/100) ; 2}} | Le numérateur utilise la somme expliquée, pas la somme totale.
+
+# Q9
+In a cross-sectional regression, the residuals spread out more and more as the explanatory variable increases. What is the main consequence for OLS?
++ The usual standard errors are unreliable. | C'est l'hétéroscédasticité : les tests habituels ne valent plus.
+- The slope estimates are always biased. | Les estimateurs restent sans biais.
+- The R² of the regression becomes zero. | Le R² n'a pas de raison de s'annuler.
+- The residuals no longer sum to zero. | Avec une constante, leur somme reste nulle par construction.
+
+# Q10
+An AR(1) process is Y~t~ = 1.5 + 0.7Y~t−1~ + ε~t~, where ε has a variance of 5.1. What is the variance of Y?
++ {{= 5.1/0.51 ; 1}} | 5,1 ÷ (1 − 0,49).
+- {{= 5.1/0.3 ; 1}} | Le coefficient doit être élevé au carré.
+- {{= 5.1 ; 1}} | C'est la variance du choc, pas celle de la série.
+- {{= 5 ; 1}} | C'est la moyenne, 1,5 ÷ 0,3.
+
+# Q10
+An analyst compares three models on the same sample. Why does the BIC tend to select a smaller model than the AIC?
++ Its penalty per parameter grows with the sample size. | ln(T) dépasse 2 dès que T est supérieur à 7.
+- Its penalty per parameter is always equal to two. | C'est la pénalité de l'AIC.
+- It ignores the residual variance of each model. | Les deux critères partent de la variance des résidus.
+- It is computed only on out-of-sample residuals. | Les deux critères utilisent l'échantillon d'estimation.
+
+# Q11
+A quarterly series is modelled with an intercept and seasonal dummy variables. How many dummies should be included?
++ {{= 3 ; 0}} | La constante représente déjà le quatrième trimestre.
+- {{= 4 ; 0}} | Avec la constante, les variables seraient parfaitement colinéaires.
+- {{= 1 ; 0}} | Une seule variable ne distingue que deux groupes.
+- {{= 12 ; 0}} | Ce serait trop, même pour une série mensuelle.
+
+# Q11
+A price follows a random walk without drift. Its daily shocks have a variance of 4. What is the standard deviation of the forecast error nine days ahead?
++ {{= 6 ; 0}} | La variance grandit avec l'horizon : √(9 × 4).
+- {{= 2 ; 0}} | C'est l'écart type pour un seul jour.
+- {{= 36 ; 0}} | C'est la variance à neuf jours, pas l'écart type.
+- {{= 18 ; 0}} | L'écart type grandit avec la racine de l'horizon, pas avec l'horizon.
+
+# Q12
+What does Kendall's tau measure?
++ The difference between the shares of concordant and discordant pairs | On compare le sens des mouvements, paire par paire.
+- The slope of the best-fitting straight line through all observations | C'est le coefficient d'une régression.
+- The average of the products of the standardized values of two variables | C'est la corrélation de Pearson.
+- The share of the variance explained by the ranks of the observations | Ce n'est pas la définition du tau, qui compte des paires.
+
+# Q13
+A Monte Carlo simulation with 2,500 draws gives a price of 14.20. The standard deviation of the simulated discounted payoffs is 20. What is the approximate 95% confidence interval?
++ {{= 14.2-1.96*0.4 ; 2}} to {{= 14.2+1.96*0.4 ; 2}} | 14,20 ± 1,96 × 20 ÷ √2 500.
+- {{= 14.2-0.4 ; 2}} to {{= 14.2+0.4 ; 2}} | Une seule erreur type ne donne qu'environ 68 %.
+- {{= 14.2-1.96*20 ; 2}} to {{= 14.2+1.96*20 ; 2}} | C'est la dispersion d'un tirage, pas celle de la moyenne.
+- {{= 14.2-1.96*0.008 ; 2}} to {{= 14.2+1.96*0.008 ; 2}} | On divise par la racine du nombre de tirages, pas par le nombre.
+
+# Q14
+Which algorithm groups observations into clusters without using any labels?
++ K-means | Il place des centres et rattache chaque observation au plus proche.
+- Logistic regression | Elle a besoin d'une réponse connue pour chaque observation.
+- K-nearest neighbours | Il prédit une étiquette à partir de voisins étiquetés.
+- Support vector machine | Elle apprend une frontière entre des classes connues.
+
+# Q15
+A model classifies 1,000 transactions. It finds 30 of the 50 frauds and wrongly flags 45 legitimate transactions. What is its accuracy?
++ {{= 100*(30+905)/1000 ; 1}}% | (30 + 905) ÷ 1 000 : tous les bons classements.
+- {{= 40 ; 1}}% | C'est la précision, 30 ÷ 75.
+- {{= 60 ; 1}}% | C'est le rappel, 30 ÷ 50.
+- {{= 95 ; 1}}% | C'est ce qu'obtiendrait un modèle qui ne signale jamais rien.
+
+# M1
+Which measure best protects a bank against a sudden withdrawal of wholesale funding over the next 30 days?
++ A stock of high-quality liquid assets | C'est l'objet du ratio de liquidité à court terme de Bâle III.
+- A larger portfolio of long-term loans | Des prêts longs ne se transforment pas vite en argent.
+- A higher ratio of deposits to branches | Ce rapport ne dit rien des liquidités disponibles.
+- A smaller amount of common equity | Moins de capital rend au contraire les créanciers nerveux.
+
+# M1
+In a Dutch auction IPO of 100,000 shares, bids are: 40,000 at USD 32, 30,000 at USD 31, 50,000 at USD 30 and 60,000 at USD 29. What price do successful bidders pay?
++ USD {{= 30 ; 0}} | Le cumul atteint 120 000 à 30 dollars : tous paient ce prix.
+- USD {{= 32 ; 0}} | Ce prix ne place que 40 000 titres.
+- USD {{= 31 ; 0}} | À ce prix, seuls 70 000 titres trouvent preneur.
+- USD {{= 29 ; 0}} | L'offre est déjà couverte à 30 dollars.
+
+# M2
+A life insurer sells both whole life policies and annuities. If people live longer than expected, what is the effect?
++ Losses on annuities are partly offset by gains on life policies. | Les rentes durent plus longtemps, les capitaux décès sont versés plus tard.
+- Losses on life policies are partly offset by gains on annuities. | Les effets sont inversés : la longévité pèse sur les rentes.
+- Both product lines lose money because of the longer lives. | L'assurance décès profite au contraire d'une vie plus longue.
+- Neither product line is affected by changes in mortality. | Les deux dépendent directement de la mortalité.
+
+# M2
+In a defined benefit pension plan, who bears the investment risk?
++ The employer | Il a promis une pension : à lui de combler le manque.
+- The employee | C'est le cas d'un régime à cotisations définies.
+- The fund's custodian | Il conserve les titres, il ne garantit rien.
+- The plan's actuary | Il calcule les engagements, il ne les paie pas.
+
+# M3
+A fund holds assets of USD 510 million, has liabilities of USD 10 million and 25 million shares outstanding. What is its net asset value per share?
++ USD {{= 20 ; 2}} | (510 − 10) ÷ 25.
+- USD {{= 510/25 ; 2}} | Il faut retrancher les dettes.
+- USD {{= 520/25 ; 2}} | Les dettes se retranchent, elles ne s'ajoutent pas.
+- USD {{= 50 ; 2}} | La division par 25 millions de parts est fausse.
+
+# M4
+An investor with USD 6,000 expects a stock at USD 60 to rise. Calls with a strike of USD 60 cost USD 3. The stock ends at USD 66. How much more does the investor earn with options than with shares?
++ USD {{= 6000-600 ; 0}} | 2 000 options à 6 − 3 = 6 000 ; 100 actions à 6 = 600.
+- USD {{= 6000 ; 0}} | C'est le gain des options seules.
+- USD {{= 12000-600 ; 0}} | Il faut retrancher la prime payée pour les options.
+- USD {{= 600 ; 0}} | C'est le gain avec les actions.
+
+# M5
+Which feature distinguishes a futures contract traded on an exchange from a forward contract?
++ Daily settlement through a clearing house | Gains et pertes sont versés chaque jour, sous l'œil de la chambre.
+- A payoff that depends on the underlying price | C'est le propre de tous les dérivés.
+- Terms negotiated freely between two parties | C'est la liberté du gré à gré.
+- An upfront premium paid by the buyer | Aucun des deux ne demande de prime ; c'est le cas d'une option.
+
+# M6
+Which payment to a central counterparty covers the change in value of positions since the previous day?
++ Variation margin | Elle règle chaque jour le gain ou la perte.
+- Initial margin | Elle couvre les pertes possibles pendant la liquidation d'un défaillant.
+- Default fund contribution | Elle mutualise les pertes qui dépassent les marges.
+- Clearing membership fee | Elle rémunère un service, sans lien avec la valeur des positions.
+
+# M7
+A hedger wants a futures order to be executed only at USD 75 or a better price. Which order should be placed?
++ A limit order | Le prix est garanti, l'exécution ne l'est pas.
+- A market order | L'exécution est immédiate, à n'importe quel prix.
+- A stop order | Il devient un ordre au marché une fois le seuil touché.
+- A market-on-close order | Il s'exécute au cours de clôture, quel qu'il soit.
+
+# M8
+A company will buy 420,000 gallons of fuel in two months. The optimal hedge ratio is 0.9 and each futures contract covers 42,000 gallons. What should it do?
++ Buy {{= 9 ; 0}} contracts. | 0,9 × 420 000 ÷ 42 000, à l'achat puisqu'elle craint la hausse.
+- Sell {{= 9 ; 0}} contracts. | Une vente gagnerait en cas de baisse, ce qui aggraverait le risque.
+- Buy {{= 10 ; 0}} contracts. | Il manque le ratio de couverture.
+- Buy {{= 11 ; 0}} contracts. | On multiplie par 0,9, on ne divise pas.
+
+# M8
+A hedger rolls a short futures hedge forward three times. The futures gain USD 6.10 per unit in total, while the spot price falls by USD 7.50. What part of the loss is not compensated?
++ USD {{= 1.4 ; 2}} | 7,50 − 6,10 : le risque de base accumulé.
+- USD {{= 6.1 ; 2}} | C'est le gain de la couverture.
+- USD {{= 13.6 ; 2}} | Le gain des futures compense la baisse, il ne s'y ajoute pas.
+- USD {{= 0 ; 2}} | Une couverture renouvelée n'est pas parfaite.
+
+# M9
+A bank has assets of EUR 80 million and liabilities of EUR 65 million, has bought EUR 10 million and sold EUR 40 million forward. What is its net exposure to the euro?
++ EUR {{= -15 ; 0}} million | 80 − 65 + 10 − 40.
+- EUR {{= 15 ; 0}} million | Ce calcul oublie les opérations à terme.
+- EUR {{= 45 ; 0}} million | Les signes des opérations à terme sont inversés.
+- EUR {{= -30 ; 0}} million | Ce calcul ne compte que les opérations à terme.
+
+# M9
+The nominal interest rate is 8.15% per year and expected inflation is 5%. According to the Fisher relation, what is the real rate?
++ {{= 100*(1.0815/1.05-1) ; 2}}% | 1,0815 ÷ 1,05 − 1.
+- {{= 3.15 ; 2}}% | La soustraction n'est qu'une approximation.
+- {{= 100*(1.0815*1.05-1) ; 2}}% | On divise par l'inflation, on ne multiplie pas.
+- {{= 1.63 ; 2}}% | Le rapport des taux n'a pas de sens ici.
+
+# M10
+A stock index stands at 3,000, with a dividend yield of 1% and a risk-free rate of 4%, both continuous. What is the theoretical 4-month futures price?
++ {{= 3000*exp(0.01) ; 1}} | 3 000 e^0,03×4/12^.
+- {{= 3000*exp(0.04/3) ; 1}} | Le dividende a été oublié.
+- {{= 3000*exp(0.05/3) ; 1}} | Le dividende se retranche du taux.
+- {{= 3000*exp(-0.01) ; 1}} | Le taux dépasse le dividende : le prix à terme dépasse le comptant.
+
+# M10
+A forward price is above its no-arbitrage value. Which strategy locks in a riskless profit?
++ Borrow cash, buy the asset and sell it forward. | On achète ce qui est bon marché et l'on vend ce qui est cher.
+- Short the asset, invest cash and buy it forward. | C'est la stratégie pour un prix à terme trop bas.
+- Borrow cash, buy the asset and buy it forward. | Deux achats doublent le risque au lieu de l'annuler.
+- Short the asset, invest cash and sell it forward. | Deux ventes laissent exposé à la hausse.
+
+# M11
+Silver trades at USD 25 per ounce. Storage costs have a present value of USD 0.30 for one year, and the continuous risk-free rate is 5%. What is the maximum one-year futures price without arbitrage?
++ USD {{= 25.3*exp(0.05) ; 2}} | (25 + 0,30) e^0,05^.
+- USD {{= 25*exp(0.05) ; 2}} | Les frais de stockage ont été oubliés.
+- USD {{= 24.7*exp(0.05) ; 2}} | Le stockage est un coût : il s'ajoute.
+- USD {{= 25.3 ; 2}} | Il manque le coût du financement.
+
+# M12
+A dividend of USD 3 is announced on a stock with exchange-traded options. How are ordinary option contracts usually adjusted?
++ They are not adjusted for regular cash dividends. | Seuls les fractionnements et les événements exceptionnels entraînent un ajustement.
+- The strike price is reduced by three dollars. | Ce n'est pas la règle pour un dividende ordinaire.
+- The number of shares is increased by three percent. | Cela ressemble au traitement d'un dividende en actions.
+- The expiration date is moved to the payment date. | L'échéance ne change jamais pour un dividende.
+
+# M12
+Which position in options requires the investor to post margin?
++ Writing an uncovered call | Le vendeur peut perdre sans limite : on lui demande une garantie.
+- Buying a put for cash | L'acheteur a déjà payé tout ce qu'il peut perdre.
+- Buying a call for cash | Sa perte est limitée à la prime versée.
+- Writing a fully covered call | Les actions déjà détenues garantissent la livraison.
+
+# M13
+A European call and put have the same strike of USD 50 and expire in one year. The stock trades at USD 52, the call at USD 7, the put at USD 4, and the continuous risk-free rate is 4%. What arbitrage exists?
++ Buy the call, sell the put, short the stock and invest the cash. | c + K e^−rT^ = 55,04, moins que p + S = 56.
+- Sell the call, buy the put, buy the stock and borrow the cash. | On achèterait alors le panier le plus cher.
+- Buy the call, buy the put, short the stock and invest the cash. | Le portefeuille ne serait pas neutre à l'échéance.
+- There is no arbitrage, because the two prices satisfy the parity. | L'écart entre les deux paniers est de 0,96.
+
+# M14
+An investor owns a stock and wants to limit losses without paying any net premium. Which strategy fits best?
++ Buying a put and selling a higher-strike call | C'est le tunnel : le *call* vendu finance le *put*.
+- Buying a call and selling a lower-strike put | Cette position ajoute du risque à la baisse.
+- Selling a put and selling a higher-strike call | Les deux primes sont encaissées, mais rien ne protège de la baisse.
+- Buying a put and buying a higher-strike call | La protection existe, mais il faut payer deux primes.
+
+# M14
+A butterfly spread uses calls with strikes of 40, 45 and 50, costing 7.00, 3.80 and 1.60. What is the maximum profit?
++ {{= 5-(7-7.6+1.6) ; 2}} | Coût de 7,00 − 7,60 + 1,60 = 1,00 ; gain brut maximal de 5.
+- {{= 5 ; 2}} | C'est le gain brut, avant le coût.
+- {{= 1 ; 2}} | C'est le coût de la stratégie, donc la perte maximale.
+- {{= 10-1 ; 2}} | L'écart entre deux prix d'exercice voisins est de 5, pas de 10.
+
+# M15
+Which option gives its holder the right to receive the difference between the final price and the lowest price observed during its life?
++ A floating lookback call | On achète après coup au prix le plus bas.
+- A down-and-in barrier call | Elle s'active quand un seuil est touché, avec un prix d'exercice fixe.
+- An average price Asian call | Son gain dépend de la moyenne, pas du minimum.
+- A cash-or-nothing binary call | Elle verse un montant fixe, ou rien.
+
+# M16
+An FRA obliges a company to receive 4.0% fixed on USD 10 million for a three-month period, starting in six months. At that time, the three-month rate is 4.8%. Ignoring discounting, what is the company's result?
++ USD {{= -20000 ; 0}} | 10 000 000 × (4,0 % − 4,8 %) × 0,25.
+- USD {{= 20000 ; 0}} | Recevoir le fixe fait perdre quand les taux montent.
+- USD {{= -80000 ; 0}} | La période ne dure que trois mois.
+- USD {{= -40000 ; 0}} | La période dure trois mois, pas six.
+
+# M16
+One-year and two-year zero rates are 3% and 4%, both annually compounded. What is the one-year forward rate starting in one year?
++ {{= 100*(1.04**2/1.03-1) ; 2}}% | 1,04² ÷ 1,03 − 1.
+- {{= 3.5 ; 2}}% | La moyenne des deux taux ne donne pas le taux à terme.
+- {{= 4 ; 2}}% | C'est le taux au comptant à deux ans.
+- {{= 100*(1.04/1.03-1) ; 2}}% | Il manque le carré : le taux à deux ans s'applique deux fois.
+
+# M17
+What does the seniority of a corporate bond mainly influence?
++ The recovery rate if the issuer defaults | Les créanciers les mieux placés sont servis les premiers.
+- The probability that the issuer defaults | Le défaut frappe l'émetteur tout entier, quel que soit le titre.
+- The convexity of the bond at the issue date | Elle dépend des flux et du rendement.
+- The accrued interest at the settlement date | Il dépend du coupon et du nombre de jours.
+
+# M17
+A corporate bond yields 2.5% more than a government bond. Its annual default probability is 1.2% and its expected recovery rate is 40%. What is the approximate expected excess return per year?
++ {{= 2.5-0.72 ; 2}}% | 2,5 % − 1,2 % × (1 − 40 %).
+- {{= 2.5-0.48 ; 2}}% | On perd 60 % en cas de défaut, pas 40 %.
+- {{= 2.5-1.2 ; 2}}% | Ce calcul oublie le recouvrement.
+- {{= 2.5 ; 2}}% | L'écart promis suppose que l'émetteur ne fait jamais défaut.
+
+# M18
+A pool of new 30-year mortgages prepays at 150% PSA. What is its CPR in month 20?
++ {{= 0.2*20*1.5 ; 1}}% | 0,2 % × 20 mois × 1,5.
+- {{= 4 ; 1}}% | C'est la vitesse à 100 PSA.
+- {{= 9 ; 1}}% | C'est la vitesse atteinte à partir du trentième mois.
+- {{= 0.3 ; 1}}% | C'est la hausse mensuelle, avant de la multiplier par 20.
+
+# M19
+A US corporate bond uses the 30/360 convention and pays a 5% coupon semiannually. The last coupon was paid 72 days ago under this convention. What is the accrued interest per 100 of face value?
++ {{= 1 ; 2}} | 2,5 × 72 ÷ 180.
+- {{= 2 ; 2}} | Le coupon du semestre est de 2,5, pas de 5.
+- {{= 0.5 ; 2}} | Une période de coupon compte 180 jours, et non 360.
+- {{= 2.5 ; 2}} | C'est le coupon entier du semestre.
+
+# M20
+Discount factors for one and two years are 0.9600 and 0.9150. A bank receives 5% fixed annually on USD 50 million and pays floating, with a payment just made. What is the value of the swap to the bank?
++ USD {{= 50e6*(0.05*(0.96+0.915)+0.915-1) ; 0}} | Obligation fixe à 100,875 % du nominal, moins 100 %.
+- USD {{= -50e6*(0.05*(0.96+0.915)+0.915-1) ; 0}} | La banque reçoit le fixe : le signe est inversé.
+- USD {{= 50e6*0.05*(0.96+0.915) ; 0}} | C'est la valeur des seuls coupons fixes.
+- USD {{= 0 ; 0}} | Le swap ne vaut zéro que si le fixe est au taux du marché.
+
+# M20
+Which position is equivalent to receiving fixed and paying floating in an interest rate swap?
++ Long a fixed-rate bond and short a floating-rate note | On encaisse des coupons fixes et l'on verse des coupons variables.
+- Short a fixed-rate bond and long a floating-rate note | C'est la position du payeur du fixe.
+- Long a fixed-rate bond and long a floating-rate note | Il faut un sens opposé pour chacune des deux jambes.
+- Short a fixed-rate bond and short a floating-rate note | On verserait alors les deux coupons.
+
+# V1
+Two independent loans each lose 10 with probability 4% and nothing otherwise. At the 95% level, how do the VaRs compare?
++ Each loan has a VaR of 0, and the two together have a VaR of 10. | La probabilité d'au moins une perte est de 7,84 %, au-dessus de 5 %.
+- Each loan has a VaR of 10, and the two together have a VaR of 10. | Prise seule, chaque perte n'a que 4 % de chances, moins que 5 %.
+- Each loan has a VaR of 0, and the two together have a VaR of 0. | Ensemble, une perte survient dans 7,84 % des cas.
+- Each loan has a VaR of 10, and the two together have a VaR of 20. | Une double perte n'a que 0,16 % de chances.
+
+# V2
+A 99% one-day VaR model is tested over 250 days and shows 8 exceptions. What is the most reasonable conclusion?
++ The model probably underestimates risk. | On attendait 2,5 dépassements ; en voir 8 est très peu probable par hasard.
+- The model probably overestimates risk. | Il y aurait alors trop peu de dépassements.
+- The model is accurate, as 8 is below 12.5. | 12,5 serait le nombre attendu pour une VaR à 95 %.
+- The model cannot be tested with 250 days. | Une année suffit à repérer un écart aussi grand.
+
+# V2
+Two desks have one-day VaRs of USD 5 million and USD 12 million. Their returns are normal with a zero mean and a correlation of zero. What is the combined VaR?
++ USD {{= 13 ; 1}} million | √(25 + 144).
+- USD {{= 17 ; 1}} million | L'addition suppose une corrélation de 1.
+- USD {{= 7 ; 1}} million | La soustraction suppose une corrélation de −1.
+- USD {{= 8.5 ; 1}} million | On ne prend pas la moyenne des deux.
+
+# V2
+Which statement about historical simulation is correct?
++ It assumes that the past window represents the near future. | C'est sa seule hypothèse forte, et sa principale faiblesse.
+- It requires daily returns to follow a normal distribution. | Elle utilise les rendements tels qu'ils ont été, sans loi imposée.
+- It needs an explicit estimate of every pairwise correlation. | Les corrélations sont déjà contenues dans les journées passées.
+- It produces losses larger than any loss seen in the sample. | Au contraire : elle ne dépasse jamais le pire jour observé.
+
+# V3
+Current daily volatility is 2%. With an EWMA model and λ = 0.95, today's return is 0%. What is the updated volatility estimate?
++ {{= 100*sqrt(0.95*0.0004) ; 3}}% | √(0,95 × 0,0004).
+- {{= 1.9 ; 3}}% | La décroissance porte sur la variance, pas sur la volatilité.
+- {{= 2 ; 3}}% | Un jour calme fait baisser l'estimation.
+- {{= 100*sqrt(0.05*0.0004) ; 3}}% | Les poids sont échangés.
+
+# V3
+In a GARCH(1,1) model, ω = 0.0000024, α = 0.08 and β = 0.90. The current variance is 0.00020. What variance is expected 10 days ahead?
++ {{= 0.00012+0.98**10*0.00008 ; 6}} | 0,00012 + 0,98¹⁰ × (0,00020 − 0,00012).
+- {{= 0.00012 ; 6}} | C'est la variance de long terme, atteinte bien plus tard.
+- {{= 0.0002 ; 6}} | L'écart au long terme se réduit chaque jour.
+- {{= 0.00012+0.9**10*0.00008 ; 6}} | La persistance est α + β, pas β seul.
+
+# V4
+A bond portfolio is split into 60% rated A and 40% rated B. One-year default probabilities are 0.5% and 5%. What is the expected proportion of defaults in one year?
++ {{= 2.3 ; 2}}% | 0,6 × 0,5 % + 0,4 × 5 %.
+- {{= 2.75 ; 2}}% | C'est la moyenne simple, sans les poids.
+- {{= 5.5 ; 2}}% | On ne peut pas additionner les deux probabilités.
+- {{= 3.2 ; 2}}% | Les poids des deux classes sont inversés.
+
+# V4
+What does a "through-the-cycle" credit rating attempt to do?
++ Ignore temporary effects of the economic cycle | La note vise la solidité durable, et bouge donc peu.
+- Follow the equity price of the issuer day by day | C'est le propre des modèles de marché.
+- Measure default risk over the next month only | L'horizon est au contraire long.
+- Reflect only the current state of the economy | C'est l'approche dite *point-in-time*.
+
+# V5
+Which factor is most likely to increase the credit risk of a sovereign that issues debt in a foreign currency?
++ It cannot print the currency in which it owes. | Il doit gagner ou emprunter ces devises, sans pouvoir les créer.
+- It collects a large and stable flow of taxes. | Des recettes solides réduisent au contraire le risque.
+- It has large reserves of foreign currency. | Des réserves abondantes rassurent les créanciers.
+- It has a long record of political stability. | La stabilité politique est un point fort.
+
+# V6
+Two loans have loss standard deviations of USD 5 million and USD 12 million, and a loss correlation of 0.25. What is the contribution of the first loan to the portfolio's standard deviation?
++ USD {{= (25+0.25*60)/sqrt(25+144+30) ; 2}} million | (25 + 0,25 × 5 × 12) ÷ √199.
+- USD {{= 5 ; 2}} million | C'est son risque pris seul.
+- USD {{= (144+0.25*60)/sqrt(25+144+30) ; 2}} million | C'est la contribution du second prêt.
+- USD {{= sqrt(199) ; 2}} million | C'est l'écart type du portefeuille entier.
+
+# V6
+In the Merton model, what does a shareholder of a leveraged firm effectively own?
++ A call option on the firm's assets | Il peut rembourser la dette et garder le reste, ou abandonner.
+- A put option on the firm's assets | C'est ce que les créanciers ont, en quelque sorte, vendu.
+- A risk-free bond issued by the firm | L'action est au contraire le titre le plus risqué.
+- A forward contract on the firm's debt | Rien n'oblige l'actionnaire à payer la dette.
+
+# V6
+A revolving credit line of USD 50 million is drawn at USD 20 million. The credit conversion factor for the undrawn part is 40%. What is the exposure at default?
++ USD {{= 32 ; 0}} million | 20 + 0,4 × 30.
+- USD {{= 20 ; 0}} million | Le client tirera encore avant de tomber.
+- USD {{= 50 ; 0}} million | Tout le disponible n'est pas supposé tiré.
+- USD {{= 12 ; 0}} million | C'est la seule part supplémentaire attendue.
+
+# V7
+In the loss distribution approach, an operational loss type has a mean frequency of 12 events per year and a mean severity of USD 40,000. What is the expected annual loss?
++ USD {{= 480000 ; 0}} | Fréquence moyenne × gravité moyenne, si elles sont indépendantes.
+- USD {{= 40000 ; 0}} | C'est la perte moyenne d'un seul incident.
+- USD {{= 40000/12 ; 0}} | On multiplie par la fréquence, on ne divise pas.
+- USD {{= sqrt(12)*40000 ; 0}} | La racine concernerait une dispersion, pas une moyenne.
+
+# V7
+An employee sends a payment to the wrong client by mistake. To which Basel category of operational risk does this event belong?
++ Execution, delivery and process management | C'est une erreur de traitement, sans intention.
+- Internal fraud | Il n'y a eu aucune intention de tromper.
+- Clients, products and business practices | Cette catégorie vise les fautes envers les clients et les produits inadaptés.
+- Business disruption and system failures | Aucun système n'est tombé en panne.
+
+# V8
+Why can a stress test produce a loss that exceeds the 99.9% VaR?
++ It considers scenarios absent from the historical data. | Un scénario peut décrire ce qui n'est encore jamais arrivé.
+- It always uses a higher confidence level than the VaR. | Un test de résistance n'a pas de niveau de confiance.
+- It assumes that all positions are held for ten years. | L'horizon dépend du scénario choisi.
+- It adds up the VaRs of all desks without diversification. | Il réévalue les positions, il n'additionne pas des VaR.
+
+# V9
+A bond's price implies a higher value than the sum of its STRIPS. In the absence of transaction costs, what should an arbitrageur do?
++ Sell the bond and buy the STRIPS. | On vend l'ensemble trop cher et l'on achète les morceaux.
+- Buy the bond and sell the STRIPS. | Ce serait la stratégie si l'obligation était trop bon marché.
+- Buy both the bond and the STRIPS. | Deux achats laissent exposé aux taux.
+- Wait until the bond pays its coupon. | L'écart de prix peut disparaître entre-temps.
+
+# V10
+A perpetuity pays USD 6 at the end of each year. Its yield is 4.8%, annually compounded. What is its price?
++ USD {{= 125 ; 2}} | 6 ÷ 0,048.
+- USD {{= 6/1.048 ; 2}} | C'est la valeur du seul premier versement.
+- USD {{= 28.8 ; 2}} | On divise par le taux, on ne multiplie pas.
+- USD {{= 6/0.06 ; 2}} | Le rendement est de 4,8 %, pas de 6 %.
+
+# V10
+Six-month and one-year discount factors are 0.9800 and 0.9560. What is the forward rate for the second six-month period, with semiannual compounding?
++ {{= 200*(0.98/0.956-1) ; 2}}% | 2 × (0,9800 ÷ 0,9560 − 1).
+- {{= 100*(0.98/0.956-1) ; 2}}% | Il faut annualiser le taux semestriel.
+- {{= 100*(1/0.956-1) ; 2}}% | C'est le taux au comptant à un an, en composition annuelle.
+- {{= 200*(1/0.98-1) ; 2}}% | C'est le taux du premier semestre.
+
+# V11
+A bond is bought at 98.00 and financed at 3% for one year. It pays a coupon of 5 at the end of the year and is then worth 97.50. What is the net realized return on the amount paid?
++ {{= 100*(4.5/98)-3 ; 2}}% | (5 + 97,50 − 98) ÷ 98 − 3 %.
+- {{= 100*(4.5/98) ; 2}}% | C'est le rendement brut, avant le financement.
+- {{= 100*(5/98)-3 ; 2}}% | La baisse du prix a été oubliée.
+- {{= 100*(5.5/98)-3 ; 2}}% | La baisse du prix se retranche.
+
+# V11
+A bond's price changes because one year passes while the term structure behaves exactly as assumed. What is this component of the return called?
++ Carry-roll-down | C'est le gain dû au seul passage du temps.
+- Rate change | Il mesure l'effet d'une courbe différente de celle attendue.
+- Spread change | Il mesure l'effet d'un écart propre à l'obligation.
+- Reinvestment gain | Il vient du placement des coupons.
+
+# V12
+Position A has a DV01 of USD 12,000. A hedging bond has a DV01 of USD 0.080 per 100 of face value. What face value of the bond should be sold?
++ USD {{= 12000/0.08*100 ; 0}} | 12 000 ÷ 0,080 × 100.
+- USD {{= 12000/0.08 ; 0}} | La DV01 est donnée pour 100 de nominal : il faut multiplier par 100.
+- USD {{= 12000*0.08*100 ; 0}} | On divise par la DV01, on ne multiplie pas.
+- USD {{= 1200000 ; 0}} | La DV01 de l'obligation a été oubliée.
+
+# V12
+Compared with a bullet portfolio of the same duration and yield, a barbell portfolio has:
++ higher convexity | Des flux dispersés autour de la même moyenne augmentent la convexité.
+- lower convexity | C'est le *bullet* qui a la convexité la plus faible.
+- negative convexity | Seules des options cachées rendent la convexité négative.
+- the same convexity | La duration est égale, mais la dispersion des flux ne l'est pas.
+
+# V13
+A principal component analysis of yield curve changes finds a first factor that moves all rates in the same direction. How is it usually described?
++ A level shift | Le premier facteur explique la plus grande part des mouvements.
+- A twist in slope | C'est en général le deuxième facteur.
+- A bowing effect | C'est en général le troisième.
+- A credit effect | L'analyse porte ici sur les taux, sans écart de crédit.
+
+# V13
+A portfolio has key rate 01s of USD 4,000 at 2 years, USD 9,000 at 5 years and USD 7,000 at 10 years. Rates fall by 5, 3 and 2 basis points respectively. What is the gain?
++ USD {{= 4*5+9*3+7*2 ; 0}},000 | 4 000 × 5 + 9 000 × 3 + 7 000 × 2.
+- USD {{= 20*5 ; 0}},000 | Les trois taux ne baissent pas tous de 5 points de base.
+- USD {{= 20 ; 0}},000 | C'est la somme des sensibilités, pour un seul point de base.
+- USD {{= 20*10 ; 0}},000 | On ne multiplie pas la sensibilité totale par la somme des baisses.
+
+# V14
+A stock at USD 100 can move to USD 115 or USD 90 in six months. The continuous risk-free rate is 4%. What is the price of a six-month European put with a strike of USD 98?
++ USD {{= exp(-0.02)*8*(1-(100*exp(0.02)-90)/25) ; 2}} | p = (102,02 − 90) ÷ 25 = 0,481 ; e^−0,02^ × 0,519 × 8.
+- USD {{= exp(-0.02)*8*(100*exp(0.02)-90)/25 ; 2}} | On a pris la probabilité de hausse au lieu de celle de baisse.
+- USD {{= 8*0.5 ; 2}} | Les probabilités ne sont pas d'une chance sur deux.
+- USD {{= exp(-0.02)*8 ; 2}} | Ce calcul suppose une baisse certaine.
+
+# V14
+Why does the expected real-world return of the stock not appear in binomial option pricing?
++ The option can be replicated with the stock and a loan. | Le prix est le coût du panier, quelle que soit l'opinion sur l'action.
+- The expected return is always equal to the risk-free rate. | Ce n'est vrai que dans le monde fictif du calcul.
+- The volatility already includes the expected return. | Les deux paramètres sont distincts.
+- The investors are assumed to dislike any form of risk. | Le résultat ne dépend pas du goût des investisseurs.
+
+# V15
+A European call has N(d~1~) = 0.60 and N(d~2~) = 0.52. The stock trades at USD 70, the strike is USD 72, the rate is 5% continuous and the maturity one year. What is the call price?
++ USD {{= 70*0.6-72*exp(-0.05)*0.52 ; 2}} | 70 × 0,60 − 72 e^−0,05^ × 0,52.
+- USD {{= 70*0.6-72*0.52 ; 2}} | Le prix d'exercice n'a pas été actualisé.
+- USD {{= 70*0.52-72*exp(-0.05)*0.48 ; 2}} | Les probabilités ne multiplient pas les bons termes.
+- USD {{= 72*exp(-0.05)*0.48-70*0.4 ; 2}} | C'est la formule du *put*.
+
+# V15
+A stock pays a dividend shortly before a European call expires. How should the Black-Scholes-Merton formula be adapted?
++ Reduce the stock price by the dividend's present value. | Le détenteur du *call* ne touchera pas ce dividende.
+- Increase the strike price by the dividend's present value. | Le prix d'exercice fixé par le contrat ne change pas.
+- Add the dividend's present value to the risk-free rate. | Un montant en dollars ne s'ajoute pas à un taux.
+- Ignore the dividend, since the option is European. | L'action baissera au détachement, ce qui réduit la valeur du *call*.
+
+# V16
+An option has a delta of 0.55, a gamma of 0.03 and a daily theta of −0.04. In one day, the stock rises by USD 2 and implied volatility is unchanged. What is the approximate change in the option's price?
++ USD {{= 1.1+0.06-0.04 ; 2}} | 0,55 × 2 + ½ × 0,03 × 4 − 0,04.
+- USD {{= 1.1 ; 2}} | C'est l'effet du delta seul.
+- USD {{= 1.1+0.12-0.04 ; 2}} | Il manque le facteur ½ devant le gamma.
+- USD {{= 1.1+0.06+0.04 ; 2}} | Le thêta est négatif : un jour qui passe fait perdre.
+
+# V16
+A trader sells at-the-money options and keeps the position delta neutral. Under which conditions does the trader make money?
++ The underlying moves less than implied volatility suggested. | Le thêta encaissé dépasse alors les pertes dues au gamma négatif.
+- The underlying moves more than implied volatility suggested. | Les rééquilibrages coûteraient alors plus que la prime reçue.
+- The underlying rises sharply just before the options expire. | Un gamma négatif souffre des grands mouvements, dans les deux sens.
+- The implied volatility rises quickly after the options are sold. | Une position vendeuse a un *vega* négatif.
