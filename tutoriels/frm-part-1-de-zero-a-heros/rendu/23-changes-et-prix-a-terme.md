@@ -64,6 +64,41 @@ La parité **non couverte** (*uncovered*) va plus loin : elle suppose que le com
 - **De conversion** (*translation*) : la filiale américaine, exprimée en euros dans les comptes.
 - **Économique** (*economic*) : un concurrent japonais devient moins cher parce que le yen a baissé. Le plus difficile à voir, et à couvrir.
 
+### L'arbitrage, geste par geste
+
+Notre action vaut 100, le taux est de 5 %, le prix à terme devrait être 105,13. Le marché affiche **107**. Trop cher : on vend ce qui est cher.
+
+| | Aujourd'hui | Dans un an |
+|---|---:|---:|
+| emprunter 100 | +100 | −105,13 |
+| acheter l'action | −100 | la livrer |
+| vendre à terme à 107 | 0 | +107 |
+| **Total** | **0** | **+1,87** |
+
+Pas un euro sorti de la poche, aucun risque, et 1,87 gagnés, que l'action ait doublé ou disparu. Si le marché affichait **103**, on retournerait le tableau : vendre l'action à découvert, placer 100, acheter à terme.
+
+::: remember
+Une question d'arbitrage se résout toujours avec ce tableau. **Vendez le cher, achetez le bon marché**, et vérifiez que la colonne d'aujourd'hui fait zéro.
+:::
+
+### Se couvrir sans contrat à terme
+
+Une entreprise française devra payer 1 million de dollars dans un an. EURUSD à 1,10, dollar à 5 %, euro à 3 %. On peut fabriquer soi-même le *forward*, avec deux banques :
+
+1. placer assez de dollars pour en avoir 1 million dans un an : 1 000 000 ÷ 1,05 = 952 381 dollars ;
+2. les acheter aujourd'hui : 952 381 ÷ 1,10 = 865 801 euros ;
+3. emprunter ces euros à 3 %, et rembourser 891 775 euros dans un an.
+
+Le cours obtenu est de 1 000 000 ÷ 891 775 = **1,1214**. Exactement le prix à terme calculé plus haut. C'est la **couverture par le marché monétaire** (*money market hedge*), et la preuve par l'exemple de la parité couverte.
+
+### Quand l'inflation s'en mêle
+
+La relation de **Fisher** relie les taux et l'inflation :
+
+$$ 1 + r_{\text{nominal}} = (1 + r_{\text{réel}})(1 + \pi) $$
+
+Un placement à 7 % avec 4 % d'inflation rapporte en réalité 1,07 ÷ 1,04 − 1 = **2,88 %**, un peu moins que les 3 % de la soustraction. Un pays à forte inflation a donc des taux élevés, une monnaie qui baisse, et un prix à terme qui l'annonce. Les trois phrases disent la même chose.
+
 ### À l'examen
 
 ::: exam-question
@@ -71,33 +106,67 @@ La parité **non couverte** (*uncovered*) va plus loin : elle suppose que le com
 
 **A.** Rien, car le prix théorique dépasse 2 560.\
 **B.** Rien, car 2 560 est supérieur au prix comptant.\
-**C.** Vendre les actions de l'indice et acheter le futures.\
-**D.** Acheter les actions de l'indice et vendre le futures.
+**C.** Acheter les actions de l'indice et vendre le futures.\
+**D.** Vendre les actions de l'indice et acheter le futures.
 :::
 
 ::: exam-question
 **Question 2.** Le cours USDJPY est de 150 (150 yens pour un dollar). Les taux annuels sont de 5 % en dollars et 1 % en yens, en composition annuelle. Quel est le cours à terme à un an ?
 
-**A.** 144,29\
-**B.** 156,00\
+**A.** 155,94\
+**B.** 144,29\
 **C.** 157,50\
-**D.** 155,94
+**D.** 156,00
+:::
+
+::: exam-question
+**Question 3.** Un indice vaut 4 200, le taux continu est de 5 %, le rendement des dividendes de 2 %. Le futures à un an cote 4 280. Que faire ?
+
+**A.** Vendre l'indice et acheter le futures.\
+**B.** Acheter l'indice et vendre le futures.\
+**C.** Ne rien faire, car le prix est correct.\
+**D.** Acheter à la fois l'indice et le futures.
+:::
+
+::: exam-question
+**Question 4.** Le taux nominal d'un pays est de 9 % et son inflation de 5 %. Quel est le taux réel exact ?
+
+**A.** 14,45 %\
+**B.** 4,00 %\
+**C.** 1,80 %\
+**D.** 3,81 %
 :::
 
 ::: exam-answer
-**Question 1, réponse D** *(M10)*. Le prix théorique est 2 537,8 : le futures est trop cher.
+**Question 1, réponse C** *(M10)*. Le prix théorique est 2 537,8 : le futures est trop cher.
 
 **A** : Il vaut 2 537,8, soit moins que 2 560 ; même en oubliant les dividendes, il resterait en dessous.\
 **B** : On compare au prix théorique de 2 537,8, pas au comptant.\
-**C** : Cette stratégie suppose un futures trop bon marché.
+**D** : Cette stratégie suppose un futures trop bon marché.
 :::
 
 ::: exam-answer
-**Question 2, réponse A** *(M9)*. La devise de cotation est le yen : 150 × 1,01 ÷ 1,05.
+**Question 2, réponse B** *(M9)*. La devise de cotation est le yen : 150 × 1,01 ÷ 1,05.
 
-**B** : On fait le rapport des facteurs de capitalisation, dans le bon sens.\
+**A** : Les deux taux sont inversés.\
 **C** : Ce calcul oublie le taux du yen.\
-**D** : Les deux taux sont inversés.
+**D** : On fait le rapport des facteurs de capitalisation, dans le bon sens.
+:::
+
+::: exam-answer
+**Question 3, réponse A** *(M10)*. Le prix juste est de 4 328 : le futures est trop bon marché.
+
+**B** : Ce serait la bonne opération avec un futures trop cher.\
+**C** : 4 200 e^0,03^ dépasse 4 280 d'une cinquantaine de points.\
+**D** : On doublerait son exposition au lieu de l'annuler.
+:::
+
+::: exam-answer
+**Question 4, réponse D** *(M9)*. 1,09 ÷ 1,05 − 1.
+
+**A** : On divise par 1 plus l'inflation, on ne multiplie pas.\
+**B** : C'est l'approximation par soustraction.\
+**C** : Le rapport des deux taux n'a pas de sens.
 :::
 
 ::: summary

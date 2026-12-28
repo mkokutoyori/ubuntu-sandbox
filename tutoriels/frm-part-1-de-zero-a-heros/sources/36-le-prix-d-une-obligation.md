@@ -66,6 +66,43 @@ D'où vient un gain ? Les gérants découpent :
 
 L'**écart** d'une obligation est le supplément constant qu'il faut ajouter à tous les taux de référence pour retrouver son prix. Une façon de dire « combien de plus que l'État ».
 
+### Fabriquer une obligation avec deux autres
+
+La loi du prix unique est une promesse ; vérifions qu'elle tient. Nous voulons **reproduire** C (coupon de 3 %, un an) avec A et B. Il faut les mêmes flux aux deux dates.
+
+{{let xfb = 101.5/103}}
+{{let xfa = (1.5-3*xfb)/102.5}}
+- **À un an** : seule B paie. Il en faut 101,5 ÷ 103 = **{{= xfb ; 4}}**.
+- **À six mois** : C paie 1,5. B apporte 3 × {{= xfb ; 4}} = {{= 3*xfb ; 4}}, c'est trop. On **vend** de l'obligation A : (1,5 − {{= 3*xfb ; 4}}) ÷ 102,5 = **{{= xfa ; 5}}**.
+
+Coût du panier : {{= xfb ; 4}} × 102,20 − {{= -xfa ; 5}} × 101,60 = **{{= xfb*102.2+xfa*101.6 ; 2}}**. C'est exactement le prix trouvé plus haut avec les facteurs d'actualisation. Si C cote 99,50, vous savez quoi acheter, quoi vendre, et combien. Commencez toujours par la **dernière** date : elle ne contient qu'une inconnue.
+
+### Ce que l'on gagne vraiment
+
+{{let xfv = [1,2,3,4,5].reduce((s,k)=>s+6*1.03**(5-k),0)}}
+{{let xreal = ((100+xfv)/100)**0.2-1}}
+Une obligation à 5 ans, coupon de 6 %, achetée à 100 : son rendement à l'échéance est de 6 %. Mais les taux tombent aussitôt à 3 %, et chaque coupon est replacé à ce taux. Au bout de cinq ans :
+
+- les coupons, avec leurs intérêts : {{= xfv ; 2}} ;
+- le capital : 100.
+
+Rendement annuel réel : ({{= 100+xfv ; 2}} ÷ 100)^1/5^ − 1 = **{{= xreal*100 ; 2}} %**. Pas 6. Le YTM était une promesse sous condition, et la condition n'a pas été tenue. Une seule obligation échappe à ce problème : la **zéro-coupon**, qui n'a rien à replacer.
+
+### Où est passé mon gain ?
+
+{{let xB = (y,t) => bond({face:100,coupon:0.04,yield:y,years:t})}}
+Tamarin achète une obligation à 5 ans, coupon de 4 %, rendement de 4,5 %. Un an plus tard, il reste 4 ans, et le rendement est tombé à 4,2 %.
+
+| Étape | Prix | Gain |
+|-------|:----:|:----:|
+| achat, à 4,5 % | {{= xB(0.045,5) ; 3}} | |
+| un an passe, taux **inchangé** | {{= xB(0.045,4) ; 3}} | {{= xB(0.045,4)-xB(0.045,5) ; 3}} |
+| le taux **baisse** à 4,2 % | {{= xB(0.042,4) ; 3}} | {{= xB(0.042,4)-xB(0.045,4) ; 3}} |
+| coupon reçu | | {{= 4 ; 3}} |
+| **Total** | | **{{= xB(0.042,4)-xB(0.045,5)+4 ; 3}}** |
+
+Le temps a rapporté {{= xB(0.045,4)-xB(0.045,5)+4 ; 3}} (coupon et glissement), le marché {{= xB(0.042,4)-xB(0.045,4) ; 3}}. Le premier était prévisible. Le second était de la chance, ou du talent : relisez le chapitre 14 avant de choisir.
+
 ### À l'examen
 
 {{drill:ch36}}
@@ -76,4 +113,5 @@ L'**écart** d'une obligation est le supplément constant qu'il faut ajouter à 
 - **YTM** : un seul taux. Coupon > YTM : au-dessus de 100.
 - Le YTM n'est gagné que si l'on garde le titre et replace les coupons au même taux.
 - Perpétuité : **C ÷ i**. Gain = portage et glissement + taux + écart.
+- Répliquer : commencer par la **dernière** date. Une zéro-coupon n'a **aucun** risque de réinvestissement.
 :::

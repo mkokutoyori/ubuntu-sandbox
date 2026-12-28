@@ -4,3 +4,24 @@ Un fonds emprunte 25 fois son capital pour acheter des obligations peu liquides 
 - La négociation et le contrôle des opérations doivent être confiés à des personnes différentes. | C'est la leçon de Barings.
 - Un changement de modèle ne doit jamais servir à rentrer dans une limite de risque. | C'est la leçon de la « baleine de Londres ».
 - Un décalage de durée entre les dépôts et les prêts expose une banque à la hausse des taux. | C'est la leçon des caisses d'épargne américaines.
+
+# F9
+Une banque finance des prêts immobiliers à vingt-cinq ans par des emprunts à trois mois sur les marchés. Ses clients remboursent bien. Quel événement la menace le plus vite ?
++ L'impossibilité de renouveler ses emprunts. | C'est l'histoire de Northern Rock : une mort par liquidité.
+- Une hausse des défauts de ses emprunteurs. | L'énoncé dit que les clients remboursent bien.
+- Une baisse des taux d'intérêt à court terme. | Elle réduirait au contraire le coût de ses emprunts.
+- Une erreur dans son modèle de valeur en risque. | Rien n'indique qu'elle dépende d'un tel modèle.
+
+# F9
+Un contrôleur remarque qu'un trader enregistre puis annule chaque mois des centaines d'opérations avec des contreparties internes. Sa position nette est toujours proche de zéro. Quelle affaire cela rappelle-t-il ?
++ Société Générale | Des opérations fictives masquaient d'énormes positions réelles.
+- Metallgesellschaft | Ses couvertures étaient réelles ; elles ont manqué de trésorerie.
+- Orange County | Le trésorier pariait ouvertement sur les taux, avec un levier.
+- Northern Rock | Son problème était le financement, pas la dissimulation.
+
+# F9
+Un fonds a un capital de 40 millions et des actifs de 800 millions. Quelle baisse de la valeur de ses actifs efface tout son capital ?
++ {{= 5 ; 0}} % | 40 ÷ 800 : l'inverse d'un levier de 20.
+- {{= 20 ; 0}} % | C'est le levier, 800 ÷ 40, et non la baisse cherchée.
+- {{= 40 ; 0}} % | C'est le montant du capital en millions, pas un pourcentage.
+- {{= 95 ; 0}} % | C'est la part des actifs financée par la dette.

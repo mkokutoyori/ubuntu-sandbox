@@ -75,6 +75,47 @@ L'ERM n'est pas un logiciel ni un super-rapport. Les auteurs du programme insist
 
 Retenez le fil, sans les détails : après 2008, les régulateurs ont exigé des banques **plus de capital, et de meilleure qualité**, un **ratio de levier** (*leverage ratio*) qui ignore les modèles, des réserves de **liquidité**, et des **tests de résistance** (*stress tests*) réguliers. Aux États-Unis, la loi **Dodd-Frank** (2010) a aussi poussé les dérivés vers les chambres de compensation et limité le négoce pour compte propre (règle Volcker). En Europe, c'est l'**EMIR** qui encadre les dérivés.
 
+### Les trois lignes de défense
+
+Une façon simple de répartir le travail s'est imposée partout, et l'examen y fait souvent allusion :
+
+<figure><img src="figures/trois-lignes.svg" alt="Les trois lignes de défense"/><figcaption>Chaque ligne surveille la précédente, et personne ne se surveille seul</figcaption></figure>
+
+1. la **première ligne** (*first line of defence*) : les métiers. Malik **prend** le risque, donc il en répond ;
+2. la **deuxième** : la direction des risques et la conformité. Elles fixent le cadre, mesurent, contestent. C'est vous ;
+3. la **troisième** : l'audit interne. Il vérifie que les deux premières font ce qu'elles disent.
+
+Le symptôme d'une ligne malade est toujours le même : elle fait le travail d'une autre. Un service des risques payé au résultat du trading passe discrètement en première ligne. Un auditeur qui conçoit les contrôles vérifiera plus tard… son propre travail.
+
+### Une matinée de limites
+
+Hugo reçoit chaque matin un tableau comme celui-ci :
+
+| Limite de Malik | Autorisé | Utilisé | |
+|-----------------|---------:|--------:|---|
+| sensibilité aux taux (euros par point de base) | 50 000 | 41 000 | {{= 41/50*100 ; 0}} % |
+| valeur en risque 99 % à 1 jour | 700 000 | 605 000 | {{= 605/700*100 ; 0}} % |
+| perte cumulée du mois | 1 500 000 | 1 560 000 | **{{= 1560/1500*100 ; 0}} %** |
+| part d'un seul émetteur | 40 % | 38 % | {{= 38/40*100 ; 0}} % |
+
+::: question
+Une seule limite dépassée, et de peu. On laisse passer ?
+:::
+
+Non, et ce n'est pas de la mesquinerie. Un dépassement se **signale** tout de suite, à la personne prévue par la procédure. On réduit la position, ou quelqu'un d'habilité accorde une dérogation **écrite**, avec une date de fin. Ce qui tue une limite, ce n'est pas d'être dépassée : c'est d'être dépassée en silence.
+
+### L'ERM en cinq dimensions
+
+Quand une question demande ce qui « manque » dans un dispositif ERM, passez-la au crible de ces cinq dimensions :
+
+- des **objectifs** (*targets*) : l'appétence, reliée à la stratégie ;
+- une **organisation** (*structure*) : qui décide, qui surveille ;
+- des **mesures** (*metrics*) : les mêmes pour tous, de la VaR aux scénarios ;
+- des **stratégies** : éviter, réduire, transférer, au niveau du groupe ;
+- une **culture** : ce que l'on fait quand le règlement n'a rien prévu.
+
+Les quatre premières s'achètent. La cinquième, non. C'est donc souvent la bonne réponse.
+
 ### À l'examen
 
 {{drill:ch04}}
@@ -86,4 +127,5 @@ Retenez le fil, sans les détails : après 2008, les régulateurs ont exigé des
 - **BCBS 239** : gouvernance, agrégation (exacte, complète, rapide, adaptable), communication, supervision.
 - L'**ERM** casse les silos : concentrations, compensations, scénarios communs, culture.
 - Les primes doivent tenir compte du risque et du temps.
+- **Trois lignes** : les métiers prennent, les risques surveillent, l'audit vérifie. Un dépassement de limite se signale tout de suite.
 :::

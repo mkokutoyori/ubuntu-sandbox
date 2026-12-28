@@ -65,6 +65,36 @@ Trois réflexes suffisent pour la plupart des questions :
 
 Les manquements peuvent conduire à la suspension, puis au retrait du droit d'utiliser le titre.
 
+### La spirale des décotes, avec des chiffres
+
+Un courtier possède 5 millions de capital et achète des titres en les donnant aussitôt en garantie d'un *repo*. Si la décote est *h*, il peut acheter au plus :
+
+$$ \text{titres} = \frac{\text{capital}}{h} $$
+
+| Décote | Titres finançables | Levier |
+|:------:|:------------------:|:------:|
+| 2 % | {{= 5/0.02 ; 0}} millions | {{= 1/0.02 ; 0}} |
+| 5 % | {{= 5/0.05 ; 0}} millions | {{= 1/0.05 ; 0}} |
+| 10 % | {{= 5/0.1 ; 0}} millions | {{= 1/0.1 ; 0}} |
+
+Entre la première et la dernière ligne, il doit vendre {{= 200 ; 0}} millions de titres. Et il n'a encore **rien perdu** ! Le prêteur s'est seulement montré un peu plus prudent. Multipliez par tous les courtiers de la place, qui vendent les mêmes titres le même jour, et vous avez l'automne 2008.
+
+### Prendre la température des banques
+
+Pendant la crise, tout le monde surveillait un thermomètre : l'écart entre le taux auquel les banques se prêtaient à trois mois (le **LIBOR**) et le taux au jour le jour attendu sur la même période (l'**OIS**). En temps calme, quelques points de base. En octobre 2008, plus de **350**. Le risque de taux n'y était pour rien : c'était, à l'état pur, la peur que l'autre banque ne soit plus là dans trois mois.
+
+### Trois cas de conscience
+
+Le code de conduite se travaille avec des histoires. Cachez les réponses.
+
+1. **Un client vous invite** à une finale, avion et hôtel compris, une semaine avant le renouvellement de sa ligne de crédit. *Vous refusez : le cadeau est de nature à fausser le jugement, et le déclarer n'y changerait rien.*
+2. **Votre modèle donne une VaR trop haute** au goût de la direction, qui vous demande une fenêtre de données « plus représentative ». *Vous pouvez comparer plusieurs fenêtres. Vous ne pouvez pas choisir celle qui plaît et taire les autres : on présente ses hypothèses et leurs limites.*
+3. **Vous changez d'employeur**, et votre nouveau chef aimerait beaucoup connaître les limites de votre ancienne banque. *L'information confidentielle le reste après votre départ.*
+
+::: remember
+Devant un cas de conduite, cherchez la réponse qui **dit** la vérité entière, à la bonne personne, le plus tôt possible. C'est presque toujours elle.
+:::
+
 ### À l'examen
 
 {{drill:ch09}}
@@ -75,4 +105,5 @@ Les manquements peuvent conduire à la suspension, puis au retrait du droit d'ut
 - Septembre 2008 : Lehman tombe, AIG est sauvée. **Risque systémique**.
 - **Déclencheur** : l'immobilier. **Vulnérabilités** : levier, liquidité, opacité, incitations.
 - Code du GARP : intégrité, conflits **déclarés**, confidentialité, compétence, et des modèles présentés avec leurs **limites**.
+- Avec une décote *h*, le levier maximal est **1 ÷ h** : une décote qui monte force à vendre, même sans perte.
 :::

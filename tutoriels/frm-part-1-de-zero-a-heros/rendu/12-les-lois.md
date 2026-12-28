@@ -96,40 +96,105 @@ L'**exponentielle** est **sans mémoire** (*memoryless*) : si une ampoule suit c
 
 Enfin les **mélanges** (*mixture distributions*) : un jour sur vingt est agité, les autres sont calmes. Chaque type de journée est normal ; l'ensemble a des queues **épaisses**. Voilà une bonne explication de ce que l'on observe sur les marchés.
 
+### Les quatre moments, à la main
+
+Une petite activité a quatre résultats possibles, en millions :
+
+| Gain | −5 | 0 | 2 | 6 |
+|---|:---:|:---:|:---:|:---:|
+| Probabilité | 0,1 | 0,3 | 0,4 | 0,2 |
+| Écart à la moyenne | −6,5 | −1,5 | 0,5 | 4,5 |
+
+1. **Moyenne** : −0,5 + 0 + 0,8 + 1,2 = **1,5**.
+2. **Variance** : la moyenne des carrés des écarts, soit 0,1 × 42,25 + 0,3 × 2,25 + 0,4 × 0,25 + 0,2 × 20,25 = **9,05**. Écart type : 3,01.
+3. **Asymétrie** : la moyenne des **cubes**, divisée par σ³ : −10,2 ÷ 27,2 = **−0,37**. Négative : la mauvaise surprise de −5 pèse lourd.
+4. **Kurtosis** : la moyenne des puissances **quatrièmes**, divisée par σ⁴ : **3,20**. Un peu moins que 3.
+
+Pourquoi des cubes ? Parce qu'un cube garde le **signe**. Et pourquoi des puissances quatre ? Parce qu'elles écrasent les petits écarts et font hurler les grands.
+
+### Le quantile, sans machine
+
+Un gain suit une loi normale de moyenne 3 et d'écart type 8. Quel est le résultat que l'on ne dépassera vers le bas qu'une fois sur cent ? On part de la réduite et on fait le chemin inverse :
+
+$$ x = \mu + z\,\sigma = 3 - 2{,}326\times 8 $$
+
+Résultat : **−15,61**. Vous venez de calculer une valeur en risque, avec dix-neuf chapitres d'avance.
+
+### Deux précisions qui rapportent
+
+- **La moyenne d'une lognormale** n'est pas e^μ^, mais e^μ+σ²/2^. Les grandes hausses tirent la moyenne vers le haut. Avec μ = 0,05 et σ = 0,30 : 1,0997, et non 1,0513. Celle-ci est la **médiane** (*median*).
+- **La variance d'une loi de Student** à ν degrés de liberté vaut ν ÷ (ν − 2), donc plus que 1. Avec 5 degrés : 1,67. Sa kurtosis dépasse 3, et n'existe que si ν est supérieur à 4.
+
+Quand *n* est grand, la **binomiale** ressemble à une normale de moyenne np et de variance np(1 − p). Et quand *n* est grand et *p* minuscule, elle ressemble à une **Poisson** de paramètre np. Mille prêts à 0,3 % ? Une Poisson de paramètre 3, et votre calculatrice vous remercie.
+
 ### À l'examen
 
 ::: exam-question
 **Question 1.** Un centre de paiement subit en moyenne 6 incidents par an, selon une loi de Poisson. Quelle est la probabilité d'avoir au moins un incident dans un mois donné ?
 
-**A.** 30,3 %\
+**A.** 99,8 %\
 **B.** 39,3 %\
-**C.** 60,7 %\
-**D.** 99,8 %
+**C.** 30,3 %\
+**D.** 60,7 %
 :::
 
 ::: exam-question
 **Question 2.** X a une espérance de 4 et une variance de 9. Quels sont l'espérance et l'écart type de Y = 10 − 2X ?
 
-**A.** 2 et 6\
-**B.** 2 et 16\
-**C.** 2 et 18\
-**D.** 2 et −6
+**A.** 2 et 18\
+**B.** 2 et −6\
+**C.** 2 et 16\
+**D.** 2 et 6
+:::
+
+::: exam-question
+**Question 3.** Un portefeuille contient 800 petits prêts indépendants, chacun avec 0,25 % de probabilité de défaut. Quelle est, à peu près, la probabilité de n'avoir aucun défaut ?
+
+**A.** 27,1 %\
+**B.** 0,3 %\
+**C.** 13,5 %\
+**D.** 86,5 %
+:::
+
+::: exam-question
+**Question 4.** Deux stratégies ont la même moyenne et la même variance. La première a une asymétrie de −1,2, la seconde de +0,8. Quelle phrase est exacte ?
+
+**A.** La première expose davantage à de très grosses pertes.\
+**B.** Elles ont le même risque, puisque leur variance est égale.\
+**C.** La première a forcément une kurtosis plus élevée.\
+**D.** La seconde a des pertes plus fréquentes et plus graves.
 :::
 
 ::: exam-answer
 **Question 1, réponse B** *(Q3)*. Le rythme mensuel est 0,5 ; la probabilité cherchée est 1 − e^−0,5^.
 
-**A** : C'est la probabilité d'avoir exactement un incident.\
-**C** : C'est la probabilité de n'avoir aucun incident.\
-**D** : Ce calcul oublie de ramener le rythme annuel au mois.
+**A** : Ce calcul oublie de ramener le rythme annuel au mois.\
+**C** : C'est la probabilité d'avoir exactement un incident.\
+**D** : C'est la probabilité de n'avoir aucun incident.
 :::
 
 ::: exam-answer
-**Question 2, réponse A** *(Q2)*. 10 − 2 × 4 = 2 ; la variance vaut 4 × 9 = 36, donc l'écart type 6.
+**Question 2, réponse D** *(Q2)*. 10 − 2 × 4 = 2 ; la variance vaut 4 × 9 = 36, donc l'écart type 6.
 
-**B** : Ce calcul ajoute la constante à l'écart type, alors qu'elle ne change pas la dispersion.\
-**C** : Ce calcul multiplie la variance par 2 et la prend pour l'écart type.\
-**D** : Un écart type n'est jamais négatif : le coefficient est élevé au carré dans la variance.
+**A** : Ce calcul multiplie la variance par 2 et la prend pour l'écart type.\
+**B** : Un écart type n'est jamais négatif : le coefficient est élevé au carré dans la variance.\
+**C** : Ce calcul ajoute la constante à l'écart type, alors qu'elle ne change pas la dispersion.
+:::
+
+::: exam-answer
+**Question 3, réponse C** *(Q3)*. La binomiale ressemble à une Poisson de paramètre 800 × 0,0025 = 2, et e^−2^.
+
+**A** : C'est la probabilité d'avoir exactement un défaut.\
+**B** : C'est, à l'arrondi près, la probabilité de défaut d'un seul prêt.\
+**D** : C'est la probabilité d'en avoir au moins un.
+:::
+
+::: exam-answer
+**Question 4, réponse A** *(Q2)*. Une asymétrie négative étire la queue du côté des pertes.
+
+**B** : La variance ne voit pas de quel côté se trouvent les extrêmes.\
+**C** : Asymétrie et aplatissement sont deux mesures distinctes.\
+**D** : Une asymétrie positive étire la queue du côté des gains.
 :::
 
 ::: summary

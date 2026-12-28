@@ -72,6 +72,32 @@ Une question de Bayes ? Imaginez **100 000 cas** et remplissez le tableau. Plus 
 
 Un piège discret du programme : deux événements peuvent être **dépendants**, et devenir **indépendants** une fois un troisième connu. Les défauts de deux entreprises semblent liés… parce qu'elles souffrent toutes deux de la récession. **Sachant** que l'économie va bien (ou mal), l'un n'apprend plus rien sur l'autre. On parle d'**indépendance conditionnelle** (*conditional independence*). Le modèle de crédit que nous verrons au chapitre 34 repose tout entier sur cette idée.
 
+### Talent ou chance ? Bayes, trois années de suite
+
+Un gérant a battu le marché trois années d'affilée. Un génie ? Supposons que 10 % des gérants soient vraiment bons, et battent le marché 7 années sur 10. Les autres tirent à pile ou face.
+
+{{let xg = 0.1*0.7**3}}
+{{let xb = 0.9*0.5**3}}
+| | Part au départ | Trois succès | Produit |
+|---|:---:|:---:|:---:|
+| Bon | 0,10 | 0,7³ = {{= 0.7**3 ; 3}} | {{= xg ; 4}} |
+| Ordinaire | 0,90 | 0,5³ = {{= 0.5**3 ; 3}} | {{= xb ; 4}} |
+| **Total** | | | **{{= xg+xb ; 4}}** |
+
+Probabilité qu'il soit bon : {{= xg ; 4}} ÷ {{= xg+xb ; 4}} = **{{= xg/(xg+xb)*100 ; 1}} %**. Trois ans de triomphe, et il y a encore trois chances sur quatre pour qu'il soit… ordinaire.
+
+Le tableau à quatre colonnes ci-dessus résout **toutes** les questions de Bayes : la part de départ, la probabilité de ce que l'on a vu, le produit, et la division par le total. On peut même recommencer : la probabilité a posteriori d'aujourd'hui devient la probabilité a priori de l'année prochaine.
+
+### L'indépendance conditionnelle, en chiffres
+
+Deux entreprises font chacune défaut avec une probabilité de 10 % en récession et de 1 % sinon. La récession a une probabilité de 20 %. **Une fois l'état de l'économie connu**, elles sont indépendantes.
+
+- Défaut de l'une : {{= 0.028*100 ; 1}} %, nous l'avons calculé.
+- Défaut des **deux** : 0,10² × 0,20 + 0,01² × 0,80 = **{{= (0.01*0.2+0.0001*0.8)*100 ; 3}} %**.
+- Si elles étaient tout simplement indépendantes : 0,028² = **{{= 0.028**2*100 ; 3}} %**.
+
+Le vrai chiffre est presque **trois fois** plus grand. Personne n'a pourtant copié sur personne : elles ont seulement la même météo. Voilà la corrélation des défauts, fabriquée sous vos yeux.
+
 ### À l'examen
 
 {{drill:ch11}}

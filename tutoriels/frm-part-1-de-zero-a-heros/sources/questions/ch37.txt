@@ -12,3 +12,17 @@ Un portefeuille de 80 millions a une duration modifiée de 7,2 et une convexité
 - {{= -80*7.2*0.0075 ; 2}} millions | Ce calcul oublie la convexité.
 - {{= 80*(-7.2*0.0075-0.5*68*0.0075**2) ; 2}} millions | La convexité positive réduit la perte.
 - {{= 80*(-7.2*0.0075+68*0.0075**2) ; 2}} millions | Le terme de convexité est multiplié par un demi.
+
+# V13
+Un portefeuille a des sensibilités de +20 000 au taux clé à 2 ans et de −20 000 au taux clé à 10 ans, en euros perdus par point de base de hausse. Le 2 ans monte de 10 points de base, le 10 ans de 4. Quel est le résultat ?
++ {{= -120000 ; 0}} euros | −20 000 × 10 + 20 000 × 4.
+- {{= 0 ; 0}} euros | La DV01 totale est nulle, mais les deux taux n'ont pas bougé autant.
+- {{= 120000 ; 0}} euros | Le signe est inversé : la hausse du 2 ans fait perdre.
+- {{= -280000 ; 0}} euros | La sensibilité au 10 ans est négative : sa hausse fait gagner.
+
+# V12
+Une position a une DV01 de 27 000 euros. On veut la ramener à 9 000 avec un futures dont la DV01 est de 75 euros. Que faire ?
++ Vendre {{= 240 ; 0}} contrats. | (27 000 − 9 000) ÷ 75.
+- Vendre {{= 360 ; 0}} contrats. | Cela annulerait toute la sensibilité.
+- Vendre {{= 120 ; 0}} contrats. | C'est ce qu'il faudrait pour les 9 000 que l'on veut garder.
+- Acheter {{= 240 ; 0}} contrats. | Acheter des futures augmenterait la sensibilité.

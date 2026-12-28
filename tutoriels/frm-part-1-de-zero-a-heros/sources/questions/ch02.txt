@@ -4,3 +4,24 @@ Un taux de 6 %, composé deux fois par an, équivaut à quel taux composé en co
 - {{= ln(1.06)*100 ; 2}} % | Ce calcul suppose une capitalisation annuelle : ln(1,06).
 - {{= (1.03**2-1)*100 ; 2}} % | C'est le taux annuel effectif, (1,03)² − 1.
 - {{= 6 ; 2}} % | Un même taux affiché ne vaut pas la même chose selon la fréquence de capitalisation.
+
+# V10
+Un placement rapporte +20 %, puis −10 %, puis +5 %. Quel est son rendement annuel moyen géométrique ?
++ {{= ((1.2*0.9*1.05)**(1/3)-1)*100 ; 2}} % | (1,20 × 0,90 × 1,05)^1/3^ − 1.
+- {{= 5 ; 2}} % | C'est la moyenne arithmétique, qui surestime la croissance réelle.
+- {{= (1.2*0.9*1.05-1)*100 ; 2}} % | C'est le gain total sur trois ans.
+- {{= (1.2*0.9*1.05-1)/3*100 ; 2}} % | Diviser le gain total par trois oublie la capitalisation.
+
+# V10
+Une banque affiche un taux de 8 %, composé chaque trimestre. Quel est le taux annuel effectif ?
++ {{= (1.02**4-1)*100 ; 2}} % | 1,02⁴ − 1.
+- {{= 8 ; 2}} % | C'est le taux affiché, avant l'effet des intérêts sur les intérêts.
+- {{= (exp(0.08)-1)*100 ; 2}} % | C'est le résultat d'une composition continue.
+- {{= (1.04**2-1)*100 ; 2}} % | C'est le résultat d'une composition semestrielle.
+
+# V9
+Un contrat verse 2 000 euros à la fin de chacune des quatre prochaines années. Le taux est de 5 %, en composition annuelle. Que vaut-il aujourd'hui ?
++ {{= 2000*(1-1.05**-4)/0.05 ; 0}} euros | On actualise quatre paiements, ou l'on utilise les touches `N`, `I/Y`, `PMT`.
+- {{= 8000 ; 0}} euros | C'est la somme des paiements, sans actualisation.
+- {{= 8000/1.05**4 ; 0}} euros | Ce calcul place tous les paiements dans quatre ans.
+- {{= 2000*(1.05**4-1)/0.05 ; 0}} euros | C'est la valeur future, au bout des quatre ans.

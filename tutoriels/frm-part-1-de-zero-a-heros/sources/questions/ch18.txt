@@ -11,3 +11,17 @@ Un analyste dispose de 200 variables et pense que seule une dizaine compte vraim
 - La régression ridge. | Elle réduit les coefficients sans les annuler.
 - Les moindres carrés. | Ils ne comportent aucune pénalité.
 - Les k-moyennes. | C'est une méthode de regroupement, pas une régression.
+
+# Q14
+Un groupe de 20 prêts contient 5 défauts. Quel est son indice de Gini ?
++ {{= 1-0.75**2-0.25**2 ; 3}} | 1 − 0,75² − 0,25².
+- {{= 0.75*0.25 ; 3}} | Il manque le facteur 2 : 1 − p² − q² vaut 2pq.
+- {{= 0.75**2+0.25**2 ; 3}} | C'est la somme des carrés, qu'il faut retrancher à 1.
+- {{= 0.25 ; 3}} | C'est la proportion de défauts.
+
+# Q15
+On abaisse le seuil d'alerte d'un modèle de détection de fraude, qui signale donc plus d'opérations. Qu'arrive-t-il en général ?
++ Le rappel monte, la précision baisse. | On attrape plus de fraudes, avec davantage de fausses alertes.
+- Le rappel baisse, la précision monte. | C'est l'effet d'un seuil plus élevé.
+- Les deux montent, car on signale davantage. | Les nouvelles alertes sont de moins bonne qualité.
+- L'AUC augmente, le rappel reste inchangé. | L'AUC résume tous les seuils : en changer un ne la modifie pas.

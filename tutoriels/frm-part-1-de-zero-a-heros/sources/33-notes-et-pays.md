@@ -72,6 +72,41 @@ Pour le mesurer, on regarde la **dette rapportée au PIB**, les engagements soci
 L'écart de rendement entre deux États dans la **même** monnaie mesure le risque de crédit. Entre deux monnaies **différentes**, il mélange aussi l'inflation et le change. On ne compare que des choux avec des choux.
 :::
 
+### Deux ans de transitions
+
+Un monde simplifié à trois états : bonne note (A), mauvaise note (B), défaut (D). En un an :
+
+| De \ vers | A | B | D |
+|:---------:|:---:|:---:|:---:|
+| **A** | 92 % | 7 % | 1 % |
+| **B** | 8 % | 86 % | 6 % |
+| **D** | 0 | 0 | 100 % |
+
+Une entreprise notée A : quelle probabilité de défaut en **deux** ans ? Trois chemins mènent au désastre :
+
+- A → D tout de suite : 1 % ;
+- A → A → D : 92 % × 1 % = {{= 0.92 ; 2}} % ;
+- A → B → D : 7 % × 6 % = {{= 0.42 ; 2}} %.
+
+Total : **{{= 1+0.92+0.42 ; 2}} %**, plus du double de la première année. Une bonne note a surtout peur de cesser d'en être une. Et le défaut est un état **absorbant** : une fois dedans, on n'en sort pas.
+
+### Le taux de hasard, dans les deux sens
+
+La probabilité de survie est e^−λt^. L'examen donne souvent un cumul et demande λ :
+
+{{let xl = -ln(1-0.08)/5}}
+Défaut cumulé de 8 % à 5 ans. Alors e^−5λ^ = 0,92, et λ = −ln(0,92) ÷ 5 = **{{= xl*100 ; 2}} %** par an. La probabilité de faire défaut entre la 5^e^ et la 6^e^ année, vue d'aujourd'hui, vaut e^−5λ^ − e^−6λ^ = **{{= (exp(-5*xl)-exp(-6*xl))*100 ; 2}} %**.
+
+### Noter un pays : le total et ses morceaux
+
+Des services spécialisés donnent aux pays une note **composite**, moyenne pondérée de notes politique, financière et économique. C'est commode, et trompeur :
+
+- les pondérations conviennent à un usage, pas à tous. Un créancier regarde la dette, une usine regarde le droit et les grèves ;
+- deux pays à 65 sur 100 peuvent n'avoir **aucun** défaut en commun ;
+- ces notes servent à **classer**. Un pays à 80 n'est pas « deux fois plus sûr » qu'un pays à 40.
+
+Et n'oubliez pas où l'entreprise **gagne** son argent. Une société dont le siège est à Paris, mais dont les ventes sont au Nigeria, porte un risque nigérian. L'adresse sur le papier à en-tête ne protège de rien.
+
 ### À l'examen
 
 {{drill:ch33}}
@@ -82,4 +117,5 @@ L'écart de rendement entre deux États dans la **même** monnaie mesure le risq
 - *Through-the-cycle* : stable. *Point-in-time* : réactive, procyclique.
 - Risque pays : économie, politique, droit. Souverain : devise étrangère **ou** monnaie locale.
 - **Écarts de CDS** : rapides, mais bruyants.
+- Deux ans de transition : on additionne tous les **chemins** vers le défaut. λ = **−ln(survie) ÷ t**.
 :::

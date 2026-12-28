@@ -84,40 +84,108 @@ Baisser α sans rien changer d'autre **augmente** β. Le seul moyen d'améliorer
 
 Malik teste vingt algorithmes au seuil de 5 %. Aucun ne vaut quoi que ce soit. Probabilité qu'au moins un paraisse génial ? 1 − 0,95²⁰ = **64 %** ! C'est la pêche aux données (*data mining*, *p-hacking*). Avant d'admirer un résultat, demandez toujours **combien** d'essais il a fallu.
 
+### Combien de jours faut-il à Malik ?
+
+Son algorithme rapporte peut-être vraiment 0,08 % par jour. Cent jours n'ont pas suffi à le montrer. Combien en faudrait-il ? On veut t = 1,96 :
+
+$$ n = \left(\frac{1{,}96\times s}{\bar{x}}\right)^2 $$
+
+soit (1,96 × 0,5 ÷ 0,08)² = **150 jours** environ, si la moyenne et l'écart type restent les mêmes. Un signal faible dans beaucoup de bruit réclame beaucoup de patience. Malik en manque.
+
+### Deux gérants, un seul meilleur ?
+
+Sur 100 mois, le fonds Aurore rapporte 0,9 % par mois en moyenne (écart type 3 %), le fonds Brume 0,4 % (écart type 4 %). Aurore est-il meilleur ? Pour deux échantillons indépendants :
+
+- écart observé : 0,9 − 0,4 = 0,5 ;
+- erreur type de l'écart : √(3²/100 + 4²/100) = **0,50** ;
+- t = 0,5 ÷ 0,50 = **1,0**.
+
+On ne peut rien conclure. Plus du double de rendement, huit ans de données, et c'est encore compatible avec le hasard. La prochaine fois que vous verrez un classement de fonds, vous sourirez.
+
+### Tester une variance
+
+Malik a promis une volatilité de 1 % par jour. Sur 61 jours, on mesure 1,3 %. A-t-il tenu parole ? On teste H~0~ : σ² = 1² contre H~1~ : σ² > 1².
+
+$$ \chi^2 = \frac{(n-1)\,s^2}{\sigma_0^2} = \frac{60\times 1{,}69}{1} $$
+
+Résultat : **101,4**. Le seuil d'un khi-deux à 60 degrés de liberté est de 79,1 pour 5 % à droite. On est bien au-delà : on rejette. Promesse non tenue.
+
+::: info
+À l'examen, les seuils du khi-deux et du F vous sont **donnés**. Ceux de la loi normale, non.
+:::
+
+### Quand la moyenne n'est pas le bon outil
+
+Une valeur aberrante suffit à déplacer une moyenne. La **médiane** (*median*), elle, ne bronche pas : c'est la valeur du milieu. L'**écart interquartile** (*interquartile range*), entre le premier et le troisième quart, joue le même rôle pour la dispersion. Avec 2, 3, 4, 5 et 96, la moyenne est de 22, la médiane de 4. Laquelle décrit le mieux ces cinq nombres ?
+
 ### À l'examen
 
 ::: exam-question
 **Question 1.** Sur 144 mois, un fonds a rapporté en moyenne 0,9 % par mois, avec un écart type de 4,8 %. On teste, au seuil de 5 %, l'hypothèse nulle d'un rendement moyen nul contre l'alternative d'un rendement non nul. Que conclure ?
 
-**A.** t = 2,25 : on rejette l'hypothèse nulle.\
-**B.** t = 27,00 : on rejette l'hypothèse nulle.\
-**C.** t = 0,19 : on ne rejette pas l'hypothèse nulle.\
-**D.** t = 2,25 : on ne rejette pas l'hypothèse nulle.
+**A.** t = 27,00 : on rejette l'hypothèse nulle.\
+**B.** t = 2,25 : on ne rejette pas l'hypothèse nulle.\
+**C.** t = 2,25 : on rejette l'hypothèse nulle.\
+**D.** t = 0,19 : on ne rejette pas l'hypothèse nulle.
 :::
 
 ::: exam-question
 **Question 2.** Un analyste passe d'un seuil de 5 % à un seuil de 1 %, avec les mêmes données. Quel est l'effet ?
 
-**A.** Aucun effet, car l'échantillon ne change pas.\
+**A.** Plus d'erreurs de type I, et une puissance plus forte.\
 **B.** Moins d'erreurs de type I, et une puissance plus faible.\
-**C.** Moins d'erreurs de type I et de type II.\
-**D.** Plus d'erreurs de type I, et une puissance plus forte.
+**C.** Aucun effet, car l'échantillon ne change pas.\
+**D.** Moins d'erreurs de type I et de type II.
+:::
+
+::: exam-question
+**Question 3.** Une volatilité cible est de 2 %. Sur 25 observations, l'écart type mesuré est de 2,6 %. Quelle est la statistique du test de variance ?
+
+**A.** 40,56\
+**B.** 31,20\
+**C.** 42,25\
+**D.** 1,15
+:::
+
+::: exam-question
+**Question 4.** Un chercheur essaie 40 règles de placement sans aucune valeur, au seuil de 5 %. Combien paraîtront significatives, en moyenne ?
+
+**A.** 0\
+**B.** 38\
+**C.** 5\
+**D.** 2
 :::
 
 ::: exam-answer
-**Question 1, réponse A** *(Q6)*. 0,9 ÷ (4,8 ÷ √144) = 0,9 ÷ 0,4, supérieur à 1,96.
+**Question 1, réponse C** *(Q6)*. 0,9 ÷ (4,8 ÷ √144) = 0,9 ÷ 0,4, supérieur à 1,96.
 
-**B** : Ce calcul divise par le nombre de mois et non par sa racine.\
-**C** : Ce calcul oublie de diviser l'écart type par la racine du nombre de mois.\
-**D** : La statistique dépasse le seuil bilatéral de 1,96.
+**A** : Ce calcul divise par le nombre de mois et non par sa racine.\
+**B** : La statistique dépasse le seuil bilatéral de 1,96.\
+**D** : Ce calcul oublie de diviser l'écart type par la racine du nombre de mois.
 :::
 
 ::: exam-answer
 **Question 2, réponse B** *(Q6)*. On rejette plus difficilement : moins de fausses alertes, plus d'effets réels manqués.
 
-**A** : Le seuil modifie la règle de décision.\
-**C** : Améliorer les deux à la fois demande plus de données.\
-**D** : C'est l'effet d'un seuil relevé, pas abaissé.
+**A** : C'est l'effet d'un seuil relevé, pas abaissé.\
+**C** : Le seuil modifie la règle de décision.\
+**D** : Améliorer les deux à la fois demande plus de données.
+:::
+
+::: exam-answer
+**Question 3, réponse A** *(Q6)*. (25 − 1) × 2,6² ÷ 2².
+
+**B** : Le test compare des variances : il faut les carrés.\
+**C** : On utilise n − 1, soit 24.\
+**D** : C'est la forme d'un test sur une moyenne.
+:::
+
+::: exam-answer
+**Question 4, réponse D** *(Q6)*. 40 × 5 % : chaque test rejette à tort une fois sur vingt.
+
+**A** : Aucune ne vaut rien, mais le hasard en fera briller quelques-unes.\
+**B** : C'est le nombre moyen de règles qui ne sont pas rejetées.\
+**C** : Le seuil est une proportion, pas un nombre de règles.
 :::
 
 ::: summary

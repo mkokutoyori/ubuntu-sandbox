@@ -70,6 +70,39 @@ Tout le monde rembourse, le capital fond, et il n'y a plus d'intérêts à recev
 
 Les *pass-throughs* se négocient surtout sur le marché **TBA** (*to be announced*) : on s'accorde sur les grandes caractéristiques et le prix, et l'on saura deux jours avant la livraison **quels** paniers on reçoit. Vendre un mois et racheter le suivant s'appelle un ***dollar roll*** : une façon de se financer.
 
+### Un mois dans la vie d'un panier
+
+Un panier de 100 millions, taux des prêts de 6 %, encore 340 mois, frais de gestion de 0,5 %, CPR de 9 %. Que reçoivent les investisseurs ce mois-ci ?
+
+{{let xi = 0.005}}
+{{let xM = 100e6*xi/(1-(1+xi)**-340)}}
+{{let xInt = 100e6*xi}}
+{{let xPri = xM-xInt}}
+{{let xSmm = 1-0.91**(1/12)}}
+{{let xPre = xSmm*(100e6-xPri)}}
+{{let xCou = 100e6*0.055/12}}
+1. **Mensualité** des emprunteurs : {{= xM ; 0}}.
+2. **Intérêts** : 100 000 000 × 0,5 % = {{= xInt ; 0}}. **Capital prévu** : {{= xPri ; 0}}.
+3. **SMM** : 1 − 0,91^1/12^ = {{= xSmm*100 ; 3}} %.
+4. **Remboursements anticipés** : {{= xSmm*100 ; 3}} % × (100 000 000 − {{= xPri ; 0}}) = {{= xPre ; 0}}.
+5. **Intérêts versés aux investisseurs**, frais déduits : 100 000 000 × 5,5 % ÷ 12 = {{= xCou ; 0}}.
+
+Total reçu : {{= xCou ; 0}} + {{= xPri ; 0}} + {{= xPre ; 0}} = **{{= xCou+xPri+xPre ; 0}}**. Et le solde du mois suivant : **{{= 100e6-xPri-xPre ; 0}}**.
+
+Regardez les proportions. Le remboursement anticipé est environ {{= xPre/xPri ; 0}} fois plus gros que le capital prévu. Celui qui se trompe sur les remboursements se trompe sur tout.
+
+### Une courbe, trois vitesses
+
+<figure><img src="figures/psa.svg" alt="CPR selon l'âge du prêt à 50, 100 et 200 PSA"/><figcaption>On déménage peu la première année ; la vitesse se stabilise au trentième mois</figcaption></figure>
+
+Attention à l'**âge** : un panier de 340 mois restants sur 360 a déjà 20 mois. Son point de départ sur la courbe est 20, et non zéro.
+
+### Pourquoi tout le monde ne refinance pas
+
+Les taux baissent d'un point : tout le monde devrait courir chez son banquier. Beaucoup n'y vont pas. Ils ne lisent pas le journal, leur maison a perdu de la valeur, ou le dossier les fatigue. Il en découle un phénomène amusant, l'**épuisement** (*burnout*) : un panier qui a déjà traversé une période de taux bas remboursera **moins** la fois suivante. Tous les gens attentifs sont déjà partis.
+
+Un modèle de remboursement tient donc compte de quatre choses : l'**incitation** à refinancer, l'**âge** du prêt, la **saison** (on déménage l'été) et l'**épuisement**. Comme le flux d'un mois dépend de **tout** le chemin des taux depuis l'origine, un arbre ne suffit pas : on évalue les MBS par **Monte-Carlo**.
+
 ### À l'examen
 
 {{drill:ch28}}

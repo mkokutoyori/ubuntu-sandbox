@@ -101,6 +101,53 @@ Vous tendez la feuille à Malik. Il la lit. Deux fois.
 
 Vous n'avez pas dit non. Vous avez donné un **prix** à son risque. C'est exactement le métier.
 
+### *Barbell* contre *bullet*, le duel
+
+Trois zéro-coupons, à 2, 5 et 10 ans, toutes à 4 % en continu. Deux façons d'avoir une duration de **5** :
+
+- le ***bullet*** : tout sur 5 ans ;
+- le ***barbell*** : une part *w* à 2 ans, le reste à 10. Il faut 2w + 10(1 − w) = 5, soit w = **{{= 0.625*100 ; 1}} %**.
+
+{{let xbu = (d) => (exp(-5*d)-1)*100}}
+{{let xba = (d) => (0.625*exp(-2*d)+0.375*exp(-10*d)-1)*100}}
+En continu, la convexité d'une zéro-coupon est le carré de son échéance : 25 pour le premier, 0,625 × 4 + 0,375 × 100 = **{{= 40 ; 0}}** pour le second.
+
+| Les taux… | *Bullet* | *Barbell* |
+|-----------|:--------:|:---------:|
+| montent de 2 points | {{= xbu(0.02) ; 2}} % | **{{= xba(0.02) ; 2}} %** |
+| ne bougent pas | 0 | 0 |
+| baissent de 2 points | +{{= xbu(-0.02) ; 2}} % | **+{{= xba(-0.02) ; 2}} %** |
+
+Le *barbell* gagne dans les deux sens. Alors, qui achète des *bullets* ? Ceux qui savent lire les petites lignes : le tableau suppose un mouvement **parallèle**. Si le deux ans et le dix ans ne bougent pas ensemble, tout change. Et le marché fait payer la convexité : en général, le *barbell* rapporte un peu **moins** quand rien ne bouge.
+
+### Couvrir la duration et la convexité
+
+Un portefeuille a une DV01 de 40 000 et une convexité, mesurée en euros, de 90. Deux instruments sont disponibles :
+
+| | DV01 par contrat | Convexité par contrat |
+|---|:---:|:---:|
+| Futures à 5 ans | 50 | 0,06 |
+| Futures à 30 ans | 200 | 0,60 |
+
+{{let xdet = 50*0.6-200*0.06}}
+{{let xx = (40000*0.6-200*90)/xdet}}
+{{let xy = (50*90-40000*0.06)/xdet}}
+On cherche *x* et *y* tels que 50x + 200y = 40 000 et 0,06x + 0,60y = 90. Solution : **vendre {{= xx ; 0}} contrats à 5 ans et {{= xy ; 0}} à 30 ans**. Vérifiez : 50 × {{= xx ; 0}} + 200 × {{= xy ; 0}} = {{= 50*xx+200*xy ; 0}}. À l'arrondi près, tout y est.
+
+Une règle générale se dessine, et elle vaut pour tout ce livre : **un risque à neutraliser, un instrument**. Deux risques, deux instruments. La direction des risques s'appelle ainsi parce que la direction du risque unique n'aurait rien eu à faire.
+
+### Une couverture par taux clés
+
+Reprenons les sensibilités de Malik : 900, 3 100, 36 200 et 800. Il couvre tout avec le seul futures à dix ans, de DV01 90 : 41 000 ÷ 90 = {{= 41000/90 ; 0}} contrats vendus. Les taux montent de 10 points de base **partout** : perte de 410 000 sur le portefeuille, gain de 410 000 sur la couverture. Parfait.
+
+Mais si le dix ans monte de 5 points et le cinq ans de 25 ?
+
+- portefeuille : −(36 200 × 5 + 3 100 × 25) = {{= -(36200*5+3100*25) ; 0}} ;
+- couverture : +41 000 × 5 = {{= 205000 ; 0}} ;
+- résultat : **{{= -(36200*5+3100*25)+205000 ; 0}} euros**.
+
+La DV01 totale était nulle, et l'on perd quand même. Une somme nulle peut cacher deux nombres qui ne le sont pas.
+
 ### À l'examen
 
 {{drill:ch37}}
@@ -111,4 +158,5 @@ Vous n'avez pas dit non. Vous avez donné un **prix** à son risque. C'est exact
 - **ΔP/P ≈ −D Δy + ½ C (Δy)²**. La convexité positive aide dans les deux sens.
 - Coupon élevé, rendement élevé : duration plus **courte**. *Barbell* : plus convexe que le *bullet*.
 - Courbe tordue : **PCA** (niveau, pente, courbure) et **taux clés**.
+- Même duration : le *barbell* gagne sur un mouvement **parallèle**, pas forcément sur une torsion. **Un risque, un instrument.**
 :::

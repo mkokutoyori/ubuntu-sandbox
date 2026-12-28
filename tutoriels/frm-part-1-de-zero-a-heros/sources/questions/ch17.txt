@@ -11,3 +11,17 @@ Un échantillon de 240 rendements a une asymétrie de −0,3 et une kurtosis de 
 - JB = {{= 40*(0.09+3.6*3.6/4) ; 1}} : on rejette la normalité. | Ce calcul utilise la kurtosis au lieu de son excès par rapport à 3.
 - JB = {{= 40*0.09 ; 1}} : on ne rejette pas la normalité. | Ce calcul oublie le terme de kurtosis.
 - JB = {{= 40*(-0.3+0.6/4) ; 1}} : on ne rejette pas la normalité. | L'asymétrie et l'excès de kurtosis doivent être élevés au carré.
+
+# Q13
+On simule deux actifs avec une corrélation de 0,8. Les tirages indépendants sont Z~1~ = 0,5 et Z~2~ = −1. Que vaut la seconde variable corrélée ?
++ {{= 0.4-0.6 ; 2}} | 0,8 × 0,5 + √(1 − 0,64) × (−1).
+- {{= 0.4-0.2 ; 2}} | Le second poids est √(1 − ρ²) = 0,6, et non 1 − ρ.
+- {{= 0.4-0.36 ; 2}} | Il manque la racine : 1 − 0,64 = 0,36.
+- {{= 0.5-1 ; 2}} | On ne fait pas la simple somme des deux tirages.
+
+# Q12
+Deux séries sont liées par une relation croissante mais très courbée, sans aucune exception. Que valent leurs corrélations de Pearson et de Spearman ?
++ Pearson sous 1, Spearman égal à 1. | Les rangs sont identiques ; les valeurs ne sont pas alignées.
+- Pearson égal à 1, Spearman sous 1. | C'est Pearson qui exige une droite.
+- Les deux sont égales à 1. | Pearson ne vaut 1 que pour une relation exactement linéaire.
+- Les deux sont proches de 0. | La relation est très forte, et croissante.

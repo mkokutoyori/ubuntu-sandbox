@@ -70,6 +70,39 @@ Et si l'on ne sait pas quel modèle choisir ? On laisse les données se simuler 
 Le bootstrap n'invente rien. Si l'historique ne contient aucune crise, les 10 000 scénarios n'en contiendront aucune. Monte-Carlo, lui, peut imaginer le pire… si le modèle le permet. Chacun ses faiblesses : le **modèle** pour l'un, l'**historique** pour l'autre.
 :::
 
+### Une simulation avec un crayon
+
+Évaluons un *call* par Monte-Carlo, avec quatre tirages seulement. Ridicule ? Oui. Mais l'ordinateur fait exactement cela, en plus grand.
+
+{{let xu = [0.10,0.40,0.70,0.95]}}
+{{let xST = (i) => 100*exp(0.03-0.02+0.2*z(xu[i]))}}
+{{let xPay = (i) => max(xST(i)-100,0)}}
+{{let xAvg = (xPay(0)+xPay(1)+xPay(2)+xPay(3))/4}}
+Action à 100, prix d'exercice de 100, taux de 3 %, volatilité de 20 %, un an. Pour chaque nombre uniforme *u*, on cherche le quantile Z, puis S~T~ = 100 × e^0,01+0,2Z^ :
+
+| u | Z | S~T~ | Gain du *call* |
+|:---:|:---:|:---:|:---:|
+| 0,10 | {{= z(0.10) ; 3}} | {{= xST(0) ; 2}} | {{= xPay(0) ; 2}} |
+| 0,40 | {{= z(0.40) ; 3}} | {{= xST(1) ; 2}} | {{= xPay(1) ; 2}} |
+| 0,70 | {{= z(0.70) ; 3}} | {{= xST(2) ; 2}} | {{= xPay(2) ; 2}} |
+| 0,95 | {{= z(0.95) ; 3}} | {{= xST(3) ; 2}} | {{= xPay(3) ; 2}} |
+
+Moyenne des gains : {{= xAvg ; 2}}. Actualisée : {{= xAvg ; 2}} × e^−0,03^ = **{{= xAvg*exp(-0.03) ; 2}}**. La valeur exacte, que nous saurons calculer au chapitre 39, est {{= BS({S:100,K:100,r:0.03,sigma:0.2,T:1}).call ; 2}}. Quatre tirages donnent un ordre de grandeur. Dix mille donnent un prix.
+
+### Deux hasards qui se tiennent la main
+
+Comment simuler deux actions **corrélées** ? On tire deux nombres normaux indépendants Z~1~ et Z~2~, puis :
+
+$$ X_1 = Z_1 \qquad X_2 = \rho\,Z_1 + \sqrt{1-\rho^2}\;Z_2 $$
+
+X~2~ est encore une normale réduite, et sa corrélation avec X~1~ est exactement ρ. Avec ρ = 0,6, Z~1~ = 1 et Z~2~ = −0,5 : X~2~ = 0,6 − 0,8 × 0,5 = **{{= 0.6-0.4 ; 1}}**. Retenez la forme de cette formule : le modèle de crédit du chapitre 34 la réutilise telle quelle.
+
+### Ce que Monte-Carlo ne fera pas pour vous
+
+- Il ne corrige **pas** un mauvais modèle : 10 000 tirages d'une loi fausse donnent une réponse fausse, avec beaucoup de décimales.
+- Ses nombres ne sont pas vraiment du hasard. Ils sont **pseudo-aléatoires** (*pseudo-random*) : une suite calculée, qui se répète si l'on repart de la même **graine** (*seed*). C'est un avantage : on peut refaire exactement la même simulation, et vérifier.
+- Il est **lent** quand il faut simuler dans la simulation, par exemple pour la VaR d'un portefeuille d'options.
+
 ### À l'examen
 
 {{drill:ch17}}

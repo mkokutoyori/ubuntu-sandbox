@@ -113,6 +113,50 @@ La théorie dit que, dans un monde **sans** impôts, sans frais et sans faillite
 
 Avant de se couvrir, l'entreprise doit surtout savoir **quel risque elle veut garder**. Une compagnie aérienne peut couvrir son carburant. Mais si tous ses concurrents ne le font pas et que le pétrole s'effondre, c'est elle qui aura les billets les plus chers.
 
+### Un RAROC de bout en bout
+
+{{let xRev = 2.4}}
+{{let xEL = 100*0.012*0.4}}
+{{let xCap = 7.5}}
+{{let xNet = (xRev-0.6-xEL+xCap*0.03)*0.75}}
+Le calcul de Malik était trop facile. Voici celui qui vous attend. La Banque Tamarin envisage un prêt de 100 millions. Il rapporte une marge de 2,4 % une fois le financement payé, coûte 0,6 million de frais, a une PD de 1,2 % et une LGD de 40 %. Le capital économique est de 7,5 millions, placé sans risque à 3 %. L'impôt est de 25 %.
+
+| Étape | Calcul | Millions |
+|-------|--------|---------:|
+| marge | 100 × 2,4 % | {{= xRev ; 3}} |
+| − frais | | −{{= 0.6 ; 3}} |
+| − perte attendue | 100 × 1,2 % × 40 % | −{{= xEL ; 3}} |
+| + revenu du capital | 7,5 × 3 % | {{= xCap*0.03 ; 3}} |
+| = avant impôt | | {{= xNet/0.75 ; 3}} |
+| = après impôt | × 0,75 | **{{= xNet ; 3}}** |
+
+RAROC = {{= xNet ; 3}} ÷ 7,5 = **{{= xNet/xCap*100 ; 2}} %**. Si le taux critique est de 12 %, on prête. Remarquez ce qui n'est **pas** dans le tableau : la perte inattendue. Elle n'est pas un coût de l'année. Elle est au dénominateur, sous le nom de capital.
+
+::: warning
+Deux oublis fréquents, et chacun a sa mauvaise réponse à l'examen : ne pas retirer la **perte attendue**, et ne pas ajouter le **revenu du capital**.
+:::
+
+### Se couvrir avec un contrat, ou avec une usine
+
+Verrières SA vend un tiers de ses bocaux aux États-Unis. Elle a deux façons de se protéger contre une baisse du dollar :
+
+- une couverture **financière** : vendre des dollars à terme. Rapide, réversible, à renouveler sans cesse ;
+- une couverture **opérationnelle** (*operational, natural hedge*) : fabriquer aux États-Unis, ou emprunter en dollars. Ses coûts baisseront en même temps que ses ventes. Lente, chère, mais durable.
+
+On distingue de même une couverture **statique** (*static hedge*), que l'on pose et que l'on oublie, et une couverture **dynamique** (*dynamic hedge*), que l'on ajuste sans arrêt. Le chapitre 40 vous guérira de l'idée que la seconde est toujours meilleure.
+
+### Ce que l'on sait ne pas savoir
+
+Une petite classification, popularisée par un ministre américain, rend de grands services :
+
+| | Exemple |
+|---|---|
+| **connu** (*known known*) | nos prêts en retard, aujourd'hui |
+| **inconnu identifié** (*known unknown*) | le cours du dollar dans un an |
+| **inconnu insoupçonné** (*unknown unknown*) | ce à quoi personne n'a pensé dans cette salle |
+
+On **mesure** les deux premiers. Contre le troisième, un modèle ne peut rien. Il reste du capital, de la liquidité, des tests de résistance, et une question à poser en réunion : « qu'est-ce qui nous surprendrait ? »
+
 ### À l'examen
 
 {{drill:ch03}}

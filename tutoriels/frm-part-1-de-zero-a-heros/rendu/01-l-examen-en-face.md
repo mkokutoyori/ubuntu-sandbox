@@ -85,20 +85,71 @@ Combien de travail pour la première partie ? Le GARP cite une moyenne d'environ
 Voici votre première question. Elle ne demande aucun calcul, mais elle demande de lire **tous** les mots.
 
 ::: exam-question
-**Question.** Un importateur doit payer 2 millions de dollars dans trois mois. Il vend en euros. Sans rien faire, à quel risque est-il principalement exposé ?
+**Question 1.** Un importateur doit payer 2 millions de dollars dans trois mois. Il vend en euros. Sans rien faire, à quel risque est-il principalement exposé ?
 
-**A.** À aucun risque, puisque le montant est connu.\
-**B.** Au risque de crédit, car il doit de l'argent.\
-**C.** Au risque de marché, par le taux de change.\
-**D.** Au risque opérationnel, car un virement est à faire.
+**A.** Au risque de crédit, car il doit de l'argent.\
+**B.** À aucun risque, puisque le montant est connu.\
+**C.** Au risque opérationnel, car un virement est à faire.\
+**D.** Au risque de marché, par le taux de change.
+:::
+
+::: exam-question
+**Question 2.** À l'examen, une question vous donne un taux de 6 % « *semiannually compounded* » et une durée de 18 mois. Combien de périodes faut-il compter, et à quel taux ?
+
+**A.** 1,5 période à 6 %\
+**B.** 3 périodes à 6 %\
+**C.** 3 périodes à 3 %\
+**D.** 18 périodes à 0,5 %
+:::
+
+::: exam-question
+**Question 3.** Il reste 50 minutes et 30 questions sans réponse. Quelle conduite rapporte le plus de points en moyenne ?
+
+**A.** Traiter d'abord les plus rapides, puis cocher partout.\
+**B.** Suivre l'ordre, et laisser vides les questions non atteintes.\
+**C.** Relire les 70 premières réponses avant de continuer.\
+**D.** Choisir les calculs les plus longs, car ils valent plus cher.
+:::
+
+::: exam-question
+**Question 4.** Une question demande : « *Which of the following is **least** likely to reduce credit risk?* » Que cherche-t-on ?
+
+**A.** La mesure la moins chère à mettre en place.\
+**B.** La mesure qui ne réduit pas le risque de crédit.\
+**C.** La mesure qui augmente le plus le rendement attendu.\
+**D.** La mesure la plus efficace contre le risque de crédit.
 :::
 
 ::: exam-answer
-**Question, réponse C** *(F1)*. La valeur de sa dette en euros varie avec le cours du dollar : c'est un prix de marché.
+**Question 1, réponse D** *(F1)*. La valeur de sa dette en euros varie avec le cours du dollar : c'est un prix de marché.
 
-**A** : Le montant est connu en dollars, pas en euros.\
-**B** : Le risque de crédit est celui de ne pas être payé ; ici, c'est lui qui paie.\
-**D** : Une erreur de virement est possible, mais ce n'est pas le risque principal.
+**A** : Le risque de crédit est celui de ne pas être payé ; ici, c'est lui qui paie.\
+**B** : Le montant est connu en dollars, pas en euros.\
+**C** : Une erreur de virement est possible, mais ce n'est pas le risque principal.
+:::
+
+::: exam-answer
+**Question 2, réponse C** *(F1)*. Dix-huit mois font trois semestres, et le taux annuel se partage en deux.
+
+**A** : Ce serait une composition annuelle.\
+**B** : Le taux annoncé est annuel : il faut le diviser par deux.\
+**D** : Ce serait une composition mensuelle.
+:::
+
+::: exam-answer
+**Question 3, réponse A** *(F1)*. Toutes les questions ont la même valeur, et une erreur ne coûte rien.
+
+**B** : Une case vide vaut zéro à coup sûr ; une réponse au hasard a une chance sur quatre.\
+**C** : Le temps qui reste sert d'abord aux points encore à prendre.\
+**D** : Toutes les questions valent autant.
+:::
+
+::: exam-answer
+**Question 4, réponse B** *(F1)*. Le mot *least* renverse la question.
+
+**A** : Le coût n'apparaît pas dans la question.\
+**C** : Rien dans l'énoncé ne parle de rendement.\
+**D** : Ce serait la réponse à *most likely*.
 :::
 
 ::: summary

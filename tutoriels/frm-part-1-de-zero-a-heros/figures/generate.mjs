@@ -49,6 +49,26 @@ const twoStepPut = () => {
 };
 const TREE = twoStepPut();
 
+const optionGamma = (spot, years) => Math.exp(-(blackScholes({ S: spot, K: 100, r: 0.03, sigma: 0.25, T: years }).d1 ** 2) / 2) / Math.sqrt(2 * Math.PI) / (spot * 0.25 * Math.sqrt(years));
+const tranche = (from, to) => (loss) => 100 * Math.min(Math.max(loss - from, 0), to - from) / (to - from);
+const prepaymentSpeed = (multiple) => (month) => multiple * Math.min(month, 30) * 0.2;
+
+const ZERO_RATES = (years) => 5 - 2.6 * Math.exp(-years / 4);
+const forwardRate = (years) => ZERO_RATES(years) + years * 2.6 * Math.exp(-years / 4) / 4;
+const parRate = (years) => {
+  const discount = (t) => Math.exp(-ZERO_RATES(t) / 100 * t);
+  const payments = 200;
+  const annuity = Array.from({ length: payments }, (_, k) => discount((k + 1) * years / payments) * years / payments).reduce((sum, value) => sum + value, 0);
+  return 100 * (1 - discount(years)) / annuity;
+};
+
+const SHOCK_DAY = 20;
+const WINDOW = 100;
+const calmVariance = 1;
+const shockSquared = 64;
+const windowVolatility = (day) => Math.sqrt(day < SHOCK_DAY || day >= SHOCK_DAY + WINDOW ? calmVariance : calmVariance + (shockSquared - calmVariance) / WINDOW);
+const ewmaVolatility = (day) => Math.sqrt(day < SHOCK_DAY ? calmVariance : calmVariance + 0.06 * (shockSquared - calmVariance) * 0.94 ** (day - SHOCK_DAY));
+
 const withLinks = (svg, links) => svg.replace('>', `>${links.map(([x1, y1, x2, y2]) => `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="#2c3a44" stroke-width="1.6"/>`).join('')}`);
 
 const figures = {
@@ -180,6 +200,67 @@ const figures = {
       { points: line(60, 140, 200, (s) => callDelta(s, 0.03)), color: '#d9822b', label: { x: 104, y: 0.45, text: 'dix jours' } },
     ],
     xTicks: [[80, '80'], [100, '100'], [120, '120']], yTicks: [[0.5, '0,5'], [1, '1']],
+  }),
+  'trois-lignes': boxes({
+    width: 640, height: 116,
+    items: [
+      box('l1', 5, 28, 185, 60, '1. Les métiers\nprennent le risque', ORANGE),
+      box('l2', 227, 28, 185, 60, '2. Risques et conformité\nmesurent et contestent', BLUE),
+      box('l3', 449, 28, 185, 60, "3. L'audit interne\nvérifie les deux autres", GREEN),
+    ],
+    arrows: [{ from: 'l1', to: 'l2' }, { from: 'l2', to: 'l3' }],
+  }),
+  'cascade-tranches': curves({
+    width: 620, height: 220, x: [0, 40], y: [0, 108], xLabel: 'perte du panier (%)', yLabel: 'part perdue (%)',
+    lines: [
+      { points: line(0, 40, 160, tranche(0, 5)), color: '#c0392b', label: { x: 5.6, y: 86, text: 'equity' } },
+      { points: line(0, 40, 160, tranche(5, 20)), color: '#d9822b', label: { x: 15.4, y: 50, text: 'mezzanine' } },
+      { points: line(0, 40, 160, tranche(20, 100)), color: '#3f7d20', label: { x: 32, y: 26, text: 'senior' } },
+    ],
+    xTicks: [[5, '5'], [10, '10'], [20, '20'], [30, '30']], yTicks: [[0, '0'], [50, '50'], [100, '100']],
+  }),
+  'courbes-de-taux': curves({
+    width: 620, height: 230, x: [0, 20], y: [2, 6], xLabel: 'échéance (années)', yLabel: 'taux (%)',
+    lines: [
+      { points: line(0.1, 20, 100, forwardRate), color: '#c0392b', label: { x: 5.2, y: 5.55, text: 'à terme' } },
+      { points: line(0.1, 20, 100, ZERO_RATES), color: '#2f6fb0', label: { x: 5.4, y: 4.62, text: 'zéro' } },
+      { points: line(0.1, 20, 100, parRate), color: '#3f7d20', dashed: true, label: { x: 13, y: 4.3, text: 'au pair' } },
+    ],
+    xTicks: [[5, '5'], [10, '10'], [15, '15']], yTicks: [[3, '3'], [4, '4'], [5, '5']],
+  }),
+  psa: curves({
+    width: 620, height: 220, x: [0, 60], y: [0, 14], xLabel: 'âge du prêt (mois)', yLabel: 'CPR (%)',
+    lines: [
+      { points: line(0, 60, 60, prepaymentSpeed(2)), color: '#c0392b', label: { x: 48, y: 12.5, text: '200 PSA' } },
+      { points: line(0, 60, 60, prepaymentSpeed(1)), color: '#2f6fb0', label: { x: 48, y: 6.5, text: '100 PSA' } },
+      { points: line(0, 60, 60, prepaymentSpeed(0.5)), color: '#3f7d20', label: { x: 48, y: 3.5, text: '50 PSA' } },
+    ],
+    xTicks: [[10, '10'], [20, '20'], [30, '30'], [40, '40'], [50, '50']], yTicks: [[3, '3'], [6, '6'], [12, '12']],
+  }),
+  fantome: curves({
+    width: 620, height: 220, x: [0, 150], y: [0.8, 2.4], xLabel: 'jours', yLabel: 'volatilité estimée (%)',
+    lines: [
+      { points: line(0, 150, 600, windowVolatility), color: '#d9822b', label: { x: 66, y: 1.36, text: 'fenêtre de 100 jours' } },
+      { points: line(0, 150, 600, ewmaVolatility), color: '#2f6fb0', label: { x: 34, y: 1.75, text: 'EWMA' } },
+    ],
+    marks: [{ x: SHOCK_DAY, label: 'le choc' }, { x: SHOCK_DAY + WINDOW, label: 'le fantôme' }],
+    xTicks: [[0, '0'], [20, '20'], [70, '70'], [120, '120']], yTicks: [[1, '1'], [1.5, '1,5'], [2, '2']],
+  }),
+  sourire: curves({
+    width: 620, height: 220, x: [70, 130], y: [10, 36], xLabel: "prix d'exercice (en % du cours)", yLabel: 'volatilité implicite (%)',
+    lines: [
+      { points: line(72, 128, 60, (k) => 33 - 0.42 * (k - 72) + 0.0034 * (k - 72) ** 2), color: '#c0392b', label: { x: 78, y: 32.4, text: 'actions' } },
+      { points: line(72, 128, 60, (k) => 13 + 0.0095 * (k - 100) ** 2), color: '#2f6fb0', label: { x: 118, y: 14.4, text: 'devises' } },
+    ],
+    xTicks: [[80, '80'], [90, '90'], [100, '100'], [110, '110'], [120, '120']], yTicks: [[15, '15'], [20, '20'], [25, '25'], [30, '30']],
+  }),
+  gamma: curves({
+    width: 620, height: 220, x: [60, 140], y: [0, 0.062], xLabel: "prix de l'action (prix d'exercice : 100)", yLabel: 'gamma',
+    lines: [
+      { points: line(60, 140, 200, (s) => optionGamma(s, 1 / 12)), color: '#d9822b', label: { x: 107, y: 0.045, text: 'un mois' } },
+      { points: line(60, 140, 120, (s) => optionGamma(s, 1)), color: '#2f6fb0', label: { x: 69, y: 0.014, text: 'un an' } },
+    ],
+    xTicks: [[80, '80'], [100, '100'], [120, '120']], yTicks: [[0.02, '0,02'], [0.04, '0,04']],
   }),
 };
 

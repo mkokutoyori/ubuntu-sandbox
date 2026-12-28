@@ -85,40 +85,119 @@ Les moindres carrés sont le meilleur choix **sous conditions**. Voici les malad
 
 Et entre un modèle trop simple, **biaisé**, et un modèle trop riche, qui apprend le bruit ? C'est le **compromis biais-variance** (*bias-variance tradeoff*). On le règle par validation sur des données **non utilisées** pour l'estimation. Nous y reviendrons au chapitre 18.
 
+### Lire une sortie de logiciel
+
+Un ordinateur vous rendra ceci. Un énoncé aussi, avec quelques cases effacées.
+
+| Régression sur 3 variables, 64 observations | |
+|---|---:|
+| TSS | 200 |
+| RSS | 80 |
+| R² | ? |
+| F | ? |
+
+Remplissons :
+
+- ESS = 200 − 80 = **120** ; R² = 120 ÷ 200 = **0,60** ;
+- degrés de liberté du résidu : 64 − 3 − 1 = **60** ;
+- F = (120 ÷ 3) ÷ (80 ÷ 60) = **30**. Le seuil à 5 % est de 2,76 : le modèle explique quelque chose ;
+- erreur type de la régression (*standard error of the regression*) : √(80 ÷ 60) = **1,15**.
+
+### Ces deux variables servent-elles à quelque chose ?
+
+Inès retire deux des trois variables. Le résidu passe de 80 à 92. Ont-elles mérité leur place ?
+
+$$ F = \frac{(92-80)/2}{80/60} $$
+
+F = **4,50**, contre un seuil de 3,15 à (2 ; 60) degrés. On rejette : ensemble, elles apportent quelque chose. Notez le mot **ensemble**. Il est tout à fait possible qu'aucune des deux ne soit significative seule, si elles se ressemblent.
+
+### L'intervalle autour d'une pente
+
+Une pente de 0,88, une erreur type de 0,05, 62 observations : avec 60 degrés, le seuil de Student est de 2,00. Intervalle à 95 % : 0,88 ± 2,00 × 0,05, soit de **0,78** à **0,98**. Il ne contient ni 0 ni 1. Ce fonds suit le marché, **et** il le suit de façon atténuée. Un seul intervalle répond à toutes les hypothèses à la fois : c'est l'outil du paresseux intelligent.
+
+### Regarder les résidus
+
+Avant de croire une régression, on trace ses résidus. Ils devraient ressembler à une pluie sans dessin.
+
+| On voit… | On soupçonne… |
+|----------|----------------|
+| un entonnoir qui s'ouvre | l'hétéroscédasticité |
+| une courbe en U | une relation qui n'est pas une droite |
+| de longues vagues | l'autocorrélation |
+| un point tout seul, très loin | une valeur aberrante |
+
+::: warning
+Un R² élevé n'est **pas** une preuve de qualité, et ne dit rien de la **cause**. Les ventes de glaces expliquent très bien les noyades. Il fait seulement chaud.
+:::
+
 ### À l'examen
 
 ::: exam-question
 **Question 1.** Un modèle à quatre variables explicatives, estimé sur 45 observations, a un R² de 0,55. Quel est son R² ajusté ?
 
-**A.** 0,517\
-**B.** 0,500\
+**A.** 0,500\
+**B.** 0,505\
 **C.** 0,591\
-**D.** 0,505
+**D.** 0,517
 :::
 
 ::: exam-question
 **Question 2.** Dans une régression multiple, le test F est très significatif et le R² vaut 0,88, mais aucun coefficient n'est significatif pris seul. Quelle est l'explication la plus probable ?
 
-**A.** Les variables explicatives sont fortement corrélées entre elles.\
+**A.** La variance des résidus change avec le niveau de l'une des variables.\
 **B.** La relation entre Y et les variables explicatives est nulle.\
-**C.** La variance des résidus change avec le niveau de l'une des variables.\
+**C.** Les variables explicatives sont fortement corrélées entre elles.\
 **D.** Une variable importante et corrélée aux autres a été oubliée.
 :::
 
-::: exam-answer
-**Question 1, réponse D** *(Q8)*. 1 − (44/40) × 0,45.
+::: exam-question
+**Question 3.** Une régression à 2 variables sur 53 observations donne ESS = 90 et RSS = 150. Quelle est la statistique F du modèle ?
 
-**A** : Le dénominateur est n − k − 1 = 40, et non n − k.\
-**B** : La correction porte sur la part inexpliquée, 1 − R².\
-**C** : Le rapport est inversé : l'ajustement doit faire baisser le R².
+**A.** 15,0\
+**B.** 41,7\
+**C.** 0,6\
+**D.** 30,0
+:::
+
+::: exam-question
+**Question 4.** La corrélation entre un fonds et son indice est de 0,7. Quelle part des variations du fonds l'indice explique-t-il, dans une régression simple ?
+
+**A.** 70 %\
+**B.** 84 %\
+**C.** 51 %\
+**D.** 49 %
 :::
 
 ::: exam-answer
-**Question 2, réponse A** *(Q9)*. La multicolinéarité gonfle les erreurs types : l'ensemble explique, mais on ne sait plus qui explique quoi.
+**Question 1, réponse B** *(Q8)*. 1 − (44/40) × 0,45.
 
+**A** : La correction porte sur la part inexpliquée, 1 − R².\
+**C** : Le rapport est inversé : l'ajustement doit faire baisser le R².\
+**D** : Le dénominateur est n − k − 1 = 40, et non n − k.
+:::
+
+::: exam-answer
+**Question 2, réponse C** *(Q9)*. La multicolinéarité gonfle les erreurs types : l'ensemble explique, mais on ne sait plus qui explique quoi.
+
+**A** : L'hétéroscédasticité fausse les erreurs types sans produire ce contraste typique.\
 **B** : Le test F, très significatif, dit le contraire.\
-**C** : L'hétéroscédasticité fausse les erreurs types sans produire ce contraste typique.\
 **D** : L'omission biaise les coefficients, elle n'explique pas ce contraste.
+:::
+
+::: exam-answer
+**Question 3, réponse A** *(Q8)*. (90 ÷ 2) ÷ (150 ÷ 50).
+
+**B** : Les deux sommes de carrés sont inversées.\
+**C** : Il manque les degrés de liberté.\
+**D** : L'ESS doit être divisée par le nombre de variables.
+:::
+
+::: exam-answer
+**Question 4, réponse D** *(Q7)*. Le R² est le carré de la corrélation.
+
+**A** : C'est la corrélation elle-même.\
+**B** : On prend le carré, pas la racine.\
+**C** : C'est la part qui reste inexpliquée.
 :::
 
 ::: summary
@@ -126,4 +205,5 @@ Et entre un modèle trop simple, **biaisé**, et un modèle trop riche, qui appr
 - **R²** = part expliquée = ρ² avec une seule variable. **R² ajusté** pour comparer des modèles.
 - Test t avec n − 2 degrés (ou n − k − 1) ; attention à l'hypothèse testée. Test **F** pour plusieurs pentes.
 - Omission : biais. Hétéroscédasticité : erreurs types fausses, **White**. Multicolinéarité : **VIF** > 10.
+- F de la régression = (ESS ÷ k) ÷ (RSS ÷ (n − k − 1)). Un intervalle de confiance teste toutes les hypothèses à la fois.
 :::

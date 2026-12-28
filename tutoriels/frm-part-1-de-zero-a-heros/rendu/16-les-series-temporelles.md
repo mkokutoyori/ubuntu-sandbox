@@ -76,15 +76,52 @@ Pour détecter une racine unitaire, on utilise le test **ADF** (*augmented Dicke
 Régresser le cours d'une action sur le nombre de naissances de cigognes : R² de 0,9 ! Deux marches aléatoires sans aucun rapport semblent souvent liées. C'est la **régression fallacieuse** (*spurious regression*). On travaille donc sur les différences.
 :::
 
+### AIC contre BIC : le match
+
+Les deux critères partent de la variance des résidus, et ajoutent une amende par coefficient :
+
+$$ AIC = T\,\ln(\hat{\sigma}^2) + 2k \qquad BIC = T\,\ln(\hat{\sigma}^2) + k\,\ln(T) $$
+
+Avec 100 observations :
+
+| Coefficients | Variance des résidus | AIC | BIC |
+|:------------:|:--------------------:|:---:|:---:|
+| 1 | 1,10 | 11,53 | **14,14** |
+| 2 | 1,06 | **9,83** | 15,04 |
+| 4 | 1,02 | 9,98 | 20,40 |
+
+L'AIC choisit deux coefficients, le BIC un seul. L'amende du BIC est de ln(100) = 4,6 par coefficient, au lieu de 2. Dès que l'on a plus de 7 observations, le BIC est le plus sévère. Il est aussi le seul des deux à retrouver le vrai modèle quand les données deviennent innombrables.
+
+### Prévoir, et dire de combien on se trompe
+
+Une prévision sans marge d'erreur est une opinion. Pour un AR(1), l'incertitude grandit avec l'horizon, puis se stabilise :
+
+$$ \text{Var}_h = \sigma_\varepsilon^2\,\left(1 + \phi^2 + \phi^4 + \dots + \phi^{2(h-1)}\right) $$
+
+Notre série (δ = 0,6, φ = 0,7) avec un choc d'écart type 0,5. Si Y vaut 5 aujourd'hui :
+
+- demain : 4,1 ± 1,96 × 0,50, soit de 3,12 à 5,08 ;
+- après-demain : 3,47 ± 1,96 × 0,61, soit de 2,27 à 4,67 ;
+- très loin : 2 ± 1,96 × 0,70. On ne sait plus rien, sauf la moyenne.
+
+Pour une **marche aléatoire**, φ = 1 : la somme ne s'arrête jamais, et la variance vaut h × σ². L'intervalle s'ouvre comme un entonnoir, pour toujours.
+
+### Reconnaître un modèle à ses autocorrélations
+
+- **AR(1)** : l'autocorrélation d'ordre *h* vaut φ^h^. Avec 0,7 : 0,70, 0,49, 0,34… Avec φ **négatif**, elle change de signe à chaque pas.
+- **MA(1)** : l'autocorrélation d'ordre 1 vaut θ ÷ (1 + θ²), et toutes les autres **zéro**. Avec θ = 0,5 : 0,40, puis plus rien.
+
+Une conséquence jolie : une MA(1) ne peut jamais avoir une première autocorrélation supérieure à 0,5. Si l'énoncé vous en donne 0,8, ce n'en est pas une.
+
 ### À l'examen
 
 ::: exam-question
 **Question 1.** Une série suit Y~t~ = 1,2 + 0,6 Y~t−1~ + ε~t~. Aujourd'hui, Y vaut 8. Quelle est la prévision à deux périodes ?
 
-**A.** 3,00\
-**B.** 6,00\
-**C.** 2,88\
-**D.** 4,80
+**A.** 2,88\
+**B.** 4,80\
+**C.** 3,00\
+**D.** 6,00
 :::
 
 ::: exam-question
@@ -92,24 +129,58 @@ Régresser le cours d'une action sur le nombre de naissances de cigognes : R² d
 
 **A.** Un bruit blanc.\
 **B.** Un ARMA(2, 2).\
-**C.** Un AR(2).\
-**D.** Un MA(2).
+**C.** Un MA(2).\
+**D.** Un AR(2).
+:::
+
+::: exam-question
+**Question 3.** Un processus MA(1) a un coefficient θ de 0,4. Que valent ses deux premières autocorrélations ?
+
+**A.** 0,400 puis 0\
+**B.** 0,345 puis 0,119\
+**C.** 0,345 puis 0\
+**D.** 0,400 puis 0,160
+:::
+
+::: exam-question
+**Question 4.** Une marche aléatoire sans dérive a des chocs quotidiens d'écart type 2. Elle vaut 100 aujourd'hui. Quelles sont la prévision à 9 jours et son écart type ?
+
+**A.** 100 et 6\
+**B.** 100 et 2\
+**C.** 0 et 6\
+**D.** 100 et 18
 :::
 
 ::: exam-answer
-**Question 1, réponse D** *(Q10)*. À une période : 1,2 + 0,6 × 8 = 6 ; à deux périodes : 1,2 + 0,6 × 6.
+**Question 1, réponse B** *(Q10)*. À une période : 1,2 + 0,6 × 8 = 6 ; à deux périodes : 1,2 + 0,6 × 6.
 
-**A** : C'est la moyenne de long terme, atteinte bien plus tard.\
-**B** : C'est la prévision à une période.\
-**C** : Ce calcul oublie la constante.
+**A** : Ce calcul oublie la constante.\
+**C** : C'est la moyenne de long terme, atteinte bien plus tard.\
+**D** : C'est la prévision à une période.
 :::
 
 ::: exam-answer
-**Question 2, réponse C** *(Q10)*. L'autocorrélation partielle d'un AR s'arrête après son ordre.
+**Question 2, réponse D** *(Q10)*. L'autocorrélation partielle d'un AR s'arrête après son ordre.
 
 **A** : Aucune autocorrélation ne serait significative.\
 **B** : Les deux fonctions décroîtraient peu à peu.\
-**D** : C'est l'autocorrélation simple qui s'arrêterait après deux retards.
+**C** : C'est l'autocorrélation simple qui s'arrêterait après deux retards.
+:::
+
+::: exam-answer
+**Question 3, réponse C** *(Q10)*. θ ÷ (1 + θ²), puis plus rien.
+
+**A** : Il faut diviser θ par 1 + θ².\
+**B** : Une MA(1) oublie tout après une période.\
+**D** : Ce sont celles d'un AR(1) de coefficient 0,4.
+:::
+
+::: exam-answer
+**Question 4, réponse A** *(Q11)*. La meilleure prévision est la valeur du jour ; 2 × √9.
+
+**B** : L'incertitude d'une marche aléatoire grandit avec l'horizon.\
+**C** : Une marche aléatoire ne revient pas vers zéro.\
+**D** : Les variances s'ajoutent, pas les écarts types.
 :::
 
 ::: summary
@@ -118,4 +189,5 @@ Régresser le cours d'une action sur le nombre de naissances de cigognes : R² d
 - La **PACF** coupe pour un AR, l'**ACF** coupe pour un MA. AIC et BIC : le plus petit gagne.
 - *k* saisons : **k − 1** variables muettes avec une constante.
 - Racine unitaire : **différencier**. Test **ADF** : H~0~ = racine unitaire.
+- AR(1) : autocorrélation **φ^h^**. MA(1) : **θ ÷ (1 + θ²)**, puis zéro. Le BIC punit de ln(T) par coefficient, l'AIC de 2.
 :::

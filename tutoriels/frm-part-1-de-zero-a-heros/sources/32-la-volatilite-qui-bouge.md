@@ -72,6 +72,64 @@ $$ cov_n = \lambda\,cov_{n-1} + (1-\lambda)\,x_{n-1}\,y_{n-1} $$
 
 puis on divise par les deux volatilités, calculées avec le **même** λ. Et n'oubliez pas la leçon de LTCM : en période de crise, les corrélations **montent**.
 
+### Combien pèse un souvenir ?
+
+Dans l'EWMA, le rendement d'hier compte pour 1 − λ, celui d'avant-hier pour (1 − λ)λ, celui d'il y a *i* jours pour (1 − λ)λ^i−1^. Avec λ = 0,94 :
+
+| Il y a… | 1 jour | 10 jours | 30 jours | 75 jours |
+|---|:---:|:---:|:---:|:---:|
+| Poids | {{= 6 ; 2}} % | {{= 6*0.94**9 ; 2}} % | {{= 6*0.94**29 ; 2}} % | {{= 6*0.94**74 ; 2}} % |
+
+Au bout de 75 jours, il ne reste presque rien. Et la somme de tous les poids fait 1.
+
+<figure><img src="figures/fantome.svg" alt="Volatilité estimée par une fenêtre mobile et par l'EWMA après un choc"/><figcaption>Un seul mauvais jour : la fenêtre l'oublie d'un coup, l'EWMA doucement</figcaption></figure>
+
+### Trois jours, pas à pas
+
+{{let xr = [-0.018,0.004,0.025]}}
+{{let xvs = xr.reduce((a,r)=>[...a,0.94*a[a.length-1]+0.06*r*r],[0.0001])}}
+Volatilité de départ : 1 %. Rendements : −1,8 %, +0,4 %, +2,5 %. λ = 0,94.
+
+| Jour | Rendement | Variance (× 10^−4^) | Volatilité |
+|:----:|:---------:|:-------------------:|:----------:|
+| 0 | | {{= xvs[0]*1e4 ; 3}} | {{= sqrt(xvs[0])*100 ; 2}} % |
+| 1 | −1,8 % | {{= xvs[1]*1e4 ; 3}} | {{= sqrt(xvs[1])*100 ; 2}} % |
+| 2 | +0,4 % | {{= xvs[2]*1e4 ; 3}} | {{= sqrt(xvs[2])*100 ; 2}} % |
+| 3 | +2,5 % | {{= xvs[3]*1e4 ; 3}} | {{= sqrt(xvs[3])*100 ; 2}} % |
+
+La volatilité monte sur les grands jours, dans un sens **comme dans l'autre**, et redescend quand il ne se passe rien.
+
+::: error
+Mélanger les volatilités au lieu des variances : 0,94 × 1 % + 0,06 × 1,8 %. Les formules EWMA et GARCH ne travaillent qu'avec des **carrés**. On prend la racine une seule fois, à la toute fin.
+:::
+
+### La demi-vie d'un choc
+
+Avec un GARCH, l'écart à la variance de long terme est multiplié chaque jour par α + β. Combien de jours pour en effacer la **moitié** (*half-life*) ?
+
+$$ (\alpha+\beta)^t = 0{,}5 \quad\Rightarrow\quad t = \frac{\ln 0{,}5}{\ln(\alpha+\beta)} $$
+
+| Persistance α + β | Demi-vie |
+|:-----------------:|:--------:|
+| 0,90 | {{= ln(0.5)/ln(0.9) ; 0}} jours |
+| 0,97 | {{= ln(0.5)/ln(0.97) ; 0}} jours |
+| 0,99 | {{= ln(0.5)/ln(0.99) ; 0}} jours |
+
+Entre 0,97 et 0,99, la différence paraît ridicule. Elle triple la durée de l'orage.
+
+### Une corrélation qui bouge
+
+{{let xcov = 0.95*0.6*0.01*0.015+0.05*-0.02*-0.03}}
+{{let xvx = 0.95*0.01**2+0.05*0.02**2}}
+{{let xvy = 0.95*0.015**2+0.05*0.03**2}}
+Deux actions, de volatilités 1 % et 1,5 %, et de corrélation 0,6. Hier : −2 % et −3 %. Avec λ = 0,95 :
+
+1. covariance d'hier : 0,6 × 0,01 × 0,015 = 0,00009 ; nouvelle : 0,95 × 0,00009 + 0,05 × 0,0006 = **{{= xcov ; 7}}** ;
+2. nouvelles variances : {{= xvx ; 6}} et {{= xvy ; 7}} ;
+3. corrélation : {{= xcov ; 7}} ÷ √({{= xvx ; 6}} × {{= xvy ; 7}}) = **{{= xcov/sqrt(xvx*xvy) ; 3}}**.
+
+Un seul mauvais jour partagé, et la corrélation a déjà grimpé. Imaginez trente mauvais jours de suite.
+
 ### À l'examen
 
 {{drill:ch32}}
@@ -82,4 +140,5 @@ puis on divise par les deux volatilités, calculées avec le **même** λ. Et n'
 - **GARCH** : ω + αr² + βσ². Long terme **ω ÷ (1 − α − β)**. Persistance **α + β**.
 - La prévision glisse vers V~L~ : √T se trompe quand la volatilité est loin de sa moyenne.
 - **Implicite** : tirée du prix des options, elle regarde l'avenir.
+- On travaille sur des **variances**, et l'on prend la racine à la fin. Demi-vie : **ln 0,5 ÷ ln(α + β)**.
 :::

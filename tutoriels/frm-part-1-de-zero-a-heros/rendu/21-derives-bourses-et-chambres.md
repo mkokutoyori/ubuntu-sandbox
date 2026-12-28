@@ -69,40 +69,115 @@ Pour les contrats de gré à gré non compensés, les deux parties se protègent
 - **Marge de variation** (*variation margin*) : elle règle la variation de valeur d'**hier**.
 - **Marge initiale** : elle couvre ce qui pourrait se passer **pendant** que l'on remplace le défaillant.
 
+### Trois façons de vivre la même année
+
+Verrières SA achètera 100 000 unités de gaz dans un an, à 50 euros aujourd'hui. Trois directrices financières, trois caractères :
+
+- la première ne fait **rien** ;
+- la deuxième signe un ***forward*** à 52 ;
+- la troisième achète un ***call*** de prix d'exercice 52, pour une prime de 3.
+
+| Prix dans un an | Sans rien | *Forward* | *Call* |
+|:---------------:|:---------:|:---------:|:------:|
+| 40 | 40 | 52 | 43 |
+| 52 | 52 | 52 | 55 |
+| 70 | 70 | 52 | 55 |
+
+Le *forward* rend le prix **certain**, pour le meilleur et pour le pire. Le *call* fixe un **plafond**, et laisse profiter de la baisse ; ce confort coûte 3, quoi qu'il arrive. Aucune des trois n'a tort. Mais seule la première pourra faire faillite à cause de la météo.
+
+### Le levier, cette loupe
+
+Malik a 10 000 euros et croit à la hausse d'une action qui vaut 100. Un *call* à 100 coûte 5.
+
+| L'action finit à | 100 actions | 2 000 *calls* |
+|:----------------:|:-----------:|:-------------:|
+| 115 | +1 500 | **+20 000** |
+| 105 | +500 | 0 |
+| 98 | −200 | **−10 000** |
+
+Avec les options, une baisse de 2 % lui coûte **tout**. La loupe grossit dans les deux sens, et elle a oublié de le lui dire.
+
+### La compensation, en trois lignes
+
+Trois banques se doivent de l'argent : A doit 60 à B, B doit 45 à C, C doit 50 à A.
+
+- **Sans** chambre : 60 + 45 + 50 = **155** à faire circuler, et trois risques de contrepartie.
+- **Avec** : A doit 60 et reçoit 50, soit −10. B reçoit 60 et doit 45, soit +15. C reçoit 45 et doit 50, soit −5.
+
+La chambre encaisse 10 de A et 5 de C, et verse 15 à B. **15** en tout, au lieu de 155. La somme des positions nettes est toujours zéro : c'est votre vérification.
+
+::: info
+La compensation **bilatérale** n'aurait rien donné ici, puisque aucune paire ne se doit de l'argent dans les deux sens. C'est tout l'intérêt d'une vue d'ensemble. Attention pourtant : si l'on compense chaque produit dans une chambre **différente**, on peut perdre d'un côté la compensation que l'on gagne de l'autre.
+:::
+
 ### À l'examen
 
 ::: exam-question
 **Question 1.** Un membre d'une chambre de compensation fait défaut. Sa marge initiale est insuffisante. Quelle ressource est utilisée juste après ?
 
-**A.** Les contributions des autres membres au fonds de défaut.\
-**B.** Sa propre contribution au fonds de défaut.\
-**C.** Des appels de fonds supplémentaires auprès des membres.\
-**D.** Une réduction des gains des positions gagnantes.
+**A.** Sa propre contribution au fonds de défaut.\
+**B.** Les contributions des autres membres au fonds de défaut.\
+**C.** Une réduction des gains des positions gagnantes.\
+**D.** Des appels de fonds supplémentaires auprès des membres.
 :::
 
 ::: exam-question
 **Question 2.** Une entreprise de transport signe un contrat *forward* pour acheter du gazole dans six mois. Le prix baisse. Quel est le résultat de cette opération ?
 
-**A.** Une perte nette, donc une erreur de gestion.\
-**B.** Aucun effet, car elle peut renoncer au contrat.\
-**C.** Une perte sur le contrat, compensée par un carburant moins cher.\
+**A.** Aucun effet, car elle peut renoncer au contrat.\
+**B.** Une perte sur le contrat, compensée par un carburant moins cher.\
+**C.** Une perte nette, donc une erreur de gestion.\
 **D.** Un gain sur le contrat, car elle achète à un prix plus bas.
 :::
 
-::: exam-answer
-**Question 1, réponse B** *(M6)*. On épuise d'abord les ressources du défaillant.
+::: exam-question
+**Question 3.** Une compagnie veut un plafond sur le prix du pétrole qu'elle achètera, tout en profitant d'une éventuelle baisse. Que doit-elle acheter ?
 
-**A** : Elles n'interviennent qu'après celles du défaillant et une part du capital de la chambre.\
-**C** : C'est l'un des derniers recours.\
-**D** : Ce mécanisme extrême n'intervient qu'à la fin.
+**A.** Des swaps où elle paie le fixe.\
+**B.** Des *forwards* sur le pétrole.\
+**C.** Des *calls* sur le pétrole.\
+**D.** Des *puts* sur le pétrole.
+:::
+
+::: exam-question
+**Question 4.** Quel effet indésirable des chambres de compensation se manifeste surtout pendant une crise ?
+
+**A.** Une hausse du risque de contrepartie entre les membres.\
+**B.** L'impossibilité de connaître les positions des membres.\
+**C.** La disparition de la compensation multilatérale.\
+**D.** Des appels de marge qui augmentent partout à la fois.
 :::
 
 ::: exam-answer
-**Question 2, réponse C** *(M4)*. C'est le but d'une couverture : fixer le prix, pas gagner.
+**Question 1, réponse A** *(M6)*. On épuise d'abord les ressources du défaillant.
 
-**A** : Le prix total payé est celui qu'elle avait choisi ; la décision se juge avant, pas après.\
-**B** : Seule une option donne ce droit.\
+**B** : Elles n'interviennent qu'après celles du défaillant et une part du capital de la chambre.\
+**C** : Ce mécanisme extrême n'intervient qu'à la fin.\
+**D** : C'est l'un des derniers recours.
+:::
+
+::: exam-answer
+**Question 2, réponse B** *(M4)*. C'est le but d'une couverture : fixer le prix, pas gagner.
+
+**A** : Seule une option donne ce droit.\
+**C** : Le prix total payé est celui qu'elle avait choisi ; la décision se juge avant, pas après.\
 **D** : Elle s'est engagée à acheter au prix fixé, supérieur au marché.
+:::
+
+::: exam-answer
+**Question 3, réponse C** *(M4)*. Le droit d'acheter à K plafonne le prix ; on l'abandonne si le prix baisse.
+
+**A** : Ils fixent aussi le prix, dans les deux sens.\
+**B** : Ils fixent le prix : on ne profite plus de la baisse.\
+**D** : Ils protègent un vendeur contre la baisse.
+:::
+
+::: exam-answer
+**Question 4, réponse D** *(M6)*. Les marges montent avec la volatilité et assèchent la liquidité.
+
+**A** : La novation remplace justement ces risques bilatéraux.\
+**B** : La chambre les connaît mieux que personne.\
+**C** : Elle continue de fonctionner.
 :::
 
 ::: summary

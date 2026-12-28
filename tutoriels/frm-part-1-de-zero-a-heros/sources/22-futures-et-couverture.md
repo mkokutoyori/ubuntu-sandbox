@@ -69,6 +69,30 @@ Pas toujours. On peut croire en ses actions sans croire au marché : la couvertu
 
 Quand la couverture doit durer plus longtemps que les contrats disponibles, on la **renouvelle** (*stack and roll*). Relisez Metallgesellschaft, au chapitre 8, avant d'essayer.
 
+### Une couverture qui dure plus que les contrats
+
+Verrières vendra du cuivre dans un an, mais seuls les contrats à quatre mois sont liquides. Elle **renouvelle** : vendre un contrat, le racheter peu avant l'échéance, vendre le suivant.
+
+| Période | Vendu à | Racheté à | Gain |
+|:-------:|:-------:|:---------:|:----:|
+| 1 | 78,4 | 77,1 | {{= 1.3 ; 1}} |
+| 2 | 76,8 | 74,9 | {{= 1.9 ; 1}} |
+| 3 | 74,5 | 73,2 | {{= 1.3 ; 1}} |
+
+Gain total : **{{= 4.5 ; 1}}**. Pendant ce temps, le comptant est passé de 79 à 73. Une baisse de 6, une compensation de 4,5 : le reste, 1,5, est le prix des renouvellements, car chaque nouveau contrat s'est vendu **moins** cher que l'ancien n'avait été racheté. Personne n'a calculé de travers. C'est le risque de base, qui se présente à chaque guichet.
+
+### Ajuster pour les règlements quotidiens
+
+{{let xh = 0.8}}
+{{let xn = xh*(2e6*0.65)/(42000*0.70)}}
+Reprenons le kérosène : 2 millions de litres, h* = 0,8, contrats de 42 000 litres. Le litre vaut 0,65 au comptant, 0,70 à terme. Avec des **valeurs** au lieu de quantités : 0,8 × (2 000 000 × 0,65) ÷ (42 000 × 0,70) = **{{= xn ; 1}}** contrats, au lieu de {{= 0.8*2e6/42000 ; 1}}. L'écart vient d'un détail : les gains et les pertes tombent tous les soirs, et non à la fin.
+
+### Livrer, ou pas
+
+Presque personne ne livre. Plus de neuf contrats sur dix sont **clôturés** avant l'échéance, par l'opération inverse. Quand la livraison a lieu, c'est le **vendeur** qui choisit le lieu et la date, dans les limites du contrat. Pour un indice d'actions, on ne livre rien : tout se règle en **espèces** (*cash settlement*). Imaginez le coursier avec cinq cents certificats sous le bras.
+
+Trois raisons de **ne pas** se couvrir reviennent à l'examen : les actionnaires peuvent se diversifier eux-mêmes ; les concurrents ne se couvrent pas ; et une perte sur la couverture est très difficile à expliquer, même quand elle est la preuve que tout a bien marché.
+
 ### À l'examen
 
 {{drill:ch22}}
@@ -79,4 +103,5 @@ Quand la couverture doit durer plus longtemps que les contrats disponibles, on l
 - **Base** = comptant − futures. Prix obtenu = F~1~ + base finale.
 - **h* = ρ σ~S~/σ~F~**, efficacité **ρ²**.
 - Actions : **N = (β* − β) V~A~/V~F~**.
+- Couverture **ajustée** : V~A~ ÷ V~F~ au lieu de Q~A~ ÷ Q~F~. En pratique, on **clôture** avant de livrer.
 :::

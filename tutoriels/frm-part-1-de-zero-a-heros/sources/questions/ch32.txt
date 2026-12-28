@@ -12,3 +12,17 @@ Un modèle GARCH(1,1) a pour paramètres ω = 0,000004, α = 0,08 et β = 0,87. 
 - {{= 0.000004/0.05*100 ; 3}} % | C'est la variance : il manque la racine carrée.
 - {{= sqrt(0.000004/0.13)*100 ; 2}} % | Le dénominateur est 1 − α − β, et non 1 − β.
 - {{= sqrt(0.000004/0.95)*100 ; 2}} % | Le dénominateur est 1 − α − β, et non α + β.
+
+# V3
+Dans un modèle EWMA de paramètre λ = 0,9, quel est le poids du rendement au carré observé il y a trois jours ?
++ {{= 0.1*0.81*100 ; 2}} % | (1 − 0,9) × 0,9².
+- {{= 0.1*0.729*100 ; 2}} % | L'exposant est i − 1 = 2, et non 3.
+- {{= 81 ; 2}} % | Il manque le facteur 1 − λ.
+- {{= 10 ; 2}} % | C'est le poids du dernier rendement.
+
+# V3
+Un GARCH(1,1) a α = 0,06 et β = 0,90. En combien de jours environ un choc de variance perd-il la moitié de son effet ?
++ {{= ln(0.5)/ln(0.96) ; 0}} | ln 0,5 ÷ ln 0,96.
+- {{= ln(0.5)/ln(0.9) ; 0}} | La persistance est α + β, pas β seul.
+- {{= 1/0.04 ; 0}} | C'est la durée de vie moyenne, 1 ÷ (1 − 0,96), et non la demi-vie.
+- {{= 2 ; 0}} | Avec une persistance de 0,96, l'oubli est bien plus lent.

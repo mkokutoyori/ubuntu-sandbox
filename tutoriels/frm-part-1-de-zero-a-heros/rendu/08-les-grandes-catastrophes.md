@@ -75,23 +75,106 @@ En 1995, **Nick Leeson**, à Singapour, fait tomber la plus vieille banque d'aff
 Presque toutes ces histoires contiennent les trois mêmes ingrédients : du **levier**, de la **complaisance** devant de bons résultats, et quelqu'un qui **savait** mais n'a pas été écouté.
 :::
 
+### Trois affaires de plus
+
+- **Continental Illinois** (1984). Cette banque de Chicago avait racheté des prêts pétroliers à une petite banque de l'Oklahoma, Penn Square, sans trop regarder. Penn Square coule. Or Continental se finançait surtout auprès de grands déposants étrangers, qui n'étaient pas assurés. Ils partent en quelques jours. **Leçon** : des prêts mal vérifiés **et** des dépôts volatils.
+- **Allied Irish Banks** (2002). Dans une filiale américaine, le trader **John Rusnak** masque pendant des années des pertes de change avec de fausses options. Près de 700 millions de dollars. Le service de contrôle avait demandé les confirmations ; on lui avait répondu qu'elles n'étaient pas nécessaires. **Leçon** : une confirmation se demande **à la contrepartie**, jamais au trader.
+- **Société Générale** (2008). **Jérôme Kerviel** compense d'énormes paris réels par des opérations **fictives**. Il venait des services de contrôle, et connaissait les horaires des vérifications. Perte : 4,9 milliards d'euros. **Leçon** : surveiller les montants **bruts**, les opérations annulées, et les gens qui ne prennent jamais de vacances.
+
+### Deux calculs qui racontent tout
+
+**Le levier de LTCM.** Avec 25 dollars d'actifs pour 1 dollar de capital, de combien les actifs doivent-ils baisser pour tout effacer ? 1 ÷ 25 = **4 %**. Un mauvais mois.
+
+**La trésorerie de Metallgesellschaft.** La couverture portait sur environ 160 millions de barils. Chaque dollar de baisse du pétrole réclamait donc **160 millions de dollars**, le soir même. Dans le même temps, les contrats des clients prenaient de la valeur, sur le papier, pour les dix années suivantes. Essayez de payer un appel de marge avec du papier.
+
+### Reconnaître l'affaire en un indice
+
+L'examen ne vous donnera pas le nom. Il vous donnera ceci :
+
+| Si vous lisez… | Pensez à… |
+|----------------|-----------|
+| *stack-and-roll*, *long-term fixed-price contracts* | Metallgesellschaft |
+| *convergence trades*, *flight to quality* | LTCM |
+| *reverse repos*, *municipal treasurer* | Orange County |
+| *account 88888*, *front and back office* | Barings |
+| *VaR model changed*, *synthetic credit portfolio* | London Whale |
+| *fictitious offsetting trades* | Société Générale |
+| *wholesale funding dried up*, *depositors queued* | Northern Rock |
+| *special purpose entities*, *off-balance-sheet debt* | Enron |
+| *emissions*, *defeat device* | Volkswagen |
+
+::: warning
+Pour Metallgesellschaft, la mauvaise réponse préférée est « elle spéculait sans se couvrir ». Non : elle se couvrait. C'est la **trésorerie** qui a manqué.
+:::
+
 ### À l'examen
 
 ::: exam-question
-**Question.** Un fonds emprunte 25 fois son capital pour acheter des obligations peu liquides et vendre des obligations presque identiques, plus liquides. Lors d'une crise lointaine, tous ses paris perdent en même temps. Quelle leçon ce cas illustre-t-il le mieux ?
+**Question 1.** Un fonds emprunte 25 fois son capital pour acheter des obligations peu liquides et vendre des obligations presque identiques, plus liquides. Lors d'une crise lointaine, tous ses paris perdent en même temps. Quelle leçon ce cas illustre-t-il le mieux ?
 
-**A.** Un décalage de durée entre les dépôts et les prêts expose une banque à la hausse des taux.\
-**B.** En période de crise, les corrélations augmentent et la diversification disparaît.\
-**C.** La négociation et le contrôle des opérations doivent être confiés à des personnes différentes.\
-**D.** Un changement de modèle ne doit jamais servir à rentrer dans une limite de risque.
+**A.** La négociation et le contrôle des opérations doivent être confiés à des personnes différentes.\
+**B.** Un décalage de durée entre les dépôts et les prêts expose une banque à la hausse des taux.\
+**C.** Un changement de modèle ne doit jamais servir à rentrer dans une limite de risque.\
+**D.** En période de crise, les corrélations augmentent et la diversification disparaît.
+:::
+
+::: exam-question
+**Question 2.** Une banque finance des prêts immobiliers à vingt-cinq ans par des emprunts à trois mois sur les marchés. Ses clients remboursent bien. Quel événement la menace le plus vite ?
+
+**A.** Une hausse des défauts de ses emprunteurs.\
+**B.** L'impossibilité de renouveler ses emprunts.\
+**C.** Une baisse des taux d'intérêt à court terme.\
+**D.** Une erreur dans son modèle de valeur en risque.
+:::
+
+::: exam-question
+**Question 3.** Un contrôleur remarque qu'un trader enregistre puis annule chaque mois des centaines d'opérations avec des contreparties internes. Sa position nette est toujours proche de zéro. Quelle affaire cela rappelle-t-il ?
+
+**A.** Société Générale\
+**B.** Metallgesellschaft\
+**C.** Orange County\
+**D.** Northern Rock
+:::
+
+::: exam-question
+**Question 4.** Un fonds a un capital de 40 millions et des actifs de 800 millions. Quelle baisse de la valeur de ses actifs efface tout son capital ?
+
+**A.** 95 %\
+**B.** 40 %\
+**C.** 5 %\
+**D.** 20 %
 :::
 
 ::: exam-answer
-**Question, réponse B** *(F9)*. C'est l'histoire de LTCM : des positions jugées indépendantes ont toutes souffert de la fuite vers la sécurité.
+**Question 1, réponse D** *(F9)*. C'est l'histoire de LTCM : des positions jugées indépendantes ont toutes souffert de la fuite vers la sécurité.
 
-**A** : C'est la leçon des caisses d'épargne américaines.\
-**C** : C'est la leçon de Barings.\
-**D** : C'est la leçon de la « baleine de Londres ».
+**A** : C'est la leçon de Barings.\
+**B** : C'est la leçon des caisses d'épargne américaines.\
+**C** : C'est la leçon de la « baleine de Londres ».
+:::
+
+::: exam-answer
+**Question 2, réponse B** *(F9)*. C'est l'histoire de Northern Rock : une mort par liquidité.
+
+**A** : L'énoncé dit que les clients remboursent bien.\
+**C** : Elle réduirait au contraire le coût de ses emprunts.\
+**D** : Rien n'indique qu'elle dépende d'un tel modèle.
+:::
+
+::: exam-answer
+**Question 3, réponse A** *(F9)*. Des opérations fictives masquaient d'énormes positions réelles.
+
+**B** : Ses couvertures étaient réelles ; elles ont manqué de trésorerie.\
+**C** : Le trésorier pariait ouvertement sur les taux, avec un levier.\
+**D** : Son problème était le financement, pas la dissimulation.
+:::
+
+::: exam-answer
+**Question 4, réponse C** *(F9)*. 40 ÷ 800 : l'inverse d'un levier de 20.
+
+**A** : C'est la part des actifs financée par la dette.\
+**B** : C'est le montant du capital en millions, pas un pourcentage.\
+**D** : C'est le levier, 800 ÷ 40, et non la baisse cherchée.
 :::
 
 ::: summary
@@ -101,4 +184,5 @@ Presque toutes ces histoires contiennent les trois mêmes ingrédients : du **le
 - **London Whale** : on a changé le modèle au lieu de réduire le risque.
 - **Barings** : séparer la négociation et le contrôle.
 - Bons résultats inexpliqués : **posez des questions**.
+- **Continental Illinois** : prêts mal vérifiés, dépôts volatils. **Société Générale**, **Allied Irish** : opérations fictives et contrôles contournés.
 :::

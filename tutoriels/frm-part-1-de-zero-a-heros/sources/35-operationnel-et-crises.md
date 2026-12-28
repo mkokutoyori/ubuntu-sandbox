@@ -82,6 +82,44 @@ Si la banque choisit ses propres scénarios, ne va-t-elle pas les choisir gentil
 
 C'est bien pour cela que le superviseur fournit aussi les siens. Et c'est pour cela que le *reverse stress test* est si utile : on ne peut pas y répondre « tout va bien ».
 
+### Emprunter les catastrophes des autres
+
+Une banque voisine a perdu 8 millions dans une fraude. Elle a 10 milliards de produit brut ; Tamarin, 2. Quel montant retenir ? Pas 8 × 2/10 : les pertes grandissent avec la taille, mais **beaucoup moins vite**. Des études ont mesuré un exposant proche de 0,23 :
+
+$$ \text{perte ajustée} = \text{perte observée}\times\left(\frac{\text{produit de Tamarin}}{\text{produit de l'autre}}\right)^{0{,}23} $$
+
+Soit 8 × 0,2^0,23^ = **{{= 8*0.2**0.23 ; 2}} millions**. Une banque cinq fois plus petite peut presque perdre autant. Une fraude ne demande pas le bilan avant d'entrer.
+
+### Une année simulée à la main
+
+Voici **un** tirage de Monte-Carlo sur les dix mille :
+
+1. **Fréquence**. Loi de Poisson de moyenne 3. Nombre uniforme tiré : 0,40. Les probabilités cumulées sont de {{= poissonMass(3,0) ; 3}} pour 0 incident, {{= poissonMass(3,0)+poissonMass(3,1) ; 3}} pour 1 ou moins, {{= poissonMass(3,0)+poissonMass(3,1)+poissonMass(3,2) ; 3}} pour 2 ou moins. Donc **2 incidents** cette année-là.
+2. **Gravité**. Loi lognormale de paramètres μ = 10 et σ = 1,5. Deux nombres uniformes, 0,30 et 0,90 :
+   - e^10+1,5×(−0,524)^ = {{= exp(10+1.5*z(0.3)) ; 0}} euros ;
+   - e^10+1,5×1,282^ = {{= exp(10+1.5*z(0.9)) ; 0}} euros.
+3. **Total de l'année** : **{{= exp(10+1.5*z(0.3))+exp(10+1.5*z(0.9)) ; 0}} euros**.
+
+On recommence dix mille fois, on classe, et la dixième pire année donne le quantile à 99,9 %. Vous remarquerez que la seconde perte vaut quinze fois la première. Avec une lognormale, une seule mauvaise journée écrit le résultat de l'année.
+
+### Le stress test de Malik
+
+Solange Prévost pose la question que la VaR évite : « et si les taux montaient de deux points, comme en 1994, mais en une seule semaine ? »
+
+{{let xm = (y) => bond({face:100,coupon:0.0375,yield:y,years:10})}}
+| Effet | Calcul | Millions |
+|-------|--------|---------:|
+| baisse des obligations | prix à 5,75 % : {{= xm(0.0575) ; 2}} | {{= (xm(0.0575)-100)/100*50 ; 1}} |
+| liquidité : écart de prix élargi | 0,5 % de 50 millions | −{{= 0.25 ; 1}} |
+| appels de marge sur les autres positions | estimation des équipes | −{{= 2 ; 1}} |
+| **Total** | | **{{= (xm(0.0575)-100)/100*50-2.25 ; 1}}** |
+
+La VaR à 99 % était de 0,6 million. Le scénario en coûte plus de **quinze** fois plus. Les deux chiffres sont justes ; ils ne répondent pas à la même question. Et le second appelle une décision : réduire, se couvrir, ou prévoir les liquidités. Ne rien faire est aussi une décision, à condition de l'écrire.
+
+::: warning
+Un bon scénario est **cohérent**. Si les taux montent de deux points, que font les actions, le crédit, les dépôts ? Bouger une seule variable et laisser les autres immobiles donne un chiffre précis, pour un monde qui n'existe pas.
+:::
+
 ### À l'examen
 
 {{drill:ch35}}
@@ -92,4 +130,5 @@ C'est bien pour cela que le superviseur fournit aussi les siens. Et c'est pour c
 - Indicateur de base : **15 %** du produit brut moyen, années négatives exclues.
 - **RCSA**, **KRI**, assurance.
 - *Stress test* : historique, hypothétique, **inversé**. Il complète la VaR, il ne la remplace pas.
+- Perte externe : × (rapport des tailles)^0,23^. Un scénario doit être **cohérent**, et mener à une décision.
 :::

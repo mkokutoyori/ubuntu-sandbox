@@ -57,23 +57,112 @@ Voilà l'usage le plus concret. Malik détient un portefeuille de 10 millions, d
 La couverture est parfaite sur le papier. Dans la vie, les bêtas **bougent**, les couvertures coûtent, et il reste toujours le risque spécifique. Le programme insiste sur ce mot : *model risk*. On se croit couvert contre un facteur, et c'est le modèle qui était faux.
 :::
 
+### Attraper un arbitrage
+
+Trois portefeuilles bien diversifiés, un seul facteur :
+
+| Portefeuille | Bêta | Rendement attendu |
+|:------------:|:----:|:-----------------:|
+| A | 0,5 | 6 % |
+| B | 1,0 | 8 % |
+| C | 1,5 | 12 % |
+
+A et C donnent la règle du jeu. Moitié A, moitié C : un bêta de (0,5 + 1,5) ÷ 2 = **1**, et un rendement de (6 + 12) ÷ 2 = **9 %**. Le même risque que B, et un point de mieux. On achète le mélange, on vend B :
+
+- sensibilité au facteur : 1 − 1 = **0** ;
+- mise de départ : **0** ;
+- gain attendu : 9 − 8 = **1 %**.
+
+En vendant B, tout le monde fait baisser son prix, donc **monter** son rendement, jusqu'à 9 %. L'arbitrage s'autodétruit. C'est toute la démonstration de l'APT, et elle tenait dans un tableau de trois lignes.
+
+### Moins de chiffres à estimer
+
+Voici un bienfait des facteurs que l'on oublie. Pour calculer le risque d'un portefeuille de 100 actions avec la formule de Markowitz, il faut 100 variances et **4 950 covariances**. Bon courage.
+
+Avec un seul facteur, il suffit, pour chaque action, d'un bêta et d'un risque propre, plus la variance du facteur : **201 nombres**. La covariance entre deux actions se déduit :
+
+$$ \text{Cov}(R_i,R_j) = \beta_i\,\beta_j\,\sigma_F^2 $$
+
+Deux actions de bêtas 1,2 et 0,8, et un facteur de volatilité 20 % : leur covariance vaut 1,2 × 0,8 × 0,04 = **0,0384**. Le modèle suppose qu'elles n'ont **rien d'autre** en commun que le facteur. Deux banques de la même rue pourraient ne pas être d'accord.
+
+### D'où vient le risque d'un fonds ?
+
+Un fonds a un bêta de 1,1, un risque spécifique de 9 %, et le marché une volatilité de 18 %. Les **variances** s'ajoutent :
+
+- part systématique : 1,1² × 0,18² = 0,0392 ;
+- part spécifique : 0,09² = 0,0081 ;
+- total : 0,0473, soit une volatilité de **21,7 %**.
+
+Le marché explique **83 %** de la variance. Ce pourcentage porte un nom que nous croiserons au chapitre 15 : le R².
+
 ### À l'examen
 
 ::: exam-question
-**Question.** Une action a un rendement attendu de 7 %. Ses sensibilités sont de 0,9 à la croissance et de −1,5 à l'inflation. La croissance est de 3 % alors que 2 % étaient attendus. L'inflation est de 4 %, comme prévu. L'effet propre à l'entreprise est nul. Quel est le rendement réalisé selon le modèle ?
+**Question 1.** Une action a un rendement attendu de 7 %. Ses sensibilités sont de 0,9 à la croissance et de −1,5 à l'inflation. La croissance est de 3 % alors que 2 % étaient attendus. L'inflation est de 4 %, comme prévu. L'effet propre à l'entreprise est nul. Quel est le rendement réalisé selon le modèle ?
 
-**A.** 1,9 %\
-**B.** 7,9 %\
-**C.** 9,7 %\
+**A.** 9,7 %\
+**B.** 1,9 %\
+**C.** 7,9 %\
 **D.** 3,7 %
 :::
 
-::: exam-answer
-**Question, réponse B** *(F6)*. Seules les surprises comptent : +1 point sur la croissance, 0 sur l'inflation.
+::: exam-question
+**Question 2.** Deux portefeuilles bien diversifiés ont le même bêta de 0,8 sur l'unique facteur. L'un a un rendement attendu de 7 %, l'autre de 8,5 %. Que prévoit l'APT ?
 
-**A** : L'inflation était attendue : sa surprise est nulle.\
-**C** : La surprise sur la croissance est de 1 point, pas de 3.\
+**A.** L'écart subsiste, car il paie le risque spécifique du second.\
+**B.** On achète le second, on vend le premier, et l'écart se referme.\
+**C.** On achète le premier, puisque son rendement va monter.\
+**D.** L'APT ne dit rien tant que le facteur n'est pas nommé.
+:::
+
+::: exam-question
+**Question 3.** Un fonds a un bêta de 0,9 sur le marché, dont la volatilité est de 20 %, et un risque spécifique de 12 %. Quelle est sa volatilité totale ?
+
+**A.** 30,0 %\
+**B.** 23,3 %\
+**C.** 18,0 %\
+**D.** 21,6 %
+:::
+
+::: exam-question
+**Question 4.** Un modèle prévoit pour un fonds : bêta de marché 1,0, bêta SMB 0,7, bêta HML −0,4. Quel portrait est le plus fidèle ?
+
+**A.** Des petites valeurs de croissance.\
+**B.** Des grandes valeurs de croissance.\
+**C.** Des grandes valeurs décotées.\
+**D.** Des petites valeurs décotées.
+:::
+
+::: exam-answer
+**Question 1, réponse C** *(F6)*. Seules les surprises comptent : +1 point sur la croissance, 0 sur l'inflation.
+
+**A** : La surprise sur la croissance est de 1 point, pas de 3.\
+**B** : L'inflation était attendue : sa surprise est nulle.\
 **D** : Ce calcul utilise les niveaux des facteurs au lieu des surprises.
+:::
+
+::: exam-answer
+**Question 2, réponse B** *(F6)*. Même sensibilité, rendements différents : le gain est sans risque et sans mise.
+
+**A** : Un portefeuille bien diversifié n'a presque plus de risque spécifique.\
+**C** : C'est le second qui est trop bon marché ; on vend le premier.\
+**D** : L'absence d'arbitrage s'applique quel que soit le nom du facteur.
+:::
+
+::: exam-answer
+**Question 3, réponse D** *(F6)*. √(0,18² + 0,12²) : les variances s'ajoutent.
+
+**A** : On ajoute les variances, pas les écarts types.\
+**B** : Ce calcul oublie le bêta.\
+**C** : C'est la seule part systématique.
+:::
+
+::: exam-answer
+**Question 4, réponse A** *(F6)*. SMB positif : petites ; HML négatif : croissance.
+
+**B** : Il faudrait un bêta SMB négatif.\
+**C** : Les deux signes seraient inversés.\
+**D** : Il faudrait un bêta HML positif.
 :::
 
 ::: summary
@@ -82,4 +171,5 @@ La couverture est parfaite sur le papier. Dans la vie, les bêtas **bougent**, l
 - **Fama-French** : marché, **SMB** (taille), **HML** (valeur) ; puis momentum, rentabilité, investissement.
 - Couvrir un facteur : vendre bêta × montant du portefeuille qui le réplique.
 - Le risque de modèle demeure.
+- Risque total² = **β²σ²~facteur~ + σ²~spécifique~**. Covariance de deux actions : β~i~β~j~σ²~facteur~.
 :::

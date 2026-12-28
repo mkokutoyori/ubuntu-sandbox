@@ -94,6 +94,46 @@ Pour les **américaines**, on n'a qu'un encadrement : S − K ≤ C − P ≤ S 
 
 Une option sur action porte en général sur **100** actions. Lors d'une division d'actions de *n* pour 1 (*stock split*), le prix d'exercice est divisé par *n*, et le nombre d'actions multiplié par *n*. En revanche, un dividende ordinaire en espèces ne change **rien** au contrat. Les options sur indice se règlent en espèces. Les **warrants** et les **options des salariés** sont émis par l'entreprise elle-même : leur exercice crée de **nouvelles** actions, et dilue les anciennes.
 
+### Exploiter une parité cassée
+
+{{let xt = 95*exp(-0.02)}}
+{{let xsyn = 6.2+xt-98}}
+Même exemple : S = 98, K = 95, 4 %, six mois, *call* à 6,20. Le *put* devrait valoir {{= xsyn ; 2}}. Il cote **2,00**. Trop cher. Comparons les deux paniers :
+
+- *call* + espèces : 6,20 + {{= xt ; 2}} = {{= 6.2+xt ; 2}} ;
+- *put* + action : 2,00 + 98 = {{= 100 ; 2}}.
+
+Le second panier est trop cher : on le **vend**, et l'on achète le premier.
+
+| | Aujourd'hui | Si S~T~ > 95 | Si S~T~ < 95 |
+|---|---:|:---:|:---:|
+| vendre le *put* | +2,00 | 0 | −(95 − S~T~) |
+| vendre l'action | +98,00 | −S~T~ | −S~T~ |
+| acheter le *call* | −6,20 | S~T~ − 95 | 0 |
+| placer | −{{= xt ; 2}} | +95 | +95 |
+| **Total** | **+{{= 100-6.2-xt ; 2}}** | **0** | **0** |
+
+De l'argent aujourd'hui, et rien à payer demain, quoi qu'il arrive. Le tableau est long, mais la question ne demande en général que la première colonne.
+
+### Ce que doit déposer un vendeur
+
+L'acheteur paie sa prime et dort. Le vendeur, lui, dépose une marge. Pour une option sur action vendue **à nu** (*naked*), la règle classique retient le plus **grand** de deux montants :
+
+1. la prime + 20 % du cours de l'action − ce qui manque à l'option pour être à la monnaie ;
+2. la prime + 10 % du cours (pour un *put*, 10 % du prix d'exercice).
+
+{{let xm1 = 2.5+0.2*57-3}}
+{{let xm2 = 2.5+0.1*57}}
+*Call* vendu à 2,50, action à 57, prix d'exercice de 60. Premier calcul : 2,50 + 11,40 − 3 = {{= xm1 ; 2}}. Second : 2,50 + 5,70 = {{= xm2 ; 2}}. Marge pour un contrat de 100 : **{{= xm1*100 ; 0}} dollars**, dont 250 viennent de la prime encaissée.
+
+Et si le vendeur **possède** l'action ? Le *call* est **couvert** (*covered*) : il a déjà de quoi livrer, et on ne lui demande presque rien.
+
+### Exercer un *put* : la preuve par l'absurde
+
+L'action d'une entreprise en faillite vaut 0,50. Vous avez un *put* américain, K = 40, un an, taux de 5 %. En l'exerçant, vous encaissez **39,50** tout de suite, et {{= 39.5*exp(0.05) ; 2}} dans un an avec les intérêts. En attendant, vous aurez au mieux… **40**. Exercez, et allez dîner.
+
+Un *call* n'offre jamais ce plaisir : une action n'a pas de plafond, il reste toujours quelque chose à espérer.
+
 ### À l'examen
 
 {{drill:ch25}}

@@ -58,6 +58,46 @@ Voilà l'usage le plus concret. Malik détient un portefeuille de 10 millions, d
 La couverture est parfaite sur le papier. Dans la vie, les bêtas **bougent**, les couvertures coûtent, et il reste toujours le risque spécifique. Le programme insiste sur ce mot : *model risk*. On se croit couvert contre un facteur, et c'est le modèle qui était faux.
 :::
 
+### Attraper un arbitrage
+
+Trois portefeuilles bien diversifiés, un seul facteur :
+
+| Portefeuille | Bêta | Rendement attendu |
+|:------------:|:----:|:-----------------:|
+| A | 0,5 | 6 % |
+| B | 1,0 | 8 % |
+| C | 1,5 | 12 % |
+
+A et C donnent la règle du jeu. Moitié A, moitié C : un bêta de (0,5 + 1,5) ÷ 2 = **1**, et un rendement de (6 + 12) ÷ 2 = **{{= 9 ; 0}} %**. Le même risque que B, et un point de mieux. On achète le mélange, on vend B :
+
+- sensibilité au facteur : 1 − 1 = **0** ;
+- mise de départ : **0** ;
+- gain attendu : 9 − 8 = **1 %**.
+
+En vendant B, tout le monde fait baisser son prix, donc **monter** son rendement, jusqu'à 9 %. L'arbitrage s'autodétruit. C'est toute la démonstration de l'APT, et elle tenait dans un tableau de trois lignes.
+
+### Moins de chiffres à estimer
+
+Voici un bienfait des facteurs que l'on oublie. Pour calculer le risque d'un portefeuille de 100 actions avec la formule de Markowitz, il faut 100 variances et **{{= 100*99/2 ; 0}} covariances**. Bon courage.
+
+Avec un seul facteur, il suffit, pour chaque action, d'un bêta et d'un risque propre, plus la variance du facteur : **{{= 201 ; 0}} nombres**. La covariance entre deux actions se déduit :
+
+$$ \text{Cov}(R_i,R_j) = \beta_i\,\beta_j\,\sigma_F^2 $$
+
+Deux actions de bêtas 1,2 et 0,8, et un facteur de volatilité 20 % : leur covariance vaut 1,2 × 0,8 × 0,04 = **{{= 1.2*0.8*0.04 ; 4}}**. Le modèle suppose qu'elles n'ont **rien d'autre** en commun que le facteur. Deux banques de la même rue pourraient ne pas être d'accord.
+
+### D'où vient le risque d'un fonds ?
+
+{{let xsys = 1.1**2*0.18**2}}
+{{let xspe = 0.09**2}}
+Un fonds a un bêta de 1,1, un risque spécifique de 9 %, et le marché une volatilité de 18 %. Les **variances** s'ajoutent :
+
+- part systématique : 1,1² × 0,18² = {{= xsys ; 4}} ;
+- part spécifique : 0,09² = {{= xspe ; 4}} ;
+- total : {{= xsys+xspe ; 4}}, soit une volatilité de **{{= sqrt(xsys+xspe)*100 ; 1}} %**.
+
+Le marché explique **{{= xsys/(xsys+xspe)*100 ; 0}} %** de la variance. Ce pourcentage porte un nom que nous croiserons au chapitre 15 : le R².
+
 ### À l'examen
 
 {{drill:ch07}}
@@ -68,4 +108,5 @@ La couverture est parfaite sur le papier. Dans la vie, les bêtas **bougent**, l
 - **Fama-French** : marché, **SMB** (taille), **HML** (valeur) ; puis momentum, rentabilité, investissement.
 - Couvrir un facteur : vendre bêta × montant du portefeuille qui le réplique.
 - Le risque de modèle demeure.
+- Risque total² = **β²σ²~facteur~ + σ²~spécifique~**. Covariance de deux actions : β~i~β~j~σ²~facteur~.
 :::

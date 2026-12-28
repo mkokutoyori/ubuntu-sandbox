@@ -66,6 +66,43 @@ La parité **non couverte** (*uncovered*) va plus loin : elle suppose que le com
 - **De conversion** (*translation*) : la filiale américaine, exprimée en euros dans les comptes.
 - **Économique** (*economic*) : un concurrent japonais devient moins cher parce que le yen a baissé. Le plus difficile à voir, et à couvrir.
 
+### L'arbitrage, geste par geste
+
+Notre action vaut 100, le taux est de 5 %, le prix à terme devrait être {{= 100*exp(0.05) ; 2}}. Le marché affiche **107**. Trop cher : on vend ce qui est cher.
+
+| | Aujourd'hui | Dans un an |
+|---|---:|---:|
+| emprunter 100 | +100 | −{{= 100*exp(0.05) ; 2}} |
+| acheter l'action | −100 | la livrer |
+| vendre à terme à 107 | 0 | +107 |
+| **Total** | **0** | **+{{= 107-100*exp(0.05) ; 2}}** |
+
+Pas un euro sorti de la poche, aucun risque, et {{= 107-100*exp(0.05) ; 2}} gagnés, que l'action ait doublé ou disparu. Si le marché affichait **103**, on retournerait le tableau : vendre l'action à découvert, placer 100, acheter à terme.
+
+::: remember
+Une question d'arbitrage se résout toujours avec ce tableau. **Vendez le cher, achetez le bon marché**, et vérifiez que la colonne d'aujourd'hui fait zéro.
+:::
+
+### Se couvrir sans contrat à terme
+
+Une entreprise française devra payer 1 million de dollars dans un an. EURUSD à 1,10, dollar à 5 %, euro à 3 %. On peut fabriquer soi-même le *forward*, avec deux banques :
+
+{{let xusd = 1e6/1.05}}
+{{let xeur = xusd/1.1}}
+1. placer assez de dollars pour en avoir 1 million dans un an : 1 000 000 ÷ 1,05 = {{= xusd ; 0}} dollars ;
+2. les acheter aujourd'hui : {{= xusd ; 0}} ÷ 1,10 = {{= xeur ; 0}} euros ;
+3. emprunter ces euros à 3 %, et rembourser {{= xeur*1.03 ; 0}} euros dans un an.
+
+Le cours obtenu est de 1 000 000 ÷ {{= xeur*1.03 ; 0}} = **{{= 1e6/(xeur*1.03) ; 4}}**. Exactement le prix à terme calculé plus haut. C'est la **couverture par le marché monétaire** (*money market hedge*), et la preuve par l'exemple de la parité couverte.
+
+### Quand l'inflation s'en mêle
+
+La relation de **Fisher** relie les taux et l'inflation :
+
+$$ 1 + r_{\text{nominal}} = (1 + r_{\text{réel}})(1 + \pi) $$
+
+Un placement à 7 % avec 4 % d'inflation rapporte en réalité 1,07 ÷ 1,04 − 1 = **{{= (1.07/1.04-1)*100 ; 2}} %**, un peu moins que les 3 % de la soustraction. Un pays à forte inflation a donc des taux élevés, une monnaie qui baisse, et un prix à terme qui l'annonce. Les trois phrases disent la même chose.
+
 ### À l'examen
 
 {{drill:ch23}}

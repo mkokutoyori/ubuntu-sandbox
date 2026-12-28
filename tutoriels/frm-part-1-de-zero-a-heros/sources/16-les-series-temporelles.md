@@ -76,6 +76,48 @@ Pour détecter une racine unitaire, on utilise le test **ADF** (*augmented Dicke
 Régresser le cours d'une action sur le nombre de naissances de cigognes : R² de 0,9 ! Deux marches aléatoires sans aucun rapport semblent souvent liées. C'est la **régression fallacieuse** (*spurious regression*). On travaille donc sur les différences.
 :::
 
+### AIC contre BIC : le match
+
+Les deux critères partent de la variance des résidus, et ajoutent une amende par coefficient :
+
+$$ AIC = T\,\ln(\hat{\sigma}^2) + 2k \qquad BIC = T\,\ln(\hat{\sigma}^2) + k\,\ln(T) $$
+
+{{let xic = [[1,1.10],[2,1.06],[4,1.02]]}}
+{{let xA = (i) => 100*ln(xic[i][1])+2*xic[i][0]}}
+{{let xB = (i) => 100*ln(xic[i][1])+xic[i][0]*ln(100)}}
+Avec 100 observations :
+
+| Coefficients | Variance des résidus | AIC | BIC |
+|:------------:|:--------------------:|:---:|:---:|
+| 1 | 1,10 | {{= xA(0) ; 2}} | **{{= xB(0) ; 2}}** |
+| 2 | 1,06 | **{{= xA(1) ; 2}}** | {{= xB(1) ; 2}} |
+| 4 | 1,02 | {{= xA(2) ; 2}} | {{= xB(2) ; 2}} |
+
+L'AIC choisit deux coefficients, le BIC un seul. L'amende du BIC est de ln(100) = {{= ln(100) ; 1}} par coefficient, au lieu de 2. Dès que l'on a plus de 7 observations, le BIC est le plus sévère. Il est aussi le seul des deux à retrouver le vrai modèle quand les données deviennent innombrables.
+
+### Prévoir, et dire de combien on se trompe
+
+Une prévision sans marge d'erreur est une opinion. Pour un AR(1), l'incertitude grandit avec l'horizon, puis se stabilise :
+
+$$ \text{Var}_h = \sigma_\varepsilon^2\,\left(1 + \phi^2 + \phi^4 + \dots + \phi^{2(h-1)}\right) $$
+
+{{let xs1 = 0.5}}
+{{let xs2 = 0.5*sqrt(1+0.49)}}
+Notre série (δ = 0,6, φ = 0,7) avec un choc d'écart type 0,5. Si Y vaut 5 aujourd'hui :
+
+- demain : {{= 4.1 ; 1}} ± 1,96 × {{= xs1 ; 2}}, soit de {{= 4.1-1.96*xs1 ; 2}} à {{= 4.1+1.96*xs1 ; 2}} ;
+- après-demain : {{= 3.47 ; 2}} ± 1,96 × {{= xs2 ; 2}}, soit de {{= 3.47-1.96*xs2 ; 2}} à {{= 3.47+1.96*xs2 ; 2}} ;
+- très loin : 2 ± 1,96 × {{= 0.5/sqrt(0.51) ; 2}}. On ne sait plus rien, sauf la moyenne.
+
+Pour une **marche aléatoire**, φ = 1 : la somme ne s'arrête jamais, et la variance vaut h × σ². L'intervalle s'ouvre comme un entonnoir, pour toujours.
+
+### Reconnaître un modèle à ses autocorrélations
+
+- **AR(1)** : l'autocorrélation d'ordre *h* vaut φ^h^. Avec 0,7 : 0,70, 0,49, 0,34… Avec φ **négatif**, elle change de signe à chaque pas.
+- **MA(1)** : l'autocorrélation d'ordre 1 vaut θ ÷ (1 + θ²), et toutes les autres **zéro**. Avec θ = 0,5 : {{= 0.5/1.25 ; 2}}, puis plus rien.
+
+Une conséquence jolie : une MA(1) ne peut jamais avoir une première autocorrélation supérieure à 0,5. Si l'énoncé vous en donne 0,8, ce n'en est pas une.
+
 ### À l'examen
 
 {{drill:ch16}}
@@ -86,4 +128,5 @@ Régresser le cours d'une action sur le nombre de naissances de cigognes : R² d
 - La **PACF** coupe pour un AR, l'**ACF** coupe pour un MA. AIC et BIC : le plus petit gagne.
 - *k* saisons : **k − 1** variables muettes avec une constante.
 - Racine unitaire : **différencier**. Test **ADF** : H~0~ = racine unitaire.
+- AR(1) : autocorrélation **φ^h^**. MA(1) : **θ ÷ (1 + θ²)**, puis zéro. Le BIC punit de ln(T) par coefficient, l'AIC de 2.
 :::

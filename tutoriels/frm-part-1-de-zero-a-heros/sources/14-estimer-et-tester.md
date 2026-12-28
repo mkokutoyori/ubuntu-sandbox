@@ -84,6 +84,41 @@ Baisser α sans rien changer d'autre **augmente** β. Le seul moyen d'améliorer
 
 Malik teste vingt algorithmes au seuil de 5 %. Aucun ne vaut quoi que ce soit. Probabilité qu'au moins un paraisse génial ? 1 − 0,95²⁰ = **{{= (1-0.95**20)*100 ; 0}} %** ! C'est la pêche aux données (*data mining*, *p-hacking*). Avant d'admirer un résultat, demandez toujours **combien** d'essais il a fallu.
 
+### Combien de jours faut-il à Malik ?
+
+Son algorithme rapporte peut-être vraiment 0,08 % par jour. Cent jours n'ont pas suffi à le montrer. Combien en faudrait-il ? On veut t = 1,96 :
+
+$$ n = \left(\frac{1{,}96\times s}{\bar{x}}\right)^2 $$
+
+soit (1,96 × 0,5 ÷ 0,08)² = **{{= (1.96*0.5/0.08)**2 ; 0}} jours** environ, si la moyenne et l'écart type restent les mêmes. Un signal faible dans beaucoup de bruit réclame beaucoup de patience. Malik en manque.
+
+### Deux gérants, un seul meilleur ?
+
+{{let xse = sqrt(3**2/100+4**2/100)}}
+Sur 100 mois, le fonds Aurore rapporte 0,9 % par mois en moyenne (écart type 3 %), le fonds Brume 0,4 % (écart type 4 %). Aurore est-il meilleur ? Pour deux échantillons indépendants :
+
+- écart observé : 0,9 − 0,4 = 0,5 ;
+- erreur type de l'écart : √(3²/100 + 4²/100) = **{{= xse ; 2}}** ;
+- t = 0,5 ÷ {{= xse ; 2}} = **{{= 0.5/xse ; 1}}**.
+
+On ne peut rien conclure. Plus du double de rendement, huit ans de données, et c'est encore compatible avec le hasard. La prochaine fois que vous verrez un classement de fonds, vous sourirez.
+
+### Tester une variance
+
+Malik a promis une volatilité de 1 % par jour. Sur 61 jours, on mesure 1,3 %. A-t-il tenu parole ? On teste H~0~ : σ² = 1² contre H~1~ : σ² > 1².
+
+$$ \chi^2 = \frac{(n-1)\,s^2}{\sigma_0^2} = \frac{60\times 1{,}69}{1} $$
+
+Résultat : **{{= 60*1.69 ; 1}}**. Le seuil d'un khi-deux à 60 degrés de liberté est de 79,1 pour 5 % à droite. On est bien au-delà : on rejette. Promesse non tenue.
+
+::: info
+À l'examen, les seuils du khi-deux et du F vous sont **donnés**. Ceux de la loi normale, non.
+:::
+
+### Quand la moyenne n'est pas le bon outil
+
+Une valeur aberrante suffit à déplacer une moyenne. La **médiane** (*median*), elle, ne bronche pas : c'est la valeur du milieu. L'**écart interquartile** (*interquartile range*), entre le premier et le troisième quart, joue le même rôle pour la dispersion. Avec 2, 3, 4, 5 et 96, la moyenne est de {{= 22 ; 0}}, la médiane de 4. Laquelle décrit le mieux ces cinq nombres ?
+
 ### À l'examen
 
 {{drill:ch14}}

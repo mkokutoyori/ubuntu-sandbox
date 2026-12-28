@@ -108,23 +108,102 @@ Trois autres mesures complètent la panoplie :
 
 Un gérant bat son indice de 1,5 % par an, avec une erreur de suivi de 3 % : son ratio d'information vaut 0,5.
 
+### Le mélange le moins risqué
+
+Il existe toujours un dosage qui rend le risque **minimal**. Pour deux actifs, la formule tient sur une ligne :
+
+$$ w_A = \frac{\sigma_B^2 - \rho\,\sigma_A\sigma_B}{\sigma_A^2 + \sigma_B^2 - 2\rho\,\sigma_A\sigma_B} $$
+
+Nos actifs A (20 %) et B (10 %), avec une corrélation de 0,3 : w~A~ = (0,01 − 0,006) ÷ (0,04 + 0,01 − 0,012) = **10,5 %**. Le risque du mélange est de **9,79 %**.
+
+Relisez ce nombre. Nous avons ajouté un actif **deux fois plus risqué** à B, et le total est devenu **moins** risqué que B seul. C'est peut-être le résultat le plus contre-intuitif de ce livre, et il n'y a aucune astuce.
+
+### Deux décisions, et pas une de plus
+
+La théorie en tire une conclusion étonnante. Si tout le monde partage les mêmes prévisions, tout le monde doit détenir le **même** portefeuille risqué : celui qui touche la droite. Le prudent et le casse-cou ne diffèrent que par la **dose**. C'est le théorème de **séparation** (*separation theorem*).
+
+Taux sans risque de 3 %, portefeuille de marché à 9 % avec un risque de 15 % :
+
+| Investisseur | Part du marché | Rendement attendu | Risque |
+|--------------|:--------------:|:-----------------:|:------:|
+| Bastien, prudent | 40 % | 5,4 % | 6,0 % |
+| Inès, au milieu | 100 % | 9,0 % | 15,0 % |
+| Malik, emprunte 50 | 150 % | 12,0 % | 22,5 % |
+
+Tous trois ont exactement le même ratio de Sharpe, 0,4. Malik n'est pas plus malin : il est plus endetté.
+
+### Le bêta d'un portefeuille
+
+Contrairement au risque total, le bêta se moyenne tout simplement : la moitié de la somme dans une action de bêta 1,4, l'autre dans une action de bêta 0,6, et le portefeuille a un bêta de **1**. C'est ce qui le rend si pratique, et c'est pourquoi la formule de couverture du chapitre 22 sera si courte.
+
 ### À l'examen
 
 ::: exam-question
-**Question.** La covariance entre les rendements d'une action et ceux du marché est de 0,0216. La volatilité du marché est de 18 %. Le taux sans risque est de 2,5 % et le rendement attendu du marché de 8,5 %. Quel rendement le MEDAF exige-t-il de cette action ?
+**Question 1.** La covariance entre les rendements d'une action et ceux du marché est de 0,0216. La volatilité du marché est de 18 %. Le taux sans risque est de 2,5 % et le rendement attendu du marché de 8,5 %. Quel rendement le MEDAF exige-t-il de cette action ?
 
-**A.** 3,2 %\
-**B.** 6,5 %\
-**C.** 8,5 %\
-**D.** 8,2 %
+**A.** 8,2 %\
+**B.** 8,5 %\
+**C.** 3,2 %\
+**D.** 6,5 %
+:::
+
+::: exam-question
+**Question 2.** Un portefeuille contient 30 % d'une action de bêta 1,6, 50 % d'une action de bêta 0,9 et 20 % de liquidités. Quel est son bêta ?
+
+**A.** 0,93\
+**B.** 1,13\
+**C.** 1,25\
+**D.** 1,16
+:::
+
+::: exam-question
+**Question 3.** Le taux sans risque est de 2 %, le portefeuille de marché rapporte 8 % en moyenne, avec un risque de 16 %. Un investisseur accepte un risque de 12 %. Quel rendement attendre d'un portefeuille efficient ?
+
+**A.** 8,0 %\
+**B.** 10,0 %\
+**C.** 6,5 %\
+**D.** 6,0 %
+:::
+
+::: exam-question
+**Question 4.** Deux actifs ont des risques de 10 % et 30 %, et une corrélation de 0,2. Que se passe-t-il si l'on ajoute un peu du second à un portefeuille investi dans le premier ?
+
+**A.** Le risque baisse sans cesse jusqu'à 100 % du second.\
+**B.** Le risque baisse d'abord, puis il augmente.\
+**C.** Le risque augmente dès le premier euro investi.\
+**D.** Le risque ne change pas tant que la dose est faible.
 :::
 
 ::: exam-answer
-**Question, réponse B** *(F5)*. Le bêta vaut 0,0216 ÷ 0,18² = 0,667, puis 2,5 % + 0,667 × 6 %.
+**Question 1, réponse D** *(F5)*. Le bêta vaut 0,0216 ÷ 0,18² = 0,667, puis 2,5 % + 0,667 × 6 %.
 
-**A** : Ce calcul divise la covariance par la volatilité, et non par la variance du marché.\
-**C** : C'est le rendement du marché, exigé pour un bêta de 1.\
-**D** : Ce calcul multiplie le bêta par le rendement du marché au lieu de la prime de risque.
+**A** : Ce calcul multiplie le bêta par le rendement du marché au lieu de la prime de risque.\
+**B** : C'est le rendement du marché, exigé pour un bêta de 1.\
+**C** : Ce calcul divise la covariance par la volatilité, et non par la variance du marché.
+:::
+
+::: exam-answer
+**Question 2, réponse A** *(F5)*. 0,3 × 1,6 + 0,5 × 0,9 + 0,2 × 0.
+
+**B** : Des liquidités n'ont pas un bêta de 1.\
+**C** : Il faut pondérer par les montants.\
+**D** : Les liquidités comptent dans le total, avec un bêta de zéro.
+:::
+
+::: exam-answer
+**Question 3, réponse C** *(F5)*. Il place 12 ÷ 16 = 75 % dans le marché, et le reste sans risque.
+
+**A** : C'est le rendement du marché, au risque de 16 %.\
+**B** : Le rapport des deux risques est inversé.\
+**D** : Ce calcul oublie ce que rapporte la partie sans risque.
+:::
+
+::: exam-answer
+**Question 4, réponse B** *(F5)*. La corrélation est inférieure à 10 ÷ 30 : une petite dose diversifie.
+
+**A** : Le second seul est trois fois plus risqué que le premier.\
+**C** : Ce serait vrai avec une corrélation supérieure à 1/3.\
+**D** : La formule du risque dépend de chaque poids, même petit.
 :::
 
 ::: summary
@@ -133,4 +212,5 @@ Un gérant bat son indice de 1,5 % par an, avec une erreur de suivi de 3 % : son
 - **MEDAF** : R~f~ + β(R~M~ − R~f~). **SML** en bêta, **CML** en σ. Au-dessus de la SML : sous-évalué.
 - **Sharpe** (risque total), **Treynor** (bêta), **Jensen** (surplus par rapport au MEDAF).
 - **Information** : surplus par rapport à un indice ÷ erreur de suivi. **Sortino** : seulement les baisses.
+- Le bêta d'un portefeuille est la **moyenne pondérée** des bêtas. Sur la CML, seule la **dose** de marché change, pas le Sharpe.
 :::

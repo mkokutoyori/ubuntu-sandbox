@@ -11,3 +11,17 @@ L'autocorrélation d'une série décroît lentement, et son autocorrélation par
 - Un MA(2). | C'est l'autocorrélation simple qui s'arrêterait après deux retards.
 - Un ARMA(2, 2). | Les deux fonctions décroîtraient peu à peu.
 - Un bruit blanc. | Aucune autocorrélation ne serait significative.
+
+# Q10
+Un processus MA(1) a un coefficient θ de 0,4. Que valent ses deux premières autocorrélations ?
++ {{= 0.4/1.16 ; 3}} puis 0 | θ ÷ (1 + θ²), puis plus rien.
+- {{= 0.4 ; 3}} puis {{= 0.16 ; 3}} | Ce sont celles d'un AR(1) de coefficient 0,4.
+- {{= 0.4 ; 3}} puis 0 | Il faut diviser θ par 1 + θ².
+- {{= 0.4/1.16 ; 3}} puis {{= (0.4/1.16)**2 ; 3}} | Une MA(1) oublie tout après une période.
+
+# Q11
+Une marche aléatoire sans dérive a des chocs quotidiens d'écart type 2. Elle vaut 100 aujourd'hui. Quelles sont la prévision à 9 jours et son écart type ?
++ 100 et {{= 6 ; 0}} | La meilleure prévision est la valeur du jour ; 2 × √9.
+- 100 et {{= 18 ; 0}} | Les variances s'ajoutent, pas les écarts types.
+- 100 et {{= 2 ; 0}} | L'incertitude d'une marche aléatoire grandit avec l'horizon.
+- 0 et {{= 6 ; 0}} | Une marche aléatoire ne revient pas vers zéro.

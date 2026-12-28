@@ -51,6 +51,37 @@ Si l'actif a un risque systématique positif, alors *k* > *r*, et le futures est
 *Backwardation* a donc deux sens : une **courbe** qui descend (prix à terme contre comptant), et la **normal backwardation** (prix à terme contre comptant **attendu**). Regardez à quoi l'énoncé compare.
 :::
 
+### L'arbitrage passe par le hangar
+
+{{let xF = (2000+30*exp(-0.05))*exp(0.05)}}
+L'or vaut 2 000, son stockage coûte 30 par an et par once, payés à la fin, le taux est de 5 %. Prix à terme juste : on traite le stockage comme un revenu **négatif**. Sa valeur présente U s'ajoute au comptant :
+
+$$ F = (S+U)\,e^{rT} $$
+
+U = 30 e^−0,05^, donc F = 2 000 e^0,05^ + 30 = **{{= xF ; 2}}**.
+
+- Le marché cote **2 170** ? On emprunte, on achète l'or, on le stocke, on vend à terme : {{= 2170-xF ; 2}} de gain par once.
+- Il cote **2 090** ? Il faudrait vendre l'or aujourd'hui et le racheter à terme. Celui qui en **possède** le fera volontiers. Mais pour le blé ou le pétrole, celui qui en possède en a **besoin** : il ne le vendra pas. L'arbitrage ne marche que dans un sens.
+
+Voilà la vraie raison d'être du *convenience yield*. Pour une marchandise que l'on consomme, on a seulement F ≤ (S + U)e^rT^. Et *y* n'est que le nom que l'on donne à l'écart.
+
+### Ce que coûte un renouvellement
+
+{{let xroll = (82.4/81-1)*100}}
+Un fonds « investi dans le pétrole » ne possède pas un seul baril. Il détient le futures du mois, et le remplace chaque mois par le suivant. Si le premier vaut 81 et le suivant 82,40, chaque passage coûte 82,40 ÷ 81 − 1 = **{{= xroll ; 2}} %**. Sur un an de contango régulier, plus de {{= 18 ; 0}} % s'évaporent, même si le pétrole n'a pas bougé. En déport, c'est l'inverse : le renouvellement **rapporte**. C'est le **rendement de renouvellement** (*roll yield*).
+
+### La marge du raffineur
+
+Une raffinerie achète du pétrole et vend de l'essence et du gazole. Son vrai risque n'est pas le prix du baril : c'est l'**écart** entre les deux, le ***crack spread***. L'usage courant est 3-2-1 : trois barils de pétrole donnent deux barils d'essence et un de distillat.
+
+{{let xcr = (2*42*2.3+42*2.6-3*75)/3}}
+Pétrole à 75 dollars le baril, essence à 2,30 le gallon, distillat à 2,60, et 42 gallons par baril : (2 × 42 × 2,30 + 42 × 2,60 − 3 × 75) ÷ 3 = **{{= xcr ; 2}} dollars** par baril. Pour verrouiller cette marge, elle achète des futures sur le pétrole, et vend des futures sur les produits.
+
+### Vendre de la pluie
+
+{{let xhdd = 12*31}}
+Un fabricant de chauffages craint un hiver doux. En janvier, la température moyenne est de 53 °F chaque jour : chaque journée compte 65 − 53 = 12 HDD, soit **{{= xhdd ; 0}} HDD** pour le mois. Il avait acheté un *put* sur les HDD, au prix d'exercice de 420, qui paie 5 000 dollars par degré-jour : il reçoit (420 − {{= xhdd ; 0}}) × 5 000 = **{{= (420-xhdd)*5000 ; 0}} dollars**. Remarquez : personne n'a eu besoin de prouver une perte. C'est ce qui distingue un **dérivé climatique** d'une assurance.
+
 ### À l'examen
 
 {{drill:ch24}}
@@ -61,4 +92,6 @@ Si l'actif a un risque systématique positif, alors *k* > *r*, et le futures est
 - Location : S e^(r−l)T^.
 - L'électricité ne se stocke pas : pas d'arbitrage, prix explosifs.
 - F = E(S~T~)e^(r−k)T^ : risque systématique positif, prix à terme sous le prix attendu.
+- Stockage en montant : **F = (S + U)e^rT^**. Bien de consommation : seulement F **≤** cette valeur.
+- Contango : le renouvellement **coûte**. Déport : il **rapporte**.
 :::

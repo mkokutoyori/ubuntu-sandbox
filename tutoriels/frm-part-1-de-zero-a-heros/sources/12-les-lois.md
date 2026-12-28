@@ -96,6 +96,41 @@ L'**exponentielle** est **sans mémoire** (*memoryless*) : si une ampoule suit c
 
 Enfin les **mélanges** (*mixture distributions*) : un jour sur vingt est agité, les autres sont calmes. Chaque type de journée est normal ; l'ensemble a des queues **épaisses**. Voilà une bonne explication de ce que l'on observe sur les marchés.
 
+### Les quatre moments, à la main
+
+Une petite activité a quatre résultats possibles, en millions :
+
+{{let xv = [-5,0,2,6]}}
+{{let xp = [0.1,0.3,0.4,0.2]}}
+{{let xm = xv.reduce((s,v,i)=>s+v*xp[i],0)}}
+{{let xmom = (k) => xv.reduce((s,v,i)=>s+(v-xm)**k*xp[i],0)}}
+| Gain | −5 | 0 | 2 | 6 |
+|---|:---:|:---:|:---:|:---:|
+| Probabilité | 0,1 | 0,3 | 0,4 | 0,2 |
+| Écart à la moyenne | {{= -5-xm ; 1}} | {{= -xm ; 1}} | {{= 2-xm ; 1}} | {{= 6-xm ; 1}} |
+
+1. **Moyenne** : −0,5 + 0 + 0,8 + 1,2 = **{{= xm ; 1}}**.
+2. **Variance** : la moyenne des carrés des écarts, soit 0,1 × 42,25 + 0,3 × 2,25 + 0,4 × 0,25 + 0,2 × 20,25 = **{{= xmom(2) ; 2}}**. Écart type : {{= sqrt(xmom(2)) ; 2}}.
+3. **Asymétrie** : la moyenne des **cubes**, divisée par σ³ : {{= xmom(3) ; 1}} ÷ {{= xmom(2)**1.5 ; 1}} = **{{= xmom(3)/xmom(2)**1.5 ; 2}}**. Négative : la mauvaise surprise de −5 pèse lourd.
+4. **Kurtosis** : la moyenne des puissances **quatrièmes**, divisée par σ⁴ : **{{= xmom(4)/xmom(2)**2 ; 2}}**. Un peu moins que 3.
+
+Pourquoi des cubes ? Parce qu'un cube garde le **signe**. Et pourquoi des puissances quatre ? Parce qu'elles écrasent les petits écarts et font hurler les grands.
+
+### Le quantile, sans machine
+
+Un gain suit une loi normale de moyenne 3 et d'écart type 8. Quel est le résultat que l'on ne dépassera vers le bas qu'une fois sur cent ? On part de la réduite et on fait le chemin inverse :
+
+$$ x = \mu + z\,\sigma = 3 - 2{,}326\times 8 $$
+
+Résultat : **{{= 3-z(0.99)*8 ; 2}}**. Vous venez de calculer une valeur en risque, avec dix-neuf chapitres d'avance.
+
+### Deux précisions qui rapportent
+
+- **La moyenne d'une lognormale** n'est pas e^μ^, mais e^μ+σ²/2^. Les grandes hausses tirent la moyenne vers le haut. Avec μ = 0,05 et σ = 0,30 : {{= exp(0.05+0.045) ; 4}}, et non {{= exp(0.05) ; 4}}. Celle-ci est la **médiane** (*median*).
+- **La variance d'une loi de Student** à ν degrés de liberté vaut ν ÷ (ν − 2), donc plus que 1. Avec 5 degrés : {{= 5/3 ; 2}}. Sa kurtosis dépasse 3, et n'existe que si ν est supérieur à 4.
+
+Quand *n* est grand, la **binomiale** ressemble à une normale de moyenne np et de variance np(1 − p). Et quand *n* est grand et *p* minuscule, elle ressemble à une **Poisson** de paramètre np. Mille prêts à 0,3 % ? Une Poisson de paramètre 3, et votre calculatrice vous remercie.
+
 ### À l'examen
 
 {{drill:ch12}}

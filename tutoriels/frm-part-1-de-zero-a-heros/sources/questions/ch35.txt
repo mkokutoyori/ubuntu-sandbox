@@ -11,3 +11,17 @@ Une banque part de l'hypothèse qu'elle fait faillite, puis cherche quels évén
 - Un scénario historique. | Il rejoue une crise passée.
 - Une VaR stressée. | C'est une VaR calculée sur une période de crise.
 - Un contrôle rétrospectif (*backtesting*). | Il compare les prévisions de la VaR aux pertes réelles.
+
+# V7
+Une banque dont le produit brut est de 4 milliards veut utiliser une perte de 10 millions subie par une banque dont le produit brut est de 16 milliards. Avec un exposant de 0,23, quelle perte retenir ?
++ {{= 10*0.25**0.23 ; 1}} millions | 10 × (4 ÷ 16)^0,23^.
+- {{= 2.5 ; 1}} millions | Les pertes ne sont pas proportionnelles à la taille.
+- {{= 10*4**0.23 ; 1}} millions | Le rapport est inversé : la banque est plus petite.
+- {{= 10 ; 1}} millions | Il faut tout de même tenir compte de la taille.
+
+# V8
+Un test de résistance suppose une chute de 40 % des actions, et laisse inchangés les écarts de crédit et la volatilité. Quel est son principal défaut ?
++ Le scénario n'est pas cohérent. | Une telle chute s'accompagnerait d'écarts plus larges et d'une volatilité plus forte.
+- Le scénario est trop peu probable. | Un test de résistance n'a pas besoin d'être probable, mais plausible.
+- Le scénario n'a jamais été observé. | Les scénarios hypothétiques sont permis, et utiles.
+- Le scénario n'indique pas de VaR. | Un test de résistance ne donne pas de niveau de confiance.

@@ -11,3 +11,17 @@ Un gérant a un portefeuille de 45 millions d'euros de bêta 0,8 et veut porter 
 - Vendre {{= 0.4*300 ; 0}} contrats | Il veut augmenter son exposition au marché, donc acheter.
 - Acheter {{= 1.2*300 ; 0}} contrats | Ce calcul oublie le bêta déjà présent.
 - Vendre {{= 0.8*300 ; 0}} contrats | Cette opération ramènerait le bêta à zéro.
+
+# M8
+Un importateur achètera du café dans deux mois et a acheté un futures à 182. Dans deux mois, le comptant est à 195 et le futures à 193. Quel prix paie-t-il réellement ?
++ {{= 184 ; 0}} | 195 − (193 − 182), ou 182 plus une base de 2.
+- {{= 195 ; 0}} | Ce calcul oublie le gain de 11 sur le futures.
+- {{= 206 ; 0}} | Le gain du futures se retranche du prix payé.
+- {{= 182 ; 0}} | Ce serait vrai avec une base finale nulle.
+
+# M7
+Le 3 mars, l'*open interest* d'un contrat est de 1 000. Un nouvel acheteur achète 50 contrats à un investisseur qui en possédait 50 et s'en débarrasse. Que devient l'*open interest* ?
++ {{= 1000 ; 0}} | Une position se ferme, une autre s'ouvre : le nombre de contrats en vie ne change pas.
+- {{= 1050 ; 0}} | Il augmenterait si les deux parties ouvraient une position.
+- {{= 950 ; 0}} | Il baisserait si les deux parties fermaient une position.
+- {{= 1100 ; 0}} | Chaque contrat ne se compte qu'une fois, pour l'acheteur et le vendeur.

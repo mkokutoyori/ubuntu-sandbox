@@ -66,40 +66,96 @@ Pas toujours. On peut croire en ses actions sans croire au marché : la couvertu
 
 Quand la couverture doit durer plus longtemps que les contrats disponibles, on la **renouvelle** (*stack and roll*). Relisez Metallgesellschaft, au chapitre 8, avant d'essayer.
 
+### Une couverture qui dure plus que les contrats
+
+Verrières vendra du cuivre dans un an, mais seuls les contrats à quatre mois sont liquides. Elle **renouvelle** : vendre un contrat, le racheter peu avant l'échéance, vendre le suivant.
+
+| Période | Vendu à | Racheté à | Gain |
+|:-------:|:-------:|:---------:|:----:|
+| 1 | 78,4 | 77,1 | 1,3 |
+| 2 | 76,8 | 74,9 | 1,9 |
+| 3 | 74,5 | 73,2 | 1,3 |
+
+Gain total : **4,5**. Pendant ce temps, le comptant est passé de 79 à 73. Une baisse de 6, une compensation de 4,5 : le reste, 1,5, est le prix des renouvellements, car chaque nouveau contrat s'est vendu **moins** cher que l'ancien n'avait été racheté. Personne n'a calculé de travers. C'est le risque de base, qui se présente à chaque guichet.
+
+### Ajuster pour les règlements quotidiens
+
+Reprenons le kérosène : 2 millions de litres, h* = 0,8, contrats de 42 000 litres. Le litre vaut 0,65 au comptant, 0,70 à terme. Avec des **valeurs** au lieu de quantités : 0,8 × (2 000 000 × 0,65) ÷ (42 000 × 0,70) = **35,4** contrats, au lieu de 38,1. L'écart vient d'un détail : les gains et les pertes tombent tous les soirs, et non à la fin.
+
+### Livrer, ou pas
+
+Presque personne ne livre. Plus de neuf contrats sur dix sont **clôturés** avant l'échéance, par l'opération inverse. Quand la livraison a lieu, c'est le **vendeur** qui choisit le lieu et la date, dans les limites du contrat. Pour un indice d'actions, on ne livre rien : tout se règle en **espèces** (*cash settlement*). Imaginez le coursier avec cinq cents certificats sous le bras.
+
+Trois raisons de **ne pas** se couvrir reviennent à l'examen : les actionnaires peuvent se diversifier eux-mêmes ; les concurrents ne se couvrent pas ; et une perte sur la couverture est très difficile à expliquer, même quand elle est la preuve que tout a bien marché.
+
 ### À l'examen
 
 ::: exam-question
 **Question 1.** Un investisseur vend 3 contrats de 1 000 barils à 80 dollars. La marge initiale est de 5 000 dollars par contrat, la marge de maintien de 4 000. Le lendemain, le prix est de 81,50 dollars. Que doit-il verser ?
 
-**A.** 0 dollar\
-**B.** 3 000 dollars\
-**C.** 1 500 dollars\
-**D.** 4 500 dollars
+**A.** 1 500 dollars\
+**B.** 4 500 dollars\
+**C.** 3 000 dollars\
+**D.** 0 dollar
 :::
 
 ::: exam-question
 **Question 2.** Un gérant a un portefeuille de 45 millions d'euros de bêta 0,8 et veut porter ce bêta à 1,2. Un contrat futures sur indice vaut 150 000 euros. Que doit-il faire ?
 
-**A.** Acheter 120 contrats\
-**B.** Vendre 120 contrats\
-**C.** Vendre 240 contrats\
-**D.** Acheter 360 contrats
+**A.** Acheter 360 contrats\
+**B.** Vendre 240 contrats\
+**C.** Acheter 120 contrats\
+**D.** Vendre 120 contrats
+:::
+
+::: exam-question
+**Question 3.** Un importateur achètera du café dans deux mois et a acheté un futures à 182. Dans deux mois, le comptant est à 195 et le futures à 193. Quel prix paie-t-il réellement ?
+
+**A.** 184\
+**B.** 182\
+**C.** 206\
+**D.** 195
+:::
+
+::: exam-question
+**Question 4.** Le 3 mars, l'*open interest* d'un contrat est de 1 000. Un nouvel acheteur achète 50 contrats à un investisseur qui en possédait 50 et s'en débarrasse. Que devient l'*open interest* ?
+
+**A.** 950\
+**B.** 1 100\
+**C.** 1 050\
+**D.** 1 000
 :::
 
 ::: exam-answer
-**Question 1, réponse D** *(M7)*. Perte de 1,5 × 3 000 = 4 500 : le solde passe de 15 000 à 10 500, sous 12 000 ; il faut revenir à 15 000.
+**Question 1, réponse B** *(M7)*. Perte de 1,5 × 3 000 = 4 500 : le solde passe de 15 000 à 10 500, sous 12 000 ; il faut revenir à 15 000.
 
-**A** : Un vendeur perd quand le prix monte, et le solde est passé sous 12 000.\
-**B** : C'est l'écart entre marge initiale et marge de maintien, sans rapport avec la perte.\
-**C** : On remonte à la marge initiale, pas à la marge de maintien.
+**A** : On remonte à la marge initiale, pas à la marge de maintien.\
+**C** : C'est l'écart entre marge initiale et marge de maintien, sans rapport avec la perte.\
+**D** : Un vendeur perd quand le prix monte, et le solde est passé sous 12 000.
 :::
 
 ::: exam-answer
-**Question 2, réponse A** *(M8)*. (1,2 − 0,8) × 45 000 000 ÷ 150 000.
+**Question 2, réponse C** *(M8)*. (1,2 − 0,8) × 45 000 000 ÷ 150 000.
 
-**B** : Il veut augmenter son exposition au marché, donc acheter.\
-**C** : Cette opération ramènerait le bêta à zéro.\
-**D** : Ce calcul oublie le bêta déjà présent.
+**A** : Ce calcul oublie le bêta déjà présent.\
+**B** : Cette opération ramènerait le bêta à zéro.\
+**D** : Il veut augmenter son exposition au marché, donc acheter.
+:::
+
+::: exam-answer
+**Question 3, réponse A** *(M8)*. 195 − (193 − 182), ou 182 plus une base de 2.
+
+**B** : Ce serait vrai avec une base finale nulle.\
+**C** : Le gain du futures se retranche du prix payé.\
+**D** : Ce calcul oublie le gain de 11 sur le futures.
+:::
+
+::: exam-answer
+**Question 4, réponse D** *(M7)*. Une position se ferme, une autre s'ouvre : le nombre de contrats en vie ne change pas.
+
+**A** : Il baisserait si les deux parties fermaient une position.\
+**B** : Chaque contrat ne se compte qu'une fois, pour l'acheteur et le vendeur.\
+**C** : Il augmenterait si les deux parties ouvraient une position.
 :::
 
 ::: summary
@@ -108,4 +164,5 @@ Quand la couverture doit durer plus longtemps que les contrats disponibles, on l
 - **Base** = comptant − futures. Prix obtenu = F~1~ + base finale.
 - **h* = ρ σ~S~/σ~F~**, efficacité **ρ²**.
 - Actions : **N = (β* − β) V~A~/V~F~**.
+- Couverture **ajustée** : V~A~ ÷ V~F~ au lieu de Q~A~ ÷ Q~F~. En pratique, on **clôture** avant de livrer.
 :::

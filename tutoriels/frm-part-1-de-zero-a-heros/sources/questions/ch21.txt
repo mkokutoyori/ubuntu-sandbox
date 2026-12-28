@@ -11,3 +11,17 @@ Une entreprise de transport signe un contrat *forward* pour acheter du gazole da
 - Une perte nette, donc une erreur de gestion. | Le prix total payé est celui qu'elle avait choisi ; la décision se juge avant, pas après.
 - Un gain sur le contrat, car elle achète à un prix plus bas. | Elle s'est engagée à acheter au prix fixé, supérieur au marché.
 - Aucun effet, car elle peut renoncer au contrat. | Seule une option donne ce droit.
+
+# M4
+Une compagnie veut un plafond sur le prix du pétrole qu'elle achètera, tout en profitant d'une éventuelle baisse. Que doit-elle acheter ?
++ Des *calls* sur le pétrole. | Le droit d'acheter à K plafonne le prix ; on l'abandonne si le prix baisse.
+- Des *forwards* sur le pétrole. | Ils fixent le prix : on ne profite plus de la baisse.
+- Des *puts* sur le pétrole. | Ils protègent un vendeur contre la baisse.
+- Des swaps où elle paie le fixe. | Ils fixent aussi le prix, dans les deux sens.
+
+# M6
+Quel effet indésirable des chambres de compensation se manifeste surtout pendant une crise ?
++ Des appels de marge qui augmentent partout à la fois. | Les marges montent avec la volatilité et assèchent la liquidité.
+- Une hausse du risque de contrepartie entre les membres. | La novation remplace justement ces risques bilatéraux.
+- La disparition de la compensation multilatérale. | Elle continue de fonctionner.
+- L'impossibilité de connaître les positions des membres. | La chambre les connaît mieux que personne.

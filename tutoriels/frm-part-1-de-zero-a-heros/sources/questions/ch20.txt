@@ -11,3 +11,17 @@ Un hedge fund prélève 2 % des actifs et 20 % des gains, avec une ligne des hau
 - Les 2 % et 20 % des gains de l'année. | La ligne des hautes eaux interdit cette prime tant que les pertes ne sont pas rattrapées.
 - Rien du tout. | Les frais de gestion ne dépendent pas du résultat.
 - 20 % des gains de l'année seulement. | C'est l'inverse : la prime est suspendue, pas les frais de gestion.
+
+# M2
+Un assureur verse 50 000 euros si l'assuré meurt pendant la deuxième année d'un contrat. La probabilité de décès est de 1 % la première année, et de 1,2 % la deuxième, sachant la survie. Quelle est la perte attendue de cette deuxième année, sans actualisation ?
++ {{= 50000*0.99*0.012 ; 0}} euros | Il faut d'abord survivre à la première année : 0,99 × 1,2 %.
+- {{= 50000*0.012 ; 0}} euros | Ce calcul oublie la probabilité d'être encore en vie.
+- {{= 50000*0.022 ; 0}} euros | On n'additionne pas les probabilités des deux années.
+- {{= 50000*0.01*0.012 ; 0}} euros | On multiplie par la survie, 99 %, et non par le décès.
+
+# M3
+Un client d'un fonds ouvert passe un ordre à 17 h, au prix de 16 h, après l'annonce d'excellents résultats. De quelle pratique s'agit-il ?
++ *Late trading* | L'ordre est tardif et profite d'un prix déjà dépassé : c'est illégal.
+- *Market timing* | L'ordre serait passé avant la clôture, sur des cours périmés.
+- *Front running* | Il s'agirait de devancer l'ordre d'un autre.
+- *Short selling* | Personne ne vend ici un titre emprunté.

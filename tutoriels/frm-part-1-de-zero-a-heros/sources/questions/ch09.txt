@@ -4,3 +4,24 @@ Hugo demande à une analyste, certifiée FRM, de retirer d'un rapport destiné a
 - Retirer la phrase, puisque son supérieur est responsable du rapport. | Le code engage chaque titulaire personnellement.
 - Retirer la phrase du rapport, mais la conserver dans ses propres notes. | Le Conseil resterait mal informé.
 - Conserver la phrase et transmettre elle-même le rapport à la presse. | Ce serait violer la confidentialité.
+
+# F10
+Un courtier finance ses titres en *repo*, avec 12 millions de capital. La décote passe de 4 % à 8 %. Quel montant de titres doit-il vendre, au minimum ?
++ {{= 150 ; 0}} millions | Il passe de 12 ÷ 0,04 = 300 à 12 ÷ 0,08 = 150.
+- {{= 12 ; 0}} millions | C'est son capital ; le levier multiplie l'effet.
+- {{= 48 ; 0}} millions | Appliquer la décote au capital n'a pas de sens ici.
+- {{= 300 ; 0}} millions | C'est ce qu'il pouvait détenir avant la hausse de la décote.
+
+# F10
+Que mesurait surtout l'écart entre le LIBOR et l'OIS à trois mois pendant la crise ?
++ La crainte que les banques ne se remboursent pas. | L'OIS est presque sans risque de crédit ; le LIBOR ne l'était pas.
+- L'inflation attendue par les investisseurs. | Elle joue sur les deux taux à la fois.
+- La volatilité des marchés d'actions. | C'est le rôle d'indices comme le VIX.
+- Le remboursement anticipé des crédits immobiliers. | Il touche les MBS, pas le marché interbancaire.
+
+# F11
+Une gestionnaire de risques, titulaire du FRM, possède des actions d'une entreprise dont elle doit évaluer le crédit. Que doit-elle faire d'abord ?
++ Déclarer ce conflit d'intérêts à son employeur. | Le code demande une information pleine et loyale sur tout conflit réel ou possible.
+- Rendre une évaluation plus sévère que nécessaire. | Compenser un biais par un autre fausse encore l'analyse.
+- Vendre ses actions sans rien dire à personne. | Elle utiliserait peut-être une information confidentielle, et cacherait le conflit.
+- Confier la signature à un collègue moins expérimenté. | On ne délègue pas sa responsabilité pour cacher un conflit.

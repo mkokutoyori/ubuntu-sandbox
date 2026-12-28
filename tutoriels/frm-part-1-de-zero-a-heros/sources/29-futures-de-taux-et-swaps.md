@@ -95,6 +95,43 @@ Dans un **swap de devises** (*currency swap*), on échange aussi le **capital**,
 
 Et les cousins : swap de matières premières, d'actions, de volatilité… Toujours la même idée : échanger deux séries de flux.
 
+### Le couru, calculé
+
+Une obligation du Trésor américain verse 6 % en deux fois, le 1^er^ mars et le 1^er^ septembre. On l'achète le 3 juillet, au prix affiché de 101,20. Entre le 1^er^ mars et le 3 juillet, il y a **124** jours réels ; entre les deux coupons, **184**.
+
+{{let xac = 3*124/184}}
+- Couru, en **réel/réel** : 3 × 124 ÷ 184 = **{{= xac ; 3}}**. Prix payé : **{{= 101.2+xac ; 3}}**.
+- Et si c'était une obligation d'**entreprise**, en **30/360** ? Quatre mois de 30 jours et 2 jours, soit 122 jours sur 180 : 3 × 122 ÷ 180 = **{{= 3*122/180 ; 3}}**.
+
+Même dates, même coupon, deux réponses. La convention est toujours donnée par le **type** d'obligation. Lisez-le.
+
+### Le taux d'un swap
+
+Quel taux fixe rend un swap neutre à la signature ? Celui qui donne à la jambe fixe une valeur de 100, comme la jambe variable. C'est donc le **taux au pair** du chapitre 27 :
+
+$$ \text{taux du swap} = \frac{1-d_n}{d_1+d_2+\dots+d_n} $$
+
+{{let xsd = [0.965,0.928,0.890]}}
+{{let xsr = (1-xsd[2])/(xsd[0]+xsd[1]+xsd[2])}}
+Facteurs d'actualisation de 0,965, 0,928 et 0,890 : (1 − 0,890) ÷ {{= xsd[0]+xsd[1]+xsd[2] ; 3}} = **{{= xsr*100 ; 2}} %** par an.
+
+Un an plus tard, les nouveaux facteurs à un et deux ans sont 0,950 et 0,895. Vous **payez** ce taux fixe sur 100 millions. Que vaut votre swap ?
+
+{{let xfix = 100*xsr*(0.95+0.895)+100*0.895}}
+Jambe fixe : {{= 100*xsr ; 3}} × (0,950 + 0,895) + 100 × 0,895 = {{= xfix ; 2}}. Jambe variable, juste après un paiement : 100. Vous payez la fixe, vous recevez la variable : 100 − {{= xfix ; 2}} = **{{= 100-xfix ; 2}} millions**. Les taux ont monté, le payeur du fixe est content. La phrase et le calcul sont d'accord : c'est bon signe.
+
+### Le swap de devises, évalué
+
+{{let xBd = 0.55*exp(-0.045)+11.55*exp(-0.09)}}
+{{let xBe = 0.3*exp(-0.025)+10.3*exp(-0.05)}}
+Tamarin **reçoit** 5 % sur 11 millions de dollars et **verse** 3 % sur 10 millions d'euros, une fois par an, encore deux ans. Taux continus : 4,5 % en dollars, 2,5 % en euros. EURUSD à 1,12.
+
+- obligation en dollars : 0,55 e^−0,045^ + 11,55 e^−0,09^ = **{{= xBd ; 3}} millions de dollars** ;
+- obligation en euros : 0,30 e^−0,025^ + 10,30 e^−0,05^ = **{{= xBe ; 3}} millions d'euros** ;
+- valeur pour Tamarin, en dollars : {{= xBd ; 3}} − {{= xBe ; 3}} × 1,12 = **{{= xBd-1.12*xBe ; 3}} million**.
+
+Négative : Tamarin a promis des euros, et l'euro s'est apprécié depuis la signature. Ce n'est pas une catastrophe si le swap couvre un actif en euros. C'en est une si Malik l'avait signé « pour voir ».
+
 ### À l'examen
 
 {{drill:ch29}}
@@ -106,4 +143,5 @@ Et les cousins : swap de matières premières, d'actions, de volatilité… Touj
 - Couverture : **N = P D~P~ ÷ (V~F~ D~F~)**.
 - Swap = obligation fixe − obligation variable ; la variable vaut le **nominal** après un paiement. Payeur du fixe : gagne si les taux montent.
 - Swap de devises : on échange le **capital**.
+- Taux d'un swap = **(1 − d~n~) ÷ Σd**, le taux au pair.
 :::

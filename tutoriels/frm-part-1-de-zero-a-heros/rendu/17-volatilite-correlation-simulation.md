@@ -70,40 +70,103 @@ Et si l'on ne sait pas quel modèle choisir ? On laisse les données se simuler 
 Le bootstrap n'invente rien. Si l'historique ne contient aucune crise, les 10 000 scénarios n'en contiendront aucune. Monte-Carlo, lui, peut imaginer le pire… si le modèle le permet. Chacun ses faiblesses : le **modèle** pour l'un, l'**historique** pour l'autre.
 :::
 
+### Une simulation avec un crayon
+
+Évaluons un *call* par Monte-Carlo, avec quatre tirages seulement. Ridicule ? Oui. Mais l'ordinateur fait exactement cela, en plus grand.
+
+Action à 100, prix d'exercice de 100, taux de 3 %, volatilité de 20 %, un an. Pour chaque nombre uniforme *u*, on cherche le quantile Z, puis S~T~ = 100 × e^0,01+0,2Z^ :
+
+| u | Z | S~T~ | Gain du *call* |
+|:---:|:---:|:---:|:---:|
+| 0,10 | −1,282 | 78,17 | 0,00 |
+| 0,40 | −0,253 | 96,01 | 0,00 |
+| 0,70 | 0,524 | 112,17 | 12,17 |
+| 0,95 | 1,645 | 140,35 | 40,35 |
+
+Moyenne des gains : 13,13. Actualisée : 13,13 × e^−0,03^ = **12,74**. La valeur exacte, que nous saurons calculer au chapitre 39, est 9,41. Quatre tirages donnent un ordre de grandeur. Dix mille donnent un prix.
+
+### Deux hasards qui se tiennent la main
+
+Comment simuler deux actions **corrélées** ? On tire deux nombres normaux indépendants Z~1~ et Z~2~, puis :
+
+$$ X_1 = Z_1 \qquad X_2 = \rho\,Z_1 + \sqrt{1-\rho^2}\;Z_2 $$
+
+X~2~ est encore une normale réduite, et sa corrélation avec X~1~ est exactement ρ. Avec ρ = 0,6, Z~1~ = 1 et Z~2~ = −0,5 : X~2~ = 0,6 − 0,8 × 0,5 = **0,2**. Retenez la forme de cette formule : le modèle de crédit du chapitre 34 la réutilise telle quelle.
+
+### Ce que Monte-Carlo ne fera pas pour vous
+
+- Il ne corrige **pas** un mauvais modèle : 10 000 tirages d'une loi fausse donnent une réponse fausse, avec beaucoup de décimales.
+- Ses nombres ne sont pas vraiment du hasard. Ils sont **pseudo-aléatoires** (*pseudo-random*) : une suite calculée, qui se répète si l'on repart de la même **graine** (*seed*). C'est un avantage : on peut refaire exactement la même simulation, et vérifier.
+- Il est **lent** quand il faut simuler dans la simulation, par exemple pour la VaR d'un portefeuille d'options.
+
 ### À l'examen
 
 ::: exam-question
 **Question 1.** Une simulation de 2 500 tirages donne un prix moyen avec une erreur type de 0,40. Combien de tirages faut-il environ pour la ramener à 0,10 ?
 
-**A.** 5 000\
-**B.** 640 000\
-**C.** 40 000\
-**D.** 10 000
+**A.** 10 000\
+**B.** 5 000\
+**C.** 640 000\
+**D.** 40 000
 :::
 
 ::: exam-question
 **Question 2.** Un échantillon de 240 rendements a une asymétrie de −0,3 et une kurtosis de 3,6. Que dit le test de Jarque-Bera au seuil de 5 % ?
 
 **A.** JB = 133,2 : on rejette la normalité.\
-**B.** JB = 7,2 : on rejette la normalité.\
-**C.** JB = 3,6 : on ne rejette pas la normalité.\
+**B.** JB = 3,6 : on ne rejette pas la normalité.\
+**C.** JB = 7,2 : on rejette la normalité.\
 **D.** JB = −6,0 : on ne rejette pas la normalité.
 :::
 
-::: exam-answer
-**Question 1, réponse C** *(Q13)*. L'erreur varie comme l'inverse de la racine : diviser par 4 demande 16 fois plus de tirages.
+::: exam-question
+**Question 3.** On simule deux actifs avec une corrélation de 0,8. Les tirages indépendants sont Z~1~ = 0,5 et Z~2~ = −1. Que vaut la seconde variable corrélée ?
 
-**A** : Doubler les tirages ne divise l'erreur que par 1,41.\
-**B** : Le facteur 4 est élevé au carré, pas à la puissance quatre.\
-**D** : L'erreur n'est pas inversement proportionnelle au nombre de tirages.
+**A.** −0,20\
+**B.** 0,04\
+**C.** −0,50\
+**D.** 0,20
+:::
+
+::: exam-question
+**Question 4.** Deux séries sont liées par une relation croissante mais très courbée, sans aucune exception. Que valent leurs corrélations de Pearson et de Spearman ?
+
+**A.** Les deux sont égales à 1.\
+**B.** Pearson sous 1, Spearman égal à 1.\
+**C.** Pearson égal à 1, Spearman sous 1.\
+**D.** Les deux sont proches de 0.
 :::
 
 ::: exam-answer
-**Question 2, réponse B** *(Q12)*. 240/6 × (0,09 + 0,36/4), supérieur à 5,99.
+**Question 1, réponse D** *(Q13)*. L'erreur varie comme l'inverse de la racine : diviser par 4 demande 16 fois plus de tirages.
+
+**A** : L'erreur n'est pas inversement proportionnelle au nombre de tirages.\
+**B** : Doubler les tirages ne divise l'erreur que par 1,41.\
+**C** : Le facteur 4 est élevé au carré, pas à la puissance quatre.
+:::
+
+::: exam-answer
+**Question 2, réponse C** *(Q12)*. 240/6 × (0,09 + 0,36/4), supérieur à 5,99.
 
 **A** : Ce calcul utilise la kurtosis au lieu de son excès par rapport à 3.\
-**C** : Ce calcul oublie le terme de kurtosis.\
+**B** : Ce calcul oublie le terme de kurtosis.\
 **D** : L'asymétrie et l'excès de kurtosis doivent être élevés au carré.
+:::
+
+::: exam-answer
+**Question 3, réponse A** *(Q13)*. 0,8 × 0,5 + √(1 − 0,64) × (−1).
+
+**B** : Il manque la racine : 1 − 0,64 = 0,36.\
+**C** : On ne fait pas la simple somme des deux tirages.\
+**D** : Le second poids est √(1 − ρ²) = 0,6, et non 1 − ρ.
+:::
+
+::: exam-answer
+**Question 4, réponse B** *(Q12)*. Les rangs sont identiques ; les valeurs ne sont pas alignées.
+
+**A** : Pearson ne vaut 1 que pour une relation exactement linéaire.\
+**C** : C'est Pearson qui exige une droite.\
+**D** : La relation est très forte, et croissante.
 :::
 
 ::: summary

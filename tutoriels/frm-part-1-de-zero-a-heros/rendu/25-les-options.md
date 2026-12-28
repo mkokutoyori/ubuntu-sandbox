@@ -93,40 +93,110 @@ Pour les **américaines**, on n'a qu'un encadrement : S − K ≤ C − P ≤ S 
 
 Une option sur action porte en général sur **100** actions. Lors d'une division d'actions de *n* pour 1 (*stock split*), le prix d'exercice est divisé par *n*, et le nombre d'actions multiplié par *n*. En revanche, un dividende ordinaire en espèces ne change **rien** au contrat. Les options sur indice se règlent en espèces. Les **warrants** et les **options des salariés** sont émis par l'entreprise elle-même : leur exercice crée de **nouvelles** actions, et dilue les anciennes.
 
+### Exploiter une parité cassée
+
+Même exemple : S = 98, K = 95, 4 %, six mois, *call* à 6,20. Le *put* devrait valoir 1,32. Il cote **2,00**. Trop cher. Comparons les deux paniers :
+
+- *call* + espèces : 6,20 + 93,12 = 99,32 ;
+- *put* + action : 2,00 + 98 = 100,00.
+
+Le second panier est trop cher : on le **vend**, et l'on achète le premier.
+
+| | Aujourd'hui | Si S~T~ > 95 | Si S~T~ < 95 |
+|---|---:|:---:|:---:|
+| vendre le *put* | +2,00 | 0 | −(95 − S~T~) |
+| vendre l'action | +98,00 | −S~T~ | −S~T~ |
+| acheter le *call* | −6,20 | S~T~ − 95 | 0 |
+| placer | −93,12 | +95 | +95 |
+| **Total** | **+0,68** | **0** | **0** |
+
+De l'argent aujourd'hui, et rien à payer demain, quoi qu'il arrive. Le tableau est long, mais la question ne demande en général que la première colonne.
+
+### Ce que doit déposer un vendeur
+
+L'acheteur paie sa prime et dort. Le vendeur, lui, dépose une marge. Pour une option sur action vendue **à nu** (*naked*), la règle classique retient le plus **grand** de deux montants :
+
+1. la prime + 20 % du cours de l'action − ce qui manque à l'option pour être à la monnaie ;
+2. la prime + 10 % du cours (pour un *put*, 10 % du prix d'exercice).
+
+*Call* vendu à 2,50, action à 57, prix d'exercice de 60. Premier calcul : 2,50 + 11,40 − 3 = 10,90. Second : 2,50 + 5,70 = 8,20. Marge pour un contrat de 100 : **1 090 dollars**, dont 250 viennent de la prime encaissée.
+
+Et si le vendeur **possède** l'action ? Le *call* est **couvert** (*covered*) : il a déjà de quoi livrer, et on ne lui demande presque rien.
+
+### Exercer un *put* : la preuve par l'absurde
+
+L'action d'une entreprise en faillite vaut 0,50. Vous avez un *put* américain, K = 40, un an, taux de 5 %. En l'exerçant, vous encaissez **39,50** tout de suite, et 41,53 dans un an avec les intérêts. En attendant, vous aurez au mieux… **40**. Exercez, et allez dîner.
+
+Un *call* n'offre jamais ce plaisir : une action n'a pas de plafond, il reste toujours quelque chose à espérer.
+
 ### À l'examen
 
 ::: exam-question
 **Question 1.** Une action sans dividende vaut 40. Un *put* européen à un an, de prix d'exercice 42, coûte 4,10. Le taux continu est de 5 %. Quel est le prix du *call* de mêmes caractéristiques ?
 
-**A.** 2,10\
-**B.** 4,10\
-**C.** 4,15\
-**D.** 4,05
+**A.** 4,10\
+**B.** 4,05\
+**C.** 2,10\
+**D.** 4,15
 :::
 
 ::: exam-question
 **Question 2.** Une action ne verse pas de dividende. Quand est-il optimal d'exercer un *call* américain avant l'échéance ?
 
 **A.** Quand la volatilité augmente fortement.\
-**B.** Jamais.\
-**C.** Quand on prévoit une baisse prochaine de l'action.\
-**D.** Quand il est très largement dans la monnaie.
+**B.** Quand il est très largement dans la monnaie.\
+**C.** Jamais.\
+**D.** Quand on prévoit une baisse prochaine de l'action.
+:::
+
+::: exam-question
+**Question 3.** Un investisseur vend à nu un *call* à 3,00. L'action vaut 90, le prix d'exercice est de 95. Selon la règle « prime + 20 % du cours − écart hors de la monnaie, au moins prime + 10 % du cours », quelle est la marge par action ?
+
+**A.** 12,00\
+**B.** 16,00\
+**C.** 21,00\
+**D.** 13,00
+:::
+
+::: exam-question
+**Question 4.** Quelle est la borne inférieure d'un *put* européen à six mois sur une action sans dividende à 37, avec un prix d'exercice de 42 et un taux continu de 6 % ?
+
+**A.** 3,76\
+**B.** 0,00\
+**C.** 5,00\
+**D.** 6,09
 :::
 
 ::: exam-answer
-**Question 1, réponse C** *(M13)*. c = p + S − K e^−rT^ = 4,10 + 40 − 42 e^−0,05^.
+**Question 1, réponse D** *(M13)*. c = p + S − K e^−rT^ = 4,10 + 40 − 42 e^−0,05^.
 
-**A** : Ce calcul oublie d'actualiser le prix d'exercice.\
-**B** : Le *call* et le *put* n'ont le même prix que si S = K e^−rT^.\
-**D** : Les signes de l'action et du prix d'exercice sont inversés.
+**A** : Le *call* et le *put* n'ont le même prix que si S = K e^−rT^.\
+**B** : Les signes de l'action et du prix d'exercice sont inversés.\
+**C** : Ce calcul oublie d'actualiser le prix d'exercice.
 :::
 
 ::: exam-answer
-**Question 2, réponse B** *(M13)*. Le vendre rapporte au moins S − K e^−rT^, plus que S − K.
+**Question 2, réponse C** *(M13)*. Le vendre rapporte au moins S − K e^−rT^, plus que S − K.
 
 **A** : Cela augmente la valeur de l'option vivante.\
-**C** : On vend alors l'option, ce qui rapporte davantage.\
-**D** : Même dans ce cas, l'option vaut plus que son exercice immédiat.
+**B** : Même dans ce cas, l'option vaut plus que son exercice immédiat.\
+**D** : On vend alors l'option, ce qui rapporte davantage.
+:::
+
+::: exam-answer
+**Question 3, réponse B** *(M12)*. 3 + 18 − 5 = 16, plus que 3 + 9 = 12.
+
+**A** : C'est le minimum ; on garde le plus grand des deux montants.\
+**C** : Ce calcul oublie que l'option est hors de la monnaie de 5.\
+**D** : Ce calcul oublie la prime.
+:::
+
+::: exam-answer
+**Question 4, réponse A** *(M13)*. K e^−rT^ − S.
+
+**B** : L'option est dans la monnaie : sa borne est positive.\
+**C** : C'est la borne d'un *put* américain, que l'on peut exercer tout de suite.\
+**D** : C'est le prix d'exercice que l'on actualise, pas l'action.
 :::
 
 ::: summary

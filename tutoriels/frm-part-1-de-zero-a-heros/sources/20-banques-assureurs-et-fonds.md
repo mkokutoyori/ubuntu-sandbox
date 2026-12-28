@@ -99,6 +99,43 @@ Leurs stratégies, à reconnaître en une ligne :
 | *global macro* | parier sur les pays, les devises, les taux |
 | *managed futures* | suivre les tendances des marchés à terme |
 
+### Une prime sur deux ans
+
+La prime d'un an était facile. Voici la question en version longue. Une assurance décès de deux ans couvre 100 000 euros. Probabilité de mourir la première année : 0,20 % ; la deuxième, si l'on a survécu : 0,25 %. Taux de 4 %, composé deux fois par an. Les décès surviennent en milieu d'année, et la prime se paie au **début** de chaque année.
+
+{{let xPay = 200/1.02+100000*0.998*0.0025/1.02**3}}
+{{let xPre = 1+0.998/1.02**2}}
+1. Ce que l'assureur versera : 100 000 × 0,002 ÷ 1,02 + 100 000 × 0,998 × 0,0025 ÷ 1,02³ = **{{= xPay ; 2}}**.
+2. Ce qu'il recevra, pour une prime *X* : *X* aujourd'hui, puis *X* dans un an **si l'assuré est vivant** : X × (1 + 0,998 ÷ 1,02²) = {{= xPre ; 4}} X.
+3. À l'équilibre : X = {{= xPay ; 2}} ÷ {{= xPre ; 4}} = **{{= xPay/xPre ; 2}} euros** par an.
+
+Le piège est dans la deuxième ligne. Un mort ne paie plus sa prime : il faut la multiplier par la probabilité de survie.
+
+### La ligne des hautes eaux, sur trois ans
+
+Un fonds de 100 millions applique « 2 et 20 », avec une ligne des hautes eaux. Pour simplifier, les 2 % se calculent sur la valeur de début d'année, et la prime sur ce qui dépasse le plus haut niveau atteint, frais de gestion déduits.
+
+{{let xa1 = 100*1.2-2}}
+{{let xa2 = xa1-0.2*(xa1-100)}}
+{{let xb1 = xa2*0.9-0.02*xa2}}
+{{let xc1 = xb1*1.1-0.02*xb1}}
+| Année | Avant frais | Après gestion | Plus haut niveau | Prime | Fin d'année |
+|:-----:|:-----------:|:-------------:|:----------------:|:-----:|:-----------:|
+| 1 | +20 % | {{= xa1 ; 1}} | 100,0 | {{= 0.2*(xa1-100) ; 1}} | **{{= xa2 ; 1}}** |
+| 2 | −10 % | {{= xb1 ; 1}} | {{= xa2 ; 1}} | 0 | **{{= xb1 ; 1}}** |
+| 3 | +10 % | {{= xc1 ; 1}} | {{= xa2 ; 1}} | 0 | **{{= xc1 ; 1}}** |
+
+La troisième année est bonne, et le gérant ne touche pourtant aucune prime : il n'a pas encore rendu ce qu'il avait perdu. C'est juste. C'est aussi une tentation : fermer le fonds, et en ouvrir un autre, dont le compteur repart de zéro.
+
+### Quatre façons de tricher avec un fonds ouvert
+
+Parce qu'un fonds ouvert n'a qu'**un** prix par jour, calculé après la clôture, certains ont été créatifs :
+
+- **négoce tardif** (*late trading*) : passer un ordre après 16 heures, au prix de 16 heures, en connaissant déjà les nouvelles du soir. **Illégal** ;
+- **synchronisation** (*market timing*) : profiter de cours périmés, par exemple ceux de Tokyo, fermée depuis des heures. Pas forcément illégal, mais payé par les autres porteurs ;
+- **devancement** (*front running*) : acheter pour soi juste avant un gros ordre du fonds. **Illégal** ;
+- **courtage dirigé** (*directed brokerage*) : confier ses ordres au courtier qui recommande le fonds à ses clients.
+
 ### À l'examen
 
 {{drill:ch20}}
@@ -110,4 +147,5 @@ Leurs stratégies, à reconnaître en une ligne :
 - Pension à **prestations** définies : risque de l'employeur ; à **cotisations** définies : risque du salarié.
 - ETF : collé à la NAV par l'arbitrage. Fonds fermé : décote fréquente.
 - « 2 et 20 », taux minimal, **hautes eaux**, biais du survivant.
+- *Late trading* et *front running* : **illégaux**. Une prime d'assurance pluriannuelle se pondère par la **survie**.
 :::

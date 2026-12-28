@@ -67,40 +67,100 @@ Tout le monde rembourse, le capital fond, et il n'y a plus d'intérêts à recev
 
 Les *pass-throughs* se négocient surtout sur le marché **TBA** (*to be announced*) : on s'accorde sur les grandes caractéristiques et le prix, et l'on saura deux jours avant la livraison **quels** paniers on reçoit. Vendre un mois et racheter le suivant s'appelle un ***dollar roll*** : une façon de se financer.
 
+### Un mois dans la vie d'un panier
+
+Un panier de 100 millions, taux des prêts de 6 %, encore 340 mois, frais de gestion de 0,5 %, CPR de 9 %. Que reçoivent les investisseurs ce mois-ci ?
+
+1. **Mensualité** des emprunteurs : 612 339.
+2. **Intérêts** : 100 000 000 × 0,5 % = 500 000. **Capital prévu** : 112 339.
+3. **SMM** : 1 − 0,91^1/12^ = 0,783 %.
+4. **Remboursements anticipés** : 0,783 % × (100 000 000 − 112 339) = 781 963.
+5. **Intérêts versés aux investisseurs**, frais déduits : 100 000 000 × 5,5 % ÷ 12 = 458 333.
+
+Total reçu : 458 333 + 112 339 + 781 963 = **1 352 635**. Et le solde du mois suivant : **99 105 698**.
+
+Regardez les proportions. Le remboursement anticipé est environ 7 fois plus gros que le capital prévu. Celui qui se trompe sur les remboursements se trompe sur tout.
+
+### Une courbe, trois vitesses
+
+<figure><img src="figures/psa.svg" alt="CPR selon l'âge du prêt à 50, 100 et 200 PSA"/><figcaption>On déménage peu la première année ; la vitesse se stabilise au trentième mois</figcaption></figure>
+
+Attention à l'**âge** : un panier de 340 mois restants sur 360 a déjà 20 mois. Son point de départ sur la courbe est 20, et non zéro.
+
+### Pourquoi tout le monde ne refinance pas
+
+Les taux baissent d'un point : tout le monde devrait courir chez son banquier. Beaucoup n'y vont pas. Ils ne lisent pas le journal, leur maison a perdu de la valeur, ou le dossier les fatigue. Il en découle un phénomène amusant, l'**épuisement** (*burnout*) : un panier qui a déjà traversé une période de taux bas remboursera **moins** la fois suivante. Tous les gens attentifs sont déjà partis.
+
+Un modèle de remboursement tient donc compte de quatre choses : l'**incitation** à refinancer, l'**âge** du prêt, la **saison** (on déménage l'été) et l'**épuisement**. Comme le flux d'un mois dépend de **tout** le chemin des taux depuis l'origine, un arbre ne suffit pas : on évalue les MBS par **Monte-Carlo**.
+
 ### À l'examen
 
 ::: exam-question
 **Question 1.** Un panier de prêts a un taux de remboursement anticipé (CPR) de 9 %. Quel est le SMM correspondant ?
 
-**A.** 0,783 %\
-**B.** 0,750 %\
-**C.** 67,752 %\
-**D.** 0,721 %
+**A.** 67,752 %\
+**B.** 0,721 %\
+**C.** 0,750 %\
+**D.** 0,783 %
 :::
 
 ::: exam-question
 **Question 2.** Les taux des prêts immobiliers baissent fortement. Lequel de ces titres perd le plus probablement de la valeur ?
 
-**A.** Une obligation zéro-coupon longue.\
+**A.** Une tranche de capital seul (PO).\
 **B.** Une obligation d'État à taux fixe.\
-**C.** Une tranche de capital seul (PO).\
-**D.** Une tranche d'intérêts seuls (IO).
+**C.** Une tranche d'intérêts seuls (IO).\
+**D.** Une obligation zéro-coupon longue.
+:::
+
+::: exam-question
+**Question 3.** Un panier a un solde de 80 millions. Le capital prévu ce mois-ci est de 120 000, et le SMM de 0,6 %. Quel est le solde à la fin du mois, à l'euro près ?
+
+**A.** 79 520 000\
+**B.** 79 400 720\
+**C.** 79 400 000\
+**D.** 75 080 000
+:::
+
+::: exam-question
+**Question 4.** Deux paniers de prêts ont le même taux et la même durée. Le premier a traversé l'an dernier une forte baisse des taux, pas le second. Les taux baissent à nouveau. Que prévoir ?
+
+**A.** Le premier remboursera moins vite que le second.\
+**B.** Les deux rembourseront à la même vitesse.\
+**C.** Le premier remboursera plus vite que le second.\
+**D.** Aucun ne remboursera plus vite que d'habitude.
 :::
 
 ::: exam-answer
-**Question 1, réponse A** *(M18)*. 1 − (1 − 0,09)^1/12^.
+**Question 1, réponse D** *(M18)*. 1 − (1 − 0,09)^1/12^.
 
-**B** : Une division simple oublie la composition des mois.\
-**C** : L'exposant est inversé : on passe ici de l'année au mois.\
-**D** : On raisonne sur la part qui reste, 1 − 0,09, et non sur 1,09.
+**A** : L'exposant est inversé : on passe ici de l'année au mois.\
+**B** : On raisonne sur la part qui reste, 1 − 0,09, et non sur 1,09.\
+**C** : Une division simple oublie la composition des mois.
 :::
 
 ::: exam-answer
-**Question 2, réponse D** *(M18)*. Les refinancements font disparaître le capital sur lequel les intérêts sont calculés.
+**Question 2, réponse C** *(M18)*. Les refinancements font disparaître le capital sur lequel les intérêts sont calculés.
 
-**A** : C'est l'une des plus sensibles à la baisse des taux, dans le bon sens.\
+**A** : Elle est remboursée plus vite que prévu, au nominal : elle gagne.\
 **B** : Son prix monte quand les taux baissent.\
-**C** : Elle est remboursée plus vite que prévu, au nominal : elle gagne.
+**D** : C'est l'une des plus sensibles à la baisse des taux, dans le bon sens.
+:::
+
+::: exam-answer
+**Question 3, réponse B** *(M18)*. On retire le capital prévu, puis 0,6 % de ce qui reste.
+
+**A** : Ce calcul oublie le capital prévu.\
+**C** : Le SMM s'applique au solde après le paiement prévu.\
+**D** : Le SMM est de 0,6 %, pas de 6 %.
+:::
+
+::: exam-answer
+**Question 4, réponse A** *(M18)*. C'est le *burnout* : les emprunteurs attentifs sont déjà partis.
+
+**B** : Le passé des taux a changé la population du premier panier.\
+**C** : Ceux qui restent ont déjà laissé passer une occasion.\
+**D** : Une baisse des taux pousse toujours une partie des gens à refinancer.
 :::
 
 ::: summary
