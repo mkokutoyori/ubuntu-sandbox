@@ -1,0 +1,6 @@
+# C2 (Norme 13.4)
+Pour auditer le service client, l'auditeur découvre que la direction n'a défini aucun niveau de service attendu. Que doit-il faire ?
++ Discuter avec la direction générale ou le Conseil pour convenir de critères appropriés. | En l'absence de critères adéquats, l'auditeur les identifie avec eux, avant de juger l'activité.
+- Appliquer les délais moyens du secteur et rapporter tous les écarts constatés dans son rapport. | La référence peut être bonne, mais elle doit d'abord être discutée.
+- Conclure que l'activité ne peut pas être auditée, puis annuler la mission prévue au plan. | L'absence de critères est elle-même une information utile, et elle se résout.
+- Utiliser les critères de la mission précédente, menée dans une autre direction de l'organisation. | Rien ne garantit qu'ils soient pertinents pour cette activité.
