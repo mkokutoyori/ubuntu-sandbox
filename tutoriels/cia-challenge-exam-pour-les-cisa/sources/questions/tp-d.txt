@@ -9,7 +9,7 @@ Un auditeur prépare un entretien avec un employé qui traite les réclamations.
 Une fonction d'audit doit connaître rapidement l'état des contrôles dans 150 magasins. Quel moyen est le plus adapté pour commencer ?
 + Un questionnaire de contrôle interne, complété par des tests ciblés. | Il couvre vite un grand nombre de sites ; les tests vérifient ensuite les réponses.
 - Un entretien individuel avec chaque responsable de magasin, conduit sur place. | Beaucoup trop long pour une première vue.
-- Une observation de deux jours dans chacun des 150 magasins de l'enseigne. | Même remarque, avec un coût considérable.
+- Une observation de deux jours dans chacun des 150 magasins de l'enseigne. | Trois cents journées de travail pour une première vue : le coût serait considérable.
 - Une lecture de la politique du siège, applicable à l'ensemble des magasins. | Elle dit ce qui devrait se faire, pas ce qui se fait.
 
 # D1
@@ -121,7 +121,7 @@ Une banque veut repérer des virements inhabituels sans savoir à l'avance à qu
 Un auditeur observe que les magasins qui forment le plus leur personnel ont aussi les meilleures ventes. Quelle conclusion est justifiée ?
 + Les deux phénomènes sont liés, sans que l'un prouve l'autre. | Une corrélation n'établit pas une cause : les magasins riches forment peut-être davantage.
 - La formation provoque l'augmentation des ventes. | C'est possible, mais l'observation ne le démontre pas.
-- Les ventes provoquent l'augmentation de la formation. | Même remarque, en sens inverse.
+- Les ventes provoquent l'augmentation de la formation. | C'est possible, mais l'observation ne le démontre pas non plus.
 - Les deux phénomènes sont indépendants l'un de l'autre. | L'observation montre au contraire un lien.
 
 # D5
@@ -191,7 +191,7 @@ Des employés oublient souvent de verrouiller la réserve. Quelle affirmation d�
 Un écart de faible montant a été commis volontairement par un cadre dirigeant. Comment apprécier son importance ?
 + En tenant compte de sa nature, au-delà de son montant. | Les facteurs qualitatifs comptent : l'intégrité d'un dirigeant touche tout l'environnement de contrôle.
 - En le comparant au total du bilan de l'organisation. | Cette seule mesure le ferait paraître négligeable à tort.
-- En le classant comme mineur, puisque la perte est faible. | Même erreur.
+- En le classant comme mineur, puisque la perte est faible. | Le montant ne suffit pas : l'auteur et l'intention comptent.
 - En le retirant du rapport, pour préserver la confidentialité. | Un risque significatif doit être documenté et communiqué.
 
 # D6 (Norme 14.3)
@@ -241,7 +241,7 @@ Que doit obligatoirement contenir la conclusion d'une mission d'assurance ?
 + Dès la planification. | Elle s'exerce tout au long de la mission, affectation des auditeurs et programme compris.
 - Au début des tests. | La planification aurait échappé à tout regard.
 - À la relecture des dossiers. | Il serait trop tard pour corriger la direction prise.
-- Avant l'envoi du rapport. | Même remarque.
+- Avant l'envoi du rapport. | À ce stade, une erreur de planification ne se rattrape plus.
 
 # D9 (Norme 12.3)
 Un auditeur et son superviseur interprètent différemment les mêmes preuves, et leur désaccord persiste après discussion. Quelle est la bonne pratique ?

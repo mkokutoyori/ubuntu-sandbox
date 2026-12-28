@@ -70,3 +70,7 @@ export function withBalancedLetters(questions: readonly ExamQuestion[], seed: st
 export function correctLetter(question: ExamQuestion): OptionLetter {
   return OPTION_LETTERS[question.options.findIndex((option) => option.correct)];
 }
+
+export function inMixedOrder(questions: readonly ExamQuestion[], seed: string): ExamQuestion[] {
+  return shuffled(questions, seededRandom(`${seed}:order`));
+}

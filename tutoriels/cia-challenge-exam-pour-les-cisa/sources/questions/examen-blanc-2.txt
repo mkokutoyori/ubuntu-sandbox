@@ -1,0 +1,1049 @@
+# A1 (Norme 6.1)
+Le nouveau responsable de l'audit interne d'un hôpital constate que la loi fixe déjà une partie du mandat de sa fonction. Comment en tenir compte ?
++ Inscrire ces exigences légales dans la charte d'audit interne. | La Norme 6.1 demande que la charte contienne les exigences légales du mandat, lorsque la loi le prescrit en tout ou partie.
+- Se passer de charte, puisque la loi définit déjà l'essentiel du mandat. | La charte reste nécessaire : elle précise la position, les rattachements et l'engagement envers les Normes.
+- Demander au Conseil d'approuver une charte qui remplace les dispositions de la loi. | Le Conseil ne peut pas écarter une loi.
+- Mentionner la loi dans le plan d'audit de l'année, sans modifier la charte. | Le plan ne fonde pas le mandat.
+
+# A1 (Norme 6.2)
+Une charte approuvée il y a six ans désigne comme supérieur du responsable de l'audit un comité qui a été dissous depuis. Aucune mission n'a encore été gênée. Quelle est la meilleure décision ?
++ Proposer sans attendre une mise à jour de la charte au Conseil. | Les rattachements font partie du contenu minimal, et une charte inexacte sera contestée le jour où l'on en aura besoin.
+- Attendre le premier refus d'accès, qui démontrera l'utilité d'une révision. | On n'attend pas l'incident pour corriger une faiblesse connue.
+- Corriger la charte soi-même, puisqu'il s'agit d'un simple changement de nom. | Le rattachement a changé sur le fond, et seul le Conseil approuve la charte.
+- Faire valider la correction par le directeur général, qui a dissous le comité. | Il peut donner son avis, mais n'approuve pas la charte.
+
+# A1 (Norme 6.3)
+Un membre du Conseil demande quel intérêt il aurait à approuver lui-même le budget de l'audit interne, au lieu de laisser ce soin au directeur général. Quel argument est le plus solide ?
++ La fonction pourrait être affaiblie par ceux qu'elle doit évaluer. | L'approbation du budget par le Conseil protège la capacité de la fonction à remplir son mandat.
+- Le Conseil connaît mieux que la direction le coût réel des missions d'audit. | Ce n'est généralement pas le cas.
+- La loi interdit à un directeur général de donner son avis sur ce budget. | Son avis est au contraire recueilli.
+- Le Conseil pourra ainsi choisir lui-même les missions réalisées dans l'année. | Il approuve le plan que propose le responsable de l'audit.
+
+# A1 (Domaine III)
+Le Conseil refuse de rencontrer le responsable de l'audit interne en l'absence de la direction générale. Que doit faire ce dernier au regard des Normes ?
++ Expliquer l'effet de ce refus sur la fonction et documenter la discussion. | Les conditions essentielles se discutent avec le Conseil, y compris les conséquences de leur absence.
+- Déclarer que la fonction reste pleinement conforme, car le refus vient du Conseil. | L'origine du refus ne supprime pas ses conséquences.
+- Organiser des rencontres informelles avec un membre du Conseil, à l'insu des autres. | Ce serait déloyal envers le Conseil.
+- Cesser toute activité jusqu'à ce que le Conseil revienne sur sa décision. | La réaction serait disproportionnée.
+
+# A1 (Domaine I)
+Un directeur présente l'audit interne à ses équipes comme « le service qui garantit que nos contrôles fonctionnent ». Comment corriger cette phrase ?
++ L'audit interne fournit une assurance, sans donner de garantie. | Il renforce la confiance des parties prenantes ; il ne promet ni l'absence d'erreur ni celle de fraude.
+- L'audit interne met en place les contrôles et la direction garantit leur bon fonctionnement. | C'est la direction qui met en place les contrôles.
+- L'audit interne garantit seulement les contrôles qui portent sur les états financiers. | Il ne garantit rien, et son champ est bien plus large.
+- L'audit interne recherche les fraudes, et l'audit externe garantit les contrôles internes. | Aucune des deux affirmations n'est exacte.
+
+# A2 (Norme 7.1)
+Le responsable de l'audit interne est rattaché au Conseil. Mais ses déplacements, ses recrutements et ses achats doivent tous être autorisés par le directeur financier, qui en a refusé plusieurs cette année. Quelle analyse est la meilleure ?
++ Le rattachement administratif peut, dans les faits, limiter la fonction. | L'indépendance se juge sur la réalité : un pouvoir de blocage sur les moyens équivaut à une restriction.
+- L'indépendance est assurée, puisque le rattachement fonctionnel est conforme aux Normes. | Un organigramme correct ne suffit pas si les moyens sont bloqués.
+- Ces refus relèvent de la gestion courante et ne concernent pas le Conseil. | Leur accumulation touche la capacité à remplir le mandat.
+- Le responsable de l'audit devrait être rattaché entièrement au directeur financier. | L'atteinte serait plus grave encore.
+
+# A2 (Norme 7.1)
+Le responsable de l'audit interne a dirigé la logistique pendant un intérim de quatre mois, terminé en mars. En septembre, le Conseil souhaite une assurance sur la logistique. Qui peut la fournir ?
++ Un prestataire externe indépendant, qui rend compte au Conseil. | La période de douze mois après la fin de l'intérim court jusqu'en mars de l'année suivante.
+- L'équipe d'audit interne, car l'intérim est terminé depuis six mois. | Il faut douze mois, pas six.
+- L'équipe d'audit interne, si l'adjointe signe le rapport à la place du responsable. | Elle reste sous son autorité.
+- Le nouveau directeur de la logistique, au moyen d'une auto-évaluation. | Ce n'est pas une assurance indépendante.
+
+# A2 (Norme 13.3)
+Des données nécessaires à une mission ont été effacées par une panne avant l'arrivée des auditeurs. Personne n'est en faute. S'agit-il d'une limitation de périmètre ?
++ Oui, car l'équipe ne peut pas réaliser le travail comme prévu. | Une limitation se définit par son effet sur les travaux, pas par une intention.
+- Non, car la direction n'a pas cherché à empêcher la mission. | L'intention n'est pas un critère.
+- Non, car la panne a eu lieu avant le début de la mission. | Le moment n'y change rien.
+- Oui, mais elle n'a pas à être mentionnée, puisqu'elle est involontaire. | Le lecteur doit connaître toute limitation.
+
+# A2 (Norme 7.1)
+Un directeur propose à l'audit interne un « partenariat » : l'équipe lui montre ses projets de rapport, et il choisit ceux qui iront au Conseil. Que menace d'abord cette proposition ?
++ L'accès direct du responsable de l'audit au Conseil. | La direction placerait un filtre sur ce que le Conseil peut savoir.
+- La compétence technique des auditeurs de l'équipe. | Elle n'est pas concernée.
+- La confidentialité des dossiers de travail de la mission. | Ce n'est pas l'enjeu principal.
+- La qualité de rédaction des projets de rapport. | Elle pourrait même s'améliorer, ce qui ne règle rien.
+
+# A2 (Norme 7.1)
+Dans un groupe, la responsable de l'audit d'une filiale dépend du directeur de cette filiale, qui fixe son salaire et peut la licencier. Quelle solution protège le mieux l'indépendance ?
++ La rattacher au responsable de l'audit interne du groupe. | Elle échappe ainsi au pouvoir de celui dont elle évalue l'activité.
+- Lui demander une déclaration annuelle d'indépendance signée. | Une déclaration ne modifie pas le lien de dépendance.
+- Limiter ses missions aux services dirigés par d'autres personnes. | Dans une filiale, tous dépendent du même directeur.
+- Doubler la fréquence de ses rapports au directeur de la filiale. | Elle resterait dépendante de lui.
+
+# A3 (Modèle des Trois Lignes)
+Le directeur des risques affirme : « Nous validons les méthodes, nous suivons les expositions, et nous assurons aussi le Conseil en toute indépendance. » Quelle partie de sa phrase est contestable ?
++ L'indépendance, car sa fonction fait partie de la direction. | La deuxième ligne apporte expertise et regard critique, mais seule la troisième est indépendante de la direction.
+- La validation des méthodes, qui est réservée à l'audit interne. | L'expertise méthodologique relève bien de la deuxième ligne.
+- Le suivi des expositions, qui appartient à la première ligne seulement. | Le suivi est un rôle typique de la deuxième ligne.
+- Aucune, car les trois lignes sont indépendantes les unes des autres. | Les deux premières appartiennent à la direction.
+
+# A3 (Norme 7.1)
+À la demande du Conseil, l'audit interne coordonne pendant un an le lancement de la gestion des risques. Quel signe montrerait que la limite a été franchie ?
++ L'audit interne décide des budgets alloués aux réponses aux risques. | Décider des réponses et de leurs moyens est une responsabilité de la direction.
+- L'audit interne propose un modèle de fiche de risque aux directions. | C'est une aide méthodologique acceptable.
+- L'audit interne anime les réunions où les directions présentent leurs risques. | Une animation, sans décision.
+- L'audit interne prévoit la date à laquelle il cessera cette coordination. | C'est au contraire une mesure de protection.
+
+# A3 (Norme 9.5)
+Une entreprise dispose d'une gestion des risques mature, bien évaluée par des tiers. Quel effet cela a-t-il sur l'audit interne ?
++ Il peut s'appuyer davantage sur ses travaux, après les avoir évalués. | La maturité permet une confiance plus grande, documentée, sans dispenser de jugement.
+- Il peut cesser d'évaluer les risques pour établir son propre plan. | L'évaluation documentée du responsable de l'audit reste exigée.
+- Il doit refaire tous ces travaux pour préserver son indépendance. | Ce serait un gaspillage ; se coordonner ne menace pas l'indépendance.
+- Il doit confier le choix de ses missions au directeur des risques. | Le plan relève du responsable de l'audit et du Conseil.
+
+# A3 (Modèle des Trois Lignes)
+Une chargée de clientèle vérifie l'identité d'un client avant d'ouvrir un compte. Le service conformité relit chaque mois un échantillon de ces dossiers. L'audit interne évalue l'ensemble. Quel contrôle relève de la première ligne ?
++ La vérification de l'identité à l'ouverture. | Elle est réalisée par celle qui fournit le service et gère le risque au quotidien.
+- La relecture mensuelle d'un échantillon. | C'est un suivi de deuxième ligne.
+- L'évaluation de l'ensemble du dispositif. | C'est l'assurance de la troisième ligne.
+- Les trois, puisqu'ils visent le même risque. | Un même risque peut être couvert par plusieurs lignes.
+
+# A4 (Norme 2.2)
+Un auditeur a rédigé, il y a dix-huit mois, la procédure de trésorerie qu'il doit maintenant auditer. Le délai de douze mois est dépassé. Quelle est la meilleure analyse ?
++ L'atteinte n'est plus présumée, mais elle doit encore être appréciée. | Le délai de douze mois est un seuil de présomption ; juger son propre texte reste une situation à examiner.
+- L'atteinte a disparu, puisque les Normes fixent un délai de douze mois. | L'écoulement du délai ne supprime pas un biais réel.
+- L'atteinte est définitive, car il est l'auteur de la procédure auditée. | Aucune interdiction définitive n'est posée.
+- L'atteinte disparaît s'il est accompagné d'un auditeur plus expérimenté. | L'accompagnement aide, sans remplacer l'appréciation.
+
+# A4 (Norme 2.1)
+Une équipe apprend dès le premier jour que « ce service a toujours été irréprochable ». Au fil des tests, elle explique chaque anomalie par le hasard. Quel biais est à l'œuvre ?
++ Le biais de confirmation. | L'équipe interprète les faits de façon à préserver son idée de départ.
+- Le biais d'auto-révision. | Elle n'examine pas son propre travail.
+- Le conflit d'intérêts. | Aucun intérêt personnel n'est décrit.
+- Le biais du survivant. | Il consiste à ne regarder que les cas qui ont réussi.
+
+# A4 (Norme 2.3)
+Un auditeur signale à son responsable qu'il a prêté une somme importante au directeur du service qu'il va auditer. Le responsable juge le risque réel. Quelle réponse est la plus appropriée ?
++ Affecter un autre auditeur à cette mission. | L'atteinte est traitée par la réaffectation, et elle est documentée.
+- Demander au directeur de rembourser avant le début des tests. | Le remboursement n'efface pas la relation, et la fonction n'a pas à s'en mêler.
+- Maintenir l'auditeur, puisqu'il a fait preuve de transparence. | Déclarer est nécessaire, pas suffisant.
+- Annuler la mission et la retirer du plan d'audit de l'année. | Le risque à auditer existe toujours.
+
+# A4 (Norme 2.2)
+Laquelle de ces activités de conseil est compatible avec une future mission d'assurance sur le même sujet ?
++ Présenter à l'équipe de projet les principes d'un bon contrôle. | L'équipe reste auteur de ses choix ; l'auditeur n'évaluera pas son propre travail.
+- Écrire la procédure de contrôle que le service appliquera. | Il s'agirait d'une auto-révision.
+- Paramétrer les droits d'accès dans la nouvelle application. | C'est une tâche opérationnelle.
+- Choisir le fournisseur au nom de la direction du projet. | C'est une décision de gestion.
+
+# A4 (Norme 2.3)
+Une auditrice pense qu'un collègue manque d'objectivité, mais n'en a aucune preuve. Que doit-elle faire ?
++ En parler au responsable de l'audit interne, avec les faits observés. | Une atteinte possible, même apparente, doit pouvoir être appréciée par la bonne personne.
+- Refaire discrètement les tests de son collègue pour s'en assurer. | Ce n'est ni son rôle ni une démarche loyale.
+- Attendre d'en avoir la preuve avant d'évoquer le sujet. | La mission risque d'être terminée avant.
+- Interroger le service audité sur le comportement du collègue. | Cela affaiblirait la mission et la fonction.
+
+# A5 (Norme 5.2)
+Pour gagner du temps, un auditeur veut utiliser un outil d'intelligence artificielle gratuit, en ligne, afin de traduire des contrats de clients. Que doit-il vérifier d'abord ?
++ Que l'organisation autorise cet outil pour ce type de données. | Les politiques de protection de l'information s'appliquent aussi aux outils nouveaux.
+- Que la traduction obtenue est meilleure que celle d'un collègue. | La qualité compte, mais la divulgation vient en premier.
+- Que les contrats ne dépassent pas la taille acceptée par l'outil. | Une question technique secondaire.
+- Que le responsable audité préfère recevoir une version traduite. | Sa préférence ne règle pas la confidentialité.
+
+# A5 (Norme 5.2)
+Une ancienne auditrice, partie chez un concurrent, demande à un ex-collègue « juste la structure » d'un programme de travail, qui mentionne des seuils de contrôle internes. Que doit-il répondre ?
++ Refuser, car le document contient des informations internes. | Les seuils révèlent des éléments du contrôle interne à une personne non autorisée.
+- Accepter, puisqu'elle a elle-même participé à sa rédaction. | Son autorisation a cessé avec son départ.
+- Accepter, à condition qu'elle s'engage à ne pas le diffuser. | Un engagement privé n'autorise pas la divulgation.
+- Lui conseiller de s'adresser directement au service audité. | Ce service n'a pas non plus à le lui transmettre.
+
+# A5 (Norme 5.1)
+Quelle situation respecte le mieux le principe de propriété de l'information ?
++ Rendre au service juridique les originaux empruntés, dès la fin des tests. | L'accès était lié à la mission ; le propriétaire et ses règles sont respectés.
+- Garder une copie personnelle des fichiers, au cas où la mission serait contestée. | La preuve se conserve dans le dossier, pas chez soi.
+- Transmettre à la gestion des risques toutes les données reçues, puisqu'elle est interne. | Un service interne n'est pas pour autant autorisé.
+- Réutiliser les données des clients pour former les nouveaux auditeurs de l'équipe. | L'usage est différent de celui pour lequel elles ont été obtenues.
+
+# A6 (Norme 12.1)
+Lequel de ces constats ne peut être révélé que par une auto-évaluation périodique, et non par la supervision des missions ?
++ La charte ne mentionne pas l'engagement envers les Normes. | Cet écart concerne la fonction, qu'aucune relecture de mission n'examine.
+- Un dossier de travail ne précise pas la source de ses données. | La supervision le relève mission par mission.
+- Un programme de travail a été modifié sans approbation. | La supervision de la mission aurait dû le relever.
+- Un constat a été rédigé sans indiquer sa cause racine. | La relecture du constat suffit à le voir.
+
+# A6 (Norme 8.4)
+Un évaluateur externe a, l'an dernier, conseillé la fonction d'audit interne sur la rédaction de ses méthodologies. Quel problème cela pose-t-il ?
++ Il évaluerait en partie le résultat de ses propres conseils. | Les relations passées, présentes ou futures peuvent atteindre l'indépendance de l'évaluateur.
+- Aucun, puisqu'il connaît déjà bien la fonction évaluée. | Cette connaissance vient d'une relation qui l'engage.
+- Aucun, si les conseils ont été gratuits et de courte durée. | L'atteinte ne dépend pas du prix.
+- Il ne pourrait plus être titulaire du CIA pendant un an. | Il n'y a aucun lien.
+
+# A6 (Norme 8.3)
+Le programme qualité montre une conformité parfaite aux Normes. Mais le Conseil juge que l'audit interne ne traite jamais les sujets importants. Que faut-il en conclure ?
++ La qualité est incomplète, car les objectifs ne sont pas atteints. | La qualité associe la conformité et l'atteinte des objectifs de performance.
+- La qualité est démontrée, car la conformité en est la seule mesure. | C'est une partie de la définition seulement.
+- Le Conseil se trompe, car il n'est pas compétent en audit interne. | Ses attentes comptent dans l'évaluation de la performance.
+- Les Normes ne conviennent pas à une organisation de ce type. | Rien ne permet de l'affirmer.
+
+# A6 (Norme 8.4)
+La dernière évaluation externe date de quatre ans. L'organisation vient de doubler de taille, et son responsable de l'audit a changé. Quelle proposition au Conseil est la plus pertinente ?
++ Avancer l'évaluation externe, sans attendre l'échéance des cinq ans. | Cinq ans est un maximum ; des changements importants peuvent justifier une évaluation plus précoce.
+- Reporter l'évaluation de deux ans, le temps que l'organisation se stabilise. | L'intervalle maximal serait dépassé.
+- Remplacer l'évaluation externe par deux auto-évaluations successives. | Sans validation indépendante, elles ne la remplacent pas.
+- Maintenir la date prévue, car les Normes interdisent toute évaluation anticipée. | Elles fixent un minimum, pas un calendrier.
+
+# A7 (Norme 15.1)
+Un auditeur a dû utiliser un échantillon plus petit que ne l'exige la méthodologie de sa fonction. Les Normes, elles, n'ont pas été enfreintes. Que faire ?
++ Documenter l'écart et en apprécier l'effet sur les conclusions. | Les méthodologies doivent être suivies ; un écart justifié se documente, et son effet s'évalue.
+- Déclarer dans le rapport une non-conformité générale aux Normes. | Elle n'est pas établie par l'énoncé.
+- Ne rien noter, puisque les Normes n'imposent pas de taille d'échantillon. | Elles demandent de suivre les méthodologies de la fonction.
+- Modifier la méthodologie après coup, pour l'adapter à l'échantillon. | On changerait la règle pour effacer l'écart.
+
+# A7 (Norme 8.3)
+Le directeur général demande que la non-conformité relevée par l'évaluation externe ne soit pas présentée au Conseil avant sa correction. Que doit répondre le responsable de l'audit interne ?
++ Que le Conseil doit recevoir les résultats dès que l'évaluation est terminée. | La communication est exigée à l'issue de l'évaluation, avec les plans de correction éventuels.
+- Que le Conseil sera informé lorsque la correction aura été vérifiée par un tiers. | Le Conseil serait privé d'une information à laquelle il a droit.
+- Que l'évaluateur externe décidera seul du moment de cette présentation. | Le responsable de l'audit garde ses propres obligations.
+- Que le directeur général peut présenter lui-même un résumé des résultats. | Ce serait un filtre entre l'évaluation et le Conseil.
+
+# A8 (Norme 12.2)
+Une fonction mesure « 100 % du plan réalisé » chaque année. Le Conseil découvre que les missions difficiles étaient toujours retirées du plan en cours d'année. Quelle leçon en tirer ?
++ Un indicateur se lit avec les modifications qui l'ont influencé. | Un taux parfait peut cacher un dénominateur qui change ; d'où l'intérêt d'un avis qualitatif.
+- Un indicateur quantitatif ne devrait jamais être présenté au Conseil. | Il est utile, s'il est bien construit.
+- La cible devrait être abaissée pour laisser plus de souplesse à l'équipe. | Le problème n'est pas le niveau de la cible.
+- Le plan ne devrait jamais être modifié après son approbation. | Il doit rester dynamique.
+
+# A8 (Norme 12.2)
+Dans un tableau de bord équilibré pour l'audit interne, quel indicateur relève de l'apprentissage et du développement ?
++ La part des auditeurs qui ont suivi leur plan de formation. | Elle mesure la progression des compétences.
+- Le délai moyen entre la clôture et la communication finale. | C'est un indicateur de processus interne.
+- La satisfaction du comité d'audit envers les rapports reçus. | Elle concerne les parties prenantes.
+- L'écart entre les dépenses de l'année et le budget approuvé. | C'est un indicateur financier.
+
+# B1 (Norme 9.3)
+Une fonction de trois personnes n'a pas de manuel écrit. Son responsable estime que « tout le monde sait comment faire ». Quel est le principal risque ?
++ Des missions menées de façon différente selon la personne. | Sans méthodologies établies, la cohérence et la qualité dépendent de chacun, et disparaissent avec un départ.
+- Une sanction automatique prononcée par l'IIA. | L'IIA ne sanctionne pas une fonction de cette façon.
+- L'impossibilité de recruter un quatrième auditeur. | Le recrutement resterait possible.
+- La perte immédiate du droit d'accès aux données. | L'accès vient du mandat.
+
+# B1 (Norme 12.3)
+Deux cabinets répondent à un appel d'offres pour une mission interne. Le moins cher vend aussi le logiciel qui sera audité. Que doit décider le responsable de l'audit interne ?
++ L'écarter pour cette mission, car son objectivité serait atteinte. | Il jugerait un produit qu'il vend ; le prix ne compense pas ce conflit d'intérêts.
+- Le retenir, car sa connaissance du logiciel améliorera la mission. | La compétence ne supprime pas l'atteinte.
+- Le retenir, en lui demandant de ne pas parler de son logiciel. | L'audit perdrait tout son sens.
+- Laisser le directeur informatique choisir entre les deux cabinets. | L'audité ne choisit pas son auditeur.
+
+# B1 (Norme 9.4)
+Les demandes de conseil occupent 70 % du temps d'une fonction, et trois risques majeurs n'ont pas été couverts depuis trois ans. Par où commencer ?
++ Présenter au Conseil l'écart entre les risques majeurs et leur couverture. | La répartition des services se décide au regard du mandat et des risques, en connaissance de cause.
+- Refuser dès demain toute nouvelle demande de conseil des directions. | Une règle uniforme, décidée seul, sans analyse.
+- Requalifier les missions de conseil en missions d'assurance dans les statistiques. | On corrigerait l'image, pas la réalité.
+- Embaucher des consultants, qui remplaceront progressivement les auditeurs de l'équipe. | La solution précède l'analyse.
+
+# B2 (Norme 10.1)
+Un budget approuvé prévoit 400 heures pour une mission. À mi-parcours des travaux, 320 heures ont déjà été utilisées. Quelle est la meilleure réaction du superviseur ?
++ Chercher la cause de l'écart et estimer les heures qui restent nécessaires. | Il faut comprendre avant de choisir entre rallonge, réduction du périmètre et autre solution.
+- Demander à l'équipe de terminer dans les 80 heures qui restent disponibles. | La qualité des travaux serait sacrifiée.
+- Augmenter le budget de 240 heures, pour maintenir le rythme actuel. | On paierait un problème que l'on ne comprend pas.
+- Arrêter la mission et conclure à partir des tests déjà réalisés. | Les conclusions risqueraient de manquer d'appui.
+
+# B2 (Norme 10.2)
+Une excellente auditrice annonce son départ. Elle regrette de refaire chaque année les mêmes tests, sans perspective. Quelle mesure aurait le mieux agi sur cette cause ?
++ Lui confier des missions variées et davantage de responsabilités. | L'enrichissement et la variété répondent au manque d'intérêt et de perspectives.
+- Lui verser une prime annuelle calculée sur le nombre de tests réalisés. | Elle encouragerait exactement ce qui la lasse.
+- Lui offrir un bureau plus grand et un meilleur équipement informatique. | Le confort ne répond pas à la cause.
+- Allonger son préavis, afin de disposer du temps nécessaire à son remplacement. | On traite la conséquence.
+
+# B2 (Norme 10.2)
+Un superviseur observe qu'un auditeur brillant interrompt souvent les personnes qu'il interroge. Quand et comment lui en parler ?
++ Peu après l'entretien, en privé, à partir d'un exemple précis. | Un retour utile est rapide, factuel, et respecte la personne.
+- Pendant l'entretien, devant la personne interrogée, pour corriger aussitôt. | L'auditeur serait humilié et l'entretien perdu.
+- Lors de l'évaluation annuelle, avec une note globale sur la communication. | Trop tard et trop général.
+- Dans un courriel adressé à toute l'équipe, sans citer son nom. | L'intéressé ne se reconnaîtra peut-être pas.
+
+# B2 (Norme 10.3)
+Six mois après l'achat d'un outil d'analyse coûteux, deux auditeurs sur douze l'utilisent. Quelle question le responsable de l'audit aurait-il dû se poser avant l'achat ?
++ Qui saura s'en servir, et avec quelle formation ? | La mise en œuvre d'une technologie suppose de former les auditeurs.
+- Quels concurrents ont fait l'acquisition du même outil ? | Leur choix ne dit rien de nos besoins.
+- L'outil est-il le plus complet de tous ceux du marché ? | Un outil trop riche est parfois la cause du problème.
+- Le fournisseur propose-t-il un paiement en plusieurs fois ? | Une question de trésorerie.
+
+# B3 (Norme 9.2)
+Le Conseil reproche à la stratégie d'audit interne d'être « une liste de projets sans fil conducteur ». Quel élément manque sans doute ?
++ Une vision qui relie les initiatives à un but commun. | La stratégie comprend une vision, des objectifs stratégiques et des initiatives qui les servent.
+- Un calendrier détaillé, semaine par semaine, de chaque projet. | Le détail n'apporte pas de sens.
+- Une estimation des économies que chaque projet permettra. | Utile, sans créer un fil conducteur.
+- Une liste plus longue, qui couvre toutes les activités de la fonction. | On aggraverait le défaut.
+
+# B3 (Norme 9.2)
+Une banque annonce qu'elle confiera la moitié de ses opérations à des prestataires d'ici à trois ans. Quelle adaptation de la stratégie d'audit interne est la plus cohérente ?
++ Développer les compétences liées aux risques des tierces parties. | La stratégie d'audit anticipe les changements de l'organisation.
+- Réduire l'équipe de moitié, puisque la moitié des opérations s'en va. | La banque reste responsable des risques de ses prestataires.
+- Cesser d'auditer les opérations confiées, désormais auditées ailleurs. | La banque répond toujours des risques des opérations qu'elle confie.
+- Attendre la troisième année, pour adapter la stratégie à la réalité. | L'audit interne serait en retard sur les risques.
+
+# B4 (Norme 8.1)
+Deux membres du Conseil demandent séparément au responsable de l'audit interne des missions incompatibles entre elles. Comment agir ?
++ Porter les deux demandes au comité d'audit, avec leurs effets sur le plan. | Le Conseil tranche collectivement ; le responsable de l'audit apporte l'analyse des risques et des ressources.
+- Satisfaire la demande du membre le plus ancien, en informant l'autre. | L'ancienneté n'est pas un critère.
+- Réaliser la moitié de chacune des deux missions, par souci d'équité. | Aucune des deux ne serait concluante.
+- Demander au directeur général de choisir entre les deux demandes reçues. | Il n'arbitre pas les attentes du Conseil.
+
+# B4 (Norme 11.1)
+Un régulateur signale au responsable de l'audit interne qu'il s'intéresse désormais aux paiements instantanés. Quel est l'intérêt de cette relation ?
++ Elle permet de comprendre les attentes et d'anticiper un risque. | Les régulateurs font partie des parties prenantes avec lesquelles bâtir une relation.
+- Elle dispense l'organisation de déposer ses déclarations réglementaires. | Aucune relation n'efface une obligation.
+- Elle autorise l'audit interne à transmettre ses dossiers sans formalité. | La communication externe reste encadrée.
+- Elle permet au régulateur de fixer le plan d'audit interne de l'année. | Le plan est approuvé par le Conseil.
+
+# B4 (Norme 11.3)
+Le responsable de l'audit interne repère le même défaut de formation dans des missions réalisées par trois équipes différentes. Quelle communication apporte le plus de valeur ?
++ Présenter ce thème, sa cause probable et ses conséquences pour l'organisation. | La vision d'ensemble permet une action unique et durable.
+- Renvoyer aux trois directions une copie des rapports des deux autres. | Chacune verrait des constats, pas la cause commune.
+- Publier un quatrième rapport, qui reprend mot pour mot les trois premiers. | Rien de neuf pour le lecteur.
+- Attendre une quatrième mission, afin de confirmer définitivement la tendance. | L'information est déjà utile.
+
+# B5 (Norme 9.4)
+En construisant l'univers d'audit à partir du seul organigramme, quel type de risque a-t-on le plus de chances d'oublier ?
++ Ceux qui apparaissent entre deux services. | Un processus traverse les services ; ses points de passage n'appartiennent à personne sur l'organigramme.
+- Ceux des services les plus importants. | Ils sont bien visibles sur l'organigramme.
+- Ceux des services dirigés par un membre du comité exécutif. | Ils figurent en bonne place sur l'organigramme.
+- Ceux des services qui ont changé de nom. | Un organigramme à jour les contient.
+
+# B5 (Norme 9.4)
+Une organisation expérimente un registre partagé (chaîne de blocs) pour tracer ses livraisons. Quelle question un auditeur généraliste devrait-il poser en premier ?
++ Comment corrige-t-on une information fausse une fois enregistrée ? | La difficulté de modifier les données est la force et le risque de cette technologie.
+- Quelle fonction de hachage est utilisée pour relier les blocs entre eux ? | Un détail technique, à confier à un spécialiste si nécessaire.
+- Combien de blocs le registre contiendra-t-il à la fin de l'année ? | Le volume n'est pas le principal enjeu.
+- Quel langage de programmation l'équipe a-t-elle choisi pour ce projet ? | Sans intérêt pour l'évaluation des risques.
+
+# B5 (Norme 9.4)
+Le directeur général demande une mission sur la cantine du siège. Le responsable de l'audit juge le risque très faible. Quelle réponse est la plus professionnelle ?
++ Chercher ce qui motive la demande, puis la comparer aux autres priorités. | La demande cache peut-être une information utile ; elle sera évaluée comme les autres.
+- Accepter immédiatement, car la demande vient du sommet de l'organisation. | L'origine ne dispense pas de l'analyse.
+- Refuser immédiatement, car le sujet n'est pas digne d'une mission d'audit. | On se prive d'une information, et d'une relation.
+- L'inscrire au plan de l'année suivante, sans autre commentaire ni réponse. | C'est une façon d'éviter la question.
+
+# B6 (Norme 9.4)
+Le responsable de l'audit interne note tous les risques entre 3 et 3,4 sur 5. Quel est le problème de cette évaluation ?
++ Elle ne permet pas de choisir entre les missions. | Une évaluation qui ne distingue rien ne sert pas à établir des priorités.
+- Elle n'utilise pas une échelle de 1 à 10. | La taille de l'échelle n'est pas en cause.
+- Elle montre que l'organisation maîtrise bien ses risques. | Elle montre surtout un manque de discrimination.
+- Elle doit être approuvée par le directeur des risques. | Son accord ne résoudrait rien.
+
+# B6 (Norme 9.4)
+Une cyberattaque touche un concurrent direct au mois de mai. Le plan ne prévoit rien sur ce sujet avant l'année suivante. Quelle est la démarche la plus conforme aux Normes ?
++ Réévaluer ce risque, puis proposer au Conseil une modification du plan si elle se justifie. | Un plan dynamique réagit à l'évolution des risques, après analyse et approbation des changements importants.
+- Remplacer immédiatement la mission en cours par un audit de cybersécurité de toute l'organisation. | Une réaction sans analyse ni approbation.
+- Conserver le plan, puisque l'attaque a visé une autre organisation que la sienne. | L'événement renseigne sur la probabilité du risque.
+- Demander à la direction informatique de confirmer par écrit que l'organisation est protégée. | Une déclaration ne remplace pas une évaluation.
+
+# B6 (Norme 9.4)
+Quelle information le Conseil devrait-il trouver dans la présentation du plan d'audit, au-delà de la liste des missions ?
++ Les domaines à haut risque qui ne seront pas couverts, et pourquoi. | Les Normes demandent de communiquer cette justification.
+- Le nom de chaque auditeur affecté à chacune des missions. | Un détail d'organisation interne.
+- La date précise de chacune des réunions de clôture. | Un détail de calendrier, sans intérêt pour la surveillance du Conseil.
+- Les questions qui seront posées pendant les entretiens. | Elles relèvent de la planification des missions.
+
+# B7 (Norme 9.5)
+Un prestataire remet un rapport d'assurance sur ses contrôles. Il couvre la période de janvier à juin ; la mission interne porte sur l'année entière. Que doit faire l'auditeur ?
++ Rechercher une assurance complémentaire pour les six derniers mois. | Avant de s'appuyer sur un travail externe, on vérifie que son périmètre et sa période répondent au besoin.
+- Accepter le rapport pour l'année, puisqu'il ne contient aucune exception. | Il ne dit rien du second semestre.
+- Écarter le rapport en totalité, car sa période est incomplète. | Il reste utile pour le premier semestre.
+- Demander au prestataire de changer la date indiquée sur son rapport. | Ce serait falsifier une preuve.
+
+# B7 (Norme 9.5)
+Sur une carte d'assurance, un même risque faible est couvert par quatre fournisseurs, et un risque élevé par aucun. Quelle recommandation s'impose ?
++ Redéployer une partie de l'effort vers le risque élevé. | La carte sert à corriger les doublons et les zones non couvertes.
+- Ajouter un cinquième fournisseur sur le risque élevé seulement. | Il faut d'abord utiliser l'effort déjà disponible.
+- Supprimer toute assurance sur le risque faible, devenue inutile. | Une couverture réduite peut rester justifiée.
+- Conserver la répartition, car elle résulte de choix anciens. | L'ancienneté d'un choix n'en fait pas la valeur.
+
+# C1 (Norme 13.3)
+Une mission est demandée après un incident. La direction veut connaître « le responsable ». Comment l'auditeur doit-il formuler l'objectif ?
++ Déterminer pourquoi les contrôles n'ont pas empêché l'incident. | L'audit porte sur les processus et leurs causes, pas sur la recherche d'un coupable.
+- Identifier la personne qui a commis la faute et proposer une sanction. | Cela relève d'une enquête et de la direction.
+- Confirmer que l'incident ne pouvait pas être évité par la direction. | La conclusion est écrite d'avance.
+- Calculer la perte subie, sans se prononcer sur ses origines. | La cause resterait inconnue, et l'incident pourrait se répéter.
+
+# C1 (Norme 13.3)
+Une directrice demande d'exclure un site du périmètre, car « l'équipe est épuisée ». Ce site représente la moitié du risque. Quelle réponse est la meilleure ?
++ Proposer un calendrier ou une organisation qui allège la charge du site. | On cherche une solution qui respecte la contrainte sans renoncer à l'objectif.
+- Exclure le site, afin de préserver de bonnes relations avec la directrice. | L'objectif de la mission ne pourrait plus être atteint.
+- Auditer le site à la date prévue, sans tenir compte de la remarque reçue. | L'auditeur ignore une contrainte réelle, qu'il pourrait aménager.
+- Exclure le site et conclure tout de même sur l'ensemble de l'activité. | La conclusion serait trompeuse.
+
+# C1 (Exigence Thématique Tierces parties)
+Une mission d'assurance porte sur la relation avec un hébergeur de données. Quelle étape du cycle de vie d'une tierce partie est la plus souvent oubliée, et mérite d'entrer dans le périmètre ?
++ Le désengagement : accès coupés, données rendues ou détruites. | Le cycle couvre la sélection, la contractualisation, l'intégration, le suivi et le désengagement.
+- La fixation du prix : comparaison des tarifs avec ceux du marché. | Elle fait partie de la sélection, rarement oubliée.
+- La signature du contrat : présence des deux signatures requises. | Un point simple, généralement vérifié.
+- Le paiement des factures : respect des délais prévus au contrat. | Il relève du processus fournisseurs.
+
+# C1 (Exigences Thématiques)
+Une équipe écarte quatre exigences d'une Exigence Thématique, jugées sans rapport avec l'activité auditée. Que doit contenir le dossier ?
++ La justification de chacune des quatre exclusions. | Les exclusions sont permises, à condition d'être motivées, documentées et conservées.
+- L'accord écrit de l'IIA sur ces quatre exclusions. | L'IIA n'intervient pas dans les missions.
+- Rien de particulier, puisque les exigences ne s'appliquent pas. | L'absence de trace serait relevée par l'évaluation de la qualité.
+- Une promesse de les appliquer lors de la mission suivante. | Elles pourraient être tout aussi inapplicables.
+
+# C1 (Norme 13.2)
+Quelle information l'auditeur doit-il surtout tirer du rapport d'audit précédent sur la même activité ?
++ Les constats anciens et l'état des actions promises. | Ils orientent l'évaluation des risques et peuvent révéler des problèmes persistants.
+- La conclusion, qui pourra être reprise si rien n'a changé. | Une nouvelle mission exige ses propres preuves.
+- Le nombre d'heures, qui devra être identique cette fois-ci. | Il dépend des risques d'aujourd'hui.
+- La liste des tests, qui sera reproduite sans modification. | Le programme s'appuie sur les risques actuels.
+
+# C2 (Norme 13.4)
+Un service mesure sa réussite par « le nombre de dossiers traités ». Le Conseil, lui, attend « des décisions justes et rapides ». Que doit faire l'auditeur de ce critère ?
++ Constater qu'il n'est pas adéquat et en discuter avec la direction générale. | Le critère n'est pas aligné sur les objectifs de l'organisation.
+- L'utiliser tel quel, puisqu'il a été établi par la direction du service. | Il faut d'abord apprécier son caractère adéquat.
+- Le remplacer par son propre critère, puis l'annoncer dans le rapport final. | Un nouveau critère se discute avant l'évaluation.
+- Renoncer à évaluer la performance, faute de critère partagé par tous. | La discussion permet justement d'en établir un.
+
+# C2 (Norme 13.4)
+Pour évaluer la gestion des mots de passe, quelle source fournit les critères les plus appropriés, si elle est adéquate ?
++ La politique de sécurité approuvée par l'organisation. | Les critères adéquats de l'organisation s'utilisent en priorité.
+- Les habitudes de l'équipe qui administre les systèmes. | Elles décrivent la condition, pas l'état souhaité.
+- L'opinion du fournisseur du système d'exploitation. | Elle peut inspirer la politique, sans la remplacer.
+- Les pratiques d'une entreprise d'un autre secteur. | Leur pertinence n'est pas établie.
+
+# B2 (Norme 8.2)
+Une équipe de 5 auditeurs dispose de 190 jours de mission par personne. Le plan demande 1 100 jours, et une journée de prestataire coûte 800. Quel budget faut-il prévoir pour réaliser tout le plan sans embaucher ?
++ 120 000 | 5 × 190 = 950 jours ; il en manque 150, soit 150 × 800.
+- 880 000 | Ce calcul confie tout le plan au prestataire.
+- 152 000 | Ce calcul multiplie par 190 jours, la capacité d'une seule personne.
+- 40 000 | Ce calcul ne compte que 50 jours manquants.
+
+# B5 (Norme 9.4)
+Un audit imposé par la loi, un risque très élevé et une demande du Conseil se disputent les mêmes semaines. Quelle démarche est la meilleure ?
++ Garantir l'audit légal, puis présenter au Conseil les options pour les deux autres. | L'obligation légale s'impose ; le reste est un arbitrage éclairé entre risque et demande.
+- Traiter les trois en même temps, en réduisant de deux tiers le travail prévu sur chacun. | Trois conclusions fragiles, sans que personne l'ait décidé.
+- Commencer par la demande du Conseil, puis demander un délai aux autorités compétentes. | On prend un risque légal inutile.
+- Laisser les trois directions concernées se mettre d'accord entre elles sur l'ordre des missions. | Les audités ne fixent pas les priorités de l'audit.
+
+# C3
+Une entreprise paie en décembre le loyer de l'année suivante, soit 36 000. Comment cette somme doit-elle apparaître à la clôture du 31 décembre ?
++ À l'actif, comme charge payée d'avance. | Le service n'a pas encore été consommé : la dépense concerne l'année suivante.
+- En charge de l'année qui se termine. | Le bénéfice serait injustement réduit.
+- Dans les dettes à court terme. | L'entreprise ne doit rien : elle a déjà payé.
+- Nulle part avant le mois de janvier. | Le paiement a bien eu lieu et doit être enregistré.
+
+# C3
+Un client verse 50 000 en novembre pour un service qui sera rendu en février. L'entreprise enregistre immédiatement une vente. Quel est l'effet au 31 décembre ?
++ Le bénéfice est surévalué et les dettes sont sous-évaluées. | L'entreprise doit encore un service : la somme est une dette envers le client, pas un produit.
+- Le bénéfice est sous-évalué et l'actif est surévalué. | Le produit enregistré trop tôt augmente le bénéfice.
+- Le bénéfice est exact, puisque l'argent a bien été reçu. | La comptabilité d'engagement regarde la réalisation, pas l'encaissement.
+- Les dettes sont surévaluées et l'actif est sous-évalué. | La dette manque ; la trésorerie, elle, est juste.
+
+# C3
+Une entreprise possède des obligations qui rapportent 3 % par an. Les taux du marché passent à 5 %. Quel est l'effet sur la valeur de ces obligations ?
++ Elle baisse. | Les nouvelles obligations rapportent davantage : les anciennes ne se revendent qu'avec un rabais.
+- Elle monte. | Ce serait le cas si les taux du marché baissaient.
+- Elle ne change pas. | L'intérêt versé reste le même, mais pas la valeur de revente.
+- Elle devient nulle. | Elles continuent de rapporter 3 % et seront remboursées.
+
+# C3
+Une société vend un terrain 200 000, alors qu'il figure à l'actif pour 150 000. Quel est l'effet sur ses capitaux propres, avant impôt ?
++ Une hausse de 50 000. | Le gain augmente le bénéfice, donc les capitaux propres.
+- Une hausse de 200 000. | Il faut retirer la valeur du terrain, qui sort de l'actif.
+- Une baisse de 150 000. | Le terrain disparaît, mais il est remplacé par une somme supérieure.
+- Aucun effet. | Un actif est remplacé par un actif de valeur supérieure.
+
+# C3
+Un produit se vend 40, avec un coût variable de 25. Les coûts fixes sont de 90 000 et l'entreprise vise un bénéfice de 30 000. Combien d'unités doit-elle vendre ?
++ 8 000 | (90 000 + 30 000) ÷ (40 − 25).
+- 6 000 | C'est le seuil de rentabilité, sans bénéfice.
+- 3 000 | Ce calcul divise par le prix de vente entier.
+- 2 000 | Ce calcul ne couvre que le bénéfice visé.
+
+# C3
+Laquelle de ces situations révèle une faiblesse de l'environnement de contrôle, au sens du COSO ?
++ La direction félicite un vendeur qui a contourné une règle pour conclure. | L'exemple donné par la direction touche l'intégrité et les valeurs, base de tous les contrôles.
+- Un rapprochement bancaire est réalisé avec trois jours de retard. | C'est une faiblesse d'une activité de contrôle.
+- Une nouvelle réglementation n'a pas été analysée à temps. | C'est une faiblesse de l'évaluation des risques.
+- Un rapport d'incident n'est pas transmis au bon service. | C'est une faiblesse de l'information et de la communication.
+
+# C3
+Un système bloque automatiquement les commandes qui dépassent la limite de crédit du client. Mais les vendeurs peuvent eux-mêmes modifier cette limite. Que faut-il en penser ?
++ Le contrôle peut être neutralisé par ceux qu'il encadre. | Le blocage est automatisé, mais la donnée dont il dépend n'est pas protégée.
+- Le contrôle est efficace, puisqu'il est automatique et toujours actif. | L'automatisme ne vaut que par la fiabilité de ses paramètres.
+- Le contrôle est inutile, car les limites de crédit ne sont jamais respectées. | La limite est utile, si elle est fixée par une personne indépendante.
+- Le contrôle est détectif, car il signale les commandes après leur livraison. | Il agit avant : il est préventif.
+
+# C3
+Dans un processus de vente, quel est le meilleur moment pour vérifier la solvabilité d'un client ?
++ Avant l'acceptation de la commande. | Le contrôle préventif évite de livrer un client qui ne paiera pas.
+- Au moment de la livraison des produits. | L'entreprise a déjà engagé des coûts.
+- À l'envoi de la première relance de paiement. | Il est trop tard.
+- À la clôture annuelle des comptes. | On ne ferait que constater la perte.
+
+# C3
+Un directeur des achats possède, par l'intermédiaire de son épouse, une société qui fournit l'entreprise. Il ne l'a jamais déclaré. À quelle famille de fraude ce cas appartient-il ?
++ La corruption. | Le conflit d'intérêts dissimulé en est une des formes classiques.
+- Le détournement d'actifs. | Il suppose le vol ou l'usage abusif de biens de l'entreprise.
+- La falsification des états financiers. | Les comptes ne sont pas en cause dans l'énoncé.
+- L'écrémage des recettes. | Aucun encaissement n'est détourné.
+
+# C3
+Un chef des ventes gonfle ses résultats du quatrième trimestre en livrant des clients qui n'ont rien commandé, avant de reprendre les produits en janvier. Quelle vérification le révélerait le mieux ?
++ L'examen des retours enregistrés après la clôture. | Un volume anormal de retours en janvier trahit les ventes fictives de décembre.
+- Le recalcul des factures du quatrième trimestre. | Elles sont arithmétiquement exactes.
+- L'inventaire physique des immobilisations en fin d'année. | Aucun lien avec les ventes.
+- L'examen des salaires versés à l'équipe commerciale. | Il pourrait révéler la motivation, pas les ventes fictives.
+
+# C3 (Exigence Thématique Résilience)
+Une entreprise a un plan de continuité complet, approuvé il y a quatre ans et jamais testé. Quelle est la principale faiblesse ?
++ Rien ne montre qu'il fonctionnerait aujourd'hui. | L'organisation a changé, et un plan non testé reste une hypothèse.
+- Il n'a pas été rédigé par l'audit interne. | L'audit interne n'a pas à l'écrire.
+- Il est trop ancien pour avoir été approuvé. | L'approbation n'est pas en cause.
+- Il devrait être remplacé par une assurance. | L'assurance compense une perte ; elle ne maintient pas l'activité.
+
+# C4 (Norme 13.6)
+Une équipe adopte l'approche agile. Un auditeur en déduit qu'il n'est plus nécessaire de documenter les tests. Que lui répondre ?
++ Les exigences des Normes s'appliquent quelle que soit l'approche. | L'agilité change le rythme et l'organisation, pas les obligations de preuve et de documentation.
+- C'est exact, car l'agilité préfère les échanges directs aux documents. | La mission doit pouvoir être refaite par une personne compétente.
+- C'est exact, si la direction auditée assiste à toutes les réunions. | Sa présence ne remplace pas un dossier.
+- La documentation est nécessaire, mais seulement pour le dernier cycle. | Chaque cycle produit des résultats à soutenir.
+
+# C4
+Une mission réalisée entièrement à distance porte sur la sécurité physique d'un entrepôt. Quel est le principal inconvénient ?
++ L'auditeur ne voit que ce qu'on accepte de lui montrer. | L'observation directe est ici essentielle ; une caméra tenue par l'audité est une preuve limitée.
+- Le coût des déplacements augmente fortement pour l'équipe d'audit. | Il disparaît.
+- Les Normes interdisent les missions réalisées sans déplacement. | Elles ne l'interdisent pas.
+- La direction de l'entrepôt ne peut pas participer à la clôture. | Une réunion à distance reste possible.
+
+# C5 (Norme 13.2)
+Deux services ont reçu la même procédure. Dans le premier, les erreurs sont discutées en réunion ; dans le second, elles sont cachées par peur des reproches. Quel effet sur l'évaluation des risques ?
++ Le risque est plus élevé dans le second service. | Des erreurs cachées ne sont ni corrigées ni analysées : la culture affaiblit le contrôle.
+- Le risque est plus élevé dans le premier service. | On y parle davantage des erreurs, ce qui aide à les corriger.
+- Le risque est le même, puisque la procédure est identique. | L'application et la culture comptent autant que le texte.
+- Le risque ne peut pas être évalué sans statistiques d'erreurs. | L'absence de déclarations est déjà une information.
+
+# C5 (Norme 13.2)
+Une entreprise supprime deux niveaux hiérarchiques. Chaque manager encadre désormais vingt-huit personnes au lieu de huit. Quel contrôle devient le plus fragile ?
++ La supervision directe du travail. | L'étendue de l'encadrement augmente, et le temps consacré à chacun diminue.
+- La séparation physique des locaux. | Elle ne dépend pas du nombre de niveaux.
+- La sauvegarde automatique des données. | Elle ne dépend pas de l'encadrement.
+- La communication entre la base et la direction. | Elle devient en principe plus directe.
+
+# C5 (Norme 13.2)
+Un risque inhérent est jugé élevé. La direction a transféré une partie de la perte à un assureur. Quel effet ce transfert a-t-il ?
++ Il réduit le risque résiduel, sans supprimer le risque inhérent. | L'assurance est une réponse de la direction ; elle diminue l'impact financier qui reste à sa charge.
+- Il supprime le risque inhérent, pris en charge par l'assureur. | Le risque existe toujours, notamment pour la réputation.
+- Il augmente le risque résiduel, en raison du coût de la prime. | La prime est un coût connu, pas un risque.
+- Il n'a aucun effet, car l'assureur n'est pas dans l'organisation. | Le transfert est une réponse reconnue.
+
+# C5 (Norme 13.2)
+Au début d'une mission, la direction affirme : « Il n'y a jamais eu de fraude ici, ne perdez pas de temps sur ce sujet. » Que doit faire l'auditeur ?
++ Envisager tout de même les risques de fraude propres à l'activité. | La Norme 13.2 le demande pour chaque mission, quelle que soit l'opinion de la direction.
+- Retirer la fraude de l'évaluation, sur la foi de cette déclaration. | Une déclaration n'est pas une preuve d'absence.
+- Ouvrir immédiatement une enquête sur l'auteur de cette remarque. | Une phrase maladroite n'est pas un indice de fraude.
+- Demander une attestation signée, puis clore le sujet dans le dossier. | L'attestation ne dispense pas de l'analyse.
+
+# C6
+Un auditeur veut s'assurer que les remises accordées ont été autorisées. Les autorisations sont données par courriel. Quel test fournit la meilleure preuve ?
++ Choisir des remises enregistrées et rechercher le courriel d'autorisation. | On part de l'opération pour vérifier que son autorisation existe.
+- Choisir des courriels d'autorisation et rechercher les remises correspondantes. | On ne verrait jamais une remise accordée sans courriel.
+- Demander au directeur commercial s'il lit bien tous les courriels reçus. | Une déclaration, sans rapport direct avec les remises.
+- Recalculer le montant des remises à partir du tarif et du pourcentage. | On teste le calcul, pas l'autorisation.
+
+# C6
+Un contrôle hebdomadaire a été appliqué 50 semaines sur 52. Les deux semaines manquantes sont celles des congés du responsable. Quelle conclusion est la plus utile ?
++ Le contrôle dépend d'une seule personne, et son remplacement n'est pas prévu. | Le taux est bon ; la cause révèle une faiblesse de conception.
+- Le contrôle est efficace, car un taux de 96 % est supérieur à la moyenne. | On passerait à côté de la cause.
+- Le contrôle est inefficace, car il devait être appliqué 52 fois sur 52. | Le jugement est trop mécanique.
+- Le contrôle doit devenir quotidien, pour compenser les semaines manquées. | La fréquence ne règle pas l'absence.
+
+# C6 (Norme 13.6)
+Le programme de travail d'une mission comporte quarante tests, mais aucun ne porte sur le risque jugé le plus important. Quel est le principal défaut ?
++ Il n'est pas aligné sur l'évaluation des risques. | Le programme découle des informations de la planification, dont les risques prioritaires.
+- Il comporte trop de tests pour une seule mission. | Le nombre n'est pas le défaut essentiel.
+- Il n'indique pas la durée de chacun des tests. | Une information utile, mais secondaire.
+- Il aurait dû être rédigé par la direction auditée. | Elle n'établit pas le programme.
+
+# C7 (Norme 13.5)
+Une mission exige l'analyse de dix millions d'opérations. L'équipe ne dispose que d'un tableur, limité à un million de lignes. Quelle ressource est insuffisante, et que faire ?
++ La ressource technologique ; en discuter avec le responsable de l'audit. | La Norme 13.5 cite les ressources financières, humaines et technologiques.
+- La ressource humaine ; ajouter neuf auditeurs, avec un tableur chacun. | Le problème est l'outil, pas le nombre de personnes.
+- La ressource financière ; annuler la mission jusqu'au prochain budget. | D'autres solutions existent, comme l'emprunt d'un outil.
+- Aucune ; analyser le premier million et conclure pour l'ensemble. | Le premier million n'est pas représentatif.
+
+# C1 (Norme 13.1)
+Pour une vérification de caisse, l'équipe se présente sans prévenir. Le chef d'agence invoque les Normes, qui demandent d'annoncer les missions. Que lui répondre ?
++ L'effet de surprise est nécessaire à l'objectif de cette mission. | Annoncer un comptage lui retirerait sa valeur ; l'approche se prévoit et se justifie dans la planification.
+- Les Normes ne demandent jamais de communiquer avec la direction auditée. | Elles le demandent, pour les objectifs, le périmètre et le calendrier.
+- Il aurait dû être prévenu, et l'équipe doit repartir et fixer une date. | La vérification n'aurait plus d'intérêt.
+- Les agences n'ont pas à être informées, car elles ne sont pas des directions. | L'argument est faux et peu courtois.
+
+# D1
+Une auditrice interroge un magasinier en présence de son chef. Il répond toujours : « Tout se passe comme prévu. » Quelle amélioration est la plus utile ?
++ Le rencontrer seul, et lui demander de montrer son travail. | La présence du chef limite la parole ; la démonstration apporte une preuve plus concrète.
+- Lui poser les mêmes questions une seconde fois, plus lentement. | Le contexte n'aurait pas changé.
+- Lui remettre un questionnaire écrit à faire signer par son chef. | Le chef resterait présent dans la réponse.
+- Noter que l'entretien confirme l'efficacité des contrôles en place. | Une parole contrainte ne confirme rien.
+
+# D1
+Un auditeur reçoit vingt réponses à un questionnaire de contrôle interne, toutes parfaites. Quelle est la meilleure suite ?
++ Vérifier quelques réponses au moyen de tests sur place. | Un questionnaire est une déclaration, que chacun remplit à son avantage.
+- Conclure que les vingt sites sont bien contrôlés. | Aucune preuve ne soutient cette conclusion.
+- Refuser les réponses et envoyer un autre questionnaire. | Le même biais se reproduirait.
+- Classer les vingt sites selon la rapidité de leur réponse. | Un critère sans rapport avec le contrôle.
+
+# D1
+Pour comprendre pourquoi les délais varient d'une équipe à l'autre, quelle combinaison de méthodes est la plus éclairante ?
++ L'analyse des délais, suivie d'entretiens avec les équipes extrêmes. | Les chiffres montrent où regarder, les personnes expliquent pourquoi.
+- La lecture de la procédure, suivie de celle de l'organigramme. | Elles décrivent la théorie.
+- Un questionnaire anonyme, suivi d'un second questionnaire anonyme. | La même source, deux fois.
+- L'observation d'une seule équipe, pendant une seule journée de travail. | Sans comparaison possible.
+
+# D1
+Quel est le principal inconvénient d'une liste de contrôle utilisée sans discernement ?
++ L'auditeur ne voit pas ce qui n'y figure pas. | La liste aide à ne rien oublier de prévu, mais n'aide pas à découvrir l'imprévu.
+- L'auditeur termine sa mission plus tard que prévu. | Elle fait plutôt gagner du temps.
+- L'audité peut refuser de répondre aux questions. | Le risque existe avec toutes les méthodes.
+- Le superviseur ne peut pas relire les réponses. | La liste est au contraire facile à relire.
+
+# D2 (Norme 14.1)
+Une directrice remet un tableau de suivi très favorable, créé le matin même. L'auditeur en a demandé la version tenue pendant l'année. Elle n'existe pas. Que doit-il en conclure ?
++ Rien ne prouve que le suivi a été réalisé pendant l'année. | Un document créé après coup n'atteste pas l'exécution d'un contrôle dans le passé.
+- Le suivi a bien été réalisé, puisque le tableau est complet et précis. | Sa précision ne dit rien de sa date.
+- La directrice a commis une fraude, qu'il faut signaler immédiatement. | Il peut s'agir d'une maladresse ; rien n'est établi.
+- Le tableau doit être retiré du dossier, car il n'est pas utilisable. | Il documente ce que la direction a pu fournir.
+
+# D2
+Un auditeur veut vérifier qu'un véhicule inscrit à l'actif existe et appartient à l'entreprise. Quelle combinaison de preuves convient le mieux ?
++ La vue du véhicule et l'examen de son titre de propriété. | La première prouve l'existence, la seconde les droits.
+- La vue du véhicule et l'examen de son contrat d'assurance. | Un véhicule loué peut aussi être assuré par l'entreprise.
+- L'écriture d'achat et la fiche d'amortissement du véhicule. | Deux documents internes ; le véhicule a pu être vendu.
+- La déclaration du conducteur et celle du chef du parc. | Deux paroles, sans document.
+
+# D2 (Norme 14.1)
+Deux auditeurs disposent des mêmes trente preuves, toutes pertinentes et fiables. L'un les juge suffisantes, l'autre non. Quel critère permet de trancher ?
++ La capacité d'une personne compétente à parvenir à la même conclusion. | La suffisance se juge à ce que l'ensemble des preuves permet d'affirmer.
+- Le nombre de preuves, qui doit dépasser un minimum fixé par les Normes. | Aucun minimum n'est fixé.
+- L'ancienneté des auditeurs, le plus expérimenté des deux ayant raison. | Le grade ne remplace pas l'argument.
+- L'accord de la direction, qui connaît le mieux l'activité concernée. | Elle ne juge pas la suffisance des preuves.
+
+# D2
+Une confirmation envoyée à un client revient avec la mention « d'accord », depuis une adresse électronique gratuite sans lien avec l'entreprise du client. Quelle est la meilleure réaction ?
++ Vérifier l'identité de l'expéditeur par une autre voie. | Une confirmation n'est fiable que si l'on sait qu'elle vient bien du tiers indépendant.
+- Accepter la réponse, puisqu'elle confirme le montant demandé. | Le contenu ne prouve pas l'origine.
+- Considérer la créance comme inexistante, et la signaler ainsi. | La réponse est douteuse, sans être une preuve du contraire.
+- Demander au service commercial de confirmer à la place du client. | On perdrait l'indépendance de la source.
+
+# D3
+Une fonction hésite entre un module d'audit intégré et une extraction mensuelle des données. L'application change tous les trois mois. Quel argument pèse le plus ?
++ Le module devra être adapté à chaque changement de l'application. | Placé dans l'application, il dépend de ses évolutions, ce qui alourdit son coût.
+- L'extraction mensuelle est interdite par les Normes en vigueur. | Elle ne l'est pas.
+- Le module supprime tout besoin de jugement de la part des auditeurs. | Il sélectionne des opérations ; quelqu'un doit les examiner.
+- L'extraction mensuelle détecte les anomalies avant qu'elles ne se produisent. | Elle les détecte après coup.
+
+# D3
+Un robot logiciel exécute un test d'audit chaque nuit depuis un an. Personne n'a revu ses règles, et la politique testée a changé il y a six mois. Quel est le risque ?
++ Le robot vérifie une règle qui n'existe plus. | L'automatisation doit être revue quand les critères changent ; ses résultats sont devenus trompeurs.
+- Le robot a pris une décision de gestion à la place de la direction. | Il exécute un test, sans rien décider.
+- Le robot a consommé trop de ressources pendant toutes ces nuits. | Un point secondaire.
+- Le robot a perdu la mémoire des tests réalisés l'an dernier. | L'énoncé ne le suggère pas.
+
+# D4
+Dans un logigramme, un losange n'a qu'une seule sortie. Que faut-il vérifier ?
++ Ce qui se passe lorsque la réponse est différente. | Une décision a plusieurs issues ; l'issue absente cache peut-être un cas que personne ne traite.
+- La couleur utilisée pour représenter cette décision. | La couleur n'a pas de sens ici.
+- Le nom de l'auditeur qui a dessiné le logigramme. | Sans intérêt pour l'analyse.
+- La taille du losange par rapport aux autres formes. | La taille d'une forme n'a pas de signification dans un logigramme.
+
+# D4
+Un auditeur recherche des fournisseurs fictifs. Quelle comparaison de fichiers est la plus prometteuse ?
++ Les comptes bancaires des fournisseurs et ceux des salariés. | Un compte commun est un signal fort de fournisseur créé par un salarié.
+- Les noms des fournisseurs et ceux des clients de l'entreprise. | Une même société peut légitimement être les deux.
+- Les montants des factures et ceux des commandes de l'année. | On teste la concordance, pas l'existence du fournisseur.
+- Les dates des factures et celles des jours fériés du calendrier. | Un indice possible, mais bien plus faible.
+
+# D4
+Une analyse signale 900 anomalies. Après examen de vingt d'entre elles, toutes s'expliquent par un même type de contrat particulier. Quelle est la meilleure suite ?
++ Affiner la règle pour tenir compte de ces contrats, puis relancer l'analyse. | Une bonne analyse s'améliore par itérations ; les vraies anomalies ressortiront mieux.
+- Examiner une à une les 880 anomalies restantes, sans modifier la règle. | Un effort considérable pour un faible résultat.
+- Conclure que l'activité ne présente aucune anomalie d'aucune sorte. | On ignore encore tout des cas noyés dans la masse.
+- Signaler les 900 anomalies à la direction, comme autant de constats. | Une anomalie n'est pas un constat.
+
+# D4
+Une direction utilise un modèle qui prédit les retards de paiement. L'auditeur découvre qu'il a été construit avec les données d'une période de forte croissance, et que l'économie s'est retournée. Que doit-il craindre ?
++ Des prédictions trop optimistes. | Un modèle apprend du passé : si les conditions changent, ses résultats perdent leur valeur.
+- Une perte des données d'origine. | L'énoncé n'en parle pas.
+- Des prédictions trop lentes. | La vitesse n'est pas en cause.
+- Une hausse du coût du modèle. | L'énoncé ne parle pas de coût.
+
+# D4
+Pour analyser les dépenses de cinq filiales, un auditeur rassemble cinq fichiers aux devises et aux codes comptables différents. Quelle étape conditionne la valeur de toute l'analyse ?
++ Convertir et harmoniser les cinq fichiers. | Sans normalisation, on compare des éléments qui ne sont pas comparables.
+- Choisir une présentation graphique attrayante. | Elle vient à la fin.
+- Trier les dépenses de la plus forte à la plus faible. | Le tri n'a pas de sens entre devises différentes.
+- Supprimer les deux filiales les plus petites. | On perdrait une partie de la réponse.
+
+# D4
+Un tableau de responsabilités attribue la lettre R à cinq personnes pour la même tâche et la lettre A à une seule. Que faut-il en penser ?
++ C'est acceptable, si les cinq savent qui fait quoi. | Plusieurs personnes peuvent réaliser ; une seule répond du résultat.
+- C'est interdit, car une tâche n'a qu'un seul réalisateur. | La règle d'unicité porte sur la lettre A.
+- C'est insuffisant, car il faudrait aussi cinq lettres A. | Personne ne répondrait plus du résultat.
+- C'est sans importance, car ces lettres sont interchangeables. | Leur sens est très différent.
+
+# D5
+Une entreprise a une liquidité générale de 2,4 et une liquidité réduite de 0,6. Quelle situation ces chiffres décrivent-ils ?
++ Elle dépend de la vente de ses stocks pour payer ses dettes proches. | L'écart entre les deux ratios vient des stocks, difficiles à convertir vite en argent.
+- Elle peut rembourser toutes ses dettes proches sans vendre aucun produit. | C'est le contraire : sans les stocks, elle n'en couvre que 60 %.
+- Elle n'a presque pas de stocks et beaucoup de trésorerie disponible. | Les deux ratios seraient alors proches.
+- Elle a trop peu d'actifs à court terme pour ses dettes à court terme. | Le ratio général de 2,4 montre l'inverse.
+
+# D5
+Le budget prévoyait 10 000 unités à 5 de matière chacune. L'entreprise a produit 12 000 unités et dépensé 57 600 de matière. Que montre une analyse correcte ?
++ La dépense par unité est inférieure au prévu. | 57 600 ÷ 12 000 = 4,80 : l'écart total vient du volume, pas du coût unitaire.
+- La dépense par unité est supérieure au prévu. | Il faut diviser par la production réelle.
+- L'entreprise a gaspillé 7 600 de matière. | On oublierait les 2 000 unités supplémentaires.
+- Aucune conclusion n'est possible sans le chiffre des ventes. | La production et la dépense suffisent ici.
+
+# D5
+Une entreprise emprunte pour racheter ses propres actions. Son bénéfice reste stable. Quel ratio augmente mécaniquement, sans que la performance se soit améliorée ?
++ La rentabilité des capitaux propres. | Les capitaux propres diminuent, donc le rapport du bénéfice à ces capitaux augmente.
+- La marge brute. | Elle dépend des ventes et de leur coût.
+- La couverture des intérêts. | Elle baisse, car les intérêts augmentent.
+- La liquidité générale. | Un emprunt n'a pas cet effet mécanique.
+
+# D5
+Un auditeur teste un contrôle avec un échantillon par attributs. Il accepte au plus 5 % d'écarts, et trouve un taux estimé de 3 %, avec une limite supérieure de 7 %. Que doit-il conclure ?
++ Le contrôle ne peut pas être jugé fiable avec le niveau de confiance choisi. | C'est la limite supérieure qui se compare au taux tolérable : 7 % dépassent 5 %.
+- Le contrôle est fiable, car le taux estimé est inférieur au taux tolérable. | On oublierait l'incertitude de l'échantillon.
+- Le contrôle est fiable, car l'écart entre 5 % et 7 % reste négligeable. | Il dépasse la limite fixée d'avance.
+- Le contrôle n'a jamais été appliqué pendant toute la période examinée. | Un taux de 3 % d'écarts dit le contraire.
+
+# D5
+Pour estimer la valeur d'un stock composé de milliers d'articles aux prix très différents, quelle méthode réduit le mieux la taille d'échantillon nécessaire ?
++ Stratifier la population par tranches de valeur. | Des groupes homogènes réduisent la dispersion, donc la taille requise.
+- Tirer les articles dans l'ordre alphabétique. | Cet ordre n'a pas de lien avec la valeur.
+- Remplacer l'échantillon par un entretien avec le magasinier. | Ce n'est pas une estimation.
+- Augmenter le niveau de confiance attendu. | L'échantillon grossirait.
+
+# D5
+La masse salariale augmente de 12 %, l'effectif de 2 %, et l'accord salarial prévoyait 3 % de hausse. Quelle est la suite la plus logique ?
++ Rechercher ce qui explique la part inexpliquée, d'environ 7 %. | L'effectif et l'accord expliquent à peu près 5 % ; le reste demande une recherche.
+- Conclure que l'accord salarial n'a pas été respecté par la direction. | D'autres causes sont possibles : primes, heures supplémentaires, salariés fantômes.
+- Accepter la hausse, puisque l'effectif et les salaires ont tous deux augmenté. | L'ampleur ne correspond pas.
+- Refaire le calcul de la paie de tous les salariés de l'entreprise. | On cible d'abord les explications les plus probables.
+
+# D5
+Une entreprise compare son taux d'erreur à celui de son secteur : 2 % contre 5 %. Le directeur en conclut que le contrôle est bon. Quelle réserve l'auditeur doit-il formuler ?
++ Le secteur n'est pas nécessairement un critère acceptable. | Être meilleur que la moyenne ne dit pas si l'on respecte sa propre tolérance.
+- Une comparaison avec le secteur est toujours trompeuse. | Elle est utile, si elle est bien interprétée.
+- Un taux inférieur à celui du secteur prouve une fraude. | Aucun lien.
+- Le taux du secteur devrait être ramené à celui de l'entreprise. | Cela n'a pas de sens.
+
+# D6 (Norme 14.3)
+Un constat dit : « La cause est l'absence de contrôle. Il faut donc mettre en place un contrôle. » Quel est le défaut de ce raisonnement ?
++ L'absence de contrôle est la condition, et sa raison reste inconnue. | Il faut chercher pourquoi personne n'avait prévu ce contrôle.
+- L'absence de contrôle est l'effet, et le critère reste inconnu. | L'effet serait la conséquence pour l'organisation.
+- La recommandation devrait être rédigée par la direction seule. | Ce n'est pas le défaut du raisonnement.
+- Le constat devrait indiquer le nom de la personne responsable. | On traite un processus.
+
+# D6 (Norme 14.3)
+Pendant une panne, une équipe a traité les demandes sur papier, sans l'approbation prévue par la politique. Aucune erreur n'a été trouvée. Comment apprécier la situation ?
++ L'écart existe ; son importance dépend du risque couru et de sa répétition possible. | L'absence de dommage ne supprime pas l'écart, mais aide à en apprécier le poids.
+- Il n'y a pas d'écart, puisque les demandes ont toutes été traitées correctement. | Le critère n'a pas été respecté.
+- L'écart est d'une importance maximale, puisqu'une politique n'a pas été respectée. | Toute violation n'a pas la même gravité.
+- L'écart ne peut pas être retenu, puisque la panne était un cas de force majeure. | Elle fait partie des causes à analyser.
+
+# D6 (Norme 14.2)
+Les premiers tests suggèrent un écart, sans permettre de le démontrer. L'auditeur veut élargir ses travaux au-delà du programme. Quelle condition doit être remplie ?
++ L'ajustement du programme et son approbation. | La Norme 14.2 demande d'adapter le programme et de le faire approuver par le responsable de l'audit.
+- L'accord écrit de la direction de l'activité. | Elle est informée si le périmètre change ; elle n'approuve pas les tests.
+- La certitude que l'écart sera confirmé ensuite. | Le test sert justement à le savoir.
+- L'ouverture d'une seconde mission distincte. | Elle n'est pas nécessaire à ce stade.
+
+# D6 (Norme 14.3)
+Quelle question permet le mieux de distinguer une cause racine d'un simple symptôme ?
++ « Si l'on corrige cela, le problème peut-il encore se reproduire ? » | Si la réponse est oui, il faut chercher plus loin.
+- « Qui était présent au moment où le problème est apparu ? » | On cherche une personne, pas une cause.
+- « Combien le problème a-t-il coûté à l'organisation ? » | On mesure l'effet.
+- « Depuis quand la direction connaît-elle ce problème ? » | L'ancienneté éclaire l'importance, pas l'origine.
+
+# D7 (Norme 14.6)
+Un superviseur demande à un auditeur d'effacer d'un dossier les notes qui montrent une erreur corrigée depuis. Quelle pratique est acceptable ?
++ Suivre la méthode de la fonction sur la conservation des notes de revue. | Les notes réglées peuvent être retirées ou conservées à part, selon la méthode ; les preuves, elles, restent.
+- Effacer toutes les traces, y compris les preuves qui avaient révélé l'erreur. | Les preuves appartiennent au dossier.
+- Refuser toute suppression, car un dossier ne peut jamais être modifié avant sa clôture. | Un dossier évolue jusqu'à son approbation.
+- Demander à la direction auditée si ces notes peuvent être supprimées. | Elle n'a pas à en décider.
+
+# D7 (Norme 14.6)
+Un dossier de travail contient 2 000 pages. Aucune conclusion n'accompagne les tests. Quel jugement est le plus juste ?
++ Il est volumineux, mais incomplet. | Un dossier vaut par sa capacité à relier objectif, travail, résultat et conclusion.
+- Il est complet, puisqu'il contient toutes les pièces. | Les pièces seules ne disent pas ce qu'elles démontrent.
+- Il est exemplaire, car la quantité prouve la rigueur. | La quantité peut cacher le manque d'analyse.
+- Il est suffisant, si le rapport contient les conclusions. | Le lien entre les tests et le rapport manquerait.
+
+# D7 (Norme 14.6)
+Qui, selon les Normes, doit examiner l'exactitude, la pertinence et l'exhaustivité de la documentation d'une mission ?
++ Les auditeurs et le superviseur, avant l'approbation du responsable de l'audit. | La Norme 14.6 prévoit cette revue, puis l'approbation.
+- La direction de l'activité, avant la réunion de clôture. | Elle valide des faits, pas le dossier.
+- L'évaluateur externe de la qualité, tous les cinq ans. | Il examine un échantillon, bien plus tard.
+- Le comité d'audit, avant la communication finale. | Il ne relit pas les dossiers.
+
+# D8 (Norme 14.5)
+Une mission n'a trouvé aucun écart important, mais un tiers des tests n'a pas pu être réalisé. Quelle conclusion est appropriée ?
++ Une conclusion limitée à ce qui a été testé, avec la limitation expliquée. | L'absence de constat ne vaut que pour les travaux réalisés.
+- Une conclusion favorable sur l'ensemble, puisque rien n'a été trouvé. | On affirmerait plus que ce que l'on sait.
+- Une conclusion défavorable sur l'ensemble, par mesure de prudence. | Rien ne la soutient.
+- Aucune conclusion, et le dossier est classé sans communication finale. | Une communication finale est due, avec la limitation.
+
+# D9 (Norme 12.3)
+Un superviseur découvre que l'auditeur a suivi à la lettre un programme de travail inadapté. Où la supervision a-t-elle échoué ?
++ À la planification, quand le programme a été relu. | La supervision commence dès la planification, et l'erreur aurait dû y être corrigée.
+- À la clôture, quand les constats ont été présentés. | Il était déjà trop tard.
+- Nulle part, puisque l'auditeur a respecté le programme. | Le programme lui-même devait être supervisé.
+- À la relecture du rapport, quand le style a été corrigé. | Le défaut n'est pas dans la forme.
+
+# D9 (Norme 12.3)
+Pour une même mission, un superviseur peut choisir entre un expert très occupé et une débutante motivée. Quelle organisation concilie le mieux qualité et développement ?
++ Confier les tests à la débutante, avec des points de contrôle par l'expert. | La qualité est assurée et la compétence se construit.
+- Confier toute la mission à l'expert, quitte à en repousser la fin. | L'équipe ne progresse pas, et le délai souffre.
+- Confier toute la mission à la débutante, afin qu'elle apprenne par elle-même. | La qualité n'est pas assurée.
+- Partager la mission en deux parties égales, sans échange entre les deux. | Ni soutien ni transmission.
+
+# D9 (Norme 12.3)
+Quelle preuve démontre le mieux qu'une mission a été supervisée ?
++ Des questions de revue datées, avec leurs réponses, dans le dossier. | Les Normes demandent que la supervision laisse une trace conservée.
+- La présence du nom du superviseur sur la page de garde du rapport. | Un nom ne prouve pas une action.
+- L'affirmation du superviseur qu'il a tout relu avec attention. | Une déclaration, sans trace.
+- L'absence de toute réclamation de la part du service audité. | Aucun lien.
+
+# D10 (Norme 13.1)
+Au milieu d'une mission, l'équipe découvre un risque grave, et la directrice de l'activité est en congé pour trois semaines. Que faire ?
++ Prévenir son remplaçant ou son supérieur, après avis du responsable de l'audit. | Une communication intermédiaire s'impose, au bon niveau, sans attendre.
+- Attendre son retour, par respect pour ses responsabilités. | Le risque resterait sans réponse pendant trois semaines.
+- L'appeler chaque jour sur son téléphone personnel jusqu'à ce qu'elle réponde. | La démarche est inadaptée, et un remplaçant existe sans doute.
+- Écrire à l'ensemble du personnel du service pour l'alerter du risque. | Une diffusion trop large peut aggraver la situation.
+
+# D10
+Un auditeur explique oralement un constat provisoire à une responsable. Elle semble d'accord. Trois semaines plus tard, elle le conteste. Quelle précaution aurait évité ce malentendu ?
++ Confirmer par écrit les faits discutés, juste après l'échange. | La trace écrite fixe la compréhension commune pendant que la mémoire est fraîche.
+- Enregistrer la conversation, à l'insu de la responsable. | La méthode est déloyale, et souvent illégale.
+- Attendre le rapport final pour parler des constats. | Le malentendu serait apparu plus tard encore.
+- Demander à un collègue d'assister à tous les entretiens. | Utile parfois, mais moins sûr qu'un écrit partagé.
+
+# C7 (Norme 13.5)
+Une mission doit commencer lundi. L'équipe découvre que l'accès aux données coûtera 15 000, somme absente de son budget. Qui doit rechercher la solution avec elle ?
++ Le responsable de l'audit interne. | Les ressources insuffisantes, y compris financières, se discutent avec lui.
+- La direction de l'activité auditée. | Payer la mission ne lui revient pas, et cela créerait une dépendance.
+- Le fournisseur des données. | Il vend un service ; il ne gère pas la mission.
+- Le comité d'audit, en urgence. | Il interviendra si le problème de ressources prend une ampleur importante.
+
+# D8 (Norme 14.5)
+Deux équipes donnent des conclusions opposées sur le même processus, à un an d'intervalle. Le processus n'a pas changé. Que doit d'abord examiner le responsable de l'audit interne ?
++ Les critères, le périmètre et les preuves des deux missions. | Une différence de conclusion vient souvent d'une différence de base de travail.
+- La personnalité et l'ancienneté des deux chefs de mission. | L'explication est à chercher dans les travaux.
+- La préférence exprimée par la direction de l'activité. | Elle ne départage pas deux conclusions.
+- La moyenne des deux conclusions, qui fera référence. | Une moyenne n'a pas de sens.
+
+# D10 (Norme 13.1)
+Un auditeur soupçonne une fraude et reçoit un appel amical d'un collègue du suspect, curieux de savoir « ce qui se passe ». Quelle réponse convient ?
++ Ne rien révéler, et informer son superviseur de cet appel. | L'information se limite aux personnes autorisées, et l'appel lui-même peut intéresser l'enquête.
+- Expliquer brièvement la situation, en demandant de rester discret. | Le suspect serait averti dans l'heure.
+- Interroger le collègue, puisqu'il propose son aide spontanément. | L'enquête suit une procédure, avec les bonnes personnes.
+- Nier l'existence de toute mission dans ce service. | Un mensonge n'est pas nécessaire pour garder le silence.
+
+# E1 (Norme 11.2)
+« Des dysfonctionnements ont parfois été observés dans certains dossiers. » Quelle réécriture respecte le mieux les qualités attendues ?
++ « 14 des 60 dossiers examinés ne contiennent pas l'accord exigé par la politique. » | Elle est exacte, claire, concise, et permet de juger de l'ampleur.
+- « De très nombreux dysfonctionnements graves ont été observés dans de multiples dossiers. » | L'exagération remplace l'imprécision.
+- « Certains dossiers pourraient, dans une certaine mesure, présenter des dysfonctionnements. » | Encore plus vague que l'original.
+- « Les employés chargés des dossiers ne respectent manifestement pas la politique en vigueur. » | Un jugement sur les personnes, sans mesure.
+
+# E1 (Norme 11.2)
+Un rapport ne présente que les faiblesses d'un service, alors que la moitié des contrôles examinés fonctionnent très bien. Quelle qualité est la plus menacée ?
++ L'objectivité, car la présentation n'est pas équilibrée. | Une communication impartiale rend compte aussi de ce qui est efficace.
+- La concision, car le lecteur reçoit trop d'informations à la fois. | On lui en cache, au contraire.
+- L'opportunité, car les bons résultats devaient être annoncés plus tôt. | Le moment n'est pas en cause.
+- La clarté, car les faiblesses sont décrites avec trop de précision. | La précision n'est pas un défaut.
+
+# E1 (Norme 11.2)
+Deux constats urgents sont prêts, mais la rédaction complète du rapport demandera encore six semaines. Comment respecter l'exigence d'opportunité ?
++ Communiquer les deux constats dès maintenant à ceux qui peuvent agir. | Le moment de la communication dépend de l'importance du sujet.
+- Terminer le rapport d'abord, afin de présenter une information complète. | Six semaines perdues pour un sujet urgent.
+- Publier le rapport en l'état, sans les autres constats ni la conclusion. | Il serait incomplet.
+- Ramener la note des deux constats à un niveau qui permette d'attendre. | On adapterait les faits au calendrier.
+
+# E1 (Norme 11.2)
+Un chef d'équipe trouve un rapport exact, mais humiliant pour ses collaborateurs. Quelle qualité l'auditeur a-t-il négligée ?
++ Le caractère constructif. | Le ton doit favoriser la collaboration et l'amélioration.
+- La complétude. | Toutes les informations sont là.
+- L'exactitude. | L'énoncé dit que le rapport est exact.
+- L'opportunité. | Le moment n'est pas en cause.
+
+# E2 (Norme 15.1)
+Un rapport d'assurance contient objectifs, périmètre, constats classés et plans d'actions. Quel élément obligatoire manque ?
++ La conclusion sur l'efficacité des processus examinés. | La Norme 15.1 l'exige pour toute mission d'assurance.
+- La biographie professionnelle des auditeurs. | Elle n'est pas demandée.
+- Le nombre d'heures passées sur la mission. | Une information de gestion interne.
+- L'avis du commissaire aux comptes. | Il n'intervient pas dans la mission.
+
+# E2 (Norme 15.1)
+Un superviseur n'a relu aucun dossier d'une mission, faute de temps. Le programme qualité de la fonction est par ailleurs excellent. Peut-on écrire que la mission est conforme aux Normes ?
++ Non, car les résultats de la supervision doivent aussi le démontrer. | La mention repose sur la supervision de la mission et sur le programme qualité.
+- Oui, car le programme qualité couvre toutes les missions de la fonction. | Il ne remplace pas la supervision de celle-ci.
+- Oui, si les auditeurs de la mission sont tous titulaires du CIA. | Les certifications ne dispensent pas de supervision.
+- Non, car cette mention est réservée à l'évaluateur externe. | La fonction peut l'employer, si elle est fondée.
+
+# E2 (Norme 15.1)
+Une mission de conseil se termine. Le demandeur souhaite « un simple courriel ». Que disent les Normes de cette forme ?
++ Elle peut convenir, si le contenu exigé est présent. | Les Normes fixent un contenu ; la forme s'adapte au besoin et aux usages.
+- Elle est interdite, car un rapport imprimé et signé est obligatoire. | Aucune forme n'est imposée.
+- Elle est permise, et dispense d'indiquer les objectifs et le périmètre. | Ces éléments font partie de toute communication finale.
+- Elle est permise, à condition que le Conseil en reçoive une copie. | Cette condition n'existe pas.
+
+# E2 (Norme 15.1)
+La direction a indiqué une date de correction, mais aucun nom. Pourquoi l'auditeur doit-il insister pour en obtenir un ?
++ Une action sans responsable risque de ne pas être réalisée. | La communication finale précise les personnes responsables et les dates prévues.
+- Une action sans responsable ne peut pas être sanctionnée. | L'audit interne ne cherche pas à sanctionner.
+- Le nom permettra de désigner l'auteur de la faiblesse constatée. | Celui qui corrige n'est pas celui qui a failli.
+- Le nom sera communiqué au régulateur avec le rapport. | Ce n'est pas l'usage prévu.
+
+# E3 (Norme 14.4)
+La direction propose une action qui traite la cause, mais dont la réalisation prendra deux ans. Le risque est élevé. Que doit suggérer l'auditeur ?
++ Une mesure provisoire, en attendant la solution durable. | Le risque doit être ramené à un niveau acceptable pendant la période intermédiaire.
+- L'abandon de cette action, trop longue pour être efficace. | Elle traite la cause : il faut la garder.
+- Une présentation immédiate au Conseil, à cause du délai annoncé. | Rien n'indique encore un risque accepté au-delà des limites.
+- La fermeture du constat, puisqu'une solution a été trouvée. | Elle n'est pas encore en place.
+
+# E3 (Norme 14.4)
+Un auditeur recommande l'achat d'un logiciel précis, dont il cite la marque et le prix. Quel est le principal reproche ?
++ Il choisit la solution à la place de la direction. | L'auditeur décrit le résultat attendu ; la direction décide du moyen, qu'elle devra assumer.
+- Il aurait dû citer au moins trois marques différentes. | Le problème resterait le même.
+- Il aurait dû vérifier que le prix est négociable. | La négociation appartient à la direction.
+- Il n'a pas le droit de parler de technologie dans un rapport. | Il le peut, si le sujet s'y prête.
+
+# E3 (Norme 13.1)
+Une directrice accepte un constat, mais demande d'ajouter que le manque d'effectifs, signalé trois fois à sa hiérarchie, en est la cause. L'auditeur vérifie : c'est exact. Que doit-il faire ?
++ Intégrer cette information à l'analyse de la cause. | Elle est exacte et pertinente, et elle change la nature de l'action nécessaire.
+- La refuser, car les constats ne sont plus modifiables à la clôture. | La clôture sert justement à en discuter.
+- La placer dans une annexe, pour ménager la hiérarchie de la directrice. | Une information essentielle serait cachée.
+- Retirer le constat, puisque la directrice n'est pas responsable. | L'écart demeure ; sa cause est mieux comprise.
+
+# E3 (Norme 14.4)
+Un même constat apparaît dans douze agences. La direction propose douze plans d'actions, un par agence. Quelle remarque l'auditeur devrait-il faire ?
++ Une action commune traiterait mieux une cause commune. | Douze corrections locales laissent en place l'origine du problème.
+- Douze plans sont préférables, car chaque agence est unique. | La cause, elle, est la même.
+- Un seul plan suffit, appliqué par l'agence la plus touchée. | Les onze autres resteraient exposées.
+- Aucun plan n'est nécessaire, puisque le problème est général. | C'est une raison de plus pour agir.
+
+# E3 (Norme 13.1)
+Quel comportement de l'auditeur favorise le mieux un accord sur un constat difficile ?
++ Partager les faits tôt et demander à la direction son interprétation. | La discussion précoce sépare l'accord sur les faits du débat sur leur importance.
+- Annoncer d'emblée que le constat sera maintenu quoi qu'il arrive. | Il ferme la discussion avant de l'ouvrir.
+- Proposer de retirer un autre constat en échange de cet accord. | On ne négocie pas des constats.
+- Envoyer le constat par courriel, la veille de la réunion de clôture. | Une surprise de dernière minute crispe les échanges.
+
+# E4 (Norme 11.3)
+Un journaliste demande au chef de mission de confirmer un constat dont il a entendu parler. Quelle est la conduite appropriée ?
++ Ne pas commenter, et transmettre la demande au responsable de l'audit. | La communication externe est encadrée, et relève de personnes autorisées.
+- Confirmer le constat, s'il est exact et déjà approuvé. | L'exactitude n'autorise pas la diffusion.
+- Démentir le constat, afin de protéger l'organisation. | L'intégrité interdit de mentir.
+- Donner sa version, à condition de ne pas être cité. | L'anonymat ne change rien à la divulgation.
+
+# E4 (Norme 13.1)
+La directrice d'une activité refuse d'assister à la réunion de clôture. Que doit faire l'équipe d'audit ?
++ Chercher un autre moyen de recueillir sa position avant la communication finale. | L'essentiel est de lui permettre de s'exprimer sur les résultats.
+- Annuler la mission, puisque l'étape de clôture ne peut pas avoir lieu. | La mission ne dépend pas de cette réunion.
+- Émettre le rapport sans autre démarche, en précisant qu'elle est d'accord. | Ce serait inexact.
+- Retarder le rapport aussi longtemps qu'elle refusera de se présenter. | Une personne pourrait bloquer la communication.
+
+# E4 (Norme 11.4)
+Une omission importante est découverte dans un rapport dont une copie a été transmise, avec autorisation, à un régulateur. Que doit prévoir le responsable de l'audit interne ?
++ Informer aussi le régulateur de la correction. | Toutes les parties qui ont reçu la communication d'origine doivent recevoir l'information corrigée.
+- Informer seulement les destinataires internes, plus faciles à joindre. | Le régulateur garderait une information incomplète.
+- Attendre que le régulateur pose une question sur ce point précis. | La correction doit être rapide.
+- Demander au régulateur de détruire sa copie, sans explication. | L'attitude serait opaque et suspecte.
+
+# E4 (Norme 15.1)
+Un constat a été corrigé avant le rapport, selon la direction. L'auditeur n'a pas eu le temps de le vérifier. Comment l'écrire ?
++ « La direction indique avoir corrigé ce point ; nous ne l'avons pas encore vérifié. » | On reconnaît l'action, en disant exactement ce que l'on sait.
+- « Ce point a été corrigé de façon satisfaisante par la direction. » | L'auditeur affirmerait ce qu'il n'a pas vérifié.
+- « La direction prétend avoir corrigé ce point, sans l'avoir prouvé. » | Le ton est accusateur.
+- Ne rien écrire, jusqu'à ce que la vérification soit possible. | L'action engagée doit être mentionnée.
+
+# E4 (Norme 11.3)
+Pourquoi le responsable de l'audit interne évite-t-il d'adresser le rapport complet à toutes les directions de l'organisation ?
++ Certaines informations sensibles ne concernent que quelques personnes. | La diffusion vise ceux qui peuvent agir ou surveiller, en protégeant la confidentialité.
+- Les directions non auditées pourraient contester les constats. | Ce n'est pas un motif de restriction.
+- Les Normes limitent la diffusion à cinq destinataires au maximum. | Aucun nombre n'est fixé.
+- Le rapport perdrait sa valeur juridique au-delà d'un certain nombre de copies. | Ce n'est pas exact.
+
+# E5
+Un contrôle clé a échoué toute l'année, mais un contrôle compensatoire a détecté et corrigé chaque erreur. Quel est le niveau de risque résiduel ?
++ Réduit, à condition que le contrôle compensatoire continue de fonctionner. | Il a joué son rôle, mais tout repose désormais sur lui.
+- Identique au risque inhérent, puisque le contrôle clé a échoué toute l'année. | On ignorerait l'effet du second contrôle.
+- Nul, puisque toutes les erreurs ont été corrigées pendant la période. | Un risque subsiste toujours.
+- Impossible à apprécier, car un contrôle compensatoire n'est pas un vrai contrôle. | C'en est un.
+
+# E5
+Deux missions sont notées « à améliorer ». L'une compte dix constats mineurs, l'autre un seul constat important. Que montre cet exemple ?
++ Une note doit être accompagnée d'une explication. | La même étiquette recouvre deux situations, qui appellent des actions différentes.
+- L'échelle de notation doit être abandonnée. | Elle garde son utilité, avec un commentaire.
+- La seconde mission aurait dû chercher neuf autres constats. | On ne cherche pas à atteindre un nombre.
+- La première mission mérite forcément une note plus sévère. | Le nombre ne fait pas l'importance.
+
+# E5
+Avant de porter un jugement sur le risque résiduel, l'auditeur découvre que la politique de l'organisation a fixé un seuil de tolérance très bas. Quel est l'effet sur son jugement ?
++ Un risque modeste peut déjà dépasser ce que l'organisation accepte. | L'acceptabilité s'apprécie par rapport aux limites de l'organisation.
+- Le risque résiduel devient automatiquement nul. | Une limite n'agit pas sur le risque lui-même.
+- Le risque inhérent diminue dans la même proportion. | Il ne dépend pas du seuil.
+- Le seuil doit être ignoré, car il est trop exigeant. | L'auditeur ne choisit pas les limites de l'organisation.
+
+# E6 (Norme 11.5)
+Un directeur accepte un risque par écrit. Le montant possible dépasse dix fois la limite de sa délégation. Quel est le premier problème ?
++ Il n'a pas le pouvoir d'accepter ce risque. | L'acceptation doit venir du niveau qui dispose de l'autorité correspondante.
+- Il aurait dû l'accepter oralement, sans laisser de trace. | L'écrit est au contraire préférable.
+- Il aurait dû demander l'accord de l'audit interne. | L'audit interne n'accepte pas les risques.
+- Il n'a pas indiqué la probabilité du risque accepté. | C'est utile, mais secondaire.
+
+# E6 (Norme 11.5)
+Après une discussion avec l'audit interne, la direction générale reconnaît qu'un risque accepté par un directeur est trop élevé, et finance sa réduction. Que doit faire le responsable de l'audit interne ?
++ Inscrire l'action au suivi, sans saisir le Conseil d'un désaccord. | La question est résolue : l'escalade n'a plus d'objet, et le suivi prend le relais.
+- Saisir le Conseil, car le risque a été accepté pendant un certain temps. | L'escalade vise les questions non résolues.
+- Demander une sanction contre le directeur qui avait accepté ce risque. | Ce n'est pas son rôle.
+- Clore le sujet sans suivi, puisque le budget vient d'être accordé. | Un budget n'est pas une action réalisée.
+
+# E6 (Norme 11.5)
+Quelle affirmation d'un responsable de l'audit interne montre qu'il a bien compris son rôle face aux risques acceptés ?
++ « Je m'assure que le Conseil décide en connaissance de cause. » | Il communique et escalade ; la décision et sa mise en œuvre ne lui appartiennent pas.
+- « Je bloque l'activité tant que le risque n'est pas corrigé. » | Il n'a pas ce pouvoir.
+- « Je signe avec la direction l'acceptation de chaque risque. » | Il deviendrait partie à la décision.
+- « Je ne parle que des risques qui se sont déjà réalisés. » | Il arriverait toujours trop tard.
+
+# E7 (Norme 15.2)
+Pour clore un constat élevé, la direction fournit une nouvelle procédure et une attestation de formation. Que manque-t-il à l'auditeur ?
++ La preuve que le contrôle fonctionne dans la durée. | Les documents montrent la conception et la formation, pas l'application réelle.
+- La signature du directeur général sur la procédure. | Elle n'établirait pas l'application.
+- La liste des personnes qui n'ont pas été formées. | Utile, mais ce n'est pas l'essentiel.
+- La copie de l'ancienne procédure, pour comparaison. | Elle ne prouve rien sur le présent.
+
+# E7 (Norme 15.2)
+Une fonction compte 240 actions ouvertes et deux auditeurs disponibles. Comment organiser le suivi ?
++ Vérifier d'abord les actions liées aux risques les plus élevés. | Les Normes demandent une approche fondée sur les risques.
+- Vérifier les 240 actions, chacune avec la même profondeur. | Les moyens n'y suffiraient pas, et l'effort serait mal réparti.
+- Vérifier dix actions choisies par les directions concernées. | Les audités choisiraient les plus avantageuses.
+- Clore automatiquement les actions qui ont plus d'un an. | L'ancienneté ne réduit pas le risque.
+
+# E7 (Norme 15.2)
+Pendant le suivi, l'auditeur découvre que l'action réalisée a créé un nouveau risque : les commandes urgentes contournent désormais tout le circuit. Que doit-il faire ?
++ En discuter avec la direction et évaluer ce nouveau risque. | Le suivi examine l'effet réel de l'action, y compris ses effets indésirables.
+- Clore l'action, puisqu'elle a été réalisée comme convenu. | On fermerait les yeux sur un risque nouveau.
+- Rétablir l'ancien circuit en attendant une décision. | Ce serait une décision de gestion.
+- Attendre la prochaine mission prévue sur ce processus. | Le risque existe dès maintenant.
+
+# E8 (Norme 15.2)
+Une action élevée est en retard. L'auditeur écrit chaque mois au même directeur, qui répond chaque mois : « C'est en cours. » Cela dure depuis huit mois. Quelle erreur l'auditeur commet-il ?
++ Il n'a pas porté la question au responsable de l'audit interne. | Après une explication insuffisante, la situation se discute avec lui, qui juge si un risque a été accepté de fait.
+- Il aurait dû cesser d'écrire après le premier message. | Le suivi reste son devoir.
+- Il aurait dû fermer l'action, puisqu'elle est en cours. | Une action en cours n'est pas réalisée.
+- Il aurait dû saisir directement le comité d'audit. | Il sauterait deux étapes.
+
+# E8 (Norme 15.2)
+Le responsable de l'audit interne prépare un point au Conseil sur trois actions importantes, en retard d'un an. La direction générale en a été informée et n'a pas réagi. Quelle information est la plus utile au Conseil ?
++ Le risque que l'organisation continue de courir du fait de ce retard. | Le Conseil doit comprendre les conséquences pour décider d'intervenir.
+- Le détail de tous les messages échangés avec les directions. | L'essentiel serait noyé.
+- Le nom des personnes qui ont oublié de répondre. | Le sujet est le risque.
+- La durée moyenne de correction dans les autres organisations. | Une comparaison qui ne décrit pas le risque présent.
+
+# E8 (Norme 15.2)
+La direction demande un report d'un an pour une action jugée élevée, et propose un argumentaire solide. Qui apprécie si ce report revient à accepter un risque excessif ?
++ Le responsable de l'audit interne. | La Norme 15.2 lui confie ce jugement ; si le risque dépasse la tolérance, il suit la voie de la Norme 11.5.
+- L'auditeur chargé du suivi, seul. | Il recueille l'explication et la transmet.
+- La direction qui demande le report. | Elle serait juge de sa propre demande.
+- Le service informatique, qui gère l'outil de suivi. | Il tient l'outil, pas le jugement.
