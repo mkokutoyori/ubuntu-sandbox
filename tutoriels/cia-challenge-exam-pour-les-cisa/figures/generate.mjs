@@ -106,6 +106,12 @@ const figures = {
     ],
     arrows: [{ from: 'b', to: 'c', label: 'réduit par' }, { from: 'c', to: 'r', label: 'donne' }],
   }),
+  'de-la-strategie-au-plan': ladder([
+    ["Stratégie et objectifs de l'organisation", GREY],
+    ["Stratégie de l'audit interne : vision, objectifs, initiatives", BLUE],
+    ["Plan d'audit : les missions de l'année", GREEN],
+    ['Ressources : budget, personnes, outils', ORANGE],
+  ], 640),
   'plan-fonde-sur-les-risques': boxes({
     width: 640, height: 90,
     items: [
