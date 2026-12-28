@@ -1,4 +1,4 @@
-## L'examen blanc
+## Le premier examen blanc
 
 Voilà. Cent cinquante questions neuves, dans le désordre, avec les proportions du programme officiel : 30 de la section A, 22 de la B, 30 de la C, 38 de la D, 30 de la E.
 

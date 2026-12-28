@@ -1,7 +1,7 @@
 # Partie 7 : Le grand jour {.part}
 
 ::: part-intro
-Vous savez. Il reste à le montrer, en cent quatre-vingts minutes, sur un siège inconnu, devant un écran qui décompte. Cette dernière partie ne contient presque aucune connaissance nouvelle. Elle contient ce qui sépare celui qui savait de celui qui a réussi : une méthode pour lire les questions, un programme de révision, et un examen blanc complet.
+Vous savez. Il reste à le montrer, en cent quatre-vingts minutes, sur un siège inconnu, devant un écran qui décompte. Cette dernière partie ne contient presque aucune connaissance nouvelle. Elle contient ce qui sépare celui qui savait de celui qui a réussi : une méthode pour lire les questions, un programme de révision, et deux examens blancs complets.
 :::
 
 ## La méthode pour le grand jour
@@ -75,9 +75,9 @@ Seulement avec une **raison** : vous avez mal lu, une autre question vous a rapp
 
 Il n'y a pas de pause prévue. Vous pouvez sortir, mais le temps continue de couler. Buvez avant, pas pendant. Et souvenez-vous des écrans d'accueil : ils ne comptent pas dans vos 180 minutes, mais ils ont leur **propre** limite de temps. Lisez l'accord de confidentialité à l'avance, dans le manuel du candidat.
 
-### Huit semaines
+### Neuf semaines
 
-Voici un programme pour quelqu'un qui travaille à plein temps, à raison d'une heure par jour et de trois heures le week-end, soit une soixantaine d'heures en tout. Adaptez-le sans honte.
+Voici un programme pour quelqu'un qui travaille à plein temps, à raison d'une heure par jour et de trois heures le week-end, soit environ soixante-dix heures en tout. Adaptez-le sans honte.
 
 | Semaine | Le soir | Le week-end |
 |---------|---------|-------------|
@@ -87,10 +87,11 @@ Voici un programme pour quelqu'un qui travaille à plein temps, à raison d'une 
 | 4 | chapitres 18 à 21, ratios et calculs à la main | relire la comptabilité |
 | 5 | chapitres 22 à 24 | **TP C** ; lire le domaine V |
 | 6 | partie 5 | **TP D** |
-| 7 | partie 6 | **TP E** ; puis l'**examen blanc**, d'une traite |
-| 8 | les sujets faibles de l'examen blanc, les annexes | repos la veille |
+| 7 | partie 6 | **TP E** ; puis le **premier examen blanc**, d'une traite |
+| 8 | les sujets faibles du premier examen blanc | le **second examen blanc** |
+| 9 | le carnet d'erreurs, les annexes | repos la veille |
 
-Si votre examen blanc est au-dessous de 70 %, **ne vous inscrivez pas encore**. Reprenez deux semaines. Entre 70 et 75 %, consolidez. Au-dessus, foncez.
+Si votre premier examen blanc est au-dessous de 70 %, **ne vous inscrivez pas encore**. Reprenez deux semaines. Entre 70 et 75 %, consolidez. Au-dessus, foncez.
 
 L'IIA vend aussi des entraînements composés d'**anciennes questions retirées** de l'examen du CIA, en français, en anglais et en espagnol. C'est le meilleur complément à ce livre : vous y prendrez le ton exact de la maison.
 
@@ -121,6 +122,6 @@ Et à la fin, quoi que dise votre petite voix intérieure, ne quittez pas la sal
 - Huit filtres : qui agit, décision de gestion, marche sautée, cause, comprendre d'abord, absolus, dissimulation, englobant.
 - Répondez selon les **Normes**, jamais selon les habitudes de votre maison.
 - Trois passages : 130, 40 et 10 minutes. **Aucune case vide.**
-- Huit semaines, cinq TP, un examen blanc, un **carnet d'erreurs**.
+- Neuf semaines, cinq TP, deux examens blancs, un **carnet d'erreurs**.
 - Au-dessous de 70 % à l'examen blanc : repoussez l'inscription, pas le rêve.
 :::

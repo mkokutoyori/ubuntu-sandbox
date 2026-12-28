@@ -66,7 +66,7 @@ Le programme officiel compte cinq sections, et ce cours les suit **dans l'ordre*
 4. **Section C : Planifier une mission** (20 %). Objectifs, critères, risques, programme de travail, et ce qu'il faut savoir de comptabilité.
 5. **Section D : Réaliser la mission** (25 %). Preuves, analyses, constats, dossiers de travail, supervision.
 6. **Section E : Résultats et suivi** (20 %). Rapport, plans d'actions, risque accepté, escalade.
-7. **Le grand jour.** La méthode, le programme de révision, et un examen blanc complet de 150 questions, corrigées une à une.
+7. **Le grand jour.** La méthode, le programme de révision, et deux examens blancs complets de 150 questions, corrigées une à une.
 
 Chaque chapitre se termine par une question « à l'examen » et un résumé. Chaque partie se termine par un **TP** : une série de questions, que je vous encourage vivement à faire *avant* de lire la correction, sur une feuille, montre en main.
 

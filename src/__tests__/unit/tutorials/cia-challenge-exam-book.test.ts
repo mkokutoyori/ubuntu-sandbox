@@ -60,8 +60,8 @@ describe('the CIA Challenge Exam book', () => {
     expect(longestIsRight.length / allQuestions.length).toBeLessThan(0.4);
   });
 
-  it.skipIf(!bankNames.includes('examen-blanc'))('weighs the mock exam as the syllabus does', () => {
-    const questions = parseQuestionBank(readBank('examen-blanc'), 'examen-blanc');
+  it.each(['examen-blanc', 'examen-blanc-2'])('weighs the mock exam %s as the syllabus does', (bank) => {
+    const questions = parseQuestionBank(readBank(bank), bank);
     const counts = Object.fromEntries(Object.keys(MOCK_EXAM_WEIGHTS)
       .map((section) => [section, questions.filter((question) => question.topic.startsWith(section)).length]));
     expect(counts).toEqual(MOCK_EXAM_WEIGHTS);
