@@ -16,6 +16,16 @@ export function numberRows(table: object, rows: readonly StorageRow[]): number[]
   return serials;
 }
 
+const generations = new WeakMap<object, number>();
+
+export function numberingGeneration(table: object): number {
+  return generations.get(table) ?? 0;
+}
+
+function startGeneration(table: object): void {
+  generations.set(table, numberingGeneration(table) + 1);
+}
+
 const numberedPrefixes = new WeakMap<readonly StorageRow[], number>();
 
 export function numberStoredRows(table: object, rows: readonly StorageRow[]): void {
@@ -41,11 +51,13 @@ export function serialOf(row: StorageRow): number | undefined {
 export function renumber(table: object, rows: readonly StorageRow[]): void {
   rows.forEach((row, at) => rowSerials.set(row, at + 1));
   lastSerials.set(table, rows.length);
+  startGeneration(table);
   numberedPrefixes.set(rows, rows.length);
 }
 
 export function restartNumbering(table: object): void {
   lastSerials.delete(table);
+  startGeneration(table);
 }
 
 export function carrySerial(from: StorageRow, to: StorageRow): void {

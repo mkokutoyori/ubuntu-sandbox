@@ -3,6 +3,7 @@
  * DBMS_SPACE (SPACE_USAGE, UNUSED_SPACE, FREE_BLOCKS, CREATE_TABLE_COST, CREATE_INDEX_COST), the Segment Advisor of DBMS_ADVISOR with its views, the refusals and the
  * ORA-06512 frames of both packages, the ADVISOR privilege, and TRUNCATE TABLE … DROP ALL STORAGE.
  * rows-per-block fills tables of 10 to 95 bytes a row and reads how many rows the fullest block holds.
+ * rows-of-mixed-length reads how many rows each block holds when their lengths differ, after a DELETE and after a TRUNCATE; it alone falls with the packing removed (12 of 13 pass).
  * manual-segments was typed as SYS, whose tables live in SYSTEM, a tablespace whose segments are managed by free lists.
  *
  * Discriminated in a worktree at the previous commit: 10 of 11 cases fail before. Passes either way: the WITNESS (TRUNCATE TABLE empties the table).
@@ -16,7 +17,7 @@ import { restoreProductionDefaults } from '../../support/productionDefaults';
 const CAPTURES = join(__dirname, 'fixtures', 'oracle-19-3-space-advisor');
 const SCRIPTS = [
   'blocks-of-a-table', 'space-refusals', 'space-costs', 'segment-advisor', 'advisor-refusals', 'tablespace-advice', 'truncate-storage', 'choosing-an-overload',
-  'manual-segments', 'rows-per-block',
+  'manual-segments', 'rows-per-block', 'rows-of-mixed-length',
 ];
 
 let server: LinuxServer;

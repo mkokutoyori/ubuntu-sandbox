@@ -140,8 +140,8 @@ SQL> SELECT original_name, object_name, type
 
 ORIGINAL_NAME  OBJECT_NAME                      TYPE
 -------------- -------------------------------- ------
-ADOPTIONS      BIN$sBA2TcaWpA6jG5lOAHUmzh==$0   TABLE
-SYS_C010054    BIN$AT2RC86cLnHjbaDqTkZURZ==$0   INDEX
+ADOPTIONS      BIN$tBxR3VYTQRB7epkue5K5ZC==$0   TABLE
+SYS_C010054    BIN$GIh06xIFpfJTHMphimRN9M==$0   INDEX
 ```
 
 Comme sur votre bureau, `DROP TABLE` ne détruit pas : il range dans une **corbeille**, sous un nom barbare qui commence par `BIN$`. On l'en ressort ainsi :
@@ -220,7 +220,7 @@ Sur le disque, cela donne un nouveau type de fichier, le **journal de flashback*
 ```console
 oracle@srv-ora:~$ ls -lh /u01/app/oracle/fast_recovery_area/ORCL/flashback
 total 201M
--rw-r----- 1 oracle oinstall 201M Jan 19 08:43 o1_mf_bsuel285_.flb
+-rw-r----- 1 oracle oinstall 201M Jan 19 08:43 o1_mf_qyh61nbc_.flb
 ```
 
 ```sqlplus

@@ -732,9 +732,9 @@ input datafile file number=00003 name=/u01/app/oracle/oradata/ORCL/undotbs01.dbf
 input datafile file number=00004 name=/u01/app/oracle/oradata/ORCL/users01.dbf
 input datafile file number=00008 name=/u01/app/oracle/oradata/ORCL/soins01.dbf
 [... 2 lignes omises ...]
-piece handle=/sauvegardes/ORCL_20270119_995cuim0_1_1.bkp tag=DEPUIS_SECOURS comment=NONE
+piece handle=/sauvegardes/ORCL_20270119_995cuim3_1_1.bkp tag=DEPUIS_SECOURS comment=NONE
 [... 2 lignes omises ...]
-piece handle=/sauvegardes/ORCL_20270119_985cuim0_1_1.bkp tag=DEPUIS_SECOURS comment=NONE
+piece handle=/sauvegardes/ORCL_20270119_985cuim3_1_1.bkp tag=DEPUIS_SECOURS comment=NONE
 [... 1 ligne omise ...]
 Finished backup at 19-JAN-27
 

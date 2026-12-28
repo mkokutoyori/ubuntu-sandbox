@@ -8,6 +8,8 @@ export function blocksOfRows(rowCount: number): number {
 }
 
 export const BLOCK_PAYLOAD_BYTES = 7372;
+export const ROW_OVERHEAD_BYTES = 5;
+export const BLOCK_FILL_BYTES = 7272;
 const SMALL_EXTENT_BLOCKS = 8;
 const SMALL_EXTENTS = 16;
 const MEDIUM_EXTENT_BLOCKS = 128;
@@ -39,7 +41,7 @@ export function storedValueLength(value: unknown, typeName: string): number {
 }
 
 export function rowsPerBlock(averageRowLength: number): number {
-  return Math.max(1, Math.floor(BLOCK_PAYLOAD_BYTES / (averageRowLength + 5)));
+  return Math.max(1, Math.floor(BLOCK_PAYLOAD_BYTES / (averageRowLength + ROW_OVERHEAD_BYTES)));
 }
 
 export const BLOCK_HEADER_BYTES = 114;

@@ -181,7 +181,7 @@ export const PART_THREE_STEPS: readonly TutorialStep[] = [
   sql('ch20-ex-verif', 'SELECT COUNT(*), SUM(montant) FROM refuge.dons;\nSELECT name FROM v$controlfile;\nSELECT MAX(incarnation#) FROM v$database_incarnation;', [/^\s+3309\s+34055\.5$/m, /^\s+5$/m], NO_ORA_ERROR),
   rman('ch20-ex-sauvegarde', 'BACKUP DATABASE PLUS ARCHIVELOG;', [/^Finished Control File and SPFILE Autobackup at /m], { ...NO_RMAN_ERROR, head: 6, tail: 5 }),
 
-  sql('ch21-adresse', 'SELECT dbms_rowid.rowid_block_number(rowid) AS bloc, COUNT(*) AS dons,\n       MIN(don_id), MAX(don_id)\n  FROM refuge.dons\n GROUP BY dbms_rowid.rowid_block_number(rowid)\n ORDER BY bloc\n FETCH FIRST 11 ROWS ONLY;', [/^\s+195\s+199\s+1\s+294$/m, /^\s+205\s+199\s+2086\s+2284$/m], NO_ORA_ERROR),
+  sql('ch21-adresse', 'SELECT dbms_rowid.rowid_block_number(rowid) AS bloc, COUNT(*) AS dons,\n       MIN(don_id), MAX(don_id)\n  FROM refuge.dons\n GROUP BY dbms_rowid.rowid_block_number(rowid)\n ORDER BY bloc\n FETCH FIRST 11 ROWS ONLY;', [/^\s+195\s+249\s+1\s+344$/m, /^\s+205\s+191\s+2077\s+2267$/m], NO_ORA_ERROR),
   oracle('ch21-abimer', ORA, `dd if=/dev/urandom of=${REFUGE_FILE} bs=8192 seek=205 count=1 conv=notrunc\nls -l ${REFUGE_FILE}`, [/^1\+0 records out$/m, /^-rw-r----- 1 oracle oinstall 52436992 /m]),
   sql('ch21-silence', 'SELECT COUNT(*), SUM(montant) FROM refuge.dons;', [/^\s+3309\s+34055\.5$/m], NO_ORA_ERROR),
   sql('ch21-redemarrage', 'SHUTDOWN IMMEDIATE\nSTARTUP', [/^Database opened\.$/m], NO_ORA_ERROR),

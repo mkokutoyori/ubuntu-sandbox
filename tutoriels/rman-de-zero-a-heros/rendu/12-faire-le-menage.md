@@ -48,7 +48,7 @@ Report of obsolete backups and copies
 Type                 Key    Completion Time    Filename/Handle
 -------------------- ------ ------------------ --------------------
 Backup Set           1      21-DEC-26
-  Backup Piece       1      21-DEC-26          /u01/app/oracle/fast_recovery_area/ORCL/backupset/2026_12_21/o1_mf_nnndf_TAG20261221T170801_evnjsyx6_.bkp
+  Backup Piece       1      21-DEC-26          /u01/app/oracle/fast_recovery_area/ORCL/backupset/2026_12_21/o1_mf_nnndf_TAG20261221T170801_kzuorec7_.bkp
 Backup Set           2      21-DEC-26
 [... 173 lignes omises ...]
   Backup Piece       92     21-DEC-26          /sauvegardes/c-1603570525-20261221-23
@@ -178,7 +178,7 @@ Report of obsolete backups and copies
 Type                 Key    Completion Time    Filename/Handle
 -------------------- ------ ------------------ --------------------
 Backup Set           1      21-DEC-26
-  Backup Piece       1      21-DEC-26          /u01/app/oracle/fast_recovery_area/ORCL/backupset/2026_12_21/o1_mf_nnndf_TAG20261221T170801_evnjsyx6_.bkp
+  Backup Piece       1      21-DEC-26          /u01/app/oracle/fast_recovery_area/ORCL/backupset/2026_12_21/o1_mf_nnndf_TAG20261221T170801_kzuorec7_.bkp
 Backup Set           2      21-DEC-26
 [... 173 lignes omises ...]
   Backup Piece       92     21-DEC-26          /sauvegardes/c-1603570525-20261221-23
@@ -221,7 +221,7 @@ Deleting the following obsolete backups and copies:
 Type                 Key    Completion Time    Filename/Handle
 -------------------- ------ ------------------ --------------------
 Backup Set           1      21-DEC-26
-  Backup Piece       1      21-DEC-26          /u01/app/oracle/fast_recovery_area/ORCL/backupset/2026_12_21/o1_mf_nnndf_TAG20261221T170801_evnjsyx6_.bkp
+  Backup Piece       1      21-DEC-26          /u01/app/oracle/fast_recovery_area/ORCL/backupset/2026_12_21/o1_mf_nnndf_TAG20261221T170801_kzuorec7_.bkp
 Backup Set           2      21-DEC-26
 [... 174 lignes omises ...]
 Backup Set           90     21-DEC-26
