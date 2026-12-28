@@ -1,6 +1,7 @@
 import { MODULE_EXPORTS, canonicalCommandName } from './PowerShellModuleExports';
 
 export const PS_HOME = 'C:\\Program Files\\PowerShell\\7';
+export const SHARED_MODULES_FOLDER = 'C:\\Program Files\\PowerShell\\Modules';
 
 interface HomeModule {
   readonly name: string;

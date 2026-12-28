@@ -2,23 +2,38 @@
 
 Une machine manque encore à l'appel de `SRV-LOGS` : `SRV-FICHIERS`, notre serveur Windows. Elle a pourtant des choses à dire. Souvenez-vous du chapitre 5 : quelqu'un, depuis `PC-ADMIN`, a tenté de se connecter à `SRV-FICHIERS` avec un mauvais mot de passe, et seul le journal `Security` de Windows en a gardé la trace. Si `SRV-FICHIERS` tombe en panne, ou si l'intrus réussit et efface ce journal, la trace disparaît avec lui.
 
-Le problème, vous le connaissez depuis le chapitre 5 : Windows ne parle pas syslog. Ses journaux sont des événements, rangés dans des fichiers `.evtx`, et aucun service livré avec Windows ne les envoie à un serveur syslog. Il nous faut donc un outil de plus. Dans ce chapitre, nous allons l'installer, l'apprivoiser, puis lui confier une mission : prévenir `SRV-LOGS` à chaque échec de connexion.
+Le problème, vous le connaissez depuis le chapitre 5 : Windows ne parle pas syslog. Ses journaux sont des événements, rangés dans des fichiers `.evtx`, et aucun service livré avec Windows ne les envoie à un serveur syslog. Il nous faut donc un outil de plus. Dans ce chapitre, nous allons faire sa connaissance, l'apprivoiser, puis lui confier une mission : prévenir `SRV-LOGS` à chaque échec de connexion.
 
-### Un outil qui n'est pas là
+### Un outil déjà en place
 
-L'outil s'appelle `Send-SyslogMessage`. C'est une commande PowerShell, mais elle ne fait pas partie de PowerShell. Vérifions-le sur `SRV-FICHIERS`, dans la session administrateur du chapitre 5 :
+L'outil s'appelle `Send-SyslogMessage`. C'est une commande PowerShell, et `Get-Command` nous dit d'où elle vient. Tapons ceci sur `SRV-FICHIERS`, dans la session administrateur du chapitre 5 :
 
-{{step:ch11-absente}}
+{{step:ch11-presente}}
 
-PowerShell ne la connaît pas. `Send-SyslogMessage` vient d'un **module**, c'est-à-dire d'un paquet de commandes qu'on ajoute à PowerShell. Celui-ci s'appelle Posh-SYSLOG, il est publié sous licence libre (MIT) sur la PowerShell Gallery, le grand dépôt public des modules PowerShell.
+La colonne `Source` donne la réponse : la commande n'est pas livrée avec PowerShell, elle vient d'un **module**, c'est-à-dire d'un paquet de commandes qu'on ajoute à PowerShell. Celui-ci s'appelle Posh-SYSLOG, et la colonne `Version` nous apprend que nous avons la version 4.1.5. Il est publié sous licence libre (MIT) sur la PowerShell Gallery, le grand dépôt public des modules PowerShell.
 
 ::: info
-Sur une machine reliée à Internet, une seule commande suffirait à l'installer : `Install-Module Posh-SYSLOG`. Mais un serveur de fichiers n'a pas à sortir sur Internet, et le nôtre n'y a pas accès. L'administrateur de la Brûlerie a donc téléchargé le module à l'avance, depuis un autre poste, et l'a déposé dans `C:\Logiciels`. C'est une pratique très courante en entreprise.
+Dans le simulateur, toutes les machines Windows ont Posh-SYSLOG dès leur création. **Un vrai Windows, lui, ne l'a pas** : `Get-Command` vous répondrait que le terme `Send-SyslogMessage` n'est pas reconnu. Sur une machine reliée à Internet, une seule commande suffit alors à l'installer : `Install-Module Posh-SYSLOG`.
 :::
+
+### Où PowerShell cherche ses modules
+
+Comment PowerShell a-t-il trouvé ce module ? Il ne fouille pas tout le disque : il ne cherche ses modules que dans quelques dossiers, dont la liste est rangée dans la variable d'environnement `PSModulePath`. Les dossiers y sont séparés par des points-virgules, découpons-la :
+
+{{step:ch11-psmodulepath}}
+
+Lisons-les dans l'ordre :
+
+1. le dossier `Documents\PowerShell\Modules` de l'utilisateur : un module rangé là n'existe que pour lui ;
+2. `C:\Program Files\PowerShell\Modules` : un module rangé là existe pour **tous** les utilisateurs de la machine ;
+3. le dossier `Modules` de PowerShell lui-même, réservé aux modules livrés avec lui ;
+4. les deux derniers appartiennent à Windows PowerShell, l'ancêtre de PowerShell 7, toujours présent dans Windows.
+
+Posh-SYSLOG est dans le deuxième. Cela tombe bien : notre script devra tourner sans personne devant l'écran, sous un autre compte que le nôtre, et le module doit donc être visible de tous.
 
 ### Ce que contient un module
 
-Jetons un œil au paquet :
+Allons voir ce dossier de plus près :
 
 {{step:ch11-paquet}}
 
@@ -35,28 +50,7 @@ Le manifeste est un simple fichier texte. Cherchons-y les trois lignes qui nous 
 
 Comme `grep -n`, `Select-String` donne le fichier et le numéro de la ligne trouvée. `FunctionsToExport` le confirme : le module n'apporte qu'une seule commande, `Send-SyslogMessage`. C'est une **fonction**, écrite en PowerShell, et non une cmdlet compilée comme `Get-WinEvent`. Son code se lit donc comme un texte, et nous ne nous en priverons pas.
 
-### Où PowerShell cherche ses modules
-
-Le module est sur le disque, et pourtant PowerShell ne le trouve pas. C'est qu'il ne fouille pas tout le disque : il ne cherche ses modules que dans quelques dossiers, dont la liste est rangée dans la variable d'environnement `PSModulePath`. Les dossiers y sont séparés par des points-virgules, découpons-la :
-
-{{step:ch11-psmodulepath}}
-
-Lisons-les dans l'ordre :
-
-1. le dossier `Documents\PowerShell\Modules` de l'utilisateur : un module rangé là n'existe que pour lui ;
-2. `C:\Program Files\PowerShell\Modules` : un module rangé là existe pour **tous** les utilisateurs de la machine ;
-3. le dossier `Modules` de PowerShell lui-même, réservé aux modules livrés avec lui ;
-4. les deux derniers appartiennent à Windows PowerShell, l'ancêtre de PowerShell 7, toujours présent dans Windows.
-
-Notre script devra tourner sans personne devant l'écran, sous un autre compte que le nôtre. Le module doit donc être visible de tous : ce sera le deuxième dossier.
-
-### Installer le module
-
-Installer un module à la main, c'est simplement copier son dossier au bon endroit. `Copy-Item` avec `-Recurse` copie le dossier `Posh-SYSLOG` et tout ce qu'il contient ; puis `Get-Command -Module` nous dit ce que PowerShell trouve maintenant dans ce module :
-
-{{step:ch11-installation}}
-
-Cette fois, PowerShell trouve `Send-SyslogMessage`. La colonne `CommandType` confirme que c'est une fonction, `Version` reprend le numéro du manifeste, et `Source` le nom du module. Pas besoin de « charger » le module : la première fois que vous taperez la commande, PowerShell importera le module tout seul.
+Installer un module à la main, c'est donc simplement copier son dossier au bon endroit : `Copy-Item` avec `-Recurse` copie le dossier `Posh-SYSLOG` et tout ce qu'il contient. C'est ce que fait un administrateur quand son serveur n'a pas accès à Internet : il télécharge le module depuis un autre poste, puis l'apporte. Et pas besoin de le « charger » : la première fois que vous taperez une de ses commandes, PowerShell importera le module tout seul.
 
 ### Le mode d'emploi est dans le fichier
 

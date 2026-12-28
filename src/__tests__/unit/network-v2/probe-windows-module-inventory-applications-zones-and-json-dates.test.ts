@@ -43,7 +43,9 @@ describe('the modules of PowerShell 7.6', () => {
 
   it('Get-Module -ListAvailable groups by folder', async () => {
     const lines = (await session().type('Get-Module -ListAvailable')).split('\n');
-    expect(lines[0].trim()).toBe('Directory: c:\\program files\\powershell\\7\\Modules');
+    expect(lines.filter((line) => line.includes('Directory: ')).map((line) => line.trim())).toEqual([
+      'Directory: C:\\Program Files\\PowerShell\\Modules', 'Directory: c:\\program files\\powershell\\7\\Modules',
+    ]);
     expect(lines[2]).toBe('ModuleType Version    PreRelease Name                                PSEdition ExportedCommands');
     expect(lines.find((line) => line.includes('Microsoft.PowerShell.Management'))).toMatch(/^Manifest   7\.0\.0\.0 {15}Microsoft\.PowerShell\.Management {5}Core {6}\{/);
     expect(lines.find((line) => line.includes('CimCmdlets'))).toMatch(/^Binary/);

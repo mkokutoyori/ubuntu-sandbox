@@ -4283,12 +4283,14 @@ export class PSRuntime {
     }
   }
 
-  private resolveParameterPrefixes(declaredNames: readonly string[] | undefined, named: Record<string, PSValue>, closed = false): void {
+  private resolveParameterPrefixes(declaredNames: readonly string[] | undefined, named: Record<string, PSValue>, closed = false, dynamicNames: readonly string[] = []): void {
     if (declaredNames === undefined) return;
     const declared = declaredNames.map(name => name.toLowerCase());
     for (const key of Object.keys(named)) {
       if (declared.includes(key)) continue;
-      const candidates = declaredNames.filter(name => name.toLowerCase().startsWith(key));
+      const matching = declaredNames.filter(name => name.toLowerCase().startsWith(key));
+      const ownParameters = matching.filter(name => !dynamicNames.includes(name));
+      const candidates = ownParameters.length > 0 ? ownParameters : matching;
       if (candidates.length === 1) {
         const target = candidates[0].toLowerCase();
         if (named[target] === undefined) {
@@ -4382,7 +4384,7 @@ export class PSRuntime {
       try {
         this.rejectAbsentParameters(cmdlet, cmdletNamed);
         this.resolveParameterAliases(cmdlet.parameterAliases ?? {}, cmdletNamed);
-        this.resolveParameterPrefixes(cmdlet.parameters as readonly string[] | undefined, cmdletNamed, cmdlet.closedParameterSet === true);
+        this.resolveParameterPrefixes(cmdlet.parameters as readonly string[] | undefined, cmdletNamed, cmdlet.closedParameterSet === true, cmdlet.dynamicParameters);
         bindBooleanParameters(cmdlet.booleanParameters ?? [], cmdletNamed);
       } catch (bindingFailure) {
         if (bindingFailure instanceof PSRuntimeError && bindingFailure.commandName === undefined
@@ -4859,6 +4861,7 @@ export class PSRuntime {
       shouldProcess: (target: string, action: string) => {
         const asked = named['whatif'] !== undefined ? named['whatif'] === true : truthiness(env.get('WhatIfPreference'));
         if (asked) self.outputLines.push(`What if: ${performing(action, target)}`);
+        else self.writeMessage('verbose', performing(action, target), env, commonPrefs);
         return !asked;
       },
 

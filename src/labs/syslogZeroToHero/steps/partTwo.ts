@@ -49,7 +49,7 @@ const TO_CISCO_PORT = `configure terminal\nno logging host ${s.logs}\nlogging ho
 const UNCABLED_FLAP = 'interface GigabitEthernet0/2\nno shutdown\nshutdown';
 const CONFIGURING = /^Enter configuration commands, one per line\.  End with CNTL\/Z\.$/m;
 
-const MODULE_FILE = `C:\\Program Files\\PowerShell\\Modules\\${POSH_SYSLOG.name}\\${POSH_SYSLOG.version}\\public\\Send-SyslogMessage.ps1`;
+const MODULE_FILE = `${POSH_SYSLOG.folder}\\public\\Send-SyslogMessage.ps1`;
 const FROM_FILES = (host: string, app: string, text: string): RegExp => new RegExp(`^${SYSLOG_STAMP} ${host} ${app}\\[\\d+\\] ${text}$`, 'm');
 const FILES_FQDN = `SRV-FICHIERS\\.${dotted(DOMAIN)}`;
 const FAILURE_TEXT = 'Echec de connexion pour Administrator via sshd\\.exe \\(evenement \\d+\\)';
@@ -311,20 +311,17 @@ export const PART_TWO_STEPS: readonly TutorialStep[] = [
   linux('ch10-bilan', 'SRV-LOGS', "grep -c R-MIRABELLE /var/log/cisco.log\nawk '{print $4}' /var/log/cisco.log | sort | uniq -c", [
     /^2$/m, new RegExp(`^ +1 ${GATEWAY}$`, 'm'), /^ +1 R-MIRABELLE$/m, /^ +1 SW-BUREAU$/m, /^ +1 SW-SERVEURS$/m,
   ], { advanceMs: 1000 }),
-  administrator('ch11-absente', 'SRV-FICHIERS', 'Get-Command Send-SyslogMessage', [
-    /^Get-Command: The term 'Send-SyslogMessage' is not recognized as a name of a cmdlet, function, script file, or executable program\.$/m,
+  administrator('ch11-presente', 'SRV-FICHIERS', 'Get-Command Send-SyslogMessage', [
+    /^Function +Send-SyslogMessage +4\.1\.5 +Posh-SYSLOG$/m,
   ], { advanceMs: 600_000 }),
-  administrator('ch11-paquet', 'SRV-FICHIERS', `Get-ChildItem ${POSH_SYSLOG.package}`, [
-    /^d----  +\S+ +\S+ [AP]M +private$/m, /^d----  +\S+ +\S+ [AP]M +public$/m, /^-a---  +\S+ +\S+ [AP]M +3531 Posh-SYSLOG\.psd1$/m,
-  ]),
-  administrator('ch11-manifeste', 'SRV-FICHIERS', `Select-String -Path ${POSH_SYSLOG.package}\\Posh-SYSLOG.psd1 -Pattern 'ModuleVersion|FunctionsToExport|PowerShellVersion'`, [
-    /:15:ModuleVersion = '4\.1\.5'$/m, /:33:PowerShellVersion = '3\.0'$/m, /:69:FunctionsToExport = 'Send-SyslogMessage'$/m,
-  ]),
   administrator('ch11-psmodulepath', 'SRV-FICHIERS', "$env:PSModulePath -split ';'", [
     /^C:\\Users\\Administrator\\Documents\\PowerShell\\Modules$/m, /^C:\\Program Files\\PowerShell\\Modules$/m,
   ]),
-  administrator('ch11-installation', 'SRV-FICHIERS', `Copy-Item C:\\Logiciels\\${POSH_SYSLOG.name} 'C:\\Program Files\\PowerShell\\Modules' -Recurse\nGet-Command -Module ${POSH_SYSLOG.name}`, [
-    /^Function +Send-SyslogMessage +4\.1\.5 +Posh-SYSLOG$/m,
+  administrator('ch11-paquet', 'SRV-FICHIERS', `Get-ChildItem '${POSH_SYSLOG.folder}'`, [
+    /^d----  +\S+ +\S+ [AP]M +private$/m, /^d----  +\S+ +\S+ [AP]M +public$/m, /^-a---  +\S+ +\S+ [AP]M +3531 Posh-SYSLOG\.psd1$/m,
+  ]),
+  administrator('ch11-manifeste', 'SRV-FICHIERS', `Select-String -Path '${POSH_SYSLOG.folder}\\Posh-SYSLOG.psd1' -Pattern 'ModuleVersion|FunctionsToExport|PowerShellVersion'`, [
+    /:15:ModuleVersion = '4\.1\.5'$/m, /:33:PowerShellVersion = '3\.0'$/m, /:69:FunctionsToExport = 'Send-SyslogMessage'$/m,
   ]),
   administrator('ch11-exemples', 'SRV-FICHIERS', `Select-String -Path '${MODULE_FILE}' -Pattern '^\\s+Send-SyslogMessage -Server'`, [
     /:67: +Send-SyslogMessage -Server mySyslogserver -Message 'The server is down!' -Severity Emergency -Facility Mail$/m,
@@ -404,14 +401,8 @@ export const PART_TWO_STEPS: readonly TutorialStep[] = [
   linux('ch12-retour', 'SRV-LOGS', 'systemctl start rsyslog\nsystemctl is-active rsyslog', [/^active$/m]),
   linux('ch12-recu', 'SRV-LOGS', 'grep Transfert /var/log/auth.log | tail -n 1', [FROM_FILES(FILES_FQDN, 'Transfert-Echecs\\.ps1', FAILURE_TEXT)], { advanceMs: NEXT_ROUND_MS }),
   linux('ch12-une-fois', 'SRV-LOGS', "grep -o 'evenement [0-9]*' /var/log/auth.log | sort | uniq -c", [/^ +1 evenement \d+$/m], { advanceMs: 2 * NEXT_ROUND_MS }),
-  administrator('ch12-partage', 'SRV-FICHIERS', 'New-SmbShare -Name Logiciels -Path C:\\Logiciels -ReadAccess Everyone', [/^Logiciels +\* +C:\\Logiciels/m]),
   powershell('ch12-elevation', 'PC-COMPTA', 'Start-Process pwsh -Verb RunAs\n$env:USERNAME', [/^Administrator$/m], { typed: 'Administrator\nadmin' }),
-  powershell('ch12-copie', 'PC-COMPTA', [
-    'net use Z: \\\\srv-fichiers\\Logiciels /user:Administrator admin',
-    "Copy-Item Z:\\Posh-SYSLOG 'C:\\Program Files\\PowerShell\\Modules' -Recurse",
-    'net use Z: /delete',
-    'Get-Command Send-SyslogMessage',
-  ].join('\n'), [/^The command completed successfully\.$/m, /^Z: was deleted successfully\.$/m, /^Function +Send-SyslogMessage/m]),
+  powershell('ch12-module', 'PC-COMPTA', 'Get-Command Send-SyslogMessage', [/^Function +Send-SyslogMessage +4\.1\.5 +Posh-SYSLOG$/m]),
   powershell('ch12-suffixe', 'PC-COMPTA', `Set-DnsClient -InterfaceAlias 'Ethernet 0' -ConnectionSpecificSuffix ${DOMAIN}\nGet-DnsClient -InterfaceAlias 'Ethernet 0' | Format-List InterfaceAlias,ConnectionSpecificSuffix`, [/^ConnectionSpecificSuffix : mirabelle\.lan$/m]),
   powershell('ch12-compta-script', 'PC-COMPTA', `${ALERT_SCRIPT}\nTest-Path C:\\Scripts\\Transfert-Alertes.ps1`, [/^True$/m]),
   powershell('ch12-compta-tache', 'PC-COMPTA', [

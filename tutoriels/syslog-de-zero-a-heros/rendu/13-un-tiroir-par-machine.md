@@ -167,7 +167,7 @@ Enter configuration commands, one per line.  End with CNTL/Z.
 SW-BUREAU(config)#interface FastEthernet0/5
 SW-BUREAU(config-if)#description Imprimante du bureau
 SW-BUREAU(config-if)#end
-*Jan  4 08:57:16.432: %SYS-5-CONFIG_I: Configured from console by console
+*Jan  4 08:57:16.413: %SYS-5-CONFIG_I: Configured from console by console
 SW-BUREAU#copy running-config startup-config
 Destination filename [startup-config]?
 Building configuration...
@@ -275,8 +275,8 @@ Attendons le passage de la tâche planifiée de `SRV-FICHIERS`, puis cherchons :
 root@srv-logs:~# ls /var/log/machines
 pc-admin  SRV-FICHIERS.mirabelle.lan  srv-web  SW-BUREAU
 root@srv-logs:~# grep -h 'Failed password\|Transfert-Echecs' /var/log/machines/*/messages.log | sort
-Jan  4 08:57:22 SRV-FICHIERS.mirabelle.lan Transfert-Echecs.ps1[5284] Echec de connexion pour Administrator via sshd.exe (evenement 1013)
-Jan  4 08:57:22 srv-web sshd[132]: Failed password for invalid user stagiaire from 192.168.10.20 port 38294 ssh2
+Jan  4 08:57:22 SRV-FICHIERS.mirabelle.lan Transfert-Echecs.ps1[5284] Echec de connexion pour Administrator via sshd.exe (evenement 1010)
+Jan  4 08:57:22 srv-web sshd[132]: Failed password for invalid user stagiaire from 192.168.10.20 port 51126 ssh2
 ```
 
 Le tiroir de `SRV-FICHIERS` est apparu avec son premier message. Et notre méthode du chapitre 12 marche toujours : dans le shell, `*` signifie « tous les dossiers », donc `/var/log/machines/*/messages.log` désigne les journaux de toutes les machines à la fois. Si vous ne vous intéressez qu'à l'une d'elles, vous ouvrez son tiroir. Si vous cherchez une histoire qui en traverse plusieurs, vous les ouvrez toutes. Nous avons gagné sur les deux tableaux.

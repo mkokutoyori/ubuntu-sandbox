@@ -1,3 +1,4 @@
+import { wordEndAt } from '@/terminal/completion/caret';
 import type { CompletionItem } from '@/terminal/completion/sql/types';
 /**
  * ShellSubShellAdapter — bridges the new `IShell` contract to the
@@ -89,7 +90,11 @@ export class ShellSubShellAdapter implements ISubShell {
   }
 
   completionEnd(line: string, cursor?: number): number {
-    return this.shell.completionEnd?.(line, cursor) ?? line.length;
+    return this.shell.completionEnd?.(line, cursor) ?? wordEndAt(line, cursor ?? line.length);
+  }
+
+  getGhostCompletions(line: string): string[] {
+    return [...(this.shell.getGhostCompletions?.(line) ?? this.shell.getCompletions(line))];
   }
 
   autoPairs(): boolean {

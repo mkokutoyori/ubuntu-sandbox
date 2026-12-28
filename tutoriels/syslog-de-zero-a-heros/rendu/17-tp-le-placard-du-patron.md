@@ -84,7 +84,7 @@ La boutique est fermée. Et sur `SRV-LOGS` ?
 
 ```console
 root@srv-logs:~# tail -n 1 /var/log/alertes.log
-ecrit 2027-01-04T09:10:28+00:00 recu 2027-01-04T09:10:28.469853+00:00 srv-web ERR systemd[1]: Failed to start A high performance web server and a reverse proxy server.
+ecrit 2027-01-04T09:10:28+00:00 recu 2027-01-04T09:10:28.450911+00:00 srv-web ERR systemd[1]: Failed to start A high performance web server and a reverse proxy server.
 ```
 
 L'alerte est **déjà là**. Ce n'est pas nginx qui parle, c'est `systemd`, le programme qui démarre tous les autres (chapitre 3) : il n'a pas réussi à lancer un service, et pour lui c'est une erreur. Notre règle « gravité 3 ou moins » a fait le travail. Le deuxième souhait ne demande donc aucune ligne de configuration, et il vaut pour **tous** les services, sur toutes les machines Linux.
@@ -147,8 +147,8 @@ root@pc-admin:~# ip link set eth0 up
 
 ```console
 root@srv-logs:~# cat /var/log/cables.log
-2027-01-04T09:10:32.470+00:00 SW-BUREAU Interface FastEthernet0/2, changed state to down
-2027-01-04T09:10:40.470+00:00 SW-BUREAU Interface FastEthernet0/2, changed state to up
+2027-01-04T09:10:32.451+00:00 SW-BUREAU Interface FastEthernet0/2, changed state to down
+2027-01-04T09:10:40.451+00:00 SW-BUREAU Interface FastEthernet0/2, changed state to up
 ```
 
 Une heure, un appareil, un port, un état. Le port `FastEthernet0/2` de `SW-BUREAU` a perdu son câble pendant huit secondes. Reste à savoir ce qui y est branché. Vous le savez : c'est `PC-ADMIN`, et la coupable, c'est l'administration système.

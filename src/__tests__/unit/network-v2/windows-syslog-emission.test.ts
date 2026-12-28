@@ -4,11 +4,11 @@
  * and RFC 3164, octet-counted framing) and land in the collector's files. Windows Event Log entries written through either
  * interface are read back by Get-WinEvent and forwarded by the same command.
  *
- * The authority is the module itself (src/labs/syslogZeroToHero/assets/Posh-SYSLOG/4.1.5): Server, Message, Severity and
+ * The authority is the module itself (src/network/devices/windows/modules/Posh-SYSLOG/4.1.5): Server, Message, Severity and
  * Facility are mandatory, Severity and Facility are the Syslog_Severity and Syslog_Facility enums (an unknown name is an
  * argument transformation error, not a validation error), and Get-SyslogHostname sends the static IP of the adapter as
- * HOSTNAME when neither the adapter nor the machine has a DNS suffix. The command exists only once the module is installed
- * in a folder of $env:PSModulePath.
+ * HOSTNAME when neither the adapter nor the machine has a DNS suffix. The simulator ships the module in
+ * the shared folder of $env:PSModulePath of every Windows machine.
  *
  * The previous version of this file encoded the cmdlet the simulator had invented: no module to install, Severity and
  * Facility optional, the machine name as HOSTNAME and a ValidateSet refusal for an unknown severity. On that commit's

@@ -1,7 +1,7 @@
 /*
  * Probe: Send-SyslogMessage -Verbose prints the messages of Posh-SYSLOG 4.1.5 in the order its blocks run.
  *
- * Authority: the module source shipped with the book (src/labs/syslogZeroToHero/assets/Posh-SYSLOG/4.1.5).
+ * Authority: the module source shipped with every Windows machine (src/network/devices/windows/modules/Posh-SYSLOG/4.1.5).
  * public/Send-SyslogMessage.ps1: Begin writes 'Selected Transport is UDP|TCP', connects, then, without -Hostname,
  * 'No Hostname value provided, Detecting correct HOSTNAME value...' and the message of the rule Get-SyslogHostname.ps1 took;
  * Process writes the Facility/Severity numbers, the PRI, the APP-NAME line when -ApplicationName is absent, the format line
