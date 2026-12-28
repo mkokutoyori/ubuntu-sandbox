@@ -104,7 +104,7 @@ async function laboratoire(options: {
     'edit "port2"', 'set mode static', 'set ip 10.2.2.1 255.255.255.0',
     'set allowaccess ping', 'next', 'end');
 
-  run(sh, 'config system ha',
+  run(sh, 'config system ha', 'set mode a-p',
     `set ha-mgmt-status ${options.reserve === false ? 'disable' : 'enable'}`,
     'config ha-mgmt-interfaces', 'edit 1', 'set interface "port2"', 'next', 'end',
     'end');

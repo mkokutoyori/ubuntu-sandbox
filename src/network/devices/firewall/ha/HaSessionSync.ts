@@ -1,8 +1,21 @@
 import { makeFlowKey, type FlowKey } from '../session/FlowKey';
+import type { FirewallSession } from '../session/SessionTable';
+import { IP_PROTO_ICMP, IP_PROTO_ICMPV6, IP_PROTO_UDP } from '../../../core/types';
 import type { HaSyncedSession, VdomSessions } from './HaTypes';
 
-export function exportSessions(tables: readonly VdomSessions[]): readonly HaSyncedSession[] {
-  return tables.flatMap(({ vdom, table }) => table.view().all().map(session => ({
+const CONNECTIONLESS: ReadonlySet<number> = new Set([IP_PROTO_UDP, IP_PROTO_ICMP, IP_PROTO_ICMPV6]);
+const DELAYED_PICKUP_AGE_MS = 30_000;
+
+export interface SessionPickup {
+  readonly pickupConnectionless: boolean;
+  readonly pickupDelayed: boolean;
+}
+
+export function exportSessions(tables: readonly VdomSessions[], pickup: SessionPickup, now: number): readonly HaSyncedSession[] {
+  const isPickedUp = (session: FirewallSession): boolean =>
+    (pickup.pickupConnectionless || !CONNECTIONLESS.has(session.c2s.protocol))
+    && (!pickup.pickupDelayed || now - session.createdAt > DELAYED_PICKUP_AGE_MS);
+  return tables.flatMap(({ vdom, table }) => table.view().all().filter(isPickedUp).map(session => ({
     vdom,
     key: keyText(session.c2s),
     ingressZone: session.ingressZone,

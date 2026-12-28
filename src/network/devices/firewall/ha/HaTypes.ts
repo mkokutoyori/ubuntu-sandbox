@@ -34,6 +34,20 @@ export interface HaRouteUpdate {
   readonly routes: HaSyncedRoutes;
 }
 
+export interface HaMemoryFailover {
+  readonly thresholdPercent: number;
+  readonly monitorPeriodSec: number;
+  readonly sampleRateSec: number;
+  readonly flipTimeoutMin: number;
+}
+
+export interface HaPingServerFailover {
+  readonly interfaces: readonly string[];
+  readonly threshold: number;
+  readonly flipTimeoutMin: number;
+  readonly resetsSecondary: boolean;
+}
+
 export interface HaConfiguration {
   readonly mode: HaMode;
   readonly groupId: number;
@@ -42,12 +56,20 @@ export interface HaConfiguration {
   readonly priority: number;
   readonly override: boolean;
   readonly sessionPickup: boolean;
+  readonly pickupConnectionless: boolean;
+  readonly pickupDelayed: boolean;
   readonly syncConfiguration?: boolean;
   readonly heartbeatDevices: readonly HaHeartbeatDevice[];
   readonly monitored: readonly string[];
-  readonly heartbeatIntervalTicks: number;
+  readonly heartbeatIntervalMs: number;
   readonly lostThreshold: number;
   readonly helloHolddownSec: number;
+  readonly uptimeMarginSec: number;
+  readonly failoverHoldSec: number;
+  readonly overrideWaitSec: number;
+  readonly linkFailedSignal: boolean;
+  readonly memoryFailover: HaMemoryFailover | null;
+  readonly pingServerFailover: HaPingServerFailover;
   readonly gratuitousArps: number;
   readonly gratuitousArpIntervalSec: number;
   readonly routeTimers: HaRouteTimers;
@@ -63,11 +85,19 @@ export const HA_DEFAULTS: HaConfiguration = Object.freeze({
   priority: 128,
   override: false,
   sessionPickup: false,
+  pickupConnectionless: false,
+  pickupDelayed: false,
   heartbeatDevices: Object.freeze([]),
   monitored: Object.freeze([]),
-  heartbeatIntervalTicks: 2,
+  heartbeatIntervalMs: 200,
   lostThreshold: 6,
   helloHolddownSec: 20,
+  uptimeMarginSec: 300,
+  failoverHoldSec: 0,
+  overrideWaitSec: 0,
+  linkFailedSignal: false,
+  memoryFailover: null,
+  pingServerFailover: Object.freeze({ interfaces: Object.freeze([]), threshold: 0, flipTimeoutMin: 60, resetsSecondary: true }),
   gratuitousArps: 5,
   gratuitousArpIntervalSec: 8,
   routeTimers: Object.freeze({ ttlSec: 10, waitSec: 0, holdSec: 10 }),
@@ -122,6 +152,14 @@ export const NO_MEMBER_USAGE: HaMemberUsage = Object.freeze({
   memoryPercent: 0, heartbeat: Object.freeze([]), monitored: Object.freeze([]),
 });
 
+export interface HaStanding {
+  readonly linkFailures: number;
+  readonly pingServerFailures: number;
+  readonly memoryExhausted: boolean;
+  readonly awaitingOverride: boolean;
+  readonly uptimeMs: number;
+}
+
 export interface HaHeartbeat {
   readonly type: 'fgcp-heartbeat';
   readonly groupId: number;
@@ -131,8 +169,7 @@ export interface HaHeartbeat {
   readonly hostname: string;
   readonly priority: number;
   readonly override: boolean;
-  readonly monitoredUp: number;
-  readonly uptimeMs: number;
+  readonly standing: HaStanding;
   readonly role: HaRole;
   readonly configurationDigest: string;
   readonly configuration: string;
@@ -178,8 +215,7 @@ export interface HaPeer {
   hostname: string;
   priority: number;
   override: boolean;
-  monitoredUp: number;
-  uptimeMs: number;
+  standing: HaStanding;
   role: HaRole;
   steppingDown: boolean;
   configurationDigest: string;
@@ -191,13 +227,13 @@ export interface HaPeer {
 export interface HaCandidate {
   readonly serial: string;
   readonly priority: number;
-  readonly monitoredUp: number;
-  readonly uptimeMs: number;
+  readonly standing: HaStanding;
 }
 
 export type HaElectionReason =
   | 'only-member'
-  | 'monitored-interfaces'
+  | 'failures'
+  | 'memory'
   | 'priority'
   | 'uptime'
   | 'serial'
@@ -209,56 +245,37 @@ export interface HaElection {
   readonly runnerUp?: string;
 }
 
-const UPTIME_GRANULARITY_MS = 5 * 60 * 1000;
+export function failuresOf({ standing }: HaCandidate): number {
+  return standing.linkFailures + standing.pingServerFailures;
+}
 
 export function electPrimary(
-  candidates: readonly HaCandidate[], override = false,
+  candidates: readonly HaCandidate[], rules: { readonly override: boolean; readonly uptimeMarginSec: number },
 ): HaElection {
-  if (candidates.length === 1) {
-    return { winner: candidates[0].serial, reason: 'only-member' };
-  }
-
-  const sorted = [...candidates].sort((left, right) =>
-    compareCandidates(left, right, override));
-  return { winner: sorted[0].serial, reason: reasonAgainst(sorted[0], sorted[1], override), runnerUp: sorted[1].serial };
+  if (candidates.length === 1) return { winner: candidates[0].serial, reason: 'only-member' };
+  const sorted = [...candidates].sort((left, right) => contest(left, right, rules).preference);
+  return { winner: sorted[0].serial, reason: contest(sorted[0], sorted[1], rules).reason, runnerUp: sorted[1].serial };
 }
 
-function uptimeSteps(candidate: HaCandidate): number {
-  return Math.floor(candidate.uptimeMs / UPTIME_GRANULARITY_MS);
+interface Contest {
+  readonly preference: number;
+  readonly reason: HaElectionReason;
 }
 
-function compareCandidates(
-  left: HaCandidate, right: HaCandidate, override: boolean,
-): number {
-  if (left.monitoredUp !== right.monitoredUp) return right.monitoredUp - left.monitoredUp;
-
-  for (const criterion of orderedCriteria(override)) {
-    if (criterion === 'priority' && left.priority !== right.priority) {
-      return right.priority - left.priority;
-    }
-    if (criterion === 'uptime' && uptimeSteps(left) !== uptimeSteps(right)) {
-      return uptimeSteps(right) - uptimeSteps(left);
-    }
-  }
-
-  return left.serial < right.serial ? 1 : -1;
+function contest(left: HaCandidate, right: HaCandidate, rules: Parameters<typeof electPrimary>[1]): Contest {
+  const age = right.standing.uptimeMs - left.standing.uptimeMs;
+  const uptime: Contest = { reason: 'uptime', preference: Math.abs(age) > rules.uptimeMarginSec * 1000 ? age : 0 };
+  const priority: Contest = { reason: 'priority', preference: effectivePriority(right) - effectivePriority(left) };
+  const contests: readonly Contest[] = [
+    { reason: 'failures', preference: failuresOf(left) - failuresOf(right) },
+    { reason: 'memory', preference: Number(left.standing.memoryExhausted) - Number(right.standing.memoryExhausted) },
+    ...(rules.override ? [priority, uptime] : [uptime, priority]),
+  ];
+  return contests.find(({ preference }) => preference !== 0) ?? { reason: 'serial', preference: left.serial < right.serial ? 1 : -1 };
 }
 
-function orderedCriteria(override: boolean): readonly HaElectionReason[] {
-  return override ? ['priority', 'uptime'] : ['uptime', 'priority'];
-}
-
-function reasonAgainst(
-  winner: HaCandidate, runnerUp: HaCandidate, override: boolean,
-): HaElectionReason {
-  if (winner.monitoredUp !== runnerUp.monitoredUp) return 'monitored-interfaces';
-
-  for (const criterion of orderedCriteria(override)) {
-    if (criterion === 'priority' && winner.priority !== runnerUp.priority) return 'priority';
-    if (criterion === 'uptime' && uptimeSteps(winner) !== uptimeSteps(runnerUp)) return 'uptime';
-  }
-
-  return 'serial';
+function effectivePriority({ priority, standing }: HaCandidate): number {
+  return standing.awaitingOverride ? -1 : priority;
 }
 
 export interface HaElectionRecord {
@@ -266,14 +283,15 @@ export interface HaElectionRecord {
   readonly serial: string;
   readonly reason: HaElectionReason;
   readonly peer?: string;
-  readonly linkFailures: number;
+  readonly failures: number;
 }
 
 export function electionSentence(record: HaElectionRecord): string {
   const peer = `peer member ${record.peer ?? ''}`;
   const because: Record<HaElectionReason, string> = {
     'only-member': "it's the only member in the cluster",
-    'monitored-interfaces': `the value ${record.linkFailures} of link-failure + pingsvr-failure is less than ${peer}`,
+    memory: `there is high memory usage on ${peer}`,
+    failures: `the value ${record.failures} of link-failure + pingsvr-failure is less than ${peer}`,
     priority: `its override priority is larger than ${peer}`,
     uptime: `its uptime is larger than ${peer}`,
     serial: 'it has the largest value of serial number',

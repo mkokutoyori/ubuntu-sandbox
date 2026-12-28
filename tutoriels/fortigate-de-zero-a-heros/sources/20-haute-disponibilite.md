@@ -45,7 +45,7 @@ Reprenons les paramètres :
 - `group-name` et `password` : le nom du cluster et un secret, **identiques** des deux côtés. Deux FortiGate ne forment un cluster que s'ils partagent les deux ;
 - `mode a-p` : actif-passif ;
 - `hbdev "port5" 50 "port6" 100` : les interfaces de battement de cœur, avec leur priorité (celle qui a la plus forte priorité est utilisée en premier) ;
-- `session-pickup enable` : le secondaire reçoit la **table des sessions** ; après une bascule, les connexions en cours **continuent** au lieu de repartir de zéro ;
+- `session-pickup enable` : le secondaire reçoit la **table des sessions** ; après une bascule, les connexions TCP en cours **continuent** au lieu de repartir de zéro (l'UDP et l'ICMP ne sont copiés que si l'on ajoute `set session-pickup-connectionless enable`) ;
 - `priority 200` : plus la valeur est haute, plus le membre est susceptible d'être primaire ;
 - `override disable` : voir plus bas ;
 - `monitor "port1" "port2"` : les interfaces **surveillées**. Si l'une d'elles tombe sur le primaire, il cède sa place, même s'il fonctionne encore par ailleurs : un pare-feu dont l'interface LAN est morte est inutile.
@@ -103,7 +103,11 @@ Et on l'annule, sur le membre où l'on avait donné l'ordre :
 
 {{step:ch19-annulation}}
 
-`FGT-B` garde pourtant la main : le drapeau est baissé, mais rien n'oblige les membres à échanger de nouveau leurs rôles. Vous allez comprendre pourquoi dans un instant.
+Le message vous avait prévenu : « cette commande **peut** déclencher une bascule ». Le drapeau baissé, les deux membres sont de nouveau départagés par les critères ordinaires. Regardons :
+
+{{step:ch19-retour}}
+
+`FGT-A` a repris la main. Vous allez comprendre pourquoi dans un instant.
 
 ::: warning
 Oublier `unset` après un test est une erreur classique, et elle ne se voit pas : le cluster fonctionne, `HA Health Status` affiche `OK`. Mais le jour où `FGT-B` perd son interface LAN, `FGT-A` ne reprend pas la main, alors que c'est précisément pour cela qu'on l'a acheté. Terminez toujours un test de bascule par `execute ha failover status`.
@@ -113,8 +117,12 @@ Oublier `unset` après un test est une erreur classique, et elle ne se voit pas 
 
 Une question reste : quand le premier membre revient après une panne, doit-il **reprendre** son rôle de primaire parce que sa priorité est supérieure ?
 
-- avec `override disable` (le défaut, et notre choix), le membre qui revient **reste secondaire** : l'ordre des critères d'élection fait passer l'ancienneté de fonctionnement avant la priorité. On évite ainsi une seconde coupure pour rien ;
+- avec `override disable` (le défaut, et notre choix), l'**ancienneté** de fonctionnement passe avant la priorité : le membre qui redémarre est le plus jeune, donc il **reste secondaire**. On évite ainsi une seconde coupure pour rien ;
 - avec `override enable`, la **priorité** l'emporte : le membre de priorité maximale redevient primaire dès qu'il revient, au prix d'une seconde bascule.
+
+Il y a un piège, et vous venez de marcher dessus. L'ancienneté ne compte que si l'écart dépasse **cinq minutes** ; en dessous, FortiOS considère que les deux membres ont le même âge, et passe au critère suivant : la priorité. Dans notre laboratoire, les deux boîtiers ont démarré ensemble. `FGT-A` et ses 200 points ont donc gagné.
+
+La conséquence est très concrète : si votre primaire redémarre alors que son pair ne tourne que depuis trois minutes, il reprendra la main **malgré** `override disable`. Ce n'est pas une panne, c'est la règle. La marge se règle avec `set ha-uptime-diff-margin` (300 secondes par défaut) ; on ne la diminue que pour des essais.
 
 ::: warning
 Une bascule n'est jamais complètement invisible : certaines connexions sensibles (VPN, sessions qui ne sont pas reprises) peuvent être coupées. On teste donc régulièrement la bascule, hors heures ouvrées, pour savoir à l'avance ce qui se passe réellement.
@@ -124,7 +132,7 @@ Une bascule n'est jamais complètement invisible : certaines connexions sensible
 
 Reste une question que notre petit cluster n'a pas posée. Le secondaire reçoit la configuration, donc les routes **statiques**, et il reçoit les sessions. Mais au chapitre du routage dynamique, nous avons vu des routes que personne ne tape : celles qu'**OSPF** apprend en discutant avec ses voisins. Au moment de la bascule, le secondaire n'a jamais parlé à personne. Que sait-il des routes de la région ?
 
-Ouvrez le laboratoire `28-ha-routage-depart.json`. Le cluster est **déjà formé** (`FGT-A` primaire, `FGT-B` secondaire, `override disable`), et un routeur `R-REGION` remplace la DMZ : derrière lui, le réseau `10.80.0.0/24` et son serveur `SRV-REGION`. Le routeur parle OSPF, les FortiGate pas encore.
+Ouvrez le laboratoire `28-ha-routage-depart.json`. Le cluster est **déjà formé** (`FGT-A` primaire, `FGT-B` secondaire, `override disable`, et une marge d'ancienneté ramenée à 10 secondes pour ne pas attendre entre deux pannes), et un routeur `R-REGION` remplace la DMZ : derrière lui, le réseau `10.80.0.0/24` et son serveur `SRV-REGION`. Le routeur parle OSPF, les FortiGate pas encore.
 
 On configure donc OSPF. Une seule fois, sur le primaire :
 
@@ -194,7 +202,7 @@ Où en est le cluster ?
 
 {{step:ch20r-pair}}
 
-`FGT-A` est revenu, et il est resté **secondaire** malgré sa priorité de 200 : c'est `override disable` au travail.
+`FGT-A` est revenu, et il est resté **secondaire** malgré sa priorité de 200 : `FGT-B` est maintenant l'aîné, et `override disable` fait passer l'âge d'abord.
 
 Encore une chose : une demande de douceur ne vaut que si le voisin l'**accepte**. On dit qu'il joue le rôle d'**assistant** (*helper*). Sur un routeur Cisco, c'est le cas sans rien configurer :
 
@@ -245,6 +253,7 @@ Si le pare-feu fait du routage dynamique, il ajoute deux questions : `get router
 - Un **cluster HA** (FGCP) fait fonctionner deux FortiGate comme un seul ; en **actif-passif**, le primaire traite le trafic et le secondaire est en réserve.
 - Les membres partagent un **nom de groupe** et un **mot de passe**, échangent un **battement de cœur** sur des liens dédiés, et synchronisent configuration et sessions.
 - La **priorité** désigne le primaire ; `monitor` déclenche une bascule quand une interface critique tombe ; `override` décide qui reprend la main au retour.
+- Sans `override`, l'ancienneté passe avant la priorité, mais seulement au-delà de **cinq minutes** d'écart.
 - OSPF ne tourne que sur le primaire ; le secondaire reçoit une copie de la **table du noyau** (`get router info kernel`), que le nouveau primaire garde pendant `route-ttl`.
 - `restart-mode graceful-restart` demande aux voisins de **conserver nos routes** pendant la bascule : la coupure passe de plus de vingt secondes à deux.
 - `get system ha status` donne la santé du cluster : membres, raison de l'élection, `in-sync`, liens de battement de cœur.

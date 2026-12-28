@@ -829,6 +829,10 @@ export class FortiSocle {
         ['diagnose', 'sys', 'ha', 'reset-uptime'],
         'Reset this member cluster uptime, so the peer wins the next election.',
         () => this.deps.diagnose(['sys', 'ha', 'reset-uptime'])),
+      this.plain('diagnose sys ha pingsvr-secondary-force-reset',
+        ['diagnose', 'sys', 'ha', 'pingsvr-secondary-force-reset'],
+        'Reset the remote IP monitoring penalty of this unit.',
+        () => this.deps.diagnose(['sys', 'ha', 'pingsvr-secondary-force-reset'])),
       {
         ...this.withArgument('execute ha synchronize',
           ['execute', 'ha', 'synchronize', keywords('rest', '`start` or `stop`.', synchronizeWords())],
