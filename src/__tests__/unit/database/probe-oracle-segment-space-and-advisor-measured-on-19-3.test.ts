@@ -2,6 +2,7 @@
  * Measured on a real 19.3 (container ora19). fixtures/oracle-19-3-space-advisor holds what was typed at SQL*Plus and what the real server answered.
  * DBMS_SPACE (SPACE_USAGE, UNUSED_SPACE, FREE_BLOCKS, CREATE_TABLE_COST, CREATE_INDEX_COST), the Segment Advisor of DBMS_ADVISOR with its views, the refusals and the
  * ORA-06512 frames of both packages, the ADVISOR privilege, and TRUNCATE TABLE … DROP ALL STORAGE.
+ * rows-per-block fills tables of 10 to 95 bytes a row and reads how many rows the fullest block holds.
  * manual-segments was typed as SYS, whose tables live in SYSTEM, a tablespace whose segments are managed by free lists.
  *
  * Discriminated in a worktree at the previous commit: 10 of 11 cases fail before. Passes either way: the WITNESS (TRUNCATE TABLE empties the table).
@@ -15,7 +16,7 @@ import { restoreProductionDefaults } from '../../support/productionDefaults';
 const CAPTURES = join(__dirname, 'fixtures', 'oracle-19-3-space-advisor');
 const SCRIPTS = [
   'blocks-of-a-table', 'space-refusals', 'space-costs', 'segment-advisor', 'advisor-refusals', 'tablespace-advice', 'truncate-storage', 'choosing-an-overload',
-  'manual-segments',
+  'manual-segments', 'rows-per-block',
 ];
 
 let server: LinuxServer;

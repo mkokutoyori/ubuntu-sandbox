@@ -1,0 +1,80 @@
+
+Table created.
+
+
+5000 rows created.
+
+
+Commit complete.
+
+
+PL/SQL procedure successfully completed.
+
+
+AVG_ROW_LEN     BLOCKS    FULLEST    SEGMENT    EXTENTS
+----------- ---------- ---------- ---------- ----------
+         10         13        491         16          2
+
+
+Table dropped.
+
+
+Table created.
+
+
+5000 rows created.
+
+
+Commit complete.
+
+
+PL/SQL procedure successfully completed.
+
+
+AVG_ROW_LEN     BLOCKS    FULLEST    SEGMENT    EXTENTS
+----------- ---------- ---------- ---------- ----------
+         25         28        245         32          4
+
+
+Table dropped.
+
+
+Table created.
+
+
+5000 rows created.
+
+
+Commit complete.
+
+
+PL/SQL procedure successfully completed.
+
+
+AVG_ROW_LEN     BLOCKS    FULLEST    SEGMENT    EXTENTS
+----------- ---------- ---------- ---------- ----------
+         55         43        122         48          6
+
+
+Table dropped.
+
+
+Table created.
+
+
+5000 rows created.
+
+
+Commit complete.
+
+
+PL/SQL procedure successfully completed.
+
+
+AVG_ROW_LEN     BLOCKS    FULLEST    SEGMENT    EXTENTS
+----------- ---------- ---------- ---------- ----------
+         95         73         73         80         10
+
+
+Table dropped.
+
