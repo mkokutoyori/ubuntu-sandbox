@@ -55,6 +55,9 @@
  * before 'ha-mgmt-intf-only'`). Les cas qui posaient la restriction par cet attribut n'ont plus de chemin
  * de commande sur cette image et sont retires ; restent la reservation `ha-mgmt-status` /
  * `ha-mgmt-interfaces` et la politique qui s'applique partout.
+ *
+ * Le cas « chaque membre garde la sienne » (guide d'administration 7.6.6, « Out-of-band management
+ * with reserved management interfaces ») tombe seul sur 5b5865a1e ; les autres y passent.
  */
 import { describe, it, expect, beforeEach } from 'vitest';
 import { FortiGate } from '@/network/devices/firewall/vendors/fortios/FortiGate';
@@ -64,8 +67,24 @@ import { Cable } from '@/network/hardware/Cable';
 import { resetCounters, MACAddress } from '@/network/core/types';
 import { resetDeviceCounters } from '@/network/devices/DeviceFactory';
 import { Logger } from '@/network/core/Logger';
+import { GenericSwitch } from '@/network/devices/GenericSwitch';
+import { VirtualTimeScheduler, __setDefaultScheduler } from '@/events/Scheduler';
+
+let clock: VirtualTimeScheduler;
+
+const pass = async (seconds: number): Promise<void> => {
+  for (let i = 0; i < seconds; i++) { clock.advance(1000); await new Promise((resolve) => setImmediate(resolve)); }
+};
+
+const pinged = async (from: Cmd, address: string): Promise<string> => {
+  const answer = from.executeCommand(`ping -c 2 ${address}`);
+  await pass(6);
+  return answer;
+};
 
 beforeEach(() => {
+  clock = new VirtualTimeScheduler();
+  __setDefaultScheduler(clock);
   resetCounters();
   resetDeviceCounters();
   MACAddress.resetCounter();
@@ -119,15 +138,42 @@ async function laboratoire(options: {
   await runOn(a, 'sudo ip link set eth0 up', 'sudo ip addr add 10.1.1.10/24 dev eth0');
   await runOn(b, 'sudo ip link set eth0 up', 'sudo ip addr add 10.2.2.10/24 dev eth0');
 
+  await pass(25);
   return { fw, sh, a, b };
 }
 
 describe('l_interface de gestion HA reservee', () => {
+  it('chaque membre garde la sienne : son adresse, son adresse MAC, et le secondaire repond', async () => {
+    const units = ['FGT-A', 'FGT-B'].map((name) => new FortiGate('firewall-fortinet', name, 0, 0));
+    const lan = new GenericSwitch('switch-generic', 'LAN', 8, 0, 0);
+    const admin = new LinuxPC('linux-pc', 'ADMIN');
+    new Cable('hb').connect(units[0].getPort('port5')!, units[1].getPort('port5')!);
+    new Cable('admin').connect(admin.getPorts()[0], lan.getPorts()[2]);
+    await runOn(admin, 'sudo ip addr add 10.9.0.9/24 dev eth0', 'sudo ip link set eth0 up');
+    const factory = units.map((unit) => unit.getPort('port3')!.getMAC().toString());
+    for (const [index, unit] of units.entries()) {
+      new Cable(`m${index}`).connect(unit.getPort('port3')!, lan.getPorts()[index]);
+      await runOn(unit, 'config system ha', 'set group-name "C"', 'set mode a-p', 'set password "HALab2026!"', 'set hbdev "port5" 50',
+        `set priority ${200 - index * 100}`, 'set ha-mgmt-status enable', 'config ha-mgmt-interfaces', 'edit 1', 'set interface "port3"', 'next', 'end', 'end',
+        'config system interface', 'edit "port3"', 'set mode static', `set ip 10.9.0.${index + 1} 255.255.255.0`, 'set allowaccess ping', 'next',
+        'edit "port1"', 'set mode static', 'set ip 10.1.1.1 255.255.255.0', 'next', 'end');
+    }
+    await runOn(units[0], 'config system interface', 'edit "port1"', 'set alias "PARTAGE"', 'next', 'end');
+    await pass(10);
+    expect(units.map((unit) => unit.getHa().role())).toEqual(['master', 'slave']);
+    expect(await runOn(units[1], 'show system interface port1')).toContain('set alias "PARTAGE"');
+    expect(await runOn(units[1], 'show system interface port3')).toContain('set ip 10.9.0.2 255.255.255.0');
+    expect(units.map((unit) => unit.getPort('port3')!.getMAC().toString())).toEqual(factory);
+    expect(await runOn(units[0], 'get system ha status | grep sync')).not.toContain('out-of-sync');
+    expect(await pinged(admin, '10.9.0.1')).toContain(', 0% packet loss');
+    expect(await pinged(admin, '10.9.0.2')).toContain(', 0% packet loss');
+  }, 25000);
+
   it('sans politique local-in, les deux interfaces repondent', async () => {
     const labo = await laboratoire({ policy: false });
 
-    expect(await runOn(labo.a, 'ping -c 2 10.1.1.1')).toContain(', 0% packet loss');
-    expect(await runOn(labo.b, 'ping -c 2 10.2.2.1')).toContain(', 0% packet loss');
+    expect(await pinged(labo.a, '10.1.1.1')).toContain(', 0% packet loss');
+    expect(await pinged(labo.b, '10.2.2.1')).toContain(', 0% packet loss');
   }, 25000);
 
   it('la reservation est acceptee et rendue', async () => {
@@ -153,14 +199,14 @@ describe('l_interface de gestion HA reservee', () => {
   it('la politique mord sur l_interface reservee', async () => {
     const labo = await laboratoire();
 
-    expect(await runOn(labo.b, 'ping -c 2 10.2.2.1')).toContain(', 100% packet loss');
+    expect(await pinged(labo.b, '10.2.2.1')).toContain(', 100% packet loss');
   }, 25000);
 
   it('sans ha-mgmt-intf-only, la politique s_applique partout', async () => {
     const labo = await laboratoire({ restrict: false });
 
-    expect(await runOn(labo.a, 'ping -c 2 10.1.1.1')).toContain(', 100% packet loss');
-    expect(await runOn(labo.b, 'ping -c 2 10.2.2.1')).toContain(', 100% packet loss');
+    expect(await pinged(labo.a, '10.1.1.1')).toContain(', 100% packet loss');
+    expect(await pinged(labo.b, '10.2.2.1')).toContain(', 100% packet loss');
   }, 25000);
 
 });

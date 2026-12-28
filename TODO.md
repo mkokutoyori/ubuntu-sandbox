@@ -7564,3 +7564,5 @@ heartbeat, the FGSP settings (`standalone-config-sync`, `session-sync-dev`, `ses
 `command parse error`. Virtual clusters and a-a balancing are each a subsystem (one election and one forwarding decision per VDOM, sessions handed to a subordinate over the heartbeat).
 `diagnose sys ha dump-by group` is known from three captures (Fortinet community, administration guide), but `state/o/chg_time`, `linkfails`, the truncated heartbeat MAC and the jiffies base are not explained by any of them: not
 rendered rather than guessed. `diagnose sys ha history read` has no capture at all.
+`config ha-mgmt-interfaces` has no `gateway`, `gateway6`, `dst`, `dst6`: a reserved interface answers its own subnet only. The real unit keeps these routes in a hidden virtual domain of its own (`vsys_hamgmt`), which the
+simulator does not have.
