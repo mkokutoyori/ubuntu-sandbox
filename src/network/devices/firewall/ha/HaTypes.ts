@@ -1,3 +1,5 @@
+import type { FirewallRoute } from '../l3/RouteTable';
+import type { IPv6RouteEntry } from '../../router/IPv6DataPlane';
 import type { SessionTable } from '../session/SessionTable';
 
 export type HaMode = 'standalone' | 'a-a' | 'a-p';
@@ -7,6 +9,29 @@ export type HaRole = 'standalone' | 'master' | 'slave';
 export interface HaHeartbeatDevice {
   readonly iface: string;
   readonly priority: number;
+}
+
+export interface HaRouteTimers {
+  readonly ttlSec: number;
+  readonly waitSec: number;
+  readonly holdSec: number;
+}
+
+export interface HaSyncedRoutes {
+  readonly ipv4: readonly { readonly vdom: string; readonly route: FirewallRoute }[];
+  readonly ipv6: readonly {
+    readonly prefix: string; readonly prefixLength: number; readonly nextHop: string | null; readonly iface: string;
+    readonly type: IPv6RouteEntry['type']; readonly metric: number;
+  }[];
+}
+
+export interface HaRouteUpdate {
+  readonly type: 'fgcp-routes';
+  readonly groupId: number;
+  readonly groupName: string;
+  readonly passwordDigest: string;
+  readonly fromSerial: string;
+  readonly routes: HaSyncedRoutes;
 }
 
 export interface HaConfiguration {
@@ -24,6 +49,7 @@ export interface HaConfiguration {
   readonly lostThreshold: number;
   readonly gratuitousArps: number;
   readonly gratuitousArpIntervalSec: number;
+  readonly routeTimers: HaRouteTimers;
   readonly managementStatus: boolean;
   readonly managementInterfaces: readonly string[];
 }
@@ -42,6 +68,7 @@ export const HA_DEFAULTS: HaConfiguration = Object.freeze({
   lostThreshold: 6,
   gratuitousArps: 5,
   gratuitousArpIntervalSec: 8,
+  routeTimers: Object.freeze({ ttlSec: 10, waitSec: 0, holdSec: 10 }),
   managementStatus: false,
   managementInterfaces: Object.freeze([]),
 });

@@ -918,6 +918,8 @@ export class Firewall extends Equipment {
       scheduler: () => this.getScheduler(),
       sendFrame: (iface, frame) => { this.sendFrame(iface, frame); },
       sessions: () => this.vdoms.names().map((vdom) => ({ vdom, table: this.getVdom(vdom).sessions })),
+      routes: () => this.vdoms.names().map((vdom) => ({ vdom, table: this.getVdom(vdom).routes })),
+      ipv6DataPlane: () => this.ipv6.dataPlane(),
       connectedRoutes: () => this.interfaces.connectedRoutes(),
       addressOf: (iface) => this.interfaces.get(iface)?.ip,
       authenticated: (iface, address) =>

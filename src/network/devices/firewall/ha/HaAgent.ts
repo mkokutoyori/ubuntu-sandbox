@@ -4,8 +4,9 @@ import {
   type HaCandidate, type HaCommandKind, type HaCommandReply,
   type HaCommandRequest, type HaConfiguration, type HaElection, type HaElectionRecord,
   type HaHeartbeat, type HaInterfaceStats, type HaMemberUsage,
-  type HaPeer, type HaRole, type HaSyncedSession,
+  type HaPeer, type HaRole, type HaRouteUpdate, type HaSyncedRoutes, type HaSyncedSession,
 } from './HaTypes';
+import { HaRouteSync } from './HaRouteSync';
 
 export const ETHERTYPE_FGCP = 0x8890;
 
@@ -28,6 +29,8 @@ export interface HaAgentDeps {
   readonly memoryPercent: () => number;
   readonly interfaceStats: (iface: string) => HaInterfaceStats | undefined;
   readonly importSessions: (sessions: readonly HaSyncedSession[]) => void;
+  readonly exportRoutes: () => HaSyncedRoutes;
+  readonly importRoutes: (routes: HaSyncedRoutes) => void;
   readonly authenticateAdmin: (admin: string, secret: string) => boolean;
   readonly runCommand: (admin: string, line: string) => string;
   readonly leaveCluster: (iface: string, ip: string, mask: string) => string;
@@ -69,8 +72,16 @@ export class HaAgent {
   private holdingTransitions = false;
   private knownPrimary: string | null = null;
 
+  private readonly routes: HaRouteSync;
+
   constructor(private readonly deps: HaAgentDeps) {
     this.startedAt = deps.now();
+    this.routes = new HaRouteSync({
+      now: () => deps.now(),
+      exportRoutes: () => deps.exportRoutes(),
+      importRoutes: (routes) => { deps.importRoutes(routes); },
+      send: (routes) => { this.broadcast(this.routeUpdate(routes)); },
+    });
   }
 
   configure(config: HaConfiguration): void {
@@ -79,6 +90,7 @@ export class HaAgent {
       this.currentRole = 'standalone';
       this.peers.clear();
       this.knownPrimary = null;
+      this.routes.left();
       return;
     }
     if (this.currentRole === 'standalone') this.currentRole = 'slave';
@@ -219,6 +231,7 @@ export class HaAgent {
     this.ageOutPeers();
     this.elect();
     this.releaseTransitions();
+    if (this.currentRole === 'master') this.routes.primaryTick(this.config.routeTimers);
   }
 
   receive(frame: EthernetFrame): boolean {
@@ -232,6 +245,10 @@ export class HaAgent {
     }
     if (payload?.type === 'fgcp-command-reply') {
       this.collectReply(payload as HaCommandReply);
+      return true;
+    }
+    if (payload?.type === 'fgcp-routes') {
+      this.takeRoutes(payload as HaRouteUpdate);
       return true;
     }
 
@@ -258,7 +275,10 @@ export class HaAgent {
       silentTicks: 0,
       lastSeenAt: this.deps.now(),
     });
-    if (joined) this.announce({ kind: 'member-joined', serial: beat.serial });
+    if (joined) {
+      this.routes.resendAtOnce();
+      this.announce({ kind: 'member-joined', serial: beat.serial });
+    }
 
     if (beat.role === 'master' && this.currentRole !== 'master') {
       this.knownPrimary = beat.serial;
@@ -268,6 +288,20 @@ export class HaAgent {
       }
     }
     return true;
+  }
+
+  private takeRoutes(update: HaRouteUpdate): void {
+    if (this.config.mode === 'standalone' || this.currentRole === 'master') return;
+    if (update.groupId !== this.config.groupId || update.groupName !== this.config.groupName) return;
+    if (update.passwordDigest !== digestOf(this.config.password)) return;
+    this.routes.received(update.routes);
+  }
+
+  private routeUpdate(routes: HaSyncedRoutes): HaRouteUpdate {
+    return {
+      type: 'fgcp-routes', groupId: this.config.groupId, groupName: this.config.groupName,
+      passwordDigest: digestOf(this.config.password), fromSerial: this.deps.serial(), routes,
+    };
   }
 
   private serveCommand(request: HaCommandRequest): void {
@@ -341,7 +375,7 @@ export class HaAgent {
     }));
   }
 
-  private broadcast(payload: HaCommandRequest | HaCommandReply): void {
+  private broadcast(payload: HaCommandRequest | HaCommandReply | HaRouteUpdate): void {
     for (const device of this.config.heartbeatDevices) {
       const source = this.deps.interfaceMac(device.iface);
       if (!source) continue;
@@ -463,7 +497,9 @@ export class HaAgent {
     const nextRole: HaRole = winner === this.deps.serial() ? 'master' : 'slave';
     const previous = this.currentRole;
     this.currentRole = nextRole;
+    if (previous === 'master' && nextRole === 'slave') this.routes.demoted();
     if (previous === 'slave' && nextRole === 'master') {
+      this.routes.promoted();
       this.announce({ kind: this.knownPrimary !== null ? 'takeover' : 'elected' });
     }
     if (nextRole === 'master') this.knownPrimary = null;

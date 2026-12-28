@@ -1,3 +1,5 @@
+import type { VdomRoutes } from '../ha/HaRouteSync';
+import type { IPv6DataPlane } from '../../router/IPv6DataPlane';
 import type { EthernetFrame, IPv4Packet } from '../../../core/types';
 import type { SystemClock } from '../../../core/SystemClock';
 import type { SshKeyAlgorithm } from '../../../protocols/ssh/SshHostKey';
@@ -57,6 +59,8 @@ export interface ManagementHost {
   systemClock(): SystemClock;
   scheduler(): IScheduler;
   sessions(): readonly VdomSessions[];
+  routes(): readonly VdomRoutes[];
+  ipv6DataPlane(): IPv6DataPlane;
   connectedRoutes(): ReadonlyArray<{ network: string; mask: string; iface: string }>;
   addressOf(iface: string): string | undefined;
   authenticated(iface: string, address: string): boolean;
@@ -141,6 +145,8 @@ export function buildManagementServices(host: ManagementHost): ManagementService
     sendFrame: (iface, frame) => { host.sendFrame(iface, frame); },
     port: (iface) => host.port(iface),
     sessions: () => host.sessions(),
+    routes: () => host.routes(),
+    ipv6DataPlane: () => host.ipv6DataPlane(),
     cpuStates: () => host.cpuStates(),
     memoryPercent: () => host.memoryPercent(),
     interfaceStats: (iface) => interfaceStatsOf(host.port(iface)),

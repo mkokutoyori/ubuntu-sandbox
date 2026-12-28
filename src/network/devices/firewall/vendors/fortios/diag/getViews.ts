@@ -313,7 +313,7 @@ export function renderRoutingDetails(routes: RouteTable, address: string | undef
   if (IPAddress.tryParse(host) === null) return '% Invalid input';
   const wanted = length === undefined ? undefined : Number(length);
   const route = wanted === undefined
-    ? routes.lookup(host)
+    ? routes.lookupLearnedHere(host)
     : routes.selected().find(candidate => candidate.network === host && prefixLength(candidate.mask) === wanted);
   if (route === undefined) return '% Network not in table';
   const entry = routeEntryLines(routes, route).filter((line, index, all) => !(line === '' && index === all.length - 1));

@@ -2832,9 +2832,8 @@ ici). Les ecrire avec des zeros annoncerait une mesure qui n'a pas lieu.
   `max-metric router-lsa on-startup wait-for-bgp` est refuse, et `router ospfv3` n'a ni `max-metric` ni `summary-prefix`.
 - Redemarrage gracieux (RFC 3623, `ospf/GracefulRestart.ts`) : seul le FortiGate en declenche un (`execute router restart`, bascule de
   grappe) ; les routeurs IOS et VRP du simulateur n'ont qu'un plan de controle, ils aident. `nsf cisco` (resynchronisation hors bande de
-  Cisco, LLS de la RFC 5613) et `restart-mode lls` du FortiGate sont ranges et relus sans effet. Le membre secondaire d'une grappe ne
-  recoit pas la FIB du primaire (`route-ttl`, `route-wait`, `route-hold`) : apres la bascule les voisins gardent leurs routes, mais le
-  nouveau primaire n'a pas les siennes avant la fin de l'echange OSPF. Non sources : `graceful-restart helper-role ip-prefix|acl` et
+  Cisco, LLS de la RFC 5613) et `restart-mode lls` du FortiGate sont ranges et relus sans effet. La synchronisation
+  des routes d'une grappe (`ha/HaRouteSync.ts`) passe par le battement de coeur FGCP (0x8890), pas par le port 703 du manuel. Non sources : `graceful-restart helper-role ip-prefix|acl` et
   `partial` de VRP (refuses), la reponse de VRP a `graceful-restart` sans capacite opaque (accepte ici en silence), le message qu'IOS
   affiche quand un `router-id` attend le redemarrage du processus, le mot `disabled` de `show ip ospf nsf`, la place des trois lignes
   `restart-*` dans `show router ospf`. Les LSA de grace n'apparaissent pas dans `show ip ospf database` ni `display ospf lsdb`

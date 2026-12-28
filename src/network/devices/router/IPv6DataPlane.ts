@@ -246,6 +246,16 @@ export class IPv6DataPlane {
   getRoutingTableInternal(): IPv6RouteEntry[] { return this.routingTable; }
   setRoutingTable(table: IPv6RouteEntry[]): void { this.routingTable = table; }
 
+  private synchronizedRoutes: readonly IPv6RouteEntry[] = [];
+
+  replaceSynchronizedRoutes(routes: readonly IPv6RouteEntry[]): void { this.synchronizedRoutes = routes; }
+
+  kernelRoutes(): readonly IPv6RouteEntry[] {
+    if (this.synchronizedRoutes.length === 0) return this.routingTable;
+    const held = new Set(this.routingTable.map((route) => `${route.prefix}/${route.prefixLength}`));
+    return [...this.routingTable, ...this.synchronizedRoutes.filter((route) => !held.has(`${route.prefix}/${route.prefixLength}`))];
+  }
+
   getNeighborCache(): Map<string, NeighborCacheEntry> {
     return this.neighborCache.snapshot();
   }
@@ -368,7 +378,7 @@ export class IPv6DataPlane {
     let bestAD = Infinity;
     let bestPriority = Infinity;
 
-    for (const route of this.routingTable) {
+    for (const route of this.kernelRoutes()) {
       if (!destIP.isInSameSubnet(route.prefix, route.prefixLength)) continue;
       if (this.ctx.getPorts().get(route.iface)?.getIsUp() === false) continue;
 
