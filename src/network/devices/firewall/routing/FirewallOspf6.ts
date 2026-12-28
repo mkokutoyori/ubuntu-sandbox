@@ -120,6 +120,8 @@ export class FirewallOspf6 {
     this.installRoutes([]);
   }
 
+  boot(): void { if (this.config !== null) this.apply(this.config); }
+
   clearProcess(): boolean {
     this.engine?.restart(null);
     return this.engine !== null;

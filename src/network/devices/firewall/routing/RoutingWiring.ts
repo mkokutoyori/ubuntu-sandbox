@@ -15,6 +15,7 @@ export interface RoutingWiringHost {
   readonly deviceId: string;
   hostname(): string;
   now(): number;
+  runsDaemons(): boolean;
   bus(): IEventBus;
   routes(): RouteTable;
   connectedRoutes(): readonly ConnectedRoute[];
@@ -36,8 +37,9 @@ export function createFirewallRouting(host: RoutingWiringHost): FirewallRouting 
     now: () => host.now(),
     bus: () => host.bus(),
     ports: () => host.interfaceAddresses(),
-    sendFrame: (iface, frame) => { host.emitFrame(iface, frame); },
-    sendArpAware: (iface, packet, nextHop) => { host.emitArpAware(iface, packet, nextHop); },
+    runsDaemons: () => host.runsDaemons(),
+    sendFrame: (iface, frame) => { if (host.runsDaemons()) host.emitFrame(iface, frame); },
+    sendArpAware: (iface, packet, nextHop) => { if (host.runsDaemons()) host.emitArpAware(iface, packet, nextHop); },
     connectedRoutes: () => host.connectedRoutes(),
     selectedRoutes: () => host.routes().selected(),
     replaceRoutes: (source, routes) => {

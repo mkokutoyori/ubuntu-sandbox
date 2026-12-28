@@ -51,6 +51,7 @@ const NO_ANSWER: HaCommandOutcome = Object.freeze({
 export type HaTransition =
   | { readonly kind: 'takeover' }
   | { readonly kind: 'elected' }
+  | { readonly kind: 'demoted' }
   | { readonly kind: 'member-joined'; readonly serial: string }
   | { readonly kind: 'member-lost'; readonly serial: string };
 
@@ -63,6 +64,7 @@ export class HaAgent {
   private uptimeBonusMs = 0;
   private lastMonitoredUp: number | null = null;
   private forcedFailover = false;
+  private inHelloState = false;
   private exchangeCounter = 0;
   private grantCounter = 0;
   private readonly pending = new Map<number, HaCommandOutcome>();
@@ -94,6 +96,26 @@ export class HaAgent {
       return;
     }
     if (this.currentRole === 'standalone') this.currentRole = 'slave';
+  }
+
+  powerLost(): void {
+    this.peers.clear();
+    this.granted.clear();
+    this.knownPrimary = null;
+    this.forcedFailover = false;
+    this.lastMonitoredUp = null;
+    this.routes.left();
+    if (this.config.mode !== 'standalone') this.currentRole = 'slave';
+  }
+
+  boot(): void {
+    this.resetUptime();
+    this.inHelloState = this.config.mode !== 'standalone';
+  }
+
+  private stillInHelloState(): boolean {
+    if (this.inHelloState && (this.peers.size > 0 || this.uptimeMs() >= this.config.helloHolddownSec * 1000)) this.inHelloState = false;
+    return this.inHelloState;
   }
 
   getConfiguration(): HaConfiguration { return this.config; }
@@ -229,7 +251,7 @@ export class HaAgent {
     this.holdingTransitions = true;
     this.emitHeartbeat();
     this.ageOutPeers();
-    this.elect();
+    if (!this.stillInHelloState()) this.elect();
     this.releaseTransitions();
     if (this.currentRole === 'master') this.routes.primaryTick(this.config.routeTimers);
   }
@@ -497,7 +519,10 @@ export class HaAgent {
     const nextRole: HaRole = winner === this.deps.serial() ? 'master' : 'slave';
     const previous = this.currentRole;
     this.currentRole = nextRole;
-    if (previous === 'master' && nextRole === 'slave') this.routes.demoted();
+    if (previous === 'master' && nextRole === 'slave') {
+      this.routes.demoted();
+      this.announce({ kind: 'demoted' });
+    }
     if (previous === 'slave' && nextRole === 'master') {
       this.routes.promoted();
       this.announce({ kind: this.knownPrimary !== null ? 'takeover' : 'elected' });

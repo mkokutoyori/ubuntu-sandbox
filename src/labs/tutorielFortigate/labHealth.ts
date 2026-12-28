@@ -142,6 +142,19 @@ const clusterWorks = (lab: string): readonly TutorialStep[] => health(lab, [
   host('trafic', 'PC-HA', 'ping -c 2 192.168.20.10', [RECEIVED]),
 ]);
 
+const HA_ROUTING_BASE = (lab: string): readonly TutorialStep[] => health(lab, [
+  fortios('grappe', 'get system ha status', [/HA Health Status: OK/, /Primary {5}: FGT-A/, /Secondary {3}: FGT-B/, /in-sync/], { advanceMs: 60_000 }, 'FGT-A'),
+  host('passerelle', 'PC-HA', 'ping -c 2 192.168.10.1', [RECEIVED]),
+  host('serveur', 'SRV-REGION', 'ping -c 2 10.80.0.1', [RECEIVED]),
+]);
+
+const haRoutingWorks = (lab: string): readonly TutorialStep[] => health(lab, [
+  fortios('voisin', 'get router info ospf neighbor', [/10\.255\.80\.1 .*Full/], { advanceMs: 60_000 }, 'FGT-A'),
+  fortios('noyau-copie', 'get router info kernel', [/->10\.80\.0\.0\/24 /], {}, 'FGT-B'),
+  host('region', 'PC-HA', 'ping -c 2 10.80.0.10', [RECEIVED]),
+  host('coupure', 'PC-HA', 'ping -c 30 10.80.0.10 | tail -n 3', [/(?:2[5-9]|30) received/], { powerSwitch: { device: 'FGT-A', to: 'off' } }),
+]);
+
 const HEADQUARTERS = 'FGT-SRG';
 const OUTSIDE_SITE = 'curl -s -m 5 http://198.51.100.50/';
 
@@ -220,5 +233,7 @@ export const LAB_HEALTH: Readonly<Record<string, readonly TutorialStep[]>> = {
   '22-siege-bgp.json': [...headquartersBase('22'), ...headquartersIpv6('22'), ...headquartersBgp('22')],
   '23-siege-vdom.json': [...headquartersBase('23'), ...headquartersIpv6('23'), ...headquartersBgp('23'), ...headquartersVdom('23')],
   '24-siege-supervision.json': [...headquartersBase('24'), ...headquartersIpv6('24'), ...headquartersBgp('24'), ...headquartersVdom('24'), ...headquartersMonitoring('24')],
+  '28-ha-routage-depart.json': [...HA_ROUTING_BASE('28'), ...health('28', [host('region-encore-inconnue', 'PC-HA', 'ping -c 1 10.80.0.10', [LOST])])],
+  '29-ha-routage.json': [...HA_ROUTING_BASE('29'), ...haRoutingWorks('29')],
   '25-siege-tp.json': [...headquartersBase('25'), ...headquartersIpv6('25'), ...headquartersBgp('25'), ...headquartersVdom('25'), ...headquartersMonitoring('25')],
 };

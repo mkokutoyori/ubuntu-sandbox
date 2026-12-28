@@ -434,7 +434,7 @@ export class Firewall extends Equipment {
     dhcpv6Server: () => this.dhcp6.getServer(),
     dhcpv6PoolFor: (iface) => this.dhcp6.poolOfInterface(iface),
     deliverUdp: (iface, packet, udp) => this.bfdClaims(iface, packet.sourceIP.withScopeId(null).toString(), udp) || this.dnsServer.handleUdp(iface, packet, udp),
-    deliverOspfv3: (iface, packet) => { this.l3.routingForInterface(iface).getOspf6().receive(iface, packet); },
+    deliverOspfv3: (iface, packet) => { if (this.runsRoutingDaemons()) this.l3.routingForInterface(iface).getOspf6().receive(iface, packet); },
     nat64Forward: (ingress, packet) => this.nat64.forward6(ingress, packet) || this.nat46.forward6(ingress, packet),
     nat66Ingress: (packet) => this.nat66.ingress(packet),
     nat66Egress: (probe, packet) => this.nat66.egress(probe, packet),
@@ -981,6 +981,7 @@ export class Firewall extends Equipment {
       this.raiseHaTrap(transition);
       this.announceTakeover(transition);
       if (transition.kind === 'takeover') for (const routing of this.l3.routings()) routing.resumeOspfAfterTakeover();
+      if (transition.kind === 'demoted') for (const routing of this.l3.routings()) routing.clearOspfProcesses();
       if (transition.kind === 'takeover') this.automation.engine.raise('ha-failover');
     });
     this.ntp = mgmt.ntp;
@@ -1001,6 +1002,7 @@ export class Firewall extends Equipment {
       interfaces: () => this.interfaces,
       port: (iface) => this.getPort(iface),
       resolvedMac: (ip, iface) => this.arp.resolved(ip, iface),
+      runsRoutingDaemons: () => this.runsRoutingDaemons(),
       emitFrame: (iface, frame) => {
         this.capture.record({ at: this.services.now(), iface, direction: 'out', frame });
         this.sendFrame(iface, frame);
@@ -1289,6 +1291,10 @@ export class Firewall extends Equipment {
     super.powerOff();
     this.ipsec.clearAllSAs();
     this.sslVpn.closeEverything();
+    this.haService.agent.powerLost();
+    for (const routing of this.l3.routings()) routing.powerLost();
+    for (const vdom of this.vdomNames()) this.getVdom(vdom).sessions.clear();
+    this.arp.forgetLearned();
   }
 
   shutdownNow(): void { this.powerOff(); }
@@ -1304,7 +1310,12 @@ export class Firewall extends Equipment {
   lastRebootReason(): RebootReason { return this.rebootReason; }
 
   powerOn(): void {
+    const booting = !this.isPoweredOn;
     super.powerOn();
+    if (booting) {
+      this.haService.agent.boot();
+      for (const routing of this.l3.routings()) routing.boot();
+    }
     this.rebootReason = 'power cycle';
     this.ipConflicts?.probeWhenEnabled();
   }
@@ -1564,7 +1575,7 @@ export class Firewall extends Equipment {
   private raiseHaTrap(transition: HaTransition): void {
     const snmp = this.snmpService;
     if (!snmp) return;
-    if (transition.kind === 'elected') return;
+    if (transition.kind === 'elected' || transition.kind === 'demoted') return;
     if (transition.kind === 'takeover') {
       snmp.raise({ kind: 'ha-switch' });
       return;
@@ -1660,6 +1671,8 @@ export class Firewall extends Equipment {
     return ha.getConfiguration().mode !== 'a-p' || ha.role() !== 'slave';
   }
 
+  private runsRoutingDaemons(): boolean { return this.haService.agent.role() !== 'slave'; }
+
   leaveCluster(iface: string, ip: string, mask: string): string {
     const configuration = this.haService.agent.getConfiguration();
     if (configuration.mode === 'standalone') {
@@ -1704,7 +1717,7 @@ export class Firewall extends Equipment {
     if (this.haClock !== null) this.getScheduler().clear(this.haClock);
     this.haClock = period === 0
       ? null
-      : this.getScheduler().setInterval(() => { this.haService.agent.tick(); }, period);
+      : this.getScheduler().setInterval(() => { if (this.isPoweredOn) this.haService.agent.tick(); }, period);
     this.haClockPeriodMs = period;
   }
 

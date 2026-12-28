@@ -47,6 +47,7 @@ export const SYSTEM_HA: FortiTableSpec = {
       ['system interface']),
     count('hb-interval', 'Heartbeat interval, in 100 ms units.', 1, 20, 2),
     count('hb-lost-threshold', 'Missed heartbeats before a peer is lost.', 1, 60, 6),
+    count('hello-holddown', 'Time to wait before changing from hello to work state (5 - 300 sec).', 5, 300, 20),
     count('arps', 'Number of gratuitous ARPs sent by the new primary (1 - 60). Lower to reduce traffic. Higher to reduce failover time.', 1, 60, 5),
     count('arps-interval', 'Time between gratuitous ARPs (1 - 20 sec). Lower to reduce failover time. Higher to reduce traffic.', 1, 20, 8),
     count('route-ttl', 'TTL for primary unit routes (5 - 3600 sec). Increase to maintain active routes during failover.', 5, 3600, 10),
@@ -98,6 +99,7 @@ export const SYSTEM_HA: FortiTableSpec = {
         Number.parseInt(object.effective('hb-interval')[0] ?? '2', 10),
       lostThreshold:
         Number.parseInt(object.effective('hb-lost-threshold')[0] ?? '6', 10),
+      helloHolddownSec: Number(object.effective('hello-holddown')[0] ?? 20),
       gratuitousArps: Number.parseInt(object.effective('arps')[0] ?? '5', 10),
       gratuitousArpIntervalSec: Number.parseInt(object.effective('arps-interval')[0] ?? '8', 10),
       routeTimers: {

@@ -47,6 +47,7 @@ export interface HaConfiguration {
   readonly monitored: readonly string[];
   readonly heartbeatIntervalTicks: number;
   readonly lostThreshold: number;
+  readonly helloHolddownSec: number;
   readonly gratuitousArps: number;
   readonly gratuitousArpIntervalSec: number;
   readonly routeTimers: HaRouteTimers;
@@ -66,6 +67,7 @@ export const HA_DEFAULTS: HaConfiguration = Object.freeze({
   monitored: Object.freeze([]),
   heartbeatIntervalTicks: 2,
   lostThreshold: 6,
+  helloHolddownSec: 20,
   gratuitousArps: 5,
   gratuitousArpIntervalSec: 8,
   routeTimers: Object.freeze({ ttlSec: 10, waitSec: 0, holdSec: 10 }),
