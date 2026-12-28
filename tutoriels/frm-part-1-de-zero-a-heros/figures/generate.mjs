@@ -29,6 +29,8 @@ const line = (from, to, count, f) => range(from, to, count).map((x) => [x, f(x)]
 const call = (x, k) => Math.max(x - k, 0);
 const put = (x, k) => Math.max(k - x, 0);
 
+const withLinks = (svg, links) => svg.replace('>', `>${links.map(([x1, y1, x2, y2]) => `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="#2c3a44" stroke-width="1.6"/>`).join('')}`);
+
 const figures = {
   'poids-des-domaines': boxes({
     width: 640, height: 154,
@@ -84,6 +86,47 @@ const figures = {
       { points: line(0.3, 9.6, 80, (x) => 8.5 * Math.exp(-x / 2.6) + 1.5 + 0.055 * x * x), color: '#c0392b', label: { x: 7.4, y: 6.4, text: 'validation' } },
     ],
     marks: [{ x: 3.9, label: 'le bon modèle' }],
+  }),
+  ccp: withLinks(boxes({
+    width: 640, height: 220,
+    items: [
+      box('ta', 45, 0, 190, 24, 'Sans chambre', PLAIN), box('tb', 395, 0, 190, 24, 'Avec une chambre', PLAIN),
+      box('a1', 95, 34, 90, 40, 'Banque A', BLUE), box('b1', 180, 160, 90, 40, 'Banque B', BLUE), box('c1', 10, 160, 90, 40, 'Banque C', BLUE),
+      box('a2', 445, 34, 90, 40, 'Banque A', BLUE), box('b2', 540, 160, 90, 40, 'Banque B', BLUE), box('c2', 350, 160, 90, 40, 'Banque C', BLUE),
+      box('ccp', 440, 104, 100, 40, 'CCP', GREEN),
+    ],
+  }), [[140, 54, 225, 180], [140, 54, 55, 180], [55, 180, 225, 180], [490, 54, 490, 124], [490, 124, 585, 180], [490, 124, 395, 180]]),
+  contango: curves({
+    width: 620, height: 210, x: [0, 12], y: [70, 92], xLabel: 'échéance (mois)', yLabel: 'prix à terme',
+    lines: [
+      { points: line(0, 12, 40, (x) => 80 + 8 * (1 - Math.exp(-x / 7))), color: '#2f6fb0', label: { x: 8.2, y: 87.4, text: 'contango' } },
+      { points: line(0, 12, 40, (x) => 80 - 7 * (1 - Math.exp(-x / 6))), color: '#d9822b', label: { x: 8.2, y: 76.6, text: 'déport (backwardation)' } },
+    ],
+    dots: [{ x: 0, y: 80, label: 'comptant', dx: 8, dy: 4 }], xTicks: [[3, '3'], [6, '6'], [9, '9'], [12, '12']],
+  }),
+  'gains-options': curves({
+    width: 620, height: 230, x: [70, 130], y: [-10, 27], xLabel: "prix de l'action à l'échéance", yLabel: 'gain net', zeroLine: true,
+    lines: [
+      { points: line(70, 130, 60, (x) => call(x, 100) - 5), color: '#2f6fb0', label: { x: 118, y: 8, text: 'call acheté' } },
+      { points: line(70, 130, 60, (x) => put(x, 100) - 5), color: '#d9822b', label: { x: 78, y: 8, text: 'put acheté' }, dashed: true },
+    ],
+    xTicks: [[80, '80'], [95, '95'], [100, '100'], [105, '105'], [120, '120']], yTicks: [[-5, '−5'], [0, '0'], [10, '10'], [20, '20']],
+  }),
+  'straddle-papillon': curves({
+    width: 620, height: 230, x: [70, 130], y: [-13, 22], xLabel: "prix de l'action à l'échéance", yLabel: 'gain net', zeroLine: true,
+    lines: [
+      { points: line(70, 130, 60, (x) => call(x, 100) + put(x, 100) - 10), color: '#2f6fb0', label: { x: 120, y: 5, text: 'straddle' } },
+      { points: line(70, 130, 60, (x) => call(x, 90) - 2 * call(x, 100) + call(x, 110) - 3), color: '#d9822b', label: { x: 102, y: 7.5, text: 'papillon' } },
+    ],
+    xTicks: [[80, '80'], [90, '90'], [100, '100'], [110, '110'], [120, '120']], yTicks: [[-10, '−10'], [0, '0'], [10, '10'], [20, '20']],
+  }),
+  'convexite-negative': curves({
+    width: 620, height: 230, x: [1, 9], y: [62, 145], xLabel: 'taux (%)', yLabel: 'prix',
+    lines: [
+      { points: line(1, 9, 60, (y) => { const r = y / 100; return 5 * (1 - (1 + r) ** -10) / r + 100 * (1 + r) ** -10; }), color: '#2f6fb0', label: { x: 1.9, y: 134, text: 'obligation ordinaire' } },
+      { points: line(1, 9, 60, (y) => 103 - 8.2 * Math.log(1 + Math.exp((y - 4.6) * 1.1)) / 1.1), color: '#d9822b', label: { x: 1.4, y: 95, text: 'MBS : le prix plafonne' } },
+    ],
+    xTicks: [[2, '2'], [4, '4'], [6, '6'], [8, '8']], yTicks: [[80, '80'], [100, '100'], [120, '120'], [140, '140']],
   }),
 };
 

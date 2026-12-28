@@ -1,0 +1,13 @@
+# M6
+Un membre d'une chambre de compensation fait défaut. Sa marge initiale est insuffisante. Quelle ressource est utilisée juste après ?
++ Sa propre contribution au fonds de défaut. | On épuise d'abord les ressources du défaillant.
+- Les contributions des autres membres au fonds de défaut. | Elles n'interviennent qu'après celles du défaillant et une part du capital de la chambre.
+- Des appels de fonds supplémentaires auprès des membres. | C'est l'un des derniers recours.
+- Une réduction des gains des positions gagnantes. | Ce mécanisme extrême n'intervient qu'à la fin.
+
+# M4
+Une entreprise de transport signe un contrat *forward* pour acheter du gazole dans six mois. Le prix baisse. Quel est le résultat de cette opération ?
++ Une perte sur le contrat, compensée par un carburant moins cher. | C'est le but d'une couverture : fixer le prix, pas gagner.
+- Une perte nette, donc une erreur de gestion. | Le prix total payé est celui qu'elle avait choisi ; la décision se juge avant, pas après.
+- Un gain sur le contrat, car elle achète à un prix plus bas. | Elle s'est engagée à acheter au prix fixé, supérieur au marché.
+- Aucun effet, car elle peut renoncer au contrat. | Seule une option donne ce droit.

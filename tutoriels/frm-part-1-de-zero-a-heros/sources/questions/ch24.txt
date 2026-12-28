@@ -1,0 +1,13 @@
+# M11
+Une marchandise vaut 50. Le taux est de 4 %, le stockage de 3 % et le rendement d'opportunité de 1 % par an, tous continus. Quel est le prix à terme à neuf mois ?
++ {{= 50*exp(0.06*0.75) ; 2}} | 50 × e^(0,04+0,03−0,01)×0,75^.
+- {{= 50*exp(0.08*0.75) ; 2}} | Le rendement d'opportunité se retranche.
+- {{= 50*exp(0*0.75) ; 2}} | Le stockage est un coût : il augmente le prix à terme.
+- {{= 50*exp(0.03*0.75) ; 2}} | Ce calcul oublie le coût du stockage.
+
+# M11
+Une vague de froid vide les stocks de gaz. Que devient, en général, la courbe des prix à terme ?
++ Elle passe en déport, car le rendement d'opportunité augmente. | Disposer du gaz tout de suite vaut plus cher qu'une promesse de livraison.
+- Elle passe en contango, car le coût de stockage augmente. | Quand les stocks sont vides, ce n'est pas l'espace qui manque.
+- Elle ne bouge pas, car le taux d'intérêt n'a pas changé. | Le confort de détenir la marchandise compte aussi.
+- Elle passe en contango, car le gaz sera plus cher plus tard. | C'est maintenant qu'il est rare.

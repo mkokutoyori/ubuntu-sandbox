@@ -1,0 +1,13 @@
+# M14
+Un investisseur achète un *call* de prix d'exercice 60 à 5,50 et vend un *call* de prix d'exercice 70 à 2,00, de même échéance. À l'échéance, l'action vaut 66. Quel est son résultat net ?
++ {{= 6-3.5 ; 2}} | Le premier *call* rapporte 6, le second n'est pas exercé, et la stratégie a coûté 3,50.
+- {{= 6 ; 2}} | Ce calcul oublie le coût net des deux options.
+- {{= 6-5.5 ; 2}} | Ce calcul oublie la prime reçue sur le *call* vendu.
+- {{= 10-3.5 ; 2}} | C'est le gain maximal, atteint à partir de 70.
+
+# M15
+Toutes choses égales par ailleurs, quelle option européenne est la moins chère ?
++ Un *call* asiatique sur le prix moyen. | Une moyenne est moins volatile que le prix final, donc l'option vaut moins.
+- Un *call* ordinaire. | La volatilité du prix final est plus forte que celle de la moyenne.
+- Un *call lookback* sur le prix maximal. | Il paie au moins autant que le *call* ordinaire dans tous les cas.
+- Un *call* américain. | Il donne plus de droits que l'européen.

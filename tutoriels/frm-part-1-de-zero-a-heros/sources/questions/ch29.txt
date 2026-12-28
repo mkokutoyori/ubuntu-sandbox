@@ -1,0 +1,13 @@
+# M19
+Un futures sur obligations cote 104,00. Trois obligations sont livrables : A (prix 110,20, facteur 1,0500), B (prix 98,90, facteur 0,9450) et C (prix 125,00, facteur 1,1900). Laquelle est la moins chère à livrer ?
++ B, avec un coût de {{= 98.9-104*0.945 ; 2}} | 98,90 − 104 × 0,9450 ; A coûte {{= 110.2-104*1.05 ; 2}} et C {{= 125-104*1.19 ; 2}}.
+- A ou B, car leurs coûts sont égaux. | Les deux coûts diffèrent : on livre le plus faible.
+- A, avec un coût de {{= 110.2-104*1.05 ; 2}} | Une autre obligation coûte moins.
+- C, car son facteur est le plus élevé. | Son prix est aussi plus élevé : son coût est de {{= 125-104*1.19 ; 2}}.
+
+# M20
+Une entreprise paie un taux fixe de 5 % et reçoit un taux variable, sur 20 millions. Les taux du marché baissent nettement. Que devient la valeur du swap pour elle ?
++ Elle devient négative. | Elle paie un fixe devenu supérieur au marché.
+- Elle devient positive. | Ce serait le cas de celui qui reçoit le fixe.
+- Elle reste nulle. | Elle n'est nulle qu'à la signature, aux conditions du marché.
+- Elle perd 20 millions. | Le nominal n'est jamais échangé dans un swap de taux.

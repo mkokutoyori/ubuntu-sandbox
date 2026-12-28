@@ -25,6 +25,7 @@ export function describeExamBook({ title, folder, mockExams, weights }: ExamBook
       for (const chapter of chapters) {
         const rendered = renderExamDirectives(readFileSync(join(sources, chapter), 'utf8'), readBank);
         expect(rendered, chapter).not.toContain('{{');
+        expect(rendered.split('\n').filter((line) => !line.includes('$') && /e\^\([^^]* [^^]*\^/.test(line)), chapter).toEqual([]);
         if (process.env.UPDATE_TUTORIAL === '1') writeFileSync(join(book, 'rendu', chapter), rendered);
         expect(readFileSync(join(book, 'rendu', chapter), 'utf8'), chapter).toBe(rendered);
       }

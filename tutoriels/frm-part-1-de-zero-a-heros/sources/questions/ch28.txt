@@ -1,0 +1,13 @@
+# M18
+Un panier de prêts a un taux de remboursement anticipé (CPR) de 9 %. Quel est le SMM correspondant ?
++ {{= (1-0.91**(1/12))*100 ; 3}} % | 1 − (1 − 0,09)^1/12^.
+- {{= 9/12 ; 3}} % | Une division simple oublie la composition des mois.
+- {{= (1.09**(1/12)-1)*100 ; 3}} % | On raisonne sur la part qui reste, 1 − 0,09, et non sur 1,09.
+- {{= (1-0.91**12)*100 ; 3}} % | L'exposant est inversé : on passe ici de l'année au mois.
+
+# M18
+Les taux des prêts immobiliers baissent fortement. Lequel de ces titres perd le plus probablement de la valeur ?
++ Une tranche d'intérêts seuls (IO). | Les refinancements font disparaître le capital sur lequel les intérêts sont calculés.
+- Une tranche de capital seul (PO). | Elle est remboursée plus vite que prévu, au nominal : elle gagne.
+- Une obligation d'État à taux fixe. | Son prix monte quand les taux baissent.
+- Une obligation zéro-coupon longue. | C'est l'une des plus sensibles à la baisse des taux, dans le bon sens.
