@@ -86,7 +86,7 @@ Which corrective action addresses the root cause of duplicate payments made beca
 A significant error is discovered in a final communication that has already been issued. To whom must the corrected information be communicated?
 + All parties who received the original communication. | Standard 11.4 requires prompt communication to all of them.
 - The board only. | The other recipients would still rely on wrong information.
-- The management of the activity under review only. | Same objection.
+- The management of the activity under review only. | The other recipients would keep relying on wrong information.
 - Anyone who asks for it. | The correction must not depend on a request.
 
 # E6 (Standard 11.5)

@@ -170,7 +170,7 @@ Le Conseil veut choisir entre une évaluation externe complète et une auto-éva
 Le rapport de l'évaluation externe est terminé. Comment le Conseil doit-il en recevoir les résultats ?
 + En totalité, directement de l'évaluateur. | C'est une condition essentielle : pas de filtre entre l'évaluateur et le Conseil.
 - Sous forme d'un résumé rédigé par le responsable de l'audit interne. | L'évalué ne résume pas son évaluation.
-- Par l'intermédiaire de la direction générale, après sa relecture. | Même objection.
+- Par l'intermédiaire de la direction générale, après sa relecture. | La direction générale ferait écran entre l'évaluateur et le Conseil.
 - Uniquement si l'évaluation révèle une non-conformité. | Les résultats sont communiqués dans tous les cas.
 
 # A6 (Exigences Thématiques)
@@ -324,8 +324,8 @@ Une activité présente un risque inhérent très élevé. La direction affirme 
 Quels domaines les Normes demandent-elles expressément d'envisager dans le plan d'audit ?
 + La gouvernance informatique, la fraude, la conformité et l'éthique. | La Norme 9.4 les cite, avec les autres domaines à haut risque.
 - La paie, les stocks, la trésorerie et les immobilisations. | Des sujets fréquents, sans être cités.
-- Le marketing, la recherche, la logistique et la qualité. | Idem.
-- La satisfaction des clients et celle des salariés. | Idem.
+- Le marketing, la recherche, la logistique et la qualité. | Ces domaines peuvent être audités, mais les Normes ne les citent pas.
+- La satisfaction des clients et celle des salariés. | Des sujets possibles, que les Normes ne citent pas.
 
 # B6 (Norme 9.4)
 Quel rôle joue l'avis du Conseil et de la direction générale dans l'évaluation des risques du plan ?
@@ -696,7 +696,7 @@ Une population comprend quelques très gros contrats et des milliers de petits. 
 + La stratification. | On sépare les montants en groupes homogènes, puis on tire dans chacun.
 - Le choix au hasard dans l'ensemble. | Les gros contrats pourraient être absents.
 - Le choix des contrats les plus récents. | Un choix sans lien avec les montants.
-- Le choix d'un contrat sur cent. | Même faiblesse que le hasard simple.
+- Le choix d'un contrat sur cent. | Les gros contrats pourraient tous échapper à ce tirage régulier.
 
 # D5
 Un auditeur double la taille de son échantillon, mais applique mal le test à chaque élément. Quel risque n'a pas diminué ?
@@ -926,7 +926,7 @@ Un responsable de l'audit interne délègue l'approbation des rapports à son ad
 Dans un rapport émis hier, une virgule est mal placée dans une phrase, sans conséquence pour le sens. Que faut-il faire ?
 + Rien de particulier : l'erreur n'est pas significative. | La Norme 11.4 vise les erreurs et omissions significatives.
 - Adresser une correction officielle à tous les destinataires. | La mesure serait disproportionnée.
-- Retirer le rapport et le remplacer par une nouvelle version. | Même remarque.
+- Retirer le rapport et le remplacer par une nouvelle version. | Un nouvel envoi serait disproportionné pour une virgule.
 - Prévenir le Conseil d'une erreur dans un rapport émis. | L'erreur n'a pas d'importance.
 
 # E5
@@ -1024,7 +1024,7 @@ Trois sources indépendantes donnent la même date de livraison. Quelle qualité
 Quel est le principal risque lorsqu'un auditeur s'appuie sur une décision prise par un modèle d'apprentissage automatique ?
 + Ne pas pouvoir expliquer comment le modèle est arrivé au résultat. | Une conclusion d'audit doit pouvoir être comprise, justifiée et refaite.
 - Obtenir le résultat trop rapidement pour le planning de la mission. | Ce serait plutôt un avantage.
-- Devoir examiner toute la population au lieu d'un échantillon. | C'est aussi un avantage possible.
+- Devoir examiner toute la population au lieu d'un échantillon. | Ce serait plutôt un avantage : aucun risque d'échantillonnage.
 - Remplacer les entretiens par des échanges écrits avec l'audité. | Aucun lien avec le modèle.
 
 # E4 (Norme 15.1)

@@ -73,7 +73,7 @@ Au-dessus de **112 bonnes réponses** aux deux examens, arrêtez d'accumuler. Re
 **Question 2, réponse D** *(D4)*. Une décision a plusieurs issues ; l'issue absente cache peut-être un cas que personne ne traite.
 
 **A** : Sans intérêt pour l'analyse.\
-**B** : Même remarque.\
+**B** : La taille d'une forme n'a pas de signification dans un logigramme.\
 **C** : La couleur n'a pas de sens ici.
 :::
 
@@ -457,7 +457,7 @@ Au-dessus de **112 bonnes réponses** aux deux examens, arrêtez d'accumuler. Re
 **Question 50, réponse A** *(B6, Norme 9.4)*. Les Normes demandent de communiquer cette justification.
 
 **B** : Elles relèvent de la planification des missions.\
-**C** : Même remarque.\
+**C** : Un détail de calendrier, sans intérêt pour la surveillance du Conseil.\
 **D** : Un détail d'organisation interne.
 :::
 
@@ -490,7 +490,7 @@ Au-dessus de **112 bonnes réponses** aux deux examens, arrêtez d'accumuler. Re
 
 **B** : L'énoncé n'en parle pas.\
 **C** : La vitesse n'est pas en cause.\
-**D** : Même remarque.
+**D** : L'énoncé ne parle pas de coût.
 :::
 
 ::: exam-answer
@@ -505,7 +505,7 @@ Au-dessus de **112 bonnes réponses** aux deux examens, arrêtez d'accumuler. Re
 **Question 56, réponse D** *(B5, Norme 9.4)*. Un processus traverse les services ; ses points de passage n'appartiennent à personne sur l'organigramme.
 
 **A** : Un organigramme à jour les contient.\
-**B** : Même remarque.\
+**B** : Ils figurent en bonne place sur l'organigramme.\
 **C** : Ils sont bien visibles sur l'organigramme.
 :::
 
@@ -536,8 +536,8 @@ Au-dessus de **112 bonnes réponses** aux deux examens, arrêtez d'accumuler. Re
 ::: exam-answer
 **Question 60, réponse A** *(A6, Norme 12.1)*. Cet écart concerne la fonction, qu'aucune relecture de mission n'examine.
 
-**B** : Même remarque.\
-**C** : Même remarque.\
+**B** : La supervision de la mission aurait dû le relever.\
+**C** : La relecture du constat suffit à le voir.\
 **D** : La supervision le relève mission par mission.
 :::
 
@@ -1081,7 +1081,7 @@ Au-dessus de **112 bonnes réponses** aux deux examens, arrêtez d'accumuler. Re
 **Question 128, réponse A** *(B3, Norme 9.2)*. La stratégie d'audit anticipe les changements de l'organisation.
 
 **B** : L'audit interne serait en retard sur les risques.\
-**C** : Même objection.\
+**C** : La banque répond toujours des risques des opérations qu'elle confie.\
 **D** : La banque reste responsable des risques de ses prestataires.
 :::
 

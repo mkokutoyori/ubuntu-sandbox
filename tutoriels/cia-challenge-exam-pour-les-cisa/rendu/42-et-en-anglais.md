@@ -264,7 +264,7 @@ Si vous dépassez nettement ce temps, ou si vous avez dû relire chaque question
 **Question 13, answer C** *(E4, Standard 11.4)*. Standard 11.4 requires prompt communication to all of them.
 
 **A** : The other recipients would still rely on wrong information.\
-**B** : Same objection.\
+**B** : The other recipients would keep relying on wrong information.\
 **D** : The correction must not depend on a request.
 :::
 

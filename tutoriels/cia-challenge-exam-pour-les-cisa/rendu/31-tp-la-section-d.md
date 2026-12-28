@@ -363,7 +363,7 @@ Méfiez-vous des sujets que vous connaissez bien. Sur les preuves et les donnée
 
 **B** : Beaucoup trop long pour une première vue.\
 **C** : Elle dit ce qui devrait se faire, pas ce qui se fait.\
-**D** : Même remarque, avec un coût considérable.
+**D** : Trois cents journées de travail pour une première vue : le coût serait considérable.
 :::
 
 ::: exam-answer
@@ -489,7 +489,7 @@ Méfiez-vous des sujets que vous connaissez bien. Sur les preuves et les donnée
 ::: exam-answer
 **Question 18, réponse C** *(D4)*. Une corrélation n'établit pas une cause : les magasins riches forment peut-être davantage.
 
-**A** : Même remarque, en sens inverse.\
+**A** : C'est possible, mais l'observation ne le démontre pas non plus.\
 **B** : C'est possible, mais l'observation ne le démontre pas.\
 **D** : L'observation montre au contraire un lien.
 :::
@@ -569,7 +569,7 @@ Méfiez-vous des sujets que vous connaissez bien. Sur les preuves et les donnée
 ::: exam-answer
 **Question 28, réponse A** *(D6, Norme 14.3)*. Les facteurs qualitatifs comptent : l'intégrité d'un dirigeant touche tout l'environnement de contrôle.
 
-**B** : Même erreur.\
+**B** : Le montant ne suffit pas : l'auteur et l'intention comptent.\
 **C** : Cette seule mesure le ferait paraître négligeable à tort.\
 **D** : Un risque significatif doit être documenté et communiqué.
 :::
@@ -627,7 +627,7 @@ Méfiez-vous des sujets que vous connaissez bien. Sur les preuves et les donnée
 
 **B** : La planification aurait échappé à tout regard.\
 **C** : Il serait trop tard pour corriger la direction prise.\
-**D** : Même remarque.
+**D** : À ce stade, une erreur de planification ne se rattrape plus.
 :::
 
 ::: exam-answer

@@ -187,7 +187,7 @@ Regardez aussi vos **croix**, c'est-à-dire vos hésitations. Une question juste
 ::: exam-answer
 **Question 18, réponse D** *(D3)*. Une conclusion d'audit doit pouvoir être comprise, justifiée et refaite.
 
-**A** : C'est aussi un avantage possible.\
+**A** : Ce serait plutôt un avantage : aucun risque d'échantillonnage.\
 **B** : Aucun lien avec le modèle.\
 **C** : Ce serait plutôt un avantage.
 :::
@@ -365,7 +365,7 @@ Regardez aussi vos **croix**, c'est-à-dire vos hésitations. Une question juste
 
 **A** : Les résultats sont communiqués dans tous les cas.\
 **B** : L'évalué ne résume pas son évaluation.\
-**D** : Même objection.
+**D** : La direction générale ferait écran entre l'évaluateur et le Conseil.
 :::
 
 ::: exam-answer
@@ -693,7 +693,7 @@ Regardez aussi vos **croix**, c'est-à-dire vos hésitations. Une question juste
 
 **A** : Les gros contrats pourraient être absents.\
 **C** : Un choix sans lien avec les montants.\
-**D** : Même faiblesse que le hasard simple.
+**D** : Les gros contrats pourraient tous échapper à ce tirage régulier.
 :::
 
 ::: exam-answer
@@ -797,7 +797,7 @@ Regardez aussi vos **croix**, c'est-à-dire vos hésitations. Une question juste
 
 **B** : La mesure serait disproportionnée.\
 **C** : L'erreur n'a pas d'importance.\
-**D** : Même remarque.
+**D** : Un nouvel envoi serait disproportionné pour une virgule.
 :::
 
 ::: exam-answer
@@ -1091,9 +1091,9 @@ Regardez aussi vos **croix**, c'est-à-dire vos hésitations. Une question juste
 ::: exam-answer
 **Question 131, réponse C** *(B6, Norme 9.4)*. La Norme 9.4 les cite, avec les autres domaines à haut risque.
 
-**A** : Idem.\
+**A** : Des sujets possibles, que les Normes ne citent pas.\
 **B** : Des sujets fréquents, sans être cités.\
-**D** : Idem.
+**D** : Ces domaines peuvent être audités, mais les Normes ne les citent pas.
 :::
 
 ::: exam-answer

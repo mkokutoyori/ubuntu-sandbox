@@ -156,8 +156,8 @@ Quelle situation respecte le mieux le principe de propriété de l'information ?
 Lequel de ces constats ne peut être révélé que par une auto-évaluation périodique, et non par la supervision des missions ?
 + La charte ne mentionne pas l'engagement envers les Normes. | Cet écart concerne la fonction, qu'aucune relecture de mission n'examine.
 - Un dossier de travail ne précise pas la source de ses données. | La supervision le relève mission par mission.
-- Un programme de travail a été modifié sans approbation. | Même remarque.
-- Un constat a été rédigé sans indiquer sa cause racine. | Même remarque.
+- Un programme de travail a été modifié sans approbation. | La supervision de la mission aurait dû le relever.
+- Un constat a été rédigé sans indiquer sa cause racine. | La relecture du constat suffit à le voir.
 
 # A6 (Norme 8.4)
 Un évaluateur externe a, l'an dernier, conseillé la fonction d'audit interne sur la rédaction de ses méthodologies. Quel problème cela pose-t-il ?
@@ -268,7 +268,7 @@ Le Conseil reproche à la stratégie d'audit interne d'être « une liste de pro
 Une banque annonce qu'elle confiera la moitié de ses opérations à des prestataires d'ici à trois ans. Quelle adaptation de la stratégie d'audit interne est la plus cohérente ?
 + Développer les compétences liées aux risques des tierces parties. | La stratégie d'audit anticipe les changements de l'organisation.
 - Réduire l'équipe de moitié, puisque la moitié des opérations s'en va. | La banque reste responsable des risques de ses prestataires.
-- Cesser d'auditer les opérations confiées, désormais auditées ailleurs. | Même objection.
+- Cesser d'auditer les opérations confiées, désormais auditées ailleurs. | La banque répond toujours des risques des opérations qu'elle confie.
 - Attendre la troisième année, pour adapter la stratégie à la réalité. | L'audit interne serait en retard sur les risques.
 
 # B4 (Norme 8.1)
@@ -296,7 +296,7 @@ Le responsable de l'audit interne repère le même défaut de formation dans des
 En construisant l'univers d'audit à partir du seul organigramme, quel type de risque a-t-on le plus de chances d'oublier ?
 + Ceux qui apparaissent entre deux services. | Un processus traverse les services ; ses points de passage n'appartiennent à personne sur l'organigramme.
 - Ceux des services les plus importants. | Ils sont bien visibles sur l'organigramme.
-- Ceux des services dirigés par un membre du comité exécutif. | Même remarque.
+- Ceux des services dirigés par un membre du comité exécutif. | Ils figurent en bonne place sur l'organigramme.
 - Ceux des services qui ont changé de nom. | Un organigramme à jour les contient.
 
 # B5 (Norme 9.4)
@@ -331,7 +331,7 @@ Une cyberattaque touche un concurrent direct au mois de mai. Le plan ne prévoit
 Quelle information le Conseil devrait-il trouver dans la présentation du plan d'audit, au-delà de la liste des missions ?
 + Les domaines à haut risque qui ne seront pas couverts, et pourquoi. | Les Normes demandent de communiquer cette justification.
 - Le nom de chaque auditeur affecté à chacune des missions. | Un détail d'organisation interne.
-- La date précise de chacune des réunions de clôture. | Même remarque.
+- La date précise de chacune des réunions de clôture. | Un détail de calendrier, sans intérêt pour la surveillance du Conseil.
 - Les questions qui seront posées pendant les entretiens. | Elles relèvent de la planification des missions.
 
 # B7 (Norme 9.5)
@@ -640,7 +640,7 @@ Dans un logigramme, un losange n'a qu'une seule sortie. Que faut-il vérifier ?
 + Ce qui se passe lorsque la réponse est différente. | Une décision a plusieurs issues ; l'issue absente cache peut-être un cas que personne ne traite.
 - La couleur utilisée pour représenter cette décision. | La couleur n'a pas de sens ici.
 - Le nom de l'auditeur qui a dessiné le logigramme. | Sans intérêt pour l'analyse.
-- La taille du losange par rapport aux autres formes. | Même remarque.
+- La taille du losange par rapport aux autres formes. | La taille d'une forme n'a pas de signification dans un logigramme.
 
 # D4
 Un auditeur recherche des fournisseurs fictifs. Quelle comparaison de fichiers est la plus prometteuse ?
@@ -661,7 +661,7 @@ Une direction utilise un modèle qui prédit les retards de paiement. L'auditeur
 + Des prédictions trop optimistes. | Un modèle apprend du passé : si les conditions changent, ses résultats perdent leur valeur.
 - Une perte des données d'origine. | L'énoncé n'en parle pas.
 - Des prédictions trop lentes. | La vitesse n'est pas en cause.
-- Une hausse du coût du modèle. | Même remarque.
+- Une hausse du coût du modèle. | L'énoncé ne parle pas de coût.
 
 # D4
 Pour analyser les dépenses de cinq filiales, un auditeur rassemble cinq fichiers aux devises et aux codes comptables différents. Quelle étape conditionne la valeur de toute l'analyse ?

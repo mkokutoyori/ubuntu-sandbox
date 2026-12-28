@@ -47,6 +47,13 @@ describe('the CIA Challenge Exam book', () => {
     expect(new Set(stems).size).toBe(stems.length);
   });
 
+  it('explains each option on its own, since the options are shuffled', () => {
+    const leaning = allQuestions.flatMap((question) => question.options)
+      .filter((option) => /^(Même (remarque|objection|erreur|faiblesse|défaut)|Idem|Same (remark|objection))|ci-dessus|réponse précédente/.test(option.rationale))
+      .map((option) => option.rationale);
+    expect(leaning).toEqual([]);
+  });
+
   it('does not give the right answer away by its letter or by its length', () => {
     for (const name of bankNames) {
       const questions = withBalancedLetters(parseQuestionBank(readBank(name), name), name);
