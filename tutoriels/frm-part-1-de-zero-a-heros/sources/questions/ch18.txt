@@ -1,0 +1,13 @@
+# Q15
+Un modèle détecte 45 des 60 fraudes d'un échantillon, et signale à tort 105 opérations honnêtes. Quelles sont sa précision et son rappel ?
++ {{= 45/150*100 ; 0}} % et {{= 75 ; 0}} % | Précision : 45 ÷ (45 + 105). Rappel : 45 ÷ 60.
+- {{= 75 ; 0}} % et {{= 30 ; 0}} % | Les deux mesures sont inversées.
+- {{= 45/105*100 ; 0}} % et {{= 75 ; 0}} % | La précision se rapporte à toutes les alertes, vraies et fausses.
+- {{= 30 ; 0}} % et {{= 25 ; 0}} % | 25 % est la part des fraudes manquées, le complément du rappel.
+
+# Q14
+Un analyste dispose de 200 variables et pense que seule une dizaine compte vraiment. Quelle régularisation choisit elle-même les variables ?
++ Le LASSO. | Sa pénalité sur les valeurs absolues ramène certains coefficients à zéro exactement.
+- La régression ridge. | Elle réduit les coefficients sans les annuler.
+- Les moindres carrés. | Ils ne comportent aucune pénalité.
+- Les k-moyennes. | C'est une méthode de regroupement, pas une régression.

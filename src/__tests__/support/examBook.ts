@@ -40,6 +40,15 @@ export function describeExamBook({ title, folder, mockExams, weights }: ExamBook
       }
     });
 
+    it('draws figures a browser can parse', () => {
+      for (const figure of readdirSync(join(book, 'figures')).filter((file) => file.endsWith('.svg'))) {
+        for (const [tag] of readFileSync(join(book, 'figures', figure), 'utf8').matchAll(/<\w[^>]*>/g)) {
+          const attributes = [...tag.matchAll(/\s([\w:-]+)="/g)].map(([, name]) => name);
+          expect(new Set(attributes).size, `${figure}: ${tag}`).toBe(attributes.length);
+        }
+      }
+    });
+
     it('uses every bank of questions, and asks each question once', () => {
       const text = chapters.map((chapter) => readFileSync(join(sources, chapter), 'utf8')).join('\n');
       for (const name of bankNames) expect(text).toContain(`:${name}}}`);

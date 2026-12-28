@@ -1,0 +1,13 @@
+# Q10
+Une série suit Y~t~ = 1,2 + 0,6 Y~t−1~ + ε~t~. Aujourd'hui, Y vaut 8. Quelle est la prévision à deux périodes ?
++ {{= 1.2+0.6*(1.2+0.6*8) ; 2}} | À une période : 1,2 + 0,6 × 8 = 6 ; à deux périodes : 1,2 + 0,6 × 6.
+- {{= 1.2+0.6*8 ; 2}} | C'est la prévision à une période.
+- {{= 1.2/0.4 ; 2}} | C'est la moyenne de long terme, atteinte bien plus tard.
+- {{= 0.36*8 ; 2}} | Ce calcul oublie la constante.
+
+# Q10
+L'autocorrélation d'une série décroît lentement, et son autocorrélation partielle devient nulle après le deuxième retard. Quel modèle essayer en premier ?
++ Un AR(2). | L'autocorrélation partielle d'un AR s'arrête après son ordre.
+- Un MA(2). | C'est l'autocorrélation simple qui s'arrêterait après deux retards.
+- Un ARMA(2, 2). | Les deux fonctions décroîtraient peu à peu.
+- Un bruit blanc. | Aucune autocorrélation ne serait significative.

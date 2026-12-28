@@ -59,9 +59,31 @@ const figures = {
     width: 620, height: 260, x: [0, 25], y: [0, 14], xLabel: 'risque (écart type, %)', yLabel: 'rendement espéré (%)',
     lines: [
       { points: range(2, 12, 80).map((m) => [Math.sqrt(64 + ((m - 5) * 2.2) ** 2), m]), color: '#2f6fb0' },
-      { points: line(0, 24, 2, (x) => 2 + x * 0.549), color: '#d9822b' },
+      { points: line(0, 24, 2, (x) => 2 + x * 0.5896), color: '#d9822b' },
     ],
-    dots: [{ x: 0, y: 2, label: 'sans risque', dy: -8 }, { x: 11.0, y: 8.4, label: 'portefeuille de marché', dy: -10 }, { x: 8, y: 5, label: 'variance minimale', dy: 16 }],
+    dots: [{ x: 0, y: 2, label: 'sans risque', dy: -8 }, { x: 12.57, y: 9.41, label: 'portefeuille de marché', dy: -10 }, { x: 8, y: 5, label: 'variance minimale', dy: 16 }],
+  }),
+  'loi-normale': curves({
+    width: 620, height: 220, x: [-3.6, 3.6], y: [0, 0.45], xLabel: "nombre d'écarts types", yLabel: 'densité',
+    areas: [{ points: line(-3.6, -1.645, 60, density), color: '#c0392b' }],
+    lines: [{ points: line(-3.6, 3.6, 160, density), color: '#2f6fb0' }],
+    marks: [{ x: -1.645, label: '−1,645' }],
+    xTicks: [[-3, '−3'], [-2, '−2'], [-1, '−1'], [0, '0'], [1, '1'], [2, '2'], [3, '3']],
+    dots: [{ x: -2.05, y: 0.02, label: '5 %', dx: -34, dy: -12 }],
+  }),
+  regression: curves({
+    width: 620, height: 230, x: [-5, 6], y: [-6, 7], xLabel: 'rendement du marché (%)', yLabel: 'rendement du fonds (%)', zeroLine: true,
+    lines: [{ points: [[-4.6, -4.62], [5.7, 5.68]], color: '#d9822b', label: { x: 3.1, y: 5.6, text: 'droite de régression' } }],
+    dots: [[-4, -5.1], [-3.1, -2], [-2, -3], [-1.4, 0.4], [-1, -1.4], [0.2, 1.1], [0.8, -0.9], [1.5, 2.6], [2.2, 1], [3, 2.4], [3.9, 5], [4.8, 3.9]].map(([x, y]) => ({ x, y, label: '' })),
+    xTicks: [[-4, '−4'], [-2, '−2'], [0, '0'], [2, '2'], [4, '4']],
+  }),
+  surapprentissage: curves({
+    width: 620, height: 230, x: [0, 10], y: [0, 10], xLabel: 'complexité du modèle', yLabel: 'erreur',
+    lines: [
+      { points: line(0.3, 9.6, 80, (x) => 8.5 * Math.exp(-x / 2.6) + 0.5), color: '#2f6fb0', label: { x: 7.1, y: 1.7, text: 'entraînement' } },
+      { points: line(0.3, 9.6, 80, (x) => 8.5 * Math.exp(-x / 2.6) + 1.5 + 0.055 * x * x), color: '#c0392b', label: { x: 7.4, y: 6.4, text: 'validation' } },
+    ],
+    marks: [{ x: 3.9, label: 'le bon modèle' }],
   }),
 };
 

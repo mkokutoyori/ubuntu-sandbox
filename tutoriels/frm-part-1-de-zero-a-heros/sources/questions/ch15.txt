@@ -1,0 +1,13 @@
+# Q8
+Un modèle à quatre variables explicatives, estimé sur 45 observations, a un R² de 0,55. Quel est son R² ajusté ?
++ {{= 1-44/40*0.45 ; 3}} | 1 − (44/40) × 0,45.
+- {{= 1-40/44*0.45 ; 3}} | Le rapport est inversé : l'ajustement doit faire baisser le R².
+- {{= 1-44/41*0.45 ; 3}} | Le dénominateur est n − k − 1 = 40, et non n − k.
+- {{= 0.55*40/44 ; 3}} | La correction porte sur la part inexpliquée, 1 − R².
+
+# Q9
+Dans une régression multiple, le test F est très significatif et le R² vaut 0,88, mais aucun coefficient n'est significatif pris seul. Quelle est l'explication la plus probable ?
++ Les variables explicatives sont fortement corrélées entre elles. | La multicolinéarité gonfle les erreurs types : l'ensemble explique, mais on ne sait plus qui explique quoi.
+- La variance des résidus change avec le niveau de l'une des variables. | L'hétéroscédasticité fausse les erreurs types sans produire ce contraste typique.
+- Une variable importante et corrélée aux autres a été oubliée. | L'omission biaise les coefficients, elle n'explique pas ce contraste.
+- La relation entre Y et les variables explicatives est nulle. | Le test F, très significatif, dit le contraire.

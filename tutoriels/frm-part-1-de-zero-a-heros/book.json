@@ -19,6 +19,15 @@
     "rendu/07-plusieurs-facteurs.md",
     "rendu/08-les-grandes-catastrophes.md",
     "rendu/09-la-crise-et-la-conduite.md",
-    "rendu/10-tp-les-fondations.md"
+    "rendu/10-tp-les-fondations.md",
+    "rendu/11-les-probabilites.md",
+    "rendu/12-les-lois.md",
+    "rendu/13-plusieurs-variables.md",
+    "rendu/14-estimer-et-tester.md",
+    "rendu/15-la-regression.md",
+    "rendu/16-les-series-temporelles.md",
+    "rendu/17-volatilite-correlation-simulation.md",
+    "rendu/18-l-apprentissage-automatique.md",
+    "rendu/19-tp-l-analyse-quantitative.md"
   ]
 }

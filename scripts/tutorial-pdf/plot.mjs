@@ -8,7 +8,7 @@ export function curves({ width, height, x, y, xLabel, yLabel, lines, marks = [],
   const px = (value) => Number((MARGIN.left + (value - x[0]) / (x[1] - x[0]) * plotWidth).toFixed(1));
   const py = (value) => Number((MARGIN.top + (y[1] - value) / (y[1] - y[0]) * plotHeight).toFixed(1));
   const path = (points) => points.map(([a, b], index) => `${index === 0 ? 'M' : 'L'}${px(a)} ${py(b)}`).join(' ');
-  const text = (tx, ty, content, extra = '') => `<text x="${tx}" y="${ty}" font-size="10.5" fill="#1d2327" ${HALO} ${extra}>${escape(content)}</text>`;
+  const text = (tx, ty, content, extra = '', color = '#1d2327') => `<text x="${tx}" y="${ty}" font-size="10.5" fill="${color}" ${HALO} ${extra}>${escape(content)}</text>`;
   const bottom = MARGIN.top + plotHeight;
   const parts = [`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${width} ${height}" width="${width}" height="${height}" font-family="Inter, sans-serif">`];
   for (const area of areas) {
@@ -23,7 +23,7 @@ export function curves({ width, height, x, y, xLabel, yLabel, lines, marks = [],
   for (const [value, label] of yTicks) parts.push(`<path d="M${MARGIN.left - 4} ${py(value)} h4" stroke="#2c3a44"/>`, text(MARGIN.left - 7, py(value) + 3.5, label, 'text-anchor="end"'));
   for (const line of lines) {
     parts.push(`<path d="${path(line.points)}" fill="none" stroke="${line.color}" stroke-width="2.2" stroke-linejoin="round"${line.dashed ? ' stroke-dasharray="6 4"' : ''}/>`);
-    if (line.label) parts.push(text(px(line.label.x), py(line.label.y), line.label.text, `fill="${line.color}" font-weight="700"`));
+    if (line.label) parts.push(text(px(line.label.x), py(line.label.y), line.label.text, 'font-weight="700"', line.color));
   }
   for (const mark of marks) {
     parts.push(`<path d="M${px(mark.x)} ${MARGIN.top + 14} V${bottom}" stroke="#c0392b" stroke-width="1.3" stroke-dasharray="4 3"/>`, text(px(mark.x) + 4, MARGIN.top + 12, mark.label));
