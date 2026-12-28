@@ -1,5 +1,5 @@
 import { equalBytes, utf8 } from './JournalText';
-import { type JournalRecord } from './JournalRecord';
+import type { JournalField, JournalRecord } from './JournalRecord';
 
 export type MatchError = 'EINVAL';
 
@@ -11,10 +11,10 @@ interface Level1 {
   terms: Level2[];
 }
 
-function groupMatches(record: JournalRecord, group: { field: string; values: Uint8Array[] }): boolean {
-  for (const [name, value] of record.fields) {
+function groupMatches(fields: readonly JournalField[], group: { field: string; values: Uint8Array[] }): boolean {
+  for (const [name, value] of fields) {
     if (name !== group.field) continue;
-    for (const wanted of group.values) if (equalBytes(wanted.slice(group.field.length + 1), value)) return true;
+    for (const wanted of group.values) if (equalBytes(wanted.subarray(group.field.length + 1), value)) return true;
   }
   return false;
 }
@@ -78,8 +78,10 @@ export class JournalMatches {
   }
 
   matches(record: JournalRecord): boolean {
+    if (this.empty) return true;
+    const { fields } = record;
     for (const level1 of this.level0) {
-      const satisfied = level1.terms.some(term => term.groups.every(group => groupMatches(record, group)));
+      const satisfied = level1.terms.some(term => term.groups.every(group => groupMatches(fields, group)));
       if (!satisfied) return false;
     }
     return true;

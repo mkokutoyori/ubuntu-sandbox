@@ -18,7 +18,7 @@ import type {
 } from '../LinuxServiceManager';
 import type { ServiceSettings } from '../systemd/ServiceSettings';
 import type { RunState } from '../systemd/ServiceRun';
-import type { UnitTimestamps } from '../systemd/UnitTimestamps';
+import { earlierBy, unitTransitionsEarlier, type UnitTimestamps } from '../systemd/UnitTimestamps';
 import { unitSuffix } from '../systemd/DependencyGraph';
 
 const ACTIVE_SUBSTATE_OF_NON_SERVICE: Record<Exclude<ReturnType<typeof unitSuffix>, 'service'>, string> = {
@@ -162,6 +162,15 @@ export class LinuxService extends OSService implements ServiceUnit {
 
   get activeSince(): Date | undefined {
     return this.state === 'active' && this.timestamps.activeEnterUsec !== undefined ? new Date(this.timestamps.activeEnterUsec / 1000) : undefined;
+  }
+
+  startedEarlier(byUsec: number): void {
+    this.timestamps = unitTransitionsEarlier(this.timestamps, byUsec);
+    this.conditionCheck &&= { ...this.conditionCheck, usec: this.conditionCheck.usec - byUsec };
+    this.assertCheck &&= { ...this.assertCheck, usec: this.assertCheck.usec - byUsec };
+    this.mainStartUsec = earlierBy(byUsec, this.mainStartUsec);
+    this.mainExitUsec = earlierBy(byUsec, this.mainExitUsec);
+    this.finishedCommands = this.finishedCommands?.map((finished) => ({ ...finished, startUsec: earlierBy(byUsec, finished.startUsec), exitUsec: earlierBy(byUsec, finished.exitUsec) }));
   }
 
   observeTriggeredUnit(runs: () => boolean): void {

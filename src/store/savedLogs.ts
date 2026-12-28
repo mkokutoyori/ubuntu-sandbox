@@ -7,7 +7,7 @@ import type { Switch } from '@/network/devices/Switch';
 import type { SavedEventLogs } from '@/network/devices/windows/PSEventLogProvider';
 import type { WindowsPC } from '@/network/devices/WindowsPC';
 import type { Equipment } from '@/network/equipment/Equipment';
-import { packedJson, unpackedJson } from './packedJson';
+import { packedJson, unpackedJson, withRepeatedTextsShared } from './packedJson';
 
 type SavedFirewallRecord = Omit<FirewallLogRecord, 'fields'> & { readonly fields: ReadonlyArray<readonly [string, string]> };
 
@@ -40,7 +40,7 @@ export function captureDeviceLogs(device: Equipment): string | undefined {
 }
 
 export function restoreDeviceLogs(device: Equipment, packed: string, startedAgain: boolean): void {
-  const logs = unpackedJson<SavedDeviceLogs>(packed);
+  const logs = withRepeatedTextsShared(unpackedJson<SavedDeviceLogs>(packed));
   if (logs.buffer !== undefined) loggingOf(device)?.restoreBuffer(logs.buffer);
   if (belongsTo('Firewall', device)) {
     for (const [vdom, records] of logs.firewall ?? []) {
