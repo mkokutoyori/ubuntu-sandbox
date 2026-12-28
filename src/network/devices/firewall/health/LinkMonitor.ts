@@ -23,6 +23,7 @@ export interface LinkMonitorConfig {
   readonly diffservcode: string;
   readonly classId: number;
   readonly status: boolean;
+  readonly haPriority: number;
 }
 
 export interface LinkMonitorServerState {
@@ -52,6 +53,7 @@ export interface LinkMonitorDeps {
   readonly gatewayTowards: (address: string, iface: string) => string;
   readonly resolve: (server: string) => string | undefined;
   readonly onChange: (status: LinkMonitorStatus) => void;
+  readonly probes: () => boolean;
 }
 
 const FIRST_ECHO_IDENTIFIER = 0x4000;
@@ -101,6 +103,15 @@ export class LinkMonitorTable {
 
   stop(): void { this.timers.clearAll(); }
 
+  restart(): void {
+    for (const monitored of this.monitors.values()) {
+      for (const server of monitored.servers.keys()) monitored.servers.set(server, freshServer(server));
+      if (monitored.alive) continue;
+      monitored.alive = true;
+      this.deps.onChange(this.statusOf(monitored));
+    }
+  }
+
   observeReply(packet: IPv4Packet): boolean { return this.echoes.observeReply(packet); }
 
   dead(): readonly LinkMonitorStatus[] {
@@ -115,6 +126,7 @@ export class LinkMonitorTable {
   }
 
   private round(monitored: Monitored): void {
+    if (!this.deps.probes()) return;
     for (const state of [...monitored.servers.values()]) monitored.servers.set(state.server, this.probe(monitored.config, state));
     const alive = [...monitored.servers.values()].some(server => server.alive);
     if (alive === monitored.alive) return;

@@ -207,6 +207,7 @@ end
 1. Chacun croit l'autre mort, et chacun devient **primaire** : deux pare-feu prétendent posséder les mêmes adresses. C'est le ***split-brain***. On s'en protège avec **deux** liens de battement de cœur, sur des câbles et des équipements distincts.
 2. Non : la configuration vient du primaire. Une modification faite sur le secondaire désynchronise le cluster, et elle sera écrasée. On administre **le primaire**, toujours.
 3. Tout ce qui touche les deux boîtiers à la fois : l'incendie ou l'inondation du local, une coupure électrique sans onduleur, et… une **erreur de configuration**, fidèlement synchronisée en une seconde.
+4. Le ping perd deux ou trois paquets, repart pendant une petite dizaine de secondes, puis s'arrête de nouveau, bien plus longtemps. Le premier trou est la bascule elle-même. Ensuite les deux côtés vivent sur leurs acquis : `FGT-B` sur les routes prêtées, `R-REGION` sur sa vieille route. Mais dès que le routeur comprend que son voisin est reparti de zéro, il **retire** la route vers `192.168.10.0`, et ce sont les **réponses** qui se perdent, le temps de refaire le voisinage. `route-ttl` ne protège que l'aller ; pour le retour, il faut demander au voisin.
 
 ### Partie 6 — Au plus près des usages
 

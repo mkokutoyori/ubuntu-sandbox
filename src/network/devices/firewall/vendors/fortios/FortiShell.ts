@@ -140,7 +140,7 @@ function outsideOspf(name: string, physical: boolean): OspfInterfaceFacts {
 
 export { FORTI_COMMAND_FAIL };
 
-const PER_MEMBER_LINE = /^set (priority|hostname)\b/;
+const PER_MEMBER_LINE = /^set (priority|hostname|ha-priority)\b/;
 
 const DEFAULT_ADMINISTRATIVE_INTERFACE = 'jsconsole';
 

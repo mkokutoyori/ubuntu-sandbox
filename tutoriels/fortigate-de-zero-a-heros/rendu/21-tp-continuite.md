@@ -185,10 +185,10 @@ R-OPB#configure terminal
 Enter configuration commands, one per line.  End with CNTL/Z.
 R-OPB(config)#interface GigabitEthernet0/1
 R-OPB(config-if)#shutdown
-*Dec 22 07:38:27.505: %LINK-5-CHANGED: Interface GigabitEthernet0/1, changed state to administratively down
-*Dec 22 07:38:27.505: %LINEPROTO-5-UPDOWN: Line protocol on Interface GigabitEthernet0/1, changed state to down
+*Dec 22 07:38:47.505: %LINK-5-CHANGED: Interface GigabitEthernet0/1, changed state to administratively down
+*Dec 22 07:38:47.505: %LINEPROTO-5-UPDOWN: Line protocol on Interface GigabitEthernet0/1, changed state to down
 R-OPB(config-if)#end
-*Dec 22 07:38:27.505: %SYS-5-CONFIG_I: Configured from console by console
+*Dec 22 07:38:47.505: %SYS-5-CONFIG_I: Configured from console by console
 ```
 
 ```fortios
@@ -231,10 +231,10 @@ R-OPB#configure terminal
 Enter configuration commands, one per line.  End with CNTL/Z.
 R-OPB(config)#interface GigabitEthernet0/1
 R-OPB(config-if)#no shutdown
-*Dec 22 07:38:58.505: %LINK-3-UPDOWN: Interface GigabitEthernet0/1, changed state to up
-*Dec 22 07:38:58.505: %LINEPROTO-5-UPDOWN: Line protocol on Interface GigabitEthernet0/1, changed state to up
+*Dec 22 07:39:18.506: %LINK-3-UPDOWN: Interface GigabitEthernet0/1, changed state to up
+*Dec 22 07:39:18.506: %LINEPROTO-5-UPDOWN: Line protocol on Interface GigabitEthernet0/1, changed state to up
 R-OPB(config-if)#end
-*Dec 22 07:38:58.505: %SYS-5-CONFIG_I: Configured from console by console
+*Dec 22 07:39:18.506: %SYS-5-CONFIG_I: Configured from console by console
 ```
 
 ::: warning
@@ -250,7 +250,7 @@ FGT-A # get system ha status
 HA Health Status: OK
 Model: FortiGate-VM64-KVM
 Mode: HA A-P
-[... 32 lignes omises ...]
+[... 31 lignes omises ...]
 Primary     : FGT-A           , FGVMEV0000278553, HA cluster index = 1
 Secondary   : FGT-B           , FGVMEV0000278554, HA cluster index = 0
 number of vcluster: 1
@@ -340,7 +340,7 @@ HA Health Status: OK
 Model: FortiGate-VM64-KVM
 Mode: HA A-P
 [... 6 lignes omises ...]
-    <2026/12/22 08:39:38> FGVMEV0000278554 is selected as the primary because its override priority is larger than peer member FGVMEV0000278553.
+    <2026/12/22 08:39:58> FGVMEV0000278554 is selected as the primary because its override priority is larger than peer member FGVMEV0000278553.
 [... 24 lignes omises ...]
 Primary     : FGT-B           , FGVMEV0000278554, HA cluster index = 0
 Secondary   : FGT-A           , FGVMEV0000278553, HA cluster index = 1

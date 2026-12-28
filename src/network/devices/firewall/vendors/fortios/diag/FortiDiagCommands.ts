@@ -564,6 +564,7 @@ function diagnoseHa(rest: readonly string[], deps: FortiDiagDeps): string {
   if (rest[0] === 'checksum' && rest[1] === 'show') return renderHaChecksum(ha);
   if (rest[0] === 'checksum' && rest[1] === 'cluster') return renderHaChecksumCluster(ha);
   if (rest[0] === 'reset-uptime') { ha.resetUptime(); return ''; }
+  if (rest[0] === 'pingsvr-secondary-force-reset') { ha.forgivePingServers(); return ''; }
   return FortiMessages.unknownPath(`sys ha ${rest.join(' ')}`);
 }
 

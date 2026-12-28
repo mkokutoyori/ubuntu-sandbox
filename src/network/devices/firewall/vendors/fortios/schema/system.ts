@@ -2127,6 +2127,7 @@ export const SYSTEM_LINK_MONITOR: FortiTableSpec = {
       diffservcode: object.effective('diffservcode')[0] ?? '000000',
       classId: Number.parseInt(object.effective('class-id')[0] ?? '0', 10) || 0,
       status: object.effective('status')[0] !== 'disable',
+      haPriority: Number(object.effective('ha-priority')[0] ?? 1),
     });
   },
   onDelete(key, context) {

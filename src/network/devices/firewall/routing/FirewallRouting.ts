@@ -54,6 +54,7 @@ export interface FirewallRoutingDeps {
   readonly now: () => number;
   readonly bus: () => IEventBus;
   readonly ports: () => readonly RoutingPortFacts[];
+  readonly runsDaemons: () => boolean;
   readonly sendFrame: (iface: string, frame: EthernetFrame) => void;
   readonly connectedRoutes: () => ReadonlyArray<{
     network: string; mask: string; iface: string;
@@ -170,9 +171,7 @@ export class FirewallRouting {
   applyRip(config: RipConfiguration): string | undefined {
     this.ripConfig = config;
     if (!config.enabled) {
-      this.rip?.stop();
-      this.rip = null;
-      this.deps.removeRoutes('rip');
+      this.stopRip();
       return undefined;
     }
 
@@ -206,7 +205,7 @@ export class FirewallRouting {
 
   applyOspf(config: OspfConfiguration): string | undefined {
     this.ospfConfig = config;
-    if (!config.enabled) { this.ospf?.shutdown(); this.ospf = null; this.deps.removeRoutes('ospf'); return undefined; }
+    if (!config.enabled) { this.stopOspf(); return undefined; }
     if (config.routerId === '0.0.0.0') {
       return 'a router ID of 0.0.0.0 is invalid (RFC 2328 §C.1).';
     }
@@ -389,12 +388,43 @@ export class FirewallRouting {
 
   getOspf(): OSPFEngine | null { return this.ospf; }
 
+  clearOspfProcesses(): void {
+    this.clearOspfProcess();
+    this.ospf6Service.clearProcess();
+  }
+
+  powerLost(): void {
+    this.stopRip();
+    this.stopOspf();
+    this.ospf6Service.stop();
+    this.bgpService.powerLost();
+  }
+
+  boot(): void {
+    this.applyRip(this.ripConfig);
+    this.applyOspf(this.ospfConfig);
+    this.ospf6Service.boot();
+    this.bgpService.boot();
+  }
+
+  private stopRip(): void {
+    this.rip?.stop();
+    this.rip = null;
+    this.deps.removeRoutes('rip');
+  }
+
+  private stopOspf(): void {
+    this.ospf?.shutdown();
+    this.ospf = null;
+    this.deps.removeRoutes('ospf');
+  }
+
   receiveRip(iface: string, source: IPAddress, packet: RIPPacket): void {
-    this.rip?.processPacket(iface, source, packet);
+    if (this.deps.runsDaemons()) this.rip?.processPacket(iface, source, packet);
   }
 
   receiveOspf(iface: string, source: string, packet: OSPFPacket): void {
-    this.ospf?.processPacket(iface, source, packet);
+    if (this.deps.runsDaemons()) this.ospf?.processPacket(iface, source, packet);
   }
 
   ospfNeighbors(): readonly OspfNeighborFacts[] {

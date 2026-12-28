@@ -127,6 +127,10 @@ export class ArpService implements INeighborResolver<string> {
     this.cache.clear();
   }
 
+  forgetLearned(): void {
+    for (const [key, entry] of [...this.cache]) if (entry.type !== 'static') this.cache.delete(key);
+  }
+
   clearInterface(iface: string): number {
     let removed = 0;
     for (const [key, entry] of [...this.cache]) {

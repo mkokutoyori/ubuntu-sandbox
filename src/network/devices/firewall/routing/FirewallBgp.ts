@@ -118,6 +118,15 @@ export class FirewallBgp {
     return undefined;
   }
 
+  powerLost(): void {
+    this.engine?.disable(CEASE_SUBCODE.ADMINISTRATIVE_SHUTDOWN);
+    this.engine = null;
+    this.heldDown.clear();
+    this.deps.removeRoutes();
+  }
+
+  boot(): void { this.apply(this.config); }
+
   private reconfigure(
     engine: BGPEngine, previous: BgpConfiguration, config: BgpConfiguration,
   ): void {
