@@ -6,10 +6,29 @@ import { imageLinkGroups } from './PackagedAlternatives';
 const ALTERNATIVES_README = 'Please read the update-alternatives(1) man page for information on this\ndirectory and its contents.\n';
 const MANUAL_DIRECTORY = /^\/usr\/share\/man\/man\d\/(.+)\.\d\.gz$/;
 const MANUAL_OF_PROGRAM: Readonly<Record<string, string>> = {
-  gawk: 'awk', nc_openbsd: 'nc', 'telnet.netkit': 'telnet', 'which.debianutils': 'which', slogin: 'ssh',
+  nc_openbsd: 'nc', 'telnet.netkit': 'telnet', 'which.debianutils': 'which', slogin: 'ssh',
 };
 const VIM_TINY = '/usr/bin/vim.tiny';
 const COMPRESSED_MANUAL_BYTES = 2048;
+
+export interface LinkedManual {
+  readonly page: string;
+  readonly file: string;
+}
+
+export function manualsBehindLinks(vfs: VirtualFileSystem): ReadonlyMap<string, LinkedManual> {
+  const manuals = new Map<string, LinkedManual>();
+  for (const directory of ['/usr/share/man/man1', '/usr/share/man/man8']) {
+    for (const { name, inode } of vfs.listDirectory(directory) ?? []) {
+      if (inode.type !== 'symlink') continue;
+      const asked = MANUAL_DIRECTORY.exec(`${directory}/${name}`)?.[1];
+      const file = vfs.realpath(`${directory}/${name}`);
+      const page = file === null ? undefined : MANUAL_DIRECTORY.exec(file)?.[1];
+      if (asked !== undefined && file !== null && page !== undefined) manuals.set(asked, { page: MANUAL_OF_PROGRAM[page] ?? page, file });
+    }
+  }
+  return manuals;
+}
 
 export function installImageAlternatives(vfs: VirtualFileSystem, isInstalled: (packageName: string) => boolean, manualFile: (page: string) => string): void {
   for (const directory of ['/etc/alternatives', '/var/lib/dpkg/alternatives']) vfs.mkdirp(directory, 0o755, 0, 0);

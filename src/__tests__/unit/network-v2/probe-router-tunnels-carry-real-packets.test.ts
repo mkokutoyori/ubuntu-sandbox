@@ -387,6 +387,6 @@ describe('Huawei: the same tunnel in VRP', () => {
     const { left } = await huaweiLab();
     await type(left, 'system-view\nip route-static 192.168.99.0 24 10.0.23.3\nquit');
     expect(await type(left, 'display ip routing-table'))
-      .toMatch(/192\.168\.99\.0\/24\s+Static\s+60\s+0\s+RD\s+10\.0\.23\.3\s+GE0\/0\/0/);
+      .toMatch(/192\.168\.99\.0\/24\s+Static\s+60\s+0\s+RD\s+10\.0\.23\.3\s+GigabitEthernet\n0\/0\/0/);
   });
 });

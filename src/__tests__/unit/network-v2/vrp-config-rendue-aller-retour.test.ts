@@ -101,7 +101,7 @@ describe('la configuration rendue REMET la machine dans le meme etat', () => {
     const { texte } = await configure();
     const neuve = new HuaweiSwitch('switch-huawei', 'SW2', 10, 0, 0);
     await rejouer(neuve, texte);
-    expect(await run(neuve, 'display ip routing-table')).toContain('192.168.9.0/24');
+    expect(await run(neuve, 'display ip routing-table protocol static')).toContain('192.168.9.0/24');
   });
 
   it('la configuration rendue par la copie est la MEME', async () => {

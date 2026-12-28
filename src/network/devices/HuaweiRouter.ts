@@ -7,10 +7,12 @@
  *   - Boot sequence: Huawei VRP bootstrap
  */
 
+import type { OspfRestartDefaults } from './router/RouterOSPFIntegration';
 import { vrpVtyBanners, type VtyBanners } from './router/vty/vtyBanners';
 import type { SshClientProfile } from '../protocols/ssh/SshClientProfile';
 import { SSH_HUAWEI_VRP_IDENTIFICATION } from '@/network/protocols/ssh/serverIdentification';
-import { Router } from './Router';
+import { Router, type RouteSourceWithPreference } from './Router';
+import { highestMetricAboveComponents, type ExternalSummaryRules } from '../ospf/ExternalSummary';
 import type { IPSecEngine } from '../ipsec/IPSecEngine';
 import { VRP_SA_LIFETIME_KILOBYTES } from './shells/huawei/HuaweiIpsecConfigLines';
 import type { Ipv4SendRequest } from '../layers/internet/Ipv4Egress';
@@ -76,8 +78,20 @@ const HUAWEI_UDP_OWNERS: ReadonlyMap<number, string> = new Map([
   [UDP_PORT_VXLAN, 'vxlan'],
 ]);
 
+const VRP_DEFAULT_PREFERENCES: Readonly<Record<RouteSourceWithPreference, number>> = {
+  static: 60, ospf: 10, 'ospf-external': 150, rip: 100, ebgp: 255, ibgp: 255,
+};
+
 export class HuaweiRouter extends Router {
   protected override ospfLoopbacksAreFree(): boolean { return true; }
+
+  protected override ospfRestartDefaults(): OspfRestartDefaults {
+    return { opaqueCapability: false, helper: { enabled: false, strictLsaChecking: true } };
+  }
+
+  protected override ospfSummaryMetric(): ExternalSummaryRules['metricOf'] { return highestMetricAboveComponents; }
+
+  protected override defaultPreference(source: RouteSourceWithPreference): number { return VRP_DEFAULT_PREFERENCES[source]; }
 
   private readonly lldpAgent: LldpAgent;
   private readonly vrrpAgent: VrrpAgent;

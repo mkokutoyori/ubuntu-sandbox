@@ -13,6 +13,8 @@ import { simulationNowMs } from '@/network/core/SystemClock';
 
 import { C2900_SOFTWARE, CISCO_COPYRIGHT, ciscoSoftwareDescriptor } from './CiscoPlatform';
 import { OSPF_DEFAULT_REFERENCE_BANDWIDTH } from '../../../ospf/types';
+import type { MaximumMetric } from '../../../ospf/LinkStateEngine';
+import type { ExternalSummary } from '../../../ospf/ExternalSummary';
 import { ARP_TIMEOUT_DEFAULT_SEC } from '../../../arp/ArpCache';
 import type { Router } from '../../Router';
 import type { DefaultInformationOriginate } from '../../router/RouterOSPFIntegration';
@@ -45,6 +47,7 @@ import {
 } from './CiscoNATCommands';
 import { ipSlaRunningConfigLines, trackRunningConfigLines } from './ciscoIpSlaRunningConfig';
 import { orderCiscoConfigBlocks, routingProcessConfigLines, policyConfigLines } from './ciscoConfigSerializer';
+import { nonStopForwardingLines } from './ciscoOspfNonStopForwarding';
 import { igmpInterfaceRunningConfigLines } from './CiscoIgmpCommands';
 import { pimInterfaceRunningConfigLines, pimGlobalRunningConfigLines } from './CiscoPimCommands';
 import { globalConfigRunningConfigLines } from '../../router/config/CiscoGlobalConfig';
@@ -990,7 +993,7 @@ export function showRunningConfig(router: Router): string {
     const ospfCfg = router._getOSPFEngineInternal?.()?.getConfig();
     const routingLines = routingProcessConfigLines(routingRepo, ospfCfg ? {
       processId: ospfCfg.processId,
-      routerId: ospfCfg.routerId,
+      routerId: router.getOspfIntegration().configuredRouterId() ?? ospfCfg.routerId,
       networks: ospfCfg.networks,
       areas: lignesDAire(router, ospfCfg),
       passiveDefault: ospfCfg.passiveInterfaceDefault === true,
@@ -1087,18 +1090,17 @@ function lignesDAire(
       spfThrottle?: { initial: number; hold: number; max: number };
       defaultInformation?: DefaultInformationOriginate;
       defaultMetric?: number;
-      redistributeStatic?: { subnets: boolean; metricType: number; metric?: number };
-      redistributeConnected?: { subnets: boolean; metric?: number; metricType?: number };
-      redistributeRip?: { subnets: boolean; metric?: number; metricType: number };
+      redistributeStatic?: { subnets: boolean; metricType: number; metric?: number; tag?: number };
+      redistributeConnected?: { subnets: boolean; metric?: number; metricType?: number; tag?: number };
+      redistributeRip?: { subnets: boolean; metric?: number; metricType: number; tag?: number };
       redistributeOther?: Array<{
-        protocol: string; id?: string; subnets: boolean; metric?: number; metricType?: number;
+        protocol: string; id?: string; subnets: boolean; metric?: number; metricType?: number; tag?: number;
       }>;
       distributeList?: { aclId?: string; prefixListName?: string; direction: 'in' | 'out' };
       maxLsa?: number;
-      maxMetric?: { enabled: boolean; onStartup?: number };
-      summaryAddresses?: Array<{ network: string; mask: string }>;
+      maxMetric?: MaximumMetric;
+      summaryAddresses?: ExternalSummary[];
       bfdAllInterfaces?: boolean;
-      gracefulRestart?: { enabled: boolean; gracePeriod: number };
       maximumPaths?: number;
       compatibleRfc1583?: boolean;
       distance?: { all?: number; intraArea?: number; interArea?: number; external?: number };
@@ -1122,7 +1124,7 @@ function lignesDAire(
     lignes.push(`auto-cost reference-bandwidth ${
       Math.round(ospfCfg.referenceBandwidth / 1_000_000)}`);
   }
-  if (extra?.capabilities?.opaque) lignes.push('capability opaque');
+  if (extra?.capabilities?.opaque === false) lignes.push('no capability opaque');
   if (extra?.capabilities?.transit) lignes.push('capability transit');
   const lsa = extra?.timersThrottleLsa;
   if (lsa) lignes.push(`timers throttle lsa ${lsa.startMs} ${lsa.holdMs} ${lsa.maxMs}`);
@@ -1135,10 +1137,11 @@ function lignesDAire(
   }
   const redistribute = (
     source: string,
-    config: { subnets: boolean; metric?: number; metricType?: number },
+    config: { subnets: boolean; metric?: number; metricType?: number; tag?: number },
   ): string => ['redistribute', source,
     ...(config.metric !== undefined ? ['metric', String(config.metric)] : []),
     ...(config.metricType === 1 ? ['metric-type 1'] : []),
+    ...(config.tag !== undefined ? ['tag', String(config.tag)] : []),
     ...(config.subnets ? ['subnets'] : []),
   ].join(' ');
   if (extra?.redistributeStatic) lignes.push(redistribute('static', extra.redistributeStatic));
@@ -1174,12 +1177,9 @@ function lignesDAire(
   if (extra?.segmentRoutingMpls) lignes.push('segment-routing mpls');
   if (extra?.shutdown) lignes.push('shutdown');
   if (extra?.maxLsa) lignes.push(`max-lsa ${extra.maxLsa}`);
-  if (extra?.maxMetric?.enabled) {
-    lignes.push(`max-metric router-lsa${
-      extra.maxMetric.onStartup !== undefined ? ` on-startup ${extra.maxMetric.onStartup}` : ''}`);
-  }
+  if (extra?.maxMetric) lignes.push(maximumMetricLine(extra.maxMetric));
   for (const resume of extra?.summaryAddresses ?? []) {
-    lignes.push(`summary-address ${resume.network} ${resume.mask}`);
+    lignes.push(`summary-address ${resume.network} ${resume.mask}${resume.advertise ? '' : ' not-advertise'}${resume.tag === undefined ? '' : ` tag ${resume.tag}`}`);
   }
   if (extra?.distributeList) {
     const filtre = extra.distributeList;
@@ -1187,9 +1187,7 @@ function lignesDAire(
       ? `prefix ${filtre.prefixListName}` : filtre.aclId} ${filtre.direction}`);
   }
   if (extra?.bfdAllInterfaces) lignes.push('bfd all-interfaces');
-  if (extra?.gracefulRestart?.enabled) {
-    lignes.push(`graceful-restart grace-period ${extra.gracefulRestart.gracePeriod}`);
-  }
+  lignes.push(...nonStopForwardingLines(router));
   if (extra?.defaultMetric !== undefined) lignes.push(`default-metric ${extra.defaultMetric}`);
   if (extra?.defaultInformation) lignes.push(defaultInformationLine(extra.defaultInformation));
   return lignes;
@@ -1256,6 +1254,15 @@ function horodatageIos(router: Router, ms: number): string {
  * where the per-interface view showed neither. Two possible answers
  * to one question is the defect; there is one builder now.
  */
+function maximumMetricLine(settings: MaximumMetric): string {
+  return ['max-metric router-lsa',
+    ...(settings.externalMetric !== undefined ? [`external-lsa ${settings.externalMetric}`] : []),
+    ...(settings.includeStub ? ['include-stub'] : []),
+    ...(settings.onStartupSec !== undefined ? [`on-startup ${settings.onStartupSec}`] : []),
+    ...(settings.summaryMetric !== undefined ? [`summary-lsa ${settings.summaryMetric}`] : []),
+  ].join(' ');
+}
+
 const OSPF_IF_DEFAULTS: Record<string, unknown> = {
   priority: 1, helloInterval: 10, deadInterval: 40, networkType: 'broadcast',
   retransmitInterval: 5, transmitDelay: 1, authType: 0,
@@ -1273,6 +1280,7 @@ function ospfInterfaceRunningConfigLines(pending: Record<string, unknown>, servi
   if (ecart('networkType')) lines.push(` ip ospf network ${pending.networkType}`);
   if (ecart('retransmitInterval')) lines.push(` ip ospf retransmit-interval ${pending.retransmitInterval}`);
   if (ecart('transmitDelay')) lines.push(` ip ospf transmit-delay ${pending.transmitDelay}`);
+  if (pending.authType === 0) lines.push(' ip ospf authentication null');
   if (pending.authType === 1) lines.push(' ip ospf authentication');
   if (pending.authType === 2) lines.push(' ip ospf authentication message-digest');
   if (pending.authKey) lines.push(` ip ospf authentication-key ${pending.authKey}`);

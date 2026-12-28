@@ -29,8 +29,8 @@ active
 ```console
 root@pc-visiteur:~# dhclient -r eth0 2>/dev/null; dhclient -v eth0 2>&1 | tail -4
 DHCPOFFER of 10.1.40.100 from 10.1.40.13
-DHCPREQUEST for 10.1.40.100 on eth0 to 255.255.255.255 port 67 (xid=0x112bfd45)
-DHCPACK of 10.1.40.100 from 10.1.40.13 (xid=0x112bfd45)
+DHCPREQUEST for 10.1.40.100 on eth0 to 255.255.255.255 port 67 (xid=0x4cdfcc0)
+DHCPACK of 10.1.40.100 from 10.1.40.13 (xid=0x4cdfcc0)
 bound to 10.1.40.100 -- renewal in 43200 seconds.
 root@pc-visiteur:~# ip route | head -1
 default via 10.1.40.66 dev eth0 proto dhcp
@@ -140,8 +140,8 @@ Le faux serveur tourne toujours. Le visiteur redemande une adresse :
 ```console
 root@pc-visiteur:~# dhclient -r eth0 2>/dev/null; dhclient -v eth0 2>&1 | tail -4
 DHCPOFFER of 10.1.40.14 from 10.1.40.1
-DHCPREQUEST for 10.1.40.14 on eth0 to 255.255.255.255 port 67 (xid=0x9d245b88)
-DHCPACK of 10.1.40.14 from 10.1.40.1 (xid=0x9d245b88)
+DHCPREQUEST for 10.1.40.14 on eth0 to 255.255.255.255 port 67 (xid=0xe6128822)
+DHCPACK of 10.1.40.14 from 10.1.40.1 (xid=0xe6128822)
 bound to 10.1.40.14 -- renewal in 3597 seconds.
 root@pc-visiteur:~# ip route | head -1
 default via 10.1.40.1 dev eth0 proto dhcp
@@ -149,8 +149,8 @@ default via 10.1.40.1 dev eth0 proto dhcp
 
 ```ios
 SW-ACCUEIL#show logging | include DHCP_SNOOPING
-*Jan  4 10:04:30.422 CET: %SW_DAI-4-DHCP_SNOOPING_DENY: 1 Invalid ARPs (Req) on Fa0/3, vlan 40.([0200.0000.0128/10.1.40.13/ffff.ffff.ffff/10.1.40.100])
-*Jan  4 10:04:30.422 CET: %DHCP_SNOOPING-5-DHCP_SNOOPING_UNTRUSTED_PORT: DHCP_SNOOPING drop message on untrusted port, message type: DHCPOFFER, MAC sa: 0200.0000.0128
+*Jan  4 10:04:28.813 CET: %SW_DAI-4-DHCP_SNOOPING_DENY: 1 Invalid ARPs (Req) on Fa0/3, vlan 40.([0200.0000.0128/10.1.40.13/ffff.ffff.ffff/10.1.40.100])
+*Jan  4 10:04:28.813 CET: %DHCP_SNOOPING-5-DHCP_SNOOPING_UNTRUSTED_PORT: DHCP_SNOOPING drop message on untrusted port, message type: DHCPOFFER, MAC sa: 0200.0000.0128
 ```
 
 `drop message on untrusted port, message type: DHCPOFFER`. L'offre de l'imposteur est morte dans la prise même où elle est entrée.
@@ -234,7 +234,7 @@ SW-ACCUEIL#show ip arp inspection statistics | include Vlan|40
 ```ios
 SW-ACCUEIL#show logging | include SW_DAI
 [... 3 lignes omises ...]
-*Jan  4 10:04:31.523 CET: %SW_DAI-4-DHCP_SNOOPING_DENY: 1 Invalid ARPs (Req) on Fa0/3, vlan 40.([0200.0000.0128/10.1.40.1/ffff.ffff.ffff/10.1.40.1])
+*Jan  4 10:04:29.864 CET: %SW_DAI-4-DHCP_SNOOPING_DENY: 1 Invalid ARPs (Req) on Fa0/3, vlan 40.([0200.0000.0128/10.1.40.1/ffff.ffff.ffff/10.1.40.1])
 ```
 
 Entre crochets, le commutateur a noté les quatre éléments du délit : le visage du menteur, l'adresse qu'il a prétendu avoir, et à qui il le disait.

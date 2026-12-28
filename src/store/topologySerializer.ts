@@ -56,8 +56,9 @@ import type { WindowsService } from '@/network/devices/windows/WindowsServiceMan
 import { loadedOraclePlatform, loadOraclePlatform, oraclePlatform } from '@/adapters/oracle/OraclePlatform';
 import type { OracleControlFileState, OracleIdentityState, OracleTopologyState } from '@/terminal/commands/database';
 import { VirtualFileSystem, type INode } from '@/network/devices/linux/VirtualFileSystem';
-import { fileTextByteLength } from '@/crypto/encoding/index';
-import { deflatedText, inflatedText, packedExactJson, packedJson, unpackedJson } from './packedJson';
+import { equalBytes, fileTextByteLength } from '@/crypto/encoding/index';
+import { deflatedText, inflatedText, packedExactJson, packedJson, unpackedJson, withTextsUnpackedAhead } from './packedJson';
+import { bytesWithoutNulRuns, nulRunsOf, withNulRuns, withoutNulRuns, type NulRuns } from './nulRuns';
 import type { SavedShadowCopies } from '@/network/devices/windows/backup/ShadowCopyStore';
 import { captureDeviceLogs, restoreDeviceLogs } from './savedLogs';
 import {
@@ -580,6 +581,7 @@ function sameMetadata(baseline: INode | null, inode: INode): boolean {
 }
 
 const DEFLATED_FROM_LENGTH = 65_536;
+const JOURNAL_SUFFIX = '.journal';
 
 function deflatedContent(content: string): Pick<TopologyFileExport, 'content' | 'encoding'> {
   if (content.length < DEFLATED_FROM_LENGTH) return { content };
@@ -588,29 +590,8 @@ function deflatedContent(content: string): Pick<TopologyFileExport, 'content' | 
   return faithful ? { content: packed, encoding: 'deflate' } : { content };
 }
 
-interface NulRuns {
-  readonly text: string;
-  readonly bytes: number;
-}
-
-function withNulRuns(content: string): NulRuns {
-  let bytes = 0;
-  let text = '';
-  let at = 0;
-  for (let start = content.indexOf('\0'); start >= 0; start = content.indexOf('\0', at)) {
-    let end = start;
-    while (content.charCodeAt(end) === 0) end++;
-    const token = `\0${end - start};`;
-    bytes += end - start - token.length;
-    text += content.slice(at, start) + token;
-    at = end;
-  }
-  text += content.slice(at);
-  return { text, bytes: bytes + fileTextByteLength(text) };
-}
-
-function packedContent(content: string, runs: NulRuns): Pick<TopologyFileExport, 'content' | 'encoding'> {
-  if (!content.includes('\0')) return deflatedContent(content);
+function packedContent(runs: NulRuns): Pick<TopologyFileExport, 'content' | 'encoding'> {
+  if (!runs.text.includes('\0')) return deflatedContent(runs.text);
   const deflated = deflatedContent(runs.text);
   return { content: deflated.content, encoding: deflated.encoding === 'deflate' ? 'deflated-nul-runs' : 'nul-runs' };
 }
@@ -621,13 +602,20 @@ function unpackedContent(file: TopologyFileExport): { text: string; bytes: numbe
     return { text: inflated, bytes: fileTextByteLength(inflated) };
   }
   const written = file.encoding === 'deflated-nul-runs' ? inflatedText(file.content) : file.content;
-  let bytes = fileTextByteLength(written);
-  if (file.encoding !== 'nul-runs' && file.encoding !== 'deflated-nul-runs') return { text: written, bytes };
-  const text = written.replace(/\0(\d+);/g, (token, length: string) => {
-    bytes += Number(length) - token.length;
-    return '\0'.repeat(Number(length));
-  });
-  return { text, bytes };
+  return hasNulRuns(file) ? withoutNulRuns(written) : { text: written, bytes: fileTextByteLength(written) };
+}
+
+function hasNulRuns({ encoding }: TopologyFileExport): boolean {
+  return encoding === 'nul-runs' || encoding === 'deflated-nul-runs';
+}
+
+function writeSavedFile(vfs: VirtualFileSystem, file: TopologyFileExport): boolean {
+  if (file.size === undefined && hasNulRuns(file) && file.path.endsWith(JOURNAL_SUFFIX)) {
+    const written = file.encoding === 'nul-runs' ? file.content : inflatedText(file.content);
+    return vfs.writeFileBytes(file.path, bytesWithoutNulRuns(written), 0, 0, 0o022);
+  }
+  const content = unpackedContent(file);
+  return vfs.writeFile(file.path, content.text, 0, 0, 0o022, false, file.size ?? content.bytes);
 }
 
 function underLogRoot(path: string): boolean {
@@ -644,16 +632,18 @@ function captureLinuxFiles(device: LinuxMachine, twin: LinuxMachine, moment: boo
     const inode = vfs.resolveInode(path);
     if (!inode || inode.generator) continue; // synthetic — regenerated on read, not real content
     if (isContentDeferred(inode) && sameMetadata(pristine.resolveInode(path), inode)) continue;
-    const content = vfs.readFile(path);
+    const inBytes = moment && path.endsWith(JOURNAL_SUFFIX);
+    const content = inBytes ? vfs.readBytesAt(path, 0, Infinity) : vfs.readFile(path);
     if (content === null) continue;
     const baseline = pristine.resolveInode(path);
     const attributes = vfs.inodeFlags(inode);
-    const unchanged = baseline !== null && pristine.readFile(path) === content && sameMetadata(baseline, inode)
+    const unchanged = baseline !== null && sameMetadata(baseline, inode)
+      && (typeof content === 'string' ? pristine.readFile(path) === content : equalBytes(pristine.readBytesAt(path, 0, Infinity) ?? new Uint8Array(0), content))
       && pristine.inodeFlags(baseline) === attributes;
     if (unchanged) continue; // unmodified from a fresh boot — nothing to persist
-    const runs = withNulRuns(content);
+    const runs = typeof content === 'string' ? withNulRuns(content) : nulRunsOf(content);
     const declaredSize = inode.size === runs.bytes ? {} : { size: inode.size };
-    out.push({ path, ...declaredSize, ...(moment ? packedContent(content, runs) : deflatedContent(content)), uid: inode.uid, gid: inode.gid, mode: inode.permissions, ...(moment ? { mtime: inode.mtime } : {}), ...nonDefaultAttributes(attributes), ...extendedAttributesOf(inode) });
+    out.push({ path, ...declaredSize, ...(moment || typeof content !== 'string' ? packedContent(runs) : deflatedContent(content)), uid: inode.uid, gid: inode.gid, mode: inode.permissions, ...(moment ? { mtime: inode.mtime } : {}), ...nonDefaultAttributes(attributes), ...extendedAttributesOf(inode) });
   }
   return out;
 }
@@ -1745,11 +1735,10 @@ function restoreFileContents(vfs: VirtualFileSystem, files: readonly TopologyFil
       ? { uid: f.uid, gid: f.gid }
       : nearestExistingOwner(vfs, f.path);
     try {
-      const content = unpackedContent(f);
       const parent = f.path.slice(0, f.path.lastIndexOf('/')) || '/';
       if (!vfs.exists(parent)) vfs.mkdirp(parent, 0o755, owner.uid, owner.gid);
       if (vfs.lstat(f.path)?.type === 'symlink') vfs.deleteFile(f.path);
-      if (!vfs.writeFile(f.path, content.text, 0, 0, 0o022, false, f.size ?? content.bytes)) continue;
+      if (!writeSavedFile(vfs, f)) continue;
       vfs.chown(f.path, owner.uid, owner.gid);
       if (f.mode !== undefined) vfs.chmod(f.path, f.mode);
       if (f.mtime !== undefined) vfs.setTimes(f.path, { mtime: f.mtime });
@@ -1884,10 +1873,20 @@ function installedDevice(saved: TopologyDeviceExport): Equipment {
   return device;
 }
 
-export async function importTopology(json: TopologyExport): Promise<ImportResult> {
+function packedTextsOf({ files = [], inodes, logs, windowsShadowCopies }: TopologyDeviceExport): string[] {
+  const contents = files.flatMap(({ encoding, content }) => (encoding === 'deflate' || encoding === 'deflated-nul-runs' ? [content] : []));
+  return [...contents, inodes, logs, windowsShadowCopies].filter((text): text is string => typeof text === 'string');
+}
+
+export async function importTopology(json: TopologyExport, drawAhead?: (json: TopologyExport) => Promise<void>): Promise<ImportResult> {
   if (!json || json.version !== 1) {
     throw new Error('Invalid topology file: unsupported version or format');
   }
+  await drawAhead?.(json);
+  return withTextsUnpackedAhead(json.devices.flatMap(packedTextsOf), () => rebuiltTopology(json));
+}
+
+async function rebuiltTopology(json: TopologyExport): Promise<ImportResult> {
   const absent = json.devices.map(({ type }) => type).filter((type) => hasDevicePlatform(type) && !isDevicePlatformLoaded(type));
   if (absent.length > 0) await loadDevicePlatforms(absent);
   if (loadedOraclePlatform() === null && json.devices.some(carriesOracle)) await loadOraclePlatform();
@@ -1941,7 +1940,7 @@ export async function importTopology(json: TopologyExport): Promise<ImportResult
     idMap.set(devData.id, device);
     deviceInstances.set(device.getId(), device);
     if (belongsTo('Router', device) || belongsTo('Switch', device)) device.beginStartup();
-    if (devData.clockOffsetMs !== undefined) device._setSystemClock(device.getSystemClockMs() + devData.clockOffsetMs);
+    if (devData.clockOffsetMs !== undefined) device._resumeSystemClock(device.getSystemClockMs() + devData.clockOffsetMs);
     if (belongsTo('Firewall', device) && devData.serialNumber !== undefined) device.keepSerialNumber(devData.serialNumber);
     if (devData.oracleIdentity) oraclePlatform().expectOracleIdentity(device.getId(), devData.oracleIdentity);
   }

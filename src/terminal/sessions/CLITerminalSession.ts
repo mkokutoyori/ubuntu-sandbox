@@ -52,6 +52,8 @@ interface LineRegistryPort {
 
 /** Default pager page size — matches Cisco/Huawei `terminal length 24`. */
 const DEFAULT_PAGE_SIZE = 24;
+const BOOT_FRAMES = 6;
+const BOOT_FRAME_MS = 16;
 
 /** Sentinel value returned by shells to signal the session should close */
 export const CONNECTION_CLOSED = 'Connection closed.';
@@ -223,6 +225,14 @@ export abstract class CLITerminalSession extends TerminalSession {
 
   // ── Boot sequence ───────────────────────────────────────────────
 
+  private async scrollBoot(lines: readonly string[]): Promise<void> {
+    const linesPerFrame = Math.ceil(lines.length / BOOT_FRAMES);
+    for (let from = 0; from < lines.length; from += linesPerFrame) {
+      await new Promise((resolve) => setTimeout(resolve, BOOT_FRAME_MS));
+      for (const line of lines.slice(from, from + linesPerFrame)) this.addLine(line, 'boot');
+    }
+  }
+
   async init(): Promise<void> {
     this.occupyLine();
     // Real Cisco / Huawei: plugging a console to an already-running router
@@ -246,19 +256,7 @@ export abstract class CLITerminalSession extends TerminalSession {
 
     const bootText = this.cliDevice.getBootSequence();
 
-    if (bootText) {
-      const lines = bootText.split('\n');
-      for (const line of lines) {
-        await new Promise(r => setTimeout(r, 12));
-        this.addLine(line, 'boot');
-      }
-    } else {
-      const fallback = this.getFallbackBootLines();
-      for (const line of fallback) {
-        await new Promise(r => setTimeout(r, 15));
-        this.addLine(line, 'boot');
-      }
-    }
+    await this.scrollBoot(bootText ? bootText.split('\n') : this.getFallbackBootLines());
 
     // Show MOTD banner if available
     const motd = this.cliDevice.getBanner('motd');

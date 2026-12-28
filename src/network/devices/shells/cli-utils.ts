@@ -152,6 +152,7 @@ export interface HuaweiRipExtras {
   maximumPaths?: number;
   checkZero?: boolean;
   verifySource?: boolean;
+  preference?: number;
 }
 
 /**

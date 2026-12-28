@@ -113,7 +113,7 @@ describe('the cost of a loopback', () => {
     const routes = await type(r1, 'show ip route ospf');
     expect(routes).toMatch(/2\.2\.2\.2 \[110\/2\] via 10\.0\.0\.2/);
     expect(routes).toMatch(/3\.3\.3\.3 \[110\/2\] via 10\.0\.0\.2/);
-    expect(await type(vrp, 'display ip routing-table protocol ospf')).toMatch(/^2\.2\.2\.2\/32 +OSPF +10 +2 +/m);
+    expect(await type(vrp, 'display ip routing-table protocol ospf')).toMatch(/^ +2\.2\.2\.2\/32 +OSPF +10 +2 +/m);
   });
 });
 

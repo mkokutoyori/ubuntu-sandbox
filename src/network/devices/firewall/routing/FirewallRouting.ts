@@ -1,4 +1,7 @@
-import { deadInMs, ospfNeighborRole } from './ospfNeighborRole';
+import { deadTimeOf, ospfNeighborRole } from './ospfNeighborRole';
+import {
+  CONTROL_PROCESSOR_SWITCH, SOFTWARE_RESTART, applyRestartSettings, gracefulRestartOf, restartsGracefully,
+} from './ospfRestart';
 import type {
   KeyLifetime, OspfDatabaseFacts, OspfInterfaceFacts, OspfLsaFacts, RipDatabaseRow,
   OspfNeighborFacts, OspfStatusAreaFacts, OspfStatusFacts,
@@ -40,6 +43,7 @@ export interface RoutingPortFacts {
   readonly ip: string;
   readonly mask: string;
   readonly mac: MACAddress;
+  readonly loopback: boolean;
 }
 
 export interface FirewallRoutingDeps {
@@ -226,7 +230,11 @@ export class FirewallRouting {
       engine.addNetwork(network.prefix, wildcardOf(network.mask), network.area);
     }
 
+    engine.setOpaqueCapability(restartsGracefully(config.restart));
+    applyRestartSettings(engine, config.restart);
+
     this.ospf = engine;
+    engine.startLSAgeTimer();
     this.activateOspfInterfaces();
     this.refreshOspfRedistribution();
     return undefined;
@@ -364,10 +372,19 @@ export class FirewallRouting {
 
   getOspfConfiguration(): OspfConfiguration { return this.ospfConfig; }
 
-  restartOspf(): boolean {
-    if (!this.ospfConfig.enabled) return false;
-    this.applyOspf(this.ospfConfig);
-    return true;
+  clearOspfProcess(): boolean {
+    this.ospf?.restart(null);
+    return this.ospf !== null;
+  }
+
+  restartRoutingSoftware(): void {
+    this.ospf?.restart(gracefulRestartOf(this.ospfConfig.restart, SOFTWARE_RESTART));
+    this.ospf6Service.restartRoutingSoftware();
+  }
+
+  resumeOspfAfterTakeover(): void {
+    this.ospf?.restart(gracefulRestartOf(this.ospfConfig.restart, CONTROL_PROCESSOR_SWITCH));
+    this.ospf6Service.resumeAfterTakeover();
   }
 
   getOspf(): OSPFEngine | null { return this.ospf; }
@@ -388,7 +405,7 @@ export class FirewallRouting {
       priority: neighbour.priority,
       state: neighbour.state,
       role: ospfNeighborRole(iface, neighbour.ipAddress),
-      deadInMs: deadInMs(iface, neighbour.lastHelloReceived, engine.now()),
+      ...deadTimeOf(iface, neighbour, engine.now()),
       address: neighbour.ipAddress,
       iface: name,
     })));
@@ -445,6 +462,7 @@ export class FirewallRouting {
       lsaOriginated: engine.getLsaOriginatedCount(),
       lsaReceived: engine.getLsaReceivedCount(),
       msSinceLastSpf: engine.msSinceLastSpf(),
+      gracefulRestart: restartsGracefully(this.ospfConfig.restart),
       areas,
     };
   }
@@ -505,7 +523,8 @@ export class FirewallRouting {
   private activateOspfInterfaces(): void {
     if (!this.ospf) return;
 
-    const declared = this.deps.ports().map(port => ({
+    const ports = this.deps.ports();
+    const declared = ports.map(port => ({
       name: port.name, ip: port.ip, mask: port.mask,
     }));
     for (const matched of this.ospf.matchInterfaces(declared)) {
@@ -517,9 +536,10 @@ export class FirewallRouting {
         authKey: authType === 1 ? (settings?.md5Keys[0]?.key ?? '') : undefined,
         md5Keys: new Map((settings?.md5Keys ?? []).map(entry => [entry.id, entry.key] as const)),
       };
+      const loopback = ports.some((port) => port.name === matched.name && port.loopback);
       this.ospf.activateInterface(
         matched.name, matched.ip, matched.mask, matched.areaId,
-        settings === undefined ? authentication : {
+        loopback ? { networkType: 'loopback', cost: settings?.cost || undefined } : settings === undefined ? authentication : {
           cost: settings.cost || undefined,
           priority: settings.priority,
           networkType: engineNetworkType(settings.networkType),

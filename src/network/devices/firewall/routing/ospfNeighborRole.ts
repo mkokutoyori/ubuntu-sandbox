@@ -1,4 +1,4 @@
-import type { OSPFInterface } from '../../../ospf/types';
+import type { OSPFInterface, OSPFNeighbor } from '../../../ospf/types';
 
 export type FortiOspfRole = 'DR' | 'Backup' | 'DROther' | ' -';
 
@@ -8,5 +8,14 @@ export function ospfNeighborRole(iface: Pick<OSPFInterface, 'networkType' | 'dr'
   return designation === iface.bdr ? 'Backup' : 'DROther';
 }
 
-export const deadInMs = (iface: Pick<OSPFInterface, 'deadInterval'>, lastHelloMs: number, nowMs: number): number =>
-  Math.max(0, iface.deadInterval * 1000 - (nowMs - lastHelloMs));
+export interface NeighborDeadTime {
+  readonly deadInMs: number;
+  readonly inGracePeriod: boolean;
+}
+
+export function deadTimeOf(
+  iface: Pick<OSPFInterface, 'deadInterval'>, neighbor: Pick<OSPFNeighbor, 'lastHelloReceived' | 'helping'>, nowMs: number,
+): NeighborDeadTime {
+  const dueAt = neighbor.helping?.endsAt ?? neighbor.lastHelloReceived + iface.deadInterval * 1000;
+  return { deadInMs: Math.max(0, dueAt - nowMs), inGracePeriod: neighbor.helping !== undefined };
+}

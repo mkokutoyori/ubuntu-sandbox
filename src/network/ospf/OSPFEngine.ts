@@ -4,8 +4,10 @@ import type {
 } from './types';
 import {
   OSPF_ALL_SPF_ROUTERS, OSPF_INFINITY_METRIC, OSPF_INITIAL_SEQUENCE_NUMBER, OSPF_MAX_AGE, OSPF_VERSION_2,
-  areasEqual, isBackboneAreaId, makeLSDBKey,
+  announcedAsFull, areasEqual, isBackboneAreaId, makeLSDBKey, type GraceLSA,
 } from './types';
+import { GRACE_OPAQUE_ID, OSPFV2_LSA_OPAQUE_LINK, graceTlvBytes } from './GraceLsa';
+import type { AdjacencyStanding, GracefulRestartRequest } from './GracefulRestart';
 import { inSameSubnet, ipToUint32, networkAddress, wildcardMatches } from '../core/ip';
 import {
   OspfSignalStore, makeReadonlyObservables, projectInterfaces, projectLsdbSummary, projectNeighbors, projectRoutes, projectRuntime,
@@ -20,6 +22,8 @@ export type { OSPFSendCallback, RedistributedRoute } from './LinkStateEngine';
 
 const E_BIT = 0x02;
 const N_BIT = 0x08;
+const O_BIT = 0x40;
+const LSA_HEADER_BYTES = 20;
 
 export class OSPFEngine extends LinkStateEngine {
   protected readonly version = OSPF_VERSION_2;
@@ -201,6 +205,52 @@ export class OSPFEngine extends LinkStateEngine {
     return this.config.areas.get(areaId)?.type === 'nssa' ? N_BIT : 0;
   }
 
+  private opaqueCapability = true;
+
+  setOpaqueCapability(capable: boolean): void { this.opaqueCapability = capable; }
+
+  isOpaqueCapable(): boolean { return this.opaqueCapability; }
+
+  protected override exchangesGrace(): boolean { return this.opaqueCapability; }
+
+  protected override descriptionOptions(areaId: string): number {
+    return this.optionsFor(areaId) | (this.opaqueCapability ? O_BIT : 0);
+  }
+
+  protected override takesGrace(neighbor: OSPFNeighbor): boolean {
+    return this.opaqueCapability && neighbor.opaqueCapable !== false;
+  }
+
+  protected override learnCapabilities(neighbor: OSPFNeighbor, options: number): void {
+    neighbor.opaqueCapable = (options & O_BIT) !== 0;
+  }
+
+  protected composeGrace(iface: OSPFInterface, request: GracefulRestartRequest, sequence: number): GraceLSA {
+    const lsa: GraceLSA = {
+      lsAge: 0, options: this.optionsFor(iface.areaId), lsType: OSPFV2_LSA_OPAQUE_LINK, linkStateId: GRACE_OPAQUE_ID,
+      advertisingRouter: this.config.routerId, lsSequenceNumber: sequence, checksum: 0, length: 0,
+      gracePeriodSec: request.periodSec, reason: request.reason, interfaceAddress: iface.ipAddress,
+    };
+    lsa.length = LSA_HEADER_BYTES + graceTlvBytes(lsa).length;
+    return lsa;
+  }
+
+  protected adjacenciesOf(areaId: string, own: LSA): AdjacencyStanding[] {
+    return (own as RouterLSA).links.flatMap((link) => {
+      if (link.type === 1 || link.type === 4) {
+        const peer = this.lookupLSA(areaId, this.lsaTypes.router, link.linkId, link.linkId) as RouterLSA | undefined;
+        const answered = peer?.links.some((back) => back.type === link.type && back.linkId === this.config.routerId);
+        return [this.standingOf(link.linkId, answered)];
+      }
+      if (link.type !== 2) return [];
+      const network = [...(this.getAreaLSDB(areaId)?.values() ?? [])]
+        .find((lsa) => lsa.lsType === this.lsaTypes.network && lsa.linkStateId === link.linkId) as NetworkLSA | undefined;
+      if (link.linkId === link.linkData) return this.attachedStandings(network?.attachedRouters);
+      const designated = this.getNeighbors().find((neighbor) => neighbor.ipAddress === link.linkId);
+      return [this.standingOf(designated?.routerId, network?.attachedRouters.includes(this.config.routerId))];
+    });
+  }
+
   protected designationOf(party: { ipAddress: string }): string {
     return party.ipAddress;
   }
@@ -312,7 +362,7 @@ export class OSPFEngine extends LinkStateEngine {
       } else if (iface.networkType === 'point-to-point') {
         // Add point-to-point link for each Full neighbor
         for (const [, neighbor] of iface.neighbors) {
-          if (neighbor.state === 'Full') {
+          if (announcedAsFull(neighbor)) {
             links.push({
               linkId: neighbor.routerId,
               linkData: iface.ipAddress,
@@ -373,7 +423,7 @@ export class OSPFEngine extends LinkStateEngine {
     if (isBackboneAreaId(areaId)) {
       for (const [peerRouterId, vl] of this.virtualLinks) {
         const vlNeighbor = vl.iface.neighbors.get(peerRouterId);
-        if (vlNeighbor && vlNeighbor.state === 'Full') {
+        if (announcedAsFull(vlNeighbor)) {
           links.push({
             linkId: peerRouterId,
             linkData: vl.iface.ipAddress || '0.0.0.0',
@@ -396,7 +446,7 @@ export class OSPFEngine extends LinkStateEngine {
       length: 24 + links.length * 12,
       flags,
       numLinks: links.length,
-      links,
+      links: links.map((link) => ({ ...link, metric: this.linkMetric(link.metric, link.type === 3) })),
     };
 
     return this.originateOwnLSA(areaId, lsa);
@@ -415,7 +465,7 @@ export class OSPFEngine extends LinkStateEngine {
     const attachedRouters: string[] = [this.config.routerId];
 
     for (const [, neighbor] of iface.neighbors) {
-      if (neighbor.state === 'Full') {
+      if (announcedAsFull(neighbor)) {
         attachedRouters.push(neighbor.routerId);
       }
     }
@@ -460,7 +510,7 @@ export class OSPFEngine extends LinkStateEngine {
       // 20-byte header + 4 (networkMask) + 4 (TOS count 1B pad + 3B metric) = 28
       length: 28,
       networkMask: mask,
-      metric,
+      metric: this.summaryMetric(metric),
     };
     return this.originateOwnLSA(intoAreaId, lsa);
   }
@@ -483,7 +533,7 @@ export class OSPFEngine extends LinkStateEngine {
       checksum: 0,
       length: 28,
       networkMask: '0.0.0.0',
-      metric,
+      metric: this.summaryMetric(metric),
     };
     return this.originateOwnLSA(intoAreaId, lsa);
   }
@@ -572,7 +622,7 @@ export class OSPFEngine extends LinkStateEngine {
       length: 36,
       networkMask: mask,
       metricType,
-      metric,
+      metric: this.externalMetric(metric),
       forwardingAddress,
       externalRouteTag,
     };
@@ -817,7 +867,7 @@ export class OSPFEngine extends LinkStateEngine {
   protected getDirectNextHop(neighborRouterId: string): string | null {
     for (const [, iface] of this.interfaces) {
       const neighbor = iface.neighbors.get(neighborRouterId);
-      if (neighbor && neighbor.state === 'Full') {
+      if (neighbor && announcedAsFull(neighbor)) {
         return neighbor.ipAddress;
       }
     }

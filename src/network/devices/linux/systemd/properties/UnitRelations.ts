@@ -14,11 +14,13 @@ const LOGGED_OUTPUT = /^(journal|kmsg|syslog)/;
 const SHUTDOWN_TARGET = 'shutdown.target';
 const ROOT_MOUNT = '-.mount';
 
+export interface LinkedUnits { readonly wants: readonly string[]; readonly requires: readonly string[] }
+
 export interface RelatedUnit {
   readonly unit: LinuxService;
   readonly settings: UnitSettingReader;
   readonly requiredMounts: readonly string[];
-  readonly linked: { readonly wants: readonly string[]; readonly requires: readonly string[] };
+  readonly linked: LinkedUnits;
   readonly activates: string | null;
 }
 

@@ -1,5 +1,6 @@
 import { IPv6Address } from '../core/types';
 import { OSPFV3_UNSPECIFIED } from './Ospf3Wire';
+import { graceTlvsOf } from './GraceLsa';
 import type { LSA, LSAHeader, LSAType, OSPFPacket, OSPFPacketType, OSPFv3Prefix } from './types';
 
 const OSPF_HEADER_BYTES = 16;
@@ -106,6 +107,7 @@ function lsaBody(lsType: number, body: ByteReader): Record<string, unknown> {
       body.skip(4);
       return { ...head, prefixes: body.whileAny(() => prefixEntry(body, false)) };
     }
+    case 0x000b: return { options: 0, ...graceTlvsOf(body) };
     case 0x2009: {
       const numPrefixes = body.number(2);
       return {

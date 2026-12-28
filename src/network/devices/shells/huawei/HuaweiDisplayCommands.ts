@@ -7,8 +7,9 @@
  * Also provides registerDisplayCommands() to wire them onto a CommandTrie.
  */
 
-import { ospfv3InterfaceConfigLinesVrp, ospfv3ProcessConfigLinesVrp } from './HuaweiOspfCommands';
+import { ospfv3InterfaceConfigLinesVrp, VRP_NETWORK_TYPE_WORDS, vrpAuthenticationLine, ospfProcessConfigLinesVrp, ospfv3ProcessConfigLinesVrp } from './HuaweiOspfCommands';
 import { huaweiIpsecConfigLines } from './HuaweiIpsecConfigLines';
+import { displayRoutingTable, publicRoutes, routingTable } from './HuaweiRoutingTableViews';
 import { huaweiHeaderHost, headerConfigLines } from './HuaweiHeaders';
 import type { Router } from '../../Router';
 import type { TunnelEncapsulation } from '../../router/tunnel/TunnelInterfaces';
@@ -175,69 +176,6 @@ export function displayIpPoolAll(router: Router): string {
   return lines.join('\n').trimEnd();
 }
 
-function huaweiProtoName(r: { type: string }): string {
-  switch (r.type) {
-    case 'connected': return 'Direct';
-    case 'rip': return 'RIP';
-    case 'ospf': return 'OSPF';
-    case 'eigrp': return 'EIGRP';
-    case 'bgp': return 'BGP';
-    case 'default': return 'Static';
-    default: return 'Static';
-  }
-}
-
-function huaweiDefaultPreference(type: string): number {
-  switch (type) {
-    case 'connected': return 0;
-    case 'ospf': return 10;
-    case 'rip': return 100;
-    case 'bgp': return 255;
-    default: return 60;
-  }
-}
-
-function huaweiConnectedNextHop(router: Router, r: any): string {
-  const port = router.getPort(r.iface);
-  const ip = port?.getIPAddress?.();
-  if (ip) return ip.toString();
-  return '127.0.0.1';
-}
-
-function renderHuaweiRouteRows(router: Router, table: any[]): string[] {
-  const rows: string[] = [];
-  for (const r of table) {
-    const dest = padToWidth(`${r.network}/${r.mask.toCIDR()}`, 19);
-    const proto = padToWidth(huaweiProtoName(r), 8);
-    const pref = r.preference ?? huaweiDefaultPreference(r.type);
-    const pre = padToWidth(String(pref), 5);
-    const cost = padToWidth(String(r.metric ?? 0), 6);
-    const flags = padToWidth(r.type === 'connected' ? 'D' : 'RD', 6);
-    let nh: string;
-    if (r.type === 'connected') nh = huaweiConnectedNextHop(router, r);
-    else if (r.nextHop) nh = r.nextHop.toString();
-    else nh = '0.0.0.0';
-    rows.push(`${dest} ${proto}${pre}${cost}${flags}${padToWidth(nh, 16)}${router.egressInterfaceOf(r)}`);
-  }
-  return rows;
-}
-
-/**
- * La table telle qu'un VRP la montre : seulement les routes RÉELLEMENT
- * installées.
- *
- * Ces vues lisaient `getRoutingTable()` brut, sans jamais demander si la
- * route était utilisable — si bien qu'une statique survivait à un
- * `shutdown` de son interface de sortie sur Huawei alors qu'elle
- * disparaissait sur Cisco, pour la même topologie et le même défaut.
- * Mesuré avant correction, et le piège est là : la forme `permanent`
- * semblait juste (la route restait), mais la forme ORDINAIRE restait
- * aussi — rien ne filtrait, la conformité apparente était un hasard.
- */
-function installedRoutes(router: Router) {
-  return router.getRoutingTable().filter((r) => router.isRouteUsable(r));
-}
-
 /**
  * La queue d'une ligne `ip route-static` : cible, préférence,
  * `permanent` — même correction que côté IOS et pour la même raison,
@@ -260,64 +198,6 @@ function vrpStaticRouteTail(r: {
   if (r.preference !== undefined) parts.push('preference', String(r.preference));
   if (r.permanent) parts.push('permanent');
   return parts.join(' ');
-}
-
-export function displayIpRoutingTable(router: Router): string {
-  const table = installedRoutes(router);
-  const destSet = new Set(table.map(r => `${r.network}/${r.mask.toCIDR()}`));
-  const lines = [
-    'Route Flags: R - relay, D - download to fib',
-    '------------------------------------------------------------------------------',
-    'Routing Tables: Public',
-    `         Destinations : ${destSet.size}        Routes : ${table.length}`,
-    '',
-    'Destination/Mask    Proto   Pre  Cost  Flags NextHop         Interface',
-  ];
-  lines.push(...renderHuaweiRouteRows(router, table));
-  return lines.join('\n');
-}
-
-export function displayIpRoutingTableProtocol(router: Router, proto: string): string {
-  const wanted = proto.toLowerCase();
-  const table = installedRoutes(router).filter(r => {
-    const name = huaweiProtoName(r).toLowerCase();
-    if (wanted === 'direct') return r.type === 'connected';
-    if (wanted === 'static') return r.type === 'static' || r.type === 'default';
-    return name === wanted;
-  });
-  const destSet = new Set(table.map(r => `${r.network}/${r.mask.toCIDR()}`));
-  const head = [
-    'Route Flags: R - relay, D - download to fib',
-    '------------------------------------------------------------------------------',
-    `Public routing table : ${proto.toUpperCase()}`,
-    `         Destinations : ${destSet.size}        Routes : ${table.length}`,
-    '',
-    'Destination/Mask    Proto   Pre  Cost  Flags NextHop         Interface',
-  ];
-  return [...head, ...renderHuaweiRouteRows(router, table)].join('\n');
-}
-
-export function displayIpRoutingTableForDest(router: Router, dest: string): string {
-  const table = installedRoutes(router);
-  const targetInt = (() => {
-    try { return new IPAddress(dest).toUint32(); } catch { return null; }
-  })();
-  if (targetInt === null) return `Error: Invalid IP address ${dest}`;
-  const matches = table.filter(r => {
-    const net = r.network.toUint32();
-    const mask = r.mask.toUint32();
-    return (targetInt & mask) === (net & mask);
-  });
-  if (matches.length === 0) return `Route does not exist.`;
-  const head = [
-    'Route Flags: R - relay, D - download to fib',
-    '------------------------------------------------------------------------------',
-    `Routing Table : Public`,
-    `Summary Count : ${matches.length}`,
-    '',
-    'Destination/Mask    Proto   Pre  Cost  Flags NextHop         Interface',
-  ];
-  return [...head, ...renderHuaweiRouteRows(router, matches)].join('\n');
 }
 
 export function displayIpIntBrief(router: Router, filtre?: string): string {
@@ -661,6 +541,8 @@ export function displayCurrentConfig(
     // `maximum load-balancing` n'etait rendu nulle part, sur AUCUN des
     // quatre protocoles : une configuration rejouee a l'import perdait
     // donc le plafond d'ECMP.
+    const ripPreference = huaweiRipExtras(router).preference;
+    if (ripPreference !== undefined) lines.push(` preference ${ripPreference}`);
     const ripMax = huaweiRipExtras(router).maximumPaths;
     if (ripMax !== undefined) lines.push(` maximum load-balancing ${ripMax}`);
     const cfg = router.getRIPConfig();
@@ -668,30 +550,7 @@ export function displayCurrentConfig(
       lines.push(` network ${net.network}`);
     }
   }
-  // OSPF config
-  const ospf = router._getOSPFEngineInternal();
-  if (ospf) {
-    const config = ospf.getConfig();
-    lines.push('#');
-    lines.push(`ospf ${config.processId}`);
-    if (config.routerId && config.routerId !== '0.0.0.0') {
-      lines.push(` router-id ${config.routerId}`);
-    }
-    const ospfMax = (router._getOSPFExtraConfig() as { maximumPaths?: number }).maximumPaths;
-    if (ospfMax !== undefined) lines.push(` maximum load-balancing ${ospfMax}`);
-    // Group network statements by area
-    const areaNetworks = new Map<string, Array<{ network: string; wildcard: string }>>();
-    for (const net of config.networks) {
-      if (!areaNetworks.has(net.areaId)) areaNetworks.set(net.areaId, []);
-      areaNetworks.get(net.areaId)!.push({ network: net.network, wildcard: net.wildcard });
-    }
-    for (const [areaId, nets] of areaNetworks) {
-      lines.push(` area ${areaId}`);
-      for (const net of nets) {
-        lines.push(`  network ${net.network} ${net.wildcard}`);
-      }
-    }
-  }
+  lines.push(...ospfProcessConfigLinesVrp(router));
 
   lines.push(...ospfv3ProcessConfigLinesVrp(router));
 
@@ -1246,14 +1105,9 @@ export function vrpOspfInterfaceLines(pending: Record<string, unknown> | undefin
   if (ecart('priority')) lines.push(` ospf dr-priority ${pending.priority}`);
   if (ecart('helloInterval')) lines.push(` ospf timer hello ${pending.helloInterval}`);
   if (ecart('deadInterval')) lines.push(` ospf timer dead ${pending.deadInterval}`);
-  if (ecart('networkType')) lines.push(` ospf network-type ${pending.networkType}`);
-  if (pending.authType === 1) {
-    lines.push(` ospf authentication-mode simple${pending.authKey ? ` cipher ${pending.authKey}` : ''}`);
-  }
-  if (pending.authType === 2) {
-    const [keyId, secret] = [...((pending.md5Keys as ReadonlyMap<number, string> | undefined) ?? [])][0] ?? [1, ''];
-    lines.push(` ospf authentication-mode md5 ${keyId}${secret ? ` cipher ${secret}` : ''}`);
-  }
+  if (ecart('networkType')) lines.push(` ospf network-type ${VRP_NETWORK_TYPE_WORDS[String(pending.networkType)]}`);
+  const authentication = vrpAuthenticationLine(pending);
+  if (authentication !== null) lines.push(` ospf ${authentication}`);
   if (pending.silent) lines.push(' ospf silent-interface');
   return lines;
 }
@@ -1408,13 +1262,8 @@ export function registerDisplayCommands(
 ): void {
   trie.register('display version', 'Display version information', () => displayVersion(getRouter()));
   trie.registerGreedy('display ip routing-table', 'Display IP routing table', (args) => {
-    if (args.length === 0) return displayIpRoutingTable(getRouter());
-    if (/^\d+\.\d+\.\d+\.\d+$/.test(args[0])) return displayIpRoutingTableForDest(getRouter(), args[0]);
-    const known = ['statistics', 'verbose', 'vpn-instance', 'protocol', 'summary', 'limit', 'interface'];
-    if (!known.includes(args[0].toLowerCase())) {
-      return HUAWEI_ERRORS.WRONG(`display ip routing-table ${args.join(' ')}`, 'display ip routing-table '.length);
-    }
-    return displayIpRoutingTable(getRouter());
+    const line = `display ip routing-table ${args.join(' ')}`;
+    return displayRoutingTable(publicRoutes(getRouter()), args) ?? HUAWEI_ERRORS.WRONG(line, 'display ip routing-table '.length);
   });
   trie.register('display ip traffic', 'Display IP traffic statistics', () => displayCounters(getRouter()));
   trie.register('display ip statistics', 'Display IP statistics', () => displayIpStatistics(getRouter()));
@@ -1869,11 +1718,15 @@ export function registerDisplayCommands(
 
   trie.registerGreedy('display ip routing-table protocol', 'Filter routes by protocol', (args) => {
     if (args.length < 1) return 'Error: Incomplete command.';
-    return displayIpRoutingTableProtocol(getRouter(), args[0]);
+    return displayRoutingTable(publicRoutes(getRouter()), ['protocol', ...args])
+      ?? HUAWEI_ERRORS.WRONG(`display ip routing-table protocol ${args.join(' ')}`, 'display ip routing-table protocol '.length);
   });
 
-  trie.registerGreedy('display ip routing-table verbose', 'Verbose routing table', () =>
-    displayIpRoutingTable(getRouter()));
+  trie.requireArgs('display ip routing-table protocol', 1);
+
+  trie.registerGreedy('display ip routing-table verbose', 'Verbose routing table', (args) =>
+    displayRoutingTable(publicRoutes(getRouter()), ['verbose', ...args])
+      ?? HUAWEI_ERRORS.WRONG(`display ip routing-table verbose ${args.join(' ')}`, 'display ip routing-table verbose '.length));
 
   trie.register('display ip routing-table limit', 'Display routing table limit', () =>
     `Routing Table Limit:\n  Configured : unlimited\n  Current    : ${getRouter().getRoutingTable().length}`);
@@ -1887,7 +1740,7 @@ export function registerDisplayCommands(
     return 'Router ID: 0.0.0.0';
   });
 
-  trie.register('display fib', 'Display forwarding table', () => displayIpRoutingTable(getRouter()));
+  trie.register('display fib', 'Display forwarding table', () => routingTable(publicRoutes(getRouter())));
 
   trie.registerGreedy('display ipv6 routing-table protocol', 'Filter IPv6 routes by protocol', (args) => {
     if (args.length < 1) return 'Error: Incomplete command.';

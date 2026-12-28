@@ -20,10 +20,7 @@ Enter configuration commands, one per line.  End with CNTL/Z.
 R-ORVALLE(config)#interface GigabitEthernet0/2
 R-ORVALLE(config-if)#ip ospf authentication message-digest
 R-ORVALLE(config-if)#ip ospf message-digest-key 1 md5 Charpente-du-Musee-1874
-R-ORVALLE(config-if)#exit
-R-ORVALLE(config)#router ospf 1
-R-ORVALLE(config-router)#area 0 authentication message-digest
-R-ORVALLE(config-router)#end
+R-ORVALLE(config-if)#end
 ```
 
 Nous n'avons encore configuré qu'un seul côté. Attendons quarante-cinq secondes :
@@ -47,10 +44,7 @@ Enter configuration commands, one per line.  End with CNTL/Z.
 R-RESERVES(config)#interface GigabitEthernet0/2
 R-RESERVES(config-if)#ip ospf authentication message-digest
 R-RESERVES(config-if)#ip ospf message-digest-key 1 md5 Charpente-du-Musee-1874
-R-RESERVES(config-if)#exit
-R-RESERVES(config)#router ospf 1
-R-RESERVES(config-router)#area 0 authentication message-digest
-R-RESERVES(config-router)#end
+R-RESERVES(config-if)#end
 ```
 
 ```ios
@@ -66,6 +60,10 @@ Neighbor ID     Pri   State           Dead Time   Address         Interface
 R-RESERVES#show ip ospf interface GigabitEthernet0/2 | include Cryptographic|Message|authentication
   Message digest authentication enabled
 ```
+
+::: warning
+Vous croiserez une autre forme, sous `router ospf 1` : `area 0 authentication message-digest`. Elle exige des papiers sur **tous** les liens de la zone d'un seul coup. Ici, `R-SECOURS` partage la zone 0 avec `R-ORVALLE` et n'a pas de clé : il aurait disparu à son tour. Lien par lien, on ne coupe que celui que l'on configure.
+:::
 
 ::: info
 **MD5, encore ?** L'empreinte MD5 a vieilli. Les versions récentes acceptent mieux, avec une chaîne de clés et `hmac-sha-256`. Le principe est identique, et MD5 vaut infiniment mieux que rien : *rien*, c'est ce que l'on trouve dans la plupart des réseaux.
@@ -95,14 +93,14 @@ R-SECOURS(config-if)#end
 R-ORVALLE#show standby GigabitEthernet0/1
 GigabitEthernet0/1 - Group 1
   State is Active
-    1 state change, last state change 00:05:17
+    1 state change, last state change 00:05:16
   Virtual IP address is 10.1.100.6
   Active virtual MAC address is 0000.0c07.ac01
     Local virtual MAC address is 0000.0c07.ac01 (v1 default)
   Hello time 3 sec, hold time 10 sec
   Preemption enabled
   Active router is local
-  Standby router is 10.1.100.3, priority 100 (expires in 9.200 sec)
+  Standby router is 10.1.100.3, priority 100 (expires in 9.350 sec)
   Priority 110 (configured 110)
 [... 2 lignes omises ...]
 ```

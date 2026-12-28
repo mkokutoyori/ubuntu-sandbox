@@ -2,8 +2,9 @@ import { IPv6Address } from '@/network/core/types';
 import { ipv4ToBytes, u16, u24, u32 } from '@/network/core/WireBytes';
 import { onesComplement, pushBytesAsWords, pushPseudoHeader } from '@/network/layers/transport/L4Checksum';
 import { fletcherChecksum } from './fletcher';
+import { graceTlvBytes } from './GraceLsa';
 import type {
-  LSA, LSAHeader, OSPFDDPacket, OSPFLSAckPacket, OSPFLSRequestPacket, OSPFLSUpdatePacket, OSPFPacketHeader,
+  GraceLSA, LSA, LSAHeader, OSPFDDPacket, OSPFLSAckPacket, OSPFLSRequestPacket, OSPFLSUpdatePacket, OSPFPacketHeader,
   OSPFv3ExternalLSA, OSPFv3HelloPacket, OSPFv3InterAreaPrefixLSA, OSPFv3InterAreaRouterLSA, OSPFv3IntraAreaPrefixLSA,
   OSPFv3LinkLSA, OSPFv3NetworkLSA, OSPFv3RouterLSA,
 } from './types';
@@ -90,6 +91,7 @@ function lsaBody(lsa: LSA): number[] {
     }
     case 0x4005: case 0x2007: return externalBody(lsa);
     case 0x0008: return linkBody(lsa);
+    case 0x000b: return graceTlvBytes(lsa as GraceLSA);
     case 0x2009: return intraAreaPrefixBody(lsa);
     default: return [];
   }

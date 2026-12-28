@@ -35,6 +35,8 @@
  *   - SNMP-ready performance counters
  */
 
+import { ADMINISTRATIVE_DISTANCE } from '../core/constants';
+import { lowestMetric, type ExternalSummaryRules } from '../ospf/ExternalSummary';
 import { CONTROL_PLANE, ServicePolicyPolicer } from '@/network/qos/ServicePolicyPolicer';
 import { registerDeviceFamily } from './deviceFamilies';
 import { espInUdp } from '../ipsec/EspInUdp';
@@ -211,7 +213,9 @@ export type { RIPConfig } from './router/RouterRIPEngine';
 import { IPv6DataPlane } from './router/IPv6DataPlane';
 export type { IPv6RouteEntry, NeighborState, NeighborCacheEntry, RAConfig } from './router/IPv6DataPlane';
 import { RouterDhcpClient } from './router/RouterDhcpClient';
-import { RouterOSPFIntegration, type OspfInterfaceSettings } from './router/RouterOSPFIntegration';
+import {
+  RESTART_HELPER_BY_DEFAULT, RouterOSPFIntegration, type OspfInterfaceSettings, type OspfRestartDefaults,
+} from './router/RouterOSPFIntegration';
 import { RouterDynamicRouting } from './router/RouterDynamicRouting';
 import { NetworkOsCredentialStore } from './router/aaa/NetworkOsCredentialStore';
 import { SecurityAuditLog } from './router/aaa/SecurityAuditLog';
@@ -299,6 +303,12 @@ function routeDebugSource(type: string): string {
   }
 }
 
+export type RouteSourceWithPreference = 'static' | 'ospf' | 'ospf-external' | 'rip' | 'ebgp' | 'ibgp';
+
+const IOS_DISTANCES: Readonly<Record<RouteSourceWithPreference, number>> = {
+  static: 1, ospf: 110, 'ospf-external': 110, rip: ADMINISTRATIVE_DISTANCE.RIP, ebgp: 20, ibgp: 200,
+};
+
 export interface RouteEntry extends IIPv4Route {
   preference?: number;
   tag?: number;
@@ -308,6 +318,7 @@ export interface RouteEntry extends IIPv4Route {
   vpn?: { label: import('../mpls/MplsLabel').MplsLabel; bgpNextHop: IPAddress };
   permanent?: boolean;
   installedAt?: number;
+  routeType?: string;
   /**
    * L'opérateur a-t-il NOMMÉ l'interface de sortie, ou a-t-elle été
    * déduite du prochain saut ?
@@ -639,6 +650,7 @@ export abstract class Router extends Equipment implements CredentialAuthenticato
       getInterfaceRipAcceptAuth: (iface, keyId) => this.ripAcceptAuthOn(iface, keyId),
       getBus: () => this.getBus(),
       getScheduler: () => this.getRouterScheduler(),
+      defaultPreference: () => this.defaultPreference('rip'),
       evaluateRoutePolicy: (name, network, mask) => {
         const rp = this.routePolicyStore.get(name);
         if (!rp) return null;
@@ -687,7 +699,12 @@ export abstract class Router extends Equipment implements CredentialAuthenticato
       sendFrame: (iface, frame) => { this.sendFrame(iface, frame); },
       getArpEntry: (ip) => this.arpTable.get(ip),
       checksOspfMtu: () => this.checksOspfMtu(),
+      ospfRestartDefaults: () => this.ospfRestartDefaults(),
       ospfLoopbacksAreFree: () => this.ospfLoopbacksAreFree(),
+      getMonotonicClockMs: () => this.getMonotonicClockMs(),
+      summaryMetricOf: this.ospfSummaryMetric(),
+      defaultOspfPreference: (external) => this.defaultPreference(external ? 'ospf-external' : 'ospf'),
+      evaluateRoutePolicy: (name, route) => this.routePolicyStore.get(name)?.evaluate(route, this.ipPrefixListStore) ?? null,
       tunnelEndpoints: () => this.tunnels.farEndpoints(),
       originateIpv4: (packet, destination) => this.sendSelfOriginatedIPv4(packet, destination),
       getACLEngine: () => this.aclEngine,
@@ -703,6 +720,7 @@ export abstract class Router extends Equipment implements CredentialAuthenticato
       getRoutingTable: () => this.routingTable,
       setRoutingTable: (table) => { this.routingTable = table; this.scheduleTunnelRefresh(); },
       getMonotonicClockMs: () => this.getMonotonicClockMs(),
+      bgpPreference: (source) => this.defaultPreference(source),
       sendFrame: (iface, frame) => { this.sendFrame(iface, frame); },
       getArpEntry: (ip) => this.arpTable.get(ip),
       getRipEngine: () => this.ripEngine,
@@ -1662,7 +1680,10 @@ export abstract class Router extends Equipment implements CredentialAuthenticato
       this.restartNtp();
     }
     super.powerOn();
-    if (booting) this.shell.bootFromNvram?.(this);
+    if (booting) {
+      this.shell.bootFromNvram?.(this);
+      this.ospfIntegration.machineStarted();
+    }
   }
 
   override dispose(): void {
@@ -1986,7 +2007,13 @@ export abstract class Router extends Equipment implements CredentialAuthenticato
 
   protected checksOspfMtu(): boolean { return false; }
 
+  protected ospfRestartDefaults(): OspfRestartDefaults { return RESTART_HELPER_BY_DEFAULT; }
+
   protected ospfLoopbacksAreFree(): boolean { return false; }
+
+  protected ospfSummaryMetric(): ExternalSummaryRules['metricOf'] { return lowestMetric; }
+
+  protected defaultPreference(source: RouteSourceWithPreference): number { return IOS_DISTANCES[source]; }
 
   /** Create the vendor-specific CLI shell */
   protected abstract createShell(): IRouterShell;
@@ -2245,7 +2272,7 @@ export abstract class Router extends Equipment implements CredentialAuthenticato
       network, mask, nextHop,
       iface: ifaceName,
       type: 'static',
-      ad: opts?.preference ?? 1,
+      ad: opts?.preference ?? this.defaultPreference('static'),
       metric,
       installedAt: this.getMonotonicClockMs(),
       preference: opts?.preference,
@@ -2347,7 +2374,7 @@ export abstract class Router extends Equipment implements CredentialAuthenticato
       nextHop,
       iface: ifaceName,
       type: 'default',
-      ad: opts?.preference ?? 1,
+      ad: opts?.preference ?? this.defaultPreference('static'),
       metric,
       installedAt: this.getMonotonicClockMs(),
       preference: opts?.preference,
@@ -2717,6 +2744,7 @@ export abstract class Router extends Equipment implements CredentialAuthenticato
     const key = this.ipSlaKeyChains()?.acceptKey(chainName, keyId, this.getSystemClockMs());
     return key?.keyString ? { mode: port?.getRipAuthMode() === 'text' ? 'text' : 'md5', keyId: key.id, key: key.keyString } : null;
   }
+  ripSetPreference(preference: number | undefined): void { this.ripEngine.setPreference(preference); }
   ripSetRedistribution(source: import('./router/RouterRIPEngine').RIPRedistSourceArg, metric?: number, routePolicy?: string) { this.ripEngine.setRedistribution(source, metric, routePolicy); }
   ripRemoveRedistribution(source: import('./router/RouterRIPEngine').RIPRedistSourceArg) { this.ripEngine.removeRedistribution(source); }
   ripSetDefaultMetric(metric: number | null) { this.ripEngine.setDefaultMetric(metric); }

@@ -1,10 +1,17 @@
 const WORD = 4;
 const WORD_RADIX = 0x100000000;
 
+function wholeWords(bytes: Uint8Array): Uint32Array {
+  const aligned = bytes.byteOffset % WORD === 0 ? bytes : bytes.slice();
+  return new Uint32Array(aligned.buffer, aligned.byteOffset, Math.floor(aligned.length / WORD));
+}
+
 function writtenLength(bytes: Uint8Array): number {
-  let length = bytes.length;
-  while (length > 0 && bytes[length - 1] === 0) length--;
-  return Math.ceil(length / WORD) * WORD;
+  const words = wholeWords(bytes);
+  if (bytes.subarray(words.length * WORD).some((byte) => byte !== 0)) return Math.ceil(bytes.length / WORD) * WORD;
+  let written = words.length;
+  while (written > 0 && words[written - 1] === 0) written--;
+  return written * WORD;
 }
 
 export class GappedBytes {
@@ -159,8 +166,12 @@ export class GappedBytes {
   }
 
   private writeIntoGap(bytes: Uint8Array, offset: number): void {
-    for (let index = 0; index < bytes.length; index++) {
-      if (bytes[index] !== 0) this.setU8(offset + index, bytes[index]);
-    }
+    const words = wholeWords(bytes);
+    for (let word = 0; word < words.length; word++) if (words[word] !== 0) this.writeBytesIntoGap(bytes, offset, word * WORD, (word + 1) * WORD);
+    this.writeBytesIntoGap(bytes, offset, words.length * WORD, bytes.length);
+  }
+
+  private writeBytesIntoGap(bytes: Uint8Array, offset: number, from: number, to: number): void {
+    for (let index = from; index < to; index++) if (bytes[index] !== 0) this.setU8(offset + index, bytes[index]);
   }
 }

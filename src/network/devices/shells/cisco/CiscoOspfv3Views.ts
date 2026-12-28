@@ -1,3 +1,5 @@
+import { ospfv3RestartLines } from './ciscoOspfNonStopForwarding';
+import type { Ospfv3Redistribution } from '../../router/RouterOSPFIntegration';
 import type { Router } from '../../Router';
 import type { OSPFv3Engine } from '@/network/ospf/OSPFv3Engine';
 import type {
@@ -172,7 +174,6 @@ export function showIpv6Ospf(router: Router, processId?: number): string {
     ` Number of external LSA ${external.size}. Checksum Sum ${checksumSum(external.values() as Iterable<LSA>)}`,
     ` Number of areas in this router is ${areas.length}. ${count(['normal'])} normal ${count(['stub', 'totally-stubby'])} stub ${count(['nssa'])} nssa`,
   );
-  if (v3.gracefulRestart?.enabled) lines.push(` Graceful restart enabled, grace period ${v3.gracefulRestart.gracePeriod}`);
   lines.push(` Reference bandwidth unit is ${config.autoCostReferenceBandwidth} mbps`);
   for (const area of areas) {
     const database = [...(databases.get(area.areaId)?.values() ?? []), ...engine.linkLSAsInArea(area.areaId)];
@@ -329,9 +330,10 @@ export function ospfv3ProcessConfigLines(router: Router): string[] {
   const { v3 } = router._getOSPFExtraConfig();
   const configured = router._getOSPFIntegration().configuredV3RouterId();
   const config = engine.getConfig();
-  const source = (protocol: string, settings: { metric?: number; metricType?: number } | undefined) => (settings
+  const source = (protocol: string, settings: Ospfv3Redistribution | undefined) => (settings
     ? [[` redistribute ${protocol}`, ...(settings.metric !== undefined ? [`metric ${settings.metric}`] : []),
-      ...(settings.metricType === 1 ? ['metric-type 1'] : [])].join(' ')]
+      ...(settings.metricType === 1 ? ['metric-type 1'] : []),
+      ...(settings.tag !== undefined ? [`tag ${settings.tag}`] : [])].join(' ')]
     : []);
   const passive = config.passiveInterfaceDefault
     ? [' passive-interface default', ...engine.activeDespiteDefault().map((name) => ` no passive-interface ${name}`)]
@@ -347,7 +349,7 @@ export function ospfv3ProcessConfigLines(router: Router): string[] {
     ...(v3.defaultInformation ? [` ${defaultInformationLine(v3.defaultInformation)}`] : []),
     ...(v3.distributeList ? [` distribute-list prefix-list ${v3.distributeList.name} ${v3.distributeList.direction}`] : []),
     ...(v3.bfdAllInterfaces ? [' bfd all-interfaces'] : []),
-    ...(v3.gracefulRestart?.enabled ? [` graceful-restart grace-period ${v3.gracefulRestart.gracePeriod}`] : []),
+    ...ospfv3RestartLines(v3.restart).map((line) => ` ${line}`),
     '!',
   ];
 }

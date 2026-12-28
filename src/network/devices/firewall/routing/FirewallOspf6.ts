@@ -1,4 +1,8 @@
-import { deadInMs, ospfNeighborRole } from './ospfNeighborRole';
+import { aggregateExternalRoutes, highestMetric } from '@/network/ospf/ExternalSummary';
+import {
+  CONTROL_PROCESSOR_SWITCH, SOFTWARE_RESTART, applyRestartSettings, gracefulRestartOf,
+} from './ospfRestart';
+import { deadTimeOf, ospfNeighborRole } from './ospfNeighborRole';
 import type { IEventBus } from '../../../../events/EventBus';
 import type { Port } from '../../../hardware/Port';
 import type { EthernetFrame, IPv6Packet } from '../../../core/types';
@@ -92,6 +96,7 @@ export class FirewallOspf6 {
     engine.setThrottleSPF(config.spfDelaySec * 1000, config.spfHoldSec * 1000, config.spfHoldSec * 1000);
     engine.setAbrRequiresBackbone(config.abrType !== 'standard');
     engine.setAdjacencyLogging(config.logNeighbourChanges, false);
+    applyRestartSettings(engine, config.restart);
     engine.setSendCallback((iface, packet, destination, virtualSource) => {
       sendOspfv3({
         port: (name) => this.portNamed(name), dataPlane: this.deps.dataPlane, sendFrame: this.deps.sendFrame,
@@ -115,10 +120,17 @@ export class FirewallOspf6 {
     this.installRoutes([]);
   }
 
-  restart(): boolean {
-    if (this.engine === null || this.config === null) return false;
-    this.apply(this.config);
-    return true;
+  clearProcess(): boolean {
+    this.engine?.restart(null);
+    return this.engine !== null;
+  }
+
+  restartRoutingSoftware(): void {
+    this.engine?.restart(gracefulRestartOf(this.config?.restart, SOFTWARE_RESTART));
+  }
+
+  resumeAfterTakeover(): void {
+    this.engine?.restart(gracefulRestartOf(this.config?.restart, CONTROL_PROCESSOR_SWITCH));
   }
 
   private declareArea(engine: OSPFv3Engine, area: Ospf6Area): void {
@@ -253,24 +265,15 @@ export class FirewallOspf6 {
   }
 
   private summarize(routes: readonly RedistributedRoute[], config: Ospf6Configuration): RedistributedRoute[] {
-    const kept: RedistributedRoute[] = [];
-    const summaries = new Map<string, RedistributedRoute>();
-    for (const route of routes) {
-      const covering = config.summaries.find((entry) => Number(route.mask) >= entry.prefixLength
-        && new IPv6Address(route.network).isInSameSubnet(new IPv6Address(entry.network), entry.prefixLength));
-      if (!covering) {
-        kept.push(route);
-        continue;
-      }
-      if (!covering.advertise) continue;
-      const network = new IPv6Address(covering.network).getNetworkPrefix(covering.prefixLength).toString();
-      const known = summaries.get(network);
-      summaries.set(network, {
-        network, mask: String(covering.prefixLength), metricType: route.metricType, tag: covering.tag,
-        metric: Math.max(known?.metric ?? 0, route.metric),
-      });
-    }
-    return [...kept, ...summaries.values()];
+    const summaries = config.summaries.map((entry) => ({
+      network: new IPv6Address(entry.network).getNetworkPrefix(entry.prefixLength).toString(), mask: String(entry.prefixLength),
+      advertise: entry.advertise, tag: entry.tag,
+    }));
+    return aggregateExternalRoutes(routes, summaries, {
+      covers: (summary, route) => Number(route.mask) >= Number(summary.mask)
+        && new IPv6Address(route.network).isInSameSubnet(new IPv6Address(summary.network), Number(summary.mask)),
+      metricOf: highestMetric,
+    }).routes;
   }
 
   private installRoutes(routes: ReadonlyArray<OSPFRouteEntry>): void {
@@ -393,7 +396,7 @@ export class FirewallOspf6 {
       priority: neighbor.priority,
       state: neighbor.state,
       role: ospfNeighborRole(iface, neighbor.routerId),
-      deadInMs: deadInMs(iface, neighbor.lastHelloReceived, engine.now()),
+      ...deadTimeOf(iface, neighbor, engine.now()),
       iface: iface.name,
       instanceId: iface.instanceId ?? 0,
       address: neighbor.ipAddress,

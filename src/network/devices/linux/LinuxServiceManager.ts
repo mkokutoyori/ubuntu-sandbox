@@ -54,6 +54,7 @@ import { isTransientFile, TRANSIENT_DIR, UNIT_LOOKUP_PATHS } from './systemd/Uni
 import { inFileOrder, unitFileProblems } from './systemd/UnitFileKeys';
 import type { UnitLoadState } from './systemd/properties/UnitProperties';
 import { UnitInspector, type InspectedMachine } from './systemd/properties/UnitInspector';
+import type { LinkedUnits } from './systemd/properties/UnitRelations';
 import { canonicalBinPath } from './service/CriticalFiles';
 import {
   runtimeArtifactsFor, runtimeDirectoryFor, UNIT_PIDFILE_DIRECTIVE, UNIT_RUNTIME_DIRECTORY,
@@ -199,6 +200,8 @@ const UNIT_SEARCH_PATH = UNIT_LOOKUP_PATHS;
 const WANTS_DIR = '/etc/systemd/system/multi-user.target.wants';
 const INSTALL_RULE_KEYS: ReadonlySet<string> = new Set(['WantedBy', 'RequiredBy', 'Alias', 'Also']);
 const MASK_TARGET = '/dev/null';
+
+interface DirectoryNames { readonly directory: string; readonly names: ReadonlySet<string> }
 
 export interface VerifiedUnit {
   readonly id: string;
@@ -1038,11 +1041,18 @@ export class LinuxServiceManager {
     return ['socket', 'timer', 'path'].includes(suffix) ? fullUnitName(this.canonicalName(this.activatedUnit(u))) : null;
   }
 
-  linkedUnits(u: LinuxService): { readonly wants: readonly string[]; readonly requires: readonly string[] } {
-    const linked = (kind: string): string[] => [...new Set(UNIT_SEARCH_PATH
-      .flatMap((dir) => this.vfs.listDirectory(`${dir}/${fullUnitName(u.name)}.${kind}`) ?? [])
-      .map(({ name }) => name).filter((name) => UNIT_FILE_NAME.test(name)))];
-    return { wants: linked('wants'), requires: linked('requires') };
+  linkedUnits(): (unit: LinuxService) => LinkedUnits {
+    const searched = this.directoriesWithNames(UNIT_SEARCH_PATH);
+    const linked = (unit: LinuxService, kind: string): string[] => [...new Set(this.namesUnder(searched, `${fullUnitName(unit.name)}.${kind}`).filter((name) => UNIT_FILE_NAME.test(name)))];
+    return (unit) => ({ wants: linked(unit, 'wants'), requires: linked(unit, 'requires') });
+  }
+
+  private directoriesWithNames(directories: readonly string[]): readonly DirectoryNames[] {
+    return directories.map((directory) => ({ directory, names: this.namesIn(directory) }));
+  }
+
+  private namesUnder(searched: readonly DirectoryNames[], subdirectory: string): string[] {
+    return searched.flatMap(({ directory, names }) => (names.has(subdirectory) ? [...this.namesIn(`${directory}/${subdirectory}`)] : []));
   }
 
   writeControlDropIn(u: LinuxService, path: string, content: string): void {
@@ -1310,14 +1320,19 @@ export class LinuxServiceManager {
   }
 
   dependencyGraph(): DependencyGraph {
-    return new DependencyGraph(this.list().map((u) => this.graphNode(u)));
+    const searched = this.directoriesWithNames([ETC_UNIT_DIR, SYSTEM_UNIT_DIR]);
+    return new DependencyGraph(this.list().map((u) => this.graphNode(u, searched)));
   }
 
-  private graphNode(u: LinuxService): UnitNode {
-    const entries = [ETC_UNIT_DIR, SYSTEM_UNIT_DIR].flatMap((directory) => this.vfs.listDirectory(`${directory}/${fullUnitName(u.name)}.wants`) ?? []);
+  private namesIn(directory: string): ReadonlySet<string> {
+    return new Set((this.vfs.listDirectory(directory) ?? []).map(({ name }) => name));
+  }
+
+  private graphNode(u: LinuxService, searched: readonly DirectoryNames[]): UnitNode {
+    const entries = this.namesUnder(searched, `${fullUnitName(u.name)}.wants`);
     const ordersItsWants = u.name.endsWith('.target');
     if (entries.length === 0 && !ordersItsWants) return u;
-    const linked = entries.map((e) => e.name.replace(/\.service$/, '')).filter((name) => this.units.has(name));
+    const linked = entries.map((name) => name.replace(/\.service$/, '')).filter((name) => this.units.has(name));
     const wants = [...new Set([...u.wants, ...linked])];
     return {
       name: u.name,
@@ -2317,11 +2332,18 @@ export class LinuxServiceManager {
     return unitSuffix(name) === 'scope' && this.units.get(name)?.state === 'active';
   }
 
-  private reloadView: { readonly installDirectories: readonly string[]; readonly dropInDirectories: ReadonlySet<string> } | null = null;
+  private reloadView: { readonly namesByDirectory: ReadonlyMap<string, ReadonlySet<string>>; readonly installDirectories: readonly string[]; readonly dropInDirectories: ReadonlySet<string> } | null = null;
+
+  private isUnitIn(directory: string, name: string): boolean {
+    const names = this.reloadView?.namesByDirectory.get(directory);
+    return names === undefined ? this.vfs.existsNoFollow(`${directory}/${fullUnitName(name)}`) : names.has(fullUnitName(name));
+  }
 
   private viewOfUnitDirectories(): NonNullable<typeof this.reloadView> {
-    const dropIns = UNIT_SEARCH_PATH.flatMap((dir) => (this.vfs.listDirectory(dir) ?? []).filter((entry) => entry.name.endsWith('.d')).map((entry) => `${dir}/${entry.name}`));
-    return { installDirectories: this.installDirectories(), dropInDirectories: new Set(dropIns) };
+    const installDirectories = this.installDirectories();
+    const namesByDirectory = new Map([...UNIT_SEARCH_PATH, ...installDirectories, TRANSIENT_DIR].map((dir) => [dir, this.namesIn(dir)]));
+    const dropIns = UNIT_SEARCH_PATH.flatMap((dir) => [...namesByDirectory.get(dir)!].filter((name) => name.endsWith('.d')).map((name) => `${dir}/${name}`));
+    return { namesByDirectory, installDirectories, dropInDirectories: new Set(dropIns) };
   }
 
   private unitNamed(reference: string): LinuxService | undefined {
@@ -2422,7 +2444,7 @@ export class LinuxServiceManager {
     if (name === '' || name.includes('/')) return null;
     for (const dir of UNIT_SEARCH_PATH) {
       const path = `${dir}/${fullUnitName(name)}`;
-      if (!UNIT_FILE_NAME.test(path) || this.masksUnit(path)) continue;
+      if (!UNIT_FILE_NAME.test(path) || !this.isUnitIn(dir, name) || this.masksUnit(path)) continue;
       const file = this.readUnitFile(path);
       if (file !== null) return file;
     }
@@ -2775,14 +2797,14 @@ export class LinuxServiceManager {
     if (this.isMasked(name)) return 'masked';
     if (name.endsWith('.target')) return 'static';
     if (this.vfs.exists(`${TRANSIENT_DIR}/${fullUnitName(name)}`)) return 'transient';
-    if ((this.reloadView?.installDirectories ?? this.installDirectories()).some((dir) => this.vfs.existsNoFollow(`${dir}/${fullUnitName(name)}`))) return 'enabled';
+    if ((this.reloadView?.installDirectories ?? this.installDirectories()).some((dir) => this.isUnitIn(dir, name))) return 'enabled';
     if (isGeneratedFile(this.unitPath(name) ?? '')) return 'generated';
     return unitFile !== null && parseUnitFile(unitFile).installRules !== true ? 'static' : 'disabled';
   }
 
   private isMasked(name: string): boolean {
-    const first = UNIT_SEARCH_PATH.map((dir) => `${dir}/${fullUnitName(name)}`).find((path) => this.vfs.existsNoFollow(path));
-    return first !== undefined && this.masksUnit(first);
+    const first = UNIT_SEARCH_PATH.find((dir) => this.isUnitIn(dir, name));
+    return first !== undefined && this.masksUnit(`${first}/${fullUnitName(name)}`);
   }
 
   private linksToTemplate(id: string): boolean {
@@ -2924,8 +2946,10 @@ export class LinuxServiceManager {
       (unitSuffix(target) === 'service' ? reached.has(unitName(target)) : !BOOT_TARGETS.has(target) || reached.has(target)));
   }
 
-  private isWantedByDistribution(unit: LinuxService, reached: ReadonlySet<string>): boolean {
-    return [...reached].some((target) => [SYSTEM_UNIT_DIR, GENERATOR_LATE_DIR].some((dir) => this.vfs.existsNoFollow(`${dir}/${target}.wants/${fullUnitName(unit.name)}`)));
+  private wantedByDistribution(reached: ReadonlySet<string>): ReadonlySet<string> {
+    return new Set([SYSTEM_UNIT_DIR, GENERATOR_LATE_DIR].flatMap((dir) => [...this.namesIn(dir)]
+      .filter((name) => name.endsWith('.wants') && reached.has(name.slice(0, -'.wants'.length)))
+      .flatMap((name) => [...this.namesIn(`${dir}/${name}`)])));
   }
 
   private startSocketsOf(u: LinuxService): void {
@@ -2941,9 +2965,10 @@ export class LinuxServiceManager {
 
   private startEnabledServices(): void {
     const reached = this.dependencyGraph().activationClosure(this.defaultTarget());
+    const distribution = this.wantedByDistribution(reached);
     this.startInOrder([...this.units.values()].filter((u) => this.isTargetReached(u, reached)
       || (u.enabled === 'enabled' && this.isWantedAtBoot(u, reached))
-      || ((u.enabled === 'static' || u.enabled === 'generated') && this.isWantedByDistribution(u, reached))));
+      || ((u.enabled === 'static' || u.enabled === 'generated') && distribution.has(fullUnitName(u.name)))));
   }
 
   private startInOrder(units: readonly LinuxService[]): void {

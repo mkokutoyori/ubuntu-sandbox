@@ -14,7 +14,7 @@ import type { Errno } from '@/network/core/Errno';
 import type { FileCapabilitySet } from './security/FileCapabilities';
 import { UFW_PACKAGE_FILES } from './netfilter/UfwPackageFiles';
 import { UFW_RULES_FILES, UFW_SHARED_RULES_DIRECTORY } from './netfilter/UfwInit';
-import { deferContent } from '@/network/core/DeferredContent';
+import { bytesHeldBy, deferContent, forgetDeferral, holdBytes } from '@/network/core/DeferredContent';
 import { UBUNTU_2204_SSH_CONFIG } from '@/network/protocols/ssh/client/UbuntuSshClientConfigFile';
 import { bytesToFileText, fileTextByteLength, fileTextToBytes, joinFileText } from '@/crypto/encoding';
 /**
@@ -270,6 +270,11 @@ export interface VfsWriteEvent {
   readonly truncated: boolean;
 }
 
+export interface ContentInBytes {
+  read(): Uint8Array;
+  write(bytes: Uint8Array): void;
+}
+
 export type VfsDirectoryEventKind = 'close-write' | 'moved-to' | 'create' | 'attrib';
 export type VfsReadListener = (path: string, granted: boolean) => void;
 
@@ -318,6 +323,7 @@ export class VirtualFileSystem {
   private nextInodeId = 1;
   /** Per-path subscribers — see `onWrite()`. */
   private writeListeners: Map<string, Set<VfsWriteListener>> = new Map();
+  private readonly backedInBytes = new WeakMap<INode, ContentInBytes>();
   private directoryListeners: Map<number, Set<VfsDirectoryListener>> = new Map();
   private readonly readListeners = new Set<VfsReadListener>();
   private changeListeners = new Set<(change: VfsChange) => void>();
@@ -1400,15 +1406,13 @@ export class VirtualFileSystem {
    * Resolve the parent directory and return [parentInode, basename].
    */
   resolveParent(path: string): [INode, string] | null {
-    const parts = pathComponents(path);
-    if (parts.length === 0) return null; // root has no parent
+    const place = placeOf(path);
+    if (place === null) return null; // root has no parent
 
-    const basename = parts[parts.length - 1];
-    const parentPath = '/' + parts.slice(0, -1).join('/');
-    const parentInode = this.resolveInode(parentPath || '/');
+    const parentInode = this.resolveInode(place.directory);
     if (!parentInode || parentInode.type !== 'directory') return null;
 
-    return [parentInode, basename];
+    return [parentInode, place.name];
   }
 
   // ─── File Operations ──────────────────────────────────────────────
@@ -1518,7 +1522,7 @@ export class VirtualFileSystem {
    */
   registerBackedFile(
     path: string,
-    backing: { read(): string; write(text: string): void },
+    backing: { read(): string; write(text: string): void; readonly bytes?: ContentInBytes },
     size: number,
     permissions = 0o640,
     uid = 0,
@@ -1527,12 +1531,15 @@ export class VirtualFileSystem {
     const existing = this.resolveInode(path, false);
     const inode = existing && existing.type === 'file' ? existing : this.createFileAt(path, '', permissions, uid, gid);
     if (!inode) return null;
+    forgetDeferral(inode);
     Object.defineProperty(inode, 'content', {
       configurable: true,
       enumerable: true,
       get: () => backing.read(),
       set: (text: string) => backing.write(text),
     });
+    if (backing.bytes === undefined) this.backedInBytes.delete(inode);
+    else this.backedInBytes.set(inode, backing.bytes);
     this.resize(inode, size);
     return inode;
   }
@@ -1685,6 +1692,8 @@ export class VirtualFileSystem {
     const inode = this.resolveInode(path);
     if (inode?.type !== 'file') return null;
     if (inode.generator) return fileTextToBytes(inode.generator()).slice(offset, offset + count);
+    const held = bytesHeldBy(inode) ?? this.backedInBytes.get(inode)?.read();
+    if (held !== undefined) return held.slice(offset, offset + count);
     if (inode.content.length === inode.size) return fileTextToBytes(inode.content.slice(offset, offset + count));
     return this.withOverwrites(path, offset, fileTextToBytes(inode.content).slice(offset, offset + count));
   }
@@ -1845,7 +1854,7 @@ export class VirtualFileSystem {
       const nextSize = declaredSizeBytes
         ?? (append ? inode.size + fileTextByteLength(content) : fileTextByteLength(content));
       if (!this.fitsBytes(nextSize - inode.size, path)) return false; // ENOSPC
-      const previous = inode.content;
+      const previous = this.isWatched(path) ? inode.content : '';
       if (append) {
         inode.content = joinFileText(inode.content, content);
       } else {
@@ -2120,6 +2129,31 @@ export class VirtualFileSystem {
     }
   }
 
+  writeFileBytes(path: string, bytes: Uint8Array, uid: number, gid: number, umask: number): boolean {
+    const plainly = this.sizeCeiling === null && !this.remoteFor(path) && !this.isWatched(path) && !this.isReadOnly(path);
+    const existing = this.resolveInode(path);
+    if (plainly && existing === null) {
+      if (!this.writeFile(path, '', uid, gid, umask, false, bytes.length)) return false;
+      const created = this.resolveInode(path);
+      if (created !== null) holdBytes(created, bytes);
+      return created !== null;
+    }
+    const backed = plainly && existing !== null && this.canWriteFile(existing, uid, gid) ? this.backedInBytes.get(existing) : undefined;
+    if (existing === null || backed === undefined) return this.writeFile(path, bytesToFileText(bytes), uid, gid, umask, false, bytes.length);
+    if (this.mayOpenForWrite(path, { append: false, truncate: true }) !== null) return false;
+    if (!this.fitsBytes(bytes.length - existing.size, path)) return false;
+    backed.write(bytes);
+    delete existing.overwrittenRanges;
+    this.resize(existing, bytes.length);
+    this.stampContent(existing);
+    this.emitWrite({ path: this.canonicalKey(path), previous: '', current: '', created: false, truncated: false }, existing.id);
+    return true;
+  }
+
+  private isWatched(path: string): boolean {
+    return this.writeListeners.size > 0 && this.writeListeners.has(this.canonicalKey(path));
+  }
+
   /** Fan out a write event to every subscriber registered against `path`. */
   private emitWrite(event: VfsWriteEvent, inode?: number): void {
     if (!event.created && inode !== undefined) this.emitChange({ kind: 'modified', path: event.path, inode });
@@ -2181,8 +2215,6 @@ export class VirtualFileSystem {
 
     const requested = (permissions & 0o700) === 0o700 && (permissions & 0o077) !== 0 ? 0o777 : permissions;
     const dirInode = this.creatingWith(requested, () => this.allocChild(parentInode, 'directory', permissions, uid, gid));
-    const parentPath = path.split('/').filter(Boolean);
-    parentPath.pop();
     dirInode.children.set('.', dirInode.id);
     dirInode.children.set('..', parentInode.id);
     parentInode.children.set(basename, dirInode.id);

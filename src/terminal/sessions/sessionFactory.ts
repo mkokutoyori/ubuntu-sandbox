@@ -49,6 +49,10 @@ export async function loadSessionForType(type: DeviceType): Promise<void> {
   if (hasTerminal) await loadSession(KIND_OF_OS[osType]);
 }
 
+export function rehearseSession(device: Equipment): void {
+  createSessionForDevice(device, `rehearsal-of-${device.getDeviceType()}`)?.dispose();
+}
+
 export function createSessionForDevice(device: Equipment, sessionId: string, runAsAdministrator = false): TerminalSession | null {
   const kind = sessionKindOf(device);
   switch (kind) {

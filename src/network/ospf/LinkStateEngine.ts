@@ -7,9 +7,13 @@ import {
   OSPF_DEFAULT_HELLO_INTERVAL, OSPF_DEFAULT_DEAD_INTERVAL, OSPF_DEFAULT_RETRANSMIT_INTERVAL,
   OSPF_DEFAULT_TRANSMIT_DELAY, OSPF_MAX_AGE, OSPF_LS_REFRESH_TIME, OSPF_MIN_LS_INTERVAL, OSPF_MIN_LS_ARRIVAL,
   OSPF_INITIAL_SEQUENCE_NUMBER, OSPF_BACKBONE_AREA, areasEqual, isBackboneAreaId, normalizeAreaId,
-  OSPF_INFINITY_METRIC, createDefaultOSPFConfig, adjacencyChangeIsLogged, adjacencyChangeText, OSPF_ROUTER_ID_ABSENT,
+  OSPF_INFINITY_METRIC, announcedAsFull, type GraceLSA, createDefaultOSPFConfig, adjacencyChangeIsLogged, adjacencyChangeText, OSPF_ROUTER_ID_ABSENT,
 } from './types';
 import type { OspfRouterRef } from './events';
+import { isGraceLsa } from './GraceLsa';
+import {
+  GracefulRestart, type AdjacencyStanding, type GracefulHelperPolicy, type GracefulRestartRequest,
+} from './GracefulRestart';
 import type { IProtocolEngine } from '../core/interfaces';
 import { Logger } from '../core/Logger';
 import { OSPF_CONSTANTS } from '../core/constants';
@@ -54,6 +58,16 @@ export interface RedistributedRoute {
   readonly tag?: number;
 }
 
+export interface MaximumMetric {
+  readonly includeStub: boolean;
+  readonly summaryMetric?: number;
+  readonly externalMetric?: number;
+  readonly onStartupSec?: number;
+}
+
+const MAX_LINK_METRIC = 0xFFFF;
+const LINK_LSA = 0x0008;
+
 function redistributedPrefixKey(network: string, mask: string): string {
   return `${network}/${mask}`;
 }
@@ -80,6 +94,27 @@ export interface OspfPath {
   readonly nextHop: string;
   readonly iface: string;
   readonly cost: number;
+}
+
+export interface OspfNeighborLoss {
+  readonly routerId: string;
+  readonly address: string;
+  readonly areaId: string;
+  readonly iface: string;
+  readonly event: OSPFNeighborEvent;
+  readonly passive: boolean;
+  readonly at: number;
+}
+
+export interface OspfBorderRouter {
+  readonly routerId: string;
+  readonly areaId: string;
+  readonly cost: number;
+  readonly nextHop: string;
+  readonly iface: string;
+  readonly intraArea: boolean;
+  readonly abr: boolean;
+  readonly asbr: boolean;
 }
 
 export interface OspfVirtualLink {
@@ -126,6 +161,8 @@ export abstract class LinkStateEngine implements IProtocolEngine {
 
   protected abstract designationOf(party: { routerId: string; ipAddress: string }): string;
   protected abstract helloFor(iface: OSPFInterface): AnyHelloPacket;
+  protected abstract composeGrace(iface: OSPFInterface, request: GracefulRestartRequest, sequence: number): GraceLSA;
+  protected abstract adjacenciesOf(areaId: string, own: LSA): AdjacencyStanding[];
   protected abstract checksumOf(lsa: LSA): number;
   protected abstract checksumHolds(lsa: LSA): boolean;
   protected abstract neighborFrom(iface: OSPFInterface, srcIP: string, packet: OSPFPacketHeader): OSPFNeighbor | null;
@@ -166,6 +203,7 @@ export abstract class LinkStateEngine implements IProtocolEngine {
   protected readonly lastSequence = new Map<string, number>();
   protected readonly lastOriginationAt = new Map<string, number>();
   protected readonly deferredOriginations = new Map<string, { areaId: string; lsa: LSA; timer: symbol }>();
+  private readonly flushedInstances = new Map<string, LSA>();
   protected readonly redistributedPrefixes = new Map<string, { network: string; mask: string }>();
 
   /** LSA aging timer (fires every 1 second). TimerSet token. */
@@ -263,6 +301,23 @@ export abstract class LinkStateEngine implements IProtocolEngine {
   protected deviceId: string | undefined = undefined;
   /** Owns every scheduled timer so swapping schedulers can never leak one. */
   protected readonly timers: TimerSet = new TimerSet(() => this.getScheduler());
+
+  protected readonly graceful = new GracefulRestart({
+    timers: this.timers,
+    now: () => this.now(),
+    ownRouterId: () => this.config.routerId,
+    links: () => this.floodingInterfaces().filter((iface) => iface.state !== 'Down' && iface.networkType !== 'loopback' && !iface.passive),
+    composeGrace: (iface, request, sequence) => this.composeGrace(iface, request, sequence),
+    isNewer: (candidate, held) => this.isNewerLSA(candidate, held),
+    sendOnLink: (iface, lsa) => this.sendOnLink(iface, lsa),
+    floodsTo: (iface, areaId, lsa) => this.carriesScope(iface, areaId, lsa),
+    countsAsTopology: (lsa) => this.countsAsTopology(lsa),
+    isExternal: (lsa) => lsa.lsType === this.lsaTypes.external || lsa.lsType === this.lsaTypes.nssaExternal,
+    adjacencyStanding: () => this.adjacencyStanding(),
+    restartEnded: () => this.resumeAfterRestart(),
+    helpEnded: (iface, neighbor, heardOneWay) => this.stopHelping(iface, neighbor, heardOneWay),
+  });
+
   /** Bus actors that drive the reactive side effects (signal refresh, SPF
    *  scheduling, Router-LSA re-origination). Allocated in `start()` and
    *  torn down in `shutdown()`. The engine itself only emits events; these
@@ -677,6 +732,53 @@ export abstract class LinkStateEngine implements IProtocolEngine {
     this.ensureArea(areaId).defaultCost = cost;
   }
 
+  protected minimumLsArrivalMs = OSPF_MIN_LS_ARRIVAL * 1000;
+  protected minimumLsIntervalMs = OSPF_MIN_LS_INTERVAL * 1000;
+
+  setLsaPacing(minimumArrivalMs: number | undefined, minimumIntervalMs: number | undefined): void {
+    this.minimumLsArrivalMs = minimumArrivalMs ?? OSPF_MIN_LS_ARRIVAL * 1000;
+    this.minimumLsIntervalMs = minimumIntervalMs ?? OSPF_MIN_LS_INTERVAL * 1000;
+  }
+
+  private maximumMetric: MaximumMetric | null = null;
+  private maximumMetricUntil = 0;
+  private redistributedRoutes: readonly RedistributedRoute[] = [];
+
+  setMaximumMetric(settings: MaximumMetric | null): void {
+    this.maximumMetric = settings;
+  }
+
+  announcesMaximumMetric(): boolean {
+    if (this.maximumMetric === null) return false;
+    return this.maximumMetric.onStartupSec === undefined || this.now() < this.maximumMetricUntil;
+  }
+
+  startupBegins(): void {
+    const seconds = this.maximumMetric?.onStartupSec;
+    if (seconds === undefined) return;
+    this.maximumMetricUntil = this.now() + seconds * 1000;
+    this.originateEverything();
+    this.timers.setTimeout(() => this.originateEverything(), seconds * 1000);
+  }
+
+  originateEverything(): void {
+    this.originateLocalLSAs();
+    this.replaceRedistributedRoutes(this.redistributedRoutes);
+    this.scheduleSPF();
+  }
+
+  protected linkMetric(metric: number, leadsToStub: boolean): number {
+    return this.announcesMaximumMetric() && (!leadsToStub || this.maximumMetric!.includeStub) ? MAX_LINK_METRIC : metric;
+  }
+
+  protected summaryMetric(metric: number): number {
+    return this.announcesMaximumMetric() ? this.maximumMetric!.summaryMetric ?? metric : metric;
+  }
+
+  protected externalMetric(metric: number): number {
+    return this.announcesMaximumMetric() ? this.maximumMetric!.externalMetric ?? metric : metric;
+  }
+
   setAbrRequiresBackbone(required: boolean): void {
     this.config.abrRequiresBackbone = required;
   }
@@ -836,11 +938,13 @@ export abstract class LinkStateEngine implements IProtocolEngine {
     }
   }
 
-  protected restartInterface(iface: OSPFInterface): void {
-    for (const [, neighbor] of iface.neighbors) {
-      this.neighborEvent(iface, neighbor, 'KillNbr');
-    }
+  private loseNeighbors(iface: OSPFInterface): void {
+    for (const neighbor of [...iface.neighbors.values()]) this.neighborEvent(iface, neighbor, 'KillNbr');
     iface.neighbors.clear();
+  }
+
+  protected restartInterface(iface: OSPFInterface): void {
+    this.loseNeighbors(iface);
     this.timers.clear(iface.helloTimer);
     iface.helloTimer = null;
     this.timers.clear(iface.waitTimer);
@@ -849,6 +953,128 @@ export abstract class LinkStateEngine implements IProtocolEngine {
     iface.bdr = '0.0.0.0';
     iface.state = 'Down';
     this.interfaceUp(iface.name);
+  }
+
+  setGracefulHelper(policy: GracefulHelperPolicy): void { this.graceful.setHelperPolicy(policy); }
+
+  gracefulRestart(): Pick<GracefulRestart, 'helperPolicy' | 'isRestarting' | 'lastRestart' | 'restartEndsAt' | 'describedOn'> {
+    return this.graceful;
+  }
+
+  restart(graceful: GracefulRestartRequest | null, routerId = this.config.routerId): void {
+    const links = this.floodingInterfaces().filter((iface) => iface.networkType !== 'loopback' && !iface.passive);
+    const adjacent = links.filter((iface) => this.hasFullNeighborOnInterface(iface));
+    this.areasToRejoin = new Set((adjacent.length > 0 ? adjacent : links).map((iface) => iface.areaId));
+    if (graceful) this.graceful.announce(graceful);
+    else {
+      this.graceful.abandon();
+      this.flushEverythingOriginated();
+    }
+    for (const link of this.virtualLinks.values()) this.silenceVirtualLink(link);
+    const active = [...this.interfaces.values()].filter((iface) => iface.state !== 'Down');
+    for (const iface of active) this.loseNeighbors(iface);
+    this.forgetDatabase();
+    this.config.routerId = routerId;
+    for (const iface of active) this.restartInterface(iface);
+    if (graceful) return;
+    this.originateEverything();
+    this.runSPF();
+  }
+
+  private flushEverythingOriginated(): void {
+    for (const { areaId, lsas } of this.stores()) {
+      for (const lsa of [...lsas.values()]) {
+        if (lsa.advertisingRouter === this.config.routerId) this.flushOwnLSA(areaId, lsa.lsType, lsa.linkStateId);
+      }
+    }
+  }
+
+  protected forgetDatabase(): void {
+    for (const pending of this.deferredOriginations.values()) this.timers.clear(pending.timer);
+    this.deferredOriginations.clear();
+    this.lsdb = createEmptyLSDB();
+    this.spfTreeCache.clear();
+    this.lastOriginationAt.clear();
+    this.lsArrivalTimes.clear();
+    this.flushedInstances.clear();
+  }
+
+  protected countsAsTopology(lsa: LSAHeader): boolean {
+    return !isGraceLsa(lsa) && lsa.lsType !== LINK_LSA;
+  }
+
+  protected withholds(lsa: LSAHeader): boolean {
+    return this.graceful.isRestarting() && this.countsAsTopology(lsa);
+  }
+
+  private confirmedOriginations: Set<string> | null = null;
+
+  private resumeAfterRestart(): void {
+    const confirmed = new Set<string>();
+    this.confirmedOriginations = confirmed;
+    this.originateEverything();
+    this.runSPF();
+    this.confirmedOriginations = null;
+    for (const { areaId, lsas } of this.stores()) {
+      for (const lsa of [...lsas.values()]) {
+        if (lsa.advertisingRouter !== this.config.routerId || !this.countsAsTopology(lsa)) continue;
+        if (!confirmed.has(this.instanceKey(areaId, lsa))) this.flushOwnLSA(areaId, lsa.lsType, lsa.linkStateId);
+      }
+    }
+  }
+
+  private adjacencyStanding(): AdjacencyStanding {
+    const standings = [...this.areasToRejoin].flatMap((areaId) => {
+      const own = this.lookupLSA(areaId, this.lsaTypes.router, this.routerLsaId(), this.config.routerId);
+      return own ? this.adjacenciesOf(areaId, own) : ['pending' as const];
+    });
+    if (standings.includes('inconsistent')) return 'inconsistent';
+    return standings.includes('pending') ? 'pending' : 'restored';
+  }
+
+  private areasToRejoin: ReadonlySet<string> = new Set();
+
+  protected standingOf(routerId: string | undefined, answered: boolean | undefined): AdjacencyStanding {
+    if (answered === false) return 'inconsistent';
+    return this.getNeighbors().some((neighbor) => neighbor.routerId === routerId && neighbor.state === 'Full')
+      || (routerId !== undefined && this.virtualLinks.get(routerId)?.iface.neighbors.get(routerId)?.state === 'Full')
+      ? 'restored' : 'pending';
+  }
+
+  protected attachedStandings(attached: readonly string[] | undefined): AdjacencyStanding[] {
+    if (attached === undefined) return ['pending'];
+    return attached.filter((routerId) => routerId !== this.config.routerId).map((routerId) => this.standingOf(routerId, true));
+  }
+
+  private stopHelping(iface: OSPFInterface, neighbor: OSPFNeighbor, heardOneWay: boolean): void {
+    if (this.now() - neighbor.lastHelloReceived >= iface.deadInterval * 1000) this.neighborEvent(iface, neighbor, 'InactivityTimer');
+    else if (heardOneWay) this.neighborEvent(iface, neighbor, 'OneWay');
+    if ((iface.networkType === 'broadcast' || iface.networkType === 'nbma') && iface.state !== 'Waiting') this.drElection(iface);
+    this.originateRouterLSA(iface.areaId);
+    if (iface.state === 'DR') this.originateNetworkLSA(iface);
+    const transitAreaId = this.transitAreaOf(iface.name);
+    if (transitAreaId) this.originateRouterLSA(transitAreaId);
+  }
+
+  protected exchangesGrace(): boolean { return true; }
+
+  protected takesGrace(_neighbor: OSPFNeighbor): boolean { return true; }
+
+  protected learnCapabilities(_neighbor: OSPFNeighbor, _options: number): void {}
+
+  protected descriptionOptions(areaId: string): number { return this.optionsFor(areaId); }
+
+  private sendOnLink(iface: OSPFInterface, lsa: LSA): void {
+    if (!this.exchangesGrace()) return;
+    lsa.checksum = this.checksumOf(lsa);
+    if (this.floodOnInterface(iface, lsa, (neighbor) => this.takesGrace(neighbor))) return;
+    if (iface.networkType === 'nbma' || this.isVirtual(iface)) return;
+    this.dispatchOutgoing(iface.name, this.updateCarrying(iface, lsa), this.allSpfRouters);
+  }
+
+  private heldOn(iface: OSPFInterface, header: Pick<LSAHeader, 'lsType' | 'linkStateId' | 'advertisingRouter'>): LSA | undefined {
+    if (isGraceLsa(header as LSAHeader)) return this.graceful.lookup(iface, header.advertisingRouter);
+    return this.lookupLSA(iface.areaId, header.lsType, header.linkStateId, header.advertisingRouter);
   }
 
   isPassiveInterface(ifName: string): boolean {
@@ -1017,6 +1243,7 @@ export abstract class LinkStateEngine implements IProtocolEngine {
   setInterfaceNetworkType(name: string, type: OSPFNetworkType): void {
     const iface = this.interfaces.get(name);
     if (!iface || iface.networkType === type) return;
+    if (iface.state === 'DR') this.flushNetworkLSA(iface);
     this.timers.clear(iface.helloTimer);
     iface.helloTimer = null;
     this.timers.clear(iface.waitTimer);
@@ -1095,7 +1322,7 @@ export abstract class LinkStateEngine implements IProtocolEngine {
     if (!store) return;
     const key = makeLSDBKey(lsType, linkStateId, this.config.routerId);
     const lsa = store.get(key);
-    if (!lsa) return;
+    if (!lsa || this.withholds(lsa)) return;
 
     const instance = this.instanceKey(areaId, lsa);
     this.cancelDeferredOrigination(instance);
@@ -1103,6 +1330,8 @@ export abstract class LinkStateEngine implements IProtocolEngine {
     const flushed = { ...lsa, lsAge: OSPF_MAX_AGE } as LSA;
     this.floodLSA(areaId, flushed, null);
     store.delete(key);
+    this.flushedInstances.set(instance, flushed);
+    this.graceful.topologyChanged(areaId, flushed, true);
 
     this.getBus().publish({
       topic: 'ospf.lsa.flushed',
@@ -1217,12 +1446,15 @@ export abstract class LinkStateEngine implements IProtocolEngine {
         }
         if (!link.iface.helloTimer && this.sendCallback) this.startHelloTimer(link.iface);
       } else if (link.iface.helloTimer) {
-        this.timers.clear(link.iface.helloTimer);
-        link.iface.helloTimer = null;
-        for (const neighbor of [...link.iface.neighbors.values()]) this.neighborEvent(link.iface, neighbor, 'KillNbr');
-        link.iface.neighbors.clear();
+        this.silenceVirtualLink(link);
       }
     }
+  }
+
+  private silenceVirtualLink(link: OspfVirtualLink): void {
+    this.timers.clear(link.iface.helloTimer);
+    link.iface.helloTimer = null;
+    this.loseNeighbors(link.iface);
   }
 
   removeVirtualLink(peerRouterId: string): void {
@@ -1409,8 +1641,10 @@ export abstract class LinkStateEngine implements IProtocolEngine {
     // Update neighbor fields
     neighbor.ipAddress = srcIP;
     neighbor.priority = hello.priority;
-    neighbor.neighborDR = hello.designatedRouter;
-    neighbor.neighborBDR = hello.backupDesignatedRouter;
+    if (!neighbor.helping || hello.designatedRouter !== NO_ROUTER) {
+      neighbor.neighborDR = hello.designatedRouter;
+      neighbor.neighborBDR = hello.backupDesignatedRouter;
+    }
     neighbor.lastHelloReceived = this.now();
     neighbor.options = hello.options;
     if ('interfaceId' in hello) neighbor.interfaceId = hello.interfaceId;
@@ -1424,6 +1658,7 @@ export abstract class LinkStateEngine implements IProtocolEngine {
     let twoWayTransition = false;
 
     if (seesUs) {
+      if (neighbor.helping) neighbor.helping.heardOneWay = false;
       if (neighbor.state === 'Init') {
         this.neighborEvent(iface, neighbor, 'TwoWayReceived');
         twoWayTransition = true;
@@ -1436,7 +1671,11 @@ export abstract class LinkStateEngine implements IProtocolEngine {
     }
 
     // Check for DR/BDR changes (RFC 2328 §9.4)
-    if (iface.state === 'Waiting') {
+    if (iface.state === 'Waiting' && this.graceful.isRestarting() && this.resumesRole(iface, hello)) {
+      this.timers.clear(iface.waitTimer);
+      iface.waitTimer = null;
+      this.drElection(iface);
+    } else if (iface.state === 'Waiting') {
       // BackupSeen case 1: neighbor declares itself BDR
       if (hello.backupDesignatedRouter === designation) {
         if (iface.waitTimer) { this.timers.clear(iface.waitTimer); iface.waitTimer = null; }
@@ -1459,6 +1698,14 @@ export abstract class LinkStateEngine implements IProtocolEngine {
         this.drElection(iface);
       }
     }
+  }
+
+  private resumesRole(iface: OSPFInterface, hello: AnyHelloPacket): boolean {
+    const own = this.ownDesignation(iface);
+    if (hello.designatedRouter === own) iface.dr = own;
+    else if (hello.backupDesignatedRouter === own) iface.bdr = own;
+    else return false;
+    return true;
   }
 
   protected createNeighbor(
@@ -1586,6 +1833,10 @@ export abstract class LinkStateEngine implements IProtocolEngine {
         break;
 
       case 'OneWay':
+        if (neighbor.helping) {
+          neighbor.helping.heardOneWay = true;
+          break;
+        }
         if (neighbor.state !== 'Down' && neighbor.state !== 'Init') {
           this.cancelDDRetransmitTimer(neighbor);
           this.cancelLSRRetransmitTimer(neighbor);
@@ -1599,6 +1850,7 @@ export abstract class LinkStateEngine implements IProtocolEngine {
 
       case 'KillNbr':
       case 'LLDown':
+        this.graceful.forgetHelp(neighbor);
         this.clearDeadTimer(neighbor);
         this.cancelDDRetransmitTimer(neighbor);
         this.cancelLSRRetransmitTimer(neighbor);
@@ -1611,6 +1863,7 @@ export abstract class LinkStateEngine implements IProtocolEngine {
 
       case 'InactivityTimer':
         this.clearDeadTimer(neighbor);
+        if (neighbor.helping) break;
         this.cancelDDRetransmitTimer(neighbor);
         this.cancelLSRRetransmitTimer(neighbor);
         this.setNeighborState(iface, neighbor, 'Down', event);
@@ -1663,7 +1916,13 @@ export abstract class LinkStateEngine implements IProtocolEngine {
     if (from === next) return;
     neighbor.state = next;
     neighbor.stateChanges = (neighbor.stateChanges ?? 0) + 1;
-    neighbor.fullSince = next === 'Full' ? this.now() : undefined;
+    if (neighbor.helping && next === 'ExStart') neighbor.helping.heardOneWay = false;
+    neighbor.fullSince = next === 'Full' ? neighbor.helping?.fullSince ?? this.now() : undefined;
+    if (!neighbor.helping && (next === 'Down' || from === 'Full')) {
+      this.lastLoss = {
+        routerId: neighbor.routerId, address: neighbor.ipAddress, areaId: iface.areaId, iface: iface.name, event, passive: iface.passive, at: this.now(),
+      };
+    }
 
     this.eventLog.push(`${this.protocolName}: Neighbor ${neighbor.routerId} (${iface.name}): ${from} -> ${next} (${event})`);
     this.neighborChangeCount++;
@@ -1687,6 +1946,10 @@ export abstract class LinkStateEngine implements IProtocolEngine {
       },
     });
   }
+
+  private lastLoss: OspfNeighborLoss | null = null;
+
+  lastNeighborLoss(): OspfNeighborLoss | null { return this.lastLoss; }
 
   setAdjacencyLogging(enabled: boolean, detail: boolean): void {
     this.config.logAdjacencyChanges = enabled;
@@ -1996,7 +2259,7 @@ export abstract class LinkStateEngine implements IProtocolEngine {
       routerId: this.config.routerId,
       areaId: iface.areaId,
       interfaceMTU: this.announcedMtu(iface),
-      options: this.optionsFor(iface.areaId),
+      options: this.descriptionOptions(iface.areaId),
       flags,
       ddSequenceNumber: neighbor.ddSeqNumber,
       lsaHeaders: [],
@@ -2027,6 +2290,7 @@ export abstract class LinkStateEngine implements IProtocolEngine {
       return;
     }
 
+    this.learnCapabilities(neighbor, dd.options);
     if (neighbor.state === 'TwoWay') {
       // A DD from a neighbor we haven't started exchanging with may mean we should form adjacency.
       // Fire AdjOK — if adjacency should be formed, this transitions us to ExStart.
@@ -2042,8 +2306,13 @@ export abstract class LinkStateEngine implements IProtocolEngine {
       // by all routers (broadcast simulation), and bystanders must not misinterpret
       // a DR→DROther INIT as a restart of their own adjacency.
       if ((dd.flags & DD_FLAG_INIT) &&
-          iface.networkType !== 'broadcast' && iface.networkType !== 'nbma') {
+          (neighbor.helping || (iface.networkType !== 'broadcast' && iface.networkType !== 'nbma'))) {
         this.neighborEvent(iface, neighbor, 'SeqNumberMismatch');
+        neighbor.dbSummaryList = this.databaseSummaryFor(iface);
+        if (neighbor.helping && routerIdOutranks(this.config.routerId, neighbor.routerId)) {
+          this.startDDExchange(iface, neighbor);
+          return;
+        }
         // After SeqNumberMismatch we drop to ExStart — re-process this DD as ExStart
         if ((neighbor.state as string) !== 'ExStart') return;
       } else {
@@ -2091,7 +2360,8 @@ export abstract class LinkStateEngine implements IProtocolEngine {
 
   private noteDescribedLSAs(iface: OSPFInterface, neighbor: OSPFNeighbor, dd: OSPFDDPacket): void {
     for (const header of dd.lsaHeaders) {
-      const existing = this.lookupLSA(iface.areaId, header.lsType, header.linkStateId, header.advertisingRouter);
+      if (isGraceLsa(header) && !this.exchangesGrace()) continue;
+      const existing = this.heldOn(iface, header);
       if (!existing || this.isNewerLSA(header, existing)) neighbor.lsRequestList.push(header);
     }
   }
@@ -2115,7 +2385,7 @@ export abstract class LinkStateEngine implements IProtocolEngine {
       routerId: this.config.routerId,
       areaId: iface.areaId,
       interfaceMTU: this.announcedMtu(iface),
-      options: this.optionsFor(iface.areaId),
+      options: this.descriptionOptions(iface.areaId),
       flags,
       ddSequenceNumber: neighbor.ddSeqNumber,
       lsaHeaders: headers,
@@ -2171,7 +2441,7 @@ export abstract class LinkStateEngine implements IProtocolEngine {
 
     const lsas: LSA[] = [];
     for (const req of lsr.requests) {
-      const lsa = this.lookupLSA(iface.areaId, req.lsType, req.linkStateId, req.advertisingRouter);
+      const lsa = this.heldOn(iface, req) ?? this.flushedInstances.get(this.instanceKey(iface.areaId, req));
       if (lsa) {
         lsas.push(lsa);
       }
@@ -2268,6 +2538,13 @@ export abstract class LinkStateEngine implements IProtocolEngine {
         );
       }
 
+      if (isGraceLsa(lsa)) {
+        if (!this.exchangesGrace()) continue;
+        this.graceful.receive(iface, lsa);
+        ackedHeaders.push(this.extractHeader(lsa));
+        continue;
+      }
+
       const existing = this.lookupLSA(iface.areaId, lsa.lsType, lsa.linkStateId, lsa.advertisingRouter);
 
       if (lsa.lsAge >= OSPF_MAX_AGE && (!existing || this.isNewerLSA(lsa, existing))) {
@@ -2275,18 +2552,20 @@ export abstract class LinkStateEngine implements IProtocolEngine {
         if (existing) {
           this.storeFor(lsa.lsType, iface.areaId)?.delete(key);
           this.lsArrivalTimes.delete(this.instanceKey(iface.areaId, lsa));
+          this.flushedInstances.set(this.instanceKey(iface.areaId, lsa), lsa);
           lsdbChanged = true;
           if (this.isTopologyLsa(lsa.lsType)) topologyChanged = true;
           const maxAgeExclude = (iface.networkType === 'broadcast' || iface.networkType === 'nbma')
             ? ifaceName : null;
           this.evictOlderInstances(iface.areaId, lsa);
           this.floodLSA(iface.areaId, lsa, maxAgeExclude);
+          this.graceful.topologyChanged(iface.areaId, lsa, true);
         }
         continue;
       }
 
       if (!existing || this.isNewerLSA(lsa, existing)) {
-        if (this.isSelfOriginated(lsa)) {
+        if (this.isSelfOriginated(lsa) && !this.graceful.isRestarting()) {
           ackedHeaders.push(this.extractHeader(lsa));
           this.takeBackSelfOriginated(iface.areaId, lsa);
           continue;
@@ -2299,7 +2578,7 @@ export abstract class LinkStateEngine implements IProtocolEngine {
         const now = this.now();
         if (!this.batchConvergence && existing && this.lsArrivalTimes.has(arrKey)) {
           const lastArrival = this.lsArrivalTimes.get(arrKey)!;
-          if (now - lastArrival < OSPF_MIN_LS_ARRIVAL * 1000) {
+          if (now - lastArrival < this.minimumLsArrivalMs) {
             continue; // Drop — arrived too quickly (MinLSArrival)
           }
         }
@@ -2414,12 +2693,14 @@ export abstract class LinkStateEngine implements IProtocolEngine {
   protected originateOwnLSA<T extends LSA>(areaId: string, lsa: T): T {
     const key = this.instanceKey(areaId, lsa);
     const current = this.lookupLSA(areaId, lsa.lsType, lsa.linkStateId, lsa.advertisingRouter) as T | undefined;
+    if (this.withholds(lsa)) return current ?? lsa;
+    this.confirmedOriginations?.add(key);
     if (current && current.lsAge < OSPF_MAX_AGE && lsaContents(current) === lsaContents(lsa)) {
       this.cancelDeferredOrigination(key);
       return current;
     }
     const last = this.lastOriginationAt.get(key);
-    const wait = this.batchConvergence || last === undefined ? 0 : last + OSPF_MIN_LS_INTERVAL * 1000 - this.now();
+    const wait = this.batchConvergence || last === undefined ? 0 : last + this.minimumLsIntervalMs - this.now();
     if (wait > 0) {
       this.deferOrigination(key, areaId, lsa, wait);
       return current ?? lsa;
@@ -2491,7 +2772,8 @@ export abstract class LinkStateEngine implements IProtocolEngine {
   }
 
   protected databaseSummaryFor(iface: OSPFInterface): LSAHeader[] {
-    const headers = this.getLSDBHeaders(iface.areaId);
+    const grace = this.exchangesGrace() ? this.graceful.describedOn(iface).map((lsa) => this.extractHeader(lsa)) : [];
+    const headers = [...grace, ...this.getLSDBHeaders(iface.areaId)];
     return this.isStubbed(iface.areaId) || this.isVirtual(iface)
       ? headers.filter((header) => header.lsType !== this.lsaTypes.external)
       : headers;
@@ -2522,6 +2804,8 @@ export abstract class LinkStateEngine implements IProtocolEngine {
 
   installLSA(areaId: string, lsa: LSA, _onIface?: string): void {
     lsa.checksum = this.checksumOf(lsa);
+    const watched = this.graceful.watchesTopology();
+    const previous = watched ? this.lookupLSA(areaId, lsa.lsType, lsa.linkStateId, lsa.advertisingRouter) : undefined;
     if (lsa.lsType !== this.lsaTypes.external && !this.lsdb.areas.has(areaId)) this.lsdb.areas.set(areaId, new Map());
     this.storeFor(lsa.lsType, areaId)!.set(makeLSDBKey(lsa.lsType, lsa.linkStateId, lsa.advertisingRouter), lsa);
 
@@ -2537,6 +2821,9 @@ export abstract class LinkStateEngine implements IProtocolEngine {
       topic: 'ospf.lsa.installed',
       payload: { ...this.routerRef(), areaId, lsa: this.headerOf(lsa) },
     });
+    if (watched && (!previous || lsaContents(previous) !== lsaContents(lsa))) {
+      this.graceful.topologyChanged(areaId, lsa, previous !== undefined);
+    }
   }
 
   lsaIsNewer(a: LSA, b: LSA): boolean {
@@ -2589,7 +2876,7 @@ export abstract class LinkStateEngine implements IProtocolEngine {
 
   protected hasFullNeighborOnInterface(iface: OSPFInterface): boolean {
     for (const [, neighbor] of iface.neighbors) {
-      if (neighbor.state === 'Full') return true;
+      if (announcedAsFull(neighbor)) return true;
     }
     return false;
   }
@@ -2680,7 +2967,7 @@ export abstract class LinkStateEngine implements IProtocolEngine {
   }
 
   replaceRedistributedRoutes(routes: readonly RedistributedRoute[]): void {
-    const wasAsbr = this.isASBR();
+    this.redistributedRoutes = routes;
     const wanted = new Set<string>();
     for (const route of routes) {
       wanted.add(redistributedPrefixKey(route.network, route.mask));
@@ -2689,8 +2976,14 @@ export abstract class LinkStateEngine implements IProtocolEngine {
     for (const [key, prefix] of [...this.redistributedPrefixes]) {
       if (!wanted.has(key)) this.withdrawExternalRoute(prefix.network, prefix.mask);
     }
-    if (this.isASBR() === wasAsbr) return;
-    for (const areaId of this.config.areas.keys()) if (this.hasInterfaceInArea(areaId)) this.originateRouterLSA(areaId);
+    for (const areaId of this.config.areas.keys()) {
+      if (this.hasInterfaceInArea(areaId) && this.advertisesAnotherRole(areaId)) this.originateRouterLSA(areaId);
+    }
+  }
+
+  protected advertisesAnotherRole(areaId: string): boolean {
+    const own = this.lookupLSA(areaId, this.lsaTypes.router, this.routerLsaId(), this.config.routerId) as RouterLSA | undefined;
+    return own !== undefined && (own.flags & ROUTER_LSA_ASBR_FLAG) !== (this.routerLsaFlags(areaId) & ROUTER_LSA_ASBR_FLAG);
   }
 
   withdrawExternalRoute(network: string, mask: string): void {
@@ -2715,22 +3008,25 @@ export abstract class LinkStateEngine implements IProtocolEngine {
   protected floodLSA(areaId: string, lsa: LSA, excludeIface: string | null): void {
     for (const iface of this.floodingInterfaces()) {
       if (iface.name === excludeIface || iface.passive || !this.carriesScope(iface, areaId, lsa)) continue;
-      const receivers = [...iface.neighbors.values()].filter((neighbor) => FLOODING_STATES.has(neighbor.state));
-      if (receivers.length === 0) continue;
-      for (const neighbor of receivers) this.queueForRetransmission(iface, neighbor, lsa);
-
-      const lsu: OSPFLSUpdatePacket = {
-        type: 'ospf',
-        version: this.version,
-        packetType: 4,
-        routerId: this.config.routerId,
-        areaId: iface.areaId,
-        numLSAs: 1,
-        lsas: [lsa],
-      };
-      const destinations = iface.networkType === 'broadcast' ? [this.allSpfRouters] : receivers.map((n) => n.ipAddress);
-      for (const destination of destinations) this.dispatchOutgoing(iface.name, lsu, destination);
+      this.floodOnInterface(iface, lsa);
     }
+  }
+
+  private floodOnInterface(iface: OSPFInterface, lsa: LSA, takes: (neighbor: OSPFNeighbor) => boolean = () => true): boolean {
+    const receivers = [...iface.neighbors.values()].filter((neighbor) => FLOODING_STATES.has(neighbor.state) && takes(neighbor));
+    if (receivers.length === 0) return false;
+    for (const neighbor of receivers) this.queueForRetransmission(iface, neighbor, lsa);
+
+    const lsu = this.updateCarrying(iface, lsa);
+    const destinations = iface.networkType === 'broadcast' ? [this.allSpfRouters] : receivers.map((n) => n.ipAddress);
+    for (const destination of destinations) this.dispatchOutgoing(iface.name, lsu, destination);
+    return true;
+  }
+
+  private updateCarrying(iface: OSPFInterface, lsa: LSA): OSPFLSUpdatePacket {
+    return {
+      type: 'ospf', version: this.version, packetType: 4, routerId: this.config.routerId, areaId: iface.areaId, numLSAs: 1, lsas: [lsa],
+    };
   }
 
   originateLocalLSAs(): void {
@@ -2739,6 +3035,7 @@ export abstract class LinkStateEngine implements IProtocolEngine {
   }
 
   refloodSelfOriginatedLSAs(): void {
+    if (this.graceful.isRestarting()) return;
     for (const { areaId, lsas } of this.stores()) {
       for (const lsa of [...lsas.values()]) {
         if (lsa.advertisingRouter !== this.config.routerId || lsa.lsAge >= OSPF_MAX_AGE) continue;
@@ -2862,6 +3159,7 @@ export abstract class LinkStateEngine implements IProtocolEngine {
   }
 
   private settleRoutes(kind: 'full' | 'partial', startedAt: number): OSPFRouteEntry[] {
+    if (this.graceful.isRestarting()) return this.ospfRoutes;
     this.spfRunning = true;
     this.lastSPFType = kind;
 
@@ -2991,6 +3289,14 @@ export abstract class LinkStateEngine implements IProtocolEngine {
             }
           }
         }
+      }
+    }
+
+    for (const asbr of this.borderRouters()) {
+      if (asbr.intraArea || !isBackboneAreaId(asbr.areaId)) continue;
+      for (const targetAreaId of myAreas) {
+        if (isBackboneAreaId(targetAreaId) || this.isStubbed(targetAreaId)) continue;
+        summarize(targetAreaId, this.originateASBRSummaryLSA(targetAreaId, asbr.routerId, asbr.cost));
       }
     }
 
@@ -3189,6 +3495,31 @@ export abstract class LinkStateEngine implements IProtocolEngine {
     });
   }
 
+  borderRouters(): readonly OspfBorderRouter[] {
+    const known: OspfBorderRouter[] = [];
+    for (const [areaId, tree] of this.spfTreeCache) {
+      for (const vertex of tree.values()) {
+        if (vertex.type !== 'router' || vertex.id === this.config.routerId) continue;
+        const { flags } = vertex.lsa as RouterLSA;
+        const path = this.pathToVertex(vertex);
+        if (path === null || (flags & (ROUTER_LSA_ABR_FLAG | ROUTER_LSA_ASBR_FLAG)) === 0) continue;
+        known.push({
+          routerId: vertex.id, areaId, cost: path.cost, nextHop: path.nextHop, iface: path.iface, intraArea: true,
+          abr: (flags & ROUTER_LSA_ABR_FLAG) !== 0, asbr: (flags & ROUTER_LSA_ASBR_FLAG) !== 0,
+        });
+      }
+    }
+    for (const [areaId, database] of this.lsdb.areas) {
+      for (const lsa of database.values()) {
+        if (lsa.lsType !== this.lsaTypes.interAreaRouter || lsa.advertisingRouter === this.config.routerId) continue;
+        const routerId = this.asbrDescribedBy(lsa);
+        const path = known.some((router) => router.routerId === routerId) ? null : this.pathToAsbr(routerId, this.spfTreeCache);
+        if (path) known.push({ routerId, areaId, cost: path.cost, nextHop: path.nextHop, iface: path.iface, intraArea: false, abr: false, asbr: true });
+      }
+    }
+    return known;
+  }
+
   protected pathToAsbr(asbrId: string, trees: Map<string, Map<string, SPFVertex>>): OspfPath | null {
     let best: OspfPath | null = null;
     const consider = (path: OspfPath | null) => {
@@ -3345,6 +3676,7 @@ export abstract class LinkStateEngine implements IProtocolEngine {
    * Can be called directly in tests instead of relying on setInterval.
    */
   tickLSAge(): void {
+    if (this.flushedInstances.size > 0 && !this.isSynchronizing()) this.flushedInstances.clear();
     const flushed: { areaId: string; lsa: LSA }[] = [];
     const refreshDue: { areaId: string; lsa: LSA }[] = [];
 
@@ -3355,6 +3687,7 @@ export abstract class LinkStateEngine implements IProtocolEngine {
           lsas.delete(key);
           this.lsArrivalTimes.delete(this.instanceKey(areaId, lsa));
           flushed.push({ areaId, lsa });
+          this.graceful.topologyChanged(areaId, lsa, true);
         } else if (lsa.advertisingRouter === this.config.routerId && lsa.lsAge === OSPF_LS_REFRESH_TIME) {
           refreshDue.push({ areaId, lsa });
         }
@@ -3399,7 +3732,12 @@ export abstract class LinkStateEngine implements IProtocolEngine {
    * Public-but-internal: called by `LsaRefreshActor` in response to
    * `ospf.lsa.refresh-due` events. User code should not invoke it.
    */
+  private isSynchronizing(): boolean {
+    return this.floodingInterfaces().some((iface) => [...iface.neighbors.values()].some(({ state }) => state === 'Exchange' || state === 'Loading'));
+  }
+
   refreshOwnLSA(areaId: string, stale: LSA): void {
+    if (this.withholds(stale)) return;
     const key = this.instanceKey(areaId, stale);
     const lsa = { ...stale, lsAge: 0, lsSequenceNumber: this.nextSequenceFor(key, stale) } as LSA;
     this.installOwnInstance(areaId, key, lsa);
@@ -3431,6 +3769,7 @@ export abstract class LinkStateEngine implements IProtocolEngine {
     // scheduler reference so no leak even if setScheduler() was called
     // mid-flight.
     this.timers.clearAll();
+    this.graceful.reset();
     this.lsAgeTimer = null;
     this.spfTimer = null;
     for (const [, iface] of this.interfaces) {
@@ -3464,6 +3803,18 @@ export abstract class LinkStateEngine implements IProtocolEngine {
    * Dispatch an incoming OSPF packet to the correct handler.
    */
   processPacket(ifaceName: string, srcIP: string, packet: OSPFPacket): void {
+    this.packetDepth++;
+    try {
+      this.handlePacket(ifaceName, srcIP, packet);
+    } finally {
+      this.packetDepth--;
+    }
+    if (this.packetDepth === 0) this.graceful.review();
+  }
+
+  private packetDepth = 0;
+
+  private handlePacket(ifaceName: string, srcIP: string, packet: OSPFPacket): void {
     // Validate router ID isn't our own (ignore our own packets)
     if (packet.routerId === this.config.routerId) return;
 

@@ -48,7 +48,10 @@ async function prepareWorkspace(queue: IdleQueue): Promise<void> {
   }
   await attempt(loadTopologySerializer);
   for (const type of new Set([...saved, ...REHEARSED])) {
-    await attempt(async () => { (await loadTopologySerializer()).rehearseDevice(type); });
+    await attempt(async () => {
+      const [{ rehearseDevice }, useTerminal] = await Promise.all([loadTopologySerializer(), lazyTerminalManager.rehearsalFor(type)]);
+      rehearseDevice(type, useTerminal);
+    });
   }
   await attempt(async () => (await import('@/adapters/oracle/OraclePlatform')).loadOraclePlatform());
 }

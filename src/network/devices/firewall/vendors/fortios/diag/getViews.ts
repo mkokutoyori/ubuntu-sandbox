@@ -313,7 +313,7 @@ export function renderRoutingDetails(routes: RouteTable, address: string | undef
   if (IPAddress.tryParse(host) === null) return '% Invalid input';
   const wanted = length === undefined ? undefined : Number(length);
   const route = wanted === undefined
-    ? routes.lookup(host)
+    ? routes.lookupLearnedHere(host)
     : routes.selected().find(candidate => candidate.network === host && prefixLength(candidate.mask) === wanted);
   if (route === undefined) return '% Network not in table';
   const entry = routeEntryLines(routes, route).filter((line, index, all) => !(line === '' && index === all.length - 1));
@@ -383,12 +383,16 @@ function reachedBy(route: FirewallRoute, now: number): string {
   return `${metric} via ${route.nextHop}, ${route.iface}${age}, ${cost}`;
 }
 
+export function neighborDeadTime(entry: { readonly deadInMs: number; readonly inGracePeriod: boolean }): string {
+  return `${uptimeClock(entry.deadInMs / 1000)}${entry.inGracePeriod ? '*' : ''}`;
+}
+
 export function renderOspfNeighbors(neighbours: readonly OspfNeighborFacts[]): string {
   return [
     'OSPF process 0, VRF 0:',
     'Neighbor ID     Pri   State           Dead Time   Address         Interface',
     ...neighbours.map((entry) => `${padToWidth(entry.routerId, 16)}${padToWidth(String(entry.priority), 3, 'right')}   `
-      + `${padToWidth(`${entry.state}/${entry.role}`, 16)}${padToWidth(uptimeClock(entry.deadInMs / 1000), 12)}${padToWidth(entry.address, 16)}${entry.iface}`),
+      + `${padToWidth(`${entry.state}/${entry.role}`, 16)}${padToWidth(neighborDeadTime(entry), 12)}${padToWidth(entry.address, 16)}${entry.iface}`),
   ].join('\n');
 }
 

@@ -2409,13 +2409,16 @@ export class FortiShell {
     if (rest.length === 0) return FortiMessages.incompleteSubcommand('a routing operation');
     if (rest[0] === 'restart') {
       this.fw.getRouting().getBgp().clearSessions({ kind: 'all' });
-      this.fw.getRouting().restartOspf();
-      this.fw.getRouting().getOspf6().restart();
+      this.fw.getRouting().restartRoutingSoftware();
       return '';
     }
     if (rest[0] !== 'clear') return FortiMessages.unknownAction(`router ${rest[0]}`);
     if (rest[1] === 'ospf' && rest[2] === 'process') {
-      return this.fw.getRouting().restartOspf()
+      return this.fw.getRouting().clearOspfProcess()
+        ? '' : FortiMessages.commandFail('OSPF is not running.');
+    }
+    if (rest[1] === 'ospf6' && rest[2] === 'process') {
+      return this.fw.getRouting().getOspf6().clearProcess()
         ? '' : FortiMessages.commandFail('OSPF is not running.');
     }
     if (rest[1] !== 'bgp') {

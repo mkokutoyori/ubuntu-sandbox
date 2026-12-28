@@ -46,6 +46,7 @@ export interface DynamicRoutingCtx {
   getRoutingTable(): RouteEntry[];
   setRoutingTable(t: RouteEntry[]): void;
   getMonotonicClockMs(): number;
+  bgpPreference?(source: 'ebgp' | 'ibgp'): number;
   /** Egress for protocol frames (Port → Cable → peer handleFrame). */
   sendFrame(iface: string, frame: EthernetFrame): void;
   getArpEntry(ip: string): { mac: MACAddress; iface: string } | undefined;
@@ -252,8 +253,9 @@ export class RouterDynamicRouting {
         nextHop: rr.nextHop,
         iface: rr.iface,
         type: rr.protocol as 'eigrp' | 'bgp',
-        ad: rr.adminDistance,
+        ad: rr.learnedBy === undefined ? rr.adminDistance : this.ctx.bgpPreference?.(rr.learnedBy) ?? rr.adminDistance,
         metric: rr.metric,
+        routeType: rr.learnedBy,
       };
       return { ...route, installedAt: carriedInstallTime(previous, route) ?? this.ctx.getMonotonicClockMs() };
     };

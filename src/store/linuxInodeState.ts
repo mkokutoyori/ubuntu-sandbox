@@ -31,7 +31,7 @@ export function sameExtendedAttributes(a: INode, b: INode): boolean {
 export function restoreExtendedAttributes(vfs: VirtualFileSystem, path: string, saved: SavedExtendedAttributes): void {
   const inode = vfs.resolveInode(path);
   if (inode === null) return;
-  if (saved.acl !== undefined || inode.acl !== undefined) vfs.setAcl(path, 'access', accessAclOf({ ...inode, acl: saved.acl }));
+  if (saved.acl !== undefined || inode.acl !== undefined) vfs.setAcl(path, 'access', accessAclOf({ uid: inode.uid, gid: inode.gid, permissions: inode.permissions, acl: saved.acl }));
   if (saved.defaultAcl !== undefined || inode.defaultAcl !== undefined) vfs.setAcl(path, 'default', saved.defaultAcl ?? []);
   if (saved.capabilities !== undefined) {
     const { permitted, inheritable, effective } = saved.capabilities;

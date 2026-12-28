@@ -21,6 +21,7 @@ export interface RibRoute {
   readonly protocol: string;
   readonly adminDistance: number;
   readonly metric: number;
+  readonly learnedBy?: 'ebgp' | 'ibgp';
 }
 
 /** Generic neighbour/peer FSM state (superset across protocols). */

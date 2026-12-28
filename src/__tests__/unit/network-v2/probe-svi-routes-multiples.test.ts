@@ -47,7 +47,9 @@ import { resetDeviceCounters } from '@/network/devices/DeviceFactory';
 
 async function commutateurRoute(): Promise<HuaweiSwitch> {
   const sw = new HuaweiSwitch('switch-huawei', 'SW', 24, 0, 0);
+  new Cable('member').connect(new LinuxPC('linux-pc', 'MEMBER').getPort('eth0')!, sw.getPort('GigabitEthernet0/0/1')!);
   for (const c of ['system-view', 'ip routing-enable', 'vlan 10', 'quit',
+    'interface GigabitEthernet0/0/1', 'port link-type access', 'port default vlan 10', 'quit',
     'interface Vlanif10', 'ip address 10.0.0.254 255.255.255.0', 'quit']) {
     await sw.executeCommand(c);
   }
@@ -74,8 +76,12 @@ describe('les routes statiques d un commutateur', () => {
     ]) expect(await sw.executeCommand(c), c).toBe('');
 
     const vue = await sw.executeCommand('display ip routing-table');
-    for (const nh of ['10.0.0.1', '10.0.0.2', '10.0.0.3']) expect(vue, nh).toContain(nh);
-    expect(vue).toContain('Destinations : 2       Routes : 4');
+    for (const nh of ['10.0.0.1 ', '10.0.0.2 ']) expect(vue, nh).toContain(nh);
+    expect(vue).not.toContain('10.0.0.3 ');
+    expect(vue).toContain('Destinations : 5        Routes : 6');
+    const [active, inactive] = (await sw.executeCommand('display ip routing-table protocol static')).split('<Inactive>');
+    expect(active).toContain('Destinations : 1        Routes : 3');
+    expect(inactive).toContain('10.0.0.3 ');
   }, 30000);
 
   it('une meme route posee deux fois ne se dedouble pas', async () => {
@@ -83,7 +89,7 @@ describe('les routes statiques d un commutateur', () => {
     await sw.executeCommand('ip route-static 10.9.0.0 24 10.0.0.1');
     await sw.executeCommand('ip route-static 10.9.0.0 24 10.0.0.1');
     expect(await sw.executeCommand('display ip routing-table'))
-      .toContain('Destinations : 2       Routes : 2');
+      .toContain('Destinations : 5        Routes : 5');
   }, 30000);
 
   it('la preference est retenue, affichee et rendue dans la configuration', async () => {
@@ -110,7 +116,7 @@ describe('les routes statiques d un commutateur', () => {
 
     expect(await sw.executeCommand('undo ip route-static 10.9.0.0 24 10.0.0.1')).toBe('');
     const vue = await sw.executeCommand('display ip routing-table');
-    expect(vue).not.toContain('10.0.0.1');
+    expect(vue).not.toContain('10.0.0.1 ');
     expect(vue).toContain('10.0.0.2');
   }, 30000);
 
@@ -148,6 +154,6 @@ describe('les routes statiques d un commutateur', () => {
     expect(table.length).toBe(2);
     expect(table.map(r => r.nextHop.toString())).toContain('172.31.9.9');
     expect(await sw.executeCommand('display ip routing-table'))
-      .toContain('Destinations : 2       Routes : 3');
+      .toContain('Destinations : 5        Routes : 5');
   }, 30000);
 });

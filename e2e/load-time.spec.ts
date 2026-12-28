@@ -20,9 +20,12 @@
  * screen is up: every platform, every terminal and Oracle are prepared in the
  * background, because the first click paid for the whole load (3,4 s on a
  * processor four times slower at 20 Mb/s, 5,5 s on a cold dev server) after
- * that preparation had been taken away to save memory. The last test demands
- * that a click then asks for no script, draws the device at once, and that the
- * device and its terminal follow within a second (measured: 0,3 s and 0,14 s).
+ * that preparation had been taken away to save memory. The visitor's tests
+ * demand that a click then asks for no script, draws the device at once, and
+ * that the device and its terminal follow within a second (measured: 0,3 s and
+ * 0,14 s), and that a saved topology is drawn at the click that opens it, its
+ * machines following (measured: six machines in 2,5 s, nothing drawn before,
+ * then drawn in 0,04 s and built in 0,7 to 1 s).
  *
  * The thresholds sit far above what was measured (158 requests, 1.5 s cold)
  * and far below what the monolithic entry cost (3 788 requests, 29 s), so
@@ -63,6 +66,7 @@ interface StoreHandle {
 const MAX_SCRIPT_REQUESTS_FIRST_SCREEN = 400;
 const MAX_DRAWN_MS = 200;
 const MAX_GESTURE_MS = 1_000;
+const MAX_OPENING_MS = 3_000;
 const MAX_FIRST_SCREEN_MS = 15_000;
 
 async function lastRequestAnswered(page: Page, log: RequestLog): Promise<void> {
@@ -312,15 +316,20 @@ test.describe('lazy mode', () => {
   });
 });
 
+async function openPreparedPage(page: Page): Promise<RequestLog> {
+  const log = recordScriptRequests(page);
+  await page.goto('/');
+  await expect(addButton(page, 'Linux PC')).toBeVisible({ timeout: MAX_FIRST_SCREEN_MS });
+  await expect.poll(() => log.matching('/adapters/oracle/oracleEngine').length, { timeout: 90_000 }).toBeGreaterThan(0);
+  await lastRequestAnswered(page, log);
+  return log;
+}
+
 test.describe('the page as a visitor opens it', () => {
   test('everything a first gesture needs is there before it, and the gestures answer at once', async ({ page }) => {
     test.setTimeout(120_000);
     await enterLazyMode(page, 'idle');
-    const log = recordScriptRequests(page);
-    await page.goto('/');
-    await expect(addButton(page, 'Linux PC')).toBeVisible({ timeout: MAX_FIRST_SCREEN_MS });
-    await expect.poll(() => log.matching('/adapters/oracle/oracleEngine').length, { timeout: 90_000 }).toBeGreaterThan(0);
-    await lastRequestAnswered(page, log);
+    const log = await openPreparedPage(page);
     for (const platform of ['linux', 'windows', 'cisco', 'huawei', 'generic', 'asa', 'fortigate']) {
       expect(log.matching(`/platforms/${platform}Platform`).length).toBeGreaterThan(0);
     }
@@ -341,6 +350,37 @@ test.describe('the page as a visitor opens it', () => {
     expect(gestures.drawn).toBeLessThan(MAX_DRAWN_MS);
     expect(gestures.built).toBeLessThan(MAX_GESTURE_MS);
     expect(gestures.terminal).toBeLessThan(MAX_GESTURE_MS);
+  });
+
+  test('a saved topology is drawn at the click that opens it, and its machines follow', async ({ page }) => {
+    test.setTimeout(180_000);
+    await enterLazyMode(page, 'idle');
+    await openPreparedPage(page);
+    for (const count of [1, 2]) {
+      await addButton(page, 'Linux PC').click();
+      await expect(page.locator('[data-device-id]')).toHaveCount(count);
+    }
+    const topologyName = `e2e-opening-${Date.now()}`;
+    await page.locator('button[title="Save"]').click();
+    const saveDialog = page.getByRole('dialog');
+    await saveDialog.getByPlaceholder('Topology name').fill(topologyName);
+    await saveDialog.getByRole('button', { name: 'Save', exact: true }).click();
+    await expect(saveDialog).toBeHidden({ timeout: 20_000 });
+
+    const log = await openPreparedPage(page);
+    await expect(page.locator('[data-device-id]')).toHaveCount(0);
+    const askedBefore = log.paths.length;
+    await page.locator('button[title="Open"]').click();
+    await watchGestures(page);
+    await page.getByRole('dialog', { name: 'Open topology' }).getByText(topologyName).click();
+    await expect(page.locator('[data-device-id]')).toHaveCount(2);
+    await expect(page.locator('[data-arriving-device]')).toHaveCount(0);
+
+    const gestures = await readGestures(page);
+    expect(log.paths.slice(askedBefore)).toEqual([]);
+    expect(gestures.drawn).toBeLessThan(MAX_DRAWN_MS);
+    expect(gestures.built).toBeGreaterThan(gestures.drawn);
+    expect(gestures.built).toBeLessThan(MAX_OPENING_MS);
   });
 });
 

@@ -96,7 +96,7 @@ export function buildL3Services(host: L3ServiceHost): L3Services {
         return route === undefined || local === undefined ? null : { localIp: local, localIface: route.iface };
       },
       listenBgp: (accept) => { listenBgp(vdom, accept); },
-      emitFrame: (iface, frame) => { host.emitFrame(iface, frame); },
+      emitFrame: (iface, frame) => { if (host.port(iface)) host.emitFrame(iface, frame); },
       emitArpAware: (iface, packet, nextHop) => { host.emitArpAware(iface, packet, nextHop); },
       ensureBfdSession: (iface, neighborIp) => { host.ensureBfdSession(iface, neighborIp); },
       ipv6: {

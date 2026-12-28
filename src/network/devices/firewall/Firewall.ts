@@ -918,6 +918,8 @@ export class Firewall extends Equipment {
       scheduler: () => this.getScheduler(),
       sendFrame: (iface, frame) => { this.sendFrame(iface, frame); },
       sessions: () => this.vdoms.names().map((vdom) => ({ vdom, table: this.getVdom(vdom).sessions })),
+      routes: () => this.vdoms.names().map((vdom) => ({ vdom, table: this.getVdom(vdom).routes })),
+      ipv6DataPlane: () => this.ipv6.dataPlane(),
       connectedRoutes: () => this.interfaces.connectedRoutes(),
       addressOf: (iface) => this.interfaces.get(iface)?.ip,
       authenticated: (iface, address) =>
@@ -978,6 +980,7 @@ export class Firewall extends Equipment {
     this.haService.agent.onTransition((transition) => {
       this.raiseHaTrap(transition);
       this.announceTakeover(transition);
+      if (transition.kind === 'takeover') for (const routing of this.l3.routings()) routing.resumeOspfAfterTakeover();
       if (transition.kind === 'takeover') this.automation.engine.raise('ha-failover');
     });
     this.ntp = mgmt.ntp;

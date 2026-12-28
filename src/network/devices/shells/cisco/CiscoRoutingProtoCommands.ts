@@ -743,6 +743,7 @@ function buildRouterSubmodeOn(
     const n = parseInt(a[0], 10);
     if (n < 1 || n > 255) return CISCO_ERRORS.INVALID_INPUT;
     repo.rip.distance = n;
+    ctx.r().ripSetPreference(n);
     return '';
   });
   routerTrie.registerGreedy('timers', 'Adjust timers', (a, raw) => {
@@ -801,7 +802,10 @@ function buildRouterSubmodeOn(
     return '';
   });
   routerTrie.registerGreedy('no distance', 'Restore default distance', () => {
-    if (curProto(ctx).proto === 'rip') repo.rip.distance = undefined;
+    if (curProto(ctx).proto === 'rip') {
+      repo.rip.distance = undefined;
+      ctx.r().ripSetPreference(undefined);
+    }
     return '';
   });
   routerTrie.registerGreedy('maximum-paths', 'Max parallel routes', (a) => {

@@ -140,6 +140,7 @@ function longestMatch(routes: readonly FirewallRoute[], destination: string): Fi
 export class RouteTable {
   private readonly statics: StaticRecord[] = [];
   private readonly deps: RouteTableDeps;
+  private synchronized: readonly FirewallRoute[] = [];
   private leaks: readonly VrfLeak[] = [];
   private leakPermits: (routeMap: string, network: string, mask: string) => boolean = () => false;
 
@@ -247,7 +248,22 @@ export class RouteTable {
   }
 
   lookup(destination: string, vrf = 0): FirewallRoute | undefined {
-    return longestMatch(this.selected(vrf), destination);
+    return longestMatch(this.kernel(vrf), destination);
+  }
+
+  lookupLearnedHere(destination: string): FirewallRoute | undefined {
+    return longestMatch(this.selected(), destination);
+  }
+
+  replaceSynchronized(routes: readonly FirewallRoute[]): void { this.synchronized = Object.freeze([...routes]); }
+
+  kernel(vrf = 0): readonly FirewallRoute[] {
+    const own = this.selected(vrf);
+    if (this.synchronized.length === 0) return own;
+    const usable = this.synchronized.filter((route) => (route.vrf ?? 0) === vrf
+      && (route.blackhole === true || this.deps.isInterfaceUp?.(route.iface) !== false)
+      && !own.some((held) => samePrefix(held, route)));
+    return usable.length === 0 ? own : Object.freeze([...own, ...usable]);
   }
 
   vrfs(): readonly number[] {
@@ -268,17 +284,17 @@ export class RouteTable {
   }
 
   reaches(destination: string, iface: string, vrf = 0): boolean {
-    return longestMatch(this.selected(vrf).filter((candidate) => candidate.iface === iface && !candidate.blackhole), destination) !== undefined;
+    return longestMatch(this.kernel(vrf).filter((candidate) => candidate.iface === iface && !candidate.blackhole), destination) !== undefined;
   }
 
   resolveNextHopVia(destination: string, iface: string): ResolvedNextHop | undefined {
-    const route = longestMatch(this.all().filter((candidate) => candidate.iface === iface), destination);
+    const route = longestMatch([...this.all(), ...this.kernel()].filter((candidate) => candidate.iface === iface), destination);
     if (!route) return undefined;
     return Object.freeze({ route, nextHop: route.nextHop ?? destination, iface });
   }
 
   prefixLengthTowards(iface: string, destination: string): number | undefined {
-    const route = longestMatch(this.selected().filter((candidate) => candidate.iface === iface), destination);
+    const route = longestMatch(this.kernel().filter((candidate) => candidate.iface === iface), destination);
     const mask = route === undefined ? null : tryIpToUint32(route.mask);
     return mask === null ? undefined : prefixBits(mask);
   }
@@ -338,7 +354,7 @@ export class RouteTable {
   }
 
   nextHopsFor(route: FirewallRoute): readonly FirewallRoute[] {
-    return this.selected(route.vrf ?? 0).filter(path => samePrefix(path, route));
+    return this.kernel(route.vrf ?? 0).filter(path => samePrefix(path, route));
   }
 
   isSelected(route: FirewallRoute): boolean {

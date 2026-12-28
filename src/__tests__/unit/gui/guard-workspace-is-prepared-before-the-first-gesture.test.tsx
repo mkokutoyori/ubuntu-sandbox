@@ -12,12 +12,12 @@ import { DEVICE_CATALOG, DEVICE_CATEGORIES } from '@/network/core/deviceCatalog'
 import { LAZY_PLATFORMS_FLAG } from '@/lazyPlatforms';
 import { useWorkspacePreparation } from '@/components/network/useWorkspacePreparation';
 
-const asked = vi.hoisted(() => ({ platforms: [] as string[], terminals: [] as string[], rehearsed: [] as string[], others: [] as string[] }));
+const asked = vi.hoisted(() => ({ platforms: [] as string[], terminals: [] as string[], rehearsed: [] as string[], opened: [] as string[], others: [] as string[] }));
 
 vi.mock('@/network/devices/platformLoaders', () => ({ loadDevicePlatform: async (type: string) => { asked.platforms.push(type); if (type === 'windows-pc') throw new Error('cut'); } }));
-vi.mock('@/terminal/lazyTerminalManager', () => ({ lazyTerminalManager: { prepareFor: async (type: string) => { asked.terminals.push(type); } } }));
+vi.mock('@/terminal/lazyTerminalManager', () => ({ lazyTerminalManager: { prepareFor: async (type: string) => { asked.terminals.push(type); }, rehearsalFor: async (type: string) => () => { asked.opened.push(type); } } }));
 vi.mock('@/components/network/loadTerminalModal', () => ({ loadTerminalModal: async () => { asked.others.push('window'); } }));
-vi.mock('@/store/loadTopologySerializer', () => ({ loadTopologySerializer: async () => { asked.others.push('serializer'); return { rehearseDevice: (type: string) => asked.rehearsed.push(type) }; } }));
+vi.mock('@/store/loadTopologySerializer', () => ({ loadTopologySerializer: async () => { asked.others.push('serializer'); return { rehearseDevice: (type: string, use: (device: unknown) => void) => { asked.rehearsed.push(type); use(type); } }; } }));
 vi.mock('@/adapters/oracle/OraclePlatform', () => ({ loadOraclePlatform: async () => { asked.others.push('oracle'); } }));
 
 const offered = DEVICE_CATEGORIES.flatMap(({ devices }) => devices.map(({ type }) => type));
@@ -35,11 +35,12 @@ describe('the workspace is prepared before the first gesture', () => {
     expect(asked.others).toEqual(expect.arrayContaining(['window', 'serializer']));
   });
 
-  it('starts with the Linux machine and builds one ahead, so that the first click finds a warm engine', async () => {
+  it('starts with the Linux machine, builds one and opens its terminal ahead, so that the first click finds a warm engine', async () => {
     renderHook(() => useWorkspacePreparation());
     await vi.waitFor(() => expect(asked.others).toContain('oracle'), { timeout: 20_000 });
     expect(asked.platforms[0]).toBe('linux-pc');
     expect(asked.rehearsed).toContain('linux-pc');
+    expect(asked.opened).toEqual(asked.rehearsed);
   });
 
   it('prepares nothing in strict lazy mode, nor once the page is left', async () => {

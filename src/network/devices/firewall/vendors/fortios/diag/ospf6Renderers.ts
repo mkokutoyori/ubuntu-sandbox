@@ -2,7 +2,7 @@ import type {
   Ospf6InterfaceFacts, Ospf6NeighborFacts, Ospf6RouteFacts, Ospf6StatusFacts, Ospf6TopologyRow, OspfStatusAreaFacts,
 } from '../../../routing/DynamicRoutingTypes';
 import { isBackboneAreaId } from '../../../../../ospf/types';
-import { uptimeClock } from './getViews';
+import { neighborDeadTime, uptimeClock } from './getViews';
 
 const ROUTE_LINE_WIDTH = 55;
 const LSA_MIN_INTERVAL_SEC = 5;
@@ -60,7 +60,7 @@ export function renderOspf6Neighbors(neighbors: readonly Ospf6NeighborFacts[], v
     processLine(vdom),
     'Neighbor ID     Pri   State           Dead Time   Interface  Instance ID',
     ...neighbors.map((entry) => `${entry.routerId.padEnd(16)}${String(entry.priority).padStart(3)}   `
-      + `${`${entry.state}/${entry.role}`.padEnd(16)}${uptimeClock(entry.deadInMs / 1000).padEnd(12)}${entry.iface.padEnd(10)} ${entry.instanceId}`),
+      + `${`${entry.state}/${entry.role}`.padEnd(16)}${neighborDeadTime(entry).padEnd(12)}${entry.iface.padEnd(10)} ${entry.instanceId}`),
   ].join('\n');
 }
 

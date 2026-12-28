@@ -16,7 +16,7 @@ function protocolNumber(kind: string, protocol: string | undefined): number {
 }
 
 export function renderKernelRoutes(fw: Firewall): string {
-  const selected = fw.getRouteTable().selected();
+  const selected = fw.getRouteTable().kernel();
   const balanced = (route: FirewallRoute): readonly FirewallRoute[] =>
     selected.filter(path => path.kind !== 'connected' && samePrefix(path, route) && path.priority === route.priority);
   return selected.filter(route => (balanced(route)[0] ?? route) === route).map((route) => {

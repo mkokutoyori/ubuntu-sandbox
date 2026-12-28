@@ -267,13 +267,14 @@ export class SwitchSvi {
 
   getStaticRoutes(): readonly SwitchStaticRoute[] { return this.staticRoutes; }
 
-  getRoutingTable(vrf?: string): Array<{ network: IPAddress; mask: SubnetMask; nextHop?: IPAddress; preference?: number; iface: string; proto: 'connected' | 'static' }> {
-    const rows: Array<{ network: IPAddress; mask: SubnetMask; nextHop?: IPAddress; preference?: number; iface: string; proto: 'connected' | 'static' }> = [];
+  getRoutingTable(vrf?: string): Array<{ network: IPAddress; mask: SubnetMask; nextHop?: IPAddress; preference?: number; address?: IPAddress; iface: string; proto: 'connected' | 'static' }> {
+    const rows: Array<{ network: IPAddress; mask: SubnetMask; nextHop?: IPAddress; preference?: number; address?: IPAddress; iface: string; proto: 'connected' | 'static' }> = [];
     for (const svi of this.svis.values()) {
       if (!svi.adminUp || !svi.ip || !svi.mask || svi.vrf !== vrf) continue;
       rows.push({
         network: svi.ip.networkAddress(svi.mask),
         mask: svi.mask,
+        address: svi.ip,
         iface: sviLabel(svi),
         proto: 'connected',
       });

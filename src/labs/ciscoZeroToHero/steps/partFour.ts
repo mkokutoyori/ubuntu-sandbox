@@ -175,13 +175,11 @@ const HARDEN_ROUTER: readonly TutorialStep[] = [
 
 const AUTH_PROTOCOLS: readonly TutorialStep[] = [
   configure('ch34-ospf-orvalle', 'R-ORVALLE', [
-    'interface GigabitEthernet0/2', 'ip ospf authentication message-digest', 'ip ospf message-digest-key 1 md5 Charpente-du-Musee-1874', 'exit',
-    'router ospf 1', 'area 0 authentication message-digest',
+    'interface GigabitEthernet0/2', 'ip ospf authentication message-digest', 'ip ospf message-digest-key 1 md5 Charpente-du-Musee-1874',
   ].join('\n')),
   ios('ch34-ospf-rompu', 'R-ORVALLE', 'show ip ospf neighbor', [/^2\.2\.2\.2 /m], { ...REFUSED, advanceMs: 45_000, forbids: [/3\.3\.3\.3/] }),
   configure('ch34-ospf-reserves', 'R-RESERVES', [
-    'interface GigabitEthernet0/2', 'ip ospf authentication message-digest', 'ip ospf message-digest-key 1 md5 Charpente-du-Musee-1874', 'exit',
-    'router ospf 1', 'area 0 authentication message-digest',
+    'interface GigabitEthernet0/2', 'ip ospf authentication message-digest', 'ip ospf message-digest-key 1 md5 Charpente-du-Musee-1874',
   ].join('\n')),
   ios('ch34-ospf-voisins', 'R-ORVALLE', 'show ip ospf neighbor', [/^3\.3\.3\.3 +\d+ +FULL\/\S+ +\S+ +10\.0\.0\.2 /m], { ...REFUSED, advanceMs: 60_000 }),
   ios('ch34-ospf-auth', 'R-RESERVES', 'show ip ospf interface GigabitEthernet0/2 | include Cryptographic|Message|authentication', [/[Mm]essage digest authentication|Cryptographic/], REFUSED),

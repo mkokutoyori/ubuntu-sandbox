@@ -49,6 +49,7 @@ import { findHostByAddress } from '../linux/network/HostLookup';
 import { resolveHostnameFor } from '../NameResolution';
 import { registerHuaweiDnsConfigCommands, registerHuaweiDnsDisplayCommands, withTargetResolved } from './huawei/HuaweiDnsCommands';
 import { huaweiDecipher, looksLikeReversibleCipher } from '@/crypto/passwords/huawei';
+import { VRP_WRONG_PARAMETER } from './huawei/HuaweiConfigCommands';
 import { HUAWEI_ERRORS, parsePipeFilter, applyPipeFilter, resolveHuaweiNav, huaweiRipExtras, huaweiDisplayInterfaceName, normaliserErreurVrp, tropDeParametres, rendreErreurVrp } from './cli-utils';
 import { analyserVrrp, appliquerVrrp } from './huawei/huaweiVrrpViews';
 import { registerHuaweiCommonMgmt } from './huawei/HuaweiCommonConfig';
@@ -3113,7 +3114,18 @@ export class HuaweiVRPShell implements IRouterShell, HuaweiShellContext, HuaweiD
     });
     t.allowArgs('version', 1);
 
-    t.registerGreedy('preference', 'Set RIP preference value', (_args) => {
+    t.registerGreedy('preference', 'Set RIP preference value', (args) => {
+      if (args.length === 0) return 'Error: Incomplete command.';
+      const preference = Number(args[0]);
+      if (args.length > 1 || !Number.isInteger(preference) || preference < 1 || preference > 255) return VRP_WRONG_PARAMETER;
+      huaweiRipExtras(this.r()).preference = preference;
+      this.r().ripSetPreference(preference);
+      return '';
+    });
+
+    t.register('undo preference', 'Restore the default RIP preference', () => {
+      huaweiRipExtras(this.r()).preference = undefined;
+      this.r().ripSetPreference(undefined);
       return '';
     });
 

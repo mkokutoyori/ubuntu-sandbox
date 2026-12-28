@@ -77,6 +77,13 @@ export interface OspfConfiguration {
     readonly source: string; readonly metric: number; readonly metricType: 1 | 2; readonly routeMap?: string;
   }[];
   readonly distributeListIn?: string;
+  readonly restart?: OspfRestartSettings;
+}
+
+export interface OspfRestartSettings {
+  readonly mode: string;
+  readonly periodSec: number;
+  readonly onTopologyChange: boolean;
 }
 
 export type Ospf6Protection = import('../../../ospf/Ospfv3Authentication').Ospfv3Authentication;
@@ -143,6 +150,7 @@ export interface Ospf6Configuration {
   };
   readonly defaultMetric: number;
   readonly redistribute: OspfConfiguration['redistribute'];
+  readonly restart?: OspfRestartSettings;
   readonly summaries: readonly (Ospf6Prefix & { readonly advertise: boolean; readonly tag: number })[];
 }
 
@@ -175,6 +183,7 @@ export interface OspfNeighborFacts {
   readonly state: string;
   readonly role: string;
   readonly deadInMs: number;
+  readonly inGracePeriod: boolean;
   readonly address: string;
   readonly iface: string;
 }
@@ -185,6 +194,7 @@ export interface Ospf6NeighborFacts {
   readonly state: string;
   readonly role: string;
   readonly deadInMs: number;
+  readonly inGracePeriod: boolean;
   readonly iface: string;
   readonly instanceId: number;
   readonly address: string;
@@ -411,6 +421,7 @@ export interface OspfStatusFacts {
   readonly lsaOriginated: number;
   readonly lsaReceived: number;
   readonly msSinceLastSpf: number | null;
+  readonly gracefulRestart: boolean;
   readonly areas: readonly OspfStatusAreaFacts[];
 }
 
