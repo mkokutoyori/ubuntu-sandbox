@@ -42,6 +42,8 @@ local boxes = {
 
 local passedThrough = {
   ["part-intro"] = true,
+  ["exam-question"] = true,
+  ["exam-answer"] = true,
 }
 
 function Div(div)

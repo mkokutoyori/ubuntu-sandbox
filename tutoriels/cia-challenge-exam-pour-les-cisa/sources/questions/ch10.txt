@@ -1,0 +1,6 @@
+# A8 (Norme 12.2)
+Le Conseil veut savoir si l'audit interne est **efficace**. Quel indicateur répond le mieux à cette question ?
++ La part des actions convenues que la direction a mises en œuvre dans les délais. | L'efficacité se mesure au résultat obtenu : l'audit interne a fait changer les choses.
+- Le nombre d'heures consacrées à chaque mission, comparé à la prévision initiale. | C'est une mesure d'efficience : l'usage des moyens, pas l'atteinte du but.
+- Le nombre total de constats relevés au cours de l'année par chaque auditeur. | Une mesure d'activité, qui encourage la quantité plutôt que l'utilité.
+- L'écart entre le budget annuel de la fonction et ses dépenses réelles. | Une mesure financière, qui ne dit rien de l'effet produit.

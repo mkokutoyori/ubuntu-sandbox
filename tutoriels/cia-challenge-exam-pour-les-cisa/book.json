@@ -1,0 +1,24 @@
+{
+  "title": "CIA Challenge Exam, du CISA au CIA",
+  "subtitle": "Préparer en une seule épreuve la certification des auditeurs internes, avec la Banque Tamarin",
+  "byline": "Un cours pour les détenteurs du CISA",
+  "footer": "CIA Challenge Exam, du CISA au CIA",
+  "coverNote": "Programme officiel de juin 2026 : cinq parties, plus de 300 questions corrigées, un examen blanc complet",
+  "emblem": "emblem.svg",
+  "output": "cia-challenge-exam-pour-les-cisa.pdf",
+  "numberedChapters": true,
+  "chapters": [
+    "rendu/00-avant-propos.md",
+    "rendu/01-ce-que-l-examen-vous-demande.md",
+    "rendu/02-du-cisa-au-cia.md",
+    "rendu/03-la-carte-des-normes.md",
+    "rendu/04-le-mandat-et-la-charte.md",
+    "rendu/05-l-independance.md",
+    "rendu/06-les-trois-lignes.md",
+    "rendu/07-l-objectivite.md",
+    "rendu/08-la-confidentialite.md",
+    "rendu/09-le-programme-qualite.md",
+    "rendu/10-dire-ses-ecarts-et-se-mesurer.md",
+    "rendu/11-tp-la-section-a.md"
+  ]
+}
