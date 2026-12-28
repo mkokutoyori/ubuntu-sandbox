@@ -122,6 +122,13 @@ Valeur estimée 10, gain observé 16, α = 0,25 : la nouvelle valeur est 10 + 0,
 
 Le **traitement du langage** (*natural language processing*, NLP) transforme des mots en nombres : on découpe le texte, on retire les mots vides (*stop words*), on ramène chaque mot à sa racine (*stemming*), puis on compte. Une banque s'en sert pour lire mille réclamations, ou le ton d'un communiqué. La prudence s'impose : « le risque n'est **pas** faible » contient le mot « faible ».
 
+### Faire entrer des mots dans une formule
+
+Un modèle ne lit que des nombres. Que faire de la région d'un client : Nord, Sud, Est, Ouest ? Coder 1, 2, 3, 4 serait une erreur : le modèle croirait que l'Ouest vaut quatre fois le Nord.
+
+- **Catégories sans ordre** : une variable 0/1 par catégorie (*one-hot encoding*). Dans une régression avec constante, on en met une de **moins** : quatre régions, trois variables. Sinon leur somme vaut toujours 1, comme la constante, et la multicolinéarité est parfaite (*dummy variable trap*).
+- **Catégories ordonnées**, comme petit, moyen, grand : une seule variable, 1, 2, 3, suffit souvent.
+
 ### À l'examen
 
 {{drill:ch18}}

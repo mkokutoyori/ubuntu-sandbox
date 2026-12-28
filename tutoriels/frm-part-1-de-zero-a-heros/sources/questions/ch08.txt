@@ -25,3 +25,10 @@ Un fonds a un capital de 40 millions et des actifs de 800 millions. Quelle baiss
 - {{= 20 ; 0}} % | C'est le levier, 800 ÷ 40, et non la baisse cherchée.
 - {{= 40 ; 0}} % | C'est le montant du capital en millions, pas un pourcentage.
 - {{= 95 ; 0}} % | C'est la part des actifs financée par la dette.
+
+# F9
+Un fonds vend chaque mois des *puts* très en dehors de la monnaie sur un indice, sans couverture. Il gagne un peu, presque toujours. Un jour, l'indice perd 7 %. Quelle affaire reconnaissez-vous ?
++ Niederhoffer | Son fonds a été effacé le 27 octobre 1997 par un appel de marge sur des *puts* vendus à nu.
+- Barings | Leeson dissimulait ses pertes dans un compte secret ; ici, rien n'est caché.
+- Metallgesellschaft | Elle couvrait des contrats de carburant avec des contrats à terme.
+- Orange County | Le comté pariait sur les taux avec des emprunts, pas sur un indice d'actions.

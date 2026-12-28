@@ -134,6 +134,14 @@ L'action d'une entreprise en faillite vaut 0,50. Vous avez un *put* américain, 
 
 Un *call* n'offre jamais ce plaisir : une action n'a pas de plafond, il reste toujours quelque chose à espérer.
 
+### Les cousines émises par l'entreprise
+
+Une **obligation convertible** (*convertible bond*) est une dette que son porteur peut échanger contre des actions **nouvelles**. Pensez : obligation + *call*. Comme l'investisseur reçoit une option, il accepte un coupon plus faible.
+
+Avec un ratio de conversion de 20 et une action à 58, convertir donne 20 × 58 = **{{= 20*58 ; 0}}**. Si l'obligation se vend 1 100, quelqu'un va convertir. L'émetteur garde souvent le droit de la rembourser, justement pour pousser à cette décision.
+
+Les bourses, elles, plafonnent le nombre de contrats qu'une même personne peut détenir du même côté du marché (*position limit*) ou exercer en quelques jours (*exercise limit*) : personne ne doit pouvoir manipuler l'action à lui seul.
+
 ### À l'examen
 
 {{drill:ch25}}

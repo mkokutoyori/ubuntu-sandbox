@@ -103,6 +103,16 @@ Des services spécialisés donnent aux pays une note **composite**, moyenne pond
 
 Et n'oubliez pas où l'entreprise **gagne** son argent. Une société dont le siège est à Paris, mais dont les ventes sont au Nigeria, porte un risque nigérian. L'adresse sur le papier à en-tête ne protège de rien.
 
+### Noter sans les agences
+
+Trois autres façons d'estimer un défaut :
+
+- **le score statistique** : le ***Z-score*** d'Altman combine cinq ratios du bilan (liquidité, bénéfices accumulés, rentabilité, valeur en bourse face à la dette, ventes). Plus il est haut, mieux l'entreprise se porte ;
+- **le modèle de marché** : partir du prix de l'action et de la dette, selon l'idée de **Merton** (chapitre 34). Il réagit chaque jour, et s'affole donc aussi pour rien ;
+- **l'écart de crédit** : lire la probabilité dans le prix des obligations ou des CDS.
+
+Les agences sont stables et lentes ; le marché est rapide et nerveux. On regarde les deux.
+
 ### À l'examen
 
 ::: exam-question

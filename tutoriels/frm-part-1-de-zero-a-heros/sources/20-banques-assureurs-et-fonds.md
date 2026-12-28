@@ -24,6 +24,8 @@ Une émission de titres peut se faire de deux façons, et l'examen adore la nuan
 
 Pour une première entrée en bourse (*initial public offering*, **IPO**), il existe aussi l'**enchère hollandaise** (*Dutch auction*) : chacun propose un prix et une quantité, et tous les gagnants paient le **même** prix, le plus bas qui permet de tout vendre.
 
+On peut enfin éviter le grand public : dans un **placement privé** (*private placement*), les titres sont vendus à quelques investisseurs institutionnels. Moins de formalités, moins de frais, mais des titres plus difficiles à revendre.
+
 Entre ces métiers, les **conflits d'intérêts** abondent : l'analyste qui recommande les actions que la maison vend, le banquier qui connaît un projet de fusion et le trader d'à côté. D'où les **murailles de Chine** (*Chinese walls*), qui interdisent à l'information de circuler.
 
 **Le capital.** Une banque a deux raisons de garder du capital : le régulateur l'exige (**capital réglementaire**), et elle-même estime en avoir besoin (**capital économique**). Les règles de Bâle distinguent le portefeuille **bancaire** (*banking book*, ce qu'on garde) et le portefeuille **de négociation** (*trading book*, ce qu'on revend), et couvrent le risque de crédit, de marché et opérationnel, avec des exigences de levier et de liquidité.
@@ -40,6 +42,16 @@ Une compagnie d'assurance vit de la loi des grands nombres : elle ignore **qui**
 | pertes prévisibles | catastrophes, procès |
 
 **Calculer une prime.** Une assurance d'un an verse 100 000 euros en cas de décès, dont la probabilité est de 0,2 %. On suppose que le décès survient en milieu d'année, avec un taux de 4 % composé deux fois par an : la perte attendue vaut 100 000 × 0,002 ÷ 1,02 = **{{= 200/1.02 ; 1}} euros**. C'est la prime d'**équilibre**, avant frais et bénéfice.
+
+Quelques contrats à reconnaître :
+
+| Contrat | En une ligne |
+|---|---|
+| **temporaire** (*term life*) | couvre un nombre d'années fixé ; rien si l'on survit |
+| **vie entière** (*whole life*) | couvre jusqu'au décès, donc verse toujours ; la prime constante est trop chère au début, et l'excédent est placé |
+| ***variable life*** | cet excédent est investi selon le choix de l'assuré |
+| ***universal life*** | la prime elle-même est flexible |
+| **mixte** (*endowment*) | verse au décès **ou** au terme, selon ce qui arrive d'abord |
 
 Les assureurs vie portent deux risques opposés :
 
@@ -93,6 +105,8 @@ Leurs stratégies, à reconnaître en une ligne :
 |-----------|--------|
 | *long-short equity* | acheter les actions jugées bon marché, vendre les chères |
 | *merger arbitrage* | acheter la cible d'une fusion annoncée, vendre l'acheteur |
+| *dedicated short* | chercher les actions surévaluées, et seulement vendre |
+| *emerging markets* | parier sur les actions et la dette des pays émergents |
 | *distressed debt* | acheter la dette d'entreprises en difficulté |
 | *convertible arbitrage* | acheter l'obligation convertible, vendre l'action |
 | *fixed income arbitrage* | parier sur de petits écarts entre taux ; levier important |

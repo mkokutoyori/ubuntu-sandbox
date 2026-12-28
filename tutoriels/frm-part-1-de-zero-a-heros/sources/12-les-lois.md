@@ -131,6 +131,22 @@ Résultat : **{{= 3-z(0.99)*8 ; 2}}**. Vous venez de calculer une valeur en risq
 
 Quand *n* est grand, la **binomiale** ressemble à une normale de moyenne np et de variance np(1 − p). Et quand *n* est grand et *p* minuscule, elle ressemble à une **Poisson** de paramètre np. Mille prêts à 0,3 % ? Une Poisson de paramètre 3, et votre calculatrice vous remercie.
 
+### Étirer une loi, et mesurer son milieu
+
+Que deviennent les autres mesures quand on passe de X à a + bX ?
+
+| Mesure | Effet |
+|---|---|
+| médiane | a + b × médiane, comme la moyenne |
+| écart type | multiplié par la valeur absolue de *b* |
+| **écart interquartile** (*interquartile range*) | multiplié par la valeur absolue de *b* |
+| asymétrie | inchangée si *b* est positif ; elle **change de signe** s'il est négatif |
+| kurtosis | **inchangée** |
+
+L'écart interquartile est la distance entre le quantile à 25 % et celui à 75 % : la largeur de la moitié centrale. Pour une loi normale, il vaut 2 × {{= z(0.75) ; 4}} = **{{= 2*z(0.75) ; 3}}** écarts types. Une seule valeur folle ne le fait presque pas bouger, alors qu'elle gonfle l'écart type : on dit qu'il est **robuste**.
+
+Pourquoi ces règles ? Vendre au lieu d'acheter, c'est prendre *b* = −1. Une belle asymétrie positive devient négative, mais les queues restent aussi épaisses.
+
 ### À l'examen
 
 {{drill:ch12}}

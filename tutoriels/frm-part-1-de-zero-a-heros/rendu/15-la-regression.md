@@ -130,6 +130,17 @@ Avant de croire une régression, on trace ses résidus. Ils devraient ressembler
 Un R² élevé n'est **pas** une preuve de qualité, et ne dit rien de la **cause**. Les ventes de glaces expliquent très bien les noyades. Il fait seulement chaud.
 :::
 
+### Choisir les variables, réparer les poids
+
+Vous avez vingt variables candidates. Deux méthodes classiques :
+
+- **du général au particulier** (*general-to-specific*) : on met tout, on retire la variable dont la statistique *t* est la plus faible, on recommence, jusqu'à ce que toutes soient significatives ;
+- la **validation croisée** à *m* blocs (*m-fold cross-validation*) : on estime chaque modèle sur *m* − 1 blocs, on mesure son erreur sur le dernier, on fait tourner, et l'on garde le modèle dont l'erreur totale est la plus petite.
+
+La première garde souvent trop de variables : peu de biais, mais plus de variance. La seconde choisit en général un modèle plus petit.
+
+Et l'hétéroscédasticité ? On peut corriger les erreurs types (White), transformer les données, par exemple avec un logarithme, ou utiliser les **moindres carrés pondérés** (*weighted least squares*, **WLS**) : on divise chaque observation par son écart type, pour que les plus bruyantes parlent moins fort.
+
 ### À l'examen
 
 ::: exam-question

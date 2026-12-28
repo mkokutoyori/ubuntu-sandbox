@@ -25,3 +25,10 @@ Une marche aléatoire sans dérive a des chocs quotidiens d'écart type 2. Elle 
 - 100 et {{= 18 ; 0}} | Les variances s'ajoutent, pas les écarts types.
 - 100 et {{= 2 ; 0}} | L'incertitude d'une marche aléatoire grandit avec l'horizon.
 - 0 et {{= 6 ; 0}} | Une marche aléatoire ne revient pas vers zéro.
+
+# Q10
+Un AR(1) stationnaire s'écrit (1 − 0,5L)Y~t~ = 3 + ε~t~, où L est l'opérateur retard. Quelle est sa moyenne de long terme ?
++ {{= 3/(1-0.5) ; 1}} | 3 ÷ (1 − 0,5) : L laisse une constante inchangée.
+- {{= 3*0.5 ; 1}} | On a multiplié par φ au lieu de diviser par 1 − φ.
+- {{= 3/(1+0.5) ; 1}} | Le signe de φ a été inversé.
+- {{= 3 ; 1}} | C'est la constante δ, pas la moyenne.

@@ -117,31 +117,38 @@ Valeur estimée 10, gain observé 16, α = 0,25 : la nouvelle valeur est 10 + 0,
 
 Le **traitement du langage** (*natural language processing*, NLP) transforme des mots en nombres : on découpe le texte, on retire les mots vides (*stop words*), on ramène chaque mot à sa racine (*stemming*), puis on compte. Une banque s'en sert pour lire mille réclamations, ou le ton d'un communiqué. La prudence s'impose : « le risque n'est **pas** faible » contient le mot « faible ».
 
+### Faire entrer des mots dans une formule
+
+Un modèle ne lit que des nombres. Que faire de la région d'un client : Nord, Sud, Est, Ouest ? Coder 1, 2, 3, 4 serait une erreur : le modèle croirait que l'Ouest vaut quatre fois le Nord.
+
+- **Catégories sans ordre** : une variable 0/1 par catégorie (*one-hot encoding*). Dans une régression avec constante, on en met une de **moins** : quatre régions, trois variables. Sinon leur somme vaut toujours 1, comme la constante, et la multicolinéarité est parfaite (*dummy variable trap*).
+- **Catégories ordonnées**, comme petit, moyen, grand : une seule variable, 1, 2, 3, suffit souvent.
+
 ### À l'examen
 
 ::: exam-question
 **Question 1.** Un modèle détecte 45 des 60 fraudes d'un échantillon, et signale à tort 105 opérations honnêtes. Quelles sont sa précision et son rappel ?
 
 **A.** 30 % et 75 %\
-**B.** 43 % et 75 %\
-**C.** 75 % et 30 %\
-**D.** 30 % et 25 %
+**B.** 30 % et 25 %\
+**C.** 43 % et 75 %\
+**D.** 75 % et 30 %
 :::
 
 ::: exam-question
 **Question 2.** Un analyste dispose de 200 variables et pense que seule une dizaine compte vraiment. Quelle régularisation choisit elle-même les variables ?
 
-**A.** La régression ridge.\
+**A.** Les moindres carrés.\
 **B.** Le LASSO.\
-**C.** Les k-moyennes.\
-**D.** Les moindres carrés.
+**C.** La régression ridge.\
+**D.** Les k-moyennes.
 :::
 
 ::: exam-question
 **Question 3.** Un groupe de 20 prêts contient 5 défauts. Quel est son indice de Gini ?
 
-**A.** 0,625\
-**B.** 0,250\
+**A.** 0,250\
+**B.** 0,625\
 **C.** 0,375\
 **D.** 0,188
 :::
@@ -150,32 +157,41 @@ Le **traitement du langage** (*natural language processing*, NLP) transforme des
 **Question 4.** On abaisse le seuil d'alerte d'un modèle de détection de fraude, qui signale donc plus d'opérations. Qu'arrive-t-il en général ?
 
 **A.** Les deux montent, car on signale davantage.\
-**B.** Le rappel baisse, la précision monte.\
-**C.** L'AUC augmente, le rappel reste inchangé.\
+**B.** L'AUC augmente, le rappel reste inchangé.\
+**C.** Le rappel baisse, la précision monte.\
 **D.** Le rappel monte, la précision baisse.
+:::
+
+::: exam-question
+**Question 5.** Une régression avec constante doit utiliser le secteur d'activité d'un client, parmi six secteurs sans ordre. Combien de variables 0/1 faut-il ajouter ?
+
+**A.** 5\
+**B.** 7\
+**C.** 1\
+**D.** 6
 :::
 
 ::: exam-answer
 **Question 1, réponse A** *(Q15)*. Précision : 45 ÷ (45 + 105). Rappel : 45 ÷ 60.
 
-**B** : La précision se rapporte à toutes les alertes, vraies et fausses.\
-**C** : Les deux mesures sont inversées.\
-**D** : 25 % est la part des fraudes manquées, le complément du rappel.
+**B** : 25 % est la part des fraudes manquées, le complément du rappel.\
+**C** : La précision se rapporte à toutes les alertes, vraies et fausses.\
+**D** : Les deux mesures sont inversées.
 :::
 
 ::: exam-answer
 **Question 2, réponse B** *(Q14)*. Sa pénalité sur les valeurs absolues ramène certains coefficients à zéro exactement.
 
-**A** : Elle réduit les coefficients sans les annuler.\
-**C** : C'est une méthode de regroupement, pas une régression.\
-**D** : Ils ne comportent aucune pénalité.
+**A** : Ils ne comportent aucune pénalité.\
+**C** : Elle réduit les coefficients sans les annuler.\
+**D** : C'est une méthode de regroupement, pas une régression.
 :::
 
 ::: exam-answer
 **Question 3, réponse C** *(Q14)*. 1 − 0,75² − 0,25².
 
-**A** : C'est la somme des carrés, qu'il faut retrancher à 1.\
-**B** : C'est la proportion de défauts.\
+**A** : C'est la proportion de défauts.\
+**B** : C'est la somme des carrés, qu'il faut retrancher à 1.\
 **D** : Il manque le facteur 2 : 1 − p² − q² vaut 2pq.
 :::
 
@@ -183,8 +199,16 @@ Le **traitement du langage** (*natural language processing*, NLP) transforme des
 **Question 4, réponse D** *(Q15)*. On attrape plus de fraudes, avec davantage de fausses alertes.
 
 **A** : Les nouvelles alertes sont de moins bonne qualité.\
-**B** : C'est l'effet d'un seuil plus élevé.\
-**C** : L'AUC résume tous les seuils : en changer un ne la modifie pas.
+**B** : L'AUC résume tous les seuils : en changer un ne la modifie pas.\
+**C** : C'est l'effet d'un seuil plus élevé.
+:::
+
+::: exam-answer
+**Question 5, réponse A** *(Q15)*. Une de moins que le nombre de catégories, sinon leur somme égale la constante.
+
+**B** : Il y aurait plus de variables que de catégories.\
+**C** : Une variable codée de 1 à 6 inventerait un ordre entre les secteurs.\
+**D** : Avec la constante, la multicolinéarité serait parfaite.
 :::
 
 ::: summary

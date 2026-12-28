@@ -113,6 +113,16 @@ Pour une **marche aléatoire**, φ = 1 : la somme ne s'arrête jamais, et la var
 
 Une conséquence jolie : une MA(1) ne peut jamais avoir une première autocorrélation supérieure à 0,5. Si l'énoncé vous en donne 0,8, ce n'en est pas une.
 
+### L'opérateur retard
+
+Une notation courte vous attend dans les énoncés : l'**opérateur retard** (*lag operator*) L recule d'une période.
+
+$$ L\,Y_t = Y_{t-1} \qquad L^2\,Y_t = Y_{t-2} $$
+
+Appliqué à une constante, il ne fait rien. Un AR(1) s'écrit alors (1 − φL) Y~t~ = δ + ε~t~. L'intérêt : ces polynômes se manipulent comme en algèbre. En « divisant » par (1 − φL), on découvre qu'un AR(1) stationnaire est une somme de **toutes** les surprises passées, avec des poids 1, φ, φ², φ³… Avec φ = 0,7, une surprise d'il y a cinq périodes compte encore pour **0,168**.
+
+La saison se note de la même façon : pour des données mensuelles, (1 − φL^12^) relie ce mois au même mois de l'an passé.
+
 ### À l'examen
 
 ::: exam-question
@@ -120,67 +130,84 @@ Une conséquence jolie : une MA(1) ne peut jamais avoir une première autocorré
 
 **A.** 2,88\
 **B.** 4,80\
-**C.** 3,00\
-**D.** 6,00
+**C.** 6,00\
+**D.** 3,00
 :::
 
 ::: exam-question
 **Question 2.** L'autocorrélation d'une série décroît lentement, et son autocorrélation partielle devient nulle après le deuxième retard. Quel modèle essayer en premier ?
 
-**A.** Un bruit blanc.\
-**B.** Un ARMA(2, 2).\
-**C.** Un MA(2).\
+**A.** Un ARMA(2, 2).\
+**B.** Un MA(2).\
+**C.** Un bruit blanc.\
 **D.** Un AR(2).
 :::
 
 ::: exam-question
 **Question 3.** Un processus MA(1) a un coefficient θ de 0,4. Que valent ses deux premières autocorrélations ?
 
-**A.** 0,400 puis 0\
-**B.** 0,345 puis 0,119\
-**C.** 0,345 puis 0\
+**A.** 0,345 puis 0\
+**B.** 0,400 puis 0\
+**C.** 0,345 puis 0,119\
 **D.** 0,400 puis 0,160
 :::
 
 ::: exam-question
 **Question 4.** Une marche aléatoire sans dérive a des chocs quotidiens d'écart type 2. Elle vaut 100 aujourd'hui. Quelles sont la prévision à 9 jours et son écart type ?
 
-**A.** 100 et 6\
+**A.** 0 et 6\
 **B.** 100 et 2\
-**C.** 0 et 6\
+**C.** 100 et 6\
 **D.** 100 et 18
+:::
+
+::: exam-question
+**Question 5.** Un AR(1) stationnaire s'écrit (1 − 0,5L)Y~t~ = 3 + ε~t~, où L est l'opérateur retard. Quelle est sa moyenne de long terme ?
+
+**A.** 6,0\
+**B.** 3,0\
+**C.** 2,0\
+**D.** 1,5
 :::
 
 ::: exam-answer
 **Question 1, réponse B** *(Q10)*. À une période : 1,2 + 0,6 × 8 = 6 ; à deux périodes : 1,2 + 0,6 × 6.
 
 **A** : Ce calcul oublie la constante.\
-**C** : C'est la moyenne de long terme, atteinte bien plus tard.\
-**D** : C'est la prévision à une période.
+**C** : C'est la prévision à une période.\
+**D** : C'est la moyenne de long terme, atteinte bien plus tard.
 :::
 
 ::: exam-answer
 **Question 2, réponse D** *(Q10)*. L'autocorrélation partielle d'un AR s'arrête après son ordre.
 
-**A** : Aucune autocorrélation ne serait significative.\
-**B** : Les deux fonctions décroîtraient peu à peu.\
-**C** : C'est l'autocorrélation simple qui s'arrêterait après deux retards.
+**A** : Les deux fonctions décroîtraient peu à peu.\
+**B** : C'est l'autocorrélation simple qui s'arrêterait après deux retards.\
+**C** : Aucune autocorrélation ne serait significative.
 :::
 
 ::: exam-answer
-**Question 3, réponse C** *(Q10)*. θ ÷ (1 + θ²), puis plus rien.
+**Question 3, réponse A** *(Q10)*. θ ÷ (1 + θ²), puis plus rien.
 
-**A** : Il faut diviser θ par 1 + θ².\
-**B** : Une MA(1) oublie tout après une période.\
+**B** : Il faut diviser θ par 1 + θ².\
+**C** : Une MA(1) oublie tout après une période.\
 **D** : Ce sont celles d'un AR(1) de coefficient 0,4.
 :::
 
 ::: exam-answer
-**Question 4, réponse A** *(Q11)*. La meilleure prévision est la valeur du jour ; 2 × √9.
+**Question 4, réponse C** *(Q11)*. La meilleure prévision est la valeur du jour ; 2 × √9.
 
+**A** : Une marche aléatoire ne revient pas vers zéro.\
 **B** : L'incertitude d'une marche aléatoire grandit avec l'horizon.\
-**C** : Une marche aléatoire ne revient pas vers zéro.\
 **D** : Les variances s'ajoutent, pas les écarts types.
+:::
+
+::: exam-answer
+**Question 5, réponse A** *(Q10)*. 3 ÷ (1 − 0,5) : L laisse une constante inchangée.
+
+**B** : C'est la constante δ, pas la moyenne.\
+**C** : Le signe de φ a été inversé.\
+**D** : On a multiplié par φ au lieu de diviser par 1 − φ.
 :::
 
 ::: summary

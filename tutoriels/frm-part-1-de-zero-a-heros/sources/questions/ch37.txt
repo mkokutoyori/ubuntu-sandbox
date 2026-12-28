@@ -26,3 +26,17 @@ Une position a une DV01 de 27 000 euros. On veut la ramener à 9 000 avec un fut
 - Vendre {{= 360 ; 0}} contrats. | Cela annulerait toute la sensibilité.
 - Vendre {{= 120 ; 0}} contrats. | C'est ce qu'il faudrait pour les 9 000 que l'on veut garder.
 - Acheter {{= 240 ; 0}} contrats. | Acheter des futures augmenterait la sensibilité.
+
+# V13
+Un portefeuille vaut 25 millions, et son KR01 à 5 ans est de 6 000. Quelle est sa duration par rapport à ce taux clé ?
++ {{= 6000*10000/25e6 ; 2}} | 10 000 × 6 000 ÷ 25 000 000.
+- {{= 6000*1000/25e6 ; 2}} | Un point de base vaut un dix-millième, pas un millième.
+- {{= 25e6/(6000*1000) ; 2}} | Le rapport a été renversé.
+- {{= 6000*10000/25e6*5 ; 2}} | L'échéance du taux clé n'entre pas dans le calcul.
+
+# V10
+Un gérant attend un aplatissement de la courbe des taux, sans opinion sur leur niveau. Que fait-il ?
++ Il achète du long et vend du court, à DV01 égales. | L'écart se resserre : la position gagne, et un mouvement parallèle ne lui fait rien.
+- Il achète du court et vend du long, à DV01 égales. | C'est le pari inverse, celui d'une pentification.
+- Il achète du long et vend du court, à montants égaux. | La DV01 du long dominerait : ce serait surtout un pari sur le niveau des taux.
+- Il vend du court et du long, à durations égales. | C'est un pari sur une hausse générale des taux.

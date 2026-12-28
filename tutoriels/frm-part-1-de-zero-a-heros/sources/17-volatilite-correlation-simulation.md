@@ -103,6 +103,14 @@ X~2~ est encore une normale réduite, et sa corrélation avec X~1~ est exactemen
 - Ses nombres ne sont pas vraiment du hasard. Ils sont **pseudo-aléatoires** (*pseudo-random*) : une suite calculée, qui se répète si l'on repart de la même **graine** (*seed*). C'est un avantage : on peut refaire exactement la même simulation, et vérifier.
 - Il est **lent** quand il faut simuler dans la simulation, par exemple pour la VaR d'un portefeuille d'options.
 
+### Une queue qui s'épuise lentement
+
+Comment décrire les grands chocs mieux que la loi normale ? Avec une **loi de puissance** (*power law*) : pour les grandes valeurs de *x*,
+
+$$ P(X > x) = K\,x^{-\alpha} $$
+
+Si α = 4, doubler le seuil divise la probabilité par 2^4^ = **{{= 16 ; 0}}**. Dépasser 3 écarts types arrive 0,2 % du temps ? Dépasser 6 arriverait {{= 0.2/16 ; 4}} % du temps : une fois tous les {{= 100/(0.2/16)/252 ; 0}} ans environ, en jours de bourse. La loi normale, elle, répondrait « une fois en quelques millions d'années ». Plus α est **petit**, plus la queue est épaisse.
+
 ### À l'examen
 
 {{drill:ch17}}

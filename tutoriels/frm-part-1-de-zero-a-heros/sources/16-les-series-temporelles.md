@@ -118,6 +118,16 @@ Pour une **marche aléatoire**, φ = 1 : la somme ne s'arrête jamais, et la var
 
 Une conséquence jolie : une MA(1) ne peut jamais avoir une première autocorrélation supérieure à 0,5. Si l'énoncé vous en donne 0,8, ce n'en est pas une.
 
+### L'opérateur retard
+
+Une notation courte vous attend dans les énoncés : l'**opérateur retard** (*lag operator*) L recule d'une période.
+
+$$ L\,Y_t = Y_{t-1} \qquad L^2\,Y_t = Y_{t-2} $$
+
+Appliqué à une constante, il ne fait rien. Un AR(1) s'écrit alors (1 − φL) Y~t~ = δ + ε~t~. L'intérêt : ces polynômes se manipulent comme en algèbre. En « divisant » par (1 − φL), on découvre qu'un AR(1) stationnaire est une somme de **toutes** les surprises passées, avec des poids 1, φ, φ², φ³… Avec φ = 0,7, une surprise d'il y a cinq périodes compte encore pour **{{= 0.7**5 ; 3}}**.
+
+La saison se note de la même façon : pour des données mensuelles, (1 − φL^12^) relie ce mois au même mois de l'an passé.
+
 ### À l'examen
 
 {{drill:ch16}}

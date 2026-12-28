@@ -111,6 +111,18 @@ La chambre encaisse 10 de A et 5 de C, et verse 15 à B. **{{= 15 ; 0}}** en tou
 La compensation **bilatérale** n'aurait rien donné ici, puisque aucune paire ne se doit de l'argent dans les deux sens. C'est tout l'intérêt d'une vue d'ensemble. Attention pourtant : si l'on compense chaque produit dans une chambre **différente**, on peut perdre d'un côté la compensation que l'on gagne de l'autre.
 :::
 
+### Ceux qui n'ont pas leur carte de membre
+
+Une petite entreprise n'entre pas à la chambre : elle passe par un **membre compensateur** (*clearing member*). Les risques ne sont pas les mêmes :
+
+| | Membre | Non-membre |
+|---|---|---|
+| Défaut d'un **autre** membre | y laisse sa part du fonds de défaut, et peut être appelé au-delà | ne contribue pas au fonds |
+| Défaut de **son** membre | sans objet | ses positions doivent être transférées à un autre, ou fermées ; ses garanties peuvent être bloquées |
+| Marges | versées à la chambre | versées au membre, qui peut demander **plus** que la chambre |
+
+Autre personnage du gré à gré : le **véhicule spécial** (*special purpose vehicle*, SPV). Une banque y loge des actifs, à l'écart de sa propre faillite, pour que ses contreparties soient payées même si elle tombe. L'idée est bonne ; sa faiblesse est **juridique**. Un tribunal peut décider que le véhicule et la banque ne font qu'un.
+
 ### À l'examen
 
 {{drill:ch21}}

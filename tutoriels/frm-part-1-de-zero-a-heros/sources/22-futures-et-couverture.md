@@ -93,6 +93,10 @@ Presque personne ne livre. Plus de neuf contrats sur dix sont **clôturés** ava
 
 Trois raisons de **ne pas** se couvrir reviennent à l'examen : les actionnaires peuvent se diversifier eux-mêmes ; les concurrents ne se couvrent pas ; et une perte sur la couverture est très difficile à expliquer, même quand elle est la preuve que tout a bien marché.
 
+### La couverture dans les comptes
+
+Verrières couvre en octobre une vente de mars. Au 31 décembre, le futures affiche une perte, et la vente n'existe pas encore : le bénéfice de l'année a l'air catastrophique, alors que tout va bien. La **comptabilité de couverture** (*hedge accounting*) permet d'enregistrer le résultat du futures **en même temps** que celui de l'opération couverte. En échange, il faut documenter la couverture dès le départ et montrer qu'elle est efficace. Sans cela, le futures est évalué au marché, et ses gains et pertes entrent tout de suite dans le résultat.
+
 ### À l'examen
 
 {{drill:ch22}}

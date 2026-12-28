@@ -139,23 +139,37 @@ Mais si le dix ans monte de 5 points et le cinq ans de 25 ?
 
 La DV01 totale était nulle, et l'on perd quand même. Une somme nulle peut cacher deux nombres qui ne le sont pas.
 
+### Parier sur la forme de la courbe
+
+La courbe **s'aplatit** (*flattening*) quand l'écart entre taux longs et taux courts diminue ; elle **se pentifie** (*steepening*) quand il augmente. On peut parier dessus sans parier sur le niveau.
+
+Vous attendez un **aplatissement** : achetez du long, vendez du court, à DV01 égales. Pour 100 de nominal, le 10 ans a une DV01 de 0,082 et le 2 ans de 0,019. Face à 10 millions de 10 ans, il faut vendre 10 × 0,082 ÷ 0,019 = **43,2 millions** de 2 ans. Si tous les taux montent ensemble, rien ne se passe. Si l'écart se resserre, vous gagnez. Pour un pari de pentification, on inverse tout.
+
+### D'un KR01 à une duration
+
+Les sensibilités par taux clé s'appellent des ***KR01***, celles par tranche des ***forward-bucket 01s***. Chacune se convertit en duration, comme la DV01 :
+
+$$ D_k = \frac{10\,000 \times KR01_k}{P} $$
+
+Reprenons le portefeuille de Malik, 50 millions, et son KR01 à 10 ans de 36 200 : 10 000 × 36 200 ÷ 50 000 000 = **7,24**. Avec les quatre taux clés : 10 000 × 41 000 ÷ 50 000 000 = **8,2**. On retrouve sa duration, et l'on voit enfin **où** elle se cache.
+
 ### À l'examen
 
 ::: exam-question
 **Question 1.** Une obligation vaut 104,00. Si les taux montent de 25 points de base, elle vaut 102,10 ; s'ils baissent d'autant, 105,95. Quelle est sa duration effective ?
 
-**A.** 7,70\
-**B.** 14,81\
-**C.** 7,40\
-**D.** 3,75
+**A.** 14,81\
+**B.** 3,75\
+**C.** 7,70\
+**D.** 7,40
 :::
 
 ::: exam-question
 **Question 2.** Un portefeuille de 80 millions a une duration modifiée de 7,2 et une convexité de 68. Les taux montent de 75 points de base. Quelle est la variation approximative de sa valeur ?
 
-**A.** −4,32 millions\
-**B.** −4,17 millions\
-**C.** −4,47 millions\
+**A.** −4,17 millions\
+**B.** −4,47 millions\
+**C.** −4,32 millions\
 **D.** −4,01 millions
 :::
 
@@ -163,50 +177,84 @@ La DV01 totale était nulle, et l'on perd quand même. Une somme nulle peut cach
 **Question 3.** Un portefeuille a des sensibilités de +20 000 au taux clé à 2 ans et de −20 000 au taux clé à 10 ans, en euros perdus par point de base de hausse. Le 2 ans monte de 10 points de base, le 10 ans de 4. Quel est le résultat ?
 
 **A.** −120 000 euros\
-**B.** 120 000 euros\
-**C.** 0 euros\
+**B.** 0 euros\
+**C.** 120 000 euros\
 **D.** −280 000 euros
 :::
 
 ::: exam-question
 **Question 4.** Une position a une DV01 de 27 000 euros. On veut la ramener à 9 000 avec un futures dont la DV01 est de 75 euros. Que faire ?
 
-**A.** Vendre 360 contrats.\
-**B.** Vendre 120 contrats.\
-**C.** Acheter 240 contrats.\
-**D.** Vendre 240 contrats.
+**A.** Vendre 120 contrats.\
+**B.** Acheter 240 contrats.\
+**C.** Vendre 240 contrats.\
+**D.** Vendre 360 contrats.
+:::
+
+::: exam-question
+**Question 5.** Un portefeuille vaut 25 millions, et son KR01 à 5 ans est de 6 000. Quelle est sa duration par rapport à ce taux clé ?
+
+**A.** 0,24\
+**B.** 2,40\
+**C.** 12,00\
+**D.** 4,17
+:::
+
+::: exam-question
+**Question 6.** Un gérant attend un aplatissement de la courbe des taux, sans opinion sur leur niveau. Que fait-il ?
+
+**A.** Il achète du court et vend du long, à DV01 égales.\
+**B.** Il achète du long et vend du court, à DV01 égales.\
+**C.** Il achète du long et vend du court, à montants égaux.\
+**D.** Il vend du court et du long, à durations égales.
 :::
 
 ::: exam-answer
-**Question 1, réponse C** *(V12)*. (105,95 − 102,10) ÷ (2 × 104 × 0,0025).
+**Question 1, réponse D** *(V12)*. (105,95 − 102,10) ÷ (2 × 104 × 0,0025).
 
-**A** : On divise par le prix, 104, et non par 100.\
-**B** : Il faut diviser par 2 : les taux ont bougé dans les deux sens.\
-**D** : On utilise l'écart total entre les deux prix.
+**A** : Il faut diviser par 2 : les taux ont bougé dans les deux sens.\
+**B** : On utilise l'écart total entre les deux prix.\
+**C** : On divise par le prix, 104, et non par 100.
 :::
 
 ::: exam-answer
-**Question 2, réponse B** *(V12)*. 80 × (−7,2 × 0,0075 + ½ × 68 × 0,0075²).
+**Question 2, réponse A** *(V12)*. 80 × (−7,2 × 0,0075 + ½ × 68 × 0,0075²).
 
-**A** : Ce calcul oublie la convexité.\
-**C** : La convexité positive réduit la perte.\
+**B** : La convexité positive réduit la perte.\
+**C** : Ce calcul oublie la convexité.\
 **D** : Le terme de convexité est multiplié par un demi.
 :::
 
 ::: exam-answer
 **Question 3, réponse A** *(V13)*. −20 000 × 10 + 20 000 × 4.
 
-**B** : Le signe est inversé : la hausse du 2 ans fait perdre.\
-**C** : La DV01 totale est nulle, mais les deux taux n'ont pas bougé autant.\
+**B** : La DV01 totale est nulle, mais les deux taux n'ont pas bougé autant.\
+**C** : Le signe est inversé : la hausse du 2 ans fait perdre.\
 **D** : La sensibilité au 10 ans est négative : sa hausse fait gagner.
 :::
 
 ::: exam-answer
-**Question 4, réponse D** *(V12)*. (27 000 − 9 000) ÷ 75.
+**Question 4, réponse C** *(V12)*. (27 000 − 9 000) ÷ 75.
 
-**A** : Cela annulerait toute la sensibilité.\
-**B** : C'est ce qu'il faudrait pour les 9 000 que l'on veut garder.\
-**C** : Acheter des futures augmenterait la sensibilité.
+**A** : C'est ce qu'il faudrait pour les 9 000 que l'on veut garder.\
+**B** : Acheter des futures augmenterait la sensibilité.\
+**D** : Cela annulerait toute la sensibilité.
+:::
+
+::: exam-answer
+**Question 5, réponse B** *(V13)*. 10 000 × 6 000 ÷ 25 000 000.
+
+**A** : Un point de base vaut un dix-millième, pas un millième.\
+**C** : L'échéance du taux clé n'entre pas dans le calcul.\
+**D** : Le rapport a été renversé.
+:::
+
+::: exam-answer
+**Question 6, réponse B** *(V10)*. L'écart se resserre : la position gagne, et un mouvement parallèle ne lui fait rien.
+
+**A** : C'est le pari inverse, celui d'une pentification.\
+**C** : La DV01 du long dominerait : ce serait surtout un pari sur le niveau des taux.\
+**D** : C'est un pari sur une hausse générale des taux.
 :::
 
 ::: summary

@@ -26,3 +26,10 @@ Le taux nominal d'un pays est de 9 % et son inflation de 5 %. Quel est le taux r
 - {{= 4 ; 2}} % | C'est l'approximation par soustraction.
 - {{= (1.09*1.05-1)*100 ; 2}} % | On divise par 1 plus l'inflation, on ne multiplie pas.
 - {{= 9/5 ; 2}} % | Le rapport des deux taux n'a pas de sens.
+
+# M10
+Un investisseur vend à découvert 500 actions à 80, verse un dividende de 2 par action, puis les rachète à 75. Quel est son gain, hors intérêts et frais ?
++ {{= 500*(80-75-2) ; 0}} | 500 × (80 − 75 − 2) : le vendeur à découvert paie le dividende.
+- {{= 500*(80-75) ; 0}} | Le dividende dû au prêteur des actions a été oublié.
+- {{= 500*(80-75+2) ; 0}} | Le dividende est versé, et non reçu.
+- {{= -500*(80-75-2) ; 0}} | C'est le résultat de l'acheteur, de signe opposé.

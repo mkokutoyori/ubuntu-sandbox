@@ -148,6 +148,21 @@ Mais si le dix ans monte de 5 points et le cinq ans de 25 ?
 
 La DV01 totale était nulle, et l'on perd quand même. Une somme nulle peut cacher deux nombres qui ne le sont pas.
 
+### Parier sur la forme de la courbe
+
+La courbe **s'aplatit** (*flattening*) quand l'écart entre taux longs et taux courts diminue ; elle **se pentifie** (*steepening*) quand il augmente. On peut parier dessus sans parier sur le niveau.
+
+{{let xq = 10*0.082/0.019}}
+Vous attendez un **aplatissement** : achetez du long, vendez du court, à DV01 égales. Pour 100 de nominal, le 10 ans a une DV01 de 0,082 et le 2 ans de 0,019. Face à 10 millions de 10 ans, il faut vendre 10 × 0,082 ÷ 0,019 = **{{= xq ; 1}} millions** de 2 ans. Si tous les taux montent ensemble, rien ne se passe. Si l'écart se resserre, vous gagnez. Pour un pari de pentification, on inverse tout.
+
+### D'un KR01 à une duration
+
+Les sensibilités par taux clé s'appellent des ***KR01***, celles par tranche des ***forward-bucket 01s***. Chacune se convertit en duration, comme la DV01 :
+
+$$ D_k = \frac{10\,000 \times KR01_k}{P} $$
+
+Reprenons le portefeuille de Malik, 50 millions, et son KR01 à 10 ans de 36 200 : 10 000 × 36 200 ÷ 50 000 000 = **{{= 36200*10000/50e6 ; 2}}**. Avec les quatre taux clés : 10 000 × 41 000 ÷ 50 000 000 = **{{= 41000*10000/50e6 ; 1}}**. On retrouve sa duration, et l'on voit enfin **où** elle se cache.
+
 ### À l'examen
 
 {{drill:ch37}}

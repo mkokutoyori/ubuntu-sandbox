@@ -93,6 +93,17 @@ Une brochure promet : « capital garanti dans 3 ans, et une part de la hausse de
 
 Si un *call* complet sur 1 000 euros d'indice coûte 160, on ne peut s'en offrir que 71 % : ce sera votre **participation** à la hausse, avant la marge de la banque. Quand les taux sont proches de zéro, l'étape 1 mange tout, et la magie disparaît. Et si l'indice ne monte pas, vous retrouvez 1 000 euros dans trois ans. Ce n'est pas une perte, dit la brochure. Relisez le chapitre 2.
 
+### L'option à deux prix, et la prime qui disparaît
+
+Une option à **écart** (*gap option*) a deux prix : l'un **déclenche**, l'autre sert au **calcul**. Un *call* se déclenche au-dessus de 55 et paie S − 50 :
+
+- S finit à 54 : **rien** ;
+- S finit à 56 : 56 − 50 = **6**.
+
+Entre les deux, le gain saute d'un coup. Si le déclencheur est **sous** le prix de calcul, le gain peut même être **négatif** : le porteur doit payer.
+
+Les commerciaux aiment aussi vendre un produit « gratuit ». N'importe quel dérivé peut devenir **à prime nulle** (*zero-cost*) : il suffit de payer la prime à la fin, avec les intérêts. Une prime de 5 aujourd'hui, à 4 % sur un an, devient 5 e^0,04^ = **5,20** à l'échéance. Le coût n'a pas disparu : il a changé de date.
+
 ### À l'examen
 
 ::: exam-question
@@ -107,28 +118,37 @@ Si un *call* complet sur 1 000 euros d'indice coûte 160, on ne peut s'en offrir
 ::: exam-question
 **Question 2.** Toutes choses égales par ailleurs, quelle option européenne est la moins chère ?
 
-**A.** Un *call* américain.\
-**B.** Un *call* ordinaire.\
-**C.** Un *call* asiatique sur le prix moyen.\
-**D.** Un *call lookback* sur le prix maximal.
+**A.** Un *call* asiatique sur le prix moyen.\
+**B.** Un *call lookback* sur le prix maximal.\
+**C.** Un *call* américain.\
+**D.** Un *call* ordinaire.
 :::
 
 ::: exam-question
 **Question 3.** Une banque veut vendre une note à capital protégé de 5 ans. Quelle situation rend le produit le plus facile à construire ?
 
-**A.** Des taux faibles et une volatilité faible.\
-**B.** Des taux élevés et une volatilité faible.\
-**C.** Des taux faibles et une volatilité forte.\
+**A.** Des taux faibles et une volatilité forte.\
+**B.** Des taux faibles et une volatilité faible.\
+**C.** Des taux élevés et une volatilité faible.\
 **D.** Des taux élevés et une volatilité forte.
 :::
 
 ::: exam-question
 **Question 4.** Un investisseur achète un *put* 45 à 2,80 et un *call* 55 à 2,20, de même échéance. Entre quels prix perd-il de l'argent ?
 
-**A.** Entre 40 et 60\
-**B.** Entre 42 et 57\
-**C.** Entre 45 et 55\
-**D.** Entre 50 et 60
+**A.** Entre 45 et 55\
+**B.** Entre 40 et 60\
+**C.** Entre 50 et 60\
+**D.** Entre 42 et 57
+:::
+
+::: exam-question
+**Question 5.** Un *call* à écart se déclenche quand S dépasse 105, et paie alors S − 100. À l'échéance, S vaut 104. Que reçoit son porteur ?
+
+**A.** 0\
+**B.** −1\
+**C.** 4\
+**D.** 5
 :::
 
 ::: exam-answer
@@ -140,27 +160,35 @@ Si un *call* complet sur 1 000 euros d'indice coûte 160, on ne peut s'en offrir
 :::
 
 ::: exam-answer
-**Question 2, réponse C** *(M15)*. Une moyenne est moins volatile que le prix final, donc l'option vaut moins.
+**Question 2, réponse A** *(M15)*. Une moyenne est moins volatile que le prix final, donc l'option vaut moins.
 
-**A** : Il donne plus de droits que l'européen.\
-**B** : La volatilité du prix final est plus forte que celle de la moyenne.\
-**D** : Il paie au moins autant que le *call* ordinaire dans tous les cas.
+**B** : Il paie au moins autant que le *call* ordinaire dans tous les cas.\
+**C** : Il donne plus de droits que l'européen.\
+**D** : La volatilité du prix final est plus forte que celle de la moyenne.
 :::
 
 ::: exam-answer
-**Question 3, réponse B** *(M14)*. Le zéro-coupon coûte peu, et les options aussi.
+**Question 3, réponse C** *(M14)*. Le zéro-coupon coûte peu, et les options aussi.
 
-**A** : Le zéro-coupon absorberait presque toute la mise.\
-**C** : C'est la pire combinaison : peu d'argent pour des options chères.\
+**A** : C'est la pire combinaison : peu d'argent pour des options chères.\
+**B** : Le zéro-coupon absorberait presque toute la mise.\
 **D** : Les options achetées avec le reste seraient chères.
 :::
 
 ::: exam-answer
-**Question 4, réponse A** *(M14)*. Le *strangle* coûte 5 : 45 − 5 et 55 + 5.
+**Question 4, réponse B** *(M14)*. Le *strangle* coûte 5 : 45 − 5 et 55 + 5.
 
-**B** : Il faut récupérer les deux primes, quel que soit le côté.\
-**C** : Dans cet intervalle, il perd tout ; il perd encore un peu au-delà.\
-**D** : La baisse aussi lui rapporte, grâce au *put*.
+**A** : Dans cet intervalle, il perd tout ; il perd encore un peu au-delà.\
+**C** : La baisse aussi lui rapporte, grâce au *put*.\
+**D** : Il faut récupérer les deux primes, quel que soit le côté.
+:::
+
+::: exam-answer
+**Question 5, réponse A** *(M15)*. Le déclencheur de 105 n'est pas atteint.
+
+**B** : On a soustrait le déclencheur, sans condition.\
+**C** : C'est le gain d'une option simple de prix d'exercice 100.\
+**D** : C'est la distance entre les deux prix, pas un paiement.
 :::
 
 ::: summary

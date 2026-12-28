@@ -77,6 +77,12 @@ Pétrole à 75 dollars le baril, essence à 2,30 le gallon, distillat à 2,60, e
 
 Un fabricant de chauffages craint un hiver doux. En janvier, la température moyenne est de 53 °F chaque jour : chaque journée compte 65 − 53 = 12 HDD, soit **372 HDD** pour le mois. Il avait acheté un *put* sur les HDD, au prix d'exercice de 420, qui paie 5 000 dollars par degré-jour : il reçoit (420 − 372) × 5 000 = **240 000 dollars**. Remarquez : personne n'a eu besoin de prouver une perte. C'est ce qui distingue un **dérivé climatique** d'une assurance.
 
+### La marchandise de papier
+
+On veut du cuivre dans un an, sans hangar. On signe aujourd'hui un contrat à terme à 80, et l'on place 80 e^−0,05^ = **76,10** en zéro-coupon à 5 %. Dans un an, le placement rapporte juste de quoi payer. Contrat à terme + zéro-coupon = une **marchandise synthétique** (*synthetic commodity*).
+
+Ce que l'on a payé aujourd'hui, 76,10, est donc la valeur présente d'une livraison de cuivre dans un an. C'est ce lien qui permet de comparer le prix à terme au prix **attendu**, actualisé au rendement *k* exigé pour ce risque.
+
 ### À l'examen
 
 ::: exam-question

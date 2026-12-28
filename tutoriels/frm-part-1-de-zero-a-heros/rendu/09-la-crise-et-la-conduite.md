@@ -16,7 +16,7 @@ Des banques logent ces titres dans des véhicules hors bilan, les **SIV** (*stru
 
 ### Acte 3 : la musique s'arrête
 
-En 2006, les prix se retournent. Les défauts montent. À l'été 2007, les acheteurs de billets de trésorerie prennent peur : *qu'y a-t-il exactement dans ces titres ?* Personne ne sait. Ils cessent d'acheter, **tous à la fois**.
+Entre 2006 et le début de 2007, selon les indices, les prix se retournent. Les défauts montent. À l'été 2007, les acheteurs de billets de trésorerie prennent peur : *qu'y a-t-il exactement dans ces titres ?* Personne ne sait. Ils cessent d'acheter, **tous à la fois**.
 
 Le marché du **repo** (*repurchase agreement*, un prêt de très court terme garanti par des titres) se grippe à son tour : les prêteurs exigent des **décotes** (*haircuts*) de plus en plus fortes. Quand la décote passe de 2 % à 10 %, une banque qui empruntait 98 sur 100 de titres n'emprunte plus que 90. Elle doit trouver 8 tout de suite, donc vendre, donc faire baisser les prix. Les décotes montent encore. C'est la spirale.
 
@@ -36,7 +36,15 @@ Le problème immobilier d'un pays est devenu un arrêt cardiaque mondial. C'est 
 
 ### Acte 5 : les pompiers
 
-Banques centrales et États ont baissé les taux, prêté massivement, garanti des dettes, racheté des actifs (programme **TARP** aux États-Unis) et mis de l'argent dans le capital des banques. Puis ils ont réécrit les règles, comme nous l'avons vu au chapitre 4.
+Banques centrales et États ont baissé les taux, prêté massivement, garanti des dettes, racheté des actifs (programme **TARP** aux États-Unis) et mis de l'argent dans le capital des banques. La Réserve fédérale, elle, a ouvert des guichets nouveaux, chacun visant un marché bloqué :
+
+| Le marché bloqué | Le guichet |
+|---|---|
+| les courtiers, privés de *repo* | prêts directs aux *primary dealers* (**PDCF**) |
+| le billet de trésorerie | achat de billets (**CPFF**), aide aux fonds monétaires |
+| les prêts titrisés aux ménages et aux entreprises | **TALF**, prêts garantis par des titres bien notés |
+
+La nouveauté n'était pas de prêter, mais à **qui** : jusque-là, une banque centrale prêtait surtout à des banques. Puis on a réécrit les règles, comme nous l'avons vu au chapitre 4.
 
 Pour l'examen, sachez distinguer les **déclencheurs** et les **vulnérabilités** :
 
@@ -59,11 +67,11 @@ Changement de ton : le dernier chapitre du premier livre est le **code de condui
 
 Trois réflexes suffisent pour la plupart des questions :
 
-1. en cas de conflit entre le code et une loi, on suit la **règle la plus stricte**, et jamais moins que la loi ;
+1. en cas de conflit entre le code et une **loi locale**, c'est la **loi** qui l'emporte : le code l'écrit en toutes lettres. En revanche, entre deux **usages** ou deux normes de conduite, on applique la plus **exigeante** ;
 2. **déclarer** vaut mieux que cacher ; mais déclarer un cadeau excessif ne le rend pas acceptable ;
 3. on ne **délègue** pas sa responsabilité : « mon chef me l'a demandé » n'est pas une excuse.
 
-Les manquements peuvent conduire à la suspension, puis au retrait du droit d'utiliser le titre.
+Les manquements peuvent conduire à la suspension ou à l'exclusion du GARP, et au retrait, temporaire ou définitif, du droit d'utiliser le titre. Le code complet se lit en dix minutes, gratuitement, sur `garp.org/code-of-conduct`. Lisez-le deux fois.
 
 ### La spirale des décotes, avec des chiffres
 
@@ -100,69 +108,86 @@ Devant un cas de conduite, cherchez la réponse qui **dit** la vérité entière
 ::: exam-question
 **Question 1.** Hugo demande à une analyste, certifiée FRM, de retirer d'un rapport destiné au Conseil la phrase qui rappelle que le modèle a été construit sur des années sans crise. « Cela va les inquiéter pour rien », dit-il. Que doit-elle faire, selon le code de conduite ?
 
-**A.** Conserver l'information, car les limites d'un modèle doivent être communiquées.\
-**B.** Conserver la phrase et transmettre elle-même le rapport à la presse.\
-**C.** Retirer la phrase du rapport, mais la conserver dans ses propres notes.\
-**D.** Retirer la phrase, puisque son supérieur est responsable du rapport.
+**A.** Retirer la phrase, puisque son supérieur est responsable du rapport.\
+**B.** Conserver l'information, car les limites d'un modèle doivent être communiquées.\
+**C.** Conserver la phrase et transmettre elle-même le rapport à la presse.\
+**D.** Retirer la phrase du rapport, mais la conserver dans ses propres notes.
 :::
 
 ::: exam-question
 **Question 2.** Un courtier finance ses titres en *repo*, avec 12 millions de capital. La décote passe de 4 % à 8 %. Quel montant de titres doit-il vendre, au minimum ?
 
-**A.** 48 millions\
-**B.** 150 millions\
-**C.** 12 millions\
-**D.** 300 millions
+**A.** 150 millions\
+**B.** 48 millions\
+**C.** 300 millions\
+**D.** 12 millions
 :::
 
 ::: exam-question
 **Question 3.** Que mesurait surtout l'écart entre le LIBOR et l'OIS à trois mois pendant la crise ?
 
-**A.** Le remboursement anticipé des crédits immobiliers.\
-**B.** La volatilité des marchés d'actions.\
+**A.** La volatilité des marchés d'actions.\
+**B.** L'inflation attendue par les investisseurs.\
 **C.** La crainte que les banques ne se remboursent pas.\
-**D.** L'inflation attendue par les investisseurs.
+**D.** Le remboursement anticipé des crédits immobiliers.
 :::
 
 ::: exam-question
 **Question 4.** Une gestionnaire de risques, titulaire du FRM, possède des actions d'une entreprise dont elle doit évaluer le crédit. Que doit-elle faire d'abord ?
 
 **A.** Confier la signature à un collègue moins expérimenté.\
-**B.** Vendre ses actions sans rien dire à personne.\
-**C.** Rendre une évaluation plus sévère que nécessaire.\
+**B.** Rendre une évaluation plus sévère que nécessaire.\
+**C.** Vendre ses actions sans rien dire à personne.\
 **D.** Déclarer ce conflit d'intérêts à son employeur.
 :::
 
-::: exam-answer
-**Question 1, réponse A** *(F11)*. Omettre une hypothèse essentielle fausserait le jugement des lecteurs ; l'ordre d'un supérieur n'est pas une excuse.
+::: exam-question
+**Question 5.** Une règle locale contredit une disposition du code de conduite du GARP. Laquelle un titulaire du FRM doit-il suivre ?
 
-**B** : Ce serait violer la confidentialité.\
-**C** : Le Conseil resterait mal informé.\
-**D** : Le code engage chaque titulaire personnellement.
+**A.** La règle locale\
+**B.** Aucune, tant que le GARP n'a pas tranché\
+**C.** Celle des deux que préfère son employeur\
+**D.** Le code du GARP, car il est international
 :::
 
 ::: exam-answer
-**Question 2, réponse B** *(F10)*. Il passe de 12 ÷ 0,04 = 300 à 12 ÷ 0,08 = 150.
+**Question 1, réponse B** *(F11)*. Omettre une hypothèse essentielle fausserait le jugement des lecteurs ; l'ordre d'un supérieur n'est pas une excuse.
 
-**A** : Appliquer la décote au capital n'a pas de sens ici.\
-**C** : C'est son capital ; le levier multiplie l'effet.\
-**D** : C'est ce qu'il pouvait détenir avant la hausse de la décote.
+**A** : Le code engage chaque titulaire personnellement.\
+**C** : Ce serait violer la confidentialité.\
+**D** : Le Conseil resterait mal informé.
+:::
+
+::: exam-answer
+**Question 2, réponse A** *(F10)*. Il passe de 12 ÷ 0,04 = 300 à 12 ÷ 0,08 = 150.
+
+**B** : Appliquer la décote au capital n'a pas de sens ici.\
+**C** : C'est ce qu'il pouvait détenir avant la hausse de la décote.\
+**D** : C'est son capital ; le levier multiplie l'effet.
 :::
 
 ::: exam-answer
 **Question 3, réponse C** *(F10)*. L'OIS est presque sans risque de crédit ; le LIBOR ne l'était pas.
 
-**A** : Il touche les MBS, pas le marché interbancaire.\
-**B** : C'est le rôle d'indices comme le VIX.\
-**D** : Elle joue sur les deux taux à la fois.
+**A** : C'est le rôle d'indices comme le VIX.\
+**B** : Elle joue sur les deux taux à la fois.\
+**D** : Il touche les MBS, pas le marché interbancaire.
 :::
 
 ::: exam-answer
 **Question 4, réponse D** *(F11)*. Le code demande une information pleine et loyale sur tout conflit réel ou possible.
 
 **A** : On ne délègue pas sa responsabilité pour cacher un conflit.\
-**B** : Elle utiliserait peut-être une information confidentielle, et cacherait le conflit.\
-**C** : Compenser un biais par un autre fausse encore l'analyse.
+**B** : Compenser un biais par un autre fausse encore l'analyse.\
+**C** : Elle utiliserait peut-être une information confidentielle, et cacherait le conflit.
+:::
+
+::: exam-answer
+**Question 5, réponse A** *(F11)*. Le code prévoit lui-même que les exigences locales l'emportent en cas de conflit.
+
+**B** : Attendre ne dispense pas de respecter la loi.\
+**C** : La responsabilité est personnelle et ne se délègue pas.\
+**D** : Le code ne se place pas au-dessus de la loi.
 :::
 
 ::: summary
@@ -170,6 +195,6 @@ Devant un cas de conduite, cherchez la réponse qui **dit** la vérité entière
 - La panique a touché l'**ABCP** et le **repo** : les décotes montent, on vend, les prix baissent, les décotes remontent.
 - Septembre 2008 : Lehman tombe, AIG est sauvée. **Risque systémique**.
 - **Déclencheur** : l'immobilier. **Vulnérabilités** : levier, liquidité, opacité, incitations.
-- Code du GARP : intégrité, conflits **déclarés**, confidentialité, compétence, et des modèles présentés avec leurs **limites**.
+- Code du GARP : la **loi locale** prime sur le code ; entre deux usages, le plus exigeant. Intégrité, conflits **déclarés**, confidentialité, compétence, et des modèles présentés avec leurs **limites**.
 - Avec une décote *h*, le levier maximal est **1 ÷ h** : une décote qui monte force à vendre, même sans perte.
 :::

@@ -25,3 +25,10 @@ On abaisse le seuil d'alerte d'un modèle de détection de fraude, qui signale d
 - Le rappel baisse, la précision monte. | C'est l'effet d'un seuil plus élevé.
 - Les deux montent, car on signale davantage. | Les nouvelles alertes sont de moins bonne qualité.
 - L'AUC augmente, le rappel reste inchangé. | L'AUC résume tous les seuils : en changer un ne la modifie pas.
+
+# Q15
+Une régression avec constante doit utiliser le secteur d'activité d'un client, parmi six secteurs sans ordre. Combien de variables 0/1 faut-il ajouter ?
++ {{= 5 ; 0}} | Une de moins que le nombre de catégories, sinon leur somme égale la constante.
+- {{= 6 ; 0}} | Avec la constante, la multicolinéarité serait parfaite.
+- {{= 1 ; 0}} | Une variable codée de 1 à 6 inventerait un ordre entre les secteurs.
+- {{= 7 ; 0}} | Il y aurait plus de variables que de catégories.

@@ -16,7 +16,7 @@ Des banques logent ces titres dans des véhicules hors bilan, les **SIV** (*stru
 
 ### Acte 3 : la musique s'arrête
 
-En 2006, les prix se retournent. Les défauts montent. À l'été 2007, les acheteurs de billets de trésorerie prennent peur : *qu'y a-t-il exactement dans ces titres ?* Personne ne sait. Ils cessent d'acheter, **tous à la fois**.
+Entre 2006 et le début de 2007, selon les indices, les prix se retournent. Les défauts montent. À l'été 2007, les acheteurs de billets de trésorerie prennent peur : *qu'y a-t-il exactement dans ces titres ?* Personne ne sait. Ils cessent d'acheter, **tous à la fois**.
 
 Le marché du **repo** (*repurchase agreement*, un prêt de très court terme garanti par des titres) se grippe à son tour : les prêteurs exigent des **décotes** (*haircuts*) de plus en plus fortes. Quand la décote passe de 2 % à 10 %, une banque qui empruntait 98 sur 100 de titres n'emprunte plus que 90. Elle doit trouver 8 tout de suite, donc vendre, donc faire baisser les prix. Les décotes montent encore. C'est la spirale.
 
@@ -36,7 +36,15 @@ Le problème immobilier d'un pays est devenu un arrêt cardiaque mondial. C'est 
 
 ### Acte 5 : les pompiers
 
-Banques centrales et États ont baissé les taux, prêté massivement, garanti des dettes, racheté des actifs (programme **TARP** aux États-Unis) et mis de l'argent dans le capital des banques. Puis ils ont réécrit les règles, comme nous l'avons vu au chapitre 4.
+Banques centrales et États ont baissé les taux, prêté massivement, garanti des dettes, racheté des actifs (programme **TARP** aux États-Unis) et mis de l'argent dans le capital des banques. La Réserve fédérale, elle, a ouvert des guichets nouveaux, chacun visant un marché bloqué :
+
+| Le marché bloqué | Le guichet |
+|---|---|
+| les courtiers, privés de *repo* | prêts directs aux *primary dealers* (**PDCF**) |
+| le billet de trésorerie | achat de billets (**CPFF**), aide aux fonds monétaires |
+| les prêts titrisés aux ménages et aux entreprises | **TALF**, prêts garantis par des titres bien notés |
+
+La nouveauté n'était pas de prêter, mais à **qui** : jusque-là, une banque centrale prêtait surtout à des banques. Puis on a réécrit les règles, comme nous l'avons vu au chapitre 4.
 
 Pour l'examen, sachez distinguer les **déclencheurs** et les **vulnérabilités** :
 
@@ -59,11 +67,11 @@ Changement de ton : le dernier chapitre du premier livre est le **code de condui
 
 Trois réflexes suffisent pour la plupart des questions :
 
-1. en cas de conflit entre le code et une loi, on suit la **règle la plus stricte**, et jamais moins que la loi ;
+1. en cas de conflit entre le code et une **loi locale**, c'est la **loi** qui l'emporte : le code l'écrit en toutes lettres. En revanche, entre deux **usages** ou deux normes de conduite, on applique la plus **exigeante** ;
 2. **déclarer** vaut mieux que cacher ; mais déclarer un cadeau excessif ne le rend pas acceptable ;
 3. on ne **délègue** pas sa responsabilité : « mon chef me l'a demandé » n'est pas une excuse.
 
-Les manquements peuvent conduire à la suspension, puis au retrait du droit d'utiliser le titre.
+Les manquements peuvent conduire à la suspension ou à l'exclusion du GARP, et au retrait, temporaire ou définitif, du droit d'utiliser le titre. Le code complet se lit en dix minutes, gratuitement, sur `garp.org/code-of-conduct`. Lisez-le deux fois.
 
 ### La spirale des décotes, avec des chiffres
 
@@ -104,6 +112,6 @@ Devant un cas de conduite, cherchez la réponse qui **dit** la vérité entière
 - La panique a touché l'**ABCP** et le **repo** : les décotes montent, on vend, les prix baissent, les décotes remontent.
 - Septembre 2008 : Lehman tombe, AIG est sauvée. **Risque systémique**.
 - **Déclencheur** : l'immobilier. **Vulnérabilités** : levier, liquidité, opacité, incitations.
-- Code du GARP : intégrité, conflits **déclarés**, confidentialité, compétence, et des modèles présentés avec leurs **limites**.
+- Code du GARP : la **loi locale** prime sur le code ; entre deux usages, le plus exigeant. Intégrité, conflits **déclarés**, confidentialité, compétence, et des modèles présentés avec leurs **limites**.
 - Avec une décote *h*, le levier maximal est **1 ÷ h** : une décote qui monte force à vendre, même sans perte.
 :::

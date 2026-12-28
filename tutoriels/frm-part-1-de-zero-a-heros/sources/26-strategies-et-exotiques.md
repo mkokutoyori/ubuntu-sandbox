@@ -97,6 +97,17 @@ Une brochure promet : « capital garanti dans 3 ans, et une part de la hausse de
 
 Si un *call* complet sur 1 000 euros d'indice coûte 160, on ne peut s'en offrir que {{= (1000-xz)/160*100 ; 0}} % : ce sera votre **participation** à la hausse, avant la marge de la banque. Quand les taux sont proches de zéro, l'étape 1 mange tout, et la magie disparaît. Et si l'indice ne monte pas, vous retrouvez 1 000 euros dans trois ans. Ce n'est pas une perte, dit la brochure. Relisez le chapitre 2.
 
+### L'option à deux prix, et la prime qui disparaît
+
+Une option à **écart** (*gap option*) a deux prix : l'un **déclenche**, l'autre sert au **calcul**. Un *call* se déclenche au-dessus de 55 et paie S − 50 :
+
+- S finit à 54 : **rien** ;
+- S finit à 56 : 56 − 50 = **{{= 6 ; 0}}**.
+
+Entre les deux, le gain saute d'un coup. Si le déclencheur est **sous** le prix de calcul, le gain peut même être **négatif** : le porteur doit payer.
+
+Les commerciaux aiment aussi vendre un produit « gratuit ». N'importe quel dérivé peut devenir **à prime nulle** (*zero-cost*) : il suffit de payer la prime à la fin, avec les intérêts. Une prime de 5 aujourd'hui, à 4 % sur un an, devient 5 e^0,04^ = **{{= 5*exp(0.04) ; 2}}** à l'échéance. Le coût n'a pas disparu : il a changé de date.
+
 ### À l'examen
 
 {{drill:ch26}}

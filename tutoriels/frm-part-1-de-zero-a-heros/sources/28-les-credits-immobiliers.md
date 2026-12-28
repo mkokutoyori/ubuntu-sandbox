@@ -103,6 +103,10 @@ Les taux baissent d'un point : tout le monde devrait courir chez son banquier. B
 
 Un modèle de remboursement tient donc compte de quatre choses : l'**incitation** à refinancer, l'**âge** du prêt, la **saison** (on déménage l'été) et l'**épuisement**. Comme le flux d'un mois dépend de **tout** le chemin des taux depuis l'origine, un arbre ne suffit pas : on évalue les MBS par **Monte-Carlo**.
 
+### Choisir son panier
+
+Sur le marché **TBA**, le vendeur livre le panier qu'il veut parmi ceux qui conviennent. Il livrera bien sûr le **moins** intéressant. Un propriétaire de prêts qui se remboursent lentement (petits montants, emprunteurs qui refinancent peu) les vend donc à part, comme **panier spécifique** (*specified pool*) : l'acheteur sait exactement ce qu'il reçoit, et paie un supplément.
+
 ### À l'examen
 
 {{drill:ch28}}

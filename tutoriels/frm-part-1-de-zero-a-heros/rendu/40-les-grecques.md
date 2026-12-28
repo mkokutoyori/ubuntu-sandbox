@@ -108,6 +108,10 @@ Il manque 0,007. Presque rien, donc tout va bien. Le jour où l'écart devient g
 
 Les grecques s'**additionnent**. Un livre de mille options a un delta, un gamma, un *vega*. On fixe des limites sur chacun, on neutralise le delta tous les jours (il suffit d'acheter ou de vendre l'action), et l'on surveille gamma et *vega*, plus chers à corriger. Une banque qui a beaucoup de clients des deux côtés profite d'un avantage discret : leurs grecques se compensent toutes seules. C'est l'une des vraies économies d'échelle de la finance.
 
+### Nue ou couverte ?
+
+Vendre un *call* sans posséder l'action, c'est une position **nue** (*naked*) : si l'action s'envole, la perte n'a pas de plafond. Vendre un *call* en possédant l'action, c'est une position **couverte** (*covered*) : une hausse ne fait plus peur, mais une chute de l'action, si. Aucune des deux n'est une vraie protection. Le *stop-loss* passe sans arrêt de l'une à l'autre ; la couverture delta, elle, reste entre les deux.
+
 ### À l'examen
 
 ::: exam-question

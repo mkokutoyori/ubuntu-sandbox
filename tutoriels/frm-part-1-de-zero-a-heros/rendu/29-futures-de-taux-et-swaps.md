@@ -121,6 +121,14 @@ Tamarin **reçoit** 5 % sur 11 millions de dollars et **verse** 3 % sur 10 milli
 
 Négative : Tamarin a promis des euros, et l'euro s'est apprécié depuis la signature. Ce n'est pas une catastrophe si le swap couvre un actif en euros. C'en est une si Malik l'avait signé « pour voir ».
 
+### Trois détails de contrat
+
+- **La confirmation** (*confirmation*) est l'accord écrit d'un swap : dates, taux, conventions de calcul. Elle renvoie au contrat-cadre ISDA. Souvenez-vous d'Allied Irish : une opération non confirmée est une opération qui n'existe peut-être pas.
+- **L'intermédiaire** : Alpha et Bêta ne se connaissent pas. Une banque signe un swap avec chacune, et garde une petite marge, quelques points de base. Si l'une fait défaut, la banque doit toujours honorer l'autre.
+- **L'Eurodollar** : avant le SOFR, le contrat vedette portait sur le LIBOR à trois mois. Même cotation, 100 − taux, et mêmes 25 dollars par point de base. Des documents plus anciens le citent encore ; vous savez déjà le calculer.
+
+Un swap de devises, lui aussi, **transforme** une dette. Verrières emprunte en euros à 4 %, puis reçoit 4 % en euros et paie 5,5 % en dollars. Les euros se compensent : il lui reste une dette en dollars à 5,5 %, face à ses ventes en dollars.
+
 ### À l'examen
 
 ::: exam-question

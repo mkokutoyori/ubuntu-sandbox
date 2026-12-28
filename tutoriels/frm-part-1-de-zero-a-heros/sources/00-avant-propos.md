@@ -91,7 +91,7 @@ Une conséquence amusante : en français, on écrit 1 234,5 ; en anglais, 1,234.
 Le format de l'examen, les dates, les tarifs et les règles viennent des pages publiques du GARP, lues le **28 décembre 2026**. Le plan suit les quatre domaines officiels et leurs chapitres.
 
 ::: info
-Le document détaillé des objectifs d'apprentissage (*FRM Learning Objectives*) est mis à jour chaque 1ᵉʳ décembre. Il se télécharge gratuitement sur `garp.org`, après avoir rempli un petit formulaire. Je ne l'ai **pas** reproduit ni lu pour écrire ce livre : téléchargez-le, et cochez-y vos progrès. En cas de différence, c'est lui qui a raison.
+Le document détaillé des objectifs d'apprentissage (*FRM Learning Objectives*) est mis à jour chaque 1ᵉʳ décembre. Il se télécharge gratuitement sur `garp.org`, après avoir rempli un petit formulaire. Je ne l'ai **pas** reproduit. J'ai comparé ce livre, objectif par objectif, à l'édition **2024** ; celle de 2027 garde les mêmes chapitres et les mêmes poids, mais un organisme de préparation signale **six objectifs révisés**, souvent pour demander un calcul là où l'on demandait une description. Je n'ai pas pu lire leur texte exact : téléchargez la dernière édition, et cochez-y vos progrès. En cas de différence, c'est elle qui a raison.
 :::
 
 Une autre précision, dont je suis assez fier. **Les résultats de calcul de ce livre n'ont pas été tapés à la main** : ils sont produits par un programme au moment de fabriquer le PDF, y compris ceux des mauvaises réponses. Si vous trouvez un autre résultat que moi, cherchez d'abord un arrondi.

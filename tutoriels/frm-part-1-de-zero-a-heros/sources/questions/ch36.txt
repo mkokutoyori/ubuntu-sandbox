@@ -25,3 +25,10 @@ Un investisseur achète une obligation à coupons et la garde jusqu'à l'échéa
 - Il achète l'obligation au pair. | Le prix d'achat est déjà pris en compte dans le YTM.
 - Le taux de marché monte après l'achat. | Il replacerait ses coupons mieux que prévu, et gagnerait davantage.
 - La courbe des taux est croissante. | La forme de la courbe ne suffit pas à fixer le taux de replacement.
+
+# V9
+Une obligation du Trésor américain à 5 ans, à coupons semestriels, est entièrement démembrée. Qu'obtient-on ?
++ Dix C-STRIPS et un P-STRIPS | Un titre par coupon, soit 5 × 2, et un pour le capital.
+- Cinq C-STRIPS et un P-STRIPS | Les coupons sont semestriels, donc deux par an.
+- Dix C-STRIPS et cinq P-STRIPS | Le capital n'est remboursé qu'une fois.
+- Neuf C-STRIPS et un P-STRIPS | Le dernier coupon forme lui aussi un titre séparé.

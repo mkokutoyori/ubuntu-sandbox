@@ -25,3 +25,10 @@ Une gestionnaire de risques, titulaire du FRM, possède des actions d'une entrep
 - Rendre une évaluation plus sévère que nécessaire. | Compenser un biais par un autre fausse encore l'analyse.
 - Vendre ses actions sans rien dire à personne. | Elle utiliserait peut-être une information confidentielle, et cacherait le conflit.
 - Confier la signature à un collègue moins expérimenté. | On ne délègue pas sa responsabilité pour cacher un conflit.
+
+# F11
+Une règle locale contredit une disposition du code de conduite du GARP. Laquelle un titulaire du FRM doit-il suivre ?
++ La règle locale | Le code prévoit lui-même que les exigences locales l'emportent en cas de conflit.
+- Le code du GARP, car il est international | Le code ne se place pas au-dessus de la loi.
+- Celle des deux que préfère son employeur | La responsabilité est personnelle et ne se délègue pas.
+- Aucune, tant que le GARP n'a pas tranché | Attendre ne dispense pas de respecter la loi.

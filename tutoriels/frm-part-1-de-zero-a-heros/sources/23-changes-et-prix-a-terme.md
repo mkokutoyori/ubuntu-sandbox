@@ -103,6 +103,23 @@ $$ 1 + r_{\text{nominal}} = (1 + r_{\text{réel}})(1 + \pi) $$
 
 Un placement à 7 % avec 4 % d'inflation rapporte en réalité 1,07 ÷ 1,04 − 1 = **{{= (1.07/1.04-1)*100 ; 2}} %**, un peu moins que les 3 % de la soustraction. Un pays à forte inflation a donc des taux élevés, une monnaie qui baisse, et un prix à terme qui l'annonce. Les trois phrases disent la même chose.
 
+### Vendre ce que l'on n'a pas
+
+**Vendre à découvert** (*short selling*), c'est emprunter une action, la vendre, puis la racheter pour la rendre. Le vendeur doit aussi verser au prêteur les **dividendes** de la période.
+
+Cent actions vendues à 50, un dividende de 1, un rachat à 46 : 100 × (50 − 46 − 1) = **{{= 100*(50-46-1) ; 0}} euros** de gain. Le dividende oublié est le piège favori.
+
+### Quand l'indice et son futures se disputent
+
+{{let xfi = 5000*exp((0.04-0.015)*0.25)}}
+Un indice vaut 5 000, le taux est de 4 %, le rendement des dividendes de 1,5 %, l'échéance dans trois mois. Prix à terme : 5 000 e^0,025×0,25^ = **{{= xfi ; 2}}**. Le futures cote 5 050 ? On achète le panier d'actions, on vend le futures, et l'on garde {{= 5050-xfi ; 2}} points. C'est l'**arbitrage sur indice** (*index arbitrage*), confié à des ordinateurs : il faut acheter des centaines d'actions en une seconde.
+
+### Le swap de change
+
+Verrières a des dollars aujourd'hui et en aura besoin dans trois mois. Elle peut les vendre au comptant **et** les racheter à terme, en une seule opération : c'est un **swap de change** (*FX swap*). Une opération à terme **seule** s'appelle un *outright*. Le swap ne prend aucun pari sur le cours : c'est un prêt dans une monnaie contre un emprunt dans l'autre.
+
+Et quand on encaisse en cinq devises ? Une **option sur panier** (*basket option*) coûte moins cher que cinq options : les devises ne bougent pas toutes ensemble, et l'on n'assure que le total.
+
 ### À l'examen
 
 {{drill:ch23}}

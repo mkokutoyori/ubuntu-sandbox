@@ -103,6 +103,12 @@ Tamarin achète une obligation à 5 ans, coupon de 4 %, rendement de 4,5 %. Un a
 
 Le temps a rapporté {{= xB(0.045,4)-xB(0.045,5)+4 ; 3}} (coupon et glissement), le marché {{= xB(0.042,4)-xB(0.045,4) ; 3}}. Le premier était prévisible. Le second était de la chance, ou du talent : relisez le chapitre 14 avant de choisir.
 
+### L'obligation en pièces détachées
+
+Le Trésor américain autorise à **découper** ses obligations : chaque coupon et le capital deviennent des zéro-coupons séparés, les ***STRIPS***. Une obligation à 10 ans et coupons semestriels donne vingt **C-STRIPS** (les coupons) et un **P-STRIPS** (le *principal*).
+
+La différence compte. Un C-STRIPS peut servir à reconstituer n'importe quelle obligation qui paie à cette date ; un P-STRIPS ne sert qu'à **la sienne**, et son prix suit donc la cherté de cette obligation. Si la somme des morceaux ne vaut pas le tout, on achète le moins cher et l'on vend l'autre : la loi du prix unique, encore elle.
+
 ### À l'examen
 
 {{drill:ch36}}
