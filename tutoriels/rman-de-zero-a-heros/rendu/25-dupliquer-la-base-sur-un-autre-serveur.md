@@ -493,7 +493,7 @@ SQL> SELECT name, dbid, open_mode FROM v$database;
 
 NAME            DBID OPEN_MODE
 --------- ---------- --------------------
-ESSAI     1683895124 READ WRITE
+ESSAI     1793721314 READ WRITE
 
 SQL> SELECT COUNT(*), SUM(montant) FROM refuge.dons;
 
@@ -646,7 +646,7 @@ SQL> SELECT name, dbid, open_mode FROM v$database;
 
 NAME            DBID OPEN_MODE
 --------- ---------- --------------------
-ESSAI     3873762847 READ WRITE
+ESSAI     1500563689 READ WRITE
 
 SQL> SELECT COUNT(*), SUM(montant) FROM refuge.dons;
 

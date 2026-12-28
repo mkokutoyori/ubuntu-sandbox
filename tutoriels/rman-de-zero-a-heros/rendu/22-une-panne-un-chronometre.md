@@ -87,7 +87,7 @@ ALTER SYSTEM CHECKPOINT
 ERROR at line 1:
 ORA-03113: end-of-file on communication channel
 Process ID: 2521
-Session ID: 754 Serial number: 40022
+Session ID: 754 Serial number: 12066
 ```
 
 La première requête répond encore, puis l'instance s'effondre sous nos yeux : `ORA-03113`, la connexion est coupée. Une instance qui meurt toute seule, c'est presque toujours un fichier **vital** qui manque. Essayons de la relancer :

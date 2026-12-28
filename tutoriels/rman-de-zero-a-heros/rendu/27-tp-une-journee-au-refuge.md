@@ -95,9 +95,9 @@ RMAN> RESTORE DATABASE VALIDATE;
 [... 11 lignes omises ...]
 channel ORA_DISK_1: piece handle=/sauvegardes/ORCL_20270118_7g5csecu_1_1.bkp tag=NOTAIRE
 [... 3 lignes omises ...]
-channel ORA_DISK_2: piece handle=/sauvegardes/ORCL_20270119_9e5cuj9a_1_1.bkp tag=TAG20270119T144810
+channel ORA_DISK_2: piece handle=/sauvegardes/ORCL_20270119_9e5cuj9d_1_1.bkp tag=TAG20270119T144813
 [... 3 lignes omises ...]
-channel ORA_DISK_1: piece handle=/sauvegardes/ORCL_20270119_9d5cuj9a_1_1.bkp tag=TAG20270119T144810
+channel ORA_DISK_1: piece handle=/sauvegardes/ORCL_20270119_9d5cuj9d_1_1.bkp tag=TAG20270119T144813
 [... 2 lignes omises ...]
 Finished restore at 19-JAN-27
 [... 1 ligne omise ...]

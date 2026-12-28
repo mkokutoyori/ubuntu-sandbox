@@ -18,22 +18,22 @@ SQL> SELECT dbms_rowid.rowid_block_number(rowid) AS bloc, COUNT(*) AS dons,
 
       BLOC       DONS MIN(DON_ID) MAX(DON_ID)
 ---------- ---------- ----------- -----------
-       195        199           1         294
-       196        199         295         493
-       197        199         494         692
-       198        199         693         891
-       199        199         892        1090
-       200        199        1091        1289
-       201        199        1290        1488
-       202        199        1489        1687
-       203        199        1688        1886
-       204        199        1887        2085
-       205        199        2086        2284
+       195        249           1         344
+       196        204         345         548
+       197        191         549         739
+       198        191         740         930
+       199        191         931        1121
+       200        191        1122        1312
+       201        191        1313        1503
+       202        191        1504        1694
+       203        191        1695        1885
+       204        191        1886        2076
+       205        191        2077        2267
 
 11 rows selected.
 ```
 
-`ROWID` est l'adresse exacte d'une ligne : le fichier, le bloc, la place dans le bloc. Le paquet `DBMS_ROWID` sait la décortiquer. Voici les onze premiers blocs de la table : moins de deux cents dons dans chacun, soit une vingtaine de blocs pour les 3309 dons.
+`ROWID` est l'adresse exacte d'une ligne : le fichier, le bloc, la place dans le bloc. Le paquet `DBMS_ROWID` sait la décortiquer. Voici les onze premiers blocs de la table : environ deux cents dons dans chacun, un peu plus dans le premier, où les noms sont courts, soit une vingtaine de blocs pour les 3309 dons.
 
 ::: question
 Comment un bloc peut-il s'abîmer tout seul ? Bernard y est pour quelque chose ?
@@ -47,7 +47,7 @@ Nous n'allons pas attendre dix ans. La commande Linux `dd` sait écrire à un en
 oracle@srv-ora:~$ dd if=/dev/urandom of=/u01/app/oracle/oradata/ORCL/refuge01.dbf bs=8192 seek=205 count=1 conv=notrunc
 1+0 records in
 1+0 records out
-8192 bytes (8.2 kB, 8.0 KiB) copied, 0.00409656 s, 2.0 MB/s
+8192 bytes (8.2 kB, 8.0 KiB) copied, 0.00122493 s, 6.7 MB/s
 oracle@srv-ora:~$ ls -l /u01/app/oracle/oradata/ORCL/refuge01.dbf
 -rw-r----- 1 oracle oinstall 52436992 Jan 18 14:18 /u01/app/oracle/oradata/ORCL/refuge01.dbf
 ```
@@ -313,11 +313,11 @@ oracle@srv-ora:~$ cd /u01/app/oracle/oradata/ORCL
 oracle@srv-ora:/u01/app/oracle/oradata/ORCL$ dd if=/dev/urandom of=refuge01.dbf bs=8192 seek=199 count=1 conv=notrunc
 1+0 records in
 1+0 records out
-8192 bytes (8.2 kB, 8.0 KiB) copied, 0.00859158 s, 953 kB/s
+8192 bytes (8.2 kB, 8.0 KiB) copied, 0.00132572 s, 6.2 MB/s
 oracle@srv-ora:/u01/app/oracle/oradata/ORCL$ dd if=/dev/urandom of=refuge01.dbf bs=8192 seek=5000 count=1 conv=notrunc
 1+0 records in
 1+0 records out
-8192 bytes (8.2 kB, 8.0 KiB) copied, 0.00495844 s, 1.7 MB/s
+8192 bytes (8.2 kB, 8.0 KiB) copied, 0.00127788 s, 6.4 MB/s
 ```
 
 Vous connaissez déjà la commande qui lit tout sans rien écrire. Au chapitre 13, elle vérifiait que la base était *sauvegardable*. Elle devient ici un détecteur :
@@ -442,7 +442,7 @@ Un dernier outil. Vous l'avez peut-être croisé dans une vieille documentation 
 oracle@srv-ora:/u01/app/oracle/oradata/ORCL$ dd if=/dev/urandom of=/u01/app/oracle/oradata/ORCL/refuge01.dbf bs=8192 seek=147 count=1 conv=notrunc
 1+0 records in
 1+0 records out
-8192 bytes (8.2 kB, 8.0 KiB) copied, 0.0108877 s, 752 kB/s
+8192 bytes (8.2 kB, 8.0 KiB) copied, 0.00132184 s, 6.2 MB/s
 ```
 
 ```sqlplus
@@ -685,7 +685,7 @@ Cette fois, le disque n'a pas écrit n'importe quoi : il a écrit des **zéros**
 oracle@srv-ora:/u01/app/oracle/oradata/ORCL$ dd if=/dev/zero of=/u01/app/oracle/oradata/ORCL/refuge01.dbf bs=8192 seek=179 count=3 conv=notrunc
 3+0 records in
 3+0 records out
-24576 bytes (25 kB, 24 KiB) copied, 0.00467586 s, 5.3 MB/s
+24576 bytes (25 kB, 24 KiB) copied, 0.00123733 s, 19.9 MB/s
 ```
 
 1. Sans interroger une seule table du Refuge, trouvez combien de blocs sont abîmés, et où.
