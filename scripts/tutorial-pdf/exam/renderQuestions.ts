@@ -1,4 +1,4 @@
-import { OPTION_LETTERS, correctLetter, parseQuestionBank, withBalancedLetters, type ExamQuestion } from './QuestionBank';
+import { OPTION_LETTERS, correctLetter, inMixedOrder, parseQuestionBank, withBalancedLetters, type ExamQuestion } from './QuestionBank';
 
 export interface ExamLabels {
   readonly question: string;
@@ -10,7 +10,7 @@ export const LABELS = {
   en: { question: 'Question', answer: 'answer' },
 } as const satisfies Record<string, ExamLabels>;
 
-const DIRECTIVE = /^\{\{(questions|answers|drill)(?:-(en))?:([a-z0-9-]+)\}\}$/gm;
+const DIRECTIVE = /^\{\{(questions|answers|drill|key|sections)(?:-(en|mixed))?:([a-z0-9-]+)\}\}$/gm;
 
 function renderQuestion(question: ExamQuestion, number: string, labels: ExamLabels): string {
   const options = question.options.map((option, index) => `**${OPTION_LETTERS[index]}.** ${option.text}`);
@@ -27,10 +27,32 @@ function renderAnswer(question: ExamQuestion, number: string, labels: ExamLabels
   return `::: exam-answer\n**${labels.question}${number}, ${labels.answer} ${correctLetter(question)}** *(${reference})*. ${right.rationale}\n\n${wrong.join('\\\n')}\n:::`;
 }
 
+const KEY_COLUMNS = 10;
+
+function renderKey(questions: readonly ExamQuestion[]): string {
+  const cells = questions.map((question, index) => `${index + 1} **${correctLetter(question)}**`);
+  const rows: string[] = [];
+  for (let start = 0; start < cells.length; start += KEY_COLUMNS) rows.push(`| ${cells.slice(start, start + KEY_COLUMNS).join(' | ')} |`);
+  const header = `|${'   |'.repeat(KEY_COLUMNS)}\n|${':-:|'.repeat(KEY_COLUMNS)}`;
+  return `${header}\n${rows.join('\n')}`;
+}
+
+function renderSections(questions: readonly ExamQuestion[]): string {
+  const sections = [...new Set(questions.map((question) => question.topic[0]))].sort();
+  const rows = sections.map((section) => {
+    const numbers = questions.flatMap((question, index) => (question.topic.startsWith(section) ? [index + 1] : []));
+    return `| **${section}** | ${numbers.join(', ')} | … / ${numbers.length} |`;
+  });
+  return `| Section | Questions | Votre score |\n|:-:|---|:-:|\n${rows.join('\n')}`;
+}
+
 export function renderExamDirectives(source: string, readBank: (name: string) => string): string {
-  return source.replace(DIRECTIVE, (_, kind: string, language: string | undefined, name: string) => {
-    const labels = LABELS[language === 'en' ? 'en' : 'fr'];
-    const questions = withBalancedLetters(parseQuestionBank(readBank(name), name), name);
+  return source.replace(DIRECTIVE, (_, kind: string, variant: string | undefined, name: string) => {
+    const labels = LABELS[variant === 'en' ? 'en' : 'fr'];
+    const written = parseQuestionBank(readBank(name), name);
+    const questions = withBalancedLetters(variant === 'mixed' ? inMixedOrder(written, name) : written, name);
+    if (kind === 'key') return renderKey(questions);
+    if (kind === 'sections') return renderSections(questions);
     const numbered = (render: typeof renderQuestion) => questions
       .map((question, index) => render(question, questions.length === 1 ? '' : ` ${index + 1}`, labels)).join('\n\n');
     if (kind === 'questions') return numbered(renderQuestion);

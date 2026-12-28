@@ -9,7 +9,9 @@ Section C du programme, 20 % de l'examen, une trentaine de questions. Vous revoi
 Vous êtes prêt à partir pour Port-Sable. Irène vous retient par la manche.
 
 « Que vas-tu chercher ?
+
 — Pourquoi on a payé trois fois.
+
 — Et si tu trouves pourquoi en dix minutes, tu rentres ? »
 
 Bonne question. La facture n'est qu'un **symptôme**. L'audit, lui, porte sur le processus. Prenons donc les choses dans l'ordre.
