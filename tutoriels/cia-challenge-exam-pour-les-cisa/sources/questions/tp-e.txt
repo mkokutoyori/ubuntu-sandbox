@@ -1,0 +1,209 @@
+# E1 (Norme 11.2)
+Un rapport détaille l'histoire du service depuis sa création, sur quatre pages, avant d'arriver au premier constat. Quelle qualité lui manque surtout ?
++ La concision. | Il contient des détails inutiles au lecteur pour comprendre et décider.
+- L'exactitude. | L'historique est peut-être parfaitement juste.
+- L'objectivité. | Rien n'indique un parti pris.
+- La complétude. | Il y a trop d'information, pas trop peu.
+
+# E1 (Norme 11.2)
+Un rapport signale un taux d'erreur de 12 %. Le dossier de travail indique 2,1 %. Quelle qualité n'est pas respectée ?
++ L'exactitude. | L'information ne correspond pas aux preuves.
+- La clarté. | Le chiffre est très clair, mais faux.
+- La concision. | La longueur du texte n'est pas en cause.
+- Le caractère constructif. | Le problème est le fait lui-même, pas le ton.
+
+# E1 (Norme 11.2)
+Un auditeur termine ses travaux en février. Le rapport est publié en novembre, alors que le système examiné a été remplacé en juin. Quelle qualité lui fait défaut ?
++ L'opportunité. | L'information arrive trop tard pour servir à la décision.
+- La complétude. | Le rapport peut contenir tous les éléments utiles.
+- L'objectivité. | Le retard ne traduit pas un parti pris.
+- L'exactitude. | Les faits étaient exacts au moment des tests.
+
+# E1 (Norme 11.2)
+Comment rendre le plus clair un constat technique destiné au Conseil ?
++ Décrire sa conséquence pour l'organisation, en termes courants. | La clarté se juge du point de vue du lecteur : il doit pouvoir décider.
+- Ajouter en annexe un glossaire de tous les sigles employés dans le texte. | Mieux que rien, mais le texte reste obscur.
+- Reproduire le message d'erreur exact affiché par le système concerné. | Utile dans le dossier, pas pour le Conseil.
+- Indiquer la version précise des logiciels et des équipements en cause. | Des détails sans intérêt pour ce lecteur.
+
+# E2 (Norme 15.1)
+Quel élément la communication finale d'une mission d'assurance doit-elle contenir, contrairement à celle d'une mission de conseil ?
++ Une conclusion sur l'efficacité des processus examinés. | La Norme 15.1 l'exige pour l'assurance, avec les constats et les limitations éventuelles.
+- Les objectifs de la mission qui a été réalisée. | Ils figurent dans la communication de toute mission.
+- Le périmètre de la mission qui a été réalisée. | Il figure aussi dans toute communication finale.
+- Les recommandations ou les plans d'actions utiles. | Ils peuvent figurer dans les deux cas.
+
+# E2 (Norme 15.1)
+Quand peut-on écrire qu'une mission a été réalisée conformément aux Normes internationales de l'audit interne ?
++ Quand la supervision et le programme qualité permettent de l'affirmer. | La mention doit être soutenue par des résultats, pas par une intention.
+- Quand l'auditeur qui l'a réalisée est titulaire du CIA en activité. | Une certification individuelle ne prouve pas la conformité de la mission.
+- Quand la charte d'audit interne mentionne l'engagement à les respecter. | L'engagement est nécessaire, mais il ne prouve rien.
+- Quand la direction auditée n'a contesté aucun des constats du rapport. | L'accord de l'audité n'a pas de lien avec la conformité.
+
+# E2 (Norme 15.1)
+Un entrepôt n'a pas pu être visité pendant une mission, à cause d'une inondation. Comment en rendre compte ?
++ Mentionner la limitation et son effet sur la conclusion. | Le lecteur doit savoir ce qui n'a pas été vu, et ce que cela change.
+- Retirer l'entrepôt du périmètre indiqué, sans autre explication. | On cacherait qu'il était prévu de le visiter.
+- Conclure sur l'entrepôt à partir des résultats des autres sites. | Rien ne permet cette extension.
+- Ne rien écrire, puisque l'événement ne dépend pas de la direction. | L'origine de la limitation ne change pas le devoir d'en informer le lecteur.
+
+# E2 (Norme 15.1)
+Outre l'action elle-même, que doit préciser la communication finale pour chaque constat à traiter ?
++ La personne responsable et la date prévue. | La Norme 15.1 demande les deux.
+- Le budget détaillé et le fournisseur choisi. | Ces décisions reviennent à la direction, et ne sont pas exigées.
+- La sanction prévue en cas de retard. | L'audit interne ne sanctionne pas.
+- Le nom de l'employé à l'origine de l'erreur. | On traite un processus, pas un coupable.
+
+# E3 (Norme 14.4)
+Des erreurs de saisie viennent d'un formulaire mal conçu. Quelle action traite la cause racine ?
++ Redessiner le formulaire avec ses utilisateurs. | Elle supprime l'origine des erreurs.
+- Corriger toutes les erreurs trouvées dans l'échantillon. | On répare le passé, et les erreurs reviendront.
+- Rappeler aux employés l'importance d'une saisie attentive. | Le problème n'est pas leur attention.
+- Embaucher une personne pour relire chaque formulaire saisi. | On ajoute un contrôle coûteux sans supprimer la cause.
+
+# E3 (Norme 14.4)
+La direction juge une recommandation trop coûteuse, mais reconnaît le risque. Quelle est la meilleure réponse de l'auditeur ?
++ Chercher avec elle une autre action qui traite le même risque. | L'objectif est de ramener le risque à un niveau acceptable, pas d'imposer une solution.
+- Maintenir la recommandation, sans discussion, puisqu'elle est techniquement la meilleure. | Une bonne solution est aussi une solution réalisable.
+- Retirer le constat, puisque la seule solution envisagée se révèle trop chère. | Le constat ne dépend pas du prix de la solution.
+- Transmettre immédiatement le désaccord au Conseil, afin qu'il puisse trancher. | Rien ne justifie de sauter la discussion et la direction générale.
+
+# E3 (Norme 13.1)
+Malgré plusieurs échanges, la direction conteste toujours un constat dont les preuves sont solides. Que doit faire l'auditeur ?
++ Maintenir le constat et présenter aussi la position de la direction. | Il n'est pas obligé de changer ses résultats sans raison valable, et les deux points de vue s'expriment selon la méthode établie.
+- Modifier la formulation du constat jusqu'à ce que la direction l'accepte entièrement. | Une formulation obtenue à l'usure n'est plus exacte.
+- Reporter l'émission du rapport jusqu'à l'obtention d'un accord écrit de la direction. | Un audité pourrait bloquer un rapport indéfiniment.
+- Émettre le rapport, sans mentionner que la direction a exprimé un avis contraire. | Le lecteur doit connaître les raisons du désaccord.
+
+# E3 (Norme 14.4)
+Un contrôle coûterait 90 000 par an, pour un risque dont la perte attendue est de 15 000 par an. Aucune loi ne l'impose. Quelle recommandation est la plus raisonnable ?
++ Une mesure plus simple, ou l'acceptation argumentée du risque par la direction. | Le coût d'un contrôle doit rester proportionné au bénéfice attendu.
+- La mise en place immédiate du contrôle, car tout risque identifié doit absolument être supprimé. | On ne supprime pas les risques à n'importe quel prix.
+- Aucune, car un constat sans solution rentable ne doit pas figurer dans la communication finale. | L'écart existe et doit être apprécié pour lui-même.
+- La prise en charge de ce contrôle par l'audit interne, afin d'en réduire le coût annuel. | L'audit interne exécuterait un contrôle de gestion.
+
+# E3 (Norme 14.4)
+Qui est responsable de choisir et de mettre en œuvre les actions qui répondent à un constat ?
++ La direction de l'activité concernée. | Elle est propriétaire du risque et de sa réponse.
+- L'auditeur qui a formulé le constat. | Il évalue si l'action répond au risque.
+- Le responsable de l'audit interne. | Il répond de la qualité de la mission, pas des actions.
+- Le comité d'audit du Conseil. | Il surveille l'avancement.
+
+# E4 (Norme 13.1)
+Quel est le but principal de la réunion de clôture ?
++ Discuter des résultats et résoudre les désaccords avant la communication finale. | Elle permet de valider les faits et de parler des actions, sans surprise ultérieure.
+- Présenter pour la première fois les constats à la direction de l'activité auditée. | Ils devraient déjà lui être connus.
+- Obtenir la signature de la direction pour autoriser l'envoi de la communication finale. | L'envoi relève du responsable de l'audit interne.
+- Évaluer la performance des employés qui ont été interrogés pendant la mission. | Ce n'est pas l'objet d'une mission d'audit.
+
+# E4 (Norme 15.1)
+Qui doit examiner et approuver la communication finale avant son émission ?
++ Le responsable de l'audit interne. | Il l'approuve et décide de sa diffusion ; il peut déléguer la tâche, pas la responsabilité.
+- Le directeur de l'activité auditée. | Il réagit aux constats ; il n'approuve pas le rapport.
+- Le directeur général de l'organisation. | Son approbation préalable menacerait l'indépendance.
+- Le président du comité d'audit. | Il reçoit les résultats importants.
+
+# E4 (Norme 15.1)
+Une faiblesse constatée en avril a été entièrement corrigée par la direction en mai, avant l'émission du rapport en juin. Que doit faire l'auditeur ?
++ Conserver le constat en indiquant que l'action a été réalisée. | La Norme 15.1 demande de reconnaître les actions engagées ou terminées avant la communication finale.
+- Supprimer le constat, puisque le problème n'existe plus à la date du rapport. | Le risque a existé, et l'information reste utile.
+- Conserver le constat sans parler de la correction, qui est postérieure aux tests. | Ce serait incomplet et injuste envers la direction.
+- Retarder le rapport d'une année, pour vérifier que la correction est durable. | Le suivi répondra à cette question.
+
+# E4 (Norme 11.3)
+Un partenaire commercial demande une copie d'un rapport d'audit interne. Que doit faire le responsable de l'audit interne avant de répondre ?
++ Consulter le service juridique ou la direction générale. | Avant toute diffusion à l'extérieur, il prend conseil, sauf si la loi en dispose autrement.
+- Transmettre une version dont il a lui-même retiré les constats les plus sensibles. | La décision de diffuser n'est pas encore prise.
+- Refuser, car les rapports d'audit interne sont interdits à toute personne extérieure. | Une diffusion externe est possible, dans un cadre précis.
+- Demander l'accord de l'auditeur qui a rédigé le rapport avant de le transmettre. | Il n'a pas ce pouvoir.
+
+# E4 (Norme 11.4)
+Quels critères permettent de décider si une erreur dans un rapport déjà émis doit être corrigée auprès des destinataires ?
++ Des critères d'importance convenus avec le Conseil. | La Norme 11.4 s'applique aux erreurs et omissions significatives, selon de tels critères.
+- La date de l'erreur, qui ne doit pas remonter à plus d'un mois. | Aucun délai de ce genre n'existe.
+- Le nombre de destinataires qui se sont plaints de l'erreur. | L'erreur peut être grave sans que personne l'ait remarquée.
+- L'avis de l'auditeur qui a commis l'erreur dans son travail. | Il est mal placé pour en juger seul.
+
+# E4 (Norme 15.1)
+Le même rapport doit être présenté au Conseil et au responsable d'un atelier. Quelle approche est la plus appropriée ?
++ Adapter le niveau de détail à chacun, sans changer les conclusions. | Plusieurs versions sont possibles ; le fond doit rester le même.
+- Envoyer exactement le même document aux deux, par souci d'égalité. | Leurs besoins d'information sont différents.
+- Adoucir les conclusions pour le Conseil, afin de protéger la direction. | On tromperait celui qui surveille.
+- Réserver les constats au Conseil et n'envoyer que les actions à l'atelier. | Le responsable doit comprendre pourquoi il agit.
+
+# E5 (Norme 14.3)
+Un contrôle est bien conçu, mais il n'a été appliqué que dans la moitié des cas examinés. Que peut-on dire du risque résiduel ?
++ Il est plus élevé que ce que la direction avait prévu. | Une bonne conception sans application régulière ne réduit pas le risque comme attendu.
+- Il est égal à zéro, puisque la conception du contrôle est bonne. | Aucun contrôle ne ramène le risque à zéro, encore moins s'il n'est pas appliqué.
+- Il est égal au risque inhérent, puisque le contrôle a échoué. | Il a fonctionné une fois sur deux : il réduit un peu le risque.
+- Il ne peut pas être évalué tant que le contrôle n'est pas parfait. | L'évaluation porte sur la situation réelle.
+
+# E5
+Quel est le principal intérêt d'une échelle de notation commune à toutes les missions ?
++ Permettre au Conseil de comparer les résultats entre les activités. | Une échelle définie et connue donne une image rapide et cohérente.
+- Éviter d'avoir à expliquer les constats dans la communication finale. | La note ne remplace pas l'explication.
+- Répartir les activités auditées en nombre égal entre chaque note. | Une note reflète la situation, pas une distribution.
+- Récompenser les directeurs dont les activités sont les mieux notées. | L'échelle n'a pas cet objet, et cela fausserait les échanges.
+
+# E5
+Pourquoi classer les constats d'une mission par ordre de priorité ?
++ Pour que la direction traite d'abord les risques les plus importants. | Ses moyens sont limités : la hiérarchie guide l'action.
+- Pour présenter les constats dans l'ordre où ils ont été découverts. | Cet ordre n'a pas de sens pour le lecteur.
+- Pour supprimer du dossier ceux qui sont jugés les moins importants. | Ils restent documentés.
+- Pour montrer au Conseil le volume de travail réalisé par l'équipe. | Ce n'est pas le but d'un constat.
+
+# E6 (Norme 11.5)
+Comment déterminer si un risque accepté par la direction est inacceptable pour l'organisation ?
++ Le comparer à l'appétence et à la tolérance au risque de l'organisation. | Ce sont les limites que l'organisation s'est données.
+- Le comparer aux risques acceptés par les principaux concurrents. | Chaque organisation fixe ses propres limites.
+- Se fier au sentiment de l'auditeur qui a réalisé les tests. | Un sentiment n'est pas un critère.
+- Vérifier si une perte s'est déjà produite dans le passé. | Un risque peut être inacceptable avant son premier incident.
+
+# E6 (Norme 11.5)
+Le responsable de l'audit a discuté d'un risque inacceptable avec la direction générale, qui maintient sa position. Quelle est l'étape suivante ?
++ Porter la question au Conseil. | La direction générale n'ayant pas résolu la question, elle est escaladée au Conseil.
+- Signaler le risque à l'autorité de contrôle du secteur. | Sans obligation légale, ce n'est pas l'étape suivante.
+- Refaire la mission pour rassembler des preuves plus convaincantes. | Les faits ne sont pas en cause.
+- Accepter la décision, qui relève de la seule direction générale. | Au-delà des limites de l'organisation, le Conseil doit savoir.
+
+# E6 (Norme 11.5)
+Le Conseil, pleinement informé, décide d'accepter le risque que le responsable de l'audit interne juge trop élevé. Rien n'est illégal. Que doit faire ce dernier ?
++ Documenter la décision et continuer de suivre l'évolution du risque. | Il n'a pas à résoudre le risque ; la décision a été prise par l'organe compétent.
+- Mettre en place des contrôles compensatoires avec l'aide de son équipe. | Ce serait assumer une responsabilité de gestion.
+- Informer les actionnaires de la décision qui vient d'être prise par le Conseil. | Ce n'est pas son rôle.
+- Inscrire la même mission au plan suivant, jusqu'au changement de la décision. | Le plan se fonde sur les risques, pas sur l'insistance.
+
+# E7 (Norme 15.2)
+Quel facteur doit surtout déterminer l'étendue des vérifications de suivi ?
++ L'importance du constat. | La Norme 15.2 demande d'adapter les procédures à la gravité du constat.
+- La longueur du rapport d'origine. | Elle n'a aucun rapport avec le risque.
+- L'ancienneté du directeur concerné. | Elle ne dit rien de la correction.
+- Le nombre d'auditeurs disponibles. | Il limite les moyens ; il ne détermine pas le besoin.
+
+# E7 (Norme 15.2)
+La direction affirme avoir mis en place, la semaine dernière, un contrôle mensuel qui répond à un constat important. Quand l'auditeur pourra-t-il en évaluer l'efficacité ?
++ Lorsque le contrôle aura fonctionné plusieurs fois. | Un contrôle mensuel a besoin de quelques mois pour laisser des preuves de son application.
+- Immédiatement, en lisant la nouvelle procédure. | La lecture renseigne sur la conception, pas sur l'application.
+- Jamais, car le suivi se limite aux déclarations de la direction. | Pour un constat important, une déclaration ne suffit pas.
+- Seulement lors de la prochaine mission prévue sur cette activité. | Elle peut être très lointaine, et le constat est important.
+
+# E7 (Norme 15.2)
+Un service visé par un plan d'actions a été fermé, et son activité définitivement arrêtée. Comment traiter l'action restée ouverte ?
++ La clore, en documentant la raison. | Le risque a disparu avec l'activité ; la justification est conservée.
+- La maintenir ouverte, puisqu'elle n'a jamais été réalisée. | Elle n'a plus d'objet.
+- L'attribuer à un autre service, pour qu'elle soit réalisée. | L'autre service n'a pas ce risque.
+- La supprimer de l'outil de suivi, sans laisser de commentaire. | On perdrait la trace de la décision.
+
+# E8 (Norme 15.2)
+Un plan d'actions a dépassé son échéance, et rien n'a commencé. Quelle est la première démarche de l'auditeur ?
++ Demander une explication à la direction et la documenter. | C'est la première étape prévue ; la discussion avec le responsable de l'audit vient ensuite.
+- Informer le Conseil que la direction n'a pas respecté son engagement. | Plusieurs étapes doivent précéder.
+- Fixer lui-même une nouvelle échéance et la communiquer à la direction. | La date est un engagement de la direction.
+- Relever la note de gravité du constat dans le rapport d'origine. | On ne modifie pas un rapport pour marquer un retard.
+
+# E8 (Norme 15.2)
+La direction repousse depuis un an la correction d'un constat élevé, sans raison convaincante. Que doit déterminer le responsable de l'audit interne ?
++ Si, par son inaction, elle a accepté un risque qui dépasse la tolérance. | La Norme 15.2 lui confie ce jugement ; si la réponse est oui, il suit la Norme 11.5.
+- Si le constat d'origine était suffisamment bien rédigé pour être compris. | Ce n'est plus la question après un an d'échanges.
+- Si l'auditeur chargé du suivi a manqué d'autorité face à la direction. | L'exécution des actions relève de la direction.
+- Si une nouvelle mission complète doit remplacer celle qui avait été réalisée. | Les faits sont connus ; c'est la décision qui manque.

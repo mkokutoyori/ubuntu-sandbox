@@ -171,6 +171,13 @@ const figures = {
     ['3. Il en discute avec la direction générale', BLUE],
     ['4. Pas de solution ? Il porte le sujet au Conseil, qui décide', RED],
   ], 640),
+  'escalade-du-suivi': ladder([
+    ['1. Échéance dépassée : obtenir une explication, la documenter', GREY],
+    ["2. En discuter avec le responsable de l'audit interne", BLUE],
+    ['3. Inaction = risque accepté au-delà de la tolérance ?', ORANGE],
+    ['4. Direction générale', VIOLET],
+    ['5. Conseil, si rien ne change', RED],
+  ], 640),
 };
 
 for (const [name, svg] of Object.entries(figures)) writeFileSync(join(here, `${name}.svg`), `${svg}\n`);
