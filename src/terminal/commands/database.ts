@@ -18,7 +18,7 @@ import { damagedBlocksIn } from '@/database/oracle/storage/DamagedBlocks';
 import { declaredBytesOfImage } from '@/database/oracle/storage/OracleFileSize';
 import type { ByteRange } from '@/network/devices/linux/VirtualFileSystem';
 import { superuserAdmittedAsOsdba } from '@/network/devices/linux/OracleOsAuthentication';
-import { binaryStubContent, SHIPPED_STUB_CONTENT } from '@/network/devices/linux/service/CriticalFiles';
+import { binaryStubContent } from '@/network/devices/linux/service/CriticalFiles';
 import { OracleDatabase } from '@/database/oracle/OracleDatabase';
 import { SQLPlusSession } from '@/database/oracle/commands/SQLPlusSession';
 import type { SqlPlusRestrictLevel } from '@/database/oracle/commands/SqlPlusRestriction';
@@ -42,7 +42,7 @@ import { oracleServerNetwork, type NetworkedDevice } from '@/network/oracle-net/
 import { answerBrokerCommand } from '@/adapters/OracleBrokerDmon';
 import { OracleControlFileAutobackup } from '@/adapters/OracleControlFileAutobackup';
 import { OracleRoleTransition } from '@/adapters/OracleRoleTransition';
-import { OracleSystemdSync } from '@/adapters/OracleSystemdSync';
+import { OracleSystemdSync, listenerStoppedOn } from '@/adapters/OracleSystemdSync';
 import { OracleAuditSyslogSync } from '@/adapters/OracleAuditSyslogSync';
 import { OracleListenerTcpSync } from '@/adapters/OracleListenerTcpSync';
 import { adoptMountedDatabase, describeMountedDatabase, revivedDatabaseIdentity, savedDatabaseIdentity, type SavedDatabaseIdentity } from '@/adapters/OracleDatabaseDuplication';
@@ -352,7 +352,9 @@ export function getOracleDatabase(deviceId: string): OracleDatabase {
     // (dbstart/systemd would have started it); `lsnrctl stop` still
     // takes it down realistically (ORA-12541 on @connects).
     const bootedHost = dev as unknown as { systemdUnitIsStopped?: (unit: string) => boolean } | undefined;
-    if (bootedHost?.systemdUnitIsStopped?.(ORACLE_STACK_UNIT) !== true) db.instance.startListener();
+    const listenerRuns = bootedHost?.systemdUnitIsStopped?.(ORACLE_STACK_UNIT) !== true
+      && !listenerStoppedOn(EquipmentRegistry.getInstance().getById(deviceId) ?? null, db.instance.config.sid);
+    if (listenerRuns) db.instance.startListener();
     // A RAC joiner shares the founding node's storage/catalog — installing
     // the demo schemas again would try to re-CREATE the same USERS/tables
     // against data that already has them.
@@ -366,8 +368,10 @@ export function getOracleDatabase(deviceId: string): OracleDatabase {
     // materialised so it never recreates a file the user later deletes.
     sync.primeDatafiles(deviceId);
     sync.primeSgaMemory(deviceId);
-    listenerTcp.primeListener(deviceId);
-    db.instance.listener.announceStart();
+    if (listenerRuns) {
+      listenerTcp.primeListener(deviceId);
+      db.instance.listener.announceStart();
+    }
 
     if (racInfo) {
       // instance_name defaults to the SID (initParameters()); a RAC
@@ -1005,7 +1009,7 @@ Completed: ALTER DATABASE OPEN
   }
   const homeFiles: Array<[string, string, number]> = [
     ...Object.entries(ORACLE_HOME_PROGRAMS).map(([program, mode]): [string, string, number] => [program, binaryStubContent(program), mode]),
-    ...Object.entries(ORACLE_HOME_SCRIPTS).map(([script, mode]): [string, string, number] => [script, SHIPPED_STUB_CONTENT, mode]),
+    ...Object.entries(ORACLE_HOME_SCRIPTS).map(([script, mode]): [string, string, number] => [script, '#!/bin/sh\n', mode]),
   ];
   const placed: Array<[string, string, number]> = [
     ...homeFiles.map(([name, content, mode]): [string, string, number] => [`${ORACLE_CONFIG.BIN_DIR}/${name}`, content, mode]),

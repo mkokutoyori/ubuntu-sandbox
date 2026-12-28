@@ -47,7 +47,7 @@ import { Bind9EncryptedListeners } from './Bind9EncryptedListeners';
 import { Bind9PlainListeners } from './Bind9PlainListeners';
 import type { Zone } from '@/network/dns/zone/Zone';
 import type { ResourceRecord, ResourceRecordData, NsRecordData, ARecordData } from '@/network/dns/wire/ResourceRecord';
-import type { ForwardMode, NamedConfig, NamedRemoteServer, NamedView, NamedZone } from './NamedConfig';
+import type { ForwardMode, NamedConfig, NamedControls, NamedKey, NamedRemoteServer, NamedView, NamedZone } from './NamedConfig';
 import { DOT_PORT } from '@/network/dns/transport/DnsTlsTransport';
 import { DNS_PORT } from '@/network/dns/transport/DnsUdpTransport';
 import { timeoutsFromTenths, type DnsStreamTimeouts } from '@/network/dns/transport/DnsStreamTimeouts';
@@ -55,7 +55,7 @@ import type { TransferEndpoint, TransferTls } from '@/network/dns/transfer/Trans
 import { pemToCertChain } from '@/network/pki/pem';
 import type { X509Certificate } from '@/network/pki/X509Certificate';
 import type { RndcWireEnvelope } from './RndcWireCodec';
-import type { AclHostEnvironment } from './NamedAcl';
+import { AddressMatchList, type AclHostEnvironment } from './NamedAcl';
 import type { DnsMessage } from '@/network/dns/wire/DnsMessage';
 import type { EndHost } from '@/network/devices/EndHost';
 import type { OperationResult } from '../LinuxServiceManager';
@@ -66,6 +66,7 @@ export interface Bind9Files {
   write(path: string, content: string): void;
   log?(message: string): void;
   systemAnchors?(): readonly X509Certificate[];
+  processId?(): number | undefined;
 }
 
 export interface ZoneReloadResult extends OperationResult {
@@ -77,6 +78,8 @@ type ConfigLoadResult =
   | { ok: false; error: string };
 
 export const NAMED_CONF_PATH = '/etc/bind/named.conf';
+export const RNDC_KEY_PATH = '/etc/bind/rndc.key';
+export const RNDC_PORT = 953;
 const PROCESS_NAME = 'named';
 const LOOPBACK = '127.0.0.1';
 
@@ -591,11 +594,26 @@ export class Bind9Service {
 
   /** Opens the real `rndc` control channel(s) declared by `controls{}` — a no-op if none are configured. */
   private startRndc(config: NamedConfig): void {
-    if (config.controls.length === 0) return;
+    const { controls, keys } = config.declaresControls ? config : this.defaultControls();
+    if (controls.length === 0) return;
     this.rndcServer = new RndcServer(
-      this.host, this.rndcChannel, config.controls, config.keys, () => this.aclEnvironment(),
+      this.host, this.rndcChannel, controls, keys, () => this.aclEnvironment(),
+      () => ({ processName: PROCESS_NAME, pid: this.files.processId?.() }),
     );
     this.rndcServer.start();
+  }
+
+  private defaultControls(): { readonly controls: readonly NamedControls[]; readonly keys: ReadonlyMap<string, NamedKey> } {
+    const text = this.readFile(RNDC_KEY_PATH);
+    if (text === null) return { controls: [], keys: new Map() };
+    try {
+      const { keys } = buildNamedConfig(parseNamedConf(text, { file: RNDC_KEY_PATH }));
+      const allow = AddressMatchList.localhost();
+      return { keys, controls: ['127.0.0.1', '::1'].map((address) => ({ address, port: RNDC_PORT, allow, keys: [...keys.keys()] })) };
+    } catch (error) {
+      if (error instanceof NamedConfSyntaxError || error instanceof NamedConfigError) return { controls: [], keys: new Map() };
+      throw error;
+    }
   }
 
   private stopRndc(): void {

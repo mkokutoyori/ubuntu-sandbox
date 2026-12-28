@@ -154,7 +154,7 @@ Voici la panne la plus fréquente du chapitre, peut-être du livre. Kermaric veu
 
 {{step:ch13-nat-pings}}
 
-Internet marche ! Et le tunnel ne marche plus. `Destination net unreachable`, répond… l'opérateur, qui n'aurait jamais dû voir passer ce paquet. Que s'est-il produit ?
+Internet marche ! Et le tunnel ne marche plus. `Destination net unreachable`, répond… l'opérateur, qui n'aurait jamais dû voir passer ce paquet. (Quant au « 0 % de perte », ne lui faites pas confiance : Windows compte aussi les réponses qui disent non.) Que s'est-il produit ?
 
 {{step:ch13-nat-table}}
 

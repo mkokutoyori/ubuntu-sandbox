@@ -129,7 +129,7 @@ export function consumeOptionBag(
     for (const place of places) {
       const brut = tokens[index + 1];
       if (brut === undefined) {
-        if (place.optional) break;
+        if (place.optional) { args[option.keyword] ??= option.keyword; break; }
         return { kind: 'incomplete' };
       }
       /*
@@ -146,7 +146,7 @@ export function consumeOptionBag(
         break;
       }
       if (!argumentAccepts(place, brut)) {
-        if (place.optional) break;
+        if (place.optional) { args[option.keyword] ??= option.keyword; break; }
         return { kind: 'invalid', at: index + 1 };
       }
       args[place.name] = resolveEnumValue(place, brut) ?? brut;

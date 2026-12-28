@@ -1,5 +1,6 @@
 import type { CommandSpec } from '../../CommandTable';
 import type { ArgumentSpec } from '../../ArgumentTypes';
+import { IPAddress } from '../../../network/core/types';
 import { TUNNEL_MODES, isTunnelMode, isTunnelModeHead } from './tunnelModes';
 import { CliInvalidInput, CliIncomplete } from '../../../network/devices/shells/cli/CliDiagnostic';
 
@@ -7,6 +8,8 @@ export interface TunnelHost {
   selectedInterfaceName(): string | null;
   pendingInterfaceConfig(iface: string): Record<string, unknown>;
   onTunnelModeSet(iface: string, mode: string): void;
+  tunnelSettingsChanged(iface: string): void;
+  canonicalInterfaceName(typed: string): string | null;
 }
 
 function host(device: unknown): TunnelHost | null {
@@ -14,14 +17,37 @@ function host(device: unknown): TunnelHost | null {
   return typeof candidate?.selectedInterfaceName === 'function' ? candidate : null;
 }
 
-function assign(device: unknown, key: string, value: string): string {
+function assign(device: unknown, key: string, value: unknown): string {
   const target = host(device);
   const iface = target?.selectedInterfaceName();
   if (!target || !iface) return '';
 
   target.pendingInterfaceConfig(iface)[key] = value;
-  if (key === 'tunnelMode') target.onTunnelModeSet(iface, value);
+  if (key === 'tunnelMode') target.onTunnelModeSet(iface, String(value));
+  target.tunnelSettingsChanged(iface);
   return '';
+}
+
+function clear(device: unknown, key: string): string {
+  const target = host(device);
+  const iface = target?.selectedInterfaceName();
+  if (!target || !iface) return '';
+
+  delete target.pendingInterfaceConfig(iface)[key];
+  target.tunnelSettingsChanged(iface);
+  return '';
+}
+
+function toggle(id: string, keyword: string, field: string, description: string): CommandSpec {
+  return {
+    id,
+    path: ['tunnel', keyword],
+    description,
+    modes: ['config-if', 'config-subif'],
+    minPrivilege: 15,
+    run: (session) => assign(session.device, field, true),
+    undo: (session) => clear(session.device, field),
+  };
 }
 
 function setter(
@@ -35,6 +61,8 @@ function setter(
     modes: ['config-if', 'config-subif'],
     minPrivilege: 15,
     run: (session, args) => assign(session.device, field, args[argument.name]),
+    undo: (session) => clear(session.device, field),
+    undoOmitsArguments: true,
   };
 }
 
@@ -69,8 +97,10 @@ const PATH_MTU_DISCOVERY: CommandSpec = {
 
     target.pendingInterfaceConfig(iface).tunnelPathMtuDiscovery =
       parsePathMtuDiscovery(args.options ?? '');
+    target.tunnelSettingsChanged(iface);
     return '';
   },
+  undo: (session) => clear(session.device, 'tunnelPathMtuDiscovery'),
 };
 
 const MODE: CommandSpec = {
@@ -94,25 +124,43 @@ const MODE: CommandSpec = {
     }
     return assign(session.device, 'tunnelMode', mode);
   },
+  undo: (session) => clear(session.device, 'tunnelMode'),
+  undoOmitsArguments: true,
 };
 
-const IPV4_OCTET = '(?:25[0-5]|2[0-4]\\d|1?\\d?\\d)';
+const SOURCE: CommandSpec = {
+  id: 'tunnel-source',
+  path: ['tunnel', 'source', { name: 'value', type: 'REST' }],
+  description: 'Set tunnel source',
+  modes: ['config-if', 'config-subif'],
+  minPrivilege: 15,
+  run: (session, args) => {
+    const typed = args.value.trim().split(/\s+/);
+    const joined = typed.join('');
+    if (typed.length === 1 && IPAddress.isValid(joined)) return assign(session.device, 'tunnelSource', joined);
 
-const TUNNEL_SOURCE_PATTERN = new RegExp(
-  `^(?:${IPV4_OCTET}(?:\\.${IPV4_OCTET}){3}|[A-Za-z][A-Za-z-]*\\d+(?:/\\d+)*(?:\\.\\d+)?)$`);
+    const name = host(session.device)?.canonicalInterfaceName(joined) ?? null;
+    if (name === null) throw new CliInvalidInput({ token: typed[0] });
+    return assign(session.device, 'tunnelSource', name);
+  },
+  undo: (session) => clear(session.device, 'tunnelSource'),
+  undoOmitsArguments: true,
+};
 
 export const TUNNEL_FAMILY: readonly CommandSpec[] = Object.freeze([
   PATH_MTU_DISCOVERY,
-  // `tunnel source` prend une adresse OU un nom d'interface : le socle
-  // ne sait pas encore declarer une union, et annoncer une seule des deux
-  // decrirait faux la moitie des usages. `WORD` dit ce qu'on sait.
-  setter('tunnel-source', 'source', 'tunnelSource', 'Set tunnel source',
-    { name: 'value', type: 'WORD', pattern: TUNNEL_SOURCE_PATTERN }),
+  SOURCE,
   setter('tunnel-destination', 'destination', 'tunnelDest', 'Set tunnel destination',
     { name: 'value', type: 'IP_ADDR' }),
   MODE,
   setter('tunnel-key', 'key', 'tunnelKey', 'Set tunnel key',
     { name: 'value', type: 'INT', range: [0, 4294967295] }),
+  toggle('tunnel-checksum', 'checksum', 'tunnelChecksum', 'enable end to end checksumming of packets'),
+  toggle('tunnel-sequence-datagrams', 'sequence-datagrams', 'tunnelSequence', 'drop datagrams arriving out of order'),
+  setter('tunnel-ttl', 'ttl', 'tunnelTtl', 'set time to live',
+    { name: 'value', type: 'INT', range: [1, 255] }),
+  setter('tunnel-tos', 'tos', 'tunnelTos', 'set type of service byte',
+    { name: 'value', type: 'INT', range: [0, 255] }),
   setter('tunnel-vrf', 'vrf', 'tunnelVrf', 'Set tunnel VRF',
     { name: 'value', type: 'WORD' }),
 ]);

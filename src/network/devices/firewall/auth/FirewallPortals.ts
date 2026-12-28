@@ -1,7 +1,10 @@
 import type { TcpStack } from '../../../tcp/TcpStack';
 import type { VdomContext } from '../vdom/VdomRegistry';
 import type { CertificateStore } from '../vpn/CertificateStore';
-import { SslVpnPortal } from '../vpn/SslVpnPortal';
+import type { IScheduler } from '@/events/Scheduler';
+import { SslVpnPortal, type SslVpnPortNeighbour } from '../vpn/SslVpnPortal';
+import { sslVpnInterface } from '../vpn/SslVpnInterface';
+import type { SslVpnTunnelHost } from '../vpn/SslVpnTunnels';
 import {
   AuthPortal, buildAuthPortal, AUTH_PORTAL_PORT, AUTH_PORTAL_HTTPS_PORT,
   type RemoteAuthOutcome,
@@ -16,6 +19,9 @@ export interface FirewallPortalDeps {
   readonly remoteAuthenticate: (
     vdom: string, server: string, user: string, password: string,
   ) => Promise<RemoteAuthOutcome>;
+  readonly scheduler: () => IScheduler;
+  readonly sslVpnNeighbour: SslVpnPortNeighbour;
+  readonly sslVpnTunnelHost: (vdom: string) => Omit<SslVpnTunnelHost, 'random'>;
   readonly deliverSecondFactorCode?: (vdom: string, recipient: string, code: string) => Promise<boolean>;
 }
 
@@ -45,7 +51,18 @@ export function buildFirewallPortals(deps: FirewallPortalDeps): FirewallPortals 
   const sslVpn = new SslVpnPortal({
     tcp: deps.tcp,
     now: deps.now,
-    authenticate: (address, credentials) => auth.authenticate(address, credentials),
+    authenticate: async (address, credentials) => {
+      const verified = await auth.verify(address, credentials);
+      return 'refusal' in verified ? verified.refusal : { ok: true, user: credentials.username, groups: verified.groups };
+    },
+    scheduler: deps.scheduler,
+    policies: (vdom) => deps.vdom(vdom).policy.ordered()
+      .filter((rule) => rule.enabled && rule.action === 'allow' && rule.from.includes(sslVpnInterface(vdom)))
+      .map((rule) => ({ groups: rule.authGroups ?? [], users: rule.authUsers ?? [], destinations: rule.destination })),
+    addressRanges: (vdom, names) => deps.vdom(vdom).objects.ipv4RangesOf(names),
+    tunnelHost: deps.sslVpnTunnelHost,
+    neighbour: deps.sslVpnNeighbour,
+    log: (vdom, draft) => { deps.vdom(vdom).logs.append(draft); },
     groupsOf: (user, address) => deps.vdom(deps.vdomOfClient(address)).users.groupsOf(user),
     certificate: (name) => {
       const declared = deps.certificates().local(name);

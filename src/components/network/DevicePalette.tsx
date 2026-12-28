@@ -2,7 +2,7 @@
  * DevicePalette - Sidebar with draggable device types
  */
 
-import { useRef, useState } from 'react';
+import { useState } from 'react';
 import { ChevronDown, ChevronRight, GripVertical } from 'lucide-react';
 import { DEVICE_CATEGORIES, isFullyImplemented } from '@/network/core/deviceCatalog';
 import { loadDevicePlatform } from '@/network/devices/platformLoaders';
@@ -29,23 +29,15 @@ export function DevicePalette() {
   // Keyboard/click equivalent of dragging a device onto the canvas — the
   // only way to add a device used to be HTML5 drag-and-drop, which is
   // unreachable without a pointer (rapport 09 audit).
-  const devicesBeingLoaded = useRef(0);
   const addDeviceViaKeyboard = (type: (typeof DEVICE_CATEGORIES)[number]['devices'][number]['type']) => {
-    const count = getDevices().length + devicesBeingLoaded.current;
+    const count = getDevices().length + useNetworkStore.getState().arrivingDevices.length;
     const col = count % ADD_GRID_COLS;
     const row = Math.floor(count / ADD_GRID_COLS);
-    devicesBeingLoaded.current++;
     requestDevice(
       type,
       ADD_GRID_ORIGIN.x + col * ADD_GRID_STEP,
       ADD_GRID_ORIGIN.y + row * ADD_GRID_STEP,
-      (device) => {
-        devicesBeingLoaded.current--;
-        selectDevice(device.id);
-      },
-      () => {
-        devicesBeingLoaded.current--;
-      },
+      (device) => selectDevice(device.id),
     );
   };
 

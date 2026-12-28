@@ -2,7 +2,7 @@ import { blockPoolsOf, isIppoolListView, renderAllPools, renderBlockPools } from
 import { LOG_FILTER_FIELDS } from '../log/logFilterFields';
 import { renderNetlinkInterfaceList } from './kernelViews';
 import { conserveModeLines, procMeminfoLines } from './systemLoad';
-import { renderArpKernelList, renderSslVpnLoginUsers, renderSslVpnSessions, sslVpnRowsOf } from './getViews';
+import { renderArpKernelList, renderSslVpnLoginUsers, renderSslVpnMonitor, sslVpnRowsOf } from './getViews';
 import {
   IPv6Address, type IPAddress, type IPv4Packet, type SubnetMask,
 } from '../../../../../core/types';
@@ -1130,10 +1130,7 @@ function renderSslMuxStatistics(tunnels: number): string {
 }
 
 function diagnoseSsl(rest: readonly string[], deps: FortiDiagDeps): string {
-  if (rest[0] === 'list') {
-    if (sslVpnRowsOf(deps.fw).length === 0) return '';
-    return [renderSslVpnLoginUsers(sslVpnRowsOf(deps.fw, 'web')), '', renderSslVpnSessions(sslVpnRowsOf(deps.fw, 'tunnel'))].join('\n');
-  }
+  if (rest[0] === 'list') return renderSslVpnMonitor(deps.fw);
   if (rest[0] === 'user-session') return renderSslVpnLoginUsers(sslVpnRowsOf(deps.fw));
   if (rest[0] === 'statistics') {
     const web = sslVpnRowsOf(deps.fw, 'web').length;
@@ -1261,7 +1258,7 @@ function diagnoseSniffer(rest: readonly string[], deps: FortiDiagDeps): string {
 
   const iface = rest[1];
   if (iface === undefined) return FortiMessages.incomplete('an interface name');
-  if (iface !== 'any' && deps.fw.getPort(iface) === undefined) {
+  if (iface !== 'any' && !deps.fw.capturesOn(iface)) {
     return FortiMessages.unknownKey(iface);
   }
 

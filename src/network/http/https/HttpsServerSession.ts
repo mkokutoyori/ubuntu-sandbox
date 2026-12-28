@@ -31,12 +31,22 @@ export interface HttpsHttp2Support {
   readonly connection?: Http2ConnectionOptions;
 }
 
+export interface HttpsByteStream {
+  write(bytes: Uint8Array): void;
+  close(): void;
+  onClose(handler: () => void): void;
+}
+
+export type HttpsTakeover = (request: HttpMessage, peer: Http1Peer, stream: HttpsByteStream) => ((bytes: Uint8Array) => void) | null;
+
 export type HttpsServerConfig = Omit<TlsServerConfig, 'alpnProtocols'> & {
   readonly requirePathTransport?: (request: HttpMessage) => PathTransportRequirement | null;
   readonly alpnProtocols?: readonly string[];
   readonly http2?: HttpsHttp2Support;
   readonly quota?: ConnectionQuota;
   readonly silentRejection?: boolean;
+  readonly takeover?: HttpsTakeover;
+  readonly onConnection?: (peer: Http1Peer) => void;
   /** RFC 6797 — if set, every response carries `Strict-Transport-Security: max-age=<n>`. */
   readonly hstsMaxAgeSeconds?: number;
   readonly hstsIncludeSubDomains?: boolean;
@@ -108,6 +118,7 @@ export class HttpsServerSession {
     const http2: HttpsHttp2Support | undefined = config.http2 ?? (alpnProtocols.includes('h2') ? { only: false } : undefined);
     const tls = new TlsServerSession({ ...config, alpnProtocols });
     let deliverHttp2: ((data: unknown) => void) | null = null;
+    let deliverRaw: ((bytes: Uint8Array) => void) | null = null;
     const peerOf = (): Http1Peer => ({
       ip: socket.remoteIp, port: socket.remotePort, localIp: socket.localIp,
       tls: {
@@ -173,7 +184,17 @@ export class HttpsServerSession {
       }
     };
 
+    const takenOver = (request: HttpMessage): boolean => {
+      deliverRaw = config.takeover?.(request, peerOf(), {
+        write: (bytes) => channel.write(bytes),
+        close: () => channel.shutdown(),
+        onClose: (handler) => { socket.onClose(() => handler()); socket.onEnd(() => handler()); },
+      }) ?? null;
+      return deliverRaw !== null;
+    };
+
     const runRequest = (parsed: ReturnType<typeof parseRequest>): void => {
+      if (parsed.ok && takenOver(parsed.message)) return;
       const requestId = randomRequestId();
       if (parsed.ok === false) {
         this.eventBus?.publish({ topic: 'http.request.started', payload: { requestId, method: 'GET', target: '' } });
@@ -247,6 +268,7 @@ export class HttpsServerSession {
       silentRejection: config.silentRejection === true,
       onHandshakeRejected: () => { if (config.silentRejection === true) socket.close(); },
       onHandshakeComplete: () => {
+        config.onConnection?.(peerOf());
         if (http2 === undefined) return;
         if (tls.negotiatedAlpnProtocol === 'h2') startHttp2(http2);
         else if (http2.only) socket.close();
@@ -258,7 +280,8 @@ export class HttpsServerSession {
       },
       onEarlyData: (requestBytes) => handleBytes(requestBytes, true),
       onData: (requestBytes) => {
-        if (deliverHttp2 !== null) deliverHttp2(bytesToBinaryString(requestBytes));
+        if (deliverRaw !== null) deliverRaw(requestBytes);
+        else if (deliverHttp2 !== null) deliverHttp2(bytesToBinaryString(requestBytes));
         else handleBytes(requestBytes, false);
       },
     });

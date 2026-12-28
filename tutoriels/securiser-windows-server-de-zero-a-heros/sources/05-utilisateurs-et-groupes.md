@@ -80,7 +80,7 @@ C'est le défaut n°2 de notre état des lieux. Corrigeons-le.
 
 ### Se débarrasser d'un compte oublié
 
-Commençons par le stagiaire. Le bon réflexe n'est **pas** de supprimer le compte tout de suite, mais de le **désactiver** : il ne peut plus servir, mais il existe encore. Si l'on découvre la semaine suivante qu'un fichier important lui appartenait, ou qu'une tâche planifiée tournait sous son nom, on pourra le réactiver le temps de régler le problème.
+Commençons par le stagiaire. Le bon réflexe n'est **pas** de supprimer le compte tout de suite, mais de le **désactiver** : il ne peut plus servir, mais il existe encore. Si l'on découvre la semaine suivante qu'un fichier important lui appartenait, ou qu'une tâche planifiée (un programme que Windows lance tout seul, à heure fixe) tournait sous son nom, on pourra le réactiver le temps de régler le problème.
 
 {{step:ch05-desactiver}}
 
@@ -117,7 +117,7 @@ La bonne pratique est de donner à chaque administrateur **son propre compte**, 
 Désormais, les journaux sauront distinguer vos actions de celles d'un éventuel intrus qui aurait trouvé le mot de passe de `Administrator`.
 
 ::: info
-On recommande souvent, en plus, de **renommer** le compte `Administrator`, pour que les robots ne connaissent pas d'avance la moitié de l'équation. C'est utile, mais c'est une protection faible : le RID 500 trahit le compte quel que soit son nom. Nous verrons au chapitre suivant comment le faire proprement, avec la stratégie de sécurité locale.
+On recommande souvent, en plus, de **renommer** le compte `Administrator`, pour que les robots ne connaissent pas d'avance la moitié de l'équation. C'est utile, mais c'est une protection faible : le RID 500 trahit le compte quel que soit son nom. Si vous y tenez, `Rename-LocalUser` s'en charge, et la ligne `NewAdministratorName` que vous verrez au chapitre suivant garde la trace du nouveau nom.
 :::
 
 Vérifions le résultat final :
@@ -125,6 +125,28 @@ Vérifions le résultat final :
 {{step:ch05-bilan}}
 
 Deux administrateurs : le compte intégré, réservé aux urgences, et votre compte nominatif. Marie et Paul sont de simples utilisateurs, membres du groupe `Comptables`. Le stagiaire n'existe plus.
+
+### À vous de jouer
+
+**1. Le jardinier.** Un lecteur prudent a lu notre encadré et s'est dit : « Si je renomme `Administrator` en `jardinier`, le pirate ne le trouvera jamais. » Vous êtes le pirate, vous avez réussi à lire la liste des comptes. Retrouvez l'administrateur intégré **sans** vous fier aux noms. Faites l'essai pour de vrai, puis rendez son nom au compte.
+
+**2. Le revenant.** Vous créez un groupe `Essais`, vous le supprimez, et vous en recréez un autre, avec exactement le même nom. Avant de taper quoi que ce soit : les deux groupes auront-ils le même SID ? Le second retrouvera-t-il les droits qu'on aurait donnés au premier ? Vérifiez, puis nettoyez.
+
+### Correction
+
+**1. Le jardinier.** Le nom est une étiquette, le numéro ne bouge pas. Et le numéro de l'administrateur intégré finit par `-500` sur toutes les machines du monde. Il suffit donc de filtrer sur la fin du SID, avec `-like` et l'étoile du chapitre 3 :
+
+{{step:ch05-exo-jardinier}}
+
+Le jardinier est démasqué en une ligne. Renommer le compte gêne les robots qui récitent « Administrator » à la chaîne ; cela n'arrête pas quelqu'un qui sait lire un SID. L'erreur classique est de croire le compte **caché**, et de se contenter d'un mot de passe moyen.
+
+Nous avons remis le nom d'origine tout de suite. La suite du livre se connecte avec `Administrator`, et rien n'est plus agaçant qu'un exercice qui change les serrures sans prévenir.
+
+**2. Le revenant.** Même nom, mais pas même groupe :
+
+{{step:ch05-exo-revenant}}
+
+Le dernier nombre a changé. Windows distribue ces numéros dans l'ordre et ne redonne jamais un numéro déjà servi. Un droit accordé au premier groupe `Essais` désigne son SID, et ce SID n'existe plus : le second groupe ne récupère rien. Si vous aviez répondu « oui, puisque c'est le même nom », vous pensiez comme un humain. Windows, lui, ne lit que les numéros.
 
 ::: summary
 - Un compte **local** n'existe que sur sa machine, dans la base **SAM** ; un compte **de domaine** est enregistré dans Active Directory.

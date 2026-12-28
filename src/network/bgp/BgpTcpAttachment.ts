@@ -10,6 +10,7 @@ import { bgpTransport } from './bgpTransport';
 export interface BgpTcpHost {
   ports(): Iterable<[string, PortAddressing]>;
   tcpStack(): TcpStack;
+  egressInterfaceTowards?(ip: string): string | null;
 }
 
 export class BgpTcpAttachment {
@@ -37,7 +38,8 @@ export class BgpTcpAttachment {
   }
 
   private connect(neighborIp: string): BgpPeerLink | null {
-    const egress = this.egressToward(neighborIp);
+    if (!this.mayReach(neighborIp)) return null;
+    const egress = this.pathTowards(neighborIp);
     const updateSource = this.engine.hasNeighbor(neighborIp)?.updateSource;
     const sourcePort = updateSource === undefined ? undefined : new Map(this.host.ports()).get(updateSource);
     const sourceAddress = sourcePort?.getIPAddress()?.toString();
@@ -50,6 +52,20 @@ export class BgpTcpAttachment {
       localIp: sourceAddress ?? egress!.localIp, localIface: egress?.localIface ?? '',
       transport: bgpTransport(socket),
     };
+  }
+
+  private mayReach(neighborIp: string): boolean {
+    const neighbor = this.engine.hasNeighbor(neighborIp);
+    const external = neighbor?.remoteAs !== undefined && neighbor.remoteAs !== this.engine.getConfig().asn;
+    return !external || neighbor?.mayBeOffLink === true || this.egressToward(neighborIp) !== null;
+  }
+
+  private pathTowards(ip: string): { localIp: string; localIface: string } | null {
+    const attached = this.egressToward(ip);
+    if (attached) return attached;
+    const iface = this.host.egressInterfaceTowards?.(ip) ?? null;
+    const address = iface === null ? undefined : new Map(this.host.ports()).get(iface)?.getIPAddress()?.toString();
+    return address === undefined ? null : { localIp: address, localIface: '' };
   }
 
   private egressToward(ip: string): { localIp: string; localIface: string } | null {

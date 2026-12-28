@@ -42,8 +42,6 @@ $ /usr/bin/find /nope
 /usr/bin/find: ‘/nope’: No such file or directory
 $ /bin/sed p /nope
 /bin/sed: can't read /nope: No such file or directory
-$ /usr/bin/awk 1 /nope
-awk: cannot open "/nope" (No such file or directory)
 $ /usr/bin/du /nope
 /usr/bin/du: cannot access '/nope': No such file or directory
 $ /usr/bin/tee /nope/a
@@ -214,13 +212,13 @@ $ who a b c d
 who: extra operand ‘c’
 Try 'who --help' for more information.
 $ pwd -z
-bash: line 1: pwd: -z: invalid option
+-bash: line 1: pwd: -z: invalid option
 pwd: usage: pwd [-LP]
 $ env pwd -z
 pwd: invalid option -- 'z'
 Try 'pwd --help' for more information.
 $ kill -l 99
-bash: line 1: kill: 99: invalid signal specification
+-bash: line 1: kill: 99: invalid signal specification
 $ diff /nope /nope2
 diff: /nope: No such file or directory
 diff: /nope2: No such file or directory

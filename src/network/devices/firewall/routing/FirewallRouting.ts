@@ -1,6 +1,10 @@
+import { deadTimeOf, ospfNeighborRole } from './ospfNeighborRole';
+import {
+  CONTROL_PROCESSOR_SWITCH, SOFTWARE_RESTART, applyRestartSettings, gracefulRestartOf, restartsGracefully,
+} from './ospfRestart';
 import type {
   KeyLifetime, OspfDatabaseFacts, OspfInterfaceFacts, OspfLsaFacts, RipDatabaseRow,
-  OspfStatusAreaFacts, OspfStatusFacts,
+  OspfNeighborFacts, OspfStatusAreaFacts, OspfStatusFacts,
 } from './DynamicRoutingTypes';
 import {
   ETHERTYPE_IPV4, IPAddress, IP_PROTO_OSPF, MACAddress, RIP_METRIC_INFINITY, SubnetMask,
@@ -28,9 +32,10 @@ import type { IEventBus } from '../../../../events/EventBus';
 import type { TcpSocket, TcpStack } from '../../../tcp/TcpStack';
 import {
   OSPF_DEFAULTS, RIP_DEFAULTS,
-  type BgpConfiguration, type OspfConfiguration, type RipConfiguration, type RouteMapPatch, type AsPathListPatch, type CommunityListPatch, type KeyChainPatch,
+  type BgpConfiguration, type OspfConfiguration, type Ospf6Configuration, type RipConfiguration, type RouteMapPatch, type AsPathListPatch, type CommunityListPatch, type KeyChainPatch,
 } from './DynamicRoutingTypes';
 import { FirewallBgp } from './FirewallBgp';
+import { FirewallOspf6, type FirewallOspf6Deps } from './FirewallOspf6';
 import type { FirewallRoute } from '../l3/RouteTable';
 
 export interface RoutingPortFacts {
@@ -38,6 +43,7 @@ export interface RoutingPortFacts {
   readonly ip: string;
   readonly mask: string;
   readonly mac: MACAddress;
+  readonly loopback: boolean;
 }
 
 export interface FirewallRoutingDeps {
@@ -48,6 +54,7 @@ export interface FirewallRoutingDeps {
   readonly now: () => number;
   readonly bus: () => IEventBus;
   readonly ports: () => readonly RoutingPortFacts[];
+  readonly runsDaemons: () => boolean;
   readonly sendFrame: (iface: string, frame: EthernetFrame) => void;
   readonly connectedRoutes: () => ReadonlyArray<{
     network: string; mask: string; iface: string;
@@ -62,6 +69,7 @@ export interface FirewallRoutingDeps {
   readonly egressToward?: (ip: string) => { localIp: string; localIface: string } | null;
   readonly listenBgp: (accept: (socket: TcpSocket) => void) => void;
   readonly ensureBfdSession: (iface: string, neighborIp: string) => void;
+  readonly ipv6: Pick<FirewallOspf6Deps, 'dataPlane' | 'ports' | 'interfaceIndex'>;
 }
 
 const RIP_INVALID_SECONDS = RIP_TIMERS.ROUTE_TIMEOUT_MS / 1000;
@@ -107,6 +115,7 @@ function authTypeOf(mode: string | undefined): number {
 
 export class FirewallRouting {
   private readonly bgpService: FirewallBgp;
+  private readonly ospf6Service: FirewallOspf6;
   private rip: RIPEngine | null = null;
   private readonly accessLists = new AccessListStore();
   private readonly prefixLists = new IpPrefixListStore();
@@ -138,7 +147,20 @@ export class FirewallRouting {
       asPathLists: () => this.asPathLists,
       communityLists: () => this.communityLists,
     });
+    this.ospf6Service = new FirewallOspf6({
+      deviceId: deps.deviceId,
+      bus: deps.bus,
+      ...deps.ipv6,
+      sendFrame: deps.sendFrame,
+      fallbackRouterId: () => this.derivedRouterId(),
+      permitsRoute: (routeMap, network, prefixLength) => this.routePolicyPermits(routeMap, network, prefixLength),
+      ensureBfdSession: deps.ensureBfdSession,
+    });
   }
+
+  applyOspf6(config: Ospf6Configuration): void { this.ospf6Service.apply(config); }
+
+  getOspf6(): FirewallOspf6 { return this.ospf6Service; }
 
   applyBgp(config: BgpConfiguration): string | undefined {
     return this.bgpService.apply(config);
@@ -149,9 +171,7 @@ export class FirewallRouting {
   applyRip(config: RipConfiguration): string | undefined {
     this.ripConfig = config;
     if (!config.enabled) {
-      this.rip?.stop();
-      this.rip = null;
-      this.deps.removeRoutes('rip');
+      this.stopRip();
       return undefined;
     }
 
@@ -185,7 +205,7 @@ export class FirewallRouting {
 
   applyOspf(config: OspfConfiguration): string | undefined {
     this.ospfConfig = config;
-    if (!config.enabled) { this.ospf?.shutdown(); this.ospf = null; this.deps.removeRoutes('ospf'); return undefined; }
+    if (!config.enabled) { this.stopOspf(); return undefined; }
     if (config.routerId === '0.0.0.0') {
       return 'a router ID of 0.0.0.0 is invalid (RFC 2328 §C.1).';
     }
@@ -200,6 +220,8 @@ export class FirewallRouting {
     });
     engine.routingTableSync?.onRoutes(() => { this.installOspfRoutes(); });
 
+    engine.setReferenceBandwidth(config.referenceBandwidthMbit);
+    engine.setAbrRequiresBackbone(config.abrType === 'cisco' || config.abrType === 'ibm');
     for (const area of config.areas) {
       engine.setAreaType(area.id, engineAreaType(area.type));
     }
@@ -207,7 +229,11 @@ export class FirewallRouting {
       engine.addNetwork(network.prefix, wildcardOf(network.mask), network.area);
     }
 
+    engine.setOpaqueCapability(restartsGracefully(config.restart));
+    applyRestartSettings(engine, config.restart);
+
     this.ospf = engine;
+    engine.startLSAgeTimer();
     this.activateOspfInterfaces();
     this.refreshOspfRedistribution();
     return undefined;
@@ -255,8 +281,12 @@ export class FirewallRouting {
   getRoutePolicies(): RoutePolicyStore { return this.routePolicies; }
 
   routeMapPermits(name: string, network: string, mask: string): boolean {
+    return this.routePolicyPermits(name, network, maskPrefixLength(mask));
+  }
+
+  private routePolicyPermits(name: string, network: string, prefixLength: number): boolean {
     const verdict = this.routePolicies.get(name)?.evaluate(
-      { network, prefixLength: maskPrefixLength(mask), asPath: [], communities: [] },
+      { network, prefixLength, asPath: [], communities: [] },
       this.prefixLists, this.asPathLists, this.communityLists);
     return verdict !== undefined && verdict.action !== 'deny';
   }
@@ -267,6 +297,7 @@ export class FirewallRouting {
     for (const rule of patch.rules) {
       const node = policy.upsertNode(rule.id, rule.action);
       if (rule.matchPrefixList !== undefined) node.ifMatch({ ipPrefix: rule.matchPrefixList });
+      if (rule.matchPrefixList6 !== undefined) node.ifMatch({ ipv6Prefix: rule.matchPrefixList6 });
       if (rule.matchAsPath !== undefined) node.ifMatch({ asPath: rule.matchAsPath });
       if (rule.matchCommunity !== undefined) node.ifMatch({ community: rule.matchCommunity });
       node.applySet({
@@ -316,6 +347,17 @@ export class FirewallRouting {
     if (this.accessLists.remove(name)) this.installOspfRoutes();
   }
 
+  applyPrefixList6(list: PrefixList): void {
+    const stored = this.prefixLists.upsert(list.name, 'ipv6');
+    stored.clear();
+    for (const rule of list.rules) stored.upsert(rule);
+    this.ospf6Service.refreshRedistribution();
+  }
+
+  removePrefixList6(name: string): void {
+    if (this.prefixLists.remove(name, 'ipv6')) this.ospf6Service.refreshRedistribution();
+  }
+
   applyPrefixList(list: PrefixList): void {
     const stored = this.prefixLists.upsert(list.name);
     stored.clear();
@@ -329,41 +371,74 @@ export class FirewallRouting {
 
   getOspfConfiguration(): OspfConfiguration { return this.ospfConfig; }
 
-  restartOspf(): boolean {
-    if (!this.ospfConfig.enabled) return false;
-    this.applyOspf(this.ospfConfig);
-    return true;
+  clearOspfProcess(): boolean {
+    this.ospf?.restart(null);
+    return this.ospf !== null;
+  }
+
+  restartRoutingSoftware(): void {
+    this.ospf?.restart(gracefulRestartOf(this.ospfConfig.restart, SOFTWARE_RESTART));
+    this.ospf6Service.restartRoutingSoftware();
+  }
+
+  resumeOspfAfterTakeover(): void {
+    this.ospf?.restart(gracefulRestartOf(this.ospfConfig.restart, CONTROL_PROCESSOR_SWITCH));
+    this.ospf6Service.resumeAfterTakeover();
   }
 
   getOspf(): OSPFEngine | null { return this.ospf; }
 
+  clearOspfProcesses(): void {
+    this.clearOspfProcess();
+    this.ospf6Service.clearProcess();
+  }
+
+  powerLost(): void {
+    this.stopRip();
+    this.stopOspf();
+    this.ospf6Service.stop();
+    this.bgpService.powerLost();
+  }
+
+  boot(): void {
+    this.applyRip(this.ripConfig);
+    this.applyOspf(this.ospfConfig);
+    this.ospf6Service.boot();
+    this.bgpService.boot();
+  }
+
+  private stopRip(): void {
+    this.rip?.stop();
+    this.rip = null;
+    this.deps.removeRoutes('rip');
+  }
+
+  private stopOspf(): void {
+    this.ospf?.shutdown();
+    this.ospf = null;
+    this.deps.removeRoutes('ospf');
+  }
+
   receiveRip(iface: string, source: IPAddress, packet: RIPPacket): void {
-    this.rip?.processPacket(iface, source, packet);
+    if (this.deps.runsDaemons()) this.rip?.processPacket(iface, source, packet);
   }
 
   receiveOspf(iface: string, source: string, packet: OSPFPacket): void {
-    this.ospf?.processPacket(iface, source, packet);
+    if (this.deps.runsDaemons()) this.ospf?.processPacket(iface, source, packet);
   }
 
-  ospfNeighbors(): ReadonlyArray<{
-    routerId: string; priority: number; state: string; address: string; iface: string;
-  }> {
-    const found: Array<{
-      routerId: string; priority: number; state: string; address: string; iface: string;
-    }> = [];
-
-    for (const [name, iface] of this.ospf?.getInterfaces() ?? new Map()) {
-      for (const [, neighbour] of iface.neighbors ?? new Map()) {
-        found.push({
-          routerId: neighbour.routerId,
-          priority: neighbour.priority ?? 1,
-          state: neighbour.state,
-          address: neighbour.ipAddress ?? '',
-          iface: name,
-        });
-      }
-    }
-    return found;
+  ospfNeighbors(): readonly OspfNeighborFacts[] {
+    const engine = this.ospf;
+    if (!engine) return [];
+    return [...engine.getInterfaces()].flatMap(([name, iface]) => [...iface.neighbors.values()].map((neighbour) => ({
+      routerId: neighbour.routerId,
+      priority: neighbour.priority,
+      state: neighbour.state,
+      role: ospfNeighborRole(iface, neighbour.ipAddress),
+      ...deadTimeOf(iface, neighbour, engine.now()),
+      address: neighbour.ipAddress,
+      iface: name,
+    })));
   }
 
   ospfDatabase(): OspfDatabaseFacts | null {
@@ -417,6 +492,7 @@ export class FirewallRouting {
       lsaOriginated: engine.getLsaOriginatedCount(),
       lsaReceived: engine.getLsaReceivedCount(),
       msSinceLastSpf: engine.msSinceLastSpf(),
+      gracefulRestart: restartsGracefully(this.ospfConfig.restart),
       areas,
     };
   }
@@ -461,6 +537,14 @@ export class FirewallRouting {
     return out;
   }
 
+  linkChanged(iface: string, up: boolean): void {
+    this.ospf6Service.refreshInterfaces();
+    const known = this.ospf?.getInterface(iface);
+    if (!known) return;
+    if (!up) this.ospf!.deactivateInterface(iface);
+    else if (known.state === 'Down') this.ospf!.interfaceUp(iface);
+  }
+
   refreshInterfaces(): void {
     this.activateOspfInterfaces();
     this.refreshOspfRedistribution();
@@ -469,7 +553,8 @@ export class FirewallRouting {
   private activateOspfInterfaces(): void {
     if (!this.ospf) return;
 
-    const declared = this.deps.ports().map(port => ({
+    const ports = this.deps.ports();
+    const declared = ports.map(port => ({
       name: port.name, ip: port.ip, mask: port.mask,
     }));
     for (const matched of this.ospf.matchInterfaces(declared)) {
@@ -481,10 +566,11 @@ export class FirewallRouting {
         authKey: authType === 1 ? (settings?.md5Keys[0]?.key ?? '') : undefined,
         md5Keys: new Map((settings?.md5Keys ?? []).map(entry => [entry.id, entry.key] as const)),
       };
+      const loopback = ports.some((port) => port.name === matched.name && port.loopback);
       this.ospf.activateInterface(
         matched.name, matched.ip, matched.mask, matched.areaId,
-        settings === undefined ? authentication : {
-          cost: settings.cost,
+        loopback ? { networkType: 'loopback', cost: settings?.cost || undefined } : settings === undefined ? authentication : {
+          cost: settings.cost || undefined,
           priority: settings.priority,
           networkType: engineNetworkType(settings.networkType),
           helloInterval: settings.helloIntervalSec,
@@ -514,6 +600,7 @@ export class FirewallRouting {
   }
 
   onBfdSessionDown(iface: string, neighborIp: string): void {
+    this.ospf6Service.onBfdSessionDown(iface, neighborIp);
     if (!this.ospf || !this.ospfBfdWanted(iface)) return;
     const ospfIface = this.ospf.getInterface(iface);
     const neighbor = [...(ospfIface?.neighbors.values() ?? [])].find(entry => entry.ipAddress === neighborIp);

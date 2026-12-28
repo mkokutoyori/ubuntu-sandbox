@@ -215,8 +215,9 @@ describe('Huawei — la même règle, sur la même RIB', () => {
     await h.executeCommand('quit');
     // Deux vues de la même table ne peuvent pas se contredire : une
     // route absente de l'une doit l'être de l'autre.
-    expect(await h.executeCommand('display ip routing-table protocol static'))
-      .not.toContain('192.168.20.0');
+    const [active, inactive] = (await h.executeCommand('display ip routing-table protocol static')).split('<Inactive>');
+    expect(active).not.toContain('192.168.20.0');
+    expect(inactive).toContain('192.168.20.0');
   });
 
   it('la configuration rendue refait la route saisie', async () => {

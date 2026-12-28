@@ -18,29 +18,26 @@
  */
 
 import type { IEventBus, Unsubscribe as BusUnsubscribe } from '@/events/EventBus';
-import type { OSPFEngine } from '../OSPFEngine';
+import type { OspfRouterRef } from '../events';
+import type { LinkStateEngine } from '../LinkStateEngine';
 
 export class SpfActor {
   private readonly subscriptions: BusUnsubscribe[] = [];
 
   constructor(
     private readonly bus: IEventBus,
-    private readonly engine: OSPFEngine,
+    private readonly engine: LinkStateEngine,
   ) {}
 
   start(): void {
     if (this.subscriptions.length > 0) return;
 
-    const isOurs = (e: { routerId: string; processId: number }) =>
-      e.routerId === this.engine.getRouterId() &&
-      e.processId === this.engine.getProcessId();
+    const isOurs = (e: OspfRouterRef) => this.engine.owns(e);
 
     this.subscriptions.push(
       // LSA installed → full SPF for topology LSAs (Type 1/2), partial otherwise.
       this.bus.subscribeWhere('ospf.lsa.installed', isOurs, (e) => {
-        const lsType = e.payload.lsa.lsType;
-        const isTopologyChange = lsType === 1 || lsType === 2;
-        this.engine.scheduleSPF(isTopologyChange);
+        this.engine.scheduleSPF(this.engine.isTopologyLsa(e.payload.lsa.lsType));
       }),
       // LSA aged out → topology shrank, full SPF.
       this.bus.subscribeWhere('ospf.lsa.flushed', isOurs, () => {

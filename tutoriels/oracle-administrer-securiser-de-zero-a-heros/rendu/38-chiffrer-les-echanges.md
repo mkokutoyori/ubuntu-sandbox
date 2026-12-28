@@ -12,7 +12,7 @@ Devenons `root` sur `srv-ora`, et écoutons le port 1521 :
 
 ```console
 root@srv-ora:~# tcpdump -i eth0 -w /tmp/couloir.pcap port 1521 &
-[1] 101
+[1] 114
 tcpdump: listening on eth0, link-type EN10MB (Ethernet), snapshot length 262144 bytes
 ```
 
@@ -156,7 +156,7 @@ Deux lignes de plus : `AES256` et `SHA256`. L'employé travaille. Mais vous conn
 
 ```console
 root@srv-ora:~# tcpdump -i eth0 -w /tmp/couloir2.pcap port 1521 &
-[1] 107
+[1] 135
 tcpdump: listening on eth0, link-type EN10MB (Ethernet), snapshot length 262144 bytes
 ```
 
@@ -444,7 +444,7 @@ Si un jour le serveur se mettait à répondre `REJECTED`, `PC-ADMIN` raccrochera
 
 ```console
 root@srv-ora:~# tcpdump -i eth0 -w /tmp/ecran.pcap port 1521 &
-[1] 113
+[1] 146
 tcpdump: listening on eth0, link-type EN10MB (Ethernet), snapshot length 262144 bytes
 ```
 

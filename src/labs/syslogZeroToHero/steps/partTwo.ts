@@ -120,8 +120,8 @@ const COMPTA_FQDN = `PC-COMPTA\\.${dotted(DOMAIN)}`;
 const ONE_TIMELINE = `grep -h 'Failed password\\|Transfert-Echecs\\|UPDOWN' /var/log/auth.log /var/log/cisco.log | sort | tail -n 8`;
 
 export const PART_TWO_STEPS: readonly TutorialStep[] = [
-  linux('ch08-oreilles', 'SRV-LOGS', 'ss -ulnp\nss -tlnp', [/^UNCONN +0 +0 +0\.0\.0\.0:123 /m, /^LISTEN +0 +128 +0\.0\.0\.0:22 /m], {
-    forbids: [/:514 /, /rsyslogd/],
+  linux('ch08-oreilles', 'SRV-LOGS', 'ss -ulnp\nss -tlnp', [/^UNCONN +0 +0 +127\.0\.0\.1:323 /m, /^LISTEN +0 +128 +0\.0\.0\.0:22 /m], {
+    forbids: [/:123 /, /:514 /, /rsyslogd/],
   }),
   linux('ch08-ecoute-essai', 'SRV-LOGS', "tcpdump -n -c 2 -i eth0 'udp port 514 or icmp' > /tmp/essai.txt 2>/dev/null &", [/^\[1\] \d+$/m]),
   linux('ch08-essai', 'PC-ADMIN', 'logger -n srv-logs "Bonjour SRV-LOGS, ici PC-ADMIN"\necho $?', [/^0$/m], { advanceMs: 1000 }),

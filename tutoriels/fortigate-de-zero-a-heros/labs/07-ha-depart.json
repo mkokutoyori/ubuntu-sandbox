@@ -1,7 +1,7 @@
 {
   "version": 1,
   "projectName": "FortiGate de zero a heros - Campus",
-  "exportedAt": "2026-12-23T14:39:15.988Z",
+  "exportedAt": "2026-12-27T18:32:02.736Z",
   "devices": [
     {
       "id": "1797924600000-1",
@@ -53,7 +53,8 @@
           "name": "dmz",
           "mac": "02:00:00:00:00:0a"
         }
-      ]
+      ],
+      "serialNumber": "FGVMEV0000278553"
     },
     {
       "id": "1797924600000-2",
@@ -105,7 +106,8 @@
           "name": "dmz",
           "mac": "02:00:00:00:00:14"
         }
-      ]
+      ],
+      "serialNumber": "FGVMEV0000278554"
     },
     {
       "id": "1797924600000-3",
@@ -392,13 +394,6 @@
           "mode": 384
         },
         {
-          "path": "/etc/resolv.conf",
-          "content": "# This file is managed by systemd-networkd.\n# Do not edit.\nnameserver 192.168.10.1\n",
-          "uid": 0,
-          "gid": 0,
-          "mode": 420
-        },
-        {
           "path": "/etc/fstab",
           "content": "# /etc/fstab: static file system information.\n#\n# Use 'blkid' to print the universally unique identifier for a\n# device; this may be used with UUID= as a more robust way to name devices\n# that works even if disks are added and removed. See fstab(5).\n#\n# <file system> <mount point>   <type>  <options>       <dump>  <pass>\nUUID=361babf3-1402-6fd1-5d02-df633926e606 / ext4 relatime,errors=remount-ro 0 1\nUUID=371bad86-cd9e-ab67-74f3-d48b8d5b2993 /boot ext4 defaults 0 2\n",
           "uid": 0,
@@ -410,7 +405,7 @@
           "content": "59f6ec6a089b4249d4dc3c0281acfd73\n",
           "uid": 0,
           "gid": 0,
-          "mode": 420
+          "mode": 292
         },
         {
           "path": "/etc/netplan/01-netcfg.yaml",
@@ -497,13 +492,6 @@
           "mode": 384
         },
         {
-          "path": "/etc/resolv.conf",
-          "content": "# This file is managed by systemd-networkd.\n# Do not edit.\nnameserver 192.168.20.1\n",
-          "uid": 0,
-          "gid": 0,
-          "mode": 420
-        },
-        {
           "path": "/etc/fstab",
           "content": "# /etc/fstab: static file system information.\n#\n# Use 'blkid' to print the universally unique identifier for a\n# device; this may be used with UUID= as a more robust way to name devices\n# that works even if disks are added and removed. See fstab(5).\n#\n# <file system> <mount point>   <type>  <options>       <dump>  <pass>\nUUID=3db8bdbd-ffa1-cca5-0fee-089e920ca5b9 / ext4 relatime,errors=remount-ro 0 1\nUUID=3ab8b904-cfc0-a977-f5c8-f25174905412 /boot ext4 defaults 0 2\nUUID=35b6728e-3b64-c823-cb27-3497109c3770 /u01 ext4 defaults 0 2\n",
           "uid": 0,
@@ -515,7 +503,7 @@
           "content": "622e0d9c2920a59daab5b19f50ecd50c\n",
           "uid": 0,
           "gid": 0,
-          "mode": 420
+          "mode": 292
         },
         {
           "path": "/etc/netplan/01-netcfg.yaml",

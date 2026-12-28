@@ -214,7 +214,7 @@ describe('execute vpn sslvpn', () => {
     await seConnecter(poste, 'alice', 'MotDePasse1');
     avancer(4);
 
-    expect(sh.execute('execute vpn sslvpn list web')).toMatch(/alice\s+1\(1\)\s+296\s/);
+    expect(sh.execute('execute vpn sslvpn list web')).toMatch(/alice\s+vpn-users\s+1\(1\)\s+296\s/);
   });
 
   it('une operation inconnue est refusee', async () => {

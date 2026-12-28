@@ -55,9 +55,32 @@ function compress(h: bigint[], block: Uint8Array, counter: bigint, last: boolean
   for (let index = 0; index < 8; index++) h[index] ^= v[index] ^ v[index + 8];
 }
 
-export function blake2b(input: Uint8Array, outputBytes = 64): Uint8Array {
+export interface Blake2Parameters { readonly key?: Uint8Array; readonly salt?: Uint8Array; readonly custom?: Uint8Array }
+
+const KEYED_BLOCK = 128;
+const FIELD = 16;
+
+function parameterWords(bytes: Uint8Array | undefined): readonly [bigint, bigint] {
+  const field = new Uint8Array(FIELD);
+  field.set(bytes ?? new Uint8Array(0));
+  const view = new DataView(field.buffer);
+  return [view.getBigUint64(0, true), view.getBigUint64(8, true)];
+}
+
+function keyedInput(key: Uint8Array | undefined, input: Uint8Array): Uint8Array {
+  if (key === undefined || key.length === 0) return input;
+  const out = new Uint8Array(KEYED_BLOCK + input.length);
+  out.set(key, 0);
+  out.set(input, KEYED_BLOCK);
+  return out;
+}
+
+export function blake2b(message: Uint8Array, outputBytes = 64, parameters: Blake2Parameters = {}): Uint8Array {
+  const input = keyedInput(parameters.key, message);
   const h = [...IV];
-  h[0] ^= 0x01010000n ^ BigInt(outputBytes);
+  h[0] ^= 0x01010000n ^ BigInt(outputBytes) ^ (BigInt(parameters.key?.length ?? 0) << 8n);
+  parameterWords(parameters.salt).forEach((word, index) => { h[4 + index] ^= word; });
+  parameterWords(parameters.custom).forEach((word, index) => { h[6 + index] ^= word; });
   const total = input.length;
   let offset = 0;
   while (total - offset > 128) {

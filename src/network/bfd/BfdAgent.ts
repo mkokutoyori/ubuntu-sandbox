@@ -9,11 +9,12 @@ import {
   UDP_PORT_BFD_CONTROL,
 } from './types';
 import {
-  IPAddress,
-  type EthernetFrame, type IPv4Packet, type UDPPacket,
+  IPAddress, IPv6Address, IP_PROTO_UDP, createIPv6Packet,
+  type EthernetFrame, type IPv4Packet, type IPv6Packet, type UDPPacket,
 } from '../core/types';
 import { Logger } from '../core/Logger';
 import { buildUdpOverIpv4 } from '../layers/transport/UdpEgress';
+import { stampUdpChecksum } from '../layers/transport/UdpChecksum';
 
 export interface BfdHost {
   readonly id: string;
@@ -23,7 +24,11 @@ export interface BfdHost {
   getPorts(): import('../hardware/Port').Port[];
   sendFrame(portName: string, frame: EthernetFrame): void;
   sendIpv4FrameArpAware(outPortName: string, ipPkt: IPv4Packet, nextHopIP: IPAddress): void;
+  sendIpv6FrameNdpAware?(outPortName: string, packet: IPv6Packet, nextHop: IPv6Address): void;
 }
+
+const UDP_HEADER_BYTES = 8;
+const BFD_CONTROL_BYTES = 24;
 
 export class BfdAgent {
   private config: BfdConfig = createDefaultBfdConfig();
@@ -114,7 +119,7 @@ export class BfdAgent {
     this.kickOnce(s);
   }
 
-  handleUdp(inPort: string, srcIp: IPAddress, udp: UDPPacket): void {
+  handleUdp(inPort: string, srcIp: { toString(): string }, udp: UDPPacket): void {
     if (!this.config.enabled) return;
     if (udp.destinationPort !== UDP_PORT_BFD_CONTROL) return;
     const payload = udp.payload as BfdPacket | undefined;
@@ -177,16 +182,40 @@ export class BfdAgent {
     if (!s.adminUp) return false;
     const port = this.host.getPort(s.iface);
     if (!port || !port.getIsUp() || !port.isConnected()) return false;
-    const srcIp = port.getIPAddress();
-    if (!srcIp) return false;
-    return true;
+    return this.sourceFor(s) !== null;
+  }
+
+  private sourceFor(s: BfdSessionRuntime): IPAddress | IPv6Address | null {
+    const port = this.host.getPort(s.iface);
+    if (IPv6Address.tryParse(s.neighborIp) === null) return port?.getIPAddress() ?? null;
+    return this.host.sendIpv6FrameNdpAware ? port?.getLinkLocalIPv6()?.withScopeId(null) ?? null : null;
+  }
+
+  private emit(s: BfdSessionRuntime, source: IPAddress | IPv6Address, payload: BfdPacket): void {
+    const sourcePort = 49152 + (s.localDiscriminator & 0x3fff);
+    if (source instanceof IPv6Address) {
+      const destination = new IPv6Address(s.neighborIp);
+      const length = UDP_HEADER_BYTES + BFD_CONTROL_BYTES;
+      const datagram: UDPPacket = {
+        type: 'udp', sourcePort, destinationPort: UDP_PORT_BFD_CONTROL, length, checksum: 0, payload,
+      };
+      this.host.sendIpv6FrameNdpAware?.(s.iface, createIPv6Packet(source, destination, IP_PROTO_UDP, 255,
+        stampUdpChecksum(datagram, source.toString(), destination.toString()), length, { trafficClass: 0xc0 }), destination);
+      return;
+    }
+    const destination = new IPAddress(s.neighborIp);
+    this.host.sendIpv4FrameArpAware(s.iface, buildUdpOverIpv4(source, {
+      destination,
+      destinationPort: UDP_PORT_BFD_CONTROL,
+      sourcePort,
+      payload, payloadBytes: BFD_CONTROL_BYTES, source,
+      ttl: 255, tos: 0xc0,
+    }), destination);
   }
 
   private transmit(s: BfdSessionRuntime): void {
-    const port = this.host.getPort(s.iface);
-    if (!port) return;
-    const srcIp = port.getIPAddress();
-    if (!srcIp) return;
+    const source = this.sourceFor(s);
+    if (!source) return;
     const payload: BfdPacket = {
       type: 'bfd', version: 1,
       diagnostic: s.localDiag, state: s.state,
@@ -200,15 +229,7 @@ export class BfdAgent {
       requiredMinRxIntervalUs: s.requiredMinRxUs,
       requiredMinEchoRxIntervalUs: 0,
     };
-    const destination = new IPAddress(s.neighborIp);
-    const ipPkt = buildUdpOverIpv4(srcIp, {
-      destination,
-      destinationPort: UDP_PORT_BFD_CONTROL,
-      sourcePort: 49152 + (s.localDiscriminator & 0x3fff),
-      payload, payloadBytes: 24, source: srcIp,
-      ttl: 255, tos: 0xc0,
-    });
-    this.host.sendIpv4FrameArpAware(s.iface, ipPkt, destination);
+    this.emit(s, source, payload);
     s.lastTxMs = simulationNowMs();
     this.getBus().publish({
       topic: 'bfd.packet.sent',

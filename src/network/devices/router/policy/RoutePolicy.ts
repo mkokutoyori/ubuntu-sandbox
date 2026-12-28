@@ -11,6 +11,7 @@ export interface RoutePolicyRouteInput {
   routeType?: string;
   asPath?: readonly number[];
   communities?: readonly string[];
+  permittedByAcl?: (acl: number) => boolean;
 }
 
 export interface RoutePolicyResult {
@@ -63,16 +64,19 @@ export class RoutePolicyNode {
   applySet(patch: Partial<RoutePolicyApply>): void { Object.assign(this.apply, patch); }
 
   /**
-   * Only `ip-prefix`/`tag`/`route-type` are actually evaluated — the rest
-   * (acl/community/as-path/interface/ext-community/cost) have no matching
-   * data on a redistributed route today, so a node using one of them
-   * fails closed (doesn't match) rather than risk over-permitting.
+   * `interface`/`ext-community`/`cost` have no matching data on a
+   * redistributed route today, so a node using one of them fails closed
+   * (doesn't match) rather than risk over-permitting.
    */
   matches(route: RoutePolicyRouteInput, prefixLists: IpPrefixListStore, asPathLists?: AsPathListStore, communityLists?: CommunityListStore): boolean {
     const m = this.match;
     if (m.ipPrefix !== undefined) {
       const list = prefixLists.get(m.ipPrefix, 'ipv4');
       if (!list || list.evaluate(route.network, route.prefixLength) !== 'permit') return false;
+    }
+    if (m.ipv6Prefix !== undefined) {
+      const list = prefixLists.get(m.ipv6Prefix, 'ipv6');
+      if (!list || !route.network.includes(':') || list.evaluate(route.network, route.prefixLength) !== 'permit') return false;
     }
     if (m.asPath !== undefined) {
       const list = asPathLists?.get(m.asPath);
@@ -84,9 +88,9 @@ export class RoutePolicyNode {
     }
     if (m.tag !== undefined && route.tag !== m.tag) return false;
     if (m.routeType !== undefined && route.routeType !== m.routeType) return false;
-    if (m.acl !== undefined
-      || m.interface !== undefined || m.extCommunity !== undefined
-      || m.ipv6Prefix !== undefined || m.cost !== undefined) {
+    if (m.acl !== undefined && route.permittedByAcl?.(m.acl) !== true) return false;
+    if (m.interface !== undefined || m.extCommunity !== undefined
+      || m.cost !== undefined) {
       return false;
     }
     return true;

@@ -12,7 +12,7 @@ import type { Firewall } from '../../../Firewall';
 import type { SslVpnSessionMode } from '../../../vpn/SslVpnSessionTable';
 import type { ArpService } from '../../../l3/ArpService';
 import type { SecurityRule } from '../../../model/SecurityRule';
-import type { BgpSummaryFacts, BgpAdvertisedRoutes } from '../../../routing/DynamicRoutingTypes';
+import type { BgpSummaryFacts, BgpAdvertisedRoutes, OspfNeighborFacts } from '../../../routing/DynamicRoutingTypes';
 
 function clusterLines(facts: SystemStatusFacts): string[] {
   if (facts.cluster === undefined) return [];
@@ -313,7 +313,7 @@ export function renderRoutingDetails(routes: RouteTable, address: string | undef
   if (IPAddress.tryParse(host) === null) return '% Invalid input';
   const wanted = length === undefined ? undefined : Number(length);
   const route = wanted === undefined
-    ? routes.lookup(host)
+    ? routes.lookupLearnedHere(host)
     : routes.selected().find(candidate => candidate.network === host && prefixLength(candidate.mask) === wanted);
   if (route === undefined) return '% Network not in table';
   const entry = routeEntryLines(routes, route).filter((line, index, all) => !(line === '' && index === all.length - 1));
@@ -383,32 +383,17 @@ function reachedBy(route: FirewallRoute, now: number): string {
   return `${metric} via ${route.nextHop}, ${route.iface}${age}, ${cost}`;
 }
 
-export function renderOspfNeighbors(
-  neighbours: ReadonlyArray<{
-    routerId: string; priority: number; state: string; address: string; iface: string;
-  }>,
-): string {
-  const header = 'OSPF process 1:\nNeighbor ID     Pri State           '
-    + 'Dead Time   Address         Interface';
-  if (neighbours.length === 0) return header;
+export function neighborDeadTime(entry: { readonly deadInMs: number; readonly inGracePeriod: boolean }): string {
+  return `${uptimeClock(entry.deadInMs / 1000)}${entry.inGracePeriod ? '*' : ''}`;
+}
 
-  const rows = neighbours.map(entry => ({
-    id: entry.routerId,
-    pri: String(entry.priority),
-    state: entry.state,
-    dead: '00:00:38',
-    address: entry.address,
-    iface: entry.iface,
-  }));
-
-  return [header, ...renderTable(rows, [
-    { header: '', width: 16, value: row => row.id },
-    { header: '', width: 4, value: row => row.pri },
-    { header: '', width: 16, value: row => row.state },
-    { header: '', width: 12, value: row => row.dead },
-    { header: '', width: 16, value: row => row.address },
-    { header: '', width: 0, value: row => row.iface },
-  ], FIXED_TABLE)].join('\n');
+export function renderOspfNeighbors(neighbours: readonly OspfNeighborFacts[]): string {
+  return [
+    'OSPF process 0, VRF 0:',
+    'Neighbor ID     Pri   State           Dead Time   Address         Interface',
+    ...neighbours.map((entry) => `${padToWidth(entry.routerId, 16)}${padToWidth(String(entry.priority), 3, 'right')}   `
+      + `${padToWidth(`${entry.state}/${entry.role}`, 16)}${padToWidth(neighborDeadTime(entry), 12)}${padToWidth(entry.address, 16)}${entry.iface}`),
+  ].join('\n');
 }
 
 
@@ -561,6 +546,7 @@ export interface SslVpnListRow {
   readonly timeout: number;
   readonly duration: number;
   readonly tunnelIp: string;
+  readonly traffic: string;
 }
 
 export function sslVpnRowsOf(fw: Firewall, mode?: SslVpnSessionMode): readonly SslVpnListRow[] {
@@ -574,33 +560,44 @@ export function sslVpnRowsOf(fw: Firewall, mode?: SslVpnSessionMode): readonly S
     timeout: table.remaining(session),
     duration: table.durationOf(session),
     tunnelIp: session.tunnelIp,
+    traffic: `${session.bytesReceived}/${session.bytesSent}`,
   }));
 }
+
+export function renderSslVpnMonitor(fw: Firewall): string {
+  const web = sslVpnRowsOf(fw, 'web');
+  const tunnel = sslVpnRowsOf(fw, 'tunnel');
+  return web.length + tunnel.length === 0 ? '' : [renderSslVpnLoginUsers(web), '', renderSslVpnSessions(tunnel)].join('\n');
+}
+
+const SSL_VPN_TABLE = { ...FIXED_TABLE, gap: 1 };
 
 export function renderSslVpnLoginUsers(rows: readonly SslVpnListRow[]): string {
   const lines = ['SSL VPN Login Users:'];
   lines.push(...renderTable(rows, [
-    { header: 'Index', width: 8, value: row => String(row.index) },
-    { header: 'User', width: 16, value: row => row.user },
-    { header: 'Auth Type', width: 16, value: row => row.authType },
-    { header: 'Timeout', width: 16, value: row => String(row.timeout) },
-    { header: 'From', width: 16, value: row => row.sourceIp },
-    { header: 'HTTP in/out', width: 16, value: () => '0/0' },
+    { header: 'Index', width: 7, value: row => String(row.index) },
+    { header: 'User', width: 15, value: row => row.user },
+    { header: 'Group', width: 15, value: row => row.group },
+    { header: 'Auth Type', width: 15, value: row => row.authType },
+    { header: 'Timeout', width: 15, value: row => String(row.timeout) },
+    { header: 'From', width: 15, value: row => row.sourceIp },
+    { header: 'HTTP in/out', width: 15, value: () => '0/0' },
     { header: 'HTTPS in/out', width: 0, value: () => '0/0' },
-  ], FIXED_TABLE).map(line => ` ${line}`));
+  ], SSL_VPN_TABLE).map(line => ` ${line}`));
   return lines.join('\n');
 }
 
 export function renderSslVpnSessions(rows: readonly SslVpnListRow[]): string {
   const lines = ['SSL VPN sessions:'];
   lines.push(...renderTable(rows, [
-    { header: 'Index', width: 8, value: row => String(row.index) },
-    { header: 'User', width: 16, value: row => row.user },
-    { header: 'Source IP', width: 16, value: row => row.sourceIp },
-    { header: 'Duration', width: 16, value: row => String(row.duration) },
-    { header: 'I/O Bytes', width: 16, value: () => '0/0' },
+    { header: 'Index', width: 7, value: row => String(row.index) },
+    { header: 'User', width: 15, value: row => row.user },
+    { header: 'Group', width: 15, value: row => row.group },
+    { header: 'Source IP', width: 15, value: row => row.sourceIp },
+    { header: 'Duration', width: 15, value: row => String(row.duration) },
+    { header: 'I/O Bytes', width: 15, value: row => row.traffic },
     { header: 'Tunnel/Dest IP', width: 0, value: row => row.tunnelIp },
-  ], FIXED_TABLE).map(line => ` ${line}`));
+  ], SSL_VPN_TABLE).map(line => ` ${line}`));
   return lines.join('\n');
 }
 

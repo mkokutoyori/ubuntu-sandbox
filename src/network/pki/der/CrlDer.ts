@@ -1,13 +1,14 @@
-import { bytesToHex } from '@/crypto/encoding';
+import type { AdditionalExtension } from '../X509Certificate';
+import { bytesToHex, hexToBytes } from '@/crypto/encoding';
 import type { CertificateRevocationList, CrlFields, RevokedEntry } from '../CertificateRevocationList';
 import {
   der, children, contextTag, expectTag, integerMagnitude, integerValue, oidValue, parseDer,
-  timeValue, bitStringBytes, TAG,
+  timeValue, bitStringBytes, TAG, type DerNode,
 } from './Asn1';
 import { encodeName, decodeName } from './DistinguishedName';
 import {
   OID, canonicalSerial, extension, algorithmIdentifier, algorithmFrom, signatureToDer, signatureFromDer,
-  encodeExtensionSequence, decodeExtensionSequence,
+  encodeExtensionSequence, decodeExtensionSequence, extensionNodes, type ExtensionNode,
 } from './X509Der';
 
 const REASON_CODES: Readonly<Record<NonNullable<RevokedEntry['reasonCode']>, number>> = {
@@ -15,28 +16,32 @@ const REASON_CODES: Readonly<Record<NonNullable<RevokedEntry['reasonCode']>, num
   cessationOfOperation: 5, certificateHold: 6, removeFromCRL: 8,
 };
 
-function reasonFromCode(code: number): RevokedEntry['reasonCode'] {
+export function reasonFromCode(code: number): RevokedEntry['reasonCode'] {
   return (Object.entries(REASON_CODES).find(([, value]) => value === code)?.[0]) as RevokedEntry['reasonCode'];
 }
 
 function hasExtensions(fields: CrlFields): boolean {
   return fields.crlNumber !== undefined
     || fields.authorityKeyIdentifier !== undefined
-    || fields.revoked.some((entry) => entry.reasonCode !== undefined);
+    || fields.additional !== undefined
+    || fields.revoked.some((entry) => entry.reasonCode !== undefined || entry.additional !== undefined);
 }
 
 export function crlVersionOf(fields: CrlFields): 1 | 2 {
   return hasExtensions(fields) ? 2 : 1;
 }
 
+const additionalExtensions = (extensions: readonly AdditionalExtension[] = []): Uint8Array[] =>
+  extensions.map(({ oid, critical, value }) => extension(oid, critical, hexToBytes(value)));
+
 function encodeEntry(entry: RevokedEntry): Uint8Array {
-  const reason = entry.reasonCode === undefined ? [] : [der.sequence(
-    extension(OID.reasonCode, false, der.enumerated(REASON_CODES[entry.reasonCode])),
-  )];
+  const extensions = [
+    ...(entry.reasonCode === undefined ? [] : [extension(OID.reasonCode, false, der.enumerated(REASON_CODES[entry.reasonCode]))]), ...additionalExtensions(entry.additional),
+  ];
   return der.sequence(
     der.integer(BigInt(`0x${canonicalSerial(entry.serialNumber)}`)),
     der.time(entry.revocationDate),
-    ...reason,
+    ...(extensions.length === 0 ? [] : [der.sequence(...extensions)]),
   );
 }
 
@@ -46,6 +51,7 @@ export function encodeTbsCrl(fields: CrlFields): Uint8Array {
     const sequence = encodeExtensionSequence({ authorityKeyIdentifier: { keyid: fields.authorityKeyIdentifier } });
     if (sequence) extensions.push(...children(parseDer(sequence)).map((node) => node.raw));
   }
+  extensions.push(...additionalExtensions(fields.additional));
   if (fields.crlNumber !== undefined) {
     extensions.push(extension(OID.crlNumber, false, der.integer(BigInt(fields.crlNumber))));
   }
@@ -76,6 +82,36 @@ export function encodeCrl(crl: CertificateRevocationList): Uint8Array {
     algorithmIdentifier(crl.signatureAlgorithm),
     der.bitString(signatureToDer(crl.signatureAlgorithm, crl.signature)),
   );
+}
+
+function crlFieldNodes(crl: CrlFields): DerNode[] {
+  return children(parseDer(tbsBytesOfCrl(crl)));
+}
+
+export function crlIssuerNode(crl: CrlFields): DerNode {
+  const fields = crlFieldNodes(crl);
+  return fields[fields[0].tag === TAG.INTEGER ? 2 : 1];
+}
+
+export function crlExtensionNodes(crl: CrlFields): ExtensionNode[] {
+  const wrapper = crlFieldNodes(crl).find((field) => field.tag === contextTag(0, true));
+  return wrapper === undefined ? [] : extensionNodes(children(wrapper)[0]);
+}
+
+export interface CrlEntryNode {
+  readonly serial: Uint8Array;
+  readonly revocationDate: number;
+  readonly extensions: readonly ExtensionNode[];
+}
+
+export function crlEntryNodes(crl: CrlFields): CrlEntryNode[] {
+  const fields = crlFieldNodes(crl);
+  const dates = fields.findIndex((field) => field.tag === TAG.UTC_TIME || field.tag === TAG.GENERALIZED_TIME);
+  const list = fields.slice(dates).find((field) => field.tag === TAG.SEQUENCE);
+  return list === undefined ? [] : children(list).map((entry) => {
+    const [serial, date, extensions] = children(entry);
+    return { serial: serial.content, revocationDate: timeValue(date), extensions: extensions === undefined ? [] : extensionNodes(extensions) };
+  });
 }
 
 function decodeEntry(node: ReturnType<typeof parseDer>): RevokedEntry {

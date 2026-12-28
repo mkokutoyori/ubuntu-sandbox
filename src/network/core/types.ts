@@ -687,6 +687,11 @@ export class IPv6Address {
    * - If there are multiple equal-length runs, the first is compressed
    */
   toString(): string {
+    const mapped = this.ipv4Mapped();
+    return mapped !== null ? `::ffff:${mapped}` : this.toHextetString();
+  }
+
+  toHextetString(): string {
     // Find the longest run of zeros
     let bestStart = -1, bestLen = 0;
     let runStart = -1, runLen = 0;
@@ -1335,13 +1340,7 @@ export interface IPv6Packet extends NetworkPdu {
   destinationIP: IPv6Address;
   /** Upper-layer payload (ICMPv6, UDP, TCP, etc.) */
   payload: ICMPv6Packet | UDPPacket | unknown;
-  /**
-   * An AH/ESP header protects this packet (RFC 4302/4303). No bytes are
-   * serialized here, so the header cannot travel any other way; what
-   * matters is that a receiver without a matching security association
-   * sees it and drops. Used by OSPFv3 (RFC 4552 §3).
-   */
-  ipsecProtected?: boolean;
+  authenticationHeader?: { readonly spi: number; readonly integrityCheck: string };
 }
 
 /**

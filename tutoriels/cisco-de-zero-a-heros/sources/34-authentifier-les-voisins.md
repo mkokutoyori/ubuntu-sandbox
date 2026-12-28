@@ -34,6 +34,10 @@ Vous venez de couper les Réserves pendant quarante-cinq secondes. En production
 
 {{step:ch34-ospf-auth}}
 
+::: warning
+Vous croiserez une autre forme, sous `router ospf 1` : `area 0 authentication message-digest`. Elle exige des papiers sur **tous** les liens de la zone d'un seul coup. Ici, `R-SECOURS` partage la zone 0 avec `R-ORVALLE` et n'a pas de clé : il aurait disparu à son tour. Lien par lien, on ne coupe que celui que l'on configure.
+:::
+
 ::: info
 **MD5, encore ?** L'empreinte MD5 a vieilli. Les versions récentes acceptent mieux, avec une chaîne de clés et `hmac-sha-256`. Le principe est identique, et MD5 vaut infiniment mieux que rien : *rien*, c'est ce que l'on trouve dans la plupart des réseaux.
 :::

@@ -140,7 +140,7 @@ export function runManual(args: readonly string[], environment: ManualEnvironmen
     const pages = direct.length > 0 || qualified === null ? direct : environment.database.pagesNamed(qualified[1], qualified[2]);
     if (pages.length === 0) complaint += `No manual entry for ${word}${section === null ? '' : ` in section ${section}`}\n`;
     for (const page of everyPage ? pages : pages.slice(0, 1)) {
-      rendered.push(locates ? `/usr/share/man/man${page.section[0]}/${page.name}.${page.section}.gz` : renderManual(page, environment.database.bodyOf(page), environment.columns));
+      rendered.push(locates ? environment.database.fileOf(word, page) : renderManual(page, environment.database.bodyOf(page), environment.columns));
     }
   }
   return { output: rendered.length === 0 ? '' : `${rendered.join('\n')}\n`, exitCode: complaint === '' ? 0 : EXIT_NOT_FOUND, ...(complaint === '' ? {} : { stderr: complaint }) };

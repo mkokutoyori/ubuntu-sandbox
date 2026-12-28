@@ -1,21 +1,22 @@
 import { simulationNowMs } from '@/network/core/SystemClock';
 
 import { IPAddress, IPv6Address } from '@/network/core/types';
-import { PkiKeyPair } from './PkiKeyPair';
-import { keyPermitted } from '@/network/tls/legacy/securityPolicy';
 import type { X509Certificate } from './X509Certificate';
-import { tbsPayload } from './X509Certificate';
 import type { CertificateRevocationList } from './CertificateRevocationList';
 import type { IOcspResponder } from './OcspResponder';
+import { reasonForError } from './x509VerifyErrors';
+import { factsOf } from './validation/CertificateFacts';
+import { PathValidation, type PathCallback, type PathParameters, type PathResult } from './validation/PathValidation';
+import type { PurposeName } from './validation/purposes';
+import { VERIFY_ERROR, type VerifyErrorCode } from './validation/verificationErrors';
 import { verifyOcspStaple, type OcspResponseMessage, type OcspStapleVerdict } from './OcspWire';
 
 export type VerificationReason =
   | 'unknown' | 'expired' | 'revoked' | 'not-yet-valid' | 'bad-signature' | 'crl-stale' | 'crl-untrusted'
-  | 'hostname-mismatch' | 'not-a-ca' | 'path-length' | 'chain-too-long' | 'key-usage' | 'purpose' | 'weak-key' | 'weak-ca-key';
+  | 'hostname-mismatch' | 'not-a-ca' | 'path-length' | 'chain-too-long' | 'key-usage' | 'purpose' | 'weak-key' | 'weak-ca-key' | 'weak-digest'
+  | 'permitted-subtree' | 'excluded-subtree' | 'name-syntax' | 'critical-extension' | 'rejected';
 
 export type CertificatePurpose = 'serverAuth' | 'clientAuth';
-
-const MAX_CHAIN_DEPTH = 10;
 
 export interface VerificationOk { readonly ok: true; readonly reason?: undefined }
 export interface VerificationFailure { readonly ok: false; readonly reason: VerificationReason }
@@ -49,6 +50,7 @@ export interface CertificateVerifierOptions {
   readonly ocspScope?: 'leaf' | 'chain';
   readonly missingOcspOk?: boolean;
   readonly partialChain?: boolean;
+  readonly unconstrainedAnchors?: boolean;
 }
 
 export class CertificateVerifier {
@@ -67,6 +69,7 @@ export class CertificateVerifier {
   private readonly ocspScope: 'leaf' | 'chain';
   private readonly missingOcspOk: boolean;
   private readonly partialChain: boolean | undefined;
+  private readonly unconstrainedAnchors: boolean;
 
   anchorSubjects(): readonly string[] {
     return this.trustAnchors.map((anchor) => anchor.subject);
@@ -88,6 +91,7 @@ export class CertificateVerifier {
     this.ocspScope = opts.ocspScope ?? 'leaf';
     this.missingOcspOk = opts.missingOcspOk ?? false;
     this.partialChain = opts.partialChain;
+    this.unconstrainedAnchors = opts.unconstrainedAnchors ?? false;
   }
 
   verify(
@@ -102,132 +106,83 @@ export class CertificateVerifier {
     cert: X509Certificate, expectedHostname?: string,
     intermediates: readonly X509Certificate[] = [], purpose?: CertificatePurpose, securityLevel?: number,
   ): VerificationDiagnosis {
-    const path = this.buildPath(cert, intermediates);
-    if (path.ok === false) return { reason: path.reason, depth: path.depth, chain: [cert, ...path.intermediates] };
-    const chain = anchorIsLeaf(cert, path.anchor) ? [cert] : [cert, ...path.intermediates, path.anchor];
-    const failure = this.pathFailure(cert, path, expectedHostname, purpose, securityLevel ?? this.securityLevel);
+    const now = this.clock();
+    let failure: LocatedFailure | null = null;
+    const path = this.path(cert, intermediates, {
+      now, securityLevel: securityLevel ?? this.securityLevel, ...(purpose === undefined ? {} : { purpose: PURPOSE_NAMES[purpose] }),
+      ...(this.checksLists() ? { revocation: this.revocationScope } : {}),
+    }, ({ kind, error, depth, certificate }) => {
+      if (kind !== 'failure' || this.tolerates(error, certificate)) return true;
+      failure ??= failedAt(depth, reasonForError(error));
+      return false;
+    });
+    const { chain } = path;
+    failure ??= path.accepted ? null : failedAt(path.depth, reasonForError(path.error));
+    failure ??= expectedHostname && !certificateMatchesHostname(cert, expectedHostname) ? failedAt(0, 'hostname-mismatch') : null;
+    failure ??= this.revocationCheck === 'ocsp' ? this.responderFailure(chain, now) : null;
     return { reason: failure?.reason ?? null, depth: failure?.depth ?? 0, chain };
   }
 
-  private pathFailure(
-    cert: X509Certificate, path: BuiltPath, expectedHostname: string | undefined, purpose: CertificatePurpose | undefined, level: number,
-  ): LocatedFailure | null {
-    const now = this.clock();
-    const issuer = path.anchor;
-    const selfAnchored = anchorIsLeaf(cert, issuer);
-    const failure = this.checkPath(cert, path.intermediates, purpose, level)
-      ?? (selfAnchored || keyPermitted(level, issuer.publicKey) ? null : failedAt(path.intermediates.length + 1, 'weak-ca-key'));
-    if (failure) return failure;
-    const members = selfAnchored ? [cert] : [cert, ...path.intermediates, issuer];
-    for (let depth = members.length - 1; depth >= 0; depth--) {
-      if (now < members[depth].notBefore) return failedAt(depth, 'not-yet-valid');
-      if (now > members[depth].notAfter) return failedAt(depth, 'expired');
-    }
-    if (expectedHostname && !certificateMatchesHostname(cert, expectedHostname)) return failedAt(0, 'hostname-mismatch');
-    if (this.revocationCheck === 'ocsp') {
-      if (!this.ocspResponder) return failedAt(0, 'crl-stale');
-      const asked = this.ocspScope === 'leaf' || selfAnchored ? [cert] : [cert, ...path.intermediates];
-      const askedIssuers = [...path.intermediates, issuer];
-      for (const [position, member] of asked.entries()) {
-        const resp = this.ocspResponder.check(member, now, askedIssuers[position]);
-        if (resp.status === 'revoked') return failedAt(position, 'revoked');
-        if (resp.status === 'unknown' && !this.missingOcspOk) return failedAt(position, 'unknown');
-      }
-    }
-    if (this.revocationCheck !== 'none' && (this.revocationCheck !== 'ocsp' || this.crls.length > 0)) {
-      const issuers = selfAnchored ? [issuer] : [...path.intermediates, issuer, issuer];
-      const checked = this.revocationScope === 'leaf' ? 1 : members.length;
-      for (let depth = 0; depth < checked; depth++) {
-        const revocation = this.crlFailure(members[depth], issuers[depth], now);
-        if (revocation) return { ...revocation, depth };
-      }
-    }
-    return null;
+  private path(
+    cert: X509Certificate, untrusted: readonly X509Certificate[], parameters: PathParameters, callback: PathCallback,
+  ): PathResult {
+    const { crlSource, trustAnchors } = this;
+    const store = this.partialChain === undefined && !isSelfSigned(cert) ? trustAnchors.filter((anchor) => !sameCertificate(anchor, cert)) : trustAnchors;
+    return new PathValidation(cert, {
+      store, untrusted, lists: this.crls,
+      ...(crlSource === undefined ? {} : { storedLists: (member: X509Certificate) => [crlSource(member)].filter((list) => list !== null) }),
+    }, {
+      ...parameters, partialChain: this.partialChain !== false, ...(this.maxDepth === undefined ? {} : { depth: this.maxDepth }),
+    }, callback).validate();
   }
 
-  private crlFailure(cert: X509Certificate, issuer: X509Certificate, now: number): VerificationFailure | null {
-    const held = this.crls.find((candidate) => candidate.issuer === cert.issuer);
-    const crl = held?.isFresh(now) ? held : this.crlSource?.(cert) ?? held;
-    if (!crl) return this.crlMode === 'crl-strict' && !this.missingCrlOk ? { ok: false, reason: 'crl-stale' } : null;
-    if (!crl.isValidSignature(issuer.publicKey)) return { ok: false, reason: 'crl-untrusted' };
-    if (!crl.isFresh(now) && this.crlMode === 'crl-strict' && !this.allowStaleCrl) return { ok: false, reason: 'crl-stale' };
-    return crl.contains(cert.serialNumber) ? { ok: false, reason: 'revoked' } : null;
+  private checksLists(): boolean {
+    return this.revocationCheck !== 'none' && (this.revocationCheck !== 'ocsp' || this.crls.length > 0);
+  }
+
+  private tolerates(error: VerifyErrorCode, certificate: X509Certificate | null): boolean {
+    if (error === VERIFY_ERROR.INVALID_CA) {
+      return this.unconstrainedAnchors && certificate !== null && certificate.extensions.basicConstraints === undefined
+        && this.trustAnchors.some((anchor) => sameCertificate(anchor, certificate));
+    }
+    if (error === VERIFY_ERROR.UNABLE_TO_GET_CRL) return this.crlMode !== 'crl-strict' || this.missingCrlOk;
+    return (error === VERIFY_ERROR.CRL_HAS_EXPIRED || error === VERIFY_ERROR.CRL_NOT_YET_VALID) && (this.crlMode !== 'crl-strict' || this.allowStaleCrl);
+  }
+
+  private responderFailure(chain: readonly X509Certificate[], now: number): LocatedFailure | null {
+    if (!this.ocspResponder) return failedAt(0, 'crl-stale');
+    const asked = this.ocspScope === 'leaf' ? 1 : Math.max(1, chain.length - 1);
+    for (let depth = 0; depth < asked; depth++) {
+      const { status } = this.ocspResponder.check(chain[depth], now, chain[depth + 1] ?? chain[depth]);
+      if (status === 'revoked') return failedAt(depth, 'revoked');
+      if (status === 'unknown' && !this.missingOcspOk) return failedAt(depth, 'unknown');
+    }
+    return null;
   }
 
   checkOcspStaple(
     cert: X509Certificate, intermediates: readonly X509Certificate[], staple: OcspResponseMessage,
   ): OcspStapleVerdict | { ok: false; reason: 'unknown-issuer' } {
-    const path = this.buildPath(cert, intermediates);
-    if (path.ok === false) return { ok: false, reason: 'unknown-issuer' };
-    const issuer = path.intermediates[0] ?? path.anchor;
-    return verifyOcspStaple(staple, cert, issuer, this.clock());
-  }
-
-  private buildPath(cert: X509Certificate, intermediates: readonly X509Certificate[]): PathResult {
-    const used: X509Certificate[] = [];
-    const refuse = (reason: VerificationReason): BrokenPath => ({ ...failedAt(used.length, reason), intermediates: used });
-    let current = cert;
-    for (let depth = 0; depth <= MAX_CHAIN_DEPTH; depth++) {
-      if (this.partialChain === true && this.trustAnchors.some((a) => sameCertificate(a, current))) {
-        return { ok: true, anchor: used.pop() ?? cert, intermediates: used };
-      }
-      const anchor = this.trustAnchors.find((a) => a.subject === current.issuer);
-      if (anchor && !(this.partialChain === false && !isSelfIssued(anchor))) {
-        if (!PkiKeyPair.verify(anchor.publicKey, tbsPayload(current), current.signature)) return refuse('bad-signature');
-        const chainLength = anchorIsLeaf(cert, anchor) ? 1 : used.length + 2;
-        if (this.maxDepth !== undefined && chainLength > this.maxDepth + 1) return refuse('chain-too-long');
-        return { ok: true, anchor, intermediates: used };
-      }
-      const next = [...(anchor ? [anchor] : []), ...intermediates].find((candidate) => candidate.subject === current.issuer
-        && !used.includes(candidate) && !sameCertificate(candidate, current)
-        && PkiKeyPair.verify(candidate.publicKey, tbsPayload(current), current.signature));
-      if (!next) {
-        const forged = intermediates.some((candidate) => candidate.subject === current.issuer && !sameCertificate(candidate, current) && !used.includes(candidate));
-        return refuse(forged ? 'bad-signature' : 'unknown');
-      }
-      if (this.maxDepth !== undefined && used.length + 3 > this.maxDepth + 1) return refuse('chain-too-long');
-      used.push(next);
-      current = next;
-    }
-    return refuse('path-length');
-  }
-
-  private checkPath(
-    leaf: X509Certificate, intermediates: readonly X509Certificate[], purpose: CertificatePurpose | undefined, level: number,
-  ): LocatedFailure | null {
-    for (let index = 0; index < intermediates.length; index++) {
-      const ca = intermediates[index];
-      const refuse = (reason: VerificationReason): LocatedFailure => failedAt(index + 1, reason);
-      const constraints = ca.extensions?.basicConstraints;
-      if (!constraints || constraints.cA !== true) return refuse('not-a-ca');
-      const usage = ca.extensions?.keyUsage;
-      if (usage && !usage.includes('keyCertSign')) return refuse('key-usage');
-      const below = intermediates.slice(0, index).filter((c) => c.subject !== c.issuer).length;
-      if (constraints.pathLenConstraint !== undefined && below > constraints.pathLenConstraint) return refuse('path-length');
-      if (!keyPermitted(level, ca.publicKey)) return refuse('weak-ca-key');
-    }
-    if (purpose) {
-      const eku = leaf.extensions?.extKeyUsage;
-      if (eku && eku.length > 0 && !eku.includes(purpose) && !eku.includes('anyExtendedKeyUsage')) return failedAt(0, 'purpose');
-    }
-    return keyPermitted(level, leaf.publicKey) ? null : failedAt(0, 'weak-key');
+    const now = this.clock();
+    let built = true;
+    const { chain } = this.path(cert, intermediates, { now: null }, ({ kind }) => {
+      if (kind === 'failure') built = false;
+      return built;
+    });
+    return built ? verifyOcspStaple(staple, cert, chain[1] ?? chain[0], now) : { ok: false, reason: 'unknown-issuer' };
   }
 }
 
-const isSelfIssued = (cert: X509Certificate): boolean => cert.subject === cert.issuer;
+const PURPOSE_NAMES: Readonly<Record<CertificatePurpose, PurposeName>> = { serverAuth: 'sslserver', clientAuth: 'sslclient' };
 
-const sameCertificate = (a: X509Certificate, b: X509Certificate): boolean =>
-  a.signature === b.signature && a.serialNumber === b.serialNumber && a.subject === b.subject;
-
-function anchorIsLeaf(cert: X509Certificate, anchor: X509Certificate): boolean {
-  return cert.subject === anchor.subject && cert.publicKey.material === anchor.publicKey.material;
+export function validityProblem(cert: X509Certificate, nowMs: number): 'not-yet-valid' | 'expired' | null {
+  if (nowMs < cert.notBefore) return 'not-yet-valid';
+  return nowMs > cert.notAfter ? 'expired' : null;
 }
 
-interface BuiltPath { readonly ok: true; readonly anchor: X509Certificate; readonly intermediates: readonly X509Certificate[] }
+const sameCertificate = (a: X509Certificate, b: X509Certificate): boolean => factsOf(a).identity === factsOf(b).identity;
 
-interface BrokenPath extends LocatedFailure { readonly intermediates: readonly X509Certificate[] }
-
-type PathResult = BuiltPath | BrokenPath;
+const isSelfSigned = (cert: X509Certificate): boolean => factsOf(cert).selfSigned;
 
 interface PresentedIdentity {
   readonly type: 'dns' | 'ip';
@@ -237,7 +192,7 @@ interface PresentedIdentity {
 function presentedIdentities(cert: X509Certificate): PresentedIdentity[] {
   const identities: PresentedIdentity[] = [];
   for (const raw of cert.extensions?.subjectAltName ?? []) {
-    const typed = /^\s*(DNS|IP|URI|email)\s*:\s*(.*?)\s*$/i.exec(raw);
+    const typed = /^\s*(DNS|IP|URI|email|dirName|RID|otherName|GN)\s*:\s*(.*?)\s*$/i.exec(raw);
     if (typed) {
       const kind = typed[1].toLowerCase();
       if (kind === 'dns') identities.push({ type: 'dns', value: typed[2] });

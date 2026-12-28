@@ -31,7 +31,9 @@ import type { ScriptHost } from '@/powershell/remoting/RemoteInvocation';
 import type { RemoteScript, RemoteStreamItem } from '@/powershell/runtime/PSRuntime';
 import type { PSValue } from '@/powershell/runtime/PSEnvironment';
 import { WinRmPowerShellShell } from '@/shell/adapters/WinRmPowerShellShell';
-import { MSTSC_COMMAND, launchRemoteDesktop, typedLinePrompt, type CredentialPrompt } from './RemoteDesktopLaunch';
+import { MSTSC_COMMAND, launchRemoteDesktop, typedLinePrompt, type CredentialPrompt, type RemoteDesktopLaunch } from './RemoteDesktopLaunch';
+import { asksNetUserPassword, readNetUserPassword } from './NetUserPassword';
+import { launchRunasWindow, runasWindowRequest } from './RunasLaunch';
 import { openElevatedLaunch } from './ElevatedLaunch';
 import { PowerShellConsolePrograms, type ConsoleProgramOutcome } from './PowerShellConsolePrograms';
 import { qualifiedLocation } from '@/powershell/runtime/PSPathInfo';
@@ -197,7 +199,10 @@ export class PowerShellSubShell implements ISubShell, ScriptHost {
   private _broker: import('@/shell/input').InputBroker | null = null;
 
   async processLine(line: string): Promise<SubShellResult> {
+    const machine = this.device instanceof WindowsPC ? this.device : null;
+    await machine?.settleTaskRuns();
     const result = await this.runLine(line);
+    await machine?.settleTaskRuns();
     if (result.exit || this.pendingLines.length > 0) return result;
     this.userPromptText = this.interp.hasUserPrompt() ? this.promptFunctionText() : null;
     return result.prompt === '' ? result : { ...result, prompt: this.getPrompt() };
@@ -241,8 +246,10 @@ export class PowerShellSubShell implements ISubShell, ScriptHost {
 
     const mstscMatch = MSTSC_COMMAND.exec(trimmed);
     if (mstscMatch && this.device instanceof WindowsPC) {
-      return this.openRemoteDesktop(this.device, mstscMatch[1] ?? '');
+      return this.openWindow(this.device, (device, ask) => launchRemoteDesktop(device, mstscMatch[1] ?? '', ask));
     }
+    const runas = runasWindowRequest(trimmed);
+    if (runas && this.device instanceof WindowsPC) return this.openWindow(this.device, (device, ask) => launchRunasWindow(device, runas, ask));
 
     // cls / clear-host / clear → clear screen
     const lower = trimmed.toLowerCase();
@@ -256,7 +263,17 @@ export class PowerShellSubShell implements ISubShell, ScriptHost {
     // cwd / env (terminal_gap.md §7.x).
     if (this.device instanceof WindowsPC) this.device.notePowerShellPrompt(this.getPrompt());
     const shown: string[] = [];
-    if (this.device instanceof WindowsPC) this.device.attachElevationPrompt(this.windowsPrompt(this.device, shown));
+    if (this.device instanceof WindowsPC && asksNetUserPassword(trimmed)
+      && !await readNetUserPassword(this.device, this.windowsPrompt(this.device, shown))) {
+      return { output: shown, exit: false, prompt: this.getPrompt() };
+    }
+    if (this.device instanceof WindowsPC) {
+      const ask = this.windowsPrompt(this.device, shown);
+      this.device.attachElevationPrompt(ask);
+      if (this.session !== null && this.session.inputReader === null && this._broker?.capabilities().interactive) {
+        this.session.inputReader = (prompt, preceding, secret) => ask(preceding === undefined ? prompt : `${preceding}\n${prompt}`, secret === true);
+      }
+    }
     let progress = await this.inOwnSession(() => this.startCommand(effective + afterFinalBacktick));
     let consoleOutcome: ConsoleProgramOutcome | null = null;
     while (progress.kind === 'console') {
@@ -322,9 +339,9 @@ export class PowerShellSubShell implements ISubShell, ScriptHost {
       : typedLinePrompt(device, shown);
   }
 
-  private async openRemoteDesktop(device: WindowsPC, argsStr: string): Promise<SubShellResult> {
+  private async openWindow(device: WindowsPC, launch: (device: WindowsPC, ask: CredentialPrompt) => Promise<RemoteDesktopLaunch>): Promise<SubShellResult> {
     const shown: string[] = [];
-    const launched = await launchRemoteDesktop(device, argsStr, this.windowsPrompt(device, shown));
+    const launched = await launch(device, this.windowsPrompt(device, shown));
     const childShell = launched.childShell;
     return {
       output: [...shown, ...launched.output], exit: false,

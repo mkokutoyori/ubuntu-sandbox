@@ -31,6 +31,12 @@ export class KerberosTicketCache {
     return this.tickets.find((t) => t.serverPrincipal.toLowerCase().startsWith('krbtgt/'));
   }
 
+  current(serverPrincipal: string, nowMs: number): CachedTicket | undefined {
+    const wanted = serverPrincipal.toLowerCase();
+    this.tickets = this.tickets.filter((t) => t.serverPrincipal.toLowerCase() !== wanted || t.encKdcRepPart.endtime * 1000 > nowMs);
+    return this.tickets.find((t) => t.serverPrincipal.toLowerCase() === wanted);
+  }
+
   clear(): void {
     this.tickets = [];
   }

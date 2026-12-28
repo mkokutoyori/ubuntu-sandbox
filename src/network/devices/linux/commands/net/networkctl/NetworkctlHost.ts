@@ -10,9 +10,9 @@ import { ipCommandContext } from '../Ip';
 import type { NetworkctlSettings } from './NetworkctlArguments';
 
 const GLOB_CHARACTERS = /[*?[]/;
-const KINDS_WITH_DEVTYPE: ReadonlySet<Netdev['kind']> = new Set(['bond', 'vlan', 'wireguard']);
+const KINDS_WITH_DEVTYPE: ReadonlySet<Netdev['kind']> = new Set(['bond', 'vlan', 'wireguard', 'ppp']);
 const NETDEV_DRIVERS: Readonly<Record<Netdev['kind'], string | null>> = {
-  bond: 'bonding', vlan: '802.1Q VLAN Support', dummy: 'dummy', veth: 'veth', wireguard: null,
+  bond: 'bonding', vlan: '802.1Q VLAN Support', dummy: 'dummy', veth: 'veth', wireguard: null, ppp: null,
 };
 
 export const NOT_AVAILABLE = 'n/a';

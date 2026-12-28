@@ -31,7 +31,7 @@ export function prefixPolicyRowsOf(
 export function canonicalPolicyPrefix(text: string): string {
   const slash = text.lastIndexOf('/');
   const address = slash < 0 ? null : IPv6Address.tryParse(text.slice(0, slash));
-  return address === null ? text : `${address}${text.slice(slash)}`;
+  return address === null ? text : `${address.toHextetString()}${text.slice(slash)}`;
 }
 
 export function selectNetPrefixPolicies<T extends NetPrefixPolicyRow>(

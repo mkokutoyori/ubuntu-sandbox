@@ -16,10 +16,12 @@
  * paquets qu'`apt install` ne saurait pas installer.
  */
 
+import { BIND_PACKAGE_FILES, DNS_ROOT_DATA_FILES } from './BindPackageFiles';
 import { AIDE_CONFIGURATION_FILES, AIDE_PROGRAM_FILES } from '../aide/AidePackageFiles';
 import { PAM_GOOGLE_AUTHENTICATOR_FILE } from '../pam/modules/PamGoogleAuthenticatorModule';
 import { NGINX_VERSION } from '../http/nginx/NginxFiles';
 import { commandsOfPackage } from '../commands/LinuxCommandPackages';
+import { OPENFORTIVPN_PACKAGE_FILES } from '../openfortivpn/OpenFortiVpnPackageFiles';
 import { STRONGSWAN_PACKAGE_FILES } from '../ipsec/StrongswanPackageFiles';
 import { FAIL2BAN_PACKAGE_FILES } from '../../../protocols/ssh/security/Fail2banPackageFiles';
 import { LIBSASL2_MODULES_GSSAPI_PLUGINS, pluginFilePaths } from '../../../ldap/openldap/sasl/saslFiles';
@@ -29,6 +31,7 @@ import { APPARMOR_UTILS_PACKAGE_FILES } from '../apparmor/utils/UtilsPackageFile
 import { AUDIT_PACKAGE_FILES } from '../audit/LinuxAuditRules';
 import { RELEASE_UPGRADER_FILES } from '../system/ReleaseUpgraderFiles';
 import { UNATTENDED_UPGRADES_MESSAGE_FILES, UPDATE_NOTIFIER_FILES } from '../system/DynamicMotdFiles';
+import { MYSQL_SERVER_FILES, POSTGRESQL_COMMON_FILES } from './DatabaseServerFiles';
 import { UNATTENDED_UPGRADES_PACKAGE_FILES } from './UnattendedUpgradesFiles';
 import { IPSET_PERSISTENT_FILES, IPTABLES_PERSISTENT_FILES, NETFILTER_PERSISTENT_FILES } from '../netfilter/NetfilterPersistentPackageFiles';
 
@@ -88,7 +91,7 @@ const CATALOGUE: readonly PackageEntry[] = [
   { name: 'bc', version: '1.07.1-3build1', arch: 'amd64',
     summary: 'GNU bc arbitrary precision calculator language', },
   { name: 'bind9', version: '1:9.18.12-0ubuntu0.22.04.1', arch: 'amd64',
-    summary: 'Internet Domain Name Server', units: ['named'], files: ['/etc/bind/named.conf'], depends: ['bind9-utils'] },
+    summary: 'Internet Domain Name Server', units: ['named'], files: BIND_PACKAGE_FILES.map((file) => file.path), depends: ['dns-root-data', 'bind9-utils'] },
   { name: 'bind9-dnsutils', version: '1:9.18.12-0ubuntu0.22.04.1', arch: 'amd64',
     summary: 'Clients provided with BIND 9', },
   { name: 'bind9-host', version: '1:9.18.12-0ubuntu0.22.04.1', arch: 'amd64',
@@ -127,6 +130,8 @@ const CATALOGUE: readonly PackageEntry[] = [
     summary: 'File comparison utilities', },
   { name: 'dmidecode', version: '3.3-3', arch: 'amd64',
     summary: 'SMBIOS/DMI table decoder', },
+  { name: 'dns-root-data', version: '2021011101', arch: 'all', absentFromImage: true,
+    summary: 'DNS root hints and DNSSEC trust anchor', files: DNS_ROOT_DATA_FILES.map((file) => file.path) },
   { name: 'dnsmasq', version: '2.86-1.1', arch: 'all',
     summary: 'Small caching DNS proxy and DHCP/TFTP server', },
   { name: 'dnsutils', version: '1:9.18.12-0ubuntu0.22.04.1', arch: 'all', absentFromImage: true,
@@ -282,6 +287,13 @@ const CATALOGUE: readonly PackageEntry[] = [
     summary: 'tools for mounting and manipulating filesystems', },
   { name: 'mtr-tiny', version: '0.95-1', arch: 'amd64',
     summary: 'Full screen ncurses traceroute tool', },
+  { name: 'mysql-server', version: '8.0.28-0ubuntu4', arch: 'all', absentFromImage: true,
+    summary: 'MySQL database server (metapackage depending on the latest version)', depends: ['mysql-server-8.0'] },
+  { name: 'mysql-server-8.0', version: '8.0.28-0ubuntu4', arch: 'amd64', absentFromImage: true,
+    summary: 'MySQL database server binaries and system database setup', units: ['mysql'], depends: ['mysql-server-core-8.0'],
+    files: MYSQL_SERVER_FILES.map((file) => file.path), postrmPurgeRemoves: ['/var/lib/mysql', '/var/lib/mysql-files', '/var/lib/mysql-keyring', '/var/log/mysql'] },
+  { name: 'mysql-server-core-8.0', version: '8.0.28-0ubuntu4', arch: 'amd64', absentFromImage: true,
+    summary: 'MySQL database server binaries', programFiles: ['/usr/sbin/mysqld'] },
   { name: 'nano', version: '6.2-1', arch: 'amd64',
     summary: 'small, friendly text editor inspired by Pico', },
   { name: 'ncal', version: '12.1.7+nmu3ubuntu2', arch: 'amd64',
@@ -318,6 +330,8 @@ const CATALOGUE: readonly PackageEntry[] = [
     summary: 'Network Time Protocol daemon and utility programs', },
   { name: 'oathtool', version: '2.6.7-3build1', arch: 'amd64',
     summary: 'OATH Toolkit oathtool command line tool', absentFromImage: true, depends: ['liboath0'] },
+  { name: 'openfortivpn', version: '1.17.1-1build1', arch: 'amd64', absentFromImage: true, depends: ['ppp'],
+    summary: 'Fortinet client for PPP+SSL VPN tunnel services', files: OPENFORTIVPN_PACKAGE_FILES.map((file) => file.path) },
   { name: 'openssh-client', version: OPENSSH_PACKAGE_VERSION, arch: 'amd64',
     summary: 'secure shell (SSH) client, for secure access to remote machines', },
   { name: 'openssh-server', version: OPENSSH_PACKAGE_VERSION, arch: 'amd64',
@@ -334,6 +348,16 @@ const CATALOGUE: readonly PackageEntry[] = [
     summary: 'PCI utilities', },
   { name: 'postfix', version: '3.6.4-1ubuntu1.3', arch: 'amd64',
     summary: 'High-performance mail transport agent', units: ['postfix'], programFiles: ['/usr/sbin/postfix'], files: ['/etc/postfix/main.cf'] },
+  { name: 'postgresql', version: '14+238', arch: 'all', absentFromImage: true,
+    summary: 'object-relational SQL database (supported version)', depends: ['postgresql-14'] },
+  { name: 'postgresql-14', version: '14.2-1ubuntu1', arch: 'amd64', absentFromImage: true,
+    summary: "The World's Most Advanced Open Source Relational Database", depends: ['postgresql-common'],
+    programFiles: ['/usr/lib/postgresql/14/bin/postgres'] },
+  { name: 'postgresql-common', version: '238', arch: 'all', absentFromImage: true,
+    summary: 'PostgreSQL database-cluster manager', units: ['postgresql'],
+    files: POSTGRESQL_COMMON_FILES.map((file) => file.path) },
+  { name: 'ppp', version: '2.4.9-1+1ubuntu3', arch: 'amd64', absentFromImage: true,
+    summary: 'Point-to-Point Protocol (PPP) - daemon', programFiles: ['/usr/sbin/pppd'] },
   { name: 'procps', version: '2:3.3.17-6ubuntu2', arch: 'amd64',
     summary: '/proc file system utilities', },
   { name: 'psmisc', version: '23.7-1build1', arch: 'amd64',
@@ -421,7 +445,7 @@ const CATALOGUE: readonly PackageEntry[] = [
     summary: 'Vi IMproved - enhanced vi editor - compact version', },
   { name: 'vsftpd', version: '3.0.5-0ubuntu1', arch: 'amd64',
     summary: 'lightweight, efficient FTP server written for security', units: ['vsftpd'],
-    files: ['/etc/vsftpd.conf'] },
+    files: ['/etc/vsftpd.conf', '/etc/logrotate.d/vsftpd'] },
   { name: 'wamerican', version: '2020.12.07-2', arch: 'all',
     summary: 'American English dictionary words for /usr/share/dict', absentFromImage: true,
     programFiles: ['/usr/share/doc/wamerican/changelog.Debian.gz'] },

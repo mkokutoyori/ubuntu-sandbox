@@ -169,7 +169,7 @@ export function renderWho(ctx: WhoContext, args: string[]): string {
   let sessions = allSessions;
   if (opts.mine) {
     sessions = allSessions.filter((s) => s.user === ctx.currentUser
-      && (s.tty === ctx.currentTty || s.tty === 'tty1'));
+      && s.tty === ctx.currentTty);
     if (sessions.length === 0 && allSessions.length > 0) {
       sessions = [allSessions.find((s) => s.user === ctx.currentUser) ?? allSessions[0]];
     }

@@ -126,7 +126,7 @@ describe('Scénario 8 — délégation de contrôle sur des OUs (mandeng.lan)', 
         '$Cred = "preseau:User@Mandeng2025!"',
         'New-ADUser -Name "Test Delegation" -SamAccountName "test-deleg" -Path "OU=Reseau,OU=Utilisateurs,OU=Mandeng,DC=mandeng,DC=lan" -Enabled $false -Credential $Cred -Server "DC01.mandeng.lan"',
       ].join('\n'));
-      expect(out).not.toMatch(/Access is denied/i);
+      expect(out).not.toMatch(/Insufficient access rights to perform the operation/);
       const check = await run(sh, 'Get-ADUser "test-deleg"');
       expect(check).toContain('test-deleg');
     });
@@ -138,7 +138,7 @@ describe('Scénario 8 — délégation de contrôle sur des OUs (mandeng.lan)', 
         '$Cred = "preseau:User@Mandeng2025!"',
         'New-ADUser -Name "Test Hors Perimetre" -SamAccountName "test-hors" -Path "OU=Administration,OU=Utilisateurs,OU=Mandeng,DC=mandeng,DC=lan" -Enabled $false -Credential $Cred',
       ].join('\n'));
-      expect(out).toMatch(/Access is denied/i);
+      expect(out).toMatch(/Insufficient access rights to perform the operation/);
     });
 
     it('jadmin peut réinitialiser le mot de passe d\'un utilisateur dans OU=Audit mais ne peut pas changer son displayName', async () => {
@@ -161,13 +161,13 @@ describe('Scénario 8 — délégation de contrôle sur des OUs (mandeng.lan)', 
         '$Cred = "jadmin:User@Mandeng2025!"',
         'Set-ADAccountPassword -Identity "maudit" -Reset -NewPassword (ConvertTo-SecureString "NewPass2025!" -AsPlainText -Force) -Credential $Cred',
       ].join('\n'));
-      expect(resetOut).not.toMatch(/Access is denied/i);
+      expect(resetOut).not.toMatch(/Insufficient access rights to perform the operation/);
 
       const renameOut = await run(sh, [
         '$Cred = "jadmin:User@Mandeng2025!"',
         'Set-ADUser -Identity "maudit" -DisplayName "Hacked Name" -Credential $Cred',
       ].join('\n'));
-      expect(renameOut).toMatch(/Access is denied/i);
+      expect(renameOut).toMatch(/Insufficient access rights to perform the operation/);
     });
   });
 });

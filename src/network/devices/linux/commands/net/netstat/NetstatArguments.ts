@@ -1,5 +1,5 @@
 import { shortOptions, getoptDiagnostic, type LongOption } from '../../Getopt';
-import { NET_TOOLS_VERSION } from '../NetToolsVersion';
+import { NET_TOOLS_VERSION_TEXT, ROUTING_FAMILY_LIST } from '../NetToolsVersion';
 
 const NETSTAT_USAGE_HEAD = [
   'usage: netstat [-vWeenNcCF] [<Af>] -r         netstat {-V|--version|-h|--help}',
@@ -37,33 +37,19 @@ const NETSTAT_USAGE_HEAD = [
   '',
 ].join('\n');
 
-const NETSTAT_USAGE_FAMILIES = [
-  '    inet (DARPA Internet) inet6 (IPv6) ax25 (AMPR AX.25) ',
-  '    netrom (AMPR NET/ROM) rose (AMPR ROSE) ipx (Novell IPX) ',
-  '    ddp (Appletalk DDP) x25 (CCITT X.25) ',
-  '',
-].join('\n');
+export const NETSTAT_USAGE = `${NETSTAT_USAGE_HEAD}${ROUTING_FAMILY_LIST}\n`;
 
-export const NETSTAT_USAGE = NETSTAT_USAGE_HEAD + NETSTAT_USAGE_FAMILIES;
-
-export const NETSTAT_VERSION = [
-  NET_TOOLS_VERSION,
-  'Fred Baumgarten, Alan Cox, Bernd Eckenfels, Phil Blundell, Tuan Hoang, Brian Micek and others',
-  '+NEW_ADDRT +RTF_IRTT +RTF_REJECT +FW_MASQUERADE +I18N +SELINUX',
-  'AF: (inet) +UNIX +INET +INET6 +IPX +AX25 +NETROM +X25 +ATALK +ECONET +ROSE -BLUETOOTH',
-  'HW:  +ETHER +ARC +SLIP +PPP +TUNNEL -TR +AX25 +NETROM +X25 +FR +ROSE +ASH +SIT +FDDI +HIPPI +HDLC/LAPB +EUI64',
-  '',
-].join('\n');
+export const NETSTAT_VERSION = `${NET_TOOLS_VERSION_TEXT}\n`;
 
 const E_OPTERR = 3;
 
-const FAMILY_ALIASES: ReadonlyMap<string, string> = new Map([
+export const FAMILY_ALIASES: ReadonlyMap<string, string> = new Map([
   ['ax25', 'ax25'], ['ip', 'inet'], ['ip6', 'inet6'], ['ipx', 'ipx'], ['rose', 'rose'], ['appletalk', 'ddp'],
   ['netrom', 'netrom'], ['inet', 'inet'], ['inet6', 'inet6'], ['ddp', 'ddp'], ['unix', 'unix'], ['tcpip', 'inet'],
   ['econet', 'ec'], ['x25', 'x25'], ['ash', 'ash'], ['bluetooth', 'bluetooth'],
 ]);
 
-const FAMILY_LONG_OPTION_NAMES = [
+export const FAMILY_LONG_OPTION_NAMES = [
   'ax25', 'x25', 'ip', 'ipx', 'appletalk', 'netrom', 'inet', 'inet6', 'ddp', 'rose', 'unix', 'bluetooth',
 ] as const;
 
@@ -230,7 +216,7 @@ export function parseNetstatArguments(args: readonly string[]): NetstatParseResu
       case 'x': takeFamily('unix'); break;
       case 'Z':
         return failure('SELinux is not enabled on this machine.\n');
-      case 'h': return { options: null, exit: { stdout: NETSTAT_USAGE_HEAD, stderr: NETSTAT_USAGE_FAMILIES, exitCode: 0 } };
+      case 'h': return { options: null, exit: { stdout: NETSTAT_USAGE_HEAD, stderr: `${ROUTING_FAMILY_LIST}\n`, exitCode: 0 } };
       case 's': flags.statistics++; break;
       default: return { options: null, exit: { stdout: '', stderr: NETSTAT_USAGE, exitCode: E_OPTERR } };
     }

@@ -1,3 +1,4 @@
+import { GAI_WRONG_FAMILY } from '../../../NameResolution';
 import type { LinuxCommand } from '../LinuxCommand';
 import type { LinuxCommandContext } from '../LinuxCommandContext';
 import { IPAddress, IPv6Address } from '../../../../core/types';
@@ -14,7 +15,7 @@ import {
 } from '../../../../core/IpHeaderFields';
 import { OPENBSD_NETCAT_LISTEN_BACKLOG } from '../../ports/ListenBacklogs';
 import type { TcpListenOptions } from '../../../../tcp/TcpStack';
-import { reverseNameOf } from '../../network/ReverseName';
+import { reverseNameOf, reverseNameOfAsync } from '../../network/ReverseName';
 import { NetcatExit, parseNetcatArguments, strtonum, type NetcatOptions } from './netcat/NetcatArguments';
 import { NcOutput, announceListening, converse, linesOf, wireStringOfChunk, type NcResult, type Peer } from './netcat/NetcatSession';
 import { bytesToFileText, fileTextOfWireString, fileTextToBytes, wireStringOfFileText } from '@/crypto/encoding';
@@ -86,7 +87,7 @@ function getaddrinfo(
   const v6 = v4 ? null : IPv6Address.tryParse(host);
   if (v4 || v6) {
     if ((v4 && opts.family === 'inet6') || (v6 && opts.family === 'inet')) {
-      throw failure('Address family for hostname not supported');
+      throw failure(GAI_WRONG_FAMILY);
     }
     return (v4 ?? v6)!;
   }
@@ -116,7 +117,7 @@ function sourceAddressOf(
   const v6 = target instanceof IPv6Address;
   const v4Literal = IPAddress.tryParse(text);
   const v6Literal = v4Literal ? null : IPv6Address.tryParse(text);
-  if ((v4Literal && v6) || (v6Literal && !v6)) throw new NetcatExit(['nc: getaddrinfo: Address family for hostname not supported']);
+  if ((v4Literal && v6) || (v6Literal && !v6)) throw new NetcatExit([`nc: getaddrinfo: ${GAI_WRONG_FAMILY}`]);
   const address = v4Literal ?? v6Literal ?? (v6 ? ctx.net.resolveHostname6Sync(text) : ctx.net.resolveHostnameSync(text));
   if (!address) throw new NetcatExit([`nc: getaddrinfo: ${ctx.net.lookupFailure(text)}`]);
   const owned = address instanceof IPv6Address
@@ -264,7 +265,7 @@ function listenAddressOf(ctx: LinuxCommandContext, opts: NetcatOptions): string 
   const failure = (reason: string) => new NetcatExit([`nc: getaddrinfo: ${reason}`]);
   const v4 = IPAddress.tryParse(opts.host);
   const v6 = v4 ? null : IPv6Address.tryParse(opts.host);
-  if ((v4 && opts.family === 'inet6') || (v6 && opts.family === 'inet')) throw failure('Address family for hostname not supported');
+  if ((v4 && opts.family === 'inet6') || (v6 && opts.family === 'inet')) throw failure(GAI_WRONG_FAMILY);
   if (v4 || v6) return (v4 ?? v6)!.toString();
   if (opts.numeric) throw failure('Name or service not known');
   const resolved = opts.family === 'inet6' ? ctx.net.resolveHostname6Sync(opts.host) : ctx.net.resolveHostnameSync(opts.host);
@@ -280,43 +281,65 @@ function localAddressOwned(ctx: LinuxCommandContext, address: string): boolean {
   return v4 !== null && (v4.isLoopback() || ctx.net.isLocalAddress(v4));
 }
 
-function reportSock(ctx: LinuxCommandContext, message: string, address: string, port: number, opts: NetcatOptions): string {
-  const name = opts.numeric ? address : reverseNameOf(ctx.executor.nss, address) ?? address;
-  return `${message} on ${name} ${port}`;
+function reportSock(name: string | null, message: string, address: string, port: number): string {
+  return `${message} on ${name ?? address} ${port}`;
 }
 
-function runListen(ctx: LinuxCommandContext, opts: NetcatOptions, out: NcOutput, stdin: string | undefined): number {
+class ListenerReport {
+  private turn: Promise<void> | null = null;
+
+  constructor(private readonly ctx: LinuxCommandContext, private readonly pid: number, private readonly opts: NetcatOptions) {}
+
+  received(address: string, port: number): void {
+    const { nss } = this.ctx.executor;
+    const known = this.opts.numeric ? address : reverseNameOf(nss, address);
+    const tell = (name: string | null): void => this.ctx.executor.emitLateStderr(this.pid, `${reportSock(name, 'Connection received', address, port)}\n`);
+    if (known !== null) this.inTurn(() => tell(known));
+    else this.turn = (this.turn ?? Promise.resolve()).then(async () => tell(await reverseNameOfAsync(nss, address)));
+  }
+
+  inTurn(step: () => void): void {
+    if (this.turn === null) step();
+    else this.turn = this.turn.then(step);
+  }
+}
+
+async function runListen(ctx: LinuxCommandContext, opts: NetcatOptions, out: NcOutput, stdin: string | undefined): Promise<number> {
   const proto = opts.udp ? 'udp' : 'tcp';
   const address = listenAddressOf(ctx, opts);
   const port = listenServicePort(opts.ports[0], proto, ctx);
   const ownerUid = ctx.executor.userMgr.currentUid;
   if (!localAddressOwned(ctx, address)) throw new NetcatExit([`nc: ${strerror('EADDRNOTAVAIL')}`]);
+  const knownName = opts.numeric ? address : reverseNameOf(ctx.executor.nss, address);
+  const announceOwn = async (message: string): Promise<void> => {
+    if (!opts.verbose) return;
+    announceListening(ctx, out, reportSock(knownName ?? await reverseNameOfAsync(ctx.executor.nss, address), message, address, port));
+  };
   if (opts.udp) {
     const pid = ctx.executor.currentPid();
+    const report = new ListenerReport(ctx, pid, opts);
     let announced = false;
     const failure = ctx.net.udpListen(port, 'nc', { pid, uid: ownerUid, reusePort: true },
       (payload, from) => {
-        if (opts.verbose && !announced) ctx.executor.emitLateStderr(pid, `${reportSock(ctx, 'Connection received', from.address, from.port, opts)}\n`);
+        if (opts.verbose && !announced) report.received(from.address, from.port);
         announced = !opts.keep;
-        ctx.executor.emitLateStdout(pid, bytesToFileText(payload));
+        report.inTurn(() => ctx.executor.emitLateStdout(pid, bytesToFileText(payload)));
       }, address);
     if (failure !== null) throw new NetcatExit([`nc: ${strerror(failure)}`]);
-    if (opts.verbose) announceListening(ctx, out, reportSock(ctx, 'Bound', address, port, opts));
+    await announceOwn('Bound');
     return 0;
   }
   const listenerPid = ctx.executor.currentPid();
-  const announce = (peer: string, peerPort: number): void => {
-    if (opts.verbose) ctx.executor.emitLateStderr(listenerPid, `${reportSock(ctx, 'Connection received', peer, peerPort, opts)}\n`);
-  };
-  const refusal = openTcpListener(ctx, port, address, ownerUid, socketSettingsOf(opts, address.includes(':')), opts, stdin ?? '', announce);
+  const report = new ListenerReport(ctx, listenerPid, opts);
+  const refusal = openTcpListener(ctx, port, address, ownerUid, socketSettingsOf(opts, address.includes(':')), opts, stdin ?? '', report);
   if (refusal !== null) throw new NetcatExit([`nc: ${strerror(refusal)}`]);
-  if (opts.verbose) announceListening(ctx, out, reportSock(ctx, 'Listening', address, port, opts));
+  await announceOwn('Listening');
   return 0;
 }
 
 function openTcpListener(
   ctx: LinuxCommandContext, port: number, address: string, ownerUid: number, settings: SocketSettings, opts: NetcatOptions, greeting: string,
-  announce: (peer: string, peerPort: number) => void,
+  report: ListenerReport,
 ): Errno | null {
   const device = localDeviceOf(ctx) as unknown as {
     getTcpStack?: () => {
@@ -331,7 +354,7 @@ function openTcpListener(
     const listener: TcpListener = stack.listen(port, {
       serialAccept: true,
       onAccept: (socket) => {
-        announce(socket.remoteIp, socket.remotePort);
+        if (opts.verbose) report.received(socket.remoteIp, socket.remotePort);
         let idle: (() => void) | null = null;
         const armIdle = (): void => {
           if (opts.timeoutMs <= 0) return;
@@ -343,13 +366,13 @@ function openTcpListener(
           });
         };
         socket.onData((chunk) => {
-          ctx.executor.emitLateStdout(pid, fileTextOfWireString(wireStringOfChunk(chunk)));
+          report.inTurn(() => ctx.executor.emitLateStdout(pid, fileTextOfWireString(wireStringOfChunk(chunk))));
           armIdle();
         });
         socket.onEnd(() => {
           idle?.();
           if (!opts.keep) {
-            ctx.executor.processMgr.exit(pid, 0);
+            report.inTurn(() => ctx.executor.processMgr.exit(pid, 0));
             return;
           }
           socket.close();
@@ -381,7 +404,7 @@ async function runNc(ctx: LinuxCommandContext, args: string[], stdin?: string): 
     const opts = parseNetcatArguments(args);
     const code = opts.family === 'unix'
       ? (opts.listen ? runUnixListen(ctx, opts, out, stdin) : await runUnixClient(ctx, opts, stdin, out))
-      : opts.listen ? runListen(ctx, opts, out, stdin) : await runConnect(ctx, opts, stdin, out);
+      : opts.listen ? await runListen(ctx, opts, out, stdin) : await runConnect(ctx, opts, stdin, out);
     return out.finish(code);
   } catch (error) {
     if (!(error instanceof NetcatExit)) throw error;

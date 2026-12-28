@@ -71,6 +71,7 @@ export interface BgpNeighborCfg {
   inboundPolicy?: (network: string, prefixLength: number, asPath: readonly number[], communities: readonly string[]) => BgpRouteDecision | null;
   outboundPolicy?: (network: string, prefixLength: number, asPath: readonly number[], communities: readonly string[]) => BgpRouteDecision | null;
   updateSource?: string;
+  mayBeOffLink?: boolean;
   holdTimeSec?: number;
   keepaliveSec?: number;
   keepsReceived?: boolean;
@@ -553,6 +554,15 @@ export class BGPEngine extends AbstractRoutingProtocolEngine<BGPConfig> {
     return false;
   }
 
+  neighborTransportChanged(ip: string): void {
+    const ps = this.peers.get(ip);
+    if (ps) {
+      this.closeAndAnnounce(ip, ps, CEASE_SUBCODE.OTHER_CONFIGURATION_CHANGE);
+      this.peers.delete(ip);
+    }
+    this.clearConnectRetry(ip);
+  }
+
   private armConnectRetry(ip: string): void {
     const st = this.connectRetry.get(ip) ?? { timer: null, counter: 0 };
     this.timers.clear(st.timer);
@@ -946,6 +956,7 @@ export class BGPEngine extends AbstractRoutingProtocolEngine<BGPConfig> {
       protocol: 'bgp',
       adminDistance: e.source === 'ibgp' ? IBGP_AD : EBGP_AD,
       metric: 0,
+      learnedBy: e.source === 'ibgp' ? 'ibgp' : 'ebgp',
     };
   }
 

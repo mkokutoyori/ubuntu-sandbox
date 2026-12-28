@@ -1,8 +1,11 @@
+import type { DeviceType } from '@/network/core/types';
 import type { Equipment } from '@/network/equipment/Equipment';
 import type { LigneTerminal, TerminalManager } from './sessions/TerminalManager';
 import type { TerminalSession } from './sessions/TerminalSession';
 
 const NO_SESSIONS: Map<string, TerminalSession> = new Map();
+
+const loadSessionFactory = () => import('./sessions/sessionFactory');
 
 class LazyTerminalManager {
   private real: TerminalManager | null = null;
@@ -29,9 +32,20 @@ class LazyTerminalManager {
   }
 
   async openTerminal(device: Equipment, line?: LigneTerminal, runAsAdministrator = false): Promise<string | null> {
-    const [manager, { loadSessionForDevice }] = await Promise.all([this.load(), import('./sessions/sessionFactory')]);
+    const [manager, { loadSessionForDevice }] = await Promise.all([this.load(), loadSessionFactory()]);
     await loadSessionForDevice(device);
     return manager.openTerminal(device, line, runAsAdministrator);
+  }
+
+  async prepareFor(type: DeviceType): Promise<void> {
+    const [{ loadSessionForType }] = await Promise.all([loadSessionFactory(), this.load()]);
+    await loadSessionForType(type);
+  }
+
+  async rehearsalFor(type: DeviceType): Promise<(device: Equipment) => void> {
+    const { loadSessionForType, rehearseSession } = await loadSessionFactory();
+    await loadSessionForType(type);
+    return rehearseSession;
   }
 
   load(): Promise<TerminalManager> {

@@ -96,11 +96,11 @@ Un programme qui attend des connexions venant du réseau « écoute » sur un **
 ```console
 root@srv-tilleuls:~# ss -tlnp
 State     Recv-Q    Send-Q       Local Address:Port        Peer Address:Port    Process
-LISTEN    0         4096         127.0.0.53%lo:53               0.0.0.0:*        users:(("systemd-resolve",pid=58,fd=4))
-LISTEN    0         511                0.0.0.0:80               0.0.0.0:*        users:(("nginx",pid=71,fd=3),("nginx",pid=70,fd=3),("nginx",pid=69,fd=3))
-LISTEN    0         128                0.0.0.0:22               0.0.0.0:*        users:(("sshd",pid=73,fd=3))
-LISTEN    0         32                 0.0.0.0:21               0.0.0.0:*        users:(("vsftpd",pid=76,fd=3))
-LISTEN    0         128                   [::]:22                  [::]:*        users:(("sshd",pid=73,fd=4))
+LISTEN    0         4096         127.0.0.53%lo:53               0.0.0.0:*        users:(("systemd-resolve",pid=60,fd=4))
+LISTEN    0         511                0.0.0.0:80               0.0.0.0:*        users:(("nginx",pid=73,fd=3),("nginx",pid=72,fd=3),("nginx",pid=71,fd=3))
+LISTEN    0         128                0.0.0.0:22               0.0.0.0:*        users:(("sshd",pid=75,fd=3))
+LISTEN    0         128                   [::]:22                  [::]:*        users:(("sshd",pid=75,fd=4))
+LISTEN    0         32                       *:21                     *:*        users:(("vsftpd",pid=78,fd=3))
 ```
 
 La colonne qui compte, c'est `Local Address:Port`. On y lit :
@@ -109,21 +109,21 @@ La colonne qui compte, c'est `Local Address:Port`. On y lit :
 |----------------|-----------|--------------|----------------|
 | `127.0.0.53%lo:53` | `systemd-resolve` | le petit résolveur DNS interne de la machine | à la machine elle-même seulement (`127.0.0.53`) |
 | `0.0.0.0:80` | `nginx` | le serveur web | à **tout le monde** |
-| `0.0.0.0:21` | `vsftpd` | un serveur FTP | à **tout le monde** |
+| `*:21` | `vsftpd` | un serveur FTP | à **tout le monde** |
 | `0.0.0.0:22` et `[::]:22` | `sshd` | le serveur SSH | à **tout le monde**, en IPv4 et en IPv6 |
 
 Pourquoi `nginx` apparaît-il trois fois sur la même ligne ? Parce qu'un serveur web est une petite équipe. Demandons qui en fait partie :
 
 ```console
 root@srv-tilleuls:~# ps -ef | grep nginx
-root          69       1  0 14:00 ?        00:00:00 nginx: master process /usr/sbin/nginx -g daemon on; master_process on;
-www-data      70      69  0 14:00 ?        00:00:00 nginx: worker process
-www-data      71      69  0 14:00 ?        00:00:00 nginx: worker process
+root          71       1  0 14:00 ?        00:00:00 nginx: master process /usr/sbin/nginx -g daemon on; master_process on;
+www-data      72      71  0 14:00 ?        00:00:00 nginx: worker process
+www-data      73      71  0 14:00 ?        00:00:00 nginx: worker process
 ```
 
 Un **maître** (`master process`), lancé par `root`, ouvre le port 80 : sous Linux, seul un programme privilégié peut ouvrir un port inférieur à 1024. Puis il embauche des **ouvriers** (`worker process`), un par processeur, qui répondent aux visiteurs. Et les ouvriers tournent sous le compte `www-data`, un compte sans aucun privilège. Un visiteur malveillant qui piégerait un ouvrier ne serait donc pas `root` : il ne pourrait que ce que peut `www-data`. Retenez cette idée, elle reviendra tout au long du livre : **un programme exposé doit tourner avec le moins de droits possible**.
 
-L'adresse `0.0.0.0` signifie « toutes les adresses de la machine » : ces trois services acceptent des connexions venant de n'importe où. Le résolveur DNS, lui, n'écoute que sur une adresse de bouclage, qu'aucune autre machine ne peut joindre : il ne pose aucun problème.
+L'adresse `0.0.0.0` signifie « toutes les adresses de la machine », et l'étoile dit la même chose pour l'IPv4 et l'IPv6 à la fois : ces trois services acceptent des connexions venant de n'importe où. Le résolveur DNS, lui, n'écoute que sur une adresse de bouclage, qu'aucune autre machine ne peut joindre : il ne pose aucun problème.
 
 Le serveur web est indispensable (c'est le site de la clinique) et SSH aussi (c'est par là que vous administrez). Mais un serveur **FTP** ? Interrogée, Camille se souvient vaguement que « le laboratoire d'analyses envoyait des fichiers par là, avant ». Avant. Notez-le.
 
@@ -242,10 +242,10 @@ PORT   STATE SERVICE VERSION
 Service Info: OSs: Unix, Linux; CPE: cpe:/o:canonical:ubuntu_linux, cpe:/o:linux:linux_kernel
 
 Service detection performed. Please report any incorrect results at https://nmap.org/submit/ .
-Nmap done: 1 IP address (1 host up) scanned in 0.05 seconds
+Nmap done: 1 IP address (1 host up) scanned in 6.00 seconds
 ```
 
-En quelques millisecondes, l'attaquant connaît le nom et la version exacte de chacun de nos trois logiciels, et même le système d'exploitation (`Ubuntu`, `Linux`). Il n'a plus qu'à chercher, dans les bases publiques de vulnérabilités, si l'une de ces versions a une faille connue. C'est pourquoi les mises à jour (chapitre 21) sont si importantes : la version d'un logiciel, tout le monde peut la lire.
+En quelques secondes, l'attaquant connaît le nom et la version exacte de chacun de nos trois logiciels, et même le système d'exploitation (`Ubuntu`, `Linux`). Il n'a plus qu'à chercher, dans les bases publiques de vulnérabilités, si l'une de ces versions a une faille connue. C'est pourquoi les mises à jour (chapitre 21) sont si importantes : la version d'un logiciel, tout le monde peut la lire.
 
 ### Le bilan
 

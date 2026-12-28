@@ -3,15 +3,18 @@ import { PART_ONE_STEPS } from './partOne';
 import { PART_TWO_STEPS } from './partTwo';
 import { PART_THREE_STEPS } from './partThree';
 import { PART_FOUR_STEPS, TELEWORK_STEPS } from './partFour';
+import { SSL_VPN_STEPS } from './partSslVpn';
 import { OSPF_STEPS } from './partFive';
 import { SDWAN_STEPS } from './partSdwan';
 import { HA_STEPS } from './partHa';
+import { HA_ROUTING_STEPS } from './partHaRouting';
 import { VLAN_STEPS, USER_STEPS, NAT_STEPS, SSL_STEPS, IPS_STEPS, CLAIRVAL_TP_STEPS } from './partClairval';
 import { OSPF_TP_STEPS, SDWAN_TP_STEPS, HA_TP_STEPS } from './partContinuity';
 import { IPV6_STEPS, BGP_STEPS, VDOM_STEPS, MONITORING_STEPS, HEADQUARTERS_TP_STEPS } from './partHeadquarters';
 import { LOGS_STEPS, TROUBLESHOOTING_STEPS, HARDENING_STEPS, AUDIT_STEPS, AUDIT_FILE_STEPS } from './partSix';
 import { SDWAN_DEVICES, buildSdwanLab } from '../sdwanLab';
 import { HA_DEVICES, buildHaLab } from '../haLab';
+import { HA_ROUTING_DEVICES, buildHaRoutingLab } from '../haRoutingLab';
 import { CLAIRVAL_DEVICES, buildClairvalLab } from '../clairvalLab';
 import { HEADQUARTERS_DEVICES, buildHeadquartersLab } from '../headquartersLab';
 import type { CampusLab } from '../campus';
@@ -56,6 +59,8 @@ export const BOOK_PARTS: readonly BookPart[] = [
   { name: 'partie-8c', steps: HARDENING_STEPS, snapshot: '10-durcissement.json' },
   { name: 'partie-8d', steps: AUDIT_STEPS, snapshot: '11-audit.json' },
   { name: 'partie-8e', steps: AUDIT_FILE_STEPS, snapshot: '26-dossier-audit.json' },
+  { name: 'partie-4b', resume: '04-vpn-ipsec.json', steps: SSL_VPN_STEPS, snapshot: '27-ssl-vpn.json' },
+  { name: 'partie-5g', lab: { file: '28-ha-routage-depart.json', devices: HA_ROUTING_DEVICES, links: 9, build: buildHaRoutingLab }, steps: HA_ROUTING_STEPS, snapshot: '29-ha-routage.json' },
 ];
 
 export const BOOK_STEPS: readonly TutorialStep[] = BOOK_PARTS.flatMap((part) => part.steps);

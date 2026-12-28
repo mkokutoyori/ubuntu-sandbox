@@ -6,6 +6,7 @@ import { IPAddress, SubnetMask, resetCounters, MACAddress } from '@/network/core
 import { resetDeviceCounters } from '@/network/devices/DeviceFactory';
 import { Logger } from '@/network/core/Logger';
 import { EquipmentRegistry } from '@/network/equipment/EquipmentRegistry';
+import { watchUnreachables } from '../../support/unreachables';
 
 beforeEach(() => {
   resetCounters(); resetDeviceCounters(); MACAddress.resetCounter();
@@ -46,16 +47,6 @@ async function lab(farMtu = 1500) {
   return { router, near, far };
 }
 
-function watchIcmp(sender: LinuxPC): string[] {
-  const seen: string[] = [];
-  (sender as unknown as { getBus(): { subscribe(t: string, f: (e: unknown) => void): void } })
-    .getBus().subscribe('host.icmp.echo-failed', (e: unknown) => {
-      const reason = (e as { payload?: { reason?: string } }).payload?.reason;
-      if (reason) seen.push(reason);
-    });
-  return seen;
-}
-
 const silence = (router: CiscoRouter, iface = 'GigabitEthernet0/0') => type(
   router as unknown as Cli,
   ['configure terminal', `interface ${iface}`, 'no ip unreachables', 'end']);
@@ -63,7 +54,7 @@ const silence = (router: CiscoRouter, iface = 'GigabitEthernet0/0') => type(
 describe('`no ip unreachables` silences ICMP type 3, and only type 3', () => {
   it('WITNESS: a port unreachable is sent while unreachables are enabled', async () => {
     const { near } = await lab();
-    const seen = watchIcmp(near);
+    const seen = watchUnreachables(near);
 
     near.sendUdpDatagram(new IPAddress('10.0.0.1'), 9999, 40000, 'nobody-home');
     await wait();
@@ -74,7 +65,7 @@ describe('`no ip unreachables` silences ICMP type 3, and only type 3', () => {
   it('silences the port unreachable', async () => {
     const { router, near } = await lab();
     await silence(router);
-    const seen = watchIcmp(near);
+    const seen = watchUnreachables(near);
 
     near.sendUdpDatagram(new IPAddress('10.0.0.1'), 9999, 40000, 'nobody-home');
     await wait();
@@ -85,7 +76,7 @@ describe('`no ip unreachables` silences ICMP type 3, and only type 3', () => {
   it('silences the host unreachable for an unroutable destination', async () => {
     const { router, near } = await lab();
     await silence(router);
-    const seen = watchIcmp(near);
+    const seen = watchUnreachables(near);
 
     near.sendUdpDatagram(new IPAddress('203.0.113.9'), 9999, 40000, 'nowhere');
     await wait();
@@ -121,7 +112,7 @@ describe('`no ip unreachables` silences ICMP type 3, and only type 3', () => {
   it('is per interface: silencing one leaves the other speaking', async () => {
     const { router, near, far } = await lab();
     await silence(router, 'GigabitEthernet0/1');
-    const seen = watchIcmp(near);
+    const seen = watchUnreachables(near);
     void far;
 
     near.sendUdpDatagram(new IPAddress('10.0.0.1'), 9999, 40000, 'nobody-home');
@@ -135,7 +126,7 @@ describe('`no ip unreachables` silences ICMP type 3, and only type 3', () => {
     await silence(router);
     await type(router as unknown as Cli,
       ['configure terminal', 'interface GigabitEthernet0/0', 'ip unreachables', 'end']);
-    const seen = watchIcmp(near);
+    const seen = watchUnreachables(near);
 
     near.sendUdpDatagram(new IPAddress('10.0.0.1'), 9999, 40000, 'nobody-home');
     await wait();

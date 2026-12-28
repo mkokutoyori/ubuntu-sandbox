@@ -20,6 +20,9 @@
  * plutôt qu'une valeur. Une vraie pile TLS ne propose pas un groupe dont
  * elle n'a pas le code.
  *
+ * Depuis, `secp384r1`, `secp521r1`, `x448` et les groupes `ffdhe` ont leur code : le groupe
+ * non implémenté de ce fichier est devenu `brainpoolP256r1`.
+ *
  * La référence `x25519` dans le MÊME laboratoire est indispensable :
  * sans elle, un labo mal monté et un refus correct seraient
  * indiscernables, les deux se soldant par un échec.
@@ -70,14 +73,14 @@ function decoder(record: TlsRecord): Record<string, unknown> {
 }
 
 describe('la table des groupes dit la vérité', () => {
-  it('elle contient exactement ceux qui ont du code derrière', () => {
-    expect([...IMPLEMENTED_GROUPS].sort()).toEqual([P256_GROUP, X25519_GROUP].sort());
-    expect(isImplementedGroup(X25519_GROUP)).toBe(true);
-    expect(isImplementedGroup(P256_GROUP)).toBe(true);
+  it('elle contient la liste par defaut d\'OpenSSL, et chacun a du code derriere', () => {
+    expect([...IMPLEMENTED_GROUPS].sort()).toEqual([
+      P256_GROUP, X25519_GROUP, 'ffdhe2048', 'ffdhe3072', 'ffdhe4096', 'ffdhe6144', 'ffdhe8192', 'secp384r1', 'secp521r1', 'x448',
+    ].sort());
   });
 
   it('et pas ceux dont ce build n\'a que le nom', () => {
-    for (const groupe of ['secp384r1', 'secp521r1', 'ffdhe2048', 'x448']) {
+    for (const groupe of ['brainpoolP256r1', 'brainpoolP384r1', 'sect233k1']) {
       expect(isImplementedGroup(groupe)).toBe(false);
     }
   });
@@ -85,8 +88,8 @@ describe('la table des groupes dit la vérité', () => {
 
 describe('sharedSecret abandonne au lieu de fabriquer', () => {
   it('un groupe sans implémentation ne rend PAS de secret', () => {
-    const a = generateKeyExchange('secp384r1');
-    const b = generateKeyExchange('secp384r1');
+    const a = generateKeyExchange('brainpoolP256r1');
+    const b = generateKeyExchange('brainpoolP256r1');
     expect(sharedSecret(a, b.share)).toBeNull();
     expect(sharedSecret(b, a.share)).toBeNull();
   });
@@ -113,8 +116,8 @@ describe('sharedSecret abandonne au lieu de fabriquer', () => {
 });
 
 describe('une poignée de main ne se conclut plus sur un faux secret', () => {
-  it('secp384r1 des DEUX côtés échoue désormais', () => {
-    const { client, server } = lab(['secp384r1']);
+  it('brainpoolP256r1 des DEUX côtés échoue désormais', () => {
+    const { client, server } = lab(['brainpoolP256r1']);
     jouer(client, server);
 
     expect(client.result).not.toBe('success');
@@ -142,7 +145,7 @@ describe('une poignée de main ne se conclut plus sur un faux secret', () => {
 
 describe('le client n\'offre que ce qu\'il sait calculer', () => {
   it('un groupe non implémenté disparaît du ClientHello', () => {
-    const { client } = lab(['secp384r1', X25519_GROUP]);
+    const { client } = lab(['brainpoolP256r1', X25519_GROUP]);
     const hello = decoder(client.start()[0]);
     const extensions = hello.extensions as { supportedGroups: string[]; keyShare: string };
 
@@ -154,7 +157,7 @@ describe('le client n\'offre que ce qu\'il sait calculer', () => {
   });
 
   it('un client qui n\'a QUE des groupes non implémentés n\'émet rien', () => {
-    const { client } = lab(['secp384r1', 'ffdhe2048']);
+    const { client } = lab(['brainpoolP256r1', 'brainpoolP384r1']);
     expect(client.start()).toHaveLength(0);
     expect(client.result).toBe('failure');
     expect(client.lastAlert?.description).toBe('handshake_failure');
@@ -162,10 +165,10 @@ describe('le client n\'offre que ce qu\'il sait calculer', () => {
 });
 
 describe('le serveur ne sélectionne pas un groupe qu\'il ne sait pas calculer', () => {
-  it('il refuse plutôt que d\'imposer secp384r1 par HelloRetryRequest', () => {
+  it('il refuse plutôt que d\'imposer brainpoolP256r1 par HelloRetryRequest', () => {
     // Le client propose les deux ; le serveur ne connaît vraiment aucun
     // des siens, il n'a donc rien à retenir.
-    const { client, server } = lab([X25519_GROUP, 'secp384r1'], ['secp384r1']);
+    const { client, server } = lab([X25519_GROUP, 'brainpoolP256r1'], ['brainpoolP256r1']);
     const reponse = server.handle(client.start());
 
     expect(reponse?.[0].contentType).toBe('alert');

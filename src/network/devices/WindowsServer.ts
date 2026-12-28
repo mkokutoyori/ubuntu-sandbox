@@ -17,6 +17,7 @@
  */
 
 import { registerDeviceFamily } from './deviceFamilies';
+import { addDomainControllerFirewallRules } from './windows/builtInFirewallRules';
 import { ON_DEMAND_ON_SERVER, SERVER_SERVICES } from './windows/server/shippedServices';
 import { simulationNowMs } from '@/network/core/SystemClock';
 import type { IEventBus } from '@/events/EventBus';
@@ -24,6 +25,7 @@ import type { IEventBus } from '@/events/EventBus';
 import { WindowsPC } from './WindowsPC';
 import { RoleManager } from './windows/server/RoleManager';
 import { DirectoryStore } from './windows/server/ad/DirectoryStore';
+import { DEFAULT_DOMAIN_CONTROLLERS_POLICY } from './windows/server/ad/adGpo';
 import { AD_NULL_GUID } from './windows/server/ad/AdTypes';
 import type { SharePermission } from './windows/server/smb/SmbTypes';
 import { WindowsDnsServerRole, type DnsZoneFileSink } from './windows/server/dns/WindowsDnsServerRole';
@@ -33,6 +35,7 @@ import { RegistryDnsParameterStore } from './windows/server/dns/DnsServerParamet
 import { DNS_ANALYTICAL_LOG, DNS_SERVER_EVENT_SOURCE } from './windows/server/dns/DnsAnalyticLog';
 import { WindowsDhcpServerRole } from './windows/server/dhcp/WindowsDhcpServerRole';
 import { WindowsNpsRole } from './windows/server/nps/WindowsNpsRole';
+import { schannelServerPolicy } from './windows/SchannelProtocols';
 import { WindowsIisRole } from './windows/server/iis/WindowsIisRole';
 import { WindowsSnmpService, windowsSnmpHost } from './windows/server/snmp/WindowsSnmpService';
 import { WindowsAdcsRole } from './windows/server/adcs/CaRole';
@@ -42,10 +45,15 @@ import { ClusterService, type ClusterPeerConfig } from './windows/server/cluster
 import { WindowsWsusRole } from './windows/server/wsus/WsusRole';
 import { WindowsPrintServerRole } from './windows/server/print/PrintServerRole';
 import { randomSecret } from '@/network/kerberos/crypto';
+import { ldapFailureText } from './windows/server/ad/ldap/ldapDiagnostic';
 import { dialLdap } from './windows/server/ad/ldap/LdapClient';
-import { pullReplication, notifySyncNow } from './windows/server/ad/replication/ReplicationSession';
+import { RID_POOL_EVENT_SOURCE, RID_POOL_EVENTS, type RidPoolEventId } from './windows/server/ad/ridPoolEvents';
+import { pullReplication, notifySyncNow, requestRidPool } from './windows/server/ad/replication/ReplicationSession';
 import { ChangeNotificationReplicator, type ReplicationPeer } from './windows/server/ad/replication/ChangeNotificationReplicator';
 import { replicationPartners } from './windows/server/ad/replication/ReplicationTopology';
+import { DirectoryMaintenance } from './windows/server/ad/DirectoryMaintenance';
+import { ROLE_HOLDER_UNREACHABLE } from './windows/server/ad/ldap/ldapDiagnostic';
+import { assignOperationMasterRole, fsmoRoleNamed, holdsPdcEmulator, isDomainRole } from './windows/server/ad/ldap/directoryOperations';
 import { createForest, joinForestAsChildDomain, getForestForDomain, getSchemaValidatorForDomain, type Forest } from './windows/server/ad/forest/Forest';
 import { getExchangeOrganization, getOrCreateExchangeOrganization, type ExchangeServerRecord } from './windows/server/exchange/ExchangeOrganization';
 import { MailboxStore, type MailboxOpResult, type DeliverResult, type StoredMailItem } from './windows/server/exchange/MailboxStore';
@@ -64,8 +72,10 @@ import { buildDsnForFailedDelivery } from '@/network/smtp/dsn';
 import { Http1ServerSession } from '@/network/http/http1/Http1ServerSession';
 import { createResponse, type HttpMessage } from '@/network/http/semantics/types';
 import { IPAddress } from '@/network/core/types';
+import { registerStandInForest } from './windows/server/ad/forest/StandInForest';
 import { mirroredDirection, type TrustDirection, type TrustInfo, type TrustRecord } from './windows/server/ad/forest/TrustRelationship';
 import { type AddsForestOptions, DEFAULT_AD_FUNCTIONAL_LEVEL, netbiosNameProblem, parseAdFunctionalLevel } from './windows/server/ad/adFunctionalLevels';
+import { firstAdministratorPassword } from './windows/server/ad/adPromotionPolicy';
 import { promotionKind, snapshotAsDelta, type ChildDomainPromotion, type DirectoryPromotion, type ForestPromotion, type ReplicaPromotion } from './windows/server/ad/DirectoryDelta';
 import type { DirectorySnapshot } from './windows/server/ad/DirectoryStore';
 import { W32TIME_NTP_SERVER_KEY } from './windows/W32TimeRegistry';
@@ -120,6 +130,10 @@ interface TrackedMessage {
 }
 
 const DESKTOP_ONLY_TASKS = ['googleupdatetaskuser', 'onedrive standalone update task', 'simtesttask'];
+
+const HOUR_MS = 3_600_000;
+const NTDS_PARAMETERS_KEY = 'HKLM\\SYSTEM\\CurrentControlSet\\Services\\NTDS\\Parameters';
+const PROTECTION_FREQUENCY_SECONDS = { min: 60, max: 7200, default: 3600 } as const;
 
 export class WindowsServer extends WindowsPC {
   private readonly roleManager: RoleManager = new RoleManager(this.getServiceManager());
@@ -232,6 +246,8 @@ export class WindowsServer extends WindowsPC {
 
   /** PRD Phase 2 (§5 P2): Server Manager's role/feature model. */
   getRoleManager(): RoleManager { return this.roleManager; }
+
+  protected override hasImageBackup(): boolean { return this.roleManager.isInstalled('Windows-Server-Backup'); }
 
   /** PRD Phase 5 (§5 P5): the real AD DS directory, once `Install-ADDSForest` has promoted this server. */
   getDirectoryStore(): DirectoryStore | null { return this.directoryStore ?? null; }
@@ -385,6 +401,7 @@ export class WindowsServer extends WindowsPC {
     if (!this.iisRoleInstance) {
       this.iisRoleInstance = new WindowsIisRole(this, this.getFileSystem(), this.getCertStore(),
         () => this.registry.getItemPropertyValues('HKLM\\SYSTEM\\CurrentControlSet\\Services\\HTTP\\Parameters') ?? {});
+      this.iisRoleInstance.tlsPolicy = () => schannelServerPolicy(this.registry);
       this.iisRoleInstance.verifyCredentials = (user, password) => this.resolveLocalOrDomainCredentials(user, password, 3, false).ok;
       this.reconcileListeners();
     }
@@ -565,16 +582,18 @@ export class WindowsServer extends WindowsPC {
     if (opts.whatIf) {
       return { ok: true, message: `What if: Performing the operation "Install-ADDSForest" on target "${this.getHostname()}".` };
     }
-    this.directoryStore = new DirectoryStore(domainName, netbios, safeModeAdminPassword, { now: () => this.directoryDate(), invocationId: opts.invocationId });
+    const administratorPassword = opts.administratorPassword ?? this.firstDomainAdministratorPassword(safeModeAdminPassword);
+    this.directoryStore = new DirectoryStore(domainName, netbios, administratorPassword, { now: () => this.directoryDate(), invocationId: opts.invocationId });
     this.getUserManager().trustDomainGroups(netbios);
     this.directoryPromotion = {
-      kind: 'forest', domainName, netbiosName: netbios, safeModeAdminPassword,
+      kind: 'forest', domainName, netbiosName: netbios, safeModeAdminPassword, administratorPassword,
       forestMode: forestLevel.keyword, domainMode: domainLevel.keyword,
       installDns: opts.installDns, databasePath: opts.databasePath, logPath: opts.logPath, sysvolPath: opts.sysvolPath,
       invocationId: this.directoryStore.getInvocationId(), promotedAt: this.directoryDate().getTime(),
     };
     this.directoryStore.domainMode = domainLevel.domainMode;
     this.directoryStore.promoteDomainController(this.getHostname(), safeModeAdminPassword);
+    this.linkRidMaster(this.directoryStore);
     this.directoryStore.ensureKrbtgtPrincipal(randomSecret());
     this.directoryStore.newSite(DEFAULT_SITE_NAME);
     this.directoryStore.ensureDefaultSiteLink();
@@ -594,8 +613,11 @@ export class WindowsServer extends WindowsPC {
     this.provisionDefaultDomainPolicy();
     this.logDirectoryServiceStartup();
     this.auditPolicy.seedDefaults('domain-controller');
+    this.userRights.grantDomainControllerRights();
     return { ok: true, message: '' };
   }
+
+  joinStandInForest(source: Forest, excludedDomain: string): void { registerStandInForest(source, excludedDomain); }
 
   replayDirectoryPromotion(promotion: DirectoryPromotion, baseline?: DirectorySnapshot): AdDsOpResult {
     this.promotionClockMs = promotion.promotedAt ?? null;
@@ -610,7 +632,7 @@ export class WindowsServer extends WindowsPC {
     switch (promotionKind(promotion)) {
       case 'childDomain': {
         const child = promotion as ChildDomainPromotion;
-        return this.provisionChildDomain(child);
+        return this.provisionChildDomain({ ...child, administratorPassword: child.administratorPassword ?? child.safeModeAdminPassword });
       }
       case 'replica': {
         const replica = promotion as ReplicaPromotion;
@@ -629,9 +651,14 @@ export class WindowsServer extends WindowsPC {
           logPath: forest.logPath,
           sysvolPath: forest.sysvolPath,
           invocationId: forest.invocationId,
+          administratorPassword: forest.administratorPassword ?? forest.safeModeAdminPassword,
         });
       }
     }
+  }
+
+  private firstDomainAdministratorPassword(safeModePassword: string): string {
+    return firstAdministratorPassword(this.getUserManager().getPlaintextPassword('Administrator'), safeModePassword);
   }
 
   private pointDnsClientAtLoopback(): void {
@@ -1462,17 +1489,19 @@ export class WindowsServer extends WindowsPC {
 
   private provisionChildDomain(promotion: ChildDomainPromotion): AdDsOpResult {
     const { domainName: newDomainDnsName, netbiosName: netbios, parentDomainName, safeModeAdminPassword } = promotion;
+    const administratorPassword = promotion.administratorPassword ?? this.firstDomainAdministratorPassword(safeModeAdminPassword);
     const join = joinForestAsChildDomain(parentDomainName, newDomainDnsName, netbios);
     if (!join.ok) {
       return { ok: false, message: `New-ADDomain : ${join.message}` };
     }
 
-    this.directoryStore = new DirectoryStore(newDomainDnsName, netbios, safeModeAdminPassword, {
+    this.directoryStore = new DirectoryStore(newDomainDnsName, netbios, administratorPassword, {
       sharedSchemaValidator: join.schemaValidator, now: () => this.directoryDate(), invocationId: promotion.invocationId,
     });
     this.getUserManager().trustDomainGroups(netbios);
-    this.directoryPromotion = { ...promotion, invocationId: this.directoryStore.getInvocationId(), promotedAt: promotion.promotedAt ?? this.directoryDate().getTime() };
+    this.directoryPromotion = { ...promotion, administratorPassword, invocationId: this.directoryStore.getInvocationId(), promotedAt: promotion.promotedAt ?? this.directoryDate().getTime() };
     this.directoryStore.promoteDomainController(this.getHostname(), safeModeAdminPassword);
+    this.linkRidMaster(this.directoryStore);
     this.directoryStore.ensureKrbtgtPrincipal(randomSecret());
     this.directoryStore.newSite(DEFAULT_SITE_NAME);
     this.directoryStore.ensureDefaultSiteLink();
@@ -1494,32 +1523,21 @@ export class WindowsServer extends WindowsPC {
   }
 
   /**
-   * `Move-ADDirectoryServerOperationMasterRole` — planned transfer (both
-   * DCs reachable) and forced seizure (`-Force`, old owner may be gone)
-   * are the same underlying operation in this simulator: real AD's only
-   * behavioral difference is whether the outgoing owner is asked to
-   * finish pending writes first, which this simulator has no queued
-   * writes to flush anyway. `targetHostname` may be short or FQDN; roles
+   * `Move-ADDirectoryServerOperationMasterRole`. `targetHostname` may be short or FQDN; roles
    * are matched case-insensitively against the 5 real FSMO role names.
    */
-  moveOperationMasterRole(targetHostname: string, roles: string[], _force: boolean): AdDsOpResult {
+  moveOperationMasterRole(targetHostname: string, roles: string[], force: boolean): AdDsOpResult {
     if (!this.directoryStore) {
       return { ok: false, message: 'Move-ADDirectoryServerOperationMasterRole : This computer is not a domain controller.' };
     }
-    const forest = this.getForest();
     const target = targetHostname.split('.')[0];
-    const forestRoles = new Set(['schemamaster', 'domainnamingmaster']);
-    const domainRoles = new Set(['ridmaster', 'pdcemulator', 'infrastructuremaster']);
     for (const role of roles) {
-      const key = role.toLowerCase().replace(/\s+/g, '');
-      if (forestRoles.has(key)) {
-        forest?.transferFsmoRole(key === 'schemamaster' ? 'schemaMaster' : 'domainNamingMaster', target);
-      } else if (domainRoles.has(key)) {
-        const domainRole = key === 'ridmaster' ? 'RIDMaster' : key === 'pdcemulator' ? 'PDCEmulator' : 'InfrastructureMaster';
-        this.directoryStore.transferDomainFsmoRole(domainRole, target);
-      } else {
-        return { ok: false, message: `Move-ADDirectoryServerOperationMasterRole : "${role}" is not a valid operation master role.` };
+      const named = fsmoRoleNamed(role);
+      if (named === null) return { ok: false, message: `Move-ADDirectoryServerOperationMasterRole : "${role}" is not a valid operation master role.` };
+      if (isDomainRole(named) && !this.pullFromRoleHolder(named) && !force) {
+        return { ok: false, message: `Move-ADDirectoryServerOperationMasterRole : ${ROLE_HOLDER_UNREACHABLE}` };
       }
+      assignOperationMasterRole(this.directoryStore, named, target);
     }
     return { ok: true, message: '' };
   }
@@ -1565,7 +1583,7 @@ export class WindowsServer extends WindowsPC {
     // `DirectoryStore.seedDefaults`) rather than fabricating one.
     const crossRefSearch = conn.client.search(
       `CN=Partitions,CN=Configuration,${remoteRootDn}`, 'sub',
-      { kind: 'equalityMatch', attr: 'objectClass', value: 'crossRef' }, ['nETBIOSName'],
+      { kind: 'and', filters: [{ kind: 'equalityMatch', attr: 'objectClass', value: 'crossRef' }, { kind: 'equalityMatch', attr: 'dnsRoot', value: remoteRealm }] }, ['nETBIOSName'],
     );
     const remoteNetbiosName = crossRefSearch.entries[0]?.attributes
       .find(a => a.type.toLowerCase() === 'netbiosname')?.values[0];
@@ -1588,7 +1606,7 @@ export class WindowsServer extends WindowsPC {
     ]);
     conn.client.unbind();
     if (!push.ok) {
-      return { ok: false, message: `New-ADTrust : ${push.result.diagnosticMessage || 'failed to establish the remote side of the trust'}` };
+      return { ok: false, message: `New-ADTrust : ${ldapFailureText(push.result, 'failed to establish the remote side of the trust')}` };
     }
     return { ok: true, message: '' };
   }
@@ -1676,7 +1694,7 @@ export class WindowsServer extends WindowsPC {
   installADDSDomainController(
     domainName: string, netbiosName: string | undefined, sourceDcAddress: string,
     credentialUser: string, credentialPassword: string, safeModeAdminPassword: string,
-    opts: { installDns?: boolean } = {},
+    opts: { installDns?: boolean; siteName?: string } = {},
   ): AdDsOpResult {
     if (!this.roleManager.isInstalled('AD-Domain-Services')) {
       return { ok: false, message: 'Install-ADDSDomainController : The Active Directory Domain Services role is not installed on this computer.' };
@@ -1704,12 +1722,16 @@ export class WindowsServer extends WindowsPC {
     const netbios = netbiosName ?? domainName.split('.')[0].toUpperCase();
     const promotion: ReplicaPromotion = {
       kind: 'replica', domainName, netbiosName: netbios, sourceDcAddress, safeModeAdminPassword, installDns: opts.installDns,
+      ...(opts.siteName ? { siteName: opts.siteName } : {}),
     };
     const store = this.newReplicaStore(promotion);
     const sync = pullReplication(this.getTcpStack(), sourceDcAddress, store);
     if (!sync.ok) {
       this.recordReplicationCycle(sourceDcAddress, sync, store, 'intra-site');
       return { ok: false, message: `Install-ADDSDomainController : Initial synchronization with ${sourceDcAddress} failed: ${sync.error}` };
+    }
+    if (opts.siteName && !store.getSite(opts.siteName)) {
+      return { ok: false, message: `Install-ADDSDomainController : Cannot find an object with identity: '${opts.siteName}'.` };
     }
     const promote = store.promoteDomainController(this.getHostname(), safeModeAdminPassword);
     if (!promote.ok) {
@@ -1729,13 +1751,32 @@ export class WindowsServer extends WindowsPC {
     return completed;
   }
 
+  private linkRidMaster(store: DirectoryStore, partnerAddress: string | null = null): void {
+    const record = (eventId: RidPoolEventId): void => {
+      const { type, message } = RID_POOL_EVENTS[eventId];
+      this.eventLog.writeEventLog('System', RID_POOL_EVENT_SOURCE, eventId, type, message);
+    };
+    store.connectRidMaster({
+      requestPool: (master, request) => {
+        record(16647);
+        const address = this.addressOfController(store, master) ?? partnerAddress;
+        const pool = address === null ? null : requestRidPool(this.getTcpStack(), address, request);
+        if (pool !== null) record(16648);
+        return pool;
+      },
+      poolExhausted: () => record(16645),
+    });
+  }
+
   private newReplicaStore(promotion: ReplicaPromotion): DirectoryStore {
-    return new DirectoryStore(promotion.domainName, promotion.netbiosName, promotion.safeModeAdminPassword, {
+    const store = new DirectoryStore(promotion.domainName, promotion.netbiosName, promotion.safeModeAdminPassword, {
       skipSeed: true,
       sharedSchemaValidator: getSchemaValidatorForDomain(promotion.domainName) ?? undefined,
       now: () => this.directoryDate(),
       invocationId: promotion.invocationId,
     });
+    this.linkRidMaster(store, promotion.sourceDcAddress);
+    return store;
   }
 
   private completeReplicaPromotion(store: DirectoryStore, promotion: ReplicaPromotion): AdDsOpResult {
@@ -1751,7 +1792,7 @@ export class WindowsServer extends WindowsPC {
     const iface = this.getInterfaces().find(p => p.getIPAddress() !== null);
     const ownIp = iface?.getIPAddress()?.toString() ?? null;
     // Default-First-Site-Name always already exists at this point — replicated in above from the source DC, which created it at its own promotion.
-    const initialSite = (ownIp ? store.siteForIp(ownIp) : null) ?? DEFAULT_SITE_NAME;
+    const initialSite = promotion.siteName ?? (ownIp ? store.siteForIp(ownIp) : null) ?? DEFAULT_SITE_NAME;
     store.assignServerToSite(this.getHostname(), initialSite, ownIp ?? undefined);
     this.directoryPromotion = { ...promotion, invocationId: store.getInvocationId(), promotedAt: promotion.promotedAt ?? this.directoryDate().getTime() };
     this.directoryStore = store;
@@ -1763,28 +1804,7 @@ export class WindowsServer extends WindowsPC {
     this.provisionDomainDnsZone(domainName);
     this.logDirectoryServiceStartup();
     this.auditPolicy.seedDefaults('domain-controller');
-    return { ok: true, message: '' };
-  }
-
-  /**
-   * `Move-ADDirectoryServer -Identity <dc> -Site <site>` — explicit admin
-   * override of a DC's site membership (PRD-Windows-Server-Advanced.md
-   * §5 P6), independent of `siteForIp`'s subnet-derived guess — real
-   * AD's own reason this cmdlet exists: catching up a DC whose address
-   * doesn't (or no longer) matches any subnet object of the site it's
-   * actually meant to serve.
-   */
-  moveDirectoryServer(identity: string, siteName: string): AdDsOpResult {
-    if (!this.directoryStore) {
-      return { ok: false, message: 'Move-ADDirectoryServer : This computer is not a domain controller.' };
-    }
-    const dcName = identity.split('.')[0];
-    const dcs = this.directoryStore.listDomainControllers();
-    if (!dcs.some(d => d.name.toLowerCase() === dcName.toLowerCase())) {
-      return { ok: false, message: `Move-ADDirectoryServer : Cannot find an object with identity: '${identity}'.` };
-    }
-    const res = this.directoryStore.assignServerToSite(dcName, siteName);
-    if (!res.ok) return { ok: false, message: `Move-ADDirectoryServer : ${res.message}` };
+    this.userRights.grantDomainControllerRights();
     return { ok: true, message: '' };
   }
 
@@ -1807,6 +1827,8 @@ export class WindowsServer extends WindowsPC {
       },
     });
     store.newGPLink('Default Domain Policy', store.getDomainDn());
+    store.newGpo(DEFAULT_DOMAIN_CONTROLLERS_POLICY);
+    store.newGPLink(DEFAULT_DOMAIN_CONTROLLERS_POLICY, `OU=Domain Controllers,${store.getDomainDn()}`);
   }
 
   /**
@@ -1925,6 +1947,27 @@ export class WindowsServer extends WindowsPC {
     this.changeNotificationOff = store.onLocalWrite(() => notifier.changed());
   }
 
+  private readonly directoryMaintenance = new DirectoryMaintenance([
+    { intervalMs: () => this.administratorProtectionIntervalMs(), run: () => this.protectDirectoryAdministrators() },
+    { intervalMs: () => (this.directoryStore?.garbageCollectionHours() ?? 1) * HOUR_MS, run: () => this.directoryStore?.collectGarbage() },
+  ]);
+
+  protected override runDirectoryMaintenance(elapsedMs: number): void {
+    const isServing = this.isPoweredOn && this.directoryStore !== null && this.getServiceManager().getService('NTDS')?.state === 'Running';
+    if (isServing) this.directoryMaintenance.advance(this.directoryDate().getTime(), elapsedMs);
+  }
+
+  private protectDirectoryAdministrators(): void {
+    const store = this.directoryStore;
+    if (store !== null && holdsPdcEmulator(store, this.getHostname())) store.protectAdministrators();
+  }
+
+  private administratorProtectionIntervalMs(): number {
+    const seconds = Number(this.registry.getItemPropertyValues(NTDS_PARAMETERS_KEY)?.AdminSDProtectFrequency ?? NaN);
+    const isAccepted = seconds >= PROTECTION_FREQUENCY_SECONDS.min && seconds <= PROTECTION_FREQUENCY_SECONDS.max;
+    return (isAccepted ? seconds : PROTECTION_FREQUENCY_SECONDS.default) * 1000;
+  }
+
   private replicationPeers(store: DirectoryStore): ReplicationPeer[] {
     const controllers = store.listDomainControllers().flatMap((dc) => {
       const address = store.ipForDc(dc.name);
@@ -1947,7 +1990,11 @@ export class WindowsServer extends WindowsPC {
     svcMgr.addService('Kdc', 'Kerberos Key Distribution Center', 'Issues session tickets and temporary session keys used in the Windows Kerberos SSO scheme',
       { dependencies: ['NTDS'], account: 'LocalSystem' });
     svcMgr.addService('ADWS', 'Active Directory Web Services', 'Provides a web service interface to Active Directory domains',
-      { dependencies: ['NTDS'], account: 'NT AUTHORITY\\NETWORK SERVICE', processName: 'Microsoft.ActiveDirectory.WebServices.exe' });
+      { dependencies: ['NTDS'], account: 'NT AUTHORITY\\NETWORK SERVICE', processName: 'Microsoft.ActiveDirectory.WebServices.exe', binaryPath: 'C:\\Windows\\ADWS\\Microsoft.ActiveDirectory.WebServices.exe' });
+    const webServices = svcMgr.getService('ADWS');
+    if (!this.registry.testPath(NTDS_PARAMETERS_KEY)) this.registry.newItem(NTDS_PARAMETERS_KEY, true);
+    if (webServices?.state === 'Running') this.getProcessManager().onServiceStarted(webServices);
+    for (const rule of addDomainControllerFirewallRules(this.firewallRules)) this.announceFirewallRuleChange('added', rule);
     this.startDomainTimeServer();
     this.reconcileListeners();
   }

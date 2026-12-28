@@ -1,5 +1,6 @@
 import type { CmdletContext } from '../CmdletContext';
 import type { PSValue } from '@/powershell/runtime/PSEnvironment';
+import { declaredAs } from '@/powershell/runtime/PSExpansion';
 import { psValueToString } from '@/powershell/runtime/PSExpansion';
 import { hasWildcard, wildcardToRegex } from '@/powershell/runtime/PSWildcard';
 import { joinProviderPath } from '@/powershell/runtime/PSLocationState';
@@ -38,9 +39,14 @@ export function namespacePath(target: NamespaceTarget, name = target.pattern): s
   return joinProviderPath(target.drive, [name]);
 }
 
+const ENTRY_TYPES: Readonly<Record<NamespaceKind, string>> = {
+  environment: 'System.Collections.DictionaryEntry', function: 'System.Management.Automation.FunctionInfo',
+  alias: 'System.Management.Automation.AliasInfo', variable: 'System.Management.Automation.PSVariable',
+};
+
 function withProviderPath(kind: NamespaceKind, entry: NamespaceEntry): NamespaceEntry {
   Object.defineProperty(entry, 'PSPath', { value: `Microsoft.PowerShell.Core\\${NAMESPACE_DRIVES[kind].provider}::${String(entry['Name'])}`, enumerable: false });
-  return entry;
+  return declaredAs(entry, ENTRY_TYPES[kind]);
 }
 
 const byName = (left: NamespaceEntry, right: NamespaceEntry): number =>

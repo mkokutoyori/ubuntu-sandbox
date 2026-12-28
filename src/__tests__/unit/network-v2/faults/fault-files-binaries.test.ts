@@ -172,11 +172,11 @@ describe('the requirement checker itself', () => {
   it('stands aside for a binary the image does not ship', () => {
     // Nothing exists in this probe at all, yet an unknown command must not
     // be reported missing — that is the guard-rail.
-    expect(checkCommandDependencies(probe([]), 'some-unshipped-tool')).toBeNull();
+    expect(checkCommandDependencies(probe([]), 'some-unshipped-tool', 'bash')).toBeNull();
   });
 
   it('but does judge a shipped binary that is absent', () => {
-    expect(checkCommandDependencies(probe([]), 'ls')).toEqual({
+    expect(checkCommandDependencies(probe([]), 'ls', 'bash')).toEqual({
       message: 'bash: ls: command not found',
       exitCode: 127,
     });

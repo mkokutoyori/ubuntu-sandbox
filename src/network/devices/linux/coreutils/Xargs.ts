@@ -29,7 +29,7 @@ const LONG_OPTIONS: Readonly<Record<string, { short: string; argument: 'none' | 
 };
 
 export interface XargsHost {
-  run(argv: string[]): { output: string; exitCode: number; stderr?: string; execErrno?: 'ENOENT' | 'EACCES' };
+  run(argv: string[]): { output: string; stderr?: string; exitCode: number; execErrno?: 'ENOENT' | 'EACCES' };
   readFile(path: string): string | null;
   readRefusal?(path: string): string | null;
 }
@@ -289,12 +289,12 @@ export function runXargs(args: string[], stdin: string | undefined, host: XargsH
     const exec = (argv: string[]): void => {
       if (opts.printCommand) stderr.push(argv.map(shellQuote).join(' '));
       const result = host.run(argv);
-      if ((result.stderr ?? '') !== '') stderr.push(result.stderr!.replace(/\n$/, ''));
       if (result.execErrno === 'EACCES') throw new XargsExit([`xargs: ${argv[0]}: Permission denied`], EXIT_CANNOT_RUN);
       if (result.execErrno === 'ENOENT' || (result.exitCode === EXIT_NOT_FOUND && /command not found/.test(result.output))) {
         throw new XargsExit([`xargs: ${argv[0]}: No such file or directory`], EXIT_NOT_FOUND);
       }
       if (result.output !== '') stdout.push(result.output);
+      if (result.stderr !== undefined && result.stderr !== '') stderr.push(result.stderr.replace(/\n$/, ''));
       if (result.exitCode === EXIT_CANNOT_RUN) {
         throw new XargsExit([`xargs: ${argv[0]}: Permission denied`], EXIT_CANNOT_RUN);
       }

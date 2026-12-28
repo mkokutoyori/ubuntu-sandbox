@@ -10,6 +10,7 @@ export interface ProcessEnd {
 export interface NetworkAnswer {
   readonly result: ExternalCommandResult;
   readonly seconds: number;
+  readonly heldUntil?: Promise<ExternalCommandResult>;
 }
 
 export interface ProcessHost {
@@ -41,6 +42,11 @@ interface Suspension {
 
 export function* loneCommand(argv: readonly string[], input?: string): Effects<ProgramOutcome> {
   return outcomeOf(yield { argv: input ? [...argv, input] : [...argv], stdin: input });
+}
+
+export function* typedShell(shell: { exitCode(): number }): Effects<ProgramOutcome> {
+  yield { argv: [], until: () => new Promise(() => undefined) };
+  return outcomeOf({ output: '', exitCode: shell.exitCode() });
 }
 
 export function* finishedProgram(result: ExternalCommandResult): Effects<ProgramOutcome> {
@@ -132,7 +138,11 @@ export class SteppedProcess {
     };
     this.suspended = { cancel: () => { current = false; }, resume: () => settle({ result: NOTHING }, 0) };
     pending.then(
-      ({ result, seconds }) => settle({ result: normalizeResult(result) }, seconds),
+      ({ result, seconds, heldUntil }) => {
+        if (heldUntil === undefined) { settle({ result: normalizeResult(result) }, seconds); return; }
+        if (current) this.host.written(outcomeOf(normalizeResult(result)).chunks);
+        void heldUntil.then((last) => settle({ result: normalizeResult(last) }, 0));
+      },
       () => settle({ result: { output: '', exitCode: EX_NOTFOUND } }, 0));
   }
 

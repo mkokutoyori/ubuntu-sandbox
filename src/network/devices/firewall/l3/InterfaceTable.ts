@@ -25,6 +25,7 @@ export interface InterfaceConfig {
   up?: boolean;
   remoteIp?: string;
   vrf?: number;
+  loopback?: boolean;
 }
 
 export interface ConnectedRoute {
@@ -73,6 +74,7 @@ function assignedAddress(ip: string | undefined): string | undefined {
 export class InterfaceTable {
   private readonly interfaces = new Map<string, InterfaceRecord>();
   private readonly vrfs = new Map<string, number>();
+  private readonly loopbacks = new Set<string>();
   private readonly portOf: InterfacePortLookup;
 
   constructor(portOf: InterfacePortLookup = () => undefined) {
@@ -81,7 +83,11 @@ export class InterfaceTable {
 
   vrfOf(name: string): number { return this.vrfs.get(name) ?? 0; }
 
+  isLoopback(name: string): boolean { return this.loopbacks.has(name); }
+
   configure(name: string, config: InterfaceConfig): void {
+    if (config.loopback === true) this.loopbacks.add(name);
+    else if (config.loopback === false) this.loopbacks.delete(name);
     if (config.vrf !== undefined) this.vrfs.set(name, config.vrf);
     const existing = this.read(name);
     const ip = assignedAddress(config.ip ?? existing?.ip);
@@ -114,6 +120,7 @@ export class InterfaceTable {
 
   remove(name: string): boolean {
     this.portOf(name)?.clearIP();
+    this.loopbacks.delete(name);
     return this.interfaces.delete(name);
   }
 

@@ -57,7 +57,7 @@ async function configureArpegeServer(bench: LabWorkbench, server: Equipment): Pr
   for (const member of STAFF) {
     await bench.powershell(server,
       `New-LocalUser -Name ${member.login} -Password ${secure(member.password)} -FullName "${member.fullName}" -Description "${member.description}"`,
-      ...member.groups.map((group) => `Add-LocalGroupMember -Group "${group}" -Member ${member.login}`));
+      ...['Users', ...member.groups].map((group) => `Add-LocalGroupMember -Group "${group}" -Member ${member.login}`));
   }
   await bench.powershell(server,
     'New-Item -ItemType Directory -Path C:\\Compta',

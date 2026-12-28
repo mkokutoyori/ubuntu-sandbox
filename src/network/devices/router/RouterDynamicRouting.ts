@@ -46,6 +46,7 @@ export interface DynamicRoutingCtx {
   getRoutingTable(): RouteEntry[];
   setRoutingTable(t: RouteEntry[]): void;
   getMonotonicClockMs(): number;
+  bgpPreference?(source: 'ebgp' | 'ibgp'): number;
   /** Egress for protocol frames (Port → Cable → peer handleFrame). */
   sendFrame(iface: string, frame: EthernetFrame): void;
   getArpEntry(ip: string): { mac: MACAddress; iface: string } | undefined;
@@ -54,6 +55,7 @@ export interface DynamicRoutingCtx {
   getOspfIntegration(): RouterOSPFIntegration;
   /** The router's TCP stack — BGP peers over real TCP/179 sessions. */
   getTcpStack(): TcpStack;
+  egressInterfaceTowards?(ip: string): string | null;
   /**
    * Le bus de l'équipement. `BGPEngine.setBus()` existait et n'était
    * appelé nulle part : `publishNeighborState()` était donc du code
@@ -103,6 +105,7 @@ export class RouterDynamicRouting {
     this.bgpTcp = new BgpTcpAttachment(this.bgp, {
       ports: () => this.ctx.getPorts().entries(),
       tcpStack: () => this.ctx.getTcpStack(),
+      egressInterfaceTowards: (ip) => this.ctx.egressInterfaceTowards?.(ip) ?? null,
     });
     // An UPDATE that lands on a peer's converge must still reach our RIB.
     this.bgp.setOnRibChange(() => this.reflectRib());
@@ -179,7 +182,7 @@ export class RouterDynamicRouting {
     for (const [name, port] of this.ctx.getPorts()) {
       const ip = port.getIPAddress();
       const mask = port.getSubnetMask();
-      if (!ip || !mask || !port.getIsUp()) continue;
+      if (!ip || !mask || !port.getIsUp() || !port.lineProtocolHolds()) continue;
       out.push({
         network: networkOf(ip, mask), mask, iface: name, localIp: ip,
         bandwidthKbps: port.getEffectiveBandwidthKbps(),
@@ -250,8 +253,9 @@ export class RouterDynamicRouting {
         nextHop: rr.nextHop,
         iface: rr.iface,
         type: rr.protocol as 'eigrp' | 'bgp',
-        ad: rr.adminDistance,
+        ad: rr.learnedBy === undefined ? rr.adminDistance : this.ctx.bgpPreference?.(rr.learnedBy) ?? rr.adminDistance,
         metric: rr.metric,
+        routeType: rr.learnedBy,
       };
       return { ...route, installedAt: carriedInstallTime(previous, route) ?? this.ctx.getMonotonicClockMs() };
     };

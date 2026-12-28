@@ -148,9 +148,9 @@ Capability Codes: R - Router, T - Trans Bridge, B - Source Route Bridge
                   S - Switch, H - Host, I - IGMP, r - Repeater
 
 Device ID        Local Intrfce     Holdtme    Capability  Platform  Port ID
-SW-ACCUEIL       Fas 0/21          175        S           Cisco Cat Fas 0/21
-SW-ACCUEIL       Fas 0/22          175        S           Cisco Cat Fas 0/22
-SW-ATELIER       Fas 0/23          175        S           Cisco Cat Fas 0/23
+SW-ACCUEIL       Fas 0/21          176        S           Cisco Cat Fas 0/21
+SW-ACCUEIL       Fas 0/22          176        S           Cisco Cat Fas 0/22
+SW-ATELIER       Fas 0/23          176        S           Cisco Cat Fas 0/23
 
 Total cdp entries displayed : 3
 ```
@@ -174,9 +174,9 @@ Capability Codes: R - Router, T - Trans Bridge, B - Source Route Bridge
                   S - Switch, H - Host, I - IGMP, r - Repeater
 
 Device ID        Local Intrfce     Holdtme    Capability  Platform  Port ID
-SW-COEUR         Fas 0/21          175        S           Cisco Cat Fas 0/21
-SW-COEUR         Fas 0/22          175        S           Cisco Cat Fas 0/22
-SW-ATELIER       Fas 0/24          175        S           Cisco Cat Fas 0/24
+SW-COEUR         Fas 0/21          176        S           Cisco Cat Fas 0/21
+SW-COEUR         Fas 0/22          176        S           Cisco Cat Fas 0/22
+SW-ATELIER       Fas 0/24          176        S           Cisco Cat Fas 0/24
 
 Total cdp entries displayed : 3
 ```

@@ -74,6 +74,7 @@ export interface IRouterShell {
    * it was minted for ends.
    */
   releaseDebugSource?(): void;
+  releaseCommandTable?(): void;
   /** Render the vendor's `show running-config` text (source for `write memory`). */
   getRunningConfigText?(router: Router): string;
   /** Re-apply a saved config text onto live router state (`copy start run`, `reload`). */

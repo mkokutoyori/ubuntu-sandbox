@@ -27,6 +27,7 @@ import { IPAddress, MACAddress, SubnetMask, resetCounters } from '@/network/core
 import { resetDeviceCounters } from '@/network/devices/DeviceFactory';
 import { Logger } from '@/network/core/Logger';
 import { echo4, hooksOf, tcp4, tcp6 } from '../../support/natHooks';
+import { stopTimeDaemon } from '../../support/quietClock';
 
 beforeEach(() => {
   resetCounters();
@@ -111,7 +112,7 @@ describe('the NAT counters add the size of the packet, and the policy counts the
   });
 
   it('the policy of a filter chain counts the packets it decides, not the ones a rule decides', async () => {
-    const host = new LinuxPC('H', 0, 0);
+    const host = stopTimeDaemon(new LinuxPC('H', 0, 0));
     await host.executeCommand('sudo iptables -A INPUT -p tcp --dport 22 -j ACCEPT');
     const manager = (host as unknown as { executor: { iptables: { filterPacket(p: object): string } } }).executor.iptables;
     const packet = (dstPort: number) => ({ direction: 'in', protocol: 6, srcIP: '10.0.0.2', dstIP: '10.0.0.1', srcPort: 40000, dstPort, iface: 'eth0', ipPacketBytes: 60 });
@@ -121,7 +122,7 @@ describe('the NAT counters add the size of the packet, and the policy counts the
   });
 
   it('a packet whose size nobody declared adds no byte to the policy', async () => {
-    const host = new LinuxPC('H', 0, 0);
+    const host = stopTimeDaemon(new LinuxPC('H', 0, 0));
     const manager = (host as unknown as { executor: { iptables: { filterPacket(p: object): string } } }).executor.iptables;
     manager.filterPacket({ direction: 'in', protocol: 6, srcIP: '10.0.0.2', dstIP: '10.0.0.1', srcPort: 40000, dstPort: 80, iface: 'eth0' });
     expect(await host.executeCommand('sudo iptables -L INPUT -v -x -n')).toMatch(/^Chain INPUT \(policy ACCEPT 1 packets, 0 bytes\)$/m);

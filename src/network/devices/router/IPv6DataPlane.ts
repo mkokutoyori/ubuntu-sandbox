@@ -21,12 +21,13 @@ import {
   IPv6Address, IPv6Packet, ICMPv6Packet, MACAddress, UDPPacket,
   NDPNeighborSolicitation, NDPNeighborAdvertisement, NDPRouterSolicitation,
   EthernetFrame,
-  ETHERTYPE_IPV6, IP_PROTO_ICMPV6, IP_PROTO_UDP, IP_PROTO_OSPF, IP_PROTO_TCP,
+  ETHERTYPE_IPV6, IP_PROTO_ICMPV6, IP_PROTO_UDP, IP_PROTO_TCP,
   createIPv6Packet, createNeighborSolicitation, createNeighborAdvertisement, createRouterAdvertisement,
   createICMPv6EchoReply, createICMPv6EchoRequest,
   IPV6_ALL_NODES_MULTICAST,
 } from '../../core/types';
 import { Logger } from '../../core/Logger';
+import { isOspfv3Traffic } from '../../ospf/Ospfv3Authentication';
 import { iosInterfaceUsable } from '../inspection/InterfaceStatusView';
 import { NeighborCache, type NeighborCacheEntry } from '../host/NeighborCache';
 import { DHCPv6Server } from '../../dhcpv6/DHCPv6Server';
@@ -41,7 +42,7 @@ export interface IPv6RouteEntry {
   prefixLength: number;
   nextHop: IPv6Address | null;
   iface: string;
-  type: 'connected' | 'static' | 'default';
+  type: 'connected' | 'static' | 'default' | 'ospf';
   ad: number;
   metric: number;
   priority?: number;
@@ -115,7 +116,7 @@ export interface IPv6RouterContext {
    * OSPFv3 runs directly over IPv6 (next header 89, RFC 5340 §2). Narrow
    * port into the OSPF integration, absent on a router that has none.
    */
-  deliverOspfv3?(inPort: string, srcIP: string, packet: unknown, ipsecProtected: boolean): void;
+  deliverOspfv3?(inPort: string, packet: IPv6Packet): void;
   /**
    * An Echo Reply, or an ICMPv6 error ending a probe, addressed to this
    * router. The data plane owns the receive path; who is waiting for the
@@ -245,6 +246,16 @@ export class IPv6DataPlane {
   getRoutingTableInternal(): IPv6RouteEntry[] { return this.routingTable; }
   setRoutingTable(table: IPv6RouteEntry[]): void { this.routingTable = table; }
 
+  private synchronizedRoutes: readonly IPv6RouteEntry[] = [];
+
+  replaceSynchronizedRoutes(routes: readonly IPv6RouteEntry[]): void { this.synchronizedRoutes = routes; }
+
+  kernelRoutes(): readonly IPv6RouteEntry[] {
+    if (this.synchronizedRoutes.length === 0) return this.routingTable;
+    const held = new Set(this.routingTable.map((route) => `${route.prefix}/${route.prefixLength}`));
+    return [...this.routingTable, ...this.synchronizedRoutes.filter((route) => !held.has(`${route.prefix}/${route.prefixLength}`))];
+  }
+
   getNeighborCache(): Map<string, NeighborCacheEntry> {
     return this.neighborCache.snapshot();
   }
@@ -254,6 +265,8 @@ export class IPv6DataPlane {
   clearIpv6Counters(): void { Object.assign(this.v6Counters, emptyIpv6Counters()); }
 
   /** The clock the neighbour cache stamps its entries with. */
+  routeClockMs(): number { return this.neighborCacheNow(); }
+
   neighborCacheNow(): number { return this.neighborCache.nowMs(); }
 
   /** Drop every learned neighbour, timers included. */
@@ -337,6 +350,15 @@ export class IPv6DataPlane {
     return entry;
   }
 
+  removeStaticRoutes(prefix: IPv6Address, prefixLength: number, exit: { nextHop?: IPv6Address; iface?: string } = {}): boolean {
+    const before = this.routingTable.length;
+    this.routingTable = this.routingTable.filter((route) => (route.type !== 'static' && route.type !== 'default')
+      || route.prefixLength !== prefixLength || route.prefix.toString() !== prefix.toString()
+      || (exit.nextHop !== undefined && String(route.nextHop) !== String(exit.nextHop))
+      || (exit.iface !== undefined && route.iface !== exit.iface));
+    return this.routingTable.length < before;
+  }
+
   setDefaultRoute(nextHop: IPv6Address, iface: string, metric: number = 0): void {
     this.routingTable = this.routingTable.filter(r => r.type !== 'default');
     this.routingTable.push({
@@ -356,7 +378,7 @@ export class IPv6DataPlane {
     let bestAD = Infinity;
     let bestPriority = Infinity;
 
-    for (const route of this.routingTable) {
+    for (const route of this.kernelRoutes()) {
       if (!destIP.isInSameSubnet(route.prefix, route.prefixLength)) continue;
       if (this.ctx.getPorts().get(route.iface)?.getIsUp() === false) continue;
 
@@ -457,13 +479,8 @@ export class IPv6DataPlane {
 
   private handleLocalDelivery(inPort: string, ipv6: IPv6Packet, srcMAC?: MACAddress): void {
     this.v6Counters.inDelivers++;
-    if (ipv6.nextHeader === IP_PROTO_OSPF) {
-      const pkt = ipv6.payload as { type?: string; version?: number } | undefined;
-      if (pkt?.type === 'ospf' && pkt.version === 3) {
-        this.ctx.deliverOspfv3?.(
-          inPort, ipv6.sourceIP.toString(), ipv6.payload, !!ipv6.ipsecProtected,
-        );
-      }
+    if (isOspfv3Traffic(ipv6)) {
+      this.ctx.deliverOspfv3?.(inPort, ipv6);
       return;
     }
 

@@ -5,6 +5,7 @@ export const GRE_PROTOCOL_IPV4 = 0x0800;
 export const GRE_PROTOCOL_IPV6 = 0x86dd;
 export const GRE_PROTOCOL_MPLS = 0x8847;
 export const GRE_PROTOCOL_ARP = 0x0806;
+export const GRE_PROTOCOL_NHRP = 0x2001;
 
 export interface GrePacket extends NetworkPdu {
   type: 'gre';
@@ -78,13 +79,24 @@ export function computeGreChecksum(gre: { protocolType: number; key: number | nu
   return (~sum) & 0xffff;
 }
 
+export function greHeaderBytes(options: Pick<GreTunnel, 'checksumEnabled' | 'key' | 'sequenceEnabled'>): number {
+  return 4
+    + (options.checksumEnabled ? 4 : 0)
+    + (options.key !== null ? 4 : 0)
+    + (options.sequenceEnabled ? 4 : 0);
+}
+
+export const ANY_GRE_PEER = '0.0.0.0';
+
 export function matchTunnel(tunnels: Iterable<GreTunnel>, srcIp: string, dstIp: string, key: number | null): GreTunnel | null {
+  let multipoint: GreTunnel | null = null;
   for (const t of tunnels) {
     if (!t.enabled) continue;
     if (t.sourceIp !== dstIp) continue;
-    if (t.destinationIp !== srcIp) continue;
+    if (t.destinationIp !== srcIp && t.destinationIp !== ANY_GRE_PEER) continue;
     if ((t.keyInbound === undefined ? t.key : t.keyInbound) !== key) continue;
-    return t;
+    if (t.destinationIp !== ANY_GRE_PEER) return t;
+    multipoint ??= t;
   }
-  return null;
+  return multipoint;
 }

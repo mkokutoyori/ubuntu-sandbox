@@ -29,7 +29,7 @@ camille@srv-tilleuls:~$ head -n 1 /etc/shadow
 head: cannot open '/etc/shadow' for reading: Permission denied
 camille@srv-tilleuls:~$ sudo head -n 1 /etc/shadow
 [sudo] password for camille:
-root:$6$Ij4XjZGjOOYF9fgr$V7fQPsyKs/dJN70oui3b.CrEiKsKfVc/b5HJ9WUUU0rotks1mJP0vWo.0mrTIbQIto/BmT/C9TzBzdb0ufeWS1:20810:0:99999:7:::
+root:$6$rKYlJZTxnZPIGyz6$QAnQyaG7QTnksUVAUZRSkOMIvImNTMwjdWXjsMegvihYeSTfnlz12PBjaqCnCDvuxutBSac/.XrQQX6ryaFdV1:20810:0:99999:7:::
 ```
 
 Sans `sudo`, Camille se fait refuser l'accès, comme au chapitre 3. Avec `sudo`, la commande s'exécute en `root` : elle voit la ligne de `root` dans `/etc/shadow`. Et c'est bien **son** mot de passe à elle que nous avons donné à `sudo`, pas celui de `root`. Il le demande par une petite invite, `[sudo] password for camille:`, et n'affiche rien pendant que vous tapez (pas même des étoiles : c'est normal).
@@ -50,8 +50,8 @@ julien is not in the sudoers file.  This incident will be reported.
 
 ```console
 root@srv-tilleuls:/srv/dossiers# grep 'COMMAND=' /var/log/auth.log | tail -n 2
-Dec 23 14:00:12 srv-tilleuls sudo:  camille : TTY=pts/0 ; PWD=/home/camille ; USER=root ; COMMAND=/usr/bin/head -n 1 /etc/shadow
-Dec 23 14:00:12 srv-tilleuls sudo:   julien : user NOT in sudoers ; TTY=pts/0 ; PWD=/home/julien ; USER=root ; COMMAND=/usr/bin/head -n 1 /etc/shadow
+Dec 23 14:00:17 srv-tilleuls sudo:  camille : TTY=pts/1 ; PWD=/home/camille ; USER=root ; COMMAND=/usr/bin/head -n 1 /etc/shadow
+Dec 23 14:00:17 srv-tilleuls sudo:   julien : user NOT in sudoers ; TTY=pts/0 ; PWD=/home/julien ; USER=root ; COMMAND=/usr/bin/head -n 1 /etc/shadow
 ```
 
 Tout y est : l'utilisateur, le terminal, le dossier où il se trouvait, l'identité demandée et la commande exacte. Les commandes réussies de Camille sont notées de la même façon. Voilà la **traçabilité** que `root` partagé ne permettait pas.
@@ -152,7 +152,7 @@ Un dernier piège classique, que je vous avais promis au chapitre 3. Camille veu
 
 ```console
 camille@srv-tilleuls:~$ sudo echo "192.168.20.20 srv-sauvegarde" >> /etc/hosts
-bash: /etc/hosts: Permission denied
+-bash: /etc/hosts: Permission denied
 ```
 
 Et ça ne marche pas : `Permission denied`. Pourquoi ? Parce que la redirection `>>` est faite par **son** shell, qui tourne avec **ses** droits, avant même que `sudo` ne démarre. `sudo` n'exécute que `echo`, en `root`, ce qui ne sert à rien.

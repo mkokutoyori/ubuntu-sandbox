@@ -1,7 +1,7 @@
 import type { IEventBus } from '@/events/EventBus';
 import {
   type GreConfig, type GreTunnel, type GrePacket,
-  createDefaultGreConfig, defaultTunnel, matchTunnel, computeGreChecksum,
+  createDefaultGreConfig, defaultTunnel, greHeaderBytes, matchTunnel, computeGreChecksum,
   IP_PROTO_GRE, GRE_PROTOCOL_IPV4,
 } from './types';
 import {
@@ -23,6 +23,20 @@ export interface GreHost {
   getPorts(): import('../hardware/Port').Port[];
   sendFrame(portName: string, frame: EthernetFrame): void;
   sendIpv4Packet(request: Ipv4SendRequest): boolean;
+  sendEncapsulated?(tunnelId: string, request: Ipv4SendRequest): boolean;
+}
+
+export interface GrePassenger {
+  readonly protocolType: number;
+  readonly payload: unknown;
+  readonly payloadBytes: number;
+  readonly tos: number;
+}
+
+export interface GreDelivery {
+  readonly tunnelId: string;
+  readonly protocolType: number;
+  readonly payload: unknown;
 }
 
 export class GreAgent {
@@ -114,6 +128,20 @@ export class GreAgent {
   }
 
   encapsulateAndSend(tunnelId: string, innerPacket: IPv4Packet, protocolType = GRE_PROTOCOL_IPV4): boolean {
+    const sent = this.carry(tunnelId, {
+      protocolType, payload: innerPacket, payloadBytes: innerPacket.totalLength,
+      tos: innerPacket.tos & EcnCodepoint.MASK,
+    });
+    if (sent) {
+      Logger.info(this.host.id, 'gre:tx',
+        `${this.host.name}: ${tunnelId} encap ${innerPacket.sourceIP}→${innerPacket.destinationIP}`);
+    }
+    return sent;
+  }
+
+  carry(
+    tunnelId: string, passenger: GrePassenger, outer: { destination?: IPAddress; flags?: number } = {},
+  ): boolean {
     if (!this.config.enabled) {
       this.dropped('0.0.0.0', '0.0.0.0', 'disabled');
       return false;
@@ -122,6 +150,7 @@ export class GreAgent {
     if (!t) { this.dropped('0.0.0.0', '0.0.0.0', 'no-tunnel'); return false; }
     if (!t.enabled) { this.dropped(t.sourceIp, t.destinationIp, 'tunnel-down'); return false; }
     if (!t.sourceIp) { this.dropped(t.sourceIp, t.destinationIp, 'no-source-ip'); return false; }
+    const destination = outer.destination ?? new IPAddress(t.destinationIp);
     const sequence = t.sequenceEnabled ? t.sendSeq : null;
     if (t.sequenceEnabled) t.sendSeq = (t.sendSeq + 1) >>> 0;
     const gre: GrePacket = {
@@ -130,56 +159,60 @@ export class GreAgent {
       keyPresent: t.key !== null,
       sequencePresent: t.sequenceEnabled,
       version: 0,
-      protocolType,
+      protocolType: passenger.protocolType,
       checksum: 0,
       key: t.key,
       sequence,
-      payload: innerPacket,
+      payload: passenger.payload,
     };
     if (t.checksumEnabled) gre.checksum = computeGreChecksum(gre);
-    const headerLen = 4
-      + (t.checksumEnabled ? 4 : 0)
-      + (t.key !== null ? 4 : 0)
-      + (t.sequenceEnabled ? 4 : 0);
-    const outerBytes = headerLen + innerPacket.totalLength;
-    if (!this.host.sendIpv4Packet({
-      destination: new IPAddress(t.destinationIp),
-      source: new IPAddress(t.sourceIp),
+    const outerBytes = greHeaderBytes(t) + passenger.payloadBytes;
+    const outerEcn = ecnForOuterHeader(EcnCodepoint.ofField(passenger.tos)).bits;
+    const request: Ipv4SendRequest = {
+      destination, source: new IPAddress(t.sourceIp),
       protocol: IP_PROTO_GRE, ttl: t.ttl,
-      tos: ecnForOuterHeader(EcnCodepoint.ofField(innerPacket.tos)).bits,
+      tos: (passenger.tos & ~EcnCodepoint.MASK) | outerEcn,
       payload: gre, payloadBytes: outerBytes,
-      flags: 0,
-    })) { this.dropped(t.sourceIp, t.destinationIp, 'no-egress'); return false; }
+      flags: outer.flags ?? 0,
+    };
+    const sent = this.host.sendEncapsulated
+      ? this.host.sendEncapsulated(tunnelId, request) : this.host.sendIpv4Packet(request);
+    if (!sent) { this.dropped(t.sourceIp, destination.toString(), 'no-egress'); return false; }
     t.packetsOut++;
     t.bytesOut += 20 + outerBytes;
     this.getBus().publish({
       topic: 'gre.packet.encapsulated',
       payload: {
         deviceId: this.host.id, hostname: this.host.getHostname(),
-        tunnelId: t.tunnelId, sourceIp: t.sourceIp, destinationIp: t.destinationIp,
-        protocolType, key: t.key,
+        tunnelId: t.tunnelId, sourceIp: t.sourceIp, destinationIp: destination.toString(),
+        protocolType: passenger.protocolType, key: t.key,
       },
     });
-    Logger.info(this.host.id, 'gre:tx',
-      `${this.host.name}: ${t.tunnelId} encap ${innerPacket.sourceIP}→${innerPacket.destinationIP}`);
     return true;
   }
 
-  decapsulate(inPort: string, srcIp: IPAddress, ipPkt: IPv4Packet): { tunnelId: string; inner: IPv4Packet } | null {
-    const gre = ipPkt.payload as GrePacket | undefined;
-    if (!gre || gre.type !== 'gre') return null;
-    const tunnel = matchTunnel(this.config.tunnels.values(), srcIp.toString(), ipPkt.destinationIP.toString(), gre.key);
-    const inner = this.handleIp(inPort, srcIp, ipPkt);
-    return tunnel === null || inner === null ? null : { tunnelId: tunnel.tunnelId, inner };
+  decapsulate(_inPort: string, srcIp: IPAddress, ipPkt: IPv4Packet): { tunnelId: string; inner: IPv4Packet } | null {
+    const opened = this.open(srcIp, ipPkt);
+    const inner = opened?.payload as IPv4Packet | undefined;
+    return opened && inner?.type === 'ipv4' ? { tunnelId: opened.tunnelId, inner } : null;
   }
 
-  handleIp(_inPort: string, srcIp: IPAddress, ipPkt: IPv4Packet): IPv4Packet | null {
+  handleIp(inPort: string, srcIp: IPAddress, ipPkt: IPv4Packet): IPv4Packet | null {
+    return this.decapsulate(inPort, srcIp, ipPkt)?.inner ?? null;
+  }
+
+  tunnelFor(srcIp: IPAddress, ipPkt: IPv4Packet): GreTunnel | null {
+    const gre = ipPkt.payload as GrePacket | undefined;
+    if (ipPkt.protocol !== IP_PROTO_GRE || !gre || gre.type !== 'gre') return null;
+    return matchTunnel(this.config.tunnels.values(), srcIp.toString(), ipPkt.destinationIP.toString(), gre.key);
+  }
+
+  open(srcIp: IPAddress, ipPkt: IPv4Packet): GreDelivery | null {
     if (!this.config.enabled) return null;
     if (ipPkt.protocol !== IP_PROTO_GRE) return null;
     const gre = ipPkt.payload as GrePacket | undefined;
     if (!gre || gre.type !== 'gre') return null;
-    const tunnel = matchTunnel(this.config.tunnels.values(),
-                               srcIp.toString(), ipPkt.destinationIP.toString(), gre.key);
+    const tunnel = this.tunnelFor(srcIp, ipPkt);
     if (!tunnel) {
       const peer = this.tunnelByPeer(srcIp.toString(), ipPkt.destinationIP.toString());
       const reason = peer && (peer.keyInbound === undefined ? peer.key : peer.keyInbound) !== gre.key ? 'key-mismatch' : 'no-tunnel';
@@ -232,7 +265,7 @@ export class GreAgent {
     });
     Logger.info(this.host.id, 'gre:rx',
       `${this.host.name}: ${tunnel.tunnelId} decap ${innerSrc}→${innerDst}`);
-    return inner && inner.type === 'ipv4' ? inner : null;
+    return { tunnelId: tunnel.tunnelId, protocolType: gre.protocolType, payload: inner };
   }
 
   private withDecapsulatedEcn(outer: IPv4Packet, inner: IPv4Packet): IPv4Packet | null {

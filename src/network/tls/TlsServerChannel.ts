@@ -1,6 +1,8 @@
 import type { TcpSocket } from '@/network/tcp/TcpStack';
+import { alertToRecord } from './alerts';
 import type { TlsRecord } from './recordLayer';
 import type { TlsServerSession } from './TlsServerSession';
+import type { AlertDescription } from './alerts';
 import type { ClientCertPolicy } from './clientAuthPolicy';
 import { encodeRecords, attachTlsRecordPump, bytesToBinaryString } from '../http/https/TlsRecordWire';
 import { encryptApplicationData, decryptApplicationData } from '../http/https/ApplicationDataCipher';
@@ -13,6 +15,9 @@ export interface TlsServerChannelHandlers {
   onData(plaintext: Uint8Array): void;
   onEarlyData?(plaintext: Uint8Array): void;
   onRenegotiated?(): void;
+  onCloseNotify?(): void;
+  onRenegotiationHello?(): void;
+  onFatalAlert?(description: AlertDescription): void;
 }
 
 export class TlsServerChannel {
@@ -62,6 +67,8 @@ export class TlsServerChannel {
         this.emit(answer);
         this.serverSequence += answer.length;
       }
+      if (!this.tls.renegotiating) this.clientSequence += opened.renegotiation.records.length;
+      this.handlers.onRenegotiationHello?.();
     }
     if (opened.peerKeyUpdates) {
       const reply = this.tls.applyPeerKeyUpdates(opened.peerKeyUpdates, opened.peerRequestedKeyUpdate === true, this.serverSequence);
@@ -71,6 +78,8 @@ export class TlsServerChannel {
       }
     }
     if (opened.plaintext.length > 0) this.handlers.onData(opened.plaintext);
+    if (opened.fatalAlert !== undefined) this.handlers.onFatalAlert?.(opened.fatalAlert);
+    if (opened.closed) this.handlers.onCloseNotify?.();
   }
 
   private continueRenegotiation(records: readonly TlsRecord[]): void {
@@ -105,6 +114,16 @@ export class TlsServerChannel {
     const records = this.tls.sendKeyUpdate(requestUpdate, this.serverSequence);
     this.serverSequence = 0;
     this.emit(records);
+  }
+
+  shutdown(): void {
+    if (this.tls.result === 'accept') {
+      const { fragment } = alertToRecord({ level: 'warning', description: 'close_notify' });
+      const sealed = encryptApplicationData(this.tls.serverTraffic(), this.serverSequence, fragment, 'alert');
+      this.serverSequence = sealed.nextSeq;
+      this.emit(sealed.records);
+    }
+    this.close();
   }
 
   close(): void {

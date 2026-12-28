@@ -19,7 +19,8 @@ import { Toolbar } from './Toolbar';
 import { HelpDialog } from './HelpDialog';
 import { SettingsDialog } from '@/components/settings';
 import { SaveTopologyDialog } from './SaveTopologyDialog';
-import { useSavedTopologiesPreparation } from './useSavedTopologiesPreparation';
+import { useWorkspacePreparation } from './useWorkspacePreparation';
+import { loadTerminalModal } from './loadTerminalModal';
 import { ExportImageDialog } from './ExportImageDialog';
 import { OpenTopologyDialog } from './OpenTopologyDialog';
 import { ConfirmDialog } from './ConfirmDialog';
@@ -33,18 +34,19 @@ import { getLocale, translate } from '@/i18n';
 import { useLocale } from '@/i18n/useLocale';
 import { saveTopologyToBrowser, loadTopologyFromBrowser } from '@/store/localStorageTopology';
 import { loadTopologySerializer } from '@/store/loadTopologySerializer';
+import type { TopologyExport } from '@/store/topologySerializer';
 import { cn } from '@/lib/utils';
 import { lazyTerminalManager } from '@/terminal/lazyTerminalManager';
 import { reportChunkFailure } from '@/deploymentSkewBrowser';
 
-const TerminalModal = lazy(() => import('./TerminalModal').then((module) => ({ default: module.TerminalModal })));
+const TerminalModal = lazy(() => loadTerminalModal().then((module) => ({ default: module.TerminalModal })));
 
 /** Available tiling layout modes */
 export type TileLayout = 'stack' | 'split-h' | 'split-v' | 'grid' | 'master-stack';
 
 export function NetworkDesigner() {
   const { t } = useLocale();
-  useSavedTopologiesPreparation();
+  useWorkspacePreparation();
   const [projectName, setProjectName] = useState('My Network');
   const [leftCollapsed, setLeftCollapsed] = useState(false);
   const [rightCollapsed, setRightCollapsed] = useState(false);
@@ -75,7 +77,7 @@ export function NetworkDesigner() {
   const [exportImageOpen, setExportImageOpen] = useState(false);
   const [message, setMessage] = useState<{ title: string; description: string } | null>(null);
 
-  const { getDevices, clearAll, replaceTopology, deviceInstances, connections } = useNetworkStore();
+  const { getDevices, clearAll, replaceTopology, drawOpeningTopology, endOpening, deviceInstances, connections } = useNetworkStore();
   useCommitAgainOn(deviceInstances);
   const devices = getDevices();
   const undo = useNetworkStore(s => s.undo);
@@ -105,23 +107,31 @@ export function NetworkDesigner() {
   const handleExport = useCallback(() => setExportConfirmOpen(true), []);
   const handleExportImage = useCallback(() => setExportImageOpen(true), []);
 
-  const runImport = useCallback(async () => {
+  const openTopology = useCallback(async (topology: TopologyExport) => {
     try {
-      const { openTopologyFile, importTopology } = await loadTopologySerializer();
-      const data = await openTopologyFile();
-      const result = await importTopology(data);
+      const { importTopology } = await loadTopologySerializer();
+      const result = await importTopology(topology, drawOpeningTopology);
       replaceTopology(result.deviceInstances, result.connections);
       setProjectName(result.projectName);
       setMinimizedSessions(new Set());
       if (result.warnings.length > 0) {
         setMessage({ title: translate(getLocale(), 'designer.importWarnings'), description: result.warnings.slice(0, 12).join('\n') });
       }
+    } finally {
+      endOpening();
+    }
+  }, [replaceTopology, drawOpeningTopology, endOpening]);
+
+  const runImport = useCallback(async () => {
+    try {
+      const { openTopologyFile } = await loadTopologySerializer();
+      await openTopology(await openTopologyFile());
     } catch (err) {
       if (err instanceof Error && err.message !== 'No file selected') {
         setMessage({ title: translate(getLocale(), 'designer.importFailed'), description: err.message });
       }
     }
-  }, [replaceTopology]);
+  }, [openTopology]);
 
   const handleImport = useCallback(() => {
     if (deviceInstances.size > 0) {
@@ -154,18 +164,11 @@ export function NetworkDesigner() {
       return;
     }
     try {
-      const { importTopology } = await loadTopologySerializer();
-      const result = await importTopology(topology);
-      replaceTopology(result.deviceInstances, result.connections);
-      setProjectName(result.projectName);
-      setMinimizedSessions(new Set());
-      if (result.warnings.length > 0) {
-        setMessage({ title: translate(getLocale(), 'designer.importWarnings'), description: result.warnings.slice(0, 12).join('\n') });
-      }
+      await openTopology(topology);
     } catch (err) {
       setMessage({ title: translate(getLocale(), 'designer.openFailed'), description: err instanceof Error ? err.message : String(err) });
     }
-  }, [replaceTopology]);
+  }, [openTopology]);
 
   // ── Clear All: destructive, so ask first (Reset already does) ──
   const handleClearAll = useCallback(() => {

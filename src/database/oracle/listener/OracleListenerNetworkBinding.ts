@@ -32,7 +32,6 @@ export interface OracleListenerNetworkBindingConfig {
 }
 
 const TNSLSNR_PROCESS = 'tnslsnr';
-const DEFAULT_LISTENER_PID = 2001;
 /**
  * Les deux familles, comme sshd depuis §P2b : la table des sockets
  * annonçait `:::1521` sans écoute propre, si bien qu'un client IPv6
@@ -43,7 +42,7 @@ const LISTEN_ADDRESSES: readonly string[] = ['0.0.0.0', '::'];
 export class OracleListenerNetworkBinding {
   private readonly host: HostLike;
   private readonly listener: ListenerControl;
-  private readonly pid: number;
+  private readonly pid: number | undefined;
   private attached = false;
   private boundPort: number | null = null;
   private readonly service: OracleNetService;
@@ -51,7 +50,7 @@ export class OracleListenerNetworkBinding {
   constructor(cfg: OracleListenerNetworkBindingConfig) {
     this.host = cfg.host;
     this.listener = cfg.listener;
-    this.pid = cfg.listenerPid ?? DEFAULT_LISTENER_PID;
+    this.pid = cfg.listenerPid;
     this.service = new OracleNetService(this.listener);
   }
 

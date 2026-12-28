@@ -13,7 +13,7 @@ Reply from 203.0.113.5: Destination net unreachable.
 Reply from 203.0.113.5: Destination net unreachable.
 
 Ping statistics for 10.10.0.20:
-    Packets: Sent = 2, Received = 0, Lost = 2 (100% loss),
+    Packets: Sent = 2, Received = 2, Lost = 0 (0% loss),
 ```
 
 L'opérateur de l'hôtel ne connaît pas `10.10.0.20`. Rien d'étonnant, vous ne le connaissiez pas non plus au chapitre 1.
@@ -142,8 +142,8 @@ Trois services, un seul réseau. Un portable qui dort à l'hôtel n'a pas à exp
 Au clavier de Solène, maintenant. On peut passer par les fenêtres de Windows, *Paramètres*, *Réseau*, *VPN*. En PowerShell, c'est une ligne, et une ligne se recopie sur deux cents portables :
 
 ```powershell
-PS C:\Users\User> Add-VpnConnection -Name "Moulins" -ServerAddress "203.0.113.2" -TunnelType Ikev2 -AuthenticationMethod Eap -SplitTunneling -AllUserConnection
-PS C:\Users\User> Get-VpnConnection -Name "Moulins" -AllUserConnection
+PS C:\Users\Administrator> Add-VpnConnection -Name "Moulins" -ServerAddress "203.0.113.2" -TunnelType Ikev2 -AuthenticationMethod Eap -SplitTunneling -AllUserConnection
+PS C:\Users\Administrator> Get-VpnConnection -Name "Moulins" -AllUserConnection
 Name                  : Moulins
 ServerAddress         : 203.0.113.2
 AllUserConnection     : True
@@ -167,7 +167,7 @@ IdleDisconnectSeconds : 0
 On se lance ? `rasdial` est la commande qui compose, du temps où un ordinateur *composait* vraiment un numéro :
 
 ```powershell
-PS C:\Users\User> rasdial Moulins solene Sarrasin-2026
+PS C:\Users\Administrator> rasdial Moulins solene Sarrasin-2026
 Connecting to Moulins...
 Remote Access error 13868 - Policy match error.
 
@@ -185,13 +185,13 @@ Les trois lignes d'aide qui suivent l'erreur sont un souvenir : elles renvoient 
 Par défaut, le client de Windows propose encore 3DES, SHA-1 et le groupe 2. Vous avez bien lu. Ce sont des réglages d'un autre âge, conservés pour les vieilles passerelles, et Tréval a refusé poliment. Donnons-lui de quoi tenir son rang :
 
 ```powershell
-PS C:\Users\User> Set-VpnConnectionIPsecConfiguration -ConnectionName "Moulins" -AllUserConnection -EncryptionMethod AES256 -IntegrityCheckMethod SHA256 -DHGroup Group14 -CipherTransformConstants AES256 -AuthenticationTransformConstants SHA256128 -PfsGroup PFS2048 -Force
+PS C:\Users\Administrator> Set-VpnConnectionIPsecConfiguration -ConnectionName "Moulins" -AllUserConnection -EncryptionMethod AES256 -IntegrityCheckMethod SHA256 -DHGroup Group14 -CipherTransformConstants AES256 -AuthenticationTransformConstants SHA256128 -PfsGroup PFS2048 -Force
 ```
 
 Six valeurs, que vous savez toutes lire depuis le chapitre 9 : trois pour la phase 1 (`EncryptionMethod`, `IntegrityCheckMethod`, `DHGroup`), trois pour la phase 2 (`CipherTransformConstants`, `AuthenticationTransformConstants`, `PfsGroup`).
 
 ```powershell
-PS C:\Users\User> rasdial Moulins solene Sarrasin-2026
+PS C:\Users\Administrator> rasdial Moulins solene Sarrasin-2026
 Connecting to Moulins...
 Verifying username and password...
 Remote Access error 13801 - IKE authentication credentials are unacceptable.
@@ -214,20 +214,20 @@ Celles de **Tréval**. Le FortiGate a montré son certificat, signé par `Moulin
 Il faut donc installer le certificat de l'autorité. Il est dans le casier, qui est un endroit public et mal famé. Vous connaissez la procédure depuis le chapitre 17 : on prend, puis on **compare l'empreinte**.
 
 ```powershell
-PS C:\Users\User> curl.exe -s ftp://yannick:Froment1902@203.0.113.22/moulins-ca.crt -o C:\moulins-ca.crt
-PS C:\Users\User> Import-Certificate -FilePath C:\moulins-ca.crt -CertStoreLocation Cert:\LocalMachine\Root
+PS C:\Users\Administrator> curl.exe -s ftp://yannick:Froment1902@203.0.113.22/moulins-ca.crt -o C:\moulins-ca.crt
+PS C:\Users\Administrator> Import-Certificate -FilePath C:\moulins-ca.crt -CertStoreLocation Cert:\LocalMachine\Root
    PSParentPath: Microsoft.PowerShell.Security\Certificate::LocalMachine\Root
 
 Thumbprint                                Subject              EnhancedKeyUsageList
 ----------                                -------              --------------------
-57D67C9D596160F66170145D20FAED6F263080DA  CN=Moulins Root CA,…
+A8D7C5B7662A2CAD9CDDDD69A74A4D501096AFC9  CN=Moulins Root CA,…
 ```
 
 Solène téléphone au moulin et lit la suite de caractères. À l'autre bout, on regarde l'original :
 
 ```console
 root@srv-erp:~/pki# openssl x509 -in /root/pki/moulins-ca.crt -noout -fingerprint -sha1
-sha1 Fingerprint=57:D6:7C:9D:59:61:60:F6:61:70:14:5D:20:FA:ED:6F:26:30:80:DA
+sha1 Fingerprint=A8:D7:C5:B7:66:2A:2C:AD:9C:DD:DD:69:A7:4A:4D:50:10:96:AF:C9
 ```
 
 Quarante caractères d'un côté, les mêmes de l'autre : seuls les deux-points changent. (Chez vous, la valeur sera différente, mais égale **des deux côtés** : c'est tout ce qui compte.)
@@ -241,19 +241,19 @@ Quarante caractères d'un côté, les mêmes de l'autre : seuls les deux-points 
 Une dernière chose. On indique à Windows ce qui doit passer par le tunnel :
 
 ```powershell
-PS C:\Users\User> Add-VpnConnectionRoute -ConnectionName "Moulins" -AllUserConnection -DestinationPrefix 10.10.0.0/24
+PS C:\Users\Administrator> Add-VpnConnectionRoute -ConnectionName "Moulins" -AllUserConnection -DestinationPrefix 10.10.0.0/24
 ```
 
 `ECOUTE` tend l'oreille, et l'on compose :
 
 ```console
 root@ecoute:~# tcpdump -i eth0 -n -w solene.pcap host 203.0.113.6 &
-[1] 71
+[1] 79
 tcpdump: listening on eth0, link-type EN10MB (Ethernet), snapshot length 262144 bytes
 ```
 
 ```powershell
-PS C:\Users\User> rasdial Moulins solene Sarrasin-2026
+PS C:\Users\Administrator> rasdial Moulins solene Sarrasin-2026
 Connecting to Moulins...
 Verifying username and password...
 Registering your computer on the network...
@@ -264,7 +264,7 @@ Command completed successfully.
 *Successfully connected to Moulins.* Au travail :
 
 ```powershell
-PS C:\Users\User> ping -n 2 10.10.0.20
+PS C:\Users\Administrator> ping -n 2 10.10.0.20
 Pinging 10.10.0.20 with 32 bytes of data:
 Reply from 10.10.0.20: bytes=32 time<1ms TTL=63
 Reply from 10.10.0.20: bytes=32 time<1ms TTL=63
@@ -273,7 +273,7 @@ Ping statistics for 10.10.0.20:
     Packets: Sent = 2, Received = 2, Lost = 0 (0% loss),
 Approximate round trip times in milli-seconds:
     Minimum = 0ms, Maximum = 0ms, Average = 0ms
-PS C:\Users\User> curl.exe -s http://10.10.0.20/
+PS C:\Users\Administrator> curl.exe -s http://10.10.0.20/
 <html><body><h1>Moulins de Treval - commandes de farine</h1></body></html>
 ```
 
@@ -286,20 +286,20 @@ root@ecoute:~# 31 packets captured
 0 packets dropped by kernel
 tcpdump -n -r solene.pcap | head -n 14
 reading from file solene.pcap, link-type EN10MB (Ethernet), snapshot length 262144
-14:02:46.901106 IP 203.0.113.6.500 > 203.0.113.2.500: isakmp: parent_sa ikev2_init[I]
-14:02:46.901121 IP 203.0.113.2.500 > 203.0.113.6.500: isakmp: parent_sa ikev2_init[R]
-14:02:46.901142 IP 203.0.113.6.4500 > 203.0.113.2.4500: NONESP-encap: isakmp: child_sa  ikev2_auth[I]
-14:02:46.901173 IP 203.0.113.2.4500 > 203.0.113.6.4500: NONESP-encap: isakmp: child_sa  ikev2_auth[R]
-14:02:46.901206 IP 203.0.113.6.4500 > 203.0.113.2.4500: NONESP-encap: isakmp: child_sa  ikev2_auth[I]
-14:02:46.901212 IP 203.0.113.2.4500 > 203.0.113.6.4500: NONESP-encap: isakmp: child_sa  ikev2_auth[R]
-14:02:46.901224 IP 203.0.113.6.4500 > 203.0.113.2.4500: NONESP-encap: isakmp: child_sa  ikev2_auth[I]
-14:02:46.901231 IP 203.0.113.2.4500 > 203.0.113.6.4500: NONESP-encap: isakmp: child_sa  ikev2_auth[R]
-14:02:46.901242 IP 203.0.113.6.4500 > 203.0.113.2.4500: NONESP-encap: isakmp: child_sa  ikev2_auth[I]
-14:02:46.901246 IP 203.0.113.2.4500 > 203.0.113.6.4500: NONESP-encap: isakmp: child_sa  ikev2_auth[R]
-14:02:46.901259 IP 203.0.113.6.4500 > 203.0.113.2.4500: NONESP-encap: isakmp: child_sa  ikev2_auth[I]
-14:02:46.901267 IP 203.0.113.2.4500 > 203.0.113.6.4500: NONESP-encap: isakmp: child_sa  ikev2_auth[R]
-14:03:06.901296 IP 203.0.113.6.4500 > 203.0.113.2.4500: isakmp-nat-keep-alive
-14:03:06.901302 IP 203.0.113.6.4500 > 203.0.113.2.4500: UDP-encap: ESP(spi=0xe7e401b2,seq=0x1), length 104
+14:02:43.857063 IP 203.0.113.6.500 > 203.0.113.2.500: isakmp: parent_sa ikev2_init[I]
+14:02:43.857078 IP 203.0.113.2.500 > 203.0.113.6.500: isakmp: parent_sa ikev2_init[R]
+14:02:43.857099 IP 203.0.113.6.4500 > 203.0.113.2.4500: NONESP-encap: isakmp: child_sa  ikev2_auth[I]
+14:02:43.857130 IP 203.0.113.2.4500 > 203.0.113.6.4500: NONESP-encap: isakmp: child_sa  ikev2_auth[R]
+14:02:43.857163 IP 203.0.113.6.4500 > 203.0.113.2.4500: NONESP-encap: isakmp: child_sa  ikev2_auth[I]
+14:02:43.857169 IP 203.0.113.2.4500 > 203.0.113.6.4500: NONESP-encap: isakmp: child_sa  ikev2_auth[R]
+14:02:43.857181 IP 203.0.113.6.4500 > 203.0.113.2.4500: NONESP-encap: isakmp: child_sa  ikev2_auth[I]
+14:02:43.857188 IP 203.0.113.2.4500 > 203.0.113.6.4500: NONESP-encap: isakmp: child_sa  ikev2_auth[R]
+14:02:43.857198 IP 203.0.113.6.4500 > 203.0.113.2.4500: NONESP-encap: isakmp: child_sa  ikev2_auth[I]
+14:02:43.857203 IP 203.0.113.2.4500 > 203.0.113.6.4500: NONESP-encap: isakmp: child_sa  ikev2_auth[R]
+14:02:43.857215 IP 203.0.113.6.4500 > 203.0.113.2.4500: NONESP-encap: isakmp: child_sa  ikev2_auth[I]
+14:02:43.857224 IP 203.0.113.2.4500 > 203.0.113.6.4500: NONESP-encap: isakmp: child_sa  ikev2_auth[R]
+14:03:03.857252 IP 203.0.113.6.4500 > 203.0.113.2.4500: isakmp-nat-keep-alive
+14:03:03.857259 IP 203.0.113.6.4500 > 203.0.113.2.4500: UDP-encap: ESP(spi=0xb9de24b8,seq=0x1), length 104
 [1]+  Done                    tcpdump -i eth0 -n -w solene.pcap host 203.0.113.6
 ```
 
@@ -308,7 +308,7 @@ Deux messages `ikev2_init` sur le port 500, puis le déménagement sur 4500 : le
 ### Une adresse prêtée, et une fourche
 
 ```powershell
-PS C:\Users\User> ipconfig
+PS C:\Users\Administrator> ipconfig
 Windows IP Configuration
 
 Ethernet adapter Ethernet 0:
@@ -347,7 +347,7 @@ Un adaptateur de plus, `PPP adapter Moulins`, avec l'adresse `10.99.0.10`. Pour 
 Reste cette histoire de *split tunneling*. Regardez les routes :
 
 ```powershell
-PS C:\Users\User> Get-NetRoute -AddressFamily IPv4 | Where-Object DestinationPrefix -in "0.0.0.0/0","10.10.0.0/24" | Format-Table DestinationPrefix, NextHop, InterfaceAlias
+PS C:\Users\Administrator> Get-NetRoute -AddressFamily IPv4 | Where-Object DestinationPrefix -in "0.0.0.0/0","10.10.0.0/24" | Format-Table DestinationPrefix, NextHop, InterfaceAlias
 DestinationPrefix NextHop     InterfaceAlias
 ----------------- -------     --------------
 10.10.0.0/24      0.0.0.0     Moulins
@@ -357,7 +357,7 @@ DestinationPrefix NextHop     InterfaceAlias
 Deux chemins. Ce qui va vers `10.10.0.0/24` prend `Moulins`, donc le tunnel. Tout le reste, `0.0.0.0/0`, sort par `Ethernet 0`, directement chez l'opérateur de l'hôtel :
 
 ```powershell
-PS C:\Users\User> tracert -d 203.0.113.22
+PS C:\Users\Administrator> tracert -d 203.0.113.22
 Tracing route to 203.0.113.22 over a maximum of 30 hops
 
   1    <1 ms    <1 ms    <1 ms  192.168.1.1
@@ -408,7 +408,7 @@ FGT-TREVAL # execute log filter field subtype vpn
 FGT-TREVAL # execute log filter view-lines 100
 FGT-TREVAL # execute log filter field action tunnel-up
 FGT-TREVAL # execute log display | grep NOMADES
-36: date=2026-12-28 time=15:02:46 eventtime=1798466566901260500 logid="0101037138" type="event" subtype="vpn" level="notice" vd="root" devname="FGT-TREVAL" devid="FGVMEV0000278553" logdesc="IPsec connection status changed" msg="IPsec connection status change" action="tunnel-up" remip=203.0.113.6 locip=203.0.113.2 remport=4500 locport=4500 outintf="wan1" cookies="34c7f41d9d1b1c8f/d2aeda5d1b9d26b8" user="solene" group="N/A" xauthuser="N/A" xauthgroup="N/A" assignip=10.99.0.10 vpntunnel="VPN-NOMADES" tunnelip=N/A tunneltype="ipsec" duration=0 sentbyte=0 rcvdbyte=0 nextstat=0
+36: date=2026-12-28 time=15:02:43 eventtime=1798466563857217300 logid="0101037138" type="event" subtype="vpn" level="notice" vd="root" devname="FGT-TREVAL" devid="FGVMEV0000278553" logdesc="IPsec connection status changed" msg="IPsec connection status change" action="tunnel-up" remip=203.0.113.6 locip=203.0.113.2 remport=4500 locport=4500 outintf="wan1" cookies="04c543b28ad11ac1/f19e55bab18b490a" user="solene" group="N/A" xauthuser="N/A" xauthgroup="N/A" assignip=10.99.0.10 vpntunnel="VPN-NOMADES" tunnelip=N/A tunneltype="ipsec" duration=0 sentbyte=0 rcvdbyte=0 nextstat=0
 ```
 
 Une seule ligne, mais quelle ligne ! **Qui** : `user="solene"`. **D'où** : `remip=203.0.113.6`, l'hôtel. **Quand** : la date et l'heure. **Avec quelle adresse** : `assignip=10.99.0.10`.
@@ -420,12 +420,12 @@ Ce dernier champ est précieux. Dans tous les autres journaux du moulin, celui d
 Et quand on se trompe de mot de passe ?
 
 ```powershell
-PS C:\Users\User> rasdial Moulins /disconnect
+PS C:\Users\Administrator> rasdial Moulins /disconnect
 Command completed successfully.
 ```
 
 ```powershell
-PS C:\Users\User> rasdial Moulins solene Sarrasin-2025
+PS C:\Users\Administrator> rasdial Moulins solene Sarrasin-2025
 Connecting to Moulins...
 Verifying username and password...
 Remote Access error 691 - Access denied because the user name, password, or both is not valid on the domain.
@@ -444,8 +444,8 @@ FGT-TREVAL # execute log filter field subtype vpn
 FGT-TREVAL # execute log filter view-lines 100
 FGT-TREVAL # execute log filter field level error
 FGT-TREVAL # execute log display | grep NOMADES
-20: date=2026-12-28 time=15:00:26 eventtime=1798466426900564200 logid="0101037124" type="event" subtype="vpn" level="error" vd="root" devname="FGT-TREVAL" devid="FGVMEV0000278553" logdesc="IPsec phase 1 error" msg="IPsec phase 1 error" action="negotiate" remip=203.0.113.6 locip=203.0.113.2 remport=4500 locport=4500 outintf="wan1" cookies="5414653f87420029/e895177b792d91a3" user="N/A" group="N/A" xauthuser="N/A" xauthgroup="N/A" assignip=N/A vpntunnel="VPN-NOMADES" status="negotiate_error" reason="peer SA proposal not match local policy"
-21: date=2026-12-28 time=15:05:46 eventtime=1798466746901996300 logid="0101037124" type="event" subtype="vpn" level="error" vd="root" devname="FGT-TREVAL" devid="FGVMEV0000278553" logdesc="IPsec phase 1 error" msg="IPsec phase 1 error" action="negotiate" remip=203.0.113.6 locip=203.0.113.2 remport=4500 locport=4500 outintf="wan1" cookies="28fd387aa7b4da99/397539deb91a9d18" user="N/A" group="N/A" xauthuser="N/A" xauthgroup="N/A" assignip=N/A vpntunnel="VPN-NOMADES" status="negotiate_error" reason="EAP authentication failed" eapuser="solene"
+20: date=2026-12-28 time=15:00:23 eventtime=1798466423856526000 logid="0101037124" type="event" subtype="vpn" level="error" vd="root" devname="FGT-TREVAL" devid="FGVMEV0000278553" logdesc="IPsec phase 1 error" msg="IPsec phase 1 error" action="negotiate" remip=203.0.113.6 locip=203.0.113.2 remport=4500 locport=4500 outintf="wan1" cookies="3ffe211f10f15b62/f1e9f870a718c645" user="N/A" group="N/A" xauthuser="N/A" xauthgroup="N/A" assignip=N/A vpntunnel="VPN-NOMADES" status="negotiate_error" reason="peer SA proposal not match local policy"
+21: date=2026-12-28 time=15:05:43 eventtime=1798466743857953300 logid="0101037124" type="event" subtype="vpn" level="error" vd="root" devname="FGT-TREVAL" devid="FGVMEV0000278553" logdesc="IPsec phase 1 error" msg="IPsec phase 1 error" action="negotiate" remip=203.0.113.6 locip=203.0.113.2 remport=4500 locport=4500 outintf="wan1" cookies="54560fb839e4d57b/1abe7e63994459bd" user="N/A" group="N/A" xauthuser="N/A" xauthgroup="N/A" assignip=N/A vpntunnel="VPN-NOMADES" status="negotiate_error" reason="EAP authentication failed" eapuser="solene"
 ```
 
 Deux refus venus de l'hôtel. Le premier est notre tout premier essai, celui des recettes (`peer SA proposal not match local policy`). Le second dit `EAP authentication failed`, et il donne un nom : `eapuser="solene"`. Un refus isolé, c'est une faute de frappe. Deux cents refus en une nuit, avec deux cents noms différents, c'est quelqu'un qui essaie les poignées de porte.
@@ -455,7 +455,7 @@ Deux refus venus de l'hôtel. Le premier est notre tout premier essai, celui des
 Une rumeur circule : Solène aurait démissionné ce matin. Vous n'avez pas le temps de vérifier, il faut fermer son accès **maintenant**. Elle est connectée en ce moment même :
 
 ```powershell
-PS C:\Users\User> rasdial Moulins solene Sarrasin-2026
+PS C:\Users\Administrator> rasdial Moulins solene Sarrasin-2026
 Connecting to Moulins...
 Verifying username and password...
 Registering your computer on the network...
@@ -484,7 +484,7 @@ FGT-TREVAL (local) # end
 **1.** Non :
 
 ```powershell
-PS C:\Users\User> ping -n 2 10.10.0.20
+PS C:\Users\Administrator> ping -n 2 10.10.0.20
 Pinging 10.10.0.20 with 32 bytes of data:
 Reply from 10.10.0.20: bytes=32 time<1ms TTL=63
 Reply from 10.10.0.20: bytes=32 time<1ms TTL=63
@@ -518,14 +518,14 @@ FGT-TREVAL # diagnose vpn ike gateway list name VPN-NOMADES
 La seconde liste est vide. Et du côté du portable :
 
 ```powershell
-PS C:\Users\User> ping -n 2 10.10.0.20
+PS C:\Users\Administrator> ping -n 2 10.10.0.20
 Pinging 10.10.0.20 with 32 bytes of data:
 Reply from 203.0.113.5: Destination net unreachable.
 Reply from 203.0.113.5: Destination net unreachable.
 
 Ping statistics for 10.10.0.20:
-    Packets: Sent = 2, Received = 0, Lost = 2 (100% loss),
-PS C:\Users\User> rasdial Moulins solene Sarrasin-2026
+    Packets: Sent = 2, Received = 2, Lost = 0 (0% loss),
+PS C:\Users\Administrator> rasdial Moulins solene Sarrasin-2026
 Connecting to Moulins...
 Verifying username and password...
 Remote Access error 691 - Access denied because the user name, password, or both is not valid on the domain.
@@ -550,8 +550,8 @@ FGT-TREVAL # execute log filter field subtype vpn
 FGT-TREVAL # execute log filter view-lines 100
 FGT-TREVAL # execute log filter field action tunnel-down
 FGT-TREVAL # execute log display | grep NOMADES
-30: date=2026-12-28 time=15:05:26 eventtime=1798466726901838800 logid="0101037138" type="event" subtype="vpn" level="notice" vd="root" devname="FGT-TREVAL" devid="FGVMEV0000278553" logdesc="IPsec connection status changed" msg="IPsec connection status change" action="tunnel-down" remip=203.0.113.6 locip=203.0.113.2 remport=4500 locport=4500 outintf="wan1" cookies="34c7f41d9d1b1c8f/d2aeda5d1b9d26b8" user="solene" group="N/A" xauthuser="N/A" xauthgroup="N/A" assignip=10.99.0.10 vpntunnel="VPN-NOMADES" tunnelip=N/A tunneltype="ipsec" duration=160 sentbyte=699 rcvdbyte=513 nextstat=0
-31: date=2026-12-28 time=15:07:26 eventtime=1798466846902423600 logid="0101037138" type="event" subtype="vpn" level="notice" vd="root" devname="FGT-TREVAL" devid="FGVMEV0000278553" logdesc="IPsec connection status changed" msg="IPsec connection status change" action="tunnel-down" remip=203.0.113.6 locip=203.0.113.2 remport=4500 locport=4500 outintf="wan1" cookies="0e6c47c7323d97dd/a772e6d2ccfe7252" user="solene" group="N/A" xauthuser="N/A" xauthgroup="N/A" assignip=10.99.0.10 vpntunnel="VPN-NOMADES" tunnelip=N/A tunneltype="ipsec" duration=60 sentbyte=120 rcvdbyte=120 nextstat=0
+30: date=2026-12-28 time=15:05:23 eventtime=1798466723857795600 logid="0101037138" type="event" subtype="vpn" level="notice" vd="root" devname="FGT-TREVAL" devid="FGVMEV0000278553" logdesc="IPsec connection status changed" msg="IPsec connection status change" action="tunnel-down" remip=203.0.113.6 locip=203.0.113.2 remport=4500 locport=4500 outintf="wan1" cookies="04c543b28ad11ac1/f19e55bab18b490a" user="solene" group="N/A" xauthuser="N/A" xauthgroup="N/A" assignip=10.99.0.10 vpntunnel="VPN-NOMADES" tunnelip=N/A tunneltype="ipsec" duration=160 sentbyte=699 rcvdbyte=513 nextstat=0
+31: date=2026-12-28 time=15:07:23 eventtime=1798466843858380300 logid="0101037138" type="event" subtype="vpn" level="notice" vd="root" devname="FGT-TREVAL" devid="FGVMEV0000278553" logdesc="IPsec connection status changed" msg="IPsec connection status change" action="tunnel-down" remip=203.0.113.6 locip=203.0.113.2 remport=4500 locport=4500 outintf="wan1" cookies="c2d3576abcd5a972/c005094b1f50ebd5" user="solene" group="N/A" xauthuser="N/A" xauthgroup="N/A" assignip=10.99.0.10 vpntunnel="VPN-NOMADES" tunnelip=N/A tunneltype="ipsec" duration=60 sentbyte=120 rcvdbyte=120 nextstat=0
 ```
 
 La dernière ligne : `duration=60`, soixante secondes, et `sentbyte`, `rcvdbyte` pour les octets. La ligne du dessus est la fin de la première session, celle des quarante sacs.
@@ -568,13 +568,13 @@ FGT-TREVAL (local) # end
 ```
 
 ```powershell
-PS C:\Users\User> rasdial Moulins solene Levain-Chef-7
+PS C:\Users\Administrator> rasdial Moulins solene Levain-Chef-7
 Connecting to Moulins...
 Verifying username and password...
 Registering your computer on the network...
 Successfully connected to Moulins.
 Command completed successfully.
-PS C:\Users\User> ping -n 2 10.10.0.20
+PS C:\Users\Administrator> ping -n 2 10.10.0.20
 Pinging 10.10.0.20 with 32 bytes of data:
 Reply from 10.10.0.20: bytes=32 time<1ms TTL=63
 Reply from 10.10.0.20: bytes=32 time<1ms TTL=63
@@ -583,7 +583,7 @@ Ping statistics for 10.10.0.20:
     Packets: Sent = 2, Received = 2, Lost = 0 (0% loss),
 Approximate round trip times in milli-seconds:
     Minimum = 0ms, Maximum = 0ms, Average = 0ms
-PS C:\Users\User> rasdial Moulins /disconnect
+PS C:\Users\Administrator> rasdial Moulins /disconnect
 Command completed successfully.
 ```
 

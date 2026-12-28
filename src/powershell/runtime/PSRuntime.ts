@@ -16,10 +16,15 @@
  *   5. Helper utilities
  */
 
+import { displayedFormatRecords, formatRecords, isFormatCommand, readsFormattedText } from './formatRecords';
+import { declareOutputType } from './semantics/CmdletOutputTypes';
+import { securityIdentifierOrNull } from './dotnetSecurityIdentifier';
+import { ENCODING_STATICS, fromBase64, toBase64 } from './dotnetEncoding';
 import { simulationNowMs } from '@/network/core/SystemClock';
 
 import { PSLexer }  from '@/powershell/lexer/PSLexer';
-import { makePSCredentialFromSecret, isPSCredential, isSecureStringValue, PS_CREDENTIAL_TYPE_NAME } from '@/powershell/credential/PSCredential';
+import { newSocketObject } from '@/powershell/runtime/SocketObjects';
+import { makePSCredentialFromSecret } from '@/powershell/credential/PSCredential';
 import { PSParser } from '@/powershell/parser/PSParser';
 import { PS_OPERATOR_PARAMS } from '@/powershell/lexer/PSToken';
 import { PSEnvironment, PSValue, seedBuiltins, seedProfilePaths } from '@/powershell/runtime/PSEnvironment';
@@ -48,18 +53,20 @@ import { StreamHub, actionPreferenceOf, displayLine, informationRecord, messageR
 import { parseVariableTarget, preferenceAssignments, takeCommonParameters, type VariableTarget } from './semantics/PSCommonParameters';
 import { exceptionMatches, exceptionShortName, resolveExceptionType, makeExceptionObject, defaultExceptionMessage } from './semantics/PSExceptions';
 import { PSChar, PSNumber, ArithmeticFault, boxInteger, compareNumbers, integerRange, kindName, numericKindOf, type IntegerKind, type NumericKind } from './semantics/PSNumber';
-import { PSConversionError, castToChar, castToNumeric, truthiness } from './semantics/PSConvert';
+import { PSConversionError, castToChar, castToNumeric, castToSecurityIdentifier, truthiness } from './semantics/PSConvert';
 import { bitwise, multiply, negateValue, numericArithmetic } from './semantics/PSOperators';
 import { PASS_THROUGH_CMDLETS, unboxDeep } from './semantics/PSUnbox';
 import { mathStatics } from './semantics/MathStatics';
 import { languageCompare, languageEquals, type CompareContext } from './semantics/PSCompare';
 import { compileRegex, regexReplace, regexSplit } from './semantics/PSRegex';
+import { bindBooleanParameters } from './semantics/BooleanArgument';
+import { matchObject, NO_MATCH } from './semantics/PSMatch';
 import { splitWithPredicate, splitWithPredicateFromEnd } from './semantics/PSSplit';
 import { createPowerShellHost, createRunspace } from './PSHost';
 import { psParserStatics } from './PSParserApi';
 import { classifiedError } from './semantics/PSErrorClasses';
 import { makeTypeObject } from './semantics/PSTypeObject';
-import { ARRAY_ELEMENT_TYPE, describeScalarType, isScalarInstance, parseTypeName, specEquals, stripTypeBrackets, tagArray, typeSpecName, type TypeSpec } from './semantics/PSTypes';
+import { ARRAY_ELEMENT_TYPE, describeScalarType, elementTypeOf, isScalarInstance, parseTypeName, specEquals, stripTypeBrackets, tagArray, typeSpecName, type TypeSpec } from './semantics/PSTypes';
 import { commandNotFoundMessage } from '@/powershell/commandNotFound';
 import { newGuid } from '@/powershell/runtime/newGuid';
 import { AwaitedWork, NativeCommandNeedsAsync, PendingHostStep, nativeArgv, isNativeProgramName, nativeOutputValue, type NativeResult, type StartedWork, type ReplayAwait } from '@/powershell/nativeAsync';
@@ -88,6 +95,8 @@ import type {
 } from '@/powershell/parser/PSASTNode';
 import { isScriptBlockValue } from '@/powershell/parser/PSASTNode';
 import { findInstalledModule, type InstalledModule } from '@/powershell/runtime/ModulePath';
+import { describeObjectType } from '@/powershell/runtime/semantics/ObjectType';
+import { switchParametersOf } from '@/powershell/runtime/semantics/SwitchParameters';
 import { asHashtable, asObject, isHashtable } from '@/powershell/runtime/PSHashtable';
 
 // ═══════════════════════════════════════════════════════════════════════════════
@@ -97,7 +106,7 @@ import { asHashtable, asObject, isHashtable } from '@/powershell/runtime/PSHasht
 /** Thrown by return statements to unwind the call stack. */
 export class ReturnSignal   {
   readonly emitted: PSValue[] = [];
-  constructor(public readonly value: PSValue) {}
+  constructor(public readonly value: PSValue, public readonly writesNull = false) {}
 }
 /** `exit [<code>]` — unwinds to the script boundary, not just the function. */
 export class ExitSignal     { constructor(public readonly code: number) {} }
@@ -108,6 +117,12 @@ export class ContinueSignal { readonly emitted: PSValue[] = []; constructor(publ
 
 export { PSRuntimeError } from './PSRuntimeError';
 
+const EMITTING_STATEMENTS: ReadonlySet<string> = new Set([
+  'IfStatement', 'SwitchStatement', 'TryStatement', 'ForStatement', 'ForeachStatement', 'WhileStatement',
+  'DoWhileStatement', 'DoUntilStatement',
+]);
+
+const VALUE_TYPE_NAME = /^(?:system\.)?(?:s?byte|u?int(?:16|32|64)?|u?short|u?long|double|single|float|decimal|bool(?:ean)?|char)$/i;
 const GENERIC_COLLECTION = /^(?:system\.collections\.generic\.|collections\.generic\.)?list\[(.+)\]$|^(?:system\.collections\.objectmodel\.|collections\.objectmodel\.)collection\[(.+)\]$/i;
 
 const NUMERIC_CONVERSION_METHODS: Readonly<Record<string, NumericKind>> = {
@@ -204,24 +219,18 @@ const STATIC_TYPES: Record<string, Record<string, PSValue>> = {
   regex: {
     // [regex]::Match(input, pattern) → match object with .Value / .Groups
     match:   (input: PSValue, pattern: PSValue) => {
-      const m = String(input).match(new RegExp(String(pattern)));
-      if (!m) return { Value: '', Success: false, Groups: [] as PSValue[] } as unknown as PSValue;
-      return { Value: m[0], Success: true, Groups: m as unknown as PSValue } as unknown as PSValue;
+      const found = compileRegex(String(pattern), { ignoreCase: false }).exec(psValueToString(input));
+      return found === null ? NO_MATCH() : matchObject(found);
     },
     // [regex]::Matches(input, pattern) → array of match objects
     matches: (input: PSValue, pattern: PSValue) => {
-      const all = [...String(input).matchAll(new RegExp(String(pattern), 'g'))];
-      return all.map(m => ({ Value: m[0], Index: m.index ?? 0 } as unknown as PSValue));
+      return [...psValueToString(input).matchAll(compileRegex(String(pattern), { ignoreCase: false }, 'g'))].map(matchObject);
     },
     // [regex]::Replace(input, pattern, replacement|evaluator)
     replace: (input: PSValue, pattern: PSValue, replacement: PSValue) => {
       if (typeof replacement === 'function') {
-        return String(input).replace(new RegExp(String(pattern), 'g'), (match) => {
-          const result = (replacement as (...a: PSValue[]) => PSValue)(
-            { Value: match, Groups: [match] as PSValue[] } as unknown as PSValue
-          );
-          return String(result ?? '');
-        });
+        return regexReplace(psValueToString(input), String(pattern),
+          (match) => psValueToString((replacement as (...a: PSValue[]) => PSValue)(matchObject(match))), { ignoreCase: false });
       }
       return String(input).replace(new RegExp(String(pattern), 'g'), String(replacement));
     },
@@ -358,8 +367,8 @@ const STATIC_TYPES: Record<string, Record<string, PSValue>> = {
     toint64:   (v: PSValue) => Number(BigInt(String(v))) as PSValue,
     todouble:  (v: PSValue) => Number.parseFloat(String(v)) as PSValue,
     toboolean: (v: PSValue) => (v !== null && v !== undefined && v !== false && v !== 0 && v !== '') as PSValue,
-    tobase64string: (v: PSValue) => Buffer.from(Array.isArray(v) ? Uint8Array.from(v as number[]) : String(v)).toString('base64') as PSValue,
-    frombase64string: (v: PSValue) => Buffer.from(String(v), 'base64').toString() as PSValue,
+    tobase64string: toBase64,
+    frombase64string: fromBase64,
   } as Record<string, PSValue>,
 
   environment: {
@@ -425,6 +434,8 @@ for (const [alias, kind] of INTEGER_STATIC_ALIASES) {
 }
 STATIC_TYPES['system.double'] = STATIC_TYPES['double'];
 STATIC_TYPES['system.convert'] = STATIC_TYPES['convert'];
+STATIC_TYPES['text.encoding'] = ENCODING_STATICS;
+STATIC_TYPES['system.text.encoding'] = ENCODING_STATICS;
 STATIC_TYPES['security.principal.windowsbuiltinrole'] = {
   administrator: 'Administrator', user: 'User', guest: 'Guest', poweruser: 'PowerUser',
   accountoperator: 'AccountOperator', systemoperator: 'SystemOperator', printoperator: 'PrintOperator',
@@ -606,30 +617,31 @@ export class PSRuntime {
   }
 
   private renderValue(result: PSValue): void {
-    if (result instanceof PSNumber || result instanceof PSChar) {
-      this.outputLines.push(psValueToString(result));
-      return;
-    }
-    if (result instanceof Date) {
-      this.outputLines.push('', displayedDate(result), '');
-      return;
-    }
+    this.outputLines.push(...this.displayBlocks(result));
+  }
+
+  private displayBlocks(result: PSValue): string[] {
+    if (result instanceof PSNumber || result instanceof PSChar) return [psValueToString(result)];
+    if (result instanceof Date) return ['', displayedDate(result), ''];
+    const blocks: string[] = [];
     const items = Array.isArray(result) ? result as PSValue[] : [result];
     let records: PSObject[] = [];
     const flushRecords = (): void => {
       const formatted = records.length === 0 ? '' : formatDefault(records);
-      if (formatted) this.outputLines.push(formatted);
+      if (formatted) blocks.push(formatted);
       records = [];
     };
     for (const item of items) {
+      if (item === null) continue;
       if (this.isFormattableRecord(item)) {
         records.push(item as unknown as PSObject);
         continue;
       }
       flushRecords();
-      this.outputLines.push(psValueToString(item));
+      blocks.push(psValueToString(item));
     }
     flushRecords();
+    return blocks;
   }
 
   private isFormattableRecord(value: PSValue): boolean {
@@ -1427,6 +1439,7 @@ export class PSRuntime {
       return this.execAssignment({ ...node, operator: '=' }, env);
     }
     const linesBefore = this.outputLines.length;
+    this.lastBlockReturnedNull = false;
     let rhs = this.consumingValues(() => this.evalExpr(node.value, env));
     const printed = this.takeNonStreamLines(linesBefore);
     if ((rhs === null || rhs === undefined) && printed.length > 0) rhs = printed.length === 1 ? printed[0] : printed;
@@ -1477,7 +1490,12 @@ export class PSRuntime {
       else env.update(name, val);
     };
 
-    if (node.operator === '=') { const stored = constrained(rhs); writeVar(varName, stored); return stored; }
+    if (node.operator === '=') {
+      const stored = constrained(rhs);
+      if ((stored === null || stored === undefined) && scope !== 'env' && this.producedNothing(node.value, env)) this.scopeOf(target, env).setEmptyResult(varName);
+      else writeVar(varName, stored);
+      return stored;
+    }
 
     const readCurrent = (): PSValue => {
       if (scope === 'env') return this.providers.environment?.get(varName) ?? '';
@@ -1489,6 +1507,39 @@ export class PSRuntime {
     const result = constrained(this.applyCompound(node.operator, current, rhs));
     updateVar(varName, result);
     return node.postfix === true ? current : result;
+  }
+
+  private scopeOf(variable: PSVariableExpression, env: PSEnvironment): PSEnvironment {
+    if (variable.scope === 'global' || variable.scope === 'using') return env.root();
+    return variable.scope === 'script' ? env.scriptScope() : env;
+  }
+
+  private producedNothing(source: PSExpression, env: PSEnvironment): boolean {
+    switch (source.type as PSExpression['type'] | 'StatementExpression') {
+      case 'VariableExpression': {
+        const variable = source as PSVariableExpression;
+        return variable.scope !== 'env' && this.scopeOf(variable, env).holdsEmptyResult(variable.varName ?? variable.name);
+      }
+      case 'MemberExpression': return this.memberEnumerationEmpty;
+      case 'CastExpression': return /^\[?(?:system\.)?void\]?$/i.test((source as PSCastExpression).targetType);
+      case 'SubExpression':
+      case 'StatementExpression': return !this.lastBlockReturnedNull;
+      case 'PipelineExpression': return this.pipelineProducedNothing((source as PSPipelineExpression).pipeline, env);
+      case 'CommandExpression': return this.commandProducedNothing(source, env);
+      default: return false;
+    }
+  }
+
+  private pipelineProducedNothing(pipeline: PSPipeline, env: PSEnvironment): boolean {
+    const last = pipeline.commands[pipeline.commands.length - 1];
+    if (this.isPureExpression(pipeline)) return this.producedNothing(last.name, env);
+    return this.commandProducedNothing(last.name, env);
+  }
+
+  private commandProducedNothing(name: PSExpression, env: PSEnvironment): boolean {
+    if (!this.lastBlockReturnedNull) return true;
+    const cmdlet = this.registry.resolve(this.resolveCommandName(name, env).toLowerCase());
+    return Boolean(cmdlet) && cmdlet?.relaysBlockOutput !== true;
   }
 
   private destructure(targets: PSVariableExpression[], value: PSValue, env: PSEnvironment): PSValue {
@@ -1525,7 +1576,7 @@ export class PSRuntime {
       const container = this.evalExpr(target.object, env);
       const key = this.evalExpr(target.index, env);
       if (Array.isArray(container)) {
-        container[Number(key)] = value;
+        this.writeElement(container, Number(key), value);
       } else if (container && typeof container === 'object') {
         (container as Record<string, PSValue>)[psValueToString(key)] = value;
       } else {
@@ -1545,10 +1596,19 @@ export class PSRuntime {
         const cls = this.userClasses.get(typeName.toLowerCase());
         if (cls) this.validateClassProperty(cls, memberName, value);
       }
-      rec[memberName] = value;
+      const declared = memberName in rec ? memberName : Object.keys(rec).find(key => key.toLowerCase() === memberName.toLowerCase()) ?? memberName;
+      rec[declared] = value;
       return;
     }
     throw new PSRuntimeError(`Cannot assign to property '${memberName}' of non-object value`);
+  }
+
+  private writeElement(container: PSValue[], index: number, value: PSValue): void {
+    const at = index < 0 ? container.length + index : index;
+    if (at < 0 || at >= container.length) {
+      throw new PSRuntimeError('Index was outside the bounds of the array.', 'System.IndexOutOfRangeException');
+    }
+    container[at] = this.convertListElement(container, value);
   }
 
   private execPipelineStmt(node: PSPipelineStatement, env: PSEnvironment): PSValue {
@@ -1570,9 +1630,7 @@ export class PSRuntime {
     const emitted = this.outputLines.slice(before);
     const lines = emitted.length > 0
       ? emitted
-      : (Array.isArray(result)
-          ? (result as PSValue[]).map(v => psValueToString(v))
-          : result === null || result === undefined ? [] : [psValueToString(result)]);
+      : this.displayBlocks(result ?? null);
     redirect.success.write(lines.length ? lines.join('\n') + '\n' : '');
     this.outputLines.length = before;
     redirect.finish();
@@ -1686,6 +1744,10 @@ export class PSRuntime {
     scopeEnv: PSEnvironment,
     dollarUnderscore: PSValue,
   ): PSValue {
+    return this.aggregateCaptured(this.collectBlockInScope(block, scopeEnv, dollarUnderscore));
+  }
+
+  collectBlockInScope(block: PSScriptBlock, scopeEnv: PSEnvironment, dollarUnderscore: PSValue): PSValue[] {
     const prevU = scopeEnv.has('_') ? scopeEnv.get('_') : undefined;
     const prevI = scopeEnv.has('PSItem') ? scopeEnv.get('PSItem') : undefined;
     scopeEnv.set('_', dollarUnderscore);
@@ -1694,10 +1756,9 @@ export class PSRuntime {
       if (block.beginBlock)   this.execStatementList(block.beginBlock,   scopeEnv);
       if (block.processBlock) this.execStatementList(block.processBlock, scopeEnv);
       if (block.endBlock)     this.execStatementList(block.endBlock,     scopeEnv);
-      if (!block.body) return null;
-      return this.aggregateCaptured(this.runBlockCapture(block.body, scopeEnv));
+      return block.body ? this.runBlockCapture(block.body, scopeEnv) : [];
     } catch (e) {
-      if (e instanceof ReturnSignal) return this.aggregateCaptured(this.returnedValues(e));
+      if (e instanceof ReturnSignal) return this.returnedValues(e);
       throw e;
     } finally {
       if (prevU === undefined) scopeEnv.delete('_');     else scopeEnv.set('_', prevU);
@@ -1738,8 +1799,8 @@ export class PSRuntime {
       IsSystem: false,
       AuthenticationType: 'NTLM',
       ImpersonationLevel: 'None',
-      User: { Value: account?.sid ?? '' },
-      Groups: [{ Value: 'S-1-1-0' }, ...groups.map(group => ({ Value: group.sid }))],
+      User: securityIdentifierOrNull(account?.sid),
+      Groups: ['S-1-1-0', ...groups.map(group => group.sid)].map(securityIdentifierOrNull),
     } as unknown as Record<string, PSValue>;
   }
 
@@ -1832,12 +1893,19 @@ export class PSRuntime {
 
   /** Reduce captured statement values into a single PSValue (null / scalar / array). */
   private returnedValues(signal: ReturnSignal): PSValue[] {
-    return [...signal.emitted, ...this.toArray(signal.value)];
+    return [...signal.emitted, ...(signal.writesNull ? [null] : this.toArray(signal.value))];
   }
 
   private aggregateCaptured(captured: PSValue[]): PSValue {
     if (captured.length === 0) return null;
     return captured.length === 1 ? captured[0] : captured;
+  }
+
+  private lastBlockReturnedNull = false;
+
+  private returnedFromBlock(captured: PSValue[]): PSValue {
+    this.lastBlockReturnedNull = captured.length === 1 && captured[0] === null;
+    return this.aggregateCaptured(captured);
   }
 
   /**
@@ -1921,12 +1989,11 @@ export class PSRuntime {
         if (block.beginBlock || block.processBlock || block.endBlock || block.cleanBlock) {
           const items = inputItems ?? (pipelineInput !== undefined && pipelineInput !== null ? [pipelineInput] : []);
           const standalone = pipelineInput === undefined && inputItems === undefined;
-          return this.aggregateCaptured(this.runNamedBlocks(block, childEnv, items, standalone, false, null, []));
+          return this.returnedFromBlock(this.runNamedBlocks(block, childEnv, items, standalone, false, null, []));
         }
-        if (block.body) return this.aggregateCaptured(this.runBlockCapture(block.body, childEnv, captured));
-        return null;
+        return this.returnedFromBlock(block.body ? this.runBlockCapture(block.body, childEnv, captured) : []);
       } catch (e) {
-        if (e instanceof ReturnSignal) return this.aggregateCaptured([...(captured ?? []), ...this.returnedValues(e)]);
+        if (e instanceof ReturnSignal) return this.returnedFromBlock([...(captured ?? []), ...this.returnedValues(e)]);
         throw e;
       }
     });
@@ -2181,7 +2248,7 @@ export class PSRuntime {
       case 'in': return this.collectionHas(right, left, ignoreCase);
       case 'notin': return !this.collectionHas(right, left, ignoreCase);
       case 'replace': return this.replaceOperator(left, right, ignoreCase, env);
-      case 'split': return this.splitOperator(left, right, ignoreCase, env);
+      case 'split': return tagArray(this.splitOperator(left, right, ignoreCase, env) as PSValue[], { kind: 'string' });
       default: break;
     }
     if (Array.isArray(left)) {
@@ -2227,12 +2294,7 @@ export class PSRuntime {
         ? (m: PSValue) => this.invokeScriptBlock(replacement as PSScriptBlock, {}, [m], env, m)
         : replacement as (...a: PSValue[]) => PSValue;
       return regexReplace(psValueToString(left), pattern, (match) => {
-        const groups = match.groups as Record<string, string> | undefined;
-        const matchObject = {
-          Value: match[0], Length: match[0].length, Index: match.index, Success: true,
-          Groups: [...match] as PSValue[], ...(groups ?? {}),
-        } as unknown as PSValue;
-        return psValueToString(call(matchObject));
+        return psValueToString(call(matchObject(match)));
       }, options);
     }
     return regexReplace(psValueToString(left), pattern, psValueToString(replacement), options);
@@ -2300,7 +2362,7 @@ export class PSRuntime {
           const trimmed = psValueToString(item).trim();
           return trimmed === '' ? [''] : trimmed.split(/\s+/);
         });
-        return pieces;
+        return tagArray(pieces as PSValue[], { kind: 'string' });
       }
       default:     throw new PSRuntimeError(`Unknown unary operator: ${node.operator}`);
     }
@@ -2324,7 +2386,7 @@ export class PSRuntime {
       const val = this.execStatement(stmt, env);
       if (Array.isArray(val)) result.push(...val);
       else if (val !== null && val !== undefined) result.push(val);
-      else if (!this.memberEnumerationEmpty) result.push(null);
+      else if (!this.memberEnumerationEmpty && !this.producedNothing((stmt as PSPipelineStatement).pipeline.commands[0].name, env)) result.push(null);
     }
     return result;
   }
@@ -2348,7 +2410,7 @@ export class PSRuntime {
   }
 
   private evalSubExpr(node: PSSubExpressionExpression, env: PSEnvironment): PSValue {
-    return this.aggregateCaptured(this.runBlockCapture(node.body, env));
+    return this.returnedFromBlock(this.runBlockCapture(node.body, env));
   }
 
   private evalRange(node: PSRangeExpression, env: PSEnvironment): PSValue {
@@ -2567,6 +2629,9 @@ export class PSRuntime {
     const enumType = this.enums.get(tname);
     if (enumType !== undefined) return enumType.member(node.member) ?? null;
     if (tname === 'enum' || tname === 'system.enum') return this.enumStatics(node.member.toLowerCase());
+    if (node.member.toLowerCase() === 'new' && /(^|\.)(tcpclient|udpclient|streamwriter)$/.test(tname)) {
+      return ((...args: PSValue[]) => newSocketObject(tname, this.providers.network, args) ?? null) as unknown as PSValue;
+    }
     const exceptionType = resolveExceptionType(node.typeName);
     if (exceptionType !== null && node.member.toLowerCase() === 'new') {
       return ((message?: PSValue) => makeExceptionObject(exceptionType, message === undefined || message === null ? defaultExceptionMessage(exceptionType) : String(message))) as unknown as PSValue;
@@ -2576,6 +2641,10 @@ export class PSRuntime {
       const kind = genericStatic[1] !== undefined ? 'List' : 'Collection';
       return ((initial?: PSValue) => this.newGenericList(kind, genericStatic[1] ?? genericStatic[2],
         Array.isArray(initial) ? initial : [])) as unknown as PSValue;
+    }
+    const arrayOf = /^\[?([\w.]+)\[\]\]?$/.exec(node.typeName);
+    if (arrayOf !== null && node.member.toLowerCase() === 'new') {
+      return ((length?: PSValue) => this.newTypedArray(arrayOf[1], length ?? 0)) as unknown as PSValue;
     }
     const typeObj = STATIC_TYPES[tname === 'system.management.automation.pscredential' ? 'pscredential' : tname]
       // Generic list fallback: List[T] for any T
@@ -2629,6 +2698,7 @@ export class PSRuntime {
       }
       return out;
     }
+    if (typeof idx === 'string' && Object.prototype.hasOwnProperty.call(items, idx) && !/^\d+$/.test(idx)) return (items as unknown as Record<string, PSValue>)[idx];
     const i = position(idx);
     return i >= 0 && i < items.length ? items[i] : null;
   }
@@ -2653,7 +2723,7 @@ export class PSRuntime {
       throw new PSRuntimeError('You cannot call a method on a null-valued expression.', 'System.Management.Automation.RuntimeException');
     }
     const name = typeof callee.member === 'string' ? callee.member : psValueToString(this.evalExpr(callee.member, env));
-    const typeName = this.describeType(target)?.fullName ?? 'System.Object';
+    const typeName = describeObjectType(target)?.fullName ?? 'System.Object';
     throw new PSRuntimeError(`Method invocation failed because [${typeName}] does not contain a method named '${name}'.`, 'System.Management.Automation.RuntimeException');
   }
 
@@ -2723,15 +2793,15 @@ export class PSRuntime {
         return this.emittedBy(ei.body, env);
     }
     if (node.elseBody) return this.emittedBy(node.elseBody, env);
-    return null;
+    return this.returnedFromBlock([]);
   }
 
   private emittedBy(block: PSScriptBlock, env: PSEnvironment): PSValue {
     if (block.beginBlock)   this.execStatementList(block.beginBlock,   env);
     if (block.processBlock) this.execStatementList(block.processBlock, env);
     if (block.endBlock)     this.execStatementList(block.endBlock,     env);
-    if (!block.body) return null;
-    return this.aggregateCaptured(this.runBlockCapture(block.body, env));
+    if (!block.body) return this.returnedFromBlock([]);
+    return this.returnedFromBlock(this.runBlockCapture(block.body, env));
   }
 
   private emitLoop(run: (collected: PSValue[]) => void): PSValue {
@@ -2745,7 +2815,7 @@ export class PSRuntime {
       throw e;
     }
     this.loopDepth--;
-    return this.aggregateCaptured(collected);
+    return this.returnedFromBlock(collected);
   }
 
   private runLoopBody(block: PSScriptBlock, env: PSEnvironment, collected: PSValue[]): void {
@@ -2838,8 +2908,9 @@ export class PSRuntime {
   private execSwitch(node: PSSwitchStatement, env: PSEnvironment): PSValue {
     let subject = this.evalExpr(node.subject, env);
     const flags = (node.flags ?? []).map(f => f.toLowerCase());
-    const useRegex = flags.includes('regex');
-    const useWildcard = flags.includes('wildcard');
+    const comparison = flags.filter(flag => ['regex', 'wildcard', 'exact'].includes(flag)).at(-1);
+    const useRegex = comparison === 'regex';
+    const useWildcard = comparison === 'wildcard';
     const caseSensitive = flags.includes('casesensitive');
     const fromFile = flags.includes('file');
 
@@ -2860,6 +2931,7 @@ export class PSRuntime {
         const streamedBefore = this.streams.linesWritten;
         let result: PSValue = null;
         let broke = false;
+        this.lastBlockReturnedNull = false;
         try {
           result = this.execStatement(stmt, env);
         } catch (e) {
@@ -2879,7 +2951,7 @@ export class PSRuntime {
             && stmt.type !== 'FunctionDefinition') {
           if (Array.isArray(result)) values.push(...result);
           else values.push(result);
-        }
+        } else if ((result === null || result === undefined) && this.wroteNull(stmt, env)) values.push(null);
         for (let i = linesBefore; i < this.outputLines.length; i++) {
           values.push(this.outputLines[i]);
         }
@@ -2898,15 +2970,14 @@ export class PSRuntime {
         if (this.switchMatch(subjVal, test, { useRegex, useWildcard, caseSensitive }, env)) {
           matched = true;
           anyClauseMatched = true;
-          if (runClause(clause.body)) return values.length === 1 ? values[0] : values.length === 0 ? null : values;
+          if (runClause(clause.body)) return this.returnedFromBlock(values);
         }
       }
       if (!anyClauseMatched && node.defaultBody) {
         runClause(node.defaultBody);
       }
     }
-    if (values.length === 0) return null;
-    return values.length === 1 ? values[0] : values;
+    return this.returnedFromBlock(values);
   }
 
   private switchMatch(
@@ -2928,23 +2999,9 @@ export class PSRuntime {
     }
     const s = String(subject);
     const t = String(test);
-    if (opts.useRegex) {
-      try {
-        const re = new RegExp(t, opts.caseSensitive ? '' : 'i');
-        const m = re.exec(s);
-        if (!m) return false;
-        const matches: Record<string, PSValue> = { 0: m[0] };
-        for (let i = 1; i < m.length; i++) matches[i] = m[i];
-        if (m.groups) for (const [k, v] of Object.entries(m.groups)) matches[k] = v ?? '';
-        env.set('matches', asHashtable(matches));
-        return true;
-      } catch { return false; }
-    }
-    if (opts.useWildcard) {
-      const re = new RegExp('^' + t.replace(/[.+^${}()|[\]\\]/g, '\\$&').replace(/\*/g, '.*').replace(/\?/g, '.') + '$',
-        opts.caseSensitive ? '' : 'i');
-      return re.test(s);
-    }
+    const isNumber = typeof test === 'number' || test instanceof PSNumber;
+    if (opts.useRegex && !isNumber) return this.psMatch(s, t, opts.caseSensitive, env);
+    if (opts.useWildcard && !isNumber) return this.psLike(s, t, opts.caseSensitive);
     if (typeof subject === 'string' && typeof test === 'string') {
       return opts.caseSensitive ? subject === test : subject.toLowerCase() === test.toLowerCase();
     }
@@ -2962,7 +3019,7 @@ export class PSRuntime {
       this.releaseOnUnwind(emitted, e);
       throw e;
     }
-    return this.aggregateCaptured(emitted);
+    return this.returnedFromBlock(emitted);
   }
 
   private languagePrimitiveStatics(): Record<string, PSValue> {
@@ -3224,7 +3281,8 @@ export class PSRuntime {
 
   private execReturn(node: PSReturnStatement, env: PSEnvironment): PSValue {
     const val = node.value ? this.evalExpr(node.value, env) : null;
-    throw new ReturnSignal(val);
+    const writesNull = Boolean(node.value) && (val === null || val === undefined) && !this.producedNothing(node.value!, env);
+    throw new ReturnSignal(val, writesNull);
   }
 
   private execExit(node: PSExitStatement, env: PSEnvironment): PSValue {
@@ -3285,7 +3343,8 @@ export class PSRuntime {
       const restore = i === commands.length - 1 ? null : this.streams.hideEnclosingCollectors();
       const statusWritesBefore = this.statusWrites;
       try {
-        result = this.execRedirected(commands[i], env, pipeInput);
+        const runStage = (): PSValue => this.execRedirected(commands[i], env, pipeInput);
+        result = consumedByNext ? this.consumingValues(runStage) : runStage();
       } finally {
         restore?.();
       }
@@ -3294,10 +3353,33 @@ export class PSRuntime {
       if (valueIsConsumed) this.takeNonStreamLines(printedByThisStage);
       const variable = this.pipelineVariableOf(commands[i], env);
       if (variable !== null && i < to - 1) return this.flowPerItem(commands, i + 1, to, result, variable, env, final);
-      pipeInput = result;
+      if (i < to - 1) result = this.handedOverRecords(commands[i], commands[i + 1], pipeInput, result, env);
+      pipeInput = i === 0 && input === undefined && result === null && this.isExplicitNull(commands[i], commands[i + 1], env) ? [null] : result;
     }
+    if (final) result = displayedFormatRecords(result);
     if (failedStage) this.setStatus(false);
     return result;
+  }
+
+  private registeredName(command: PSCommand, env: PSEnvironment): string | undefined {
+    if (command.name.type === 'ScriptBlock') return undefined;
+    return this.registry.resolve(this.resolveCommandName(command.name, env).toLowerCase())?.name;
+  }
+
+  private handedOverRecords(source: PSCommand, consumer: PSCommand, input: PSValue, produced: PSValue, env: PSEnvironment): PSValue {
+    if (typeof produced !== 'string' || produced === '') return produced;
+    const formatter = this.registeredName(source, env);
+    if (formatter === undefined || !isFormatCommand(formatter)) return produced;
+    const reader = this.registeredName(consumer, env);
+    if (reader === undefined || readsFormattedText(reader)) return produced;
+    return formatRecords(formatter, produced, Array.isArray(input) ? input.length : 1);
+  }
+
+  private isExplicitNull(source: PSCommand, consumer: PSCommand | undefined, env: PSEnvironment): boolean {
+    if (consumer === undefined || source.arguments.length > 0 || source.parameters.length > 0) return false;
+    if (source.name.type !== 'LiteralExpression' && source.name.type !== 'VariableExpression') return false;
+    return this.registry.resolve(this.resolveCommandName(consumer.name, env).toLowerCase())?.name === 'foreach-object'
+      && !this.producedNothing(source.name, env);
   }
 
   private pipelineVariableOf(command: PSCommand, env: PSEnvironment): string | null {
@@ -3379,7 +3461,7 @@ export class PSRuntime {
         const cur = (env.get(vname) as PSValue) ?? 0;
         const newVal = this.arithmetic(ce.name === '++' ? '+' : '-', cur, 1);
         env.update(vname, newVal);
-        return newVal;
+        return null;
       }
     }
 
@@ -3647,8 +3729,12 @@ export class PSRuntime {
       const next = sequence[index + 1]?.position?.offset ?? node.span?.end;
       if (item.type === 'CommandParameter') {
         const parameter = item as PSCommandParameter;
-        argv.push(`-${parameter.text ?? parameter.name}`);
-        if (parameter.value !== null) argv.push(...this.nativeWords(node, parameter.value, parameterValues.get(parameter) ?? null, next));
+        const name = `-${parameter.text ?? parameter.name}`;
+        const words = parameter.value === null ? [] : this.nativeWords(node, parameter.value, parameterValues.get(parameter) ?? null, next);
+        const after = (parameter.position?.offset ?? 0) + name.length;
+        const switchWord = node.span?.source[after] === ':' ? `${name}:` : name;
+        const attached = switchWord !== name && words.length > 0 && parameter.value?.position?.offset === after + 1;
+        argv.push(...(attached ? [`${switchWord}${words[0]}`, ...words.slice(1)] : [switchWord, ...words]));
         continue;
       }
       const span = spans[argumentIndex++] ?? 0;
@@ -3776,6 +3862,7 @@ export class PSRuntime {
     const linesBefore = this.outputLines.length;
     const writtenBefore = this.writtenObjects.length;
     const streamLinesBefore = this.streams.linesWritten;
+    this.lastBlockReturnedNull = false;
     const result = this.execStatement(stmt, env);
     if (this.writtenObjects.length > writtenBefore) captured.push(...this.writtenObjects.splice(writtenBefore));
     const didEmit = this.outputLines.length - linesBefore > this.streams.linesWritten - streamLinesBefore;
@@ -3787,7 +3874,16 @@ export class PSRuntime {
         && stmt.type !== 'FunctionDefinition') {
       if (Array.isArray(result)) captured.push(...result);
       else captured.push(result);
-    }
+    } else if ((result === null || result === undefined) && this.wroteNull(stmt, env)) captured.push(null);
+  }
+
+  private wroteNull(stmt: PSStatement, env: PSEnvironment): boolean {
+    if (EMITTING_STATEMENTS.has(stmt.type)) return this.lastBlockReturnedNull;
+    if (stmt.type !== 'PipelineStatement') return false;
+    const { pipeline } = stmt as PSPipelineStatement;
+    if (this.isPureExpression(pipeline) && !this.isValueExpressionStatement(stmt)
+        && pipeline.commands[0].name.type !== 'SubExpression') return false;
+    return !this.pipelineProducedNothing(pipeline, env);
   }
 
   private functionSignature(name: string): FunctionSignature | null {
@@ -3930,8 +4026,7 @@ export class PSRuntime {
 
       return this.withFunctionScope(command, childEnv, env, commandName, () => {
         const results = this.runNamedBlocks(block, childEnv, pipeItems, pipeInput === undefined, isFilter, pipeParamName, pipeByPropertyNames);
-        if (results.length === 0) return null;
-        return results.length === 1 ? results[0] : results;
+        return this.returnedFromBlock(results);
       });
     }
 
@@ -3952,8 +4047,7 @@ export class PSRuntime {
         const body = block.body;
         return this.withFunctionScope(command, childEnv, env, commandName, () => {
           const results = this.runBlockCapture(body, childEnv);
-          if (results.length === 0) return null;
-          return results.length === 1 ? results[0] : results;
+          return this.returnedFromBlock(results);
         });
       }
     }
@@ -4289,14 +4383,15 @@ export class PSRuntime {
         this.rejectAbsentParameters(cmdlet, cmdletNamed);
         this.resolveParameterAliases(cmdlet.parameterAliases ?? {}, cmdletNamed);
         this.resolveParameterPrefixes(cmdlet.parameters as readonly string[] | undefined, cmdletNamed, cmdlet.closedParameterSet === true);
+        bindBooleanParameters(cmdlet.booleanParameters ?? [], cmdletNamed);
       } catch (bindingFailure) {
         if (bindingFailure instanceof PSRuntimeError && bindingFailure.commandName === undefined
-          && bindingFailure.exceptionType.endsWith('.ParameterBindingException')) {
+          && /\.ParameterBinding(ArgumentTransformation)?Exception$/.test(bindingFailure.exceptionType)) {
           bindingFailure.commandName = cmdlet.displayName ?? this.typedCommandName(name);
         }
         throw bindingFailure;
       }
-      positional = this.returnSwitchArguments(cmdlet.switchParameters ?? [], cmdletNamed, positional, slots);
+      positional = this.returnSwitchArguments(switchParametersOf(cmdlet), cmdletNamed, positional, slots);
       const declared = new Set(
         ((cmdlet.parameters ?? []) as readonly string[]).map(p => p.toLowerCase()));
       for (const commun of ['whatif', 'confirm'] as const) {
@@ -4358,6 +4453,8 @@ export class PSRuntime {
       if (this.interactive !== null && !replaySafe(cmdlet)) this.interactive.dirty = true;
       if (cmdlet.reportsExitCode !== true) this.setStatus(this.errorsWritten === errorsBefore);
       result = adoptMachineDates(result, this.providers);
+      declareOutputType(cmdlet.name, result);
+      declareOutputType(cmdlet.name, emittedValues);
       for (let i = 0; i < emittedValues.length; i++) emittedValues[i] = adoptMachineDates(emittedValues[i], this.providers);
     } catch (err) {
       if (err instanceof AwaitedWork) throw err;
@@ -4416,6 +4513,13 @@ export class PSRuntime {
     const shown = preference === 'Continue' || preference === 'Stop' || preference === 'Inquire' || preference === 'Break';
     this.streams.deliver('information', record, [psValueToString(data)], shown);
     if (preference === 'Stop') throw preferenceStopError('InformationPreference', psValueToString(data));
+  }
+
+  private writeHostMessage(text: string, env: PSEnvironment, commonPrefs: Record<string, PSValue>): void {
+    if (this.streamPreference('information', env, commonPrefs) === 'Ignore') return;
+    const record = informationRecord(text, ['PSHOST'], 'Write-Host', String(env.get('env:COMPUTERNAME') ?? ''));
+    this.streams.collect('information', record);
+    this.streams.deliver('information', record, [text]);
   }
 
   private errorsWritten = 0;
@@ -4660,12 +4764,14 @@ export class PSRuntime {
     if (!PASS_THROUGH_CMDLETS.has(cmdletDisplayName.toLowerCase())) pipeInput = unboxDeep(pipeInput);
 
     const runtimeRef: IRuntimeRef = {
+      displayBlocks: (value) => this.displayBlocks(value),
       locations:          self.locations,
       execute:            (code) => self.execute(code),
       executeInteractive: (code) => self.executeInteractive(code),
       acceptNativeResult: (result) => self.acceptNativeResult(result),
       takeNativeResult: () => self.takeNativeResult(),
       executeForValue:    (code) => self.executeForValue(code),
+      newTypedArray:      (elementType, length) => self.newTypedArray(elementType, length),
       invokeScriptText:   (code, scope) => self.invokeScriptText(code, scope),
       getVariable:        (name) => self.getVariable(name),
       setVariable:        (name, val) => self.global.set(name, val),
@@ -4673,6 +4779,8 @@ export class PSRuntime {
         self.invokeScriptBlock(block, namedV, posV, env2, $under),
       invokeBlockInScope: (block, scopeEnv, $under) =>
         self.invokeBlockInScope(block, scopeEnv, $under),
+      collectBlockInScope: (block, scopeEnv, $under) => self.collectBlockInScope(block, scopeEnv, $under),
+      returnedFromBlock: (captured) => self.returnedFromBlock(captured),
       makeChildScope:     (env2) => env2.createChild(),
       callCmdlet: (name, pos, namedP, pipe, env2) =>
         self.dispatchCmdlet(name, pos, namedP, pipe, env2),
@@ -4733,6 +4841,8 @@ export class PSRuntime {
       emitDebug: (msg: string) => { self.writeMessage('debug', msg, env, commonPrefs); },
 
       emitInformation: (data: PSValue, tags: readonly string[]) => { self.writeInformation(data, tags, env, commonPrefs); },
+
+      emitHostMessage: (text: string) => { self.writeHostMessage(text, env, commonPrefs); },
 
       emitError: (rawMsg: string) => {
         let msg = rawMsg;
@@ -4837,6 +4947,8 @@ export class PSRuntime {
         return { __pattern__: String(val), IsMatch: (s: PSValue) => new RegExp(String(val)).test(String(s)) } as unknown as PSValue;
       case 'security.principal.windowsprincipal': case 'system.security.principal.windowsprincipal':
         return this.windowsPrincipalOf(val) as unknown as PSValue;
+      case 'security.principal.securityidentifier': case 'system.security.principal.securityidentifier':
+        return this.guarded(() => castToSecurityIdentifier(val));
       case 'adsi': case 'system.directoryservices.directoryentry':
         return this.winNtEntry(psValueToString(val));
       case 'guid': case 'system.guid':
@@ -5005,8 +5117,6 @@ export class PSRuntime {
         }
       }
       this.global.set('Matches', asHashtable(matches));
-    } else if (record) {
-      this.global.set('Matches', null);
     }
     return match !== null;
   }
@@ -5021,7 +5131,8 @@ export class PSRuntime {
     switch (t) {
       case 'null':                       return val === null;
       case 'datetime': case 'system.datetime': return val instanceof Date;
-      case 'hashtable':                  return val !== null && typeof val === 'object' && !Array.isArray(val) && !(val instanceof Date) && !(val instanceof PSNumber) && !(val instanceof PSChar);
+      case 'hashtable': case 'system.collections.hashtable':
+        return describeObjectType(val)?.fullName === 'System.Collections.Hashtable';
       case 'pscustomobject': case 'psobject': case 'system.management.automation.pscustomobject': case 'system.management.automation.psobject':
         return val !== null && typeof val === 'object' && (val as unknown as Record<string, unknown>)['__pscustomobject__'] === true;
       case 'scriptblock': case 'system.management.automation.scriptblock': return this.isScriptBlock(val);
@@ -5041,32 +5152,9 @@ export class PSRuntime {
     return lowerName.includes('.') || KNOWN_TYPE_NAMES.has(lowerName) || STATIC_TYPES[lowerName] !== undefined;
   }
 
-  private describeType(obj: PSValue): { name: string; fullName: string } | null {
-    if (Array.isArray(obj) && typeof (obj as unknown as Record<string, unknown>)['__generic__'] === 'string') {
-      const generic = String((obj as unknown as Record<string, unknown>)['__generic__']);
-      const namespace = generic === 'List' ? 'System.Collections.Generic' : 'System.Collections.ObjectModel';
-      const element = typeSpecName(parseTypeName(String((obj as unknown as Record<string, unknown>)['__genericElement__'] ?? 'object'))).fullName;
-      return { name: `${generic}\`1`, fullName: `${namespace}.${generic}\`1[[${element}]]` };
-    }
-    const scalar = describeScalarType(obj);
-    if (scalar !== null) return scalar;
-    if (obj instanceof Date) return { name: 'DateTime', fullName: 'System.DateTime' };
-    if (typeof obj === 'function') return { name: 'ScriptBlock', fullName: 'System.Management.Automation.ScriptBlock' };
-    if (typeof obj !== 'object') return null;
-    const rec = obj as Record<string, PSValue>;
-    if (isTimeSpan(rec)) return { name: 'TimeSpan', fullName: 'System.TimeSpan' };
-    if (this.isScriptBlock(obj)) return { name: 'ScriptBlock', fullName: 'System.Management.Automation.ScriptBlock' };
-    if (isPSCredential(rec)) return { name: 'PSCredential', fullName: PS_CREDENTIAL_TYPE_NAME };
-    if (isSecureStringValue(rec)) return { name: 'SecureString', fullName: 'System.Security.SecureString' };
-    const declared = rec['__type__'];
-    if (typeof declared === 'string') return { name: declared.slice(declared.lastIndexOf('.') + 1), fullName: declared };
-    if ((rec as unknown as Record<string, unknown>)['__pscustomobject__'] === true) {
-      return { name: 'PSCustomObject', fullName: 'System.Management.Automation.PSCustomObject' };
-    }
-    if ((rec as unknown as Record<string, unknown>)['__ordered__'] === true) {
-      return { name: 'OrderedDictionary', fullName: 'System.Collections.Specialized.OrderedDictionary' };
-    }
-    return { name: 'Hashtable', fullName: 'System.Collections.Hashtable' };
+  newTypedArray(elementType: string, length: PSValue): PSValue[] {
+    const initial = VALUE_TYPE_NAME.test(elementType) ? this.psCast(0, elementType) : null;
+    return tagArray(new Array<PSValue>(Number(castToNumeric('int32', length))).fill(initial), parseTypeName(elementType));
   }
 
   newGenericList(kind: 'List' | 'Collection', elementType: string, source: readonly PSValue[]): PSValue {
@@ -5079,7 +5167,8 @@ export class PSRuntime {
   }
 
   private convertListElement(list: PSValue[], value: PSValue): PSValue {
-    const element = (list as unknown as Record<string, unknown>)['__genericElement__'];
+    const tags = list as unknown as Record<string, unknown>;
+    const element = tags['__genericElement__'] ?? tags[ARRAY_ELEMENT_TYPE];
     return typeof element === 'string' ? this.psCast(value, element) : value;
   }
 
@@ -5101,7 +5190,7 @@ export class PSRuntime {
   getMember(obj: PSValue, member: string): PSValue {
     if (obj === null || obj === undefined) return null;
     if (member === 'gettype' && !(typeof obj === 'object' && !Array.isArray(obj) && 'gettype' in (obj as object))) {
-      const described = this.describeType(obj);
+      const described = describeObjectType(obj);
       if (described !== null) {
         const element = Array.isArray(obj) ? (obj as unknown as Record<string, unknown>)['__genericElement__'] : undefined;
         return () => {
@@ -5319,6 +5408,11 @@ export class PSRuntime {
     }
   }
 
+  private sameArrayType(source: PSValue[], copy: PSValue[]): PSValue[] {
+    const element = elementTypeOf(source);
+    return element === null ? copy : tagArray(copy, element);
+  }
+
   private getArrayMember(arr: PSValue[], member: string): PSValue {
     if ((arr as unknown as Record<string, unknown>)[INPUT_CURSOR] !== undefined) {
       const own = this.inputEnumeratorMember(arr, member);
@@ -5328,11 +5422,15 @@ export class PSRuntime {
       case 'length':
       case 'count':    return arr.length;
       case 'contains': return (v: PSValue) => arr.some(e => this.psEq(e, v, false));
+      case 'clone':    return () => this.sameArrayType(arr, [...arr]);
+      case 'getlength': return () => arr.length;
+      case 'getupperbound': return () => arr.length - 1;
+      case 'getlowerbound': return () => 0;
       case 'indexof':  return (v: PSValue) => arr.findIndex(e => this.psEq(e, v, false));
       default: {
         // PowerShell array member enumeration: access member on each element,
         // unwrap to scalar if only one result.
-        const mapped = arr.map(el => this.getMember(el, member)).filter(v => v !== null && v !== undefined);
+        const mapped = arr.flatMap(el => this.getMember(el, member)).filter(v => v !== null && v !== undefined);
         if (mapped.length === 0) {
           this.memberEnumerationEmpty = arr.length === 0;
           return null;

@@ -50,6 +50,10 @@ function checkZones(config: NamedConfig, readFile: (path: string) => string | nu
   let failed = false;
   for (const zone of config.zones) {
     if (zone.type !== 'primary' && zone.type !== 'hint') continue;
+    if (zone.type === 'hint') {
+      failed = failed || readFile(zone.file!) === null;
+      continue;
+    }
     const check = loadZoneLines(zone, readFile);
     lines.push(...check.lines);
     failed = failed || check.failed;

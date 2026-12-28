@@ -1394,7 +1394,13 @@ export abstract class CiscoShellBase<TDevice extends CiscoDevice> {
             defaultAnswer: 'no',
             storeAs: 'ospf_reset_confirmed',
           },
-          { kind: 'run', run: async (rt) => { await rt.exec('clear ip ospf process'); } },
+          {
+            kind: 'run',
+            run: async (rt) => {
+              const answer = (rt.values.get('ospf_reset_confirmed') ?? 'no').toLowerCase();
+              if (answer.startsWith('y')) await rt.exec('clear ip ospf process');
+            },
+          },
         ],
       };
     }
@@ -7224,6 +7230,10 @@ export abstract class CiscoShellBase<TDevice extends CiscoDevice> {
 
   protected socleTable(): CommandTable | null {
     return this.socle.get().table;
+  }
+
+  releaseCommandTable(): void {
+    this.socle.release();
   }
 
   /**

@@ -25,6 +25,8 @@ import { readdirSync, statSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import ts from 'typescript';
 import { PowerShellSubShell } from '@/terminal/subshells/PowerShellSubShell';
+import { CmdletRegistry } from '@/powershell/runtime/PSCmdletRegistry';
+import { registerCoreCmdlets } from '@/powershell/cmdlets/core/index';
 import { WindowsPC } from '@/network/devices/WindowsPC';
 
 const CMDLET_ROOT = 'src/powershell/cmdlets';
@@ -45,6 +47,7 @@ const HONOURED_ALIASES: Record<string, Record<string, string | null>> = {
   'format-wide': { columns: 'Column' },
   'add-localgroupmember': { members: 'Member' },
   'remove-localgroupmember': { members: 'Member' },
+  'get-printer': { cn: 'ComputerName' },
   'get-hotfix': { hfid: 'Id', cn: 'ComputerName' },
   'join-string': { op: 'OutputPrefix', os: 'OutputSuffix' },
 };
@@ -148,8 +151,10 @@ describe('Audit — un parametre lu est un parametre annonce', () => {
 
   it('ne laisse aucune cmdlet lire un parametre qu elle n annonce pas', () => {
     const offenders: string[] = [];
+    const registry = new CmdletRegistry();
+    registerCoreCmdlets(registry);
     for (const cmdlet of SCANNED) {
-      const declared = new Set(cmdlet.declared.map(d => d.toLowerCase()));
+      const declared = new Set([...cmdlet.declared, ...registry.resolve(cmdlet.name.toLowerCase())?.parameters ?? []].map(d => d.toLowerCase()));
       const aliases = HONOURED_ALIASES[cmdlet.name.toLowerCase()] ?? {};
       for (const key of cmdlet.used) {
         if (declared.has(key)) continue;

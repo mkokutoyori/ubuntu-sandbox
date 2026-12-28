@@ -1,9 +1,10 @@
 import type { TutorialStep } from '@/labs/tutorial/engine';
+import { NO_REPLY, REPLIES } from '@/labs/tutorial/pingResults';
 import { fortios, ios, linux, powershell, vrp } from '@/labs/tutorial/deviceSteps';
 import { PRE_SHARED_KEYS } from '../../keys';
 import { MILLS } from '../../plan';
 import { FORTIOS_REFUSED, IOS_CONFIGURED, REFUSED, SILENT, VRP_CONFIGURED, VRP_REFUSED, listen, stopAndRead } from '../listening';
-import { ALL_LOST, IOS_SAVED, LAST_RECORD, NO_LOSS, NO_REPLY, REPLIES, VPN_ERRORS, VRP_SAVED, editPhaseOne } from './shared';
+import { ALL_LOST, IOS_SAVED, LAST_RECORD, NO_LOSS, VPN_ERRORS, VRP_SAVED, editPhaseOne } from './shared';
 
 const { treval, kermaric, ancelin, brezac } = MILLS;
 const ANCELIN_CALLS = `ping -c 2 ${treval.server}`;

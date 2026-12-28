@@ -103,6 +103,7 @@ export interface RIPConfig {
   defaultMetric: number | null;
   defaultInformationOriginate: boolean;
   addsHopOnReceipt: boolean;
+  preference?: number;
 }
 
 /**
@@ -134,6 +135,7 @@ export interface RIPCallbacks {
    * (RFC 1058). Defaults to 2 when absent.
    */
   getRipVersion?(): 1 | 2;
+  defaultPreference?(): number;
   /**
    * Per-interface `send-version` / `receive-version`, when the platform
    * offers them. Absent means the device-wide version governs both.
@@ -449,6 +451,18 @@ export class RIPEngine implements IProtocolEngine {
     return this.config.passiveInterfaces.has(iface);
   }
 
+  setPreference(preference: number | undefined): void {
+    this.config.preference = preference;
+    for (const { route } of this.routes.values()) {
+      route.ad = this.preference();
+      this.callbacks.updateRoute(route.network, route.mask, route);
+    }
+  }
+
+  private preference(): number {
+    return this.config.preference ?? this.callbacks.defaultPreference?.() ?? ADMINISTRATIVE_DISTANCE.RIP;
+  }
+
   setRedistribution(source: RIPRedistSource, metric?: number, routePolicy?: string): void {
     this.config.redistribute.set(source, { metric, routePolicy });
   }
@@ -613,7 +627,7 @@ export class RIPEngine implements IProtocolEngine {
     if (network && mask) {
       this.pendingTriggered.set(`${network}/${mask.toCIDR()}`, {
         network, mask, nextHop: new IPAddress('0.0.0.0'), iface,
-        type: 'rip', ad: ADMINISTRATIVE_DISTANCE.RIP, metric: RIP_METRIC_INFINITY,
+        type: 'rip', ad: this.preference(), metric: RIP_METRIC_INFINITY,
       });
     }
     this.flushTriggeredUpdates();
@@ -972,7 +986,7 @@ export class RIPEngine implements IProtocolEngine {
       nextHop: srcIP,
       iface: inPort,
       type: 'rip',
-      ad: ADMINISTRATIVE_DISTANCE.RIP,
+      ad: this.preference(),
       metric,
     };
 

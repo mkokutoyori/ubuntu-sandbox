@@ -40,6 +40,7 @@ export interface ApacheVhostTls {
   readonly sessionTickets: boolean;
   readonly ticketKey: Uint8Array | undefined;
   readonly extendedMasterSecret: boolean | undefined;
+  readonly encryptThenMac: boolean;
   readonly staple: OcspStapleSource | undefined;
   readonly warnings: readonly string[];
   readonly fingerprint: string;
@@ -249,7 +250,7 @@ export function loadVhostTls(
     protocolSet: protocolSetByVhost, cipherList: finalCipherList,
     tls13Ciphersuites: state.tls13Ciphersuites ?? settings.tls13Ciphers ?? undefined,
     groups: state.groups ?? undefined, preferServerCiphers, sessionTickets, ticketKey,
-    extendedMasterSecret: state.extendedMasterSecret ?? undefined, staple, warnings, fingerprint,
+    extendedMasterSecret: state.extendedMasterSecret ?? undefined, encryptThenMac: state.encryptThenMac, staple, warnings, fingerprint,
   };
 }
 

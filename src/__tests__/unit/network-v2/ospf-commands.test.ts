@@ -156,7 +156,7 @@ describe('show ip ospf neighbor detail', () => {
 // GROUP 3: show ip ospf database router (detail)
 // ============================================================================
 
-describe('show ip ospf database router detail', () => {
+describe('show ip ospf database router', () => {
 
   it('should display Router LSA details', async () => {
     const r1 = new CiscoRouter('R1');
@@ -187,7 +187,7 @@ describe('show ip ospf database router detail', () => {
     const cable = new Cable('cable12');
     cable.connect(r1.getPort('GigabitEthernet0/0')!, r2.getPort('GigabitEthernet0/0')!);
 
-    const output = await r1.executeCommand('show ip ospf database router detail');
+    const output = await r1.executeCommand('show ip ospf database router');
 
     // Should have header
     expect(output).toContain('1.1.1.1');
@@ -228,7 +228,7 @@ describe('show ip ospf database router detail', () => {
 // GROUP 4: show ip ospf database network (detail)
 // ============================================================================
 
-describe('show ip ospf database network detail', () => {
+describe('show ip ospf database network', () => {
 
   it('should display Network LSA details on broadcast segment', async () => {
     const r1 = new CiscoRouter('R1');
@@ -259,7 +259,7 @@ describe('show ip ospf database network detail', () => {
     const cable = new Cable('cable12');
     cable.connect(r1.getPort('GigabitEthernet0/0')!, r2.getPort('GigabitEthernet0/0')!);
 
-    const output = await r1.executeCommand('show ip ospf database network detail');
+    const output = await r1.executeCommand('show ip ospf database network');
 
     // Should have network LSA section
     expect(output).toMatch(/Net Link States|Network Links/i);
@@ -276,7 +276,7 @@ describe('show ip ospf database network detail', () => {
 // GROUP 5: show ip ospf database summary (detail)
 // ============================================================================
 
-describe('show ip ospf database summary detail', () => {
+describe('show ip ospf database summary', () => {
 
   it('should display Summary LSA (Type-3) details for multi-area OSPF', async () => {
     // R1 in area 0, R2 as ABR (area 0 + area 1), R3 in area 1
@@ -331,7 +331,7 @@ describe('show ip ospf database summary detail', () => {
     cable23.connect(r2.getPort('GigabitEthernet0/1')!, r3.getPort('GigabitEthernet0/0')!);
 
     // R1 should receive Summary LSAs from R2 (ABR)
-    const output = await r1.executeCommand('show ip ospf database summary detail');
+    const output = await r1.executeCommand('show ip ospf database summary');
 
     // Should have Summary Net Link States section
     expect(output).toMatch(/Summary|summary/i);
@@ -615,8 +615,7 @@ describe('max-metric router-lsa', () => {
     await r1.executeCommand('end');
 
     const output = await r1.executeCommand('show ip ospf');
-    // Should mention stub router or max-metric
-    expect(output).toMatch(/[Ss]tub [Rr]outer|max-metric|MAX-METRIC/);
+    expect(output).toContain(' Originating router-LSAs with maximum metric');
   });
 });
 
@@ -943,10 +942,10 @@ describe('log-adjacency-changes (functional)', () => {
 });
 
 // ============================================================================
-// GROUP 17: show ip ospf database external detail (improved)
+// GROUP 17: show ip ospf database external (improved)
 // ============================================================================
 
-describe('show ip ospf database external detail (improved)', () => {
+describe('show ip ospf database external (improved)', () => {
 
   it('should display actual external LSA details when redistributing static', async () => {
     const r1 = new CiscoRouter('R1');
@@ -964,7 +963,7 @@ describe('show ip ospf database external detail (improved)', () => {
     await r1.executeCommand('redistribute static subnets');
     await r1.executeCommand('end');
 
-    const output = await r1.executeCommand('show ip ospf database external detail');
+    const output = await r1.executeCommand('show ip ospf database external');
 
     expect(output).not.toContain('% Unknown command');
     expect(output).not.toContain('% Invalid');

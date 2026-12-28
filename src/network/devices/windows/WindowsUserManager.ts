@@ -24,7 +24,8 @@ import { meetsComplexityRequirements } from './security/PasswordComplexity';
 import type { WindowsAccountsPolicy } from './security/WindowsAccountsPolicy';
 import {
   AUTHENTICATED_USERS_SID, EVERYONE_SID, INTERACTIVE_SID, LOCAL_ACCOUNT_SID, LOCAL_ADMINISTRATOR_ACCOUNT_SID, NETWORK_SID,
-  buildLogonToken, type AccessToken, type TokenAlias, type TokenLogon,
+  ADMINISTRATORS_SID, buildLogonToken, type AccessToken, type TokenAlias, type TokenLogon,
+  isBuiltinAdministrator,
 } from './security/AccessToken';
 import type { LogonKind, UserRightsAssignment } from './security/UserRights';
 
@@ -41,7 +42,7 @@ export interface WindowsUser {
   password: string;
   passwordRequired: boolean;
   userMayChangePassword: boolean;
-  passwordLastSet: Date;
+  passwordLastSet: Date | null;
   lastLogon: Date | null;
   builtIn: boolean;
   /** Previous passwords, most-recent-first — checked against /uniquepw. */
@@ -102,8 +103,10 @@ export const WELL_KNOWN_GROUP_SIDS: Readonly<Record<string, string>> = {
   'Users': 'S-1-5-32-545',
   'Guests': 'S-1-5-32-546',
   'Power Users': 'S-1-5-32-547',
+  'Backup Operators': 'S-1-5-32-551',
   'Remote Desktop Users': 'S-1-5-32-555',
   'Network Configuration Operators': 'S-1-5-32-556',
+  'Performance Log Users': 'S-1-5-32-559',
   'Event Log Readers': 'S-1-5-32-573',
   'Remote Management Users': 'S-1-5-32-580',
 };
@@ -116,6 +119,14 @@ const WELL_KNOWN_PRINCIPAL_NAMES: Readonly<Record<string, string>> = {
   'network': 'NT AUTHORITY\\NETWORK',
   'interactive': 'NT AUTHORITY\\INTERACTIVE',
 };
+
+const SYSTEM_ACCOUNT = 'SYSTEM';
+
+export const SYSTEM_TOKEN_SIDS: ReadonlySet<string> = new Set([SYSTEM_SID, EVERYONE_SID, AUTHENTICATED_USERS_SID]);
+
+export function isSystemAccount(name: string): boolean {
+  return /^(?:nt authority\\)?system$/i.test(name) || name.toUpperCase() === SYSTEM_SID;
+}
 
 const WELL_KNOWN_PRINCIPAL_SIDS: Readonly<Record<string, string>> = {
   'everyone': EVERYONE_SID,
@@ -145,8 +156,11 @@ export function describeCountryCode(code: number): string {
   return `${String(code).padStart(3, '0')} (${label})`;
 }
 
-const RIGHT_CHECKED_LOGONS: ReadonlyMap<number, { readonly token: TokenLogon; readonly right: LogonKind }> = new Map([
+export const RIGHT_CHECKED_LOGONS: ReadonlyMap<number, { readonly token: TokenLogon; readonly right: LogonKind }> = new Map([
+  [2, { token: 'interactive', right: 'interactive' }],
   [3, { token: 'network', right: 'network' }],
+  [4, { token: 'batch', right: 'batch' }],
+  [5, { token: 'service', right: 'service' }],
   [8, { token: 'network', right: 'network' }],
   [10, { token: 'remote-interactive', right: 'remote-interactive' }],
 ]);
@@ -154,8 +168,13 @@ const RIGHT_CHECKED_LOGONS: ReadonlyMap<number, { readonly token: TokenLogon; re
 const JOINED_DOMAIN_GROUPS: ReadonlyArray<readonly [string, string]> = [['administrators', 'Domain Admins'], ['users', 'Domain Users']];
 
 export function domainAccountNames(session: DomainSession): string[] {
-  return [session.sam, ...session.groups].map((name) => `${session.netbiosName}\\${name}`);
+  const qualified = `${session.netbiosName}\\`;
+  const nested = (session.token?.groups ?? []).map(({ name }) => name).filter((name) => name.startsWith(qualified));
+  return [...new Set([...[session.sam, ...session.groups].map((name) => `${qualified}${name}`), ...nested])];
 }
+
+const inNameOrder = <T extends { readonly name: string }>(entries: Iterable<T>): T[] =>
+  [...entries].sort((left, right) => left.name.localeCompare(right.name, 'en', { sensitivity: 'base' }));
 
 export class WindowsUserManager {
   private users: Map<string, WindowsUser> = new Map();
@@ -174,6 +193,7 @@ export class WindowsUserManager {
   private machine: WindowsUserMachine | null = null;
   private domainPrincipals: () => DomainPrincipals | null = () => null;
   private domainLogon: () => DomainSession | null = () => null;
+  private directoryMembership: (account: string) => string[] | null = () => null;
   private tokenFiltered: () => boolean = () => false;
 
   constructor() {
@@ -203,7 +223,17 @@ export class WindowsUserManager {
     this.domainLogon = logon;
   }
 
-  private membershipNamesOf(username: string): string[] {
+  attachDirectoryMembership(namesOf: (account: string) => string[] | null): void {
+    this.directoryMembership = namesOf;
+  }
+
+  followRename(account: string, newName: string): void {
+    if (this.currentUser.toLowerCase() === account.toLowerCase()) this.currentUser = newName;
+  }
+
+  membershipNamesOf(username: string): string[] {
+    const inDirectory = this.directoryMembership(username);
+    if (inDirectory !== null) return inDirectory;
     const session = username.toLowerCase() === this.currentUser.toLowerCase() ? this.domainLogon() : null;
     return session === null ? [username] : domainAccountNames(session);
   }
@@ -242,7 +272,9 @@ export class WindowsUserManager {
 
   hasAnyMember(groupName: string, accounts: readonly string[]): boolean {
     const wanted = new Set(accounts.map((account) => account.toLowerCase()));
-    return this.groups.get(groupName.toLowerCase())?.members.some((member) => wanted.has(member.toLowerCase())) ?? false;
+    const group = this.groups.get(groupName.toLowerCase());
+    if (group === undefined) return false;
+    return (group.builtIn && wanted.has(`builtin\\${group.name.toLowerCase()}`)) || group.members.some((member) => wanted.has(member.toLowerCase()));
   }
 
   attachMachine(machine: WindowsUserMachine): void {
@@ -298,7 +330,7 @@ export class WindowsUserManager {
       name: 'Guest', fullName: '', description: 'Built-in account for guest access to the computer/domain',
       sid: WELL_KNOWN_ACCOUNT_SIDS.guest, enabled: false, password: '',
       passwordRequired: false, userMayChangePassword: false,
-      passwordLastSet: this.nowDate(), lastLogon: null, builtIn: true,
+      passwordLastSet: null, lastLogon: null, builtIn: true,
       passwordHistory: [], failedLogonCount: 0, lockedUntil: null, accountExpires: null,
     });
 
@@ -306,7 +338,7 @@ export class WindowsUserManager {
       name: 'DefaultAccount', fullName: '', description: 'A user account managed by the system.',
       sid: WELL_KNOWN_ACCOUNT_SIDS.defaultaccount, enabled: false, password: '',
       passwordRequired: false, userMayChangePassword: false,
-      passwordLastSet: this.nowDate(), lastLogon: null, builtIn: true,
+      passwordLastSet: null, lastLogon: null, builtIn: true,
       passwordHistory: [], failedLogonCount: 0, lockedUntil: null, accountExpires: null,
     });
 
@@ -341,7 +373,7 @@ export class WindowsUserManager {
     });
     this.addGroup({
       name: 'Users', description: 'Users are prevented from making accidental or intentional system-wide changes',
-      sid: WELL_KNOWN_GROUP_SIDS['Users'], members: ['User'], builtIn: true,
+      sid: WELL_KNOWN_GROUP_SIDS['Users'], members: ['NT AUTHORITY\\Authenticated Users', 'NT AUTHORITY\\INTERACTIVE', 'User'], builtIn: true,
     });
     this.addGroup({
       name: 'Guests', description: 'Guests have the same access as members of the Users group by default',
@@ -350,6 +382,16 @@ export class WindowsUserManager {
     this.addGroup({
       name: 'Power Users', description: 'Power Users are included for backwards compatibility',
       sid: WELL_KNOWN_GROUP_SIDS['Power Users'], members: [], builtIn: true,
+    });
+    this.addGroup({
+      name: 'Backup Operators',
+      description: 'Backup Operators can override security restrictions for the sole purpose of backing up or restoring files',
+      sid: WELL_KNOWN_GROUP_SIDS['Backup Operators'], members: [], builtIn: true,
+    });
+    this.addGroup({
+      name: 'Performance Log Users',
+      description: 'Members of this group may schedule logging of performance counters, enable trace providers, and collect event traces both locally and via remote access to this computer',
+      sid: WELL_KNOWN_GROUP_SIDS['Performance Log Users'], members: [], builtIn: true,
     });
     this.addGroup({
       name: 'Remote Desktop Users', description: 'Members are granted the right to logon remotely',
@@ -430,7 +472,7 @@ export class WindowsUserManager {
   }
 
   getAllUsers(): WindowsUser[] {
-    return [...this.users.values()];
+    return inNameOrder(this.users.values());
   }
 
   /**
@@ -465,6 +507,12 @@ export class WindowsUserManager {
     return this.users.get(lower)?.sid ?? this.groups.get(lower)?.sid ?? WELL_KNOWN_PRINCIPAL_SIDS[lower];
   }
 
+  principalNameOf(sid: string): string | undefined {
+    const wanted = sid.toUpperCase();
+    return this.localAccountNameOf(wanted) ?? [...this.groups.values()].find((group) => group.sid === wanted)?.name
+      ?? Object.keys(WELL_KNOWN_PRINCIPAL_SIDS).find((name) => WELL_KNOWN_PRINCIPAL_SIDS[name] === wanted);
+  }
+
   localAccountNameOf(sid: string): string | undefined {
     const account = [...this.users.values(), ...[...this.groups.values()].filter((group) => !group.builtIn)].find((entry) => entry.sid === sid);
     return account?.name;
@@ -477,7 +525,7 @@ export class WindowsUserManager {
   }
 
   getAllGroups(): WindowsGroup[] {
-    return [...this.groups.values()];
+    return inNameOrder(this.groups.values());
   }
 
   qualifiedAccountName(principal: string): string | null {
@@ -496,15 +544,24 @@ export class WindowsUserManager {
     return machine === '' ? account.name : `${machine}\\${account.name}`;
   }
 
-  getGroupsForUser(username: string): WindowsGroup[] {
-    const names = this.membershipNamesOf(username);
+  accessEntryName(principal: string): string | null {
+    const name = this.qualifiedAccountName(principal) ?? this.domainPrincipal(principal)?.account ?? null;
+    const machine = `${(this.machine?.hostname() ?? '').toUpperCase()}\\`;
+    return name !== null && machine !== '\\' && name.startsWith(machine) ? name.slice(machine.length) : name;
+  }
+
+  groupsHolding(accounts: readonly string[]): string[] {
+    return [...this.groups.values()].filter((group) => this.hasAnyMember(group.name, accounts)).map((group) => group.name);
+  }
+
+  getGroupsForUser(username: string, names: string[] = this.membershipNamesOf(username)): WindowsGroup[] {
     return [...this.groups.values()].filter((group) => this.hasAnyMember(group.name, names));
   }
 
   // ─── Privilege Checks ────────────────────────────────────────────
 
   isAdmin(username?: string): boolean {
-    return this.hasAnyMember('Administrators', this.membershipNamesOf(username ?? this.currentUser));
+    return isSystemAccount(username ?? this.currentUser) || this.hasAnyMember('Administrators', this.membershipNamesOf(username ?? this.currentUser));
   }
 
   attachTokenFilter(filtered: () => boolean): void {
@@ -515,16 +572,6 @@ export class WindowsUserManager {
     return this.isAdmin(this.currentUser) && !this.tokenFiltered();
   }
 
-  accessTokenSids(username?: string): ReadonlySet<string> {
-    const name = username ?? this.currentUser;
-    if (name.toUpperCase() === 'SYSTEM') return new Set([SYSTEM_SID, EVERYONE_SID, AUTHENTICATED_USERS_SID]);
-    const sids = new Set([EVERYONE_SID, INTERACTIVE_SID, AUTHENTICATED_USERS_SID]);
-    const own = this.getUserSID(name);
-    if (own !== undefined) sids.add(own);
-    for (const group of this.getGroupsForUser(name)) sids.add(group.sid);
-    return sids;
-  }
-
   attachUserRights(rights: UserRightsAssignment): void {
     this.userRights = rights;
   }
@@ -533,9 +580,9 @@ export class WindowsUserManager {
     return this.userRights;
   }
 
-  tokenAliasesOf(name: string): TokenAlias[] {
+  tokenAliasesOf(name: string, names?: string[]): TokenAlias[] {
     const machine = (this.machine?.hostname() ?? '').toUpperCase();
-    return this.getGroupsForUser(name).map((group) => ({
+    return this.getGroupsForUser(name, names).map((group) => ({
       sid: group.sid,
       name: group.builtIn || machine === '' ? `${group.builtIn ? 'BUILTIN\\' : ''}${group.name}` : `${machine}\\${group.name}`,
     }));
@@ -583,7 +630,6 @@ export class WindowsUserManager {
     if (!opts.noPassword) {
       this.passwords.set(name.toLowerCase(), password);
     }
-    this.groups.get('users')?.members.push(name);
     this.publishAccount(name, 'created');
     return '';
   }
@@ -620,6 +666,21 @@ export class WindowsUserManager {
     return '';
   }
 
+  managedAdministrator(configuredName: string): { name: string; rid: string } | null {
+    const user = configuredName === ''
+      ? [...this.users.values()].find(candidate => isBuiltinAdministrator(candidate.sid))
+      : this.users.get(configuredName.toLowerCase());
+    return user ? { name: user.name, rid: user.sid.slice(user.sid.lastIndexOf('-') + 1) } : null;
+  }
+
+  setManagedPassword(name: string, password: string): string {
+    const user = this.users.get(name.toLowerCase());
+    if (!user) return 'The user name could not be found.';
+    const failure = this.storePassword(user, password);
+    if (failure === '') this.publishAccount(user.name, 'password-reset');
+    return failure;
+  }
+
   private storePassword(user: WindowsUser, value: string): string {
     const current = this.passwords.get(user.name.toLowerCase()) ?? '';
     const blankAllowed = value === '' && !user.passwordRequired;
@@ -641,7 +702,7 @@ export class WindowsUserManager {
       return 'The specified network password is not correct.';
     }
     if (!user.userMayChangePassword) return 'The password of this user cannot be changed.';
-    const changeableAt = user.passwordLastSet.getTime() + (this.policy?.snapshot().minPasswordAge ?? 0) * 86_400_000;
+    const changeableAt = (user.passwordLastSet?.getTime() ?? 0) + (this.policy?.snapshot().minPasswordAge ?? 0) * 86_400_000;
     if (changeableAt > this.nowMs()) return 'The password of this user is too recent to change.';
     const failure = this.storePassword(user, newPassword);
     if (failure) return failure;
@@ -870,7 +931,7 @@ export class WindowsUserManager {
     const user = this.users.get(name.toLowerCase());
     if (!user || user.passwordNeverExpires === true) return null;
     const maxAge = this.policy?.snapshot().maxPasswordAge ?? -1;
-    if (maxAge < 0) return null;
+    if (maxAge < 0 || user.passwordLastSet === null) return null;
     return user.passwordLastSet.getTime() + maxAge * 86_400_000;
   }
 
@@ -929,6 +990,11 @@ export class WindowsUserManager {
     details?: WindowsLogonDetails,
   ): boolean {
     return this.checkCredentials(name, password, logonType, publishOnSuccess, publishOnFailure, details) === null;
+  }
+
+  checkTrustedLogon(name: string, logonType: number): WindowsLogonFailureCause | null {
+    if (!this.users.has(name.toLowerCase())) return 'unknown-user';
+    return this.logonRefusal(name) ?? (this.logonRightRefused(name, logonType) ? 'logon-type' : null);
   }
 
   checkCredentials(
@@ -1043,6 +1109,15 @@ export class WindowsUserManager {
     return '';
   }
 
+  describeGroup(name: string, description: string): string {
+    if (!this.isCurrentUserAdmin()) return 'Access is denied.';
+    const group = this.groups.get(name.toLowerCase());
+    if (!group) return `Group '${name}' was not found.`;
+    group.description = description;
+    this.bus?.publish({ topic: 'windows.group.changed', payload: { deviceId: this.deviceId, group: group.name, actor: this.currentUser } });
+    return '';
+  }
+
   addGroupMember(groupName: string, memberName: string): string {
     if (!this.isCurrentUserAdmin()) return 'Access is denied.';
     const group = this.groups.get(groupName.toLowerCase());
@@ -1088,12 +1163,15 @@ export class WindowsUserManager {
     this.users.delete(name.toLowerCase());
     user.name = newName;
     this.users.set(newName.toLowerCase(), user);
+    const secret = this.passwords.get(name.toLowerCase());
+    this.passwords.delete(name.toLowerCase());
+    if (secret !== undefined) this.passwords.set(newName.toLowerCase(), secret);
     // Update group membership references
     for (const group of this.groups.values()) {
       const idx = group.members.findIndex(m => m.toLowerCase() === name.toLowerCase());
       if (idx !== -1) group.members[idx] = newName;
     }
-    if (this.currentUser.toLowerCase() === name.toLowerCase()) this.currentUser = newName;
+    this.followRename(name, newName);
     this.publishAccount(newName, 'renamed', undefined, name);
     return '';
   }
@@ -1112,6 +1190,10 @@ export class WindowsUserManager {
   // ─── User switch ────────────────────────────────────────────────
 
   setCurrentUser(name: string): boolean {
+    if (isSystemAccount(name)) {
+      this.currentUser = SYSTEM_ACCOUNT;
+      return true;
+    }
     let user = this.users.get(name.toLowerCase());
     if (!user) {
       // Auto-create as a non-admin standard user for testing context switching

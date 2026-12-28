@@ -1,4 +1,5 @@
 import { isNafInterface, vdomOfNaf } from '../nat/CrossFamilySession';
+import { isSslVpnInterface, vdomOfSslVpnInterface } from '../vpn/SslVpnInterface';
 import type { FirewallDns64Settings } from '../l3/FirewallDnsServer';
 import { ShaperStore } from '../model/TrafficShaper';
 import type { AddressObject } from '../model/AddressObject';
@@ -44,6 +45,7 @@ export interface VdomSettings {
   centralNat: boolean;
   dns64?: FirewallDns64Settings;
   tcpSessionWithoutSyn: boolean;
+  recordsDeniedSessions: boolean;
   strictSourceCheck: boolean;
   asymmetricRouting: { tcp: boolean; icmp: boolean };
   manageIP?: string;
@@ -123,6 +125,7 @@ export interface VdomRegistryDeps {
   readonly realServerPool?: (name: string) => RealServerPool | undefined;
   readonly onLogRecord?: (record: FirewallLogRecord) => void;
   readonly tcpSessionWithoutSyn: boolean;
+  readonly recordsDeniedSessions: boolean;
 }
 
 export class VdomAssignedInterfacesError extends Error {
@@ -195,7 +198,10 @@ export class VdomRegistry {
   }
 
   vdomOfInterface(iface: string): string {
-    return this.interfaceOwner.get(iface) ?? (isNafInterface(iface) ? vdomOfNaf(iface) : ROOT_VDOM);
+    const owner = this.interfaceOwner.get(iface);
+    if (owner !== undefined) return owner;
+    if (isNafInterface(iface)) return vdomOfNaf(iface);
+    return isSslVpnInterface(iface) ? vdomOfSslVpnInterface(iface) : ROOT_VDOM;
   }
 
   interfacesOf(vdom: string): readonly string[] {
@@ -215,6 +221,7 @@ export class VdomRegistry {
     const settings: VdomSettings = {
       opmode: 'nat', centralNat: false,
       tcpSessionWithoutSyn: deps.tcpSessionWithoutSyn,
+      recordsDeniedSessions: deps.recordsDeniedSessions,
       strictSourceCheck: false,
       asymmetricRouting: { tcp: false, icmp: false },
     };

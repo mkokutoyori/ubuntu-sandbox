@@ -1,3 +1,4 @@
+import { fromFileTime, toFileTime } from '../fileTime';
 import { SYSTEM_SID } from '../eventlog/AuditIdentity';
 import { parseRegistryAddress, type RegistryAddress, type RegistryValueType } from '../PSRegistryProvider';
 import { cumulativeUpdate, type CumulativeUpdate } from './WindowsReleases';
@@ -9,7 +10,6 @@ const ROLLUP = /^Package_for_RollupFix~31bf3856ad364e35~amd64~~(\d+)\.(\d+)\./;
 const SUPERSEDED_STATE = 0x50;
 const INSTALL_PENDING_STATE = 0x60;
 const INSTALLED_STATE = 0x70;
-const FILETIME_EPOCH_MS = 11_644_473_600_000;
 const DWORD = 0x1_0000_0000;
 
 export interface ServicingRegistry {
@@ -29,7 +29,7 @@ export function rollupPackageName(build: string, revision: number): string {
 }
 
 export function installedPackageValues(installedAtMs: number, installerSid: string = SYSTEM_SID): ReadonlyArray<readonly [string, string | number]> {
-  const ticks = (BigInt(installedAtMs) + BigInt(FILETIME_EPOCH_MS)) * 10_000n;
+  const ticks = toFileTime(new Date(installedAtMs));
   return [
     ['CurrentState', INSTALLED_STATE],
     ['InstallTimeHigh', Number(ticks / BigInt(DWORD))],
@@ -40,7 +40,7 @@ export function installedPackageValues(installedAtMs: number, installerSid: stri
 
 function installTimeMs(values: Record<string, unknown>): number {
   const ticks = BigInt(Number(values.InstallTimeHigh ?? 0)) * BigInt(DWORD) + BigInt(Number(values.InstallTimeLow ?? 0));
-  return Number(ticks / 10_000n) - FILETIME_EPOCH_MS;
+  return fromFileTime(ticks).getTime();
 }
 
 export function installedUpdates(registry: ServicingRegistry): InstalledUpdate[] {

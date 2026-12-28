@@ -239,8 +239,8 @@ export class WsusServerHandler {
 }
 
 function exchange(tcpStack: TcpStack, address: string, port: number, request: WsusRequest): WsusReply | null {
-  const socket = tcpStack.connect(address, port);
-  if (!socket || socket.state !== 'established') return null;
+  const socket = tcpStack.connectNow(address, port);
+  if (!socket) return null;
   let reply: WsusReply | null = null;
   const unsubscribe = socket.onData((data) => { reply = decode<WsusReply>(data) ?? reply; });
   socket.send(encode(request));

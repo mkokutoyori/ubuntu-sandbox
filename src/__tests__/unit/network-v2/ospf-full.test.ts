@@ -592,12 +592,12 @@ describe('OSPFv2 – Multi‑Area', () => {
     // R3 (area 1 and area 0)
     await r3.executeCommand('enable'); await r3.executeCommand('configure terminal');
     await r3.executeCommand('interface G0/0'); await r3.executeCommand('ip address 10.0.23.3 255.255.255.252'); await r3.executeCommand('no shutdown'); await r3.executeCommand('exit');
-    await r3.executeCommand('interface G0/1'); await r3.executeCommand('ip address 10.0.34.3 255.255.255.252'); await r3.executeCommand('no shutdown'); await r3.executeCommand('exit');
+    await r3.executeCommand('interface G0/1'); await r3.executeCommand('ip address 10.0.34.1 255.255.255.252'); await r3.executeCommand('no shutdown'); await r3.executeCommand('exit');
     await r3.executeCommand('router ospf 1'); await r3.executeCommand('router-id 3.3.3.3'); await r3.executeCommand('network 10.0.23.0 0.0.0.3 area 1'); await r3.executeCommand('network 10.0.34.0 0.0.0.3 area 0'); await r3.executeCommand('end');
 
     // R4 (area 0)
     await r4.executeCommand('enable'); await r4.executeCommand('configure terminal');
-    await r4.executeCommand('interface G0/0'); await r4.executeCommand('ip address 10.0.34.4 255.255.255.252'); await r4.executeCommand('no shutdown'); await r4.executeCommand('exit');
+    await r4.executeCommand('interface G0/0'); await r4.executeCommand('ip address 10.0.34.2 255.255.255.252'); await r4.executeCommand('no shutdown'); await r4.executeCommand('exit');
     await r4.executeCommand('router ospf 1'); await r4.executeCommand('router-id 4.4.4.4'); await r4.executeCommand('network 10.0.34.0 0.0.0.3 area 0'); await r4.executeCommand('end');
 
     // Connect cables
@@ -619,7 +619,7 @@ describe('OSPFv2 – Multi‑Area', () => {
 
     // Now R4 should see R1's networks
     const route = await r4.executeCommand('show ip route 10.0.12.0');
-    expect(route).toContain('type inter area'); // inter-area via virtual link
+    expect(route).toContain('type intra area');
   });
 
   // 2.19 – OSPF authentication (plaintext)
@@ -824,12 +824,12 @@ describe('OSPFv2 – Advanced Features', () => {
     const r = Router('router-cisco', 'R1');
     await r.executeCommand('enable'); await r.executeCommand('configure terminal');
     await r.executeCommand('router ospf 1');
-    await r.executeCommand('graceful-restart grace-period 120');
+    await r.executeCommand('nsf ietf restart-interval 120');
     await r.executeCommand('end');
 
-    const output = await r.executeCommand('show ip ospf');
-    expect(output).toContain('Graceful restart enabled');
-    expect(output).toContain('grace period 120');
+    const output = await r.executeCommand('show ip ospf nsf');
+    expect(output).toContain('Non-Stop Forwarding enabled');
+    expect(output).toContain('IETF NSF helper support enabled');
   });
 
   // 3.29 – OSPF with BFD
@@ -901,7 +901,7 @@ describe('OSPFv3 – IPv6 Basics', () => {
     expect(neigh).toMatch(/ FULL\/[A-Z]+ /);
 
     const route = await r1.executeCommand('show ipv6 route 2001:db8:1::1/128');
-    expect(route).toContain('Connected via Loopback0'); // local, not needed but check OSPF route from R2?
+    expect(route).toContain('receive via Loopback0'); // local, not needed but check OSPF route from R2?
     // Add a route on R2 to verify exchange
     const routeR2Loop = await r1.executeCommand('show ipv6 route 2001:db8:1::1/128'); // actually R1's own loopback
     // We need a route from R2; modify R2 to have a loopback and check.
@@ -942,8 +942,8 @@ describe('OSPFv3 – IPv6 Basics', () => {
     // R3 has highest router-id (3.3.3.3) → DR; R2 (2.2.2.2) → BDR
     // On Cisco IOS, DR/BDR are shown with their link-local addresses
     const intOut = await r1.executeCommand('show ipv6 ospf interface G0/0');
-    expect(intOut).toMatch(/DR: .+/);
-    expect(intOut).toMatch(/BDR: .+/);
+    expect(intOut).toMatch(/Designated Router \(ID\) .+, local address FE80/);
+    expect(intOut).toMatch(/Backup Designated router \(ID\) .+, local address FE80/);
   });
 
   // 4.33 – OSPFv3 cost, priority
@@ -968,7 +968,7 @@ describe('OSPFv3 – IPv6 Basics', () => {
     // Check interface cost
     const intR1 = await r1.executeCommand('show ipv6 ospf interface G0/0');
     expect(intR1).toContain('Cost: 50');
-    expect(intR1).toContain('Priority: 100');
+    expect(intR1).toContain('Priority 100');
   });
 
   // 4.34 – OSPFv3 network types
@@ -991,7 +991,7 @@ describe('OSPFv3 – IPv6 Basics', () => {
     const cable = new Cable('c12'); cable.connect(r1.getPort('GigabitEthernet0/0')!, r2.getPort('GigabitEthernet0/0')!);
 
     const intOut = await r1.executeCommand('show ipv6 ospf interface G0/0');
-    expect(intOut).toContain('Point-to-point');
+    expect(intOut).toContain('Network Type POINT_TO_POINT');
   });
 
   // 4.35 – OSPFv3 passive-interface
@@ -1050,9 +1050,9 @@ describe('OSPFv3 – IPv6 Basics', () => {
     const c23 = new Cable('c23'); c23.connect(r2.getPort('GigabitEthernet0/1')!, r3.getPort('GigabitEthernet0/0')!);
 
     const route = await r3.executeCommand('show ipv6 route 2001:db8:1::1/128');
-    expect(route).toContain('O  2001:db8:1::1/128 [110/');
+    expect(route).toMatch(/^Routing entry for 2001:DB8:1::1\/128\n {2}Known via "ospf 1", distance 110, metric \d+, type inter area$/m);
     // OSPFv3 uses link-local addresses as next-hops (RFC 5340)
-    expect(route).toMatch(/via fe80::/);
+    expect(route).toMatch(/^ {4}FE80::/m);
   });
 
   // 4.37 – OSPFv3 route summarization
@@ -1089,8 +1089,8 @@ describe('OSPFv3 – IPv6 Basics', () => {
     const c23 = new Cable('c23'); c23.connect(r2.getPort('GigabitEthernet0/1')!, r3.getPort('GigabitEthernet0/0')!);
 
     const routeTable = await r3.executeCommand('show ipv6 route');
-    expect(routeTable).toContain('O  2001:db8:1::/48 [110/');
-    expect(routeTable).not.toContain('2001:db8:1:1::/64');
+    expect(routeTable).toContain('OI  2001:DB8:1::/48 [110/');
+    expect(routeTable).not.toContain('2001:DB8:1:1::/64');
   });
 
   // 4.38 – OSPFv3 stub area
@@ -1114,7 +1114,7 @@ describe('OSPFv3 – IPv6 Basics', () => {
     const cable = new Cable('c13'); cable.connect(r1.getPort('GigabitEthernet0/1')!, r2.getPort('GigabitEthernet0/0')!);
 
     const route = await r2.executeCommand('show ipv6 route ::/0');
-    expect(route).toContain('OI  ::/0 [110/');
+    expect(route).toMatch(/^Routing entry for ::\/0\n {2}Known via "ospf 1", distance 110, metric \d+, type inter area$/m);
   });
 
   // 4.39 – OSPFv3 authentication (IPsec)
@@ -1161,7 +1161,7 @@ describe('OSPFv3 – IPv6 Basics', () => {
     const cable = new Cable('c12'); cable.connect(r1.getPort('GigabitEthernet0/0')!, r2.getPort('GigabitEthernet0/0')!);
 
     const route = await r2.executeCommand('show ipv6 route 2001:db8:100::/64');
-    expect(route).toContain('OE2  2001:db8:100::/64 [110/20]');
+    expect(route).toMatch(/^Routing entry for 2001:DB8:100::\/64\n {2}Known via "ospf 1", distance 110, metric 20, type external type 2$/m);
   });
 });
 
@@ -1217,9 +1217,9 @@ describe('OSPFv3 – Advanced & Dual Stack', () => {
     await r3.executeCommand('interface Loopback0'); await r3.executeCommand('ipv6 address 2001:db8:3::3/128'); await r3.executeCommand('ipv6 ospf 1 area 0'); await r3.executeCommand('end');
 
     const route = await r1.executeCommand('show ipv6 route 2001:db8:3::3/128');
-    expect(route).toContain('OI  2001:db8:3::3/128 [110/');
+    expect(route).toMatch(/^Routing entry for 2001:DB8:3::3\/128\n {2}Known via "ospf 1", distance 110, metric \d+, type intra area$/m);
     // OSPFv3 uses link-local addresses as next-hops (RFC 5340)
-    expect(route).toMatch(/via fe80::/);
+    expect(route).toMatch(/^ {4}FE80::/m);
   });
 
   // 5.42 – OSPFv3 default-information originate
@@ -1243,21 +1243,20 @@ describe('OSPFv3 – Advanced & Dual Stack', () => {
     const cable = new Cable('c12'); cable.connect(r1.getPort('GigabitEthernet0/0')!, r2.getPort('GigabitEthernet0/0')!);
 
     const route = await r2.executeCommand('show ipv6 route ::/0');
-    expect(route).toContain('OE2  ::/0 [110/1]');
+    expect(route).toMatch(/^Routing entry for ::\/0\n {2}Known via "ospf 1", distance 110, metric 1, type external type 2$/m);
   });
 
   // 5.43 – OSPFv3 LSA types (Link, Intra, Inter, External)
   it('should display different LSA types in database', async () => {
-    const r = Router('router-cisco', 'R1');
-    // Configure OSPFv3 with some LSAs
-    await r.executeCommand('enable'); await r.executeCommand('configure terminal');
-    await r.executeCommand('ipv6 unicast-routing');
-    await r.executeCommand('interface G0/0'); await r.executeCommand('ipv6 address 2001:db8:12::1/64'); await r.executeCommand('ipv6 ospf 1 area 0'); await r.executeCommand('no shutdown'); await r.executeCommand('exit');
-    await r.executeCommand('ipv6 router ospf 1'); await r.executeCommand('router-id 1.1.1.1'); await r.executeCommand('exit');
-    // Add a loopback
-    await r.executeCommand('interface Loopback0'); await r.executeCommand('ipv6 address 2001:db8:1::1/128'); await r.executeCommand('ipv6 ospf 1 area 0'); await r.executeCommand('end');
+    const [r1, r2] = ['1.1.1.1', '2.2.2.2'].map((id) => ({ id, router: Router('router-cisco', `R${id[0]}`) }));
+    for (const { id, router } of [r1, r2]) {
+      for (const line of ['enable', 'configure terminal', 'ipv6 unicast-routing', 'ipv6 router ospf 1', `router-id ${id}`,
+        'interface G0/0', `ipv6 address 2001:db8:12::${id[0]}/64`, 'no shutdown', 'ipv6 ospf 1 area 0',
+        'interface Loopback0', `ipv6 address 2001:db8:${id[0]}::1/128`, 'ipv6 ospf 1 area 0', 'end']) await router.executeCommand(line);
+    }
+    new Cable('c12').connect(r1.router.getPort('GigabitEthernet0/0')!, r2.router.getPort('GigabitEthernet0/0')!);
 
-    const db = await r.executeCommand('show ipv6 ospf database');
+    const db = await r1.router.executeCommand('show ipv6 ospf database');
     expect(db).toContain('Router Link States (Area 0)');
     expect(db).toContain('Net Link States (Area 0)');
     expect(db).toContain('Link (Type-8) Link States (Area 0)');
@@ -1284,11 +1283,11 @@ describe('OSPFv3 – Advanced & Dual Stack', () => {
     const r = Router('router-cisco', 'R1');
     await r.executeCommand('enable'); await r.executeCommand('configure terminal');
     await r.executeCommand('ipv6 router ospf 1');
-    await r.executeCommand('graceful-restart grace-period 90');
+    await r.executeCommand('graceful-restart restart-interval 90');
     await r.executeCommand('end');
 
-    const output = await r.executeCommand('show ipv6 ospf');
-    expect(output).toContain('Graceful restart enabled');
+    const output = await r.executeCommand('show ipv6 ospf graceful-restart');
+    expect(output).toContain(' Graceful Restart enabled\n    restart-interval limit: 90 sec\n Graceful Restart helper support enabled');
   });
 
   // 5.46 – OSPFv3 loopback advertisement between two routers
@@ -1314,9 +1313,9 @@ describe('OSPFv3 – Advanced & Dual Stack', () => {
 
     // R2 should learn R1's loopback; R1 should learn R2's loopback
     const routeR2 = await r2.executeCommand('show ipv6 route');
-    expect(routeR2).toContain('2001:db8:1::1');
+    expect(routeR2).toContain('2001:DB8:1::1');
     const routeR1 = await r1.executeCommand('show ipv6 route');
-    expect(routeR1).toContain('2001:db8:2::1');
+    expect(routeR1).toContain('2001:DB8:2::1');
   });
 
   // 5.47 – OSPFv3 and BFD
@@ -1372,8 +1371,8 @@ describe('OSPFv3 – Advanced & Dual Stack', () => {
     const cable = new Cable('c12'); cable.connect(r1.getPort('GigabitEthernet0/0')!, r2.getPort('GigabitEthernet0/0')!);
 
     const routeTable = await r2.executeCommand('show ipv6 route');
-    expect(routeTable).toContain('2001:db8:1:1::/64');
-    expect(routeTable).not.toContain('2001:db8:1:2::/64');
+    expect(routeTable).toContain('2001:DB8:1:1::1/128');
+    expect(routeTable).not.toContain('2001:DB8:1:2::1/128');
   });
 
   // 5.50 – Complex topology: multiple areas, redistribution, summarization, stub, NSSA

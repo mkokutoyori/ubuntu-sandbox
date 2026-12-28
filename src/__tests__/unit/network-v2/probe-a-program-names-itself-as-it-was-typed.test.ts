@@ -4,8 +4,8 @@
  * Also measured there: the quotes of chown, chgrp, split, sync, mktemp and nohup, the operands refused by who, the options of the pwd program, the usage of free,
  * the two missing files of diff, and the errors of the program xargs runs, which were lost.
  *
- * Discriminated in a worktree at the previous commit: 96 of 117 cases fail before. Those that pass either way are the WITNESS commands typed by their bare name whose text was already right,
- * and the programs that always print their base name (awk, gunzip, zcat, more, less, curl, pgrep).
+ * Discriminated in a worktree at the previous commit: 95 of 116 cases fail before. Those that pass either way are the WITNESS commands typed by their bare name whose text was already right,
+ * and the programs that always print their base name (gunzip, zcat, more, less, curl, pgrep).
  */
 import { describe, expect, it } from 'vitest';
 import { readFileSync } from 'node:fs';

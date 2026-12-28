@@ -18,9 +18,9 @@ TARGET      SOURCE    FSTYPE OPTIONS
 └─/u01      /dev/sdb1 ext4   rw,relatime
 root@srv-tilleuls:~# df -h -x tmpfs
 Filesystem      Size  Used Avail Use% Mounted on
-/dev/sda1        48G  9.2M   48G   1% /
+/dev/sda1        48G   73M   48G   1% /
 /dev/sda2       2.0G     0  2.0G   0% /boot
-/dev/sdb1       100G     0  100G   0% /u01
+/dev/sdb1       100G  1.0K  100G   1% /u01
 ```
 
 On y voit la racine `/` sur la première partition du disque (`/dev/sda1`), une petite partition `/boot` pour le démarrage, et un disque de données monté sur `/u01`. Les deux lignes `tmpfs` sont des systèmes de fichiers un peu spéciaux, rangés en mémoire vive : nous y reviendrons.
@@ -80,7 +80,7 @@ Rejouons notre attaque :
 root@srv-tilleuls:~# printf '#!/bin/sh\necho Le programme tourne en tant que $(whoami)\n' > /tmp/outil.sh
 root@srv-tilleuls:~# chmod +x /tmp/outil.sh
 root@srv-tilleuls:~# /tmp/outil.sh
-bash: /tmp/outil.sh: Permission denied
+-bash: /tmp/outil.sh: Permission denied
 root@srv-tilleuls:~# echo "code de retour : $?"
 code de retour : 126
 root@srv-tilleuls:~# sh /tmp/outil.sh
@@ -120,7 +120,7 @@ root@srv-tilleuls:~# find / -xdev -perm -4000 -type f 2>/dev/null
 /usr/bin/su
 /usr/bin/passwd
 root@srv-tilleuls:~# ls -l /usr/bin/passwd
--rwsr-xr-x 1 root root 10 Dec 23 14:00 /usr/bin/passwd
+-rwsr-xr-x 1 root root 59976 Dec 23 14:00 /usr/bin/passwd
 ```
 
 Dans l'affichage de `ls -l`, le bit SUID remplace le `x` du propriétaire par un `s` : `-rwsr-xr-x`. La liste est courte, et chacun a une bonne raison d'être là : `sudo` et `su` pour changer d'identité, `passwd`, `chsh`, `chfn` et `gpasswd` pour modifier son propre compte, `newgrp` pour changer de groupe, `mount` et `umount` pour monter un disque autorisé.
@@ -129,13 +129,13 @@ Son cousin, le bit **SGID** (*Set Group ID*), fait la même chose avec le groupe
 
 ```console
 root@srv-tilleuls:~# find / -xdev -perm -2000 -type f 2>/dev/null -exec ls -l {} \;
--rwxr-sr-x 1 root shadow 10 Dec 23 14:00 /usr/bin/chage
--rwxr-sr-x 1 root shadow 10 Dec 23 14:00 /usr/bin/expiry
--rwxr-sr-x 1 root tty 10 Dec 23 14:00 /usr/bin/wall
--rwxr-sr-x 1 root _ssh 10 Dec 23 14:00 /usr/bin/ssh-agent
--rwxr-sr-x 1 root crontab 10 Dec 23 14:00 /usr/bin/crontab
--rwxr-sr-x 1 root shadow 10 Dec 23 14:00 /usr/sbin/unix_chkpwd
--rwxr-sr-x 1 root shadow 10 Dec 23 14:00 /usr/sbin/pam_extrausers_chkpwd
+-rwxr-sr-x 1 root shadow 72184 Dec 23 14:00 /usr/bin/chage
+-rwxr-sr-x 1 root shadow 23136 Dec 23 14:00 /usr/bin/expiry
+-rwxr-sr-x 1 root tty 22912 Dec 23 14:00 /usr/bin/wall
+-rwxr-sr-x 1 root _ssh 293304 Dec 23 14:00 /usr/bin/ssh-agent
+-rwxr-sr-x 1 root crontab 39568 Dec 23 14:00 /usr/bin/crontab
+-rwxr-sr-x 1 root shadow 26776 Dec 23 14:00 /usr/sbin/unix_chkpwd
+-rwxr-sr-x 1 root shadow 22680 Dec 23 14:00 /usr/sbin/pam_extrausers_chkpwd
 ```
 
 Ici, le `s` apparaît à la place du `x` du groupe. `chage`, qui affiche les dates d'expiration d'un mot de passe, appartient au groupe `shadow`, le seul groupe autorisé à lire `/etc/shadow`. `crontab`, qui enregistre les tâches planifiées d'un utilisateur, appartient au groupe `crontab`, le seul autorisé à écrire dans le dossier `/var/spool/cron/crontabs` : chacun peut y déposer sa liste de tâches, personne ne peut lire celle du voisin. `expiry` lit lui aussi `/etc/shadow` pour vous dire quand votre mot de passe expire, `wall` appartient au groupe `tty` pour écrire un message sur le terminal de chaque utilisateur connecté, et `unix_chkpwd` est l'aide de PAM qui vérifie le mot de passe d'un programme qui ne tourne pas en `root`, un économiseur d'écran par exemple. Chacun reçoit un seul droit, celui d'un groupe, jamais celui de `root` : c'est la bonne façon de donner un pouvoir.
@@ -248,7 +248,7 @@ root@srv-tilleuls:~# lsattr /etc/passwd
 root@srv-tilleuls:~# useradd intrus
 useradd: cannot open /etc/passwd
 root@srv-tilleuls:~# echo 'intrus:x:0:0::/root:/bin/bash' >> /etc/passwd
-bash: /etc/passwd: Operation not permitted
+-bash: /etc/passwd: Operation not permitted
 root@srv-tilleuls:~# rm -f /etc/passwd
 rm: cannot remove '/etc/passwd': Operation not permitted
 root@srv-tilleuls:~# chattr -i /etc/passwd
@@ -267,7 +267,7 @@ root@srv-tilleuls:~# touch /srv/dossiers/acces.log
 root@srv-tilleuls:~# chattr +a /srv/dossiers/acces.log
 root@srv-tilleuls:~# echo "$(date +%F) camille a ouvert le dossier 42" >> /srv/dossiers/acces.log
 root@srv-tilleuls:~# echo efface > /srv/dossiers/acces.log
-bash: /srv/dossiers/acces.log: Operation not permitted
+-bash: /srv/dossiers/acces.log: Operation not permitted
 root@srv-tilleuls:~# rm -f /srv/dossiers/acces.log
 rm: cannot remove '/srv/dossiers/acces.log': Operation not permitted
 root@srv-tilleuls:~# cat /srv/dossiers/acces.log

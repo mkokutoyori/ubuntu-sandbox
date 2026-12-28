@@ -1,5 +1,6 @@
 import type { Equipment, ICLIDevice } from '@/network';
-import { isFullyImplemented } from '@/network/core/deviceCatalog';
+import type { DeviceType } from '@/network/core/types';
+import { DEVICE_CATALOG, isFullyImplemented } from '@/network/core/deviceCatalog';
 import type { TerminalSession } from './TerminalSession';
 
 type AllSessions = typeof import('./allSessions');
@@ -34,10 +35,22 @@ function loaded<K extends SessionKind>(kind: K): AllSessions[K] {
   return module;
 }
 
+async function loadSession(kind: SessionKind): Promise<void> {
+  if (sessions[kind] === undefined) provideSessions({ [kind]: await LOADERS[kind]() });
+}
+
 export async function loadSessionForDevice(device: Equipment): Promise<void> {
   const kind = sessionKindOf(device);
-  if (kind === null || sessions[kind] !== undefined) return;
-  provideSessions({ [kind]: await LOADERS[kind]() });
+  if (kind !== null) await loadSession(kind);
+}
+
+export async function loadSessionForType(type: DeviceType): Promise<void> {
+  const { hasTerminal, osType } = DEVICE_CATALOG[type];
+  if (hasTerminal) await loadSession(KIND_OF_OS[osType]);
+}
+
+export function rehearseSession(device: Equipment): void {
+  createSessionForDevice(device, `rehearsal-of-${device.getDeviceType()}`)?.dispose();
 }
 
 export function createSessionForDevice(device: Equipment, sessionId: string, runAsAdministrator = false): TerminalSession | null {

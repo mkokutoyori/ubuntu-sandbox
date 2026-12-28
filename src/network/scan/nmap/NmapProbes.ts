@@ -14,7 +14,9 @@ import {
   grabUdpListener, grabUdpBanner,
 } from '@/network/devices/linux/commands/net/ServiceBannerGrab';
 import { detectServiceFromBanner } from './BannerAnalyzer';
-import { NULL_MATCHES, NULL_PROBE, matchProbeResponse, probesForPort } from './ServiceProbes';
+import {
+  NULL_MATCHES, NULL_PROBE, NULL_PROBE_WAIT_MS, SERVICE_PROBE_WAIT_MS, matchProbeResponse, probesForPort,
+} from './ServiceProbes';
 import type { NmapRoute } from './NmapIfList';
 import { serviceFromProcess } from './ProcessServiceMap';
 import type { HostProbes, HostState, ResolvedTarget, UdpVerdict } from './ScanEngine';
@@ -524,10 +526,15 @@ export function buildScanProbes(
           ?? matchProbeResponse(greeting)
           ?? detectServiceFromBanner(greeting);
         if (detected) return detected;
+      } else {
+        PathClock.wait(NULL_PROBE_WAIT_MS);
       }
       for (const probe of probesForPort(port, intensity)) {
         const response = host.probeService(ip, port, probe.payload);
-        if (!response) continue;
+        if (!response) {
+          PathClock.wait(SERVICE_PROBE_WAIT_MS);
+          continue;
+        }
         const detected = matchProbeResponse(response, probe.matches)
           ?? detectServiceFromBanner(response);
         if (detected) return detected;

@@ -17,8 +17,8 @@ export function fetchPublishedCrl(deps: CrlWireDeps, url: string): CertificateRe
   if (target === null) return null;
   const address = IPAddress.tryParse(target.host)?.toString() ?? deps.resolve(target.host);
   if (address === null) return null;
-  const socket = deps.tcpStack().connect(address, target.port);
-  if (!socket || socket.state !== 'established') return null;
+  const socket = deps.tcpStack().connectNow(address, target.port);
+  if (!socket) return null;
   const session = new Http1ClientSession(deps.tcpStack(), address, target.port);
   session.adopt(socket);
   const request = createRequest('GET', target.path);

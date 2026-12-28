@@ -1,4 +1,6 @@
+import type { StartupCommand } from './StartupPrograms';
 import type { InstalledUpdate } from './updates/InstalledUpdates';
+import { productTypeOf, type WindowsDomainRole } from './domain/DomainRole';
 import { ZonedDate } from '@/network/core/time/ZonedDate';
 
 export interface WmiHost {
@@ -6,6 +8,7 @@ export interface WmiHost {
   bootedAt?(): Date | null;
   nowMs?(): number;
   readonly timezone?: string;
+  readonly domainRole?: WindowsDomainRole;
   readonly os: { prettyName: string; version: string };
   readonly hardware: {
     manufacturer: string;
@@ -36,6 +39,7 @@ export interface WmiHost {
   getVolumeSerialNumber(letter: string): string;
   installedUpdates?(): readonly InstalledUpdate[];
   accountNameOf?(sid: string): string;
+  startupCommands?(): readonly StartupCommand[];
 }
 
 export type WmiRow = Record<string, string>;
@@ -46,6 +50,7 @@ export interface WmiClass {
   /** L'alias que `wmic` prend pour la meme classe. */
   readonly alias: string;
   readonly properties: readonly string[];
+  readonly brief: readonly string[];
   rows(host: WmiHost): WmiRow[];
 }
 
@@ -63,6 +68,7 @@ function logicalDiskRows(host: WmiHost): WmiRow[] {
       FileSystem: 'NTFS',
       FreeSpace: String(host.volumes.freeBytes(letter)),
       Name: `${letter}:`,
+      ProviderName: '',
       Size: String(host.volumes.capacityBytes(letter)),
       VolumeName: host.volumes.label(letter),
       VolumeSerialNumber: host.getVolumeSerialNumber(letter).replace('-', ''),
@@ -104,6 +110,7 @@ function csProductRows(host: WmiHost): WmiRow[] {
 function computerSystemRows(host: WmiHost): WmiRow[] {
   return [{
     Caption: host.hostname.toUpperCase(),
+    ...(host.domainRole === undefined ? {} : { DomainRole: String(host.domainRole) }),
     Manufacturer: host.hardware.manufacturer,
     Model: host.hardware.productName,
     Name: host.hostname.toUpperCase(),
@@ -188,6 +195,7 @@ function operatingSystemRows(host: WmiHost): WmiRow[] {
     Caption: host.os.prettyName,
     CSName: host.hostname.toUpperCase(),
     OSArchitecture: '64-bit',
+    ...(host.domainRole === undefined ? {} : { ProductType: String(productTypeOf(host.domainRole)) }),
     Version: host.os.version.split(' ')[0],
     ...(booted === null || booted === undefined ? {} : { LastBootUpTime: cimDateTime(booted.getTime(), host.timezone) }),
     ...(host.nowMs === undefined ? {} : { LocalDateTime: cimDateTime(host.nowMs(), host.timezone) }),
@@ -210,23 +218,30 @@ function quickFixRows(host: WmiHost): WmiRow[] {
   }));
 }
 
+function startupCommandRows(host: WmiHost): WmiRow[] {
+  return (host.startupCommands?.() ?? []).map(({ name, command, location, user, userSid }) => ({
+    Caption: name, Command: command, Description: name, Location: location, Name: name, User: user, UserSID: userSid,
+  }));
+}
+
 function declare(
-  name: string, alias: string, rows: (host: WmiHost) => WmiRow[], properties: readonly string[],
+  name: string, alias: string, rows: (host: WmiHost) => WmiRow[], properties: readonly string[], brief?: readonly string[],
 ): WmiClass {
-  return { name, alias, properties, rows };
+  return { name, alias, properties, rows, brief: brief ?? properties };
 }
 
 export const WMI_CLASSES: readonly WmiClass[] = [
   declare('Win32_LogicalDisk', 'logicaldisk', logicalDiskRows, [
     'Caption', 'Description', 'DeviceID', 'DriveType', 'FileSystem',
-    'FreeSpace', 'Name', 'Size', 'VolumeName', 'VolumeSerialNumber']),
+    'FreeSpace', 'Name', 'ProviderName', 'Size', 'VolumeName', 'VolumeSerialNumber'],
+  ['DeviceID', 'DriveType', 'FreeSpace', 'ProviderName', 'Size', 'VolumeName']),
   declare('Win32_DiskDrive', 'diskdrive', diskDriveRows, [
     'Caption', 'DeviceID', 'Index', 'InterfaceType', 'MediaType', 'Model',
     'Partitions', 'SerialNumber', 'Size', 'Status']),
   declare('Win32_ComputerSystemProduct', 'csproduct', csProductRows, [
     'IdentifyingNumber', 'Name', 'UUID', 'Vendor', 'Version']),
   declare('Win32_ComputerSystem', 'computersystem', computerSystemRows, [
-    'Caption', 'Manufacturer', 'Model', 'Name', 'NumberOfProcessors',
+    'Caption', 'DomainRole', 'Manufacturer', 'Model', 'Name', 'NumberOfProcessors',
     'SystemType', 'TotalPhysicalMemory']),
   declare('Win32_BIOS', 'bios', biosRows, [
     'Manufacturer', 'Name', 'ReleaseDate', 'SerialNumber', 'SMBIOSBIOSVersion', 'Version']),
@@ -239,10 +254,13 @@ export const WMI_CLASSES: readonly WmiClass[] = [
     'Architecture', 'Manufacturer', 'MaxClockSpeed', 'Name',
     'NumberOfCores', 'NumberOfLogicalProcessors']),
   declare('Win32_OperatingSystem', 'os', operatingSystemRows, [
-    'BuildNumber', 'Caption', 'CSName', 'LastBootUpTime', 'LocalDateTime', 'OSArchitecture', 'Version']),
+    'BuildNumber', 'Caption', 'CSName', 'LastBootUpTime', 'LocalDateTime', 'OSArchitecture', 'ProductType', 'Version']),
   declare('Win32_QuickFixEngineering', 'qfe', quickFixRows, [
     'Caption', 'CSName', 'Description', 'FixComments', 'HotFixID', 'InstallDate',
-    'InstalledBy', 'InstalledOn', 'Name', 'ServicePackInEffect', 'Status']),
+    'InstalledBy', 'InstalledOn', 'Name', 'ServicePackInEffect', 'Status'],
+  ['Description', 'FixComments', 'HotFixID', 'InstallDate', 'InstalledBy', 'InstalledOn', 'Name', 'ServicePackInEffect', 'Status']),
+  declare('Win32_StartupCommand', 'startup', startupCommandRows, [
+    'Caption', 'Command', 'Description', 'Location', 'Name', 'SettingID', 'User', 'UserSID']),
 ];
 
 /**

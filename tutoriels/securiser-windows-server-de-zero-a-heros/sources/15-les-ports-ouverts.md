@@ -20,6 +20,7 @@ Lisons-la colonne par colonne.
 
 - **`Proto`** : TCP ou UDP. TCP établit une connexion, comme un appel téléphonique ; UDP envoie un message, comme une carte postale. En UDP, il n'y a donc pas d'état `LISTENING` : la boîte aux lettres existe, c'est tout.
 - **`Local Address`** : l'adresse et le port sur lesquels le programme attend. `0.0.0.0` veut dire « toutes mes adresses IPv4 », `[::]` « toutes mes adresses IPv6 ». Un programme qui écouterait sur `127.0.0.1` ne serait joignable que depuis le serveur lui-même.
+- **`State`** : `LISTENING` veut dire « j'attends ». Une ligne `TIME_WAIT` est une conversation terminée, que Windows garde encore quelques minutes dans ses papiers avant de la jeter.
 - **`PID`** : le numéro du processus.
 
 ::: info
@@ -36,7 +37,7 @@ Un numéro de processus ne dit pas grand-chose à un humain. PowerShell peut fai
 
 {{step:ch15-svchost}}
 
-`Dnscache` est le client DNS de Windows. Voilà notre premier suspect : pourquoi un **client** attendrait-il des visites ?
+Le **DNS** est l'annuaire du réseau : on lui donne un nom de machine, il rend une adresse. `Dnscache` est le client DNS de Windows, c'est-à-dire celui qui pose les questions. Voilà notre premier suspect : pourquoi un **client** attendrait-il des visites ?
 
 ### Vu de l'extérieur
 
@@ -60,7 +61,7 @@ C'est maintenant que le métier commence. Pour chaque port, une seule question c
 |------|---------|-----------------|----------|
 | 22 TCP | SSH | les bureaux | garder, limiter |
 | 135 TCP | RPC, l'aiguilleur des services de Windows | Windows lui-même, en local | garder, fermer au pare-feu |
-| 139 TCP | partage de fichiers par NetBIOS | **personne** | **fermer** |
+| 139 TCP, 137 et 138 UDP | partage de fichiers par NetBIOS, et l'annonce des noms qui va avec | **personne** | **fermer** |
 | 445 TCP | partage de fichiers SMB | les bureaux, la sauvegarde | garder, limiter |
 | 3389 TCP | Bureau à distance | les bureaux | garder, limiter |
 | 5986 TCP | WinRM en HTTPS | `PC-ADMIN` | garder, limiter |
@@ -70,13 +71,15 @@ C'est maintenant que le métier commence. Pour chaque port, une seule question c
 
 Le 135 est un cas à part : des services internes de Windows s'appuient sur RPC, et l'arrêter casserait le serveur. On ne ferme donc pas le programme, on empêchera les visiteurs d'y arriver ; ce sera le travail du pare-feu, au chapitre 16. Les trois lignes « personne », en revanche, sont pour nous.
 
+Sur un vrai serveur, vous verriez aussi quelques numéros à partir de 49664. Ce sont encore des services RPC, qui prennent un port libre au démarrage et le confient au 135. Notre laboratoire ne les montre pas ; chez vous, traitez-les comme le 135.
+
 ::: warning
 « Je ne sais pas à quoi ça sert » n'est pas une raison de fermer. C'est une raison de **chercher**. Fermez un port dont vous ignorez le rôle, et vous découvrirez à quoi il servait au pire moment, un lundi à neuf heures.
 :::
 
 ### Fermer le 139 : adieu NetBIOS
 
-Dans les années 1980, les PC se parlaient par **NetBIOS**, un système où chaque machine criait son nom sur le réseau. Le partage de fichiers passait alors par le port 139. Depuis Windows 2000, il passe directement par le 445, et NetBIOS n'est gardé que par politesse envers des machines qui n'existent plus. `nbtstat -n` montre ce que notre serveur continue pourtant à crier :
+Dans les années 1980, les PC se parlaient par **NetBIOS**, un système où chaque machine criait son nom sur le réseau. Le partage de fichiers passait alors par le port 139, les noms et les annonces par les ports UDP 137 et 138. Depuis Windows 2000, il passe directement par le 445, et NetBIOS n'est gardé que par politesse envers des machines qui n'existent plus. `nbtstat -n` montre ce que notre serveur continue pourtant à crier :
 
 {{step:ch15-nbtstat}}
 
@@ -108,7 +111,7 @@ Au cabinet, les noms sont donnés par le DNS ou par le fichier `hosts`. Nous pou
 
 {{step:ch15-apres}}
 
-Les ports 139, 5353 et 5355 ont disparu. En UDP, il ne reste que l'heure.
+Les ports 137, 138, 139, 5353 et 5355 ont disparu. En UDP, il ne reste que l'heure.
 
 Avons-nous cassé quelque chose ? C'est la question à se poser après chaque fermeture. Le partage de la comptabilité doit toujours répondre, par le 445 :
 
@@ -120,12 +123,37 @@ Et du point de vue du pirate :
 
 Le 139 n'est plus là. Restent le 135 et le 445, ouverts à Internet tout entier. Nous ne pouvons pas arrêter ces deux programmes : l'un est vital pour Windows, l'autre pour la comptabilité. Il faut donc que quelqu'un, à l'entrée, trie les visiteurs. C'est tout l'objet du prochain chapitre.
 
+### À vous de jouer
+
+**Et chez Marie ?** Nous avons examiné le serveur sous toutes les coutures. Faites le même travail sur `PC-COMPTA`, le poste de Marie : que laisse-t-il écouter ? Pour chaque port, posez la question du chapitre : **qui en a besoin ?** L'un d'eux a été ouvert par nous. Lequel, et quand ?
+
+### Correction
+
+**Et chez Marie ?** La console du poste de Marie, en `Administrator` :
+
+{{step:ch15-exo-compta}}
+
+| Port | Qui en a besoin ? |
+|------|-------------------|
+| 135, 445 | personne au cabinet : Marie ne partage rien, elle **utilise** le partage du serveur |
+| 137, 138 (UDP), 139 | personne, c'est NetBIOS, comme sur le serveur |
+| 22 | personne : c'est un choix de notre laboratoire. Sur un vrai poste Windows, le serveur SSH est une option à installer |
+| 123 (UDP) | l'horloge du poste, qui doit rester à l'heure |
+| 5353, 5355 (UDP) | personne : les crieurs publics |
+| 5985 | nous : c'est WinRM, allumé au chapitre 14 |
+
+Le dernier est le plus instructif. Personne ne nous l'a imposé : nous l'avons ouvert un après-midi, pour administrer ce poste à distance, et sans cet exercice nous l'aurions peut-être oublié. C'est ainsi que naissent les ports mystérieux. Il nous servira encore plus loin dans le livre, alors nous le gardons, mais nous le **notons**.
+
+Le piège était de confondre « se connecter à un partage » et « partager ». Pour ouvrir `\\SRV-ARPEGE\Compta`, le poste n'a pas besoin d'écouter sur le 445 : c'est lui qui appelle. Seul celui qui répond au téléphone a besoin d'une sonnerie.
+
+Nous ne changeons rien ici pour l'instant. Les crieurs publics des postes se tairont d'un seul coup quand nous aurons un domaine, et le patron préfère que l'on ne visite pas les bureaux un par un.
+
 ::: summary
 - Un port ouvert est un **programme qui écoute** ; chaque programme qui écoute agrandit la **surface d'attaque**.
 - `netstat -ano` et `Get-NetTCPConnection -State Listen` montrent l'intérieur ; `tasklist /svc` dit quels services se cachent dans un `svchost` ; `nmap` montre l'extérieur. Il faut les deux points de vue.
 - `0.0.0.0` et `[::]` : toutes les adresses ; `127.0.0.1` : le serveur seul.
 - Pour chaque port : **qui en a besoin ?** Personne : on arrête le programme. Quelques-uns : on le garde, et on trie au pare-feu.
-- **NetBIOS** (139) se coupe carte par carte avec `SetTcpipNetbios`, valeur 2 ; le partage continue par le 445.
+- **NetBIOS** (137 à 139) se coupe carte par carte avec `SetTcpipNetbios`, valeur 2 ; le partage continue par le 445.
 - **LLMNR** (5355) et **mDNS** (5353) laissent n'importe qui se faire passer pour un serveur ; `EnableMulticast` et `EnableMDNS` à 0 les font taire.
 - Après chaque fermeture, on vérifie que ce qui doit marcher marche encore.
 :::

@@ -17,6 +17,7 @@
  *   config-crypto-map, config-ipsec-profile, config-ikev2-*
  */
 
+import type { Ospfv3InterfaceSettings } from '../router/RouterOSPFIntegration';
 import type { ExecScope } from './cisco/CiscoExecScope';
 import type { CommandSpec } from '@/cli/CommandTable';
 import type { SocleLegend } from './CiscoShellBase';
@@ -184,7 +185,7 @@ import {
   ospfInterfaceSpecs,
   ospfIpv6ShowSpecs, routerOspfSpecs, routerOspfv3Specs,
   setOspfv3InterfaceParams, enableOspfv3OnInterface, disableOspfv3OnInterface,
-  setOspfv3InterfaceAuthentication,
+  ospfv3Association,
 } from './cisco/CiscoOspfCommands';
 import {
   buildIPSecGlobalCommands, buildISAKMPPolicyCommands, buildISAKMPProfileCommands, buildISAKMPKeyringCommands,
@@ -306,6 +307,16 @@ function pemIsComplete(lines: readonly string[]): boolean {
   const keyStarted = lines.some((entry) => entry.includes('PRIVATE KEY-----') && entry.includes('BEGIN'));
   const keyEnded = lines.some((entry) => entry.includes('PRIVATE KEY-----') && entry.includes('END'));
   return keyStarted ? keyEnded && certificates >= 2 : certificates >= 1;
+}
+
+const NULL_INTERFACE = 'Null0';
+
+interface Ipv6RouteStatement {
+  readonly prefix: IPv6Address;
+  readonly prefixLength: number;
+  readonly nextHop: IPv6Address | null;
+  readonly iface?: string;
+  readonly preference?: number;
 }
 
 export class CiscoIOSShell extends CiscoShellBase<Router> implements IRouterShell, CiscoShellContext, CiscoACLShellContext {
@@ -608,7 +619,9 @@ export class CiscoIOSShell extends CiscoShellBase<Router> implements IRouterShel
           this.setMode('config-router-ospfv3' as CiscoShellMode);
           return '';
         },
+        fermerOspf: () => { this.r()._disableOSPFv3(); return ''; },
         poserRoute: (mots) => this.poserRouteIpv6([...mots]),
+        withdrawRoute: (words) => this.withdrawIpv6Route([...words]),
       })),
       ...securityGlobalSpecs(this),
       ...classMapSubmodeSpecs(this),
@@ -1064,6 +1077,14 @@ export class CiscoIOSShell extends CiscoShellBase<Router> implements IRouterShel
         ],
       }, 'networkType'),
       {
+        id: 'ipv6-ospf-mtu-ignore',
+        path: ['ipv6', 'ospf', 'mtu-ignore'],
+        description: 'Ignores the MTU in DBD packets',
+        modes: ['config-if', 'config-subif'], minPrivilege: 15,
+        run: () => this.appliquerOspfv3({ mtuIgnore: true }),
+        undo: () => this.appliquerOspfv3({ mtuIgnore: false }),
+      },
+      {
         id: 'ipv6-ospf-authentication-ipsec',
         path: ['ipv6', 'ospf', 'authentication', 'ipsec', 'spi',
           {
@@ -1089,14 +1110,16 @@ export class CiscoIOSShell extends CiscoShellBase<Router> implements IRouterShel
         description: 'Enable authentication',
         undoDescription: 'Disable authentication',
         modes: ['config-if', 'config-subif'], minPrivilege: 15,
-        run: () => {
+        run: (_session, args) => {
           const iface = this.selectedInterfaceName();
-          if (iface) setOspfv3InterfaceAuthentication(this.d(), iface, true);
+          if (iface) {
+            setOspfv3InterfaceParams(this.d(), iface, { authentication: ospfv3Association(args.spi, args.algorithme, args.cle) });
+          }
           return '';
         },
         undo: () => {
           const iface = this.selectedInterfaceName();
-          if (iface) setOspfv3InterfaceAuthentication(this.d(), iface, false);
+          if (iface) setOspfv3InterfaceParams(this.d(), iface, { authentication: undefined });
           return '';
         },
       },
@@ -1107,7 +1130,7 @@ export class CiscoIOSShell extends CiscoShellBase<Router> implements IRouterShel
         modes: ['config-if', 'config-subif'], minPrivilege: 15,
         run: () => {
           const iface = this.selectedInterfaceName();
-          if (iface) setOspfv3InterfaceAuthentication(this.d(), iface, false);
+          if (iface) setOspfv3InterfaceParams(this.d(), iface, { authentication: undefined });
           return '';
         },
       },
@@ -1143,7 +1166,7 @@ export class CiscoIOSShell extends CiscoShellBase<Router> implements IRouterShel
     ];
   }
 
-  private appliquerOspfv3(patch: Record<string, unknown>): string {
+  private appliquerOspfv3(patch: Ospfv3InterfaceSettings): string {
     const iface = this.selectedInterfaceName();
     if (iface) setOspfv3InterfaceParams(this.d(), iface, patch);
     return '';
@@ -1294,6 +1317,16 @@ export class CiscoIOSShell extends CiscoShellBase<Router> implements IRouterShel
 
   clearSecurityAssociationsForPeer(peer: string): void {
     this.d()._getIPSecEngineInternal()?.clearSAsForPeer(peer);
+  }
+
+  tunnelSettingsChanged(iface: string): void {
+    this.d().tunnelSettingsChanged(iface);
+  }
+
+  canonicalInterfaceName(typed: string): string | null {
+    const [, family, number] = /^([a-z-]+?)([\d/.]+)$/i.exec(typed) ?? [];
+    const virtual = TYPES_VIRTUELS[family?.toLowerCase() ?? ''];
+    return this.resolveInterfaceName(typed) ?? (virtual === undefined ? null : `${virtual}${number}`);
   }
 
   setTunnelProtection(iface: string, profile: string, shared: boolean): void {
@@ -2722,7 +2755,8 @@ export class CiscoIOSShell extends CiscoShellBase<Router> implements IRouterShel
           sourceIP ?? undefined, { sizeBytes: parsed.sizeBytes },
         )
         .then(results => formatCiscoPing(
-          parsed.target, parsed.count, parsed.timeoutMs, results, parsed.sizeBytes));
+          parsed.target, parsed.count, parsed.timeoutMs, results, parsed.sizeBytes,
+          { source: sourceIP ?? undefined }));
       return '';
     }
 
@@ -2734,9 +2768,10 @@ export class CiscoIOSShell extends CiscoShellBase<Router> implements IRouterShel
       return router
         .executePingSequence(
           new IPAddress(adresse), parsed.count, parsed.timeoutMs, sourceIP ?? undefined,
-          parsed.vrf === undefined ? undefined : { vrf: parsed.vrf })
+          { sizeBytes: parsed.sizeBytes, df: parsed.df, ...(parsed.vrf === undefined ? {} : { vrf: parsed.vrf }) })
         .then(results => formatCiscoPing(
-          adresse, parsed.count, parsed.timeoutMs, results, parsed.sizeBytes));
+          adresse, parsed.count, parsed.timeoutMs, results, parsed.sizeBytes,
+          { source: sourceIP ?? undefined, df: parsed.df }));
     });
 
     return '';
@@ -2826,52 +2861,44 @@ export class CiscoIOSShell extends CiscoShellBase<Router> implements IRouterShel
     return null;
   }
 
-  /** Le corps de `ipv6 route`, tel que le glouton le portait. */
-  private poserRouteIpv6(args: string[]): string {
-    const parseIpv6OrNull = (texte: string): IPv6Address | null => {
-      try { return new IPv6Address(texte); } catch { return null; }
+  private ipv6RouteOf(args: readonly string[]): Ipv6RouteStatement | string {
+    const parsed = (text: string): IPv6Address | null => {
+      try { return new IPv6Address(text); } catch { return null; }
     };
+    const [destination, ...words] = args;
+    const slash = destination.indexOf('/');
+    if (slash === -1) return '% Invalid prefix format';
+    const prefixLength = parseInt(destination.substring(slash + 1), 10);
+    if (isNaN(prefixLength) || prefixLength < 0 || prefixLength > 128) throw new CliInvalidInput();
+    const prefix = parsed(destination.substring(0, slash));
+    if (prefix === null) return '% Invalid prefix format';
+
+    const [first, ...rest] = /^[a-z-]+$/i.test(words[0] ?? '') && words[1] !== undefined ? [`${words[0]}${words[1]}`, ...words.slice(2)] : words;
+    const isNull = /^null0$/i.test(first ?? '');
+    const iface = isNull ? NULL_INTERFACE : (first === undefined ? null : resolveInterfaceName(this.r(), first)) ?? undefined;
+    const gateway = iface === undefined ? first : (!isNull && rest[0]?.includes(':') ? rest.shift() : undefined);
+    const nextHop = gateway === undefined ? null : parsed(gateway);
+    if (gateway !== undefined && nextHop === null) return '% Invalid next-hop address';
+    const [distance, extra] = rest;
+    if (extra !== undefined) throw new CliInvalidInput({ token: extra });
+    if (distance !== undefined && (!/^\d+$/.test(distance) || Number(distance) < 1 || Number(distance) > 254)) throw new CliInvalidInput({ token: distance });
+    return { prefix, prefixLength, nextHop, ...(iface === undefined ? {} : { iface }), ...(distance === undefined ? {} : { preference: Number(distance) }) };
+  }
+
+  private poserRouteIpv6(args: string[]): string {
     if (args.length < 2) return '% Incomplete command.';
-    // ipv6 route <prefix>/<len> <next-hop>
-    const prefixStr = args[0];
-    const nextHopStr = args[1];
-    const slashIdx = prefixStr.indexOf('/');
-    if (slashIdx === -1) return '% Invalid prefix format';
-    const prefix = prefixStr.substring(0, slashIdx);
-    const prefixLen = parseInt(prefixStr.substring(slashIdx + 1), 10);
-    if (isNaN(prefixLen) || prefixLen < 0 || prefixLen > 128) throw new CliInvalidInput();
-    let prefixAddr: IPv6Address;
-    try {
-      prefixAddr = new IPv6Address(prefix);
-    } catch {
-      return '% Invalid prefix format';
-    }
-
-    const egress = this.r().getPort(nextHopStr);
-    const tailStart = egress ? (args[2] !== undefined && /[:]/.test(args[2]) ? 3 : 2) : 2;
-    const distanceWord = args[tailStart];
-    if (args.length > tailStart + 1) throw new CliInvalidInput({ token: args[tailStart + 1] });
-    let preference: number | undefined;
-    if (distanceWord !== undefined) {
-      if (!/^\d+$/.test(distanceWord) || Number(distanceWord) < 1 || Number(distanceWord) > 254) {
-        throw new CliInvalidInput({ token: distanceWord });
-      }
-      preference = Number(distanceWord);
-    }
-
-    if (egress) {
-      const viaHop = tailStart === 3 ? parseIpv6OrNull(args[2]) : null;
-      if (tailStart === 3 && !viaHop) return '% Invalid next-hop address';
-      this.r().addIPv6StaticRoute(prefixAddr, prefixLen, viaHop, 0,
-        { iface: egress.getName(), ...(preference !== undefined ? { preference } : {}) });
-      return '';
-    }
-
-    const nextHop = parseIpv6OrNull(nextHopStr);
-    if (!nextHop) return '% Invalid next-hop address';
-    this.r().addIPv6StaticRoute(prefixAddr, prefixLen, nextHop, 0,
-      preference !== undefined ? { preference } : undefined);
+    const route = this.ipv6RouteOf(args);
+    if (typeof route === 'string') return route;
+    const { prefix, prefixLength, nextHop, iface, preference } = route;
+    this.r().addIPv6StaticRoute(prefix, prefixLength, nextHop, 0, { ...(iface === undefined ? {} : { iface }), ...(preference === undefined ? {} : { preference }) });
     return '';
   }
 
+  private withdrawIpv6Route(args: string[]): string {
+    const route = this.ipv6RouteOf(args);
+    if (typeof route === 'string') return route;
+    const { prefix, prefixLength, nextHop, iface } = route;
+    const exit = { ...(nextHop === null ? {} : { nextHop }), ...(iface === undefined ? {} : { iface }) };
+    return this.r().removeIPv6StaticRoute(prefix, prefixLength, exit) ? '' : '% Route not found';
+  }
 }

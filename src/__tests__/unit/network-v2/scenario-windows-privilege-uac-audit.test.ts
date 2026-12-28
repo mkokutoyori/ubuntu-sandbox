@@ -74,10 +74,15 @@ describe('Scénario 5 (Windows) — audit des privilèges et élévations : 4672
   });
 
   describe('événements UAC et élévations', () => {
-    it('gap confirmé : EventID 4673 (appel de service privilégié) n\'existe pas du tout dans le simulateur', async () => {
+    it('EventID 4673 naît du changement d\'heure une fois Non Sensitive Privilege Use activé', async () => {
       const dc = new WindowsServer('DC01');
-      const out = await run(ps(dc), "Get-WinEvent -FilterHashtable @{ LogName = 'Security'; Id = 4673; StartTime = (Get-Date).AddHours(-24) }");
-      expect(out).not.toMatch(/No events were found/i);
+      dc.setCurrentUser('Administrator');
+      const events = "Get-WinEvent -FilterHashtable @{ LogName = 'Security'; Id = 4673; StartTime = (Get-Date).AddHours(-24) }";
+      await run(ps(dc), 'Set-Date -Adjust 0:1:0');
+      expect(await run(ps(dc), events)).toMatch(/No events were found/i);
+      await dc.executeCmdCommand('auditpol /set /subcategory:"Non Sensitive Privilege Use" /success:enable');
+      await run(ps(dc), 'Set-Date -Adjust 0:1:0');
+      expect(await run(ps(dc), events)).toContain('A privileged service was called.');
     });
 
     it('gap confirmé : EventID 4688 ne contient jamais MandatoryLabel ni TokenElevationType — impossible de distinguer une élévation UAC d\'une connexion administrateur directe', async () => {

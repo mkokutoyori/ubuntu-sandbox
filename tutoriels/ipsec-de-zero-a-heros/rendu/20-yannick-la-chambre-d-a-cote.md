@@ -5,7 +5,7 @@ Chambre 14. Yannick, son verre de cidre, son portable sous Linux. Il a vu Solèn
 Son cas a l'air plus simple que le précédent : vous connaissez strongSwan depuis le chapitre 11, le guichet de Tréval est ouvert, son compte existe. Il y a pourtant une question nouvelle, et elle est sérieuse : Solène est **déjà connectée**, depuis le **même hôtel**, derrière la **même adresse publique**.
 
 ```powershell
-PS C:\Users\User> rasdial Moulins solene Levain-Chef-7
+PS C:\Users\Administrator> rasdial Moulins solene Levain-Chef-7
 Connecting to Moulins...
 Verifying username and password...
 Registering your computer on the network...
@@ -22,7 +22,7 @@ D'abord, la confiance. Le certificat de l'autorité, et son empreinte, que Yanni
 ```console
 root@nomade-lnx:~# curl -s ftp://yannick:Froment1902@203.0.113.22/moulins-ca.crt -o /etc/ipsec.d/cacerts/moulins-ca.crt
 root@nomade-lnx:~# openssl x509 -in /etc/ipsec.d/cacerts/moulins-ca.crt -noout -fingerprint -sha1
-sha1 Fingerprint=57:D6:7C:9D:59:61:60:F6:61:70:14:5D:20:FA:ED:6F:26:30:80:DA
+sha1 Fingerprint=A8:D7:C5:B7:66:2A:2C:AD:9C:DD:DD:69:A7:4A:4D:50:10:96:AF:C9
 ```
 
 Le dossier est celui du chapitre 18 : `/etc/ipsec.d/cacerts`. strongSwan y cherche les autorités auxquelles il a le droit de croire.
@@ -89,12 +89,12 @@ EAP method EAP_MSCHAPV2 succeeded, MSK established
 authentication of '192.168.1.21' (myself) with EAP
 authentication of 'C=FR, ST=Bretagne, L=Treval, O=Les Moulins de Treval, OU=Informatique, CN=203.0.113.2' with EAP successful
 IKE_SA moulins[1] established between 192.168.1.21[192.168.1.21]...203.0.113.2[C=FR, ST=Bretagne, L=Treval, O=Les Moulins de Treval, OU=Informatique, CN=203.0.113.2]
-scheduling reauthentication in 9851s
-maximum IKE_SA lifetime 10391s
+scheduling reauthentication in 9991s
+maximum IKE_SA lifetime 10531s
 installing DNS server 10.10.0.20 to /etc/resolv.conf
 installing new virtual IP 10.99.0.11
 selected proposal: ESP:AES_CBC_256/HMAC_SHA2_256_128/NO_EXT_SEQ
-CHILD_SA moulins{1} established with SPIs e0271268_i 2892953a_o and TS 10.99.0.11/32 === 10.10.0.0/24
+CHILD_SA moulins{1} established with SPIs b0a9766a_i 0d607f72_o and TS 10.99.0.11/32 === 10.10.0.0/24
 connection 'moulins' established successfully
 ```
 
@@ -123,7 +123,7 @@ root@nomade-lnx:~# curl -s http://10.10.0.20/
 Et Solène ?
 
 ```powershell
-PS C:\Users\User> ping -n 2 10.10.0.20
+PS C:\Users\Administrator> ping -n 2 10.10.0.20
 Pinging 10.10.0.20 with 32 bytes of data:
 Reply from 10.10.0.20: bytes=32 time<1ms TTL=63
 Reply from 10.10.0.20: bytes=32 time<1ms TTL=63
@@ -218,6 +218,29 @@ root@nomade-lnx:~# ip route show table 220
 10.10.0.0/24 via 192.168.1.1 dev eth0 proto static src 10.99.0.11
 root@nomade-lnx:~# cat /etc/resolv.conf
 nameserver 10.10.0.20   # by strongSwan
+# This is /run/systemd/resolve/stub-resolv.conf managed by man:systemd-resolved(8).
+# Do not edit.
+#
+# This file might be symlinked as /etc/resolv.conf. If you're looking at
+# /etc/resolv.conf and seeing this text, you have followed the symlink.
+#
+# This is a dynamic resolv.conf file for connecting local clients to the
+# internal DNS stub resolver of systemd-resolved. This file lists all
+# configured search domains.
+#
+# Run "resolvectl status" to see details about the uplink DNS servers
+# currently in use.
+#
+# Third party programs should typically not access this file directly, but only
+# through the symlink at /etc/resolv.conf. To manage man:resolv.conf(5) in a
+# different way, replace this symlink by a static file or a different symlink.
+#
+# See man:systemd-resolved.service(8) for details about the supported modes of
+# operation for /etc/resolv.conf.
+
+nameserver 127.0.0.53
+options edns0 trust-ad
+search .
 ```
 
 L'adresse prêtée, `10.99.0.11`, est posée sur `eth0`, à côté de celle de l'hôtel. La route vers Tréval est dans la fameuse table **220**. Et `resolv.conf` a changé, avec un petit mot de l'auteur : `# by strongSwan`.
@@ -286,7 +309,7 @@ root@nomade-lnx:~# curl -s http://commandes.moulins.example/
 ```
 
 ```powershell
-PS C:\Users\User> curl.exe -s http://commandes.moulins.example/
+PS C:\Users\Administrator> curl.exe -s http://commandes.moulins.example/
 <html><body><h1>Moulins de Treval - commandes de farine</h1></body></html>
 ```
 
@@ -349,16 +372,16 @@ FGT-TREVAL (policy) # end
 La politique 61 porte une ligne que nous n'avions jamais utilisée : `set groups "GRP-COMPTA"`. Elle ne s'applique qu'aux membres de ce groupe, quelle que soit leur adresse du jour.
 
 ```powershell
-PS C:\Users\User> curl.exe -s -m 5 http://compta.moulins.example:8080/
-PS C:\Users\User> rasdial Moulins /disconnect
+PS C:\Users\Administrator> curl.exe -s -m 5 http://compta.moulins.example:8080/
+PS C:\Users\Administrator> rasdial Moulins /disconnect
 Command completed successfully.
-PS C:\Users\User> rasdial Moulins solene Levain-Chef-7
+PS C:\Users\Administrator> rasdial Moulins solene Levain-Chef-7
 Connecting to Moulins...
 Verifying username and password...
 Registering your computer on the network...
 Successfully connected to Moulins.
 Command completed successfully.
-PS C:\Users\User> curl.exe -s http://compta.moulins.example:8080/
+PS C:\Users\Administrator> curl.exe -s http://compta.moulins.example:8080/
 Moulins de Treval - comptabilite
 ```
 
@@ -459,7 +482,7 @@ root@nomade-lnx:~# curl -s http://commandes.moulins.example/
 ```
 
 ```powershell
-PS C:\Users\User> ping -n 2 10.10.0.20
+PS C:\Users\Administrator> ping -n 2 10.10.0.20
 Pinging 10.10.0.20 with 32 bytes of data:
 Reply from 10.10.0.20: bytes=32 time<1ms TTL=63
 Reply from 10.10.0.20: bytes=32 time<1ms TTL=63

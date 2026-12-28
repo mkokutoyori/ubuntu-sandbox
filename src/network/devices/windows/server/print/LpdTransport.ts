@@ -153,8 +153,8 @@ export function submitLpdPrintJob(
   tcpStack: TcpStack, serverAddress: string, queueName: string,
   documentName: string, owner: string, hostname: string, contentBytes: Uint8Array,
 ): LpdSubmitResult {
-  const socket = tcpStack.connect(serverAddress, LPD_PORT);
-  if (!socket || socket.state !== 'established') {
+  const socket = tcpStack.connectNow(serverAddress, LPD_PORT);
+  if (!socket) {
     return { ok: false, error: `lpr: could not connect to ${serverAddress}:${LPD_PORT}` };
   }
 
@@ -208,8 +208,8 @@ export function submitLpdPrintJob(
 
 /** `Send queue state (short)` — one line per job, or `no entries`. */
 export function queryLpdQueueState(tcpStack: TcpStack, serverAddress: string, queueName: string): string | null {
-  const socket = tcpStack.connect(serverAddress, LPD_PORT);
-  if (!socket || socket.state !== 'established') return null;
+  const socket = tcpStack.connectNow(serverAddress, LPD_PORT);
+  if (!socket) return null;
 
   let response: Uint8Array | null = null;
   const unsub = socket.onData((d) => { response = toBytes(d); });

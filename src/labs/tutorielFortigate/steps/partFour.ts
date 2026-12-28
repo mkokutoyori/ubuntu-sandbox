@@ -1,4 +1,5 @@
 import type { TutorialStep } from '@/labs/tutorial/engine';
+import { REPLIES } from '@/labs/tutorial/pingResults';
 import { fortios, host, powershell } from './builders';
 
 const ACCEPTED = /^(?![\s\S]*(?:error|Unknown action|Command fail|Parsing error|parse error))[\s\S]*$/i;
@@ -130,7 +131,7 @@ export const TELEWORK_STEPS: readonly TutorialStep[] = [
   host('ch16-routes-split', PORTABLE, 'ip route\nip rule\nip route show table 220', [/default via 203\.0\.113\.9/, /220:\s+from all lookup 220/, /192\.168\.10\.0\/24 via 203\.0\.113\.9 dev eth0 proto static src 192\.168\.200\.10/]),
   host('ch16-deconnexion', PORTABLE, 'ipsec down siege\nip -4 addr show eth0', [/IKE_SA \[\d+\] closed successfully/], { forbids: [/inet 192\.168\.200\.10/] }),
 
-  powershell('ch16w-poste', WINDOWS, 'ipconfig\nping -n 2 203.0.113.2', [/IPv4 Address[ .]*: 203\.0\.113\.14/, /Received = 2/]),
+  powershell('ch16w-poste', WINDOWS, 'ipconfig\nping -n 2 203.0.113.2', [/IPv4 Address[ .]*: 203\.0\.113\.14/, REPLIES(2)]),
   host('ch16w-tftp', ADMIN, [
     'apt install -y tftpd-hpa',
     'sed -i \'s/TFTP_OPTIONS="--secure"/TFTP_OPTIONS="--secure --create"/\' /etc/default/tftpd-hpa',
@@ -194,7 +195,7 @@ export const TELEWORK_STEPS: readonly TutorialStep[] = [
   powershell('ch16w-connexion', WINDOWS, 'rasdial Siege paul.martin Clientele2026!', [/Successfully connected to Siege\./]),
   powershell('ch16w-adresse', WINDOWS, 'ipconfig', [/PPP adapter Siege:[\s\S]*192\.168\.201\.10/], { head: 7, tail: 7 }),
   fortios('ch16w-passerelle', 'diagnose vpn ike gateway list name VPN-Nomades', [/paul\.martin/, /192\.168\.201\.10/]),
-  powershell('ch16w-ping', WINDOWS, 'ping -n 3 192.168.10.10\nroute print -4', [/Received = 3/, /192\.168\.10\.0\s+255\.255\.255\.0\s+On-link\s+192\.168\.201\.10/]),
+  powershell('ch16w-ping', WINDOWS, 'ping -n 3 192.168.10.10\nroute print -4', [REPLIES(3), /192\.168\.10\.0\s+255\.255\.255\.0\s+On-link\s+192\.168\.201\.10/]),
   powershell('ch16w-deconnexion', WINDOWS, 'rasdial Siege /disconnect', [/Command completed successfully\./]),
   fortios('ch16w-liberee', 'diagnose vpn ike gateway list name VPN-Nomades', [/^\s*$/]),
 ];

@@ -1017,6 +1017,7 @@ export class CiscoTerminalSession extends CLITerminalSession {
       run: async (ctx) => {
         ctx.sink.line('Type escape sequence to abort.');
         ctx.sink.line(`Sending ${parsed.count}, ${parsed.sizeBytes}-byte ICMP Echos to ${parsed.target}, timeout is ${parsed.timeoutMs / 1000} seconds:`);
+        if (parsed.df) ctx.sink.line('Packet sent with the DF bit set');
         marksBase = this.lines.length;
         this.addLine('');
         this.notify();
@@ -1024,7 +1025,7 @@ export class CiscoTerminalSession extends CLITerminalSession {
         await dev.executePingSequence(targetIP, parsed.count, parsed.timeoutMs, undefined, {
           onResult: (row) => { if (ctx.cancelled()) return; results.push(row); repaintMarks(); },
           shouldStop: () => ctx.cancelled(),
-          sizeBytes: parsed.sizeBytes,
+          sizeBytes: parsed.sizeBytes, df: parsed.df,
         });
         if (ctx.cancelled()) return;
 

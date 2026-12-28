@@ -10,6 +10,28 @@ Format : `[famille] intitulé` puis constat / mesure / raison du report.
 
 ---
 
+## Journal de VRP : les messages sont ceux d'IOS
+
+Vu le 2026-12-27 avec `e2e/huawei-async-streaming.spec.ts` (« terminal monitor
+streams a syslog line »), rouge et laisse rouge expres : un routeur Huawei sous
+`terminal monitor` ecrit `%OSPF-5-ADJCHG: Process 1, Nbr 2.2.2.2 on
+GigabitEthernet0/0/0 from LOADING to FULL, Loading Done`, la phrase de Cisco, et
+l'essai attend une autre phrase de Cisco. `LoggingConfig.ts` porte 61 messages
+rediges pour IOS, et `renderHuawei` ne change que l'en-tete de la ligne
+(`%01OSPF/5/NOTIFICATIONS: ...`).
+
+Un vrai AR ecrit `%%01OSPF/4/NBR_CHANGE_E(l)[n]:Neighbor changes event: neighbor
+status changed. (ProcessId=256, NeighborAddress=2.1.16.172,
+NeighborEvent=LoadingDone, NeighborPreviousState=Loading,
+NeighborCurrentState=Full)` : capture d'une console, blog.csdn.net, article
+128084809. Les champs entre parentheses ont ete lus dans un resume de recherche,
+a relire sur la page avant de coder.
+
+Pas ferme : c'est un journal entier (module, severite, mnemonique et phrase de
+chaque evenement, plus `display logbuffer`, `trapbuffer` et ce qui part vers
+`info-center loghost`), la reference des journaux de VRP est sur
+support.huawei.com, qui rend 403, et chaque message demande donc une capture.
+
 ## Routeur Huawei AR (VRP), IPsec
 
 ### [ipsec] `tunnel local` d'une `ipsec policy` est range et rendu, jamais evalue
@@ -187,36 +209,12 @@ dynamique, `chap` et `usrgrp` presents, `xauthtype` rendu avant
 - `eap` (et donc `authusrgrp` en IKEv2) n'existe pas : il viendra avec
   l'EAP d'IKEv2 que le client Windows demande.
 
-### [fortios] `diagnose vpn ike gateway list` rend le modele d'un tunnel dial-up, pas son instance
-Un vrai FortiGate cree, pour chaque client d'une phase 1 `type dynamic`,
-une instance (`VPN-Teletravail_0`) dont la ligne `addr:` porte l'adresse
-locale et celle du client, et dont les compteurs `IKE SA`/`IPsec SA`
-comptent la negociation. Le rendu actuel liste le modele : `addr:
-0.0.0.0:500 -> 0.0.0.0:500`, `IKE SA: created 0/0`, meme quand un client
-strongSwan est connecte (livre FortiGate, chapitre 16) ; la ligne `addr`
-d'un tunnel statique porte aussi `0.0.0.0` au lieu de l'adresse de
-l'interface.
-**Mesure** : apres `ipsec up siege` sur PORTABLE, la vue nomme bien
-`xauth-user: marie.durand` et l'adresse attribuee, mais pas le pair.
-**Report** : le format exact d'une instance (nom suffixe, champs
-`tun_id`, `remote_location`, temps d'etablissement, SPI par selecteur) n'a
-pas ete capture sur le FortiOS 7.6.2 de reference ; il faut un client
-dial-up branche sur ce boitier pour le relever avant de l'ecrire.
-
-### [fortios] `diagnose vpn tunnel down` et `diagnose vpn ike gateway clear` ne defont pas un client dial-up
-Avec un client strongSwan connecte au modele dial-up `VPN-T` (laboratoire
-`strongswanDialupLab`), `diagnose vpn tunnel down VPN-T` ne rend rien,
-remet les compteurs `IKE SA` de `diagnose vpn ike gateway list` a `0/0`
-mais laisse `IPsec SA: created 0/1`, et n'emet aucun DELETE : le poste
-reste `1 up` et son journal ne voit rien. `diagnose vpn ike gateway clear`
-ne rend rien et ne change rien (`IKE SA: created 1/1`, poste `1 up`).
-`diagnose vpn tunnel down VPN-T_0` repond `Unknown phase2: VPN-T_0`, faute
-d'instance (entree precedente). Seul `IpsecEngine.clearSAsForPeer` defait
-les SA des deux cotes, le DELETE passant sur le fil (sonde
-`probe-charon-logs-through-sys-logger-like-strongswan-5-9-5.test.ts`).
-**Report** : ce que FortiOS 7.6.2 envoie au pair sur ces deux commandes
-(DELETE ou non) n'est pas atteste ; il faut d'abord l'instance dial-up de
-l'entree precedente, puis une capture.
+### [fortios] `diagnose vpn ike gateway list` : des champs d'une instance dial-up restent a relever
+L'instance (`VPN-Teletravail_0`) porte son nom, ses adresses, son
+utilisateur, l'adresse pretee et ses compteurs. Restent absents `tun_id`,
+`remote_location`, les temps d'etablissement et les SPI par selecteur :
+leur mise en forme n'a pas ete relevee sur le FortiOS 7.6.2 de reference
+(il faut un client dial-up branche sur ce boitier).
 
 ### [fortios] `session-ttl default never` : le rendu d'une session sans echeance n'est pas atteste
 `set default never` est accepte et EVALUE : la session recoit une echeance
@@ -339,73 +337,6 @@ OpenSSH rend par `kex_exchange_identification: Connection closed by
 remote host`) n'est pas source : la documentation Cisco n'est pas
 joignable d'ici. Le livre ne montre pas ce refus.
 
-### [linux] vsftpd : `listen_ipv6=YES` n'ecoute pas en double pile, et `/var/log/vsftpd.log` n'existe pas
-
-Mesure en portant le `/etc/vsftpd.conf` du paquet jammy (chapitre 20 du
-livre de securite Linux). `listen` et `listen_ipv6` sont rangees parmi les
-directives sans effet (`HARMLESS_DIRECTIVES`) : le service ecoute toujours
-`0.0.0.0:21`, la ou `listen_ipv6=YES` ouvre une socket `::` qui accepte
-aussi l'IPv4 (`ss` ecrit `*:21`, et les clients IPv4 apparaissent en
-`::ffff:a.b.c.d`). La pile TCP n'a pas de socket double pile
-(`IPV6_V6ONLY` a 0, la valeur par defaut de `net.ipv6.bindv6only`) : c'est
-la brique a construire, et les chapitres 1, 4 et 15 du livre, qui citent
-`0.0.0.0:21`, seront a reecrire avec elle. Par ailleurs `xferlog_enable=YES`
-fait ecrire a vsftpd `CONNECT`, `OK LOGIN`, `FAIL LOGIN` et les transferts
-dans `/var/log/vsftpd.log` (`logging.c` de vsftpd 3.0.5, lisible dans le
-tarball `vsftpd_3.0.5.orig.tar.gz` de archive.ubuntu.com) ; le simulateur
-n'ecrit rien.
-
-### [linux] chronyd ecoute le port 123 sans directive `allow`
-
-Mesure en preparant le chapitre 20 du livre de securite Linux : `ss -ulnp`
-montre `0.0.0.0:123 users:(("chronyd",...))` avec le `chrony.conf` de jammy,
-qui n'a aucune directive `allow`. chrony 4.2 (`ntp_io.c`, `NIO_Initialise` :
-`acquisitionport` vaut -1, donc `permanent_server_sockets` est faux ;
-`ntp_core.c`, « Keep server sockets open only when an address allowed »)
-n'ouvre le port serveur que lorsqu'un `allow` admet une adresse, et le
-client interroge ses sources depuis des sockets connectees a port
-ephemere. Le simulateur lie 123 a chaque demarrage
-(`LinuxChronyService.start`, `bindNtpPort(UDP_PORT_NTP)`) et la table
-`SERVICE_LISTENERS` le declare aussi. Le corriger change le moteur NTP
-(le client doit emettre depuis un port ephemere) et le chapitre 15 du
-livre, dont le scan UDP montre `123/udp open|filtered`.
-
-### [linux] des fichiers d'unite pour des paquets absents, et des unites statiques dites `enabled`
-
-Mesure avec `systemctl list-unit-files --type=service` sur un serveur :
-`apache2`, `mysql`, `postgresql`, `smbd`, `telnet`, `prometheus`… ont un
-fichier d'unite (`disabled`) alors que `dpkg -l` ne connait pas leur
-paquet : deux vues de la machine se contredisent. `systemd-journald`,
-`systemd-logind` et `dbus` sont `enabled`, la ou Ubuntu les livre sans
-section `[Install]` (`static`), et `networking.service` (ifupdown) n'existe
-pas sur un jammy netplan. `renderUnitFile` ecrit `WantedBy=multi-user.target`
-pour toute unite de base, et le demarrage n'allume que les unites
-`enabled` : rendre ces trois-la statiques suppose que le demarrage suive
-les `Wants=` des cibles. Le livre s'en tient a `list-units --state=running`
-et a `is-enabled` sur des unites nommees.
-
-### [linux] `dpkg -S` et `dpkg -L` repondent « need an action option »
-
-Mesure en preparant le chapitre 20 du livre de securite Linux :
-`dpkg -S /usr/sbin/vsftpd` et `dpkg -L vsftpd` repondent
-`dpkg: need an action option`, seul `-l` existe. Le vrai dpkg lit la liste
-complete des fichiers de chaque paquet (`/var/lib/dpkg/info/<paquet>.list`).
-La base des paquets du simulateur (`packages/PackageDatabase.ts`) n'en
-connait qu'une partie (`files`, `programFiles`, `units`) : un `-L` tire de
-la rendrait une liste amputee de `/usr/share/doc`, des pages de manuel et du
-reste, et un `-S` sur l'un de ces fichiers repondrait « no path found » a
-tort. Il faut d'abord que chaque paquet porte sa liste entiere, ecrite dans
-`/var/lib/dpkg/info` a l'installation.
-
-### [linux] le terminal par defaut est a la fois une console et un pseudo-terminal
-
-Mesure en portant `under_ssh` de ufw. `who` et `last` montrent une connexion
-console sur `tty1`, mais `tty` repond `/dev/pts/0`, et le shell n'a pas de
-processus `login` pour parent : il est rattache a `systemd` (pid 1). Il etait
-rattache au maitre `sshd`, ce qui faisait croire a tout programme qui remonte
-ses parents (ufw `under_ssh`) que la console etait une session ssh. Une vraie
-console Ubuntu est `systemd -> login -> -bash` sur `tty1`. Le corriger change
-le terminal de chaque test qui lit `ps`, `/proc/<pid>/stat` ou `tty`.
 
 ### [dns] le stub de systemd-resolved : ce que la version 255 reelle fait encore en plus
 Le stub relaie tous les types, tient le cache dans le `DnsCache` partage, passe le serveur suivant quand le courant se tait et s'y tient (`Current DNS Server`), recopie les sections authority et
@@ -414,11 +345,6 @@ vrai systemd-resolved 255.4 (`resolved-stub-oracle`, 24 questions ; le basculeme
 contre le vrai service (il passe par D-Bus, absent de l'environnement d'enregistrement) : le decompte de `Failure Transactions` pour un NODATA vient de la lecture des sources, pas d'une capture ; le
 vrai resolved degrade aussi le niveau de fonctionnalites d'un serveur (UDP+EDNS0, puis UDP, puis TCP) apres des echecs, le simulateur ne garde que le serveur courant ; un lien retire de netplan garde ses
 serveurs jusqu'au redemarrage du service (la couche declaree n'est effacee que lien par lien).
-
-### [linux] `netstat`, `ss` et `nc` nomment les adresses par une resolution inverse SYNCHRONE : derriere un amont qui repond de facon asynchrone, ils montrent l'adresse
-`ping`, `traceroute` et `tracepath` attendent maintenant le PTR avant d'ecrire la ligne (`ReverseNames.learn`, sonde `dns-agence-bancaire-reverse-names`). Restent trois afficheurs synchrones de bout en bout
-qui appellent encore `reverseNameOf` : `netstat` (sans `-n`), `ss -r` et `nc -v`. Pour un nom qui n'est pas dans `/etc/hosts` et dont le PTR vient d'un serveur qui recurse (le DC1 du lab), la premiere
-sortie montre l'adresse et la suivante le nom, le PTR etant entre-temps dans le cache du stub. Les trois peuvent reprendre le meme schema (apprendre les adresses de la table avant de la mettre en forme).
 
 ### [dig] ce que dig 9.18 fait encore et que le simulateur ne fait pas
 Les options d'affichage (`+[no]all`, `+[no]cmd`, `+[no]comments`, `+[no]question`, `+[no]answer`, `+[no]authority`, `+[no]additional`, `+[no]stats`, `+short`), la banniere avec la version du paquet,
@@ -536,8 +462,8 @@ compte rendu secondaire, pas d'une transcription ; les refus d'`eventcreate` (`I
 `Write-EventLog` dans un journal inconnu garde le libelle du fournisseur (`Cannot open log`), la vraie
 machine dit que le nom de source n'existe pas. `tzutil /s` n'accepte pas le suffixe `_dstoff`, `tzutil /?`
 et `eventcreate /?` ne sont pas ecrits (texte d'aide non source ; `eventcreate /?` repond meme par un refus d'argument), `eventcreate /s` (journal distant) est
-refuse, la table des fuseaux Windows ne porte que 17 entrees, et ni `tzutil /s` ni `eventcreate` ne
-verifient l'elevation (`Set-TimeZone` non plus).
+refuse, et ni `tzutil /s` ni `eventcreate` ne
+verifient l'elevation.
 
 ### [persistance] ce que la sauvegarde ne sait toujours pas ecrire, et une configuration modifiee ecrite en entier
 **Mesure** : (1) un `CiscoRouter` modifie ecrit tout son `running-config` (environ 600 octets) au lieu des
@@ -567,17 +493,6 @@ difference de lignes casserait les dependances (`interface` puis ses sous-comman
 par bloc de mode. (2) Chaque famille d'objets Oracle demande une section dans `OracleStateDelta.ts` (une entree,
 un enumerateur sur le catalogue et sa restitution). (3) Chaque role Windows demande un `RolePersister`
 (`src/store/windowsServerRoles.ts`).
-
-### [persistance] un repertoire parent que l'export omet revient `root:root 0755` a l'import
-**Mesure** (lab `labs/ecommerce-lumiere/topology.json`, ORA-PRD ; meme forme dans `tutoriels/rman-de-zero-a-heros/labs/refuge.json`,
-SRV-ORA) : construit, `/home/oracle` appartient a `oracle:oinstall` ; l'export ne l'ecrit pas, car il ne differe pas du jumeau, qui
-provisionne Oracle lui aussi ; il n'ecrit que `/home/oracle/scripts` et `/home/oracle/logs`. A l'import, `restoreLinuxFiles` cree
-ces deux repertoires avec leurs parents manquants en `root:root 0755`, puis `restoreOracleState` provisionne l'identite Oracle : le
-`useradd -m -d /home/oracle` trouve le repertoire et, comme shadow 4.8.1, le laisse tel quel. Rouvert, `/home/oracle` appartient donc
-a `root` en `0755`, alors que le lab construit le donnait a `oracle`.
-**Pourquoi ce n'est pas ferme** : la correction est dans l'export (ecrire aussi tout ancetre d'une entree exportee que l'import ne
-recreerait pas a l'identique, c'est-a-dire qui n'est pas `root:root 0755`), et elle demande de reexporter les labs des livres
-concernes (`UPDATE_LABS=1`) puis de rejouer leurs tests et l'e2e.
 
 ### [oracle] Une piece de sauvegarde est ecrite deux fois : catalogue RMAN et enregistrements de l'instance
 Chaque piece vit dans le catalogue RMAN (`InMemoryRmanCatalog`, via DeviceCatalogRegistry) ET
@@ -695,10 +610,6 @@ mesure. L'alignement des erreurs de syntaxe SQL 23ai vers 19.3 (ORA-00920, 00933
 dictionnaire du conteneur 19.3. Les 281 packages dont la specification est livree chiffree (`wrapped`) et trois tres gros (`DBMS_BACKUP_RESTORE`, `DBMS_RCVMAN`,
 `DBMS_STATS_INTERNAL`) n'y sont pas : un membre inexistant de ceux-la est execute sans erreur. **Bloque par** : une specification chiffree ne montre
 ni ses constantes ni ses types, et refuser sur la seule liste des sous-programmes refuserait des noms valides.
-
-### [linux] une copie renommee d'un binaire n'imprime rien
-**Mesure** : `cp /bin/ls ./myls; ./myls` n'affiche rien ; un vrai Linux execute la copie.
-**Pourquoi ce n'est pas ferme** : releve en travaillant sur PATH, non analyse.
 
 ### [oracle] SQL*Plus : `SET MARKUP HTML ON` est refuse, et `CURSOR(...)` dans une liste SELECT aussi
 
@@ -1071,16 +982,6 @@ commutateur une commande que son materiel n'a pas.
 
 ## Postes Linux
 
-### [sudo] `sudo -S` n'ecrit pas son invite, et refuse un non-membre avant de l'authentifier
-Mesure (livre de securite Linux, chapitre 8) : `echo Camille2024 | sudo -S grep root /etc/shadow` rend la ligne seule, et `echo chaton |
-sudo -S cat /etc/shadow` lance par un compte hors de sudoers rend aussitot `julien is not in the sudoers file.  This incident will be
-reported.`. sudo 1.9.9 (`plugins/sudoers/sudoers.c`, `check_user` puis `log_failure`) authentifie d'abord l'utilisateur, invite
-`[sudo] password for <user>: ` comprise (ecrite sur la sortie d'erreur, sans retour a la ligne quand `-S` lit un tube), avant de dire
-qu'il n'est pas dans sudoers ; l'invite reapparait apres chaque refus de mot de passe. Le simulateur n'imprime l'invite que dans le
-message d'echec d'authentification. **Pourquoi ce n'est pas ferme** : la sortie exacte (ordre des ecritures sur stdout et stderr, retours
-a la ligne selon que le mot de passe vient d'un tube ou d'un terminal, cache d'horodatage de 15 minutes) demande de lire tgetpass.c et
-sudo_auth.c de sudo 1.9.9 ; le livre n'affirme rien sur l'invite en attendant.
-
 ### [bash] une connexion `/dev/tcp` ne coule pas dans une commande qui tourne
 
 `cat <&3` sur une connexion `/dev/tcp` lit tout ce que le pair envoie jusqu'a la fin, au delai de `timeout` ou a Ctrl-C, puis l'affiche d'un coup : un vrai `cat` l'affiche au
@@ -1096,48 +997,6 @@ empile par l'executeur (`LinuxCommandExecutor.pushSuFrame`), la commande rend la
 nouvelle identite ; `sudo su; exit` laisse donc dans le shell root (`leaveTerminalShell` ignore une sortie quand la ligne a empile un cadre).
 Non ferme : il faut suspendre l'interpreteur au milieu d'une ligne et le reprendre quand le cadre est depile, alors que
 `executeCommandInSession` rend une chaine a la fin de la ligne ; terminal, SSH, telnet et tutoriels lisent tous ce contrat.
-
-### [bash] un shell de connexion s'appelle `-bash`, et ses messages d'erreur aussi
-Mesure (livre de securite Linux, chapitre 8) : apres `su - camille`, `echo $0` repond `bash` et une redirection refusee ecrit
-`bash: /etc/hosts: Permission denied`. Sur Ubuntu, `su -`, la connexion SSH et la console lancent bash avec `argv[0]` = `-bash` :
-`$0` vaut `-bash` et bash prefixe ses messages par `-bash:` (error.c, `get_name_for_error` lit `$0`) ; un `su` sans `-` ou un
-`bash -c` gardent `bash`. **Pourquoi ce n'est pas ferme** : le prefixe est ecrit en dur (`bash: `) dans des centaines de messages de
-l'interpreteur et de l'executeur, et epingle par des centaines de tests ; il faut d'abord un seul point qui connaisse le nom du
-shell courant (pile su, session de terminal, `bash -c`) et que tous les messages le lisent.
-La meme brique manque a `exec -a NOM` et `exec -l` (builtins/exec.def de bash 5.2 : `args[0]` devient NOM, ou `-` suivi du
-nom avec `-l`) : le simulateur accepte ces options et lance l'image sous son propre nom, parce qu'aucune requete de
-l'interpreteur vers l'executeur (`ExternalRequest`) ne porte d'argument zero distinct du nom cherche ; `exec -l bash` n'ouvre
-donc pas de shell de connexion et `exec -a foo bash -c 'echo $0'` repond `bash`.
-
-### [bash] la sortie d'un job en arriere-plan dont stdout est le terminal n'apparait qu'a `fg`
-Mesure (livre Syslog, chapitre 8) : `tcpdump -n -c 1 -i eth0 udp port 514 &`, puis un datagramme : le job passe `Done`, mais la ligne
-du paquet n'est jamais ecrite au terminal. Le travail rend son texte d'un bloc (`capturedOutput`), que seul `fg` imprime ; un job reape
-avant `fg` le perd. Bash, lui, laisse le processus ecrire sur le terminal au moment ou il ecrit, avant la notice `Done` du prompt
-suivant. Les redirections vers un fichier (`>`, `2>&1`, `&>`) sont justes, elles. **Pourquoi ce n'est pas ferme** : il faut une
-voie d'ecriture asynchrone de l'executeur vers la session de terminal (le chemin `emitLateStdout` sans fichier n'a pas de lecteur),
-et le terminal doit alors reimprimer la ligne en cours de saisie comme readline le fait.
-
-### [bash] deux `cd`
-`src/bash/runtime/Builtins.ts` (`builtinCd`, celui que l'interpreteur appelle) et le `case 'cd'` de `LinuxCommandExecutor.dispatch`
-ecrivent deux fois la commande ; le second ne gere ni `OLDPWD` ni `cd -` comme le premier. Depuis la correction du droit de traversee,
-les deux lisent le meme predicat (`VfsPath.canExecute`). **Pourquoi ce n'est pas ferme** : il reste a mesurer quels chemins atteignent
-encore le `case 'cd'` (hors interpreteur) avant de le retirer.
-
-### [ssh] `ssh localhost` echoue sur une machine sans adresse configuree
-Mesure (sonde de la phrase de passe, livre de securite Linux, chapitre 11) : sur un `linux-server` sans cable ni adresse, `ssh
-root@localhost hostname` repond `ssh: connect to host localhost port 22: Network is unreachable`. Un vrai Linux joint toujours son
-propre `sshd` par l'interface `lo`, cablee ou non. `LinuxSshClient` refuse toute connexion quand l'adresse source est absente ou vaut
-127.0.0.1, sans regarder si la destination est elle-meme une adresse de bouclage. **Pourquoi ce n'est pas ferme** : il faut verifier
-que le connecteur TCP sait livrer une connexion a son propre `sshd` par `lo` avant de lever la garde ; la sonde passe par deux machines
-cablees en attendant.
-
-### [linux] les executables livres sont des souches de quelques octets
-Mesure (livre de securite Linux, chapitre 7) : `ls -l /usr/bin/passwd` affiche une taille de 10 octets, la ou le paquet `passwd`
-1:4.8.1-2ubuntu2 de jammy installe un fichier de 59 976 octets ; il en va de meme pour tout executable que `CriticalFiles` cree
-(`STANDARD_BIN_PATHS`). Le mode, le proprietaire et le bit SUID sont justes ; seule la taille (et donc `du`, `ls -s`, `stat -c %s`)
-est fausse. **Pourquoi ce n'est pas ferme** : il faut la taille reelle de chaque fichier de chaque paquet que l'image declare, prise dans
-les `.deb` de jammy (archive.ubuntu.com est joignable) ; c'est une table d'une centaine d'entrees a generer et a brancher sur la
-creation des fichiers, hors du chapitre en cours. Le livre lit les droits avec `stat -c '%A %U %G %n'`, qui ne montre pas la taille.
 
 ### [linux] les comptes de demonstration alice, bob, carl et dave existent sur chaque machine
 Chaque poste et serveur Linux nait avec quatre comptes (UID 1000 a 1003, membres de `sudo`) qu'aucune installation d'Ubuntu ne cree. Une
@@ -1210,9 +1069,14 @@ Brulerie (`linux-server`) :
   simulateur n'a pas l'unite native de ces paquets et que systemd-sysv-generator en ferait des unites `generated` qu'un vrai jammy n'a pas.
 - **Programmes sans moteur derriere une unite posee** : `lvm2-lvmpolld.service` et `apache-htcacheclean.service` lancent un processus qui ne fait rien
   (ni file de `pvmove`, ni cache disque d'Apache a nettoyer).
-- **`systemd-run` sans unites `.scope` chargees** : `systemd-run --scope` tourne dans son groupe de controle et ecrit son fichier, mais
-  `systemctl status X.scope` ne connait pas l'unite, pas plus que les `session-N.scope` de logind. `systemd-run --shell` et `-t bash` n'ouvrent
-  pas d'interpreteur interactif au terminal : le service lance l'interpreteur sans entree, qui se termine aussitot.
+- **`systemd-run --shell` au terminal** : l'interpreteur tourne dans l'unite (cgroup, compte, environnement), mais il garde le terminal de
+  l'appelant (`tty` rend le sien, l'unite n'a pas de `TTYPath=`), `^]` trois fois ne detache pas, et `systemctl stop` lance d'un autre terminal
+  arrete l'unite sans fermer l'interpreteur ouvert ici : il faut un second pseudo-terminal relie au premier, comme `ptyfwd.c`. Meme commande pour un
+  programme interactif qui n'est pas un shell (`-t vim`, `-t python3`) : il recoit une entree vide.
+- **La session de la console (`tty1`) n'a pas de `.scope`** : celles d'ssh ont la leur (`session-N.scope`), mais la console est inscrite dans la
+  table des sessions sans passer par pam_loginuid (`auditId` 0), et ses processus restent dans `/system.slice`. `loginctl session-status` nomme
+  donc une unite que `systemctl status` ne connait pas. Lui donner un identifiant d'audit change celui de tous les enregistrements d'audit de la
+  console (`auid`, `ses`), que des livres et des laboratoires impriment.
 - **`systemd-ask-password-console.path` et `systemd-ask-password-wall.path`** : jammy les livre actives (`systemctl list-units --type=path`) ; ici
   `paths.target` existe et les unites `.path` tournent, mais ces deux-la ne sont pas posees : leur service lance `systemd-tty-ask-password-agent`,
   et le simulateur n'a pas de demande de mot de passe sous `/run/systemd/ask-password` a transmettre.
@@ -1288,12 +1152,6 @@ terminal (celui de sshpass) et lise `StrictHostKeyChecking` de `ssh_config` avan
   240 s d'horloge a chaque `netplan apply`). L'aide ecrit maintenant `NETPLAN_PATH` ; les labs deja exportes des livres FortiGate, RMAN,
   DNS de l'agence bancaire, Meridian et Lumiere portent encore `01-lab.yaml` tant qu'ils ne sont pas reexportes (`UPDATE_LABS=1`), ce
   qui demande de relancer leurs controles de sante.
-
-### [iputils] `ping -V` et `tracepath -V` annoncent 20221126, le paquet de jammy est 20211215
-Mesure en portant `arping` (iputils 20211215, celui de jammy) : `IPUTILS_VERSION_LINE` (`commands/net/IputilsCommon.ts`) vaut `20221126`, et
-`ping`/`tracepath` ont ete portes de cette version, alors que `dpkg -s iputils-ping` dit `3:20211215-1`. **Pourquoi ce n'est pas ferme** : il
-faut comparer `ping.c`, `ping_common.c` et `tracepath.c` des deux etiquettes et reprendre les sondes qui epinglent 20221126
-(`ping-iputils-one-runner`, `tracert-ping` 252, `tracepath-iputils`...) ; changer la seule chaine de version mentirait.
 
 ### [do-release-upgrade] la mise a niveau elle-meme n'est pas modelisee
 `do-release-upgrade` lit `meta-release-lts` par HTTP, annonce la version suivante et refuse tant que des mises a jour attendent ; une fois la
@@ -1630,24 +1488,6 @@ avec `/proc/<pid>/maps`). Restent :
 - la carte memoire de `/proc/<pid>/maps` et de `pmap` repartit la taille virtuelle
   du processus selon une disposition type (programme, tas, bibliotheque C, pile) :
   les bases et leur alea sont ceux du noyau x86_64, les tailles des regions non.
-
-### [bind9] le jeu de configuration du paquet n'est pose qu'en partie
-`apt install bind9` pose `named.conf`, `named.conf.options` et
-`named.conf.local`. Le paquet Ubuntu livre aussi `named.conf.default-zones`
-(inclus par `named.conf`, avec l'indice racine et les zones `localhost`,
-`127/0/255.in-addr.arpa`) et leurs fichiers `db.local`, `db.127`, `db.0`,
-`db.255`, `db.empty`, `zones.rfc1918`. `named.conf.options` ne porte que les
-directives certaines (`directory`, `dnssec-validation auto`,
-`listen-on-v6 { any; }`), sans les commentaires du paquet.
-**Pourquoi ce n'est pas ferme** : la source (paquet Ubuntu jammy sur
-launchpad.net, ou Debian sur salsa.debian.org) est refusee par le proxy de
-cet environnement ; CLAUDE.md §8 interdit de reconstituer un texte non
-consulte. A reprendre quand la source est joignable.
-**Ecart voisin mesure** : une requete recursive d'un client du reseau local
-(`dig @10.0.0.2 localhost` depuis 10.0.0.1) recoit `status: REFUSED` avec
-le drapeau `ra` pose ; le `allow-recursion` par defaut de BIND vaut
-`localnets; localhost;`, et un refus de recursion ne devrait pas annoncer
-`ra`.
 
 ### [oracle] services : ce que le registre unique ne porte pas encore
 Le registre `DatabaseServiceRegistry` (instance) est lu par `lsnrctl`,
@@ -2101,7 +1941,7 @@ verifier des qu'une capture existe.
 
 ### [fortigate] SSL-VPN en mode tunnel et vues d'exploitation sans sortie attestee
 Mesure (lab `labs/entreprise-meridian`, commandes d'un exploitant tapees sur le concentrateur) :
-- `config vpn ssl web portal` / `set tunnel-mode enable` est refuse (« FortiClient ») ; `config vpn ssl settings` n'a ni `tunnel-ip-pools` ni `default-portal`. Un teletravailleur ne peut donc pas joindre le siege. La brique manquante est un client (`openfortivpn`/FortiClient sur LinuxPC et WindowsPC) plus un plan de donnees IP-sur-TLS (interface virtuelle `ssl.root`, pool d'adresses, politique `srcintf "ssl.root"`) ; le portail web, lui, repond pour de bon. Rien ne l'ecrit dans la reference : le protocole (`/remote/logincheck`, `/remote/fortisslvpn_xml`, `/remote/sslvpn-tunnel`) se decrit de memoire, pas par la documentation.
+- SSL-VPN en mode tunnel : construit (PPP sur TLS, `ssl.<vdom>`, client Linux `openfortivpn`). Restent : le client FortiClient de Windows (logiciel ferme, sans source), DTLS, `ipv6-tunnel-mode`, `ip-mode` autre que `range`, `web-mode disable` (la page rendue au navigateur n'est pas attestee), `reqclientcert`, `https-redirect`, les royaumes, `ssl.root` dans `config system interface` (ses attributs exacts n'ont pas ete releves sur la vraie boite). Cote client : `--pinentry` est lu sans etre lance, et `pppd` ne se tape pas a la main.
 - Vues documentees dont la reference ne donne AUCUN exemple de sortie (libelle et colonnes non attestables sans capture, regle 8) et qui repondent « Unknown action 0 » : `diagnose firewall iprope lookup`, `diagnose firewall dnat list`, `diagnose firewall ippool list`, `diagnose vpn ike status`, `diagnose vpn ike stats`, `diagnose vpn tunnel stat`, `diagnose vpn tunnel dumpsa`, `diagnose sys vd list`, `diagnose sys last-reboot`, `diagnose sys logdisk status`, `diagnose ip rtcache list`, `diagnose sys mpstat`. Les moteurs sous-jacents existent (politiques, VIP, SA IPsec, journal) ; seule la mise en forme manque.
 - `execute ssh` reste refuse (« console ») : une connexion interactive ne tient pas dans un `executeCommand` synchrone. `execute telnet <dest> [port]` (sonde TCP reelle) et `execute backup config flash [commentaire]` existent ; le libelle de sortie de telnet suit le client BSD, la reference n'en donne pas.
 
@@ -2393,6 +2233,23 @@ le tue, la commande rend la main, la file de la machine est liberee). Reste :
 **Pourquoi ce n'est pas ferme** : chaque client doit etre lu pour savoir ce qu'il
 laisse derriere lui ; la preemption generale a ete restreinte aux clients dont la
 fin ne laisse rien (voir la mesure sur `openssl s_server`).
+
+## Serveurs Windows
+
+### [wbadmin] les verbes dont aucune sortie capturee n'est accessible
+`wbadmin enable|disable backup`, `delete backup`, `delete catalog`,
+`delete systemstatebackup`, `stop job`, `get disks`, `restore catalog`,
+`start sysrecovery` et `-itemtype:App|Volume` repondent « Command syntax
+incorrect » au lieu d'agir ; `-nonRecurseInclude`, `-user`, `-password`
+et `-noInheritAcl` sont refuses de meme.
+**Mesure** : `wbadmin enable backup -addtarget:D: -schedule:01:00 -quiet`
+sur un serveur ou la fonctionnalite est installee.
+**Pourquoi ce n'est pas ferme** : `official_docs/` donne la syntaxe, pas
+le texte affiche, et aucune capture n'a ete trouvee (regle 8 : pas de
+texte devine). `ERROR - No operation is currently in progress.` de
+`get status` est a confronter a une capture le jour ou une existe.
+Une sauvegarde planifiee se fait par une tache qui lance `wbadmin start
+backup`.
 
 ## Gestion (SNMP, NTP, syslog)
 
@@ -2960,18 +2817,49 @@ client n'est enregistre aupres d'une session) et `Uptime: 00:00:03`
 ici). Les ecrire avec des zeros annoncerait une mesure qui n'a pas lieu.
 
 
-### [acl] GRE n'est pas eprouvable sur un routeur Cisco
-La matrice « chaque protocole a son transport » couvre OSPF, EIGRP, RIP,
-BGP, DHCP et IPsec, et laisse GRE dehors.
-**Mesure** : le moteur d'encapsulation (`GreAgent`) est reel mais n'est
-cable que pour la commande Linux `ip tunnel` ; la CLI Cisco
-`tunnel source` / `tunnel destination` ne remplit aucune table lue par
-le plan de donnees. Un cas GRE sur routeur Cisco mesurerait donc
-l'absence du tunnel, pas la liste.
-**Report** : c'est le manquement GRE deja connu (`docs/roadmap.md`
-§14.5), pas un defaut d'ACL. La couture d'apres-liste posee ici
-(`receiveControlPlaneIpv4`) accueille deja GRE, donc le jour ou le
-tunnel Cisco transporte, la liste le verra sans autre changement.
+### [ospf] ce que les vues refaites sur captures laissent ouvert
+- `show ip ospf database` : le bit DC des options n'est jamais pose par le moteur, donc les vues ecrivent `No DC` la ou un IOS par defaut
+  ecrit `DC` ; le poser suppose le traitement `DoNotAge` de la RFC 1793, qui n'existe pas dans `ospf/LinkStateEngine.ts`.
+- `% Route not found` de `show ipv6 route <prefixe>` et de `no ipv6 route` : texte non atteste par une capture (cisco.com refuse la lecture).
+- Une route `Null0` jette en silence en IPv4 comme en IPv6 ; un vrai IOS renvoie un ICMP « unreachable » (`ip unreachables` de `Null0`), que
+  le simulateur ne modelise pas : il n'a pas d'interface `Null0` a configurer.
+- VRP, vues restantes : `display ospf statistics|cumulative|error|nexthop|sham-link`, `display fib` (rend la table de routage),
+  `display ip routing-table statistics|limit` et la phrase `Route does not exist.` gardent un texte non atteste (pages Huawei
+  illisibles d'ici). `display ip routing-table verbose` est refuse sur un commutateur : `SwitchSvi` ne date pas ses routes. Le
+  commutateur montre aussi la route directe d'un `Vlanif` dont le protocole est a l'arret.
+- Reglages d'OSPF encore ranges sans effet, chacun de la taille d'un sous-systeme : `max-lsa` et `lsa-originate-count` (l'etat « ignore » du processus n'existe pas), `sham-link` (suppose
+  OSPF dans une VRF), `timers pacing flood|retransmission` (l'inondation est synchrone).
+  `max-metric router-lsa on-startup wait-for-bgp` est refuse, et `router ospfv3` n'a ni `max-metric` ni `summary-prefix`.
+- Redemarrage gracieux (RFC 3623, `ospf/GracefulRestart.ts`) : seul le FortiGate en declenche un (`execute router restart`, bascule de
+  grappe) ; les routeurs IOS et VRP du simulateur n'ont qu'un plan de controle, ils aident. `nsf cisco` (resynchronisation hors bande de
+  Cisco, LLS de la RFC 5613) et `restart-mode lls` du FortiGate sont ranges et relus sans effet. La synchronisation
+  des routes d'une grappe (`ha/HaRouteSync.ts`) passe par le battement de coeur FGCP (0x8890), pas par le port 703 du manuel. Non sources : `graceful-restart helper-role ip-prefix|acl` et
+  `partial` de VRP (refuses), la reponse de VRP a `graceful-restart` sans capacite opaque (accepte ici en silence), le message qu'IOS
+  affiche quand un `router-id` attend le redemarrage du processus, le mot `disabled` de `show ip ospf nsf`, la place des trois lignes
+  `restart-*` dans `show router ospf`. Les LSA de grace n'apparaissent pas dans `show ip ospf database` ni `display ospf lsdb`
+  (section opaque sans capture) ; `tcpdump -v` les montre.
+- Une interface `loopback` du FortiGate entre maintenant dans OSPFv2, mais pas dans OSPFv3 : elle n'a pas de `Port`, et le plan IPv6 du
+  pare-feu (`router/IPv6DataPlane`) ne connait que des ports. Lui en donner un (`loopback`, `carrierless`, `socketless`, comme sur IOS) touche
+  toutes les vues qui enumerent les ports.
+- `summary-address`, `asbr-summary` et les agregats d'ABR n'installent pas la route de rejet vers `Null0` qu'un vrai routeur pose.
+- Cout du resume VRP : `+1` atteste pour le type 2 (transcription eNSP, RFC 3101), cout le plus haut sans ajout pour le type 1 (RFC 3101
+  seule). Textes non attestes : `Condition: on start-up for <n> seconds` et `Router is not originating router-LSAs with maximum metric`
+  de `show ip ospf max-metric` ; la page VRP de `lsa-originate-interval` (accepte ici un nombre de millisecondes) est illisible d'ici.
+- `redistribute ospf|isis` et `import-route ospf|isis|unr` sont ranges et relus mais n'importent rien : il n'y a qu'un processus OSPF
+  par routeur et pas d'IS-IS.
+
+### [ospfv3] ce qui reste a sourcer ou a construire
+L'echange OSPFv3 est reel (moteur commun `ospf/LinkStateEngine.ts`). Restent :
+- **Textes non sources** : dans `show ipv6 ospf database`, seules les colonnes des sections Router et Net viennent d'une
+  capture (Genie, IOS XE) ; les colonnes Inter Area Prefix/Router, Link, Intra Area Prefix et Type-5, la lettre du champ `Bits`
+  et le texte de `%OSPFv3-4-NORTRID` sont ecrits de memoire (cisco.com refuse la lecture automatique). Les vues VRP
+  `display ospfv3 peer|lsdb|interface|routing-table` portent les vraies valeurs dans une mise en page propre au simulateur :
+  la page Huawei est une application JavaScript illisible d'ici. Il faut des captures.
+- **Huawei `ospf mtu-enable`** est toujours refusee : le moteur compare maintenant le MTU des DBD, mais la valeur annoncee par
+  defaut par VRP (0 ?) vient d'une page illisible d'ici ; un routeur Huawei ignore donc l'ecart de MTU et annonce le sien.
+- **Un seul processus par routeur** : `ipv6 router ospf 2` ouvre le processus deja lance.
+- **Pas de `debug ipv6 ospf`** ; `debug ip ospf` ne montre plus les evenements d'OSPFv3.
+- La `distance` des routes OSPFv3 vaut toujours 110 (la commande n'existe pas dans `ipv6 router ospf`).
 
 ### [acl/ipsec] l'autre moitie de « Crypto Access Check on Clear-Text Packets »
 La moitie ENTRANTE est fermee : une liste `in` ne rejuge plus le paquet
@@ -3079,15 +2967,6 @@ on veut laisser passer le temps. Le voisinage passe a FULL, R-AKWA est DR
 `O [110/2]`, `ping` et `traceroute` de bout en bout, l'echec d'aire / de hello
 / d'authentification se voit dans `%OSPF-4-ERRRCV` et tombe a 40 s
 (`InactivityTimer`). Ce qui sonne faux :
-- OSPFv3 : deux routeurs relies par un cable direct, sans horloge, s'elisent
-  CHACUN DR (R1 voit `dr = 1.1.1.1`, R2 `dr = 2.2.2.2`, BDR `0.0.0.0`).
-  L'accelerateur de WaitTimer de `v3AutoConverge` elit pendant que le voisin
-  est encore en Init (exclu des candidats) et `processHello` de
-  `OSPFv3Engine` ne relance pas l'election sur NbrChange (RFC 2328 §9.2, ce
-  que fait `processHello` de `OSPFEngine`) ; la voie « commutateur + horloge »
-  elit une fois les voisins connus et reste juste. Non ferme : relancer
-  l'election exige de reevaluer les adjacences (AdjOK), que la voie
-  rapide vers Full de v3 (`shouldFormAdjacency`) ne fait pas.
 - L'authentification OSPF n'a que deux etats (`authType` 0 / 1 / 2) et
   l'AIRE n'est jamais lue : `area 0 authentication message-digest` est
   range par `setAreaAuthentication` et rendu, mais le moteur ne lit pas
@@ -3124,13 +3003,7 @@ on veut laisser passer le temps. Le voisinage passe a FULL, R-AKWA est DR
   maintenant ses trois mots, mais ses valeurs par defaut (cout 1, type 2)
   sont celles que le code portait deja : `official_docs/` n'a aucune
   reference Huawei, donc rien ne les atteste.
-- `show ip ospf database` : la section « Type-5 AS External Link States »
-  porte les cinq colonnes que la reference decrit (Link ID, ADV Router, Age,
-  Seq#, Checksum) et PAS la colonne Tag, qu'aucun exemple officiel ne montre.
-  La reference montre aussi `database external` SANS `detail` comme un bloc
-  detaille par LSA (`Metric Type`, `TOS: 0`, `Metric:`…) ; le simulateur
-  imprime un tableau et ne filtre pas sur un `<ls-id>` tape. `show ip ospf`
-  n'imprime ni les trois lignes `Supports …` ni le bloc `Redistributing
+- `show ip ospf` n'imprime ni les trois lignes `Supports …` ni le bloc `Redistributing
   External Routes from,` (le seul exemple officiel est
   `static, includes subnets in redistribution`).
 - `show ip ospf interface brief` ecrit l'etat `DROTH` pour un routeur ni DR
@@ -5322,7 +5195,7 @@ STP l'est aussi (`stp/StpWire.ts` : BPDU de configuration, TCN, RSTP version 2, 
 EIGRP l'est aussi (`eigrp/EigrpPacketBytes.ts`, `print-eigrp.c`, laboratoire `eigrp` : Hello, Update interne et externe, Hello d'acquittement ; le moteur porte maintenant un numero de sequence par Update, le drapeau Init du premier Update vers un voisin et l'acquittement ; les valeurs d'octets sont celles de la RFC 7868 §5 et §6 telles que le vrai tcpdump les decode, les versions logicielles 12.4 / 1.2 sont celles des captures usuelles d'IOS, pas lues sur une machine). Limites mesurees : le TLV d'authentification porte le condense du moteur et non un MD5 (RFC 7868 §6.2), les bits du TLV Stub et le drapeau End-of-Table ne sont pas atteste, Query / Reply / SIA n'existent toujours pas (pas d'etat Active), l'acquittement est immediat (pas de retransmission ni de Next Multicast Sequence).
 DTP l'est aussi (`dtp/DtpWire.ts`, LLC/SNAP Cisco 0x2004, `print-dtp.c`, laboratoire `dtp` ; les valeurs d'octets viennent du dissecteur Wireshark `packet-dtp.c`, une implementation ecrite d'apres des captures, la documentation Cisco n'etant pas atteignable : octet d'etat, octet de type, SenderID ; le TLV Domaine porte le domaine VTP du commutateur ; une trame reelle de `tests/DTP.pcap` de tcpdump verifie l'octet d'etat et celui de type d'un port dynamic auto qui ne trunke pas — type d'exploitation ISL, pas natif —, mais le type d'exploitation d'un port en mode access statique reste celui du dissecteur, non atteste). VTP v1 et v2 le sont aussi (`vtp/VtpWire.ts`, LLC/SNAP Cisco 0x2003, `print-vtp.c`, laboratoires `vtp` et `vtpclient` ; sources : `packet-vtp.c` de Wireshark, `print-vtp.c` de tcpdump et `vtp.h` de Yersinia, qui s'accordent). Limites mesurees : le format VTP v3 (TLV, MST, revendication du serveur primaire) n'est dans aucune source atteignable, donc ces trames restent sans octets sous l'ethertype 0x2003 ; le condense MD5 du Summary est celui que le simulateur calcule (mot de passe, domaine, revision — `hashPassword`), pas celui de Cisco qui couvre aussi l'identite du mettant a jour et la base VLAN, et il est ecrit a zero quand aucun mot de passe n'est configure ; la valeur de depart d'une requete fait deux octets, comme dans les trois sources, et tcpdump 4.99.4, qui en lit quatre, imprime `[|vtp]` apres le domaine ; les enregistrements VLAN n'ont aucun TLV (pas de VLAN 1002 a 1005, pas de pontage par traduction) ; le Join annonce les VLAN 0 a 1007 que l'agent dit d'interet. UDLD l'est aussi (`udld/UdldWire.ts`, LLC/SNAP Cisco 0x0111, `print-udld.c`, laboratoire `udld`), et c'est le protocole verifie contre une capture de vrais commutateurs le plus complet (`tests/UDLD.pcap` de tcpdump : octets identiques, somme de contrôle comprise). Limites mesurees : le Device-ID est l'identifiant interne de la machine, pas un numero de serie ; la sonde d'une liaison qui monte porte aussi le drapeau ReSynch chez Cisco, que le simulateur n'a aucun etat pour lever ; le Timeout Interval ecrit est celui que l'agent applique (45 s par defaut, 5 s sur les vrais commutateurs). PAgP n'a pas d'agent dans le simulateur (`channel-group mode desirable` est accepte sans negociation) : il n'y a rien a mettre en octets tant que le protocole n'existe pas. VRRP v2 l'est aussi (`vrrp/VrrpWire.ts`, protocole IP 112, `print-vrrp.c`, laboratoire `vrrp`), verifie octet par octet contre `tests/vrrp.pcap` de tcpdump (somme de contrôle comprise) ; la longueur IP vient de l'encodeur (`vrrpWireLength`), l'ancienne valeur oubliait les 8 octets de donnees d'authentification. Limites : le simulateur n'a pas VRRPv3 (RFC 5798, IPv6 compris), donc l'imprimeur affiche une annonce v3 mais ne verifie pas sa somme de contrôle (pseudo-en-tete) ; le type d'authentification 2 est une extension de constructeur (RFC 3768 a retire l'authentification) et n'a pas d'en-tete AH : ses 8 octets portent la cle. IGMP v1 et v2 le sont aussi (`igmp/IgmpWire.ts`, `print-igmp.c`, laboratoires `igmp` et `igmpv1`), verifies octet par octet contre `tests/IGMP_V1.pcap` et `IGMP_V2.pcap` de tcpdump ; l'imprimeur lit aussi les requetes et rapports IGMPv3 mais sans dvmrp, pimv1 ni mtrace (`igmp-N` a la place), et le simulateur n'a pas IGMPv3. Les options IPv4 (`options (RA)`, RR, TS, LSRR, SSRR...) s'impriment enfin dans l'en-tete verbeux (`TcpdumpIpOptions.ts`, port de `ip_optprint`, laboratoire fabrique `ipopts`) ; la somme de controle de l'en-tete et l'adresse de destination finale d'une route source (`ip_finddst`) pour les sommes de TCP et d'UDP ne sont pas reprises. HSRP v1 l'est aussi (`hsrp/HsrpWire.ts`, UDP 1985, `print-hsrp.c`, laboratoire `hsrp`), verifie octet par octet contre `tests/HSRP_*.pcap` de tcpdump (HSRP est Cisco, la RFC 2281 n'est qu'informative : les captures font foi) ; l'agent pose maintenant la somme de controle UDP et un TOS 0xc0, comme les vrais routeurs. HSRPv2 (224.0.0.102, TLV) n'a pas de format atteignable et reste sans octets. PIM v2 l'est aussi pour Hello, Join / Prune, Bootstrap et Candidate-RP-Advertisement (`pim/PimWire.ts`, `print-pim.c`, laboratoire `pim`), verifies octet par octet contre `tests/PIMv2_*.pcap` et `PIM-SM_join_prune.pcap` de tcpdump. Limites mesurees : une Candidate-RP-Advertisement part en multidiffusion vers 224.0.0.13 avec un TTL de 1, alors qu'un vrai RP candidat l'envoie en unicast au BSR avec un TTL de 255 (le BSR ne la recoit aujourd'hui que parce que le lien est partage) ; le Bootstrap ecrit une longueur de masque de hachage de 0 et ne hache pas l'ensemble de RP ; le Register, le Register-Stop, l'Assert, le Graft et le DF Election n'existent pas dans le moteur (l'imprimeur les lit, sauf l'IP encapsule du Register) ; les options Hello State Refresh et Address List sont ecrites si l'agent les porte, il ne les porte pas. Reste a zero : OSPFv3. BGP voyage maintenant en octets reels dans le flux TCP (`bgp/BgpWire.ts` : en-tete de 19 octets, OPEN avec capacites multiprotocole, redemarrage en douceur (64) et AS sur 4 octets (65), UPDATE ORIGIN / AS_PATH / NEXT_HOP / MED / LOCAL_PREF / communautes, MP_REACH / MP_UNREACH VPNv4 et VPLS, NOTIFICATION ; `bgpTransport.ts` decode le flux et repond par une NOTIFICATION a un en-tete invalide), verifie octet par octet contre `bgp-4byte-asn.pcap` de tcpdump (`bgp-wire-real-capture.test.ts`). L'imprimeur `TcpdumpBgp.ts` (port de `print-bgp.c`, branche sur le port 179 de `tcpApplicationText`) est verifie contre `bgp-4byte-asn.out` (OPEN, KEEPALIVE, retrait + End-of-Rib, trois UPDATE, NOTIFICATION) ; il ne decode pas IPv6, NSAP, MDT, VPN multicast, RT constraint, L2VPN 196, ni les attributs PMSI / AIGP / Attribute Set / Tunnel Encapsulation, que le simulateur n'emet pas, et ne tient pas le drapeau -b (asdot). Mesure : le NLRI VPLS de 17 octets du simulateur (RFC 4761) s'imprime `[|bgp]` chez tcpdump 4.99.4, qui ne lit que l'ancien format (>17 octets). Reste : un laboratoire de l'oracle `bgp` (le binaire tcpdump 4.99.4 n'est plus dans le bac a sable et les miroirs Ubuntu repondent 503). Limites mesurees du codec : l'AS_PATH est ecrit en entrees de 4 octets, donc un pair a 2 octets (AS4_PATH, AS_TRANS dans le chemin) n'est pas modelise ; la communaute `none` n'est pas encodee ; le bit de controle de VPLS (C=0x02, S=0x01) vient de la memoire, non atteste ; seules les capacites 1, 64 et 65 sont lues dans un OPEN. OSPFv3 : le moteur n'en tient pas le format (les
 adresses y sont hachees, `checksum.ts`). Limites connues du lot fait : le MD5 de RIP (RFC 4822) et d'OSPF (RFC 2328 D.4.3) n'est pas calcule par les moteurs, qui
-portent un condense propre : RIP l'ecrit comme un mot de passe, OSPF place les octets du condense du moteur (ou des zeros) apres le paquet ; les LSA opaques (RFC 5250), le LLS (RFC 5613)
+portent un condense propre : RIP l'ecrit comme un mot de passe, OSPF place les octets du condense du moteur (ou des zeros) apres le paquet ; les LSA opaques autres que la LSA de grace (RFC 5250), le LLS (RFC 5613)
 et les LSA de type 6 ne sont pas encodes. Pour chaque protocole restant : l'encodeur a cote du moteur (comme `ospf/OspfWire.ts`), le port de l'imprimeur (`print-eigrp.c`,
 `print-cdp.c`, `print-lldp.c`, `print-bgp.c`), puis un laboratoire dans l'oracle.
 
@@ -5345,7 +5218,7 @@ Limites mesurees de l'imprimeur NFS : le chemin UDP de print-udp.c (`NFS request
 
 Limites mesurees de l'imprimeur MPLS : seul l'IPv4 transporte est ecrit et relu (l'IPv6 et l'OSI que print-mpls.c devine par le premier octet ne le sont pas), l'ethertype 0x8848 (multicast) n'est pas traite, et le mot-cle `mpls` des filtres BPF n'existe pas (un filtre IP ne retient donc jamais une trame etiquetee, ce que fait un programme BPF sans ce mot-cle). Le bloc `ICMP Multi-Part extension` de print-icmp.c (RFC 4884/4950) est porte (classe MPLS Stack Entry : une entree imprimee, comme le C ; les autres classes en dump hexadecimal), et le simulateur ecrit l'extension (original padde a 128 octets, mot de longueur, somme) quand un routeur de transit expire le TTL d'une etiquette ; l'objet « Interface Identification » (classe 2, RFC 5837) n'est ni emis ni decode.
 
-Limites mesurees de l'imprimeur OSPFv3 : l'OSPFv3 du simulateur n'ecrit sur le fil que le Hello (`receivePacketV3` ignore tout autre type), donc DD, LSR, LSU et LS-Ack ne sont verifies que contre les captures du depot de tcpdump (15 paquets reels, dont les DD, LSR et LSU d'un routeur reel) ; les LSA Grace et Intra-Area TE (`ospf_grace_lsa_print`, `ospf_te_lsa_print` de print-ospf.c, que l'imprimeur OSPFv2 d'ici ne porte pas non plus) s'impriment `[|ospf3]` au lieu de leur detail.
+Limites mesurees de l'imprimeur OSPFv3 : les LSA Grace et Intra-Area TE (`ospf_grace_lsa_print`, `ospf_te_lsa_print` de print-ospf.c, que l'imprimeur OSPFv2 d'ici ne porte pas non plus) s'impriment `[|ospf3]` au lieu de leur detail.
 
 Limites mesurees de l'imprimeur ESP : l'ESP du simulateur scelle le JSON du paquet interieur (`encodePacket`), pas un datagramme IPv4 : les octets ecrits sont donc l'en-tete, le vecteur d'initialisation et le chiffre que le moteur produit, ce qui ne se dechiffre pas avec un `-E` reel ; la longueur declaree du paquet exterieur reste le calcul du moteur (20 + 8 + longueur interieure), qui ne compte ni le vecteur, ni le bourrage, ni l'ICV ; l'ESP dans UDP 4500 (NAT-T, `UDP-encap`) est imprime comme tcpdump le fait sans cle, et l'AH est imprime puis son protocole suivant.
 
@@ -5469,7 +5342,7 @@ sources enters OSPF. IS-IS as a source is not declared.
 
 ## OSPF process settings stored and rendered, not evaluated
 
-`distance` (all, intra-area, inter-area, external) now sets the administrative distance of the IPv4 routes OSPF installs, and `shutdown` removes the process interfaces and its routes and takes the router out of the convergence walk (`no shutdown` brings them back). Still stored and rendered only: `compatible rfc1583`, `ispf`, `prefix-suppression`, `discard-route external`, `segment-routing mpls`, `timers lsa arrival`, `timers pacing flood`, `timers pacing retransmission`, and the OSPFv3 routes keep distance 110. A neighbour of a shut-down router learns it is gone at its next convergence, not at the Hello dead interval (the domain walk is still synchronous, see CLAUDE.md known limits). Each remaining setting needs its brick (RFC 1583 external path selection, incremental SPF, the discard route).
+`distance` (all, intra-area, inter-area, external) now sets the administrative distance of the IPv4 routes OSPF installs, and `shutdown` removes the process interfaces and its routes and takes the router out of the convergence walk (`no shutdown` brings them back). Still stored and rendered only: `compatible rfc1583`, `ispf`, `prefix-suppression`, `discard-route external`, `segment-routing mpls`, `timers lsa arrival`, `timers pacing flood`, `timers pacing retransmission`. A neighbour of a shut-down router learns it is gone at its next convergence, not at the Hello dead interval (the domain walk is still synchronous, see CLAUDE.md known limits). Each remaining setting needs its brick (RFC 1583 external path selection, incremental SPF, the discard route).
 
 ## Interface translation: what stays English on purpose
 
@@ -5527,7 +5400,7 @@ groups, tty, nproc, free, env, printenv, uname, mkdir, rmdir, rm, cat, wc, tac,
 tee, basename, dirname, ls, head, sort, uniq, cut, tr and date. Measured with `<cmd> --zorglub` and still silent or
 treating the option as a file operand: du, find,
 date, base64, md5sum/sha256sum/cksum, rev, nl, fold, fmt, column, paste, comm,
-split, truncate, seq-less forms, which, passwd, sysctl, awk, lsof. Their option
+split, truncate, seq-less forms, which, passwd, sysctl, lsof. Their option
 sets were not written down here: each needs its own table and a run of the
 tests that use it.
 
@@ -5571,9 +5444,13 @@ Measured: `bgp default ?` now offers `ipv4-unicast` and `local-preference` and `
 
 `mv` evaluates -f, -n, -u, -v, -T and -t (and several sources). Still accepted and ignored: `-i` (no prompt on stdin), `-b`/`--backup`, `-S`, `-Z`, `--strip-trailing-slashes`. `stat` is a port of coreutils 8.32 stat.c and evaluates every option. Measured with the table of the GnuOptionGuard; the tables are coreutils 8.32 from memory.
 
-## column and awk: options accepted without effect
+## column: options accepted without effect
 
-`column` evaluates -t and -s only; -o, -c, -x, -J, -N, -n, -R, -H, -E, -l, -e, -d, -L and the tree options are accepted (table of util-linux 2.37 from memory; the dev container has no `column` to compare with) and ignored. `awk -W version` prints nothing where mawk prints its banner (version and compile-time limits); the banner of Ubuntu 22.04's mawk 1.3.4-20200120 was not available to copy.
+`column` evaluates -t and -s only; -o, -c, -x, -J, -N, -n, -R, -H, -E, -l, -e, -d, -L and the tree options are accepted (table of util-linux 2.37 from memory; the dev container has no `column` to compare with) and ignored.
+
+## gawk: --lint has no warning, and five modes are refused
+
+awk is a port of gawk 5.1.0 (src/network/devices/linux/awk/gawk). `--lint` and `--lint-old` are accepted but their warnings (about ninety texts spread over awkgram.y, eval.c, interpret.h and builtin.c) are not written; -M (MPFR arithmetic), -D (the debugger), -g, -o and -p (gettext template, pretty printer, profiler) answer `is not supported by this simulator`. Replayed test suite of the archive: 361 of 445, the rest being these modes, compiled extensions other than inplace, ordchr and readfile, undecodable locales, and error recovery after a first syntax error. Not closed: each mode is a project of its own (a big-number library, a debugger, a code printer).
 
 ## Huawei VRP: `Too many parameters` has no echoed line and caret
 
@@ -5926,7 +5803,6 @@ en changeaient de comportement (iptables, ip6tables, ifconfig, lsblk, timedatect
 - `Get-WinEvent -ListProvider` rend des fournisseurs sans `Opcodes`, `Tasks`, `Keywords`, `Levels`, `Events` ni chemins de messages : le catalogue de manifestes n'existe pas ; seuls les fournisseurs qui ont ecrit dans un journal ou ete enregistres par `New-EventLog` sont listes.
 - Les cmdlets `*-EventLog` sont retirees de PowerShell 7 (« not recognized », comme le vrai 7.6) ; les tests qui les prenaient pour contrat ecrivent par `eventcreate` (identifiants 1 a 1000, source enregistree dans le registre) et lisent par `Get-WinEvent`, `wevtutil cl` efface. Aucun test ne peut plus forger un evenement du journal Security : seul le moteur d'audit y ecrit.
 - Les fichiers `C:\Windows\System32\winevt\Logs\*.evtx` sont du texte lisible (`Get-Content ...\System.evtx -TotalCount 2` rend `# Windows Event Log: System` puis `# Records: 7  MaxSize: 20480 KB  Retention: OverwriteOlder`), la ou un vrai `.evtx` est binaire (signature `ElfFile`, morceaux `ElfChnk`, XML binaire) ; `renderEvtx` et `readExportedEntries` (`PSEventLogProvider.ts`) en sont l'ecriture et la relecture, `wevtutil epl` et `Get-WinEvent -Path` les lisent. Non ferme : il faut un codec EVTX dans les deux sens et un contenu binaire dans le VFS Windows.
-- `Suspend-Service` et `Resume-Service` ecrivent encore les phrases du gestionnaire de services sur la sortie (« Access is denied. », « Service 'X' cannot be paused. », « The service is not running. ») au lieu des erreurs de `Service.cs` (`CouldNotSuspendService`, `CouldNotSuspendServiceNotRunning`, `CouldNotSuspendServiceNotSupported`, et leurs pendants `Resume`) : la reponse de Windows a un `Resume-Service` sur un service deja en marche n'est pas sourcee. `Start-Service`, `Stop-Service` et `Restart-Service` suivent la reference (sonde `probe-service-cmdlets-refuse-as-powershell`).
 - `powershell "<script>"` depuis cmd confie maintenant au moteur toute phrase dont la tete releve de PowerShell et qui porte une etape autre que `Select-String` (`Format-List`, `Select-Object`, `Measure-Object`...) ; le raccourci `Select-String` du shim et les tetes cmd gardent leur chemin, et une etape inconnue derriere une tete cmd est encore ignoree.
 - Une date s'ecrit maintenant avec ses secondes (`5/15/2026 11:10:12 AM`, DateTime.ToString() en-US) dans `Format-List` et dans un `Format-Table` ordinaire ; seule la liste du systeme de fichiers (`Get-ChildItem`) garde la forme courte. La vue source `FileSystem.format.ps1xml` n'est pas joignable : l'exception repose sur la sortie documentee de `Get-ChildItem`, et d'autres vues a dates courtes (processus, services) n'ont pas ete relevees.
 - `eventcreate` enregistre sa source sous `HKLM\SYSTEM\CurrentControlSet\Services\EventLog\<journal>\<source>` (par un crochet du magasin de journaux, une seule ecriture) avec `CustomSource` (REG_DWORD 1) et `EventMessageFile` (`%SystemRoot%\System32\EventCreate.exe`, REG_EXPAND_SZ), et refuse une source dont la cle existe sans `CustomSource` (« Source parameter is used to identify custom applications/scripts only (not installed applications). »). `CustomSource` et ce refus viennent d'un billet de Microsoft (Aaron Margosis, archive Microsoft Learn) ; `EventMessageFile` = EventCreate.exe vient de la reimplementation ReactOS (`eventcreate.c`), qui documente que l'EventCreate.exe de Windows est son propre fichier de messages, et d'un exemple `.reg` du depot golang/go (ticket 1108) qui associe `EventMessageFile` = `%SystemRoot%\System32\EventCreate.exe` et `CustomSource` = 1 : aucune des deux n'est une page Microsoft, et l'exemple Go decrit une pratique d'enregistrement, pas ce qu'ecrit `eventcreate`. `TypesSupported` n'est pas ecrit (« unused » selon la page Event Sources). Les sources des fournisseurs de la machine (MsiInstaller, Service Control Manager, SecurityCenter...) ont leur cle, sans `CustomSource`, des leur premiere ecriture ou des la creation de la machine : `eventcreate` les refuse comme applications installees. `EventMessageFile` des fournisseurs de la machine vient des tables de winevt-kb (libyal/winevt-kb, base de connaissances forensique construite sur de vraies installations Windows ; entree vue sur Windows 10 et 11) : Service Control Manager `services.exe`, MsiInstaller `msimsg.dll`, SecurityCenter `wscsvc.dll`, Tcpip et EventLog `netevent.dll`, Time-Service `w32time.dll`, Security-Auditing `adtschema.dll`, Kernel-General et Kernel-Boot `Microsoft-Windows-System-Events.dll` ; ce n'est pas une page Microsoft. Le fournisseur `Microsoft-Windows-Winlogon` du simulateur est enregistre comme dans la table : source `Winlogon` du journal Application (`winlogon.exe`), sans cle de son nom dans System. Limite : les fournisseurs du simulateur absents de la table de winevt-kb n'ont pas de valeur, et les canaux a nom compose (`Microsoft-Windows-.../Operational`) n'ont pas de cle classique, ce qui est le comportement d'un vrai poste.
@@ -5938,7 +5814,6 @@ en changeaient de comportement (iptables, ip6tables, ifconfig, lsblk, timedatect
 - `-Query "SELECT ... FROM ... WHERE ..."`, `-Property`, `-KeyOnly` et `-Namespace` ne sont pas lus (`-Query` sans `-ClassName` repond « Get-CimInstance requires -ClassName », texte invente) ; les proprietes cle des classes ne sont pas declarees, ce que `-Property` exige (« The object returned also contains the key properties »).
 - Une propriete tableau (`IPAddress` de Win32_NetworkAdapterConfiguration) ou une date (`LastBootUpTime`) dans une clause ne correspond jamais : le comportement de WMI sur un tableau n'est pas source, et les formats de date de WQL ne sont pas portes.
 - Une comparaison avec `NULL` par `=` ou `<>` est inconnue (comme en SQL) : la page WHERE Clause n'en dit rien ; `TRUE` vaut 1 sur une page et -1 sur une autre, d'ou le choix de ne comparer un booleen qu'a TRUE, FALSE ou un nombre non nul.
-- `Get-CimInstance Win32_Foo` repond `Get-CimInstance : Invalid class "win32_foo"` (forme Windows PowerShell 5.1, nom en minuscules) au lieu de la forme ConciseView de PowerShell 7.
 
 ### [hote] une sonde synchrone sans reponse ARP bloque la resolution suivante a la meme heure (scenario 9 rouge)
 **Mesure** : `scenario-panne-09-controleur-domaine` a deux cas rouges, deja rouges a 81828f479 (avant ce lot). Reproduction minimale : un poste qui n'a encore jamais parle au DC lance `Test-NetConnection -Port 389` pendant que le DC est eteint (echec attendu), puis le DC est rallume : le `Test-NetConnection` suivant echoue encore (TCP et ping), alors qu'un `ping` (asynchrone) passe et debloque ensuite `Test-NetConnection`. `Get-NetNeighbor` ne montre aucune entree pour le DC.
@@ -5949,11 +5824,8 @@ en changeaient de comportement (iptables, ip6tables, ifconfig, lsblk, timedatect
 **Mesure** : le descripteur `ChannelAccess` (SDDL) de chaque canal decide maintenant de la lecture et de l'effacement (`eventlog/ChannelAccess.ts`, lu dans l'ordre des ACE, une ACE de refus qui correspond l'emporte, un masque illisible ou un canal sans DACL lisible ferme l'acces) contre le jeton de l'appelant (`WindowsUserManager.accessTokenSids` : son SID, ses groupes, `Everyone`, `INTERACTIVE`, `Authenticated Users`). `Get-WinEvent` repond « Attempted to perform an unauthorized operation. » (exception .NET de `EventLogReader`) et `-ListLog` « Access denied for log: '<nom>'. » (`LogInfoNoAccess`, `GetEventResources.resx`) ; `wevtutil qe|epl|cl` refusent. Sonde `probe-windows-event-channel-access-is-evaluated`.
 **Restent** :
 - Le droit d'ecriture (0x2) n'est pas evalue : `eventcreate` ecrit dans Application et System quel que soit le descripteur, et les SDDL par defaut d'Application et de System du simulateur ne sont pas sources (celui de Security l'est).
-- Le jeton porte toujours `INTERACTIVE` ; une ouverture de session reseau (SSH, WinRM) devrait porter `NETWORK` (S-1-5-2) a la place, et `whoami /groups` ne liste ni `INTERACTIVE` ni `Authenticated Users`.
-- `Get-WinEvent -ComputerName` decide l'acces avec l'utilisateur courant de la machine distante, pas avec l'identite authentifiee par la session WinRM.
 - Les refus de `wevtutil` (« Failed to read events. », « Failed to export log X. », « Failed to clear log X. » suivis de « Access is denied. ») sont deduits de la famille de messages de wevtutil, sans transcription.
 - `Format-List *` d'un `EventLogRecord` ne suit pas l'ordre des proprietes de PowerShell 7 (`Message` en tete), et la colonne `Message` de la table par defaut n'est pas tronquee a la largeur de la console.
-- Les textes d'erreur Win32 existent deux fois (`win32ErrorText.ts` et `Win32Messages.ts`) : a fusionner.
 - `Tcpip` 4201/4202 (carte reliee / deliee) : le texte de TechNet est connu, l'insertion `%2` (nom de la carte ? GUID ?) n'est attestee nulle part de joignable, donc le branchement d'un cable n'ecrit plus rien ; NDIS et TCPIP ne declarent aucun evenement System de lien dans le manifeste de Windows 11 24H2.
 - 5156/5152 du journal Security ecrivent un message abrege par rapport au modele du manifeste.
 - Le texte de `Dhcp-Client` 50036 du decor n'est pas source.
@@ -5990,7 +5862,7 @@ en changeaient de comportement (iptables, ip6tables, ifconfig, lsblk, timedatect
 
 ### [windows] audit d'un controleur de domaine : ce que la journee d'administration AD ne dit pas encore
 **Mesure** (lab Entreprise Meridian, `DC1`) : les cmdlets `*-AD*` ecrivent maintenant par l'unique ecrivain d'audit de la machine (`WindowsPC.directoryAudit()`, port `DirectoryAuditPort`), sous la politique « User Account Management » / « Security Group Management », avec le domaine NetBIOS (`MERIDIAN`) et les SID de l'annuaire (domaine Administrator en RID 500, `Guest` 501, `krbtgt` 502, groupes avec un `objectSid`). Le sujet « compte machine » d'un poste membre ou d'un controleur porte aussi le domaine. `New-ADGroup` et `Remove-ADGroup` ecrivent 4727/4754/4731 et 4730/4758/4734 selon la portee.
-**Restent** : (1) les titres des quatre evenements de groupe global et universel (4727, 4730, 4754, 4758) ne sont pas lus sur leur page, injoignable depuis la session : ils suivent la formule « security-enabled <portee> group » de 4728/4729/4756 deja ecrits et la disposition de 4731/4734. (2) Une cmdlet AD visant un controleur distant (`-Server`) journalise sur la machine qui l'appelle et non sur le controleur qui l'execute. (3) `Set-ADGroup` ecrit maintenant 4735, 4737 ou 4755 selon la portee (page Microsoft « 4735(S) » lue : tache 13826, version 0, `SamAccountName`/`SidHistory` a « - » quand l'attribut n'a pas change ; un changement de `ManagedBy` seul n'ecrit rien, comme la page le dit ; un groupe de distribution n'ecrit rien) ; les pages 4737 et 4755 ne sont pas joignables, leurs titres et leur disposition suivent 4735 et la page francaise qui dit que 4737 est 4735 pour un groupe global. `Set-ADGroup -SamAccountName` renomme maintenant le groupe (le SID reste, un nom deja pris est refuse), ecrit 4735/4737/4755 avec le nouveau `SamAccountName`, et 4781 quand « User Account Management » est audite, comme le dit la page 4735 — alors que la page 4781 ne parle que des comptes utilisateur et ordinateur : les deux pages se contredisent, la page de l'evenement ecrit l'emporte ici, sans capture pour trancher. (la page 4781 de Microsoft, lue, ne vise que les comptes utilisateur et ordinateur ; le 4781 d'un compte local est ecrit par `Rename-LocalUser`, celui d'un compte d'annuaire l'est par `Set-ADUser -SamAccountName` (compte utilisateur ; un compte ordinateur l'est par `Set-ADComputer -SamAccountName`, sur le controleur de domaine, comme la page 4781 le dit ; `Get-ADComputer` expose maintenant `SamAccountName` et resout `-Identity` par lui) ; `Rename-ADObject`, qui change le nom commun et non `sAMAccountName`, n'existe pas ; un compte ordinateur n'a pas d'`objectSid` dans cet annuaire, donc la colonne « Security ID » de son 4781 ne vient pas de l'annuaire). Le deplacement et le renommage d'objets (4738 pour un utilisateur modifie hors reinitialisation de mot de passe) et les changements de service d'annuaire (5136, hors audit par defaut) n'ecrivent rien. (4) Les comptes d'un poste membre n'ont pas de SID de domaine : un poste membre ne voit pas l'annuaire (`accountSid` vide), donc un compte de domaine y recoit un SID synthetique de la machine. (5) Un SID de groupe cree avant ce changement (topologie exportee) n'a pas d'`objectSid` : il retombe sur un SID synthetique de la machine.
+**Restent** : (1) les titres des quatre evenements de groupe global et universel (4727, 4730, 4754, 4758) ne sont pas lus sur leur page, injoignable depuis la session : ils suivent la formule « security-enabled <portee> group » de 4728/4729/4756 deja ecrits et la disposition de 4731/4734. (2) Une cmdlet AD visant un controleur distant (`-Server`) journalise sur la machine qui l'appelle et non sur le controleur qui l'execute. (3) `Set-ADGroup` ecrit maintenant 4735, 4737 ou 4755 selon la portee (page Microsoft « 4735(S) » lue : tache 13826, version 0, `SamAccountName`/`SidHistory` a « - » quand l'attribut n'a pas change ; un changement de `ManagedBy` seul n'ecrit rien, comme la page le dit ; un groupe de distribution n'ecrit rien) ; les pages 4737 et 4755 ne sont pas joignables, leurs titres et leur disposition suivent 4735 et la page francaise qui dit que 4737 est 4735 pour un groupe global. `Set-ADGroup -SamAccountName` renomme maintenant le groupe (le SID reste, un nom deja pris est refuse), ecrit 4735/4737/4755 avec le nouveau `SamAccountName`, et 4781 quand « User Account Management » est audite, comme le dit la page 4735 — alors que la page 4781 ne parle que des comptes utilisateur et ordinateur : les deux pages se contredisent, la page de l'evenement ecrit l'emporte ici, sans capture pour trancher. (la page 4781 de Microsoft, lue, ne vise que les comptes utilisateur et ordinateur ; le 4781 d'un compte local est ecrit par `Rename-LocalUser`, celui d'un compte d'annuaire l'est par `Set-ADUser -SamAccountName` (compte utilisateur ; un compte ordinateur l'est par `Set-ADComputer -SamAccountName`, sur le controleur de domaine, comme la page 4781 le dit ; `Get-ADComputer` expose maintenant `SamAccountName` et resout `-Identity` par lui) ; `Rename-ADObject`, qui change le nom commun et non `sAMAccountName`, n'existe pas). Le deplacement et le renommage d'objets (4738 pour un utilisateur modifie hors reinitialisation de mot de passe) et les changements de service d'annuaire (5136, hors audit par defaut) n'ecrivent rien. (4) Les comptes d'un poste membre n'ont pas de SID de domaine : un poste membre ne voit pas l'annuaire (`accountSid` vide), donc un compte de domaine y recoit un SID synthetique de la machine. (5) Un SID de groupe cree avant ce changement (topologie exportee) n'a pas d'`objectSid` : il retombe sur un SID synthetique de la machine.
 
 ### [windows] MAIL-DMZ (Exchange) : ce que le journal d'un serveur de messagerie ne dit pas
 **Mesure** (lab Entreprise Meridian, `MAIL-DMZ`, membre de `meridian.local` avec le role Mailbox) : apres la construction du lab, le journal Application ne porte que le decor de demarrage (`MsiInstaller` 11707, `SecurityCenter` 1) ; aucun evenement `MSExchange*` n'est ecrit, ni a l'installation du role ni apres une session SMTP reelle venue d'Internet par la VIP. Le journal Security porte 4697 et le journal System 7045, 7035 et 7036 pour les trois services installes par le role. Aucun canal specifique Exchange n'existe (`Get-WinEvent -ListLog *` : System, Application, Security, Setup, PowerShellCore/Operational, TaskScheduler/Operational, ForwardedEvents, OpenSSH/Operational).
@@ -6648,7 +6520,7 @@ Also built from the absent-branches list, vocabulary generated from the real `se
 
 Absent-branches corpus: every answer matches the real 7.6.2 except three whose captured text is truncated by the fixture tool (emailfilter profile and report layout `get`, ztna web-portal `get`). `ztna web-portal-bookmark`, `casb profile saas-application`, `casb user-activity match` (with `tenant-extraction`) and `wanopt content-delivery-network-rule rules` (with `content-id`) are built; the deeper children that are invisible while empty (match `rules`, rules `match-entries` and `skip-rules`, the saas-application `input-attributes` defaults) are not declared. The real box used for the captures keeps a `casb saas-application sa` that a `casb profile` still references.
 
-Uncovered-families corpus, 24 answers left (`fortios-7.6.2-uncovered-known-divergences.json`): the predefined `vpn ssl web portal` entries (full-access, tunnel-access, web-access) and the `-4 reached the maximum number of entries` they cause, the `-4` of `firewall profile-protocol-options` at `edit 0`, `ips global` (`get` prints `socket-size 128 (MB)` and a nested `tls-active-probe` block, `show full-configuration` prints 0 for the two deep-app-insp settings that `get` prints as 86400/100000), the random `ENC` of a local certificate `password`, the SSL-VPN default port (the real 7.6.2 shows `port 443`; the simulator keeps 10443 because the portal would collide with the HTTPS administration port), the phase1 default proposals, and the `get` of dns-database (children rendered after the attributes of the real order). `user fortitoken` refuses a serial that does not read FT + 8 or more capitals/digits (`Wrong FortiToken serial number`, -651); only the refusal of `zz1` and `0` was measured, the positive shape is a guess. `dlp sensor` is accepted (name, match-type, comment, an empty `entries` child) and read by no engine.
+Uncovered-families corpus, 24 answers left (`fortios-7.6.2-uncovered-known-divergences.json`): the predefined `vpn ssl web portal` entries (full-access, tunnel-access, web-access) and the `-4 reached the maximum number of entries` they cause, the `-4` of `firewall profile-protocol-options` at `edit 0`, `ips global` (`get` prints `socket-size 128 (MB)` and a nested `tls-active-probe` block, `show full-configuration` prints 0 for the two deep-app-insp settings that `get` prints as 86400/100000), the random `ENC` of a local certificate `password`, the phase1 default proposals, and the `get` of dns-database (children rendered after the attributes of the real order). `user fortitoken` refuses a serial that does not read FT + 8 or more capitals/digits (`Wrong FortiToken serial number`, -651); only the refusal of `zz1` and `0` was measured, the positive shape is a guess. `dlp sensor` is accepted (name, match-type, comment, an empty `entries` child) and read by no engine.
 
 Second absent-branches corpus (`fortios-absent2-corpus.txt`, 73 paths of diameter-filter, extension-controller, rule, switch-controller, virtual-patch and wireless-controller): 51 paths are built from the real vocabulary (stored, read by no engine: there is no FortiSwitch, FortiAP, FortiExtender or WAF engine), 169 answers stay listed in `fortios-7.6.2-absent2-known-divergences.json`: the 22 paths whose entry has table or object children (switch managed-switch, lldp-profile, location, wtp, wtp-group, wtp-profile, extender, extender-profile, fortigate-profile...), whose key is not the guessed one (rule fmwp|otdt|otvp, switch acl, auto-config, initial-config, ptp, qos, security-policy, switch-interface-tag, vlan-policy), or whose captured answer was stored truncated. `hotspot20` and the other sub-branches are not covered.
 
@@ -6712,7 +6584,7 @@ Second absent-branches corpus (`fortios-absent2-corpus.txt`, 73 paths of diamete
 
 - `config log syslogd setting` `source-ip`: the box accepts a valid address, the simulator refuses it as unimplemented (the syslog agent has no per-collector source address). The invalid-address wording now matches the box (`node_check_object`, -8). Closing it needs the syslog agent to bind a source address per collector.
 
-- SSL-VPN `tunnel-mode` / `ipv6-tunnel-mode` of `vpn ssl web portal` are stored and rendered as the real 7.6.2 box accepts them (the shipped `full-access` portal carries both enabled) but nothing builds a tunnel: there is no FortiClient-shaped client. `vpn ssl settings` carries about fifty attributes now; most (ciphersuite, reqclientcert, http-compression, url-obscuration, check-referer, tunnel-addr-assigned-method…) are stored and rendered, only status, port, servercert, source-interface, idle-timeout and the authentication rules act. The real box also limits the portal table to the shipped `full-access` entry on this trial (`edit "p1"` answers -4), `https-redirect enable` prints a warning, and `vpn ssl web realm` does not exist yet (corpus vpnssl).
+- `vpn ssl settings` carries about fifty attributes; act: status, port, servercert, source-interface, source-address(+negate), default-portal, tunnel-ip-pools, dns, idle-timeout, auth-timeout, login-attempt-limit, login-block-time, auth-session-check-source-ip, http-only-cookie, tunnel-addr-assigned-method, auto-tunnel-static-route and the authentication rules. Stored and rendered only: ciphersuite, reqclientcert, http-compression, url-obscuration, check-referer… The real box limits the portal table to the shipped `full-access` entry on this trial (`edit "p1"` answers -4).
 
 - `file-filter profile` rules: the simulator's rule carries `protocol` http-get/http-post/ftp/…, `file-type` as a closed enum of magic numbers and an `action` per rule, and the file-filter engine reads exactly those; the real 7.6.2 box has `protocol` http/ftp/smtp/imap/pop3/cifs, `action` log-only|block, `direction`, `password-protected` (yes|any) and `file-type` as a datasource reference (corpus utm3 lines 91-98). Aligning the schema means reworking what the engine reads (rule protocol per direction, password-protected archives, the file-type table), not renaming attributes.
 
@@ -6777,7 +6649,7 @@ Measured by running 57 forms through `rman target /` in the container `ora` and 
 `core/measuredIncompleteCommands.ts` holds 2594 prefixes of BACKUP, RESTORE, RECOVER, LIST, REPORT, CROSSCHECK, DELETE, CHANGE, VALIDATE, SHOW, SET, BLOCKRECOVER, ALLOCATE and RELEASE whose `prefix;` the real RMAN 23.26.4 refuses at the semicolon (`found ";": expecting one of: "..."`, column = length + 1). It was generated by a breadth first walk of the expecting lists through `rman target /` (three words, two for DELETE and CHANGE, a fourth word for LIST, REPORT, CROSSCHECK, VALIDATE and SHOW; the continuations of complete parents were added by a second pass). Not covered (a RUN block now applies the same table, the body keyword list and the refusal of LIST and the other forbidden verbs, sonde `probe-rman-run-block-syntax-measured-on-rman-23`; the stored-script path keeps its own check): deeper prefixes, the values (`found "identifier"` after a value), prefixes that crash the real client (`backup xml backup`, `backup datapump`, ...), prefixes whose completion would execute a heavy command (`backup database`), CONFIGURE, CATALOG, DUPLICATE, SWITCH, and the lists inside a RUN block or a stored script. Regenerate the table rather than editing it.
 
 
-- `router ospf6` (corpus misc 246-283): the whole CLI branch is now accepted, validated and rendered as on the 7.6.2 box (attributes, `area`, `ospf6-interface`, `redistribute`), but nothing starts an OSPFv3 process from it. OSPFv3 exists as an engine for the Cisco and Huawei routers (`src/network/ospf*`); wiring a firewall instance needs an interface/area bridge like `FirewallRouting.applyOspf` has for OSPFv2, and an IPv6 route installation path. `passive-interface`, `summary-address` and the other attributes the box prints (`show full` of the real unit) are not modelled yet.
+- `router ospf6` runs (`firewall/routing/FirewallOspf6.ts`, views from the Fortinet captures). What stays open: `key-rollover-interval` and `nssa-translator-role` are not modelled either (refused as unknown attributes); only the first entry of `ipsec-keys` is used; `non-broadcast` neighbours are all polled whatever their `priority`. **Texts without a source**: the `This router is an ABR` line of `get router info6 ospf status`, the name of a virtual link in the `Interface` column, the `msg` field of log 20303 (the reference gives its meaning only), the refusal of an `enc-key` of the wrong length, `routing-table connected`; `routing-table database` and `ospf database` answer nothing for want of a complete capture.
 - [oracle-synonyms] Measured on Oracle Free 23.26.4 (b147): `SELECT ... FROM user_synonyms` connected as SYS lists about a hundred synonyms SYS owns itself (C##DSY, DBMS_AUDIT_MGMT, KU$_*, OJDS$*, ORA_*, XMLDOM...); the simulator lists only the user-created ones. The status of a synonym is INVALID only for a dropped sequence target here; a dropped procedure, package or view target is not tracked.
 
 - `router isis` (corpus misc 232-245): the branch is accepted, validated and rendered (attributes, isis-net, isis-interface, summary-address/6, redistribute/redistribute6 with the five protocols), the defaults come from the FortiOS reference where the capture is truncated, and no IS-IS process runs: the simulator has no IS-IS engine at all. `isis-interface` models only status, circuit-type and metric (the box has many more), and `redistribute` isis on the OSPFv3/RIP side stays stored only for the same reason.
@@ -6833,14 +6705,14 @@ Measured by running 20 BACKUP forms on one tablespace in the container `ora` and
 - [rman] `list recoverable` followed by `until`, `to restore point` and `high` continuations after `recoverable` are not parsed (core/listBackupGrammar); the stray words after `list recoverable backup[set] [of ...]` are done (probe `probe-rman-list-report-show-synonyms-measured-on-rman-23`).
 - [rman] LIST/SHOW forms measured valid on 23.26.4 and still `unknown command` here (the `device type` clause, `list recoverable archivelog|backup`, `list foreign archivelog all`, `list datafilecopy all`, `list expired datafilecopy all`, RMAN-06142 for `list device type x archivelog|copy` and the `show auxiliary channel|compression using|encryption for tablespace|using` forms are done, probe `probe-rman-list-report-show-synonyms-measured-on-rman-23`): `list copy recoverable` with datafile copies present is done (probe `probe-rman-list-copy-recoverable-with-copies-measured-on-rman-23`; left: `of controlfile` with a control file copy present, and `list expired copy recoverable`, where the real tool lists an AVAILABLE copy, cause unknown), `show raftlog deletion policy` and `show incremental for availability machine` are 23ai/26ai forms (`CONFIGURE RAFTLOG DELETION POLICY TO NONE; # default` is in the 26ai SHOW ALL): the simulator announces 19c, whose grammar does not carry them, so it refuses them as 19c does (a 19c capture of the wording is the only open point, not a missing feature). `show rman output` is NOT one of them: RMAN 19.3 accepts it (see `[rman-tutorial]` (11)). Done since: the datafilecopy name/like/tag/key forms, `list raftlog all`, the LIST option conflicts (probe `probe-rman-list-option-conflicts-and-copy-tails-measured-on-rman-23`).
 
-- `linux network corpus` (probe-linux-coreutils-differential, `network`, 172 lines of ip, ss, ping, traceroute, dig, host, openssl, ifconfig, netstat, route, arp, iptables, nft on ubuntu:24.04): 125 lines still differ. `ip` now answers the measured exit status of its failures (1 unknown object or device, 255 unknown command or option, 2 RTNETLINK) but 39 `ip` lines still carry other wording or statuses (`ip addr add` without arguments, `ip route add` forms, `ip link set mtu`, `ip -f`, `ip -n`, `ip neigh add`, `ip rule add/del`, `ip netns add`, `ip tunnel add`, `ip route show table`), and the whole usage and error text of `openssl` (21), `iptables`/`ip6tables`/`iptables-save` (18, a normal user gets `Permission denied (you must be root)` in the reference), `dig` (14), `ping` (9, iputils wording and the privileged probes), `arp`, `ifconfig`, `route`, `nslookup`, `netstat`, `nft` and `ss` are not reproduced.
+- `nft` (nftables 1.0.2): only `list ruleset|tables|table`, `flush ruleset`, the options and the refusal of a lone unknown word are read; the rule language (`add table|chain|rule|set`, `-f file`, `-j`, `-a`) answers `not supported by this simulator`. The kernel store is the one of iptables (LinuxIptablesManager), which knows neither nft tables and hooks of its own nor nft expressions: a subsystem of its own.
 
 - [rman] VALIDATE forms still open after `validate archivelog|recovery area|recovery files|copy of database|controlfilecopy all|database root` (probe `probe-rman-validate-recovery-files-measured-on-rman-23`): `validate archivelog all` and `validate recovery files` with archived logs are done (probe `probe-rman-validate-archived-logs-measured-on-rman-23`); the recovery-area forms with a log INSIDE the recovery area, a log missing from disk, datafile copies or backup sets present answer `unknown command` (output not measured); `validate database|tablespace ... section size` and the forms after a valid size (`section size 1m foo`) (`validate datafile n section size m` is done, probe `probe-rman-validate-section-size-measured-on-rman-23`: 128 blocks per section for `1m` on files of 896 and 4480 blocks, the 545 once recorded here was not reproduced), `validate controlfilecopy 'name'` of a copy that EXISTS (an absent name is done, probe `probe-rman-validate-controlfilecopy-list-copy-recoverable-measured-on-rman-23`). Done since: `validate database skip inaccessible|readonly` (evaluated; the container has no file to skip, so the skipped-file output is not a transcript, and a combination of both clauses is not measured) and `validate pluggable database <name>` of a name that does not exist (RMAN-06813; a lab with real pluggable databases would need their datafiles tagged by container).
 
 - [rman] BACKUP of copies and of the recovery area (probe `probe-rman-backup-of-copies-measured-on-rman-23`): `backup recovery files` (RMAN-06603 `TO DESTINATION option must be specified` on disk), `backup recovery area|db_recovery_file_dest` and `... to destination '...'` (the simulator answers `unknown command`). Measured on a throwaway container (RMAN 23.26.4, ARCHIVELOG, recovery area on, autobackup ON, a CDB): without TO DESTINATION the command prints `specification does not match any datafile copy in the repository` and `... any backup set in the repository` and fails with RMAN-06603; with it, it backs up in this order the archived logs not yet backed up (`annnn` set), each datafile copy (`including datafile copy of datafile 00004 in backup set`, one `nnndf` set per container under `<dest>/<DB>/<container guid>/backupset/...`), then each backup set as backup pieces (`input backup set: count=N, stamp=S, piece=1` / `backup piece <path>` / `piece handle=<dest>/<DB>/backupset/<date>/o1_mf_nnnnf__<id>_.bkp`, which add a copy to the original set in LIST BACKUP SUMMARY); a second run prints `skipping archived logs of thread 1 from sequence 1 to 2; already backed up`, `skipping datafile copy <path>; already backed up 1 time(s)` and `skipping backup set key N; already backed up 1 time(s)`. `BACKUP ... TO DESTINATION` itself is done (probe `probe-rman-backup-to-destination-measured-on-rman-23`); `BACKUP BACKUPSET` (all, keys, from tag, completed, not backed up, delete input, format, to destination) is done (probe `probe-rman-backup-backupset-measured-on-rman-23`; its `count=` is the set key, the real one is the control file RECID); the empty classes are announced in the order archived log, datafile copy, backup set before the work, and 06603 comes after those notices; `BACKUP RECOVERY AREA|FILES|DB_RECOVERY_FILE_DEST [TO DESTINATION]` is built from those three selections (probe `probe-rman-backup-recovery-area-to-destination-measured-on-rman-23`). What is left: one set per container (CDB), the archived-log class (the simulator archives outside the recovery area, so it is always empty there and its skip lines are written by symmetry with the measured range text), the set skip count (copies minus one in the recovery-area form, copies in `backup backupset ... not backed up`, both measured, the reason of the difference unknown), and `backup copy of ... plus archivelog`.
 
 - [rman] RESTORE ARCHIVELOG PREVIEW (probes `probe-rman-restore-archivelog-preview-measured-on-rman-23` and `...-backup-sets-measured-on-rman-23`): a selected log backed up but missing from disk (the set listing narrowed to the needed logs, then the copies on disk), `preview summary` and `preview recall` are built; `preview validate` and `validate` with logs missing from disk are built from the same transcript, and the container's old incarnation copies of the same sequences (kept on disk next to the current ones) are not reproduced.
-- `linux release coherence`: the simulator announces Ubuntu 22.04 (`/etc/os-release`, `openssl version` 3.0.2, sed 4.8 usage text in some places) yet its bash builtins carry the 5.2.21 help topics and its coreutils/find probes pin coreutils 9.4 and find 4.9 (Ubuntu 24.04). The differential corpora use ubuntu:24.04 as reference because most of the code follows it; the `openssl` lines of the network corpus (21) cannot be closed before one release is chosen, as the 3.0.2 and 3.0.13 option-error texts and error-queue lines differ (the queue lines also carry a random thread id prefix).
+- `linux release coherence`: the simulator announces Ubuntu 22.04 (`/etc/os-release`, `openssl version` 3.0.2, sed 4.8 usage text in some places) yet its bash builtins carry the 5.2.21 help topics and its coreutils/find probes pin coreutils 9.4 and find 4.9 (Ubuntu 24.04). The differential corpora use ubuntu:24.04 as reference because most of the code follows it; the network corpus masks the version strings of BIND (9.18.12) and iptables (1.8.7), which stay those of 22.04, while iproute2 6.1.0 and net-tools 2.10 are those of 24.04, as `dpkg -l` says.
 
 - `application list` and `ips sensor` entries (corpus app): the box accepts, and the simulator now stores and renders, attributes it cannot honour yet: `risk`, `log-packet`, `rate-count`/`rate-duration`/`rate-mode`/`rate-track`, `session-ttl`, `quarantine`/`quarantine-expiry`/`quarantine-log` on an application entry and on an IPS entry; `log-packet`/`log-attack-context`, `extended-log`, `block-malicious-url`, `scan-botnet-connections` on an IPS sensor. Missing bricks: a per-key rate tracker over matched signatures, the banned-user list the policies consult, a packet capture store behind log records, and a FortiGuard feed. The application ids of the box (2414 entries, `set application ?`) are not shipped: only HTTP.BROWSER 15893, SSL 15895, SSH 16060, FTP 15896 and SMTP 16074 are known and evaluated; any other id never matches (fails closed). The popularity, vendor, technology, behavior and protocols filters of an application entry are stored; an entry using only them never matches. Still open in the corpus: `set protocol 6` answers a parse error before `protocols` (the socle abbreviates attribute names, the box does not), `ips custom` `rule-id` is shown by `show full` and the real attribute is `id`, `set signature bogus` is refused by the simulator at once where the box reports at the end of the edit, `set severity bogus` of a custom signature is not validated.
 - [rman] CONFIGURE forms measured on 23.26.4 and still unbuilt (probe `probe-rman-configure-validation-and-tape-measured-on-rman-23` covers the rest): `configure device type sbt [backup type to ...] [parallelism n]` is stored as `'SBT_TAPE'` beside the disk line (the simulator stores it on the disk line); (`configure device type disk backup type to compressed backupset|copy` is done, probe `probe-rman-configured-backup-type-measured-on-rman-23`: the type applies to BACKUP DATABASE|TABLESPACE|DATAFILE, its effect on ARCHIVELOG, INCREMENTAL and RESTORE was not measured); `configure auxname ... all clear` (the numeric form and the quoted file name, whose lookup error is measured, are done, probe `probe-rman-configure-auxname-measured-on-rman-23`; the clone's other consumers of AUXNAME, TSPITR and RECOVER, are not built); `configure exclude clear` is a syntax error expecting "for"; `configure default device type to tape` stores 'TAPE'; `configure raftlog deletion policy` is 23ai-only; `configure rman output to keep for n days` is accepted by 19.3 and needs the V$RMAN_OUTPUT retention first (see `[rman-tutorial]` (11)). The syntax errors of malformed CONFIGURE statements are `found "x": expecting one of: ...` on the real tool, never `unrecognized CONFIGURE clause`.
@@ -7196,16 +7068,6 @@ les numeros avec son propre vocabulaire : `LoggerTool` (`FACILITIES`, noms de `l
 **Pourquoi ce n'est pas ferme** : les vocabulaires different vraiment d'un outil a l'autre ; il faut deriver chaque table de la reference
 en gardant ses alias et ses noms propres, et chaque outil a ses sondes a relancer, hors du changement qui a revele le doublon.
 
-### [linux] journald.conf et son drop-in sont ceux d'Ubuntu 24.04, la machine annonce 22.04
-La machine annonce `Ubuntu 22.04.4 LTS` et `systemd 249 (249.11-0ubuntu3)`. Mais `/etc/systemd/journald.conf` est celui du paquet de
-noble (systemd_255.4-1ubuntu8) : en-tete « (or a copy of it placed in /etc/ if the original file is shipped in /usr/) » et
-`#ForwardToSyslog=no`. S'y ajoute `/usr/lib/systemd/journald.conf.d/syslog.conf`, qui remet `ForwardToSyslog=yes`. Le paquet jammy
-(systemd_249.11-0ubuntu3, lu sur archive.ubuntu.com) livre un en-tete plus court, `#ForwardToSyslog=yes` (defaut compile) et aucun
-drop-in. Vu en corrigeant `Audit=` : seul `#Audit=no` (defaut off sous jammy) a ete aligne, parce que la piste d'audit en depend.
-**Pourquoi ce n'est pas ferme** : `linux-journald-config.test.ts` decrit le parseur de systemd 255, et ses temoins s'appuient sur l'ordre
-des noms de `syslog.conf`. Aligner tout journald sur 249 (texte, defaut de ForwardToSyslog, retrait du drop-in, temoins a refaire) est
-un changement a part entiere.
-
 ## [fail2ban-0-11-2] what fail2ban still does not do like the jammy package (0.11.2-6)
 
 The sshd jail is now a port of 0.11.2 (probe `probe-fail2ban-as-ubuntu-0-11-2-ships-it`): it reads `/etc/fail2ban` in configreader.py's order with `[DEFAULT]`, `[INCLUDES]` and `%(name)s` interpolation, `str2seconds` durations, `ignoreip`/`ignoreself`, the lines of its `logpath` through the normal/ddos/extra/aggressive regexes of `filter.d/sshd.conf`, failmanager.py tickets, and bans through `iptables-multiport`. Measured and not closed:
@@ -7219,52 +7081,19 @@ The sshd jail is now a port of 0.11.2 (probe `probe-fail2ban-as-ubuntu-0-11-2-sh
 
 ## Windows Server (mesures du livre « Administrer et sécuriser un serveur Windows »)
 
-### [windows] `PasswordLastSet` des comptes intégrés jamais initialisés
-Constat : `Get-LocalUser | Format-Table Name,PasswordLastSet` sur SRV-ARPEGE (lab
-`00-cabinet.json`) donne une date à `Guest` et à `DefaultAccount`, dont le mot de passe
-n'a jamais été posé ; Windows laisse la colonne vide. Raison du report : le champ
-`passwordLastSet` du `WindowsUserManager` est un `Date` non nullable lu par l'expiration,
-`net user` et les fournisseurs AD ; le rendre nullable touche tous ces lecteurs.
-
-### [windows] surfaces relevées en rédigeant la partie 1, pas encore fermées
-Constat, sur SRV-ARPEGE : `Get-Acl C:\Compta | Format-List` rend `Access` comme une liste de
-tables de hachage, où Windows imprime `AccessToString` (une règle par ligne) et ajoute `Sddl` ;
-`Get-NetFirewallRule -DisplayGroup …` est refusé et le magasin ne porte que six règles ;
-`Get-Member` annonce `System.Collections.Hashtable` pour un compte local ;
-`Get-HotFix`, `Get-MpComputerStatus`, `Get-WindowsOptionalFeature`
-n'existent pas ; la clé `WinStations\RDP-Tcp\UserAuthentication` (NLA) est absente.
-Raison du report : chacune est fermée dans
-le chapitre du livre qui en a besoin (NTFS, pare-feu, accès distant, mises à jour).
-
 ### [windows] droits utilisateur, jeton et UAC : ce qui n'est pas encore évalué
-Constat (livre, chapitre 9) : l'attribution des droits (`UserRightsAssignment`), le jeton que
-`whoami` imprime et le filtrage de l'UAC sont réels, mais seuls les droits d'ouverture de session
-RÉSEAU (types 3 et 8) décident : `SeNetworkLogonRight` / `SeDenyNetworkLogonRight` à l'ouverture
-d'une session SMB (`WindowsUserManager.checkCredentials`). Restent :
-(1) `SeRemoteInteractiveLogonRight` et son refus décident l'ouverture d'une session de Bureau à
-distance (type 10). `SeInteractiveLogonRight`, `SeBatchLogonRight`, `SeServiceLogonRight` et leurs
-refus sont stockés, exportés et configurés par `secedit`, mais rien ne les lit : ni la session
-console (`setCurrentUser`), ni `runas`, ni une tâche planifiée, ni un service. L'authentification SSH
-(`remoteCredentials.ts`) vérifie le mot de passe comme une session de type 2 alors que le 4624
-qu'elle écrit dit 8 ou 3 : le refus réseau ne s'y applique donc pas.
-(2) Les privilèges sont listés, pas exigés : `SeBackupPrivilege` ne contourne pas NTFS,
-`SeSystemtimePrivilege` et `SeTimeZonePrivilege` ne sont pas demandés par `Set-Date` et
-`Set-TimeZone`, `SeTakeOwnershipPrivilege` par `takeown`.
-(3) `Get-LocalGroupMember Users` ne liste ni `NT AUTHORITY\Authenticated Users` ni
-`NT AUTHORITY\INTERACTIVE`, membres de `Users` sur un Windows réel ; le jeton les rattache à
-`BUILTIN\Users` sans que le magasin des groupes le sache.
-(4) Le 4625 d'un refus de session SMB a pour sujet `S-1-5-18` / `SRV-ARPEGE$` / `0x3E7`, là où une
-ouverture réseau en échec porte le SID nul (`S-1-0-0`, `-`, `-`, `0x0`).
-(5) `New-ItemProperty` imprime une table de la seule valeur créée, où PowerShell imprime la liste
-de la propriété suivie de `PSPath`, `PSParentPath`, `PSChildName`, `PSDrive` et `PSProvider`.
-(6) Le jeton d'une session de domaine porte un SID d'utilisateur fictif (`S-1-5-21-0-0-0-0`) :
-la session de domaine ne garde pas le SID que le KDC a rendu.
-(7) `ssh-keygen` sous Windows écrit et lit le disque sans la garde NTFS (`WindowsPC.keygenHost`
-appelle `this.fs` directement) : l'utilisateur standard `User` d'un `windows-pc` crée `C:\cle` à la
-racine, où `Set-Content` et `copy` lui sont refusés, et relit la clé privée d'hôte de
-`C:\ProgramData\ssh`. Brancher la garde fait tomber 20 cas dans 12 fichiers de tests SSH qui
-génèrent leurs clés à la racine de `C:\` en tant que `User` ; ils sont à déplacer sous le profil
-avec la partie 3 du livre (SSH sous Windows), qui fermera l'écart.
+Les droits d'ouverture de session (types 2, 3, 4, 5, 8 et 10), `SeBackupPrivilege`/`SeRestorePrivilege`
+(`robocopy /B` et `/ZB`), `SeTakeOwnershipPrivilege` (`takeown`), `SeSystemtimePrivilege` et
+`SeTimeZonePrivilege` décident. Restent, faute de source ou de protocole :
+(1) le changement d'utilisateur de la console (`setCurrentUser`) ne passe par aucune ouverture de session ;
+(2) `tzutil /s` n'exige pas son privilège : le texte de son refus n'est pas sourcé ;
+(3) l'avertissement de `schtasks /create` quand le compte n'a pas le droit de lot n'est pas écrit : le
+texte de `SCHED_S_BATCH_LOGON_PROBLEM` est connu, sa place dans la sortie ne l'est pas.
+
+### [windows] icacls : aucun processus au niveau d'intégrité faible
+Un objet marqué `Low` se comporte comme un objet moyen, car aucun processus du simulateur ne tourne au niveau faible : la règle
+`TOKEN_MANDATORY_POLICY_NEW_PROCESS_MIN` (le processus prend le plus bas des niveaux de l'utilisateur et du fichier
+lancé) demande un jeton par processus, que les programmes du simulateur n'ont pas.
 
 ### [windows] Bureau à distance : textes non sourcés et options non évaluées
 Constat (livre, chapitre 11) : l'écouteur `RDP-Tcp`, le droit `SeRemoteInteractiveLogonRight`, le
@@ -7287,14 +7116,7 @@ autre serveur demande l'interface RPC de MS-TSTS, absente.
 fichier non sourcées) : `where mstsc` ne les trouve pas. `cmdkey` n'existe pas : seule la ligne
 `CMDKEY: Credential added successfully.` est sourcée, ni la mise en page de `/list` ni la sortie de
 `/delete` ne le sont.
-(5) NLA : CredSSP vérifie le mot de passe et le droit de type 10, mais pas `SeNetworkLogonRight` ni
-`SeDenyNetworkLogonRight`, qu'une authentification réseau préalable exige sur un Windows réel ; les
-valeurs `UserAuthentication` et `SecurityLayer` de `RDP-Tcp` ne sont ni écrites ni lues. Prévu avec
-le client `xfreerdp` du chapitre 12.
-(6) Les messages de 4778 et 4779 ne portent que le compte et le type d'ouverture, sans les blocs
-`Session` (`Session Name`) et `Additional Information` (`Client Name`, `Client Address`) de la page
-Microsoft Learn de ces événements, dont la mise en page exacte n'a pas été relevée. Une reconnexion
-n'écrit pas de 4624 (une capture montre parfois un type 7 à la reconnexion, non confirmé).
+(5) Une reconnexion n'écrit pas de 4624 (une capture montre parfois un type 7 à la reconnexion, non confirmé).
 
 ### [windows] `whoami` : ce que les formats ne disent pas encore, et un `getmac /fo list` écrit à part
 Constat : `whoami /user|/groups|/priv|/all` accepte `/fo table|list|csv` et `/nh`, et plusieurs
@@ -7311,13 +7133,6 @@ deux-points collé au libellé, valeurs alignées deux colonnes après le plus l
 le sien en dur, à la même largeur sauf pour `/svc`, et `getmac /fo list` aligne les deux-points
 (`Transport Name  :`). Faute d'une capture de `getmac /fo list` et de `tasklist /svc /fo list`, ni
 l'un ni l'autre n'a été basculé sur le rendu partagé.
-
-### [windows] `Select-Object *` garde la vue par défaut d'un objet reconnu à sa forme
-Constat : `Get-SmbSession | Select-Object *` imprime la table à quatre colonnes de
-`Get-SmbSession` ; PowerShell rend un `Selected.MSFT_SmbSession`, sans donnée de format, donc une
-liste de toutes les propriétés (exemple 5 de la page Microsoft Learn). Même effet pour toutes les
-vues choisies par `pickDefaultColumns` (`PSPipeline.ts`), qui ne voit que les clés. Raison du
-report : `Select-Object` ne marque pas encore ses objets ; le livre utilise `Format-List *`.
 
 ### [windows] PowerShell writes to a dead mapped drive without the .NET IOException shape
 
@@ -7346,8 +7161,9 @@ Signing is negotiated (`RequireSecuritySignature` on the server, `-RequireIntegr
   session (`EnableSMB1Protocol $true`, dialect NT1) is not signed either way: SMB1 signing is not
   modelled.
 - Samba's own `server signing` (smb.conf) is not read: an `smbd` never demands signing.
-- The Windows client has no `Get-SmbClientConfiguration` / `Set-SmbClientConfiguration`, so a client
-  cannot demand signing for every connection, only per mapping.
+- `Set-SmbClientConfiguration` takes the settings whose default the Get-SmbClientConfiguration page
+  prints, and only `RequireSecuritySignature` decides; the four sampling parameters of SMB compression
+  have no sourced default and are refused.
 - A persistent mapping's `-RequireIntegrity` / `-RequirePrivacy` are not written under
   `HKCU\Network\<letter>`: they hold for the session's redials, not across a reboot.
 - Event 1003 of `Microsoft-Windows-SmbServer/Operational`, logged when an unencrypted access is
@@ -7369,19 +7185,6 @@ DICTIONARY, PUBLIC RECYCLEBIN → SYS USER_RECYCLEBIN, PUBLIC TAB → SYS TAB an
 `V$` view, `USER_`/`ALL_` view and PL/SQL package). Not closed: seeding them would change every count
 of DBA_OBJECTS / DBA_SYNONYMS the tests pin, and the special names would then have to resolve through
 the stored synonym instead of beside it.
-
-### [powershell] four more Boolean-parameter conversions beside `booleanArgument`
-
-Seen while sourcing the SMB Boolean parameters: `runtime/semantics/BooleanArgument.ts` now binds a
-Boolean parameter as PowerShell 7.6 does (`ArgumentTypeConverterAttribute.CheckBoolValue`: a Boolean or
-a number, anything else refused with the binder text), and SmbCmdlets uses it. Four other readings of
-the same rule remain, each more permissive, all taking the string `true`/`false` that the binder
-refuses: `cimCommon.asBoolean` (DnsClient, VPN), `ActiveDirectoryCmdlets.booleanArg`,
-`ExchangeCmdlets.parseBooleanValue` and the inline `bool` of `Set-DhcpServerv4DnsSetting`
-(`DhcpServerCmdlets`). They return `undefined` on a refusal, so the cmdlet silently ignores the
-parameter instead of failing. Not closed in the SMB change because each caller needs an error path
-and its subsystem's tests (some type `-Enabled true`); to close, let each delegate to
-`booleanArgument` and emit its message.
 
 ### [ssh] the interactive Windows `ssh` parses its command line apart from the client invocation
 
@@ -7409,16 +7212,12 @@ answers `The command syntax is invalid.` (NET HELPMSG 3500). The option exists o
 Not implemented for that reason (rule 8); the book does not use it. To close: a capture of
 `net user <name>` after `/logonpasswordchg:yes`, and of `smbclient` against such an account.
 
-### [windows] `secedit /db` is required and then ignored: no security database is written
+### [windows] `secedit /analyze` and `/validate` print the syntax
 
-Seen while writing chapter 10 of the Windows Server book: `secedit /configure /db X.sdb /cfg Y.inf`
-applies `Y.inf` but writes nothing at `X.sdb`; `Get-ChildItem C:\Windows\Temp` lists the templates
-and no database. The real `secedit` imports the template into a Jet/ESE security database at that
-path (and `/configure /db X.sdb` without `/cfg` re-applies the database's stored configuration,
-`/export /db` exports it). A criterion stored and not evaluated (rule 6). Not closed in the book
-change: the database is a binary ESE file whose size and content no capture here gives; the
-simulator could carry the stored configuration as state behind the path, with the file present,
-`/configure` without `/cfg` reading it, and `/analyze` comparing it, which is its own change.
+The database of `secedit` is real (`/import`, `/configure`, `/export /db`, `/generaterollback`,
+`/overwrite`), but `/analyze` only writes its result to a log, and `/validate` answers with a text: neither
+the lines of `scesrv.log` nor the sentences of `/validate` are in the windows-commands pages. A capture
+of both on a real machine closes it.
 
 ### [powershell] gaps measured while writing chapter 11 of the Syslog book, not closed in its batch
 
@@ -7427,13 +7226,11 @@ the scheduled `pwsh -File` action were implemented (probes `probe-windows-ps7-mo
 `probe-windows-execution-policy-command-line-and-enums`, `probe-windows-scheduled-pwsh-file-task`).
 The book does not rely on any of them.
 
-- **In-box module versions.** `Get-Command Get-Service` and `Get-Module -ListAvailable` print
-  `5.1.0` for the in-box modules of a 7.6 session (`Microsoft.PowerShell.Management` ships 7.0.0.0
-  with PowerShell 7). `Get-Module -ListAvailable` is a stub of three modules: it does not walk the
-  folders of `$env:PSModulePath` (`runtime/ModulePath.ts` knows them), so a gallery module installed
-  there (Posh-SYSLOG) is found by command discovery but not listed. To close: one module inventory
-  read by `Get-Command`, `Get-Module -ListAvailable` and the gate, each in-box module with the
-  version of its 7.6 manifest.
+- **Five modules of the 7.6 build are not in the inventory.** PSReadLine, PackageManagement, PowerShellGet,
+  Microsoft.PowerShell.PSResourceGet and ThreadJob ship under `$PSHOME\Modules` but none of their commands
+  exists here, so `Get-Module -ListAvailable` does not list them; the Windows modules (NetTCPIP, SmbShare,
+  Defender...) print an empty version, and `ssh.exe` 0.0.0.0. Blocked by: no public source gives the
+  versions a Windows Server 2022 build ships.
 - **PSWindowsUpdate is not gated.** `Get-WindowsUpdate` and `Set-WUSettings` answer on every
   machine although they belong to a gallery module (README of mgajda83/PSWindowsUpdate); Posh-SYSLOG
   is now gated by the module path, PSWindowsUpdate is not. Labs of other books call them without
@@ -7499,18 +7296,6 @@ The book does not rely on any of them.
   give `helpObject` the parameter sets and descriptions; for a cmdlet without help, render the
   partial help of HelpDisplayStrings.resx rather than an invented description. The book reads the
   help from the module file instead.
-- **Switches that are not declared swallow the next word.** The binder treats a parameter as a switch
-  only when the cmdlet lists it in `switchParameters`; otherwise `-Force C:\x` gives `C:\x` to
-  `-Force` and the path is lost without an error. The item and content cmdlets of `PathCmdlets.ts`
-  now declare theirs (probe `probe-switch-before-a-path-keeps-the-path`); 86 other cmdlets still
-  list `Force`, `Recurse`, `PassThru`, `NoNewline` or `Append` among their parameters without
-  declaring them (DnsServerCmdlets.ts 16, ActiveDirectoryCmdlets.ts 12, DhcpServerCmdlets.ts 7,
-  NetworkCmdlets.ts 7, SmbCmdlets.ts 7, CollectionCmdlets.ts 5, DnsServerSettingsCmdlets.ts 5,
-  VariableCmdlets.ts 4, and one to three in fifteen more files, among them `Write-Host -NoNewline`,
-  `Stop-Process -Force`, `Stop-Service -Force`, `Export-Csv -Append`, `Tee-Object -Append`,
-  `Start-Transcript -Append`). The list of parameters and the list of switches are two writings of
-  one declaration (rule 2). To close: declare each parameter once with its type, and let the binder
-  read the switch from the type.
 - **The FileSystem view prints no colour, and its blank lines are not sourced.** `Get-ChildItem` now
   prints the `children` view of FileSystem_format_ps1xml.cs (probe `probe-filesystem-children-view`),
   but `NameString` colours directories and executables through `$PSStyle.FileInfo` on a real 7.6
@@ -7518,48 +7303,6 @@ The book does not rely on any of them.
   after it are the simulator's (the group header comes from the formatter's group-by, whose line
   layout is not in the format file). A captured 7.6 console closes the second.
 
-
-### [powershell] a cmdlet's record carries no .NET type, and two places name the type of a value
-
-Seen while closing the single-output defect (`probe-single-pipeline-output-is-the-object`): now that
-`$p = Get-Process -Id 4` holds the process rather than a one-element array, `$p.GetType().FullName`
-answers `System.Collections.Hashtable`, as do a service, an event, a file and a local account
-(`System.Diagnostics.Process`, `System.ServiceProcess.ServiceController`,
-`System.Diagnostics.Eventing.Reader.EventLogRecord`, `System.IO.FileInfo` on a real PowerShell 7.6).
-The records the cmdlets return are plain objects without `__type__`, so `PSRuntime.describeType`
-falls back to Hashtable, and `-is [hashtable]` (`PSRuntime` type test, case `'hashtable'`) is true for
-every record. The type name is also computed twice: `PSRuntime.describeType` and the chain of
-`GetMemberCmdlet` (`CollectionCmdlets.ts`, the `typeName` conditional), which disagree on TimeSpan,
-ScriptBlock, PSCredential, SecureString, generic lists and `[ordered]` (rule 2). To close: let
-`Get-Member` ask the runtime's `describeType`, give each cmdlet's record its type name where it is
-built, and let `-is [hashtable]` read `isHashtable` (`runtime/PSHashtable.ts`). Not closed in the
-single-output change: each record family is built in its own cmdlet file and its tests pin the
-current `Get-Member` banner.
-
-### [powershell] a hashtable renders as a property table instead of the Name/Value view
-
-`@{A=1;B=2}` at the prompt prints a table whose columns are `A` and `B`; PowerShell 7.6 prints the
-`DictionaryEntry` view, one row per key under `Name` and `Value`. The renderer could not tell a
-hashtable from a cmdlet's record until `isHashtable` (`runtime/PSHashtable.ts`) existed; it now can.
-Not closed in the single-output change because the rendering of every hashtable shown at the prompt
-changes with it (`$PSVersionTable`, `$PSBoundParameters`, splatting tables in the scenario suites).
-
-### [powershell] `Write-Output -NoEnumerate` refuses with a message PowerShell does not have
-
-`Write-Output -NoEnumerate @(5)` answers `-NoEnumerate cannot be honoured here — every stage of this
-pipeline enumerates a collection…`, a text that is in no PowerShell resource. PowerShell writes the
-array as one object (`WriteObject(value, enumerateCollection: false)`, WriteOutputCommand.cs), so
-`$x = Write-Output -NoEnumerate @(5)` holds an `Object[]` of one element. The simulator's pipeline
-carries a collection between stages as its items, with no mark for "one object that is an array".
-To close: a wrapper the stages pass through unchanged and `PipelineResult` unwraps once.
-
-### [powershell] `switch -regex` builds `$Matches` with its own regular-expression engine
-
-`PSRuntime` evaluates `switch -regex` with `new RegExp(...)` and writes a local `matches`, while
-`-match` goes through `compileRegex` (the .NET pattern translator) and writes `$global:Matches`. Two
-writers of one automatic variable, and the `switch` one does not translate .NET syntax (named
-groups `(?<n>…)` happen to coincide; `(?i)`, `\A`, `\Z` do not). To close: let `switch -regex`
-call `psMatch`. Not closed in the single-output change, which only marks both tables as hashtables.
 
 ### [rman] a piece RMAN cannot create: the causes the VFS decides alone have no OS line yet
 **Measured** while writing chapter 7 of the RMAN book (probe `probe-rman-piece-create-errors-and-autobackup-sequence`). A piece is now refused with
@@ -7684,13 +7427,6 @@ Les catalogues prives virtuels (`GRANT CATALOG`, `CREATE VIRTUAL CATALOG`) repon
 long silence mesure est de 452 ms seul dans son processus, avant comme apres le catalogue de recuperation (`git stash`). La borne du test
 est 150 ms ; reste a profiler si c'est le cout du premier demarrage de l'instance ou une sauvegarde qui ne rend pas la main.
 
-### [linux] Vingt commandes ecrivent `Name or service not known` sans connaitre la cause
-Sans serveur de noms, glibc interroge 127.0.0.1 et rend `EAI_AGAIN` : `ping`, `ssh`, `wget`, `nc`, `traceroute`, `telnet`, `radclient`... disent
-alors `Temporary failure in name resolution`. La source DNS du NSS rend bien `TRYAGAIN` et `getAddrInfo` (`linux/nss/HostLookup.ts`) la bonne
-phrase (lue par `getent`, `hostname`, `host`, chronyd), mais `resolveHostname()` ne rend qu'une adresse ou `null` et une vingtaine de commandes
-ecrivent la phrase en dur (`grep "Name or service not known" src/`). **Pourquoi ce n'est pas ferme** : le port de resolution partage par toutes
-les commandes doit d'abord rendre la cause, chantier de la taille d'un sous-systeme.
-
 ### [linux] chronyd ne remplace pas une source devenue injoignable
 Un nom est resolu au demarrage et reessaye tant qu'il manque (`ChronyNameResolution`), mais ni `NSR_HandleBadSource` (nouvelle resolution d'une
 source muette, au plus toutes les 7 x 2^9 s), ni la directive `refresh`, ni `chronyc refresh` ne relancent la resolution d'un nom deja resolu, et un
@@ -7712,12 +7448,10 @@ visible par `mailq`. cron, at et `mail` ecrivent encore directement dans la boit
 la boite sans demarrer Postfix ; les faire passer par la file demande de les revoir une a une.
 
 
-### [powershell] trois ecarts mesures en ecrivant le chapitre 23 du livre Syslog
+### [powershell] deux requetes web identiques dans une meme instruction
 
-`Get-Command ssh` et `Get-Command scp` ne trouvent rien alors que les programmes s'executent ; entre deux requetes web
-identiques attendues dans une meme instruction, un effet de bord ne se voit pas dans la seconde reponse (`latestReply`) ;
-`ConvertFrom-Json -DateKind` n'existe pas. **Pourquoi ce n'est pas ferme** : les deux premiers viennent du rejeu des
-instructions et de l'absence de table des applications Windows, deux chantiers a part ; le troisieme est a prendre avec eux.
+Entre deux requetes web identiques attendues dans une meme instruction, un effet de bord ne se voit pas dans la seconde
+reponse (`latestReply`). **Pourquoi ce n'est pas ferme** : cela vient du rejeu des instructions, un chantier a part.
 
 ### [vrp] `ssh client first-time enable` est accepte et ignore
 
@@ -7820,3 +7554,15 @@ workload repository (`OBJECT_GROWTH_TREND`, `ASA_RECOMMENDATIONS`) and the Secur
 
 Measured on 19.3: `DBMS_LOB.CREATETEMPORARY` allocates a `LOB_DATA` segment of 128 blocks shown in `V$SORT_USAGE`, and `V$TEMPORARY_LOBS` counts the session's cached and uncached temporary LOBs. In the simulator the view answers
 ORA-00942 and the call allocates nothing. Not closed: a LOB is a plain string in the PL/SQL interpreter, so nothing can tell when a temporary one is created, copied, freed or left behind; it needs a LOB locator, a subsystem of its own.
+
+- `openssl s_client -security_debug` and `-security_debug_verbose` are accepted and print nothing. Measured on openssl 3.0.13: every line is one call of the libssl security callback (`security_callback_debug`, apps/lib/s_cb.c), and the number and the order of the lines are the internal call order of libssl (the version is asked three times, the cipher list is walked several times). Not closed because reproducing it means porting the call graph of ssl/t1_lib.c and ssl/statem, not one command. `-dtls*` ends in a refused connection: the simulator has no DTLS stack (a subsystem of its own).
+- `openssl s_server`: `-unix` and `-dtls*` are refused in the simulator's own words (no stream socket of the UNIX domain behind the TLS engine, no DTLS stack); `-nextprotoneg` (NPN), `-serverinfo`, `-stateless` (cookie of the HelloRetryRequest), `-strict` (certificate checks of tls1_check_chain), `-security_debug` are read and have no effect. Each one is an extension of the TLS engine, not of the command.
+- `openssl s_server -srpvfile`: the SRP suites are listed by `openssl ciphers` and never negotiated. Measured on openssl 3.0.13: the real server ends in a segmentation fault at the first ClientHello of an SRP client (three runs out of three, known and unknown user), because `set_up_srp_verifier_file` (apps/lib/tlssrp_depr.c, the same text in 3.0.2) hands the library the address of one of its own parameters. There is no exchange to compare with, so none is written; the simulated server answers `no shared cipher`.
+
+### [windows] Ce que des ports ouverts d'un controleur de domaine ne font pas encore
+
+Releve le 2026-12-26. 464 (changement de mot de passe Kerberos, RFC 3244) et 9389 (services web d'annuaire) ecoutent, appartiennent au bon processus et
+se ferment avec leur service, mais n'echangent rien ; 138 (datagrammes NetBIOS) recoit sans repondre, et le nom `<1B>`/`<1D>` d'un explorateur de reseau
+n'existe pas. Les regles SORTANTES du groupe `Active Directory Domain Services` et le groupe `DNS Service` ne sont pas crees : leurs noms internes
+n'ont pas ete trouves dans une source publique. **Pourquoi ce n'est pas ferme** : trois protocoles entiers (kpasswd, MS-WSDS,
+MS-MAIL/BROWSER) et des noms de regles sans source.

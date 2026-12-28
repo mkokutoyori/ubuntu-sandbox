@@ -2,8 +2,6 @@ import type { StepExtra } from '@/labs/tutorial/oracleSteps';
 
 export const NO_LOSS = /, 0% packet loss/;
 export const ALL_LOST = /, 100% packet loss/;
-export const REPLIES = (count: number): RegExp => new RegExp(`Received = ${count}, Lost = 0`);
-export const NO_REPLY = (count: number): RegExp => new RegExp(`Received = 0, Lost = ${count}`);
 export const VRP_SAVED = [/Save the configuration successfully\./];
 export const IOS_SAVED = [/^\[OK\]$/m];
 export const WILDCARD = '0.0.0.255';

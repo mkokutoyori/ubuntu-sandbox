@@ -12,7 +12,7 @@
  * alice a SID from the machine's local counter (S-1-5-21-3623811015-... RID 1000) instead of the directory's, and was written whatever the audit policy
  * said, because the AD cmdlets built their own WindowsSecurityAudit with a default identity next to the machine's own: two writers for one log
  * (rule 2). `New-ADGroup` and `Remove-ADGroup` wrote no group event at all. A refused logon (4625) named the controller's own machine account in domain
- * WORKGROUP.
+ * WORKGROUP; a network logon (type 3) has no subject at all, S-1-0-0 and dashes, and the refused account carries the domain.
  *
  * Discrimination (git stash push -- src/network src/powershell): 8 of 9 cases fall on the base. The WITNESS (the account is created) passes either way.
  */
@@ -104,9 +104,11 @@ describe('group events on the domain controller', () => {
 });
 
 describe('a refused logon on the domain controller', () => {
-  it('names the controller\'s machine account in the domain, not in WORKGROUP', async () => {
+  it('has no subject over the network and names the domain of the refused account, not WORKGROUP', async () => {
     await lab.bench.powershell(mail, 'net use Z: \\\\10.0.0.10\\SYSVOL wrong /user:MERIDIAN\\Administrator');
     const out = await latest(4625);
-    expect(out).toMatch(/Subject:[\s\S]*Account Name:\s+\S+\$\s+Account Domain:\s+MERIDIAN/);
+    expect(out).toMatch(/Subject:\s+Security ID:\s+S-1-0-0\s+Account Name:\s+-\s+Account Domain:\s+-/);
+    expect(out).toMatch(/Account For Which Logon Failed:[\s\S]*Account Domain:\s+MERIDIAN/);
+    expect(out).not.toContain('WORKGROUP');
   }, 120000);
 });

@@ -184,7 +184,7 @@ function resolveTarget(ctx: WinFileCommandContext, positionals: readonly string[
 function remoteRefusalOf(ctx: WinFileCommandContext, spec: string): string | null {
   const directoryPart = spec.replace(/[\\/]?[^\\/]*[*?][^\\/]*$/, '');
   const absolute = ctx.fs.normalizePath(directoryPart, ctx.cwd);
-  return ctx.fs.remoteRefusal(absolute) ?? ctx.fs.remoteRefusal(parentPathOf(absolute));
+  return ctx.fs.volumeRefusal(absolute) ?? ctx.fs.volumeRefusal(parentPathOf(absolute));
 }
 
 function dotRows(ctx: WinFileCommandContext, directory: string): Row[] {
@@ -238,7 +238,7 @@ function collect(ctx: WinFileCommandContext, target: Target, options: DirOptions
   const matches = nameMatcher(target.pattern);
   const blocks: Block[] = [];
   const walk = (directory: string): void => {
-    const listing = ctx.fs.listDirectory(directory);
+    const listing = ctx.fs.enumerateDirectory(directory);
     const candidates: Row[] = options.bare || isVolumeRoot(directory) ? [] : dotRows(ctx, directory);
     for (const { name, entry } of listing) {
       candidates.push({
@@ -364,7 +364,7 @@ export function cmdDir(ctx: WinFileCommandContext, args: string[]): string {
 
   const blocks = collect(ctx, target, options);
   if (blocks.length === 0) {
-    const refusal = ctx.fs.remoteRefusal(target.directory);
+    const refusal = ctx.fs.volumeRefusal(target.directory);
     if (refusal !== null) return refuse(ctx, refusal);
     const emptyRoot = target.pattern === null && !options.recursive && isVolumeRoot(target.directory)
       && options.selection === null;

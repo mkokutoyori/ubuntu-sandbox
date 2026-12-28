@@ -1,7 +1,8 @@
 import type { TutorialStep } from '@/labs/tutorial/engine';
+import { NO_REPLY, REPLIES } from '@/labs/tutorial/pingResults';
 import { dotted, ios, linux, powershell } from '@/labs/tutorial/deviceSteps';
 import { MUSEUM } from '../plan';
-import { ALL_LOST, CONFIGURED, ENABLE_SECRET, IOS_PINGED, NO_LOSS, NO_REPLY, REFUSED, REPLIES, SAVED, configure, elevated, upLine } from './shared';
+import { ALL_LOST, CONFIGURED, ENABLE_SECRET, IOS_PINGED, NO_LOSS, REFUSED, SAVED, configure, elevated, upLine } from './shared';
 
 const { flat, operator, reserve } = MUSEUM;
 const BANNER = 'Musee des Automates - acces reserve au personnel autorise';

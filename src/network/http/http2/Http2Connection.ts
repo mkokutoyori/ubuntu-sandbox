@@ -98,8 +98,8 @@ export class Http2Connection {
   }
 
   static connect(tcpStack: TcpStack, targetIp: string, port: number, eventBus?: IEventBus): Http2Connection | null {
-    const socket = tcpStack.connect(targetIp, port);
-    if (!socket || socket.state !== 'established') return null;
+    const socket = tcpStack.connectNow(targetIp, port);
+    if (!socket) return null;
     return new Http2Connection(socket, 'client', undefined, eventBus);
   }
 

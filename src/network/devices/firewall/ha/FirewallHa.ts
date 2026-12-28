@@ -2,6 +2,8 @@ import type { EthernetFrame, MACAddress } from '../../../core/types';
 import type { HaInterfaceStats, VdomSessions } from './HaTypes';
 import { HaAgent } from './HaAgent';
 import { exportSessions, importSessions } from './HaSessionSync';
+import { exportKernelRoutes, importKernelRoutes, type VdomRoutes } from './HaRouteSync';
+import type { IPv6DataPlane } from '../../router/IPv6DataPlane';
 
 export interface FirewallHaDeps {
   readonly serial: () => string;
@@ -11,6 +13,8 @@ export interface FirewallHaDeps {
   readonly interfaceMac: (iface: string) => MACAddress | undefined;
   readonly interfaceUp: (iface: string) => boolean;
   readonly sessions: () => readonly VdomSessions[];
+  readonly routes: () => readonly VdomRoutes[];
+  readonly ipv6: () => IPv6DataPlane;
   readonly cpuStates: () => {
     user: number; nice: number; system: number; idle: number;
   };
@@ -43,6 +47,8 @@ export class FirewallHa {
       memoryPercent: deps.memoryPercent,
       interfaceStats: deps.interfaceStats,
       importSessions: (sessions) => { importSessions(deps.sessions(), sessions); },
+      exportRoutes: () => exportKernelRoutes(deps.routes(), deps.ipv6()),
+      importRoutes: (routes) => { importKernelRoutes(deps.routes(), deps.ipv6(), routes); },
       authenticateAdmin: deps.authenticateAdmin,
       runCommand: deps.runCommand,
       leaveCluster: deps.leaveCluster,
@@ -73,6 +79,8 @@ export interface HaWiringHost {
     isOperationallyUp(): boolean;
   } | undefined;
   sessions(): readonly VdomSessions[];
+  routes(): readonly VdomRoutes[];
+  ipv6DataPlane(): IPv6DataPlane;
   cpuStates(): { user: number; nice: number; system: number; idle: number };
   memoryPercent(): number;
   interfaceStats(iface: string): HaInterfaceStats | undefined;
@@ -94,6 +102,8 @@ export function buildFirewallHa(host: HaWiringHost): FirewallHa {
       return port !== undefined && port.isConnected() && port.isOperationallyUp();
     },
     sessions: () => host.sessions(),
+    routes: () => host.routes(),
+    ipv6: () => host.ipv6DataPlane(),
     cpuStates: () => host.cpuStates(),
     memoryPercent: () => host.memoryPercent(),
     interfaceStats: (iface) => host.interfaceStats(iface),

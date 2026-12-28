@@ -1,7 +1,6 @@
 import { quoteLocale } from './coreutils/CoreutilsKit';
 import { getoptDiagnostic, shortOptions, type LongOption } from './commands/Getopt';
 import { COREUTILS_DOCS } from './coreutils/CoreutilsDocs';
-import { diagnosedAsTyped, programOf } from './coreutils/ProgramName';
 
 export interface GnuOptionSet {
   readonly optstring: string;
@@ -439,12 +438,7 @@ export function asStderrResult(refusal: OptionRefusal): { output: string; stderr
   return { output: '', stderr: diagnostic, interleaved: diagnostic, exitCode: refusal.exitCode };
 }
 
-export function refuseUnknownGnuOption(typed: string, args: readonly string[]): OptionRefusal | null {
-  const refusal = gnuOptionRefusal(programOf(typed), args);
-  return refusal === null ? null : diagnosedAsTyped(typed, refusal);
-}
-
-function gnuOptionRefusal(command: string, args: readonly string[]): OptionRefusal | null {
+export function refuseUnknownGnuOption(command: string, args: readonly string[]): OptionRefusal | null {
   const set = GNU_OPTION_SETS[command];
   if (!set) {
     const soleDocs = args.length === 1 && (args[0] === '--help' || args[0] === '--version') ? COREUTILS_DOCS[command] : undefined;

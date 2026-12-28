@@ -54,6 +54,7 @@ import {
   aesGcmEncrypt, aesGcmDecrypt, chacha20Poly1305Encrypt, chacha20Poly1305Decrypt,
 } from '@/crypto';
 import { encodePacket, decodePacket } from './packetCodec';
+import { IP_PROTO_GRE } from '../gre/types';
 import { computeOuterTos, ecnOnDecapsulatedTos } from './DscpTunnelMarker';
 import type { IProtocolEngine } from '../core/interfaces';
 import { IPSEC_CONSTANTS } from '../core/constants';
@@ -596,6 +597,13 @@ function narrowSelectors(
   return local.furtherPairs === undefined ? narrowed[0] ?? null : selectorOfPairs(narrowed);
 }
 
+function narrowNumber(proposed: number, local: number): number | null {
+  if (proposed === ANY_SELECTOR_NUMBER || proposed === local) return local;
+  return local === ANY_SELECTOR_NUMBER ? proposed : null;
+}
+
+const ANY_SELECTOR_NUMBER = 0;
+
 function narrowPair(proposed: SATrafficSelector, local: SATrafficSelector): SATrafficSelector | null {
   const src = intersectSide(
     { address: proposed.dstAddress, wildcard: proposed.dstWildcard },
@@ -603,9 +611,12 @@ function narrowPair(proposed: SATrafficSelector, local: SATrafficSelector): SATr
   const dst = intersectSide(
     { address: proposed.srcAddress, wildcard: proposed.srcWildcard },
     { address: local.dstAddress, wildcard: local.dstWildcard });
-  if (!src || !dst) return null;
+  const protocol = narrowNumber(proposed.protocol, local.protocol);
+  const srcPort = narrowNumber(proposed.dstPort, local.srcPort);
+  const dstPort = narrowNumber(proposed.srcPort, local.dstPort);
+  if (!src || !dst || protocol === null || srcPort === null || dstPort === null) return null;
   return {
-    ...local, furtherPairs: undefined,
+    ...local, furtherPairs: undefined, protocol, srcPort, dstPort,
     srcAddress: src.address, srcWildcard: src.wildcard,
     dstAddress: dst.address, dstWildcard: dst.wildcard,
   };
@@ -3037,12 +3048,7 @@ export class IPSecEngine implements IProtocolEngine {
     if (pkt.protocol === IP_PROTO_ESP || pkt.protocol === IP_PROTO_AH) return null;
 
     const mapName = this.ifaceCryptoMap.get(egressIface);
-    if (!mapName) {
-      // Check tunnel protection
-      const tp = this.tunnelProtection.get(egressIface);
-      if (tp) return this.buildTunnelProtectionEntry(egressIface, tp);
-      return null;
-    }
+    if (!mapName) return null;
     const cmap = this.cryptoMaps.get(mapName);
     if (!cmap) return null;
 
@@ -3103,6 +3109,25 @@ export class IPSecEngine implements IProtocolEngine {
         + `Entry seq ${out[0].seq} wins (lowest sequence).`);
     }
     return out;
+  }
+
+  protectsTunnel(ifName: string): boolean {
+    return this.tunnelProtection.has(ifName);
+  }
+
+  tunnelProtectionEntry(ifName: string, pkt: IPv4Packet): CryptoMapEntry | null {
+    const protection = this.tunnelProtection.get(ifName);
+    const entry = protection === undefined ? null : this.buildTunnelProtectionEntry(ifName, protection);
+    if (entry === null || pkt.protocol !== IP_PROTO_GRE) return entry;
+    return {
+      ...entry,
+      trafficSelectors: {
+        ...defaultTrafficSelectors(),
+        srcAddress: pkt.sourceIP.toString(), srcWildcard: '0.0.0.0',
+        dstAddress: pkt.destinationIP.toString(), dstWildcard: '0.0.0.0',
+        protocol: IP_PROTO_GRE,
+      },
+    };
   }
 
   private buildTunnelProtectionEntry(ifName: string, tp: TunnelProtection): CryptoMapEntry | null {

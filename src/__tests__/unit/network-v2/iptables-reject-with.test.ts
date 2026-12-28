@@ -10,7 +10,7 @@
  *
  * `ping`'s rendered text now differentiates by code too (see
  * `icmpUnreachText` in `Ping.ts`), but these tests still observe the code
- * via the `host.icmp.echo-failed` bus event's `reason` string on the
+ * via the `host.icmp.unreachable` bus event on the
  * client, which threads the real `icmp.code` value through
  * (`EndHost.handleICMP`).
  */
@@ -22,6 +22,7 @@ import { CiscoSwitch } from '@/network/devices/CiscoSwitch';
 import { Cable } from '@/network/hardware/Cable';
 import { EquipmentRegistry } from '@/network/equipment/EquipmentRegistry';
 import { IPAddress } from '@/network/core/types';
+import { watchUnreachables } from '../../support/unreachables';
 
 async function waitUntil(condition: () => boolean, timeoutMs = 3000): Promise<void> {
   const deadline = Date.now() + timeoutMs;
@@ -49,19 +50,9 @@ describe('iptables --reject-with', () => {
     await client.executeCommand('sudo ifconfig eth0 10.0.0.2 netmask 255.255.255.0');
   });
 
-  function captureReasons(): string[] {
-    const reasons: string[] = [];
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    (client as any).getBus().subscribe('host.icmp.echo-failed', (e: any) => {
-      const p = e.payload as { reason?: string };
-      if (p.reason) reasons.push(p.reason);
-    });
-    return reasons;
-  }
-
   it('default REJECT (no --reject-with) sends icmp-port-unreachable, code 3 (real iptables default)', async () => {
     await server.executeCommand('iptables -A INPUT -p udp --dport 9999 -j REJECT');
-    const reasons = captureReasons();
+    const reasons = watchUnreachables(client);
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     (client as any).sendUdpDatagram(new IPAddress('10.0.0.1'), 9999, 5000, 'x', 1);
     await waitUntil(() => reasons.length > 0);
@@ -72,7 +63,7 @@ describe('iptables --reject-with', () => {
     await server.executeCommand(
       'iptables -A INPUT -p udp --dport 9999 -j REJECT --reject-with icmp-host-unreachable',
     );
-    const reasons = captureReasons();
+    const reasons = watchUnreachables(client);
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     (client as any).sendUdpDatagram(new IPAddress('10.0.0.1'), 9999, 5000, 'x', 1);
     await waitUntil(() => reasons.length > 0);
@@ -83,7 +74,7 @@ describe('iptables --reject-with', () => {
     await server.executeCommand(
       'iptables -A INPUT -p udp --dport 9999 -j REJECT --reject-with icmp-net-unreachable',
     );
-    const reasons = captureReasons();
+    const reasons = watchUnreachables(client);
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     (client as any).sendUdpDatagram(new IPAddress('10.0.0.1'), 9999, 5000, 'x', 1);
     await waitUntil(() => reasons.length > 0);
@@ -94,7 +85,7 @@ describe('iptables --reject-with', () => {
     await server.executeCommand(
       'iptables -A INPUT -p udp --dport 9999 -j REJECT --reject-with icmp-port-unreachable',
     );
-    const reasons = captureReasons();
+    const reasons = watchUnreachables(client);
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     (client as any).sendUdpDatagram(new IPAddress('10.0.0.1'), 9999, 5000, 'x', 1);
     await waitUntil(() => reasons.length > 0);
@@ -105,7 +96,7 @@ describe('iptables --reject-with', () => {
     await server.executeCommand(
       'iptables -A INPUT -p tcp --dport 2222 -j REJECT --reject-with tcp-reset',
     );
-    const reasons = captureReasons();
+    const reasons = watchUnreachables(client);
     const out = await client.executeCommand('nc -zv -w 1 10.0.0.1 2222');
     expect(out).toMatch(/refused/i);
     // Give any (incorrect) ICMP error a chance to arrive before asserting

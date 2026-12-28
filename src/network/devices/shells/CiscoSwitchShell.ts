@@ -3697,8 +3697,9 @@ export class CiscoSwitchShell extends CiscoShellBase<CiscoSwitch> implements ISw
       if (address === null) return UNKNOWN_TARGET;
       return device
         .executePingSequence(new IPAddress(address), parsed.count, parsed.timeoutMs, sourceIP ?? undefined,
-          { sizeBytes: parsed.sizeBytes })
-        .then(results => formatCiscoPing(address, parsed.count, parsed.timeoutMs, results, parsed.sizeBytes));
+          { sizeBytes: parsed.sizeBytes, df: parsed.df })
+        .then(results => formatCiscoPing(address, parsed.count, parsed.timeoutMs, results, parsed.sizeBytes,
+          { source: sourceIP ?? undefined, df: parsed.df }));
     });
     return '';
   }

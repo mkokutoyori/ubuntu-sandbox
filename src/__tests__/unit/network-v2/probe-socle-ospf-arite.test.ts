@@ -99,7 +99,7 @@ const COMPLETES: ReadonlyArray<readonly [string, string]> = [
   ['area 0 range 10.0.0.0 255.255.255.0', 'area 0 range'],
   ['area 3 virtual-link 1.1.1.1', 'area 3 virtual-link'],
   ['auto-cost reference-bandwidth 1000', 'auto-cost reference-bandwidth 1000'],
-  ['capability opaque', 'capability'],
+  ['no capability opaque', 'no capability opaque'],
   ['neighbor 1.1.1.1', 'neighbor 1.1.1.1'],
   ['passive-interface default', 'passive-interface default'],
   ['timers throttle lsa 10 100 1000', 'timers throttle lsa'],

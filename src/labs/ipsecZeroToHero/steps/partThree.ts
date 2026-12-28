@@ -1,4 +1,5 @@
 import type { TutorialStep } from '@/labs/tutorial/engine';
+import { NO_REPLY, REPLIES } from '@/labs/tutorial/pingResults';
 import { administrator, fortios, ios, linux, powershell } from '@/labs/tutorial/deviceSteps';
 import { ESSAY_KEY } from '../keys';
 import { MILLS, SALES_ACCOUNT } from '../plan';
@@ -155,15 +156,15 @@ const CERTIFICATE_TUNNEL: readonly TutorialStep[] = [
   fortios('ch18-fgt-pair', 'FGT-TREVAL', `config user peer\nedit "PAIR-KERMARIC"\nset ca "CA_Cert_1"\nset cn "${kermaric.public}"\nnext\nend\nconfig vpn ipsec phase1-interface\nedit "VPN-KERMARIC"\nset authmethod signature\nset certificate "FGT-VPN"\nset peertype peer\nset peer "PAIR-KERMARIC"\nnext\nend`, [/new entry 'PAIR-KERMARIC' added/], FORTIOS_REFUSED),
   fortios('ch18-fgt-lire', 'FGT-TREVAL', 'show vpn ipsec phase1-interface VPN-KERMARIC', [/set authmethod signature/]),
   ios('ch18-cisco-relancer', 'R-KERMARIC', 'clear crypto session', SILENT),
-  powershell('ch18-moitie', 'PC-KERMARIC', `ping -n 2 ${treval.desk}`, [/Received = 0/]),
+  powershell('ch18-moitie', 'PC-KERMARIC', `ping -n 2 ${treval.desk}`, [NO_REPLY(2)]),
   ios('ch18-cisco-profil', 'R-KERMARIC', 'configure terminal\ncrypto ikev2 profile PROFIL-TREVAL\nno authentication local pre-share\nno authentication remote pre-share\nauthentication local rsa-sig\nauthentication remote rsa-sig\nno keyring local CLES\npki trustpoint MOULINS\nend\nwrite memory\nshow running-config | section ikev2 profile', [/pki trustpoint MOULINS/], REFUSED),
   listen('ch18-ecoute', 'certificats.pcap', `host ${treval.public} and host ${kermaric.public}`),
-  powershell('ch18-pings', 'PC-KERMARIC', `ping -n 2 ${treval.desk}`, [/Received = 2/]),
+  powershell('ch18-pings', 'PC-KERMARIC', `ping -n 2 ${treval.desk}`, [REPLIES(2)]),
   stopAndRead('ch18-lecture', "tcpdump -n -v -r certificats.pcap udp | grep -E 'proto|isakmp|v2e'", [/length 12\d\d\)/, /v2e/]),
   ios('ch18-cisco-sa', 'R-KERMARIC', 'show crypto ikev2 sa', [/Auth sign: RSA, Auth verify: RSA/]),
   ios('ch18-cisco-crl', 'R-KERMARIC', 'show crypto pki crls', [/203\.0\.113\.22\/moulins\.crl/]),
   linux('ch18-nginx', 'SRV-EXTRANET', 'cat /var/log/nginx/access.log', [/^203\.0\.113\.10 .*GET \/moulins\.crl/m]),
-  powershell('ch18-ancelin', 'PC-KERMARIC', `ping -n 2 ${ancelin.desk}`, [/Received = 2/]),
+  powershell('ch18-ancelin', 'PC-KERMARIC', `ping -n 2 ${ancelin.desk}`, [REPLIES(2)]),
   ios('ch18-oublier-cle-cisco', 'R-KERMARIC', 'configure terminal\nno crypto ikev2 keyring CLES\nend\nwrite memory\nshow running-config | include Froment', [/\[OK\]/], REFUSED),
   fortios('ch18-oublier-cle-fgt', 'FGT-TREVAL', 'config vpn ipsec phase1-interface\nedit "VPN-KERMARIC"\nunset psksecret\nnext\nend\nshow vpn ipsec phase1-interface VPN-KERMARIC', [/authmethod signature/], FORTIOS_REFUSED),
 
@@ -171,14 +172,14 @@ const CERTIFICATE_TUNNEL: readonly TutorialStep[] = [
 
   linux('ch18-revoquer', 'SRV-ERP', 'openssl ca -config ca.cnf -revoke emis/1000.pem -crl_reason keyCompromise\nhead -n 1 index.txt\n./publier-crl.sh\nopenssl crl -in moulins.crl -noout -text | sed -n "/Revoked Certificates/,/Signature/p"', [/^R\t/m, /Serial Number: 1000/]),
   ios('ch18-toujours-crl', 'R-KERMARIC', 'clear crypto session\nshow crypto pki crls', [/NextUpdate/]),
-  powershell('ch18-toujours', 'PC-KERMARIC', `ping -n 2 ${treval.desk}`, [/Received = 2/]),
+  powershell('ch18-toujours', 'PC-KERMARIC', `ping -n 2 ${treval.desk}`, [REPLIES(2)]),
   ios('ch18-relire-crl', 'R-KERMARIC', 'clear crypto pki crls\nclear crypto session', SILENT),
-  powershell('ch18-refuse', 'PC-KERMARIC', `ping -n 2 ${treval.desk}`, [/Received = 0/]),
+  powershell('ch18-refuse', 'PC-KERMARIC', `ping -n 2 ${treval.desk}`, [NO_REPLY(2)]),
   ios('ch18-refuse-journal', 'R-KERMARIC', SHOW_LAST_PKI_LINES, [/%PKI-3-CERTIFICATE_REVOKED/]),
   fortios('ch18-renouveler', 'FGT-TREVAL', `execute vpn certificate local generate rsa FGT-VPN-2 2048 ${treval.public} FR Bretagne Treval "Les Moulins de Treval" Informatique\nexecute vpn certificate local export tftp FGT-VPN-2 csr FGT-VPN-2.csr ${treval.server}`, SILENT, FORTIOS_REFUSED),
   linux('ch18-renouveler-signer', 'SRV-ERP', `${SIGN} -in /srv/tftp/FGT-VPN-2.csr -out /srv/tftp/FGT-VPN-2.crt 2> /dev/null\ncut -c 1-60 index.txt`, [/^R\t[\s\S]*^V\t/m]),
   fortios('ch18-renouveler-poser', 'FGT-TREVAL', `execute vpn certificate local import tftp FGT-VPN-2.crt ${treval.server}\nconfig vpn ipsec phase1-interface\nedit "VPN-KERMARIC"\nset certificate "FGT-VPN-2"\nnext\nend\nconfig vpn certificate local\ndelete "FGT-VPN"\nend`, SILENT, FORTIOS_REFUSED),
-  powershell('ch18-renouveler-pings', 'PC-KERMARIC', `ping -n 2 ${treval.desk}`, [/Received = 2/]),
+  powershell('ch18-renouveler-pings', 'PC-KERMARIC', `ping -n 2 ${treval.desk}`, [REPLIES(2)]),
 
   fortios('ch18-exo-fgt', 'FGT-TREVAL', `config user peer\nedit "PAIR-BREZAC"\nset ca "CA_Cert_1"\nset cn "${brezac.public}"\nnext\nend\nconfig vpn ipsec phase1-interface\nedit "VPN-BREZAC"\nset authmethod signature\nset certificate "FGT-VPN-2"\nset peertype peer\nset peer "PAIR-BREZAC"\nunset psksecret\nnext\nend`, [/new entry 'PAIR-BREZAC' added/], FORTIOS_REFUSED),
   linux('ch18-exo-conf', 'GW-BREZAC', `sed -i 's/authby=secret/authby=pubkey/' /etc/ipsec.conf\ncat >> /etc/ipsec.conf <<'EOF'\n    leftcert=brezac.crt\n    rightid="C=FR, ST=*, L=*, O=Les Moulins de Treval, OU=*, CN=${treval.public}"\nEOF\necho ': RSA brezac.key' > /etc/ipsec.secrets\ncat /etc/ipsec.conf`, [/leftcert=brezac\.crt/]),
@@ -201,7 +202,7 @@ const DIAL = `rasdial ${PROFILE} ${SOLENE.login} ${SOLENE.password}`;
 const VPN_JOURNAL = 'execute log filter reset\nexecute log filter category event\nexecute log filter field subtype vpn\nexecute log filter view-lines 100';
 
 const SOLENE_AT_THE_HOTEL: readonly TutorialStep[] = [
-  powershell('ch19-avant', 'NOMADE-WIN', `ping -n 2 ${treval.server}`, [/Received = 0|unreachable/]),
+  powershell('ch19-avant', 'NOMADE-WIN', `ping -n 2 ${treval.server}`, [NO_REPLY(1)]),
   fortios('ch19-comptes', 'FGT-TREVAL', `config user local\nedit "${SOLENE.login}"\nset type password\nset passwd "${SOLENE.password}"\nnext\nedit "${YANNICK.login}"\nset type password\nset passwd "${YANNICK.password}"\nnext\nend\nconfig user group\nedit "GRP-NOMADES"\nset member "${SOLENE.login}" "${YANNICK.login}"\nnext\nend`, [/new entry 'GRP-NOMADES' added/], FORTIOS_REFUSED),
   fortios('ch19-phase1', 'FGT-TREVAL', `config vpn ipsec phase1-interface\nedit "VPN-NOMADES"\nset type dynamic\nset interface "wan1"\nset ike-version 2\nset authmethod signature\nset certificate "FGT-VPN-2"\nset peertype any\nset net-device disable\nset proposal aes256-sha256\nset dhgrp 14\nset eap enable\nset eap-identity send-request\nset authusrgrp "GRP-NOMADES"\nset mode-cfg enable\nset ipv4-start-ip ${ROAMER}\nset ipv4-end-ip 10.99.0.50\nset ipv4-netmask 255.255.255.0\nset ipv4-dns-server1 ${treval.server}\nset dpd on-idle\nset dpd-retryinterval 20\nnext\nend\nconfig vpn ipsec phase2-interface\nedit "VPN-NOMADES-P2"\nset phase1name "VPN-NOMADES"\nset proposal aes256-sha256\nset pfs enable\nset dhgrp 14\nnext\nend`, [/new entry 'VPN-NOMADES' added/], FORTIOS_REFUSED),
   fortios('ch19-politique', 'FGT-TREVAL', 'config firewall address\nedit "NET-NOMADES"\nset subnet 10.99.0.0 255.255.255.0\nnext\nend\nconfig firewall policy\nedit 60\nset name "Nomades-vers-Treval"\nset srcintf "VPN-NOMADES"\nset dstintf "port1"\nset srcaddr "NET-NOMADES"\nset dstaddr "NET-TREVAL"\nset action accept\nset schedule "always"\nset service "HTTP" "PING" "DNS"\nnext\nend', [/new entry '60' added/], FORTIOS_REFUSED),
@@ -214,7 +215,7 @@ const SOLENE_AT_THE_HOTEL: readonly TutorialStep[] = [
   administrator('ch19-route', 'NOMADE-WIN', `Add-VpnConnectionRoute -ConnectionName "${PROFILE}" -AllUserConnection -DestinationPrefix 10.10.0.0/24`, SILENT),
   listen('ch19-ecoute', 'solene.pcap', `host ${hotel.public}`),
   administrator('ch19-connexion', 'NOMADE-WIN', DIAL, [/Successfully connected to Moulins\./]),
-  administrator('ch19-pings', 'NOMADE-WIN', `ping -n 2 ${treval.server}\ncurl.exe -s http://${treval.server}/`, [/Received = 2/, /commandes de farine/]),
+  administrator('ch19-pings', 'NOMADE-WIN', `ping -n 2 ${treval.server}\ncurl.exe -s http://${treval.server}/`, [REPLIES(2), /commandes de farine/]),
   stopAndRead('ch19-lecture', "tcpdump -n -r solene.pcap | head -n 14", [/4500/]),
   administrator('ch19-adresse', 'NOMADE-WIN', 'ipconfig', [/10\.99\.0\.10/]),
   administrator('ch19-routes', 'NOMADE-WIN', 'Get-NetRoute -AddressFamily IPv4 | Where-Object DestinationPrefix -in "0.0.0.0/0","10.10.0.0/24" | Format-Table DestinationPrefix, NextHop, InterfaceAlias', [/10\.10\.0\.0\/24/]),
@@ -227,12 +228,12 @@ const SOLENE_AT_THE_HOTEL: readonly TutorialStep[] = [
 
   administrator('ch19-exo-coulisses', 'NOMADE-WIN', DIAL, [/Successfully connected/]),
   fortios('ch19-exo-fermer', 'FGT-TREVAL', `config user local\nedit "${SOLENE.login}"\nset status disable\nnext\nend`, SILENT, FORTIOS_REFUSED),
-  administrator('ch19-exo-toujours', 'NOMADE-WIN', `ping -n 2 ${treval.server}`, [/Received = 2/]),
+  administrator('ch19-exo-toujours', 'NOMADE-WIN', `ping -n 2 ${treval.server}`, [REPLIES(2)]),
   fortios('ch19-exo-couper', 'FGT-TREVAL', 'diagnose vpn ike gateway list name VPN-NOMADES\ndiagnose vpn ike gateway clear name VPN-NOMADES_0\ndiagnose vpn ike gateway list name VPN-NOMADES', [/eap-user: solene/]),
-  administrator('ch19-exo-refuse', 'NOMADE-WIN', `ping -n 2 ${treval.server}\n${DIAL}`, [/Received = 0/, /691/]),
+  administrator('ch19-exo-refuse', 'NOMADE-WIN', `ping -n 2 ${treval.server}\n${DIAL}`, [NO_REPLY(2), /691/]),
   fortios('ch19-exo-journal', 'FGT-TREVAL', `${VPN_JOURNAL}\nexecute log filter field action tunnel-down\nexecute log display | grep NOMADES`, [/tunnel-down.*user="solene"/]),
   fortios('ch19-exo-retablir', 'FGT-TREVAL', `config user local\nedit "${SOLENE.login}"\nset passwd "${NEW_SOLENE_PASSWORD}"\nset status enable\nnext\nend`, SILENT, FORTIOS_REFUSED),
-  administrator('ch19-exo-verifier', 'NOMADE-WIN', `rasdial ${PROFILE} ${SOLENE.login} ${NEW_SOLENE_PASSWORD}\nping -n 2 ${treval.server}\nrasdial ${PROFILE} /disconnect`, [/Successfully connected/, /Received = 2/]),
+  administrator('ch19-exo-verifier', 'NOMADE-WIN', `rasdial ${PROFILE} ${SOLENE.login} ${NEW_SOLENE_PASSWORD}\nping -n 2 ${treval.server}\nrasdial ${PROFILE} /disconnect`, [/Successfully connected/, REPLIES(2)]),
 ];
 
 const CONN_NOMADE = `cat > /etc/ipsec.conf <<'EOF'\nconn moulins\n    keyexchange=ikev2\n    left=%defaultroute\n    leftsourceip=%config\n    leftauth=eap-mschapv2\n    eap_identity=${YANNICK.login}\n    right=${treval.public}\n    rightauth=pubkey\n    rightid="C=FR, ST=*, L=*, O=Les Moulins de Treval, OU=*, CN=${treval.public}"\n    rightsubnet=10.10.0.0/24\n    ike=aes256-sha256-modp2048!\n    esp=aes256-sha256-modp2048!\n    dpdaction=restart\n    dpddelay=30s\n    auto=add\nEOF`;
@@ -243,7 +244,7 @@ const YANNICK_NEXT_DOOR: readonly TutorialStep[] = [
   linux('ch20-conf', 'NOMADE-LNX', `${CONN_NOMADE}\necho '${YANNICK.login} : EAP "${YANNICK.password}"' > /etc/ipsec.secrets\nchmod 600 /etc/ipsec.secrets\nipsec restart`, [/Starting strongSwan/]),
   linux('ch20-monter', 'NOMADE-LNX', 'ipsec up moulins', [CONNECTED, /EAP method EAP_MSCHAPV2 succeeded/]),
   linux('ch20-commandes', 'NOMADE-LNX', `curl -s http://${treval.server}/`, [/commandes de farine/]),
-  administrator('ch20-solene-encore', 'NOMADE-WIN', `ping -n 2 ${treval.server}`, [/Received = 2/]),
+  administrator('ch20-solene-encore', 'NOMADE-WIN', `ping -n 2 ${treval.server}`, [REPLIES(2)]),
   fortios('ch20-passerelles', 'FGT-TREVAL', 'diagnose vpn ike gateway list', [/eap-user: solene/, /eap-user: yannick/]),
   ios('ch20-carnet', 'BOX-HOTEL', 'show ip nat translations', [/4500/]),
   linux('ch20-adresse', 'NOMADE-LNX', 'ip -br address\nip route show table 220\ncat /etc/resolv.conf', [/10\.99\.0\.11/]),
@@ -263,7 +264,7 @@ const YANNICK_NEXT_DOOR: readonly TutorialStep[] = [
   fortios('ch20-exo-plage', 'FGT-TREVAL', 'show vpn ipsec phase1-interface VPN-NOMADES | grep ipv4\ndiagnose vpn ike gateway list name VPN-NOMADES', [/ipv4-end-ip 10\.99\.0\.10/]),
   fortios('ch20-exo-reparer', 'FGT-TREVAL', `config vpn ipsec phase1-interface\nedit "VPN-NOMADES"\nset ipv4-end-ip 10.99.0.50\nnext\nend`, SILENT, FORTIOS_REFUSED),
   linux('ch20-exo-verifier', 'NOMADE-LNX', 'ipsec up moulins | tail -n 1\ncurl -s http://commandes.moulins.example/', [CONNECTED, /commandes de farine/]),
-  administrator('ch20-exo-solene', 'NOMADE-WIN', `ping -n 2 ${treval.server}`, [/Received = 2/]),
+  administrator('ch20-exo-solene', 'NOMADE-WIN', `ping -n 2 ${treval.server}`, [REPLIES(2)]),
 ];
 
 const LOAN_PASSWORD = 'Avoine-Grillee-58';
@@ -273,7 +274,7 @@ const THE_LOST_LAPTOP: readonly TutorialStep[] = [
   fortios('ch21-fermer', 'FGT-TREVAL', `config user local\nedit "${YANNICK.login}"\nset status disable\nnext\nend`, SILENT, FORTIOS_REFUSED),
   fortios('ch21-couper', 'FGT-TREVAL', 'diagnose vpn ike gateway clear name VPN-NOMADES_1\ndiagnose vpn ike gateway list name VPN-NOMADES', [/eap-user: solene/], { forbids: [/yannick/] }),
   linux('ch21-voleur', 'NOMADE-LNX', `ping -c 2 ${treval.server} | tail -n 2\nipsec restart > /dev/null\nsleep 2\nipsec up moulins | tail -n 3`, [/100% packet loss/, /establishing connection 'moulins' failed/]),
-  administrator('ch21-solene', 'NOMADE-WIN', `ping -n 2 ${treval.server}`, [/Received = 2/]),
+  administrator('ch21-solene', 'NOMADE-WIN', `ping -n 2 ${treval.server}`, [REPLIES(2)]),
   fortios('ch21-journal', 'FGT-TREVAL', `${VPN_JOURNAL}\nexecute log filter field level error\nexecute log display | grep yannick`, [/reason="EAP authentication failed" eapuser="yannick"/]),
 
   fortios('ch21-nouveau-mot', 'FGT-TREVAL', `config user local\nedit "${YANNICK.login}"\nset passwd "${LOAN_PASSWORD}"\nset status enable\nnext\nend`, SILENT, FORTIOS_REFUSED),
@@ -285,7 +286,7 @@ const THE_LOST_LAPTOP: readonly TutorialStep[] = [
   fortios('ch21-sortie', 'FGT-TREVAL', `config firewall policy\nedit 62\nset name "Nomades-vers-Internet"\nset srcintf "VPN-NOMADES"\nset dstintf "wan1"\nset srcaddr "NET-NOMADES"\nset dstaddr "all"\nset action accept\nset schedule "always"\nset service "HTTP" "HTTPS" "PING"\nset nat enable\nset logtraffic all\nnext\nend`, [/new entry '62' added/], FORTIOS_REFUSED),
   administrator('ch21-tout', 'NOMADE-WIN', `rasdial ${PROFILE} /disconnect\nSet-VpnConnection -Name "${PROFILE}" -AllUserConnection -SplitTunneling $false\nrasdial ${PROFILE} ${SOLENE.login} ${NEW_SOLENE_PASSWORD}`, [/Successfully connected/]),
   listen('ch21-ecoute-apres', 'chambre-2.pcap', `host ${hotel.public} and not udp port 4500`),
-  administrator('ch21-apres', 'NOMADE-WIN', `ping -n 2 ${extranet.public}\ncurl.exe -sI http://${extranet.public}/moulins.crl`, [/Received = 2/, /200 OK/]),
+  administrator('ch21-apres', 'NOMADE-WIN', `ping -n 2 ${extranet.public}\ncurl.exe -sI http://${extranet.public}/moulins.crl`, [REPLIES(2), /200 OK/]),
   stopAndRead('ch21-lecture-apres', 'tcpdump -n -r chambre-2.pcap | wc -l', [/^0$/m]),
   administrator('ch21-commandes', 'NOMADE-WIN', `curl.exe -s http://commandes.moulins.example/`, [/commandes de farine/]),
 

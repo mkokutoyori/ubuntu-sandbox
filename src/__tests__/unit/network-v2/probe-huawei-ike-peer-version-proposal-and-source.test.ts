@@ -97,7 +97,7 @@ describe('the IKE version a Huawei AR initiates with', () => {
       'ipsec profile PRO', 'return');
     const engine = lab.vrp._getIPSecEngineInternal()!;
     const packet = createIPv4Packet(new IPAddress('10.99.0.1'), new IPAddress('10.99.0.2'), 1, 64, null, 0);
-    const entry = engine.findMatchingCryptoEntry(packet, engine.protectedTunnels()[0].interfaceName);
+    const entry = engine.tunnelProtectionEntry(engine.protectedTunnels()[0].interfaceName, packet);
     expect(entry).toMatchObject({ initiatedIkeVersion: 2, isakmpPolicyPriority: 10, pfsGroup: 'group14', transformSets: ['P-AES'] });
   });
 

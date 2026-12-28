@@ -96,7 +96,7 @@ Ceci :
 ```console
 julien@srv-tilleuls:~$ sudo fiche "root: /etc/shadow"
 Recherche : root: /etc/shadow
-/etc/shadow:root:!$6$Ij4XjZGjOOYF9fgr$V7fQPsyKs/dJN70oui3b.CrEiKsKfVc/b5HJ9WUUU0rotks1mJP0vWo.0mrTIbQIto/BmT/C9TzBzdb0ufeWS1:20810:0:99999:7:::
+/etc/shadow:root:!$6$rKYlJZTxnZPIGyz6$QAnQyaG7QTnksUVAUZRSkOMIvImNTMwjdWXjsMegvihYeSTfnlz12PBjaqCnCDvuxutBSac/.XrQQX6ryaFdV1:20810:0:99999:7:::
 ```
 
 Le voilà, le contenu de `/etc/shadow`, offert à un compte ordinaire. Que s'est-il passé ? Dans le script, `$1` n'a **pas de guillemets**. Le shell a donc coupé le texte à l'espace, et `grep` a reçu deux choses : le mot à chercher, `root:`, et un fichier de plus à fouiller, `/etc/shadow`. Il a obéi, avec les droits de `root`.
@@ -208,7 +208,7 @@ Mieux : la tentative a laissé une trace.
 
 ```console
 root@srv-tilleuls:~# grep 'apparmor="DENIED"' /var/log/audit/audit.log | tail -n 1
-type=AVC msg=audit(1798046916.831:226): apparmor="DENIED" operation="open" profile="/usr/local/bin/fiche" name="/etc/shadow" pid=825 comm="grep" requested_mask="r" denied_mask="r" fsuid=0 ouid=0FSUID="root" OUID="root"
+type=AVC msg=audit(1798046924.138:228): apparmor="DENIED" operation="open" profile="/usr/local/bin/fiche" name="/etc/shadow" pid=826 comm="grep" requested_mask="r" denied_mask="r" fsuid=0 ouid=0FSUID="root" OUID="root"
 ```
 
 Tout y est : le profil, le fichier visé, le programme (`comm`), ce qui était demandé (`r`), et `fsuid=0` : oui, c'était bien `root`. Une ligne `DENIED` sur `/etc/shadow` n'arrive pas par hasard. Elle mérite un message d'alerte, comme ceux du chapitre 26.

@@ -108,6 +108,8 @@ function requireProto(ctx: CiscoShellContext, keyword: string): void {
   if (!routerKeywordBelongsTo(keyword, curProto(ctx).proto)) throw new CliInvalidInput();
 }
 
+const OFF_LINK_ATTRIBUTES: readonly string[] = ['ebgp-multihop', 'disable-connected-check'];
+
 const REDIST_AVEC_PROCESSUS: readonly string[] = ['ospf', 'eigrp', 'bgp'];
 const REDIST_PROCESSUS_MAX = 65535;
 const OFFSET_MAX = 16777215;
@@ -741,6 +743,7 @@ function buildRouterSubmodeOn(
     const n = parseInt(a[0], 10);
     if (n < 1 || n > 255) return CISCO_ERRORS.INVALID_INPUT;
     repo.rip.distance = n;
+    ctx.r().ripSetPreference(n);
     return '';
   });
   routerTrie.registerGreedy('timers', 'Adjust timers', (a, raw) => {
@@ -799,7 +802,10 @@ function buildRouterSubmodeOn(
     return '';
   });
   routerTrie.registerGreedy('no distance', 'Restore default distance', () => {
-    if (curProto(ctx).proto === 'rip') repo.rip.distance = undefined;
+    if (curProto(ctx).proto === 'rip') {
+      repo.rip.distance = undefined;
+      ctx.r().ripSetPreference(undefined);
+    }
     return '';
   });
   routerTrie.registerGreedy('maximum-paths', 'Max parallel routes', (a) => {
@@ -913,6 +919,10 @@ function buildRouterSubmodeOn(
       else if (a[1] === 'update-source') {
         const resolved = ctx.resolveInterfaceName(a[2] ?? '');
         if (resolved) bn.updateSource = resolved;
+        bgpEng().neighborTransportChanged(a[0]);
+      } else if (OFF_LINK_ATTRIBUTES.includes(a[1])) {
+        bn.mayBeOffLink = true;
+        bgpEng().neighborTransportChanged(a[0]);
       } else if (a[1] === 'activate') {
         bn.activated = true;
         if (inFamily()?.kind === 'vpnv4') {
@@ -1159,6 +1169,18 @@ function buildRouterSubmodeOn(
         const n = proc.neighbors.get(a[0]);
         if (n && a[1] === 'activate') n.activated = false;
         if (n && a[1] === 'peer-group') n.peerGroup = undefined;
+        const engineNeighbour = bgpEng().getConfig().neighbors.get(a[0]);
+        if (engineNeighbour && a[1] === 'update-source') {
+          if (n) n.updateSource = undefined;
+          engineNeighbour.updateSource = undefined;
+          bgpEng().neighborTransportChanged(a[0]);
+        }
+        if (engineNeighbour && OFF_LINK_ATTRIBUTES.includes(a[1])) {
+          if (n) n.attrs = n.attrs.filter((line) => !line.includes(a[1]));
+          engineNeighbour.mayBeOffLink = n?.attrs.some(
+            (line) => OFF_LINK_ATTRIBUTES.some((keyword) => line.includes(keyword)));
+          bgpEng().neighborTransportChanged(a[0]);
+        }
         if (a[1] === 'shutdown') {
           if (n) n.attrs = n.attrs.filter((line) => !/\bshutdown\s*$/.test(line));
           const engineNeighbor = bgpEng().getConfig().neighbors.get(a[0]);

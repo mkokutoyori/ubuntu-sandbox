@@ -26,7 +26,7 @@ Comme au chapitre 7, les essais d'accès se font depuis `SRV-SAUVEGARDE` avec `s
 - `New-Item -ItemType Directory` crée un dossier, `Move-Item` déplace un fichier ;
 - `icacls … /inheritance:r /grant` pose une liste protégée ; le droit `RX` permet de lire et d'exécuter, rien de plus ;
 - dans `smbclient`, `cd` change de dossier et `put` dépose un fichier ;
-- `Remove-Item` accepte les jokers (`*.inf`) ;
+- `Remove-Item` accepte les jokers (`*.inf`, `*.sdb`) ;
 - les commandes du chapitre 4 sont toujours là : `Get-LocalUser`, `Get-LocalGroupMember`, `net accounts`, `Get-SmbShareAccess`, `Get-SmbServerConfiguration`.
 
 ### Correction
@@ -67,7 +67,7 @@ Sophie aimerait bien garder son mot de passe habituel :
 
 {{step:ch10-sophie-faible}}
 
-Refusé : dix caractères, c'est moins que les douze exigés depuis le chapitre 6. La politique fait son travail sans que vous ayez à surveiller qui choisit quoi. Avec une vraie phrase de passe, tout s'enchaîne :
+Refusé : dix caractères, c'est moins que les douze exigés depuis le chapitre 6. La politique fait son travail sans que vous ayez à surveiller qui choisit quoi. Avec une vraie phrase de passe, tout s'enchaîne : le compte, puis ses deux groupes, `Users` comme tout le monde et `Comptables` pour son métier :
 
 {{step:ch10-sophie}}
 
@@ -99,7 +99,7 @@ Faisons l'inventaire :
 
 {{step:ch10-temp}}
 
-Cinq modèles de sécurité traînent là, laissés par les chapitres 6 et 9. Ils ne servent plus : la politique qu'ils décrivent est déjà appliquée. Mais ils ne sont pas inoffensifs. Le premier, `avant.inf`, est l'export de la politique **d'origine** :
+Cinq modèles de sécurité traînent là, laissés par les chapitres 6 et 9, à côté de trois bases `.sdb` que `secedit` a créées pour les appliquer. Ils ne servent plus : la politique qu'ils décrivent est déjà appliquée. Mais ils ne sont pas inoffensifs. Le premier, `avant.inf`, est l'export de la politique **d'origine** :
 
 {{step:ch10-avant}}
 

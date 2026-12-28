@@ -36,11 +36,11 @@ describe('an ordinary user', () => {
   });
 
   it('network namespaces', async () => {
-    expect(await run('ip netns add x; echo $?')).toBe('mkdir /var/run/netns failed: Permission denied\n255');
+    expect(await run('ip netns add x; echo $?')).toBe('mkdir /run/netns failed: Permission denied\n1');
     await run('sudo ip netns add x');
     expect(await run('ip netns')).toBe('x');
     expect(await run('ip netns exec x ip link; echo $?')).toBe('setting the network namespace "x" failed: Operation not permitted\n255');
-    expect(await run('ip netns del x')).toBe('Cannot remove namespace file "/var/run/netns/x": Permission denied');
+    expect(await run('ip netns del x')).toBe('Cannot remove namespace file "/run/netns/x": Permission denied');
   });
 
   it('ifconfig, route and arp name the call the kernel refused', async () => {

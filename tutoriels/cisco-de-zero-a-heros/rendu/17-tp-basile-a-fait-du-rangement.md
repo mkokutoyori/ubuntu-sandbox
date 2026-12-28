@@ -20,7 +20,7 @@ Enter configuration commands, one per line.  End with CNTL/Z.
 SW-ACCUEIL(config)#interface FastEthernet0/1
 SW-ACCUEIL(config-if)#switchport access vlan 40
 SW-ACCUEIL(config-if)#end
-*Jan  4 07:39:47.022: %SYS-5-CONFIG_I: Configured from console by console
+*Jan  4 07:39:46.722: %SYS-5-CONFIG_I: Configured from console by console
 ```
 
 ```ios
@@ -30,10 +30,10 @@ SW-COEUR(config)#interface FastEthernet0/23
 SW-COEUR(config-if)#switchport trunk allowed vlan 10,40,50,99
 SW-COEUR(config-if)#interface vlan 20
 SW-COEUR(config-if)#shutdown
-*Jan  4 07:39:47.022: %LINK-5-CHANGED: Interface Vlan20, changed state to administratively down
-*Jan  4 07:39:47.022: %LINEPROTO-5-UPDOWN: Line protocol on Interface Vlan20, changed state to down
+*Jan  4 07:39:46.722: %LINK-5-CHANGED: Interface Vlan20, changed state to administratively down
+*Jan  4 07:39:46.722: %LINEPROTO-5-UPDOWN: Line protocol on Interface Vlan20, changed state to down
 SW-COEUR(config-if)#end
-*Jan  4 07:39:47.022: %SYS-5-CONFIG_I: Configured from console by console
+*Jan  4 07:39:46.722: %SYS-5-CONFIG_I: Configured from console by console
 ```
 
 ```ios
@@ -42,7 +42,7 @@ Enter configuration commands, one per line.  End with CNTL/Z.
 R-ORVALLE(config)#no access-list 1
 R-ORVALLE(config)#access-list 1 permit 10.1.0.0 0.0.15.255
 R-ORVALLE(config)#end
-*Jan  4 07:39:47.022: %SYS-5-CONFIG_I: Configured from console by console
+*Jan  4 07:39:46.722: %SYS-5-CONFIG_I: Configured from console by console
 ```
 
 ### Les symptômes
@@ -50,7 +50,7 @@ R-ORVALLE(config)#end
 Chez Nour, on rend l'adresse et on en redemande une :
 
 ```powershell
-PS C:\Users\User> ipconfig /release
+PS C:\Users\Administrator> ipconfig /release
 Windows IP Configuration
 
 No operation can be performed on Ethernet 1 while it has its media disconnected.
@@ -61,7 +61,7 @@ Ethernet adapter Ethernet 0:
 
    Connection-specific DNS Suffix  . :
    Default Gateway . . . . . . . . . :
-PS C:\Users\User> ipconfig /renew
+PS C:\Users\Administrator> ipconfig /renew
 Windows IP Configuration
 
 Ethernet adapter Ethernet 0:
@@ -70,7 +70,7 @@ Ethernet adapter Ethernet 0:
    IPv4 Address. . . . . . . . . . . : 10.1.40.12
    Subnet Mask . . . . . . . . . . . : 255.255.255.0
    Default Gateway . . . . . . . . . : 10.1.40.1
-PS C:\Users\User> ipconfig
+PS C:\Users\Administrator> ipconfig
 Windows IP Configuration
 
 Ethernet adapter Ethernet 0:
@@ -100,7 +100,7 @@ Ethernet adapter Ethernet 3:
 Chez Adèle, la passerelle elle-même ne répond plus :
 
 ```powershell
-PS C:\Users\Administrator> ping -n 2 10.1.20.1
+PS C:\Users\User> ping -n 2 10.1.20.1
 Pinging 10.1.20.1 with 32 bytes of data:
 Request timed out.
 Request timed out.
@@ -158,11 +158,11 @@ Enter configuration commands, one per line.  End with CNTL/Z.
 SW-ACCUEIL(config)#interface FastEthernet0/1
 SW-ACCUEIL(config-if)#switchport access vlan 10
 SW-ACCUEIL(config-if)#end
-*Jan  4 07:40:57.529: %SYS-5-CONFIG_I: Configured from console by console
+*Jan  4 07:40:57.229: %SYS-5-CONFIG_I: Configured from console by console
 ```
 
 ```powershell
-PS C:\Users\User> ipconfig /release
+PS C:\Users\Administrator> ipconfig /release
 Windows IP Configuration
 
 No operation can be performed on Ethernet 1 while it has its media disconnected.
@@ -173,7 +173,7 @@ Ethernet adapter Ethernet 0:
 
    Connection-specific DNS Suffix  . :
    Default Gateway . . . . . . . . . :
-PS C:\Users\User> ipconfig /renew
+PS C:\Users\Administrator> ipconfig /renew
 Windows IP Configuration
 
 Ethernet adapter Ethernet 0:
@@ -182,7 +182,7 @@ Ethernet adapter Ethernet 0:
    IPv4 Address. . . . . . . . . . . : 10.1.10.11
    Subnet Mask . . . . . . . . . . . : 255.255.255.0
    Default Gateway . . . . . . . . . : 10.1.10.1
-PS C:\Users\User> curl.exe -s http://10.1.50.20/
+PS C:\Users\Administrator> curl.exe -s http://10.1.50.20/
 <html><body><h1>Musee des Automates - caisse et reservations</h1></body></html>
 ```
 
@@ -233,18 +233,18 @@ SW-COEUR#configure terminal
 Enter configuration commands, one per line.  End with CNTL/Z.
 SW-COEUR(config)#interface vlan 20
 SW-COEUR(config-if)#no shutdown
-*Jan  4 07:41:57.534: %LINK-3-UPDOWN: Interface Vlan20, changed state to up
-*Jan  4 07:41:57.534: %LINEPROTO-5-UPDOWN: Line protocol on Interface Vlan20, changed state to up
+*Jan  4 07:41:57.234: %LINK-3-UPDOWN: Interface Vlan20, changed state to up
+*Jan  4 07:41:57.234: %LINEPROTO-5-UPDOWN: Line protocol on Interface Vlan20, changed state to up
 SW-COEUR(config-if)#interface FastEthernet0/23
 SW-COEUR(config-if)#switchport trunk allowed vlan add 20
 SW-COEUR(config-if)#end
-*Jan  4 07:41:57.534: %SYS-5-CONFIG_I: Configured from console by console
+*Jan  4 07:41:57.234: %SYS-5-CONFIG_I: Configured from console by console
 ```
 
 Le mot important est `add`. Sans lui, `switchport trunk allowed vlan 20` **remplacerait** la liste par le seul 20, et couperait d'un coup tous les autres. Ce mot oublié a mis plus d'une entreprise à l'arrêt.
 
 ```powershell
-PS C:\Users\Administrator> ping -n 4 10.1.50.20
+PS C:\Users\User> ping -n 4 10.1.50.20
 Pinging 10.1.50.20 with 32 bytes of data:
 Reply from 10.1.50.20: bytes=32 time<1ms TTL=63
 Reply from 10.1.50.20: bytes=32 time<1ms TTL=63
@@ -277,7 +277,7 @@ Enter configuration commands, one per line.  End with CNTL/Z.
 R-ORVALLE(config)#no access-list 1
 R-ORVALLE(config)#access-list 1 permit 10.1.0.0 0.0.255.255
 R-ORVALLE(config)#end
-*Jan  4 07:42:57.539: %SYS-5-CONFIG_I: Configured from console by console
+*Jan  4 07:42:57.239: %SYS-5-CONFIG_I: Configured from console by console
 ```
 
 ```console
@@ -303,6 +303,7 @@ On vérifie aussi ce dont personne ne s'est plaint, par exemple les Réserves :
 R-RESERVES#ping 10.1.50.20 source GigabitEthernet0/1
 Type escape sequence to abort.
 Sending 5, 100-byte ICMP Echos to 10.1.50.20, timeout is 2 seconds:
+Packet sent with a source address of 10.2.0.1
 !!!!!
 Success rate is 100 percent (5/5), round-trip min/avg/max = 0/0/0 ms
 ```

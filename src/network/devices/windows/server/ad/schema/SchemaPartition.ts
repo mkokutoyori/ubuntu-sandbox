@@ -8,7 +8,7 @@
  * `classSchema` entry, so the schema is genuinely LDAP-searchable and
  * replicates to other DCs like everything else (§5 P4).
  */
-import { DirectoryTree } from '../ldap/DirectoryTree';
+import { DirectoryTree, type DirectoryEntry } from '../ldap/DirectoryTree';
 import { parseDN, type DistinguishedName } from '../ldap/LdapDN';
 import { SchemaValidator, type AttributeSchema, type ObjectClassSchema, type SchemaOpResult } from './SchemaValidator';
 
@@ -31,21 +31,20 @@ export class SchemaPartition {
     this.ensureContainers();
     const res = this.validator.addAttribute(schema);
     if (!res.ok) return res;
-    this.tree.addEntry([...parseDN(`CN=${schema.ldapDisplayName}`), ...this.schemaDn], {
+    return this.published(`An attribute named "${schema.ldapDisplayName}" already exists.`, [...parseDN(`CN=${schema.ldapDisplayName}`), ...this.schemaDn], {
       objectClass: ['top', 'attributeSchema'],
       cn: [schema.ldapDisplayName],
       lDAPDisplayName: [schema.ldapDisplayName],
       attributeSyntax: [schema.attributeSyntax],
       isSingleValued: [String(schema.isSingleValued)],
     });
-    return { ok: true, message: '' };
   }
 
   newObjectClass(schema: ObjectClassSchema): SchemaOpResult {
     this.ensureContainers();
     const res = this.validator.addObjectClass(schema);
     if (!res.ok) return res;
-    this.tree.addEntry([...parseDN(`CN=${schema.ldapDisplayName}`), ...this.schemaDn], {
+    return this.published(`A class named "${schema.ldapDisplayName}" already exists.`, [...parseDN(`CN=${schema.ldapDisplayName}`), ...this.schemaDn], {
       objectClass: ['top', 'classSchema'],
       cn: [schema.ldapDisplayName],
       lDAPDisplayName: [schema.ldapDisplayName],
@@ -54,7 +53,30 @@ export class SchemaPartition {
       mayContain: [...schema.mayContain],
       subClassOf: schema.subClassOf ? [schema.subClassOf] : [],
     });
-    return { ok: true, message: '' };
+  }
+
+  private published(duplicate: string, dn: DistinguishedName, attributes: Record<string, string[]>): SchemaOpResult {
+    const added = this.tree.addEntry(dn, attributes);
+    return added.message === 'entryAlreadyExists' ? { ok: false, message: duplicate } : added;
+  }
+
+  adoptPublished(): void {
+    for (const entry of this.tree.allDescendants(this.schemaDn)) this.adopt(entry);
+  }
+
+  adopt(entry: DirectoryEntry): void {
+    const read = (attribute: string): string[] => entry.attributes.get(attribute.toLowerCase()) ?? [];
+    const [ldapDisplayName = ''] = read('lDAPDisplayName');
+    const classes = read('objectClass');
+    if (classes.includes('attributeSchema')) {
+      this.validator.addAttribute({ ldapDisplayName, attributeSyntax: read('attributeSyntax')[0] ?? '', isSingleValued: read('isSingleValued')[0]?.toLowerCase() === 'true' });
+    } else if (classes.includes('classSchema')) {
+      const [subClassOf] = read('subClassOf');
+      this.validator.addObjectClass({
+        ldapDisplayName, objectClassCategory: (read('objectClassCategory')[0] ?? 'structural') as ObjectClassSchema['objectClassCategory'],
+        mustContain: read('mustContain'), mayContain: read('mayContain'), ...(subClassOf === undefined ? {} : { subClassOf }),
+      });
+    }
   }
 
   listAttributes(): AttributeSchema[] { return this.validator.listAttributes(); }

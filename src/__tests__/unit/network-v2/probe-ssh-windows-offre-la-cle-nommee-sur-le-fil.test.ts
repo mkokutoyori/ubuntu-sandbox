@@ -44,8 +44,8 @@ async function lab() {
   await server.executeCommand('useradd -m -s /bin/bash bob');
   await server.executeCommand(`sh -c 'head -c 200000 /dev/zero | tr "\\0" A > /home/bob/big.txt'`);
   await server.executeCommand('chown bob:bob /home/bob/big.txt');
-  await win.executeCommand('ssh-keygen -t ed25519 -N "" -f C:\\cle');
-  const publique = (await win.executeCommand('type C:\\cle.pub')).trim();
+  await win.executeCommand('ssh-keygen -t ed25519 -N "" -f C:\\Users\\User\\cle');
+  const publique = (await win.executeCommand('type C:\\Users\\User\\cle.pub')).trim();
   await server.executeCommand('mkdir -p /home/bob/.ssh');
   await server.executeCommand(`sh -c 'echo "${publique}" > /home/bob/.ssh/authorized_keys'`);
   await server.executeCommand('chown -R bob:bob /home/bob/.ssh');
@@ -54,7 +54,7 @@ async function lab() {
   return { win, server, winCable };
 }
 
-const SSH = 'ssh -o StrictHostKeyChecking=no -o PasswordAuthentication=no -i C:\\cle bob@10.93.0.20';
+const SSH = 'ssh -o StrictHostKeyChecking=no -o PasswordAuthentication=no -i C:\\Users\\User\\cle bob@10.93.0.20';
 
 async function framesOf(win: WindowsPC, winCable: Cable, remote: string) {
   const before = winCable.getStats().framesTransmitted;

@@ -102,7 +102,7 @@ function adressesBalayees(rapport: string): number {
 }
 
 function cibles(rapport: string): string[] {
-  return [...rapport.matchAll(/Nmap scan report for ([\d.]+)/g)].map((m) => m[1]);
+  return [...rapport.matchAll(/Nmap scan report for (?:\S+ \()?([\d.]+)/g)].map((m) => m[1]);
 }
 
 describe('un octet se decrit par une plage, une liste ou un joker', () => {

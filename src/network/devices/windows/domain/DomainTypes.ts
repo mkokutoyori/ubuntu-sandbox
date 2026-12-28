@@ -6,6 +6,8 @@
  * duration of that logon (consumed by `whoami`, and by SMB/WinRM domain
  * authentication).
  */
+import type { FilteredGpo } from '@/network/devices/windows/server/ad/GpoResolution';
+import type { TokenDomainGroup } from '@/network/devices/windows/security/AccessToken';
 
 export interface DomainMembership {
   readonly dnsName: string;
@@ -16,7 +18,18 @@ export interface DomainMembership {
   readonly machineSecret: string;
 }
 
+export interface GroupPolicySource {
+  readonly computerDn: string | null;
+  readonly userDn: string | null;
+  readonly domainController: string;
+  readonly site: string | null;
+  readonly filteredGpos?: readonly FilteredGpo[];
+  readonly filteredUserGpos?: readonly FilteredGpo[];
+  readonly computerIdentity?: DomainTokenIdentity | null;
+}
+
 export interface GroupPolicyClientState {
+  source?: GroupPolicySource;
   appliedComputer: string[];
   appliedUser: string[];
   managedValues: Array<{ identity: string; key: string; valueName: string }>;
@@ -38,6 +51,12 @@ export interface DomainSession {
   readonly sam: string;
   /** Domain group sAMAccountNames the session's user is a direct member of. */
   readonly groups: string[];
+  readonly token?: DomainTokenIdentity;
+}
+
+export interface DomainTokenIdentity {
+  readonly userSid: string;
+  readonly groups: readonly TokenDomainGroup[];
 }
 
 /**
@@ -74,5 +93,5 @@ export interface DomainPrincipal {
 export interface DomainPrincipals {
   readonly netbios: string;
   readonly dnsName: string;
-  find(sam: string): DomainPrincipal | null;
+  find(identity: string): DomainPrincipal | null;
 }

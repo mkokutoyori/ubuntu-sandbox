@@ -7,10 +7,12 @@
  *   - Boot sequence: Huawei VRP bootstrap
  */
 
+import type { OspfRestartDefaults } from './router/RouterOSPFIntegration';
 import { vrpVtyBanners, type VtyBanners } from './router/vty/vtyBanners';
 import type { SshClientProfile } from '../protocols/ssh/SshClientProfile';
 import { SSH_HUAWEI_VRP_IDENTIFICATION } from '@/network/protocols/ssh/serverIdentification';
-import { Router } from './Router';
+import { Router, type RouteSourceWithPreference } from './Router';
+import { highestMetricAboveComponents, type ExternalSummaryRules } from '../ospf/ExternalSummary';
 import type { IPSecEngine } from '../ipsec/IPSecEngine';
 import { VRP_SA_LIFETIME_KILOBYTES } from './shells/huawei/HuaweiIpsecConfigLines';
 import type { Ipv4SendRequest } from '../layers/internet/Ipv4Egress';
@@ -76,7 +78,21 @@ const HUAWEI_UDP_OWNERS: ReadonlyMap<number, string> = new Map([
   [UDP_PORT_VXLAN, 'vxlan'],
 ]);
 
+const VRP_DEFAULT_PREFERENCES: Readonly<Record<RouteSourceWithPreference, number>> = {
+  static: 60, ospf: 10, 'ospf-external': 150, rip: 100, ebgp: 255, ibgp: 255,
+};
+
 export class HuaweiRouter extends Router {
+  protected override ospfLoopbacksAreFree(): boolean { return true; }
+
+  protected override ospfRestartDefaults(): OspfRestartDefaults {
+    return { opaqueCapability: false, helper: { enabled: false, strictLsaChecking: true } };
+  }
+
+  protected override ospfSummaryMetric(): ExternalSummaryRules['metricOf'] { return highestMetricAboveComponents; }
+
+  protected override defaultPreference(source: RouteSourceWithPreference): number { return VRP_DEFAULT_PREFERENCES[source]; }
+
   private readonly lldpAgent: LldpAgent;
   private readonly vrrpAgent: VrrpAgent;
   private readonly ntpAgent: NtpAgent;
@@ -159,7 +175,10 @@ export class HuaweiRouter extends Router {
     this.ntpAgent = new NtpAgent(hostBase, () => this.getBus(), () => this.getScheduler());
     // Un routeur repond a `ntpq` ; un poste sous chronyd non.
     this.ntpAgent.setModeControlResponder(true);
-    this.bfdAgent = new BfdAgent(hostBase, () => this.getBus(), () => this.getScheduler());
+    this.bfdAgent = new BfdAgent({
+      ...hostBase,
+      sendIpv6FrameNdpAware: (iface, packet, nextHop) => { this.ipv6Engine.sendFrameNdpAware(iface, packet, nextHop); },
+    }, () => this.getBus(), () => this.getScheduler());
     this.getBus().subscribe('bfd.session.changed', (e) => {
       if (e.payload.deviceId !== this.id) return;
       if (e.payload.newState !== 'down' && e.payload.newState !== 'admin-down') return;
@@ -179,7 +198,10 @@ export class HuaweiRouter extends Router {
     this.coaClient = new CoaClient(hostBase, () => this.getBus());
     this.radiusTcpClient = new RadiusTcpClient(hostBase, () => this.getBus(), () => this.tcpv2);
     this.radiusTcpServer = new RadiusTcpServer(hostBase, () => this.getBus(), () => this.tcpv2, this.radiusServer);
-    this.greAgent = new GreAgent(hostBase, () => this.getBus());
+    this.greAgent = new GreAgent({
+      ...hostBase,
+      sendEncapsulated: (tunnelId, request) => this.tunnels.sendEncapsulated(tunnelId, request),
+    }, () => this.getBus());
     this.snmpAgent = new SnmpAgent({
       ...hostBase,
       getSysDescr: () => `Huawei VRP, ${this.name}`,

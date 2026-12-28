@@ -44,11 +44,11 @@ Et ce qui n'y était **pas** : le téléphone, donc les codes du chapitre 32 ; l
 On commence par ce qui n'a pas de serrure :
 
 ```console
-root@srv-tilleuls:~# wg set wg0 peer '1obK5WU9sMFQzK06hFabmDP4TEZ3YTlP9VvHUk0Wr18=' remove
+root@srv-tilleuls:~# wg set wg0 peer 'HJEY32l7HHx20RSqBUwjbLwlo7ITR8+4t7dNfik6Ozs=' remove
 root@srv-tilleuls:~# sed -i '/^\[Peer\]/,$d' /etc/wireguard/wg0.conf
 root@srv-tilleuls:~# wg
 interface: wg0
-  public key: aWIOfAXeLWVZuJ8pYCKMcaMRm9syMa7gOpFOUgr6h3o=
+  public key: C/RNt6gpBElArnfbQcCByhXBg0S+XdIfMnS64DvsWxU=
   private key: (hidden)
   listening port: 51820
 root@srv-tilleuls:~# cat /etc/wireguard/wg0.conf | grep -c Peer
@@ -85,7 +85,7 @@ root@srv-tilleuls:~# sshd -t && systemctl reload ssh
 root@srv-tilleuls:~# sshd -T | grep -i revoked
 revokedkeys /etc/ssh/cles-revoquees
 root@srv-tilleuls:~# ssh-keygen -lf /etc/ssh/cles-revoquees
-256 SHA256:PKHGRCKBzmp1waNw66TdHJDXj8lhDJd8Jl0H1AWjKrI camille@portable (ED25519)
+256 SHA256:3BCiminm9Ve5s3xAK0ESwfFj3ZFPz9NfGi+i/t7jMUU camille@portable (ED25519)
 ```
 
 `RevokedKeys` désigne un fichier de clés que `sshd` refusera **toujours**, quel que soit le compte, et même si quelqu'un les remet un jour dans un `authorized_keys`. Ce jour arrive plus souvent qu'on ne croit : on restaure une vieille sauvegarde, et la clé volée revient avec elle.
@@ -112,13 +112,13 @@ Camille s'est aperçue du vol à 19 heures. Le sac, lui, a pu disparaître une h
 root@srv-tilleuls:~# grep 'Accepted' /var/log/auth.log | grep -c '10\.8\.0\.2'
 7
 root@srv-tilleuls:~# grep 'Accepted' /var/log/auth.log | tail -n 3
-Dec 23 17:28:35 srv-tilleuls sshd[651]: Accepted publickey for camille from 192.168.10.10 port 48652 ssh2: ED25519 SHA256:ixtYB86XI5Ai1BAoQ5FJYsPp7nGLO4rM3JbEUCjcXwo
-Dec 23 17:30:38 srv-tilleuls sshd(pam_google_authenticator)[5416]: Accepted google_authenticator for camille
-Dec 23 17:30:38 srv-tilleuls sshd[5416]: Accepted keyboard-interactive/pam for camille from 10.8.0.2 port 49576 ssh2
+Dec 23 17:28:43 srv-tilleuls sshd[652]: Accepted publickey for camille from 192.168.10.10 port 45740 ssh2: ED25519 SHA256:SonVtrj3Yy6wzVOoL8hBlJz64MFSDlaZPx0YaFiDNMo
+Dec 23 17:30:45 srv-tilleuls sshd(pam_google_authenticator)[5417]: Accepted google_authenticator for camille
+Dec 23 17:30:45 srv-tilleuls sshd[5417]: Accepted keyboard-interactive/pam for camille from 10.8.0.2 port 53188 ssh2
 root@srv-tilleuls:~# last -n 5 camille
-camille  pts/0        192.168.10.10    Wed Dec 23 16:04 - 16:04  (00:00)
-camille  pts/0        192.168.10.10    Wed Dec 23 16:03 - 16:03  (00:00)
-camille  pts/0        192.168.10.10    Wed Dec 23 16:02 - 16:02  (00:00)
+camille  pts/2        192.168.10.10    Wed Dec 23 16:04 - 16:04  (00:00)
+camille  pts/2        192.168.10.10    Wed Dec 23 16:03 - 16:03  (00:00)
+camille  pts/2        192.168.10.10    Wed Dec 23 16:02 - 16:02  (00:00)
 
 wtmp begins Wed Dec 23 13:59:57 2026
 ```
@@ -254,7 +254,7 @@ Alors seulement, on accepte :
 root@srv-tilleuls:~# aide --update --config=/etc/aide/aide.conf > /dev/null
 root@srv-tilleuls:~# cp /var/lib/aide/aide.db.new /var/lib/aide/aide.db
 root@srv-tilleuls:~# sha256sum /var/lib/aide/aide.db
-13dd5092bb56221f9988ff8a2cf8924a708c881fac7b34b46d7b917d38ccc72c  /var/lib/aide/aide.db
+617bae7a7c32b56b9309046be78da3e132e2796d5c4a453560a59db6dd75531e  /var/lib/aide/aide.db
 ```
 
 L'empreinte ira au coffre, comme au chapitre 35, dès que le prochain ordinateur aura sa propre clé. En attendant, recopiez-la sur la feuille : c'est aussi un endroit que le serveur ne peut pas modifier.
@@ -273,7 +273,7 @@ PORT    STATE SERVICE
 80/tcp  open  http
 443/tcp open  https
 
-Nmap done: 1 IP address (1 host up) scanned in 0.05 seconds
+Nmap done: 1 IP address (1 host up) scanned in 13.90 seconds
 ```
 
 Au chapitre 1, trois portes s'ouvraient au monde entier : FTP, SSH et le site. La première n'existe plus, la deuxième est murée. Il reste le site web, volontairement, et chiffré. Et le VPN ? Il n'apparaît pas : `nmap` a regardé les ports TCP, WireGuard écoute en UDP, et ne répond de toute façon qu'à ceux qu'il connaît.

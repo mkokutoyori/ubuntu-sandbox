@@ -3,7 +3,7 @@
  * `BIG_PCS=200 npx playwright test e2e/grande-topologie.spec.ts` ; ecrit dans /tmp/nat-lab-stress/journal.log.
  */
 import { test, expect } from '@playwright/test';
-import { appendFileSync, writeFileSync } from 'node:fs';
+import { appendFileSync, mkdirSync, writeFileSync } from 'node:fs';
 import { waitForStore } from './helpers/natLab';
 
 test('grande topologie', async ({ page }) => {
@@ -91,6 +91,7 @@ test('grande topologie', async ({ page }) => {
     heapMB: Math.round(((performance as unknown as { memory?: { usedJSHeapSize: number } }).memory?.usedJSHeapSize ?? 0) / 1e6),
     nodes: document.getElementsByTagName('*').length,
   }));
+  mkdirSync('/tmp/nat-lab-stress', { recursive: true });
   appendFileSync('/tmp/nat-lab-stress/journal.log', `${new Date().toISOString()} [grande topologie ${pcs} postes] elapsed=${Date.now() - startedAt}ms crashed=${crashed} ${result.tail} stats=${JSON.stringify(stats)}\n`);
   expect(crashed).toBe(false);
   expect(result.tail).toContain('2 received');

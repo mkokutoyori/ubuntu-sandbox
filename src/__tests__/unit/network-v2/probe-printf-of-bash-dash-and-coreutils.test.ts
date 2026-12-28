@@ -86,7 +86,7 @@ describe('printf answers as the shell or the program that runs it', () => {
 
   it('prints its own help and version', async () => {
     expect(await server.executeCommand('/usr/bin/printf --version | head -1')).toBe('printf (GNU coreutils) 8.32');
-    expect(await server.executeCommand('/usr/bin/printf --help | head -2')).toBe('Usage: printf FORMAT [ARGUMENT]...\n  or:  printf OPTION');
+    expect(await server.executeCommand('/usr/bin/printf --help | head -2')).toBe('Usage: /usr/bin/printf FORMAT [ARGUMENT]...\n  or:  /usr/bin/printf OPTION');
   });
 
   it('keeps the output without a newline apart from the diagnostic that follows it', async () => {

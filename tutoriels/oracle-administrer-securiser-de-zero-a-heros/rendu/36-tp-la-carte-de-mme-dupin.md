@@ -194,7 +194,7 @@ SQL> SELECT object_name, original_name, can_undrop FROM dba_recyclebin
 
 OBJECT_NAME                      ORIGINAL_NAME  CAN
 -------------------------------- -------------- ---
-BIN$YxZmxowyLO5PJu3ZNCPmoI==$0   MAILING        YES
+BIN$JX7niajLPUFjUuPM9Fdi5X==$0   MAILING        YES
 
 SQL> FLASHBACK TABLE hotel.mailing TO BEFORE DROP;
 

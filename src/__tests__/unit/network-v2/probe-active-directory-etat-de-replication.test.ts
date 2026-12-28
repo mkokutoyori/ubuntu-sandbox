@@ -128,12 +128,12 @@ describe('a controller keeps its replication identity', () => {
     const clock = installSimulationClock(new SimulationClock({ startPump: () => () => undefined }));
     const lab = await buildLab();
     const dn = 'CN=Administrator,CN=Users,DC=lab,DC=local';
-    const before = new Date(entryOf(lab.root, dn).attributes.get('pwdlastset')![0]).getTime();
+    const before = Number(entryOf(lab.root, dn).attributes.get('pwdlastset')![0]);
     const json = exportOf(lab.all, lab.connections);
     await clock.advance(3_600_000);
     const { root } = await reopen(json);
-    const after = new Date(entryOf(root, dn).attributes.get('pwdlastset')![0]).getTime();
-    expect(Math.abs(after - before)).toBeLessThan(1000);
+    const after = Number(entryOf(root, dn).attributes.get('pwdlastset')![0]);
+    expect(Math.abs(after - before)).toBeLessThan(10_000_000);
   });
 
   it('a GUID is never handed out twice: a new object after reopening gets a fresh one', async () => {

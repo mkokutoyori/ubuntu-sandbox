@@ -29,7 +29,7 @@ Il faut un compte pour Camille sur le coffre, avec sa clé publique. Nous sommes
 ```console
 root@srv-sauvegarde:~# useradd -m -s /bin/bash -c 'Camille Roussel' -G sudo camille
 root@srv-sauvegarde:~# install -d -m 700 -o camille -g camille /home/camille/.ssh
-root@srv-sauvegarde:~# echo 'from="192.168.20.10" ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIIPi4FNTNvtQPx1irkowore6+zwVMvuI3Ld6pHNnpG2h camille@portable' > /home/camille/.ssh/authorized_keys
+root@srv-sauvegarde:~# echo 'from="192.168.20.10" ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIHLJE8eLIaPU135IlZ71vtl88itYFTLEDPtnGyVaNKnV camille@portable' > /home/camille/.ssh/authorized_keys
 root@srv-sauvegarde:~# chown camille:camille /home/camille/.ssh/authorized_keys
 root@srv-sauvegarde:~# chmod 600 /home/camille/.ssh/authorized_keys
 root@srv-sauvegarde:~# ls -l /home/camille/.ssh
@@ -82,7 +82,7 @@ Clinique veterinaire des Tilleuls : acces reserve au personnel.
 Toute connexion est journalisee. Un acces non autorise est un delit
 (article 323-1 du Code penal).
 srv-sauvegarde
-192.168.20.10 56424 192.168.20.20 22
+192.168.20.10 60638 192.168.20.20 22
 ```
 
 `ssh sauvegarde`, et voilà. Chaque bloc `Host` porte un surnom, et les réglages qui vont avec : la vraie adresse (`HostName`), le compte (`User`), et le chemin (`ProxyJump`), qui peut utiliser le surnom d'un autre bloc. Les réglages s'appliquent aussi à `scp` et à `sftp`. C'est l'un des fichiers qui font gagner le plus de temps dans une vie d'administrateur.
@@ -91,7 +91,7 @@ srv-sauvegarde
 
 ```console
 root@srv-sauvegarde:~# grep "Accepted publickey for camille" /var/log/auth.log | tail -n 1
-Dec 23 17:27:35 srv-sauvegarde sshd[83]: Accepted publickey for camille from 192.168.20.10 port 56424 ssh2: ED25519 SHA256:PKHGRCKBzmp1waNw66TdHJDXj8lhDJd8Jl0H1AWjKrI
+Dec 23 17:27:43 srv-sauvegarde sshd[84]: Accepted publickey for camille from 192.168.20.10 port 60638 ssh2: ED25519 SHA256:3BCiminm9Ve5s3xAK0ESwfFj3ZFPz9NfGi+i/t7jMUU
 ```
 
 ::: info
@@ -180,27 +180,27 @@ Enter same passphrase again:
 Your identification has been saved in C:\Users\User\.ssh\radios
 Your public key has been saved in C:\Users\User\.ssh\radios.pub
 The key fingerprint is:
-SHA256:7rv3inBDXUuvAR6sP841+4EqZQPK3KAoqdcymSY+Zhc radios@pc-accueil
+SHA256:golmr2OZXM2iyRS6Ixq9n7BRAzxYNS+WvVpPUy4fFgE radios@pc-accueil
 The key's randomart image is:
 +--[ED25519 256]--+
-|                 |
-|         .       |
-|          + o    |
-|      . .+ = o   |
-| . . + +S.o o .  |
-|o .E. +o..+  +   |
-|.. +. . +oo.= .  |
-|o+B..  +.=.+ o . |
-|+=oo    ===oo..  |
+|  ..o   E..      |
+| +   =     .     |
+|. + + o   o      |
+|  .= + . o .     |
+| .+.=o+ S +      |
+|.+.oo+o+ = .     |
+|.=+*o.  . .      |
+|+.X* .           |
+|+o+oo            |
 +----[SHA256]-----+
 PS C:\Users\User> Get-Content $HOME\.ssh\radios.pub
-ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIP7L4wp38cW9PVGNcxYLsCJMDy/wnwtlOOx6mh+aYPTt radios@pc-accueil
+ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIINH6jtNc3gYf3msCoZB9LGFjE5ZNnK524OxSSxDGO0j radios@pc-accueil
 ```
 
 C'est un compromis, et il faut le compenser. Voilà pourquoi la cage est si étroite, et pourquoi la clé est posée avec le mot `restrict`, qui coupe d'avance tout ce qu'une clé peut permettre d'autre :
 
 ```console
-root@srv-tilleuls:~# echo "restrict ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIP7L4wp38cW9PVGNcxYLsCJMDy/wnwtlOOx6mh+aYPTt radios@pc-accueil" > /etc/ssh/cles/radios
+root@srv-tilleuls:~# echo "restrict ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIINH6jtNc3gYf3msCoZB9LGFjE5ZNnK524OxSSxDGO0j radios@pc-accueil" > /etc/ssh/cles/radios
 root@srv-tilleuls:~# chmod 644 /etc/ssh/cles/radios
 root@srv-tilleuls:~# ls -l /etc/ssh/cles
 total 4
@@ -266,7 +266,7 @@ Connection closed
 
 ```console
 root@srv-tilleuls:~# grep chroot /var/log/auth.log | tail -n 1
-Dec 23 17:27:35 srv-tilleuls sshd[75]: fatal: bad ownership or modes for chroot directory "/srv/radios" [postauth]
+Dec 23 17:27:43 srv-tilleuls sshd[77]: fatal: bad ownership or modes for chroot directory "/srv/radios" [postauth]
 root@srv-tilleuls:~# chown root /srv/radios
 ```
 

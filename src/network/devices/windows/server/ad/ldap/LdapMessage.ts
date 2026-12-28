@@ -23,6 +23,7 @@ export const LdapResultCode = {
   authMethodNotSupported: 7,
   noSuchAttribute: 16,
   undefinedAttributeType: 17,
+  constraintViolation: 19,
   invalidAttributeSyntax: 21,
   noSuchObject: 32,
   invalidDNSyntax: 34,
@@ -35,6 +36,7 @@ export const LdapResultCode = {
   referral: 10,
   saslBindInProgress: 14,
   unavailableCriticalExtension: 12,
+  unavailable: 52,
   unwillingToPerform: 53,
   other: 80,
 } as const;

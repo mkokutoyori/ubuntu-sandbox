@@ -89,7 +89,7 @@ export function iosInterfaceStatus(
   const up = lineUp && carrierUp && bearerAdminUp;
   return {
     status: up ? 'up' : 'down',
-    protocol: up ? 'up' : 'down',
+    protocol: up && port.lineProtocolHolds() ? 'up' : 'down',
     adminUp, lineUp, carrierUp, virtual,
   };
 }

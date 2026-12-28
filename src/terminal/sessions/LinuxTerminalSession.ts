@@ -94,7 +94,7 @@ import {
 } from '@/shell/input';
 import { AtSubShell } from '@/terminal/subshells/AtSubShell';
 import { KeyedDialogSubShell } from '@/terminal/subshells/KeyedDialogSubShell';
-import type { InteractiveHandoff, InteractiveHandoffPort } from '@/network/devices/linux/InteractiveHandoff';
+import type { VpnClientHandoff, InteractiveHandoff, InteractiveHandoffPort } from '@/network/devices/linux/InteractiveHandoff';
 import { NsupdateSubShell } from '@/terminal/subshells/NsupdateSubShell';
 import { nsupdateNamesAFile } from '@/network/dns/update/NsupdateScript';
 import { parseNsupdateKeyOption } from '@/network/dns/update/NsupdateScript';
@@ -104,11 +104,12 @@ import { FtpClientSession } from '@/network/ftp/FtpClientSession';
 import { DEFAULT_OS_CONTEXT } from '@/database/oracle/security/types';
 import type { DgmgrlConversation } from '@/terminal/commands/DgmgrlCommands';
 import { NslookupSubShell } from '@/terminal/subshells/NslookupSubShell';
-import { BindNslookupInterpreter } from '@/network/devices/linux/commands/dns/BindNslookupInterpreter';
-import { readResolverIP } from '@/network/devices/linux/commands/dns/resolverIP';
+import { BindNslookup } from '@/network/devices/linux/commands/dns/BindNslookup';
+import { nslookupHost } from '@/network/devices/linux/commands/dns/Nslookup';
 import { RemoteShellSubShell } from '@/terminal/subshells/RemoteShellSubShell';
 import { OpenSslSClientSubShell } from '@/terminal/subshells/OpenSslSClientSubShell';
 import { OpenSslSServerSubShell } from '@/terminal/subshells/OpenSslSServerSubShell';
+import { OpenFortiVpnSubShell } from '@/terminal/subshells/OpenFortiVpnSubShell';
 import { SshInteractiveSubShell } from '@/terminal/subshells/SshInteractiveSubShell';
 import { NetkitTelnetSubShell, deviceWireDeps } from '@/terminal/subshells/NetkitTelnetSubShell';
 import { establishedSessionLiveness, peerLiveness } from '@/network/protocols/ssh/sessionLiveness';
@@ -229,8 +230,6 @@ export class LinuxTerminalSession extends TerminalSession {
    * than inside an open quote or block, and this is what tells them apart.
    */
   private _pendingHeredocDelimiter: string | null = null;
-  /** Line number the current here-document body started on, for the EOF warning. */
-  private _heredocStartLine = 0;
 
   /**
    * Top of the active shell stack — for IShellBase introspection. When
@@ -625,6 +624,8 @@ export class LinuxTerminalSession extends TerminalSession {
         this.setInputBuf('');
         this.inputMode = { type: 'normal' };
         this.addLine('^C');
+        const aborted = this.activeSubShell.exitCodeWhenInputAborted?.();
+        if (aborted !== undefined) this.exitSubShell(aborted);
         this.notify();
         return true;
       }
@@ -694,14 +695,9 @@ export class LinuxTerminalSession extends TerminalSession {
    */
   private endHeredocAtEof(): void | Promise<void> {
     const accumulated = this._continuationBuffer ?? '';
-    const delimiter = this._pendingHeredocDelimiter;
     this._continuationBuffer = null;
     this._pendingHeredocDelimiter = null;
     this.addLine(this.getPrompt());
-    this.addLine(
-      `bash: warning: here-document at line ${this._heredocStartLine} `
-      + `delimited by end-of-file (wanted \`${delimiter}')`,
-    );
     const done = this.executeCommand(accumulated, { echo: false });
     this.notify();
     return done;
@@ -773,9 +769,6 @@ export class LinuxTerminalSession extends TerminalSession {
       const analysis = analyzeBashInput(accumulated);
       if (!analysis.complete) {
         this.addEchoLine(this.getPrompt(), cmd);
-        if (this._continuationBuffer === null && analysis.heredocDelimiter) {
-          this._heredocStartLine = accumulated.split('\n').length;
-        }
         this._continuationBuffer = accumulated;
         this._pendingHeredocDelimiter = analysis.heredocDelimiter ?? null;
         this.notify();
@@ -1149,19 +1142,38 @@ export class LinuxTerminalSession extends TerminalSession {
     return this.withInteractiveTerminal(() => super.executeInFlow(command));
   }
 
+  private enterVpnClient(client: VpnClientHandoff): void {
+    this.activeSubShell = new OpenFortiVpnSubShell(client);
+    client.onLine((text) => {
+      for (const line of text.split('\n')) this.addLine(line);
+      this.notify();
+    });
+    client.onQuestion((promptText) => {
+      this.subShellPendingInput = { kind: 'password', promptText };
+      this.inputMode = { type: 'password', promptText };
+      this.notify();
+    });
+    client.onEnd((exitCode) => { if (this.activeSubShell?.kind === 'openfortivpn') this.exitSubShell(exitCode); });
+    client.start();
+  }
+
   private enterHandoff(handoff: InteractiveHandoff): void {
     switch (handoff.kind) {
       case 'tls-client':
-        this.activeSubShell = new OpenSslSClientSubShell(handoff.channel, handoff.version, (line) => { this.addLine(line); this.notify(); });
+        this.activeSubShell = new OpenSslSClientSubShell(handoff.dialogue, (line) => { this.addLine(line); this.notify(); });
         break;
       case 'at':
         this.activeSubShell = new AtSubShell(handoff.typing);
+        break;
+      case 'vpn-client':
+        this.enterVpnClient(handoff);
         break;
       case 'keyed-dialog':
         this.activeSubShell = new KeyedDialogSubShell(handoff);
         break;
       default:
-        this.activeSubShell = new OpenSslSServerSubShell(handoff.controller);
+        this.activeSubShell = new OpenSslSServerSubShell(handoff.console);
+        handoff.console.onEnd(() => { if (this.activeSubShell?.kind === 'openssl-s_server') this.exitSubShell(0); });
     }
     this._inputBuf = '';
     this.notify();
@@ -2137,12 +2149,7 @@ export class LinuxTerminalSession extends TerminalSession {
       this.notify();
       return;
     }
-    const initialServer = readResolverIP(dev.executor);
-    const net = dev.net;
-    const shell = new NslookupSubShell(new BindNslookupInterpreter({
-      query: (s, n, t, ms) => net.queryDns(s, n, t, ms),
-      initialServer,
-    }));
+    const shell = new NslookupSubShell(new BindNslookup(nslookupHost({ net: dev.net, executor: dev.executor })));
     for (const line of await shell.bannerLines()) this.addLine(line);
     this.activeSubShell = shell;
     this._inputBuf = '';

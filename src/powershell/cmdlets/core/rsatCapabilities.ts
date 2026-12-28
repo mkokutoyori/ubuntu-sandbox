@@ -1,5 +1,5 @@
 import type { CmdletRegistry } from '@/powershell/runtime/PSCmdletRegistry';
-import { registerDnsServerCmdlets, registerDhcpServerCmdlets, registerGroupPolicyCmdlets } from './index';
+import { registerActiveDirectoryCmdlets, registerDnsServerCmdlets, registerDhcpServerCmdlets, registerGroupPolicyCmdlets } from './index';
 
 export interface RsatCapability {
   readonly name: string;
@@ -8,7 +8,14 @@ export interface RsatCapability {
   readonly register: (registry: CmdletRegistry) => void;
 }
 
+export const ACTIVE_DIRECTORY_CAPABILITY = 'Rsat.ActiveDirectory.DS-LDS.Tools~~~~0.0.1.0';
+
 export const RSAT_CAPABILITIES: readonly RsatCapability[] = [
+  {
+    name: ACTIVE_DIRECTORY_CAPABILITY, displayName: 'RSAT: Active Directory Domain Services and Lightweight Directory Services Tools',
+    description: 'Active Directory Domain Services (AD DS) and Active Directory Lightweight Directory Services (AD LDS) Tools include snap-ins and command-line tools for remotely managing AD DS and AD LDS on Windows Server.',
+    register: registerActiveDirectoryCmdlets,
+  },
   {
     name: 'Rsat.DHCP.Tools~~~~0.0.1.0', displayName: 'RSAT: DHCP Server Tools',
     description: 'DHCP Server Tools include the DHCP MMC snap-in, DHCP server netsh context and Windows PowerShell module for DHCP Server.',

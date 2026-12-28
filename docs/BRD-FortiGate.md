@@ -831,7 +831,7 @@ interfaces logiques qui ne sont pas des ports physiques.
 | Tunnel IPsec | `to_site_b` | ✅ à écrire (§24) |
 | Bouclage | `loopback1` | ✅ `Port` sait faire une boucle (`PRD-Loopback.md`) |
 | VDOM-link | `npu0_vlink0`/`npu0_vlink1` | ✅ à écrire (§10.5) |
-| SSL-VPN | `ssl.root` | 🟡 §24.6 |
+| SSL-VPN | `ssl.root` | ✅ §24.6 |
 
 Note utile : `PRD-Loopback.md` a déjà résolu, pour Linux et Cisco, la
 question « une interface de bouclage est un vrai port ». Le FortiGate en
@@ -4038,13 +4038,12 @@ end
 
 Trois modes : portail web, tunnel, et *bookmark*.
 
-**Ce qui est simulable** : le portail web l'est entièrement (serveur
-HTTPS réel, authentification réelle). Le mode tunnel demande une
-interface virtuelle `ssl.root` et une attribution d'adresse — soit un
-mécanisme neuf mais borné.
-
-**Décision** : le portail web est en périmètre (phase 8) ; le mode
-tunnel est nommé comme travail identifié en §43.
+**Ce qui est construit** : le portail web (serveur HTTPS réel,
+authentification réelle) et le mode tunnel. Un client Linux
+`openfortivpn` se connecte, reçoit sa configuration
+(`/remote/fortisslvpn_xml`), puis fait passer PPP dans la session TLS ;
+l'adresse vient du pool, le trafic entre par `ssl.<vdom>` et passe par
+les politiques. Les limites restantes sont dans `TODO.md`.
 
 ### 24.7 Exigences — VPN
 
@@ -5968,7 +5967,7 @@ chaque livraison impraticable.
 | FSSO, RSSO | Suppose un agent externe | Non |
 | SAML | Aucun fournisseur d'identité | Non |
 | PPPoE | Aucune pile PPP | Non |
-| SSL-VPN mode tunnel | Interface virtuelle + attribution d'adresse | **Oui — identifié** |
+| SSL-VPN mode tunnel | Fait (client Linux) ; FortiClient et DTLS non | Partiel |
 | ZTNA | Repose sur FortiClient | Non |
 | WAN optimization, cache web | Aucun modèle | Non |
 | Explicit web proxy | Partiellement possible | **Oui — identifié** |

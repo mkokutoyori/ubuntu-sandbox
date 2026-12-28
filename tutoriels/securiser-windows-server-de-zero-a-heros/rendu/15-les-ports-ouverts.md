@@ -15,17 +15,18 @@ La conséquence est importante. Chaque port ouvert fait travailler du code sur d
 La commande la plus connue est la vieille `netstat`. L'option `-a` montre tout, `-n` affiche des numéros plutôt que des noms, et `-o` ajoute le numéro du processus propriétaire :
 
 ```powershell
-PS C:\> netstat -ano
+PS C:\Users\Administrator> netstat -ano
 Active Connections
 
   Proto  Local Address          Foreign Address        State           PID
-  TCP    0.0.0.0:22             0.0.0.0:0              LISTENING       5172
+  TCP    0.0.0.0:22             0.0.0.0:0              LISTENING       5292
   TCP    0.0.0.0:135            0.0.0.0:0              LISTENING       784
   TCP    0.0.0.0:445            0.0.0.0:0              LISTENING       4
   TCP    0.0.0.0:3389           0.0.0.0:0              LISTENING       1096
   TCP    0.0.0.0:5986           0.0.0.0:0              LISTENING       4
   TCP    192.168.20.10:139      0.0.0.0:0              LISTENING       4
-  TCP    [::]:22                [::]:0                 LISTENING       5172
+  TCP    192.168.20.10:3389     192.168.10.10:49157    TIME_WAIT       1096
+  TCP    [::]:22                [::]:0                 LISTENING       5292
   TCP    [::]:135               [::]:0                 LISTENING       784
   TCP    [::]:445               [::]:0                 LISTENING       4
   TCP    [::]:3389              [::]:0                 LISTENING       1096
@@ -33,6 +34,8 @@ Active Connections
   UDP    0.0.0.0:123            *:*                                    912
   UDP    0.0.0.0:5353           *:*                                    836
   UDP    0.0.0.0:5355           *:*                                    836
+  UDP    192.168.20.10:137      *:*                                    4
+  UDP    192.168.20.10:138      *:*                                    4
   UDP    [::]:5353              *:*                                    836
   UDP    [::]:5355              *:*                                    836
 ```
@@ -41,6 +44,7 @@ Lisons-la colonne par colonne.
 
 - **`Proto`** : TCP ou UDP. TCP établit une connexion, comme un appel téléphonique ; UDP envoie un message, comme une carte postale. En UDP, il n'y a donc pas d'état `LISTENING` : la boîte aux lettres existe, c'est tout.
 - **`Local Address`** : l'adresse et le port sur lesquels le programme attend. `0.0.0.0` veut dire « toutes mes adresses IPv4 », `[::]` « toutes mes adresses IPv6 ». Un programme qui écouterait sur `127.0.0.1` ne serait joignable que depuis le serveur lui-même.
+- **`State`** : `LISTENING` veut dire « j'attends ». Une ligne `TIME_WAIT` est une conversation terminée, que Windows garde encore quelques minutes dans ses papiers avant de la jeter.
 - **`PID`** : le numéro du processus.
 
 ::: info
@@ -50,7 +54,7 @@ Presque tous les ports apparaissent deux fois, en IPv4 et en IPv6. C'est normal,
 Un numéro de processus ne dit pas grand-chose à un humain. PowerShell peut faire la correspondance pour nous. `Get-NetTCPConnection` donne les ports TCP, et nous fabriquons une colonne `Programme` qui va chercher le nom du processus :
 
 ```powershell
-PS C:\> Get-NetTCPConnection -State Listen | Sort-Object LocalPort,LocalAddress | Format-Table LocalPort,LocalAddress,@{n='Programme';e={(Get-Process -Id $_.OwningProcess).ProcessName}}
+PS C:\Users\Administrator> Get-NetTCPConnection -State Listen | Sort-Object LocalPort,LocalAddress | Format-Table LocalPort,LocalAddress,@{n='Programme';e={(Get-Process -Id $_.OwningProcess).ProcessName}}
 LocalPort LocalAddress  Programme
 --------- ------------  ---------
        22 ::            sshd
@@ -71,14 +75,14 @@ LocalPort LocalAddress  Programme
 `svchost` (*service host*, « hôte de services ») est une boîte dans laquelle Windows range ses services. Il en existe plusieurs exemplaires, et le nom du processus ne dit pas ce qu'il y a dedans. C'est `tasklist /svc` qui ouvre la boîte. Regardons celle qui écoute sur le port UDP 5355 :
 
 ```powershell
-PS C:\> $svchost = (Get-NetUDPEndpoint -LocalPort 5355)[0].OwningProcess
-PS C:\> tasklist /svc /fi "PID eq $svchost"
+PS C:\Users\Administrator> $svchost = (Get-NetUDPEndpoint -LocalPort 5355)[0].OwningProcess
+PS C:\Users\Administrator> tasklist /svc /fi "PID eq $svchost"
 Image Name                     PID Services
 ========================= ======== ============================================
 svchost.exe                    836 Dnscache, NetBT, LanmanWorkstation
 ```
 
-`Dnscache` est le client DNS de Windows. Voilà notre premier suspect : pourquoi un **client** attendrait-il des visites ?
+Le **DNS** est l'annuaire du réseau : on lui donne un nom de machine, il rend une adresse. `Dnscache` est le client DNS de Windows, c'est-à-dire celui qui pose les questions. Voilà notre premier suspect : pourquoi un **client** attendrait-il des visites ?
 
 ### Vu de l'extérieur
 
@@ -86,7 +90,7 @@ L'intérieur ne raconte que la moitié de l'histoire. Entre un port qui écoute 
 
 ```console
 user@pc-pirate:~$ nmap -Pn -p- 192.168.20.10
-Starting Nmap 7.94 ( https://nmap.org ) at 2026-12-22 21:49 UTC
+Starting Nmap 7.94 ( https://nmap.org ) at 2026-12-21 09:59 UTC
 Nmap scan report for 192.168.20.10
 Host is up (0.000081s latency).
 Not shown: 65532 filtered tcp ports (no-response)
@@ -95,7 +99,7 @@ PORT    STATE SERVICE
 139/tcp open  netbios-ssn
 445/tcp open  microsoft-ds
 
-Nmap done: 1 IP address (1 host up) scanned in 0.05 seconds
+Nmap done: 1 IP address (1 host up) scanned in 129.00 seconds
 ```
 
 Sur 65 535 portes, 65 532 se taisent. Parmi elles, il y a celles que nous avons fermées aux inconnus dans les trois derniers chapitres (22, 3389, 5985 et 5986), et toutes celles où aucun programme n'écoute : grâce au mode furtif du chapitre 12, le pirate ne peut pas les distinguer. Mais trois portes sont grandes ouvertes : **135**, **139** et **445**.
@@ -114,7 +118,7 @@ C'est maintenant que le métier commence. Pour chaque port, une seule question c
 |------|---------|-----------------|----------|
 | 22 TCP | SSH | les bureaux | garder, limiter |
 | 135 TCP | RPC, l'aiguilleur des services de Windows | Windows lui-même, en local | garder, fermer au pare-feu |
-| 139 TCP | partage de fichiers par NetBIOS | **personne** | **fermer** |
+| 139 TCP, 137 et 138 UDP | partage de fichiers par NetBIOS, et l'annonce des noms qui va avec | **personne** | **fermer** |
 | 445 TCP | partage de fichiers SMB | les bureaux, la sauvegarde | garder, limiter |
 | 3389 TCP | Bureau à distance | les bureaux | garder, limiter |
 | 5986 TCP | WinRM en HTTPS | `PC-ADMIN` | garder, limiter |
@@ -124,16 +128,18 @@ C'est maintenant que le métier commence. Pour chaque port, une seule question c
 
 Le 135 est un cas à part : des services internes de Windows s'appuient sur RPC, et l'arrêter casserait le serveur. On ne ferme donc pas le programme, on empêchera les visiteurs d'y arriver ; ce sera le travail du pare-feu, au chapitre 16. Les trois lignes « personne », en revanche, sont pour nous.
 
+Sur un vrai serveur, vous verriez aussi quelques numéros à partir de 49664. Ce sont encore des services RPC, qui prennent un port libre au démarrage et le confient au 135. Notre laboratoire ne les montre pas ; chez vous, traitez-les comme le 135.
+
 ::: warning
 « Je ne sais pas à quoi ça sert » n'est pas une raison de fermer. C'est une raison de **chercher**. Fermez un port dont vous ignorez le rôle, et vous découvrirez à quoi il servait au pire moment, un lundi à neuf heures.
 :::
 
 ### Fermer le 139 : adieu NetBIOS
 
-Dans les années 1980, les PC se parlaient par **NetBIOS**, un système où chaque machine criait son nom sur le réseau. Le partage de fichiers passait alors par le port 139. Depuis Windows 2000, il passe directement par le 445, et NetBIOS n'est gardé que par politesse envers des machines qui n'existent plus. `nbtstat -n` montre ce que notre serveur continue pourtant à crier :
+Dans les années 1980, les PC se parlaient par **NetBIOS**, un système où chaque machine criait son nom sur le réseau. Le partage de fichiers passait alors par le port 139, les noms et les annonces par les ports UDP 137 et 138. Depuis Windows 2000, il passe directement par le 445, et NetBIOS n'est gardé que par politesse envers des machines qui n'existent plus. `nbtstat -n` montre ce que notre serveur continue pourtant à crier :
 
 ```powershell
-PS C:\> nbtstat -n | Select-String "SRV-ARPEGE|WORKGROUP"
+PS C:\Users\Administrator> nbtstat -n | Select-String "SRV-ARPEGE|WORKGROUP"
     SRV-ARPEGE     <00>  UNIQUE      Registered
     WORKGROUP      <00>  GROUP       Registered
     SRV-ARPEGE     <20>  UNIQUE      Registered
@@ -144,11 +150,11 @@ Le nom de la machine, celui du groupe de travail, et `<20>`, qui signifie « je 
 NetBIOS se coupe **par carte réseau**. Il n'y a pas de commande dédiée ; on passe par **CIM**, le grand catalogue où Windows décrit chacun de ses composants sous forme d'objets. `Get-CimInstance` demande les cartes qui ont une adresse IP, et `Invoke-CimMethod` appelle sur chacune une action, `SetTcpipNetbios`. La valeur **2** veut dire « désactivé » :
 
 ```powershell
-PS C:\> Get-CimInstance Win32_NetworkAdapterConfiguration -Filter "IPEnabled=TRUE" | Invoke-CimMethod -MethodName SetTcpipNetbios -Arguments @{TcpipNetbiosOptions=2}
+PS C:\Users\Administrator> Get-CimInstance Win32_NetworkAdapterConfiguration -Filter "IPEnabled=TRUE" | Invoke-CimMethod -MethodName SetTcpipNetbios -Arguments @{TcpipNetbiosOptions=2}
 ReturnValue PSComputerName
 ----------- --------------
           0
-PS C:\> Get-CimInstance Win32_NetworkAdapterConfiguration -Filter "IPEnabled=TRUE" | Format-List Description,TcpipNetbiosOptions
+PS C:\Users\Administrator> Get-CimInstance Win32_NetworkAdapterConfiguration -Filter "IPEnabled=TRUE" | Format-List Description,TcpipNetbiosOptions
 Description         : Intel(R) 82540EM Gigabit Ethernet Controller
 TcpipNetbiosOptions : 2
 ```
@@ -168,10 +174,10 @@ Le problème, c'est que **n'importe qui peut répondre**. Imaginez que Marie tap
 Au cabinet, les noms sont donnés par le DNS ou par le fichier `hosts`. Nous pouvons faire taire les crieurs. Le réglage est une **stratégie**, rangée dans le registre :
 
 ```powershell
-PS C:\> New-Item "HKLM:\SOFTWARE\Policies\Microsoft\Windows NT\DNSClient" -Force | Out-Null
-PS C:\> Set-ItemProperty "HKLM:\SOFTWARE\Policies\Microsoft\Windows NT\DNSClient" -Name EnableMulticast -Value 0 -Type DWord
-PS C:\> Set-ItemProperty "HKLM:\SOFTWARE\Policies\Microsoft\Windows NT\DNSClient" -Name EnableMDNS -Value 0 -Type DWord
-PS C:\> Get-ItemProperty "HKLM:\SOFTWARE\Policies\Microsoft\Windows NT\DNSClient" | Format-List Enable*
+PS C:\Users\Administrator> New-Item "HKLM:\SOFTWARE\Policies\Microsoft\Windows NT\DNSClient" -Force | Out-Null
+PS C:\Users\Administrator> Set-ItemProperty "HKLM:\SOFTWARE\Policies\Microsoft\Windows NT\DNSClient" -Name EnableMulticast -Value 0 -Type DWord
+PS C:\Users\Administrator> Set-ItemProperty "HKLM:\SOFTWARE\Policies\Microsoft\Windows NT\DNSClient" -Name EnableMDNS -Value 0 -Type DWord
+PS C:\Users\Administrator> Get-ItemProperty "HKLM:\SOFTWARE\Policies\Microsoft\Windows NT\DNSClient" | Format-List Enable*
 EnableMulticast : 0
 EnableMDNS      : 0
 ```
@@ -181,7 +187,7 @@ EnableMDNS      : 0
 ### Vérifier, des deux côtés
 
 ```powershell
-PS C:\> netstat -an | Select-String "LISTENING|UDP"
+PS C:\Users\Administrator> netstat -an | Select-String "LISTENING|UDP"
   TCP    0.0.0.0:22             0.0.0.0:0              LISTENING
   TCP    0.0.0.0:135            0.0.0.0:0              LISTENING
   TCP    0.0.0.0:445            0.0.0.0:0              LISTENING
@@ -195,7 +201,7 @@ PS C:\> netstat -an | Select-String "LISTENING|UDP"
   UDP    0.0.0.0:123            *:*
 ```
 
-Les ports 139, 5353 et 5355 ont disparu. En UDP, il ne reste que l'heure.
+Les ports 137, 138, 139, 5353 et 5355 ont disparu. En UDP, il ne reste que l'heure.
 
 Avons-nous cassé quelque chose ? C'est la question à se poser après chaque fermeture. Le partage de la comptabilité doit toujours répondre, par le 445 :
 
@@ -208,7 +214,7 @@ Et du point de vue du pirate :
 
 ```console
 user@pc-pirate:~$ nmap -Pn 192.168.20.10
-Starting Nmap 7.94 ( https://nmap.org ) at 2026-12-22 21:49 UTC
+Starting Nmap 7.94 ( https://nmap.org ) at 2026-12-21 10:10 UTC
 Nmap scan report for 192.168.20.10
 Host is up (0.000081s latency).
 Not shown: 998 filtered tcp ports (no-response)
@@ -216,17 +222,60 @@ PORT    STATE SERVICE
 135/tcp open  msrpc
 445/tcp open  microsoft-ds
 
-Nmap done: 1 IP address (1 host up) scanned in 0.05 seconds
+Nmap done: 1 IP address (1 host up) scanned in 29.60 seconds
 ```
 
 Le 139 n'est plus là. Restent le 135 et le 445, ouverts à Internet tout entier. Nous ne pouvons pas arrêter ces deux programmes : l'un est vital pour Windows, l'autre pour la comptabilité. Il faut donc que quelqu'un, à l'entrée, trie les visiteurs. C'est tout l'objet du prochain chapitre.
+
+### À vous de jouer
+
+**Et chez Marie ?** Nous avons examiné le serveur sous toutes les coutures. Faites le même travail sur `PC-COMPTA`, le poste de Marie : que laisse-t-il écouter ? Pour chaque port, posez la question du chapitre : **qui en a besoin ?** L'un d'eux a été ouvert par nous. Lequel, et quand ?
+
+### Correction
+
+**Et chez Marie ?** La console du poste de Marie, en `Administrator` :
+
+```powershell
+PS C:\Users\User> netstat -an | Select-String "LISTENING|UDP"
+  TCP    0.0.0.0:22             0.0.0.0:0              LISTENING
+  TCP    0.0.0.0:135            0.0.0.0:0              LISTENING
+  TCP    0.0.0.0:445            0.0.0.0:0              LISTENING
+  TCP    0.0.0.0:5985           0.0.0.0:0              LISTENING
+  TCP    192.168.10.20:139      0.0.0.0:0              LISTENING
+  TCP    [::]:22                [::]:0                 LISTENING
+  TCP    [::]:135               [::]:0                 LISTENING
+  TCP    [::]:445               [::]:0                 LISTENING
+  TCP    [::]:5985              [::]:0                 LISTENING
+  UDP    0.0.0.0:123            *:*
+  UDP    0.0.0.0:5353           *:*
+  UDP    0.0.0.0:5355           *:*
+  UDP    192.168.10.20:137      *:*
+  UDP    192.168.10.20:138      *:*
+  UDP    [::]:5353              *:*
+  UDP    [::]:5355              *:*
+```
+
+| Port | Qui en a besoin ? |
+|------|-------------------|
+| 135, 445 | personne au cabinet : Marie ne partage rien, elle **utilise** le partage du serveur |
+| 137, 138 (UDP), 139 | personne, c'est NetBIOS, comme sur le serveur |
+| 22 | personne : c'est un choix de notre laboratoire. Sur un vrai poste Windows, le serveur SSH est une option à installer |
+| 123 (UDP) | l'horloge du poste, qui doit rester à l'heure |
+| 5353, 5355 (UDP) | personne : les crieurs publics |
+| 5985 | nous : c'est WinRM, allumé au chapitre 14 |
+
+Le dernier est le plus instructif. Personne ne nous l'a imposé : nous l'avons ouvert un après-midi, pour administrer ce poste à distance, et sans cet exercice nous l'aurions peut-être oublié. C'est ainsi que naissent les ports mystérieux. Il nous servira encore plus loin dans le livre, alors nous le gardons, mais nous le **notons**.
+
+Le piège était de confondre « se connecter à un partage » et « partager ». Pour ouvrir `\\SRV-ARPEGE\Compta`, le poste n'a pas besoin d'écouter sur le 445 : c'est lui qui appelle. Seul celui qui répond au téléphone a besoin d'une sonnerie.
+
+Nous ne changeons rien ici pour l'instant. Les crieurs publics des postes se tairont d'un seul coup quand nous aurons un domaine, et le patron préfère que l'on ne visite pas les bureaux un par un.
 
 ::: summary
 - Un port ouvert est un **programme qui écoute** ; chaque programme qui écoute agrandit la **surface d'attaque**.
 - `netstat -ano` et `Get-NetTCPConnection -State Listen` montrent l'intérieur ; `tasklist /svc` dit quels services se cachent dans un `svchost` ; `nmap` montre l'extérieur. Il faut les deux points de vue.
 - `0.0.0.0` et `[::]` : toutes les adresses ; `127.0.0.1` : le serveur seul.
 - Pour chaque port : **qui en a besoin ?** Personne : on arrête le programme. Quelques-uns : on le garde, et on trie au pare-feu.
-- **NetBIOS** (139) se coupe carte par carte avec `SetTcpipNetbios`, valeur 2 ; le partage continue par le 445.
+- **NetBIOS** (137 à 139) se coupe carte par carte avec `SetTcpipNetbios`, valeur 2 ; le partage continue par le 445.
 - **LLMNR** (5355) et **mDNS** (5353) laissent n'importe qui se faire passer pour un serveur ; `EnableMulticast` et `EnableMDNS` à 0 les font taire.
 - Après chaque fermeture, on vérifie que ce qui doit marcher marche encore.
 :::

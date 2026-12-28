@@ -45,20 +45,12 @@ describe('ecparam ne rend que la courbe demandée', () => {
     expect(texte).toContain('NIST CURVE: P-256');
   });
 
-  it('P-384 est REFUSÉE au lieu de rendre une P-256 déguisée', async () => {
+  it.each([['secp384r1', '384 bit', 'NIST CURVE: P-384'], ['secp521r1', '521 bit', 'NIST CURVE: P-521']])('%s rend la courbe demandée, pas une P-256 déguisée', async (name, size, curve) => {
     const s = machine();
-    const out = await s.executeCommand('openssl ecparam -name secp384r1 -genkey -out /tmp/k384.pem');
-
-    expect(out).toContain('is not implemented in this simulator');
-    // Et rien n'a été écrit : un refus qui laisserait un fichier serait
-    // pire qu'un refus, puisque la suite du TP lirait cette clé.
-    expect(await s.executeCommand('cat /tmp/k384.pem')).toContain('No such file');
-  });
-
-  it('P-521 aussi', async () => {
-    const s = machine();
-    expect(await s.executeCommand('openssl ecparam -name secp521r1 -genkey'))
-      .toContain('is not implemented in this simulator');
+    await s.executeCommand(`openssl ecparam -name ${name} -genkey -noout -out /tmp/k.pem`);
+    const text = await s.executeCommand('openssl ec -in /tmp/k.pem -noout -text');
+    expect(text).toContain(size);
+    expect(text).toContain(curve);
   });
 
   it('une courbe inconnue reste une erreur d\'openssl, pas la nôtre', async () => {

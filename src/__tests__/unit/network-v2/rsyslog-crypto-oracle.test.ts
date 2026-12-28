@@ -13,7 +13,7 @@
  */
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { ENC_SUITES } from '@/network/crypto/openssl/OpenSslEnc';
+import { BLOCK_CIPHER_SUITES } from '@/crypto/cipher/namedCiphers';
 import { createModeTransform } from '@/crypto/cipher/blockModes';
 import { TRIPLE_DES_FAMILY, DES_FAMILY } from '@/crypto/cipher/blockCiphers';
 import {
@@ -105,7 +105,7 @@ describe('OpenSSL: the enc suites in streaming mode', () => {
 
   openssl.cases.forEach((testCase, index) => {
     it(`${testCase.name} #${index}`, () => {
-      const suite = ENC_SUITES[testCase.name];
+      const suite = BLOCK_CIPHER_SUITES[testCase.name];
       expect(suite).toBeDefined();
       const key = bytes(testCase.key);
       const transform = createModeTransform(suite.mode, suite.family.create(key), 'encrypt', bytes(testCase.iv));

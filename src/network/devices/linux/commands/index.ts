@@ -41,6 +41,7 @@ import { readDhcpLeaseFile, isDhcpLeasePath } from './dhcp/DhcpLeaseFile';
 import { namedCheckconfCommand } from './dns/NamedCheckconf';
 import { namedCheckzoneCommand } from './dns/NamedCheckzone';
 import { rndcCommand } from './dns/Rndc';
+import { ddnsConfgenCommand, rndcConfgenCommand, tsigKeygenCommand } from './dns/KeyConfgen';
 import { nmapCommand } from './net/Nmap';
 import { npingCommand } from './net/Nping';
 import { smbclientCommand } from './net/Smbclient';
@@ -54,6 +55,7 @@ import { snmpsetCommand, snmpbulkgetCommand, snmpbulkwalkCommand, snmpstatusComm
 import { snmpdCommand } from './net/Snmpd';
 import { macchangerCommand } from './net/Macchanger';
 import { wgCommand } from './net/Wg';
+import { openFortiVpnCommand } from './net/OpenFortiVpn';
 import { wgQuickCommand } from './net/WgQuick';
 import { dotlockfileCommand } from './system/DotLockfile';
 import { aideCommand } from './iam/Aide';
@@ -234,6 +236,9 @@ export {
   namedCheckconfCommand,
   namedCheckzoneCommand,
   rndcCommand,
+  rndcConfgenCommand,
+  tsigKeygenCommand,
+  ddnsConfgenCommand,
   dhclientCommand,
   readDhcpLeaseFile,
   isDhcpLeasePath,
@@ -251,6 +256,7 @@ export {
   macchangerCommand,
   wgCommand,
   wgQuickCommand,
+  openFortiVpnCommand,
   googleAuthenticatorCommand,
   oathtoolCommand,
   aideCommand,
@@ -497,6 +503,9 @@ export const CORE_LINUX_COMMANDS: readonly LinuxCommand[] = [
   namedCheckconfCommand,
   namedCheckzoneCommand,
   rndcCommand,
+  rndcConfgenCommand,
+  tsigKeygenCommand,
+  ddnsConfgenCommand,
   dhclientCommand,
   nmapCommand,
   npingCommand,
@@ -512,6 +521,7 @@ export const CORE_LINUX_COMMANDS: readonly LinuxCommand[] = [
   macchangerCommand,
   wgCommand,
   wgQuickCommand,
+  openFortiVpnCommand,
   googleAuthenticatorCommand,
   oathtoolCommand,
   aideCommand,

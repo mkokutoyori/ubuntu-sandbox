@@ -146,6 +146,13 @@ export class ManagementPlane {
     return [...(this.allowed.get(iface) ?? [])];
   }
 
+  isServicePort(port: number): boolean { return serviceOnPort(this.ports, port) !== undefined; }
+
+  servesPort(iface: string, port: number): boolean {
+    const service = serviceOnPort(this.ports, port);
+    return service !== undefined && this.allowsAccess(iface, service);
+  }
+
   admitsTcp(iface: string, packet: IPv4Packet): boolean {
     const port = tcpDestinationPort(packet);
     if (port === undefined) return true;

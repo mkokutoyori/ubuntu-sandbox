@@ -61,6 +61,7 @@ const NT_STATUS: Readonly<Record<WindowsLogonFailureCause, NtStatus>> = {
   workstation: { name: 'STATUS_INVALID_WORKSTATION', code: 0xc0000070, error: FREERDP_ERRORS.authenticationFailed },
   'password-expired': { name: 'STATUS_PASSWORD_EXPIRED', code: 0xc0000071, error: FREERDP_ERRORS.passwordExpired },
   'logon-type': { name: 'STATUS_LOGON_TYPE_NOT_GRANTED', code: 0xc000015b, error: FREERDP_ERRORS.logonTypeNotGranted },
+  'no-logon-servers': { name: 'STATUS_NO_LOGON_SERVERS', code: 0xc000005e, error: FREERDP_ERRORS.logonFailure },
 };
 
 const PIXEL_FORMATS: Readonly<Record<number, string>> = {

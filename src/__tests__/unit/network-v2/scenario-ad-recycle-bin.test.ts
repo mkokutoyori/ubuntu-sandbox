@@ -106,7 +106,7 @@ describe('Scénario 15 — corbeille AD : activation et restauration (mandeng.la
     it('Get-ADObject -IncludeDeletedObjects retrouve l\'utilisateur supprimé avec Department/EmailAddress intacts', async () => {
       const { sh } = await labWithRecycleBinAndDeletedUser();
       const out = await run(sh, 'Get-ADObject -Filter {SamAccountName -eq "user-suppr"} -IncludeDeletedObjects -Properties * | Select-Object DistinguishedName, Department, EmailAddress, Title');
-      expect(out).toContain('CN=Utilisateur A Supprimer,CN=Deleted Objects,DC=mandeng,DC=lan');
+      expect(out).toContain('CN=Utilisateur A Supprimer\\0ADEL:');
       expect(out).toContain('Finance');
       expect(out).toContain('Analyste Senior');
       expect(out).toContain('user.suppr@mandeng.lan');
@@ -163,7 +163,7 @@ describe('Scénario 15 — corbeille AD : activation et restauration (mandeng.la
     it('Restore-ADObject -TargetPath restaure le groupe supprimé dans l\'OU indiquée', async () => {
       const { sh } = await labWithDeletedGroup();
       const out = await run(sh, [
-        '$DeletedGroup = Get-ADObject -Filter {Name -eq "GRP-A-Supprimer"} -IncludeDeletedObjects',
+        '$DeletedGroup = Get-ADObject -Filter {Name -like "GRP-A-Supprimer*"} -IncludeDeletedObjects',
         'Restore-ADObject -Identity $DeletedGroup -TargetPath "OU=Groupes,OU=Mandeng,DC=mandeng,DC=lan"',
       ].join('\n'));
       expect(out).not.toMatch(/not recognized/i);
@@ -175,7 +175,7 @@ describe('Scénario 15 — corbeille AD : activation et restauration (mandeng.la
     it('après restauration, user-suppr est de nouveau membre de GRP-A-Supprimer (membership restauré automatiquement)', async () => {
       const { sh } = await labWithDeletedGroup();
       await run(sh, [
-        '$DeletedGroup = Get-ADObject -Filter {Name -eq "GRP-A-Supprimer"} -IncludeDeletedObjects',
+        '$DeletedGroup = Get-ADObject -Filter {Name -like "GRP-A-Supprimer*"} -IncludeDeletedObjects',
         'Restore-ADObject -Identity $DeletedGroup -TargetPath "OU=Groupes,OU=Mandeng,DC=mandeng,DC=lan"',
       ].join('\n'));
 

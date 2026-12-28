@@ -54,7 +54,7 @@ SW-ACCUEIL(config-vlan)#name BILLETTERIE
 SW-ACCUEIL(config-vlan)#vlan 40
 SW-ACCUEIL(config-vlan)#name VISITEURS
 SW-ACCUEIL(config-vlan)#end
-*Jan  4 07:30:19.218: %SYS-5-CONFIG_I: Configured from console by console
+*Jan  4 07:30:18.918: %SYS-5-CONFIG_I: Configured from console by console
 ```
 
 Puis on y range les prises :
@@ -69,7 +69,7 @@ SW-ACCUEIL(config-if)#interface range FastEthernet0/2 - 3
 SW-ACCUEIL(config-if-range)#switchport mode access
 SW-ACCUEIL(config-if-range)#switchport access vlan 40
 SW-ACCUEIL(config-if-range)#end
-*Jan  4 07:30:19.218: %SYS-5-CONFIG_I: Configured from console by console
+*Jan  4 07:30:18.918: %SYS-5-CONFIG_I: Configured from console by console
 ```
 
 - `switchport mode access` déclare que cette prise mène à **un poste**, et à un seul VLAN. Nous verrons l'autre mode au prochain chapitre ;
@@ -106,7 +106,7 @@ Retournons nous asseoir à la place du garçon, dans la galerie :
 root@pc-visiteur:~# curl -s -m 3 http://192.168.1.20/ || echo "la caisse ne repond pas"
 la caisse ne repond pas
 root@pc-visiteur:~# nmap -sn 192.168.1.0/24 | tail -n 1
-Nmap done: 256 IP addresses (1 host up) scanned in 12.80 seconds
+Nmap done: 256 IP addresses (1 host up) scanned in 11.40 seconds
 ```
 
 La caisse ne répond plus. Et l'appel général, qui trouvait hier cinq machines, n'en trouve plus qu'**une seule : lui-même**. Aucun message d'erreur, aucun « accès refusé » : pour ce poste, le reste du musée a cessé d'exister.
@@ -123,10 +123,12 @@ Pinging 192.168.1.20 with 32 bytes of data:
 Reply from 192.168.1.30: Destination host unreachable.
 
 Ping statistics for 192.168.1.20:
-    Packets: Sent = 1, Received = 0, Lost = 1 (100% loss),
+    Packets: Sent = 1, Received = 1, Lost = 0 (0% loss),
 ```
 
 Oups. Nour non plus ne joint plus le serveur. C'est parfaitement logique : elle est dans la pièce 10, et le serveur est resté dans la pièce 1. Un mur sépare, il ne choisit pas.
+
+Ne vous laissez pas rassurer par le « 0 % de perte » : Windows compte toutes les réponses, y compris celles qui disent non. C'est la phrase qui compte, pas le pourcentage.
 
 ::: remember
 Deux machines dans deux VLAN différents ne se parlent **plus du tout**, même branchées sur deux prises voisines du même commutateur. Pour qu'elles se reparlent, il faudra un routeur, c'est-à-dire un endroit où l'on *décide* qui passe.
@@ -160,7 +162,7 @@ SW-ATELIER(config-if)#interface FastEthernet0/2
 SW-ATELIER(config-if)#switchport mode access
 SW-ATELIER(config-if)#switchport access vlan 99
 SW-ATELIER(config-if)#end
-*Jan  4 07:30:26.221: %SYS-5-CONFIG_I: Configured from console by console
+*Jan  4 07:30:25.921: %SYS-5-CONFIG_I: Configured from console by console
 ```
 
 ```ios

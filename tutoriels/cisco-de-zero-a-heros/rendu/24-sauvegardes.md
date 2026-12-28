@@ -110,13 +110,13 @@ R-ORVALLE(config)#end
 root@pc-reseau:~# mkdir -p sauvegardes
 root@pc-reseau:~# scp -O 10.1.100.2:running-config sauvegardes/r-orvalle.cfg
 (adminreseau@10.1.100.2) Password:
-running-config                          100%  3555     3.5KB/s   00:00
+running-config                               100% 3555     3.5KB/s   00:00
 ```
 
 ```console
 root@pc-reseau:~# ls -l sauvegardes
 total 4
--rw-r--r-- 1 root root 3555 Jan  4 08:36 r-orvalle.cfg
+-rw-r--r-- 1 root root 3555 Jan  4 08:37 r-orvalle.cfg
 root@pc-reseau:~# grep hostname sauvegardes/r-orvalle.cfg
 hostname R-ORVALLE
 ```
@@ -172,7 +172,7 @@ rtt min/avg/max/mdev = 0.043/0.043/0.043/0.000 ms
 R-ORVALLE>enable
 R-ORVALLE#show version | include uptime|returned
 R-ORVALLE uptime is 2 minutes
-System returned to ROM by reload at 09:41:52 CET Mon Jan 4 2027
+System returned to ROM by reload at 09:42:00 CET Mon Jan 4 2027
 R-ORVALLE#show running-config interface GigabitEthernet0/1
 Building configuration...
 
@@ -194,7 +194,7 @@ end
 ```console
 root@pc-reseau:~# ssh 10.1.100.2 show clock
 (adminreseau@10.1.100.2) Password:
-*09:43:54.594 CET Mon Jan 4 2027
+*09:44:02.077 CET Mon Jan 4 2027
 ```
 
 ::: question
@@ -271,7 +271,7 @@ There are currently 1 archive configuration saved.
 ```console
 root@pc-reseau:~# scp -O 10.1.99.3:running-config sauvegardes/sw-accueil.cfg
 (adminreseau@10.1.99.3) Password:
-running-config                          100%  3843     3.8KB/s   00:00
+running-config                               100% 3843     3.8KB/s   00:00
 root@pc-reseau:~# grep hostname sauvegardes/*.cfg
 sauvegardes/r-orvalle.cfg:hostname R-ORVALLE
 sauvegardes/sw-accueil.cfg:hostname SW-ACCUEIL

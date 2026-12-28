@@ -7,7 +7,6 @@ import { collationOf, isUtf8Locale, localeCategory, POSIX_LOCALE } from '../../.
 
 const HERTZ = 100;
 const PAGE_SIZE_BYTES = 4096;
-const CONTROLLING_TERMINAL = 'pts/0';
 const PSEUDO_TERMINAL = /^\/dev\/pts\/(\d+)$/;
 const SERIAL_OR_VIRTUAL_TERMINAL = /^\/dev\/(tty\d+|ttyS\d+)$/;
 const NULL_DEVICE = (1 << 8) | 3;
@@ -38,7 +37,7 @@ export class PsProcHost implements PsHost {
       uid: this.executor.userMgr.currentUid,
       gid: this.executor.userMgr.currentGid,
       ppid: this.executor.currentPid(),
-      tty: CONTROLLING_TERMINAL,
+      tty: this.executor.controllingTerminal(),
       cwd: this.executor.getCwd(),
       vsize: 7908,
       rss: 4076,
@@ -62,7 +61,7 @@ export class PsProcHost implements PsHost {
   get uptimeSeconds(): number { return (this.nowMs - this.bootEpochMs) / 1000; }
   get nowSeconds(): number { return Math.floor(this.nowMs / 1000); }
   get effectiveUid(): number { return this.executor.userMgr.currentUid; }
-  get controllingTty(): number { return this.environ['SSH_NO_TTY'] === '1' ? 0 : ttyDeviceNumber(CONTROLLING_TERMINAL); }
+  get controllingTty(): number { return this.environ['SSH_NO_TTY'] === '1' ? 0 : ttyDeviceNumber(this.executor.controllingTerminal()); }
 
   get terminal(): PsTerminal {
     return {

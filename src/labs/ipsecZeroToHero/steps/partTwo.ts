@@ -1,4 +1,5 @@
 import type { TutorialStep } from '@/labs/tutorial/engine';
+import { NO_REPLY, REPLIES } from '@/labs/tutorial/pingResults';
 import { fortios, ios, linux, powershell, vrp } from '@/labs/tutorial/deviceSteps';
 import { PRE_SHARED_KEYS } from '../keys';
 import { MILLS } from '../plan';
@@ -11,8 +12,6 @@ const CATALOGUE = `curl.exe -s -m 5 -o NUL -w "%{http_code} %{size_download} oct
 const NO_LOSS = /, 0% packet loss/;
 const ALL_LOST = /, 100% packet loss/;
 const LINK_LAN = '0.0.0.255';
-const REPLIES = (count: number): RegExp => new RegExp(`Received = ${count}, Lost = 0`);
-const NO_REPLY = (count: number): RegExp => new RegExp(`Received = 0, Lost = ${count}`);
 
 const TWO_SIZES = `for s in 56 1372; do ping -c 1 -q -s $s ${kermaric.desk} | grep packets; done`;
 const TWICE_NO_LOSS = /(?:^.*, 0% packet loss.*\n?){2}/m;
@@ -301,7 +300,7 @@ const POLICIES_OR_ROUTES: readonly TutorialStep[] = [
   powershell('ch13-nat-pings', 'PC-KERMARIC', `ping -n 1 ${extranet.public}\nping -n 2 ${ancelin.desk}`, [REPLIES(1), /Destination net unreachable/]),
   ios('ch13-nat-table', 'R-KERMARIC', 'show ip nat translations', [/10\.20\.0\.10:\d+ +10\.30\.0\.10/]),
   ios('ch13-exemption', 'R-KERMARIC', `configure terminal\nip access-list extended SORTIE-INTERNET\ndeny ip 10.20.0.0 ${LINK_LAN} 10.10.0.0 ${LINK_LAN}\ndeny ip 10.20.0.0 ${LINK_LAN} 10.30.0.0 ${LINK_LAN}\npermit ip 10.20.0.0 ${LINK_LAN} any\nexit\nno ip nat inside source list 100 interface GigabitEthernet0/0 overload\nno access-list 100\nip nat inside source list SORTIE-INTERNET interface GigabitEthernet0/0 overload\nend\nclear ip nat translation *\nwrite memory`, [/^\[OK\]$/m], REFUSED),
-  powershell('ch13-exemption-pings', 'PC-KERMARIC', `ping -n 1 ${extranet.public}\nping -n 1 ${ancelin.desk}\nping -n 1 ${treval.desk}`, [/(?:[\s\S]*Received = 1, Lost = 0){3}/]),
+  powershell('ch13-exemption-pings', 'PC-KERMARIC', `ping -n 1 ${extranet.public}\nping -n 1 ${ancelin.desk}\nping -n 1 ${treval.desk}`, [REPLIES(3)]),
 ];
 
 const SIZE_MATTERS: readonly TutorialStep[] = [
@@ -339,7 +338,7 @@ const SIZE_MATTERS: readonly TutorialStep[] = [
 ];
 
 const GASPARD_CLEANS_UP: readonly TutorialStep[] = [
-  powershell('ch15-silo-avant', 'PC-DIRECTION', `ping -n 1 ${SILO}`, [/Received = 0|unreachable/]),
+  powershell('ch15-silo-avant', 'PC-DIRECTION', `ping -n 1 ${SILO}`, [NO_REPLY(1)]),
   ios('ch15-silo-cisco', 'R-KERMARIC', `configure terminal\nip access-list extended KERMARIC-TREVAL\npermit ip 10.21.0.0 ${LINK_LAN} 10.10.0.0 ${LINK_LAN}\nend\nwrite memory`, [/^\[OK\]$/m], REFUSED),
   fortios('ch15-silo-fgt', 'FGT-TREVAL', 'config vpn ipsec phase2-interface\nedit "VPN-SILO-P2"\nset phase1name "VPN-KERMARIC"\nset proposal aes256gcm\nset pfs enable\nset dhgrp 19\nset src-subnet 10.10.0.0 255.255.255.0\nset dst-subnet 10.21.0.0 255.255.255.0\nnext\nend\nconfig firewall address\nedit "NET-SILO"\nset subnet 10.21.0.0 255.255.255.0\nnext\nend\nconfig router static\nedit 12\nset dst 10.21.0.0 255.255.255.0\nset device "VPN-KERMARIC"\nnext\nend\nconfig firewall policy\nedit 12\nset name "Treval-vers-Silo"\nset srcintf "port1"\nset dstintf "VPN-KERMARIC"\nset srcaddr "NET-TREVAL"\nset dstaddr "NET-SILO"\nset action accept\nset schedule "always"\nset service "ALL"\nnext\nend', [/new entry '12' added/], FORTIOS_REFUSED),
   powershell('ch15-silo-apres', 'PC-DIRECTION', `ping -n 2 ${SILO}\nping -n 1 ${kermaric.desk}`, [REPLIES(2), REPLIES(1)]),

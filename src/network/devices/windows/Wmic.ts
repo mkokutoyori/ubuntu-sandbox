@@ -42,6 +42,11 @@ export function aliasNotFound(alias: string): string {
   return `${alias} Alias not found!`;
 }
 
+export function wmicList(host: WmiHost, alias: string, form: string | undefined): string | null {
+  const klass = findWmiClass(alias);
+  return klass === undefined ? null : wmicQuery(host, alias, form?.toLowerCase() === 'brief' ? klass.brief : []);
+}
+
 export function parseWmicProperties(tokens: readonly string[]): string[] {
   return tokens.join(' ').split(',').map((t) => t.trim()).filter((t) => t.length > 0);
 }

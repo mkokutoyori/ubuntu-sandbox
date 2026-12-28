@@ -11,6 +11,10 @@
  * for any other PSObject pipeline.
  */
 
+import { namedCredential } from './RemotingCmdlets';
+import type { ServiceCredential } from '@/powershell/providers/PSProviders';
+import { WIN32_MESSAGES } from '@/network/devices/windows/Win32Messages';
+import { SERVICE_CONTROLLER } from './serviceControllerType';
 import type { ICmdlet } from '../ICmdlet';
 import type { CmdletContext } from '../CmdletContext';
 import { PSRuntimeError } from '@/powershell/runtime/PSRuntime';
@@ -89,8 +93,6 @@ const CONTROLLER_SERVICE_TYPES: Readonly<Record<string, string>> = {
   WIN32_OWN_PROCESS: 'Win32OwnProcess', WIN32_SHARE_PROCESS: 'Win32ShareProcess', KERNEL_DRIVER: 'KernelDriver',
 };
 
-const SERVICE_CONTROLLER = 'System.ServiceProcess.ServiceController';
-
 registerPSDisplayFormatter(SERVICE_CONTROLLER, service => psValueToString(service.ServiceName));
 
 function toPSObject(svc: IServiceProvider, s: ServiceInfo): Record<string, PSValue> {
@@ -153,6 +155,8 @@ const controllerMessages = {
   openService: (name: string) => `Cannot open '${name}' service on computer '${LOCAL_MACHINE}'.`,
   cannotStart: (name: string) => `Cannot start service '${name}' on computer '${LOCAL_MACHINE}'.`,
   stopService: (name: string) => `Cannot stop '${name}' service on computer '${LOCAL_MACHINE}'.`,
+  pauseService: (name: string) => `Cannot pause '${name}' service on computer '${LOCAL_MACHINE}'.`,
+  resumeService: (name: string) => `Cannot resume '${name}' service on computer '${LOCAL_MACHINE}'.`,
 };
 
 const ACCESS_DENIED = 'Access is denied.';
@@ -163,6 +167,12 @@ const serviceResources = {
   couldNotStartService: (s: ServiceInfo, error: string) => `Service '${s.displayName} (${s.name})' cannot be started due to the following error: ${error}`,
   couldNotNewService: (name: string, displayName: string, error: string) => `Service '${displayName} (${name})' cannot be created due to the following error: ${error}`,
   couldNotRemoveService: (s: ServiceInfo, error: string) => `Service '${s.displayName} (${s.name})' cannot be removed due to the following error: ${error}`,
+  couldNotSuspendService: (s: ServiceInfo, error: string) => `Service '${s.displayName} (${s.name})' cannot be suspended due to the following error: ${error}`,
+  couldNotSuspendServiceNotSupported: (s: ServiceInfo) => `Service '${s.displayName} (${s.name})' cannot be suspended because the service does not support being suspended or resumed.`,
+  couldNotSuspendServiceNotRunning: (s: ServiceInfo) => `Service '${s.displayName} (${s.name})' cannot be suspended because it is not currently running.`,
+  couldNotResumeService: (s: ServiceInfo, error: string) => `Service '${s.displayName} (${s.name})' cannot be resumed due to the following error: ${error}`,
+  couldNotResumeServiceNotSupported: (s: ServiceInfo) => `Service '${s.displayName} (${s.name})' cannot be resumed because the service does not support being suspended or resumed.`,
+  couldNotResumeServiceNotRunning: (s: ServiceInfo) => `Service '${s.displayName} (${s.name})' cannot be resumed because it is not currently running.`,
   serviceHasDependentServices: (s: ServiceInfo) => `Cannot stop service '${s.displayName} (${s.name})' because it has dependent services. It can only be stopped if the Force flag is set.`,
 };
 
@@ -176,12 +186,38 @@ function stopFailure(service: ServiceInfo, code: number): string | null {
   }
 }
 
+interface PauseControlTexts {
+  readonly notRunning: (service: ServiceInfo) => string;
+  readonly notSupported: (service: ServiceInfo) => string;
+  readonly failed: (service: ServiceInfo, error: string) => string;
+  readonly refusedByController: (name: string) => string;
+}
+
+const SUSPEND_TEXTS: PauseControlTexts = {
+  notRunning: serviceResources.couldNotSuspendServiceNotRunning, notSupported: serviceResources.couldNotSuspendServiceNotSupported,
+  failed: serviceResources.couldNotSuspendService, refusedByController: controllerMessages.pauseService,
+};
+
+const RESUME_TEXTS: PauseControlTexts = {
+  notRunning: serviceResources.couldNotResumeServiceNotRunning, notSupported: serviceResources.couldNotResumeServiceNotSupported,
+  failed: serviceResources.couldNotResumeService, refusedByController: controllerMessages.resumeService,
+};
+
+function pauseControlFailures(service: ServiceInfo, code: number, texts: PauseControlTexts): string[] {
+  if (code === ServiceControlError.None) return [];
+  const cause = code === ServiceControlError.AccessDenied ? controllerMessages.openService : texts.refusedByController;
+  const failed = texts.failed(service, cause(service.name));
+  if (code === ServiceControlError.ServiceNotActive) return [texts.notRunning(service), failed];
+  return service.canPauseAndContinue ? [failed] : [texts.notSupported(service), failed];
+}
+
 function startFailure(service: ServiceInfo, code: number): string | null {
   switch (code) {
     case ServiceControlError.None:
     case ServiceControlError.ServiceAlreadyRunning: return null;
     case ServiceControlError.FileNotFound:
     case ServiceControlError.ServiceMarkedForDelete:
+    case ServiceControlError.ServiceLogonFailed:
     case ServiceControlError.ServiceDisabled: return serviceResources.couldNotStartService(service, controllerMessages.cannotStart(service.name));
     default: return serviceResources.couldNotStartService(service, controllerMessages.openService(service.name));
   }
@@ -236,6 +272,8 @@ export class GetServiceCmdlet implements ICmdlet {
 }
 
 // ── Start / Stop / Restart / Suspend / Resume ──────────────────────────────
+
+const INVALID_ACCOUNT = WIN32_MESSAGES.get(ServiceControlError.InvalidServiceAccount);
 
 abstract class ServiceActionCmdlet implements ICmdlet {
   abstract readonly name: string;
@@ -298,8 +336,7 @@ export class SuspendServiceCmdlet extends ServiceActionCmdlet {
   readonly name = 'suspend-service';
   readonly aliases = [] as const;
   protected act(ctx: CmdletContext, svc: IServiceProvider, service: ServiceInfo) {
-    const unpaused = svc.suspendService(service.name);
-    if (unpaused) ctx.emit(unpaused);
+    pauseControlFailures(service, svc.suspendService(service.name), SUSPEND_TEXTS).forEach(text => ctx.emitError(text));
   }
 }
 
@@ -307,8 +344,7 @@ export class ResumeServiceCmdlet extends ServiceActionCmdlet {
   readonly name = 'resume-service';
   readonly aliases = [] as const;
   protected act(ctx: CmdletContext, svc: IServiceProvider, service: ServiceInfo) {
-    const unresumed = svc.resumeService(service.name);
-    if (unresumed) ctx.emit(unresumed);
+    pauseControlFailures(service, svc.resumeService(service.name), RESUME_TEXTS).forEach(text => ctx.emitError(text));
   }
 }
 
@@ -329,7 +365,7 @@ export class SetServiceCmdlet implements ICmdlet {
       ctx.emitError('Cannot bind Set-Service: missing -Name');
       return null;
     }
-    const opts: { startType?: string; description?: string; displayName?: string; status?: string } = {};
+    const opts: { credential?: ServiceCredential; startType?: string; description?: string; displayName?: string; status?: string } = {};
     // Set-Service exposes the parameter as `-StartupType`; lower-case key in
     // ctx.named is therefore `startuptype` (matches the real PowerShell name).
     // Accept the historical alias `starttype` too.
@@ -339,11 +375,13 @@ export class SetServiceCmdlet implements ICmdlet {
     if (ctx.named['displayname'] !== undefined) opts.displayName = psValueToString(ctx.named['displayname']);
     if (ctx.named['status']      !== undefined) opts.status      = psValueToString(ctx.named['status']);
 
+    opts.credential = namedCredential(ctx, 'credential');
+
     const names = Array.isArray(name) ? name : [name];
     for (const n of names) {
       const msg = svc.setService(n, opts);
       const known = svc.getService(n);
-      if (msg === ACCESS_DENIED && known !== null) ctx.emitError(`${this.displayName}: ${serviceResources.couldNotSetService(known, msg)}`);
+      if ((msg === ACCESS_DENIED || msg === INVALID_ACCOUNT) && known !== null) ctx.emitError(`${this.displayName}: ${serviceResources.couldNotSetService(known, msg)}`);
       else if (msg) ctx.emit(msg);
     }
     return null;
@@ -369,6 +407,7 @@ export class NewServiceCmdlet implements ICmdlet {
     const startupRaw = ctx.named['startuptype'] ?? ctx.named['starttype'];
     const dependsOnRaw = ctx.named['dependson'];
     const msg = svc.newService(name, {
+      credential: namedCredential(ctx, 'credential'),
       binaryPath,
       displayName: ctx.named['displayname'] ? psValueToString(ctx.named['displayname']) : undefined,
       startType:   startupRaw !== undefined ? normalizeStartupType(psValueToString(startupRaw)) : undefined,

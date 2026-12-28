@@ -1,8 +1,9 @@
 import type { TutorialStep } from '@/labs/tutorial/engine';
+import { REPLIES } from '@/labs/tutorial/pingResults';
 import { fortios, ios, linux, powershell, vrp } from '@/labs/tutorial/deviceSteps';
 import { MILLS } from '../../plan';
 import { FORTIOS_REFUSED, IOS_CONFIGURED, REFUSED, SILENT, VRP_CONFIGURED, VRP_REFUSED } from '../listening';
-import { ALL_LOST, IOS_SAVED, NO_LOSS, REPLIES, VRP_SAVED, WILDCARD, editPhaseOne } from './shared';
+import { ALL_LOST, IOS_SAVED, NO_LOSS, VRP_SAVED, WILDCARD, editPhaseOne } from './shared';
 
 const { treval, extranet, kermaric, ancelin, brezac } = MILLS;
 const SILO = '10.21.0.1';
@@ -30,9 +31,9 @@ export const HARDENING: readonly TutorialStep[] = [
   vrp('ch25-placard-huawei', 'R-ANCELIN', 'system-view\nundo ike proposal 10\nquit\ndisplay ike proposal\nsave', [/Number of IKE Proposals: 1/, ...VRP_SAVED], VRP_REFUSED),
 
   ios('ch25-porte-cisco', 'R-KERMARIC', `configure terminal\nip access-list extended PORTE-INTERNET\nremark Les passerelles des moulins, et elles seules\n${[...gatewaysOnly('isakmp'), ...gatewaysOnly('non500-isakmp'), ...gatewaysOnly('esp')].join('\n')}\nremark Ce que le reseau doit pouvoir nous dire\npermit icmp any host ${kermaric.public} echo\npermit icmp any any echo-reply\npermit icmp any any unreachable\npermit icmp any any time-exceeded\nremark Les reponses a nos postes\npermit tcp any any established\ndeny ip any any log\nexit\ninterface GigabitEthernet0/0\nip access-group PORTE-INTERNET in\nexit\nno ip access-list extended FILTRE-INTERNET\nend\nclear crypto session\nwrite memory`, IOS_SAVED, REFUSED),
-  powershell('ch25-porte-pings', 'PC-KERMARIC', `ping -n 1 ${ancelin.desk}\nping -n 1 ${treval.server}\nping -n 1 ${extranet.public}`, [/(?:[\s\S]*Received = 1, Lost = 0){3}/]),
+  powershell('ch25-porte-pings', 'PC-KERMARIC', `ping -n 1 ${ancelin.desk}\nping -n 1 ${treval.server}\nping -n 1 ${extranet.public}`, [REPLIES(3)]),
   linux('ch25-porte-curieux', 'ECOUTE', `nmap -sU -p 500 ${kermaric.public}\nnmap -p 22,23 ${kermaric.public}`, [/22\/tcp +filtered/]),
-  ios('ch25-porte-compteurs', 'R-KERMARIC', 'show ip access-lists PORTE-INTERNET', [/permit udp host 203\.0\.113\.14 host 203\.0\.113\.10 eq 500 \(\d+ match/, /permit esp host 203\.0\.113\.14 .*\(\d+ match/, /deny ip any any log \(\d+ match/]),
+  ios('ch25-porte-compteurs', 'R-KERMARIC', 'show ip access-lists PORTE-INTERNET', [/permit udp host 203\.0\.113\.14 host 203\.0\.113\.10 eq isakmp \(\d+ match/, /permit esp host 203\.0\.113\.14 .*\(\d+ match/, /deny ip any any log \(\d+ match/]),
   vrp('ch25-porte-huawei', 'R-ANCELIN', `system-view\nacl number 3100\nrule 5 permit udp source ${treval.public} 0 destination ${ancelin.public} 0 destination-port eq 500\nrule 10 permit udp source ${kermaric.public} 0 destination ${ancelin.public} 0 destination-port eq 500\nrule 15 permit udp source ${treval.public} 0 destination ${ancelin.public} 0 destination-port eq 4500\nrule 20 permit udp source ${kermaric.public} 0 destination ${ancelin.public} 0 destination-port eq 4500\nrule 25 permit 50 source ${treval.public} 0 destination ${ancelin.public} 0\nrule 30 permit 50 source ${kermaric.public} 0 destination ${ancelin.public} 0\nrule 35 permit icmp\nrule 40 permit tcp tcp-flag established\nrule 45 deny ip\nquit\ninterface GigabitEthernet0/0/0\ntraffic-filter inbound acl 3100\nquit\nquit\nsave`, VRP_SAVED, VRP_REFUSED),
   linux('ch25-porte-linux', 'GW-BREZAC', `iptables -A INPUT -i lo -j ACCEPT\niptables -A INPUT -m conntrack --ctstate ESTABLISHED,RELATED -j ACCEPT\niptables -A INPUT -s ${treval.public} -p udp -m multiport --dports 500,4500 -j ACCEPT\niptables -A INPUT -s ${treval.public} -p esp -j ACCEPT\niptables -A INPUT -p icmp -j ACCEPT\niptables -A INPUT -s ${treval.network}/24 -p tcp --dport 22 -m policy --dir in --pol ipsec -j ACCEPT\niptables -P INPUT DROP\napt install -y iptables-persistent | tail -n 1\nnetfilter-persistent save\nipsec restart`, [/Setting up iptables-persistent/], { forbids: [/unknown|Bad argument/] }),
   linux('ch25-porte-verifier', 'SRV-ERP', `for ip in ${kermaric.desk} ${ancelin.desk} ${brezac.server}; do ping -c 3 -q $ip | grep packets; done`, [/(?:^.*[23] received.*\n?){3}/m]),

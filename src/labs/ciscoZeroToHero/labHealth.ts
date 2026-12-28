@@ -1,7 +1,8 @@
 import type { TutorialStep } from '@/labs/tutorial/engine';
+import { REPLIES } from '@/labs/tutorial/pingResults';
 import { dotted, ios, linux, powershell } from '@/labs/tutorial/deviceSteps';
 import { MUSEUM } from './plan';
-import { ALL_LOST, ENABLE_SECRET, IOS_PINGED, NO_LOSS, REPLIES } from './steps/shared';
+import { ALL_LOST, ENABLE_SECRET, IOS_PINGED, NO_LOSS } from './steps/shared';
 
 const { admin, direction, flat, operator, reserve, servers, tickets, transit, visitors } = MUSEUM;
 const RESERVE_SWITCH = '10.2.0.3';
@@ -44,7 +45,7 @@ const theFirstRoutersRoute = (lab: string): readonly TutorialStep[] => health(la
 const theZonesWork = (lab: string): readonly TutorialStep[] => health(lab, [
   linux('administration', 'PC-RESEAU', `for ip in ${admin.gateway} ${admin.welcome} ${admin.workshop} ${servers.server} ${operator.web}; do ping -c 3 -q $ip | grep packets; done`, [/(?:^.*, (?:0|33.*)% packet loss.*\n?){5}/m], { advanceMs: SETTLE_MS }),
   powershell('nour', 'PC-BILLETTERIE', `ipconfig\ncurl.exe -s http://${servers.server}/\ncurl.exe -s http://${operator.web}/`, [new RegExp(dotted(tickets.network.replace(/0$/, ''))), /caisse et reservations/, /Gazette des Musees/]),
-  powershell('adele', 'PC-DIRECTION', `ping -n 3 ${direction.gateway}\ncurl.exe -s http://${servers.server}/`, [/Received = 3, Lost = 0/, /caisse et reservations/]),
+  powershell('adele', 'PC-DIRECTION', `ping -n 3 ${direction.gateway}\ncurl.exe -s http://${servers.server}/`, [REPLIES(3), /caisse et reservations/]),
   linux('visiteur', 'PC-VISITEUR', `ip -br address show eth0\ncurl -s http://${operator.web}/`, [new RegExp(dotted(visitors.network.replace(/0$/, ''))), /Gazette des Musees/]),
 ]);
 

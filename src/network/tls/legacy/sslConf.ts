@@ -1,5 +1,7 @@
 import { createCipherList, openSslErrorText, DEFAULT_TLS13_CIPHERSUITES } from './cipherString';
-import { isImplementedCipher, type TlsProtocolVersion } from './legacyCipherSuites';
+import { parseTls13Ciphersuites } from '../cipherSuites';
+import { parseSignatureSchemes } from '../signatureSchemes';
+import type { TlsProtocolVersion } from './legacyCipherSuites';
 
 export type SslConfMode = 'file' | 'cmdline';
 
@@ -14,6 +16,16 @@ export interface SslConfState {
   sessionTicket: boolean | null;
   extendedMasterSecret: boolean | null;
   options: Set<string>;
+  signatureSchemes: string[] | null;
+  clientSignatureSchemes: string[] | null;
+  recordPadding: number;
+  middleboxCompat: boolean;
+  encryptThenMac: boolean;
+  renegotiation: boolean;
+  clientRenegotiation: boolean;
+  prioritizeChacha: boolean;
+  pskWithoutDhe: boolean;
+  antiReplay: boolean;
   verifyMode: { request: boolean; require: boolean } | null;
 }
 
@@ -21,7 +33,7 @@ export function createSslConfState(): SslConfState {
   return {
     minProtocol: null, maxProtocol: null, protocolSwitches: new Map(), cipherString: null,
     tls13Ciphersuites: null, groups: null, serverPreference: null, sessionTicket: null,
-    extendedMasterSecret: null, options: new Set(), verifyMode: null,
+    extendedMasterSecret: null, options: new Set(), signatureSchemes: null, clientSignatureSchemes: null, recordPadding: 0, middleboxCompat: true, encryptThenMac: true, renegotiation: true, clientRenegotiation: false, prioritizeChacha: false, pskWithoutDhe: false, antiReplay: true, verifyMode: null,
   };
 }
 
@@ -104,6 +116,14 @@ const SWITCH_EFFECTS: Readonly<Record<string, (state: SslConfState) => void>> = 
   no_tls1_2: (s) => { s.protocolSwitches.set('1.2', false); },
   no_tls1_3: (s) => { s.protocolSwitches.set('1.3', false); },
   no_ticket: (s) => { s.sessionTicket = false; },
+  no_renegotiation: (s) => { s.renegotiation = false; },
+  client_renegotiation: (s) => { s.clientRenegotiation = true; },
+  prioritize_chacha: (s) => { s.prioritizeChacha = true; },
+  allow_no_dhe_kex: (s) => { s.pskWithoutDhe = true; },
+  anti_replay: (s) => { s.antiReplay = true; },
+  no_anti_replay: (s) => { s.antiReplay = false; },
+  no_etm: (s) => { s.encryptThenMac = false; },
+  no_middlebox: (s) => { s.middleboxCompat = false; },
   serverpref: (s) => { s.serverPreference = true; },
 };
 
@@ -130,13 +150,13 @@ const OPTION_LIST: readonly { readonly name: string; readonly inverted: boolean;
   { name: 'ECDHSingle', inverted: false },
   { name: 'UnsafeLegacyRenegotiation', inverted: false },
   { name: 'UnsafeLegacyServerConnect', inverted: false },
-  { name: 'ClientRenegotiation', inverted: false },
-  { name: 'EncryptThenMac', inverted: false },
-  { name: 'NoRenegotiation', inverted: false },
-  { name: 'AllowNoDHEKEX', inverted: false },
-  { name: 'PrioritizeChaCha', inverted: false },
-  { name: 'MiddleboxCompat', inverted: false },
-  { name: 'AntiReplay', inverted: false },
+  { name: 'ClientRenegotiation', inverted: false, effect: (s, on) => { s.clientRenegotiation = on; } },
+  { name: 'EncryptThenMac', inverted: false, effect: (s, on) => { s.encryptThenMac = on; } },
+  { name: 'NoRenegotiation', inverted: false, effect: (s, on) => { s.renegotiation = !on; } },
+  { name: 'AllowNoDHEKEX', inverted: false, effect: (s, on) => { s.pskWithoutDhe = on; } },
+  { name: 'PrioritizeChaCha', inverted: false, effect: (s, on) => { s.prioritizeChacha = on; } },
+  { name: 'MiddleboxCompat', inverted: false, effect: (s, on) => { s.middleboxCompat = on; } },
+  { name: 'AntiReplay', inverted: false, effect: (s, on) => { s.antiReplay = on; } },
   { name: 'ExtendedMasterSecret', inverted: false, effect: (s, on) => { s.extendedMasterSecret = on; } },
   { name: 'CANames', inverted: false },
   { name: 'KTLS', inverted: false },
@@ -239,6 +259,11 @@ export interface SslConfCommandOptions {
 
 const UNSUPPORTED_NOTE = 'is not applicable to this simulator\'s configuration surface';
 
+const LARGEST_PADDING_BLOCK = 16384;
+
+const inapplicable = (spec: CommandSpec, value: string): SslConfOutcome =>
+  ({ ok: false, errors: [errorEntry(REASON_BAD_VALUE, 'bad value', `cmd=${spec.name}, value=${value} ${UNSUPPORTED_NOTE}`)] });
+
 export function applySslConfCommand(
   state: SslConfState, command: string, value: string | null, options: SslConfCommandOptions = {},
 ): SslConfOutcome {
@@ -262,10 +287,11 @@ export function applySslConfCommand(
   if (value === null) return bad();
   switch (spec.name) {
     case 'Ciphersuites':
+      if (mode === 'cmdline' && value !== '' && parseTls13Ciphersuites(value).length === 0) return bad();
       state.tls13Ciphersuites = value;
       return { ok: true };
     case 'CipherString': {
-      const list = createCipherList(value, { isAvailable: isImplementedCipher, tls13Suites: state.tls13Ciphersuites ?? DEFAULT_TLS13_CIPHERSUITES });
+      const list = createCipherList(value, { tls13Suites: state.tls13Ciphersuites ?? DEFAULT_TLS13_CIPHERSUITES });
       if (list.ok === false) return bad(list.error);
       state.cipherString = value;
       return { ok: true };
@@ -277,6 +303,21 @@ export function applySslConfCommand(
       const parsed = parseGroupList(value);
       if (parsed.ok === false) return bad(parsed.error);
       state.groups = parsed.groups;
+      return { ok: true };
+    }
+    case 'SignatureAlgorithms':
+    case 'ClientSignatureAlgorithms': {
+      if (mode === 'file') return inapplicable(spec, value);
+      const schemes = parseSignatureSchemes(value);
+      if (schemes === null) return bad();
+      state[spec.name === 'SignatureAlgorithms' ? 'signatureSchemes' : 'clientSignatureSchemes'] = schemes;
+      return { ok: true };
+    }
+    case 'RecordPadding': {
+      if (mode === 'file') return inapplicable(spec, value);
+      const block = Number.parseInt(value, 10) || 0;
+      if (block < 0 || block > LARGEST_PADDING_BLOCK) return bad();
+      state.recordPadding = block === 1 ? 0 : block;
       return { ok: true };
     }
     case 'Protocol':
@@ -294,7 +335,7 @@ export function applySslConfCommand(
     case 'VerifyMode':
       return applyVerifyModeList(state, value, server) ? { ok: true } : bad();
     default:
-      return { ok: false, errors: [errorEntry(REASON_BAD_VALUE, 'bad value', `cmd=${spec.name}, value=${value} ${UNSUPPORTED_NOTE}`)] };
+      return inapplicable(spec, value);
   }
 }
 

@@ -329,7 +329,7 @@
     "dev": "PC-CONSEILLER",
     "kind": "sh",
     "cmd": "dig @10.20.20.53 www.banquehorizon.com +noall +answer +stats",
-    "output": "www.banquehorizon.com.\t3600\tIN\tCNAME\tweb.banquehorizon.com.\nweb.banquehorizon.com.\t3600\tIN\tA\t203.0.113.20\n;; Query time: 0 msec\n;; SERVER: 10.20.20.53#53(10.20.20.53) (UDP)\n;; WHEN: Mon Dec 14 12:41:44 UTC 2026\n;; MSG SIZE  rcvd: 180"
+    "output": "www.banquehorizon.com.\t3600\tIN\tCNAME\tweb.banquehorizon.com.\nweb.banquehorizon.com.\t3600\tIN\tA\t203.0.113.20\n;; Query time: 0 msec\n;; SERVER: 10.20.20.53#53(10.20.20.53) (UDP)\n;; WHEN: Sat Dec 26 22:43:33 UTC 2026\n;; MSG SIZE  rcvd: 112"
    },
    {
     "id": "3.mx-answer",
@@ -483,7 +483,7 @@
     "dev": "DNS-RES",
     "kind": "sh",
     "cmd": "dig @127.0.0.1 www.banquehorizon.com +noall +comments +answer",
-    "output": ";; Got answer:\n;; ->>HEADER<<- opcode: QUERY, status: NOERROR, id: 88\n;; flags: qr rd ra; QUERY: 1, ANSWER: 2, AUTHORITY: 2, ADDITIONAL: 3\n\n;; OPT PSEUDOSECTION:\n; EDNS: version: 0, flags:; udp: 1232\n; COOKIE: 4e8e8a2d3688b197010000006b1fe40803ef81e76f4a4f7e (good)\n;; ANSWER SECTION:\nwww.banquehorizon.com.\t3600\tIN\tCNAME\tweb.banquehorizon.com.\nweb.banquehorizon.com.\t3600\tIN\tA\t203.0.113.20"
+    "output": ";; Got answer:\n;; ->>HEADER<<- opcode: QUERY, status: NOERROR, id: 95\n;; flags: qr rd ra; QUERY: 1, ANSWER: 2, AUTHORITY: 0, ADDITIONAL: 1\n\n;; OPT PSEUDOSECTION:\n; EDNS: version: 0, flags:; udp: 1232\n; COOKIE: c727a00d2c4fe949010000006b304315c56e888d974ab678 (good)\n;; ANSWER SECTION:\nwww.banquehorizon.com.\t3600\tIN\tCNAME\tweb.banquehorizon.com.\nweb.banquehorizon.com.\t3600\tIN\tA\t203.0.113.20"
    },
    {
     "id": "9.res-warm",
@@ -520,7 +520,7 @@
     "dev": "NS1-BANK",
     "kind": "sh",
     "cmd": "ls /etc/bind",
-    "output": "db.203.0.113\t      named.conf\tnamed.conf.options\ndb.banquehorizon.com  named.conf.local"
+    "output": "bind.keys     db.255\t\t    named.conf\t\t      rndc.key\ndb.0\t      db.banquehorizon.com  named.conf.default-zones  zones.rfc1918\ndb.127\t      db.empty\t\t    named.conf.local\ndb.203.0.113  db.local\t\t    named.conf.options"
    },
    {
     "id": "14.named-conf",
@@ -534,14 +534,14 @@
     "dev": "NS1-BANK",
     "kind": "sh",
     "cmd": "wc -c /etc/bind/named.conf.options /etc/bind/named.conf.local",
-    "output": "94 /etc/bind/named.conf.options\n 0 /etc/bind/named.conf.local\n94 total"
+    "output": " 846 /etc/bind/named.conf.options\n 165 /etc/bind/named.conf.local\n1011 total"
    },
    {
     "id": "14.pkg-cat",
     "dev": "NS1-BANK",
     "kind": "sh",
     "cmd": "cat /etc/bind/named.conf.options",
-    "output": "options {\n\tdirectory \"/var/cache/bind\";\n\n\tdnssec-validation auto;\n\n\tlisten-on-v6 { any; };\n};"
+    "output": "options {\n\tdirectory \"/var/cache/bind\";\n\n\t// If there is a firewall between you and nameservers you want\n\t// to talk to, you may need to fix the firewall to allow multiple\n\t// ports to talk.  See http://www.kb.cert.org/vuls/id/800113\n\n\t// If your ISP provided one or more IP addresses for stable \n\t// nameservers, you probably want to use them as forwarders.  \n\t// Uncomment the following block, and insert the addresses replacing \n\t// the all-0's placeholder.\n\n\t// forwarders {\n\t// \t0.0.0.0;\n\t// };\n\n\t//========================================================================\n\t// If BIND logs error messages about the root key being expired,\n\t// you will need to update your keys.  See https://www.isc.org/bind-keys\n\t//========================================================================\n\tdnssec-validation auto;\n\n\tlisten-on-v6 { any; };\n};"
    },
    {
     "id": "14.zone",
@@ -702,7 +702,7 @@
     "dev": "PC-CONSEILLER",
     "kind": "sh",
     "cmd": "dig @203.0.113.10 mail.banquehorizon.com +noall +comments +answer",
-    "output": ";; Got answer:\n;; ->>HEADER<<- opcode: QUERY, status: NOERROR, id: 429\n;; flags: qr aa rd; QUERY: 1, ANSWER: 1, AUTHORITY: 2, ADDITIONAL: 3\n;; WARNING: recursion requested but not available\n\n;; OPT PSEUDOSECTION:\n; EDNS: version: 0, flags:; udp: 1232\n; COOKIE: 2a840ec8913b7a12010000006b1fe42802e59a57f927b81c (good)\n;; ANSWER SECTION:\nmail.banquehorizon.com.\t3600\tIN\tA\t203.0.113.25"
+    "output": ";; Got answer:\n;; ->>HEADER<<- opcode: QUERY, status: NOERROR, id: 153\n;; flags: qr aa rd; QUERY: 1, ANSWER: 1, AUTHORITY: 0, ADDITIONAL: 1\n;; WARNING: recursion requested but not available\n\n;; OPT PSEUDOSECTION:\n; EDNS: version: 0, flags:; udp: 1232\n; COOKIE: e42a914fc0bd524c010000006b30432abf5371d82a1d949a (good)\n;; ANSWER SECTION:\nmail.banquehorizon.com.\t3600\tIN\tA\t203.0.113.25"
    },
    {
     "id": "f5.fix",
@@ -1066,7 +1066,7 @@
     "dev": "PC-CONSEILLER",
     "kind": "sh",
     "cmd": "dig @10.20.20.53 www.exemple.test +noall +comments +answer +authority",
-    "output": ";; Got answer:\n;; ->>HEADER<<- opcode: QUERY, status: NOERROR, id: 167\n;; flags: qr rd ra; QUERY: 1, ANSWER: 1, AUTHORITY: 1, ADDITIONAL: 2\n\n;; OPT PSEUDOSECTION:\n; EDNS: version: 0, flags:; udp: 1232\n; COOKIE: 863fb6b801aa3119010000006b1fe4195c56ee32538c0a2f (good)\n;; ANSWER SECTION:\nwww.exemple.test.\t3600\tIN\tA\t203.0.113.40\n\n;; AUTHORITY SECTION:\nexemple.test.\t\t3600\tIN\tNS\tns1.banquehorizon.com."
+    "output": ";; Got answer:\n;; ->>HEADER<<- opcode: QUERY, status: NOERROR, id: 173\n;; flags: qr rd ra; QUERY: 1, ANSWER: 1, AUTHORITY: 0, ADDITIONAL: 1\n\n;; OPT PSEUDOSECTION:\n; EDNS: version: 0, flags:; udp: 1232\n; COOKIE: 0be9617bb1fb1200010000006b30432b3042f01f06650083 (good)\n;; ANSWER SECTION:\nwww.exemple.test.\t3600\tIN\tA\t203.0.113.40"
    },
    {
     "id": "18.trace",
@@ -1117,7 +1117,7 @@
     "dev": "PC-CONSEILLER",
     "kind": "sh",
     "cmd": "dig @10.20.20.53 www.banquehorizon.com +noall +answer +stats",
-    "output": "www.banquehorizon.com.\t3600\tIN\tCNAME\tweb.banquehorizon.com.\nweb.banquehorizon.com.\t3600\tIN\tA\t203.0.113.20\n;; Query time: 0 msec\n;; SERVER: 10.20.20.53#53(10.20.20.53) (UDP)\n;; WHEN: Mon Dec 14 12:42:02 UTC 2026\n;; MSG SIZE  rcvd: 180"
+    "output": "www.banquehorizon.com.\t3600\tIN\tCNAME\tweb.banquehorizon.com.\nweb.banquehorizon.com.\t3600\tIN\tA\t203.0.113.20\n;; Query time: 0 msec\n;; SERVER: 10.20.20.53#53(10.20.20.53) (UDP)\n;; WHEN: Sat Dec 26 22:44:00 UTC 2026\n;; MSG SIZE  rcvd: 112"
    },
    {
     "id": "c1.sleep",
@@ -1413,7 +1413,7 @@
     "dev": "DC1",
     "kind": "ps",
     "cmd": "Get-DnsServerForwarder",
-    "output": "\nIPAddress     UseRootHint Timeout EnableReordering\n---------     ----------- ------- ----------------\n{10.20.20.53} True              3 True            \n"
+    "output": "\nIPAddress     UseRootHint Timeout EnableReordering\n---------     ----------- ------- ----------------\n{10.20.20.53}        True       3             True\n"
    },
    {
     "id": "d2.reg",
@@ -1618,7 +1618,7 @@
     "dev": "PC-CONSEILLER",
     "kind": "sh",
     "cmd": "sudo tcpdump -ni eth0 -w /tmp/dns.pcap port 53 & sleep 1; dig @203.0.113.10 many.banquehorizon.com +noedns +norecurse +noall +comments; sleep 1; sudo pkill tcpdump; sleep 1",
-    "output": "[1] 42\ntcpdump: listening on eth0, link-type EN10MB (Ethernet), snapshot length 262144 bytes\n;; Truncated, retrying in TCP mode.\n;; Got answer:\n;; ->>HEADER<<- opcode: QUERY, status: NOERROR, id: 182\n;; flags: qr aa; QUERY: 1, ANSWER: 60, AUTHORITY: 2, ADDITIONAL: 2\n11 packets captured\n11 packets received by filter\n0 packets dropped by kernel\n[1]+  Done                    sudo tcpdump -ni eth0 -w /tmp/dns.pcap port 53"
+    "output": "[1] 42\ntcpdump: listening on eth0, link-type EN10MB (Ethernet), snapshot length 262144 bytes\n;; Truncated, retrying in TCP mode.\n;; Got answer:\n;; ->>HEADER<<- opcode: QUERY, status: NOERROR, id: 182\n;; flags: qr aa; QUERY: 1, ANSWER: 60, AUTHORITY: 2, ADDITIONAL: 2\n\n11 packets captured\n11 packets received by filter\n0 packets dropped by kernel\n[1]+  Done                    sudo tcpdump -ni eth0 -w /tmp/dns.pcap port 53"
    },
    {
     "id": "f1.read",
@@ -1646,7 +1646,7 @@
     "dev": "PC-CONSEILLER",
     "kind": "sh",
     "cmd": "sudo tcpdump -nr /tmp/dns2.pcap",
-    "output": "reading from file /tmp/dns2.pcap, link-type EN10MB (Ethernet), snapshot length 262144\n12:42:14.492239 IP 10.20.10.52.58707 > 10.20.20.53.53: 347+ [1au] A? mail2.banquehorizon.com. (64)\n12:42:14.492399 IP 10.20.20.53.53 > 10.20.10.52.58707: 347 1/2/3 A 203.0.113.26 (164)"
+    "output": "reading from file /tmp/dns2.pcap, link-type EN10MB (Ethernet), snapshot length 262144\n22:44:18.329312 IP 10.20.10.52.59012 > 10.20.20.53.53: 353+ [1au] A? mail2.banquehorizon.com. (64)\n22:44:18.329450 IP 10.20.20.53.53 > 10.20.10.52.59012: 353 1/0/1 A 203.0.113.26 (96)"
    },
    {
     "id": "e2.tc",
@@ -1667,7 +1667,7 @@
     "dev": "PC-CONSEILLER",
     "kind": "sh",
     "cmd": "dig @203.0.113.10 mail.banquehorizon.com +tcp +noall +comments +answer +stats",
-    "output": ";; Got answer:\n;; ->>HEADER<<- opcode: QUERY, status: NOERROR, id: 351\n;; flags: qr aa rd; QUERY: 1, ANSWER: 1, AUTHORITY: 2, ADDITIONAL: 3\n;; WARNING: recursion requested but not available\n\n;; OPT PSEUDOSECTION:\n; EDNS: version: 0, flags:; udp: 1232\n; COOKIE: ed257bb800a62ff9010000006b1fe428270dbf26e37cdddb (good)\n;; ANSWER SECTION:\nmail.banquehorizon.com.\t3600\tIN\tA\t203.0.113.25\n\n;; Query time: 0 msec\n;; SERVER: 203.0.113.10#53(203.0.113.10) (TCP)\n;; WHEN: Mon Dec 14 12:42:16 UTC 2026\n;; MSG SIZE  rcvd: 163"
+    "output": ";; Got answer:\n;; ->>HEADER<<- opcode: QUERY, status: NOERROR, id: 357\n;; flags: qr aa rd; QUERY: 1, ANSWER: 1, AUTHORITY: 0, ADDITIONAL: 1\n;; WARNING: recursion requested but not available\n\n;; OPT PSEUDOSECTION:\n; EDNS: version: 0, flags:; udp: 1232\n; COOKIE: c97f5730e2bb0031010000006b30434463ae27c1e242be6e (good)\n;; ANSWER SECTION:\nmail.banquehorizon.com.\t3600\tIN\tA\t203.0.113.25\n\n;; Query time: 0 msec\n;; SERVER: 203.0.113.10#53(203.0.113.10) (TCP)\n;; WHEN: Sat Dec 26 22:44:20 UTC 2026\n;; MSG SIZE  rcvd: 95"
    },
    {
     "id": "e2.bufsize",
@@ -1830,7 +1830,7 @@
     "dev": "PC-CONSEILLER",
     "kind": "sh",
     "cmd": "dig @203.0.113.10 mail.banquehorizon.com +noall +comments +answer",
-    "output": ";; Got answer:\n;; ->>HEADER<<- opcode: QUERY, status: NOERROR, id: 429\n;; flags: qr aa rd; QUERY: 1, ANSWER: 1, AUTHORITY: 2, ADDITIONAL: 3\n;; WARNING: recursion requested but not available\n\n;; OPT PSEUDOSECTION:\n; EDNS: version: 0, flags:; udp: 1232\n; COOKIE: 2a840ec8913b7a12010000006b1fe42802e59a57f927b81c (good)\n;; ANSWER SECTION:\nmail.banquehorizon.com.\t3600\tIN\tA\t203.0.113.25"
+    "output": ";; Got answer:\n;; ->>HEADER<<- opcode: QUERY, status: NOERROR, id: 421\n;; flags: qr aa rd; QUERY: 1, ANSWER: 1, AUTHORITY: 0, ADDITIONAL: 1\n;; WARNING: recursion requested but not available\n\n;; OPT PSEUDOSECTION:\n; EDNS: version: 0, flags:; udp: 1232\n; COOKIE: 8ee6cd6592234abd010000006b3043457872022ad942a5cb (good)\n;; ANSWER SECTION:\nmail.banquehorizon.com.\t3600\tIN\tA\t203.0.113.25"
    },
    {
     "id": "f5.fix",

@@ -6,6 +6,8 @@ export function normalizeOspfRouteType(value: string | undefined): OSPFRouteType
     case 'inter-area':
     case 'external-type1':
     case 'external-type2':
+    case 'nssa-external-type1':
+    case 'nssa-external-type2':
       return value;
     case 'type1-external':
       return 'external-type1';
@@ -25,6 +27,8 @@ export function ospfRouteCode(
   switch (type) {
     case 'external-type1': return `O${star}E1`;
     case 'external-type2': return `O${star}E2`;
+    case 'nssa-external-type1': return `O${star}N1`;
+    case 'nssa-external-type2': return `O${star}N2`;
     case 'inter-area': return `O${star}IA`;
     default: return isDefault ? 'O*  ' : 'O   ';
   }

@@ -8,6 +8,11 @@
  * WindowsPC instance.
  */
 
+import type { CommandInput } from './WinFileCommands';
+import { askLine } from './WinCommandInput';
+import { isBuiltinServiceAccount } from './WindowsServiceManager';
+import { taskLogonMode, taskLogonRefusal, type TaskAccounts, type TaskLogon } from './ScheduledTaskLogon';
+import type { StartupCommand } from './StartupPrograms';
 import { TASK_HAS_NOT_RUN } from './TaskResult';
 import { ZonedDate } from '@/network/core/time/ZonedDate';
 import { likeDate } from '@/powershell/runtime/dotnetDateTime';
@@ -22,7 +27,8 @@ import { splitCmdArgs } from './cmdline';
 import type { ProcessSession } from './WindowsProcessManager';
 import { adapterDisplayName, type WindowsAdapterIdentity } from './netAdapter';
 import type { InstalledUpdate } from './updates/InstalledUpdates';
-import { aliasNotFound, parseWmicProperties, wmicQuery } from './Wmic';
+import { osConfigurationName, type WindowsDomainRole } from './domain/DomainRole';
+import { aliasNotFound, parseWmicProperties, wmicList, wmicQuery } from './Wmic';
 import { padToWidth } from '@/network/devices/shells/cli/TextTable';
 import { csvLine, renderListBlock } from './WinListFormat';
 
@@ -54,6 +60,8 @@ export interface WinScheduledTask {
    */
   author?: string;
   runAsUser?: string;
+  principal?: { readonly userId: string; readonly runLevel: string };
+  logon?: TaskLogon;
   scheduleType?: string;
   /** Occurrences passées pendant que le planificateur était arrêté. */
   missedRuns?: number;
@@ -69,10 +77,12 @@ export interface WinSystemContext {
   readonly isAdmin: boolean;
   /** OS identity block (systeminfo header). */
   readonly os: { prettyName: string; version: string };
+  readonly domainRole: WindowsDomainRole;
   /** Boot timestamp, when the host lifecycle reports one. */
   bootedAt(): Date | null;
   readonly timezone?: string;
   installedUpdates?(): readonly InstalledUpdate[];
+  startupCommands?(): readonly StartupCommand[];
   accountNameOf?(sid: string): string;
   nowMs?(): number;
   readonly hardware: {
@@ -127,6 +137,7 @@ export interface WinSystemContext {
    * l'historique d'une tâche sous Windows, et qui n'existait pas ici.
    * Optionnel : `cmdSchtasks` reste utilisable sans journal.
    */
+  taskAccounts?: TaskAccounts;
   onTaskRegistered?(task: WinScheduledTask): void;
   onTaskDeleted?(task: WinScheduledTask): void;
   onTaskStateChanged?(task: WinScheduledTask, enabled: boolean): void;
@@ -155,8 +166,7 @@ export function cmdSysteminfo(ctx: WinSystemContext): string {
   lines.push(`OS Name:                   ${ctx.os.prettyName}`);
   lines.push(`OS Version:                ${ctx.os.version}`);
   lines.push(`OS Manufacturer:           Microsoft Corporation`);
-  const memberRole = ctx.os.prettyName.includes('Server') ? 'Member Server' : 'Member Workstation';
-  lines.push(`OS Configuration:          ${memberRole}`);
+  lines.push(`OS Configuration:          ${osConfigurationName(ctx.domainRole)}`);
   lines.push(`OS Build Type:             Multiprocessor Free`);
   const bootedAt = ctx.bootedAt();
   if (bootedAt) {
@@ -251,8 +261,7 @@ export function cmdChcp(args: string[]): string {
 
 /** date /t — print today's date in MM/DD/YYYY (en-US), in the machine's zone. */
 export interface SystemClockControl {
-  readonly isAdmin: boolean;
-  set(epochMs: number): void;
+  set(epochMs: number): boolean;
 }
 
 const PRIVILEGE_NOT_HELD = 'A required privilege is not held by the client.';
@@ -291,12 +300,10 @@ export function cmdDate(args: string[], timezone: string, nowMs: number, clock?:
   const zone = TimeZone.parse(timezone) ?? TimeZone.of('UTC');
   const requested = args.find((arg) => arg.toLowerCase() !== '/t');
   if (requested !== undefined && clock !== undefined) {
-    if (!clock.isAdmin) return PRIVILEGE_NOT_HELD;
     const date = parseNewDate(requested);
     if (date === null) return DATE_REFUSED;
     const current = partsAt(zone, nowMs);
-    clock.set(utcMsForLocal(zone, Date.UTC(date.year, date.month - 1, date.day, current.hour, current.minute, current.second, ((nowMs % 1000) + 1000) % 1000)));
-    return '';
+    return clock.set(utcMsForLocal(zone, Date.UTC(date.year, date.month - 1, date.day, current.hour, current.minute, current.second, ((nowMs % 1000) + 1000) % 1000))) ? '' : PRIVILEGE_NOT_HELD;
   }
   const local = partsAt(zone, nowMs);
   const days = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
@@ -311,12 +318,10 @@ export function cmdTime(args: string[], timezone: string, nowMs: number, clock?:
   const zone = TimeZone.parse(timezone) ?? TimeZone.of('UTC');
   const requested = args.filter((arg) => arg.toLowerCase() !== '/t').join(' ');
   if (requested !== '' && clock !== undefined) {
-    if (!clock.isAdmin) return PRIVILEGE_NOT_HELD;
     const time = parseNewTime(requested);
     if (time === null) return TIME_REFUSED;
     const current = partsAt(zone, nowMs);
-    clock.set(utcMsForLocal(zone, Date.UTC(current.year, current.month - 1, current.day, time.hour, time.minute, time.second, time.millisecond)));
-    return '';
+    return clock.set(utcMsForLocal(zone, Date.UTC(current.year, current.month - 1, current.day, time.hour, time.minute, time.second, time.millisecond))) ? '' : PRIVILEGE_NOT_HELD;
   }
   const local = partsAt(zone, nowMs);
   const min = String(local.minute).padStart(2, '0');
@@ -405,6 +410,32 @@ export function cmdSetx(ctx: WinSystemContext, args: string[]): string {
  * `scheduledTasks` map so PowerShell's `Get-ScheduledTask` and
  * `Register-ScheduledTask` see the same data.
  */
+export async function cmdSchtasksPrompting(ctx: WinSystemContext, args: string[], ask: CommandInput): Promise<string> {
+  const valueOf = (name: string): string | undefined => {
+    const at = args.findIndex((arg) => arg.toLowerCase() === name);
+    return at < 0 ? undefined : args[at + 1];
+  };
+  const action = args[0]?.toLowerCase();
+  const account = valueOf('/ru');
+  const password = valueOf('/rp');
+  const promptless = password !== undefined && password !== '*';
+  const complete = action === '/create' ? valueOf('/tn') !== undefined && valueOf('/tr') !== undefined : action === '/change' && valueOf('/tn') !== undefined;
+  if (!complete || account === undefined || promptless || isBuiltinServiceAccount(account) || args.some((arg) => arg.toLowerCase() === '/np')) {
+    return cmdSchtasks(ctx, args);
+  }
+  const lines: string[] = [];
+  const typed = await askLine({ ask }, lines, `Please enter the run as password for ${account}: `, true);
+  const given = args.filter((arg, at) => arg.toLowerCase() !== '/rp' && !(at > 0 && args[at - 1].toLowerCase() === '/rp'));
+  return [...lines, cmdSchtasks(ctx, [...given, '/rp', typed ?? ''])].join('\n');
+}
+
+function requestedTaskLogon(account: string | undefined, args: string[], password: string | undefined): TaskLogon {
+  const has = (name: string): boolean => args.some((arg) => arg.toLowerCase() === name);
+  if (has('/np')) return { method: 's4u' };
+  if (account === undefined || isBuiltinServiceAccount(account)) return { method: 'interactive' };
+  return { method: has('/it') ? 'interactive' : 'password', password: password ?? '' };
+}
+
 export function cmdSchtasks(ctx: WinSystemContext, args: string[]): string {
   if (!ctx.isServiceRunning('Schedule')) {
     return `ERROR: The Task Scheduler service is not running.`;
@@ -447,16 +478,23 @@ export function cmdSchtasks(ctx: WinSystemContext, args: string[]): string {
     if (ctx.scheduledTasks.has(tn.toLowerCase()) && flagIdx('/f') < 0) {
       return `ERROR: The task "${tn}" already exists. Use /F to overwrite it.`;
     }
+    const runLevel = flagVal('/rl')?.toUpperCase() ?? 'LIMITED';
+    if (runLevel !== 'LIMITED' && runLevel !== 'HIGHEST') return 'ERROR: Invalid value for /RL option.';
     const sc = flagVal('/sc')?.toUpperCase() ?? 'DAILY';
     const st = flagVal('/st');
     const mo = Number(flagVal('/mo')) || 1;
     const d = flagVal('/d')?.toUpperCase();
     const m = flagVal('/m')?.toUpperCase();
     const base = ctx.now();
+    const logon = requestedTaskLogon(flagVal('/ru'), args, flagVal('/rp'));
+    const refused = ctx.taskAccounts === undefined ? null : taskLogonRefusal(ctx.taskAccounts, flagVal('/ru') ?? ctx.currentUser, logon);
+    if (refused !== null) return `ERROR: ${refused}`;
     const task: WinScheduledTask = {
+      logon,
       taskName: tn, taskPath: '\\', state: 'Ready', command: tr,
       author: `${ctx.hostname}\\${ctx.currentUser}`,
       runAsUser: flagVal('/ru') ?? ctx.currentUser,
+      principal: { userId: flagVal('/ru') ?? ctx.currentUser, runLevel: runLevel === 'HIGHEST' ? 'Highest' : 'Limited' },
       scheduleType: SCHEDULE_LABELS[sc] ?? sc,
       startTime: st,
       startDate: base,
@@ -510,6 +548,17 @@ export function cmdSchtasks(ctx: WinSystemContext, args: string[]): string {
     const task = ctx.scheduledTasks.get(tn.toLowerCase());
     if (!task) return 'ERROR: The system cannot find the file specified.';
     const has = (name: string) => flagIdx(name) >= 0;
+    const runAs = flagVal('/ru') ?? task.runAsUser;
+    const changesLogon = has('/ru') || has('/rp') || has('/it');
+    if (changesLogon) {
+      const password = flagVal('/rp') ?? (has('/ru') ? undefined : task.logon?.password);
+      const logon = has('/ru') || has('/rp') ? requestedTaskLogon(runAs, args, password) : { ...task.logon, method: 'interactive' as const };
+      const refused = ctx.taskAccounts === undefined ? null : taskLogonRefusal(ctx.taskAccounts, runAs ?? ctx.currentUser, logon);
+      if (refused !== null) return `ERROR: ${refused}`;
+      task.runAsUser = runAs;
+      task.principal = { userId: runAs ?? ctx.currentUser, runLevel: task.principal?.runLevel ?? 'Limited' };
+      task.logon = logon;
+    }
     // L'état demandé était jusqu'ici accepté puis perdu : la commande
     // répondait SUCCESS et `/query` affichait toujours Ready.
     const wasDisabled = task.state === 'Disabled';
@@ -521,7 +570,7 @@ export function cmdSchtasks(ctx: WinSystemContext, args: string[]): string {
     if (tr !== undefined) task.command = tr;
     const st = flagVal('/st');
     if (st !== undefined) task.runAt = parseSchtasksTime(st, ctx.now());
-    if (tr !== undefined || st !== undefined) ctx.onTaskUpdated?.(task);
+    if (tr !== undefined || st !== undefined || changesLogon) ctx.onTaskUpdated?.(task);
     return `SUCCESS: The parameters of scheduled task "${tn}" have been changed.`;
   }
   if (action === '/end') {
@@ -577,7 +626,7 @@ function schtasksFields(ctx: WinSystemContext, t: WinScheduledTask, verbose: boo
     ['TaskName', `${t.taskPath}${t.taskName}`],
     ['Next Run Time', t.runAt ? fmtSchtasksDate(t.runAt) : 'N/A'],
     ['Status', t.state],
-    ['Logon Mode', 'Interactive/Background'],
+    ['Logon Mode', taskLogonMode(t.runAsUser, t.logon)],
   ];
   if (!verbose) return base;
   return [
@@ -687,36 +736,7 @@ function fmtSchtasksDay(d: Date): string {
   return `${p(d.getMonth() + 1)}/${p(d.getDate())}/${d.getFullYear()}`;
 }
 
-// ─── nbtstat / wmic ──────────────────────────────────────────────────
-
-/** `nbtstat -n / -a / -A` — returns a minimal local NetBIOS name table. */
-export interface NetbiosAdapter {
-  readonly name: string;
-  readonly address: string;
-  readonly enabled: boolean;
-}
-
-export function cmdNbtstat(ctx: WinSystemContext, args: string[], adapters: readonly NetbiosAdapter[], group: string): string {
-  if (args[0]?.toLowerCase() === '-n') {
-    const name = ctx.hostname.toUpperCase().slice(0, 15).padEnd(15);
-    return adapters.flatMap((adapter) => [
-      '',
-      `${adapter.name}:`,
-      `Node IpAddress: [${adapter.address}] Scope Id: []`,
-      '',
-      ...(adapter.enabled ? [
-        '                NetBIOS Local Name Table',
-        '',
-        '       Name               Type         Status',
-        '    ---------------------------------------------',
-        `    ${name}<00>  UNIQUE      Registered `,
-        `    ${group.toUpperCase().slice(0, 15).padEnd(15)}<00>  GROUP       Registered `,
-        `    ${name}<20>  UNIQUE      Registered `,
-      ] : ['    No names in cache']),
-    ]).join('\n');
-  }
-  return 'NBTSTAT [ [-a RemoteName] [-A IP address] [-c] [-n] [-r] [-R] [-RR] [-s] [-S] [interval] ]';
-}
+// ─── wmic ──────────────────────────────────────────────────
 
 export function cmdWmic(ctx: WinSystemContext, args: string[]): string {
   if (args.length === 0) return 'wmic:root\\cli>';
@@ -725,6 +745,7 @@ export function cmdWmic(ctx: WinSystemContext, args: string[]): string {
   if (joined.startsWith('nicconfig')) return wmicNicConfig(ctx);
 
   const alias = args[0];
+  if (args[1]?.toLowerCase() === 'list') return wmicList(ctx, alias, args[2]) ?? aliasNotFound(alias);
   const getIndex = args.findIndex((a) => a.toLowerCase() === 'get');
   if (getIndex > 1) return aliasNotFound(alias);
   const asked = getIndex < 0 ? [] : parseWmicProperties(args.slice(getIndex + 1));

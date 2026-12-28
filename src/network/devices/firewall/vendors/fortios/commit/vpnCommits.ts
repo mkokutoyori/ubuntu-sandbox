@@ -8,7 +8,7 @@ import { readCertificatePem, readPrivateKeyPem } from '../../../vpn/CertificateS
 
 type VpnHandlers = Pick<FortiCommitDevice,
   'applyPhase1' | 'removePhase1' | 'applyPhase2' | 'removePhase2'
-  | 'applySslVpnSettings'
+  | 'applySslVpnSettings' | 'applySslVpnPortal' | 'removeSslVpnPortal'
   | 'applyLocalCertificate' | 'removeLocalCertificate'
   | 'applyCaCertificate' | 'removeCaCertificate'>;
 
@@ -63,6 +63,8 @@ export function vpnCommitHandlers(fw: Firewall): VpnHandlers {
     applySslVpnSettings(settings) {
       return fw.applySslVpnSettings(settings);
     },
+    applySslVpnPortal(portal) { fw.applySslVpnPortalProfile(portal); },
+    removeSslVpnPortal(name) { fw.removeSslVpnPortalProfile(name); },
     applyLocalCertificate(entry) {
       const certificate = readCertificatePem(entry.certificatePem);
       if (entry.certificatePem !== '' && !certificate) {

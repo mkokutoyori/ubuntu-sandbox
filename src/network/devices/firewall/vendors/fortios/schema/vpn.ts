@@ -777,6 +777,25 @@ export const VPN_SSL_WEB_PORTAL: FortiTableSpec = {
     enable('customize-forticlient-download-url', 'Enable support of customized download URL for FortiClient.'),
     enable('hide-sso-credential', 'Enable to prevent SSO credential being sent to client.', true),
   ],
+  onCommit(object, context) {
+    const enabled = (name: string): boolean => object.effective(name)[0] === 'enable';
+    context.device.applySslVpnPortal({
+      name: object.key,
+      tunnelMode: enabled('tunnel-mode'),
+      limitUserLogins: enabled('limit-user-logins'),
+      ipMode: object.effective('ip-mode')[0] ?? 'range',
+      ipPools: [...object.effective('ip-pools')],
+      splitTunneling: enabled('split-tunneling'),
+      splitNegate: enabled('split-tunneling-routing-negate'),
+      splitAddresses: [...object.effective('split-tunneling-routing-address')],
+      dnsServers: ['dns-server1', 'dns-server2'].map((name) => object.effective(name)[0] ?? '0.0.0.0'),
+      dnsSuffix: object.effective('dns-suffix')[0] ?? '',
+      keepAlive: enabled('keep-alive'),
+      autoConnect: enabled('auto-connect'),
+      savePassword: enabled('save-password'),
+    });
+  },
+  onDelete(key, context) { context.device.removeSslVpnPortal(key); },
 };
 
 const hasSourceInterface = (object: FortiObjectView): boolean => object.effective('source-interface').length > 0;
@@ -791,6 +810,13 @@ function dtlsDisabledInLenc(value: string): FortiRejection | null {
     ? { lines: ['DTLS is disabled in LENC mode', 'node_check_object fail! for dtls-tunnel enable'], code: -651 }
     : null;
 }
+
+const sharesAdminHttpsPort = (values: readonly string[], object: FortiObjectView): string | null => (
+  values[0] === (object.setting('system global', 'admin-sport')[0] ?? '443')
+    ? ['Warning: SSL-VPN is using the same port number as administrative HTTPS GUI access.',
+      'If both are set to 443 and you have enabled port-precedence in the SSL-VPN settings,',
+      'you may have issues connecting to the administrative HTTPS GUI access. To resolve',
+      'this, you may change the administrative HTTPS GUI port or the SSL-VPN port.'].join('\n') : null);
 
 const redirectSharesAdminPort = (values: readonly string[], object: FortiObjectView): string | null => (values[0] === 'enable'
   && (object.setting('system global', 'admin-port')[0] ?? '80') === '80'
@@ -839,7 +865,7 @@ export const VPN_SSL_SETTINGS: FortiTableSpec = {
     enable('url-obscuration', 'Enable/disable to obscure the host name of the URL of the web browser display.'),
     enable('http-compression', 'Enable/disable to allow HTTP compression over SSL-VPN tunnels.'),
     enable('http-only-cookie', 'Enable/disable SSL-VPN support for HttpOnly cookies.', true),
-    count('port', 'Port the portal listens on.', 1, 65535, 10443),
+    { ...count('port', 'Port the portal listens on.', 1, 65535, 443), showDefault: true, noticeOnSet: sharesAdminHttpsPort },
     enable('port-precedence', 'Enable/disable, Enable means that if SSL-VPN connections are allowed on an interface admin GUI connections are blocked on that interface.', true),
     enable('auto-tunnel-static-route', 'Enable/disable to auto-create static routes for the SSL-VPN tunnel IP addresses.', true),
     choice('header-x-forwarded-for', 'Forward the same, add, or remove HTTP header.', [
@@ -906,10 +932,24 @@ export const VPN_SSL_SETTINGS: FortiTableSpec = {
 
     return context.device.applySslVpnSettings({
       enabled: object.effective('status')[0] === 'enable',
-      port: Number.parseInt(object.effective('port')[0] ?? '10443', 10),
+      port: Number.parseInt(object.effective('port')[0] ?? '443', 10),
       serverCertificate: object.effective('servercert')[0] ?? '',
       sourceInterfaces: [...object.effective('source-interface')],
       idleTimeout: Number.parseInt(object.effective('idle-timeout')[0] ?? '300', 10),
+      authTimeout: Number.parseInt(object.effective('auth-timeout')[0] ?? '28800', 10),
+      sourceAddresses: [...object.effective('source-address')],
+      sourceAddressNegated: object.effective('source-address-negate')[0] === 'enable',
+      defaultPortal: object.effective('default-portal')[0] ?? '',
+      tunnelIpPools: [...object.effective('tunnel-ip-pools')],
+      dnsServers: ['dns-server1', 'dns-server2'].map((name) => object.effective(name)[0] ?? '0.0.0.0'),
+      dnsSuffix: object.effective('dns-suffix')[0] ?? '',
+      addressAssignment: object.effective('tunnel-addr-assigned-method')[0] === 'round-robin' ? 'round-robin' : 'first-available',
+      checksSourceIp: object.effective('auth-session-check-source-ip')[0] !== 'disable',
+      loginAttemptLimit: Number.parseInt(object.effective('login-attempt-limit')[0] ?? '2', 10),
+      loginBlockTime: Number.parseInt(object.effective('login-block-time')[0] ?? '60', 10),
+      httpOnlyCookie: object.effective('http-only-cookie')[0] !== 'disable',
+      precedesAdministration: object.effective('port-precedence')[0] !== 'disable',
+      createsClientRoutes: object.effective('auto-tunnel-static-route')[0] !== 'disable',
       rules,
     });
   },

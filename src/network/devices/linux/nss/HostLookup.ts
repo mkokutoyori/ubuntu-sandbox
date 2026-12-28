@@ -1,4 +1,5 @@
 import { IPAddress, IPv6Address } from '../../../core/types';
+import { GAI_AGAIN, GAI_NO_NAME } from '../../NameResolution';
 import {
   orderDestinations, type DestinationPolicy, type DestinationSelectionPort, type SelectableAddress,
 } from '../../../layers/internet/DestinationSelection';
@@ -20,8 +21,6 @@ export interface HostEntry {
   readonly aliases: readonly string[];
 }
 
-const GAI_NO_NAME = 'Name or service not known';
-const GAI_AGAIN = 'Temporary failure in name resolution';
 const HOST_NOT_FOUND = 'Unknown host';
 const HOST_TRY_AGAIN = 'Host name lookup failure';
 

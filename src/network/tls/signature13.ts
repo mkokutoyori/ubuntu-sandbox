@@ -1,48 +1,44 @@
-import { SHA256 } from '@/crypto/hash';
-import { materialToPrivateKey, materialToPublicKey, rsaPssSign, rsaPssVerify } from '@/crypto/rsa';
-import { bytesToHex, hexToBytes } from '@/crypto/encoding';
-import { PkiKeyPair, type PkiKeyAlgorithm, type PkiPrivateKey, type PkiPublicKey } from '@/network/pki/PkiKeyPair';
+import type { PkiPrivateKey, PkiPublicKey } from '@/network/pki/PkiKeyPair';
+import { chosenScheme, schemeFitsKey, signatureSchemeNamed, signWithScheme, verifyWithScheme } from './signatureSchemes';
 
-export type Tls13SignatureScheme = 'rsa_pss_rsae_sha256' | 'ecdsa_secp256r1_sha256' | 'ed25519';
+export const SUPPORTED_SIGNATURE_SCHEMES: readonly string[] = [
+  'ecdsa_secp256r1_sha256', 'ecdsa_secp384r1_sha384', 'ecdsa_secp521r1_sha512', 'ed25519',
+  'rsa_pss_pss_sha256', 'rsa_pss_pss_sha384', 'rsa_pss_pss_sha512', 'rsa_pss_rsae_sha256', 'rsa_pss_rsae_sha384', 'rsa_pss_rsae_sha512',
+  'rsa_pkcs1_sha256', 'rsa_pkcs1_sha384', 'rsa_pkcs1_sha512', 'ecdsa_sha224', 'rsa_pkcs1_sha224',
+];
 
-export const SUPPORTED_SIGNATURE_SCHEMES: readonly Tls13SignatureScheme[] = ['rsa_pss_rsae_sha256', 'ecdsa_secp256r1_sha256', 'ed25519'];
+export const CLIENT_HELLO_SIGNATURE_SCHEMES: readonly string[] = SUPPORTED_SIGNATURE_SCHEMES;
 
-export const CLIENT_HELLO_SIGNATURE_SCHEMES: readonly string[] = ['rsa_pss_rsae_sha256', 'rsa_pkcs1_sha256', 'ecdsa_secp256r1_sha256', 'ed25519'];
-
-const PSS_SALT_LENGTH = 32;
-
-const SCHEME_OF_KEY: Readonly<Record<PkiKeyAlgorithm, Tls13SignatureScheme>> = {
-  rsa: 'rsa_pss_rsae_sha256', ecdsa: 'ecdsa_secp256r1_sha256', ed25519: 'ed25519',
-};
-
-const ED25519_PREFIX = 'ed25519:';
-
-export function schemeForKey(algorithm: PkiKeyAlgorithm): Tls13SignatureScheme {
-  return SCHEME_OF_KEY[algorithm];
+export interface PeerSignature {
+  readonly digest: string | null;
+  readonly type: string;
 }
 
+const TYPE_TEXTS: Readonly<Record<string, string>> = {
+  ecdsa: 'ECDSA', 'pss-rsae': 'RSA-PSS', 'pss-pss': 'RSA-PSS', pkcs1: 'RSA', dsa: 'DSA', ed25519: 'Ed25519', ed448: 'Ed448',
+};
+
+export function peerSignatureOf(scheme: string): PeerSignature {
+  const { family = 'pkcs1', digest = null } = signatureSchemeNamed(scheme) ?? {};
+  return { digest: digest?.toUpperCase() ?? null, type: TYPE_TEXTS[family] };
+}
+
+export const sharedSchemes = (peer: readonly string[], own: readonly string[] = SUPPORTED_SIGNATURE_SCHEMES): readonly string[] =>
+  peer.filter((scheme) => own.includes(scheme));
+
 export function signCertificateVerify(
-  privateKey: PkiPrivateKey, content: Uint8Array,
-): { scheme: Tls13SignatureScheme; signature: string } | null {
-  const scheme = schemeForKey(privateKey.algorithm);
-  if (scheme === 'ecdsa_secp256r1_sha256') return { scheme, signature: PkiKeyPair.sign(privateKey, content) };
-  if (scheme === 'ed25519') return { scheme, signature: PkiKeyPair.sign(privateKey, content).slice(ED25519_PREFIX.length) };
-  const key = materialToPrivateKey(privateKey.material);
-  if (key === null) return null;
+  privateKey: PkiPrivateKey, content: Uint8Array, offered: readonly string[] = SUPPORTED_SIGNATURE_SCHEMES,
+): { scheme: string; signature: string } | null {
+  const scheme = chosenScheme(privateKey, offered, true);
+  if (scheme === null) return null;
   try {
-    return { scheme, signature: bytesToHex(rsaPssSign(key, content, SHA256, PSS_SALT_LENGTH)) };
+    const signature = signWithScheme(privateKey, content, scheme);
+    return signature === null ? null : { scheme, signature };
   } catch {
     return null;
   }
 }
 
-export function verifyCertificateVerify(
-  publicKey: PkiPublicKey, content: Uint8Array, scheme: string | undefined, signature: string,
-): boolean {
-  if (scheme === undefined || scheme !== schemeForKey(publicKey.algorithm)) return false;
-  if (scheme === 'ecdsa_secp256r1_sha256') return PkiKeyPair.verify(publicKey, content, signature);
-  if (scheme === 'ed25519') return /^[0-9a-f]{128}$/i.test(signature) && PkiKeyPair.verify(publicKey, content, `${ED25519_PREFIX}${signature}`);
-  const key = materialToPublicKey(publicKey.material);
-  if (key === null || !/^[0-9a-f]+$/i.test(signature) || signature.length % 2 !== 0) return false;
-  return rsaPssVerify(key, content, hexToBytes(signature), SHA256, PSS_SALT_LENGTH);
+export function verifyCertificateVerify(publicKey: PkiPublicKey, content: Uint8Array, scheme: string | undefined, signature: string): boolean {
+  return scheme !== undefined && schemeFitsKey(publicKey, scheme, true) && verifyWithScheme(publicKey, content, scheme, signature);
 }

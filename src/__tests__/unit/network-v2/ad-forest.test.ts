@@ -133,6 +133,6 @@ describe('New-ADDomain / Get-ADForest — multi-domain forest', () => {
     notADc.setCurrentUser('Administrator');
     await run(ps(notADc), 'Install-WindowsFeature AD-Domain-Services');
     const out = await run(ps(notADc), 'Get-ADForest');
-    expect(out).toMatch(/ERROR|Unable to contact/);
+    expect(out).toMatch(/Unable to find a default server with Active Directory Web Services running/);
   });
 });

@@ -1,16 +1,16 @@
 import type { AtTyping } from './at/AtCommand';
 import type { DialogStep } from './apparmor/utils/PromptDialog';
-import type { TlsPeerChannelPort, TlsStreamServerPort } from '@/network/crypto/openssl/OpenSslHost';
+import type { SClientDialogue } from '@/network/crypto/openssl/SClientDialogue';
+import type { SServerConsole } from '@/network/crypto/openssl/SServerConsole';
 
 export interface TlsClientHandoff {
   readonly kind: 'tls-client';
-  readonly channel: TlsPeerChannelPort;
-  readonly version: string;
+  readonly dialogue: SClientDialogue;
 }
 
 export interface TlsServerHandoff {
   readonly kind: 'tls-server';
-  readonly controller: TlsStreamServerPort;
+  readonly console: SServerConsole;
 }
 
 export interface AtHandoff {
@@ -26,7 +26,17 @@ export interface KeyedDialogHandoff {
   leave(): void;
 }
 
-export type InteractiveHandoff = TlsClientHandoff | TlsServerHandoff | AtHandoff | KeyedDialogHandoff;
+export interface VpnClientHandoff {
+  readonly kind: 'vpn-client';
+  onQuestion(listener: (prompt: string) => void): void;
+  onLine(listener: (line: string) => void): void;
+  onEnd(listener: (exitCode: number) => void): void;
+  start(): void;
+  answer(typed: string): void;
+  interrupt(): void;
+}
+
+export type InteractiveHandoff = VpnClientHandoff | TlsClientHandoff | TlsServerHandoff | AtHandoff | KeyedDialogHandoff;
 
 export interface InteractiveHandoffPort {
   interactiveTerminal: boolean;

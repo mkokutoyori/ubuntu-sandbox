@@ -34,9 +34,17 @@ export function tlv(tag: number, content: Uint8Array): Uint8Array {
   return concatBytes([Uint8Array.of(tag), lengthOctets(content.length), content]);
 }
 
+function compareEncodings(left: Uint8Array, right: Uint8Array): number {
+  const shared = Math.min(left.length, right.length);
+  for (let i = 0; i < shared; i++) if (left[i] !== right[i]) return left[i] - right[i];
+  return left.length - right.length;
+}
+
 export const der = {
+  tagged: (tag: number, content: Uint8Array): Uint8Array => tlv(tag, content),
   sequence: (...items: readonly Uint8Array[]): Uint8Array => tlv(TAG.SEQUENCE, concatBytes(items)),
   set: (...items: readonly Uint8Array[]): Uint8Array => tlv(TAG.SET, concatBytes(items)),
+  setOf: (...items: readonly Uint8Array[]): Uint8Array => tlv(TAG.SET, concatBytes([...items].sort(compareEncodings))),
   explicit: (number: number, inner: Uint8Array): Uint8Array => tlv(contextTag(number, true), inner),
   implicit: (number: number, content: Uint8Array, constructed = false): Uint8Array => tlv(contextTag(number, constructed), content),
   boolean: (value: boolean): Uint8Array => tlv(TAG.BOOLEAN, Uint8Array.of(value ? 0xff : 0x00)),

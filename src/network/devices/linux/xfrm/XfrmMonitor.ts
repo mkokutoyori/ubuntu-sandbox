@@ -1,4 +1,4 @@
-import { XfrmCommandError } from './XfrmArguments';
+import { IprouteError } from '../iproute/IprouteFailure';
 import type { XfrmEvent } from './XfrmDatabase';
 import type { IpXfrmContext, IpXfrmOptions } from './IpXfrmCommand';
 import { joinXfrmLines, xfrmPolicyText, xfrmSelectorText, xfrmStateText, type XfrmPrintOptions } from './XfrmFormat';
@@ -23,8 +23,8 @@ export function parseXfrmMonitor(words: readonly string[]): XfrmMonitorRequest {
     if (word === 'all' || (word !== '' && 'all-nsid'.startsWith(word))) continue;
     const group = GROUPS.find(candidate => word !== '' && candidate.startsWith(word));
     if (group !== undefined) { groups.add(group); continue; }
-    if (word !== '' && 'help'.startsWith(word)) throw new XfrmCommandError(MONITOR_USAGE);
-    throw new XfrmCommandError(`Argument "${word}" is unknown, try "ip xfrm monitor help".`);
+    if (word !== '' && 'help'.startsWith(word)) throw new IprouteError(MONITOR_USAGE);
+    throw new IprouteError(`Argument "${word}" is unknown, try "ip xfrm monitor help".`);
   }
   return { groups: groups.size === 0 ? new Set(GROUPS) : groups, nokeys };
 }

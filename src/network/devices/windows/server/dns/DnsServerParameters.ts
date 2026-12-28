@@ -1,3 +1,4 @@
+import { joinMultiString, splitMultiString } from '../../registryMultiString';
 import type { PSRegistryProvider, RegistryAddress, RegistryValueType } from '../../PSRegistryProvider';
 import type { DnsCacheLimits } from '@/network/dns/resolver/DnsCache';
 
@@ -9,15 +10,6 @@ export interface DnsParameterStore {
 }
 
 const PARAMETERS_KEY = ['SYSTEM', 'CurrentControlSet', 'Services', 'DNS', 'Parameters'] as const;
-const MULTI_SZ_SEPARATOR = '\\0';
-
-export function joinMultiString(items: readonly string[]): string {
-  return items.join(MULTI_SZ_SEPARATOR);
-}
-
-export function splitMultiString(raw: string): string[] {
-  return raw.split(MULTI_SZ_SEPARATOR).map(item => item.trim()).filter(item => item !== '');
-}
 
 export const DEFAULT_FORWARDING_TIMEOUT_SECONDS = 3;
 

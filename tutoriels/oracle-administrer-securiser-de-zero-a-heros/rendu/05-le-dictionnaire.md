@@ -50,7 +50,7 @@ SQL> SELECT COUNT(*) FROM all_tables;
 
   COUNT(*)
 ----------
-         6
+         7
 
 SQL> SELECT COUNT(*) FROM dba_tables;
 SELECT COUNT(*) FROM dba_tables
@@ -59,7 +59,7 @@ ERROR at line 1:
 ORA-00942: table or view does not exist
 ```
 
-Le compte `HOTEL` possède cinq tables. Il a accès à une de plus, qui appartient à quelqu'un d'autre (sur un vrai serveur, vous en compteriez bien davantage, car Oracle ouvre à tous une partie de ses propres tables). Et la vue `DBA_TABLES` lui est refusée.
+Le compte `HOTEL` possède cinq tables. Il a accès à deux de plus, qui appartiennent à quelqu'un d'autre (sur un vrai serveur, vous en compteriez bien davantage, car Oracle ouvre à tous une partie de ses propres tables). Et la vue `DBA_TABLES` lui est refusée.
 
 ::: error
 `ORA-00942: table or view does not exist` : c'est le message le plus trompeur, et le plus malin, de toute la maison. La vue existe bel et bien ! Mais vous n'y avez pas droit, et Oracle ne veut pas vous donner d'indice. Répondre « interdit » à un curieux, c'est déjà lui apprendre que la chose existe. Quand vous lisez ce message, posez-vous donc deux questions : l'ai-je bien orthographiée ? Et y ai-je droit ?
@@ -180,7 +180,7 @@ SQL> SELECT COUNT(*) FROM v$fixed_table WHERE name LIKE 'V$%';
 
   COUNT(*)
 ----------
-       278
+       265
 
 SQL> COLUMN sid FORMAT 9999
 SQL> COLUMN username FORMAT a10
@@ -189,10 +189,10 @@ SQL> SELECT sid, username, status, program FROM v$session WHERE username IS NOT 
 
   SID USERNAME   STATUS   PROGRAM
 ----- ---------- -------- ----------------------------------
-   47 SYS        ACTIVE   sqlplus@srv-ora (TNS V1-V3)
+   31 SYS        ACTIVE   sqlplus@srv-ora (TNS V1-V3)
 ```
 
-`V$FIXED_TABLE` en donne la liste : elles sont près de trois cents dans le laboratoire. Et `V$SESSION`, la plus célèbre, montre qui est connecté à cet instant. Pour l'heure, il n'y a que vous.
+`V$FIXED_TABLE` en donne la liste : elles sont plus de deux cent cinquante dans le laboratoire. Et `V$SESSION`, la plus célèbre, montre qui est connecté à cet instant. Pour l'heure, il n'y a que vous.
 
 Il y a entre les deux familles une différence très pratique, que nous exploiterons dès le prochain chapitre :
 
