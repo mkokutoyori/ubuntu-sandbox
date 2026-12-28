@@ -155,6 +155,8 @@ import { SCREEN_PROGRAMS, nameOnNftBackend, optionsImpliedByName } from './alter
 import { installImageAlternatives, manualsBehindLinks } from './alternatives/ImageAlternatives';
 import { runUpdateAlternatives, updateAlternativesOnTerminal } from './alternatives/UpdateAlternativesCommand';
 import { runGetopt } from './coreutils/GetoptCommand';
+import { blockDeviceNumber } from './fs/DeviceNumbers';
+import { deviceCarryingTag } from './commands/hw/Blkid';
 import { runStartStopDaemon } from './process/startStopDaemon/StartStopDaemon';
 import { runChecksum } from './coreutils/CksumCommand';
 import { runLink, runUnlink } from './coreutils/LinkCommands';
@@ -447,7 +449,7 @@ import { PermissionCheckingFSDecorator } from '../../protocols/ssh/sftp/Permissi
 import { SshUserContext } from '../../protocols/ssh/SshUserContext';
 import { runSshCopyId } from '../../protocols/ssh/SshCopyId';
 import { sshPublicKeyFromBlob } from './network/SshKeygenMaterial';
-import { splitSshCommandLine } from '../../protocols/ssh/client/SshClientInvocation';
+import { configFileFailure, splitSshCommandLine } from '../../protocols/ssh/client/SshClientInvocation';
 import { parseScpEndpoint, parseSshAuthority, type SshAuthority } from '../../protocols/ssh/Scp';
 import type { TerminalProgram } from './interaction/TerminalDialogueInteraction';
 import { openJumpChain, PROXY_CLOSED, type JumpChain } from './network/SshProxyJump';
@@ -1138,6 +1140,9 @@ const KIB_PER_THREAD = 128;
 const MIN_THREADS = 20;
 const FUTEX_TID_MASK = 0x3fffffff;
 
+const UMOUNT_USAGE = 1;
+const UMOUNT_FAILED = 32;
+
 export class LinuxCommandExecutor {
   interactiveTerminal = false;
   interactiveOutput: ((line: string) => void) | null = null;
@@ -1734,6 +1739,7 @@ export class LinuxCommandExecutor {
     installImageAlternatives(this.vfs, (name) => findPackage(name)?.installed === true, (page) => this.manualFile(page));
     this.userMgr = new LinuxUserManager(this.vfs);
     this.userMgr.setClock(this.wallNow);
+    this.exposeDisks();
     // Project the lastlog registry onto the canonical /var/log/lastlog file
     // so the filesystem view stays coherent with the in-memory registry.
     this.lastlog.bindUidResolver((user) => this.userMgr.getUser(user)?.uid);
@@ -2790,11 +2796,15 @@ export class LinuxCommandExecutor {
     return shipped === command || (shipped === null && !this.holdsScript(path, content)) ? null : path;
   }
 
-  launchFromShell(name: string): string | null {
+  launchFromShell(name: string): { readonly output: string; readonly exitCode: number } | null {
     const searched = this.environmentOfCommand().PATH ?? '';
     const hashed = this.shellMemory.hashed.searching(searched);
     const known = hashed.use(name);
-    if (known !== undefined) return this.vfs.exists(known) ? null : `bash: ${known}: No such file or directory`;
+    if (known !== undefined) {
+      const absolute = this.vfs.normalizePath(known, this.cwd);
+      if (this.vfs.exists(absolute)) return null;
+      return { output: `bash: ${known}: ${this.vfs.absenceOf(absolute)}`, exitCode: this.vfs.path(absolute).absenceErrno() === 'ENOENT' ? 127 : 126 };
+    }
     const path = this.resolveExecutablePath(name, searched);
     if (path !== null) hashed.remember(name, path, 1);
     return null;
@@ -3540,6 +3550,10 @@ export class LinuxCommandExecutor {
     const answered = (offeredPassword ?? this._scenarioStdin ?? '').split('\n');
     const target = wireExecTarget(args, this.vfs, this.cwd, this.userMgr.currentUser, this.sshHomeDir());
     let jumpAnswers = 0;
+    if (target !== null) {
+      const unread = configFileFailure({ flags: splitSshFlags(args), fs: this.fileAccess(), cwd: this.cwd });
+      if (unread !== null) return { output: [...target.identityWarnings, unread].join('\n'), exitCode: 255 };
+    }
     if (target === null || target.jumps.length === 0) {
       const refusal = sshClientRefusal(this.buildSshClientOpts(args, this._cmdEnv, answered[0] || undefined));
       if (refusal) return this.finishSshClientResult(refusal);
@@ -4158,6 +4172,7 @@ export class LinuxCommandExecutor {
         const absolute = this.vfs.normalizePath(path, this.cwd);
         return this.fileAccess().readFile(absolute);
       },
+      readFailure: (path) => this.readFailureForUser(path),
       stdin,
     });
     return { output, exitCode, ...(stderr === '' ? {} : { stderr, interleaved: lines.map((line) => line.text).join('\n') }) };
@@ -4175,6 +4190,7 @@ export class LinuxCommandExecutor {
       zoneOffsetMinutes: (atMs) => ZonedDate.in(atMs, this.localZone()).offsetMinutes(),
       nowSeconds: () => Math.floor(this.simulatedDate().getTime() / 1000),
       agent: keygenAgentOf(this.agentPort()),
+      writeRefusal: (absolute) => this.openRefusal(absolute),
     });
   }
 
@@ -4207,6 +4223,7 @@ export class LinuxCommandExecutor {
     return runSshCopyId(args.map((word) => this.expandTilde(word)), {
       home,
       readable: (path) => this.readForUser(path),
+      refusal: (path) => this.readFailureForUser(path),
       newestPublicKey: () => this.newestFirstPublicKeys(`${home}/.ssh`)[0] ?? null,
       agentKeys: async () => {
         const port = this.agentPort();
@@ -5252,8 +5269,8 @@ export class LinuxCommandExecutor {
     if ('path' in target) {
       const path = this.vfs.normalizePath(target.path, this.cwd);
       if (this.vfs.resolveInode(path) === null) {
-        const refusal = this.openRefusal(path, false);
-        if (refusal !== null) return refusal;
+        const refusal = this.openRefusal(this.vfs.path(target.path, this.cwd).named, false);
+        if (refusal !== null) return refusal === strerror('EISDIR') ? this.absenceReason(path) : refusal;
         const { uid, gid } = this.currentPathActor();
         if (!this.vfs.writeFile(path, '', uid, gid, this.umask)) return strerror('ENOSPC');
       } else {
@@ -6995,6 +7012,12 @@ export class LinuxCommandExecutor {
     return withOverrides(executor, { get vfs() { return executor.fileAccess(); } } as Partial<LinuxCommandExecutor>);
   }
 
+  private readFailureForUser(path: string): string {
+    const files = this.fileAccess();
+    const absolute = files.normalizePath(path, this.cwd);
+    return files.readRefusal(absolute) ?? files.absenceOf(absolute);
+  }
+
   private readForUser(path: string): string | null {
     return this.fileAccess().readFile(this.vfs.normalizePath(path, this.cwd));
   }
@@ -8484,12 +8507,12 @@ export class LinuxCommandExecutor {
         await runScriptAsync(this.ctx(), cmd, args, bridge, this.aliases, this.functions, 'direct', { ...identity, dashDiagnostics: startup.dash, stdin: this.scriptInput(stdin) }, this.buildIOContext(), startup.variables)), undefined, basenameOf(absPath));
   }
 
-  execvpErrno(program: string, environment: Record<string, string> = this.commandEnvironment()): 'ENOENT' | 'EACCES' | null {
+  execvpErrno(program: string, environment: Record<string, string> = this.commandEnvironment()): Errno | null {
     const located = this.executableNamed(program, environment);
     return typeof located === 'string' ? located : null;
   }
 
-  executableNamed(program: string, environment: Record<string, string> = this.commandEnvironment()): { readonly path: string } | 'ENOENT' | 'EACCES' {
+  executableNamed(program: string, environment: Record<string, string> = this.commandEnvironment()): { readonly path: string } | Errno {
     if (program.includes('/')) {
       const path = this.vfs.normalizePath(program, this.cwd);
       return this.execveErrno(path) ?? { path };
@@ -8510,7 +8533,7 @@ export class LinuxCommandExecutor {
     const adopted = this.withOracleProfile(environment);
     const failure = this.execvpErrno(typed, adopted);
     if (failure === 'ENOENT') return { kind: 'refused', output: `${typed}: ${typed === program ? 'command not found' : 'No such file or directory'}`, exitCode: 127 };
-    if (failure === 'EACCES') return { kind: 'refused', output: `${typed}: Permission denied`, exitCode: 126 };
+    if (failure !== null) return { kind: 'refused', output: `${typed}: ${strerror(failure)}`, exitCode: 126 };
     const report = missingHomeReport(program, (name) => adopted[name]);
     if (report !== null) return { kind: 'refused', ...report };
     return { kind: 'ready', program, environment: adopted };
@@ -8546,14 +8569,14 @@ export class LinuxCommandExecutor {
     ].flatMap((path) => path ?? []));
   }
 
-  private execveErrno(path: string): 'ENOENT' | 'EACCES' | null {
+  private execveErrno(path: string): Errno | null {
     const inode = this.vfs.resolveInode(path);
-    if (inode === null) return 'ENOENT';
+    if (inode === null) return this.vfs.lookupFailure(path);
     return inode.type === 'directory' || !this.mayExecute(path) ? 'EACCES' : null;
   }
 
   private envExecFailure(
-    program: string, errno: 'ENOENT' | 'EACCES', notes: string,
+    program: string, errno: Errno, notes: string,
   ): { output: string; exitCode: number; stderr: string; interleaved: string } {
     const failure = this.wrapperExecFailure('env', program, errno, 'quoted', notes);
     if (errno !== 'ENOENT' || !/\s/.test(program)) return failure;
@@ -8562,7 +8585,7 @@ export class LinuxCommandExecutor {
   }
 
   private wrapperExecFailure(
-    wrapper: string, program: string, errno: 'ENOENT' | 'EACCES', form: 'quoted' | 'failed-to-run' | 'failed-to-execute', before = '',
+    wrapper: string, program: string, errno: Errno, form: 'quoted' | 'failed-to-run' | 'failed-to-execute', before = '',
   ): { output: string; exitCode: number; stderr: string; interleaved: string } {
     const what = form === 'quoted' ? quoteLocale(program)
       : form === 'failed-to-execute' ? `failed to execute ${program}` : `failed to run command ${wrapper === 'nohup' ? quoteShell(program) : quoteLocale(program)}`;
@@ -8619,11 +8642,11 @@ export class LinuxCommandExecutor {
 
   private programInterpreting(path: string): { readonly name: string; readonly words: readonly string[] } | null {
     if (this.vfs.getType(path) !== 'file' || !this.mayExecute(path)) return null;
-    const line = parseShebangLine(this.vfs.readFile(path) ?? '');
+    const line = parseShebangLine(this.vfs.readFile(path, false) ?? '');
     if (line === null || !line.interpreter.startsWith('/')) return null;
-    const program = shippedCommandAt(line.interpreter, this.vfs.readFile(line.interpreter));
+    const program = shippedCommandAt(line.interpreter, this.vfs.readFile(line.interpreter, false));
     if (program === null || SHELL_INTERPRETERS.has(program)) return null;
-    if (program === 'env' && (line.argument === null || SHELL_INTERPRETERS.has(line.argument) || shippedCommandAt(resolveExePath(line.argument), this.vfs.readFile(resolveExePath(line.argument))) === null)) return null;
+    if (program === 'env' && (line.argument === null || SHELL_INTERPRETERS.has(line.argument) || shippedCommandAt(resolveExePath(line.argument), this.vfs.readFile(resolveExePath(line.argument), false)) === null)) return null;
     return { name: line.interpreter, words: [program, ...(line.argument === null ? [] : [line.argument])] };
   }
 
@@ -8633,10 +8656,10 @@ export class LinuxCommandExecutor {
       : this.isKnownCommand(word) ? this.fileInPlaceOf(word) : this.resolveExecutablePath(word, this.commandEnvironment().PATH);
     const program = path === null ? null : this.vfs.realpath(path);
     if (path === null || program === null) return null;
-    const command = shippedCommandAt(basenameOf(program) === basenameOf(path) || nameOnNftBackend(basenameOf(path)) !== null ? path : program, this.vfs.readFile(program));
+    const command = shippedCommandAt(basenameOf(program) === basenameOf(path) || nameOnNftBackend(basenameOf(path)) !== null ? path : program, this.vfs.readFile(program, false));
     const interpreter = command === null && !word.includes('/') ? this.programInterpreting(program) : null;
     if (interpreter !== null) return [...interpreter.words, path];
-    if (command === null && !word.includes('/') && this.isKnownCommand(word) && this.holdsScript(path, this.vfs.readFile(path) ?? '')) return [path];
+    if (command === null && !word.includes('/') && this.isKnownCommand(word) && this.holdsScript(path, this.vfs.readFile(path, false) ?? '')) return [path];
     return command === null ? null : [command, ...optionsImpliedByName(command, basenameOf(path))];
   }
 
@@ -9129,7 +9152,6 @@ export class LinuxCommandExecutor {
       let worst = 0;
       for (const entry of this.fstabEntries(errors)) {
         if (entry.options.includes('noauto') || this.mountTable.find(entry.target)) continue;
-        if (!fake && !this.vfs.exists(entry.target)) this.vfs.mkdirp(entry.target, 0o755, 0, 0);
         const outcome = this.mountFstabEntry(entry, fake);
         if (outcome.exitCode !== 0) { errors.push(outcome.output); worst = outcome.exitCode; }
       }
@@ -9147,8 +9169,8 @@ export class LinuxCommandExecutor {
       }
       const source = this.vfs.normalizePath(positionals[0], this.cwd);
       const target = this.vfs.normalizePath(positionals[1], this.cwd);
-      if (!this.vfs.exists(source)) return { output: `mount: ${source}: No such file or directory`, exitCode: 32 };
-      if (!this.vfs.exists(target)) return { output: `mount: ${target}: No such file or directory`, exitCode: 32 };
+      const refusal = this.mountPointRefusal(positionals[1], this.vfs.getType(source) !== 'file') ?? this.mountSourceRefusal(positionals[0], positionals[1]);
+      if (refusal !== null) return { output: refusal, exitCode: 32 };
       const entry = this.mountTable.bind(source, target, options);
       this.publishMountEvent('linux.mount.mounted', entry);
       return { output: '', exitCode: 0 };
@@ -9173,24 +9195,30 @@ export class LinuxCommandExecutor {
     // `10.0.0.2:/export` is not a local path: normalising it would mangle
     // the host part and lose the server the mount depends on.
     const rawSource = positionals[0];
+    const tag = /^(UUID|LABEL|PARTUUID|PARTLABEL)="?(.*?)"?$/.exec(rawSource);
+    const tagged = tag === null ? null : deviceCarryingTag(this.hardware.storage, tag[1], tag[2]);
+    if (tag !== null && tagged === null) return { output: `mount: ${positionals[1]}: can't find ${rawSource}.`, exitCode: 1 };
+    if (fstype === undefined && tag === null && !this.vfs.path(rawSource, this.cwd).exists()) {
+      fstype = rawSource.includes(':') ? 'nfs' : rawSource.startsWith('//') ? 'cifs' : undefined;
+    }
     const isNetworkSource = /^nfs/.test(fstype ?? '') || fstype === 'cifs' || rawSource.startsWith('//');
-    const source = isNetworkSource || !rawSource.includes('/') ? rawSource : this.vfs.normalizePath(rawSource, this.cwd);
+    const names = isNetworkSource || (fstype !== undefined && !rawSource.includes('/'));
+    const source = tagged ?? (names ? rawSource : this.vfs.normalizePath(rawSource, this.cwd));
     const target = this.vfs.normalizePath(positionals[1], this.cwd);
     if (isLoop) {
-      if (!this.vfs.exists(source)) {
-        if (/nonexistent/i.test(source)) {
-          return { output: `mount: ${positionals[0]}: failed to setup loop device: No such file or directory.`, exitCode: 32 };
-        }
-        this.vfs.writeFile(source, '', 0, 0, 0o644);
-      }
-    } else if (!isNetworkSource && source.startsWith('/dev/') && !this.hardware.storage.some(d => d.partitions.some(p => `/dev/${p.name}` === source) || d.devicePath === source)) {
-      return { output: `mount: ${positionals[0]}: error: special device does not exist (No such file or directory)`, exitCode: 32 };
+      if (this.vfs.getType(source) !== 'file') return { output: `mount: ${positionals[1]}: failed to setup loop device for ${rawSource}.`, exitCode: 32 };
     }
-    if (!this.vfs.exists(target)) return { output: `mount: ${positionals[1]}: No such file or directory`, exitCode: 32 };
+    const throughNfs = isNetworkSource && /^nfs/.test(fstype ?? '');
+    if (throughNfs) {
+      const refusal = this.nfsMountPointRefusal(positionals[1]);
+      if (refusal !== null) return { output: refusal, exitCode: 1 };
+    }
+    const refusal = this.mountPointRefusal(positionals[1]) ?? (isNetworkSource || !source.startsWith('/') || this.isStorageDevice(source) ? null : this.mountSourceRefusal(rawSource, positionals[1]));
+    if (refusal !== null) return { output: refusal, exitCode: 32 };
     if (fake) return { output: '', exitCode: 0 }; // validated only — no mount syscall, no state change
-    if (isNetworkSource && /^nfs/.test(fstype ?? '')) {
-      const refusal = this.attachNfsExport(source, target, options);
-      if (refusal) return { output: refusal, exitCode: 32 };
+    if (throughNfs) {
+      const failure = this.attachNfsExport(source, target, options);
+      if (failure) return { output: failure, exitCode: 32 };
     }
     const entry = this.mountTable.stack(new MountEntry({
       source: isLoop ? this.firstFreeLoopDevice() : source,
@@ -9201,6 +9229,51 @@ export class LinuxCommandExecutor {
     if (entry.fstype === 'tmpfs') this.vfs.mountFilesystem(target, tmpfsRootOf(entry.options), tmpfsCapacityKb(entry, this.vfs) * 1024);
     this.publishMountEvent('linux.mount.mounted', entry);
     return { output: '', exitCode: 0 };
+  }
+
+  private exposeDisks(): void {
+    const diskGid = this.userMgr.getGroup('disk')?.gid ?? 0;
+    for (const name of this.hardware.storage.flatMap((disk) => [disk.name, ...disk.partitions.map((partition) => partition.name)])) {
+      const number = blockDeviceNumber(name);
+      if (number !== null) this.vfs.createDevice(`/dev/${name}`, 'blockdev', number.major, number.minor, 0o660, 0, diskGid);
+    }
+  }
+
+  private isStorageDevice(path: string): boolean {
+    return this.hardware.storage.some((disk) => disk.devicePath === path || disk.partitions.some((partition) => `/dev/${partition.name}` === path));
+  }
+
+  private shownMountPoint(typed: string): string {
+    const path = this.vfs.path(typed, this.cwd);
+    return path.exists() ? path.realpath()?.value ?? typed : typed;
+  }
+
+  private mountPointRefusal(typed: string, wantsDirectory = true): string | null {
+    const target = this.vfs.path(typed, this.cwd);
+    const refused = (reason: string): string => `mount: ${this.shownMountPoint(typed)}: ${reason}.`;
+    if (target.exists()) return wantsDirectory && !target.isDirectory() ? refused('mount point is not a directory') : null;
+    const errno = target.absenceErrno();
+    if (errno === 'ENOTDIR') return refused('mount point is not a directory');
+    if (errno !== 'ENOENT') return refused(`mount(2) system call failed: ${strerror(errno)}`);
+    return refused(!target.lexists() ? 'mount point does not exist' : 'mount point is a symbolic link to nowhere');
+  }
+
+  private mountSourceRefusal(typed: string, mountPoint: string): string | null {
+    const source = this.vfs.path(typed, this.cwd);
+    if (source.exists()) return null;
+    const errno = source.absenceErrno();
+    const missing = `special device ${typed} does not exist`;
+    const reason = errno === 'ENOENT' ? missing : errno === 'ENOTDIR' ? `${missing} (a path prefix is not a directory)` : `mount(2) system call failed: ${strerror(errno)}`;
+    return `mount: ${this.shownMountPoint(mountPoint)}: ${reason}.`;
+  }
+
+  private nfsMountPointRefusal(typed: string): string | null {
+    const target = this.vfs.normalizePath(typed, this.cwd);
+    const type = this.vfs.getType(target);
+    if (type === 'directory') return null;
+    const errno = type === null ? this.vfs.path(target).absenceErrno() : 'ENOTDIR';
+    if (errno === 'ENOTDIR') return `mount.nfs: mount point ${typed} is not a directory`;
+    return errno === 'ENOENT' ? `mount.nfs: mount point ${typed} does not exist` : `mount.nfs: ${strerror(errno)}`;
   }
 
   private firstFreeLoopDevice(): string {
@@ -9364,23 +9437,32 @@ export class LinuxCommandExecutor {
     if (positionals.length === 0) return umountBadUsage();
     const lazy = args.includes('-l') || args.includes('--lazy');
     const lines: string[] = [];
-    let failures = 0;
+    let status = 0;
+    let restricted = this.userMgr.currentUid !== 0;
     for (const raw of positionals) {
       const target = this.vfs.normalizePath(raw, this.cwd);
+      if (restricted) {
+        const refusal = this.restrictedUnmountRefusal(raw);
+        lines.push(refusal.line);
+        if (refusal.stops) return { output: lines.join('\n'), exitCode: 1 };
+        status += refusal.staysRestricted ? UMOUNT_USAGE : UMOUNT_FAILED;
+        restricted = refusal.staysRestricted;
+        continue;
+      }
       if (!lazy && (this.cwd === target || this.cwd.startsWith(target + '/'))) {
         lines.push(`umount: ${raw}: target is busy.`);
-        failures++;
+        status += UMOUNT_FAILED;
         continue;
       }
       const entry = this.mountTable.find(target) ?? this.mountTable.find(raw);
       if (!entry) {
-        lines.push(`umount: ${raw}: ${this.vfs.exists(target) ? 'not mounted.' : 'no mount point specified.'}`);
-        failures++;
+        lines.push(`umount: ${raw}: ${this.unmountFailure(target)}`);
+        status += UMOUNT_FAILED;
         continue;
       }
       if (!this.mountTable.umount(entry.target)) {
         lines.push(`umount: ${raw}: not mounted.`);
-        failures++;
+        status += UMOUNT_FAILED;
         continue;
       }
       if (entry.fstype === 'tmpfs') this.vfs.unmountFilesystem(entry.target);
@@ -9388,8 +9470,22 @@ export class LinuxCommandExecutor {
       this.processMgr.wakeAllBlockedOn(entry.target);
       this.publishMountEvent('linux.mount.unmounted', entry);
     }
-    const exitCode = failures === 0 ? 0 : positionals.length > 1 ? 64 : 32;
-    return { output: lines.join('\n'), exitCode };
+    return { output: lines.join('\n'), exitCode: Math.min(status, 255) };
+  }
+
+  private restrictedUnmountRefusal(raw: string): { readonly line: string; readonly stops: boolean; readonly staysRestricted: boolean } {
+    const files = this.fileAccess();
+    const named = files.normalizePath(raw, this.cwd);
+    const target = files.exists(named) ? files.realpath(named) : null;
+    if (target === null) return { line: `umount: ${raw}: ${files.absenceOf(named)}`, stops: true, staysRestricted: true };
+    const mounted = (this.mountTable.find(target) ?? this.mountTable.find(raw)) !== undefined;
+    return { line: `umount: ${target}: ${mounted ? 'must be superuser to unmount.' : 'not mounted.'}`, stops: false, staysRestricted: !mounted };
+  }
+
+  private unmountFailure(target: string): string {
+    if (this.vfs.exists(target)) return 'not mounted.';
+    const errno = this.vfs.lookupFailure(target);
+    return errno === 'ENOENT' ? 'no mount point specified.' : `umount(2) system call failed: ${strerror(errno)}.`;
   }
 
   private handleFindmnt(args: string[]): { output: string; exitCode: number } {
@@ -9450,9 +9546,11 @@ export class LinuxCommandExecutor {
     });
   }
 
-  private openRefusal(absPath: string, append = false): string | null {
+  private openRefusal(named: string, append = false): string | null {
+    const path = this.vfs.path(named, '/', this.currentPathActor());
+    const absPath = path.value;
     if (this.vfs.protectedSymlinkRefuses(absPath, this.currentPathActor().uid)) return this.refuseOpen(absPath, 'Permission denied');
-    const unreachable = this.vfs.path(absPath, '/', this.currentPathActor()).traversalRefusal();
+    const unreachable = path.creationRefusal();
     if (unreachable !== null) return this.refuseOpen(absPath, unreachable);
     const existing = this.vfs.resolveInode(absPath);
     if (existing && existing.type === 'directory') return 'Is a directory';
@@ -9465,7 +9563,7 @@ export class LinuxCommandExecutor {
       return this.vfs.mediator?.opens(absPath, append ? 'a' : 'w') === false ? this.refuseOpen(absPath, 'Permission denied') : null;
     }
     if (this.vfs.isVirtualTree(absPath)) return this.refuseOpen(absPath, 'No such file or directory');
-    const parent = this.vfs.resolveInode(this.vfs.normalizePath(absPath + '/..', this.cwd))!;
+    const parent = path.parent().inode()!;
     if (this.vfs.mayCreate(absPath) !== null) return this.refuseOpen(absPath, 'Operation not permitted');
     if (!this.checkPermission(parent, 'w') || this.vfs.mediator?.creates(absPath, 'mknod') === false) return this.refuseOpen(absPath, 'Permission denied');
     return null;
@@ -9476,13 +9574,12 @@ export class LinuxCommandExecutor {
   }
 
   private absenceReason(absPath: string): string {
-    const path = this.vfs.path(absPath, '/', this.currentPathActor());
-    return path.traversalRefusal() ?? path.absence();
+    return this.vfs.path(absPath, '/', this.currentPathActor()).absence();
   }
 
   private openForReadingRefusal(absPath: string): string | null {
     const path = this.vfs.path(absPath, '/', this.currentPathActor());
-    const refusal = path.traversalRefusal() ?? (!path.exists() ? strerror('ENOENT') : path.canRead() ? null : strerror('EACCES'));
+    const refusal = path.traversalRefusal() ?? (!path.exists() ? path.absence() : path.canRead() ? null : strerror('EACCES'));
     return refusal === null ? null : this.refuseOpen(absPath, refusal, 'r');
   }
 
@@ -9624,7 +9721,7 @@ export class LinuxCommandExecutor {
         return this.openedByShell(() => {
           if (access === 'read') return this.openForReadingRefusal(absPath);
           const unreadable = access === 'update' && this.vfs.exists(absPath) ? this.openForReadingRefusal(absPath) : null;
-          return unreadable ?? this.openRefusal(absPath, access !== 'write');
+          return unreadable ?? this.openRefusal(this.vfs.path(path, this.cwd).named, access !== 'write');
         });
       },
       resolvePath: (path: string, cwd?: string) => {
@@ -9763,6 +9860,11 @@ export class LinuxCommandExecutor {
         return true;
       }
       const result = this.sourceStartupFile(program, path, variables, { interactive: invocation.interactive, login: program === 'bash' && invocation.login });
+      if (result === null && program === 'bash' && this.vfs.path(path).absenceErrno() !== 'ENOENT') {
+        const refusal = `bash: ${named}: ${this.vfs.absenceOf(path)}\n`;
+        output += refusal;
+        stderr += refusal;
+      }
       if (result === null) return false;
       variables = result.variables;
       exported = result.exported;
@@ -10864,11 +10966,11 @@ export class LinuxCommandExecutor {
         }
         const previousCwd = this.cwd;
         if (plan.directory !== null) {
-          const target = this.vfs.normalizePath(plan.directory, this.cwd);
-          const inode = this.vfs.resolveInode(target);
-          if (!inode || inode.type !== 'directory') {
-            const reason = !inode ? 'No such file or directory' : 'Not a directory';
-            const line = `${notes}env: cannot change directory to ${quoteLocale(plan.directory)}: ${reason}\n`;
+          const directory = this.vfs.path(plan.directory, this.cwd, this.currentPathActor());
+          const target = directory.value;
+          const reason = directory.directoryRefusal() ?? (directory.canExecute() ? null : strerror('EACCES'));
+          if (reason !== null) {
+            const line = `${notes}env: cannot change directory to ${quoteShell(plan.directory)}: ${reason}\n`;
             return { output: '', exitCode: 125, stderr: line, interleaved: line };
           }
           this.cwd = target;
@@ -11385,7 +11487,7 @@ export class LinuxCommandExecutor {
           const files = this.fileAccess();
           if (!files.exists(absPath)) {
             const absence = files.absenceOf(absPath);
-            return { output: `${script}: ${absence}`, exitCode: absence === 'Permission denied' ? 126 : 127 };
+            return { output: `${script}: ${absence}`, exitCode: absence === strerror('ENOENT') ? 127 : 126 };
           }
           if (this.vfs.getType(absPath) === 'directory') return { output: `${script}: Is a directory`, exitCode: 126 };
           const startup = this.directScriptStartup(absPath, script);
@@ -11722,7 +11824,7 @@ export class LinuxCommandExecutor {
     const absDir = this.vfs.normalizePath(dirArg, baseCwd);
     const dirInode = this.vfs.resolveInode(absDir);
     if (!dirInode) {
-      return { kind: 'result', output: `run-parts: failed to open directory ${dirArg}: No such file or directory`, exitCode: 1 };
+      return { kind: 'result', output: `run-parts: failed to open directory ${dirArg}: ${this.absenceReason(absDir)}`, exitCode: 1 };
     }
     if (dirInode.type !== 'directory') {
       return { kind: 'result', output: `run-parts: ${dirArg}: Not a directory`, exitCode: 1 };
@@ -12061,7 +12163,7 @@ export class LinuxCommandExecutor {
       agentUnavailable: socket === undefined || socket === ''
         ? 'Could not open a connection to your authentication agent.'
         : 'Error connecting to agent: No such file or directory',
-      reader: { readFile: (path: string) => files.readFile(absolute(path)) },
+      reader: { readFile: (path: string) => files.readFile(absolute(path)), readFailure: (path: string) => files.readRefusal(absolute(path)) ?? files.absenceOf(absolute(path)) },
       homeDir: this.sshHomeDir(),
       release: OPENSSH_UBUNTU_22_04,
       privateKeyMode: (path: string) => {
@@ -13664,7 +13766,11 @@ export class LinuxCommandExecutor {
   private cmdLsof(args: string[]): { output: string; exitCode: number; stderr?: string; interleaved?: string } {
     const run = runLsof(args, this.lsofRows(), {
       uidOf: (name) => this.userMgr.getUser(name)?.uid ?? null,
-      fileExists: (path) => this.vfs.lstat(this.vfs.normalizePath(path, this.cwd)) !== null,
+      statFailure: (path) => (this.path(path).exists() ? null : this.path(path).absence()),
+      linkAt: (path) => {
+        const entry = this.path(path).lstatNode();
+        return entry?.type === 'symlink' ? this.vfs.linkTarget(entry) : null;
+      },
       absolute: (path) => this.vfs.normalizePath(path, this.cwd),
     });
     return run.stderr === ''

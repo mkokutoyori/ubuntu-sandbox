@@ -1,3 +1,4 @@
+import { errnoNumber, errnoNumberOfText } from '@/network/core/Errno';
 import { RSYNC_VERSION } from './RsyncUsage';
 
 export const RERR = {
@@ -20,18 +21,12 @@ export function exitLine(code: number, place: string, role: RsyncRole): string {
   return `rsync ${kind}: ${NAMES[code] ?? 'unexplained error'} (code ${code}) at ${place} [${role}=${RSYNC_VERSION}]`;
 }
 
-const ERRNO: Readonly<Record<string, number>> = {
-  'Operation not permitted': 1, 'No such file or directory': 2, 'Permission denied': 13, 'File exists': 17, 'Not a directory': 20, 'Is a directory': 21,
-  'Read-only file system': 30, 'No space left on device': 28, 'Directory not empty': 39, 'Connection refused': 111, 'No route to host': 113,
-  'Network is unreachable': 101, 'Connection timed out': 110, 'Connection reset by peer': 104,
-};
-
 export function systemError(role: RsyncRole, message: string, reason: string): string {
-  return `rsync: [${role}] ${message}: ${reason} (${ERRNO[reason] ?? 5})`;
+  return `rsync: [${role}] ${message}: ${reason} (${errnoNumberOfText(reason) ?? errnoNumber('EIO')})`;
 }
 
 export class RsyncExit extends Error {
-  constructor(readonly code: number, readonly place: string, readonly lines: readonly string[] = []) {
+  constructor(readonly code: number, readonly place: string, readonly lines: readonly string[] = [], readonly role?: RsyncRole) {
     super(lines.join('\n'));
   }
 }

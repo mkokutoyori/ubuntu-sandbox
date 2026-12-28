@@ -1,3 +1,4 @@
+import { strerror } from '@/network/core/Errno';
 import { simulationNowMs } from '@/network/core/SystemClock';
 
 import {
@@ -76,7 +77,7 @@ export async function runNmap(host: ScanHost, args: string[]): Promise<NmapRunRe
     const text = host.readFile(options.inputFile);
     if (text === null) {
       return refuse(`Failed to open input file ${options.inputFile}`
-        + ' for reading: No such file or directory');
+        + ` for reading: ${host.readFailure?.(options.inputFile) ?? strerror('ENOENT')}`);
     }
     options.targets = [...options.targets, ...readHostSpecs(text)];
   }
@@ -86,7 +87,7 @@ export async function runNmap(host: ScanHost, args: string[]): Promise<NmapRunRe
     const text = host.readFile(options.excludeFile);
     if (text === null) {
       return refuse(`Failed to open exclude file ${options.excludeFile}`
-        + ' for reading: No such file or directory');
+        + ` for reading: ${host.readFailure?.(options.excludeFile) ?? strerror('ENOENT')}`);
     }
     excludeSpecs.push(...readHostSpecs(text));
   }

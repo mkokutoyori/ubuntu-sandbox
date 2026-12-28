@@ -8,6 +8,7 @@
  * Reference: DESIGN-SSH-SFTP.md section 9.
  */
 
+import type { Errno } from '@/network/core/Errno';
 import type {
   DirEntry,
   INode,
@@ -179,6 +180,10 @@ export class LinuxSftpFSAdapter implements ISftpFileSystem {
 
   permits(path: string, mode: 'r' | 'w' | 'x', uid: number, gid: number, gids: readonly number[]): boolean | null {
     return this.vfs.permits(path, mode, uid, gid, gids);
+  }
+
+  absenceErrno(path: string): Errno {
+    return this.vfs.path(path).absenceErrno();
   }
 
   inodeFacts(path: string): InodeFacts | null {

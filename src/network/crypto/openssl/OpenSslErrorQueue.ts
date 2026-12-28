@@ -130,10 +130,12 @@ export const DIRECTORY_READ: readonly QueuedError[] = [
   { code: 0x10080002, library: 'BIO routines', routine: 'file_read', reason: 'system lib', file: BSS_FILE, line: 150 },
 ];
 
+const STAT_FAILURES: ReadonlySet<Errno> = new Set<Errno>(['ENOENT', 'ENOTDIR', 'ELOOP']);
+
 export function storeOpenFailed(path: string, errno: Errno): readonly QueuedError[] {
   return [
     UNREGISTERED_SCHEME,
-    ...(errno === 'ENOENT'
+    ...(STAT_FAILURES.has(errno)
       ? [systemFailure(errno, 'file_open', FILE_STORE, 269, `calling stat(${path})`)]
       : openFailed(path, 'rb', errno)),
   ];

@@ -264,7 +264,9 @@ export function scriptPreflight(ctx: ShellContext, scriptPath: string, invocatio
   const refused = (exitCode: number, reason: string): Preflight => ({ refused: { output: `${reason}\n`, exitCode } });
   const inode = ctx.vfs.resolveInode(absPath);
   if (!inode) {
-    return dash ? refused(2, `${shellName}: 0: cannot open ${scriptPath}: No such file`) : refused(127, `${shellName}: ${scriptPath}: No such file or directory`);
+    const failure = ctx.vfs.lookupFailure(absPath);
+    const missing = failure === 'ENOENT' || failure === 'ENOTDIR';
+    return dash ? refused(2, `${shellName}: 0: cannot open ${scriptPath}: ${missing ? 'No such file' : strerror(failure)}`) : refused(failure === 'ENOENT' ? 127 : EX_NOEXEC, `${shellName}: ${scriptPath}: ${strerror(failure)}`);
   }
   if (inode.type === 'directory') {
     if (dash) return { refused: { output: '', exitCode: 0 } };

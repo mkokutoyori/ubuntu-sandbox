@@ -176,7 +176,7 @@ describe('visudo — editor UI flow', () => {
     await flush();
 
     expect(pcSession.inputMode.type).toBe('normal');
-    expect(pcSession.lines.some((l) => l.text.includes('must be root'))).toBe(true);
+    expect(pcSession.lines.some((l) => l.text.includes('visudo: /etc/sudoers: Permission denied'))).toBe(true);
   });
 
   it('a user who elevated via "sudo su -" in this session CAN run visudo (session-scoped, not device-global)', async () => {
@@ -197,7 +197,7 @@ describe('visudo — editor UI flow', () => {
     await flush();
 
     expect(pcSession.inputMode.type).toBe('editor');
-    expect(pcSession.lines.some((l) => l.text.includes('must be root'))).toBe(false);
+    expect(pcSession.lines.some((l) => l.text.includes('visudo: /etc/sudoers: Permission denied'))).toBe(false);
   });
 
   it('visudo -c still runs the (non-editor) syntax check path', async () => {

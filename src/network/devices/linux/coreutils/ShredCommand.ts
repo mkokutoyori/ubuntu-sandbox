@@ -63,7 +63,10 @@ export function runShred(args: readonly string[], io: CoreutilsIO): CoreutilsRun
       case 'x': exact = true; break;
       case 'z': zero = true; break;
       case 'R':
-        if (io.read(value).kind !== 'ok') return stop(`shred: ${quotef(value)}: No such file or directory`);
+        {
+          const source = io.read(value);
+          if (source.kind !== 'ok') return stop(`shred: ${quotef(value)}: ${readFailureText(source)}`);
+        }
         break;
       default: break;
     }

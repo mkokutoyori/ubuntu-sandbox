@@ -89,7 +89,8 @@ describe('what the real machine of the fixture has not', () => {
   beforeEach(boot);
   it('mount, umount, useradd and groupadd', async () => {
     expect(await asLea('mount /dev/sda1 /mnt; echo $?')).toBe('mount: /mnt: must be superuser to use mount.\n32');
-    expect(await asLea('umount /mnt; echo $?')).toBe('umount: /mnt: must be superuser to unmount.\n32');
+    expect(await asLea('umount /mnt; echo $?')).toBe('umount: /mnt: not mounted.\n1');
+    expect(await asLea('umount /proc; echo $?')).toBe('umount: /proc: must be superuser to unmount.\n32');
     expect(await asLea('groupadd x')).toBe('groupadd: Permission denied.\ngroupadd: cannot lock /etc/group; try again later.');
   });
   it('the group sudo gives nothing without sudo', async () => {

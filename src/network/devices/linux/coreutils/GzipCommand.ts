@@ -1,3 +1,4 @@
+import { strerror } from '@/network/core/Errno';
 import { bytesToFileText, fileTextToBytes } from '@/crypto/encoding';
 import { simulationNowMs } from '@/network/core/SystemClock';
 import { crc32, gzipCompress, gzipDecompressTolerant, isGzip, ZlibError } from '@/network/rsyslog/Zlib';
@@ -210,13 +211,16 @@ export function cmdGzip(ctx: ArchiveCtx, args: string[], program: Program): CmdR
     const shown = operand;
     let abs = ctx.fs.normalizePath(operand, directoryAbs ?? ctx.cwd);
     let node = ctx.fs.resolveInode(abs, true);
-    if (node === null && o.decompress && suffixOf(operand, o) === null) {
+    const unseen = node === null ? ctx.fs.absenceOf(abs) : null;
+    if (unseen === strerror('ENOENT') && o.decompress && suffixOf(operand, o) === null) {
       const withSuffix = ctx.fs.normalizePath(`${operand}${o.suffix}`, directoryAbs ?? ctx.cwd);
       const alternative = ctx.fs.resolveInode(withSuffix, true);
       if (alternative !== null) { abs = withSuffix; node = alternative; }
-      else { failure(`gzip: ${operand}${o.suffix}: No such file or directory`); return; }
+      else { failure(`gzip: ${operand}${o.suffix}: ${ctx.fs.absenceOf(withSuffix)}`); return; }
     }
-    if (node === null) { failure(`gzip: ${shown}: No such file or directory`); return; }
+    const followsLinks = o.toStdout || o.test || o.list || o.force;
+    if (!followsLinks && ctx.fs.lstat(abs)?.type === 'symlink' && node?.type !== 'directory') { failure(`gzip: ${shown}: ${strerror('ELOOP')}`); return; }
+    if (node === null) { failure(`gzip: ${shown}: ${unseen}`); return; }
     if (node.type === 'directory') {
       if (!o.recursive) { failure(`gzip: ${shown} is a directory -- ignored`, 2); return; }
       for (const child of ctx.fs.listDirectory(abs) ?? []) {

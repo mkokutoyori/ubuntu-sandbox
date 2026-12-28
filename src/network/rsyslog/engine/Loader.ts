@@ -1,3 +1,4 @@
+import { strerror } from '@/network/core/Errno';
 import { NvList, type ConfigObject, type Expr, type Location, type Stmt } from '../config/Ast';
 import { decodePriorityFilter, decodePropertyFilter } from '../config/Filters';
 import { bindFunctionData, prepareFunctions, checkFunctionCall } from '../config/Expressions';
@@ -1106,7 +1107,7 @@ export class ConfigLoader implements ConfigSink {
     if (matches.length === 0) {
       if (hasWildcard) return false;
       if (!optional) {
-        this.reportAt(`error accessing config file or directory '${target}' [cwd:/]: No such file or directory`);
+        this.reportAt(`error accessing config file or directory '${target}' [cwd:/]: ${files.absenceOf?.(target) ?? strerror('ENOENT')}`);
         return true;
       }
       return false;
@@ -1441,7 +1442,7 @@ export class ConfigLoader implements ConfigSink {
   loadFile(path: string): LoadedConfig {
     const text = this.options.host.files.read(path);
     if (text === null) {
-      this.log.error(`could not open config file '${path}': No such file or directory`, RS_RET.CONF_FILE_NOT_FOUND);
+      this.log.error(`could not open config file '${path}': ${this.options.host.files.absenceOf?.(path) ?? strerror('ENOENT')}`, RS_RET.CONF_FILE_NOT_FOUND);
       this.config.hadErrors = true;
       return this.config;
     }

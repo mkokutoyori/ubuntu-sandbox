@@ -32,6 +32,15 @@ export function parseBackupControl(program: string, word: string | undefined): B
   return argumentFailure(program, matched, word, 'backup type', BACKUP_LIST);
 }
 
+export type UpdateControl = 'all' | 'none' | 'older';
+
+const UPDATE_LIST: readonly UpdateControl[] = ['all', 'none', 'older'];
+
+export function parseUpdateControl(program: string, word: string): UpdateControl | string {
+  const matched = matchArgument(word, UPDATE_LIST.map((name) => [name, name] as const));
+  return matched === 'invalid' || matched === 'ambiguous' ? argumentFailure(program, matched, word, '--update', UPDATE_LIST) : matched;
+}
+
 function numberedBackupIndex(vfs: VirtualFileSystem, path: string): number {
   const slash = path.lastIndexOf('/');
   const directory = slash <= 0 ? '/' : path.slice(0, slash);

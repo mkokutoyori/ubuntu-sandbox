@@ -7,7 +7,6 @@ import type { LoggerHost, LoggerOpen } from './LoggerTool';
 const UDP = 2;
 const TCP = 4;
 const JOURNAL_SOCKETS = new Set(['/dev/log', '/run/systemd/journal/dev-log']);
-const NOT_FOUND = { error: 'No such file or directory' } as const;
 
 function encodeNative(lines: string[]): Uint8Array {
   const encoder = new TextEncoder();
@@ -87,7 +86,7 @@ export function loggerHost(executor: LinuxCommandExecutor, stdinText: string | u
           },
         };
       }
-      if (!JOURNAL_SOCKETS.has(path)) return NOT_FOUND;
+      if (!JOURNAL_SOCKETS.has(path)) return { error: vfs.exists(path) ? 'Connection refused' : vfs.absenceOf(path) };
       return types & UDP ? open() : { error: 'Protocol wrong type for socket' };
     },
     connectInet: (server, service, type) => {
@@ -113,7 +112,7 @@ export function loggerHost(executor: LinuxCommandExecutor, stdinText: string | u
     readFile: (path) => {
       const absolute = vfs.normalizePath(path, executor.getCwd());
       const inode = vfs.resolveInode(absolute);
-      if (!inode) return NOT_FOUND;
+      if (!inode) return { error: vfs.absenceOf(absolute) };
       const groups = userMgr.processGroups().map((group) => group.gid);
       if (!vfs.checkAccess(inode, 'r', userMgr.currentUid, userMgr.currentGid, groups)) return { error: 'Permission denied' };
       if (inode.type === 'directory') return { error: 'Is a directory' };

@@ -47,9 +47,9 @@ function fileFaults(vfs: VirtualFileSystem, path: string, options: VisudoCheckOp
 export function checkSudoersFile(
   vfs: VirtualFileSystem, path: string, hostname: string, options: VisudoCheckOptions,
 ): { readonly stdout: string[]; readonly stderr: string[]; readonly exitCode: number } {
-  if (vfs.resolveInode(path) === null) {
-    return { stdout: [], stderr: options.quiet ? [] : [`visudo: unable to open ${path}: No such file or directory`], exitCode: 1 };
-  }
+  const refusal = vfs.readRefusal(path);
+  if (refusal !== null) return { stdout: [], stderr: options.quiet ? [] : [`visudo: unable to open ${path}: ${refusal}`], exitCode: 1 };
+  if (vfs.getType(path) === 'directory') return { stdout: [], stderr: ['input in flex scanner failed'], exitCode: 2 };
   const parsed = readSudoers(vfs, path, 'visudo', hostname);
   const syntax = sudoersSyntax(parsed, options.strict);
   const said = options.quiet ? [] : syntax.stderr;

@@ -116,7 +116,7 @@ export function runHead(args: readonly string[], io: CoreutilsIO): CoreutilsRun 
     const label = name === '-' ? 'standard input' : name;
     const quick = name !== '-' && options.unit === 'bytes' && !options.allButLast ? io.readBytes?.(name, options.count) ?? null : null;
     const read = name === '-' ? { kind: 'ok' as const, text: io.stdin ?? '' } : quick !== null ? { kind: 'ok' as const, text: quick } : io.read(name);
-    if (read.kind === 'missing' || read.kind === 'denied' || read.kind === 'loop') {
+    if (read.kind === 'missing' || read.kind === 'denied' || read.kind === 'unresolved') {
       streams.diagnostic(`head: cannot open ${quoteShell(name)} for reading: ${readFailureText(read)}`);
       streams.exitCode = 1;
       continue;

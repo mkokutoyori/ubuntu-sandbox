@@ -1,7 +1,7 @@
 import { strerror } from '@/network/core/Errno';
 import { applyMode, compileMode } from '../ChmodMode';
 import { getoptDiagnostic, shortOptions, type LongOption } from '../commands/Getopt';
-import { actorOf, displayedComponent, type ShellContext } from '../LinuxFileCommands';
+import { actorOf, blockingComponent, displayedComponent, type ShellContext } from '../LinuxFileCommands';
 import { Streams, docsResult, quoteLocale, quoteShell, usageFailure, type CoreutilsRun } from './CoreutilsKit';
 
 const LONG_OPTIONS: readonly LongOption[] = [
@@ -64,20 +64,13 @@ export function runMkdir(ctx: ShellContext, args: readonly string[]): CoreutilsR
     const absPath = path.value;
     if (absPath.startsWith('/proc/') && !path.exists()) { fail(operand, 'No such file or directory'); continue; }
     if (parents) {
-      if (path.exists()) {
-        if (path.type() !== 'directory') fail(operand, 'File exists');
-        continue;
-      }
-      const blocker = (() => {
-        for (let probe = path.parent(); probe.value !== '/'; probe = probe.parent()) {
-          if (probe.exists()) return probe.type() === 'directory' ? null : probe.value;
-        }
-        return null;
-      })();
+      if (path.isDirectory()) continue;
+      const blocker = blockingComponent(ctx, path, operand);
       if (blocker !== null) {
-        const segments = operand.replace(/\/+$/, '').split('/');
-        const depth = absPath.split('/').length - blocker.split('/').length;
-        fail(segments.slice(0, Math.max(1, segments.length - depth)).join('/'), 'Not a directory');
+        if (blocker.last && blocker.isLink && ctx.vfs.symlinkLoops(blocker.entry.value)) {
+          streams.diagnostic(`mkdir: cannot stat ${quoteLocale(operand)}: ${strerror('ELOOP')}`);
+          streams.exitCode = 1;
+        } else fail(blocker.shown, blocker.reason);
         continue;
       }
       const missing: string[] = [];
@@ -89,8 +82,7 @@ export function runMkdir(ctx: ShellContext, args: readonly string[]): CoreutilsR
       let blocked = false;
       for (const component of missing) {
         const last = component === absPath;
-        const parentType = ctx.vfs.getType(component.slice(0, component.lastIndexOf('/')) || '/');
-        if (parentType !== 'directory') { fail(operand, 'Not a directory'); blocked = true; break; }
+        if (ctx.vfs.exists(component)) continue;
         const frozen = ctx.vfs.mayCreate(component);
         if (frozen !== null) { fail(operand, strerror(frozen)); blocked = true; break; }
         ctx.vfs.mkdir(component, last ? finalMode : defaultMode | INTERMEDIATE_BITS, ctx.uid, ctx.gid);
@@ -99,16 +91,14 @@ export function runMkdir(ctx: ShellContext, args: readonly string[]): CoreutilsR
       if (blocked) continue;
       continue;
     }
-    if (ctx.vfs.exists(absPath) || path.lexists()) { fail(operand, 'File exists'); continue; }
-    const parentNode = path.parent().inode();
-    if (parentNode !== null && parentNode.type !== 'directory') { fail(operand, 'Not a directory'); continue; }
+    if (path.entry().lexists()) { fail(operand, 'File exists'); continue; }
+    const unreachable = path.traversalRefusal();
+    if (unreachable !== null) { fail(operand, unreachable); continue; }
     const frozen = ctx.vfs.mayCreate(absPath);
     if (frozen !== null) { fail(operand, strerror(frozen)); continue; }
-    if (path.parent().inode() && !path.acceptsCreation('mkdir')) { fail(operand, 'Permission denied'); continue; }
+    if (!path.acceptsCreation('mkdir')) { fail(operand, 'Permission denied'); continue; }
     if (!ctx.vfs.mkdir(absPath, finalMode, ctx.uid, ctx.gid)) {
-      if (ctx.vfs.freeInodes() === 0) { fail(operand, 'No space left on device'); continue; }
-      const parentType = ctx.vfs.getType(absPath.slice(0, absPath.lastIndexOf('/')) || '/');
-      fail(operand, parentType === null ? 'No such file or directory' : 'Not a directory');
+      fail(operand, strerror(ctx.vfs.freeInodes() === 0 ? 'ENOSPC' : ctx.vfs.writeErrno));
       continue;
     }
     say(operand);

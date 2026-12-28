@@ -10,18 +10,6 @@ export interface ClientStreamsRun {
 }
 
 export class ClientStreams extends Streams {
-  private readonly chunks: WrittenChunk[] = [];
-
-  override stdout(text: string): void {
-    super.stdout(text);
-    if (text !== '') this.chunks.push({ fd: 1, text });
-  }
-
-  override stderr(text: string): void {
-    super.stderr(text);
-    if (text !== '') this.chunks.push({ fd: 2, text });
-  }
-
   reply(lines: readonly string[], errorsFrom: number): void {
     const text = (part: readonly string[]): string => part.map((line) => `${line}\n`).join('');
     this.stdout(text(lines.slice(0, errorsFrom)));
@@ -29,7 +17,7 @@ export class ClientStreams extends Streams {
   }
 
   exit(exitCode: number): ClientStreamsRun {
-    const { stdout, stderr, interleaved } = this.result();
-    return { output: stdout, stderr, interleaved, chunks: this.chunks, exitCode };
+    const { stdout, stderr, interleaved, chunks } = this.result();
+    return { output: stdout, stderr, interleaved, chunks, exitCode };
   }
 }

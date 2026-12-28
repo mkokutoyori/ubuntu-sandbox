@@ -1,5 +1,4 @@
 import type { LinuxCommand, LinuxCommandOption } from '../LinuxCommand';
-import { Deny } from '../../iam/policy/CommandPrivilegePolicy';
 
 const UMOUNT_OPTIONS: readonly LinuxCommandOption[] = [
   { flag: '-l', aliases: ['--lazy'], dest: 'lazy', description: 'Detach the filesystem now, clean up references later' },
@@ -15,7 +14,6 @@ export const umountCommand: LinuxCommand = {
   needsNetworkContext: false,
   usage: 'umount MOUNTPOINT',
   options: UMOUNT_OPTIONS,
-  privilege: { deny: Deny.unmountRefused },
   run: (ctx, args) => ctx.executor.handleUmount(args).output,
   runWithStatus: (ctx, args) => Promise.resolve(ctx.executor.handleUmount(args)),
 };

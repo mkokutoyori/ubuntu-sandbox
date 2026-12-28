@@ -39,10 +39,6 @@
   "command": "tar tzf /tmp/w/a.txt",
   "reason": "not reproduced yet, see TODO.md"
  },
- "216": {
-  "command": "column /tmp/w/nothere",
-  "reason": "not reproduced yet, see TODO.md"
- },
  "218": {
   "command": "column -c abc /tmp/w/a.txt",
   "reason": "not reproduced yet, see TODO.md"
@@ -121,14 +117,6 @@
  },
  "307": {
   "command": "mount /dev/nosuch /mnt",
-  "reason": "not reproduced yet, see TODO.md"
- },
- "308": {
-  "command": "umount /nosuch",
-  "reason": "not reproduced yet, see TODO.md"
- },
- "309": {
-  "command": "umount",
   "reason": "not reproduced yet, see TODO.md"
  },
  "310": {

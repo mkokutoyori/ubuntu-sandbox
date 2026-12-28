@@ -24,7 +24,7 @@ import { simulationDate } from '@/network/core/SystemClock';
 
 import { base64ToBytes, bytesToBase64, bytesToFileText, fileTextToBytes } from '@/crypto/encoding';
 import type { LinuxCommand } from '../LinuxCommand';
-import { asDispatch, type CoreutilsIO, type CoreutilsRun } from '../../coreutils/CoreutilsKit';
+import { asDispatch, readFailureText, Streams, type CoreutilsIO, type CoreutilsRun } from '../../coreutils/CoreutilsKit';
 import { coreutilsIO } from '../../coreutils/CoreutilsFiles';
 import { runTac } from '../../coreutils/TacCommand';
 import { runFmt } from '../../coreutils/FmtCommand';
@@ -310,7 +310,45 @@ export const joinCommand = viaCoreutils(coreutil(
 
 // ─── column ─────────────────────────────────────────────────────────
 
-export const columnCommand = coreutil(
+function runColumn(args: readonly string[], io: CoreutilsIO): CoreutilsRun {
+  const set = GNU_OPTION_SETS.column;
+  let table = false;
+  let sep: string | null = null;
+  const files: string[] = [];
+  for (const item of shortOptions([...args], set.optstring, set.long)) {
+    if (item.kind === 'operand') files.push(item.value);
+    else if (item.kind === 'option' && item.letter === 't') table = true;
+    else if (item.kind === 'option' && item.letter === 's') sep = item.argument ?? null;
+  }
+  const streams = new Streams();
+  const contents: string[] = [];
+  if (files.length === 0) contents.push(io.stdin ?? '');
+  for (const file of files) {
+    const read = io.read(file === '-' ? './-' : file);
+    if (read.kind === 'ok') { contents.push(read.text); continue; }
+    streams.exitCode = 1;
+    streams.diagnostic(`column: ${read.kind === 'directory' ? 'read failed' : file}: ${readFailureText(read)}`);
+    if (read.kind === 'directory') return streams.result();
+  }
+  const lines = contents.flatMap(content => toLines(content)).filter(l => l !== '');
+  if (lines.length === 0) return streams.result();
+  if (!table) {
+    streams.stdout(`${lines.join('\n')}\n`);
+    return streams.result();
+  }
+  const splitter = sep === null
+    ? /\s+/
+    : new RegExp(`[${sep.replace(/[.*+?^${}()|[\]\\-]/g, '\\$&')}]`);
+  const rows = lines.map(l => l.split(splitter));
+  const columns: TableColumn<string[]>[] = Array.from(
+    { length: Math.max(0, ...rows.map(row => row.length)) },
+    (_, i) => ({ header: '', value: (row: string[]) => row[i] ?? '' }),
+  );
+  streams.stdout(`${renderTableText(rows, columns, { gap: 2, rule: false, header: false }).replace(/\n$/, '')}\n`);
+  return streams.result();
+}
+
+export const columnCommand = viaCoreutils(coreutil(
   'column', 'column [-t] [-s SEP] [FILE]...',
   'Columnate the input. -t builds an aligned table; -s gives the input\n'
   + 'delimiters instead of whitespace.',
@@ -318,33 +356,8 @@ export const columnCommand = coreutil(
     { flag: '-t', description: 'Build an aligned table' },
     { flag: '-s', description: 'Input delimiters', takesArg: true, argName: 'SEP' },
   ],
-  (ctx, rawArgs, stdin) => {
-    const set = GNU_OPTION_SETS.column;
-    let table = false;
-    let sep: string | null = null;
-    const files: string[] = [];
-    for (const item of shortOptions(rawArgs, set.optstring, set.long)) {
-      if (item.kind === 'operand') files.push(item.value);
-      else if (item.kind === 'option' && item.letter === 't') table = true;
-      else if (item.kind === 'option' && item.letter === 's') sep = item.argument ?? null;
-    }
-    const got = inputs(ctx, files, stdin, 'column');
-    if (!Array.isArray(got)) return got;
-
-    const lines = got.flatMap(content => toLines(content)).filter(l => l !== '');
-    if (!table) return lines.join('\n');
-
-    const splitter = sep === null
-      ? /\s+/
-      : new RegExp(`[${sep.replace(/[.*+?^${}()|[\]\\-]/g, '\\$&')}]`);
-    const rows = lines.map(l => l.split(splitter));
-    const columns: TableColumn<string[]>[] = Array.from(
-      { length: Math.max(0, ...rows.map(row => row.length)) },
-      (_, i) => ({ header: '', value: (row: string[]) => row[i] ?? '' }),
-    );
-    return renderTableText(rows, columns, { gap: 2, rule: false, header: false });
-  },
-);
+  () => '',
+), runColumn);
 
 // ─── cmp ────────────────────────────────────────────────────────────
 

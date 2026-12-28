@@ -309,7 +309,7 @@ function insmod(ctx: LinuxCommandContext, args: readonly string[]): Outcome {
     if (filename === '-') return refused('this tool does not support loading from stdin!');
     const { vfs, kernelModules: table, identity } = ctx.executor;
     const path = vfs.realpath(vfs.normalizePath(filename, ctx.executor.getCwd()));
-    if (path === null || !vfs.exists(path)) return refused(`could not load module ${filename}: No such file or directory`);
+    if (path === null || !vfs.exists(path)) return refused(`could not load module ${filename}: ${vfs.absenceOf(vfs.normalizePath(filename, ctx.executor.getCwd()))}`);
     const module = table.describe(moduleNamed(path));
     if (module === undefined || path.replace(/^\/usr/, '') !== table.filenameOf(module)) return refused(`could not insert module ${filename}: Invalid module format`);
     const missing = module.depends.filter((name) => !table.has(name));

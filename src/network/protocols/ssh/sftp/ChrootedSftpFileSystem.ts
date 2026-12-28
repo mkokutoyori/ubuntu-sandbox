@@ -5,6 +5,7 @@
  * results never leak the parent prefix. Matches sshd ChrootDirectory.
  */
 
+import type { Errno } from '@/network/core/Errno';
 import type { Acl } from '@/network/devices/linux/acl/PosixAcl';
 import { type Result, err, ok, propagateErr } from '../Result';
 import type {
@@ -44,6 +45,10 @@ export class ChrootedSftpFileSystem implements ISftpFileSystem {
   stat(path: string): Result<SftpFileAttrs> { return this.base.stat(this.toReal(path)); }
   setTimes(path: string, times: { readonly atime: number; readonly mtime: number }): Result<void> {
     return this.base.setTimes?.(this.toReal(path), times) ?? err({ kind: 'IO_ERROR', message: 'utimes not supported' });
+  }
+
+  absenceErrno(path: string): Errno {
+    return this.base.absenceErrno?.(this.toReal(path)) ?? 'ENOENT';
   }
 
   inodeFacts(path: string): InodeFacts | null {

@@ -1,3 +1,4 @@
+import { strerror } from '@/network/core/Errno';
 import { agentKeyOf, type SshAgentKeyReader } from './SshAgent';
 import { callAgent, type AgentCall, type AgentPort } from './agent/AgentService';
 import type { AgentIdentityEntry } from './agent/AgentWire';
@@ -161,7 +162,7 @@ function* addFile(
 ): AgentProgram<boolean> {
   const material = host.reader.readFile(path);
   if (material === null) {
-    lines.push(`${path}: No such file or directory`);
+    lines.push(`${path}: ${host.reader.readFailure?.(path) ?? strerror('ENOENT')}`);
     return false;
   }
   const mode = host.privateKeyMode(path);
@@ -200,7 +201,7 @@ function* addFile(
 function* deleteFile(path: string, host: SshAgentHost, quiet: boolean, lines: string[]): AgentProgram<boolean> {
   const key = loadPublic(path, host);
   if (key === null) {
-    lines.push(`Bad key file ${path}: No such file or directory`);
+    lines.push(`Bad key file ${path}: ${strerror('ENOENT')}`);
     return false;
   }
   if (!(yield { op: 'remove', blob: base64ToBytes(key.blob) })) {

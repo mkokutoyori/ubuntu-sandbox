@@ -25,8 +25,8 @@ function journalDisk(executor: LinuxCommandExecutor): JournalDisk {
     existsNoFollow: (name) => vfs.resolveInode(path(name).value, false) !== null,
     isDirectory,
     open: (name) => {
-      const refusal = path(name).openRefusal();
-      if (refusal !== null) return { errno: refusal === 'Permission denied' ? 'EACCES' : refusal === 'No such file or directory' ? 'ENOENT' : 'ELOOP' };
+      const entry = path(name);
+      if (entry.openRefusal() !== null) return { errno: entry.exists() ? 'EACCES' : entry.absenceErrno() };
       const type = vfs.resolveInode(path(name).value)?.type;
       return { kind: type === 'file' ? 'regular' : type === 'directory' ? 'directory' : 'other' };
     },

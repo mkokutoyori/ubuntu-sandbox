@@ -411,7 +411,7 @@ function skipsDirectoryEntry(name: string): boolean {
 }
 
 export function readSudoers(vfs: VirtualFileSystem, start: string, reader: SudoersReader, hostname: string) {
-  const missing = (path: string): string => (reader === 'sudo' ? `unable to stat ${path}: No such file or directory` : `${path}: No such file or directory`);
+  const missing = (path: string): string => (reader === 'sudo' ? `unable to stat ${path}: ${vfs.absenceOf(path)}` : `${path}: ${vfs.absenceOf(path)}`);
   const consulted = new Set<string>([start]);
   const openFile = (path: string, report: (text: string) => void): IncludedFile | null => {
     consulted.add(path);

@@ -1,3 +1,4 @@
+import { errnoNumber, errnoNumberOfText } from '@/network/core/Errno';
 import type { Expression, GawkProgram, Lvalue, OutputTarget, Place, Rule, RuleKind, Statement, UserFunction } from './GawkAst';
 import { GawkArray } from './GawkArray';
 import type { Extension } from './GawkExtensions';
@@ -5,7 +6,7 @@ import { runBuiltin } from './GawkBuiltins';
 import { GawkFailure, GawkMemory, Slot, type MemoryOptions } from './GawkMemory';
 import { GawkRandom } from './GawkRandom';
 import type { GawkRegex, RegexCache } from './GawkRegex';
-import { ERROR_NUMBERS, GawkStreams, OutputSink, RecordReader, RedirectionProblem, type GawkHost, type GawkRecord } from './GawkStreams';
+import { GawkStreams, OutputSink, RecordReader, RedirectionProblem, type GawkHost, type GawkRecord } from './GawkStreams';
 import { arrayKeys } from './GawkSorting';
 import { TypedRegex, UNASSIGNED, UserInput, isNumeric, numberOf, truthOf, type Scalar, type Value } from './GawkValues';
 import { unescaped, type Complaints } from './GawkLexer';
@@ -308,7 +309,7 @@ export class GawkInterpreter {
   recordError(problem: string | null): void {
     if (this.options.traditional) return;
     this.memory.setGlobal('ERRNO', problem ?? '');
-    this.procinfo.set('errno', problem === null ? 0 : ERROR_NUMBERS[problem] ?? 5);
+    this.procinfo.set('errno', problem === null ? 0 : errnoNumberOfText(problem) ?? errnoNumber('EIO'));
   }
 
   assignArgument(argument: string, atStart = false): boolean {

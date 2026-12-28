@@ -1,8 +1,10 @@
+import { errnoNumber, strerror, type Errno } from '@/network/core/Errno';
 import type { DiskPartition } from '@/network/devices/host/hardware/StorageDevice';
 import { partitionUuid } from '@/network/devices/host/hardware/partitionUuid';
 import type { LinuxCommand } from '../LinuxCommand';
 import type { LinuxCommandContext } from '../LinuxCommandContext';
 import { getoptDiagnostic, shortOptions } from '../Getopt';
+import type { VfsPath } from '../../VfsPath';
 import { formatLocalTime, parseDateSpec } from '../../system/SystemInfo';
 import { EXT_FILESYSTEMS, settingsOf } from '../../ext4/Ext4Volumes';
 import {
@@ -14,14 +16,27 @@ const RELEASE = '1.46.5 (30-Dec-2021)';
 const LONGEST_LABEL = 16;
 const MOST_MOUNTS = 16000;
 const BAD_MAGIC = 'Bad magic number in super-block';
+const BAD_MAGIC_STATUS = 19;
+const SHORT_READ = 'Attempt to read block from filesystem resulted in short read';
+const SHORT_READ_STATUS = 36;
+const SUPERBLOCK_END = 2048;
 const NO_SUPERBLOCK = "Couldn't find valid filesystem superblock.\n";
 const ERRORS: Readonly<Record<string, ErrorsBehavior>> = { continue: 1, 'remount-ro': 2, panic: 3 };
 
-interface Result { output: string; stderr?: string; exitCode: number }
+interface Result { output: string; stderr?: string; interleaved?: string; exitCode: number }
 
-type Opened = { readonly partition: DiskPartition; readonly facts: SuperblockFacts } | { readonly refusal: string };
+type Opened = { readonly partition: DiskPartition; readonly facts: SuperblockFacts } | { readonly refusal: string; readonly status: number };
 
 const createdMsOf = (ctx: LinuxCommandContext): number => ctx.executor.vfs.resolveInode('/usr')?.mtime ?? 0;
+
+function openErrno(path: VfsPath): Errno | null {
+  if (!path.exists()) return path.absenceErrno();
+  if (path.isDirectory()) return 'EISDIR';
+  return path.canRead() ? null : 'EACCES';
+}
+
+const untuned = (program: string, device: string, refusal: string): string =>
+  `${program}: ${refusal} while trying to open ${device}\n${refusal === BAD_MAGIC ? '' : NO_SUPERBLOCK}`;
 
 function openVolume(ctx: LinuxCommandContext, device: string): Opened {
   const { executor } = ctx;
@@ -29,9 +44,10 @@ function openVolume(ctx: LinuxCommandContext, device: string): Opened {
   const tag = /^(LABEL|UUID)=(.*)$/.exec(device);
   const path = tag === null ? executor.vfs.normalizePath(device, executor.getCwd()) : '';
   const partition = partitions.find((part) => (tag === null ? `/dev/${part.name}` === path : tag[1] === 'LABEL' ? part.label === tag[2] : partitionUuid(part) === tag[2]));
-  if (partition === undefined && !executor.vfs.exists(path)) return { refusal: 'No such file or directory' };
-  if (executor.userMgr.currentUid !== 0) return { refusal: 'Permission denied' };
-  if (partition === undefined || !EXT_FILESYSTEMS.has(partition.fsType)) return { refusal: BAD_MAGIC };
+  const errno = openErrno(executor.pathAsCurrentUser(partition === undefined ? path : `/dev/${partition.name}`));
+  if (errno !== null) return { refusal: strerror(errno), status: errnoNumber(errno) };
+  if (partition === undefined && executor.vfs.resolveInode(path)!.size < SUPERBLOCK_END) return { refusal: SHORT_READ, status: SHORT_READ_STATUS };
+  if (partition === undefined || !EXT_FILESYSTEMS.has(partition.fsType)) return { refusal: BAD_MAGIC, status: BAD_MAGIC_STATUS };
   const nowMs = executor.serviceMgr.nowUsec() / 1000;
   const createdMs = createdMsOf(ctx);
   const mount = executor.mountTable.list().find((entry) => entry.source === `/dev/${partition.name}` && !entry.isBind)?.target ?? '';
@@ -58,6 +74,8 @@ function namesOf(ctx: LinuxCommandContext): SuperblockNames {
 
 const DUMPE2FS_USAGE = 'Usage: dumpe2fs [-bfghimxV] [-o superblock=<num>] [-o blocksize=<num>] device\n';
 
+const bannerFirst = (stderr: string, output: string, exitCode: number): Result => ({ output, stderr, interleaved: stderr + output, exitCode });
+
 function runDumpe2fs(ctx: LinuxCommandContext, args: string[]): Result {
   const banner = `dumpe2fs ${RELEASE}\n`;
   const chosen = new Set<string>();
@@ -70,12 +88,12 @@ function runDumpe2fs(ctx: LinuxCommandContext, args: string[]): Result {
   }
   if (operands.length !== 1) return { output: '', stderr: banner + DUMPE2FS_USAGE, exitCode: 1 };
   const opened = openVolume(ctx, operands[0]);
-  if ('refusal' in opened) return { output: NO_SUPERBLOCK, stderr: `${banner}dumpe2fs: ${opened.refusal} while trying to open ${operands[0]}\n`, exitCode: 1 };
+  if ('refusal' in opened) return bannerFirst(`${banner}dumpe2fs: ${opened.refusal} while trying to open ${operands[0]}\n`, NO_SUPERBLOCK, opened.status);
   if (chosen.has('m')) return { output: '', stderr: `${banner}dumpe2fs: MMP feature not enabled.\n`, exitCode: 2 };
   const { facts } = opened;
   const lines = chosen.has('b') ? [] : chosen.has('g') ? ['', ...groupTableLines(facts)]
     : [...superblockLines(facts, namesOf(ctx)), ...journalLines(facts), ...(chosen.has('h') ? [''] : ['', ...groupLines(facts)])];
-  return { output: lines.length === 0 ? '' : `${lines.join('\n')}\n`, stderr: banner, exitCode: 0 };
+  return bannerFirst(banner, lines.length === 0 ? '' : `${lines.join('\n')}\n`, 0);
 }
 
 const TUNE2FS_USAGE = [
@@ -176,7 +194,7 @@ function runTune2fs(ctx: LinuxCommandContext, args: string[]): Result {
   }
   if (operands.length !== 1 || (changes.length === 0 && !lists)) return refuse(TUNE2FS_USAGE);
   const opened = openVolume(ctx, operands[0]);
-  if ('refusal' in opened) return { output: `${banner}${NO_SUPERBLOCK}`, stderr: `tune2fs: ${opened.refusal} while trying to open ${operands[0]}\n`, exitCode: 1 };
+  if ('refusal' in opened) return { output: banner, stderr: untuned('tune2fs', operands[0], opened.refusal), exitCode: 1 };
   if (reserved !== null && reserved > geometryOf(opened.facts.sizeBytes).blocks / 2) return refuse(`tune2fs: reserved blocks count is too big (${reserved})\n`);
   const lines = changes.map((change) => change(opened)).filter((line) => line !== '');
   if (lists) lines.push(...superblockLines(opened.facts, namesOf(ctx)));
@@ -187,7 +205,7 @@ function runTune2fs(ctx: LinuxCommandContext, args: string[]): Result {
 function runE2label(ctx: LinuxCommandContext, args: string[]): Result {
   if (args.length < 1 || args.length > 2) return { output: '', stderr: 'Usage: e2label device [newlabel]\n', exitCode: 1 };
   const opened = openVolume(ctx, args[0]);
-  if ('refusal' in opened) return { output: NO_SUPERBLOCK, stderr: `e2label: ${opened.refusal} while trying to open ${args[0]}\n`, exitCode: 1 };
+  if ('refusal' in opened) return { output: '', stderr: untuned('e2label', args[0], opened.refusal), exitCode: 1 };
   if (args.length === 1) return { output: `${opened.partition.label}\n`, exitCode: 0 };
   opened.partition.label = args[1].slice(0, LONGEST_LABEL);
   return { output: '', exitCode: 0, ...(args[1].length > LONGEST_LABEL ? { stderr: 'Warning: label too long, truncating.\n' } : {}) };

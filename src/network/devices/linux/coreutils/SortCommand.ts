@@ -413,7 +413,7 @@ export function runSort(args: readonly string[], io: CoreutilsIO): CoreutilsRun 
       return fail(new SortUsage(`extra operand ${quoteLocale(operands[0])}\nfile operands cannot be combined with --files0-from`, true));
     }
     const source = filesFrom === '-' ? { kind: 'ok' as const, text: io.stdin ?? '' } : io.read(filesFrom);
-    if (source.kind !== 'ok') return fail(new SortUsage(`open failed: ${quotef(filesFrom)}: No such file or directory`));
+    if (source.kind !== 'ok') return fail(new SortUsage(`open failed: ${quotef(filesFrom)}: ${readFailureText(source)}`));
     names = source.text.split('\0');
     if (names[names.length - 1] === '') names.pop();
     if (names.length === 0) return fail(new SortUsage(`no input from ${quoteShell(filesFrom)}`));
@@ -430,7 +430,7 @@ export function runSort(args: readonly string[], io: CoreutilsIO): CoreutilsRun 
     const read = name === '-' ? { kind: 'ok' as const, text: stdinUsed ? '' : (io.stdin ?? '') } : io.read(name);
     if (name === '-') stdinUsed = true;
     if (read.kind !== 'ok') {
-      streams.diagnostic(check !== '' ? `sort: open failed: ${quotef(name)}: No such file or directory` : read.kind === 'directory' ? `sort: read failed: ${quotef(name)}: Is a directory`
+      streams.diagnostic(check !== '' ? `sort: open failed: ${quotef(name)}: ${readFailureText(read)}` : read.kind === 'directory' ? `sort: read failed: ${quotef(name)}: Is a directory`
         : `sort: cannot read: ${quotef(name)}: ${readFailureText(read)}`);
       streams.exitCode = 2;
       continue;

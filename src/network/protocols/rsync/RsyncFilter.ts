@@ -1,4 +1,4 @@
-import { RERR, RsyncExit } from './RsyncErrors';
+import { RERR, RsyncExit, systemError } from './RsyncErrors';
 import type { FilterArgument } from './RsyncOptions';
 
 export type FilterSide = 'sender' | 'receiver';
@@ -76,6 +76,7 @@ function matcherOf(typed: string): (path: string, isDirectory: boolean) => boole
 
 export interface FilterFiles {
   read(path: string): string | null;
+  absence(path: string): string;
 }
 
 export class FilterRules {
@@ -91,7 +92,7 @@ export class FilterRules {
         const plain = kind === 'include-from' ? 'include' : 'exclude';
         const content = this.files.read(text);
         if (content === null) {
-          throw new RsyncExit(RERR.FILEIO, 'exclude.c(1373)', [`rsync: [client] failed to open ${plain} file ${text}: No such file or directory (2)`]);
+          throw this.unopened(plain, text);
         }
         for (const line of content.split(nullSeparated ? '\0' : /[\r\n]/)) if (line !== '' && !/^[;#]/.test(line)) this.addLegacy(line, plain);
       }
@@ -148,10 +149,14 @@ export class FilterRules {
     this.push(rest, '+SR'.includes(kind) ? 'include' : 'exclude', { side, negated: modifiers.includes('!'), perishable: modifiers.includes('p') });
   }
 
+  private unopened(kind: 'include' | 'exclude', file: string): RsyncExit {
+    return new RsyncExit(RERR.FILEIO, 'exclude.c(1373)', [systemError('client', `failed to open ${kind} file ${file}`, this.files.absence(file))], 'client');
+  }
+
   private addMerge(perDirectory: boolean, file: string, modifiers: string, options: LineOptions): void {
     if (!perDirectory) {
       const content = this.files.read(file);
-      if (content === null) throw new RsyncExit(RERR.FILEIO, 'exclude.c(1373)', [`rsync: [client] failed to open exclude file ${file}: No such file or directory (2)`]);
+      if (content === null) throw this.unopened('exclude', file);
       this.readLines(content, options);
       return;
     }

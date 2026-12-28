@@ -1,7 +1,7 @@
 import { FileListBuilder, receiveFileList, sendFileList } from './FileList';
 import type { ItemContext } from './ItemLog';
 import { permissionString } from './ItemLog';
-import { compareEntries, type RsyncEntry, type RsyncStation } from './RsyncEntry';
+import { absenceAt, compareEntries, type RsyncEntry, type RsyncStation } from './RsyncEntry';
 import { RsyncExit, exitLine, type RsyncRole } from './RsyncErrors';
 import { FilterRules } from './RsyncFilter';
 import type { RsyncSettings } from './RsyncOptions';
@@ -86,6 +86,7 @@ export function clientFilters(settings: RsyncSettings, station: RsyncStation, en
       const found = station.fs.readFile(station.fs.normalizePath(path, station.cwd));
       return found.ok ? found.value : null;
     },
+    absence: (path) => absenceAt(station, station.fs.normalizePath(path, station.cwd)),
   }, settings.deleteExcluded);
   if (settings.backup && settings.delete && !settings.deleteExcluded && settings.backupDirectory === null) filters.addProtection(`*${settings.backupSuffix}`);
   filters.addAll(settings.filters, settings.nullSeparated);

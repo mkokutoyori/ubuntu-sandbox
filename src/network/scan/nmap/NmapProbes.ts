@@ -34,6 +34,7 @@ export interface ScanHost {
   localTime(format: string, atMs: number): string;
   nowMs?(): number;
   readFile(path: string): string | null;
+  readFailure?(path: string): string;
   ping(ip: string, timeoutMs: number): Promise<Array<{
     success: boolean; rttMs?: number; ttl?: number;
   }>>;

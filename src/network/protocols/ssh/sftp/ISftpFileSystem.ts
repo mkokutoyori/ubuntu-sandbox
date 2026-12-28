@@ -5,6 +5,7 @@
  * Reference: DESIGN-SSH-SFTP.md section 9.1.
  */
 
+import type { Errno } from '@/network/core/Errno';
 import type { Acl } from '@/network/devices/linux/acl/PosixAcl';
 import type { Result } from '../Result';
 
@@ -88,6 +89,7 @@ export interface ISftpFileSystem
   /** Optional: where the remote places a fresh session, as a real sftp asks by REALPATH "." on connect. */
   initialCwd?(): string | null;
   inodeFacts?(path: string): InodeFacts | null;
+  absenceErrno?(path: string): Errno;
   setAcl?(path: string, kind: 'access' | 'default', acl: Acl): Result<void>;
   setAttributes?(path: string, attributes: ReadonlyMap<string, string>): Result<void>;
 }

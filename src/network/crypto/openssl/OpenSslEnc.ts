@@ -83,7 +83,7 @@ class SymmetricCipherCommand extends CommandSession {
     const fromFile = path === undefined || path === '-' ? null : this.obtained(readInputText(host, path, 'binary'));
     password ??= this.passPhrase();
     if (password === null && cipher !== null && !line.has('K')) password = this.askedPassword(cipher);
-    const target = { path: line.value('out'), mode: 'binary' as const };
+    const target = { path: line.value('out'), mode: this.encrypting && this.base64 ? 'text' as const : 'binary' as const };
     const unwritable = outputRefusal(host, target);
     if (unwritable !== null) this.refuse(unwritable);
     const input = fileTextToBytes(fromFile ?? this.stdinText ?? '');

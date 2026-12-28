@@ -3,7 +3,7 @@ import type { LinuxCommandContext } from '../LinuxCommandContext';
 import type { LongOption } from '../Getopt';
 import { discoverDropIns } from '../../systemd/ConfigFiles';
 import { KernelVariables } from '../../kernel/KernelVariables';
-import { catConfigurationFiles, configurationDirectories, parseProgram, programRefusal, reportedResult, searchedFile, type ProgramResult } from './SystemdProgram';
+import { IS_DIRECTORY, catConfigurationFiles, configurationDirectories, parseProgram, programRefusal, reportedResult, searchedFile, type ProgramResult } from './SystemdProgram';
 
 const PROGRAM = 'systemd-sysctl';
 const DIRECTORIES = configurationDirectories('sysctl.d');
@@ -30,11 +30,10 @@ function applyKernelVariables({ executor }: LinuxCommandContext, args: readonly 
   const variables = new KernelVariables(vfs, userMgr.currentUid === 0, request.given.get('prefix') ?? [], (line) => reported.push(line));
   let unopened = false;
   for (const typed of request.files.length === 0 ? discovered : request.files) {
-    const path = searchedFile(vfs, typed, executor.getCwd(), DIRECTORIES);
-    const text = path === null ? null : vfs.readFile(path);
-    if (path !== null && text !== null) { variables.read(path, text); continue; }
+    const found = searchedFile(vfs, typed, DIRECTORIES);
+    if ('path' in found) { variables.read(found.path, vfs.readFile(found.path) ?? ''); continue; }
     if (request.files.length === 0) continue;
-    reported.push(`Failed to open file '${typed}', ignoring: No such file or directory`);
+    reported.push(`Failed to ${found.failure === IS_DIRECTORY ? 'read' : 'open'} file '${typed}', ignoring: ${found.failure}`);
     unopened = true;
   }
   variables.apply();

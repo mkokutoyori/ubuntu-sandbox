@@ -280,7 +280,7 @@ export function runStat(ctx: StatContext, args: string[]): CoreutilsRun {
           continue;
         }
         if (vfs.resolveInode(absolute, true) === null) {
-          streams.diagnostic(`stat: cannot read file system information for ${quoteShell(name)}: No such file or directory`);
+          streams.diagnostic(`stat: cannot read file system information for ${quoteShell(name)}: ${vfs.absenceOf(absolute)}`);
           ok = false;
           continue;
         }

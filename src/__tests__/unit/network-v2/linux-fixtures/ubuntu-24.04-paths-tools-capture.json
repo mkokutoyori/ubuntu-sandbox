@@ -1,0 +1,3900 @@
+{
+ "image": "ubuntu:24.04 and its packages, LANG=C.UTF-8, uid 1000",
+ "entries": [
+  {
+   "index": 0,
+   "command": "gawk '{print}' none/x",
+   "output": "gawk: fatal: cannot open file `none/x' for reading: No such file or directory\nrc=2"
+  },
+  {
+   "index": 1,
+   "command": "gawk '{print}' a.txt/x",
+   "output": "gawk: fatal: cannot open file `a.txt/x' for reading: Not a directory\nrc=2"
+  },
+  {
+   "index": 2,
+   "command": "gawk '{print}' a.txt/",
+   "output": "gawk: fatal: cannot open file `a.txt/' for reading: Not a directory\nrc=2"
+  },
+  {
+   "index": 3,
+   "command": "gawk '{print}' loop",
+   "output": "gawk: fatal: cannot open file `loop' for reading: Too many levels of symbolic links\nrc=2"
+  },
+  {
+   "index": 4,
+   "command": "gawk '{print}' loop/x",
+   "output": "gawk: fatal: cannot open file `loop/x' for reading: Too many levels of symbolic links\nrc=2"
+  },
+  {
+   "index": 5,
+   "command": "gawk '{print}' dang/x",
+   "output": "gawk: fatal: cannot open file `dang/x' for reading: No such file or directory\nrc=2"
+  },
+  {
+   "index": 6,
+   "command": "gawk -f none/x b.txt",
+   "output": "gawk: fatal: cannot open source file `none/x' for reading: No such file or directory\nrc=2"
+  },
+  {
+   "index": 7,
+   "command": "gawk -f a.txt/x b.txt",
+   "output": "gawk: fatal: cannot open source file `a.txt/x' for reading: Not a directory\nrc=2"
+  },
+  {
+   "index": 8,
+   "command": "gawk -f a.txt/ b.txt",
+   "output": "gawk: fatal: cannot open source file `a.txt/' for reading: Not a directory\nrc=2"
+  },
+  {
+   "index": 9,
+   "command": "gawk -f loop b.txt",
+   "output": "gawk: fatal: cannot open source file `loop' for reading: No such file or directory\nrc=2"
+  },
+  {
+   "index": 10,
+   "command": "gawk -f loop/x b.txt",
+   "output": "gawk: fatal: cannot open source file `loop/x' for reading: Too many levels of symbolic links\nrc=2"
+  },
+  {
+   "index": 11,
+   "command": "gawk -f dang/x b.txt",
+   "output": "gawk: fatal: cannot open source file `dang/x' for reading: No such file or directory\nrc=2"
+  },
+  {
+   "index": 12,
+   "command": "gawk 'BEGIN{while((getline l < \"none/x\")>0) print l; print ERRNO}'",
+   "output": "No such file or directory\nrc=0"
+  },
+  {
+   "index": 13,
+   "command": "gawk 'BEGIN{while((getline l < \"a.txt/x\")>0) print l; print ERRNO}'",
+   "output": "Not a directory\nrc=0"
+  },
+  {
+   "index": 14,
+   "command": "gawk 'BEGIN{while((getline l < \"a.txt/\")>0) print l; print ERRNO}'",
+   "output": "Not a directory\nrc=0"
+  },
+  {
+   "index": 15,
+   "command": "gawk 'BEGIN{while((getline l < \"loop\")>0) print l; print ERRNO}'",
+   "output": "Too many levels of symbolic links\nrc=0"
+  },
+  {
+   "index": 16,
+   "command": "gawk 'BEGIN{while((getline l < \"loop/x\")>0) print l; print ERRNO}'",
+   "output": "Too many levels of symbolic links\nrc=0"
+  },
+  {
+   "index": 17,
+   "command": "gawk 'BEGIN{while((getline l < \"dang/x\")>0) print l; print ERRNO}'",
+   "output": "No such file or directory\nrc=0"
+  },
+  {
+   "index": 18,
+   "command": "gawk 'BEGIN{print \"a\" > \"none/x\"}'",
+   "output": "gawk: cmd. line:1: fatal: cannot redirect to `none/x': No such file or directory\nrc=2"
+  },
+  {
+   "index": 19,
+   "command": "gawk 'BEGIN{print \"a\" > \"a.txt/x\"}'",
+   "output": "gawk: cmd. line:1: fatal: cannot redirect to `a.txt/x': Not a directory\nrc=2"
+  },
+  {
+   "index": 20,
+   "command": "gawk 'BEGIN{print \"a\" > \"a.txt/\"}'",
+   "output": "gawk: cmd. line:1: fatal: cannot redirect to `a.txt/': Is a directory\nrc=2"
+  },
+  {
+   "index": 21,
+   "command": "gawk 'BEGIN{print \"a\" > \"loop\"}'",
+   "output": "gawk: cmd. line:1: fatal: cannot redirect to `loop': Too many levels of symbolic links\nrc=2"
+  },
+  {
+   "index": 22,
+   "command": "gawk 'BEGIN{print \"a\" > \"loop/x\"}'",
+   "output": "gawk: cmd. line:1: fatal: cannot redirect to `loop/x': Too many levels of symbolic links\nrc=2"
+  },
+  {
+   "index": 23,
+   "command": "gawk 'BEGIN{print \"a\" > \"dang/x\"}'",
+   "output": "gawk: cmd. line:1: fatal: cannot redirect to `dang/x': No such file or directory\nrc=2"
+  },
+  {
+   "index": 24,
+   "command": "curl -s -S file:///tmp/pathlab/none/x",
+   "output": "curl: (37) Couldn't open file /tmp/pathlab/none/x\nrc=37"
+  },
+  {
+   "index": 25,
+   "command": "curl -s -S file:///tmp/pathlab/a.txt/x",
+   "output": "curl: (37) Couldn't open file /tmp/pathlab/a.txt/x\nrc=37"
+  },
+  {
+   "index": 26,
+   "command": "curl -s -S file:///tmp/pathlab/a.txt/",
+   "output": "curl: (37) Couldn't open file /tmp/pathlab/a.txt/\nrc=37"
+  },
+  {
+   "index": 27,
+   "command": "curl -s -S file:///tmp/pathlab/loop",
+   "output": "curl: (37) Couldn't open file /tmp/pathlab/loop\nrc=37"
+  },
+  {
+   "index": 28,
+   "command": "curl -s -S file:///tmp/pathlab/loop/x",
+   "output": "curl: (37) Couldn't open file /tmp/pathlab/loop/x\nrc=37"
+  },
+  {
+   "index": 29,
+   "command": "curl -s -S file:///tmp/pathlab/dang/x",
+   "output": "curl: (37) Couldn't open file /tmp/pathlab/dang/x\nrc=37"
+  },
+  {
+   "index": 30,
+   "command": "curl -T none/x file:///tmp/pathlab/out",
+   "output": "curl: Can't open 'none/x'\ncurl: try 'curl --help' or 'curl --manual' for more information\ncurl: (26) Failed to open/read local data from file/application\nrc=26"
+  },
+  {
+   "index": 31,
+   "command": "curl -T a.txt/x file:///tmp/pathlab/out",
+   "output": "curl: Can't open 'a.txt/x'\ncurl: try 'curl --help' or 'curl --manual' for more information\ncurl: (26) Failed to open/read local data from file/application\nrc=26"
+  },
+  {
+   "index": 32,
+   "command": "curl -T a.txt/ file:///tmp/pathlab/out",
+   "output": "curl: Can't open 'a.txt/'\ncurl: try 'curl --help' or 'curl --manual' for more information\ncurl: (26) Failed to open/read local data from file/application\nrc=26"
+  },
+  {
+   "index": 33,
+   "command": "curl -T loop file:///tmp/pathlab/out",
+   "output": "curl: Can't open 'loop'\ncurl: try 'curl --help' or 'curl --manual' for more information\ncurl: (26) Failed to open/read local data from file/application\nrc=26"
+  },
+  {
+   "index": 34,
+   "command": "curl -T loop/x file:///tmp/pathlab/out",
+   "output": "curl: Can't open 'loop/x'\ncurl: try 'curl --help' or 'curl --manual' for more information\ncurl: (26) Failed to open/read local data from file/application\nrc=26"
+  },
+  {
+   "index": 35,
+   "command": "curl -T dang/x file:///tmp/pathlab/out",
+   "output": "curl: Can't open 'dang/x'\ncurl: try 'curl --help' or 'curl --manual' for more information\ncurl: (26) Failed to open/read local data from file/application\nrc=26"
+  },
+  {
+   "index": 36,
+   "command": "curl -s -S -o none/x file:///tmp/pathlab/b.txt",
+   "output": "curl: (23) Failure writing output to destination\nrc=23"
+  },
+  {
+   "index": 37,
+   "command": "curl -s -S -o a.txt/x file:///tmp/pathlab/b.txt",
+   "output": "curl: (23) Failure writing output to destination\nrc=23"
+  },
+  {
+   "index": 38,
+   "command": "curl -s -S -o a.txt/ file:///tmp/pathlab/b.txt",
+   "output": "curl: (23) Failure writing output to destination\nrc=23"
+  },
+  {
+   "index": 39,
+   "command": "curl -s -S -o loop file:///tmp/pathlab/b.txt",
+   "output": "curl: (23) Failure writing output to destination\nrc=23"
+  },
+  {
+   "index": 40,
+   "command": "curl -s -S -o loop/x file:///tmp/pathlab/b.txt",
+   "output": "curl: (23) Failure writing output to destination\nrc=23"
+  },
+  {
+   "index": 41,
+   "command": "curl -s -S -o dang/x file:///tmp/pathlab/b.txt",
+   "output": "curl: (23) Failure writing output to destination\nrc=23"
+  },
+  {
+   "index": 42,
+   "command": "curl -d @none/x http://127.0.0.1:1/",
+   "output": "curl: Failed to open none/x\ncurl: option -d: error encountered when reading a file\ncurl: try 'curl --help' or 'curl --manual' for more information\nrc=26"
+  },
+  {
+   "index": 43,
+   "command": "curl -d @a.txt/x http://127.0.0.1:1/",
+   "output": "curl: Failed to open a.txt/x\ncurl: option -d: error encountered when reading a file\ncurl: try 'curl --help' or 'curl --manual' for more information\nrc=26"
+  },
+  {
+   "index": 44,
+   "command": "curl -d @a.txt/ http://127.0.0.1:1/",
+   "output": "curl: Failed to open a.txt/\ncurl: option -d: error encountered when reading a file\ncurl: try 'curl --help' or 'curl --manual' for more information\nrc=26"
+  },
+  {
+   "index": 45,
+   "command": "curl -d @loop http://127.0.0.1:1/",
+   "output": "curl: Failed to open loop\ncurl: option -d: error encountered when reading a file\ncurl: try 'curl --help' or 'curl --manual' for more information\nrc=26"
+  },
+  {
+   "index": 46,
+   "command": "curl -d @loop/x http://127.0.0.1:1/",
+   "output": "curl: Failed to open loop/x\ncurl: option -d: error encountered when reading a file\ncurl: try 'curl --help' or 'curl --manual' for more information\nrc=26"
+  },
+  {
+   "index": 47,
+   "command": "curl -d @dang/x http://127.0.0.1:1/",
+   "output": "curl: Failed to open dang/x\ncurl: option -d: error encountered when reading a file\ncurl: try 'curl --help' or 'curl --manual' for more information\nrc=26"
+  },
+  {
+   "index": 48,
+   "command": "ssh-keygen -l -f none/x",
+   "output": "ssh-keygen: none/x: No such file or directory\nrc=255"
+  },
+  {
+   "index": 49,
+   "command": "ssh-keygen -l -f a.txt/x",
+   "output": "ssh-keygen: a.txt/x: Not a directory\nrc=255"
+  },
+  {
+   "index": 50,
+   "command": "ssh-keygen -l -f a.txt/",
+   "output": "ssh-keygen: a.txt/: Not a directory\nrc=255"
+  },
+  {
+   "index": 51,
+   "command": "ssh-keygen -l -f loop",
+   "output": "ssh-keygen: loop: Too many levels of symbolic links\nrc=255"
+  },
+  {
+   "index": 52,
+   "command": "ssh-keygen -l -f loop/x",
+   "output": "ssh-keygen: loop/x: Too many levels of symbolic links\nrc=255"
+  },
+  {
+   "index": 53,
+   "command": "ssh-keygen -l -f dang/x",
+   "output": "ssh-keygen: dang/x: No such file or directory\nrc=255"
+  },
+  {
+   "index": 54,
+   "command": "ssh-keygen -y -f none/x",
+   "output": "none/x: No such file or directory\nrc=255"
+  },
+  {
+   "index": 55,
+   "command": "ssh-keygen -y -f a.txt/x",
+   "output": "a.txt/x: Not a directory\nrc=255"
+  },
+  {
+   "index": 56,
+   "command": "ssh-keygen -y -f a.txt/",
+   "output": "a.txt/: Not a directory\nrc=255"
+  },
+  {
+   "index": 57,
+   "command": "ssh-keygen -y -f loop",
+   "output": "loop: Too many levels of symbolic links\nrc=255"
+  },
+  {
+   "index": 58,
+   "command": "ssh-keygen -y -f loop/x",
+   "output": "loop/x: Too many levels of symbolic links\nrc=255"
+  },
+  {
+   "index": 59,
+   "command": "ssh-keygen -y -f dang/x",
+   "output": "dang/x: No such file or directory\nrc=255"
+  },
+  {
+   "index": 60,
+   "command": "ssh-keygen -t ed25519 -N '' -q -f none/x",
+   "output": "Saving key \"none/x\" failed: No such file or directory\nrc=1"
+  },
+  {
+   "index": 61,
+   "command": "ssh-keygen -t ed25519 -N '' -q -f a.txt/x",
+   "output": "Saving key \"a.txt/x\" failed: Not a directory\nrc=1"
+  },
+  {
+   "index": 62,
+   "command": "ssh-keygen -t ed25519 -N '' -q -f a.txt/",
+   "output": "Saving key \"a.txt/\" failed: Is a directory\nrc=1"
+  },
+  {
+   "index": 63,
+   "command": "ssh-keygen -t ed25519 -N '' -q -f loop",
+   "output": "Saving key \"loop\" failed: Too many levels of symbolic links\nrc=1"
+  },
+  {
+   "index": 64,
+   "command": "ssh-keygen -t ed25519 -N '' -q -f loop/x",
+   "output": "Saving key \"loop/x\" failed: Too many levels of symbolic links\nrc=1"
+  },
+  {
+   "index": 65,
+   "command": "ssh-keygen -t ed25519 -N '' -q -f dang/x",
+   "output": "Saving key \"dang/x\" failed: No such file or directory\nrc=1"
+  },
+  {
+   "index": 66,
+   "command": "ssh -F none/x host",
+   "output": "Can't open user config file none/x: No such file or directory\nrc=255"
+  },
+  {
+   "index": 67,
+   "command": "ssh -F a.txt/x host",
+   "output": "Can't open user config file a.txt/x: Not a directory\nrc=255"
+  },
+  {
+   "index": 68,
+   "command": "ssh -F a.txt/ host",
+   "output": "Can't open user config file a.txt/: Not a directory\nrc=255"
+  },
+  {
+   "index": 69,
+   "command": "ssh -F loop host",
+   "output": "Can't open user config file loop: Too many levels of symbolic links\nrc=255"
+  },
+  {
+   "index": 70,
+   "command": "ssh -F loop/x host",
+   "output": "Can't open user config file loop/x: Too many levels of symbolic links\nrc=255"
+  },
+  {
+   "index": 71,
+   "command": "ssh -F dang/x host",
+   "output": "Can't open user config file dang/x: No such file or directory\nrc=255"
+  },
+  {
+   "index": 72,
+   "command": "rsync loop e/",
+   "output": "skipping non-regular file \"loop\"\nrc=0"
+  },
+  {
+   "index": 73,
+   "command": "setfacl -m u:1000:r none/x",
+   "output": "setfacl: none/x: No such file or directory\nrc=1"
+  },
+  {
+   "index": 74,
+   "command": "setfacl -m u:1000:r a.txt/x",
+   "output": "setfacl: a.txt/x: Not a directory\nrc=1"
+  },
+  {
+   "index": 75,
+   "command": "setfacl -m u:1000:r a.txt/",
+   "output": "setfacl: a.txt/: Not a directory\nrc=1"
+  },
+  {
+   "index": 76,
+   "command": "setfacl -m u:1000:r loop",
+   "output": "setfacl: loop: Too many levels of symbolic links\nrc=1"
+  },
+  {
+   "index": 77,
+   "command": "setfacl -m u:1000:r loop/x",
+   "output": "setfacl: loop/x: Too many levels of symbolic links\nrc=1"
+  },
+  {
+   "index": 78,
+   "command": "setfacl -m u:1000:r dang/x",
+   "output": "setfacl: dang/x: No such file or directory\nrc=1"
+  },
+  {
+   "index": 79,
+   "command": "setfacl -M none/x b.txt",
+   "output": "setfacl: none/x: No such file or directory\nrc=2"
+  },
+  {
+   "index": 80,
+   "command": "setfacl -M a.txt/x b.txt",
+   "output": "setfacl: a.txt/x: Not a directory\nrc=2"
+  },
+  {
+   "index": 81,
+   "command": "setfacl -M a.txt/ b.txt",
+   "output": "setfacl: a.txt/: Not a directory\nrc=2"
+  },
+  {
+   "index": 82,
+   "command": "setfacl -M loop b.txt",
+   "output": "setfacl: loop: Too many levels of symbolic links\nrc=2"
+  },
+  {
+   "index": 83,
+   "command": "setfacl -M loop/x b.txt",
+   "output": "setfacl: loop/x: Too many levels of symbolic links\nrc=2"
+  },
+  {
+   "index": 84,
+   "command": "setfacl -M dang/x b.txt",
+   "output": "setfacl: dang/x: No such file or directory\nrc=2"
+  },
+  {
+   "index": 85,
+   "command": "setfacl --restore=none/x",
+   "output": "setfacl: none/x: No such file or directory\nrc=2"
+  },
+  {
+   "index": 86,
+   "command": "setfacl --restore=a.txt/x",
+   "output": "setfacl: a.txt/x: Not a directory\nrc=2"
+  },
+  {
+   "index": 87,
+   "command": "setfacl --restore=a.txt/",
+   "output": "setfacl: a.txt/: Not a directory\nrc=2"
+  },
+  {
+   "index": 88,
+   "command": "setfacl --restore=loop",
+   "output": "setfacl: loop: Too many levels of symbolic links\nrc=2"
+  },
+  {
+   "index": 89,
+   "command": "setfacl --restore=loop/x",
+   "output": "setfacl: loop/x: Too many levels of symbolic links\nrc=2"
+  },
+  {
+   "index": 90,
+   "command": "setfacl --restore=dang/x",
+   "output": "setfacl: dang/x: No such file or directory\nrc=2"
+  },
+  {
+   "index": 91,
+   "command": "getfacl none/x",
+   "output": "getfacl: none/x: No such file or directory\nrc=1"
+  },
+  {
+   "index": 92,
+   "command": "getfacl a.txt/x",
+   "output": "getfacl: a.txt/x: Not a directory\nrc=1"
+  },
+  {
+   "index": 93,
+   "command": "getfacl a.txt/",
+   "output": "getfacl: a.txt/: Not a directory\nrc=1"
+  },
+  {
+   "index": 94,
+   "command": "getfacl loop",
+   "output": "getfacl: loop: Too many levels of symbolic links\nrc=1"
+  },
+  {
+   "index": 95,
+   "command": "getfacl loop/x",
+   "output": "getfacl: loop/x: Too many levels of symbolic links\nrc=1"
+  },
+  {
+   "index": 96,
+   "command": "getfacl dang/x",
+   "output": "getfacl: dang/x: No such file or directory\nrc=1"
+  },
+  {
+   "index": 97,
+   "command": "crontab none/x",
+   "output": "none/x: No such file or directory\nrc=1"
+  },
+  {
+   "index": 98,
+   "command": "crontab a.txt/x",
+   "output": "a.txt/x: Not a directory\nrc=1"
+  },
+  {
+   "index": 99,
+   "command": "crontab a.txt/",
+   "output": "a.txt/: Not a directory\nrc=1"
+  },
+  {
+   "index": 100,
+   "command": "crontab loop",
+   "output": "loop: Too many levels of symbolic links\nrc=1"
+  },
+  {
+   "index": 101,
+   "command": "crontab loop/x",
+   "output": "loop/x: Too many levels of symbolic links\nrc=1"
+  },
+  {
+   "index": 102,
+   "command": "crontab dang/x",
+   "output": "dang/x: No such file or directory\nrc=1"
+  },
+  {
+   "index": 103,
+   "command": "column none/x",
+   "output": "column: none/x: No such file or directory\nrc=1"
+  },
+  {
+   "index": 104,
+   "command": "column a.txt/x",
+   "output": "column: a.txt/x: Not a directory\nrc=1"
+  },
+  {
+   "index": 105,
+   "command": "column a.txt/",
+   "output": "column: a.txt/: Not a directory\nrc=1"
+  },
+  {
+   "index": 106,
+   "command": "column loop",
+   "output": "column: loop: Too many levels of symbolic links\nrc=1"
+  },
+  {
+   "index": 107,
+   "command": "column loop/x",
+   "output": "column: loop/x: Too many levels of symbolic links\nrc=1"
+  },
+  {
+   "index": 108,
+   "command": "column dang/x",
+   "output": "column: dang/x: No such file or directory\nrc=1"
+  },
+  {
+   "index": 109,
+   "command": "logger -s --socket-errors=off -f none/x",
+   "output": "logger: file none/x: No such file or directory\nrc=1"
+  },
+  {
+   "index": 110,
+   "command": "logger -s --socket-errors=off -f a.txt/x",
+   "output": "logger: file a.txt/x: Not a directory\nrc=1"
+  },
+  {
+   "index": 111,
+   "command": "logger -s --socket-errors=off -f a.txt/",
+   "output": "logger: file a.txt/: Not a directory\nrc=1"
+  },
+  {
+   "index": 112,
+   "command": "logger -s --socket-errors=off -f loop",
+   "output": "logger: file loop: Too many levels of symbolic links\nrc=1"
+  },
+  {
+   "index": 113,
+   "command": "logger -s --socket-errors=off -f loop/x",
+   "output": "logger: file loop/x: Too many levels of symbolic links\nrc=1"
+  },
+  {
+   "index": 114,
+   "command": "logger -s --socket-errors=off -f dang/x",
+   "output": "logger: file dang/x: No such file or directory\nrc=1"
+  },
+  {
+   "index": 115,
+   "command": "zip o.zip none/x",
+   "output": "\tzip warning: name not matched: none/x\n\nzip error: Nothing to do! (o.zip)\nrc=12"
+  },
+  {
+   "index": 116,
+   "command": "zip o.zip a.txt/x",
+   "output": "\tzip warning: name not matched: a.txt/x\n\nzip error: Nothing to do! (o.zip)\nrc=12"
+  },
+  {
+   "index": 117,
+   "command": "zip o.zip a.txt/",
+   "output": "\tzip warning: name not matched: a.txt/\n\nzip error: Nothing to do! (o.zip)\nrc=12"
+  },
+  {
+   "index": 118,
+   "command": "zip o.zip loop",
+   "output": "\tzip warning: name not matched: loop\n\nzip error: Nothing to do! (o.zip)\nrc=12"
+  },
+  {
+   "index": 119,
+   "command": "zip o.zip loop/x",
+   "output": "\tzip warning: name not matched: loop/x\n\nzip error: Nothing to do! (o.zip)\nrc=12"
+  },
+  {
+   "index": 120,
+   "command": "zip o.zip dang/x",
+   "output": "\tzip warning: name not matched: dang/x\n\nzip error: Nothing to do! (o.zip)\nrc=12"
+  },
+  {
+   "index": 121,
+   "command": "unzip none/x",
+   "output": "unzip:  cannot find or open none/x, none/x.zip or none/x.ZIP.\nrc=9"
+  },
+  {
+   "index": 122,
+   "command": "unzip a.txt/x",
+   "output": "unzip:  cannot find or open a.txt/x, a.txt/x.zip or a.txt/x.ZIP.\nrc=9"
+  },
+  {
+   "index": 123,
+   "command": "unzip a.txt/",
+   "output": "unzip:  cannot find or open a.txt/, a.txt/.zip or a.txt/.ZIP.\nrc=9"
+  },
+  {
+   "index": 124,
+   "command": "unzip loop",
+   "output": "unzip:  cannot find or open loop, loop.zip or loop.ZIP.\nrc=9"
+  },
+  {
+   "index": 125,
+   "command": "unzip loop/x",
+   "output": "unzip:  cannot find or open loop/x, loop/x.zip or loop/x.ZIP.\nrc=9"
+  },
+  {
+   "index": 126,
+   "command": "unzip dang/x",
+   "output": "unzip:  cannot find or open dang/x, dang/x.zip or dang/x.ZIP.\nrc=9"
+  },
+  {
+   "index": 127,
+   "command": "visudo -c -f none/x",
+   "output": "visudo: unable to open none/x: No such file or directory\nrc=1"
+  },
+  {
+   "index": 128,
+   "command": "visudo -c -f a.txt/x",
+   "output": "visudo: unable to open a.txt/x: Not a directory\nrc=1"
+  },
+  {
+   "index": 129,
+   "command": "visudo -c -f a.txt/",
+   "output": "visudo: unable to open a.txt/: Not a directory\nrc=1"
+  },
+  {
+   "index": 130,
+   "command": "visudo -c -f loop",
+   "output": "visudo: unable to open loop: Too many levels of symbolic links\nrc=1"
+  },
+  {
+   "index": 131,
+   "command": "visudo -c -f loop/x",
+   "output": "visudo: unable to open loop/x: Too many levels of symbolic links\nrc=1"
+  },
+  {
+   "index": 132,
+   "command": "visudo -c -f dang/x",
+   "output": "visudo: unable to open dang/x: No such file or directory\nrc=1"
+  },
+  {
+   "index": 133,
+   "command": "sysctl -p none/x",
+   "output": "sysctl: cannot open \"none/x\": No such file or directory\nrc=1"
+  },
+  {
+   "index": 134,
+   "command": "sysctl -p a.txt/x",
+   "output": "sysctl: cannot open \"a.txt/x\": Not a directory\nrc=1"
+  },
+  {
+   "index": 135,
+   "command": "sysctl -p a.txt/",
+   "output": "sysctl: a.txt(1): invalid syntax, continuing...\nsysctl: a.txt(2): invalid syntax, continuing...\nsysctl: a.txt(3): invalid syntax, continuing...\nrc=0"
+  },
+  {
+   "index": 136,
+   "command": "sysctl -p loop",
+   "output": "sysctl: cannot open \"loop\": Too many levels of symbolic links\nrc=1"
+  },
+  {
+   "index": 137,
+   "command": "sysctl -p loop/x",
+   "output": "sysctl: cannot open \"loop/x\": Too many levels of symbolic links\nrc=1"
+  },
+  {
+   "index": 138,
+   "command": "sysctl -p dang/x",
+   "output": "sysctl: cannot open \"dang/x\": No such file or directory\nrc=1"
+  },
+  {
+   "index": 139,
+   "command": "run-parts none/x",
+   "output": "run-parts: failed to open directory none/x: No such file or directory\nrc=1"
+  },
+  {
+   "index": 140,
+   "command": "run-parts a.txt/x",
+   "output": "run-parts: failed to open directory a.txt/x: Not a directory\nrc=1"
+  },
+  {
+   "index": 141,
+   "command": "run-parts a.txt/",
+   "output": "run-parts: failed to open directory a.txt/: Not a directory\nrc=1"
+  },
+  {
+   "index": 142,
+   "command": "run-parts loop",
+   "output": "run-parts: failed to open directory loop: Too many levels of symbolic links\nrc=1"
+  },
+  {
+   "index": 143,
+   "command": "run-parts loop/x",
+   "output": "run-parts: failed to open directory loop/x: Too many levels of symbolic links\nrc=1"
+  },
+  {
+   "index": 144,
+   "command": "run-parts dang/x",
+   "output": "run-parts: failed to open directory dang/x: No such file or directory\nrc=1"
+  },
+  {
+   "index": 145,
+   "command": "run-parts --test none/x",
+   "output": "run-parts: failed to open directory none/x: No such file or directory\nrc=1"
+  },
+  {
+   "index": 146,
+   "command": "run-parts --test a.txt/x",
+   "output": "run-parts: failed to open directory a.txt/x: Not a directory\nrc=1"
+  },
+  {
+   "index": 147,
+   "command": "run-parts --test a.txt/",
+   "output": "run-parts: failed to open directory a.txt/: Not a directory\nrc=1"
+  },
+  {
+   "index": 148,
+   "command": "run-parts --test loop",
+   "output": "run-parts: failed to open directory loop: Too many levels of symbolic links\nrc=1"
+  },
+  {
+   "index": 149,
+   "command": "run-parts --test loop/x",
+   "output": "run-parts: failed to open directory loop/x: Too many levels of symbolic links\nrc=1"
+  },
+  {
+   "index": 150,
+   "command": "run-parts --test dang/x",
+   "output": "run-parts: failed to open directory dang/x: No such file or directory\nrc=1"
+  },
+  {
+   "index": 151,
+   "command": "fallocate -l 10 none/x",
+   "output": "fallocate: cannot open none/x: No such file or directory\nrc=1"
+  },
+  {
+   "index": 152,
+   "command": "fallocate -l 10 a.txt/x",
+   "output": "fallocate: cannot open a.txt/x: Not a directory\nrc=1"
+  },
+  {
+   "index": 153,
+   "command": "fallocate -l 10 a.txt/",
+   "output": "fallocate: cannot open a.txt/: Is a directory\nrc=1"
+  },
+  {
+   "index": 154,
+   "command": "fallocate -l 10 loop",
+   "output": "fallocate: cannot open loop: Too many levels of symbolic links\nrc=1"
+  },
+  {
+   "index": 155,
+   "command": "fallocate -l 10 loop/x",
+   "output": "fallocate: cannot open loop/x: Too many levels of symbolic links\nrc=1"
+  },
+  {
+   "index": 156,
+   "command": "fallocate -l 10 dang/x",
+   "output": "fallocate: cannot open dang/x: No such file or directory\nrc=1"
+  },
+  {
+   "index": 157,
+   "command": "mkswap none/x",
+   "output": "mkswap: cannot open none/x: No such file or directory\nrc=1"
+  },
+  {
+   "index": 158,
+   "command": "mkswap a.txt/x",
+   "output": "mkswap: cannot open a.txt/x: Not a directory\nrc=1"
+  },
+  {
+   "index": 159,
+   "command": "mkswap a.txt/",
+   "output": "mkswap: cannot open a.txt/: Not a directory\nrc=1"
+  },
+  {
+   "index": 160,
+   "command": "mkswap loop",
+   "output": "mkswap: cannot open loop: Too many levels of symbolic links\nrc=1"
+  },
+  {
+   "index": 161,
+   "command": "mkswap loop/x",
+   "output": "mkswap: cannot open loop/x: Too many levels of symbolic links\nrc=1"
+  },
+  {
+   "index": 162,
+   "command": "mkswap dang/x",
+   "output": "mkswap: cannot open dang/x: No such file or directory\nrc=1"
+  },
+  {
+   "index": 163,
+   "command": "lsof none/x",
+   "output": "lsof: status error on none/x: No such file or directory\nrc=1"
+  },
+  {
+   "index": 164,
+   "command": "lsof a.txt/x",
+   "output": "lsof: status error on a.txt/x: Not a directory\nrc=1"
+  },
+  {
+   "index": 165,
+   "command": "lsof a.txt/",
+   "output": "rc=1"
+  },
+  {
+   "index": 166,
+   "command": "lsof loop",
+   "output": "lsof: status error on loop: Too many levels of symbolic links\nrc=1"
+  },
+  {
+   "index": 167,
+   "command": "lsof loop/x",
+   "output": "lsof: status error on loop/x: Too many levels of symbolic links\nrc=1"
+  },
+  {
+   "index": 168,
+   "command": "lsof dang/x",
+   "output": "lsof: status error on target/x: No such file or directory\nrc=1"
+  },
+  {
+   "index": 169,
+   "command": "fuser none/x",
+   "output": "Specified filename none/x does not exist.\nrc=1"
+  },
+  {
+   "index": 170,
+   "command": "fuser a.txt/x",
+   "output": "Cannot stat a.txt/x: Not a directory\nrc=1"
+  },
+  {
+   "index": 171,
+   "command": "fuser a.txt/",
+   "output": "rc=1"
+  },
+  {
+   "index": 172,
+   "command": "fuser loop",
+   "output": "Cannot stat loop: Too many levels of symbolic links\nrc=1"
+  },
+  {
+   "index": 173,
+   "command": "fuser loop/x",
+   "output": "Cannot stat loop/x: Too many levels of symbolic links\nrc=1"
+  },
+  {
+   "index": 174,
+   "command": "fuser dang/x",
+   "output": "Specified filename dang/x does not exist.\nrc=1"
+  },
+  {
+   "index": 175,
+   "command": "start-stop-daemon --start --exec /tmp/pathlab/none/x",
+   "output": "start-stop-daemon: unable to stat /tmp/pathlab/none/x (No such file or directory)\nrc=2"
+  },
+  {
+   "index": 176,
+   "command": "start-stop-daemon --start --exec /tmp/pathlab/a.txt/x",
+   "output": "start-stop-daemon: unable to stat /tmp/pathlab/a.txt/x (Not a directory)\nrc=2"
+  },
+  {
+   "index": 177,
+   "command": "start-stop-daemon --start --exec /tmp/pathlab/a.txt/",
+   "output": "start-stop-daemon: unable to stat /tmp/pathlab/a.txt/ (Not a directory)\nrc=2"
+  },
+  {
+   "index": 178,
+   "command": "start-stop-daemon --start --exec /tmp/pathlab/loop",
+   "output": "start-stop-daemon: unable to stat /tmp/pathlab/loop (Too many levels of symbolic links)\nrc=2"
+  },
+  {
+   "index": 179,
+   "command": "start-stop-daemon --start --exec /tmp/pathlab/loop/x",
+   "output": "start-stop-daemon: unable to stat /tmp/pathlab/loop/x (Too many levels of symbolic links)\nrc=2"
+  },
+  {
+   "index": 180,
+   "command": "start-stop-daemon --start --exec /tmp/pathlab/dang/x",
+   "output": "start-stop-daemon: unable to stat /tmp/pathlab/dang/x (No such file or directory)\nrc=2"
+  },
+  {
+   "index": 181,
+   "command": "dpkg -i none/x",
+   "output": "dpkg: error: requested operation requires superuser privilege\nrc=2"
+  },
+  {
+   "index": 182,
+   "command": "dpkg -i a.txt/x",
+   "output": "dpkg: error: requested operation requires superuser privilege\nrc=2"
+  },
+  {
+   "index": 183,
+   "command": "dpkg -i a.txt/",
+   "output": "dpkg: error: requested operation requires superuser privilege\nrc=2"
+  },
+  {
+   "index": 184,
+   "command": "dpkg -i loop",
+   "output": "dpkg: error: requested operation requires superuser privilege\nrc=2"
+  },
+  {
+   "index": 185,
+   "command": "dpkg -i loop/x",
+   "output": "dpkg: error: requested operation requires superuser privilege\nrc=2"
+  },
+  {
+   "index": 186,
+   "command": "dpkg -i dang/x",
+   "output": "dpkg: error: requested operation requires superuser privilege\nrc=2"
+  },
+  {
+   "index": 187,
+   "command": "dpkg -c none/x",
+   "output": "dpkg-deb: error: failed to read archive 'none/x': No such file or directory\nrc=2"
+  },
+  {
+   "index": 188,
+   "command": "dpkg -c a.txt/x",
+   "output": "dpkg-deb: error: failed to read archive 'a.txt/x': Not a directory\nrc=2"
+  },
+  {
+   "index": 189,
+   "command": "dpkg -c a.txt/",
+   "output": "dpkg-deb: error: failed to read archive 'a.txt/': Not a directory\nrc=2"
+  },
+  {
+   "index": 190,
+   "command": "dpkg -c loop",
+   "output": "dpkg-deb: error: failed to read archive 'loop': Too many levels of symbolic links\nrc=2"
+  },
+  {
+   "index": 191,
+   "command": "dpkg -c loop/x",
+   "output": "dpkg-deb: error: failed to read archive 'loop/x': Too many levels of symbolic links\nrc=2"
+  },
+  {
+   "index": 192,
+   "command": "dpkg -c dang/x",
+   "output": "dpkg-deb: error: failed to read archive 'dang/x': No such file or directory\nrc=2"
+  },
+  {
+   "index": 193,
+   "command": "less none/x",
+   "output": "none/x: No such file or directory\nrc=0"
+  },
+  {
+   "index": 194,
+   "command": "less a.txt/x",
+   "output": "a.txt/x: Not a directory\nrc=0"
+  },
+  {
+   "index": 195,
+   "command": "less a.txt/",
+   "output": "a.txt/: Not a directory\nrc=0"
+  },
+  {
+   "index": 196,
+   "command": "less loop",
+   "output": "loop: Too many levels of symbolic links\nrc=0"
+  },
+  {
+   "index": 197,
+   "command": "less loop/x",
+   "output": "loop/x: Too many levels of symbolic links\nrc=0"
+  },
+  {
+   "index": 198,
+   "command": "less dang/x",
+   "output": "dang/x: No such file or directory\nrc=0"
+  },
+  {
+   "index": 199,
+   "command": "more none/x",
+   "output": "more: cannot open none/x: No such file or directory\nrc=0"
+  },
+  {
+   "index": 200,
+   "command": "more a.txt/x",
+   "output": "more: cannot open a.txt/x: Not a directory\nrc=0"
+  },
+  {
+   "index": 201,
+   "command": "more a.txt/",
+   "output": "more: cannot open a.txt/: Not a directory\nrc=0"
+  },
+  {
+   "index": 202,
+   "command": "more loop",
+   "output": "more: cannot open loop: Too many levels of symbolic links\nrc=0"
+  },
+  {
+   "index": 203,
+   "command": "more loop/x",
+   "output": "more: cannot open loop/x: Too many levels of symbolic links\nrc=0"
+  },
+  {
+   "index": 204,
+   "command": "more dang/x",
+   "output": "more: cannot open dang/x: No such file or directory\nrc=0"
+  },
+  {
+   "index": 205,
+   "command": "od none/x",
+   "output": "od: none/x: No such file or directory\nrc=1"
+  },
+  {
+   "index": 206,
+   "command": "od a.txt/x",
+   "output": "od: a.txt/x: Not a directory\nrc=1"
+  },
+  {
+   "index": 207,
+   "command": "od a.txt/",
+   "output": "od: a.txt/: Not a directory\nrc=1"
+  },
+  {
+   "index": 208,
+   "command": "od loop",
+   "output": "od: loop: Too many levels of symbolic links\nrc=1"
+  },
+  {
+   "index": 209,
+   "command": "od loop/x",
+   "output": "od: loop/x: Too many levels of symbolic links\nrc=1"
+  },
+  {
+   "index": 210,
+   "command": "od dang/x",
+   "output": "od: dang/x: No such file or directory\nrc=1"
+  },
+  {
+   "index": 211,
+   "command": "getcap none/x",
+   "output": "none/x (No such file or directory)\nrc=0"
+  },
+  {
+   "index": 212,
+   "command": "getcap a.txt/x",
+   "output": "a.txt/x (Not a directory)\nrc=0"
+  },
+  {
+   "index": 213,
+   "command": "getcap a.txt/",
+   "output": "a.txt/ (Not a directory)\nrc=0"
+  },
+  {
+   "index": 214,
+   "command": "getcap loop/x",
+   "output": "loop/x (Too many levels of symbolic links)\nrc=0"
+  },
+  {
+   "index": 215,
+   "command": "getcap dang/x",
+   "output": "dang/x (No such file or directory)\nrc=0"
+  },
+  {
+   "index": 216,
+   "command": "iptables-restore none/x",
+   "output": "Can't open none/x: No such file or directory\nrc=1"
+  },
+  {
+   "index": 217,
+   "command": "iptables-restore a.txt/x",
+   "output": "Can't open a.txt/x: Not a directory\nrc=1"
+  },
+  {
+   "index": 218,
+   "command": "iptables-restore a.txt/",
+   "output": "Can't open a.txt/: Not a directory\nrc=1"
+  },
+  {
+   "index": 219,
+   "command": "iptables-restore loop",
+   "output": "Can't open loop: Too many levels of symbolic links\nrc=1"
+  },
+  {
+   "index": 220,
+   "command": "iptables-restore loop/x",
+   "output": "Can't open loop/x: Too many levels of symbolic links\nrc=1"
+  },
+  {
+   "index": 221,
+   "command": "iptables-restore dang/x",
+   "output": "Can't open dang/x: No such file or directory\nrc=1"
+  },
+  {
+   "index": 222,
+   "command": "journalctl --file=none/x",
+   "output": "Failed to open files: No such file or directory\nrc=1"
+  },
+  {
+   "index": 223,
+   "command": "journalctl --file=a.txt/x",
+   "output": "Failed to open files: Not a directory\nrc=1"
+  },
+  {
+   "index": 224,
+   "command": "journalctl --file=a.txt/",
+   "output": "Failed to open files: No data available\nrc=1"
+  },
+  {
+   "index": 225,
+   "command": "journalctl --file=loop",
+   "output": "Failed to open files: Too many levels of symbolic links\nrc=1"
+  },
+  {
+   "index": 226,
+   "command": "journalctl --file=loop/x",
+   "output": "Failed to open files: Too many levels of symbolic links\nrc=1"
+  },
+  {
+   "index": 227,
+   "command": "journalctl --file=dang/x",
+   "output": "Failed to open files: No such file or directory\nrc=1"
+  },
+  {
+   "index": 228,
+   "command": "journalctl -D none/x",
+   "output": "Failed to open none/x: No such file or directory\nrc=1"
+  },
+  {
+   "index": 229,
+   "command": "journalctl -D a.txt/x",
+   "output": "Failed to open a.txt/x: Not a directory\nrc=1"
+  },
+  {
+   "index": 230,
+   "command": "journalctl -D a.txt/",
+   "output": "Failed to open a.txt/: Not a directory\nrc=1"
+  },
+  {
+   "index": 231,
+   "command": "journalctl -D loop",
+   "output": "Failed to open loop: Too many levels of symbolic links\nrc=1"
+  },
+  {
+   "index": 232,
+   "command": "journalctl -D loop/x",
+   "output": "Failed to open loop/x: Too many levels of symbolic links\nrc=1"
+  },
+  {
+   "index": 233,
+   "command": "journalctl -D dang/x",
+   "output": "Failed to open dang/x: No such file or directory\nrc=1"
+  },
+  {
+   "index": 234,
+   "command": "systemd-analyze verify none/x",
+   "output": "Failed to prepare filename none/x: Invalid argument\nrc=1"
+  },
+  {
+   "index": 235,
+   "command": "systemd-analyze verify a.txt/x",
+   "output": "Failed to prepare filename a.txt/x: Invalid argument\nrc=1"
+  },
+  {
+   "index": 236,
+   "command": "systemd-analyze verify a.txt/",
+   "output": "Failed to prepare filename a.txt/: Invalid argument\nrc=1"
+  },
+  {
+   "index": 237,
+   "command": "systemd-analyze verify loop",
+   "output": "Failed to prepare filename loop: Invalid argument\nrc=1"
+  },
+  {
+   "index": 238,
+   "command": "systemd-analyze verify loop/x",
+   "output": "Failed to prepare filename loop/x: Invalid argument\nrc=1"
+  },
+  {
+   "index": 239,
+   "command": "systemd-analyze verify dang/x",
+   "output": "Failed to prepare filename dang/x: Invalid argument\nrc=1"
+  },
+  {
+   "index": 240,
+   "command": "sha256sum -c none/x",
+   "output": "sha256sum: none/x: No such file or directory\nrc=1"
+  },
+  {
+   "index": 241,
+   "command": "sha256sum -c a.txt/x",
+   "output": "sha256sum: a.txt/x: Not a directory\nrc=1"
+  },
+  {
+   "index": 242,
+   "command": "sha256sum -c a.txt/",
+   "output": "sha256sum: a.txt/: Not a directory\nrc=1"
+  },
+  {
+   "index": 243,
+   "command": "sha256sum -c loop",
+   "output": "sha256sum: loop: Too many levels of symbolic links\nrc=1"
+  },
+  {
+   "index": 244,
+   "command": "sha256sum -c loop/x",
+   "output": "sha256sum: loop/x: Too many levels of symbolic links\nrc=1"
+  },
+  {
+   "index": 245,
+   "command": "sha256sum -c dang/x",
+   "output": "sha256sum: dang/x: No such file or directory\nrc=1"
+  },
+  {
+   "index": 246,
+   "command": "md5sum none/x",
+   "output": "md5sum: none/x: No such file or directory\nrc=1"
+  },
+  {
+   "index": 247,
+   "command": "md5sum a.txt/x",
+   "output": "md5sum: a.txt/x: Not a directory\nrc=1"
+  },
+  {
+   "index": 248,
+   "command": "md5sum a.txt/",
+   "output": "md5sum: a.txt/: Not a directory\nrc=1"
+  },
+  {
+   "index": 249,
+   "command": "md5sum loop",
+   "output": "md5sum: loop: Too many levels of symbolic links\nrc=1"
+  },
+  {
+   "index": 250,
+   "command": "md5sum loop/x",
+   "output": "md5sum: loop/x: Too many levels of symbolic links\nrc=1"
+  },
+  {
+   "index": 251,
+   "command": "md5sum dang/x",
+   "output": "md5sum: dang/x: No such file or directory\nrc=1"
+  },
+  {
+   "index": 252,
+   "command": "sum none/x",
+   "output": "sum: none/x: No such file or directory\nrc=1"
+  },
+  {
+   "index": 253,
+   "command": "sum a.txt/x",
+   "output": "sum: a.txt/x: Not a directory\nrc=1"
+  },
+  {
+   "index": 254,
+   "command": "sum a.txt/",
+   "output": "sum: a.txt/: Not a directory\nrc=1"
+  },
+  {
+   "index": 255,
+   "command": "sum loop",
+   "output": "sum: loop: Too many levels of symbolic links\nrc=1"
+  },
+  {
+   "index": 256,
+   "command": "sum loop/x",
+   "output": "sum: loop/x: Too many levels of symbolic links\nrc=1"
+  },
+  {
+   "index": 257,
+   "command": "sum dang/x",
+   "output": "sum: dang/x: No such file or directory\nrc=1"
+  },
+  {
+   "index": 258,
+   "command": "split none/x",
+   "output": "split: cannot open 'none/x' for reading: No such file or directory\nrc=1"
+  },
+  {
+   "index": 259,
+   "command": "split a.txt/x",
+   "output": "split: cannot open 'a.txt/x' for reading: Not a directory\nrc=1"
+  },
+  {
+   "index": 260,
+   "command": "split a.txt/",
+   "output": "split: cannot open 'a.txt/' for reading: Not a directory\nrc=1"
+  },
+  {
+   "index": 261,
+   "command": "split loop",
+   "output": "split: cannot open 'loop' for reading: Too many levels of symbolic links\nrc=1"
+  },
+  {
+   "index": 262,
+   "command": "split loop/x",
+   "output": "split: cannot open 'loop/x' for reading: Too many levels of symbolic links\nrc=1"
+  },
+  {
+   "index": 263,
+   "command": "split dang/x",
+   "output": "split: cannot open 'dang/x' for reading: No such file or directory\nrc=1"
+  },
+  {
+   "index": 264,
+   "command": "csplit none/x 1",
+   "output": "csplit: cannot open 'none/x' for reading: No such file or directory\nrc=1"
+  },
+  {
+   "index": 265,
+   "command": "csplit a.txt/x 1",
+   "output": "csplit: cannot open 'a.txt/x' for reading: Not a directory\nrc=1"
+  },
+  {
+   "index": 266,
+   "command": "csplit a.txt/ 1",
+   "output": "csplit: cannot open 'a.txt/' for reading: Not a directory\nrc=1"
+  },
+  {
+   "index": 267,
+   "command": "csplit loop 1",
+   "output": "csplit: cannot open 'loop' for reading: Too many levels of symbolic links\nrc=1"
+  },
+  {
+   "index": 268,
+   "command": "csplit loop/x 1",
+   "output": "csplit: cannot open 'loop/x' for reading: Too many levels of symbolic links\nrc=1"
+  },
+  {
+   "index": 269,
+   "command": "csplit dang/x 1",
+   "output": "csplit: cannot open 'dang/x' for reading: No such file or directory\nrc=1"
+  },
+  {
+   "index": 270,
+   "command": "bash none/x",
+   "output": "bash: none/x: No such file or directory\nrc=127"
+  },
+  {
+   "index": 271,
+   "command": "bash a.txt/x",
+   "output": "bash: a.txt/x: Not a directory\nrc=126"
+  },
+  {
+   "index": 272,
+   "command": "bash a.txt/",
+   "output": "bash: a.txt/: Not a directory\nrc=126"
+  },
+  {
+   "index": 273,
+   "command": "bash loop",
+   "output": "bash: loop: Too many levels of symbolic links\nrc=126"
+  },
+  {
+   "index": 274,
+   "command": "bash loop/x",
+   "output": "bash: loop/x: Too many levels of symbolic links\nrc=126"
+  },
+  {
+   "index": 275,
+   "command": "bash dang/x",
+   "output": "bash: dang/x: No such file or directory\nrc=127"
+  },
+  {
+   "index": 276,
+   "command": "bash -c 'source none/x'",
+   "output": "bash: line 1: none/x: No such file or directory\nrc=1"
+  },
+  {
+   "index": 277,
+   "command": "bash -c 'source a.txt/x'",
+   "output": "bash: line 1: a.txt/x: Not a directory\nrc=1"
+  },
+  {
+   "index": 278,
+   "command": "bash -c 'source a.txt/'",
+   "output": "bash: line 1: a.txt/: Not a directory\nrc=1"
+  },
+  {
+   "index": 279,
+   "command": "bash -c 'source loop'",
+   "output": "bash: line 1: loop: Too many levels of symbolic links\nrc=1"
+  },
+  {
+   "index": 280,
+   "command": "bash -c 'source loop/x'",
+   "output": "bash: line 1: loop/x: Too many levels of symbolic links\nrc=1"
+  },
+  {
+   "index": 281,
+   "command": "bash -c 'source dang/x'",
+   "output": "bash: line 1: dang/x: No such file or directory\nrc=1"
+  },
+  {
+   "index": 282,
+   "command": "truncate -r none/x b.txt",
+   "output": "truncate: cannot stat 'none/x': No such file or directory\nrc=1"
+  },
+  {
+   "index": 283,
+   "command": "truncate -r a.txt/x b.txt",
+   "output": "truncate: cannot stat 'a.txt/x': Not a directory\nrc=1"
+  },
+  {
+   "index": 284,
+   "command": "truncate -r a.txt/ b.txt",
+   "output": "truncate: cannot stat 'a.txt/': Not a directory\nrc=1"
+  },
+  {
+   "index": 285,
+   "command": "truncate -r loop b.txt",
+   "output": "truncate: cannot stat 'loop': Too many levels of symbolic links\nrc=1"
+  },
+  {
+   "index": 286,
+   "command": "truncate -r loop/x b.txt",
+   "output": "truncate: cannot stat 'loop/x': Too many levels of symbolic links\nrc=1"
+  },
+  {
+   "index": 287,
+   "command": "truncate -r dang/x b.txt",
+   "output": "truncate: cannot stat 'dang/x': No such file or directory\nrc=1"
+  },
+  {
+   "index": 288,
+   "command": "cp -t none/x b.txt",
+   "output": "cp: target directory 'none/x': No such file or directory\nrc=1"
+  },
+  {
+   "index": 289,
+   "command": "cp -t a.txt/x b.txt",
+   "output": "cp: target directory 'a.txt/x': Not a directory\nrc=1"
+  },
+  {
+   "index": 290,
+   "command": "cp -t a.txt/ b.txt",
+   "output": "cp: target directory 'a.txt/': Not a directory\nrc=1"
+  },
+  {
+   "index": 291,
+   "command": "cp -t loop b.txt",
+   "output": "cp: target directory 'loop': Too many levels of symbolic links\nrc=1"
+  },
+  {
+   "index": 292,
+   "command": "cp -t loop/x b.txt",
+   "output": "cp: target directory 'loop/x': Too many levels of symbolic links\nrc=1"
+  },
+  {
+   "index": 293,
+   "command": "cp -t dang/x b.txt",
+   "output": "cp: target directory 'dang/x': No such file or directory\nrc=1"
+  },
+  {
+   "index": 294,
+   "command": "ln -t none/x b.txt",
+   "output": "ln: failed to access 'none/x': No such file or directory\nrc=1"
+  },
+  {
+   "index": 295,
+   "command": "ln -t a.txt/x b.txt",
+   "output": "ln: failed to access 'a.txt/x': Not a directory\nrc=1"
+  },
+  {
+   "index": 296,
+   "command": "ln -t a.txt/ b.txt",
+   "output": "ln: failed to access 'a.txt/': Not a directory\nrc=1"
+  },
+  {
+   "index": 297,
+   "command": "ln -t loop b.txt",
+   "output": "ln: failed to access 'loop': Too many levels of symbolic links\nrc=1"
+  },
+  {
+   "index": 298,
+   "command": "ln -t loop/x b.txt",
+   "output": "ln: failed to access 'loop/x': Too many levels of symbolic links\nrc=1"
+  },
+  {
+   "index": 299,
+   "command": "ln -t dang/x b.txt",
+   "output": "ln: failed to access 'dang/x': No such file or directory\nrc=1"
+  },
+  {
+   "index": 300,
+   "command": "mv -t none/x b.txt",
+   "output": "mv: target directory 'none/x': No such file or directory\nrc=1"
+  },
+  {
+   "index": 301,
+   "command": "mv -t a.txt/x b.txt",
+   "output": "mv: target directory 'a.txt/x': Not a directory\nrc=1"
+  },
+  {
+   "index": 302,
+   "command": "mv -t a.txt/ b.txt",
+   "output": "mv: target directory 'a.txt/': Not a directory\nrc=1"
+  },
+  {
+   "index": 303,
+   "command": "mv -t loop b.txt",
+   "output": "mv: target directory 'loop': Too many levels of symbolic links\nrc=1"
+  },
+  {
+   "index": 304,
+   "command": "mv -t loop/x b.txt",
+   "output": "mv: target directory 'loop/x': Too many levels of symbolic links\nrc=1"
+  },
+  {
+   "index": 305,
+   "command": "mv -t dang/x b.txt",
+   "output": "mv: target directory 'dang/x': No such file or directory\nrc=1"
+  },
+  {
+   "index": 306,
+   "command": "install -t none/x b.txt",
+   "output": "install: failed to access 'none/x': No such file or directory\nrc=1"
+  },
+  {
+   "index": 307,
+   "command": "install -t a.txt/x b.txt",
+   "output": "install: failed to access 'a.txt/x': Not a directory\nrc=1"
+  },
+  {
+   "index": 308,
+   "command": "install -t a.txt/ b.txt",
+   "output": "install: failed to access 'a.txt/': Not a directory\nrc=1"
+  },
+  {
+   "index": 309,
+   "command": "install -t loop b.txt",
+   "output": "install: failed to access 'loop': Too many levels of symbolic links\nrc=1"
+  },
+  {
+   "index": 310,
+   "command": "install -t loop/x b.txt",
+   "output": "install: failed to access 'loop/x': Too many levels of symbolic links\nrc=1"
+  },
+  {
+   "index": 311,
+   "command": "install -t dang/x b.txt",
+   "output": "install: failed to access 'dang/x': No such file or directory\nrc=1"
+  },
+  {
+   "index": 312,
+   "command": "xargs -a none/x echo",
+   "output": "xargs: Cannot open input file ‘none/x’: No such file or directory\nrc=1"
+  },
+  {
+   "index": 313,
+   "command": "xargs -a a.txt/x echo",
+   "output": "xargs: Cannot open input file ‘a.txt/x’: Not a directory\nrc=1"
+  },
+  {
+   "index": 314,
+   "command": "xargs -a a.txt/ echo",
+   "output": "xargs: Cannot open input file ‘a.txt/’: Not a directory\nrc=1"
+  },
+  {
+   "index": 315,
+   "command": "xargs -a loop echo",
+   "output": "xargs: Cannot open input file ‘loop’: Too many levels of symbolic links\nrc=1"
+  },
+  {
+   "index": 316,
+   "command": "xargs -a loop/x echo",
+   "output": "xargs: Cannot open input file ‘loop/x’: Too many levels of symbolic links\nrc=1"
+  },
+  {
+   "index": 317,
+   "command": "xargs -a dang/x echo",
+   "output": "xargs: Cannot open input file ‘dang/x’: No such file or directory\nrc=1"
+  },
+  {
+   "index": 318,
+   "command": "date -f none/x",
+   "output": "date: none/x: No such file or directory\nrc=1"
+  },
+  {
+   "index": 319,
+   "command": "date -f a.txt/x",
+   "output": "date: a.txt/x: Not a directory\nrc=1"
+  },
+  {
+   "index": 320,
+   "command": "date -f a.txt/",
+   "output": "date: a.txt/: Not a directory\nrc=1"
+  },
+  {
+   "index": 321,
+   "command": "date -f loop",
+   "output": "date: loop: Too many levels of symbolic links\nrc=1"
+  },
+  {
+   "index": 322,
+   "command": "date -f loop/x",
+   "output": "date: loop/x: Too many levels of symbolic links\nrc=1"
+  },
+  {
+   "index": 323,
+   "command": "date -f dang/x",
+   "output": "date: dang/x: No such file or directory\nrc=1"
+  },
+  {
+   "index": 324,
+   "command": "date -r none/x",
+   "output": "date: none/x: No such file or directory\nrc=1"
+  },
+  {
+   "index": 325,
+   "command": "date -r a.txt/x",
+   "output": "date: a.txt/x: Not a directory\nrc=1"
+  },
+  {
+   "index": 326,
+   "command": "date -r a.txt/",
+   "output": "date: a.txt/: Not a directory\nrc=1"
+  },
+  {
+   "index": 327,
+   "command": "date -r loop",
+   "output": "date: loop: Too many levels of symbolic links\nrc=1"
+  },
+  {
+   "index": 328,
+   "command": "date -r loop/x",
+   "output": "date: loop/x: Too many levels of symbolic links\nrc=1"
+  },
+  {
+   "index": 329,
+   "command": "date -r dang/x",
+   "output": "date: dang/x: No such file or directory\nrc=1"
+  },
+  {
+   "index": 330,
+   "command": "shuf --random-source=none/x b.txt",
+   "output": "shuf: none/x: No such file or directory\nrc=1"
+  },
+  {
+   "index": 331,
+   "command": "shuf --random-source=a.txt/x b.txt",
+   "output": "shuf: a.txt/x: Not a directory\nrc=1"
+  },
+  {
+   "index": 332,
+   "command": "shuf --random-source=a.txt/ b.txt",
+   "output": "shuf: a.txt/: Not a directory\nrc=1"
+  },
+  {
+   "index": 333,
+   "command": "shuf --random-source=loop b.txt",
+   "output": "shuf: loop: Too many levels of symbolic links\nrc=1"
+  },
+  {
+   "index": 334,
+   "command": "shuf --random-source=loop/x b.txt",
+   "output": "shuf: loop/x: Too many levels of symbolic links\nrc=1"
+  },
+  {
+   "index": 335,
+   "command": "shuf --random-source=dang/x b.txt",
+   "output": "shuf: dang/x: No such file or directory\nrc=1"
+  },
+  {
+   "index": 336,
+   "command": "sort --files0-from=none/x",
+   "output": "sort: open failed: none/x: No such file or directory\nrc=2"
+  },
+  {
+   "index": 337,
+   "command": "sort --files0-from=a.txt/x",
+   "output": "sort: open failed: a.txt/x: Not a directory\nrc=2"
+  },
+  {
+   "index": 338,
+   "command": "sort --files0-from=a.txt/",
+   "output": "sort: open failed: a.txt/: Not a directory\nrc=2"
+  },
+  {
+   "index": 339,
+   "command": "sort --files0-from=loop",
+   "output": "sort: open failed: loop: Too many levels of symbolic links\nrc=2"
+  },
+  {
+   "index": 340,
+   "command": "sort --files0-from=loop/x",
+   "output": "sort: open failed: loop/x: Too many levels of symbolic links\nrc=2"
+  },
+  {
+   "index": 341,
+   "command": "sort --files0-from=dang/x",
+   "output": "sort: open failed: dang/x: No such file or directory\nrc=2"
+  },
+  {
+   "index": 342,
+   "command": "wc --files0-from=none/x",
+   "output": "wc: cannot open 'none/x' for reading: No such file or directory\nrc=1"
+  },
+  {
+   "index": 343,
+   "command": "wc --files0-from=a.txt/x",
+   "output": "wc: cannot open 'a.txt/x' for reading: Not a directory\nrc=1"
+  },
+  {
+   "index": 344,
+   "command": "wc --files0-from=a.txt/",
+   "output": "wc: cannot open 'a.txt/' for reading: Not a directory\nrc=1"
+  },
+  {
+   "index": 345,
+   "command": "wc --files0-from=loop",
+   "output": "wc: cannot open 'loop' for reading: Too many levels of symbolic links\nrc=1"
+  },
+  {
+   "index": 346,
+   "command": "wc --files0-from=loop/x",
+   "output": "wc: cannot open 'loop/x' for reading: Too many levels of symbolic links\nrc=1"
+  },
+  {
+   "index": 347,
+   "command": "wc --files0-from=dang/x",
+   "output": "wc: cannot open 'dang/x' for reading: No such file or directory\nrc=1"
+  },
+  {
+   "index": 348,
+   "command": "du --files0-from=none/x",
+   "output": "du: cannot open 'none/x' for reading: No such file or directory\nrc=1"
+  },
+  {
+   "index": 349,
+   "command": "du --files0-from=a.txt/x",
+   "output": "du: cannot open 'a.txt/x' for reading: Not a directory\nrc=1"
+  },
+  {
+   "index": 350,
+   "command": "du --files0-from=a.txt/",
+   "output": "du: cannot open 'a.txt/' for reading: Not a directory\nrc=1"
+  },
+  {
+   "index": 351,
+   "command": "du --files0-from=loop",
+   "output": "du: cannot open 'loop' for reading: Too many levels of symbolic links\nrc=1"
+  },
+  {
+   "index": 352,
+   "command": "du --files0-from=loop/x",
+   "output": "du: cannot open 'loop/x' for reading: Too many levels of symbolic links\nrc=1"
+  },
+  {
+   "index": 353,
+   "command": "du --files0-from=dang/x",
+   "output": "du: cannot open 'dang/x' for reading: No such file or directory\nrc=1"
+  },
+  {
+   "index": 354,
+   "command": "tar xf none/x",
+   "output": "tar: none/x: Cannot open: No such file or directory\ntar: Error is not recoverable: exiting now\nrc=2"
+  },
+  {
+   "index": 355,
+   "command": "tar xf a.txt/x",
+   "output": "tar: a.txt/x: Cannot open: Not a directory\ntar: Error is not recoverable: exiting now\nrc=2"
+  },
+  {
+   "index": 356,
+   "command": "tar xf a.txt/",
+   "output": "tar: a.txt/: Cannot open: Not a directory\ntar: Error is not recoverable: exiting now\nrc=2"
+  },
+  {
+   "index": 357,
+   "command": "tar xf loop",
+   "output": "tar: loop: Cannot open: Too many levels of symbolic links\ntar: Error is not recoverable: exiting now\nrc=2"
+  },
+  {
+   "index": 358,
+   "command": "tar xf loop/x",
+   "output": "tar: loop/x: Cannot open: Too many levels of symbolic links\ntar: Error is not recoverable: exiting now\nrc=2"
+  },
+  {
+   "index": 359,
+   "command": "tar xf dang/x",
+   "output": "tar: dang/x: Cannot open: No such file or directory\ntar: Error is not recoverable: exiting now\nrc=2"
+  },
+  {
+   "index": 360,
+   "command": "tar cf none/x b.txt",
+   "output": "tar: none/x: Cannot open: No such file or directory\ntar: Error is not recoverable: exiting now\nrc=2"
+  },
+  {
+   "index": 361,
+   "command": "tar cf a.txt/x b.txt",
+   "output": "tar: a.txt/x: Cannot open: Not a directory\ntar: Error is not recoverable: exiting now\nrc=2"
+  },
+  {
+   "index": 362,
+   "command": "tar cf a.txt/ b.txt",
+   "output": "tar: a.txt/: Cannot open: Is a directory\ntar: Error is not recoverable: exiting now\nrc=2"
+  },
+  {
+   "index": 363,
+   "command": "tar cf loop b.txt",
+   "output": "tar: loop: Cannot open: Too many levels of symbolic links\ntar: Error is not recoverable: exiting now\nrc=2"
+  },
+  {
+   "index": 364,
+   "command": "tar cf loop/x b.txt",
+   "output": "tar: loop/x: Cannot open: Too many levels of symbolic links\ntar: Error is not recoverable: exiting now\nrc=2"
+  },
+  {
+   "index": 365,
+   "command": "tar cf dang/x b.txt",
+   "output": "tar: dang/x: Cannot open: No such file or directory\ntar: Error is not recoverable: exiting now\nrc=2"
+  },
+  {
+   "index": 366,
+   "command": "tar tzf none/x",
+   "output": "tar (child): none/x: Cannot open: No such file or directory\ntar (child): Error is not recoverable: exiting now\ntar: Child returned status 2\ntar: Error is not recoverable: exiting now\nrc=2"
+  },
+  {
+   "index": 367,
+   "command": "tar tzf a.txt/x",
+   "output": "tar (child): a.txt/x: Cannot open: Not a directory\ntar (child): Error is not recoverable: exiting now\n\ngzip: stdin: unexpected end of file\ntar: Child returned status 2\ntar: Error is not recoverable: exiting now\nrc=2"
+  },
+  {
+   "index": 368,
+   "command": "tar tzf a.txt/",
+   "output": "tar (child): a.txt/: Cannot open: Not a directory\ntar (child): Error is not recoverable: exiting now\n\ngzip: stdin: unexpected end of file\ntar: Child returned status 2\ntar: Error is not recoverable: exiting now\nrc=2"
+  },
+  {
+   "index": 369,
+   "command": "tar tzf loop",
+   "output": "tar (child): loop: Cannot open: Too many levels of symbolic links\ntar (child): Error is not recoverable: exiting now\n\ngzip: stdin: unexpected end of file\ntar: Child returned status 2\ntar: Error is not recoverable: exiting now\nrc=2"
+  },
+  {
+   "index": 370,
+   "command": "tar tzf loop/x",
+   "output": "tar (child): loop/x: Cannot open: Too many levels of symbolic links\ntar (child): Error is not recoverable: exiting now\n\ngzip: stdin: unexpected end of file\ntar: Child returned status 2\ntar: Error is not recoverable: exiting now\nrc=2"
+  },
+  {
+   "index": 371,
+   "command": "tar tzf dang/x",
+   "output": "tar (child): dang/x: Cannot open: No such file or directory\ntar (child): Error is not recoverable: exiting now\ntar: Child returned status 2\ntar: Error is not recoverable: exiting now\nrc=2"
+  },
+  {
+   "index": 372,
+   "command": "tar cf o.tar -T none/x",
+   "output": "tar: none/x: Cannot stat: No such file or directory\ntar: Error is not recoverable: exiting now\nrc=2"
+  },
+  {
+   "index": 373,
+   "command": "tar cf o.tar -T a.txt/x",
+   "output": "tar: a.txt/x: Cannot stat: Not a directory\ntar: Error is not recoverable: exiting now\nrc=2"
+  },
+  {
+   "index": 374,
+   "command": "tar cf o.tar -T a.txt/",
+   "output": "tar: a.txt/: Cannot stat: Not a directory\ntar: Error is not recoverable: exiting now\nrc=2"
+  },
+  {
+   "index": 375,
+   "command": "tar cf o.tar -T loop",
+   "output": "tar: loop: Cannot stat: Too many levels of symbolic links\ntar: Error is not recoverable: exiting now\nrc=2"
+  },
+  {
+   "index": 376,
+   "command": "tar cf o.tar -T loop/x",
+   "output": "tar: loop/x: Cannot stat: Too many levels of symbolic links\ntar: Error is not recoverable: exiting now\nrc=2"
+  },
+  {
+   "index": 377,
+   "command": "tar cf o.tar -T dang/x",
+   "output": "tar: dang/x: Cannot stat: No such file or directory\ntar: Error is not recoverable: exiting now\nrc=2"
+  },
+  {
+   "index": 378,
+   "command": "tar cf o.tar -C none/x b.txt",
+   "output": "tar: none/x: Cannot open: No such file or directory\ntar: Error is not recoverable: exiting now\nrc=2"
+  },
+  {
+   "index": 379,
+   "command": "tar cf o.tar -C a.txt/x b.txt",
+   "output": "tar: a.txt/x: Cannot open: Not a directory\ntar: Error is not recoverable: exiting now\nrc=2"
+  },
+  {
+   "index": 380,
+   "command": "tar cf o.tar -C a.txt/ b.txt",
+   "output": "tar: a.txt/: Cannot open: Not a directory\ntar: Error is not recoverable: exiting now\nrc=2"
+  },
+  {
+   "index": 381,
+   "command": "tar cf o.tar -C loop b.txt",
+   "output": "tar: loop: Cannot open: Too many levels of symbolic links\ntar: Error is not recoverable: exiting now\nrc=2"
+  },
+  {
+   "index": 382,
+   "command": "tar cf o.tar -C loop/x b.txt",
+   "output": "tar: loop/x: Cannot open: Too many levels of symbolic links\ntar: Error is not recoverable: exiting now\nrc=2"
+  },
+  {
+   "index": 383,
+   "command": "tar cf o.tar -C dang/x b.txt",
+   "output": "tar: dang/x: Cannot open: No such file or directory\ntar: Error is not recoverable: exiting now\nrc=2"
+  },
+  {
+   "index": 384,
+   "command": "tar xf o.tar -C none/x",
+   "output": "tar: o.tar: Cannot open: No such file or directory\ntar: Error is not recoverable: exiting now\nrc=2"
+  },
+  {
+   "index": 385,
+   "command": "tar xf o.tar -C a.txt/x",
+   "output": "tar: o.tar: Cannot open: No such file or directory\ntar: Error is not recoverable: exiting now\nrc=2"
+  },
+  {
+   "index": 386,
+   "command": "tar xf o.tar -C a.txt/",
+   "output": "tar: o.tar: Cannot open: No such file or directory\ntar: Error is not recoverable: exiting now\nrc=2"
+  },
+  {
+   "index": 387,
+   "command": "tar xf o.tar -C loop",
+   "output": "tar: o.tar: Cannot open: No such file or directory\ntar: Error is not recoverable: exiting now\nrc=2"
+  },
+  {
+   "index": 388,
+   "command": "tar xf o.tar -C loop/x",
+   "output": "tar: o.tar: Cannot open: No such file or directory\ntar: Error is not recoverable: exiting now\nrc=2"
+  },
+  {
+   "index": 389,
+   "command": "tar xf o.tar -C dang/x",
+   "output": "tar: o.tar: Cannot open: No such file or directory\ntar: Error is not recoverable: exiting now\nrc=2"
+  },
+  {
+   "index": 390,
+   "command": "tar cf o.tar -a.txt/x a.txt/x b.txt",
+   "output": "tar: invalid option -- '.'\nTry 'tar --help' or 'tar --usage' for more information.\nrc=64"
+  },
+  {
+   "index": 391,
+   "command": "tar cf o.tar -a.txt/ a.txt/ b.txt",
+   "output": "tar: invalid option -- '.'\nTry 'tar --help' or 'tar --usage' for more information.\nrc=64"
+  },
+  {
+   "index": 392,
+   "command": "gzip -c none/x",
+   "output": "gzip: none/x: No such file or directory\nrc=1"
+  },
+  {
+   "index": 393,
+   "command": "gzip -c a.txt/x",
+   "output": "gzip: a.txt/x: Not a directory\nrc=1"
+  },
+  {
+   "index": 394,
+   "command": "gzip -c a.txt/",
+   "output": "gzip: a.txt/: Not a directory\nrc=1"
+  },
+  {
+   "index": 395,
+   "command": "gzip -c loop",
+   "output": "gzip: loop: Too many levels of symbolic links\nrc=1"
+  },
+  {
+   "index": 396,
+   "command": "gzip -c loop/x",
+   "output": "gzip: loop/x: Too many levels of symbolic links\nrc=1"
+  },
+  {
+   "index": 397,
+   "command": "gzip -c dang/x",
+   "output": "gzip: dang/x: No such file or directory\nrc=1"
+  },
+  {
+   "index": 398,
+   "command": "test -d none/x; echo $?",
+   "output": "1\nrc=0"
+  },
+  {
+   "index": 399,
+   "command": "test -d a.txt/x; echo $?",
+   "output": "1\nrc=0"
+  },
+  {
+   "index": 400,
+   "command": "test -d a.txt/; echo $?",
+   "output": "1\nrc=0"
+  },
+  {
+   "index": 401,
+   "command": "test -d loop; echo $?",
+   "output": "1\nrc=0"
+  },
+  {
+   "index": 402,
+   "command": "test -d loop/x; echo $?",
+   "output": "1\nrc=0"
+  },
+  {
+   "index": 403,
+   "command": "test -d dang/x; echo $?",
+   "output": "1\nrc=0"
+  },
+  {
+   "index": 404,
+   "command": "pushd none/x",
+   "output": "bash: line 2: pushd: none/x: No such file or directory\nrc=1"
+  },
+  {
+   "index": 405,
+   "command": "pushd a.txt/x",
+   "output": "bash: line 2: pushd: a.txt/x: Not a directory\nrc=1"
+  },
+  {
+   "index": 406,
+   "command": "pushd a.txt/",
+   "output": "bash: line 2: pushd: a.txt/: Not a directory\nrc=1"
+  },
+  {
+   "index": 407,
+   "command": "pushd loop",
+   "output": "bash: line 2: pushd: loop: Too many levels of symbolic links\nrc=1"
+  },
+  {
+   "index": 408,
+   "command": "pushd loop/x",
+   "output": "bash: line 2: pushd: loop/x: Too many levels of symbolic links\nrc=1"
+  },
+  {
+   "index": 409,
+   "command": "pushd dang/x",
+   "output": "bash: line 2: pushd: dang/x: No such file or directory\nrc=1"
+  },
+  {
+   "index": 410,
+   "command": ". none/x",
+   "output": "bash: line 2: none/x: No such file or directory\nrc=1"
+  },
+  {
+   "index": 411,
+   "command": ". a.txt/x",
+   "output": "bash: line 2: a.txt/x: Not a directory\nrc=1"
+  },
+  {
+   "index": 412,
+   "command": ". a.txt/",
+   "output": "bash: line 2: a.txt/: Not a directory\nrc=1"
+  },
+  {
+   "index": 413,
+   "command": ". loop",
+   "output": "bash: line 2: loop: Too many levels of symbolic links\nrc=1"
+  },
+  {
+   "index": 414,
+   "command": ". loop/x",
+   "output": "bash: line 2: loop/x: Too many levels of symbolic links\nrc=1"
+  },
+  {
+   "index": 415,
+   "command": ". dang/x",
+   "output": "bash: line 2: dang/x: No such file or directory\nrc=1"
+  },
+  {
+   "index": 416,
+   "command": "source none/x",
+   "output": "bash: line 2: none/x: No such file or directory\nrc=1"
+  },
+  {
+   "index": 417,
+   "command": "source a.txt/x",
+   "output": "bash: line 2: a.txt/x: Not a directory\nrc=1"
+  },
+  {
+   "index": 418,
+   "command": "source a.txt/",
+   "output": "bash: line 2: a.txt/: Not a directory\nrc=1"
+  },
+  {
+   "index": 419,
+   "command": "source loop",
+   "output": "bash: line 2: loop: Too many levels of symbolic links\nrc=1"
+  },
+  {
+   "index": 420,
+   "command": "source loop/x",
+   "output": "bash: line 2: loop/x: Too many levels of symbolic links\nrc=1"
+  },
+  {
+   "index": 421,
+   "command": "source dang/x",
+   "output": "bash: line 2: dang/x: No such file or directory\nrc=1"
+  },
+  {
+   "index": 422,
+   "command": "exec 3< none/x",
+   "output": "bash: line 2: none/x: No such file or directory\nrc=1"
+  },
+  {
+   "index": 423,
+   "command": "exec 3< a.txt/x",
+   "output": "bash: line 2: a.txt/x: Not a directory\nrc=1"
+  },
+  {
+   "index": 424,
+   "command": "exec 3< a.txt/",
+   "output": "bash: line 2: a.txt/: Not a directory\nrc=1"
+  },
+  {
+   "index": 425,
+   "command": "exec 3< loop",
+   "output": "bash: line 2: loop: Too many levels of symbolic links\nrc=1"
+  },
+  {
+   "index": 426,
+   "command": "exec 3< loop/x",
+   "output": "bash: line 2: loop/x: Too many levels of symbolic links\nrc=1"
+  },
+  {
+   "index": 427,
+   "command": "exec 3< dang/x",
+   "output": "bash: line 2: dang/x: No such file or directory\nrc=1"
+  },
+  {
+   "index": 428,
+   "command": "exec 3> none/x",
+   "output": "bash: line 2: none/x: No such file or directory\nrc=1"
+  },
+  {
+   "index": 429,
+   "command": "exec 3> a.txt/x",
+   "output": "bash: line 2: a.txt/x: Not a directory\nrc=1"
+  },
+  {
+   "index": 430,
+   "command": "exec 3> a.txt/",
+   "output": "bash: line 2: a.txt/: Is a directory\nrc=1"
+  },
+  {
+   "index": 431,
+   "command": "exec 3> loop",
+   "output": "bash: line 2: loop: Too many levels of symbolic links\nrc=1"
+  },
+  {
+   "index": 432,
+   "command": "exec 3> loop/x",
+   "output": "bash: line 2: loop/x: Too many levels of symbolic links\nrc=1"
+  },
+  {
+   "index": 433,
+   "command": "exec 3> dang/x",
+   "output": "bash: line 2: dang/x: No such file or directory\nrc=1"
+  },
+  {
+   "index": 434,
+   "command": "hash -p none/x foo; foo",
+   "output": "bash: line 2: none/x: No such file or directory\nrc=127"
+  },
+  {
+   "index": 435,
+   "command": "hash -p a.txt/x foo; foo",
+   "output": "bash: line 2: a.txt/x: Not a directory\nrc=126"
+  },
+  {
+   "index": 436,
+   "command": "hash -p a.txt/ foo; foo",
+   "output": "bash: line 2: a.txt/: Not a directory\nrc=126"
+  },
+  {
+   "index": 437,
+   "command": "hash -p loop foo; foo",
+   "output": "bash: line 2: loop: Too many levels of symbolic links\nrc=126"
+  },
+  {
+   "index": 438,
+   "command": "hash -p loop/x foo; foo",
+   "output": "bash: line 2: loop/x: Too many levels of symbolic links\nrc=126"
+  },
+  {
+   "index": 439,
+   "command": "hash -p dang/x foo; foo",
+   "output": "bash: line 2: dang/x: No such file or directory\nrc=127"
+  },
+  {
+   "index": 440,
+   "command": "ls none/x/*",
+   "output": "ls: cannot access 'none/x/*': No such file or directory\nrc=2"
+  },
+  {
+   "index": 441,
+   "command": "ls a.txt/x/*",
+   "output": "ls: cannot access 'a.txt/x/*': Not a directory\nrc=2"
+  },
+  {
+   "index": 442,
+   "command": "ls a.txt//*",
+   "output": "ls: cannot access 'a.txt//*': Not a directory\nrc=2"
+  },
+  {
+   "index": 443,
+   "command": "ls loop/*",
+   "output": "ls: cannot access 'loop/*': Too many levels of symbolic links\nrc=2"
+  },
+  {
+   "index": 444,
+   "command": "ls loop/x/*",
+   "output": "ls: cannot access 'loop/x/*': Too many levels of symbolic links\nrc=2"
+  },
+  {
+   "index": 445,
+   "command": "ls dang/x/*",
+   "output": "ls: cannot access 'dang/x/*': No such file or directory\nrc=2"
+  },
+  {
+   "index": 446,
+   "command": "echo none/x/*",
+   "output": "none/x/*\nrc=0"
+  },
+  {
+   "index": 447,
+   "command": "echo a.txt/x/*",
+   "output": "a.txt/x/*\nrc=0"
+  },
+  {
+   "index": 448,
+   "command": "echo a.txt//*",
+   "output": "a.txt//*\nrc=0"
+  },
+  {
+   "index": 449,
+   "command": "echo loop/*",
+   "output": "loop/*\nrc=0"
+  },
+  {
+   "index": 450,
+   "command": "echo loop/x/*",
+   "output": "loop/x/*\nrc=0"
+  },
+  {
+   "index": 451,
+   "command": "echo dang/x/*",
+   "output": "dang/x/*\nrc=0"
+  },
+  {
+   "index": 452,
+   "command": "type none/x",
+   "output": "bash: line 2: type: none/x: not found\nrc=1"
+  },
+  {
+   "index": 453,
+   "command": "type a.txt/x",
+   "output": "bash: line 2: type: a.txt/x: not found\nrc=1"
+  },
+  {
+   "index": 454,
+   "command": "type a.txt/",
+   "output": "bash: line 2: type: a.txt/: not found\nrc=1"
+  },
+  {
+   "index": 455,
+   "command": "type loop",
+   "output": "bash: line 2: type: loop: not found\nrc=1"
+  },
+  {
+   "index": 456,
+   "command": "type loop/x",
+   "output": "bash: line 2: type: loop/x: not found\nrc=1"
+  },
+  {
+   "index": 457,
+   "command": "type dang/x",
+   "output": "bash: line 2: type: dang/x: not found\nrc=1"
+  },
+  {
+   "index": 458,
+   "command": "command -v none/x",
+   "output": "rc=1"
+  },
+  {
+   "index": 459,
+   "command": "command -v a.txt/x",
+   "output": "rc=1"
+  },
+  {
+   "index": 460,
+   "command": "command -v a.txt/",
+   "output": "rc=1"
+  },
+  {
+   "index": 461,
+   "command": "command -v loop",
+   "output": "rc=1"
+  },
+  {
+   "index": 462,
+   "command": "command -v loop/x",
+   "output": "rc=1"
+  },
+  {
+   "index": 463,
+   "command": "command -v dang/x",
+   "output": "rc=1"
+  },
+  {
+   "index": 464,
+   "command": "which none/x",
+   "output": "rc=1"
+  },
+  {
+   "index": 465,
+   "command": "which a.txt/x",
+   "output": "rc=1"
+  },
+  {
+   "index": 466,
+   "command": "which a.txt/",
+   "output": "rc=1"
+  },
+  {
+   "index": 467,
+   "command": "which loop",
+   "output": "rc=1"
+  },
+  {
+   "index": 468,
+   "command": "which loop/x",
+   "output": "rc=1"
+  },
+  {
+   "index": 469,
+   "command": "which dang/x",
+   "output": "rc=1"
+  },
+  {
+   "index": 470,
+   "command": "wg setconf wg0 none/x",
+   "output": "fopen: No such file or directory\nrc=1"
+  },
+  {
+   "index": 471,
+   "command": "wg setconf wg0 a.txt/x",
+   "output": "fopen: Not a directory\nrc=1"
+  },
+  {
+   "index": 472,
+   "command": "wg setconf wg0 a.txt/",
+   "output": "fopen: Not a directory\nrc=1"
+  },
+  {
+   "index": 473,
+   "command": "wg setconf wg0 loop",
+   "output": "fopen: Too many levels of symbolic links\nrc=1"
+  },
+  {
+   "index": 474,
+   "command": "wg setconf wg0 loop/x",
+   "output": "fopen: Too many levels of symbolic links\nrc=1"
+  },
+  {
+   "index": 475,
+   "command": "wg setconf wg0 dang/x",
+   "output": "fopen: No such file or directory\nrc=1"
+  },
+  {
+   "index": 476,
+   "command": "file -m none/x b.txt",
+   "output": "file: could not find any valid magic files! (No such file or directory)\nrc=1"
+  },
+  {
+   "index": 477,
+   "command": "file -m a.txt/x b.txt",
+   "output": "file: cannot read magic file `a.txt/x' (Not a directory) (Not a directory)\nrc=1"
+  },
+  {
+   "index": 478,
+   "command": "file -m a.txt/ b.txt",
+   "output": "file: cannot read magic file `a.txt/' (Not a directory) (Not a directory)\nrc=1"
+  },
+  {
+   "index": 479,
+   "command": "file -m loop b.txt",
+   "output": "file: cannot read magic file `loop' (Too many levels of symbolic links) (Too many levels of symbolic links)\nrc=1"
+  },
+  {
+   "index": 480,
+   "command": "file -m loop/x b.txt",
+   "output": "file: cannot read magic file `loop/x' (Too many levels of symbolic links) (Too many levels of symbolic links)\nrc=1"
+  },
+  {
+   "index": 481,
+   "command": "file -m dang/x b.txt",
+   "output": "file: could not find any valid magic files! (No such file or directory)\nrc=1"
+  },
+  {
+   "index": 482,
+   "command": "file -f none/x",
+   "output": "file: Cannot open `none/x' (No such file or directory)\nrc=1"
+  },
+  {
+   "index": 483,
+   "command": "file -f a.txt/x",
+   "output": "file: Cannot open `a.txt/x' (Not a directory)\nrc=1"
+  },
+  {
+   "index": 484,
+   "command": "file -f a.txt/",
+   "output": "file: Cannot open `a.txt/' (Not a directory)\nrc=1"
+  },
+  {
+   "index": 485,
+   "command": "file -f loop",
+   "output": "file: Cannot open `loop' (Too many levels of symbolic links)\nrc=1"
+  },
+  {
+   "index": 486,
+   "command": "file -f loop/x",
+   "output": "file: Cannot open `loop/x' (Too many levels of symbolic links)\nrc=1"
+  },
+  {
+   "index": 487,
+   "command": "file -f dang/x",
+   "output": "file: Cannot open `dang/x' (No such file or directory)\nrc=1"
+  },
+  {
+   "index": 488,
+   "command": "env -C none/x true",
+   "output": "env: cannot change directory to 'none/x': No such file or directory\nrc=125"
+  },
+  {
+   "index": 489,
+   "command": "env -C a.txt/x true",
+   "output": "env: cannot change directory to 'a.txt/x': Not a directory\nrc=125"
+  },
+  {
+   "index": 490,
+   "command": "env -C a.txt/ true",
+   "output": "env: cannot change directory to 'a.txt/': Not a directory\nrc=125"
+  },
+  {
+   "index": 491,
+   "command": "env -C loop true",
+   "output": "env: cannot change directory to 'loop': Too many levels of symbolic links\nrc=125"
+  },
+  {
+   "index": 492,
+   "command": "env -C loop/x true",
+   "output": "env: cannot change directory to 'loop/x': Too many levels of symbolic links\nrc=125"
+  },
+  {
+   "index": 493,
+   "command": "env -C dang/x true",
+   "output": "env: cannot change directory to 'dang/x': No such file or directory\nrc=125"
+  },
+  {
+   "index": 494,
+   "command": "stat -f none/x",
+   "output": "stat: cannot read file system information for 'none/x': No such file or directory\nrc=1"
+  },
+  {
+   "index": 495,
+   "command": "stat -f a.txt/x",
+   "output": "stat: cannot read file system information for 'a.txt/x': Not a directory\nrc=1"
+  },
+  {
+   "index": 496,
+   "command": "stat -f a.txt/",
+   "output": "stat: cannot read file system information for 'a.txt/': Not a directory\nrc=1"
+  },
+  {
+   "index": 497,
+   "command": "stat -f loop",
+   "output": "stat: cannot read file system information for 'loop': Too many levels of symbolic links\nrc=1"
+  },
+  {
+   "index": 498,
+   "command": "stat -f loop/x",
+   "output": "stat: cannot read file system information for 'loop/x': Too many levels of symbolic links\nrc=1"
+  },
+  {
+   "index": 499,
+   "command": "stat -f dang/x",
+   "output": "stat: cannot read file system information for 'dang/x': No such file or directory\nrc=1"
+  },
+  {
+   "index": 500,
+   "command": "sync -f none/x",
+   "output": "sync: error opening 'none/x': No such file or directory\nrc=1"
+  },
+  {
+   "index": 501,
+   "command": "sync -f a.txt/x",
+   "output": "sync: error opening 'a.txt/x': Not a directory\nrc=1"
+  },
+  {
+   "index": 502,
+   "command": "sync -f a.txt/",
+   "output": "sync: error opening 'a.txt/': Not a directory\nrc=1"
+  },
+  {
+   "index": 503,
+   "command": "sync -f loop",
+   "output": "sync: error opening 'loop': Too many levels of symbolic links\nrc=1"
+  },
+  {
+   "index": 504,
+   "command": "sync -f loop/x",
+   "output": "sync: error opening 'loop/x': Too many levels of symbolic links\nrc=1"
+  },
+  {
+   "index": 505,
+   "command": "sync -f dang/x",
+   "output": "sync: error opening 'dang/x': No such file or directory\nrc=1"
+  },
+  {
+   "index": 506,
+   "command": "timeout 1 none/x",
+   "output": "timeout: failed to run command ‘none/x’: No such file or directory\nrc=127"
+  },
+  {
+   "index": 507,
+   "command": "timeout 1 a.txt/x",
+   "output": "timeout: failed to run command ‘a.txt/x’: Not a directory\nrc=126"
+  },
+  {
+   "index": 508,
+   "command": "timeout 1 a.txt/",
+   "output": "timeout: failed to run command ‘a.txt/’: Not a directory\nrc=126"
+  },
+  {
+   "index": 509,
+   "command": "timeout 1 loop",
+   "output": "timeout: failed to run command ‘loop’: No such file or directory\nrc=127"
+  },
+  {
+   "index": 510,
+   "command": "timeout 1 loop/x",
+   "output": "timeout: failed to run command ‘loop/x’: Too many levels of symbolic links\nrc=126"
+  },
+  {
+   "index": 511,
+   "command": "timeout 1 dang/x",
+   "output": "timeout: failed to run command ‘dang/x’: No such file or directory\nrc=127"
+  },
+  {
+   "index": 512,
+   "command": "flock none/x true",
+   "output": "flock: cannot open lock file none/x: No such file or directory\nrc=66"
+  },
+  {
+   "index": 513,
+   "command": "flock a.txt/x true",
+   "output": "flock: cannot open lock file a.txt/x: Not a directory\nrc=66"
+  },
+  {
+   "index": 514,
+   "command": "flock a.txt/ true",
+   "output": "flock: cannot open lock file a.txt/: Not a directory\nrc=66"
+  },
+  {
+   "index": 515,
+   "command": "flock loop true",
+   "output": "flock: cannot open lock file loop: Too many levels of symbolic links\nrc=66"
+  },
+  {
+   "index": 516,
+   "command": "flock loop/x true",
+   "output": "flock: cannot open lock file loop/x: Too many levels of symbolic links\nrc=66"
+  },
+  {
+   "index": 517,
+   "command": "flock dang/x true",
+   "output": "flock: cannot open lock file dang/x: No such file or directory\nrc=66"
+  },
+  {
+   "index": 518,
+   "command": "flock -s none/x true",
+   "output": "flock: cannot open lock file none/x: No such file or directory\nrc=66"
+  },
+  {
+   "index": 519,
+   "command": "flock -s a.txt/x true",
+   "output": "flock: cannot open lock file a.txt/x: Not a directory\nrc=66"
+  },
+  {
+   "index": 520,
+   "command": "flock -s a.txt/ true",
+   "output": "flock: cannot open lock file a.txt/: Not a directory\nrc=66"
+  },
+  {
+   "index": 521,
+   "command": "flock -s loop true",
+   "output": "flock: cannot open lock file loop: Too many levels of symbolic links\nrc=66"
+  },
+  {
+   "index": 522,
+   "command": "flock -s loop/x true",
+   "output": "flock: cannot open lock file loop/x: Too many levels of symbolic links\nrc=66"
+  },
+  {
+   "index": 523,
+   "command": "flock -s dang/x true",
+   "output": "flock: cannot open lock file dang/x: No such file or directory\nrc=66"
+  },
+  {
+   "index": 524,
+   "command": "lsattr none/x",
+   "output": "lsattr: No such file or directory while trying to stat none/x\nrc=1"
+  },
+  {
+   "index": 525,
+   "command": "lsattr a.txt/x",
+   "output": "lsattr: Not a directory while trying to stat a.txt/x\nrc=1"
+  },
+  {
+   "index": 526,
+   "command": "lsattr a.txt/",
+   "output": "lsattr: Not a directory while trying to stat a.txt/\nrc=1"
+  },
+  {
+   "index": 527,
+   "command": "lsattr loop",
+   "output": "lsattr: Operation not supported While reading flags on loop\nrc=1"
+  },
+  {
+   "index": 528,
+   "command": "lsattr loop/x",
+   "output": "lsattr: Too many levels of symbolic links while trying to stat loop/x\nrc=1"
+  },
+  {
+   "index": 529,
+   "command": "lsattr dang/x",
+   "output": "lsattr: No such file or directory while trying to stat dang/x\nrc=1"
+  },
+  {
+   "index": 530,
+   "command": "chattr +i none/x",
+   "output": "chattr: No such file or directory while trying to stat none/x\nrc=1"
+  },
+  {
+   "index": 531,
+   "command": "chattr +i a.txt/x",
+   "output": "chattr: Not a directory while trying to stat a.txt/x\nrc=1"
+  },
+  {
+   "index": 532,
+   "command": "chattr +i a.txt/",
+   "output": "chattr: Not a directory while trying to stat a.txt/\nrc=1"
+  },
+  {
+   "index": 533,
+   "command": "chattr +i loop",
+   "output": "chattr: Operation not supported while reading flags on loop\nrc=1"
+  },
+  {
+   "index": 534,
+   "command": "chattr +i loop/x",
+   "output": "chattr: Too many levels of symbolic links while trying to stat loop/x\nrc=1"
+  },
+  {
+   "index": 535,
+   "command": "chattr +i dang/x",
+   "output": "chattr: No such file or directory while trying to stat dang/x\nrc=1"
+  },
+  {
+   "index": 536,
+   "command": "e2label none/x",
+   "output": "e2label: No such file or directory while trying to open none/x\nCouldn't find valid filesystem superblock.\nrc=1"
+  },
+  {
+   "index": 537,
+   "command": "e2label a.txt/x",
+   "output": "e2label: Not a directory while trying to open a.txt/x\nCouldn't find valid filesystem superblock.\nrc=1"
+  },
+  {
+   "index": 538,
+   "command": "e2label a.txt/",
+   "output": "e2label: Not a directory while trying to open a.txt/\nCouldn't find valid filesystem superblock.\nrc=1"
+  },
+  {
+   "index": 539,
+   "command": "e2label loop",
+   "output": "e2label: Too many levels of symbolic links while trying to open loop\nCouldn't find valid filesystem superblock.\nrc=1"
+  },
+  {
+   "index": 540,
+   "command": "e2label loop/x",
+   "output": "e2label: Too many levels of symbolic links while trying to open loop/x\nCouldn't find valid filesystem superblock.\nrc=1"
+  },
+  {
+   "index": 541,
+   "command": "e2label dang/x",
+   "output": "e2label: No such file or directory while trying to open dang/x\nCouldn't find valid filesystem superblock.\nrc=1"
+  },
+  {
+   "index": 542,
+   "command": "blkid none/x",
+   "output": "rc=2"
+  },
+  {
+   "index": 543,
+   "command": "blkid a.txt/x",
+   "output": "rc=2"
+  },
+  {
+   "index": 544,
+   "command": "blkid a.txt/",
+   "output": "rc=2"
+  },
+  {
+   "index": 545,
+   "command": "blkid loop",
+   "output": "rc=2"
+  },
+  {
+   "index": 546,
+   "command": "blkid loop/x",
+   "output": "rc=2"
+  },
+  {
+   "index": 547,
+   "command": "blkid dang/x",
+   "output": "rc=2"
+  },
+  {
+   "index": 548,
+   "command": "umount none/x",
+   "output": "umount: none/x: No such file or directory\nrc=1"
+  },
+  {
+   "index": 549,
+   "command": "umount a.txt/x",
+   "output": "umount: a.txt/x: Not a directory\nrc=1"
+  },
+  {
+   "index": 550,
+   "command": "umount a.txt/",
+   "output": "umount: a.txt/: Not a directory\nrc=1"
+  },
+  {
+   "index": 551,
+   "command": "umount loop",
+   "output": "umount: loop: Too many levels of symbolic links\nrc=1"
+  },
+  {
+   "index": 552,
+   "command": "umount loop/x",
+   "output": "umount: loop/x: Too many levels of symbolic links\nrc=1"
+  },
+  {
+   "index": 553,
+   "command": "umount dang/x",
+   "output": "umount: dang/x: No such file or directory\nrc=1"
+  },
+  {
+   "index": 554,
+   "command": "swapon none/x",
+   "output": "swapon: cannot open none/x: No such file or directory\nrc=255"
+  },
+  {
+   "index": 555,
+   "command": "swapon a.txt/x",
+   "output": "swapon: cannot open a.txt/x: Not a directory\nrc=255"
+  },
+  {
+   "index": 556,
+   "command": "swapon a.txt/",
+   "output": "swapon: cannot open a.txt/: Not a directory\nrc=255"
+  },
+  {
+   "index": 557,
+   "command": "swapon loop",
+   "output": "swapon: cannot open loop: Too many levels of symbolic links\nrc=255"
+  },
+  {
+   "index": 558,
+   "command": "swapon loop/x",
+   "output": "swapon: cannot open loop/x: Too many levels of symbolic links\nrc=255"
+  },
+  {
+   "index": 559,
+   "command": "swapon dang/x",
+   "output": "swapon: cannot open dang/x: No such file or directory\nrc=255"
+  },
+  {
+   "index": 560,
+   "command": "swapoff none/x",
+   "output": "swapoff: Not superuser.\nrc=16"
+  },
+  {
+   "index": 561,
+   "command": "swapoff a.txt/x",
+   "output": "swapoff: Not superuser.\nrc=16"
+  },
+  {
+   "index": 562,
+   "command": "swapoff a.txt/",
+   "output": "swapoff: Not superuser.\nrc=16"
+  },
+  {
+   "index": 563,
+   "command": "swapoff loop",
+   "output": "swapoff: Not superuser.\nrc=16"
+  },
+  {
+   "index": 564,
+   "command": "swapoff loop/x",
+   "output": "swapoff: Not superuser.\nrc=16"
+  },
+  {
+   "index": 565,
+   "command": "swapoff dang/x",
+   "output": "swapoff: Not superuser.\nrc=16"
+  },
+  {
+   "index": 566,
+   "command": "findmnt none/x",
+   "output": "rc=1"
+  },
+  {
+   "index": 567,
+   "command": "findmnt a.txt/x",
+   "output": "rc=1"
+  },
+  {
+   "index": 568,
+   "command": "findmnt a.txt/",
+   "output": "rc=1"
+  },
+  {
+   "index": 569,
+   "command": "findmnt loop",
+   "output": "rc=1"
+  },
+  {
+   "index": 570,
+   "command": "findmnt loop/x",
+   "output": "rc=1"
+  },
+  {
+   "index": 571,
+   "command": "findmnt dang/x",
+   "output": "rc=1"
+  },
+  {
+   "index": 572,
+   "command": "chsh -s none/x",
+   "output": "Password: chsh: PAM: Authentication failure\nrc=1"
+  },
+  {
+   "index": 573,
+   "command": "chsh -s a.txt/x",
+   "output": "Password: chsh: PAM: Authentication failure\nrc=1"
+  },
+  {
+   "index": 574,
+   "command": "chsh -s a.txt/",
+   "output": "Password: chsh: PAM: Authentication failure\nrc=1"
+  },
+  {
+   "index": 575,
+   "command": "chsh -s loop",
+   "output": "Password: chsh: PAM: Authentication failure\nrc=1"
+  },
+  {
+   "index": 576,
+   "command": "chsh -s loop/x",
+   "output": "Password: chsh: PAM: Authentication failure\nrc=1"
+  },
+  {
+   "index": 577,
+   "command": "chsh -s dang/x",
+   "output": "Password: chsh: PAM: Authentication failure\nrc=1"
+  },
+  {
+   "index": 578,
+   "command": "visudo -f none/x",
+   "output": "visudo: none/x: No such file or directory\nrc=1"
+  },
+  {
+   "index": 579,
+   "command": "visudo -f a.txt/x",
+   "output": "visudo: a.txt/x: Not a directory\nrc=1"
+  },
+  {
+   "index": 580,
+   "command": "visudo -f loop",
+   "output": "visudo: loop: Too many levels of symbolic links\nrc=1"
+  },
+  {
+   "index": 581,
+   "command": "visudo -f loop/x",
+   "output": "visudo: loop/x: Too many levels of symbolic links\nrc=1"
+  },
+  {
+   "index": 582,
+   "command": "visudo -f dang/x",
+   "output": "visudo: dang/x: No such file or directory\nrc=1"
+  },
+  {
+   "index": 583,
+   "command": "umount e",
+   "output": "umount: /tmp/pathlab/e: not mounted.\nrc=1"
+  },
+  {
+   "index": 584,
+   "command": "umount /proc",
+   "output": "umount: /proc: must be superuser to unmount.\nrc=32"
+  },
+  {
+   "index": 585,
+   "command": "umount e /proc",
+   "output": "umount: /tmp/pathlab/e: not mounted.\numount: /proc: must be superuser to unmount.\nrc=33"
+  },
+  {
+   "index": 586,
+   "command": "umount e e",
+   "output": "umount: /tmp/pathlab/e: not mounted.\numount: /tmp/pathlab/e: not mounted.\nrc=2"
+  },
+  {
+   "index": 587,
+   "command": "umount e none/x",
+   "output": "umount: /tmp/pathlab/e: not mounted.\numount: none/x: No such file or directory\nrc=1"
+  },
+  {
+   "index": 588,
+   "command": "cp /dev/null a.txt; wc -c a.txt",
+   "output": "0 a.txt\nrc=0"
+  },
+  {
+   "index": 589,
+   "command": "cp -r /dev/null n",
+   "output": "cp: cannot create special file 'n': Operation not permitted\nrc=1"
+  },
+  {
+   "index": 590,
+   "command": "echo a > f; cp -r /dev/null f; ls f",
+   "output": "cp: cannot create special file 'f': Operation not permitted\nls: cannot access 'f': No such file or directory\nrc=2"
+  },
+  {
+   "index": 591,
+   "command": "mkfifo p; cp -r p q; stat -c %F q",
+   "output": "fifo\nrc=0"
+  },
+  {
+   "index": 592,
+   "command": "mkfifo p; cp -v -r p b.txt; stat -c %F b.txt",
+   "output": "removed 'b.txt'\n'p' -> 'b.txt'\nfifo\nrc=0"
+  },
+  {
+   "index": 593,
+   "command": "mkfifo p; cp -r p d; ls d",
+   "output": "a.txt\np\ns\nrc=0"
+  },
+  {
+   "index": 594,
+   "command": "head -c 3 d",
+   "output": "head: error reading 'd': Is a directory\nrc=1"
+  },
+  {
+   "index": 595,
+   "command": "head -c 5 /etc/shadow",
+   "output": "head: cannot open '/etc/shadow' for reading: Permission denied\nrc=1"
+  },
+  {
+   "index": 596,
+   "command": "head -c 3 a.txt d b.txt",
+   "output": "==> a.txt <==\nalp\n==> d <==\nhead: error reading 'd': Is a directory\n\n==> b.txt <==\nhi\nrc=1"
+  },
+  {
+   "index": 597,
+   "command": "cp -v --remove-destination a.txt b.txt; cat b.txt",
+   "output": "removed 'b.txt'\n'a.txt' -> 'b.txt'\nalpha\nbeta\ngamma\nrc=0"
+  },
+  {
+   "index": 598,
+   "command": "cp -v -f a.txt b.txt; cat b.txt",
+   "output": "'a.txt' -> 'b.txt'\nalpha\nbeta\ngamma\nrc=0"
+  },
+  {
+   "index": 599,
+   "command": "cp -v -l a.txt b.txt",
+   "output": "'a.txt' -> 'b.txt'\ncp: cannot create hard link 'b.txt' to 'a.txt': File exists\nrc=1"
+  },
+  {
+   "index": 600,
+   "command": "cp -v -l -f a.txt b.txt",
+   "output": "'a.txt' -> 'b.txt'\nrc=0"
+  },
+  {
+   "index": 601,
+   "command": "cp -v -s a.txt b.txt",
+   "output": "'a.txt' -> 'b.txt'\ncp: cannot create symbolic link 'b.txt' to 'a.txt': File exists\nrc=1"
+  },
+  {
+   "index": 602,
+   "command": "cp -v -s -f a.txt b.txt; readlink b.txt",
+   "output": "'a.txt' -> 'b.txt'\na.txt\nrc=0"
+  },
+  {
+   "index": 603,
+   "command": "ln -s a.txt k; cp -v -P k b.txt; readlink b.txt",
+   "output": "removed 'b.txt'\n'k' -> 'b.txt'\na.txt\nrc=0"
+  },
+  {
+   "index": 604,
+   "command": "ln -s a.txt k; cp -v -a k b.txt; readlink b.txt",
+   "output": "removed 'b.txt'\n'k' -> 'b.txt'\na.txt\nrc=0"
+  },
+  {
+   "index": 605,
+   "command": "chmod 444 b.txt; cp -v -f a.txt b.txt; cat b.txt",
+   "output": "'a.txt' -> 'b.txt'\nremoved 'b.txt'\nalpha\nbeta\ngamma\nrc=0"
+  },
+  {
+   "index": 606,
+   "command": "chmod 444 b.txt; cp -v a.txt b.txt; cat b.txt",
+   "output": "'a.txt' -> 'b.txt'\ncp: cannot create regular file 'b.txt': Permission denied\nhi\nrc=0"
+  },
+  {
+   "index": 607,
+   "command": "ln -s z k; cp -v --remove-destination a.txt k; cat k",
+   "output": "removed 'k'\n'a.txt' -> 'k'\nalpha\nbeta\ngamma\nrc=0"
+  },
+  {
+   "index": 608,
+   "command": "cp -v -b a.txt b.txt; ls",
+   "output": "'a.txt' -> 'b.txt' (backup: 'b.txt~')\na.txt\nb.txt\nb.txt~\nd\ndang\ndangdir\ndangling\ndlink\ne\nempty\nlink\nloop\nrc=0"
+  },
+  {
+   "index": 609,
+   "command": "cp -v --backup --remove-destination a.txt b.txt; ls",
+   "output": "'a.txt' -> 'b.txt' (backup: 'b.txt~')\na.txt\nb.txt\nb.txt~\nd\ndang\ndangdir\ndangling\ndlink\ne\nempty\nlink\nloop\nrc=0"
+  },
+  {
+   "index": 610,
+   "command": "cp -v /etc/shadow n",
+   "output": "'/etc/shadow' -> 'n'\ncp: cannot open '/etc/shadow' for reading: Permission denied\nrc=1"
+  },
+  {
+   "index": 611,
+   "command": "cp -v none n",
+   "output": "cp: cannot stat 'none': No such file or directory\nrc=1"
+  },
+  {
+   "index": 612,
+   "command": "cp -v d n",
+   "output": "cp: -r not specified; omitting directory 'd'\nrc=1"
+  },
+  {
+   "index": 613,
+   "command": "cp -v -r d n; ls n",
+   "output": "'d' -> 'n'\n'd/s' -> 'n/s'\n'd/a.txt' -> 'n/a.txt'\na.txt\ns\nrc=0"
+  },
+  {
+   "index": 614,
+   "command": "cp -v a.txt d/none/x",
+   "output": "'a.txt' -> 'd/none/x'\ncp: cannot create regular file 'd/none/x': No such file or directory\nrc=1"
+  },
+  {
+   "index": 615,
+   "command": "cp -v a.txt none/x",
+   "output": "'a.txt' -> 'none/x'\ncp: cannot create regular file 'none/x': No such file or directory\nrc=1"
+  },
+  {
+   "index": 616,
+   "command": "cp -v a.txt a.txt/x",
+   "output": "cp: cannot stat 'a.txt/x': Not a directory\nrc=1"
+  },
+  {
+   "index": 617,
+   "command": "cp -v a.txt a.txt",
+   "output": "cp: 'a.txt' and 'a.txt' are the same file\nrc=1"
+  },
+  {
+   "index": 618,
+   "command": "cp -v a.txt loop",
+   "output": "cp: cannot stat 'loop': Too many levels of symbolic links\nrc=1"
+  },
+  {
+   "index": 619,
+   "command": "cp -v a.txt dang",
+   "output": "'a.txt' -> 'dang'\ncp: not writing through dangling symlink 'dang'\nrc=1"
+  },
+  {
+   "index": 620,
+   "command": "cp -v -l a.txt none/x",
+   "output": "'a.txt' -> 'none/x'\ncp: cannot create hard link 'none/x' to 'a.txt': No such file or directory\nrc=1"
+  },
+  {
+   "index": 621,
+   "command": "cp -v -s a.txt none/x",
+   "output": "'a.txt' -> 'none/x'\ncp: cannot create symbolic link 'none/x' to 'a.txt': No such file or directory\nrc=1"
+  },
+  {
+   "index": 622,
+   "command": "cp -v -l d n",
+   "output": "cp: -r not specified; omitting directory 'd'\nrc=1"
+  },
+  {
+   "index": 623,
+   "command": "cp -v -l a.txt b.txt d; ls d",
+   "output": "'a.txt' -> 'd/a.txt'\ncp: cannot create hard link 'd/a.txt' to 'a.txt': File exists\n'b.txt' -> 'd/b.txt'\na.txt\nb.txt\ns\nrc=0"
+  },
+  {
+   "index": 624,
+   "command": "cp -v -l a.txt a.txt",
+   "output": "rc=0"
+  },
+  {
+   "index": 625,
+   "command": "cp -v -l -b a.txt b.txt; cat b.txt~",
+   "output": "'a.txt' -> 'b.txt' (backup: 'b.txt~')\nhi\nrc=0"
+  },
+  {
+   "index": 626,
+   "command": "cp -v -s -b a.txt b.txt; cat b.txt~",
+   "output": "'a.txt' -> 'b.txt' (backup: 'b.txt~')\nhi\nrc=0"
+  },
+  {
+   "index": 627,
+   "command": "cp -v -l -i a.txt b.txt < /dev/null",
+   "output": "cp: overwrite 'b.txt'? rc=1"
+  },
+  {
+   "index": 628,
+   "command": "cp -v -l -n a.txt b.txt; echo $?",
+   "output": "cp: warning: behavior of -n is non-portable and may change in future; use --update=none instead\n0\nrc=0"
+  },
+  {
+   "index": 629,
+   "command": "cp -v -l -u a.txt b.txt; echo $?",
+   "output": "0\nrc=0"
+  },
+  {
+   "index": 630,
+   "command": "cp -v -l --remove-destination a.txt b.txt",
+   "output": "removed 'b.txt'\n'a.txt' -> 'b.txt'\nrc=0"
+  },
+  {
+   "index": 631,
+   "command": "cp -v -s --remove-destination a.txt b.txt",
+   "output": "removed 'b.txt'\n'a.txt' -> 'b.txt'\nrc=0"
+  },
+  {
+   "index": 632,
+   "command": "cp -v -r /etc/shadow d n",
+   "output": "cp: target 'n': No such file or directory\nrc=1"
+  },
+  {
+   "index": 633,
+   "command": "cp -v -r a.txt none d; ls d",
+   "output": "'a.txt' -> 'd/a.txt'\ncp: cannot stat 'none': No such file or directory\na.txt\ns\nrc=0"
+  },
+  {
+   "index": 634,
+   "command": "cp -v -r /dev/null n",
+   "output": "'/dev/null' -> 'n'\ncp: cannot create special file 'n': Operation not permitted\nrc=1"
+  },
+  {
+   "index": 635,
+   "command": "mkfifo p; cp -v -r p none/x",
+   "output": "'p' -> 'none/x'\ncp: cannot create fifo 'none/x': No such file or directory\nrc=1"
+  },
+  {
+   "index": 636,
+   "command": "mkfifo p; cp -v -r p d; ls d",
+   "output": "'p' -> 'd/p'\na.txt\np\ns\nrc=0"
+  },
+  {
+   "index": 637,
+   "command": "cp -v -T a.txt d",
+   "output": "cp: cannot overwrite directory 'd' with non-directory\nrc=1"
+  },
+  {
+   "index": 638,
+   "command": "cp -v a.txt /etc/n",
+   "output": "'a.txt' -> '/etc/n'\ncp: cannot create regular file '/etc/n': Permission denied\nrc=1"
+  },
+  {
+   "index": 639,
+   "command": "cp -v -P dang n; readlink n",
+   "output": "'dang' -> 'n'\ntarget\nrc=0"
+  },
+  {
+   "index": 640,
+   "command": "cp -v -P dang none/n",
+   "output": "'dang' -> 'none/n'\ncp: cannot create symbolic link 'none/n': No such file or directory\nrc=1"
+  },
+  {
+   "index": 641,
+   "command": "cp -v a.txt /etc/passwd",
+   "output": "'a.txt' -> '/etc/passwd'\ncp: cannot create regular file '/etc/passwd': Permission denied\nrc=1"
+  },
+  {
+   "index": 642,
+   "command": "cp -v -f a.txt /etc/passwd",
+   "output": "'a.txt' -> '/etc/passwd'\ncp: cannot remove '/etc/passwd': Permission denied\nrc=1"
+  },
+  {
+   "index": 643,
+   "command": "cp -v --remove-destination a.txt /etc/passwd",
+   "output": "cp: cannot remove '/etc/passwd': Permission denied\nrc=1"
+  },
+  {
+   "index": 644,
+   "command": "cp -v --remove-destination a.txt d",
+   "output": "removed 'd/a.txt'\n'a.txt' -> 'd/a.txt'\nrc=0"
+  },
+  {
+   "index": 645,
+   "command": "cp -v -l a.txt /etc/n",
+   "output": "'a.txt' -> '/etc/n'\ncp: cannot create hard link '/etc/n' to 'a.txt': Permission denied\nrc=1"
+  },
+  {
+   "index": 646,
+   "command": "cp -v -s a.txt /etc/n",
+   "output": "'a.txt' -> '/etc/n'\ncp: /etc/n: can make relative symbolic links only in current directory\nrc=1"
+  },
+  {
+   "index": 647,
+   "command": "cp -v -l -f a.txt /etc/passwd",
+   "output": "'a.txt' -> '/etc/passwd'\ncp: cannot create hard link '/etc/passwd' to 'a.txt': Permission denied\nrc=1"
+  },
+  {
+   "index": 648,
+   "command": "cp -v -l /etc/passwd n",
+   "output": "'/etc/passwd' -> 'n'\ncp: cannot create hard link 'n' to '/etc/passwd': Operation not permitted\nrc=1"
+  },
+  {
+   "index": 649,
+   "command": "ln b.txt h; cp -a -v a.txt b.txt; cat h",
+   "output": "removed 'b.txt'\n'a.txt' -> 'b.txt'\nhi\nrc=0"
+  },
+  {
+   "index": 650,
+   "command": "ln b.txt h; cp -v a.txt b.txt; cat h | head -1",
+   "output": "'a.txt' -> 'b.txt'\nalpha\nrc=0"
+  },
+  {
+   "index": 651,
+   "command": "ln b.txt h; cp -v --preserve=links a.txt b.txt; cat h",
+   "output": "removed 'b.txt'\n'a.txt' -> 'b.txt'\nhi\nrc=0"
+  },
+  {
+   "index": 652,
+   "command": "ln b.txt h; cp -v -d a.txt b.txt; cat h",
+   "output": "removed 'b.txt'\n'a.txt' -> 'b.txt'\nhi\nrc=0"
+  },
+  {
+   "index": 653,
+   "command": "ln -s a.txt k; cp -v -l k n; stat -c %F n",
+   "output": "'k' -> 'n'\nregular file\nrc=0"
+  },
+  {
+   "index": 654,
+   "command": "ln -s a.txt k; cp -v -l -P k n; stat -c %F n",
+   "output": "'k' -> 'n'\nsymbolic link\nrc=0"
+  },
+  {
+   "index": 655,
+   "command": "ln -s a.txt k; cp -v -l -P k b.txt; stat -c %F b.txt",
+   "output": "removed 'b.txt'\n'k' -> 'b.txt'\nsymbolic link\nrc=0"
+  },
+  {
+   "index": 656,
+   "command": "ln -s a.txt k; cp -v -l -r k b.txt; stat -c %F b.txt",
+   "output": "'k' -> 'b.txt'\ncp: cannot create hard link 'b.txt' to 'k': File exists\nregular file\nrc=0"
+  },
+  {
+   "index": 657,
+   "command": "cp -v /etc/shadow /etc/n",
+   "output": "'/etc/shadow' -> '/etc/n'\ncp: cannot open '/etc/shadow' for reading: Permission denied\nrc=1"
+  },
+  {
+   "index": 658,
+   "command": "cp -v /etc/shadow dang",
+   "output": "'/etc/shadow' -> 'dang'\ncp: cannot open '/etc/shadow' for reading: Permission denied\nrc=1"
+  },
+  {
+   "index": 659,
+   "command": "cp -v /etc/shadow b.txt; cat b.txt",
+   "output": "'/etc/shadow' -> 'b.txt'\ncp: cannot open '/etc/shadow' for reading: Permission denied\nhi\nrc=0"
+  },
+  {
+   "index": 660,
+   "command": "cp -v -f /etc/shadow b.txt; cat b.txt",
+   "output": "'/etc/shadow' -> 'b.txt'\ncp: cannot open '/etc/shadow' for reading: Permission denied\nhi\nrc=0"
+  },
+  {
+   "index": 661,
+   "command": "cp -v -f a.txt loop; cat loop",
+   "output": "'a.txt' -> 'loop'\nremoved 'loop'\nalpha\nbeta\ngamma\nrc=0"
+  },
+  {
+   "index": 662,
+   "command": "cp -v --remove-destination a.txt loop; cat loop",
+   "output": "removed 'loop'\n'a.txt' -> 'loop'\nalpha\nbeta\ngamma\nrc=0"
+  },
+  {
+   "index": 663,
+   "command": "cp -v -l a.txt loop",
+   "output": "'a.txt' -> 'loop'\ncp: cannot create hard link 'loop' to 'a.txt': File exists\nrc=1"
+  },
+  {
+   "index": 664,
+   "command": "cp -v -l -f a.txt loop",
+   "output": "'a.txt' -> 'loop'\nrc=0"
+  },
+  {
+   "index": 665,
+   "command": "cp -v -s a.txt loop",
+   "output": "'a.txt' -> 'loop'\ncp: cannot create symbolic link 'loop' to 'a.txt': File exists\nrc=1"
+  },
+  {
+   "index": 666,
+   "command": "cp -v -s -f a.txt loop; readlink loop",
+   "output": "'a.txt' -> 'loop'\na.txt\nrc=0"
+  },
+  {
+   "index": 667,
+   "command": "cp -v -l a.txt dang",
+   "output": "'a.txt' -> 'dang'\ncp: cannot create hard link 'dang' to 'a.txt': File exists\nrc=1"
+  },
+  {
+   "index": 668,
+   "command": "cp -v -l -f a.txt dang; stat -c %F dang",
+   "output": "'a.txt' -> 'dang'\nregular file\nrc=0"
+  },
+  {
+   "index": 669,
+   "command": "cp -v -s a.txt dang",
+   "output": "'a.txt' -> 'dang'\ncp: cannot create symbolic link 'dang' to 'a.txt': File exists\nrc=1"
+  },
+  {
+   "index": 670,
+   "command": "cp -v -s a.txt link",
+   "output": "'a.txt' -> 'link'\ncp: cannot create symbolic link 'link' to 'a.txt': File exists\nrc=1"
+  },
+  {
+   "index": 671,
+   "command": "cp -v -l a.txt link",
+   "output": "'a.txt' -> 'link'\ncp: cannot create hard link 'link' to 'a.txt': File exists\nrc=1"
+  },
+  {
+   "index": 672,
+   "command": "cp -v -l -f b.txt link; readlink link; stat -c %F link",
+   "output": "'b.txt' -> 'link'\nregular file\nrc=0"
+  },
+  {
+   "index": 673,
+   "command": "cp -v -s a.txt d",
+   "output": "'a.txt' -> 'd/a.txt'\ncp: d/a.txt: can make relative symbolic links only in current directory\nrc=1"
+  },
+  {
+   "index": 674,
+   "command": "cp -v -s /tmp/pathlab/a.txt d/n; readlink d/n",
+   "output": "'/tmp/pathlab/a.txt' -> 'd/n'\n/tmp/pathlab/a.txt\nrc=0"
+  },
+  {
+   "index": 675,
+   "command": "cp -v -s -r d n",
+   "output": "'d' -> 'n'\n'd/s' -> 'n/s'\n'd/a.txt' -> 'n/a.txt'\ncp: n/a.txt: can make relative symbolic links only in current directory\nrc=1"
+  },
+  {
+   "index": 676,
+   "command": "cp -v -s -r /tmp/pathlab/d n; ls n; readlink n/a.txt",
+   "output": "'/tmp/pathlab/d' -> 'n'\n'/tmp/pathlab/d/s' -> 'n/s'\n'/tmp/pathlab/d/a.txt' -> 'n/a.txt'\na.txt\ns\n/tmp/pathlab/d/a.txt\nrc=0"
+  },
+  {
+   "index": 677,
+   "command": "cp -v -l -r d n; stat -c %h n/a.txt",
+   "output": "'d' -> 'n'\n'd/s' -> 'n/s'\n'd/a.txt' -> 'n/a.txt'\n2\nrc=0"
+  },
+  {
+   "index": 678,
+   "command": "cp -v -s a.txt a.txt/x",
+   "output": "cp: cannot stat 'a.txt/x': Not a directory\nrc=1"
+  },
+  {
+   "index": 679,
+   "command": "cp -v -l a.txt a.txt/x",
+   "output": "cp: cannot stat 'a.txt/x': Not a directory\nrc=1"
+  },
+  {
+   "index": 680,
+   "command": "cp -v -l -u b.txt a.txt",
+   "output": "rc=0"
+  },
+  {
+   "index": 681,
+   "command": "cp -v -s a.txt a.txt",
+   "output": "cp: 'a.txt' and 'a.txt' are the same file\nrc=1"
+  },
+  {
+   "index": 682,
+   "command": "cp -v -s -f a.txt a.txt",
+   "output": "cp: 'a.txt' and 'a.txt' are the same file\nrc=1"
+  },
+  {
+   "index": 683,
+   "command": "cp -v --attributes-only a.txt n; wc -c n",
+   "output": "'a.txt' -> 'n'\n0 n\nrc=0"
+  },
+  {
+   "index": 684,
+   "command": "cp -v -p a.txt n",
+   "output": "'a.txt' -> 'n'\nrc=0"
+  },
+  {
+   "index": 685,
+   "command": "chmod 555 d; cp -v a.txt d/n; chmod 755 d",
+   "output": "'a.txt' -> 'd/n'\ncp: cannot create regular file 'd/n': Permission denied\nrc=0"
+  },
+  {
+   "index": 686,
+   "command": "chmod 555 d; cp -v -f a.txt d/a.txt; cat d/a.txt; chmod 755 d",
+   "output": "'a.txt' -> 'd/a.txt'\nalpha\nbeta\ngamma\nrc=0"
+  },
+  {
+   "index": 687,
+   "command": "chmod 555 d; cp -v --remove-destination a.txt d/a.txt; chmod 755 d",
+   "output": "cp: cannot remove 'd/a.txt': Permission denied\nrc=0"
+  },
+  {
+   "index": 688,
+   "command": "chmod 555 d; cp -v -l a.txt d/n; chmod 755 d",
+   "output": "'a.txt' -> 'd/n'\ncp: cannot create hard link 'd/n' to 'a.txt': Permission denied\nrc=0"
+  },
+  {
+   "index": 689,
+   "command": "chmod 555 d; cp -v -s /tmp/pathlab/a.txt d/n; chmod 755 d",
+   "output": "'/tmp/pathlab/a.txt' -> 'd/n'\ncp: cannot create symbolic link 'd/n' to '/tmp/pathlab/a.txt': Permission denied\nrc=0"
+  },
+  {
+   "index": 690,
+   "command": "chmod 555 d; cp -v -P dang d/n; chmod 755 d",
+   "output": "'dang' -> 'd/n'\ncp: cannot create symbolic link 'd/n': Permission denied\nrc=0"
+  },
+  {
+   "index": 691,
+   "command": "chmod 555 d; mkfifo p; cp -v -r p d/n; chmod 755 d",
+   "output": "'p' -> 'd/n'\ncp: cannot create fifo 'd/n': Permission denied\nrc=0"
+  },
+  {
+   "index": 692,
+   "command": "cp -v -r d none/x",
+   "output": "cp: cannot create directory 'none/x': No such file or directory\nrc=1"
+  },
+  {
+   "index": 693,
+   "command": "chmod 555 d; cp -v -r e d/n; chmod 755 d",
+   "output": "cp: cannot create directory 'd/n': Permission denied\nrc=0"
+  },
+  {
+   "index": 694,
+   "command": "cp -v -l a.txt b.txt n",
+   "output": "cp: target 'n': No such file or directory\nrc=1"
+  },
+  {
+   "index": 695,
+   "command": "cp -v -b -l a.txt a.txt",
+   "output": "rc=0"
+  },
+  {
+   "index": 696,
+   "command": "cp -v -l empty e; stat -c %h empty",
+   "output": "'empty' -> 'e/empty'\n2\nrc=0"
+  },
+  {
+   "index": 697,
+   "command": "cp -v --backup=numbered a.txt b.txt; cp -v --backup=numbered a.txt b.txt",
+   "output": "'a.txt' -> 'b.txt' (backup: 'b.txt.~1~')\n'a.txt' -> 'b.txt' (backup: 'b.txt.~2~')\nrc=0"
+  },
+  {
+   "index": 698,
+   "command": "ln d/a.txt d/z; cp -r d n; stat -c %h n/a.txt n/z",
+   "output": "1\n1\nrc=0"
+  },
+  {
+   "index": 699,
+   "command": "ln d/a.txt d/z; cp -r --preserve=links d n; stat -c %h n/a.txt n/z",
+   "output": "2\n2\nrc=0"
+  },
+  {
+   "index": 700,
+   "command": "ln a.txt h; cp -v -d a.txt h e; stat -c %h e/h",
+   "output": "'a.txt' -> 'e/a.txt'\n'h' -> 'e/h'\n2\nrc=0"
+  },
+  {
+   "index": 701,
+   "command": "ln a.txt h; cp -v a.txt h e; stat -c %h e/h",
+   "output": "'a.txt' -> 'e/a.txt'\n'h' -> 'e/h'\n1\nrc=0"
+  },
+  {
+   "index": 702,
+   "command": "ln a.txt h; echo x > e/h; cp -v -d a.txt h e; stat -c %h e/h",
+   "output": "'a.txt' -> 'e/a.txt'\n'h' -> 'e/h'\nremoved 'e/h'\n2\nrc=0"
+  },
+  {
+   "index": 703,
+   "command": "ln a.txt h; echo x > e/a.txt; ln e/a.txt e/y; cp -v -d a.txt h e; stat -c %h e/h; cat e/y",
+   "output": "removed 'e/a.txt'\n'a.txt' -> 'e/a.txt'\n'h' -> 'e/h'\n2\nx\nrc=0"
+  },
+  {
+   "index": 704,
+   "command": "ln a.txt h; mkdir n; ln a.txt n/a.txt; cp -v -a a.txt h n; stat -c %h n/h",
+   "output": "cp: 'a.txt' and 'n/a.txt' are the same file\n'h' -> 'n/h'\n1\nrc=0"
+  },
+  {
+   "index": 705,
+   "command": "ln -s a.txt k; cp -v a.txt k",
+   "output": "cp: 'a.txt' and 'k' are the same file\nrc=1"
+  },
+  {
+   "index": 706,
+   "command": "ln -s a.txt k; cp -v k a.txt",
+   "output": "cp: 'k' and 'a.txt' are the same file\nrc=1"
+  },
+  {
+   "index": 707,
+   "command": "ln -s a.txt k; cp -v -s a.txt k",
+   "output": "'a.txt' -> 'k'\ncp: cannot create symbolic link 'k' to 'a.txt': File exists\nrc=1"
+  },
+  {
+   "index": 708,
+   "command": "ln -s a.txt k; cp -v -b a.txt k; cat k~ | head -1",
+   "output": "'a.txt' -> 'k' (backup: 'k~')\nalpha\nrc=0"
+  },
+  {
+   "index": 709,
+   "command": "ln a.txt h; cp -v a.txt h",
+   "output": "cp: 'a.txt' and 'h' are the same file\nrc=1"
+  },
+  {
+   "index": 710,
+   "command": "ln a.txt h; cp -v --remove-destination a.txt h; stat -c %h h",
+   "output": "removed 'h'\n'a.txt' -> 'h'\n1\nrc=0"
+  },
+  {
+   "index": 711,
+   "command": "ln a.txt h; cp -v -b a.txt h; stat -c %h h",
+   "output": "'a.txt' -> 'h' (backup: 'h~')\n1\nrc=0"
+  },
+  {
+   "index": 712,
+   "command": "ln a.txt h; cp -v -l a.txt h",
+   "output": "rc=0"
+  },
+  {
+   "index": 713,
+   "command": "ln a.txt h; cp -v -s a.txt h",
+   "output": "cp: 'a.txt' and 'h' are the same file\nrc=1"
+  },
+  {
+   "index": 714,
+   "command": "cp -v --remove-destination a.txt a.txt",
+   "output": "cp: 'a.txt' and 'a.txt' are the same file\nrc=1"
+  },
+  {
+   "index": 715,
+   "command": "cp -T -i a.txt d < /dev/null",
+   "output": "cp: overwrite 'd'? rc=1"
+  },
+  {
+   "index": 716,
+   "command": "touch -d 2001-01-01 a.txt; cp -i -u a.txt b.txt < /dev/null",
+   "output": "rc=0"
+  },
+  {
+   "index": 717,
+   "command": "cp -v a.txt d/a.txt b.txt e",
+   "output": "'a.txt' -> 'e/a.txt'\ncp: will not overwrite just-created 'e/a.txt' with 'd/a.txt'\n'b.txt' -> 'e/b.txt'\nrc=1"
+  },
+  {
+   "index": 718,
+   "command": "cp -v a.txt d/a.txt e; cat e/a.txt | head -1",
+   "output": "'a.txt' -> 'e/a.txt'\ncp: will not overwrite just-created 'e/a.txt' with 'd/a.txt'\nalpha\nrc=0"
+  },
+  {
+   "index": 719,
+   "command": "cp -v a.txt a.txt e",
+   "output": "'a.txt' -> 'e/a.txt'\ncp: warning: source file 'a.txt' specified more than once\nrc=0"
+  },
+  {
+   "index": 720,
+   "command": "ln -s e k; cp -v -d k a.txt e",
+   "output": "'k' -> 'e/k'\n'a.txt' -> 'e/a.txt'\nrc=0"
+  },
+  {
+   "index": 721,
+   "command": "mkdir n; ln -s ../a.txt n/b.txt; cp -v -d n/b.txt b.txt e",
+   "output": "'n/b.txt' -> 'e/b.txt'\ncp: will not copy 'b.txt' through just-created symlink 'e/b.txt'\nrc=1"
+  },
+  {
+   "index": 722,
+   "command": "cp -v --backup=numbered a.txt d/a.txt e; ls e",
+   "output": "'a.txt' -> 'e/a.txt'\n'd/a.txt' -> 'e/a.txt' (backup: 'e/a.txt.~1~')\na.txt\na.txt.~1~\nrc=0"
+  },
+  {
+   "index": 723,
+   "command": "cp -v -n a.txt b.txt; cat b.txt",
+   "output": "cp: warning: behavior of -n is non-portable and may change in future; use --update=none instead\nhi\nrc=0"
+  },
+  {
+   "index": 724,
+   "command": "cp -v --update=none a.txt b.txt; cat b.txt",
+   "output": "hi\nrc=0"
+  },
+  {
+   "index": 725,
+   "command": "cp -v d/ n",
+   "output": "cp: -r not specified; omitting directory 'd/'\nrc=1"
+  },
+  {
+   "index": 726,
+   "command": "cp -v -r d/ n; ls n",
+   "output": "'d/' -> 'n'\n'd/s' -> 'n/s'\n'd/a.txt' -> 'n/a.txt'\na.txt\ns\nrc=0"
+  },
+  {
+   "index": 727,
+   "command": "cp -v a.txt/ n",
+   "output": "cp: cannot stat 'a.txt/': Not a directory\nrc=1"
+  },
+  {
+   "index": 728,
+   "command": "cp -v -l d/s n",
+   "output": "cp: -r not specified; omitting directory 'd/s'\nrc=1"
+  },
+  {
+   "index": 729,
+   "command": "cp -v --parents d/a.txt e; ls e/d",
+   "output": "d -> e/d\n'd/a.txt' -> 'e/d/a.txt'\na.txt\nrc=0"
+  },
+  {
+   "index": 730,
+   "command": "cp -v --parents d/a.txt none",
+   "output": "cp: with --parents, the destination must be a directory\nTry 'cp --help' for more information.\nrc=1"
+  },
+  {
+   "index": 731,
+   "command": "cp -v -r --parents d/s e; ls e/d",
+   "output": "d -> e/d\n'd/s' -> 'e/d/s'\ns\nrc=0"
+  },
+  {
+   "index": 732,
+   "command": "cp -v -b a.txt a.txt",
+   "output": "cp: 'a.txt' and 'a.txt' are the same file\nrc=1"
+  },
+  {
+   "index": 733,
+   "command": "cp -v -b -f a.txt a.txt; ls a*",
+   "output": "'a.txt' -> 'a.txt~'\na.txt\na.txt~\nrc=0"
+  },
+  {
+   "index": 734,
+   "command": "cp -v --backup=numbered -f a.txt a.txt; ls a*",
+   "output": "'a.txt' -> 'a.txt.~1~'\na.txt\na.txt.~1~\nrc=0"
+  },
+  {
+   "index": 735,
+   "command": "cp -v -r d d e",
+   "output": "'d' -> 'e/d'\n'd/s' -> 'e/d/s'\n'd/a.txt' -> 'e/d/a.txt'\ncp: warning: source directory 'd' specified more than once\nrc=0"
+  },
+  {
+   "index": 736,
+   "command": "cp -v -r d d/ e",
+   "output": "'d' -> 'e/d'\n'd/s' -> 'e/d/s'\n'd/a.txt' -> 'e/d/a.txt'\ncp: warning: source directory 'd/' specified more than once\nrc=0"
+  },
+  {
+   "index": 737,
+   "command": "cp -v a.txt ./a.txt e",
+   "output": "'a.txt' -> 'e/a.txt'\ncp: warning: source file './a.txt' specified more than once\nrc=0"
+  },
+  {
+   "index": 738,
+   "command": "cp -v -b a.txt a.txt e",
+   "output": "'a.txt' -> 'e/a.txt'\ncp: will not overwrite just-created 'e/a.txt' with 'a.txt'\nrc=1"
+  },
+  {
+   "index": 739,
+   "command": "cp -r --parents a.txt d none",
+   "output": "cp: target 'none': No such file or directory\nrc=1"
+  },
+  {
+   "index": 740,
+   "command": "cp -v --parents d/a.txt b.txt e",
+   "output": "d -> e/d\n'd/a.txt' -> 'e/d/a.txt'\n'b.txt' -> 'e/b.txt'\nrc=0"
+  },
+  {
+   "index": 741,
+   "command": "cp -v --parents d/a.txt d/s/../a.txt e",
+   "output": "d -> e/d\n'd/a.txt' -> 'e/d/a.txt'\nd/s -> e/d/s\ncp: warning: source file 'd/s/../a.txt' specified more than once\nrc=0"
+  },
+  {
+   "index": 742,
+   "command": "cp -v --parents -r /tmp/pathlab/d e; ls e/tmp/pathlab/d",
+   "output": "/tmp -> e/tmp\n/tmp/pathlab -> e/tmp/pathlab\n'/tmp/pathlab/d' -> 'e/tmp/pathlab/d'\n'/tmp/pathlab/d/s' -> 'e/tmp/pathlab/d/s'\n'/tmp/pathlab/d/a.txt' -> 'e/tmp/pathlab/d/a.txt'\na.txt\ns\nrc=0"
+  },
+  {
+   "index": 743,
+   "command": "cp -v --parents d/none e; ls e",
+   "output": "d -> e/d\ncp: cannot stat 'd/none': No such file or directory\nd\nrc=0"
+  },
+  {
+   "index": 744,
+   "command": "touch -d 2001-01-01 a.txt; cp --update=none a.txt b.txt; cat b.txt",
+   "output": "hi\nrc=0"
+  },
+  {
+   "index": 745,
+   "command": "cp --update=none a.txt b.txt; cat b.txt",
+   "output": "hi\nrc=0"
+  },
+  {
+   "index": 746,
+   "command": "cp --update=all b.txt a.txt; cat a.txt",
+   "output": "hi\nrc=0"
+  },
+  {
+   "index": 747,
+   "command": "touch -d 2001-01-01 a.txt; cp --update=older a.txt b.txt; cat b.txt",
+   "output": "hi\nrc=0"
+  },
+  {
+   "index": 748,
+   "command": "touch -d 2031-01-01 b.txt; cp --update=older b.txt a.txt; cat a.txt",
+   "output": "hi\nrc=0"
+  },
+  {
+   "index": 749,
+   "command": "cp --update=n a.txt b.txt; cat b.txt",
+   "output": "hi\nrc=0"
+  },
+  {
+   "index": 750,
+   "command": "cp --update=none -i a.txt b.txt < /dev/null",
+   "output": "cp: overwrite 'b.txt'? rc=1"
+  },
+  {
+   "index": 751,
+   "command": "cp -i --update=none a.txt b.txt < /dev/null",
+   "output": "rc=0"
+  },
+  {
+   "index": 752,
+   "command": "cp -n --update=all b.txt a.txt; cat a.txt",
+   "output": "cp: warning: behavior of -n is non-portable and may change in future; use --update=none instead\nhi\nrc=0"
+  },
+  {
+   "index": 753,
+   "command": "cp -n -i a.txt b.txt < /dev/null",
+   "output": "cp: warning: behavior of -n is non-portable and may change in future; use --update=none instead\ncp: overwrite 'b.txt'? rc=1"
+  },
+  {
+   "index": 754,
+   "command": "cp -n -f a.txt b.txt; cat b.txt",
+   "output": "cp: warning: behavior of -n is non-portable and may change in future; use --update=none instead\nhi\nrc=0"
+  },
+  {
+   "index": 755,
+   "command": "mv --update=none a.txt b.txt; cat a.txt b.txt",
+   "output": "alpha\nbeta\ngamma\nhi\nrc=0"
+  },
+  {
+   "index": 756,
+   "command": "mv --update=all b.txt a.txt; cat a.txt",
+   "output": "hi\nrc=0"
+  },
+  {
+   "index": 757,
+   "command": "touch -d 2001-01-01 a.txt; mv --update=older a.txt b.txt; cat b.txt",
+   "output": "hi\nrc=0"
+  },
+  {
+   "index": 758,
+   "command": "mv -i --update=none a.txt b.txt < /dev/null; cat b.txt",
+   "output": "hi\nrc=0"
+  },
+  {
+   "index": 759,
+   "command": "mv --update=none -i a.txt b.txt < /dev/null",
+   "output": "mv: overwrite 'b.txt'? rc=1"
+  },
+  {
+   "index": 760,
+   "command": "mv -n --update=all b.txt a.txt; cat a.txt",
+   "output": "mv: not replacing 'a.txt'\nalpha\nbeta\ngamma\nrc=0"
+  },
+  {
+   "index": 761,
+   "command": "mv -n -b a.txt b.txt",
+   "output": "mv: options --backup and --no-clobber are mutually exclusive\nTry 'mv --help' for more information.\nrc=1"
+  },
+  {
+   "index": 762,
+   "command": "mv -n a.txt b.txt",
+   "output": "mv: not replacing 'b.txt'\nrc=1"
+  },
+  {
+   "index": 763,
+   "command": "mv -b --update=none a.txt b.txt; ls b*",
+   "output": "b.txt\nrc=0"
+  },
+  {
+   "index": 764,
+   "command": "touch -d 2001-01-01 a.txt; mv -u -i a.txt b.txt < /dev/null",
+   "output": "rc=0"
+  },
+  {
+   "index": 765,
+   "command": "mv -v a.txt b.txt; cat b.txt",
+   "output": "renamed 'a.txt' -> 'b.txt'\nalpha\nbeta\ngamma\nrc=0"
+  },
+  {
+   "index": 766,
+   "command": "mv -v b.txt none d; ls d",
+   "output": "renamed 'b.txt' -> 'd/b.txt'\nmv: cannot stat 'none': No such file or directory\na.txt\nb.txt\ns\nrc=0"
+  },
+  {
+   "index": 767,
+   "command": "rm -i a.txt < /dev/null",
+   "output": "rm: remove regular file 'a.txt'? rc=0"
+  },
+  {
+   "index": 768,
+   "command": "rm -v a.txt none",
+   "output": "removed 'a.txt'\nrm: cannot remove 'none': No such file or directory\nrc=1"
+  },
+  {
+   "index": 769,
+   "command": "rm -r -i d < /dev/null",
+   "output": "rm: descend into directory 'd'? rc=0"
+  },
+  {
+   "index": 770,
+   "command": "ln -i -s a.txt b.txt < /dev/null",
+   "output": "ln: replace 'b.txt'? rc=1"
+  },
+  {
+   "index": 771,
+   "command": "cp --strip-trailing-slashes a.txt/ n; cat n",
+   "output": "cp: cannot stat 'a.txt/': Not a directory\ncat: n: No such file or directory\nrc=1"
+  },
+  {
+   "index": 772,
+   "command": "cp -v --strip-trailing-slashes -r d/ n; ls n",
+   "output": "'d/' -> 'n'\n'd/s' -> 'n/s'\n'd/a.txt' -> 'n/a.txt'\na.txt\ns\nrc=0"
+  },
+  {
+   "index": 773,
+   "command": "cp -i a.txt b.txt d < /dev/null; ls d",
+   "output": "cp: overwrite 'd/a.txt'? a.txt\nb.txt\ns\nrc=0"
+  },
+  {
+   "index": 774,
+   "command": "echo y | cp -v -i a.txt b.txt; cat b.txt",
+   "output": "cp: overwrite 'b.txt'? 'a.txt' -> 'b.txt'\nalpha\nbeta\ngamma\nrc=0"
+  },
+  {
+   "index": 775,
+   "command": "cp -v -r --preserve=links d n; ls n",
+   "output": "'d' -> 'n'\n'd/s' -> 'n/s'\n'd/a.txt' -> 'n/a.txt'\na.txt\ns\nrc=0"
+  },
+  {
+   "index": 776,
+   "command": "ln d/a.txt d/z; cp -a d n; stat -c %h n/a.txt n/z",
+   "output": "2\n2\nrc=0"
+  },
+  {
+   "index": 777,
+   "command": "cp -v --strip-trailing-slashes a.txt/ d; ls d",
+   "output": "'a.txt' -> 'd/a.txt'\na.txt\ns\nrc=0"
+  },
+  {
+   "index": 778,
+   "command": "cp -v --strip-trailing-slashes -r d/ e; ls e",
+   "output": "'d' -> 'e/d'\n'd/s' -> 'e/d/s'\n'd/a.txt' -> 'e/d/a.txt'\nd\nrc=0"
+  }
+ ]
+}

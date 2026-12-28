@@ -1423,14 +1423,14 @@ describe('Linux Hardware Command Suite', () => {
     it('216. should reject mount if target folder does not exist', async () => {
       const pc = setupHardwarePC();
       const output = await pc.executeCommand('mount /dev/sda1 /nonexistent_folder');
-      expect(output.toLowerCase()).toMatch(/error|no such file/);
+      expect(output).toBe('mount: /nonexistent_folder: mount point does not exist.');
     });
 
     it('217. should reject mount if device path does not exist', async () => {
       const pc = setupHardwarePC();
       await pc.executeCommand('mkdir /mnt');
       const output = await pc.executeCommand('mount /dev/sdz1 /mnt');
-      expect(output.toLowerCase()).toMatch(/error|special device does not exist/);
+      expect(output).toBe('mount: /mnt: special device /dev/sdz1 does not exist.');
     });
 
     it('218. should reject umount if target folder is not mounted', async () => {
@@ -1458,6 +1458,7 @@ describe('Linux Hardware Command Suite', () => {
     it('221. should support mounting virtual loopback file systems', async () => {
       const pc = setupHardwarePC();
       await pc.executeCommand('mkdir /mnt');
+      await pc.executeCommand('truncate -s 10M /tmp/image.img');
       await pc.executeCommand('mount -o loop /tmp/image.img /mnt');
       const mounts = await pc.executeCommand('mount');
       expect(mounts).toContain('/dev/loop0 on /mnt type ext4 (rw,relatime)');
@@ -1532,14 +1533,14 @@ describe('Linux Hardware Command Suite', () => {
     it('231. should reject mount if target mountpoint has typos', async () => {
       const pc = setupHardwarePC();
       const output = await pc.executeCommand('mount /dev/sda1 /mntt');
-      expect(output.toLowerCase()).toMatch(/error|no such file/);
+      expect(output).toBe('mount: /mntt: mount point does not exist.');
     });
 
     it('232. should reject mount if target device has typos', async () => {
       const pc = setupHardwarePC();
       await pc.executeCommand('mkdir /mnt');
       const output = await pc.executeCommand('mount /dev/sdaaa1 /mnt');
-      expect(output.toLowerCase()).toMatch(/error|no such file/);
+      expect(output).toBe('mount: /mnt: special device /dev/sdaaa1 does not exist.');
     });
 
     it('233. should accept single-quotes around mount paths', async () => {
@@ -1630,8 +1631,8 @@ describe('Linux Hardware Command Suite', () => {
 
     it('256. should restrict umount execution to root privileges', async () => {
       const pc = setupHardwarePC();
-      const output = await pc.executeCommand('su user -c "umount /mnt"');
-      expect(output.toLowerCase()).toMatch(/: must be superuser to (use |un)mount\.$/);
+      const output = await pc.executeCommand('su user -c "umount /proc"');
+      expect(output).toBe('umount: /proc: must be superuser to unmount.');
     });
 
     it('257. should allow unprivileged users to view system CPU details with lscpu', async () => {
@@ -1741,10 +1742,11 @@ describe('Linux Hardware Command Suite', () => {
       expect(output).toBe("");
     });
 
-    it('274. should deny unprivileged users access to execute blkid', async () => {
+    it('274. shows an unprivileged user no device, for want of the right to read any', async () => {
       const pc = setupHardwarePC();
+      expect(await pc.executeCommand('blkid')).toContain('/dev/sda1: ');
       const output = await pc.executeCommand('su user -c "blkid"');
-      expect(output.toLowerCase()).toMatch(/permission denied|error/);
+      expect(output).toBe('');
     });
 
     it('275. should show logical volume configurations inside lvdisplay if configured', async () => {

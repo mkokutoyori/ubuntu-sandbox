@@ -1,3 +1,4 @@
+import type { WrittenChunk } from '@/bash/runtime/OutputLog';
 import { bytesToFileText, fileTextByteLength, fileTextToBytes } from '@/crypto/encoding';
 import { COREUTILS_DOCS } from './CoreutilsDocs';
 import { isUtf8Locale } from '../locale/LocaleEnvironment';
@@ -7,6 +8,7 @@ export interface CoreutilsRun {
   readonly stderr: string;
   readonly interleaved: string;
   readonly exitCode: number;
+  readonly chunks?: readonly WrittenChunk[];
 }
 
 export type FileRead =
@@ -14,7 +16,7 @@ export type FileRead =
   | { readonly kind: 'missing' }
   | { readonly kind: 'directory' }
   | { readonly kind: 'denied' }
-  | { readonly kind: 'loop' };
+  | { readonly kind: 'unresolved'; readonly reason: string };
 
 export interface CoreutilsIO {
   readonly stdin: string | undefined;
@@ -30,24 +32,27 @@ export class Streams {
   private out = '';
   private err = '';
   private both = '';
+  private readonly chunks: WrittenChunk[] = [];
   exitCode = 0;
 
   stdout(text: string): void {
     this.out += text;
     this.both += text;
+    if (text !== '') this.chunks.push({ fd: 1, text });
   }
 
   stderr(text: string): void {
     this.err += text;
     this.both += text;
+    if (text !== '') this.chunks.push({ fd: 2, text });
   }
 
   diagnostic(line: string): void {
     this.stderr(`${line}\n`);
   }
 
-  result(): CoreutilsRun {
-    return { stdout: this.out, stderr: this.err, interleaved: this.both, exitCode: this.exitCode };
+  result(): CoreutilsRun & { readonly chunks: readonly WrittenChunk[] } {
+    return { stdout: this.out, stderr: this.err, interleaved: this.both, exitCode: this.exitCode, chunks: this.chunks };
   }
 }
 
@@ -71,7 +76,7 @@ export function readFailureText(read: FileRead): string {
   switch (read.kind) {
     case 'directory': return 'Is a directory';
     case 'denied': return 'Permission denied';
-    case 'loop': return 'Too many levels of symbolic links';
+    case 'unresolved': return read.reason;
     default: return 'No such file or directory';
   }
 }
@@ -90,9 +95,9 @@ export function docsResult(program: string, which: 'help' | 'version'): Coreutil
   return streams.result();
 }
 
-export function asDispatch(run: CoreutilsRun): { output: string; exitCode: number; stderr?: string; interleaved?: string } {
+export function asDispatch(run: CoreutilsRun): { output: string; exitCode: number; stderr?: string; interleaved?: string; chunks?: readonly WrittenChunk[] } {
   if (run.stderr === '') return { output: run.stdout, exitCode: run.exitCode };
-  return { output: run.stdout, exitCode: run.exitCode, stderr: run.stderr, interleaved: run.interleaved };
+  return { output: run.stdout, exitCode: run.exitCode, stderr: run.stderr, interleaved: run.interleaved, ...(run.chunks === undefined ? {} : { chunks: run.chunks }) };
 }
 
 let curlyQuotes = true;

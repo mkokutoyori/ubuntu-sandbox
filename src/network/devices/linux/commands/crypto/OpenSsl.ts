@@ -1,3 +1,4 @@
+import { errnoName, errnoNumber, errnoNumberOfText } from '@/network/core/Errno';
 import { IPAddress, IPv6Address } from '@/network/core/types';
 import { bytesToFileText, fileTextToBytes } from '@/crypto/encoding';
 
@@ -44,6 +45,10 @@ function linuxOpenSslHost(ctx: LinuxCommandContext, stdin?: string): OpenSslHost
       throw error;
     }
   };
+  const writeErrno = (p: string): Errno | null => {
+    const refusal = ctx.executor.writeRefusal(at(p).named);
+    return refusal === null ? null : errnoName(errnoNumberOfText(refusal) ?? errnoNumber('EIO'));
+  };
   const readErrno = (p: string): Errno | null => refusalOf(() => at(p).assertReadable()) ?? (at(p).isDirectory() ? 'EISDIR' : null);
   return {
     readFile: (p) => (readErrno(p) === null ? vfs.readFile(at(p).value) : null),
@@ -56,8 +61,8 @@ function linuxOpenSslHost(ctx: LinuxCommandContext, stdin?: string): OpenSslHost
     },
     rehashFiles: rehashDirectoryOf(vfs, (p) => at(p).value, (p) => at(p).isWritableDir()),
     ensureDirectory: (p) => { if (!at(p).exists()) vfs.mkdirp(at(p).value, 0o755, actor.uid, actor.gid); },
-    writeErrno: (p) => (at(p).isDirectory() ? 'EISDIR' : refusalOf(() => at(p).assertWritable())),
-    writeFile: (p, contenu, ownerOnly = false) => refusalOf(() => at(p).assertWritable()) === null && vfs.writeFile(
+    writeErrno,
+    writeFile: (p, contenu, ownerOnly = false) => writeErrno(p) === null && vfs.writeFile(
       at(p).value, contenu, actor.uid, actor.gid, ctx.executor.getUmask() | (ownerOnly ? 0o077 : 0),
       false, undefined, false, actor.gids,
     ),

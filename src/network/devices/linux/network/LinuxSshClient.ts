@@ -362,12 +362,13 @@ export function wireExecTarget(
   const typedHost = at >= 0 ? target.slice(at + 1) : target;
   if (typedHost === '') return null;
   const invocation: ClientInvocation = {
-    flags, target, fs: vfs, localUser: defaultUser, localHostName: 'localhost', uid, layout: linuxClientLayout(home),
+    flags, target, fs: vfs, localUser: defaultUser, localHostName: 'localhost', uid, layout: linuxClientLayout(home), cwd,
   };
   const settings = resolveClientInvocation(invocation);
   const route = proxyJumpRoute(invocation, settings);
   return {
     ...wireHopOf(settings, vfs, cwd, defaultStrict),
+    identityWarnings: missingIdentityWarnings({ flags, fs: vfs, cwd, layout: invocation.layout }),
     command: joinRemoteCommand(positional.slice(1)),
     commandWords: positional.slice(1),
     holdOnly: flags.includes('-N'),
@@ -400,7 +401,7 @@ function wireHopOf(
     knownHosts: { user: settings.userKnownHostsFiles, global: settings.globalKnownHostsFiles },
     hashKnownHosts: settings.hashKnownHosts,
     identitiesOnly: settings.identitiesOnly,
-    identityWarnings: missingIdentityWarnings(settings.identityFiles, (file) => vfs.resolveInode(vfs.normalizePath(file, cwd)) !== null),
+    identityWarnings: [],
   };
 }
 

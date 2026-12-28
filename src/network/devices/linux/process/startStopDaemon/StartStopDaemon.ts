@@ -44,8 +44,8 @@ class StartStopDaemon {
   private resolveOptions(): void {
     const path = this.programPath;
     if (path !== undefined) {
-      const program = this.vfs.resolveInode(path);
-      if (program === null) throw new DaemonFailure(`unable to stat ${path} (No such file or directory)`);
+      const program = this.vfs.path(path).inode();
+      if (program === null) throw new DaemonFailure(`unable to stat ${path} (${this.vfs.absenceOf(path)})`);
       this.executable = program.id;
     }
     const owner = this.value('u');
@@ -125,7 +125,7 @@ class StartStopDaemon {
       return 0;
     }
     if (this.verbosity > 0) this.streams.stdout(`Starting ${program}...\n`);
-    if ((this.vfs.resolveInode(program)?.permissions ?? 0) === 0) throw new DaemonFailure(`unable to start ${program} (No such file or directory)`);
+    if ((this.vfs.resolveInode(program)?.permissions ?? 0) === 0) throw new DaemonFailure(`unable to start ${program} (${this.vfs.absenceOf(program)})`);
     const background = flags.has('b');
     const output = this.value('O') ?? '/dev/null';
     const account = this.value('c');

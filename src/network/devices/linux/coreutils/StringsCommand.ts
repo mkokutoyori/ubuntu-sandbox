@@ -100,7 +100,8 @@ export function runStrings(args: readonly string[], io: CoreutilsIO): CoreutilsR
   for (const name of operands.length === 0 ? ['-'] : operands) {
     const read = queue.read(name);
     if (read.kind !== 'ok') {
-      streams.diagnostic(read.kind === 'missing' ? `strings: '${name}': No such file` : `strings: ${name}: ${readFailureText(read)}`);
+      streams.diagnostic(read.kind === 'missing' ? `strings: '${name}': No such file`
+        : read.kind === 'unresolved' ? `strings: Warning: could not locate '${name}'.  reason: ${read.reason}` : `strings: ${name}: ${readFailureText(read)}`);
       streams.exitCode = 1;
       continue;
     }

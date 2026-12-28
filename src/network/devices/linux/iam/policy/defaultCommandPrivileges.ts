@@ -42,6 +42,5 @@ export function createDefaultCommandPrivileges(): CommandPrivilegePolicy {
       appliesWhen: (args) => !(args.length === 0 || (args.length === 1 && args[0] === '-l')),
       deny: Deny.mountRefused,
     })
-    .declare('umount', { deny: Deny.unmountRefused })
     .declare('ufw', { deny: Deny.withMessage('ERROR: You need to be root to run this script') });
 }

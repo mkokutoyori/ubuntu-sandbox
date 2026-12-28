@@ -1,5 +1,5 @@
 import { getoptDiagnostic, shortOptions, type LongOption } from '../commands/Getopt';
-import { Streams, docsResult, parseSizeWithSuffix, quoteLocale, toBytes, type CoreutilsIO, type CoreutilsRun } from './CoreutilsKit';
+import { Streams, docsResult, parseSizeWithSuffix, quoteLocale, readFailureText, toBytes, type CoreutilsIO, type CoreutilsRun } from './CoreutilsKit';
 
 const LONG_OPTIONS: readonly LongOption[] = [
   { name: 'print-bytes', letter: 'b', takesArgument: false },
@@ -98,8 +98,7 @@ export function runCmp(args: readonly string[], io: CoreutilsIO): CoreutilsRun {
     const read = io.read(name);
     if (read.kind !== 'ok') {
       if (quiet) { streams.exitCode = TROUBLE; return streams.result(); }
-      const reason = read.kind === 'directory' ? 'Is a directory' : read.kind === 'denied' ? 'Permission denied' : read.kind === 'loop' ? 'Too many levels of symbolic links' : 'No such file or directory';
-      return trouble(streams, `cmp: ${name}: ${reason}`, false);
+      return trouble(streams, `cmp: ${name}: ${readFailureText(read)}`, false);
     }
     contents.push(toBytes(read.text));
   }

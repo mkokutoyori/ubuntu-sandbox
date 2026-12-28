@@ -253,8 +253,9 @@ export function runSplit(ctx: ShellContext, args: readonly string[], io: Coreuti
       }
       continue;
     }
-    if (path.parent().inode() === null) {
-      streams.diagnostic(`split: ${quotef(name)}: No such file or directory`);
+    const unreachable = path.traversalRefusal();
+    if (unreachable !== null) {
+      streams.diagnostic(`split: ${quotef(name)}: ${unreachable}`);
       streams.exitCode = 1;
       return streams.result();
     }

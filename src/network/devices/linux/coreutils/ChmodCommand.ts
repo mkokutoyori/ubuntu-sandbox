@@ -79,9 +79,10 @@ export function runChmod(ctx: ShellContext, args: readonly string[]): CoreutilsR
     spec = compileMode(modeText as string);
     if (spec === null) return usageFailure('chmod', `chmod: invalid mode: ${quoteLocale(modeText as string)}`);
   } else {
-    const reference = ctx.vfs.resolveInode(ctx.vfs.normalizePath(options.reference as string, ctx.cwd), true);
+    const referencePath = ctx.vfs.normalizePath(options.reference as string, ctx.cwd);
+    const reference = ctx.vfs.resolveInode(referencePath, true);
     if (reference === null) {
-      streams.diagnostic(`chmod: failed to get attributes of ${quoteShell(options.reference as string)}: No such file or directory`);
+      streams.diagnostic(`chmod: failed to get attributes of ${quoteShell(options.reference as string)}: ${ctx.vfs.absenceOf(referencePath)}`);
       streams.exitCode = 1;
       return streams.result();
     }
@@ -124,10 +125,11 @@ export function runChmod(ctx: ShellContext, args: readonly string[]): CoreutilsR
     if (inode === null) {
       const link = ctx.vfs.resolveInode(absPath, false);
       if (!options.quiet) {
-        streams.diagnostic(link !== null && link.type === 'symlink'
+        streams.diagnostic(link !== null && link.type === 'symlink' && !ctx.vfs.symlinkLoops(absPath)
           ? `chmod: cannot operate on dangling symlink ${quoteShell(operand)}`
-          : `chmod: cannot access ${quoteShell(operand)}: No such file or directory`);
+          : `chmod: cannot access ${quoteShell(operand)}: ${ctx.vfs.absenceOf(absPath)}`);
       }
+      if (options.report === 'verbose') streams.stdout(`${quoteShell(operand)} could not be accessed\n`);
       streams.exitCode = 1;
       continue;
     }

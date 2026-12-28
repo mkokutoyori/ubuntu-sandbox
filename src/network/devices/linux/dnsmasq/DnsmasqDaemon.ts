@@ -11,6 +11,7 @@ const BAD_FILE = 3;
 
 export interface DnsmasqMachine {
   read(path: string): string | null;
+  absenceOf(path: string): string;
   write(path: string, content: string): void;
   log(tag: 'dnsmasq' | 'dnsmasq-dhcp', message: string, pid: number, priority: string): void;
   spawn(command: string): number;
@@ -35,7 +36,7 @@ export class DnsmasqDaemon {
 
   run(configFile: string, command: string): DnsmasqOutcome {
     const text = this.machine.read(configFile);
-    if (text === null) return this.die(`cannot read ${configFile}: No such file or directory`, BAD_FILE);
+    if (text === null) return this.die(`cannot read ${configFile}: ${this.machine.absenceOf(configFile)}`, BAD_FILE);
     const config = parseDnsmasqConfig(text, configFile);
     if (config.error !== null) return this.die(config.error, BAD_CONFIGURATION);
     const missing = config.interfaces.find((name) => !this.host.getPorts().some((port) => port.getName() === name) && name !== 'lo');

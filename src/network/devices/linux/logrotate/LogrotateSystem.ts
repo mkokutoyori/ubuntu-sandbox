@@ -1,8 +1,7 @@
 import type { LocalCalendar } from './CalendarTime';
 import type { Errno as LinuxErrno } from '@/network/core/Errno';
 
-export type Errno = Extract<LinuxErrno,
-  'ENODATA' | 'ELOOP' | 'ENOENT' | 'EEXIST' | 'ENOTDIR' | 'EISDIR' | 'EACCES' | 'EPERM' | 'EOPNOTSUPP' | 'ENOTEMPTY' | 'EXDEV' | 'EAGAIN' | 'EIO'>;
+export type Errno = LinuxErrno;
 
 export interface FileStat {
   readonly type: 'file' | 'directory' | 'symlink' | 'other';

@@ -22,6 +22,7 @@ import { bytesToFileText, fileTextByteLength, fileTextToBytes } from '@/crypto/e
 import { gzipCompress, gzipDecompressTolerant, isGzip } from '@/network/rsyslog/Zlib';
 
 import type { DirEntry, INode } from '../VirtualFileSystem';
+import type { VfsPath } from '../VfsPath';
 import { UNRESTRICTED_ACCESS, type ArchiveAccess } from './ArchiveAccess';
 import { padToWidth } from '@/network/devices/shells/cli/TextTable';
 
@@ -42,6 +43,9 @@ export interface ArchiveFs {
   linkTarget(inode: INode): string;
   setTimes(path: string, times: { atime?: number; mtime?: number }): boolean;
   rmdir(path: string): boolean;
+  absenceOf(path: string): string;
+  lstat(path: string): INode | null;
+  path(path: string, cwd?: string): VfsPath;
 }
 
 export interface ArchiveCtx {

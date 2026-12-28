@@ -312,7 +312,7 @@ function runDdMerged(
   }
 
   const abs = exec.vfs.normalizePath(o.output, cwd);
-  const refusal = exec.writeRefusal(abs);
+  const refusal = exec.writeRefusal(exec.vfs.path(o.output, cwd).named);
   if (refusal !== null) return { output: `dd: failed to open '${o.output}': ${refusal}`, exitCode: 1 };
   const offset = o.seekInBytes ? o.seek : o.seek * o.outBlockSize;
   const seekRecords = Math.floor(offset / o.outBlockSize);

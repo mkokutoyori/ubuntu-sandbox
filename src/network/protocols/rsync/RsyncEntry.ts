@@ -1,3 +1,4 @@
+import { strerror } from '@/network/core/Errno';
 import type { Acl } from '@/network/devices/linux/acl/PosixAcl';
 import type { ISftpFileSystem, SftpFileAttrs } from '../ssh/sftp/ISftpFileSystem';
 
@@ -86,6 +87,10 @@ export function stat(station: RsyncStation, path: string): SftpFileAttrs | null 
     at = station.fs.normalizePath(target.value, at.slice(0, at.lastIndexOf('/')) || '/');
   }
   return null;
+}
+
+export function absenceAt(station: RsyncStation, path: string): string {
+  return strerror(station.fs.absenceErrno?.(path) ?? 'ENOENT');
 }
 
 export const secondsOf = (attributes: SftpFileAttrs): number => Math.floor(attributes.mtime / 1000);

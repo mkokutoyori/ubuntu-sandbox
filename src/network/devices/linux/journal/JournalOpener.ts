@@ -132,7 +132,7 @@ class JournalOpener {
 
 export function openJournalFiles(disk: JournalDisk, patterns: readonly string[]): OpenOutcome {
   const opener = new JournalOpener(disk);
-  for (const path of patterns.flatMap((pattern) => globPaths(disk, pattern, { noCheck: true }))) {
+  for (const path of patterns.flatMap((pattern) => globPaths(disk, pattern, { noCheck: true, marksDirectories: true }))) {
     const errno = opener.addFile(path);
     if (errno !== null) return { ok: false, errno };
   }

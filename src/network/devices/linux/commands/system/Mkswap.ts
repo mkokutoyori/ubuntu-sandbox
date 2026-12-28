@@ -63,7 +63,7 @@ function runMkswap(ctx: LinuxCommandContext, args: string[]): Outcome {
   const given = operands[0];
   const abs = executor.vfs.normalizePath(given, executor.getCwd());
   const inode = executor.vfs.resolveInode(abs);
-  if (!inode) return { output: `mkswap: cannot open ${given}: No such file or directory`, exitCode: 1 };
+  if (!inode) return { output: `mkswap: cannot open ${given}: ${executor.vfs.absenceOf(abs)}`, exitCode: 1 };
   if (inode.type === 'directory') return { output: `mkswap: cannot determine size of ${given}: Block device required`, exitCode: 1 };
   const lines: string[] = [];
   const requestedKib = operands[1] === undefined ? undefined : Number(operands[1]);

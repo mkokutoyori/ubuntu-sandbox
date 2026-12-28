@@ -187,11 +187,24 @@ function dfTableAll(ctx: DfContext): DfEntry[] {
   return ctx.mounts.map((e) => dfRow(ctx, e, sizes.get(e.source)));
 }
 
+function mountedFromDevice(ctx: DfContext, path: string): string | null {
+  if (ctx.vfs.getType(path) !== 'blockdev') return null;
+  const device = ctx.vfs.realpath(path);
+  const targets = ctx.mounts.filter((entry) => entry.source === device).map((entry) => entry.target);
+  return targets.sort((x, y) => x.length - y.length)[0] ?? null;
+}
+
 export function cmdDf(ctx: DfContext, args: string[]): CoreutilsRun {
   return runDf({
     filesystems: (showAll) => (showAll ? dfTableAll(ctx) : dfTable(ctx)),
-    filesystemOf: (path) => filesystemRowFor(ctx, ctx.vfs.normalizePath(path, ctx.cwd)),
-    exists: (path) => ctx.vfs.exists(ctx.vfs.normalizePath(path, ctx.cwd)),
+    filesystemOf: (path) => {
+      const absolute = ctx.vfs.normalizePath(path, ctx.cwd);
+      return filesystemRowFor(ctx, mountedFromDevice(ctx, absolute) ?? absolute);
+    },
+    absence: (path) => {
+      const absolute = ctx.vfs.normalizePath(path, ctx.cwd);
+      return ctx.vfs.exists(absolute) ? null : ctx.vfs.absenceOf(absolute);
+    },
   }, args);
 }
 

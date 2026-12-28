@@ -42,7 +42,7 @@ export function gawkHost(ports: GawkPorts): GawkHost {
     read: (path) => {
       const target = absolute(path);
       if (vfs.getType(target) === 'directory') return { problem: 'Is a directory' };
-      const refusal = vfs.exists(target) ? ports.readRefusal(target) : 'No such file or directory';
+      const refusal = vfs.exists(target) ? ports.readRefusal(target) : vfs.absenceOf(target);
       return refusal === null ? { text: vfs.readFile(target) ?? '' } : { problem: refusal };
     },
     write,

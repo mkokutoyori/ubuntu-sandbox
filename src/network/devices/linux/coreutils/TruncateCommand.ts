@@ -92,9 +92,10 @@ export function runTruncate(ctx: ShellContext, args: readonly string[], onFile: 
   const actor = actorOf(ctx);
   let referenceSize: number | null = null;
   if (reference !== null) {
-    const node = ctx.vfs.path(reference, ctx.cwd, actor).inode();
+    const entry = ctx.vfs.path(reference, ctx.cwd, actor);
+    const node = entry.inode();
     if (node === null) {
-      streams.diagnostic(`truncate: cannot stat ${quoteShell(reference)}: No such file or directory`);
+      streams.diagnostic(`truncate: cannot stat ${quoteShell(reference)}: ${entry.absence()}`);
       streams.exitCode = 1;
       return streams.result();
     }
@@ -107,14 +108,13 @@ export function runTruncate(ctx: ShellContext, args: readonly string[], onFile: 
       streams.diagnostic(`truncate: cannot open ${quoteShell(operand)} for writing: ${reason}`);
       streams.exitCode = 1;
     };
-    if (node === null && noCreate) continue;
+    const unreachable = node !== null ? null : noCreate ? path.absence() : path.creationRefusal();
+    if (noCreate && unreachable === strerror('ENOENT')) continue;
     if (node !== null && node.type === 'directory') { fail('Is a directory'); continue; }
     const flagged = ctx.vfs.mayOpenForWrite(path.value, { append: false, truncate: false });
     if (flagged !== null) { fail(strerror(flagged)); continue; }
     if (node === null) {
-      const parent = path.parent().inode();
-      if (parent === null) { fail('No such file or directory'); continue; }
-      if (parent.type !== 'directory') { fail('Not a directory'); continue; }
+      if (unreachable !== null) { fail(unreachable); continue; }
       if (!path.acceptsCreation()) { fail('Permission denied'); continue; }
     } else if (!path.canWrite()) { fail('Permission denied'); continue; }
     const current = referenceSize ?? node?.size ?? 0;

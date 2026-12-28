@@ -4,7 +4,8 @@ import { parseChmod } from './RsyncChmod';
 import { NO_SUMS, blockSums, receiveDelta, sendSums } from './DeltaTransfer';
 import { unsafeLink } from './FileList';
 import { ITEM, isSignificant, type ItemContext } from './ItemLog';
-import { compareEntries, fullName, lstat, secondsOf, stat, type RsyncEntry, type RsyncStation } from './RsyncEntry';
+import { strerror } from '@/network/core/Errno';
+import { absenceAt, compareEntries, fullName, lstat, secondsOf, stat, type RsyncEntry, type RsyncStation } from './RsyncEntry';
 import { RERR, RsyncExit, systemError, type RsyncRole } from './RsyncErrors';
 import type { FilterRules } from './RsyncFilter';
 import { parseSize, type RsyncSettings } from './RsyncOptions';
@@ -67,6 +68,8 @@ export interface ReceiverPlace {
   deleted(entry: RsyncEntry): void;
 }
 
+const NOT_FOUND = strerror('ENOENT');
+
 export class RsyncReceiver {
   private destination: Destination = { directory: '/', only: null };
   private readonly shown: Shown[] = [];
@@ -123,6 +126,11 @@ export class RsyncReceiver {
       if (this.entries[0]?.kind === 'directory') throw new RsyncExit(RERR.FILESELECT, 'main.c(759)', ['ERROR: cannot overwrite non-directory with a directory']);
       if (trailing) throw new RsyncExit(RERR.SYNTAX, 'main.c(777)', ['ERROR: destination path is not a directory']);
     }
+    const absence = found === null ? absenceAt(station, path) : null;
+    if (absence !== null && absence !== NOT_FOUND) {
+      const typedPath = wanted.startsWith('/') ? wanted : `${station.cwd === '/' ? '' : station.cwd}/${wanted}`;
+      throw new RsyncExit(RERR.FILESELECT, 'main.c(765)', [systemError(this.place.role, `ERROR: cannot stat destination "${typedPath}"${station.module === null ? '' : ` (in ${station.module})`}`, absence)]);
+    }
     const parent = path.slice(0, path.lastIndexOf('/')) || '/';
     if (settings.mkpath && found === null) this.makePath(several || trailing ? path : parent);
     if (several || trailing) {
@@ -136,7 +144,7 @@ export class RsyncReceiver {
       return { directory: path, only: null };
     }
     if (stat(station, parent)?.type !== 'directory') {
-      throw new RsyncExit(RERR.FILESELECT, 'main.c(822)', [systemError(this.place.role, `change_dir#3 ${fullName(station, parent)} failed`, 'No such file or directory')]);
+      throw new RsyncExit(RERR.FILESELECT, 'main.c(822)', [systemError(this.place.role, `change_dir#3 ${fullName(station, parent)} failed`, this.refusalAt(path))]);
     }
     return { directory: parent, only: path.slice(path.lastIndexOf('/') + 1) };
   }
@@ -144,7 +152,7 @@ export class RsyncReceiver {
   private refusalAt(path: string): string {
     const parent = path.slice(0, path.lastIndexOf('/')) || '/';
     const found = stat(this.place.station, parent);
-    return found === null ? 'No such file or directory' : found.type !== 'directory' ? 'Not a directory' : 'Permission denied';
+    return found === null ? absenceAt(this.place.station, parent) : found.type !== 'directory' ? 'Not a directory' : 'Permission denied';
   }
 
   private makePath(path: string): void {

@@ -1,3 +1,4 @@
+import { strerror } from '@/network/core/Errno';
 import { getoptDiagnostic, shortOptions, type LongOption } from '../commands/Getopt';
 import { actorOf, type ShellContext } from '../LinuxFileCommands';
 import type { INode } from '../VirtualFileSystem';
@@ -162,12 +163,13 @@ export function runRm(ctx: ShellContext, args: readonly string[], stdin: string 
   for (const operand of operands) {
     const trimmed = operand.replace(/\/+$/, '') || operand;
     const base = trimmed.slice(trimmed.lastIndexOf('/') + 1);
-    if ((base === '.' || base === '..') && (recursive || directories)) {
+    const named = ctx.vfs.normalizePath(operand, ctx.cwd);
+    if ((base === '.' || base === '..') && recursive && inodeAt(named) !== null) {
       streams.diagnostic(`rm: refusing to remove '.' or '..' directory: skipping ${quoteShell(operand)}`);
       streams.exitCode = 1;
       continue;
     }
-    const absPath = ctx.vfs.normalizePath(operand, ctx.cwd);
+    const absPath = named;
     if (absPath === '/' && recursive && preserveRoot) {
       streams.diagnostic("rm: it is dangerous to operate recursively on '/'");
       streams.diagnostic('rm: use --no-preserve-root to override this failsafe');
@@ -175,9 +177,15 @@ export function runRm(ctx: ShellContext, args: readonly string[], stdin: string 
       continue;
     }
     const inode = inodeAt(absPath);
+    const slashed = operand.endsWith('/') ? ctx.vfs.path(operand, ctx.cwd).entry() : null;
+    if (slashed?.isSymlink()) {
+      if (slashed.isDirectory() && !recursive && !directories) fail(operand, strerror('EISDIR'));
+      else if (!ignoreMissing) fail(operand, strerror('ENOTDIR'));
+      continue;
+    }
     if (inode === null) {
       const absence = gone(absPath) ? 'No such file or directory' : ctx.vfs.absenceOf(absPath);
-      if (!ignoreMissing || absence === 'Permission denied') fail(operand, absence);
+      if (!ignoreMissing || (absence !== strerror('ENOENT') && absence !== strerror('ENOTDIR'))) fail(operand, absence);
       continue;
     }
     removeEntry(operand, absPath, inode);
