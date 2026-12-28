@@ -73,18 +73,18 @@ Pas un adjectif, pas un reproche. Des faits, des chiffres, une cause. Irène rel
 ::: exam-question
 **Question.** « Vingt-deux des cinquante contrats examinés n'ont pas été relus par le service juridique, comme l'exige la politique. L'organisation risque d'accepter des clauses défavorables. » Quel élément manque à ce constat ?
 
-**A.** La cause.\
-**B.** Le critère.\
-**C.** L'effet.\
-**D.** La condition.
+**A.** Le critère.\
+**B.** L'effet.\
+**C.** La condition.\
+**D.** La cause.
 :::
 
 ::: exam-answer
-**Question, réponse A** *(D6, Norme 14.3)*. On connaît le critère (la politique), la condition (22 sur 50) et l'effet (clauses défavorables), mais pas la raison.
+**Question, réponse D** *(D6, Norme 14.3)*. On connaît le critère (la politique), la condition (22 sur 50) et l'effet (clauses défavorables), mais pas la raison.
 
-**B** : C'est la relecture exigée par la politique.\
-**C** : C'est le risque de clauses défavorables.\
-**D** : Ce sont les vingt-deux contrats non relus.
+**A** : C'est la relecture exigée par la politique.\
+**B** : C'est le risque de clauses défavorables.\
+**C** : Ce sont les vingt-deux contrats non relus.
 :::
 
 ::: summary

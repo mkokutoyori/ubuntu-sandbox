@@ -101,17 +101,17 @@ Une évaluation de la qualité vérifie aussi que les **Exigences Thématiques**
 ::: exam-question
 **Question.** Une petite fonction d'audit interne n'a pas les moyens d'une évaluation externe complète. Quelle solution respecte les Normes ?
 
-**A.** Une auto-évaluation, dont les résultats sont validés par un évaluateur externe qualifié.\
-**B.** Une auto-évaluation annuelle approuvée par le comité d'audit pendant cinq années de suite.\
-**C.** Une évaluation par l'audit interne de la société mère, qui connaît les Normes.\
+**A.** Une auto-évaluation annuelle approuvée par le comité d'audit pendant cinq années de suite.\
+**B.** Une évaluation par l'audit interne de la société mère, qui connaît les Normes.\
+**C.** Une auto-évaluation, dont les résultats sont validés par un évaluateur externe qualifié.\
 **D.** Une évaluation croisée avec une fonction voisine, chacune évaluant l'autre gratuitement.
 :::
 
 ::: exam-answer
-**Question, réponse A** *(A6, Norme 8.4)*. Les Normes acceptent cette formule en remplacement de l'évaluation complète, avec les mêmes exigences d'indépendance et de qualification.
+**Question, réponse C** *(A6, Norme 8.4)*. Les Normes acceptent cette formule en remplacement de l'évaluation complète, avec les mêmes exigences d'indépendance et de qualification.
 
-**B** : Le Conseil surveille, mais il n'est pas un évaluateur externe indépendant ; il manque la validation.\
-**C** : La société mère appartient au même groupe : elle n'est pas externe.\
+**A** : Le Conseil surveille, mais il n'est pas un évaluateur externe indépendant ; il manque la validation.\
+**B** : La société mère appartient au même groupe : elle n'est pas externe.\
 **D** : Deux fonctions qui s'évaluent réciproquement ne sont pas considérées comme indépendantes.
 :::
 

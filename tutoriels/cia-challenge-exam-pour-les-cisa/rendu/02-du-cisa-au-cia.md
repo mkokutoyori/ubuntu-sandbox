@@ -98,18 +98,18 @@ Voici, honnêtement, où un détenteur du CISA doit mettre ses heures :
 ::: exam-question
 **Question.** Un auditeur interne constate que douze comptes d'anciens employés sont encore actifs dans une application métier. La politique impose leur désactivation sous 24 heures. Avant de formuler sa recommandation, quelle est sa meilleure démarche ?
 
-**A.** Chercher avec le responsable de l'activité pourquoi les départs ne sont pas signalés.\
-**B.** Alerter immédiatement le Conseil de cette violation de la politique de sécurité de l'organisation.\
-**C.** Recommander l'achat d'un outil qui supprime les comptes automatiquement chaque nuit.\
-**D.** Désactiver lui-même les douze comptes, puis vérifier que l'accès est bien coupé partout.
+**A.** Alerter immédiatement le Conseil de cette violation de la politique de sécurité de l'organisation.\
+**B.** Recommander l'achat d'un outil qui supprime les comptes automatiquement chaque nuit.\
+**C.** Désactiver lui-même les douze comptes, puis vérifier que l'accès est bien coupé partout.\
+**D.** Chercher avec le responsable de l'activité pourquoi les départs ne sont pas signalés.
 :::
 
 ::: exam-answer
-**Question, réponse A** *(D6, Norme 14.3)*. Il a déjà le critère et la condition ; il lui manque la cause. Les Normes demandent de collaborer avec la direction pour identifier les causes racines.
+**Question, réponse D** *(D6, Norme 14.3)*. Il a déjà le critère et la condition ; il lui manque la cause. Les Normes demandent de collaborer avec la direction pour identifier les causes racines.
 
-**B** : Rien n'indique une gravité qui justifie de sauter l'activité auditée et la direction générale.\
-**C** : L'outil ne servira à rien si les ressources humaines n'annoncent pas les départs : la cause n'est pas encore connue.\
-**D** : Ce serait exécuter le contrôle à la place de la direction, et perdre son objectivité sur ce sujet.
+**A** : Rien n'indique une gravité qui justifie de sauter l'activité auditée et la direction générale.\
+**B** : L'outil ne servira à rien si les ressources humaines n'annoncent pas les départs : la cause n'est pas encore connue.\
+**C** : Ce serait exécuter le contrôle à la place de la direction, et perdre son objectivité sur ce sujet.
 :::
 
 ::: summary

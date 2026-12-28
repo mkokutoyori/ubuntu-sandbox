@@ -123,18 +123,18 @@ On ne cache jamais au Conseil un risque élevé absent du plan. On lui dit : « 
 ::: exam-question
 **Question.** Le plan d'audit a été approuvé en décembre. En mars, l'organisation annonce la fermeture d'une usine, qui devait faire l'objet de deux missions, et le lancement d'une activité dans un pays à haut risque. Que doit faire le responsable de l'audit interne ?
 
-**A.** Réévaluer les risques, réviser le plan et soumettre les changements importants au Conseil.\
-**B.** Remplacer les deux missions par une mission dans le nouveau pays, puis en informer le Conseil en fin d'année.\
-**C.** Conserver le plan, puisqu'il a été approuvé, et traiter le nouveau pays dans le plan de l'année suivante.\
-**D.** Demander à la direction générale de choisir les missions qui occuperont le temps ainsi libéré.
+**A.** Remplacer les deux missions par une mission dans le nouveau pays, puis en informer le Conseil en fin d'année.\
+**B.** Conserver le plan, puisqu'il a été approuvé, et traiter le nouveau pays dans le plan de l'année suivante.\
+**C.** Demander à la direction générale de choisir les missions qui occuperont le temps ainsi libéré.\
+**D.** Réévaluer les risques, réviser le plan et soumettre les changements importants au Conseil.
 :::
 
 ::: exam-answer
-**Question, réponse A** *(B6, Norme 9.4)*. Le plan est dynamique : il suit les changements de l'organisation, et ses modifications significatives doivent être approuvées par le Conseil.
+**Question, réponse D** *(B6, Norme 9.4)*. Le plan est dynamique : il suit les changements de l'organisation, et ses modifications significatives doivent être approuvées par le Conseil.
 
-**B** : La direction est bonne, mais le Conseil doit approuver un tel changement en temps utile.\
-**C** : L'approbation ne fige pas le plan ; attendre laisserait un risque élevé sans couverture.\
-**D** : Son avis est utile, mais c'est le responsable de l'audit qui propose, à partir des risques.
+**A** : La direction est bonne, mais le Conseil doit approuver un tel changement en temps utile.\
+**B** : L'approbation ne fige pas le plan ; attendre laisserait un risque élevé sans couverture.\
+**C** : Son avis est utile, mais c'est le responsable de l'audit qui propose, à partir des risques.
 :::
 
 ::: summary

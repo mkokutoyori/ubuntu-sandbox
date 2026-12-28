@@ -95,16 +95,16 @@ Une petite organisation, une association, une entreprise familiale n'a pas toujo
 ::: exam-question
 **Question.** Le directeur d'une division récemment acquise refuse à un auditeur interne l'accès à ses contrats, au motif qu'il « n'a jamais accepté d'être audité ». Quel document le responsable de l'audit interne doit-il d'abord examiner ?
 
-**A.** La charte d'audit interne, pour vérifier que le mandat et le périmètre couvrent cette division.\
-**B.** Le plan d'audit annuel, puisque l'approbation du plan vaut autorisation d'accès.\
+**A.** Le plan d'audit annuel, puisque l'approbation du plan vaut autorisation d'accès.\
+**B.** La charte d'audit interne, pour vérifier que le mandat et le périmètre couvrent cette division.\
 **C.** Le contrat d'acquisition, pour connaître les droits que l'ancien propriétaire avait cédés.\
 **D.** Le programme de travail de la mission, pour savoir si ces contrats y figurent expressément.
 :::
 
 ::: exam-answer
-**Question, réponse A** *(A1, Norme 6.2)*. C'est la charte, approuvée par le Conseil, qui fonde le droit d'accès. Si elle ne vise pas la division, il faudra la faire évoluer.
+**Question, réponse B** *(A1, Norme 6.2)*. C'est la charte, approuvée par le Conseil, qui fonde le droit d'accès. Si elle ne vise pas la division, il faudra la faire évoluer.
 
-**B** : Le plan dit ce qui sera audité. L'autorité d'accéder à l'information vient du mandat, inscrit dans la charte.\
+**A** : Le plan dit ce qui sera audité. L'autorité d'accéder à l'information vient du mandat, inscrit dans la charte.\
 **C** : Il règle les rapports entre vendeur et acheteur, pas l'accès de l'audit interne aux activités du groupe.\
 **D** : Le programme de travail organise les tâches ; il ne donne aucune autorité sur une division.
 :::

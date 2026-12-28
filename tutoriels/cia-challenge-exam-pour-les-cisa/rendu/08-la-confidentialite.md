@@ -71,16 +71,16 @@ Rien n'interdit d'utiliser ces outils. Les Normes encouragent même l'usage de l
 ::: exam-question
 **Question.** Un régulateur demande par courriel, à un auditeur interne en cours de mission, une copie de ses dossiers de travail sur la lutte contre le blanchiment. Que doit faire l'auditeur en premier ?
 
-**A.** Transmettre la demande au responsable de l'audit interne.\
-**B.** Demander à la direction auditée si elle accepte que ses informations soient transmises.\
+**A.** Demander à la direction auditée si elle accepte que ses informations soient transmises.\
+**B.** Transmettre la demande au responsable de l'audit interne.\
 **C.** Envoyer les dossiers sans attendre, puisqu'un régulateur a un pouvoir légal.\
 **D.** Refuser, car les dossiers de travail ne peuvent jamais sortir de l'organisation.
 :::
 
 ::: exam-answer
-**Question, réponse A** *(A5, Norme 5.2)*. La communication externe de dossiers est une décision encadrée : le responsable de l'audit vérifie le fondement de la demande, avec le service juridique.
+**Question, réponse B** *(A5, Norme 5.2)*. La communication externe de dossiers est une décision encadrée : le responsable de l'audit vérifie le fondement de la demande, avec le service juridique.
 
-**B** : Les dossiers relèvent de l'audit interne ; la direction auditée n'est pas celle qui autorise leur communication.\
+**A** : Les dossiers relèvent de l'audit interne ; la direction auditée n'est pas celle qui autorise leur communication.\
 **C** : Il en a peut-être le pouvoir, mais l'authenticité, l'étendue et la voie de la demande doivent être vérifiées.\
 **D** : Ils le peuvent, quand une obligation légale ou professionnelle l'exige.
 :::

@@ -101,16 +101,16 @@ Alors ? **a** : acceptable, un café est un café. **b** : à déclarer ; c'est 
 ::: exam-question
 **Question.** Une auditrice interne a dirigé le service des achats jusqu'à il y a huit mois. Le directeur des achats souhaite un atelier de conseil sur la réorganisation du service et la demande nommément. Quelle est la meilleure réponse ?
 
-**A.** Elle peut accepter, après avoir déclaré ses anciennes responsabilités au demandeur.\
-**B.** Elle peut accepter sans formalité, puisque le conseil n'exige pas d'objectivité.\
+**A.** Elle peut accepter sans formalité, puisque le conseil n'exige pas d'objectivité.\
+**B.** Elle peut accepter, après avoir déclaré ses anciennes responsabilités au demandeur.\
 **C.** Elle peut accepter si elle promet de réaliser l'audit d'assurance du service ensuite.\
 **D.** Elle doit refuser, car moins de douze mois se sont écoulés depuis son départ.
 :::
 
 ::: exam-answer
-**Question, réponse A** *(A4, Norme 2.2)*. Pour une mission de conseil, l'ancienne responsabilité n'interdit pas d'intervenir, mais l'atteinte potentielle doit être déclarée avant d'accepter.
+**Question, réponse B** *(A4, Norme 2.2)*. Pour une mission de conseil, l'ancienne responsabilité n'interdit pas d'intervenir, mais l'atteinte potentielle doit être déclarée avant d'accepter.
 
-**B** : L'objectivité est exigée dans tous les services de l'audit interne.\
+**A** : L'objectivité est exigée dans tous les services de l'audit interne.\
 **C** : Ce serait pire : une assurance dans les douze mois est justement ce qui est exclu.\
 **D** : Cette présomption vise les missions d'assurance, pas le conseil.
 :::

@@ -98,18 +98,18 @@ L'**esprit critique** ne veut pas dire que tout le monde ment. Il veut dire que 
 ::: exam-question
 **Question.** Un auditeur doit s'assurer qu'une créance importante existe réellement. Quelle preuve est la plus fiable ?
 
-**A.** Une confirmation écrite du client, reçue directement par l'auditeur.\
-**B.** Une confirmation du client, transmise à l'auditeur par le service des ventes.\
-**C.** L'affirmation du chef comptable que ce client a toujours réglé ses factures.\
-**D.** Une facture émise par l'entreprise, accompagnée de l'accord du directeur commercial.
+**A.** Une confirmation du client, transmise à l'auditeur par le service des ventes.\
+**B.** L'affirmation du chef comptable que ce client a toujours réglé ses factures.\
+**C.** Une facture émise par l'entreprise, accompagnée de l'accord du directeur commercial.\
+**D.** Une confirmation écrite du client, reçue directement par l'auditeur.
 :::
 
 ::: exam-answer
-**Question, réponse A** *(D2, Norme 14.1)*. Elle vient d'une source indépendante et ne passe pas par l'audité.
+**Question, réponse D** *(D2, Norme 14.1)*. Elle vient d'une source indépendante et ne passe pas par l'audité.
 
-**B** : Elle a pu être modifiée ou choisie en chemin.\
-**C** : Une déclaration orale non corroborée, qui parle du passé.\
-**D** : Deux documents internes, produits par ceux que l'on contrôle.
+**A** : Elle a pu être modifiée ou choisie en chemin.\
+**B** : Une déclaration orale non corroborée, qui parle du passé.\
+**C** : Deux documents internes, produits par ceux que l'on contrôle.
 :::
 
 ::: summary

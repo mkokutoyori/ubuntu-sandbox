@@ -1,0 +1,24 @@
+{
+  "title": "FRM Part I, de zéro à héros",
+  "subtitle": "Comprendre et réussir la première partie du Financial Risk Manager, avec la Banque Tamarin",
+  "byline": "Un cours en français pour un examen en anglais",
+  "footer": "FRM Part I, de zéro à héros",
+  "coverNote": "Les quatre domaines du programme, des centaines de calculs pas à pas, un examen blanc de 100 questions en anglais",
+  "emblem": "emblem.svg",
+  "output": "frm-part-1-de-zero-a-heros.pdf",
+  "numberedChapters": true,
+  "mathematics": true,
+  "chapters": [
+    "rendu/00-avant-propos.md",
+    "rendu/01-l-examen-en-face.md",
+    "rendu/02-trois-outils-et-une-calculatrice.md",
+    "rendu/03-les-briques-du-risque.md",
+    "rendu/04-qui-decide-du-risque.md",
+    "rendu/05-passer-le-risque-a-un-autre.md",
+    "rendu/06-le-prix-du-risque.md",
+    "rendu/07-plusieurs-facteurs.md",
+    "rendu/08-les-grandes-catastrophes.md",
+    "rendu/09-la-crise-et-la-conduite.md",
+    "rendu/10-tp-les-fondations.md"
+  ]
+}

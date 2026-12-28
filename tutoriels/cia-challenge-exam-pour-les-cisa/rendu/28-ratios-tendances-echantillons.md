@@ -107,18 +107,18 @@ Quand toutes les données sont disponibles, l'analyse de la **population entièr
 ::: exam-question
 **Question.** D'une année sur l'autre, les ventes d'une entreprise progressent de 20 %, son délai de recouvrement passe de 35 à 78 jours et sa trésorerie diminue. Quel risque l'auditeur doit-il examiner en priorité ?
 
-**A.** L'enregistrement de ventes fictives ou prématurées.\
-**B.** Une dépendance trop forte à l'égard d'un fournisseur.\
-**C.** Un excès de stocks devenus difficiles à écouler.\
-**D.** La sous-évaluation volontaire des ventes de l'exercice.
+**A.** Une dépendance trop forte à l'égard d'un fournisseur.\
+**B.** Un excès de stocks devenus difficiles à écouler.\
+**C.** La sous-évaluation volontaire des ventes de l'exercice.\
+**D.** L'enregistrement de ventes fictives ou prématurées.
 :::
 
 ::: exam-answer
-**Question, réponse A** *(D5)*. Des ventes qui montent sans que l'argent rentre signalent des créances peut-être inexistantes ou enregistrées trop tôt.
+**Question, réponse D** *(D5)*. Des ventes qui montent sans que l'argent rentre signalent des créances peut-être inexistantes ou enregistrées trop tôt.
 
-**B** : Elle ne ferait pas augmenter les créances sur les clients.\
-**C** : Il se verrait dans la rotation des stocks, dont l'énoncé ne parle pas.\
-**D** : Les ventes montent : le signal va dans l'autre sens.
+**A** : Elle ne ferait pas augmenter les créances sur les clients.\
+**B** : Il se verrait dans la rotation des stocks, dont l'énoncé ne parle pas.\
+**C** : Les ventes montent : le signal va dans l'autre sens.
 :::
 
 ::: summary

@@ -79,17 +79,17 @@ En revanche, l'audit interne ne devient pas leur sous-traitant. Aider l'audit ex
 ::: exam-question
 **Question.** L'équipe de conformité a testé les contrôles d'un processus que l'audit interne doit couvrir. Avant de s'appuyer sur ces tests, que doit surtout évaluer l'audit interne ?
 
-**A.** La compétence et l'objectivité de l'équipe, ainsi que la rigueur de ses travaux.\
-**B.** L'absence de toute exception dans les résultats obtenus par l'équipe de conformité.\
-**C.** L'accord écrit de la direction auditée pour que ces résultats soient réutilisés par l'audit interne.\
+**A.** L'absence de toute exception dans les résultats obtenus par l'équipe de conformité.\
+**B.** L'accord écrit de la direction auditée pour que ces résultats soient réutilisés par l'audit interne.\
+**C.** La compétence et l'objectivité de l'équipe, ainsi que la rigueur de ses travaux.\
 **D.** Le nombre d'heures que l'équipe de conformité a consacrées à ces tests au cours de l'exercice écoulé.
 :::
 
 ::: exam-answer
-**Question, réponse A** *(B7, Norme 9.5)*. Ce sont les critères qui permettent de se fier, en partie ou totalement, au travail d'un autre fournisseur d'assurance.
+**Question, réponse C** *(B7, Norme 9.5)*. Ce sont les critères qui permettent de se fier, en partie ou totalement, au travail d'un autre fournisseur d'assurance.
 
-**B** : Des tests sans exception peuvent être de mauvais tests.\
-**C** : L'audité n'a pas à décider sur quoi s'appuie l'audit interne.\
+**A** : Des tests sans exception peuvent être de mauvais tests.\
+**B** : L'audité n'a pas à décider sur quoi s'appuie l'audit interne.\
 **D** : Le temps passé ne prouve ni la compétence ni la qualité.
 :::
 

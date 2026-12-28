@@ -74,7 +74,12 @@ end
 local NO_BREAK_SPACE = "\u{00A0}"
 
 local function opensWithHighPunctuation(element)
-  return element ~= nil and element.t == "Str" and (element.text:match("^[?!:;]") ~= nil or element.text:sub(1, #"»") == "»")
+  return element ~= nil and element.t == "Str" and (element.text:match("^[?!:;%%]") ~= nil or element.text:sub(1, #"»") == "»" or element.text:sub(1, #"€") == "€")
+end
+
+local function splitsAnAmount(before, after)
+  return before ~= nil and after ~= nil and before.t == "Str" and after.t == "Str"
+    and before.text:match("%d$") ~= nil and after.text:match("^%d%d%d%f[%D]") ~= nil
 end
 
 local function closesWithOpeningGuillemet(element)
@@ -84,7 +89,7 @@ end
 function Inlines(inlines)
   for index = #inlines, 1, -1 do
     local element = inlines[index]
-    if element.t == "Space" and (opensWithHighPunctuation(inlines[index + 1]) or closesWithOpeningGuillemet(inlines[index - 1])) then
+    if element.t == "Space" and (opensWithHighPunctuation(inlines[index + 1]) or closesWithOpeningGuillemet(inlines[index - 1]) or splitsAnAmount(inlines[index - 1], inlines[index + 1])) then
       inlines[index] = pandoc.Str(NO_BREAK_SPACE)
     end
   end

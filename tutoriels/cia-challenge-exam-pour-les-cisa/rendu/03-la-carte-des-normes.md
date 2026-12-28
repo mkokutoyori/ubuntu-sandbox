@@ -103,17 +103,17 @@ Autrement dit : une norme inapplicable ne vous dispense jamais des cinquante aut
 ::: exam-question
 **Question.** Dans le pays où opère une filiale, la loi interdit de transmettre certains dossiers à une personne étrangère à l'entreprise, ce qui empêche de respecter une exigence des Normes. Que doit faire le responsable de l'audit interne ?
 
-**A.** Respecter la loi, appliquer toutes les autres exigences et déclarer l'écart.\
-**B.** Appliquer les Normes, puisqu'elles l'emportent sur la réglementation locale.\
-**C.** Suspendre toute référence aux Normes dans cette filiale jusqu'au changement de la loi.\
+**A.** Appliquer les Normes, puisqu'elles l'emportent sur la réglementation locale.\
+**B.** Suspendre toute référence aux Normes dans cette filiale jusqu'au changement de la loi.\
+**C.** Respecter la loi, appliquer toutes les autres exigences et déclarer l'écart.\
 **D.** Respecter la loi et ne rien signaler, car la situation ne dépend pas de l'audit interne.
 :::
 
 ::: exam-answer
-**Question, réponse A** *(A7, Norme 4.1)*. Une impossibilité légale ne concerne que l'exigence visée : le reste des Normes demeure applicable, et l'écart se communique.
+**Question, réponse C** *(A7, Norme 4.1)*. Une impossibilité légale ne concerne que l'exigence visée : le reste des Normes demeure applicable, et l'écart se communique.
 
-**B** : Les Normes ne permettent jamais de violer la loi.\
-**C** : Une exigence empêchée ne dispense pas des autres.\
+**A** : Les Normes ne permettent jamais de violer la loi.\
+**B** : Une exigence empêchée ne dispense pas des autres.\
 **D** : L'écart doit être communiqué, même quand personne n'en est responsable.
 :::
 

@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 200" role="img" aria-label="Un phare au-dessus d'une courbe de marché agitée">
+  <circle cx="100" cy="100" r="92" fill="none" stroke="#1f4e79" stroke-width="8"/>
+  <circle cx="100" cy="100" r="80" fill="none" stroke="#1f4e79" stroke-width="2" stroke-dasharray="6 6"/>
+  <path d="M100 62 L168 40 L168 78 Z M100 62 L32 40 L32 78 Z" fill="#f2b134" opacity=".55"/>
+  <g stroke="#1f4e79" stroke-width="3" stroke-linejoin="round">
+    <path d="M89 74 H111 L119 138 H81 Z" fill="#ffffff"/>
+    <path d="M87 90 H113 L115 106 H85 Z M83 122 H117 L119 138 H81 Z" fill="#c0504d"/>
+    <rect x="90" y="54" width="20" height="18" fill="#f2b134"/>
+    <path d="M86 54 L100 40 L114 54 Z" fill="#c0504d"/>
+  </g>
+  <path d="M30 150 L46 138 L58 152 L74 134 L88 154 L104 142 L120 158 L136 136 L152 150 L170 128" fill="none" stroke="#1f4e79" stroke-width="5" stroke-linejoin="round" stroke-linecap="round"/>
+</svg>

@@ -88,18 +88,18 @@ Chez Tamarin, Irène a parlé à Adrien Castel un mardi. Il a relevé les yeux a
 ::: exam-question
 **Question.** Un directeur décide de ne pas corriger une faiblesse signalée. Le responsable de l'audit interne estime que le risque dépasse la tolérance de l'organisation. Il a déjà discuté longuement avec ce directeur. Que fait-il maintenant ?
 
-**A.** Il en discute avec la direction générale.\
-**B.** Il demande à son équipe de corriger elle-même la faiblesse signalée.\
-**C.** Il classe le dossier, car accepter un risque relève du pouvoir de ce directeur.\
-**D.** Il en informe le Conseil lors d'une réunion extraordinaire.
+**A.** Il demande à son équipe de corriger elle-même la faiblesse signalée.\
+**B.** Il classe le dossier, car accepter un risque relève du pouvoir de ce directeur.\
+**C.** Il en informe le Conseil lors d'une réunion extraordinaire.\
+**D.** Il en discute avec la direction générale.
 :::
 
 ::: exam-answer
-**Question, réponse A** *(E6, Norme 11.5)*. C'est l'étape prévue par la Norme 11.5 avant toute escalade au Conseil.
+**Question, réponse D** *(E6, Norme 11.5)*. C'est l'étape prévue par la Norme 11.5 avant toute escalade au Conseil.
 
-**B** : L'audit interne ne résout pas les risques à la place de la direction.\
-**C** : Pas au-delà de la tolérance fixée par l'organisation.\
-**D** : Le Conseil intervient si la direction générale ne règle pas la question.
+**A** : L'audit interne ne résout pas les risques à la place de la direction.\
+**B** : Pas au-delà de la tolérance fixée par l'organisation.\
+**C** : Le Conseil intervient si la direction générale ne règle pas la question.
 :::
 
 ::: summary

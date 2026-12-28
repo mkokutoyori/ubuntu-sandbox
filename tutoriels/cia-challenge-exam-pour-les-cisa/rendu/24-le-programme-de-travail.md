@@ -107,16 +107,16 @@ Avant de l'envoyer à Irène, relisez-le avec ces questions :
 ::: exam-question
 **Question.** Un auditeur veut vérifier que toutes les marchandises expédiées ont bien été facturées. Quel test est le plus approprié ?
 
-**A.** Choisir des bons d'expédition et rechercher les factures correspondantes.\
-**B.** Demander au responsable des expéditions s'il transmet tous ses bons à la facturation.\
+**A.** Demander au responsable des expéditions s'il transmet tous ses bons à la facturation.\
+**B.** Choisir des bons d'expédition et rechercher les factures correspondantes.\
 **C.** Choisir des factures et rechercher les bons d'expédition correspondants.\
 **D.** Recalculer le montant des factures émises pendant le dernier mois de la période.
 :::
 
 ::: exam-answer
-**Question, réponse A** *(C6, Norme 13.6)*. Pour tester l'exhaustivité, on part de la source : une expédition sans facture ne peut apparaître que dans ce sens.
+**Question, réponse B** *(C6, Norme 13.6)*. Pour tester l'exhaustivité, on part de la source : une expédition sans facture ne peut apparaître que dans ce sens.
 
-**B** : Un entretien seul n'est pas une preuve suffisante.\
+**A** : Un entretien seul n'est pas une preuve suffisante.\
 **C** : Ce sens vérifie que les factures correspondent à de vraies expéditions, pas que toutes ont été facturées.\
 **D** : Ce test porte sur l'exactitude, pas sur l'exhaustivité.
 :::

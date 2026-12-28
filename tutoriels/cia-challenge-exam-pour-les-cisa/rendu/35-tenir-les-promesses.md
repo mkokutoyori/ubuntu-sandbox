@@ -89,18 +89,18 @@ Vous souriez. Il est temps de passer cet examen.
 ::: exam-question
 **Question.** La direction informe l'audit interne qu'elle a corrigé un constat d'importance élevée, par une autre méthode que celle recommandée. Que doit faire l'auditeur ?
 
-**A.** Vérifier que la solution retenue réduit effectivement le risque.\
-**B.** Informer le Conseil que la direction n'a pas suivi la recommandation du rapport.\
-**C.** Demander à la direction d'appliquer la recommandation telle qu'elle figure dans le rapport.\
-**D.** Clore le constat, puisque la direction a confirmé par écrit que la correction était terminée.
+**A.** Informer le Conseil que la direction n'a pas suivi la recommandation du rapport.\
+**B.** Demander à la direction d'appliquer la recommandation telle qu'elle figure dans le rapport.\
+**C.** Clore le constat, puisque la direction a confirmé par écrit que la correction était terminée.\
+**D.** Vérifier que la solution retenue réduit effectivement le risque.
 :::
 
 ::: exam-answer
-**Question, réponse A** *(E7, Norme 15.2)*. La direction choisit son action ; l'audit interne confirme qu'elle traite le risque, avec un effort proportionné à l'importance.
+**Question, réponse D** *(E7, Norme 15.2)*. La direction choisit son action ; l'audit interne confirme qu'elle traite le risque, avec un effort proportionné à l'importance.
 
-**B** : Il n'y a rien à escalader si le risque est traité.\
-**C** : L'audit interne n'impose pas une solution : c'est le risque qui compte.\
-**D** : Une simple déclaration ne suffit pas pour un constat important.
+**A** : Il n'y a rien à escalader si le risque est traité.\
+**B** : L'audit interne n'impose pas une solution : c'est le risque qui compte.\
+**C** : Une simple déclaration ne suffit pas pour un constat important.
 :::
 
 ::: summary

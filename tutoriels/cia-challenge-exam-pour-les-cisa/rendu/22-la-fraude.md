@@ -92,18 +92,18 @@ Les **signalements** sont, d'après les études menées sur le sujet, le premier
 ::: exam-question
 **Question.** Une comptable n'a pris aucun congé depuis trois ans et refuse toute aide pour enregistrer les règlements des clients. Les clients se plaignent de relances alors qu'ils ont payé. Quel stratagème ces signaux évoquent-ils surtout ?
 
-**A.** Le report de paiements entre clients.\
-**B.** Le fournisseur fictif.\
-**C.** La cavalerie entre comptes bancaires.\
-**D.** L'écrémage des ventes.
+**A.** Le fournisseur fictif.\
+**B.** La cavalerie entre comptes bancaires.\
+**C.** L'écrémage des ventes.\
+**D.** Le report de paiements entre clients.
 :::
 
 ::: exam-answer
-**Question, réponse A** *(C3, Norme 13.2)*. Le règlement d'un client sert à masquer le détournement d'un autre : la fraude exige une présence continue et crée des retards d'enregistrement.
+**Question, réponse D** *(C3, Norme 13.2)*. Le règlement d'un client sert à masquer le détournement d'un autre : la fraude exige une présence continue et crée des retards d'enregistrement.
 
-**B** : Il produirait des paiements sortants, sans plainte des clients.\
-**C** : Elle joue sur les délais de virement entre banques, pas sur les comptes des clients.\
-**D** : L'argent serait volé avant tout enregistrement : le client n'aurait en général pas de compte à relancer.
+**A** : Il produirait des paiements sortants, sans plainte des clients.\
+**B** : Elle joue sur les délais de virement entre banques, pas sur les comptes des clients.\
+**C** : L'argent serait volé avant tout enregistrement : le client n'aurait en général pas de compte à relancer.
 :::
 
 ::: summary

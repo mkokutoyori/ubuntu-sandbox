@@ -82,16 +82,16 @@ Vous reconnaissez la différence entre **surveillance continue** (*continuous mo
 ::: exam-question
 **Question.** Une organisation lance sa première démarche de gestion des risques. Le directeur général demande à l'audit interne d'y participer. Quelle demande le responsable de l'audit interne doit-il refuser, quelles que soient les mesures de protection ?
 
-**A.** Choisir la réponse à apporter à chacun des risques majeurs.\
-**B.** Animer les ateliers au cours desquels les directeurs identifient leurs risques.\
+**A.** Animer les ateliers au cours desquels les directeurs identifient leurs risques.\
+**B.** Choisir la réponse à apporter à chacun des risques majeurs.\
 **C.** Rassembler dans un rapport unique les évaluations établies par chaque direction.\
 **D.** Former les managers au vocabulaire et aux méthodes de la gestion des risques.
 :::
 
 ::: exam-answer
-**Question, réponse A** *(A3, Norme 7.1)*. C'est une décision de gestion. Aucune mesure de protection ne permet à l'audit interne de décider à la place de la direction.
+**Question, réponse B** *(A3, Norme 7.1)*. C'est une décision de gestion. Aucune mesure de protection ne permet à l'audit interne de décider à la place de la direction.
 
-**B** : Une activité de conseil légitime : les directeurs restent les auteurs de l'évaluation.\
+**A** : Une activité de conseil légitime : les directeurs restent les auteurs de l'évaluation.\
 **C** : Possible avec des mesures de protection, car l'audit interne ne modifie ni n'approuve les évaluations.\
 **D** : Former est un service de conseil classique.
 :::

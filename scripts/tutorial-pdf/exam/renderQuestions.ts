@@ -1,3 +1,4 @@
+import { renderFormulas, takeDefinitions } from './calculations';
 import { OPTION_LETTERS, correctLetter, inMixedOrder, parseQuestionBank, withBalancedLetters, type ExamQuestion } from './QuestionBank';
 
 export interface ExamLabels {
@@ -10,7 +11,7 @@ export const LABELS = {
   en: { question: 'Question', answer: 'answer' },
 } as const satisfies Record<string, ExamLabels>;
 
-const DIRECTIVE = /^\{\{(questions|answers|drill|key|sections)(?:-(en|mixed))?:([a-z0-9-]+)\}\}$/gm;
+const DIRECTIVE = /^\{\{(questions|answers|drill|key|sections)((?:-(?:en|mixed))*):([a-z0-9-]+)\}\}$/gm;
 
 function renderQuestion(question: ExamQuestion, number: string, labels: ExamLabels): string {
   const options = question.options.map((option, index) => `**${OPTION_LETTERS[index]}.** ${option.text}`);
@@ -47,10 +48,12 @@ function renderSections(questions: readonly ExamQuestion[]): string {
 }
 
 export function renderExamDirectives(source: string, readBank: (name: string) => string): string {
-  return source.replace(DIRECTIVE, (_, kind: string, variant: string | undefined, name: string) => {
-    const labels = LABELS[variant === 'en' ? 'en' : 'fr'];
-    const written = parseQuestionBank(readBank(name), name);
-    const questions = withBalancedLetters(variant === 'mixed' ? inMixedOrder(written, name) : written, name);
+  const { text, scope } = takeDefinitions(source);
+  return renderFormulas(text, scope, 'fr').replace(DIRECTIVE, (_, kind: string, variants: string, name: string) => {
+    const language = variants.includes('-en') ? 'en' : 'fr';
+    const labels = LABELS[language];
+    const written = parseQuestionBank(readBank(name), name, language);
+    const questions = withBalancedLetters(variants.includes('-mixed') ? inMixedOrder(written, name) : written, name);
     if (kind === 'key') return renderKey(questions);
     if (kind === 'sections') return renderSections(questions);
     const numbered = (render: typeof renderQuestion) => questions

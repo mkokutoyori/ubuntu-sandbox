@@ -107,17 +107,17 @@ Les deux suivantes, en deux phrases chacune :
 ::: exam-question
 **Question.** Pendant une mission d'assurance sur la paie, l'évaluation des risques révèle une exposition importante à la cybersécurité. Que doit faire l'équipe au sujet de l'Exigence Thématique correspondante ?
 
-**A.** Évaluer l'applicabilité de chaque exigence et justifier celles qu'elle écarte.\
-**B.** Appliquer toutes les exigences sans exception, même celles qui sont sans rapport avec la paie.\
-**C.** Remettre la question à une mission de conseil, où l'Exigence deviendra obligatoire.\
+**A.** Appliquer toutes les exigences sans exception, même celles qui sont sans rapport avec la paie.\
+**B.** Remettre la question à une mission de conseil, où l'Exigence deviendra obligatoire.\
+**C.** Évaluer l'applicabilité de chaque exigence et justifier celles qu'elle écarte.\
 **D.** L'ignorer, puisque la cybersécurité n'était pas l'objet de la mission inscrite au plan.
 :::
 
 ::: exam-answer
-**Question, réponse A** *(C1, Exigence Thématique Cybersécurité)*. L'Exigence s'applique aussi quand le sujet est rencontré pendant une mission portant sur autre chose.
+**Question, réponse C** *(C1, Exigence Thématique Cybersécurité)*. L'Exigence s'applique aussi quand le sujet est rencontré pendant une mission portant sur autre chose.
 
-**B** : Les exigences non pertinentes peuvent être écartées, avec une justification conservée.\
-**C** : C'est l'inverse : elle est obligatoire pour l'assurance et recommandée pour le conseil.\
+**A** : Les exigences non pertinentes peuvent être écartées, avec une justification conservée.\
+**B** : C'est l'inverse : elle est obligatoire pour l'assurance et recommandée pour le conseil.\
 **D** : Le sujet identifié en cours de mission fait partie des cas d'application.
 :::
 

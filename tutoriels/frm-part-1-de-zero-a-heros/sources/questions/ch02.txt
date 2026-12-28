@@ -1,0 +1,6 @@
+# V9
+Un taux de 6 %, composé deux fois par an, équivaut à quel taux composé en continu ?
++ {{= 2*ln(1.03)*100 ; 2}} % | 2 × ln(1 + 0,06/2). Le taux continu est toujours un peu plus petit que le taux composé équivalent.
+- {{= ln(1.06)*100 ; 2}} % | Ce calcul suppose une capitalisation annuelle : ln(1,06).
+- {{= (1.03**2-1)*100 ; 2}} % | C'est le taux annuel effectif, (1,03)² − 1.
+- {{= 6 ; 2}} % | Un même taux affiché ne vaut pas la même chose selon la fréquence de capitalisation.

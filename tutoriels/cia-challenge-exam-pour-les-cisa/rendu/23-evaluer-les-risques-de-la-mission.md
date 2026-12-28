@@ -87,18 +87,18 @@ Un environnement de contrôle faible **abaisse** la confiance que l'on peut acco
 ::: exam-question
 **Question.** En planifiant une mission, l'auditeur identifie un risque inhérent élevé pour lequel la direction n'a prévu aucun contrôle. Quelle est la suite logique ?
 
-**A.** Noter l'absence de contrôle comme un constat potentiel et en mesurer les conséquences.\
-**B.** Écarter ce risque du programme de travail, puisqu'il n'y a rien à tester.\
-**C.** Tester un large échantillon d'opérations pour vérifier l'efficacité du contrôle.\
-**D.** Concevoir le contrôle manquant et l'installer avant la fin des travaux sur place.
+**A.** Écarter ce risque du programme de travail, puisqu'il n'y a rien à tester.\
+**B.** Tester un large échantillon d'opérations pour vérifier l'efficacité du contrôle.\
+**C.** Concevoir le contrôle manquant et l'installer avant la fin des travaux sur place.\
+**D.** Noter l'absence de contrôle comme un constat potentiel et en mesurer les conséquences.
 :::
 
 ::: exam-answer
-**Question, réponse A** *(C5, Norme 13.2)*. Il n'y a pas de contrôle à tester : l'écart de conception existe déjà, et il reste à en évaluer l'effet.
+**Question, réponse D** *(C5, Norme 13.2)*. Il n'y a pas de contrôle à tester : l'écart de conception existe déjà, et il reste à en évaluer l'effet.
 
-**B** : C'est au contraire le plus préoccupant de tous.\
-**C** : On ne teste pas l'efficacité d'un contrôle qui n'existe pas.\
-**D** : C'est une responsabilité de la direction.
+**A** : C'est au contraire le plus préoccupant de tous.\
+**B** : On ne teste pas l'efficacité d'un contrôle qui n'existe pas.\
+**C** : C'est une responsabilité de la direction.
 :::
 
 ::: summary

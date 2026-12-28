@@ -101,16 +101,16 @@ Pour une mission de conseil, les critères ne sont pas toujours nécessaires : c
 ::: exam-question
 **Question.** Pour auditer le service client, l'auditeur découvre que la direction n'a défini aucun niveau de service attendu. Que doit-il faire ?
 
-**A.** Discuter avec la direction générale ou le Conseil pour convenir de critères appropriés.\
-**B.** Appliquer les délais moyens du secteur et rapporter tous les écarts constatés dans son rapport.\
+**A.** Appliquer les délais moyens du secteur et rapporter tous les écarts constatés dans son rapport.\
+**B.** Discuter avec la direction générale ou le Conseil pour convenir de critères appropriés.\
 **C.** Conclure que l'activité ne peut pas être auditée, puis annuler la mission prévue au plan.\
 **D.** Utiliser les critères de la mission précédente, menée dans une autre direction de l'organisation.
 :::
 
 ::: exam-answer
-**Question, réponse A** *(C2, Norme 13.4)*. En l'absence de critères adéquats, l'auditeur les identifie avec eux, avant de juger l'activité.
+**Question, réponse B** *(C2, Norme 13.4)*. En l'absence de critères adéquats, l'auditeur les identifie avec eux, avant de juger l'activité.
 
-**B** : La référence peut être bonne, mais elle doit d'abord être discutée.\
+**A** : La référence peut être bonne, mais elle doit d'abord être discutée.\
 **C** : L'absence de critères est elle-même une information utile, et elle se résout.\
 **D** : Rien ne garantit qu'ils soient pertinents pour cette activité.
 :::

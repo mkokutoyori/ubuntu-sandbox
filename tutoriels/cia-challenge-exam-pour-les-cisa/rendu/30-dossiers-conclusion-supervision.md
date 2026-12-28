@@ -111,17 +111,17 @@ L'auditeur prévient son superviseur, qui prévient le responsable de l'audit in
 ::: exam-question
 **Question.** Une auditrice très expérimentée, titulaire du CIA depuis quinze ans, réalise une mission qu'elle a déjà conduite trois fois. Quelle supervision convient ?
 
-**A.** Une supervision allégée, avec une trace de la relecture.\
-**B.** Aucune, puisque ses qualifications garantissent la qualité de ses travaux.\
-**C.** La même que pour un auditeur débutant, par souci d'égalité de traitement.\
+**A.** Aucune, puisque ses qualifications garantissent la qualité de ses travaux.\
+**B.** La même que pour un auditeur débutant, par souci d'égalité de traitement.\
+**C.** Une supervision allégée, avec une trace de la relecture.\
 **D.** Une relecture par la direction auditée, qui connaît le mieux cette activité.
 :::
 
 ::: exam-answer
-**Question, réponse A** *(D9, Norme 12.3)*. L'étendue dépend de l'expérience et de la complexité, mais la supervision existe toujours et se documente.
+**Question, réponse C** *(D9, Norme 12.3)*. L'étendue dépend de l'expérience et de la complexité, mais la supervision existe toujours et se documente.
 
-**B** : Aucune certification ne dispense de supervision.\
-**C** : Elle s'adapte à la personne et à la mission.\
+**A** : Aucune certification ne dispense de supervision.\
+**B** : Elle s'adapte à la personne et à la mission.\
 **D** : L'audité n'a pas à superviser une mission d'audit.
 :::
 

@@ -102,16 +102,16 @@ Choisir se fait sur trois critères : l'outil répond-il à l'**objectif** ? Son
 ::: exam-question
 **Question.** Un auditeur a reçu un fichier de 80 000 ventes pour rechercher des remises non autorisées. Que doit-il faire avant de lancer son analyse ?
 
-**A.** Rapprocher le nombre et le total des ventes avec le grand livre.\
-**B.** Demander au directeur commercial la liste des remises qu'il juge anormales.\
+**A.** Demander au directeur commercial la liste des remises qu'il juge anormales.\
+**B.** Rapprocher le nombre et le total des ventes avec le grand livre.\
 **C.** Trier les ventes par montant, afin de concentrer son attention sur les plus importantes.\
 **D.** Supprimer les ventes sans remise, qui alourdissent inutilement le fichier à traiter.
 :::
 
 ::: exam-answer
-**Question, réponse A** *(D4)*. Il doit s'assurer que les données sont complètes et exactes ; sinon, toute conclusion est fragile.
+**Question, réponse B** *(D4)*. Il doit s'assurer que les données sont complètes et exactes ; sinon, toute conclusion est fragile.
 
-**B** : Cela remplacerait l'analyse par l'opinion de l'audité.\
+**A** : Cela remplacerait l'analyse par l'opinion de l'audité.\
 **C** : C'est déjà de l'analyse, sur des données dont il ne sait rien.\
 **D** : Il ferait disparaître une partie de la population avant de l'avoir vérifiée.
 :::

@@ -1,0 +1,9 @@
+# F1
+{{let EAD = 5}}
+{{let PD = 0.015}}
+{{let RR = 0.35}}
+Une banque a prêté 5 millions d'euros à une entreprise dont la probabilité de défaut à un an est de 1,5 %, avec un taux de recouvrement de 35 %. Quelle est la perte attendue à un an ?
++ {{= EAD*PD*(1-RR)*1e6 ; 0}} euros | 5 000 000 × 1,5 % × (1 − 35 %).
+- {{= EAD*PD*RR*1e6 ; 0}} euros | Ce calcul utilise le taux de recouvrement à la place de la perte en cas de défaut.
+- {{= EAD*PD*1e6 ; 0}} euros | Ce calcul oublie que l'on récupère une partie de la somme.
+- {{= EAD*(1-RR)*1e6 ; 0}} euros | C'est la perte si le défaut se produit, sans sa probabilité.

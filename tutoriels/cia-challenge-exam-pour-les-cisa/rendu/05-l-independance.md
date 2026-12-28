@@ -102,17 +102,17 @@ Quant à l'idée de Bastien Roux ? Irène n'a pas crié. Elle a remercié, expli
 ::: exam-question
 **Question.** Le directeur général demande au responsable de l'audit interne de retirer du plan approuvé la mission sur les frais des dirigeants, « le temps que les choses se calment ». Le responsable de l'audit lui a exposé l'importance de cette mission, sans succès. Quelle est la suite appropriée ?
 
-**A.** Informer le Conseil de la demande et de son effet sur l'indépendance de la fonction.\
-**B.** Reporter la mission d'un an, car la direction générale est responsable de la gestion des risques.\
-**C.** Remplacer la mission par une autre et le mentionner dans le prochain rapport annuel.\
+**A.** Reporter la mission d'un an, car la direction générale est responsable de la gestion des risques.\
+**B.** Remplacer la mission par une autre et le mentionner dans le prochain rapport annuel.\
+**C.** Informer le Conseil de la demande et de son effet sur l'indépendance de la fonction.\
 **D.** Réaliser la mission discrètement, puis en présenter les résultats directement au Conseil.
 :::
 
 ::: exam-answer
-**Question, réponse A** *(A2, Norme 7.1)*. La direction tente de réduire un périmètre approuvé par le Conseil. La discussion a eu lieu ; c'est au Conseil de trancher, en connaissance de cause.
+**Question, réponse C** *(A2, Norme 7.1)*. La direction tente de réduire un périmètre approuvé par le Conseil. La discussion a eu lieu ; c'est au Conseil de trancher, en connaissance de cause.
 
-**B** : Gérer les risques est son rôle ; décider seule de ce que l'audit interne peut voir ne l'est pas.\
-**C** : Un changement significatif du plan doit être approuvé par le Conseil, et une atteinte à l'indépendance ne s'annonce pas après coup.\
+**A** : Gérer les risques est son rôle ; décider seule de ce que l'audit interne peut voir ne l'est pas.\
+**B** : Un changement significatif du plan doit être approuvé par le Conseil, et une atteinte à l'indépendance ne s'annonce pas après coup.\
 **D** : L'intention est bonne, la méthode trompeuse : le Conseil doit d'abord être informé de l'obstacle, et l'équipe ne travaille pas en cachette.
 :::
 

@@ -105,16 +105,16 @@ Une question sur la continuité dont les réponses sont « acheter un second cen
 ::: exam-question
 **Question.** Un même employé crée les fournisseurs dans le système et approuve le paiement de leurs factures. Quel risque cette organisation fait-elle surtout courir ?
 
-**A.** Des paiements à un fournisseur fictif.\
-**B.** Des livraisons incomplètes non signalées.\
+**A.** Des livraisons incomplètes non signalées.\
+**B.** Des paiements à un fournisseur fictif.\
 **C.** Des achats inutiles pour l'organisation.\
 **D.** Des remises commerciales insuffisantes.
 :::
 
 ::: exam-answer
-**Question, réponse A** *(C3)*. Il peut créer un faux fournisseur, puis se payer lui-même : deux tâches incompatibles sont réunies.
+**Question, réponse B** *(C3)*. Il peut créer un faux fournisseur, puis se payer lui-même : deux tâches incompatibles sont réunies.
 
-**B** : Ce risque concerne la réception, qu'il n'assure pas.\
+**A** : Ce risque concerne la réception, qu'il n'assure pas.\
 **C** : Ce risque relève de la demande et de son approbation.\
 **D** : Il relève de la négociation et de la mise en concurrence.
 :::

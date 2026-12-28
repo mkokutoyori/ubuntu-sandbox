@@ -113,17 +113,17 @@ Puisqu'il faut bien commencer, voici votre première question. Elle ressemble à
 ::: exam-question
 **Question.** Au cours d'une mission sur les crédits, un auditeur interne découvre le dossier de prêt de son voisin. Le soir même, sa sœur, qui envisage de louer un appartement à ce voisin, lui demande s'il « sait quelque chose ». Que doit faire l'auditeur ?
 
-**A.** Ne rien dire de ce qu'il a lu, ni même laisser entendre qu'il a consulté le dossier.\
-**B.** Conseiller à sa sœur de demander elle-même le dossier à la banque.\
-**C.** Répondre seulement que la situation de son voisin est saine, sans donner de chiffre.\
+**A.** Conseiller à sa sœur de demander elle-même le dossier à la banque.\
+**B.** Répondre seulement que la situation de son voisin est saine, sans donner de chiffre.\
+**C.** Ne rien dire de ce qu'il a lu, ni même laisser entendre qu'il a consulté le dossier.\
 **D.** Demander d'abord l'accord du responsable du service des crédits avant d'en parler.
 :::
 
 ::: exam-answer
-**Question, réponse A** *(A5, Norme 5.2)*. L'information obtenue pendant une mission ne sert qu'à la mission. La confidentialité couvre aussi l'existence même du dossier, y compris face à la famille.
+**Question, réponse C** *(A5, Norme 5.2)*. L'information obtenue pendant une mission ne sert qu'à la mission. La confidentialité couvre aussi l'existence même du dossier, y compris face à la famille.
 
-**B** : Cela révèle qu'un dossier existe, et invite un tiers à réclamer des données auxquelles il n'a aucun droit.\
-**C** : Une information positive reste une information confidentielle, utilisée hors de tout but professionnel.\
+**A** : Cela révèle qu'un dossier existe, et invite un tiers à réclamer des données auxquelles il n'a aucun droit.\
+**B** : Une information positive reste une information confidentielle, utilisée hors de tout but professionnel.\
 **D** : Le chef de service n'a pas le pouvoir d'autoriser un usage personnel de données de clients.
 :::
 
