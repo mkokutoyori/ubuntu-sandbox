@@ -213,6 +213,14 @@ export class CommandLevelTable<S extends string = AuthScope> {
     return Math.max(propre ? propre.niveau : defaut, requis);
   }
 
+  highestLevel(defaultLevel: number): number {
+    const table = this.rules();
+    if (!table) return NIVEAU_INDECIDABLE;
+    let highest = defaultLevel;
+    for (const { level } of table.values()) highest = Math.max(highest, level);
+    return highest;
+  }
+
   /**
    * Le niveau qu'il faut pour ATTEINDRE `cible` : le plus eleve des
    * niveaux de ses parentes strictes. Une parente que nomme une regle
@@ -477,20 +485,23 @@ export class CliAuthorization {
   }
 
   authorize(input: AuthorizeInput): AuthVerdict {
+    const { view, level } = input.principal;
+    const underView = view !== null && this.views.has(view);
+    if (!underView && this.levels.highestLevel(input.defaultLevel) <= level) return 'run';
+
     const commande = this.forme(input.scope, input.command);
     if (SORTIES.some((c) => couvre(c, commande))) return 'run';
     if (input.scope === 'exec' && TOUJOURS_EN_EXEC.some((c) => couvre(c, commande))) return 'run';
 
-    const vue = input.principal.view;
-    if (vue !== null && this.views.has(vue)) {
+    if (underView) {
       return this.views.visible(
-        vue, input.scope, this.formeMotsCles(input.scope, input.command),
+        view, input.scope, this.formeMotsCles(input.scope, input.command),
       ) ? 'run' : 'absent';
     }
 
     const niveau = this.levels.levelOf(
       input.scope, this.formeMotsCles(input.scope, input.command), input.defaultLevel);
-    return niveau <= input.principal.level ? 'run' : 'absent';
+    return niveau <= level ? 'run' : 'absent';
   }
 
   /** L'operateur a-t-il DESCENDU cette commande jusqu'a la session ? */
