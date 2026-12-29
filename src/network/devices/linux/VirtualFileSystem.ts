@@ -24,6 +24,8 @@ import { bytesToFileText, concatBytes, fileTextByteLength, fileTextToBytes, join
  */
 
 import { PathMemory } from './PathMemory';
+import { StoredInode } from './vfs/StoredInode';
+import { sharedEmptyMap } from '@/lib/sharedEmptyMap';
 import { simulationNowMs } from '../../core/SystemClock';
 import { SAMPLE_SCRIPTS } from './SampleScripts';
 import { binaryStubContent, shippedProgramContent, programFileStoodFor } from './service/CriticalFiles';
@@ -293,13 +295,7 @@ export type DirectoryCover = { readonly path: string; readonly permissions: numb
 const OPEN_DESCRIPTORS = '/proc/self/fd';
 const STANDARD_DESCRIPTORS = ['stdin', 'stdout', 'stderr'] as const;
 
-class NoEntries extends Map<string, number> {
-  override set(name: string): never {
-    throw new Error(`${name}: only a directory holds entries`);
-  }
-}
-
-const NO_ENTRIES: Map<string, number> = new NoEntries();
+const NO_ENTRIES = sharedEmptyMap<string, number>('only a directory holds entries');
 
 const PROCESS_TREE = '/proc';
 
@@ -1195,22 +1191,8 @@ export class VirtualFileSystem {
 
   private allocInode(type: FileType, permissions: number, uid: number, gid: number): INode {
     const id = this.nextInodeId++;
-    const now = this.nowMs();
-    const inode: INode = {
-      id,
-      type,
-      permissions,
-      uid,
-      gid,
-      content: '',
-      target: '',
-      children: type === 'directory' ? new Map() : NO_ENTRIES,
-      linkCount: type === 'directory' ? 2 : 1,
-      size: 0,
-      mtime: now,
-      atime: now,
-      ctime: now,
-    };
+    const directory = type === 'directory';
+    const inode = new StoredInode({ id, type, permissions, uid, gid, children: directory ? new Map() : NO_ENTRIES, linkCount: directory ? 2 : 1, now: this.nowMs() });
     this.inodes.set(id, inode);
     return inode;
   }

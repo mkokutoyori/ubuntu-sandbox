@@ -60,6 +60,7 @@ function lookup(specifier: string, unit: UnitNameParts, host: SpecifierHost): st
 }
 
 export function expandSpecifiers(text: string, unitId: string, host: SpecifierHost): string | null {
+  if (!text.includes('%')) return text;
   const unit = partsOf(unitId);
   let expanded = '';
   for (let at = 0; at < text.length; at++) {

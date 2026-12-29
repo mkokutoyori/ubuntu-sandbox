@@ -162,7 +162,8 @@ describe('une liste ARP refuse ce qu\'elle ne sait pas evaluer', () => {
       const d = await garde('permit ip host 10.0.0.1 mac host 0011.2233.4455');
       const [seule] = entrees(d);
       expect(seule?.senderIp).toBe('10.0.0.1');
-      expect(seule?.senderMac).toBe('0011.2233.4455');
+      expect(seule?.senderMac).toBe('00:11:22:33:44:55');
+      expect(await d.executeCommand('do show running-config')).toContain('permit ip host 10.0.0.1 mac host 0011.2233.4455');
     });
   });
 

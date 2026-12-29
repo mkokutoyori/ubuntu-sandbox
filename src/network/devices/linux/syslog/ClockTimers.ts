@@ -35,6 +35,7 @@ export class ClockTimers {
     this.arm();
     return () => {
       timer.cancelled = true;
+      this.timers = this.timers.filter((each) => each !== timer);
     };
   }
 

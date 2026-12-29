@@ -1,5 +1,5 @@
 import { encodeVarint, decodeVarint } from './varint';
-import { hexToBytes, bytesToHex } from './types';
+import { bytesToHex, hexToBytes } from '@/crypto/encoding';
 
 export interface AckRange {
   gap: number;

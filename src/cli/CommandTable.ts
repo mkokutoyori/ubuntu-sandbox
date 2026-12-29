@@ -4,6 +4,7 @@ import {
   type ArgumentSpec,
 } from './ArgumentTypes';
 import type { CliSession } from './CliSession';
+import { sharedEmptyMap } from '@/lib/sharedEmptyMap';
 import { subtreeReachable } from './CommandParser';
 import type { OptionSpec } from './OptionBag';
 
@@ -161,7 +162,7 @@ export interface TreeNode {
   legendsByMode?: Map<string, string>;
 }
 
-const NO_CHILDREN: Map<string, TreeNode> = new Map();
+const NO_CHILDREN = sharedEmptyMap<string, TreeNode>('a node owns its table before it holds a word');
 const NO_NODES: TreeNode[] = [];
 const NO_SPECS: CommandSpec[] = [];
 Object.freeze(NO_NODES);

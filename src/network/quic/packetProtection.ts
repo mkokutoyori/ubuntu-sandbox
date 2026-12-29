@@ -2,7 +2,8 @@ import { simulatedDigest } from '@/network/dns/dnssec/Digest';
 import { extractSecret, expandLabel } from '@/network/tls/keySchedule';
 import { CONTENT_TYPE_CODE, CONTENT_TYPE_FROM_CODE } from '@/network/tls/types';
 import type { TlsRecord } from '@/network/tls/recordLayer';
-import { bytesToHex, type PacketProtectionKeys, type PacketNumberSpace } from './types';
+import { bytesToHex } from '@/crypto/encoding';
+import type { PacketProtectionKeys, PacketNumberSpace } from './types';
 import { concatBytes } from '@/crypto/encoding';
 
 // RFC 9001 §5.2 — the Initial salt is a per-QUIC-version constant (not a

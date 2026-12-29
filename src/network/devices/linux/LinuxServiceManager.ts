@@ -2505,8 +2505,7 @@ export class LinuxServiceManager {
 
   private readUnit(name: string, src: UnitFileFragment, previous: LinuxService | undefined, directories = UNIT_SEARCH_PATH): LinuxService {
     const fragments = this.unitFragments(name, src.path, directories);
-    const assignments = fragments
-      .flatMap(({ path, content }): SettingSource[] => assignmentsOf(content).map((assignment) => ({ ...assignment, path })));
+    const assignments = settingSourcesOf(fragments);
     const parsed = parseUnitAssignments(assignments);
     const expanded = (text: string | undefined): string | undefined => (text === undefined ? undefined : expandSpecifiers(text, fullUnitName(name), this.specifierHost()) ?? undefined);
     const expandedAll = (names: readonly string[] | undefined): string[] => (names ?? []).flatMap((entry) => expanded(entry) ?? []);
@@ -2543,7 +2542,7 @@ export class LinuxServiceManager {
       startLimitIntervalSec: parsed.startLimitIntervalSec,
       listenStream: parsed.listenStream,
       activates: parsed.activates,
-      loadSettings: () => serviceSettings(assignments, fullUnitName(name), shape, this.specifierHost()),
+      loadSettings: () => serviceSettings(settingSourcesOf(fragments), fullUnitName(name), shape, this.specifierHost()),
       fragments,
       slice: assignments.filter(({ key }) => key === 'Slice').at(-1)?.value,
       ownsAccount: parsed.user !== undefined,
@@ -3084,6 +3083,10 @@ interface ParsedUnit {
 
 /** Minimal ini-style parser for systemd unit files. */
 export const parseUnitFile: (content: string) => Readonly<ParsedUnit> = remembering((content: string) => Object.freeze(parseUnitAssignments(assignmentsOf(content))));
+
+function settingSourcesOf(fragments: readonly UnitFileFragment[]): SettingSource[] {
+  return fragments.flatMap(({ path, content }) => assignmentsOf(content).map((assignment) => ({ ...assignment, path })));
+}
 
 function unitNamesAfter(before: readonly string[] | undefined, value: string): string[] {
   return [...(before ?? []), ...value.split(/\s+/).filter((name) => name !== '')];

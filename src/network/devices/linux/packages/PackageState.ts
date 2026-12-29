@@ -1,6 +1,6 @@
 import type { VirtualFileSystem } from '../VirtualFileSystem';
 import { PACKAGE_DB, unitsOf, type InstalledPackage, type PackageEntry } from './PackageDatabase';
-import { forgetPackageInfo, hasPackageInfo, writePackageInfo, type FileHash, type ShippedFile } from './PackageInfo';
+import { forgetPackageInfo, hasPackageInfo, writeDpkgText, writePackageInfo, type FileHash, type ShippedFile } from './PackageInfo';
 import { controlFields, paragraph } from './PackageParagraph';
 
 export const DPKG_STATUS_PATH = '/var/lib/dpkg/status';
@@ -74,7 +74,7 @@ export function installedVersionIn(vfs: { readFile(path: string): string | null 
 
 function writeStatus(host: PackageStateHost, records: readonly DpkgRecord[]): void {
   if (!host.vfs.exists(DPKG_STATE_DIR)) host.vfs.mkdirp(DPKG_STATE_DIR, 0o755, 0, 0);
-  host.vfs.writeFile(DPKG_STATUS_PATH, renderStatus(records), 0, 0, 0o022);
+  writeDpkgText(host.vfs, DPKG_STATUS_PATH, renderStatus(records));
 }
 
 export function imagePackageRecords(host: PackageStateHost): DpkgRecord[] {

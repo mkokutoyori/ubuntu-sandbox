@@ -7320,9 +7320,12 @@ export abstract class CiscoShellBase<TDevice extends CiscoDevice> {
      * endroit, pour que le trie les compte comme rivaux sans les
      * proposer.
      */
-    trie.setRivalKeywordsPort((chemin, prefixe) => this.motsDuSocleSous(chemin, prefixe));
-    trie.setSocleOwnsKeywordPort((chemin, mot) => this.socleTientCeMot(chemin, mot));
+    trie.setRivalKeywordsPort(this.rivalKeywordsPort);
+    trie.setSocleOwnsKeywordPort(this.socleOwnsKeywordPort);
   }
+
+  private readonly rivalKeywordsPort = (chemin: readonly string[], prefixe: string): string[] => this.motsDuSocleSous(chemin, prefixe);
+  private readonly socleOwnsKeywordPort = (chemin: readonly string[], mot: string): boolean => this.socleTientCeMot(chemin, mot);
 
   /**
    * Les mots-cles que le socle declare sous un chemin donne.
