@@ -22,6 +22,9 @@ export function certificateFingerprints(certificate: X509Certificate): { md5: st
   return { md5: colonHex(md5(der)), sha1: colonHex(sha1(der)) };
 }
 
+const displayedSignature = (algorithm: string): string =>
+  algorithm.replace(/^sha(\d+)WithRSAEncryption$/, 'SHA$1 with RSA Encryption');
+
 export const displayedSerial = (serial: string): string => serial.replace(/^(?:00)+(?=..)/, '');
 
 const nameLines = (distinguishedName: string): string[] =>
@@ -43,7 +46,7 @@ export function describeCertificate(certificate: X509Certificate, title: string,
     '  Validity Date:', `    start date: ${iosDate(certificate.notBefore)}`, `    end date: ${iosDate(certificate.notAfter)}`,
     '  Subject Key Info:',
     `    Public Key Algorithm: ${certificate.publicKey.algorithm === 'rsa' ? 'rsaEncryption' : 'id-ecPublicKey'}`,
-    `  Signature Algorithm: ${certificate.signatureAlgorithm === 'sha256WithRSAEncryption' ? 'SHA256 with RSA Encryption' : 'ecdsa-with-SHA256'}`,
+    `  Signature Algorithm: ${displayedSignature(certificate.signatureAlgorithm)}`,
     `  Fingerprint MD5: ${fingerprints.md5}`, `  Fingerprint SHA1: ${fingerprints.sha1}`,
     '  X509v3 extensions:',
     ...(usages.length ? ['    X509v3 Key Usage:', ...usages.map((entry) => `      ${entry}`)] : []),
