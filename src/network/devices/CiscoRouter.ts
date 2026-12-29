@@ -46,6 +46,7 @@ import { PimAgent } from '../pim/PimAgent';
 import { SyslogAgent } from '../syslog/SyslogAgent';
 import { RadiusClientAgent } from '../radius/RadiusClientAgent';
 import { RadiusServerAgent } from '../radius/RadiusServerAgent';
+import { certificateMapPermits } from './router/pki/CertificateMap';
 import type { IkeRsaProvider } from '../ipsec/IPSecTypes';
 import { routerRsaKey } from '../ipsec/RouterRsaKey';
 import { RadiusAccountingClient } from '../radius/RadiusAccountingClient';
@@ -150,6 +151,7 @@ export class CiscoRouter extends Router {
     localKey: import('../pki/PkiKeyPair').PkiPrivateKey;
     trustAnchors: readonly import('../pki/X509Certificate').X509Certificate[];
     crls?: readonly import('../pki/CertificateRevocationList').CertificateRevocationList[];
+    certificateMap?: () => string | undefined;
     crlSource?: (cert: import('../pki/X509Certificate').X509Certificate) => import('../pki/CertificateRevocationList').CertificateRevocationList | null;
     trustpoint?: string;
     revocationCheck?: 'none' | 'crl' | 'crl-strict' | 'ocsp';
@@ -173,6 +175,10 @@ export class CiscoRouter extends Router {
       revocationCheck: config.revocationCheck,
       clock: config.clock ?? (() => this.getSystemClockMs()),
       verifier,
+      peerAcceptable: (_peer, certificate) => {
+        const label = config.certificateMap?.();
+        return label === undefined || this._ikeCertificateMapPermits(label, certificate) ? null : 'Certificate not permitted by the certificate map';
+      },
     }, config.trustpoint);
   }
 
@@ -586,6 +592,10 @@ export class CiscoRouter extends Router {
     if (ssh.encryptionAlgorithms.length === 0 && ssh.macAlgorithms.length === 0) return null;
     const effective = effectiveIosSshAlgorithms(ssh, C2900_SOFTWARE);
     return { chiffrement: effective.encryption[0], hmac: effective.mac[0] };
+  }
+
+  _ikeCertificateMapPermits(label: string, certificate: import('../pki/X509Certificate').X509Certificate): boolean {
+    return certificateMapPermits(getSecurityConfig(this).certificateMaps, label, certificate);
   }
 
   override _ikeRsaProvider(): IkeRsaProvider | null {

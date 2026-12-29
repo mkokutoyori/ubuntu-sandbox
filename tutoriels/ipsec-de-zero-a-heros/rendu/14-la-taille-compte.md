@@ -10,7 +10,7 @@ Sur un lien Ethernet, un paquet IP fait au plus 1 500 octets. C'est la **MTU** (
 
 ```console
 root@ecoute:~# tcpdump -i eth0 -n -w taille.pcap esp &
-[1] 131
+[1] 128
 tcpdump: listening on eth0, link-type EN10MB (Ethernet), snapshot length 262144 bytes
 ```
 
@@ -33,8 +33,8 @@ root@ecoute:~# 2 packets captured
 0 packets dropped by kernel
 tcpdump -n -v -c 1 -r taille.pcap
 reading from file taille.pcap, link-type EN10MB (Ethernet), snapshot length 262144
-12:54:51.936187 IP (tos 0x0, ttl 62, id 45844, offset 0, flags [DF], proto ESP (50), length 156)
-    203.0.113.14 > 203.0.113.10: ESP(spi=0xc8586fcc,seq=0x4), length 136
+12:54:51.336208 IP (tos 0x0, ttl 62, id 45846, offset 0, flags [DF], proto ESP (50), length 156)
+    203.0.113.14 > 203.0.113.10: ESP(spi=0x76e03c43,seq=0x4), length 136
 [1]+  Done                    tcpdump -i eth0 -n -w taille.pcap esp
 ```
 
@@ -181,7 +181,7 @@ PS C:\Users\User> curl.exe -s -m 5 -o NUL -w "%{http_code} %{size_download} octe
 ```console
 root@srv-erp:~# ip route flush cache
 root@srv-erp:~# tcpdump -i eth0 -n -w icmp.pcap icmp &
-[1] 127
+[1] 125
 tcpdump: listening on eth0, link-type EN10MB (Ethernet), snapshot length 262144 bytes
 ```
 
@@ -197,7 +197,7 @@ root@srv-erp:~# 1 packet captured
 0 packets dropped by kernel
 tcpdump -n -r icmp.pcap
 reading from file icmp.pcap, link-type EN10MB (Ethernet), snapshot length 262144
-12:58:12.438261 IP 10.10.0.1 > 10.10.0.20: ICMP 10.20.0.10 unreachable - need to frag (mtu 1446), length 36
+12:58:11.638282 IP 10.10.0.1 > 10.10.0.20: ICMP 10.20.0.10 unreachable - need to frag (mtu 1446), length 36
 [1]+  Done                    tcpdump -i eth0 -n -w icmp.pcap icmp
 ```
 
@@ -237,7 +237,7 @@ Une panne muette se comprend en écoutant. Mettons-nous sur le serveur, et redem
 
 ```console
 root@srv-erp:~# tcpdump -i eth0 -n -w muet.pcap host 10.20.0.10 &
-[1] 130
+[1] 128
 tcpdump: listening on eth0, link-type EN10MB (Ethernet), snapshot length 262144 bytes
 ```
 
@@ -253,12 +253,12 @@ root@srv-erp:~# 18 packets captured
 0 packets dropped by kernel
 tcpdump -n -r muet.pcap | grep "seq 1:"
 reading from file muet.pcap, link-type EN10MB (Ethernet), snapshot length 262144
-12:59:57.438999 IP 10.20.0.10.49157 > 10.10.0.20.80: Flags [P.], seq 1:87, ack 1, win 511, options [nop,nop,TS val 19794450 ecr 19794450], length 86: HTTP: GET /catalogue.txt HTTP/1.1
-12:59:57.438999 IP 10.10.0.20.80 > 10.20.0.10.49157: Flags [.], seq 1:1449, ack 87, win 511, options [nop,nop,TS val 19794450 ecr 19794450], length 1448: HTTP: HTTP/1.1 200 OK
-12:59:57.639031 IP 10.10.0.20.80 > 10.20.0.10.49157: Flags [.], seq 1:1449, ack 87, win 511, options [nop,nop,TS val 19794650 ecr 19794450], length 1448: HTTP: HTTP/1.1 200 OK
-12:59:58.039057 IP 10.10.0.20.80 > 10.20.0.10.49157: Flags [.], seq 1:1449, ack 87, win 511, options [nop,nop,TS val 19795050 ecr 19794450], length 1448: HTTP: HTTP/1.1 200 OK
-12:59:58.839091 IP 10.10.0.20.80 > 10.20.0.10.49157: Flags [.], seq 1:1449, ack 87, win 511, options [nop,nop,TS val 19795850 ecr 19794450], length 1448: HTTP: HTTP/1.1 200 OK
-13:00:00.439120 IP 10.10.0.20.80 > 10.20.0.10.49157: Flags [.], seq 1:1449, ack 87, win 511, options [nop,nop,TS val 19797450 ecr 19794450], length 1448: HTTP: HTTP/1.1 200 OK
+12:59:56.639020 IP 10.20.0.10.49157 > 10.10.0.20.80: Flags [P.], seq 1:87, ack 1, win 511, options [nop,nop,TS val 19793600 ecr 19793600], length 86: HTTP: GET /catalogue.txt HTTP/1.1
+12:59:56.639020 IP 10.10.0.20.80 > 10.20.0.10.49157: Flags [.], seq 1:1449, ack 87, win 511, options [nop,nop,TS val 19793600 ecr 19793600], length 1448: HTTP: HTTP/1.1 200 OK
+12:59:56.839052 IP 10.10.0.20.80 > 10.20.0.10.49157: Flags [.], seq 1:1449, ack 87, win 511, options [nop,nop,TS val 19793800 ecr 19793600], length 1448: HTTP: HTTP/1.1 200 OK
+12:59:57.239078 IP 10.10.0.20.80 > 10.20.0.10.49157: Flags [.], seq 1:1449, ack 87, win 511, options [nop,nop,TS val 19794200 ecr 19793600], length 1448: HTTP: HTTP/1.1 200 OK
+12:59:58.039112 IP 10.10.0.20.80 > 10.20.0.10.49157: Flags [.], seq 1:1449, ack 87, win 511, options [nop,nop,TS val 19795000 ecr 19793600], length 1448: HTTP: HTTP/1.1 200 OK
+12:59:59.639140 IP 10.10.0.20.80 > 10.20.0.10.49157: Flags [.], seq 1:1449, ack 87, win 511, options [nop,nop,TS val 19796600 ecr 19793600], length 1448: HTTP: HTTP/1.1 200 OK
 [1]+  Done                    tcpdump -i eth0 -n -w muet.pcap host 10.20.0.10
 root@srv-erp:~# iptables -L INPUT -v -n
 Chain INPUT (policy ACCEPT 173 packets, 20742 bytes)
@@ -286,7 +286,7 @@ Enter configuration commands, one per line.  End with CNTL/Z.
 R-KERMARIC(config)#interface GigabitEthernet0/1
 R-KERMARIC(config-if)#ip tcp adjust-mss 1360
 R-KERMARIC(config-if)#end
-*Dec 28 13:00:42.439: %SYS-5-CONFIG_I: Configured from console by console
+*Dec 28 13:00:41.639: %SYS-5-CONFIG_I: Configured from console by console
 R-KERMARIC#write memory
 Building configuration...
 [OK]
@@ -302,7 +302,7 @@ Le maximum théorique serait 1 438 − 40 = 1 398. On prend de la marge pour les
 
 ```console
 root@srv-erp:~# tcpdump -i eth0 -n -c 2 -w syn.pcap tcp port 80 &
-[1] 134
+[1] 132
 tcpdump: listening on eth0, link-type EN10MB (Ethernet), snapshot length 262144 bytes
 ```
 
@@ -317,8 +317,8 @@ root@srv-erp:~# 2 packets captured
 0 packets dropped by kernel
 tcpdump -n -r syn.pcap
 reading from file syn.pcap, link-type EN10MB (Ethernet), snapshot length 262144
-13:01:22.439414 IP 10.20.0.10.49158 > 10.10.0.20.80: Flags [S], seq 267067935, win 65535, options [mss 1360,sackOK,TS val 19879450 ecr 0,nop,wscale 7], length 0
-13:01:22.439414 IP 10.10.0.20.80 > 10.20.0.10.49158: Flags [S.], seq 3501001023, ack 267067936, win 65535, options [mss 1460,sackOK,TS val 19879450 ecr 19879450,nop,wscale 7], length 0
+13:01:21.639435 IP 10.20.0.10.49158 > 10.10.0.20.80: Flags [S], seq 2132853150, win 65535, options [mss 1360,sackOK,TS val 19878600 ecr 0,nop,wscale 7], length 0
+13:01:21.639435 IP 10.10.0.20.80 > 10.20.0.10.49158: Flags [S.], seq 4109274885, ack 2132853151, win 65535, options [mss 1460,sackOK,TS val 19878600 ecr 19878600,nop,wscale 7], length 0
 [1]+  Done                    tcpdump -i eth0 -n -c 2 -w syn.pcap tcp port 80
 ```
 
@@ -348,7 +348,7 @@ Bonne question. Chaque côté dit ce qu'il est capable de **recevoir** : le `SYN
 
 ```console
 root@pc-ancelin:~# tcpdump -i eth0 -n -c 2 -w deux.pcap tcp port 80 &
-[1] 125
+[1] 123
 tcpdump: listening on eth0, link-type EN10MB (Ethernet), snapshot length 262144 bytes
 root@pc-ancelin:~# curl -s http://10.10.0.20/
 <html><body><h1>Moulins de Treval - commandes de farine</h1></body></html>
@@ -357,8 +357,8 @@ root@pc-ancelin:~# curl -s http://10.10.0.20/
 0 packets dropped by kernel
 root@pc-ancelin:~# tcpdump -n -r deux.pcap
 reading from file deux.pcap, link-type EN10MB (Ethernet), snapshot length 262144
-13:02:22.439752 IP 10.30.0.10.54704 > 10.10.0.20.80: Flags [S], seq 3485883163, win 65535, options [mss 1460,sackOK,TS val 19939450 ecr 0,nop,wscale 7], length 0
-13:02:22.439766 IP 10.10.0.20.80 > 10.30.0.10.54704: Flags [S.], seq 2655771264, ack 3485883164, win 65535, options [mss 1360,sackOK,TS val 19939450 ecr 19939450,nop,wscale 7], length 0
+13:02:21.639773 IP 10.30.0.10.55470 > 10.10.0.20.80: Flags [S], seq 4122411233, win 65535, options [mss 1460,sackOK,TS val 19938600 ecr 0,nop,wscale 7], length 0
+13:02:21.639787 IP 10.10.0.20.80 > 10.30.0.10.55470: Flags [S.], seq 2433728518, ack 4122411234, win 65535, options [mss 1360,sackOK,TS val 19938600 ecr 19938600,nop,wscale 7], length 0
 [1]+  Done                    tcpdump -i eth0 -n -c 2 -w deux.pcap tcp port 80
 ```
 
@@ -377,7 +377,7 @@ FGT-TREVAL (policy) # end
 
 ```console
 root@pc-ancelin:~# tcpdump -i eth0 -n -c 2 -w fgt.pcap tcp port 80 &
-[1] 127
+[1] 125
 tcpdump: listening on eth0, link-type EN10MB (Ethernet), snapshot length 262144 bytes
 root@pc-ancelin:~# curl -s http://10.10.0.20/
 <html><body><h1>Moulins de Treval - commandes de farine</h1></body></html>
@@ -386,8 +386,8 @@ root@pc-ancelin:~# curl -s http://10.10.0.20/
 0 packets dropped by kernel
 root@pc-ancelin:~# tcpdump -n -r fgt.pcap
 reading from file fgt.pcap, link-type EN10MB (Ethernet), snapshot length 262144
-13:03:02.439975 IP 10.30.0.10.36056 > 10.10.0.20.80: Flags [S], seq 1225346392, win 65535, options [mss 1460,sackOK,TS val 19979450 ecr 0,nop,wscale 7], length 0
-13:03:02.439989 IP 10.10.0.20.80 > 10.30.0.10.36056: Flags [S.], seq 3434048638, ack 1225346393, win 65535, options [mss 1300,sackOK,TS val 19979450 ecr 19979450,nop,wscale 7], length 0
+13:03:01.639996 IP 10.30.0.10.33826 > 10.10.0.20.80: Flags [S], seq 1860532531, win 65535, options [mss 1460,sackOK,TS val 19978600 ecr 0,nop,wscale 7], length 0
+13:03:01.640010 IP 10.10.0.20.80 > 10.30.0.10.33826: Flags [S.], seq 1212479332, ack 1860532532, win 65535, options [mss 1300,sackOK,TS val 19978600 ecr 19978600,nop,wscale 7], length 0
 [1]+  Done                    tcpdump -i eth0 -n -c 2 -w fgt.pcap tcp port 80
 ```
 
@@ -420,7 +420,7 @@ Reste le cas du paquet qui n'a **pas** le drapeau DF : la passerelle a le droit 
 
 ```console
 root@ecoute:~# tcpdump -i eth0 -n -w df.pcap esp &
-[1] 132
+[1] 129
 tcpdump: listening on eth0, link-type EN10MB (Ethernet), snapshot length 262144 bytes
 ```
 
@@ -452,14 +452,14 @@ root@ecoute:~# 8 packets captured
 0 packets dropped by kernel
 tcpdump -n -v -r df.pcap src 203.0.113.14
 reading from file df.pcap, link-type EN10MB (Ethernet), snapshot length 262144
-13:04:22.440346 IP (tos 0x0, ttl 62, id 45998, offset 0, flags [DF], proto ESP (50), length 1100)
-    203.0.113.14 > 203.0.113.10: ESP(spi=0xc8586fcc,seq=0xc), length 1080
-13:04:22.440452 IP (tos 0x0, ttl 62, id 46000, offset 0, flags [none], proto ESP (50), length 1100)
-    203.0.113.14 > 203.0.113.10: ESP(spi=0xc8586fcc,seq=0xd), length 1080
-13:04:22.440571 IP (tos 0x0, ttl 62, id 46002, offset 0, flags [none], proto ESP (50), length 1500)
-    203.0.113.14 > 203.0.113.10: ESP(spi=0xc8586fcc,seq=0xe), length 1480
-13:04:22.440610 IP (tos 0x0, ttl 62, id 46004, offset 0, flags [none], proto ESP (50), length 476)
-    203.0.113.14 > 203.0.113.10: ESP(spi=0xc8586fcc,seq=0xf), length 456
+13:04:21.640367 IP (tos 0x0, ttl 62, id 46000, offset 0, flags [DF], proto ESP (50), length 1100)
+    203.0.113.14 > 203.0.113.10: ESP(spi=0x76e03c43,seq=0xc), length 1080
+13:04:21.640473 IP (tos 0x0, ttl 62, id 46002, offset 0, flags [none], proto ESP (50), length 1100)
+    203.0.113.14 > 203.0.113.10: ESP(spi=0x76e03c43,seq=0xd), length 1080
+13:04:21.640592 IP (tos 0x0, ttl 62, id 46004, offset 0, flags [none], proto ESP (50), length 1500)
+    203.0.113.14 > 203.0.113.10: ESP(spi=0x76e03c43,seq=0xe), length 1480
+13:04:21.640631 IP (tos 0x0, ttl 62, id 46006, offset 0, flags [none], proto ESP (50), length 476)
+    203.0.113.14 > 203.0.113.10: ESP(spi=0x76e03c43,seq=0xf), length 456
 [1]+  Done                    tcpdump -i eth0 -n -w df.pcap esp
 ```
 

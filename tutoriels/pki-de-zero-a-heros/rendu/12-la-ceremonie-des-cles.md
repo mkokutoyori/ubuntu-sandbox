@@ -160,7 +160,7 @@ Titulaire et émetteur identiques, `CA:TRUE`, `Certificate Sign, CRL Sign`. Et u
 
 ```console
 root@ac-racine:~/racine# openssl x509 -in racine.crt -noout -fingerprint -sha256
-sha256 Fingerprint=20:CD:DA:77:56:48:F3:75:DF:C7:BC:7C:EB:1B:6C:44:AB:27:13:B0:57:14:4E:34:AD:9A:48:FF:34:12:74:4D
+sha256 Fingerprint=0B:D9:E2:65:B1:62:CC:A3:D3:E9:60:F9:23:E0:7C:5E:B4:C0:45:E7:D4:35:43:9E:27:8A:12:F1:C0:EC:34:24
 ```
 
 Inès **recopie cette ligne à la main** dans le procès-verbal. Blanche la relit à voix haute, Anselme suit du doigt. Tout le monde signe.

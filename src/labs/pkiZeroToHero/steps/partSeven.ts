@@ -72,7 +72,7 @@ const trustpointOf = (host: string): string => [
 const signRouter = (host: string, request: string): string =>
   `${pasted(`${host}.csr`, request)}\n${ISSUE} -extensions v3_routeur -days 365 -in ${host}.csr -out ${host}.crt 2>&1 | grep -E "commonName|updated"\ncat ${host}.crt`;
 
-const tunnelTo = (peer: string, from: string, to: string, exit: string): string => [
+const tunnelTo = (host: string, peer: string, from: string, to: string, exit: string): string => [
   'ip access-list extended TUNNEL',
   ` permit ip ${from} 0.0.0.255 ${to} 0.0.0.255`,
   ' exit',
@@ -84,8 +84,11 @@ const tunnelTo = (peer: string, from: string, to: string, exit: string): string 
   'crypto ikev2 policy FORT',
   ' proposal FORT',
   ' exit',
+  'crypto pki certificate map EN-FACE 10',
+  ` subject-name co cn=${host}.combelune.example`,
+  ' exit',
   'crypto ikev2 profile CERTIFICATS',
-  ` match identity remote address ${peer} 255.255.255.255`,
+  ' match certificate EN-FACE',
   ' authentication remote rsa-sig',
   ' authentication local rsa-sig',
   ' pki trustpoint COMBELUNE',
@@ -162,17 +165,17 @@ export const PART_SEVEN_STEPS: readonly TutorialStep[] = [
   linux('ch33-profil', 'SRV-AC', `cd /root/emettrice\ncat >> emettrice.cnf <<'FIN'\n${ROUTER_PROFILE}\nFIN\nopenssl x509 -in emettrice.crt -noout -fingerprint -sha1\ncat emettrice.crt`, [/BEGIN CERTIFICATE/], { capture: { ANCRE_VPN: pem('CERTIFICATE') } }),
   ios('ch33-point', 'R-ALPAGE', `enable\nconfigure terminal\n${trustpointOf('r-alpage')}`, [/Generating 2048 bit RSA keys/]),
   ios('ch33-authentifier', 'R-ALPAGE', 'crypto pki authenticate COMBELUNE', [/Fingerprint SHA1/, /Do you accept this certificate\? \[yes\/no\]: yes/, /accepted/], { dialogue: true, typed: '$ANCRE_VPN\nquit\nyes' }),
-  ios('ch33-demander', 'R-ALPAGE', 'crypto pki enroll COMBELUNE', [/BEGIN CERTIFICATE REQUEST/], { capture: { CSR_ALPAGE: pem('CERTIFICATE REQUEST') } }),
+  ios('ch33-demander', 'R-ALPAGE', 'crypto pki enroll COMBELUNE', [/serial number in the subject name\? \[yes\/no\]: no/, /BEGIN CERTIFICATE REQUEST/], { dialogue: true, typed: 'no\nno\nyes\nno', capture: { CSR_ALPAGE: pem('CERTIFICATE REQUEST') } }),
   linux('ch33-signer', 'SRV-AC', signRouter('r-alpage', 'CSR_ALPAGE'), [/BEGIN CERTIFICATE/], { capture: { CERT_ALPAGE: pem('CERTIFICATE') } }),
   ios('ch33-importer', 'R-ALPAGE', 'crypto pki import COMBELUNE certificate', [/successfully imported/], { dialogue: true, typed: '$CERT_ALPAGE\nquit' }),
   ios('ch33-voir', 'R-ALPAGE', 'end\nshow crypto pki certificates COMBELUNE verbose', [/cn=r-alpage\.combelune\.example/, /ecdsa-with-SHA/], { head: 24 }),
   ios('ch33-point-siege', 'R-COMBELUNE', `enable\nconfigure terminal\n${trustpointOf('r-combelune')}`, [/Generating 2048 bit RSA keys/]),
   ios('ch33-authentifier-siege', 'R-COMBELUNE', 'crypto pki authenticate COMBELUNE', [/accepted/], { dialogue: true, typed: '$ANCRE_VPN\nquit\nyes' }),
-  ios('ch33-demander-siege', 'R-COMBELUNE', 'crypto pki enroll COMBELUNE', [/BEGIN CERTIFICATE REQUEST/], { capture: { CSR_SIEGE: pem('CERTIFICATE REQUEST') } }),
+  ios('ch33-demander-siege', 'R-COMBELUNE', 'crypto pki enroll COMBELUNE', [/serial number in the subject name\? \[yes\/no\]: no/, /BEGIN CERTIFICATE REQUEST/], { dialogue: true, typed: 'no\nno\nyes\nno', capture: { CSR_SIEGE: pem('CERTIFICATE REQUEST') } }),
   linux('ch33-signer-siege', 'SRV-AC', signRouter('r-combelune', 'CSR_SIEGE'), [/BEGIN CERTIFICATE/], { capture: { CERT_SIEGE: pem('CERTIFICATE') } }),
   ios('ch33-importer-siege', 'R-COMBELUNE', 'crypto pki import COMBELUNE certificate', [/successfully imported/], { dialogue: true, typed: '$CERT_SIEGE\nquit' }),
-  ios('ch33-tunnel', 'R-ALPAGE', `configure terminal\ninterface Loopback0\n description Reseau du chalet\n ip address 192.168.70.1 255.255.255.0\n exit\nip route 192.168.50.0 255.255.255.0 203.0.113.1\n${tunnelTo('203.0.113.1', '192.168.70.0', '192.168.50.0', 'GigabitEthernet0/0')}\nend\nwrite memory`, [/OK/], { forbids: [/Invalid input/] }),
-  ios('ch33-tunnel-siege', 'R-COMBELUNE', `ip route 192.168.70.0 255.255.255.0 203.0.113.20\n${tunnelTo('203.0.113.20', '192.168.50.0', '192.168.70.0', 'GigabitEthernet0/2')}\nend\nwrite memory`, [/OK/], { forbids: [/Invalid input/] }),
+  ios('ch33-tunnel', 'R-ALPAGE', `configure terminal\ninterface Loopback0\n description Reseau du chalet\n ip address 192.168.70.1 255.255.255.0\n exit\nip route 192.168.50.0 255.255.255.0 203.0.113.1\n${tunnelTo('r-combelune', '203.0.113.1', '192.168.70.0', '192.168.50.0', 'GigabitEthernet0/0')}\nend\nwrite memory`, [/OK/], { forbids: [/Invalid input/] }),
+  ios('ch33-tunnel-siege', 'R-COMBELUNE', `ip route 192.168.70.0 255.255.255.0 203.0.113.20\n${tunnelTo('r-alpage', '203.0.113.20', '192.168.50.0', '192.168.70.0', 'GigabitEthernet0/2')}\nend\nwrite memory`, [/OK/], { forbids: [/Invalid input/] }),
   linux('ch33-ping', 'PC-ADMIN', 'ping -c 3 192.168.70.1', [/ 0% packet loss/]),
   ios('ch33-session', 'R-COMBELUNE', 'show crypto ikev2 sa\nshow crypto ipsec sa | include encaps|decaps', [/READY/, /Auth sign: RSA, Auth verify: RSA/, /encaps: [1-9]/]),
   ios('ch33-listes', 'R-COMBELUNE', 'show crypto pki crls', [/emettrice-e1\.crl/]),

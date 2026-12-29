@@ -71,7 +71,7 @@ const REGLAGES: ReadonlyArray<readonly [readonly string[], string]> = [
   [PROFIL, 'keyring KR'],
   [PROFIL, 'keyring local IKEV2-KR'],
   [PROFIL, 'identity local address 10.0.0.1'],
-  [PROFIL, 'self-identity address'],
+  [PROFIL, 'identity local dn'],
   [PROFIL, 'dpd 10 3 periodic'],
   [PROFIL, 'lifetime 3600'],
   [GDOI, 'identity number 1234'],

@@ -22,7 +22,7 @@ On ne peut pas le modifier : il est signé. On ne peut pas le reprendre : il est
 root@srv-ac:~/emettrice# openssl ca -config emettrice.cnf -revoke chef.crt -crl_reason cessationOfOperation
 Using configuration from emettrice.cnf
 Enter pass phrase for /root/emettrice/private/emettrice.key:
-Revoking Certificate 33FF4D8E9D902B8A4BCBE1F1E2AE496D3EE12D7A.
+Revoking Certificate 108817D09D71E09D1080EDB28D2ADF759DCA8CB8.
 Database updated
 ```
 
@@ -30,7 +30,7 @@ La commande veut le certificat, et une **raison**. Regardons le registre :
 
 ```console
 root@srv-ac:~/emettrice# grep "Petit chef" index.txt
-R	270405080003Z	270105080005Z,cessationOfOperation	33FF4D8E9D902B8A4BCBE1F1E2AE496D3EE12D7A	unknown	/C=FR/O=Fruitiere de Combelune/CN=Petit chef
+R	270405080003Z	270105080005Z,cessationOfOperation	108817D09D71E09D1080EDB28D2ADF759DCA8CB8	unknown	/C=FR/O=Fruitiere de Combelune/CN=Petit chef
 ```
 
 Le `V` est devenu un `R`, suivi de deux dates : celle de la fin prévue, et celle de la révocation. La ligne ne s'efface pas. Un registre où l'on gomme n'est pas un registre.
@@ -85,21 +85,21 @@ root@srv-ac:~/emettrice# export PHRASE
 root@srv-ac:~/emettrice# for nom in perime voisin orphelin metier; do
   openssl ca -config emettrice.cnf -passin env:PHRASE -revoke /root/tp/$nom.crt -crl_reason superseded 2>&1 | grep Revoking
 done
-Revoking Certificate 7E220338BE7AB41345AF4EC6900DC938780097F2.
-Revoking Certificate 66679AF1FB539D2DF0BB8408B9E6FB15C685D451.
-Revoking Certificate 6B461E937A13E7174CE476626985A88C87FC27F7.
-Revoking Certificate 4FC407F168B75C28758A44DA2F3DC48D7FC77516.
+Revoking Certificate 21F8FC13C60A8DE6BFC1E94B7C90009A194A1BA4.
+Revoking Certificate 01C84132AE3B098D7E030A09A461D7F0864BCDF4.
+Revoking Certificate 096DB768B20FD24E77438F60C093FC926D48A27B.
+Revoking Certificate 3664BA519DE5CB70061270EC066F46C6A4972ABF.
 root@srv-ac:~/emettrice# unset PHRASE
 root@srv-ac:~/emettrice# rm -r /root/tp
 root@srv-ac:~/emettrice# cut -c 1-60 index.txt
-V	270405080003Z		23C0C6A10E8A99F96ABACBF3FC5C725E9C0BF665	un
-R	270405080003Z	270105080005Z,cessationOfOperation	33FF4D8E9
-V	270405080003Z		091E9FE8CD96DA7B946AD918486D2A8AA9D383DD	un
-V	270405080003Z		0D1BDFA10DFDD5E776A99CAA56032C6A0E694160	un
-R	261130000000Z	270105080005Z,superseded	7E220338BE7AB41345A
-R	270405080004Z	270105080005Z,superseded	66679AF1FB539D2DF0B
-R	270405080004Z	270105080005Z,superseded	6B461E937A13E7174CE
-R	270405080004Z	270105080005Z,superseded	4FC407F168B75C28758
+V	270405080003Z		482674344FB83DBE299C1334DAAC9B852424BB69	un
+R	270405080003Z	270105080005Z,cessationOfOperation	108817D09
+V	270405080003Z		74ACAA677C6E630B1BDEA6931ECEE07078892427	un
+V	270405080004Z		4A4B0976758FBB4FA116E88FBB90666CCE1E7C61	un
+R	261130000000Z	270105080005Z,superseded	21F8FC13C60A8DE6BFC
+R	270405080004Z	270105080005Z,superseded	01C84132AE3B098D7E0
+R	270405080004Z	270105080005Z,superseded	096DB768B20FD24E774
+R	270405080004Z	270105080005Z,superseded	3664BA519DE5CB70061
 ```
 
 Et le dossier disparaît, avec ses clés.
@@ -123,27 +123,27 @@ Certificate Revocation List (CRL):
             X509v3 CRL Number:
                 2
 Revoked Certificates:
-    Serial Number: 33FF4D8E9D902B8A4BCBE1F1E2AE496D3EE12D7A
+    Serial Number: 01C84132AE3B098D7E030A09A461D7F0864BCDF4
+        Revocation Date: Jan  5 08:00:05 2027 GMT
+        CRL entry extensions:
+            X509v3 CRL Reason Code:
+                Superseded
+    Serial Number: 096DB768B20FD24E77438F60C093FC926D48A27B
+        Revocation Date: Jan  5 08:00:05 2027 GMT
+        CRL entry extensions:
+            X509v3 CRL Reason Code:
+                Superseded
+    Serial Number: 108817D09D71E09D1080EDB28D2ADF759DCA8CB8
         Revocation Date: Jan  5 08:00:05 2027 GMT
         CRL entry extensions:
             X509v3 CRL Reason Code:
                 Cessation Of Operation
-    Serial Number: 4FC407F168B75C28758A44DA2F3DC48D7FC77516
+    Serial Number: 21F8FC13C60A8DE6BFC1E94B7C90009A194A1BA4
         Revocation Date: Jan  5 08:00:05 2027 GMT
         CRL entry extensions:
             X509v3 CRL Reason Code:
                 Superseded
-    Serial Number: 66679AF1FB539D2DF0BB8408B9E6FB15C685D451
-        Revocation Date: Jan  5 08:00:05 2027 GMT
-        CRL entry extensions:
-            X509v3 CRL Reason Code:
-                Superseded
-    Serial Number: 6B461E937A13E7174CE476626985A88C87FC27F7
-        Revocation Date: Jan  5 08:00:05 2027 GMT
-        CRL entry extensions:
-            X509v3 CRL Reason Code:
-                Superseded
-    Serial Number: 7E220338BE7AB41345AF4EC6900DC938780097F2
+    Serial Number: 3664BA519DE5CB70061270EC066F46C6A4972ABF
         Revocation Date: Jan  5 08:00:05 2027 GMT
         CRL entry extensions:
             X509v3 CRL Reason Code:
@@ -165,7 +165,7 @@ On publie :
 ```console
 root@srv-ac:~/emettrice# openssl crl -in emettrice.crl -outform DER -out /var/www/pki/emettrice-e1.crl
 root@srv-ac:~/emettrice# ls -l /var/www/pki/emettrice-e1.crl
--rw-r--r-- 1 root root 537 Jan  5 08:00 /var/www/pki/emettrice-e1.crl
+-rw-r--r-- 1 root root 536 Jan  5 08:00 /var/www/pki/emettrice-e1.crl
 ```
 
 ### Cette fois, on nous entend
@@ -218,15 +218,15 @@ root@srv-ac:~/emettrice# openssl ca -config emettrice.cnf -gencrl -crlsec 60 -ou
 Using configuration from emettrice.cnf
 Enter pass phrase for /root/emettrice/private/emettrice.key:
 root@srv-ac:~/emettrice# openssl crl -in /tmp/courte.crl -noout -lastupdate -nextupdate
-lastUpdate=Jan  5 08:00:05 2027 GMT
-nextUpdate=Jan  5 08:01:05 2027 GMT
+lastUpdate=Jan  5 08:00:06 2027 GMT
+nextUpdate=Jan  5 08:01:06 2027 GMT
 ```
 
 On va se servir un café. Deux minutes plus tard :
 
 ```console
 root@srv-ac:~/emettrice# date
-Tue Jan  5 08:02:05 UTC 2027
+Tue Jan  5 08:02:06 UTC 2027
 root@srv-ac:~/emettrice# openssl verify -CAfile racine.crt -untrusted emettrice.crt -crl_check -CRLfile /tmp/courte.crl boutique.crt
 C = FR, O = Fruitiere de Combelune, CN = boutique.combelune.example
 error 12 at 0 depth lookup: CRL has expired
@@ -280,7 +280,7 @@ total 8
 ```console
 root@srv-ac:~/emettrice# publier-crl
 crlNumber=0x04
-nextUpdate=Jan 12 08:02:05 2027 GMT
+nextUpdate=Jan 12 08:02:06 2027 GMT
 root@srv-ac:~/emettrice# echo "0 6 * * * root /usr/local/sbin/publier-crl | logger -t crl" > /etc/cron.d/crl
 root@srv-ac:~/emettrice# chmod 644 /etc/cron.d/crl
 root@srv-ac:~/emettrice# cat /etc/cron.d/crl

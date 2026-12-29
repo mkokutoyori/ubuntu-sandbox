@@ -8,6 +8,7 @@ export function installTrustpointIdentity(router: CiscoRouter, trustpoint: PkiTr
   const revocationCheck = mapRevocationCheck(trustpoint.revocationCheck);
   router.installIkeCertAuth({
     trustpoint: trustpoint.name,
+    certificateMap: () => trustpoint.certificateMap,
     crlSource: (cert) => publishedCrlFor(router, trustpoint, cert),
     localCert: trustpoint.localCert, localKey: trustpoint.localKey,
     trustAnchors: getSecurityConfig(router).trustAnchorsFor(trustpoint),

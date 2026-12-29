@@ -29,6 +29,7 @@ import {
 } from '@/network/ipsec/views/VrpIpsecViews';
 import { huaweiDecipher, looksLikeReversibleCipher } from '@/crypto/passwords/huawei';
 import { IPAddress } from '@/network/core/types';
+import { addressMatch } from '@/network/ipsec/Ikev2Identity';
 import { huaweiDisplayInterfaceName } from '../cli-utils';
 
 // ─── Context interface for Huawei IPSec sub-modes ────────────────────
@@ -1025,16 +1026,16 @@ export function buildHuaweiIKEv2ProfileCommands(
     if (args.length < 1) return 'Error: Incomplete command.';
     const name = ctx.getSelectedIPSecProposal();
     if (!name) return 'Error: No IKEv2 profile selected.';
-    const profile = eng(ctx).getOrCreateIKEv2Profile(name);
-    profile.matchIdentityRemoteAddress = args[0];
+    const address = IPAddress.tryParse(args[0]);
+    if (address === null) return 'Error: Wrong parameter found.';
+    eng(ctx).getOrCreateIKEv2Profile(name).remoteIdentities = [addressMatch(address)];
     return '';
   });
 
   trie.register('match remote identity any', 'Match any remote identity', () => {
     const name = ctx.getSelectedIPSecProposal();
     if (!name) return 'Error: No IKEv2 profile selected.';
-    const profile = eng(ctx).getOrCreateIKEv2Profile(name);
-    profile.matchIdentityRemoteAddress = 'any';
+    eng(ctx).getOrCreateIKEv2Profile(name).remoteIdentities = [{ kind: 'any' }];
     return '';
   });
 
@@ -1243,7 +1244,7 @@ export function registerHuaweiIPSecDisplayCommands(
     for (const [name, p] of profs) {
       if (name.startsWith(VRP_PROGRAMMED_PREFIX)) continue;
       lines.push(`IKEv2 profile: ${name}`);
-      if (p.matchIdentityRemoteAddress) lines.push(`  Match remote: ${p.matchIdentityRemoteAddress}`);
+      for (const match of p.remoteIdentities ?? []) lines.push(`  Match remote: ${match.kind === 'address' ? match.address : 'any'}`);
       if (p.authLocal) lines.push(`  Auth local  : ${p.authLocal}`);
       if (p.authRemote) lines.push(`  Auth remote : ${p.authRemote}`);
       if (p.keyringName) lines.push(`  Keychain    : ${p.keyringName}`);

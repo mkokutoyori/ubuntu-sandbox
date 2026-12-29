@@ -9,6 +9,7 @@
  *   crypto ikev2 profile NAME   → config-ikev2-profile
  */
 
+import { ikev2IdentitySpecs } from './ikev2IdentitySpecs';
 import { CommandTrie } from '../CommandTrie';
 import type { IKEv2Proposal } from '../../../ipsec/IPSecTypes';
 import type { CiscoShellContext } from './CiscoConfigCommands';
@@ -151,7 +152,7 @@ export function buildIKEv2GlobalCommands(trie: CommandTrie, ctx: CiscoShellConte
   trie.registerGreedy('crypto ikev2 profile', 'Define IKEv2 profile', (args) => {
     if (args.length < 1) return '% Incomplete command.';
     const name = args[0];
-    eng(ctx).getOrCreateIKEv2Profile(name);
+    eng(ctx).getOrCreateIKEv2Profile(name).remoteIdentities ??= [];
     ctx.setSelectedIKEv2Profile(name);
     ctx.setMode('config-ikev2-profile');
     return '';
@@ -284,22 +285,6 @@ export function buildIKEv2KeyringPeerCommands(trie: CommandTrie, ctx: CiscoShell
 
 export function buildIKEv2ProfileCommands(trie: CommandTrie, ctx: CiscoShellContext): void {
 
-  trie.registerGreedy('match identity remote address', 'Match remote identity by address', (args) => {
-    const name = ctx.getSelectedIKEv2Profile();
-    if (!name) return '% No IKEv2 profile selected';
-    const prof = eng(ctx).getOrCreateIKEv2Profile(name);
-    prof.matchIdentityRemoteAddress = args[0] || '';
-    return '';
-  });
-
-  trie.register('match identity remote any', 'Match any remote identity', () => {
-    const name = ctx.getSelectedIKEv2Profile();
-    if (!name) return '% No IKEv2 profile selected';
-    const prof = eng(ctx).getOrCreateIKEv2Profile(name);
-    prof.matchIdentityRemoteAny = true;
-    return '';
-  });
-
   trie.registerGreedy('authentication local', 'Set local authentication method', (args) => {
     const name = ctx.getSelectedIKEv2Profile();
     if (!name) return '% No IKEv2 profile selected';
@@ -376,20 +361,6 @@ export function buildIKEv2ProfileCommands(trie: CommandTrie, ctx: CiscoShellCont
     return '';
   });
 
-  trie.registerGreedy('identity local', 'Set local identity', (args) => {
-    const name = ctx.getSelectedIKEv2Profile();
-    if (!name) return '';
-    const prof = eng(ctx).getOrCreateIKEv2Profile(name);
-    prof.identityLocal = args.join(' ');
-    return '';
-  });
-  trie.registerGreedy('self-identity', 'Self-identity', (args) => {
-    const name = ctx.getSelectedIKEv2Profile();
-    if (!name) return '';
-    const prof = eng(ctx).getOrCreateIKEv2Profile(name);
-    prof.selfIdentity = args.join(' ');
-    return '';
-  });
   trie.registerGreedy('dpd', 'Dead Peer Detection', (args) => {
     const name = ctx.getSelectedIKEv2Profile();
     if (!name) return '';
@@ -507,9 +478,6 @@ Readonly<Record<string, ReadonlyArray<AdapterKeyword>>> = {
 
 const IKEV2_PROFILE_ARGUMENTS:
 Readonly<Record<string, ArgumentSpec | readonly ArgumentSpec[] | null>> = {
-  'match identity remote address': [
-    { name: 'adresse', type: 'IP_ADDR', description: 'Address of the remote peer' },
-    { name: 'masque', type: 'SUBNET_MASK', optional: true, description: 'Mask of the remote network' }],
   'authentication local': METHODE_AUTH,
   'authentication remote': METHODE_AUTH,
   keyring: { name: 'nom', type: 'WORD', description: 'Name of the IKEv2 keyring' },
@@ -521,17 +489,6 @@ Readonly<Record<string, ArgumentSpec | readonly ArgumentSpec[] | null>> = {
       ['verify', 'Use its certificates to validate digital signatures received from the peer'],
     ]), optional: true },
   ],
-  'identity local': [IKEV2_ENUM('genre', 'Local identity', [
-    ['address', 'Use the interface address as the identity'],
-    ['dn', 'Use the certificate distinguished name'],
-    ['email', 'Use an email address'],
-    ['fqdn', 'Use a fully qualified domain name'],
-    ['key-id', 'Use an opaque key identifier'],
-  ]), AUTRES],
-  'self-identity': [IKEV2_ENUM('genre', 'Local identity', [
-    ['address', 'Use the interface address as the identity'],
-    ['fqdn', 'Use a fully qualified domain name'],
-  ]), AUTRES],
   dpd: [
     IKEV2_DPD_INTERVAL,
     IKEV2_DPD_RETRY,
@@ -591,7 +548,10 @@ export function ikev2KeyringPeerSpecs(ctx: CiscoShellContext): CommandSpec[] {
 }
 
 export function ikev2ProfileSpecs(ctx: CiscoShellContext): CommandSpec[] {
-  return specsFromTrieRegistrations(
+  return [...ikev2IdentitySpecs(() => {
+    const name = ctx.getSelectedIKEv2Profile();
+    return name ? eng(ctx).getOrCreateIKEv2Profile(name) : null;
+  }), ...specsFromTrieRegistrations(
     (collector) =>
       buildIKEv2ProfileCommands(collector as unknown as CommandTrie, ctx),
     {
@@ -599,5 +559,5 @@ export function ikev2ProfileSpecs(ctx: CiscoShellContext): CommandSpec[] {
       undoFromNegatedPaths: true,
       argumentFor: (path) => IKEV2_PROFILE_ARGUMENTS[path],
     },
-  );
+  )];
 }

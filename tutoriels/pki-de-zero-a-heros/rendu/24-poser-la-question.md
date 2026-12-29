@@ -38,7 +38,7 @@ root@srv-ac:~/emettrice# openssl req -new -newkey ec -pkeyopt ec_paramgen_curve:
 root@srv-ac:~/emettrice# openssl ca -config emettrice.cnf -extensions repondeur -in ocsp.csr -out ocsp.crt -notext -batch -days 30 -passin file:private/phrase 2> /dev/null
 root@srv-ac:~/emettrice# openssl x509 -in ocsp.crt -noout -subject -enddate -ext extendedKeyUsage,noCheck
 subject=C = FR, O = Fruitiere de Combelune, CN = Combelune OCSP E1
-notAfter=Feb  4 08:02:05 2027 GMT
+notAfter=Feb  4 08:02:06 2027 GMT
 X509v3 Extended Key Usage:
     OCSP Signing
 OCSP No Check:
@@ -79,7 +79,7 @@ Created symlink /etc/systemd/system/multi-user.target.wants/ocsp-e1.service → 
 root@srv-ac:~/emettrice# systemctl status ocsp-e1 --no-pager | head -n 5
 ● ocsp-e1.service - Repondeur OCSP de Combelune Emettrice E1
      Loaded: loaded (/etc/systemd/system/ocsp-e1.service; enabled; vendor preset: enabled)
-     Active: active (running) since Tue 2027-01-05 08:02:05 UTC; now
+     Active: active (running) since Tue 2027-01-05 08:02:06 UTC; now
    Main PID: 566 (openssl)
       Tasks: 1 (limit: 4665)
 root@srv-ac:~/emettrice# ss -tlnp | grep 2560
@@ -118,8 +118,8 @@ http://ocsp.combelune.example/
 root@pc-admin:~/atelier# openssl ocsp -issuer emettrice.crt -cert boutique.crt -url http://ocsp.combelune.example/
 Response verify OK
 boutique.crt: good
-	This Update: Jan  5 08:02:05 2027 GMT
-	Next Update: Jan  5 09:02:05 2027 GMT
+	This Update: Jan  5 08:02:06 2027 GMT
+	Next Update: Jan  5 09:02:06 2027 GMT
 ```
 
 L'adresse vient du certificat lui-même. Remarquez `Response verify OK` : `openssl` a vérifié la signature du répondeur, son métier, et sa chaîne jusqu'à la racine.
@@ -128,8 +128,8 @@ L'adresse vient du certificat lui-même. Remarquez `Response verify OK` : `opens
 root@pc-admin:~/atelier# openssl ocsp -issuer emettrice.crt -cert chef.crt -url http://ocsp.combelune.example/
 Response verify OK
 chef.crt: revoked
-	This Update: Jan  5 08:02:05 2027 GMT
-	Next Update: Jan  5 09:02:05 2027 GMT
+	This Update: Jan  5 08:02:06 2027 GMT
+	Next Update: Jan  5 09:02:06 2027 GMT
 	Reason: cessationOfOperation
 	Revocation Time: Jan  5 08:00:05 2027 GMT
 ```
@@ -140,8 +140,8 @@ La date et la raison. Et un numéro que personne n'a jamais émis :
 root@pc-admin:~/atelier# openssl ocsp -issuer emettrice.crt -serial 0xC0FFEE -url http://ocsp.combelune.example/
 Response verify OK
 0xC0FFEE: unknown
-	This Update: Jan  5 08:02:05 2027 GMT
-	Next Update: Jan  5 09:02:05 2027 GMT
+	This Update: Jan  5 08:02:06 2027 GMT
+	Next Update: Jan  5 09:02:06 2027 GMT
 ```
 
 `unknown`. Un client doit s'en méfier : un certificat dont l'autorité n'a pas le souvenir est peut-être un faux très réussi. Avec une CRL, on ne l'aurait **pas** vu : le numéro n'est pas dans la liste des punis, donc tout va bien.
@@ -155,16 +155,16 @@ OCSP Response Data:
     Response Type: Basic OCSP Response
     Version: 1 (0x0)
     Responder Id: C = FR, O = Fruitiere de Combelune, CN = Combelune OCSP E1
-    Produced At: Jan  5 08:02:05 2027 GMT
+    Produced At: Jan  5 08:02:06 2027 GMT
     Responses:
     Certificate ID:
       Hash Algorithm: sha1
       Issuer Name Hash: F05EFA1FDCD193CD26D5401F257DEFF9C9DA11D0
-      Issuer Key Hash: 3102C7B997953F0A76EB4C8A899EDBDA9BB4DB92
-      Serial Number: 23C0C6A10E8A99F96ABACBF3FC5C725E9C0BF665
+      Issuer Key Hash: CF6A8B2ACDD3C12D6435FC0DC7F76E629C34B4D2
+      Serial Number: 482674344FB83DBE299C1334DAAC9B852424BB69
     Cert Status: good
-    This Update: Jan  5 08:02:05 2027 GMT
-    Next Update: Jan  5 09:02:05 2027 GMT
+    This Update: Jan  5 08:02:06 2027 GMT
+    Next Update: Jan  5 09:02:06 2027 GMT
 
     Response Extensions:
         OCSP Nonce:

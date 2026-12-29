@@ -76,6 +76,8 @@ import { mplsFamily } from '@/cli/commands/mpls/mplsFamily';
 import { l3vpnFamily } from '@/cli/commands/l3vpn/l3vpnFamily';
 import { l3vpnHostOf } from './cisco/l3vpnHost';
 import { mplsHostOf } from './cisco/mplsHost';
+import { certificateMapSpecs } from './cisco/certificateMapSpecs';
+import type { CertificateMap } from '../router/pki/CertificateMap';
 import { cryptoIdentitySpecs, type CryptoIdentityEngine } from './cisco/cryptoIdentitySpecs';
 import { resolveCiscoInterfaceName } from './cli-utils';
 import type { EzvpnClient } from '../../ipsec/ezvpn/EzvpnClient';
@@ -517,6 +519,13 @@ export class CiscoIOSShell extends CiscoShellBase<Router> implements IRouterShel
       ...zoneSpecs(() => this.zoneHost()),
       ...tcpInterceptSpecs(() => ({ security: () => getSecurityConfig(this.d()) })),
       ...pkiSpecs(() => this.pkiHost()),
+      ...certificateMapSpecs(() => ({
+        maps: () => getSecurityConfig(this.d()).certificateMaps,
+        replace: (maps) => { getSecurityConfig(this.d()).certificateMaps = maps; },
+        select: (map) => { this.selectedCertificateMap = map; },
+        selected: () => this.selectedCertificateMap,
+        clockOffsetMinutes: () => ciscoClockReading(this.d()).offsetMin,
+      })),
       ...ecKeyTransferSpecs(() => this.ecKeyTransferCommands()),
       ...cryptoIdentitySpecs(() => ({
         engine: () => (this.d() as unknown as { _getOrCreateIPSecEngine: () => CryptoIdentityEngine })._getOrCreateIPSecEngine(),
@@ -1596,6 +1605,8 @@ export class CiscoIOSShell extends CiscoShellBase<Router> implements IRouterShel
   private selectedIsakmpGroup: string | null = null;
   private selectedEzvpnTunnel: string | null = null;
   private selectedBrowserProxy: string | null = null;
+  private selectedCertificateMap: CertificateMap | null = null;
+  private configCertificateMapTrie = new CommandTrie();
   private selectedCryptoIdentity: string | null = null;
   private configCryptoIdentityTrie = new CommandTrie();
   private configBrowserProxyTrie = new CommandTrie();
@@ -2471,6 +2482,7 @@ export class CiscoIOSShell extends CiscoShellBase<Router> implements IRouterShel
       case 'config-isakmp-group': return this.configIsakmpGroupTrie;
       case 'config-crypto-ezvpn': return this.configCryptoEzvpnTrie;
       case 'config-browser-proxy': return this.configBrowserProxyTrie;
+      case 'config-ca-certificate-map': return this.configCertificateMapTrie;
       case 'config-crypto-identity': return this.configCryptoIdentityTrie;
       case 'config-applet': return this.configAppletTrie;
       case 'config-flow-exporter': return this.configFlowExporterTrie;
@@ -2547,6 +2559,7 @@ export class CiscoIOSShell extends CiscoShellBase<Router> implements IRouterShel
       if (f === 'selectedIsakmpGroup') this.selectedIsakmpGroup = null;
       if (f === 'selectedEzvpnTunnel') this.selectedEzvpnTunnel = null;
       if (f === 'selectedBrowserProxy') this.selectedBrowserProxy = null;
+      if (f === 'selectedCertificateMap') this.selectedCertificateMap = null;
       if (f === 'selectedCryptoIdentity') this.selectedCryptoIdentity = null;
       if (f === 'selectedApplet') this.selectedApplet = null;
       if (f === 'selectedFlowExporter') this.selectedFlowExporter = null;

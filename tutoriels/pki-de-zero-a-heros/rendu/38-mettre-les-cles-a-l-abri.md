@@ -51,9 +51,9 @@ root@srv-web:~/robot# ssh-add /root/.ssh/robot
 Identity added: /root/.ssh/robot (robot)
 root@srv-web:~/robot# mv /root/.ssh/robot /root/.ssh/robot.absente
 root@srv-web:~/robot# ssh root@srv-ac.combelune.example defi boutique.combelune.example
-5081591c068b1aefbfeac15821cfe592
+3277469357d1c303226ba14841703ce2
 root@srv-web:~/robot# ssh-add -L
-ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIIHbLM6g4W2+HUI886dX1NpbRWYD0Hz4rRsRPtGgI59G robot
+ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIE/+0u59WH9HohhWgseaGvRKrWJMDMuvYIdMG0zk/skv robot
 ```
 
 La connexion a réussi, et le fichier n'est plus là ! `ssh` a envoyé à l'agent les octets à signer, l'agent a rendu une signature. À la question « montre-moi tes clés », il ne donne que la partie publique. Il n'existe **aucune commande** pour lui demander la clé privée.

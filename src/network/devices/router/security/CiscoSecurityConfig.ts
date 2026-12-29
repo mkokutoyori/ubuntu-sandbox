@@ -10,6 +10,7 @@ import { simulationNowMs } from '@/network/core/SystemClock';
 
 import type { IPAddress } from '../../../core/types';
 import { ZoneFirewall } from './ZoneFirewall';
+import { certificateMapLines, type CertificateMap } from '../pki/CertificateMap';
 import { IosCertificateServer } from '../pki/IosCertificateServer';
 import { TcpIntercept, DEFAULT_INTERCEPT_SETTINGS, type TcpInterceptSettings } from './TcpIntercept';
 import { CbacFirewall, DEFAULT_INSPECT_SETTINGS, type InspectRule, type InspectSettings } from './CbacFirewall';
@@ -289,6 +290,7 @@ export interface PkiTrustpoint {
   ipAddress?: 'none' | IPAddress | string;
   serialNumber?: 'none' | 'included';
   ecKeypair?: string;
+  certificateMap?: string;
   password?: string;
   autoEnroll?: { percent?: number; regenerate?: boolean };
   /**
@@ -502,6 +504,7 @@ export class CiscoSecurityConfig {
   }
   cryptoKeys: CryptoRsaKey[] = [];
   ecKeys: import('../pki/EcKeyPairs').CryptoEcKey[] = [];
+  certificateMaps: CertificateMap[] = [];
   enableSecret?: string;
   servicePasswordEncryption = false;
   passwords: PasswordPolicy = { encrypted: false };
@@ -955,8 +958,10 @@ export class CiscoSecurityConfig {
       if (tp.serialNumber) lines.push(tp.serialNumber === 'none' ? ' serial-number none' : ' serial-number');
       if (tp.password !== undefined) lines.push(` password ${renderPasswordField(tp.password, 'plain', true)}`);
       if (tp.autoEnroll) lines.push(` auto-enroll${tp.autoEnroll.percent ? ` ${tp.autoEnroll.percent}` : ''}${tp.autoEnroll.regenerate ? ' regenerate' : ''}`);
+      if (tp.certificateMap) lines.push(` match certificate ${tp.certificateMap}`);
       if (tp.fingerprint) lines.push(` fingerprint ${tp.fingerprint}`);
     }
+    lines.push(...certificateMapLines(this.certificateMaps));
     for (const server of this.pkiServers.values()) lines.push(...server.runningConfigLines());
     if (this.trustpool.cabundleUrl || this.trustpool.chainValidation) {
       lines.push('crypto pki trustpool policy');

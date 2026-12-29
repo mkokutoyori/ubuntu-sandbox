@@ -65,7 +65,7 @@ Depuis le poste de la cliente :
 ```console
 root@pc-client:~/achats# vu() { openssl s_client -connect boutique.combelune.example:443 -servername boutique.combelune.example < /dev/null 2> /dev/null | openssl x509 -noout "$@"; }
 root@pc-client:~/achats# vu -serial -enddate
-serial=23C0C6A10E8A99F96ABACBF3FC5C725E9C0BF665
+serial=482674344FB83DBE299C1334DAAC9B852424BB69
 notAfter=Apr  5 08:00:03 2027 GMT
 ```
 
@@ -73,7 +73,7 @@ notAfter=Apr  5 08:00:03 2027 GMT
 
 ```console
 root@srv-web:~/robot# renouveler boutique && renouveler artisans
-boutique : notAfter=Feb  4 17:07:25 2027 GMT
+boutique : notAfter=Feb  4 17:07:26 2027 GMT
 artisans : notAfter=Feb  4 17:07:26 2027 GMT
 ```
 
@@ -81,8 +81,8 @@ artisans : notAfter=Feb  4 17:07:26 2027 GMT
 
 ```console
 root@pc-client:~/achats# vu -serial -enddate
-serial=2A32F4CB382B87505D27E71886EFFE9A568C4DCE
-notAfter=Feb  4 17:07:25 2027 GMT
+serial=50CBD6A7E6C63C715A1CBE5FDA066B304285395A
+notAfter=Feb  4 17:07:26 2027 GMT
 root@pc-client:~/achats# curl -s https://boutique.combelune.example/ | head -n 3
 <html><body><h1>Fruitiere de Combelune - la boutique</h1></body></html>
 ```
@@ -103,7 +103,7 @@ root@srv-web:~/robot# renouveler boutique; echo "code $?"
 ssh: connect to host srv-ac.combelune.example port 22: Connection refused
 code 255
 root@srv-web:~/robot# openssl x509 -in /etc/nginx/tls/boutique-complet.crt -noout -enddate
-notAfter=Feb  4 17:07:25 2027 GMT
+notAfter=Feb  4 17:07:26 2027 GMT
 ```
 
 Le script s'arrête, dit pourquoi, rend un code d'erreur, et n'a **touché à rien** : le certificat en place est toujours le bon. Rouvrons :
