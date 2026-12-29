@@ -43,7 +43,7 @@ const INSIDE = ['interface GigabitEthernet0/0', 'nameif inside', 'ip address 10.
 
 async function hostOn(fw: AsaFirewall, address = '10.0.0.9'): Promise<LinuxPC> {
   const pc = new LinuxPC('linux-pc', 'PC1', 0, 0);
-  buildConnection(pc, 'eth0', fw, 'GigabitEthernet0/0');
+  buildConnection(pc, 'eth0', fw, 'GigabitEthernet0/0', 'ethernet');
   pc.getPort('eth0')!.configureIP(new IPAddress(address), new SubnetMask('255.255.255.0'));
   return pc;
 }
@@ -87,10 +87,10 @@ describe('ASA interfaces', () => {
     const [trunk, first, second] = sw.getPorts().map((port) => port.getName());
     await play(sw, 'enable', 'configure terminal', 'vlan 10', 'vlan 20', `interface ${trunk}`, 'switchport trunk encapsulation dot1q', 'switchport mode trunk', 'no shutdown',
       `interface ${first}`, 'switchport mode access', 'switchport access vlan 10', 'no shutdown', `interface ${second}`, 'switchport mode access', 'switchport access vlan 20', 'no shutdown', 'end');
-    buildConnection(fw, 'GigabitEthernet0/1', sw, trunk);
+    buildConnection(fw, 'GigabitEthernet0/1', sw, trunk, 'ethernet');
     const hosts = await Promise.all([[first, '10.10.0.9', '10.10.0.1'], [second, '10.20.0.9', '10.20.0.1']].map(async ([port, ip, gateway], at) => {
       const pc = new LinuxPC('linux-pc', `H${at}`, 0, 0);
-      buildConnection(pc, 'eth0', sw, port);
+      buildConnection(pc, 'eth0', sw, port, 'ethernet');
       pc.getPort('eth0')!.configureIP(new IPAddress(ip), new SubnetMask('255.255.255.0'));
       pc.setDefaultGateway(new IPAddress(gateway));
       return pc;
