@@ -8,13 +8,16 @@
  * their disk: the units a factory machine of that type runs are noted once, and
  * the constructor leaves them to the boot from the restored disk.
  *
- * Discriminated against 65485930d: 3 cases of 10 fall there, the one that counts
+ * Discriminated against 65485930d: 3 cases of 11 fall there, the one that counts
  * the starts of ssh and rsyslog (two per machine there) and the two on the disk
  * of a waiting machine, a state that does not exist there. Pass either way, as non-regression:
  * the units, processes and sockets of the reopened machine (witness), the unit
  * stopped with those that are part of it, the unit left disabled, the last
  * trigger of the timers, the machine saved powered off, the file of an older
- * version, and the machine added after the opening.
+ * version, the machine added after the opening, and the audit rules taken back
+ * with auditd stopped. That last one falls on 311bd7ceb: taking the rules back
+ * recorded ten add_rule lines in the kernel log, which 65485930d hid only
+ * because stopping every unit had just used up the printk rate limit.
  */
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import '@/network/devices/platforms/allPlatforms';
@@ -45,8 +48,8 @@ beforeEach(() => { vi.restoreAllMocks(); freshPage(); });
 const inside = (device: Equipment): Internals => device as unknown as Internals;
 const server = (name: string, type: DeviceType = 'linux-server'): LinuxServer => createDevice(type, 0, 0, name) as LinuxServer;
 
-function savedLab(devices: Equipment[]): TopologyExport {
-  return JSON.parse(JSON.stringify(exportTopology('lab', new Map(devices.map((d) => [d.getId(), d])), [], { moment: 'timePasses' }))) as TopologyExport;
+function savedLab(devices: Equipment[], options: Parameters<typeof exportTopology>[3] = { moment: 'timePasses' }): TopologyExport {
+  return JSON.parse(JSON.stringify(exportTopology('lab', new Map(devices.map((d) => [d.getId(), d])), [], options))) as TopologyExport;
 }
 
 async function reopen(saved: TopologyExport): Promise<LinuxServer[]> {
@@ -136,6 +139,18 @@ describe('the daemons of a reopened Linux machine', () => {
     expect(inside(again).executor.serviceMgr.isActive('ssh')).toBe(false);
     again.powerOn();
     expect((await again.executeCommand('systemctl is-active ssh rsyslog')).trim().split('\n')).toEqual(['active', 'active']);
+  });
+
+  it('takes back the audit rules of a machine whose auditd is stopped without a line in the kernel log', async () => {
+    const watched = server('A');
+    await watched.executeCommand('sudo auditctl -w /etc/hosts -p wa -k hotes');
+    await watched.executeCommand('sudo service auditd stop');
+    const saved = savedLab([watched, server('B')], { moment: 'frozen' });
+    await reopen(saved);
+    const [again] = await reopen(saved);
+    expect(await again.executeCommand('sudo auditctl -l')).toContain('-w /etc/hosts -p wa -k hotes');
+    expect(await again.executeCommand('systemctl is-active auditd')).toContain('inactive');
+    expect(await again.executeCommand('sudo dmesg')).not.toContain('op=add_rule');
   });
 
   it('opens a file of an older version, which carries neither services nor inodes', async () => {

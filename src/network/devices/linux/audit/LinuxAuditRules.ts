@@ -203,6 +203,18 @@ export class LinuxAuditRules {
     }
   }
 
+  private recording = true;
+
+  withoutRecording<T>(action: () => T): T {
+    const previous = this.recording;
+    this.recording = false;
+    try {
+      return action();
+    } finally {
+      this.recording = previous;
+    }
+  }
+
   private actor(): AuditActorContext {
     if (this.daemonActive) return { ...DEFAULT_ACTOR, auid: AUDIT_UNSET, ses: AUDIT_UNSET, comm: 'auditd', exe: '/usr/sbin/auditd' };
     return this.actorContextProvider?.() ?? DEFAULT_ACTOR;
@@ -275,6 +287,7 @@ export class LinuxAuditRules {
   }
 
   private admit(typeName: string): boolean {
+    if (!this.recording) return false;
     const type = nameToMsgType(typeName);
     if (type > 0) {
       if (!this.passesFilter(K.AUDIT_FILTER_EXCLUDE, type)) return false;
