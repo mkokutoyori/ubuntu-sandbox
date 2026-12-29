@@ -1,0 +1,248 @@
+import type { AsaInterfaceHost } from '@/cli/vendors/asa/asaInterfaceFamily';
+import { classfulMask, isValidIPv4, isValidSubnetMask, networkAddress } from '@/network/core/ip';
+import { MACAddress } from '../../../../../core/types';
+import type { AsaFirewall } from '../AsaFirewall';
+import { asaDefaultSecurityLevel } from '../AsaProfile';
+import { ASA_INCOMPLETE, ASA_INVALID_INPUT, asaSecurityLevelNotice } from '../AsaMessages';
+import { WordCursor } from '../acl/WordCursor';
+import { AsaInterfaceViews } from './AsaInterfaceViews';
+import { renderAsaRoutes } from './AsaRouteView';
+import { linesNaming } from './InterfaceNameReferences';
+
+const MAX_NAME = 48;
+const SUBINTERFACE = /^(.+)\.(\d+)$/;
+const MAX_SUBINTERFACE = 4294967293;
+const SPEED_CHOICES = [10, 100, 1000];
+
+export interface AsaInterfaceSelection {
+  enter(mode: 'config-if' | 'config-subif'): void;
+  replay(lines: readonly string[]): void;
+  configurationLines(): readonly string[];
+}
+
+export class AsaInterfaceCommands implements AsaInterfaceHost {
+  private selected?: string;
+  readonly views: AsaInterfaceViews;
+
+  constructor(private readonly fw: AsaFirewall, private readonly shell: AsaInterfaceSelection) {
+    this.views = new AsaInterfaceViews(fw);
+  }
+
+  forgetSelection(): void { this.selected = undefined; }
+
+  private current(): string {
+    if (this.selected === undefined || this.fw.getPort(this.selected) === undefined) throw new Error('no interface selected');
+    return this.selected;
+  }
+
+  selectInterface(text: string): string {
+    const name = this.fw.interfaceTyped(text);
+    if (name === undefined) return ASA_INVALID_INPUT;
+    const sub = SUBINTERFACE.exec(name);
+    if (sub !== null && this.fw.getPort(name) === undefined) {
+      if (Number(sub[2]) < 1 || Number(sub[2]) > MAX_SUBINTERFACE) return ASA_INVALID_INPUT;
+      this.fw.declareVlanInterface(name, sub[1], null);
+      this.fw.configureInterface(name, { up: true });
+    }
+    this.selected = name;
+    this.shell.enter(sub === null ? 'config-if' : 'config-subif');
+    return '';
+  }
+
+  removeInterface(text: string): string {
+    const name = this.fw.interfaceTyped(text);
+    if (name === undefined || this.fw.getVlanInterface(name) === undefined) return ASA_INVALID_INPUT;
+    this.withdrawName(name);
+    this.fw.removeVlanInterface(name);
+    if (this.selected === name) this.selected = undefined;
+    return '';
+  }
+
+  nameif(name: string | undefined): string {
+    const iface = this.current();
+    if (name === undefined) { this.withdrawName(iface); return ''; }
+    if (name.length > MAX_NAME || this.fw.getVlanInterface(iface)?.vid === null) return ASA_INVALID_INPUT;
+    const holder = this.fw.nameifHolder(name);
+    if (holder !== undefined && holder !== iface) return ASA_INVALID_INPUT;
+    const previous = this.fw.getZoneTable().zoneOf(iface);
+    if (previous === name) return '';
+    if (previous !== undefined) {
+      const level = this.fw.securityLevelOf(iface) ?? 0;
+      const references = linesNaming(previous, this.shell.configurationLines());
+      this.shell.replay(references.flatMap((reference) => reference.removal()));
+      this.fw.withdrawNameif(iface);
+      this.fw.nameif(iface, name, level);
+      this.shell.replay(references.flatMap((reference) => reference.renamed(name)));
+      return '';
+    }
+    const level = asaDefaultSecurityLevel(name.toLowerCase());
+    this.fw.nameif(iface, name, level);
+    return asaSecurityLevelNotice(name, level);
+  }
+
+  private withdrawName(iface: string): void {
+    const name = this.fw.getZoneTable().zoneOf(iface);
+    if (name === undefined) return;
+    this.shell.replay(linesNaming(name, this.shell.configurationLines()).flatMap((reference) => reference.removal()));
+    this.fw.withdrawNameif(iface);
+  }
+
+  securityLevel(level: string | undefined): string {
+    const iface = this.current();
+    const name = this.fw.getZoneTable().zoneOf(iface);
+    if (name === undefined) return level === undefined ? '' : ASA_INVALID_INPUT;
+    if (level === undefined) { this.fw.setSecurityLevel(iface, asaDefaultSecurityLevel(name.toLowerCase())); return ''; }
+    if (!/^\d+$/.test(level) || Number(level) > 100) return ASA_INVALID_INPUT;
+    return this.fw.setSecurityLevel(iface, Number(level)) ? '' : ASA_INVALID_INPUT;
+  }
+
+  ipAddress(text: string | undefined): string {
+    const iface = this.current();
+    if (text === undefined) {
+      this.fw.configureInterface(iface, { ip: '0.0.0.0', mask: '0.0.0.0' });
+      this.fw.runningState().addressMethods.delete(iface);
+      return '';
+    }
+    const words = WordCursor.of(text);
+    const address = words.require((word) => (isValidIPv4(word) ? word : undefined));
+    const mask = words.done() ? classfulMask(address) : words.require((word) => (isValidSubnetMask(word) ? word : undefined));
+    words.finish();
+    if (networkAddress(address, mask) === address && mask !== '255.255.255.255' && mask !== '255.255.255.254') return ASA_INVALID_INPUT;
+    this.fw.configureInterface(iface, { ip: address, mask });
+    this.fw.runningState().addressMethods.set(iface, this.fw.isReplaying() ? 'CONFIG' : 'manual');
+    return '';
+  }
+
+  vlan(id: string | undefined): string {
+    const iface = this.current();
+    const { parent } = this.fw.getVlanInterface(iface)!;
+    if (id === undefined) { this.fw.declareVlanInterface(iface, parent, null); return ''; }
+    const vid = Number(id);
+    if (!/^\d+$/.test(id) || vid < 1 || vid > 4094) return ASA_INVALID_INPUT;
+    const taken = this.fw.vlanInterfaceNames().some((name) => name !== iface && this.fw.getVlanInterface(name)?.parent === parent && this.fw.getVlanInterface(name)?.vid === vid);
+    if (taken) return ASA_INVALID_INPUT;
+    this.fw.declareVlanInterface(iface, parent, vid);
+    return '';
+  }
+
+  describe(text: string | undefined): string {
+    if (text !== undefined && text.length > 200) return ASA_INVALID_INPUT;
+    this.fw.configureInterface(this.current(), { description: text ?? '' });
+    return '';
+  }
+
+  shutdown(down: boolean): string {
+    this.fw.setInterfaceUp(this.current(), !down);
+    return '';
+  }
+
+  speed(value: string | undefined): string {
+    const port = this.fw.getPort(this.current())!;
+    const speed = Number(value);
+    if (value === undefined || value === 'auto') { port.setAutoNegotiation(true); this.fw.runningState().forcedSpeeds.delete(port.getName()); return ''; }
+    if (!SPEED_CHOICES.includes(speed)) return ASA_INVALID_INPUT;
+    port.setAutoNegotiation(false);
+    port.setSpeed(speed);
+    this.fw.runningState().forcedSpeeds.set(port.getName(), speed);
+    return '';
+  }
+
+  duplex(value: string | undefined): string {
+    const port = this.fw.getPort(this.current())!;
+    if (value !== 'full' && value !== 'half') {
+      this.fw.runningState().forcedDuplexes.delete(port.getName());
+      if (!this.fw.runningState().forcedSpeeds.has(port.getName())) port.setAutoNegotiation(true);
+      return '';
+    }
+    port.setAutoNegotiation(false);
+    port.setDuplex(value);
+    this.fw.runningState().forcedDuplexes.set(port.getName(), value);
+    return '';
+  }
+
+  managementOnly(reserved: boolean): string {
+    this.fw.setManagementOnly(this.current(), reserved);
+    return '';
+  }
+
+  mtu(nameif: string, bytes: string | undefined): string {
+    const port = this.fw.portNamed(nameif);
+    if (port === undefined) return ASA_INVALID_INPUT;
+    if (bytes === undefined) { this.fw.setInterfaceMtu(port, undefined); return ''; }
+    if (!/^\d+$/.test(bytes) || Number(bytes) < 64 || Number(bytes) > 9198) return ASA_INVALID_INPUT;
+    this.fw.setInterfaceMtu(port, Number(bytes));
+    return '';
+  }
+
+  staticArp(text: string, present: boolean): string {
+    const words = WordCursor.of(text);
+    const nameif = words.take();
+    const port = this.fw.portNamed(nameif);
+    if (port === undefined) return ASA_INVALID_INPUT;
+    const address = words.require((word) => (isValidIPv4(word) ? word : undefined));
+    const { staticArps } = this.fw.runningState();
+    const key = `${nameif} ${address}`;
+    if (!present) {
+      if (!staticArps.delete(key)) return ASA_INVALID_INPUT;
+      this.fw.getArpService().removeStatic(address, port);
+      return '';
+    }
+    const mac = words.require((word) => (/^[0-9a-f]{4}\.[0-9a-f]{4}\.[0-9a-f]{4}$/i.test(word) ? new MACAddress(word) : undefined));
+    words.finish();
+    this.fw.getArpService().setStatic(address, mac, port);
+    staticArps.set(key, mac.toCiscoString());
+    return '';
+  }
+
+  private portsAsked(text: string | undefined): readonly string[] | undefined {
+    if (text === undefined || text.trim() === '') return this.fw.interfaceNames();
+    const name = this.fw.nameifHolder(text.trim()) ?? this.fw.interfaceTyped(text);
+    return name === undefined || this.fw.getPort(name) === undefined ? undefined : [name];
+  }
+
+  showInterface(text: string | undefined): string {
+    const words = (text ?? '').trim().split(/\s+/).filter(Boolean);
+    const at = words.findIndex((word, index) => word.length >= 1 && 'ip'.startsWith(word.toLowerCase()) && index === words.length - 2);
+    const brief = at >= 0 && 'brief'.startsWith(words[at + 1].toLowerCase());
+    if (words[words.length - 1] === 'ip') return ASA_INCOMPLETE;
+    const ports = this.portsAsked((brief ? words.slice(0, at) : words).join(' '));
+    if (ports === undefined) return ASA_INVALID_INPUT;
+    return brief ? this.views.brief(ports) : ports.map((port) => this.views.detail(port)).join('\n');
+  }
+
+  showIpAddress(text: string | undefined): string {
+    const ports = this.portsAsked(text);
+    return ports === undefined ? ASA_INVALID_INPUT : this.views.addresses(ports);
+  }
+
+  showRoute(text: string | undefined): string {
+    const asked = text?.trim();
+    const iface = asked === undefined || asked === '' ? undefined : this.fw.nameifHolder(asked);
+    if (asked && iface === undefined && !isValidIPv4(asked.split(/\s+/)[0])) return ASA_INVALID_INPUT;
+    return renderAsaRoutes(this.fw, iface === undefined ? { destination: asked || undefined } : { iface });
+  }
+
+  showArp(): string {
+    const now = this.fw.now();
+    return this.fw.getArpService().entries().filter(({ entry }) => entry.type !== 'failed').map(({ address, entry }) => {
+      const age = entry.type === 'static' ? '-' : String(Math.max(0, Math.floor((now - entry.timestamp) / 1000)));
+      return `\t${this.fw.getZoneTable().zoneOf(entry.iface) ?? entry.iface} ${address} ${entry.mac.toCiscoString()} ${age}`;
+    }).join('\n');
+  }
+
+  clearArp(): string {
+    this.fw.getArpService().forgetLearned();
+    return '';
+  }
+
+  clearInterface(text: string | undefined): string {
+    const ports = this.portsAsked(text);
+    if (ports === undefined) return ASA_INVALID_INPUT;
+    for (const port of ports) this.fw.getPort(port)?.resetCounters();
+    return '';
+  }
+
+  showNames(): string {
+    return [...this.fw.runningState().names].map(([name, address]) => `name ${address} ${name}`).join('\n');
+  }
+}

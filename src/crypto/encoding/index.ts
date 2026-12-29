@@ -17,6 +17,8 @@ const codesOf = (text: string): readonly number[] => Array.from(text, (character
 const HEX_CODES = codesOf(HEX_ALPHABET);
 const BASE64_CODES = codesOf(BASE64_ALPHABET);
 const PADDING_CODE = '='.charCodeAt(0);
+const NOT_BASE64 = 0xff;
+const BASE64_VALUES = Uint8Array.from({ length: 128 }, (_, code) => (BASE64_CODES.includes(code) ? BASE64_CODES.indexOf(code) : NOT_BASE64));
 const HEX_PIECE = 2_048;
 const BASE64_PIECE = 3_072;
 
@@ -257,23 +259,25 @@ export function hexToBytes(hex: string): Uint8Array {
  * corrupt token fails fast rather than decoding to silent garbage.
  */
 export function base64ToBytes(b64: string): Uint8Array {
-  const clean = b64.replace(/=+$/, '');
-  const out: number[] = [];
+  let length = b64.length;
+  while (length > 0 && b64.charCodeAt(length - 1) === PADDING_CODE) length--;
+  const out = new Uint8Array(Math.floor((length * 3) / 4));
+  let written = 0;
   let buffer = 0;
   let bits = 0;
-  for (let i = 0; i < clean.length; i++) {
-    const idx = BASE64_ALPHABET.indexOf(clean[i]);
-    if (idx === -1) {
-      throw new Error(`base64ToBytes: invalid base64 character "${clean[i]}"`);
+  for (let i = 0; i < length; i++) {
+    const value = BASE64_VALUES[b64.charCodeAt(i)] ?? NOT_BASE64;
+    if (value === NOT_BASE64) {
+      throw new Error(`base64ToBytes: invalid base64 character "${b64[i]}"`);
     }
-    buffer = (buffer << 6) | idx;
+    buffer = (buffer << 6) | value;
     bits += 6;
     if (bits >= 8) {
       bits -= 8;
-      out.push((buffer >> bits) & 0xff);
+      out[written++] = buffer >> bits;
     }
   }
-  return Uint8Array.from(out);
+  return out;
 }
 
 /** Standard RFC 4648 base64 encoding (with `=` padding). */

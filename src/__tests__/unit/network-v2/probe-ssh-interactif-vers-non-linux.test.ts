@@ -155,7 +155,7 @@ async function asaLab(): Promise<LinuxPC> {
     'interface GigabitEthernet0/0', 'nameif inside', 'security-level 100',
     'ip address 10.0.2.2 255.255.255.0', 'no shutdown', 'exit',
     'username admin password Secret123 privilege 15',
-    'aaa authentication ssh console LOCAL',
+    'aaa authentication ssh console LOCAL', 'aaa authorization exec LOCAL auto-enable', 'enable password En4bleMe',
     'ssh 10.0.2.0 255.255.255.0 inside', 'end',
   ]) await fw.executeCommand(l);
   await settle();
@@ -218,7 +218,7 @@ describe('`ssh <equipement>` sans commande ouvre une vraie session', () => {
 
   it('pare-feu : la session s\'ouvre au lieu d\'etre refusee', async () => {
     const pc = await asaLab();
-    const out = await pc.executeCommand('ssh admin@10.0.2.2', 'Secret123\nenable\n\nshow version\nexit\n');
+    const out = await pc.executeCommand('ssh admin@10.0.2.2', 'Secret123\nenable\nEn4bleMe\nshow version\nexit\n');
     expect(out).not.toContain('Connection refused');
   }, 30000);
 
@@ -231,14 +231,14 @@ describe('`ssh <equipement>` sans commande ouvre une vraie session', () => {
 
   it('pare-feu : `enable` puis `show version` rendent la sortie de l\'ASA', async () => {
     const pc = await asaLab();
-    const out = await pc.executeCommand('ssh admin@10.0.2.2', 'Secret123\nenable\n\nshow version\nexit\n');
+    const out = await pc.executeCommand('ssh admin@10.0.2.2', 'Secret123\nenable\nEn4bleMe\nshow version\nexit\n');
     expect(out).toContain('Cisco Adaptive Security Appliance');
   }, 30000);
 
   it('l\'invite suit le mode : `FW1#disable` puis `FW1>enable`', async () => {
     const pc = await asaLab();
     const out = await pc.executeCommand(
-      'ssh admin@10.0.2.2', 'Secret123\ndisable\nenable\n\nshow version\nexit\n');
+      'ssh admin@10.0.2.2', 'Secret123\ndisable\nenable\nEn4bleMe\nshow version\nexit\n');
     expect(out).toContain('FW1#disable');
     expect(out).toContain('FW1>enable');
     expect(out).toContain('FW1#show version');

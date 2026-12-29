@@ -47,6 +47,7 @@ import { Port } from '@/network/hardware/Port';
 import type { NetemSpec } from '@/network/hardware/Netem';
 import type { LinuxMachine } from '@/network/devices/LinuxMachine';
 import type { WindowsPC } from '@/network/devices/WindowsPC';
+import type { WindowsFileSystem } from '@/network/devices/windows/WindowsFileSystem';
 import type { VpnPhonebookSnapshot } from '@/network/devices/windows/vpnPhonebook';
 import type { ScheduledTaskSnapshot } from '@/network/devices/windows/ScheduledTaskSnapshot';
 import type { WindowsUser, WindowsGroup } from '@/network/devices/windows/WindowsUserManager';
@@ -56,9 +57,9 @@ import type { WindowsService } from '@/network/devices/windows/WindowsServiceMan
 import { loadedOraclePlatform, loadOraclePlatform, oraclePlatform } from '@/adapters/oracle/OraclePlatform';
 import type { OracleControlFileState, OracleIdentityState, OracleTopologyState } from '@/terminal/commands/database';
 import { VirtualFileSystem, type INode } from '@/network/devices/linux/VirtualFileSystem';
-import { equalBytes, fileTextByteLength, fileTextToBytes } from '@/crypto/encoding/index';
-import { deflatedText, inflatedBytes, inflatedText, packedExactJson, packedJson, unpackedJson, withTextsUnpackedAhead } from './packedJson';
-import { bytesWithoutNulRuns, nulRunsOf, withNulRuns, withoutNulRuns, type NulRuns } from '@/network/core/nulRuns';
+import { bytesToFileText, equalBytes, fileTextByteLength, fileTextToBytes } from '@/crypto/encoding/index';
+import { deflatedBytes, inflatedBytes, inflatedText, packedExactJson, packedJson, packedTextIn, unpackedJson, withTextsUnpackedAhead } from './packedJson';
+import { bytesWithNulRuns, bytesWithoutNulRuns, nulRunsOf, withNulRuns, withoutNulRuns, type NulRuns } from '@/network/core/nulRuns';
 import type { SavedShadowCopies } from '@/network/devices/windows/backup/ShadowCopyStore';
 import { captureDeviceLogs, restoreDeviceLogs } from './savedLogs';
 import {
@@ -66,7 +67,7 @@ import {
   sameExtendedAttributes, type SavedExtendedAttributes, type SavedInode,
 } from './linuxInodeState';
 import { resumeSimulationClockAt, simulationDate, simulationNowMs, withSimulationClockHeldAt } from '@/network/core/SystemClock';
-import { isContentDeferred } from '@/network/core/DeferredContent';
+import { isContentDeferred, packedTextOf } from '@/network/core/DeferredContent';
 import type { DHCPClientLease } from '@/network/dhcp/types';
 import { followSavedAccountNumbers } from './linuxAccountNumbers';
 import { bondOptionLines } from '@/network/devices/linux/net/LinuxBonding';
@@ -581,19 +582,33 @@ function sameMetadata(baseline: INode | null, inode: INode): boolean {
 }
 
 const DEFLATED_FROM_LENGTH = 65_536;
+const MOST_BYTES_PER_CHARACTER = 3;
 const JOURNAL_SUFFIX = '.journal';
 
 function deflatedContent(content: string): Pick<TopologyFileExport, 'content' | 'encoding'> {
   if (content.length < DEFLATED_FROM_LENGTH) return { content };
-  const packed = deflatedText(content);
-  const faithful = packed.length < JSON.stringify(content).length && inflatedText(packed) === content;
-  return faithful ? { content: packed, encoding: 'deflate' } : { content };
+  const bytes = fileTextToBytes(content);
+  if (bytesToFileText(bytes) !== content) return { content };
+  const packed = deflatedBytes(bytes);
+  return packed.length < JSON.stringify(content).length ? { content: packed, encoding: 'deflate' } : { content };
 }
 
 function packedContent(runs: NulRuns): Pick<TopologyFileExport, 'content' | 'encoding'> {
   if (!runs.text.includes('\0')) return deflatedContent(runs.text);
   const deflated = deflatedContent(runs.text);
   return { content: deflated.content, encoding: deflated.encoding === 'deflate' ? 'deflated-nul-runs' : 'nul-runs' };
+}
+
+function packedBytes(content: Uint8Array): Pick<TopologyFileExport, 'content' | 'encoding'> | null {
+  const written = bytesWithNulRuns(content);
+  if (written.length < DEFLATED_FROM_LENGTH) return null;
+  const packed = deflatedBytes(written);
+  if (packed.length * MOST_BYTES_PER_CHARACTER >= written.length) return null;
+  return { content: packed, encoding: written.includes(0) ? 'deflated-nul-runs' : 'deflate' };
+}
+
+function savedBytes(content: Uint8Array): Pick<TopologyFileExport, 'content' | 'encoding'> {
+  return packedBytes(content) ?? packedContent(nulRunsOf(content));
 }
 
 function unpackedContent(file: TopologyFileExport): { text: string; bytes: number } {
@@ -614,12 +629,21 @@ function writeSavedFile(vfs: VirtualFileSystem, file: TopologyFileExport): boole
     const written = file.encoding === 'nul-runs' ? fileTextToBytes(file.content) : inflatedBytes(file.content);
     return vfs.writeFileBytes(file.path, bytesWithoutNulRuns(written), 0, 0, 0o022);
   }
+  const packed = file.encoding === 'deflate' ? packedTextIn(file.content) : null;
+  if (packed !== null) return vfs.writePackedText(file.path, packed, 0, 0, 0o022, file.size);
   const content = unpackedContent(file);
   return vfs.writeFile(file.path, content.text, 0, 0, 0o022, false, file.size ?? content.bytes);
 }
 
 function underLogRoot(path: string): boolean {
   return path.startsWith(`${LOG_ROOT}/`);
+}
+
+function savedMetadata(vfs: VirtualFileSystem, inode: INode, moment: boolean): Omit<TopologyFileExport, 'path' | 'content'> {
+  return {
+    uid: inode.uid, gid: inode.gid, mode: inode.permissions, ...(moment ? { mtime: inode.mtime } : {}),
+    ...nonDefaultAttributes(vfs.inodeFlags(inode)), ...extendedAttributesOf(inode),
+  };
 }
 
 function captureLinuxFiles(device: LinuxMachine, twin: LinuxMachine, moment: boolean): TopologyFileExport[] {
@@ -632,6 +656,11 @@ function captureLinuxFiles(device: LinuxMachine, twin: LinuxMachine, moment: boo
     const inode = vfs.resolveInode(path);
     if (!inode || inode.generator) continue; // synthetic — regenerated on read, not real content
     if (isContentDeferred(inode) && sameMetadata(pristine.resolveInode(path), inode)) continue;
+    const packed = packedTextOf(inode);
+    if (packed !== null) {
+      out.push({ path, ...(inode.size === packed.bytes ? {} : { size: inode.size }), content: packed.packed, encoding: 'deflate', ...savedMetadata(vfs, inode, moment) });
+      continue;
+    }
     const inBytes = moment && (path.endsWith(JOURNAL_SUFFIX) || vfs.isHeldInBytes(path));
     const content = inBytes ? vfs.readBytesAt(path, 0, Infinity) : vfs.readFile(path);
     if (content === null) continue;
@@ -641,9 +670,10 @@ function captureLinuxFiles(device: LinuxMachine, twin: LinuxMachine, moment: boo
       && (typeof content === 'string' ? pristine.readFile(path) === content : equalBytes(pristine.readBytesAt(path, 0, Infinity) ?? new Uint8Array(0), content))
       && pristine.inodeFlags(baseline) === attributes;
     if (unchanged) continue; // unmodified from a fresh boot — nothing to persist
-    const runs = typeof content === 'string' ? withNulRuns(content) : nulRunsOf(content);
-    const declaredSize = inode.size === runs.bytes ? {} : { size: inode.size };
-    out.push({ path, ...declaredSize, ...(moment || typeof content !== 'string' ? packedContent(runs) : deflatedContent(content)), uid: inode.uid, gid: inode.gid, mode: inode.permissions, ...(moment ? { mtime: inode.mtime } : {}), ...nonDefaultAttributes(attributes), ...extendedAttributesOf(inode) });
+    const runs = typeof content === 'string' ? withNulRuns(content) : null;
+    const declaredSize = inode.size === (runs?.bytes ?? content.length) ? {} : { size: inode.size };
+    const saved = typeof content !== 'string' ? savedBytes(content) : moment && runs !== null ? packedContent(runs) : deflatedContent(content);
+    out.push({ path, ...declaredSize, ...saved, ...savedMetadata(vfs, inode, moment) });
   }
   return out;
 }
@@ -748,11 +778,17 @@ function captureWindowsFiles(device: WindowsPC, twin: WindowsPC, moment: boolean
       const path = dir.path.endsWith('\\') ? dir.path + e.name : `${dir.path}\\${e.name}`;
       if (!isCapturableWindowsPath(path)) continue;
       if (isContentDeferred(e.entry)) continue;
+      const modified = moment ? { mtime: e.entry.mtime.getTime() } : {};
+      const packed = packedTextOf(e.entry);
+      if (packed !== null) {
+        out.push({ path, content: packed.packed, encoding: 'deflate', ...modified });
+        continue;
+      }
       const read = fs.withoutInspection(() => fs.readFile(path));
       if (!read.ok || read.content === undefined) continue;
       const base = pristine.readFile(path);
       if (base.ok && base.content === read.content) continue;
-      out.push({ path, ...deflatedContent(read.content), ...(moment ? { mtime: e.entry.mtime.getTime() } : {}) });
+      out.push({ path, ...deflatedContent(read.content), ...modified });
     }
   }
   return out;
@@ -770,6 +806,12 @@ function captureWindowsRemovals(device: WindowsPC, twin: WindowsPC): string[] {
   return collapseUnderRemoved(missing, '\\');
 }
 
+function writeSavedWindowsFile(fs: WindowsFileSystem, file: TopologyFileExport): void {
+  const packed = file.encoding === 'deflate' ? packedTextIn(file.content) : null;
+  if (packed === null) fs.createFile(file.path, unpackedContent(file).text);
+  else fs.createPackedFile(file.path, packed, packed.read().length);
+}
+
 function restoreWindowsFiles(
   device: WindowsPC, files: TopologyFileExport[], removedPaths: string[] = [],
 ): void {
@@ -781,7 +823,7 @@ function restoreWindowsFiles(
   for (const f of files) {
     const parent = f.path.slice(0, f.path.lastIndexOf('\\'));
     if (parent) fs.mkdirp(parent);
-    fs.withoutInspection(() => fs.createFile(f.path, unpackedContent(f).text));
+    fs.withoutInspection(() => writeSavedWindowsFile(fs, f));
     if (f.mtime !== undefined) fs.stampModified(f.path, f.mtime);
   }
 }
@@ -1599,6 +1641,8 @@ function captureDevice(
   if (belongsTo('Firewall', device) && belongsTo('Firewall', twin)) {
     const text = device.getRunningConfig();
     if (text && !sameText(text, twin.getRunningConfig())) entry.runningConfigText = text;
+    const saved = device.savedConfiguration();
+    if (saved !== null) entry.startupConfigText = saved;
   }
   if ((belongsTo('Router', device) && belongsTo('Router', twin)) || (belongsTo('Switch', device) && belongsTo('Switch', twin))) {
     const running = device.getRunningConfig();
@@ -2127,6 +2171,7 @@ async function rebuiltTopology(json: TopologyExport): Promise<ImportResult> {
       if (devData.windowsTeams) restoreWindowsTeams(device, devData.windowsTeams);
       if (devData.windowsScheduledTasks) device.restoreScheduledTasks(devData.windowsScheduledTasks);
     }
+    if (belongsTo('Firewall', device) && devData.startupConfigText) device.keepSavedConfiguration(devData.startupConfigText);
     if (belongsTo('Firewall', device) && devData.runningConfigText) {
       for (const rejected of await device.replayConfig(devData.runningConfigText)) {
         warnings.push(`${device.getName()}: ${rejected.line} -> ${rejected.reply}`);

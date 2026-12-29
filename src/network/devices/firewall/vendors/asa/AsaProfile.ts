@@ -13,6 +13,7 @@ export const ASA_PIPELINE: readonly string[] = Object.freeze([
   'mtu-check',
   'egress-zone',
   'policy-lookup',
+  'management-only',
   'egress-policy',
   'nat-source',
   'session-install',
@@ -71,6 +72,7 @@ export const ASA_PROFILE: FirewallProfile = Object.freeze({
   portPrefix: 'GigabitEthernet0/',
   portCount: 8,
   portFirstIndex: 0,
+  portsBootShutdown: true,
 
   chassis: Object.freeze({
     cpuCount: 1,

@@ -5,6 +5,7 @@
  * that provides access to device internals without tight coupling to WindowsPC.
  */
 
+import type { EventLogEntry } from './PSEventLogProvider';
 import { Port } from '../../hardware/Port';
 import { IPAddress, MACAddress, SubnetMask, IPv6Address, type IPv4Option } from '../../core/types';
 import type { ARPEntry, Echo6Options, PingResult, RouteRemovalFilter } from '../EndHost';
@@ -61,11 +62,7 @@ export interface WinCommandContext {
   /** Optional event-log provider — `wevtutil qe Security|System|...` reads here. */
   eventLog?: {
     getEntriesStructured: (logName: string, opts?: { newest?: number; entryType?: string; source?: string }) =>
-      Array<{
-        source: string; eventId: number; message: string;
-        index?: number; entryType?: string; timeGenerated?: Date;
-        data?: Record<string, string>;
-      }> | null;
+      EventLogEntry[] | null;
     /** `wevtutil el` — le vrai registre des journaux. */
     getAllLogsStructured?: () => Array<{ logName: string; entries: number; maxSizeKB: number }>;
     /** `wevtutil gl` / `gli` — configuration et statut d'un journal. */
@@ -87,7 +84,7 @@ export interface WinCommandContext {
     exportLog?: (logName: string, destination: string, overwrite: boolean) => string | null;
     /** `wevtutil qe /lf:` — relit un fichier exporté. */
     readExportedLog?: (path: string) => string | null;
-    readExportedEntries?: (path: string) => { channel: string; entries: import('./PSEventLogProvider').EventLogEntry[] } | null;
+    readExportedEntries?: (path: string) => { channel: string; entries: EventLogEntry[] } | null;
     /** `wevtutil al` — rend `null` en cas de succès, le refus sinon. */
     archiveExportedLog?: (path: string) => string | null;
     /** `wevtutil cl` — vide réellement le journal. */

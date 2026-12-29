@@ -105,6 +105,8 @@ async function lab(withAccess = true): Promise<{ pc: LinuxPC; fw: AsaFirewall }>
     lines.push(
       'username admin password Secret123 privilege 15',
       'aaa authentication ssh console LOCAL',
+      'aaa authentication telnet console LOCAL',
+      'enable password En4bleMe',
       'ssh 192.168.1.0 255.255.255.0 inside',
       'telnet 192.168.1.0 255.255.255.0 inside',
     );
@@ -171,7 +173,7 @@ describe('l\'ASA a un acces de gestion', () => {
   it('telnet ouvre la meme CLI, et `enable` y donne la sortie complete', async () => {
     const { pc } = await lab();
     const out = await pc.executeCommand(
-      `telnet ${FW_IP}`, 'admin\nSecret123\nenable\n\nshow version\nexit\n');
+      `telnet ${FW_IP}`, 'admin\nSecret123\nenable\nEn4bleMe\nshow version\nexit\n');
     expect(out).toContain('Cisco Adaptive Security Appliance');
   }, 30000);
 

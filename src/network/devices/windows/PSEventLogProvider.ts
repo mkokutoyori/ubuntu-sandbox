@@ -16,6 +16,8 @@ import { LAPS_OPERATIONAL_LOG } from './laps/LapsEvents';
 import { WINRM_OPERATIONAL_LOG } from './server/winrm/WinRmEvents';
 import { bootSecurityEvents, SYSTEM_LOGON_PRIVILEGES } from './eventlog/BootEvents';
 import { nanosecondStamp } from './eventlog/NanosecondStamp';
+import { EventWordings } from './eventlog/EventWordings';
+import { StoredEvent, type SavedEvent } from './eventlog/StoredEvent';
 import { channelGrants, type ChannelRight } from './eventlog/ChannelAccess';
 import { padToWidth } from '@/network/devices/shells/cli/TextTable';
 
@@ -169,9 +171,13 @@ const BOOT_LOGS = ['system', 'security'];
 export interface SavedEventLogs {
   readonly logs: ReadonlyArray<Omit<EventLogMetadata, 'created' | 'entries'> & {
     readonly created: Date | string;
-    readonly entries: ReadonlyArray<Omit<EventLogEntry, 'timeGenerated'> & { readonly timeGenerated: Date | string }>;
+    readonly entries: readonly SavedEvent[];
   }>;
   readonly nextRecordId?: number;
+}
+
+interface HeldLog extends EventLogMetadata {
+  entries: StoredEvent[];
 }
 
 export class PSEventLogProvider {
@@ -189,8 +195,9 @@ export class PSEventLogProvider {
   attachForwarder(fn: (logName: string, entry: EventLogEntry) => void): void {
     this.forwarder = fn;
   }
-  private logs: Map<string, EventLogMetadata>;
-  private readonly bootEntries: ReadonlySet<EventLogEntry>;
+  private readonly wordings = new EventWordings();
+  private logs: Map<string, HeldLog>;
+  private readonly bootEntries: ReadonlySet<StoredEvent>;
   /** Windows filesystem the `.evtx` files are written onto, when wired. */
   private fs: EvtxFilesystem | null = null;
 
@@ -198,15 +205,15 @@ export class PSEventLogProvider {
     this.logs = new Map();
     this.logs.set('system', {
       logName: 'System', created: simulationDate(), maxSizeKB: 20480, overflow: 'OverwriteOlder',
-      entries: buildSystemLog(numbering()),
+      entries: this.held(buildSystemLog(numbering())),
     });
     this.logs.set('application', {
       logName: 'Application', created: simulationDate(), maxSizeKB: 20480, overflow: 'OverwriteOlder',
-      entries: buildApplicationLog(numbering()),
+      entries: this.held(buildApplicationLog(numbering())),
     });
     this.logs.set('security', {
       logName: 'Security', created: simulationDate(), maxSizeKB: 131072, overflow: 'OverwriteOlder',
-      entries: buildSecurityLog(numbering()),
+      entries: this.held(buildSecurityLog(numbering())),
     });
     this.logs.set('setup', {
       logName: 'Setup', created: simulationDate(), maxSizeKB: 1028, overflow: 'OverwriteAsNeeded',
@@ -252,6 +259,10 @@ export class PSEventLogProvider {
     this.bootEntries = new Set(BOOT_LOGS.flatMap((name) => this.logs.get(name)?.entries ?? []));
   }
 
+  private held(entries: readonly SavedEvent[]): StoredEvent[] {
+    return entries.map((entry) => new StoredEvent(entry, this.wordings));
+  }
+
   recordNumbering(): Record<string, number> {
     return Object.fromEntries([...this.logs.values()].map((meta) => [meta.logName, meta.nextRecordId ?? entriesEnd(meta.entries)]));
   }
@@ -273,11 +284,11 @@ export class PSEventLogProvider {
       ...meta,
       nextRecordId: meta.nextRecordId ?? saved.nextRecordId,
       created: new Date(meta.created),
-      entries: meta.entries.map((entry) => ({ ...entry, timeGenerated: new Date(entry.timeGenerated) })),
+      entries: this.held(meta.entries),
     }]));
     for (const { name, entries } of boot) {
       const meta = this.logs.get(name);
-      meta?.entries.push(...entries.map((entry) => ({ ...entry, index: takeRecordId(meta) })));
+      meta?.entries.push(...this.held(entries.map((entry) => ({ ...entry.toJSON(), index: takeRecordId(meta) }))));
     }
     this.materialize();
   }
@@ -563,7 +574,7 @@ export class PSEventLogProvider {
     if (meta.enabled === false) return '';
     const ts = new Date(this.now());
     if (!this.makeRoom(meta, ts)) return '';
-    const entry: EventLogEntry = {
+    const entry = new StoredEvent({
       index: takeRecordId(meta),
       timeGenerated: ts,
       entryType,
@@ -572,8 +583,8 @@ export class PSEventLogProvider {
       category: '(0)',
       message,
       data,
-      ...(userSid === undefined ? {} : { userSid }),
-    };
+      userSid,
+    }, this.wordings);
     meta.entries.push(entry);
     this.resizeRecords(meta, renderRecord(entry).length);
     this.announceSource(meta.logName, source);
@@ -604,7 +615,7 @@ export class PSEventLogProvider {
   describeBootEvents(machine: string): void {
     for (const started of this.logs.get('system')?.entries ?? []) {
       if (started.source !== KERNEL_GENERAL || started.eventId !== OPERATING_SYSTEM_STARTED) continue;
-      started.message = `The operating system started at system time ${nanosecondStamp(started.timeGenerated.getTime())}.`;
+      started.describe(`The operating system started at system time ${nanosecondStamp(started.timeGenerated.getTime())}.`, started.data);
     }
     const meta = this.logs.get('security');
     if (meta === undefined) return;
@@ -613,8 +624,7 @@ export class PSEventLogProvider {
       const index = pending.findIndex((boot) => boot.eventId === entry.eventId);
       if (index < 0) continue;
       const [boot] = pending.splice(index, 1);
-      entry.message = boot.message;
-      entry.data = boot.data;
+      entry.describe(boot.message, boot.data);
     }
     this.materialize();
   }

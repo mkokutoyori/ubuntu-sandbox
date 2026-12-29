@@ -1,0 +1,90 @@
+import type { ArgumentSpec, EnumValue } from '../../ArgumentTypes';
+import type { CommandSpec, CommandStep } from '../../CommandTable';
+import { ASA_ALL_MODES, ASA_ENABLED_MODES } from './asaModes';
+
+export interface AsaAdministrationHost {
+  username(text: string, present: boolean): string;
+  enablePassword(text: string): string;
+  loginPassword(text: string | undefined): string;
+  authentication(service: string, method: string, present: boolean): string;
+  commandAuthorization(present: boolean): string;
+  execAuthorization(text: string | undefined): string;
+  maxFailedLogins(count: string | undefined): string;
+  privilege(text: string, present: boolean): string;
+  showLocalUsers(lockedOnly: boolean): string;
+  clearLocalUsers(what: 'lockout' | 'fail-attempts', text: string): string;
+  showCurrentPrivilege(): string;
+  nameAddress(text: string, present: boolean): string;
+}
+
+type Args = Readonly<Record<string, string | undefined>>;
+
+const rest = (name: string, description: string, alternatives: readonly EnumValue[] = [], optional = false): ArgumentSpec => ({
+  name, type: 'REST', description, ...(alternatives.length > 0 ? { alternatives, leadingOnly: true } : {}), ...(optional ? { optional: true } : {}),
+});
+
+const word = (name: string, description: string): ArgumentSpec => ({ name, type: 'WORD', description });
+
+const choice = (name: string, description: string, values: readonly EnumValue[]): ArgumentSpec => ({ name, type: 'ENUM', description, values });
+
+const CONSOLES: readonly EnumValue[] = [
+  { keyword: 'enable', description: 'Authenticate users who access privileged EXEC mode with the enable command' },
+  { keyword: 'http', description: 'Authenticate ASDM users who access the ASA over HTTPS' },
+  { keyword: 'serial', description: 'Authenticate users who access the ASA using the serial console port' },
+  { keyword: 'ssh', description: 'Authenticate users who access the ASA using SSH' },
+  { keyword: 'telnet', description: 'Authenticate users who access the ASA using Telnet' },
+];
+
+const PRIVILEGE_FORMS: readonly EnumValue[] = [
+  { keyword: 'clear', description: 'Set the privilege for the clear form of the command' },
+  { keyword: 'cmd', description: 'Set the privilege for the configure form of the command' },
+  { keyword: 'configure', description: 'Set the privilege for the configure form of the command' },
+  { keyword: 'level', description: 'Set the privilege for every form of the command' },
+  { keyword: 'show', description: 'Set the privilege for the show form of the command' },
+];
+
+const EXEC_SOURCES: readonly EnumValue[] = [
+  { keyword: 'LOCAL', description: 'Retrieve authorization attributes from the local user database' },
+  { keyword: 'authentication-server', description: 'Retrieve authorization attributes from the server that authenticated the user' },
+];
+
+export function asaAdministrationFamily(host: () => AsaAdministrationHost): CommandSpec[] {
+  const spec = (
+    id: string, path: readonly CommandStep[], description: string, modes: readonly string[],
+    run: (args: Args) => string, undo?: (args: Args) => string, undoOmitsArguments = false,
+  ): CommandSpec => ({
+    id, path, description, modes, minPrivilege: 0,
+    run: (_session: unknown, args: Args) => run(args),
+    ...(undo ? { undo: (_session: unknown, args: Args) => undo(args), undoOmitsArguments } : {}),
+  } as unknown as CommandSpec);
+
+  return [
+    spec('username', ['username', rest('account', 'Name of the user, then password, nopassword or privilege')], 'Configure user authentication local database', ['config'],
+      (args) => host().username(args.account ?? '', true), (args) => host().username(args.account ?? '', false)),
+    spec('enable-password', ['enable', 'password', rest('password', 'Up to 127 character password')], 'Configure password for the enable command', ['config'],
+      (args) => host().enablePassword(args.password ?? '')),
+    ...(['passwd', 'password'] as const).map((keyword) => spec(keyword, [keyword, rest('password', 'Up to 80 character password')], 'Change Telnet console access password', ['config'],
+      (args) => host().loginPassword(args.password), () => host().loginPassword(undefined), true)),
+    spec('aaa-authentication', ['aaa', 'authentication', choice('service', 'Access to authenticate', CONSOLES), 'console', word('method', 'LOCAL, the local user database')],
+      'Configure user authentication', ['config'],
+      (args) => host().authentication(args.service ?? '', args.method ?? '', true), (args) => host().authentication(args.service ?? '', args.method ?? '', false)),
+    spec('aaa-authorization-command', ['aaa', 'authorization', 'command', choice('method', 'Where the privileges come from', [{ keyword: 'LOCAL', description: 'Use the local command privilege levels' }])],
+      'Authorize the commands entered at the CLI', ['config'], () => host().commandAuthorization(true), () => host().commandAuthorization(false), true),
+    spec('aaa-authorization-exec', ['aaa', 'authorization', 'exec', rest('source', 'Where the authorization attributes come from', EXEC_SOURCES)],
+      'Perform administrative authorization for console connections', ['config'],
+      (args) => host().execAuthorization(args.source), () => host().execAuthorization(undefined), true),
+    spec('aaa-local-attempts', ['aaa', 'local', 'authentication', 'attempts', 'max-fail', word('count', '<1-16>  Maximum number of failed attempts')],
+      'Limit the consecutive failed local login attempts', ['config'],
+      (args) => host().maxFailedLogins(args.count), () => host().maxFailedLogins(undefined), true),
+    spec('privilege', ['privilege', rest('assignment', 'Form, level, mode and command', PRIVILEGE_FORMS)], 'Configure privilege levels for commands', ['config'],
+      (args) => host().privilege(args.assignment ?? '', true), (args) => host().privilege(args.assignment ?? '', false)),
+    spec('show-aaa-local-user', ['show', 'aaa', 'local', 'user', { ...choice('locked', 'Only the locked users', [{ keyword: 'locked', description: 'Show the users that are currently locked' }]), optional: true }],
+      'Show the failed attempts and the lockout status of the local users', ASA_ENABLED_MODES, (args) => host().showLocalUsers(args.locked !== undefined)),
+    ...(['lockout', 'fail-attempts'] as const).map((what) => spec(`clear-aaa-local-user-${what}`, ['clear', 'aaa', 'local', 'user', what, rest('user', 'username NAME, or all')],
+      what === 'lockout' ? 'Clear the lockout status of users' : 'Reset the number of failed attempts', ASA_ENABLED_MODES, (args) => host().clearLocalUsers(what, args.user ?? ''))),
+    spec('show-curpriv', ['show', 'curpriv'], 'Display current privilege level', ASA_ALL_MODES, () => host().showCurrentPrivilege()),
+    spec('names', ['names'], 'Enable name to IP address mapping', ['config'], () => ''),
+    spec('name', ['name', rest('entry', 'IP address, then the name')], 'Associate a name with an IP address', ['config'],
+      (args) => host().nameAddress(args.entry ?? '', true), (args) => host().nameAddress(args.entry ?? '', false)),
+  ];
+}

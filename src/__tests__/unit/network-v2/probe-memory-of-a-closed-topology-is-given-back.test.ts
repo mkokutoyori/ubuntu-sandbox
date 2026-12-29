@@ -13,27 +13,16 @@
  * Discriminated on edf0b1ec2: 9 of 10 cases fall. The one that passes either way is the witness, the machines still on the canvas.
  */
 import { beforeEach, describe, expect, it } from 'vitest';
-import { setFlagsFromString } from 'v8';
-import { runInNewContext } from 'vm';
 import { useNetworkStore } from '@/store/networkStore';
 import { exportTopology, importTopology } from '@/store/topologySerializer';
 import { loadAllDevicePlatforms } from '@/network/devices/platformLoaders';
 import { VirtualTimeScheduler, getDefaultScheduler, __setDefaultScheduler } from '@/events/Scheduler';
 import { getOracleDatabase, getRegisteredOracleDatabase, captureOracleState } from '@/terminal/commands/database';
-import { GappedBytes } from '@/network/devices/linux/journal/format/GappedBytes';
+import { SparseBytes } from '@/network/devices/linux/journal/format/SparseBytes';
 import { JournalFile, itemOf } from '@/network/devices/linux/journal/JournalFileSet';
 import type { Equipment } from '@/network';
+import { collectGarbage } from '../../support/heldMemory';
 import type { FortiGate } from '@/network/devices/firewall/vendors/fortios/FortiGate';
-
-setFlagsFromString('--expose_gc');
-const collect = runInNewContext('gc') as () => void;
-
-async function collectGarbage(): Promise<void> {
-  for (let turn = 0; turn < 4; turn++) {
-    await new Promise((resolve) => { setTimeout(resolve, 5); });
-    collect();
-  }
-}
 
 const store = () => useNetworkStore.getState();
 const TYPES = ['linux-pc', 'linux-server', 'windows-pc', 'router-cisco', 'router-huawei', 'switch-cisco', 'switch-generic', 'firewall-fortinet'] as const;
@@ -114,12 +103,15 @@ describe('an Oracle server', () => {
 });
 
 describe('the systemd journal', () => {
-  it('stores what was written, not the zeros that follow', () => {
+  it('stores what was written, not the zeros that follow', async () => {
     const file = new Uint8Array(8 * 1024 * 1024);
     file[100_000] = 7;
-    const bytes = new GappedBytes(64 * 1024);
+    const bytes = new SparseBytes(64 * 1024);
+    await collectGarbage();
+    const before = process.memoryUsage().arrayBuffers;
     bytes.load(file);
-    expect((bytes as unknown as { dense: Uint8Array }).dense.length).toBeLessThan(200_000);
+    await collectGarbage();
+    expect(process.memoryUsage().arrayBuffers - before).toBeLessThan(200_000);
     expect(bytes.capacity).toBe(file.length);
     expect(bytes.u8(100_000)).toBe(7);
     expect(bytes.u32(7_000_000)).toBe(0);

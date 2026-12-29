@@ -1,10 +1,33 @@
 import { bytesToBinaryString } from '@/crypto/encoding';
 
+const EQUALS = 0x3d;
+
 export type JournalField = readonly [string, Uint8Array];
 
+const NAMES_REMEMBERED = 1_024;
+const HASH_STEP = 31;
+const names = new Map<number, string>();
+
+function spells(name: string, payload: Uint8Array, length: number): boolean {
+  if (name.length !== length) return false;
+  for (let index = 0; index < length; index++) if (name.charCodeAt(index) !== payload[index]) return false;
+  return true;
+}
+
+function nameOf(payload: Uint8Array, length: number): string {
+  let hash = length;
+  for (let index = 0; index < length; index++) hash = (Math.imul(hash, HASH_STEP) + payload[index]) | 0;
+  const known = names.get(hash);
+  if (known !== undefined && spells(known, payload, length)) return known;
+  const name = bytesToBinaryString(payload.subarray(0, length));
+  if (names.size >= NAMES_REMEMBERED) names.clear();
+  names.set(hash, name);
+  return name;
+}
+
 export function journalFieldOf(payload: Uint8Array): JournalField {
-  const equals = payload.indexOf(0x3d);
-  return [bytesToBinaryString(payload.subarray(0, equals)), payload.slice(equals + 1)];
+  const equals = payload.indexOf(EQUALS);
+  return [nameOf(payload, equals < 0 ? payload.length - 1 : equals), payload.slice(equals + 1)];
 }
 
 export interface JournalRecord {
