@@ -12,6 +12,7 @@
 export { ikev2KeyringLegends } from './ikev2KeyringSpecs';
 import { ikev2KeyringPeerSpecs, ikev2KeyringSpecs, type KeyringSelection } from './ikev2KeyringSpecs';
 import { ikev2IdentitySpecs } from './ikev2IdentitySpecs';
+import { ikev2LocalEndSpecs } from './ikev2LocalEndSpecs';
 import { CommandTrie } from '../CommandTrie';
 import type { IKEv2Proposal } from '../../../ipsec/IPSecTypes';
 import type { CiscoShellContext } from './CiscoConfigCommands';
@@ -134,7 +135,7 @@ export function buildIKEv2GlobalCommands(trie: CommandTrie, ctx: CiscoShellConte
   trie.registerGreedy('crypto ikev2 policy', 'Define IKEv2 policy', (args) => {
     if (args.length < 1) return '% Incomplete command.';
     const name = args[0];
-    eng(ctx).getOrCreateIKEv2Policy(name);
+    eng(ctx).getOrCreateIKEv2Policy(name).localMatches ??= [];
     ctx.setSelectedIKEv2Policy(name);
     ctx.setMode('config-ikev2-policy');
     return '';
@@ -225,14 +226,6 @@ export function buildIKEv2PolicyCommands(trie: CommandTrie, ctx: CiscoShellConte
     if (args.length < 1) return '% Incomplete command.';
     const pol = eng(ctx).getOrCreateIKEv2Policy(priority);
     pol.proposalNames = pol.proposalNames.filter((name) => !args.includes(name));
-    return '';
-  });
-
-  trie.registerGreedy('match address local', 'Match local address for policy', (args) => {
-    const priority = ctx.getSelectedIKEv2Policy();
-    if (priority === null) return '% No IKEv2 policy selected';
-    const pol = eng(ctx).getOrCreateIKEv2Policy(priority);
-    pol.matchAddressLocal = args[0] || '';
     return '';
   });
 }
@@ -405,9 +398,6 @@ Readonly<Record<string, ArgumentSpec | readonly ArgumentSpec[] | null>> = {
 const IKEV2_POLICY_ARGUMENTS:
 Readonly<Record<string, ArgumentSpec | readonly ArgumentSpec[] | null>> = {
   proposal: listOf({ name: 'nom', type: 'WORD', description: 'Name of the IKEv2 proposal' }),
-  'match address local': {
-    name: 'adresse', type: 'IP_ADDR', description: 'Local address the policy matches',
-  },
 };
 
 const IKEV2_PROFILE_ARGUMENTS:
@@ -446,8 +436,14 @@ export function ikev2ProposalSpecs(ctx: CiscoShellContext): CommandSpec[] {
   );
 }
 
+const interfaceNamed = (ctx: CiscoShellContext) => (text: string): string | null => ctx.resolveInterfaceName(text);
+
 export function ikev2PolicySpecs(ctx: CiscoShellContext): CommandSpec[] {
-  return specsFromTrieRegistrations(
+  const criteria = () => {
+    const name = ctx.getSelectedIKEv2Policy();
+    return name === null ? null : eng(ctx).getOrCreateIKEv2Policy(name);
+  };
+  return [...ikev2LocalEndSpecs('config-ikev2-policy', () => ({ criteria, interfaceNamed: interfaceNamed(ctx) })), ...specsFromTrieRegistrations(
     (collector) =>
       buildIKEv2PolicyCommands(collector as unknown as CommandTrie, ctx),
     {
@@ -455,7 +451,7 @@ export function ikev2PolicySpecs(ctx: CiscoShellContext): CommandSpec[] {
       undoFromNegatedPaths: true,
       argumentFor: (path) => IKEV2_POLICY_ARGUMENTS[path],
     },
-  );
+  )];
 }
 
 export function ikev2KeyringFamily(ctx: CiscoShellContext): CommandSpec[] {
@@ -472,10 +468,11 @@ export function ikev2KeyringFamily(ctx: CiscoShellContext): CommandSpec[] {
 }
 
 export function ikev2ProfileSpecs(ctx: CiscoShellContext): CommandSpec[] {
-  return [...ikev2IdentitySpecs(() => {
+  const selected = () => {
     const name = ctx.getSelectedIKEv2Profile();
     return name ? eng(ctx).getOrCreateIKEv2Profile(name) : null;
-  }), ...specsFromTrieRegistrations(
+  };
+  return [...ikev2IdentitySpecs(selected), ...ikev2LocalEndSpecs('config-ikev2-profile', () => ({ criteria: selected, interfaceNamed: interfaceNamed(ctx) })), ...specsFromTrieRegistrations(
     (collector) =>
       buildIKEv2ProfileCommands(collector as unknown as CommandTrie, ctx),
     {

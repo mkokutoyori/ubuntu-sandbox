@@ -14,6 +14,7 @@ export interface IkeSaView {
   readonly version: IkeVersion;
   readonly connId: number;
   readonly localAddress: string;
+  readonly fvrf?: string;
   readonly remoteAddress: string;
   readonly port: number;
   readonly state: string;

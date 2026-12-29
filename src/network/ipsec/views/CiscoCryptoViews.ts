@@ -200,7 +200,7 @@ function ikev2SaLines(sa: IkeSaView, tunnelId: number, detail: boolean): string[
   const prf = (hashNameOf(agreed) ?? agreed).toUpperCase();
   const lines = [
     `${padToWidth(String(tunnelId), 10)}${padToWidth(`${sa.localAddress}/${sa.port}`, 22)}${padToWidth(`${sa.remoteAddress}/${sa.port}`, 22)}`
-      + `${padToWidth('none/none', 21)}${padToWidth(sa.state, 7)}`,
+      + `${padToWidth(`${sa.fvrf ?? 'none'}/none`, 21)}${padToWidth(sa.state, 7)}`,
     `      Encr: ${ikev2Cipher(sa.encryption)}, PRF: ${prf}, Hash: ${combined ? 'None' : ikev2Hash(sa.integrity)}, `
       + `DH Grp:${sa.dhGroup}, Auth sign: ${auth}, Auth verify: ${auth}`,
     `      Life/Active Time: ${sa.lifetimeSeconds}/${sa.ageSeconds} sec`,

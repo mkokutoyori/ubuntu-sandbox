@@ -12,6 +12,7 @@ export interface IpsecHost {
   _getHostsTable(): RouterHostsTable;
   _ipsecLocalIp(iface: string): string | null;
   _ipsecLocalIps(): string[];
+  _ipsecLocalEnd?(address: string, preferred?: string): import('./Ikev2LocalEnd').Ikev2LocalEnd;
   _ipsecInterfaceDown(iface: string): boolean;
   _ipsecEgressInterfaceFor(peerIp: string): string | undefined;
   _ipsecInterfaceMtu(iface: string): number | undefined;

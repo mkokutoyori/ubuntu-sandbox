@@ -108,6 +108,8 @@ import {
 import { IPSecSignalRefreshActor } from './actors';
 import { PkiKeyPair } from '../pki/PkiKeyPair';
 import { verificationToIkeReason } from './IkeCertAuthConfig';
+import { bestLocalMatch, localCriteriaLines, localEndMatches, type Ikev2LocalEnd } from './Ikev2LocalEnd';
+import { ikev2PolicyView } from './views/Ikev2PolicyView';
 import type { X509Certificate } from '../pki/X509Certificate';
 import type { VerificationFailure } from '../pki/CertificateVerifier';
 import { displayedSerial } from '../devices/router/pki/CertificateDisplay';
@@ -1556,10 +1558,20 @@ export class IPSecEngine implements IProtocolEngine {
     return profile?.remoteIdentities?.length === 0 && (profile.certificateMaps ?? []).length === 0;
   }
 
-  private tunnelEntryFor(peer: Ikev2Identity, certificate?: X509Certificate): CryptoMapEntry | null {
+  private localEndOf(address: string, egressIface?: string): Ikev2LocalEnd {
+    return this.router._ipsecLocalEnd?.(address, egressIface) ?? { address, interfaceName: null, fvrf: null };
+  }
+
+  private profileServesLocalEnd(entry: CryptoMapEntry | null | undefined, end: Ikev2LocalEnd): boolean {
+    const profile = this.ikev2ProfileOf(entry);
+    return profile?.remoteIdentities === undefined || localEndMatches(profile, end);
+  }
+
+  private tunnelEntryFor(peer: Ikev2Identity, end: Ikev2LocalEnd, certificate?: X509Certificate): CryptoMapEntry | null {
     const entries = [...this.tunnelProtection].map(([ifName, protection]) => this.buildTunnelProtectionEntry(ifName, protection))
       .filter((entry): entry is CryptoMapEntry => entry?.ikev2ProfileName !== undefined);
-    return entries.find((entry) => this.profileMatches(entry, peer, certificate)) ?? entries[0] ?? null;
+    const local = entries.filter((entry) => this.profileServesLocalEnd(entry, end));
+    return local.find((entry) => this.profileMatches(entry, peer, certificate)) ?? local[0] ?? entries[0] ?? null;
   }
 
   private peerIdentityAccepted(
@@ -4219,7 +4231,8 @@ export class IPSecEngine implements IProtocolEngine {
     this.attemptedIke.delete(peerIP);
     const policies: IkePolicyProposal[] = this.isakmpPoliciesFor([entry])
       .map((p) => ({ priority: p.priority, encryption: p.encryption, hash: p.hash, group: p.group, auth: p.auth, lifetime: p.lifetime }));
-    const ikev2Proposals = this.ikev2ProposalsOffered(entry);
+    const localEnd = this.localEndOf(localIP, egressIface);
+    const ikev2Proposals = this.ikev2ProposalsOffered(entry, localEnd);
     const haveIke = version === 2 ? ikev2Proposals.length > 0 : policies.length > 0;
     if (!haveIke || transforms.length === 0) {
       this.createFailedIKESA(peerIP, 'initiator', 'No local policy/transform');
@@ -4230,6 +4243,10 @@ export class IPSecEngine implements IProtocolEngine {
       : this.findISAKMPPSK(entry, peerIP, ...this.hostnamesFor(peerIP));
     if (version === 2 && this.profileIsIncomplete(entry)) {
       this.createFailedIKESA(peerIP, 'initiator', 'IKEv2 profile is incomplete: no match statement');
+      return false;
+    }
+    if (version === 2 && !this.profileServesLocalEnd(entry, localEnd)) {
+      this.createFailedIKESA(peerIP, 'initiator', 'IKEv2 profile does not match the local address or FVRF');
       return false;
     }
     const { value: identity, kind: identityType } = this.announcedIdentity(entry, version, apparentSrcIP);
@@ -4316,12 +4333,20 @@ export class IPSecEngine implements IProtocolEngine {
     return false;
   }
 
-  private ikev2ProposalsOffered(entry: CryptoMapEntry): IkeV2ProposalWire[] {
+  private policyProposals(end: Ikev2LocalEnd): IKEv2Proposal[] | null {
+    const complete = [...this.ikev2Policies.values()].filter((policy) => policy.localMatches !== undefined && policy.proposalNames.length > 0);
+    if (complete.length === 0) return null;
+    return (bestLocalMatch(complete, end)?.proposalNames ?? [])
+      .map((name) => this.ikev2Proposals.get(name)).filter((proposal) => proposal !== undefined);
+  }
+
+  private ikev2ProposalsOffered(entry: CryptoMapEntry, end: Ikev2LocalEnd): IkeV2ProposalWire[] {
+    const selected = entry.ikev2ProposalNames === undefined ? this.policyProposals(end) : null;
     const own = this.ikev2Proposals.get(entry.ikev2ProfileName ?? '');
     const referenced = entry.ikev2ProposalNames;
     const named = [...this.ikev2Policies.values()].flatMap((policy) => policy.proposalNames ?? []);
     const offered = own ? [own] : named.map((name) => this.ikev2Proposals.get(name)).filter((p): p is IKEv2Proposal => p !== undefined);
-    return (offered.length > 0 && referenced === undefined ? offered : this.ikev2ProposalsAmong(referenced))
+    return (selected ?? (offered.length > 0 && referenced === undefined ? offered : this.ikev2ProposalsAmong(referenced)))
       .map((p) => ({ name: p.name, encryption: [...p.encryption], integrity: [...p.integrity], dhGroup: [...p.dhGroup], prf: [...(p.prf ?? [])] }));
   }
 
@@ -4709,7 +4734,7 @@ export class IPSecEngine implements IProtocolEngine {
     const dpd = this.resolveIkev2Dpd(pending.entry);
     const lifetime = this.resolveIkev2Lifetime(pending.entry);
     this.ikev2SADB.set(srcIp, {
-      peerIP: srcIp, localIP: pending.localIP, status: 'READY',
+      peerIP: srcIp, localIP: pending.localIP, fvrf: this.localEndOf(pending.localIP, pending.egressIface).fvrf ?? undefined, status: 'READY',
       spiLocal: pending.offer.initiatorSpi, spiRemote: pending.responderSpi, role: 'Initiator',
       proposalUsed: chosen.propName, encryptionUsed: chosen.enc,
       integrityUsed: chosen.int, prfUsed: chosen.prf, dhGroupUsed: chosen.grp,
@@ -4989,7 +5014,8 @@ export class IPSecEngine implements IProtocolEngine {
       ? candidates.flatMap((entry) => entry.ikev2ProposalNames ?? []) : undefined;
     const wanted = session.offer.keyExchange?.group;
     let acceptable: IkeV2Chosen | undefined;
-    for (const mine of this.ikev2ProposalsAmong(referenced)) {
+    const selected = referenced === undefined ? this.policyProposals(this.localEndOf(session.dstIp)) : null;
+    for (const mine of selected ?? this.ikev2ProposalsAmong(referenced)) {
       for (const off of session.offer.ikev2Proposals ?? []) {
         const algorithms = agreedIkev2Algorithms(mine, off);
         const groups = mine.dhGroup.filter((g) => off.dhGroup.includes(g));
@@ -5053,10 +5079,12 @@ export class IPSecEngine implements IProtocolEngine {
     const compatible = this.entriesForPeer(offer.identity, srcIp).filter((entry) => this.acceptsExchange(entry, offer));
     const presented = ikev2IdentityOf(offer.identity, offer.identityType);
     const shown = offer.certPayload?.cert as X509Certificate | undefined;
-    const recognised = isV2 ? compatible.filter((entry) => this.profileMatches(entry, presented, shown)) : compatible;
-    session.peerEntry = this.entryServing(recognised, offer, srcIp) ?? compatible[0] ?? (isV2 ? this.tunnelEntryFor(presented, shown) : null);
+    const localEnd = this.localEndOf(session.dstIp);
+    const recognised = isV2
+      ? compatible.filter((entry) => this.profileServesLocalEnd(entry, localEnd) && this.profileMatches(entry, presented, shown)) : compatible;
+    session.peerEntry = this.entryServing(recognised, offer, srcIp) ?? compatible[0] ?? (isV2 ? this.tunnelEntryFor(presented, localEnd, shown) : null);
     const peerEntry = session.peerEntry;
-    if (isV2 && !this.profileMatches(peerEntry, presented, shown)) return 'Peer ID mismatch';
+    if (isV2 && !(this.profileServesLocalEnd(peerEntry, localEnd) && this.profileMatches(peerEntry, presented, shown))) return 'Peer ID mismatch';
     const certAuth = this.certAuthOf(peerEntry);
     const usingEap = offer.authMode === 'eap';
     const usingCert = !usingEap && offer.authMode !== 'rsa-encr' && (offer.authMode === 'x509' || !!certAuth);
@@ -5197,7 +5225,7 @@ export class IPSecEngine implements IProtocolEngine {
       const lifetime = this.resolveIkev2Lifetime(peerEntry);
       this.ikeSADB.delete(srcIp);
       this.ikev2SADB.set(srcIp, {
-        peerIP: srcIp, localIP: dstIp, status: 'READY',
+        peerIP: srcIp, localIP: dstIp, fvrf: this.localEndOf(dstIp).fvrf ?? undefined, status: 'READY',
         spiLocal: session.responderSpi, spiRemote: offer.initiatorSpi, role: 'Responder',
         proposalUsed: chosen.propName, encryptionUsed: chosen.enc,
         integrityUsed: chosen.int, prfUsed: chosen.prf, dhGroupUsed: chosen.grp,
@@ -5849,7 +5877,7 @@ export class IPSecEngine implements IProtocolEngine {
     const now = simulationNowMs();
     const views: IkeSaView[] = [];
     const common = (sa: IKE_SA | IKEv2_SA, entry: CryptoMapEntry | undefined) => ({
-      connId: this.connIdOf(sa), localAddress: sa.localIP, remoteAddress: sa.peerIP, port: sa.natT ? 4500 : 500,
+      connId: this.connIdOf(sa), localAddress: sa.localIP, fvrf: 'fvrf' in sa ? sa.fvrf : undefined, remoteAddress: sa.peerIP, port: sa.natT ? 4500 : 500,
       lifetimeSeconds: sa.lifetime, ageSeconds: Math.min(sa.lifetime, Math.floor((now - sa.created) / 1000)),
       establishedAtMs: sa.created, natTraversal: sa.natT, livenessRequests: sa.dpdSeq ?? 0,
       localIdentity: this.ikeContexts.get(sa.peerIP)?.localId ?? entry?.localIdentity ?? sa.localIP,
@@ -6356,14 +6384,7 @@ export class IPSecEngine implements IProtocolEngine {
 
   showCryptoIKEv2Policy(): string {
     if (this.ikev2Policies.size === 0) return 'No IKEv2 policies configured.';
-    const lines: string[] = [];
-    for (const [key, pol] of this.ikev2Policies) {
-      lines.push(`IKEv2 Policy : ${key}`);
-      lines.push(`  Match fvrf  : any`);
-      lines.push(`  Proposals   : ${pol.proposalNames.length > 0 ? pol.proposalNames.join(', ') : '(none)'}`);
-      lines.push('');
-    }
-    return lines.join('\n');
+    return [...this.ikev2Policies].map(([name, policy]) => ikev2PolicyView(name, policy)).join('\n');
   }
 
   showCryptoIKEv2Profile(): string {
@@ -6689,7 +6710,7 @@ export class IPSecEngine implements IProtocolEngine {
     for (const [, pol] of this.ikev2Policies) {
       lines.push(`crypto ikev2 policy ${pol.priority}`);
       for (const n of pol.proposalNames) lines.push(` proposal ${n}`);
-      if (pol.matchAddressLocal) lines.push(` match address local ${pol.matchAddressLocal}`);
+      lines.push(...localCriteriaLines(pol));
     }
     for (const [, kr] of this.ikev2Keyrings) {
       lines.push(`crypto ikev2 keyring ${kr.name}`);
@@ -6700,6 +6721,7 @@ export class IPSecEngine implements IProtocolEngine {
     }
     for (const [, prof] of this.ikev2Profiles) {
       lines.push(`crypto ikev2 profile ${prof.name}`);
+      lines.push(...localCriteriaLines(prof));
       for (const match of prof.remoteIdentities ?? []) lines.push(` match identity remote ${remoteMatchLine(match)}`);
       for (const label of prof.certificateMaps ?? []) lines.push(` match certificate ${label}`);
       if (prof.identityLocal) lines.push(` identity local ${describeLocalIdentity(prof.identityLocal)}`);

@@ -5,6 +5,7 @@
  * crypto maps, dynamic maps, and SA databases.
  */
 
+import type { Ikev2LocalCriteria } from './Ikev2LocalEnd';
 import type { Ikev2IdentityKind, Ikev2LocalIdentity, Ikev2RemoteMatch } from './Ikev2Identity';
 import type { IPv4Packet } from '../core/types';
 import type { IkeHeader } from './exchange/IkeExchange';
@@ -183,15 +184,14 @@ export interface IKEv2Proposal {
   prf?: string[];
 }
 
-export interface IKEv2Policy {
+export interface IKEv2Policy extends Ikev2LocalCriteria {
   priority: string | number;
   proposalNames: string[];
-  matchAddressLocal?: string;
 }
 
 export type { IKEv2Keyring, IKEv2KeyringPeer } from './Ikev2Keyring';
 
-export interface IKEv2Profile {
+export interface IKEv2Profile extends Ikev2LocalCriteria {
   name: string;
   remoteIdentities?: Ikev2RemoteMatch[];
   certificateMaps?: string[];
@@ -511,6 +511,7 @@ export function isIkeMessage(p: unknown): p is IkeMessage {
 export interface IKEv2_SA {
   peerIP: string;
   localIP: string;
+  fvrf?: string;
   status: 'READY' | 'DELETED';
   spiLocal: string;
   spiRemote: string;

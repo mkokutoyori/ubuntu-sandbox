@@ -1,5 +1,6 @@
 import type { DPDConfig, IKEv2Profile } from '../IPSecTypes';
 import { IPSEC_CONSTANTS } from '@/network/core/constants';
+import { describeLocalMatch } from '../Ikev2LocalEnd';
 import { describeLocalIdentity, describeRemoteMatch } from '../Ikev2Identity';
 
 export interface Ikev2ProfileUse {
@@ -15,7 +16,8 @@ export function ikev2ProfileView(profile: IKEv2Profile, use: Ikev2ProfileUse): s
   const { dpd } = use;
   const maps = profile.certificateMaps ?? [];
   return [
-    `IKEv2 profile: ${profile.name}`, ` Ref Count: ${use.references}`, ' Match criteria:', '  Fvrf: global', '  Local address/interface: none',
+    `IKEv2 profile: ${profile.name}`, ` Ref Count: ${use.references}`, ' Match criteria:', `  Fvrf: ${profile.fvrf ?? 'global'}`,
+    ...(profile.localMatches?.length ? ['  Local address/interface:', ...profile.localMatches.map((match) => `   ${describeLocalMatch(match)}`)] : ['  Local address/interface: none']),
     '  Identities:', ...orNone((profile.remoteIdentities ?? []).map(describeRemoteMatch)), ...(maps.length === 0 ? ['  Certificate maps: none'] : ['  Certificate maps:', ...maps.map((label) => `   ${label}`)]),
     ` Local identity: ${profile.identityLocal ? describeLocalIdentity(profile.identityLocal) : 'none'}`, ' Remote identity: none',
     ` Local authentication method: ${profile.authLocal || 'none'}`, ` Remote authentication method(s): ${profile.authRemote || 'none'}`,
