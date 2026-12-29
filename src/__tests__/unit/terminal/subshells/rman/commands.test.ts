@@ -128,11 +128,10 @@ describe('RmanCommandDispatcher — matching', () => {
     }
   });
 
-  it('HELP returns the command list', () => {
+  it('HELP is no RMAN command', () => {
     const { cmdCtx } = buildCtx();
-    const d = new RmanCommandDispatcher();
-    const r = d.dispatch('HELP', cmdCtx);
-    if (r.ok) expect(r.value.some(l => /BACKUP/.test(l))).toBe(true);
+    const r = new RmanCommandDispatcher().dispatch('HELP', cmdCtx);
+    expect(r.ok).toBe(false);
   });
 
   it('registerCommand extends the dispatcher (Open/Closed)', () => {

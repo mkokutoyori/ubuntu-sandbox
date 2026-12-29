@@ -13,6 +13,7 @@ import type { IRmanCommand, RmanCommandContext } from './types';
 import { RMAN_ERRORS, rmanFailure, rmanMessage, rmanStack } from '../core/RmanMessages';
 import { formatFailureTime, rmanWall } from '../core/pureUtils';
 import { rememberChannelOptions } from '../core/channelAllocation';
+import { channelConnectionRefusal } from '../core/channelConnection';
 
 export class AllocateChannelCommand implements IRmanCommand<string[]> {
   readonly name = 'ALLOCATE CHANNEL';
@@ -27,6 +28,8 @@ export class AllocateChannelCommand implements IRmanCommand<string[]> {
     if (cmdCtx.userChannels.has(alias)) {
       return err(rmanStack(rmanMessage(RMAN_ERRORS.RMAN_03002_FAILURE_AT, 'allocate', formatFailureTime(rmanWall(cmdCtx.ctx))), rmanMessage(RMAN_ERRORS.RMAN_06013, alias)));
     }
+    const refusal = channelConnectionRefusal(alias, args[2], cmdCtx.ctx);
+    if (refusal !== null) return err(refusal);
     const r = cmdCtx.pool.allocate(alias);
     if (!r.ok) return r as Result<string[], RmanError>;
     const handle = r.value;

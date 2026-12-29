@@ -15,6 +15,7 @@ import type { IRetentionPolicy, RetentionKind } from './IRetentionPolicy';
 import type { BackupSet } from '../catalog/types';
 import { isKept } from '../catalog/keep';
 import { simulationNowMs } from '@/network/core/SystemClock';
+import { newestFirst } from '../catalog/completionOrder';
 
 export class RedundancyPolicy implements IRetentionPolicy {
   readonly kind: RetentionKind = 'redundancy';
@@ -38,11 +39,10 @@ export class RedundancyPolicy implements IRetentionPolicy {
 const isLevelOne = (set: BackupSet): boolean => set.type === 'INCREMENTAL_1';
 
 export function obsoleteBaseBackups(live: ReadonlyArray<BackupSet>, copiesToKeep: number): BackupSet[] {
-  const newestFirst = live.filter(set => !isLevelOne(set)).sort((a, b) => b.completionTime - a.completionTime);
   const copiesPerFile = new Map<number, number>();
   const copiesPerType = new Map<string, number>();
   const obsolete: BackupSet[] = [];
-  for (const set of newestFirst) {
+  for (const set of live.filter(set => !isLevelOne(set)).sort(newestFirst)) {
     const files = set.datafiles.map(entry => entry.fileNo);
     const alreadyKept = files.length > 0
       ? files.every(fileNo => (copiesPerFile.get(fileNo) ?? 0) >= copiesToKeep)

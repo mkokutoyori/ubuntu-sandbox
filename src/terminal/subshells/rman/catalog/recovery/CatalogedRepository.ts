@@ -12,6 +12,7 @@ import type { IRmanCatalogRepository } from '../IRmanCatalogRepository';
 import type { BackupPiece, BackupSet, BackupType, CatalogSnapshot, DatafileEntry, PieceStatus } from '../types';
 import { catalogTime } from './CatalogStore';
 import type { CatalogRow, CatalogValue } from './records';
+import { newestFirst } from '../completionOrder';
 
 export interface CatalogReading {
   records(table: string): readonly CatalogRow[];
@@ -89,7 +90,7 @@ export class CatalogedRepository implements IRmanCatalogRepository {
   }
 
   listObsolete(redundancy: number): Result<BackupSet[], RmanError> {
-    return ok(this._sets().sort((a, b) => b.completionTime - a.completionTime).slice(redundancy));
+    return ok(this._sets().sort(newestFirst).slice(redundancy));
   }
 
   keyed(logs: ReadonlyArray<ArchivedLogRecord>): ReadonlyArray<ArchivedLogRecord> {

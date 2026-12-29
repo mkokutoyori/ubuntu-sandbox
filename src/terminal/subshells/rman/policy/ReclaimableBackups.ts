@@ -1,13 +1,14 @@
 import { isInsideRecoveryArea } from '@/database/oracle/storage/RecoveryArea';
 import type { BackupSet } from '../catalog/types';
 import type { IRetentionPolicy } from './IRetentionPolicy';
+import { oldestFirst } from '../catalog/completionOrder';
 
 export function obsoleteSetsInRecoveryArea(
   sets: ReadonlyArray<BackupSet>, policy: IRetentionPolicy, destination: string, nowMs: number,
 ): BackupSet[] {
   return policy.findObsolete(sets, nowMs)
     .filter(set => set.pieces.some(piece => isInsideRecoveryArea(piece.path, destination)))
-    .sort((a, b) => a.completionTime - b.completionTime);
+    .sort(oldestFirst);
 }
 
 export function reclaimableBytesInRecoveryArea(

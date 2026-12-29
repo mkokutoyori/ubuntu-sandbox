@@ -92,9 +92,10 @@ function statementError(source: string, root: RmanGrammarRoot, start: SourcePosi
   return errorBefore(body, root, start, terminated || !isLineCommand(body) ? ';' : 'newline');
 }
 
-function errorBefore(body: string, root: RmanGrammarRoot, start: SourcePosition, end: StatementEnd): RmanError | null {
+function errorBefore(body: string, root: RmanGrammarRoot, start: SourcePosition, end: StatementEnd, endsAt?: SourcePosition): RmanError | null {
   const refusal = syntaxRefusal(body, root, end);
-  return refusal === null ? null : errorAt(refusal, positionOf(refusal.index, body, start));
+  if (refusal === null) return null;
+  return errorAt(refusal, refusal.index === body.length && endsAt !== undefined ? endsAt : positionOf(refusal.index, body, start));
 }
 
 export function promptSyntaxError(source: string): RmanError | null {
@@ -109,8 +110,8 @@ export function openingSyntaxError(source: string): RmanError | null {
   return errorBefore(source, 'prompt', START_OF_INPUT, 'unfinished');
 }
 
-export function braceSyntaxError(unterminated: string, line: number, column: number): RmanError | null {
-  return errorBefore(unterminated, 'block', { line, column }, '}');
+export function braceSyntaxError(unterminated: string, start: SourcePosition, brace: SourcePosition): RmanError | null {
+  return errorBefore(unterminated, 'block', start, '}', brace);
 }
 
 export function isRefusedBeforeItsEnd(source: string, root: RmanGrammarRoot): boolean {

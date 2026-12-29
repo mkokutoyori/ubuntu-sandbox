@@ -84,6 +84,7 @@ import { archivedLogIdentity, archivedLogOfSequence, archivedLogTimeFailure, cur
 import { archivedLogKeptLines, deletionPolicyAllows, parseDeletionRule } from '../policy/archivedLogDeletionPolicy';
 import { RMAN_CURRENT_LOG_ARCHIVED, RMAN_ERRORS, rmanAutobackupCreateFailed, rmanDatabaseNotMounted, OS_ERROR_NO_SUCH_FILE, rmanFailure, rmanBareMessage, rmanInstanceDown, rmanMessage, rmanStack } from '../core/RmanMessages';
 import { unknownTargetFailure } from '../core/unknownTarget';
+import { newestFirst } from '../catalog/completionOrder';
 
 type SystemFile = 'CONTROLFILE' | 'SPFILE';
 
@@ -1358,10 +1359,10 @@ export class RmanJobEngine implements IRmanJobEngine {
       const unknown = unknownTargetFailure(known, { fileNo: params.fileNo, tablespace: params.tablespace });
       if (unknown !== null) return err(unknown);
     }
-    const newestFirst = [...copies].reverse();
+    const latestCopies = [...copies].reverse();
     const restrictedTo = params.copyPaths === undefined ? undefined : params.copyPaths.split('\n');
     const chosen = new Map<number, BackupSet>();
-    for (const set of newestFirst) {
+    for (const set of latestCopies) {
       const fileNo = set.datafiles[0]?.fileNo;
       if (fileNo === undefined || chosen.has(fileNo)) continue;
       if (wantedFiles !== undefined && !wantedFiles.includes(fileNo)) continue;
@@ -1448,9 +1449,8 @@ export class RmanJobEngine implements IRmanJobEngine {
   }
 
   private _newestImages(sets: ReadonlyArray<BackupSet>): Record<string, string> {
-    const newestFirst = [...sets].sort((x, y) => y.completionTime - x.completionTime || y.bsKey - x.bsKey);
     const images: Record<string, string> = {};
-    for (const set of newestFirst) {
+    for (const set of [...sets].sort(newestFirst)) {
       for (const piece of set.pieces) {
         for (const [path, body] of Object.entries(parseBackupPieceImage(this._readText(piece.path))?.datafiles ?? {})) images[path] ??= body;
       }

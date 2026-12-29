@@ -37,26 +37,26 @@ export class BlockBody {
   close(typed: string, brace: number): RmanError | null {
     this._line++;
     const inside = typed.slice(0, brace);
+    const bracePosition = { line: this._line, column: brace + 1 };
     const statements = this._read(inside);
     for (const statement of statements) {
       const unterminated = statement.endsWithTheLine && inside.trim() !== '' && !statement.source.trimEnd().endsWith(';');
-      const error = (unterminated ? braceSyntaxError : blockSyntaxError)(statement.source, statement.line, statement.column);
+      const error = unterminated ? braceSyntaxError(statement.source, statement, bracePosition) : blockSyntaxError(statement.source, statement.line, statement.column);
       if (error !== null) return error;
       if (statement.text !== '') this._statements.push(statement.text);
     }
     const unfinished = this._reader.pendingStatement();
     if (unfinished.pieces.length > 0) {
-      const { source, line, column } = this._placed(unfinished);
-      return braceSyntaxError(source + ' '.repeat(Math.max(0, inside.length - inside.trimEnd().length - (source.length - source.trimEnd().length))), line, column);
+      const statement = this._placed(unfinished, this._reader.nextLine - 1);
+      return braceSyntaxError(statement.source, statement, bracePosition);
     }
-    return this._line === 1 && this._statements.length === 0 ? braceSyntaxError('', 1, brace + 1) : null;
+    return this._line === 1 && this._statements.length === 0 ? braceSyntaxError('', bracePosition, bracePosition) : null;
   }
 
-  private _placed({ pieces }: ReadStatement): BodyStatement {
+  private _placed({ pieces }: ReadStatement, currentLine = pieces[pieces.length - 1].line): BodyStatement {
     const [first] = pieces;
-    const last = pieces[pieces.length - 1];
     const source = pieces.map((piece, index) => `${index === 0 ? '' : '\n'.repeat(Math.max(1, piece.line - pieces[index - 1].line))}${piece.text}`).join('');
-    return { text: withoutTerminator(pieces.map(piece => piece.text.trim()).join(' ')), source, line: this._line - Math.max(0, last.line - first.line), column: first.column };
+    return { text: withoutTerminator(pieces.map(piece => piece.text.trim()).join(' ')), source, line: this._line - Math.max(0, currentLine - first.line), column: first.column };
   }
 
   private _read(typed: string): BodyStatement[] {

@@ -5,6 +5,7 @@ import { renderTable, type TableColumn, type TableStyle } from '@/network/device
 import { copyCountOf, copyNumbersOf, pieceCountOf, piecesOfCopy } from './backupSetCopies';
 import { NO_ARCHIVED_LOG } from './datafileCopyListing';
 import { isBackupOf } from './archivedLogRange';
+import { newestFirst } from '../catalog/completionOrder';
 
 const RMAN_TABLE: TableStyle = { gap: 1, rule: true };
 const RMAN_NESTED_TABLE: TableStyle = { gap: 1, rule: true, indent: '  ' };
@@ -262,10 +263,10 @@ export function restorePreviewLines(
   const fuzziness = Math.max(startScn, ...toRecover);
   const neededRange = (firstScn: number, nextScn: number): boolean => nextScn > startScn && (untilScn === undefined || firstScn < untilScn);
   const needed = logs.filter(log => log.expired !== true && log.unavailable !== true && neededRange(log.firstScn, log.nextScn));
-  const newestFirst = [...archivedLogSets].sort((a, b) => b.completionTime - a.completionTime || b.bsKey - a.bsKey);
-  const missing = newestFirst.flatMap(set => set.archivedLogs ?? [])
+  const suppliers = [...archivedLogSets].sort(newestFirst);
+  const missing = suppliers.flatMap(set => set.archivedLogs ?? [])
     .filter(entry => neededRange(entry.lowScn, entry.nextScn) && !needed.some(log => isBackupOf(entry, log)));
-  const logSuppliers = [...new Set(missing.map(entry => newestFirst.find(set => (set.archivedLogs ?? []).some(held => isBackupOf(held, { ...entry, firstScn: entry.lowScn })))))]
+  const logSuppliers = [...new Set(missing.map(entry => suppliers.find(set => (set.archivedLogs ?? []).some(held => isBackupOf(held, { ...entry, firstScn: entry.lowScn })))))]
     .filter((set): set is BackupSet => set !== undefined)
     .sort((a, b) => a.bsKey - b.bsKey);
   const listed = [...sets, ...logSuppliers];
