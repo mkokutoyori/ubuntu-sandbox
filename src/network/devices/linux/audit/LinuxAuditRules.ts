@@ -1,3 +1,4 @@
+import { ADM_GID } from '../iam/fs/SystemAccounts';
 import type { VirtualFileSystem } from '../VirtualFileSystem';
 import type { LinuxAuditLog, LinuxAuditRecord } from './LinuxAuditLog';
 import { AUDIT_PATHS } from './LinuxAuditLog';
@@ -90,7 +91,7 @@ export const AUDIT_PACKAGE_FILES: readonly string[] = [
 ];
 
 export function provisionAuditPackageFiles(vfs: VirtualFileSystem): void {
-  vfs.mkdirp(AUDIT_PATHS.dir, 0o750, 0, 0);
+  vfs.mkdirp(AUDIT_PATHS.dir, 0o750, 0, ADM_GID);
   vfs.mkdirp('/etc/audit', 0o750, 0, 0);
   vfs.mkdirp('/etc/audit/rules.d', 0o750, 0, 0);
   vfs.mkdirp('/etc/audit/plugins.d', 0o750, 0, 0);

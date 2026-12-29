@@ -1,3 +1,4 @@
+import { ADM_GID } from '../iam/fs/SystemAccounts';
 import { UNATTENDED_UPGRADES_MESSAGE_FILES } from '../system/DynamicMotdFiles';
 export const UNATTENDED_UPGRADES_CONFIGURATION = '/etc/apt/apt.conf.d/50unattended-upgrades';
 export const AUTO_UPGRADES_CONFIGURATION = '/etc/apt/apt.conf.d/20auto-upgrades';
@@ -169,7 +170,6 @@ interface PackageFileSystem {
   createFileAt(path: string, content: string, mode: number, uid: number, gid: number): unknown;
 }
 
-const ADM_GID = 4;
 
 export function provisionUnattendedUpgrades(vfs: PackageFileSystem): void {
   for (const [path, content] of UNATTENDED_UPGRADES_PACKAGE_FILES) {

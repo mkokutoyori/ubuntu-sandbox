@@ -69,6 +69,7 @@ import { remembering } from '@/network/core/Remembered';
 
 import type { EnabledState, ServiceState } from '../os/OSService';
 import { DEFAULT_LISTENER } from '@/database/oracle/listener/ListenerConfiguration';
+import { INTERFACE_CONFIGURING_UNIT, unitsLeftToTheRestoredDisk } from './systemd/RestoredBoot';
 import { listenerUnit } from '@/database/oracle/listener/ListenerUnit';
 import { ORACLE_CONFIG } from '@/database/oracle/OracleConfig';
 import { renderInstalledUnit } from './service/InstalledUnit';
@@ -1143,7 +1144,35 @@ export class LinuxServiceManager {
   ) {
     this.bootstrapDefaultUnits();
     this.daemonReload();
-    this.startEnabledServices();
+    const awaited = unitsLeftToTheRestoredDisk();
+    if (awaited === null) this.startEnabledServices();
+    else this.awaitTheRestoredDisk(awaited);
+  }
+
+  private unitsAwaitingBoot: Set<string> | null = null;
+
+  private awaitTheRestoredDisk(awaited: ReadonlySet<string>): void {
+    this.startInOrder([...this.units.values()].filter(({ name }) => awaited.has(name) && this.startsBeforeTheDisk(name)));
+    for (const unit of this.units.values()) {
+      if (awaited.has(unit.name) && unitSuffix(unit.name) === 'timer') this.timers.touchFirstStamp(unit.name, this.timerSettings(unit));
+    }
+    this.unitsAwaitingBoot = new Set(awaited);
+  }
+
+  private startsBeforeTheDisk(name: string): boolean {
+    return name === INTERFACE_CONFIGURING_UNIT || this.socketsTriggering(INTERFACE_CONFIGURING_UNIT).includes(name);
+  }
+
+  runsOnceBooted(name: string): boolean {
+    return this.unitsAwaitingBoot?.has(name) ?? this.isActive(name);
+  }
+
+  runningUnits(): string[] {
+    return [...this.units.values()].filter((unit) => this.isUp(unit)).map(({ name }) => name);
+  }
+
+  private isUp(u: LinuxService): boolean {
+    return u.state === 'active' || (u.state === 'activating' && u.enabled === 'enabled');
   }
 
   /**
@@ -1306,13 +1335,20 @@ export class LinuxServiceManager {
   }
 
   private jobEngine(patient = false): SystemdJobEngine {
+    const awaited = this.unitsAwaitingBoot;
+    const activate = (n: string): Eventual<OperationResult> => this.startOne(n, patient);
+    const startAtBoot = (n: string): Eventual<OperationResult> => {
+      awaited?.add(n);
+      return this.startsBeforeTheDisk(n) ? activate(n) : { ok: true };
+    };
     return new SystemdJobEngine({
       graph: () => this.dependencyGraph(),
-      isActive: (n) => this.isActive(n),
+      isActive: (n) => this.runsOnceBooted(n),
       exists: (n) => this.units.has(n),
       isMasked: (n) => this.units.get(n)?.enabled === 'masked',
-      activate: (n) => this.startOne(n, patient),
+      activate: awaited === null ? activate : startAtBoot,
       deactivate: (n) => whenReady(this.stopOne(n, patient), (outcome) => {
+        awaited?.delete(n);
         if (unitSuffix(n) !== 'service') this.collectTransient(n);
         return outcome;
       }),
@@ -2170,23 +2206,27 @@ export class LinuxServiceManager {
   }
 
   stopForShutdown(): void {
+    this.unitsAwaitingBoot?.clear();
     this.stopEveryUnit();
   }
 
   bootEnabledUnits(): void {
+    this.unitsAwaitingBoot = null;
     this.environment.clear();
     this.daemonReload();
     this.startEnabledServices();
   }
 
   bootUnitsThatWereRunning(keptRunning: ReadonlySet<string>, whileDown: () => void): void {
-    const running = this.stopEveryUnit(keptRunning);
+    const stopped = this.stopEveryUnit(keptRunning);
+    const running = this.unitsAwaitingBoot ?? new Set(stopped);
+    this.unitsAwaitingBoot = null;
     whileDown();
     this.environment.clear();
     this.daemonReload();
     const reached = this.dependencyGraph().activationClosure(this.defaultTarget());
     this.startInOrder([...this.units.values()].filter((u) =>
-      this.isTargetReached(u, reached) || (running.includes(u.name) && u.enabled !== 'masked')));
+      this.isTargetReached(u, reached) || (running.has(u.name) && u.enabled !== 'masked')));
   }
 
   private stopEveryUnit(keptRunning: ReadonlySet<string> = new Set()): string[] {
@@ -2204,7 +2244,7 @@ export class LinuxServiceManager {
       u.failedReason = undefined;
       u.lastExit = undefined;
       if (u.state === 'active' || u.state === 'activating') {
-        if (u.state === 'active' || u.enabled === 'enabled') running.push(u.name);
+        if (this.isUp(u)) running.push(u.name);
         this.stopOne(u.name);
       } else if (u.state === 'failed') {
         u.state = 'inactive';

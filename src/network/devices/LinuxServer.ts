@@ -22,6 +22,7 @@ import { RadiusTcpServer } from '../radius/RadiusTcpTransport';
 import { formatRadiusAttribute } from '../radius/attributeText';
 import { RADIUS_PACKET_NAME } from '../radius/types';
 import { RadiusdService, CLIENTS_CONF_PATH, USERS_FILE_PATH, RADIUSD_CONF_PATH } from './linux/freeradius/RadiusdService';
+import { DEFAULT_RADIUS_LOG_FILE } from './linux/freeradius/RadiusdLogConfig';
 import { DEFAULT_RADIUSD_CONF, DEFAULT_PROXY_CONF, REALM_MODULE } from './linux/freeradius/DefaultRadiusdConf';
 import { RADZAP_PATH, RADZAP_SCRIPT } from './linux/freeradius/DefaultRadzap';
 import { DEFAULT_SITE, STATUS_SITE, CONTROL_SOCKET_SITE } from './linux/freeradius/DefaultSites';
@@ -94,7 +95,7 @@ export class LinuxServer extends LinuxMachine {
     // gap for sshd — so `getRadiusServer()` keeps working exactly as it did
     // before this PRD item (default clients.conf/users, always reachable),
     // while `systemctl stop/restart/reload freeradius` now do something real.
-    this.applyRadiusd(this.radiusd.start());
+    if (this.executor.serviceMgr.isActive('freeradius')) this.applyRadiusd(this.radiusd.start());
 
     const smtpSubject = `CN=${this.getHostname()}`;
     let smtpTlsConfig: TlsServerConfig | null = null;
@@ -148,7 +149,8 @@ export class LinuxServer extends LinuxMachine {
   /** Real freeradius ships a working-but-minimal default config (localhost-only client, no users) — so does this. */
   private seedDefaultRadiusdConfig(): void {
     const dir = CLIENTS_CONF_PATH.slice(0, CLIENTS_CONF_PATH.lastIndexOf('/'));
-    if (!this.executor.vfs.exists(dir)) this.executor.vfs.mkdirp(dir, 0o755, 0, 0);
+    const logDirectory = DEFAULT_RADIUS_LOG_FILE.slice(0, DEFAULT_RADIUS_LOG_FILE.lastIndexOf('/'));
+    for (const each of [dir, logDirectory]) if (!this.executor.vfs.exists(each)) this.executor.vfs.mkdirp(each, 0o755, 0, 0);
     if (!this.executor.vfs.exists(CLIENTS_CONF_PATH)) {
       this.executor.vfs.writeFile(
         CLIENTS_CONF_PATH,

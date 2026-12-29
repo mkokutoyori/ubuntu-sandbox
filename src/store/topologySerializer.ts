@@ -39,6 +39,7 @@ import {
   IPAddress, IPv6Address, MACAddress, resetCounters, SubnetMask, type ConnectionType, type DeviceType, type PortDuplex,
 } from '@/network/core/types';
 import { isDevicePlatformLoaded } from '@/network/devices/deviceBuilders';
+import { factoryUnitsOf, withUnitsLeftToTheRestoredDisk } from '@/network/devices/linux/systemd/RestoredBoot';
 import { createDevice, reserveDeviceName, resetDeviceCounters } from '@/network/devices/deviceFactoryCore';
 import { hasDevicePlatform, loadDevicePlatforms } from '@/network/devices/platformLoaders';
 import type { Equipment } from '@/network/equipment/Equipment';
@@ -1075,6 +1076,7 @@ function serviceMgrOf(device: LinuxMachine): {
   mask(n: string): unknown; unmask(n: string): unknown;
   start(n: string): unknown; stop(n: string): unknown;
   restart(n: string): unknown;
+  runsOnceBooted(n: string): boolean;
   daemonReload(): void;
 } {
   return (device as unknown as {
@@ -1170,9 +1172,9 @@ function restoreLinuxServices(
       }
     }
 
-    const isActive = unit.state === 'active';
-    if (saved.active && !isActive && !endsByItself(unit)) mgr.start(saved.name);
-    if (!saved.active && isActive) mgr.stop(saved.name);
+    const runs = mgr.runsOnceBooted(saved.name);
+    if (saved.active && !runs && !endsByItself(unit)) mgr.start(saved.name);
+    if (!saved.active && runs) mgr.stop(saved.name);
   }
 }
 
@@ -1909,7 +1911,9 @@ function installationInstant(devices: Iterable<Equipment>): string | undefined {
 }
 
 function installedDevice(saved: TopologyDeviceExport): Equipment {
-  const device = createDevice(saved.type, saved.x, saved.y, saved.name);
+  const running = factoryUnitsOf(saved.type);
+  const build = (): Equipment => createDevice(saved.type, saved.x, saved.y, saved.name);
+  const device = running === undefined ? build() : withUnitsLeftToTheRestoredDisk(running, build);
   device.setName(saved.name);
   device.setHostname(saved.hostname ?? saved.name);
   if (saved.isPoweredOn) device.powerOn();

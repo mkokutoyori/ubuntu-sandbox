@@ -12,6 +12,7 @@ const ONE_TIME_BASES: ReadonlySet<TimerBase> = new Set<TimerBase>(['OnActiveSec'
 const RECURRING_BASES: ReadonlySet<TimerBase> = new Set<TimerBase>(['OnUnitActiveSec', 'OnUnitInactiveSec']);
 const FIXED_DELAY_HASH_KEY = Uint8Array.from([0x51, 0x0a, 0xdb, 0x76, 0x29, 0x51, 0x42, 0xc2, 0x80, 0x35, 0xea, 0xe6, 0x8e, 0x3a, 0x37, 0xbd]);
 const STAMP_DIRECTORY = '/var/lib/systemd/timers';
+const stampOf = (unit: string): string => `${STAMP_DIRECTORY}/stamp-${unit}`;
 const MINUTE_USEC = 60 * USEC_PER_SEC;
 
 export type TimerBase = MonotonicBase | 'OnCalendar';
@@ -211,8 +212,13 @@ export class TimerUnits {
     return { realtime, monotonic: Math.max(0, realtime - this.host.bootUsec()) };
   }
 
+  touchFirstStamp(unit: string, settings: TimerSettings): void {
+    const path = stampOf(unit);
+    if (settings.persistent && this.host.stampUsec(path) === null) this.host.touchStamp(path);
+  }
+
   private readStamp(timer: ArmedTimer): void {
-    const path = `${STAMP_DIRECTORY}/stamp-${timer.unit}`;
+    const path = stampOf(timer.unit);
     const stamped = this.host.stampUsec(path);
     if (stamped === null) this.host.touchStamp(path);
     else if (stamped < this.host.nowUsec()) timer.last = { realtime: stamped, monotonic: 0 };
@@ -220,7 +226,7 @@ export class TimerUnits {
 
   private enterRunning(timer: ArmedTimer): void {
     timer.last = this.momentAt();
-    if (timer.settings.persistent) this.host.touchStamp(`${STAMP_DIRECTORY}/stamp-${timer.unit}`);
+    if (timer.settings.persistent) this.host.touchStamp(stampOf(timer.unit));
     this.enter(timer, 'running');
     this.host.start(timer.activates);
     if (this.armed.get(timer.unit) === timer && timer.state === 'running' && this.host.triggered(timer.activates)?.inactive !== false) this.enterWaiting(timer);
