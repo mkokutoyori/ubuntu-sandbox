@@ -2226,7 +2226,7 @@ export class LinuxServiceManager {
     this.daemonReload();
     const reached = this.dependencyGraph().activationClosure(this.defaultTarget());
     this.startInOrder([...this.units.values()].filter((u) =>
-      this.isTargetReached(u, reached) || (running.has(u.name) && u.enabled !== 'masked')));
+      this.isTargetReached(u, reached) || (running.has(u.name) && u.state !== 'active' && u.enabled !== 'masked')));
   }
 
   private stopEveryUnit(keptRunning: ReadonlySet<string> = new Set()): string[] {

@@ -1,7 +1,7 @@
 /**
  * A Linux machine of a reopened lab does not start daemons it is about to stop.
  *
- * Measured on the lab 36-portable-vole of the Linux security book (10 Linux
+ * Measured on the lab 36-portable-vole of the Linux security book (10 machines, 5 of them Linux
  * machines): every machine was built as a factory machine, started all its
  * units, was given its saved disk, stopped every unit, then started them again;
  * the first start took 40 % of the opening. The machines of a type now wait for
