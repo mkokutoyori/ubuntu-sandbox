@@ -10,6 +10,7 @@ import type { CiscoSoftwareIdentity } from './CiscoPlatform';
 export interface IpSshHost {
   sshConfig(): SshConfig;
   hasRsaKeys(): boolean;
+  refreshSshAvailability(): void;
   software(): CiscoSoftwareIdentity;
 }
 
@@ -40,6 +41,10 @@ const REESSAIS: ArgumentSpec = {
 const INTERFACE_SOURCE: ArgumentSpec = {
   name: 'interface', type: 'INTERFACE',
   description: 'Interface the SSH client sources from',
+};
+
+const KEYPAIR_NAME: ArgumentSpec = {
+  name: 'keypair', type: 'WORD', description: 'Name of the RSA key pair',
 };
 
 const TAILLE_DH: ArgumentSpec = {
@@ -254,6 +259,16 @@ export function ipSshSpecs(ctx: () => IpSshHost): CommandSpec[] {
         return '';
       },
       (_session, args) => retirerDeLaListe(ctx(), 'server', 'authentication', [args.method])),
+
+    spec('rsa-keypair-name', ['ip', 'ssh', 'rsa', 'keypair-name', KEYPAIR_NAME], 'RSA key pair the SSH server uses',
+      (_session, args) => { ctx().sshConfig().rsaKeypairName = args.keypair; ctx().refreshSshAvailability(); return ''; },
+      (_session, args) => {
+        const ssh = ctx().sshConfig();
+        if (args.keypair !== undefined && args.keypair !== ssh.rsaKeypairName) return '';
+        delete ssh.rsaKeypairName;
+        ctx().refreshSshAvailability();
+        return '';
+      }),
 
     spec('scp-server', ['ip', 'scp', 'server', 'enable'], 'Enable the SCP server',
       () => { ctx().sshConfig().scpServerEnabled = true; return ''; },

@@ -52,6 +52,7 @@ import { tcpFlagBits, type TcpSegment } from '../tcp/types';
 import { primaryShellKindFor } from '@/shell/shellKind';
 import { makeVlanTag } from '../layers/link/vlan/VlanTag';
 import { AdditionalRsaHostKey } from '../protocols/ssh/server/SshdRsaHostKey';
+import { DeviceHostKey, type DeviceHostKeySpec } from '../protocols/ssh/server/DeviceHostKey';
 import { millisecondsSinceUtcMidnight, simulationNowMs } from '@/network/core/SystemClock';
 
 import { PathClock } from '../core/time/PathClock';
@@ -111,7 +112,7 @@ import type { SshServerConfig } from '../protocols/ssh/server/ISshServerContext'
 import type { RouterSftpSource } from '../protocols/ssh/sftp/RouterSftpFileSystem';
 import { TelnetServerHandler } from '../protocols/telnet/TelnetServerHandler';
 import { RouterTelnetServerContext } from '../protocols/telnet/RouterTelnetServerContext';
-import { SshHostKey, type SshKeyAlgorithm } from '../protocols/ssh/SshHostKey';
+import type { SshHostKey } from '../protocols/ssh/SshHostKey';
 import type { SshTransportPolicy } from '../protocols/ssh/server/ISshServerContext';
 import { FtpServer } from '../ftp/FtpServer';
 import { RouterSftpFileSystem } from '../protocols/ssh/sftp/RouterSftpFileSystem';
@@ -1324,9 +1325,9 @@ export abstract class Router extends Equipment implements CredentialAuthenticato
     return src ?? null;
   }
 
-  private _sshHostKeyCache: { readonly tag: string; readonly key: SshHostKey } | null = null;
+  private readonly deviceHostKey = new DeviceHostKey();
 
-  protected sshHostKeySpec(): { algorithm: SshKeyAlgorithm; bits?: number } {
+  protected sshHostKeySpec(): DeviceHostKeySpec {
     return { algorithm: 'ssh-ed25519' };
   }
 
@@ -1342,12 +1343,7 @@ export abstract class Router extends Equipment implements CredentialAuthenticato
   }
 
   private sshHostKey(): SshHostKey {
-    const spec = this.sshHostKeySpec();
-    const tag = `${spec.algorithm}:${spec.bits ?? ''}:${this.hostname}`;
-    if (this._sshHostKeyCache?.tag !== tag) {
-      this._sshHostKeyCache = { tag, key: SshHostKey.generate(this.hostname, spec.algorithm, spec.bits) };
-    }
-    return this._sshHostKeyCache.key;
+    return this.deviceHostKey.keyFor(this.hostname, this.sshHostKeySpec());
   }
 
   private buildRouterSshServerHandler(): SshServerHandler {

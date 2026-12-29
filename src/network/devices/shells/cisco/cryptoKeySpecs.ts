@@ -16,6 +16,7 @@ export interface CryptoKeyHost {
   setKeys(keys: CryptoRsaKey[]): void;
   ecKeys(): CryptoEcKey[];
   setEcKeys(keys: CryptoEcKey[]): void;
+  nextRsaOrigin(label: string, isDefaultLabel: boolean): string;
   refreshSshAvailability(): void;
 }
 
@@ -78,17 +79,15 @@ export function cryptoKeySpecs(ctx: () => CryptoKeyHost): CommandSpec[] {
       run: (_session, args) => {
         const host = ctx();
         const domain = host.domainName();
-        // Sans `label`, IOS nomme la paire d'apres l'identite pleinement
-        // qualifiee du routeur — c'est pour cela qu'il exige un nom de
-        // domaine avant de la generer.
-        if (!domain) return '% Please define a domain-name first.';
+        if (args.label === undefined && !domain) return '% Please define a domain-name first.';
 
         const modulus = args.modulus === undefined
           ? RSA_MODULUS_DEFAUT : Number(args.modulus);
         const label = args.label ?? `${host.hostname()}.${domain}`;
         const usages = generatedUsages(args);
+        const origin = host.nextRsaOrigin(label, label === `${host.hostname()}.${domain}`);
         const exportable = args.exportable !== undefined;
-        host.setKeys(withRsaKeys(host.keys(), usages.map((usage) => ({ label, modulus, usage, generatedAtMs: simulationNowMs(), exportable }))));
+        host.setKeys(withRsaKeys(host.keys(), usages.map((usage) => ({ label, modulus, usage, generatedAtMs: simulationNowMs(), exportable, origin }))));
         // Generer les cles est ce qui monte le serveur SSH sur IOS, donc
         // l'ecouteur doit suivre : la configuration et le service ne
         // peuvent pas se contredire.

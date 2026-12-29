@@ -183,6 +183,7 @@ export interface SshConfig {
   clientEncryptionAlgorithms: string[];
   clientMacAlgorithms: string[];
   scpServerEnabled: boolean;
+  rsaKeypairName?: string;
   authenticationMethods: string[];
   publickeyAlgorithms: string[];
 }
@@ -203,6 +204,7 @@ export interface CryptoRsaKey {
   usage: RsaKeyUsage;
   generatedAtMs: number;
   exportable?: boolean;
+  origin?: string;
   material?: string;
 }
 
@@ -529,6 +531,19 @@ export class CiscoSecurityConfig {
   rsaKeyFor(purpose: Exclude<RsaKeyUsage, 'general'>, label?: string): CryptoRsaKey | undefined {
     return this.cryptoKeys.find((key) => (label === undefined || key.label === label) && (key.usage === 'general' || key.usage === purpose));
   }
+
+  sshKeyPair(): CryptoRsaKey | undefined {
+    return this.rsaKeyFor('signature', this.ssh.rsaKeypairName);
+  }
+
+  private readonly rsaGenerations = new Map<string, number>();
+
+  nextRsaOrigin(hostname: string, label: string, isDefaultLabel: boolean): string {
+    const generation = this.rsaGenerations.get(label) ?? 0;
+    this.rsaGenerations.set(label, generation + 1);
+    const named = isDefaultLabel ? hostname : `${hostname}.${label}`;
+    return generation === 0 ? named : `${named}#${generation}`;
+  }
   ecKeys: import('../pki/EcKeyPairs').CryptoEcKey[] = [];
   certificateMaps: CertificateMap[] = [];
   enableSecret?: string;
@@ -789,6 +804,7 @@ export class CiscoSecurityConfig {
     if (this.ssh.authRetries !== SSH_DEFAULTS.authRetries) {
       lines.push(`ip ssh authentication-retries ${this.ssh.authRetries}`);
     }
+    if (this.ssh.rsaKeypairName) lines.push(`ip ssh rsa keypair-name ${this.ssh.rsaKeypairName}`);
     if (this.ssh.sourceInterface) lines.push(`ip ssh source-interface ${this.ssh.sourceInterface}`);
     if (this.ssh.dhMinBits !== SSH_DEFAULTS.dhMinBits) {
       lines.push(`ip ssh dh min size ${this.ssh.dhMinBits}`);
