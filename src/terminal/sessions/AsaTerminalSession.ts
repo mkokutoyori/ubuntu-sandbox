@@ -1,8 +1,15 @@
 import type { ICLIDevice } from '@/network';
 import { IOS_SSH, type SshDialect } from '@/terminal/ssh/sshDialect';
+import type { CommandInteractionPlan } from '@/shell/interaction/CommandInteraction';
+import { toInteractiveSteps } from '../flows/planAdapter';
 import { CLITerminalSession } from './CLITerminalSession';
 import { TerminalTheme, SessionType } from './TerminalSession';
 import { IOS_TELNET, type TelnetDialect } from '@/terminal/subshells/telnetDialect';
+
+interface SerialLoginShell {
+  serialLoginPlan(): CommandInteractionPlan | null;
+  closesSession(line: string): boolean;
+}
 
 const ASA_THEME: TerminalTheme = {
   sessionType: 'cisco',
@@ -42,6 +49,38 @@ export class AsaTerminalSession extends CLITerminalSession {
   protected isTopLevelExit(line: string): boolean {
     const word = line.trim().toLowerCase();
     return word === 'logout' || word === 'quit';
+  }
+
+  private serialGatePassed = true;
+
+  override async init(): Promise<void> {
+    await super.init();
+    this.askForSerialLogin();
+  }
+
+  private asaShell(): SerialLoginShell | undefined {
+    return (this.device as { getShell?: () => SerialLoginShell }).getShell?.();
+  }
+
+  private askForSerialLogin(): void {
+    const plan = this.asaShell()?.serialLoginPlan() ?? null;
+    this.serialGatePassed = plan === null;
+    if (plan !== null) this.startFlowFromSteps(toInteractiveSteps(plan), '', undefined, { authGate: true });
+  }
+
+  protected override restartAuthGate(): void { this.askForSerialLogin(); }
+
+  protected override onFlowComplete(): void {
+    super.onFlowComplete();
+    if (this.lastFlowWasAuthGate) this.serialGatePassed = true;
+    this.updatePrompt();
+  }
+
+  protected override async executeOnDevice(...args: Parameters<CLITerminalSession['executeOnDevice']>): Promise<string> {
+    const leaves = this.serialGatePassed && this.asaShell()?.closesSession(args[0]) === true;
+    const output = await super.executeOnDevice(...args);
+    if (leaves) this.askForSerialLogin();
+    return output;
   }
 
   getInfoBarContent() {

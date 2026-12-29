@@ -19,7 +19,10 @@
  * « Management Access ») dit que l'ASA place l'utilisateur authentifie
  * au niveau de privilege que la base locale lui donne, et que donner a
  * un compte un niveau de 2 a 15 lui ouvre le mode EXEC privilegie des
- * l'ouverture de session, sans second `enable`.
+ * l'ouverture de session, sans second `enable`. Corrige depuis : cela
+ * demande `aaa authorization exec LOCAL auto-enable` ; sans cette ligne
+ * toute session s'ouvre en EXEC utilisateur (reference des commandes
+ * ASA, « aaa authorization command » et « aaa authorization exec »).
  *
  * `createManagementCli(user, origin)` recevait pourtant le nom du
  * compte et l'ignorait (`void user;`) : chaque session repartait d'une
@@ -93,6 +96,8 @@ async function laboratoire(): Promise<{ asa: Cli; poste: LinuxPC }> {
     'no shutdown',
     'exit',
     `username admin password ${SECRET} privilege 15`,
+    'aaa authentication ssh console LOCAL',
+    'aaa authorization exec LOCAL auto-enable',
     'ssh 10.0.10.0 255.255.255.0 inside',
     'crypto key generate rsa modulus 2048',
     'end',

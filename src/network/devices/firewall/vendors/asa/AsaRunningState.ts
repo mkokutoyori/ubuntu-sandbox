@@ -32,7 +32,20 @@ export interface AsaDnsServerGroup {
 export interface AsaAccount {
   readonly name: string;
   readonly secret: string | null;
+  readonly nopassword: boolean;
   readonly privilege: number;
+}
+
+export const ASA_CONSOLES = ['serial', 'enable', 'telnet', 'ssh', 'http'] as const;
+export type AsaConsole = typeof ASA_CONSOLES[number];
+
+export type AsaCommandForm = 'show' | 'clear' | 'configure';
+
+export interface AsaCommandPrivilege {
+  readonly form: AsaCommandForm | null;
+  readonly level: number;
+  readonly mode: string | null;
+  readonly command: string;
 }
 
 export const ASA_DEFAULT_DNS_GROUP = 'DefaultDNS';
@@ -52,13 +65,21 @@ export class AsaRunningState {
   sshKeyExchangeGroup: string | null = null;
   sshEncryptionCustom: string[] = [];
   sshIntegrityCustom: string[] = [];
-  readonly aaaLines: string[] = [];
+  readonly authentication = new Set<AsaConsole>();
+  commandAuthorization = false;
+  execAuthorization: { readonly source: 'LOCAL' | 'authentication-server'; readonly autoEnable: boolean } | null = null;
+  maxFailedLogins: number | null = null;
+  readonly commandPrivileges: AsaCommandPrivilege[] = [];
   readonly accounts = new Map<string, AsaAccount>();
-  enablePassword: string | null = null;
+  readonly enablePasswords = new Map<number, string>();
   loginPassword: string | null = null;
   startupConfiguration: string | null = null;
   readonly denyFlow: { 'alert-interval'?: number; 'deny-flow-max'?: number } = {};
   readonly names = new Map<string, string>();
+  readonly addressMethods = new Map<string, 'manual' | 'CONFIG'>();
+  readonly forcedSpeeds = new Map<string, number>();
+  readonly forcedDuplexes = new Map<string, 'full' | 'half'>();
+  readonly staticArps = new Map<string, string>();
 
   addressNamed(word: string): string { return this.names.get(word) ?? word; }
 }

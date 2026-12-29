@@ -84,6 +84,8 @@ export class ManagementLockout {
     }
   }
 
+  failuresOf(source: string): number { return this.failures.get(source)?.length ?? 0; }
+
   recordSuccess(source: string): void {
     this.failures.delete(source);
     this.lockedUntil.delete(source);

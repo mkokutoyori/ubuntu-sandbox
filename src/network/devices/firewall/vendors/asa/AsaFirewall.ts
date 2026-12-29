@@ -1,10 +1,11 @@
 import type { DeviceType } from '../../../../core/types';
 import type { SshKeyAlgorithm } from '../../../../protocols/ssh/SshHostKey';
-import { isCiscoAsaPbkdf2, verifyCiscoAsaPbkdf2 } from '@/crypto/passwords';
 import { Firewall, type FirewallOptions, type ReplayRejection } from '../../Firewall';
 import type { InterfaceConfig } from '../../l3/InterfaceTable';
 import { AsaAccessPolicy } from './acl/AsaAccessPolicy';
 import { ASA_PROFILE } from './AsaProfile';
+import { matchesAsaPassword } from './commands/AsaAdministration';
+import type { ManagementDialect } from '../../mgmt/FirewallCliServer';
 import { AsaShell } from './AsaShell';
 import { AsaRunningState, ASA_KEY_EXCHANGE_GROUPS, ASA_DEFAULT_DNS_GROUP } from './AsaRunningState';
 import { ciscoSshIdentification } from '../../../../protocols/ssh/serverIdentification';
@@ -15,6 +16,7 @@ export class AsaFirewall extends Firewall {
   private shellInstance?: AsaShell;
   private readonly state = new AsaRunningState();
   private replayShell?: AsaShell;
+  private readonly factoryName: string;
   private readonly accessRules = new AsaAccessPolicy({
     objects: () => this.getObjectStore(),
     schedules: () => this.getScheduleStore(),
@@ -36,12 +38,42 @@ export class AsaFirewall extends Firewall {
     super(deviceType, name, x, y, { ...options, profile: ASA_PROFILE });
     this.getLoggingConfig().enabled = false;
     this.applySshAlgorithms();
-    this.setAdminSecretMatcher((stored, typed) => (isCiscoAsaPbkdf2(stored) ? verifyCiscoAsaPbkdf2(typed, stored) : stored === typed));
+    this.setAdminSecretMatcher(matchesAsaPassword);
+    this.setAdminLockout(0, 0);
+    this.factoryName = name;
   }
 
   accessPolicy(): AsaAccessPolicy { return this.accessRules; }
 
   portNamed(nameif: string): string | undefined { return this.getZoneTable().interfacesOf(nameif)[0]; }
+
+  nameifHolder(name: string): string | undefined {
+    const zone = this.getZoneTable().list().map((each) => each.name).find((each) => each.toLowerCase() === name.toLowerCase());
+    return zone === undefined ? undefined : this.portNamed(zone);
+  }
+
+  interfaceTyped(text: string): string | undefined {
+    const typed = /^([a-z-]+?)\s*(\d+(?:\/\d+)*)(\.\d+)?$/i.exec(text.trim());
+    if (typed === null) return undefined;
+    const [, family, position, sub = ''] = typed;
+    const parents = this.getPorts().map((port) => port.getName())
+      .filter((name) => !name.includes('.') && name.toLowerCase().startsWith(family.toLowerCase()) && name.endsWith(position)
+        && /^[A-Za-z-]+/.exec(name)![0].length + position.length === name.length);
+    return parents.length === 1 ? `${parents[0]}${sub}` : undefined;
+  }
+
+  interfaceNames(): readonly string[] {
+    const subs = this.vlanInterfaceNames();
+    const position = (name: string): number => Number(name.slice(name.lastIndexOf('.') + 1));
+    return this.getInterfaceTable().names().filter((name) => !subs.includes(name))
+      .flatMap((name) => [name, ...subs.filter((sub) => this.getVlanInterface(sub)?.parent === name).sort((a, b) => position(a) - position(b))]);
+  }
+
+  interfaceForwards(name: string): boolean { return this.getPort(name)?.isOperationallyUp() ?? false; }
+
+  isReplaying(): boolean { return this.replayShell !== undefined; }
+
+  poweredSince(): number { return this.now() - this.getUptimeMs(); }
 
   natNames(object: string): boolean {
     return this.getNatPolicy().ordered().some((rule) => rule.id === object
@@ -61,6 +93,7 @@ export class AsaFirewall extends Firewall {
   override async replayConfig(text: string): Promise<ReplayRejection[]> {
     this.replayShell = new AsaShell(this);
     this.replayShell.openAtConfiguration();
+    for (const name of this.interfaceNames()) this.setInterfaceUp(name, true);
     try {
       return await super.replayConfig(text);
     } finally {
@@ -73,6 +106,47 @@ export class AsaFirewall extends Firewall {
     if (shell === undefined) return super.replayLine(line);
     const output = shell.execute(line);
     return shell.takePendingAsync() ?? Promise.resolve(output);
+  }
+
+  mergeConfiguration(text: string): void {
+    this.replayShell = new AsaShell(this);
+    this.replayShell.openAtConfiguration();
+    try {
+      for (const line of this.configurationLines(text)) this.replayShell.execute(line);
+    } finally {
+      this.replayShell = undefined;
+    }
+  }
+
+  override powerOn(): void {
+    const booting = !this.getIsPoweredOn();
+    super.powerOn();
+    if (!booting) return;
+    const shell = new AsaShell(this);
+    shell.openAtConfiguration();
+    shell.execute('clear configure all');
+    this.setName(this.factoryName);
+    this.shellInstance = undefined;
+    const saved = this.state.startupConfiguration;
+    if (saved === null) return;
+    for (const name of this.interfaceNames()) this.setInterfaceUp(name, true);
+    this.mergeConfiguration(saved);
+  }
+
+  override savedConfiguration(): string | null { return this.state.startupConfiguration; }
+
+  override keepSavedConfiguration(text: string): void { this.state.startupConfiguration = text; }
+
+  protected override managementDialect(): ManagementDialect {
+    const { state } = this;
+    return {
+      telnetPrompt: state.authentication.has('telnet') ? 'username-password' : 'password',
+      telnetCredentialPrompts: { username: 'Username: ', password: 'Password: ' },
+      telnetAttempts: Number.POSITIVE_INFINITY,
+      passwordAdmitted: (transport) => (transport === 'ssh' || transport === 'telnet') && state.authentication.has(transport),
+      linePasswordMatches: (typed) => state.loginPassword !== null && matchesAsaPassword(state.loginPassword, typed),
+      greeting: (user) => [...(user === '' ? [] : [`User ${user} logged in to ${this.getName()}`]), 'Type help or \'?\' for a list of available commands.'].join('\n'),
+    };
   }
 
   runningState(): AsaRunningState { return this.state; }
@@ -104,7 +178,7 @@ export class AsaFirewall extends Firewall {
   protected override createManagementCli(user: string, origin: string): AsaShell {
     void origin;
     const shell = new AsaShell(this);
-    if (this.getAdminAccount(user)?.profile === 'super_admin') shell.openAtPrivilegedExec();
+    shell.openAs(user);
     return shell;
   }
 
@@ -180,7 +254,10 @@ export class AsaFirewall extends Firewall {
   }
 
   withdrawNameif(iface: string): void {
-    this.getZoneTable().removeInterface(iface);
+    const zones = this.getZoneTable();
+    const zone = zones.zoneOf(iface);
+    zones.removeInterface(iface);
+    if (zone !== undefined) zones.deleteZone(zone);
     this.accessRules.refresh();
   }
 
