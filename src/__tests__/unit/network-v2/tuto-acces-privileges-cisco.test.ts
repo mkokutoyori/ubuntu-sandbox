@@ -85,13 +85,13 @@ describe('§12 : SSH durci — une seule configuration, deux vues d\'accord', ()
    */
   it('sans configuration, la version annoncée est 1.99, pas 2.0', async () => {
     const r = new CiscoRouter('R1');
-    expect(await ios(r, ['enable', 'show ip ssh'])).toContain('SSH Enabled - version 1.99');
+    expect(await ios(r, ['enable', 'show ip ssh'])).toContain('SSH Disabled - version 1.99');
   });
 
   it('la taille de clé n\'est annoncée que s\'il y a une clé', async () => {
     const r = new CiscoRouter('R1');
     const vue = await ios(r, ['enable', 'show ip ssh']);
-    expect(vue).toContain('SSH Enabled');
+    expect(vue).toContain('SSH Disabled');
     expect(vue).not.toContain('Hostkey RSA key size');
   });
 

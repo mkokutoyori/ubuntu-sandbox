@@ -222,6 +222,9 @@ describe('service faults, in each vendor\'s own vocabulary', () => {
 
     // No residue: generating the keys is what turns the server back on.
     expect(await cli.executeCommand('ssh admin@10.0.0.2 show version', 'Admin@123\n'))
+      .toContain('REMOTE HOST IDENTIFICATION HAS CHANGED');
+    await cli.executeCommand('ssh-keygen -R 10.0.0.2');
+    expect(await cli.executeCommand('ssh admin@10.0.0.2 show version', 'Admin@123\n'))
       .toContain('Cisco IOS Software');
   });
 
