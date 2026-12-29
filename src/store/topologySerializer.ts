@@ -2240,7 +2240,7 @@ export function downloadTopologyJSON(topology: TopologyExport): void {
   );
 }
 
-export function openTopologyFile(): Promise<TopologyExport> {
+export function openTopologyFile(onChosen?: () => void): Promise<TopologyExport> {
   return new Promise((resolve, reject) => {
     const input = document.createElement('input');
     input.type = 'file';
@@ -2252,6 +2252,7 @@ export function openTopologyFile(): Promise<TopologyExport> {
         reject(new Error('No file selected'));
         return;
       }
+      onChosen?.();
 
       const reader = new FileReader();
       reader.onload = () => {

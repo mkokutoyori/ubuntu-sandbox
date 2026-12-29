@@ -16,6 +16,8 @@ export type VerdictReason =
   | 'invalid-tcp-flags'
   | 'tcp-state-violation'
   | 'session-table-full'
+  | 'connection-limit'
+  | 'inspection-failed'
   | 'memory-conserve-extreme'
   | 'av-failopen-off'
   | 'ips-fail-closed'
@@ -96,6 +98,8 @@ export interface PacketContext {
   identifiedUser?: string;
 
   verdict?: FirewallVerdict;
+  installOnHandshake?: () => FirewallSession;
+  interceptMss?: number;
 
   readonly simulated: boolean;
   readonly trace: PipelineTraceEntry[];

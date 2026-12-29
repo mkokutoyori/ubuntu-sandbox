@@ -9,6 +9,7 @@ import { asaConfigurationFamily, type AsaConfigurationHost } from './asaConfigur
 import { asaAdministrationFamily, type AsaAdministrationHost } from './asaAdministrationFamily';
 import { isArgumentSpec } from '../../ArgumentTypes';
 import { asaInterfaceFamily, type AsaInterfaceHost } from './asaInterfaceFamily';
+import { asaServicePolicyFamily, type AsaServicePolicyHost } from './asaServicePolicyFamily';
 import { asaShowFamily, type AsaShowHost } from './asaShowFamily';
 import { asaNetworkFamily, type AsaNetworkHost } from './asaNetworkFamily';
 import { padToWidth } from '@/network/devices/shells/cli/TextTable';
@@ -35,6 +36,7 @@ export interface AsaSocleHosts {
   readonly interfaces: () => AsaInterfaceHost;
   readonly administration: () => AsaAdministrationHost;
   readonly configuration: () => AsaConfigurationHost;
+  readonly servicePolicies: () => AsaServicePolicyHost;
 }
 
 export type AsaRunResult =
@@ -61,6 +63,7 @@ export class AsaSocle {
     for (const spec of asaAccessFamily(hosts.access)) this.table.declare(spec);
     for (const spec of asaAdministrationFamily(hosts.administration)) this.table.declare(spec);
     for (const spec of asaInterfaceFamily(hosts.interfaces)) this.table.declare(spec);
+    for (const spec of asaServicePolicyFamily(hosts.servicePolicies)) this.table.declare(spec);
     for (const spec of asaConfigurationFamily(hosts.configuration)) this.table.declare(spec);
   }
 

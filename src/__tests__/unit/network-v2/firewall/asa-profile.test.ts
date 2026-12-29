@@ -58,6 +58,8 @@ async function buildLab() {
   return { fw, inside, outside };
 }
 
+const INSPECT_ICMP = ['enable', 'configure terminal', 'policy-map global_policy', 'class inspection_default', 'inspect icmp', 'end'];
+
 beforeEach(() => { Logger.reset(); });
 
 describe('ASA_PROFILE — ce que le profil DECLARE', () => {
@@ -105,7 +107,8 @@ describe('ASA_PROFILE — ce que le profil DECLARE', () => {
 
 describe('AsaFirewall — les niveaux de securite, sur le fil', () => {
   it('INSIDE vers OUTSIDE passe SANS aucune regle', async () => {
-    const { inside } = await buildLab();
+    const { fw, inside } = await buildLab();
+    await run(fw, INSPECT_ICMP);
 
     const out = await pingOnSimulatedClock(inside, 'ping -c 1 203.0.113.10');
 
@@ -131,6 +134,7 @@ describe('AsaFirewall — les niveaux de securite, sur le fil', () => {
 
   it('le temoin : la MEME ACL contenant un permit laisse passer', async () => {
     const { fw, inside } = await buildLab();
+    await run(fw, INSPECT_ICMP);
     fw.getPolicyStore().append({
       id: 'A1', from: ['GigabitEthernet0/0'], to: ['GigabitEthernet0/1'], action: 'allow',
     });

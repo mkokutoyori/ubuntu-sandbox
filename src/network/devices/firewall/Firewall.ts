@@ -207,6 +207,9 @@ import { ManagementPlane, type ManagementSource, type PasswordExpiryPolicy } fro
 import { MANAGEMENT_SERVICES, type ManagementPorts } from './mgmt/ManagementAccess';
 import type { CaptivePortalRedirect } from './auth/CaptivePortalRedirect';
 import { SslDeepInspection } from './inspection/SslDeepInspection';
+import { getPacketDstPort } from '@/network/nat/rewrite';
+import { HandshakeProxy } from './inspection/HandshakeProxy';
+import type { FlowTreatmentReader } from './session/FlowTreatment';
 import { ClearHttpProxy } from './inspection/ClearHttpProxy';
 import { FACTORY_DEVICE_CERT } from './vpn/FactoryCertificates';
 import { WebFilterOverrides, type WebFilterOverrideSettings } from './inspection/WebFilterOverrides';
@@ -559,6 +562,12 @@ export class Firewall extends Equipment {
     onUnclaimed: (socket) => { this.serveUninterceptedConnection(socket); },
   });
   private readonly clearHttpProxy = new ClearHttpProxy({
+    tcp: () => this.tcp,
+    claimPort: (port) => { this.adminServer?.yieldPort(port); },
+    releasePort: (port) => { this.adminServer?.reclaimPort(port); },
+    onUnclaimed: (socket) => { this.serveUninterceptedConnection(socket); },
+  });
+  private readonly handshakeProxy = new HandshakeProxy({
     tcp: () => this.tcp,
     claimPort: (port) => { this.adminServer?.yieldPort(port); },
     releasePort: (port) => { this.adminServer?.reclaimPort(port); },
@@ -2662,6 +2671,8 @@ export class Firewall extends Equipment {
   getIpTranslations(): Map<string, { id: string; start: number; end: number; mapStart: number }> { return this.ipTranslations; }
   getSniffers(): PacketSniffers { return this.sniffers; }
 
+  protected treatFlowsWith(reader: FlowTreatmentReader): void { this.services.treatmentFor = reader; }
+
   setSessionTimers(timers: Partial<SessionTimeoutProfile>): void {
     Object.assign(this.sessionTimers, timers);
   }
@@ -4357,6 +4368,11 @@ export class Firewall extends Equipment {
       this.clearHttpProxy.resume(portName, packet);
       return;
     }
+    if (this.handshakeProxy.owns(packet)) {
+      this.proxiedSessions.account(packet);
+      this.handshakeProxy.resume(portName, packet);
+      return;
+    }
     if (answersProxiedConnection(this.tcp, packet)) {
       this.tcp.handleIp(portName, packet.sourceIP, packet);
       return;
@@ -4394,6 +4410,14 @@ export class Firewall extends Equipment {
     this.dnsObservations.observe(packet, this.services.now());
     const forwarded = outcome.payload ?? context;
     const leg = upstreamLegOf(forwarded.packet as IPv4Packet);
+    const { installOnHandshake } = context;
+    if (installOnHandshake !== undefined) {
+      this.handshakeProxy.capture(portName, packet, {
+        ports: [getPacketDstPort(packet)], upstream: leg, maxSegmentSize: context.interceptMss,
+        onCompleted: () => { installOnHandshake(); return this.trackProxied(packet, context); },
+      });
+      return;
+    }
     if (this.interceptForDeepInspection(portName, packet, context, leg)) return;
     if (this.interceptForClearHttp(portName, packet, context, leg)) return;
     if (this.interceptForSslOffload(portName, packet, context)) return;
@@ -4474,7 +4498,7 @@ export class Firewall extends Equipment {
   private resetExpiredSession(vdomName: string, session: FirewallSession): void {
     if (session.c2s.protocol !== IP_PROTO_TCP || session.nextSequence === undefined) return;
     const rule = this.vdoms.require(vdomName).policy.ordered().find(r => r.id === session.policyId);
-    if (rule?.timeoutSendRst !== true) return;
+    if (rule?.timeoutSendRst !== true && session.treatment?.resetsIdle !== true) return;
 
     const towardServer = session.nextSequence.c2s;
     const towardClient = session.nextSequence.s2c;

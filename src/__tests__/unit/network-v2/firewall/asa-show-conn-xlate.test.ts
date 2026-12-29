@@ -147,6 +147,7 @@ describe('show conn — la table se remplit de VRAI trafic', () => {
 
   it('`I` dit qu\'il en est ENTRE — la reponse est revenue', async () => {
     const { shell, inside } = await buildLab();
+    run(shell, 'configure terminal', 'access-list RETOUR extended permit icmp any any', 'access-group RETOUR in interface outside', 'end');
     await pingOnSimulatedClock(inside, 'ping -c 1 203.0.113.10');
 
     expect(/flags \S*I/.test(run(shell, 'show conn'))).toBe(true);
