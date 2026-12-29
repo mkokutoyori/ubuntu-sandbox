@@ -29,12 +29,12 @@ Using configuration from racine.cnf
 Enter pass phrase for /root/racine/private/racine.key:
 root@ac-racine:~/racine# cat racine.crl
 -----BEGIN X509 CRL-----
-MIIBBDCBiwIBATAKBggqhkjOPQQDAzBMMQswCQYDVQQGEwJGUjEfMB0GA1UECgwW
+MIIBBTCBiwIBATAKBggqhkjOPQQDAzBMMQswCQYDVQQGEwJGUjEfMB0GA1UECgwW
 RnJ1aXRpZXJlIGRlIENvbWJlbHVuZTEcMBoGA1UEAwwTQ29tYmVsdW5lIFJhY2lu
 ZSBSMRcNMjcwMTA1MDgwMDAzWhcNMjcwNzA0MDgwMDAzWqAOMAwwCgYDVR0UBAMC
-AQEwCgYIKoZIzj0EAwMDaAAwZQIxAPWDw3PsNiSZo3DSU2mBd5zk3lkH1FnUTseg
-cd284c346ro6dYv+LFIVV6nxlwrA5QIwRIkpDPk5zungrOZA55E5YcDAMtrDGxj2
-vmlp2gNmhgpXMPJFwsQOPBvp9y+eMPGU
+AQEwCgYIKoZIzj0EAwMDaQAwZgIxAMONneChjoSo9yeUhU9Wuj81MgwNIYMPkcpY
+gmFUbd38Sg0ipiTOXL1nfOXvwBUAFAIxAPMOtAdevsSFiESC19oqk+VGQ+2X1CKw
+Td/z3qNoHj48+5DrFQgHuagY62DlYk5+Kw==
 -----END X509 CRL-----
 ```
 
@@ -43,12 +43,12 @@ Le presse-papiers remonte, et l'on fabrique la seconde sur `SRV-AC` :
 ```console
 root@srv-ac:~/emettrice# cat > racine.crl <<'FIN'
 -----BEGIN X509 CRL-----
-MIIBBDCBiwIBATAKBggqhkjOPQQDAzBMMQswCQYDVQQGEwJGUjEfMB0GA1UECgwW
+MIIBBTCBiwIBATAKBggqhkjOPQQDAzBMMQswCQYDVQQGEwJGUjEfMB0GA1UECgwW
 RnJ1aXRpZXJlIGRlIENvbWJlbHVuZTEcMBoGA1UEAwwTQ29tYmVsdW5lIFJhY2lu
 ZSBSMRcNMjcwMTA1MDgwMDAzWhcNMjcwNzA0MDgwMDAzWqAOMAwwCgYDVR0UBAMC
-AQEwCgYIKoZIzj0EAwMDaAAwZQIxAPWDw3PsNiSZo3DSU2mBd5zk3lkH1FnUTseg
-cd284c346ro6dYv+LFIVV6nxlwrA5QIwRIkpDPk5zungrOZA55E5YcDAMtrDGxj2
-vmlp2gNmhgpXMPJFwsQOPBvp9y+eMPGU
+AQEwCgYIKoZIzj0EAwMDaQAwZgIxAMONneChjoSo9yeUhU9Wuj81MgwNIYMPkcpY
+gmFUbd38Sg0ipiTOXL1nfOXvwBUAFAIxAPMOtAdevsSFiESC19oqk+VGQ+2X1CKw
+Td/z3qNoHj48+5DrFQgHuagY62DlYk5+Kw==
 -----END X509 CRL-----
 FIN
 root@srv-ac:~/emettrice# openssl ca -config emettrice.cnf -gencrl -out emettrice.crl
@@ -77,9 +77,9 @@ root@srv-ac:~/emettrice# openssl crl -in emettrice.crl -outform DER -out /var/ww
 root@srv-ac:~/emettrice# chmod 644 /var/www/pki/*
 root@srv-ac:~/emettrice# ls -l /var/www/pki
 total 16
--rw-r--r-- 1 root root 266 Jan  5 08:00 emettrice-e1.crl
--rw-r--r-- 1 root root 712 Jan  5 08:00 emettrice-e1.crt
--rw-r--r-- 1 root root 264 Jan  5 08:00 racine-r1.crl
+-rw-r--r-- 1 root root 267 Jan  5 08:00 emettrice-e1.crl
+-rw-r--r-- 1 root root 713 Jan  5 08:00 emettrice-e1.crt
+-rw-r--r-- 1 root root 265 Jan  5 08:00 racine-r1.crl
 -rw-r--r-- 1 root root 541 Jan  5 08:00 racine-r1.crt
 ```
 

@@ -22,7 +22,7 @@ On ne peut pas le modifier : il est signé. On ne peut pas le reprendre : il est
 root@srv-ac:~/emettrice# openssl ca -config emettrice.cnf -revoke chef.crt -crl_reason cessationOfOperation
 Using configuration from emettrice.cnf
 Enter pass phrase for /root/emettrice/private/emettrice.key:
-Revoking Certificate 395E2DC9151EECDF9BDBA57CA21822E08B55B525.
+Revoking Certificate 33FF4D8E9D902B8A4BCBE1F1E2AE496D3EE12D7A.
 Database updated
 ```
 
@@ -30,7 +30,7 @@ La commande veut le certificat, et une **raison**. Regardons le registre :
 
 ```console
 root@srv-ac:~/emettrice# grep "Petit chef" index.txt
-R	270405080003Z	270105080005Z,cessationOfOperation	395E2DC9151EECDF9BDBA57CA21822E08B55B525	unknown	/C=FR/O=Fruitiere de Combelune/CN=Petit chef
+R	270405080003Z	270105080005Z,cessationOfOperation	33FF4D8E9D902B8A4BCBE1F1E2AE496D3EE12D7A	unknown	/C=FR/O=Fruitiere de Combelune/CN=Petit chef
 ```
 
 Le `V` est devenu un `R`, suivi de deux dates : celle de la fin prévue, et celle de la révocation. La ligne ne s'efface pas. Un registre où l'on gomme n'est pas un registre.
@@ -85,21 +85,21 @@ root@srv-ac:~/emettrice# export PHRASE
 root@srv-ac:~/emettrice# for nom in perime voisin orphelin metier; do
   openssl ca -config emettrice.cnf -passin env:PHRASE -revoke /root/tp/$nom.crt -crl_reason superseded 2>&1 | grep Revoking
 done
-Revoking Certificate 1A1CD88497B4101FDD763FB5FCD5928B28CC41F7.
-Revoking Certificate 272139CA07883431F0F82F8CA1F300C2CED5C862.
-Revoking Certificate D316F59931F0E68C03EF59BF3FF4FC7BF1B393.
-Revoking Certificate 61B93E9E4EEDFD10D34C08A9DC19053BB7CE6250.
+Revoking Certificate 7E220338BE7AB41345AF4EC6900DC938780097F2.
+Revoking Certificate 66679AF1FB539D2DF0BB8408B9E6FB15C685D451.
+Revoking Certificate 6B461E937A13E7174CE476626985A88C87FC27F7.
+Revoking Certificate 4FC407F168B75C28758A44DA2F3DC48D7FC77516.
 root@srv-ac:~/emettrice# unset PHRASE
 root@srv-ac:~/emettrice# rm -r /root/tp
 root@srv-ac:~/emettrice# cut -c 1-60 index.txt
-V	270405080003Z		103CF599B06FECAFA23E5A7444BA7020284CAC45	un
-R	270405080003Z	270105080005Z,cessationOfOperation	395E2DC91
-V	270405080003Z		270037830E02C7395921F22424DC516996F4AB88	un
-V	270405080003Z		2131034BBBBE915C5C913B69B0272954388C4560	un
-R	261130000000Z	270105080005Z,superseded	1A1CD88497B4101FDD7
-R	270405080004Z	270105080005Z,superseded	272139CA07883431F0F
-R	270405080004Z	270105080005Z,superseded	D316F59931F0E68C03E
-R	270405080004Z	270105080005Z,superseded	61B93E9E4EEDFD10D34
+V	270405080003Z		23C0C6A10E8A99F96ABACBF3FC5C725E9C0BF665	un
+R	270405080003Z	270105080005Z,cessationOfOperation	33FF4D8E9
+V	270405080003Z		091E9FE8CD96DA7B946AD918486D2A8AA9D383DD	un
+V	270405080003Z		0D1BDFA10DFDD5E776A99CAA56032C6A0E694160	un
+R	261130000000Z	270105080005Z,superseded	7E220338BE7AB41345A
+R	270405080004Z	270105080005Z,superseded	66679AF1FB539D2DF0B
+R	270405080004Z	270105080005Z,superseded	6B461E937A13E7174CE
+R	270405080004Z	270105080005Z,superseded	4FC407F168B75C28758
 ```
 
 Et le dossier disparaît, avec ses clés.
@@ -123,27 +123,27 @@ Certificate Revocation List (CRL):
             X509v3 CRL Number:
                 2
 Revoked Certificates:
-    Serial Number: 00D316F59931F0E68C03EF59BF3FF4FC7BF1B393
-        Revocation Date: Jan  5 08:00:05 2027 GMT
-        CRL entry extensions:
-            X509v3 CRL Reason Code:
-                Superseded
-    Serial Number: 1A1CD88497B4101FDD763FB5FCD5928B28CC41F7
-        Revocation Date: Jan  5 08:00:05 2027 GMT
-        CRL entry extensions:
-            X509v3 CRL Reason Code:
-                Superseded
-    Serial Number: 272139CA07883431F0F82F8CA1F300C2CED5C862
-        Revocation Date: Jan  5 08:00:05 2027 GMT
-        CRL entry extensions:
-            X509v3 CRL Reason Code:
-                Superseded
-    Serial Number: 395E2DC9151EECDF9BDBA57CA21822E08B55B525
+    Serial Number: 33FF4D8E9D902B8A4BCBE1F1E2AE496D3EE12D7A
         Revocation Date: Jan  5 08:00:05 2027 GMT
         CRL entry extensions:
             X509v3 CRL Reason Code:
                 Cessation Of Operation
-    Serial Number: 61B93E9E4EEDFD10D34C08A9DC19053BB7CE6250
+    Serial Number: 4FC407F168B75C28758A44DA2F3DC48D7FC77516
+        Revocation Date: Jan  5 08:00:05 2027 GMT
+        CRL entry extensions:
+            X509v3 CRL Reason Code:
+                Superseded
+    Serial Number: 66679AF1FB539D2DF0BB8408B9E6FB15C685D451
+        Revocation Date: Jan  5 08:00:05 2027 GMT
+        CRL entry extensions:
+            X509v3 CRL Reason Code:
+                Superseded
+    Serial Number: 6B461E937A13E7174CE476626985A88C87FC27F7
+        Revocation Date: Jan  5 08:00:05 2027 GMT
+        CRL entry extensions:
+            X509v3 CRL Reason Code:
+                Superseded
+    Serial Number: 7E220338BE7AB41345AF4EC6900DC938780097F2
         Revocation Date: Jan  5 08:00:05 2027 GMT
         CRL entry extensions:
             X509v3 CRL Reason Code:

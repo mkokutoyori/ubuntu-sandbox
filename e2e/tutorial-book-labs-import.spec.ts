@@ -281,6 +281,8 @@ for (const [file, device, command, answer] of [
   ['26-cle-volee.json', 'PC-FAUSSAIRE', 'sudo curl -s -k --cert-type P12 --cert /root/butin.p12:Cuivre-et-epicea-1904 https://artisans.combelune.example/', /The SSL certificate error/],
   ['33-routeurs.json', 'PC-ADMIN', 'ping -c 2 192.168.70.1', /100% packet loss/],
   ['34-autorite-windows.json', 'SRV-AC', 'sudo openssl verify -no-CApath -CAfile /root/releve/racine-r2.crt -untrusted /root/releve/w1.crt /root/releve/domaine.crt', /domaine\.crt: OK/],
+  ['37-renouvellement.json', 'SRV-WEB', 'sudo renouveler boutique', /boutique : notAfter=/],
+  ['43-nouvelle-emettrice.json', 'PC-BLANCHE', 'curl.exe -sS --resolve boutique.combelune.example:443:203.0.113.66 https://boutique.combelune.example/', /curl: \(60\)/],
 ] as const) {
   test(`${file} (PKI book) opens through the Import button, every device and cable, and the authority answers as at the end of the chapter`, async ({ page }) => {
     const opened = await openLabThroughImportButton(page, join(PKI_LABS, file));

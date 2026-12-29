@@ -27,64 +27,64 @@ Puis essayez dans le laboratoire. Pour jouer honnêtement, il faut un voleur : o
 root@pc-admin:~/atelier# base64 -w 64 anselme.p12
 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
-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
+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
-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
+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
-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
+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
 ```
 
 ::: warning
@@ -97,64 +97,64 @@ C'est le seul moment de ce cours où nous copions un secret d'une machine à l'a
 root@pc-faussaire:/var/www/html# base64 -d > /root/butin.p12 <<'FIN'
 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
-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
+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
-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
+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
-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
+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
 FIN
 root@pc-faussaire:/var/www/html# curl -s -k --cert-type P12 --cert /root/butin.p12:Cuivre-et-epicea-1904 https://artisans.combelune.example/
 Bonjour CN=Anselme Vuillet,O=Fruitiere de Combelune,C=FR
@@ -170,11 +170,11 @@ Mais quel certificat ? Celui du voleur, dont nous n'avons pas de copie sous la m
 
 ```console
 root@srv-ac:~/emettrice# grep "^V.*Anselme" index.txt
-V	270405080003Z		2131034BBBBE915C5C913B69B0272954388C4560	unknown	/C=FR/O=Fruitiere de Combelune/CN=Anselme Vuillet
+V	270405080003Z		0D1BDFA10DFDD5E776A99CAA56032C6A0E694160	unknown	/C=FR/O=Fruitiere de Combelune/CN=Anselme Vuillet
 root@srv-ac:~/emettrice# ls emis | head -n 3
-0A77A4D53C3C92399AF7FE342380ED7D2280B595.pem
-103CF599B06FECAFA23E5A7444BA7020284CAC45.pem
-1A1CD88497B4101FDD763FB5FCD5928B28CC41F7.pem
+091E9FE8CD96DA7B946AD918486D2A8AA9D383DD.pem
+0D1BDFA10DFDD5E776A99CAA56032C6A0E694160.pem
+1FCC129C0D7A2C06E5D6AA5E4DDAB78412A1FEA5.pem
 ```
 
 Le numéro de série est dans `index.txt`, et le certificat lui-même dans `emis/`, sous ce numéro. C'est exactement pour ce mardi que `openssl ca` les conserve.
@@ -183,7 +183,7 @@ Le numéro de série est dans `index.txt`, et le certificat lui-même dans `emis
 root@srv-ac:~/emettrice# serie=$(awk -F'\t' '/^V.*Anselme/ { print $4 }' index.txt)
 root@srv-ac:~/emettrice# openssl ca -config emettrice.cnf -passin file:private/phrase -revoke emis/$serie.pem -crl_reason keyCompromise
 Using configuration from emettrice.cnf
-Revoking Certificate 2131034BBBBE915C5C913B69B0272954388C4560.
+Revoking Certificate 0D1BDFA10DFDD5E776A99CAA56032C6A0E694160.
 Database updated
 root@srv-ac:~/emettrice# publier-crl
 crlNumber=0x05
@@ -234,8 +234,6 @@ root@srv-web:~/tls# chmod 700 /usr/local/sbin/rafraichir-crl
 root@srv-web:~/tls# sed -i '/ssl_verify_depth/a\    ssl_crl                /etc/nginx/tls/revoques.pem;\
     error_log              /var/log/nginx/artisans.log info;' /etc/nginx/sites-available/artisans.conf
 root@srv-web:~/tls# rafraichir-crl
-nginx: the configuration file /etc/nginx/nginx.conf syntax is ok
-nginx: configuration file /etc/nginx/nginx.conf test is successful
 root@srv-web:~/tls# echo "*/10 * * * * root /usr/local/sbin/rafraichir-crl" > /etc/cron.d/crl
 root@srv-web:~/tls# grep -E "ssl_|error_log" /etc/nginx/sites-available/artisans.conf
     ssl_certificate        /etc/nginx/tls/artisans-complet.crt;
@@ -247,7 +245,7 @@ root@srv-web:~/tls# grep -E "ssl_|error_log" /etc/nginx/sites-available/artisans
     error_log              /var/log/nginx/artisans.log info;
         return 200 "Bonjour $ssl_client_s_dn\n";
 root@srv-web:~/tls# ls -l /etc/nginx/tls/revoques.pem
--rw------- 1 root root 1255 Jan  5 08:02 /etc/nginx/tls/revoques.pem
+-rw------- 1 root root 1259 Jan  5 08:02 /etc/nginx/tls/revoques.pem
 ```
 
 `ssl_crl` attend du PEM, et une liste **par maillon** : celle de l'émettrice et celle de la racine. S'il en manque une, ou si l'une est périmée, plus personne n'entre. C'est du *hard-fail*, et c'est ce que l'on veut ici.
@@ -265,12 +263,12 @@ Dehors. Et le journal garde la preuve :
 
 ```console
 root@srv-web:~/tls# cat /var/log/nginx/artisans.log
-2027/01/05 08:02:05 [info] 697#697: *30 client SSL certificate verify error: (23:certificate revoked), client: 203.0.113.66, server: artisans.combelune.example, request: "GET / HTTP/1.1", host: "artisans.combelune.example"
+2027/01/05 08:02:06 [info] 697#697: *30 client SSL certificate verify error: (23:certificate revoked), client: 203.0.113.66, server: artisans.combelune.example, request: "GET / HTTP/1.1", host: "artisans.combelune.example"
 root@srv-web:~/tls# grep 203.0.113.66 /var/log/nginx/access.log
-203.0.113.66 - - [05/Jan/2027:08:00:03 +0000] "GET / HTTP/1.1" 400 215 "-" "curl/8.5.0"
+203.0.113.66 - - [05/Jan/2027:08:00:04 +0000] "GET / HTTP/1.1" 400 215 "-" "curl/8.5.0"
 203.0.113.66 - - [05/Jan/2027:08:02:05 +0000] "GET / HTTP/1.1" 200 57 "-" "curl/8.5.0"
 203.0.113.66 - - [05/Jan/2027:08:02:05 +0000] "GET / HTTP/1.1" 200 57 "-" "curl/8.5.0"
-203.0.113.66 - - [05/Jan/2027:08:02:05 +0000] "GET / HTTP/1.1" 400 215 "-" "curl/8.5.0"
+203.0.113.66 - - [05/Jan/2027:08:02:06 +0000] "GET / HTTP/1.1" 400 215 "-" "curl/8.5.0"
 ```
 
 `23:certificate revoked`, avec l'adresse du visiteur. La seconde commande répond à la question la plus désagréable, celle que la présidente posera : **est-il entré avant ?** Les lignes `200` disent oui, et à quelle heure. À partir de là, il faut regarder ce qu'il a fait. Ce n'est plus de la PKI, mais c'est votre après-midi.
@@ -294,8 +292,8 @@ anselme-tls.csr                              100%  501     0.5KB/s   00:00
 ```console
 root@srv-ac:~/emettrice# openssl ca -config emettrice.cnf -extensions personne -in anselme-tls.csr -out anselme-tls.crt -notext -batch -passin file:private/phrase 2> /dev/null
 root@srv-ac:~/emettrice# grep Anselme index.txt
-R	270405080003Z	270105080205Z,keyCompromise	2131034BBBBE915C5C913B69B0272954388C4560	unknown	/C=FR/O=Fruitiere de Combelune/CN=Anselme Vuillet
-V	270405080205Z		3F423C7B0D9953485959AAF40BC97CA76FCC88C4	unknown	/C=FR/O=Fruitiere de Combelune/CN=Anselme Vuillet
+R	270405080003Z	270105080205Z,keyCompromise	0D1BDFA10DFDD5E776A99CAA56032C6A0E694160	unknown	/C=FR/O=Fruitiere de Combelune/CN=Anselme Vuillet
+V	270405080206Z		7126D9998CCCE031FA98B0A3A75F2B471BEA60A9	unknown	/C=FR/O=Fruitiere de Combelune/CN=Anselme Vuillet
 ```
 
 Deux Anselme au registre, un rayé et un valide. Le nom ne compte pas, seul le numéro compte.

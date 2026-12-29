@@ -110,7 +110,7 @@ Et cherchons, dans l'enregistrement, tout ce qui se lit à l'œil nu :
 ```console
 root@srv-web:~/tls# kill %1
 root@srv-web:~/tls# strings -n 12 /tmp/visite.pcap | sort | uniq -c | grep -i combelune
-      1 *http://pki.combelune.example/racin
+      1 *http://pki.combelune.example/raci
       1 *http://pki.combelune.example/racine-r1.crl0
       1 -http://pki.combelune.example/emettrice-e1.crl0@
       1 -http://pki.combelune.example/emettrice-e1.crt0>

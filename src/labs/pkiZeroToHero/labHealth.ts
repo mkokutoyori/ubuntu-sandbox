@@ -71,6 +71,24 @@ const windowsAuthorityInForce: readonly TutorialStep[] = [
   administrator('certificat-windows', 'SRV-DOMAINE', 'Get-ChildItem Cert:\\LocalMachine\\My | Format-List Issuer, HasPrivateKey\ncertreq -retrieve 1 C:\\sante.cer', [/CN=Combelune Windows W1/, /HasPrivateKey : True/, /retrieved\(Issued\)/]),
 ];
 
+const renewedByItself: readonly TutorialStep[] = [
+  ...windowsAuthorityInForce,
+  linux('robot', 'SRV-WEB', 'renouveler boutique', [/^boutique : notAfter=/m]),
+  linux('defi-refuse', 'SRV-WEB', 'ssh -o BatchMode=yes root@srv-ac.combelune.example defi www.ailleurs.example; echo "code $?"', [/code [1-9]/]),
+  linux('minuterie', 'SRV-WEB', 'cat /etc/cron.d/renouveler', [/renouveler boutique/]),
+];
+
+const authorityReplaced: readonly TutorialStep[] = [
+  ...plumbing.filter(({ id }) => id !== 'alpage'),
+  linux('site', 'PC-CLIENT', 'openssl s_client -connect boutique.combelune.example:443 -servername boutique.combelune.example < /dev/null 2> /dev/null | openssl x509 -noout -issuer', [/Combelune Emettrice E2/]),
+  linux('carte', 'PC-ADMIN', 'cd /root/atelier\ncurl -s --cert anselme-tls.crt --key anselme-tls.key https://artisans.combelune.example/', [/Bonjour CN=Anselme Vuillet/]),
+  linux('ancienne-emettrice', 'SRV-AC', 'cd /root/emettrice2\nopenssl verify -CAfile racine.crt -crl_check -CRLfile racine.crl emettrice.crt\nopenssl verify -CAfile racine.crt -crl_check -CRLfile racine.crl ../emettrice/emettrice.crt', [/^emettrice\.crt: OK$/m, /certificate revoked/]),
+  linux('repondeur', 'SRV-AC', 'systemctl is-active ocsp-e2\npublier-crl', [/^active$/m, /nextUpdate=/]),
+  linux('robot', 'SRV-WEB', 'renouveler boutique', [/^boutique : notAfter=/m]),
+  linux('fausse-boutique', 'PC-CLIENT', 'cd /root/achats\ncurl -sS --resolve boutique.combelune.example:443:203.0.113.66 --crlfile listes.pem https://boutique.combelune.example/', [/certificate revoked/]),
+  administrator('interdite', 'PC-BLANCHE', 'curl.exe -sS --resolve boutique.combelune.example:443:203.0.113.66 https://boutique.combelune.example/\ncurl.exe -s https://boutique.combelune.example/', [/curl: \(60\)/, /la boutique/], { forbids: [/Payez ici/] }),
+];
+
 export const LAB_HEALTH: Readonly<Record<string, readonly TutorialStep[]>> = {
   '00-fruitiere.json': health('00', departure),
   '16-confiance.json': health('16', authorityInService),
@@ -78,4 +96,6 @@ export const LAB_HEALTH: Readonly<Record<string, readonly TutorialStep[]>> = {
   '26-cle-volee.json': health('26', revocationInForce),
   '33-routeurs.json': health('33', newTradesInForce),
   '34-autorite-windows.json': health('34', windowsAuthorityInForce),
+  '37-renouvellement.json': health('37', renewedByItself),
+  '43-nouvelle-emettrice.json': health('43', authorityReplaced),
 };

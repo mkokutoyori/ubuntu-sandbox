@@ -8,9 +8,9 @@ Dans le coffre de la cave, il y a la recette du Combelune. Blanche veut l'envoye
 root@pc-admin:~/atelier# echo 'La recette du Combelune : 480 litres de lait cru, 33 degres, 12 mois de cave.' > recette.txt
 root@pc-admin:~/atelier# openssl enc -aes-256-cbc -pbkdf2 -k 'Trois-vaches-rousses' -in recette.txt -out recette.enc
 root@pc-admin:~/atelier# head -c 48 recette.enc | xxd
-00000000: 5361 6c74 6564 5f5f 38d6 edc6 52a6 5361  Salted__8...R.Sa
-00000010: e185 6414 a56f 3bb6 7be3 6c51 7292 c070  ..d..o;.{.lQr..p
-00000020: 2623 d097 d3b5 26d3 fd0b b13d 3765 ed75  &#....&....=7e.u
+00000000: 5361 6c74 6564 5f5f 8999 8152 f8ff a4a9  Salted__...R....
+00000010: acfe 9beb fc84 eded e566 e5dc d736 94df  .........f...6..
+00000020: 8938 aaac 7e50 c1d5 9f29 e468 738b 1efb  .8..~P...).hs...
 ```
 
 La première ligne a écrit la recette, la deuxième l'a chiffrée, la troisième montre le résultat : après le mot `Salted__`, du bruit. Détaillons la commande, c'est notre premier vrai contact avec `openssl` :
@@ -27,7 +27,7 @@ root@pc-admin:~/atelier# openssl enc -d -aes-256-cbc -pbkdf2 -k 'Trois-vaches-ro
 La recette du Combelune : 480 litres de lait cru, 33 degres, 12 mois de cave.
 root@pc-admin:~/atelier# openssl enc -d -aes-256-cbc -pbkdf2 -k 'Trois-vaches-noires' -in recette.enc -out rate.txt
 bad decrypt
-4037C1C5EE7F0000:error:1C800064:Provider routines:ossl_cipher_unpadblock:bad decrypt:../providers/implementations/ciphers/ciphercommon_block.c:124:
+4097141CA67F0000:error:1C800064:Provider routines:ossl_cipher_unpadblock:bad decrypt:../providers/implementations/ciphers/ciphercommon_block.c:124:
 ```
 
 `bad decrypt` : avec des vaches noires, la porte reste fermée.
@@ -45,23 +45,23 @@ Le chiffrement **asymétrique** est cette boîte. On fabrique **deux clés d'un 
 
 ```console
 root@pc-admin:~/atelier# openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:3072 -out boite.key
-.......................+++++++++++++++++++++++++++++++++++++++++++++++++
-...........................................................................................................++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
+..............................................................................................................................+++++++++++++++++++++++++++++++++
+....................................................................................................................................................................................................................................................+++++++++++++++++++++++++++++++++++++++++++++++
 root@pc-admin:~/atelier# openssl pkey -in boite.key -pubout -out boite.pub
 root@pc-admin:~/atelier# ls -l boite.*
 -rw------- 1 root root 2484 Jan  4 08:00 boite.key
 -rw-r--r-- 1 root root  625 Jan  4 08:00 boite.pub
 root@pc-admin:~/atelier# cat boite.pub
 -----BEGIN PUBLIC KEY-----
-MIIBojANBgkqhkiG9w0BAQEFAAOCAY8AMIIBigKCAYEAqXfKfMJTGilXPTngP+Ke
-TcyEZyGtpHWnZOnDi3P9Aghp55yFIuYSXu7CX/X5sJTnmQ++ry2WFR19CMKoqrHX
-PFM0tGZY7JyD1jQtNaT7FS2R0d1N+KdfHCf5og+23Tp1q9M5M+pIWUu9wJPFKtuR
-295kTf6mNNAc/zKTh6yGFvQSPuoznQ7Kq54eNmCPLFKqM7hVObOKfvn3mHIgD4oP
-3c0lLlv/rYlSH0pRTn1+4jom89m9+lZ8nJrcZbaIy2j1mkfOeKthK4XQTjp6+QkC
-Po7llMUMzejlV/EMgXSIAwZgcwBTmxd+MOQyNMxrOrVKp7FIt2XpoGYR+fb8z10G
-6SkkYz2TJbXd+vfpk66QEN7DVcq0NlP/p/s4w4auxcghwWj3z9Z4r+J4UR2yGeJ/
-3bRxnI2jlOPwbd2zfj2KMRKh/TJ/zikgCXKzT//SZTGqQC+HCFYHCRPgHQ9jaQRB
-txobLIW1P1CgFs/3CwdZVwLSXRxD9MqSpOvg2iF+84GpAgMBAAE=
+MIIBojANBgkqhkiG9w0BAQEFAAOCAY8AMIIBigKCAYEAqZogSPXuuo9kmDLhm6jr
+XYMjAMmKraTvYT675b4zBYZzCxPvjTSgWn4uWNvRAGIPEFb9XOimXNYJRyRg5cd8
+AQOvT8/uMti23g/xVv9klDBY79nbQdwAab4WSeNq8HbQPp1RJeMeAgTvz+fHXHn9
+Jd9dgqw+Lh+i6emVnSWWdQQ2FxPNKYwcgmMyjH28B3tD8aqKwh25m908T0FkKIpU
+d1UOT63jEfqYcvjcMvP9V9cS/bcTQUr6eKWIU98nrpDJ5cEQ0AQuc9AaAmMDuoFh
+W88433OIf5S2vv/6mjIeARQCShnJGBKf+ikGc0z7FWADW4JMIMb6k5Eu2Y7lHa+i
+KUliGwMvuookfsbRkykJWmwF1pDE9Bi994mNF+ATqMjdgDBwX13qRIbYiPkF+gOv
+JGEB3Fb9rbQxntRfq/7zqgP5dbfas5d9UY3w5Zt25Tao0q0KLJmon/0d6Y5aW8yh
+d7F9nZ2IdpcKbY9trsl2p+yk0lZvkRkEovviK244RW9NAgMBAAE=
 -----END PUBLIC KEY-----
 ```
 
@@ -92,7 +92,7 @@ Essayons avec un fichier un peu plus long :
 ```console
 root@pc-admin:~/atelier# openssl pkeyutl -encrypt -pubin -inkey boite.pub -in /etc/services -out services.enc
 Public Key operation error
-40C78944837F0000:error:0200006E:rsa routines:ossl_rsa_padding_add_PKCS1_type_2_ex:data too large for key size:../crypto/rsa/rsa_pk1.c:129:
+40D7EF2E4C7F0000:error:0200006E:rsa routines:ossl_rsa_padding_add_PKCS1_type_2_ex:data too large for key size:../crypto/rsa/rsa_pk1.c:129:
 ```
 
 `data too large for key size`. RSA travaille sur de petits morceaux, et lentement. On ne met pas un piano dans une boîte aux lettres.
@@ -151,9 +151,9 @@ Les courbes elliptiques savent faire un tour de magie. Inès prend **sa** clé p
 
 ```console
 root@pc-admin:~/atelier# openssl pkeyutl -derive -inkey ines.key -peerkey anselme.pub | xxd -p -c 32
-ca07b134b0777833b3b45df7afe2e23cf3b15a54396a33df56e2417ea150d5fb
+44b308b6a5a9cd131c622bd6148e68b18cef4104fbcf5291ba5c3762ae0cab48
 root@pc-admin:~/atelier# openssl pkeyutl -derive -inkey anselme.key -peerkey ines.pub | xxd -p -c 32
-ca07b134b0777833b3b45df7afe2e23cf3b15a54396a33df56e2417ea150d5fb
+44b308b6a5a9cd131c622bd6148e68b18cef4104fbcf5291ba5c3762ae0cab48
 ```
 
 **Le même nombre.** Personne ne l'a envoyé à personne. Un espion qui aurait vu passer les deux clés publiques ne peut pas le calculer. Cela s'appelle un échange **Diffie-Hellman**, et c'est ainsi que votre navigateur et votre banque se fabriquent une clé de session au début de chaque connexion. Nous le verrons à l'œuvre au chapitre 19.

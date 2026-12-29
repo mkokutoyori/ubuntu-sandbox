@@ -10,9 +10,9 @@ Il n'y a pourtant que **deux écritures** et **trois sortes de boîtes**.
 root@pc-admin:~/atelier# openssl x509 -in etal.crt -outform DER -out etal.der
 root@pc-admin:~/atelier# ls -l etal.crt etal.der | awk '{print $5, $9}'
 814 etal.crt
-560 etal.der
+561 etal.der
 root@pc-admin:~/atelier# head -c 16 etal.der | xxd
-00000000: 3082 022c 3082 01d2 a003 0201 0202 1458  0..,0..........X
+00000000: 3082 022d 3082 01d2 a003 0201 0202 1475  0..-0..........u
 root@pc-admin:~/atelier# openssl x509 -in etal.der -noout -subject
 subject=C = FR, O = Fruitiere de Combelune, CN = Etal du marche
 ```
@@ -97,23 +97,23 @@ MAC length: 32, salt length: 8
 PKCS7 Encrypted data: PBES2, PBKDF2, AES-256-CBC, Iteration 2048, PRF hmacWithSHA256
 Certificate bag
 Bag Attributes
-    localKeyID: 73 61 EB 7A 0D 39 F8 33 E3 A9 90 01 35 D2 A9 AB E0 11 84 74
+    localKeyID: 36 34 F7 66 8F 2F 9F B6 10 4A 64 D8 80 66 C0 F4 A5 94 74 95
     friendlyName: Etal du marche
 subject=C = FR, O = Fruitiere de Combelune, CN = Etal du marche
 issuer=C = FR, O = Fruitiere de Combelune, CN = Etal du marche
 -----BEGIN CERTIFICATE-----
-MIICLDCCAdKgAwIBAgIUWHtL7PXWP0/n348q3BxiKEYy2gcwCgYIKoZIzj0EAwIw
+MIICLTCCAdKgAwIBAgIUdQ9JG13niKhF9AJDEr7Imi1MbqwwCgYIKoZIzj0EAwIw
 RzELMAkGA1UEBhMCRlIxHzAdBgNVBAoMFkZydWl0aWVyZSBkZSBDb21iZWx1bmUx
 FzAVBgNVBAMMDkV0YWwgZHUgbWFyY2hlMB4XDTI3MDEwNDA4MDAwMFoXDTI3MDQw
 NDA4MDAwMFowRzELMAkGA1UEBhMCRlIxHzAdBgNVBAoMFkZydWl0aWVyZSBkZSBD
 b21iZWx1bmUxFzAVBgNVBAMMDkV0YWwgZHUgbWFyY2hlMFkwEwYHKoZIzj0CAQYI
-KoZIzj0DAQcDQgAEFRCxJGfKjBFsLjDorVmvZk4QgfPcACcDdf6+l3LxvswleYQY
-qVgI1rSSGRxezmvvVpIWld902Bm/+B4RKopDmaOBmzCBmDAMBgNVHRMBAf8EAjAA
+KoZIzj0DAQcDQgAEZ+7s02LrdRGlhbeVrYZQgXWri3VLY3Z62eZ1WHEvHvc6Mr9I
+SvHIDSkigbpcYAJbDjbCwrkYxmHRDNNUKGEDFaOBmzCBmDAMBgNVHRMBAf8EAjAA
 MA4GA1UdDwEB/wQEAwIHgDATBgNVHSUEDDAKBggrBgEFBQcDATBEBgNVHREEPTA7
 ghZldGFsLmNvbWJlbHVuZS5leGFtcGxlghsqLm1hcmNoZXMuY29tYmVsdW5lLmV4
-YW1wbGWHBMCoMgowHQYDVR0OBBYEFG2SNAgzz6xK7SUeqgcTwJUz03fCMAoGCCqG
-SM49BAMCA0gAMEUCIB1/HEj6o0qNcRbhTQ9D51zYRFVnArpKJJo0MyTW5g6aAiEA
-3Xv6RkH0WUNi6CYX3eFIUzbWZCewlw3YEn2LzX4O7sA=
+YW1wbGWHBMCoMgowHQYDVR0OBBYEFI1hpGpTrwCRYTBcBILyPR5ePyBgMAoGCCqG
+SM49BAMCA0kAMEYCIQDzgWQT3HPKbEzFfrN0nmVjtAk7RxygeW2+c2w01uQ6wgIh
+AKgcTXfeaXXYdCeHweGS51Yb+xfJAnUUwcSkq7O4G+6N
 -----END CERTIFICATE-----
 PKCS7 Data
 Shrouded Keybag: PBES2, PBKDF2, AES-256-CBC, Iteration 2048, PRF hmacWithSHA256
@@ -133,11 +133,11 @@ On retrouve toujours, un jour, un dossier avec `serveur.key`, `serveur-new.key`,
 
 ```console
 root@pc-admin:~/atelier# openssl x509 -in etal.crt -noout -pubkey | sha256sum
-7155f35857a5848f47f6dc6d9d8c18673d3f148f1a48ec9da09ff31424662d3a  -
+0f5731395d5c8d9d12ee25b30733b86419b04f90d5a539105b62b0b6be2455fd  -
 root@pc-admin:~/atelier# openssl pkey -in etal.key -pubout | sha256sum
-7155f35857a5848f47f6dc6d9d8c18673d3f148f1a48ec9da09ff31424662d3a  -
+0f5731395d5c8d9d12ee25b30733b86419b04f90d5a539105b62b0b6be2455fd  -
 root@pc-admin:~/atelier# openssl pkey -in premier.key -pubout | sha256sum
-d9cffa14b6599d23552da11016679e65f21f671ef7029bca6c3119264150270c  -
+cff38d9c172a564757f01211e5f1b5ce984f9a187b395ece03249f944420f881  -
 ```
 
 La première empreinte vient du certificat, les deux autres des clés privées. Les deux premières sont égales : `etal.key` est la bonne. La troisième est une étrangère.
