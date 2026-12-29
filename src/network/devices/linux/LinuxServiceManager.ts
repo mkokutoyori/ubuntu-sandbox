@@ -65,7 +65,7 @@ import { md5Hex } from '../../../crypto/hash';
 import { stampUnitTransition, type UnitTimestamps } from './systemd/UnitTimestamps';
 import { documentationUrlIsValid } from './systemd/WebUtil';
 import { whenReady, type Eventual } from '@/events/Eventual';
-import { rememberingText } from '@/network/core/Remembered';
+import { remembering } from '@/network/core/Remembered';
 
 import type { EnabledState, ServiceState } from '../os/OSService';
 import { DEFAULT_LISTENER } from '@/database/oracle/listener/ListenerConfiguration';
@@ -3083,7 +3083,7 @@ interface ParsedUnit {
 }
 
 /** Minimal ini-style parser for systemd unit files. */
-export const parseUnitFile: (content: string) => Readonly<ParsedUnit> = rememberingText((content) => Object.freeze(parseUnitAssignments(assignmentsOf(content))));
+export const parseUnitFile: (content: string) => Readonly<ParsedUnit> = remembering((content: string) => Object.freeze(parseUnitAssignments(assignmentsOf(content))));
 
 function unitNamesAfter(before: readonly string[] | undefined, value: string): string[] {
   return [...(before ?? []), ...value.split(/\s+/).filter((name) => name !== '')];

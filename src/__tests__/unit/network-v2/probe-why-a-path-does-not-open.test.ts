@@ -12,7 +12,7 @@ import { LinuxServer } from '@/network/devices/LinuxServer';
 import type { LinuxMachine } from '@/network/devices/LinuxMachine';
 
 const FIXTURES = 'src/__tests__/unit/network-v2/linux-fixtures/ubuntu-24.04-paths-';
-const SETUP = "umask 022; rm -rf /tmp/pathlab; mkdir -p /tmp/pathlab; cd /tmp/pathlab; mkdir d e; printf 'alpha\\nbeta\\ngamma\\n' > a.txt; echo hi > b.txt; : > empty; ln -s /tmp/pathlab/a.txt link; ln -s loop loop; ln -s nowhere dangling; ln -s target dang; ln -s nodir/x dangdir; mkdir d/s; ln -s d/s dlink; echo in-d > d/a.txt";
+const SETUP = "umask 022; rm -rf /tmp/pathlab; mkdir -p /tmp/pathlab; cd /tmp/pathlab; mkdir d e; printf 'alpha\\nbeta\\ngamma\\n' > a.txt; echo hi > b.txt; touch -r a.txt b.txt; : > empty; ln -s /tmp/pathlab/a.txt link; ln -s loop loop; ln -s nowhere dangling; ln -s target dang; ln -s nodir/x dangdir; mkdir d/s; ln -s d/s dlink; echo in-d > d/a.txt";
 const COMMANDS_PER_MACHINE = 60;
 const HUNG = '<timeout>';
 

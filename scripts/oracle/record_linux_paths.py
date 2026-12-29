@@ -13,7 +13,7 @@ import sys
 
 LAB = '/tmp/pathlab'
 SETUP = (
-    "umask 022; mkdir d e; printf 'alpha\\nbeta\\ngamma\\n' > a.txt; echo hi > b.txt; : > empty; "
+    "umask 022; mkdir d e; printf 'alpha\\nbeta\\ngamma\\n' > a.txt; echo hi > b.txt; touch -r a.txt b.txt; : > empty; "
     "ln -s /tmp/pathlab/a.txt link; ln -s loop loop; ln -s nowhere dangling; ln -s target dang; "
     "ln -s nodir/x dangdir; mkdir d/s; ln -s d/s dlink; echo in-d > d/a.txt"
 )

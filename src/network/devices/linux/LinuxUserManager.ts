@@ -119,6 +119,8 @@ const ROOT_CALLER: ShadowToolCaller = { uid: 0, gid: 0, name: 'root', tty: null 
 
 const ROOT_FACTORY_SALT = 'Ub2204Sandbox001';
 
+const ACCOUNT_FILES = [IAM_PATHS.passwd, IAM_PATHS.shadow, IAM_PATHS.group, IAM_PATHS.gshadow, IAM_PATHS.nsswitchConf] as const;
+
 export class LinuxUserManager {
   private nowMs: () => number = simulationNowMs;
 
@@ -440,9 +442,7 @@ export class LinuxUserManager {
    * has to invalidate the cache just as editing `/etc/passwd` does.
    */
   private currentStamp(): string {
-    const t = this.accountDbText();
-    const nss = this.vfs.readFile(IAM_PATHS.nsswitchConf);
-    const texts = [t.passwd, t.shadow, t.group, t.gshadow, nss];
+    const texts = ACCOUNT_FILES.map((path) => this.vfs.readFile(path));
     if (this.stamped !== null && this.stamped.texts.every((text, index) => text === texts[index])) return this.stamped.stamp;
     const stamp = texts.map((v) => (v === null ? '\u0001' : v)).join('\u0000');
     this.stamped = { texts, stamp };
@@ -455,6 +455,12 @@ export class LinuxUserManager {
   private lastKnownStamp: string | null = null;
   /** Guards against re-entering the parser from inside a write. */
   private reloading = false;
+
+  private followAccountFiles(): void {
+    const known = this.stamped;
+    if (known !== null && known.stamp === this.lastKnownStamp && ACCOUNT_FILES.every((path, index) => known.texts[index] !== null && this.vfs.storedText(path) === known.texts[index])) return;
+    this.reloadIfChanged();
+  }
 
   /**
    * Re-read the account database when the files have changed underneath us.
@@ -550,6 +556,10 @@ export class LinuxUserManager {
 
   getGroupByGid(gid: number): GroupEntry | undefined {
     this.reloadIfChanged();
+    return this.groupNumbered(gid);
+  }
+
+  private groupNumbered(gid: number): GroupEntry | undefined {
     for (const g of this.groups.values()) {
       if (g.gid === gid) return g;
     }
@@ -586,10 +596,10 @@ export class LinuxUserManager {
   supplementaryGids: readonly number[] | null = null;
 
   processGroups(): GroupEntry[] {
-    const member = this.getUserGroups(this.currentUser);
-    const held = this.supplementaryGids === null ? member
-      : [...this.supplementaryGids].sort((a, b) => a - b).flatMap((gid) => this.getGroupByGid(gid) ?? []);
-    const own = this.getGroupByGid(this.currentGid);
+    this.followAccountFiles();
+    const held = this.supplementaryGids === null ? this.membershipsOf(this.currentUser)
+      : [...this.supplementaryGids].sort((a, b) => a - b).flatMap((gid) => this.groupNumbered(gid) ?? []);
+    const own = this.groupNumbered(this.currentGid);
     if (own === undefined) return held;
     return [own, ...held.filter((group) => group.gid !== own.gid)];
   }
@@ -601,6 +611,10 @@ export class LinuxUserManager {
 
   getUserGroups(username: string): GroupEntry[] {
     this.reloadIfChanged();
+    return this.membershipsOf(username);
+  }
+
+  private membershipsOf(username: string): GroupEntry[] {
     const user = this.users.get(username);
     if (!user) return [];
     const result: GroupEntry[] = [];

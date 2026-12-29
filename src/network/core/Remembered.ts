@@ -6,7 +6,7 @@ export function remembered<K, T>(memory: Map<K, T>, key: K, value: T, capacity =
   return value;
 }
 
-export function rememberingText<T>(compute: (text: string) => T, capacity = 2_000): (text: string) => T {
-  const memory = new Map<string, { readonly value: T }>();
-  return (text) => (memory.get(text) ?? remembered(memory, text, { value: compute(text) }, capacity)).value;
+export function remembering<K, T>(compute: (key: K) => T, capacity = 2_000): (key: K) => T {
+  const memory = new Map<K, { readonly value: T }>();
+  return (key) => (memory.get(key) ?? remembered(memory, key, { value: compute(key) }, capacity)).value;
 }

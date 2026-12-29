@@ -1,5 +1,5 @@
 import { sha512Crypt } from '@/crypto/passwords';
-import { rememberingText } from '@/network/core/Remembered';
+import { remembering } from '@/network/core/Remembered';
 
 const SALT_LENGTH = 16;
 
@@ -12,7 +12,7 @@ export const FACTORY_HASHES: Readonly<Record<string, string>> = {
   'Ub2204dave000000dave': '$6$Ub2204dave000000$BJCHPrn3ulqsPjVS8V2pQ5S3WYvwFimY5C8lipmF6Ql8HMSfWN8tcSChdTHQnn8UJHB.UUtULXhvvar.i/GHW/',
 };
 
-const computed = rememberingText((saltThenPassword) => sha512Crypt(saltThenPassword.slice(SALT_LENGTH), saltThenPassword.slice(0, SALT_LENGTH)));
+const computed = remembering((saltThenPassword: string) => sha512Crypt(saltThenPassword.slice(SALT_LENGTH), saltThenPassword.slice(0, SALT_LENGTH)));
 
 export function shippedPasswordHash(salt: string, password: string): string {
   return FACTORY_HASHES[salt + password] ?? computed(salt + password);
