@@ -35,6 +35,7 @@ export interface CertificateAuthorityOptions {
   readonly validityMs?: number;
   readonly algorithm?: PkiKeyAlgorithm;
   readonly keyBits?: number;
+  readonly keys?: PkiKeyPair;
 }
 
 let serialCounter = 0x1000;
@@ -63,7 +64,7 @@ export class CertificateAuthority {
   }
 
   static generate(subject: string, opts: CertificateAuthorityOptions): CertificateAuthority {
-    const keys = PkiKeyPair.generate(opts.algorithm ?? 'rsa', opts.keyBits);
+    const keys = opts.keys ?? PkiKeyPair.generate(opts.algorithm ?? 'rsa', opts.keyBits);
     const fields: X509CertificateFields = {
       version: 3,
       serialNumber: nextSerial(),
