@@ -6,6 +6,9 @@ import { CliIncomplete, CliInvalidInput } from '../../../network/devices/shells/
 import { ASA_MODES, ASA_PROMPTS, ASA_TOP_LEVEL, ASA_EXEC_LEVEL } from './asaModes';
 import { asaAccessFamily, type AsaAccessHost } from './asaAccessFamily';
 import { asaConfigurationFamily, type AsaConfigurationHost } from './asaConfigurationFamily';
+import { asaAdministrationFamily, type AsaAdministrationHost } from './asaAdministrationFamily';
+import { isArgumentSpec } from '../../ArgumentTypes';
+import { asaInterfaceFamily, type AsaInterfaceHost } from './asaInterfaceFamily';
 import { asaShowFamily, type AsaShowHost } from './asaShowFamily';
 import { asaNetworkFamily, type AsaNetworkHost } from './asaNetworkFamily';
 import { padToWidth } from '@/network/devices/shells/cli/TextTable';
@@ -29,6 +32,8 @@ export interface HelpLine {
 export interface AsaSocleHosts {
   readonly show: () => AsaShowHost & AsaNetworkHost;
   readonly access: () => AsaAccessHost;
+  readonly interfaces: () => AsaInterfaceHost;
+  readonly administration: () => AsaAdministrationHost;
   readonly configuration: () => AsaConfigurationHost;
 }
 
@@ -54,6 +59,8 @@ export class AsaSocle {
     for (const spec of asaShowFamily(hosts.show)) this.table.declare(spec);
     for (const spec of asaNetworkFamily(hosts.show)) this.table.declare(spec);
     for (const spec of asaAccessFamily(hosts.access)) this.table.declare(spec);
+    for (const spec of asaAdministrationFamily(hosts.administration)) this.table.declare(spec);
+    for (const spec of asaInterfaceFamily(hosts.interfaces)) this.table.declare(spec);
     for (const spec of asaConfigurationFamily(hosts.configuration)) this.table.declare(spec);
   }
 
@@ -65,6 +72,13 @@ export class AsaSocle {
     });
     Object.assign(session.fields, this.fields);
     return session;
+  }
+
+  keywordsOf(line: string, mode: string): readonly string[] | undefined {
+    const parsed = parseCommand(this.table, line, this.session(mode));
+    if (parsed.status !== 'ok') return undefined;
+    const section = parsed.args.section;
+    return [...parsed.spec.path.filter((step): step is string => !isArgumentSpec(step)), ...(section === undefined ? [] : [section.split(/\s+/)[0]])];
   }
 
   run(line: string, mode: string): AsaRunResult {

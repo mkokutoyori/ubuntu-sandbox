@@ -158,7 +158,7 @@ describe('un ASA regle le groupe d\'echange de son serveur SSH', () => {
     for (const command of [
       'enable', 'configure terminal', `interface ${port.getName()}`, 'nameif inside', 'security-level 100',
       'ip address 10.0.0.2 255.255.255.0', 'no shutdown', 'exit',
-      'username admin password Admin@123 privilege 15',
+      'username admin password Admin@123 privilege 15', 'aaa authentication ssh console LOCAL',
       'ssh 10.0.0.0 255.255.255.0 inside', 'crypto key generate rsa modulus 2048',
     ]) await gate.executeCommand(command);
     return gate;

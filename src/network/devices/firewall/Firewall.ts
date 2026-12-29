@@ -29,6 +29,7 @@ import type {
 import type { AggregateSpec } from './l2/AggregateSpec';
 import { buildUdpOverIpv4, type UdpSendRequest } from '../../layers/transport/UdpEgress';
 import { Port } from '../../hardware/Port';
+import { interfacesBootShutdown } from '../inspection/InterfaceStatusView';
 import { VlanSubInterfaceTable, type VlanSubInterface } from '../../layers/link/vlan/VlanSubInterfaces';
 import { isPriorityTagged } from '../../layers/link/vlan/VlanTag';
 import { selectBundleMember } from '@/network/lacp/loadBalance';
@@ -199,7 +200,9 @@ import { buildManagementServices } from './mgmt/ManagementWiring';
 import type {
   AdminHttpApp, AdminHttpServer, AdminServerCertificate, AdminServerCertificateMaterial,
 } from './mgmt/AdminHttpServer';
-import type { AdminAccessKind, AdminLoginFacts, ManagementCli } from './mgmt/FirewallCliServer';
+import {
+  DEFAULT_MANAGEMENT_DIALECT, type AdminAccessKind, type AdminLoginFacts, type ManagementCli, type ManagementDialect,
+} from './mgmt/FirewallCliServer';
 import { ManagementPlane, type ManagementSource, type PasswordExpiryPolicy } from './mgmt/ManagementPlane';
 import { MANAGEMENT_SERVICES, type ManagementPorts } from './mgmt/ManagementAccess';
 import type { CaptivePortalRedirect } from './auth/CaptivePortalRedirect';
@@ -642,11 +645,11 @@ export class Firewall extends Equipment {
     this.pipelines = new PipelineCache(this.id, profile, this.registry);
 
     for (const declare of Firewall.chassisPorts(profile)) {
-      const port = new Port(declare.name, 'ethernet');
+      const port = new Port(declare.name, 'ethernet', undefined, { adminDown: profile.portsBootShutdown === true && interfacesBootShutdown() });
       this.addPort(port);
       this.watchBridgePort(port);
       this.interfaces.configure(port.getName(), {
-        up: port.getIsUp(),
+        up: port.getIsUp() && !port.isAdminDown(),
         ...(declare.ip ? { ip: declare.ip, mask: declare.mask } : {}),
       });
     }
@@ -791,6 +794,7 @@ export class Firewall extends Equipment {
       sdwan: () => this.sdwan,
       ha: () => ({ forwardsTransit: () => this.forwardsTransit() }),
       policyKeyedBy: profile.policyKeyedBy,
+      isManagementOnly: (iface) => this.managementOnlyInterfaces.has(iface),
       hasEgressPolicy: (iface) => this.egressPolicyInterfaces.has(iface),
       sessionTimeouts: this.sessionTimers,
       discardTimeoutSec: profile.deniedSessionSec,
@@ -933,6 +937,7 @@ export class Firewall extends Equipment {
         .some(r => (r.authUsers?.length ?? 0) > 0 || (r.authGroups?.length ?? 0) > 0 || r.disclaimer === true)),
       portalUsesHttps: () => this.authPortalSecureHttp,
       managementPorts: () => this.management.managementPorts(),
+      managementDialect: () => this.managementDialect(),
       createManagementCli: (user, origin) => this.createManagementCli(user, origin),
       resolveName: (name) => this.resolveHostName(name),
       routingVrfs: () => this.routingVrfs(),
@@ -2571,6 +2576,10 @@ export class Firewall extends Equipment {
     return this.management.login(name, password, source);
   }
 
+  failedLoginsOf(name: string): number { return this.management.failedLoginsOf(name); }
+
+  forgetFailedLogins(name: string): void { this.management.noteLogin(name); }
+
   adminIsLockedOut(name: string): boolean {
     return this.management.isLockedOut(name);
   }
@@ -2799,7 +2808,13 @@ export class Firewall extends Equipment {
     _user: string, _origin: string,
   ): ManagementCli | null { return null; }
 
+  protected managementDialect(): ManagementDialect { return DEFAULT_MANAGEMENT_DIALECT; }
+
   protected managementRunningConfig(): string { return ''; }
+
+  savedConfiguration(): string | null { return null; }
+
+  keepSavedConfiguration(_text: string): void { return; }
 
   getRunningConfig(): string { return this.managementRunningConfig(); }
 
@@ -3181,6 +3196,15 @@ export class Firewall extends Equipment {
   unbindPolicyFromInterface(iface: string): void { this.boundPolicyInterfaces.delete(iface); }
 
   private readonly egressPolicyInterfaces = new Set<string>();
+  private readonly managementOnlyInterfaces = new Set<string>();
+
+  setManagementOnly(iface: string, reserved: boolean): void {
+    if (reserved) this.managementOnlyInterfaces.add(iface);
+    else this.managementOnlyInterfaces.delete(iface);
+  }
+
+  isManagementOnly(iface: string): boolean { return this.managementOnlyInterfaces.has(iface); }
+
 
   setPolicyBindings(ingress: readonly string[], egress: readonly string[]): void {
     this.boundPolicyInterfaces.clear();
@@ -3708,11 +3732,13 @@ export class Firewall extends Equipment {
 
   private readonly vlanInterfaces = new VlanSubInterfaceTable();
 
+  vlanInterfaceNames(): readonly string[] { return this.vlanInterfaces.names(); }
+
   getVlanInterface(name: string): VlanSubInterface | undefined {
     return this.vlanInterfaces.get(name);
   }
 
-  declareVlanInterface(name: string, parent: string, vid: number): void {
+  declareVlanInterface(name: string, parent: string, vid: number | null): void {
     const known = this.vlanInterfaces.get(name);
     if (known?.parent === parent && known.vid === vid) return;
     const parentPort = this.getPort(parent);
@@ -4117,9 +4143,10 @@ export class Firewall extends Equipment {
     const vdom = this.vdoms.contextOfInterface(probe.ingressInterface || probe.egressInterface);
     const asked = { ...probe, centralNat: vdom.settings.centralNat === true };
     const ingress = vdom.evaluator.evaluate(vdom.policy.ordered(), asked);
+    const denied: PolicyDecision = { ...ingress, rule: vdom.evaluator.implicitRule(), action: 'deny', implicit: true };
+    if (this.isManagementOnly(probe.ingressInterface) || this.isManagementOnly(probe.egressInterface)) return denied;
     if (!this.egressPolicyInterfaces.has(probe.egressInterface) || isDenyAction(ingress.action)) return ingress;
-    return vdom.evaluator.evaluateExplicit(vdom.egressPolicy.ordered(), asked)
-      ?? { ...ingress, rule: vdom.evaluator.implicitRule(), action: 'deny', implicit: true };
+    return vdom.evaluator.evaluateExplicit(vdom.egressPolicy.ordered(), asked) ?? denied;
   }
 
   getNat66(): FirewallNat66 { return this.nat66; }

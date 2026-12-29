@@ -90,6 +90,7 @@ export interface FirewallProfile {
   readonly portPrefix: string;
   readonly portCount: number;
   readonly portFirstIndex: number;
+  readonly portsBootShutdown?: boolean;
   readonly ports?: readonly FirewallPortSpec[];
 
   readonly chassis: ChassisResources;

@@ -3,7 +3,7 @@ import { makeVlanTag } from './VlanTag';
 
 export interface VlanSubInterface {
   readonly parent: string;
-  readonly vid: number;
+  readonly vid: number | null;
 }
 
 export interface VlanEgress {
@@ -19,7 +19,7 @@ export interface VlanIngress {
 export class VlanSubInterfaceTable {
   private readonly byName = new Map<string, VlanSubInterface>();
 
-  register(name: string, parent: string, vid: number): void {
+  register(name: string, parent: string, vid: number | null): void {
     this.byName.set(name, { parent, vid });
   }
 
@@ -41,7 +41,7 @@ export class VlanSubInterfaceTable {
 
   egress(name: string, frame: EthernetFrame): VlanEgress | undefined {
     const sub = this.byName.get(name);
-    if (sub === undefined) return undefined;
+    if (sub === undefined || sub.vid === null) return undefined;
     return { parent: sub.parent, frame: { ...frame, dot1q: makeVlanTag({ vid: sub.vid }) } };
   }
 

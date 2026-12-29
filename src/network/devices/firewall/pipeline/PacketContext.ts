@@ -9,6 +9,7 @@ export type FirewallPacket = IPv4Packet | IPv6Packet;
 export type VerdictReason =
   | 'policy-deny'
   | 'implicit-deny'
+  | 'management-only-interface'
   | 'security-level'
   | 'no-route'
   | 'no-session-non-syn'
