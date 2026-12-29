@@ -292,7 +292,7 @@ import {
   RestartWebAppPoolCmdlet, GetWebGlobalModuleCmdlet, SetWebConfigurationPropertyCmdlet, GetWebConfigurationPropertyCmdlet,
 } from './WebAdminCmdlets';
 import { webBindingCmdlets } from './WebBindingCmdlets';
-import { NewSelfSignedCertificateCmdlet, ExportCertificateCmdlet, GetPfxCertificateCmdlet, ImportCertificateCmdlet } from './PkiCmdlets';
+import { NewSelfSignedCertificateCmdlet, ExportCertificateCmdlet, GetPfxCertificateCmdlet, ImportCertificateCmdlet, ExportPfxCertificateCmdlet, ImportPfxCertificateCmdlet } from './PkiCmdlets';
 import {
   InstallExchangeServerCmdlet, GetExchangeServerCmdlet,
   EnableMailboxCmdlet, NewMailboxCmdlet, GetMailboxCmdlet, SetMailboxCmdlet,
@@ -658,6 +658,8 @@ export function registerCoreCmdlets(registry: CmdletRegistry, opts: { includeSer
   registry.register(new ExportCertificateCmdlet());
   registry.register(new GetPfxCertificateCmdlet());
   registry.register(new ImportCertificateCmdlet());
+  registry.register(new ExportPfxCertificateCmdlet());
+  registry.register(new ImportPfxCertificateCmdlet());
 
   // ── Domain join (a workstation joins a domain with Add-Computer) ─────────
   registry.register(new AddComputerCmdlet());

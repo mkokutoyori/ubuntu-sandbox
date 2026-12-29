@@ -265,10 +265,10 @@ async function runOneUrl(host: CurlHost, opts: CurlOptions, raw: string, urlNum:
 
     if (exitCode === 0) {
       const shownHeads = opts.head && outcome.url.scheme === 'file' ? heads.replace(/\n$/, '') : heads;
-      const payload = (opts.head || opts.include ? shownHeads : '') +
-        (opts.head ? '' : outcome.body);
+      const payload = fileTextOfWireString((opts.head || opts.include ? shownHeads : '') +
+        (opts.head ? '' : outcome.body));
       if (target && target !== '-') {
-        if (host.writeFile(target, fileTextOfWireString(payload))) {
+        if (host.writeFile(target, payload)) {
           stdoutParts.push('');
         } else {
           const refusal = host.writeRefusal?.(target) ?? null;

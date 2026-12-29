@@ -75,15 +75,17 @@ import { mplsHostOf } from './cisco/mplsHost';
 import { cryptoIdentitySpecs, type CryptoIdentityEngine } from './cisco/cryptoIdentitySpecs';
 import { resolveCiscoInterfaceName } from './cli-utils';
 import type { EzvpnClient } from '../../ipsec/ezvpn/EzvpnClient';
-import { authenticateTrustpoint, authenticateFromTerminal, importRouterCertificate, requestFromTerminal, enrollTrustpoint, requestCrl, clearCrls, renderCrls, type TrustpointEnrollmentHost } from '../router/pki/TrustpointEnrollment';
+import { acceptCaCertificate, authenticateTrustpoint, describeCaCertificate, fetchCaCertificate, importRouterCertificate, pastedCaCertificate, requestFromTerminal, enrollTrustpoint, requestCrl, clearCrls, renderCrls, type OfferedCaCertificate, type TrustpointEnrollmentHost } from '../router/pki/TrustpointEnrollment';
 import { PkiEnrollmentClient, parseDocumentUrl } from '../router/pki/PkiEnrollmentClient';
+import { downloadPublishedCrl } from '../router/pki/PublishedCrl';
 import { installTrustpointIdentities, installTrustpointIdentity } from '../router/pki/TrustpointIdentity';
 import { parseBundle, mergeIntoTrustpool } from '../router/pki/TrustpoolBundle';
 import { renderCertificates, renderCertificatesPem, renderTrustpool } from '../router/pki/CertificateDisplay';
 import type { PkiTrustpoint } from '../router/security/CiscoSecurityConfig';
 import { exportTrustpointPem, exportTrustpointPkcs12, parseTrustpointPem, parseTrustpointPkcs12, installTrustpointPem, passphraseProblem, type PemImport } from '../router/pki/TrustpointPem';
 import { parseTftpUrl, tftpGet, tftpPut, TFTP_NO_HOST } from './cisco/CiscoTftpCopy';
-import type { CommandInteractionPlan } from '@/shell/interaction/CommandInteraction';
+import type { CommandInteractionPlan, InteractionRuntime, InteractionStep } from '@/shell/interaction/CommandInteraction';
+import type { X509Certificate } from '@/network/pki/X509Certificate';
 import { bytesToFileText, fileTextByteLength, fileTextToBytes } from '@/crypto/encoding';
 import type { TftpEndpoint } from '@/network/tftp/types';
 import type { PromptMap } from './PromptBuilder';
@@ -1710,8 +1712,9 @@ export class CiscoIOSShell extends CiscoShellBase<Router> implements IRouterShel
       security: () => getSecurityConfig(router()),
       client: () => new PkiEnrollmentClient({
         tcp: () => router().getTcpStack(),
-        resolve: (name) => router().hostsTable.resolve(name),
+        resolve: (name) => router().resolveHostname(name),
       }),
+      downloadCrl: (tp) => (tp.localCert === undefined ? Promise.resolve(false) : downloadPublishedCrl(router(), tp, tp.localCert)),
       hostname: () => router()._getHostnameInternal(),
       install: (tp) => installTrustpointIdentity(router(), tp),
       now: () => router().getSystemClockMs(),
@@ -1850,8 +1853,10 @@ export class CiscoIOSShell extends CiscoShellBase<Router> implements IRouterShel
     }
     const known = getSecurityConfig(device).pkiTrustpoints.get(trustpoint);
     if (!known) return null;
-    if (kind === 'ca' && known.source !== 'terminal') return null;
     const enrollment = this.enrollmentHostFor(device);
+    if (kind === 'ca' && known.source !== 'terminal') {
+      return { steps: this.caAcceptanceSteps(enrollment, known, () => fetchCaCertificate(enrollment, trustpoint)) };
+    }
     return {
       steps: [
         { kind: 'output', lines: [`Enter the base 64 encoded ${kind === 'ca' ? 'CA' : ''} certificate.`.replace('  ', ' '), 'End with a blank line or the word "quit" on a line by itself'] },
@@ -1862,15 +1867,47 @@ export class CiscoIOSShell extends CiscoShellBase<Router> implements IRouterShel
             return done ? { done: true, body: accumulated.join('\n') } : { done: false };
           },
         },
-        {
-          kind: 'run',
-          run: async (rt) => {
-            const text = rt.values.get('pasted_certificate') ?? '';
-            rt.output(kind === 'ca' ? authenticateFromTerminal(enrollment, trustpoint, text) : importRouterCertificate(enrollment, trustpoint, text));
-          },
-        },
+        ...(kind === 'ca'
+          ? this.caAcceptanceSteps(enrollment, known, async (pasted) => pastedCaCertificate(pasted))
+          : [{
+            kind: 'run' as const,
+            run: async (rt: InteractionRuntime) => { rt.output(importRouterCertificate(enrollment, trustpoint, rt.values.get('pasted_certificate') ?? '')); },
+          }]),
       ],
     };
+  }
+
+  private caAcceptanceSteps(
+    enrollment: TrustpointEnrollmentHost, trustpoint: PkiTrustpoint, obtain: (pasted: string) => Promise<OfferedCaCertificate>,
+  ): InteractionStep[] {
+    let offered: X509Certificate | null = null;
+    return [
+      {
+        kind: 'run',
+        run: async (rt) => {
+          const offer = await obtain(rt.values.get('pasted_certificate') ?? '');
+          if ('refusal' in offer) { rt.output(offer.refusal); rt.values.set('ca_verdict', 'mismatch'); return; }
+          const { text, verdict } = describeCaCertificate(trustpoint, offer.certificate);
+          rt.output(text);
+          rt.values.set('ca_verdict', verdict);
+          if (verdict !== 'mismatch') offered = offer.certificate;
+        },
+      },
+      { kind: 'branch', to: (values) => ({ matched: 'accepted', mismatch: 'finished' })[values.get('ca_verdict') ?? ''] ?? null },
+      {
+        kind: 'confirmation', prompt: '% Do you accept this certificate? [yes/no]: ', storeAs: 'ca_accepted', defaultAnswer: 'yes',
+        validate: (answer) => (/^\s*(?:y|yes|n|no)\s*$/i.test(answer) ? { valid: true } : { valid: false, errorMessage: "% Please answer 'yes' or 'no'." }),
+      },
+      { kind: 'label', name: 'accepted' },
+      {
+        kind: 'run',
+        run: async (rt) => {
+          const declined = /^\s*n/i.test(rt.values.get('ca_accepted') ?? '');
+          if (offered !== null && !declined) rt.output(acceptCaCertificate(enrollment, trustpoint, offered));
+        },
+      },
+      { kind: 'label', name: 'finished' },
+    ];
   }
 
   protected override pemImportPlan(
@@ -1958,7 +1995,7 @@ export class CiscoIOSShell extends CiscoShellBase<Router> implements IRouterShel
       const endpoint = parseDocumentUrl(url);
       if (!endpoint) return { error: `%Error opening ${url} (invalid URL)` };
       const device = this.d() as CiscoRouter;
-      const client = new PkiEnrollmentClient({ tcp: () => device.getTcpStack(), resolve: (name) => device.hostsTable.resolve(name) });
+      const client = new PkiEnrollmentClient({ tcp: () => device.getTcpStack(), resolve: (name) => device.resolveHostname(name) });
       const reply = await client.getDocument(endpoint);
       return reply.ok ? { text: reply.body } : { error: `%Error opening ${url} (${reply.error ?? 'no answer'})` };
     }

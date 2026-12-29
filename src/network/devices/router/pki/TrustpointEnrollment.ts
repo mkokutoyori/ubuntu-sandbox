@@ -9,6 +9,7 @@ import { parseEnrollmentUrl, type PkiEnrollmentClient } from './PkiEnrollmentCli
 export interface TrustpointEnrollmentHost {
   security(): CiscoSecurityConfig;
   client(): PkiEnrollmentClient;
+  downloadCrl(trustpoint: PkiTrustpoint): Promise<boolean>;
   hostname(): string;
   install(trustpoint: PkiTrustpoint): void;
   now(): number;
@@ -36,41 +37,52 @@ function endpointOf(trustpoint: PkiTrustpoint) {
   return parseEnrollmentUrl(trustpoint.enrollmentUrl);
 }
 
-export async function authenticateTrustpoint(host: TrustpointEnrollmentHost, name: string): Promise<string> {
+export type OfferedCaCertificate = { readonly certificate: X509Certificate } | { readonly refusal: string };
+
+export type FingerprintVerdict = 'matched' | 'mismatch' | 'unknown';
+
+export async function fetchCaCertificate(host: TrustpointEnrollmentHost, name: string): Promise<OfferedCaCertificate> {
   const trustpoint = host.security().pkiTrustpoints.get(name);
-  if (!trustpoint) return `% Trustpoint ${name} not configured`;
+  if (!trustpoint) return { refusal: `% Trustpoint ${name} not configured` };
   const endpoint = endpointOf(trustpoint);
-  if (!endpoint) return `% Trustpoint ${name} has no usable "enrollment url http://..." (selfsigned and terminal have no CA to ask)`;
+  if (!endpoint) return { refusal: `% Trustpoint ${name} has no usable "enrollment url http://..." (selfsigned and terminal have no CA to ask)` };
   const reply = await host.client().getCaCertificate(endpoint);
   if (!reply.ok || reply.status !== 'SUCCESS') {
-    return `% Error in receiving Certificate Authority certificate: status = FAIL${reply.error ? ` (${reply.error})` : ''}`;
+    return { refusal: `% Error in receiving Certificate Authority certificate: status = FAIL${reply.error ? ` (${reply.error})` : ''}` };
   }
   const certificate = pemToCert(reply.body);
-  if (!certificate) return '% Error in receiving Certificate Authority certificate: status = FAIL (unreadable certificate)';
-  return acceptCaCertificate(host, trustpoint, certificate);
+  return certificate ? { certificate } : { refusal: '% Error in receiving Certificate Authority certificate: status = FAIL (unreadable certificate)' };
+}
+
+export function pastedCaCertificate(text: string): OfferedCaCertificate {
+  const certificate = pemToCert(text);
+  return certificate ? { certificate } : { refusal: '% Error: the pasted text is not a PEM certificate' };
+}
+
+export function describeCaCertificate(trustpoint: PkiTrustpoint, certificate: X509Certificate): { readonly text: string; readonly verdict: FingerprintVerdict } {
+  const { md5: md5Digest, sha1: sha1Digest } = certificateFingerprints(certificate);
+  const lines = ['Certificate has the following attributes:', `       Fingerprint MD5: ${md5Digest}`, `      Fingerprint SHA1: ${sha1Digest}`];
+  if (!trustpoint.fingerprint) return { text: lines.join('\n'), verdict: 'unknown' };
+  const wanted = trustpoint.fingerprint.replace(/[\s:]/g, '').toUpperCase();
+  const matches = [md5Digest, sha1Digest].some((digest) => digest.replace(/\s/g, '') === wanted);
+  lines.push(...matches
+    ? ['% Certificate validated - fingerprint matched.']
+    : ['% Certificate validation failed - fingerprint mismatch', '% Certificate Authority certificate rejected']);
+  return { text: lines.join('\n'), verdict: matches ? 'matched' : 'mismatch' };
 }
 
 export function acceptCaCertificate(host: TrustpointEnrollmentHost, trustpoint: PkiTrustpoint, certificate: X509Certificate): string {
-  const { md5: md5Digest, sha1: sha1Digest } = certificateFingerprints(certificate);
-  const lines = ['Certificate has the following attributes:', `       Fingerprint MD5: ${md5Digest}`, `      Fingerprint SHA1: ${sha1Digest}`];
-  if (trustpoint.fingerprint) {
-    const wanted = trustpoint.fingerprint.replace(/[\s:]/g, '').toUpperCase();
-    const matches = [md5Digest, sha1Digest].some((d) => d.replace(/\s/g, '') === wanted);
-    if (!matches) return [...lines, '% Certificate validation failed - fingerprint mismatch', '% Certificate Authority certificate rejected'].join('\n');
-    lines.push('% Certificate validated - fingerprint matched.');
-  }
   trustpoint.caCert = certificate;
-  lines.push('Trustpoint CA certificate accepted.');
   host.install(trustpoint);
-  return lines.join('\n');
+  return 'Trustpoint CA certificate accepted.';
 }
 
-export function authenticateFromTerminal(host: TrustpointEnrollmentHost, name: string, text: string): string {
-  const trustpoint = host.security().pkiTrustpoints.get(name);
-  if (!trustpoint) return `% Trustpoint ${name} not configured`;
-  const certificate = pemToCert(text);
-  if (!certificate) return '% Error: the pasted text is not a PEM certificate';
-  return acceptCaCertificate(host, trustpoint, certificate);
+export async function authenticateTrustpoint(host: TrustpointEnrollmentHost, name: string): Promise<string> {
+  const offer = await fetchCaCertificate(host, name);
+  if ('refusal' in offer) return offer.refusal;
+  const trustpoint = host.security().pkiTrustpoints.get(name)!;
+  const { text, verdict } = describeCaCertificate(trustpoint, offer.certificate);
+  return verdict === 'mismatch' ? text : `${text}\n${acceptCaCertificate(host, trustpoint, offer.certificate)}`;
 }
 
 function generateKeyFor(host: TrustpointEnrollmentHost, trustpoint: PkiTrustpoint): PkiKeyPair {
@@ -165,7 +177,7 @@ export async function requestCrl(host: TrustpointEnrollmentHost, name: string): 
   if (!trustpoint) return `% Trustpoint ${name} not configured`;
   if (!trustpoint.caCert) return `% Trustpoint ${name} is not authenticated — run 'crypto pki authenticate ${name}' first`;
   const endpoint = endpointOf(trustpoint);
-  if (!endpoint) return `% Trustpoint ${name} has no usable "enrollment url http://..."`;
+  if (!endpoint) return (await host.downloadCrl(trustpoint)) ? '' : '% Error in receiving the CRL from the Certificate Authority';
   const reply = await host.client().getCrl(endpoint);
   if (!reply.ok || reply.status !== 'SUCCESS') return `% Error in receiving the CRL from the Certificate Authority${reply.error ? ` (${reply.error})` : ''}`;
   const crl = pemToCrl(reply.body);

@@ -13,8 +13,19 @@ import { CertificateAuthority, type IssuedCertificate } from '@/network/pki/Cert
 import type { X509Certificate } from '@/network/pki/X509Certificate';
 import type { PkiPrivateKey } from '@/network/pki/PkiKeyPair';
 import { DEFAULT_CERT_TEMPLATES, type CertTemplateDef } from './CertificateTemplate';
+import { systemRandom } from '@/crypto/random';
+import { windowsKeyPair } from '../../pki/windowsKeyPair';
+import { buildCertificateRequest } from '@/network/pki/CertificateSigningRequest';
+import { csrToPem, type CertificateRequest } from '@/network/pki/pem';
+import { privateKeyPairsWith } from '@/network/pki/keyPairing';
 import { type IEventBus } from '@/events/EventBus';
 import { detachedBus } from '@/events/BusHolder';
+
+export interface IssuedRecord {
+  readonly cert: X509Certificate;
+  readonly privateKey?: PkiPrivateKey;
+  readonly requestId?: number;
+}
 
 export interface AdcsOpResult { ok: boolean; message: string }
 
@@ -37,19 +48,71 @@ export interface CertificateRequestResult extends AdcsOpResult {
   readonly privateKey?: PkiPrivateKey;
 }
 
+export type CaType = 'EnterpriseRootCa' | 'EnterpriseSubordinateCa' | 'StandaloneRootCa' | 'StandaloneSubordinateCa';
+
+export interface CaInstallation {
+  readonly caCommonName: string;
+  readonly nameSuffix: string;
+  readonly caType: CaType;
+  readonly algorithm: 'rsa' | 'ecdsa';
+  readonly keyLength: number;
+}
+
+export interface CaInstallationResult extends AdcsOpResult {
+  readonly request?: string;
+}
+
+export interface PendingAuthority {
+  readonly caCommonName: string;
+  readonly privateKey: PkiPrivateKey;
+  readonly standalone: boolean;
+}
+
+export interface HeldRequest {
+  readonly requestId: number;
+  readonly request: CertificateRequest;
+}
+
+export interface FileRequestResult {
+  readonly message: string;
+  readonly requestId?: number;
+  readonly certificate?: X509Certificate;
+}
+
 export interface AdcsState {
   caCommonName: string;
+  requestCount?: number;
+  standalone?: boolean;
+  held?: HeldRequest[];
   caCertificate: X509Certificate;
   caPrivateKey: PkiPrivateKey;
-  issued: IssuedCertificate[];
+  issued: IssuedRecord[];
+}
+
+const YEAR_DAYS = 365;
+const isStandalone = (caType: CaType): boolean => caType.startsWith('Standalone');
+
+const authorityName = (commonName: string, suffix: string): string => [`CN=${commonName}`, suffix].filter((part) => part !== '').join(',');
+
+const hex = (bytes: Uint8Array): string => [...bytes].map((byte) => byte.toString(16).padStart(2, '0')).join('');
+
+function issuedSerial(requestId: number): string {
+  const request = requestId.toString(16).padStart(8, '0');
+  const [lead] = systemRandom(1);
+  return `${(0x10 + (lead % 0x70)).toString(16)}${request}${hex(systemRandom(8))}0000${request}`;
 }
 
 export class WindowsAdcsRole {
   private ca: CertificateAuthority | null = null;
   private caCommonName: string | null = null;
+  private pending: PendingAuthority | null = null;
+  private requestCount = 0;
+  private standalone = false;
+  private readonly held = new Map<number, CertificateRequest>();
+  private readonly answers = new Map<number, X509Certificate>();
   private readonly templates: readonly CertTemplateDef[] = DEFAULT_CERT_TEMPLATES;
   /** Issued certs kept by serial number so `Get-Certificate` can re-fetch a prior `certreq -submit` result. */
-  private readonly issued = new Map<string, IssuedCertificate>();
+  private readonly issued = new Map<string, IssuedRecord>();
 
   constructor(
     private readonly now: () => number,
@@ -60,34 +123,118 @@ export class WindowsAdcsRole {
   isInstalled(): boolean { return this.ca !== null; }
 
   /** `Install-AdcsCertificationAuthority -CACommonName <name>` — creates this forest's enterprise root CA. Idempotent errors mirror real certutil's "already configured" refusal. */
-  installCA(caCommonName: string): AdcsOpResult {
+  installCA({ caCommonName, nameSuffix, caType, algorithm, keyLength }: CaInstallation): CaInstallationResult {
     if (this.ca) {
       return { ok: false, message: 'Install-AdcsCertificationAuthority : The Certification Authority is already installed on this computer.' };
     }
     this.caCommonName = caCommonName;
-    this.ca = CertificateAuthority.generate(`CN=${caCommonName}`, { now: this.now() });
+    this.standalone = isStandalone(caType);
+    this.ca = CertificateAuthority.generate(authorityName(caCommonName, nameSuffix), { now: this.now(), keys: windowsKeyPair({ algorithm, keyLength }) });
     return { ok: true, message: `Active Directory Certificate Services\n\nThe installation of Active Directory Certificate Services completed successfully.\nCA name: ${caCommonName}` };
+  }
+
+  requestSubordinate({ caCommonName, nameSuffix, caType, algorithm, keyLength }: CaInstallation): CaInstallationResult {
+    if (this.ca) {
+      return { ok: false, message: 'Install-AdcsCertificationAuthority : The Certification Authority is already installed on this computer.' };
+    }
+    const keys = windowsKeyPair({ algorithm, keyLength });
+    this.pending = { caCommonName, privateKey: keys.privateKey, standalone: isStandalone(caType) };
+    return {
+      ok: true, message: '',
+      request: csrToPem(buildCertificateRequest(authorityName(caCommonName, nameSuffix), keys, undefined, {
+        basicConstraints: { cA: true }, keyUsage: ['digitalSignature', 'keyCertSign', 'cRLSign'],
+      })),
+    };
+  }
+
+  completeInstallation(certificate: X509Certificate): boolean {
+    if (this.pending === null || certificate.extensions?.basicConstraints?.cA !== true || !privateKeyPairsWith(certificate.publicKey, this.pending.privateKey)) return false;
+    this.caCommonName = this.pending.caCommonName;
+    this.standalone = this.pending.standalone;
+    this.ca = CertificateAuthority.fromKeyPair(certificate, this.pending.privateKey);
+    this.pending = null;
+    return true;
+  }
+
+  pendingAuthority(): PendingAuthority | null { return this.pending; }
+  restorePendingAuthority(pending: PendingAuthority): void { this.pending = pending; }
+
+  submitCertificateRequest(request: CertificateRequest, templateName: string): FileRequestResult {
+    if (!this.ca) return { message: 'The RPC server is unavailable. 0x800706ba (WIN32: 1722 RPC_S_SERVER_UNAVAILABLE)' };
+    const requestId = ++this.requestCount;
+    if (this.standalone) {
+      this.held.set(requestId, request);
+      return { requestId, message: 'Certificate request is pending: Taken Under Submission (0)' };
+    }
+    const template = this.templates.find(t => t.name.toLowerCase() === templateName.toLowerCase());
+    if (!template) {
+      const reason = templateName === ''
+        ? '0x80094801, The request contains no certificate template information. 0x80094801 (-2146875391 CERTSRV_E_NO_CERT_TYPE)'
+        : `0x80094800, The request was for a certificate template that is not supported by the Active Directory Certificate Services policy: ${templateName}.`;
+      return { requestId, message: `Certificate not issued (Denied) Denied by Policy Module  ${reason}` };
+    }
+    return this.issue(this.ca, requestId, request, template);
+  }
+
+  approve(requestId: number): FileRequestResult | null {
+    const request = this.held.get(requestId);
+    if (!this.ca || request === undefined) return null;
+    this.held.delete(requestId);
+    return this.issue(this.ca, requestId, request, { name: '', validityDays: YEAR_DAYS, eku: request.extensions?.extKeyUsage ?? [] });
+  }
+
+  isHeld(requestId: number): boolean { return this.held.has(requestId); }
+  issuedFor(requestId: number): X509Certificate | null { return this.answers.get(requestId) ?? null; }
+
+  private issue(ca: CertificateAuthority, requestId: number, request: CertificateRequest, template: Pick<CertTemplateDef, 'name' | 'validityDays' | 'eku'>): FileRequestResult {
+    const now = this.now();
+    const wanted = now + template.validityDays * 24 * 3600 * 1000;
+    const limit = ca.rootCertificate.notAfter;
+    const certificate = ca.signRequest(request, { serialNumber: issuedSerial(requestId), notBefore: now, notAfter: Math.min(wanted, limit), extKeyUsage: template.eku.length > 0 ? template.eku : undefined });
+    if (certificate === null) {
+      return { requestId, message: 'Certificate not issued (Denied) Error Verifying Request Signature or Signing Certificate  The cryptographic operation failed due to a local consistency problem. 0x8009000b' };
+    }
+    this.issued.set(certificate.serialNumber, { cert: certificate, requestId });
+    this.answers.set(requestId, certificate);
+    this.bus.publish({
+      topic: 'adcs.certificate.issued',
+      payload: { deviceId: this.deviceId, subject: request.subject, templateName: template.name, serialNumber: certificate.serialNumber },
+    });
+    return {
+      requestId, certificate,
+      message: wanted <= limit ? 'Issued' : `Issued  The certificate validity period will be shorter than the ${template.name} Certificate Template specifies, because the template validity period is longer than the maximum certificate validity period allowed by the CA.  Consider renewing the CA certificate, reducing the template validity period, or increasing the registry validity period.`,
+    };
   }
 
   exportState(): AdcsState | null {
     if (!this.ca || this.caCommonName === null) return null;
     return {
-      caCommonName: this.caCommonName, caCertificate: this.ca.rootCertificate, caPrivateKey: this.ca.signingKey,
+      caCommonName: this.caCommonName, requestCount: this.requestCount, standalone: this.standalone,
+      held: [...this.held].map(([requestId, request]) => ({ requestId, request })), caCertificate: this.ca.rootCertificate, caPrivateKey: this.ca.signingKey,
       issued: [...this.issued.values()],
     };
   }
 
   restoreState(state: AdcsState): void {
     this.caCommonName = state.caCommonName;
+    this.requestCount = state.requestCount ?? state.issued.length;
     this.ca = CertificateAuthority.fromKeyPair(state.caCertificate, state.caPrivateKey);
+    this.standalone = state.standalone ?? false;
     this.issued.clear();
-    for (const entry of state.issued) this.issued.set(entry.cert.serialNumber, entry);
+    this.held.clear();
+    this.answers.clear();
+    for (const { requestId, request } of state.held ?? []) this.held.set(requestId, request);
+    for (const entry of state.issued) {
+      this.issued.set(entry.cert.serialNumber, entry);
+      if (entry.requestId !== undefined) this.answers.set(entry.requestId, entry.cert);
+    }
   }
 
   getCaCommonName(): string | null { return this.caCommonName; }
   getCaCertificate(): X509Certificate | null { return this.ca?.rootCertificate ?? null; }
 
   listTemplates(): CaTemplateView[] {
+    if (this.standalone) return [];
     return this.templates.map(t => ({ name: t.name, displayName: t.displayName, eku: t.eku, validityDays: t.validityDays }));
   }
 

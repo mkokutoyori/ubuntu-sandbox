@@ -3,7 +3,7 @@ import { Http1ServerSession, type Http1Peer } from '@/network/http/http1/Http1Se
 import { HttpsServerSession } from '@/network/http/https/HttpsServerSession';
 import { CertificateVerifier, type VerificationReason } from '@/network/pki/CertificateVerifier';
 import { x509VerifyError } from '@/network/pki/x509VerifyErrors';
-import type { TlsServerCredential } from '@/network/tls/TlsServerSession';
+import type { TlsServerCredential, VirtualHostTls } from '@/network/tls/TlsServerSession';
 import type { HttpsServerConfig } from '@/network/http/https/HttpsServerSession';
 import { createResponse, type HttpMessage, OrderedMultimap } from '@/network/http/semantics/types';
 import type { PortSpec } from '../../../../core/ports/PortNumber';
@@ -49,6 +49,13 @@ import {
 import { findServerByName, serverNameMatches, type ServerNameEntry } from './NginxServerNames';
 import { NGINX_LISTEN_BACKLOG } from '../../ports/ListenBacklogs';
 import { binaryStringToBytes as bytes, bytesToBinaryString, fileTextToBytes } from '@/crypto/encoding';
+
+function virtualHostTls({ settings, staple, verifier }: ServerTls): VirtualHostTls {
+  if (settings.verifyClient === 'off') return { ocspStaple: staple };
+  return {
+    ocspStaple: staple, requestClientCert: true, clientCertPolicy: 'lenient', verifier: verifier ?? new CertificateVerifier({ trustAnchors: [] }),
+  };
+}
 
 export interface NginxHostFs extends NginxFileSource {
   exists(path: string): boolean;
@@ -426,10 +433,9 @@ export class LinuxNginxService implements ServiceSocketServer, NginxControl {
     for (const entry of port.servers) {
       credentials.push(credentialFor(
         entry.tls.identity ?? fallback, (name) => findServerByName(entries, name) === entry,
-        entry.tls.settings.rejectHandshake,
+        entry.tls.settings.rejectHandshake, undefined, virtualHostTls(entry.tls),
       ));
     }
-    const verifying = port.servers.find((e) => e.tls.settings.verifyClient !== 'off');
     const resumption = resumptionConfig({
       tickets: base.sessionTickets,
       serverSideCache: settings.sessionCache.builtin === 'builtin' || settings.sessionCache.shared !== null,
@@ -445,14 +451,9 @@ export class LinuxNginxService implements ServiceSocketServer, NginxControl {
       sniCredentials: credentials, rejectHandshake: settings.rejectHandshake,
       ...(port.servers.some((entry) => entry.block.listen.some((spec) => spec.ssl && spec.http2)) ? { alpnProtocols: ['h2', 'http/1.1'] as const } : {}),
       earlyData: settings.earlyData, sendBufferSize: settings.bufferSize,
-      ocspStaple: base.staple, dhParameters: base.dhParameters,
+      dhParameters: base.dhParameters,
       ...resumption,
-      ...(verifying
-        ? {
-          requestClientCert: true, clientCertPolicy: 'lenient' as const,
-          verifier: verifying.tls.verifier ?? new CertificateVerifier({ trustAnchors: [] }),
-        }
-        : {}),
+      ...virtualHostTls(base),
     };
   }
 
@@ -1129,7 +1130,8 @@ export class LinuxNginxService implements ServiceSocketServer, NginxControl {
   ): NginxVariableContext {
     const bucket = this.rewriteBuckets.get(req);
     return {
-      request: req, clientIp: peer?.ip ?? '0.0.0.0', secure: peer?.tls !== undefined,
+      request: req, clientIp: peer?.ip ?? '0.0.0.0', secure: peer?.tls !== undefined, now: this.host.now(),
+      ...(peer?.tls === undefined ? {} : { tls: peer.tls }),
       serverName: server.serverNames[0] ?? '', serverPort: port, upstream,
       root: location?.root ?? server.root,
       ...(bucket === undefined ? {} : {
@@ -1324,7 +1326,6 @@ export class LinuxNginxService implements ServiceSocketServer, NginxControl {
       const line = server?.accessLogFormat != null
         ? expandNginxVariables(server.accessLogFormat, {
           ...this.variablesFor(server, req, server.listen[0]?.port ?? 80, peer, null),
-          ...(peer?.tls === undefined ? {} : { tls: peer.tls }),
           log: { status, bodyBytes, now: this.host.now(), requestLine },
         })
         : `${peer?.ip ?? '-'} - - [${formatLogTime(this.host.now())}] "${requestLine}" ${status} ${bodyBytes} "${req.headers.get('Referer') ?? '-'}" "${req.headers.get('User-Agent') ?? '-'}"`;

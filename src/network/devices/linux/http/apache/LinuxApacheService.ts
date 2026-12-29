@@ -1,7 +1,8 @@
 import { Http1ServerSession } from '@/network/http/http1/Http1ServerSession';
 import { HttpsServerSession } from '@/network/http/https/HttpsServerSession';
 import { CertificateVerifier } from '@/network/pki/CertificateVerifier';
-import type { TlsServerCredential } from '@/network/tls/TlsServerSession';
+import type { ClientCertPolicy } from '@/network/tls/clientAuthPolicy';
+import type { TlsServerCredential, VirtualHostTls } from '@/network/tls/TlsServerSession';
 import type { HttpsServerConfig } from '@/network/http/https/HttpsServerSession';
 import { credentialFor, resumptionConfig } from '@/network/http/https/ServerTlsToolkit';
 import type { Http1Peer } from '@/network/http/http1/Http1ServerSession';
@@ -26,6 +27,16 @@ import {
 } from './ApacheFiles';
 import { APACHE_LISTEN_BACKLOG } from '../../ports/ListenBacklogs';
 import { binaryStringToBytes as bytes, wireStringOfFileText } from '@/crypto/encoding';
+
+const CLIENT_CERT_POLICIES: Readonly<Record<string, ClientCertPolicy>> = { require: 'strict', optional: 'optional' };
+
+function virtualHostTls({ settings, staple, verifier }: ApacheVhostTls, sharedVerifier: CertificateVerifier | null): VirtualHostTls {
+  if (settings.verifyClient === 'none') return { ocspStaple: staple, verifier: verifier ?? sharedVerifier ?? undefined };
+  return {
+    ocspStaple: staple, requestClientCert: true, clientCertPolicy: CLIENT_CERT_POLICIES[settings.verifyClient] ?? 'optional_no_ca',
+    verifier: verifier ?? new CertificateVerifier({ trustAnchors: [] }),
+  };
+}
 
 /**
  * apache2 (docs/PRD-Manquements.md §M4a) — the server that was missing.
@@ -243,13 +254,13 @@ export class LinuxApacheService implements ServiceSocketServer, ApacheControl {
     const base = port.defaultTls;
     const settings = base.settings;
     const identity = base.identity;
+    const sharedVerifier = port.vhosts.find((entry) => entry.tls.verifier !== null)?.tls.verifier ?? null;
     const credentials: TlsServerCredential[] = port.vhosts.map((entry) => credentialFor(
       entry.tls.identity,
       (name) => selectVirtualHost(this.config, entry.vhost.port, name, port.vhosts.map((e) => e.vhost)) === entry.vhost,
       false,
-      entry.tls.protocolSet ? entry.tls.protocols : undefined,
+      entry.tls.protocolSet ? entry.tls.protocols : undefined, virtualHostTls(entry.tls, sharedVerifier),
     ));
-    const verifying = port.vhosts.find((e) => e.tls.settings.verifyClient !== 'none');
     const resumption = resumptionConfig({
       tickets: base.sessionTickets,
       serverSideCache: !['none', 'nonenotnull'].includes(settings.sessionCache.toLowerCase()),
@@ -262,11 +273,9 @@ export class LinuxApacheService implements ServiceSocketServer, ApacheControl {
       tls13Ciphersuites: base.tls13Ciphersuites, supportedGroups: base.groups ?? OPENSSL_DEFAULT_GROUPS,
       extendedMasterSecret: base.extendedMasterSecret,
       encryptThenMac: base.encryptThenMac,
-      sniCredentials: credentials, ocspStaple: base.staple,
+      sniCredentials: credentials,
       ...resumption,
-      ...(verifying === undefined && port.vhosts.some((entry) => entry.tls.verifier !== null)
-        ? { verifier: port.vhosts.find((entry) => entry.tls.verifier !== null)!.tls.verifier! }
-        : {}),
+      ...virtualHostTls(base, sharedVerifier),
       requirePathTransport: (request) => {
         const vhosts = port.vhosts.map((entry) => entry.vhost);
         const vhost = selectVirtualHost(this.config, vhosts[0].port, request.headers.get('Host') ?? '', vhosts);
@@ -281,14 +290,6 @@ export class LinuxApacheService implements ServiceSocketServer, ApacheControl {
           ...(wanted.cipherSuite !== null ? { cipherList: wanted.cipherSuite } : {}),
         };
       },
-      ...(verifying
-        ? {
-          requestClientCert: true,
-          clientCertPolicy: verifying.tls.settings.verifyClient === 'require' ? 'strict' as const
-            : verifying.tls.settings.verifyClient === 'optional' ? 'optional' as const : 'optional_no_ca' as const,
-          verifier: verifying.tls.verifier ?? new CertificateVerifier({ trustAnchors: [] }),
-        }
-        : {}),
     };
   }
 

@@ -5703,14 +5703,16 @@ export class LinuxCommandExecutor {
           .then(() => {
             const spentMs = ownTimeline?.close();
             if (parked) return;
-            if (spentMs === undefined || isBackgroundListener(cmdLine)) {
-              job.durationMs = isBackgroundListener(cmdLine) ? FOREVER_MS : 0;
+            const serves = isBackgroundListener(cmdLine) || this.jobServesUntilKilled(proc.pid, job);
+            if (spentMs === undefined || serves) {
+              job.durationMs = serves ? FOREVER_MS : 0;
               job.completesAt = this.logicalNow() + job.durationMs;
             } else {
               job.durationMs = Math.round(spentMs);
               job.completesAt = startedAt + job.durationMs;
             }
-            this.jobTable.output.add(proc.pid, [{ fd: 1, text: withTrailingNewline(unshown), at: job.completesAt }], job.completesAt);
+            const shownAt = serves ? this.logicalNow() : job.completesAt;
+            this.jobTable.output.add(proc.pid, [{ fd: 1, text: withTrailingNewline(unshown), at: shownAt }], job.completesAt);
           });
         const running = new Promise<void>((resolve) => {
           this.backgroundRunning.set(proc.pid, () => { ownTimeline?.close(); resolve(); });
@@ -5730,7 +5732,7 @@ export class LinuxCommandExecutor {
     // to drain when the user actually waits on it. A parked job never
     // auto-completes — only actually signalling it removes it.
     if (!parked && settled === noNetworkWork) {
-      job.durationMs = isBackgroundListener(cmdLine) ? FOREVER_MS : Math.round(spentSeconds * 1000);
+      job.durationMs = isBackgroundListener(cmdLine) || this.jobServesUntilKilled(proc.pid, job) ? FOREVER_MS : Math.round(spentSeconds * 1000);
       job.completesAt = this.currentTime() + job.durationMs;
     }
     if (settled === noNetworkWork) {
@@ -6253,7 +6255,9 @@ export class LinuxCommandExecutor {
   private dispatchForUnit(request: ExternalRequest, context: ProcessContext): ExternalCommandResult | Promise<NetworkAnswer> {
     const { argv, env, background, outputPiped, stdin } = request;
     if (background === true || this.networkRunner === null || argv.length === 0 || !this.waitsForReplies(this.commandNamed(argv[0]))) {
-      return this.dispatchFromInterpreter(argv, env ?? this._cmdEnv, background, outputPiped, stdin);
+      const result = this.dispatchFromInterpreter(argv, env ?? this._cmdEnv, background, outputPiped, stdin);
+      const heldUntil = this.takeHeldProgram(context.pid);
+      return heldUntil === undefined ? result : Promise.resolve({ result, seconds: 0, heldUntil });
     }
     const onTheNetwork = (): Promise<NetworkAnswer> => this.networkCommandOf(context, request);
     return this.unitsAwaited > 0 ? Promise.resolve().then(onTheNetwork) : this.besideTheForeground(onTheNetwork);
@@ -6280,14 +6284,34 @@ export class LinuxCommandExecutor {
       leave();
       unconfine();
     }
-    const heldUntil = this.heldPrograms.get(pid);
-    this.heldPrograms.delete(pid);
+    const heldUntil = this.takeHeldProgram(pid);
     return { result, seconds, ...(heldUntil === undefined ? {} : { heldUntil }) };
   }
 
   private readonly heldPrograms = new Map<number, Promise<ExternalCommandResult>>();
 
   holdUnitProgram(pid: number, until: Promise<ExternalCommandResult>): void { this.heldPrograms.set(pid, until); }
+
+  private takeHeldProgram(pid: number): Promise<ExternalCommandResult> | undefined {
+    const heldUntil = this.heldPrograms.get(pid);
+    this.heldPrograms.delete(pid);
+    return heldUntil;
+  }
+
+  private jobServesUntilKilled(pid: number, job: { exitCode?: number; completesAt?: number }): boolean {
+    const heldUntil = this.takeHeldProgram(pid);
+    void heldUntil?.then(({ exitCode }) => {
+      if (this.processMgr.get(pid) === undefined) return;
+      job.exitCode = exitCode;
+      job.completesAt = this.logicalNow();
+    });
+    return heldUntil !== undefined;
+  }
+
+  listeningProcess(comm: string): number | null {
+    const pid = this.currentBashPid();
+    return this.processMgr.get(pid)?.comm === comm ? pid : null;
+  }
 
   private readonly clockListeners: Array<() => void> = [];
 

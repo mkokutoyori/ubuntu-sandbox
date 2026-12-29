@@ -256,6 +256,10 @@ export class WindowsIisRole {
     return chosen === null ? null : this.certStore.get(chosen.binding.certificateHash);
   }
 
+  private httpsConfig(entry: StoredCertEntry, policy: Partial<HttpsServerConfig>): HttpsServerConfig {
+    return buildHttpsServerConfig(entry, policy, this.certStore.chainOf(entry.cert));
+  }
+
   private openEndpoints(): void {
     const wanted = new Map<string, () => Endpoint>();
     for (const { binding } of this.listening ? this.boundSites() : []) {
@@ -282,7 +286,7 @@ export class WindowsIisRole {
     const policy = this.tlsPolicy();
     const opening = this.certificateFor(port) as StoredCertEntry;
     const session = new HttpsServerSession(
-      stack, port, localAddress => buildHttpsServerConfig(this.certificateFor(port, localAddress) ?? opening, policy), handler,
+      stack, port, localAddress => this.httpsConfig(this.certificateFor(port, localAddress) ?? opening, policy), handler,
     );
     session.start(this.identity);
     return session;

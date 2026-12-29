@@ -2,6 +2,8 @@ import type {
   CommandInteractionPlan, InteractionRuntime, InteractionStep, InteractionValidation,
 } from '@/shell/interaction/CommandInteraction';
 import { tokenize } from '../LinuxShellParser';
+import { BashLexer } from '@/bash/lexer/BashLexer';
+import { TokenType } from '@/bash/lexer/Token';
 import { shellQuote } from './ShellWords';
 import { OPENSSL_DEFAULT_CONFIG } from '@/network/crypto/openssl/OpenSslConfigFile';
 import {
@@ -422,9 +424,41 @@ function secretOptionPlan(tokens: readonly string[]): CommandInteractionPlan | n
   };
 }
 
+const COMMAND_ENDS: ReadonlySet<TokenType> = new Set([
+  TokenType.PIPE, TokenType.AND_IF, TokenType.OR_IF, TokenType.SEMI, TokenType.AMP, TokenType.NEWLINE,
+  TokenType.LESS, TokenType.GREAT, TokenType.DGREAT, TokenType.LESSAND, TokenType.GREATAND, TokenType.FD_GREAT, TokenType.FD_DGREAT, TokenType.REDIR_OP,
+]);
+const ERROR_OUTPUT_LEAVES_THE_TERMINAL = /^(?:[^|;&]*[^|;&\d])?(?:2>|&>)/;
+
+function firstCommand(line: string): { readonly command: string; readonly rest: string } {
+  try {
+    const end = new BashLexer().tokenize(line).find((token) => COMMAND_ENDS.has(token.type))?.position.offset;
+    return end === undefined ? { command: line, rest: '' } : { command: line.slice(0, end), rest: line.slice(end) };
+  } catch {
+    return { command: line, rest: '' };
+  }
+}
+
+function followedBy(plan: CommandInteractionPlan, rest: string): CommandInteractionPlan {
+  const silent = ERROR_OUTPUT_LEAVES_THE_TERMINAL.test(rest);
+  return {
+    ...plan,
+    steps: plan.steps.filter((step) => !(silent && step.kind === 'output')).map((step) => (step.kind !== 'run' ? step : {
+      ...step,
+      run: (rt: InteractionRuntime) => step.run(Object.create(rt, { exec: { value: (command: string) => rt.exec(`${command} ${rest}`) } }) as InteractionRuntime),
+    })),
+  };
+}
+
 export function buildOpensslInteractionPlan(
-  command: string, device: OpensslPlannerDevice = {},
+  line: string, device: OpensslPlannerDevice = {},
 ): CommandInteractionPlan | null {
+  const { command, rest } = firstCommand(line.trim());
+  const plan = opensslPlan(command, device);
+  return plan === null || rest === '' ? plan : followedBy(plan, rest);
+}
+
+function opensslPlan(command: string, device: OpensslPlannerDevice): CommandInteractionPlan | null {
   const tokens = tokenize(command.trim());
   if (tokens[0] !== 'openssl') return null;
   const sub = tokens[1];

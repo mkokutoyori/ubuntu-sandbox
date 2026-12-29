@@ -1,4 +1,4 @@
-import { bytesToHex } from '../encoding';
+import { bytesToHex, fileTextToBytes } from '../encoding';
 import { md4 } from './md4';
 import { md5 } from './md5';
 import { sha1 } from './sha1';
@@ -17,5 +17,5 @@ export function fileDigestName(name: string): FileDigestName | null {
 }
 
 export function fileDigestHex(name: FileDigestName, text: string): string {
-  return bytesToHex(DIGESTS[name](new TextEncoder().encode(text)));
+  return bytesToHex(DIGESTS[name](fileTextToBytes(text)));
 }

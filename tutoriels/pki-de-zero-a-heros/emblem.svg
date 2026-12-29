@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 200" role="img" aria-label="Meule de fromage entamée, scellée par un cachet portant une clé">
+  <circle cx="100" cy="100" r="92" fill="none" stroke="#7a4b12" stroke-width="8"/>
+  <circle cx="100" cy="100" r="80" fill="none" stroke="#7a4b12" stroke-width="2" stroke-dasharray="6 6"/>
+  <path d="M40 88 V122 A60 26 0 0 0 160 122 V88 Z" fill="#b9770e"/>
+  <ellipse cx="100" cy="88" rx="60" ry="26" fill="#f2c14e" stroke="#7a4b12" stroke-width="2.5"/>
+  <path d="M100 88 L148 72 A60 26 0 0 1 160 88 V104 L100 104 Z" fill="#fff3d6" stroke="#7a4b12" stroke-width="2.5" stroke-linejoin="round"/>
+  <g fill="#e0a02a"><circle cx="126" cy="93" r="3.6"/><circle cx="142" cy="86" r="2.6"/><circle cx="74" cy="80" r="4"/><circle cx="62" cy="92" r="2.6"/></g>
+  <path d="M84 150 L78 176 L92 168 Z M116 150 L122 176 L108 168 Z" fill="#8e2b23"/>
+  <circle cx="100" cy="136" r="24" fill="#c0392b" stroke="#ffffff" stroke-width="3"/>
+  <g fill="none" stroke="#ffffff" stroke-width="4.5" stroke-linecap="round"><circle cx="92" cy="136" r="6.5"/><path d="M99 136 H115 M109 136 V143 M115 136 V142"/></g>
+</svg>
