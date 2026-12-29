@@ -63,7 +63,7 @@ export function tcpFlagsAreValid(flags: ObservedTcpFlags): boolean {
 export class TcpStateMachine {
   private current: ObservedTcpState = 'closed';
   private readonly synCheck: boolean;
-  private readonly timeouts: TcpTimeouts;
+  private timeouts: TcpTimeouts;
 
   constructor(options: TcpStateMachineOptions = {}) {
     this.synCheck = options.synCheck ?? true;
@@ -73,6 +73,8 @@ export class TcpStateMachine {
   get state(): ObservedTcpState {
     return this.current;
   }
+
+  adoptTimeouts(changes: Partial<TcpTimeouts>): void { this.timeouts = { ...this.timeouts, ...changes }; }
 
   get timeoutSec(): number {
     switch (this.current) {

@@ -1,6 +1,6 @@
 import { makeService } from '../../../model/ServiceObject';
 import type { ObjectStore } from '../../../model/ObjectStore';
-import type { PolicyStore } from '../../../model/PolicyStore';
+import { PolicyStore } from '../../../model/PolicyStore';
 import type { PolicyLogSetting, SecurityRule } from '../../../model/SecurityRule';
 import { LOGGING_SEVERITIES } from '../../../../inspection/config/LoggingConfig';
 import { harvestHits, type AccessBinding, type AsaAccessLists, type AsaAccessList, type StoredEntry } from './AsaAccessLists';
@@ -10,6 +10,7 @@ export interface PolicyCompilerTarget {
   objects(): ObjectStore;
   stores(): Readonly<Record<AccessBinding['direction'], PolicyStore>>;
   portOf(nameif: string): string | undefined;
+  classLists(): readonly string[];
   applyBindings(bound: { readonly ingress: readonly string[]; readonly egress: readonly string[]; readonly everywhere: boolean }): void;
 }
 
@@ -22,6 +23,7 @@ function logSettingOf(log: AsaLogSetting | undefined): PolicyLogSetting | undefi
 }
 
 export class AsaPolicyCompiler {
+  private readonly classRules = new Map<string, { readonly exact: readonly SecurityRule[]; readonly addresses: readonly SecurityRule[] }>();
   private readonly compiled = new Map<string, { readonly list: AsaAccessList; readonly key: string; readonly rule: SecurityRule }>();
 
   constructor(private readonly lists: AsaAccessLists, private readonly target: PolicyCompilerTarget) {}
@@ -44,6 +46,28 @@ export class AsaPolicyCompiler {
       this.install(binding, port, stores[binding.direction], at);
     });
     this.target.applyBindings({ ingress, egress, everywhere });
+    this.classRules.clear();
+    for (const name of this.target.classLists()) this.classRules.set(name, { exact: this.detached(name, false), addresses: this.detached(name, true) });
+  }
+
+  rulesOfClassList(name: string, addressesOnly: boolean): readonly SecurityRule[] {
+    const rules = this.classRules.get(name);
+    return (addressesOnly ? rules?.addresses : rules?.exact) ?? [];
+  }
+
+  entryOf(rule: SecurityRule, name: string): AsaExtendedEntry | undefined {
+    const stored = this.lists.get(name)?.entries.find((each) => String(each.id) === rule.id.split(ID_SEPARATOR)[1]);
+    return stored?.entry.kind === 'extended' ? stored.entry : undefined;
+  }
+
+  private detached(name: string, addressesOnly: boolean): readonly SecurityRule[] {
+    const list = this.lists.get(name);
+    const store = new PolicyStore();
+    for (const stored of list?.entries ?? []) {
+      if (stored.entry.kind !== 'extended' || stored.entry.inactive) continue;
+      this.installEntry(list!, stored, stored.entry, { acl: name, direction: 'in', perUserOverride: false }, undefined, store, 0, { addressesOnly });
+    }
+    return store.ordered();
   }
 
   liveHits(key: string): number {
@@ -81,11 +105,11 @@ export class AsaPolicyCompiler {
 
   private installEntry(
     list: AsaAccessList, stored: StoredEntry, entry: AsaExtendedEntry, binding: AccessBinding,
-    port: string | undefined, store: PolicyStore, at: number,
+    port: string | undefined, store: PolicyStore, at: number, forClass?: { readonly addressesOnly: boolean },
   ): void {
     this.lists.elementsOf(entry).forEach((element, index) => {
       const id = [list.name, stored.id, index, at].join(ID_SEPARATOR);
-      const service = this.publishService(element);
+      const service = forClass?.addressesOnly === true ? 'any' : this.publishService(element);
       store.append({
         id, name: list.name,
         from: [binding.direction === 'out' ? 'any' : port ?? 'any'],
@@ -93,8 +117,9 @@ export class AsaPolicyCompiler {
         source: [element.source.storeName], destination: [element.destination.storeName],
         source6: [element.source.storeName], destination6: [element.destination.storeName],
         service: [service], action: entry.action === 'permit' ? 'allow' : 'deny',
-        schedule: entry.timeRange, logPolicy: logSettingOf(entry.log),
+        schedule: entry.timeRange, logPolicy: forClass === undefined ? logSettingOf(entry.log) : undefined,
       });
+      if (forClass !== undefined) return;
       const rule = store.byId(id);
       if (rule) this.compiled.set(id, { list, key: this.lists.hitKey(stored, element), rule });
     });
