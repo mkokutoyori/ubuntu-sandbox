@@ -142,6 +142,7 @@ export function scheduleActiveAt(
 
 export class ScheduleStore {
   private readonly schedules = new Map<string, ScheduleObject>();
+  private readonly rules = new Map<string, (localMs: number) => boolean>();
 
   constructor(private readonly zone: () => TimeZone) {
     this.schedules.set(ALWAYS_SCHEDULE.name, ALWAYS_SCHEDULE);
@@ -154,6 +155,10 @@ export class ScheduleStore {
     this.schedules.set(schedule.name, schedule);
     return true;
   }
+
+  bindRule(name: string, active: (localMs: number) => boolean): void { this.rules.set(name, active); }
+
+  unbindRule(name: string): void { this.rules.delete(name); }
 
   remove(name: string): boolean {
     if (this.schedules.get(name)?.predefined) return false;
@@ -179,6 +184,8 @@ export class ScheduleStore {
   }
 
   activeAt(name: string, at: number, seen: ReadonlySet<string> = new Set()): boolean {
+    const rule = this.rules.get(name);
+    if (rule !== undefined) return rule(localMsAt(this.zone(), at));
     const schedule = this.schedules.get(name);
     if (schedule === undefined || seen.has(name)) return false;
 

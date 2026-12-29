@@ -272,7 +272,7 @@ import { PacketCapture } from './diag/PacketCapture';
 import { TraceRing, TRACE_HISTORY } from './diag/TraceRing';
 import type { UtmProfileStore } from './inspection/UtmProfiles';
 import type { FirewallSession, SessionCloseReason } from './session/SessionTable';
-import type { SecurityRule } from './model/SecurityRule';
+import { isDenyAction, type SecurityRule } from './model/SecurityRule';
 import {
   localInTrafficOfIpv4, localInVerdict,
   type LocalInTraffic, type LocalInVerdict,
@@ -791,6 +791,7 @@ export class Firewall extends Equipment {
       sdwan: () => this.sdwan,
       ha: () => ({ forwardsTransit: () => this.forwardsTransit() }),
       policyKeyedBy: profile.policyKeyedBy,
+      hasEgressPolicy: (iface) => this.egressPolicyInterfaces.has(iface),
       sessionTimeouts: this.sessionTimers,
       discardTimeoutSec: profile.deniedSessionSec,
       sessionHelperFor: (protocol, port) => this.sessionHelpers.helperFor(protocol, port),
@@ -2542,6 +2543,8 @@ export class Firewall extends Equipment {
   startAuthPortal(): boolean { return this.portals.startAuth(); }
 
   applyAdminAccount(admin: AdminAccountDraft): void { this.management.applyAdmin(admin); }
+  removeAdminAccount(name: string): boolean { return this.management.removeAdmin(name); }
+  protected setAdminSecretMatcher(matches: (stored: string, typed: string) => boolean): void { this.management.setSecretMatcher(matches); }
   applyApiUser(user: ApiUserDraft): void { this.management.applyApiUser(user); }
   removeApiUser(name: string): void { this.management.removeApiUser(name); }
   authenticateApiKey(key: string, source: string): ApiPrincipal | null { return this.management.authenticateApiKey(key, source, name => this.getVdom().schedules.activeAt(name, this.services.now())); }
@@ -3176,6 +3179,15 @@ export class Firewall extends Equipment {
 
   bindPolicyToInterface(iface: string): void { this.boundPolicyInterfaces.add(iface); }
   unbindPolicyFromInterface(iface: string): void { this.boundPolicyInterfaces.delete(iface); }
+
+  private readonly egressPolicyInterfaces = new Set<string>();
+
+  setPolicyBindings(ingress: readonly string[], egress: readonly string[]): void {
+    this.boundPolicyInterfaces.clear();
+    for (const iface of ingress) this.boundPolicyInterfaces.add(iface);
+    this.egressPolicyInterfaces.clear();
+    for (const iface of egress) this.egressPolicyInterfaces.add(iface);
+  }
   hasPolicyBound(iface: string): boolean { return this.boundPolicyInterfaces.has(iface); }
 
   setSameSecurityTraffic(kind: 'inter-interface' | 'intra-interface', enabled: boolean): void {
@@ -4103,7 +4115,11 @@ export class Firewall extends Equipment {
 
   private ipv6Decision(probe: PolicyProbe): PolicyDecision {
     const vdom = this.vdoms.contextOfInterface(probe.ingressInterface || probe.egressInterface);
-    return vdom.evaluator.evaluate(vdom.policy.ordered(), { ...probe, centralNat: vdom.settings.centralNat === true });
+    const asked = { ...probe, centralNat: vdom.settings.centralNat === true };
+    const ingress = vdom.evaluator.evaluate(vdom.policy.ordered(), asked);
+    if (!this.egressPolicyInterfaces.has(probe.egressInterface) || isDenyAction(ingress.action)) return ingress;
+    return vdom.evaluator.evaluateExplicit(vdom.egressPolicy.ordered(), asked)
+      ?? { ...ingress, rule: vdom.evaluator.implicitRule(), action: 'deny', implicit: true };
   }
 
   getNat66(): FirewallNat66 { return this.nat66; }
@@ -4689,7 +4705,7 @@ export class Firewall extends Equipment {
     logPipelineOutcome(
       (event, facts) => { this.logFirewallEvent(event, facts); }, context,
       logFactsOf(context, this.vdoms.contextOfInterface(context.ingressPort).zones),
-      accepted, this.trafficLogger);
+      accepted, this.trafficLogger, this.now());
   }
 
   private deliverLocally(portName: string, packet: IPv4Packet): void {
@@ -4739,6 +4755,7 @@ export class Firewall extends Equipment {
   private localInDecision(
     iface: string, traffic: LocalInTraffic, store: 'localIn' | 'localIn6',
   ): LocalInVerdict {
+    if (this.profile.selfTrafficHandling === 'control-plane-acl') return this.controlPlaneVerdict(iface, traffic);
     if (this.profile.selfTrafficHandling !== 'local-in-policy') return 'no-match';
     const context = this.vdoms.contextOfInterface(iface);
     return localInVerdict({
@@ -4747,6 +4764,17 @@ export class Firewall extends Equipment {
       zoneOf: (name) => context.zones.zoneOf(name) ?? '',
       isHaManagementInterface: (name) => this.isHaManagementInterface(name),
     }, iface, traffic);
+  }
+
+  private controlPlaneVerdict(iface: string, traffic: LocalInTraffic): LocalInVerdict {
+    const context = this.vdoms.contextOfInterface(iface);
+    const verdict = localInVerdict({
+      rules: context.localIn.ordered(), evaluator: context.evaluator,
+      zoneOf: (name) => context.zones.zoneOf(name) ?? '',
+    }, iface, traffic);
+    const managed = verdict === 'deny' && traffic.protocol === IP_PROTO_TCP && traffic.destPort !== undefined
+      && this.management.servesSource(iface, traffic.destPort, traffic.sourceIP);
+    return managed ? 'no-match' : verdict;
   }
 
   getLocalInPolicy(vdom?: string): PolicyStore { return this.getVdom(vdom).localIn; }

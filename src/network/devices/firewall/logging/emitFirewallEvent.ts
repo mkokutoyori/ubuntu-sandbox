@@ -4,6 +4,7 @@ import { syslogSeverityOf } from '../../../syslog/loggingProjection';
 import type { PacketContext } from '../pipeline/PacketContext';
 import type { FirewallSession } from '../session/SessionTable';
 import type { SecurityRule } from '../model/SecurityRule';
+import { FlowHitWindow } from './FlowHitWindow';
 import {
   firewallLogText,
   type FirewallLogEvent, type FirewallLogFacts, type FirewallSyslogCatalog,
@@ -24,12 +25,15 @@ export function emitFirewallEvent(
   if (!message) return;
 
   const text = firewallLogText(event, facts);
-  sink.logging.append(message.severity, sink.osName, text, false, message.id);
+  const severity = facts.severity ?? message.severity;
+  sink.logging.append(severity, sink.osName, text, false, message.id);
   if (sink.relayToSyslog === false) return;
   sink.syslog.sendImmediate(
-    syslogSeverityOf(message.severity), sink.osName,
+    syslogSeverityOf(severity), sink.osName,
     `%${sink.osName.toUpperCase()}-${message.id}: ${text}`);
 }
+
+const flowHits = new FlowHitWindow();
 
 export interface PipelineTrafficLogger {
   onDenied(context: PacketContext): void;
@@ -42,11 +46,24 @@ export function logPipelineOutcome(
   facts: FirewallLogFacts,
   accepted: boolean,
   traffic?: PipelineTrafficLogger,
+  now = 0,
 ): void {
+  const wanted = context.matchedPolicy?.logPolicy;
+  if (wanted?.mode === 'flow' && (context.isFirstPacket || !accepted) && context.matchedPolicy) {
+    const hits = flowHits.record(context.matchedPolicy, facts, now, wanted.intervalSec);
+    if (hits !== undefined) {
+      emit('policy-log', {
+        ...facts, ruleName: context.matchedPolicy.name, permitted: accepted,
+        severity: wanted.severity, intervalSec: wanted.intervalSec, hits,
+      });
+    }
+  }
   if (!accepted) {
-    emit('policy-deny', {
-      ...facts, ruleId: context.matchedPolicy?.id, reason: context.verdict?.reason,
-    });
+    if (wanted === undefined) {
+      emit('policy-deny', {
+        ...facts, ruleId: context.matchedPolicy?.id, ruleName: context.matchedPolicy?.name, reason: context.verdict?.reason,
+      });
+    }
     traffic?.onDenied(context);
     return;
   }

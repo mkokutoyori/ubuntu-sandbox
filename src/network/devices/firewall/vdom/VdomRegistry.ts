@@ -58,6 +58,7 @@ export interface VdomContext {
   readonly zones: ZoneTable;
   readonly objects: ObjectStore;
   readonly policy: PolicyStore;
+  readonly egressPolicy: PolicyStore;
   readonly localIn: PolicyStore;
   readonly localIn6: PolicyStore;
   readonly dos: DosPolicyStore;
@@ -237,6 +238,7 @@ export class VdomRegistry {
     for (const object of deps.predefinedServices ?? []) objects.addService(object);
 
     const policy = new PolicyStore();
+    const egressPolicy = new PolicyStore();
     const localIn = new PolicyStore();
     const localIn6 = new PolicyStore();
     const dos = new DosPolicyStore();
@@ -302,6 +304,7 @@ export class VdomRegistry {
       zones,
       objects,
       policy,
+      egressPolicy,
       localIn,
       localIn6,
       dos,

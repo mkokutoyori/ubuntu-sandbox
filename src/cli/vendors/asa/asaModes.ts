@@ -9,6 +9,11 @@ export const ASA_MODES: ModeHierarchy = Object.freeze({
   'config-object': { parent: 'config', clearOnExit: ['selectedObject'] },
   'config-group': { parent: 'config', clearOnExit: ['selectedGroup'] },
   'config-dns-server-group': { parent: 'config', clearOnExit: ['selectedDnsServerGroup'] },
+  'config-service-object': { parent: 'config', clearOnExit: ['selectedObject'] },
+  'config-service-group': { parent: 'config', clearOnExit: ['selectedGroup'] },
+  'config-protocol-group': { parent: 'config', clearOnExit: ['selectedGroup'] },
+  'config-icmp-group': { parent: 'config', clearOnExit: ['selectedGroup'] },
+  'config-time-range': { parent: 'config', clearOnExit: ['selectedTimeRange'] },
 });
 
 export const ASA_PROMPTS: PromptMap = Object.freeze({
@@ -19,7 +24,15 @@ export const ASA_PROMPTS: PromptMap = Object.freeze({
   'config-object': '{host}(config-network-object)#',
   'config-group': '{host}(config-network-object-group)#',
   'config-dns-server-group': '{host}(config-dns-server-group)#',
+  'config-service-object': '{host}(config-service-object)#',
+  'config-service-group': '{host}(config-service-object-group)#',
+  'config-protocol-group': '{host}(config-protocol-object-group)#',
+  'config-icmp-group': '{host}(config-icmp-object-group)#',
+  'config-time-range': '{host}(config-time-range)#',
 });
 
 export const ASA_TOP_LEVEL = 'exec';
 export const ASA_EXEC_LEVEL = 'privileged';
+
+export const ASA_ENABLED_MODES: readonly string[] = Object.freeze(Object.keys(ASA_MODES).filter((mode) => mode !== 'exec'));
+export const ASA_ALL_MODES: readonly string[] = Object.freeze(Object.keys(ASA_MODES));

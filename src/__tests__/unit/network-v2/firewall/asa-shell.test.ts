@@ -252,11 +252,11 @@ describe('AsaShell — ACL et access-group', () => {
       'interface GigabitEthernet0/1', 'nameif outside', 'exit');
   }
 
-  it('`access-list ... extended permit` cree une regle', () => {
+  it('`access-list ... extended permit`, une fois liee, cree une regle', () => {
     const { fw, shell } = lab();
     withInterfaces(shell);
 
-    run(shell, 'access-list OUTSIDE_IN extended permit tcp any any eq 443');
+    run(shell, 'access-list OUTSIDE_IN extended permit tcp any any eq 443', 'access-group OUTSIDE_IN in interface outside');
 
     expect(fw.getPolicyStore().ordered()).toHaveLength(1);
     expect(fw.getPolicyStore().ordered()[0].action).toBe('allow');
@@ -266,7 +266,7 @@ describe('AsaShell — ACL et access-group', () => {
     const { fw, shell } = lab();
     withInterfaces(shell);
 
-    run(shell, 'access-list OUTSIDE_IN extended deny ip any any');
+    run(shell, 'access-list OUTSIDE_IN extended deny ip any any', 'access-group OUTSIDE_IN in interface outside');
 
     expect(fw.getPolicyStore().ordered()[0].action).toBe('deny');
   });
@@ -277,7 +277,7 @@ describe('AsaShell — ACL et access-group', () => {
 
     run(shell,
       'access-list L extended permit tcp any any eq 80',
-      'access-list L extended deny ip any any');
+      'access-list L extended deny ip any any', 'access-group L in interface outside');
 
     const rules = fw.getPolicyStore().ordered();
     expect(rules.map(r => r.action)).toEqual(['allow', 'deny']);
