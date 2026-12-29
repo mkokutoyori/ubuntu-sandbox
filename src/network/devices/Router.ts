@@ -35,6 +35,7 @@
  *   - SNMP-ready performance counters
  */
 
+import type { SecretVault } from '../core/secrets/SecretVault';
 import { ADMINISTRATIVE_DISTANCE } from '../core/constants';
 import { lowestMetric, type ExternalSummaryRules } from '../ospf/ExternalSummary';
 import { CONTROL_PLANE, ServicePolicyPolicer } from '@/network/qos/ServicePolicyPolicer';
@@ -7122,6 +7123,8 @@ export abstract class Router extends Equipment implements CredentialAuthenticato
   _ipsecInterfaceMtu(iface: string): number | undefined {
     return this.ports.get(iface)?.getMTU();
   }
+
+  _secretVault(): SecretVault | undefined { return undefined; }
 
   _getOrCreateIPSecEngine(): IPSecEngine {
     if (!this.ipsecEngine) {

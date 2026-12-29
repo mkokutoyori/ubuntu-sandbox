@@ -1,3 +1,5 @@
+import { parseSharedSecret } from '@/network/core/secrets/SharedSecret';
+import { sealAlert } from './masterKeySpecs';
 import { trustpointPeerPolicySpecs } from './trustpointPeerPolicySpecs';
 import { CONTROL_PLANE } from '@/network/qos/ServicePolicyPolicer';
 import { servicePolicyInputLines } from '@/network/qos/servicePolicyView';
@@ -694,8 +696,9 @@ export function radiusServerSubmodeSpecs(ctx: CiscoSecurityShellContext): Comman
       description: 'Radius key',
       run: (_session, args) => {
         const entry = server();
-        if (entry) entry.key = args.key.trim();
-        return '';
+        if (!entry) return '';
+        entry.key = parseSharedSecret(args.key.trim());
+        return sealAlert(ctx.r(), entry.key);
       },
     },
   ];
@@ -725,8 +728,9 @@ export function tacacsServerSubmodeSpecs(ctx: CiscoSecurityShellContext): Comman
       description: 'Tacacs key',
       run: (_session, args) => {
         const entry = server();
-        if (entry) entry.key = args.key.trim();
-        return '';
+        if (!entry) return '';
+        entry.key = parseSharedSecret(args.key.trim());
+        return sealAlert(ctx.r(), entry.key);
       },
     },
     {

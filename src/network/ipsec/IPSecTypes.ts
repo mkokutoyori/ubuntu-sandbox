@@ -5,6 +5,7 @@
  * crypto maps, dynamic maps, and SA databases.
  */
 
+import type { IsakmpKeyTable } from './IsakmpKeyTable';
 import type { Ikev2LocalCriteria } from './Ikev2LocalEnd';
 import type { Ikev2IdentityKind, Ikev2LocalIdentity, Ikev2RemoteMatch } from './Ikev2Identity';
 import type { IPv4Packet } from '../core/types';
@@ -102,6 +103,7 @@ export interface CryptoMapEntry {
   saLifetimeKilobytes?: number;
   ikev2ProfileName?: string;
   isakmpProfileName?: string;
+  description?: string;
   ikeVersion?: 1 | 2;
   initiatedIkeVersion?: 1 | 2;
   localAddress?: string;
@@ -139,7 +141,7 @@ export interface CryptoIdentityList {
 /** `crypto keyring NAME` — peer address (or '0.0.0.0' wildcard) → pre-shared key. */
 export interface ISAKMPKeyring {
   name: string;
-  peers: Map<string, string>;
+  peers: IsakmpKeyTable;
 }
 
 /** `crypto isakmp profile NAME` — binds a keyring + peer-identity match criteria. */

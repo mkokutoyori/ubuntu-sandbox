@@ -25,6 +25,7 @@ export interface CiscoPkiState {
   rsaKeys?: CryptoRsaKey[];
   ecKeys?: SavedEcKey[];
   trustpoints?: SavedTrustpoint[];
+  masterKey?: string;
 }
 
 const savedTrustpoint = (trustpoint: PkiTrustpoint): SavedTrustpoint => ({
@@ -41,7 +42,9 @@ export function captureCiscoPki(device: Router | Switch): CiscoPkiState | undefi
   if (!device.getOSType().startsWith('cisco')) return undefined;
   const security = getSecurityConfig(device);
   const trustpoints = [...security.pkiTrustpoints.values()].filter((trustpoint) => trustpoint.caCert ?? trustpoint.localCert).map(savedTrustpoint);
+  const masterKey = security.secrets.storedMasterKey;
   const state: CiscoPkiState = {
+    ...(masterKey === null ? {} : { masterKey }),
     ...(security.cryptoKeys.length > 0 ? { rsaKeys: security.cryptoKeys.map((key) => ({ ...key })) } : {}),
     ...(security.ecKeys.length > 0 ? { ecKeys: security.ecKeys.map((key) => ({ ...key, privateKey: privateKeyToPem(key.privateKey) })) } : {}),
     ...(trustpoints.length > 0 ? { trustpoints } : {}),
@@ -51,6 +54,7 @@ export function captureCiscoPki(device: Router | Switch): CiscoPkiState | undefi
 
 export function restoreCiscoKeyPairs(device: Router | Switch, saved: CiscoPkiState): void {
   const security = getSecurityConfig(device);
+  if (saved.masterKey !== undefined) security.secrets.changeMasterKey(saved.masterKey, false);
   security.ecKeys = (saved.ecKeys ?? []).flatMap((key) => {
     const privateKey = pemToPrivateKey(key.privateKey);
     return privateKey ? [{ ...key, privateKey }] : [];

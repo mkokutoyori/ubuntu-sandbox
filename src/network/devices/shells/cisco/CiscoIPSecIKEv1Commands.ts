@@ -13,6 +13,10 @@
  *   crypto ipsec profile NAME     → config-ipsec-profile mode
  */
 
+import { SubnetMask } from '@/network/core/types';
+import type { SharedSecret } from '@/network/core/secrets/SharedSecret';
+import type { IsakmpKeyTable } from '@/network/ipsec/IsakmpKeyTable';
+import { sealAlert } from './masterKeySpecs';
 import { CommandTrie } from '../CommandTrie';
 import type { CiscoShellContext } from './CiscoConfigCommands';
 import type { CommandSpec } from '@/cli/CommandTable';
@@ -110,52 +114,52 @@ const PEER_HOSTNAME: ArgumentSpec = {
 const DEFAULT_DPD_RETRY_SECONDS = 2;
 export const IOS_DPD_RETRIES = 5;
 
+interface KeyForm { readonly encoding?: '0' | '6'; readonly path: CommandSpec['path']; readonly description: string }
+
+const KEY_FORMS: readonly KeyForm[] = [
+  { path: [KEY_PLACE], description: 'Set IKE pre-shared key' },
+  { encoding: '0', path: ['0', KEY_PLACE], description: 'Specifies an UNENCRYPTED password will follow' },
+  { encoding: '6', path: ['6', KEY_PLACE], description: 'Specifies an ENCRYPTED password will follow' },
+];
+
+const secretOf = ({ encoding }: KeyForm, key: string): SharedSecret => (encoding === '6' ? { type: 6, cipher: key } : key);
+const formId = ({ encoding }: KeyForm): string => (encoding === undefined ? '' : `-${encoding}`);
+
 function isakmpKeySpecs(ctx: CiscoShellContext): CommandSpec[] {
   const base = { modes: ['config'], minPrivilege: 15 };
-  const byAddress = (key: string | undefined, address: string): string => {
-    eng(ctx).addPreSharedKey(address, key ?? '');
-    return '';
-  };
+  const forget = (identity: string): string => { eng(ctx).removePreSharedKey(identity); return ''; };
+  const withoutKey = (id: string, tail: CommandSpec['path'], identity: (args: Record<string, string>) => string): CommandSpec => ({
+    ...base, id: `config-crypto-isakmp-key-${id}-only`, path: ['crypto', 'isakmp', 'key', ...tail],
+    description: 'Remove IKE pre-shared key', existsOnlyNegated: true,
+    run: () => '% Incomplete command.', undo: (_session, args) => forget(identity(args as Record<string, string>)),
+  });
   return [
-    {
-      ...base, id: 'config-crypto-isakmp-key-address',
-      path: ['crypto', 'isakmp', 'key', KEY_PLACE, 'address', PEER_ADDRESS, PEER_MASK],
-      description: 'Set IKE pre-shared key',
-      undoDescription: 'Remove IKE pre-shared key',
-      run: (_session, args) => byAddress(args.key, args.address),
-      undo: (_session, args) => { eng(ctx).removePreSharedKey(args.address); return ''; },
-    },
-    {
-      ...base, id: 'config-crypto-isakmp-key-hostname',
-      path: ['crypto', 'isakmp', 'key', KEY_PLACE, 'hostname', PEER_HOSTNAME],
-      description: 'Set IKE pre-shared key by peer name',
-      undoDescription: 'Remove IKE pre-shared key',
-      run: (_session, args) => {
-        eng(ctx).addPreSharedKey(args.hostname.toLowerCase(), args.key, true);
-        return '';
+    ...KEY_FORMS.flatMap((form): CommandSpec[] => [
+      {
+        ...base, id: `config-crypto-isakmp-key-address${formId(form)}`,
+        path: ['crypto', 'isakmp', 'key', ...form.path, 'address', PEER_ADDRESS, PEER_MASK],
+        description: form.description, undoDescription: 'Remove IKE pre-shared key',
+        run: (_session, { key, address, mask }) => {
+          const secret = secretOf(form, key);
+          eng(ctx).addPreSharedKey(address, secret, false, mask === undefined ? undefined : new SubnetMask(mask));
+          return sealAlert(ctx.r(), secret);
+        },
+        undo: (_session, { address }) => forget(address),
       },
-      undo: (_session, args) => {
-        eng(ctx).removePreSharedKey(args.hostname.toLowerCase());
-        return '';
+      {
+        ...base, id: `config-crypto-isakmp-key-hostname${formId(form)}`,
+        path: ['crypto', 'isakmp', 'key', ...form.path, 'hostname', PEER_HOSTNAME],
+        description: form.description, undoDescription: 'Remove IKE pre-shared key',
+        run: (_session, { key, hostname }) => {
+          const secret = secretOf(form, key);
+          eng(ctx).addPreSharedKey(hostname.toLowerCase(), secret, true);
+          return sealAlert(ctx.r(), secret);
+        },
+        undo: (_session, { hostname }) => forget(hostname.toLowerCase()),
       },
-    },
-    {
-      ...base, id: 'config-crypto-isakmp-key-address-only',
-      path: ['crypto', 'isakmp', 'key', 'address', PEER_ADDRESS],
-      description: 'Remove IKE pre-shared key', existsOnlyNegated: true,
-      run: () => '% Incomplete command.',
-      undo: (_session, args) => { eng(ctx).removePreSharedKey(args.address); return ''; },
-    },
-    {
-      ...base, id: 'config-crypto-isakmp-key-hostname-only',
-      path: ['crypto', 'isakmp', 'key', 'hostname', PEER_HOSTNAME],
-      description: 'Remove IKE pre-shared key', existsOnlyNegated: true,
-      run: () => '% Incomplete command.',
-      undo: (_session, args) => {
-        eng(ctx).removePreSharedKey(args.hostname.toLowerCase());
-        return '';
-      },
-    },
+    ]),
+    withoutKey('address', ['address', PEER_ADDRESS], ({ address }) => address),
+    withoutKey('hostname', ['hostname', PEER_HOSTNAME], ({ hostname }) => hostname.toLowerCase()),
   ];
 }
 
@@ -514,24 +518,6 @@ export function buildISAKMPProfileCommands(trie: CommandTrie, ctx: CiscoShellCon
 }
 
 // ─── config-keyring sub-mode ──────────────────────────────────────────
-
-export function buildISAKMPKeyringCommands(trie: CommandTrie, ctx: CiscoShellContext): void {
-  trie.registerGreedy('pre-shared-key', 'Configure a pre-shared key for a peer', (args) => {
-    const name = ctx.getSelectedISAKMPKeyring();
-    if (!name) return '% No keyring selected';
-    if (args[0]?.toLowerCase() !== 'address' || !args[1]) {
-      return '% Usage: pre-shared-key address IP [MASK] key SECRET';
-    }
-    const address = args[1];
-    const keyIdx = args.indexOf('key');
-    if (keyIdx === -1 || !args[keyIdx + 1]) {
-      return '% Usage: pre-shared-key address IP [MASK] key SECRET';
-    }
-    const kr = eng(ctx).getOrCreateISAKMPKeyring(name);
-    kr.peers.set(address, args.slice(keyIdx + 1).join(' '));
-    return '';
-  });
-}
 
 // ─── config-tfset sub-mode ────────────────────────────────────────────
 
@@ -984,24 +970,6 @@ Readonly<Record<string, ArgumentSpec | readonly ArgumentSpec[] | null>> = {
   vrf: { name: 'nom', type: 'WORD', description: 'Name of the VRF' },
 };
 
-const KEYRING_ARGUMENTS:
-Readonly<Record<string, ArgumentSpec | readonly ArgumentSpec[] | null>> = {
-  'pre-shared-key': [
-    CRYPTO_ENUM('genre', 'Identity of the peer', [
-      ['address', 'Identify the peer by address'],
-    ]),
-    { name: 'adresse', type: 'IP_ADDR', description: 'Address of the peer' },
-  ],
-};
-
-const KEYRING_KEYWORDS:
-Readonly<Record<string, ReadonlyArray<AdapterKeyword>>> = {
-  'pre-shared-key': [{
-    keyword: 'key', description: 'The shared secret', afterArguments: true,
-    argument: { name: 'secret', type: 'WORD', description: 'The shared secret' },
-  }],
-};
-
 const CRYPTO_MAP_ARGUMENTS:
 Readonly<Record<string, ArgumentSpec | readonly ArgumentSpec[] | null>> = {
   description: {
@@ -1092,15 +1060,28 @@ export function isakmpProfileSpecs(ctx: CiscoShellContext): CommandSpec[] {
 }
 
 export function isakmpKeyringSpecs(ctx: CiscoShellContext): CommandSpec[] {
-  return specsFromTrieRegistrations(
-    (collector) =>
-      buildISAKMPKeyringCommands(collector as unknown as CommandTrie, ctx),
-    {
-      modes: ['config-keyring'], minPrivilege: 15,
-      argumentFor: (path) => KEYRING_ARGUMENTS[path],
-      keywordsFor: (path) => KEYRING_KEYWORDS[path],
+  const keyring = (): IsakmpKeyTable | undefined => {
+    const name = ctx.getSelectedISAKMPKeyring();
+    return name ? eng(ctx).getOrCreateISAKMPKeyring(name).peers : undefined;
+  };
+  const peers = [
+    { kind: 'address', path: ['address', PEER_ADDRESS], description: 'Identify the peer by address' },
+    { kind: 'network', path: ['address', PEER_ADDRESS, { ...PEER_MASK, optional: false }], description: 'Identify the peers of a network' },
+    { kind: 'hostname', path: ['hostname', PEER_HOSTNAME], description: 'Identify the peer by host name' },
+  ];
+  return peers.flatMap((peer) => KEY_FORMS.map((form): CommandSpec => ({
+    modes: ['config-keyring'], minPrivilege: 15, id: `config-keyring-pre-shared-key-${peer.kind}${formId(form)}`,
+    path: ['pre-shared-key', ...peer.path, 'key', ...form.path], description: form.encoding === undefined ? peer.description : form.description,
+    undoDescription: 'Remove the pre-shared key',
+    run: (_session, { address, mask, hostname, key }) => {
+      const secret = secretOf(form, key);
+      keyring()?.set({
+        identity: hostname?.toLowerCase() ?? address, byHostname: hostname !== undefined, mask: mask === undefined ? undefined : new SubnetMask(mask), key: secret,
+      });
+      return sealAlert(ctx.r(), secret);
     },
-  );
+    undo: (_session, { address, hostname }) => { keyring()?.remove(hostname?.toLowerCase() ?? address); return ''; },
+  })));
 }
 
 export function transformSetSpecs(ctx: CiscoShellContext): CommandSpec[] {

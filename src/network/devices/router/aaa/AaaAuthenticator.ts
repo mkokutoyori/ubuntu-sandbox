@@ -767,8 +767,9 @@ export class AaaAuthenticator {
 
   private syncRadiusServer(client: RadiusClientAgent, server: RadiusServer): void {
     client.setAttributePolicy(this.radiusAttributePolicy());
-    const defauts = getSecurityConfig(this.router).radiusDefaults;
-    client.addServer(server.address as string, server.key ?? defauts.key ?? '', {
+    const security = getSecurityConfig(this.router);
+    const defauts = security.radiusDefaults;
+    client.addServer(server.address as string, security.serverSecret(server, defauts), {
       port: radiusAuthPort(server, defauts),
       timeoutMs: (server.timeoutSec ?? defauts.timeoutSec ?? 5) * 1000,
       retransmit: server.retransmit ?? defauts.retransmit,
@@ -776,8 +777,9 @@ export class AaaAuthenticator {
   }
 
   private syncTacacsServer(client: TacacsClientAgent, server: TacacsServer): void {
-    const defauts = getSecurityConfig(this.router).tacacsDefaults;
-    client.addServer(server.address as string, server.key ?? defauts.key ?? '', {
+    const security = getSecurityConfig(this.router);
+    const defauts = security.tacacsDefaults;
+    client.addServer(server.address as string, security.serverSecret(server, defauts), {
       port: tacacsServerPort(server, defauts),
       timeoutMs: (server.timeoutSec ?? defauts.timeoutSec ?? 5) * 1000,
     });

@@ -1,3 +1,4 @@
+import { parseSharedSecret, type SharedSecret } from '@/network/core/secrets/SharedSecret';
 import { simulationNowMs } from '@/network/core/SystemClock';
 import type { ArgumentSpec } from '@/cli/ArgumentTypes';
 import type { CommandSpec } from '@/cli/CommandTable';
@@ -108,6 +109,7 @@ export interface AaaServerHost {
   security(): CiscoSecurityConfig;
   selectRadiusServer(name: string): void;
   selectTacacsServer(name: string): void;
+  sealAlert(secret: SharedSecret): string;
 }
 
 const nom = (quoi: string): ArgumentSpec =>
@@ -120,6 +122,15 @@ const cle: ArgumentSpec =
   { name: 'cle', type: 'REST', literal: 'LINE', description: 'The shared key itself' };
 
 const cleGlobale: ArgumentSpec = cle;
+
+const KEY_ENCODINGS = [
+  { keyword: '0', description: 'Specifies an UNENCRYPTED key will follow' },
+  { keyword: '6', description: 'Specifies an ENCRYPTED key will follow' },
+  { keyword: '7', description: 'Specifies HIDDEN key will follow' },
+];
+
+const typedKey = (args: Record<string, string | undefined>): SharedSecret | undefined =>
+  (args.cle === undefined ? undefined : parseSharedSecret(args.encoding === undefined ? args.cle : `${args.encoding} ${args.cle}`));
 
 /*
  * La valeur est declaree FACULTATIVE parce que la NEGATION s'en passe :
@@ -165,9 +176,12 @@ function optionsDeServeur(
   sac.push({
     keyword: 'key', description: 'Per-server encryption key',
     argument: {
+      name: 'encoding', type: 'WORD', optional: true, pattern: /^[067]$/, values: KEY_ENCODINGS, description: 'Encoding of the key',
+    },
+    moreArguments: [{
       name: 'cle', type: 'WORD', literal: 'LINE',
       description: 'The shared key itself',
-    },
+    }],
   });
   return sac;
 }
@@ -202,6 +216,10 @@ const TACACS_OPTIONS = optionsDeServeur(TACACS_RANGES, {
  * declaration qui l'annonce — et un mot de trop ne se perd plus.
  */
 export function aaaServerSpecs(ctx: () => AaaServerHost): CommandSpec[] {
+  const keep = (defaults: { key?: SharedSecret }, typed: string): string => {
+    defaults.key = parseSharedSecret(typed);
+    return ctx().sealAlert(defaults.key);
+  };
   const radius = (): Map<string, RadiusServer> => ctx().security().radiusServers;
   const tacacs = (): Map<string, TacacsServer> => ctx().security().tacacsServers;
 
@@ -279,7 +297,7 @@ export function aaaServerSpecs(ctx: () => AaaServerHost): CommandSpec[] {
           args[mot] === undefined ? undefined : Number(args[mot]);
         const existant = radius().get(hote);
         if (existant) {
-          existant.key = args.cle ?? existant.key;
+          existant.key = args.cle === undefined ? existant.key : typedKey(args);
           existant.authPort = nombre('auth-port');
           existant.acctPort = nombre('acct-port');
           existant.timeoutSec = nombre('timeout') ?? existant.timeoutSec;
@@ -287,7 +305,7 @@ export function aaaServerSpecs(ctx: () => AaaServerHost): CommandSpec[] {
           return '';
         }
         radius().set(hote, {
-          name: hote, address: hote, key: args.cle,
+          name: hote, address: hote, key: typedKey(args),
           authPort: nombre('auth-port'), acctPort: nombre('acct-port'),
           timeoutSec: nombre('timeout'), retransmit: nombre('retransmit'),
           legacySpelling: true, configuredAtMs: simulationNowMs(), serverId: ctx().security().allocateServerId(),
@@ -308,13 +326,13 @@ export function aaaServerSpecs(ctx: () => AaaServerHost): CommandSpec[] {
           args[mot] === undefined ? undefined : Number(args[mot]);
         const existant = tacacs().get(hote);
         if (existant) {
-          existant.key = args.cle ?? existant.key;
+          existant.key = args.cle === undefined ? existant.key : typedKey(args);
           existant.port = nombre('port');
           existant.timeoutSec = nombre('timeout') ?? existant.timeoutSec;
           return '';
         }
         tacacs().set(hote, {
-          name: hote, address: hote, key: args.cle,
+          name: hote, address: hote, key: typedKey(args),
           port: nombre('port'), timeoutSec: nombre('timeout'),
           singleConnection: false, legacySpelling: true,
           stats: newTacacsServerStats(),
@@ -340,7 +358,7 @@ export function aaaServerSpecs(ctx: () => AaaServerHost): CommandSpec[] {
       description: 'Encryption key shared with the RADIUS servers',
       modes: MODES, minPrivilege: 15,
       undoOmitsArguments: true,
-      run: (_s, args) => { ctx().security().radiusDefaults.key = args.cle; return ''; },
+      run: (_s, args) => { return keep(ctx().security().radiusDefaults, args.cle); },
       undo: () => { ctx().security().radiusDefaults.key = undefined; return ''; },
     },
     {
@@ -349,7 +367,7 @@ export function aaaServerSpecs(ctx: () => AaaServerHost): CommandSpec[] {
       description: 'Encryption key shared with the TACACS+ servers',
       modes: MODES, minPrivilege: 15,
       undoOmitsArguments: true,
-      run: (_s, args) => { ctx().security().tacacsDefaults.key = args.cle; return ''; },
+      run: (_s, args) => { return keep(ctx().security().tacacsDefaults, args.cle); },
       undo: () => { ctx().security().tacacsDefaults.key = undefined; return ''; },
     },
     globalRadius('radius-server-timeout', 'timeout', RADIUS_RANGES.timeout,

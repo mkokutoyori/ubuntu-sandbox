@@ -17,5 +17,6 @@ export interface IpsecHost {
   _ipsecEgressInterfaceFor(peerIp: string): string | undefined;
   _ipsecInterfaceMtu(iface: string): number | undefined;
   _ikeRsaProvider(): IkeRsaProvider | null;
+  _secretVault?(): import('../core/secrets/SecretVault').SecretVault | undefined;
   _ikeCertificateMapPermits?(label: string, certificate: X509Certificate): boolean;
 }

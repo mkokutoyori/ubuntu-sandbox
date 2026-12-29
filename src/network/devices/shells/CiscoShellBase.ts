@@ -12,6 +12,7 @@
  *                     Subclasses use this for typed access to device-specific APIs.
  */
 
+import { masterKeyPlan, masterKeySpecs, sealAlert, type MasterKeyHost } from './cisco/masterKeySpecs';
 import { vrfShowFamily } from '@/cli/commands/l3vpn/l3vpnFamily';
 import { refuseUnknownDiscoveryArgs, refuseUnknownExecShowTail, refuseUnknownSnmpView } from './cisco/showSelectors';
 import { vrfShowHostOf } from './cisco/l3vpnHost';
@@ -1320,7 +1321,8 @@ export abstract class CiscoShellBase<TDevice extends CiscoDevice> {
       }
     }
     if (mode === 'config') {
-      const dialogue = this.cryptoDialoguePlan(line, ctx?.device as TDevice | undefined);
+      const dialogue = this.cryptoDialoguePlan(line, ctx?.device as TDevice | undefined)
+        ?? (ctx?.device ? masterKeyPlan(line, this.masterKeyHost(ctx.device as object)) : null);
       if (dialogue) return dialogue;
       const bm = /^banner\s+(motd|login|exec|incoming)\s+(\S)\s*$/i.exec(line);
       if (bm) {
@@ -5820,8 +5822,16 @@ export abstract class CiscoShellBase<TDevice extends CiscoDevice> {
     };
   }
 
+  private masterKeyHost(device: object): MasterKeyHost {
+    return {
+      vault: () => getSecurityConfig(device).secrets,
+      trace: (line) => { (device as { getDebugService?: () => { announce(text: string): void } }).getDebugService?.().announce(line); },
+    };
+  }
+
   protected aaaServerHost(): AaaServerHost {
     return {
+      sealAlert: (secret) => sealAlert(this.d(), secret),
       security: () => getSecurityConfig(this.d()),
       selectRadiusServer: (name) => {
         this.identitySubmodeContext()?.setRadiusServer?.(name);
@@ -5864,6 +5874,7 @@ export abstract class CiscoShellBase<TDevice extends CiscoDevice> {
       ...bgpFilterListSpecs(() => this.filterListHost()),
       ...globalHeadSpecs(() => this.globalHeadHost()),
       ...aaaServerSpecs(() => this.aaaServerHost()),
+      ...masterKeySpecs(() => this.masterKeyHost(this.d())),
       ...usernameSpecs(() => this.usernameHost()),
       ...enableSecretSpecs(() => this.enableHost()),
       ...aaaHeadSpecs(() => this.aaaHeadHost()),

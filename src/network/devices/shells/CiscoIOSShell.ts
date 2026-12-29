@@ -17,6 +17,7 @@
  *   config-crypto-map, config-ipsec-profile, config-ikev2-*
  */
 
+import { masterKeyNotice, sealAlert } from './cisco/masterKeySpecs';
 import type { Ospfv3InterfaceSettings } from '../router/RouterOSPFIntegration';
 import type { ExecScope } from './cisco/CiscoExecScope';
 import type { CommandSpec } from '@/cli/CommandTable';
@@ -199,7 +200,7 @@ import {
   ospfv3Association,
 } from './cisco/CiscoOspfCommands';
 import {
-  buildIPSecGlobalCommands, buildISAKMPPolicyCommands, buildISAKMPProfileCommands, buildISAKMPKeyringCommands,
+  buildIPSecGlobalCommands, buildISAKMPPolicyCommands, buildISAKMPProfileCommands,
   buildTransformSetCommands, buildCryptoMapEntryCommands,
   buildIPSecProfileCommands, buildIPSecIfCommands, ipsecInterfaceSpecs,
   ipsecGlobalSpecs,
@@ -340,7 +341,7 @@ export class CiscoIOSShell extends CiscoShellBase<Router> implements IRouterShel
   }
 
   runningConfigText(): string {
-    return this.filtrerConfigurationParNiveau(Show.showRunningConfig(this.d()));
+    return masterKeyNotice(this.d()) + this.filtrerConfigurationParNiveau(Show.showRunningConfig(this.d()));
   }
 
   runningConfigInterfaceText(argument: string): string {
@@ -545,6 +546,7 @@ export class CiscoIOSShell extends CiscoShellBase<Router> implements IRouterShel
       ...ezvpnClientSpecs(() => ({
         client: () => (this.d() as unknown as { _getOrCreateIPSecEngine: () => { ezvpnClient: EzvpnClient } })._getOrCreateIPSecEngine().ezvpnClient,
         selectedInterfaces: () => this.selectedPortsForConfigIf(),
+        sealAlert: (secret) => sealAlert(this.d(), secret),
         selectTunnel: (name) => { this.selectedEzvpnTunnel = name; },
         selectedTunnel: () => this.selectedEzvpnTunnel,
         defer: (work) => { this._pendingAsync = work; },
@@ -552,6 +554,7 @@ export class CiscoIOSShell extends CiscoShellBase<Router> implements IRouterShel
       ...ezvpnSpecs(() => ({
         engine: () => (this.d() as unknown as { _getOrCreateIPSecEngine: () => EzvpnEngine })._getOrCreateIPSecEngine(),
         selectCryptoMap: (tag, seq) => { this.setSelectedCryptoMap(tag); this.setSelectedCryptoMapSeq(seq); this.setSelectedCryptoMapIsDynamic(false); },
+        sealAlert: (secret) => sealAlert(this.d(), secret),
         selectGroup: (name) => { this.selectedIsakmpGroup = name; },
         selectedGroup: () => this.selectedIsakmpGroup,
         selectBrowserProxy: (name) => { this.selectedBrowserProxy = name; },
@@ -1021,6 +1024,9 @@ export class CiscoIOSShell extends CiscoShellBase<Router> implements IRouterShel
       [['authentication'], 'Authentication method', ['config-ikev2-profile']],
       [['identity'], 'Local identity', ['config-ikev2-profile']],
       ...ikev2KeyringLegends(),
+      [['pre-shared-key'], 'Specify the pre-shared key', ['config-keyring']],
+      [['pre-shared-key', 'address'], 'Identify the peer by address', ['config-keyring']],
+      [['pre-shared-key', 'hostname'], 'Identify the peer by host name', ['config-keyring']],
       [['keyring'], 'Associate a keyring with the profile',
         ['config-ikev2-profile']],
       [['identity'], 'Identity of the GDOI group', ['config-gdoi-group']],
@@ -2396,7 +2402,7 @@ export class CiscoIOSShell extends CiscoShellBase<Router> implements IRouterShel
       ._noteNvramWrite?.(this.configSessionLabel);
     this.startupAliases = this.aliases.snapshot();
     this.archiveAfterSave();
-    return 'Building configuration...\n[OK]';
+    return `${masterKeyNotice(this.d())}Building configuration...\n[OK]`;
   }
 
   protected override onErase(): void {
@@ -2624,7 +2630,6 @@ export class CiscoIOSShell extends CiscoShellBase<Router> implements IRouterShel
     buildIPSecIfCommands(this.configIfTrie, this);
     buildISAKMPPolicyCommands(this.configIsakmpTrie, this);
     buildISAKMPProfileCommands(this.configIsakmpProfileTrie, this);
-    buildISAKMPKeyringCommands(this.configKeyringTrie, this);
     buildTransformSetCommands(this.configTfsetTrie, this);
     buildCryptoMapEntryCommands(this.configCryptoMapTrie, this);
     buildIPSecProfileCommands(this.configIpsecProfileTrie, this);

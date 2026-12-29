@@ -7,6 +7,7 @@
  *   - Boot sequence: Cisco IOS bootstrap
  */
 
+import type { SecretVault } from '../core/secrets/SecretVault';
 import type { IkeCertAuthConfig } from '../ipsec/IkeCertAuthConfig';
 import { ciscoClockReading } from './shells/cisco/CiscoCommonShow';
 import {
@@ -137,6 +138,8 @@ export class CiscoRouter extends Router {
   override hasSshHostKeys(): boolean {
     return getSecurityConfig(this).cryptoKeys.length > 0;
   }
+
+  override _secretVault(): SecretVault { return getSecurityConfig(this).secrets; }
 
   protected override sshServerLimits(): Partial<SshServerConfig> {
     return getSecurityConfig(this).sshServerLimits();

@@ -10,6 +10,7 @@
  */
 
 export { ikev2KeyringLegends } from './ikev2KeyringSpecs';
+import { sealAlert } from './masterKeySpecs';
 import { ikev2KeyringPeerSpecs, ikev2KeyringSpecs, type KeyringSelection } from './ikev2KeyringSpecs';
 import { ikev2IdentitySpecs } from './ikev2IdentitySpecs';
 import { ikev2LocalEndSpecs } from './ikev2LocalEndSpecs';
@@ -462,6 +463,7 @@ export function ikev2KeyringFamily(ctx: CiscoShellContext): CommandSpec[] {
   const selection: KeyringSelection = {
     keyring,
     peer: () => keyring()?.peers.get(ctx.getSelectedIKEv2KeyringPeer() ?? '') ?? null,
+    sealAlert: (secret) => sealAlert(ctx.r(), secret),
     enterPeer: (name) => { ctx.setSelectedIKEv2KeyringPeer(name); ctx.setMode('config-ikev2-keyring-peer'); },
   };
   return [...ikev2KeyringSpecs(selection), ...ikev2KeyringPeerSpecs(selection)];

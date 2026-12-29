@@ -9,8 +9,12 @@
  *   - DPD (Dead Peer Detection via link-down events)
  */
 
+import { slotOf, type SecretSlot } from '../core/secrets/SecretVault';
+import { isSealed, type SharedSecret } from '../core/secrets/SharedSecret';
+import { isakmpProfileLines, isakmpProfileMatches } from './IsakmpProfile';
 import { describeLocalIdentity, describeRemoteMatch, ikev2IdentityOf, remoteMatches, remoteMatchLine, type Ikev2Identity } from './Ikev2Identity';
-import { findIkev2Keys, keyringPeerLines, sharedKeySeed, type Ikev2KeyPair } from './Ikev2Keyring';
+import { IsakmpKeyTable } from './IsakmpKeyTable';
+import { ikev2KeySlots, holdsKey, findIkev2Keys, keyringPeerLines, sharedKeySeed, type Ikev2KeyPair } from './Ikev2Keyring';
 import { ikev2ProfileView } from './views/Ikev2ProfileView';
 import { simulationNowMs } from '@/network/core/SystemClock';
 import { EzvpnServer, type MapClientPolicy } from './ezvpn/EzvpnServer';
@@ -941,24 +945,7 @@ export class IPSecEngine implements IProtocolEngine {
     if (named.length > 0 || entry.transformSets.length > 0) return named;
     return this.defaultTransformSetEnabled ? [...DEFAULT_TRANSFORM_SETS] : [];
   }
-  /** peer IP → PSK (use '0.0.0.0' for wildcard) */
-  /**
-   * Les clés pré-partagées IKEv1, indexées par l'IDENTITÉ du pair —
-   * une adresse (`crypto isakmp key K address IP`) ou un nom d'hôte
-   * (`... hostname NOM`).
-   *
-   * La forme est retenue parce que la running-config doit reproduire la
-   * commande écrite : rendre une clé par nom d'hôte en `address
-   * peer.lab.local` donnerait une ligne invalide, rejetée à la
-   * relecture d'une topologie. Le même piège que les routes statiques
-   * de l'audit précédent.
-   *
-   * Une seule table pour les deux formes, et c'est ce qui fait marcher
-   * l'authentification par nom : le répondeur cherche déjà la clé par
-   * `offer.identity` avant l'adresse source, et un pair configuré
-   * `crypto isakmp identity hostname` annonce précisément son nom.
-   */
-  private preSharedKeys: Map<string, { key: string; byHostname: boolean }> = new Map();
+  private readonly preSharedKeys = new IsakmpKeyTable();
   private transformSets: Map<string, TransformSet> = new Map();
   private cryptoMaps: Map<string, CryptoMap> = new Map();
   /** `mapName:seq` → DDNS resolver for a `set peer <hostname> dynamic` entry. */
@@ -1158,6 +1145,7 @@ export class IPSecEngine implements IProtocolEngine {
 
   constructor(router: Router) {
     this.router = router;
+    this.router?._secretVault?.()?.register('ipsec', () => this.secretSlots());
     this.inboundChain = new FilterChain<IPSecInboundContext>({
       chainId: `ipsec.in:${this.router?.id ?? '?'}`,
       // Lazy provider so `setEventBus(otherBus)` after construction
@@ -1458,13 +1446,28 @@ export class IPSecEngine implements IProtocolEngine {
     return this.isakmpPolicies.get(priority)!;
   }
 
-  addPreSharedKey(identity: string, key: string, byHostname = false): void {
-    this.preSharedKeys.set(identity, { key, byHostname });
+  addPreSharedKey(identity: string, key: SharedSecret, byHostname = false, mask?: SubnetMask): void {
+    this.preSharedKeys.set({ identity, key, byHostname, mask });
+  }
+
+  openSecret(secret: SharedSecret | undefined): string {
+    if (secret === undefined) return '';
+    return this.router._secretVault?.()?.open(secret) ?? (isSealed(secret) ? '' : secret);
+  }
+
+  private secretSlots(): SecretSlot[] {
+    return [
+      ...this.preSharedKeys.secretSlots('isakmp'),
+      ...[...this.isakmpKeyrings.values()].flatMap(({ name, peers }) => peers.secretSlots(name)),
+      ...[...this.ikev2Keyrings.values()].flatMap(ikev2KeySlots),
+      ...[...this.ezvpn.groups.values()].map((group) => slotOf(`group:${group.name}`, group, 'key')),
+      ...[...this.ezvpnClient.configs.values()].flatMap((config) => [slotOf(`ezvpn:${config.name}`, config, 'key'), slotOf(`xauth:${config.name}`, config, 'password')]),
+    ];
   }
 
   getOrCreateISAKMPKeyring(name: string): ISAKMPKeyring {
     if (!this.isakmpKeyrings.has(name)) {
-      this.isakmpKeyrings.set(name, { name, peers: new Map() });
+      this.isakmpKeyrings.set(name, { name, peers: new IsakmpKeyTable() });
     }
     return this.isakmpKeyrings.get(name)!;
   }
@@ -1625,27 +1628,10 @@ export class IPSecEngine implements IProtocolEngine {
     if (entry?.presharedKey) return entry.presharedKey;
     const profile = entry?.isakmpProfileName ? this.isakmpProfiles.get(entry.isakmpProfileName) : undefined;
     if (profile?.keyring) {
-      const identityOk = !profile.matchAddress || candidateIPs.includes(profile.matchAddress);
-      if (identityOk) {
-        const kr = this.isakmpKeyrings.get(profile.keyring);
-        if (kr) {
-          for (const ip of candidateIPs) {
-            const key = kr.peers.get(ip);
-            if (key) return key;
-          }
-          const wildcard = kr.peers.get('0.0.0.0');
-          if (wildcard) return wildcard;
-        }
-      }
+      const key = isakmpProfileMatches(profile, candidateIPs) ? this.isakmpKeyrings.get(profile.keyring)?.peers.find(candidateIPs) : undefined;
+      if (key !== undefined) return this.openSecret(key);
     }
-    for (const c of candidateIPs.map(peerAddress)) {
-      // Exact d'abord, puis en minuscules : une adresse ne change pas,
-      // un nom d'hôte est insensible à la casse et l'identité annoncée
-      // par le pair peut être écrite autrement que la clé configurée.
-      const e = this.preSharedKeys.get(c) ?? this.preSharedKeys.get(c.toLowerCase());
-      if (e) return e.key;
-    }
-    return this.preSharedKeys.get('0.0.0.0')?.key ?? '';
+    return this.openSecret(this.preSharedKeys.find(candidateIPs.map(peerAddress)));
   }
 
   /**
@@ -2205,7 +2191,7 @@ export class IPSecEngine implements IProtocolEngine {
   }
 
   removePreSharedKey(identity: string): void {
-    this.preSharedKeys.delete(identity);
+    this.preSharedKeys.remove(identity);
   }
 
   removeTransformSet(name: string): void {
@@ -5023,7 +5009,8 @@ export class IPSecEngine implements IProtocolEngine {
 
   private isakmpKeyFor(session: ResponderNegotiation, srcIp: string): string {
     const { identity } = session.offer;
-    return this.ezvpn.groupKeyFor(identity) ?? this.findISAKMPPSK(session.peerEntry, identity, srcIp);
+    const groupKey = this.ezvpn.groupKeyFor(identity);
+    return groupKey === undefined ? this.findISAKMPPSK(session.peerEntry, identity, srcIp) : this.openSecret(groupKey);
   }
 
   private responderCertificate(certAuth: IkeCertAuthConfig, session: ResponderNegotiation): X509CertPayload {
@@ -5639,6 +5626,8 @@ export class IPSecEngine implements IProtocolEngine {
     return `${ip}/${mask}/0/0`;
   }
 
+  private readonly revealSecret = (secret: SharedSecret): string => this.openSecret(secret);
+
   private keyringsOf(entry: CryptoMapEntry | null | undefined): IKEv2Keyring[] {
     const profile = this.ikev2ProfileOf(entry);
     if (profile === undefined) return [...this.ikev2Keyrings.values()];
@@ -5647,7 +5636,7 @@ export class IPSecEngine implements IProtocolEngine {
   }
 
   private initiatorKeys(peer: string, entry: CryptoMapEntry): Ikev2KeyPair | null {
-    return findIkev2Keys(this.keyringsOf(entry), { address: peerAddress(peer), hostname: entry.peerHostname });
+    return findIkev2Keys(this.keyringsOf(entry), { address: peerAddress(peer), hostname: entry.peerHostname }, this.revealSecret);
   }
 
   private initiatorKeysOrOwnAddress(peer: string, pending: InitiatorNegotiation): Ikev2KeyPair | null {
@@ -5662,8 +5651,8 @@ export class IPSecEngine implements IProtocolEngine {
   private responderKeys(srcIp: string, offer: Pick<IkeOfferMessage, 'identity' | 'identityType'>, entry: CryptoMapEntry | null): Ikev2KeyPair | null {
     const keyrings = this.keyringsOf(entry);
     const identity = ikev2IdentityOf(offer.identity, offer.identityType);
-    const announced = this.programmedByIos(entry) ? null : findIkev2Keys(keyrings, { address: peerAddress(offer.identity), identity });
-    return announced ?? findIkev2Keys(keyrings, { address: peerAddress(srcIp), identity });
+    const announced = this.programmedByIos(entry) ? null : findIkev2Keys(keyrings, { address: peerAddress(offer.identity), identity }, this.revealSecret);
+    return announced ?? findIkev2Keys(keyrings, { address: peerAddress(srcIp), identity }, this.revealSecret);
   }
 
   // ── Helpers ────────────────────────────────────────────────────
@@ -6460,7 +6449,7 @@ export class IPSecEngine implements IProtocolEngine {
         lines.push(`  Peer: ${peerName}`);
         if (peer.address) lines.push(`    Address: ${peer.address}`);
         if (peer.identity) lines.push(`    Identity: ${describeRemoteMatch(peer.identity)}`);
-        if (peer.preSharedKey || peer.localKey || peer.remoteKey) lines.push(`    Pre-shared key: ${'*'.repeat(8)}`);
+        if (holdsKey(peer)) lines.push(`    Pre-shared key: ${'*'.repeat(8)}`);
       }
       lines.push('');
     }
@@ -6470,8 +6459,8 @@ export class IPSecEngine implements IProtocolEngine {
   showCryptoISAKMPKey(): string {
     if (this.preSharedKeys.size === 0) return 'No pre-shared keys configured.';
     const lines: string[] = ['Keychain  Hostname / Address   Preshared Key'];
-    for (const [ident, e] of this.preSharedKeys) {
-      lines.push(`default   ${padToWidth(ident, 21)}${e.key.replace(/./g, '*')}`);
+    for (const { identity, key } of this.preSharedKeys) {
+      lines.push(`default   ${padToWidth(identity, 21)}${this.openSecret(key).replace(/./g, '*')}`);
     }
     return lines.join('\n');
   }
@@ -6688,9 +6677,9 @@ export class IPSecEngine implements IProtocolEngine {
       if (p.group) lines.push(` group ${p.group}`);
       if (p.lifetime !== 86400) lines.push(` lifetime ${p.lifetime}`);
     }
-    for (const [ident, e] of this.preSharedKeys) {
-      lines.push(`crypto isakmp key ${e.key} ${e.byHostname ? 'hostname' : 'address'} ${ident}`);
-    }
+    lines.push(...this.preSharedKeys.globalLines());
+    for (const { name, peers } of this.isakmpKeyrings.values()) lines.push(`crypto keyring ${name}`, ...peers.keyringLines());
+    for (const profile of this.isakmpProfiles.values()) lines.push(...isakmpProfileLines(profile));
     if (this.natKeepaliveInterval > 0) {
       lines.push(`crypto isakmp nat keepalive ${this.natKeepaliveInterval}`);
     }
@@ -6714,6 +6703,7 @@ export class IPSecEngine implements IProtocolEngine {
       for (const [, entry] of [...cmap.staticEntries].sort((a, b) => a[0] - b[0])) {
         if (entry.managedBy) continue;
         lines.push(`crypto map ${cmap.name} ${entry.seq} ${entry.type}`);
+        if (entry.description) lines.push(` description ${entry.description}`);
         for (const peer of entry.peers) lines.push(` set peer ${peer}`);
         for (const t of entry.transformSets) lines.push(` set transform-set ${t}`);
         if (entry.aclName) lines.push(` match address ${entry.aclName}`);
@@ -6721,6 +6711,7 @@ export class IPSecEngine implements IProtocolEngine {
         if (entry.saLifetimeSeconds) lines.push(` set security-association lifetime seconds ${entry.saLifetimeSeconds}`);
         if (entry.saLifetimeKilobytes) lines.push(` set security-association lifetime kilobytes ${entry.saLifetimeKilobytes}`);
         if (entry.ikev2ProfileName) lines.push(` set ikev2-profile ${entry.ikev2ProfileName}`);
+        if (entry.isakmpProfileName) lines.push(` set isakmp-profile ${entry.isakmpProfileName}`);
         if (entry.identityName) lines.push(` set identity ${entry.identityName}`);
       }
       for (const [seq, dynName] of [...cmap.dynamicEntries].sort((a, b) => a[0] - b[0])) {
