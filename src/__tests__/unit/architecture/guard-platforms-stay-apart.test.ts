@@ -16,7 +16,7 @@ const MEGABYTE = 1024 * 1024;
 async function bundled(entry: string): Promise<Metafile> {
   const { metafile } = await build({
     entryPoints: [entry], bundle: true, splitting: true, format: 'esm', outdir: 'unwritten', write: false, metafile: true, minify: true,
-    tsconfig: 'tsconfig.app.json', alias: { '@': './src' }, platform: 'browser', external: ['node:*'], logLevel: 'silent',
+    tsconfig: 'tsconfig.app.json', alias: { '@': './src' }, platform: 'browser', external: ['node:*', '*?worker&inline'], logLevel: 'silent',
   });
   return metafile;
 }
@@ -53,7 +53,7 @@ describe('a machine loads its own platform and nothing else', () => {
   });
 
   it('the terminal window and the saving of a topology name no platform', async () => {
-    for (const entry of ['src/components/network/TerminalModal.tsx', 'src/terminal/sessions/TerminalManager.ts', 'src/store/topologySerializer.ts']) {
+    for (const entry of ['src/components/network/TerminalModal.tsx', 'src/terminal/sessions/TerminalManager.ts', 'src/store/topologySerializer.ts', 'src/store/streamingWorker.ts']) {
       const { modules, megabytes } = await staticReach(entry);
       expect([entry, ...[...ORACLE, ...WINDOWS, ...NETWORK_OS, ...LINUX].filter((module) => modules.has(module))]).toEqual([entry]);
       expect(megabytes).toBeLessThan(1.5);

@@ -24,7 +24,12 @@ export function extendedAttributesOf(inode: INode): SavedExtendedAttributes {
   };
 }
 
+function hasExtendedAttributes({ acl, defaultAcl, fileCapabilities }: INode): boolean {
+  return acl !== undefined || defaultAcl !== undefined || fileCapabilities !== undefined;
+}
+
 export function sameExtendedAttributes(a: INode, b: INode): boolean {
+  if (!hasExtendedAttributes(a) && !hasExtendedAttributes(b)) return true;
   return JSON.stringify(extendedAttributesOf(a)) === JSON.stringify(extendedAttributesOf(b));
 }
 
@@ -41,19 +46,22 @@ export function restoreExtendedAttributes(vfs: VirtualFileSystem, path: string, 
   }
 }
 
-function pathsByInode(vfs: VirtualFileSystem, kept: (path: string) => boolean): Map<INode, string[]> {
+export interface InodeAt {
+  readonly path: string;
+  readonly inode: INode;
+}
+
+function pathsByInode(entries: readonly InodeAt[]): Map<INode, string[]> {
   const names = new Map<INode, string[]>();
-  for (const path of vfs.find('/', { type: 'f' })) {
-    if (!kept(path)) continue;
-    const inode = vfs.resolveInode(path, false);
-    if (inode !== null && inode.linkCount > 1) names.set(inode, [...(names.get(inode) ?? []), path]);
+  for (const { path, inode } of entries) {
+    if (inode.type === 'file' && inode.linkCount > 1) names.set(inode, [...(names.get(inode) ?? []), path]);
   }
   return names;
 }
 
-export function captureHardLinks(vfs: VirtualFileSystem, pristine: VirtualFileSystem, kept: (path: string) => boolean): string[][] {
-  const shipped = new Set([...pathsByInode(pristine, kept).values()].map((paths) => paths.join('\n')));
-  return [...pathsByInode(vfs, kept).values()].filter((paths) => paths.length > 1 && !shipped.has(paths.join('\n')));
+export function captureHardLinks(present: readonly InodeAt[], factory: readonly InodeAt[]): string[][] {
+  const shipped = new Set([...pathsByInode(factory).values()].map((paths) => paths.join('\n')));
+  return [...pathsByInode(present).values()].filter((paths) => paths.length > 1 && !shipped.has(paths.join('\n')));
 }
 
 export function restoreHardLinks(vfs: VirtualFileSystem, groups: readonly (readonly string[])[]): void {
@@ -68,16 +76,9 @@ export function restoreHardLinks(vfs: VirtualFileSystem, groups: readonly (reado
   }
 }
 
-export function captureInodeTable(vfs: VirtualFileSystem, installedAt: number, kept: (path: string) => boolean): SavedInode[] {
-  const table: SavedInode[] = [];
-  for (const path of vfs.find('/', {})) {
-    if (path === '/' || !kept(path)) continue;
-    const inode = vfs.resolveInode(path, false);
-    if (inode === null) continue;
-    const asInstalled = inode.mtime === installedAt && inode.ctime === installedAt;
-    table.push(asInstalled ? [path, inode.id] : [path, inode.id, inode.mtime, inode.ctime]);
-  }
-  return table;
+export function captureInodeTable(entries: readonly InodeAt[], installedAt: number): SavedInode[] {
+  return entries.map(({ path, inode }) => (inode.mtime === installedAt && inode.ctime === installedAt
+    ? [path, inode.id] : [path, inode.id, inode.mtime, inode.ctime]));
 }
 
 export function factoryTimesOf(vfs: VirtualFileSystem): FactoryTimes {

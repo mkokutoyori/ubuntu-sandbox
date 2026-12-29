@@ -1,8 +1,9 @@
 import type { WindowsPC } from '@/network/devices/WindowsPC';
 import { reserveCertificateSerial } from '@/network/pki/serialReservation';
-import { certToPem, pemToCert, pemToPrivateKey, privateKeyToPem } from '@/network/pki/pem';
+import { certToPem, pemToCert } from '@/network/pki/pem';
 import type { X509Certificate } from '@/network/pki/X509Certificate';
 import type { PkiPrivateKey } from '@/network/pki/PkiKeyPair';
+import { readKey, writtenKey } from './savedPrivateKeys';
 
 export interface WindowsCertificateEntry {
   certificate: string;
@@ -27,12 +28,12 @@ export interface WindowsCertificateState {
 }
 
 const entryOf = (cert: X509Certificate, privateKey: PkiPrivateKey): WindowsCertificateEntry => ({
-  certificate: certToPem(cert), privateKey: privateKeyToPem(privateKey),
+  certificate: certToPem(cert), privateKey: writtenKey(privateKey),
 });
 
 const identityOf = (saved: WindowsCertificateEntry): { cert: X509Certificate; privateKey: PkiPrivateKey } | null => {
   const cert = pemToCert(saved.certificate);
-  const privateKey = pemToPrivateKey(saved.privateKey);
+  const privateKey = readKey(saved.privateKey);
   return cert && privateKey ? { cert, privateKey } : null;
 };
 
@@ -44,7 +45,7 @@ export function captureWindowsCertificates(device: WindowsPC, twin: WindowsPC): 
   const intermediateAuthorities = device.getCertStore().listIntermediates().map(certToPem);
   const disallowed = device.getCertStore().listDisallowed().map(certToPem);
   const pendingRequests = device.getCertStore().pendingRequests()
-    .map(({ request, privateKey, exportable }) => ({ request, privateKey: privateKeyToPem(privateKey), exportable }));
+    .map(({ request, privateKey, exportable }) => ({ request, privateKey: writtenKey(privateKey), exportable }));
   const factoryTrusted = new Set(twin.getTrustedCertificateAuthorities().map((c) => c.serialNumber));
   const trustedAuthorities = device.getTrustedCertificateAuthorities()
     .filter((c) => !factoryTrusted.has(c.serialNumber))
@@ -78,7 +79,7 @@ export function restoreWindowsCertificates(device: WindowsPC, saved: WindowsCert
     if (cert) device.getCertStore().disallow(cert);
   }
   for (const { request, privateKey: pem, exportable } of saved.pendingRequests ?? []) {
-    const privateKey = pemToPrivateKey(pem);
+    const privateKey = readKey(pem);
     if (privateKey) device.getCertStore().addPending({ request, privateKey, exportable });
   }
   for (const pem of saved.trustedAuthorities ?? []) {

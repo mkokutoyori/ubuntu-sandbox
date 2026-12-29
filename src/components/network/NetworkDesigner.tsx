@@ -25,6 +25,7 @@ import { ExportImageDialog } from './ExportImageDialog';
 import { OpenTopologyDialog } from './OpenTopologyDialog';
 import { ConfirmDialog } from './ConfirmDialog';
 import { MessageDialog } from './MessageDialog';
+import { WritingTopologyNotice } from './WritingTopologyNotice';
 import { TerminalTaskbar } from './MinimizedTerminals';
 import { PanelLeftClose, PanelLeftOpen, PanelRightClose, PanelRightOpen } from 'lucide-react';
 import type { Equipment } from '@/network/equipment/Equipment';
@@ -76,6 +77,7 @@ export function NetworkDesigner() {
   const [importConfirmOpen, setImportConfirmOpen] = useState(false);
   const [exportImageOpen, setExportImageOpen] = useState(false);
   const [message, setMessage] = useState<{ title: string; description: string } | null>(null);
+  const [writingTopology, setWritingTopology] = useState(false);
 
   const { getDevices, clearAll, replaceTopology, drawOpeningTopology, endOpening, deviceInstances, connections } = useNetworkStore();
   useCommitAgainOn(deviceInstances);
@@ -98,11 +100,22 @@ export function NetworkDesigner() {
   // Export/Import both hand back a file that only captures configurable
   // device state, not live sessions/protocol state — surfaced up front
   // via a confirm dialog rather than silently, per rapport 09 item #55.
+  const writeTopology = useCallback(async (name: string, deliver: (topology: TopologyExport) => void | Promise<void>, failure: 'designer.exportFailed' | 'designer.saveFailed') => {
+    setWritingTopology(true);
+    try {
+      const { exportTopologyAside } = await loadTopologySerializer();
+      await deliver(await exportTopologyAside(name, deviceInstances, connections, { moment: 'timePasses' }));
+    } catch (err) {
+      setMessage({ title: translate(getLocale(), failure), description: err instanceof Error ? err.message : String(err) });
+    } finally {
+      setWritingTopology(false);
+    }
+  }, [deviceInstances, connections]);
+
   const runExport = useCallback(async () => {
-    const { exportTopology, downloadTopologyJSON } = await loadTopologySerializer();
-    const topology = exportTopology(projectName, deviceInstances, connections, { moment: 'timePasses' });
-    downloadTopologyJSON(topology);
-  }, [projectName, deviceInstances, connections]);
+    const { downloadTopologyJSON } = await loadTopologySerializer();
+    await writeTopology(projectName, downloadTopologyJSON, 'designer.exportFailed');
+  }, [projectName, writeTopology]);
 
   const handleExport = useCallback(() => setExportConfirmOpen(true), []);
   const handleExportImage = useCallback(() => setExportImageOpen(true), []);
@@ -144,16 +157,10 @@ export function NetworkDesigner() {
   // ── Save / Open via localStorage — dialogs, not window.prompt ──
   const handleSave = useCallback(() => setSaveDialogOpen(true), []);
 
-  const handleSaveTopology = useCallback(async (name: string) => {
-    try {
-      const { exportTopology } = await loadTopologySerializer();
-      const topology = exportTopology(name, deviceInstances, connections, { moment: 'timePasses' });
-      await saveTopologyToBrowser(name, topology);
-      setProjectName(name);
-    } catch (err) {
-      setMessage({ title: translate(getLocale(), 'designer.saveFailed'), description: err instanceof Error ? err.message : String(err) });
-    }
-  }, [deviceInstances, connections]);
+  const handleSaveTopology = useCallback((name: string) => writeTopology(name, async (topology) => {
+    await saveTopologyToBrowser(name, topology);
+    setProjectName(name);
+  }, 'designer.saveFailed'), [writeTopology]);
 
   const handleOpen = useCallback(() => setOpenDialogOpen(true), []);
 
@@ -525,6 +532,7 @@ export function NetworkDesigner() {
         confirmLabel={t('designer.reset')}
         onConfirm={handleResetConfirmed}
       />
+      {writingTopology && <WritingTopologyNotice />}
       <MessageDialog
         open={message !== null}
         onOpenChange={(o) => { if (!o) setMessage(null); }}

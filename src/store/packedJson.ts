@@ -1,8 +1,8 @@
-import { base64ToBytes, bytesToBase64, bytesToFileText, fileTextToBytes } from '@/crypto/encoding';
+import { base64ToBytes, bytesToBase64, bytesToFileText } from '@/crypto/encoding';
 import { RepeatedTexts } from '@/lib/repeatedTexts';
 import { zlibCompress, zlibDecompress } from '@/network/rsyslog/Zlib';
 import type { PackedText } from '@/network/core/DeferredContent';
-import { through } from './gzippedText';
+import { through } from './streamed';
 
 const DEFLATE_LEVEL = 9;
 const WORTH_A_STREAM = 8_192;
@@ -13,10 +13,6 @@ const unpackedAhead = new Map<string, Uint8Array>();
 
 export function deflatedBytes(bytes: Uint8Array): string {
   return bytesToBase64(zlibCompress(bytes, DEFLATE_LEVEL));
-}
-
-export function deflatedText(text: string): string {
-  return deflatedBytes(fileTextToBytes(text));
 }
 
 export async function withTextsUnpackedAhead<T>(packed: Iterable<string>, run: () => Promise<T>): Promise<T> {
@@ -60,12 +56,8 @@ export function inflatedText(packed: string): string {
   return bytesToFileText(inflatedBytes(packed));
 }
 
-export function packedJson(value: unknown): string {
-  return deflatedText(JSON.stringify(value));
-}
-
-export function packedExactJson(value: unknown): string {
-  return deflatedText(JSON.stringify(value).replace(/[\u0080-\uffff]/g, (unit) => `\\u${unit.charCodeAt(0).toString(16).padStart(4, '0')}`));
+export function exactJson(value: unknown): string {
+  return JSON.stringify(value).replace(/[\u0080-\uffff]/g, (unit) => `\\u${unit.charCodeAt(0).toString(16).padStart(4, '0')}`);
 }
 
 export function unpackedJson<T>(packed: string): T {
