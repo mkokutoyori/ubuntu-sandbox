@@ -7581,3 +7581,8 @@ Texts kept without an official capture: the answer to an access list entry that 
 reproduces the extended entries, MD5 of the text with numbers folded by exclusive or, does not reproduce the three captured standard ones). Blocked by: no source found; a real ASA output settles both.
 Refused by the parser because nothing evaluates them: `security-group`, `user` and `user-group` in an entry (Cisco TrustSec, Identity Firewall), `access-list ... webtype`, `access-list ... ethertype` (transparent mode).
 `access-group ... per-user-override` is stored and rendered but has no effect: no AAA server sends a per-user list to this ASA.
+AAA uses the local database only: `aaa-server` groups (RADIUS, TACACS+) and `aaa authentication ... console GROUP [LOCAL]` are refused. Not closed: a subsystem-sized project (the RADIUS and TACACS+ clients exist, their ASA configuration, fallback and Service-Type authorization do not).
+`aaa authentication http console LOCAL` is stored and rendered but has no effect: the ASA serves no ASDM page. `username ... password X mschap|nt-encrypted` is refused.
+Texts kept without an official capture: the lines about previous logins printed after `User X logged in to ASA` (their layout varies between the sources found, so they are not printed), what the ASA answers when the two passwords typed at the first `enable` differ
+(it simply asks again), and the columns of `show aaa local user` for 9.16 (derived from the 9.17 sample without `Expired` and `New-User`). `Invalid password` / `Access denied.` come from a forum excerpt read through a search result, not from the page itself.
+`login` through the plain `executeCommand` API answers `Username: ` only: the dialogue lives in the terminals, SSH and Telnet.

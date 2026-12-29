@@ -4,12 +4,18 @@ import type { AsaConfigurationHost } from '@/cli/vendors/asa/asaConfigurationFam
 import type { AsaFirewall } from '../AsaFirewall';
 import { ASA_PROFILE } from '../AsaProfile';
 import { ASA_INCOMPLETE, ASA_INVALID_INPUT } from '../AsaMessages';
+import type { AsaAdministration } from './AsaAdministration';
+import { interfacesBootShutdown } from '@/network/devices/inspection/InterfaceStatusView';
 import type { AsaAccessCommands } from './AsaAccessCommands';
 
+const NAMED_SECTIONS = ['access-group', 'access-list', 'object', 'object-group', 'time-range'];
 const NO_STARTUP = 'No Configuration';
 
 export class AsaConfiguration implements AsaConfigurationHost {
-  constructor(private readonly fw: AsaFirewall, private readonly access: AsaAccessCommands) {}
+  constructor(
+    private readonly fw: AsaFirewall, private readonly access: AsaAccessCommands,
+    private readonly administration: AsaAdministration, private readonly replay: (lines: readonly string[]) => void,
+  ) {}
 
   showConfiguration(which: 'running' | 'startup', section: readonly string[]): string {
     const { startupConfiguration } = this.fw.runningState();
@@ -19,7 +25,8 @@ export class AsaConfiguration implements AsaConfigurationHost {
   }
 
   private section(words: readonly string[]): string[] {
-    const wanted = words.map((word) => word.toLowerCase());
+    const named = words[0] === 'interface' && words[1] !== undefined ? this.fw.interfaceTyped(words.slice(1).join(' ')) : undefined;
+    const wanted = (named === undefined ? words : ['interface', named]).map((word) => word.toLowerCase());
     const kept: string[] = [];
     let keeping = false;
     for (const line of this.lines()) {
@@ -37,12 +44,12 @@ export class AsaConfiguration implements AsaConfigurationHost {
     const { fw } = this;
     const state = fw.runningState();
     const policy = fw.accessPolicy();
+    const administration = this.administration.lines();
     const natLines = [...state.manualNatLines.values()];
     const after = (line: string): boolean => line.split(' ')[2] === 'after-auto';
     const lines = [
       `hostname ${fw.getName()}`,
-      ...(state.enablePassword === null ? [] : [`enable password ${state.enablePassword} pbkdf2`]),
-      ...(state.loginPassword === null ? [] : [`passwd ${state.loginPassword} encrypted`]),
+      ...administration.early,
       'names', ...[...state.names].map(([name, address]) => `name ${address} ${name}`),
       '!', ...this.interfaceLines(),
       ...policy.timeRangeLines(),
@@ -54,6 +61,8 @@ export class AsaConfiguration implements AsaConfigurationHost {
       ...policy.lists.configurationLines(),
       ...this.denyFlowLines(),
       ...this.loggingLines(),
+      ...this.namedInterfaceLines(),
+      ...[...state.staticArps].map(([where, mac]) => `arp ${where} ${mac}`),
       ...natLines.filter((line) => !after(line)),
       '!',
       ...[...state.objectNatLines].flatMap(([name, line]) => [`object network ${name}`, ` ${line}`]),
@@ -61,26 +70,39 @@ export class AsaConfiguration implements AsaConfigurationHost {
       ...natLines.filter(after),
       ...policy.lists.bindingLines(),
       ...state.routeLines.map((route) => `route ${route.nameif} ${route.network} ${route.mask} ${route.gateway} ${route.metric}`),
-      ...state.aaaLines,
+      ...administration.late,
       ...this.managementLines(),
-      ...[...state.accounts.values()].map((account) => `username ${account.name}${account.secret === null ? '' : ` password ${account.secret} pbkdf2`} privilege ${account.privilege}`),
+      ...this.administration.accountLines(),
     ];
     return lines;
   }
 
   private interfaceLines(): string[] {
-    return this.fw.getInterfaceTable().names().flatMap((name) => {
+    const { forcedSpeeds, forcedDuplexes } = this.fw.runningState();
+    return this.fw.interfaceNames().flatMap((name) => {
       const info = this.fw.getInterfaceTable().get(name);
       const zone = this.fw.getZoneTable().zoneOf(name);
+      const vlan = this.fw.getVlanInterface(name);
       return [
         `interface ${name}`,
+        ...(this.fw.isManagementOnly(name) ? [' management-only'] : []),
         ...(info?.description ? [` description ${info.description}`] : []),
+        ...(forcedSpeeds.has(name) ? [` speed ${forcedSpeeds.get(name)}`] : []),
+        ...(forcedDuplexes.has(name) ? [` duplex ${forcedDuplexes.get(name)}`] : []),
         ...(this.fw.getInterfaceTable().isUp(name) ? [] : [' shutdown']),
+        ...(vlan === undefined ? [] : [vlan.vid === null ? ' no vlan' : ` vlan ${vlan.vid}`]),
         zone === undefined ? ' no nameif' : ` nameif ${zone}`,
         zone === undefined ? ' no security-level' : ` security-level ${this.fw.securityLevelOf(name) ?? 0}`,
         info?.ip && info.mask ? ` ip address ${info.ip} ${info.mask}` : ' no ip address',
         '!',
       ];
+    });
+  }
+
+  private namedInterfaceLines(): string[] {
+    return this.fw.interfaceNames().flatMap((name) => {
+      const zone = this.fw.getZoneTable().zoneOf(name);
+      return zone === undefined ? [] : [`mtu ${zone} ${this.fw.getInterfaceTable().get(name)?.mtu ?? 1500}`];
     });
   }
 
@@ -140,25 +162,60 @@ export class AsaConfiguration implements AsaConfigurationHost {
     return '[OK]';
   }
 
+  mergeStartup(): string {
+    const text = this.fw.runningState().startupConfiguration;
+    if (text !== null) this.fw.mergeConfiguration(text);
+    return '';
+  }
+
+  reload(): string {
+    this.fw.rebootNow();
+    return '';
+  }
+
   clearConfigure(words: readonly string[]): string {
     const [section, name, ...rest] = words;
     if (section === undefined) return ASA_INCOMPLETE;
     if (rest.length > 0) return ASA_INVALID_INPUT;
-    const state = this.fw.runningState();
-    if (section === 'all') {
-      for (const each of ['access-group', 'access-list', 'nat', 'route', 'object-group', 'object', 'time-range']) this.clearConfigure([each]);
-      return '';
+    if (section === 'all') { this.clearEverything(); return ''; }
+    if (NAMED_SECTIONS.includes(section)) return this.access.clearConfiguration(section, name) ? '' : ASA_INVALID_INPUT;
+    if (name !== undefined) return ASA_INVALID_INPUT;
+    this.clearSection(section);
+    return '';
+  }
+
+  private clearEverything(): void {
+    for (const section of ['access-group', 'access-list', 'nat', 'route', 'object-group', 'object', 'time-range']) {
+      if (NAMED_SECTIONS.includes(section)) this.access.clearConfiguration(section, undefined);
+      else this.clearSection(section);
     }
+    for (const section of ['ssh', 'telnet', 'dns', 'logging', 'mtu', 'arp', 'aaa', 'username', 'passwd', 'privilege', 'same-security-traffic', 'interface', 'name']) this.clearSection(section);
+    this.fw.runningState().enablePasswords.clear();
+    this.fw.runningState().denyFlow['alert-interval'] = undefined;
+    this.fw.runningState().denyFlow['deny-flow-max'] = undefined;
+  }
+
+  private clearSection(section: string): void {
+    const state = this.fw.runningState();
     if (section === 'route') {
       for (const route of state.routeLines.splice(0)) this.fw.removeRoute(route.network, route.mask, route.gateway);
-      return '';
+      return;
     }
     if (section === 'nat') {
       for (const id of [...state.manualNatLines.keys(), ...state.objectNatLines.keys()]) this.fw.getNatPolicy().remove(id);
       state.manualNatLines.clear();
       state.objectNatLines.clear();
-      return '';
+      return;
     }
-    return this.access.clearConfiguration(section, name) ? '' : ASA_INVALID_INPUT;
+    if (section === 'dns') { state.dnsGroups.clear(); state.dnsLookupInterfaces.clear(); this.fw.applyDnsConfiguration(); return; }
+    if (section === 'interface') { this.clearInterfaces(); return; }
+    this.replay(this.section([section]).map((line) => `no ${line.trim()}`));
+  }
+
+  private clearInterfaces(): void {
+    this.replay(this.fw.interfaceNames().flatMap((name) => (this.fw.getVlanInterface(name) !== undefined ? [`no interface ${name}`] : [
+      `interface ${name}`, 'no nameif', 'no ip address', 'no description', 'no speed', 'no duplex', 'no management-only',
+      interfacesBootShutdown() ? 'shutdown' : 'no shutdown',
+    ])));
   }
 }

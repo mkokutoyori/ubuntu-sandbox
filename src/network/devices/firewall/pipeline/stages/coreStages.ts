@@ -103,6 +103,7 @@ export interface FirewallServices {
   natOrder?: NatOrder;
   policyKeyedBy?: 'zone' | 'interface';
   hasEgressPolicy?: (iface: string) => boolean;
+  isManagementOnly?(iface: string): boolean;
   bridgedWith?: (ingress: string, egress: string) => boolean;
   intraSwitchPolicy?: (ingress: string) => IntraSwitchPolicy | undefined;
   macLookup?: (destination: MACAddress, ingress: string) => string | undefined;
@@ -259,6 +260,7 @@ export function createCoreStages(services: FirewallServices): PipelineStage[] {
     mtuCheckStage(services),
     egressZoneStage(services),
     policyLookupStage(services),
+    managementOnlyStage(services),
     egressPolicyStage(services),
     authCheckStage(services),
     utmInspectStage(services),
@@ -1172,6 +1174,16 @@ function policyLookupStage(services: FirewallServices): PipelineStage {
         stage: 'policy-lookup', verdict: 'match', matchedRuleId: decision.rule.id,
       });
       return Continue();
+    },
+  };
+}
+
+function managementOnlyStage(services: FirewallServices): PipelineStage {
+  return {
+    name: 'management-only',
+    apply(context) {
+      const reserved = [context.ingressPort, context.egressPort].some((iface) => iface !== undefined && services.isManagementOnly?.(iface) === true);
+      return reserved ? deny(context, 'management-only', 'management-only-interface') : proceed(context, 'management-only', 'through');
     },
   };
 }

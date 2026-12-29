@@ -1,0 +1,206 @@
+import { ciscoAsaPbkdf2, isCiscoAsaPbkdf2, verifyCiscoAsaPbkdf2 } from '@/crypto/passwords';
+import type { AsaAdministrationHost } from '@/cli/vendors/asa/asaAdministrationFamily';
+import { isValidIPv4 } from '@/network/core/ip';
+import { padToWidth } from '@/network/devices/shells/cli/TextTable';
+import type { AsaFirewall } from '../AsaFirewall';
+import { ASA_CONSOLES, type AsaCommandForm, type AsaCommandPrivilege, type AsaConsole } from '../AsaRunningState';
+import { ASA_INVALID_INPUT, ASA_LOCAL_DATABASE_EMPTIED, ASA_LOCAL_DATABASE_EMPTY } from '../AsaMessages';
+import { WordCursor } from '../acl/WordCursor';
+import type { AsaSession } from './AsaSession';
+
+export const ASA_PASSWORD_MIN = 3;
+const PASSWORD_MAX = 127;
+const LOCKOUT_SEC = 600;
+const UNTYPEABLE_SECRET = '\u0000';
+const PRIVILEGE_MODES = ['exec', 'configure'];
+
+const levelIn = (word: string, highest = 15): number | undefined => (/^\d+$/.test(word) && Number(word) <= highest ? Number(word) : undefined);
+
+export function acceptableAsaPassword(password: string): boolean {
+  return password.length >= ASA_PASSWORD_MIN && password.length <= PASSWORD_MAX && !/[\s?]/.test(password);
+}
+
+export function hashedAsaPassword(password: string): string {
+  const salt = new Uint8Array(16);
+  if (typeof globalThis.crypto?.getRandomValues === 'function') globalThis.crypto.getRandomValues(salt);
+  return ciscoAsaPbkdf2(password, salt);
+}
+
+export function matchesAsaPassword(stored: string, typed: string): boolean {
+  return isCiscoAsaPbkdf2(stored) ? verifyCiscoAsaPbkdf2(typed, stored) : stored === typed;
+}
+
+export class AsaAdministration implements AsaAdministrationHost {
+  constructor(private readonly fw: AsaFirewall, private readonly session: AsaSession) {}
+
+  private get state() { return this.fw.runningState(); }
+
+  private secretFrom(words: WordCursor, forms: readonly string[]): string {
+    const typed = words.take();
+    if (forms.some((form) => words.accept(form))) return typed;
+    if (!acceptableAsaPassword(typed)) words.refuse();
+    return hashedAsaPassword(typed);
+  }
+
+  username(text: string, present: boolean): string {
+    const words = WordCursor.of(text);
+    const name = words.take();
+    if (!present) {
+      if (!this.state.accounts.delete(name)) return ASA_INVALID_INPUT;
+      this.fw.removeAdminAccount(name);
+      return this.state.accounts.size === 0 && this.state.authentication.size > 0 ? ASA_LOCAL_DATABASE_EMPTIED : '';
+    }
+    const known = this.state.accounts.get(name);
+    let secret = known?.secret ?? null;
+    let nopassword = known?.nopassword ?? false;
+    let privilege = known?.privilege ?? 2;
+    if (words.accept('password')) {
+      secret = this.secretFrom(words, ['pbkdf2', 'encrypted']);
+      nopassword = false;
+    } else if (words.accept('nopassword')) {
+      secret = null;
+      nopassword = true;
+    }
+    if (words.accept('privilege')) privilege = words.require((word) => levelIn(word));
+    words.finish();
+    this.state.accounts.set(name, { name, secret, nopassword, privilege });
+    this.fw.applyAdminAccount({
+      name, password: secret ?? (nopassword ? '' : UNTYPEABLE_SECRET),
+      profile: privilege >= 15 ? 'super_admin' : 'prof_admin', vdoms: [], trustHosts: [],
+    });
+    return '';
+  }
+
+  enablePassword(text: string): string {
+    const words = WordCursor.of(text);
+    const typed = words.take();
+    const level = words.accept('level') ? words.require((word) => levelIn(word)) : 15;
+    const digested = words.accept('pbkdf2') || words.accept('encrypted');
+    words.finish();
+    if (!digested && !acceptableAsaPassword(typed)) return ASA_INVALID_INPUT;
+    this.state.enablePasswords.set(level, digested ? typed : hashedAsaPassword(typed));
+    return '';
+  }
+
+  loginPassword(text: string | undefined): string {
+    if (text === undefined) { this.state.loginPassword = null; return ''; }
+    const words = WordCursor.of(text);
+    const secret = this.secretFrom(words, ['encrypted']);
+    words.finish();
+    this.state.loginPassword = secret;
+    return '';
+  }
+
+  authentication(service: string, method: string, present: boolean): string {
+    if (method !== 'LOCAL') return ASA_INVALID_INPUT;
+    const target = ASA_CONSOLES.find((each): each is AsaConsole => each === service)!;
+    if (!present) return this.state.authentication.delete(target) ? '' : ASA_INVALID_INPUT;
+    this.state.authentication.add(target);
+    return this.state.accounts.size === 0 ? ASA_LOCAL_DATABASE_EMPTY : '';
+  }
+
+  commandAuthorization(present: boolean): string {
+    this.state.commandAuthorization = present;
+    return '';
+  }
+
+  execAuthorization(text: string | undefined): string {
+    if (text === undefined) { this.state.execAuthorization = null; return ''; }
+    const words = WordCursor.of(text);
+    const source = words.require((word) => (word === 'LOCAL' || word === 'authentication-server' ? word : undefined));
+    const autoEnable = words.accept('auto-enable');
+    words.finish();
+    this.state.execAuthorization = { source, autoEnable };
+    return '';
+  }
+
+  maxFailedLogins(count: string | undefined): string {
+    const limit = count === undefined ? null : levelIn(count, 16);
+    if (limit === undefined || limit === 0) return ASA_INVALID_INPUT;
+    this.state.maxFailedLogins = limit;
+    this.fw.setAdminLockout(limit ?? 0, LOCKOUT_SEC);
+    return '';
+  }
+
+  privilege(text: string, present: boolean): string {
+    const words = WordCursor.of(text);
+    const typedForm = ['show', 'clear', 'configure', 'cmd'].find((form) => words.accept(form));
+    const form = (typedForm === 'cmd' ? 'configure' : typedForm ?? null) as AsaCommandForm | null;
+    words.expect('level');
+    const level = words.require((word) => levelIn(word));
+    const mode = words.accept('mode') ? words.require((word) => (PRIVILEGE_MODES.includes(word) || word.length > 2 ? word : undefined)) : null;
+    words.expect('command');
+    const command = words.take();
+    words.finish();
+    const rows = this.state.commandPrivileges;
+    const at = rows.findIndex((row) => row.form === form && row.mode === mode && row.command === command);
+    if (!present) {
+      if (at < 0 || rows[at].level !== level) return ASA_INVALID_INPUT;
+      rows.splice(at, 1);
+      return '';
+    }
+    const row: AsaCommandPrivilege = { form, level, mode, command };
+    if (at < 0) rows.push(row); else rows.splice(at, 1, row);
+    return '';
+  }
+
+  showLocalUsers(lockedOnly: boolean): string {
+    const rows = [...this.state.accounts.keys()].filter((name) => !lockedOnly || this.fw.adminIsLockedOut(name)).map((name) => {
+      const attempts = String(this.fw.failedLoginsOf(name));
+      return `    -${padToWidth(attempts, 20, 'right')}${' '.repeat(7)}${this.fw.adminIsLockedOut(name) ? 'Y' : 'N'}      ${name}`;
+    });
+    return ['Lock-time  Failed-attempts      Locked  User', ...rows].join('\n');
+  }
+
+  clearLocalUsers(what: 'lockout' | 'fail-attempts', text: string): string {
+    const words = WordCursor.of(text);
+    const everyone = words.accept('all');
+    if (!everyone) words.expect('username');
+    const names = everyone ? [...this.state.accounts.keys()] : [words.require((word) => (this.state.accounts.has(word) ? word : undefined))];
+    words.finish();
+    for (const name of names) {
+      if (what === 'lockout' || !this.fw.adminIsLockedOut(name)) this.fw.forgetFailedLogins(name);
+    }
+    return '';
+  }
+
+  showCurrentPrivilege(): string {
+    return [`Username : ${this.session.username}`, `Current privilege level : ${this.session.level}`, `Current Mode/s : ${this.session.modes()}`].join('\n');
+  }
+
+  nameAddress(text: string, present: boolean): string {
+    const words = WordCursor.of(text);
+    const address = words.require((word) => (isValidIPv4(word) ? word : undefined));
+    if (!present) {
+      const named = words.done() ? [...this.state.names].find(([, held]) => held === address)?.[0] : words.take();
+      return named !== undefined && this.state.names.delete(named) ? '' : ASA_INVALID_INPUT;
+    }
+    const name = words.take();
+    words.finish();
+    this.state.names.set(name, address);
+    return '';
+  }
+
+  lines(): { readonly early: readonly string[]; readonly late: readonly string[] } {
+    const { state } = this;
+    const passwords = [...state.enablePasswords].sort(([a], [b]) => a - b)
+      .map(([level, secret]) => `enable password ${secret}${level === 15 ? '' : ` level ${level}`} pbkdf2`);
+    const authorization = state.execAuthorization;
+    return {
+      early: [...passwords, ...(state.loginPassword === null ? [] : [`passwd ${state.loginPassword} encrypted`])],
+      late: [
+        ...ASA_CONSOLES.filter((service) => state.authentication.has(service)).map((service) => `aaa authentication ${service} console LOCAL `),
+        ...(state.commandAuthorization ? ['aaa authorization command LOCAL '] : []),
+        ...(state.maxFailedLogins === null ? [] : [`aaa local authentication attempts max-fail ${state.maxFailedLogins}`]),
+        ...(authorization === null ? [] : [`aaa authorization exec ${authorization.source}${authorization.autoEnable ? ' auto-enable' : ''}`]),
+      ].map((line) => line.trimEnd()),
+    };
+  }
+
+  accountLines(): readonly string[] {
+    return [
+      ...[...this.state.accounts.values()].map((account) => `username ${account.name}${account.secret !== null ? ` password ${account.secret} pbkdf2` : account.nopassword ? ' nopassword' : ''} privilege ${account.privilege}`),
+      ...this.state.commandPrivileges.map((row) => `privilege ${row.form === null ? '' : `${row.form === 'configure' ? 'cmd' : row.form} `}level ${row.level}${row.mode === null ? '' : ` mode ${row.mode}`} command ${row.command}`),
+    ];
+  }
+}

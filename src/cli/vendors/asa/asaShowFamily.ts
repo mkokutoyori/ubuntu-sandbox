@@ -1,5 +1,5 @@
 import type { CommandSpec } from '../../CommandTable';
-import { ASA_ENABLED_MODES } from './asaModes';
+import { ASA_ALL_MODES, ASA_ENABLED_MODES } from './asaModes';
 
 /**
  * Ce que la machine sait montrer, declare UNE fois.
@@ -41,7 +41,7 @@ export function asaShowFamily(host: () => AsaShowHost): CommandSpec[] {
     id: row.path.join('-'),
     path: [...row.path],
     description: row.description,
-    modes: ASA_ENABLED_MODES,
+    modes: row.view === 'version' ? ASA_ALL_MODES : ASA_ENABLED_MODES,
     minPrivilege: 1,
     run: () => host().showView(row.view),
   }));

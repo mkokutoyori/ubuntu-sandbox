@@ -1599,6 +1599,8 @@ function captureDevice(
   if (belongsTo('Firewall', device) && belongsTo('Firewall', twin)) {
     const text = device.getRunningConfig();
     if (text && !sameText(text, twin.getRunningConfig())) entry.runningConfigText = text;
+    const saved = device.savedConfiguration();
+    if (saved !== null) entry.startupConfigText = saved;
   }
   if ((belongsTo('Router', device) && belongsTo('Router', twin)) || (belongsTo('Switch', device) && belongsTo('Switch', twin))) {
     const running = device.getRunningConfig();
@@ -2127,6 +2129,7 @@ async function rebuiltTopology(json: TopologyExport): Promise<ImportResult> {
       if (devData.windowsTeams) restoreWindowsTeams(device, devData.windowsTeams);
       if (devData.windowsScheduledTasks) device.restoreScheduledTasks(devData.windowsScheduledTasks);
     }
+    if (belongsTo('Firewall', device) && devData.startupConfigText) device.keepSavedConfiguration(devData.startupConfigText);
     if (belongsTo('Firewall', device) && devData.runningConfigText) {
       for (const rejected of await device.replayConfig(devData.runningConfigText)) {
         warnings.push(`${device.getName()}: ${rejected.line} -> ${rejected.reply}`);

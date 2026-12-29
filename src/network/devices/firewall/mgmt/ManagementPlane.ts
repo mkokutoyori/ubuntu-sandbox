@@ -249,6 +249,8 @@ export class ManagementPlane {
       || this.passwordExpired(name);
   }
 
+  failedLoginsOf(user: string): number { return this.lockout.failuresOf(user); }
+
   noteLogin(user: string): void { this.lockout.recordSuccess(user); }
 
   noteAuthFailure(user: string): void { this.lockout.recordFailure(user); }

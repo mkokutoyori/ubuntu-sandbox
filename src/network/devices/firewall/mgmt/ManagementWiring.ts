@@ -26,7 +26,7 @@ import {
   AdminHttpServer, type AdminHttpApp, type AdminServerCertificate,
 } from './AdminHttpServer';
 import {
-  FirewallCliServer, type AdminLoginFacts, type ManagementCli,
+  FirewallCliServer, type AdminLoginFacts, type ManagementCli, type ManagementDialect,
 } from './FirewallCliServer';
 import type { LoginBannerStage } from './LoginBanners';
 import type { ManagementPorts } from './ManagementAccess';
@@ -87,6 +87,7 @@ export interface ManagementHost {
   onAdminLogout(user: string): void;
   onManagementAuthFailure(failure: AdminLoginFacts): void;
   loginBannerLines(stage: LoginBannerStage): readonly string[];
+  managementDialect(): ManagementDialect;
   adminHttpsRedirect(): boolean;
   adminServerCertificate(): AdminServerCertificate | undefined;
   managementServedAnywhere(service: 'http' | 'https'): boolean;
@@ -221,6 +222,7 @@ export function buildManagementServices(host: ManagementHost): ManagementService
     onLogout: (user) => { host.onAdminLogout(user); },
     onAuthFailure: (failure) => { host.onManagementAuthFailure(failure); },
     bannerLines: (stage) => host.loginBannerLines(stage),
+    dialect: () => host.managementDialect(),
   });
 
   return Object.freeze({ portals, ha, ntp, captivePortal, cli, admin });
