@@ -4,17 +4,21 @@ import type { PkiTrustpoint } from '../security/CiscoSecurityConfig';
 import { anticipatePublishedCrl, publishedCrlFor } from './PublishedCrl';
 
 export function installTrustpointIdentity(router: CiscoRouter, trustpoint: PkiTrustpoint): void {
-  if (!trustpoint.caCert || !trustpoint.localCert || !trustpoint.localKey) return;
+  if (!trustpoint.caCert) return;
   const revocationCheck = mapRevocationCheck(trustpoint.revocationCheck);
-  router.installIkeCertAuth({
+  const verifier = {
     trustpoint: trustpoint.name,
     peerPolicy: trustpoint,
     crlSource: (cert) => publishedCrlFor(router, trustpoint, cert),
-    localCert: trustpoint.localCert, localKey: trustpoint.localKey,
     trustAnchors: getSecurityConfig(router).trustAnchorsFor(trustpoint),
     crls: trustpoint.crl ? [trustpoint.crl] : [],
     revocationCheck,
-  });
+  };
+  if (!trustpoint.localCert || !trustpoint.localKey) {
+    router.installIkePeerVerifier(verifier);
+    return;
+  }
+  router.installIkeCertAuth({ ...verifier, localCert: trustpoint.localCert, localKey: trustpoint.localKey });
   if (revocationCheck === 'crl' || revocationCheck === 'crl-strict') anticipatePublishedCrl(router, trustpoint, trustpoint.localCert);
 }
 

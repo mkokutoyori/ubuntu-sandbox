@@ -8,7 +8,9 @@
  */
 
 import type { SecretVault } from '../core/secrets/SecretVault';
-import type { IkeCertAuthConfig } from '../ipsec/IkeCertAuthConfig';
+import type { IkeCertAuthConfig, IkePeerVerifier } from '../ipsec/IkeCertAuthConfig';
+import type { EapResponder, EapResponderRequest } from '../ipsec/Ikev2Eap';
+import { RadiusEapRelay } from './router/aaa/RadiusEapRelay';
 import { ciscoClockReading } from './shells/cisco/CiscoCommonShow';
 import {
   authorizeThroughAaa, certificateIsAcceptable, certificateIsLenient, PKI_AAA_PASSWORD, type CertificateLeniency,
@@ -108,6 +110,17 @@ const CISCO_UDP_OWNERS: ReadonlyMap<number, string> = new Map([
 const TUNNEL_BW_KBPS = 100;
 const TUNNEL_DELAY_US = 50_000;
 
+interface IkeVerifierConfig {
+  trustAnchors: readonly import('../pki/X509Certificate').X509Certificate[];
+  crls?: readonly import('../pki/CertificateRevocationList').CertificateRevocationList[];
+  peerPolicy?: import('./router/security/CiscoSecurityConfig').PkiTrustpoint;
+  crlSource?: (cert: import('../pki/X509Certificate').X509Certificate) => import('../pki/CertificateRevocationList').CertificateRevocationList | null;
+  trustpoint?: string;
+  revocationCheck?: 'none' | 'crl' | 'crl-strict' | 'ocsp';
+  clock?: () => number;
+  ocspResponder?: import('../pki/OcspResponder').IOcspResponder;
+}
+
 export class CiscoRouter extends Router {
   protected override unreachableRateLimitDefaultMs(): number | null {
     return IOS_UNREACHABLE_INTERVAL_MS;
@@ -154,18 +167,20 @@ export class CiscoRouter extends Router {
     return getSecurityConfig(this).ifaceFlags(iface).ipv6TrafficFilter ?? null;
   }
 
-  installIkeCertAuth(config: {
+  installIkeCertAuth(config: IkeVerifierConfig & {
     localCert: import('../pki/X509Certificate').X509Certificate;
     localKey: import('../pki/PkiKeyPair').PkiPrivateKey;
-    trustAnchors: readonly import('../pki/X509Certificate').X509Certificate[];
-    crls?: readonly import('../pki/CertificateRevocationList').CertificateRevocationList[];
-    peerPolicy?: import('./router/security/CiscoSecurityConfig').PkiTrustpoint;
-    crlSource?: (cert: import('../pki/X509Certificate').X509Certificate) => import('../pki/CertificateRevocationList').CertificateRevocationList | null;
-    trustpoint?: string;
-    revocationCheck?: 'none' | 'crl' | 'crl-strict' | 'ocsp';
-    clock?: () => number;
-    ocspResponder?: import('../pki/OcspResponder').IOcspResponder;
   }): void {
+    this._getOrCreateIPSecEngine().setIkeCertAuth({
+      ...this.ikePeerVerifier(config), localCert: config.localCert, localKey: config.localKey,
+    }, config.trustpoint);
+  }
+
+  installIkePeerVerifier(config: IkeVerifierConfig & { trustpoint: string }): void {
+    this._getOrCreateIPSecEngine().setIkePeerVerifier(this.ikePeerVerifier(config), config.trustpoint);
+  }
+
+  private ikePeerVerifier(config: IkeVerifierConfig): IkePeerVerifier {
     const verifierWith = (leniency: { outOfDateLeafOk?: boolean; revocation?: boolean }) => new CertificateVerifierImpl({
       trustAnchors: config.trustAnchors,
       crls: config.crls,
@@ -187,9 +202,7 @@ export class CiscoRouter extends Router {
         || (authorization?.granted === true && (authorization.extendedUntilMs ?? 0) >= clock()),
       revocation: !lenient('skip revocation-check', certificate),
     }).verify(certificate);
-    this._getOrCreateIPSecEngine().setIkeCertAuth({
-      localCert: config.localCert,
-      localKey: config.localKey,
+    return {
       trustAnchors: config.trustAnchors,
       crls: config.crls,
       revocationCheck: config.revocationCheck,
@@ -207,7 +220,7 @@ export class CiscoRouter extends Router {
           authorizeNetwork: (list, username) => this.getAaaAuthenticator().authorizeNetwork(list, username, 'pki', PKI_AAA_PASSWORD),
         }),
       }),
-    }, config.trustpoint);
+    };
   }
 
   clearIkeCertAuth(): void {
@@ -620,6 +633,11 @@ export class CiscoRouter extends Router {
     if (ssh.encryptionAlgorithms.length === 0 && ssh.macAlgorithms.length === 0) return null;
     const effective = effectiveIosSshAlgorithms(ssh, C2900_SOFTWARE);
     return { chiffrement: effective.encryption[0], hmac: effective.mac[0] };
+  }
+
+  _eapResponderFor({ list, identity, queryIdentity }: EapResponderRequest): EapResponder | null {
+    const round = list === undefined ? null : this.getAaaAuthenticator().openEapConversation(list);
+    return round === null ? null : new RadiusEapRelay(round, { identity, queryIdentity });
   }
 
   _ikeCertificateMapPermits(label: string, certificate: import('../pki/X509Certificate').X509Certificate): boolean {

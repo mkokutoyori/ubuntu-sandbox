@@ -18,5 +18,6 @@ export interface IpsecHost {
   _ipsecInterfaceMtu(iface: string): number | undefined;
   _ikeRsaProvider(): IkeRsaProvider | null;
   _secretVault?(): import('../core/secrets/SecretVault').SecretVault | undefined;
+  _eapResponderFor?(request: import('./Ikev2Eap').EapResponderRequest): import('./Ikev2Eap').EapResponder | null;
   _ikeCertificateMapPermits?(label: string, certificate: X509Certificate): boolean;
 }

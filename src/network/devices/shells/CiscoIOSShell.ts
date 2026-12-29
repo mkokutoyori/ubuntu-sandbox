@@ -1791,8 +1791,9 @@ export class CiscoIOSShell extends CiscoShellBase<Router> implements IRouterShel
       selectTrustpoint: (name) => { this.selectedPkiTrustpoint = name; },
       removeTrustpoint: (name) => {
         const security = getSecurityConfig(router());
-        if (security.pkiTrustpoints.get(name)?.localCert) router().clearIkeCertAuth();
         security.pkiTrustpoints.delete(name);
+        router().clearIkeCertAuth();
+        installTrustpointIdentities(router());
       },
       exportPem: (name, cipher, phrase, destination) => {
         const trustpoint = getSecurityConfig(router()).pkiTrustpoints.get(name);

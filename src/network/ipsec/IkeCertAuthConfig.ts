@@ -7,9 +7,7 @@ export type PeerAuthorization =
   | { readonly granted: false }
   | { readonly granted: true; readonly extendedUntilMs?: number };
 
-export interface IkeCertAuthConfig {
-  readonly localCert: X509Certificate;
-  readonly localKey: PkiPrivateKey;
+export interface IkePeerVerifier {
   readonly trustAnchors: readonly X509Certificate[];
   readonly crls?: readonly CertificateRevocationList[];
   readonly revocationCheck?: RevocationCheckMode;
@@ -19,6 +17,11 @@ export interface IkeCertAuthConfig {
   readonly verifyPeer?: (cert: X509Certificate, authorization?: PeerAuthorization) => VerificationResult;
   readonly needsAuthorization?: (cert: X509Certificate) => boolean;
   readonly authorizePeer?: (cert: X509Certificate) => Promise<PeerAuthorization>;
+}
+
+export interface IkeCertAuthConfig extends IkePeerVerifier {
+  readonly localCert: X509Certificate;
+  readonly localKey: PkiPrivateKey;
 }
 
 export function verificationToIkeReason(res: VerificationResult): string {

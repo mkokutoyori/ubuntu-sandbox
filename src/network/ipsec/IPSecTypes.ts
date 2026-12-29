@@ -6,6 +6,8 @@
  */
 
 import type { IsakmpKeyTable } from './IsakmpKeyTable';
+import type { SharedSecret } from '../core/secrets/SharedSecret';
+import type { Ikev2LocalEap, Ikev2RemoteEap } from './Ikev2Eap';
 import type { Ikev2LocalCriteria } from './Ikev2LocalEnd';
 import type { Ikev2IdentityKind, Ikev2LocalIdentity, Ikev2RemoteMatch } from './Ikev2Identity';
 import type { IPv4Packet } from '../core/types';
@@ -197,8 +199,13 @@ export interface IKEv2Profile extends Ikev2LocalCriteria {
   name: string;
   remoteIdentities?: Ikev2RemoteMatch[];
   certificateMaps?: string[];
-  authLocal: string;   // 'pre-share'
-  authRemote: string;  // 'pre-share'
+  authLocal: string;
+  authRemote: string[];
+  localKey?: SharedSecret;
+  remoteKey?: SharedSecret;
+  localEap?: Ikev2LocalEap;
+  remoteEap?: Ikev2RemoteEap;
+  eapAuthenticationList?: string;
   keyringName?: string;
   keyringLocalName?: string;
   signTrustpoint?: string;

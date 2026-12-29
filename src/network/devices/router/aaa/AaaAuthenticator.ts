@@ -7,6 +7,8 @@ import type { RadiusClientAgent } from '../../../radius/RadiusClientAgent';
 import type { RadiusAccountingClient } from '../../../radius/RadiusAccountingClient';
 import { getDefaultScheduler } from '@/events/Scheduler';
 import { ExecAccounting } from './ExecAccounting';
+import type { EapRound } from './RadiusEapRelay';
+import { NAS_PORT_TYPE_VIRTUAL } from '../../../radius/eap';
 import type { RadiusAttributePolicy } from '../../../radius/types';
 import type { TacacsClientAgent } from '../../../tacacs/TacacsClientAgent';
 import type { TacacsAcctFlag } from '../../../tacacs/types';
@@ -467,23 +469,69 @@ export class AaaAuthenticator {
     return undefined;
   }
 
+  openEapConversation(listName: string): EapRound | null {
+    const sec = getSecurityConfig(this.router);
+    const client = radiusClientOf(this.router);
+    const methods = this.resolveMethodList(sec, listName)?.methods;
+    if (!sec.aaaNewModel || client === undefined || methods === undefined) return null;
+    const servers = methods.flatMap((token, i) => {
+      const group = methods[i - 1] === 'group' ? sec.aaaGroups.get(token) ?? this.builtinGroup(sec, token) : undefined;
+      return group?.kind === 'radius' ? this.radiusPool(sec, group) : [];
+    });
+    if (servers.length === 0) return null;
+    let bound: RadiusServer | null = null;
+    return async (username, eapHex, state) => {
+      for (const server of bound === null ? servers : [bound]) {
+        const address = server.address as string;
+        this.syncRadiusServer(client, server);
+        const wireName = sec.radiusStripping.apply(username, this.vrfOfServer(address));
+        const outcome = await this.inServerVrf(address, () => client.sendEapRound(wireName, eapHex, state, { portType: NAS_PORT_TYPE_VIRTUAL }, address));
+        if (outcome.kind !== 'timeout') {
+          bound = server;
+          this.noteRadiusReply(sec, server);
+          return outcome;
+        }
+        this.noteRadiusSilence(sec, server);
+      }
+      return { kind: 'timeout' };
+    };
+  }
+
+  private radiusPool(sec: CiscoSecurityConfig, group: AaaServerGroup): RadiusServer[] {
+    const candidates = group.members
+      .map((memberName) => sec.radiusServers.get(memberName))
+      .filter((server): server is RadiusServer => server !== undefined && !!server.address);
+    const alive = candidates.filter((server) => !sec.radiusLiveness.isDead(server.address as string, simulationNowMs()));
+    return alive.length > 0 ? alive : candidates;
+  }
+
+  private noteRadiusSilence(sec: CiscoSecurityConfig, server: RadiusServer): number {
+    const defaults = sec.radiusDefaults;
+    const criteria = {
+      timeSec: defaults.deadCriteriaTimeSec ?? DEFAULT_DEAD_CRITERIA.timeSec,
+      tries: defaults.deadCriteriaTries ?? DEFAULT_DEAD_CRITERIA.tries,
+    };
+    const transmissions = (server.retransmit ?? defaults.retransmit ?? RADIUS_CLIENT_DEFAULT_RETRANSMIT) + 1;
+    if (sec.radiusLiveness.recordTimeout(server.address as string, transmissions, simulationNowMs(), criteria, defaults.deadtimeMinutes ?? 0)) {
+      Logger.warn(this.router.getId(), 'radius:server-dead', `RADIUS server ${radiusEndpoint(server, defaults)} is not responding.`);
+    }
+    return transmissions;
+  }
+
+  private noteRadiusReply(sec: CiscoSecurityConfig, server: RadiusServer): void {
+    if (sec.radiusLiveness.recordValidReply(server.address as string, simulationNowMs())) {
+      Logger.warn(this.router.getId(), 'radius:server-alive', `RADIUS server ${radiusEndpoint(server, sec.radiusDefaults)} is being marked alive.`);
+    }
+  }
+
   private async tryRadiusGroup(sec: CiscoSecurityConfig, group: AaaServerGroup, username: string, password: string): Promise<MethodVerdict> {
     const client = radiusClientOf(this.router);
     if (!client) return 'continue';
     if (sec.suppressNullUsername && username.trim() === '') return 'continue';
     const defaults = sec.radiusDefaults;
-    const deadtime = defaults.deadtimeMinutes ?? 0;
-    const criteria = {
-      timeSec: defaults.deadCriteriaTimeSec ?? DEFAULT_DEAD_CRITERIA.timeSec,
-      tries: defaults.deadCriteriaTries ?? DEFAULT_DEAD_CRITERIA.tries,
-    };
-    const candidates = group.members
-      .map((memberName) => sec.radiusServers.get(memberName))
-      .filter((server): server is RadiusServer => server !== undefined && !!server.address);
     const directed = this.radiusDirected(sec, username);
     const asked = directed !== null ? directed.user : username;
-    const alive = candidates.filter((server) => !sec.radiusLiveness.isDead(server.address as string, simulationNowMs()));
-    const pool = alive.length > 0 ? alive : candidates;
+    const pool = this.radiusPool(sec, group);
     const reorder = defaults.retryReorder === true;
     const selector = sec.radiusSelector;
     const isGlobal = group.name === 'radius' && !sec.aaaGroups.has('radius');
@@ -518,18 +566,12 @@ export class AaaAuthenticator {
       }
       const outcome = answer.result;
       if (outcome === 'timeout') {
-        const transmissions = (server.retransmit ?? defaults.retransmit ?? RADIUS_CLIENT_DEFAULT_RETRANSMIT) + 1;
-        used += transmissions;
+        used += this.noteRadiusSilence(sec, server);
         silentServer = address;
-        if (sec.radiusLiveness.recordTimeout(address, transmissions, simulationNowMs(), criteria, deadtime)) {
-          Logger.warn(this.router.getId(), 'radius:server-dead', `RADIUS server ${radiusEndpoint(server, defaults)} is not responding.`);
-        }
         if (reorder) selector.noteFailure(group.name, address, orderedAddresses);
       } else {
         silentServer = null;
-        if (sec.radiusLiveness.recordValidReply(address, simulationNowMs())) {
-          Logger.warn(this.router.getId(), 'radius:server-alive', `RADIUS server ${radiusEndpoint(server, defaults)} is being marked alive.`);
-        }
+        this.noteRadiusReply(sec, server);
         selector.resetPeak(address);
         selector.noteAnswer(group.name, address);
       }
