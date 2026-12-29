@@ -7,7 +7,7 @@ import type { CiscoSecurityConfig, PkiTrustpoint } from '../security/CiscoSecuri
 import type { RsaPrivateKey } from '@/crypto/rsa';
 import { privateKeyToMaterial } from '@/crypto/rsa';
 import { generateSelfSignedCertificate } from '@/network/pki/SelfSignedCertificate';
-import { routerRsaKey } from '../../../ipsec/RouterRsaKey';
+import { rsaKeyOf } from './KeyFamilies';
 import { requestContent, serialAnnouncement, subjectAnnouncements, type EnrollmentAnswers, type RouterIdentityHost } from './EnrollmentRequest';
 import { parseEnrollmentUrl, type PkiEnrollmentClient } from './PkiEnrollmentClient';
 
@@ -100,7 +100,7 @@ function enrollmentKeyFor(host: TrustpointEnrollmentHost, trustpoint: PkiTrustpo
   const labelled = cryptoKeys.find((candidate) => candidate.label === trustpoint.rsaKeypair);
   trustpoint.keyExportable = (elliptic ?? labelled)?.exportable === true;
   if (elliptic) return { privateKey: elliptic.privateKey, publicKey: publicKeyOf(elliptic.privateKey) };
-  const shown = labelled ? routerRsaKey(host.hostname(), labelled.modulus) : null;
+  const shown = labelled ? rsaKeyOf(host.hostname(), labelled) : null;
   if (!shown) return PkiKeyPair.generate('rsa', labelled?.modulus);
   const privateKey = ofRsa(shown.privateKey);
   return { privateKey, publicKey: publicKeyOf(privateKey) };

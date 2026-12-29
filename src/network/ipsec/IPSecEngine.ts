@@ -9,7 +9,8 @@
  *   - DPD (Dead Peer Detection via link-down events)
  */
 
-import { describeLocalIdentity, ikev2IdentityOf, remoteMatches, remoteMatchLine, type Ikev2Identity } from './Ikev2Identity';
+import { describeLocalIdentity, describeRemoteMatch, ikev2IdentityOf, remoteMatches, remoteMatchLine, type Ikev2Identity } from './Ikev2Identity';
+import { findIkev2Keys, keyringPeerLines, sharedKeySeed, type Ikev2KeyPair } from './Ikev2Keyring';
 import { ikev2ProfileView } from './views/Ikev2ProfileView';
 import { simulationNowMs } from '@/network/core/SystemClock';
 import { EzvpnServer, type MapClientPolicy } from './ezvpn/EzvpnServer';
@@ -789,6 +790,7 @@ interface ResponderNegotiation {
   keyExchange?: IkeKeyExchangePayload;
   natT: boolean;
   psk: string;
+  ownPsk?: string;
   peerEntry: CryptoMapEntry | null;
   chosenPolicy?: IkePolicyProposal;
   chosenIkev2?: IkeV2Chosen;
@@ -4224,7 +4226,7 @@ export class IPSecEngine implements IProtocolEngine {
       return false;
     }
     const myPSK = version === 2
-      ? (this.findIKEv2PSK(peerIP, entry) ?? '')
+      ? (this.initiatorKeys(peerIP, entry)?.signing ?? '')
       : this.findISAKMPPSK(entry, peerIP, ...this.hostnamesFor(peerIP));
     if (version === 2 && this.profileIsIncomplete(entry)) {
       this.createFailedIKESA(peerIP, 'initiator', 'IKEv2 profile is incomplete: no match statement');
@@ -4758,9 +4760,9 @@ export class IPSecEngine implements IProtocolEngine {
       if (pending.eapSucceeded !== true || pending.serverAuthenticated !== true) return 'AUTHENTICATION_FAILED';
       if (accept.certPayload !== undefined && !PkiKeyPair.verify((accept.certPayload.cert as X509Certificate).publicKey,
         signed, accept.certPayload.authSignature)) return 'Certificate signature invalid';
-      const psk = this.findIKEv2PSK(srcIp, pending.entry) ?? this.findIKEv2PSK(pending.apparentSrcIP, pending.entry) ?? '';
-      if (eapClient.verifyServer === undefined && (!psk || this.ikePskProof(psk) !== accept.pskProof)) return 'PSK mismatch';
-      pending.psk = psk || CERTIFICATE_KEY_SEED;
+      const keys = this.initiatorKeysOrOwnAddress(srcIp, pending);
+      if (eapClient.verifyServer === undefined && (!keys?.verifying || this.ikePskProof(keys.verifying) !== accept.pskProof)) return 'PSK mismatch';
+      pending.psk = keys?.verifying ? sharedKeySeed(keys.signing, keys.verifying) : CERTIFICATE_KEY_SEED;
       return null;
     }
     const certAuth = this.certAuthOf(pending.entry);
@@ -4777,14 +4779,15 @@ export class IPSecEngine implements IProtocolEngine {
       pending.psk = CERTIFICATE_KEY_SEED;
       return null;
     }
+    const keys = isV2 ? this.initiatorKeysOrOwnAddress(srcIp, pending) : null;
     const myPSK = isV2
-      ? (this.findIKEv2PSK(srcIp, pending.entry) ?? this.findIKEv2PSK(pending.apparentSrcIP, pending.entry) ?? '')
+      ? (keys?.verifying ?? '')
       : this.findISAKMPPSK(pending.entry, srcIp, pending.apparentSrcIP, ...this.hostnamesFor(srcIp));
     if (!myPSK || this.ikePskProof(myPSK) !== accept.pskProof) return 'PSK mismatch';
     if (accept.responderIdentity !== undefined && !this.peerIdentityAccepted(pending.entry, accept.responderIdentity, srcIp)) {
       return `Peer ID mismatch: received ${accept.responderIdentity}`;
     }
-    pending.psk = myPSK;
+    pending.psk = keys === null ? myPSK : sharedKeySeed(keys.signing, keys.verifying);
     return null;
   }
 
@@ -5073,11 +5076,12 @@ export class IPSecEngine implements IProtocolEngine {
     if (!this.identityListsPermit(peerEntry, srcIp, offer)) return 'Peer identity not permitted by the crypto identity';
     if (offer.authMode === 'rsa-encr') return this.rsaNonceRefusal(srcIp, session);
     const serverSignsForEap = usingEap && certAuth !== null;
-    session.psk = usingCert || serverSignsForEap
-      ? CERTIFICATE_KEY_SEED
-      : (isV2 ? (this.findIKEv2PSK(offer.identity, peerEntry) ?? this.findIKEv2PSK(srcIp, peerEntry) ?? '') : this.isakmpKeyFor(session, srcIp));
-    if (!usingCert && !serverSignsForEap
-      && (!session.psk || !offer.pskProof || this.ikePskProof(session.psk) !== offer.pskProof)) return 'PSK mismatch';
+    const signs = usingCert || serverSignsForEap;
+    const keys = signs || !isV2 ? null : this.responderKeys(srcIp, offer, peerEntry ?? null);
+    const theirKey = isV2 ? (keys?.verifying ?? '') : (signs ? '' : this.isakmpKeyFor(session, srcIp));
+    session.ownPsk = keys?.signing;
+    session.psk = signs ? CERTIFICATE_KEY_SEED : (keys === null ? theirKey : sharedKeySeed(keys.verifying, keys.signing));
+    if (!signs && (!theirKey || !offer.pskProof || this.ikePskProof(theirKey) !== offer.pskProof)) return 'PSK mismatch';
     if (peerEntry?.requireXauth === true && offer.configRequest?.identity === undefined) return 'AUTHENTICATION_FAILED';
     if (usingEap !== (isV2 && peerEntry?.eapServer !== undefined)) return 'AUTHENTICATION_FAILED';
     return null;
@@ -5103,7 +5107,7 @@ export class IPSecEngine implements IProtocolEngine {
     const { value: responderIdentity, kind: responderIdentityType } = this.announcedIdentity(session.peerEntry ?? null, session.offer.version, session.dstIp);
     return {
       responderIdentity, responderIdentityType,
-      pskProof: this.ikePskProof(session.psk), rsaNonce: session.rsaReplyNonce,
+      pskProof: this.ikePskProof(session.ownPsk ?? session.psk), rsaNonce: session.rsaReplyNonce,
       certPayload: certAuth && session.rsaReplyNonce === undefined && session.eapUser === undefined
         ? this.responderCertificate(certAuth, session) : undefined,
     };
@@ -5564,16 +5568,24 @@ export class IPSecEngine implements IProtocolEngine {
       .flatMap((name) => this.ikev2Keyrings.get(name ?? '') ?? []);
   }
 
-  private findIKEv2PSK(peer: string, entry: CryptoMapEntry | null | undefined): string | null {
-    const peerIP = peerAddress(peer);
-    for (const kr of this.keyringsOf(entry)) {
-      for (const peer of kr.peers.values()) {
-        if (peer.address === peerIP || peer.address === '0.0.0.0') {
-          return peer.preSharedKey;
-        }
-      }
-    }
-    return null;
+  private initiatorKeys(peer: string, entry: CryptoMapEntry): Ikev2KeyPair | null {
+    return findIkev2Keys(this.keyringsOf(entry), { address: peerAddress(peer), hostname: entry.peerHostname });
+  }
+
+  private initiatorKeysOrOwnAddress(peer: string, pending: InitiatorNegotiation): Ikev2KeyPair | null {
+    return this.initiatorKeys(peer, pending.entry)
+      ?? (this.programmedByIos(pending.entry) ? null : this.initiatorKeys(pending.apparentSrcIP, pending.entry));
+  }
+
+  private programmedByIos(entry: CryptoMapEntry | null | undefined): boolean {
+    return this.ikev2ProfileOf(entry)?.remoteIdentities !== undefined;
+  }
+
+  private responderKeys(srcIp: string, offer: Pick<IkeOfferMessage, 'identity' | 'identityType'>, entry: CryptoMapEntry | null): Ikev2KeyPair | null {
+    const keyrings = this.keyringsOf(entry);
+    const identity = ikev2IdentityOf(offer.identity, offer.identityType);
+    const announced = this.programmedByIos(entry) ? null : findIkev2Keys(keyrings, { address: peerAddress(offer.identity), identity });
+    return announced ?? findIkev2Keys(keyrings, { address: peerAddress(srcIp), identity });
   }
 
   // ── Helpers ────────────────────────────────────────────────────
@@ -6376,7 +6388,8 @@ export class IPSecEngine implements IProtocolEngine {
       for (const [peerName, peer] of kr.peers) {
         lines.push(`  Peer: ${peerName}`);
         if (peer.address) lines.push(`    Address: ${peer.address}`);
-        if (peer.preSharedKey) lines.push(`    Pre-shared key: ${'*'.repeat(8)}`);
+        if (peer.identity) lines.push(`    Identity: ${describeRemoteMatch(peer.identity)}`);
+        if (peer.preSharedKey || peer.localKey || peer.remoteKey) lines.push(`    Pre-shared key: ${'*'.repeat(8)}`);
       }
       lines.push('');
     }
@@ -6682,8 +6695,7 @@ export class IPSecEngine implements IProtocolEngine {
       lines.push(`crypto ikev2 keyring ${kr.name}`);
       for (const [, peer] of kr.peers) {
         lines.push(` peer ${peer.name}`);
-        if (peer.address) lines.push(`  address ${peer.address}`);
-        if (peer.preSharedKey) lines.push(`  pre-shared-key ${peer.preSharedKey}`);
+        lines.push(...keyringPeerLines(peer).map((line) => `  ${line}`));
       }
     }
     for (const [, prof] of this.ikev2Profiles) {

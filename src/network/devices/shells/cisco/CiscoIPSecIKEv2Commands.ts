@@ -9,6 +9,8 @@
  *   crypto ikev2 profile NAME   → config-ikev2-profile
  */
 
+export { ikev2KeyringLegends } from './ikev2KeyringSpecs';
+import { ikev2KeyringPeerSpecs, ikev2KeyringSpecs, type KeyringSelection } from './ikev2KeyringSpecs';
 import { ikev2IdentitySpecs } from './ikev2IdentitySpecs';
 import { CommandTrie } from '../CommandTrie';
 import type { IKEv2Proposal } from '../../../ipsec/IPSecTypes';
@@ -235,52 +237,6 @@ export function buildIKEv2PolicyCommands(trie: CommandTrie, ctx: CiscoShellConte
   });
 }
 
-// ─── config-ikev2-keyring sub-mode ────────────────────────────────────
-
-export function buildIKEv2KeyringCommands(trie: CommandTrie, ctx: CiscoShellContext): void {
-
-  trie.registerGreedy('peer', 'Define a keyring peer', (args) => {
-    const krName = ctx.getSelectedIKEv2Keyring();
-    if (!krName) return '% No IKEv2 keyring selected';
-    if (args.length < 1) return '% Incomplete command.';
-    const peerName = args[0];
-    const kr = eng(ctx).getOrCreateIKEv2Keyring(krName);
-    if (!kr.peers.has(peerName)) {
-      kr.peers.set(peerName, { name: peerName, address: '0.0.0.0', preSharedKey: '' });
-    }
-    ctx.setSelectedIKEv2KeyringPeer(peerName);
-    ctx.setMode('config-ikev2-keyring-peer');
-    return '';
-  });
-}
-
-// ─── config-ikev2-keyring-peer sub-mode ──────────────────────────────
-
-export function buildIKEv2KeyringPeerCommands(trie: CommandTrie, ctx: CiscoShellContext): void {
-
-  trie.registerGreedy('address', 'Set peer IP address', (args) => {
-    const krName   = ctx.getSelectedIKEv2Keyring();
-    const peerName = ctx.getSelectedIKEv2KeyringPeer();
-    if (!krName || !peerName) return '% No keyring peer selected';
-    const kr   = eng(ctx).getOrCreateIKEv2Keyring(krName);
-    const peer = kr.peers.get(peerName);
-    if (peer) peer.address = args[0] || '0.0.0.0';
-    return '';
-  });
-
-  trie.registerGreedy('pre-shared-key', 'Set pre-shared key', (args) => {
-    const krName   = ctx.getSelectedIKEv2Keyring();
-    const peerName = ctx.getSelectedIKEv2KeyringPeer();
-    if (!krName || !peerName) return '% No keyring peer selected';
-    const kr   = eng(ctx).getOrCreateIKEv2Keyring(krName);
-    const peer = kr.peers.get(peerName);
-    // Syntax: pre-shared-key KEY  OR  pre-shared-key local KEY
-    const idx = args.indexOf('local');
-    if (peer) peer.preSharedKey = idx !== -1 ? (args[idx + 1] || '') : (args[0] || '');
-    return '';
-  });
-}
-
 // ─── config-ikev2-profile sub-mode ───────────────────────────────────
 
 export function buildIKEv2ProfileCommands(trie: CommandTrie, ctx: CiscoShellContext): void {
@@ -454,28 +410,6 @@ Readonly<Record<string, ArgumentSpec | readonly ArgumentSpec[] | null>> = {
   },
 };
 
-const IKEV2_KEYRING_ARGUMENTS:
-Readonly<Record<string, ArgumentSpec | readonly ArgumentSpec[] | null>> = {
-  peer: { name: 'nom', type: 'WORD', description: 'Name of the peer block' },
-};
-
-const IKEV2_KEYRING_PEER_ARGUMENTS:
-Readonly<Record<string, ArgumentSpec | readonly ArgumentSpec[] | null>> = {
-  address: [{ name: 'adresse', type: 'IP_ADDR', description: 'Address of the peer' },
-    { name: 'masque', type: 'SUBNET_MASK', optional: true, description: 'Mask of the peer network' }],
-  'pre-shared-key': [{
-    name: 'secret', type: 'WORD', description: 'The shared secret',
-  }, AUTRES],
-};
-
-const IKEV2_KEYRING_PEER_KEYWORDS:
-Readonly<Record<string, ReadonlyArray<AdapterKeyword>>> = {
-  'pre-shared-key': [{
-    keyword: 'local', description: 'Key this router presents',
-    argument: { name: 'secret', type: 'WORD', description: 'The shared secret' },
-  }],
-};
-
 const IKEV2_PROFILE_ARGUMENTS:
 Readonly<Record<string, ArgumentSpec | readonly ArgumentSpec[] | null>> = {
   'authentication local': METHODE_AUTH,
@@ -524,27 +458,17 @@ export function ikev2PolicySpecs(ctx: CiscoShellContext): CommandSpec[] {
   );
 }
 
-export function ikev2KeyringSpecs(ctx: CiscoShellContext): CommandSpec[] {
-  return specsFromTrieRegistrations(
-    (collector) =>
-      buildIKEv2KeyringCommands(collector as unknown as CommandTrie, ctx),
-    {
-      modes: ['config-ikev2-keyring'], minPrivilege: 15,
-      argumentFor: (path) => IKEV2_KEYRING_ARGUMENTS[path],
-    },
-  );
-}
-
-export function ikev2KeyringPeerSpecs(ctx: CiscoShellContext): CommandSpec[] {
-  return specsFromTrieRegistrations(
-    (collector) =>
-      buildIKEv2KeyringPeerCommands(collector as unknown as CommandTrie, ctx),
-    {
-      modes: ['config-ikev2-keyring-peer'], minPrivilege: 15,
-      argumentFor: (path) => IKEV2_KEYRING_PEER_ARGUMENTS[path],
-      keywordsFor: (path) => IKEV2_KEYRING_PEER_KEYWORDS[path],
-    },
-  );
+export function ikev2KeyringFamily(ctx: CiscoShellContext): CommandSpec[] {
+  const keyring = () => {
+    const name = ctx.getSelectedIKEv2Keyring();
+    return name ? eng(ctx).getOrCreateIKEv2Keyring(name) : null;
+  };
+  const selection: KeyringSelection = {
+    keyring,
+    peer: () => keyring()?.peers.get(ctx.getSelectedIKEv2KeyringPeer() ?? '') ?? null,
+    enterPeer: (name) => { ctx.setSelectedIKEv2KeyringPeer(name); ctx.setMode('config-ikev2-keyring-peer'); },
+  };
+  return [...ikev2KeyringSpecs(selection), ...ikev2KeyringPeerSpecs(selection)];
 }
 
 export function ikev2ProfileSpecs(ctx: CiscoShellContext): CommandSpec[] {

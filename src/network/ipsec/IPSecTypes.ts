@@ -189,16 +189,7 @@ export interface IKEv2Policy {
   matchAddressLocal?: string;
 }
 
-export interface IKEv2KeyringPeer {
-  name: string;
-  address: string;       // IP address or 0.0.0.0 for wildcard
-  preSharedKey: string;
-}
-
-export interface IKEv2Keyring {
-  name: string;
-  peers: Map<string, IKEv2KeyringPeer>;  // key: peer name
-}
+export type { IKEv2Keyring, IKEv2KeyringPeer } from './Ikev2Keyring';
 
 export interface IKEv2Profile {
   name: string;

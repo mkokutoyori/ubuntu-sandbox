@@ -198,6 +198,7 @@ export interface CryptoRsaKey {
   general: boolean;
   generatedAtMs: number;
   exportable?: boolean;
+  material?: string;
 }
 
 export interface PasswordPolicy {
