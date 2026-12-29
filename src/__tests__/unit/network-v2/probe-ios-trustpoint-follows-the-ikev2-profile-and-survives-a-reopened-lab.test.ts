@@ -59,7 +59,7 @@ const cryptoMap = (peer: string): string[] => ['crypto map CMAP 10 ipsec-isakmp'
   'set transform-set TSET', 'match address VPN_ACL', 'exit', 'interface GigabitEthernet0/1', 'crypto map CMAP', 'exit'];
 
 const signatureProfile = (peer: string): string[] => ['crypto ikev2 profile PROF', `match identity remote address ${peer} 255.255.255.255`,
-  'authentication remote rsa-sig', 'authentication local rsa-sig', 'pki trustpoint TP', 'exit', ...cryptoMap(peer)];
+  `identity local address ${peer === '10.0.12.2' ? '10.0.12.1' : '10.0.12.2'}`, 'authentication remote rsa-sig', 'authentication local rsa-sig', 'pki trustpoint TP', 'exit', ...cryptoMap(peer)];
 
 const sharedKeyProfile = (peer: string): string[] => ['crypto ikev2 keyring KEYS', 'peer OTHER', `address ${peer}`, 'pre-shared-key Meule-Bise', 'exit', 'exit',
   'crypto ikev2 profile PROF', `match identity remote address ${peer} 255.255.255.255`,

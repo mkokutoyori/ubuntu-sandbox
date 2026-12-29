@@ -52,8 +52,8 @@ root@pc-admin:~/atelier# for r in oui non; do
   openssl dgst -sha256 -r secret-$r | cut -c 1-64 > public-$r
 done
 root@pc-admin:~/atelier# echo "oui : $(cat public-oui)"; echo "non : $(cat public-non)"
-oui : d167c34035cfc60ede31799f8796ad39c25e4105293bba9a85b276fa8300fa15
-non : 18019aeb558ae79120e7ddd3d643c38a8d346e628917d0b47238ef05536aaebb
+oui : 2b0e793c60a96842a5f2f2270bff679f036df1f0d6a4bf0ccc9b12c71936a850
+non : d1b7e92ffd05909e6779d8008e2ff5f74c6afbfa57b39c3730f63464a3a8b908
 ```
 
 Ces deux lignes sont sa **clé publique**. Elles ne révèlent rien : une empreinte ne se remonte pas.
@@ -62,16 +62,16 @@ Le lendemain, elle répond « oui ». Pour signer, elle **dévoile** le secret d
 
 ```console
 root@pc-admin:~/atelier# cat secret-oui
-d4bd0e62b964e99bbb1d24b6d7a03f5ca25a58f9dd7f6aa03a95dba706049a92
+f96c96b6a42ccafa32ca8a72d6575bcd8008eb8979c7cbf73122b965583605e0
 ```
 
 Sa cliente vérifie :
 
 ```console
-root@pc-client:~/achats# echo d4bd0e62b964e99bbb1d24b6d7a03f5ca25a58f9dd7f6aa03a95dba706049a92 | openssl dgst -sha256 -r | cut -c 1-64
-d167c34035cfc60ede31799f8796ad39c25e4105293bba9a85b276fa8300fa15
-root@pc-client:~/achats# echo d167c34035cfc60ede31799f8796ad39c25e4105293bba9a85b276fa8300fa15
-d167c34035cfc60ede31799f8796ad39c25e4105293bba9a85b276fa8300fa15
+root@pc-client:~/achats# echo f96c96b6a42ccafa32ca8a72d6575bcd8008eb8979c7cbf73122b965583605e0 | openssl dgst -sha256 -r | cut -c 1-64
+2b0e793c60a96842a5f2f2270bff679f036df1f0d6a4bf0ccc9b12c71936a850
+root@pc-client:~/achats# echo 2b0e793c60a96842a5f2f2270bff679f036df1f0d6a4bf0ccc9b12c71936a850
+2b0e793c60a96842a5f2f2270bff679f036df1f0d6a4bf0ccc9b12c71936a850
 ```
 
 Les deux lignes sont identiques. Seule Blanche pouvait connaître ce secret, donc c'est elle qui a parlé. Et le Faussaire, qui voudrait transformer ce oui en non, devrait trouver l'autre secret. Il n'a que son empreinte.

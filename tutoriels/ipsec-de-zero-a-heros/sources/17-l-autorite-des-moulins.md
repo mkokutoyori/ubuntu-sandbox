@@ -180,6 +180,8 @@ Deuxième copier-coller, dans l'autre sens : la demande du routeur.
 
 {{step:ch17-cisco-demande}}
 
+Le routeur pose ses questions d'abord : numéro de série, adresse IP dans le nom ? Non : le nom choisi au point de confiance suffit. Afficher la demande ? Oui, c'est elle que l'on copie.
+
 L'autorité la reçoit, la signe, et affiche le résultat :
 
 {{step:ch17-cisco-signer}}

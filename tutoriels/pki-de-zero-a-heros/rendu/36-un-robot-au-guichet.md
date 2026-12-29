@@ -49,11 +49,11 @@ root@srv-web:~/robot# url64() { basenc --base64url -w 0 | tr -d =; }
 root@srv-web:~/robot# X=$(openssl pkey -in compte.key -pubout -outform DER | tail -c 64 | head -c 32 | url64)
 root@srv-web:~/robot# Y=$(openssl pkey -in compte.key -pubout -outform DER | tail -c 32 | url64)
 root@srv-web:~/robot# echo "{\"crv\":\"P-256\",\"kty\":\"EC\",\"x\":\"$X\",\"y\":\"$Y\"}" | tr -d '\n' | tee jwk
-{"crv":"P-256","kty":"EC","x":"5B0qym0YG3czrP3CPbU8s1-weEJ5-BB21koYgsUkn4M","y":"btXmDXE5QBfXANjQ9hXVx_jicrZVHnV9NO9EvqH7eQA"}
+{"crv":"P-256","kty":"EC","x":"uSX1fyhUgd_DG9iyD8VgKpJD7EQrBzMSYEHxi5r6wTQ","y":"zQZGeObhjBhpmONgFdMQJ2w0BPSakJo02HquvseYVPY"}
 root@srv-web:~/robot# echo
 root@srv-web:~/robot# openssl dgst -sha256 -binary jwk | url64 > empreinte
 root@srv-web:~/robot# cat empreinte
-_KlSvVRMiPnKjXvhS8v6r3-BiiGuSqWoVEcMJ1-OdSY
+fyMu17rChopL3-Z-Cs0YxBpJT80MxfKc7l9Kr14OGEM
 ```
 
 Pourquoi tant de manies ? Parce que deux programmes doivent obtenir **la même** empreinte. Un espace de trop, et tout change : vous vous souvenez du chapitre 3.
@@ -63,7 +63,7 @@ Le robot aura aussi une clé SSH, à lui seul :
 ```console
 root@srv-web:~/robot# ssh-keygen -q -t ed25519 -N '' -C robot -f /root/.ssh/robot
 root@srv-web:~/robot# cat /root/.ssh/robot.pub
-ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIIHbLM6g4W2+HUI886dX1NpbRWYD0Hz4rRsRPtGgI59G robot
+ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIE/+0u59WH9HohhWgseaGvRKrWJMDMuvYIdMG0zk/skv robot
 ```
 
 ### Le guichet automatique
@@ -110,9 +110,9 @@ root@srv-ac:~/emettrice# chmod 755 /usr/local/sbin/guichet
 Ce script appartient à `root`, sur le serveur le plus précieux de la maison. Il serait fou d'y ouvrir une session au robot. SSH sait enchaîner une clé à **un seul** programme :
 
 ```console
-root@srv-ac:~/emettrice# echo 'restrict,command="/usr/local/sbin/guichet _KlSvVRMiPnKjXvhS8v6r3-BiiGuSqWoVEcMJ1-OdSY" ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIIHbLM6g4W2+HUI886dX1NpbRWYD0Hz4rRsRPtGgI59G robot' >> /root/.ssh/authorized_keys
+root@srv-ac:~/emettrice# echo 'restrict,command="/usr/local/sbin/guichet fyMu17rChopL3-Z-Cs0YxBpJT80MxfKc7l9Kr14OGEM" ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIE/+0u59WH9HohhWgseaGvRKrWJMDMuvYIdMG0zk/skv robot' >> /root/.ssh/authorized_keys
 root@srv-ac:~/emettrice# tail -n 1 /root/.ssh/authorized_keys | cut -c 1-90
-restrict,command="/usr/local/sbin/guichet _KlSvVRMiPnKjXvhS8v6r3-BiiGuSqWoVEcMJ1-OdSY" ssh
+restrict,command="/usr/local/sbin/guichet fyMu17rChopL3-Z-Cs0YxBpJT80MxfKc7l9Kr14OGEM" ssh
 ```
 
 `restrict` retire tout (terminal, tunnels, transferts), et `command=` impose le programme : quoi que le robot demande, c'est le guichet qui démarre, et il lit la demande dans `SSH_ORIGINAL_COMMAND`. Essayons d'abuser :
@@ -162,7 +162,7 @@ Demandons un défi, et sautons l'étape de la vitrine :
 root@srv-web:~/robot# guichet() { ssh -i /root/.ssh/robot root@srv-ac.combelune.example "$@"; }
 root@srv-web:~/robot# JETON=$(guichet defi boutique.combelune.example)
 root@srv-web:~/robot# echo $JETON
-03bfcb3ec0aa3cba46d364cb92e7534b
+a8f1db0c8c5409cf05319bb67318051a
 root@srv-web:~/robot# openssl req -new -key /etc/nginx/tls/boutique.key -subj '/C=FR/O=Fruitiere de Combelune/CN=boutique.combelune.example' -addext subjectAltName=DNS:boutique.combelune.example -out demande.csr
 root@srv-web:~/robot# guichet signer boutique.combelune.example < demande.csr
 refus : defi non releve
@@ -177,7 +177,7 @@ root@srv-web:~/robot# umask 022
 root@srv-web:~/robot# JETON=$(guichet defi boutique.combelune.example)
 root@srv-web:~/robot# printf %s "$JETON.$(cat empreinte)" > /var/www/defis/.well-known/acme-challenge/$JETON
 root@srv-web:~/robot# curl -s http://boutique.combelune.example/.well-known/acme-challenge/$JETON; echo
-1a613f165a52ae1fcd3378ec177cf86d._KlSvVRMiPnKjXvhS8v6r3-BiiGuSqWoVEcMJ1-OdSY
+ec830f157af0fa29868dcc079f99f43e.fyMu17rChopL3-Z-Cs0YxBpJT80MxfKc7l9Kr14OGEM
 root@srv-web:~/robot# guichet signer boutique.combelune.example < demande.csr > essai.crt
 root@srv-web:~/robot# rm /var/www/defis/.well-known/acme-challenge/$JETON
 root@srv-web:~/robot# openssl x509 -in essai.crt -noout -subject -startdate -enddate

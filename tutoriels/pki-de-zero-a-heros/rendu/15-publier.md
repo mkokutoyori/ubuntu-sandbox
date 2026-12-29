@@ -29,12 +29,12 @@ Using configuration from racine.cnf
 Enter pass phrase for /root/racine/private/racine.key:
 root@ac-racine:~/racine# cat racine.crl
 -----BEGIN X509 CRL-----
-MIIBBTCBiwIBATAKBggqhkjOPQQDAzBMMQswCQYDVQQGEwJGUjEfMB0GA1UECgwW
+MIIBBDCBiwIBATAKBggqhkjOPQQDAzBMMQswCQYDVQQGEwJGUjEfMB0GA1UECgwW
 RnJ1aXRpZXJlIGRlIENvbWJlbHVuZTEcMBoGA1UEAwwTQ29tYmVsdW5lIFJhY2lu
 ZSBSMRcNMjcwMTA1MDgwMDAzWhcNMjcwNzA0MDgwMDAzWqAOMAwwCgYDVR0UBAMC
-AQEwCgYIKoZIzj0EAwMDaQAwZgIxAMONneChjoSo9yeUhU9Wuj81MgwNIYMPkcpY
-gmFUbd38Sg0ipiTOXL1nfOXvwBUAFAIxAPMOtAdevsSFiESC19oqk+VGQ+2X1CKw
-Td/z3qNoHj48+5DrFQgHuagY62DlYk5+Kw==
+AQEwCgYIKoZIzj0EAwMDaAAwZQIxANC/rgOLw8i1EAGx1J0MZnaFlzj4aFPazqlX
+BY4S9Flq06xu4/TJQHvVqCGszuTnIQIwIhR5Ng9jTHSsWttnJ6x1mBSimZQ/DC34
+NtAIwpqtUkUjpE8EOumQEa+jGry62+ZP
 -----END X509 CRL-----
 ```
 
@@ -43,12 +43,12 @@ Le presse-papiers remonte, et l'on fabrique la seconde sur `SRV-AC` :
 ```console
 root@srv-ac:~/emettrice# cat > racine.crl <<'FIN'
 -----BEGIN X509 CRL-----
-MIIBBTCBiwIBATAKBggqhkjOPQQDAzBMMQswCQYDVQQGEwJGUjEfMB0GA1UECgwW
+MIIBBDCBiwIBATAKBggqhkjOPQQDAzBMMQswCQYDVQQGEwJGUjEfMB0GA1UECgwW
 RnJ1aXRpZXJlIGRlIENvbWJlbHVuZTEcMBoGA1UEAwwTQ29tYmVsdW5lIFJhY2lu
 ZSBSMRcNMjcwMTA1MDgwMDAzWhcNMjcwNzA0MDgwMDAzWqAOMAwwCgYDVR0UBAMC
-AQEwCgYIKoZIzj0EAwMDaQAwZgIxAMONneChjoSo9yeUhU9Wuj81MgwNIYMPkcpY
-gmFUbd38Sg0ipiTOXL1nfOXvwBUAFAIxAPMOtAdevsSFiESC19oqk+VGQ+2X1CKw
-Td/z3qNoHj48+5DrFQgHuagY62DlYk5+Kw==
+AQEwCgYIKoZIzj0EAwMDaAAwZQIxANC/rgOLw8i1EAGx1J0MZnaFlzj4aFPazqlX
+BY4S9Flq06xu4/TJQHvVqCGszuTnIQIwIhR5Ng9jTHSsWttnJ6x1mBSimZQ/DC34
+NtAIwpqtUkUjpE8EOumQEa+jGry62+ZP
 -----END X509 CRL-----
 FIN
 root@srv-ac:~/emettrice# openssl ca -config emettrice.cnf -gencrl -out emettrice.crl
@@ -79,8 +79,8 @@ root@srv-ac:~/emettrice# ls -l /var/www/pki
 total 16
 -rw-r--r-- 1 root root 267 Jan  5 08:00 emettrice-e1.crl
 -rw-r--r-- 1 root root 713 Jan  5 08:00 emettrice-e1.crt
--rw-r--r-- 1 root root 265 Jan  5 08:00 racine-r1.crl
--rw-r--r-- 1 root root 541 Jan  5 08:00 racine-r1.crt
+-rw-r--r-- 1 root root 264 Jan  5 08:00 racine-r1.crl
+-rw-r--r-- 1 root root 542 Jan  5 08:00 racine-r1.crt
 ```
 
 Quelques centaines d'octets chacun. Aucun secret : des certificats et des listes signées. Remarquez le `chmod 644` : notre `umask 077` avait rendu ces fichiers illisibles pour le serveur Web, ce qui est la panne numéro un de cet exercice.

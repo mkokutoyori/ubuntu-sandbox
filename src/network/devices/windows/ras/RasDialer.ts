@@ -251,7 +251,6 @@ export class RasDialer {
     const keyring = engine.getOrCreateIKEv2Keyring(name);
     keyring.peers.clear();
     const profile = engine.getOrCreateIKEv2Profile(name);
-    profile.matchIdentityRemoteAddress = peer;
     profile.keyringName = name;
     const authentication = ESP_AUTHENTICATION[policy.authenticationTransformConstants];
     engine.addTransformSet(name, [ESP_CIPHER[policy.cipherTransformConstants], ...(authentication === null ? [] : [authentication])]);

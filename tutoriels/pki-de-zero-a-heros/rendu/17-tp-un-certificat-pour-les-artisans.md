@@ -94,10 +94,10 @@ root@srv-web:~/tls# for nom in boutique artisans; do
   openssl x509 -in $nom-complet.crt -noout -pubkey | sha256sum
   openssl pkey -in $nom.key -pubout | sha256sum
 done
-e4e1f2641833d77202e3eeed005ba67499a04f59c898f8b42bab6b3cd8e937bc  -
-e4e1f2641833d77202e3eeed005ba67499a04f59c898f8b42bab6b3cd8e937bc  -
-9459d266604e8ff320f567d8afb9b8f94e15f255012d8404e7b6a56ef234ba93  -
-9459d266604e8ff320f567d8afb9b8f94e15f255012d8404e7b6a56ef234ba93  -
+e32065e35aa266218cc80891de53805bd497159e3309273e1a3f344ac6898739  -
+e32065e35aa266218cc80891de53805bd497159e3309273e1a3f344ac6898739  -
+e05ce514cf8a85eeec13fae1b5b4397c47c60fd63342919d84c2190ea65b5f06  -
+e05ce514cf8a85eeec13fae1b5b4397c47c60fd63342919d84c2190ea65b5f06  -
 root@srv-web:~/tls# grep -c BEGIN boutique-complet.crt artisans-complet.crt
 boutique-complet.crt:2
 artisans-complet.crt:2
@@ -111,9 +111,9 @@ Les empreintes vont deux par deux, et chaque fichier contient deux certificats.
 root@srv-ac:~/emettrice# grep -c ^V index.txt
 3
 root@srv-ac:~/emettrice# cut -f 2,4,6 index.txt
-270405080003Z	23C0C6A10E8A99F96ABACBF3FC5C725E9C0BF665	/C=FR/O=Fruitiere de Combelune/CN=boutique.combelune.example
-270405080003Z	33FF4D8E9D902B8A4BCBE1F1E2AE496D3EE12D7A	/C=FR/O=Fruitiere de Combelune/CN=Petit chef
-270405080003Z	091E9FE8CD96DA7B946AD918486D2A8AA9D383DD	/C=FR/O=Fruitiere de Combelune/CN=artisans.combelune.example
+270405080003Z	482674344FB83DBE299C1334DAAC9B852424BB69	/C=FR/O=Fruitiere de Combelune/CN=boutique.combelune.example
+270405080003Z	108817D09D71E09D1080EDB28D2ADF759DCA8CB8	/C=FR/O=Fruitiere de Combelune/CN=Petit chef
+270405080003Z	74ACAA677C6E630B1BDEA6931ECEE07078892427	/C=FR/O=Fruitiere de Combelune/CN=artisans.combelune.example
 ```
 
 Trois certificats valides. Et oui, il y en a un de trop : *Petit chef* est toujours là, avec son `CA:FALSE` et ses ambitions déçues. Il est inoffensif, mais il n'a rien à faire dans le registre. Vous le recroiserez.

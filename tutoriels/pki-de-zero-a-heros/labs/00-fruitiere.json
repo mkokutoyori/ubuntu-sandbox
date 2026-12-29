@@ -1,7 +1,7 @@
 {
   "version": 1,
   "projectName": "La PKI de zero a heros - Fruitiere de Combelune",
-  "exportedAt": "2026-12-29T11:25:34.271Z",
+  "exportedAt": "2026-12-29T13:10:36.770Z",
   "devices": [
     {
       "id": "1799049600000-1",
@@ -659,14 +659,14 @@
         },
         {
           "path": "/root/.ssh/id_ed25519",
-          "content": "-----BEGIN OPENSSH PRIVATE KEY-----\nb3BlbnNzaC1rZXktdjEAAAAABG5vbmUAAAAEbm9uZQAAAAAAAAABAAAAMwAAAAtzc2gtZW\nQyNTUxOQAAACA6xSm5FI+cjUb6USYaX6h0YSqFpXmp2pJx1cfe1icUbwAAAJhmWKMXZlij\nFwAAAAtzc2gtZWQyNTUxOQAAACA6xSm5FI+cjUb6USYaX6h0YSqFpXmp2pJx1cfe1icUbw\nAAAEDZl0upNxf84zYzlwNnagNzw769aggJYRfnw7grMUDWKDrFKbkUj5yNRvpRJhpfqHRh\nKoWleanaknHVx97WJxRvAAAAD2FkbWluQGNvbWJlbHVuZQECAwQFBg==\n-----END OPENSSH PRIVATE KEY-----\n",
+          "content": "-----BEGIN OPENSSH PRIVATE KEY-----\nb3BlbnNzaC1rZXktdjEAAAAABG5vbmUAAAAEbm9uZQAAAAAAAAABAAAAMwAAAAtzc2gtZW\nQyNTUxOQAAACAv4UNYQRs28dSdqBTyGz1SaD9VFQdkHBkqQ+vRsCI1xQAAAJjHpaCMx6Wg\njAAAAAtzc2gtZWQyNTUxOQAAACAv4UNYQRs28dSdqBTyGz1SaD9VFQdkHBkqQ+vRsCI1xQ\nAAAEAiegfiteMuPeSpmMmuFIIJb1sAD0/HKUfqPN5j0RO86y/hQ1hBGzbx1J2oFPIbPVJo\nP1UVB2QcGSpD69GwIjXFAAAAD2FkbWluQGNvbWJlbHVuZQECAwQFBg==\n-----END OPENSSH PRIVATE KEY-----\n",
           "uid": 0,
           "gid": 0,
           "mode": 384
         },
         {
           "path": "/root/.ssh/id_ed25519.pub",
-          "content": "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIDrFKbkUj5yNRvpRJhpfqHRhKoWleanaknHVx97WJxRv admin@combelune\n",
+          "content": "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIC/hQ1hBGzbx1J2oFPIbPVJoP1UVB2QcGSpD69GwIjXF admin@combelune\n",
           "uid": 0,
           "gid": 0,
           "mode": 420
@@ -987,7 +987,7 @@
         },
         {
           "path": "/root/.ssh/authorized_keys",
-          "content": "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIDrFKbkUj5yNRvpRJhpfqHRhKoWleanaknHVx97WJxRv admin@combelune\n",
+          "content": "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIC/hQ1hBGzbx1J2oFPIbPVJoP1UVB2QcGSpD69GwIjXF admin@combelune\n",
           "uid": 0,
           "gid": 0,
           "mode": 384
@@ -1289,7 +1289,7 @@
         },
         {
           "path": "/root/.ssh/authorized_keys",
-          "content": "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIDrFKbkUj5yNRvpRJhpfqHRhKoWleanaknHVx97WJxRv admin@combelune\n",
+          "content": "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIC/hQ1hBGzbx1J2oFPIbPVJoP1UVB2QcGSpD69GwIjXF admin@combelune\n",
           "uid": 0,
           "gid": 0,
           "mode": 384

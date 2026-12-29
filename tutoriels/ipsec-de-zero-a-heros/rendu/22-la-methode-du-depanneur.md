@@ -105,7 +105,7 @@ R-KERMARIC#configure terminal
 Enter configuration commands, one per line.  End with CNTL/Z.
 R-KERMARIC(config)#crypto logging session
 R-KERMARIC(config)#end
-*Dec 28 14:25:00.908: %SYS-5-CONFIG_I: Configured from console by console
+*Dec 28 14:24:57.557: %SYS-5-CONFIG_I: Configured from console by console
 R-KERMARIC#write memory
 Building configuration...
 [OK]
@@ -250,7 +250,7 @@ Routed Connections:
    treval{1}:   10.40.0.0/24 === 10.10.0.0/24
 Security Associations (1 up, 0 connecting):
    treval[1]: ESTABLISHED 82 seconds ago, 203.0.113.18[C=FR, O=Les Moulins de Treval, CN=203.0.113.18]...203.0.113.2[C=FR, ST=Bretagne, L=Treval, O=Les Moulins de Treval, OU=Informatique, CN=203.0.113.2]
-   treval{2}:  INSTALLED, TUNNEL, reqid 1, ESP SPIs: 8f61513c_i c3b7341f_o
+   treval{2}:  INSTALLED, TUNNEL, reqid 1, ESP SPIs: 78ff735c_i 8787a6c6_o
    treval{2}:   10.40.0.0/24 === 10.10.0.0/24
 ```
 
@@ -358,13 +358,13 @@ Les cinq questions décrivent le présent. Or on vous appelle toujours après. P
 
 ```ios
 R-KERMARIC#show logging | include CRYPTO
-*Dec 28 09:25:39.018: %CRYPTO-5-SESSION_STATUS: Crypto tunnel is DOWN.  Peer 203.0.113.2:500       Id: 203.0.113.2
-*Dec 28 09:26:00.018: %CRYPTO-5-SESSION_STATUS: Crypto tunnel is UP  .  Peer 203.0.113.2:500       Id: 203.0.113.2
-*Dec 28 09:26:01.018: %CRYPTO-5-SESSION_STATUS: Crypto tunnel is DOWN.  Peer 203.0.113.2:500       Id: 203.0.113.2
-*Dec 28 09:27:01.018: %CRYPTO-5-SESSION_STATUS: Crypto tunnel is UP  .  Peer 203.0.113.2:500       Id: 203.0.113.2
-*Dec 28 13:52:56.698: %CRYPTO-5-IKMP_INVAL_CERT: Certificate received from 203.0.113.2 is bad: certificate invalid
-*Dec 28 13:53:00.699: %CRYPTO-5-IKMP_INVAL_CERT: Certificate received from 203.0.113.2 is bad: certificate invalid
-*Dec 28 14:25:40.908: %CRYPTO-5-SESSION_STATUS: Crypto tunnel is UP  .  Peer 203.0.113.14:500       Id: 203.0.113.14
+*Dec 28 09:25:38.811: %CRYPTO-5-SESSION_STATUS: Crypto tunnel is DOWN.  Peer 203.0.113.2:500       Id: 203.0.113.2
+*Dec 28 09:25:59.811: %CRYPTO-5-SESSION_STATUS: Crypto tunnel is UP  .  Peer 203.0.113.2:500       Id: 203.0.113.2
+*Dec 28 09:26:00.811: %CRYPTO-5-SESSION_STATUS: Crypto tunnel is DOWN.  Peer 203.0.113.2:500       Id: 203.0.113.2
+*Dec 28 09:27:00.811: %CRYPTO-5-SESSION_STATUS: Crypto tunnel is UP  .  Peer 203.0.113.2:500       Id: 203.0.113.2
+*Dec 28 13:52:53.347: %CRYPTO-5-IKMP_INVAL_CERT: Certificate received from 203.0.113.2 is bad: certificate invalid
+*Dec 28 13:52:57.347: %CRYPTO-5-IKMP_INVAL_CERT: Certificate received from 203.0.113.2 is bad: certificate invalid
+*Dec 28 14:25:37.557: %CRYPTO-5-SESSION_STATUS: Crypto tunnel is UP  .  Peer 203.0.113.14:500       Id: 203.0.113.14
 ```
 
 Une montée, l'heure, le correspondant. Sans `crypto logging session`, cette ligne n'existerait pas : par défaut, un routeur Cisco ne dit rien quand un tunnel monte.
@@ -381,7 +381,7 @@ FGT-TREVAL # execute log display
 5 logs returned.
 100.0% of logs has been searched.
 [... 5 lignes omises ...]
-5: date=2026-12-28 time=09:32:27 eventtime=1798446747313769200 logid="0101037138" type="event" subtype="vpn" level="notice" vd="root" devname="FGT-TREVAL" devid="FGVMEV0000278553" logdesc="IPsec connection status changed" msg="IPsec connection status change" action="tunnel-up" remip=203.0.113.10 locip=203.0.113.2 remport=500 locport=500 outintf="wan1" cookies="a6c48dd39365ac67/937b932cc26ea73d" user="N/A" group="N/A" xauthuser="N/A" xauthgroup="N/A" assignip=N/A vpntunnel="VPN-KERMARIC" tunnelip=N/A tunneltype="ipsec" duration=0 sentbyte=0 rcvdbyte=0 nextstat=0
+5: date=2026-12-28 time=09:32:27 eventtime=1798446747107048700 logid="0101037138" type="event" subtype="vpn" level="notice" vd="root" devname="FGT-TREVAL" devid="FGVMEV0000278553" logdesc="IPsec connection status changed" msg="IPsec connection status change" action="tunnel-up" remip=203.0.113.10 locip=203.0.113.2 remport=500 locport=500 outintf="wan1" cookies="33575fdadaf65dfd/b4cf36f31d2cb947" user="N/A" group="N/A" xauthuser="N/A" xauthgroup="N/A" assignip=N/A vpntunnel="VPN-KERMARIC" tunnelip=N/A tunneltype="ipsec" duration=0 sentbyte=0 rcvdbyte=0 nextstat=0
 ```
 
 - `execute log filter reset` oublie les filtres précédents. Commencez toujours par là, sinon vous chercherez longtemps un événement que votre filtre d'hier vous cache ;
@@ -418,9 +418,9 @@ Vide. C'est la meilleure nouvelle qu'il puisse vous donner.
 
 ```console
 root@gw-brezac:~# grep charon /var/log/syslog | tail -n 3 | cut -d ' ' -f 5-
-charon: 04[IKE] maximum IKE_SA lifetime 10717s
+charon: 04[IKE] maximum IKE_SA lifetime 10547s
 charon: 04[CFG] selected proposal: ESP:AES_CBC_256/HMAC_SHA2_256_128/NO_EXT_SEQ
-charon: 04[IKE] CHILD_SA treval{2} established with SPIs 8f61513c_i c3b7341f_o and TS 10.40.0.0/24 === 10.10.0.0/24
+charon: 04[IKE] CHILD_SA treval{2} established with SPIs 78ff735c_i 8787a6c6_o and TS 10.40.0.0/24 === 10.10.0.0/24
 ```
 
 ::: warning
@@ -428,13 +428,13 @@ Avant de rapprocher deux journaux, comparez les **horloges** :
 
 ```fortios
 FGT-TREVAL # execute time
-current time is: 15:31:04
+current time is: 15:31:00
 last ntp sync: never
 ```
 
 ```ios
 R-KERMARIC#show clock
-*14:31:24.009 UTC Mon Dec 28 2026
+*14:31:20.658 UTC Mon Dec 28 2026
 ```
 
 Une heure d'écart, à la même minute. Le FortiGate affiche l'heure locale, le Cisco l'heure universelle (`UTC`). Ce n'est pas une panne, c'est un réglage de fuseau. Mais celui qui cherche à 14 h 12 chez l'un ce qui s'est passé à 13 h 12 chez l'autre conclura que « le journal ne contient rien ». L'étoile devant l'heure du Cisco vous dit d'ailleurs autre chose : son horloge n'est synchronisée avec personne. Nous en reparlerons au chapitre 25.
@@ -451,18 +451,18 @@ root@ecoute:~# 181 packets captured
 0 packets dropped by kernel
 tcpdump -n -r saine.pcap | head -n 12
 reading from file saine.pcap, link-type EN10MB (Ethernet), snapshot length 262144
-14:25:40.908206 IP 203.0.113.10.500 > 203.0.113.14.500: isakmp: phase 1 I ident
-14:25:40.908212 IP 203.0.113.14.500 > 203.0.113.10.500: isakmp: phase 1 R ident
-14:25:40.908223 IP 203.0.113.10.500 > 203.0.113.14.500: isakmp: phase 1 I ident
-14:25:40.908237 IP 203.0.113.14.500 > 203.0.113.10.500: isakmp: phase 1 R ident
-14:25:40.908243 IP 203.0.113.10.500 > 203.0.113.14.500: isakmp: phase 1 I ident[E]
-14:25:40.908247 IP 203.0.113.14.500 > 203.0.113.10.500: isakmp: phase 1 R ident[E]
-14:25:40.908261 IP 203.0.113.10.500 > 203.0.113.14.500: isakmp: phase 2/others I oakley-quick[E]
-14:25:40.908276 IP 203.0.113.14.500 > 203.0.113.10.500: isakmp: phase 2/others R oakley-quick[E]
-14:25:40.908284 IP 203.0.113.10.500 > 203.0.113.14.500: isakmp: phase 2/others I oakley-quick[E]
-14:25:40.908288 IP 203.0.113.10 > 203.0.113.14: ESP(spi=0x5448f2a8,seq=0x1), length 104
-14:25:40.908296 IP 203.0.113.14 > 203.0.113.10: ESP(spi=0x33f0bc29,seq=0x1), length 104
-14:25:40.908305 IP 203.0.113.10 > 203.0.113.14: ESP(spi=0x5448f2a8,seq=0x2), length 104
+14:25:37.557206 IP 203.0.113.10.500 > 203.0.113.14.500: isakmp: phase 1 I ident
+14:25:37.557212 IP 203.0.113.14.500 > 203.0.113.10.500: isakmp: phase 1 R ident
+14:25:37.557223 IP 203.0.113.10.500 > 203.0.113.14.500: isakmp: phase 1 I ident
+14:25:37.557237 IP 203.0.113.14.500 > 203.0.113.10.500: isakmp: phase 1 R ident
+14:25:37.557244 IP 203.0.113.10.500 > 203.0.113.14.500: isakmp: phase 1 I ident[E]
+14:25:37.557248 IP 203.0.113.14.500 > 203.0.113.10.500: isakmp: phase 1 R ident[E]
+14:25:37.557261 IP 203.0.113.10.500 > 203.0.113.14.500: isakmp: phase 2/others I oakley-quick[E]
+14:25:37.557276 IP 203.0.113.14.500 > 203.0.113.10.500: isakmp: phase 2/others R oakley-quick[E]
+14:25:37.557284 IP 203.0.113.10.500 > 203.0.113.14.500: isakmp: phase 2/others I oakley-quick[E]
+14:25:37.557288 IP 203.0.113.10 > 203.0.113.14: ESP(spi=0x34d35e77,seq=0x1), length 104
+14:25:37.557296 IP 203.0.113.14 > 203.0.113.10: ESP(spi=0x5d6a331c,seq=0x1), length 104
+14:25:37.557302 IP 203.0.113.10 > 203.0.113.14: ESP(spi=0x34d35e77,seq=0x2), length 104
 [1]+  Done                    tcpdump -i eth0 -n -w saine.pcap host 203.0.113.14 and not icmp
 ```
 
@@ -509,14 +509,14 @@ Enter configuration commands, one per line.  End with CNTL/Z.
 R-KERMARIC(config)#interface GigabitEthernet0/0
 R-KERMARIC(config-if)#no crypto map MOULINS
 R-KERMARIC(config-if)#end
-*Dec 28 14:32:44.009: %SYS-5-CONFIG_I: Configured from console by console
+*Dec 28 14:32:40.658: %SYS-5-CONFIG_I: Configured from console by console
 R-KERMARIC#clear crypto session
-*Dec 28 14:32:44.009: %CRYPTO-5-SESSION_STATUS: Crypto tunnel is DOWN.  Peer 203.0.113.14:500       Id: 203.0.113.14
+*Dec 28 14:32:40.658: %CRYPTO-5-SESSION_STATUS: Crypto tunnel is DOWN.  Peer 203.0.113.14:500       Id: 203.0.113.14
 ```
 
 ```console
 root@ecoute:~# tcpdump -i eth0 -n -w exercice.pcap "host 203.0.113.10 and (udp port 500 or esp)" &
-[1] 68
+[1] 67
 tcpdump: listening on eth0, link-type EN10MB (Ethernet), snapshot length 262144 bytes
 ```
 
@@ -581,8 +581,8 @@ root@ecoute:~# 2 packets captured
 0 packets dropped by kernel
 tcpdump -n -r exercice.pcap
 reading from file exercice.pcap, link-type EN10MB (Ethernet), snapshot length 262144
-14:33:51.909982 IP 203.0.113.14.500 > 203.0.113.10.500: isakmp: phase 1 I ident
-14:33:52.909997 IP 203.0.113.14.500 > 203.0.113.10.500: isakmp: phase 1 I ident
+14:33:48.558982 IP 203.0.113.14.500 > 203.0.113.10.500: isakmp: phase 1 I ident
+14:33:49.558997 IP 203.0.113.14.500 > 203.0.113.10.500: isakmp: phase 1 I ident
 [1]+  Done                    tcpdump -i eth0 -n -w exercice.pcap "host 203.0.113.10 and (udp port 500 or esp)"
 ```
 
@@ -598,7 +598,7 @@ Enter configuration commands, one per line.  End with CNTL/Z.
 R-KERMARIC(config)#interface GigabitEthernet0/0
 R-KERMARIC(config-if)#crypto map MOULINS
 R-KERMARIC(config-if)#end
-*Dec 28 14:35:13.510: %SYS-5-CONFIG_I: Configured from console by console
+*Dec 28 14:35:10.159: %SYS-5-CONFIG_I: Configured from console by console
 R-KERMARIC#write memory
 Building configuration...
 [OK]

@@ -10,7 +10,7 @@ Les détails d'IPsec ont leur propre livre dans cette collection. Ici, nous rega
 
 ### Un profil de plus
 
-Nos routeurs, des Cisco, préfèrent les clés RSA. Pas de problème : l'émettrice a une clé à courbe elliptique, mais elle peut signer n'importe quelle clé publique. Un profil pour eux, et le certificat que nous allons leur confier :
+Pour nos routeurs, des Cisco, gardons les clés RSA que l'on rencontre partout. Pas de problème : l'émettrice a une clé à courbe elliptique, mais elle peut signer n'importe quelle clé publique. Un profil pour eux, et le certificat que nous allons leur confier :
 
 {{step:ch33-profil}}
 
@@ -26,6 +26,10 @@ Chez Cisco, tout ce qui concerne une autorité se range dans un **trustpoint**, 
 - `subject-name` et `fqdn` : le nom, et le SAN ;
 - `rsakeypair` : la clé à utiliser ;
 - `revocation-check crl` : vérifier la liste. C'est écrit, et nous allons voir si c'est vrai.
+
+::: info
+Un Cisco sait aussi fabriquer une clé à courbe elliptique : `crypto key generate ec keysize 256 label VPN-EC`, puis `eckeypair VPN-EC` à la place de `rsakeypair`. Le reste du chapitre ne change pas, sauf dans le profil du tunnel : `ecdsa-sig` remplace `rsa-sig`.
+:::
 
 ### L'ancre d'abord
 
@@ -43,17 +47,19 @@ Remarquez l'ancre choisie : c'est l'**émettrice**, pas la racine. Pour Cisco, u
 
 {{step:ch33-demander}}
 
-La clé privée reste dans le routeur. Il ne sait même pas la montrer. On signe au guichet :
+Quatre questions avant de vous donner la demande :
+
+- le **numéro de série** du routeur et son **adresse IP** dans le nom ? Non, sauf si votre autorité l'exige : une adresse finit toujours par changer ;
+- **afficher** la demande à l'écran ? Oui, c'est elle que l'on copie ;
+- la **réafficher** ? Non, une fois suffit.
+
+La clé privée, elle, reste dans le routeur : la demande ne la contient pas. On signe au guichet :
 
 {{step:ch33-signer}}
 
 {{step:ch33-importer}}
 
 {{step:ch33-voir}}
-
-::: info
-Un vrai routeur pose davantage de questions au moment d'`enroll` : faut-il inclure son numéro de série, une adresse IP ? Répondez non, sauf si votre autorité l'exige : une adresse finit toujours par changer.
-:::
 
 ### Le même travail au siège
 
@@ -77,7 +83,9 @@ Pour deux routeurs, le copier-coller passe. Pour deux cents, il existe **SCEP**,
 
 {{step:ch33-tunnel-siege}}
 
-Trois lignes seulement nous intéressent : `authentication remote rsa-sig`, `authentication local rsa-sig` et `pki trustpoint COMBELUNE`. « Je me présente avec mon certificat, et j'exige le tien. » C'est du mTLS, sans TLS.
+Trois lignes nous intéressent d'abord : `authentication remote rsa-sig`, `authentication local rsa-sig` et `pki trustpoint COMBELUNE`. « Je me présente avec mon certificat, et j'exige le tien. » C'est du mTLS, sans TLS.
+
+Une quatrième mérite un arrêt : `match certificate EN-FACE`. Elle renvoie au petit filtre écrit juste au-dessus, une **certificate map** : « le nom du certificat doit contenir `cn=r-combelune.combelune.example` ». Sans elle, *tout* certificat signé par notre émettrice ouvrirait le tunnel, y compris celui du courrier d'Inès. L'autorité dit **qui** se présente ; c'est à vous de dire **qui** peut entrer.
 
 {{step:ch33-ping}}
 
@@ -131,5 +139,6 @@ Toutes celles de `R-ALPAGE`, avec une **nouvelle** clé. Aucune au siège. C'est
 - Un **trustpoint** réunit une autorité, une clé, un nom et une règle de révocation.
 - `authenticate` pose la question qui fonde tout : comparez l'empreinte avant de répondre.
 - `enroll` produit la demande, `import` range la réponse. SCEP et EST automatisent l'échange.
+- « Signé par mon autorité » ne suffit pas pour entrer : une **certificate map** exige aussi le bon nom.
 - Un client garde une CRL jusqu'à `NextUpdate`. C'est votre vrai délai de révocation.
 :::

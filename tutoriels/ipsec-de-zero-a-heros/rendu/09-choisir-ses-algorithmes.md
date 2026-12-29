@@ -34,7 +34,7 @@ R-KERMARIC(config-isakmp)#group ?
 R-KERMARIC(config-isakmp)#exit
 R-KERMARIC(config)#no crypto isakmp policy 99
 R-KERMARIC(config)#end
-*Dec 28 08:45:11.457: %SYS-5-CONFIG_I: Configured from console by console
+*Dec 28 08:45:11.207: %SYS-5-CONFIG_I: Configured from console by console
 ```
 
 Tout est là, le meilleur et le pire, sans la moindre étiquette. `des` y figure à côté d'`aes`, comme si l'un valait l'autre. Un routeur est un serveur de restaurant très poli : il vous apportera le poisson de la semaine dernière sans sourciller, si c'est ce que vous commandez.
@@ -108,7 +108,7 @@ Enter configuration commands, one per line.  End with CNTL/Z.
 R-KERMARIC(config)#crypto map MOULINS 10 ipsec-isakmp
 R-KERMARIC(config-crypto-map)#set pfs group14
 R-KERMARIC(config-crypto-map)#end
-*Dec 28 08:45:31.457: %SYS-5-CONFIG_I: Configured from console by console
+*Dec 28 08:45:31.207: %SYS-5-CONFIG_I: Configured from console by console
 R-KERMARIC#write memory
 Building configuration...
 [OK]
@@ -153,7 +153,7 @@ Que voit-on passer ? Comparons les tailles des neuf messages :
 
 ```console
 root@ecoute:~# tcpdump -i eth0 -n -w pfs.pcap udp port 500 &
-[1] 94
+[1] 91
 tcpdump: listening on eth0, link-type EN10MB (Ethernet), snapshot length 262144 bytes
 ```
 
@@ -232,7 +232,7 @@ R-KERMARIC(config)#crypto map MOULINS 20 ipsec-isakmp
 R-KERMARIC(config-crypto-map)#set transform-set AES256-GCM
 R-KERMARIC(config-crypto-map)#set pfs group19
 R-KERMARIC(config-crypto-map)#end
-*Dec 28 08:48:32.958: %SYS-5-CONFIG_I: Configured from console by console
+*Dec 28 08:48:32.708: %SYS-5-CONFIG_I: Configured from console by console
 R-KERMARIC#write memory
 Building configuration...
 [OK]
@@ -249,7 +249,7 @@ Mettons les deux recettes côte à côte. Le même `ping`, une fois depuis Trév
 
 ```console
 root@ecoute:~# tcpdump -i eth0 -n -w gcm.pcap esp &
-[1] 95
+[1] 92
 tcpdump: listening on eth0, link-type EN10MB (Ethernet), snapshot length 262144 bytes
 ```
 
@@ -272,14 +272,14 @@ root@ecoute:~# 8 packets captured
 0 packets dropped by kernel
 tcpdump -n -r gcm.pcap
 reading from file gcm.pcap, link-type EN10MB (Ethernet), snapshot length 262144
-08:49:32.958300 IP 203.0.113.2 > 203.0.113.10: ESP(spi=0x62d4ef06,seq=0x1), length 120
-08:49:32.958307 IP 203.0.113.10 > 203.0.113.2: ESP(spi=0xc6cb1a16,seq=0x1), length 120
-08:49:32.958368 IP 203.0.113.2 > 203.0.113.10: ESP(spi=0x62d4ef06,seq=0x2), length 1436
-08:49:32.958439 IP 203.0.113.10 > 203.0.113.2: ESP(spi=0xc6cb1a16,seq=0x2), length 1436
-08:49:53.108583 IP 203.0.113.14 > 203.0.113.10: ESP(spi=0x8e1f5dfe,seq=0x1), length 136
-08:49:53.108591 IP 203.0.113.10 > 203.0.113.14: ESP(spi=0x3bb7f6ae,seq=0x1), length 136
-08:49:53.108641 IP 203.0.113.14 > 203.0.113.10: ESP(spi=0x8e1f5dfe,seq=0x2), length 1448
-08:49:53.108711 IP 203.0.113.10 > 203.0.113.14: ESP(spi=0x3bb7f6ae,seq=0x2), length 1448
+08:49:32.708300 IP 203.0.113.2 > 203.0.113.10: ESP(spi=0x5a83d4b5,seq=0x1), length 120
+08:49:32.708307 IP 203.0.113.10 > 203.0.113.2: ESP(spi=0xbe326f52,seq=0x1), length 120
+08:49:32.708368 IP 203.0.113.2 > 203.0.113.10: ESP(spi=0x5a83d4b5,seq=0x2), length 1436
+08:49:32.708439 IP 203.0.113.10 > 203.0.113.2: ESP(spi=0xbe326f52,seq=0x2), length 1436
+08:49:52.858583 IP 203.0.113.14 > 203.0.113.10: ESP(spi=0x507547c1,seq=0x1), length 136
+08:49:52.858591 IP 203.0.113.10 > 203.0.113.14: ESP(spi=0xea6cf3b5,seq=0x1), length 136
+08:49:52.858641 IP 203.0.113.14 > 203.0.113.10: ESP(spi=0x507547c1,seq=0x2), length 1448
+08:49:52.858711 IP 203.0.113.10 > 203.0.113.14: ESP(spi=0xea6cf3b5,seq=0x2), length 1448
 [1]+  Done                    tcpdump -i eth0 -n -w gcm.pcap esp
 ```
 
@@ -318,13 +318,13 @@ Enter configuration commands, one per line.  End with CNTL/Z.
 R-KERMARIC(config)#crypto ipsec transform-set ESSAI-1 esp-3des esp-sha-hmac
 R-KERMARIC(cfg-crypto-trans)#crypto ipsec transform-set ESSAI-2 esp-aes 256 esp-sha512-hmac
 R-KERMARIC(cfg-crypto-trans)#end
-*Dec 28 08:50:53.308: %SYS-5-CONFIG_I: Configured from console by console
+*Dec 28 08:50:52.908: %SYS-5-CONFIG_I: Configured from console by console
 R-KERMARIC#configure terminal
 Enter configuration commands, one per line.  End with CNTL/Z.
 R-KERMARIC(config)#crypto map MOULINS 10 ipsec-isakmp
 R-KERMARIC(config-crypto-map)#set transform-set ESSAI-1
 R-KERMARIC(config-crypto-map)#end
-*Dec 28 08:50:53.308: %SYS-5-CONFIG_I: Configured from console by console
+*Dec 28 08:50:52.908: %SYS-5-CONFIG_I: Configured from console by console
 R-KERMARIC#clear crypto session
 ```
 
@@ -351,7 +351,7 @@ Enter system view, return user view with return command.
 
 ```console
 root@ecoute:~# tcpdump -i eth0 -n -w pesee.pcap esp &
-[1] 96
+[1] 93
 tcpdump: listening on eth0, link-type EN10MB (Ethernet), snapshot length 262144 bytes
 ```
 
@@ -369,7 +369,7 @@ Enter configuration commands, one per line.  End with CNTL/Z.
 R-KERMARIC(config)#crypto map MOULINS 10 ipsec-isakmp
 R-KERMARIC(config-crypto-map)#set transform-set ESSAI-2
 R-KERMARIC(config-crypto-map)#end
-*Dec 28 08:52:13.459: %SYS-5-CONFIG_I: Configured from console by console
+*Dec 28 08:52:13.109: %SYS-5-CONFIG_I: Configured from console by console
 R-KERMARIC#clear crypto session
 ```
 
@@ -396,10 +396,10 @@ root@ecoute:~# 8 packets captured
 0 packets dropped by kernel
 tcpdump -n -r pesee.pcap | grep "14 >"
 reading from file pesee.pcap, link-type EN10MB (Ethernet), snapshot length 262144
-08:51:53.308890 IP 203.0.113.14 > 203.0.113.10: ESP(spi=0xbce52127,seq=0x1), length 116
-08:51:53.308946 IP 203.0.113.14 > 203.0.113.10: ESP(spi=0xbce52127,seq=0x2), length 1436
-08:52:53.459159 IP 203.0.113.14 > 203.0.113.10: ESP(spi=0x181ec583,seq=0x1), length 152
-08:52:53.459217 IP 203.0.113.14 > 203.0.113.10: ESP(spi=0x181ec583,seq=0x2), length 1464
+08:51:52.908890 IP 203.0.113.14 > 203.0.113.10: ESP(spi=0x06d01876,seq=0x1), length 116
+08:51:52.908946 IP 203.0.113.14 > 203.0.113.10: ESP(spi=0x06d01876,seq=0x2), length 1436
+08:52:53.109159 IP 203.0.113.14 > 203.0.113.10: ESP(spi=0x3a640387,seq=0x1), length 152
+08:52:53.109217 IP 203.0.113.14 > 203.0.113.10: ESP(spi=0x3a640387,seq=0x2), length 1464
 [1]+  Done                    tcpdump -i eth0 -n -w pesee.pcap esp
 ```
 
@@ -428,14 +428,14 @@ Enter configuration commands, one per line.  End with CNTL/Z.
 R-KERMARIC(config)#crypto map MOULINS 10 ipsec-isakmp
 R-KERMARIC(config-crypto-map)#set transform-set AES256-SHA256
 R-KERMARIC(config-crypto-map)#end
-*Dec 28 08:53:33.609: %SYS-5-CONFIG_I: Configured from console by console
+*Dec 28 08:53:33.209: %SYS-5-CONFIG_I: Configured from console by console
 R-KERMARIC#clear crypto session
 R-KERMARIC#configure terminal
 Enter configuration commands, one per line.  End with CNTL/Z.
 R-KERMARIC(config)#no crypto ipsec transform-set ESSAI-1
 R-KERMARIC(config)#no crypto ipsec transform-set ESSAI-2
 R-KERMARIC(config)#end
-*Dec 28 08:53:33.609: %SYS-5-CONFIG_I: Configured from console by console
+*Dec 28 08:53:33.209: %SYS-5-CONFIG_I: Configured from console by console
 R-KERMARIC#write memory
 Building configuration...
 [OK]
@@ -483,13 +483,13 @@ Enter configuration commands, one per line.  End with CNTL/Z.
 R-KERMARIC(config)#crypto ikev2 proposal PROP-MOULINS
 R-KERMARIC(config-ikev2-proposal)#prf sha256
 R-KERMARIC(config-ikev2-proposal)#end
-*Dec 28 08:54:33.809: %SYS-5-CONFIG_I: Configured from console by console
+*Dec 28 08:54:33.309: %SYS-5-CONFIG_I: Configured from console by console
 R-KERMARIC#clear crypto session
 ```
 
 ```console
 root@ecoute:~# tcpdump -i eth0 -n -w prf.pcap udp port 500 &
-[1] 97
+[1] 94
 tcpdump: listening on eth0, link-type EN10MB (Ethernet), snapshot length 262144 bytes
 ```
 
@@ -529,7 +529,7 @@ R-KERMARIC(config-ikev2-proposal)#encryption aes-gcm-256
 R-KERMARIC(config-ikev2-proposal)#no integrity
 R-KERMARIC(config-ikev2-proposal)#prf sha384
 R-KERMARIC(config-ikev2-proposal)#end
-*Dec 28 08:55:57.809: %SYS-5-CONFIG_I: Configured from console by console
+*Dec 28 08:55:57.309: %SYS-5-CONFIG_I: Configured from console by console
 R-KERMARIC#clear crypto session
 ```
 
@@ -581,7 +581,7 @@ R-KERMARIC(config-ikev2-proposal)#encryption aes-cbc-256
 R-KERMARIC(config-ikev2-proposal)#integrity sha384
 R-KERMARIC(config-ikev2-proposal)#no prf
 R-KERMARIC(config-ikev2-proposal)#end
-*Dec 28 08:57:17.809: %SYS-5-CONFIG_I: Configured from console by console
+*Dec 28 08:57:17.309: %SYS-5-CONFIG_I: Configured from console by console
 R-KERMARIC#clear crypto session
 R-KERMARIC#write memory
 Building configuration...

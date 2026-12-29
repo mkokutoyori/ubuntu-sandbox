@@ -14,7 +14,7 @@ Sur `PC-ADMIN`, on prépare la clé et la demande. Cette fois, le nom est celui 
 root@pc-admin:~/atelier# openssl req -new -newkey ec -pkeyopt ec_paramgen_curve:P-256 -noenc -keyout anselme-tls.key -out anselme-tls.csr -subj '/C=FR/O=Fruitiere de Combelune/CN=Anselme Vuillet' -addext 'subjectAltName=email:anselme@combelune.example'
 -----
 root@pc-admin:~/atelier# scp anselme-tls.csr root@srv-ac:/root/emettrice/
-anselme-tls.csr                              100%  505     0.5KB/s   00:00
+anselme-tls.csr                              100%  501     0.5KB/s   00:00
 ```
 
 Au guichet, on choisit l'autre profil, `personne` :

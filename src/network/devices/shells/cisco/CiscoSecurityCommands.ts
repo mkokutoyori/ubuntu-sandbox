@@ -901,6 +901,8 @@ export function trustpointSubmodeSpecs(ctx: CiscoSecurityShellContext): CommandS
         return '';
       },
     },
+    setting('trustpoint-match-certificate', ['match', 'certificate', place('map', 'WORD', 'Certificate map label')],
+      'Match certificate attributes', (entry, args) => { entry.certificateMap = args.map; }, (entry) => { delete entry.certificateMap; }),
     setting('trustpoint-fingerprint',
       ['fingerprint', place('fingerprint', 'REST',
         'Fingerprint the certificate must carry', { literal: 'LINE' })],

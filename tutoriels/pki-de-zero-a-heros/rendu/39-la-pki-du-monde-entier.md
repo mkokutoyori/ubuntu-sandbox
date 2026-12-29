@@ -47,12 +47,12 @@ Chacun peut donc fouiller ces registres, et chercher son propre nom. Faisons-le 
 ```console
 root@srv-ac:~/emettrice# cd /root/emettrice
 root@srv-ac:~/emettrice# cut -f 1,4,6 index.txt | grep 'CN=boutique'
-V	23C0C6A10E8A99F96ABACBF3FC5C725E9C0BF665	/C=FR/O=Fruitiere de Combelune/CN=boutique.combelune.example
-R	7E220338BE7AB41345AF4EC6900DC938780097F2	/C=FR/O=Fruitiere de Combelune/CN=boutique.combelune.example
-R	6B461E937A13E7174CE476626985A88C87FC27F7	/C=FR/O=Fruitiere de Combelune/CN=boutique.combelune.example
-R	4FC407F168B75C28758A44DA2F3DC48D7FC77516	/C=FR/O=Fruitiere de Combelune/CN=boutique.combelune.example
-V	631759C7F454E20595923883CF477EA410F4BCED	/C=FR/O=Fruitiere de Combelune/CN=boutique.combelune.example
-V	2A32F4CB382B87505D27E71886EFFE9A568C4DCE	/C=FR/O=Fruitiere de Combelune/CN=boutique.combelune.example
+V	482674344FB83DBE299C1334DAAC9B852424BB69	/C=FR/O=Fruitiere de Combelune/CN=boutique.combelune.example
+R	21F8FC13C60A8DE6BFC1E94B7C90009A194A1BA4	/C=FR/O=Fruitiere de Combelune/CN=boutique.combelune.example
+R	096DB768B20FD24E77438F60C093FC926D48A27B	/C=FR/O=Fruitiere de Combelune/CN=boutique.combelune.example
+R	3664BA519DE5CB70061270EC066F46C6A4972ABF	/C=FR/O=Fruitiere de Combelune/CN=boutique.combelune.example
+V	5F39C71B26224F0FE9BB2EFC66FE14EA67674E38	/C=FR/O=Fruitiere de Combelune/CN=boutique.combelune.example
+V	50CBD6A7E6C63C715A1CBE5FDA066B304285395A	/C=FR/O=Fruitiere de Combelune/CN=boutique.combelune.example
 ```
 
 Si, dans la vraie vie, vous trouvez une ligne que vous n'avez pas demandée, vous avez attrapé un faussaire ou un collègue pressé. Dans les deux cas, vous vouliez le savoir. Des sites comme crt.sh offrent cette recherche, et des services vous préviennent par courriel.
@@ -80,17 +80,17 @@ root@srv-ac:~/emettrice# feuille() { { printf '\x00'; openssl x509 -in $1 -outfo
 root@srv-ac:~/emettrice# noeud() { { printf '\x01'; echo $1$2 | xxd -r -p; } | openssl dgst -sha256 -r | cut -c 1-64; }
 root@srv-ac:~/emettrice# A=$(feuille boutique.crt); B=$(feuille artisans.crt); C=$(feuille r-combelune.crt); D=$(feuille ocsp.crt)
 root@srv-ac:~/emettrice# printf '%.16s...\n' $A $B $C $D
-eb05596349967b30...
-1a69b83c871c707d...
-d8651e6033990974...
-322c382bd303d043...
+d007b49e0131b615...
+54f285e3d0a69c47...
+1af4e57a4069cbb3...
+a05fe54d603cd5e3...
 ```
 
 ```console
 root@srv-ac:~/emettrice# AB=$(noeud $A $B); CD=$(noeud $C $D)
 root@srv-ac:~/emettrice# TETE=$(noeud $AB $CD)
 root@srv-ac:~/emettrice# echo $TETE
-cc13254db34eda634b4d3af2415a5148a5c499740d2ed7e30ab1ae4a02637c95
+d0c00a1ef025c6ff925e612210f22f8179f6275060203cdc52fd639f243bd54d
 ```
 
 Cette **tête**, le registre la signe et la publie. Tout le monde la note.
@@ -99,9 +99,9 @@ Cette **tête**, le registre la signe et la publie. Tout le monde la note.
 
 ```console
 root@srv-ac:~/emettrice# echo "ce que la cliente a : $(feuille boutique.crt | cut -c 1-16)"
-ce que la cliente a : eb05596349967b30
+ce que la cliente a : d007b49e0131b615
 root@srv-ac:~/emettrice# echo "ce qu'on lui envoie : ${B:0:16} ${CD:0:16}"
-ce qu'on lui envoie : 1a69b83c871c707d a1f7d274c0489d99
+ce qu'on lui envoie : 54f285e3d0a69c47 38a0c82a09202a78
 root@srv-ac:~/emettrice# [ "$(noeud $(noeud $(feuille boutique.crt) $B) $CD)" = "$TETE" ] && echo "il est bien dans le journal"
 il est bien dans le journal
 ```
@@ -113,9 +113,9 @@ Pour quatre certificats, le gain est maigre. Pour un milliard, il faut **trente*
 ```console
 root@srv-ac:~/emettrice# AUTRE=$(noeud $AB $(noeud $(feuille chef.crt) $D))
 root@srv-ac:~/emettrice# echo "avant : ${TETE:0:32}"
-avant : cc13254db34eda634b4d3af2415a5148
+avant : d0c00a1ef025c6ff925e612210f22f81
 root@srv-ac:~/emettrice# echo "apres : ${AUTRE:0:32}"
-apres : 672668856730c7313d72cca8d8fec229
+apres : ad77f97f7e44dc64ed0966eff71df92f
 ```
 
 La tête n'est plus la même, et tout le monde avait noté l'ancienne. Le registre peut mentir une fois. Il ne peut pas mentir **sans que cela se voie**.
