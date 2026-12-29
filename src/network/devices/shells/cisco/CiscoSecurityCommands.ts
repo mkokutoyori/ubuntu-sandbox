@@ -1,8 +1,11 @@
+import { parseSharedSecret } from '@/network/core/secrets/SharedSecret';
+import { sealAlert } from './masterKeySpecs';
+import { trustpointPeerPolicySpecs } from './trustpointPeerPolicySpecs';
 import { CONTROL_PLANE } from '@/network/qos/ServicePolicyPolicer';
 import { servicePolicyInputLines } from '@/network/qos/servicePolicyView';
 import { refuseUnknownCefSelector } from './showSelectors';
 import type { CryptoRsaKey } from '../../router/security/CiscoSecurityConfig';
-import { rsaKeyOf } from '../../router/pki/KeyFamilies';
+import { RSA_FAMILIES, rsaKeyOf } from '../../router/pki/KeyFamilies';
 import { describeEcKey } from '../../router/pki/EcKeyPairs';
 import { encodeRsaPublicKey, groupedHex } from '../../../ipsec/RsaPublicKeyDer';
 
@@ -693,8 +696,9 @@ export function radiusServerSubmodeSpecs(ctx: CiscoSecurityShellContext): Comman
       description: 'Radius key',
       run: (_session, args) => {
         const entry = server();
-        if (entry) entry.key = args.key.trim();
-        return '';
+        if (!entry) return '';
+        entry.key = parseSharedSecret(args.key.trim());
+        return sealAlert(ctx.r(), entry.key);
       },
     },
   ];
@@ -724,8 +728,9 @@ export function tacacsServerSubmodeSpecs(ctx: CiscoSecurityShellContext): Comman
       description: 'Tacacs key',
       run: (_session, args) => {
         const entry = server();
-        if (entry) entry.key = args.key.trim();
-        return '';
+        if (!entry) return '';
+        entry.key = parseSharedSecret(args.key.trim());
+        return sealAlert(ctx.r(), entry.key);
       },
     },
     {
@@ -902,8 +907,7 @@ export function trustpointSubmodeSpecs(ctx: CiscoSecurityShellContext): CommandS
         return '';
       },
     },
-    setting('trustpoint-match-certificate', ['match', 'certificate', place('map', 'WORD', 'Certificate map label')],
-      'Match certificate attributes', (entry, args) => { entry.certificateMap = args.map; }, (entry) => { delete entry.certificateMap; }),
+    ...trustpointPeerPolicySpecs(trustpoint),
     setting('trustpoint-fingerprint',
       ['fingerprint', place('fingerprint', 'REST',
         'Fingerprint the certificate must carry', { literal: 'LINE' })],
@@ -1167,7 +1171,7 @@ export function buildIdentityShowCommands(
     `% Key pair was generated at: ${formatIosKeyDate(k.generatedAtMs)}`,
     `Key name: ${k.label}`,
     ' Storage Device: not specified',
-    ` Usage: ${k.general ? 'General Purpose' : 'Signature'} Key`,
+    ` Usage: ${RSA_FAMILIES[k.usage].usage} Key`,
     k.exportable ? ' Key is exportable.' : ' Key is not exportable.',
     ' Key Data:',
     ...pubkeyDataLines(getDevice() as { getHostname(): string }, k),

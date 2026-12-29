@@ -12,6 +12,7 @@ import { computeChapResponse, verifyChapResponse } from './passwords';
 
 /** RFC 2865 §5.61 NAS-Port-Type value for a wired 802.1X port (RFC 3580 §3.1 recommends this). */
 export const NAS_PORT_TYPE_ETHERNET = 15;
+export const NAS_PORT_TYPE_VIRTUAL = 5;
 
 export type EapCode = 'request' | 'response' | 'success' | 'failure';
 
@@ -31,6 +32,7 @@ export type EapType =
   | 'notification'
   | 'nak'
   | 'md5-challenge'
+  | 'gtc'
   | 'mschapv2'
   | 'tls'
   | 'ttls'
@@ -41,6 +43,7 @@ export const EAP_TYPE: Record<EapType, number> = {
   notification: 2,
   nak: 3,
   'md5-challenge': 4,
+  gtc: 6,
   mschapv2: 26,
   tls: 13,
   ttls: 21,
@@ -73,6 +76,8 @@ export interface EapPacket extends NetworkPdu {
   tlsMessageLength?: number;
   tlsData?: string;
   mschapv2Data?: string;
+  gtcText?: string;
+  nakTypes?: readonly number[];
 }
 
 /** Encode an `EapPacket` to its real RFC 3748 §4 wire bytes. */
@@ -89,6 +94,10 @@ export function encodeEapPacket(eap: EapPacket): Uint8Array {
     typeData.set(value, 1);
   } else if (hasType && eap.eapType === 'mschapv2') {
     typeData = hexToBytes(eap.mschapv2Data ?? '');
+  } else if (hasType && eap.eapType === 'gtc') {
+    typeData = utf8ToBytes(eap.gtcText ?? '');
+  } else if (hasType && eap.eapType === 'nak') {
+    typeData = Uint8Array.from(eap.nakTypes ?? [0]);
   } else if (hasType && (eap.eapType === 'tls' || eap.eapType === 'peap' || eap.eapType === 'ttls')) {
     // RFC 5216 §2.1's L/M/S flag-byte Type-Data framing, reused verbatim by
     // PEAP and RFC 5281 EAP-TTLS (both wrap the same kind of TLS-record
@@ -144,6 +153,8 @@ export function decodeEapPacket(bytes: Uint8Array): EapPacket | null {
       ? { type: 'eap', code, identifier, eapType, md5Challenge: value }
       : { type: 'eap', code, identifier, eapType, md5Response: value };
   }
+  if (eapType === 'gtc') return { type: 'eap', code, identifier, eapType, gtcText: bytesToUtf8(typeData) };
+  if (eapType === 'nak') return { type: 'eap', code, identifier, eapType, nakTypes: [...typeData] };
   if (eapType === 'mschapv2') {
     if (typeData.length < 4) return null;
     return { type: 'eap', code, identifier, eapType, mschapv2Data: bytesToHex(typeData) };

@@ -79,14 +79,14 @@ describe('certificate revocation lists', () => {
   it('witness (passes either way): with revocation-check none a revoked certificate still gets its tunnel', async () => {
     const l = await crlLab('none');
     await l.ca.executeCommand('enable');
-    await l.ca.executeCommand(`crypto pki server CS revoke ${serialOf(l.r1)}`);
+    await l.ca.executeCommand(`crypto pki server CS revoke 0x${serialOf(l.r1)}`);
     expect(await ping(l)).toContain('2 received');
   });
 
   it('a revocation is not known until the CRL is requested again; then the peer is refused', async () => {
     const l = await crlLab('crl');
     await l.ca.executeCommand('enable');
-    expect(await l.ca.executeCommand(`crypto pki server CS revoke ${serialOf(l.r1)}`)).toBe('');
+    expect(await l.ca.executeCommand(`crypto pki server CS revoke 0x${serialOf(l.r1)}`)).toBe('');
     await resetTunnel(l);
     expect(await ping(l)).toContain('2 received');
     await resetTunnel(l);

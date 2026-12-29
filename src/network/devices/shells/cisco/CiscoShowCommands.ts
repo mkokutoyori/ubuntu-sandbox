@@ -640,6 +640,7 @@ function loadRateLines(port: Port): string[] {
 export { showArp } from './CiscoArpCommands';
 
 export function showRunningConfig(router: Router): string {
+  router._secretVault()?.settle();
   const ports = router._getPortsInternal();
   const table = router._getRoutingTableInternal();
   const dhcp = router._getDHCPServerInternal();

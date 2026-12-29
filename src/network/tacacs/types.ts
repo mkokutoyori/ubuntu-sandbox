@@ -157,6 +157,7 @@ export interface TacacsUser {
   password: string;
   privLvl: number;
   permittedCommands: Set<string>;
+  serviceAttributes: Map<string, readonly string[]>;
 }
 
 export interface TacacsClientConfig {
@@ -190,5 +191,5 @@ export function defaultServerEntry(ip: string, sharedSecret: string): TacacsServ
 }
 
 export function defaultUser(username: string, password: string, privLvl = 1): TacacsUser {
-  return { username, password, privLvl, permittedCommands: new Set() };
+  return { username, password, privLvl, permittedCommands: new Set(), serviceAttributes: new Map() };
 }

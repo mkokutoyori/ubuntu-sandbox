@@ -12,6 +12,7 @@
  *                     Subclasses use this for typed access to device-specific APIs.
  */
 
+import { masterKeyPlan, masterKeySpecs, sealAlert, type MasterKeyHost } from './cisco/masterKeySpecs';
 import { vrfShowFamily } from '@/cli/commands/l3vpn/l3vpnFamily';
 import { refuseUnknownDiscoveryArgs, refuseUnknownExecShowTail, refuseUnknownSnmpView } from './cisco/showSelectors';
 import { vrfShowHostOf } from './cisco/l3vpnHost';
@@ -283,6 +284,8 @@ import { CommandCanonicalizer } from './cli/CommandCanonicalizer';
 import type {
   CommandInteractionPlan,
   InteractionPlanContext,
+  InteractionRuntime,
+  InteractionStep,
 } from '@/shell/interaction/CommandInteraction';
 import {
   CliInvalidInput, CliIncomplete, renderCliDiagnostic, offsetForInvalidInput, argumentOffset,
@@ -1296,6 +1299,8 @@ export abstract class CiscoShellBase<TDevice extends CiscoDevice> {
     }
     const xauth = /^crypto\s+ipsec\s+client\s+ezvpn\s+xauth(?:\s+(\S+))?$/i.exec(line);
     if (xauth && mode === 'privileged') return this.ezvpnXauthPlan(xauth[1] ?? null, ctx?.device as TDevice | undefined);
+    const eap = /^crypto\s+eap\s+credentials\s+(\S+)$/i.exec(line);
+    if (eap && mode === 'privileged') return this.eapCredentialsPlan(eap[1], ctx?.device as TDevice | undefined);
 
     if (mode === 'user') return null;
 
@@ -1320,7 +1325,8 @@ export abstract class CiscoShellBase<TDevice extends CiscoDevice> {
       }
     }
     if (mode === 'config') {
-      const dialogue = this.cryptoDialoguePlan(line, ctx?.device as TDevice | undefined);
+      const dialogue = this.cryptoDialoguePlan(line, ctx?.device as TDevice | undefined)
+        ?? (ctx?.device ? masterKeyPlan(line, this.masterKeyHost(ctx.device as object)) : null);
       if (dialogue) return dialogue;
       const bm = /^banner\s+(motd|login|exec|incoming)\s+(\S)\s*$/i.exec(line);
       if (bm) {
@@ -1845,7 +1851,7 @@ export abstract class CiscoShellBase<TDevice extends CiscoDevice> {
   protected ipSshHost(): IpSshHost {
     return {
       sshConfig: () => getSecurityConfig(this.d()).ssh,
-      hasRsaKeys: () => getSecurityConfig(this.d()).cryptoKeys.length > 0,
+      hasRsaKeys: () => getSecurityConfig(this.d()).rsaKeyFor('signature') !== undefined,
       software: () => ciscoSoftwareOf(this.d()),
     };
   }
@@ -5419,7 +5425,7 @@ export abstract class CiscoShellBase<TDevice extends CiscoDevice> {
       vue(['show', 'ip', 'ssh'], 'Display SSH server status', 15, () => {
         const sec = getSecurityConfig(this.d());
         return showIpSsh(sec.ssh, effectiveIosSshAlgorithms(sec.ssh, ciscoSoftwareOf(this.d())),
-          sec.cryptoKeys.length > 0 ? sec.cryptoKeys[0].modulus : null);
+          sec.rsaKeyFor('signature')?.modulus ?? null);
       }),
       vue(['show', 'ip', 'ssh', 'known-hosts'], 'Display learned SSH host keys', 15,
         () => this.sshKnownHosts().renderCisco()),
@@ -5820,8 +5826,16 @@ export abstract class CiscoShellBase<TDevice extends CiscoDevice> {
     };
   }
 
+  private masterKeyHost(device: object): MasterKeyHost {
+    return {
+      vault: () => getSecurityConfig(device).secrets,
+      trace: (line) => { (device as { getDebugService?: () => { announce(text: string): void } }).getDebugService?.().announce(line); },
+    };
+  }
+
   protected aaaServerHost(): AaaServerHost {
     return {
+      sealAlert: (secret) => sealAlert(this.d(), secret),
       security: () => getSecurityConfig(this.d()),
       selectRadiusServer: (name) => {
         this.identitySubmodeContext()?.setRadiusServer?.(name);
@@ -5864,6 +5878,7 @@ export abstract class CiscoShellBase<TDevice extends CiscoDevice> {
       ...bgpFilterListSpecs(() => this.filterListHost()),
       ...globalHeadSpecs(() => this.globalHeadHost()),
       ...aaaServerSpecs(() => this.aaaServerHost()),
+      ...masterKeySpecs(() => this.masterKeyHost(this.d())),
       ...usernameSpecs(() => this.usernameHost()),
       ...enableSecretSpecs(() => this.enableHost()),
       ...aaaHeadSpecs(() => this.aaaHeadHost()),
@@ -9640,6 +9655,28 @@ export abstract class CiscoShellBase<TDevice extends CiscoDevice> {
     _trustpoint: string, _phrase: string | null, _exportable: boolean, _device: TDevice | undefined,
   ): CommandInteractionPlan | null {
     return null;
+  }
+
+  private eapCredentialsPlan(profile: string, device: TDevice | undefined): CommandInteractionPlan | null {
+    const engine = (device as unknown as {
+      _getOrCreateIPSecEngine?: () => Pick<import('../../ipsec/IPSecEngine').IPSecEngine, 'eapCredentialsRequested' | 'submitEapCredentials'>;
+    } | undefined)?._getOrCreateIPSecEngine?.();
+    if (!engine) return null;
+    const asked = engine.eapCredentialsRequested(profile);
+    if (asked === null) return { steps: [{ kind: 'output', lines: [`% No EAP credentials are requested for profile ${profile}`] }] };
+    const passwordPrompt = (username: string): string => `Enter the password for username ${username}`;
+    const password: InteractionStep = { kind: 'password', prompt: passwordPrompt(asked.identity), storeAs: 'eap_password' };
+    const username = (rt: InteractionRuntime): string => rt.values.get('eap_user') ?? asked.identity;
+    return {
+      steps: [
+        ...(asked.asksUsername ? [
+          { kind: 'text' as const, prompt: `Enter the Username for profile ${profile}: `, storeAs: 'eap_user' },
+          { kind: 'run' as const, run: async (rt: InteractionRuntime) => { password.prompt = passwordPrompt(username(rt)); } },
+        ] : []),
+        password,
+        { kind: 'run', run: async (rt) => engine.submitEapCredentials(profile, { identity: username(rt), password: rt.values.get('eap_password') ?? '' }) },
+      ],
+    };
   }
 
   private ezvpnXauthPlan(tunnel: string | null, device: TDevice | undefined): CommandInteractionPlan | null {

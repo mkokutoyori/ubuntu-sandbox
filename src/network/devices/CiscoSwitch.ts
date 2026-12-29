@@ -876,7 +876,7 @@ export class CiscoSwitch extends Switch {
   }
 
   protected override sshHostKeySpec(): { algorithm: SshKeyAlgorithm; bits?: number } {
-    return { algorithm: 'ssh-rsa', bits: getSecurityConfig(this).cryptoKeys[0]?.modulus };
+    return { algorithm: 'ssh-rsa', bits: getSecurityConfig(this).rsaKeyFor('signature')?.modulus };
   }
 
   getBootSequence(): string {

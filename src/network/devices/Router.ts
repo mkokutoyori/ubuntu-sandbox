@@ -35,6 +35,7 @@
  *   - SNMP-ready performance counters
  */
 
+import type { SecretVault } from '../core/secrets/SecretVault';
 import { ADMINISTRATIVE_DISTANCE } from '../core/constants';
 import { lowestMetric, type ExternalSummaryRules } from '../ospf/ExternalSummary';
 import { CONTROL_PLANE, ServicePolicyPolicer } from '@/network/qos/ServicePolicyPolicer';
@@ -265,6 +266,7 @@ import { RouterMplsOam } from './router/MplsOam';
 import { MPLS_ECHO_UDP_PORT } from '../mpls/oam/EchoCodec';
 import { isEchoLoopbackDestination, isEchoRequestPacket } from '../mpls/oam/EchoAgent';
 import { lookupVrfRoute, vrfRoutes, type VrfRoute, type VrfRouteSources, type VrfStaticRouteConfig } from '../vrf/VrfForwarding';
+import type { Ikev2LocalEnd } from '../ipsec/Ikev2LocalEnd';
 import type { VrfStore } from './shells/cisco/ciscoVrfStore';
 import { LDP_ALL_ROUTERS_GROUP, LDP_PORT } from '../ldp/LdpMessages';
 import { mplsLabelStackObject } from '../icmp/IcmpExtensions';
@@ -5169,6 +5171,15 @@ export abstract class Router extends Equipment implements CredentialAuthenticato
     return addresses;
   }
 
+  _ipsecLocalEnd(address: string, preferred?: string): Ikev2LocalEnd {
+    const wanted = IPAddress.tryParse(address);
+    const owns = (iface: string): boolean => wanted !== null && this.ports.get(iface)?.getIPAddress()?.equals(wanted) === true;
+    const owners = [...this.ports.keys()].filter(owns);
+    const interfaceName = owners.find((iface) => iface === preferred)
+      ?? owners.find((iface) => this.vrfOfInterface(iface) === this.activeVrf) ?? owners[0] ?? null;
+    return { address, interfaceName, fvrf: interfaceName === null ? null : this.vrfOfInterface(interfaceName) };
+  }
+
   _ipsecInterfaceDown(iface: string): boolean {
     if (/^(Tunnel|Loopback)/i.test(iface)) return false;
     const port = this.ports.get(iface);
@@ -7112,6 +7123,8 @@ export abstract class Router extends Equipment implements CredentialAuthenticato
   _ipsecInterfaceMtu(iface: string): number | undefined {
     return this.ports.get(iface)?.getMTU();
   }
+
+  _secretVault(): SecretVault | undefined { return undefined; }
 
   _getOrCreateIPSecEngine(): IPSecEngine {
     if (!this.ipsecEngine) {

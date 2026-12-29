@@ -112,36 +112,32 @@ export class TacacsClientAgent {
    * exec` ouvre une session au niveau decide par le SERVEUR, et non par
    * le compte local.
    */
-  authorizeShell(
-    username: string, serverIp?: string,
-  ): Promise<{ status: TacacsAuthorStatus | 'timeout'; privLvl: number | null }> {
+  async authorizeShell(username: string, serverIp?: string): Promise<{ status: TacacsAuthorStatus | 'timeout'; privLvl: number | null }> {
+    const { status, args } = await this.authorizeService(username, 'shell', serverIp);
+    return { status, privLvl: lirePrivLvl(args) };
+  }
+
+  authorizeService(username: string, service: string, serverIp?: string): Promise<{ status: TacacsAuthorStatus | 'timeout'; args: string[] }> {
     const server = this.selectServer(serverIp);
-    if (!server) return Promise.resolve({ status: 'timeout' as const, privLvl: null });
-    const sessionId = this.nextSession();
+    if (!server) return Promise.resolve({ status: 'timeout' as const, args: [] });
     const body: TacacsBody = {
       type: 'tacacs-author-request',
       authenMethod: 6, privLvl: 1, authenType: 'ascii', service: 'login',
       user: username, port: 'tty0', remoteAddress: '0.0.0.0',
-      args: ['service=shell'],
+      args: [`service=${service}`],
     };
-    return this.exchange<{ status: TacacsAuthorStatus | 'timeout'; privLvl: number | null }>(
-      server, sessionId, 2, body,
-      (reply) => {
-        if (reply && reply.body.type === 'tacacs-author-reply') {
-          const status = reply.body.status;
-          this.getBus().publish({
-            topic: 'tacacs.author.completed',
-            payload: {
-              deviceId: this.host.id, hostname: this.host.getHostname(),
-              serverIp: server.ip, username, status, command: '',
-            },
-          });
-          return { status, privLvl: lirePrivLvl(reply.body.args) };
-        }
-        this.publishTimeout(server.ip, username, 'author');
-        return { status: 'timeout' as const, privLvl: null };
-      },
-    );
+    return this.exchange<{ status: TacacsAuthorStatus | 'timeout'; args: string[] }>(server, this.nextSession(), 2, body, (reply) => {
+      if (reply && reply.body.type === 'tacacs-author-reply') {
+        const { status, args } = reply.body;
+        this.getBus().publish({
+          topic: 'tacacs.author.completed',
+          payload: { deviceId: this.host.id, hostname: this.host.getHostname(), serverIp: server.ip, username, status, command: '' },
+        });
+        return { status, args };
+      }
+      this.publishTimeout(server.ip, username, 'author');
+      return { status: 'timeout' as const, args: [] };
+    });
   }
 
   authorize(username: string, command: string, serverIp?: string): Promise<TacacsAuthorStatus | 'timeout'> {

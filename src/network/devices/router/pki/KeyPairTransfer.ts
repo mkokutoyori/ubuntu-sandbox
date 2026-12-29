@@ -1,7 +1,8 @@
 import type { CommandInteractionPlan, InteractionStep } from '@/shell/interaction/CommandInteraction';
 import type { CiscoSecurityConfig } from '../security/CiscoSecurityConfig';
-import type { KeyFamily } from './KeyFamilies';
+import { exportedFamilies, type KeyAlgorithm, type KeyFamily } from './KeyFamilies';
 import { keyPairFromPem, keyPairToPem } from './KeyPairPem';
+import type { PkiPrivateKey } from '@/network/pki/PkiKeyPair';
 import { passphraseProblem, type PemCipher } from './TrustpointPem';
 
 export type StoredFile = { readonly error: string } | { readonly report?: string };
@@ -43,16 +44,27 @@ function fileNames(family: KeyFamily, url: string, label: string) {
   return { publicName, privateName, publicUrl: `${url.slice(0, at)}${publicName}`, privateUrl: `${url.slice(0, at)}${privateName}` };
 }
 
-export function exportKeyPairText(family: KeyFamily, host: KeyTransferHost, label: string, cipher: PemCipher, phrase: string): string {
-  const exported = keyPairToPem(label, family.find(storeOf(host), label), cipher, phrase);
-  if ('error' in exported) return exported.error;
-  return [`% Key name: ${label}`, `   Usage: ${family.usage} Key`, '   Key data:', exported.publicPem.trimEnd(), exported.privatePem.trimEnd()].join('\n');
+function exportedPairs(algorithm: KeyAlgorithm, host: KeyTransferHost, label: string, cipher: PemCipher, phrase: string) {
+  const pairs: Array<{ readonly family: KeyFamily; readonly publicPem: string; readonly privatePem: string }> = [];
+  for (const family of exportedFamilies(algorithm, storeOf(host), label)) {
+    const exported = keyPairToPem(label, family.find(storeOf(host), label), cipher, phrase);
+    if ('error' in exported) return exported;
+    pairs.push({ family, ...exported });
+  }
+  return { pairs };
 }
 
-export function exportKeyPairPlan(family: KeyFamily, host: KeyTransferHost, label: string, cipher: PemCipher, phrase: string, url: string): CommandInteractionPlan {
-  const exported = keyPairToPem(label, family.find(storeOf(host), label), cipher, phrase);
+const title = (label: string, family: KeyFamily): string[] => [`% Key name: ${label}`, `   Usage: ${family.usage} Key`];
+
+export function exportKeyPairText(algorithm: KeyAlgorithm, host: KeyTransferHost, label: string, cipher: PemCipher, phrase: string): string {
+  const exported = exportedPairs(algorithm, host, label, cipher, phrase);
+  if ('error' in exported) return exported.error;
+  return exported.pairs.flatMap(({ family, publicPem, privatePem }) => [...title(label, family), '   Key data:', publicPem.trimEnd(), privatePem.trimEnd()]).join('\n');
+}
+
+export function exportKeyPairPlan(algorithm: KeyAlgorithm, host: KeyTransferHost, label: string, cipher: PemCipher, phrase: string, url: string): CommandInteractionPlan {
+  const exported = exportedPairs(algorithm, host, label, cipher, phrase);
   if ('error' in exported) return refusal(exported.error);
-  const names = fileNames(family, url, label);
   const save = (kind: 'public' | 'private', target: string, name: string, text: string): InteractionStep[] => [
     announce(`Exporting ${kind} key...`),
     askName('Destination', name, `${kind}_name`),
@@ -70,27 +82,40 @@ export function exportKeyPairPlan(family: KeyFamily, host: KeyTransferHost, labe
   ];
   return {
     steps: [
-      { kind: 'output', lines: [`% Key name: ${label}`, `   Usage: ${family.usage} Key`] },
-      ...save('public', names.publicUrl, names.publicName, exported.publicPem),
-      ...save('private', names.privateUrl, names.privateName, exported.privatePem),
+      ...exported.pairs.flatMap(({ family, publicPem, privatePem }): InteractionStep[] => {
+        const names = fileNames(family, url, label);
+        return [
+          ...title(label, family).map(announce),
+          ...save('public', names.publicUrl, names.publicName, publicPem),
+          ...save('private', names.privateUrl, names.privateName, privatePem),
+        ];
+      }),
       finished,
     ],
   };
 }
 
-const store = (family: KeyFamily, host: KeyTransferHost, wanted: KeyPairImport, publicText: string, privateText: string): string => {
-  const read = keyPairFromPem(publicText, privateText, wanted.phrase);
-  if ('error' in read) return read.error;
-  const refused = family.keep(storeOf(host), { label: wanted.label, exportable: wanted.exportable, generatedAtMs: host.now(), privateKey: read.privateKey });
-  return refused?.error ?? '% Key pair import succeeded.';
-};
+const pemOf = (family: KeyFamily, kind: 'public' | 'private'): string => `${family.usage}_${kind}_pem`;
 
-export function importKeyPairPlan(family: KeyFamily, host: KeyTransferHost, wanted: KeyPairImport, url: string): CommandInteractionPlan {
+function store(families: readonly KeyFamily[], host: KeyTransferHost, wanted: KeyPairImport, values: ReadonlyMap<string, string>): string {
+  const read: Array<{ readonly family: KeyFamily; readonly privateKey: PkiPrivateKey }> = [];
+  for (const family of families) {
+    const pair = keyPairFromPem(values.get(pemOf(family, 'public')) ?? '', values.get(pemOf(family, 'private')) ?? '', wanted.phrase);
+    if ('error' in pair) return pair.error;
+    read.push({ family, privateKey: pair.privateKey });
+  }
+  for (const { family, privateKey } of read) {
+    const refused = family.keep(storeOf(host), { label: wanted.label, exportable: wanted.exportable, generatedAtMs: host.now(), privateKey });
+    if (refused) return refused.error;
+  }
+  return '% Key pair import succeeded.';
+}
+
+export function importKeyPairPlan(families: readonly KeyFamily[], host: KeyTransferHost, wanted: KeyPairImport, url: string): CommandInteractionPlan {
   const problem = passphraseProblem(wanted.phrase);
   if (problem) return refusal(problem);
-  const names = fileNames(family, url, wanted.label);
-  const load = (kind: 'public' | 'private', title: string, target: string, name: string): InteractionStep[] => [
-    announce(title),
+  const load = (family: KeyFamily, kind: 'public' | 'private', target: string, name: string): InteractionStep[] => [
+    announce(family.importing[kind]),
     askName('Source', name, `${kind}_name`),
     {
       kind: 'run',
@@ -100,28 +125,24 @@ export function importKeyPairPlan(family: KeyFamily, host: KeyTransferHost, want
         rt.output(`Reading file from ${source}`);
         const read = await host.read(source);
         if ('error' in read) { rt.output(read.error); rt.values.set(STOPPED, kind); return; }
-        rt.values.set(`${kind}_pem`, read.text);
+        rt.values.set(pemOf(family, kind), read.text);
       },
     },
     leaveWhenStopped,
   ];
   return {
     steps: [
-      ...load('public', family.importing.public, names.publicUrl, names.publicName),
-      ...load('private', family.importing.private, names.privateUrl, names.privateName),
-      {
-        kind: 'run',
-        run: async (rt) => {
-          if (rt.values.has(STOPPED)) return;
-          rt.output(store(family, host, wanted, rt.values.get('public_pem') ?? '', rt.values.get('private_pem') ?? ''));
-        },
-      },
+      ...families.flatMap((family) => {
+        const names = fileNames(family, url, wanted.label);
+        return [...load(family, 'public', names.publicUrl, names.publicName), ...load(family, 'private', names.privateUrl, names.privateName)];
+      }),
+      { kind: 'run', run: async (rt) => { if (!rt.values.has(STOPPED)) rt.output(store(families, host, wanted, rt.values)); } },
       finished,
     ],
   };
 }
 
-export function importKeyPairPastePlan(family: KeyFamily, host: KeyTransferHost, wanted: KeyPairImport): CommandInteractionPlan {
+export function importKeyPairPastePlan(families: readonly KeyFamily[], host: KeyTransferHost, wanted: KeyPairImport): CommandInteractionPlan {
   const problem = passphraseProblem(wanted.phrase);
   if (problem) return refusal(problem);
   const paste = (storeAs: string, endsOnBlank: boolean): InteractionStep => ({
@@ -133,11 +154,13 @@ export function importKeyPairPastePlan(family: KeyFamily, host: KeyTransferHost,
   });
   return {
     steps: [
-      { kind: 'output', lines: [`% Enter PEM-formatted public ${family.usage} key or certificate.`, '% End with a blank line or "quit" on a line by itself.'] },
-      paste('public_pem', true),
-      { kind: 'output', lines: [`% Enter PEM-formatted encrypted private ${family.usage} key.`, '% End with "quit" on a line by itself.'] },
-      paste('private_pem', false),
-      { kind: 'run', run: async (rt) => { rt.output(store(family, host, wanted, rt.values.get('public_pem') ?? '', rt.values.get('private_pem') ?? '')); } },
+      ...families.flatMap((family): InteractionStep[] => [
+        { kind: 'output', lines: [`% Enter PEM-formatted public ${family.usage} key or certificate.`, '% End with a blank line or "quit" on a line by itself.'] },
+        paste(pemOf(family, 'public'), true),
+        { kind: 'output', lines: [`% Enter PEM-formatted encrypted private ${family.usage} key.`, '% End with "quit" on a line by itself.'] },
+        paste(pemOf(family, 'private'), false),
+      ]),
+      { kind: 'run', run: async (rt) => { rt.output(store(families, host, wanted, rt.values)); } },
     ],
   };
 }
