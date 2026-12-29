@@ -52,6 +52,7 @@ export interface CertificateVerifierOptions {
   readonly missingOcspOk?: boolean;
   readonly partialChain?: boolean;
   readonly unconstrainedAnchors?: boolean;
+  readonly outOfDateLeafOk?: boolean;
 }
 
 export class CertificateVerifier {
@@ -71,6 +72,7 @@ export class CertificateVerifier {
   private readonly missingOcspOk: boolean;
   private readonly partialChain: boolean | undefined;
   private readonly unconstrainedAnchors: boolean;
+  private readonly outOfDateLeafOk: boolean;
 
   anchorSubjects(): readonly string[] {
     return this.trustAnchors.map((anchor) => anchor.subject);
@@ -93,6 +95,7 @@ export class CertificateVerifier {
     this.missingOcspOk = opts.missingOcspOk ?? false;
     this.partialChain = opts.partialChain;
     this.unconstrainedAnchors = opts.unconstrainedAnchors ?? false;
+    this.outOfDateLeafOk = opts.outOfDateLeafOk ?? false;
   }
 
   verify(
@@ -113,7 +116,8 @@ export class CertificateVerifier {
       now, securityLevel: securityLevel ?? this.securityLevel, ...(purpose === undefined ? {} : { purpose: PURPOSE_NAMES[purpose] }),
       ...(this.checksLists() ? { revocation: this.revocationScope } : {}),
     }, ({ kind, error, depth, certificate }) => {
-      if (kind !== 'failure' || this.tolerates(error, certificate)) return true;
+      const lateLeaf = this.outOfDateLeafOk && depth === 0 && (error === VERIFY_ERROR.CERT_HAS_EXPIRED || error === VERIFY_ERROR.CERT_NOT_YET_VALID);
+      if (kind !== 'failure' || lateLeaf || this.tolerates(error, certificate)) return true;
       failure ??= failedAt(depth, reasonForError(error));
       return false;
     });

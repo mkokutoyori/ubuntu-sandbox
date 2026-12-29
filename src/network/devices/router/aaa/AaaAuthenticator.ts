@@ -14,7 +14,7 @@ import type { VtyLineConfig } from '../vty/VtyLineConfig';
 import type { VtyLineConfigStore } from '../vty/VtyLineConfigStore';
 import type { HuaweiAaaService } from './HuaweiAaaService';
 import { ciscoPasswordMatches } from '../../shells/cisco/ciscoPasswordVerify';
-import { parseAuthorization } from '../../../radius/authorization';
+import { ciscoAvPairs, parseAuthorization } from '../../../radius/authorization';
 import { DEFAULT_DEAD_CRITERIA } from '../../../radius/ServerLiveness';
 import { splitDirected } from './UsernameRouting';
 import { DEFAULT_TRANSACTION_MAX_TRIES } from '../../../radius/ServerSelector';
@@ -81,7 +81,7 @@ export interface AaaAuthenticatorHost {
 }
 
 export class AaaAuthenticator {
-  private readonly radiusGrants = new Map<string, { readonly group: string; readonly privLvl: number | null }>();
+  private readonly radiusGrants = new Map<string, { readonly group: string; readonly privLvl: number | null; readonly avPairs: readonly string[] }>();
 
   constructor(private readonly router: Router) {}
 
@@ -178,6 +178,37 @@ export class AaaAuthenticator {
       }
     }
     return { allowed: true, privilegeLevel: null };
+  }
+
+  async authorizeNetwork(listName: string, username: string, service: string, password: string): Promise<readonly string[] | null> {
+    const sec = getSecurityConfig(this.router);
+    const methods = sec.aaaMethods.find((m) => m.phase === 'authorization' && m.service === 'network' && m.listName === listName)?.methods;
+    if (!sec.aaaNewModel || methods === undefined) return null;
+    for (const [i, token] of methods.entries()) {
+      if (methods[i - 1] !== 'group') continue;
+      const { verdict, avPairs } = await this.tryGroupNetwork(sec, token, username, service, password);
+      if (verdict !== 'continue') return verdict === 'accept' ? avPairs : null;
+    }
+    return null;
+  }
+
+  private async tryGroupNetwork(
+    sec: CiscoSecurityConfig, groupName: string, username: string, service: string, password: string,
+  ): Promise<{ verdict: MethodVerdict; avPairs: readonly string[] }> {
+    const group = sec.aaaGroups.get(groupName) ?? this.builtinGroup(sec, groupName);
+    if (group?.kind === 'radius') {
+      const verdict = await this.tryRadiusGroup(sec, group, username, password);
+      return { verdict, avPairs: verdict === 'accept' ? this.radiusGrants.get(username)?.avPairs ?? [] : [] };
+    }
+    const client = tacacsClientOf(this.router);
+    for (const server of client === undefined ? [] : (group?.members ?? []).map((member) => sec.tacacsServers.get(member))) {
+      if (!client || !server?.address) continue;
+      this.syncTacacsServer(client, server);
+      const { status, args } = await client.authorizeService(this.tacacsWireUsername(sec, username, server), service, server.address);
+      if (status === 'pass-add' || status === 'pass-repl') return { verdict: 'accept', avPairs: args };
+      if (status === 'fail') return { verdict: 'reject', avPairs: [] };
+    }
+    return { verdict: 'continue', avPairs: [] };
   }
 
   private async tryGroupExec(
@@ -503,7 +534,7 @@ export class AaaAuthenticator {
         selector.noteAnswer(group.name, address);
       }
       if (outcome === 'accept') {
-        this.radiusGrants.set(username, { group: group.name, privLvl: parseAuthorization([...answer.attributes]).privilegeLevel ?? null });
+        this.radiusGrants.set(username, { group: group.name, privLvl: parseAuthorization([...answer.attributes]).privilegeLevel ?? null, avPairs: ciscoAvPairs(answer.attributes) });
         return 'accept';
       }
       if (outcome === 'reject') return 'reject';

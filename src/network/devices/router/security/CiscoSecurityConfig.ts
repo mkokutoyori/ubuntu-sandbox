@@ -1,3 +1,4 @@
+import { certificateMatchLine, type AaaUsernameField, type CertificateMatch } from '../pki/PeerCertificatePolicy';
 import { renderBannerLines } from '@/network/devices/shells/cisco/ciscoBannerTokens';
 import type { EnableSecretAlgorithm } from '../../../equipment/Equipment';
 import { ServerLiveness } from '../../../radius/ServerLiveness';
@@ -291,7 +292,9 @@ export interface PkiTrustpoint {
   ipAddress?: 'none' | IPAddress | string;
   serialNumber?: 'none' | 'included';
   ecKeypair?: string;
-  certificateMap?: string;
+  certificateMatches?: CertificateMatch[];
+  authorizationList?: string;
+  authorizationUsername?: AaaUsernameField;
   password?: string;
   autoEnroll?: { percent?: number; regenerate?: boolean };
   /**
@@ -959,7 +962,9 @@ export class CiscoSecurityConfig {
       if (tp.serialNumber) lines.push(tp.serialNumber === 'none' ? ' serial-number none' : ' serial-number');
       if (tp.password !== undefined) lines.push(` password ${renderPasswordField(tp.password, 'plain', true)}`);
       if (tp.autoEnroll) lines.push(` auto-enroll${tp.autoEnroll.percent ? ` ${tp.autoEnroll.percent}` : ''}${tp.autoEnroll.regenerate ? ' regenerate' : ''}`);
-      if (tp.certificateMap) lines.push(` match certificate ${tp.certificateMap}`);
+      if (tp.authorizationList !== undefined) lines.push(` authorization list ${tp.authorizationList}`);
+      if (tp.authorizationUsername !== undefined) lines.push(` authorization username subjectname ${tp.authorizationUsername}`);
+      for (const match of tp.certificateMatches ?? []) lines.push(` ${certificateMatchLine(match)}`);
       if (tp.fingerprint) lines.push(` fingerprint ${tp.fingerprint}`);
     }
     lines.push(...certificateMapLines(this.certificateMaps));

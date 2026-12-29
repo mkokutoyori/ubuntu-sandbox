@@ -3,6 +3,10 @@ import type { PkiPrivateKey } from '../pki/PkiKeyPair';
 import type { CertificateRevocationList } from '../pki/CertificateRevocationList';
 import type { CertificateVerifier, RevocationCheckMode, VerificationResult, VerificationFailure } from '../pki/CertificateVerifier';
 
+export type PeerAuthorization =
+  | { readonly granted: false }
+  | { readonly granted: true; readonly extendedUntilMs?: number };
+
 export interface IkeCertAuthConfig {
   readonly localCert: X509Certificate;
   readonly localKey: PkiPrivateKey;
@@ -12,6 +16,9 @@ export interface IkeCertAuthConfig {
   readonly clock?: () => number;
   readonly verifier: CertificateVerifier;
   readonly peerAcceptable?: (peerIp: string, cert: X509Certificate) => string | null;
+  readonly verifyPeer?: (cert: X509Certificate, authorization?: PeerAuthorization) => VerificationResult;
+  readonly needsAuthorization?: (cert: X509Certificate) => boolean;
+  readonly authorizePeer?: (cert: X509Certificate) => Promise<PeerAuthorization>;
 }
 
 export function verificationToIkeReason(res: VerificationResult): string {

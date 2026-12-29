@@ -168,7 +168,7 @@ describe('IOS certificate server — enrollment on the wire', () => {
     await lab.client.executeCommand('crypto pki enroll TP');
     const serial = getSecurityConfig(lab.client).pkiTrustpoints.get('TP')!.localCert!.serialNumber;
     await lab.ca.executeCommand('enable');
-    expect(await lab.ca.executeCommand(`crypto pki server CS revoke ${serial}`)).toBe('');
+    expect(await lab.ca.executeCommand(`crypto pki server CS revoke 0x${serial}`)).toBe('');
     expect(await lab.ca.executeCommand('show crypto pki server CS crl')).toContain(serial);
     expect(await lab.ca.executeCommand('crypto pki server CS revoke deadbeef')).toContain('was not issued');
   });
@@ -207,9 +207,9 @@ describe('IOS certificate server — enrollment on the wire', () => {
     const serial = getSecurityConfig(lab.client).pkiTrustpoints.get('TP')!.localCert === undefined
       ? (await lab.client.executeCommand('crypto pki enroll TP'), getSecurityConfig(lab.client).pkiTrustpoints.get('TP')!.localCert!.serialNumber)
       : '';
-    expect(await lab.ca.executeCommand(`crypto pki server CS revoke ${serial}`)).toBe('');
+    expect(await lab.ca.executeCommand(`crypto pki server CS revoke 0x${serial}`)).toBe('');
     expect(await lab.ca.executeCommand('crypto pki server CS info crl')).toContain(serial);
-    expect(await lab.ca.executeCommand(`crypto pki server CS unrevoke ${serial}`)).toBe('');
+    expect(await lab.ca.executeCommand(`crypto pki server CS unrevoke 0x${serial}`)).toBe('');
     expect(await lab.ca.executeCommand('crypto pki server CS info crl')).not.toContain(`Serial Number: ${serial}`);
     await lab.ca.executeCommand('crypto pki server CS stop');
     await run(lab.client, trustpoint('http://10.9.0.1'));

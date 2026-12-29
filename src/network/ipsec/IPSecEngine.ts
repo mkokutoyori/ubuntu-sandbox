@@ -45,7 +45,6 @@ import { selectorOfPairs, selectorPairs } from './SelectorPairs';
 import { encapsulatedLength, largestInnerLength, type Encapsulation } from './EncapsulatedSize';
 import { PathClock } from '../core/time/PathClock';
 import { VENDOR_ID } from './exchange/IkeWire';
-import type { IkeCertAuthConfig } from './IkeCertAuthConfig';
 import { Logger } from '../core/Logger';
 import { tryIpToUint32 } from '../core/ip';
 import type { InnerAuthServer, InnerAuthPeer } from '../radius/eaptls/InnerAuth';
@@ -107,7 +106,7 @@ import {
 } from './observables';
 import { IPSecSignalRefreshActor } from './actors';
 import { PkiKeyPair } from '../pki/PkiKeyPair';
-import { verificationToIkeReason } from './IkeCertAuthConfig';
+import { verificationToIkeReason, type IkeCertAuthConfig, type PeerAuthorization } from './IkeCertAuthConfig';
 import { bestLocalMatch, localCriteriaLines, localEndMatches, type Ikev2LocalEnd } from './Ikev2LocalEnd';
 import { ikev2PolicyView } from './views/Ikev2PolicyView';
 import type { X509Certificate } from '../pki/X509Certificate';
@@ -756,7 +755,12 @@ const ANY_PEER = '0.0.0.0';
 const PROFILE_ENTRY_SEQUENCE = 0;
 const PUBLIC_KEY_AUTHENTICATION = /^(?:rsa|ecdsa)-sig/;
 
-interface InitiatorNegotiation {
+interface CertificateAuthorizing {
+  askingAuthorization?: boolean;
+  peerAuthorization?: PeerAuthorization;
+}
+
+interface InitiatorNegotiation extends CertificateAuthorizing {
   readonly entry: CryptoMapEntry;
   readonly egressIface: string;
   readonly localIP: string;
@@ -784,7 +788,7 @@ interface InitiatorNegotiation {
   over: boolean;
 }
 
-interface ResponderNegotiation {
+interface ResponderNegotiation extends CertificateAuthorizing {
   readonly offer: IkeOfferMessage;
   readonly responderSpi: string;
   readonly dstIp: string;
@@ -1100,7 +1104,7 @@ export class IPSecEngine implements IProtocolEngine {
     const signing = this.trustpointCertAuth.get(profile.signTrustpoint ?? '') ?? this.ikeCertAuth;
     const verifying = this.trustpointCertAuth.get(profile.verifyTrustpoint ?? '') ?? signing;
     return signing === null || verifying === null ? signing
-      : { ...signing, trustAnchors: verifying.trustAnchors, verifier: verifying.verifier, revocationCheck: verifying.revocationCheck };
+      : { ...verifying, localCert: signing.localCert, localKey: signing.localKey };
   }
 
   private isakmpAsksForPreSharedKeysOnly(entry: CryptoMapEntry | null | undefined): boolean {
@@ -4181,6 +4185,35 @@ export class IPSecEngine implements IProtocolEngine {
     return verificationToIkeReason(verdict);
   }
 
+  private peerCertificateRefusal(peer: string, certAuth: IkeCertAuthConfig, certificate: X509Certificate, authorization?: PeerAuthorization): string | null {
+    const verdict = certAuth.verifyPeer?.(certificate, authorization) ?? certAuth.verifier.verify(certificate);
+    if (verdict.ok === false) return this.refusedCertificate(peer, certificate, verdict);
+    if (certAuth.needsAuthorization?.(certificate) === true && authorization?.granted !== true) {
+      this.cryptoSyslog('notifications', 'IKMP_INVAL_CERT', `Certificate received from ${peer} is bad: certificate invalid`);
+      return 'Certificate not authorized';
+    }
+    return certAuth.peerAcceptable?.(peer, certificate) ?? null;
+  }
+
+  private afterPeerAuthorization(
+    certAuth: IkeCertAuthConfig | null, payload: X509CertPayload | undefined, negotiation: CertificateAuthorizing,
+    stillOpen: () => boolean, proceed: () => void,
+  ): void {
+    const certificate = payload?.cert as X509Certificate | undefined;
+    if (certificate === undefined || negotiation.peerAuthorization !== undefined || certAuth?.authorizePeer === undefined
+      || certAuth.needsAuthorization?.(certificate) !== true) {
+      proceed();
+      return;
+    }
+    if (negotiation.askingAuthorization === true) return;
+    negotiation.askingAuthorization = true;
+    const settle = (authorization: PeerAuthorization): void => {
+      negotiation.peerAuthorization = authorization;
+      if (stillOpen()) proceed();
+    };
+    void certAuth.authorizePeer(certificate).then(settle, () => settle({ granted: false }));
+  }
+
   private cryptoSyslog(severity: 'errors' | 'warnings' | 'notifications' | 'informational', mnemonic: string, text: string, facility = 'crypto'): void {
     (this.router as unknown as { getLoggingConfig?: () => { append: (s: string, t: string, m: string, r?: boolean, mn?: string) => void } | null })
       .getLoggingConfig?.()?.append(severity, facility, text, true, mnemonic);
@@ -4477,6 +4510,11 @@ export class IPSecEngine implements IProtocolEngine {
       return;
     }
     const accept = msg.accept ?? {};
+    this.afterPeerAuthorization(pending.offer.authMode === 'eap' ? null : this.certAuthOf(pending.entry), accept.certPayload, pending, () => !pending.over,
+      () => this.continueInitiator(srcIp, pending, msg, accept));
+  }
+
+  private continueInitiator(srcIp: string, pending: InitiatorNegotiation, msg: IkeExchangeMessage, accept: IkeAcceptPart): void {
     if (msg.kind === 'transaction') this.continueTransaction(srcIp, pending, msg, accept);
     else if (msg.kind === 'main') this.continueMainMode(srcIp, pending, msg, accept);
     else if (msg.kind === 'aggressive') this.continueAggressiveMode(srcIp, pending, msg, accept);
@@ -4794,9 +4832,7 @@ export class IPSecEngine implements IProtocolEngine {
     if (certAuth) {
       if (!accept.certPayload) return 'Certificate unknown';
       const peerCert = accept.certPayload.cert as X509Certificate;
-      const peerVerdict = certAuth.verifier.verify(peerCert);
-      if (peerVerdict.ok === false) return this.refusedCertificate(srcIp, peerCert, peerVerdict);
-      const unwanted = certAuth.peerAcceptable?.(srcIp, peerCert) ?? null;
+      const unwanted = this.peerCertificateRefusal(srcIp, certAuth, peerCert, pending.peerAuthorization);
       if (unwanted !== null) return unwanted;
       if (!PkiKeyPair.verify(peerCert.publicKey, signed, accept.certPayload.authSignature)) return 'Certificate signature invalid';
       const localVerdict = certAuth.verifier.verify(certAuth.localCert);
@@ -4894,8 +4930,13 @@ export class IPSecEngine implements IProtocolEngine {
     if (msg.eap !== undefined) this.answerEap(srcIp, session, msg);
     else if (msg.kind === 'transaction') this.answerTransaction(srcIp, session, msg);
     else if (msg.kind === 'main' && msg.number === 3) this.answerMainKeyExchange(srcIp, dstIp, session, msg);
-    else if (msg.kind === 'auth') this.answerAuth(srcIp, dstIp, session, msg);
-    else this.answerPhaseOneProof(srcIp, dstIp, session, msg);
+    else {
+      const certAuth = this.servingEntryRefusal(srcIp, session) === null ? this.certAuthOf(session.peerEntry) : null;
+      this.afterPeerAuthorization(certAuth, session.offer.certPayload, session, () => this.respondingIke.get(srcIp) === session, () => {
+        if (msg.kind === 'auth') this.answerAuth(srcIp, dstIp, session, msg);
+        else this.answerPhaseOneProof(srcIp, dstIp, session, msg);
+      });
+    }
   }
 
   private responderHeader(session: ResponderNegotiation, messageId: number): IkeHeader {
@@ -5073,7 +5114,7 @@ export class IPSecEngine implements IProtocolEngine {
     });
   }
 
-  private initiatorProofRefusal(srcIp: string, session: ResponderNegotiation): string | null {
+  private servingEntryRefusal(srcIp: string, session: ResponderNegotiation): string | null {
     const { offer } = session;
     const isV2 = offer.version === 2;
     const compatible = this.entriesForPeer(offer.identity, srcIp).filter((entry) => this.acceptsExchange(entry, offer));
@@ -5085,15 +5126,22 @@ export class IPSecEngine implements IProtocolEngine {
     session.peerEntry = this.entryServing(recognised, offer, srcIp) ?? compatible[0] ?? (isV2 ? this.tunnelEntryFor(presented, localEnd, shown) : null);
     const peerEntry = session.peerEntry;
     if (isV2 && !(this.profileServesLocalEnd(peerEntry, localEnd) && this.profileMatches(peerEntry, presented, shown))) return 'Peer ID mismatch';
+    return null;
+  }
+
+  private initiatorProofRefusal(srcIp: string, session: ResponderNegotiation): string | null {
+    const { offer } = session;
+    const isV2 = offer.version === 2;
+    const unserved = this.servingEntryRefusal(srcIp, session);
+    if (unserved !== null) return unserved;
+    const { peerEntry } = session;
     const certAuth = this.certAuthOf(peerEntry);
     const usingEap = offer.authMode === 'eap';
     const usingCert = !usingEap && offer.authMode !== 'rsa-encr' && (offer.authMode === 'x509' || !!certAuth);
     if (usingCert) {
       if (!certAuth || !offer.certPayload) return 'Certificate unknown';
       const peerCert = offer.certPayload.cert as X509Certificate;
-      const peerVerdict = certAuth.verifier.verify(peerCert);
-      if (peerVerdict.ok === false) return this.refusedCertificate(srcIp, peerCert, peerVerdict);
-      const unwanted = certAuth.peerAcceptable?.(srcIp, peerCert) ?? null;
+      const unwanted = this.peerCertificateRefusal(srcIp, certAuth, peerCert, session.peerAuthorization);
       if (unwanted !== null) return unwanted;
       const signed = `${offer.natSource ?? srcIp}|${offer.destination}|${offer.initiatorSpi}`;
       if (!PkiKeyPair.verify(peerCert.publicKey, signed, offer.certPayload.authSignature)) return 'Certificate signature invalid';
@@ -5560,6 +5608,8 @@ export class IPSecEngine implements IProtocolEngine {
       this.createFailedIKESA(peerIP, 'initiator', 'Local address not owned');
       return false;
     }
+    const waiting = this.pendingIke.get(peerIP);
+    if (waiting?.askingAuthorization === true && waiting.peerAuthorization === undefined) return false;
     const localIP = entry.localAddress ?? (this.getLocalIP(egressIface) || '');
     const apparentSrcIP = this.getApparentSourceIP(localIP, peerIP);
 

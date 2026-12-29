@@ -7,6 +7,11 @@
  *   - Boot sequence: Cisco IOS bootstrap
  */
 
+import type { IkeCertAuthConfig } from '../ipsec/IkeCertAuthConfig';
+import { ciscoClockReading } from './shells/cisco/CiscoCommonShow';
+import {
+  authorizeThroughAaa, certificateIsAcceptable, certificateIsLenient, PKI_AAA_PASSWORD, type CertificateLeniency,
+} from './router/pki/PeerCertificatePolicy';
 import { registerDeviceFamily } from './deviceFamilies';
 import { ciscoSshIdentification } from '@/network/protocols/ssh/serverIdentification';
 import { C2900_SOFTWARE, ciscoSoftwareBanner, type CiscoSoftwareIdentity } from './shells/cisco/CiscoPlatform';
@@ -151,22 +156,34 @@ export class CiscoRouter extends Router {
     localKey: import('../pki/PkiKeyPair').PkiPrivateKey;
     trustAnchors: readonly import('../pki/X509Certificate').X509Certificate[];
     crls?: readonly import('../pki/CertificateRevocationList').CertificateRevocationList[];
-    certificateMap?: () => string | undefined;
+    peerPolicy?: import('./router/security/CiscoSecurityConfig').PkiTrustpoint;
     crlSource?: (cert: import('../pki/X509Certificate').X509Certificate) => import('../pki/CertificateRevocationList').CertificateRevocationList | null;
     trustpoint?: string;
     revocationCheck?: 'none' | 'crl' | 'crl-strict' | 'ocsp';
     clock?: () => number;
     ocspResponder?: import('../pki/OcspResponder').IOcspResponder;
   }): void {
-    const verifier = new CertificateVerifierImpl({
+    const verifierWith = (leniency: { outOfDateLeafOk?: boolean; revocation?: boolean }) => new CertificateVerifierImpl({
       trustAnchors: config.trustAnchors,
       crls: config.crls,
       crlSource: config.crlSource,
-      revocationCheck: config.revocationCheck ?? 'none',
+      revocationCheck: leniency.revocation === false ? 'none' : config.revocationCheck ?? 'none',
+      outOfDateLeafOk: leniency.outOfDateLeafOk,
       revocationScope: 'leaf',
       clock: config.clock ?? (() => this.getSystemClockMs()),
       ocspResponder: config.ocspResponder,
     });
+    const verifier = verifierWith({});
+    const clock = config.clock ?? (() => this.getSystemClockMs());
+    const { peerPolicy } = config;
+    const permits = (label: string, certificate: import('../pki/X509Certificate').X509Certificate) => this._ikeCertificateMapPermits(label, certificate);
+    const lenient = (leniency: CertificateLeniency, certificate: import('../pki/X509Certificate').X509Certificate) =>
+      certificateIsLenient(peerPolicy?.certificateMatches, leniency, certificate, permits);
+    const verifyPeer: IkeCertAuthConfig['verifyPeer'] = (certificate, authorization) => verifierWith({
+      outOfDateLeafOk: lenient('allow expired-certificate', certificate)
+        || (authorization?.granted === true && (authorization.extendedUntilMs ?? 0) >= clock()),
+      revocation: !lenient('skip revocation-check', certificate),
+    }).verify(certificate);
     this._getOrCreateIPSecEngine().setIkeCertAuth({
       localCert: config.localCert,
       localKey: config.localKey,
@@ -175,10 +192,18 @@ export class CiscoRouter extends Router {
       revocationCheck: config.revocationCheck,
       clock: config.clock ?? (() => this.getSystemClockMs()),
       verifier,
-      peerAcceptable: (_peer, certificate) => {
-        const label = config.certificateMap?.();
-        return label === undefined || this._ikeCertificateMapPermits(label, certificate) ? null : 'Certificate not permitted by the certificate map';
-      },
+      peerAcceptable: (_peer, certificate) =>
+        (certificateIsAcceptable(peerPolicy?.certificateMatches, certificate, permits) ? null : 'Certificate not permitted by the certificate map'),
+      verifyPeer,
+      needsAuthorization: (certificate) => peerPolicy?.authorizationList !== undefined && !lenient('skip authorization-check', certificate)
+        && verifyPeer(certificate, { granted: true, extendedUntilMs: Number.POSITIVE_INFINITY }).ok,
+      ...(peerPolicy === undefined ? {} : {
+        authorizePeer: (certificate) => authorizeThroughAaa(peerPolicy, certificate, {
+          now: clock,
+          clockOffsetMinutes: () => ciscoClockReading(this).offsetMin,
+          authorizeNetwork: (list, username) => this.getAaaAuthenticator().authorizeNetwork(list, username, 'pki', PKI_AAA_PASSWORD),
+        }),
+      }),
     }, config.trustpoint);
   }
 
