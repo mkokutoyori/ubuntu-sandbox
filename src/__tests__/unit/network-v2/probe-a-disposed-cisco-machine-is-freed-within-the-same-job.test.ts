@@ -9,22 +9,18 @@
  * table of a machine in service, built once.
  */
 import { beforeAll, describe, expect, it } from 'vitest';
-import { setFlagsFromString } from 'v8';
-import { runInNewContext } from 'vm';
 import { CiscoRouter } from '@/network/devices/CiscoRouter';
 import { CiscoSwitch } from '@/network/devices/CiscoSwitch';
 import { EquipmentRegistry } from '@/network/equipment/EquipmentRegistry';
 import { forgetValuesInUse } from '@/lib/Reclaimable';
-
-setFlagsFromString('--expose_gc');
-const collect = runInNewContext('gc') as () => void;
+import { collectNow } from '../../support/heldMemory';
 
 const ROUNDS = 12;
 const ALLOWED_GROWTH = 15_000_000;
 
 function heapAfterCollection(): number {
   forgetValuesInUse();
-  collect();
+  collectNow();
   return process.memoryUsage().heapUsed;
 }
 

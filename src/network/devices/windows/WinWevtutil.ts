@@ -18,16 +18,16 @@
 
 import { ERROR_ACCESS_DENIED } from './win32ErrorText';
 import { channelType, isolationOf } from './eventlog/ChannelFacts';
-import { simulationDate, simulationNowMs } from '@/network/core/SystemClock';
+import { simulationNowMs } from '@/network/core/SystemClock';
 import { ZonedDate } from '@/network/core/time/ZonedDate';
 import { formatDotNetDate } from '@/powershell/runtime/dotnetDateFormat';
 
 import type { WinCommandContext } from './WinCommandExecutor';
 import { requireWindowsService } from './WinFeatureGate';
-import { parseEventXPath, type XPathEvent } from './WinEventXPath';
+import { parseEventXPath } from './WinEventXPath';
 import { describeEvent } from './eventlog/EventDescriptor';
 import { renderEventXml, systemTime, xmlEscape } from './eventlog/EventXml';
-import { LOG_SIZE_STEP_BYTES, MIN_LOG_BYTES } from './PSEventLogProvider';
+import { LOG_SIZE_STEP_BYTES, MIN_LOG_BYTES, type EventLogEntry } from './PSEventLogProvider';
 
 /** Les verbes tenus, forme longue → forme courte. */
 const VERBS: Record<string, string> = {
@@ -371,10 +371,10 @@ function localDate(ctx: WinCommandContext, date: Date): string {
   return formatDotNetDate(ZonedDate.in(date.getTime(), ctx.timezone), "yyyy-MM-dd'T'HH:mm:ss.fff");
 }
 
-function renderText(ctx: WinCommandContext, logName: string, e: QueryEvent): string {
+function renderText(ctx: WinCommandContext, logName: string, e: EventLogEntry, ordinal: number): string {
   const descriptor = describeEvent(e);
   return [
-    `Event[${e.ordinal}]:`,
+    `Event[${ordinal}]:`,
     `  Log Name: ${logName}`,
     `  Source: ${e.source}`,
     `  Date: ${localDate(ctx, e.timeGenerated)}`,
@@ -385,17 +385,15 @@ function renderText(ctx: WinCommandContext, logName: string, e: QueryEvent): str
     `  Keyword: ${descriptor.keywordNames.length === 0 ? 'N/A' : descriptor.keywordNames.join(', ')}`,
     `  User: N/A`,
     `  User Name: N/A`,
-    `  Computer: ${e.computer}`,
+    `  Computer: ${ctx.hostname.toUpperCase()}`,
     `  Description: `,
     e.message,
   ].join('\n');
 }
 
-interface QueryEvent extends XPathEvent {
-  index: number;
-  message: string;
-  computer: string;
-  ordinal: number;
+interface QueriedLog {
+  readonly channel: string;
+  readonly entries: readonly EventLogEntry[];
 }
 
 function bookmarkRecordId(content: string): number | null {
@@ -448,11 +446,11 @@ function queryEvents(ctx: WinCommandContext, cmd: ParsedCommand): string {
   }
 
   const now = ctx.eventLog?.now?.() ?? simulationNowMs();
-  let events = source.filter((e) => parsed.predicate!(e, now) && (after === null || e.index > after));
+  let events = source.entries.filter((e) => parsed.predicate!(e, now) && (after === null || e.index > after));
   if (!reverse) events = events.reverse();
   if (count !== undefined) events = events.slice(0, count);
 
-  const logName = fromFile ? (source[0]?.channel ?? target) : target;
+  const logName = source.channel;
   const savePath = opt(cmd, 'savebookmark');
   if (savePath !== undefined && events.length > 0) {
     const newest = events.reduce((highest, e) => Math.max(highest, e.index), 0);
@@ -463,50 +461,22 @@ function queryEvents(ctx: WinCommandContext, cmd: ParsedCommand): string {
     return 'No events found that match the specified selection criteria.';
   }
 
-  const rendered = events.map((e, i) => {
-    const ev = { ...e, ordinal: i };
-    return format === 'text'
-      ? renderText(ctx, logName, ev)
-      : renderEventXml(ev, { channel: logName, computer: ev.computer }, format === 'renderedxml');
-  }).join(format === 'text' ? '\n\n' : '\n');
+  const origin = { channel: logName, computer: ctx.hostname.toUpperCase() };
+  const rendered = events
+    .map((e, ordinal) => (format === 'text' ? renderText(ctx, logName, e, ordinal) : renderEventXml(e, origin, format === 'renderedxml')))
+    .join(format === 'text' ? '\n\n' : '\n');
   const root = opt(cmd, 'element');
   return format !== 'text' && root !== undefined ? `<${root}>\n${rendered}\n</${root}>` : rendered;
 }
 
-interface SourceEvent extends QueryEvent { channel?: string }
-
-function readChannel(ctx: WinCommandContext, logName: string): SourceEvent[] | null {
+function readChannel(ctx: WinCommandContext, logName: string): QueriedLog | null {
   const entries = ctx.eventLog?.getEntriesStructured(logName, {});
-  if (!entries) return null;
-  const computer = ctx.hostname.toUpperCase();
-  return entries.map((e, i) => ({
-    index: e.index ?? 0,
-    eventId: e.eventId,
-    source: e.source,
-    entryType: e.entryType ?? 'Information',
-    timeGenerated: e.timeGenerated ?? simulationDate(),
-    data: e.data,
-    message: e.message,
-    computer,
-    ordinal: i,
-  }));
+  return entries ? { channel: logName, entries } : null;
 }
 
-function readExportedLog(ctx: WinCommandContext, path: string): SourceEvent[] | null {
+function readExportedLog(ctx: WinCommandContext, path: string): QueriedLog | null {
   const exported = ctx.eventLog?.readExportedEntries?.(path);
-  if (exported === null || exported === undefined) return null;
-  const computer = ctx.hostname.toUpperCase();
-  return exported.entries.map((entry) => ({
-    index: entry.index,
-    timeGenerated: entry.timeGenerated,
-    entryType: entry.entryType,
-    source: entry.source,
-    eventId: entry.eventId,
-    message: entry.message,
-    computer,
-    channel: exported.channel,
-    ordinal: 0,
-  })).reverse();
+  return exported ? { channel: exported.channel, entries: [...exported.entries].reverse() } : null;
 }
 
 function exportLog(ctx: WinCommandContext, cmd: ParsedCommand): string {

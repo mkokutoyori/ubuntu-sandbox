@@ -1,6 +1,8 @@
 import type { PkiPrivateKey } from '@/network/pki/PkiKeyPair';
 import { materialToPrivateKey, privateKeyToMaterial } from '@/crypto/rsa';
 import { routerRsaKey, type RouterRsaKey } from '../../../ipsec/RouterRsaKey';
+import { SshHostKey } from '../../../protocols/ssh/SshHostKey';
+import type { DeviceHostKeySpec } from '../../../protocols/ssh/server/DeviceHostKey';
 import type { CiscoSecurityConfig, CryptoRsaKey, RsaKeyUsage } from '../security/CiscoSecurityConfig';
 import { ecKeySizeOf, withEcKey } from './EcKeyPairs';
 import type { ExportableKey, Refused } from './KeyPairPem';
@@ -25,10 +27,20 @@ export interface KeyFamily {
   keep(store: KeyStore, imported: ImportedKeyPair): Refused | null;
 }
 
-export function rsaKeyOf(hostname: string, key: Pick<CryptoRsaKey, 'modulus' | 'material' | 'usage'>): RouterRsaKey | null {
-  if (key.material === undefined) return routerRsaKey(key.usage === 'encryption' ? `${hostname}.encryption` : hostname, key.modulus);
+export function rsaKeyOf(hostname: string, key: Pick<CryptoRsaKey, 'modulus' | 'material' | 'usage' | 'origin'>): RouterRsaKey | null {
+  const origin = key.origin ?? hostname;
+  if (key.material === undefined) return routerRsaKey(key.usage === 'encryption' ? `${origin}.encryption` : origin, key.modulus);
   const privateKey = materialToPrivateKey(key.material);
   return privateKey === null ? null : { privateKey, publicKey: { n: privateKey.n, e: privateKey.e } };
+}
+
+export function rsaHostKeySpecOf(hostname: string, pair: CryptoRsaKey | undefined): DeviceHostKeySpec {
+  if (pair?.material === undefined) return { algorithm: 'ssh-rsa', bits: pair?.modulus, origin: pair?.origin };
+  const read = (): SshHostKey | null => {
+    const held = rsaKeyOf(hostname, pair);
+    return held === null ? null : SshHostKey.ofRsa(held.privateKey, hostname);
+  };
+  return { algorithm: 'ssh-rsa', privateKeyFile: { tag: pair.material, read } };
 }
 
 export const EC_KEYS: KeyFamily = {

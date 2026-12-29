@@ -8,8 +8,6 @@
  * the arguments of one call (`Maximum call stack size exceeded`). Six pass on both sides: the five of `what was written stays as it was written`, which pin that
  * sharing the rows changes neither a file, nor a copy, nor the redo, nor an archived log, nor a recovery, and the large table found again after a crash.
  */
-import { setFlagsFromString } from 'node:v8';
-import { runInNewContext } from 'node:vm';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { LinuxServer } from '@/network/devices/LinuxServer';
 import { fileTextByteLength } from '@/crypto/encoding';
@@ -20,9 +18,7 @@ import { DataPumpEngine } from '@/database/oracle/datapump/DataPumpEngine';
 import { parseDatafileImage } from '@/database/oracle/storage/DatafileImage';
 import { parseRedoStream, type RedoRecord } from '@/database/oracle/storage/RedoStream';
 import { parseBackupPieceImage } from '@/terminal/subshells/rman/core/BackupPieceImage';
-
-setFlagsFromString('--expose-gc');
-const collectGarbage = runInNewContext('gc') as () => void;
+import { heldBy } from '../../support/heldMemory';
 
 const ORADATA = '/u01/app/oracle/oradata/ORCL';
 const ROWS = 20_000;
@@ -35,18 +31,7 @@ let db: OracleDatabase;
 const sql = async (...lines: string[]): Promise<string> =>
   String(await server.executeCommand(`su - oracle -c "sqlplus -s / as sysdba" <<'FIN'\nset pages 0 lines 900 feedback off trimspool on\nalter session set current_schema = hr;\n${lines.join('\n')}\nexit\nFIN`)).trim();
 
-const heldAfter = async (act: () => unknown): Promise<number> => {
-  const settled = async (): Promise<number> => {
-    for (let round = 0; round < 2; round++) {
-      await new Promise((resolve) => setTimeout(resolve, 0));
-      collectGarbage();
-    }
-    return process.memoryUsage().heapUsed;
-  };
-  const before = await settled();
-  await act();
-  return await settled() - before;
-};
+const heldAfter = async (act: () => unknown): Promise<number> => (await heldBy(async () => { await act(); })).bytes;
 
 const contentOf = (path: string): string => server.readFileForEditor(path) ?? '';
 const rowsOf = (table: string): StorageRow[] => db.storage.getRows('HR', table);

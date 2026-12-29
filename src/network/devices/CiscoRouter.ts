@@ -20,7 +20,8 @@ import { ciscoSshIdentification } from '@/network/protocols/ssh/serverIdentifica
 import { C2900_SOFTWARE, ciscoSoftwareBanner, type CiscoSoftwareIdentity } from './shells/cisco/CiscoPlatform';
 import { effectiveIosSshAlgorithms, iosSshClientProfile, iosSshTransportPolicy } from './router/security/CiscoSshAlgorithms';
 import type { SshClientProfile } from '../protocols/ssh/SshClientProfile';
-import type { SshHostKey, SshKeyAlgorithm } from '../protocols/ssh/SshHostKey';
+import type { SshHostKey } from '../protocols/ssh/SshHostKey';
+import type { DeviceHostKeySpec } from '../protocols/ssh/server/DeviceHostKey';
 import type { SshTransportPolicy } from '../protocols/ssh/server/ISshServerContext';
 import { Router } from './Router';
 import type { Ipv4SendRequest } from '../layers/internet/Ipv4Egress';
@@ -56,7 +57,7 @@ import { RadiusClientAgent } from '../radius/RadiusClientAgent';
 import { RadiusServerAgent } from '../radius/RadiusServerAgent';
 import { certificateMapPermits } from './router/pki/CertificateMap';
 import type { IkeRsaProvider } from '../ipsec/IPSecTypes';
-import { rsaKeyOf } from './router/pki/KeyFamilies';
+import { rsaHostKeySpecOf, rsaKeyOf } from './router/pki/KeyFamilies';
 import { RadiusAccountingClient } from '../radius/RadiusAccountingClient';
 import { CoaListener, type CoaSessionHandler } from '../radius/CoaListener';
 import { CoaClient } from '../radius/CoaClient';
@@ -149,7 +150,7 @@ export class CiscoRouter extends Router {
    * config and the service can never disagree.
    */
   override hasSshHostKeys(): boolean {
-    return getSecurityConfig(this).rsaKeyFor('signature') !== undefined;
+    return getSecurityConfig(this).sshKeyPair() !== undefined;
   }
 
   override _secretVault(): SecretVault { return getSecurityConfig(this).secrets; }
@@ -665,8 +666,8 @@ export class CiscoRouter extends Router {
     return getSecurityConfig(this).sshPubkeys.admits(user, offeredKeyMaterial);
   }
 
-  protected override sshHostKeySpec(): { algorithm: SshKeyAlgorithm; bits?: number } {
-    return { algorithm: 'ssh-rsa', bits: getSecurityConfig(this).rsaKeyFor('signature')?.modulus };
+  protected override sshHostKeySpec(): DeviceHostKeySpec {
+    return rsaHostKeySpecOf(this.getHostname(), getSecurityConfig(this).sshKeyPair());
   }
 
   protected createShell(): IRouterShell {

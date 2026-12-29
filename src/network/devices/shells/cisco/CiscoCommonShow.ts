@@ -1207,8 +1207,11 @@ export function showIpSsh(ssh: {
   // coquetterie : c'est ainsi qu'un operateur voit d'un coup d'oeil que
   // `ip ssh version 2` n'a pas ete pose.
   const version = !ssh || ssh.version === 1 ? '1.99' : `${ssh.version}.0`;
+  const status = hostkeyModulus === null
+    ? [`SSH Disabled - version ${version}`, '%Please create RSA keys to enable SSH (and of atleast 768 bits for SSH v2).']
+    : [`SSH Enabled - version ${version}`];
   const lines = [
-    `SSH Enabled - version ${version}`,
+    ...status,
     `Authentication timeout: ${ssh?.timeoutSec ?? 120} secs;`
       + ` Authentication retries: ${ssh?.authRetries ?? 3}`,
     `Minimum expected Diffie Hellman key size : ${ssh?.dhMinBits ?? 1024} bits`,

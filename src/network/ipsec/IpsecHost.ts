@@ -1,3 +1,4 @@
+import type { IPAddress } from '../core/types';
 import type { X509Certificate } from '../pki/X509Certificate';
 import type { IkeRsaProvider } from './IPSecTypes';
 import type { RouterHostsTable } from '../devices/router/dns/RouterHostsTable';
@@ -10,6 +11,8 @@ export interface IpsecHost {
   _sendNatTKeepalive(destIp: string, sourceIp?: string): boolean;
   _getHostnameInternal(): string;
   _getHostsTable(): RouterHostsTable;
+  resolveHostname?(name: string): Promise<IPAddress | null>;
+  _installReverseRoutes?(routes: readonly import('./ReverseRoute').ReverseRoute[]): void;
   _ipsecLocalIp(iface: string): string | null;
   _ipsecLocalIps(): string[];
   _ipsecLocalEnd?(address: string, preferred?: string): import('./Ikev2LocalEnd').Ikev2LocalEnd;

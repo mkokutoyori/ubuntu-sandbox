@@ -121,7 +121,8 @@ import { ikev2PolicyView } from './views/Ikev2PolicyView';
 import type { X509Certificate } from '../pki/X509Certificate';
 import type { VerificationFailure } from '../pki/CertificateVerifier';
 import { displayedSerial } from '../devices/router/pki/CertificateDisplay';
-import { DdnsResolver } from './DdnsResolver';
+import { CryptoPeerList } from './CryptoPeers';
+import { renderCryptoRoutes, reverseRouteLines, reverseRoutesOf, type ReverseRoute } from './ReverseRoute';
 import { padToWidth } from '@/network/devices/shells/cli/TextTable';
 
 
@@ -963,8 +964,8 @@ export class IPSecEngine implements IProtocolEngine {
   private readonly preSharedKeys = new IsakmpKeyTable();
   private transformSets: Map<string, TransformSet> = new Map();
   private cryptoMaps: Map<string, CryptoMap> = new Map();
-  /** `mapName:seq` → DDNS resolver for a `set peer <hostname> dynamic` entry. */
-  private ddnsResolvers: Map<string, DdnsResolver> = new Map();
+  private readonly dynamicTemplates = new WeakMap<DynamicCryptoMapEntry, CryptoMapEntry>();
+  private reverseRoutesInstalled: readonly ReverseRoute[] = [];
   private dynamicCryptoMaps: Map<string, DynamicCryptoMap> = new Map();
   /** interface name → crypto map name */
   private ifaceCryptoMap: Map<string, string> = new Map();
@@ -1968,62 +1969,117 @@ export class IPSecEngine implements IProtocolEngine {
     return map.staticEntries.get(seq)!;
   }
 
-  /**
-   * `set peer <hostname> dynamic` — resolve now via the router's real hosts
-   * table (the same lookup ping/ssh already use) and track the hostname so a
-   * later DPD-detected dead peer triggers re-resolution instead of retrying
-   * the same stale address forever. Returns an error message, or null on
-   * success.
-   */
-  setDdnsPeer(mapName: string, seq: number, hostname: string, ttlMs: number = 300_000): string | null {
-    const entry = this.getOrCreateCryptoMapEntry(mapName, seq);
-    const resolver = new DdnsResolver({
-      hostname,
-      ttlMs,
-      lookup: (h) => {
-        const ip = this.router._getHostsTable().resolve(h);
-        if (!ip) throw new Error(`Unable to resolve host ${h}`);
-        return ip;
-      },
-    });
-    let ip: string;
-    try {
-      ip = resolver.resolve();
-    } catch (e) {
-      return (e as Error).message;
-    }
-    this.ddnsResolvers.set(`${mapName}:${seq}`, resolver);
-    entry.peerHostname = hostname;
-    entry.peers = [ip];
-    return null;
+  addCryptoPeer(entry: CryptoMapEntry, address: IPAddress, isDefault: boolean): void {
+    this.peerListOf(entry).add({ address, isDefault });
+    this.peersChanged(entry);
   }
 
-  /**
-   * Called after DPD declares a peer dead: if that peer is tracked by a
-   * `set peer <hostname> dynamic` entry, invalidate the cached answer and
-   * re-resolve. A changed answer re-homes the crypto-map entry so the next
-   * negotiation attempt targets the peer's current (DDNS-updated) address.
-   */
-  private reresolveDdnsPeer(deadPeerIP: string): void {
+  addDynamicCryptoPeer(entry: CryptoMapEntry, hostname: string, isDefault: boolean): void {
+    this.peerListOf(entry).add({ hostname, address: this.knownAddressOf(hostname), isDefault });
+    this.peersChanged(entry);
+  }
+
+  removeCryptoPeer(entry: CryptoMapEntry, name?: string): void {
+    if (name === undefined) entry.peerList = undefined;
+    else this.peerListOf(entry).remove(name);
+    this.peersChanged(entry);
+  }
+
+  async resolveCryptoPeer(hostname: string): Promise<IPAddress | null> {
+    return this.knownAddressOf(hostname) ?? await this.router.resolveHostname?.(hostname) ?? null;
+  }
+
+  private knownAddressOf(hostname: string): IPAddress | undefined {
+    return IPAddress.tryParse(this.router._getHostsTable().resolve(hostname) ?? '') ?? undefined;
+  }
+
+  private peerListOf(entry: CryptoMapEntry): CryptoPeerList {
+    entry.peerList ??= new CryptoPeerList();
+    return entry.peerList;
+  }
+
+  private peersChanged(entry: CryptoMapEntry): void {
+    entry.peers = entry.peerList?.addresses() ?? [];
+    this.refreshReverseRoutes();
+  }
+
+  private resolveDynamicPeers(entry: CryptoMapEntry, hostnames: readonly string[]): void {
+    for (const hostname of hostnames) {
+      const settle = (address: IPAddress | null | undefined): void => {
+        const before = entry.peers;
+        entry.peerList?.resolved(hostname, address ?? undefined);
+        this.peersChanged(entry);
+        if (String(before) !== String(entry.peers)) {
+          Logger.info(this.router.id, 'ipsec:peer-resolved', `${this.router.name}: crypto peer ${hostname} resolved to ${address ?? 'nothing'}`);
+        }
+      };
+      const known = this.knownAddressOf(hostname);
+      if (known !== undefined) settle(known);
+      else void this.router.resolveHostname?.(hostname).then(settle);
+    }
+  }
+
+  private peerFellSilent(peerIP: string, wasEstablished: boolean): void {
     for (const cmap of this.cryptoMaps.values()) {
       for (const entry of cmap.staticEntries.values()) {
-        if (!entry.peerHostname || !entry.peers.includes(deadPeerIP)) continue;
-        const resolver = this.ddnsResolvers.get(`${cmap.name}:${entry.seq}`);
-        if (!resolver) continue;
-        resolver.invalidate();
-        let newIp: string;
-        try {
-          newIp = resolver.resolve();
-        } catch {
-          continue;
-        }
-        if (newIp !== deadPeerIP) {
-          entry.peers = [newIp];
-          Logger.info(this.router.id, 'ipsec:ddns-rehome',
-            `${this.router.name}: DDNS peer ${entry.peerHostname} re-resolved ${deadPeerIP} -> ${newIp}`);
-        }
+        const hostname = entry.peerList?.hostnameOf(peerIP);
+        entry.peerList?.silent(peerIP, wasEstablished);
+        if (hostname !== undefined) this.resolveDynamicPeers(entry, [hostname]);
       }
     }
+  }
+
+  private servingDynamicEntry(declared: DynamicCryptoMapEntry): CryptoMapEntry {
+    const template = this.dynamicTemplates.get(declared) ?? { seq: DYNAMIC_ENTRY_SEQUENCE, type: 'ipsec-isakmp', peers: [ANY_PEER], transformSets: [], aclName: '' };
+    this.dynamicTemplates.set(declared, template);
+    return Object.assign(template, {
+      transformSets: declared.transformSets, aclName: declared.aclName ?? '', pfsGroup: declared.pfsGroup, identityName: declared.identityName,
+      saLifetimeSeconds: declared.saLifetimeSeconds, saLifetimeKilobytes: declared.saLifetimeKilobytes,
+      ikev2ProfileName: declared.ikev2ProfileName, isakmpProfileName: declared.isakmpProfileName, reverseRoute: declared.reverseRoute,
+    });
+  }
+
+  private dynamicEntriesTowards(peerIP: string): CryptoMapEntry[] {
+    const mapName = this.ifaceCryptoMap.get(this.router._ipsecEgressInterfaceFor(peerAddress(peerIP)) ?? '');
+    const references = [...this.cryptoMaps.get(mapName ?? '')?.dynamicEntries ?? []].sort((a, b) => a[0] - b[0]);
+    return references.flatMap(([, name]) => [...this.dynamicCryptoMaps.get(name)?.entries ?? []].sort((a, b) => a[0] - b[0]))
+      .map(([, declared]) => this.servingDynamicEntry(declared));
+  }
+
+  private entryBehind(peerIP: string, sa: IPSec_SA): CryptoMapEntry | undefined {
+    return [this.negotiatedEntries.get(peerIP), ...this.entriesForPeer(peerIP, peerIP)].find((entry) => entry?.aclName === sa.aclName);
+  }
+
+  private wantedReverseRoutes(): ReverseRoute[] {
+    const wanted: ReverseRoute[] = [];
+    const towards = (peer: string): IPAddress | null => IPAddress.tryParse(peerAddress(peer));
+    for (const [peerIP, sas] of this.ipsecSADB) {
+      const peer = towards(peerIP);
+      for (const sa of sas) {
+        const settings = this.entryBehind(peerIP, sa)?.reverseRoute;
+        if (settings !== undefined && peer !== null) wanted.push(...reverseRoutesOf(settings, peer, [sa.trafficSelectors], false));
+      }
+    }
+    for (const mapName of new Set(this.ifaceCryptoMap.values())) {
+      for (const entry of this.cryptoMaps.get(mapName)?.staticEntries.values() ?? []) {
+        const peer = towards(entry.peerList?.inTrialOrder()[0] ?? '');
+        if (!entry.reverseRoute?.enabled || !entry.reverseRoute.permanent || peer === null) continue;
+        wanted.push(...reverseRoutesOf(entry.reverseRoute, peer, this.trafficSelectorsOfACL(entry.aclName), true));
+      }
+    }
+    const text = (route: ReverseRoute): string => `${route.network}/${route.mask}/${route.nextHop}`;
+    return wanted.filter((route, i) => wanted.findIndex((other) => text(other) === text(route)) === i);
+  }
+
+  refreshReverseRoutes(): void {
+    const wanted = this.wantedReverseRoutes();
+    if (JSON.stringify(wanted) === JSON.stringify(this.reverseRoutesInstalled)) return;
+    this.reverseRoutesInstalled = wanted;
+    this.router._installReverseRoutes?.(wanted);
+  }
+
+  showCryptoRoute(): string {
+    return renderCryptoRoutes(this.reverseRoutesInstalled, (route) => this.router._ipsecEgressInterfaceFor(route.nextHop.toString()));
   }
 
   rebindIkePeerAddress(peerName: string, address: string): void {
@@ -2153,10 +2209,12 @@ export class IPSecEngine implements IProtocolEngine {
 
   applyCryptoMapToInterface(ifName: string, mapName: string): void {
     this.ifaceCryptoMap.set(ifName, mapName);
+    this.refreshReverseRoutes();
   }
 
   removeCryptoMapFromInterface(ifName: string): void {
     this.ifaceCryptoMap.delete(ifName);
+    this.refreshReverseRoutes();
   }
 
   // IKEv2
@@ -2329,6 +2387,7 @@ export class IPSecEngine implements IProtocolEngine {
     for (const [iface, name] of this.ifaceCryptoMap) {
       if (name === mapName) this.ifaceCryptoMap.delete(iface);
     }
+    this.refreshReverseRoutes();
   }
 
   removeCryptoMapEntry(mapName: string, seq: number): void {
@@ -2337,6 +2396,7 @@ export class IPSecEngine implements IProtocolEngine {
       cmap.staticEntries.delete(seq);
       cmap.dynamicEntries.delete(seq);
     }
+    this.refreshReverseRoutes();
   }
 
   removeDynamicCryptoMap(name: string): void {
@@ -2529,6 +2589,7 @@ export class IPSecEngine implements IProtocolEngine {
     if (staying.length > 0) this.ipsecSADB.set(peerIP, staying);
     else this.ipsecSADB.delete(peerIP);
     if (staying.length === 0 && leaving.length > 0) this.logSession(peerIP, leaving[0], 'DOWN.');
+    if (leaving.length > 0) this.refreshReverseRoutes();
     for (const sa of leaving) {
       this.spiToSA.delete(sa.spiIn);
       this.getBus().publish({
@@ -2618,7 +2679,7 @@ export class IPSecEngine implements IProtocolEngine {
       payload: { ...this.deviceRef(), peerIp: peerIP, retries: missed },
     });
     this.clearSAsForPeer(peerIP, 'dpd');
-    this.reresolveDdnsPeer(peerIP);
+    this.peerFellSilent(peerIP, true);
   }
 
   // ── IKE SA Rekeying (RFC 7296 §2.8) ─────────────────────────────
@@ -3232,18 +3293,9 @@ export class IPSecEngine implements IProtocolEngine {
       const dynMapName = cmap.dynamicEntries.get(seq)!;
       const dynMap = this.dynamicCryptoMaps.get(dynMapName);
       if (!dynMap) continue;
-      for (const [, dynEntry] of dynMap.entries) {
+      for (const [, dynEntry] of [...dynMap.entries].sort((a, b) => a[0] - b[0])) {
         if (!dynEntry.aclName || this.matchACL(dynEntry.aclName, pkt)) {
-          // Build a synthetic CryptoMapEntry for the dynamic case
-          return {
-            seq: DYNAMIC_ENTRY_SEQUENCE,
-            type: 'ipsec-isakmp',
-            peers: ['0.0.0.0'],   // any peer
-            transformSets: dynEntry.transformSets,
-            aclName: dynEntry.aclName || '',
-            pfsGroup: dynEntry.pfsGroup,
-            identityName: dynEntry.identityName,
-          };
+          return this.servingDynamicEntry(dynEntry);
         }
       }
     }
@@ -3308,6 +3360,7 @@ export class IPSecEngine implements IProtocolEngine {
       peers: [],   // determined by tunnel destination
       transformSets: [profile.transformSetName],
       aclName: '',
+      reverseRoute: profile.reverseRoute,
       saLifetimeSeconds: profile.saLifetimeSeconds ?? declared?.saLifetimeSeconds,
       saLifetimeKilobytes: profile.saLifetimeKilobytes ?? declared?.saLifetimeKilobytes,
     };
@@ -3330,6 +3383,7 @@ export class IPSecEngine implements IProtocolEngine {
     }
 
     // Determine peer IP
+    if (entry.peers.length === 0 && entry.peerList !== undefined) this.resolveDynamicPeers(entry, entry.peerList.hostnames());
     let peerIP = this.determinePeer(entry, egressIface, pkt);
     if (!peerIP) return null;
 
@@ -3441,6 +3495,7 @@ export class IPSecEngine implements IProtocolEngine {
   }
 
   private determinePeer(entry: CryptoMapEntry, egressIface: string, pkt: IPv4Packet): string | null {
+    if (entry.peers.length === 0 && entry.peerList !== undefined) return null;
     if (entry.peers.length > 0 && entry.peers[0] !== '0.0.0.0') {
       // Try primary peer first, then backup peers (RFC-style failover).
       // Reachability is determined solely by the local routing table — exactly
@@ -3448,7 +3503,8 @@ export class IPSecEngine implements IProtocolEngine {
       // decide whether a configured peer "exists". If the FIB has a route to
       // the peer we select it; IKE then travels on the wire (`_sendIkeUdp`) and
       // fails gracefully if no peer actually answers.
-      for (const peerIP of entry.peers) {
+      const inOrder = entry.peerList?.inTrialOrder() ?? entry.peers;
+      for (const peerIP of inOrder) {
         try {
           const route = (this.router as any).lookupRoute?.(new IPAddress(peerAddress(peerIP)));
           if (route) return peerIP;
@@ -3458,7 +3514,7 @@ export class IPSecEngine implements IProtocolEngine {
         }
       }
       // None has a route — return the primary peer (IKE will fail gracefully)
-      return entry.peers[0];
+      return inOrder[0];
     }
     // Tunnel protection: peer is the tunnel destination (from config)
     const ospfExtra = (this.router as any)._getOSPFExtraConfig?.();
@@ -4236,6 +4292,7 @@ export class IPSecEngine implements IProtocolEngine {
     this.ipsecSADB.set(peerKey, [...kept, sa]);
     this.spiToSA.set(sa.spiIn, sa);
     if (existing.length === 0) this.logSession(peerKey, sa, 'UP  .');
+    this.refreshReverseRoutes();
     this.getBus().publish({
       topic: 'ipsec.sa.installed',
       payload: {
@@ -4808,6 +4865,7 @@ export class IPSecEngine implements IProtocolEngine {
     this.peerBySpi.set(context.initiatorSpi, peerIP);
     this.ikeContexts.set(peerIP, context);
     if (context.entry) this.negotiatedEntries.set(peerIP, context.entry);
+    context.entry?.peerList?.heardFrom(peerIP);
     if (context.natT) this.rearmNatTKeepalive(peerIP, context.version);
     this.getBus().publish({
       topic: 'ipsec.ike.sa-installed',
@@ -5699,12 +5757,18 @@ export class IPSecEngine implements IProtocolEngine {
 
   private entryForChild(context: IkeContext, offer: IkeOfferPart, srcIp: string): CryptoMapEntry | undefined {
     const negotiated = context.entry;
-    if (negotiated === undefined || this.narrowForEntry(offer.trafficSelectors, negotiated) !== null) return negotiated;
+    if (negotiated === undefined || this.servesChild(offer, negotiated)) return negotiated;
     const sameMap = [...this.cryptoMaps.values()].find((map) => [...map.staticEntries.values()].includes(negotiated));
     return this.entriesForPeer(context.identity, srcIp)
       .filter((entry) => sameMap === undefined || entry.peers.includes(srcIp) || [...sameMap.staticEntries.values()].includes(entry))
-      .find((entry) => (entry.ikeVersion ?? context.version) === context.version && this.narrowForEntry(offer.trafficSelectors, entry) !== null)
+      .find((entry) => (entry.ikeVersion ?? context.version) === context.version && this.servesChild(offer, entry))
       ?? negotiated;
+  }
+
+  private servesChild(offer: IkeOfferPart, entry: CryptoMapEntry): boolean {
+    if (this.narrowForEntry(offer.trafficSelectors, entry) === null) return false;
+    if (entry.seq !== DYNAMIC_ENTRY_SEQUENCE) return true;
+    return this.transformSetsOf(entry).some((mine) => (offer.transforms ?? []).some((theirs) => this.transformSetsCompatible(mine, theirs)));
   }
 
   private narrowForEntry(proposed: SATrafficSelector | undefined, entry: CryptoMapEntry | undefined): SATrafficSelector | null {
@@ -5882,7 +5946,7 @@ export class IPSecEngine implements IProtocolEngine {
   }
 
   private initiatorKeys(peer: string, entry: CryptoMapEntry): Ikev2KeyPair | null {
-    return this.withProfileKeys(entry, findIkev2Keys(this.keyringsOf(entry), { address: peerAddress(peer), hostname: entry.peerHostname }, this.revealSecret));
+    return this.withProfileKeys(entry, findIkev2Keys(this.keyringsOf(entry), { address: peerAddress(peer), hostname: entry.peerList?.hostnameOf(peerAddress(peer)) }, this.revealSecret));
   }
 
   private withProfileKeys(entry: CryptoMapEntry | null, found: Ikev2KeyPair | null): Ikev2KeyPair | null {
@@ -5953,7 +6017,7 @@ export class IPSecEngine implements IProtocolEngine {
         }
       }
     }
-    return out;
+    return [...out, ...this.dynamicEntriesTowards(srcIp)];
   }
 
   private acceptsExchange(entry: CryptoMapEntry, offer: IkeOfferMessage): boolean {
@@ -6012,6 +6076,7 @@ export class IPSecEngine implements IProtocolEngine {
     if (this.deferredIke.has(peerIP)) queueMicrotask(() => this.settleIke(peerIP, false));
     const phase: 1 | 2 = /No matching (transform|IPSec)|Child SA|Phase 2/i.test(reason) ? 2 : 1;
     this.announceFailure(peerIP, phase, reason);
+    if (role === 'initiator') this.peerFellSilent(peerIP, false);
     const isSpecific = (r: string): boolean => /No matching|PSK mismatch|Interface down|No local policy|Certificate|CRL|RSA|AUTHENTICATION_FAILED|AUTHORIZATION_FAILED|MAX_USERS|MAX_LOGINS|NO_GROUP|pool|Peer ID|EAP method/i.test(r);
     if (/Certificate revoked/i.test(reason)) {
       Logger.warn(this.router.id, 'ipsec:cert-revoked',
@@ -6958,13 +7023,14 @@ export class IPSecEngine implements IProtocolEngine {
       if (prof.ikev2Profile) lines.push(` set ikev2-profile ${prof.ikev2Profile}`);
       if (prof.saLifetimeSeconds) lines.push(` set security-association lifetime seconds ${prof.saLifetimeSeconds}`);
       if (prof.saLifetimeKilobytes) lines.push(` set security-association lifetime kilobytes ${prof.saLifetimeKilobytes}`);
+      lines.push(...reverseRouteLines(prof.reverseRoute));
     }
     for (const [, cmap] of this.cryptoMaps) {
       for (const [, entry] of [...cmap.staticEntries].sort((a, b) => a[0] - b[0])) {
         if (entry.managedBy) continue;
         lines.push(`crypto map ${cmap.name} ${entry.seq} ${entry.type}`);
         if (entry.description) lines.push(` description ${entry.description}`);
-        for (const peer of entry.peers) lines.push(` set peer ${peer}`);
+        lines.push(...(entry.peerList?.configLines() ?? entry.peers.map((peer) => ` set peer ${peer}`)));
         for (const t of entry.transformSets) lines.push(` set transform-set ${t}`);
         if (entry.aclName) lines.push(` match address ${entry.aclName}`);
         if (entry.pfsGroup) lines.push(` set pfs ${entry.pfsGroup}`);
@@ -6973,6 +7039,7 @@ export class IPSecEngine implements IProtocolEngine {
         if (entry.ikev2ProfileName) lines.push(` set ikev2-profile ${entry.ikev2ProfileName}`);
         if (entry.isakmpProfileName) lines.push(` set isakmp-profile ${entry.isakmpProfileName}`);
         if (entry.identityName) lines.push(` set identity ${entry.identityName}`);
+        lines.push(...reverseRouteLines(entry.reverseRoute));
       }
       for (const [seq, dynName] of [...cmap.dynamicEntries].sort((a, b) => a[0] - b[0])) {
         lines.push(`crypto map ${cmap.name} ${seq} ipsec-isakmp dynamic ${dynName}`);
@@ -6989,10 +7056,16 @@ export class IPSecEngine implements IProtocolEngine {
     for (const [, dyn] of this.dynamicCryptoMaps) {
       for (const [, entry] of [...dyn.entries].sort((a, b) => a[0] - b[0])) {
         lines.push(`crypto dynamic-map ${dyn.name} ${entry.seq}`);
+        if (entry.description) lines.push(` description ${entry.description}`);
         for (const t of entry.transformSets) lines.push(` set transform-set ${t}`);
         if (entry.aclName) lines.push(` match address ${entry.aclName}`);
         if (entry.pfsGroup) lines.push(` set pfs ${entry.pfsGroup}`);
+        if (entry.saLifetimeSeconds) lines.push(` set security-association lifetime seconds ${entry.saLifetimeSeconds}`);
+        if (entry.saLifetimeKilobytes) lines.push(` set security-association lifetime kilobytes ${entry.saLifetimeKilobytes}`);
+        if (entry.ikev2ProfileName) lines.push(` set ikev2-profile ${entry.ikev2ProfileName}`);
+        if (entry.isakmpProfileName) lines.push(` set isakmp-profile ${entry.isakmpProfileName}`);
         if (entry.identityName) lines.push(` set identity ${entry.identityName}`);
+        lines.push(...reverseRouteLines(entry.reverseRoute));
       }
     }
     for (const list of this.identityLists.values()) {

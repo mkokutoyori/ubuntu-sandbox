@@ -17,7 +17,7 @@ const fixture = JSON.parse(readFileSync('src/__tests__/support/oracle/audit-tool
 
 describe('journald kmsg ingestion 255.4 oracle', () => {
   it('stores every kernel record exactly as the real daemon did', () => {
-    const set = new JournalFileSet(() => ({ path: '/x/system.journal', fileId: '0', seqnumId: '0', machineId: fixture.machineId }), 1);
+    const set = new JournalFileSet(() => ({ path: '/x/system.journal', fileId: '0'.repeat(32), seqnumId: '0'.repeat(32), machineId: fixture.machineId }), 1);
     let index = 0;
     const failures: string[] = [];
     const host: JournaldHost = {

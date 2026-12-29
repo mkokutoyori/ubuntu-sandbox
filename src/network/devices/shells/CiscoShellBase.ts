@@ -1851,7 +1851,8 @@ export abstract class CiscoShellBase<TDevice extends CiscoDevice> {
   protected ipSshHost(): IpSshHost {
     return {
       sshConfig: () => getSecurityConfig(this.d()).ssh,
-      hasRsaKeys: () => getSecurityConfig(this.d()).rsaKeyFor('signature') !== undefined,
+      hasRsaKeys: () => getSecurityConfig(this.d()).sshKeyPair() !== undefined,
+      refreshSshAvailability: () => { this.cryptoKeyHost().refreshSshAvailability(); },
       software: () => ciscoSoftwareOf(this.d()),
     };
   }
@@ -5425,7 +5426,7 @@ export abstract class CiscoShellBase<TDevice extends CiscoDevice> {
       vue(['show', 'ip', 'ssh'], 'Display SSH server status', 15, () => {
         const sec = getSecurityConfig(this.d());
         return showIpSsh(sec.ssh, effectiveIosSshAlgorithms(sec.ssh, ciscoSoftwareOf(this.d())),
-          sec.rsaKeyFor('signature')?.modulus ?? null);
+          sec.sshKeyPair()?.modulus ?? null);
       }),
       vue(['show', 'ip', 'ssh', 'known-hosts'], 'Display learned SSH host keys', 15,
         () => this.sshKnownHosts().renderCisco()),
@@ -5705,6 +5706,7 @@ export abstract class CiscoShellBase<TDevice extends CiscoDevice> {
       setKeys: (keys) => { getSecurityConfig(this.d()).cryptoKeys = keys; },
       ecKeys: () => getSecurityConfig(this.d()).ecKeys,
       setEcKeys: (keys) => { getSecurityConfig(this.d()).ecKeys = keys; },
+      nextRsaOrigin: (label, isDefaultLabel) => getSecurityConfig(this.d()).nextRsaOrigin(dev().getHostname?.() ?? 'Router', label, isDefaultLabel),
       refreshSshAvailability: () => { dev()._refreshSshAvailability?.(); },
     };
   }

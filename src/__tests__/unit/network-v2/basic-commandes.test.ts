@@ -711,7 +711,7 @@ describe('Cisco IOS Interface Subnet configurations', () => {
     await r1.executeCommand('configure terminal');
     await r1.executeCommand('interface GigabitEthernet0/0');
     const output = await r1.executeCommand('ip address 10.1.1.1 255.0.255.0');
-    expect(output).toContain('%'); // Cisco error marker
+    expect(output).toBe('Bad mask 0xFF00FF00 for address 10.1.1.1');
   });
 
   it('79. should reject IP configurations outside valid octet range', async () => {

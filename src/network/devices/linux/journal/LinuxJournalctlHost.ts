@@ -1,3 +1,4 @@
+import { bytesToHex } from '@/crypto/encoding';
 import { simulationNowMs } from '@/network/core/SystemClock';
 import type { LinuxCommandExecutor } from '../LinuxCommandExecutor';
 import type { JournalctlHost, PathStat } from './JournalctlTool';
@@ -12,7 +13,7 @@ const INTERPRETER = /^#!\s*(\S+)/;
 function randomId128(): string {
   const bytes = new Uint8Array(16);
   crypto.getRandomValues(bytes);
-  return Array.from(bytes, (byte) => byte.toString(16).padStart(2, '0')).join('');
+  return bytesToHex(bytes);
 }
 
 function journalDisk(executor: LinuxCommandExecutor): JournalDisk {

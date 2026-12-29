@@ -718,7 +718,7 @@ export function showRunningConfig(router: Router): string {
   }
 
   for (const r of table) {
-    if (r.type === 'static' && r.nextHop) lines.push(`ip route ${r.network} ${r.mask} ${staticRouteTail(r)}`);
+    if (r.type === 'static' && r.nextHop && !r.injectedByIpsec) lines.push(`ip route ${r.network} ${r.mask} ${staticRouteTail(r)}`);
     if (r.type === 'default' && r.nextHop) lines.push(`ip route 0.0.0.0 0.0.0.0 ${staticRouteTail(r)}`);
   }
 

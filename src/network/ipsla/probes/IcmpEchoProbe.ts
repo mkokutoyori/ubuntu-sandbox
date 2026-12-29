@@ -4,7 +4,7 @@ import { elapsedWholeMs } from './ElapsedMs';
 import type { IScheduler } from '@/events/Scheduler';
 import { waitForEvent, WaitForEventTimeoutError } from '@/events/waitForEvent';
 import {
-  IPAddress, ETHERTYPE_IPV4, IP_PROTO_ICMP, createIPv4Packet,
+  IPAddress, IP_PROTO_ICMP, createIPv4Packet,
   type ICMPPacket,
 } from '../../core/types';
 import type { IpSlaHost, SlaOperationConfig, SlaProbeOutcome } from '../types';
@@ -146,12 +146,7 @@ export async function sendIcmpEcho(request: IcmpEchoRequest): Promise<SlaProbeOu
   );
 
   const startedAt = PathClock.now();
-  host.sendFrame(egress.iface, {
-    srcMAC: egress.sourceMac,
-    dstMAC: egress.destinationMac,
-    etherType: ETHERTYPE_IPV4,
-    payload: packet,
-  });
+  host.sendPacket(egress.iface, packet, egress.nextHop);
 
   const replyOutcome = replyWait.then((payload) => ({ kind: 'reply' as const, payload }));
   const failureOutcome = failureWait.then((payload) => ({ kind: 'failure' as const, payload }));

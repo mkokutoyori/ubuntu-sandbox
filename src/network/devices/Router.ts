@@ -35,6 +35,7 @@
  *   - SNMP-ready performance counters
  */
 
+import type { ReverseRoute } from '../ipsec/ReverseRoute';
 import type { SecretVault } from '../core/secrets/SecretVault';
 import { ADMINISTRATIVE_DISTANCE } from '../core/constants';
 import { lowestMetric, type ExternalSummaryRules } from '../ospf/ExternalSummary';
@@ -51,6 +52,7 @@ import { tcpFlagBits, type TcpSegment } from '../tcp/types';
 import { primaryShellKindFor } from '@/shell/shellKind';
 import { makeVlanTag } from '../layers/link/vlan/VlanTag';
 import { AdditionalRsaHostKey } from '../protocols/ssh/server/SshdRsaHostKey';
+import { DeviceHostKey, type DeviceHostKeySpec } from '../protocols/ssh/server/DeviceHostKey';
 import { millisecondsSinceUtcMidnight, simulationNowMs } from '@/network/core/SystemClock';
 
 import { PathClock } from '../core/time/PathClock';
@@ -110,7 +112,7 @@ import type { SshServerConfig } from '../protocols/ssh/server/ISshServerContext'
 import type { RouterSftpSource } from '../protocols/ssh/sftp/RouterSftpFileSystem';
 import { TelnetServerHandler } from '../protocols/telnet/TelnetServerHandler';
 import { RouterTelnetServerContext } from '../protocols/telnet/RouterTelnetServerContext';
-import { SshHostKey, type SshKeyAlgorithm } from '../protocols/ssh/SshHostKey';
+import type { SshHostKey } from '../protocols/ssh/SshHostKey';
 import type { SshTransportPolicy } from '../protocols/ssh/server/ISshServerContext';
 import { FtpServer } from '../ftp/FtpServer';
 import { RouterSftpFileSystem } from '../protocols/ssh/sftp/RouterSftpFileSystem';
@@ -175,6 +177,7 @@ import type { KeyChainRepository } from './inspection/config/KeyChainRepository'
 import { clampSynMss } from '../ipsec/TcpMssClamper';
 import { fragmentIPv4, IPv4Reassembler, IPV4_FLAG_DF } from '../core/Ipv4Fragmentation';
 import type { FhrpDataPlane } from '../fhrp/types';
+import { findAddressOverlap, type AddressOverlap } from './router/InterfaceAddressing';
 import { DHCPServer, type DhcpUtilizationCrossing } from '../dhcp/DHCPServer';
 import {
   classifyIpv4Destination, connectedPrefixesOfPort, decrementForForwarding, invalidSourceFor,
@@ -334,6 +337,7 @@ export interface RouteEntry extends IIPv4Route {
    * à l'import d'une topologie.
    */
   ifaceConfigured?: boolean;
+  injectedByIpsec?: true;
 }
 
 const RECURSION_MAX = 4;
@@ -854,7 +858,7 @@ export abstract class Router extends Equipment implements CredentialAuthenticato
       resolveEgress: (destination, sourceInterface, sourceIp) =>
         this.resolveIpSlaEgress(destination, sourceInterface, sourceIp),
       sendIcmpv6Echo: (r) => this.sendIpSlaIcmpv6Echo(r),
-      sendFrame: (iface, frame) => { this.sendFrame(iface, frame); },
+      sendPacket: (iface, packet, nextHop) => this.sendIpv4FrameArpAware(iface, packet, nextHop),
       sendUdp: (destination, sourcePort, destinationPort, payload) =>
         this.sendIpSlaUdp(destination, sourcePort, destinationPort, payload),
       connectTcp: (ip, port, timeoutMs) => this.probeTcpConnect(ip, port, timeoutMs),
@@ -971,15 +975,7 @@ export abstract class Router extends Equipment implements CredentialAuthenticato
     }
     if (!source) return null;
 
-    const nextHop = route.nextHop ?? destination;
-    const arpHit = this.arpTable.get(nextHop.toString())
-      ?? this.arpTable.get(destination.toString());
-    return {
-      iface: route.iface,
-      sourceIp: source,
-      sourceMac: egressPort.getMAC(),
-      destinationMac: arpHit ? arpHit.mac : MACAddress.broadcast(),
-    };
+    return { iface: route.iface, sourceIp: source, nextHop: route.nextHop ?? destination };
   }
 
   private async probeTcpConnect(
@@ -1044,14 +1040,7 @@ export abstract class Router extends Equipment implements CredentialAuthenticato
       length: 8 + 64, checksum: 0, payload,
     };
     const packet = createIPv4Packet(sourceIp, destination, IP_PROTO_UDP, 64, udp, 8 + 64);
-    const arpHit = this.arpTable.get((route.nextHop ?? destination).toString())
-      ?? this.arpTable.get(destination.toString());
-    this.sendFrame(route.iface, {
-      srcMAC: egress.getMAC(),
-      dstMAC: arpHit ? arpHit.mac : MACAddress.broadcast(),
-      etherType: ETHERTYPE_IPV4,
-      payload: packet,
-    });
+    this.sendIpv4FrameArpAware(route.iface, packet, route.nextHop ?? destination);
     return true;
   }
 
@@ -1337,9 +1326,9 @@ export abstract class Router extends Equipment implements CredentialAuthenticato
     return src ?? null;
   }
 
-  private _sshHostKeyCache: { readonly tag: string; readonly key: SshHostKey } | null = null;
+  private readonly deviceHostKey = new DeviceHostKey();
 
-  protected sshHostKeySpec(): { algorithm: SshKeyAlgorithm; bits?: number } {
+  protected sshHostKeySpec(): DeviceHostKeySpec {
     return { algorithm: 'ssh-ed25519' };
   }
 
@@ -1355,12 +1344,7 @@ export abstract class Router extends Equipment implements CredentialAuthenticato
   }
 
   private sshHostKey(): SshHostKey {
-    const spec = this.sshHostKeySpec();
-    const tag = `${spec.algorithm}:${spec.bits ?? ''}:${this.hostname}`;
-    if (this._sshHostKeyCache?.tag !== tag) {
-      this._sshHostKeyCache = { tag, key: SshHostKey.generate(this.hostname, spec.algorithm, spec.bits) };
-    }
-    return this._sshHostKeyCache.key;
+    return this.deviceHostKey.keyFor(this.hostname, this.sshHostKeySpec());
   }
 
   private buildRouterSshServerHandler(): SshServerHandler {
@@ -2164,6 +2148,23 @@ export abstract class Router extends Equipment implements CredentialAuthenticato
     }
   }
 
+  addressOverlapOf(ifName: string, address: IPAddress, mask: SubnetMask): AddressOverlap | null {
+    const vrf = this.vrfOfInterface(ifName);
+    const others = [...this.ports].flatMap(([name, port]) => (name === ifName || port.isAdminDown() || this.vrfOfInterface(name) !== vrf
+      ? [] : connectedPrefixesOfPort(port).map((prefix) => ({ name, ...prefix }))));
+    return findAddressOverlap(address, mask, others);
+  }
+
+  storedAddressOverlapOf(ifName: string): AddressOverlap | null {
+    const port = this.ports.get(ifName);
+    if (!port) return null;
+    for (const { address, mask } of connectedPrefixesOfPort(port)) {
+      const overlap = this.addressOverlapOf(ifName, address, mask);
+      if (overlap) return overlap;
+    }
+    return null;
+  }
+
   configureInterface(ifName: string, ip: IPAddress, mask: SubnetMask, secondary = false): boolean {
     const port = this.ports.get(ifName);
     if (!port) return false;
@@ -2298,6 +2299,18 @@ export abstract class Router extends Equipment implements CredentialAuthenticato
       `${this.name}: static route ${network}/${mask.toCIDR()} via ${nextHop} metric ${metric}`);
     this.staticRoutesChanged();
     return true;
+  }
+
+  _installReverseRoutes(routes: readonly ReverseRoute[]): void {
+    const configured = this.routingTable.filter((route) => !route.injectedByIpsec);
+    const duplicate = (route: ReverseRoute): boolean => configured.some((known) => known.type === 'static'
+      && known.network.equals(route.network) && known.mask.toString() === route.mask.toString() && known.nextHop?.equals(route.nextHop) === true);
+    const injected = routes.filter((route) => !duplicate(route)).map((route): RouteEntry => ({
+      network: route.network, mask: route.mask, nextHop: route.nextHop, iface: this.findInterfaceForIP(route.nextHop)?.getName() ?? '',
+      type: 'static', ad: route.distance, metric: 0, tag: route.tag, installedAt: this.getMonotonicClockMs(), injectedByIpsec: true,
+    }));
+    this.routingTable = [...configured, ...injected];
+    this.staticRoutesChanged();
   }
 
   addSummaryDiscardRoute(network: IPAddress, mask: SubnetMask): boolean {
@@ -2900,6 +2913,7 @@ export abstract class Router extends Equipment implements CredentialAuthenticato
         this.handleARP(portName, frame.payload as ARPPacket);
       } else if (frame.etherType === ETHERTYPE_IPV4) {
         this.counters.ifInOctets += (frame.payload as IPv4Packet)?.totalLength || 0;
+        if (frame.dstMAC.isBroadcast() && this.wouldForwardLinkBroadcast(frame.payload as IPv4Packet)) return;
         this.processIPv4(portName, frame.payload as IPv4Packet);
       } else if (frame.etherType === ETHERTYPE_MPLS_UNICAST) {
         if (isMplsPacket(frame.payload)) this.mplsEngine?.receive(portName, frame.payload);
@@ -3071,6 +3085,11 @@ export abstract class Router extends Equipment implements CredentialAuthenticato
   }
 
   // ─── Data Plane: Phase B+C — IPv4 Processing ──────────────────
+
+  private wouldForwardLinkBroadcast(packet: IPv4Packet | undefined): boolean {
+    if (packet?.type !== 'ipv4' || classifyIpv4Destination(packet.destinationIP) !== 'unicast' || this.addressedToUs(packet)) return false;
+    return !isDirectedBroadcast(packet.destinationIP, [...this.ports.values()].flatMap((port) => connectedPrefixesOfPort(port)));
+  }
 
   protected processIPv4(inPort: string, ipPkt: IPv4Packet, reinjected = false, ttlAccounted = false): void {
     if (!ipPkt || ipPkt.type !== 'ipv4') return;
@@ -3648,15 +3667,7 @@ export abstract class Router extends Equipment implements CredentialAuthenticato
       length: 8 + ikePayloadLength(payload), checksum: 0, payload,
     };
     const ipPkt = createIPv4Packet(srcIp, dst, IP_PROTO_UDP, 64, udp, udp.length);
-    const arpHit = this.arpTable.get(
-      (route.nextHop ?? dst).toString(),
-    ) ?? this.arpTable.get(dst.toString());
-    this.sendFrame(route.iface, {
-      srcMAC: egress.getMAC(),
-      dstMAC: arpHit ? arpHit.mac : MACAddress.broadcast(),
-      etherType: ETHERTYPE_IPV4,
-      payload: ipPkt,
-    });
+    this.sendIpv4FrameArpAware(route.iface, ipPkt, route.nextHop ?? dst);
     return true;
   }
 
@@ -3674,15 +3685,7 @@ export abstract class Router extends Equipment implements CredentialAuthenticato
       payload: { type: 'nat-t-keepalive', bytes: new Uint8Array([0xff]) },
     };
     const ipPkt = createIPv4Packet(srcIp, dst, IP_PROTO_UDP, 64, udp, udp.length);
-    const arpHit = this.arpTable.get(
-      (route.nextHop ?? dst).toString(),
-    ) ?? this.arpTable.get(dst.toString());
-    this.sendFrame(route.iface, {
-      srcMAC: egress.getMAC(),
-      dstMAC: arpHit ? arpHit.mac : MACAddress.broadcast(),
-      etherType: ETHERTYPE_IPV4,
-      payload: ipPkt,
-    });
+    this.sendIpv4FrameArpAware(route.iface, ipPkt, route.nextHop ?? dst);
     return true;
   }
 
@@ -5565,6 +5568,7 @@ export abstract class Router extends Equipment implements CredentialAuthenticato
   private _nvramWrittenBy: string | null = null;
 
   _noteConfigChange(user: string): void {
+    this.ipsecEngine?.refreshReverseRoutes();
     this._configChangedAtMs = this.getSystemClockMs();
     this._configChangedBy = user;
   }
