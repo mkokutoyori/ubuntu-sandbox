@@ -1847,7 +1847,7 @@ export abstract class CiscoShellBase<TDevice extends CiscoDevice> {
   protected ipSshHost(): IpSshHost {
     return {
       sshConfig: () => getSecurityConfig(this.d()).ssh,
-      hasRsaKeys: () => getSecurityConfig(this.d()).cryptoKeys.length > 0,
+      hasRsaKeys: () => getSecurityConfig(this.d()).rsaKeyFor('signature') !== undefined,
       software: () => ciscoSoftwareOf(this.d()),
     };
   }
@@ -5421,7 +5421,7 @@ export abstract class CiscoShellBase<TDevice extends CiscoDevice> {
       vue(['show', 'ip', 'ssh'], 'Display SSH server status', 15, () => {
         const sec = getSecurityConfig(this.d());
         return showIpSsh(sec.ssh, effectiveIosSshAlgorithms(sec.ssh, ciscoSoftwareOf(this.d())),
-          sec.cryptoKeys.length > 0 ? sec.cryptoKeys[0].modulus : null);
+          sec.rsaKeyFor('signature')?.modulus ?? null);
       }),
       vue(['show', 'ip', 'ssh', 'known-hosts'], 'Display learned SSH host keys', 15,
         () => this.sshKnownHosts().renderCisco()),

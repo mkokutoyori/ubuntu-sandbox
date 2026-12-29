@@ -5,7 +5,7 @@ import { CONTROL_PLANE } from '@/network/qos/ServicePolicyPolicer';
 import { servicePolicyInputLines } from '@/network/qos/servicePolicyView';
 import { refuseUnknownCefSelector } from './showSelectors';
 import type { CryptoRsaKey } from '../../router/security/CiscoSecurityConfig';
-import { rsaKeyOf } from '../../router/pki/KeyFamilies';
+import { RSA_FAMILIES, rsaKeyOf } from '../../router/pki/KeyFamilies';
 import { describeEcKey } from '../../router/pki/EcKeyPairs';
 import { encodeRsaPublicKey, groupedHex } from '../../../ipsec/RsaPublicKeyDer';
 
@@ -1171,7 +1171,7 @@ export function buildIdentityShowCommands(
     `% Key pair was generated at: ${formatIosKeyDate(k.generatedAtMs)}`,
     `Key name: ${k.label}`,
     ' Storage Device: not specified',
-    ` Usage: ${k.general ? 'General Purpose' : 'Signature'} Key`,
+    ` Usage: ${RSA_FAMILIES[k.usage].usage} Key`,
     k.exportable ? ' Key is exportable.' : ' Key is not exportable.',
     ' Key Data:',
     ...pubkeyDataLines(getDevice() as { getHostname(): string }, k),

@@ -195,10 +195,12 @@ export interface LoginControl {
   onSuccessLog?: boolean;
 }
 
+export type RsaKeyUsage = 'general' | 'signature' | 'encryption';
+
 export interface CryptoRsaKey {
   label: string;
   modulus: number;
-  general: boolean;
+  usage: RsaKeyUsage;
   generatedAtMs: number;
   exportable?: boolean;
   material?: string;
@@ -523,6 +525,10 @@ export class CiscoSecurityConfig {
     };
   }
   cryptoKeys: CryptoRsaKey[] = [];
+
+  rsaKeyFor(purpose: Exclude<RsaKeyUsage, 'general'>, label?: string): CryptoRsaKey | undefined {
+    return this.cryptoKeys.find((key) => (label === undefined || key.label === label) && (key.usage === 'general' || key.usage === purpose));
+  }
   ecKeys: import('../pki/EcKeyPairs').CryptoEcKey[] = [];
   certificateMaps: CertificateMap[] = [];
   enableSecret?: string;

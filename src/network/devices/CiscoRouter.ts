@@ -136,7 +136,7 @@ export class CiscoRouter extends Router {
    * config and the service can never disagree.
    */
   override hasSshHostKeys(): boolean {
-    return getSecurityConfig(this).cryptoKeys.length > 0;
+    return getSecurityConfig(this).rsaKeyFor('signature') !== undefined;
   }
 
   override _secretVault(): SecretVault { return getSecurityConfig(this).secrets; }
@@ -630,7 +630,7 @@ export class CiscoRouter extends Router {
     const security = getSecurityConfig(this);
     return {
       privateKey: () => {
-        const generated = security.cryptoKeys[0];
+        const generated = security.rsaKeyFor('encryption');
         return generated ? rsaKeyOf(this.getHostname(), generated)?.privateKey ?? null : null;
       },
       peerPublicKey: (address, hostnames) => security.ikePubkeys.publicKeyFor(address, hostnames, 'encryption'),
@@ -648,7 +648,7 @@ export class CiscoRouter extends Router {
   }
 
   protected override sshHostKeySpec(): { algorithm: SshKeyAlgorithm; bits?: number } {
-    return { algorithm: 'ssh-rsa', bits: getSecurityConfig(this).cryptoKeys[0]?.modulus };
+    return { algorithm: 'ssh-rsa', bits: getSecurityConfig(this).rsaKeyFor('signature')?.modulus };
   }
 
   protected createShell(): IRouterShell {

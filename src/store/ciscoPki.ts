@@ -4,7 +4,7 @@ import type { Router } from '@/network/devices/Router';
 import type { Switch } from '@/network/devices/Switch';
 import type { CryptoEcKey } from '@/network/devices/router/pki/EcKeyPairs';
 import { installTrustpointIdentities } from '@/network/devices/router/pki/TrustpointIdentity';
-import type { CryptoRsaKey, PkiTrustpoint } from '@/network/devices/router/security/CiscoSecurityConfig';
+import type { CryptoRsaKey, PkiTrustpoint, RsaKeyUsage } from '@/network/devices/router/security/CiscoSecurityConfig';
 import { getSecurityConfig } from '@/network/devices/shells/cisco/CiscoSecurityCommands';
 import { certToPem, crlToPem, pemToCert, pemToCrl, pemToPrivateKey, privateKeyToPem } from '@/network/pki/pem';
 import { reserveCertificateSerial } from '@/network/pki/serialReservation';
@@ -21,8 +21,10 @@ interface SavedTrustpoint {
 
 type SavedEcKey = Omit<CryptoEcKey, 'privateKey'> & { privateKey: string };
 
+type SavedRsaKey = Omit<CryptoRsaKey, 'usage'> & { readonly usage?: RsaKeyUsage; readonly general?: boolean };
+
 export interface CiscoPkiState {
-  rsaKeys?: CryptoRsaKey[];
+  rsaKeys?: SavedRsaKey[];
   ecKeys?: SavedEcKey[];
   trustpoints?: SavedTrustpoint[];
   masterKey?: string;
@@ -60,7 +62,7 @@ export function restoreCiscoKeyPairs(device: Router | Switch, saved: CiscoPkiSta
     return privateKey ? [{ ...key, privateKey }] : [];
   });
   if (!saved.rsaKeys) return;
-  security.cryptoKeys = saved.rsaKeys.map((key) => ({ ...key }));
+  security.cryptoKeys = saved.rsaKeys.map(({ general, ...key }) => ({ ...key, usage: key.usage ?? (general === false ? 'signature' : 'general') }));
   device._refreshSshAvailability();
 }
 

@@ -18,10 +18,9 @@ import { CiscoSwitch } from '@/network/devices/CiscoSwitch';
 import { LinuxPC } from '@/network/devices/LinuxPC';
 import { Cable } from '@/network/hardware/Cable';
 import { getSecurityConfig } from '@/network/devices/shells/cisco/CiscoSecurityCommands';
-import { isInteractionPlanner } from '@/shell/interaction/CommandInteraction';
-import { InteractionPlanRunner } from '@/shell/interaction/InteractionPlanRunner';
 import { exportTopology, importTopology, type TopologyExport } from '@/store/topologySerializer';
 import { pingOnSimulatedClock } from '../../support/fastPing';
+import { iosDialogue } from './_helpers/iosDialogue';
 import { restoreProductionDefaults } from '../../support/productionDefaults';
 
 const MASTER = 'maitresse1';
@@ -35,23 +34,7 @@ async function type(device: Ios, ...lines: string[]): Promise<string> {
   return last;
 }
 
-async function dialogue(device: Ios, line: string, ...answers: string[]): Promise<string> {
-  const shell = device.getShell() as unknown;
-  const plan = isInteractionPlanner(shell) ? shell.interactionPlanFor(line, { mode: 'config', device }) : null;
-  if (!plan) return 'NO-PLAN';
-  const runner = new InteractionPlanRunner(plan, (command) => device.executeCommand(command));
-  let progress = await runner.start();
-  const screen = [...progress.lines];
-  while (progress.pending !== undefined) {
-    const answer = answers.shift();
-    if (answer === undefined) throw new Error(`no answer left for "${progress.pending.promptText}"`);
-    screen.push(progress.pending.promptText);
-    progress = await runner.provide(answer);
-    screen.push(...progress.lines);
-  }
-  expect(answers).toEqual([]);
-  return screen.join('\n');
-}
+const dialogue = (device: Ios, line: string, ...answers: string[]): Promise<string> => iosDialogue(device, line, answers);
 
 const running = async (device: Ios): Promise<string> => type(device, 'end', 'show running-config');
 const lineOf = (config: string, start: string): string => config.split('\n').find((line) => line.trim().startsWith(start))?.trim() ?? '';
@@ -162,7 +145,7 @@ describe('the dialogues of the master key', () => {
     const before = lineOf(await running(r), 'crypto isakmp key');
     await type(r, 'configure terminal');
     const question = 'Do you want to proceed without providing old key? [yes/no]: ';
-    expect(await dialogue(r, 'key config-key password-encrypt nouvelle-cle', '', 'no')).toBe(`Old key: \n${question}`);
+    expect(await dialogue(r, 'key config-key password-encrypt nouvelle-cle', '', 'no')).toBe(`Old key: \n${question}no`);
     expect(getSecurityConfig(r).secrets.holds(MASTER)).toBe(true);
     await dialogue(r, 'key config-key password-encrypt nouvelle-cle', '', 'yes');
     expect(getSecurityConfig(r).secrets.holds('nouvelle-cle')).toBe(true);
@@ -173,7 +156,7 @@ describe('the dialogues of the master key', () => {
     const r = await router();
     await type(r, `key config-key password-encrypt ${MASTER}`);
     const warning = 'WARNING: All type 6 encrypted keys will become unusable\nContinue with master key deletion ? [yes/no]: ';
-    expect(await dialogue(r, 'no key config-key password-encrypt', 'no')).toBe(warning);
+    expect(await dialogue(r, 'no key config-key password-encrypt', 'no')).toBe(`${warning}no`);
     expect(getSecurityConfig(r).secrets.hasMasterKey).toBe(true);
     await dialogue(r, 'no key config-key password-encrypt', 'yes');
     expect(getSecurityConfig(r).secrets.hasMasterKey).toBe(false);
