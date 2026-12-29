@@ -67,8 +67,9 @@ import { inspectSpecs } from './cisco/inspectSpecs';
 import { tcpInterceptSpecs } from './cisco/tcpInterceptSpecs';
 import { simulationNowMs } from '@/network/core/SystemClock';
 import { pkiSpecs, type PkiHost } from './cisco/pkiSpecs';
-import { ecKeyTransferSpecs, type EcKeyTransferCommands } from './cisco/cryptoKeySpecs';
-import { exportEcKeyPlan, exportEcKeyText, importEcKeyPastePlan, importEcKeyPlan, type EcKeyTransferHost } from '../router/pki/EcKeyTransfer';
+import { keyTransferSpecs, type KeyAlgorithm, type KeyTransferCommands } from './cisco/cryptoKeySpecs';
+import { exportKeyPairPlan, exportKeyPairText, importKeyPairPastePlan, importKeyPairPlan, type KeyPairImport, type KeyTransferHost } from '../router/pki/KeyPairTransfer';
+import { EC_KEYS, RSA_KEYS, type KeyFamily } from '../router/pki/KeyFamilies';
 import { runInteractionPlanHeadless } from '@/shell/interaction/HeadlessInteraction';
 import { ezvpnSpecs, type EzvpnEngine } from './cisco/ezvpnSpecs';
 import { ezvpnClientSpecs } from './cisco/ezvpnClientSpecs';
@@ -90,7 +91,7 @@ import { renderCertificates, renderCertificatesPem, renderTrustpool } from '../r
 import type { PkiTrustpoint } from '../router/security/CiscoSecurityConfig';
 import { enrollmentPlan } from '../router/pki/EnrollmentDialogue';
 import { exportTrustpointPem, exportTrustpointPkcs12, parseTrustpointPem, parseTrustpointPkcs12, installTrustpointPem, passphraseProblem, type PemCipher, type PemImport } from '../router/pki/TrustpointPem';
-import type { StoredFile } from '../router/pki/EcKeyTransfer';
+import type { StoredFile } from '../router/pki/KeyPairTransfer';
 import { parseTftpUrl, tftpGet, tftpReport, tftpSend, TFTP_NO_HOST } from './cisco/CiscoTftpCopy';
 import type { CommandInteractionPlan, InteractionRuntime, InteractionStep } from '@/shell/interaction/CommandInteraction';
 import type { X509Certificate } from '@/network/pki/X509Certificate';
@@ -208,10 +209,10 @@ import {
 } from './cisco/CiscoIPSecIKEv1Commands';
 import {
   buildIKEv2GlobalCommands, buildIKEv2ProposalCommands, ikev2GlobalSpecs,
-  buildIKEv2PolicyCommands, buildIKEv2KeyringCommands,
-  buildIKEv2KeyringPeerCommands, buildIKEv2ProfileCommands,
-  ikev2ProposalSpecs, ikev2PolicySpecs, ikev2KeyringSpecs,
-  ikev2KeyringPeerSpecs, ikev2ProfileSpecs,
+  buildIKEv2PolicyCommands,
+  buildIKEv2ProfileCommands,
+  ikev2ProposalSpecs, ikev2PolicySpecs, ikev2KeyringFamily, ikev2KeyringLegends,
+  ikev2ProfileSpecs,
 } from './cisco/CiscoIPSecIKEv2Commands';
 import {
   gdoiGroupSpecs, gdoiGlobalSpecs,
@@ -328,6 +329,9 @@ interface Ipv6RouteStatement {
   readonly iface?: string;
   readonly preference?: number;
 }
+
+const KEY_FAMILIES: Readonly<Record<KeyAlgorithm, KeyFamily>> = { ec: EC_KEYS, rsa: RSA_KEYS };
+const keyFamilyNamed = (typed: string): KeyFamily => KEY_FAMILIES[typed.toLowerCase() as KeyAlgorithm];
 
 export class CiscoIOSShell extends CiscoShellBase<Router> implements IRouterShell, CiscoShellContext, CiscoACLShellContext {
   versionText(): string {
@@ -526,7 +530,8 @@ export class CiscoIOSShell extends CiscoShellBase<Router> implements IRouterShel
         selected: () => this.selectedCertificateMap,
         clockOffsetMinutes: () => ciscoClockReading(this.d()).offsetMin,
       })),
-      ...ecKeyTransferSpecs(() => this.ecKeyTransferCommands()),
+      ...keyTransferSpecs('ec', () => this.keyTransferCommands()),
+      ...keyTransferSpecs('rsa', () => this.keyTransferCommands()),
       ...cryptoIdentitySpecs(() => ({
         engine: () => (this.d() as unknown as { _getOrCreateIPSecEngine: () => CryptoIdentityEngine })._getOrCreateIPSecEngine(),
         selectIdentity: (name) => { this.selectedCryptoIdentity = name; },
@@ -604,8 +609,7 @@ export class CiscoIOSShell extends CiscoShellBase<Router> implements IRouterShel
       ...ipsecProfileSpecs(this),
       ...ikev2ProposalSpecs(this),
       ...ikev2PolicySpecs(this),
-      ...ikev2KeyringSpecs(this),
-      ...ikev2KeyringPeerSpecs(this),
+      ...ikev2KeyringFamily(this),
       ...ikev2ProfileSpecs(this),
       ...gdoiGroupSpecs(this),
       ...eemAppletSpecs(this),
@@ -1012,6 +1016,7 @@ export class CiscoIOSShell extends CiscoShellBase<Router> implements IRouterShel
         ['config-ikev2-profile']],
       [['authentication'], 'Authentication method', ['config-ikev2-profile']],
       [['identity'], 'Local identity', ['config-ikev2-profile']],
+      ...ikev2KeyringLegends(),
       [['keyring'], 'Associate a keyring with the profile',
         ['config-ikev2-profile']],
       [['identity'], 'Identity of the GDOI group', ['config-gdoi-group']],
@@ -2018,8 +2023,9 @@ export class CiscoIOSShell extends CiscoShellBase<Router> implements IRouterShel
     try { return act(); } finally { this.deviceRef = before; }
   }
 
-  private ecKeyTransferHost(device: CiscoRouter): EcKeyTransferHost {
+  private keyTransferHost(device: CiscoRouter): KeyTransferHost {
     return {
+      hostname: () => device.getHostname(),
       security: () => getSecurityConfig(device),
       now: () => simulationNowMs(),
       write: (url, text) => this.onDevice(device, () => this.storeUrl(url, text)),
@@ -2027,16 +2033,16 @@ export class CiscoIOSShell extends CiscoShellBase<Router> implements IRouterShel
     };
   }
 
-  private ecKeyTransferCommands(): EcKeyTransferCommands {
-    const host = this.ecKeyTransferHost(this.d() as CiscoRouter);
+  private keyTransferCommands(): KeyTransferCommands {
+    const host = this.keyTransferHost(this.d() as CiscoRouter);
     const unattended = (plan: CommandInteractionPlan): string => {
       this._pendingAsync = runInteractionPlanHeadless(plan, {}, async () => '');
       return '';
     };
     return {
-      exportText: (label, cipher, phrase) => exportEcKeyText(host, label, cipher, phrase),
-      exportFiles: (label, cipher, phrase, url) => unattended(exportEcKeyPlan(host, label, cipher, phrase, url)),
-      importFiles: (label, exportable, phrase, url) => unattended(importEcKeyPlan(host, { label, exportable, phrase }, url)),
+      exportText: (algorithm, label, cipher, phrase) => exportKeyPairText(KEY_FAMILIES[algorithm], host, label, cipher, phrase),
+      exportFiles: (algorithm, label, cipher, phrase, url) => unattended(exportKeyPairPlan(KEY_FAMILIES[algorithm], host, label, cipher, phrase, url)),
+      importFiles: (algorithm, label, exportable, phrase, url) => unattended(importKeyPairPlan(KEY_FAMILIES[algorithm], host, { label, exportable, phrase }, url)),
     };
   }
 
@@ -2044,13 +2050,17 @@ export class CiscoIOSShell extends CiscoShellBase<Router> implements IRouterShel
     if (!device) return null;
     const enrolled = /^crypto\s+(?:pki|ca)\s+enroll\s+(\S+)$/i.exec(line);
     if (enrolled) return enrollmentPlan(this.enrollmentHostFor(device), enrolled[1]);
-    const host = this.ecKeyTransferHost(device);
-    const saved = /^crypto\s+key\s+export\s+ec\s+(\S+)\s+pem\s+url\s+(\S+)\s+(3des|des)\s+(\S.*)$/i.exec(line);
-    if (saved) return exportEcKeyPlan(host, saved[1], saved[3].toLowerCase() as PemCipher, saved[4].trim(), saved[2]);
-    const loaded = /^crypto\s+key\s+import\s+ec\s+(\S+)(\s+exportable)?\s+(?:(terminal)|url\s+(\S+))\s+(\S.*)$/i.exec(line);
-    if (!loaded) return null;
-    const wanted = { label: loaded[1], exportable: loaded[2] !== undefined, phrase: loaded[5].trim() };
-    return loaded[3] ? importEcKeyPastePlan(host, wanted) : importEcKeyPlan(host, wanted, loaded[4]);
+    const host = this.keyTransferHost(device);
+    const saved = /^crypto\s+key\s+export\s+(ec|rsa)\s+(\S+)\s+pem\s+url\s+(\S+)\s+(3des|des)\s+(\S.*)$/i.exec(line);
+    if (saved) return exportKeyPairPlan(keyFamilyNamed(saved[1]), host, saved[2], saved[4].toLowerCase() as PemCipher, saved[5].trim(), saved[3]);
+    const elliptic = /^crypto\s+key\s+import\s+ec\s+(\S+)(\s+exportable)?\s+(?:(terminal)|url\s+(\S+))\s+(\S.*)$/i.exec(line);
+    if (elliptic) return this.keyImportPlan(EC_KEYS, host, { label: elliptic[1], exportable: elliptic[2] !== undefined, phrase: elliptic[5].trim() }, elliptic[4]);
+    const rsa = /^crypto\s+key\s+import\s+rsa\s+(\S+)\s+pem(?:\s+general-purpose)?\s+(?:terminal|url\s+(\S+))(\s+exportable)?\s+(\S.*)$/i.exec(line);
+    return rsa && this.keyImportPlan(RSA_KEYS, host, { label: rsa[1], exportable: rsa[3] !== undefined, phrase: rsa[4].trim() }, rsa[2]);
+  }
+
+  private keyImportPlan(family: KeyFamily, host: KeyTransferHost, wanted: KeyPairImport, url: string | undefined): CommandInteractionPlan {
+    return url === undefined ? importKeyPairPastePlan(family, host, wanted) : importKeyPairPlan(family, host, wanted, url);
   }
 
   private async readUrl(url: string): Promise<{ text: string } | { error: string }> {
@@ -2617,8 +2627,6 @@ export class CiscoIOSShell extends CiscoShellBase<Router> implements IRouterShel
     buildIKEv2GlobalCommands(this.configTrie, this);
     buildIKEv2ProposalCommands(this.configIkev2ProposalTrie, this);
     buildIKEv2PolicyCommands(this.configIkev2PolicyTrie, this);
-    buildIKEv2KeyringCommands(this.configIkev2KeyringTrie, this);
-    buildIKEv2KeyringPeerCommands(this.configIkev2KeyringPeerTrie, this);
     buildIKEv2ProfileCommands(this.configIkev2ProfileTrie, this);
 
     buildSecurityConfigCommands(this.configTrie, this);

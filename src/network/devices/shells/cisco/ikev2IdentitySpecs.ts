@@ -10,6 +10,32 @@ const LOCAL = ['identity', 'local'] as const;
 
 const place = (name: string, type: ArgumentType, description: string, optional = false) => ({ name, type, description, ...(optional ? { optional } : {}) });
 
+export interface IdentityForm {
+  readonly id: string;
+  readonly path: CommandSpec['path'];
+  readonly description: string;
+  read(args: Record<string, string>): Ikev2RemoteMatch;
+}
+
+export const NAMED_IDENTITIES: readonly IdentityForm[] = [
+  { id: 'fqdn-domain', path: ['fqdn', 'domain', place('name', 'WORD', 'Domain part of the FQDN')], description: 'Match the domain part of the FQDN',
+    read: ({ name }) => ({ kind: 'fqdn', domain: true, value: name }) },
+  { id: 'fqdn', path: ['fqdn', place('name', 'WORD', 'FQDN of the peer')], description: 'Fully qualified domain name string',
+    read: ({ name }) => ({ kind: 'fqdn', domain: false, value: name }) },
+  { id: 'email-domain', path: ['email', 'domain', place('name', 'WORD', 'Domain part of the email identity')], description: 'Match the domain part of the email identity',
+    read: ({ name }) => ({ kind: 'email', domain: true, value: name }) },
+  { id: 'email', path: ['email', place('name', 'WORD', 'Email identity of the peer')], description: 'Email identity',
+    read: ({ name }) => ({ kind: 'email', domain: false, value: name }) },
+  { id: 'key-id', path: ['key-id', place('name', 'WORD', 'Opaque string')], description: 'Key-id opaque string', read: ({ name }) => ({ kind: 'key-id', value: name }) },
+];
+
+export function hostIdentity(text: string): Ikev2RemoteMatch | null {
+  const address = IPAddress.tryParse(text);
+  if (address !== null) return { kind: 'address', address, mask: new SubnetMask('255.255.255.255') };
+  const prefix = IPv6Address.tryParse(text);
+  return prefix === null ? null : { kind: 'prefix', prefix, length: 128 };
+}
+
 export function ikev2IdentitySpecs(selected: () => IKEv2Profile | null): CommandSpec[] {
   const base = { modes: ['config-ikev2-profile'], minPrivilege: 15 };
 
@@ -49,13 +75,7 @@ export function ikev2IdentitySpecs(selected: () => IKEv2Profile | null): Command
       const parsed = IPv6Address.tryParse(address);
       return parsed === null ? null : { kind: 'prefix', prefix: parsed, length: Number(length ?? 128) };
     }),
-    remote('fqdn-domain', ['fqdn', 'domain', place('name', 'WORD', 'Domain part of the FQDN')], 'Match the domain part of the FQDN',
-      ({ name }) => ({ kind: 'fqdn', domain: true, value: name })),
-    remote('fqdn', ['fqdn', place('name', 'WORD', 'FQDN of the peer')], 'Fully qualified domain name string', ({ name }) => ({ kind: 'fqdn', domain: false, value: name })),
-    remote('email-domain', ['email', 'domain', place('name', 'WORD', 'Domain part of the email identity')], 'Match the domain part of the email identity',
-      ({ name }) => ({ kind: 'email', domain: true, value: name })),
-    remote('email', ['email', place('name', 'WORD', 'Email identity of the peer')], 'Email identity', ({ name }) => ({ kind: 'email', domain: false, value: name })),
-    remote('key-id', ['key-id', place('name', 'WORD', 'Opaque string')], 'Key-id opaque string', ({ name }) => ({ kind: 'key-id', value: name })),
+    ...NAMED_IDENTITIES.map((form) => remote(form.id, form.path, form.description, form.read)),
     {
       ...base, id: 'ikev2-profile-match-certificate', path: ['match', 'certificate', place('map', 'WORD', 'Certificate map label')], description: 'Peer certificate attributes',
       run: (_session, { map }) => { const profile = selected(); if (profile) profile.certificateMaps = [...new Set([...(profile.certificateMaps ?? []), map])]; return ''; },

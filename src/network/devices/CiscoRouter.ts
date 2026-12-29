@@ -48,7 +48,7 @@ import { RadiusClientAgent } from '../radius/RadiusClientAgent';
 import { RadiusServerAgent } from '../radius/RadiusServerAgent';
 import { certificateMapPermits } from './router/pki/CertificateMap';
 import type { IkeRsaProvider } from '../ipsec/IPSecTypes';
-import { routerRsaKey } from '../ipsec/RouterRsaKey';
+import { rsaKeyOf } from './router/pki/KeyFamilies';
 import { RadiusAccountingClient } from '../radius/RadiusAccountingClient';
 import { CoaListener, type CoaSessionHandler } from '../radius/CoaListener';
 import { CoaClient } from '../radius/CoaClient';
@@ -603,7 +603,7 @@ export class CiscoRouter extends Router {
     return {
       privateKey: () => {
         const generated = security.cryptoKeys[0];
-        return generated ? routerRsaKey(this.getHostname(), generated.modulus)?.privateKey ?? null : null;
+        return generated ? rsaKeyOf(this.getHostname(), generated)?.privateKey ?? null : null;
       },
       peerPublicKey: (address, hostnames) => security.ikePubkeys.publicKeyFor(address, hostnames, 'encryption'),
     };

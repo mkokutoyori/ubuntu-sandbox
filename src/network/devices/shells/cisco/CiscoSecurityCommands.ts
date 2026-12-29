@@ -1,7 +1,8 @@
 import { CONTROL_PLANE } from '@/network/qos/ServicePolicyPolicer';
 import { servicePolicyInputLines } from '@/network/qos/servicePolicyView';
 import { refuseUnknownCefSelector } from './showSelectors';
-import { routerRsaKey } from '../../../ipsec/RouterRsaKey';
+import type { CryptoRsaKey } from '../../router/security/CiscoSecurityConfig';
+import { rsaKeyOf } from '../../router/pki/KeyFamilies';
 import { describeEcKey } from '../../router/pki/EcKeyPairs';
 import { encodeRsaPublicKey, groupedHex } from '../../../ipsec/RsaPublicKeyDer';
 
@@ -1169,7 +1170,7 @@ export function buildIdentityShowCommands(
     ` Usage: ${k.general ? 'General Purpose' : 'Signature'} Key`,
     k.exportable ? ' Key is exportable.' : ' Key is not exportable.',
     ' Key Data:',
-    ...pubkeyDataLines(getDevice() as { getHostname(): string }, k.modulus),
+    ...pubkeyDataLines(getDevice() as { getHostname(): string }, k),
   ].join('\n'));
   const ecPairs = (): string[] => sec().ecKeys.map((key) => describeEcKey(key, formatIosKeyDate));
 
@@ -1346,8 +1347,8 @@ function formatIosKeyDate(ms: number): string {
     + `${mois} ${d.getUTCDate()} ${d.getUTCFullYear()}`;
 }
 
-function pubkeyDataLines(device: { getHostname(): string }, modulus: number): string[] {
-  const key = routerRsaKey(device.getHostname(), modulus);
+function pubkeyDataLines(device: { getHostname(): string }, pair: CryptoRsaKey): string[] {
+  const key = rsaKeyOf(device.getHostname(), pair);
   if (key === null) return [];
   return groupedHex(encodeRsaPublicKey(key.publicKey)).map((row) => `  ${row}`);
 }
