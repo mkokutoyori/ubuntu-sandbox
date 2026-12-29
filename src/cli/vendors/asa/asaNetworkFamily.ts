@@ -1,4 +1,5 @@
 import type { CommandSpec } from '../../CommandTable';
+import { ASA_ENABLED_MODES } from './asaModes';
 
 export interface AsaNetworkHost {
   ping(words: readonly string[]): string;
@@ -16,20 +17,16 @@ const REQUIRED_WORDS = { name: 'words', type: 'REST', description: 'Arguments' }
 
 const words = (value: string | undefined): string[] => (value ?? '').trim().split(/\s+/).filter(Boolean);
 
-const EXEC_AND_CONFIG = Object.freeze([
-  'privileged', 'config', 'config-if', 'config-object', 'config-group', 'config-dns-server-group',
-]);
-
 export function asaNetworkFamily(host: () => AsaNetworkHost): CommandSpec[] {
   return [
     {
       id: 'ping', path: ['ping', WORDS], description: 'Test connectivity from an interface to a host',
-      modes: EXEC_AND_CONFIG, minPrivilege: 1,
+      modes: ASA_ENABLED_MODES, minPrivilege: 1,
       run: (_session, args) => host().ping(words(args.words)),
     },
     {
       id: 'traceroute', path: ['traceroute', REQUIRED_WORDS], description: 'Determine the route packets will take to their destination',
-      modes: EXEC_AND_CONFIG, minPrivilege: 1,
+      modes: ASA_ENABLED_MODES, minPrivilege: 1,
       run: (_session, args) => host().traceroute(words(args.words)),
     },
     {

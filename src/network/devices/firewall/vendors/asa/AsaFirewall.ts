@@ -1,6 +1,9 @@
 import type { DeviceType } from '../../../../core/types';
 import type { SshKeyAlgorithm } from '../../../../protocols/ssh/SshHostKey';
-import { Firewall, type FirewallOptions } from '../../Firewall';
+import { isCiscoAsaPbkdf2, verifyCiscoAsaPbkdf2 } from '@/crypto/passwords';
+import { Firewall, type FirewallOptions, type ReplayRejection } from '../../Firewall';
+import type { InterfaceConfig } from '../../l3/InterfaceTable';
+import { AsaAccessPolicy } from './acl/AsaAccessPolicy';
 import { ASA_PROFILE } from './AsaProfile';
 import { AsaShell } from './AsaShell';
 import { AsaRunningState, ASA_KEY_EXCHANGE_GROUPS, ASA_DEFAULT_DNS_GROUP } from './AsaRunningState';
@@ -9,9 +12,22 @@ import { ciscoSshIdentification } from '../../../../protocols/ssh/serverIdentifi
 const ASA_HOST_KEY_ALGORITHMS = ['rsa-sha2-512', 'rsa-sha2-256', 'ssh-rsa'];
 
 export class AsaFirewall extends Firewall {
-  private readonly accessGroups = new Map<string, string>();
   private shellInstance?: AsaShell;
   private readonly state = new AsaRunningState();
+  private replayShell?: AsaShell;
+  private readonly accessRules = new AsaAccessPolicy({
+    objects: () => this.getObjectStore(),
+    schedules: () => this.getScheduleStore(),
+    stores: () => ({ in: this.getPolicyStore(), out: this.getVdom().egressPolicy, 'control-plane': this.getLocalInPolicy() }),
+    portOf: (nameif) => this.portNamed(nameif),
+    interfaceAddress: (nameif) => {
+      const port = this.portNamed(nameif);
+      return port === undefined ? undefined : this.getInterfaceTable().get(port)?.ip;
+    },
+    applyBindings: ({ ingress, egress, everywhere }) => {
+      this.setPolicyBindings(everywhere ? this.getInterfaceTable().names() : ingress, egress);
+    },
+  });
 
   constructor(
     deviceType: DeviceType = 'firewall-cisco', name = 'ASA', x = 0, y = 0,
@@ -20,6 +36,43 @@ export class AsaFirewall extends Firewall {
     super(deviceType, name, x, y, { ...options, profile: ASA_PROFILE });
     this.getLoggingConfig().enabled = false;
     this.applySshAlgorithms();
+    this.setAdminSecretMatcher((stored, typed) => (isCiscoAsaPbkdf2(stored) ? verifyCiscoAsaPbkdf2(typed, stored) : stored === typed));
+  }
+
+  accessPolicy(): AsaAccessPolicy { return this.accessRules; }
+
+  portNamed(nameif: string): string | undefined { return this.getZoneTable().interfacesOf(nameif)[0]; }
+
+  natNames(object: string): boolean {
+    return this.getNatPolicy().ordered().some((rule) => rule.id === object
+      || [rule.originalSource, rule.originalDestination, rule.sourceTranslation?.translatedAddress].some((names) => names?.includes(object) === true)
+      || rule.destinationTranslation?.translatedAddress === object);
+  }
+
+  override configureInterface(name: string, config: InterfaceConfig): void {
+    super.configureInterface(name, config);
+    this.accessRules?.refresh();
+  }
+
+  protected override configurationLines(text: string): readonly string[] {
+    return super.configurationLines(text).filter((line) => !/^(!|:|ASA Version |Cryptochecksum:)/.test(line));
+  }
+
+  override async replayConfig(text: string): Promise<ReplayRejection[]> {
+    this.replayShell = new AsaShell(this);
+    this.replayShell.openAtConfiguration();
+    try {
+      return await super.replayConfig(text);
+    } finally {
+      this.replayShell = undefined;
+    }
+  }
+
+  protected override replayLine(line: string): Promise<string> {
+    const shell = this.replayShell;
+    if (shell === undefined) return super.replayLine(line);
+    const output = shell.execute(line);
+    return shell.takePendingAsync() ?? Promise.resolve(output);
   }
 
   runningState(): AsaRunningState { return this.state; }
@@ -123,6 +176,12 @@ export class AsaFirewall extends Firewall {
 
     if (!zones.has(zoneName)) zones.createZone(zoneName, { securityLevel });
     zones.assignInterface(zoneName, iface);
+    this.accessRules.refresh();
+  }
+
+  withdrawNameif(iface: string): void {
+    this.getZoneTable().removeInterface(iface);
+    this.accessRules.refresh();
   }
 
   setSecurityLevel(iface: string, level: number): boolean {
@@ -134,20 +193,6 @@ export class AsaFirewall extends Firewall {
   securityLevelOf(iface: string): number | undefined {
     const zone = this.getZoneTable().zoneOf(iface);
     return zone === undefined ? undefined : this.getZoneTable().getZone(zone)?.securityLevel;
-  }
-
-  accessGroup(aclName: string, iface: string): void {
-    this.accessGroups.set(iface, aclName);
-    this.bindPolicyToInterface(iface);
-  }
-
-  removeAccessGroup(iface: string): void {
-    this.accessGroups.delete(iface);
-    this.unbindPolicyFromInterface(iface);
-  }
-
-  accessGroupOn(iface: string): string | undefined {
-    return this.accessGroups.get(iface);
   }
 
   getOSType(): string {

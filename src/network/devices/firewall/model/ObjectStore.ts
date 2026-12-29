@@ -176,6 +176,15 @@ export class ObjectStore {
     return this.removeIfUnreferenced(name, () => this.serviceGroups.delete(name));
   }
 
+  replaceAddressGroup(name: string, members: readonly string[]): ObjectMutation {
+    if (this.addresses.has(name)) return failure({ kind: 'duplicate-name', name });
+    const previous = this.addressGroups.get(name);
+    this.addressGroups.delete(name);
+    const added = this.addAddressGroup(name, members, previous?.comment, previous?.exclusions);
+    if (!added.ok && previous) this.addressGroups.set(name, previous);
+    return added;
+  }
+
   addGroupMember(groupName: string, member: string): ObjectMutation {
     const group = this.addressGroups.get(groupName) ?? this.serviceGroups.get(groupName);
     if (!group) return failure({ kind: 'unknown-object', name: groupName });

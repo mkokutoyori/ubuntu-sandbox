@@ -1,0 +1,111 @@
+import { makeService } from '../../../model/ServiceObject';
+import type { ObjectStore } from '../../../model/ObjectStore';
+import type { PolicyStore } from '../../../model/PolicyStore';
+import type { PolicyLogSetting, SecurityRule } from '../../../model/SecurityRule';
+import { LOGGING_SEVERITIES } from '../../../../inspection/config/LoggingConfig';
+import { harvestHits, type AccessBinding, type AsaAccessLists, type AsaAccessList, type StoredEntry } from './AsaAccessLists';
+import type { AsaExtendedEntry, AsaLogSetting } from './AsaAccessEntry';
+
+export interface PolicyCompilerTarget {
+  objects(): ObjectStore;
+  stores(): Readonly<Record<AccessBinding['direction'], PolicyStore>>;
+  portOf(nameif: string): string | undefined;
+  applyBindings(bound: { readonly ingress: readonly string[]; readonly egress: readonly string[]; readonly everywhere: boolean }): void;
+}
+
+const ID_SEPARATOR = '§';
+
+function logSettingOf(log: AsaLogSetting | undefined): PolicyLogSetting | undefined {
+  if (log?.mode === 'disable') return { mode: 'none' };
+  if (log?.mode !== 'flow') return undefined;
+  return { mode: 'flow', severity: LOGGING_SEVERITIES[log.severity], intervalSec: log.intervalSec };
+}
+
+export class AsaPolicyCompiler {
+  private readonly compiled = new Map<string, { readonly list: AsaAccessList; readonly key: string; readonly rule: SecurityRule }>();
+
+  constructor(private readonly lists: AsaAccessLists, private readonly target: PolicyCompilerTarget) {}
+
+  compile(): void {
+    this.harvest();
+    const stores = this.target.stores();
+    for (const store of Object.values(stores)) for (const rule of store.ordered()) if (rule.id.includes(ID_SEPARATOR)) store.remove(rule.id);
+
+    const ordered = [...this.lists.bindings].sort((left, right) => Number(left.nameif === undefined) - Number(right.nameif === undefined));
+    const ingress: string[] = [];
+    const egress: string[] = [];
+    let everywhere = false;
+    ordered.forEach((binding, at) => {
+      const port = binding.nameif === undefined ? undefined : this.target.portOf(binding.nameif);
+      if (binding.nameif !== undefined && port === undefined) return;
+      if (binding.nameif === undefined) everywhere = true;
+      else if (binding.direction === 'in') ingress.push(port!);
+      else if (binding.direction === 'out') egress.push(port!);
+      this.install(binding, port, stores[binding.direction], at);
+    });
+    this.target.applyBindings({ ingress, egress, everywhere });
+  }
+
+  liveHits(key: string): number {
+    let total = 0;
+    for (const entry of this.compiled.values()) if (entry.key === key) total += entry.rule.hitCount;
+    return total;
+  }
+
+  lastHitAt(key: string): number | undefined {
+    const seen = [...this.compiled.values()].filter((entry) => entry.key === key).map((entry) => entry.rule.lastHitAt ?? 0);
+    const latest = Math.max(this.lastHits.get(key) ?? 0, ...seen);
+    return latest === 0 ? undefined : latest;
+  }
+
+  private readonly lastHits = new Map<string, number>();
+
+  harvest(): void {
+    for (const { key, rule } of this.compiled.values()) if (rule.lastHitAt !== undefined) this.lastHits.set(key, rule.lastHitAt);
+    for (const { list, key, rule } of this.compiled.values()) harvestHits(list, key, rule);
+    this.compiled.clear();
+  }
+
+  forgetHits(name: string): void {
+    for (const entry of this.compiled.values()) if (entry.list.name === name) entry.rule.hitCount = 0;
+    this.lists.clearCounters(name);
+  }
+
+  private install(binding: AccessBinding, port: string | undefined, store: PolicyStore, at: number): void {
+    const list = this.lists.get(binding.acl);
+    for (const stored of list?.entries ?? []) {
+      if (stored.entry.kind !== 'extended' || stored.entry.inactive) continue;
+      this.installEntry(list!, stored, stored.entry, binding, port, store, at);
+    }
+  }
+
+  private installEntry(
+    list: AsaAccessList, stored: StoredEntry, entry: AsaExtendedEntry, binding: AccessBinding,
+    port: string | undefined, store: PolicyStore, at: number,
+  ): void {
+    this.lists.elementsOf(entry).forEach((element, index) => {
+      const id = [list.name, stored.id, index, at].join(ID_SEPARATOR);
+      const service = this.publishService(element);
+      store.append({
+        id, name: list.name,
+        from: [binding.direction === 'out' ? 'any' : port ?? 'any'],
+        to: [binding.direction === 'out' ? port ?? 'any' : 'any'],
+        source: [element.source.storeName], destination: [element.destination.storeName],
+        source6: [element.source.storeName], destination6: [element.destination.storeName],
+        service: [service], action: entry.action === 'permit' ? 'allow' : 'deny',
+        schedule: entry.timeRange, logPolicy: logSettingOf(entry.log),
+      });
+      const rule = store.byId(id);
+      if (rule) this.compiled.set(id, { list, key: this.lists.hitKey(stored, element), rule });
+    });
+  }
+
+  private publishService(element: Parameters<AsaAccessLists['serviceEntryOf']>[0]): string {
+    const entry = this.lists.serviceEntryOf(element);
+    const name = `inline ${JSON.stringify(entry)}`;
+    if (this.target.objects().getService(name) === undefined) {
+      this.target.objects().addService(makeService(name, [entry], { predefined: true }));
+    }
+    return name;
+  }
+}

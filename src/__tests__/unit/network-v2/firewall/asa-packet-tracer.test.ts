@@ -118,7 +118,7 @@ describe('packet-tracer — il LIT le moteur, il ne recite pas', () => {
     fw.getPolicyStore().append({
       id: 'NON', from: ['GigabitEthernet0/0'], to: ['GigabitEthernet0/1'], action: 'deny',
     });
-    fw.accessGroup('BLOQUE', 'GigabitEthernet0/0');
+    fw.bindPolicyToInterface('GigabitEthernet0/0');
 
     const apres = run(shell, TRACE);
 
@@ -131,7 +131,7 @@ describe('packet-tracer — il LIT le moteur, il ne recite pas', () => {
     fw.getPolicyStore().append({
       id: 'ACL_NON', from: ['GigabitEthernet0/0'], to: ['GigabitEthernet0/1'], action: 'deny',
     });
-    fw.accessGroup('BLOQUE', 'GigabitEthernet0/0');
+    fw.bindPolicyToInterface('GigabitEthernet0/0');
 
     expect(run(shell, TRACE)).toContain('ACL_NON');
   });

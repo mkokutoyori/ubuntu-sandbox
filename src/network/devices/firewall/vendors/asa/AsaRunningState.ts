@@ -1,14 +1,3 @@
-import type { RuleAction } from '../../model/SecurityRule';
-
-export interface AsaAclLine {
-  readonly acl: string;
-  readonly action: RuleAction;
-  readonly protocol: string;
-  readonly source: string;
-  readonly destination: string;
-  readonly port?: string;
-}
-
 export type AsaManagementService = 'ssh' | 'telnet';
 
 export interface AsaManagementSource {
@@ -40,6 +29,12 @@ export interface AsaDnsServerGroup {
   domain: string;
 }
 
+export interface AsaAccount {
+  readonly name: string;
+  readonly secret: string | null;
+  readonly privilege: number;
+}
+
 export const ASA_DEFAULT_DNS_GROUP = 'DefaultDNS';
 
 export class AsaRunningState {
@@ -49,9 +44,7 @@ export class AsaRunningState {
   readonly objectNatLines = new Map<string, string>();
   readonly manualNatLines = new Map<string, string>();
   readonly loggingHostInterfaces = new Map<string, string>();
-  readonly aclLines: AsaAclLine[] = [];
   manualRuleCounter = 0;
-  ruleCounter = 0;
   readonly managementSources: AsaManagementSource[] = [];
   sshTimeoutMinutes = ASA_SSH_DEFAULT_TIMEOUT_MINUTES;
   sshVersion: 1 | 2 | null = null;
@@ -60,4 +53,12 @@ export class AsaRunningState {
   sshEncryptionCustom: string[] = [];
   sshIntegrityCustom: string[] = [];
   readonly aaaLines: string[] = [];
+  readonly accounts = new Map<string, AsaAccount>();
+  enablePassword: string | null = null;
+  loginPassword: string | null = null;
+  startupConfiguration: string | null = null;
+  readonly denyFlow: { 'alert-interval'?: number; 'deny-flow-max'?: number } = {};
+  readonly names = new Map<string, string>();
+
+  addressNamed(word: string): string { return this.names.get(word) ?? word; }
 }

@@ -1,5 +1,18 @@
-export const ASA_INVALID_INPUT = '% Invalid input detected at \'^\' marker.';
-export const ASA_INCOMPLETE = '% Incomplete command.';
+export const ASA_INVALID_INPUT = 'ERROR: % Invalid input detected at \'^\' marker.';
+export const ASA_INCOMPLETE = 'ERROR: % Incomplete command';
+export const ASA_ACCESS_LIST_ABSENT = 'Specified access-list does not exist';
+
+export function asaAccessListMissing(name: string): string { return `ERROR: access-list <${name}> does not exist`; }
+
+export function asaObjectMissing(name: string): string { return `ERROR: Specified object (${name}) does not exist`; }
+
+export function asaObjectInUse(name: string): string { return `ERROR: unable to delete object (${name}). Object is being used.`; }
+
+export function asaGroupMissing(name: string): string { return `Specified group object (${name}) does not exist`; }
+
+export function asaGroupInUse(name: string): string { return `Removing object-group (${name}) not allowed, it is being used.`; }
+
+export function asaMemberMissing(group: string): string { return `Removing obj from object-group (${group}) failed; obj does not exist in this group`; }
 
 export function asaSecurityLevelNotice(zoneName: string, level: number): string {
   return `INFO: Security level for "${zoneName}" set to ${level} by default.`;
@@ -20,5 +33,5 @@ export const ASA_UNIMPLEMENTED_REASONS: Readonly<Record<string, string>> = Objec
 });
 
 export function asaAmbiguous(typed: string): string {
-  return `% Ambiguous command:  "${typed}"`;
+  return `ERROR: % Ambiguous command:  "${typed}"`;
 }

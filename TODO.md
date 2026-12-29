@@ -7574,3 +7574,10 @@ heartbeat, the FGSP settings (`standalone-config-sync`, `session-sync-dev`, `ses
 rendered rather than guessed. `diagnose sys ha history read` has no capture at all.
 `config ha-mgmt-interfaces` has no `gateway`, `gateway6`, `dst`, `dst6`: a reserved interface answers its own subnet only. The real unit keeps these routes in a hidden virtual domain of its own (`vsys_hamgmt`), which the
 simulator does not have.
+
+## Cisco ASA: what is known to be missing or unsourced
+
+Texts kept without an official capture: the answer to an access list entry that names an object which does not exist (`ERROR: Specified object (X) does not exist`), and the hash of a standard entry (the algorithm that
+reproduces the extended entries, MD5 of the text with numbers folded by exclusive or, does not reproduce the three captured standard ones). Blocked by: no source found; a real ASA output settles both.
+Refused by the parser because nothing evaluates them: `security-group`, `user` and `user-group` in an entry (Cisco TrustSec, Identity Firewall), `access-list ... webtype`, `access-list ... ethertype` (transparent mode).
+`access-group ... per-user-override` is stored and rendered but has no effect: no AAA server sends a per-user list to this ASA.
