@@ -65,7 +65,11 @@ import { getSecurityConfig } from './cisco/CiscoSecurityCommands';
 import { zoneSpecs, type ZoneHost } from './cisco/zoneSpecs';
 import { inspectSpecs } from './cisco/inspectSpecs';
 import { tcpInterceptSpecs } from './cisco/tcpInterceptSpecs';
+import { simulationNowMs } from '@/network/core/SystemClock';
 import { pkiSpecs, type PkiHost } from './cisco/pkiSpecs';
+import { ecKeyTransferSpecs, type EcKeyTransferCommands } from './cisco/cryptoKeySpecs';
+import { exportEcKeyPlan, exportEcKeyText, importEcKeyPastePlan, importEcKeyPlan, type EcKeyTransferHost } from '../router/pki/EcKeyTransfer';
+import { runInteractionPlanHeadless } from '@/shell/interaction/HeadlessInteraction';
 import { ezvpnSpecs, type EzvpnEngine } from './cisco/ezvpnSpecs';
 import { ezvpnClientSpecs } from './cisco/ezvpnClientSpecs';
 import { mplsFamily } from '@/cli/commands/mpls/mplsFamily';
@@ -75,15 +79,17 @@ import { mplsHostOf } from './cisco/mplsHost';
 import { cryptoIdentitySpecs, type CryptoIdentityEngine } from './cisco/cryptoIdentitySpecs';
 import { resolveCiscoInterfaceName } from './cli-utils';
 import type { EzvpnClient } from '../../ipsec/ezvpn/EzvpnClient';
-import { acceptCaCertificate, authenticateTrustpoint, describeCaCertificate, fetchCaCertificate, importRouterCertificate, pastedCaCertificate, requestFromTerminal, enrollTrustpoint, requestCrl, clearCrls, renderCrls, type OfferedCaCertificate, type TrustpointEnrollmentHost } from '../router/pki/TrustpointEnrollment';
+import { acceptCaCertificate, authenticateTrustpoint, describeCaCertificate, fetchCaCertificate, importRouterCertificate, pastedCaCertificate, enrollTrustpoint, requestCrl, clearCrls, renderCrls, type OfferedCaCertificate, type TrustpointEnrollmentHost } from '../router/pki/TrustpointEnrollment';
 import { PkiEnrollmentClient, parseDocumentUrl } from '../router/pki/PkiEnrollmentClient';
 import { downloadPublishedCrl } from '../router/pki/PublishedCrl';
 import { installTrustpointIdentities, installTrustpointIdentity } from '../router/pki/TrustpointIdentity';
 import { parseBundle, mergeIntoTrustpool } from '../router/pki/TrustpoolBundle';
 import { renderCertificates, renderCertificatesPem, renderTrustpool } from '../router/pki/CertificateDisplay';
 import type { PkiTrustpoint } from '../router/security/CiscoSecurityConfig';
-import { exportTrustpointPem, exportTrustpointPkcs12, parseTrustpointPem, parseTrustpointPkcs12, installTrustpointPem, passphraseProblem, type PemImport } from '../router/pki/TrustpointPem';
-import { parseTftpUrl, tftpGet, tftpPut, TFTP_NO_HOST } from './cisco/CiscoTftpCopy';
+import { enrollmentPlan } from '../router/pki/EnrollmentDialogue';
+import { exportTrustpointPem, exportTrustpointPkcs12, parseTrustpointPem, parseTrustpointPkcs12, installTrustpointPem, passphraseProblem, type PemCipher, type PemImport } from '../router/pki/TrustpointPem';
+import type { StoredFile } from '../router/pki/EcKeyTransfer';
+import { parseTftpUrl, tftpGet, tftpReport, tftpSend, TFTP_NO_HOST } from './cisco/CiscoTftpCopy';
 import type { CommandInteractionPlan, InteractionRuntime, InteractionStep } from '@/shell/interaction/CommandInteraction';
 import type { X509Certificate } from '@/network/pki/X509Certificate';
 import { bytesToFileText, fileTextByteLength, fileTextToBytes } from '@/crypto/encoding';
@@ -141,7 +147,7 @@ import {
 
 // Extracted command modules
 import * as Show from './cisco/CiscoShowCommands';
-import { showProcessesCpu, ciscoClockReading } from './cisco/CiscoCommonShow';
+import { chassisSerial, CISCO_HARDWARE_PROFILES, showProcessesCpu, ciscoClockReading } from './cisco/CiscoCommonShow';
 import { showNATTranslations, showNATStatistics, natHostOf, vfrHostOf } from './cisco/CiscoNATCommands';
 import { vfrShowFamily } from '@/cli/commands/vfr/vfrFamily';
 import {
@@ -511,6 +517,7 @@ export class CiscoIOSShell extends CiscoShellBase<Router> implements IRouterShel
       ...zoneSpecs(() => this.zoneHost()),
       ...tcpInterceptSpecs(() => ({ security: () => getSecurityConfig(this.d()) })),
       ...pkiSpecs(() => this.pkiHost()),
+      ...ecKeyTransferSpecs(() => this.ecKeyTransferCommands()),
       ...cryptoIdentitySpecs(() => ({
         engine: () => (this.d() as unknown as { _getOrCreateIPSecEngine: () => CryptoIdentityEngine })._getOrCreateIPSecEngine(),
         selectIdentity: (name) => { this.selectedCryptoIdentity = name; },
@@ -1716,6 +1723,12 @@ export class CiscoIOSShell extends CiscoShellBase<Router> implements IRouterShel
       }),
       downloadCrl: (tp) => (tp.localCert === undefined ? Promise.resolve(false) : downloadPublishedCrl(router(), tp, tp.localCert)),
       hostname: () => router()._getHostnameInternal(),
+      fqdn: () => [router()._getHostnameInternal(), router()._getDnsConfig().domainName].filter(Boolean).join('.'),
+      serialNumber: () => chassisSerial(CISCO_HARDWARE_PROFILES[this.getChassisProfile()], device.id),
+      interfaceAddress: (name) => {
+        const port = resolveInterfaceName(router(), name);
+        return port === null ? null : router().getPort(port)?.getIPAddress() ?? null;
+      },
       install: (tp) => installTrustpointIdentity(router(), tp),
       now: () => router().getSystemClockMs(),
       after: (ms, fn) => router().scheduleAfter(ms, fn),
@@ -1727,6 +1740,10 @@ export class CiscoIOSShell extends CiscoShellBase<Router> implements IRouterShel
     installTrustpointIdentity(this.d() as CiscoRouter, trustpoint);
   }
 
+  trustpointInterface(typed: string): string | null {
+    return resolveInterfaceName(this.d() as CiscoRouter, typed);
+  }
+
   private pkiHost(): PkiHost {
     const device = this.d() as CiscoRouter;
     const router = () => device;
@@ -1734,11 +1751,7 @@ export class CiscoIOSShell extends CiscoShellBase<Router> implements IRouterShel
     return {
       security: () => getSecurityConfig(router()),
       authenticate: (name) => { this._pendingAsync = authenticateTrustpoint(enrollment, name); return ''; },
-      enroll: (name) => {
-        if (getSecurityConfig(router()).pkiTrustpoints.get(name)?.source === 'terminal') return requestFromTerminal(enrollment, name);
-        this._pendingAsync = enrollTrustpoint(enrollment, name);
-        return '';
-      },
+      enroll: (name) => { this._pendingAsync = enrollTrustpoint(enrollment, name); return ''; },
       requestCrl: (name) => { this._pendingAsync = requestCrl(enrollment, name); return ''; },
       clearCrls: () => clearCrls(enrollment),
       renderCertificates: (name, verbose) => {
@@ -1969,17 +1982,64 @@ export class CiscoIOSShell extends CiscoShellBase<Router> implements IRouterShel
   }
 
   private async writeUrl(url: string, text: string): Promise<string> {
+    const stored = await this.storeUrl(url, text);
+    return 'error' in stored ? stored.error : stored.report ?? '% PEM files export succeeded.';
+  }
+
+  private async storeUrl(url: string, text: string): Promise<StoredFile> {
     if (/^tftp:/i.test(url)) {
       const target = parseTftpUrl(url);
       const endpoint = (this.d() as unknown as { getUdpEndpoint?: () => TftpEndpoint }).getUdpEndpoint?.() ?? null;
-      if (!target) return TFTP_NO_HOST;
-      if (!endpoint) return this.copieReseauIndisponible(url);
-      return tftpPut(endpoint, target, text);
+      if (!target) return { error: TFTP_NO_HOST };
+      if (!endpoint) return { error: this.copieReseauIndisponible(url) };
+      const sent = await tftpSend(endpoint, target, text);
+      return 'error' in sent ? sent : { report: tftpReport(target, sent.bytes) };
     }
-    if (/^[a-z]+:\/\//i.test(url) && !/^(flash|nvram|bootflash):/i.test(url)) return this.copieReseauIndisponible(url);
-    if (this.fs().freeBytes() < fileTextByteLength(text)) return `%Error writing ${url} (No space left on device)`;
+    if (/^[a-z]+:\/\//i.test(url) && !/^(flash|nvram|bootflash):/i.test(url)) return { error: this.copieReseauIndisponible(url) };
+    if (this.fs().freeBytes() < fileTextByteLength(text)) return { error: `%Error writing ${url} (No space left on device)` };
     this.fs().write(url, text);
-    return `% PEM files export succeeded.`;
+    return {};
+  }
+
+  private onDevice<T>(device: CiscoRouter, act: () => T): T {
+    const before = this.deviceRef;
+    this.deviceRef = device;
+    try { return act(); } finally { this.deviceRef = before; }
+  }
+
+  private ecKeyTransferHost(device: CiscoRouter): EcKeyTransferHost {
+    return {
+      security: () => getSecurityConfig(device),
+      now: () => simulationNowMs(),
+      write: (url, text) => this.onDevice(device, () => this.storeUrl(url, text)),
+      read: (url) => this.onDevice(device, () => this.readUrl(url)),
+    };
+  }
+
+  private ecKeyTransferCommands(): EcKeyTransferCommands {
+    const host = this.ecKeyTransferHost(this.d() as CiscoRouter);
+    const unattended = (plan: CommandInteractionPlan): string => {
+      this._pendingAsync = runInteractionPlanHeadless(plan, {}, async () => '');
+      return '';
+    };
+    return {
+      exportText: (label, cipher, phrase) => exportEcKeyText(host, label, cipher, phrase),
+      exportFiles: (label, cipher, phrase, url) => unattended(exportEcKeyPlan(host, label, cipher, phrase, url)),
+      importFiles: (label, exportable, phrase, url) => unattended(importEcKeyPlan(host, { label, exportable, phrase }, url)),
+    };
+  }
+
+  protected override cryptoDialoguePlan(line: string, device: CiscoRouter | undefined): CommandInteractionPlan | null {
+    if (!device) return null;
+    const enrolled = /^crypto\s+(?:pki|ca)\s+enroll\s+(\S+)$/i.exec(line);
+    if (enrolled) return enrollmentPlan(this.enrollmentHostFor(device), enrolled[1]);
+    const host = this.ecKeyTransferHost(device);
+    const saved = /^crypto\s+key\s+export\s+ec\s+(\S+)\s+pem\s+url\s+(\S+)\s+(3des|des)\s+(\S.*)$/i.exec(line);
+    if (saved) return exportEcKeyPlan(host, saved[1], saved[3].toLowerCase() as PemCipher, saved[4].trim(), saved[2]);
+    const loaded = /^crypto\s+key\s+import\s+ec\s+(\S+)(\s+exportable)?\s+(?:(terminal)|url\s+(\S+))\s+(\S.*)$/i.exec(line);
+    if (!loaded) return null;
+    const wanted = { label: loaded[1], exportable: loaded[2] !== undefined, phrase: loaded[5].trim() };
+    return loaded[3] ? importEcKeyPastePlan(host, wanted) : importEcKeyPlan(host, wanted, loaded[4]);
   }
 
   private async readUrl(url: string): Promise<{ text: string } | { error: string }> {

@@ -1320,6 +1320,8 @@ export abstract class CiscoShellBase<TDevice extends CiscoDevice> {
       }
     }
     if (mode === 'config') {
+      const dialogue = this.cryptoDialoguePlan(line, ctx?.device as TDevice | undefined);
+      if (dialogue) return dialogue;
       const bm = /^banner\s+(motd|login|exec|incoming)\s+(\S)\s*$/i.exec(line);
       if (bm) {
         return this.bannerCaptureInteractionPlan(
@@ -5695,6 +5697,8 @@ export abstract class CiscoShellBase<TDevice extends CiscoDevice> {
       hostname: () => dev().getHostname?.() ?? 'Router',
       keys: () => getSecurityConfig(this.d()).cryptoKeys,
       setKeys: (keys) => { getSecurityConfig(this.d()).cryptoKeys = keys; },
+      ecKeys: () => getSecurityConfig(this.d()).ecKeys,
+      setEcKeys: (keys) => { getSecurityConfig(this.d()).ecKeys = keys; },
       refreshSshAvailability: () => { dev()._refreshSshAvailability?.(); },
     };
   }
@@ -9622,6 +9626,10 @@ export abstract class CiscoShellBase<TDevice extends CiscoDevice> {
   protected pkiPastePlan(
     _kind: 'ca' | 'certificate' | 'trustpool' | 'trustpool-clean', _trustpoint: string, _device: TDevice | undefined,
   ): CommandInteractionPlan | null {
+    return null;
+  }
+
+  protected cryptoDialoguePlan(_line: string, _device: TDevice | undefined): CommandInteractionPlan | null {
     return null;
   }
 
