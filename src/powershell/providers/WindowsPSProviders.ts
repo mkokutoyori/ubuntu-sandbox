@@ -3824,7 +3824,7 @@ class WindowsAdcsAdapter implements IAdcsProvider {
 // Windows SKU, not just servers with a role installed.
 
 const PKI_LOCATIONS: readonly string[] = ['LocalMachine', 'CurrentUser'];
-const PKI_STORES: readonly string[] = ['CA', 'My', 'Root'];
+const PKI_STORES: readonly string[] = ['CA', 'Disallowed', 'My', 'Root'];
 
 function storedCertificateInfo(c: X509Certificate, hasPrivateKey: boolean): StoredCertificateInfo {
   return {
@@ -3858,7 +3858,8 @@ class WindowsPkiAdapter implements IPkiProvider {
     if (name === undefined) return null;
     if (location.toLowerCase() !== 'localmachine') return [];
     const certificates = name === 'My' ? this.pc.getCertStore().list()
-      : name === 'Root' ? this.pc.getTrustedCertificateAuthorities() : this.pc.getCertStore().listIntermediates();
+      : name === 'Root' ? this.pc.getTrustedCertificateAuthorities()
+        : name === 'Disallowed' ? this.pc.getCertStore().listDisallowed() : this.pc.getCertStore().listIntermediates();
     return certificates.map(cert => storedCertificateInfo(cert, name === 'My'));
   }
 
@@ -3867,6 +3868,7 @@ class WindowsPkiAdapter implements IPkiProvider {
     const wanted = thumbprint.toUpperCase();
     if (store.toLowerCase() === 'my') return this.pc.getCertStore().remove(wanted);
     if (store.toLowerCase() === 'ca') return this.pc.getCertStore().removeIntermediate(wanted);
+    if (store.toLowerCase() === 'disallowed') return this.pc.getCertStore().allowAgain(wanted);
     if (store.toLowerCase() !== 'root') return false;
     const found = this.pc.getTrustedCertificateAuthorities().find((c) => certificateThumbprint(c) === wanted);
     return found !== undefined && this.pc.removeTrustedCertificateAuthority(found);
@@ -3887,6 +3889,13 @@ class WindowsPkiAdapter implements IPkiProvider {
     const cert = fileTextToCert(text);
     if (cert === null) return null;
     this.pc.trustOnce(cert);
+    return storedCertificateInfo(cert, false);
+  }
+
+  disallowCertificate(text: string): StoredCertificateInfo | null {
+    const cert = fileTextToCert(text);
+    if (cert === null) return null;
+    this.pc.getCertStore().disallow(cert);
     return storedCertificateInfo(cert, false);
   }
 
@@ -4226,7 +4235,7 @@ class WindowsRemotingAdapter implements IRemotingProvider {
     const stack = this.pc.getTcpStack();
     if (useSsl) {
       const outcome = probeTlsPeer(stack, target, port ?? WINRM_HTTPS_PORT, {
-        servername: name, trustAnchors: this.pc.getTrustedCertificateAuthorities(),
+        servername: name, trustAnchors: this.pc.certificateAnchors(),
       });
       return outcome.ok && outcome.verified ? null : { code: '2150859046', message: WINRM_UNREACHABLE };
     }

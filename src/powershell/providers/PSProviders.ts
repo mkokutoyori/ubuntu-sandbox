@@ -1026,6 +1026,7 @@ export type PfxExportResult = { readonly content: string } | { readonly refused:
 export type PfxImportResult = { readonly certificates: readonly StoredCertificateInfo[] } | { readonly refused: 'bad-password' | 'malformed' };
 
 export interface IPkiProvider {
+  disallowCertificate(text: string): StoredCertificateInfo | null;
   addIntermediateCertificate(text: string): StoredCertificateInfo | null;
   exportPfx(thumbprint: string, password: string, withChain: boolean): PfxExportResult;
   importPfx(content: string, password: string, exportable: boolean): PfxImportResult;

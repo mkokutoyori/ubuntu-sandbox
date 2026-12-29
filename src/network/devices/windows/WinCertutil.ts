@@ -75,6 +75,7 @@ function decodeFile(ctx: CertutilContext, args: readonly string[]): string {
 const STORES: Readonly<Record<string, string>> = {
   root: 'Root "Trusted Root Certification Authorities"',
   ca: 'CA "Intermediate Certification Authorities"',
+  disallowed: 'Disallowed "Untrusted Certificates"',
 };
 
 function addToStore(ctx: CertutilContext, args: readonly string[]): string {
@@ -85,7 +86,11 @@ function addToStore(ctx: CertutilContext, args: readonly string[]): string {
   if (content === null) return failed(ctx, 'addstore', FILE_NOT_FOUND);
   const certificate = fileTextToCert(content);
   if (certificate === null) return failed(ctx, 'addstore', INVALID_DATA);
-  if (store.toLowerCase() === 'root') ctx.trust(certificate); else ctx.certStore.addIntermediate(certificate);
+  switch (store.toLowerCase()) {
+    case 'root': ctx.trust(certificate); break;
+    case 'disallowed': ctx.certStore.disallow(certificate); break;
+    default: ctx.certStore.addIntermediate(certificate);
+  }
   return completed(ctx, 'addstore', [
     title, ...(isSelfSigned(certificate) ? ['Signature matches Public Key'] : []),
     `Certificate "${commonNameOf(certificate.subject) ?? certificate.subject}" added to store.`,

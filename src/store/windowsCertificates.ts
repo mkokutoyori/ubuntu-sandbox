@@ -20,6 +20,7 @@ export interface WindowsCertificateState {
   personal?: WindowsCertificateEntry[];
   trustedAuthorities?: string[];
   intermediateAuthorities?: string[];
+  disallowed?: string[];
   pendingRequests?: WindowsPendingRequest[];
   rdpIdentity?: WindowsCertificateEntry;
   ldapIdentity?: WindowsCertificateEntry;
@@ -41,6 +42,7 @@ export function captureWindowsCertificates(device: WindowsPC, twin: WindowsPC): 
     .filter((e) => !factoryPersonal.has(e.cert.serialNumber))
     .map((e) => ({ ...entryOf(e.cert, e.privateKey), ...(e.exportable === false ? { exportable: false } : {}) }));
   const intermediateAuthorities = device.getCertStore().listIntermediates().map(certToPem);
+  const disallowed = device.getCertStore().listDisallowed().map(certToPem);
   const pendingRequests = device.getCertStore().pendingRequests()
     .map(({ request, privateKey, exportable }) => ({ request, privateKey: privateKeyToPem(privateKey), exportable }));
   const factoryTrusted = new Set(twin.getTrustedCertificateAuthorities().map((c) => c.serialNumber));
@@ -52,6 +54,7 @@ export function captureWindowsCertificates(device: WindowsPC, twin: WindowsPC): 
     ...(personal.length > 0 ? { personal } : {}),
     ...(trustedAuthorities.length > 0 ? { trustedAuthorities } : {}),
     ...(intermediateAuthorities.length > 0 ? { intermediateAuthorities } : {}),
+    ...(disallowed.length > 0 ? { disallowed } : {}),
     ...(pendingRequests.length > 0 ? { pendingRequests } : {}),
     ...(identities.rdp ? { rdpIdentity: entryOf(identities.rdp.cert, identities.rdp.privateKey) } : {}),
     ...(identities.ldap ? { ldapIdentity: entryOf(identities.ldap.cert, identities.ldap.privateKey) } : {}),
@@ -69,6 +72,10 @@ export function restoreWindowsCertificates(device: WindowsPC, saved: WindowsCert
   for (const pem of saved.intermediateAuthorities ?? []) {
     const cert = pemToCert(pem);
     if (cert) device.getCertStore().addIntermediate(cert);
+  }
+  for (const pem of saved.disallowed ?? []) {
+    const cert = pemToCert(pem);
+    if (cert) device.getCertStore().disallow(cert);
   }
   for (const { request, privateKey: pem, exportable } of saved.pendingRequests ?? []) {
     const privateKey = pemToPrivateKey(pem);

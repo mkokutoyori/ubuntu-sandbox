@@ -10,7 +10,7 @@ import type { ICmdlet } from '../ICmdlet';
 import type { CmdletContext } from '../CmdletContext';
 import { PSRuntimeError } from '@/powershell/runtime/PSRuntime';
 import type { PSValue } from '@/powershell/runtime/PSEnvironment';
-import type { IPkiProvider } from '@/powershell/providers/PSProviders';
+import type { IPkiProvider, StoredCertificateInfo } from '@/powershell/providers/PSProviders';
 import { certificateProviderPath, parseCertificatePath } from '@/network/devices/windows/PSCertificatePaths';
 import { expandPathSpec, itemObject, pathItemOf } from './PathCmdlets';
 import { certificateObject } from './CertificateObject';
@@ -138,6 +138,12 @@ export class GetPfxCertificateCmdlet implements ICmdlet {
 
 const ROOT_STORE = 'cert:\\localmachine\\root';
 const INTERMEDIATE_STORE = 'cert:\\localmachine\\ca';
+const DISALLOWED_STORE = 'cert:\\localmachine\\disallowed';
+const STORES_WITHOUT_KEYS: Readonly<Record<string, { readonly name: string; readonly add: (pki: IPkiProvider, text: string) => StoredCertificateInfo | null }>> = {
+  [ROOT_STORE]: { name: 'Root', add: (pki, text) => pki.trustRootCertificate(text) },
+  [INTERMEDIATE_STORE]: { name: 'CA', add: (pki, text) => pki.addIntermediateCertificate(text) },
+  [DISALLOWED_STORE]: { name: 'Disallowed', add: (pki, text) => pki.disallowCertificate(text) },
+};
 const PERSONAL_STORE = 'cert:\\localmachine\\my';
 
 const thumbprintNamedBy = (source: PSValue): string => typeof source === 'string'
@@ -160,8 +166,9 @@ export class ImportCertificateCmdlet implements ICmdlet {
     }
     const store = psValueToString(ctx.named['certstorelocation'] ?? '');
     const wanted = storePathOf(ctx.named['certstorelocation']);
-    if (wanted !== ROOT_STORE && wanted !== INTERMEDIATE_STORE) {
-      ctx.emitError(`Import-Certificate : The certificate store '${store || 'Cert:\\CurrentUser\\My'}' cannot receive a certificate without a private key in this simulator; use -CertStoreLocation Cert:\\LocalMachine\\Root or Cert:\\LocalMachine\\CA.`);
+    const destination = STORES_WITHOUT_KEYS[wanted];
+    if (destination === undefined) {
+      ctx.emitError(`Import-Certificate : The certificate store '${store || 'Cert:\\CurrentUser\\My'}' cannot receive a certificate without a private key in this simulator; use -CertStoreLocation Cert:\\LocalMachine\\Root, Cert:\\LocalMachine\\CA or Cert:\\LocalMachine\\Disallowed.`);
       return null;
     }
     let text: string;
@@ -171,12 +178,12 @@ export class ImportCertificateCmdlet implements ICmdlet {
       ctx.emitError(`Import-Certificate : Cannot find path '${filePath}' because it does not exist.`);
       return null;
     }
-    const imported = wanted === ROOT_STORE ? pki.trustRootCertificate(text) : pki.addIntermediateCertificate(text);
+    const imported = destination.add(pki, text);
     if (imported === null) {
       ctx.emitError(`Import-Certificate : The file '${filePath}' does not contain a certificate.`);
       return null;
     }
-    return certificateObject(imported, certificateProviderPath('LocalMachine', wanted === ROOT_STORE ? 'Root' : 'CA'));
+    return certificateObject(imported, certificateProviderPath('LocalMachine', destination.name));
   }
 }
 

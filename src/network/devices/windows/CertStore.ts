@@ -1,6 +1,7 @@
 import type { X509Certificate } from '@/network/pki/X509Certificate';
 import { isSelfSigned } from '@/network/pki/X509Certificate';
 import type { PkiPrivateKey } from '@/network/pki/PkiKeyPair';
+import { rejectForEveryUse } from '@/network/pki/CertificateTrust';
 import { certificateThumbprint } from '@/network/pki/thumbprint';
 import { privateKeyPairsWith } from '@/network/pki/keyPairing';
 
@@ -19,6 +20,7 @@ export interface PendingRequest {
 export class WindowsCertStore {
   private readonly entries = new Map<string, StoredCertEntry>();
   private readonly intermediates = new Map<string, X509Certificate>();
+  private readonly disallowed = new Map<string, X509Certificate>();
   private pending: PendingRequest[] = [];
 
   add(cert: X509Certificate, privateKey: PkiPrivateKey, exportable = true): string {
@@ -53,6 +55,18 @@ export class WindowsCertStore {
 
   listIntermediates(): X509Certificate[] {
     return [...this.intermediates.values()];
+  }
+
+  disallow(cert: X509Certificate): void {
+    this.disallowed.set(certificateThumbprint(cert), rejectForEveryUse(cert));
+  }
+
+  allowAgain(thumbprint: string): boolean {
+    return this.disallowed.delete(thumbprint.toUpperCase());
+  }
+
+  listDisallowed(): X509Certificate[] {
+    return [...this.disallowed.values()];
   }
 
   chainOf(cert: X509Certificate): X509Certificate[] {
