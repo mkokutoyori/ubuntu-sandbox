@@ -113,8 +113,8 @@ export interface CryptoMapEntry {
   requireXauth?: boolean;
   eapClient?: EapClientCredentials;
   eapServer?: (peerIdentity: string) => import('../radius/eaptls/InnerAuth').InnerAuthServer;
-  /** `set peer <hostname> dynamic` — DDNS-tracked peer name (RFC 2136-style). */
-  peerHostname?: string;
+  peerList?: import('./CryptoPeers').CryptoPeerList;
+  reverseRoute?: import('./ReverseRoute').ReverseRouteSettings;
   /** Huawei `ike-peer NAME` — named peer whose remote-address feeds `peers`. */
   ikePeerName?: string;
   isakmpPolicyPriority?: number;
@@ -163,6 +163,12 @@ export interface DynamicCryptoMapEntry {
   transformSets: string[];
   aclName?: string;
   pfsGroup?: string;
+  description?: string;
+  saLifetimeSeconds?: number;
+  saLifetimeKilobytes?: number;
+  ikev2ProfileName?: string;
+  isakmpProfileName?: string;
+  reverseRoute?: import('./ReverseRoute').ReverseRouteSettings;
 }
 
 export interface CryptoMap {
@@ -225,6 +231,7 @@ export interface IPSecProfile {
   mode: 'tunnel' | 'transport';
   saLifetimeSeconds?: number;
   saLifetimeKilobytes?: number;
+  reverseRoute?: import('./ReverseRoute').ReverseRouteSettings;
 }
 
 // ─── IKE SA Database ─────────────────────────────────────────────────

@@ -24,11 +24,10 @@ import type { ArgumentSpec } from '@/cli/ArgumentTypes';
 import type { AdapterKeyword } from '@/cli/commands/trieAdapter';
 import { specsFromTrieRegistrations } from '@/cli/commands/trieAdapter';
 import { MODES_INTERFACE } from './CiscoConfigCommands';
+import type { CryptoMapEntry, DynamicCryptoMapEntry } from '../../../ipsec/IPSecTypes';
 import { isIosIpsecTransform } from '../../../ipsec/transforms';
 import { CliInvalidInput } from '../cli/CliDiagnostic';
 
-const IPV4_LITERAL_RE = /^(?:(?:25[0-5]|2[0-4]\d|[01]?\d?\d)\.){3}(?:25[0-5]|2[0-4]\d|[01]?\d?\d)$/;
-function isIPv4Literal(s: string): boolean { return IPV4_LITERAL_RE.test(s); }
 
 // ─── Helper: get or create IPSec engine on the router ───────────────
 
@@ -559,102 +558,26 @@ export function buildTransformSetCommands(trie: CommandTrie, ctx: CiscoShellCont
 // ─── config-crypto-map sub-mode ──────────────────────────────────────
 
 export function buildCryptoMapEntryCommands(trie: CommandTrie, ctx: CiscoShellContext): void {
-  trie.registerGreedy('description', 'Crypto map entry description', (args) => {
+  const selectedEntry = (): CryptoMapEntry | DynamicCryptoMapEntry | null => {
     const mapName = ctx.getSelectedCryptoMap();
     const seq = ctx.getSelectedCryptoMapSeq();
-    if (!mapName || seq === null) return '% No crypto map selected';
-    const entry = eng(ctx).getOrCreateCryptoMapEntry(mapName, seq) as unknown as Record<string, unknown>;
-    entry.description = args.join(' ');
-    return '';
-  });
-  trie.register('reverse-route', 'Add static routes for protected networks', () => {
-    const mapName = ctx.getSelectedCryptoMap();
-    const seq = ctx.getSelectedCryptoMapSeq();
-    if (!mapName || seq === null) return '% No crypto map selected';
-    const entry = eng(ctx).getOrCreateCryptoMapEntry(mapName, seq) as unknown as Record<string, unknown>;
-    entry.reverseRoute = true;
-    return '';
-  });
-
-  trie.registerGreedy('set peer', 'Set crypto map peer', (args) => {
-    const mapName = ctx.getSelectedCryptoMap();
-    const seq     = ctx.getSelectedCryptoMapSeq();
-    if (!mapName || seq === null) return '% No crypto map selected';
-    if (ctx.getSelectedCryptoMapIsDynamic()) return '% Dynamic maps do not have static peers';
-    const filtered = args.filter(a => a && a !== 'default' && a.toLowerCase() !== 'dynamic');
-    if (filtered.length === 1 && !isIPv4Literal(filtered[0])) {
-      const err = eng(ctx).setDdnsPeer(mapName, seq, filtered[0]);
-      return err ? `% ${err}` : '';
-    }
-    const entry = eng(ctx).getOrCreateCryptoMapEntry(mapName, seq);
-    entry.peerHostname = undefined;
-    entry.peers = filtered;
-    return '';
-  });
-
-  trie.registerGreedy('set transform-set', 'Set transform set', (args) => {
-    const mapName = ctx.getSelectedCryptoMap();
-    const seq     = ctx.getSelectedCryptoMapSeq();
-    if (!mapName || seq === null) return '% No crypto map selected';
-    if (ctx.getSelectedCryptoMapIsDynamic()) {
-      const e = eng(ctx).getOrCreateDynamicMapEntry(mapName, seq);
-      e.transformSets = args;
-    } else {
-      const entry = eng(ctx).getOrCreateCryptoMapEntry(mapName, seq);
-      entry.transformSets = args;
-    }
-    return '';
-  });
-
-  trie.registerGreedy('match address', 'Set ACL for crypto map', (args) => {
-    const mapName = ctx.getSelectedCryptoMap();
-    const seq     = ctx.getSelectedCryptoMapSeq();
-    if (!mapName || seq === null) return '% No crypto map selected';
-    if (ctx.getSelectedCryptoMapIsDynamic()) {
-      const e = eng(ctx).getOrCreateDynamicMapEntry(mapName, seq);
-      e.aclName = args[0] || '';
-    } else {
-      const entry = eng(ctx).getOrCreateCryptoMapEntry(mapName, seq);
-      entry.aclName = args[0] || '';
-    }
-    return '';
-  });
-
-  trie.registerGreedy('set pfs', 'Set Perfect Forward Secrecy group', (args) => {
-    const mapName = ctx.getSelectedCryptoMap();
-    const seq     = ctx.getSelectedCryptoMapSeq();
-    if (!mapName || seq === null) return '% No crypto map selected';
-    const groupStr = args[0]?.toLowerCase() || '';
-    if (ctx.getSelectedCryptoMapIsDynamic()) {
-      const e = eng(ctx).getOrCreateDynamicMapEntry(mapName, seq);
-      e.pfsGroup = groupStr;
-    } else {
-      const entry = eng(ctx).getOrCreateCryptoMapEntry(mapName, seq);
-      entry.pfsGroup = groupStr;
-    }
-    return '';
-  });
-
-  trie.registerGreedy('set security-association lifetime seconds', 'Set SA lifetime', (args) => {
-    const mapName = ctx.getSelectedCryptoMap();
-    const seq     = ctx.getSelectedCryptoMapSeq();
-    if (!mapName || seq === null) return '% No crypto map selected';
-    const seconds = parseInt(args[0] ?? '3600', 10);
-    if (!ctx.getSelectedCryptoMapIsDynamic()) {
-      const entry = eng(ctx).getOrCreateCryptoMapEntry(mapName, seq);
-      entry.saLifetimeSeconds = seconds;
-    }
-    return '';
-  });
-
-  const selectedEntry = (): { transformSets: string[]; aclName?: string; pfsGroup?: string; saLifetimeSeconds?: number; saLifetimeKilobytes?: number; peers: string[]; peerHostname?: string } | null => {
-    const mapName = ctx.getSelectedCryptoMap();
-    const seq     = ctx.getSelectedCryptoMapSeq();
     if (!mapName || seq === null) return null;
-    return ctx.getSelectedCryptoMapIsDynamic()
-      ? eng(ctx).getOrCreateDynamicMapEntry(mapName, seq) as never
-      : eng(ctx).getOrCreateCryptoMapEntry(mapName, seq) as never;
+    return ctx.getSelectedCryptoMapIsDynamic() ? eng(ctx).getOrCreateDynamicMapEntry(mapName, seq) : eng(ctx).getOrCreateCryptoMapEntry(mapName, seq);
   };
+
+  const assign = (path: string, description: string, apply: (entry: CryptoMapEntry | DynamicCryptoMapEntry, args: string[]) => void): void => {
+    trie.registerGreedy(path, description, (args) => {
+      const entry = selectedEntry();
+      if (!entry) return '% No crypto map selected';
+      apply(entry, args);
+      return '';
+    });
+  };
+  assign('description', 'Crypto map entry description', (entry, args) => { entry.description = args.join(' '); });
+  assign('set transform-set', 'Set transform set', (entry, args) => { entry.transformSets = args; });
+  assign('match address', 'Set ACL for crypto map', (entry, args) => { entry.aclName = args[0] || ''; });
+  assign('set pfs', 'Set Perfect Forward Secrecy group', (entry, args) => { entry.pfsGroup = args[0]?.toLowerCase() || ''; });
+  assign('set security-association lifetime seconds', 'Set SA lifetime', (entry, args) => { entry.saLifetimeSeconds = Number(args[0] ?? 3600); });
 
   trie.registerGreedy('no set transform-set', 'Remove transform sets', (args) => {
     const entry = selectedEntry(); if (!entry) return '% No crypto map selected';
@@ -692,29 +615,15 @@ export function buildCryptoMapEntryCommands(trie: CommandTrie, ctx: CiscoShellCo
     return '';
   });
 
-  trie.registerGreedy('no set peer', 'Remove peers', (args) => {
-    const entry = selectedEntry(); if (!entry) return '% No crypto map selected';
-    const named = args.filter((a) => a && a !== 'default' && a.toLowerCase() !== 'dynamic');
-    entry.peers = named.length === 0 ? [] : entry.peers.filter((peer) => !named.includes(peer));
-    if (named.length === 0) entry.peerHostname = undefined;
-    return '';
-  });
-
   trie.registerGreedy('set ikev2-profile', 'Associate IKEv2 profile', (args) => {
-    const mapName = ctx.getSelectedCryptoMap();
-    const seq     = ctx.getSelectedCryptoMapSeq();
-    if (!mapName || seq === null || ctx.getSelectedCryptoMapIsDynamic()) return '';
-    const entry = eng(ctx).getOrCreateCryptoMapEntry(mapName, seq);
-    entry.ikev2ProfileName = args[0] || '';
+    const entry = selectedEntry(); if (!entry) return '% No crypto map selected';
+    entry.ikev2ProfileName = args[0] || undefined;
     return '';
   });
 
   trie.registerGreedy('set isakmp-profile', 'Associate ISAKMP profile', (args) => {
-    const mapName = ctx.getSelectedCryptoMap();
-    const seq     = ctx.getSelectedCryptoMapSeq();
-    if (!mapName || seq === null || ctx.getSelectedCryptoMapIsDynamic()) return '';
-    const entry = eng(ctx).getOrCreateCryptoMapEntry(mapName, seq);
-    entry.isakmpProfileName = args[0] || '';
+    const entry = selectedEntry(); if (!entry) return '% No crypto map selected';
+    entry.isakmpProfileName = args[0] || undefined;
     return '';
   });
 }
@@ -983,10 +892,6 @@ Readonly<Record<string, ArgumentSpec | readonly ArgumentSpec[] | null>> = {
       { keyword: '<100-199>', description: 'IP extended access list number' },
     ],
   },
-  'set peer': [{
-    name: 'pair', type: 'WORD', description: 'Hostname of the peer',
-    alternatives: [{ keyword: 'A.B.C.D', description: 'IP address of the peer' }],
-  }, { name: 'options', type: 'REST', optional: true, values: [], description: '' }],
   'set transform-set': [NOM_JEU,
     { name: 'autres', type: 'REST', optional: true, values: [], description: '' }],
   'set pfs': GROUPE_PFS,

@@ -35,6 +35,7 @@
  *   - SNMP-ready performance counters
  */
 
+import type { ReverseRoute } from '../ipsec/ReverseRoute';
 import type { SecretVault } from '../core/secrets/SecretVault';
 import { ADMINISTRATIVE_DISTANCE } from '../core/constants';
 import { lowestMetric, type ExternalSummaryRules } from '../ospf/ExternalSummary';
@@ -334,6 +335,7 @@ export interface RouteEntry extends IIPv4Route {
    * à l'import d'une topologie.
    */
   ifaceConfigured?: boolean;
+  injectedByIpsec?: true;
 }
 
 const RECURSION_MAX = 4;
@@ -854,7 +856,7 @@ export abstract class Router extends Equipment implements CredentialAuthenticato
       resolveEgress: (destination, sourceInterface, sourceIp) =>
         this.resolveIpSlaEgress(destination, sourceInterface, sourceIp),
       sendIcmpv6Echo: (r) => this.sendIpSlaIcmpv6Echo(r),
-      sendFrame: (iface, frame) => { this.sendFrame(iface, frame); },
+      sendPacket: (iface, packet, nextHop) => this.sendIpv4FrameArpAware(iface, packet, nextHop),
       sendUdp: (destination, sourcePort, destinationPort, payload) =>
         this.sendIpSlaUdp(destination, sourcePort, destinationPort, payload),
       connectTcp: (ip, port, timeoutMs) => this.probeTcpConnect(ip, port, timeoutMs),
@@ -971,15 +973,7 @@ export abstract class Router extends Equipment implements CredentialAuthenticato
     }
     if (!source) return null;
 
-    const nextHop = route.nextHop ?? destination;
-    const arpHit = this.arpTable.get(nextHop.toString())
-      ?? this.arpTable.get(destination.toString());
-    return {
-      iface: route.iface,
-      sourceIp: source,
-      sourceMac: egressPort.getMAC(),
-      destinationMac: arpHit ? arpHit.mac : MACAddress.broadcast(),
-    };
+    return { iface: route.iface, sourceIp: source, nextHop: route.nextHop ?? destination };
   }
 
   private async probeTcpConnect(
@@ -1044,14 +1038,7 @@ export abstract class Router extends Equipment implements CredentialAuthenticato
       length: 8 + 64, checksum: 0, payload,
     };
     const packet = createIPv4Packet(sourceIp, destination, IP_PROTO_UDP, 64, udp, 8 + 64);
-    const arpHit = this.arpTable.get((route.nextHop ?? destination).toString())
-      ?? this.arpTable.get(destination.toString());
-    this.sendFrame(route.iface, {
-      srcMAC: egress.getMAC(),
-      dstMAC: arpHit ? arpHit.mac : MACAddress.broadcast(),
-      etherType: ETHERTYPE_IPV4,
-      payload: packet,
-    });
+    this.sendIpv4FrameArpAware(route.iface, packet, route.nextHop ?? destination);
     return true;
   }
 
@@ -2300,6 +2287,18 @@ export abstract class Router extends Equipment implements CredentialAuthenticato
     return true;
   }
 
+  _installReverseRoutes(routes: readonly ReverseRoute[]): void {
+    const configured = this.routingTable.filter((route) => !route.injectedByIpsec);
+    const duplicate = (route: ReverseRoute): boolean => configured.some((known) => known.type === 'static'
+      && known.network.equals(route.network) && known.mask.toString() === route.mask.toString() && known.nextHop?.equals(route.nextHop) === true);
+    const injected = routes.filter((route) => !duplicate(route)).map((route): RouteEntry => ({
+      network: route.network, mask: route.mask, nextHop: route.nextHop, iface: this.findInterfaceForIP(route.nextHop)?.getName() ?? '',
+      type: 'static', ad: route.distance, metric: 0, tag: route.tag, installedAt: this.getMonotonicClockMs(), injectedByIpsec: true,
+    }));
+    this.routingTable = [...configured, ...injected];
+    this.staticRoutesChanged();
+  }
+
   addSummaryDiscardRoute(network: IPAddress, mask: SubnetMask): boolean {
     const deja = this.routingTable.some((r) => r.iface === 'Null0'
       && r.network.toString() === network.toString()
@@ -2900,6 +2899,7 @@ export abstract class Router extends Equipment implements CredentialAuthenticato
         this.handleARP(portName, frame.payload as ARPPacket);
       } else if (frame.etherType === ETHERTYPE_IPV4) {
         this.counters.ifInOctets += (frame.payload as IPv4Packet)?.totalLength || 0;
+        if (frame.dstMAC.isBroadcast() && this.wouldForwardLinkBroadcast(frame.payload as IPv4Packet)) return;
         this.processIPv4(portName, frame.payload as IPv4Packet);
       } else if (frame.etherType === ETHERTYPE_MPLS_UNICAST) {
         if (isMplsPacket(frame.payload)) this.mplsEngine?.receive(portName, frame.payload);
@@ -3071,6 +3071,11 @@ export abstract class Router extends Equipment implements CredentialAuthenticato
   }
 
   // ─── Data Plane: Phase B+C — IPv4 Processing ──────────────────
+
+  private wouldForwardLinkBroadcast(packet: IPv4Packet | undefined): boolean {
+    if (packet?.type !== 'ipv4' || classifyIpv4Destination(packet.destinationIP) !== 'unicast' || this.addressedToUs(packet)) return false;
+    return !isDirectedBroadcast(packet.destinationIP, [...this.ports.values()].flatMap((port) => connectedPrefixesOfPort(port)));
+  }
 
   protected processIPv4(inPort: string, ipPkt: IPv4Packet, reinjected = false, ttlAccounted = false): void {
     if (!ipPkt || ipPkt.type !== 'ipv4') return;
@@ -3648,15 +3653,7 @@ export abstract class Router extends Equipment implements CredentialAuthenticato
       length: 8 + ikePayloadLength(payload), checksum: 0, payload,
     };
     const ipPkt = createIPv4Packet(srcIp, dst, IP_PROTO_UDP, 64, udp, udp.length);
-    const arpHit = this.arpTable.get(
-      (route.nextHop ?? dst).toString(),
-    ) ?? this.arpTable.get(dst.toString());
-    this.sendFrame(route.iface, {
-      srcMAC: egress.getMAC(),
-      dstMAC: arpHit ? arpHit.mac : MACAddress.broadcast(),
-      etherType: ETHERTYPE_IPV4,
-      payload: ipPkt,
-    });
+    this.sendIpv4FrameArpAware(route.iface, ipPkt, route.nextHop ?? dst);
     return true;
   }
 
@@ -3674,15 +3671,7 @@ export abstract class Router extends Equipment implements CredentialAuthenticato
       payload: { type: 'nat-t-keepalive', bytes: new Uint8Array([0xff]) },
     };
     const ipPkt = createIPv4Packet(srcIp, dst, IP_PROTO_UDP, 64, udp, udp.length);
-    const arpHit = this.arpTable.get(
-      (route.nextHop ?? dst).toString(),
-    ) ?? this.arpTable.get(dst.toString());
-    this.sendFrame(route.iface, {
-      srcMAC: egress.getMAC(),
-      dstMAC: arpHit ? arpHit.mac : MACAddress.broadcast(),
-      etherType: ETHERTYPE_IPV4,
-      payload: ipPkt,
-    });
+    this.sendIpv4FrameArpAware(route.iface, ipPkt, route.nextHop ?? dst);
     return true;
   }
 
@@ -5565,6 +5554,7 @@ export abstract class Router extends Equipment implements CredentialAuthenticato
   private _nvramWrittenBy: string | null = null;
 
   _noteConfigChange(user: string): void {
+    this.ipsecEngine?.refreshReverseRoutes();
     this._configChangedAtMs = this.getSystemClockMs();
     this._configChangedBy = user;
   }

@@ -1487,7 +1487,7 @@ function captureDevice(
   }
   if (belongsTo('EndHost', device) || belongsTo('Router', device)) {
     const statics = device.getRoutingTable()
-      .filter((r) => r.type === 'static' && r.nextHop);
+      .filter((r) => r.type === 'static' && r.nextHop && !('injectedByIpsec' in r));
     if (statics.length > 0) {
       entry.staticRoutes = statics.map((r) => ({
         network: r.network.toString(),

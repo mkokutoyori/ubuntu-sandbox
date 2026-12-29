@@ -2835,6 +2835,7 @@ export function renderRouteEntryDetail(
   if (suffix) header += suffix;
   else if (best.type === 'connected') header += ' (connected, via interface)';
   lines.push(header);
+  if (best.tag) lines.push(`  Tag ${best.tag}`);
 
   if (best.nextHop && isLearnedRouteType(best.type)) {
     const age = best.installedAt !== undefined && hooks.nowMs !== undefined
@@ -2851,6 +2852,7 @@ export function renderRouteEntryDetail(
       : `directly connected, via ${path.iface}`;
     lines.push(`${marker} ${target}`);
     lines.push(`      Route metric is ${path.metric ?? 0}, traffic share count is 1`);
+    if (path.tag) lines.push(`      Route tag ${path.tag}`);
   }
 
   return lines.join('\n');

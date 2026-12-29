@@ -80,6 +80,7 @@ import { l3vpnHostOf } from './cisco/l3vpnHost';
 import { mplsHostOf } from './cisco/mplsHost';
 import { certificateMapSpecs } from './cisco/certificateMapSpecs';
 import type { CertificateMap } from '../router/pki/CertificateMap';
+import { cryptoMapPeerSpecs, type CryptoMapPeerEngine } from './cisco/cryptoMapPeerSpecs';
 import { cryptoIdentitySpecs, type CryptoIdentityEngine } from './cisco/cryptoIdentitySpecs';
 import { resolveCiscoInterfaceName } from './cli-utils';
 import type { EzvpnClient } from '../../ipsec/ezvpn/EzvpnClient';
@@ -339,6 +340,12 @@ export class CiscoIOSShell extends CiscoShellBase<Router> implements IRouterShel
       this.fs().renderConfigRegisterLine());
   }
 
+  private selectedCryptoMapEntry(): { map: string; seq: number; dynamic: boolean } | null {
+    const map = this.getSelectedCryptoMap();
+    const seq = this.getSelectedCryptoMapSeq();
+    return map === null || seq === null ? null : { map, seq, dynamic: this.getSelectedCryptoMapIsDynamic() };
+  }
+
   runningConfigText(): string {
     return masterKeyNotice(this.d()) + this.filtrerConfigurationParNiveau(Show.showRunningConfig(this.d()));
   }
@@ -532,15 +539,17 @@ export class CiscoIOSShell extends CiscoShellBase<Router> implements IRouterShel
       })),
       ...keyTransferSpecs('ec', () => this.keyTransferCommands()),
       ...keyTransferSpecs('rsa', () => this.keyTransferCommands()),
+      ...cryptoMapPeerSpecs(() => ({
+        engine: () => (this.d() as unknown as { _getOrCreateIPSecEngine: () => CryptoMapPeerEngine })._getOrCreateIPSecEngine(),
+        selectedCryptoMapEntry: () => this.selectedCryptoMapEntry(),
+        selectedIpsecProfile: () => this.getSelectedIPSecProfile(),
+        defer: (work) => { this._pendingAsync = work; },
+      })),
       ...cryptoIdentitySpecs(() => ({
         engine: () => (this.d() as unknown as { _getOrCreateIPSecEngine: () => CryptoIdentityEngine })._getOrCreateIPSecEngine(),
         selectIdentity: (name) => { this.selectedCryptoIdentity = name; },
         selectedIdentity: () => this.selectedCryptoIdentity,
-        selectedCryptoMapEntry: () => {
-          const map = this.getSelectedCryptoMap();
-          const seq = this.getSelectedCryptoMapSeq();
-          return map === null || seq === null ? null : { map, seq, dynamic: this.getSelectedCryptoMapIsDynamic() };
-        },
+        selectedCryptoMapEntry: () => this.selectedCryptoMapEntry(),
       })),
       ...ezvpnClientSpecs(() => ({
         client: () => (this.d() as unknown as { _getOrCreateIPSecEngine: () => { ezvpnClient: EzvpnClient } })._getOrCreateIPSecEngine().ezvpnClient,
