@@ -37,8 +37,9 @@ export interface FirewallLogEntry {
 }
 
 export interface FirewallLogFiles {
-  read(path: string): string | null;
-  write(path: string, content: string): void;
+  sizeOf(path: string): number | null;
+  append(path: string, content: string): void;
+  setAside(path: string, aside: string): void;
 }
 
 function localStamp(at: Date): string {
@@ -85,11 +86,8 @@ export function isFirewallLogged(profile: NetFirewallProfileRow, action: Firewal
 export function appendFirewallLog(files: FirewallLogFiles, profile: NetFirewallProfileRow, entry: FirewallLogEntry): void {
   const path = firewallLogPath(profile.logFileName);
   const line = `${renderFirewallLogEntry(entry)}\n`;
-  const existing = files.read(path);
-  if (existing !== null && existing.length + line.length > profile.logMaxSizeKilobytes * BYTES_PER_KILOBYTE) {
-    files.write(`${path}.old`, existing);
-    files.write(path, `${HEADER}${line}`);
-    return;
-  }
-  files.write(path, `${existing ?? HEADER}${line}`);
+  const size = files.sizeOf(path);
+  const full = size !== null && size + line.length > profile.logMaxSizeKilobytes * BYTES_PER_KILOBYTE;
+  if (full) files.setAside(path, `${path}.old`);
+  files.append(path, size === null || full ? `${HEADER}${line}` : line);
 }

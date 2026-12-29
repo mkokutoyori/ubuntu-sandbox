@@ -1,4 +1,4 @@
-import { bytesToFileText } from '@/crypto/encoding';
+import { bytesToFileText, joinFileText } from '@/crypto/encoding';
 
 export interface ContentHolder {
   content: string;
@@ -15,9 +15,21 @@ export interface TextOnDemand {
   read(): string;
 }
 
+export interface PackedText extends TextOnDemand {
+  readonly packed: string;
+  readonly bytes: number;
+  readAhead(): Promise<string>;
+}
+
+interface PackedHold {
+  readonly text: PackedText;
+  appended: string;
+}
+
 const pending = new WeakMap<ContentHolder, () => string>();
 const inBytes = new WeakMap<ContentHolder, BytesOnDemand>();
 const inText = new WeakMap<ContentHolder, TextOnDemand>();
+const inPacked = new WeakMap<ContentHolder, PackedHold>();
 
 export function isContentDeferred(holder: ContentHolder): boolean {
   return pending.has(holder) && !inBytes.has(holder);
@@ -78,14 +90,47 @@ export function holdText(holder: ContentHolder, text: TextOnDemand, declaredSize
   });
 }
 
+export function holdPackedText(holder: ContentHolder, text: PackedText, declaredSize: number, appended = ''): void {
+  const held: PackedHold = { text, appended };
+  deferContent(holder, () => joinFileText(text.read(), held.appended), declaredSize, () => holder.size);
+  pending.delete(holder);
+  inPacked.set(holder, held);
+}
+
+export function packedTextOf(holder: ContentHolder): PackedText | null {
+  const held = inPacked.get(holder);
+  return held?.appended === '' ? held.text : null;
+}
+
+export function appendContent(holder: ContentHolder, added: string): void {
+  const held = inPacked.get(holder);
+  if (held === undefined) holder.content = joinFileText(holder.content, added);
+  else held.appended = joinFileText(held.appended, added);
+}
+
+async function readHeldAhead(holder: ContentHolder, held: PackedHold): Promise<void> {
+  const text = await held.text.readAhead();
+  if (inPacked.get(holder) === held) settle(holder, joinFileText(text, held.appended));
+}
+
+export async function readPackedAhead(holders: Iterable<ContentHolder>): Promise<void> {
+  const reads: Promise<void>[] = [];
+  for (const holder of holders) {
+    const held = inPacked.get(holder);
+    if (held !== undefined) reads.push(readHeldAhead(holder, held));
+  }
+  await Promise.all(reads);
+}
+
 export function firstLineOf(holder: ContentHolder): string {
-  return inText.get(holder)?.firstLine ?? holder.content.split('\n', 1)[0];
+  return (inText.get(holder) ?? inPacked.get(holder)?.text)?.firstLine ?? holder.content.split('\n', 1)[0];
 }
 
 export function forgetDeferral(holder: ContentHolder): void {
   pending.delete(holder);
   inBytes.delete(holder);
   inText.delete(holder);
+  inPacked.delete(holder);
 }
 
 function settle(holder: ContentHolder, value: string): void {
@@ -122,6 +167,11 @@ export function copyContent(from: ContentHolder, to: ContentHolder): void {
   const text = inText.get(from);
   if (text !== undefined) {
     holdText(to, text, from.size);
+    return;
+  }
+  const packed = inPacked.get(from);
+  if (packed !== undefined) {
+    holdPackedText(to, packed.text, from.size, packed.appended);
     return;
   }
   if (produce === undefined) {

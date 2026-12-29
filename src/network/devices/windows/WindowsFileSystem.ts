@@ -10,7 +10,7 @@
  */
 
 import { BITLOCKER_ERRORS } from './bitlocker/BitLockerErrors';
-import { deferContent } from '@/network/core/DeferredContent';
+import { appendContent, deferContent, holdPackedText, readPackedAhead, type PackedText } from '@/network/core/DeferredContent';
 import { simulationNowMs } from '../../core/SystemClock';
 import { IanaServiceRegistry } from '../../core/ports/IanaServiceRegistry';
 import { normalizeWindowsPath, uncRootOf } from './windowsPath';
@@ -1154,14 +1154,27 @@ export class WindowsFileSystem {
     return created;
   }
 
+  createPackedFile(absPath: string, text: PackedText, length: number): { ok: boolean; error?: string } {
+    if (this.isRemote(absPath)) return this.createFile(absPath, text.read());
+    const created = this.createFile(absPath, '');
+    const entry = this.resolve(absPath);
+    if (created.ok && entry) holdPackedText(entry, text, length);
+    return created;
+  }
+
+  readPackedTextsAhead(): Promise<void> {
+    const below = (entry: WinFSEntry): WinFSEntry[] => [entry, ...[...entry.children.values()].flatMap(below)];
+    return readPackedAhead([...this.drives.values()].flatMap(below));
+  }
+
   appendFile(absPath: string, content: string): { ok: boolean; error?: string } {
     const remote = this.remoteAt(absPath);
     if (remote !== null) return this.appendRemoteFile(remote, content);
     const entry = this.resolve(absPath);
     if (entry && entry.type === 'file') {
       if (this.runsImage(absPath)) return { ok: false, error: ERROR_SHARING_VIOLATION };
-      entry.content += content;
-      entry.size = entry.content.length;
+      appendContent(entry, content);
+      entry.size += content.length;
       entry.mtime = this.now();
       // Modification re-asserts the archive bit (Windows semantics).
       entry.attributes.add('archive');
