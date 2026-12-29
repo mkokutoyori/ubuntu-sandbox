@@ -107,6 +107,7 @@ import {
   refusSousInterfaceSansEncapsulation,
 } from './cisco/CiscoConfigCommands';
 import type { IpAddressHost } from './cisco/ipAddressInterfaceSpecs';
+import { overlapText } from '../router/InterfaceAddressing';
 import {
   hsrpShowSpecs, hsrpGroupRange,
 } from './cisco/CiscoHsrpCommands';
@@ -2773,10 +2774,13 @@ export class CiscoIOSShell extends CiscoShellBase<Router> implements IRouterShel
       const refus = refusSousInterfaceSansEncapsulation(this);
       if (refus) return refus;
       try {
+        const [address, mask] = [new IPAddress(adresse), new SubnetMask(masque)];
+        const overlap = this.d().addressOverlapOf(nom, address, mask);
+        const active = this.d().getPort(nom)?.isAdminDown() === false;
+        if (overlap && active) return overlapText(overlap);
         if (!secondaire) this.d().getDhcpClientAgent().disable(nom);
-        this.d().configureInterface(
-          nom, new IPAddress(adresse), new SubnetMask(masque), secondaire);
-        return '';
+        this.d().configureInterface(nom, address, mask, secondaire);
+        return overlap ? `${overlapText(overlap)}\n${overlapText(overlap)}` : '';
       } catch (e) {
         return `% Invalid input: ${e instanceof Error ? e.message : String(e)}`;
       }

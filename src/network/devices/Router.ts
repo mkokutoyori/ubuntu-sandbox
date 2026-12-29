@@ -177,6 +177,7 @@ import type { KeyChainRepository } from './inspection/config/KeyChainRepository'
 import { clampSynMss } from '../ipsec/TcpMssClamper';
 import { fragmentIPv4, IPv4Reassembler, IPV4_FLAG_DF } from '../core/Ipv4Fragmentation';
 import type { FhrpDataPlane } from '../fhrp/types';
+import { findAddressOverlap, type AddressOverlap } from './router/InterfaceAddressing';
 import { DHCPServer, type DhcpUtilizationCrossing } from '../dhcp/DHCPServer';
 import {
   classifyIpv4Destination, connectedPrefixesOfPort, decrementForForwarding, invalidSourceFor,
@@ -2145,6 +2146,23 @@ export abstract class Router extends Equipment implements CredentialAuthenticato
         installedAt: this.getMonotonicClockMs(),
       });
     }
+  }
+
+  addressOverlapOf(ifName: string, address: IPAddress, mask: SubnetMask): AddressOverlap | null {
+    const vrf = this.vrfOfInterface(ifName);
+    const others = [...this.ports].flatMap(([name, port]) => (name === ifName || port.isAdminDown() || this.vrfOfInterface(name) !== vrf
+      ? [] : connectedPrefixesOfPort(port).map((prefix) => ({ name, ...prefix }))));
+    return findAddressOverlap(address, mask, others);
+  }
+
+  storedAddressOverlapOf(ifName: string): AddressOverlap | null {
+    const port = this.ports.get(ifName);
+    if (!port) return null;
+    for (const { address, mask } of connectedPrefixesOfPort(port)) {
+      const overlap = this.addressOverlapOf(ifName, address, mask);
+      if (overlap) return overlap;
+    }
+    return null;
   }
 
   configureInterface(ifName: string, ip: IPAddress, mask: SubnetMask, secondary = false): boolean {

@@ -62,7 +62,7 @@ describe('OSPFv2 external routes flow through real Type-5 LSAs, not a fabricated
     ]);
     await run(r3, [
       'enable', 'configure terminal',
-      'interface GigabitEthernet0/0', 'ip address 10.0.23.3 255.255.255.252', 'no shutdown', 'exit',
+      'interface GigabitEthernet0/0', 'ip address 10.0.23.1 255.255.255.252', 'no shutdown', 'exit',
       'router ospf 1', 'network 10.0.23.0 0.0.0.3 area 0', 'end',
     ]);
     new Cable('c12').connect(r1.getPort('GigabitEthernet0/0')!, r2.getPort('GigabitEthernet0/0')!);
@@ -161,7 +161,7 @@ describe('OSPFv2 NSSA Type-7→Type-5 translation is real, driven by installLSA(
     ]);
     await run(r3, [
       'enable', 'configure terminal',
-      'interface G0/0', 'ip address 10.0.23.3 255.255.255.252', 'no shutdown', 'exit',
+      'interface G0/0', 'ip address 10.0.23.1 255.255.255.252', 'no shutdown', 'exit',
       'router ospf 1', 'network 10.0.23.0 0.0.0.3 area 0', 'end',
     ]);
     new Cable('c12').connect(r1.getPort('GigabitEthernet0/0')!, r2.getPort('GigabitEthernet0/0')!);

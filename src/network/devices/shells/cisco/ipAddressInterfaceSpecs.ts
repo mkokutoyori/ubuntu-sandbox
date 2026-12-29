@@ -1,5 +1,7 @@
 import type { ArgumentSpec } from '@/cli/ArgumentTypes';
 import type { CommandSpec } from '@/cli/CommandTable';
+import { IPAddress, SubnetMask } from '@/network/core/types';
+import { hostAddressProblem } from '../../router/InterfaceAddressing';
 
 export interface IpAddressHost {
   setPrimaryAddress(address: string, mask: string): string;
@@ -11,16 +13,21 @@ export interface IpAddressHost {
 
 const MODES = ['config-if', 'config-subif'] as const;
 
-const UNICAST_FIRST_OCTET = /^(?!0\.|2(?:2[4-9]|[3-5]\d)\.)/;
+const ASSIGNED_FIRST_OCTET = /^(?!0\.|2[4-5]\d\.)/;
 
 const ADRESSE: ArgumentSpec = {
   name: 'adresse', type: 'IP_ADDR', description: 'IP address',
-  pattern: UNICAST_FIRST_OCTET,
+  pattern: ASSIGNED_FIRST_OCTET,
 };
 
 const MASQUE: ArgumentSpec = {
-  name: 'masque', type: 'SUBNET_MASK', description: 'IP subnet mask',
+  name: 'masque', type: 'IP_ADDR', description: 'IP subnet mask',
   pattern: /^(?!0\.0\.0\.0$)/,
+};
+
+const assigned = (args: Readonly<Record<string, string | undefined>>, assign: (address: string, mask: string) => string): string => {
+  const [address, mask] = [args.adresse ?? '', args.masque ?? ''];
+  return hostAddressProblem(new IPAddress(address), new SubnetMask(mask)) ?? assign(address, mask);
 };
 
 export function ipAddressInterfaceSpecs(ctx: () => IpAddressHost): CommandSpec[] {
@@ -32,7 +39,7 @@ export function ipAddressInterfaceSpecs(ctx: () => IpAddressHost): CommandSpec[]
       undoDescription: 'Remove the IP address of an interface',
       modes: MODES, minPrivilege: 15,
       run: (_session, args) =>
-        ctx().setPrimaryAddress(args.adresse ?? '', args.masque ?? ''),
+        assigned(args, (address, mask) => ctx().setPrimaryAddress(address, mask)),
       undo: () => ctx().clearAddress(),
     },
     {
@@ -42,7 +49,7 @@ export function ipAddressInterfaceSpecs(ctx: () => IpAddressHost): CommandSpec[]
       undoDescription: 'Remove a secondary IP address',
       modes: MODES, minPrivilege: 15,
       run: (_session, args) =>
-        ctx().setSecondaryAddress(args.adresse ?? '', args.masque ?? ''),
+        assigned(args, (address, mask) => ctx().setSecondaryAddress(address, mask)),
       undo: (_session, args) =>
         ctx().clearSecondaryAddress(args.adresse ?? '', args.masque ?? ''),
     },
