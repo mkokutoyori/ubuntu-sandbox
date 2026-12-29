@@ -297,7 +297,7 @@ import { MountTable, MountEntry } from './MountTable';
 import { runLogrotate } from './logrotate/Logrotate';
 import { VfsLogrotateSystem } from './logrotate/VfsLogrotateSystem';
 import { gunzipText, gzipText } from './coreutils/ArchiveCommands';
-import { rememberingText } from '@/network/core/Remembered';
+import { remembering } from '@/network/core/Remembered';
 import type { LinuxNfsService } from './nfs/LinuxNfsService';
 import { MOUNTD_PORT } from './nfs/LinuxNfsService';
 import type { NfsMountedFileSystem } from '@/network/nfs/NfsMountedFileSystem';
@@ -584,7 +584,7 @@ function tmpfsRootOf(options: ReadonlySet<string>): { permissions: number; uid: 
   };
 }
 
-const compressedManual = rememberingText((text) => gzipText(text, '', 0), 200);
+const compressedManual = remembering((text: string) => gzipText(text, '', 0), 200);
 const STDIO_FORWARD_SETTLE_TURNS = 8;
 const STDIN_COMMANDS = new Set([
   'sort', 'wc', 'grep', 'head', 'tail', 'tr', 'cut', 'uniq', 'tee',
@@ -2537,15 +2537,16 @@ export class LinuxCommandExecutor {
   }
 
   taskFacts(): TaskFacts {
+    const groupsOf = remembering((user: string) => this.userMgr.getUserGroups(user).map((group) => group.gid));
     return {
       hertz: CLOCK_TICKS_PER_SECOND,
       bootEpochMs: (this.lifecycle.bootedAt() ?? simulationDate()).getTime(),
       pageSizeBytes: PAGE_SIZE_BYTES,
       cpuCount: this.hardware.cpu.logicalCpus,
       totalPages: this.memoryPages(),
-      userName: (uid) => this.userMgr.getUserByUid(uid)?.username ?? null,
-      groupName: (gid) => this.userMgr.getGroupByGid(gid)?.name ?? null,
-      supplementaryGroups: (info) => this.userMgr.getUserGroups(info.user).map((group) => group.gid),
+      userName: remembering((uid: number) => this.userMgr.getUserByUid(uid)?.username ?? null),
+      groupName: remembering((gid: number) => this.userMgr.getGroupByGid(gid)?.name ?? null),
+      supplementaryGroups: (info) => groupsOf(info.user),
       loginUid: (pid) => this.auditAttrs(pid).loginuid,
       cgroupOf: (pid) => this.cgroupPathFor(pid),
       exeOf: (pid) => exeLinkOf(this.processLinkSources(), pid),
@@ -14187,8 +14188,8 @@ export class LinuxCommandExecutor {
       fs: this.vfs, cwd,
       uid: this.userMgr.currentUid, gid: this.userMgr.currentGid,
       umask: this.umask,
-      userName: (uid: number) => this.userMgr.uidToName(uid),
-      groupName: (gid: number) => this.userMgr.gidToName(gid),
+      userName: remembering((uid: number) => this.userMgr.uidToName(uid)),
+      groupName: remembering((gid: number) => this.userMgr.gidToName(gid)),
       access: archiveAccessOf(this.vfs, this.pathActorOf(this.userMgr.currentUser) ?? { uid: this.userMgr.currentUid, gid: this.userMgr.currentGid }),
     };
   }

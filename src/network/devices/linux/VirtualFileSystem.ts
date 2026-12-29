@@ -1244,8 +1244,9 @@ export class VirtualFileSystem {
     if (!path.startsWith('/')) {
       path = cwd.replace(/\/$/, '') + '/' + path;
     }
-    if (path.includes('/..') || path.endsWith('/') || path.endsWith('/.')) return this.pathThroughDirectories(path);
-    return NORMALIZED_PATHS.of(path);
+    const plain = NORMALIZED_PATHS.of(path);
+    if (plain === path) return plain;
+    return path.includes('/..') || path.endsWith('/') || path.endsWith('/.') ? this.pathThroughDirectories(path) : plain;
   }
 
   private pathThroughDirectories(path: string): string {
@@ -1715,8 +1716,9 @@ export class VirtualFileSystem {
 
     if (inode.type === 'blockdev') return inode.content;
     if (inode.type !== 'file') return null;
-    if (updatesAccessTime) this.touchAccessTime(inode, path);
-    this.announceRead(this.normalizePath(path), true);
+    const opened = this.normalizePath(path);
+    if (updatesAccessTime) this.touchAccessTime(inode, opened);
+    this.announceRead(opened, true);
     // Generated pseudo-files (procfs) are produced fresh on every read.
     return inode.generator ? inode.generator() : inode.content;
   }
@@ -1727,9 +1729,9 @@ export class VirtualFileSystem {
     this.atimePolicy = policy;
   }
 
-  private touchAccessTime(inode: INode, path: string): void {
+  private touchAccessTime(inode: INode, opened: string): void {
     if (((inode.attributeFlags ?? 0) & EXT4_NOATIME_FL) !== 0) return;
-    const policy = this.atimePolicy(this.normalizePath(path));
+    const policy = this.atimePolicy(opened);
     if (policy === 'noatime') return;
     const now = this.nowMs();
     if (policy === 'strictatime' || inode.atime <= inode.mtime || inode.atime <= inode.ctime || now - inode.atime >= RELATIME_MAX_AGE_MS) {

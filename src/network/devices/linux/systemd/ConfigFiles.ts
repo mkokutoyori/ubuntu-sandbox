@@ -1,4 +1,4 @@
-import { rememberingText } from '@/network/core/Remembered';
+import { remembering } from '@/network/core/Remembered';
 import { parseSec } from './SystemdTime';
 import { parseSize } from './ParseSize';
 
@@ -230,7 +230,7 @@ export interface Assignment {
   readonly line: number;
 }
 
-export const assignmentsOf: (text: string) => readonly Assignment[] = rememberingText((text) => {
+export const assignmentsOf: (text: string) => readonly Assignment[] = remembering((text: string) => {
   const out: Assignment[] = [];
   let section: string | null = null;
   for (const { line, text: content } of logicalLines(text)) {
