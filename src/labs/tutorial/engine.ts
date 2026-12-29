@@ -1,3 +1,5 @@
+import { parseReadInvocation } from '@/shell/input/interactiveRead';
+import { shellQuote } from '@/network/devices/linux/interaction/ShellWords';
 import { simulationNowMs } from '@/network/core/SystemClock';
 import { analyzeBashInput } from '@/bash/incompleteInput';
 import { stripAnsi } from '@/terminal/core/OutputFormatter';
@@ -15,6 +17,7 @@ import { WindowsPC } from '@/network/devices/WindowsPC';
 import type { WindowsShellSession } from '@/network/devices/windows/shell/WindowsShellSession';
 import type { SubShellResult } from '@/terminal/subshells/ISubShell';
 import type { LoggingMonitorSource } from '@/network/devices/inspection/config/LoggingConfig';
+import { isInteractionPlanner } from '@/shell/interaction/CommandInteraction';
 import { InteractionPlanRunner } from '@/shell/interaction/InteractionPlanRunner';
 import type { IShell, PendingInputDirective } from '@/shell/IShell';
 import {
@@ -41,6 +44,7 @@ export interface TutorialStep {
   readonly device: string;
   readonly user?: string;
   readonly typed?: string;
+  readonly dialogue?: boolean;
   readonly logon?: string;
   readonly kind: StepKind;
   readonly input: string;
@@ -105,9 +109,15 @@ function millisecondsUntil(clock: string, nowMs: number): number {
 
 async function playInteraction(machine: LinuxMachine, session: LinuxShellSession, command: string, typed: string): Promise<string | null> {
   const plan = machine.interactionPlanInSession(command, session);
-  if (plan === null) return null;
-  const answers = typed.split('\n');
-  const runner = new InteractionPlanRunner(plan, (line) => machine.executeCommandInSession(line, session));
+  if (plan === null) {
+    const read = parseReadInvocation(command);
+    if (read === null) return null;
+    return `${read.prompt ?? ''}${await machine.executeCommandInSession(`${command} <<< ${shellQuote(typed)}`, session)}`;
+  }
+  return answered(new InteractionPlanRunner(plan, (line) => machine.executeCommandInSession(line, session)), typed.split('\n'));
+}
+
+async function answered(runner: InteractionPlanRunner, answers: string[]): Promise<string> {
   const lines: string[] = [];
   let progress = await runner.start();
   for (;;) {
@@ -119,6 +129,15 @@ async function playInteraction(machine: LinuxMachine, session: LinuxShellSession
     progress = await runner.provide(answer);
   }
   return lines.join('\n');
+}
+
+async function playConsoleDialogue(device: Equipment, command: string, typed: string): Promise<string | null> {
+  const shell = (device as unknown as { getShell?(): { getMode?(): string } }).getShell?.();
+  const mode = shell?.getMode?.() ?? 'privileged';
+  const plan = isInteractionPlanner(shell) ? shell.interactionPlanFor(command, { mode, device }) : null;
+  if (plan === null) return null;
+  const runner = new InteractionPlanRunner(plan, (line) => (device as unknown as SessionCapableDevice).executeCommand(line));
+  return answered(runner, typed.split('\n'));
 }
 
 const RMAN_LAUNCH = ['rman', 'target', '/'] as const;
@@ -272,7 +291,7 @@ function launchPromptOf(device: Equipment, user: string): string | undefined {
   return device instanceof LinuxMachine ? bashPromptOf(device, user, device.homeDirectoryOf(user)) : undefined;
 }
 
-export async function runTutorial(given: ReadonlyMap<string, Equipment>, steps: readonly TutorialStep[]): Promise<TutorialRun> {
+export async function runTutorial(given: ReadonlyMap<string, Equipment>, steps: readonly TutorialStep[], afterStep?: (step: TutorialStep) => void): Promise<TutorialRun> {
   const devices = new Map(given);
   const sessions = new Map<string, unknown>();
   const powershells = new Map<string, PowerShellRunner>();
@@ -386,7 +405,9 @@ export async function runTutorial(given: ReadonlyMap<string, Equipment>, steps: 
         const shellSession = sessions.get(key);
         const played = machine instanceof LinuxMachine && shellSession !== undefined && typed !== undefined
           ? await settle(playInteraction(machine, shellSession as LinuxShellSession, single, typed))
-          : null;
+          : step.dialogue === true && typed !== undefined && machine !== undefined
+            ? await settle(playConsoleDialogue(machine, single, typed))
+            : null;
         const answer = played ?? await settle(device.executeCommandInSession !== undefined
           ? device.executeCommandInSession(single, shellSession, typed === undefined ? undefined : { typed: typed })
           : LOGGING_CONSOLES.has(step.kind) && typed !== undefined
@@ -410,6 +431,7 @@ export async function runTutorial(given: ReadonlyMap<string, Equipment>, steps: 
       missing: step.expects.filter((pattern) => !pattern.test(shown)).map(String),
       forbidden: (step.forbids ?? []).filter((pattern) => pattern.test(shown)).map(String),
     });
+    afterStep?.(step);
   }
   for (const { subShell } of sqlWindows.values()) subShell.dispose();
   return { records, variables };

@@ -133,8 +133,8 @@ FGT-TREVAL # execute log filter field subtype vpn
 FGT-TREVAL # execute log filter view-lines 100
 FGT-TREVAL # execute log filter field level error
 FGT-TREVAL # execute log display | grep yannick
-23: date=2026-12-28 time=15:15:54 eventtime=1798467354861677800 logid="0101037124" type="event" subtype="vpn" level="error" vd="root" devname="FGT-TREVAL" devid="FGVMEV0000278553" logdesc="IPsec phase 1 error" msg="IPsec phase 1 error" action="negotiate" remip=203.0.113.6 locip=203.0.113.2 remport=4500 locport=4500 outintf="wan1" cookies="237511f63a46203a/aa95e9c45969d22e" user="N/A" group="N/A" xauthuser="N/A" xauthgroup="N/A" assignip=N/A vpntunnel="VPN-NOMADES" status="negotiate_error" reason="IPv4 address pool is exhausted" eapuser="yannick"
-24: date=2026-12-28 time=15:18:37 eventtime=1798467517862599400 logid="0101037124" type="event" subtype="vpn" level="error" vd="root" devname="FGT-TREVAL" devid="FGVMEV0000278553" logdesc="IPsec phase 1 error" msg="IPsec phase 1 error" action="negotiate" remip=203.0.113.6 locip=203.0.113.2 remport=4500 locport=4500 outintf="wan1" cookies="5ad4178c75df9297/07aeadd09d5aca5a" user="N/A" group="N/A" xauthuser="N/A" xauthgroup="N/A" assignip=N/A vpntunnel="VPN-NOMADES" status="negotiate_error" reason="EAP authentication failed" eapuser="yannick"
+23: date=2026-12-28 time=15:15:54 eventtime=1798467354554699500 logid="0101037124" type="event" subtype="vpn" level="error" vd="root" devname="FGT-TREVAL" devid="FGVMEV0000278553" logdesc="IPsec phase 1 error" msg="IPsec phase 1 error" action="negotiate" remip=203.0.113.6 locip=203.0.113.2 remport=4500 locport=4500 outintf="wan1" cookies="d633d225eb9e1de7/63ff06c983bc3bd0" user="N/A" group="N/A" xauthuser="N/A" xauthgroup="N/A" assignip=N/A vpntunnel="VPN-NOMADES" status="negotiate_error" reason="IPv4 address pool is exhausted" eapuser="yannick"
+24: date=2026-12-28 time=15:18:37 eventtime=1798467517555626200 logid="0101037124" type="event" subtype="vpn" level="error" vd="root" devname="FGT-TREVAL" devid="FGVMEV0000278553" logdesc="IPsec phase 1 error" msg="IPsec phase 1 error" action="negotiate" remip=203.0.113.6 locip=203.0.113.2 remport=4500 locport=4500 outintf="wan1" cookies="40ec81bea78a644c/113c0fccf4e7b93b" user="N/A" group="N/A" xauthuser="N/A" xauthgroup="N/A" assignip=N/A vpntunnel="VPN-NOMADES" status="negotiate_error" reason="EAP authentication failed" eapuser="yannick"
 ```
 
 La seconde ligne est la bonne : `EAP authentication failed`, `eapuser="yannick"`, avec l'heure et l'adresse d'où l'on a essayé. (La première date de l'exercice du chapitre 20, la plage épuisée. Un journal n'oublie rien, c'est son métier.)
@@ -186,7 +186,7 @@ Que voit l'informaticien au regard bizarre ? Il est sur le chemin, comme l'étai
 
 ```console
 root@ecoute:~# tcpdump -i eth0 -n -w chambre.pcap host 203.0.113.6 and not udp port 4500 &
-[1] 83
+[1] 80
 tcpdump: listening on eth0, link-type EN10MB (Ethernet), snapshot length 262144 bytes
 ```
 
@@ -209,10 +209,10 @@ root@ecoute:~# 12 packets captured
 0 packets dropped by kernel
 tcpdump -n -r chambre.pcap | head -n 4
 reading from file chambre.pcap, link-type EN10MB (Ethernet), snapshot length 262144
-14:20:37.863270 IP 203.0.113.6 > 203.0.113.22: ICMP echo request, id 10, seq 7, length 64
-14:20:37.863271 IP 198.18.0.1 > 203.0.113.6: ICMP time exceeded in-transit, length 36
-14:20:37.863278 IP 203.0.113.6 > 203.0.113.22: ICMP echo request, id 10, seq 8, length 64
-14:20:37.863279 IP 198.18.0.1 > 203.0.113.6: ICMP time exceeded in-transit, length 36
+14:20:37.556297 IP 203.0.113.6 > 203.0.113.22: ICMP echo request, id 10, seq 7, length 64
+14:20:37.556298 IP 198.18.0.1 > 203.0.113.6: ICMP time exceeded in-transit, length 36
+14:20:37.556305 IP 203.0.113.6 > 203.0.113.22: ICMP echo request, id 10, seq 8, length 64
+14:20:37.556306 IP 198.18.0.1 > 203.0.113.6: ICMP time exceeded in-transit, length 36
 [1]+  Done                    tcpdump -i eth0 -n -w chambre.pcap host 203.0.113.6 and not udp port 4500
 ```
 
@@ -258,7 +258,7 @@ Et l'on tend de nouveau l'oreille :
 
 ```console
 root@ecoute:~# tcpdump -i eth0 -n -w chambre-2.pcap host 203.0.113.6 and not udp port 4500 &
-[1] 84
+[1] 81
 tcpdump: listening on eth0, link-type EN10MB (Ethernet), snapshot length 262144 bytes
 ```
 
@@ -323,7 +323,7 @@ root@srv-extranet:~# ls -l /home/yannick
 total 48
 -rw-r--r-- 1 yannick yannick 1724 Dec 28 13:57 brezac.crt
 -rw-r--r-- 1 yannick yannick  178 Dec 28 07:56 brezac.pub
--rw-r--r-- 1 yannick yannick   71 Dec 28 07:56 brezac.sig
+-rw-r--r-- 1 yannick yannick   70 Dec 28 07:56 brezac.sig
 -rw-r--r-- 1 yannick yannick   48 Dec 28 07:53 commande.enc
 -rw-r--r-- 1 yannick yannick   64 Dec 28 07:33 commande.txt
 -rw-r--r-- 1 root    root    1001 Dec 28 13:42 demande-1.csr
@@ -337,6 +337,8 @@ root@srv-extranet:~# rm -rf /home/yannick/*
 root@srv-extranet:~# passwd -l yannick
 passwd: password expiry information changed.
 root@srv-extranet:~# systemctl disable --now vsftpd
+Synchronizing state of vsftpd.service with SysV service script with /lib/systemd/systemd-sysv-install.
+Executing: /lib/systemd/systemd-sysv-install disable vsftpd
 Removed /etc/systemd/system/multi-user.target.wants/vsftpd.service.
 root@srv-extranet:~# ss -lnt
 State    Recv-Q   Send-Q     Local Address:Port     Peer Address:Port  Process

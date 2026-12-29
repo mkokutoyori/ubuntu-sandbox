@@ -87,7 +87,7 @@ class SymmetricCipherCommand extends CommandSession {
     const unwritable = outputRefusal(host, target);
     if (unwritable !== null) this.refuse(unwritable);
     const input = fileTextToBytes(fromFile ?? this.stdinText ?? '');
-    const finish = (content: string, failed = false): OpenSslResult => finishWith(host, target, content, this.messages.join('\n'), failed ? 1 : 0);
+    const finish = (content: string, failed = false): OpenSslResult => ({ ...finishWith(host, target, content, this.messages.join('\n'), failed ? 1 : 0), raw: true });
     const armoured = (data: Uint8Array): string => (this.encrypting && this.base64 ? encodeBase64Filter(data, line.has('A')) : bytesToFileText(data));
     const readable = !this.encrypting && this.base64 ? decodeBase64Filter(input, line.has('A')) : input;
     if (cipher === null) return this.counted(finish, input, armoured(readable));

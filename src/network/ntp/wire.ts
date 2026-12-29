@@ -1,6 +1,6 @@
 import type { NtpPacket, NtpMode, NtpLeapIndicator, NtpVersion, NtpExtensionField } from './types';
 import { joinTimestamp, splitTimestamp, type NtpTimestamp } from './timestamp';
-import { concatBytes } from '@/crypto/encoding';
+import { bytesToHex, concatBytes, hexToBytes } from '@/crypto/encoding';
 
 export const NTP_HEADER_BYTES = 48;
 export const NTP_MIN_EXTENSION_BYTES = 16;
@@ -62,16 +62,6 @@ export function referenceIdentifierText(bytes: Uint8Array, stratum: number): str
   let text = '';
   for (let i = 0; i < 4 && bytes[i] !== 0; i++) text += String.fromCharCode(bytes[i]);
   return text;
-}
-
-function hexToBytes(hex: string): Uint8Array {
-  const out = new Uint8Array(hex.length / 2);
-  for (let i = 0; i < out.length; i++) out[i] = parseInt(hex.slice(i * 2, i * 2 + 2), 16);
-  return out;
-}
-
-export function bytesToHex(bytes: Uint8Array): string {
-  return [...bytes].map((b) => b.toString(16).padStart(2, '0')).join('');
 }
 
 function writeTimestamp(view: DataView, position: number, timestamp: NtpTimestamp): void {

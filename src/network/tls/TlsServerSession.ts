@@ -151,6 +151,8 @@ export interface TlsServerConfig {
 
 const MAX_PROTECTED_FRAGMENT = MAX_TLS_RECORD_LENGTH + 2048;
 
+export type VirtualHostTls = Pick<TlsServerConfig, 'ocspStaple' | 'requestClientCert' | 'clientCertPolicy' | 'verifier'>;
+
 export interface TlsServerCredential {
   readonly cert: X509Certificate;
   readonly privateKey: PkiPrivateKey;
@@ -163,6 +165,7 @@ export interface TlsServerCredential {
   readonly matches?: (serverName: string) => boolean;
   /** Versions this credential's virtual host allows; replaces the port-wide list once the credential is selected (mod_ssl `protocol_set`). */
   readonly protocols?: readonly TlsProtocolVersion[];
+  readonly virtualHost?: VirtualHostTls;
 }
 
 const isChacha = (suite: string): boolean => suite.includes('CHACHA20');
@@ -298,6 +301,7 @@ export class TlsServerSession {
   peerVerified = false;
   peerVerificationReason: string | null = null;
   private credentials: ActiveCredential;
+  private selectedHost: VirtualHostTls | null = null;
 
   get presentedCertificate(): X509Certificate {
     return this.credentials.cert;
@@ -499,6 +503,7 @@ export class TlsServerSession {
         : certificateMatchesHostname(credential.cert, serverName);
       if (matches) {
         this.credentials = { cert: credential.cert, privateKey: credential.privateKey, chain: credential.chain ?? [] };
+        this.selectedHost = credential.virtualHost ?? null;
         if (credential.protocols) this.protocols = permittedVersions(credential.protocols, this.policy.versionSecurityLevel);
         return credential.rejectHandshake !== true;
       }
@@ -507,6 +512,10 @@ export class TlsServerSession {
     return this.config.rejectUnknownServerName !== true || (this.config.sniCredentials ?? []).length === 0
       ? true
       : this.config.serverCert !== null && certificateMatchesHostname(this.config.serverCert, serverName);
+  }
+
+  private get host(): VirtualHostTls {
+    return this.selectedHost ?? this.config;
   }
 
   private get candidates(): readonly ActiveCredential[] {
@@ -573,7 +582,7 @@ export class TlsServerSession {
       clientExtensions: extensions,
       clientSignatureAlgorithms: clientHello.extensions.signatureAlgorithms,
       signatureSchemes: this.config.signatureSchemes, certificateRequestSchemes: this.config.clientSignatureSchemes ?? this.config.signatureSchemes,
-      statusStaple: clientHello.extensions.statusRequest && this.credentials.cert !== null ? resolveStaple(this.config.ocspStaple, this.credentials.cert) ?? null : null,
+      statusStaple: clientHello.extensions.statusRequest && this.credentials.cert !== null ? resolveStaple(this.host.ocspStaple, this.credentials.cert) ?? null : null,
       maxFragmentLength: this.negotiatedMaxFragmentLength,
       extendedMasterSecret: this.config.extendedMasterSecret !== false, encryptThenMac: this.config.encryptThenMac !== false,
       sessionStore: this.config.legacySessionStore,
@@ -589,10 +598,10 @@ export class TlsServerSession {
       serverSupportsTls13: this.protocols.includes('1.3'),
       serverCert: this.credentials.cert, serverChain: this.credentials.chain, serverPrivateKey: this.credentials.privateKey, preShared: this.config.legacyPsk ?? null,
       serverGroups: this.supportedGroups, securityLevel: this.policy.securityLevel, dhGroup: this.dhGroup(suite),
-      requestClientCert: this.config.requestClientCert === true || (renegotiation !== undefined && this.renegotiationRequestsClientCertificate),
-      verifier: this.config.verifier,
+      requestClientCert: this.host.requestClientCert === true || (renegotiation !== undefined && this.renegotiationRequestsClientCertificate),
+      verifier: this.host.verifier,
       clientCertPolicy: renegotiation !== undefined && this.renegotiationClientCertPolicy !== undefined
-        ? this.renegotiationClientCertPolicy : this.config.clientCertPolicy,
+        ? this.renegotiationClientCertPolicy : this.host.clientCertPolicy,
     });
     if (renegotiation) {
       this.renegotiationHandshake = handshake;
@@ -640,7 +649,7 @@ export class TlsServerSession {
   canRenegotiate(options: { readonly requestClientCertificate?: boolean } = {}): boolean {
     return this.legacy !== null && this.legacy.traffic !== null && this.result === 'accept'
       && this.renegotiationHandshake === null && this.config.allowRenegotiation !== false
-      && (options.requestClientCertificate !== true || this.config.verifier !== undefined);
+      && (options.requestClientCertificate !== true || this.host.verifier !== undefined);
   }
 
   suiteAllowedBy(cipherList: string): boolean {
@@ -909,8 +918,8 @@ export class TlsServerSession {
     bundle.push(encryptedExtensions);
     this.transcript.push(encodeHandshakeMessage(encryptedExtensions));
 
-    if (this.config.requestClientCert && !this.sessionResumed) {
-      const authorities = this.config.certificateAuthorities ?? this.config.verifier?.anchorSubjects() ?? [];
+    if (this.host.requestClientCert && !this.sessionResumed) {
+      const authorities = this.config.certificateAuthorities ?? this.host.verifier?.anchorSubjects() ?? [];
       const certificateRequest: CertificateRequest = {
         kind: 'certificate_request', certificateRequestContext: '', signatureAlgorithms: this.config.clientSignatureSchemes ?? this.config.signatureSchemes ?? SUPPORTED_SIGNATURE_SCHEMES,
         ...(authorities.length > 0 ? { certificateAuthorities: authorities } : {}),
@@ -923,7 +932,7 @@ export class TlsServerSession {
       this.chooseCredentialFor(sharedSchemes(clientHello.extensions.signatureAlgorithms, this.config.signatureSchemes));
       const { cert: ownCertificate, privateKey } = this.credentials;
       if (ownCertificate === null || privateKey === null) return this.reject('handshake_failure');
-      const staple = clientHello.extensions.statusRequest ? resolveStaple(this.config.ocspStaple, ownCertificate) : undefined;
+      const staple = clientHello.extensions.statusRequest ? resolveStaple(this.host.ocspStaple, ownCertificate) : undefined;
       const certificate: CertificateMessage = {
         kind: 'certificate', certificateList: [ownCertificate, ...this.credentials.chain],
         ...(staple ? { ocspStaple: staple } : {}),
@@ -999,10 +1008,10 @@ export class TlsServerSession {
     const messages = received.map((entry) => entry.message);
     const rawOf = (message: TlsHandshakeMessage): Uint8Array => received.find((entry) => entry.message === message)!.raw;
 
-    if (this.config.requestClientCert && !this.sessionResumed) {
+    if (this.host.requestClientCert && !this.sessionResumed) {
       const certificate = messages.find((m): m is CertificateMessage => m.kind === 'certificate');
       const certificateVerify = messages.find((m): m is CertificateVerify => m.kind === 'certificate_verify');
-      const policy = this.config.clientCertPolicy;
+      const policy = this.host.clientCertPolicy;
       if (!certificate) return this.reject('unexpected_message');
       this.transcript.push(rawOf(certificate));
       if (certificate.certificateList.length === 0 || !certificateVerify) {
@@ -1012,8 +1021,8 @@ export class TlsServerSession {
         const leafCert = certificate.certificateList[0];
         this.peerCertificate = leafCert;
         this.peerCertificateChain = certificate.certificateList;
-        if (!this.config.verifier) return this.reject('certificate_unknown');
-        const verification = this.config.verifier.verify(leafCert, undefined, certificate.certificateList.slice(1), 'clientAuth', this.policy.securityLevel);
+        if (!this.host.verifier) return this.reject('certificate_unknown');
+        const verification = this.host.verifier.verify(leafCert, undefined, certificate.certificateList.slice(1), 'clientAuth', this.policy.securityLevel);
         this.peerVerified = verification.ok !== false;
         if (verification.ok === false) {
           this.peerVerificationReason = verification.reason;

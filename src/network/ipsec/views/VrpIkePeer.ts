@@ -106,7 +106,6 @@ function programIkev2(engine: IPSecEngine, peer: VrpKeyringPeer): ProgrammedPeer
     proposal.prf = policy.prf === undefined ? undefined : [policy.prf];
   }
   const profile = engine.getOrCreateIKEv2Profile(profileName);
-  profile.matchIdentityRemoteAddress = peer.address;
   profile.keyringName = PEER_KEYRING;
   profile.lifetime = policies[0]?.lifetime;
   const liveness = engine.getDPDConfig();

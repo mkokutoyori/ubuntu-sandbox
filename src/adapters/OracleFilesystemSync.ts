@@ -36,13 +36,14 @@ import { ddlLogLines, ddlLogPath, ddlXmlMessage, ddlXmlPath } from '@/database/o
 import { ORACLE_CONFIG, ORACLE_ERRORS, ORACLE_OS_GID, ORACLE_OS_UID, oracleError } from '@/database/oracle/OracleConfig';
 import { hostNowMs, hostOffsetLabel, hostWallDate } from '@/database/oracle/time/OracleHostClock';
 import { osAuditFileName } from '@/database/oracle/security/audit/OsAuditFile';
-import { datafileBytesOnDisk, declaredBytesOfImage } from '@/database/oracle/storage/OracleFileSize';
+import { archivedLogBytesOnDisk, datafileBytesOnDisk, declaredBytesOfImage } from '@/database/oracle/storage/OracleFileSize';
 import type { ByteRange } from '@/network/devices/linux/VirtualFileSystem';
-import { renderDatafileImage, parseDatafileImage } from '@/database/oracle/storage/DatafileImage';
-import { renderBackupPieceImage } from '@/terminal/subshells/rman/core/BackupPieceImage';
+import { datafileImageOnDemand, parseDatafileImage, type DatafileText } from '@/database/oracle/storage/DatafileImage';
+import { archivedLogOnDemand } from '@/terminal/subshells/rman/core/BackupPieceImage';
 import { FLASHBACK_LOG_BYTES } from '@/database/oracle/storage/FlashbackLogs';
 import { FlashbackImageStore } from '@/database/oracle/storage/FlashbackImageStore';
-import { renderRedoStream, type RedoRecord } from '@/database/oracle/storage/RedoStream';
+import type { RedoRecord } from '@/database/oracle/storage/RedoStream';
+import type { TextOnDemand } from '@/network/core/DeferredContent';
 import {
   hasControlFileBanner, controlFileBody, latestControlFileVersion, mergeControlFileImage, parseControlFileImage, controlFileStructureOf,
   type ControlFileImage, type ControlFileRecords, type ControlFileStructure,
@@ -68,7 +69,7 @@ interface PlacedFileOptions {
 interface FsEquipment {
   writeFileFromEditor(path: string, content: string): void;
   installSystemFile?: (
-    path: string, content: string, uid?: number, gid?: number, mode?: number, options?: PlacedFileOptions,
+    path: string, content: string | TextOnDemand, uid?: number, gid?: number, mode?: number, options?: PlacedFileOptions,
   ) => boolean;
   overwrittenFileRanges?: (path: string) => readonly ByteRange[];
   setOverwrittenFileRanges?: (path: string, ranges: readonly ByteRange[]) => void;
@@ -77,6 +78,7 @@ interface FsEquipment {
   isBlockDevice?: (path: string) => boolean;
   createFileAsOracle?: (path: string, content: string, options: { declaredSizeBytes?: number; mode?: number; exclusive?: boolean }) => 'written' | 'refused' | Errno;
   makeDirectoryAsOracle?: (path: string) => boolean;
+  firstLineAsOracle?: (path: string) => string | null;
   directoryIsSearchableAsOracle?: (path: string) => boolean;
 }
 
@@ -122,11 +124,11 @@ function changeTrackingFileContent(sizeBytes: number): string {
 
 
 function writeAsOracle(
-  dev: FsEquipment, path: string, content: string, mode?: number, options: PlacedFileOptions = {},
+  dev: FsEquipment, path: string, content: string | TextOnDemand, mode?: number, options: PlacedFileOptions = {},
 ): boolean {
-  const placed = { declaredSizeBytes: declaredBytesOfImage(content), ...options };
+  const placed = { declaredSizeBytes: declaredBytesOfImage(typeof content === 'string' ? content : content.firstLine), ...options };
   if (!dev.installSystemFile) {
-    dev.writeFileFromEditor(path, content);
+    dev.writeFileFromEditor(path, typeof content === 'string' ? content : content.read());
     return true;
   }
   return dev.installSystemFile(path, content, ORACLE_OS_UID, ORACLE_OS_GID, mode, placed);
@@ -404,14 +406,11 @@ export class OracleFilesystemSync {
         if ((e.payload.origin ?? 'SWITCH') !== 'SWITCH') return;
         const dev = this.dev(e.payload.deviceId);
         if (!dev) return;
-        const written = writeAsOracle(dev,
-          e.payload.path,
-          renderBackupPieceImage(
-            `[ORACLE ARCHIVED REDO LOG - sequence ${e.payload.sequence}]`,
-            { datafiles: this.segmentImages(e.payload.deviceId), scn: e.payload.scn },
-          ) + renderRedoStream(e.payload.redo as readonly RedoRecord[]),
-          ORACLE_CREATED_FILE_MODE,
+        const archived = archivedLogOnDemand(
+          `[ORACLE ARCHIVED REDO LOG - sequence ${e.payload.sequence}]`,
+          this.segmentImages(e.payload.deviceId), e.payload.scn, e.payload.redo as readonly RedoRecord[],
         );
+        const written = writeAsOracle(dev, e.payload.path, archived.text, ORACLE_CREATED_FILE_MODE, { declaredSizeBytes: archivedLogBytesOnDisk(archived.bytes) });
         const instance = this.ctx.resolveDatabase(e.payload.deviceId)?.instance;
         if (instance === undefined) return;
         if (written) instance.setArchiverStuck(false);
@@ -708,11 +707,11 @@ export class OracleFilesystemSync {
     if (!dev || !db) return;
     const instance = db.instance;
     const corruptControlFiles = instance.getControlFilePaths().filter((path) => {
-      const current = this.readAsOracle(dev, path);
+      const current = this.firstLineAsOracle(dev, path);
       return current !== null && !hasControlFileBanner(current);
     });
     const system = (db.storage as import('@/database/oracle/OracleStorage').OracleStorage).listDatafiles().find((file) => file.tablespace === 'SYSTEM');
-    const systemImage = system === undefined ? null : this.readAsOracle(dev, system.path);
+    const systemImage = system === undefined ? null : this.firstLineAsOracle(dev, system.path);
     const dictionaryCorrupt = system !== undefined && systemImage !== null && !systemImage.startsWith('[ORACLE ');
     if (corruptControlFiles.length > 0 && !instance.controlfileCorrupt) {
       instance.logAlertEvent(oracleError(ORACLE_ERRORS.ORA_00227, '1', '1'));
@@ -737,7 +736,7 @@ export class OracleFilesystemSync {
     const db = this.ctx.resolveDatabase(deviceId);
     const dev = this.dev(deviceId);
     if (!db || !dev) return;
-    const images = this.segmentImages(deviceId);
+    const images = this.segmentTexts(deviceId);
     const { entry, created } = db.instance.noteFlashbackImage(Object.values(images).reduce((total, image) => total + image.length, 0));
     this.flashbackImages(deviceId).push(entry.seq, images);
     if (created === null) return;
@@ -760,17 +759,21 @@ export class OracleFilesystemSync {
     for (const member of group.members) instance.logAlertEvent(oracleError(ORACLE_ERRORS.ORA_00312, String(group.group), '1', member));
   }
 
-  private segmentImages(deviceId: string): Record<string, string> {
+  private segmentTexts(deviceId: string): Record<string, string> {
+    return Object.fromEntries(Object.entries(this.segmentImages(deviceId)).map(([path, image]) => [path, image.read()]));
+  }
+
+  private segmentImages(deviceId: string): Record<string, DatafileText> {
     const db = this.ctx.resolveDatabase(deviceId);
     if (!db) return {};
     const storage = db.storage as import('@/database/oracle/OracleStorage').OracleStorage;
-    const out: Record<string, string> = {};
+    const out: Record<string, DatafileText> = {};
     for (const ts of storage.getAllTablespaces()) {
       if (ts.type === 'TEMPORARY') continue;
       const df = ts.datafiles[0];
       if (!df) continue;
       const payload = storage.serializeTablespace(ts.name, db.instance.getCurrentScn());
-      if (payload !== null) out[df.path] = renderDatafileImage(datafileContent(ts, df), payload);
+      if (payload !== null) out[df.path] = datafileImageOnDemand(datafileContent(ts, df), payload);
     }
     return out;
   }
@@ -783,7 +786,7 @@ export class OracleFilesystemSync {
     let failed = false;
     for (const [path, body] of Object.entries(this.segmentImages(deviceId))) {
       if (!this.fileExists(dev, path) || files.get(path)?.needsRecovery === true) continue;
-      if (files.get(path)?.tablespace === 'SYSTEM' && !(this.readAsOracle(dev, path) ?? '').startsWith('[ORACLE ')) continue;
+      if (files.get(path)?.tablespace === 'SYSTEM' && !(this.firstLineAsOracle(dev, path) ?? '').startsWith('[ORACLE ')) continue;
       if (writeAsOracle(dev, path, body, undefined, { keepsOverwrittenRanges: true })) continue;
       failed = true;
       instance?.logAlertEvent(oracleError(ORACLE_ERRORS.ORA_01114, String(files.get(path)?.fileNo ?? 0), '1'));
@@ -828,7 +831,11 @@ export class OracleFilesystemSync {
   }
 
   private fileExists(dev: FsEquipment, path: string): boolean {
-    return this.readAsOracle(dev, path) !== null;
+    return this.firstLineAsOracle(dev, path) !== null;
+  }
+
+  private firstLineAsOracle(dev: FsEquipment, path: string): string | null {
+    return dev.firstLineAsOracle === undefined ? this.readAsOracle(dev, path)?.split('\n', 1)[0] ?? null : dev.firstLineAsOracle(path);
   }
 
   private readAsOracle(dev: FsEquipment, path: string): string | null {

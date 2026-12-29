@@ -1,0 +1,171 @@
+## Deux clés
+
+Dans le coffre de la cave, il y a la recette du Combelune. Blanche veut l'envoyer au chalet d'alpage. Elle a pensé à une enveloppe. Anselme a pensé à y aller à pied. Nous allons chiffrer.
+
+### Une seule clé : le chiffrement symétrique
+
+```console
+root@pc-admin:~/atelier# echo 'La recette du Combelune : 480 litres de lait cru, 33 degres, 12 mois de cave.' > recette.txt
+root@pc-admin:~/atelier# openssl enc -aes-256-cbc -pbkdf2 -k 'Trois-vaches-rousses' -in recette.txt -out recette.enc
+root@pc-admin:~/atelier# head -c 48 recette.enc | xxd
+00000000: 5361 6c74 6564 5f5f 37c8 f588 9a66 ee9b  Salted__7....f..
+00000010: 14ed 1323 ad90 ad07 ba9b 5c53 d5e0 e9d0  ...#......\S....
+00000020: 8439 cfe0 0909 615b 0393 b842 316d 97e1  .9....a[...B1m..
+```
+
+La première ligne a écrit la recette, la deuxième l'a chiffrée, la troisième montre le résultat : après le mot `Salted__`, du bruit. Détaillons la commande, c'est notre premier vrai contact avec `openssl` :
+
+- `enc` : chiffrer un fichier ;
+- `-aes-256-cbc` : avec l'algorithme **AES**, le standard mondial, et une clé de 256 bits ;
+- `-pbkdf2` : fabriquer cette clé à partir d'un mot de passe, en y passant du temps exprès pour décourager ceux qui en essaient des millions ;
+- `-k` : le mot de passe.
+
+Pour déchiffrer, on ajoute `-d`, et il faut **le même** mot de passe :
+
+```console
+root@pc-admin:~/atelier# openssl enc -d -aes-256-cbc -pbkdf2 -k 'Trois-vaches-rousses' -in recette.enc
+La recette du Combelune : 480 litres de lait cru, 33 degres, 12 mois de cave.
+root@pc-admin:~/atelier# openssl enc -d -aes-256-cbc -pbkdf2 -k 'Trois-vaches-noires' -in recette.enc -out rate.txt
+bad decrypt
+40B7D121737F0000:error:1C800064:Provider routines:ossl_cipher_unpadblock:bad decrypt:../providers/implementations/ciphers/ciphercommon_block.c:124:
+```
+
+`bad decrypt` : avec des vaches noires, la porte reste fermée.
+
+C'est rapide, c'est solide, et cela porte le nom de chiffrement **symétrique** : la même clé ferme et ouvre. Son défaut saute aux yeux. Comment le chalet connaît-il `Trois-vaches-rousses` ? Il a fallu le lui dire. Et si l'on dispose d'un moyen sûr de lui dire le mot de passe, autant lui dire la recette.
+
+### Une boîte aux lettres
+
+Imaginez une boîte aux lettres. Tout le monde peut y glisser une enveloppe : la fente est publique, elle donne sur la rue. Une seule personne peut l'ouvrir : celle qui a la petite clé.
+
+Le chiffrement **asymétrique** est cette boîte. On fabrique **deux clés d'un coup**, liées par les mathématiques :
+
+- la clé **publique**, la fente, que l'on distribue à qui la veut ;
+- la clé **privée**, qui ne sort jamais de chez soi.
+
+```console
+root@pc-admin:~/atelier# openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:3072 -out boite.key
+...................................................................++++++++++++++++++++++++++++++++++
+...................................................................+++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
+root@pc-admin:~/atelier# openssl pkey -in boite.key -pubout -out boite.pub
+root@pc-admin:~/atelier# ls -l boite.*
+-rw------- 1 root root 2484 Jan  4 08:00 boite.key
+-rw-r--r-- 1 root root  625 Jan  4 08:00 boite.pub
+root@pc-admin:~/atelier# cat boite.pub
+-----BEGIN PUBLIC KEY-----
+MIIBojANBgkqhkiG9w0BAQEFAAOCAY8AMIIBigKCAYEAuZOcUpOSBl6uMVxj/tUm
+DuX48IoDAwM/GD6PaX/ku/qTU7H6Rbf14JsiKug2U6iRne51wDv6e5Y7HuHu+YJR
+fTWKhmGtFh19SvavtjyE0a11eLiY2eB9KSl65bwRO6hbuB3lcXtNJbIdi4idO/cC
+VkOvLDJeHFTn37+sHdY9IXG3lrjXBRTcdVAEk2UX2moN9dLbz+bDIFzUqQvGX3vI
+1jwgBc1YELeEo6aRdONsiwFdY8mt0OMdSqTulrz9Xvwvfr4+mB2TJI+N9Sfz2ZhG
+6Af3Gt564Pc60Fvs/bme0BhZxmyIusdQdCvp1ZH5h+w7BpTx6pWqGmZ5WCAbUuKc
+GGJYJrYBhj7VoDnPFE2aHQr6Zr43ScG6KybL0SBGSvqjXbx2CaSJ5PzLsjJ8PedP
+qB9l2BX8TMxhTT6cv2PoziXeLOBgWe8SRxnjjcG54f5QuXgiL6u7mMFrWKxhiGew
+rZXvht9Ndeq+brUKNFj60Rgf+Cui+lFqCjBWZcb5FHTFAgMBAAE=
+-----END PUBLIC KEY-----
+```
+
+La première commande fabrique une paire **RSA** de 3 072 bits. Les points et les signes `+` sont le bruit que fait `openssl` en cherchant de grands nombres premiers. La deuxième commande extrait la partie publique : de la privée, on déduit toujours la publique. L'inverse est réputé impossible, et tout ce livre s'écroulerait s'il ne l'était pas.
+
+Regardez les droits des fichiers : `boite.key` n'est lisible que par `root`. `boite.pub` est lisible par tous, et c'est très bien ainsi.
+
+Écrivons à cette boîte aux lettres :
+
+```console
+root@pc-admin:~/atelier# echo 'Code de la cave : 7731' > code.txt
+root@pc-admin:~/atelier# openssl pkeyutl -encrypt -pubin -inkey boite.pub -in code.txt -out code.enc
+root@pc-admin:~/atelier# ls -l code.txt code.enc | awk '{print $5, $9}'
+384 code.enc
+23 code.txt
+root@pc-admin:~/atelier# openssl pkeyutl -decrypt -inkey boite.key -in code.enc
+Code de la cave : 7731
+```
+
+On chiffre avec la publique, on déchiffre avec la privée. Personne n'a échangé de mot de passe. Le facteur peut lire le fichier chiffré, le photocopier, l'encadrer : sans la clé privée, il n'en tirera rien.
+
+::: question
+Alors pourquoi ne chiffre-t-on pas tout comme cela ?
+:::
+
+Essayons avec un fichier un peu plus long :
+
+```console
+root@pc-admin:~/atelier# openssl pkeyutl -encrypt -pubin -inkey boite.pub -in /etc/services -out services.enc
+Public Key operation error
+4027E6DAD57F0000:error:0200006E:rsa routines:ossl_rsa_padding_add_PKCS1_type_2_ex:data too large for key size:../crypto/rsa/rsa_pk1.c:129:
+```
+
+`data too large for key size`. RSA travaille sur de petits morceaux, et lentement. On ne met pas un piano dans une boîte aux lettres.
+
+### Le meilleur des deux mondes
+
+L'astuce est d'utiliser la boîte aux lettres pour y glisser… une clé :
+
+```console
+root@pc-admin:~/atelier# openssl rand -out session.key 32
+root@pc-admin:~/atelier# openssl enc -aes-256-cbc -pbkdf2 -pass file:session.key -in /etc/services -out services.enc
+root@pc-admin:~/atelier# openssl pkeyutl -encrypt -pubin -inkey boite.pub -in session.key -out session.key.enc
+root@pc-admin:~/atelier# ls -l /etc/services services.enc session.key.enc | awk '{print $5, $9}'
+12813 /etc/services
+12832 services.enc
+384 session.key.enc
+```
+
+1. on tire au hasard une clé de 32 octets, la **clé de session** ;
+2. on chiffre le gros fichier avec elle, en symétrique, à toute vitesse ;
+3. on chiffre la clé de session avec la clé publique du destinataire ;
+4. on envoie les deux.
+
+Le destinataire ouvre la petite enveloppe avec sa clé privée, y trouve la clé de session, et ouvre la grande. Cela s'appelle le chiffrement **hybride**, et presque tout ce qui chiffre sur Internet fonctionne sur ce principe. Nous l'utiliserons tel quel pour le courrier, au chapitre 30.
+
+### Des clés plus petites : les courbes elliptiques
+
+RSA date de 1977. Depuis, on a trouvé d'autres mathématiques à sens unique, les **courbes elliptiques**, qui offrent la même solidité avec des clés bien plus courtes. Fabriquons une paire pour Inès et une pour Anselme :
+
+```console
+root@pc-admin:~/atelier# openssl genpkey -algorithm EC -pkeyopt ec_paramgen_curve:P-256 -out ines.key
+root@pc-admin:~/atelier# openssl genpkey -algorithm EC -pkeyopt ec_paramgen_curve:P-256 -out anselme.key
+root@pc-admin:~/atelier# openssl pkey -in ines.key -pubout -out ines.pub
+root@pc-admin:~/atelier# openssl pkey -in anselme.key -pubout -out anselme.pub
+root@pc-admin:~/atelier# wc -c boite.key ines.key boite.pub ines.pub
+2484 boite.key
+ 241 ines.key
+ 625 boite.pub
+ 178 ines.pub
+3528 total
+```
+
+`P-256` est le nom de la courbe. Comparez les tailles : 2 484 octets pour la clé RSA, 241 pour celle d'Inès. Et la plus petite est au moins aussi solide que la grosse :
+
+| Solidité | RSA | Courbe elliptique |
+| --- | --- | --- |
+| 112 bits | 2 048 bits | P-224 |
+| 128 bits | 3 072 bits | **P-256** |
+| 192 bits | 7 680 bits | **P-384** |
+
+C'est pourquoi tout ce livre utilisera P-256 pour les serveurs et P-384 pour les autorités. Vous rencontrerez encore beaucoup de RSA dans la nature, et tout ce que nous ferons s'y applique : seule la ligne qui fabrique la clé change.
+
+### Fabriquer un secret en public
+
+Les courbes elliptiques savent faire un tour de magie. Inès prend **sa** clé privée et la clé **publique** d'Anselme. Anselme fait l'inverse. Et chacun calcule dans son coin :
+
+```console
+root@pc-admin:~/atelier# openssl pkeyutl -derive -inkey ines.key -peerkey anselme.pub | xxd -p -c 32
+35d3e8b02a032723b93bb701b0dd8f4d6adea847980bdc97b179f25056be5cb0
+root@pc-admin:~/atelier# openssl pkeyutl -derive -inkey anselme.key -peerkey ines.pub | xxd -p -c 32
+35d3e8b02a032723b93bb701b0dd8f4d6adea847980bdc97b179f25056be5cb0
+```
+
+**Le même nombre.** Personne ne l'a envoyé à personne. Un espion qui aurait vu passer les deux clés publiques ne peut pas le calculer. Cela s'appelle un échange **Diffie-Hellman**, et c'est ainsi que votre navigateur et votre banque se fabriquent une clé de session au début de chaque connexion. Nous le verrons à l'œuvre au chapitre 19.
+
+::: warning
+Tapez encore une fois `ls -l` dans votre atelier, et repérez les fichiers `.key`. Voilà ce qu'il faut protéger. Une clé privée ne s'envoie pas par courriel, ne se dépose pas dans un dossier partagé, ne se met pas dans un dépôt Git « le temps de tester ». Si un jour une clé privée est sortie de chez vous, même cinq minutes, elle est **compromise**. On ne la nettoie pas, on la remplace.
+:::
+
+::: summary
+- **Symétrique** : une seule clé, rapide, mais il faut la partager. AES.
+- **Asymétrique** : deux clés. Ce que ferme la publique, seule la privée l'ouvre. RSA, courbes elliptiques.
+- **Hybride** : l'asymétrique transporte une petite clé symétrique, qui chiffre le reste.
+- **Diffie-Hellman** : deux personnes fabriquent le même secret sans jamais l'envoyer.
+- `openssl genpkey` fabrique une paire, `openssl pkey -pubout` en extrait la partie publique.
+:::

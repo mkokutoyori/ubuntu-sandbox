@@ -23,7 +23,7 @@
  */
 
 import type { StorageRow, UndoSink } from '../../engine/storage/BaseStorage';
-import { copyWithSerial, sortByPlace } from '../../engine/storage/RowIdentity';
+import { carrySerial, copyWithSerial, sortByPlace } from '../../engine/storage/RowIdentity';
 import { OracleError } from '../../engine/types/DatabaseError';
 import type { TransactionCoordinator, UndoRecordsProvider } from './TransactionCoordinator';
 
@@ -63,6 +63,8 @@ class RowRestorer {
   private readonly bySignature = new Map<string, StorageRow[]>();
   private readonly removed = new Set<StorageRow>();
   private readonly restored: StorageRow[] = [];
+  private readonly replacements = new Map<StorageRow, StorageRow>();
+  private readonly replacedBy = new Map<StorageRow, StorageRow>();
   private readonly indexedCount: number;
   private indexed = 0;
   private applied = 0;
@@ -95,7 +97,7 @@ class RowRestorer {
       const rec = newestFirst[this.applied++];
       if (rec.kind === 'insert') {
         const found = this.take(rec.row);
-        if (found) this.removed.add(found);
+        if (found) this.removed.add(this.replacedBy.get(found) ?? found);
       } else if (rec.kind === 'delete') {
         const restored = copyWithSerial(rec.row);
         this.restored.push(restored);
@@ -103,18 +105,21 @@ class RowRestorer {
       } else {
         const found = this.take(rec.after);
         if (!found) continue;
-        found.length = 0;
-        for (const cell of rec.before) found.push(cell);
-        this.index(found);
+        const previous = [...rec.before];
+        carrySerial(found, previous);
+        const held = this.replacedBy.get(found) ?? found;
+        this.replacements.set(held, previous);
+        this.replacedBy.set(previous, held);
+        this.index(previous);
       }
     }
     if (this.restored.length > 0) {
       for (const row of this.restored.reverse()) rows.push(row);
       sortByPlace(rows);
     }
-    if (this.removed.size === 0) return true;
+    if (this.removed.size === 0 && this.replacements.size === 0) return true;
     let kept = 0;
-    for (const row of rows) if (!this.removed.has(row)) rows[kept++] = row;
+    for (const row of rows) if (!this.removed.has(row)) rows[kept++] = this.replacements.get(row) ?? row;
     rows.length = kept;
     return true;
   }
@@ -189,7 +194,7 @@ export class TransactionManager implements UndoSink {
     if (!this.active || this.applyingUndo) return;
     this.undoLog.push({
       seq: undoSeqSource++, statement: this.statement, schema: schema.toUpperCase(), table: tableName.toUpperCase(),
-      kind: 'insert', row: [...row],
+      kind: 'insert', row,
     });
   }
 
@@ -197,7 +202,7 @@ export class TransactionManager implements UndoSink {
     if (!this.active || this.applyingUndo) return;
     this.undoLog.push({
       seq: undoSeqSource++, statement: this.statement, schema: schema.toUpperCase(), table: tableName.toUpperCase(),
-      kind: 'delete', row: copyWithSerial(row),
+      kind: 'delete', row,
     });
   }
 
@@ -205,7 +210,7 @@ export class TransactionManager implements UndoSink {
     if (!this.active || this.applyingUndo) return;
     this.undoLog.push({
       seq: undoSeqSource++, statement: this.statement, schema: schema.toUpperCase(), table: tableName.toUpperCase(),
-      kind: 'update', before: [...before], after: [...after],
+      kind: 'update', before, after,
     });
   }
 

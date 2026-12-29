@@ -71,7 +71,7 @@ export async function configureX509Profile(router: CiscoRouter, peerWan: string)
   for (const cmd of [
     'enable', 'configure terminal',
     'crypto ikev2 profile PROF',
-    `match identity remote address ${peerWan} 255.255.255.255`,
+    `match identity remote any`,
     'authentication remote rsa-sig', 'authentication local rsa-sig', 'exit',
     'crypto map CMAP 10 ipsec-isakmp',
     `set peer ${peerWan}`, 'set ikev2-profile PROF',

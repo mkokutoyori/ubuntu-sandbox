@@ -2,7 +2,10 @@ import { CommandTable } from '../../CommandTable';
 import { newSession, type CliSession } from '../../CliSession';
 import { parseCommand } from '../../CommandParser';
 import { complete, type CompletionTrigger } from '../../CompletionEngine';
+import { CliIncomplete, CliInvalidInput } from '../../../network/devices/shells/cli/CliDiagnostic';
 import { ASA_MODES, ASA_PROMPTS, ASA_TOP_LEVEL, ASA_EXEC_LEVEL } from './asaModes';
+import { asaAccessFamily, type AsaAccessHost } from './asaAccessFamily';
+import { asaConfigurationFamily, type AsaConfigurationHost } from './asaConfigurationFamily';
 import { asaShowFamily, type AsaShowHost } from './asaShowFamily';
 import { asaNetworkFamily, type AsaNetworkHost } from './asaNetworkFamily';
 import { padToWidth } from '@/network/devices/shells/cli/TextTable';
@@ -23,33 +26,71 @@ export interface HelpLine {
  * garde-fous d'architecture veulent qu'un fichier vendeur assemble sans
  * calculer.
  */
+export interface AsaSocleHosts {
+  readonly show: () => AsaShowHost & AsaNetworkHost;
+  readonly access: () => AsaAccessHost;
+  readonly configuration: () => AsaConfigurationHost;
+}
+
+export type AsaRunResult =
+  | { readonly status: 'ok'; readonly output: string }
+  | { readonly status: 'invalid' | 'incomplete' | 'unknown' }
+  | { readonly status: 'ambiguous'; readonly token: string };
+
+const REFUSED: Readonly<Record<'invalid' | 'incomplete' | 'unknown', AsaRunResult>> = {
+  invalid: { status: 'invalid' }, incomplete: { status: 'incomplete' }, unknown: { status: 'unknown' },
+};
+
 export class AsaSocle {
   private readonly table = new CommandTable();
+  private readonly fields: Record<string, string | undefined> = {};
 
   constructor(
     private readonly hostname: () => string,
     private readonly device: unknown,
-    host: () => AsaShowHost & AsaNetworkHost,
+    hosts: AsaSocleHosts,
+    private readonly enter: (mode: string) => void = () => undefined,
   ) {
-    for (const spec of asaShowFamily(host)) this.table.declare(spec);
-    for (const spec of asaNetworkFamily(host)) this.table.declare(spec);
+    for (const spec of asaShowFamily(hosts.show)) this.table.declare(spec);
+    for (const spec of asaNetworkFamily(hosts.show)) this.table.declare(spec);
+    for (const spec of asaAccessFamily(hosts.access)) this.table.declare(spec);
+    for (const spec of asaConfigurationFamily(hosts.configuration)) this.table.declare(spec);
   }
 
   private session(mode: string): CliSession {
-    return newSession(this.hostname(), this.device, {
+    const session = newSession(this.hostname(), this.device, {
       hierarchy: ASA_MODES, prompts: ASA_PROMPTS,
       topLevel: ASA_TOP_LEVEL, execLevel: ASA_EXEC_LEVEL,
       initialMode: mode,
     });
+    Object.assign(session.fields, this.fields);
+    return session;
   }
 
-  run(line: string, mode: string): string | null {
+  run(line: string, mode: string): AsaRunResult {
     const session = this.session(mode);
     const parsed = parseCommand(this.table, line, session);
-    if (parsed.status !== 'ok') return null;
+    if (parsed.status === 'ambiguous') return { status: 'ambiguous', token: parsed.token };
+    if (parsed.status === 'incomplete') return REFUSED.incomplete;
+    if (parsed.status === 'invalid') return parsed.position > 0 ? REFUSED.invalid : REFUSED.unknown;
+    if (parsed.status !== 'ok') return REFUSED.unknown;
 
-    const output = parsed.spec.run(session, parsed.args);
-    return typeof output === 'string' ? output : null;
+    const { spec, args, negated } = parsed;
+    if (negated && spec.undo === undefined) return REFUSED.invalid;
+    if (!spec.modes.includes(mode) && spec.modes.includes('config')) this.enter('config');
+    try {
+      const output = negated ? spec.undo!(session, args) : spec.run(session, args);
+      if (typeof output !== 'string') return REFUSED.unknown;
+      if (!negated && spec.enters !== undefined) {
+        this.enter(spec.enters);
+        if (spec.contextField && spec.contextFrom) this.fields[spec.contextField] = args[spec.contextFrom];
+      }
+      return { status: 'ok', output };
+    } catch (error) {
+      if (error instanceof CliIncomplete) return REFUSED.incomplete;
+      if (error instanceof CliInvalidInput) return error.motAbsent() ? REFUSED.incomplete : REFUSED.invalid;
+      throw error;
+    }
   }
 
   suggestions(input: string, mode: string, trigger: CompletionTrigger): HelpLine[] {

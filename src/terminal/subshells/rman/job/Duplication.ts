@@ -14,6 +14,7 @@ import { ok, err, type Result } from '../core/Result';
 import { rmanErrorMessage, type RmanError } from '../core/RmanError';
 import { RMAN_CURRENT_LOG_ARCHIVED, RMAN_ERRORS, rmanMessage, rmanStack } from '../core/RmanMessages';
 import type { ArchivedLogRecord, DatafileInfo, IRmanOracleContext } from '../integration/IRmanOracleContext';
+import { newestFirst } from '../catalog/completionOrder';
 
 export interface DuplicationRequest {
   readonly standby: boolean;
@@ -261,7 +262,7 @@ export class Duplication {
   private controlFilePiece(): BackupSet | null {
     return [...this.port.backupSets]
       .filter((set) => (set.type === 'CONTROLFILE' || set.autobackup === true) && set.pieces.some((piece) => piece.status === 'AVAILABLE'))
-      .sort((left, right) => right.completionTime - left.completionTime || right.bsKey - left.bsKey)[0] ?? null;
+      .sort(newestFirst)[0] ?? null;
   }
 
   private restoring(work: () => void): void {

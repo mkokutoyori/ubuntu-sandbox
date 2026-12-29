@@ -15,7 +15,7 @@ import type { FileCapabilitySet } from './security/FileCapabilities';
 import { UFW_PACKAGE_FILES } from './netfilter/UfwPackageFiles';
 import { UFW_RULES_FILES, UFW_SHARED_RULES_DIRECTORY } from './netfilter/UfwInit';
 import { compactBytes } from '@/network/core/nulRuns';
-import { bytesHeldBy, bytesOnDemand, holdsBytes, deferContent, forgetDeferral, holdBytes, type BytesOnDemand } from '@/network/core/DeferredContent';
+import { bytesHeldBy, bytesOnDemand, holdsBytes, deferContent, firstLineOf, forgetDeferral, holdBytes, holdText, type BytesOnDemand, type TextOnDemand } from '@/network/core/DeferredContent';
 import { UBUNTU_2204_SSH_CONFIG } from '@/network/protocols/ssh/client/UbuntuSshClientConfigFile';
 import { bytesToFileText, concatBytes, fileTextByteLength, fileTextToBytes, joinFileText } from '@/crypto/encoding';
 /**
@@ -24,6 +24,8 @@ import { bytesToFileText, concatBytes, fileTextByteLength, fileTextToBytes, join
  */
 
 import { PathMemory } from './PathMemory';
+import { StoredInode } from './vfs/StoredInode';
+import { sharedEmptyMap } from '@/lib/sharedEmptyMap';
 import { simulationNowMs } from '../../core/SystemClock';
 import { SAMPLE_SCRIPTS } from './SampleScripts';
 import { binaryStubContent, shippedProgramContent, programFileStoodFor } from './service/CriticalFiles';
@@ -293,13 +295,7 @@ export type DirectoryCover = { readonly path: string; readonly permissions: numb
 const OPEN_DESCRIPTORS = '/proc/self/fd';
 const STANDARD_DESCRIPTORS = ['stdin', 'stdout', 'stderr'] as const;
 
-class NoEntries extends Map<string, number> {
-  override set(name: string): never {
-    throw new Error(`${name}: only a directory holds entries`);
-  }
-}
-
-const NO_ENTRIES: Map<string, number> = new NoEntries();
+const NO_ENTRIES = sharedEmptyMap<string, number>('only a directory holds entries');
 
 const PROCESS_TREE = '/proc';
 
@@ -1195,22 +1191,8 @@ export class VirtualFileSystem {
 
   private allocInode(type: FileType, permissions: number, uid: number, gid: number): INode {
     const id = this.nextInodeId++;
-    const now = this.nowMs();
-    const inode: INode = {
-      id,
-      type,
-      permissions,
-      uid,
-      gid,
-      content: '',
-      target: '',
-      children: type === 'directory' ? new Map() : NO_ENTRIES,
-      linkCount: type === 'directory' ? 2 : 1,
-      size: 0,
-      mtime: now,
-      atime: now,
-      ctime: now,
-    };
+    const directory = type === 'directory';
+    const inode = new StoredInode({ id, type, permissions, uid, gid, children: directory ? new Map() : NO_ENTRIES, linkCount: directory ? 2 : 1, now: this.nowMs() });
     this.inodes.set(id, inode);
     return inode;
   }
@@ -1244,8 +1226,9 @@ export class VirtualFileSystem {
     if (!path.startsWith('/')) {
       path = cwd.replace(/\/$/, '') + '/' + path;
     }
-    if (path.includes('/..') || path.endsWith('/') || path.endsWith('/.')) return this.pathThroughDirectories(path);
-    return NORMALIZED_PATHS.of(path);
+    const plain = NORMALIZED_PATHS.of(path);
+    if (plain === path) return plain;
+    return path.includes('/..') || path.endsWith('/') || path.endsWith('/.') ? this.pathThroughDirectories(path) : plain;
   }
 
   private pathThroughDirectories(path: string): string {
@@ -1715,8 +1698,9 @@ export class VirtualFileSystem {
 
     if (inode.type === 'blockdev') return inode.content;
     if (inode.type !== 'file') return null;
-    if (updatesAccessTime) this.touchAccessTime(inode, path);
-    this.announceRead(this.normalizePath(path), true);
+    const opened = this.normalizePath(path);
+    if (updatesAccessTime) this.touchAccessTime(inode, opened);
+    this.announceRead(opened, true);
     // Generated pseudo-files (procfs) are produced fresh on every read.
     return inode.generator ? inode.generator() : inode.content;
   }
@@ -1727,9 +1711,9 @@ export class VirtualFileSystem {
     this.atimePolicy = policy;
   }
 
-  private touchAccessTime(inode: INode, path: string): void {
+  private touchAccessTime(inode: INode, opened: string): void {
     if (((inode.attributeFlags ?? 0) & EXT4_NOATIME_FL) !== 0) return;
-    const policy = this.atimePolicy(this.normalizePath(path));
+    const policy = this.atimePolicy(opened);
     if (policy === 'noatime') return;
     const now = this.nowMs();
     if (policy === 'strictatime' || inode.atime <= inode.mtime || inode.atime <= inode.ctime || now - inode.atime >= RELATIME_MAX_AGE_MS) {
@@ -1989,6 +1973,27 @@ export class VirtualFileSystem {
     }
 
     return false;
+  }
+
+  writeTextOnDemand(path: string, text: TextOnDemand, uid: number, gid: number, umask: number, declaredSizeBytes: number | undefined): boolean {
+    const plainly = declaredSizeBytes !== undefined && this.sizeCeiling === null && !this.remoteFor(path) && !this.isWatched(path);
+    const existing = plainly ? this.resolveInode(path) : null;
+    if (!plainly || (existing !== null && (existing.type !== 'file' || existing.generator !== undefined))) return this.writeFile(path, text.read(), uid, gid, umask, false, declaredSizeBytes);
+    if (!this.writeFile(path, text.firstLine, uid, gid, umask, false, declaredSizeBytes)) return false;
+    const written = existing ?? this.resolveInode(path);
+    if (written !== null) holdText(written, text, declaredSizeBytes);
+    return true;
+  }
+
+  opensAsFile(path: string): boolean {
+    const inode = this.remoteFor(path) ? null : this.resolveInode(path);
+    return inode?.type === 'file' || this.readFile(path, false) !== null;
+  }
+
+  firstLineAt(path: string): string | null {
+    const inode = this.remoteFor(path) ? null : this.resolveInode(path);
+    if (inode?.type === 'file' && inode.generator === undefined) return firstLineOf(inode);
+    return this.readFile(path)?.split('\n', 1)[0] ?? null;
   }
 
   private chownRefusal(owner: number, uid: number | null, gid: number | null, actor: AppendActor): string | null {

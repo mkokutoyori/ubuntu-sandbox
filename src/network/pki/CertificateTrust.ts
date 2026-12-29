@@ -1,7 +1,9 @@
 import { bytesToUtf8, concatBytes, utf8ToBytes } from '@/crypto/encoding';
 import { children, contextTag, der, oidValue, parseDer, TAG } from './der/Asn1';
-import { decodeCertificate, encodeCertificate } from './der/X509Der';
+import { decodeCertificate, encodeCertificate, EXTENDED_KEY_USAGE_OIDS } from './der/X509Der';
 import type { X509Certificate } from './X509Certificate';
+
+const { anyExtendedKeyUsage } = EXTENDED_KEY_USAGE_OIDS;
 
 export interface CertificateTrust {
   readonly trusted?: readonly string[];
@@ -19,6 +21,16 @@ export function trustOf(certificate: X509Certificate): CertificateTrust | undefi
 export function withTrust(certificate: X509Certificate, trust: CertificateTrust): X509Certificate {
   TRUST.set(certificate, trust);
   return certificate;
+}
+
+const EVERY_USE: readonly string[] = [anyExtendedKeyUsage, EXTENDED_KEY_USAGE_OIDS.OCSPSigning];
+
+export function rejectForEveryUse(certificate: X509Certificate): X509Certificate {
+  return withTrust(certificate, { rejected: EVERY_USE });
+}
+
+export function rejectedForEveryUse(certificate: X509Certificate): boolean {
+  return trustOf(certificate)?.rejected?.includes(anyExtendedKeyUsage) === true;
 }
 
 export function encodeTrustedCertificate(certificate: X509Certificate): Uint8Array {

@@ -999,9 +999,19 @@ export interface CertificateRequestResultInfo extends AdcsOpResult {
   certificate?: IssuedCertInfo;
 }
 
+export interface CaInstallationInfo {
+  readonly caCommonName: string;
+  readonly nameSuffix: string;
+  readonly caType: 'EnterpriseRootCa' | 'EnterpriseSubordinateCa' | 'StandaloneRootCa' | 'StandaloneSubordinateCa';
+  readonly algorithm: 'rsa' | 'ecdsa';
+  readonly keyLength: number;
+}
+
+export interface CaInstallationResultInfo extends AdcsOpResult { readonly request?: string }
+
 export interface IAdcsProvider {
-  /** `Install-AdcsCertificationAuthority -CACommonName <name>`. */
-  installCA(caCommonName: string): AdcsOpResult;
+  installCA(installation: CaInstallationInfo): CaInstallationResultInfo;
+  hostName(): string;
   /** `Get-CATemplate` — every certificate template this CA can issue against. */
   listTemplates(): CaTemplateInfo[];
   /** `Add-CATemplate -TemplateName <name>` — publishes a known template to this CA. */
@@ -1012,7 +1022,14 @@ export interface IAdcsProvider {
 
 // ── Personal certificate store (PRD-Windows-Server-Advanced.md §5 P14) ─────
 
+export type PfxExportResult = { readonly content: string } | { readonly refused: 'no-key' | 'not-exportable' };
+export type PfxImportResult = { readonly certificates: readonly StoredCertificateInfo[] } | { readonly refused: 'bad-password' | 'malformed' };
+
 export interface IPkiProvider {
+  disallowCertificate(text: string): StoredCertificateInfo | null;
+  addIntermediateCertificate(text: string): StoredCertificateInfo | null;
+  exportPfx(thumbprint: string, password: string, withChain: boolean): PfxExportResult;
+  importPfx(content: string, password: string, exportable: boolean): PfxImportResult;
   newSelfSignedCertificate(dnsNames: readonly string[], extKeyUsage?: readonly string[]): StoredCertificateInfo;
   /** `Get-ChildItem Cert:\LocalMachine\My` — every certificate this device holds a private key for. */
   listCertificates(): StoredCertificateInfo[];

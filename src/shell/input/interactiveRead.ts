@@ -1,3 +1,4 @@
+import { builtinCall, builtinOptionFailure } from '@/bash/runtime/BuiltinOptions';
 import type { InputBroker } from './InputBroker';
 
 export interface ParsedRead {
@@ -6,23 +7,15 @@ export interface ParsedRead {
   readonly vars: readonly string[];
 }
 
+const PLAIN_READ_OPTIONS: ReadonlySet<string> = new Set(['r', 's', 'p']);
+
 export function parseReadInvocation(line: string): ParsedRead | null {
-  const tokens = tokenize(line);
-  if (tokens.length === 0 || tokens[0] !== 'read') return null;
-  let silent = false;
-  let prompt: string | null = null;
-  const vars: string[] = [];
-  for (let i = 1; i < tokens.length; i++) {
-    const t = tokens[i];
-    if (t === '-r') continue;
-    if (t === '-s') { silent = true; continue; }
-    if (t === '-p' && i + 1 < tokens.length) { prompt = tokens[++i]; continue; }
-    if (t.startsWith('-p')) { prompt = t.slice(2); continue; }
-    if (t.startsWith('-')) return null;
-    if (!/^[A-Za-z_][A-Za-z_0-9]*$/.test(t)) return null;
-    vars.push(t);
-  }
-  return { silent, prompt, vars };
+  const [command, ...args] = tokenize(line);
+  if (command !== 'read' || builtinOptionFailure('read', args) !== null) return null;
+  const call = builtinCall('read', args);
+  if ([...call.letters].some((letter) => !PLAIN_READ_OPTIONS.has(letter))) return null;
+  if (call.operands.some((name) => !/^[A-Za-z_][A-Za-z_0-9]*$/.test(name))) return null;
+  return { silent: call.letters.has('s'), prompt: call.argumentOf('p') ?? null, vars: call.operands };
 }
 
 export interface InteractiveReadOutcome {

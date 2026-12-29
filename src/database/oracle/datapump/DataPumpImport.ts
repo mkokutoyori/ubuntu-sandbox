@@ -1,3 +1,4 @@
+import { RepeatedTexts } from '@/lib/repeatedTexts';
 import { restoreNestedStorage } from '../nested/NestedStorage';
 import { generatedConstraintName } from '../storage/ConstraintHolders';
 import type { OracleDatabase } from '../OracleDatabase';
@@ -30,6 +31,7 @@ export type DataObjectRenderer = (action: 'imported', object: TableDataObject) =
 
 type TableFate = 'created' | 'loading' | 'skipped' | 'failed';
 
+const ROWS_BEFORE_JUDGING_REPEATS = 1_024;
 const GENERATED_NAME = /^SYS_C\d+$/;
 const COMPILED_TYPES = new Set(['VIEW', 'PROCEDURE', 'FUNCTION', 'PACKAGE', 'PACKAGE_BODY', 'TRIGGER', 'TYPE']);
 
@@ -287,6 +289,10 @@ export class DataPumpImport {
     return owner === '' ? name : `${this.targetSchema(owner)}${name.slice(owner.length)}`;
   }
 
+  private heldCell(cell: CellValue, texts: RepeatedTexts | undefined): CellValue {
+    return typeof cell === 'string' ? texts?.once(cell) ?? cell : this.ownedCell(cell);
+  }
+
   private ownedCell(cell: CellValue): CellValue {
     const { remapSchema } = this.opts;
     const instance = remapSchema === undefined ? null : asTypeInstance(cell);
@@ -351,7 +357,8 @@ export class DataPumpImport {
         this.fail('TABLE/TABLE_DATA', oracleError(ORACLE_ERRORS.ORA_39034, `TABLE_DATA:"${schema}"."${name}"`), '');
         continue;
       }
-      const rows: StorageRow[] = entry.rows.map(row => row.map(cell => this.ownedCell(decodeCell(cell))));
+      const textsOf = meta.columns.map(() => new RepeatedTexts(ROWS_BEFORE_JUDGING_REPEATS));
+      const rows: StorageRow[] = entry.rows.map(row => row.map((cell, at) => this.heldCell(decodeCell(cell), textsOf[at])));
       const refusal = fate === 'created' ? null : this.keyProblem(this.db.storage.tablespaceKeyOf(schema, name) ?? meta.encryptionKey) ?? this.refusalOf(schema, name, meta, rows);
       if (refusal !== null) {
         this.fail('TABLE/TABLE_DATA', oracleError(ORACLE_ERRORS.ORA_31693, `"${schema}"."${name}"`), refusal, '');

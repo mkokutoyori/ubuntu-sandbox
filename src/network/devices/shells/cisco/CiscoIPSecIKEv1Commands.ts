@@ -762,8 +762,7 @@ export function buildIPSecProfileCommands(trie: CommandTrie, ctx: CiscoShellCont
   trie.registerGreedy('set ikev2-profile', 'Associate IKEv2 profile', (args) => {
     const name = ctx.getSelectedIPSecProfile();
     if (!name) return '% No IPSec profile selected';
-    const profile = eng(ctx).getOrCreateIPSecProfile(name) as any;
-    profile.ikev2Profile = args[0];
+    eng(ctx).getOrCreateIPSecProfile(name).ikev2Profile = args[0];
     return '';
   });
   trie.registerGreedy('set security-association lifetime kilobytes', 'Set SA lifetime KB', (args) => {

@@ -153,6 +153,12 @@ function emerg(message: string, file: string, line: number): NginxConfigError {
   return { message: `nginx: [emerg] ${message} in ${file}:${line}` };
 }
 
+const CONFIGURATION_ESCAPES: Readonly<Record<string, string>> = { '"': '"', "'": "'", '\\': '\\', t: '\t', r: '\r', n: '\n' };
+
+function unescaped(character: string): string {
+  return CONFIGURATION_ESCAPES[character] ?? `\\${character}`;
+}
+
 function tokenize(text: string, file: string): NginxToken[] {
   const tokens: NginxToken[] = [];
   let line = 1;
@@ -176,8 +182,9 @@ function tokenize(text: string, file: string): NginxToken[] {
       i++;
       while (i < text.length && text[i] !== quote) {
         if (text[i] === '\n') line++;
-        out += text[i];
-        i++;
+        const escaped = text[i] === '\\' && i + 1 < text.length;
+        out += escaped ? unescaped(text[i + 1]) : text[i];
+        i += escaped ? 2 : 1;
       }
       i++;
       tokens.push({ value: out, line, file });
@@ -185,8 +192,9 @@ function tokenize(text: string, file: string): NginxToken[] {
     }
     let word = '';
     while (i < text.length && !' \t\r\n{};#'.includes(text[i])) {
-      word += text[i];
-      i++;
+      const escaped = text[i] === '\\' && i + 1 < text.length;
+      word += escaped ? unescaped(text[i + 1]) : text[i];
+      i += escaped ? 2 : 1;
     }
     tokens.push({ value: word, line, file });
   }

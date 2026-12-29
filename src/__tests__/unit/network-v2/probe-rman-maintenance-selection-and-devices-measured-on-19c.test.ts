@@ -4,6 +4,7 @@
  * rman-maintenance-19c-corpus.json; the whole script runs, and each statement is compared with its own answer. Statements that run without being
  * compared: answers that depend on the archived logs of the machine, the order of
  * the pieces of BACKUPPIECE TAG (it follows no rule on 19.3) and SBT_LIBRARY=oracle.disksbt, the test tape library, which is not simulated.
+ * The captured machine kept /tmp/m99, made by script p99, for the scripts after it: each server of this file is given it.
  * Normalized on both sides: keys, stamps, SID, DBID, times, sizes, piece suffixes and data file names.
  *
  * Discrimination: 309 of the 380 cases fail before the change; within one script an extra or missing prompt also shifts the answers after it.
@@ -42,6 +43,7 @@ describe.each(labs.map(scripts => ({ scripts, title: scripts.map(({ name }) => n
     resetAllOracleInstances();
     __setSuperuserIsOsdba(true);
     const server = new LinuxServer('linux-server', 'srv', 0, 0);
+    await server.executeCommand('mkdir -p /tmp/m99');
     await server.executeCommand("rman target / <<'E'\nconfigure device type disk parallelism 2;\nconfigure controlfile autobackup on;\nconfigure backup optimization off;\nconfigure controlfile autobackup format for device type disk to '/opt/oracle/bk/%F';\nconfigure archivelog deletion policy to none;\nE");
     await server.executeCommand("sqlplus -s / as sysdba <<'E'\nshutdown immediate\nstartup mount\nalter database archivelog;\nalter database open;\nalter system switch logfile;\nE");
     for (const { name, script } of scripts) {

@@ -120,9 +120,13 @@ function linuxOpenSslHost(ctx: LinuxCommandContext, stdin?: string): OpenSslHost
         return response;
       });
       session.start({ processName: 'openssl', pid });
-      return { stop: () => session.stop() };
+      if (ctx.executor.listeningProcess('openssl') !== pid) return { stop: () => session.stop() };
+      let served: () => void = () => undefined;
+      ctx.executor.holdUnitProgram(pid, new Promise((resolve) => { served = () => resolve({ output: '', exitCode: 0 }); }));
+      const forget = ctx.executor.processMgr.whenKilled(pid, () => { forget(); session.stop(); });
+      return { stop: () => { forget(); session.stop(); served(); } };
     },
-    processId: () => ctx.executor.logMgr.allocatePid(),
+    processId: () => ctx.executor.listeningProcess('openssl') ?? ctx.executor.logMgr.allocatePid(),
     processor: () => ({ vendor: ctx.executor.hardware.cpu.vendor, flags: ctx.executor.hardware.cpu.flags }),
     workingDirectory: () => ctx.executor.getCwd(),
     environmentVariable: (name) => ctx.executor.commandEnvironment()[name] ?? null,

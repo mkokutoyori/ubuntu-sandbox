@@ -1,3 +1,4 @@
+import type { X509Certificate } from '../pki/X509Certificate';
 import type { IkeRsaProvider } from './IPSecTypes';
 import type { RouterHostsTable } from '../devices/router/dns/RouterHostsTable';
 
@@ -15,4 +16,5 @@ export interface IpsecHost {
   _ipsecEgressInterfaceFor(peerIp: string): string | undefined;
   _ipsecInterfaceMtu(iface: string): number | undefined;
   _ikeRsaProvider(): IkeRsaProvider | null;
+  _ikeCertificateMapPermits?(label: string, certificate: X509Certificate): boolean;
 }

@@ -1449,6 +1449,7 @@ export class ConfigLoader implements ConfigSink {
     this.scanner.pushText(text, path);
     const parser = new ConfigParser(this.scanner, this);
     const ok = parser.parse();
+    this.directives.clear();
     for (const ruleset of this.config.rulesets.values()) ruleset.statements = this.prepareStatements(ruleset.statements);
     for (const [name, module] of this.config.modules) {
       if (module.kind !== 'input') continue;

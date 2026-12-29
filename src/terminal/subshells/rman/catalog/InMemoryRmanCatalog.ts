@@ -16,6 +16,7 @@ import type { BackupKey } from '../values/BackupKey';
 import type { RmanTag } from '../values/RmanTag';
 import type { RmanEvent } from '../core/types';
 import { DbId } from '../values/DbId';
+import { newestFirst } from './completionOrder';
 
 function pieceKeyStr(k: BackupKey): string { return `${k.bsKey}:${k.bpKey}`; }
 
@@ -131,7 +132,7 @@ export class InMemoryRmanCatalog implements IRmanCatalogRepository {
   }
 
   listObsolete(redundancy: number): Result<BackupSet[], RmanError> {
-    const sorted = [...this._sets.values()].sort((a, b) => b.completionTime - a.completionTime);
+    const sorted = [...this._sets.values()].sort(newestFirst);
     return ok(sorted.slice(redundancy));
   }
 

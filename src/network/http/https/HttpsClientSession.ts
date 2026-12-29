@@ -15,6 +15,8 @@ import { encodeRequest, parseResponse, type Http1EncodeOptions } from '../http1/
 import { TlsClientSession, type TlsClientConfig } from '@/network/tls/TlsClientSession';
 import type { X509Certificate } from '@/network/pki/X509Certificate';
 import { runTlsHandshakeOverSocket } from './TlsRecordWire';
+import { HandshakeTracer, type TraceEvent } from '@/network/tls/handshakeTrace';
+import { tracedSocket } from '@/network/tls/tracedSocket';
 import { TlsClientChannel } from '@/network/tls/TlsClientChannel';
 import { synchronousDialFailure } from '@/network/tcp/dial';
 import { Http2Connection, type Http2Transport } from '../http2/Http2Connection';
@@ -38,6 +40,7 @@ export type HttpsClientConfig = Omit<TlsClientConfig, 'alpn' | 'earlyData'> & {
   readonly alpn?: readonly string[];
   readonly earlyData?: boolean | Uint8Array;
   readonly requireAlpn?: string;
+  readonly recordsHandshake?: boolean;
 };
 
 export type HttpsConnectFailure = 'refused' | 'timeout' | 'unreachable' | 'tls' | 'alpn';
@@ -56,6 +59,7 @@ export class HttpsClientSession {
   private channel: TlsClientChannel | null = null;
   private http2: Http2Connection | null = null;
   private failure: HttpsConnectFailure | null = null;
+  private recordedHandshake: readonly TraceEvent[] = [];
   readonly hstsStore: HstsStore;
 
   constructor(
@@ -94,7 +98,9 @@ export class HttpsClientSession {
     });
     this.lastTls = tls;
     const trailing: TlsRecord[] = [];
-    runTlsHandshakeOverSocket(socket, tls, (records) => { trailing.push(...records); });
+    const tracer = this.tlsConfig.recordsHandshake === true ? new HandshakeTracer(tls) : null;
+    runTlsHandshakeOverSocket(tracer === null ? socket : tracedSocket(socket, tracer), tls, (records) => { trailing.push(...records); });
+    this.recordedHandshake = tracer?.drain() ?? [];
     this.handshakeCompletedMs = simulationNowMs();
 
     this.resetDuringHandshake = tls.result === null && socket.closeReason === 'rst';
@@ -265,6 +271,10 @@ export class HttpsClientSession {
 
   get handshakeCompletedAtMs(): number | null {
     return this.handshakeCompletedMs;
+  }
+
+  get handshakeRecord(): readonly TraceEvent[] {
+    return this.recordedHandshake;
   }
 
   get handshake(): TlsClientSession | null {

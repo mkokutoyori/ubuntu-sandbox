@@ -5,6 +5,7 @@
  * crypto maps, dynamic maps, and SA databases.
  */
 
+import type { Ikev2IdentityKind, Ikev2LocalIdentity, Ikev2RemoteMatch } from './Ikev2Identity';
 import type { IPv4Packet } from '../core/types';
 import type { IkeHeader } from './exchange/IkeExchange';
 // ─── SPD (Security Policy Database) — RFC 4301 §4.4.1 ───────────────
@@ -188,29 +189,19 @@ export interface IKEv2Policy {
   matchAddressLocal?: string;
 }
 
-export interface IKEv2KeyringPeer {
-  name: string;
-  address: string;       // IP address or 0.0.0.0 for wildcard
-  preSharedKey: string;
-}
-
-export interface IKEv2Keyring {
-  name: string;
-  peers: Map<string, IKEv2KeyringPeer>;  // key: peer name
-}
+export type { IKEv2Keyring, IKEv2KeyringPeer } from './Ikev2Keyring';
 
 export interface IKEv2Profile {
   name: string;
-  matchIdentityRemoteAddress?: string;  // IP to match
-  matchIdentityRemoteAny?: boolean;
+  remoteIdentities?: Ikev2RemoteMatch[];
+  certificateMaps?: string[];
   authLocal: string;   // 'pre-share'
   authRemote: string;  // 'pre-share'
   keyringName?: string;
   keyringLocalName?: string;
   signTrustpoint?: string;
   verifyTrustpoint?: string;
-  identityLocal?: string;
-  selfIdentity?: string;
+  identityLocal?: Ikev2LocalIdentity;
   dpd?: DPDConfig;
   lifetime?: number;
 }
@@ -218,6 +209,8 @@ export interface IKEv2Profile {
 // ─── IPSec Profile (for GRE over IPSec) ─────────────────────────────
 
 export interface IPSecProfile {
+  ikev2Profile?: string;
+  pfsGroup?: string;
   name: string;
   transformSetName: string;
   mode: 'tunnel' | 'transport';
@@ -319,6 +312,7 @@ export interface IkeOfferMessage {
   exchangeMode: 'main' | 'aggressive';
   initiatorSpi: string;
   identity: string;
+  identityType?: Ikev2IdentityKind;
   destination: string;
   pskProof: string;
   policies: IkePolicyProposal[];
@@ -405,6 +399,7 @@ export interface IkeAcceptMessage {
   configRefused?: string;
   responderSpi: string;
   responderIdentity?: string;
+  responderIdentityType?: Ikev2IdentityKind;
   pskProof: string;
   rsaNonce?: string;
   certPayload?: X509CertPayload;

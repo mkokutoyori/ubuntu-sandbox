@@ -1,9 +1,10 @@
 import {
   ARGUMENT_TYPES,
   isArgumentSpec,
-  type ArgumentSpec,
+  type ArgumentSpec, argumentAccepts,
 } from './ArgumentTypes';
 import type { CliSession } from './CliSession';
+import { sharedEmptyMap } from '@/lib/sharedEmptyMap';
 import { subtreeReachable } from './CommandParser';
 import type { OptionSpec } from './OptionBag';
 
@@ -161,7 +162,7 @@ export interface TreeNode {
   legendsByMode?: Map<string, string>;
 }
 
-const NO_CHILDREN: Map<string, TreeNode> = new Map();
+const NO_CHILDREN = sharedEmptyMap<string, TreeNode>('a node owns its table before it holds a word');
 const NO_NODES: TreeNode[] = [];
 const NO_SPECS: CommandSpec[] = [];
 Object.freeze(NO_NODES);
@@ -266,12 +267,27 @@ export class CommandTable {
 
   /** La place d'argument de ce noeud pour CETTE session, s'il y en a une. */
   argumentAt(
-    node: TreeNode, session: CliSession, options?: ReachabilityOptions,
+    node: TreeNode, session: CliSession, options?: ReachabilityOptions, token?: string,
   ): TreeNode | undefined {
-    const own = node.argumentChildren.find(
-      enfant => subtreeReachable(enfant, this, session, { ...options, modeStrict: true }));
-    return own ?? node.argumentChildren.find(
-      enfant => subtreeReachable(enfant, this, session, options ?? {}));
+    const places = this.argumentsAt(node, session, options);
+    const accepting = token === undefined || places.length < 2 ? undefined
+      : places.find(place => place.argument !== undefined && argumentAccepts(place.argument, token));
+    return accepting ?? places[0];
+  }
+
+  argumentsAt(node: TreeNode, session: CliSession, options?: ReachabilityOptions): readonly TreeNode[] {
+    if (node.argumentChildren.length === 0) return NO_NODES;
+    const own = node.argumentChildren.filter(
+      place => subtreeReachable(place, this, session, { ...options, modeStrict: true }));
+    return own.length > 0 ? own : node.argumentChildren.filter(
+      place => subtreeReachable(place, this, session, options ?? {}));
+  }
+
+  specToRun(node: TreeNode, session: CliSession, negated: boolean): CommandSpec | undefined {
+    const spec = this.specAt(node, session);
+    if (!negated || spec?.modes.includes(session.mode)) return spec;
+    const undone = this.undoOnlySpecAt(node, session);
+    return undone?.modes.includes(session.mode) ? undone : spec ?? undone;
   }
 
   /** La commande que ce noeud ne sert que niee, pour CETTE session. */

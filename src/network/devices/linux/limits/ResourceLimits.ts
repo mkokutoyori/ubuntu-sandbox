@@ -9,7 +9,7 @@ export interface Rlimit {
   hard: number;
 }
 
-export type ResourceLimits = Map<RlimitResource, Rlimit>;
+export type ResourceLimits = Map<RlimitResource, Readonly<Rlimit>>;
 
 interface KernelLimit {
   readonly resource: RlimitResource;
@@ -24,6 +24,7 @@ export const DEFAULT_TASK_LIMIT = 15_730;
 const SERVICE_NOFILE: Readonly<Rlimit> = { soft: 1024, hard: 524_288 };
 const UNBOUNDED: Readonly<Rlimit> = { soft: RLIM_INFINITY, hard: RLIM_INFINITY };
 const both = (value: number): Readonly<Rlimit> => ({ soft: value, hard: value });
+const INIT_NOFILE = both(NR_OPEN);
 
 const KERNEL_LIMITS: readonly KernelLimit[] = [
   { resource: 'cpu', label: 'Max cpu time', unit: 'seconds', initial: UNBOUNDED },
@@ -47,23 +48,23 @@ const KERNEL_LIMITS: readonly KernelLimit[] = [
 export const RLIMIT_RESOURCES: readonly RlimitResource[] = KERNEL_LIMITS.map(({ resource }) => resource);
 
 export function defaultRlimits(): ResourceLimits {
-  return new Map(KERNEL_LIMITS.map(({ resource, initial }) => [resource, { ...initial }]));
+  return new Map(KERNEL_LIMITS.map(({ resource, initial }) => [resource, initial]));
 }
 
 export function serviceRlimits(): ResourceLimits {
-  return defaultRlimits().set('nofile', { ...SERVICE_NOFILE });
+  return defaultRlimits().set('nofile', SERVICE_NOFILE);
 }
 
 export function initRlimits(): ResourceLimits {
-  return defaultRlimits().set('nofile', { ...both(NR_OPEN) });
+  return defaultRlimits().set('nofile', INIT_NOFILE);
 }
 
-export function copyRlimits(limits: ReadonlyMap<RlimitResource, Rlimit>): ResourceLimits {
-  return new Map([...limits].map(([resource, limit]) => [resource, { ...limit }]));
+export function copyRlimits(limits: ReadonlyMap<RlimitResource, Readonly<Rlimit>>): ResourceLimits {
+  return new Map(limits);
 }
 
-export function rlimitOf(limits: ReadonlyMap<RlimitResource, Rlimit>, resource: RlimitResource): Rlimit {
-  return limits.get(resource) ?? { ...UNBOUNDED };
+export function rlimitOf(limits: ReadonlyMap<RlimitResource, Readonly<Rlimit>>, resource: RlimitResource): Readonly<Rlimit> {
+  return limits.get(resource) ?? UNBOUNDED;
 }
 
 export function setRlimit(limits: ResourceLimits, resource: RlimitResource, wanted: Rlimit, privileged: boolean): Errno | null {
@@ -84,7 +85,7 @@ export function setClosestRlimit(limits: ResourceLimits, resource: RlimitResourc
 
 const shown = (value: number): string => (value === RLIM_INFINITY ? 'unlimited' : String(value));
 
-export function renderProcPidLimits(limits: ReadonlyMap<RlimitResource, Rlimit>): string {
+export function renderProcPidLimits(limits: ReadonlyMap<RlimitResource, Readonly<Rlimit>>): string {
   const row = (label: string, soft: string, hard: string): string => `${label.padEnd(25)} ${soft.padEnd(20)} ${hard.padEnd(20)} `;
   const lines = KERNEL_LIMITS.map(({ resource, label, unit }) => {
     const { soft, hard } = rlimitOf(limits, resource);

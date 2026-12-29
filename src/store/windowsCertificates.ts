@@ -7,11 +7,21 @@ import type { PkiPrivateKey } from '@/network/pki/PkiKeyPair';
 export interface WindowsCertificateEntry {
   certificate: string;
   privateKey: string;
+  exportable?: boolean;
+}
+
+export interface WindowsPendingRequest {
+  request: string;
+  privateKey: string;
+  exportable: boolean;
 }
 
 export interface WindowsCertificateState {
   personal?: WindowsCertificateEntry[];
   trustedAuthorities?: string[];
+  intermediateAuthorities?: string[];
+  disallowed?: string[];
+  pendingRequests?: WindowsPendingRequest[];
   rdpIdentity?: WindowsCertificateEntry;
   ldapIdentity?: WindowsCertificateEntry;
 }
@@ -30,7 +40,11 @@ export function captureWindowsCertificates(device: WindowsPC, twin: WindowsPC): 
   const factoryPersonal = new Set(twin.getCertStore().list().map((c) => c.serialNumber));
   const personal = device.getCertStore().entriesSnapshot()
     .filter((e) => !factoryPersonal.has(e.cert.serialNumber))
-    .map((e) => entryOf(e.cert, e.privateKey));
+    .map((e) => ({ ...entryOf(e.cert, e.privateKey), ...(e.exportable === false ? { exportable: false } : {}) }));
+  const intermediateAuthorities = device.getCertStore().listIntermediates().map(certToPem);
+  const disallowed = device.getCertStore().listDisallowed().map(certToPem);
+  const pendingRequests = device.getCertStore().pendingRequests()
+    .map(({ request, privateKey, exportable }) => ({ request, privateKey: privateKeyToPem(privateKey), exportable }));
   const factoryTrusted = new Set(twin.getTrustedCertificateAuthorities().map((c) => c.serialNumber));
   const trustedAuthorities = device.getTrustedCertificateAuthorities()
     .filter((c) => !factoryTrusted.has(c.serialNumber))
@@ -39,6 +53,9 @@ export function captureWindowsCertificates(device: WindowsPC, twin: WindowsPC): 
   const state: WindowsCertificateState = {
     ...(personal.length > 0 ? { personal } : {}),
     ...(trustedAuthorities.length > 0 ? { trustedAuthorities } : {}),
+    ...(intermediateAuthorities.length > 0 ? { intermediateAuthorities } : {}),
+    ...(disallowed.length > 0 ? { disallowed } : {}),
+    ...(pendingRequests.length > 0 ? { pendingRequests } : {}),
     ...(identities.rdp ? { rdpIdentity: entryOf(identities.rdp.cert, identities.rdp.privateKey) } : {}),
     ...(identities.ldap ? { ldapIdentity: entryOf(identities.ldap.cert, identities.ldap.privateKey) } : {}),
   };
@@ -50,7 +67,19 @@ export function restoreWindowsCertificates(device: WindowsPC, saved: WindowsCert
     const identity = identityOf(entry);
     if (!identity) continue;
     reserveCertificateSerial(identity.cert.serialNumber);
-    device.getCertStore().add(identity.cert, identity.privateKey);
+    device.getCertStore().add(identity.cert, identity.privateKey, entry.exportable !== false);
+  }
+  for (const pem of saved.intermediateAuthorities ?? []) {
+    const cert = pemToCert(pem);
+    if (cert) device.getCertStore().addIntermediate(cert);
+  }
+  for (const pem of saved.disallowed ?? []) {
+    const cert = pemToCert(pem);
+    if (cert) device.getCertStore().disallow(cert);
+  }
+  for (const { request, privateKey: pem, exportable } of saved.pendingRequests ?? []) {
+    const privateKey = pemToPrivateKey(pem);
+    if (privateKey) device.getCertStore().addPending({ request, privateKey, exportable });
   }
   for (const pem of saved.trustedAuthorities ?? []) {
     const cert = pemToCert(pem);

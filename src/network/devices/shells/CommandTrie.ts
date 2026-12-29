@@ -18,6 +18,7 @@
 
 import { descriptionForKeyword } from './CliKeywordDescriptions';
 import { outsideEveryAnnouncedRange } from '@/cli/ArgumentTypes';
+import { sharedEmptyMap } from '@/lib/sharedEmptyMap';
 import {
   type CommandSpec, validateCommandSpec, specIsGreedy, specAppliesTo,
 } from './cli/CommandSpec';
@@ -101,7 +102,7 @@ export interface CommandNode {
   /** Child keyword nodes */
   children: Map<string, CommandNode>;
   /** Parameter specs for dynamic arguments (e.g., <vlan-id>) */
-  params: ParamSpec[];
+  params: readonly ParamSpec[];
   /** If this node is executable, the action to perform */
   action?: CommandAction;
   /** If true, this node accepts remaining args as-is */
@@ -193,6 +194,13 @@ export interface CommandNode {
 
 export type CommandAction = (args: string[], rawLine: string) => string;
 
+const NO_CHILDREN = sharedEmptyMap<string, CommandNode>('a node owns its table before it holds a word');
+const NO_PARAMS: readonly ParamSpec[] = Object.freeze([]);
+
+type OptionalField = 'action' | 'greedy' | 'minArgs' | 'hintSuggestions' | '_continuations' | '_autoKeywords';
+const PRUNED_WITH_THE_COMMAND: readonly OptionalField[] = ['action', 'greedy', 'minArgs', 'hintSuggestions'];
+const PRUNED_WITH_THE_DECLARATION: readonly OptionalField[] = ['_continuations', '_autoKeywords'];
+
 /**
  * Supplies live device values (real interfaces, created VLANs, configured
  * IPs, …) for Tab completion and ? help of parameter positions. Purely
@@ -268,7 +276,7 @@ export class CommandTrie {
   }
 
   private createNode(keyword: string, description: string): CommandNode {
-    return { keyword, description, children: new Map(), params: [] };
+    return { keyword, description, children: NO_CHILDREN, params: NO_PARAMS };
   }
 
   /**
@@ -291,7 +299,7 @@ export class CommandTrie {
   importMissingFrom(other: CommandTrie): void {
     for (const [kw, node] of other.root.children) {
       if (!this.root.children.has(kw)) {
-        this.root.children.set(kw, CommandTrie.cloneNode(node));
+        CommandTrie.adopt(this.root, kw, CommandTrie.cloneNode(node));
       }
     }
   }
@@ -317,7 +325,7 @@ export class CommandTrie {
     for (const [k, node] of src.children) {
       if (deny.has(k)) continue;
       const existing = dst.children.get(k);
-      if (!existing) dst.children.set(k, CommandTrie.cloneNode(node));
+      if (!existing) CommandTrie.adopt(dst, k, CommandTrie.cloneNode(node));
       else CommandTrie.mergeNodeInto(node, existing);
     }
   }
@@ -404,11 +412,8 @@ export class CommandTrie {
       // Supprimer le noeud emportait son sous-arbre : migrer
       // `clear logging` effacait `clear logging persistent`, une commande
       // que personne n'avait migree et que plus rien n'annoncait.
-      delete target.action;
-      delete target.greedy;
-      delete target.minArgs;
-      delete target.hintSuggestions;
-      target.params = [];
+      CommandTrie.forget(target, PRUNED_WITH_THE_COMMAND);
+      target.params = NO_PARAMS;
       /*
        * Une continuation DECLAREE nomme l'argument d'une commande de ce
        * trie : une fois celle-ci partie au socle, elle ne decrit plus
@@ -418,8 +423,7 @@ export class CommandTrie {
        * a REFUSER les declarations d'apres, `appliquerContinuations`
        * s'executant apres l'elagage.
        */
-      delete target._continuations;
-      delete target._autoKeywords;
+      CommandTrie.forget(target, PRUNED_WITH_THE_DECLARATION);
       target._elague = true;
       // Le noeud reste pour ses enfants, mais il n'est plus une
       // COMMANDE : sans ce drapeau, la marche s'y arrete et rend
@@ -447,13 +451,23 @@ export class CommandTrie {
     const cree = this.createNode(mot, '');
     cree._hintOnly = true;
     cree._migre = true;
-    node.children.set(mot, cree);
+    CommandTrie.adopt(node, mot, cree);
     return cree;
   }
 
+  private static adopt(parent: CommandNode, keyword: string, child: CommandNode): void {
+    if (parent.children === NO_CHILDREN) parent.children = new Map();
+    parent.children.set(keyword, child);
+  }
+
+  private static forget(node: CommandNode, fields: readonly OptionalField[]): void {
+    const declared: Partial<Record<OptionalField, unknown>> = node;
+    for (const field of fields) if (declared[field] !== undefined) declared[field] = undefined;
+  }
+
   private static cloneNode(src: CommandNode): CommandNode {
-    const copy: CommandNode = { ...src, children: new Map(), params: [...src.params] };
-    for (const [k, child] of src.children) copy.children.set(k, CommandTrie.cloneNode(child));
+    const copy: CommandNode = { ...src, children: NO_CHILDREN };
+    for (const [k, child] of src.children) CommandTrie.adopt(copy, k, CommandTrie.cloneNode(child));
     return copy;
   }
 
@@ -468,7 +482,7 @@ export class CommandTrie {
     }
     for (const [k, child] of src.children) {
       const existing = dst.children.get(k);
-      if (!existing) dst.children.set(k, CommandTrie.cloneNode(child));
+      if (!existing) CommandTrie.adopt(dst, k, CommandTrie.cloneNode(child));
       else CommandTrie.mergeNodeInto(child, existing);
     }
   }
@@ -543,7 +557,7 @@ export class CommandTrie {
       let child = node.children.get(kw);
       if (!child) {
         child = this.createNode(kw, i === keywords.length - 1 ? description : kw);
-        node.children.set(kw, child);
+        CommandTrie.adopt(node, kw, child);
       }
       child._hintOnly = false;
       if (i === keywords.length - 1) {
@@ -595,7 +609,7 @@ export class CommandTrie {
       if (!child) {
         child = this.createNode(kw, kw);
         child._hintOnly = true;
-        node.children.set(kw, child);
+        CommandTrie.adopt(node, kw, child);
       }
       node = child;
     }
@@ -626,7 +640,7 @@ export class CommandTrie {
       let child = node.children.get(kw);
       if (!child) {
         child = this.createNode(kw, i === keywords.length - 1 ? description : kw);
-        node.children.set(kw, child);
+        CommandTrie.adopt(node, kw, child);
       }
       child._hintOnly = false;
       if (i === keywords.length - 1) {
@@ -1632,7 +1646,7 @@ export class CommandTrie {
         child._passthrough = true;
         child._porteAction = !!node.action || !!node._porteAction;
         child._porteGreedy = !!node.greedy || !!node._porteGreedy;
-        node.children.set(key, child);
+        CommandTrie.adopt(node, key, child);
       }
       node = child;
     }

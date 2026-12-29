@@ -199,7 +199,6 @@ function programIkev2(engine: IPSecEngine, tunnel: Phase1Tunnel): string {
     keyring.peers.set(name, { name, address: tunnel.remoteGateway, preSharedKey: tunnel.presharedKey });
   }
   const profile = engine.getOrCreateIKEv2Profile(name);
-  profile.matchIdentityRemoteAddress = tunnel.remoteGateway;
   profile.keyringName = name;
   profile.lifetime = tunnel.keyLifeSeconds;
   profile.dpd = tunnel.dpd === 'disable' ? undefined : {

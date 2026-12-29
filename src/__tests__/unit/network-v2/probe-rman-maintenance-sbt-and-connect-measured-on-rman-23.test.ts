@@ -7,14 +7,19 @@
  *   alias nosuch in <home>/network/admin/tnsnames.ora.` followed by the `Help:` line; the echoed statement shows `connect *` instead of the credentials.
  * The simulator answered `unknown command` to all of them. Discriminated with git stash on src/terminal and src/database: 4 of the 5 cases fall; the witness (a plain disk maintenance channel is
  * still allocated) passes either way.
+ * The CONNECT operand of ALLOCATE CHANNEL and CONFIGURE CHANNEL opens a real Oracle Net logon, as CONNECT CATALOG does; it used to be a syntax error on the word `connect`, which the same message
+ * announced as expected, because the grammar learned on 19.3 never typed it. Inferred, not captured: the same four lines on an ordinary channel as on a maintenance channel, and the operand read
+ * with the value of PARMS. The five cases of the second group fall on the parent (75a), the counting case and the ORA-12154 case too.
  * The product announces itself as 19.3, whose RMAN prints no `Help:` line and no long ORA-12154 text (no such line in the 19.3 captures; texts of its oraus.msg): both were dropped from the expectations.
  */
 import { describe, it, expect, beforeEach } from 'vitest';
-import { buildRmanLab, type RmanLab } from '../../support/rmanLab';
+import { buildRmanLab, RMAN_LAB_PROD_IP, type RmanLab } from '../../support/rmanLab';
 import { resetCounters, MACAddress } from '@/network/core/types';
 import { resetDeviceCounters } from '@/network/devices/DeviceFactory';
 import { resetAllOracleInstances } from '@/terminal/commands/database';
 import { ReactiveRmanSubShell } from '@/terminal/subshells/rman/ReactiveRmanSubShell';
+
+const SAME_DATABASE = `${RMAN_LAB_PROD_IP}:1521/ORCL`;
 
 let run: (line: string) => string;
 let lab: RmanLab;
@@ -56,5 +61,38 @@ describe('maintenance channel allocation', () => {
   it('witness: a plain disk maintenance channel is allocated', () => {
     const out = run('allocate channel for maintenance device type disk;');
     expect(out).toContain('allocated channel: ORA_MAINT_DISK_1');
+  });
+});
+
+describe('the CONNECT operand of a channel is a logon', () => {
+  const REFUSED = ['RMAN-10008: could not create channel context', 'RMAN-10003: unable to connect to target database'];
+
+  it('a connect identifier that answers opens a maintenance channel', () => {
+    expect(run(`allocate channel for maintenance device type disk connect 'sys/oracle@${SAME_DATABASE}';`)).toContain('allocated channel: ORA_MAINT_DISK_1');
+  });
+
+  it('a wrong password is refused by the server', () => {
+    const out = run(`allocate channel for maintenance device type disk connect 'sys/wrong@${SAME_DATABASE}';`);
+    for (const line of ['RMAN-12001: could not open channel ORA_MAINT_DISK_1', ...REFUSED, 'ORA-01017']) expect(out).toContain(line);
+  });
+
+  it('a channel allocated in a block connects before the block works', () => {
+    const out = run("run { allocate channel c1 device type disk connect 'sys/oracle@nosuch'; backup datafile 1; }");
+    for (const line of ['RMAN-12001: could not open channel c1', ...REFUSED, 'ORA-12154']) expect(out).toContain(line);
+    expect(out).not.toContain('piece handle');
+    expect(run(`run { allocate channel c1 device type disk connect 'sys/oracle@${SAME_DATABASE}'; backup datafile 1; }`)).toContain('piece handle');
+  });
+
+  it('a configured channel connects when a command opens it, and not before', () => {
+    expect(run("configure channel device type disk connect 'sys/oracle@nosuch';")).toContain('successfully stored');
+    expect(run('list backup;')).not.toContain('RMAN-12001');
+    const out = run('backup datafile 1;');
+    for (const line of ['RMAN-12001: could not open channel ORA_DISK_1', ...REFUSED, 'ORA-12154']) expect(out).toContain(line);
+    expect(run('configure channel device type disk clear;')).toContain('successfully deleted');
+    expect(run('backup datafile 1;')).toContain('piece handle');
+  });
+
+  it('another operand may follow it', () => {
+    expect(run("configure channel device type disk connect 'sys/oracle@nosuch' maxpiecesize 1g;")).toContain('successfully stored');
   });
 });

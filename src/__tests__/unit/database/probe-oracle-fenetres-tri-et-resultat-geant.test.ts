@@ -272,7 +272,7 @@ describe('limites de ressources du profil', () => {
   });
 
   test('LOGICAL_READS_PER_SESSION s\'accumule d\'un appel a l\'autre : ORA-02394 et la session est terminee', () => {
-    const user = limitedUser('LOGICAL_READS_PER_SESSION 30');
+    const user = limitedUser('LOGICAL_READS_PER_SESSION 20');
     bigOwnerTable(8000);
     db.executeSql(user, 'SELECT COUNT(*) FROM sys.owner_t');
     expect(() => db.executeSql(user, 'SELECT COUNT(*) FROM sys.owner_t')).toThrow(/ORA-02394/);

@@ -1,3 +1,4 @@
+import { remembering } from '@/network/core/Remembered';
 import { collationOf, type Collation } from './locale/LocaleEnvironment';
 import { strerror } from '@/network/core/Errno';
 /**
@@ -756,8 +757,10 @@ function renderEntries(ctx: ShellContext, entries: LsEntry[], opts: LsOpts, with
     const sizeOf = (e: LsEntry): string => (isDevice(e)
       ? `${String(e.inode.rdev!.major).padStart(shownMajorWidth)}, ${String(e.inode.rdev!.minor).padStart(minorWidth)}`
       : plainSize(e));
-    const ownerOf = (e: LsEntry): string => (opts.numeric ? String(e.inode.uid) : ctx.userMgr.uidToName(e.inode.uid));
-    const groupOf = (e: LsEntry): string => (opts.numeric ? String(e.inode.gid) : ctx.userMgr.gidToName(e.inode.gid));
+    const ownerNamed = remembering((uid: number) => ctx.userMgr.uidToName(uid));
+    const groupNamed = remembering((gid: number) => ctx.userMgr.gidToName(gid));
+    const ownerOf = (e: LsEntry): string => (opts.numeric ? String(e.inode.uid) : ownerNamed(e.inode.uid));
+    const groupOf = (e: LsEntry): string => (opts.numeric ? String(e.inode.gid) : groupNamed(e.inode.gid));
     const widths = {
       links: Math.max(1, ...measured.map((e) => String(e.inode.linkCount).length)),
       owner: Math.max(1, ...measured.map((e) => ownerOf(e).length)),

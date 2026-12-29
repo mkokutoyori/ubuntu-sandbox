@@ -4,6 +4,9 @@ export type RmanGrammarRoot = 'prompt' | 'block';
 
 const RADIX = 36;
 
+const CONNECT_OPERAND = 'connect';
+const CHANNEL_OPERAND_READ_LIKE_CONNECT = 'parms';
+
 const TERMINALS = RMAN_GRAMMAR_TERMINALS.split('|');
 const LISTS = RMAN_GRAMMAR_LISTS.split('|');
 const STATES = RMAN_GRAMMAR_STATES.split('|');
@@ -38,14 +41,21 @@ export function rootState(root: RmanGrammarRoot): number {
   return RMAN_GRAMMAR_ROOTS[root];
 }
 
+function transitionsOf(state: number): ReadonlyMap<string, number> {
+  const learned = row(numbers(STATES[state])[1]);
+  const operand = learned.get(CHANNEL_OPERAND_READ_LIKE_CONNECT);
+  if (operand === undefined || learned.has(CONNECT_OPERAND) || !expectedAt(state).split(', ').includes(CONNECT_OPERAND)) return learned;
+  return new Map([...learned, [CONNECT_OPERAND, operand]]);
+}
+
 export function expectedAt(state: number): string {
   return list(numbers(STATES[state])[0]);
 }
 
 export function stateAfter(state: number, terminal: string): number | undefined {
-  return row(numbers(STATES[state])[1]).get(terminal);
+  return transitionsOf(state).get(terminal);
 }
 
 export function terminalsAt(state: number): Iterable<string> {
-  return row(numbers(STATES[state])[1]).keys();
+  return transitionsOf(state).keys();
 }

@@ -2,6 +2,7 @@ import { simulationNowMs } from '@/network/core/SystemClock';
 
 import { IPAddress, IPv6Address } from '@/network/core/types';
 import type { X509Certificate } from './X509Certificate';
+import { rejectedForEveryUse } from './CertificateTrust';
 import type { CertificateRevocationList } from './CertificateRevocationList';
 import type { IOcspResponder } from './OcspResponder';
 import { reasonForError } from './x509VerifyErrors';
@@ -117,6 +118,7 @@ export class CertificateVerifier {
       return false;
     });
     const { chain } = path;
+    failure ??= this.trustAnchors.some((anchor) => rejectedForEveryUse(anchor) && sameCertificate(anchor, cert)) ? failedAt(0, 'rejected') : null;
     failure ??= path.accepted ? null : failedAt(path.depth, reasonForError(path.error));
     failure ??= expectedHostname && !certificateMatchesHostname(cert, expectedHostname) ? failedAt(0, 'hostname-mismatch') : null;
     failure ??= this.revocationCheck === 'ocsp' ? this.responderFailure(chain, now) : null;

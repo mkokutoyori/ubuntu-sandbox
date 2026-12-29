@@ -54,28 +54,10 @@ import { rmanClientLogonError, rmanSessionLogonFailure, type RmanConnection } fr
 import { MaintenanceChannels, isMaintenanceAllocation } from '../core/maintenanceChannels';
 import { databaseNotCatalogedError, notConnectedToTargetError } from '../core/notConnected';
 import { openingSyntaxError, promptSyntaxError } from '../grammar/syntaxRefusal';
+import { credentialsOf, identifierOf, NO_IDENTIFIER } from '../core/connectString';
 
-const NO_IDENTIFIER = ORACLE_ERRORS.ORA_12154;
 
-/**
- * `CONNECT <role> user/pass@id` porte ses identifiants AVANT le `@`, que
- * le role soit TARGET, CATALOG ou AUXILIARY. Ils n'etaient lus par
- * personne : le processus serveur d'en face les exige pour ouvrir la
- * session, et sans eux un mot de passe faux valait un mot de passe
- * juste. Une seule lecture pour les trois portes.
- */
 const OS_AUTHENTICATED_TARGET = /^CONNECT\s+TARGET(?:\s+\/)?$/i;
-
-export function credentialsOf(ligne: string, asSysdba = true): RmanCredentials | undefined {
-  const jeton = ligne.split(/\s+/).find((mot) => mot.includes('@'));
-  const avant = jeton?.split('@')[0];
-  if (!avant) return undefined;
-  const barre = avant.indexOf('/');
-  if (barre < 0) return { username: avant, password: '', asSysdba };
-  return {
-    username: avant.slice(0, barre), password: avant.slice(barre + 1), asSysdba,
-  };
-}
 
 function doubleDashAt(line: string): number {
   let quote: string | null = null;
@@ -328,7 +310,7 @@ export class RmanSession implements IRmanSession {
 
     const refusal = promptSyntaxError(trimmed);
     if (refusal !== null) return err(refusal);
-    if (isMaintenanceAllocation(cleaned)) return this._maintenanceChannels.allocate(cleaned, formatFailureTime(this.wallNow?.()));
+    if (isMaintenanceAllocation(cleaned)) return this._maintenanceChannels.allocate(cleaned, formatFailureTime(this.wallNow?.()), this._ctx);
     if (cleanedUpper === 'RELEASE CHANNEL' && this._maintenanceChannels.allocated) return ok(this._maintenanceChannels.release());
     if (cleanedUpper === 'RELEASE CHANNEL' && this._userChannels.size === 0) {
       return err(rmanStack(rmanMessage(RMAN_ERRORS.RMAN_03002_FAILURE_AT, 'release', formatFailureTime(this.wallNow?.())), RMAN_ERRORS.RMAN_06474));
@@ -350,7 +332,7 @@ export class RmanSession implements IRmanSession {
       if (this._targetConnected()) return err(rmanFailure(RMAN_ERRORS.RMAN_06167));
       const refused = this._clientLogonRefusal('target') ?? this._bequeathLogonRefusal(cleaned);
       if (refused !== null) return err(refused);
-      const identifier = /@(\S+)/.exec(cleaned)?.[1]?.replace(/;$/, '');
+      const identifier = identifierOf(cleaned);
       const outcome = identifier && this._ctx.connectTarget
         ? this._ctx.connectTarget(identifier, credentialsOf(cleaned))
         : null;
@@ -534,7 +516,7 @@ export class RmanSession implements IRmanSession {
   }
 
   private _connectCatalog(line: string): Result<string[], RmanError> {
-    const identifier = /@(\S+)/.exec(line)?.[1]?.replace(/;$/, '');
+    const identifier = identifierOf(line);
     if (!identifier) {
       return err(rmanFailure(RMAN_ERRORS.RMAN_01009_CONNECT_CATALOG));
     }
@@ -570,7 +552,7 @@ export class RmanSession implements IRmanSession {
   private _connectAuxiliary(line: string): Result<string[], RmanError> {
     const refused = this._clientLogonRefusal('auxiliary');
     if (refused !== null) return err(refused);
-    const identifier = /@(\S+)/.exec(line)?.[1]?.replace(/;$/, '');
+    const identifier = identifierOf(line);
     if (!identifier) {
       this._auxiliary = this._ctx.connectLocalPeer?.() ?? null;
       this._auxiliaryConnected = true;

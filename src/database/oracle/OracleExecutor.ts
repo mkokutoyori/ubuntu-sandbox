@@ -1,3 +1,4 @@
+import { append, largestOf, replaceContents } from '@/lib/longLists';
 import { ExternalTables, type ExternalTablePort } from './external/ExternalTables';
 import type { ExternalDefinition } from './external/ExternalDefinition';
 import { InterruptedFetch } from './external/CartridgeFailure';
@@ -3556,9 +3557,9 @@ export class OracleExecutor extends BaseExecutor {
       const step = readingFactoredQueries(parts.step, [...earlier, name], cteSchema);
       for (let depth = 0; working.length > 0; depth++) {
         if (depth >= CONNECT_BY_LOOP_DEPTH || all.length > CONNECT_BY_MAX_ROWS) throw new OracleError(32044, 'cycle detected while executing recursive WITH query');
-        this.storage.rewriteRows(cteSchema, name, rows => { rows.splice(0, rows.length, ...working.map(row => [...row] as StorageRow)); });
+        this.storage.rewriteRows(cteSchema, name, rows => replaceContents(rows, working.map(row => [...row] as StorageRow)));
         working = this.executeSelect(step).rows;
-        all.push(...working);
+        append(all, working);
       }
       return { columns: anchor.columns.map((col, i) => ({ ...col, name: columnNames?.[i]?.toUpperCase() || col.name })), rows: all } as ResultSet;
     } finally {
@@ -4633,7 +4634,7 @@ export class OracleExecutor extends BaseExecutor {
           partial = partial.map(prefix => [...prefix, cell]);
         }
       }
-      rows.push(...partial);
+      append(rows, partial);
     });
     return rows;
   }
@@ -4698,7 +4699,7 @@ export class OracleExecutor extends BaseExecutor {
       const right = this.computedTableFor(ref, row, leftColumns);
       const joined = this.performJoin([row], leftColumns, right.rows, right.columns, join);
       columns = joined.columns;
-      rows.push(...joined.rows);
+      append(rows, joined.rows);
     }
     if (leftRows.length === 0) columns = [...leftColumns, ...this.computedTableColumns(ref, leftColumns)];
     return { rows, columns };
@@ -4718,7 +4719,7 @@ export class OracleExecutor extends BaseExecutor {
       } as unknown as StorageColMeta & { _qualifiedNames: string[] }));
       const joined = this.performJoin([row], leftColumns, result.rows.map((r: Row) => [...r]), rightColumns, join);
       columns = joined.columns;
-      rows.push(...joined.rows);
+      append(rows, joined.rows);
     }
     return { rows, columns };
   }
@@ -5334,7 +5335,7 @@ export class OracleExecutor extends BaseExecutor {
           if (!perSet.has(keyStr)) perSet.set(keyStr, { key: keyValues, rows: [], nulled });
           perSet.get(keyStr)!.rows.push(row);
         }
-        buckets.push(...perSet.values());
+        append(buckets, [...perSet.values()]);
       }
       return buckets;
     }
@@ -9741,9 +9742,7 @@ export class OracleExecutor extends BaseExecutor {
         if (col.virtual) {
           const added = this.requireTableMeta(schema, tableName);
           const at = added.columns.length - 1;
-          this.storage.rewriteRows(schema, tableName, rows => {
-            for (const row of rows) row[at] = this.evaluateExpression(col.virtual!.expr, row, added.columns) as CellValue;
-          });
+          this.storage.replaceEachRow(schema, tableName, row => row.map((cell, position) => (position === at ? this.evaluateExpression(col.virtual!.expr, row, added.columns) as CellValue : cell)));
         }
         if (notNull) {
           const given = col.constraints.find(c => c.constraintType === 'NOT_NULL')?.constraintName?.toUpperCase();
@@ -10203,7 +10202,7 @@ export class OracleExecutor extends BaseExecutor {
     if (values.length === 0) return;
     if (familyChanged) fail(ORACLE_ERRORS.ORA_01439);
     if (this.columnTypeFamily(changed) === 'CHARACTER') {
-      const longest = Math.max(...values.map(value => String(value).length));
+      const longest = largestOf(values.map(value => String(value).length), 0);
       if (changed.precision !== undefined && changed.precision < longest) fail(ORACLE_ERRORS.ORA_01441);
       return;
     }

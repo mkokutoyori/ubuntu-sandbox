@@ -153,6 +153,11 @@ export class ManagementPlane {
     return service !== undefined && this.allowsAccess(iface, service);
   }
 
+  servesSource(iface: string, port: number, source: string): boolean {
+    const service = serviceOnPort(this.ports, port);
+    return service !== undefined && this.allowsAccess(iface, service) && this.sourceAdmitted(service, iface, source);
+  }
+
   admitsTcp(iface: string, packet: IPv4Packet): boolean {
     const port = tcpDestinationPort(packet);
     if (port === undefined) return true;
@@ -176,6 +181,15 @@ export class ManagementPlane {
 
   isLockedOut(user: string): boolean {
     return this.lockout.isLockedOut(user);
+  }
+
+  private secretMatches: (stored: string, typed: string) => boolean = (stored, typed) => stored === typed;
+
+  setSecretMatcher(matches: (stored: string, typed: string) => boolean): void { this.secretMatches = matches; }
+
+  removeAdmin(name: string): boolean {
+    this.secrets.delete(name);
+    return this.access.removeAdmin(name);
   }
 
   applyAdmin(admin: AdminAccountDraft): void {
@@ -210,7 +224,7 @@ export class ManagementPlane {
   passwordHistory(): PasswordHistory { return this.history; }
 
   authenticate(name: string, password: string, source?: string): boolean {
-    return authenticateAdmin(this.access, this.secrets, name, password, source);
+    return authenticateAdmin(this.access, this.secrets, name, password, source, this.secretMatches);
   }
 
   acceptsPublicKey(name: string, material: string, source: string): boolean {

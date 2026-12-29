@@ -26,6 +26,7 @@ import { parseRmanTime } from '../core/completedTime';
 import { errorLines } from './RecoveryCatalogCommands';
 import { ORACLE_ERRORS } from '@/database/oracle/OracleConfig';
 import { padToWidth } from '@/network/devices/shells/cli/TextTable';
+import { newestFirst } from '../catalog/completionOrder';
 
 /** Parse an optional REDUNDANCY n / RECOVERY WINDOW OF n DAYS suffix into a policy. */
 function parsePolicySuffix(text: string, fallback: IRetentionPolicy): IRetentionPolicy {
@@ -124,7 +125,7 @@ export class ReportCommand implements IRmanCommand<string[]> {
       const limit = Number(incremental[1]);
       const lines = ['Report of files that need more than ' + limit + ' incrementals during recovery', 'File Incrementals Name', '---- ------------ ----------------------------------------------'];
       for (const df of files) {
-        const sets = covering(df.fileNo).sort((a, b) => b.completionTime - a.completionTime);
+        const sets = covering(df.fileNo).sort(newestFirst);
         const base = sets.findIndex(set => set.type !== 'INCREMENTAL_1');
         const needed = base < 0 ? sets.length : base;
         if (needed > limit) lines.push(row(df.fileNo, needed, df.path, 12));

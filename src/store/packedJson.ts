@@ -1,4 +1,5 @@
 import { base64ToBytes, bytesToBase64, bytesToFileText, fileTextToBytes } from '@/crypto/encoding';
+import { RepeatedTexts } from '@/lib/repeatedTexts';
 import { zlibCompress, zlibDecompress } from '@/network/rsyslog/Zlib';
 import { through } from './gzippedText';
 
@@ -48,16 +49,11 @@ export function unpackedJson<T>(packed: string): T {
 }
 
 export function withRepeatedTextsShared<T extends object>(value: T): T {
-  const known = new Map<string, string>();
-  const share = (holder: Record<string, unknown>, key: string, text: string): void => {
-    const first = known.get(text);
-    if (first === undefined) known.set(text, text);
-    else holder[key] = first;
-  };
+  const texts = new RepeatedTexts();
   const visit = (holder: Record<string, unknown>): void => {
     for (const key in holder) {
       const held = holder[key];
-      if (typeof held === 'string') share(holder, key, held);
+      if (typeof held === 'string') holder[key] = texts.once(held);
       else if (typeof held === 'object' && held !== null) visit(held as Record<string, unknown>);
     }
   };

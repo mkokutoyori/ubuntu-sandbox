@@ -171,11 +171,14 @@ export class ConfigScanner {
   private readonly stack: Buffer[] = [];
   private readonly pending: Token[] = [];
   private commentReturn: State = 'INITIAL';
-  private readonly rules: Record<State, Rule[]>;
+  private static sharedRules: Readonly<Record<State, readonly Rule[]>> | null = null;
   private current: Buffer | null = null;
 
-  constructor(private readonly host: ScannerEnvironment) {
-    this.rules = this.buildRules();
+  constructor(private readonly host: ScannerEnvironment) {}
+
+  private get rules(): Readonly<Record<State, readonly Rule[]>> {
+    ConfigScanner.sharedRules ??= ConfigScanner.buildRules();
+    return ConfigScanner.sharedRules;
   }
 
   get fileName(): string {
@@ -280,7 +283,7 @@ export class ConfigScanner {
     return { type, text, line: this.current?.line ?? 0, file: this.current?.file ?? '', ...extra };
   }
 
-  private buildRules(): Record<State, Rule[]> {
+  private static buildRules(): Record<State, Rule[]> {
     const word = (value: string, state: State | null, type: TokenType): Rule => ({
       re: sticky(value),
       run: (match, scanner) => {
@@ -366,9 +369,8 @@ export class ConfigScanner {
       skip,
     );
 
-    const environment = this.host;
     const backtick = (inner: string, scanner: ConfigScanner): string =>
-      expandBackticks(unescapeConfigText(inner), (n) => environment.environment(n), (p) => environment.readFile(p), (m) => scanner.error(m));
+      expandBackticks(unescapeConfigText(inner), (n) => scanner.host.environment(n), (p) => scanner.host.readFile(p), (m) => scanner.error(m));
 
     const expr: Rule[] = [
       { re: sticky('\\('), run: (m, s) => s.token('CHAR', m[0]) },

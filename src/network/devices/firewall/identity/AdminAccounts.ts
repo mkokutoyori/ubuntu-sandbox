@@ -79,11 +79,12 @@ export function applyAdminAccount(
 export function authenticateAdmin(
   access: AccessMatrix, secrets: Map<string, string>,
   name: string, password: string, source?: string,
+  matches: (stored: string, typed: string) => boolean = (stored, typed) => stored === typed,
 ): boolean {
   const admin = access.getAdmin(name);
   if (!admin) return false;
   if (source !== undefined && !trustHostAllows(admin.trustHosts, source)) return false;
-  return (secrets.get(name) ?? '') === password;
+  return matches(secrets.get(name) ?? '', password);
 }
 
 export function adminAcceptsPublicKey(

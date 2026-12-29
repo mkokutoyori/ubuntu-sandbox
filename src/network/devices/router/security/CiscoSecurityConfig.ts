@@ -10,10 +10,11 @@ import { simulationNowMs } from '@/network/core/SystemClock';
 
 import type { IPAddress } from '../../../core/types';
 import { ZoneFirewall } from './ZoneFirewall';
+import { certificateMapLines, type CertificateMap } from '../pki/CertificateMap';
 import { IosCertificateServer } from '../pki/IosCertificateServer';
 import { TcpIntercept, DEFAULT_INTERCEPT_SETTINGS, type TcpInterceptSettings } from './TcpIntercept';
 import { CbacFirewall, DEFAULT_INSPECT_SETTINGS, type InspectRule, type InspectSettings } from './CbacFirewall';
-import { renderSecretField } from '../../shells/cisco/ciscoPasswordRender';
+import { renderPasswordField, renderSecretField } from '../../shells/cisco/ciscoPasswordRender';
 import { type TimeRange, timeRangeBodyLines } from './timeRange';
 import { type PolicyMapAction, policyMapActionLine } from './policyMapActions';
 import { KerberosConfig } from './KerberosConfig';
@@ -197,6 +198,7 @@ export interface CryptoRsaKey {
   general: boolean;
   generatedAtMs: number;
   exportable?: boolean;
+  material?: string;
 }
 
 export interface PasswordPolicy {
@@ -286,8 +288,11 @@ export interface PkiTrustpoint {
   rsaKeypair?: string;
   fingerprint?: string;
   fqdn?: string;
-  ipAddress?: 'none' | string;
-  serialNumber?: 'none' | string;
+  ipAddress?: 'none' | IPAddress | string;
+  serialNumber?: 'none' | 'included';
+  ecKeypair?: string;
+  certificateMap?: string;
+  password?: string;
   autoEnroll?: { percent?: number; regenerate?: boolean };
   /**
    * Le mode d'inscription, ECRIT COMME IOS L'ECRIT.
@@ -499,6 +504,8 @@ export class CiscoSecurityConfig {
     };
   }
   cryptoKeys: CryptoRsaKey[] = [];
+  ecKeys: import('../pki/EcKeyPairs').CryptoEcKey[] = [];
+  certificateMaps: CertificateMap[] = [];
   enableSecret?: string;
   servicePasswordEncryption = false;
   passwords: PasswordPolicy = { encrypted: false };
@@ -946,12 +953,16 @@ export class CiscoSecurityConfig {
       if (tp.subjectName) lines.push(` subject-name ${tp.subjectName}`);
       if (tp.revocationCheck) lines.push(` revocation-check ${tp.revocationCheck}`);
       if (tp.rsaKeypair) lines.push(` rsakeypair ${tp.rsaKeypair}`);
+      if (tp.ecKeypair) lines.push(` eckeypair ${tp.ecKeypair}`);
       if (tp.fqdn) lines.push(` fqdn ${tp.fqdn}`);
       if (tp.ipAddress) lines.push(` ip-address ${tp.ipAddress}`);
-      if (tp.serialNumber) lines.push(` serial-number ${tp.serialNumber}`);
+      if (tp.serialNumber) lines.push(tp.serialNumber === 'none' ? ' serial-number none' : ' serial-number');
+      if (tp.password !== undefined) lines.push(` password ${renderPasswordField(tp.password, 'plain', true)}`);
       if (tp.autoEnroll) lines.push(` auto-enroll${tp.autoEnroll.percent ? ` ${tp.autoEnroll.percent}` : ''}${tp.autoEnroll.regenerate ? ' regenerate' : ''}`);
+      if (tp.certificateMap) lines.push(` match certificate ${tp.certificateMap}`);
       if (tp.fingerprint) lines.push(` fingerprint ${tp.fingerprint}`);
     }
+    lines.push(...certificateMapLines(this.certificateMaps));
     for (const server of this.pkiServers.values()) lines.push(...server.runningConfigLines());
     if (this.trustpool.cabundleUrl || this.trustpool.chainValidation) {
       lines.push('crypto pki trustpool policy');
