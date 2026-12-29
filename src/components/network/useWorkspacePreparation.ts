@@ -10,7 +10,7 @@ import { lazyTerminalManager } from '@/terminal/lazyTerminalManager';
 import { loadTerminalModal } from './loadTerminalModal';
 
 const PLATFORMS_BY_USE: readonly DeviceType[] = ['linux-pc', 'router-cisco', 'windows-pc'];
-const REHEARSED: readonly DeviceType[] = ['linux-pc', 'router-cisco', 'switch-cisco', 'windows-pc'];
+const REHEARSED: readonly DeviceType[] = ['linux-pc', 'router-cisco', 'switch-cisco', 'windows-pc', 'linux-server'];
 
 async function prepareWorkspace(queue: IdleQueue): Promise<void> {
   const saved = listSavedTopologies().flatMap(({ deviceTypes }) => deviceTypes);
@@ -23,13 +23,33 @@ async function prepareWorkspace(queue: IdleQueue): Promise<void> {
     await attempt(() => Promise.all([loadDevicePlatform(type), loadTerminalModal(), lazyTerminalManager.prepareFor(type)]));
   }
   await attempt(loadTopologySerializer);
-  for (const type of new Set([...saved, ...REHEARSED])) {
+  const rehearsed = new Set([...saved, ...REHEARSED]);
+  for (const type of rehearsed) {
     await attempt(async () => {
       const [{ rehearseDevice }, useTerminal] = await Promise.all([loadTopologySerializer(), lazyTerminalManager.rehearsalFor(type)]);
       rehearseDevice(type, useTerminal);
     });
   }
-  await attempt(async () => (await import('@/adapters/oracle/OraclePlatform')).loadOraclePlatform());
+  for (const type of rehearsed) {
+    let reopen = (): void => undefined;
+    await attempt(async () => {
+      const { rehearseSave, rehearseReopening } = await loadTopologySerializer();
+      const device = rehearseSave(type);
+      reopen = () => rehearseReopening(device);
+    });
+    await attempt(async () => reopen());
+  }
+  let oracleSteps: Iterator<void> | undefined;
+  await attempt(async () => {
+    oracleSteps = (await (await import('@/adapters/oracle/OraclePlatform')).loadOraclePlatform()).rehearseFactoryDatabase();
+  });
+  while (oracleSteps !== undefined) {
+    const steps: Iterator<void> = oracleSteps;
+    oracleSteps = undefined;
+    await attempt(async () => {
+      if (steps.next().done !== true) oracleSteps = steps;
+    });
+  }
 }
 
 export function useWorkspacePreparation(): void {

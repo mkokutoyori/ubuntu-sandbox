@@ -17,10 +17,15 @@ const codesOf = (text: string): readonly number[] => Array.from(text, (character
 const HEX_CODES = codesOf(HEX_ALPHABET);
 const BASE64_CODES = codesOf(BASE64_ALPHABET);
 const PADDING_CODE = '='.charCodeAt(0);
-const NOT_BASE64 = 0xff;
-const BASE64_VALUES = Uint8Array.from({ length: 128 }, (_, code) => (BASE64_CODES.includes(code) ? BASE64_CODES.indexOf(code) : NOT_BASE64));
+const NOT_BASE64 = -1;
+const BASE64_VALUES = Int8Array.from({ length: 128 }, (_, code) => BASE64_CODES.indexOf(code));
 const HEX_PIECE = 2_048;
 const BASE64_PIECE = 3_072;
+
+function base64Value(b64: string, at: number): number {
+  const code = b64.charCodeAt(at);
+  return code < BASE64_VALUES.length ? BASE64_VALUES[code] : NOT_BASE64;
+}
 
 function asciiInPieces(length: number, piece: number, codesBetween: (from: number, to: number) => number[]): string {
   if (length <= piece) return String.fromCharCode.apply(null, codesBetween(0, length));
@@ -265,8 +270,16 @@ export function base64ToBytes(b64: string): Uint8Array {
   let written = 0;
   let buffer = 0;
   let bits = 0;
-  for (let i = 0; i < length; i++) {
-    const value = BASE64_VALUES[b64.charCodeAt(i)] ?? NOT_BASE64;
+  let i = 0;
+  for (; i + 4 <= length; i += 4) {
+    const group = (base64Value(b64, i) << 18) | (base64Value(b64, i + 1) << 12) | (base64Value(b64, i + 2) << 6) | base64Value(b64, i + 3);
+    if (group < 0) break;
+    out[written++] = group >> 16;
+    out[written++] = group >> 8;
+    out[written++] = group;
+  }
+  for (; i < length; i++) {
+    const value = base64Value(b64, i);
     if (value === NOT_BASE64) {
       throw new Error(`base64ToBytes: invalid base64 character "${b64[i]}"`);
     }

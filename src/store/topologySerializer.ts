@@ -83,8 +83,8 @@ import {
 } from '@/network/devices/windows/netFirewallRule';
 import type { NetFirewallProfileRow } from '@/network/devices/windows/netFirewallProfile';
 import { buildConnection, type Connection } from './networkStore';
-import { withFactoryTwin } from './factoryTwin';
-export { rehearseDevice } from './factoryTwin';
+import { rehearseDevice, withFactoryTwin, withUnlistedDevice } from './factoryTwin';
+export { rehearseDevice };
 import { downloadBlob } from '@/lib/download';
 import { diffDirectory, promotionKind, type DirectoryPromotion } from '@/network/devices/windows/server/ad/DirectoryDelta';
 import type { DirectoryDelta, DirectorySnapshot } from '@/network/devices/windows/server/ad/DirectoryStore';
@@ -1926,6 +1926,92 @@ function packedTextsOf({ files = [], inodes, logs, windowsShadowCopies }: Topolo
   return [...contents, inodes, logs, windowsShadowCopies].filter((text): text is string => typeof text === 'string');
 }
 
+interface ReopeningMoment {
+  readonly installed: number | null;
+  readonly startsAgain: boolean;
+}
+
+function restoreLinuxLogs(device: LinuxMachine, devData: TopologyDeviceExport): void {
+  restoreFileContents(linuxVfs(device), (devData.files ?? []).filter((file) => underLogRoot(file.path)));
+}
+
+function restoreLinuxMachine(device: LinuxMachine, devData: TopologyDeviceExport, { installed, startsAgain }: ReopeningMoment): () => void {
+  if (devData.oracle || devData.oracleInstalled) oraclePlatform().initOracleFilesystem(device);
+  const factoryTimes = devData.inodes === undefined ? null : factoryTimesOf(linuxVfs(device));
+  if (devData.packageDatabase) device.openPackageDatabase();
+  if (devData.removedPaths || devData.files || devData.directories || devData.symlinks) {
+    restoreLinuxFiles(device, devData.files ?? [], devData.directories ?? [], devData.removedPaths ?? [], devData.symlinks ?? []);
+  }
+  if (devData.hardLinks) restoreHardLinks(linuxVfs(device), devData.hardLinks);
+  const table = devData.inodes === undefined ? null : unpackedInodeTable(devData.inodes);
+  const restoreInodes = (): void => {
+    if (table !== null && factoryTimes !== null && installed !== null) restoreInodeTable(linuxVfs(device), factoryTimes, table, installed);
+  };
+  restoreInodes();
+  // After the files, because a unit file the lab wrote has to exist
+  // before the manager can be asked to enable or start it.
+  if (devData.linuxServices) restoreLinuxServices(device, devData.linuxServices);
+  if (devData.linuxBonds) restoreLinuxBonds(device, devData.linuxBonds);
+  device.bootFromRestoredDisk(startsAgain ? () => restoreLinuxLogs(device, devData) : undefined);
+  restoreIptables(device, devData.iptablesRules, devData.ip6tablesRules);
+  return restoreInodes;
+}
+
+function restoreWindowsMachine(device: WindowsPC, devData: TopologyDeviceExport, idMap: Map<string, Equipment>): void {
+  if (devData.windowsFeatures && belongsTo('WindowsServer', device)) restoreWindowsFeatures(device, devData.windowsFeatures);
+  if (devData.windowsCapabilities) restoreWindowsCapabilities(device, devData.windowsCapabilities);
+  if (devData.activeDirectory && belongsTo('WindowsServer', device)) restoreActiveDirectory(device, devData.activeDirectory, idMap);
+  if (devData.files || devData.removedPaths) {
+    restoreWindowsFiles(device, devData.files ?? [], devData.removedPaths ?? []);
+  }
+  if (devData.windowsFileSecurity) restoreWindowsDirectories(device, devData.windowsFileSecurity);
+  if (devData.windowsAccounts) restoreWindowsAccounts(device, devData.windowsAccounts);
+  if (devData.windowsFileSecurity) restoreWindowsFileSecurity(device, devData.windowsFileSecurity);
+  if (devData.windowsBitLocker) device.bitLocker.restore(devData.windowsBitLocker);
+  if (devData.windowsSecurity) restoreWindowsSecurityPolicy(device, devData.windowsSecurity);
+  if (devData.windowsDomain) device.restoreDomainState(devData.windowsDomain);
+  for (const { interface: ifName, servers } of devData.windowsDnsServers ?? []) device.setDnsServers(ifName, servers);
+  if (devData.windowsCertificates) restoreWindowsCertificates(device, devData.windowsCertificates);
+  if (devData.windowsRoles && belongsTo('WindowsServer', device)) restoreWindowsServerRoles(device, devData.windowsRoles);
+  // Services first, registry second: `HKLM:\SYSTEM\CurrentControlSet\
+  // Services\<name>` is a projection of the service table, written by
+  // the device itself, so restoring a service rewrites part of the
+  // hive. Replaying the captured registry afterwards means the machine
+  // ends up showing exactly what was saved, projection included.
+  if (devData.windowsServices) restoreWindowsServices(device, devData.windowsServices);
+  if (devData.windowsEventRecordIds) device.eventLog.resumeNumbering(devData.windowsEventRecordIds);
+  if (devData.windowsFirewallRules) {
+    restoreWindowsFirewallRules(device, devData.windowsFirewallRules);
+  }
+  if (devData.windowsVpnConnections) device.vpnPhonebook.restore(devData.windowsVpnConnections);
+  if (devData.registry) {
+    restoreRegistry(device, devData.registry);
+    device.reapplyTimeConfiguration();
+  }
+  if (devData.windowsTeams) restoreWindowsTeams(device, devData.windowsTeams);
+  if (devData.windowsScheduledTasks) device.restoreScheduledTasks(devData.windowsScheduledTasks);
+}
+
+export function rehearseSave(type: DeviceType): TopologyDeviceExport {
+  return rehearseDevice(type, (device) => {
+    const peers = new Map([[device.getId(), device]]);
+    const capture: Capture = { peers, installedAt: simulationNowMs(), moment: true, save: saveAtOnce };
+    return withFactoryTwin(device, (twin) => captureDevice(device, twin, capture));
+  });
+}
+
+export function rehearseReopening(saved: TopologyDeviceExport): void {
+  const installed = simulationNowMs();
+  withUnlistedDevice(() => withSimulationClockHeldAt(installed, () => installedDevice(saved)), (device) => {
+    if (belongsTo('LinuxMachine', device)) {
+      restoreLinuxMachine(device, saved, { installed, startsAgain: true });
+      device.resumeSavedLogs(() => restoreLinuxLogs(device, saved));
+    }
+    if (belongsTo('WindowsPC', device)) restoreWindowsMachine(device, saved, new Map([[saved.id, device]]));
+    if (saved.logs !== undefined) restoreDeviceLogs(device, saved.logs, true);
+  });
+}
+
 export async function importTopology(json: TopologyExport, drawAhead?: (json: TopologyExport) => Promise<void>): Promise<ImportResult> {
   if (!json || json.version !== 1) {
     throw new Error('Invalid topology file: unsupported version or format');
@@ -2118,63 +2204,13 @@ async function rebuiltTopology(json: TopologyExport): Promise<ImportResult> {
       }
     }
     if (belongsTo('LinuxMachine', device)) {
-      if (devData.oracle || devData.oracleInstalled) oraclePlatform().initOracleFilesystem(device);
-      const factoryTimes = devData.inodes === undefined ? null : factoryTimesOf(linuxVfs(device));
-      if (devData.packageDatabase) device.openPackageDatabase();
-      if (devData.removedPaths || devData.files || devData.directories || devData.symlinks) {
-        restoreLinuxFiles(device, devData.files ?? [], devData.directories ?? [], devData.removedPaths ?? [], devData.symlinks ?? []);
-      }
-      if (devData.hardLinks) restoreHardLinks(linuxVfs(device), devData.hardLinks);
-      if (devData.inodes !== undefined && factoryTimes !== null && installed !== null) {
-        const table = unpackedInodeTable(devData.inodes);
-        restoreInodeTable(linuxVfs(device), factoryTimes, table, installed);
-        if (!startsAgain) settledDisks.push(() => restoreInodeTable(linuxVfs(device), factoryTimes, table, installed));
-      }
-      // After the files, because a unit file the lab wrote has to exist
-      // before the manager can be asked to enable or start it.
-      if (devData.linuxServices) restoreLinuxServices(device, devData.linuxServices);
-      if (devData.linuxBonds) restoreLinuxBonds(device, devData.linuxBonds);
-      const logs = (devData.files ?? []).filter((file) => underLogRoot(file.path));
-      device.bootFromRestoredDisk(startsAgain ? () => restoreFileContents(linuxVfs(device), logs) : undefined);
-      restoreIptables(device, devData.iptablesRules, devData.ip6tablesRules);
+      const settleDisk = restoreLinuxMachine(device, devData, { installed, startsAgain });
+      if (!startsAgain) settledDisks.push(settleDisk);
     }
     if (devData.oracle) oraclePlatform().restoreOracleState(device.getId(), devData.oracle);
     else if (devData.oracleInstalled) oraclePlatform().getOracleDatabase(device.getId());
     if (devData.oracleControlFile) oraclePlatform().restoreOracleControlFile(device.getId(), devData.oracleControlFile);
-    if (belongsTo('WindowsPC', device)) {
-      if (devData.windowsFeatures && belongsTo('WindowsServer', device)) restoreWindowsFeatures(device, devData.windowsFeatures);
-      if (devData.windowsCapabilities) restoreWindowsCapabilities(device, devData.windowsCapabilities);
-      if (devData.activeDirectory && belongsTo('WindowsServer', device)) restoreActiveDirectory(device, devData.activeDirectory, idMap);
-      if (devData.files || devData.removedPaths) {
-        restoreWindowsFiles(device, devData.files ?? [], devData.removedPaths ?? []);
-      }
-      if (devData.windowsFileSecurity) restoreWindowsDirectories(device, devData.windowsFileSecurity);
-      if (devData.windowsAccounts) restoreWindowsAccounts(device, devData.windowsAccounts);
-      if (devData.windowsFileSecurity) restoreWindowsFileSecurity(device, devData.windowsFileSecurity);
-      if (devData.windowsBitLocker) device.bitLocker.restore(devData.windowsBitLocker);
-      if (devData.windowsSecurity) restoreWindowsSecurityPolicy(device, devData.windowsSecurity);
-      if (devData.windowsDomain) device.restoreDomainState(devData.windowsDomain);
-      for (const { interface: ifName, servers } of devData.windowsDnsServers ?? []) device.setDnsServers(ifName, servers);
-      if (devData.windowsCertificates) restoreWindowsCertificates(device, devData.windowsCertificates);
-      if (devData.windowsRoles && belongsTo('WindowsServer', device)) restoreWindowsServerRoles(device, devData.windowsRoles);
-      // Services first, registry second: `HKLM:\SYSTEM\CurrentControlSet\
-      // Services\<name>` is a projection of the service table, written by
-      // the device itself, so restoring a service rewrites part of the
-      // hive. Replaying the captured registry afterwards means the machine
-      // ends up showing exactly what was saved, projection included.
-      if (devData.windowsServices) restoreWindowsServices(device, devData.windowsServices);
-      if (devData.windowsEventRecordIds) device.eventLog.resumeNumbering(devData.windowsEventRecordIds);
-      if (devData.windowsFirewallRules) {
-        restoreWindowsFirewallRules(device, devData.windowsFirewallRules);
-      }
-      if (devData.windowsVpnConnections) device.vpnPhonebook.restore(devData.windowsVpnConnections);
-      if (devData.registry) {
-        restoreRegistry(device, devData.registry);
-        device.reapplyTimeConfiguration();
-      }
-      if (devData.windowsTeams) restoreWindowsTeams(device, devData.windowsTeams);
-      if (devData.windowsScheduledTasks) device.restoreScheduledTasks(devData.windowsScheduledTasks);
-    }
+    if (belongsTo('WindowsPC', device)) restoreWindowsMachine(device, devData, idMap);
     if (belongsTo('Firewall', device) && devData.startupConfigText) device.keepSavedConfiguration(devData.startupConfigText);
     if (belongsTo('Firewall', device) && devData.runningConfigText) {
       for (const rejected of await device.replayConfig(devData.runningConfigText)) {
@@ -2210,7 +2246,7 @@ async function rebuiltTopology(json: TopologyExport): Promise<ImportResult> {
     const device = idMap.get(devData.id);
     if (startsAgain || !(belongsTo('LinuxMachine', device))) continue;
     if (devData.kernelAudit !== undefined) device.resumeKernelAudit(devData.kernelAudit);
-    device.resumeSavedLogs(() => restoreFileContents(linuxVfs(device), (devData.files ?? []).filter((file) => underLogRoot(file.path))));
+    device.resumeSavedLogs(() => restoreLinuxLogs(device, devData));
   }
   for (const settle of settledDisks) settle();
   for (const devData of json.devices) {

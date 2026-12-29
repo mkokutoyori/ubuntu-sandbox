@@ -303,9 +303,14 @@ const LATEST_DATE = new Date(8_640_000_000_000_000);
  * Install all demo schemas.
  */
 export function installAllDemoSchemas(db: OracleDatabase): void {
-  installHRSchema(db);
-  installSCOTTSchema(db);
-  installFcubsliveSchema(db);
+  for (const _installed of demoSchemasOneByOne(db));
+}
+
+export function* demoSchemasOneByOne(db: OracleDatabase): Generator<void> {
+  for (const install of [installHRSchema, installSCOTTSchema, installFcubsliveSchema]) {
+    install(db);
+    yield;
+  }
   db.catalog.purgeUnifiedTrail(LATEST_DATE);
 }
 

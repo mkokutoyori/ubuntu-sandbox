@@ -23,7 +23,7 @@ import { OracleDatabase } from '@/database/oracle/OracleDatabase';
 import { SQLPlusSession } from '@/database/oracle/commands/SQLPlusSession';
 import type { SqlPlusRestrictLevel } from '@/database/oracle/commands/SqlPlusRestriction';
 import type { OsSecurityContext } from '@/database/oracle/security/types';
-import { installAllDemoSchemas } from '@/database/oracle/demo/DemoSchemas';
+import { demoSchemasOneByOne, installAllDemoSchemas } from '@/database/oracle/demo/DemoSchemas';
 import type { SavedInstanceRecords } from '@/database/oracle/persistence/SavedInstanceRecords';
 import { forgetRmanRepository, restoreRmanRepository, savedRmanRepository, type SavedRmanRepository } from '@/terminal/subshells/rman/persistence/savedRepository';
 import { captureOracleDelta, restoreOracleDelta, type OracleDelta } from '@/database/oracle/persistence/OracleStateDelta';
@@ -599,10 +599,15 @@ export function getRegisteredOracleDatabase(deviceId: string): OracleDatabase | 
  */
 export type OracleTopologyState = OracleDelta;
 
-function withFactoryOracleDatabase<T>(use: (factory: OracleDatabase) => T): T {
+function emptyFactoryDatabase(): OracleDatabase {
   const factory = new OracleDatabase();
   factory.instance.setEventBus(new EventBus());
   factory.instance.startup();
+  return factory;
+}
+
+function withFactoryOracleDatabase<T>(use: (factory: OracleDatabase) => T): T {
+  const factory = emptyFactoryDatabase();
   installAllDemoSchemas(factory);
   try {
     return use(factory);
@@ -687,6 +692,17 @@ let filesOfAFactoryDatabase: readonly string[] | null = null;
 function factoryDatabaseFiles(): readonly string[] {
   filesOfAFactoryDatabase ??= Object.freeze(withFactoryOracleDatabase(databaseFilesOf));
   return filesOfAFactoryDatabase;
+}
+
+export function* rehearseFactoryDatabase(): Generator<void> {
+  const factory = emptyFactoryDatabase();
+  try {
+    yield;
+    yield* demoSchemasOneByOne(factory);
+    filesOfAFactoryDatabase ??= Object.freeze(databaseFilesOf(factory));
+  } finally {
+    factory.instance.terminate();
+  }
 }
 
 export function removeOracleDatabase(deviceId: string): void {
