@@ -1027,12 +1027,15 @@ describe('interface address', () => {
   const onInterface = () => router('interface GigabitEthernet0/0');
   it.each([
     ['ip address 0.0.0.0 255.255.255.0'],
-    ['ip address 224.0.0.1 255.255.255.0'],
     ['ip address 255.255.255.255 255.255.255.0'],
     ['ip address 10.0.0.1 0.0.0.0'],
   ])('refuses %s', async (line) => {
     const r = await onInterface();
     expect(await r.executeCommand(line)).toContain('Invalid input');
+  });
+  it('names a multicast address as a captured IOS 15.2 does', async () => {
+    const r = await onInterface();
+    expect(await r.executeCommand('ip address 224.0.0.1 255.255.255.0')).toBe('Not a valid host address - 224.0.0.1');
   });
   it('witness: an ordinary address is accepted', async () => {
     const r = await onInterface();

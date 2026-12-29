@@ -1,4 +1,4 @@
-import type { IPAddress, MACAddress, EthernetFrame } from '../core/types';
+import type { IPAddress, IPv4Packet } from '../core/types';
 import type { Port } from '../hardware/Port';
 
 export const UDP_PORT_IPSLA_CONTROL = 1967;
@@ -255,8 +255,7 @@ export interface SlaProbeOutcome {
 export interface IpSlaEgress {
   iface: string;
   sourceIp: IPAddress;
-  sourceMac: MACAddress;
-  destinationMac: MACAddress;
+  nextHop: IPAddress;
 }
 
 export interface IpSlaTcpProbeResult {
@@ -271,7 +270,7 @@ export interface IpSlaHost {
   resolveEgress(destination: IPAddress, sourceInterface: string | null, sourceIp: string | null): IpSlaEgress | null;
   /**
    * Put one ICMPv6 Echo Request on the wire and say which address it
-   * left with. Separate from `resolveEgress`/`sendFrame` because the
+   * left with. Separate from `resolveEgress`/`sendPacket` because the
    * IPv6 data plane owns its own neighbour resolution — routing an IPv6
    * probe through the IPv4 pair would mean a second, divergent copy of
    * that resolution. `null` means the probe never reached the wire.
@@ -280,7 +279,7 @@ export interface IpSlaHost {
     destination: string; identifier: number; sequence: number;
     dataSize: number; sourceInterface: string | null; sourceIp: string | null;
   }): { sourceIp: string } | null;
-  sendFrame(iface: string, frame: EthernetFrame): void;
+  sendPacket(iface: string, packet: IPv4Packet, nextHop: IPAddress): void;
   sendUdp(destination: IPAddress, sourcePort: number, destinationPort: number, payload: unknown): boolean;
   connectTcp(ip: string, port: number, timeoutMs: number): Promise<IpSlaTcpProbeResult>;
   fetchHttp(ip: string, port: number, path: string, method: string): { ok: boolean; status: number; error?: string };

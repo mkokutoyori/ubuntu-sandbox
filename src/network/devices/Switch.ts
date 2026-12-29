@@ -30,6 +30,7 @@
 import { registerDeviceFamily } from './deviceFamilies';
 import { primaryShellKindFor } from '@/shell/shellKind';
 import { AdditionalRsaHostKey } from '../protocols/ssh/server/SshdRsaHostKey';
+import { DeviceHostKey, type DeviceHostKeySpec } from '../protocols/ssh/server/DeviceHostKey';
 import { millisecondsSinceUtcMidnight, simulationDate, simulationNowMs } from '@/network/core/SystemClock';
 
 import { SSH_SERVER_IDENTIFICATION } from '@/network/protocols/ssh/serverIdentification';
@@ -67,7 +68,7 @@ import { SshServerHandler } from '../protocols/ssh/server/SshServerHandler';
 import { RouterSshServerContext } from '../protocols/ssh/server/RouterSshServerContext';
 import type { RouterSftpSource } from '../protocols/ssh/sftp/RouterSftpFileSystem';
 import type { SshServerConfig } from '../protocols/ssh/server/ISshServerContext';
-import { SshHostKey, type SshKeyAlgorithm } from '../protocols/ssh/SshHostKey';
+import type { SshHostKey } from '../protocols/ssh/SshHostKey';
 import type { SshTransportPolicy } from '../protocols/ssh/server/ISshServerContext';
 import { CrossVendorSshHost } from '../protocols/ssh/server/CrossVendorSshHost';
 import type { SshExecTarget } from '../protocols/ssh/server/SshExecTarget';
@@ -3191,9 +3192,9 @@ export abstract class Switch extends Equipment {
 
   protected getVtyDebugSource(): VtyDebugSource | null { return null; }
 
-  private _sshHostKeyCache: { readonly tag: string; readonly key: SshHostKey } | null = null;
+  private readonly deviceHostKey = new DeviceHostKey();
 
-  protected sshHostKeySpec(): { algorithm: SshKeyAlgorithm; bits?: number } {
+  protected sshHostKeySpec(): DeviceHostKeySpec {
     return { algorithm: 'ssh-ed25519' };
   }
 
@@ -3209,12 +3210,7 @@ export abstract class Switch extends Equipment {
   }
 
   private sshHostKey(): SshHostKey {
-    const spec = this.sshHostKeySpec();
-    const tag = `${spec.algorithm}:${spec.bits ?? ''}:${this.getHostname()}`;
-    if (this._sshHostKeyCache?.tag !== tag) {
-      this._sshHostKeyCache = { tag, key: SshHostKey.generate(this.getHostname(), spec.algorithm, spec.bits) };
-    }
-    return this._sshHostKeyCache.key;
+    return this.deviceHostKey.keyFor(this.getHostname(), this.sshHostKeySpec());
   }
 
   private _keypairService: KeypairService | null = null;
@@ -4121,11 +4117,11 @@ export abstract class Switch extends Equipment {
     if (sec.cryptoKeys.length === 0) {
       sec.cryptoKeys.push({
         label: `${this.getHostname()}.${this.getDomainName() ?? ''}`,
-        modulus: 512, general: true, generatedAtMs: simulationNowMs(),
+        modulus: 512, usage: 'general', generatedAtMs: simulationNowMs(),
       });
     }
   }
-  hasRsaKeys(): boolean { return getSecurityConfig(this).cryptoKeys.length > 0; }
+  hasRsaKeys(): boolean { return getSecurityConfig(this).sshKeyPair() !== undefined; }
   /** @internal `ip default-gateway` (L2 switch management route). */
   _setDefaultGateway(ip: string): void { this._ipDefaultGateway = ip; }
   getDefaultGateway(): string { return this._ipDefaultGateway; }

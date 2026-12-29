@@ -3,6 +3,7 @@ import type { CommandSpec } from '@/cli/CommandTable';
 import { IPAddress, IPv6Address, SubnetMask } from '@/network/core/types';
 import type { Ikev2RemoteMatch } from '@/network/ipsec/Ikev2Identity';
 import type { IKEv2Keyring, IKEv2KeyringPeer, Ikev2KeyText } from '@/network/ipsec/Ikev2Keyring';
+import type { SealedSecret, SharedSecret } from '@/network/core/secrets/SharedSecret';
 import { CISCO_ERRORS } from '../cli-utils';
 import { hostIdentity, NAMED_IDENTITIES } from './ikev2IdentitySpecs';
 
@@ -15,6 +16,7 @@ export interface KeyringSelection {
   keyring(): IKEv2Keyring | null;
   peer(): IKEv2KeyringPeer | null;
   enterPeer(name: string): void;
+  sealAlert(secret: SharedSecret): string;
 }
 
 export function ikev2KeyringSpecs(selection: KeyringSelection): CommandSpec[] {
@@ -57,12 +59,18 @@ export function ikev2KeyringPeerSpecs(selection: KeyringSelection): CommandSpec[
       (peer, { key: text }) => store(peer, { text, hex: false }), (peer) => store(peer, null)),
     set(`key-${id}-clear`, ['pre-shared-key', ...side, '0', place('key', 'WORD', 'The UNENCRYPTED (cleartext) user password')], 'Specifies an UNENCRYPTED password will follow',
       (peer, { key: text }) => store(peer, { text, hex: false }), (peer) => store(peer, null)),
+    set(`key-${id}-sealed`, ['pre-shared-key', ...side, '6', place('key', 'WORD', 'The ENCRYPTED user password')], 'Specifies an ENCRYPTED password will follow',
+      (peer, { key: cipher }) => {
+        const text: SealedSecret = { type: 6, cipher };
+        store(peer, { text, hex: false });
+        return selection.sealAlert(text);
+      }, (peer) => store(peer, null)),
     set(`key-${id}-hex`, ['pre-shared-key', ...side, 'hex', place('key', 'WORD', 'Hexadecimal string')], 'Key entered in hex string', (peer, { key: text }) => {
       if (!HEX_KEY.test(text)) return CISCO_ERRORS.INVALID_INPUT;
       store(peer, { text, hex: true });
     }, (peer) => store(peer, null)),
   ];
-  const asymmetric = (peer: IKEv2KeyringPeer): void => { peer.preSharedKey = ''; delete peer.symmetricKeyIsHex; };
+  const asymmetric = (peer: IKEv2KeyringPeer): void => { delete peer.sharedKey; };
 
   return [
     set('description', ['description', place('text', 'REST', 'Up to 80 characters describing this peer')], 'Specify a description of this peer',
@@ -88,8 +96,7 @@ export function ikev2KeyringPeerSpecs(selection: KeyringSelection): CommandSpec[
     ...key('symmetric', [], 'Specify the pre-shared key', (peer, typed) => {
       delete peer.localKey;
       delete peer.remoteKey;
-      peer.preSharedKey = typed?.text ?? '';
-      peer.symmetricKeyIsHex = typed?.hex;
+      peer.sharedKey = typed ?? undefined;
     }),
     ...key('local', ['local'], 'Signing key', (peer, typed) => { asymmetric(peer); peer.localKey = typed ?? undefined; }),
     ...key('remote', ['remote'], 'Verifying key', (peer, typed) => { asymmetric(peer); peer.remoteKey = typed ?? undefined; }),

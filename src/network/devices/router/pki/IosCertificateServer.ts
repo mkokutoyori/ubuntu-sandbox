@@ -115,15 +115,21 @@ export class IosCertificateServer {
     return count;
   }
 
+  private issuedAs(typedSerial: string): ReturnType<IosCertificateServer['granted']>[number] | undefined {
+    if (!/^(?:0x[0-9a-f]+|\d+)$/i.test(typedSerial)) return undefined;
+    const wanted = BigInt(typedSerial);
+    return this.granted().find(({ certificate }) => certificate !== undefined && BigInt(`0x${certificate.serialNumber.replace(/:/g, '')}`) === wanted);
+  }
+
   revoke(serial: string): boolean {
-    const hit = this.granted().find((r) => r.certificate?.serialNumber.toLowerCase() === serial.toLowerCase());
+    const hit = this.issuedAs(serial);
     if (!hit || !this.authority) return false;
     this.authority.revoke(hit.certificate!.serialNumber, this.deps.now());
     return true;
   }
 
   unrevoke(serial: string): boolean {
-    const hit = this.granted().find((r) => r.certificate?.serialNumber.toLowerCase() === serial.toLowerCase());
+    const hit = this.issuedAs(serial);
     return hit !== undefined && this.authority !== null && this.authority.unrevoke(hit.certificate!.serialNumber);
   }
 

@@ -1,4 +1,11 @@
 export const ASA_INVALID_INPUT = 'ERROR: % Invalid input detected at \'^\' marker.';
+export const ASA_INVALID_PASSWORD = 'Invalid password';
+export const ASA_ACCESS_DENIED = 'Access denied.';
+export const ASA_UNAUTHORIZED = 'Command authorization failed';
+export const ASA_ENABLE_PASSWORD_UNSET = 'The enable password is not set.  Please set it now.';
+export const ASA_LOCAL_DATABASE_EMPTY = 'Warning:local database is empty! Use \'username\' command to define local users.';
+export const ASA_LOCAL_DATABASE_EMPTIED = 'Warning:Local user database is empty and there are still commands using \'LOCAL\' for authentication.';
+export const ASA_LOGIN_NEEDS_DIALOGUE = 'Username: ';
 export const ASA_INCOMPLETE = 'ERROR: % Incomplete command';
 export const ASA_ACCESS_LIST_ABSENT = 'Specified access-list does not exist';
 
@@ -18,6 +25,12 @@ export function asaSecurityLevelNotice(zoneName: string, level: number): string 
   return `INFO: Security level for "${zoneName}" set to ${level} by default.`;
 }
 
+export function asaClassMapInUse(name: string): string { return `ERROR: % class-map ${name} is being used`; }
+
+export function asaPolicyAlreadyApplied(name: string): string { return `ERROR: Policy map ${name} is already configured as a service policy`; }
+
+export function asaSingleInspection(): string { return ASA_INVALID_INPUT; }
+
 export function asaNotImplemented(command: string, missing: string): string {
   return `% Feature '${command}' is not implemented in this simulator (${missing})`;
 }
@@ -27,8 +40,6 @@ export const ASA_UNIMPLEMENTED_REASONS: Readonly<Record<string, string>> = Objec
   'verify /md5': 'no image content exists to hash',
   'threat-detection scanning-threat': 'no scanning-threat engine exists yet',
   'packet-capture': 'no capture buffer model exists yet',
-  'inspect sip': 'no SIP protocol engine exists',
-  'inspect h323': 'no H.323 protocol engine exists',
   'failover': 'high availability is not implemented yet',
 });
 

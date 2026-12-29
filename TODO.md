@@ -104,12 +104,8 @@ ne le signale. Retire avec la refutation ci-dessus.
 La plage ouvre celles qui existent et refuse une borne inexistante (`% Invalid interface range.`). Les sous-interfaces, elles, sont creees, ce que
 l'exemple `interface range fastethernet0/0.11 - fastethernet0/0.60` de la reference MPLS dit en toutes lettres.
 **Bloque** : la reference du depot (Catalyst 9600) dit seulement « configure a range of loopback interfaces », sans dire si elle cree ;
-`www.cisco.com` repond 403 a un acces automatise. Il faut une capture, ou le PDF « Interface and Hardware Component Command Reference » dans `official_docs/`.
-
-### [ios] deux interfaces acceptent la meme adresse sans un mot
-**Mesure** : `ip address 10.0.0.1 255.255.255.0` sur Gi0/0 puis Gi0/1 : les deux la portent. Un vrai IOS refuse un reseau deja porte par une autre interface.
-**Bloque** : le texte exact, et surtout la regle quand l'autre interface est `shutdown` (refus a la frappe, ou au `no shutdown`), ne sont dans aucun
-document de `official_docs/` ; meme blocage 403 que ci-dessus.
+la page `interface range` de la « Interface and Hardware Component Command Reference » (lue sur cisco.com) ne le dit que pour les SVI, qu'elle ne cree pas ;
+et les captures publiques ouvrent toutes des loopbacks deja creees. Il faut une capture d'une plage dont une loopback manque.
 
 ## Diagnostic reseau
 
@@ -7581,3 +7577,12 @@ Texts kept without an official capture: the answer to an access list entry that 
 reproduces the extended entries, MD5 of the text with numbers folded by exclusive or, does not reproduce the three captured standard ones). Blocked by: no source found; a real ASA output settles both.
 Refused by the parser because nothing evaluates them: `security-group`, `user` and `user-group` in an entry (Cisco TrustSec, Identity Firewall), `access-list ... webtype`, `access-list ... ethertype` (transparent mode).
 `access-group ... per-user-override` is stored and rendered but has no effect: no AAA server sends a per-user list to this ASA.
+AAA uses the local database only: `aaa-server` groups (RADIUS, TACACS+) and `aaa authentication ... console GROUP [LOCAL]` are refused. Not closed: a subsystem-sized project (the RADIUS and TACACS+ clients exist, their ASA configuration, fallback and Service-Type authorization do not).
+`aaa authentication http console LOCAL` is stored and rendered but has no effect: the ASA serves no ASDM page. `username ... password X mschap|nt-encrypted` is refused.
+Texts kept without an official capture: the lines about previous logins printed after `User X logged in to ASA` (their layout varies between the sources found, so they are not printed), what the ASA answers when the two passwords typed at the first `enable` differ
+(it simply asks again), and the columns of `show aaa local user` for 9.16 (derived from the 9.17 sample without `Expired` and `New-User`). `Invalid password` / `Access denied.` come from a forum excerpt read through a search result, not from the page itself.
+`login` through the plain `executeCommand` API answers `Username: ` only: the dialogue lives in the terminals, SSH and Telnet.
+Modular Policy Framework: `inspect dns|ftp|tftp|icmp|icmp error` decide; the other inspections (`sip`, `h323`, `esmtp`, `skinny`, `rtsp`, `sqlnet`, `sunrpc`, `netbios`, `rsh`, `xdmcp`, `ip-options`, `http`) are configured, matched and counted, but no engine reads their messages
+(no voice, RTSP or Sun RPC client exists in the simulator to open a pinhole for). Stored and rendered without effect: `random-sequence-number`, `set connection timeout dcd`, and the `timeout` values of `sctp`, `sunrpc`, `h323`, `h225`, `mgcp`, `mgcp-pat`, `sip*`, `uauth`, `tcp-proxy-reassembly`, `floating-conn`, `conn-holddown` and `igp stale-route`.
+Refused: `police`, `priority`, `shape`, `flow-export`, `match flow ip destination-address`, `match tunnel-group`, inspection policy maps other than `type inspect dns`, `match` inside a DNS inspection map. Not closed: each asks for an engine of its own (QoS on the firewall, NetFlow Secure Event Logging, one parser per protocol).
+Texts kept without an official capture: `ERROR: % class-map X is being used`, `ERROR: Policy map X is already configured as a service policy` (read in search summaries of forum threads that answer 403), the `Set connection timeout policy:` and `Set connection advanced-options:` lines of `show service-policy`; the removal of a policy map still in use answers the generic refusal.

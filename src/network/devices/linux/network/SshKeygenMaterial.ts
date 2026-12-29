@@ -7,7 +7,8 @@ import { ed25519PublicKey } from '@/crypto/ecc/ed25519';
 import { NIST_CURVES, type NistCurveName } from '@/crypto/ecc/nistCurves';
 import { bcryptPbkdf } from '@/crypto/kdf/bcryptPbkdf';
 import { cipherSpec } from '@/network/protocols/ssh/transport/SshBinaryPacket';
-import { bitLength, generateRsaKeyPair, modInverse, type RandomBytes } from '@/crypto/rsa/rsa';
+import { bitLength, generateRsaKeyPair, modInverse, rsaFactors, type RandomBytes } from '@/crypto/rsa/rsa';
+import type { RsaPrivateKey } from '@/crypto/rsa';
 import { SshReader, SshWriter } from '@/network/protocols/ssh/wire/SshDataTypes';
 import { pemLoadPrivate, pemPrivateSupports, pemSerializePrivate, type PemPrivateFormat } from './SshPrivateKeyPem';
 
@@ -287,6 +288,13 @@ export function keygenDeterministicPair(
   const pair = pairFor(generateKey(algorithm, comment, keygenBits(algorithm, bits), random), random);
   deterministicPairs.set(cacheKey, pair);
   return pair;
+}
+
+export function keygenRsaPair(key: RsaPrivateKey, comment: string): KeygenPair | null {
+  const factors = rsaFactors(key);
+  if (factors === null) return null;
+  const { p, q } = factors;
+  return pairFor({ algorithm: 'ssh-rsa', n: key.n, e: key.e, d: key.d, p, q, iqmp: modInverse(q, p), comment }, randomBytes);
 }
 
 export function keygenPair(

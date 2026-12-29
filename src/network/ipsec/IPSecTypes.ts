@@ -5,6 +5,10 @@
  * crypto maps, dynamic maps, and SA databases.
  */
 
+import type { IsakmpKeyTable } from './IsakmpKeyTable';
+import type { SharedSecret } from '../core/secrets/SharedSecret';
+import type { Ikev2LocalEap, Ikev2RemoteEap } from './Ikev2Eap';
+import type { Ikev2LocalCriteria } from './Ikev2LocalEnd';
 import type { Ikev2IdentityKind, Ikev2LocalIdentity, Ikev2RemoteMatch } from './Ikev2Identity';
 import type { IPv4Packet } from '../core/types';
 import type { IkeHeader } from './exchange/IkeExchange';
@@ -101,6 +105,7 @@ export interface CryptoMapEntry {
   saLifetimeKilobytes?: number;
   ikev2ProfileName?: string;
   isakmpProfileName?: string;
+  description?: string;
   ikeVersion?: 1 | 2;
   initiatedIkeVersion?: 1 | 2;
   localAddress?: string;
@@ -108,8 +113,8 @@ export interface CryptoMapEntry {
   requireXauth?: boolean;
   eapClient?: EapClientCredentials;
   eapServer?: (peerIdentity: string) => import('../radius/eaptls/InnerAuth').InnerAuthServer;
-  /** `set peer <hostname> dynamic` — DDNS-tracked peer name (RFC 2136-style). */
-  peerHostname?: string;
+  peerList?: import('./CryptoPeers').CryptoPeerList;
+  reverseRoute?: import('./ReverseRoute').ReverseRouteSettings;
   /** Huawei `ike-peer NAME` — named peer whose remote-address feeds `peers`. */
   ikePeerName?: string;
   isakmpPolicyPriority?: number;
@@ -138,7 +143,7 @@ export interface CryptoIdentityList {
 /** `crypto keyring NAME` — peer address (or '0.0.0.0' wildcard) → pre-shared key. */
 export interface ISAKMPKeyring {
   name: string;
-  peers: Map<string, string>;
+  peers: IsakmpKeyTable;
 }
 
 /** `crypto isakmp profile NAME` — binds a keyring + peer-identity match criteria. */
@@ -158,6 +163,12 @@ export interface DynamicCryptoMapEntry {
   transformSets: string[];
   aclName?: string;
   pfsGroup?: string;
+  description?: string;
+  saLifetimeSeconds?: number;
+  saLifetimeKilobytes?: number;
+  ikev2ProfileName?: string;
+  isakmpProfileName?: string;
+  reverseRoute?: import('./ReverseRoute').ReverseRouteSettings;
 }
 
 export interface CryptoMap {
@@ -183,20 +194,24 @@ export interface IKEv2Proposal {
   prf?: string[];
 }
 
-export interface IKEv2Policy {
+export interface IKEv2Policy extends Ikev2LocalCriteria {
   priority: string | number;
   proposalNames: string[];
-  matchAddressLocal?: string;
 }
 
 export type { IKEv2Keyring, IKEv2KeyringPeer } from './Ikev2Keyring';
 
-export interface IKEv2Profile {
+export interface IKEv2Profile extends Ikev2LocalCriteria {
   name: string;
   remoteIdentities?: Ikev2RemoteMatch[];
   certificateMaps?: string[];
-  authLocal: string;   // 'pre-share'
-  authRemote: string;  // 'pre-share'
+  authLocal: string;
+  authRemote: string[];
+  localKey?: SharedSecret;
+  remoteKey?: SharedSecret;
+  localEap?: Ikev2LocalEap;
+  remoteEap?: Ikev2RemoteEap;
+  eapAuthenticationList?: string;
   keyringName?: string;
   keyringLocalName?: string;
   signTrustpoint?: string;
@@ -216,6 +231,7 @@ export interface IPSecProfile {
   mode: 'tunnel' | 'transport';
   saLifetimeSeconds?: number;
   saLifetimeKilobytes?: number;
+  reverseRoute?: import('./ReverseRoute').ReverseRouteSettings;
 }
 
 // ─── IKE SA Database ─────────────────────────────────────────────────
@@ -511,6 +527,7 @@ export function isIkeMessage(p: unknown): p is IkeMessage {
 export interface IKEv2_SA {
   peerIP: string;
   localIP: string;
+  fvrf?: string;
   status: 'READY' | 'DELETED';
   spiLocal: string;
   spiRemote: string;

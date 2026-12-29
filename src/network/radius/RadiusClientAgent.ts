@@ -120,6 +120,7 @@ export type EapRoundOutcome =
   | { kind: 'timeout' };
 
 interface PendingEapRound {
+  portType?: number;
   identifier: number;
   serverIp: string;
   secret: string;
@@ -375,7 +376,7 @@ export class RadiusClientAgent {
    */
   sendEapRound(
     username: string, eapMessageHex: string, state: string | null,
-    nas: { callingStationId?: string; calledStationId?: string } = {},
+    nas: { callingStationId?: string; calledStationId?: string; portType?: number } = {},
     serverIp?: string,
   ): Promise<EapRoundOutcome> {
     if (!this.config.enabled) return Promise.resolve({ kind: 'timeout' });
@@ -390,7 +391,7 @@ export class RadiusClientAgent {
       const pending: PendingEapRound = {
         identifier, serverIp: server.ip, secret: server.sharedSecret, authenticator,
         username, eapMessageHex, state,
-        callingStationId: nas.callingStationId, calledStationId: nas.calledStationId,
+        callingStationId: nas.callingStationId, calledStationId: nas.calledStationId, portType: nas.portType,
         resolve, timer: null, attemptsLeft: server.retransmit,
       };
       this.pendingEap.set(identifier, pending);
@@ -430,7 +431,7 @@ export class RadiusClientAgent {
       attr('user-name', pending.username),
       ...(srcIp === null ? [] : [attr('nas-ip-address', srcIp.toString())]),
       ...this.nasIpv6Attribute(server),
-      attr('nas-port-type', NAS_PORT_TYPE_ETHERNET),
+      attr('nas-port-type', pending.portType ?? NAS_PORT_TYPE_ETHERNET),
       ...eapMessageAttributes(pending.eapMessageHex),
     ];
     if (pending.callingStationId) attrs.push(attr('calling-station-id', pending.callingStationId));

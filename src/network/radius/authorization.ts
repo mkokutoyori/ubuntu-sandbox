@@ -23,6 +23,9 @@ const PRIV_LVL_RE = /^shell:priv-lvl=(\d+)$/;
 /** RFC 2868 §3.2 Tunnel-Type value meaning "Virtual LANs (VLAN)". */
 const TUNNEL_TYPE_VLAN = 13;
 
+export const ciscoAvPairs = (attributes: readonly RadiusAttribute[]): string[] =>
+  attributes.filter(({ type, vendor }) => type === 'vendor-specific' && vendor?.id === CISCO_VENDOR_ID && vendor.type === 1).map(({ value }) => String(value));
+
 export function parseAuthorization(attributes: RadiusAttribute[]): RadiusAuthorization {
   const out: RadiusAuthorization = {};
   let tunnelIsVlan = false;
@@ -44,15 +47,14 @@ export function parseAuthorization(attributes: RadiusAttribute[]): RadiusAuthori
       case 'tunnel-type':
         if (Number(a.value) === TUNNEL_TYPE_VLAN) tunnelIsVlan = true;
         break;
-      case 'vendor-specific':
-        if (a.vendor?.id === CISCO_VENDOR_ID && a.vendor.type === 1) {
-          const m = PRIV_LVL_RE.exec(String(a.value));
-          if (m) out.privilegeLevel = Number(m[1]);
-        }
-        break;
       default:
         break;
     }
+  }
+
+  for (const pair of ciscoAvPairs(attributes)) {
+    const m = PRIV_LVL_RE.exec(pair);
+    if (m) out.privilegeLevel = Number(m[1]);
   }
 
   if (tunnelIsVlan) {

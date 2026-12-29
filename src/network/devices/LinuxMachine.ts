@@ -6642,6 +6642,10 @@ export abstract class LinuxMachine extends EndHost
     return { user: this.executor.userMgr.uidToName(uid), host: this.getHostname(), pid: this.executor.logMgr.allocatePid() };
   }
 
+  readPackedTextsAhead(): Promise<void> {
+    return this.executor.vfs.readPackedTextsAhead();
+  }
+
   readFileForEditor(path: string): string | null {
     const absPath = this.executor.vfs.normalizePath(path, this.executor.getCwd());
     return this.executor.vfs.readFile(absPath);

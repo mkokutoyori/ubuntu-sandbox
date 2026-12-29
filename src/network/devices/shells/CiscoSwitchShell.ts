@@ -14,6 +14,7 @@
  *   user, privileged, config, config-if, config-vlan
  */
 
+import { masterKeyNotice } from './cisco/masterKeySpecs';
 import type { ArpInspectionConfig } from '@/network/arp/types';
 import { servicePolicyInputLines } from '@/network/qos/servicePolicyView';
 import { isDynamicMode } from '../../dtp/types';
@@ -754,7 +755,7 @@ export class CiscoSwitchShell extends CiscoShellBase<CiscoSwitch> implements ISw
   }
 
   override runningConfigText(): string {
-    return this.filtrerConfigurationParNiveau(this.buildRunningConfig(this.d()));
+    return masterKeyNotice(this.d()) + this.filtrerConfigurationParNiveau(this.buildRunningConfig(this.d()));
   }
 
   override runningConfigInterfaceText(argument: string): string {
@@ -1057,7 +1058,7 @@ export class CiscoSwitchShell extends CiscoShellBase<CiscoSwitch> implements ISw
   protected onSave(): string {
     const out = this.d().writeMemory();
     this.archiveAfterSave();
-    return out === '[OK]' ? 'Building configuration...\n[OK]' : out;
+    return out === '[OK]' ? `${masterKeyNotice(this.d())}Building configuration...\n[OK]` : out;
   }
 
   private readonly configRadiusServerTrie = new CommandTrie();
@@ -4701,6 +4702,7 @@ export class CiscoSwitchShell extends CiscoShellBase<CiscoSwitch> implements ISw
   }
 
   buildRunningConfig(sw: CiscoSwitch): string {
+    getSecurityConfig(sw).secrets.settle();
     const chiffre = sw.getServiceFlags?.().get('password-encryption') === true;
     const lines = [
       'Building configuration...',

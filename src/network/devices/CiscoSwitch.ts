@@ -26,7 +26,9 @@ import type { ISwitchShell } from './shells/ISwitchShell';
 import { C3560_SOFTWARE, CISCO_COPYRIGHT, ciscoSoftwareDescriptor, type CiscoSoftwareIdentity } from './shells/cisco/CiscoPlatform';
 import { effectiveIosSshAlgorithms, iosSshClientProfile, iosSshTransportPolicy } from './router/security/CiscoSshAlgorithms';
 import type { SshClientProfile } from '../protocols/ssh/SshClientProfile';
-import type { SshHostKey, SshKeyAlgorithm } from '../protocols/ssh/SshHostKey';
+import type { SshHostKey } from '../protocols/ssh/SshHostKey';
+import type { DeviceHostKeySpec } from '../protocols/ssh/server/DeviceHostKey';
+import { rsaHostKeySpecOf } from './router/pki/KeyFamilies';
 import type { SshTransportPolicy } from '../protocols/ssh/server/ISshServerContext';
 import { CiscoSwitchShell } from './shells/CiscoSwitchShell';
 import { CdpAgent } from '../cdp/CdpAgent';
@@ -875,8 +877,8 @@ export class CiscoSwitch extends Switch {
     return { chiffrement: effective.encryption[0], hmac: effective.mac[0] };
   }
 
-  protected override sshHostKeySpec(): { algorithm: SshKeyAlgorithm; bits?: number } {
-    return { algorithm: 'ssh-rsa', bits: getSecurityConfig(this).cryptoKeys[0]?.modulus };
+  protected override sshHostKeySpec(): DeviceHostKeySpec {
+    return rsaHostKeySpecOf(this.getHostname(), getSecurityConfig(this).sshKeyPair());
   }
 
   getBootSequence(): string {

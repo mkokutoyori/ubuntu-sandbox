@@ -9,12 +9,15 @@ export type FirewallPacket = IPv4Packet | IPv6Packet;
 export type VerdictReason =
   | 'policy-deny'
   | 'implicit-deny'
+  | 'management-only-interface'
   | 'security-level'
   | 'no-route'
   | 'no-session-non-syn'
   | 'invalid-tcp-flags'
   | 'tcp-state-violation'
   | 'session-table-full'
+  | 'connection-limit'
+  | 'inspection-failed'
   | 'memory-conserve-extreme'
   | 'av-failopen-off'
   | 'ips-fail-closed'
@@ -95,6 +98,8 @@ export interface PacketContext {
   identifiedUser?: string;
 
   verdict?: FirewallVerdict;
+  installOnHandshake?: () => FirewallSession;
+  interceptMss?: number;
 
   readonly simulated: boolean;
   readonly trace: PipelineTraceEntry[];

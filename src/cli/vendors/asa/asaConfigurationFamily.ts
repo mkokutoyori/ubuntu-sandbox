@@ -6,6 +6,8 @@ export interface AsaConfigurationHost {
   showConfiguration(which: 'running' | 'startup', section: readonly string[]): string;
   writeMemory(): string;
   writeErase(): string;
+  mergeStartup(): string;
+  reload(): string;
   clearConfigure(section: readonly string[]): string;
 }
 
@@ -15,30 +17,54 @@ export const ASA_CONFIGURATION_SECTIONS: readonly EnumValue[] = Object.freeze([
   { keyword: 'aaa', description: 'Show aaa configuration information' },
   { keyword: 'access-group', description: 'Show access group information' },
   { keyword: 'access-list', description: 'Show access control elements' },
+  { keyword: 'arp', description: 'Show static ARP entries' },
   { keyword: 'dns', description: 'Show DNS configuration' },
   { keyword: 'hostname', description: 'Show system hostname' },
   { keyword: 'interface', description: 'Show interface configuration' },
   { keyword: 'logging', description: 'Show logging configuration' },
+  { keyword: 'mtu', description: 'Show MTU configuration' },
+  { keyword: 'name', description: 'Show name to IP address mappings' },
   { keyword: 'nat', description: 'Show NAT configuration' },
   { keyword: 'object', description: 'Show objects' },
   { keyword: 'object-group', description: 'Show object groups' },
+  { keyword: 'privilege', description: 'Show command privilege levels' },
   { keyword: 'route', description: 'Show static routes' },
   { keyword: 'same-security-traffic', description: 'Show same-security-traffic configuration' },
   { keyword: 'ssh', description: 'Show ssh configuration' },
   { keyword: 'telnet', description: 'Show telnet configuration' },
   { keyword: 'time-range', description: 'Show time range entries' },
+  { keyword: 'class-map', description: 'Show class-map information' },
+  { keyword: 'policy-map', description: 'Show policy-map information' },
+  { keyword: 'service-policy', description: 'Show service-policy configuration' },
+  { keyword: 'timeout', description: 'Show timeout configuration' },
   { keyword: 'username', description: 'Show user information' },
 ]);
 
 const CLEARABLE: readonly EnumValue[] = Object.freeze([
+  { keyword: 'aaa', description: 'Clear AAA configuration' },
   { keyword: 'access-group', description: 'Clear access group configuration' },
   { keyword: 'access-list', description: 'Clear access control elements' },
   { keyword: 'all', description: 'Clear all configuration' },
+  { keyword: 'arp', description: 'Clear static ARP entries' },
+  { keyword: 'dns', description: 'Clear DNS configuration' },
+  { keyword: 'interface', description: 'Clear interface configuration' },
+  { keyword: 'logging', description: 'Clear logging configuration' },
+  { keyword: 'mtu', description: 'Clear MTU configuration' },
+  { keyword: 'name', description: 'Clear name to IP address mappings' },
   { keyword: 'nat', description: 'Clear NAT configuration' },
   { keyword: 'object', description: 'Clear objects' },
   { keyword: 'object-group', description: 'Clear object groups' },
+  { keyword: 'privilege', description: 'Clear command privilege levels' },
   { keyword: 'route', description: 'Clear static routes' },
+  { keyword: 'same-security-traffic', description: 'Clear same-security-traffic configuration' },
+  { keyword: 'ssh', description: 'Clear ssh configuration' },
+  { keyword: 'telnet', description: 'Clear telnet configuration' },
   { keyword: 'time-range', description: 'Clear time range entries' },
+  { keyword: 'class-map', description: 'Clear class map configuration' },
+  { keyword: 'policy-map', description: 'Clear policy map configuration' },
+  { keyword: 'service-policy', description: 'Clear service policy configuration' },
+  { keyword: 'timeout', description: 'Reset the idle timeouts to their defaults' },
+  { keyword: 'username', description: 'Clear user information' },
 ]);
 
 export function asaConfigurationFamily(host: () => AsaConfigurationHost): CommandSpec[] {
@@ -67,6 +93,14 @@ export function asaConfigurationFamily(host: () => AsaConfigurationHost): Comman
     {
       id: 'copy-running-startup', path: ['copy', 'running-config', 'startup-config'], description: 'Save the running configuration',
       modes: ASA_ENABLED_MODES, minPrivilege: 15, run: () => host().writeMemory(),
+    },
+    {
+      id: 'copy-startup-running', path: ['copy', 'startup-config', 'running-config'], description: 'Merge the startup configuration into the running one',
+      modes: ASA_ENABLED_MODES, minPrivilege: 15, run: () => host().mergeStartup(),
+    },
+    {
+      id: 'reload', path: ['reload'], description: 'Halt and reload system',
+      modes: ASA_ENABLED_MODES, minPrivilege: 15, run: () => host().reload(),
     },
     {
       id: 'clear-configure', path: ['clear', 'configure', { name: 'section', type: 'REST', description: 'Configuration to clear', alternatives: CLEARABLE, formsAreExhaustive: true, leadingOnly: true }],

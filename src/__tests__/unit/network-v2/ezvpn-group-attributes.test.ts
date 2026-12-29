@@ -126,7 +126,7 @@ describe('EzVPN group attributes', () => {
     expect(without.client._getOrCreateIPSecEngine().findMatchingCryptoEntry(packet(without), 'GigabitEthernet0/1')).not.toBeNull();
   });
 
-  it('the new attributes are read back by the running-config; type-6 secrets are refused', async () => {
+  it('the new attributes are read back by the running-config; type-6 secrets of another master key are kept with an alert', async () => {
     const l = await lab(['crypto isakmp client configuration browser-proxy bproxy', 'proxy auto-detect', 'exit'], [
       'key GROUPKEY', 'pool VPNPOOL', 'banner Hello', 'configuration url http://x/y.cfg', 'configuration version 3',
       'backup-gateway 10.0.77.1', 'include-local-lan', 'save-password', 'group-lock', 'access-restrict GigabitEthernet0/1']);
@@ -135,9 +135,12 @@ describe('EzVPN group attributes', () => {
     for (const line of [' banner Hello', ' configuration url http://x/y.cfg', ' configuration version 3', ' backup-gateway 10.0.77.1',
       ' include-local-lan', ' save-password', ' group-lock', ' access-restrict GigabitEthernet0/1', ' browser-proxy bproxy',
       'crypto isakmp client configuration browser-proxy bproxy', ' proxy auto-detect']) expect(config).toContain(line);
-    const refused = await run(l.client, ['crypto ipsec client ezvpn EZ', 'username alice password 6 JK_JHZPeJV', 'exit']);
-    expect(refused.join('\n')).toContain('% Invalid input');
+    const alert = 'JK_JHZPeJV is incompatible with the configured master key.';
+    const password6 = await run(l.client, ['crypto ipsec client ezvpn EZ', 'username alice password 6 JK_JHZPeJV', 'exit']);
+    expect(password6.join('\n')).toContain(alert);
+    expect(await l.client.executeCommand('show running-config')).toContain(' username alice password 6 JK_JHZPeJV');
     const key6 = await run(l.hub, ['crypto isakmp client configuration group VPNGROUP', 'key 6 JK_JHZPeJV', 'exit']);
-    expect(key6.join('\n')).toContain('% Invalid input');
+    expect(key6.join('\n')).toContain(alert);
+    expect(await l.hub.executeCommand('show running-config')).toContain(' key 6 JK_JHZPeJV');
   });
 });

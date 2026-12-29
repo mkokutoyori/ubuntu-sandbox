@@ -7,12 +7,21 @@
  *   - Boot sequence: Cisco IOS bootstrap
  */
 
+import type { SecretVault } from '../core/secrets/SecretVault';
+import type { IkeCertAuthConfig, IkePeerVerifier } from '../ipsec/IkeCertAuthConfig';
+import type { EapResponder, EapResponderRequest } from '../ipsec/Ikev2Eap';
+import { RadiusEapRelay } from './router/aaa/RadiusEapRelay';
+import { ciscoClockReading } from './shells/cisco/CiscoCommonShow';
+import {
+  authorizeThroughAaa, certificateIsAcceptable, certificateIsLenient, PKI_AAA_PASSWORD, type CertificateLeniency,
+} from './router/pki/PeerCertificatePolicy';
 import { registerDeviceFamily } from './deviceFamilies';
 import { ciscoSshIdentification } from '@/network/protocols/ssh/serverIdentification';
 import { C2900_SOFTWARE, ciscoSoftwareBanner, type CiscoSoftwareIdentity } from './shells/cisco/CiscoPlatform';
 import { effectiveIosSshAlgorithms, iosSshClientProfile, iosSshTransportPolicy } from './router/security/CiscoSshAlgorithms';
 import type { SshClientProfile } from '../protocols/ssh/SshClientProfile';
-import type { SshHostKey, SshKeyAlgorithm } from '../protocols/ssh/SshHostKey';
+import type { SshHostKey } from '../protocols/ssh/SshHostKey';
+import type { DeviceHostKeySpec } from '../protocols/ssh/server/DeviceHostKey';
 import type { SshTransportPolicy } from '../protocols/ssh/server/ISshServerContext';
 import { Router } from './Router';
 import type { Ipv4SendRequest } from '../layers/internet/Ipv4Egress';
@@ -48,7 +57,7 @@ import { RadiusClientAgent } from '../radius/RadiusClientAgent';
 import { RadiusServerAgent } from '../radius/RadiusServerAgent';
 import { certificateMapPermits } from './router/pki/CertificateMap';
 import type { IkeRsaProvider } from '../ipsec/IPSecTypes';
-import { rsaKeyOf } from './router/pki/KeyFamilies';
+import { rsaHostKeySpecOf, rsaKeyOf } from './router/pki/KeyFamilies';
 import { RadiusAccountingClient } from '../radius/RadiusAccountingClient';
 import { CoaListener, type CoaSessionHandler } from '../radius/CoaListener';
 import { CoaClient } from '../radius/CoaClient';
@@ -102,6 +111,17 @@ const CISCO_UDP_OWNERS: ReadonlyMap<number, string> = new Map([
 const TUNNEL_BW_KBPS = 100;
 const TUNNEL_DELAY_US = 50_000;
 
+interface IkeVerifierConfig {
+  trustAnchors: readonly import('../pki/X509Certificate').X509Certificate[];
+  crls?: readonly import('../pki/CertificateRevocationList').CertificateRevocationList[];
+  peerPolicy?: import('./router/security/CiscoSecurityConfig').PkiTrustpoint;
+  crlSource?: (cert: import('../pki/X509Certificate').X509Certificate) => import('../pki/CertificateRevocationList').CertificateRevocationList | null;
+  trustpoint?: string;
+  revocationCheck?: 'none' | 'crl' | 'crl-strict' | 'ocsp';
+  clock?: () => number;
+  ocspResponder?: import('../pki/OcspResponder').IOcspResponder;
+}
+
 export class CiscoRouter extends Router {
   protected override unreachableRateLimitDefaultMs(): number | null {
     return IOS_UNREACHABLE_INTERVAL_MS;
@@ -130,8 +150,10 @@ export class CiscoRouter extends Router {
    * config and the service can never disagree.
    */
   override hasSshHostKeys(): boolean {
-    return getSecurityConfig(this).cryptoKeys.length > 0;
+    return getSecurityConfig(this).sshKeyPair() !== undefined;
   }
+
+  override _secretVault(): SecretVault { return getSecurityConfig(this).secrets; }
 
   protected override sshServerLimits(): Partial<SshServerConfig> {
     return getSecurityConfig(this).sshServerLimits();
@@ -146,40 +168,60 @@ export class CiscoRouter extends Router {
     return getSecurityConfig(this).ifaceFlags(iface).ipv6TrafficFilter ?? null;
   }
 
-  installIkeCertAuth(config: {
+  installIkeCertAuth(config: IkeVerifierConfig & {
     localCert: import('../pki/X509Certificate').X509Certificate;
     localKey: import('../pki/PkiKeyPair').PkiPrivateKey;
-    trustAnchors: readonly import('../pki/X509Certificate').X509Certificate[];
-    crls?: readonly import('../pki/CertificateRevocationList').CertificateRevocationList[];
-    certificateMap?: () => string | undefined;
-    crlSource?: (cert: import('../pki/X509Certificate').X509Certificate) => import('../pki/CertificateRevocationList').CertificateRevocationList | null;
-    trustpoint?: string;
-    revocationCheck?: 'none' | 'crl' | 'crl-strict' | 'ocsp';
-    clock?: () => number;
-    ocspResponder?: import('../pki/OcspResponder').IOcspResponder;
   }): void {
-    const verifier = new CertificateVerifierImpl({
+    this._getOrCreateIPSecEngine().setIkeCertAuth({
+      ...this.ikePeerVerifier(config), localCert: config.localCert, localKey: config.localKey,
+    }, config.trustpoint);
+  }
+
+  installIkePeerVerifier(config: IkeVerifierConfig & { trustpoint: string }): void {
+    this._getOrCreateIPSecEngine().setIkePeerVerifier(this.ikePeerVerifier(config), config.trustpoint);
+  }
+
+  private ikePeerVerifier(config: IkeVerifierConfig): IkePeerVerifier {
+    const verifierWith = (leniency: { outOfDateLeafOk?: boolean; revocation?: boolean }) => new CertificateVerifierImpl({
       trustAnchors: config.trustAnchors,
       crls: config.crls,
       crlSource: config.crlSource,
-      revocationCheck: config.revocationCheck ?? 'none',
+      revocationCheck: leniency.revocation === false ? 'none' : config.revocationCheck ?? 'none',
+      outOfDateLeafOk: leniency.outOfDateLeafOk,
       revocationScope: 'leaf',
       clock: config.clock ?? (() => this.getSystemClockMs()),
       ocspResponder: config.ocspResponder,
     });
-    this._getOrCreateIPSecEngine().setIkeCertAuth({
-      localCert: config.localCert,
-      localKey: config.localKey,
+    const verifier = verifierWith({});
+    const clock = config.clock ?? (() => this.getSystemClockMs());
+    const { peerPolicy } = config;
+    const permits = (label: string, certificate: import('../pki/X509Certificate').X509Certificate) => this._ikeCertificateMapPermits(label, certificate);
+    const lenient = (leniency: CertificateLeniency, certificate: import('../pki/X509Certificate').X509Certificate) =>
+      certificateIsLenient(peerPolicy?.certificateMatches, leniency, certificate, permits);
+    const verifyPeer: IkeCertAuthConfig['verifyPeer'] = (certificate, authorization) => verifierWith({
+      outOfDateLeafOk: lenient('allow expired-certificate', certificate)
+        || (authorization?.granted === true && (authorization.extendedUntilMs ?? 0) >= clock()),
+      revocation: !lenient('skip revocation-check', certificate),
+    }).verify(certificate);
+    return {
       trustAnchors: config.trustAnchors,
       crls: config.crls,
       revocationCheck: config.revocationCheck,
       clock: config.clock ?? (() => this.getSystemClockMs()),
       verifier,
-      peerAcceptable: (_peer, certificate) => {
-        const label = config.certificateMap?.();
-        return label === undefined || this._ikeCertificateMapPermits(label, certificate) ? null : 'Certificate not permitted by the certificate map';
-      },
-    }, config.trustpoint);
+      peerAcceptable: (_peer, certificate) =>
+        (certificateIsAcceptable(peerPolicy?.certificateMatches, certificate, permits) ? null : 'Certificate not permitted by the certificate map'),
+      verifyPeer,
+      needsAuthorization: (certificate) => peerPolicy?.authorizationList !== undefined && !lenient('skip authorization-check', certificate)
+        && verifyPeer(certificate, { granted: true, extendedUntilMs: Number.POSITIVE_INFINITY }).ok,
+      ...(peerPolicy === undefined ? {} : {
+        authorizePeer: (certificate) => authorizeThroughAaa(peerPolicy, certificate, {
+          now: clock,
+          clockOffsetMinutes: () => ciscoClockReading(this).offsetMin,
+          authorizeNetwork: (list, username) => this.getAaaAuthenticator().authorizeNetwork(list, username, 'pki', PKI_AAA_PASSWORD),
+        }),
+      }),
+    };
   }
 
   clearIkeCertAuth(): void {
@@ -594,6 +636,11 @@ export class CiscoRouter extends Router {
     return { chiffrement: effective.encryption[0], hmac: effective.mac[0] };
   }
 
+  _eapResponderFor({ list, identity, queryIdentity }: EapResponderRequest): EapResponder | null {
+    const round = list === undefined ? null : this.getAaaAuthenticator().openEapConversation(list);
+    return round === null ? null : new RadiusEapRelay(round, { identity, queryIdentity });
+  }
+
   _ikeCertificateMapPermits(label: string, certificate: import('../pki/X509Certificate').X509Certificate): boolean {
     return certificateMapPermits(getSecurityConfig(this).certificateMaps, label, certificate);
   }
@@ -602,7 +649,7 @@ export class CiscoRouter extends Router {
     const security = getSecurityConfig(this);
     return {
       privateKey: () => {
-        const generated = security.cryptoKeys[0];
+        const generated = security.rsaKeyFor('encryption');
         return generated ? rsaKeyOf(this.getHostname(), generated)?.privateKey ?? null : null;
       },
       peerPublicKey: (address, hostnames) => security.ikePubkeys.publicKeyFor(address, hostnames, 'encryption'),
@@ -619,8 +666,8 @@ export class CiscoRouter extends Router {
     return getSecurityConfig(this).sshPubkeys.admits(user, offeredKeyMaterial);
   }
 
-  protected override sshHostKeySpec(): { algorithm: SshKeyAlgorithm; bits?: number } {
-    return { algorithm: 'ssh-rsa', bits: getSecurityConfig(this).cryptoKeys[0]?.modulus };
+  protected override sshHostKeySpec(): DeviceHostKeySpec {
+    return rsaHostKeySpecOf(this.getHostname(), getSecurityConfig(this).sshKeyPair());
   }
 
   protected createShell(): IRouterShell {

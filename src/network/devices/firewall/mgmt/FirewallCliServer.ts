@@ -2,6 +2,9 @@ import type { TcpStack } from '../../../tcp/TcpStack';
 import { AdditionalRsaHostKey } from '../../../protocols/ssh/server/SshdRsaHostKey';
 import type { AdminEndpoint, AdminTransport } from './AdminSessionTable';
 
+import type { CommandInteractionPlan, InteractionPlanContext } from '@/shell/interaction/CommandInteraction';
+import { VtyInteraction } from '@/shell/interaction/VtyInteraction';
+
 export interface PeerEndpoints {
   readonly local: AdminEndpoint;
   readonly remote: AdminEndpoint;
@@ -52,7 +55,26 @@ export interface ManagementCli {
   execute(line: string): string;
   getPrompt(): string;
   completions?(input: string): readonly string[];
+  interactionPlanFor?(line: string, context?: InteractionPlanContext): CommandInteractionPlan | null;
+  closesSession?(line: string): boolean;
 }
+
+export interface ManagementDialect {
+  readonly telnetPrompt: TelnetAuthPrompt;
+  readonly telnetCredentialPrompts?: { readonly username: string; readonly password: string };
+  readonly telnetAttempts: number;
+  passwordAdmitted(transport: AdminTransport): boolean;
+  linePasswordMatches(typed: string): boolean;
+  greeting(user: string): string;
+}
+
+export const DEFAULT_MANAGEMENT_DIALECT: ManagementDialect = Object.freeze({
+  telnetPrompt: 'username-password',
+  telnetAttempts: 3,
+  passwordAdmitted: () => true,
+  linePasswordMatches: () => false,
+  greeting: () => '',
+} as const);
 
 export interface FirewallCliServerDeps {
   tcp(): TcpStack;
@@ -74,6 +96,7 @@ export interface FirewallCliServerDeps {
   onLogout(user: string): void;
   onAuthFailure(failure: AdminLoginFacts): void;
   bannerLines(stage: LoginBannerStage): readonly string[];
+  dialect(): ManagementDialect;
 }
 
 export class FirewallCliServer {
@@ -190,17 +213,22 @@ class FirewallSshServerContext implements ISshServerContext {
       };
     }
     const disclaimer = new BannerAcceptance(this.deps.bannerLines('post'));
+    const dialogue = dialogueWith(cli);
     return {
+      provideInput: async (value: string) => ({
+        stdout: renderedLine(await dialogue.handleInput(value)), stderr: '', exitCode: 0,
+        pendingInput: dialogue.lastPendingInput() ?? undefined,
+      }),
       execute: async (line: string) => {
         if (disclaimer.awaiting()) {
           const accepted = disclaimer.answer(line) === 'accepted';
           if (!accepted) this.deps.onLogout(userCtx.username);
           return { stdout: '', stderr: '', exitCode: 0, sessionEnded: !accepted };
         }
-        const ends = closesSession(line, cli.getPrompt());
-        const stdout = renderedLine(cli.execute(line));
+        const ends = closesSession(line, cli);
+        const stdout = renderedLine(await dialogue.execute(line));
         if (ends) this.deps.onLogout(userCtx.username);
-        return { stdout, stderr: '', exitCode: 0, sessionEnded: ends };
+        return { stdout, stderr: '', exitCode: 0, sessionEnded: ends, pendingInput: dialogue.lastPendingInput() ?? undefined };
       },
       getPrompt: () => (disclaimer.awaiting() ? BANNER_ACCEPT_PROMPT : cli.getPrompt()),
       getCompletions: cli.completions ? (line: string) => [...cli.completions!(line)] : undefined,
@@ -218,7 +246,7 @@ class FirewallSshServerContext implements ISshServerContext {
     return lines.length === 0 ? null : lines.join('\n');
   }
 
-  getMotd(): string { return ''; }
+  getMotd(client: { user: string }): string { return this.deps.dialect().greeting(client.user); }
   getLastLogin(): string | null { return null; }
 
   recordLogin(user: string, _fromIp: string): void {
@@ -248,7 +276,7 @@ class FirewallSshServerContext implements ISshServerContext {
     return {
       checkPassword: (user, password) => {
         attemptsLeft = Math.max(0, attemptsLeft - 1);
-        if (!this.deps.sshPasswordAllowed()) return false;
+        if (!this.deps.sshPasswordAllowed() || !this.deps.dialect().passwordAdmitted('ssh')) return false;
         return this.deps.adminReaches(user, this.peer.local.ip) && this.deps.authenticate(user, password, this.peer.remote.ip);
       },
       checkPublicKey: (user, material) => {
@@ -279,14 +307,15 @@ class FirewallTelnetServerContext implements ITelnetServerContext {
   }
 
   motd(): string | null {
-    return this.disclaimer.awaiting() ? this.disclaimer.message() : null;
+    if (this.disclaimer.awaiting()) return this.disclaimer.message();
+    return this.deps.dialect().greeting(this.user ?? '') || null;
   }
 
   authHeader(): string | null { return null; }
-  authPrompt(): TelnetAuthPrompt { return 'username-password'; }
+  authPrompt(): TelnetAuthPrompt { return this.deps.dialect().telnetPrompt; }
 
   credentialPrompts(): { username: string; password: string } {
-    return { username: `${this.deps.hostname()} login: `, password: 'Password: ' };
+    return this.deps.dialect().telnetCredentialPrompts ?? { username: `${this.deps.hostname()} login: `, password: 'Password: ' };
   }
 
   admit(sourceIp: string): TelnetAdmission {
@@ -295,13 +324,14 @@ class FirewallTelnetServerContext implements ITelnetServerContext {
   }
 
   authenticate(username: string | null, password: string): boolean {
-    if (username === null) return false;
+    if (this.authPrompt() === 'password') return this.deps.dialect().linePasswordMatches(password);
+    if (username === null || !this.deps.dialect().passwordAdmitted('telnet')) return false;
     const accepted = this.deps.adminReaches(username, this.peer.local.ip) && this.deps.authenticate(username, password, this.peer.remote.ip);
     if (!accepted) this.deps.onAuthFailure({ username, transport: 'telnet', ...this.peer });
     return accepted;
   }
 
-  maxAuthAttempts(): number { return 3; }
+  maxAuthAttempts(): number { return this.deps.dialect().telnetAttempts; }
 
   createShell(username: string | null): TelnetVtyShell | null {
     this.cli = this.deps.createCli(username ?? '', `telnet(${this.peer.remote.ip})`);
@@ -310,17 +340,20 @@ class FirewallTelnetServerContext implements ITelnetServerContext {
     this.disclaimer = new BannerAcceptance(this.deps.bannerLines('post'));
     const disclaimer = this.disclaimer;
     let ended = false;
+    const dialogue = dialogueWith(cli);
     return {
+      lastPendingInput: () => dialogue.lastPendingInput(),
+      handleInput: async (value: string) => renderedLine(await dialogue.handleInput(value)),
       execute: (raw: string) => {
         if (disclaimer.awaiting()) {
           ended = disclaimer.answer(raw) === 'refused';
           if (ended) this.deps.onLogout(username ?? '');
           return '';
         }
-        ended = closesSession(raw, cli.getPrompt());
-        const rendered = renderedLine(cli.execute(raw));
+        ended = closesSession(raw, cli);
         if (ended) this.deps.onLogout(username ?? '');
-        return rendered;
+        const output = dialogue.execute(raw);
+        return typeof output === 'string' ? renderedLine(output) : output.then(renderedLine);
       },
       getPrompt: () => (disclaimer.awaiting() ? BANNER_ACCEPT_PROMPT : cli.getPrompt()),
       lastEndedSession: () => ended,
@@ -344,7 +377,13 @@ function renderedLine(text: string): string {
   return text.endsWith('\n') ? text : `${text}\n`;
 }
 
-function closesSession(line: string, prompt: string): boolean {
+function dialogueWith(cli: ManagementCli): VtyInteraction {
+  return new VtyInteraction({ shell: cli.interactionPlanFor === undefined ? null : cli, device: null, run: (line) => cli.execute(line), settle: (output) => output });
+}
+
+function closesSession(line: string, cli: ManagementCli): boolean {
+  if (cli.closesSession !== undefined) return cli.closesSession(line);
+  const prompt = cli.getPrompt();
   const word = line.trim().toLowerCase();
   if (word !== 'exit' && word !== 'quit') return false;
   return !prompt.includes('(');

@@ -6,6 +6,7 @@ export const ASA_MODES: ModeHierarchy = Object.freeze({
   privileged: { parent: 'exec' },
   config: { parent: 'privileged' },
   'config-if': { parent: 'config', clearOnExit: ['selectedInterface'] },
+  'config-subif': { parent: 'config', clearOnExit: ['selectedInterface'] },
   'config-object': { parent: 'config', clearOnExit: ['selectedObject'] },
   'config-group': { parent: 'config', clearOnExit: ['selectedGroup'] },
   'config-dns-server-group': { parent: 'config', clearOnExit: ['selectedDnsServerGroup'] },
@@ -14,6 +15,10 @@ export const ASA_MODES: ModeHierarchy = Object.freeze({
   'config-protocol-group': { parent: 'config', clearOnExit: ['selectedGroup'] },
   'config-icmp-group': { parent: 'config', clearOnExit: ['selectedGroup'] },
   'config-time-range': { parent: 'config', clearOnExit: ['selectedTimeRange'] },
+  'config-cmap': { parent: 'config' },
+  'config-pmap': { parent: 'config' },
+  'config-pmap-c': { parent: 'config-pmap' },
+  'config-pmap-p': { parent: 'config-pmap' },
 });
 
 export const ASA_PROMPTS: PromptMap = Object.freeze({
@@ -21,6 +26,7 @@ export const ASA_PROMPTS: PromptMap = Object.freeze({
   privileged: '{host}#',
   config: '{host}(config)#',
   'config-if': '{host}(config-if)#',
+  'config-subif': '{host}(config-subif)#',
   'config-object': '{host}(config-network-object)#',
   'config-group': '{host}(config-network-object-group)#',
   'config-dns-server-group': '{host}(config-dns-server-group)#',
@@ -29,6 +35,10 @@ export const ASA_PROMPTS: PromptMap = Object.freeze({
   'config-protocol-group': '{host}(config-protocol-object-group)#',
   'config-icmp-group': '{host}(config-icmp-object-group)#',
   'config-time-range': '{host}(config-time-range)#',
+  'config-cmap': '{host}(config-cmap)#',
+  'config-pmap': '{host}(config-pmap)#',
+  'config-pmap-c': '{host}(config-pmap-c)#',
+  'config-pmap-p': '{host}(config-pmap-p)#',
 });
 
 export const ASA_TOP_LEVEL = 'exec';

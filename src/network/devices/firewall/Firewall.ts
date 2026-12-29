@@ -29,6 +29,7 @@ import type {
 import type { AggregateSpec } from './l2/AggregateSpec';
 import { buildUdpOverIpv4, type UdpSendRequest } from '../../layers/transport/UdpEgress';
 import { Port } from '../../hardware/Port';
+import { interfacesBootShutdown } from '../inspection/InterfaceStatusView';
 import { VlanSubInterfaceTable, type VlanSubInterface } from '../../layers/link/vlan/VlanSubInterfaces';
 import { isPriorityTagged } from '../../layers/link/vlan/VlanTag';
 import { selectBundleMember } from '@/network/lacp/loadBalance';
@@ -199,11 +200,16 @@ import { buildManagementServices } from './mgmt/ManagementWiring';
 import type {
   AdminHttpApp, AdminHttpServer, AdminServerCertificate, AdminServerCertificateMaterial,
 } from './mgmt/AdminHttpServer';
-import type { AdminAccessKind, AdminLoginFacts, ManagementCli } from './mgmt/FirewallCliServer';
+import {
+  DEFAULT_MANAGEMENT_DIALECT, type AdminAccessKind, type AdminLoginFacts, type ManagementCli, type ManagementDialect,
+} from './mgmt/FirewallCliServer';
 import { ManagementPlane, type ManagementSource, type PasswordExpiryPolicy } from './mgmt/ManagementPlane';
 import { MANAGEMENT_SERVICES, type ManagementPorts } from './mgmt/ManagementAccess';
 import type { CaptivePortalRedirect } from './auth/CaptivePortalRedirect';
 import { SslDeepInspection } from './inspection/SslDeepInspection';
+import { getPacketDstPort } from '@/network/nat/rewrite';
+import { HandshakeProxy } from './inspection/HandshakeProxy';
+import type { FlowTreatmentReader } from './session/FlowTreatment';
 import { ClearHttpProxy } from './inspection/ClearHttpProxy';
 import { FACTORY_DEVICE_CERT } from './vpn/FactoryCertificates';
 import { WebFilterOverrides, type WebFilterOverrideSettings } from './inspection/WebFilterOverrides';
@@ -561,6 +567,12 @@ export class Firewall extends Equipment {
     releasePort: (port) => { this.adminServer?.reclaimPort(port); },
     onUnclaimed: (socket) => { this.serveUninterceptedConnection(socket); },
   });
+  private readonly handshakeProxy = new HandshakeProxy({
+    tcp: () => this.tcp,
+    claimPort: (port) => { this.adminServer?.yieldPort(port); },
+    releasePort: (port) => { this.adminServer?.reclaimPort(port); },
+    onUnclaimed: (socket) => { this.serveUninterceptedConnection(socket); },
+  });
   private readonly webFilterOverrides = new WebFilterOverrides({
     tcp: () => this.tcp,
     now: () => this.services.now(),
@@ -642,11 +654,11 @@ export class Firewall extends Equipment {
     this.pipelines = new PipelineCache(this.id, profile, this.registry);
 
     for (const declare of Firewall.chassisPorts(profile)) {
-      const port = new Port(declare.name, 'ethernet');
+      const port = new Port(declare.name, 'ethernet', undefined, { adminDown: profile.portsBootShutdown === true && interfacesBootShutdown() });
       this.addPort(port);
       this.watchBridgePort(port);
       this.interfaces.configure(port.getName(), {
-        up: port.getIsUp(),
+        up: port.getIsUp() && !port.isAdminDown(),
         ...(declare.ip ? { ip: declare.ip, mask: declare.mask } : {}),
       });
     }
@@ -791,6 +803,7 @@ export class Firewall extends Equipment {
       sdwan: () => this.sdwan,
       ha: () => ({ forwardsTransit: () => this.forwardsTransit() }),
       policyKeyedBy: profile.policyKeyedBy,
+      isManagementOnly: (iface) => this.managementOnlyInterfaces.has(iface),
       hasEgressPolicy: (iface) => this.egressPolicyInterfaces.has(iface),
       sessionTimeouts: this.sessionTimers,
       discardTimeoutSec: profile.deniedSessionSec,
@@ -933,6 +946,7 @@ export class Firewall extends Equipment {
         .some(r => (r.authUsers?.length ?? 0) > 0 || (r.authGroups?.length ?? 0) > 0 || r.disclaimer === true)),
       portalUsesHttps: () => this.authPortalSecureHttp,
       managementPorts: () => this.management.managementPorts(),
+      managementDialect: () => this.managementDialect(),
       createManagementCli: (user, origin) => this.createManagementCli(user, origin),
       resolveName: (name) => this.resolveHostName(name),
       routingVrfs: () => this.routingVrfs(),
@@ -2571,6 +2585,10 @@ export class Firewall extends Equipment {
     return this.management.login(name, password, source);
   }
 
+  failedLoginsOf(name: string): number { return this.management.failedLoginsOf(name); }
+
+  forgetFailedLogins(name: string): void { this.management.noteLogin(name); }
+
   adminIsLockedOut(name: string): boolean {
     return this.management.isLockedOut(name);
   }
@@ -2652,6 +2670,8 @@ export class Firewall extends Equipment {
   getInterfacePolicies(): InterfacePolicies { return this.interfacePolicies; }
   getIpTranslations(): Map<string, { id: string; start: number; end: number; mapStart: number }> { return this.ipTranslations; }
   getSniffers(): PacketSniffers { return this.sniffers; }
+
+  protected treatFlowsWith(reader: FlowTreatmentReader): void { this.services.treatmentFor = reader; }
 
   setSessionTimers(timers: Partial<SessionTimeoutProfile>): void {
     Object.assign(this.sessionTimers, timers);
@@ -2799,7 +2819,13 @@ export class Firewall extends Equipment {
     _user: string, _origin: string,
   ): ManagementCli | null { return null; }
 
+  protected managementDialect(): ManagementDialect { return DEFAULT_MANAGEMENT_DIALECT; }
+
   protected managementRunningConfig(): string { return ''; }
+
+  savedConfiguration(): string | null { return null; }
+
+  keepSavedConfiguration(_text: string): void { return; }
 
   getRunningConfig(): string { return this.managementRunningConfig(); }
 
@@ -3181,6 +3207,15 @@ export class Firewall extends Equipment {
   unbindPolicyFromInterface(iface: string): void { this.boundPolicyInterfaces.delete(iface); }
 
   private readonly egressPolicyInterfaces = new Set<string>();
+  private readonly managementOnlyInterfaces = new Set<string>();
+
+  setManagementOnly(iface: string, reserved: boolean): void {
+    if (reserved) this.managementOnlyInterfaces.add(iface);
+    else this.managementOnlyInterfaces.delete(iface);
+  }
+
+  isManagementOnly(iface: string): boolean { return this.managementOnlyInterfaces.has(iface); }
+
 
   setPolicyBindings(ingress: readonly string[], egress: readonly string[]): void {
     this.boundPolicyInterfaces.clear();
@@ -3708,11 +3743,13 @@ export class Firewall extends Equipment {
 
   private readonly vlanInterfaces = new VlanSubInterfaceTable();
 
+  vlanInterfaceNames(): readonly string[] { return this.vlanInterfaces.names(); }
+
   getVlanInterface(name: string): VlanSubInterface | undefined {
     return this.vlanInterfaces.get(name);
   }
 
-  declareVlanInterface(name: string, parent: string, vid: number): void {
+  declareVlanInterface(name: string, parent: string, vid: number | null): void {
     const known = this.vlanInterfaces.get(name);
     if (known?.parent === parent && known.vid === vid) return;
     const parentPort = this.getPort(parent);
@@ -4117,9 +4154,10 @@ export class Firewall extends Equipment {
     const vdom = this.vdoms.contextOfInterface(probe.ingressInterface || probe.egressInterface);
     const asked = { ...probe, centralNat: vdom.settings.centralNat === true };
     const ingress = vdom.evaluator.evaluate(vdom.policy.ordered(), asked);
+    const denied: PolicyDecision = { ...ingress, rule: vdom.evaluator.implicitRule(), action: 'deny', implicit: true };
+    if (this.isManagementOnly(probe.ingressInterface) || this.isManagementOnly(probe.egressInterface)) return denied;
     if (!this.egressPolicyInterfaces.has(probe.egressInterface) || isDenyAction(ingress.action)) return ingress;
-    return vdom.evaluator.evaluateExplicit(vdom.egressPolicy.ordered(), asked)
-      ?? { ...ingress, rule: vdom.evaluator.implicitRule(), action: 'deny', implicit: true };
+    return vdom.evaluator.evaluateExplicit(vdom.egressPolicy.ordered(), asked) ?? denied;
   }
 
   getNat66(): FirewallNat66 { return this.nat66; }
@@ -4330,6 +4368,11 @@ export class Firewall extends Equipment {
       this.clearHttpProxy.resume(portName, packet);
       return;
     }
+    if (this.handshakeProxy.owns(packet)) {
+      this.proxiedSessions.account(packet);
+      this.handshakeProxy.resume(portName, packet);
+      return;
+    }
     if (answersProxiedConnection(this.tcp, packet)) {
       this.tcp.handleIp(portName, packet.sourceIP, packet);
       return;
@@ -4367,6 +4410,14 @@ export class Firewall extends Equipment {
     this.dnsObservations.observe(packet, this.services.now());
     const forwarded = outcome.payload ?? context;
     const leg = upstreamLegOf(forwarded.packet as IPv4Packet);
+    const { installOnHandshake } = context;
+    if (installOnHandshake !== undefined) {
+      this.handshakeProxy.capture(portName, packet, {
+        ports: [getPacketDstPort(packet)], upstream: leg, maxSegmentSize: context.interceptMss,
+        onCompleted: () => { installOnHandshake(); return this.trackProxied(packet, context); },
+      });
+      return;
+    }
     if (this.interceptForDeepInspection(portName, packet, context, leg)) return;
     if (this.interceptForClearHttp(portName, packet, context, leg)) return;
     if (this.interceptForSslOffload(portName, packet, context)) return;
@@ -4447,7 +4498,7 @@ export class Firewall extends Equipment {
   private resetExpiredSession(vdomName: string, session: FirewallSession): void {
     if (session.c2s.protocol !== IP_PROTO_TCP || session.nextSequence === undefined) return;
     const rule = this.vdoms.require(vdomName).policy.ordered().find(r => r.id === session.policyId);
-    if (rule?.timeoutSendRst !== true) return;
+    if (rule?.timeoutSendRst !== true && session.treatment?.resetsIdle !== true) return;
 
     const towardServer = session.nextSequence.c2s;
     const towardClient = session.nextSequence.s2c;

@@ -4,7 +4,7 @@ import type { Router } from '@/network/devices/Router';
 import type { Switch } from '@/network/devices/Switch';
 import type { CryptoEcKey } from '@/network/devices/router/pki/EcKeyPairs';
 import { installTrustpointIdentities } from '@/network/devices/router/pki/TrustpointIdentity';
-import type { CryptoRsaKey, PkiTrustpoint } from '@/network/devices/router/security/CiscoSecurityConfig';
+import type { CryptoRsaKey, PkiTrustpoint, RsaKeyUsage } from '@/network/devices/router/security/CiscoSecurityConfig';
 import { getSecurityConfig } from '@/network/devices/shells/cisco/CiscoSecurityCommands';
 import { certToPem, crlToPem, pemToCert, pemToCrl, pemToPrivateKey, privateKeyToPem } from '@/network/pki/pem';
 import { reserveCertificateSerial } from '@/network/pki/serialReservation';
@@ -21,10 +21,13 @@ interface SavedTrustpoint {
 
 type SavedEcKey = Omit<CryptoEcKey, 'privateKey'> & { privateKey: string };
 
+type SavedRsaKey = Omit<CryptoRsaKey, 'usage'> & { readonly usage?: RsaKeyUsage; readonly general?: boolean };
+
 export interface CiscoPkiState {
-  rsaKeys?: CryptoRsaKey[];
+  rsaKeys?: SavedRsaKey[];
   ecKeys?: SavedEcKey[];
   trustpoints?: SavedTrustpoint[];
+  masterKey?: string;
 }
 
 const savedTrustpoint = (trustpoint: PkiTrustpoint): SavedTrustpoint => ({
@@ -41,7 +44,9 @@ export function captureCiscoPki(device: Router | Switch): CiscoPkiState | undefi
   if (!device.getOSType().startsWith('cisco')) return undefined;
   const security = getSecurityConfig(device);
   const trustpoints = [...security.pkiTrustpoints.values()].filter((trustpoint) => trustpoint.caCert ?? trustpoint.localCert).map(savedTrustpoint);
+  const masterKey = security.secrets.storedMasterKey;
   const state: CiscoPkiState = {
+    ...(masterKey === null ? {} : { masterKey }),
     ...(security.cryptoKeys.length > 0 ? { rsaKeys: security.cryptoKeys.map((key) => ({ ...key })) } : {}),
     ...(security.ecKeys.length > 0 ? { ecKeys: security.ecKeys.map((key) => ({ ...key, privateKey: privateKeyToPem(key.privateKey) })) } : {}),
     ...(trustpoints.length > 0 ? { trustpoints } : {}),
@@ -51,12 +56,13 @@ export function captureCiscoPki(device: Router | Switch): CiscoPkiState | undefi
 
 export function restoreCiscoKeyPairs(device: Router | Switch, saved: CiscoPkiState): void {
   const security = getSecurityConfig(device);
+  if (saved.masterKey !== undefined) security.secrets.changeMasterKey(saved.masterKey, false);
   security.ecKeys = (saved.ecKeys ?? []).flatMap((key) => {
     const privateKey = pemToPrivateKey(key.privateKey);
     return privateKey ? [{ ...key, privateKey }] : [];
   });
   if (!saved.rsaKeys) return;
-  security.cryptoKeys = saved.rsaKeys.map((key) => ({ ...key }));
+  security.cryptoKeys = saved.rsaKeys.map(({ general, ...key }) => ({ ...key, usage: key.usage ?? (general === false ? 'signature' : 'general') }));
   device._refreshSshAvailability();
 }
 

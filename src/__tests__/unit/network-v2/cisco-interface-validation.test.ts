@@ -33,7 +33,7 @@ describe('Cisco interface config — argument validation (IOS error messages)', 
   it('ip address rejects an invalid mask and does not change interface state', async () => {
     const r = await intf();
     expect(await r.executeCommand('ip address 1.2.3.4 999.0.0.0')).toContain(INVALID);
-    expect(await r.executeCommand('ip address 1.2.3.4 255.0.255.0')).toContain(INVALID);
+    expect(await r.executeCommand('ip address 1.2.3.4 255.0.255.0')).toBe('Bad mask 0xFF00FF00 for address 1.2.3.4');
     expect(await r.executeCommand('ip address 300.1.1.1 255.255.255.0')).toContain(INVALID);
     expect(r.getPort('GigabitEthernet0/0')?.getIPAddress()).toBeNull();
   });

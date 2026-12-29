@@ -7400,6 +7400,10 @@ export class WindowsPC extends EndHost implements UserAccountHost {
 
   getFileSystem(): WindowsFileSystem { return this.fs; }
 
+  readPackedTextsAhead(): Promise<void> {
+    return this.fs.readPackedTextsAhead();
+  }
+
   currentFileSystem(): WindowsFileSystem {
     return guardedFileSystem(this.fs, this.currentPrincipal());
   }
@@ -9885,10 +9889,14 @@ export class WindowsPC extends EndHost implements UserAccountHost {
   ): void {
     if (!isFirewallLogged(profile, action)) return;
     appendFirewallLog({
-      read: (path) => this.fs.readFile(path).content ?? null,
-      write: (path, content) => {
+      sizeOf: (path) => this.fs.resolve(path)?.size ?? null,
+      append: (path, content) => {
         this.fs.mkdirp(path.slice(0, path.lastIndexOf('\\')));
-        this.fs.createFile(path, content);
+        this.fs.appendFile(path, content);
+      },
+      setAside: (path, aside) => {
+        this.fs.copyFile(path, aside);
+        this.fs.createFile(path, '');
       },
     }, profile, {
       at: this.simulatedDate(), action, direction: facts.direction, protocolNumber: packet.protocolNumber,

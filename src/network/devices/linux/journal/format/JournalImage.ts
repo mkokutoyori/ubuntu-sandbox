@@ -3,7 +3,7 @@ import { littleEndian32, sipHash24 } from '@/crypto/mac/sipHash';
 import { zstdCompress } from '@/network/compression/zstd/ZstdEncoder';
 import { zstdDecompress } from '@/network/compression/zstd/ZstdDecoder';
 import { jenkinsHash64 } from './JenkinsHash';
-import { GappedBytes } from './GappedBytes';
+import { SparseBytes } from './SparseBytes';
 import {
   alignObject, DATA, ENTRY, ENTRY_ARRAY, ENTRY_ARRAY_OBJECT_SIZE,
   ENTRY_OBJECT_SIZE, FIELD, FIELD_HASH_TABLE_ITEMS, FIELD_OBJECT_SIZE, HASH_ITEM_SIZE, HEADER, INCOMPATIBLE_COMPRESSED_ZSTD, OBJECT_DATA, OBJECT_DATA_HASH_TABLE, OBJECT_ENTRY, OBJECT_ENTRY_ARRAY, OBJECT_FIELD, OBJECT_FIELD_HASH_TABLE, OBJECT_HEADER_SIZE,
@@ -14,6 +14,8 @@ import { concatBytes } from '@/crypto/encoding';
 
 const INITIAL_CAPACITY = 64 * 1024;
 const ENTRY_ARRAY_MINIMUM = 4;
+const WORD = 4;
+const WORD_RADIX = 0x100000000;
 const OBJECT_COMPRESSED_ZSTD = 4;
 const DEFAULT_COMPRESS_THRESHOLD = 512;
 
@@ -57,12 +59,13 @@ interface ArrayTail {
 }
 
 export class JournalImage {
-  private readonly store = new GappedBytes(INITIAL_CAPACITY);
+  private readonly store = new SparseBytes(INITIAL_CAPACITY);
   private sealer: ImageSealer | null = null;
   private tailLength: number;
   private readonly format: JournalFormat;
   private readonly arrayTails = new Map<number, ArrayTail>();
   private readonly fields = new Map<number, JournalField>();
+  private itemWords = new Uint32Array(0);
   private readonly fieldTableOffset: number;
   private readonly dataTableOffset: number;
 
@@ -217,13 +220,12 @@ export class JournalImage {
     return this.slice(offset, OBJECT_HEADER_SIZE);
   }
 
-  private appendObject(type: number, size: number, bodyIsSparse = false): number {
+  private appendObject(type: number, size: number): number {
     const tail = this.u64(HEADER.tailObjectOffset);
     const offset = tail === 0 ? this.format.headerSize : tail + alignObject(this.u64(tail + 8));
     const allocated = this.options.allocate(offset, size);
     this.setU64(HEADER.arenaSize, allocated - this.format.headerSize);
     const end = offset + alignObject(size);
-    if (bodyIsSparse) this.store.openGap(offset + OBJECT_HEADER_SIZE, end - offset - OBJECT_HEADER_SIZE);
     this.ensure(end);
     this.store.setU8(offset, type);
     this.setU64(offset + 8, size);
@@ -234,7 +236,7 @@ export class JournalImage {
   }
 
   private appendHashTable(type: number, items: number): number {
-    return this.appendObject(type, OBJECT_HEADER_SIZE + items * HASH_ITEM_SIZE, type === OBJECT_DATA_HASH_TABLE);
+    return this.appendObject(type, OBJECT_HEADER_SIZE + items * HASH_ITEM_SIZE);
   }
 
   hashOf(bytes: Uint8Array): bigint {
@@ -341,8 +343,6 @@ export class JournalImage {
 
   private setOffsetAt(at: number, size: number, value: number): void { if (size === 4) this.setU32(at, value); else this.setU64(at, value); }
 
-  private entryItemAt(entry: number, index: number): number { return this.offsetAt(entry + ENTRY.items + index * this.format.entryItemSize, Math.min(this.format.entryItemSize, 8)); }
-
   private setArrayItem(array: number, index: number, entryOffset: number): void {
     const { entryArrayItemSize } = this.format;
     this.setOffsetAt(array + ENTRY_ARRAY.items + index * entryArrayItemSize, entryArrayItemSize, entryOffset);
@@ -440,8 +440,13 @@ export class JournalImage {
     const { entryItemSize, headerSize, dataPayload } = this.format;
     const count = Math.max(0, Math.floor((this.u64(entry + 8) - ENTRY.items) / entryItemSize));
     const out: JournalField[] = [];
-    for (let index = 0; index < count && entry + ENTRY.items + (index + 1) * entryItemSize <= limit; index++) {
-      const data = this.entryItemAt(entry, index);
+    const stride = entryItemSize / WORD;
+    const words = Math.max(0, Math.min(count, Math.floor((limit - entry - ENTRY.items) / entryItemSize))) * stride;
+    if (this.itemWords.length < words) this.itemWords = new Uint32Array(words);
+    const items = this.itemWords;
+    this.store.readWords(entry + ENTRY.items, words, items);
+    for (let at = 0; at < words; at += stride) {
+      const data = stride === 1 ? items[at] : items[at + 1] * WORD_RADIX + items[at];
       if (data < headerSize || data + dataPayload > limit) continue;
       const field = this.fields.get(data) ?? this.decodeField(data);
       if (field !== null) out.push(field);

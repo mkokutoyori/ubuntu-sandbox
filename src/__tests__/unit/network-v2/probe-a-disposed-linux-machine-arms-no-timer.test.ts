@@ -8,15 +8,11 @@
  * its chronyd still looks its pools up.
  */
 import { beforeEach, describe, expect, it } from 'vitest';
-import { setFlagsFromString } from 'v8';
-import { runInNewContext } from 'vm';
 import { LinuxPC } from '@/network/devices/LinuxPC';
 import { LinuxServer } from '@/network/devices/LinuxServer';
 import { EquipmentRegistry } from '@/network/equipment/EquipmentRegistry';
 import { RealTimeScheduler, VirtualTimeScheduler, __setDefaultScheduler } from '@/events/Scheduler';
-
-setFlagsFromString('--expose_gc');
-const collect = runInNewContext('gc') as () => void;
+import { collectNow } from '../../support/heldMemory';
 
 const MACHINES = {
   'a Linux PC': () => new LinuxPC('linux-pc', 'PC1', 0, 0),
@@ -54,7 +50,7 @@ describe.each(Object.entries(MACHINES))('%s', (_name, build) => {
     EquipmentRegistry.getInstance().clear();
     for (let round = 0; round < 3; round++) {
       await turn();
-      collect();
+      collectNow();
     }
     expect(reference.deref()).toBeUndefined();
   });
