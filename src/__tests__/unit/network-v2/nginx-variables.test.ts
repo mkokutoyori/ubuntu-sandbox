@@ -23,7 +23,7 @@ function context(overrides: Partial<NginxVariableContext> = {}, headers: Record<
   request.headers.set('Host', 'www.example:8080');
   for (const [name, value] of Object.entries(headers)) request.headers.set(name, value);
   return {
-    request, clientIp: '10.1.1.1', secure: false, serverName: 'front.lan', serverPort: 8080,
+    request, clientIp: '10.1.1.1', secure: false, now: new Date(0), serverName: 'front.lan', serverPort: 8080,
     upstream: { host: '10.0.0.2', port: 9000 }, ...overrides,
   };
 }
