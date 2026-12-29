@@ -71,7 +71,7 @@ export class FuserProcHost implements FuserHost {
     if (path === '') return { errno: 'ENOENT' };
     const absolute = this.absolute(path);
     const inode = this.vfs.resolveInode(absolute, follow);
-    return inode === null ? { errno: 'ENOENT' } : this.describe(absolute, inode, follow);
+    return inode === null ? { errno: this.vfs.path(absolute).absenceErrno() } : this.describe(absolute, inode, follow);
   }
 
   private procDescriptor(pid: number, fd: number) {

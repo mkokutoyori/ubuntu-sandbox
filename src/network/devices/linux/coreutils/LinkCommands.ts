@@ -1,6 +1,8 @@
+import { strerror } from '@/network/core/Errno';
 import { getoptDiagnostic, shortOptions, type LongOption } from '../commands/Getopt';
 import { actorOf, type ShellContext } from '../LinuxFileCommands';
-import { Streams, docsResult, quoteLocale, usageFailure, type CoreutilsRun } from './CoreutilsKit';
+import { hardLinkRefusal } from './LinkPermission';
+import { Streams, docsResult, quoteLocale, quoteShell, usageFailure, type CoreutilsRun } from './CoreutilsKit';
 
 const LONG_OPTIONS: readonly LongOption[] = [
   { name: 'help', letter: 'H', takesArgument: false },
@@ -32,18 +34,16 @@ export function runLink(ctx: ShellContext, args: readonly string[]): CoreutilsRu
   if (operands.length === 1) return usageFailure('link', `link: missing operand after ${quoteLocale(operands[0])}`);
   if (operands.length > 2) return usageFailure('link', `link: extra operand ${quoteLocale(operands[2])}`);
   const [source, destination] = operands;
-  const cannot = (reason: string): CoreutilsRun => failure(`link: cannot create link ${quoteLocale(destination)} to ${quoteLocale(source)}: ${reason}`);
+  const cannot = (reason: string): CoreutilsRun => failure(`link: cannot create link ${quoteShell(destination)} to ${quoteShell(source)}: ${reason}`);
   const actor = actorOf(ctx);
   const sourcePath = ctx.vfs.path(source, ctx.cwd, actor);
   const sourceNode = sourcePath.lstatNode();
-  if (sourceNode === null) return cannot('No such file or directory');
+  if (sourceNode === null) return cannot(sourcePath.absence());
   if (sourceNode.type === 'directory') return cannot('Operation not permitted');
   const destinationPath = ctx.vfs.path(destination, ctx.cwd, actor);
-  if (destinationPath.lstatNode() !== null) return cannot('File exists');
-  const parent = destinationPath.parent().inode();
-  if (parent === null) return cannot('No such file or directory');
-  if (parent.type !== 'directory') return cannot('Not a directory');
-  if (!destinationPath.acceptsLinkTo(sourcePath)) return cannot('Permission denied');
+  if (destinationPath.entry().lexists()) return cannot('File exists');
+  const refused = hardLinkRefusal(ctx, actor, sourcePath, destinationPath);
+  if (refused !== null) return cannot(refused);
   if (!ctx.vfs.createHardLink(destinationPath.value, sourcePath.value)) return cannot('Invalid cross-device link');
   return new Streams().result();
 }
@@ -54,11 +54,12 @@ export function runUnlink(ctx: ShellContext, args: readonly string[]): Coreutils
   const { operands } = parsed;
   if (operands.length === 0) return usageFailure('unlink', 'unlink: missing operand');
   if (operands.length > 1) return usageFailure('unlink', `unlink: extra operand ${quoteLocale(operands[1])}`);
-  const cannot = (reason: string): CoreutilsRun => failure(`unlink: cannot unlink ${quoteLocale(operands[0])}: ${reason}`);
+  const cannot = (reason: string): CoreutilsRun => failure(`unlink: cannot unlink ${quoteShell(operands[0])}: ${reason}`);
   const path = ctx.vfs.path(operands[0], ctx.cwd, actorOf(ctx));
-  const node = path.lstatNode();
-  if (node === null) return cannot('No such file or directory');
+  const node = path.entry().lstatNode();
+  if (node === null) return cannot(path.absence());
   if (node.type === 'directory') return cannot('Is a directory');
+  if (path.namedAsDirectory) return cannot(strerror('ENOTDIR'));
   const refused = path.removalRefusal();
   if (refused === 'Permission denied') return cannot(refused);
   ctx.vfs.deleteFile(path.value);

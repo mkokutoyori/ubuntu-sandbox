@@ -148,7 +148,7 @@ export function* fingerprintDialogue(request: KeygenRequest, host: SshKeygenHost
   const text = host.store.read(target);
   const sibling = host.store.read(`${target}.pub`);
   if (text === null && sibling === null) {
-    yield print(`ssh-keygen: ${target}: No such file or directory`);
+    yield print(`ssh-keygen: ${target}: ${host.store.readFailure(target)}`);
     return 255;
   }
   const presented = text === null ? null : parseCertificateLine(text.split('\n')[0] ?? '');
@@ -190,7 +190,7 @@ export function* printPublicDialogue(request: KeygenRequest, host: SshKeygenHost
   if (source === null) return 1;
   const material = host.store.read(source);
   if (material === null) {
-    yield print(`${source}: No such file or directory`);
+    yield print(`${source}: ${host.store.readFailure(source)}`);
     return 255;
   }
   const loaded = yield* loadPrivateKey(host, material, request.oldPassphrase, 'Enter passphrase: ');
@@ -215,7 +215,7 @@ export function* changePassphraseDialogue(request: KeygenRequest, host: SshKeyge
   if (file === null) return 1;
   const material = host.store.read(file);
   if (material === null) {
-    yield print(`ssh-keygen: ${file}: No such file or directory`);
+    yield print(`ssh-keygen: ${file}: ${host.store.readFailure(file)}`);
     return 255;
   }
   const loaded = yield* loadPrivateKey(host, material, request.oldPassphrase, 'Enter old passphrase: ');
@@ -253,7 +253,7 @@ export function* changeCommentDialogue(request: KeygenRequest, host: SshKeygenHo
   if (file === null) return 1;
   const material = host.store.read(file);
   if (material === null) {
-    yield print(`ssh-keygen: ${file}: No such file or directory`);
+    yield print(`ssh-keygen: ${file}: ${host.store.readFailure(file)}`);
     return 255;
   }
   const given = request.oldPassphrase ?? request.newPassphrase;
@@ -321,7 +321,7 @@ export function* convertToDialogue(request: KeygenRequest, host: SshKeygenHost):
   const file = request.file ?? (yield* askFile(host, 'Enter file in which the key is', request.type ?? DEFAULT_TYPE));
   if (file === null) return 1;
   if (host.store.read(file) === null) {
-    yield print(`ssh-keygen: ${file}: No such file or directory`);
+    yield print(`ssh-keygen: ${file}: ${host.store.readFailure(file)}`);
     return 255;
   }
   const parsed = publicKeyOfFile(host, file);
@@ -358,7 +358,7 @@ export function* convertFromDialogue(request: KeygenRequest, host: SshKeygenHost
   if (file === null) return 1;
   const text = host.store.read(file);
   if (text === null) {
-    yield print(`ssh-keygen: ${file}: No such file or directory`);
+    yield print(`ssh-keygen: ${file}: ${host.store.readFailure(file)}`);
     return 255;
   }
   const format = request.format ?? 'RFC4716';
@@ -402,7 +402,7 @@ function* recordsOf(request: KeygenRequest, host: SshKeygenHost, path: string): 
 export function* recordDialogue(request: KeygenRequest, host: SshKeygenHost): KeygenDialogue {
   if (request.file !== undefined) {
     if (host.store.read(request.file) === null && host.store.read(`${request.file}.pub`) === null) {
-      yield print(`${request.file}: No such file or directory`);
+      yield print(`${request.file}: ${host.store.readFailure(request.file)}`);
       return 255;
     }
     const count = yield* recordsOf(request, host, request.file);

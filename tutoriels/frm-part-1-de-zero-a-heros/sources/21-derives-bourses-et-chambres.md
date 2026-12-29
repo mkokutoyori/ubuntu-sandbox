@@ -69,6 +69,60 @@ Pour les contrats de gré à gré non compensés, les deux parties se protègent
 - **Marge de variation** (*variation margin*) : elle règle la variation de valeur d'**hier**.
 - **Marge initiale** : elle couvre ce qui pourrait se passer **pendant** que l'on remplace le défaillant.
 
+### Trois façons de vivre la même année
+
+Verrières SA achètera 100 000 unités de gaz dans un an, à 50 euros aujourd'hui. Trois directrices financières, trois caractères :
+
+- la première ne fait **rien** ;
+- la deuxième signe un ***forward*** à 52 ;
+- la troisième achète un ***call*** de prix d'exercice 52, pour une prime de 3.
+
+{{let xcall = (s) => s-max(s-52,0)+3}}
+| Prix dans un an | Sans rien | *Forward* | *Call* |
+|:---------------:|:---------:|:---------:|:------:|
+| 40 | 40 | 52 | {{= xcall(40) ; 0}} |
+| 52 | 52 | 52 | {{= xcall(52) ; 0}} |
+| 70 | 70 | 52 | {{= xcall(70) ; 0}} |
+
+Le *forward* rend le prix **certain**, pour le meilleur et pour le pire. Le *call* fixe un **plafond**, et laisse profiter de la baisse ; ce confort coûte 3, quoi qu'il arrive. Aucune des trois n'a tort. Mais seule la première pourra faire faillite à cause de la météo.
+
+### Le levier, cette loupe
+
+Malik a 10 000 euros et croit à la hausse d'une action qui vaut 100. Un *call* à 100 coûte 5.
+
+| L'action finit à | 100 actions | 2 000 *calls* |
+|:----------------:|:-----------:|:-------------:|
+| 115 | +{{= 1500 ; 0}} | **+{{= 2000*15-10000 ; 0}}** |
+| 105 | +{{= 500 ; 0}} | {{= 2000*5-10000 ; 0}} |
+| 98 | {{= -200 ; 0}} | **{{= -10000 ; 0}}** |
+
+Avec les options, une baisse de 2 % lui coûte **tout**. La loupe grossit dans les deux sens, et elle a oublié de le lui dire.
+
+### La compensation, en trois lignes
+
+Trois banques se doivent de l'argent : A doit 60 à B, B doit 45 à C, C doit 50 à A.
+
+- **Sans** chambre : 60 + 45 + 50 = **{{= 155 ; 0}}** à faire circuler, et trois risques de contrepartie.
+- **Avec** : A doit 60 et reçoit 50, soit −10. B reçoit 60 et doit 45, soit +15. C reçoit 45 et doit 50, soit −5.
+
+La chambre encaisse 10 de A et 5 de C, et verse 15 à B. **{{= 15 ; 0}}** en tout, au lieu de 155. La somme des positions nettes est toujours zéro : c'est votre vérification.
+
+::: info
+La compensation **bilatérale** n'aurait rien donné ici, puisque aucune paire ne se doit de l'argent dans les deux sens. C'est tout l'intérêt d'une vue d'ensemble. Attention pourtant : si l'on compense chaque produit dans une chambre **différente**, on peut perdre d'un côté la compensation que l'on gagne de l'autre.
+:::
+
+### Ceux qui n'ont pas leur carte de membre
+
+Une petite entreprise n'entre pas à la chambre : elle passe par un **membre compensateur** (*clearing member*). Les risques ne sont pas les mêmes :
+
+| | Membre | Non-membre |
+|---|---|---|
+| Défaut d'un **autre** membre | y laisse sa part du fonds de défaut, et peut être appelé au-delà | ne contribue pas au fonds |
+| Défaut de **son** membre | sans objet | ses positions doivent être transférées à un autre, ou fermées ; ses garanties peuvent être bloquées |
+| Marges | versées à la chambre | versées au membre, qui peut demander **plus** que la chambre |
+
+Autre personnage du gré à gré : le **véhicule spécial** (*special purpose vehicle*, SPV). Une banque y loge des actifs, à l'écart de sa propre faillite, pour que ses contreparties soient payées même si elle tombe. L'idée est bonne ; sa faiblesse est **juridique**. Un tribunal peut décider que le véhicule et la banque ne font qu'un.
+
 ### À l'examen
 
 {{drill:ch21}}

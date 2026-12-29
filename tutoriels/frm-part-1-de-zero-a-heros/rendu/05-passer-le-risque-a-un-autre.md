@@ -92,23 +92,103 @@ Autrefois, la banque gardait ses prêts jusqu'au bout : *originate-to-hold*. Ave
 
 Le mot anglais à retenir est *moral hazard*, l'**aléa moral** : on prend plus de risque quand c'est un autre qui en paiera les conséquences. Une des réponses des régulateurs a été d'obliger la banque à conserver une part du risque.
 
+### La cascade, chiffre par chiffre
+
+Reprenons notre panier de 100 millions : equity 5, mezzanine 15, senior 80. Faisons varier la perte.
+
+| Perte du panier | Equity | Mezzanine | Senior |
+|:---------------:|:------:|:---------:|:------:|
+| 3 | 60 % | 0 % | 0 % |
+| 5 | 100 % | 0 % | 0 % |
+| 12 | 100 % | 46,7 % | 0 % |
+| 20 | 100 % | 100 % | 0 % |
+| 30 | 100 % | 100 % | 12,5 % |
+
+<figure><img src="figures/cascade-tranches.svg" alt="Part perdue par chaque tranche selon la perte du panier"/><figcaption>Une tranche ne perd rien, puis presque tout, sur un intervalle étroit</figcaption></figure>
+
+Regardez la mezzanine : intacte à 5 %, anéantie à 20 %. Entre une bonne nouvelle et un désastre, il n'y a que quinze points de pertes. Voilà pourquoi une petite erreur dans l'estimation des pertes changeait un titre bien noté en papier peint.
+
+### Renforcer le gâteau
+
+Pour rassurer les investisseurs, on ajoute des protections, que l'on appelle le **rehaussement de crédit** (*credit enhancement*) :
+
+- la **subordination** : les tranches inférieures protègent les supérieures. Nous venons de la voir ;
+- le **surdimensionnement** (*overcollateralization*) : 105 de prêts pour 100 de titres ;
+- la **marge excédentaire** (*excess spread*) : les prêts rapportent 6 %, les titres coûtent 4,5 % ; la différence éponge les premières pertes ;
+- la **garantie** d'un tiers, qui vaut ce que vaut ce tiers.
+
+### Sortir du bilan, ou pas
+
+L'**obligation sécurisée** (*covered bond*) ressemble à une titrisation, et en diffère sur le point essentiel : les prêts **restent au bilan** de la banque. L'investisseur a deux protections : la banque, et, si elle tombe, les prêts mis de côté pour lui. La banque obtient du financement, mais **ne transfère pas** le risque. Une question qui demande « quel outil transfère le risque de crédit ? » l'aura sûrement glissée dans la liste.
+
 ### À l'examen
 
 ::: exam-question
-**Question.** Un panier de prêts de 200 millions est financé par une tranche equity de 10, une mezzanine de 30 et une senior de 160. Le panier perd 25 millions. Quelle part de la tranche **mezzanine** est perdue ?
+**Question 1.** Un panier de prêts de 200 millions est financé par une tranche equity de 10, une mezzanine de 30 et une senior de 160. Le panier perd 25 millions. Quelle part de la tranche **mezzanine** est perdue ?
 
-**A.** 0 %\
-**B.** 83,3 %\
-**C.** 50 %\
-**D.** 12,5 %
+**A.** 12,5 %\
+**B.** 0 %\
+**C.** 83,3 %\
+**D.** 50 %
+:::
+
+::: exam-question
+**Question 2.** Une banque veut se financer grâce à ses prêts immobiliers, mais accepte de les garder à son bilan et d'en supporter les pertes. Quel instrument choisir ?
+
+**A.** Un CDS dont elle achète la protection.\
+**B.** Un titre adossé vendu par un SPV.\
+**C.** Une obligation sécurisée (*covered bond*).\
+**D.** Un swap de rendement total qu'elle verse.
+:::
+
+::: exam-question
+**Question 3.** Avec une même contrepartie, une banque a quatre contrats, de valeurs +9, −4, +6 et −8 millions. De combien la compensation réduit-elle son exposition ?
+
+**A.** 12 millions\
+**B.** 27 millions\
+**C.** 15 millions\
+**D.** 3 millions
+:::
+
+::: exam-question
+**Question 4.** Une banque achète à l'assureur Alpha une protection contre le défaut de la maison mère d'Alpha. Quel est le principal défaut de cette protection ?
+
+**A.** Elle oblige la banque à posséder les obligations de la maison mère.\
+**B.** Elle risque de disparaître au moment même où l'on en a besoin.\
+**C.** Elle transfère aussi à l'assureur le risque de taux de la banque.\
+**D.** Elle ne sera jamais payée si l'entité de référence fait défaut.
 :::
 
 ::: exam-answer
-**Question, réponse C** *(F4)*. L'equity absorbe les 10 premiers millions ; il en reste 15 pour une mezzanine de 30.
+**Question 1, réponse D** *(F4)*. L'equity absorbe les 10 premiers millions ; il en reste 15 pour une mezzanine de 30.
 
-**A** : La mezzanine ne serait épargnée que si la perte ne dépassait pas 10 millions.\
-**B** : Ce calcul oublie que l'equity est touchée la première.\
-**D** : C'est la perte du panier entier, comme si toutes les tranches étaient égales.
+**A** : C'est la perte du panier entier, comme si toutes les tranches étaient égales.\
+**B** : La mezzanine ne serait épargnée que si la perte ne dépassait pas 10 millions.\
+**C** : Ce calcul oublie que l'equity est touchée la première.
+:::
+
+::: exam-answer
+**Question 2, réponse C** *(F4)*. Les prêts servent de garantie sans quitter la banque.
+
+**A** : Il transfère le risque et n'apporte aucun financement.\
+**B** : Dans une titrisation, les prêts sont cédés, et leur risque avec eux.\
+**D** : Il transfère le rendement et le risque de l'actif.
+:::
+
+::: exam-answer
+**Question 3, réponse A** *(F4)*. L'exposition passe de 9 + 6 = 15 à 9 − 4 + 6 − 8 = 3.
+
+**B** : On n'additionne pas les valeurs sans tenir compte de leur signe.\
+**C** : C'est l'exposition avant compensation.\
+**D** : C'est l'exposition qui reste après compensation.
+:::
+
+::: exam-answer
+**Question 4, réponse B** *(F4)*. Le défaut de la maison mère affaiblirait Alpha : c'est le *wrong-way risk*.
+
+**A** : Un CDS peut s'acheter sans détenir la dette.\
+**C** : Un CDS ne porte que sur l'événement de crédit.\
+**D** : Elle peut l'être ; c'est la solidité d'Alpha qui est douteuse.
 :::
 
 ::: summary
@@ -118,4 +198,5 @@ Le mot anglais à retenir est *moral hazard*, l'**aléa moral** : on prend plus 
 - Titrisation : panier, **SPV**, **tranches**. L'equity absorbe les premières pertes, la senior les dernières.
 - Corrélation en hausse : mauvais pour la **senior**, bon pour l'**equity**.
 - *Originate-to-distribute* : capital libéré, mais **aléa moral**.
+- *Overcollateralization*, *excess spread*, subordination : le **rehaussement**. *Covered bond* : du financement, **pas** de transfert.
 :::

@@ -255,25 +255,6 @@ restent soumis a la politique comme n'importe quel flux. C'est le cote
 sur (un assistant ELARGIT ce qui passe), mais une maquette qui compte sur
 eux echouera.
 
-## Systeme de fichiers Linux
-
-### [vfs] un chemin qui traverse un fichier repond « No such file or directory »
-
-Vu le 2026-12-28 en ecrivant une sonde : sur un serveur Linux, `ls /etc/passwd/x`,
-`cat`, `stat`, `cp`, `mv`, `rm`, `touch`, `head`, `tail`, `wc`, `grep`, `sort`,
-`file`, `du`, `find`, `chmod`, `chown`, `rmdir` et `readlink -v` repondent
-`No such file or directory` ; path_resolution(7) rend ENOTDIR, donc
-`Not a directory`, des qu'un composant intermediaire n'est pas un repertoire.
-`mkdir`, `ln -s`, `cd` et la redirection `>` repondent deja juste. `ls
-/etc/passwd/` (barre finale) liste le fichier au lieu de refuser de meme.
-
-Cause : `VirtualFileSystem.resolveInode` rend `null` sans dire pourquoi, et 169
-fichiers de `src/network/devices/linux` ecrivent eux-memes la phrase (301 fois).
-Pourquoi ce n'est pas ferme : c'est un chantier a lui seul — donner a la
-resolution d'un chemin la raison de son echec (ENOENT, ENOTDIR, ELOOP, EACCES ;
-`VfsPath` et `PathError` en portent deja trois), puis faire passer chaque
-commande par `strerror` au lieu de sa phrase.
-
 ## Pile TCP/IP
 
 ### [netfilter] la ligne LOG d'IPv6 et `--log-uid` ne suivent pas encore nf_log_syslog.c

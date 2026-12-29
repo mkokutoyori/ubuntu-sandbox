@@ -2,7 +2,7 @@ import type { LinuxCommand } from '../LinuxCommand';
 import type { LinuxCommandContext } from '../LinuxCommandContext';
 import { discoverDropIns } from '../../systemd/ConfigFiles';
 import { ModuleProbe, errorText } from '../../kernel/ModuleProbe';
-import { assignedLines, configurationDirectories, parseProgram, reportedResult, searchedFile, type ProgramResult } from './SystemdProgram';
+import { IS_DIRECTORY, assignedLines, configurationDirectories, parseProgram, reportedResult, searchedFile, type ProgramResult } from './SystemdProgram';
 
 const PROGRAM = 'systemd-modules-load';
 const DIRECTORIES = configurationDirectories('modules-load.d');
@@ -54,11 +54,10 @@ function loadConfiguredModules({ executor }: LinuxCommandContext, args: readonly
   }));
   if (request.files.length === 0) commandLineModules(vfs.readFile('/proc/cmdline') ?? '').forEach((module) => modules.load(module));
   for (const typed of request.files.length === 0 ? discoverDropIns(vfs, DIRECTORIES).map(({ path }) => path) : request.files) {
-    const path = searchedFile(vfs, typed, executor.getCwd(), DIRECTORIES);
-    const text = path === null ? null : vfs.readFile(path);
-    if (text !== null) assignedLines(text).forEach(({ line }) => modules.load(line));
+    const found = searchedFile(vfs, typed, DIRECTORIES);
+    if ('path' in found) assignedLines(vfs.readFile(found.path) ?? '').forEach(({ line }) => modules.load(line));
     else if (request.files.length > 0) {
-      modules.reported.push(`Failed to open ${typed}: No such file or directory`);
+      modules.reported.push(found.failure === IS_DIRECTORY ? `Failed to read file '${typed}': ${found.failure}` : `Failed to open ${typed}: ${found.failure}`);
       modules.failed = true;
     }
   }

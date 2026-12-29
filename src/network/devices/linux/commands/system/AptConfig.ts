@@ -1,3 +1,4 @@
+import { errnoNumber, strerror } from '@/network/core/Errno';
 import type { LinuxCommand } from '../LinuxCommand';
 import type { LinuxCommandContext } from '../LinuxCommandContext';
 import { AptConfiguration, AptConfigurationError, readAptConfiguration } from '../../packages/AptConfiguration';
@@ -102,8 +103,12 @@ function configurationFor(ctx: LinuxCommandContext, program: string, args: reado
   }
   configuration.set('Binary', program);
   for (const path of files) {
-    const text = vfs.readFile(vfs.normalizePath(path, ctx.executor.getCwd()));
-    if (text === null) throw new AptConfigurationError(`Opening configuration file ${path} - ifstream::ifstream (2: No such file or directory)`);
+    const absolute = vfs.normalizePath(path, ctx.executor.getCwd());
+    const text = vfs.readFile(absolute);
+    if (text === null) {
+      const errno = vfs.path(absolute).absenceErrno();
+      throw new AptConfigurationError(`Opening configuration file ${path} - ifstream::ifstream (${errnoNumber(errno)}: ${strerror(errno)})`);
+    }
     configuration.read({ path, text }, vfs);
   }
   for (const [name, value] of settings) configuration.set(name, value);

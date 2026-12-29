@@ -422,7 +422,7 @@ export class LinuxRsyslogHost implements RsyslogHost {
     stat: (path: string): FileStat | null => this.statOf(this.platform.vfs.resolveInode(path)),
     openRead: (path: string): OpenReadResult => {
       const inode = this.platform.vfs.resolveInode(path);
-      if (inode === null) return { error: 'No such file or directory', missing: true };
+      if (inode === null) return { error: this.platform.vfs.absenceOf(path), missing: true };
       const actor = this.credentials;
       if (!this.platform.vfs.checkAccess(inode, 'r', actor.uid, actor.gid, actor.groups)) return { error: 'Permission denied', missing: false };
       let source: string | null = null;
@@ -458,6 +458,7 @@ export class LinuxRsyslogHost implements RsyslogHost {
       if (text !== null && inode !== null) { const size = fileTextByteLength(text); this.accountRead(inode, 0, size, size); }
       return text;
     },
+    absenceOf: (path: string): string => this.platform.vfs.absenceOf(path),
     exists: (path: string): boolean => this.platform.vfs.exists(path),
     isDirectory: (path: string): boolean => this.platform.vfs.getType(path) === 'directory',
     isSymbolicLink: (path: string): boolean => this.platform.vfs.resolveInode(path, false)?.type === 'symlink',

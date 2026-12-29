@@ -1,3 +1,5 @@
+import { type Errno } from '@/network/core/Errno';
+import { openFailure } from './NginxConfig';
 import { OPENSSL_DEFAULT_GROUPS } from '@/network/tls/keyExchange';
 import type { CertificateVerifier } from '@/network/pki/CertificateVerifier';
 import type { CertificateRevocationList } from '@/network/pki/CertificateRevocationList';
@@ -27,6 +29,7 @@ import type { NginxSslSettings } from './NginxSsl';
 
 export interface NginxTlsFiles {
   read(path: string): string | null;
+  absenceErrno?(path: string): Errno;
 }
 
 export interface TlsProblem { readonly error: string }
@@ -67,7 +70,7 @@ function bytesToHexText(bytes: Uint8Array): string {
 function readPasswords(path: string | null, files: NginxTlsFiles): readonly string[] | TlsProblem {
   if (path === null) return [];
   const text = files.read(path);
-  if (text === null) return { error: `open() "${path}" failed (2: No such file or directory)` };
+  if (text === null) return { error: openFailure(files, path) };
   return text.split('\n').map((line) => line.replace(/\r$/, '')).filter((line) => line.length > 0);
 }
 
@@ -194,7 +197,7 @@ export function loadServerTls(
   if (settings.sessionTicketKeys.length > 0) {
     const path = settings.sessionTicketKeys[0];
     const text = files.read(path);
-    if (text === null) return fail(`open() "${path}" failed (2: No such file or directory)`);
+    if (text === null) return fail(openFailure(files, path));
     if (text.length !== 48 && text.length !== 80) return fail(`"${path}" must be 48 or 80 bytes`);
     ticketKey = ticketKeyFromFile(text);
   }

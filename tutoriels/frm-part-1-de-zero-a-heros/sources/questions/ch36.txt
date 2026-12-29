@@ -11,3 +11,24 @@ Une obligation a un coupon de 5 % et un rendement à l'échéance de 3,8 %. Que 
 - Il monte vers 100. | Ce serait le cas d'une obligation cotée sous le pair.
 - Il reste le même. | Un prix constant suppose un coupon égal au rendement.
 - Il monte de 3,8 %. | Le rendement comprend les coupons ; ici, le prix baisse.
+
+# V9
+Une obligation à un an paie 2 dans six mois et 102 dans un an. Une zéro-coupon à six mois cote 98,5 pour 100, une zéro-coupon à un an 96,5 pour 100. L'obligation cote 101. Que faire ?
++ L'acheter, et vendre les zéro-coupons qui la reproduisent. | Le panier vaut 2 × 0,985 + 102 × 0,965 = {{= 2*0.985+102*0.965 ; 2}}.
+- La vendre, et acheter les zéro-coupons qui la reproduisent. | L'obligation est moins chère que le panier, pas plus chère.
+- Ne rien faire, car son prix est proche de 100. | Le nominal n'a rien à voir avec l'absence d'arbitrage.
+- Vendre à la fois l'obligation et les zéro-coupons. | On prendrait deux fois le même risque de taux.
+
+# V11
+Un investisseur achète une obligation à coupons et la garde jusqu'à l'échéance. L'émetteur paie tout. À quelle condition gagne-t-il exactement le rendement à l'échéance ?
++ Il replace chaque coupon à ce même taux. | C'est l'hypothèse cachée du YTM.
+- Il achète l'obligation au pair. | Le prix d'achat est déjà pris en compte dans le YTM.
+- Le taux de marché monte après l'achat. | Il replacerait ses coupons mieux que prévu, et gagnerait davantage.
+- La courbe des taux est croissante. | La forme de la courbe ne suffit pas à fixer le taux de replacement.
+
+# V9
+Une obligation du Trésor américain à 5 ans, à coupons semestriels, est entièrement démembrée. Qu'obtient-on ?
++ Dix C-STRIPS et un P-STRIPS | Un titre par coupon, soit 5 × 2, et un pour le capital.
+- Cinq C-STRIPS et un P-STRIPS | Les coupons sont semestriels, donc deux par an.
+- Dix C-STRIPS et cinq P-STRIPS | Le capital n'est remboursé qu'une fois.
+- Neuf C-STRIPS et un P-STRIPS | Le dernier coupon forme lui aussi un titre séparé.

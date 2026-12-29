@@ -118,7 +118,7 @@ export function runWc(args: readonly string[], io: CoreutilsIO): CoreutilsRun {
     }
     const source = filesFrom === '-' ? { kind: 'ok' as const, text: io.stdin ?? '' } : io.read(filesFrom);
     if (source.kind !== 'ok') {
-      streams.diagnostic(`wc: cannot open ${quoteShell(filesFrom)} for reading: ${source.kind === 'denied' ? 'Permission denied' : 'No such file or directory'}`);
+      streams.diagnostic(`wc: cannot open ${quoteShell(filesFrom)} for reading: ${readFailureText(source)}`);
       streams.exitCode = 1;
       return streams.result();
     }
@@ -129,7 +129,6 @@ export function runWc(args: readonly string[], io: CoreutilsIO): CoreutilsRun {
     names = ['-'];
   }
 
-  const rows: Array<{ counts: Counts; label: string | null }> = [];
   const sums: Counts = { lines: 0, words: 0, chars: 0, bytes: 0, maxLine: 0 };
   let regularBytes = 0;
   let usesStdin = false;
@@ -176,9 +175,8 @@ export function runWc(args: readonly string[], io: CoreutilsIO): CoreutilsRun {
     if (result.counts === null) continue;
     for (const key of ['lines', 'words', 'chars', 'bytes'] as const) sums[key] += result.counts[key];
     sums.maxLine = Math.max(sums.maxLine, result.counts.maxLine);
-    rows.push({ counts: result.counts, label: result.name === '-' && operands.length === 0 && filesFrom === null ? null : result.name });
+    if (total !== 'only') streams.stdout(line(result.counts, result.name === '-' && operands.length === 0 && filesFrom === null ? null : result.name));
   }
-  if (total !== 'only') for (const row of rows) streams.stdout(line(row.counts, row.label));
   const showTotal = total === 'always' || total === 'only' || (total === 'auto' && names.length > 1);
   if (showTotal) streams.stdout(line(sums, total === 'only' ? null : 'total'));
   return streams.result();

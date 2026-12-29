@@ -24,14 +24,14 @@ export function* walkAcls(
   const refused = host.refusal(absolute);
   const link = refused === null ? host.vfs.resolveInode(absolute, false) : null;
   if (link === null) {
-    yield { kind: 'failed', path, reason: refused ?? 'No such file or directory' };
+    yield { kind: 'failed', path, reason: refused ?? host.vfs.absenceOf(absolute) };
     return;
   }
   const isLink = link.type === 'symlink';
   const follows = !isLink || how.mode === 'logical' || (how.mode === 'default' && depth === 0);
   const inode = follows ? host.vfs.resolveInode(absolute, true) : link;
   if (inode === null) {
-    yield { kind: 'failed', path, reason: 'No such file or directory' };
+    yield { kind: 'failed', path, reason: host.vfs.absenceOf(absolute) };
     return;
   }
   if (follows) yield { kind: 'file', file: { path, absolute, inode } };

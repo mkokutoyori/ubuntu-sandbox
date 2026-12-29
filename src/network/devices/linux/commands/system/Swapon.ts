@@ -149,7 +149,7 @@ function activate(ctx: LinuxCommandContext, request: ActivationRequest): { lines
   const inode = executor.vfs.resolveInode(abs);
   if (!inode) {
     if (request.ifExists) return { lines, failed: false };
-    return { lines: [`swapon: cannot open ${request.given}: No such file or directory`], failed: true };
+    return { lines: [`swapon: cannot open ${request.given}: ${executor.vfs.absenceOf(abs)}`], failed: true };
   }
   if (executor.userMgr.currentUid !== 0) return { lines: [`swapon: ${abs}: swapon failed: Operation not permitted`], failed: true };
   if ((inode.permissions & 0o077) !== 0) {
@@ -294,7 +294,7 @@ export function runSwapoff(ctx: LinuxCommandContext, args: string[]): Outcome {
       continue;
     }
     failed = true;
-    const reason = ctx.executor.vfs.exists(abs) ? 'Invalid argument' : 'No such file or directory';
+    const reason = ctx.executor.vfs.exists(abs) ? 'Invalid argument' : ctx.executor.vfs.absenceOf(abs);
     lines.push(`swapoff: ${given}: swapoff failed: ${reason}`);
   }
   return { output: lines.join('\n'), exitCode: failed ? 4 : 0 };

@@ -1,3 +1,4 @@
+import { errnoNumber, strerror, type Errno } from '@/network/core/Errno';
 import {
   checkAccessDirective, DEFAULT_ACCESS_SETTINGS, NGINX_ACCESS_DIRECTIVES, resolveAccessSettings, type NginxAccessSettings,
 } from './NginxAccess';
@@ -71,7 +72,13 @@ export type NginxParseResult =
 
 export interface NginxFileSource {
   read(path: string): string | null;
+  absenceErrno?(path: string): Errno;
   list(dir: string): string[] | null;
+}
+
+export function openFailure(files: Pick<NginxFileSource, 'absenceErrno'>, path: string): string {
+  const errno = files.absenceErrno?.(path) ?? 'ENOENT';
+  return `open() "${path}" failed (${errnoNumber(errno)}: ${strerror(errno)})`;
 }
 
 const SCRIPT_ONLY = new Set(['set', 'rewrite', 'break', 'return']);
@@ -494,7 +501,7 @@ export function parseNginxConfig(source: NginxFileSource, path = NGINX_CONF_PATH
   if (text === null) {
     return {
       ok: false,
-      error: { message: `nginx: [emerg] open() "${path}" failed (2: No such file or directory)` },
+      error: { message: `nginx: [emerg] ${openFailure(source, path)}` },
     };
   }
   beginVariableCollection();

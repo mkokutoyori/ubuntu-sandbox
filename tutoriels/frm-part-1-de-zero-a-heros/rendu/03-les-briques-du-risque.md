@@ -113,23 +113,114 @@ La théorie dit que, dans un monde **sans** impôts, sans frais et sans faillite
 
 Avant de se couvrir, l'entreprise doit surtout savoir **quel risque elle veut garder**. Une compagnie aérienne peut couvrir son carburant. Mais si tous ses concurrents ne le font pas et que le pétrole s'effondre, c'est elle qui aura les billets les plus chers.
 
+### Un RAROC de bout en bout
+
+Le calcul de Malik était trop facile. Voici celui qui vous attend. La Banque Tamarin envisage un prêt de 100 millions. Il rapporte une marge de 2,4 % une fois le financement payé, coûte 0,6 million de frais, a une PD de 1,2 % et une LGD de 40 %. Le capital économique est de 7,5 millions, placé sans risque à 3 %. L'impôt est de 25 %.
+
+| Étape | Calcul | Millions |
+|-------|--------|---------:|
+| marge | 100 × 2,4 % | 2,400 |
+| − frais | | −0,600 |
+| − perte attendue | 100 × 1,2 % × 40 % | −0,480 |
+| + revenu du capital | 7,5 × 3 % | 0,225 |
+| = avant impôt | | 1,545 |
+| = après impôt | × 0,75 | **1,159** |
+
+RAROC = 1,159 ÷ 7,5 = **15,45 %**. Si le taux critique est de 12 %, on prête. Remarquez ce qui n'est **pas** dans le tableau : la perte inattendue. Elle n'est pas un coût de l'année. Elle est au dénominateur, sous le nom de capital.
+
+::: warning
+Deux oublis fréquents, et chacun a sa mauvaise réponse à l'examen : ne pas retirer la **perte attendue**, et ne pas ajouter le **revenu du capital**.
+:::
+
+### Se couvrir avec un contrat, ou avec une usine
+
+Verrières SA vend un tiers de ses bocaux aux États-Unis. Elle a deux façons de se protéger contre une baisse du dollar :
+
+- une couverture **financière** : vendre des dollars à terme. Rapide, réversible, à renouveler sans cesse ;
+- une couverture **opérationnelle** (*operational, natural hedge*) : fabriquer aux États-Unis, ou emprunter en dollars. Ses coûts baisseront en même temps que ses ventes. Lente, chère, mais durable.
+
+On distingue de même une couverture **statique** (*static hedge*), que l'on pose et que l'on oublie, et une couverture **dynamique** (*dynamic hedge*), que l'on ajuste sans arrêt. Le chapitre 40 vous guérira de l'idée que la seconde est toujours meilleure.
+
+### Ce que l'on sait ne pas savoir
+
+Une petite classification, popularisée par un ministre américain, rend de grands services :
+
+| | Exemple |
+|---|---|
+| **connu** (*known known*) | nos prêts en retard, aujourd'hui |
+| **inconnu identifié** (*known unknown*) | le cours du dollar dans un an |
+| **inconnu insoupçonné** (*unknown unknown*) | ce à quoi personne n'a pensé dans cette salle |
+
+On **mesure** les deux premiers. Contre le troisième, un modèle ne peut rien. Il reste du capital, de la liquidité, des tests de résistance, et une question à poser en réunion : « qu'est-ce qui nous surprendrait ? »
+
 ### À l'examen
 
 ::: exam-question
-**Question.** Une banque a prêté 5 millions d'euros à une entreprise dont la probabilité de défaut à un an est de 1,5 %, avec un taux de recouvrement de 35 %. Quelle est la perte attendue à un an ?
+**Question 1.** Une banque a prêté 5 millions d'euros à une entreprise dont la probabilité de défaut à un an est de 1,5 %, avec un taux de recouvrement de 35 %. Quelle est la perte attendue à un an ?
 
 **A.** 75 000 euros\
-**B.** 26 250 euros\
-**C.** 48 750 euros\
-**D.** 3 250 000 euros
+**B.** 48 750 euros\
+**C.** 3 250 000 euros\
+**D.** 26 250 euros
+:::
+
+::: exam-question
+**Question 2.** Un prêt de 50 millions rapporte une marge nette de financement de 1,2 million. Les frais sont de 0,3 million, la perte attendue de 0,25 million, le capital économique de 4 millions. Il n'y a ni impôt ni revenu du capital. Quel est le RAROC ?
+
+**A.** 30,00 %\
+**B.** 22,50 %\
+**C.** 16,25 %\
+**D.** 1,30 %
+:::
+
+::: exam-question
+**Question 3.** Un constructeur européen, qui vend beaucoup au Brésil, y ouvre une usine et emprunte en reals. Comment appelle-t-on cette protection ?
+
+**A.** Une couverture opérationnelle.\
+**B.** Un refus du risque de change.\
+**C.** Un transfert du risque de crédit.\
+**D.** Une couverture financière par dérivés.
+:::
+
+::: exam-question
+**Question 4.** Mille prêts identiques et indépendants sont remplacés par mille prêts identiques accordés dans une seule vallée industrielle. La probabilité de défaut de chacun ne change pas. Qu'est-ce qui change ?
+
+**A.** Les deux augmentent dans la même proportion.\
+**B.** Rien, puisque les probabilités de défaut sont les mêmes.\
+**C.** La perte attendue augmente, pas la perte inattendue.\
+**D.** La perte inattendue augmente, pas la perte attendue.
 :::
 
 ::: exam-answer
-**Question, réponse C** *(F1)*. 5 000 000 × 1,5 % × (1 − 35 %).
+**Question 1, réponse B** *(F1)*. 5 000 000 × 1,5 % × (1 − 35 %).
 
 **A** : Ce calcul oublie que l'on récupère une partie de la somme.\
-**B** : Ce calcul utilise le taux de recouvrement à la place de la perte en cas de défaut.\
-**D** : C'est la perte si le défaut se produit, sans sa probabilité.
+**C** : C'est la perte si le défaut se produit, sans sa probabilité.\
+**D** : Ce calcul utilise le taux de recouvrement à la place de la perte en cas de défaut.
+:::
+
+::: exam-answer
+**Question 2, réponse C** *(F2)*. (1,2 − 0,3 − 0,25) ÷ 4.
+
+**A** : Ce calcul oublie à la fois les frais et la perte attendue.\
+**B** : Ce calcul oublie la perte attendue.\
+**D** : On divise par le capital économique, pas par le montant du prêt.
+:::
+
+::: exam-answer
+**Question 3, réponse A** *(F1)*. Ses coûts et sa dette baissent en même temps que ses ventes.
+
+**B** : L'éviter serait de ne plus vendre au Brésil.\
+**C** : Le risque visé est celui du change.\
+**D** : Aucun contrat à terme ni option n'a été signé.
+:::
+
+::: exam-answer
+**Question 4, réponse D** *(F1)*. La corrélation agit sur la dispersion, pas sur la moyenne.
+
+**A** : La moyenne ne dépend pas de la corrélation.\
+**B** : Les défauts groupés rendent les mauvaises années bien pires.\
+**C** : EL = PD × LGD × EAD : aucun de ces termes n'a bougé.
 :::
 
 ::: summary

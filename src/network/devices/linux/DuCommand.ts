@@ -118,7 +118,7 @@ function parseDuArguments(ctx: ShellContext, args: readonly string[]): { opts: D
       }
       case 'X': case 'exclude-from': {
         const text = ctx.vfs.readFile(ctx.vfs.normalizePath(argument ?? '', ctx.cwd));
-        if (text === null) return `du: ${argument ?? ''}: No such file or directory\n${TRY_HELP}`;
+        if (text === null) return `du: ${argument ?? ''}: ${ctx.vfs.absenceOf(ctx.vfs.normalizePath(argument ?? '', ctx.cwd))}\n${TRY_HELP}`;
         opts.patterns.push(...text.split('\n').filter((line) => line !== ''));
         break;
       }
@@ -166,7 +166,7 @@ export function runDu(ctx: ShellContext, args: string[], stdin: string | undefin
     if (opts.files0From === '-') text = stdin ?? '';
     else text = ctx.vfs.readFile(ctx.vfs.normalizePath(opts.files0From, ctx.cwd));
     if (text === null) {
-      fail(`du: cannot open ${quoteLocale(opts.files0From)} for reading: No such file or directory`);
+      fail(`du: cannot open ${quoteShell(opts.files0From)} for reading: ${ctx.vfs.absenceOf(ctx.vfs.normalizePath(opts.files0From, ctx.cwd))}`);
       return streams.result();
     }
     const names = text.split('\0');

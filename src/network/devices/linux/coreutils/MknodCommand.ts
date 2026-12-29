@@ -1,3 +1,4 @@
+import { strerror } from '@/network/core/Errno';
 import { applyMode, compileMode } from '../ChmodMode';
 import { getoptDiagnostic, shortOptions, type LongOption } from '../commands/Getopt';
 import { actorOf, type ShellContext } from '../LinuxFileCommands';
@@ -71,15 +72,14 @@ export function runMknod(ctx: ShellContext, args: readonly string[]): CoreutilsR
     if (ctx.uid !== 0) return failure(streams, `mknod: ${operands[0]}: Operation not permitted`);
   }
   const path = ctx.vfs.path(operands[0], ctx.cwd, actorOf(ctx));
-  if (path.exists() || path.lexists()) return failure(streams, `mknod: ${operands[0]}: File exists`);
-  const parent = path.parent().inode();
-  if (parent === null) return failure(streams, `mknod: ${operands[0]}: No such file or directory`);
-  if (parent.type !== 'directory') return failure(streams, `mknod: ${operands[0]}: Not a directory`);
+  if (path.entry().lexists()) return failure(streams, `mknod: ${operands[0]}: File exists`);
+  const unreachable = path.traversalRefusal() ?? (path.namedAsDirectory ? path.absence() : null);
+  if (unreachable !== null) return failure(streams, `mknod: ${operands[0]}: ${unreachable}`);
   if (!path.acceptsCreation()) return failure(streams, `mknod: ${operands[0]}: Permission denied`);
   const created = kind === 'fifo'
     ? ctx.vfs.createFifo(path.value, finalMode, ctx.uid, ctx.gid)
     : ctx.vfs.createDevice(path.value, kind, major, minor, finalMode, ctx.uid, ctx.gid);
-  if (!created) return failure(streams, `mknod: ${operands[0]}: No such file or directory`);
+  if (!created) return failure(streams, `mknod: ${operands[0]}: ${strerror(ctx.vfs.writeErrno)}`);
   return streams.result();
 }
 

@@ -65,40 +65,108 @@ Les obligations notées sous BBB−/Baa3 sont dites **à haut rendement** (*high
 
 Enfin, le **risque d'événement** (*event risk*) : un rachat à crédit charge soudain l'entreprise de dettes, et les anciens porteurs découvrent qu'ils détiennent un tout autre risque.
 
+### Les trois courbes, sur un même exemple
+
+Taux zéro continus : 3,0 % à un an, 3,6 % à deux ans, 4,1 % à trois ans.
+
+- **À terme**, deuxième année : 3,6 × 2 − 3,0 = **4,2 %**. Troisième année : 4,1 × 3 − 3,6 × 2 = **5,1 %**.
+- **Au pair**, à trois ans : on cherche le coupon annuel *c* qui donne un prix de 100. Les facteurs d'actualisation valent 0,9704, 0,9305 et 0,8843. Donc :
+
+$$ c = \frac{1-d_3}{d_1+d_2+d_3} $$
+
+c = 0,1157 ÷ 2,7852 = **4,16 %** par an.
+
+<figure><img src="figures/courbes-de-taux.svg" alt="Taux à terme, taux zéro et taux au pair"/><figcaption>Une courbe qui monte : le taux à terme tire la moyenne vers le haut</figcaption></figure>
+
+::: info
+Ce taux au pair est en composition **annuelle**, et les taux zéro en composition **continue**. Pour les comparer, on convertit : ln(1 + 4,16 %) = 4,07 %, un peu sous les 4,1 % du taux zéro. L'ordre est respecté.
+:::
+
+La même formule donne le **taux d'un swap**. Gardez-la, elle resservira au chapitre 29.
+
+### Que paie vraiment un écart de crédit ?
+
+Une obligation BBB rapporte 2,2 % de plus que l'État. Sa probabilité de défaut est de 0,4 % par an, et l'on récupère 40 %. La perte attendue n'est que de 0,4 × 0,6 = **0,24 %** par an. Où passent les 1,96 % restants ?
+
+- ces obligations sont moins **liquides** ;
+- les défauts arrivent **ensemble**, en récession, quand on en a le moins besoin : ce risque-là ne se diversifie pas ;
+- les pertes sont **asymétriques** : on gagne un peu, ou l'on perd beaucoup ;
+- et parfois, les impôts diffèrent.
+
+Retenez l'idée : l'écart de crédit est **bien supérieur** à la perte attendue des bonnes notes.
+
+### Quand l'entreprise n'arrive plus à payer
+
+Le défaut n'est pas toujours une porte qui claque. Elle peut proposer un **échange** (*distressed exchange*) : de nouveaux titres, moins généreux, contre les anciens. Les agences le comptent comme un défaut. Et le taux de **recouvrement** dépend surtout de deux choses : le **rang** de la créance (les garanties d'abord, les subordonnées ensuite) et la **conjoncture**. Quand les défauts sont nombreux, on récupère moins.
+
 ### À l'examen
 
 ::: exam-question
 **Question 1.** Les taux zéro continus à 2 et 5 ans sont de 3,0 % et 3,9 %. Quel est le taux à terme entre la deuxième et la cinquième année ?
 
-**A.** 2,70 %\
-**B.** 3,45 %\
+**A.** 3,45 %\
+**B.** 4,80 %\
 **C.** 4,50 %\
-**D.** 4,80 %
+**D.** 2,70 %
 :::
 
 ::: exam-question
 **Question 2.** Une entreprise en bonne santé annonce son rachat, financé par une dette énorme. Ses anciennes obligations perdent 12 % en un jour, sans défaut. Quel risque s'est matérialisé ?
 
-**A.** Le risque de taux, car le taux sans risque a augmenté.\
-**B.** Le risque d'événement, par la hausse de l'écart de crédit.\
+**A.** Le risque de remboursement anticipé, car la dette est rachetée.\
+**B.** Le risque de taux, car le taux sans risque a augmenté.\
 **C.** Le risque de défaut, puisque le prix a fortement baissé.\
-**D.** Le risque de remboursement anticipé, car la dette est rachetée.
+**D.** Le risque d'événement, par la hausse de l'écart de crédit.
+:::
+
+::: exam-question
+**Question 3.** Les facteurs d'actualisation à 1 et 2 ans sont de 0,96 et 0,915. Quel est le taux au pair annuel à 2 ans ?
+
+**A.** 4,53 %\
+**B.** 4,92 %\
+**C.** 4,25 %\
+**D.** 4,54 %
+:::
+
+::: exam-question
+**Question 4.** L'écart de rendement d'une obligation A est de 1,3 % par an, pour une perte attendue de 0,1 %. Quelle est la meilleure explication ?
+
+**A.** La perte attendue est calculée sans tenir compte de la probabilité.\
+**B.** Les investisseurs sont aussi payés pour la liquidité et un risque commun.\
+**C.** L'obligation est forcément mal évaluée, et il faut l'acheter.\
+**D.** L'émetteur verse volontairement un coupon plus élevé que le marché.
 :::
 
 ::: exam-answer
 **Question 1, réponse C** *(M16)*. (3,9 × 5 − 3,0 × 2) ÷ 3.
 
-**A** : On divise par la durée de la période, 3 ans.\
-**B** : Une moyenne ne respecte pas l'arbitrage, et le taux à terme doit dépasser 3,9 %.\
-**D** : Ce calcul ajoute l'écart des taux sans tenir compte des durées.
+**A** : Une moyenne ne respecte pas l'arbitrage, et le taux à terme doit dépasser 3,9 %.\
+**B** : Ce calcul ajoute l'écart des taux sans tenir compte des durées.\
+**D** : On divise par la durée de la période, 3 ans.
 :::
 
 ::: exam-answer
-**Question 2, réponse B** *(M17)*. La structure financière change soudain, et le marché exige un rendement plus élevé.
+**Question 2, réponse D** *(M17)*. La structure financière change soudain, et le marché exige un rendement plus élevé.
 
-**A** : L'énoncé n'en parle pas ; la cause est propre à l'entreprise.\
-**C** : Aucun paiement n'a été manqué.\
-**D** : Un remboursement au nominal ne provoquerait pas une telle chute.
+**A** : Un remboursement au nominal ne provoquerait pas une telle chute.\
+**B** : L'énoncé n'en parle pas ; la cause est propre à l'entreprise.\
+**C** : Aucun paiement n'a été manqué.
+:::
+
+::: exam-answer
+**Question 3, réponse A** *(M16)*. (1 − 0,915) ÷ (0,96 + 0,915).
+
+**B** : C'est le taux à terme de la deuxième année.\
+**C** : Il faut diviser par la somme des facteurs, pas par 2.\
+**D** : C'est le taux zéro à 2 ans en composition annuelle.
+:::
+
+::: exam-answer
+**Question 4, réponse B** *(M17)*. Les défauts se produisent ensemble : ce risque ne se diversifie pas.
+
+**A** : Par définition, elle inclut la probabilité de défaut.\
+**C** : Un écart plus grand que la perte attendue est la règle, pas une anomalie.\
+**D** : C'est le marché qui fixe cet écart à travers le prix.
 :::
 
 ::: summary
@@ -107,4 +175,5 @@ Enfin, le **risque d'événement** (*event risk*) : un rachat à crédit charge 
 - FRA : le payeur du fixe gagne si les taux montent.
 - *Callable* : avantage pour l'**émetteur**. *Putable*, *convertible* : pour le **porteur**.
 - Défaut et **écart de crédit** : deux risques différents. *Fallen angel* : dégradée en haut rendement.
+- **Taux au pair** : (1 − d~n~) ÷ Σd. L'écart de crédit dépasse largement la perte attendue.
 :::

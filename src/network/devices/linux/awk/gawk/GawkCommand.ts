@@ -1,3 +1,4 @@
+import { strerror } from '@/network/core/Errno';
 import { shortOptions, type LongOption } from '@/network/devices/linux/commands/Getopt';
 import type { Place } from './GawkAst';
 import { extensionNamed, type Extension } from './GawkExtensions';
@@ -28,6 +29,7 @@ const LONG_OPTIONS: readonly LongOption[] = [
   plain('non-decimal-data', 'n'), plain('no-optimize', 's'), plain('nostalgia', ''), plain('optimize', 'O'), plain('posix', 'P'), optional('pretty-print', 'o'), optional('profile', 'p'),
   plain('re-interval', 'r'), plain('sandbox', 'S'), valued('source', 'e'), plain('traditional', 'c'), plain('use-lc-numeric', 'N'), plain('version', 'V'),
 ];
+const ABSENCES: ReadonlySet<string> = new Set([strerror('ENOENT'), strerror('ENOTDIR'), strerror('ELOOP')]);
 const NOT_SIMULATED: Readonly<Record<string, string>> = { M: '--bignum', D: '--debug', g: '--gen-pot', o: '--pretty-print', p: '--profile' };
 
 const COPYRIGHT = `Copyright (C) 1989, 1991-2020 Free Software Foundation.
@@ -215,14 +217,14 @@ class GawkCommand {
 
   private locate(name: string): { readonly path: string; readonly text: string } | { readonly problem: string } {
     const directories = name.includes('/') ? [''] : (this.host.environment.AWKPATH || DEFAULT_PATH).split(':').map((directory) => (directory === '' || directory === '.' ? './' : `${directory}/`));
-    let problem = 'No such file or directory';
+    let problem = strerror('ENOENT');
     for (const suffix of ['', '.awk']) {
       if (suffix !== '' && (this.request.letters.has('c') || this.request.letters.has('P'))) break;
       for (const directory of directories) {
         const path = `${directory === './' ? '' : directory}${name}${suffix}`;
         const found = this.host.read(path);
         if ('text' in found) return { path, text: found.text };
-        if (found.problem !== 'No such file or directory') problem = found.problem;
+        if (name.includes('/') || !ABSENCES.has(found.problem)) problem = found.problem;
       }
     }
     return { problem };
@@ -243,7 +245,7 @@ class GawkCommand {
     },
     load: (name) => {
       const extension = extensionNamed(name);
-      if (extension === null) return `No such file or directory`;
+      if (extension === null) return strerror('ENOENT');
       Object.assign(this.extensions, extension);
       return null;
     },

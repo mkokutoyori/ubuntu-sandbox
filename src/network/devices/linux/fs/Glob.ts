@@ -181,6 +181,7 @@ export interface GlobFileSystem {
 
 export interface GlobOptions {
   readonly noCheck?: boolean;
+  readonly marksDirectories?: boolean;
   readonly home?: string;
   readonly dotglob?: boolean;
   readonly nocaseglob?: boolean;
@@ -248,7 +249,8 @@ export function globPaths(fs: GlobFileSystem, pattern: string, options: GlobOpti
   expandComponents(fs, absolute ? '/' : '', components, 0, found, options);
   const trailing = effective.endsWith('/') && effective.length > 1;
   const sorted = [...found].sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
-  const matches = trailing ? sorted.filter((path) => fs.isDirectory(path)).map((path) => `${path}/`) : sorted;
+  const wanted = trailing && options.marksDirectories !== true ? sorted.filter((path) => fs.isDirectory(path)) : sorted;
+  const matches = trailing ? wanted.map((path) => (fs.isDirectory(path) ? `${path}/` : path)) : wanted;
   if (matches.length === 0 && options.noCheck === true) return [pattern];
   return matches;
 }

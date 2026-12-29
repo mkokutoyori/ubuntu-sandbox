@@ -74,6 +74,7 @@ interface FsEquipment {
   setOverwrittenFileRanges?: (path: string, ranges: readonly ByteRange[]) => void;
   appendSystemFile?: (path: string, content: string, uid?: number, gid?: number) => boolean;
   deleteFileFromEditor?: (path: string) => boolean;
+  isBlockDevice?: (path: string) => boolean;
   createFileAsOracle?: (path: string, content: string, options: { declaredSizeBytes?: number; mode?: number; exclusive?: boolean }) => 'written' | 'refused' | Errno;
   makeDirectoryAsOracle?: (path: string) => boolean;
   directoryIsSearchableAsOracle?: (path: string) => boolean;
@@ -129,6 +130,10 @@ function writeAsOracle(
     return true;
   }
   return dev.installSystemFile(path, content, ORACLE_OS_UID, ORACLE_OS_GID, mode, placed);
+}
+
+function releaseAsmDisk(dev: FsEquipment, path: string): void {
+  if (dev.isBlockDevice?.(path) !== true) dev.deleteFileFromEditor?.(path);
 }
 
 const BROKER_CONFIGURATION_FILE_BYTES = 8192;
@@ -356,14 +361,13 @@ export class OracleFilesystemSync {
 
       this.bus.subscribe('oracle.asm.disk-dropped', (e) => {
         const dev = this.dev(e.payload.deviceId);
-        if (!dev?.deleteFileFromEditor) return;
-        dev.deleteFileFromEditor(e.payload.path);
+        if (dev !== undefined) releaseAsmDisk(dev, e.payload.path);
       }),
 
       this.bus.subscribe('oracle.asm.diskgroup-dropped', (e) => {
         const dev = this.dev(e.payload.deviceId);
-        if (!dev?.deleteFileFromEditor) return;
-        for (const p of e.payload.diskPaths) dev.deleteFileFromEditor(p);
+        if (dev === undefined) return;
+        for (const p of e.payload.diskPaths) releaseAsmDisk(dev, p);
       }),
 
       this.bus.subscribe('oracle.audit.recorded', (e) => {

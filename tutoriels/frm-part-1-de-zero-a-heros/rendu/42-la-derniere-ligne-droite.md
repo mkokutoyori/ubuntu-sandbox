@@ -1,7 +1,7 @@
 # Partie 6 : Le grand jour {.part}
 
 ::: part-intro
-Vous savez. Il reste à le montrer en quatre heures, en anglais, devant un écran. Cette partie contient un plan de révision, quelques règles de conduite, et surtout un **examen blanc complet**, dans les conditions du vrai.
+Vous savez. Il reste à le montrer en quatre heures, en anglais, devant un écran. Cette partie contient un plan de révision, quelques règles de conduite, et surtout **deux examens blancs complets**, dans les conditions du vrai.
 :::
 
 ## La dernière ligne droite
@@ -18,8 +18,9 @@ Le GARP parle d'environ 240 heures. À douze heures par semaine :
 | 3 à 6 | analyse quantitative | un chapitre tous les trois jours, crayon en main |
 | 7 à 11 | marchés et produits | beaucoup de calculs courts, tous les jours |
 | 12 à 16 | évaluation et modèles | la partie qui rapporte le plus de points |
-| 17 | examen blanc, puis analyse des erreurs | quatre heures d'affilée |
-| 18 et 19 | reprise des points faibles | formules, TP refaits de zéro |
+| 17 | premier examen blanc, puis analyse des erreurs | quatre heures d'affilée |
+| 18 | reprise des points faibles | formules, TP refaits de zéro |
+| 19 | second examen blanc, dernières corrections | quatre heures d'affilée, encore |
 | 20 | révision légère, sommeil | non, on n'apprend pas GARCH la veille |
 
 ::: remember

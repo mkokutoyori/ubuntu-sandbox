@@ -133,7 +133,7 @@ const CASES: ReadonlyArray<readonly [string, string]> = [
   ["cp -t nofile words", "cp: target directory 'nofile': No such file or directory\n[1]"],
   ["cp -t words words", "cp: target directory 'words': Not a directory\n[1]"],
   ["cp --parents sub/b.log sub/deep ; ls -1R sub/deep", "sub/deep:\nc.txt\nsub\n\nsub/deep/sub:\nb.log\n[0]"],
-  ["cp -rv --backup=numbered sub sub ; ls -1", "'sub' -> 'sub/sub'\n'sub/deep' -> 'sub/sub/deep'\n'sub/deep/c.txt' -> 'sub/sub/deep/c.txt'\n'sub/empty' -> 'sub/sub/empty'\n'sub/b.log' -> 'sub/sub/b.log'\na.txt\nbig\ndang\ndlnk\nlist0\nlnk\nlnk2\nnums\nsub\nwords\nz\n[0]"],
+  ["cp -rv --backup=numbered sub sub ; ls -1", "'sub' -> 'sub/sub'\n'sub/deep' -> 'sub/sub/deep'\n'sub/deep/c.txt' -> 'sub/sub/deep/c.txt'\n'sub/empty' -> 'sub/sub/empty'\n'sub/b.log' -> 'sub/sub/b.log'\ncp: cannot copy a directory, 'sub', into itself, 'sub/sub'\na.txt\nbig\ndang\ndlnk\nlist0\nlnk\nlnk2\nnums\nsub\nwords\nz\n[0]"],
   ["cp -ab words nums ; ls -1 nums*", "nums\nnums~\n[0]"],
   ["cp --attributes-only words c1 ; wc -c c1", "0 c1\n[0]"],
   ["cp --reflink=always words c1", "cp: failed to clone 'c1' from 'words': Operation not supported\n[1]"],

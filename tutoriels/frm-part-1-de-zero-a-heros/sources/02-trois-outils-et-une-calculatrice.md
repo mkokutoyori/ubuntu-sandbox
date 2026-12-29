@@ -113,6 +113,41 @@ La calculatrice raisonne en trésorerie : pour **recevoir** 300 par an, il faut 
 
 Réglez aussi l'affichage sur **au moins cinq décimales** (`2ND` `FORMAT` 5 `ENTER`). En finance, l'arrondi trop précoce est un tueur silencieux.
 
+### Comparer deux offres
+
+Deux banques vous courtisent. La première offre 5,85 %, versés **chaque mois**. La seconde, 6 %, versés **une fois par an**. Laquelle choisir ?
+
+On ne compare des taux qu'après les avoir mis dans la même unité. La plus commode est le **taux annuel effectif** (*effective annual rate*, EAR) : ce que l'on gagne réellement en un an.
+
+$$ EAR = \left(1+\frac{r}{m}\right)^{m} - 1 $$
+
+Première banque : (1 + 0,0585/12)¹² − 1 = **{{= ((1+0.0585/12)**12-1)*100 ; 3}} %**. Seconde : 6 %. La seconde est annoncée plus haut, et elle est pourtant battue, de très peu.
+
+### La moyenne qui ment
+
+Un fonds gagne 50 % la première année, et perd 40 % la seconde. « Cinq pour cent par an en moyenne ! » annonce la brochure. Faites le calcul avec 100 euros : 100 × 1,5 × 0,6 = **90**.
+
+- La **moyenne arithmétique** (*arithmetic mean*) : (50 − 40) ÷ 2 = 5 %. Elle répond à : « que peut-on attendre d'**une** année ? »
+- La **moyenne géométrique** (*geometric mean*) : √(1,5 × 0,6) − 1 = **{{= (sqrt(0.9)-1)*100 ; 2}} %** par an. Elle répond à : « à quel rythme mon argent a-t-il **grandi** ? »
+
+La seconde est toujours inférieure ou égale à la première, et l'écart grandit avec la volatilité : environ σ²/2. Gardez ce σ²/2 dans un coin de votre tête. Il ressortira, sans prévenir, au chapitre 39.
+
+### Cinq minutes d'échauffement
+
+Calculatrice en main, sans regarder les réponses :
+
+1. la valeur aujourd'hui de 10 000 euros reçus dans 7 ans, à 4 % annuel ;
+2. la même, à 4 % **continu** ;
+3. le taux annuel qui double une somme en 10 ans ;
+4. le taux continu équivalent à 5 % versés chaque trimestre ;
+5. la volatilité sur 10 jours, si elle est de 1,4 % par jour.
+
+::: info
+**Réponses.** 1 : 10 000 ÷ 1,04⁷ = {{= 10000/1.04**7 ; 2}}. 2 : 10 000 e^−0,28^ = {{= 10000*exp(-0.28) ; 2}}. 3 : 2^1/10^ − 1 = {{= (2**0.1-1)*100 ; 2}} %. 4 : 4 × ln(1,0125) = {{= 4*ln(1.0125)*100 ; 3}} %. 5 : 1,4 × √10 = {{= 1.4*sqrt(10) ; 2}} %.
+:::
+
+Cinq sur cinq ? Vous possédez déjà la moitié des gestes de l'examen. Une erreur ? Refaites-la maintenant : elle est gratuite aujourd'hui.
+
 ### À l'examen
 
 {{drill:ch02}}
@@ -124,4 +159,5 @@ Réglez aussi l'affichage sur **au moins cinq décimales** (`2ND` `FORMAT` 5 `EN
 - Les rendements **logarithmiques** s'additionnent dans le temps.
 - La volatilité grandit avec la **racine** du temps, la moyenne avec le temps.
 - Calculatrice : `P/Y` = 1, cinq décimales, et la même jusqu'au jour J.
+- Pour comparer deux taux : le **taux annuel effectif**. Pour mesurer une croissance : la moyenne **géométrique**.
 :::

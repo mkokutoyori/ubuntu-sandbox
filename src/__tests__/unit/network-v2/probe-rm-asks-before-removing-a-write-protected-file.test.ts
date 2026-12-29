@@ -67,7 +67,7 @@ describe('rm asks before it removes a write-protected file', () => {
   it('on a terminal with nobody to answer, the question is asked and the file stays', async () => {
     const s = await withCamille();
     expect(await asCamille(s, 'cd; touch a b; chmod 444 a; rm a b; echo \\$?; ls')).toBe(
-      "rm: remove write-protected regular empty file 'a'? \n0\na",
+      "rm: remove write-protected regular empty file 'a'? 0\na",
     );
   });
 
@@ -84,14 +84,14 @@ describe('rm asks before it removes a write-protected file', () => {
   it('a write-protected directory is asked about before rm -r descends into it', async () => {
     const s = await withCamille();
     expect(await asCamille(s, 'cd; mkdir -p d/e; touch d/e/f; chmod 555 d/e; rm -r d; echo \\$?; ls -d d/e')).toBe(
-      "rm: descend into write-protected directory 'd/e'? \n0\nd/e",
+      "rm: descend into write-protected directory 'd/e'? 0\nd/e",
     );
   });
 
   it('an empty directory is asked once by rm -ri', async () => {
     const s = server();
     expect(await s.executeCommand('mkdir /tmp/v; echo y | rm -ri /tmp/v; ls -d /tmp/v')).toBe(
-      "rm: remove directory '/tmp/v'? \nls: cannot access '/tmp/v': No such file or directory",
+      "rm: remove directory '/tmp/v'? ls: cannot access '/tmp/v': No such file or directory",
     );
   });
 

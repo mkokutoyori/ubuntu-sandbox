@@ -4,3 +4,10 @@ Pendant une mission d'assurance sur la paie, l'évaluation des risques révèle 
 - L'ignorer, puisque la cybersécurité n'était pas l'objet de la mission inscrite au plan. | Le sujet identifié en cours de mission fait partie des cas d'application.
 - Appliquer toutes les exigences sans exception, même celles qui sont sans rapport avec la paie. | Les exigences non pertinentes peuvent être écartées, avec une justification conservée.
 - Remettre la question à une mission de conseil, où l'Exigence deviendra obligatoire. | C'est l'inverse : elle est obligatoire pour l'assurance et recommandée pour le conseil.
+
+# C1 (Exigences Thématiques)
+Une équipe évalue le programme de lutte contre la corruption de son organisation, en appliquant l'Exigence Thématique. Elle tombe sur des indices sérieux de pots-de-vin. Que faut-il en penser ?
++ L'Exigence sert à évaluer le programme ; l'enquête suit une autre procédure. | Elle ne couvre pas la conduite des enquêtes : les indices se transmettent selon la voie prévue.
+- L'Exigence impose à l'équipe de mener elle-même l'enquête jusqu'à son terme. | L'enquête est expressément hors de son champ.
+- L'Exigence cesse de s'appliquer dès qu'un indice de corruption est découvert. | La mission d'assurance garde ses exigences ; les indices suivent leur propre chemin.
+- L'Exigence garantit que l'équipe a détecté tous les actes de corruption. | Elle précise au contraire qu'elle ne donne pas d'assurance absolue.

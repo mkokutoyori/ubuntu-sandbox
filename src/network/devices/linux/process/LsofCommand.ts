@@ -28,8 +28,23 @@ export interface LsofRow {
 
 export interface LsofHost {
   uidOf(name: string): number | null;
-  fileExists(path: string): boolean;
+  statFailure(path: string): string | null;
+  linkAt(path: string): string | null;
   absolute(path: string): string;
+}
+
+const MOST_LINKS = 20;
+
+function withoutLinks(path: string, host: LsofHost, followed = 0): string {
+  if (followed > MOST_LINKS) return path;
+  let assembled = path.startsWith('/') ? '/' : '';
+  let given = assembled;
+  for (const part of path.split('/').filter((name) => name !== '')) {
+    given = given === '' || given === '/' ? `${given}${part}` : `${given}/${part}`;
+    const target = host.linkAt(given) ?? part;
+    assembled = target.startsWith('/') ? target : assembled === '' || assembled === '/' ? `${assembled}${target}` : `${assembled}/${target}`;
+  }
+  return assembled === path ? path : withoutLinks(assembled, host, followed + 1);
 }
 
 export interface LsofRun {
@@ -158,7 +173,7 @@ function parseSelection(args: readonly string[], host: LsofHost): Selection {
   for (let index = 0; index < args.length; index++) {
     const token = args[index];
     if (optionsEnded || !(token.startsWith('-') || token.startsWith('+')) || token === '-' || token === '+') {
-      selection.files.push(token);
+      selection.files.push(withoutLinks(token.replace(/(?<=.)\/+$/, ''), host));
       optionsEnded = true;
       continue;
     }
@@ -170,7 +185,8 @@ function parseSelection(args: readonly string[], host: LsofHost): Selection {
       if (sign === '+' && (letter === 'D' || letter === 'd')) {
         const { value, next } = take(index, attached, '+d not followed by a directory path');
         index = next;
-        if (!host.fileExists(value)) fail(`WARNING: can't stat(${value}): No such file or directory`);
+        const failure = host.statFailure(value);
+        if (failure !== null) fail(`WARNING: can't stat(${value}): ${failure}`);
         selection.directories.push({ path: value, recursive: letter === 'D' });
         break;
       }
@@ -424,8 +440,8 @@ export function runLsof(args: readonly string[], rows: readonly LsofRow[], host:
     if (error.message === '__help__') return { stdout: '', stderr: `${HELP.join('\n')}\n`, exitCode: 0 };
     return { stdout: '', stderr: `lsof: ${error.message}\n${USAGE.join('\n')}\nUse the \`\`-h'' option to get more help information.\n`, exitCode: 1 };
   }
-  const missing = selection.files.filter((file) => !host.fileExists(file));
-  const diagnostics = missing.map((file) => `lsof: status error on ${file}: No such file or directory\n`).join('');
+  const missing = selection.files.filter((file) => host.statFailure(file) !== null);
+  const diagnostics = missing.map((file) => `lsof: status error on ${file}: ${host.statFailure(file)}\n`).join('');
   const chosen = rows.filter((row) => selected(selection, row, host));
   if (chosen.length === 0 || (missing.length === selection.files.length && selection.files.length > 0 && !hasOtherSelectors(selection))) {
     return { stdout: '', stderr: diagnostics, exitCode: 1 };

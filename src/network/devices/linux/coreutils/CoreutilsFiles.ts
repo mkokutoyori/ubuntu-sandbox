@@ -8,8 +8,9 @@ export function coreutilsIO(ctx: ShellContext, stdin: string | undefined): Coreu
       const path = ctx.vfs.normalizePath(name, ctx.cwd);
       const inode = ctx.vfs.resolveInode(path, true);
       if (inode === null) {
-        if (ctx.vfs.symlinkLoops(path)) return { kind: 'loop' };
-        if (ctx.vfs.absenceOf(path) !== 'Permission denied') return { kind: 'missing' };
+        const reason = ctx.vfs.absenceOf(path);
+        if (reason === 'No such file or directory') return { kind: 'missing' };
+        if (reason !== 'Permission denied') return { kind: 'unresolved', reason };
         ctx.vfs.announceRead(path, false);
         return { kind: 'denied' };
       }
@@ -22,11 +23,13 @@ export function coreutilsIO(ctx: ShellContext, stdin: string | undefined): Coreu
     },
     readBytes: (name, count) => {
       const path = ctx.vfs.normalizePath(name, ctx.cwd);
-      return ctx.vfs.exists(path) ? ctx.vfs.readFileBytes(path, count) : null;
+      const file = ctx.vfs.path(path, '/', actorOf(ctx));
+      const readable = file.canRead() && !file.isDirectory() && !ctx.vfs.protectedSymlinkRefuses(path, ctx.uid);
+      return readable ? ctx.vfs.readFileBytes(path, count) : null;
     },
     removalRefusal: (name) => ctx.vfs.removalRefusal(ctx.vfs.normalizePath(name, ctx.cwd)),
     remove: (name) => ctx.vfs.deleteFile(ctx.vfs.normalizePath(name, ctx.cwd)),
-    openRefusal: (name) => ctx.openRefusal?.(ctx.vfs.normalizePath(name, ctx.cwd)) ?? null,
+    openRefusal: (name) => ctx.openRefusal?.(ctx.vfs.path(name, ctx.cwd).named) ?? null,
     write: (name, text) => ctx.vfs.writeFile(ctx.vfs.normalizePath(name, ctx.cwd), text, ctx.uid, ctx.gid, ctx.umask, false, undefined, false),
   };
 }

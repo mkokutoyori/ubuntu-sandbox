@@ -84,6 +84,43 @@ Deux obligations indépendantes ont chacune 4 % de chances de faire défaut, et 
 
 L'ES et la VaR font partie d'une famille plus vaste, les **mesures spectrales** (*spectral risk measures*), qui donnent un poids à chaque quantile. Elles sont cohérentes si les pires pertes ne pèsent jamais **moins** que les autres.
 
+### Additionner deux VaR ?
+
+Le bureau des taux a une VaR de 3 millions, celui des actions de 4 millions. Et ensemble ? Avec des gains normaux de moyenne nulle, la VaR se combine comme un écart type :
+
+$$ VaR_{A+B} = \sqrt{VaR_A^2 + VaR_B^2 + 2\rho\,VaR_A\,VaR_B} $$
+
+{{let xvv = (r) => sqrt(9+16+24*r)}}
+| Corrélation | VaR de l'ensemble | Économie |
+|:-----------:|:-----------------:|:--------:|
+| 1 | {{= xvv(1) ; 2}} | {{= 7-xvv(1) ; 2}} |
+| 0,4 | {{= xvv(0.4) ; 2}} | {{= 7-xvv(0.4) ; 2}} |
+| 0 | {{= xvv(0) ; 2}} | {{= 7-xvv(0) ; 2}} |
+| −0,4 | {{= xvv(-0.4) ; 2}} | {{= 7-xvv(-0.4) ; 2}} |
+
+L'économie est l'**effet de diversification**. Additionner 3 et 4 suppose le pire : une corrélation de 1.
+
+### L'ES sur une loi à trois valeurs
+
+Voici l'exercice où tombent le plus de candidats. Un projet perd 10 millions avec une probabilité de 3 %, 4 millions avec 5 %, et **gagne** 1 million dans les 92 % restants. VaR et ES à 95 % ?
+
+- **VaR**. On remonte depuis le pire. 3 % des cas perdent 10, puis on arrive à 8 % en ajoutant ceux qui perdent 4. Le seuil de 5 % tombe **dans** ce second groupe : VaR = **4**.
+- **ES**. C'est la moyenne des 5 % pires : 3 % à 10, et les 2 % suivants à 4.
+
+{{let xes = (0.03*10+0.02*4)/0.05}}
+$$ ES = \frac{3\,\% \times 10 + 2\,\% \times 4}{5\,\%} $$
+
+Résultat : **{{= xes ; 1}} millions**. L'erreur classique est de répondre 10, comme si seul le pire cas comptait.
+
+### La VaR a-t-elle dit vrai ?
+
+Un chiffre annoncé chaque soir peut se **vérifier**. C'est le **contrôle a posteriori** (*backtesting*) : on compte les jours où la perte a dépassé la VaR. Avec une VaR à 99 % sur 250 jours, on attend 2,5 **dépassements** (*exceptions*).
+
+{{let xbin = (k) => { let s = 0; for (let i = 0; i < k; i += 1) s += binomialMass(250,i,0.01); return 1-s; }}}
+On en compte 7. Malchance ? Si le modèle était juste, la probabilité d'en avoir 7 ou plus serait de **{{= xbin(7)*100 ; 1}} %**. Celle d'en avoir 4 ou plus, de {{= xbin(4)*100 ; 0}} % : quatre n'inquiètent personne, sept réclament une explication.
+
+Et **zéro** dépassement en deux ans ? Lucas applaudit. Inès fronce les sourcils : une VaR jamais dépassée est une VaR trop haute, donc du capital qui dort.
+
 ### À l'examen
 
 {{drill:ch31}}
@@ -93,4 +130,5 @@ L'ES et la VaR font partie d'une famille plus vaste, les **mesures spectrales** 
 - **Historique** : on classe les pertes. **Paramétrique** : rapide, mauvaise avec les options. **Monte-Carlo** : souple et lente.
 - **ES** : moyenne des pertes **au-delà** de la VaR.
 - Cohérence : monotonie, translation, homogénéité, **sous-additivité**. L'ES oui, la VaR non.
+- VaR de deux positions : **√(V~A~² + V~B~² + 2ρV~A~V~B~)**. *Backtesting* : à 99 %, environ 2,5 dépassements par an.
 :::

@@ -160,7 +160,7 @@ export const anacronCommand: LinuxCommand = {
 
     const content = vfs.readFile(tabPath);
     if (content === null) {
-      return { output: `anacron: Can't open ${tabPath}: No such file or directory`, exitCode: 1 };
+      return { output: `anacron: Can't open ${tabPath}: ${vfs.absenceOf(tabPath)}`, exitCode: 1 };
     }
 
     const tab = parseAnacrontab(content);

@@ -82,6 +82,45 @@ Un futures ne coûte rien : dans le monde risque-neutre, il n'a aucune raison de
 
 Le **delta** change d'un nœud à l'autre : il faut donc **rajuster** la couverture à chaque étape. Avec de plus en plus d'étapes, l'arbre converge vers le modèle de Black-Scholes-Merton. Coïncidence ? C'est le chapitre suivant.
 
+### Voir la couverture fonctionner
+
+Le prix d'un arbre n'est pas une opinion : c'est le coût d'une **recette**. Suivons-la jusqu'au bout. Même arbre qu'au-dessus (action à 50, u = {{= u ; 4}}, 5 %, deux étapes de six mois), mais un *call* de prix d'exercice 52.
+
+{{let xSuu = 50*u*u}}
+{{let xfuu = xSuu-52}}
+{{let xfu = p*xfuu/gr}}
+{{let xf0 = p*xfu/gr}}
+{{let xD0 = xfu/(50*u-50*d)}}
+{{let xD1 = xfuu/(xSuu-50)}}
+{{let xB0 = xf0-xD0*50}}
+{{let xVu = xD0*50*u+xB0*gr}}
+{{let xB1 = xVu-xD1*50*u}}
+- Tout en haut, l'action vaut {{= xSuu ; 2}} et le *call* {{= xfuu ; 2}}. Partout ailleurs, zéro.
+- Au nœud du haut : e^−0,025^ × {{= p ; 4}} × {{= xfuu ; 2}} = {{= xfu ; 2}}. Aujourd'hui : e^−0,025^ × {{= p ; 4}} × {{= xfu ; 2}} = **{{= xf0 ; 2}}**.
+
+Vous avez vendu ce *call* pour {{= xf0 ; 2}}. Avec cet argent :
+
+1. **Aujourd'hui**, delta = {{= xfu ; 2}} ÷ ({{= 50*u ; 2}} − {{= 50*d ; 2}}) = {{= xD0 ; 3}}. Vous achetez {{= xD0 ; 3}} action et empruntez {{= -xB0 ; 2}}.
+2. **Six mois plus tard**, l'action a monté à {{= 50*u ; 2}}. Votre panier vaut {{= xD0 ; 3}} × {{= 50*u ; 2}} − {{= -xB0*gr ; 2}} = **{{= xVu ; 2}}**. C'est tout juste la valeur du *call*. Le nouveau delta est de {{= xD1 ; 3}} : vous rachetez des actions, à crédit.
+3. **À la fin**, l'action monte encore, à {{= xSuu ; 2}}. Panier : {{= xD1 ; 3}} × {{= xSuu ; 2}} − {{= -xB1*gr ; 2}} = **{{= xD1*xSuu+xB1*gr ; 2}}**. C'est exactement ce que vous devez à votre client.
+
+Refaites le calcul en faisant baisser l'action : vous finirez à zéro, comme le *call*. Vous n'avez rien prévu, rien parié, et vous êtes toujours tombé juste. Voilà ce que veut dire « le prix d'une option est le coût de sa couverture ».
+
+### Un arbre pour un indice, ou pour un futures
+
+{{let xg1 = exp((0.05-0.02)*0.25)}}
+{{let xu1 = exp(0.24*0.5)}}
+{{let xp1 = (xg1-1/xu1)/(xu1-1/xu1)}}
+{{let xp2 = (1-1/xu1)/(xu1-1/xu1)}}
+Pas de trois mois, volatilité de 24 % : u = e^0,24×0,5^ = {{= xu1 ; 4}}, d = {{= 1/xu1 ; 4}}. Taux de 5 %.
+
+- **Indice** qui verse 2 % : croissance e^(0,05−0,02)×0,25^ = {{= xg1 ; 4}}, et p = **{{= xp1 ; 4}}**.
+- **Futures** : croissance de 1, et p = (1 − {{= 1/xu1 ; 4}}) ÷ ({{= xu1 ; 4}} − {{= 1/xu1 ; 4}}) = **{{= xp2 ; 4}}**.
+
+::: warning
+Le dividende ne change que *p*. On continue d'**actualiser au taux sans risque**, 5 %, dans les deux cas. Actualiser à *r* − *q* est l'une des erreurs préférées des mauvaises réponses.
+:::
+
 ### À l'examen
 
 {{drill:ch38}}

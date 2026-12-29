@@ -28,6 +28,10 @@ class E2pFiles {
     return this.ctx.executor.vfs.resolveInode(this.absolute(name), false);
   }
 
+  lookupFailure(name: string): Errno {
+    return this.ctx.executor.vfs.lookupFailure(this.absolute(name));
+  }
+
   private uid(): number {
     return this.ctx.executor.userMgr.currentUid;
   }
@@ -36,11 +40,8 @@ class E2pFiles {
     const vfs = this.ctx.executor.vfs;
     const path = this.absolute(name);
     const link = vfs.resolveInode(path, false);
-    if (link === null) return { errno: 'ENOENT' };
-    if (link.type === 'symlink') {
-      return vfs.resolveInode(path, true) === null ? { errno: 'ENOENT' } : { errno: 'EOPNOTSUPP' };
-    }
-    if (link.type === 'chardev' || link.type === 'blockdev') return { errno: 'EOPNOTSUPP' };
+    if (link === null) return { errno: vfs.lookupFailure(path) };
+    if (link.type === 'symlink' || link.type === 'chardev' || link.type === 'blockdev') return { errno: 'EOPNOTSUPP' };
     if (this.uid() !== 0) {
       const actor = this.ctx.executor.pathActorOf(this.ctx.executor.userMgr.currentUser);
       if (actor !== null && !vfs.checkAccess(link, 'r', actor.uid, actor.gid, actor.gids)) return { errno: 'EACCES' };
@@ -210,7 +211,7 @@ function runChattr(ctx: LinuxCommandContext, args: string[]): E2pRun {
   };
   const change = (name: string): boolean => {
     const st = files.lstat(name);
-    if (st === null) { fail('ENOENT', `while trying to stat ${name}`); return false; }
+    if (st === null) { fail(files.lookupFailure(name), `while trying to stat ${name}`); return false; }
     const read = files.getFlags(name);
     if ('errno' in read) { fail(read.errno, `while reading flags on ${name}`); return false; }
     let flags = read.flags;
@@ -298,7 +299,7 @@ function runLsattr(ctx: LinuxCommandContext, args: string[]): E2pRun {
     for (const entry of files.entries(dir) ?? []) {
       const path = dir.endsWith('/') ? `${dir}${entry}` : `${dir}/${entry}`;
       const st = files.lstat(path);
-      if (st === null) { streams.diagnostic(`${path}: No such file or directory`); continue; }
+      if (st === null) { streams.diagnostic(`${path}: ${strerror(files.lookupFailure(path))}`); continue; }
       if (entry.startsWith('.') && !all) continue;
       listAttributes(path);
       if (st.type === 'directory' && recursive && entry !== '.' && entry !== '..') {
@@ -310,7 +311,7 @@ function runLsattr(ctx: LinuxCommandContext, args: string[]): E2pRun {
   };
   const lsattrArgs = (name: string): boolean => {
     const st = files.lstat(name);
-    if (st === null) { streams.diagnostic(`lsattr: No such file or directory while trying to stat ${name}`); return false; }
+    if (st === null) { streams.diagnostic(`lsattr: ${strerror(files.lookupFailure(name))} while trying to stat ${name}`); return false; }
     if (st.type === 'directory' && !dirs) { listDirectory(name); return true; }
     return listAttributes(name);
   };

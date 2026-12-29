@@ -1,5 +1,5 @@
-import { strerror } from '@/network/core/Errno';
-import type { VirtualFileSystem, INode, FileType } from './VirtualFileSystem';
+import { strerror, type Errno } from '@/network/core/Errno';
+import { namesADirectory, type VirtualFileSystem, type INode, type FileType } from './VirtualFileSystem';
 
 const STICKY_BIT = 0o1000;
 
@@ -14,7 +14,7 @@ export interface PathActor {
 export class PathError extends Error {
   constructor(
     readonly path: string,
-    readonly reason: 'ENOENT' | 'EACCES' | 'ENOTDIR' | 'EISDIR',
+    readonly reason: Errno,
     message: string,
   ) {
     super(message);
@@ -27,7 +27,7 @@ export class VfsPath {
 
   constructor(
     private readonly vfs: VirtualFileSystem,
-    input: string,
+    private readonly input: string,
     cwd = '/',
     private readonly actor: PathActor = { uid: 0, gid: 0 },
   ) {
@@ -43,6 +43,23 @@ export class VfsPath {
     const slash = this.value.lastIndexOf('/');
     if (slash <= 0) return '/';
     return this.value.slice(0, slash);
+  }
+
+  get namedAsDirectory(): boolean {
+    return namesADirectory(this.input);
+  }
+
+  get named(): string {
+    return this.namedAsDirectory ? `${this.entry().value}/` : this.value;
+  }
+
+  entry(): VfsPath {
+    return this.namedAsDirectory ? new VfsPath(this.vfs, this.value.replace(/\/\.$/, ''), '/', this.actor) : this;
+  }
+
+  danglingEntry(): INode | null {
+    const { value } = this.entry();
+    return this.namedAsDirectory && this.vfs.linkDestination(value) !== null && !this.vfs.symlinkLoops(value) ? this.vfs.resolveInode(value, false) : null;
   }
 
   parent(): VfsPath {
@@ -136,10 +153,10 @@ export class VfsPath {
   }
 
   private moveRefusal(target: VfsPath): string | null {
-    if (this.lstatNode() === null) return this.isReachable() ? 'No such file or directory' : 'Permission denied';
+    if (this.lstatNode() === null) return this.absence();
     const directory = target.parent();
     const node = directory.inode();
-    if (node === null) return 'No such file or directory';
+    if (node === null) return directory.absence();
     if (node.type !== 'directory') return 'Not a directory';
     const leaving = this.unlinkRefusal();
     if (leaving !== null) return leaving;
@@ -152,7 +169,7 @@ export class VfsPath {
   openRefusal(): string | null {
     if (!this.isReachable()) return 'Permission denied';
     const node = this.inode();
-    if (node === null) return this.vfs.symlinkLoops(this.value) ? 'Too many levels of symbolic links' : 'No such file or directory';
+    if (node === null) return this.absence();
     return this.allows('r') ? null : 'Permission denied';
   }
 
@@ -161,7 +178,28 @@ export class VfsPath {
   }
 
   absence(): string {
-    return this.isReachable() ? 'No such file or directory' : 'Permission denied';
+    return strerror(this.absenceErrno());
+  }
+
+  absenceErrno(): Errno {
+    return this.traversalErrno() ?? this.vfs.lookupFailure(this.value);
+  }
+
+  directoryRefusal(): string | null {
+    const type = this.type();
+    if (type === null) return this.absence();
+    return type === 'directory' ? null : strerror('ENOTDIR');
+  }
+
+  creationRefusal(): string | null {
+    const entry = this.entry();
+    const unreachable = entry.traversalRefusal();
+    if (unreachable !== null) return unreachable;
+    if (this.namedAsDirectory) return strerror('EISDIR');
+    const destination = this.vfs.linkDestination(this.value);
+    if (destination === null) return null;
+    if (this.vfs.symlinkLoops(this.value)) return strerror('ELOOP');
+    return new VfsPath(this.vfs, destination, '/', this.actor).creationRefusal();
   }
 
   canRead(): boolean {
@@ -194,14 +232,19 @@ export class VfsPath {
   }
 
   traversalRefusal(): string | null {
+    const errno = this.traversalErrno();
+    return errno === null ? null : strerror(errno);
+  }
+
+  private traversalErrno(): Errno | null {
     const names = this.dirname.split('/').filter((name) => name !== '');
     let directory = '';
     for (const name of ['', ...names]) {
       directory = name === '' ? '/' : `${directory === '/' ? '' : directory}/${name}`;
       const node = this.vfs.resolveInode(directory, true);
-      if (node === null) return strerror('ENOENT');
-      if (node.type !== 'directory') return strerror('ENOTDIR');
-      if (this.actor.uid !== 0 && !this.permits(directory, node, 'x')) return strerror('EACCES');
+      if (node === null) return this.vfs.lookupFailure(directory);
+      if (node.type !== 'directory') return 'ENOTDIR';
+      if (this.actor.uid !== 0 && !this.permits(directory, node, 'x')) return 'EACCES';
     }
     return null;
   }
@@ -231,7 +274,8 @@ export class VfsPath {
   assertExists(): this {
     this.assertReachable();
     if (!this.exists()) {
-      throw new PathError(this.value, 'ENOENT', `${this.value}: No such file or directory`);
+      const reason = this.vfs.lookupFailure(this.value);
+      throw new PathError(this.value, reason, `${this.value}: ${strerror(reason)}`);
     }
     return this;
   }

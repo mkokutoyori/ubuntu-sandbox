@@ -52,8 +52,9 @@ import { fileSddl, ownedFileSddl, registryKeySddl, type SidLookup } from './wind
 import { posixClientFlags, seedWindowsOpenSshFiles } from './windows/WindowsOpenSshFiles';
 import { keygenAgentOf } from '@/network/protocols/ssh/keygen/KeygenAgentPort';
 import { verboseConnectionOf, verboseTranscript, windowsClient } from '@/network/protocols/ssh/client/ConnectionTranscript';
-import { missingIdentityWarnings, resolveClientInvocation, splitSshCommandLine, windowsClientLayout, type ClientInvocation } from '@/network/protocols/ssh/client/SshClientInvocation';
+import { configFileFailure, missingIdentityWarnings, resolveClientInvocation, splitSshCommandLine, windowsClientLayout, type ClientInvocation } from '@/network/protocols/ssh/client/SshClientInvocation';
 import { sshClientAlgorithms, sshClientAuthentication } from '@/network/protocols/ssh/SshConnectOptions';
+import { strerror } from '@/network/core/Errno';
 import { ZonedDate } from '@/network/core/time/ZonedDate';
 import { parseDialAddress } from '@/network/tcp/dial';
 import type { SocketConnection } from '@/powershell/providers/PSProviders';
@@ -4411,6 +4412,7 @@ export class WindowsPC extends EndHost implements UserAccountHost {
           const r = files.readFile(files.normalizePath(path, this.cwd));
           return r.ok ? (r.content ?? '') : null;
         },
+        readFailure: () => strerror('ENOENT'),
         write: (path: string, content: string) => {
           const target = files.normalizePath(path, this.cwd);
           if (files.createFile(target, content).ok) return null;
@@ -4535,7 +4537,10 @@ export class WindowsPC extends EndHost implements UserAccountHost {
       localHostName: this.hostname,
       uid: 1000,
       layout: windowsClientLayout(`/Users/${localUser}`),
+      cwd: this.cwd,
     };
+    const unread = configFileFailure({ flags: invocation.flags, fs: invocation.fs, cwd: this.cwd }, splitSshCommandLine(args).flags);
+    if (unread !== null) return { kind: 'refused', output: unread };
     const settings = resolveClientInvocation(invocation);
     const route = proxyJumpRoute(invocation, settings);
     if (route.kind === 'loop') return { kind: 'refused', output: route.message };
@@ -4603,9 +4608,7 @@ export class WindowsPC extends EndHost implements UserAccountHost {
     const typesAnswers = live === undefined && !asks && (typedLines[0] ?? '') !== '';
     const fileNames = settings.fileNames;
     const local = sshLocalFsFor(this);
-    const identityNotices = missingIdentityWarnings(
-      settings.identityFiles, (file) => local.resolveInode(local.normalizePath(file, this.cwd)) !== null,
-      (file) => fileNames.get(file) ?? file);
+    const identityNotices = missingIdentityWarnings({ flags: invocation.flags, fs: local, cwd: this.cwd, layout: invocation.layout }, splitSshCommandLine(args).flags);
     if (live !== undefined) for (const notice of identityNotices) live.writeLine(notice);
     const outcome = await openWireSshConnection({
       device: this,

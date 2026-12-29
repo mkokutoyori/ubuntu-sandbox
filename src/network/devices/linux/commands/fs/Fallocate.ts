@@ -120,13 +120,11 @@ export function runFallocate(exec: LinuxCommandExecutor, args: string[]): Outcom
   const abs = exec.vfs.normalizePath(path, exec.getCwd());
   const creating = !['n', 'p', 'z', 'c', 'i', 'd'].some((f) => flags.has(f));
   let inode = exec.vfs.resolveInode(abs);
-  if (inode?.type === 'directory') return failure(`cannot open ${path}: Is a directory`);
-  if (!inode && !creating) return failure(`cannot open ${path}: No such file or directory`);
-  if (!inode && !exec.vfs.writeFile(abs, '', exec.userMgr.currentUid, exec.userMgr.currentGid, exec.getUmask(), false, undefined, false)) {
-    return failure(`cannot open ${path}: No such file or directory`);
-  }
+  const refusal = !inode && !creating ? exec.vfs.absenceOf(abs) : exec.writeRefusal(abs, true);
+  if (refusal !== null) return failure(`cannot open ${path}: ${refusal}`);
+  if (!inode) exec.vfs.writeFile(abs, '', exec.userMgr.currentUid, exec.userMgr.currentGid, exec.getUmask(), false, undefined, false);
   inode = exec.vfs.resolveInode(abs);
-  if (!inode) return failure(`cannot open ${path}: No such file or directory`);
+  if (!inode) return failure(`cannot open ${path}: ${strerror('ENOSPC')}`);
 
   exec.publishAuditFsAccess(abs, 'w', 'fallocate');
   exec.publishAuditSyscall('fallocate', abs);

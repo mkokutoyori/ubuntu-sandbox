@@ -128,7 +128,8 @@ describe('rsync over ssh', () => {
     expect(await far('stat -c "%U %a" /home/carol/copy/sub/b.txt; cat /home/carol/copy/a.txt')).toBe('carol 600\nhello');
     expect(await near('sshpass -p pw rsync -ai carol@10.0.0.2:copy/ back/')).toContain('>f+++++++++ sub/b.txt');
     expect(await near('diff -r src back && echo same')).toBe('same');
-    expect(await near('sshpass -p pw rsync -a src/ carol@10.0.0.2:/root/x/; echo $?')).toContain('rsync: [Receiver] mkdir "/root/x" failed: Permission denied (13)');
+    expect(await near('sshpass -p pw rsync -a src/ carol@10.0.0.2:/opt/x/; echo $?')).toContain('rsync: [Receiver] mkdir "/opt/x" failed: Permission denied (13)');
+    expect(await near('sshpass -p pw rsync -a src/ carol@10.0.0.2:/root/x/; echo $?')).toContain('rsync: [Receiver] ERROR: cannot stat destination "/root/x/": Permission denied (13)');
   });
 
   it('puts the file on the wire: a large one costs frames that an unchanged one does not', async () => {

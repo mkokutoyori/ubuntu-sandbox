@@ -1,4 +1,6 @@
+import { strerror } from '@/network/core/Errno';
 import { quoteLocale } from './coreutils/CoreutilsKit';
+import type { FindFailure } from './VirtualFileSystem';
 /**
  * Search commands: find, locate, which, whereis, command
  */
@@ -39,7 +41,9 @@ export function cmdFind(ctx: ShellContext, args: string[], host?: FindHost, stdi
     const follow = plan.follow === 'none' && start.length > 1 && start.endsWith('/') ? 'args' : plan.follow;
     const walkOptions = {
       maxdepth: plan.maxdepth, postOrder: plan.postOrder, follow,
-      onError: (message: string) => emitError(`find: ${message.split(absStart).join(typed)}`),
+      onFailure: (path: string, failure: FindFailure) => emitError('reason' in failure
+        ? `find: ${quoteLocale(displayOf(path))}: ${strerror(failure.reason)}`
+        : `find: File system loop detected; ${quoteLocale(displayOf(path))} is part of the same file system loop as ${quoteLocale(displayOf(failure.sameLoopAs))}.`),
       ...(!plan.crossDevices && ctx.deviceOf ? { device: ctx.deviceOf(absStart), deviceOf: ctx.deviceOf } : {}),
     };
     ctx.vfs.walkFind(absStart, walkOptions, (path, inode, depth, link) => {

@@ -27,6 +27,7 @@ import type { StrictHostKeyChecking } from '@/network/protocols/ssh/SshConnectOp
 import { Equipment } from '@/network';
 import { sshUnreachableReason } from '@/terminal/ssh/wireSshLogin';
 import { connectionClosedLine, remoteTerminalOptions } from '@/terminal/ssh/remoteTerminal';
+import { strerror } from '@/network/core/Errno';
 import { IPAddress } from '@/network/core/types';
 import { PortNumber } from '@/network/core/ports/PortNumber';
 import { parseDialAddress, type DialAddress } from '@/network/tcp/dial';
@@ -156,8 +157,9 @@ import {
   type ParsedSshArgs,
 } from './sshArgs';
 import {
-  linuxClientLayout, resolveClientInvocation, splitSshCommandLine, type ClientInvocation,
+  configFileFailure, linuxClientLayout, missingIdentityWarnings, resolveClientInvocation, splitSshCommandLine, type ClientInvocation,
 } from '@/network/protocols/ssh/client/SshClientInvocation';
+import { sshLocalFsFor } from '@/network/protocols/ssh/localFs/sshLocalFsFor';
 import { proxyJumpRoute } from '@/network/protocols/ssh/client/ProxyJumpRoute';
 import type { SshClientSettings } from '@/network/protocols/ssh/client/SshClientSettings';
 import type { ISshLocalFs } from '@/network/protocols/ssh/ISshLocalFs';
@@ -1568,7 +1570,7 @@ export class LinuxTerminalSession extends TerminalSession {
     // already respects via the `InSession` VFS calls below.
     const isRoot = this.shell.user === 'root';
     if (!isRoot && !(isSudo && dev.canSudo())) {
-      this.addLine('visudo: you must be root to run visudo');
+      this.addLine(`visudo: ${parsed.invocation.file ?? SUDOERS_PATH}: ${strerror('EACCES')}`);
       return true;
     }
 
@@ -2214,6 +2216,16 @@ export class LinuxTerminalSession extends TerminalSession {
       this.notify();
       return;
     }
+    if (machine !== null) {
+      const call = { flags: splitSshCommandLine(args).flags, fs: sshLocalFsFor(machine), cwd: this.shell?.cwd ?? '/', layout: this.sshClientLayout() };
+      for (const warning of missingIdentityWarnings(call)) this.addLine(warning, 'error');
+      const unread = configFileFailure(call);
+      if (unread !== null) {
+        this.addLine(unread, 'error');
+        this.notify();
+        return;
+      }
+    }
     // BRD SSH-06: merge ~/.ssh/config defaults under CLI overrides.
     const merged = this.resolveSshInvocation(parsed, args);
     if (merged.jumpLoop !== undefined) {
@@ -2607,16 +2619,19 @@ export class LinuxTerminalSession extends TerminalSession {
       .filter((p) => localVfs.exists(p));
   }
 
+  private sshClientAccount(): { uid?: number; home?: string } | undefined {
+    const dev = this.device as unknown as { executor?: { userMgr?: { getUser(name: string): { uid?: number; home?: string } | undefined } } };
+    return dev.executor?.userMgr?.getUser(this.currentUser);
+  }
+
+  private sshClientLayout(): ClientInvocation['layout'] {
+    return linuxClientLayout(this.sshClientAccount()?.home ?? `/home/${this.currentUser}`);
+  }
+
   private resolveSshInvocation(parsed: ParsedSshArgs, args: readonly string[]): ResolvedSshInvocation {
-    const dev = this.device as unknown as {
-      executor?: {
-        vfs?: import('@/network/devices/linux/VirtualFileSystem').VirtualFileSystem;
-        userMgr?: { getUser(name: string): { uid?: number; home?: string } | undefined };
-      };
-    };
+    const dev = this.device as unknown as { executor?: { vfs?: import('@/network/devices/linux/VirtualFileSystem').VirtualFileSystem } };
     const localVfs = dev.executor?.vfs;
     if (!localVfs) return { ...parsed, jumps: [] };
-    const account = dev.executor?.userMgr?.getUser(this.currentUser);
     const cwd = this.shell?.cwd ?? '/';
     const invocation: ClientInvocation = {
       flags: splitSshCommandLine([...args]).flags,
@@ -2624,8 +2639,9 @@ export class LinuxTerminalSession extends TerminalSession {
       fs: localVfs as unknown as ISshLocalFs,
       localUser: this.currentUser,
       localHostName: this.device.getHostname(),
-      uid: account?.uid ?? 1000,
-      layout: linuxClientLayout(account?.home ?? `/home/${this.currentUser}`),
+      uid: this.sshClientAccount()?.uid ?? 1000,
+      layout: this.sshClientLayout(),
+      cwd,
     };
     const settings = resolveClientInvocation(invocation);
     const route = proxyJumpRoute(invocation, settings);

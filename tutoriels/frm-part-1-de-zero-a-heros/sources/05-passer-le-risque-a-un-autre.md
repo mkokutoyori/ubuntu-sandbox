@@ -92,6 +92,38 @@ Autrefois, la banque gardait ses prêts jusqu'au bout : *originate-to-hold*. Ave
 
 Le mot anglais à retenir est *moral hazard*, l'**aléa moral** : on prend plus de risque quand c'est un autre qui en paiera les conséquences. Une des réponses des régulateurs a été d'obliger la banque à conserver une part du risque.
 
+### La cascade, chiffre par chiffre
+
+Reprenons notre panier de 100 millions : equity 5, mezzanine 15, senior 80. Faisons varier la perte.
+
+{{let xE = (x) => min(x,5)}}
+{{let xM = (x) => min(max(x-5,0),15)}}
+{{let xS = (x) => max(x-20,0)}}
+| Perte du panier | Equity | Mezzanine | Senior |
+|:---------------:|:------:|:---------:|:------:|
+| 3 | {{= xE(3)/5*100 ; 0}} % | {{= xM(3)/15*100 ; 0}} % | {{= xS(3)/80*100 ; 0}} % |
+| 5 | {{= xE(5)/5*100 ; 0}} % | {{= xM(5)/15*100 ; 0}} % | {{= xS(5)/80*100 ; 0}} % |
+| 12 | {{= xE(12)/5*100 ; 0}} % | {{= xM(12)/15*100 ; 1}} % | {{= xS(12)/80*100 ; 0}} % |
+| 20 | {{= xE(20)/5*100 ; 0}} % | {{= xM(20)/15*100 ; 0}} % | {{= xS(20)/80*100 ; 0}} % |
+| 30 | {{= xE(30)/5*100 ; 0}} % | {{= xM(30)/15*100 ; 0}} % | {{= xS(30)/80*100 ; 1}} % |
+
+<figure><img src="figures/cascade-tranches.svg" alt="Part perdue par chaque tranche selon la perte du panier"/><figcaption>Une tranche ne perd rien, puis presque tout, sur un intervalle étroit</figcaption></figure>
+
+Regardez la mezzanine : intacte à 5 %, anéantie à 20 %. Entre une bonne nouvelle et un désastre, il n'y a que quinze points de pertes. Voilà pourquoi une petite erreur dans l'estimation des pertes changeait un titre bien noté en papier peint.
+
+### Renforcer le gâteau
+
+Pour rassurer les investisseurs, on ajoute des protections, que l'on appelle le **rehaussement de crédit** (*credit enhancement*) :
+
+- la **subordination** : les tranches inférieures protègent les supérieures. Nous venons de la voir ;
+- le **surdimensionnement** (*overcollateralization*) : 105 de prêts pour 100 de titres ;
+- la **marge excédentaire** (*excess spread*) : les prêts rapportent 6 %, les titres coûtent 4,5 % ; la différence éponge les premières pertes ;
+- la **garantie** d'un tiers, qui vaut ce que vaut ce tiers.
+
+### Sortir du bilan, ou pas
+
+L'**obligation sécurisée** (*covered bond*) ressemble à une titrisation, et en diffère sur le point essentiel : les prêts **restent au bilan** de la banque. L'investisseur a deux protections : la banque, et, si elle tombe, les prêts mis de côté pour lui. La banque obtient du financement, mais **ne transfère pas** le risque. Une question qui demande « quel outil transfère le risque de crédit ? » l'aura sûrement glissée dans la liste.
+
 ### À l'examen
 
 {{drill:ch05}}
@@ -103,4 +135,5 @@ Le mot anglais à retenir est *moral hazard*, l'**aléa moral** : on prend plus 
 - Titrisation : panier, **SPV**, **tranches**. L'equity absorbe les premières pertes, la senior les dernières.
 - Corrélation en hausse : mauvais pour la **senior**, bon pour l'**equity**.
 - *Originate-to-distribute* : capital libéré, mais **aléa moral**.
+- *Overcollateralization*, *excess spread*, subordination : le **rehaussement**. *Covered bond* : du financement, **pas** de transfert.
 :::

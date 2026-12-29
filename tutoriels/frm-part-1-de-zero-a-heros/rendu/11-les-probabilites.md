@@ -72,15 +72,39 @@ Une question de Bayes ? Imaginez **100 000 cas** et remplissez le tableau. Plus 
 
 Un piège discret du programme : deux événements peuvent être **dépendants**, et devenir **indépendants** une fois un troisième connu. Les défauts de deux entreprises semblent liés… parce qu'elles souffrent toutes deux de la récession. **Sachant** que l'économie va bien (ou mal), l'un n'apprend plus rien sur l'autre. On parle d'**indépendance conditionnelle** (*conditional independence*). Le modèle de crédit que nous verrons au chapitre 34 repose tout entier sur cette idée.
 
+### Talent ou chance ? Bayes, trois années de suite
+
+Un gérant a battu le marché trois années d'affilée. Un génie ? Supposons que 10 % des gérants soient vraiment bons, et battent le marché 7 années sur 10. Les autres tirent à pile ou face.
+
+| | Part au départ | Trois succès | Produit |
+|---|:---:|:---:|:---:|
+| Bon | 0,10 | 0,7³ = 0,343 | 0,0343 |
+| Ordinaire | 0,90 | 0,5³ = 0,125 | 0,1125 |
+| **Total** | | | **0,1468** |
+
+Probabilité qu'il soit bon : 0,0343 ÷ 0,1468 = **23,4 %**. Trois ans de triomphe, et il y a encore trois chances sur quatre pour qu'il soit… ordinaire.
+
+Le tableau à quatre colonnes ci-dessus résout **toutes** les questions de Bayes : la part de départ, la probabilité de ce que l'on a vu, le produit, et la division par le total. On peut même recommencer : la probabilité a posteriori d'aujourd'hui devient la probabilité a priori de l'année prochaine.
+
+### L'indépendance conditionnelle, en chiffres
+
+Deux entreprises font chacune défaut avec une probabilité de 10 % en récession et de 1 % sinon. La récession a une probabilité de 20 %. **Une fois l'état de l'économie connu**, elles sont indépendantes.
+
+- Défaut de l'une : 2,8 %, nous l'avons calculé.
+- Défaut des **deux** : 0,10² × 0,20 + 0,01² × 0,80 = **0,208 %**.
+- Si elles étaient tout simplement indépendantes : 0,028² = **0,078 %**.
+
+Le vrai chiffre est presque **trois fois** plus grand. Personne n'a pourtant copié sur personne : elles ont seulement la même météo. Voilà la corrélation des défauts, fabriquée sous vos yeux.
+
 ### À l'examen
 
 ::: exam-question
 **Question 1.** Un modèle signale 80 % des entreprises qui feront défaut dans l'année, et 10 % de celles qui ne feront pas défaut. Le taux de défaut est de 2 %. Une entreprise est signalée. Quelle est la probabilité qu'elle fasse défaut ?
 
 **A.** 1,6 %\
-**B.** 80,0 %\
+**B.** 14,0 %\
 **C.** 88,9 %\
-**D.** 14,0 %
+**D.** 80,0 %
 :::
 
 ::: exam-question
@@ -92,12 +116,30 @@ Un piège discret du programme : deux événements peuvent être **dépendants**
 **D.** Ils sont incompatibles.
 :::
 
+::: exam-question
+**Question 3.** Une urne contient deux dés. L'un est normal, l'autre porte un six sur trois faces. On tire un dé au hasard, on le lance deux fois : deux six. Quelle est la probabilité que ce soit le dé truqué ?
+
+**A.** 50,0 %\
+**B.** 75,0 %\
+**C.** 25,0 %\
+**D.** 90,0 %
+:::
+
+::: exam-question
+**Question 4.** Deux événements ont chacun une probabilité de 0,3 et sont incompatibles. Que vaut P(A sachant B), et sont-ils indépendants ?
+
+**A.** 0,3 ; oui.\
+**B.** 0,09 ; oui.\
+**C.** 0 ; non.\
+**D.** 1 ; non.
+:::
+
 ::: exam-answer
-**Question 1, réponse D** *(Q1)*. Sur 100 000 entreprises : 1 600 bons signaux et 9 800 fausses alertes, donc 1 600 ÷ 11 400.
+**Question 1, réponse B** *(Q1)*. Sur 100 000 entreprises : 1 600 bons signaux et 9 800 fausses alertes, donc 1 600 ÷ 11 400.
 
 **A** : C'est la probabilité d'être signalée ET de faire défaut, sans diviser par celle d'être signalée.\
-**B** : C'est la probabilité d'être signalée sachant le défaut, soit la condition inverse.\
-**C** : Ce calcul applique les fausses alertes aux 2 % de défauts au lieu des 98 % d'entreprises saines.
+**C** : Ce calcul applique les fausses alertes aux 2 % de défauts au lieu des 98 % d'entreprises saines.\
+**D** : C'est la probabilité d'être signalée sachant le défaut, soit la condition inverse.
 :::
 
 ::: exam-answer
@@ -106,6 +148,22 @@ Un piège discret du programme : deux événements peuvent être **dépendants**
 **B** : La probabilité conjointe égale le produit : l'un n'apprend rien sur l'autre.\
 **C** : Les trois probabilités suffisent à calculer P(A et B).\
 **D** : Il faudrait P(A et B) = 0, donc une réunion à 0,70.
+:::
+
+::: exam-answer
+**Question 3, réponse D** *(Q1)*. ½ × ¼ ÷ (½ × ¼ + ½ × 1/36).
+
+**A** : C'est la probabilité avant d'avoir lancé le dé.\
+**B** : C'est la réponse après un seul six.\
+**C** : C'est la probabilité de deux six avec le dé truqué.
+:::
+
+::: exam-answer
+**Question 4, réponse C** *(Q1)*. Si B s'est produit, A est impossible : B renseigne totalement sur A.
+
+**A** : Ce serait le cas d'événements indépendants, qui peuvent arriver ensemble.\
+**B** : C'est la probabilité que deux événements indépendants arrivent ensemble.\
+**D** : Ce serait le cas si B entraînait toujours A.
 :::
 
 ::: summary

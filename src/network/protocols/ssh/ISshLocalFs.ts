@@ -15,5 +15,7 @@ export interface ISshLocalFs {
   resolveInode(path: string, followSymlinks?: boolean, maxDepth?: number): SshLocalInode | null;
   listDirectory(path: string): readonly SshLocalDirEntry[] | null;
   mkdir(path: string, permissions: number, uid: number, gid: number): boolean;
+  absenceOf?(path: string): string;
+  readRefusal?(path: string): string | null;
   mkdirp?(path: string, permissions: number, uid: number, gid: number): boolean;
 }

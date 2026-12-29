@@ -43,7 +43,7 @@ import {
   toJsonText,
 } from './commands/net/IpJsonFormat';
 import { padToWidth } from '@/network/devices/shells/cli/TextTable';
-import { strerror } from '@/network/core/Errno';
+import { strerror, type Errno } from '@/network/core/Errno';
 
 // ─── Network Context Interface ──────────────────────────────────────
 
@@ -1654,7 +1654,7 @@ export function netnsOpenFailure(name: string): NetnsExecResult {
   return { output: '', stderr: `Cannot open network namespace "${name}": ${strerror('ENOENT')}`, exitCode: IP_EXIT_FAILURE };
 }
 
-export function netnsExecFailure(program: string, errno: 'ENOENT' | 'EACCES'): NetnsExecResult {
+export function netnsExecFailure(program: string, errno: Errno): NetnsExecResult {
   return { output: '', stderr: `exec of "${program}" failed: ${strerror(errno)}`, exitCode: EXEC_FAILURE_STATUS };
 }
 

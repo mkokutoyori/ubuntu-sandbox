@@ -6,7 +6,7 @@ La page à relire la veille. Rien d'autre.
 
 | Chiffre | De quoi s'agit-il ? |
 |:-------:|---------------------|
-| **1 an** | confirmation de l'indépendance au Conseil ; évaluation des risques du plan ; résultats des évaluations internes ; approbation des objectifs de performance ; discussion des ressources avec le Conseil |
+| **1 an** | confirmation de l'indépendance au Conseil ; évaluation des risques du plan ; résultats des évaluations internes ; approbation des objectifs de performance ; discussion des ressources avec le Conseil ; évaluation de la fonction et de son responsable par le Conseil, avec la direction générale |
 | **5 ans** | intervalle maximal entre deux évaluations externes de la qualité |
 | **12 mois** | délai avant une mission d'assurance sur une activité dont on a été responsable ; assurance par un tiers après un rôle temporaire du responsable de l'audit |
 | **1** | titulaire du CIA en activité, au moins, dans l'équipe d'évaluation externe |

@@ -11,3 +11,17 @@ P(A) = 0,4, P(B) = 0,3, et la probabilité que l'un des deux au moins se produis
 - Ils sont incompatibles. | Il faudrait P(A et B) = 0, donc une réunion à 0,70.
 - Ils sont dépendants. | La probabilité conjointe égale le produit : l'un n'apprend rien sur l'autre.
 - On ne peut pas conclure. | Les trois probabilités suffisent à calculer P(A et B).
+
+# Q1
+Une urne contient deux dés. L'un est normal, l'autre porte un six sur trois faces. On tire un dé au hasard, on le lance deux fois : deux six. Quelle est la probabilité que ce soit le dé truqué ?
++ {{= 0.25/(0.25+1/36)*100 ; 1}} % | ½ × ¼ ÷ (½ × ¼ + ½ × 1/36).
+- {{= 75 ; 1}} % | C'est la réponse après un seul six.
+- {{= 50 ; 1}} % | C'est la probabilité avant d'avoir lancé le dé.
+- {{= 25 ; 1}} % | C'est la probabilité de deux six avec le dé truqué.
+
+# Q1
+Deux événements ont chacun une probabilité de 0,3 et sont incompatibles. Que vaut P(A sachant B), et sont-ils indépendants ?
++ 0 ; non. | Si B s'est produit, A est impossible : B renseigne totalement sur A.
+- 0,3 ; oui. | Ce serait le cas d'événements indépendants, qui peuvent arriver ensemble.
+- 0,09 ; oui. | C'est la probabilité que deux événements indépendants arrivent ensemble.
+- 1 ; non. | Ce serait le cas si B entraînait toujours A.

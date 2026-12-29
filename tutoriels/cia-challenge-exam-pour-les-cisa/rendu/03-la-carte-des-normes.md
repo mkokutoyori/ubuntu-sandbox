@@ -10,7 +10,7 @@ Tout ce que publie l'IIA tient dans un cadre au nom un peu solennel : le **Cadre
 
 | Étage | Contenu | Obligatoire ? |
 |-------|---------|---------------|
-| Normes internationales de l'audit interne (*Global Internal Audit Standards*) | comment exercer le métier, du Conseil jusqu'au dossier de travail | **oui** |
+| Normes internationales d'audit interne (*Global Internal Audit Standards*) | comment exercer le métier, du Conseil jusqu'au dossier de travail | **oui** |
 | Exigences Thématiques (*Topical Requirements*) | le minimum à évaluer quand on audite certains sujets : cybersécurité, tierces parties… | **oui**, pour l'assurance |
 | Lignes directrices (*Global Guidance*) | des guides pratiques | non, recommandées |
 

@@ -111,6 +111,36 @@ Trois autres mesures complètent la panoplie :
 
 Un gérant bat son indice de 1,5 % par an, avec une erreur de suivi de 3 % : son ratio d'information vaut {{= 1.5/3 ; 1}}.
 
+### Le mélange le moins risqué
+
+Il existe toujours un dosage qui rend le risque **minimal**. Pour deux actifs, la formule tient sur une ligne :
+
+$$ w_A = \frac{\sigma_B^2 - \rho\,\sigma_A\sigma_B}{\sigma_A^2 + \sigma_B^2 - 2\rho\,\sigma_A\sigma_B} $$
+
+{{let xw = (0.01-0.3*0.02)/(0.04+0.01-0.6*0.02)}}
+{{let xsm = sqrt(xw**2*0.04+(1-xw)**2*0.01+2*xw*(1-xw)*0.3*0.02)}}
+Nos actifs A (20 %) et B (10 %), avec une corrélation de 0,3 : w~A~ = (0,01 − 0,006) ÷ (0,04 + 0,01 − 0,012) = **{{= xw*100 ; 1}} %**. Le risque du mélange est de **{{= xsm*100 ; 2}} %**.
+
+Relisez ce nombre. Nous avons ajouté un actif **deux fois plus risqué** à B, et le total est devenu **moins** risqué que B seul. C'est peut-être le résultat le plus contre-intuitif de ce livre, et il n'y a aucune astuce.
+
+### Deux décisions, et pas une de plus
+
+La théorie en tire une conclusion étonnante. Si tout le monde partage les mêmes prévisions, tout le monde doit détenir le **même** portefeuille risqué : celui qui touche la droite. Le prudent et le casse-cou ne diffèrent que par la **dose**. C'est le théorème de **séparation** (*separation theorem*).
+
+Taux sans risque de 3 %, portefeuille de marché à 9 % avec un risque de 15 % :
+
+| Investisseur | Part du marché | Rendement attendu | Risque |
+|--------------|:--------------:|:-----------------:|:------:|
+| Bastien, prudent | 40 % | {{= 3+0.4*6 ; 1}} % | {{= 0.4*15 ; 1}} % |
+| Inès, au milieu | 100 % | {{= 9 ; 1}} % | {{= 15 ; 1}} % |
+| Malik, emprunte 50 | 150 % | {{= 3+1.5*6 ; 1}} % | {{= 1.5*15 ; 1}} % |
+
+Tous trois ont exactement le même ratio de Sharpe, {{= 6/15 ; 1}}. Malik n'est pas plus malin : il est plus endetté.
+
+### Le bêta d'un portefeuille
+
+Contrairement au risque total, le bêta se moyenne tout simplement : la moitié de la somme dans une action de bêta 1,4, l'autre dans une action de bêta 0,6, et le portefeuille a un bêta de **1**. C'est ce qui le rend si pratique, et c'est pourquoi la formule de couverture du chapitre 22 sera si courte.
+
 ### À l'examen
 
 {{drill:ch06}}
@@ -121,4 +151,5 @@ Un gérant bat son indice de 1,5 % par an, avec une erreur de suivi de 3 % : son
 - **MEDAF** : R~f~ + β(R~M~ − R~f~). **SML** en bêta, **CML** en σ. Au-dessus de la SML : sous-évalué.
 - **Sharpe** (risque total), **Treynor** (bêta), **Jensen** (surplus par rapport au MEDAF).
 - **Information** : surplus par rapport à un indice ÷ erreur de suivi. **Sortino** : seulement les baisses.
+- Le bêta d'un portefeuille est la **moyenne pondérée** des bêtas. Sur la CML, seule la **dose** de marché change, pas le Sharpe.
 :::

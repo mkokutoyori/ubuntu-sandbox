@@ -4,7 +4,8 @@ import { RERR, RsyncExit, exitLine, systemError, type RsyncRole } from './RsyncE
 import { RsyncSettings, parseRsyncArguments, serverArguments } from './RsyncOptions';
 import { ClientOutput, PeerOutput, type OutputChunk } from './RsyncOutput';
 import { RsyncPeer, type RsyncTransport } from './RsyncPeer';
-import type { RsyncStation } from './RsyncEntry';
+import { strerror } from '@/network/core/Errno';
+import { absenceAt, type RsyncStation } from './RsyncEntry';
 import { clientFilters, greet, runEnd, tellPeerOfExit, type RsyncEnd } from './RsyncSession';
 import { daemonHash } from './RsyncAuthentication';
 import { FilterRules } from './RsyncFilter';
@@ -115,7 +116,7 @@ class ClientRun {
     const path = settings.filesFrom ?? '';
     const read = path === '-' ? standardInput ?? '' : station.fs.readFile(station.fs.normalizePath(path, station.cwd));
     const text = typeof read === 'string' ? read : read.ok ? read.value : null;
-    if (text === null) throw new RsyncExit(RERR.FILEIO, 'main.c(1795)', [`rsync: failed to open files-from file ${path}: No such file or directory`]);
+    if (text === null) throw new RsyncExit(RERR.SYNTAX, 'main.c(1795)', [`rsync: failed to open files-from file ${path}: ${absenceAt(station, station.fs.normalizePath(path, station.cwd))}`], 'client');
     this.files = text.split(settings.nullSeparated ? '\0' : /[\r\n]/).filter((line) => line !== '' && !/^[#;]/.test(line));
   }
 
@@ -246,7 +247,7 @@ class ClientRun {
     if (passwordFile === '-') return (standardInput ?? '').split(/[\r\n]/)[0];
     const path = station.fs.normalizePath(passwordFile, station.cwd);
     const read = station.fs.readFile(path);
-    if (!read.ok) throw syntax(systemError(this.route.sends ? 'sender' : 'Receiver', `could not open password file ${passwordFile}`, station.fs.exists(path) ? 'Permission denied' : 'No such file or directory'));
+    if (!read.ok) throw syntax(systemError(this.route.sends ? 'sender' : 'Receiver', `could not open password file ${passwordFile}`, station.fs.exists(path) ? 'Permission denied' : absenceAt(station, path)));
     const attributes = station.fs.stat(path);
     if (attributes.ok && (attributes.value.mode & 0o006) !== 0) throw syntax('ERROR: password file must not be other-accessible');
     if (attributes.ok && station.isRoot && attributes.value.uid !== 0) throw syntax('ERROR: password file must be owned by root when running as root');
@@ -268,7 +269,7 @@ export async function serveEnd(end: RsyncEnd, operands: readonly string[], excha
     await greet(end.peer, end.settings, true, exchangesVersion);
     refuse?.();
     const output = new PeerOutput(end.peer, logged);
-    const { failed, stats } = await runEnd(end, new FilterRules({ read: () => null }, end.settings.deleteExcluded), operands, output);
+    const { failed, stats } = await runEnd(end, new FilterRules({ read: () => null, absence: () => strerror('ENOENT') }, end.settings.deleteExcluded), operands, output);
     return { exitCode: failed ? RERR.PARTIAL : 0, totalSize: stats.totalSize };
   } catch (error) {
     if (!(error instanceof RsyncExit)) throw error;
@@ -295,7 +296,7 @@ export async function runRsync(args: readonly string[], host: RsyncClientHost): 
   } catch (error) {
     if (!(error instanceof RsyncExit)) throw error;
     error.lines.forEach((line) => output.error(line.replace('%ROLE%', role.current)));
-    output.error(exitLine(error.code, error.place, role.current));
+    output.error(exitLine(error.code, error.place, error.role ?? role.current));
     return { chunks: output.chunks, exitCode: error.code };
   }
 }

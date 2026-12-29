@@ -1,3 +1,4 @@
+import { strerror } from '@/network/core/Errno';
 import { bsdGetoptDiagnostic } from '@/network/devices/linux/commands/Getopt';
 import { diagnoseSshdConfig } from './SshdConfigValidator';
 import { readSshdConfig, type SshdConfigSource } from './SshdConfigText';
@@ -157,7 +158,7 @@ export function runSshd(args: readonly string[], host: SshdCommandHost): SshdCom
   }
   const configPath = host.resolvePath(options.configPath ?? host.defaultConfigPath);
   if (host.source.readFile(configPath) === null) {
-    return { output: `${options.configPath ?? host.defaultConfigPath}: No such file or directory`, exitCode: 1 };
+    return { output: `${options.configPath ?? host.defaultConfigPath}: ${host.source.absenceOf?.(configPath) ?? strerror('ENOENT')}`, exitCode: 1 };
   }
   const diagnosis = diagnoseSshdConfig(host.source, configPath, host.includeBase);
   if (diagnosis.fatal) return { output: diagnosis.lines.join('\n'), exitCode: 255 };

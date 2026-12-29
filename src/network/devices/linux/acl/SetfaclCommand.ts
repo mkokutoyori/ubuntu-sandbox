@@ -189,7 +189,7 @@ function restore(source: string, name: string | null, settings: Settings, host: 
     const absolute = host.resolve(block.path);
     const inode = host.refusal(absolute) === null ? host.vfs.resolveInode(absolute) : null;
     if (inode === null) {
-      streams.err(`setfacl: ${block.path}: No such file or directory`);
+      streams.err(`setfacl: ${block.path}: ${host.refusal(absolute) ?? host.vfs.absenceOf(absolute)}`);
       status = 1;
       continue;
     }

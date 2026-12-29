@@ -83,13 +83,47 @@ Deux obligations indépendantes ont chacune 4 % de chances de faire défaut, et 
 
 L'ES et la VaR font partie d'une famille plus vaste, les **mesures spectrales** (*spectral risk measures*), qui donnent un poids à chaque quantile. Elles sont cohérentes si les pires pertes ne pèsent jamais **moins** que les autres.
 
+### Additionner deux VaR ?
+
+Le bureau des taux a une VaR de 3 millions, celui des actions de 4 millions. Et ensemble ? Avec des gains normaux de moyenne nulle, la VaR se combine comme un écart type :
+
+$$ VaR_{A+B} = \sqrt{VaR_A^2 + VaR_B^2 + 2\rho\,VaR_A\,VaR_B} $$
+
+| Corrélation | VaR de l'ensemble | Économie |
+|:-----------:|:-----------------:|:--------:|
+| 1 | 7,00 | 0,00 |
+| 0,4 | 5,88 | 1,12 |
+| 0 | 5,00 | 2,00 |
+| −0,4 | 3,92 | 3,08 |
+
+L'économie est l'**effet de diversification**. Additionner 3 et 4 suppose le pire : une corrélation de 1.
+
+### L'ES sur une loi à trois valeurs
+
+Voici l'exercice où tombent le plus de candidats. Un projet perd 10 millions avec une probabilité de 3 %, 4 millions avec 5 %, et **gagne** 1 million dans les 92 % restants. VaR et ES à 95 % ?
+
+- **VaR**. On remonte depuis le pire. 3 % des cas perdent 10, puis on arrive à 8 % en ajoutant ceux qui perdent 4. Le seuil de 5 % tombe **dans** ce second groupe : VaR = **4**.
+- **ES**. C'est la moyenne des 5 % pires : 3 % à 10, et les 2 % suivants à 4.
+
+$$ ES = \frac{3\,\% \times 10 + 2\,\% \times 4}{5\,\%} $$
+
+Résultat : **7,6 millions**. L'erreur classique est de répondre 10, comme si seul le pire cas comptait.
+
+### La VaR a-t-elle dit vrai ?
+
+Un chiffre annoncé chaque soir peut se **vérifier**. C'est le **contrôle a posteriori** (*backtesting*) : on compte les jours où la perte a dépassé la VaR. Avec une VaR à 99 % sur 250 jours, on attend 2,5 **dépassements** (*exceptions*).
+
+On en compte 7. Malchance ? Si le modèle était juste, la probabilité d'en avoir 7 ou plus serait de **1,4 %**. Celle d'en avoir 4 ou plus, de 24 % : quatre n'inquiètent personne, sept réclament une explication.
+
+Et **zéro** dépassement en deux ans ? Lucas applaudit. Inès fronce les sourcils : une VaR jamais dépassée est une VaR trop haute, donc du capital qui dort.
+
 ### À l'examen
 
 ::: exam-question
 **Question 1.** Un portefeuille de 12 millions d'euros a une volatilité annuelle de 20 % et un rendement moyen négligeable. Quelle est sa VaR 95 % à 10 jours, avec 252 jours par an ?
 
-**A.** 3 948 000 euros\
-**B.** 937 059 euros\
+**A.** 937 059 euros\
+**B.** 3 948 000 euros\
 **C.** 786 460 euros\
 **D.** 156 667 euros
 :::
@@ -97,26 +131,60 @@ L'ES et la VaR font partie d'une famille plus vaste, les **mesures spectrales** 
 ::: exam-question
 **Question 2.** Quelle propriété d'une mesure cohérente l'*expected shortfall* respecte-t-il toujours, contrairement à la VaR ?
 
-**A.** La monotonie.\
-**B.** La sous-additivité.\
-**C.** L'invariance par translation.\
-**D.** L'homogénéité.
+**A.** La sous-additivité.\
+**B.** L'homogénéité.\
+**C.** La monotonie.\
+**D.** L'invariance par translation.
+:::
+
+::: exam-question
+**Question 3.** Une position perd 20 avec une probabilité de 2 %, 8 avec une probabilité de 6 %, et 0 sinon. Quelle est son *expected shortfall* à 95 % ?
+
+**A.** 8,0\
+**B.** 11,0\
+**C.** 20,0\
+**D.** 12,8
+:::
+
+::: exam-question
+**Question 4.** Deux portefeuilles ont des VaR de 6 et 8 millions. La VaR de leur réunion est de 10 millions. Quelle est leur corrélation, sous l'hypothèse normale de moyenne nulle ?
+
+**A.** 0,50\
+**B.** 0,00\
+**C.** −0,50\
+**D.** 1,00
 :::
 
 ::: exam-answer
 **Question 1, réponse C** *(V1)*. 12 000 000 × 20 % × √(10/252) × 1,645.
 
-**A** : C'est la VaR à un an.\
-**B** : 1,96 est le seuil d'un test bilatéral ; la VaR n'a qu'un côté.\
+**A** : 1,96 est le seuil d'un test bilatéral ; la VaR n'a qu'un côté.\
+**B** : C'est la VaR à un an.\
 **D** : La volatilité varie avec la racine du temps.
 :::
 
 ::: exam-answer
-**Question 2, réponse B** *(V1)*. La VaR d'un ensemble peut dépasser la somme des VaR ; l'ES ne le permet pas.
+**Question 2, réponse A** *(V1)*. La VaR d'un ensemble peut dépasser la somme des VaR ; l'ES ne le permet pas.
 
-**A** : Les deux mesures la respectent.\
-**C** : Ajouter des liquidités réduit les deux du même montant.\
-**D** : Doubler une position double les deux mesures.
+**B** : Doubler une position double les deux mesures.\
+**C** : Les deux mesures la respectent.\
+**D** : Ajouter des liquidités réduit les deux du même montant.
+:::
+
+::: exam-answer
+**Question 3, réponse D** *(V1)*. (2 % × 20 + 3 % × 8) ÷ 5 %.
+
+**A** : C'est la VaR, pas l'ES.\
+**B** : On ne garde que les 5 % pires, pas les 8 % de cas perdants.\
+**C** : La queue de 5 % contient aussi 3 % de cas à 8.
+:::
+
+::: exam-answer
+**Question 4, réponse B** *(V2)*. 6² + 8² = 10² : le terme de corrélation est nul.
+
+**A** : La VaR serait alors de √148, un peu plus de 12.\
+**C** : La VaR serait alors de √52, un peu plus de 7.\
+**D** : La VaR serait alors de 14.
 :::
 
 ::: summary
@@ -124,4 +192,5 @@ L'ES et la VaR font partie d'une famille plus vaste, les **mesures spectrales** 
 - **Historique** : on classe les pertes. **Paramétrique** : rapide, mauvaise avec les options. **Monte-Carlo** : souple et lente.
 - **ES** : moyenne des pertes **au-delà** de la VaR.
 - Cohérence : monotonie, translation, homogénéité, **sous-additivité**. L'ES oui, la VaR non.
+- VaR de deux positions : **√(V~A~² + V~B~² + 2ρV~A~V~B~)**. *Backtesting* : à 99 %, environ 2,5 dépassements par an.
 :::

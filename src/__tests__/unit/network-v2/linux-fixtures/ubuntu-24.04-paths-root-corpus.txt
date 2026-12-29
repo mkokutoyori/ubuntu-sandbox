@@ -1,0 +1,54 @@
+umount none/x
+umount a.txt/x
+umount a.txt/
+umount loop
+umount loop/x
+umount dang/x
+umount e
+mount none/x e
+mount a.txt/x e
+mount a.txt/ e
+mount loop e
+mount loop/x e
+mount dang/x e
+mount a.txt none/x
+mount a.txt a.txt/x
+mount a.txt b.txt/
+mount a.txt loop
+mount -t tmpfs tmpfs none/x
+mount -t tmpfs tmpfs a.txt/x
+mount -t tmpfs tmpfs b.txt
+mount -t tmpfs tmpfs loop
+mount -o loop none/x e
+mount --bind none/x e
+mount --bind a.txt/x e
+mount --bind loop e
+mount --bind d none/x
+systemd-tmpfiles --create /tmp/pathlab/none/x
+systemd-tmpfiles --create /tmp/pathlab/a.txt/x
+systemd-tmpfiles --create /tmp/pathlab/a.txt/
+systemd-tmpfiles --create /tmp/pathlab/loop
+systemd-tmpfiles --create /tmp/pathlab/d
+systemd-tmpfiles --create none.conf
+/usr/lib/systemd/systemd-sysctl /tmp/pathlab/none/x
+/usr/lib/systemd/systemd-sysctl /tmp/pathlab/a.txt/x
+/usr/lib/systemd/systemd-sysctl /tmp/pathlab/loop
+/usr/lib/systemd/systemd-sysctl /tmp/pathlab/d
+/usr/lib/systemd/systemd-modules-load /tmp/pathlab/none/x
+/usr/lib/systemd/systemd-modules-load /tmp/pathlab/a.txt/x
+/usr/lib/systemd/systemd-modules-load /tmp/pathlab/loop
+sysctl -p none/x
+sysctl -p a.txt/x
+sysctl -p loop
+blkid none/x
+blkid a.txt/x
+blkid loop
+umount e none/x
+umount e e
+mount LABEL=nothing e
+mount UUID=nothing none/x
+mount nothing e
+cp -r /dev/null n; stat -c '%F %t %T' n
+mknod b b 8 77; cp -a b c; stat -c '%F %t %T' c
+mknod b b 8 77; cp -r b b.txt; stat -c '%F %t %T' b.txt
+mkfifo p; cp -a p q; stat -c %F q

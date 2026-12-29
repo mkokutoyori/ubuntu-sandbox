@@ -843,12 +843,6 @@ Les explications sont en français. Lisez aussi celles des questions **réussies
 **D** : Diviser par un nombre plus petit donne un résultat plus grand.
 :::
 
-### Un dernier mot
+### Et maintenant ?
 
-Il est sept heures cinquante. La salle des marchés s'éveille. Une nouvelle personne arrive au service des risques, un carnet neuf sous le bras. Malik se lève déjà.
-
-— « Ah, le nouveau des risques ! J'ai une option asiatique sur un panier de barrières. C'est **sans risque**. Tu signes ? »
-
-Vous souriez. Vous lui apportez un café, une feuille, et cinq questions.
-
-**Bon examen.**
+Rangez votre copie, mais gardez vos **erreurs**. Pour chacune, cherchez son code dans l'annexe D, relisez le chapitre, puis refaites la question sans regarder. Un second examen vous attend. Ne l'ouvrez pas demain : laissez-vous une bonne **semaine** pour reprendre vos points faibles, sinon vous mesurerez votre fatigue, et non vos progrès.

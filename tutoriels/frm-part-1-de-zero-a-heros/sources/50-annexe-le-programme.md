@@ -2,7 +2,7 @@
 
 Chaque correction porte un code, comme *(M13)*. Le voici déchiffré, avec le chapitre du livre où revoir la notion. La numérotation est propre à ce livre ; elle suit l'ordre des quatre domaines.
 
-Utilisez ces tables comme une liste à cocher, et comparez-les au document officiel *FRM Learning Objectives* de votre année.
+Utilisez ces tables comme une liste à cocher, et comparez-les au document officiel *FRM Learning Objectives* de votre année. Les 62 chapitres ci-dessous ont été vérifiés sur l'édition 2024 ; celle de 2027 les conserve tous, avec six objectifs révisés, surtout en analyse quantitative.
 
 ### Fondations de la gestion des risques (*Foundations of Risk Management*)
 

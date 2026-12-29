@@ -24,7 +24,6 @@ import { printError, type KeygenDialogue, type KeygenRequest, type SshKeygenHost
 const DEFAULT_MODULI_BITS = 3072;
 const INT_MAX = 0x7fffffff;
 const UINT_MAX = 0xffffffff;
-const NO_SUCH_FILE = 'No such file or directory';
 
 function* fatal(message: string): KeygenDialogue {
   yield printError(message);
@@ -129,7 +128,7 @@ function* screenDialogue(request: KeygenRequest, host: SshKeygenHost, output: st
   }
   const fromStdin = request.file === undefined || request.file === '-';
   const input = fromStdin ? (host.stdin ?? '') : host.store.read(request.file ?? '');
-  if (input === null) return yield* fatal(`Couldn't open modulus candidate file "${request.file}": ${NO_SUCH_FILE}`);
+  if (input === null) return yield* fatal(`Couldn't open modulus candidate file "${request.file}": ${host.store.readFailure(request.file ?? '')}`);
   const existing = host.store.read(output) ?? '';
   const opened = host.store.write(output, existing, false);
   if (opened !== null) return yield* fatal(`Couldn't open moduli file "${output}": ${opened}`);

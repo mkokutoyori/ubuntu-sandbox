@@ -15,7 +15,7 @@ export interface DfRow {
 export interface DfHost {
   filesystems(showAll: boolean): readonly DfRow[];
   filesystemOf(path: string): DfRow | null;
-  exists(path: string): boolean;
+  absence(path: string): string | null;
 }
 
 const LONG_OPTIONS: readonly LongOption[] = [
@@ -226,8 +226,9 @@ export function runDf(host: DfHost, args: readonly string[]): CoreutilsRun {
   let status = 0;
   if (operands.length > 0) {
     for (const operand of operands) {
-      if (!host.exists(operand)) {
-        streams.diagnostic(`df: ${quotef(operand)}: No such file or directory`);
+      const absence = host.absence(operand);
+      if (absence !== null) {
+        streams.diagnostic(`df: ${quotef(operand)}: ${absence}`);
         status = 1;
         continue;
       }

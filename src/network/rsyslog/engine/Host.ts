@@ -69,6 +69,7 @@ export interface RsyslogFiles {
   observe(listener: (change: FileChange) => void): () => void;
   open(path: string, options: OpenFileOptions): OpenFileResult;
   read(path: string): string | null;
+  absenceOf?(path: string): string;
   exists(path: string): boolean;
   isDirectory(path: string): boolean;
   isSymbolicLink(path: string): boolean;

@@ -13,13 +13,14 @@ import { formatLocalTime } from '../../system/SystemInfo';
 export { detectServiceFromBanner };
 
 function scanHost(ctx: LinuxCommandContext): ScanHost {
+  const absolute = (path: string): string => ctx.executor.vfs.normalizePath(path, ctx.executor.getCwd());
   return {
     device: localDeviceOf(ctx),
     privileged: ctx.executor.holdsCapability('CAP_NET_RAW'),
     localTime: (format, atMs) => formatLocalTime(format, atMs, ctx.executor.localZone()),
     nowMs: () => ctx.executor.simulatedDate().getTime(),
-    readFile: (p) => ctx.executor.vfs.readFile(
-      ctx.executor.vfs.normalizePath(p, ctx.executor.getCwd())),
+    readFile: (p) => ctx.executor.fileAccess().readFile(absolute(p)),
+    readFailure: (p) => ctx.executor.fileAccess().readRefusal(absolute(p)) ?? ctx.executor.fileAccess().absenceOf(absolute(p)),
     ping: (ip, timeoutMs) => (ip.includes(':')
       ? ctx.net.ping6Sequence(new IPv6Address(ip), 1, timeoutMs)
       : ctx.net.pingSequence(new IPAddress(ip), 1, timeoutMs)),

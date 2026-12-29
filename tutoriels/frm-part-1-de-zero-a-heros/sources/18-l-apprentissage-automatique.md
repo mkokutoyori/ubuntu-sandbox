@@ -84,6 +84,51 @@ En déplaçant le seuil d'alerte, on échange du rappel contre de la précision.
 
 Dernier point, souvent oublié : un modèle qui a appris de décisions passées **injustes** les répétera avec application. Et un modèle que personne ne sait **expliquer** est difficile à défendre devant un client, ou un superviseur.
 
+### Faire pousser un arbre
+
+Un arbre de décision cherche la question qui sépare le mieux. « Le mieux » se mesure par l'**indice de Gini** : 1 moins la somme des carrés des proportions. Il vaut 0 quand le groupe est pur.
+
+{{let xG0 = 1-0.6**2-0.4**2}}
+{{let xG1 = 1-(5/6)**2-(1/6)**2}}
+{{let xG2 = 1-(1/4)**2-(3/4)**2}}
+{{let xGm = 0.6*xG1+0.4*xG2}}
+Dix clients, quatre défauts. Gini de départ : 1 − 0,6² − 0,4² = **{{= xG0 ; 2}}**. On pose la question « a-t-il déjà payé en retard ? » :
+
+- **non**, 6 clients, 1 défaut : Gini de {{= xG1 ; 3}} ;
+- **oui**, 4 clients, 3 défauts : Gini de {{= xG2 ; 3}}.
+
+Moyenne pondérée : 0,6 × {{= xG1 ; 3}} + 0,4 × {{= xG2 ; 3}} = {{= xGm ; 3}}. Le **gain d'information** (*information gain*) est de {{= xG0 ; 2}} − {{= xGm ; 3}} = **{{= xG0-xGm ; 3}}**. L'arbre essaie toutes les questions possibles, garde la meilleure, et recommence dans chaque groupe. Si on le laisse faire, il s'arrêtera avec un client par feuille : le par cœur absolu. On l'**élague** donc (*pruning*).
+
+### Les k-moyennes, un tour de manège
+
+Six clients, décrits par un seul chiffre : 1, 2, 3, 8, 9, 13. On veut deux groupes, et l'on place les centres au hasard, en 2 et en 3.
+
+1. Chacun rejoint le centre le plus proche : {1, 2} et {3, 8, 9, 13}.
+2. On recalcule les centres : {{= 1.5 ; 1}} et {{= 33/4 ; 2}}.
+3. On recommence : 3 est plus près de 1,5 que de 8,25. Il change de camp. {1, 2, 3} et {8, 9, 13}, centres 2 et 10.
+4. Plus personne ne bouge. C'est fini.
+
+Un mauvais départ peut mener à un mauvais résultat : on relance donc plusieurs fois avec des centres différents. Et pour choisir *k*, on regarde à partir de quand un groupe de plus n'améliore presque plus rien. Sur le graphique, cela fait un **coude** (*elbow*).
+
+### Apprendre en jouant
+
+L'**apprentissage par renforcement** pose un dilemme que connaît quiconque choisit un restaurant : **exploiter** (retourner au meilleur connu) ou **explorer** (en essayer un nouveau) ? L'algorithme explore beaucoup au début, puis de moins en moins. Il note la valeur de chaque action, et la corrige un peu après chaque essai :
+
+$$ Q_{\text{nouveau}} = Q_{\text{ancien}} + \alpha\,(\text{gain} - Q_{\text{ancien}}) $$
+
+Valeur estimée 10, gain observé 16, α = 0,25 : la nouvelle valeur est 10 + 0,25 × 6 = **{{= 11.5 ; 1}}**. Vous avez déjà vu cette forme ? Attendez l'EWMA du chapitre 32 : c'est la même, avec une autre veste.
+
+### Lire des textes
+
+Le **traitement du langage** (*natural language processing*, NLP) transforme des mots en nombres : on découpe le texte, on retire les mots vides (*stop words*), on ramène chaque mot à sa racine (*stemming*), puis on compte. Une banque s'en sert pour lire mille réclamations, ou le ton d'un communiqué. La prudence s'impose : « le risque n'est **pas** faible » contient le mot « faible ».
+
+### Faire entrer des mots dans une formule
+
+Un modèle ne lit que des nombres. Que faire de la région d'un client : Nord, Sud, Est, Ouest ? Coder 1, 2, 3, 4 serait une erreur : le modèle croirait que l'Ouest vaut quatre fois le Nord.
+
+- **Catégories sans ordre** : une variable 0/1 par catégorie (*one-hot encoding*). Dans une régression avec constante, on en met une de **moins** : quatre régions, trois variables. Sinon leur somme vaut toujours 1, comme la constante, et la multicolinéarité est parfaite (*dummy variable trap*).
+- **Catégories ordonnées**, comme petit, moyen, grand : une seule variable, 1, 2, 3, suffit souvent.
+
 ### À l'examen
 
 {{drill:ch18}}

@@ -1,3 +1,4 @@
+import { strerror } from '@/network/core/Errno';
 import type { TimeZone } from '@/network/core/time/TimeZone';
 import type { CaptureFrame } from './CaptureFrame';
 import { compileFilter, type FilterLink } from './TcpdumpFilter';
@@ -36,6 +37,7 @@ export interface TcpdumpDeps {
   runsDetached?(): boolean;
   onListening?(): void;
   readFile(path: string): string | null;
+  absenceOf?(path: string): string;
   writeFile(path: string, content: string, asUser?: string): boolean;
   writeRefusal(path: string, asUser?: string): string | null;
   userExists?(name: string): boolean;
@@ -101,6 +103,8 @@ function withFinalTerminator(text: string): string {
 export function interleaveTcpdumpStreams(result: TcpdumpResult): string {
   return withFinalTerminator(result.transcript.filter((e) => e.text.length > 0 || e.blank).map((e) => e.text).join('\n'));
 }
+
+const absenceOf = (deps: TcpdumpDeps, path: string): string => deps.absenceOf?.(path) ?? strerror('ENOENT');
 
 export async function runTcpdump(tokens: string[], deps: TcpdumpDeps): Promise<TcpdumpResult> {
   const invocation = parseInvocation(tokens);
@@ -199,7 +203,7 @@ function renderStateFor(
 function filterTokensOf(opt: TcpdumpOptions, deps: TcpdumpDeps): string[] | string {
   if (opt.filterFile === null) return opt.filterTokens;
   const content = deps.readFile(opt.filterFile);
-  if (content === null) return `tcpdump: can't open ${opt.filterFile}: No such file or directory`;
+  if (content === null) return `tcpdump: can't open ${opt.filterFile}: ${absenceOf(deps, opt.filterFile)}`;
   const uncommented = content.split('\n').map((line) => line.replace(/#.*$/, '')).join(' ');
   return expandFilterTokens([uncommented]);
 }
@@ -361,7 +365,7 @@ function refusesToOpen(writer: CaptureFileWriter, user: string | undefined, deps
 function readFileList(opt: TcpdumpOptions, deps: TcpdumpDeps, transcript: Transcript): Promise<TcpdumpResult> {
   const list = deps.readFile(opt.fileListFile!);
   if (list === null) {
-    transcript.err(`tcpdump: Unable to open file list ${opt.fileListFile}: No such file or directory`);
+    transcript.err(`tcpdump: Unable to open file list ${opt.fileListFile}: ${absenceOf(deps, opt.fileListFile!)}`);
     return Promise.resolve(transcript.result(1));
   }
   const files = list.split('\n').map((line) => line.trim()).filter((line) => line !== '');
@@ -394,7 +398,7 @@ async function readCaptureFiles(
   for (const path of files) {
     const content = deps.readFile(path);
     if (content === null) {
-      transcript.err(`tcpdump: ${path}: No such file or directory`);
+      transcript.err(`tcpdump: ${path}: ${absenceOf(deps, path)}`);
       return transcript.result(1);
     }
     const read = deserializeCaptureFile(content, { interfaces: interfaceTable(deps) });

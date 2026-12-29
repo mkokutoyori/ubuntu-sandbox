@@ -296,6 +296,11 @@ export function strerrorByNumber(code: number): string {
   return code >= 0 && code < ERRNO_MESSAGES.length ? ERRNO_MESSAGES[code] : `Unknown error ${code}`;
 }
 
+export function errnoNumberOfText(text: string): number | null {
+  const code = ERRNO_MESSAGES.indexOf(text);
+  return code < 0 ? null : code;
+}
+
 export function strerror(errno: Errno): string {
   return strerrorByNumber(ERRNO_NUMBERS[errno]);
 }

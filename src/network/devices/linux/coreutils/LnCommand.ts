@@ -1,8 +1,7 @@
 import { strerror } from '@/network/core/Errno';
 import { getoptDiagnostic, shortOptions, type LongOption } from '../commands/Getopt';
-import type { INode } from '../VirtualFileSystem';
-import type { PathActor } from '../VfsPath';
 import { actorOf, type ShellContext } from '../LinuxFileCommands';
+import { hardLinkRefusal, symbolicLinkRefusal } from './LinkPermission';
 import { makeBackup, parseBackupControl, type BackupControl } from './BackupControl';
 import { Streams, docsResult, quoteLocale, quoteShell, usageFailure, type CoreutilsRun } from './CoreutilsKit';
 
@@ -23,16 +22,6 @@ const LONG_OPTIONS: readonly LongOption[] = [
   { name: 'help', letter: 'H', takesArgument: false },
   { name: 'version', letter: 'V', takesArgument: false },
 ];
-
-function mayLinkSource(ctx: ShellContext, node: INode | null, actor: PathActor): boolean {
-  if (node === null || actor.uid === 0 || node.uid === actor.uid) return true;
-  if (ctx.vfs.readFile('/proc/sys/fs/protected_hardlinks')?.trim() !== '1') return true;
-  if (node.type !== 'file') return false;
-  if ((node.permissions & 0o4000) !== 0) return false;
-  if ((node.permissions & 0o2010) === 0o2010) return false;
-  return ctx.vfs.checkAccess(node, 'r', actor.uid, actor.gid, [...actor.gids])
-    && ctx.vfs.checkAccess(node, 'w', actor.uid, actor.gid, [...actor.gids]);
-}
 
 function relativeTarget(linkPath: string, targetPath: string): string {
   const base = linkPath.split('/').slice(1, -1);
@@ -109,8 +98,8 @@ export function runLn(ctx: ShellContext, args: readonly string[], stdin: string 
     sources = operands;
     destination = targetDirectory;
     if (!isDirectory(targetDirectory)) {
-      const exists = ctx.vfs.path(targetDirectory, ctx.cwd, actor).lexists();
-      streams.diagnostic(exists ? `ln: target ${quoteShell(targetDirectory)} is not a directory` : `ln: failed to access ${quoteShell(targetDirectory)}: No such file or directory`);
+      const path = ctx.vfs.path(targetDirectory, ctx.cwd, actor);
+      streams.diagnostic(path.exists() ? `ln: target ${quoteShell(targetDirectory)} is not a directory` : `ln: failed to access ${quoteShell(targetDirectory)}: ${path.absence()}`);
       streams.exitCode = 1;
       return streams.result();
     }
@@ -124,10 +113,18 @@ export function runLn(ctx: ShellContext, args: readonly string[], stdin: string 
     sources = operands.slice(0, -1);
     intoDirectory = !noTargetDirectory && isDirectory(destination);
     if (sources.length > 1 && !intoDirectory) {
-      const exists = ctx.vfs.path(destination, ctx.cwd, actor).lexists();
-      streams.diagnostic(`ln: target ${quoteShell(destination)}: ${exists ? 'Not a directory' : 'No such file or directory'}`);
+      streams.diagnostic(`ln: target ${quoteShell(destination)}: ${ctx.vfs.path(destination, ctx.cwd, actor).directoryRefusal()}`);
       streams.exitCode = 1;
       return streams.result();
+    }
+    if (force && !noTargetDirectory && !intoDirectory) {
+      const path = ctx.vfs.path(destination, ctx.cwd, actor);
+      const unseen = path.lexists() ? null : path.absence();
+      if (unseen !== null && unseen !== strerror('ENOENT')) {
+        streams.diagnostic(`ln: failed to access ${quoteShell(destination)}: ${unseen}`);
+        streams.exitCode = 1;
+        return streams.result();
+      }
     }
   }
 
@@ -158,13 +155,8 @@ export function runLn(ctx: ShellContext, args: readonly string[], stdin: string 
         continue;
       }
     }
-    if (!symbolic && !mayLinkSource(ctx, sourcePath.lstatNode(), actor)) { fail('Operation not permitted'); continue; }
-    if (!linkPath.parent().isReachable() || (linkPath.parent().isDirectory() && !(symbolic ? linkPath.acceptsCreation('symlink') : linkPath.acceptsLinkTo(sourcePath)))) { fail('Permission denied'); continue; }
-    const flagged = symbolic ? ctx.vfs.mayCreate(linkPath.value) : ctx.vfs.mayLink(sourcePath.value, linkPath.value);
-    if (flagged !== null) { fail(strerror(flagged)); continue; }
-    const parentNode = linkPath.parent().inode();
-    if (parentNode === null) { fail('No such file or directory'); continue; }
-    if (parentNode.type !== 'directory') { fail('Not a directory'); continue; }
+    const refused = symbolic ? symbolicLinkRefusal(ctx, linkPath) : hardLinkRefusal(ctx, actor, sourcePath, linkPath);
+    if (refused !== null) { fail(refused); continue; }
     const existing = linkPath.lstatNode();
     if (existing !== null) {
       if (!symbolic && sourcePath.lstatNode()?.id === existing.id) {
@@ -188,7 +180,7 @@ export function runLn(ctx: ShellContext, args: readonly string[], stdin: string 
     let target = source;
     if (symbolic && relative) target = relativeTarget(linkPath.value, ctx.vfs.normalizePath(source, ctx.cwd));
     if (symbolic) {
-      if (!ctx.vfs.createSymlink(linkPath.value, target, ctx.uid, ctx.gid)) { fail('No such file or directory'); continue; }
+      if (!ctx.vfs.createSymlink(linkPath.value, target, ctx.uid, ctx.gid)) { fail(strerror(ctx.vfs.writeErrno)); continue; }
     } else if (!ctx.vfs.createHardLink(linkPath.value, sourcePath.value)) { fail('Invalid cross-device link'); continue; }
     if (verbose) streams.stdout(`${quoteShell(linkText)} ${symbolic ? '->' : '=>'} ${quoteShell(target)}\n`);
   }

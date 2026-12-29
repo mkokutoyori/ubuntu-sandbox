@@ -34,7 +34,7 @@ C'est parti !
 **A.** La méthode d'échantillonnage que les auditeurs doivent utiliser dans leurs tests.\
 **B.** La liste des missions prévues pour l'année à venir et leur calendrier détaillé.\
 **C.** Le budget de la fonction, avec le détail des frais de formation et de déplacement.\
-**D.** L'engagement à respecter les Normes internationales de l'audit interne.
+**D.** L'engagement à respecter les Normes internationales d'audit interne.
 :::
 
 ::: exam-question

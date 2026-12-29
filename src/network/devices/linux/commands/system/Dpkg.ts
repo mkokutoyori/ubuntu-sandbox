@@ -253,8 +253,10 @@ function configurePackages(run: DpkgRun, operands: readonly string[]): void {
   reportFailures(streams, [...operands]);
 }
 
-function openArchive(ctx: LinuxCommandContext, name: string): 'missing' | 'foreign' {
-  return ctx.executor.fileAccess().readFile(ctx.executor.vfs.normalizePath(name, ctx.executor.getCwd())) === null ? 'missing' : 'foreign';
+function archiveRefusal(ctx: LinuxCommandContext, name: string): string | null {
+  const files = ctx.executor.fileAccess();
+  const path = files.normalizePath(name, ctx.executor.getCwd());
+  return files.readFile(path) === null ? files.readRefusal(path) ?? files.absenceOf(path) : null;
 }
 
 function installArchives(run: DpkgRun, action: string, operands: readonly string[]): void {
@@ -263,7 +265,8 @@ function installArchives(run: DpkgRun, action: string, operands: readonly string
   requireSuperuser(ctx);
   const failed: string[] = [];
   for (const name of operands) {
-    if (openArchive(ctx, name) === 'missing') throw new DpkgHalt(`cannot access archive '${name}': No such file or directory`);
+    const refusal = archiveRefusal(ctx, name);
+    if (refusal !== null) throw new DpkgHalt(`cannot access archive '${name}': ${refusal}`);
     streams.diagnostic(`${ARCHIVE_TOOL}: error: '${name}' is not a Debian format archive`);
     streams.diagnostic(`dpkg: error processing archive ${name} (--${action}):\n ${ARCHIVE_TOOL} --control subprocess returned error exit status 2`);
     failed.push(name);
@@ -280,8 +283,9 @@ function readArchive(ctx: LinuxCommandContext, streams: Streams, action: string,
   } else if (action.endsWith('extract') && directory === undefined) {
     usage(`--${action} needs a target directory.\nPerhaps you should be using dpkg --install ?`);
   } else {
-    streams.diagnostic(openArchive(ctx, name) === 'missing'
-      ? `${ARCHIVE_TOOL}: error: failed to read archive '${name}': No such file or directory`
+    const refusal = archiveRefusal(ctx, name);
+    streams.diagnostic(refusal !== null
+      ? `${ARCHIVE_TOOL}: error: failed to read archive '${name}': ${refusal}`
       : `${ARCHIVE_TOOL}: error: '${name}' is not a Debian format archive`);
   }
 }

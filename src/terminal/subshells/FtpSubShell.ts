@@ -9,6 +9,7 @@
  * do the same).
  */
 
+import { strerror } from '@/network/core/Errno';
 import type { KeyEvent } from '@/terminal/sessions/TerminalSession';
 import type { ISubShell, SubShellResult } from './ISubShell';
 import type { FtpClientSession } from '@/network/ftp/FtpClientSession';
@@ -98,7 +99,7 @@ export class FtpSubShell implements ISubShell {
           expandTilde(rest[0], this.deps.localHome), this.deps.localCwd,
         );
         const inode = this.deps.localVfs.resolveInode(target);
-        if (!inode || inode.type !== 'directory') return done([`Local directory ${target}: No such file or directory`]);
+        if (!inode || inode.type !== 'directory') return done([`Local directory ${target}: ${inode ? strerror('ENOTDIR') : this.absence(target)}`]);
         this.deps.localCwd = target;
         return done([`Local directory now ${target}`]);
       }
@@ -115,7 +116,7 @@ export class FtpSubShell implements ISubShell {
           ? this.deps.localVfs.normalizePath(expandTilde(rest[0], this.deps.localHome), this.deps.localCwd)
           : this.deps.localCwd;
         const entries = this.deps.localVfs.listDirectory(target);
-        if (!entries) return done([`${target}: No such file or directory`]);
+        if (!entries) return done([`${target}: ${this.absence(target)}`]);
         return done(entries.map((e) => e.name));
       }
 
@@ -140,7 +141,7 @@ export class FtpSubShell implements ISubShell {
         if (!local) return done(['usage: put local-file [remote-file]']);
         const absLocal = this.deps.localVfs.normalizePath(expandTilde(local, this.deps.localHome), this.deps.localCwd);
         const content = this.deps.localVfs.readFile(absLocal);
-        if (content === null) return done([`local: ${absLocal}: No such file or directory`]);
+        if (content === null) return done([`local: ${absLocal}: ${this.deps.localVfs.readRefusal?.(absLocal) ?? this.absence(absLocal)}`]);
         this.deps.client.enterPassiveMode();
         const reply = this.deps.client.storeFile(remote ?? baseName(local), content);
         if (!reply || reply.code !== 226) return done([`${reply?.lines[0] ?? 'Not connected.'}`]);
@@ -153,6 +154,10 @@ export class FtpSubShell implements ISubShell {
       default:
         return done([`?Invalid command`]);
     }
+  }
+
+  private absence(path: string): string {
+    return this.deps.localVfs.absenceOf?.(path) ?? strerror('ENOENT');
   }
 
   dispose(): void {

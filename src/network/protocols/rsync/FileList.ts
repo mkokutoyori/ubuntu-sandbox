@@ -1,7 +1,8 @@
 import { binaryStringToBytes } from '@/crypto/encoding';
 import { AclReader, AclWriter, AttributesReader, AttributesWriter } from './InodeExtras';
 import { md5 } from '@/crypto/hash/md5';
-import { compareEntries, fullName, kindOfMode, lstat, modeOf, secondsOf, stat, type RsyncEntry, type RsyncStation } from './RsyncEntry';
+import { strerror } from '@/network/core/Errno';
+import { absenceAt, compareEntries, fullName, kindOfMode, lstat, modeOf, secondsOf, stat, type RsyncEntry, type RsyncStation } from './RsyncEntry';
 import { RERR, RsyncExit, systemError, type RsyncRole } from './RsyncErrors';
 import type { FilterRules } from './RsyncFilter';
 import type { RsyncSettings } from './RsyncOptions';
@@ -41,9 +42,20 @@ export class FileListBuilder {
     const cleaned = argument.replace(/\/{2,}/g, '/');
     const takesContents = /(^|\/)\.{0,2}$/.test(cleaned) && cleaned !== '';
     const absolute = this.station.fs.normalizePath(cleaned, this.station.cwd);
-    if (this.settings.relativePaths) { this.addRelative(cleaned, absolute, takesContents); return; }
+    if (this.settings.relativePaths) { this.addRelative(cleaned, absolute.replace(/\/\.$/, ''), takesContents); return; }
+    const slash = cleaned.lastIndexOf('/');
+    if (slash > 0 && !this.enters(cleaned.slice(0, slash))) return;
     const name = takesContents ? '.' : absolute.slice(absolute.lastIndexOf('/') + 1);
     this.addTop(name, absolute, argument);
+  }
+
+  private enters(directory: string): boolean {
+    const path = this.station.fs.normalizePath(directory, this.station.cwd);
+    const found = stat(this.station, path);
+    if (found?.type === 'directory') return true;
+    const reason = found === null ? absenceAt(this.station, path) : strerror('ENOTDIR');
+    this.report.transferError(systemError(this.role, `change_dir ${fullName(this.station, directory)} failed`, reason));
+    return false;
   }
 
   private addRelative(typed: string, absolute: string, takesContents: boolean): void {
@@ -73,7 +85,7 @@ export class FileListBuilder {
     const found = this.hidden(path.replace(/^\//, ''), false) ? null : this.attributes(name, path);
     if (found === null) {
       if (this.settings.missingArguments !== 'fail') return;
-      this.report.transferError(systemError(this.role, `link_stat ${fullName(this.station, typed)} failed`, 'No such file or directory'));
+      this.report.transferError(systemError(this.role, `link_stat ${fullName(this.station, typed)} failed`, absenceAt(this.station, path)));
       return;
     }
     if (found.kind === 'directory' && this.settings.transfersDirectories === 0) {

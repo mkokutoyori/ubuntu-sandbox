@@ -424,6 +424,8 @@ class SubstitutionMemo {
   }
 }
 
+const UNREACHED_PROGRAM = /: (?:Not a directory|Too many levels of symbolic links)$/;
+
 export class BashInterpreter {
   env: Environment;
   private executeCommand: ExternalCommandFn;
@@ -2030,9 +2032,7 @@ export class BashInterpreter {
       this.lastLineOriented = result.lineOriented;
       if (background !== true && !isShellBuiltinName(cmdName)) this.waitedForeground = true;
       if (cmdName === 'wait') this.showChildrenAwaited();
-      if (result.stderr === undefined && result.output !== '' && (result.exitCode === 126 || result.exitCode === 127)) {
-        result = { ...result, stderr: this.prefixDiagnostics(result.output.replace(/^(\/[^:]*): command not found/, '$1: No such file or directory'), true, undefined, isShellProgram(cmdName)), interleaved: undefined, chunks: undefined, output: '' };
-      }
+      result = this.launchFailureOf(result, cmdName);
       this.emitResult(result, result.exitCode, { builtin: isShellBuiltinName(cmdName) ? cmdName : undefined, childShell: isShellProgram(cmdName) });
       this.env.lastExitCode = result.exitCode;
       if (result.killedBy !== undefined) this.reportKilledChild(result.killedBy, node);
@@ -2102,8 +2102,9 @@ export class BashInterpreter {
     if (known !== undefined) {
       const found = this.io?.stat?.(this.absolutePath(known));
       if (found === null) {
-        this.emitError(`bash: ${known}: No such file or directory`);
-        this.env.lastExitCode = 127;
+        const reason = this.io?.absenceOf?.(this.absolutePath(known)) ?? strerror('ENOENT');
+        this.emitError(`bash: ${known}: ${reason}`);
+        this.env.lastExitCode = reason === strerror('ENOENT') ? 127 : 126;
         return null;
       }
       return known === this.commandPath(name) ? name : known;
@@ -2191,7 +2192,7 @@ export class BashInterpreter {
       const named = builtin !== undefined && raw.startsWith(`${builtin}: `) && !raw.startsWith(`${builtin}: usage: `);
       const line = named ? `bash: ${raw}` : raw;
       if (line.startsWith('bash: ') && !/^bash: line \d+: /.test(line)) return (BAD_INTERPRETER.test(line) ? this.diagnosticPrefix(false) : prefix) + line.slice(6);
-      return bare && /: (command not found|not found|Permission denied|No such file or directory|Is a directory)\n$/.test(line) ? prefix + line : line;
+      return bare && /: (command not found|not found|Permission denied|No such file or directory|Is a directory|Not a directory|Too many levels of symbolic links)\n$/.test(line) ? prefix + line : line;
     }).join('');
   }
 
@@ -2485,13 +2486,22 @@ export class BashInterpreter {
     return failure === null ? result : { ...result, ...failure, chunks: undefined };
   }
 
+  private launchFailureOf(result: ExternalCommandResult, program: string): ExternalCommandResult {
+    if (result.stderr !== undefined || result.output === '' || (result.exitCode !== 126 && result.exitCode !== 127)) return result;
+    const told = result.output.replace(/^(\/[^:]*): command not found/, '$1: No such file or directory');
+    return {
+      ...result, stderr: this.prefixDiagnostics(told, true, undefined, isShellProgram(program)), interleaved: undefined, chunks: undefined, output: '',
+      exitCode: this.dashDiagnostics && UNREACHED_PROGRAM.test(result.output) ? 127 : result.exitCode,
+    };
+  }
+
   private *runFile(target: readonly string[], environment: Record<string, string>): Effects<number> {
     const ignoresInput = this.io?.ignoresStdin?.(target) === true;
     if (!ignoresInput && (yield* this.awaitInput(this.stdin, EVERYTHING)) === 'interrupted') throw new InterruptSignal(INTERRUPTED_EXIT_CODE);
     const stdinText = ignoresInput ? undefined : this.stdin?.readRest();
-    const result = this.withUnreadableInput(normalizeResult(yield {
+    const result = this.launchFailureOf(this.withUnreadableInput(normalizeResult(yield {
       argv: stdinText ? [...target, stdinText] : [...target], env: environment, stdin: stdinText,
-    }), target);
+    }), target), target[0]);
     this.emitResult(result, result.exitCode);
     this.env.lastExitCode = result.exitCode;
     return result.exitCode;
@@ -2543,8 +2553,9 @@ export class BashInterpreter {
   private execveRefusal(path: string, named: boolean): { readonly lines: readonly string[]; readonly status: number } | null {
     const file = this.io?.stat?.(path);
     if (file === undefined || (file === null && !named)) return null;
-    if (file === null) return { lines: [`bash: ${path}: No such file or directory`], status: 127 };
-    const reason = file.type === 'directory' ? 'Is a directory' : file.executable === false ? 'Permission denied' : null;
+    const absence = file === null ? this.io?.absenceOf?.(path) ?? strerror('ENOENT') : null;
+    if (absence === strerror('ENOENT')) return { lines: [`bash: ${path}: ${absence}`], status: 127 };
+    const reason = file === null ? absence : file.type === 'directory' ? 'Is a directory' : file.executable === false ? 'Permission denied' : null;
     if (reason === null) return null;
     return { lines: [`bash: ${path}: ${reason}`, `bash: exec: ${path}: cannot execute: ${reason}`], status: 126 };
   }
@@ -2704,12 +2715,6 @@ export class BashInterpreter {
     this.deliver({ sinks: new Map([[2, errors]]) }, complaint, undefined);
   }
 
-  private openingThroughSlash(target: string, path: string, creates: boolean): string | null {
-    if (!target.endsWith('/')) return null;
-    if (creates) return this.io?.stat?.(`${path}/..`)?.type === 'directory' ? strerror('EISDIR') : null;
-    return this.io?.stat?.(path)?.type === 'file' ? strerror('ENOTDIR') : null;
-  }
-
   private reportUnconnected(target: string, attempt: Exclude<ConnectionAttempt, { kind: 'open' }>, errors: Sink | undefined): string {
     if (attempt.kind === 'unresolved') {
       this.complainThrough(errors, () => this.emitError(`bash: ${attempt.name}: ${attempt.reason}`));
@@ -2866,7 +2871,7 @@ export class BashInterpreter {
       }
       const path = this.absolutePath(target);
       if (redir.op === '<') {
-        const refusal = target === '' ? strerror('ENOENT') : this.io.openRefusal?.(path, 'read') ?? this.openingThroughSlash(target, path, false);
+        const refusal = target === '' ? strerror('ENOENT') : this.io.openRefusal?.(path, 'read') ?? null;
         if (refusal !== null) return fail(this.openingFailure(target, refusal, false));
         const directory = this.io.stat?.(path)?.type === 'directory';
         const content = directory ? '' : this.io.readFile(path);
@@ -2879,15 +2884,13 @@ export class BashInterpreter {
       }
       if (this.env.isRestricted()) return fail(restrictedRedirection(target));
       const append = redir.op === '>>' || redir.op === '&>>';
-      const slashed = this.openingThroughSlash(target, path, true);
-      if (slashed !== null) return fail(this.openingFailure(target, slashed, true));
       if (target !== '' && (redir.op === '>' || redir.op === '&>' || redir.op === '>&') && isShellOptionEnabled(this.env, 'noclobber')) {
         const existing = this.io.stat?.(path) ?? null;
         if (existing?.type === 'file' && existing.regular !== false) {
           return fail(this.dashDiagnostics ? this.openingFailure(target, strerror('EEXIST'), true) : `bash: ${target}: cannot overwrite existing file`);
         }
       }
-      const refusal = target === '' ? strerror('ENOENT') : this.io.openRefusal?.(path, redir.op === '<>' ? 'update' : append ? 'append' : 'write') ?? null;
+      const refusal = target === '' ? strerror('ENOENT') : this.io.openRefusal?.(target.endsWith('/') ? `${path}/` : path, redir.op === '<>' ? 'update' : append ? 'append' : 'write') ?? null;
       if (refusal !== null) return fail(this.openingFailure(target, refusal, true));
       try {
         if (redir.op !== '<>' || this.io.readFile(path) === null) this.io.writeFile(path, '', append || redir.op === '<>');

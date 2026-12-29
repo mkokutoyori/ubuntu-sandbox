@@ -1,0 +1,275 @@
+{
+ "image": "ubuntu:24.04 (util-linux 2.39.3, systemd 255.4), uid 0, private mount namespace",
+ "entries": [
+  {
+   "index": 0,
+   "command": "umount none/x",
+   "output": "umount: none/x: no mount point specified.\nrc=32"
+  },
+  {
+   "index": 1,
+   "command": "umount a.txt/x",
+   "output": "umount: a.txt/x: umount(2) system call failed: Not a directory.\nrc=32"
+  },
+  {
+   "index": 2,
+   "command": "umount a.txt/",
+   "output": "umount: a.txt/: umount(2) system call failed: Not a directory.\nrc=32"
+  },
+  {
+   "index": 3,
+   "command": "umount loop",
+   "output": "umount: loop: umount(2) system call failed: Too many levels of symbolic links.\nrc=32"
+  },
+  {
+   "index": 4,
+   "command": "umount loop/x",
+   "output": "umount: loop/x: umount(2) system call failed: Too many levels of symbolic links.\nrc=32"
+  },
+  {
+   "index": 5,
+   "command": "umount dang/x",
+   "output": "umount: dang/x: no mount point specified.\nrc=32"
+  },
+  {
+   "index": 6,
+   "command": "umount e",
+   "output": "umount: e: not mounted.\nrc=32"
+  },
+  {
+   "index": 7,
+   "command": "mount none/x e",
+   "output": "mount: /tmp/pathlab/e: special device none/x does not exist.\n       dmesg(1) may have more information after failed mount system call.\nrc=32"
+  },
+  {
+   "index": 8,
+   "command": "mount a.txt/x e",
+   "output": "mount: /tmp/pathlab/e: special device a.txt/x does not exist (a path prefix is not a directory).\n       dmesg(1) may have more information after failed mount system call.\nrc=32"
+  },
+  {
+   "index": 9,
+   "command": "mount a.txt/ e",
+   "output": "mount: /tmp/pathlab/e: special device a.txt/ does not exist (a path prefix is not a directory).\n       dmesg(1) may have more information after failed mount system call.\nrc=32"
+  },
+  {
+   "index": 10,
+   "command": "mount loop e",
+   "output": "mount: /tmp/pathlab/e: mount(2) system call failed: Too many levels of symbolic links.\n       dmesg(1) may have more information after failed mount system call.\nrc=32"
+  },
+  {
+   "index": 11,
+   "command": "mount loop/x e",
+   "output": "mount: /tmp/pathlab/e: mount(2) system call failed: Too many levels of symbolic links.\n       dmesg(1) may have more information after failed mount system call.\nrc=32"
+  },
+  {
+   "index": 12,
+   "command": "mount dang/x e",
+   "output": "mount: /tmp/pathlab/e: special device dang/x does not exist.\n       dmesg(1) may have more information after failed mount system call.\nrc=32"
+  },
+  {
+   "index": 13,
+   "command": "mount a.txt none/x",
+   "output": "mount: none/x: mount point does not exist.\n       dmesg(1) may have more information after failed mount system call.\nrc=32"
+  },
+  {
+   "index": 14,
+   "command": "mount a.txt a.txt/x",
+   "output": "mount: a.txt/x: mount point is not a directory.\n       dmesg(1) may have more information after failed mount system call.\nrc=32"
+  },
+  {
+   "index": 15,
+   "command": "mount a.txt b.txt/",
+   "output": "mount: b.txt/: mount point is not a directory.\n       dmesg(1) may have more information after failed mount system call.\nrc=32"
+  },
+  {
+   "index": 16,
+   "command": "mount a.txt loop",
+   "output": "mount: loop: mount(2) system call failed: Too many levels of symbolic links.\n       dmesg(1) may have more information after failed mount system call.\nrc=32"
+  },
+  {
+   "index": 17,
+   "command": "mount -t tmpfs tmpfs none/x",
+   "output": "mount: none/x: mount point does not exist.\n       dmesg(1) may have more information after failed mount system call.\nrc=32"
+  },
+  {
+   "index": 18,
+   "command": "mount -t tmpfs tmpfs a.txt/x",
+   "output": "mount: a.txt/x: mount point is not a directory.\n       dmesg(1) may have more information after failed mount system call.\nrc=32"
+  },
+  {
+   "index": 19,
+   "command": "mount -t tmpfs tmpfs b.txt",
+   "output": "mount: /tmp/pathlab/b.txt: mount point is not a directory.\n       dmesg(1) may have more information after failed mount system call.\nrc=32"
+  },
+  {
+   "index": 20,
+   "command": "mount -t tmpfs tmpfs loop",
+   "output": "mount: loop: mount(2) system call failed: Too many levels of symbolic links.\n       dmesg(1) may have more information after failed mount system call.\nrc=32"
+  },
+  {
+   "index": 21,
+   "command": "mount -o loop none/x e",
+   "output": "mount: e: failed to setup loop device for none/x.\nrc=32"
+  },
+  {
+   "index": 22,
+   "command": "mount --bind none/x e",
+   "output": "mount: /tmp/pathlab/e: special device none/x does not exist.\n       dmesg(1) may have more information after failed mount system call.\nrc=32"
+  },
+  {
+   "index": 23,
+   "command": "mount --bind a.txt/x e",
+   "output": "mount: /tmp/pathlab/e: special device a.txt/x does not exist (a path prefix is not a directory).\n       dmesg(1) may have more information after failed mount system call.\nrc=32"
+  },
+  {
+   "index": 24,
+   "command": "mount --bind loop e",
+   "output": "mount: /tmp/pathlab/e: mount(2) system call failed: Too many levels of symbolic links.\n       dmesg(1) may have more information after failed mount system call.\nrc=32"
+  },
+  {
+   "index": 25,
+   "command": "mount --bind d none/x",
+   "output": "mount: none/x: mount point does not exist.\n       dmesg(1) may have more information after failed mount system call.\nrc=32"
+  },
+  {
+   "index": 26,
+   "command": "systemd-tmpfiles --create /tmp/pathlab/none/x",
+   "output": "Failed to open '/tmp/pathlab/none/x': No such file or directory\nrc=1"
+  },
+  {
+   "index": 27,
+   "command": "systemd-tmpfiles --create /tmp/pathlab/a.txt/x",
+   "output": "Failed to open '/tmp/pathlab/a.txt/x': Not a directory\nrc=1"
+  },
+  {
+   "index": 28,
+   "command": "systemd-tmpfiles --create /tmp/pathlab/a.txt/",
+   "output": "Failed to open '/tmp/pathlab/a.txt/': Not a directory\nrc=1"
+  },
+  {
+   "index": 29,
+   "command": "systemd-tmpfiles --create /tmp/pathlab/loop",
+   "output": "Failed to open '/tmp/pathlab/loop': Too many levels of symbolic links\nrc=1"
+  },
+  {
+   "index": 30,
+   "command": "systemd-tmpfiles --create /tmp/pathlab/d",
+   "output": "Failed to read '/tmp/pathlab/d': Is a directory\nrc=1"
+  },
+  {
+   "index": 31,
+   "command": "systemd-tmpfiles --create none.conf",
+   "output": "Failed to open 'none.conf': No such file or directory\nrc=1"
+  },
+  {
+   "index": 32,
+   "command": "/usr/lib/systemd/systemd-sysctl /tmp/pathlab/none/x",
+   "output": "Failed to open file '/tmp/pathlab/none/x', ignoring: No such file or directory\nrc=1"
+  },
+  {
+   "index": 33,
+   "command": "/usr/lib/systemd/systemd-sysctl /tmp/pathlab/a.txt/x",
+   "output": "Failed to open file '/tmp/pathlab/a.txt/x', ignoring: Not a directory\nrc=1"
+  },
+  {
+   "index": 34,
+   "command": "/usr/lib/systemd/systemd-sysctl /tmp/pathlab/loop",
+   "output": "Failed to open file '/tmp/pathlab/loop', ignoring: Too many levels of symbolic links\nrc=1"
+  },
+  {
+   "index": 35,
+   "command": "/usr/lib/systemd/systemd-sysctl /tmp/pathlab/d",
+   "output": "Failed to read file '/tmp/pathlab/d', ignoring: Is a directory\nrc=1"
+  },
+  {
+   "index": 36,
+   "command": "/usr/lib/systemd/systemd-modules-load /tmp/pathlab/none/x",
+   "output": "Failed to open /tmp/pathlab/none/x: No such file or directory\nrc=1"
+  },
+  {
+   "index": 37,
+   "command": "/usr/lib/systemd/systemd-modules-load /tmp/pathlab/a.txt/x",
+   "output": "Failed to open /tmp/pathlab/a.txt/x: Not a directory\nrc=1"
+  },
+  {
+   "index": 38,
+   "command": "/usr/lib/systemd/systemd-modules-load /tmp/pathlab/loop",
+   "output": "Failed to open /tmp/pathlab/loop: Too many levels of symbolic links\nrc=1"
+  },
+  {
+   "index": 39,
+   "command": "sysctl -p none/x",
+   "output": "sysctl: cannot open \"none/x\": No such file or directory\nrc=1"
+  },
+  {
+   "index": 40,
+   "command": "sysctl -p a.txt/x",
+   "output": "sysctl: cannot open \"a.txt/x\": Not a directory\nrc=1"
+  },
+  {
+   "index": 41,
+   "command": "sysctl -p loop",
+   "output": "sysctl: cannot open \"loop\": Too many levels of symbolic links\nrc=1"
+  },
+  {
+   "index": 42,
+   "command": "blkid none/x",
+   "output": "rc=2"
+  },
+  {
+   "index": 43,
+   "command": "blkid a.txt/x",
+   "output": "rc=2"
+  },
+  {
+   "index": 44,
+   "command": "blkid loop",
+   "output": "rc=2"
+  },
+  {
+   "index": 45,
+   "command": "umount e none/x",
+   "output": "umount: e: not mounted.\numount: none/x: no mount point specified.\nrc=64"
+  },
+  {
+   "index": 46,
+   "command": "umount e e",
+   "output": "umount: e: not mounted.\numount: e: not mounted.\nrc=64"
+  },
+  {
+   "index": 47,
+   "command": "mount LABEL=nothing e",
+   "output": "mount: e: can't find LABEL=nothing.\nrc=1"
+  },
+  {
+   "index": 48,
+   "command": "mount UUID=nothing none/x",
+   "output": "mount: none/x: can't find UUID=nothing.\nrc=1"
+  },
+  {
+   "index": 49,
+   "command": "mount nothing e",
+   "output": "mount: /tmp/pathlab/e: special device nothing does not exist.\n       dmesg(1) may have more information after failed mount system call.\nrc=32"
+  },
+  {
+   "index": 50,
+   "command": "cp -r /dev/null n; stat -c '%F %t %T' n",
+   "output": "character special file 1 3\nrc=0"
+  },
+  {
+   "index": 51,
+   "command": "mknod b b 8 77; cp -a b c; stat -c '%F %t %T' c",
+   "output": "block special file 8 4d\nrc=0"
+  },
+  {
+   "index": 52,
+   "command": "mknod b b 8 77; cp -r b b.txt; stat -c '%F %t %T' b.txt",
+   "output": "block special file 8 4d\nrc=0"
+  },
+  {
+   "index": 53,
+   "command": "mkfifo p; cp -a p q; stat -c %F q",
+   "output": "fifo\nrc=0"
+  }
+ ]
+}

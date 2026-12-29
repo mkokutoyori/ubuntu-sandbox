@@ -3,7 +3,7 @@ import type { LinuxCommandContext } from '../LinuxCommandContext';
 import { getoptDiagnostic, shortOptions, type LongOption } from '../Getopt';
 import { discoverDropIns } from '../../systemd/ConfigFiles';
 import { expandSpecifiers } from '../../systemd/UnitSpecifiers';
-import { catConfigurationFiles, configurationDirectories as systemDirectories } from './SystemdProgram';
+import { catConfigurationFiles, configurationDirectories as systemDirectories, IS_DIRECTORY, searchedFile } from './SystemdProgram';
 import { systemdVersionText } from '../../systemd/SystemdVersion';
 import { TmpfilesConfig } from '../../tmpfiles/TmpfilesConfig';
 import { OPERATION_CLEAN, OPERATION_CREATE, OPERATION_REMOVE, TmpfilesRun } from '../../tmpfiles/TmpfilesRun';
@@ -124,9 +124,9 @@ function runTmpfiles(ctx: LinuxCommandContext, args: string[]): Result {
   });
   const readArguments = (): string | null => {
     for (const typed of request.files) {
-      const path = [vfs.normalizePath(typed, executor.getCwd()), ...directories.map((directory) => `${directory}/${typed}`)].find((candidate) => vfs.exists(candidate));
-      if (path === undefined) return `Failed to open '${typed}': No such file or directory`;
-      config.read(path, vfs.readFile(path) ?? '');
+      const found = searchedFile(vfs, typed, directories);
+      if ('failure' in found) return `Failed to ${found.failure === IS_DIRECTORY ? 'read' : 'open'} '${typed}': ${found.failure}`;
+      config.read(found.path, vfs.readFile(found.path) ?? '');
     }
     return null;
   };

@@ -96,9 +96,9 @@ export class UnitPrograms {
     const group = unit.group === '' ? identity?.gid ?? null : host.groupId(unit.group);
     const acting = command.keepsPrivileges ? { name: 'root', uid: 0, gid: 0 } : { name: identity?.name ?? 'root', uid: identity?.uid ?? 0, gid: group ?? identity?.gid ?? 0 };
     const files = this.environmentFiles(settings);
-    if (files === null) {
-      host.report(unit.id, 'Failed to load environment files: No such file or directory');
-      return 'No such file or directory';
+    if (typeof files === 'string') {
+      host.report(unit.id, `Failed to load environment files: ${files}`);
+      return files;
     }
     const environment = this.environmentOf(unit, settings, files, mainPid, extra);
     const directory = settings.workingDirectory;
@@ -141,7 +141,8 @@ export class UnitPrograms {
   }
 
   argumentsOf(unit: UnitIdentity, settings: ServiceSettings, command: ExecCommand): string[] {
-    return expandedArguments(command, this.environmentOf(unit, settings, this.environmentFiles(settings) ?? {}, null, {}));
+    const files = this.environmentFiles(settings);
+    return expandedArguments(command, this.environmentOf(unit, settings, typeof files === 'string' ? {} : files, null, {}));
   }
 
   private environmentOf(
@@ -214,12 +215,12 @@ export class UnitPrograms {
     };
   }
 
-  private environmentFiles(settings: ServiceSettings): Record<string, string> | null {
+  private environmentFiles(settings: ServiceSettings): Record<string, string> | string {
     const values: Record<string, string> = {};
     for (const { path, optional } of settings.environmentFiles) {
       const content = this.host.vfs.readFile(path);
       if (content !== null) Object.assign(values, parseEnvironmentFile(content));
-      else if (!optional) return null;
+      else if (!optional) return this.host.vfs.absenceOf(path);
     }
     return values;
   }

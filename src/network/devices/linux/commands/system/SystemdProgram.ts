@@ -1,3 +1,4 @@
+import { strerror } from '@/network/core/Errno';
 import { getoptDiagnostic, shortOptions, type LongOption } from '../Getopt';
 import { systemdVersionText } from '../../systemd/SystemdVersion';
 
@@ -41,14 +42,23 @@ export function catConfigurationFiles(files: { readFile(path: string): string | 
   return { output: paths.map((path) => `# ${path}\n${files.readFile(path) ?? ''}`).join('\n').replace(/\n$/, ''), exitCode: 0 };
 }
 
+export const IS_DIRECTORY = strerror('EISDIR');
+
 interface Searchable {
   exists(path: string): boolean;
-  normalizePath(path: string, cwd: string): string;
+  absenceOf(path: string): string;
+  readRefusal(path: string): string | null;
+  getType(path: string): string | null;
 }
 
-export function searchedFile(files: Searchable, typed: string, cwd: string, directories: readonly string[]): string | null {
-  const candidates = typed.startsWith('/') ? [typed] : [files.normalizePath(typed, cwd), ...directories.map((directory) => `${directory}/${typed}`)];
-  return candidates.find((candidate) => files.exists(candidate)) ?? null;
+export type SearchedFile = { readonly path: string } | { readonly failure: string };
+
+export function searchedFile(files: Searchable, typed: string, directories: readonly string[]): SearchedFile {
+  const candidates = typed.startsWith('/') ? [typed] : directories.map((directory) => `${directory}/${typed}`);
+  const path = candidates.find((candidate) => files.exists(candidate));
+  if (path === undefined) return { failure: typed.startsWith('/') ? files.absenceOf(typed) : strerror('ENOENT') };
+  const refusal = files.readRefusal(path) ?? (files.getType(path) === 'directory' ? IS_DIRECTORY : null);
+  return refusal === null ? { path } : { failure: refusal };
 }
 
 export function assignedLines(text: string): { readonly number: number; readonly line: string }[] {

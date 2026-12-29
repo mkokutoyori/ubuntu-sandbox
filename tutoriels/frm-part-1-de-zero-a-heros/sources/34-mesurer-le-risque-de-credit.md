@@ -71,6 +71,41 @@ Combien de capital revient à **chaque** prêt ? La règle d'**Euler** : on mesu
 
 Les limites de ces modèles : les PD changent avec le cycle, la LGD **monte** quand les défauts montent (les garanties ne valent plus rien quand tout le monde vend), et les corrélations se mesurent très mal.
 
+### Euler, avec deux prêts
+
+Deux prêts ont des écarts types de pertes de 3 et 4 millions, et une corrélation de 0,2.
+
+{{let xsg = sqrt(9+16+2*0.2*12)}}
+{{let xc1 = (9+0.2*12)/xsg}}
+{{let xc2 = (16+0.2*12)/xsg}}
+Risque total : √(9 + 16 + 2 × 0,2 × 3 × 4) = **{{= xsg ; 2}}**. La contribution de chacun est sa covariance avec le **total**, divisée par le risque total :
+
+- prêt 1 : (9 + 2,4) ÷ {{= xsg ; 2}} = **{{= xc1 ; 2}}** ;
+- prêt 2 : (16 + 2,4) ÷ {{= xsg ; 2}} = **{{= xc2 ; 2}}**.
+
+La somme redonne {{= xsg ; 2}} : rien ne se perd. Et chaque contribution est plus petite que le risque du prêt pris seul (3 et 4). La différence est ce que la diversification a offert à chacun. On répartit ensuite le capital dans les mêmes proportions : {{= xc1/xsg*100 ; 0}} % et {{= xc2/xsg*100 ; 0}} %.
+
+### Merton, en une image
+
+Une entreprise possède des actifs de 100 et doit rembourser 70 dans un an. Ses actionnaires peuvent soit payer 70 et garder le reste, soit s'en aller. Ils ont exactement un *call* de prix d'exercice 70.
+
+{{let xdd = (ln(100/70)+(0.05-0.5*0.2**2))/0.2}}
+Volatilité des actifs de 20 %, croissance attendue de 5 % :
+
+$$ \text{distance au défaut} = \frac{\ln(V/D) + (\mu - \sigma^2/2)\,T}{\sigma\sqrt{T}} $$
+
+Ici, ({{= ln(100/70) ; 4}} + 0,03) ÷ 0,2 = **{{= xdd ; 2}}** écarts types. La probabilité de défaut serait de N(−{{= xdd ; 2}}) = **{{= N(-xdd)*100 ; 2}} %**. Et si la dette passe à 90 ? La distance tombe à {{= (ln(100/90)+0.03)/0.2 ; 2}}, et la probabilité monte à {{= N(-(ln(100/90)+0.03)/0.2)*100 ; 0}} %.
+
+::: question
+Et les banquiers, alors ? Que possèdent-ils ?
+:::
+
+Une dette sans risque, **moins** un *put* : si l'entreprise vaut moins que sa dette, ils encaissent la perte. Actionnaires et créanciers n'ont donc pas les mêmes goûts. Les premiers aiment la volatilité, puisqu'ils détiennent une option. Les seconds la détestent, puisqu'ils en ont vendu une. Toute l'histoire des conflits entre actionnaires et créanciers est dans cette phrase.
+
+### Quand l'exposition est un mouvement
+
+Pour un prêt, l'EAD est connue. Pour une **ligne de crédit**, le client en difficulté tire tout ce qui reste juste avant de tomber : on ajoute à l'encours une part de la ligne inutilisée. 6 millions tirés sur 10, et 70 % du reste attendu avant un défaut : EAD = 6 + 0,7 × 4 = **{{= 8.8 ; 1}} millions**. Pour un **dérivé**, l'exposition change chaque jour, et peut même s'inverser.
+
 ### À l'examen
 
 {{drill:ch34}}
@@ -81,4 +116,6 @@ Les limites de ces modèles : les PD changent avec le cycle, la LGD **monte** qu
 - **Capital = (WCDR − PD) × LGD × EAD**, à 99,9 % sur un an.
 - **CreditMetrics** : aussi les changements de note. **Merton** : les actions sont un *call* sur les actifs.
 - λ ≈ écart ÷ (1 − recouvrement) ; probabilités risque-neutre > historiques.
+- **Euler** : contribution = covariance avec le total ÷ risque total ; la somme redonne le total.
+- Ligne de crédit : EAD = tiré + part du **non tiré**.
 :::

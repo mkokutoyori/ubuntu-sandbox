@@ -34,7 +34,7 @@ Quel élément la communication finale d'une mission d'assurance doit-elle conte
 - Les recommandations ou les plans d'actions utiles. | Ils peuvent figurer dans les deux cas.
 
 # E2 (Norme 15.1)
-Quand peut-on écrire qu'une mission a été réalisée conformément aux Normes internationales de l'audit interne ?
+Quand peut-on écrire qu'une mission a été réalisée conformément aux Normes internationales d'audit interne ?
 + Quand la supervision et le programme qualité permettent de l'affirmer. | La mention doit être soutenue par des résultats, pas par une intention.
 - Quand l'auditeur qui l'a réalisée est titulaire du CIA en activité. | Une certification individuelle ne prouve pas la conformité de la mission.
 - Quand la charte d'audit interne mentionne l'engagement à les respecter. | L'engagement est nécessaire, mais il ne prouve rien.

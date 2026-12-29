@@ -90,6 +90,64 @@ Les moindres carrés sont le meilleur choix **sous conditions**. Voici les malad
 
 Et entre un modèle trop simple, **biaisé**, et un modèle trop riche, qui apprend le bruit ? C'est le **compromis biais-variance** (*bias-variance tradeoff*). On le règle par validation sur des données **non utilisées** pour l'estimation. Nous y reviendrons au chapitre 18.
 
+### Lire une sortie de logiciel
+
+Un ordinateur vous rendra ceci. Un énoncé aussi, avec quelques cases effacées.
+
+{{let xr2 = 1-80/200}}
+| Régression sur 3 variables, 64 observations | |
+|---|---:|
+| TSS | 200 |
+| RSS | 80 |
+| R² | ? |
+| F | ? |
+
+Remplissons :
+
+- ESS = 200 − 80 = **120** ; R² = 120 ÷ 200 = **{{= xr2 ; 2}}** ;
+- degrés de liberté du résidu : 64 − 3 − 1 = **60** ;
+- F = (120 ÷ 3) ÷ (80 ÷ 60) = **{{= 40/(80/60) ; 0}}**. Le seuil à 5 % est de 2,76 : le modèle explique quelque chose ;
+- erreur type de la régression (*standard error of the regression*) : √(80 ÷ 60) = **{{= sqrt(80/60) ; 2}}**.
+
+### Ces deux variables servent-elles à quelque chose ?
+
+Inès retire deux des trois variables. Le résidu passe de 80 à 92. Ont-elles mérité leur place ?
+
+$$ F = \frac{(92-80)/2}{80/60} $$
+
+F = **{{= 6/(80/60) ; 2}}**, contre un seuil de 3,15 à (2 ; 60) degrés. On rejette : ensemble, elles apportent quelque chose. Notez le mot **ensemble**. Il est tout à fait possible qu'aucune des deux ne soit significative seule, si elles se ressemblent.
+
+### L'intervalle autour d'une pente
+
+{{let xci = [0.88-2*0.05,0.88+2*0.05]}}
+Une pente de 0,88, une erreur type de 0,05, 62 observations : avec 60 degrés, le seuil de Student est de 2,00. Intervalle à 95 % : 0,88 ± 2,00 × 0,05, soit de **{{= xci[0] ; 2}}** à **{{= xci[1] ; 2}}**. Il ne contient ni 0 ni 1. Ce fonds suit le marché, **et** il le suit de façon atténuée. Un seul intervalle répond à toutes les hypothèses à la fois : c'est l'outil du paresseux intelligent.
+
+### Regarder les résidus
+
+Avant de croire une régression, on trace ses résidus. Ils devraient ressembler à une pluie sans dessin.
+
+| On voit… | On soupçonne… |
+|----------|----------------|
+| un entonnoir qui s'ouvre | l'hétéroscédasticité |
+| une courbe en U | une relation qui n'est pas une droite |
+| de longues vagues | l'autocorrélation |
+| un point tout seul, très loin | une valeur aberrante |
+
+::: warning
+Un R² élevé n'est **pas** une preuve de qualité, et ne dit rien de la **cause**. Les ventes de glaces expliquent très bien les noyades. Il fait seulement chaud.
+:::
+
+### Choisir les variables, réparer les poids
+
+Vous avez vingt variables candidates. Deux méthodes classiques :
+
+- **du général au particulier** (*general-to-specific*) : on met tout, on retire la variable dont la statistique *t* est la plus faible, on recommence, jusqu'à ce que toutes soient significatives ;
+- la **validation croisée** à *m* blocs (*m-fold cross-validation*) : on estime chaque modèle sur *m* − 1 blocs, on mesure son erreur sur le dernier, on fait tourner, et l'on garde le modèle dont l'erreur totale est la plus petite.
+
+La première garde souvent trop de variables : peu de biais, mais plus de variance. La seconde choisit en général un modèle plus petit.
+
+Et l'hétéroscédasticité ? On peut corriger les erreurs types (White), transformer les données, par exemple avec un logarithme, ou utiliser les **moindres carrés pondérés** (*weighted least squares*, **WLS**) : on divise chaque observation par son écart type, pour que les plus bruyantes parlent moins fort.
+
 ### À l'examen
 
 {{drill:ch15}}
@@ -99,4 +157,5 @@ Et entre un modèle trop simple, **biaisé**, et un modèle trop riche, qui appr
 - **R²** = part expliquée = ρ² avec une seule variable. **R² ajusté** pour comparer des modèles.
 - Test t avec n − 2 degrés (ou n − k − 1) ; attention à l'hypothèse testée. Test **F** pour plusieurs pentes.
 - Omission : biais. Hétéroscédasticité : erreurs types fausses, **White**. Multicolinéarité : **VIF** > 10.
+- F de la régression = (ESS ÷ k) ÷ (RSS ÷ (n − k − 1)). Un intervalle de confiance teste toutes les hypothèses à la fois.
 :::

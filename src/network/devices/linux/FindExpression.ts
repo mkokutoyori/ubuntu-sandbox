@@ -1,6 +1,6 @@
 import { quoteLocale } from './coreutils/CoreutilsKit';
 import { simulationNowMs } from '@/network/core/SystemClock';
-import { strerror } from '@/network/core/Errno';
+import { strerror, type Errno } from '@/network/core/Errno';
 import type { ShellContext } from './LinuxFileCommands';
 import { lsBlocksKiB, lsSize } from './LinuxFileCommands';
 import { parseTouchDate, formatLsTime } from './time/FileTimes';
@@ -21,7 +21,7 @@ export interface FindHostResult {
   readonly stdout: string;
   readonly stderr: string;
   readonly exitCode: number;
-  readonly execErrno?: 'ENOENT' | 'EACCES';
+  readonly execErrno?: Errno;
 }
 
 export interface FindHost {
@@ -210,6 +210,14 @@ function regexFrom(pattern: string, type: string, ignoreCase: boolean): RegExp {
     const reason = error instanceof PosixRegexError ? error.message : 'Invalid regular expression';
     throw new FindSyntaxError(`find: failed to compile regular expression '${pattern}': ${reason}`);
   }
+}
+
+function referenceNamed(ctx: ShellContext, name: string, follow: FindFollow): INode {
+  const path = ctx.vfs.normalizePath(name, ctx.cwd);
+  const followed = follow === 'none' ? null : ctx.vfs.resolveInode(path);
+  const reference = followed ?? (follow !== 'none' && ctx.vfs.symlinkLoops(path) ? null : ctx.vfs.lstat(path));
+  if (reference === null) throw new FindSyntaxError(`find: ${quoteLocale(name)}: ${ctx.vfs.absenceOf(path)}`);
+  return reference;
 }
 
 function accessAllowed(ctx: ShellContext, inode: INode, bit: number): boolean {
@@ -457,8 +465,10 @@ class FindParser {
     if (name === '/dev/stdout') return (text) => this.emit(text, '');
     if (name === '/dev/stderr') return (text) => this.emit(text, '', 'stderr');
     const abs = this.ctx.vfs.normalizePath(name, this.ctx.cwd);
-    const created = this.ctx.vfs.writeFile(abs, '', this.ctx.uid, this.ctx.gid, 0o022, false, undefined, false);
-    if (!created) throw new FindSyntaxError(`find: ${quoteLocale(name)}: No such file or directory`);
+    const refused = this.ctx.openRefusal?.(this.ctx.vfs.path(name, this.ctx.cwd).named) ?? null;
+    if (refused !== null || !this.ctx.vfs.writeFile(abs, '', this.ctx.uid, this.ctx.gid, 0o022, false, undefined, false)) {
+      throw new FindSyntaxError(`find: ${quoteLocale(name)}: ${refused ?? this.ctx.vfs.absenceOf(abs)}`);
+    }
     this.files.set(abs, '');
     return (text) => { this.files.set(abs, (this.files.get(abs) ?? '') + text); };
   }
@@ -649,8 +659,7 @@ class FindParser {
       case '-executable': return (run) => accessAllowed(ctx, this.target(run), 1);
       case '-samefile': {
         const name = this.argument(token);
-        const reference = ctx.vfs.resolveInode(ctx.vfs.normalizePath(name, ctx.cwd));
-        if (!reference) throw new FindSyntaxError(`find: ${quoteLocale(name)}: No such file or directory`);
+        const reference = referenceNamed(ctx, name, this.follow);
         return (run) => run.inode.id === reference.id;
       }
       case '-lname': case '-ilname': {
@@ -704,8 +713,7 @@ class FindParser {
       }
       case '-newer': case '-anewer': case '-cnewer': {
         const name = this.argument(token);
-        const reference = ctx.vfs.resolveInode(ctx.vfs.normalizePath(name, ctx.cwd));
-        if (!reference) throw new FindSyntaxError(`find: ${quoteLocale(name)}: No such file or directory`);
+        const reference = referenceNamed(ctx, name, this.follow);
         const field = token === '-anewer' ? 'atime' : token === '-cnewer' ? 'ctime' : 'mtime';
         return this.criteria({ timeTests: [{ kind: 'newer', field, thanMs: reference.mtime }] });
       }
@@ -800,8 +808,7 @@ class FindParser {
       thanMs = parseTouchDate(operand, ctx.zone, ctx.nowMs?.() ?? simulationNowMs());
       if (thanMs === null) throw new FindSyntaxError(`find: I cannot figure out how to interpret '${operand}' as a date or time`);
     } else {
-      const reference = ctx.vfs.resolveInode(ctx.vfs.normalizePath(operand, ctx.cwd));
-      if (!reference) throw new FindSyntaxError(`find: ${quoteLocale(operand)}: No such file or directory`);
+      const reference = referenceNamed(ctx, operand, this.follow);
       thanMs = reference[field(match[2])];
     }
     return this.criteria({ timeTests: [{ kind: 'newer', field: field(match[1]), thanMs }] });
@@ -853,7 +860,7 @@ export function parseFind(ctx: ShellContext, args: readonly string[], host?: Fin
       return { error: `find: extra operand '${starts[0]}'\nfind: file operands cannot be combined with -files0-from`, exitCode: 1 };
     }
     const content = filesFrom === '-' ? (stdin ?? '') : ctx.vfs.readFile(ctx.vfs.normalizePath(filesFrom, ctx.cwd));
-    if (content === null) return { error: `find: ${quoteLocale(filesFrom)}: No such file or directory`, exitCode: 1 };
+    if (content === null) return { error: `find: cannot open ${quoteLocale(filesFrom)} for reading: ${ctx.vfs.absenceOf(ctx.vfs.normalizePath(filesFrom, ctx.cwd))}`, exitCode: 1 };
     const listed = content.split('\0').filter((entry, position, all) => entry !== '' || position < all.length - 1);
     if (listed.some((entry) => entry === '')) return { error: 'find: invalid zero-length file name', exitCode: 1 };
     starts.push(...listed);

@@ -180,7 +180,7 @@ function loadAgentAuthority(
 ): { readonly key: SshPublicKey; readonly sign: CertificateSigner } | string {
   const found = publicKeyOfFile(host, caPath);
   if (found === null) {
-    return `Cannot load CA public key ${caPath}: ${host.store.read(caPath) === null && host.store.read(`${caPath}.pub`) === null ? NO_SUCH_FILE : 'invalid format'}`;
+    return `Cannot load CA public key ${caPath}: ${NO_SUCH_FILE}`;
   }
   const key = sshPublicKeyFromBlob(base64ToBytes(found.line.split(/\s+/)[1]));
   if (key === null) return `Cannot load CA public key ${caPath}: invalid format`;
@@ -226,7 +226,7 @@ export function* certifyDialogue(request: KeygenRequest, host: SshKeygenHost): K
   const caPath = request.caKeyPath ?? '';
   if (request.pkcs11Provider !== undefined) {
     const publicCa = publicKeyOfFile(host, caPath);
-    if (publicCa === null) return yield* fatal(`Couldn't load CA public key "${caPath}": ${host.store.read(caPath) === null && host.store.read(`${caPath}.pub`) === null ? NO_SUCH_FILE : 'invalid format'}`);
+    if (publicCa === null) return yield* fatal(`Couldn't load CA public key "${caPath}": ${NO_SUCH_FILE}`);
     yield* pkcs11Problem(host, request.pkcs11Provider);
     return yield* fatal('cannot read public key from pkcs11');
   }
@@ -239,7 +239,7 @@ export function* certifyDialogue(request: KeygenRequest, host: SshKeygenHost): K
     signWith = agentCa.sign;
   } else {
     const material = host.store.read(caPath);
-    if (material === null) return yield* fatal(`Load key "${caPath}": ${NO_SUCH_FILE}`);
+    if (material === null) return yield* fatal(`Load key "${caPath}": ${host.store.readFailure(caPath)}`);
     const loaded = yield* loadPrivateKey(host, material, request.oldPassphrase, 'Enter passphrase: ');
     if (loaded.kind !== 'loaded') return yield* fatal(`Load key "${caPath}": ${failureText(loaded)}`);
     const privateKey = loaded.value.key;
@@ -258,7 +258,7 @@ export function* certifyDialogue(request: KeygenRequest, host: SshKeygenHost): K
       return yield* fatal(`do_ca_sign: key "${target}" type ${sshKeyTypeLabel(existing.certificate.subject.algorithm)}-CERT cannot be certified`);
     }
     const found = publicKeyOfFile(host, target);
-    if (found === null) return yield* fatal(`load pubkey "${target}": ${host.store.read(target) === null && host.store.read(`${target}.pub`) === null ? NO_SUCH_FILE : 'invalid format'}`);
+    if (found === null) return yield* fatal(`load pubkey "${target}": ${NO_SUCH_FILE}`);
     const subject = sshPublicKeyFromBlob(base64ToBytes(found.line.split(/\s+/)[1]));
     if (subject === null) return yield* fatal(`load pubkey "${target}": invalid format`);
     const certificate = certifyWith({
@@ -332,7 +332,7 @@ export function* showCertificateDialogue(request: KeygenRequest, host: SshKeygen
   if (file === null) return 1;
   const fromStandardInput = file === '-';
   const text = fromStandardInput ? host.stdin ?? '' : host.store.read(file);
-  if (text === null) return yield* fatal(`ssh-keygen: ${file}: ${NO_SUCH_FILE}`);
+  if (text === null) return yield* fatal(`ssh-keygen: ${file}: ${host.store.readFailure(file)}`);
   const path = fromStandardInput ? '(stdin)' : file;
   let ok = false;
   const lines = text.split('\n');

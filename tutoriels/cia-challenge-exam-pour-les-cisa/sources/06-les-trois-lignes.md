@@ -23,7 +23,7 @@ Les deux premières lignes, c'est qui ? La même chose que « la direction » ?
 Oui. Les deux premières lignes sont toutes les deux du côté de la **direction** (*management*). Voilà la réponse à Hugo : lui aide la direction à gérer les risques, et il en fait partie. Vous, vous dites au Conseil si l'ensemble fonctionne, **y compris le travail de Hugo**.
 
 ::: warning
-Le modèle s'appelait autrefois « les trois lignes **de défense** » (ou « de maîtrise », en français). Le mot a disparu en 2020 : le modèle ne parle plus seulement de se défendre, mais aussi de **créer** de la valeur. Une réponse d'examen qui insiste sur la seule défense date un peu.
+Le modèle s'appelait autrefois « les trois lignes **de défense** » (ou « de maîtrise », en français). Le mot a disparu en 2020 : le modèle ne parle plus seulement de se défendre, mais aussi de **créer** de la valeur. Attention, pourtant : le programme officiel **en français** écrit encore « le modèle des trois lignes de défense de l'IIA », là où l'original anglais dit *Three Lines Model*. Si vous croisez l'ancien nom dans une question, ne le prenez pas pour un piège : c'est le même modèle.
 :::
 
 ### Trois idées reçues

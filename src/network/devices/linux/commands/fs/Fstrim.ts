@@ -152,7 +152,7 @@ function runFstrim(ctx: LinuxCommandContext, args: string[]): Result {
   const [target] = operands;
   const path = ctx.executor.vfs.normalizePath(target, ctx.executor.getCwd());
   const type = ctx.executor.vfs.getType(path);
-  if (type === null) return failure(`fstrim: stat of ${target} failed: No such file or directory`);
+  if (type === null) return failure(`fstrim: stat of ${target} failed: ${ctx.executor.vfs.absenceOf(path)}`);
   if (type !== 'directory') return failure(`fstrim: ${target}: not a directory`);
   if (ctx.executor.userMgr.currentUid !== 0) return failure(`fstrim: ${target}: FITRIM ioctl failed: Operation not permitted`);
   if (trimmer.trim(path, null) === 'done') return trimmer.result(0);

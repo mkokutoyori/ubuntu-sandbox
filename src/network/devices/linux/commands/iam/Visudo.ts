@@ -3,7 +3,6 @@ import { getoptDiagnostic, shortOptions, type LongOption } from '../Getopt';
 import type { LinuxCommandContext } from '../LinuxCommandContext';
 import { checkSudoersFile } from '../../iam/VisudoCheck';
 import { SUDOERS_PATH } from '../../iam/SudoPolicyEngine';
-import { Satisfy } from '../../iam/policy/CommandPrivilegePolicy';
 import { kernelHostname } from '../../KernelHostname';
 
 const USAGE = 'usage: visudo [-chqsV] [[-f] sudoers ]';
@@ -51,9 +50,11 @@ function runVisudo(ctx: LinuxCommandContext, args: string[]): { output: string; 
   if (flags.has('V')) return { output: VERSION, exitCode: 0 };
   if (flags.has('h')) return { output: HELP, exitCode: 0 };
   if (!flags.has('c')) {
+    const refusal = ctx.executor.writeRefusal(ctx.executor.vfs.normalizePath(file ?? SUDOERS_PATH, ctx.executor.getCwd()), true);
+    if (refusal !== null) return { output: '', stderr: `visudo: ${file ?? SUDOERS_PATH}: ${refusal}\n`, exitCode: 1 };
     return { output: '', stderr: 'visudo: no terminal available for interactive editing; use -c to check syntax\n', exitCode: 1 };
   }
-  const { vfs } = ctx.executor;
+  const vfs = ctx.executor.fileAccess();
   const path = vfs.normalizePath(file ?? SUDOERS_PATH, ctx.executor.getCwd());
   const checked = checkSudoersFile(vfs, path, kernelHostname(vfs), {
     quiet: flags.has('q'), strict: flags.has('s'), checksOwner: file === null || flags.has('O'), checksMode: file === null || flags.has('P'),
@@ -70,7 +71,6 @@ export const visudoCommand: LinuxCommand = {
   needsNetworkContext: true,
   usage: 'visudo [-chqsV] [[-f] sudoers ]',
   help: 'Edit or check the sudoers file(s) safely.',
-  privilege: { satisfiedBy: Satisfy.root },
   run(ctx: LinuxCommandContext, args: string[]): string {
     return runVisudo(ctx, args).output;
   },

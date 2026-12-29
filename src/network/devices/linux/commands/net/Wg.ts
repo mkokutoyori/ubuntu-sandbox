@@ -207,8 +207,9 @@ interface PeerEdit {
 }
 
 function parseKeyFile(ctx: LinuxCommandContext, path: string): Uint8Array | string {
-  const text = ctx.executor.readFile(ctx.executor.vfs.normalizePath(path, ctx.executor.getCwd()));
-  if (text === null) return 'fopen: No such file or directory';
+  const file = ctx.executor.vfs.normalizePath(path, ctx.executor.getCwd());
+  const text = ctx.executor.readFile(file);
+  if (text === null) return `fopen: ${ctx.executor.vfs.absenceOf(file)}`;
   if (text.length === 0) return new Uint8Array(32);
   const trimmed = text.replace(/\s+$/, '');
   if (trimmed.length < 44) return 'Invalid length key in key file';
@@ -338,8 +339,9 @@ function readConfiguration(ctx: LinuxCommandContext, args: string[]): Outcome {
   const fail = (message: string): Outcome => ({ output: '', exitCode: 1, stderr: message });
   const [verb, name, path] = args;
   if (args.length !== 3) return fail(`Usage: ${PROG} ${verb} <interface> <configuration filename>`);
-  const text = ctx.executor.readFile(ctx.executor.vfs.normalizePath(path, ctx.executor.getCwd()));
-  if (text === null) return fail('fopen: No such file or directory');
+  const file = ctx.executor.vfs.normalizePath(path, ctx.executor.getCwd());
+  const text = ctx.executor.readFile(file);
+  if (text === null) return fail(`fopen: ${ctx.executor.vfs.absenceOf(file)}`);
   const read = configurationOf(ctx, text);
   if (typeof read === 'string') return fail(read);
   if (verb === 'addconf') return applyChange(ctx, name, { ...read, replacePeers: false });

@@ -97,14 +97,70 @@ Vous tendez la feuille à Malik. Il la lit. Deux fois.
 
 Vous n'avez pas dit non. Vous avez donné un **prix** à son risque. C'est exactement le métier.
 
+### *Barbell* contre *bullet*, le duel
+
+Trois zéro-coupons, à 2, 5 et 10 ans, toutes à 4 % en continu. Deux façons d'avoir une duration de **5** :
+
+- le ***bullet*** : tout sur 5 ans ;
+- le ***barbell*** : une part *w* à 2 ans, le reste à 10. Il faut 2w + 10(1 − w) = 5, soit w = **62,5 %**.
+
+En continu, la convexité d'une zéro-coupon est le carré de son échéance : 25 pour le premier, 0,625 × 4 + 0,375 × 100 = **40** pour le second.
+
+| Les taux… | *Bullet* | *Barbell* |
+|-----------|:--------:|:---------:|
+| montent de 2 points | −9,52 % | **−9,25 %** |
+| ne bougent pas | 0 | 0 |
+| baissent de 2 points | +10,52 % | **+10,85 %** |
+
+Le *barbell* gagne dans les deux sens. Alors, qui achète des *bullets* ? Ceux qui savent lire les petites lignes : le tableau suppose un mouvement **parallèle**. Si le deux ans et le dix ans ne bougent pas ensemble, tout change. Et le marché fait payer la convexité : en général, le *barbell* rapporte un peu **moins** quand rien ne bouge.
+
+### Couvrir la duration et la convexité
+
+Un portefeuille a une DV01 de 40 000 et une convexité, mesurée en euros, de 90. Deux instruments sont disponibles :
+
+| | DV01 par contrat | Convexité par contrat |
+|---|:---:|:---:|
+| Futures à 5 ans | 50 | 0,06 |
+| Futures à 30 ans | 200 | 0,60 |
+
+On cherche *x* et *y* tels que 50x + 200y = 40 000 et 0,06x + 0,60y = 90. Solution : **vendre 333 contrats à 5 ans et 117 à 30 ans**. Vérifiez : 50 × 333 + 200 × 117 = 40 000. À l'arrondi près, tout y est.
+
+Une règle générale se dessine, et elle vaut pour tout ce livre : **un risque à neutraliser, un instrument**. Deux risques, deux instruments. La direction des risques s'appelle ainsi parce que la direction du risque unique n'aurait rien eu à faire.
+
+### Une couverture par taux clés
+
+Reprenons les sensibilités de Malik : 900, 3 100, 36 200 et 800. Il couvre tout avec le seul futures à dix ans, de DV01 90 : 41 000 ÷ 90 = 456 contrats vendus. Les taux montent de 10 points de base **partout** : perte de 410 000 sur le portefeuille, gain de 410 000 sur la couverture. Parfait.
+
+Mais si le dix ans monte de 5 points et le cinq ans de 25 ?
+
+- portefeuille : −(36 200 × 5 + 3 100 × 25) = −258 500 ;
+- couverture : +41 000 × 5 = 205 000 ;
+- résultat : **−53 500 euros**.
+
+La DV01 totale était nulle, et l'on perd quand même. Une somme nulle peut cacher deux nombres qui ne le sont pas.
+
+### Parier sur la forme de la courbe
+
+La courbe **s'aplatit** (*flattening*) quand l'écart entre taux longs et taux courts diminue ; elle **se pentifie** (*steepening*) quand il augmente. On peut parier dessus sans parier sur le niveau.
+
+Vous attendez un **aplatissement** : achetez du long, vendez du court, à DV01 égales. Pour 100 de nominal, le 10 ans a une DV01 de 0,082 et le 2 ans de 0,019. Face à 10 millions de 10 ans, il faut vendre 10 × 0,082 ÷ 0,019 = **43,2 millions** de 2 ans. Si tous les taux montent ensemble, rien ne se passe. Si l'écart se resserre, vous gagnez. Pour un pari de pentification, on inverse tout.
+
+### D'un KR01 à une duration
+
+Les sensibilités par taux clé s'appellent des ***KR01***, celles par tranche des ***forward-bucket 01s***. Chacune se convertit en duration, comme la DV01 :
+
+$$ D_k = \frac{10\,000 \times KR01_k}{P} $$
+
+Reprenons le portefeuille de Malik, 50 millions, et son KR01 à 10 ans de 36 200 : 10 000 × 36 200 ÷ 50 000 000 = **7,24**. Avec les quatre taux clés : 10 000 × 41 000 ÷ 50 000 000 = **8,2**. On retrouve sa duration, et l'on voit enfin **où** elle se cache.
+
 ### À l'examen
 
 ::: exam-question
 **Question 1.** Une obligation vaut 104,00. Si les taux montent de 25 points de base, elle vaut 102,10 ; s'ils baissent d'autant, 105,95. Quelle est sa duration effective ?
 
-**A.** 7,70\
+**A.** 14,81\
 **B.** 3,75\
-**C.** 14,81\
+**C.** 7,70\
 **D.** 7,40
 :::
 
@@ -112,25 +168,93 @@ Vous n'avez pas dit non. Vous avez donné un **prix** à son risque. C'est exact
 **Question 2.** Un portefeuille de 80 millions a une duration modifiée de 7,2 et une convexité de 68. Les taux montent de 75 points de base. Quelle est la variation approximative de sa valeur ?
 
 **A.** −4,17 millions\
-**B.** −4,01 millions\
+**B.** −4,47 millions\
 **C.** −4,32 millions\
-**D.** −4,47 millions
+**D.** −4,01 millions
+:::
+
+::: exam-question
+**Question 3.** Un portefeuille a des sensibilités de +20 000 au taux clé à 2 ans et de −20 000 au taux clé à 10 ans, en euros perdus par point de base de hausse. Le 2 ans monte de 10 points de base, le 10 ans de 4. Quel est le résultat ?
+
+**A.** −120 000 euros\
+**B.** 0 euros\
+**C.** 120 000 euros\
+**D.** −280 000 euros
+:::
+
+::: exam-question
+**Question 4.** Une position a une DV01 de 27 000 euros. On veut la ramener à 9 000 avec un futures dont la DV01 est de 75 euros. Que faire ?
+
+**A.** Vendre 120 contrats.\
+**B.** Acheter 240 contrats.\
+**C.** Vendre 240 contrats.\
+**D.** Vendre 360 contrats.
+:::
+
+::: exam-question
+**Question 5.** Un portefeuille vaut 25 millions, et son KR01 à 5 ans est de 6 000. Quelle est sa duration par rapport à ce taux clé ?
+
+**A.** 0,24\
+**B.** 2,40\
+**C.** 12,00\
+**D.** 4,17
+:::
+
+::: exam-question
+**Question 6.** Un gérant attend un aplatissement de la courbe des taux, sans opinion sur leur niveau. Que fait-il ?
+
+**A.** Il achète du court et vend du long, à DV01 égales.\
+**B.** Il achète du long et vend du court, à DV01 égales.\
+**C.** Il achète du long et vend du court, à montants égaux.\
+**D.** Il vend du court et du long, à durations égales.
 :::
 
 ::: exam-answer
 **Question 1, réponse D** *(V12)*. (105,95 − 102,10) ÷ (2 × 104 × 0,0025).
 
-**A** : On divise par le prix, 104, et non par 100.\
+**A** : Il faut diviser par 2 : les taux ont bougé dans les deux sens.\
 **B** : On utilise l'écart total entre les deux prix.\
-**C** : Il faut diviser par 2 : les taux ont bougé dans les deux sens.
+**C** : On divise par le prix, 104, et non par 100.
 :::
 
 ::: exam-answer
 **Question 2, réponse A** *(V12)*. 80 × (−7,2 × 0,0075 + ½ × 68 × 0,0075²).
 
-**B** : Le terme de convexité est multiplié par un demi.\
+**B** : La convexité positive réduit la perte.\
 **C** : Ce calcul oublie la convexité.\
-**D** : La convexité positive réduit la perte.
+**D** : Le terme de convexité est multiplié par un demi.
+:::
+
+::: exam-answer
+**Question 3, réponse A** *(V13)*. −20 000 × 10 + 20 000 × 4.
+
+**B** : La DV01 totale est nulle, mais les deux taux n'ont pas bougé autant.\
+**C** : Le signe est inversé : la hausse du 2 ans fait perdre.\
+**D** : La sensibilité au 10 ans est négative : sa hausse fait gagner.
+:::
+
+::: exam-answer
+**Question 4, réponse C** *(V12)*. (27 000 − 9 000) ÷ 75.
+
+**A** : C'est ce qu'il faudrait pour les 9 000 que l'on veut garder.\
+**B** : Acheter des futures augmenterait la sensibilité.\
+**D** : Cela annulerait toute la sensibilité.
+:::
+
+::: exam-answer
+**Question 5, réponse B** *(V13)*. 10 000 × 6 000 ÷ 25 000 000.
+
+**A** : Un point de base vaut un dix-millième, pas un millième.\
+**C** : L'échéance du taux clé n'entre pas dans le calcul.\
+**D** : Le rapport a été renversé.
+:::
+
+::: exam-answer
+**Question 6, réponse B** *(V10)*. L'écart se resserre : la position gagne, et un mouvement parallèle ne lui fait rien.
+
+**A** : C'est le pari inverse, celui d'une pentification.\
+**C** : La DV01 du long dominerait : ce serait surtout un pari sur le niveau des taux.\
+**D** : C'est un pari sur une hausse générale des taux.
 :::
 
 ::: summary
@@ -139,4 +263,5 @@ Vous n'avez pas dit non. Vous avez donné un **prix** à son risque. C'est exact
 - **ΔP/P ≈ −D Δy + ½ C (Δy)²**. La convexité positive aide dans les deux sens.
 - Coupon élevé, rendement élevé : duration plus **courte**. *Barbell* : plus convexe que le *bullet*.
 - Courbe tordue : **PCA** (niveau, pente, courbure) et **taux clés**.
+- Même duration : le *barbell* gagne sur un mouvement **parallèle**, pas forcément sur une torsion. **Un risque, un instrument.**
 :::

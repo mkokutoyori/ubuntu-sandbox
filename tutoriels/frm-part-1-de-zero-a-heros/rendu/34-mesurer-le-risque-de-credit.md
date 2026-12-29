@@ -67,14 +67,45 @@ Combien de capital revient à **chaque** prêt ? La règle d'**Euler** : on mesu
 
 Les limites de ces modèles : les PD changent avec le cycle, la LGD **monte** quand les défauts montent (les garanties ne valent plus rien quand tout le monde vend), et les corrélations se mesurent très mal.
 
+### Euler, avec deux prêts
+
+Deux prêts ont des écarts types de pertes de 3 et 4 millions, et une corrélation de 0,2.
+
+Risque total : √(9 + 16 + 2 × 0,2 × 3 × 4) = **5,46**. La contribution de chacun est sa covariance avec le **total**, divisée par le risque total :
+
+- prêt 1 : (9 + 2,4) ÷ 5,46 = **2,09** ;
+- prêt 2 : (16 + 2,4) ÷ 5,46 = **3,37**.
+
+La somme redonne 5,46 : rien ne se perd. Et chaque contribution est plus petite que le risque du prêt pris seul (3 et 4). La différence est ce que la diversification a offert à chacun. On répartit ensuite le capital dans les mêmes proportions : 38 % et 62 %.
+
+### Merton, en une image
+
+Une entreprise possède des actifs de 100 et doit rembourser 70 dans un an. Ses actionnaires peuvent soit payer 70 et garder le reste, soit s'en aller. Ils ont exactement un *call* de prix d'exercice 70.
+
+Volatilité des actifs de 20 %, croissance attendue de 5 % :
+
+$$ \text{distance au défaut} = \frac{\ln(V/D) + (\mu - \sigma^2/2)\,T}{\sigma\sqrt{T}} $$
+
+Ici, (0,3567 + 0,03) ÷ 0,2 = **1,93** écarts types. La probabilité de défaut serait de N(−1,93) = **2,66 %**. Et si la dette passe à 90 ? La distance tombe à 0,68, et la probabilité monte à 25 %.
+
+::: question
+Et les banquiers, alors ? Que possèdent-ils ?
+:::
+
+Une dette sans risque, **moins** un *put* : si l'entreprise vaut moins que sa dette, ils encaissent la perte. Actionnaires et créanciers n'ont donc pas les mêmes goûts. Les premiers aiment la volatilité, puisqu'ils détiennent une option. Les seconds la détestent, puisqu'ils en ont vendu une. Toute l'histoire des conflits entre actionnaires et créanciers est dans cette phrase.
+
+### Quand l'exposition est un mouvement
+
+Pour un prêt, l'EAD est connue. Pour une **ligne de crédit**, le client en difficulté tire tout ce qui reste juste avant de tomber : on ajoute à l'encours une part de la ligne inutilisée. 6 millions tirés sur 10, et 70 % du reste attendu avant un défaut : EAD = 6 + 0,7 × 4 = **8,8 millions**. Pour un **dérivé**, l'exposition change chaque jour, et peut même s'inverser.
+
 ### À l'examen
 
 ::: exam-question
 **Question 1.** Un prêt de 3 millions a une PD de 4 % et une LGD de 45 %. Quel est l'écart type de la perte ?
 
-**A.** 264 545 euros\
+**A.** 587 878 euros\
 **B.** 51 840 euros\
-**C.** 587 878 euros\
+**C.** 264 545 euros\
 **D.** 54 000 euros
 :::
 
@@ -82,25 +113,59 @@ Les limites de ces modèles : les PD changent avec le cycle, la LGD **monte** qu
 **Question 2.** L'écart de crédit d'une entreprise est de 240 points de base et le taux de recouvrement supposé de 60 %. Quelle est son intensité de défaut approximative ?
 
 **A.** 2,4 % par an\
-**B.** 1,0 % par an\
+**B.** 6,0 % par an\
 **C.** 4,0 % par an\
-**D.** 6,0 % par an
+**D.** 1,0 % par an
+:::
+
+::: exam-question
+**Question 3.** Deux expositions ont des écarts types de 6 et 8, et une corrélation nulle. Quelle est la contribution de la seconde au risque total ?
+
+**A.** 4,0\
+**B.** 8,0\
+**C.** 5,0\
+**D.** 6,4
+:::
+
+::: exam-question
+**Question 4.** Une ligne de crédit de 20 millions est tirée à 12. On estime que 60 % du solde disponible serait tiré avant un défaut. La PD est de 2 % et la LGD de 50 %. Quelle est la perte attendue ?
+
+**A.** 168 000\
+**B.** 336 000\
+**C.** 120 000\
+**D.** 200 000
 :::
 
 ::: exam-answer
-**Question 1, réponse A** *(V6)*. 3 000 000 × 45 % × √(0,04 × 0,96).
+**Question 1, réponse C** *(V6)*. 3 000 000 × 45 % × √(0,04 × 0,96).
 
+**A** : Ce calcul oublie la perte en cas de défaut.\
 **B** : Il manque la racine carrée.\
-**C** : Ce calcul oublie la perte en cas de défaut.\
 **D** : C'est la perte attendue.
 :::
 
 ::: exam-answer
-**Question 2, réponse D** *(V6)*. 2,4 % ÷ (1 − 0,60).
+**Question 2, réponse B** *(V6)*. 2,4 % ÷ (1 − 0,60).
 
 **A** : Ce calcul suppose un recouvrement nul.\
-**B** : On divise par la perte en cas de défaut, on ne multiplie pas.\
-**C** : Ce calcul divise par le recouvrement au lieu de la perte.
+**C** : Ce calcul divise par le recouvrement au lieu de la perte.\
+**D** : On divise par la perte en cas de défaut, on ne multiplie pas.
+:::
+
+::: exam-answer
+**Question 3, réponse D** *(V6)*. 8² ÷ √(36 + 64).
+
+**A** : C'est ce qu'elle ajoute à un portefeuille qui contient déjà la première : 10 − 6.\
+**B** : C'est son risque pris seul, avant diversification.\
+**C** : Le risque total de 10 ne se partage pas en deux parts égales.
+:::
+
+::: exam-answer
+**Question 4, réponse A** *(V6)*. EAD de 16,8 millions × 2 % × 50 %.
+
+**B** : Il manque la perte en cas de défaut.\
+**C** : Ce calcul oublie ce que le client tirera avant le défaut.\
+**D** : Tout le disponible n'est pas supposé tiré.
 :::
 
 ::: summary
@@ -109,4 +174,6 @@ Les limites de ces modèles : les PD changent avec le cycle, la LGD **monte** qu
 - **Capital = (WCDR − PD) × LGD × EAD**, à 99,9 % sur un an.
 - **CreditMetrics** : aussi les changements de note. **Merton** : les actions sont un *call* sur les actifs.
 - λ ≈ écart ÷ (1 − recouvrement) ; probabilités risque-neutre > historiques.
+- **Euler** : contribution = covariance avec le total ÷ risque total ; la somme redonne le total.
+- Ligne de crédit : EAD = tiré + part du **non tiré**.
 :::

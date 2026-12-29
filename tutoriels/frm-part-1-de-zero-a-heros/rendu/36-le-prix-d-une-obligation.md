@@ -62,40 +62,129 @@ D'où vient un gain ? Les gérants découpent :
 
 L'**écart** d'une obligation est le supplément constant qu'il faut ajouter à tous les taux de référence pour retrouver son prix. Une façon de dire « combien de plus que l'État ».
 
+### Fabriquer une obligation avec deux autres
+
+La loi du prix unique est une promesse ; vérifions qu'elle tient. Nous voulons **reproduire** C (coupon de 3 %, un an) avec A et B. Il faut les mêmes flux aux deux dates.
+
+- **À un an** : seule B paie. Il en faut 101,5 ÷ 103 = **0,9854**.
+- **À six mois** : C paie 1,5. B apporte 3 × 0,9854 = 2,9563, c'est trop. On **vend** de l'obligation A : (1,5 − 2,9563) ÷ 102,5 = **−0,01421**.
+
+Coût du panier : 0,9854 × 102,20 − 0,01421 × 101,60 = **99,27**. C'est exactement le prix trouvé plus haut avec les facteurs d'actualisation. Si C cote 99,50, vous savez quoi acheter, quoi vendre, et combien. Commencez toujours par la **dernière** date : elle ne contient qu'une inconnue.
+
+### Ce que l'on gagne vraiment
+
+Une obligation à 5 ans, coupon de 6 %, achetée à 100 : son rendement à l'échéance est de 6 %. Mais les taux tombent aussitôt à 3 %, et chaque coupon est replacé à ce taux. Au bout de cinq ans :
+
+- les coupons, avec leurs intérêts : 31,85 ;
+- le capital : 100.
+
+Rendement annuel réel : (131,85 ÷ 100)^1/5^ − 1 = **5,69 %**. Pas 6. Le YTM était une promesse sous condition, et la condition n'a pas été tenue. Une seule obligation échappe à ce problème : la **zéro-coupon**, qui n'a rien à replacer.
+
+### Où est passé mon gain ?
+
+Tamarin achète une obligation à 5 ans, coupon de 4 %, rendement de 4,5 %. Un an plus tard, il reste 4 ans, et le rendement est tombé à 4,2 %.
+
+| Étape | Prix | Gain |
+|-------|:----:|:----:|
+| achat, à 4,5 % | 97,805 | |
+| un an passe, taux **inchangé** | 98,206 | 0,401 |
+| le taux **baisse** à 4,2 % | 99,277 | 1,071 |
+| coupon reçu | | 4,000 |
+| **Total** | | **5,472** |
+
+Le temps a rapporté 4,401 (coupon et glissement), le marché 1,071. Le premier était prévisible. Le second était de la chance, ou du talent : relisez le chapitre 14 avant de choisir.
+
+### L'obligation en pièces détachées
+
+Le Trésor américain autorise à **découper** ses obligations : chaque coupon et le capital deviennent des zéro-coupons séparés, les ***STRIPS***. Une obligation à 10 ans et coupons semestriels donne vingt **C-STRIPS** (les coupons) et un **P-STRIPS** (le *principal*).
+
+La différence compte. Un C-STRIPS peut servir à reconstituer n'importe quelle obligation qui paie à cette date ; un P-STRIPS ne sert qu'à **la sienne**, et son prix suit donc la cherté de cette obligation. Si la somme des morceaux ne vaut pas le tout, on achète le moins cher et l'on vend l'autre : la loi du prix unique, encore elle.
+
 ### À l'examen
 
 ::: exam-question
 **Question 1.** Les facteurs d'actualisation à 6 mois et 1 an sont de 0,9800 et 0,9590. Quel est le prix d'une obligation à un an, de coupon annuel 7 % payé en deux fois, pour un nominal de 100 ?
 
-**A.** 109,47\
-**B.** 102,61\
-**C.** 102,69\
-**D.** 102,76
+**A.** 102,76\
+**B.** 102,69\
+**C.** 109,47\
+**D.** 102,61
 :::
 
 ::: exam-question
 **Question 2.** Une obligation a un coupon de 5 % et un rendement à l'échéance de 3,8 %. Que devient son prix si le rendement ne change pas pendant un an ?
 
 **A.** Il reste le même.\
-**B.** Il baisse vers 100.\
-**C.** Il monte de 3,8 %.\
-**D.** Il monte vers 100.
+**B.** Il monte vers 100.\
+**C.** Il baisse vers 100.\
+**D.** Il monte de 3,8 %.
+:::
+
+::: exam-question
+**Question 3.** Une obligation à un an paie 2 dans six mois et 102 dans un an. Une zéro-coupon à six mois cote 98,5 pour 100, une zéro-coupon à un an 96,5 pour 100. L'obligation cote 101. Que faire ?
+
+**A.** L'acheter, et vendre les zéro-coupons qui la reproduisent.\
+**B.** Vendre à la fois l'obligation et les zéro-coupons.\
+**C.** La vendre, et acheter les zéro-coupons qui la reproduisent.\
+**D.** Ne rien faire, car son prix est proche de 100.
+:::
+
+::: exam-question
+**Question 4.** Un investisseur achète une obligation à coupons et la garde jusqu'à l'échéance. L'émetteur paie tout. À quelle condition gagne-t-il exactement le rendement à l'échéance ?
+
+**A.** Il achète l'obligation au pair.\
+**B.** Le taux de marché monte après l'achat.\
+**C.** La courbe des taux est croissante.\
+**D.** Il replace chaque coupon à ce même taux.
+:::
+
+::: exam-question
+**Question 5.** Une obligation du Trésor américain à 5 ans, à coupons semestriels, est entièrement démembrée. Qu'obtient-on ?
+
+**A.** Dix C-STRIPS et un P-STRIPS\
+**B.** Neuf C-STRIPS et un P-STRIPS\
+**C.** Cinq C-STRIPS et un P-STRIPS\
+**D.** Dix C-STRIPS et cinq P-STRIPS
 :::
 
 ::: exam-answer
-**Question 1, réponse C** *(V9)*. 3,5 × 0,9800 + 103,5 × 0,9590.
+**Question 1, réponse B** *(V9)*. 3,5 × 0,9800 + 103,5 × 0,9590.
 
-**A** : Le coupon semestriel est de 3,5, pas de 7.\
-**B** : Ce calcul place les deux coupons à la fin de l'année.\
-**D** : Le premier coupon doit aussi être actualisé.
+**A** : Le premier coupon doit aussi être actualisé.\
+**C** : Le coupon semestriel est de 3,5, pas de 7.\
+**D** : Ce calcul place les deux coupons à la fin de l'année.
 :::
 
 ::: exam-answer
-**Question 2, réponse B** *(V11)*. Elle vaut plus de 100, et son prix se rapproche du nominal avec le temps.
+**Question 2, réponse C** *(V11)*. Elle vaut plus de 100, et son prix se rapproche du nominal avec le temps.
 
 **A** : Un prix constant suppose un coupon égal au rendement.\
-**C** : Le rendement comprend les coupons ; ici, le prix baisse.\
-**D** : Ce serait le cas d'une obligation cotée sous le pair.
+**B** : Ce serait le cas d'une obligation cotée sous le pair.\
+**D** : Le rendement comprend les coupons ; ici, le prix baisse.
+:::
+
+::: exam-answer
+**Question 3, réponse A** *(V9)*. Le panier vaut 2 × 0,985 + 102 × 0,965 = 100,40.
+
+**B** : On prendrait deux fois le même risque de taux.\
+**C** : L'obligation est moins chère que le panier, pas plus chère.\
+**D** : Le nominal n'a rien à voir avec l'absence d'arbitrage.
+:::
+
+::: exam-answer
+**Question 4, réponse D** *(V11)*. C'est l'hypothèse cachée du YTM.
+
+**A** : Le prix d'achat est déjà pris en compte dans le YTM.\
+**B** : Il replacerait ses coupons mieux que prévu, et gagnerait davantage.\
+**C** : La forme de la courbe ne suffit pas à fixer le taux de replacement.
+:::
+
+::: exam-answer
+**Question 5, réponse A** *(V9)*. Un titre par coupon, soit 5 × 2, et un pour le capital.
+
+**B** : Le dernier coupon forme lui aussi un titre séparé.\
+**C** : Les coupons sont semestriels, donc deux par an.\
+**D** : Le capital n'est remboursé qu'une fois.
 :::
 
 ::: summary
@@ -104,4 +193,5 @@ L'**écart** d'une obligation est le supplément constant qu'il faut ajouter à 
 - **YTM** : un seul taux. Coupon > YTM : au-dessus de 100.
 - Le YTM n'est gagné que si l'on garde le titre et replace les coupons au même taux.
 - Perpétuité : **C ÷ i**. Gain = portage et glissement + taux + écart.
+- Répliquer : commencer par la **dernière** date. Une zéro-coupon n'a **aucun** risque de réinvestissement.
 :::

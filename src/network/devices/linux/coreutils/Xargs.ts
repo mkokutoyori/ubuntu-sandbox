@@ -1,5 +1,6 @@
 import { getoptDiagnostic, shortOptions } from '../commands/Getopt';
-import { docsResult } from './CoreutilsKit';
+import { strerror, type Errno } from '@/network/core/Errno';
+import { docsResult, quoteLocale } from './CoreutilsKit';
 
 const OPTSTRING = '+0a:E:e::i::I:l::L:n:oprs:txP:d:';
 const DEFAULT_REPLACE = '{}';
@@ -29,7 +30,7 @@ const LONG_OPTIONS: Readonly<Record<string, { short: string; argument: 'none' | 
 };
 
 export interface XargsHost {
-  run(argv: string[]): { output: string; stderr?: string; exitCode: number; execErrno?: 'ENOENT' | 'EACCES' };
+  run(argv: string[]): { output: string; stderr?: string; exitCode: number; execErrno?: Errno };
   readFile(path: string): string | null;
   readRefusal?(path: string): string | null;
 }
@@ -280,7 +281,7 @@ export function runXargs(args: string[], stdin: string | undefined, host: XargsH
     if (opts.inputFile !== null && opts.inputFile !== '-') {
       const content = host.readFile(opts.inputFile);
       if (content === null) {
-        throw new XargsExit([`xargs: Cannot open input file '${opts.inputFile}': ${host.readRefusal?.(opts.inputFile) ?? 'No such file or directory'}`], 1);
+        throw new XargsExit([`xargs: Cannot open input file ${quoteLocale(opts.inputFile)}: ${host.readRefusal?.(opts.inputFile) ?? 'No such file or directory'}`], 1);
       }
       input = content;
     }
@@ -289,7 +290,7 @@ export function runXargs(args: string[], stdin: string | undefined, host: XargsH
     const exec = (argv: string[]): void => {
       if (opts.printCommand) stderr.push(argv.map(shellQuote).join(' '));
       const result = host.run(argv);
-      if (result.execErrno === 'EACCES') throw new XargsExit([`xargs: ${argv[0]}: Permission denied`], EXIT_CANNOT_RUN);
+      if (result.execErrno !== undefined && result.execErrno !== 'ENOENT') throw new XargsExit([`xargs: ${argv[0]}: ${strerror(result.execErrno)}`], EXIT_CANNOT_RUN);
       if (result.execErrno === 'ENOENT' || (result.exitCode === EXIT_NOT_FOUND && /command not found/.test(result.output))) {
         throw new XargsExit([`xargs: ${argv[0]}: No such file or directory`], EXIT_NOT_FOUND);
       }

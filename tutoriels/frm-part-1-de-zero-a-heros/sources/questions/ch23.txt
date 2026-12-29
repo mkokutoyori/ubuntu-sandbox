@@ -12,3 +12,24 @@ Le cours USDJPY est de 150 (150 yens pour un dollar). Les taux annuels sont de 5
 - {{= 150*1.05/1.01 ; 2}} | Les deux taux sont inversés.
 - {{= 150*1.05 ; 2}} | Ce calcul oublie le taux du yen.
 - {{= 150*(1.05-0.01) ; 2}} | On fait le rapport des facteurs de capitalisation, dans le bon sens.
+
+# M10
+Un indice vaut 4 200, le taux continu est de 5 %, le rendement des dividendes de 2 %. Le futures à un an cote 4 280. Que faire ?
++ Vendre l'indice et acheter le futures. | Le prix juste est de {{= 4200*exp(0.03) ; 0}} : le futures est trop bon marché.
+- Acheter l'indice et vendre le futures. | Ce serait la bonne opération avec un futures trop cher.
+- Ne rien faire, car le prix est correct. | 4 200 e^0,03^ dépasse 4 280 d'une cinquantaine de points.
+- Acheter à la fois l'indice et le futures. | On doublerait son exposition au lieu de l'annuler.
+
+# M9
+Le taux nominal d'un pays est de 9 % et son inflation de 5 %. Quel est le taux réel exact ?
++ {{= (1.09/1.05-1)*100 ; 2}} % | 1,09 ÷ 1,05 − 1.
+- {{= 4 ; 2}} % | C'est l'approximation par soustraction.
+- {{= (1.09*1.05-1)*100 ; 2}} % | On divise par 1 plus l'inflation, on ne multiplie pas.
+- {{= 9/5 ; 2}} % | Le rapport des deux taux n'a pas de sens.
+
+# M10
+Un investisseur vend à découvert 500 actions à 80, verse un dividende de 2 par action, puis les rachète à 75. Quel est son gain, hors intérêts et frais ?
++ {{= 500*(80-75-2) ; 0}} | 500 × (80 − 75 − 2) : le vendeur à découvert paie le dividende.
+- {{= 500*(80-75) ; 0}} | Le dividende dû au prêteur des actions a été oublié.
+- {{= 500*(80-75+2) ; 0}} | Le dividende est versé, et non reçu.
+- {{= -500*(80-75-2) ; 0}} | C'est le résultat de l'acheteur, de signe opposé.

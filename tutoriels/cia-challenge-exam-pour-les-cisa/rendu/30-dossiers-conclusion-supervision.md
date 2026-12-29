@@ -34,6 +34,17 @@ Et des **renvois croisés** (*cross-references*) : du rapport vers le constat, d
 Complet ne veut pas dire **volumineux**. Un dossier ne contient pas tout ce qu'on a ramassé, mais tout ce qui est **nécessaire** pour comprendre et refaire. Une copie intégrale du contrat de deux cents pages, quand la page 14 suffisait, n'aide personne.
 :::
 
+### Relire, puis approuver
+
+La Norme 14.6 prévoit **deux** étages :
+
+1. les **auditeurs et leur superviseur** relisent la documentation : est-elle **exacte, pertinente et complète** ?
+2. le **responsable de l'audit interne** la revoit et l'**approuve**.
+
+::: warning
+Dans bien des équipes, la signature du chef de mission suffit. Pour les Normes, le dernier mot sur le dossier revient au responsable de l'audit interne, et jamais à l'audité.
+:::
+
 ### Conserver
 
 Combien de temps ? Les Normes ne donnent **aucun chiffre**. Elles renvoient aux **lois et règlements**, aux politiques de la fonction et à celles de l'organisation. C'est le responsable de l'audit qui établit ces règles. Méfiez-vous de toute réponse qui affirme « sept ans, selon les Normes ».
@@ -109,24 +120,42 @@ L'auditeur prévient son superviseur, qui prévient le responsable de l'audit in
 ### À l'examen
 
 ::: exam-question
-**Question.** Une auditrice très expérimentée, titulaire du CIA depuis quinze ans, réalise une mission qu'elle a déjà conduite trois fois. Quelle supervision convient ?
+**Question 1.** Une auditrice très expérimentée, titulaire du CIA depuis quinze ans, réalise une mission qu'elle a déjà conduite trois fois. Quelle supervision convient ?
 
 **A.** Aucune, puisque ses qualifications garantissent la qualité de ses travaux.\
-**B.** La même que pour un auditeur débutant, par souci d'égalité de traitement.\
+**B.** Une relecture par la direction auditée, qui connaît le mieux cette activité.\
 **C.** Une supervision allégée, avec une trace de la relecture.\
-**D.** Une relecture par la direction auditée, qui connaît le mieux cette activité.
+**D.** La même que pour un auditeur débutant, par souci d'égalité de traitement.
+:::
+
+::: exam-question
+**Question 2.** Les dossiers d'une mission ont été relus par les auditeurs et par leur superviseur. Que demande encore la Norme avant de les considérer comme validés ?
+
+**A.** L'accord de la direction de l'activité auditée.\
+**B.** La revue d'un évaluateur externe de la qualité.\
+**C.** La signature du président du comité d'audit.\
+**D.** L'approbation du responsable de l'audit interne.
 :::
 
 ::: exam-answer
-**Question, réponse C** *(D9, Norme 12.3)*. L'étendue dépend de l'expérience et de la complexité, mais la supervision existe toujours et se documente.
+**Question 1, réponse C** *(D9, Norme 12.3)*. L'étendue dépend de l'expérience et de la complexité, mais la supervision existe toujours et se documente.
 
 **A** : Aucune certification ne dispense de supervision.\
-**B** : Elle s'adapte à la personne et à la mission.\
-**D** : L'audité n'a pas à superviser une mission d'audit.
+**B** : L'audité n'a pas à superviser une mission d'audit.\
+**D** : Elle s'adapte à la personne et à la mission.
+:::
+
+::: exam-answer
+**Question 2, réponse D** *(D7, Norme 14.6)*. La Norme 14.6 lui demande de revoir et d'approuver la documentation de la mission.
+
+**A** : Elle discute les constats, mais ne valide pas les dossiers.\
+**B** : Il intervient au moins tous les cinq ans, sur la fonction entière.\
+**C** : Le Conseil surveille la fonction ; il n'approuve pas les dossiers.
 :::
 
 ::: summary
 - Un dossier permet à une personne compétente de **refaire** le travail et d'arriver au même résultat. Complet, pas volumineux.
+- Auditeurs et superviseur le **relisent** ; le responsable de l'audit interne l'**approuve**.
 - **Aucune durée** de conservation dans les Normes : lois et politiques décident.
 - La conclusion **agrège** les constats avec un jugement professionnel, répond aux objectifs, et dit aussi ce qui fonctionne.
 - La supervision va de la planification à la fin, laisse une **trace**, s'adapte à l'expérience et ne tombe jamais à zéro.

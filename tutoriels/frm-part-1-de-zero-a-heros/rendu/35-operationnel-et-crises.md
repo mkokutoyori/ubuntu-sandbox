@@ -82,40 +82,111 @@ Si la banque choisit ses propres scénarios, ne va-t-elle pas les choisir gentil
 
 C'est bien pour cela que le superviseur fournit aussi les siens. Et c'est pour cela que le *reverse stress test* est si utile : on ne peut pas y répondre « tout va bien ».
 
+### Emprunter les catastrophes des autres
+
+Une banque voisine a perdu 8 millions dans une fraude. Elle a 10 milliards de produit brut ; Tamarin, 2. Quel montant retenir ? Pas 8 × 2/10 : les pertes grandissent avec la taille, mais **beaucoup moins vite**. Des études ont mesuré un exposant proche de 0,23 :
+
+$$ \text{perte ajustée} = \text{perte observée}\times\left(\frac{\text{produit de Tamarin}}{\text{produit de l'autre}}\right)^{0{,}23} $$
+
+Soit 8 × 0,2^0,23^ = **5,52 millions**. Une banque cinq fois plus petite peut presque perdre autant. Une fraude ne demande pas le bilan avant d'entrer.
+
+### Une année simulée à la main
+
+Voici **un** tirage de Monte-Carlo sur les dix mille :
+
+1. **Fréquence**. Loi de Poisson de moyenne 3. Nombre uniforme tiré : 0,40. Les probabilités cumulées sont de 0,050 pour 0 incident, 0,199 pour 1 ou moins, 0,423 pour 2 ou moins. Donc **2 incidents** cette année-là.
+2. **Gravité**. Loi lognormale de paramètres μ = 10 et σ = 1,5. Deux nombres uniformes, 0,30 et 0,90 :
+   - e^10+1,5×(−0,524)^ = 10 031 euros ;
+   - e^10+1,5×1,282^ = 150 592 euros.
+3. **Total de l'année** : **160 622 euros**.
+
+On recommence dix mille fois, on classe, et la dixième pire année donne le quantile à 99,9 %. Vous remarquerez que la seconde perte vaut quinze fois la première. Avec une lognormale, une seule mauvaise journée écrit le résultat de l'année.
+
+### Le stress test de Malik
+
+Solange Prévost pose la question que la VaR évite : « et si les taux montaient de deux points, comme en 1994, mais en une seule semaine ? »
+
+| Effet | Calcul | Millions |
+|-------|--------|---------:|
+| baisse des obligations | prix à 5,75 % : 85,10 | −7,4 |
+| liquidité : écart de prix élargi | 0,5 % de 50 millions | −0,3 |
+| appels de marge sur les autres positions | estimation des équipes | −2,0 |
+| **Total** | | **−9,7** |
+
+La VaR à 99 % était de 0,6 million. Le scénario en coûte plus de **quinze** fois plus. Les deux chiffres sont justes ; ils ne répondent pas à la même question. Et le second appelle une décision : réduire, se couvrir, ou prévoir les liquidités. Ne rien faire est aussi une décision, à condition de l'écrire.
+
+::: warning
+Un bon scénario est **cohérent**. Si les taux montent de deux points, que font les actions, le crédit, les dépôts ? Bouger une seule variable et laisser les autres immobiles donne un chiffre précis, pour un monde qui n'existe pas.
+:::
+
 ### À l'examen
 
 ::: exam-question
 **Question 1.** Une banque a réalisé des produits bruts de 90, 60 et −15 millions sur les trois dernières années. Quel capital exige l'approche de l'indicateur de base ?
 
-**A.** 7,50 millions\
-**B.** 22,50 millions\
+**A.** 22,50 millions\
+**B.** 11,25 millions\
 **C.** 6,75 millions\
-**D.** 11,25 millions
+**D.** 7,50 millions
 :::
 
 ::: exam-question
 **Question 2.** Une banque part de l'hypothèse qu'elle fait faillite, puis cherche quels événements pourraient y conduire. Comment s'appelle cette démarche ?
 
-**A.** Un test de résistance inversé.\
+**A.** Une VaR stressée.\
 **B.** Un contrôle rétrospectif (*backtesting*).\
 **C.** Un scénario historique.\
-**D.** Une VaR stressée.
+**D.** Un test de résistance inversé.
+:::
+
+::: exam-question
+**Question 3.** Une banque dont le produit brut est de 4 milliards veut utiliser une perte de 10 millions subie par une banque dont le produit brut est de 16 milliards. Avec un exposant de 0,23, quelle perte retenir ?
+
+**A.** 7,3 millions\
+**B.** 13,8 millions\
+**C.** 10,0 millions\
+**D.** 2,5 millions
+:::
+
+::: exam-question
+**Question 4.** Un test de résistance suppose une chute de 40 % des actions, et laisse inchangés les écarts de crédit et la volatilité. Quel est son principal défaut ?
+
+**A.** Le scénario n'a jamais été observé.\
+**B.** Le scénario est trop peu probable.\
+**C.** Le scénario n'est pas cohérent.\
+**D.** Le scénario n'indique pas de VaR.
 :::
 
 ::: exam-answer
-**Question 1, réponse D** *(V7)*. 15 % × (90 + 60) ÷ 2 : l'année négative est exclue des deux termes.
+**Question 1, réponse B** *(V7)*. 15 % × (90 + 60) ÷ 2 : l'année négative est exclue des deux termes.
 
-**A** : Il faut aussi la retirer du nombre d'années.\
-**B** : Il faut une moyenne, pas une somme.\
-**C** : L'année négative ne doit pas réduire la moyenne.
+**A** : Il faut une moyenne, pas une somme.\
+**C** : L'année négative ne doit pas réduire la moyenne.\
+**D** : Il faut aussi la retirer du nombre d'années.
 :::
 
 ::: exam-answer
-**Question 2, réponse A** *(V8)*. Il part du résultat et remonte aux causes.
+**Question 2, réponse D** *(V8)*. Il part du résultat et remonte aux causes.
 
+**A** : C'est une VaR calculée sur une période de crise.\
 **B** : Il compare les prévisions de la VaR aux pertes réelles.\
-**C** : Il rejoue une crise passée.\
-**D** : C'est une VaR calculée sur une période de crise.
+**C** : Il rejoue une crise passée.
+:::
+
+::: exam-answer
+**Question 3, réponse A** *(V7)*. 10 × (4 ÷ 16)^0,23^.
+
+**B** : Le rapport est inversé : la banque est plus petite.\
+**C** : Il faut tout de même tenir compte de la taille.\
+**D** : Les pertes ne sont pas proportionnelles à la taille.
+:::
+
+::: exam-answer
+**Question 4, réponse C** *(V8)*. Une telle chute s'accompagnerait d'écarts plus larges et d'une volatilité plus forte.
+
+**A** : Les scénarios hypothétiques sont permis, et utiles.\
+**B** : Un test de résistance n'a pas besoin d'être probable, mais plausible.\
+**D** : Un test de résistance ne donne pas de niveau de confiance.
 :::
 
 ::: summary
@@ -124,4 +195,5 @@ C'est bien pour cela que le superviseur fournit aussi les siens. Et c'est pour c
 - Indicateur de base : **15 %** du produit brut moyen, années négatives exclues.
 - **RCSA**, **KRI**, assurance.
 - *Stress test* : historique, hypothétique, **inversé**. Il complète la VaR, il ne la remplace pas.
+- Perte externe : × (rapport des tailles)^0,23^. Un scénario doit être **cohérent**, et mener à une décision.
 :::

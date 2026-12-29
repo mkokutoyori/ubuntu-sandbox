@@ -113,23 +113,109 @@ La calculatrice raisonne en trésorerie : pour **recevoir** 300 par an, il faut 
 
 Réglez aussi l'affichage sur **au moins cinq décimales** (`2ND` `FORMAT` 5 `ENTER`). En finance, l'arrondi trop précoce est un tueur silencieux.
 
+### Comparer deux offres
+
+Deux banques vous courtisent. La première offre 5,85 %, versés **chaque mois**. La seconde, 6 %, versés **une fois par an**. Laquelle choisir ?
+
+On ne compare des taux qu'après les avoir mis dans la même unité. La plus commode est le **taux annuel effectif** (*effective annual rate*, EAR) : ce que l'on gagne réellement en un an.
+
+$$ EAR = \left(1+\frac{r}{m}\right)^{m} - 1 $$
+
+Première banque : (1 + 0,0585/12)¹² − 1 = **6,009 %**. Seconde : 6 %. La seconde est annoncée plus haut, et elle est pourtant battue, de très peu.
+
+### La moyenne qui ment
+
+Un fonds gagne 50 % la première année, et perd 40 % la seconde. « Cinq pour cent par an en moyenne ! » annonce la brochure. Faites le calcul avec 100 euros : 100 × 1,5 × 0,6 = **90**.
+
+- La **moyenne arithmétique** (*arithmetic mean*) : (50 − 40) ÷ 2 = 5 %. Elle répond à : « que peut-on attendre d'**une** année ? »
+- La **moyenne géométrique** (*geometric mean*) : √(1,5 × 0,6) − 1 = **−5,13 %** par an. Elle répond à : « à quel rythme mon argent a-t-il **grandi** ? »
+
+La seconde est toujours inférieure ou égale à la première, et l'écart grandit avec la volatilité : environ σ²/2. Gardez ce σ²/2 dans un coin de votre tête. Il ressortira, sans prévenir, au chapitre 39.
+
+### Cinq minutes d'échauffement
+
+Calculatrice en main, sans regarder les réponses :
+
+1. la valeur aujourd'hui de 10 000 euros reçus dans 7 ans, à 4 % annuel ;
+2. la même, à 4 % **continu** ;
+3. le taux annuel qui double une somme en 10 ans ;
+4. le taux continu équivalent à 5 % versés chaque trimestre ;
+5. la volatilité sur 10 jours, si elle est de 1,4 % par jour.
+
+::: info
+**Réponses.** 1 : 10 000 ÷ 1,04⁷ = 7 599,18. 2 : 10 000 e^−0,28^ = 7 557,84. 3 : 2^1/10^ − 1 = 7,18 %. 4 : 4 × ln(1,0125) = 4,969 %. 5 : 1,4 × √10 = 4,43 %.
+:::
+
+Cinq sur cinq ? Vous possédez déjà la moitié des gestes de l'examen. Une erreur ? Refaites-la maintenant : elle est gratuite aujourd'hui.
+
 ### À l'examen
 
 ::: exam-question
-**Question.** Un taux de 6 %, composé deux fois par an, équivaut à quel taux composé en continu ?
+**Question 1.** Un taux de 6 %, composé deux fois par an, équivaut à quel taux composé en continu ?
 
 **A.** 6,00 %\
-**B.** 6,09 %\
-**C.** 5,83 %\
+**B.** 5,83 %\
+**C.** 6,09 %\
 **D.** 5,91 %
 :::
 
+::: exam-question
+**Question 2.** Un placement rapporte +20 %, puis −10 %, puis +5 %. Quel est son rendement annuel moyen géométrique ?
+
+**A.** 13,40 %\
+**B.** 5,00 %\
+**C.** 4,28 %\
+**D.** 4,47 %
+:::
+
+::: exam-question
+**Question 3.** Une banque affiche un taux de 8 %, composé chaque trimestre. Quel est le taux annuel effectif ?
+
+**A.** 8,33 %\
+**B.** 8,24 %\
+**C.** 8,16 %\
+**D.** 8,00 %
+:::
+
+::: exam-question
+**Question 4.** Un contrat verse 2 000 euros à la fin de chacune des quatre prochaines années. Le taux est de 5 %, en composition annuelle. Que vaut-il aujourd'hui ?
+
+**A.** 7 092 euros\
+**B.** 8 000 euros\
+**C.** 6 582 euros\
+**D.** 8 620 euros
+:::
+
 ::: exam-answer
-**Question, réponse D** *(V9)*. 2 × ln(1 + 0,06/2). Le taux continu est toujours un peu plus petit que le taux composé équivalent.
+**Question 1, réponse D** *(V9)*. 2 × ln(1 + 0,06/2). Le taux continu est toujours un peu plus petit que le taux composé équivalent.
 
 **A** : Un même taux affiché ne vaut pas la même chose selon la fréquence de capitalisation.\
-**B** : C'est le taux annuel effectif, (1,03)² − 1.\
-**C** : Ce calcul suppose une capitalisation annuelle : ln(1,06).
+**B** : Ce calcul suppose une capitalisation annuelle : ln(1,06).\
+**C** : C'est le taux annuel effectif, (1,03)² − 1.
+:::
+
+::: exam-answer
+**Question 2, réponse C** *(V10)*. (1,20 × 0,90 × 1,05)^1/3^ − 1.
+
+**A** : C'est le gain total sur trois ans.\
+**B** : C'est la moyenne arithmétique, qui surestime la croissance réelle.\
+**D** : Diviser le gain total par trois oublie la capitalisation.
+:::
+
+::: exam-answer
+**Question 3, réponse B** *(V10)*. 1,02⁴ − 1.
+
+**A** : C'est le résultat d'une composition continue.\
+**C** : C'est le résultat d'une composition semestrielle.\
+**D** : C'est le taux affiché, avant l'effet des intérêts sur les intérêts.
+:::
+
+::: exam-answer
+**Question 4, réponse A** *(V9)*. On actualise quatre paiements, ou l'on utilise les touches `N`, `I/Y`, `PMT`.
+
+**B** : C'est la somme des paiements, sans actualisation.\
+**C** : Ce calcul place tous les paiements dans quatre ans.\
+**D** : C'est la valeur future, au bout des quatre ans.
 :::
 
 ::: summary
@@ -139,4 +225,5 @@ Réglez aussi l'affichage sur **au moins cinq décimales** (`2ND` `FORMAT` 5 `EN
 - Les rendements **logarithmiques** s'additionnent dans le temps.
 - La volatilité grandit avec la **racine** du temps, la moyenne avec le temps.
 - Calculatrice : `P/Y` = 1, cinq décimales, et la même jusqu'au jour J.
+- Pour comparer deux taux : le **taux annuel effectif**. Pour mesurer une croissance : la moyenne **géométrique**.
 :::

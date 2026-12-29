@@ -1,3 +1,4 @@
+import { strerror } from '@/network/core/Errno';
 import { getoptDiagnostic, shortOptions, type LongOption } from '../commands/Getopt';
 import { actorOf, type ShellContext } from '../LinuxFileCommands';
 import { Streams, docsResult, quoteShell, usageFailure, type CoreutilsRun } from './CoreutilsKit';
@@ -33,14 +34,15 @@ export function runRmdir(ctx: ShellContext, args: readonly string[]): CoreutilsR
   const remove = (shown: string, parent = false): boolean => {
     const path = ctx.vfs.path(shown, ctx.cwd, actor);
     if (verbose) streams.stdout(`rmdir: removing directory, ${quoteShell(shown)}\n`);
-    const inode = path.lstatNode();
+    const inode = path.entry().lstatNode();
     let reason: string | null = null;
     const base = shown.replace(/\/+$/, '').slice(shown.replace(/\/+$/, '').lastIndexOf('/') + 1);
     if (base === '..' && inode !== null) reason = 'Directory not empty';
     else if (path.value === '/') reason = 'Device or resource busy';
     else if (base === '.') reason = 'Invalid argument';
     else if (inode === null) reason = path.absence();
-    else if (inode.type !== 'directory') reason = 'Not a directory';
+    else if (inode.type === 'symlink' && shown.endsWith('/') && path.directoryRefusal() !== strerror('ENOTDIR')) reason = 'Symbolic link not followed';
+    else if (inode.type !== 'directory') reason = strerror('ENOTDIR');
     else reason = path.removalRefusal() ?? (inode.children.size > 2 ? 'Directory not empty' : null);
     if (reason === null) {
       ctx.vfs.rmdir(path.value);

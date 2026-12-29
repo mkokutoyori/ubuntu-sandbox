@@ -11,3 +11,17 @@ Un analyste passe d'un seuil de 5 % à un seuil de 1 %, avec les mêmes données
 - Moins d'erreurs de type I et de type II. | Améliorer les deux à la fois demande plus de données.
 - Plus d'erreurs de type I, et une puissance plus forte. | C'est l'effet d'un seuil relevé, pas abaissé.
 - Aucun effet, car l'échantillon ne change pas. | Le seuil modifie la règle de décision.
+
+# Q6
+Une volatilité cible est de 2 %. Sur 25 observations, l'écart type mesuré est de 2,6 %. Quelle est la statistique du test de variance ?
++ {{= 24*6.76/4 ; 2}} | (25 − 1) × 2,6² ÷ 2².
+- {{= 25*6.76/4 ; 2}} | On utilise n − 1, soit 24.
+- {{= 24*2.6/2 ; 2}} | Le test compare des variances : il faut les carrés.
+- {{= 0.6/(2.6/5) ; 2}} | C'est la forme d'un test sur une moyenne.
+
+# Q6
+Un chercheur essaie 40 règles de placement sans aucune valeur, au seuil de 5 %. Combien paraîtront significatives, en moyenne ?
++ {{= 2 ; 0}} | 40 × 5 % : chaque test rejette à tort une fois sur vingt.
+- {{= 0 ; 0}} | Aucune ne vaut rien, mais le hasard en fera briller quelques-unes.
+- {{= 5 ; 0}} | Le seuil est une proportion, pas un nombre de règles.
+- {{= 38 ; 0}} | C'est le nombre moyen de règles qui ne sont pas rejetées.

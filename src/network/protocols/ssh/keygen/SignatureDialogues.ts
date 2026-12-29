@@ -110,7 +110,7 @@ function* signDialogue(request: KeygenRequest, host: SshKeygenHost): KeygenDialo
   const privatePath = privatePathOf(request.file);
   const material = host.store.read(privatePath);
   if (material === null) {
-    yield printError(`Load key "${privatePath}": ${NO_SUCH_FILE}`);
+    yield printError(`Load key "${privatePath}": ${host.store.readFailure(privatePath)}`);
     return 255;
   }
   const loaded = yield* loadPrivateKey(host, material, request.oldPassphrase, 'Enter passphrase: ');
@@ -132,7 +132,7 @@ function* signDialogue(request: KeygenRequest, host: SshKeygenHost): KeygenDialo
     } else {
       const text = host.store.read(target);
       if (text === null) {
-        yield printError(`Cannot open ${target} for signing: ${NO_SUCH_FILE}`);
+        yield printError(`Cannot open ${target} for signing: ${host.store.readFailure(target)}`);
         return 255;
       }
       message = fileTextToBytes(text);
@@ -205,7 +205,7 @@ function* checkSignature(
 ): Generator<KeygenStep, { key: SshPublicKey; blob: Uint8Array } | null, string | null | undefined> {
   const armored = host.store.read(request.caKeyPath ?? '');
   if (armored === null) {
-    yield printError(`Couldn't read signature file: ${NO_SUCH_FILE}`);
+    yield printError(`Couldn't read signature file: ${host.store.readFailure(request.caKeyPath ?? '')}`);
     return null;
   }
   const blob = dearmorSignature(armored);
@@ -227,7 +227,7 @@ function* checkSignature(
   const allowedPath = request.file ?? '';
   const allowed = host.store.read(allowedPath);
   if (allowed === null) {
-    yield printError(`Unable to open allowed keys file "${allowedPath}": ${NO_SUCH_FILE}`);
+    yield printError(`Unable to open allowed keys file "${allowedPath}": ${host.store.readFailure(allowedPath)}`);
     return null;
   }
   const outcome = checkAllowedSigner(signersContext(host, allowedPath, allowed, options.verifyTime), signer.key, request.identity ?? '', namespace);
@@ -249,7 +249,7 @@ function* findPrincipalsDialogue(request: KeygenRequest, host: SshKeygenHost): K
   }
   const armored = host.store.read(request.caKeyPath);
   if (armored === null) {
-    yield printError(`Couldn't read signature file: ${NO_SUCH_FILE}`);
+    yield printError(`Couldn't read signature file: ${host.store.readFailure(request.caKeyPath)}`);
     yield printError('No principal matched.');
     return 255;
   }
@@ -262,7 +262,7 @@ function* findPrincipalsDialogue(request: KeygenRequest, host: SshKeygenHost): K
   }
   const allowed = host.store.read(request.file);
   if (allowed === null) {
-    yield printError(`Unable to open allowed keys file "${request.file}": ${NO_SUCH_FILE}`);
+    yield printError(`Unable to open allowed keys file "${request.file}": ${host.store.readFailure(request.file)}`);
     yield printError('sig_find_principals: sshsig_find_principal: system error');
     yield printError('No principal matched.');
     return 255;
@@ -288,7 +288,7 @@ function* matchPrincipalsDialogue(request: KeygenRequest, host: SshKeygenHost): 
   }
   const allowed = host.store.read(request.file);
   if (allowed === null) {
-    yield printError(`Unable to open allowed keys file "${request.file}": ${NO_SUCH_FILE}`);
+    yield printError(`Unable to open allowed keys file "${request.file}": ${host.store.readFailure(request.file)}`);
     yield printError('No principal matched.');
     return 255;
   }

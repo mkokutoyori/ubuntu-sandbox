@@ -1,3 +1,4 @@
+import { strerror } from '@/network/core/Errno';
 /**
  * Text processing commands: grep, head, tail, wc, sort, cut, uniq, tr, awk
  */
@@ -635,12 +636,9 @@ export function cmdSed(
   const io: SedFileIO = {
     read: (p) => files.read(p),
     writeFile: (p, content) => {
-      const abs = absolute(p);
-      if (ctx.vfs.resolveInode(abs, true)?.type === 'directory') return 'Is a directory';
-      const directory = ctx.vfs.path(abs, '/', actor).parent().inode();
-      if (directory === null) return 'No such file or directory';
-      if (directory.type !== 'directory') return 'Not a directory';
-      return ctx.vfs.writeFile(abs, content, ctx.uid, ctx.gid, 0o022) ? null : 'Permission denied';
+      const refused = files.openRefusal?.(p) ?? null;
+      if (refused !== null) return refused;
+      return ctx.vfs.writeFile(absolute(p), content, ctx.uid, ctx.gid, 0o022) ? null : strerror(ctx.vfs.writeErrno);
     },
     appendFile: (p, content) => {
       const abs = absolute(p);

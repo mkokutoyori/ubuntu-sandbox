@@ -72,6 +72,45 @@ Si notre *call* cote 6,20 au lieu de {{= b.call ; 2}}, sa volatilité implicite 
 
 Et surprise : elle n'est pas la même pour tous les prix d'exercice. Elle dessine un **sourire** (*volatility smile*) ou un rictus (*skew*). Preuve que l'hypothèse 2 est fausse. Le modèle sert quand même, comme un langage commun : les traders se citent des volatilités plutôt que des prix.
 
+### Un raccourci pour vérifier
+
+Pour une option **à la monnaie**, avec un taux proche de zéro, la formule se résume à presque rien :
+
+$$ c \approx p \approx 0{,}4\,S\,\sigma\sqrt{T} $$
+
+Action à 100, volatilité de 20 %, un an : 0,4 × 100 × 0,20 = **8**. La vraie formule donne {{= BS({S:100,K:100,r:0,sigma:0.2,T:1}).call ; 2}}. Le 0,4 n'est autre que la hauteur de la cloche en son centre. Dans une question à quatre propositions, ce calcul de tête élimine souvent les deux plus absurdes.
+
+### Un indice, puis une devise
+
+{{let xix = BS({S:4000,K:4100,r:0.04,sigma:0.18,T:0.5,q:0.015})}}
+**Indice** à 4 000, K = 4 100, 4 %, dividendes de 1,5 %, volatilité de 18 %, six mois.
+
+1. d~1~ = [ln(4 000/4 100) + (0,04 − 0,015 + 0,0162) × 0,5] ÷ (0,18 × 0,7071) = **{{= xix.d1 ; 4}}** ; d~2~ = **{{= xix.d2 ; 4}}** ;
+2. N(d~1~) = {{= N(xix.d1) ; 4}} ; N(d~2~) = {{= N(xix.d2) ; 4}} ;
+3. c = 4 000 e^−0,0075^ × {{= N(xix.d1) ; 4}} − 4 100 e^−0,02^ × {{= N(xix.d2) ; 4}} = **{{= xix.call ; 1}}**.
+
+{{let xfx = BS({S:1.1,K:1.1,r:0.05,sigma:0.09,T:1,q:0.03})}}
+**Devise** : EURUSD à 1,10, K = 1,10, dollar à 5 %, euro à 3 %, volatilité de 9 %, un an. L'euro joue le rôle de l'indice, et son taux celui du dividende : c = **{{= xfx.call ; 4}} dollar** par euro. Aucune formule nouvelle : seulement un *q* qui a changé de nom.
+
+### Le sourire
+
+Sur le marché, cherchons la volatilité implicite de plusieurs options de même échéance. Si le modèle était exact, on lirait partout le même nombre.
+
+<figure><img src="figures/sourire.svg" alt="Volatilité implicite selon le prix d'exercice, pour les devises et les actions"/><figcaption>Devises : un sourire. Actions : un rictus, plus cher du côté des krachs</figcaption></figure>
+
+- **Devises** : les deux extrêmes sont plus probables que ne le dit la lognormale. Les options très en dehors, des deux côtés, sont donc plus chères : un **sourire**.
+- **Actions** : les *puts* de prix d'exercice bas sont les plus chers. On a peur du krach, et une entreprise dont l'action baisse devient plus endettée, donc plus volatile. Fait remarquable, ce **rictus** n'existait presque pas avant octobre 1987. Les marchés ont de la mémoire.
+
+### Historique ou implicite ?
+
+| | Historique | Implicite |
+|---|---|---|
+| Vient… | des rendements passés | du prix d'une option |
+| Regarde… | derrière | devant |
+| Existe… | pour tout actif coté | s'il y a une option liquide |
+
+Pour l'historique, on utilise les rendements logarithmiques, on **retire** le jour du détachement d'un dividende, et l'on compte des jours de **bourse** : l'essentiel des mouvements se produit quand les marchés sont ouverts.
+
 ### À l'examen
 
 {{drill:ch39}}
@@ -82,4 +121,5 @@ Et surprise : elle n'est pas la même pour tous les prix d'exercice. Elle dessin
 - **N(d~2~)** : probabilité risque-neutre d'exercice. **μ** n'apparaît pas.
 - Dividendes : S − VP, ou S e^−qT^. Warrant : × **N ÷ (N + M)**.
 - **Volatilité implicite** : celle qui redonne le prix du marché.
+- À la monnaie, taux proche de zéro : c ≈ **0,4 S σ√T**. Devises : *smile*. Actions : *skew*.
 :::

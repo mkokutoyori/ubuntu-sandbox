@@ -337,7 +337,7 @@ export function dashChunks(answer: DashAnswer): DashAnswer & { readonly chunks: 
 
 export function dashDiagnostic(text: string, runsCommand: boolean): string {
   const named = text.replace(/: (?:[^:\n]+: )?bad interpreter: No such file or directory$/gm, ': not found').replace(/: command not found$/gm, ': not found');
-  return runsCommand ? named.replace(/: No such file or directory$/gm, ': not found').replace(/: Is a directory$/gm, ': Permission denied') : named;
+  return runsCommand ? named.replace(/: (?:No such file|Not a) (?:or )?directory$/gm, ': not found').replace(/: Is a directory$/gm, ': Permission denied') : named;
 }
 
 const ARITHMETIC_REASONS: ReadonlyArray<readonly [RegExp, string]> = [

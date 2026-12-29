@@ -7,7 +7,7 @@ Qui a la responsabilité finale de décider de l'autorité, du rôle et des resp
 
 # A1 (Norme 6.2)
 Une charte d'audit interne contient l'objet de la fonction, son mandat et ses rattachements. Quel élément minimal manque-t-il ?
-+ L'engagement à respecter les Normes internationales de l'audit interne. | Il fait partie du contenu minimal de la charte, avec l'objet, le mandat, la position et les rattachements.
++ L'engagement à respecter les Normes internationales d'audit interne. | Il fait partie du contenu minimal de la charte, avec l'objet, le mandat, la position et les rattachements.
 - La liste des missions prévues pour l'année à venir et leur calendrier détaillé. | Elle appartient au plan d'audit, qui change bien plus souvent que la charte.
 - Le budget de la fonction, avec le détail des frais de formation et de déplacement. | Le budget est approuvé séparément par le Conseil.
 - La méthode d'échantillonnage que les auditeurs doivent utiliser dans leurs tests. | C'est une question de méthodologie, à sa place dans le manuel d'audit.

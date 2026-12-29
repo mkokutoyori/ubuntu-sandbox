@@ -67,11 +67,6 @@ export interface GawkHost {
   localEpoch(year: number, month: number, day: number, hour: number, minute: number, second: number, daylight: number, utc: boolean): number;
 }
 
-export const ERROR_NUMBERS: Readonly<Record<string, number>> = {
-  'No such file or directory': 2, 'Permission denied': 13, 'Is a directory': 21, 'Not a directory': 20, 'File exists': 17, 'No space left on device': 28, 'Read-only file system': 30,
-  'Bad file descriptor': 9, 'Operation not permitted': 1,
-};
-
 const STANDARD_OUTPUTS: Readonly<Record<string, 'stdout' | 'stderr'>> = { '-': 'stdout', '/dev/stdout': 'stdout', '/dev/fd/1': 'stdout', '/dev/stderr': 'stderr', '/dev/fd/2': 'stderr' };
 
 const LARGEST_OUTPUT = 32 * 1024 * 1024;

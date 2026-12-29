@@ -102,9 +102,23 @@ Déposez votre dossier tôt. Mais ne vous **inscrivez à l'examen** que lorsque 
 
 Et si ça se passe mal ? Vous pouvez vous représenter à partir de **30 jours** plus tard, donc en pratique à la session suivante, en payant une nouvelle inscription, et jusqu'à **huit tentatives** au total dans la durée de votre programme. Personne ne vous souhaite d'aller jusque-là.
 
+### Le jour où quelque chose déraille
+
+Le manuel du candidat est précis, et peu sentimental :
+
+- vous pouvez **déplacer ou annuler** votre rendez-vous jusqu'à **48 heures** avant, dans le portail ou auprès de Pearson VUE. Chaque modification coûte **75 $** ;
+- vous devez arriver au moins **30 minutes** en avance. Plus tard, on peut vous refuser l'entrée ;
+- absent, en retard ou refusé, vous êtes marqué *No-Show* : l'inscription est perdue, et il faut en payer une autre.
+
+::: info
+Deux détails d'avant l'inscription. Une fois le dossier payé, vous avez **90 jours** pour le compléter. Et si vous résidez en Afrique du Sud, au Royaume-Uni ou en Irlande, il faut d'abord être membre de l'institut national.
+:::
+
 ### Et après ?
 
-Une fois certifié, vous devrez attester chaque année, avant le 31 décembre, de **40 heures** de formation continue, dont deux consacrées à l'éthique. C'est le double du minimum annuel que l'ISACA vous demande déjà. La bonne nouvelle : une même formation peut souvent servir aux deux, si elle respecte les règles de chacun. L'IIA, comme l'ISACA, contrôle des dossiers tirés au sort. Gardez vos attestations : vous savez ce que vaut un contrôle sans preuve.
+Une fois certifié, vous devrez attester chaque année, avant le 31 décembre, de **40 heures** de formation continue, dont deux consacrées à l'éthique. Le compteur démarre doucement : votre première échéance est le 31 décembre de l'année **qui suit** votre certification.
+
+Quarante heures, c'est le double du minimum annuel que l'ISACA vous demande déjà. La bonne nouvelle : une même formation peut souvent servir aux deux, si elle respecte les règles de chacun. L'IIA, comme l'ISACA, contrôle des dossiers tirés au sort. Gardez vos attestations : vous savez ce que vaut un contrôle sans preuve. Et si vous oubliez l'échéance, votre certification devient inactive : vous n'avez plus le droit d'écrire CIA après votre nom tant que vous n'êtes pas en règle.
 
 ### À l'examen
 

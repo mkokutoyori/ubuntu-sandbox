@@ -52,6 +52,20 @@ Et le **sens** du test compte beaucoup :
 Le grand classique : *« L'auditeur veut savoir si toutes les livraisons ont été facturées. D'où part-il ? »* Des **bons de livraison**. S'il part des factures, il ne verra jamais une livraison sans facture. Pour trouver ce qui **manque**, on part toujours de là où cela **devrait** apparaître en premier.
 :::
 
+### Des tests selon le domaine
+
+Le syllabus cite cinq domaines. Les procédures sont partout les mêmes ; ce qui change, c'est la question qu'on leur pose :
+
+| Domaine | La question | Des tests typiques |
+|---------|-------------|--------------------|
+| **comptabilité** | les opérations sont-elles réelles, toutes enregistrées, au bon montant et dans la **bonne période** ? | recalcul, rapprochement, test des deux sens, examen des dernières pièces de l'année et des premières de la suivante (***cut-off***) |
+| **finance** | les engagements et la trésorerie respectent-ils les limites ? | confirmation bancaire, recalcul d'intérêts, comparaison aux limites **approuvées** |
+| **informatique** | les accès et les changements sont-ils maîtrisés ? | changements remontés jusqu'à leur approbation, comptes actifs comparés aux effectifs, restauration d'une sauvegarde |
+| **opérations** | l'activité atteint-elle son but, à temps, au juste coût ? | observation, cheminement, mesure des délais, comparaison externe |
+| **cybersécurité** | saurait-on empêcher, voir et arrêter une attaque ? | configuration comparée au référentiel, délai de pose des correctifs, compte rendu du dernier exercice de réponse |
+
+Pour ce dernier domaine, un test d'intrusion se confie à un spécialiste. Vous jugerez son périmètre, ses résultats, et ce que la direction en a fait.
+
 ### Quelle approche ?
 
 | Approche | Principe | Quand ? |

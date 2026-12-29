@@ -52,9 +52,9 @@ Le programme officiel compte quatre livres. Nous les suivrons dans l'ordre, avec
 3. **Analyse quantitative** (20 %). Probabilités, statistiques, régressions, séries temporelles, simulation, apprentissage automatique.
 4. **Marchés et produits financiers** (30 %). Banques, bourses, contrats à terme, options, obligations, swaps.
 5. **Évaluation et modèles de risque** (30 %). La valeur en risque, le risque de crédit, les obligations de près, et le prix des options.
-6. **Le grand jour.** La méthode, un programme de révision, et un examen blanc de 100 questions **en anglais**, corrigées en français.
+6. **Le grand jour.** La méthode, un programme de révision, et deux examens blancs de 100 questions **en anglais**, corrigés en français.
 
-Chaque chapitre se termine par une question « à l'examen » et un résumé. Chaque partie se termine par un **TP** chronométré.
+Chaque chapitre se termine par quelques questions « à l'examen » et un résumé. Chaque partie se termine par un **TP** chronométré.
 
 Tout au long du cours, vous croiserez ces encadrés :
 
@@ -83,7 +83,7 @@ Un raisonnement faux, mais séduisant. L'examinateur l'aime beaucoup.
 Le FRM se passe **en anglais** (la Chine continentale propose aussi le chinois). Ce cours est en français, parce qu'on comprend mieux une idée nouvelle dans sa langue. Mais je vous donnerai **toujours** le terme anglais, *en italique*, à la première rencontre : c'est lui que vous lirez à l'écran. L'examen blanc est en anglais, et un glossaire bilingue vous attend à la fin.
 
 ::: warning
-Une conséquence amusante : en français, on écrit 1 234,5 ; en anglais, 1,234.5. Dans les chapitres, les nombres sont écrits à la française. Dans l'examen blanc, à l'anglaise. Ne prenez pas une virgule pour une autre.
+Une conséquence amusante : en français, on écrit 1 234,5 ; en anglais, 1,234.5. Dans les chapitres, les nombres sont écrits à la française. Dans les examens blancs, à l'anglaise. Ne prenez pas une virgule pour une autre.
 :::
 
 ### D'où vient ce que vous allez lire
@@ -91,7 +91,7 @@ Une conséquence amusante : en français, on écrit 1 234,5 ; en anglais, 1,234.
 Le format de l'examen, les dates, les tarifs et les règles viennent des pages publiques du GARP, lues le **28 décembre 2026**. Le plan suit les quatre domaines officiels et leurs chapitres.
 
 ::: info
-Le document détaillé des objectifs d'apprentissage (*FRM Learning Objectives*) est mis à jour chaque 1ᵉʳ décembre. Il se télécharge gratuitement sur `garp.org`, après avoir rempli un petit formulaire. Je ne l'ai **pas** reproduit ni lu pour écrire ce livre : téléchargez-le, et cochez-y vos progrès. En cas de différence, c'est lui qui a raison.
+Le document détaillé des objectifs d'apprentissage (*FRM Learning Objectives*) est mis à jour chaque 1ᵉʳ décembre. Il se télécharge gratuitement sur `garp.org`, après avoir rempli un petit formulaire. Je ne l'ai **pas** reproduit. J'ai comparé ce livre, objectif par objectif, à l'édition **2024** ; celle de 2027 garde les mêmes chapitres et les mêmes poids, mais un organisme de préparation signale **six objectifs révisés**, souvent pour demander un calcul là où l'on demandait une description. Je n'ai pas pu lire leur texte exact : téléchargez la dernière édition, et cochez-y vos progrès. En cas de différence, c'est elle qui a raison.
 :::
 
 Une autre précision, dont je suis assez fier. **Les résultats de calcul de ce livre n'ont pas été tapés à la main** : ils sont produits par un programme au moment de fabriquer le PDF, y compris ceux des mauvaises réponses. Si vous trouvez un autre résultat que moi, cherchez d'abord un arrondi.

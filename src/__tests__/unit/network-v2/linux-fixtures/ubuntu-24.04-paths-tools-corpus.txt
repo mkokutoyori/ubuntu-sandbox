@@ -1,0 +1,779 @@
+gawk '{print}' none/x
+gawk '{print}' a.txt/x
+gawk '{print}' a.txt/
+gawk '{print}' loop
+gawk '{print}' loop/x
+gawk '{print}' dang/x
+gawk -f none/x b.txt
+gawk -f a.txt/x b.txt
+gawk -f a.txt/ b.txt
+gawk -f loop b.txt
+gawk -f loop/x b.txt
+gawk -f dang/x b.txt
+gawk 'BEGIN{while((getline l < "none/x")>0) print l; print ERRNO}'
+gawk 'BEGIN{while((getline l < "a.txt/x")>0) print l; print ERRNO}'
+gawk 'BEGIN{while((getline l < "a.txt/")>0) print l; print ERRNO}'
+gawk 'BEGIN{while((getline l < "loop")>0) print l; print ERRNO}'
+gawk 'BEGIN{while((getline l < "loop/x")>0) print l; print ERRNO}'
+gawk 'BEGIN{while((getline l < "dang/x")>0) print l; print ERRNO}'
+gawk 'BEGIN{print "a" > "none/x"}'
+gawk 'BEGIN{print "a" > "a.txt/x"}'
+gawk 'BEGIN{print "a" > "a.txt/"}'
+gawk 'BEGIN{print "a" > "loop"}'
+gawk 'BEGIN{print "a" > "loop/x"}'
+gawk 'BEGIN{print "a" > "dang/x"}'
+curl -s -S file:///tmp/pathlab/none/x
+curl -s -S file:///tmp/pathlab/a.txt/x
+curl -s -S file:///tmp/pathlab/a.txt/
+curl -s -S file:///tmp/pathlab/loop
+curl -s -S file:///tmp/pathlab/loop/x
+curl -s -S file:///tmp/pathlab/dang/x
+curl -T none/x file:///tmp/pathlab/out
+curl -T a.txt/x file:///tmp/pathlab/out
+curl -T a.txt/ file:///tmp/pathlab/out
+curl -T loop file:///tmp/pathlab/out
+curl -T loop/x file:///tmp/pathlab/out
+curl -T dang/x file:///tmp/pathlab/out
+curl -s -S -o none/x file:///tmp/pathlab/b.txt
+curl -s -S -o a.txt/x file:///tmp/pathlab/b.txt
+curl -s -S -o a.txt/ file:///tmp/pathlab/b.txt
+curl -s -S -o loop file:///tmp/pathlab/b.txt
+curl -s -S -o loop/x file:///tmp/pathlab/b.txt
+curl -s -S -o dang/x file:///tmp/pathlab/b.txt
+curl -d @none/x http://127.0.0.1:1/
+curl -d @a.txt/x http://127.0.0.1:1/
+curl -d @a.txt/ http://127.0.0.1:1/
+curl -d @loop http://127.0.0.1:1/
+curl -d @loop/x http://127.0.0.1:1/
+curl -d @dang/x http://127.0.0.1:1/
+ssh-keygen -l -f none/x
+ssh-keygen -l -f a.txt/x
+ssh-keygen -l -f a.txt/
+ssh-keygen -l -f loop
+ssh-keygen -l -f loop/x
+ssh-keygen -l -f dang/x
+ssh-keygen -y -f none/x
+ssh-keygen -y -f a.txt/x
+ssh-keygen -y -f a.txt/
+ssh-keygen -y -f loop
+ssh-keygen -y -f loop/x
+ssh-keygen -y -f dang/x
+ssh-keygen -t ed25519 -N '' -q -f none/x
+ssh-keygen -t ed25519 -N '' -q -f a.txt/x
+ssh-keygen -t ed25519 -N '' -q -f a.txt/
+ssh-keygen -t ed25519 -N '' -q -f loop
+ssh-keygen -t ed25519 -N '' -q -f loop/x
+ssh-keygen -t ed25519 -N '' -q -f dang/x
+ssh -F none/x host
+ssh -F a.txt/x host
+ssh -F a.txt/ host
+ssh -F loop host
+ssh -F loop/x host
+ssh -F dang/x host
+rsync loop e/
+setfacl -m u:1000:r none/x
+setfacl -m u:1000:r a.txt/x
+setfacl -m u:1000:r a.txt/
+setfacl -m u:1000:r loop
+setfacl -m u:1000:r loop/x
+setfacl -m u:1000:r dang/x
+setfacl -M none/x b.txt
+setfacl -M a.txt/x b.txt
+setfacl -M a.txt/ b.txt
+setfacl -M loop b.txt
+setfacl -M loop/x b.txt
+setfacl -M dang/x b.txt
+setfacl --restore=none/x
+setfacl --restore=a.txt/x
+setfacl --restore=a.txt/
+setfacl --restore=loop
+setfacl --restore=loop/x
+setfacl --restore=dang/x
+getfacl none/x
+getfacl a.txt/x
+getfacl a.txt/
+getfacl loop
+getfacl loop/x
+getfacl dang/x
+crontab none/x
+crontab a.txt/x
+crontab a.txt/
+crontab loop
+crontab loop/x
+crontab dang/x
+column none/x
+column a.txt/x
+column a.txt/
+column loop
+column loop/x
+column dang/x
+logger -s --socket-errors=off -f none/x
+logger -s --socket-errors=off -f a.txt/x
+logger -s --socket-errors=off -f a.txt/
+logger -s --socket-errors=off -f loop
+logger -s --socket-errors=off -f loop/x
+logger -s --socket-errors=off -f dang/x
+zip o.zip none/x
+zip o.zip a.txt/x
+zip o.zip a.txt/
+zip o.zip loop
+zip o.zip loop/x
+zip o.zip dang/x
+unzip none/x
+unzip a.txt/x
+unzip a.txt/
+unzip loop
+unzip loop/x
+unzip dang/x
+visudo -c -f none/x
+visudo -c -f a.txt/x
+visudo -c -f a.txt/
+visudo -c -f loop
+visudo -c -f loop/x
+visudo -c -f dang/x
+sysctl -p none/x
+sysctl -p a.txt/x
+sysctl -p a.txt/
+sysctl -p loop
+sysctl -p loop/x
+sysctl -p dang/x
+run-parts none/x
+run-parts a.txt/x
+run-parts a.txt/
+run-parts loop
+run-parts loop/x
+run-parts dang/x
+run-parts --test none/x
+run-parts --test a.txt/x
+run-parts --test a.txt/
+run-parts --test loop
+run-parts --test loop/x
+run-parts --test dang/x
+fallocate -l 10 none/x
+fallocate -l 10 a.txt/x
+fallocate -l 10 a.txt/
+fallocate -l 10 loop
+fallocate -l 10 loop/x
+fallocate -l 10 dang/x
+mkswap none/x
+mkswap a.txt/x
+mkswap a.txt/
+mkswap loop
+mkswap loop/x
+mkswap dang/x
+lsof none/x
+lsof a.txt/x
+lsof a.txt/
+lsof loop
+lsof loop/x
+lsof dang/x
+fuser none/x
+fuser a.txt/x
+fuser a.txt/
+fuser loop
+fuser loop/x
+fuser dang/x
+start-stop-daemon --start --exec /tmp/pathlab/none/x
+start-stop-daemon --start --exec /tmp/pathlab/a.txt/x
+start-stop-daemon --start --exec /tmp/pathlab/a.txt/
+start-stop-daemon --start --exec /tmp/pathlab/loop
+start-stop-daemon --start --exec /tmp/pathlab/loop/x
+start-stop-daemon --start --exec /tmp/pathlab/dang/x
+dpkg -i none/x
+dpkg -i a.txt/x
+dpkg -i a.txt/
+dpkg -i loop
+dpkg -i loop/x
+dpkg -i dang/x
+dpkg -c none/x
+dpkg -c a.txt/x
+dpkg -c a.txt/
+dpkg -c loop
+dpkg -c loop/x
+dpkg -c dang/x
+less none/x
+less a.txt/x
+less a.txt/
+less loop
+less loop/x
+less dang/x
+more none/x
+more a.txt/x
+more a.txt/
+more loop
+more loop/x
+more dang/x
+od none/x
+od a.txt/x
+od a.txt/
+od loop
+od loop/x
+od dang/x
+getcap none/x
+getcap a.txt/x
+getcap a.txt/
+getcap loop/x
+getcap dang/x
+iptables-restore none/x
+iptables-restore a.txt/x
+iptables-restore a.txt/
+iptables-restore loop
+iptables-restore loop/x
+iptables-restore dang/x
+journalctl --file=none/x
+journalctl --file=a.txt/x
+journalctl --file=a.txt/
+journalctl --file=loop
+journalctl --file=loop/x
+journalctl --file=dang/x
+journalctl -D none/x
+journalctl -D a.txt/x
+journalctl -D a.txt/
+journalctl -D loop
+journalctl -D loop/x
+journalctl -D dang/x
+systemd-analyze verify none/x
+systemd-analyze verify a.txt/x
+systemd-analyze verify a.txt/
+systemd-analyze verify loop
+systemd-analyze verify loop/x
+systemd-analyze verify dang/x
+sha256sum -c none/x
+sha256sum -c a.txt/x
+sha256sum -c a.txt/
+sha256sum -c loop
+sha256sum -c loop/x
+sha256sum -c dang/x
+md5sum none/x
+md5sum a.txt/x
+md5sum a.txt/
+md5sum loop
+md5sum loop/x
+md5sum dang/x
+sum none/x
+sum a.txt/x
+sum a.txt/
+sum loop
+sum loop/x
+sum dang/x
+split none/x
+split a.txt/x
+split a.txt/
+split loop
+split loop/x
+split dang/x
+csplit none/x 1
+csplit a.txt/x 1
+csplit a.txt/ 1
+csplit loop 1
+csplit loop/x 1
+csplit dang/x 1
+bash none/x
+bash a.txt/x
+bash a.txt/
+bash loop
+bash loop/x
+bash dang/x
+bash -c 'source none/x'
+bash -c 'source a.txt/x'
+bash -c 'source a.txt/'
+bash -c 'source loop'
+bash -c 'source loop/x'
+bash -c 'source dang/x'
+truncate -r none/x b.txt
+truncate -r a.txt/x b.txt
+truncate -r a.txt/ b.txt
+truncate -r loop b.txt
+truncate -r loop/x b.txt
+truncate -r dang/x b.txt
+cp -t none/x b.txt
+cp -t a.txt/x b.txt
+cp -t a.txt/ b.txt
+cp -t loop b.txt
+cp -t loop/x b.txt
+cp -t dang/x b.txt
+ln -t none/x b.txt
+ln -t a.txt/x b.txt
+ln -t a.txt/ b.txt
+ln -t loop b.txt
+ln -t loop/x b.txt
+ln -t dang/x b.txt
+mv -t none/x b.txt
+mv -t a.txt/x b.txt
+mv -t a.txt/ b.txt
+mv -t loop b.txt
+mv -t loop/x b.txt
+mv -t dang/x b.txt
+install -t none/x b.txt
+install -t a.txt/x b.txt
+install -t a.txt/ b.txt
+install -t loop b.txt
+install -t loop/x b.txt
+install -t dang/x b.txt
+xargs -a none/x echo
+xargs -a a.txt/x echo
+xargs -a a.txt/ echo
+xargs -a loop echo
+xargs -a loop/x echo
+xargs -a dang/x echo
+date -f none/x
+date -f a.txt/x
+date -f a.txt/
+date -f loop
+date -f loop/x
+date -f dang/x
+date -r none/x
+date -r a.txt/x
+date -r a.txt/
+date -r loop
+date -r loop/x
+date -r dang/x
+shuf --random-source=none/x b.txt
+shuf --random-source=a.txt/x b.txt
+shuf --random-source=a.txt/ b.txt
+shuf --random-source=loop b.txt
+shuf --random-source=loop/x b.txt
+shuf --random-source=dang/x b.txt
+sort --files0-from=none/x
+sort --files0-from=a.txt/x
+sort --files0-from=a.txt/
+sort --files0-from=loop
+sort --files0-from=loop/x
+sort --files0-from=dang/x
+wc --files0-from=none/x
+wc --files0-from=a.txt/x
+wc --files0-from=a.txt/
+wc --files0-from=loop
+wc --files0-from=loop/x
+wc --files0-from=dang/x
+du --files0-from=none/x
+du --files0-from=a.txt/x
+du --files0-from=a.txt/
+du --files0-from=loop
+du --files0-from=loop/x
+du --files0-from=dang/x
+tar xf none/x
+tar xf a.txt/x
+tar xf a.txt/
+tar xf loop
+tar xf loop/x
+tar xf dang/x
+tar cf none/x b.txt
+tar cf a.txt/x b.txt
+tar cf a.txt/ b.txt
+tar cf loop b.txt
+tar cf loop/x b.txt
+tar cf dang/x b.txt
+tar tzf none/x
+tar tzf a.txt/x
+tar tzf a.txt/
+tar tzf loop
+tar tzf loop/x
+tar tzf dang/x
+tar cf o.tar -T none/x
+tar cf o.tar -T a.txt/x
+tar cf o.tar -T a.txt/
+tar cf o.tar -T loop
+tar cf o.tar -T loop/x
+tar cf o.tar -T dang/x
+tar cf o.tar -C none/x b.txt
+tar cf o.tar -C a.txt/x b.txt
+tar cf o.tar -C a.txt/ b.txt
+tar cf o.tar -C loop b.txt
+tar cf o.tar -C loop/x b.txt
+tar cf o.tar -C dang/x b.txt
+tar xf o.tar -C none/x
+tar xf o.tar -C a.txt/x
+tar xf o.tar -C a.txt/
+tar xf o.tar -C loop
+tar xf o.tar -C loop/x
+tar xf o.tar -C dang/x
+tar cf o.tar -a.txt/x a.txt/x b.txt
+tar cf o.tar -a.txt/ a.txt/ b.txt
+gzip -c none/x
+gzip -c a.txt/x
+gzip -c a.txt/
+gzip -c loop
+gzip -c loop/x
+gzip -c dang/x
+test -d none/x; echo $?
+test -d a.txt/x; echo $?
+test -d a.txt/; echo $?
+test -d loop; echo $?
+test -d loop/x; echo $?
+test -d dang/x; echo $?
+pushd none/x
+pushd a.txt/x
+pushd a.txt/
+pushd loop
+pushd loop/x
+pushd dang/x
+. none/x
+. a.txt/x
+. a.txt/
+. loop
+. loop/x
+. dang/x
+source none/x
+source a.txt/x
+source a.txt/
+source loop
+source loop/x
+source dang/x
+exec 3< none/x
+exec 3< a.txt/x
+exec 3< a.txt/
+exec 3< loop
+exec 3< loop/x
+exec 3< dang/x
+exec 3> none/x
+exec 3> a.txt/x
+exec 3> a.txt/
+exec 3> loop
+exec 3> loop/x
+exec 3> dang/x
+hash -p none/x foo; foo
+hash -p a.txt/x foo; foo
+hash -p a.txt/ foo; foo
+hash -p loop foo; foo
+hash -p loop/x foo; foo
+hash -p dang/x foo; foo
+ls none/x/*
+ls a.txt/x/*
+ls a.txt//*
+ls loop/*
+ls loop/x/*
+ls dang/x/*
+echo none/x/*
+echo a.txt/x/*
+echo a.txt//*
+echo loop/*
+echo loop/x/*
+echo dang/x/*
+type none/x
+type a.txt/x
+type a.txt/
+type loop
+type loop/x
+type dang/x
+command -v none/x
+command -v a.txt/x
+command -v a.txt/
+command -v loop
+command -v loop/x
+command -v dang/x
+which none/x
+which a.txt/x
+which a.txt/
+which loop
+which loop/x
+which dang/x
+wg setconf wg0 none/x
+wg setconf wg0 a.txt/x
+wg setconf wg0 a.txt/
+wg setconf wg0 loop
+wg setconf wg0 loop/x
+wg setconf wg0 dang/x
+file -m none/x b.txt
+file -m a.txt/x b.txt
+file -m a.txt/ b.txt
+file -m loop b.txt
+file -m loop/x b.txt
+file -m dang/x b.txt
+file -f none/x
+file -f a.txt/x
+file -f a.txt/
+file -f loop
+file -f loop/x
+file -f dang/x
+env -C none/x true
+env -C a.txt/x true
+env -C a.txt/ true
+env -C loop true
+env -C loop/x true
+env -C dang/x true
+stat -f none/x
+stat -f a.txt/x
+stat -f a.txt/
+stat -f loop
+stat -f loop/x
+stat -f dang/x
+sync -f none/x
+sync -f a.txt/x
+sync -f a.txt/
+sync -f loop
+sync -f loop/x
+sync -f dang/x
+timeout 1 none/x
+timeout 1 a.txt/x
+timeout 1 a.txt/
+timeout 1 loop
+timeout 1 loop/x
+timeout 1 dang/x
+flock none/x true
+flock a.txt/x true
+flock a.txt/ true
+flock loop true
+flock loop/x true
+flock dang/x true
+flock -s none/x true
+flock -s a.txt/x true
+flock -s a.txt/ true
+flock -s loop true
+flock -s loop/x true
+flock -s dang/x true
+lsattr none/x
+lsattr a.txt/x
+lsattr a.txt/
+lsattr loop
+lsattr loop/x
+lsattr dang/x
+chattr +i none/x
+chattr +i a.txt/x
+chattr +i a.txt/
+chattr +i loop
+chattr +i loop/x
+chattr +i dang/x
+e2label none/x
+e2label a.txt/x
+e2label a.txt/
+e2label loop
+e2label loop/x
+e2label dang/x
+blkid none/x
+blkid a.txt/x
+blkid a.txt/
+blkid loop
+blkid loop/x
+blkid dang/x
+umount none/x
+umount a.txt/x
+umount a.txt/
+umount loop
+umount loop/x
+umount dang/x
+swapon none/x
+swapon a.txt/x
+swapon a.txt/
+swapon loop
+swapon loop/x
+swapon dang/x
+swapoff none/x
+swapoff a.txt/x
+swapoff a.txt/
+swapoff loop
+swapoff loop/x
+swapoff dang/x
+findmnt none/x
+findmnt a.txt/x
+findmnt a.txt/
+findmnt loop
+findmnt loop/x
+findmnt dang/x
+chsh -s none/x
+chsh -s a.txt/x
+chsh -s a.txt/
+chsh -s loop
+chsh -s loop/x
+chsh -s dang/x
+visudo -f none/x
+visudo -f a.txt/x
+visudo -f loop
+visudo -f loop/x
+visudo -f dang/x
+umount e
+umount /proc
+umount e /proc
+umount e e
+umount e none/x
+cp /dev/null a.txt; wc -c a.txt
+cp -r /dev/null n
+echo a > f; cp -r /dev/null f; ls f
+mkfifo p; cp -r p q; stat -c %F q
+mkfifo p; cp -v -r p b.txt; stat -c %F b.txt
+mkfifo p; cp -r p d; ls d
+head -c 3 d
+head -c 5 /etc/shadow
+head -c 3 a.txt d b.txt
+cp -v --remove-destination a.txt b.txt; cat b.txt
+cp -v -f a.txt b.txt; cat b.txt
+cp -v -l a.txt b.txt
+cp -v -l -f a.txt b.txt
+cp -v -s a.txt b.txt
+cp -v -s -f a.txt b.txt; readlink b.txt
+ln -s a.txt k; cp -v -P k b.txt; readlink b.txt
+ln -s a.txt k; cp -v -a k b.txt; readlink b.txt
+chmod 444 b.txt; cp -v -f a.txt b.txt; cat b.txt
+chmod 444 b.txt; cp -v a.txt b.txt; cat b.txt
+ln -s z k; cp -v --remove-destination a.txt k; cat k
+cp -v -b a.txt b.txt; ls
+cp -v --backup --remove-destination a.txt b.txt; ls
+cp -v /etc/shadow n
+cp -v none n
+cp -v d n
+cp -v -r d n; ls n
+cp -v a.txt d/none/x
+cp -v a.txt none/x
+cp -v a.txt a.txt/x
+cp -v a.txt a.txt
+cp -v a.txt loop
+cp -v a.txt dang
+cp -v -l a.txt none/x
+cp -v -s a.txt none/x
+cp -v -l d n
+cp -v -l a.txt b.txt d; ls d
+cp -v -l a.txt a.txt
+cp -v -l -b a.txt b.txt; cat b.txt~
+cp -v -s -b a.txt b.txt; cat b.txt~
+cp -v -l -i a.txt b.txt < /dev/null
+cp -v -l -n a.txt b.txt; echo $?
+cp -v -l -u a.txt b.txt; echo $?
+cp -v -l --remove-destination a.txt b.txt
+cp -v -s --remove-destination a.txt b.txt
+cp -v -r /etc/shadow d n
+cp -v -r a.txt none d; ls d
+cp -v -r /dev/null n
+mkfifo p; cp -v -r p none/x
+mkfifo p; cp -v -r p d; ls d
+cp -v -T a.txt d
+cp -v a.txt /etc/n
+cp -v -P dang n; readlink n
+cp -v -P dang none/n
+cp -v a.txt /etc/passwd
+cp -v -f a.txt /etc/passwd
+cp -v --remove-destination a.txt /etc/passwd
+cp -v --remove-destination a.txt d
+cp -v -l a.txt /etc/n
+cp -v -s a.txt /etc/n
+cp -v -l -f a.txt /etc/passwd
+cp -v -l /etc/passwd n
+ln b.txt h; cp -a -v a.txt b.txt; cat h
+ln b.txt h; cp -v a.txt b.txt; cat h | head -1
+ln b.txt h; cp -v --preserve=links a.txt b.txt; cat h
+ln b.txt h; cp -v -d a.txt b.txt; cat h
+ln -s a.txt k; cp -v -l k n; stat -c %F n
+ln -s a.txt k; cp -v -l -P k n; stat -c %F n
+ln -s a.txt k; cp -v -l -P k b.txt; stat -c %F b.txt
+ln -s a.txt k; cp -v -l -r k b.txt; stat -c %F b.txt
+cp -v /etc/shadow /etc/n
+cp -v /etc/shadow dang
+cp -v /etc/shadow b.txt; cat b.txt
+cp -v -f /etc/shadow b.txt; cat b.txt
+cp -v -f a.txt loop; cat loop
+cp -v --remove-destination a.txt loop; cat loop
+cp -v -l a.txt loop
+cp -v -l -f a.txt loop
+cp -v -s a.txt loop
+cp -v -s -f a.txt loop; readlink loop
+cp -v -l a.txt dang
+cp -v -l -f a.txt dang; stat -c %F dang
+cp -v -s a.txt dang
+cp -v -s a.txt link
+cp -v -l a.txt link
+cp -v -l -f b.txt link; readlink link; stat -c %F link
+cp -v -s a.txt d
+cp -v -s /tmp/pathlab/a.txt d/n; readlink d/n
+cp -v -s -r d n
+cp -v -s -r /tmp/pathlab/d n; ls n; readlink n/a.txt
+cp -v -l -r d n; stat -c %h n/a.txt
+cp -v -s a.txt a.txt/x
+cp -v -l a.txt a.txt/x
+cp -v -l -u b.txt a.txt
+cp -v -s a.txt a.txt
+cp -v -s -f a.txt a.txt
+cp -v --attributes-only a.txt n; wc -c n
+cp -v -p a.txt n
+chmod 555 d; cp -v a.txt d/n; chmod 755 d
+chmod 555 d; cp -v -f a.txt d/a.txt; cat d/a.txt; chmod 755 d
+chmod 555 d; cp -v --remove-destination a.txt d/a.txt; chmod 755 d
+chmod 555 d; cp -v -l a.txt d/n; chmod 755 d
+chmod 555 d; cp -v -s /tmp/pathlab/a.txt d/n; chmod 755 d
+chmod 555 d; cp -v -P dang d/n; chmod 755 d
+chmod 555 d; mkfifo p; cp -v -r p d/n; chmod 755 d
+cp -v -r d none/x
+chmod 555 d; cp -v -r e d/n; chmod 755 d
+cp -v -l a.txt b.txt n
+cp -v -b -l a.txt a.txt
+cp -v -l empty e; stat -c %h empty
+cp -v --backup=numbered a.txt b.txt; cp -v --backup=numbered a.txt b.txt
+ln d/a.txt d/z; cp -r d n; stat -c %h n/a.txt n/z
+ln d/a.txt d/z; cp -r --preserve=links d n; stat -c %h n/a.txt n/z
+ln a.txt h; cp -v -d a.txt h e; stat -c %h e/h
+ln a.txt h; cp -v a.txt h e; stat -c %h e/h
+ln a.txt h; echo x > e/h; cp -v -d a.txt h e; stat -c %h e/h
+ln a.txt h; echo x > e/a.txt; ln e/a.txt e/y; cp -v -d a.txt h e; stat -c %h e/h; cat e/y
+ln a.txt h; mkdir n; ln a.txt n/a.txt; cp -v -a a.txt h n; stat -c %h n/h
+ln -s a.txt k; cp -v a.txt k
+ln -s a.txt k; cp -v k a.txt
+ln -s a.txt k; cp -v -s a.txt k
+ln -s a.txt k; cp -v -b a.txt k; cat k~ | head -1
+ln a.txt h; cp -v a.txt h
+ln a.txt h; cp -v --remove-destination a.txt h; stat -c %h h
+ln a.txt h; cp -v -b a.txt h; stat -c %h h
+ln a.txt h; cp -v -l a.txt h
+ln a.txt h; cp -v -s a.txt h
+cp -v --remove-destination a.txt a.txt
+cp -T -i a.txt d < /dev/null
+touch -d 2001-01-01 a.txt; cp -i -u a.txt b.txt < /dev/null
+cp -v a.txt d/a.txt b.txt e
+cp -v a.txt d/a.txt e; cat e/a.txt | head -1
+cp -v a.txt a.txt e
+ln -s e k; cp -v -d k a.txt e
+mkdir n; ln -s ../a.txt n/b.txt; cp -v -d n/b.txt b.txt e
+cp -v --backup=numbered a.txt d/a.txt e; ls e
+cp -v -n a.txt b.txt; cat b.txt
+cp -v --update=none a.txt b.txt; cat b.txt
+cp -v d/ n
+cp -v -r d/ n; ls n
+cp -v a.txt/ n
+cp -v -l d/s n
+cp -v --parents d/a.txt e; ls e/d
+cp -v --parents d/a.txt none
+cp -v -r --parents d/s e; ls e/d
+cp -v -b a.txt a.txt
+cp -v -b -f a.txt a.txt; ls a*
+cp -v --backup=numbered -f a.txt a.txt; ls a*
+cp -v -r d d e
+cp -v -r d d/ e
+cp -v a.txt ./a.txt e
+cp -v -b a.txt a.txt e
+cp -r --parents a.txt d none
+cp -v --parents d/a.txt b.txt e
+cp -v --parents d/a.txt d/s/../a.txt e
+cp -v --parents -r /tmp/pathlab/d e; ls e/tmp/pathlab/d
+cp -v --parents d/none e; ls e
+touch -d 2001-01-01 a.txt; cp --update=none a.txt b.txt; cat b.txt
+cp --update=none a.txt b.txt; cat b.txt
+cp --update=all b.txt a.txt; cat a.txt
+touch -d 2001-01-01 a.txt; cp --update=older a.txt b.txt; cat b.txt
+touch -d 2031-01-01 b.txt; cp --update=older b.txt a.txt; cat a.txt
+cp --update=n a.txt b.txt; cat b.txt
+cp --update=none -i a.txt b.txt < /dev/null
+cp -i --update=none a.txt b.txt < /dev/null
+cp -n --update=all b.txt a.txt; cat a.txt
+cp -n -i a.txt b.txt < /dev/null
+cp -n -f a.txt b.txt; cat b.txt
+mv --update=none a.txt b.txt; cat a.txt b.txt
+mv --update=all b.txt a.txt; cat a.txt
+touch -d 2001-01-01 a.txt; mv --update=older a.txt b.txt; cat b.txt
+mv -i --update=none a.txt b.txt < /dev/null; cat b.txt
+mv --update=none -i a.txt b.txt < /dev/null
+mv -n --update=all b.txt a.txt; cat a.txt
+mv -n -b a.txt b.txt
+mv -n a.txt b.txt
+mv -b --update=none a.txt b.txt; ls b*
+touch -d 2001-01-01 a.txt; mv -u -i a.txt b.txt < /dev/null
+mv -v a.txt b.txt; cat b.txt
+mv -v b.txt none d; ls d
+rm -i a.txt < /dev/null
+rm -v a.txt none
+rm -r -i d < /dev/null
+ln -i -s a.txt b.txt < /dev/null
+cp --strip-trailing-slashes a.txt/ n; cat n
+cp -v --strip-trailing-slashes -r d/ n; ls n
+cp -i a.txt b.txt d < /dev/null; ls d
+echo y | cp -v -i a.txt b.txt; cat b.txt
+cp -v -r --preserve=links d n; ls n
+ln d/a.txt d/z; cp -a d n; stat -c %h n/a.txt n/z
+cp -v --strip-trailing-slashes a.txt/ d; ls d
+cp -v --strip-trailing-slashes -r d/ e; ls e

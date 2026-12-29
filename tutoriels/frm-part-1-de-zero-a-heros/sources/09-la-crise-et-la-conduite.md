@@ -16,7 +16,7 @@ Des banques logent ces titres dans des véhicules hors bilan, les **SIV** (*stru
 
 ### Acte 3 : la musique s'arrête
 
-En 2006, les prix se retournent. Les défauts montent. À l'été 2007, les acheteurs de billets de trésorerie prennent peur : *qu'y a-t-il exactement dans ces titres ?* Personne ne sait. Ils cessent d'acheter, **tous à la fois**.
+Entre 2006 et le début de 2007, selon les indices, les prix se retournent. Les défauts montent. À l'été 2007, les acheteurs de billets de trésorerie prennent peur : *qu'y a-t-il exactement dans ces titres ?* Personne ne sait. Ils cessent d'acheter, **tous à la fois**.
 
 Le marché du **repo** (*repurchase agreement*, un prêt de très court terme garanti par des titres) se grippe à son tour : les prêteurs exigent des **décotes** (*haircuts*) de plus en plus fortes. Quand la décote passe de 2 % à 10 %, une banque qui empruntait 98 sur 100 de titres n'emprunte plus que 90. Elle doit trouver 8 tout de suite, donc vendre, donc faire baisser les prix. Les décotes montent encore. C'est la spirale.
 
@@ -36,7 +36,15 @@ Le problème immobilier d'un pays est devenu un arrêt cardiaque mondial. C'est 
 
 ### Acte 5 : les pompiers
 
-Banques centrales et États ont baissé les taux, prêté massivement, garanti des dettes, racheté des actifs (programme **TARP** aux États-Unis) et mis de l'argent dans le capital des banques. Puis ils ont réécrit les règles, comme nous l'avons vu au chapitre 4.
+Banques centrales et États ont baissé les taux, prêté massivement, garanti des dettes, racheté des actifs (programme **TARP** aux États-Unis) et mis de l'argent dans le capital des banques. La Réserve fédérale, elle, a ouvert des guichets nouveaux, chacun visant un marché bloqué :
+
+| Le marché bloqué | Le guichet |
+|---|---|
+| les courtiers, privés de *repo* | prêts directs aux *primary dealers* (**PDCF**) |
+| le billet de trésorerie | achat de billets (**CPFF**), aide aux fonds monétaires |
+| les prêts titrisés aux ménages et aux entreprises | **TALF**, prêts garantis par des titres bien notés |
+
+La nouveauté n'était pas de prêter, mais à **qui** : jusque-là, une banque centrale prêtait surtout à des banques. Puis on a réécrit les règles, comme nous l'avons vu au chapitre 4.
 
 Pour l'examen, sachez distinguer les **déclencheurs** et les **vulnérabilités** :
 
@@ -59,11 +67,41 @@ Changement de ton : le dernier chapitre du premier livre est le **code de condui
 
 Trois réflexes suffisent pour la plupart des questions :
 
-1. en cas de conflit entre le code et une loi, on suit la **règle la plus stricte**, et jamais moins que la loi ;
+1. en cas de conflit entre le code et une **loi locale**, c'est la **loi** qui l'emporte : le code l'écrit en toutes lettres. En revanche, entre deux **usages** ou deux normes de conduite, on applique la plus **exigeante** ;
 2. **déclarer** vaut mieux que cacher ; mais déclarer un cadeau excessif ne le rend pas acceptable ;
 3. on ne **délègue** pas sa responsabilité : « mon chef me l'a demandé » n'est pas une excuse.
 
-Les manquements peuvent conduire à la suspension, puis au retrait du droit d'utiliser le titre.
+Les manquements peuvent conduire à la suspension ou à l'exclusion du GARP, et au retrait, temporaire ou définitif, du droit d'utiliser le titre. Le code complet se lit en dix minutes, gratuitement, sur `garp.org/code-of-conduct`. Lisez-le deux fois.
+
+### La spirale des décotes, avec des chiffres
+
+Un courtier possède 5 millions de capital et achète des titres en les donnant aussitôt en garantie d'un *repo*. Si la décote est *h*, il peut acheter au plus :
+
+$$ \text{titres} = \frac{\text{capital}}{h} $$
+
+| Décote | Titres finançables | Levier |
+|:------:|:------------------:|:------:|
+| 2 % | {{= 5/0.02 ; 0}} millions | {{= 1/0.02 ; 0}} |
+| 5 % | {{= 5/0.05 ; 0}} millions | {{= 1/0.05 ; 0}} |
+| 10 % | {{= 5/0.1 ; 0}} millions | {{= 1/0.1 ; 0}} |
+
+Entre la première et la dernière ligne, il doit vendre {{= 200 ; 0}} millions de titres. Et il n'a encore **rien perdu** ! Le prêteur s'est seulement montré un peu plus prudent. Multipliez par tous les courtiers de la place, qui vendent les mêmes titres le même jour, et vous avez l'automne 2008.
+
+### Prendre la température des banques
+
+Pendant la crise, tout le monde surveillait un thermomètre : l'écart entre le taux auquel les banques se prêtaient à trois mois (le **LIBOR**) et le taux au jour le jour attendu sur la même période (l'**OIS**). En temps calme, quelques points de base. En octobre 2008, plus de **350**. Le risque de taux n'y était pour rien : c'était, à l'état pur, la peur que l'autre banque ne soit plus là dans trois mois.
+
+### Trois cas de conscience
+
+Le code de conduite se travaille avec des histoires. Cachez les réponses.
+
+1. **Un client vous invite** à une finale, avion et hôtel compris, une semaine avant le renouvellement de sa ligne de crédit. *Vous refusez : le cadeau est de nature à fausser le jugement, et le déclarer n'y changerait rien.*
+2. **Votre modèle donne une VaR trop haute** au goût de la direction, qui vous demande une fenêtre de données « plus représentative ». *Vous pouvez comparer plusieurs fenêtres. Vous ne pouvez pas choisir celle qui plaît et taire les autres : on présente ses hypothèses et leurs limites.*
+3. **Vous changez d'employeur**, et votre nouveau chef aimerait beaucoup connaître les limites de votre ancienne banque. *L'information confidentielle le reste après votre départ.*
+
+::: remember
+Devant un cas de conduite, cherchez la réponse qui **dit** la vérité entière, à la bonne personne, le plus tôt possible. C'est presque toujours elle.
+:::
 
 ### À l'examen
 
@@ -74,5 +112,6 @@ Les manquements peuvent conduire à la suspension, puis au retrait du droit d'ut
 - La panique a touché l'**ABCP** et le **repo** : les décotes montent, on vend, les prix baissent, les décotes remontent.
 - Septembre 2008 : Lehman tombe, AIG est sauvée. **Risque systémique**.
 - **Déclencheur** : l'immobilier. **Vulnérabilités** : levier, liquidité, opacité, incitations.
-- Code du GARP : intégrité, conflits **déclarés**, confidentialité, compétence, et des modèles présentés avec leurs **limites**.
+- Code du GARP : la **loi locale** prime sur le code ; entre deux usages, le plus exigeant. Intégrité, conflits **déclarés**, confidentialité, compétence, et des modèles présentés avec leurs **limites**.
+- Avec une décote *h*, le levier maximal est **1 ÷ h** : une décote qui monte force à vendre, même sans perte.
 :::

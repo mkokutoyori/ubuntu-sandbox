@@ -11,3 +11,17 @@ Pourquoi un État fait-il parfois défaut sur une dette libellée dans sa propre
 - Parce qu'il n'a pas le droit d'imposer ses propres citoyens. | Il en a le pouvoir, même s'il peut hésiter à l'utiliser.
 - Parce que sa dette est toujours garantie par un autre État. | Ce n'est pas le cas en général.
 - Parce que les agences refusent de noter ce type de dette. | Elles notent aussi bien la dette locale que la dette en devises.
+
+# V4
+En un an, une entreprise notée A a 90 % de chances de le rester, 8 % de passer à B et 2 % de faire défaut. Une entreprise notée B a 10 % de chances de faire défaut. Quelle est la probabilité que l'entreprise A fasse défaut en deux ans ?
++ {{= 2+1.8+0.8 ; 2}} % | 2 % + 0,90 × 2 % + 0,08 × 10 %.
+- {{= 4 ; 2}} % | Doubler la première année oublie la dégradation, et la survie.
+- {{= 3.8 ; 2}} % | Ce calcul oublie le chemin qui passe par B.
+- {{= 2.6 ; 2}} % | C'est la seule deuxième année : 1,8 % + 0,8 %.
+
+# V4
+La probabilité de survie à 3 ans est de 94 %. Quelle est l'intensité de défaut constante ?
++ {{= -ln(0.94)/3*100 ; 2}} % | −ln(0,94) ÷ 3.
+- {{= -ln(0.94)*100 ; 2}} % | Il faut diviser par la durée.
+- {{= -ln(0.06)/3*100 ; 2}} % | On prend le logarithme de la survie, pas celui du défaut.
+- {{= 6 ; 2}} % | C'est la probabilité de défaut cumulée sur trois ans.

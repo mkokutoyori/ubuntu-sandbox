@@ -7,6 +7,7 @@
  * Reference: DESIGN-SSH-SFTP.md section 9.2.
  */
 
+import type { Errno } from '@/network/core/Errno';
 import { type Result, err, ok, propagateErr } from '../Result';
 import type { Acl } from '@/network/devices/linux/acl/PosixAcl';
 import type { SshUserContext } from '../SshUserContext';
@@ -151,6 +152,10 @@ export class PermissionCheckingFSDecorator implements ISftpFileSystem {
       if (!guard.ok) return guard;
     }
     return this.base.createHardLink(newPath, existingPath);
+  }
+
+  absenceErrno(path: string): Errno {
+    return this.checkTraverse(path).ok ? this.base.absenceErrno?.(path) ?? 'ENOENT' : 'EACCES';
   }
 
   inodeFacts(path: string): InodeFacts | null {

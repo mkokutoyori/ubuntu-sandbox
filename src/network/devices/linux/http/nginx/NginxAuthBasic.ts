@@ -1,3 +1,4 @@
+import { openFailure, type NginxFileSource } from './NginxConfig';
 import { verifyCrypt } from '@/crypto/passwords';
 import { sha1 } from '@/crypto/hash';
 import { base64ToBytes, bytesToBase64, bytesToUtf8, utf8ToBytes } from '@/crypto/encoding';
@@ -86,14 +87,14 @@ export type BasicAuthVerdict =
   | { readonly kind: 'forbidden'; readonly reason: string };
 
 export function decideBasicAuth(
-  realm: string, authorization: string | undefined, userFile: string, readUserFile: (path: string) => string | null,
+  realm: string, authorization: string | undefined, userFile: string, files: Pick<NginxFileSource, 'read' | 'absenceErrno'>,
 ): BasicAuthVerdict {
   if (realm === 'off') return { kind: 'pass' };
   const credentials = basicCredentials(authorization);
   if (credentials === null) return { kind: 'challenge', realm, reason: null };
-  const text = readUserFile(userFile);
+  const text = files.read(userFile);
   if (text === null) {
-    return { kind: 'forbidden', reason: `open() "${userFile}" failed (2: No such file or directory)` };
+    return { kind: 'forbidden', reason: openFailure(files, userFile) };
   }
   for (const line of text.split('\n')) {
     if (line.startsWith('#') || line.startsWith('\r') || line === '') continue;

@@ -1,3 +1,4 @@
+import { strerror } from '@/network/core/Errno';
 import type { HostKeyProbeResult, ProbedHostKey } from './SshHostKeyProbe';
 import { hashKnownHostsToken } from './SshPureUtils';
 import { sshfpRecords } from './SshfpRecord';
@@ -9,6 +10,7 @@ export interface SshKeyscanHost {
   lookupFailure(name: string): string;
   probe(ip: string, port: number, hostKeyAlgorithms: readonly string[]): HostKeyProbeResult | null;
   readFile?(path: string): string | null;
+  readFailure?(path: string): string;
   readonly stdin?: string;
 }
 
@@ -181,7 +183,7 @@ export function runSshKeyscanCommand(
   for (const file of files) {
     const text = file === '-' ? host.stdin ?? '' : host.readFile?.(file) ?? null;
     if (text === null) {
-      stderr(`ssh-keyscan: ${file}: No such file or directory`);
+      stderr(`ssh-keyscan: ${file}: ${host.readFailure?.(file) ?? strerror('ENOENT')}`);
       return finish(255);
     }
     targets.push(...hostListFromFile(text));

@@ -25,10 +25,10 @@ const SYSTEM_DIRS = [
 
 interface SysctlResult { output: string; exitCode: number; stderr?: string }
 
-export type SysctlFiles = Pick<VirtualFileSystem, 'readFile' | 'readRefusal' | 'listDirectory' | 'exists' | 'hasWriter' | 'writeFile'>;
+export type SysctlFiles = Pick<VirtualFileSystem, 'readFile' | 'readRefusal' | 'absenceOf' | 'normalizePath' | 'globExpand' | 'listDirectory' | 'exists' | 'hasWriter' | 'writeFile'>;
 
 export function loadSysctlFile(vfs: SysctlFiles, file: string, options: { readonly ignoreErrors: boolean; readonly quiet: boolean }): SysctlResult {
-  return preload(vfs, { ...parseArgs([]), ...options }, file);
+  return preload(vfs, { ...parseArgs([]), ...options }, file, '/');
 }
 
 interface SysctlOptions {
@@ -40,7 +40,8 @@ interface SysctlOptions {
   quiet: boolean;
   ignoreErrors: boolean;
   pattern: string | null;
-  load: string | null;
+  preloads: boolean;
+  attachedFile: string | null;
   system: boolean;
   params: string[];
 }
@@ -57,18 +58,14 @@ function parseArgs(args: string[]): SysctlOptions {
   const opts: SysctlOptions = {
     all: false, write: false, valuesOnly: false, namesOnly: false,
     quiet: false, ignoreErrors: false, pattern: null,
-    load: null, system: false, params: [],
+    preloads: false, attachedFile: null, system: false, params: [],
   };
   for (let i = 0; i < args.length; i++) {
     const arg = args[i];
     if (arg === '-r' || arg === '--pattern') { opts.pattern = args[++i] ?? null; continue; }
     if (arg === '--system') { opts.system = true; continue; }
-    if (arg === '--load' || arg === '-p' || arg === '-f') {
-      const next = args[i + 1];
-      opts.load = next !== undefined && !next.startsWith('-') ? args[++i] : DEFAULT_PRELOAD;
-      continue;
-    }
-    if (arg.startsWith('--load=')) { opts.load = arg.slice('--load='.length); continue; }
+    if (arg === '--load') { opts.preloads = true; continue; }
+    if (arg.startsWith('--load=')) { opts.preloads = true; opts.attachedFile = arg.slice('--load='.length); continue; }
     if (arg === '--all' || arg === '--values' || arg === '--names'
       || arg === '--quiet' || arg === '--ignore' || arg === '--write') {
       const long = arg.slice(2);
@@ -81,14 +78,18 @@ function parseArgs(args: string[]): SysctlOptions {
       continue;
     }
     if (arg.startsWith('-') && arg.length > 1 && !arg.startsWith('--')) {
-      for (const flag of arg.slice(1)) {
+      for (const [at, flag] of [...arg.slice(1)].entries()) {
+        if (flag === 'p' || flag === 'f') {
+          opts.preloads = true;
+          if (at + 2 < arg.length) opts.attachedFile = arg.slice(at + 2);
+          break;
+        }
         if (flag === 'a' || flag === 'A' || flag === 'X') opts.all = true;
         else if (flag === 'w') opts.write = true;
         else if (flag === 'n') opts.valuesOnly = true;
         else if (flag === 'N') opts.namesOnly = true;
         else if (flag === 'q') opts.quiet = true;
         else if (flag === 'e') opts.ignoreErrors = true;
-        else if (flag === 'p' || flag === 'f') opts.load = DEFAULT_PRELOAD;
       }
       continue;
     }
@@ -185,34 +186,38 @@ function writeKey(vfs: SysctlFiles, opts: SysctlOptions, key: string, value: str
   return { output: renderLeaf(opts, key, shown) ?? '', exitCode: 0 };
 }
 
-function preload(vfs: SysctlFiles, opts: SysctlOptions, file: string): SysctlResult {
-  const text = vfs.readFile(file);
-  if (text === null || text === undefined) {
-    return { output: '', exitCode: 1, stderr: `sysctl: cannot open "${file}": ${vfs.readRefusal(file) ?? 'No such file or directory'}` };
-  }
-
+function preload(vfs: SysctlFiles, opts: SysctlOptions, pattern: string, cwd: string, stdin = ''): SysctlResult {
   const outputs: string[] = [];
   const errors: string[] = [];
   let failed = false;
-  const lines = text.split('\n');
-  for (let n = 0; n < lines.length; n++) {
-    let key = lines[n].replace(/^\s+/, '');
-    if (key.length < 2 || key.startsWith('#') || key.startsWith(';')) continue;
-    const eq = key.indexOf('=');
-    if (eq === -1) {
-      if (key.startsWith('-')) continue;
-      errors.push(`sysctl: ${file}(${n + 1}): invalid syntax, continuing...`);
-      continue;
+  let number = 0;
+  for (const file of vfs.globExpand(pattern, cwd, { noCheck: true, marksDirectories: true })) {
+    const path = vfs.normalizePath(file, cwd);
+    const text = file === '-' ? stdin : vfs.readFile(path);
+    if (text === null) {
+      failed = true;
+      errors.push(`sysctl: cannot open "${file}": ${vfs.readRefusal(path) ?? vfs.absenceOf(path)}`);
+      break;
     }
-    let ignore = opts.ignoreErrors;
-    const value = key.slice(eq + 1).trim();
-    key = key.slice(0, eq).trim();
-    if (key.startsWith('-')) { ignore = true; key = key.slice(1); }
-    if (opts.pattern && !new RegExp(opts.pattern).test(key)) continue;
-    const r = writeKey(vfs, { ...opts, ignoreErrors: ignore }, key, value);
-    if (r.output) outputs.push(r.output);
-    if (r.stderr) errors.push(r.stderr);
-    if (r.exitCode !== 0) failed = true;
+    for (const line of text.replace(/\n$/, '').split('\n')) {
+      number++;
+      let key = line.trim();
+      if (key.length < 2 || key.startsWith('#') || key.startsWith(';')) continue;
+      const eq = key.indexOf('=');
+      const value = eq < 0 ? '' : key.slice(eq + 1).trim();
+      if (value === '') {
+        if (eq >= 0 || !key.startsWith('-')) errors.push(`sysctl: ${file}(${number}): invalid syntax, continuing...`);
+        continue;
+      }
+      let ignore = opts.ignoreErrors;
+      key = key.slice(0, eq).trim();
+      if (key.startsWith('-')) { ignore = true; key = key.slice(1); }
+      if (opts.pattern && !new RegExp(opts.pattern).test(key)) continue;
+      const r = writeKey(vfs, { ...opts, ignoreErrors: ignore }, key, value);
+      if (r.output) outputs.push(r.output);
+      if (r.stderr) errors.push(r.stderr);
+      if (r.exitCode !== 0) failed = true;
+    }
   }
   return {
     output: outputs.join('\n'),
@@ -252,7 +257,7 @@ function preloadSystem(vfs: SysctlFiles, opts: SysctlOptions): SysctlResult {
   let failed = false;
   for (const file of files) {
     if (!opts.quiet) outputs.push(`* Applying ${file} ...`);
-    const r = preload(vfs, opts, file);
+    const r = preload(vfs, opts, file, '/');
     if (r.output) outputs.push(r.output);
     if (r.stderr) errors.push(r.stderr);
     if (r.exitCode !== 0) failed = true;
@@ -264,12 +269,23 @@ function preloadSystem(vfs: SysctlFiles, opts: SysctlOptions): SysctlResult {
   };
 }
 
-function execute(ctx: LinuxCommandContext, args: string[]): SysctlResult {
+function joined(results: readonly SysctlResult[]): SysctlResult {
+  return {
+    output: results.map((result) => result.output).filter(Boolean).join('\n'),
+    exitCode: results.some((result) => result.exitCode !== 0) ? 1 : 0,
+    stderr: results.map((result) => result.stderr).filter(Boolean).join('\n') || undefined,
+  };
+}
+
+function execute(ctx: LinuxCommandContext, args: string[], stdin?: string): SysctlResult {
   const vfs = ctx.executor.vfs;
   const opts = { ...parseArgs(args), unprivileged: ctx.executor.userMgr.currentUid !== 0 };
   if (opts.system) return preloadSystem(vfs, opts);
-  if (opts.load !== null) return preload(vfs, opts, opts.load);
   if (opts.all) return displayTree(vfs, opts, PROC_SYS);
+  if (opts.preloads) {
+    const given = [...(opts.attachedFile === null ? [] : [opts.attachedFile]), ...opts.params];
+    return joined((given.length === 0 ? [DEFAULT_PRELOAD] : given).map((file) => preload(vfs, opts, file, ctx.executor.getCwd(), stdin)));
+  }
 
   const results: SysctlResult[] = [];
   for (let i = 0; i < opts.params.length; i++) {
@@ -288,11 +304,7 @@ function execute(ctx: LinuxCommandContext, args: string[]): SysctlResult {
     results.push(writeKey(vfs, opts, key, value));
   }
 
-  return {
-    output: results.map(r => r.output).filter(Boolean).join('\n'),
-    exitCode: results.some(r => r.exitCode !== 0) ? 1 : 0,
-    stderr: results.map(r => r.stderr).filter(Boolean).join('\n') || undefined,
-  };
+  return joined(results);
 }
 
 export const sysctlCommand: LinuxCommand = {
@@ -327,12 +339,12 @@ export const sysctlCommand: LinuxCommand = {
       .filter(k => k.startsWith(partial));
   },
 
-  run(ctx: LinuxCommandContext, args: string[]): string {
-    const r = execute(ctx, args);
+  run(ctx: LinuxCommandContext, args: string[], stdin?: string): string {
+    const r = execute(ctx, args, stdin);
     return r.stderr ? [r.output, r.stderr].filter(Boolean).join('\n') : r.output;
   },
 
-  runWithStatusSync(ctx: LinuxCommandContext, args: string[]): SysctlResult {
-    return execute(ctx, args);
+  runWithStatusSync(ctx: LinuxCommandContext, args: string[], stdin?: string): SysctlResult {
+    return execute(ctx, args, stdin);
   },
 };

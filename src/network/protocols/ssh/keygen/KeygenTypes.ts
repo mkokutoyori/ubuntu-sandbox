@@ -2,6 +2,7 @@ import type { OpenSshRelease } from '../OpenSshRelease';
 
 export interface SshKeygenStore {
   read(path: string): string | null;
+  readFailure(path: string): string;
   write(path: string, content: string, secret: boolean): string | null;
   isDirectory(path: string): boolean;
   makePrivateDirectory(path: string): void;

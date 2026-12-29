@@ -3563,6 +3563,7 @@ export abstract class LinuxMachine extends EndHost
     const processes = this.executor.processMgr;
     return new DnsmasqDaemon(this, this.dnsService, {
       read: (path) => this.executor.vfs.readFile(path),
+      absenceOf: (path) => this.executor.vfs.absenceOf(path),
       write: (path, content) => {
         const directory = path.slice(0, path.lastIndexOf('/')) || '/';
         if (!this.executor.vfs.exists(directory)) this.executor.vfs.mkdirp(directory, 0o755, 0, 0);
@@ -3804,6 +3805,7 @@ export abstract class LinuxMachine extends EndHost
     };
     return {
       read: (path) => vfs.readFile(path),
+      absenceErrno: (path) => vfs.path(path).absenceErrno(),
       list: (dir) => vfs.listDirectory(dir)?.map((entry) => entry.name) ?? null,
       exists: (path) => vfs.exists(path),
       isDirectory: (path) => vfs.listDirectory(path) !== null,
@@ -5748,8 +5750,8 @@ export abstract class LinuxMachine extends EndHost
       // `rm /usr/bin/curl` would only affect some ways of typing it.
       const vanished = this.executor.launchFromShell(isSudo ? 'sudo' : firstCmd);
       if (vanished !== null) {
-        this.executor.lastExitCode = 127;
-        return vanished;
+        this.executor.lastExitCode = vanished.exitCode;
+        return vanished.output;
       }
       const unavailable = this.registryDependencyFailure(cmd, firstCmd, this.executor.shellName());
       if (unavailable) {
@@ -6898,6 +6900,10 @@ export abstract class LinuxMachine extends EndHost
     return this.executor.vfs.writeFile(absPath, content, uid, gid, 0o022, true);
   }
 
+  isBlockDevice(path: string): boolean {
+    return this.executor.vfs.getType(path) === 'blockdev';
+  }
+
   /**
    * Programmatic file deletion. Used by adapters that materialise
    * external state (e.g. Oracle FS sync removing dropped datafiles).
@@ -7655,6 +7661,7 @@ export abstract class LinuxMachine extends EndHost
       readFile: (path: string): string | null => {
         return this.executor.vfs.readFile(this.executor.vfs.normalizePath(path, cwd));
       },
+      absenceOf: (path: string): string => this.executor.vfs.absenceOf(this.executor.vfs.normalizePath(path, cwd)),
       userExists: (name: string): boolean => this.executor.pathActorOf(name) !== null,
       writeFile: (path: string, content: string, asUser?: string): boolean => {
         const writer = asUser === undefined ? actor : this.executor.pathActorOf(asUser) ?? actor;

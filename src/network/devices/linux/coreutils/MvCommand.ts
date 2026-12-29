@@ -1,6 +1,7 @@
+import { strerror } from '@/network/core/Errno';
 import { getoptDiagnostic, shortOptions, type LongOption } from '../commands/Getopt';
 import { actorOf, type ShellContext } from '../LinuxFileCommands';
-import { makeBackup, parseBackupControl, type BackupControl } from './BackupControl';
+import { makeBackup, parseBackupControl, parseUpdateControl, type BackupControl } from './BackupControl';
 import { Streams, docsResult, quoteLocale, quoteShell, usageFailure, type CoreutilsRun } from './CoreutilsKit';
 
 const LONG_OPTIONS: readonly LongOption[] = [
@@ -13,7 +14,7 @@ const LONG_OPTIONS: readonly LongOption[] = [
   { name: 'strip-trailing-slashes', letter: '9', takesArgument: false },
   { name: 'suffix', letter: 'S', takesArgument: true },
   { name: 'target-directory', letter: 't', takesArgument: true },
-  { name: 'update', letter: 'u', takesArgument: false },
+  { name: 'update', letter: 'u', takesArgument: false, optionalArgument: true },
   { name: 'verbose', letter: 'v', takesArgument: false },
   { name: 'help', letter: 'H', takesArgument: false },
   { name: 'version', letter: 'V', takesArgument: false },
@@ -36,6 +37,7 @@ export function runMv(ctx: ShellContext, args: readonly string[], stdin: string 
   let noClobber = false;
   let interactive = false;
   let update = false;
+  let skipsExisting = false;
   let verbose = false;
   let noTargetDirectory = false;
   let stripTrailingSlashes = false;
@@ -49,10 +51,19 @@ export function runMv(ctx: ShellContext, args: readonly string[], stdin: string 
     switch (item.letter) {
       case 'H': return docsResult('mv', 'help');
       case 'V': return docsResult('mv', 'version');
-      case 'f': interactive = false; noClobber = false; break;
-      case 'i': interactive = true; noClobber = false; break;
-      case 'n': noClobber = true; interactive = false; break;
-      case 'u': update = true; break;
+      case 'f': interactive = false; noClobber = false; skipsExisting = false; break;
+      case 'i': interactive = true; noClobber = false; skipsExisting = false; break;
+      case 'n': noClobber = true; interactive = false; skipsExisting = false; break;
+      case 'u': {
+        if (item.argument === undefined) { update = true; break; }
+        const control = parseUpdateControl('mv', item.argument);
+        if (control.includes('\n')) return usageFailure('mv', control);
+        if (noClobber) break;
+        update = control === 'older';
+        skipsExisting = control === 'none';
+        interactive = false;
+        break;
+      }
       case 'v': verbose = true; break;
       case 'T': noTargetDirectory = true; break;
       case '9': stripTrailingSlashes = true; break;
@@ -77,6 +88,8 @@ export function runMv(ctx: ShellContext, args: readonly string[], stdin: string 
   }
   if (noTargetDirectory && operands.length > 2) return usageFailure('mv', `mv: extra operand ${quoteLocale(operands[2])}`);
 
+  if (backup !== 'none' && noClobber) return usageFailure('mv', 'mv: options --backup and --no-clobber are mutually exclusive');
+
   const streams = new Streams();
   const actor = actorOf(ctx);
   const answers = (stdin ?? '').split('\n');
@@ -85,12 +98,12 @@ export function runMv(ctx: ShellContext, args: readonly string[], stdin: string 
   const destinationPath = ctx.vfs.path(destination, ctx.cwd, actor);
   const destinationIsDirectory = destinationPath.isDirectory();
   if (targetDirectory !== null && !destinationIsDirectory) {
-    streams.diagnostic(`mv: target directory ${quoteShell(destination)}: ${destinationPath.lexists() ? 'Not a directory' : 'No such file or directory'}`);
+    streams.diagnostic(`mv: target directory ${quoteShell(destination)}: ${destinationPath.directoryRefusal()}`);
     streams.exitCode = 1;
     return streams.result();
   }
   if (sources.length > 1 && !destinationIsDirectory) {
-    streams.diagnostic(`mv: target ${quoteShell(destination)}: ${destinationPath.lexists() ? 'Not a directory' : 'No such file or directory'}`);
+    streams.diagnostic(`mv: target ${quoteShell(destination)}: ${destinationPath.directoryRefusal()}`);
     streams.exitCode = 1;
     return streams.result();
   }
@@ -105,7 +118,11 @@ export function runMv(ctx: ShellContext, args: readonly string[], stdin: string 
     const sourcePath = ctx.vfs.path(source, ctx.cwd, actor);
     const sourceNode = sourcePath.lstatNode();
     if (sourceNode === null) { fail(`cannot stat ${quoteShell(typed)}: ${sourcePath.absence()}`); continue; }
-    if (/\/$/.test(typed) && sourceNode.type !== 'directory' && !(sourceNode.type === 'symlink' && sourcePath.isDirectory())) {
+    if (/\/$/.test(typed) && sourceNode.type === 'symlink' && sourcePath.isDirectory()) {
+      fail(`cannot move ${quoteShell(typed)} to ${quoteShell(intoDirectory ? `${destination.replace(/\/+$/, '')}/${baseOf(source)}` : destination)}: ${strerror('ENOTDIR')}`);
+      continue;
+    }
+    if (/\/$/.test(typed) && sourceNode.type !== 'directory') {
       const shownSource = stripTrailingSlashes ? typed.replace(/\/+$/, '') : typed;
       fail(stripTrailingSlashes
         ? `cannot move ${quoteShell(shownSource)} to ${quoteShell(intoDirectory ? `${destination.replace(/\/+$/, '')}/${baseOf(source)}` : destination)}: Not a directory`
@@ -114,8 +131,9 @@ export function runMv(ctx: ShellContext, args: readonly string[], stdin: string 
     }
     const shown = intoDirectory ? `${destination.replace(/\/+$/, '')}/${baseOf(source)}` : destination;
     const targetPath = ctx.vfs.path(shown, ctx.cwd, actor);
-    if (!targetPath.isReachable()) { fail(`cannot stat ${quoteShell(shown)}: Permission denied`); continue; }
-    const existing = targetPath.lstatNode();
+    const existing = targetPath.lstatNode() ?? targetPath.danglingEntry();
+    const unseen = existing === null ? targetPath.absence() : null;
+    if (unseen !== null && unseen !== strerror('ENOENT')) { fail(`cannot stat ${quoteShell(shown)}: ${unseen}`); continue; }
     if (existing !== null && existing.id === sourceNode.id && sourcePath.value === targetPath.value) {
       fail(`${quoteShell(typed)} and ${quoteShell(shown)} are the same file`);
       continue;
@@ -136,6 +154,8 @@ export function runMv(ctx: ShellContext, args: readonly string[], stdin: string 
         fail(`cannot overwrite directory ${quoteShell(shown)} with non-directory`);
         continue;
       }
+      if (update && existing.mtime >= sourceNode.mtime) continue;
+      if (skipsExisting) continue;
       if (interactive) {
         streams.stderr(`mv: overwrite ${quoteShell(shown)}? `);
         const answer = answers.shift();
@@ -144,15 +164,13 @@ export function runMv(ctx: ShellContext, args: readonly string[], stdin: string 
         fail(`not replacing ${quoteShell(shown)}`);
         continue;
       }
-      if (update && existing.mtime >= sourceNode.mtime) continue;
       if (targetIsDirectory && (ctx.vfs.listDirectory(targetPath.value) ?? []).some((entry) => entry.name !== '.' && entry.name !== '..')) {
         fail(`cannot move ${quoteShell(typed)} to ${quoteShell(shown)}: Directory not empty`);
         continue;
       }
     }
-    const parent = targetPath.parent().inode();
-    if (parent === null) { fail(`cannot move ${quoteShell(typed)} to ${quoteShell(shown)}: No such file or directory`); continue; }
-    if (parent.type !== 'directory') { fail(`cannot move ${quoteShell(typed)} to ${quoteShell(shown)}: Not a directory`); continue; }
+    const unreachable = targetPath.entry().traversalRefusal() ?? (sourceNode.type !== 'directory' && !targetPath.exists() && targetPath.namedAsDirectory ? strerror('ENOTDIR') : null);
+    if (unreachable !== null) { fail(`cannot move ${quoteShell(typed)} to ${quoteShell(shown)}: ${unreachable}`); continue; }
     const refusal = sourcePath.renameRefusal(targetPath);
     if (refusal !== null) { fail(`cannot move ${quoteShell(typed)} to ${quoteShell(shown)}: ${refusal}`); continue; }
     let backupName: string | null = null;

@@ -1,3 +1,4 @@
+import { strerror } from '@/network/core/Errno';
 import type { SshError } from '../../Result';
 import type { EntryType, ISftpFileSystem, SftpFileAttrs } from '../ISftpFileSystem';
 import { globPaths, hasMagic, type GlobFileSystem } from '@/network/devices/linux/fs/Glob';
@@ -67,7 +68,7 @@ export class SftpLocalPort {
   changeDirectory(path: string): string | null {
     const target = this.resolve(this.expandTilde(path));
     const type = this.fs.getEntryType(target);
-    if (type === null) return 'No such file or directory';
+    if (type === null) return strerror(this.fs.absenceErrno?.(target) ?? 'ENOENT');
     if (type !== 'directory') return 'Not a directory';
     this.currentDirectory = this.windowsStyle ? target.replace(/^\//, '').replace(/\//g, '\\') : target;
     return null;

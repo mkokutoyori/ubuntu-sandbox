@@ -64,40 +64,142 @@ La parité **non couverte** (*uncovered*) va plus loin : elle suppose que le com
 - **De conversion** (*translation*) : la filiale américaine, exprimée en euros dans les comptes.
 - **Économique** (*economic*) : un concurrent japonais devient moins cher parce que le yen a baissé. Le plus difficile à voir, et à couvrir.
 
+### L'arbitrage, geste par geste
+
+Notre action vaut 100, le taux est de 5 %, le prix à terme devrait être 105,13. Le marché affiche **107**. Trop cher : on vend ce qui est cher.
+
+| | Aujourd'hui | Dans un an |
+|---|---:|---:|
+| emprunter 100 | +100 | −105,13 |
+| acheter l'action | −100 | la livrer |
+| vendre à terme à 107 | 0 | +107 |
+| **Total** | **0** | **+1,87** |
+
+Pas un euro sorti de la poche, aucun risque, et 1,87 gagnés, que l'action ait doublé ou disparu. Si le marché affichait **103**, on retournerait le tableau : vendre l'action à découvert, placer 100, acheter à terme.
+
+::: remember
+Une question d'arbitrage se résout toujours avec ce tableau. **Vendez le cher, achetez le bon marché**, et vérifiez que la colonne d'aujourd'hui fait zéro.
+:::
+
+### Se couvrir sans contrat à terme
+
+Une entreprise française devra payer 1 million de dollars dans un an. EURUSD à 1,10, dollar à 5 %, euro à 3 %. On peut fabriquer soi-même le *forward*, avec deux banques :
+
+1. placer assez de dollars pour en avoir 1 million dans un an : 1 000 000 ÷ 1,05 = 952 381 dollars ;
+2. les acheter aujourd'hui : 952 381 ÷ 1,10 = 865 801 euros ;
+3. emprunter ces euros à 3 %, et rembourser 891 775 euros dans un an.
+
+Le cours obtenu est de 1 000 000 ÷ 891 775 = **1,1214**. Exactement le prix à terme calculé plus haut. C'est la **couverture par le marché monétaire** (*money market hedge*), et la preuve par l'exemple de la parité couverte.
+
+### Quand l'inflation s'en mêle
+
+La relation de **Fisher** relie les taux et l'inflation :
+
+$$ 1 + r_{\text{nominal}} = (1 + r_{\text{réel}})(1 + \pi) $$
+
+Un placement à 7 % avec 4 % d'inflation rapporte en réalité 1,07 ÷ 1,04 − 1 = **2,88 %**, un peu moins que les 3 % de la soustraction. Un pays à forte inflation a donc des taux élevés, une monnaie qui baisse, et un prix à terme qui l'annonce. Les trois phrases disent la même chose.
+
+### Vendre ce que l'on n'a pas
+
+**Vendre à découvert** (*short selling*), c'est emprunter une action, la vendre, puis la racheter pour la rendre. Le vendeur doit aussi verser au prêteur les **dividendes** de la période.
+
+Cent actions vendues à 50, un dividende de 1, un rachat à 46 : 100 × (50 − 46 − 1) = **300 euros** de gain. Le dividende oublié est le piège favori.
+
+### Quand l'indice et son futures se disputent
+
+Un indice vaut 5 000, le taux est de 4 %, le rendement des dividendes de 1,5 %, l'échéance dans trois mois. Prix à terme : 5 000 e^0,025×0,25^ = **5 031,35**. Le futures cote 5 050 ? On achète le panier d'actions, on vend le futures, et l'on garde 18,65 points. C'est l'**arbitrage sur indice** (*index arbitrage*), confié à des ordinateurs : il faut acheter des centaines d'actions en une seconde.
+
+### Le swap de change
+
+Verrières a des dollars aujourd'hui et en aura besoin dans trois mois. Elle peut les vendre au comptant **et** les racheter à terme, en une seule opération : c'est un **swap de change** (*FX swap*). Une opération à terme **seule** s'appelle un *outright*. Le swap ne prend aucun pari sur le cours : c'est un prêt dans une monnaie contre un emprunt dans l'autre.
+
+Et quand on encaisse en cinq devises ? Une **option sur panier** (*basket option*) coûte moins cher que cinq options : les devises ne bougent pas toutes ensemble, et l'on n'assure que le total.
+
 ### À l'examen
 
 ::: exam-question
 **Question 1.** Un indice vaut 2 500, son rendement en dividendes est de 1,5 %, le taux sans risque de 4,5 % (tous deux continus). Un futures à six mois cote 2 560. Que faire ?
 
-**A.** Rien, car le prix théorique dépasse 2 560.\
-**B.** Rien, car 2 560 est supérieur au prix comptant.\
-**C.** Vendre les actions de l'indice et acheter le futures.\
-**D.** Acheter les actions de l'indice et vendre le futures.
+**A.** Vendre les actions de l'indice et acheter le futures.\
+**B.** Acheter les actions de l'indice et vendre le futures.\
+**C.** Rien, car le prix théorique dépasse 2 560.\
+**D.** Rien, car 2 560 est supérieur au prix comptant.
 :::
 
 ::: exam-question
 **Question 2.** Le cours USDJPY est de 150 (150 yens pour un dollar). Les taux annuels sont de 5 % en dollars et 1 % en yens, en composition annuelle. Quel est le cours à terme à un an ?
 
-**A.** 144,29\
+**A.** 155,94\
 **B.** 156,00\
 **C.** 157,50\
-**D.** 155,94
+**D.** 144,29
+:::
+
+::: exam-question
+**Question 3.** Un indice vaut 4 200, le taux continu est de 5 %, le rendement des dividendes de 2 %. Le futures à un an cote 4 280. Que faire ?
+
+**A.** Acheter l'indice et vendre le futures.\
+**B.** Ne rien faire, car le prix est correct.\
+**C.** Vendre l'indice et acheter le futures.\
+**D.** Acheter à la fois l'indice et le futures.
+:::
+
+::: exam-question
+**Question 4.** Le taux nominal d'un pays est de 9 % et son inflation de 5 %. Quel est le taux réel exact ?
+
+**A.** 3,81 %\
+**B.** 4,00 %\
+**C.** 1,80 %\
+**D.** 14,45 %
+:::
+
+::: exam-question
+**Question 5.** Un investisseur vend à découvert 500 actions à 80, verse un dividende de 2 par action, puis les rachète à 75. Quel est son gain, hors intérêts et frais ?
+
+**A.** 1 500\
+**B.** 3 500\
+**C.** 2 500\
+**D.** −1 500
 :::
 
 ::: exam-answer
-**Question 1, réponse D** *(M10)*. Le prix théorique est 2 537,8 : le futures est trop cher.
+**Question 1, réponse B** *(M10)*. Le prix théorique est 2 537,8 : le futures est trop cher.
 
-**A** : Il vaut 2 537,8, soit moins que 2 560 ; même en oubliant les dividendes, il resterait en dessous.\
-**B** : On compare au prix théorique de 2 537,8, pas au comptant.\
-**C** : Cette stratégie suppose un futures trop bon marché.
+**A** : Cette stratégie suppose un futures trop bon marché.\
+**C** : Il vaut 2 537,8, soit moins que 2 560 ; même en oubliant les dividendes, il resterait en dessous.\
+**D** : On compare au prix théorique de 2 537,8, pas au comptant.
 :::
 
 ::: exam-answer
-**Question 2, réponse A** *(M9)*. La devise de cotation est le yen : 150 × 1,01 ÷ 1,05.
+**Question 2, réponse D** *(M9)*. La devise de cotation est le yen : 150 × 1,01 ÷ 1,05.
 
+**A** : Les deux taux sont inversés.\
 **B** : On fait le rapport des facteurs de capitalisation, dans le bon sens.\
-**C** : Ce calcul oublie le taux du yen.\
-**D** : Les deux taux sont inversés.
+**C** : Ce calcul oublie le taux du yen.
+:::
+
+::: exam-answer
+**Question 3, réponse C** *(M10)*. Le prix juste est de 4 328 : le futures est trop bon marché.
+
+**A** : Ce serait la bonne opération avec un futures trop cher.\
+**B** : 4 200 e^0,03^ dépasse 4 280 d'une cinquantaine de points.\
+**D** : On doublerait son exposition au lieu de l'annuler.
+:::
+
+::: exam-answer
+**Question 4, réponse A** *(M9)*. 1,09 ÷ 1,05 − 1.
+
+**B** : C'est l'approximation par soustraction.\
+**C** : Le rapport des deux taux n'a pas de sens.\
+**D** : On divise par 1 plus l'inflation, on ne multiplie pas.
+:::
+
+::: exam-answer
+**Question 5, réponse A** *(M10)*. 500 × (80 − 75 − 2) : le vendeur à découvert paie le dividende.
+
+**B** : Le dividende est versé, et non reçu.\
+**C** : Le dividende dû au prêteur des actions a été oublié.\
+**D** : C'est le résultat de l'acheteur, de signe opposé.
 :::
 
 ::: summary

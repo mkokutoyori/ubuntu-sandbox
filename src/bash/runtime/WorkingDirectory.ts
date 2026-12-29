@@ -37,12 +37,12 @@ function refusalAt(path: string, io: BuiltinIO | undefined): string | null {
   return entry.searchable === false ? strerror('EACCES') : null;
 }
 
-function logicalPath(path: string, io: BuiltinIO | undefined): Arrival | Refusal {
+function logicalPath(path: string, io: BuiltinIO | undefined, checksParents: boolean): Arrival | Refusal {
   const kept: string[] = [];
   for (const part of path.split('/')) {
     if (part === '' || part === '.') continue;
     if (part !== '..') { kept.push(part); continue; }
-    const reason = refusalAt(`/${kept.join('/')}`, io);
+    const reason = checksParents ? refusalAt(`/${kept.join('/')}`, io) : null;
     if (reason !== null) return { reason };
     kept.pop();
   }
@@ -51,7 +51,7 @@ function logicalPath(path: string, io: BuiltinIO | undefined): Arrival | Refusal
 
 function arrive(name: string, physical: boolean, env: Environment, io: BuiltinIO | undefined): Arrival | Refusal {
   const absolute = joined(currentDirectory(env), name);
-  const target = physical ? { directory: io?.physicalPath?.(absolute) ?? absolute } : logicalPath(absolute, io);
+  const target = physical ? { directory: io?.physicalPath?.(absolute) ?? absolute } : logicalPath(absolute, io, !env.isDash());
   if ('reason' in target) return target;
   const reason = name === '' ? null : refusalAt(target.directory, io);
   return reason === null ? target : { reason };

@@ -1,5 +1,5 @@
 import { getoptDiagnostic, shortOptions, type LongOption } from '../commands/Getopt';
-import { InputQueue, Streams, usageFailure, type CoreutilsIO, type CoreutilsRun } from './CoreutilsKit';
+import { InputQueue, Streams, readFailureText, usageFailure, type CoreutilsIO, type CoreutilsRun } from './CoreutilsKit';
 
 const LONG_OPTIONS: readonly LongOption[] = [
   { name: 'zero', letter: '0', takesArgument: false },
@@ -29,7 +29,7 @@ export function runRev(args: readonly string[], io: CoreutilsIO): CoreutilsRun {
   for (const name of operands.length === 0 ? ['-'] : operands) {
     const read = queue.read(name);
     if (read.kind !== 'ok') {
-      streams.diagnostic(`rev: cannot open ${name}: ${read.kind === 'directory' ? 'Is a directory' : read.kind === 'denied' ? 'Permission denied' : 'No such file or directory'}`);
+      streams.diagnostic(`rev: cannot open ${name}: ${readFailureText(read)}`);
       streams.exitCode = 1;
       continue;
     }

@@ -11,10 +11,9 @@ import type { ServiceSocketServer } from '../../ports/ServiceSocketServer';
 import type { ListenerIdentity } from '@/network/tcp/ListenerSocketSink';
 import { Http1ClientSession } from '@/network/http/http1/Http1ClientSession';
 import { createRequest } from '@/network/http/semantics/types';
-import {
-  parseNginxConfig, unknownWorkerUser, extractServers, extractUpstreams, extractLimitZones, validateNginxConfig,
+import { parseNginxConfig, unknownWorkerUser, extractServers, extractUpstreams, extractLimitZones, validateNginxConfig,
   type NginxFileSource, type NginxServerBlock, type NginxLocation,
-  type NginxUpstream, type NginxProxyPass, type NginxUpstreamServer, type NginxListen,
+  type NginxUpstream, type NginxProxyPass, type NginxUpstreamServer, type NginxListen, openFailure,
 } from './NginxConfig';
 import {
   NGINX_VERSION, NGINX_ACCESS_LOG, NGINX_ERROR_LOG,
@@ -796,7 +795,7 @@ export class LinuxNginxService implements ServiceSocketServer, NginxControl {
     const file = expandNginxVariables(userFile, variables);
     const verdict = decideBasicAuth(
       expandNginxVariables(realm, variables), req.headers.get('Authorization') ?? undefined,
-      file.startsWith('/') ? file : `/etc/nginx/${file}`, (path) => this.host.fs.read(path),
+      file.startsWith('/') ? file : `/etc/nginx/${file}`, this.host.fs,
     );
     if (verdict.kind === 'pass') return null;
     if (verdict.kind === 'forbidden') {
@@ -922,7 +921,7 @@ export class LinuxNginxService implements ServiceSocketServer, NginxControl {
 
     const fsPath = this.filePath(server, location, decoded, req, port, peer);
     if (!this.host.fs.exists(fsPath)) {
-      this.logRequestError(server, `open() "${fsPath}" failed (2: No such file or directory)`, req, peer);
+      this.logRequestError(server, openFailure(this.host.fs, fsPath), req, peer);
       return this.errorResponse(404, notFoundPage(), server, location);
     }
     if (this.host.fs.isDirectory(fsPath)) {

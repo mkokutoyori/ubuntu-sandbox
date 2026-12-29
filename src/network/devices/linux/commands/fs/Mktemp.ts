@@ -1,6 +1,6 @@
-import { quoteLocale } from '../../coreutils/CoreutilsKit';
 import type { LinuxCommandExecutor } from '../../LinuxCommandExecutor';
 import { createTemporaryFile, fillTemplate } from '../../TemporaryFile';
+import { quoteLocale } from '../../coreutils/CoreutilsKit';
 
 const DEFAULT_TEMPLATE = 'tmp.XXXXXXXXXX';
 const MINIMUM_PLACEHOLDERS = 3;
