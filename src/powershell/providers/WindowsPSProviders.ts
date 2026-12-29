@@ -19,7 +19,7 @@ import type { IisBinding } from '@/network/devices/windows/server/iis/IisBinding
 import { WindowsLapsAdapter } from './WindowsLapsAdapter';
 import { WSUS_PORT } from '@/network/devices/windows/server/wsus/WsusRole';
 import { configureIntranetServer } from '@/network/devices/windows/updates/WindowsUpdatePolicy';
-import { certToPem, pemToCert } from '@/network/pki/pem';
+import { certToPem, fileTextToCert } from '@/network/pki/pem';
 import type { X509Certificate } from '@/network/pki/X509Certificate';
 import { certificateThumbprint } from '@/network/pki/thumbprint';
 import type { RouteRemovalFilter } from '@/network/devices/EndHost';
@@ -3864,12 +3864,12 @@ class WindowsPkiAdapter implements IPkiProvider {
   }
 
   readCertificate(text: string): StoredCertificateInfo | null {
-    const cert = pemToCert(text);
+    const cert = fileTextToCert(text);
     return cert === null ? null : storedCertificateInfo(cert, false);
   }
 
-  trustRootCertificate(pem: string): StoredCertificateInfo | null {
-    const cert = pemToCert(pem);
+  trustRootCertificate(text: string): StoredCertificateInfo | null {
+    const cert = fileTextToCert(text);
     if (cert === null) return null;
     const known = this.pc.getTrustedCertificateAuthorities().some(
       (anchor) => anchor.serialNumber === cert.serialNumber && anchor.subject === cert.subject,

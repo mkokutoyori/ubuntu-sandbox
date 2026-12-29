@@ -2,13 +2,15 @@ import type { CertificateVerifier } from '@/network/pki/CertificateVerifier';
 import type { X509Certificate } from '@/network/pki/X509Certificate';
 import type { PkiPrivateKey } from '@/network/pki/PkiKeyPair';
 import {
+  pemToCrls,
   pemToCertChain, pemToPrivateKey, pemToEncryptedPrivateKey, isEncryptedPrivateKeyPem,
 } from '@/network/pki/pem';
+import { certificateThumbprint } from '@/network/pki/thumbprint';
 import { privateKeyPairsWith } from '@/network/pki/keyPairing';
 import { resolveCipherList, type TlsProtocolVersion } from '@/network/tls/legacy/legacyCipherSuites';
 import { applySslConfCommand, createSslConfState, effectiveProtocols, formatSslConfError } from '@/network/tls/legacy/sslConf';
 import {
-  anchorsFromPem, buildClientVerifier, crlsFromPem, ticketKeyFromFile, type ServerIdentity,
+  anchorsFromPem, buildClientVerifier, ticketKeyFromFile, type ServerIdentity,
 } from '@/network/http/https/ServerTlsToolkit';
 import { OcspClient, WireOcspResponder, DEFAULT_OCSP_POLICY, ocspUrlOf, type OcspWireDeps } from '@/network/http/ocsp/OcspHttpClient';
 import type { OcspStapleSource } from '@/network/tls/ocspStapling';
@@ -167,7 +169,7 @@ export function loadVhostTls(
       }
       : undefined;
     verifier = buildClientVerifier({
-      anchors, crls: crlTexts.flatMap((text) => crlsFromPem(text)), crlChecking,
+      anchors, crls: crlTexts.flatMap((text) => pemToCrls(text)), crlChecking,
       revocationScope: settings.crlCheck.mode === 'leaf' ? 'leaf' : 'chain',
       missingCrlOk: settings.crlCheck.noCrlForCertOk, maxDepth: settings.verifyDepth, ocsp,
       ...(wire ? { clock: () => wire.now() } : {}),
@@ -238,7 +240,7 @@ export function loadVhostTls(
   const preferServerCiphers = state.serverPreference ?? settings.honorCipherOrder;
 
   const fingerprint = [
-    certificates[0].serialNumber, certificates[0].notAfter, key.material, finalProtocols.join(','), finalCipherList,
+    [certificates[0], ...chain].map(certificateThumbprint).join(','), key.material, finalProtocols.join(','), finalCipherList,
     preferServerCiphers, sessionTickets, settings.sessionCacheTimeout, settings.sessionCache, settings.verifyClient,
     settings.verifyDepth, state.tls13Ciphersuites ?? settings.tls13Ciphers ?? '', (state.groups ?? []).join(','),
     ticketKey ? ticketKey.join('.') : '', settings.crlCheck.mode, settings.caRevocationFile ?? '',

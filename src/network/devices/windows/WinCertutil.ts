@@ -1,4 +1,4 @@
-import { base64ToBytes, bytesToBase64 } from '@/crypto/encoding';
+import { base64ToBytes, bytesToBase64, bytesToFileText, fileTextToBytes } from '@/crypto/encoding';
 import { fileDigestHex, fileDigestName } from '@/crypto/hash';
 import { cmdCertreq, type CertReqContext } from './WinCertReq';
 
@@ -46,7 +46,7 @@ function encodeFile(ctx: CertutilContext, args: readonly string[]): string {
   if (args.length !== 2) return failed(ctx, 'encode', INVALID_PARAMETER);
   const content = ctx.files.read(ctx.files.normalize(args[0]));
   if (content === null) return failed(ctx, 'encode', FILE_NOT_FOUND);
-  const bytes = new TextEncoder().encode(content);
+  const bytes = fileTextToBytes(content);
   const encoded = bytesToBase64(bytes);
   const body = encoded.match(/.{1,64}/g) ?? [];
   const output = `${[BEGIN, ...body, END].join('\r\n')}\r\n`;
@@ -65,7 +65,7 @@ function decodeFile(ctx: CertutilContext, args: readonly string[]): string {
   } catch {
     return failed(ctx, 'decode', INVALID_DATA);
   }
-  if (!ctx.files.write(ctx.files.normalize(args[1]), new TextDecoder().decode(bytes))) return failed(ctx, 'decode', FILE_NOT_FOUND);
+  if (!ctx.files.write(ctx.files.normalize(args[1]), bytesToFileText(bytes))) return failed(ctx, 'decode', FILE_NOT_FOUND);
   return completed(ctx, 'decode', [`Input Length = ${content.length}`, `Output Length = ${bytes.length}`]);
 }
 

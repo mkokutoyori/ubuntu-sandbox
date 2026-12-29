@@ -14,6 +14,7 @@
  * session level, not at the device level. This device only handles cmd.exe.
  */
 
+import { fileTextOfWireString } from '@/crypto/encoding';
 import { GAI_NO_NAME } from './NameResolution';
 import { registerDeviceFamily } from './deviceFamilies';
 import { ikePayloadLength } from '../ipsec/exchange/IkeWire';
@@ -3415,12 +3416,12 @@ export class WindowsPC extends EndHost implements UserAccountHost {
       return {
         ok: false,
         error: `Invoke-WebRequest : Response status code does not indicate success: ${outcome.statusCode} (${outcome.reasonPhrase}).`,
-        statusCode: outcome.statusCode, statusDescription: outcome.reasonPhrase, content: outcome.body,
+        statusCode: outcome.statusCode, statusDescription: outcome.reasonPhrase, content: fileTextOfWireString(outcome.body),
       };
     }
     const headers: Record<string, string> = {};
     for (const pair of outcome.headers) headers[pair.name] = pair.value;
-    return { ok: true, statusCode: outcome.statusCode, statusDescription: outcome.reasonPhrase, content: outcome.body, headers };
+    return { ok: true, statusCode: outcome.statusCode, statusDescription: outcome.reasonPhrase, content: fileTextOfWireString(outcome.body), headers };
   }
 
   /**
