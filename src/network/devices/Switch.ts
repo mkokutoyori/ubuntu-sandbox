@@ -4121,11 +4121,11 @@ export abstract class Switch extends Equipment {
     if (sec.cryptoKeys.length === 0) {
       sec.cryptoKeys.push({
         label: `${this.getHostname()}.${this.getDomainName() ?? ''}`,
-        modulus: 512, general: true, generatedAtMs: simulationNowMs(),
+        modulus: 512, usage: 'general', generatedAtMs: simulationNowMs(),
       });
     }
   }
-  hasRsaKeys(): boolean { return getSecurityConfig(this).cryptoKeys.length > 0; }
+  hasRsaKeys(): boolean { return getSecurityConfig(this).rsaKeyFor('signature') !== undefined; }
   /** @internal `ip default-gateway` (L2 switch management route). */
   _setDefaultGateway(ip: string): void { this._ipDefaultGateway = ip; }
   getDefaultGateway(): string { return this._ipDefaultGateway; }

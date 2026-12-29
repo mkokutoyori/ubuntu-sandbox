@@ -114,7 +114,7 @@ export class ExecAccounting {
       if (!client) continue;
       client.start();
       client.setAttributePolicy(this.deps.radiusPolicy());
-      client.addServer(address, target.server.key ?? sec.radiusDefaults.key ?? '', {
+      client.addServer(address, sec.serverSecret(target.server, sec.radiusDefaults), {
         port: radiusAcctPort(target.server, sec.radiusDefaults),
         timeoutMs: (target.server.timeoutSec ?? sec.radiusDefaults.timeoutSec ?? 5) * 1000,
         retransmit: target.server.retransmit ?? sec.radiusDefaults.retransmit,

@@ -26,7 +26,8 @@ import { formatRadiusAttribute } from './attributeText';
 import {
   ACCT_STATUS_TYPE, ACCT_TERMINATE_CAUSE, type AcctStatusType, type AcctTerminateCause,
 } from './accounting';
-import { type EapPacket, eapPacketFromWireHex, eapPacketToWireHex, encodeEapPacket, verifyEapMd5Response } from './eap';
+import { EAP_TYPE, type EapPacket, type EapType, eapPacketFromWireHex, eapPacketToWireHex, encodeEapPacket } from './eap';
+import { EVERY_PASSWORD_METHOD, openPasswordConversation, type EapPasswordConversation, type EapPasswordMethods, type EapPasswordType } from './EapPasswordMethod';
 import { MICROSOFT_VENDOR_ID, FREERADIUS_VENDOR_ID, FREERADIUS_AUTH_COUNTERS, FREERADIUS_ACCT_COUNTERS, FREERADIUS_PROXY_AUTH_COUNTERS, FREERADIUS_PROXY_ACCT_COUNTERS, FREERADIUS_INTERNAL_COUNTERS, FREERADIUS_STATS_CLIENT_ADDRESS, FREERADIUS_STATS_CLIENT_NUMBER, FREERADIUS_STATS_CLIENT_NETMASK, FREERADIUS_STATS_ERROR, FREERADIUS_STATS_SERVER_ADDRESS, FREERADIUS_STATS_SERVER_PORT, FREERADIUS_STATS_SERVER_OUTSTANDING, FREERADIUS_STATS_SERVER_STATE, type FreeradiusCounter } from './dictionary';
 import {
   ntPasswordHash, generateNtResponse, generateAuthenticatorResponse,
@@ -105,6 +106,11 @@ const DEDUP_TTL_MS = 30_000;
 /** How long an issued Access-Challenge's State stays redeemable (RFC 2865 §4.4). */
 const EAP_SUBMODULE: Readonly<Record<'tls' | 'peap' | 'ttls', string>> = { tls: 'eap_tls', peap: 'eap_peap', ttls: 'eap_ttls' };
 const EAP_METHOD_NAME: Readonly<Record<'tls' | 'peap' | 'ttls', string>> = { tls: 'EAP TLS (13)', peap: 'PEAP (25)', ttls: 'TTLS (21)' };
+const EAP_PASSWORD_SUBMODULE: Readonly<Record<EapPasswordType, string>> = { 'md5-challenge': 'eap_md5', mschapv2: 'eap_mschapv2', gtc: 'eap_gtc' };
+const EAP_PASSWORD_NAME: Readonly<Record<EapPasswordType, string>> = { 'md5-challenge': 'MD5 (4)', mschapv2: 'MSCHAPv2 (26)', gtc: 'GTC (6)' };
+const EAP_CHALLENGE_TRACE: Readonly<Record<EapPasswordType, readonly string[]>> = { 'md5-challenge': ['eap_md5: Issuing MD5 Challenge'], mschapv2: ['eap_mschapv2: Issuing Challenge'], gtc: [] };
+const EAP_FIRST_METHOD_TYPE = 4;
+const isPasswordType = (type: EapType | undefined): type is EapPasswordType => type === 'md5-challenge' || type === 'mschapv2' || type === 'gtc';
 
 const CHALLENGE_TTL_MS = 60_000;
 
@@ -223,7 +229,8 @@ export class RadiusServerAgent {
   /** Accounting journal, keyed by Acct-Session-Id — last known state per session (Start → Interim-Update* → Stop). */
   private readonly acctSessions = new Map<string, AcctSessionRecord>();
   /** EAP-MD5 relay sessions (RFC 3579), keyed by the opaque State handed out with the Access-Challenge carrying the MD5 challenge. */
-  private readonly eapSessions = new Map<string, { username: string; challengeHex: string; expiresAt: number }>();
+  private readonly eapSessions = new Map<string, { username: string; conversation: EapPasswordConversation; expiresAt: number }>();
+  private eapPasswordMethods: EapPasswordMethods = EVERY_PASSWORD_METHOD;
   /** RFC 5216 EAP-TLS sessions, keyed by the (single, reused-for-the-whole-conversation) opaque State. Only one EAP method is offered per server — no NAK negotiation — selected by whether `eapTlsConfig` is set. */
   private readonly eapTlsSessions = new Map<string, { session: EapTlsServerSession; username: string; expiresAt: number; previousMore: boolean; received: number }>();
   private eapTlsConfig: EapTlsConfig | null = null;
@@ -370,6 +377,8 @@ export class RadiusServerAgent {
 
   /** RFC 5216 EAP-TLS / PEAP / RFC 5281 EAP-TTLS — when set, an Access-Request's EAP-Response/Identity starts a TLS-tunnel conversation instead of EAP-MD5 (no NAK negotiation between methods: exactly one is offered, chosen by `config.eapType`, default 'tls'). PEAP/EAP-TTLS additionally need `config.innerAuth` (see `InnerAuth.ts`) — without it they'd behave like plain EAP-TLS under a different wire type. `null` restores EAP-MD5 (the default). */
   setEapTlsConfig(config: EapTlsConfig | null): void { this.eapTlsConfig = config; }
+
+  setEapPasswordMethods(methods: EapPasswordMethods): void { this.eapPasswordMethods = methods; }
 
   addUser(
     username: string, password: string, attrs: RadiusAttribute[] = [],
@@ -1261,39 +1270,18 @@ export class RadiusServerAgent {
         this.replyEap(inPort, dstIp, clientPort, request, { type: 'eap', code: 'failure', identifier: eap.identifier }, false, undefined, dedupKey);
         return;
       }
-      const challengeHex = randomOpaqueToken(16);
-      const state = randomOpaqueToken(16);
-      const eapIdentifier = (eap.identifier + 1) & 0xff;
-      this.eapSessions.set(state, { username, challengeHex, expiresAt: simulationNowMs() + CHALLENGE_TTL_MS });
-      const eapRequest: EapPacket = {
-        type: 'eap', code: 'request', identifier: eapIdentifier,
-        eapType: 'md5-challenge', md5Challenge: challengeHex,
-      };
-      this.eapTrace = { result: 'handled', lines: [
-        'eap: Peer sent packet with method EAP Identity (1)', 'eap: Calling submodule eap_md5 to process data', 'eap_md5: Issuing MD5 Challenge',
-        `eap: Sending EAP Request (code 1) ID ${eapIdentifier} length 22`, `eap: EAP session adding &reply:State = 0x${state.slice(0, 16)}`,
-      ] };
-      this.replyEapChallenge(inPort, dstIp, clientPort, request, eapRequest, state, dedupKey);
+      this.issueEapChallenge(inPort, dstIp, clientPort, request, username, eap, this.eapPasswordMethods.preferred,
+        ['eap: Peer sent packet with method EAP Identity (1)'], dedupKey);
       return;
     }
 
-    if (eap.code === 'response' && eap.eapType === 'md5-challenge' && incomingState) {
-      this.pruneEapSessions();
-      const session = this.eapSessions.get(incomingState);
-      this.eapSessions.delete(incomingState); // one-shot
-      const sessionOk = !!session && session.username === username;
-      const accepted = sessionOk && !!user && !!eap.md5Response
-        && verifyEapMd5Response(eap.identifier, eap.md5Response, user.password, session!.challengeHex);
-      if (!accepted) this.publishRejected(dstIp.toString(), username, !user ? 'unknown-user' : 'bad-password');
-      this.eapTrace = { result: accepted ? 'ok' : 'reject', lines: [
-        `eap: Previous EAP request found for state 0x${incomingState.slice(0, 16)}, released from the list`, 'eap: Peer sent packet with method EAP MD5 (4)',
-        'eap: Calling submodule eap_md5 to process data', `eap: Sending EAP ${accepted ? 'Success (code 3)' : 'Failure (code 4)'} ID ${eap.identifier} length 4`, 'eap: Freeing handler',
-      ] };
-      this.replyEap(
-        inPort, dstIp, clientPort, request,
-        { type: 'eap', code: accepted ? 'success' : 'failure', identifier: eap.identifier },
-        accepted, user, dedupKey,
-      );
+    if (eap.code === 'response' && eap.eapType === 'nak' && incomingState) {
+      this.handleEapNak(inPort, dstIp, clientPort, request, username, user, eap, incomingState, dedupKey);
+      return;
+    }
+
+    if (eap.code === 'response' && isPasswordType(eap.eapType) && incomingState) {
+      this.handleEapPasswordResponse(inPort, dstIp, clientPort, request, username, user, eap, incomingState, dedupKey);
       return;
     }
 
@@ -1307,6 +1295,96 @@ export class RadiusServerAgent {
     // Unrecognized shape mid-conversation (e.g. Nak, replayed Identity with a
     // stale State) — fail cleanly instead of leaving the supplicant hanging.
     this.replyEap(inPort, dstIp, clientPort, request, { type: 'eap', code: 'failure', identifier: eap.identifier }, false, user, dedupKey);
+  }
+
+  private issueEapChallenge(
+    inPort: string, dstIp: PeerAddress, clientPort: number, request: RadiusPacket, username: string,
+    eap: EapPacket, type: EapPasswordType, before: readonly string[], dedupKey: string,
+  ): void {
+    const conversation = openPasswordConversation(type, username, this.eapPasswordMethods.gtcChallenge);
+    const challenge = conversation.start((eap.identifier + 1) & 0xff);
+    this.keepEapConversation(inPort, dstIp, clientPort, request, username, conversation, challenge,
+      [...before, `eap: Calling submodule ${EAP_PASSWORD_SUBMODULE[type]} to process data`, ...EAP_CHALLENGE_TRACE[type]], dedupKey);
+  }
+
+  private keepEapConversation(
+    inPort: string, dstIp: PeerAddress, clientPort: number, request: RadiusPacket, username: string,
+    conversation: EapPasswordConversation, next: EapPacket, before: readonly string[], dedupKey: string,
+  ): void {
+    const state = randomOpaqueToken(16);
+    this.eapSessions.set(state, { username, conversation, expiresAt: simulationNowMs() + CHALLENGE_TTL_MS });
+    this.eapTrace = { result: 'handled', lines: [
+      ...before, `eap: Sending EAP Request (code 1) ID ${next.identifier} length ${encodeEapPacket(next).length}`,
+      `eap: EAP session adding &reply:State = 0x${state.slice(0, 16)}`,
+    ] };
+    this.replyEapChallenge(inPort, dstIp, clientPort, request, next, state, dedupKey);
+  }
+
+  private handleEapNak(
+    inPort: string, dstIp: PeerAddress, clientPort: number, request: RadiusPacket, username: string, user: RadiusUser | undefined,
+    eap: EapPacket, state: string, dedupKey: string,
+  ): void {
+    this.pruneEapSessions();
+    this.pruneEapTlsSessions();
+    const session = this.eapSessions.get(state) ?? this.eapTlsSessions.get(state);
+    this.eapSessions.delete(state);
+    this.eapTlsSessions.delete(state);
+    const lines = [`eap: Previous EAP request found for state 0x${state.slice(0, 16)}, released from the list`, 'eap: Peer sent packet with method EAP NAK (3)'];
+    const wanted = session?.username === username && user !== undefined ? this.methodWantedInNak(eap.nakTypes ?? [], lines) : null;
+    if (wanted !== null) {
+      this.issueEapChallenge(inPort, dstIp, clientPort, request, username, eap, wanted, lines, dedupKey);
+      return;
+    }
+    this.publishRejected(dstIp.toString(), username, user === undefined ? 'unknown-user' : 'bad-password');
+    lines.push(`eap: Sending EAP Failure (code 4) ID ${eap.identifier} length 4`, 'eap: Freeing handler');
+    this.eapTrace = { result: 'reject', lines };
+    this.replyEap(inPort, dstIp, clientPort, request, { type: 'eap', code: 'failure', identifier: eap.identifier }, false, user, dedupKey);
+  }
+
+  private methodWantedInNak(types: readonly number[], lines: string[]): EapPasswordType | null {
+    if (types.length === 0) {
+      lines.push("eap: ERROR: Peer sent empty (invalid) NAK. Can't select method to continue with");
+      return null;
+    }
+    for (const number of types) {
+      if (number === 0) {
+        lines.push("eap: Peer NAK'd indicating it is not willing to continue ");
+        return null;
+      }
+      if (number < EAP_FIRST_METHOD_TYPE) return null;
+      const type = this.eapPasswordMethods.offered.find((candidate) => EAP_TYPE[candidate] === number);
+      if (type === undefined) continue;
+      lines.push(`eap: Found mutually acceptable type ${EAP_PASSWORD_NAME[type]}`);
+      return type;
+    }
+    lines.push('eap: ERROR: No mutually acceptable types found');
+    return null;
+  }
+
+  private handleEapPasswordResponse(
+    inPort: string, dstIp: PeerAddress, clientPort: number, request: RadiusPacket, username: string, user: RadiusUser | undefined,
+    eap: EapPacket, state: string, dedupKey: string,
+  ): void {
+    this.pruneEapSessions();
+    const session = this.eapSessions.get(state);
+    this.eapSessions.delete(state);
+    const type = eap.eapType as EapPasswordType;
+    const lines = [
+      `eap: Previous EAP request found for state 0x${state.slice(0, 16)}, released from the list`, `eap: Peer sent packet with method EAP ${EAP_PASSWORD_NAME[type]}`,
+      `eap: Calling submodule ${EAP_PASSWORD_SUBMODULE[type]} to process data`,
+    ];
+    const answer = session === undefined || session.username !== username || session.conversation.type !== type
+      ? { next: null, result: 'reject' as const } : session.conversation.answer(eap, user);
+    if (session !== undefined && answer.result === null && answer.next !== null) {
+      this.keepEapConversation(inPort, dstIp, clientPort, request, username, session.conversation, answer.next, lines, dedupKey);
+      return;
+    }
+    const accepted = answer.result === 'accept';
+    if (!accepted) this.publishRejected(dstIp.toString(), username, !user ? 'unknown-user' : 'bad-password');
+    lines.push(`eap: Sending EAP ${accepted ? 'Success (code 3)' : 'Failure (code 4)'} ID ${eap.identifier} length 4`, 'eap: Freeing handler');
+    this.eapTrace = { result: accepted ? 'ok' : 'reject', lines };
+    this.replyEap(inPort, dstIp, clientPort, request,
+      { type: 'eap', code: accepted ? 'success' : 'failure', identifier: eap.identifier }, accepted, user, dedupKey);
   }
 
   private tlsFragmentLines(ctx: { previousMore: boolean; received: number }, eap: EapPacket): string[] {

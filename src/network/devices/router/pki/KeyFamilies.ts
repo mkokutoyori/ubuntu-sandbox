@@ -1,7 +1,7 @@
 import type { PkiPrivateKey } from '@/network/pki/PkiKeyPair';
 import { materialToPrivateKey, privateKeyToMaterial } from '@/crypto/rsa';
 import { routerRsaKey, type RouterRsaKey } from '../../../ipsec/RouterRsaKey';
-import type { CiscoSecurityConfig, CryptoRsaKey } from '../security/CiscoSecurityConfig';
+import type { CiscoSecurityConfig, CryptoRsaKey, RsaKeyUsage } from '../security/CiscoSecurityConfig';
 import { ecKeySizeOf, withEcKey } from './EcKeyPairs';
 import type { ExportableKey, Refused } from './KeyPairPem';
 
@@ -25,8 +25,8 @@ export interface KeyFamily {
   keep(store: KeyStore, imported: ImportedKeyPair): Refused | null;
 }
 
-export function rsaKeyOf(hostname: string, key: Pick<CryptoRsaKey, 'modulus' | 'material'>): RouterRsaKey | null {
-  if (key.material === undefined) return routerRsaKey(hostname, key.modulus);
+export function rsaKeyOf(hostname: string, key: Pick<CryptoRsaKey, 'modulus' | 'material' | 'usage'>): RouterRsaKey | null {
+  if (key.material === undefined) return routerRsaKey(key.usage === 'encryption' ? `${hostname}.encryption` : hostname, key.modulus);
   const privateKey = materialToPrivateKey(key.material);
   return privateKey === null ? null : { privateKey, publicKey: { n: privateKey.n, e: privateKey.e } };
 }
@@ -44,12 +44,18 @@ export const EC_KEYS: KeyFamily = {
   },
 };
 
-export const RSA_KEYS: KeyFamily = {
-  usage: 'General Purpose',
-  fileSuffix: '',
-  importing: { public: '% Importing public key or certificate PEM file...', private: '% Importing private key PEM file...' },
+export function withRsaKeys(known: readonly CryptoRsaKey[], added: readonly CryptoRsaKey[]): CryptoRsaKey[] {
+  const replaced = (key: CryptoRsaKey): boolean => added.some(({ label, usage }) => label === key.label
+    && (usage === key.usage || usage === 'general' || key.usage === 'general'));
+  return [...known.filter((key) => !replaced(key)), ...added];
+}
+
+const rsaFamily = (kind: RsaKeyUsage, usage: string, fileSuffix: string, titled: string): KeyFamily => ({
+  usage,
+  fileSuffix,
+  importing: { public: `% Importing public ${titled}key or certificate PEM file...`, private: `% Importing private ${titled}key PEM file...` },
   find: ({ security, hostname }, label) => {
-    const record = security.cryptoKeys.find((key) => key.label === label);
+    const record = security.cryptoKeys.find((key) => key.label === label && key.usage === kind);
     if (!record) return null;
     const key = rsaKeyOf(hostname, record);
     return { exportable: record.exportable === true, privateKey: key && { algorithm: 'rsa', material: privateKeyToMaterial(key.privateKey) } };
@@ -57,8 +63,29 @@ export const RSA_KEYS: KeyFamily = {
   keep: ({ security }, { label, exportable, generatedAtMs, privateKey }) => {
     const key = privateKey.algorithm === 'rsa' ? materialToPrivateKey(privateKey.material) : null;
     if (key === null) return { error: '% The private key is not an RSA key' };
-    const record: CryptoRsaKey = { label, modulus: key.n.toString(2).length, general: true, generatedAtMs, exportable, material: privateKey.material };
-    security.cryptoKeys = [...security.cryptoKeys.filter((known) => known.label !== label), record];
+    security.cryptoKeys = withRsaKeys(security.cryptoKeys, [{ label, modulus: key.n.toString(2).length, usage: kind, generatedAtMs, exportable, material: privateKey.material }]);
     return null;
   },
+});
+
+export const RSA_FAMILIES: Readonly<Record<RsaKeyUsage, KeyFamily>> = {
+  general: rsaFamily('general', 'General Purpose', '', ''),
+  signature: rsaFamily('signature', 'Signature', '-sign', 'Signature '),
+  encryption: rsaFamily('encryption', 'Encryption', '-encr', 'Encryption '),
 };
+
+const SPECIAL_USAGE: readonly KeyFamily[] = [RSA_FAMILIES.signature, RSA_FAMILIES.encryption];
+
+export type KeyAlgorithm = 'ec' | 'rsa';
+
+export function importedFamilies(algorithm: KeyAlgorithm, usage?: string): readonly KeyFamily[] {
+  if (algorithm === 'ec') return [EC_KEYS];
+  if (usage === 'usage-keys') return SPECIAL_USAGE;
+  return [usage === 'signature' || usage === 'encryption' ? RSA_FAMILIES[usage] : RSA_FAMILIES.general];
+}
+
+export function exportedFamilies(algorithm: KeyAlgorithm, store: KeyStore, label: string): readonly KeyFamily[] {
+  if (algorithm === 'ec') return [EC_KEYS];
+  const held = SPECIAL_USAGE.filter((family) => family.find(store, label) !== null);
+  return held.length > 0 ? held : [RSA_FAMILIES.general];
+}

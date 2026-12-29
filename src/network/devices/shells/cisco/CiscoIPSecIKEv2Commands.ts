@@ -10,8 +10,11 @@
  */
 
 export { ikev2KeyringLegends } from './ikev2KeyringSpecs';
+import { sealAlert } from './masterKeySpecs';
 import { ikev2KeyringPeerSpecs, ikev2KeyringSpecs, type KeyringSelection } from './ikev2KeyringSpecs';
+import { ikev2AuthenticationSpecs } from './ikev2AuthenticationSpecs';
 import { ikev2IdentitySpecs } from './ikev2IdentitySpecs';
+import { ikev2LocalEndSpecs } from './ikev2LocalEndSpecs';
 import { CommandTrie } from '../CommandTrie';
 import type { IKEv2Proposal } from '../../../ipsec/IPSecTypes';
 import type { CiscoShellContext } from './CiscoConfigCommands';
@@ -134,7 +137,7 @@ export function buildIKEv2GlobalCommands(trie: CommandTrie, ctx: CiscoShellConte
   trie.registerGreedy('crypto ikev2 policy', 'Define IKEv2 policy', (args) => {
     if (args.length < 1) return '% Incomplete command.';
     const name = args[0];
-    eng(ctx).getOrCreateIKEv2Policy(name);
+    eng(ctx).getOrCreateIKEv2Policy(name).localMatches ??= [];
     ctx.setSelectedIKEv2Policy(name);
     ctx.setMode('config-ikev2-policy');
     return '';
@@ -227,35 +230,11 @@ export function buildIKEv2PolicyCommands(trie: CommandTrie, ctx: CiscoShellConte
     pol.proposalNames = pol.proposalNames.filter((name) => !args.includes(name));
     return '';
   });
-
-  trie.registerGreedy('match address local', 'Match local address for policy', (args) => {
-    const priority = ctx.getSelectedIKEv2Policy();
-    if (priority === null) return '% No IKEv2 policy selected';
-    const pol = eng(ctx).getOrCreateIKEv2Policy(priority);
-    pol.matchAddressLocal = args[0] || '';
-    return '';
-  });
 }
 
 // ─── config-ikev2-profile sub-mode ───────────────────────────────────
 
 export function buildIKEv2ProfileCommands(trie: CommandTrie, ctx: CiscoShellContext): void {
-
-  trie.registerGreedy('authentication local', 'Set local authentication method', (args) => {
-    const name = ctx.getSelectedIKEv2Profile();
-    if (!name) return '% No IKEv2 profile selected';
-    const prof = eng(ctx).getOrCreateIKEv2Profile(name);
-    prof.authLocal = args[0]?.toLowerCase() || 'pre-share';
-    return '';
-  });
-
-  trie.registerGreedy('authentication remote', 'Set remote authentication method', (args) => {
-    const name = ctx.getSelectedIKEv2Profile();
-    if (!name) return '% No IKEv2 profile selected';
-    const prof = eng(ctx).getOrCreateIKEv2Profile(name);
-    prof.authRemote = args[0]?.toLowerCase() || 'pre-share';
-    return '';
-  });
 
   // keyring local NAME  OR  keyring NAME
   trie.registerGreedy('keyring', 'Associate keyring with profile', (args) => {
@@ -290,16 +269,6 @@ export function buildIKEv2ProfileCommands(trie: CommandTrie, ctx: CiscoShellCont
   trie.registerGreedy('no keyring local', 'Remove the local keyring from the profile', () => {
     const profile = selectedProfile();
     if (profile) profile.keyringLocalName = undefined;
-    return '';
-  });
-  trie.registerGreedy('no authentication local', 'Remove the local authentication method', () => {
-    const profile = selectedProfile();
-    if (profile) profile.authLocal = '';
-    return '';
-  });
-  trie.registerGreedy('no authentication remote', 'Remove the remote authentication method', () => {
-    const profile = selectedProfile();
-    if (profile) profile.authRemote = '';
     return '';
   });
   trie.registerGreedy('pki trustpoint', 'Trustpoint used by the RSA signature authentication method', ([trustpoint, use]) => {
@@ -380,12 +349,6 @@ const CONDENSES: ReadonlyArray<readonly [string, string]> = [
   ['sha512', 'Secure Hash Standard 2 (512 bit)'],
 ];
 
-const METHODE_AUTH = IKEV2_ENUM('methode', 'Authentication method', [
-  ['ecdsa-sig', 'Elliptic Curve Digital Signature Algorithm'],
-  ['pre-share', 'Pre-Shared Key'],
-  ['rsa-sig', 'Rivest-Shamir-Adleman Signature'],
-]);
-
 const IKEV2_PROPOSAL_ARGUMENTS:
 Readonly<Record<string, ArgumentSpec | readonly ArgumentSpec[] | null>> = {
   encryption: listOf(IKEV2_ENUM('algorithme', 'Encryption algorithm', [
@@ -405,15 +368,10 @@ Readonly<Record<string, ArgumentSpec | readonly ArgumentSpec[] | null>> = {
 const IKEV2_POLICY_ARGUMENTS:
 Readonly<Record<string, ArgumentSpec | readonly ArgumentSpec[] | null>> = {
   proposal: listOf({ name: 'nom', type: 'WORD', description: 'Name of the IKEv2 proposal' }),
-  'match address local': {
-    name: 'adresse', type: 'IP_ADDR', description: 'Local address the policy matches',
-  },
 };
 
 const IKEV2_PROFILE_ARGUMENTS:
 Readonly<Record<string, ArgumentSpec | readonly ArgumentSpec[] | null>> = {
-  'authentication local': METHODE_AUTH,
-  'authentication remote': METHODE_AUTH,
   keyring: { name: 'nom', type: 'WORD', description: 'Name of the IKEv2 keyring' },
   'keyring local': { name: 'nom', type: 'WORD', description: 'Name of the local IKEv2 keyring' },
   'pki trustpoint': [
@@ -446,8 +404,14 @@ export function ikev2ProposalSpecs(ctx: CiscoShellContext): CommandSpec[] {
   );
 }
 
+const interfaceNamed = (ctx: CiscoShellContext) => (text: string): string | null => ctx.resolveInterfaceName(text);
+
 export function ikev2PolicySpecs(ctx: CiscoShellContext): CommandSpec[] {
-  return specsFromTrieRegistrations(
+  const criteria = () => {
+    const name = ctx.getSelectedIKEv2Policy();
+    return name === null ? null : eng(ctx).getOrCreateIKEv2Policy(name);
+  };
+  return [...ikev2LocalEndSpecs('config-ikev2-policy', () => ({ criteria, interfaceNamed: interfaceNamed(ctx) })), ...specsFromTrieRegistrations(
     (collector) =>
       buildIKEv2PolicyCommands(collector as unknown as CommandTrie, ctx),
     {
@@ -455,7 +419,7 @@ export function ikev2PolicySpecs(ctx: CiscoShellContext): CommandSpec[] {
       undoFromNegatedPaths: true,
       argumentFor: (path) => IKEV2_POLICY_ARGUMENTS[path],
     },
-  );
+  )];
 }
 
 export function ikev2KeyringFamily(ctx: CiscoShellContext): CommandSpec[] {
@@ -466,16 +430,18 @@ export function ikev2KeyringFamily(ctx: CiscoShellContext): CommandSpec[] {
   const selection: KeyringSelection = {
     keyring,
     peer: () => keyring()?.peers.get(ctx.getSelectedIKEv2KeyringPeer() ?? '') ?? null,
+    sealAlert: (secret) => sealAlert(ctx.r(), secret),
     enterPeer: (name) => { ctx.setSelectedIKEv2KeyringPeer(name); ctx.setMode('config-ikev2-keyring-peer'); },
   };
   return [...ikev2KeyringSpecs(selection), ...ikev2KeyringPeerSpecs(selection)];
 }
 
 export function ikev2ProfileSpecs(ctx: CiscoShellContext): CommandSpec[] {
-  return [...ikev2IdentitySpecs(() => {
+  const selected = () => {
     const name = ctx.getSelectedIKEv2Profile();
     return name ? eng(ctx).getOrCreateIKEv2Profile(name) : null;
-  }), ...specsFromTrieRegistrations(
+  };
+  return [...ikev2AuthenticationSpecs({ profile: selected, sealAlert: (secret) => sealAlert(ctx.r(), secret) }), ...ikev2IdentitySpecs(selected), ...ikev2LocalEndSpecs('config-ikev2-profile', () => ({ criteria: selected, interfaceNamed: interfaceNamed(ctx) })), ...specsFromTrieRegistrations(
     (collector) =>
       buildIKEv2ProfileCommands(collector as unknown as CommandTrie, ctx),
     {

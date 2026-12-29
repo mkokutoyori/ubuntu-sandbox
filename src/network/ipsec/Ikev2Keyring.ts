@@ -1,8 +1,10 @@
+import type { SecretSlot } from '../core/secrets/SecretVault';
+import { isSealed, secretField, type SharedSecret } from '../core/secrets/SharedSecret';
 import { IPAddress, IPv6Address, SubnetMask } from '../core/types';
 import { addressMatch, describeRemoteMatch, remoteMatches, type Ikev2Identity, type Ikev2RemoteMatch } from './Ikev2Identity';
 
 export interface Ikev2KeyText {
-  readonly text: string;
+  readonly text: SharedSecret;
   readonly hex: boolean;
 }
 
@@ -15,7 +17,7 @@ export interface IKEv2KeyringPeer {
   hostname?: string;
   identity?: Ikev2RemoteMatch;
   preSharedKey: string;
-  symmetricKeyIsHex?: boolean;
+  sharedKey?: Ikev2KeyText;
   localKey?: Ikev2KeyText;
   remoteKey?: Ikev2KeyText;
 }
@@ -36,14 +38,31 @@ export interface Ikev2KeySearch {
   readonly identity?: Ikev2Identity;
 }
 
-const secretOf = ({ text, hex }: Ikev2KeyText): string =>
-  (hex ? (text.match(/../g) ?? []).map((pair) => String.fromCharCode(parseInt(pair, 16))).join('') : text);
+export type SecretReader = (secret: SharedSecret) => string;
 
-const NO_KEY: Ikev2KeyText = { text: '', hex: false };
+const readClear: SecretReader = (secret) => (isSealed(secret) ? '' : secret);
 
-function keysOf(peer: IKEv2KeyringPeer): Ikev2KeyPair {
-  const symmetric = peer.preSharedKey ? { text: peer.preSharedKey, hex: peer.symmetricKeyIsHex === true } : NO_KEY;
-  return { signing: secretOf(peer.localKey ?? symmetric), verifying: secretOf(peer.remoteKey ?? symmetric) };
+function secretOf({ text, hex }: Ikev2KeyText, read: SecretReader): string {
+  const secret = read(text);
+  return hex ? (secret.match(/../g) ?? []).map((pair) => String.fromCharCode(parseInt(pair, 16))).join('') : secret;
+}
+
+const symmetricKeyOf = (peer: IKEv2KeyringPeer): Ikev2KeyText => peer.sharedKey ?? { text: peer.preSharedKey, hex: false };
+
+export const holdsKey = (peer: IKEv2KeyringPeer): boolean => [peer.localKey, peer.remoteKey, symmetricKeyOf(peer)].some((key) => key !== undefined && key.text !== '');
+
+function keysOf(peer: IKEv2KeyringPeer, read: SecretReader): Ikev2KeyPair {
+  const symmetric = symmetricKeyOf(peer);
+  return { signing: secretOf(peer.localKey ?? symmetric, read), verifying: secretOf(peer.remoteKey ?? symmetric, read) };
+}
+
+export function ikev2KeySlots({ name, peers }: IKEv2Keyring): SecretSlot[] {
+  return [...peers.values()].flatMap((peer) => (['sharedKey', 'localKey', 'remoteKey'] as const).flatMap((side) => {
+    const key = peer[side];
+    return key === undefined || key.hex ? [] : [{
+      owner: `${name}:${peer.name}:${side}`, read: () => key.text, write: (text: SharedSecret) => { peer[side] = { text, hex: false }; },
+    }];
+  }));
 }
 
 function addressPrecision(peer: IKEv2KeyringPeer, wanted: string): number {
@@ -69,14 +88,14 @@ function bestAddress(peers: readonly IKEv2KeyringPeer[], wanted: string): IKEv2K
   return best;
 }
 
-export function findIkev2Keys(keyrings: readonly IKEv2Keyring[], search: Ikev2KeySearch): Ikev2KeyPair | null {
+export function findIkev2Keys(keyrings: readonly IKEv2Keyring[], search: Ikev2KeySearch, read: SecretReader = readClear): Ikev2KeyPair | null {
   for (const keyring of keyrings) {
     const peers = [...keyring.peers.values()];
     const { hostname, identity } = search;
     const peer = (hostname === undefined ? undefined : peers.find((known) => known.hostname?.toLowerCase() === hostname.toLowerCase()))
       ?? (identity === undefined ? undefined : peers.find((known) => known.identity !== undefined && remoteMatches(known.identity, identity)))
       ?? bestAddress(peers, search.address);
-    if (peer) return keysOf(peer);
+    if (peer) return keysOf(peer, read);
   }
   return null;
 }
@@ -90,7 +109,7 @@ function addressLine(peer: IKEv2KeyringPeer): string {
   return peer.mask === undefined || peer.mask.toCIDR() === 32 ? peer.address : `${peer.address} ${peer.mask}`;
 }
 
-const keyLine = ({ text, hex }: Ikev2KeyText): string => `${hex ? 'hex ' : ''}${text}`;
+const keyLine = ({ text, hex }: Ikev2KeyText): string => `${hex ? 'hex ' : ''}${secretField(text)}`;
 
 export function keyringPeerLines(peer: IKEv2KeyringPeer): string[] {
   return [
@@ -100,7 +119,7 @@ export function keyringPeerLines(peer: IKEv2KeyringPeer): string[] {
     ...(peer.identity ? [`identity ${identityLine(peer.identity)}`] : []),
     ...(peer.localKey ? [`pre-shared-key local ${keyLine(peer.localKey)}`] : []),
     ...(peer.remoteKey ? [`pre-shared-key remote ${keyLine(peer.remoteKey)}`] : []),
-    ...(peer.preSharedKey ? [`pre-shared-key ${keyLine({ text: peer.preSharedKey, hex: peer.symmetricKeyIsHex === true })}`] : []),
+    ...(symmetricKeyOf(peer).text === '' ? [] : [`pre-shared-key ${keyLine(symmetricKeyOf(peer))}`]),
   ];
 }
 

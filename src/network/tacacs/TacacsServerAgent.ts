@@ -62,6 +62,10 @@ export class TacacsServerAgent {
     this.config.users.set(username, u);
   }
 
+  permitService(username: string, service: string, attributes: readonly string[]): void {
+    this.config.users.get(username)?.serviceAttributes.set(service, attributes);
+  }
+
   removeUser(username: string): void { this.config.users.delete(username); }
 
   listUsers(): TacacsUser[] { return Array.from(this.config.users.values()); }
@@ -159,8 +163,10 @@ export class TacacsServerAgent {
       const username = request.body.user;
       const cmd = this.extractCmd(request.body.args);
       const user = this.config.users.get(username);
+      const service = request.body.args.map((arg) => /^service=(.*)$/i.exec(arg)?.[1]).find((name) => name !== undefined);
+      const granted = service === undefined || service === 'shell' ? undefined : user?.serviceAttributes.get(service);
       let status: TacacsAuthorStatus;
-      if (!user) status = 'fail';
+      if (!user || (service !== undefined && service !== 'shell' && granted === undefined)) status = 'fail';
       else if (cmd === null || user.permittedCommands.size === 0 || user.permittedCommands.has(cmd)) status = 'pass-add';
       else status = 'fail';
       // Une autorisation d'EXEC (`service=shell` sans `cmd`) rapporte le
@@ -168,7 +174,7 @@ export class TacacsServerAgent {
       // vrai serveur TACACS+ : c'est par cet attribut, et non par la
       // reponse d'authentification, qu'IOS ouvre une session au niveau
       // decide par le serveur.
-      const args = status === 'fail' || cmd !== null || !user
+      const args = granted !== undefined ? [...granted] : status === 'fail' || cmd !== null || !user
         ? [] : [`priv-lvl=${user.privLvl}`];
       const body: TacacsBody = {
         type: 'tacacs-author-reply',

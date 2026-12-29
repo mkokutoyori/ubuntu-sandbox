@@ -3,24 +3,17 @@ import { simulationNowMs } from '@/network/core/SystemClock';
 import type { CommandSpec } from '@/cli/CommandTable';
 import type { OptionSpec } from '@/cli/OptionBag';
 import { EC_KEY_SIZES, generateEcKey, withEcKey, type CryptoEcKey, type EcKeySize } from '../../router/pki/EcKeyPairs';
+import { withRsaKeys, type KeyAlgorithm } from '../../router/pki/KeyFamilies';
+import type { CryptoRsaKey, RsaKeyUsage } from '../../router/security/CiscoSecurityConfig';
 import type { PemCipher } from '../../router/pki/TrustpointPem';
 import type { ArgumentSpec } from '@/cli/ArgumentTypes';
 import { RSA_MODULUS_DEFAUT, RSA_MODULUS_MAX, RSA_MODULUS_MIN } from './CiscoSecurityCommands';
 
-export interface CryptoRsaKeyRecord {
-  label: string;
-  modulus: number;
-  general: boolean;
-  generatedAtMs: number;
-  exportable?: boolean;
-  material?: string;
-}
-
 export interface CryptoKeyHost {
   domainName(): string;
   hostname(): string;
-  keys(): CryptoRsaKeyRecord[];
-  setKeys(keys: CryptoRsaKeyRecord[]): void;
+  keys(): CryptoRsaKey[];
+  setKeys(keys: CryptoRsaKey[]): void;
   ecKeys(): CryptoEcKey[];
   setEcKeys(keys: CryptoEcKey[]): void;
   refreshSshAvailability(): void;
@@ -59,6 +52,12 @@ const GENERATE_OPTIONS: readonly OptionSpec[] = [
   },
 ];
 
+function generatedUsages(args: Readonly<Record<string, string | undefined>>): readonly RsaKeyUsage[] {
+  if (args['usage-keys'] !== undefined) return ['signature', 'encryption'];
+  if (args.signature !== undefined) return ['signature'];
+  return [args.encryption === undefined ? 'general' : 'encryption'];
+}
+
 const EC_GENERATE_OPTIONS: readonly OptionSpec[] = [
   { keyword: 'exportable', description: 'Allow the key to be exported' },
   {
@@ -87,16 +86,9 @@ export function cryptoKeySpecs(ctx: () => CryptoKeyHost): CommandSpec[] {
         const modulus = args.modulus === undefined
           ? RSA_MODULUS_DEFAUT : Number(args.modulus);
         const label = args.label ?? `${host.hostname()}.${domain}`;
-        // `crypto key generate rsa` produit une paire a usage GENERAL ;
-        // ce sont `usage-keys` qui en produisent deux, dont une de
-        // signature.
-        const general = args['usage-keys'] === undefined;
-
+        const usages = generatedUsages(args);
         const exportable = args.exportable !== undefined;
-        host.setKeys([
-          ...host.keys().filter((key) => key.label !== label),
-          { label, modulus, general, generatedAtMs: simulationNowMs(), exportable },
-        ]);
+        host.setKeys(withRsaKeys(host.keys(), usages.map((usage) => ({ label, modulus, usage, generatedAtMs: simulationNowMs(), exportable }))));
         // Generer les cles est ce qui monte le serveur SSH sur IOS, donc
         // l'ecouteur doit suivre : la configuration et le service ne
         // peuvent pas se contredire.
@@ -105,8 +97,10 @@ export function cryptoKeySpecs(ctx: () => CryptoKeyHost): CommandSpec[] {
         return [
           `The name for the keys will be: ${label}`,
           `% The key modulus size is ${modulus} bits`,
-          `% Generating ${modulus} bit RSA keys, keys will be ${exportable ? '' : 'non-'}exportable...`,
-          `[OK] (elapsed time was ${elapsedSec} seconds)`,
+          ...usages.flatMap(() => [
+            `% Generating ${modulus} bit RSA keys, keys will be ${exportable ? '' : 'non-'}exportable...`,
+            `[OK] (elapsed time was ${elapsedSec} seconds)`,
+          ]),
         ].join('\n');
       },
     },
@@ -176,12 +170,10 @@ export function cryptoKeySpecs(ctx: () => CryptoKeyHost): CommandSpec[] {
   ];
 }
 
-export type KeyAlgorithm = 'ec' | 'rsa';
-
 export interface KeyTransferCommands {
   exportText(algorithm: KeyAlgorithm, label: string, cipher: PemCipher, phrase: string): string;
   exportFiles(algorithm: KeyAlgorithm, label: string, cipher: PemCipher, phrase: string, url: string): string;
-  importFiles(algorithm: KeyAlgorithm, label: string, exportable: boolean, phrase: string, url: string): string;
+  importFiles(algorithm: KeyAlgorithm, usage: string | undefined, label: string, exportable: boolean, phrase: string, url: string): string;
 }
 
 const URL: ArgumentSpec = { name: 'url', type: 'WORD', description: 'URL of the PEM files' };
@@ -196,7 +188,11 @@ const CIPHER: ArgumentSpec = {
 
 const EXPORTABLE = 'exportable';
 
-function importPaths(algorithm: KeyAlgorithm, label: ArgumentSpec, exportable: boolean): Array<{ from: 'terminal' | 'url'; id: string; path: CommandSpec['path'] }> {
+interface ImportForm { readonly from: 'terminal' | 'url'; readonly id: string; readonly path: CommandSpec['path']; readonly usage?: string }
+
+const RSA_IMPORT_USAGES: readonly (string | undefined)[] = [undefined, 'usage-keys', 'signature', 'encryption', 'general-purpose'];
+
+function importForms(algorithm: KeyAlgorithm, label: ArgumentSpec, exportable: boolean): ImportForm[] {
   const option = exportable ? [EXPORTABLE] : [];
   const suffix = exportable ? '-exportable' : '';
   const start = ['crypto', 'key', 'import', algorithm, label];
@@ -206,10 +202,13 @@ function importPaths(algorithm: KeyAlgorithm, label: ArgumentSpec, exportable: b
       { from: 'url', id: `url${suffix}`, path: [...start, ...option, 'url', URL, PHRASE] },
     ];
   }
-  return [[], ['general-purpose']].flatMap((usage) => [
-    { from: 'terminal' as const, id: `terminal${suffix}${usage.length ? '-general' : ''}`, path: [...start, 'pem', ...usage, 'terminal', ...option, PHRASE] },
-    { from: 'url' as const, id: `url${suffix}${usage.length ? '-general' : ''}`, path: [...start, 'pem', ...usage, 'url', URL, ...option, PHRASE] },
-  ]);
+  return RSA_IMPORT_USAGES.flatMap((usage): ImportForm[] => {
+    const [words, tag] = usage === undefined ? [[], ''] : [[usage], `-${usage}`];
+    return [
+      { usage, from: 'terminal', id: `terminal${suffix}${tag}`, path: [...start, 'pem', ...words, 'terminal', ...option, PHRASE] },
+      { usage, from: 'url', id: `url${suffix}${tag}`, path: [...start, 'pem', ...words, 'url', URL, ...option, PHRASE] },
+    ];
+  });
 }
 
 export function keyTransferSpecs(algorithm: KeyAlgorithm, host: () => KeyTransferCommands): CommandSpec[] {
@@ -229,12 +228,12 @@ export function keyTransferSpecs(algorithm: KeyAlgorithm, host: () => KeyTransfe
       description: `Export the ${name} key pair to PEM files`,
       run: (_session, args) => host().exportFiles(algorithm, args.label, cipher(args), args.phrase, args.url),
     },
-    ...[false, true].flatMap((exportable) => importPaths(algorithm, label, exportable).map(({ from, id, path }): CommandSpec => ({
+    ...[false, true].flatMap((exportable) => importForms(algorithm, label, exportable).map(({ from, id, path, usage }): CommandSpec => ({
       ...base, id: `crypto-key-import-${algorithm}-${id}`, path,
       description: from === 'terminal' ? `Paste the ${name} key pair on the terminal` : `Import the ${name} key pair from PEM files`,
       run: (_session, args) => (from === 'terminal'
         ? '% Pasting PEM text needs an interactive terminal session'
-        : host().importFiles(algorithm, args.label, exportable, args.phrase, args.url)),
+        : host().importFiles(algorithm, usage, args.label, exportable, args.phrase, args.url)),
     }))),
   ];
 }

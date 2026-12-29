@@ -20,6 +20,7 @@ import type { RadiusServerAgent } from '@/network/radius/RadiusServerAgent';
 import type { RadiusTcpServer } from '@/network/radius/RadiusTcpTransport';
 import { UDP_PORT_RADIUS_AUTH, UDP_PORT_RADIUS_ACCT } from '@/network/radius/types';
 import { parseClientsConf, readClientSections, type ClientNameResolver, type ParsedClients } from './ClientsConfParser';
+import { EVERY_PASSWORD_METHOD, type EapPasswordMethods } from '@/network/radius/EapPasswordMethod';
 import { readEapModule, EAP_DEFAULT_FRAGMENT_SIZE, type EapModuleConfig } from './EapModuleConfig';
 import type { EapTlsConfig } from '@/network/radius/eaptls/EapTlsConfig';
 import { PeapMd5InnerAuthServer } from '@/network/radius/eaptls/PeapInnerAuth';
@@ -117,7 +118,7 @@ export const RADIUSD_CONF_PATH = '/etc/freeradius/3.0/radiusd.conf';
 const PROCESS_NAME = 'freeradius';
 
 type ConfigLoadResult =
-  | { ok: true; clients: RadiusClientEntry[]; users: UsersEntry[]; log: RadiusdLogConfig; security: RadiusdSecurityConfig; threadPool: RadiusdThreadPool; sqlModules: SqlModuleConfig[]; site: SiteConfig; preprocess: PreprocessFiles; pipelines: Map<string, Pipeline>; proxy: ProxyConfig; modules: readonly string[]; files: readonly string[]; eapTls: EapTlsConfig | null; root: ConfSection }
+  | { ok: true; clients: RadiusClientEntry[]; users: UsersEntry[]; log: RadiusdLogConfig; security: RadiusdSecurityConfig; threadPool: RadiusdThreadPool; sqlModules: SqlModuleConfig[]; site: SiteConfig; preprocess: PreprocessFiles; pipelines: Map<string, Pipeline>; proxy: ProxyConfig; modules: readonly string[]; files: readonly string[]; eapTls: EapTlsConfig | null; eapPasswordMethods: EapPasswordMethods; root: ConfSection }
   | { ok: false; error: string };
 
 const moduleProgram = (names: string[]): readonly Statement[] => names.map((name) => ({ kind: 'module', name, file: '', line: 0 }));
@@ -1287,7 +1288,7 @@ export class RadiusdService {
     if (eapModule !== null && 'error' in eapModule) return { ok: false, error: eapModule.error };
     const eapTls = eapModule === null ? null : this.eapTlsConfig(eapModule as EapModuleConfig, users.entries);
     if (typeof eapTls === 'string') return { ok: false, error: eapTls };
-    return { ok: true, clients: parsed.clients, users: users.entries, log, security, threadPool, sqlModules, site, preprocess, pipelines, proxy, modules: loadedModules(main.root), files: main.files, eapTls, root: main.root };
+    return { ok: true, clients: parsed.clients, users: users.entries, log, security, threadPool, sqlModules, site, preprocess, pipelines, proxy, modules: loadedModules(main.root), files: main.files, eapTls, eapPasswordMethods: (eapModule as EapModuleConfig | null)?.passwordMethods ?? EVERY_PASSWORD_METHOD, root: main.root };
   }
 
   private eapTlsConfig(module: EapModuleConfig, entries: UsersEntry[]): EapTlsConfig | string | null {
@@ -1345,7 +1346,7 @@ export class RadiusdService {
     return found.clients;
   }
 
-  private applyConfig(loaded: { site: SiteConfig; clients: RadiusClientEntry[]; users: UsersEntry[]; log: RadiusdLogConfig; security: RadiusdSecurityConfig; threadPool: RadiusdThreadPool; sqlModules: SqlModuleConfig[]; preprocess: PreprocessFiles; pipelines: Map<string, Pipeline>; proxy: ProxyConfig; eapTls: EapTlsConfig | null }): void {
+  private applyConfig(loaded: { site: SiteConfig; clients: RadiusClientEntry[]; users: UsersEntry[]; log: RadiusdLogConfig; security: RadiusdSecurityConfig; threadPool: RadiusdThreadPool; sqlModules: SqlModuleConfig[]; preprocess: PreprocessFiles; pipelines: Map<string, Pipeline>; proxy: ProxyConfig; eapTls: EapTlsConfig | null; eapPasswordMethods: EapPasswordMethods }): void {
     this.logConfig = loaded.log;
     this.threadPool = loaded.threadPool;
     for (const instance of this.sqlInstances) instance.close();
@@ -1354,6 +1355,7 @@ export class RadiusdService {
     this.sqlExpansions = new Map(this.sqlInstances.map((instance) => [instance.config.name, instance.expansion()]));
     this.threadPoolStartedMs = this.wallClock.nowMs();
     this.radiusServer.setEapTlsConfig(loaded.eapTls);
+    this.radiusServer.setEapPasswordMethods(loaded.eapPasswordMethods);
     this.preprocessFiles = loaded.preprocess;
     this.pipelines = loaded.pipelines;
     this.proxyConfig = loaded.proxy;

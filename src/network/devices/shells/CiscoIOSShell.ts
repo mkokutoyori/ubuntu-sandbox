@@ -17,6 +17,7 @@
  *   config-crypto-map, config-ipsec-profile, config-ikev2-*
  */
 
+import { masterKeyNotice, sealAlert } from './cisco/masterKeySpecs';
 import type { Ospfv3InterfaceSettings } from '../router/RouterOSPFIntegration';
 import type { ExecScope } from './cisco/CiscoExecScope';
 import type { CommandSpec } from '@/cli/CommandTable';
@@ -67,9 +68,9 @@ import { inspectSpecs } from './cisco/inspectSpecs';
 import { tcpInterceptSpecs } from './cisco/tcpInterceptSpecs';
 import { simulationNowMs } from '@/network/core/SystemClock';
 import { pkiSpecs, type PkiHost } from './cisco/pkiSpecs';
-import { keyTransferSpecs, type KeyAlgorithm, type KeyTransferCommands } from './cisco/cryptoKeySpecs';
+import { keyTransferSpecs, type KeyTransferCommands } from './cisco/cryptoKeySpecs';
 import { exportKeyPairPlan, exportKeyPairText, importKeyPairPastePlan, importKeyPairPlan, type KeyPairImport, type KeyTransferHost } from '../router/pki/KeyPairTransfer';
-import { EC_KEYS, RSA_KEYS, type KeyFamily } from '../router/pki/KeyFamilies';
+import { importedFamilies, type KeyAlgorithm, type KeyFamily } from '../router/pki/KeyFamilies';
 import { runInteractionPlanHeadless } from '@/shell/interaction/HeadlessInteraction';
 import { ezvpnSpecs, type EzvpnEngine } from './cisco/ezvpnSpecs';
 import { ezvpnClientSpecs } from './cisco/ezvpnClientSpecs';
@@ -199,7 +200,7 @@ import {
   ospfv3Association,
 } from './cisco/CiscoOspfCommands';
 import {
-  buildIPSecGlobalCommands, buildISAKMPPolicyCommands, buildISAKMPProfileCommands, buildISAKMPKeyringCommands,
+  buildIPSecGlobalCommands, buildISAKMPPolicyCommands, buildISAKMPProfileCommands,
   buildTransformSetCommands, buildCryptoMapEntryCommands,
   buildIPSecProfileCommands, buildIPSecIfCommands, ipsecInterfaceSpecs,
   ipsecGlobalSpecs,
@@ -330,8 +331,7 @@ interface Ipv6RouteStatement {
   readonly preference?: number;
 }
 
-const KEY_FAMILIES: Readonly<Record<KeyAlgorithm, KeyFamily>> = { ec: EC_KEYS, rsa: RSA_KEYS };
-const keyFamilyNamed = (typed: string): KeyFamily => KEY_FAMILIES[typed.toLowerCase() as KeyAlgorithm];
+const algorithmNamed = (typed: string): KeyAlgorithm => typed.toLowerCase() as KeyAlgorithm;
 
 export class CiscoIOSShell extends CiscoShellBase<Router> implements IRouterShell, CiscoShellContext, CiscoACLShellContext {
   versionText(): string {
@@ -340,7 +340,7 @@ export class CiscoIOSShell extends CiscoShellBase<Router> implements IRouterShel
   }
 
   runningConfigText(): string {
-    return this.filtrerConfigurationParNiveau(Show.showRunningConfig(this.d()));
+    return masterKeyNotice(this.d()) + this.filtrerConfigurationParNiveau(Show.showRunningConfig(this.d()));
   }
 
   runningConfigInterfaceText(argument: string): string {
@@ -545,6 +545,7 @@ export class CiscoIOSShell extends CiscoShellBase<Router> implements IRouterShel
       ...ezvpnClientSpecs(() => ({
         client: () => (this.d() as unknown as { _getOrCreateIPSecEngine: () => { ezvpnClient: EzvpnClient } })._getOrCreateIPSecEngine().ezvpnClient,
         selectedInterfaces: () => this.selectedPortsForConfigIf(),
+        sealAlert: (secret) => sealAlert(this.d(), secret),
         selectTunnel: (name) => { this.selectedEzvpnTunnel = name; },
         selectedTunnel: () => this.selectedEzvpnTunnel,
         defer: (work) => { this._pendingAsync = work; },
@@ -552,6 +553,7 @@ export class CiscoIOSShell extends CiscoShellBase<Router> implements IRouterShel
       ...ezvpnSpecs(() => ({
         engine: () => (this.d() as unknown as { _getOrCreateIPSecEngine: () => EzvpnEngine })._getOrCreateIPSecEngine(),
         selectCryptoMap: (tag, seq) => { this.setSelectedCryptoMap(tag); this.setSelectedCryptoMapSeq(seq); this.setSelectedCryptoMapIsDynamic(false); },
+        sealAlert: (secret) => sealAlert(this.d(), secret),
         selectGroup: (name) => { this.selectedIsakmpGroup = name; },
         selectedGroup: () => this.selectedIsakmpGroup,
         selectBrowserProxy: (name) => { this.selectedBrowserProxy = name; },
@@ -998,6 +1000,10 @@ export class CiscoIOSShell extends CiscoShellBase<Router> implements IRouterShel
       [['set'], 'Set clause', ['config-route-map']],
       [['match'], 'Match values',
         ['config-crypto-map', 'config-isakmp-profile', 'config-ikev2-profile']],
+      [['match'], 'Match values', ['config-ikev2-policy']],
+      [['match', 'address'], 'Match address', ['config-ikev2-policy', 'config-ikev2-profile']],
+      [['match', 'address', 'local'], 'Local address', ['config-ikev2-policy', 'config-ikev2-profile']],
+      [['match', 'fvrf'], 'fvrf of the peer', ['config-ikev2-policy', 'config-ikev2-profile']],
       [['match'], 'Field the record matches on', ['config-flow-record']],
       [['match', 'identity'], 'Match peer identity',
         ['config-isakmp-profile', 'config-ikev2-profile']],
@@ -1017,6 +1023,9 @@ export class CiscoIOSShell extends CiscoShellBase<Router> implements IRouterShel
       [['authentication'], 'Authentication method', ['config-ikev2-profile']],
       [['identity'], 'Local identity', ['config-ikev2-profile']],
       ...ikev2KeyringLegends(),
+      [['pre-shared-key'], 'Specify the pre-shared key', ['config-keyring']],
+      [['pre-shared-key', 'address'], 'Identify the peer by address', ['config-keyring']],
+      [['pre-shared-key', 'hostname'], 'Identify the peer by host name', ['config-keyring']],
       [['keyring'], 'Associate a keyring with the profile',
         ['config-ikev2-profile']],
       [['identity'], 'Identity of the GDOI group', ['config-gdoi-group']],
@@ -1782,8 +1791,9 @@ export class CiscoIOSShell extends CiscoShellBase<Router> implements IRouterShel
       selectTrustpoint: (name) => { this.selectedPkiTrustpoint = name; },
       removeTrustpoint: (name) => {
         const security = getSecurityConfig(router());
-        if (security.pkiTrustpoints.get(name)?.localCert) router().clearIkeCertAuth();
         security.pkiTrustpoints.delete(name);
+        router().clearIkeCertAuth();
+        installTrustpointIdentities(router());
       },
       exportPem: (name, cipher, phrase, destination) => {
         const trustpoint = getSecurityConfig(router()).pkiTrustpoints.get(name);
@@ -2040,9 +2050,9 @@ export class CiscoIOSShell extends CiscoShellBase<Router> implements IRouterShel
       return '';
     };
     return {
-      exportText: (algorithm, label, cipher, phrase) => exportKeyPairText(KEY_FAMILIES[algorithm], host, label, cipher, phrase),
-      exportFiles: (algorithm, label, cipher, phrase, url) => unattended(exportKeyPairPlan(KEY_FAMILIES[algorithm], host, label, cipher, phrase, url)),
-      importFiles: (algorithm, label, exportable, phrase, url) => unattended(importKeyPairPlan(KEY_FAMILIES[algorithm], host, { label, exportable, phrase }, url)),
+      exportText: (algorithm, label, cipher, phrase) => exportKeyPairText(algorithm, host, label, cipher, phrase),
+      exportFiles: (algorithm, label, cipher, phrase, url) => unattended(exportKeyPairPlan(algorithm, host, label, cipher, phrase, url)),
+      importFiles: (algorithm, usage, label, exportable, phrase, url) => unattended(importKeyPairPlan(importedFamilies(algorithm, usage), host, { label, exportable, phrase }, url)),
     };
   }
 
@@ -2052,15 +2062,15 @@ export class CiscoIOSShell extends CiscoShellBase<Router> implements IRouterShel
     if (enrolled) return enrollmentPlan(this.enrollmentHostFor(device), enrolled[1]);
     const host = this.keyTransferHost(device);
     const saved = /^crypto\s+key\s+export\s+(ec|rsa)\s+(\S+)\s+pem\s+url\s+(\S+)\s+(3des|des)\s+(\S.*)$/i.exec(line);
-    if (saved) return exportKeyPairPlan(keyFamilyNamed(saved[1]), host, saved[2], saved[4].toLowerCase() as PemCipher, saved[5].trim(), saved[3]);
+    if (saved) return exportKeyPairPlan(algorithmNamed(saved[1]), host, saved[2], saved[4].toLowerCase() as PemCipher, saved[5].trim(), saved[3]);
     const elliptic = /^crypto\s+key\s+import\s+ec\s+(\S+)(\s+exportable)?\s+(?:(terminal)|url\s+(\S+))\s+(\S.*)$/i.exec(line);
-    if (elliptic) return this.keyImportPlan(EC_KEYS, host, { label: elliptic[1], exportable: elliptic[2] !== undefined, phrase: elliptic[5].trim() }, elliptic[4]);
-    const rsa = /^crypto\s+key\s+import\s+rsa\s+(\S+)\s+pem(?:\s+general-purpose)?\s+(?:terminal|url\s+(\S+))(\s+exportable)?\s+(\S.*)$/i.exec(line);
-    return rsa && this.keyImportPlan(RSA_KEYS, host, { label: rsa[1], exportable: rsa[3] !== undefined, phrase: rsa[4].trim() }, rsa[2]);
+    if (elliptic) return this.keyImportPlan(importedFamilies('ec'), host, { label: elliptic[1], exportable: elliptic[2] !== undefined, phrase: elliptic[5].trim() }, elliptic[4]);
+    const rsa = /^crypto\s+key\s+import\s+rsa\s+(\S+)\s+pem(?:\s+(general-purpose|usage-keys|signature|encryption))?\s+(?:terminal|url\s+(\S+))(\s+exportable)?\s+(\S.*)$/i.exec(line);
+    return rsa && this.keyImportPlan(importedFamilies('rsa', rsa[2]?.toLowerCase()), host, { label: rsa[1], exportable: rsa[4] !== undefined, phrase: rsa[5].trim() }, rsa[3]);
   }
 
-  private keyImportPlan(family: KeyFamily, host: KeyTransferHost, wanted: KeyPairImport, url: string | undefined): CommandInteractionPlan {
-    return url === undefined ? importKeyPairPastePlan(family, host, wanted) : importKeyPairPlan(family, host, wanted, url);
+  private keyImportPlan(families: readonly KeyFamily[], host: KeyTransferHost, wanted: KeyPairImport, url: string | undefined): CommandInteractionPlan {
+    return url === undefined ? importKeyPairPastePlan(families, host, wanted) : importKeyPairPlan(families, host, wanted, url);
   }
 
   private async readUrl(url: string): Promise<{ text: string } | { error: string }> {
@@ -2392,7 +2402,7 @@ export class CiscoIOSShell extends CiscoShellBase<Router> implements IRouterShel
       ._noteNvramWrite?.(this.configSessionLabel);
     this.startupAliases = this.aliases.snapshot();
     this.archiveAfterSave();
-    return 'Building configuration...\n[OK]';
+    return `${masterKeyNotice(this.d())}Building configuration...\n[OK]`;
   }
 
   protected override onErase(): void {
@@ -2620,7 +2630,6 @@ export class CiscoIOSShell extends CiscoShellBase<Router> implements IRouterShel
     buildIPSecIfCommands(this.configIfTrie, this);
     buildISAKMPPolicyCommands(this.configIsakmpTrie, this);
     buildISAKMPProfileCommands(this.configIsakmpProfileTrie, this);
-    buildISAKMPKeyringCommands(this.configKeyringTrie, this);
     buildTransformSetCommands(this.configTfsetTrie, this);
     buildCryptoMapEntryCommands(this.configCryptoMapTrie, this);
     buildIPSecProfileCommands(this.configIpsecProfileTrie, this);

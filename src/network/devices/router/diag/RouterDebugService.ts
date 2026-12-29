@@ -531,6 +531,8 @@ export class RouterDebugService implements TerminalDebugSource {
     }
   }
 
+  announce(line: string): void { this.broadcast.fan(line); }
+
   emitLine(category: DebugCategory, line: string): void {
     this.emit(category, line);
   }

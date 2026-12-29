@@ -1,7 +1,8 @@
 import type { ConfSection } from './FreeradiusConf';
 import { readCache } from './RadSecTlsSection';
+import type { EapPasswordMethods, EapPasswordType } from '@/network/radius/EapPasswordMethod';
 
-export type EapDefaultType = 'md5' | 'tls' | 'peap' | 'ttls';
+export type EapDefaultType = 'md5' | 'gtc' | 'mschapv2' | 'tls' | 'peap' | 'ttls';
 
 export interface EapTlsFiles {
   readonly privateKeyFile: string;
@@ -18,16 +19,34 @@ export interface EapModuleConfig {
   readonly defaultType: EapDefaultType;
   readonly peapInner: 'md5' | 'mschapv2';
   readonly tls: EapTlsFiles | null;
+  readonly passwordMethods: EapPasswordMethods;
 }
 
 const EAP_KEYS = new Set(['default_eap_type']);
 const TLS_CONFIG_KEYS = new Set(['private_key_file', 'certificate_file', 'ca_file', 'private_key_password', 'fragment_size', 'check_crl', 'allow_expired_crl']);
-const TYPES: ReadonlySet<string> = new Set(['md5', 'tls', 'peap', 'ttls']);
+const TYPES: ReadonlySet<string> = new Set(['md5', 'gtc', 'mschapv2', 'tls', 'peap', 'ttls']);
+const PASSWORD_TYPES: Readonly<Record<string, EapPasswordType>> = { md5: 'md5-challenge', mschapv2: 'mschapv2', gtc: 'gtc' };
+const GTC_AUTH_TYPES: ReadonlySet<string> = new Set(['pap', 'local']);
 const isEapType = (text: string): text is EapDefaultType => TYPES.has(text);
 export const EAP_DEFAULT_FRAGMENT_SIZE = 1024;
 
 const pairOf = (section: ConfSection, name: string): string | undefined => section.pairs.find((candidate) => candidate.name === name)?.value;
 const at = (section: ConfSection): string => `${section.file}[${section.line}]`;
+
+function gtcRefusal(section: ConfSection | undefined): string | null {
+  const unknown = section?.pairs.find(({ name, value }) => name !== 'challenge' && !(name === 'auth_type' && GTC_AUTH_TYPES.has(value.toLowerCase())));
+  return unknown === undefined ? null : `${unknown.file}[${unknown.line}]: The gtc setting "${unknown.name} = ${unknown.value}" is not implemented in this simulator`;
+}
+
+function passwordMethodsOf(eap: ConfSection, defaultType: EapDefaultType): EapPasswordMethods {
+  const preferred = PASSWORD_TYPES[defaultType] ?? 'md5-challenge';
+  const declared = eap.sections.map((section) => PASSWORD_TYPES[section.name1]).filter((type) => type !== undefined);
+  const gtc = eap.sections.find((section) => section.name1 === 'gtc');
+  return {
+    preferred, offered: [...new Set([...(defaultType in PASSWORD_TYPES ? [preferred] : []), ...declared])],
+    gtcChallenge: gtc === undefined ? undefined : pairOf(gtc, 'challenge'),
+  };
+}
 
 export function readEapModule(modules: ConfSection | undefined): EapModuleConfig | { error: string } | null {
   const eap = modules?.sections.find((section) => section.name1 === 'eap');
@@ -63,9 +82,13 @@ export function readEapModule(modules: ConfSection | undefined): EapModuleConfig
       return { error: `${at(section)}: The eap section "${section.name1}" is not implemented in this simulator` };
     }
   }
-  if (defaultType === 'md5') return { defaultType, peapInner: 'mschapv2', tls: null };
+  const refusal = gtcRefusal(eap.sections.find((section) => section.name1 === 'gtc'));
+  if (refusal !== null) return { error: refusal };
+  const passwordMethods = passwordMethodsOf(eap, defaultType);
+  if (defaultType === 'md5') return { defaultType, peapInner: 'mschapv2', tls: null, passwordMethods };
   const method = eap.sections.find((section) => section.name1 === defaultType);
   if (method === undefined) return { error: `${at(eap)}: Failed to find a "${defaultType}" section for default_eap_type = ${defaultType}` };
+  if (defaultType in PASSWORD_TYPES) return { defaultType, peapInner: 'mschapv2', tls: null, passwordMethods };
   for (const pair of method.pairs) {
     const innerAllowed = pair.name === 'default_eap_type' && (pair.value === 'md5' ? defaultType !== 'tls' : pair.value === 'mschapv2' && defaultType === 'peap');
     if (pair.name !== 'tls' && !innerAllowed) {
@@ -77,5 +100,5 @@ export function readEapModule(modules: ConfSection | undefined): EapModuleConfig
   const tls = tlsConfigs.get(reference);
   if (tls === undefined) return { error: `${at(method)}: Failed to find tls-config "${reference}"` };
   const inner = pairOf(method, 'default_eap_type');
-  return { defaultType, peapInner: inner === 'md5' ? 'md5' : 'mschapv2', tls };
+  return { defaultType, peapInner: inner === 'md5' ? 'md5' : 'mschapv2', tls, passwordMethods };
 }
