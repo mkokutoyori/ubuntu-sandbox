@@ -2,10 +2,10 @@ import { computeIPv4Checksum } from '../../../../core/types';
 import { clampSynMss } from '../../../../ipsec/TcpMssClamper';
 import { Continue, Drop, type FilterVerdict } from '../../../../core/FilterChain';
 import { decrementForForwarding } from '../../../../layers/internet/InternetLayer';
-import { getPacketDstPort, getPacketSrcPort, rewriteDestIP, rewriteSrcIP } from '../../../../nat/rewrite';
+import { getPacketDstPort, getPacketSrcPort, replaceL4Payload, rewriteDestIP, rewriteSrcIP } from '../../../../nat/rewrite';
 import {
   IP_PROTO_ICMP, IP_PROTO_ICMPV6, IP_PROTO_TCP, IP_PROTO_UDP,
-  type ICMPPacket, type IPv4Packet, type MACAddress,
+  type ICMPPacket, type IPv4Packet, type MACAddress, type UDPPacket,
 } from '../../../../core/types';
 import { IPV4_FLAG_DF } from '../../../../core/Ipv4Fragmentation';
 import type { Nat46Destination } from '../../nat/FirewallNat46';
@@ -41,11 +41,13 @@ import type { FirewallSession, SessionTable, SessionTranslation } from '../../se
 import type { PolicyProbe } from '../../policy/PolicyProbe';
 import type { FlowDirection } from '../../session/TcpStateMachine';
 import { segmentPayloadSize } from '../../../../tcp/TcpStack';
-import { ftpExpectedDataFlow } from '../../session/FtpSessionHelper';
+import { ftpDataAnnouncement } from '../../session/FtpSessionHelper';
+import { StreamShift } from '../../../../nat/StreamShift';
+import { translateDnsAddresses } from '../../inspection/DnsInspection';
 import { tftpExpectedTransfer } from '../../session/TftpSessionHelper';
 import type { ExpectedFlow, ExpectedFlowTable } from '../../session/ExpectedFlowTable';
 import {
-  admitConnection, inspectionRefuses, inspects, needsReturnPermission, settleExchange, type FlowTreatment, type FlowTreatmentReader,
+  admitConnection, dnsBytes, inspectionRefuses, inspects, needsReturnPermission, settleExchange, type FlowTreatment, type FlowTreatmentReader,
 } from '../../session/FlowTreatment';
 import {
   TcpStateMachine,
@@ -641,20 +643,53 @@ function translateForSession(
 function observeSessionHelpers(
   services: FirewallServices, context: PacketContext,
   session: FirewallSession, direction: FlowDirection, packet: IPv4Packet,
-): void {
+): string | undefined {
   if (direction === 'c2s' && inspects(session, 'tftp')) {
     const transfer = tftpExpectedTransfer(session);
     if (transfer) vdom(services, context).expectedFlows?.expect(transfer);
-    return;
+    return undefined;
   }
-  if (packet.protocol !== IP_PROTO_TCP) return;
+  if (packet.protocol !== IP_PROTO_TCP) return undefined;
   const tcp = packet.payload as TcpSegment | null | undefined;
-  if (tcp?.type !== 'tcp' || typeof tcp.payload !== 'string') return;
+  if (tcp?.type !== 'tcp' || typeof tcp.payload !== 'string') return undefined;
   const helped = session.treatment === undefined
     ? services.sessionHelperFor?.(session.c2s.protocol, session.c2s.destPort) === 'ftp' : inspects(session, 'ftp');
-  if (!helped) return;
-  const expected = ftpExpectedDataFlow(session, direction, tcp.payload);
-  if (expected) vdom(services, context).expectedFlows?.expect(expected);
+  if (!helped) return undefined;
+  const flows = vdom(services, context).expectedFlows;
+  const announced = ftpDataAnnouncement(session, direction, tcp.payload,
+    ({ protocol, sourceIP, destIP, destPort }) => flows?.peek(protocol, sourceIP, destIP, destPort) !== undefined);
+  if (announced) flows?.expect(announced.flow);
+  return announced?.rewritten;
+}
+
+function carryRewrittenPayload(
+  context: PacketContext, session: FirewallSession, direction: FlowDirection, rewritten: string | undefined,
+): void {
+  const packet = ipv4(context);
+  if (!packet || session.translation === undefined) return;
+  if (packet.protocol === IP_PROTO_TCP) {
+    if (rewritten === undefined && session.streamShift === undefined) return;
+    const segment = packet.payload as TcpSegment;
+    const before = segmentPayloadSize(segment);
+    const carried = rewritten === undefined ? segment : { ...segment, payload: rewritten };
+    const growth = segmentPayloadSize(carried) - before;
+    session.streamShift ??= new StreamShift();
+    const shifted = session.streamShift.carry(carried, direction);
+    if (rewritten !== undefined) session.streamShift.resized(direction, segment.sequence, before, before + growth);
+    if (shifted !== segment) context.packet = replaceL4Payload(packet, shifted, growth);
+  }
+}
+
+function translateDnsReply(services: FirewallServices, context: PacketContext, session: FirewallSession, direction: FlowDirection): void {
+  const packet = ipv4(context);
+  const message = direction === 's2c' && session.treatment?.dns?.rewritesNat === true && packet ? dnsBytes(packet) : undefined;
+  if (!packet || message === undefined) return;
+  const nat = vdom(services, context).nat;
+  const rewritten = translateDnsAddresses(message, (address) => nat?.dnsAnswer(address, session.ingressZone));
+  if (rewritten === undefined) return;
+  const growth = rewritten.length - message.length;
+  const udp = packet.payload as UDPPacket;
+  context.packet = replaceL4Payload(packet, { ...udp, payload: rewritten, length: udp.length + growth }, growth);
 }
 
 function takeExpectedFlow(
@@ -791,6 +826,7 @@ function sessionLookupStage(services: FirewallServices): PipelineStage {
         found.session.tcpState = machine.state;
         if (machine.state === 'closed' && machine.timeoutSec === 0) {
           translateForSession(services, context, found.session, found.direction);
+          carryRewrittenPayload(context, found.session, found.direction, undefined);
           const expiredOnClose = transitTtl(services, context, 'session-lookup');
           if (expiredOnClose) return expiredOnClose;
           vdom(services, context).sessions.close(found.session, flags.rst ? 'tcp-rst' : 'tcp-fin');
@@ -817,8 +853,10 @@ function sessionLookupStage(services: FirewallServices): PipelineStage {
         if (inspected.kind === 'drop') return inspected;
       }
 
-      observeSessionHelpers(services, context, found.session, found.direction, packet);
+      const rewritten = observeSessionHelpers(services, context, found.session, found.direction, packet);
       translateForSession(services, context, found.session, found.direction);
+      carryRewrittenPayload(context, found.session, found.direction, rewritten);
+      translateDnsReply(services, context, found.session, found.direction);
 
       const expired = transitTtl(services, context, 'session-lookup');
       if (expired) return expired;
@@ -944,6 +982,8 @@ function natContextOf(context: PacketContext) {
     ingressInterface: context.ingressPort,
     egressInterface: context.egressPort ?? '',
     simulated: context.simulated,
+    arrived: originalIpv4(context) ?? undefined,
+    destinationRuleId: context.destinationNatRuleId,
   };
 }
 
@@ -955,11 +995,12 @@ function natDestinationStage(services: FirewallServices): PipelineStage {
       if (routedWithoutInspection.has(context)) return proceed(context, 'nat-destination', 'asymroute');
       if (!packet || !vdom(services, context).nat) return proceed(context, 'nat-destination', 'no-nat');
 
-      const awaited = context.isFirstPacket ? vdom(services, context).expectedFlows?.peek(...expectationKey(packet))?.deliverTo : undefined;
+      const expected = context.isFirstPacket ? vdom(services, context).expectedFlows?.peek(...expectationKey(packet)) : undefined;
+      const awaited = expected?.deliverTo;
       if (awaited !== undefined) {
         const endpoints = {
           originalSource: packet.sourceIP.toString(), originalSourcePort: getPacketSrcPort(packet),
-          translatedSource: packet.sourceIP.toString(), translatedSourcePort: getPacketSrcPort(packet),
+          translatedSource: expected?.seenAs ?? packet.sourceIP.toString(), translatedSourcePort: getPacketSrcPort(packet),
           originalDest: packet.destinationIP.toString(), originalDestPort: getPacketDstPort(packet),
           translatedDest: awaited.address, translatedDestPort: awaited.port,
         };
@@ -981,6 +1022,7 @@ function natDestinationStage(services: FirewallServices): PipelineStage {
 
       context.packet = outcome.packet;
       context.destinationTranslated = true;
+      context.natEgressPort = outcome.egressInterface;
       context.destinationNatRuleId = crossing?.ruleId ?? outcome.matchedRuleId;
       if (outcome.translation) pendingTranslations.set(context, outcome.translation);
       return proceed(context, 'nat-destination', context.destinationNatRuleId);
@@ -1007,7 +1049,11 @@ function natSourceStage(services: FirewallServices): PipelineStage {
     apply(context) {
       const packet = ipv4(context);
       if (!packet || !vdom(services, context).nat) return proceed(context, 'nat-source', 'no-nat');
-      if (relatedDeliveries.has(context)) return proceed(context, 'nat-source', 'related');
+      if (relatedDeliveries.has(context)) {
+        const seenAs = pendingTranslations.get(context)?.translatedSource ?? packet.sourceIP.toString();
+        if (seenAs !== packet.sourceIP.toString()) context.packet = rewriteSrcIP(packet, seenAs);
+        return proceed(context, 'nat-source', 'related');
+      }
       const crossing = crossingToIpv6.get(context);
       if (crossing !== undefined) return crossToIpv6(services, context, packet, crossing);
 
@@ -1016,8 +1062,8 @@ function natSourceStage(services: FirewallServices): PipelineStage {
       }
 
       const outcome = vdom(services, context).nat.translateOutbound(packet, natContextOf(context));
-      if (outcome.failure === 'nat-port-exhausted') {
-        return deny(context, 'nat-source', 'nat-port-exhausted');
+      if (outcome.failure === 'nat-port-exhausted' || outcome.failure === 'nat-reverse-path') {
+        return deny(context, 'nat-source', outcome.failure);
       }
       if (!outcome.translation) return proceed(context, 'nat-source', 'no-match');
 
@@ -1034,6 +1080,7 @@ function mergeTranslations(
   if (!existing) return added;
   return Object.freeze({
     natRuleId: existing.natRuleId,
+    slotKey: added.slotKey ?? existing.slotKey,
     pool: added.pool ?? existing.pool,
     originalSource: added.originalSource,
     originalSourcePort: added.originalSourcePort,
@@ -1129,6 +1176,11 @@ function routeLookupStage(services: FirewallServices): PipelineStage {
         context.egressPort = services.nat46?.egressOf(crossing);
         return context.egressPort === undefined
           ? deny(context, 'route-lookup', 'no-route') : proceed(context, 'route-lookup', context.egressPort);
+      }
+
+      if (context.natEgressPort !== undefined) {
+        context.egressPort = context.natEgressPort;
+        return proceed(context, 'route-lookup', 'nat');
       }
 
       const resolved = vdom(services, context).routes.resolveNextHop(
@@ -1507,6 +1559,7 @@ function installSession(
   if (translation) {
     session.translation = translation;
     session.natRuleId = translation.natRuleId;
+    vdom(services, context).nat?.sessionOpened(translation);
   }
 
   const rule = context.matchedPolicy;

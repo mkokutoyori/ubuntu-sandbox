@@ -1,6 +1,10 @@
 import type { DeviceType } from '../../../../core/types';
 import type { SshKeyAlgorithm } from '../../../../protocols/ssh/SshHostKey';
 import { Firewall, type FirewallOptions, type ReplayRejection } from '../../Firewall';
+import type { FirewallNatEngine, FirewallNatEngineDeps } from '../../nat/FirewallNatEngine';
+import type { TranslationSlot } from '../../nat/TranslationSlots';
+import { TwiceNatEngine } from '../../nat/TwiceNatEngine';
+import { AsaNatCompiler, namesUsedBy, type AsaNatRule } from './nat/AsaNatRules';
 import type { InterfaceConfig } from '../../l3/InterfaceTable';
 import { AsaAccessPolicy } from './acl/AsaAccessPolicy';
 import { AsaServicePolicies } from './mpf/AsaServicePolicies';
@@ -34,6 +38,8 @@ export class AsaFirewall extends Firewall {
     },
   });
 
+  private readonly natRulesCompiler = new AsaNatCompiler(this);
+
   private readonly policies = new AsaServicePolicies(
     (acl, flow, addressesOnly) => this.accessRules.classifies(acl, flow, addressesOnly),
     (port) => this.getZoneTable().zoneOf(port),
@@ -53,6 +59,49 @@ export class AsaFirewall extends Firewall {
   }
 
   servicePolicies(): AsaServicePolicies { return this.policies; }
+
+  protected override createNatEngine(deps: FirewallNatEngineDeps): FirewallNatEngine {
+    return new TwiceNatEngine({
+      ...deps, now: () => this.now(), portOf: (nameif) => this.portNamed(nameif),
+      timers: { addressIdleSec: () => this.policies.timeouts.get('xlate'), portIdleSec: () => this.policies.timeouts.get('pat-xlate') },
+    });
+  }
+
+  private translator(): TwiceNatEngine { return this.getNatEngine() as TwiceNatEngine; }
+
+  natCompiler(): AsaNatCompiler { return this.natRulesCompiler; }
+
+  natRules(): ReadonlyMap<string, AsaNatRule> { return this.state.natRules; }
+
+  natInstalledAt(id: string): number { return this.state.natInstalledAt.get(id) ?? this.now(); }
+
+  installNat(rule: AsaNatRule, line?: number): void {
+    this.forgetSlotsOf(rule.id);
+    this.state.natRules.set(rule.id, rule);
+    this.state.natInstalledAt.set(rule.id, this.now());
+    this.natRulesCompiler.install(rule, line);
+  }
+
+  removeNat(id: string): void {
+    this.forgetSlotsOf(id);
+    this.state.natRules.delete(id);
+    this.state.natInstalledAt.delete(id);
+    this.getNatPolicy().remove(id);
+  }
+
+  private forgetSlotsOf(id: string): void { this.dropSlots((slot) => slot.ruleId === id); }
+
+  translationSlots(): readonly TranslationSlot[] { return this.translator().slots.all(); }
+
+  dropSlots(chosen: (slot: TranslationSlot) => boolean): void {
+    for (const slot of this.translationSlots().filter(chosen)) this.translator().slots.drop(slot);
+  }
+
+  mostXlates(current: number): number {
+    const fixed = current - this.translationSlots().length;
+    this.state.mostXlates = Math.max(this.state.mostXlates, current, fixed + this.translator().slots.mostUsed);
+    return this.state.mostXlates;
+  }
 
   accessPolicy(): AsaAccessPolicy { return this.accessRules; }
 
@@ -87,9 +136,7 @@ export class AsaFirewall extends Firewall {
   poweredSince(): number { return this.now() - this.getUptimeMs(); }
 
   natNames(object: string): boolean {
-    return this.getNatPolicy().ordered().some((rule) => rule.id === object
-      || [rule.originalSource, rule.originalDestination, rule.sourceTranslation?.translatedAddress].some((names) => names?.includes(object) === true)
-      || rule.destinationTranslation?.translatedAddress === object);
+    return [...this.state.natRules.values()].some((rule) => namesUsedBy(rule).includes(object));
   }
 
   override configureInterface(name: string, config: InterfaceConfig): void {

@@ -2,6 +2,7 @@ import type { AdvertisedDnsLengths } from '../inspection/DnsInspection';
 import type { FlowTreatment } from './FlowTreatment';
 import { simulationNowMs } from '@/network/core/SystemClock';
 
+import type { StreamShift } from '../../../nat/StreamShift';
 import { flowKeyToString, reverseFlowKey, type FlowKey } from './FlowKey';
 import type { FlowDirection, ObservedTcpState, TcpStateMachine } from './TcpStateMachine';
 import { sessionFamily, type SessionFamily } from './SessionFamily';
@@ -23,6 +24,7 @@ export interface SessionCounters {
 
 export interface SessionTranslation {
   readonly natRuleId: string;
+  readonly slotKey?: string;
   readonly pool?: string;
   readonly originalSource: string;
   readonly originalSourcePort: number;
@@ -77,6 +79,7 @@ export interface FirewallSession {
   treatment?: FlowTreatment;
   pendingExchanges?: Set<number>;
   dnsAdvertised?: AdvertisedDnsLengths;
+  streamShift?: StreamShift;
 }
 
 export interface SessionInstallOptions {

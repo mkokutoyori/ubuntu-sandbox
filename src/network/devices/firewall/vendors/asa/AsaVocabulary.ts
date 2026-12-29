@@ -4,8 +4,8 @@ export const ASA_VOCABULARY: Readonly<Record<AsaMode, readonly string[]>> = Obje
   exec: Object.freeze(['enable', 'exit', 'login', 'logout', 'quit']),
   privileged: Object.freeze([
     'clear', 'configure terminal', 'disable', 'enable', 'exit', 'login', 'logout', 'packet-tracer', 'quit',
-    'show conn', 'show nameif', 'show nat',
-    'show logging', 'show version', 'show xlate',
+    'show conn', 'show nameif',
+    'show logging', 'show version',
   ]),
   config: Object.freeze([
     'crypto key generate', 'end', 'exit', 'logout', 'quit', 'hostname', 'logging',
@@ -13,7 +13,7 @@ export const ASA_VOCABULARY: Readonly<Record<AsaMode, readonly string[]>> = Obje
   ]),
   'config-if': Object.freeze(['end', 'exit', 'logout', 'quit']),
   'config-subif': Object.freeze(['end', 'exit', 'logout', 'quit']),
-  'config-object': Object.freeze(['end', 'exit', 'logout', 'quit', 'nat']),
+  'config-object': Object.freeze(['end', 'exit', 'logout', 'quit']),
   'config-group': Object.freeze(['end', 'exit', 'logout', 'quit']),
   'config-service-object': Object.freeze(['end', 'exit', 'logout', 'quit']),
   'config-service-group': Object.freeze(['end', 'exit', 'logout', 'quit']),
@@ -40,7 +40,6 @@ export const ASA_COMMAND_HELP: Readonly<Record<string, string>> = Object.freeze(
   logout: 'Logout from the current user profile',
   quit: 'Exit from the current mode',
   hostname: 'Set the device name',
-  nat: 'Translate this object',
   'packet-tracer': 'Trace a simulated packet through the policy',
   'same-security-traffic': 'Permit traffic between same-security interfaces',
   'crypto key generate': 'Generate the RSA key pair used by the SSH server',
@@ -48,7 +47,5 @@ export const ASA_COMMAND_HELP: Readonly<Record<string, string>> = Object.freeze(
   telnet: 'Permit Telnet from a network on an interface, or set its timeout',
   'show conn': 'Display the connection table',
   'show nameif': 'Display interface names and security levels',
-  'show nat': 'Display NAT policies in evaluation order',
   'show version': 'Display software version',
-  'show xlate': 'Display the translation table',
 });

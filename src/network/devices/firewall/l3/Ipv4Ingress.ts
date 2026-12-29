@@ -1,6 +1,7 @@
 import { IP_PROTO_GRE } from '../../../gre/types';
 import { espInUdp } from '../../../ipsec/EspInUdp';
 import { IP_PROTO_ESP, type EthernetFrame, type IPv4Packet } from '../../../core/types';
+import { getPacketDstPort } from '../../../nat/rewrite';
 import type { VdomContext } from '../vdom/VdomRegistry';
 import type { CaptivePortalRedirect } from '../auth/CaptivePortalRedirect';
 import { claimedByControlPlane, type L3Services } from './L3ServiceWiring';
@@ -62,6 +63,8 @@ function ownedIn(wiring: IngressWiring, vdom: VdomContext, address: string): boo
 function destinationIsTranslated(
   vdom: VdomContext, portName: string, packet: IPv4Packet,
 ): boolean {
+  const { sourceIP, destinationIP } = packet;
+  if (vdom.expectedFlows.peek(packet.protocol, sourceIP.toString(), destinationIP.toString(), getPacketDstPort(packet))?.deliverTo !== undefined) return true;
   return vdom.nat.hasInboundRule(packet, {
     ingressZone: vdom.zones.zoneOf(portName) ?? portName, egressZone: '',
     ingressInterface: portName, egressInterface: '',
