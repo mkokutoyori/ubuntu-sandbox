@@ -176,7 +176,7 @@ function optionsDeServeur(
   sac.push({
     keyword: 'key', description: 'Per-server encryption key',
     argument: {
-      name: 'encoding', type: 'WORD', optional: true, pattern: /^[067]$/, values: KEY_ENCODINGS, description: 'Encoding of the key',
+      name: 'encoding', type: 'WORD', optional: true, skippable: true, pattern: /^[067]$/, values: KEY_ENCODINGS, description: 'Encoding of the key',
     },
     moreArguments: [{
       name: 'cle', type: 'WORD', literal: 'LINE',

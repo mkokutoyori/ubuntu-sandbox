@@ -35,10 +35,6 @@ function placesOf(option: OptionSpec, choix?: OptionSpec): readonly ArgumentSpec
   ];
 }
 
-function precedesRequired(places: readonly ArgumentSpec[], place: ArgumentSpec): boolean {
-  return place.optional === true && places.slice(places.indexOf(place) + 1).some((later) => !later.optional);
-}
-
 function choiceArgument(option: OptionSpec): ArgumentSpec {
   return {
     name: option.keyword, type: 'ENUM', description: option.description,
@@ -133,7 +129,7 @@ export function consumeOptionBag(
     for (const place of places) {
       const brut = tokens[index + 1];
       if (brut === undefined) {
-        if (place.optional && !precedesRequired(places, place)) { args[option.keyword] ??= option.keyword; break; }
+        if (place.optional && !place.skippable) { args[option.keyword] ??= option.keyword; break; }
         return { kind: 'incomplete' };
       }
       /*
@@ -150,7 +146,7 @@ export function consumeOptionBag(
         break;
       }
       if (!argumentAccepts(place, brut)) {
-        if (precedesRequired(places, place)) continue;
+        if (place.skippable) continue;
         if (place.optional) { args[option.keyword] ??= option.keyword; break; }
         return { kind: 'invalid', at: index + 1 };
       }
@@ -197,7 +193,7 @@ export function remainingOptions(
         break;
       }
       if (place.optional && !argumentAccepts(place, brut)) {
-        if (precedesRequired(placesOf(option, choix), place)) continue;
+        if (place.skippable) continue;
         break;
       }
       index++;
@@ -233,7 +229,7 @@ export function pendingOptionArgument(
     for (const place of placesOf(option, choix)) {
       const brut = typed[index + 1];
       if (brut === undefined) {
-        if (precedesRequired(placesOf(option, choix), place)) continue;
+        if (place.skippable) continue;
         return place.optional ? undefined : place;
       }
       if (place.type === 'REST') {
@@ -241,7 +237,7 @@ export function pendingOptionArgument(
         return tail?.kind === 'pending' ? tail.place : undefined;
       }
       if (place.optional && !argumentAccepts(place, brut)) {
-        if (precedesRequired(placesOf(option, choix), place)) continue;
+        if (place.skippable) continue;
         break;
       }
       index++;
