@@ -20,10 +20,10 @@ root@srv-web:~/tls# install -m 600 boutique.key artisans.key /etc/nginx/tls/
 root@srv-web:~/tls# install -m 644 boutique.crt boutique-complet.crt artisans-complet.crt /etc/nginx/tls/
 root@srv-web:~/tls# ls -l /etc/nginx/tls
 total 20
--rw-r--r-- 1 root root 2156 Jan  5 08:00 artisans-complet.crt
+-rw-r--r-- 1 root root 2160 Jan  5 08:00 artisans-complet.crt
 -rw------- 1 root root  241 Jan  5 08:00 artisans.key
--rw-r--r-- 1 root root 2193 Jan  5 08:00 boutique-complet.crt
--rw-r--r-- 1 root root 1172 Jan  5 08:00 boutique.crt
+-rw-r--r-- 1 root root 2197 Jan  5 08:00 boutique-complet.crt
+-rw-r--r-- 1 root root 1176 Jan  5 08:00 boutique.crt
 -rw------- 1 root root  241 Jan  5 08:00 boutique.key
 ```
 

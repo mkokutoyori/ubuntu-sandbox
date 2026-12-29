@@ -128,8 +128,17 @@ export function hasPackageInfo(vfs: VirtualFileSystem, entry: PackageEntry): boo
   return vfs.exists(infoFilePath(entry, 'list'));
 }
 
+const lastWritten = new Map<string, string>();
+
+export function writeDpkgText(vfs: VirtualFileSystem, path: string, text: string): void {
+  const known = lastWritten.get(path);
+  const held = known === text ? known : text;
+  lastWritten.set(path, held);
+  vfs.writeFile(path, held, 0, 0, 0o022);
+}
+
 function writeInfo(vfs: VirtualFileSystem, path: string, lines: readonly string[]): void {
-  vfs.writeFile(path, lines.map((line) => `${line}\n`).join(''), 0, 0, 0o022);
+  writeDpkgText(vfs, path, lines.map((line) => `${line}\n`).join(''));
 }
 
 export function writePackageInfo(host: PackageInfoHost, entry: PackageEntry): FileHash[] {

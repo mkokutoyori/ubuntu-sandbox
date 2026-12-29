@@ -2,6 +2,7 @@ import { belongsTo } from '@/network/devices/deviceFamilies';
 import type { CiscoRouter } from '@/network/devices/CiscoRouter';
 import type { Router } from '@/network/devices/Router';
 import type { Switch } from '@/network/devices/Switch';
+import type { CryptoEcKey } from '@/network/devices/router/pki/EcKeyPairs';
 import { installTrustpointIdentities } from '@/network/devices/router/pki/TrustpointIdentity';
 import type { CryptoRsaKey, PkiTrustpoint } from '@/network/devices/router/security/CiscoSecurityConfig';
 import { getSecurityConfig } from '@/network/devices/shells/cisco/CiscoSecurityCommands';
@@ -18,8 +19,11 @@ interface SavedTrustpoint {
   crlOrigin?: string;
 }
 
+type SavedEcKey = Omit<CryptoEcKey, 'privateKey'> & { privateKey: string };
+
 export interface CiscoPkiState {
   rsaKeys?: CryptoRsaKey[];
+  ecKeys?: SavedEcKey[];
   trustpoints?: SavedTrustpoint[];
 }
 
@@ -39,14 +43,20 @@ export function captureCiscoPki(device: Router | Switch): CiscoPkiState | undefi
   const trustpoints = [...security.pkiTrustpoints.values()].filter((trustpoint) => trustpoint.caCert ?? trustpoint.localCert).map(savedTrustpoint);
   const state: CiscoPkiState = {
     ...(security.cryptoKeys.length > 0 ? { rsaKeys: security.cryptoKeys.map((key) => ({ ...key })) } : {}),
+    ...(security.ecKeys.length > 0 ? { ecKeys: security.ecKeys.map((key) => ({ ...key, privateKey: privateKeyToPem(key.privateKey) })) } : {}),
     ...(trustpoints.length > 0 ? { trustpoints } : {}),
   };
   return Object.keys(state).length > 0 ? state : undefined;
 }
 
-export function restoreCiscoRsaKeys(device: Router | Switch, saved: CiscoPkiState): void {
+export function restoreCiscoKeyPairs(device: Router | Switch, saved: CiscoPkiState): void {
+  const security = getSecurityConfig(device);
+  security.ecKeys = (saved.ecKeys ?? []).flatMap((key) => {
+    const privateKey = pemToPrivateKey(key.privateKey);
+    return privateKey ? [{ ...key, privateKey }] : [];
+  });
   if (!saved.rsaKeys) return;
-  getSecurityConfig(device).cryptoKeys = saved.rsaKeys.map((key) => ({ ...key }));
+  security.cryptoKeys = saved.rsaKeys.map((key) => ({ ...key }));
   device._refreshSshAvailability();
 }
 

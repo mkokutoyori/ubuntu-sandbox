@@ -22,7 +22,9 @@ function contentsOf(held: object): { memento: Contents; children: unknown[] } | 
   };
 }
 
-export function captureInPlace(roots: readonly object[]): () => void {
+const NONE: ReadonlySet<object> = new Set();
+
+export function captureInPlace(roots: readonly object[], listsOfConstants: ReadonlySet<object> = NONE): () => void {
   const seen = new Set<object>();
   const pending: unknown[] = [...roots];
   const mementos: Contents[] = [];
@@ -33,15 +35,15 @@ export function captureInPlace(roots: readonly object[]): () => void {
     const held = contentsOf(next);
     if (held === null) continue;
     mementos.push(held.memento);
-    for (const child of held.children) if (typeof child === 'object' && child !== null) pending.push(child);
+    if (!listsOfConstants.has(next)) for (const child of held.children) if (typeof child === 'object' && child !== null) pending.push(child);
   }
   return () => { for (const memento of mementos) memento.restore(); };
 }
 
-export function captureFields(host: object, names: readonly string[]): () => void {
+export function captureFields(host: object, names: readonly string[], listsOfConstants: ReadonlySet<object> = NONE): () => void {
   const fields = host as Record<string, unknown>;
   const references = names.map(name => [name, fields[name]] as const);
-  const restoreContents = captureInPlace(references.map(([, value]) => value).filter((value): value is object => typeof value === 'object' && value !== null));
+  const restoreContents = captureInPlace(references.map(([, value]) => value).filter((value): value is object => typeof value === 'object' && value !== null), listsOfConstants);
   return () => {
     for (const [name, value] of references) fields[name] = value;
     restoreContents();

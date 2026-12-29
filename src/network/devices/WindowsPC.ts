@@ -694,7 +694,7 @@ export class WindowsPC extends EndHost implements UserAccountHost {
         write: (path, content) => this.fs.createFile(path, content).ok,
         normalize: path => this.fs.normalizePath(path, this.cwd),
       },
-      judge: cert => new CertificateVerifier({ trustAnchors: this.trustedCAs, clock: () => this.simulatedDate().getTime() })
+      judge: cert => new CertificateVerifier({ trustAnchors: this.certificateAnchors(), clock: () => this.simulatedDate().getTime() })
         .diagnose(cert, undefined, this.certStore.listIntermediates()).reason,
       displayDate: epochMs => this.certificateDate(epochMs),
       setExitCode: code => { this.commandExitStatus = code; },
@@ -710,6 +710,7 @@ export class WindowsPC extends EndHost implements UserAccountHost {
     this.trustedCAs.push(cert);
   }
   getTrustedCertificateAuthorities(): readonly X509Certificate[] { return this.trustedCAs; }
+  certificateAnchors(): readonly X509Certificate[] { return [...this.certStore.listDisallowed(), ...this.trustedCAs]; }
   removeTrustedCertificateAuthority(cert: X509Certificate): boolean {
     const index = this.trustedCAs.indexOf(cert);
     if (index < 0) return false;
@@ -725,7 +726,7 @@ export class WindowsPC extends EndHost implements UserAccountHost {
     const target = entry === undefined ? null : parseDohTemplate(entry.dohTemplate);
     return entry === undefined || target === null
       ? null
-      : { target, allowFallbackToUdp: entry.allowFallbackToUdp, anchors: this.trustedCAs };
+      : { target, allowFallbackToUdp: entry.allowFallbackToUdp, anchors: this.certificateAnchors() };
   }
   /** LSA account policy mirrored by `net accounts`. */
   readonly accountsPolicy: WindowsAccountsPolicy = new WindowsAccountsPolicy();
@@ -3360,7 +3361,7 @@ export class WindowsPC extends EndHost implements UserAccountHost {
     if ('refusal' in authentication) return { ok: false, error: authentication.refusal };
     const targetIp = target.toString();
     const tls = request.useSsl !== true ? undefined : {
-      serverName: request.computerName, trustAnchors: this.getTrustedCertificateAuthorities(),
+      serverName: request.computerName, trustAnchors: this.certificateAnchors(),
       skipCaCheck: request.skipCaCheck === true, skipCnCheck: request.skipCnCheck === true, clockMs: () => this.getSystemClockMs(),
     };
     const opening = WinRmRunspace.open({
@@ -4951,7 +4952,7 @@ export class WindowsPC extends EndHost implements UserAccountHost {
         destination, destinationPort, sourcePort: port, payload,
         payloadBytes: ikePayloadLength(payload),
       }),
-      trustedRoots: () => this.getTrustedCertificateAuthorities(),
+      trustedRoots: () => this.certificateAnchors(),
       attachAdapter: (connection, address, dnsServers, transmit) => this.attachRasAdapter(connection, address, dnsServers, transmit),
       detachAdapter: (adapter) => this.detachRasAdapter(adapter),
       deliver: (adapter, packet) => this.receiveFromIpTunnel(adapter, packet),
@@ -7774,7 +7775,7 @@ export class WindowsPC extends EndHost implements UserAccountHost {
         const ip = IPAddress.tryParse(address);
         return ip !== null && this.isLocalAddress(ip);
       },
-      trustAnchors: () => this.trustedCAs,
+      trustAnchors: () => this.certificateAnchors(),
       readFile: (path: string): string | null => {
         const r = this.fs.readFile(this.fs.normalizePath(path, this.cwd));
         return r.ok && r.content !== undefined ? r.content : null;

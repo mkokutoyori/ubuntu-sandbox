@@ -853,10 +853,18 @@ export abstract class BaseStorage {
   addColumn(schema: string, tableName: string, col: ColumnMeta): void {
     const table = this.getTableData(schema, tableName);
     table.meta.columns.push(col);
-    // Add null values to all existing rows
-    for (const row of table.rows) {
-      row.push(col.defaultValue ?? null);
-    }
+    this.replaceEachRow(schema, tableName, row => [...row, col.defaultValue ?? null]);
+  }
+
+  replaceEachRow(schema: string, tableName: string, changed: (row: StorageRow) => StorageRow): void {
+    const table = this.getTableData(schema, tableName);
+    table.rows.forEach((row, at) => {
+      const replacement = changed(row);
+      if (replacement === row) return;
+      carrySerial(row, replacement);
+      table.rows[at] = replacement;
+    });
+    table.epoch = BaseStorage.epochSource++;
   }
 
   dropColumn(schema: string, tableName: string, columnName: string): void {
@@ -864,10 +872,9 @@ export abstract class BaseStorage {
     const colIdx = table.meta.columns.findIndex(c => c.name.toUpperCase() === columnName.toUpperCase());
     if (colIdx < 0) throw new Error(`Column ${columnName} not found in ${tableName}`);
     table.meta.columns.splice(colIdx, 1);
-    for (const row of table.rows) row.splice(colIdx, 1);
+    this.replaceEachRow(schema, tableName, row => row.filter((_, at) => at !== colIdx));
     // Re-index ordinal positions
     table.meta.columns.forEach((c, i) => c.ordinalPosition = i);
-    table.epoch = BaseStorage.epochSource++;
   }
 
   // ── View operations ─────────────────────────────────────────────

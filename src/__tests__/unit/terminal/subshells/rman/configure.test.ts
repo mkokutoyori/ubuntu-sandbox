@@ -225,17 +225,19 @@ describe('CONFIGURE — observable changes', () => {
   });
 
   it('subsequent BACKUP uses the live config (DELETE OBSOLETE now respects new redundancy)', () => {
-    const session = new RmanSession(new RmanSessionOptionsBuilder().withAutobackupControlfile(false).build(), ctx());
+    const session = new RmanSession(new RmanSessionOptionsBuilder().withAutobackupControlfile(false).build(), ctxWithDatafile());
     session.connect();
     session.processLine('CONFIGURE RETENTION POLICY TO REDUNDANCY 1');
     session.processLine('BACKUP DATABASE');
     session.processLine('BACKUP DATABASE');
+    const listedSets = (): string[] => {
+      const lines = session.processLine('LIST BACKUP SUMMARY');
+      if (lines.ok === false) throw new Error(lines.error.message);
+      return lines.value.flatMap(l => /^(\d+)\s+B  F  A DISK/.exec(l)?.[1] ?? []);
+    };
+    const before = listedSets();
+    expect(before).toHaveLength(4);
     session.processLine('DELETE OBSOLETE');
-    const lines = session.processLine('LIST BACKUP SUMMARY');
-    if (lines.ok) {
-      // After redundancy=1 + DELETE OBSOLETE, exactly 1 backup remains.
-      const rows = lines.value.filter(l => /^\d+\s+B  F  A DISK/.test(l));
-      expect(rows.length).toBe(1);
-    }
+    expect(listedSets()).toEqual(before.slice(-2));
   });
 });

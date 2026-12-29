@@ -18,7 +18,7 @@ root@pc-admin:~/atelier# cd /usr/local/share/ca-certificates
 root@pc-admin:/usr/local/share/ca-certificates# openssl x509 -inform DER -in combelune-r1.der -out combelune-r1.crt
 root@pc-admin:/usr/local/share/ca-certificates# rm combelune-r1.der
 root@pc-admin:/usr/local/share/ca-certificates# openssl x509 -in combelune-r1.crt -noout -fingerprint -sha256
-sha256 Fingerprint=FA:9B:47:79:17:E7:B9:48:11:AA:53:C4:33:72:F5:64:AB:26:22:C5:D3:C6:F6:06:55:56:73:76:6E:BA:7E:5F
+sha256 Fingerprint=0B:D9:E2:65:B1:62:CC:A3:D3:E9:60:F9:23:E0:7C:5E:B4:C0:45:E7:D4:35:43:9E:27:8A:12:F1:C0:EC:34:24
 ```
 
 Et maintenant, le geste que presque personne ne fait : **sortez le procès-verbal**, et comparez l'empreinte. Celle-ci vient d'arriver par le réseau, en HTTP, sans aucune protection. L'autre est sur du papier, écrite dans la cave. Elles sont égales, on peut installer.
@@ -42,7 +42,7 @@ L'avertissement de `rehash` au sujet de `ca-certificates.crt` est habituel : ce 
 ```console
 root@pc-admin:/usr/local/share/ca-certificates# cd /root/atelier
 root@pc-admin:~/atelier# scp root@srv-ac:/root/emettrice/boutique.crt root@srv-ac:/root/emettrice/emettrice.crt .
-boutique.crt                                 100% 1172     1.1KB/s   00:00
+boutique.crt                                 100% 1176     1.2KB/s   00:00
 emettrice.crt                                100% 1021     1.0KB/s   00:00
 root@pc-admin:~/atelier# openssl verify -untrusted emettrice.crt boutique.crt
 boutique.crt: OK
@@ -80,7 +80,7 @@ Le client d'Internet, lui, a téléchargé la racine tout seul au chapitre préc
 ```console
 root@pc-client:~/achats# openssl x509 -inform DER -in racine-r1.crt -out /usr/local/share/ca-certificates/combelune-r1.crt
 root@pc-client:~/achats# openssl x509 -in /usr/local/share/ca-certificates/combelune-r1.crt -noout -fingerprint -sha256
-sha256 Fingerprint=FA:9B:47:79:17:E7:B9:48:11:AA:53:C4:33:72:F5:64:AB:26:22:C5:D3:C6:F6:06:55:56:73:76:6E:BA:7E:5F
+sha256 Fingerprint=0B:D9:E2:65:B1:62:CC:A3:D3:E9:60:F9:23:E0:7C:5E:B4:C0:45:E7:D4:35:43:9E:27:8A:12:F1:C0:EC:34:24
 root@pc-client:~/achats# update-ca-certificates
 Updating certificates in /etc/ssl/certs...
 1 added, 0 removed; done.
@@ -102,13 +102,13 @@ Le poste de Blanche a son propre magasin, et PowerShell sait y entrer. Sur `PC-B
 ```powershell
 PS C:\Users\User> Invoke-WebRequest http://pki.combelune.example/racine-r1.crt -OutFile racine-r1.crt
 PS C:\Users\User> (Get-FileHash racine-r1.crt).Hash
-FA9B477917E7B94811AA53C43372F564AB2622C5D3C6F606555673766EBA7E5F
+0BD9E265B162CCA3D3E960F923E07C5EB4C045E7D435439E278A12F1C0EC3424
 PS C:\Users\User> Import-Certificate -FilePath racine-r1.crt -CertStoreLocation Cert:\LocalMachine\Root
    PSParentPath: Microsoft.PowerShell.Security\Certificate::LocalMachine\Root
 
 Thumbprint                                Subject              EnhancedKeyUsageList
 ----------                                -------              --------------------
-F1D040BE54E46BA900B6C2387B2C23533E51DD87  CN=Combelune Racine…
+C6D2E511C6391C7A1E4CF18177A37C64241E3776  CN=Combelune Racine…
 ```
 
 `Cert:\LocalMachine\Root` : le magasin des racines, **pour toute la machine**. Il existe aussi `Cert:\CurrentUser\Root`, qui ne vaut que pour la personne connectée, source de très longues soirées quand un service ne croit pas un certificat que « pourtant, chez moi, ça marche ».
@@ -117,7 +117,7 @@ F1D040BE54E46BA900B6C2387B2C23533E51DD87  CN=Combelune Racine…
 PS C:\Users\User> Get-ChildItem Cert:\LocalMachine\Root | Where-Object Subject -match 'Combelune' | Format-List Subject, NotAfter, Thumbprint
 Subject    : CN=Combelune Racine R1, O=Fruitiere de Combelune, C=FR
 NotAfter   : 12/31/2046 8:00:03 AM
-Thumbprint : F1D040BE54E46BA900B6C2387B2C23533E51DD87
+Thumbprint : C6D2E511C6391C7A1E4CF18177A37C64241E3776
 ```
 
 ::: warning

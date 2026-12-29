@@ -351,7 +351,7 @@ function walk(ctx: ArchiveCtx, o: TarOptions, baseDir: string, operand: Operand,
 function packArchive(members: ArchiveMember[], o: TarOptions, name: string): string {
   const payload = packMembers(TAR_MAGIC, members);
   if (!o.compress) return payload;
-  return packGzip({ name: basename(name).replace(/\.(gz|tgz)$/, (suffix) => (suffix === '.tgz' ? '.tar' : '')), mtime: simulationNowMs(), payload });
+  return packGzip({ name: name === '-' ? '' : basename(name).replace(/\.(gz|tgz)$/, (suffix) => (suffix === '.tgz' ? '.tar' : '')), mtime: simulationNowMs(), payload });
 }
 
 const EMPTY_STREAM_COMPLAINT: Readonly<Record<string, string>> = {
@@ -544,6 +544,16 @@ function compare(ctx: ArchiveCtx, o: TarOptions, members: ArchiveMember[], baseD
     if (problems.length > 0) differences++;
   }
   return differences;
+}
+
+export function tarWritesBytes(args: readonly string[]): boolean {
+  try {
+    const { operations, archive, toStdout } = parseArguments(args);
+    return toStdout || (operations.includes('c') && (archive === null || archive === '-'));
+  } catch (error) {
+    if (error instanceof TarUsage) return false;
+    throw error;
+  }
 }
 
 export function cmdTar(ctx: ArchiveCtx, args: string[]): CmdResult {

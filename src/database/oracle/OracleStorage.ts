@@ -4,12 +4,13 @@
  * Adds tablespace management, DUAL table, and Oracle data file tracking.
  */
 
+import { replaceContents } from '@/lib/longLists';
 import { TemporarySpace } from './storage/TemporarySpace';
 import { parseCells } from './functions/TypeInstance';
 import { createDataKey, rewrapDataKey, seal, unseal, type MasterKeyRing, type SealedData, type WrappedKey } from './security/TdeCipher';
 import type { SegmentRedo } from './storage/RedoStream';
 import { captureFields } from './triggers/memento';
-import { copyWithSerial, forgetNumbering, restartNumbering } from '../engine/storage/RowIdentity';
+import { forgetNumbering, restartNumbering } from '../engine/storage/RowIdentity';
 import { OracleError } from '../engine/types/DatabaseError';
 import { ORACLE_ERRORS, oracleError } from './OracleConfig';
 import { oracleFailure } from './OracleFailure';
@@ -320,6 +321,7 @@ export class OracleStorage extends BaseStorage {
   }
 
   private readonly blockChanges = new BlockChangeLedger();
+  private readonly heldRows = new WeakMap<object, readonly StorageRow[]>();
 
   override insertRow(schema: string, tableName: string, row: StorageRow): void {
     super.insertRow(schema, tableName, row);
@@ -636,7 +638,8 @@ export class OracleStorage extends BaseStorage {
   }
 
   captureDictionary(): () => void {
-    const restore = captureFields(this, ['tables', 'sequences', 'clusters', 'indexes', 'views', 'triggers', 'synonyms', 'tablespaces']);
+    const rowLists = new Set<object>([...this.tables.values()].flatMap(bySchema => [...bySchema.values()].map(held => held.rows)));
+    const restore = captureFields(this, ['tables', 'sequences', 'clusters', 'indexes', 'views', 'triggers', 'synonyms', 'tablespaces'], rowLists);
     return () => {
       const newest = Math.max(0, ...[...this.tables.values()].flatMap(bySchema => [...bySchema.values()].map(held => held.epoch)));
       restore();
@@ -650,13 +653,21 @@ export class OracleStorage extends BaseStorage {
   }
 
   committedRows(schema: string, table: string): StorageRow[] {
-    return this.committedRowsOf(schema, table, this.getRows(schema, table)).map(copyWithSerial);
+    return [...this.committedRowsOf(schema, table, this.getRows(schema, table))];
+  }
+
+  private rowsToHold(owner: object, rows: readonly StorageRow[]): readonly StorageRow[] {
+    const last = this.heldRows.get(owner);
+    if (last !== undefined && last.length === rows.length && last.every((row, at) => row === rows[at])) return last;
+    const held = [...rows];
+    this.heldRows.set(owner, held);
+    return held;
   }
 
   serializeTable(schema: string, table: string): SerializedTable | null {
     const held = this.tables.get(schema.toUpperCase())?.get(table.toUpperCase());
     if (held === undefined) return null;
-    return this.sealedImage({ schema: schema.toUpperCase(), table: table.toUpperCase(), meta: structuredClone(held.meta), rows: this.committedRowsOf(schema, table, held.rows).map((row) => [...row]), indexes: structuredClone(this.getIndexes(schema, table)) });
+    return this.sealedImage({ schema: schema.toUpperCase(), table: table.toUpperCase(), meta: structuredClone(held.meta), rows: this.rowsToHold(held, this.committedRowsOf(schema, table, held.rows)), indexes: structuredClone(this.getIndexes(schema, table)) });
   }
 
   segmentTablespaces(): Map<string, SegmentPlacement> {
@@ -676,7 +687,7 @@ export class OracleStorage extends BaseStorage {
         const image = this.sealedImage({
           schema, table,
           meta: held.meta,
-          rows: this.committedRowsOf(schema, table, held.rows).map((row) => [...row]),
+          rows: this.rowsToHold(held, this.committedRowsOf(schema, table, held.rows)),
           indexes: this.getIndexes(schema, table),
         });
         if (image === null) return null;
@@ -729,7 +740,7 @@ export class OracleStorage extends BaseStorage {
       target.meta.constraints = held.meta.constraints;
     }
     forgetNumbering(target.rows);
-    target.rows.splice(0, target.rows.length, ...rows.map((row) => [...row]));
+    replaceContents(target.rows, rows.map((row) => [...row]));
     target.epoch = BaseStorage.epochSource++;
     restartNumbering(target.meta);
     target.meta.rowCount = target.rows.length;

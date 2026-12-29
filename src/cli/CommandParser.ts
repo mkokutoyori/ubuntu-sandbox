@@ -187,7 +187,7 @@ export function parseCommand(
     // La place d'argument appartient au MODE qui l'a declaree : sans ce
     // filtre, le glouton d'un sous-mode avalait le mot d'un autre mode
     // et rendait « incomplete » une frappe que celui-ci refuse.
-    const argument = table.argumentAt(node, session);
+    const argument = table.argumentAt(node, session, undefined, token);
     const porteur = table.specAt(node, session);
     if (argument?.argument?.type === 'REST') {
       if (outsideEveryAnnouncedRange(token, argument.argument.alternatives ?? [])) {
@@ -241,8 +241,7 @@ export function parseCommand(
   // Une commande d'un AUTRE mode n'est pas la commande de celui-ci : la
   // traiter comme telle faisait repondre `% Invalid input` la ou le
   // noeud porte, dans ce mode, des continuations parfaitement valides.
-  const spec = table.specAt(node, session)
-    ?? (negated ? table.undoOnlySpecAt(node, session) : undefined);
+  const spec = table.specToRun(node, session, negated);
   if (!spec) {
     if (negated && !undoableUnder(node, table, session)) {
       return { status: 'invalid', token: 'no', position: 0 };

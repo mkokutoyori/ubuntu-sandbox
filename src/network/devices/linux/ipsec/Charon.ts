@@ -1556,7 +1556,6 @@ export class Charon {
     const psk = peer === null || leftRound.authClass !== 'pre-shared key' ? null
       : this.pskFor(this.localIdentity(conn, localHost), exchange?.identity ?? rightRounds[0].identity ?? peer.toString(), localHost, peer);
     const profile = engine.getOrCreateIKEv2Profile(conn.name);
-    profile.matchIdentityRemoteAddress = peer?.toString();
     profile.keyringName = ENGINE_NAME;
     profile.lifetime = resolved.ikeLifetime;
     profile.dpd = resolved.dpd === null ? undefined

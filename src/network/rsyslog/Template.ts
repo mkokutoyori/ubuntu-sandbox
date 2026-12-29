@@ -771,7 +771,14 @@ const STANDARD_TEMPLATE_TEXT: ReadonlyArray<readonly [string, string, EscapeMode
   ['RSYSLOG_PerSourceKey', '%hostname%', 'none'],
 ];
 
-export function standardTemplates(): Template[] {
+let sharedStandardTemplates: readonly Template[] | null = null;
+
+export function standardTemplates(): readonly Template[] {
+  sharedStandardTemplates ??= parsedStandardTemplates();
+  return sharedStandardTemplates;
+}
+
+function parsedStandardTemplates(): Template[] {
   const templates: Template[] = [];
   for (const [name, text, escape] of STANDARD_TEMPLATE_TEXT) {
     const template = parseStringTemplate(name, text);

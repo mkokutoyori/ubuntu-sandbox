@@ -13,6 +13,20 @@ const HEX_ALPHABET = '0123456789abcdef';
 const BASE64_ALPHABET =
   'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/';
 
+const codesOf = (text: string): readonly number[] => Array.from(text, (character) => character.charCodeAt(0));
+const HEX_CODES = codesOf(HEX_ALPHABET);
+const BASE64_CODES = codesOf(BASE64_ALPHABET);
+const PADDING_CODE = '='.charCodeAt(0);
+const HEX_PIECE = 2_048;
+const BASE64_PIECE = 3_072;
+
+function asciiInPieces(length: number, piece: number, codesBetween: (from: number, to: number) => number[]): string {
+  if (length <= piece) return String.fromCharCode.apply(null, codesBetween(0, length));
+  const parts: string[] = [];
+  for (let from = 0; from < length; from += piece) parts.push(String.fromCharCode.apply(null, codesBetween(from, Math.min(from + piece, length))));
+  return parts.join('');
+}
+
 const SHORT_TEXT = 64;
 const BEYOND_ASCII = /[\u0080-\uffff]/;
 
@@ -206,12 +220,14 @@ export function fileTextOfWireString(wireString: string): string {
 
 /** Render bytes as a lowercase, zero-padded hexadecimal string. */
 export function bytesToHex(bytes: Uint8Array): string {
-  let out = '';
-  for (let i = 0; i < bytes.length; i++) {
-    const b = bytes[i];
-    out += HEX_ALPHABET[b >> 4] + HEX_ALPHABET[b & 0x0f];
-  }
-  return out;
+  return asciiInPieces(bytes.length, HEX_PIECE, (from, to) => {
+    const codes = new Array<number>((to - from) * 2);
+    for (let i = from, at = 0; i < to; i++) {
+      codes[at++] = HEX_CODES[bytes[i] >> 4];
+      codes[at++] = HEX_CODES[bytes[i] & 0x0f];
+    }
+    return codes;
+  });
 }
 
 /**
@@ -262,19 +278,21 @@ export function base64ToBytes(b64: string): Uint8Array {
 
 /** Standard RFC 4648 base64 encoding (with `=` padding). */
 export function bytesToBase64(bytes: Uint8Array): string {
-  let out = '';
-  for (let i = 0; i < bytes.length; i += 3) {
-    const b1 = bytes[i];
-    const b2 = bytes[i + 1];
-    const b3 = bytes[i + 2];
-    const hasB2 = i + 1 < bytes.length;
-    const hasB3 = i + 2 < bytes.length;
-    out += BASE64_ALPHABET[b1 >> 2];
-    out += BASE64_ALPHABET[((b1 & 0x03) << 4) | (hasB2 ? b2 >> 4 : 0)];
-    out += hasB2 ? BASE64_ALPHABET[((b2 & 0x0f) << 2) | (hasB3 ? b3 >> 6 : 0)] : '=';
-    out += hasB3 ? BASE64_ALPHABET[b3 & 0x3f] : '=';
-  }
-  return out;
+  return asciiInPieces(bytes.length, BASE64_PIECE, (from, to) => {
+    const codes = new Array<number>(Math.ceil((to - from) / 3) * 4);
+    for (let i = from, at = 0; i < to; i += 3) {
+      const b1 = bytes[i];
+      const b2 = bytes[i + 1];
+      const b3 = bytes[i + 2];
+      const hasB2 = i + 1 < bytes.length;
+      const hasB3 = i + 2 < bytes.length;
+      codes[at++] = BASE64_CODES[b1 >> 2];
+      codes[at++] = BASE64_CODES[((b1 & 0x03) << 4) | (hasB2 ? b2 >> 4 : 0)];
+      codes[at++] = hasB2 ? BASE64_CODES[((b2 & 0x0f) << 2) | (hasB3 ? b3 >> 6 : 0)] : PADDING_CODE;
+      codes[at++] = hasB3 ? BASE64_CODES[b3 & 0x3f] : PADDING_CODE;
+    }
+    return codes;
+  });
 }
 
 export function equalBytes(a: Uint8Array, b: Uint8Array): boolean {

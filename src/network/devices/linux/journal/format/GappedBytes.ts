@@ -1,5 +1,8 @@
 const WORD = 4;
 const WORD_RADIX = 0x100000000;
+const PAGE = 4_096;
+const SMALLEST_GROWTH = 4 * PAGE;
+const GROWTH_DIVISOR = 8;
 
 function wholeWords(bytes: Uint8Array): Uint32Array {
   const aligned = bytes.byteOffset % WORD === 0 ? bytes : bytes.slice();
@@ -12,6 +15,11 @@ function writtenLength(bytes: Uint8Array): number {
   let written = words.length;
   while (written > 0 && words[written - 1] === 0) written--;
   return written * WORD;
+}
+
+function grownCapacity(held: number, needed: number): number {
+  const wanted = Math.max(needed, held + Math.max(SMALLEST_GROWTH, held / GROWTH_DIVISOR));
+  return Math.ceil(wanted / PAGE) * PAGE;
 }
 
 export class GappedBytes {
@@ -48,9 +56,7 @@ export class GappedBytes {
     while (this.logicalCapacity < length) this.logicalCapacity *= 2;
     const needed = length <= this.gapStart ? length : Math.max(this.gapStart, length - this.gapLength);
     if (needed <= this.dense.length) return;
-    let capacity = this.dense.length;
-    while (capacity < needed) capacity *= 2;
-    const grown = new Uint8Array(capacity);
+    const grown = new Uint8Array(grownCapacity(this.dense.length, needed));
     grown.set(this.dense);
     this.dense = grown;
     this.view = new DataView(grown.buffer);

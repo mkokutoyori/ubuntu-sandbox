@@ -50,44 +50,44 @@ root@pc-admin:~/atelier# openssl req -new -newkey ec -pkeyopt ec_paramgen_curve:
 root@pc-admin:~/atelier# openssl req -new -newkey ec -pkeyopt ec_paramgen_curve:P-256 -noenc -keyout blanche-mail.key -out blanche-mail.csr -subj '/C=FR/O=Fruitiere de Combelune/CN=Blanche Perrodin' -addext 'subjectAltName=email:blanche@combelune.example' 2> /dev/null
 root@pc-admin:~/atelier# cat ines-mail.csr blanche-mail.csr
 -----BEGIN CERTIFICATE REQUEST-----
-MIIBLTCB0wIBADA9MQswCQYDVQQGEwJGUjEfMB0GA1UECgwWRnJ1aXRpZXJlIGRl
+MIIBLDCB0wIBADA9MQswCQYDVQQGEwJGUjEfMB0GA1UECgwWRnJ1aXRpZXJlIGRl
 IENvbWJlbHVuZTENMAsGA1UEAwwESW5lczBZMBMGByqGSM49AgEGCCqGSM49AwEH
-A0IABJiKm4N/8uHClRzXvAPO9gj5d97VjR5EjfL2V9K+y3oNtrsUwr0k750s4mf/
-/MCB6dxivRqZzTpYNCM0iOFNaSOgNDAyBgkqhkiG9w0BCQ4xJTAjMCEGA1UdEQQa
-MBiBFmluZXNAY29tYmVsdW5lLmV4YW1wbGUwCgYIKoZIzj0EAwIDSQAwRgIhAMj8
-DKy7CT4+YrZPw3pcW/kznUCMTtKc1y4tRLIaLUwgAiEAjLADTCYntdAqRwCjlotM
-Gk5T3hBcSROkDWX5wDMSOdg=
+A0IABA6VdtjJEFGuVXkedQU+a3egYTfSSqcSy7YGMJ+Ec7I0ZpUkQhobcagUJuIS
+ucAiKZdzKE8WkfwRzm6YgQAo+w2gNDAyBgkqhkiG9w0BCQ4xJTAjMCEGA1UdEQQa
+MBiBFmluZXNAY29tYmVsdW5lLmV4YW1wbGUwCgYIKoZIzj0EAwIDSAAwRQIgJMWa
++HtsxP4lxdo5/xyuQQnPenxl46tgz3LlphxpI1YCIQCGynvXelZ+L1/nRj6q0N1O
+hxa3xkj/YjBBBRszBKi0zg==
 -----END CERTIFICATE REQUEST-----
 -----BEGIN CERTIFICATE REQUEST-----
-MIIBOjCB4gIBADBJMQswCQYDVQQGEwJGUjEfMB0GA1UECgwWRnJ1aXRpZXJlIGRl
+MIIBOzCB4gIBADBJMQswCQYDVQQGEwJGUjEfMB0GA1UECgwWRnJ1aXRpZXJlIGRl
 IENvbWJlbHVuZTEZMBcGA1UEAwwQQmxhbmNoZSBQZXJyb2RpbjBZMBMGByqGSM49
-AgEGCCqGSM49AwEHA0IABBmsodMqn2D6x5BV7g4XNahMC25gZIjYrXsb9sK1r3oy
-Ezaj4KK7Myfwt9NgA64gH93Gf5DMqwAes+rE8XUsrVCgNzA1BgkqhkiG9w0BCQ4x
+AgEGCCqGSM49AwEHA0IABCDG7Slp98x77Woph2ftMDrq1Uo535Oxzefz1DeYQHCw
+13/hLU7mVVPb7DxhypjEhjHZ1qkmbBDHZHiGyTYtv++gNzA1BgkqhkiG9w0BCQ4x
 KDAmMCQGA1UdEQQdMBuBGWJsYW5jaGVAY29tYmVsdW5lLmV4YW1wbGUwCgYIKoZI
-zj0EAwIDRwAwRAIgLt/nVb1Nye2pAhkqTtcAJLNevWAJORj6rY5mAE9CSMoCIAKE
-yQgLCURkQiCkhQ5KPg+ghyQ2cSfvTFIpHiiCoVsi
+zj0EAwIDSAAwRQIhAPs5BWOHkFqq73MggvKOGNS3W/U7BU+MCVIpvWF60nafAiBL
+FrsHGAhv/X21ZiH4aQ+SBKmCq1FhZXsXM4oEih1zzg==
 -----END CERTIFICATE REQUEST-----
 ```
 
 ```console
 root@srv-ac:~/emettrice# cat > deux.csr <<'FIN'
 -----BEGIN CERTIFICATE REQUEST-----
-MIIBLTCB0wIBADA9MQswCQYDVQQGEwJGUjEfMB0GA1UECgwWRnJ1aXRpZXJlIGRl
+MIIBLDCB0wIBADA9MQswCQYDVQQGEwJGUjEfMB0GA1UECgwWRnJ1aXRpZXJlIGRl
 IENvbWJlbHVuZTENMAsGA1UEAwwESW5lczBZMBMGByqGSM49AgEGCCqGSM49AwEH
-A0IABJiKm4N/8uHClRzXvAPO9gj5d97VjR5EjfL2V9K+y3oNtrsUwr0k750s4mf/
-/MCB6dxivRqZzTpYNCM0iOFNaSOgNDAyBgkqhkiG9w0BCQ4xJTAjMCEGA1UdEQQa
-MBiBFmluZXNAY29tYmVsdW5lLmV4YW1wbGUwCgYIKoZIzj0EAwIDSQAwRgIhAMj8
-DKy7CT4+YrZPw3pcW/kznUCMTtKc1y4tRLIaLUwgAiEAjLADTCYntdAqRwCjlotM
-Gk5T3hBcSROkDWX5wDMSOdg=
+A0IABA6VdtjJEFGuVXkedQU+a3egYTfSSqcSy7YGMJ+Ec7I0ZpUkQhobcagUJuIS
+ucAiKZdzKE8WkfwRzm6YgQAo+w2gNDAyBgkqhkiG9w0BCQ4xJTAjMCEGA1UdEQQa
+MBiBFmluZXNAY29tYmVsdW5lLmV4YW1wbGUwCgYIKoZIzj0EAwIDSAAwRQIgJMWa
++HtsxP4lxdo5/xyuQQnPenxl46tgz3LlphxpI1YCIQCGynvXelZ+L1/nRj6q0N1O
+hxa3xkj/YjBBBRszBKi0zg==
 -----END CERTIFICATE REQUEST-----
 -----BEGIN CERTIFICATE REQUEST-----
-MIIBOjCB4gIBADBJMQswCQYDVQQGEwJGUjEfMB0GA1UECgwWRnJ1aXRpZXJlIGRl
+MIIBOzCB4gIBADBJMQswCQYDVQQGEwJGUjEfMB0GA1UECgwWRnJ1aXRpZXJlIGRl
 IENvbWJlbHVuZTEZMBcGA1UEAwwQQmxhbmNoZSBQZXJyb2RpbjBZMBMGByqGSM49
-AgEGCCqGSM49AwEHA0IABBmsodMqn2D6x5BV7g4XNahMC25gZIjYrXsb9sK1r3oy
-Ezaj4KK7Myfwt9NgA64gH93Gf5DMqwAes+rE8XUsrVCgNzA1BgkqhkiG9w0BCQ4x
+AgEGCCqGSM49AwEHA0IABCDG7Slp98x77Woph2ftMDrq1Uo535Oxzefz1DeYQHCw
+13/hLU7mVVPb7DxhypjEhjHZ1qkmbBDHZHiGyTYtv++gNzA1BgkqhkiG9w0BCQ4x
 KDAmMCQGA1UdEQQdMBuBGWJsYW5jaGVAY29tYmVsdW5lLmV4YW1wbGUwCgYIKoZI
-zj0EAwIDRwAwRAIgLt/nVb1Nye2pAhkqTtcAJLNevWAJORj6rY5mAE9CSMoCIAKE
-yQgLCURkQiCkhQ5KPg+ghyQ2cSfvTFIpHiiCoVsi
+zj0EAwIDSAAwRQIhAPs5BWOHkFqq73MggvKOGNS3W/U7BU+MCVIpvWF60nafAiBL
+FrsHGAhv/X21ZiH4aQ+SBKmCq1FhZXsXM4oEih1zzg==
 -----END CERTIFICATE REQUEST-----
 FIN
 root@srv-ac:~/emettrice# awk '/BEGIN/ { n++ } { print > ("mail" n ".csr") }' deux.csr
@@ -100,36 +100,36 @@ Database updated
 root@srv-ac:~/emettrice# rm deux.csr mail1.csr mail2.csr
 root@srv-ac:~/emettrice# cat ines-mail.crt blanche-mail.crt
 -----BEGIN CERTIFICATE-----
-MIICiDCCAg6gAwIBAgIUCZ3g4JUZvgw8XIVB9StU8yYT4hUwCgYIKoZIzj0EAwIw
+MIICiDCCAg6gAwIBAgIUNxfjKFpSqkXIL7ACd410qTzJ9eYwCgYIKoZIzj0EAwIw
 TzELMAkGA1UEBhMCRlIxHzAdBgNVBAoMFkZydWl0aWVyZSBkZSBDb21iZWx1bmUx
 HzAdBgNVBAMMFkNvbWJlbHVuZSBFbWV0dHJpY2UgRTEwHhcNMjcwMTA1MDgwMjA2
 WhcNMjgwMTA1MDgwMjA2WjA9MQswCQYDVQQGEwJGUjEfMB0GA1UECgwWRnJ1aXRp
 ZXJlIGRlIENvbWJlbHVuZTENMAsGA1UEAwwESW5lczBZMBMGByqGSM49AgEGCCqG
-SM49AwEHA0IABJiKm4N/8uHClRzXvAPO9gj5d97VjR5EjfL2V9K+y3oNtrsUwr0k
-750s4mf//MCB6dxivRqZzTpYNCM0iOFNaSOjgdkwgdYwDAYDVR0TAQH/BAIwADAO
-BgNVHQ8BAf8EBAMCA4gwEwYDVR0lBAwwCgYIKwYBBQUHAwQwHQYDVR0OBBYEFABi
-SgiKVijAS8ktdGqGNiT4Wt84MB8GA1UdIwQYMBaAFO5F0P9dun0HcDzDkGd1G17V
-Vy50MD4GA1UdHwQ3MDUwM6AxoC+GLWh0dHA6Ly9wa2kuY29tYmVsdW5lLmV4YW1w
+SM49AwEHA0IABA6VdtjJEFGuVXkedQU+a3egYTfSSqcSy7YGMJ+Ec7I0ZpUkQhob
+cagUJuISucAiKZdzKE8WkfwRzm6YgQAo+w2jgdkwgdYwDAYDVR0TAQH/BAIwADAO
+BgNVHQ8BAf8EBAMCA4gwEwYDVR0lBAwwCgYIKwYBBQUHAwQwHQYDVR0OBBYEFMax
+Gi+kmsQxrAm4EVAW+1xsARz2MB8GA1UdIwQYMBaAFM9qiyrN08EtZDX8Dcf3bmKc
+NLTSMD4GA1UdHwQ3MDUwM6AxoC+GLWh0dHA6Ly9wa2kuY29tYmVsdW5lLmV4YW1w
 bGUvZW1ldHRyaWNlLWUxLmNybDAhBgNVHREEGjAYgRZpbmVzQGNvbWJlbHVuZS5l
-eGFtcGxlMAoGCCqGSM49BAMCA2gAMGUCMHqvg/q7Wiyk/EFyHotpgTnd+Sv+F75d
-zHgpSy74wL982o6h39fR4qfbuTiSZEth0QIxAP5gct0wiChRzcWsuP9GUnNyx+2R
-ZSp1fkasPlyicmz78ait6sCgJDnZ0VL9qKHnDg==
+eGFtcGxlMAoGCCqGSM49BAMCA2gAMGUCMHw2Dr2CgCOtyoULsa3v8/D1fRcLwyKc
+sMImMX8nu8/mLi1woWiixO+UZEY+6mU1PgIxAOZpLCff+JxxjdhGkYHVl1KE5FNe
+VJRuxRhWGsfxqArxnRMK5KnYgwQlw6xKLSr1SA==
 -----END CERTIFICATE-----
 -----BEGIN CERTIFICATE-----
-MIIClzCCAh2gAwIBAgIUHSwWoM6P/jLRDO6nszmcKSyRz1gwCgYIKoZIzj0EAwIw
+MIIClzCCAh2gAwIBAgIUPUT5ogzfYR/LpMUILkg0YxzClC8wCgYIKoZIzj0EAwIw
 TzELMAkGA1UEBhMCRlIxHzAdBgNVBAoMFkZydWl0aWVyZSBkZSBDb21iZWx1bmUx
 HzAdBgNVBAMMFkNvbWJlbHVuZSBFbWV0dHJpY2UgRTEwHhcNMjcwMTA1MDgwMjA2
 WhcNMjgwMTA1MDgwMjA2WjBJMQswCQYDVQQGEwJGUjEfMB0GA1UECgwWRnJ1aXRp
 ZXJlIGRlIENvbWJlbHVuZTEZMBcGA1UEAwwQQmxhbmNoZSBQZXJyb2RpbjBZMBMG
-ByqGSM49AgEGCCqGSM49AwEHA0IABBmsodMqn2D6x5BV7g4XNahMC25gZIjYrXsb
-9sK1r3oyEzaj4KK7Myfwt9NgA64gH93Gf5DMqwAes+rE8XUsrVCjgdwwgdkwDAYD
+ByqGSM49AgEGCCqGSM49AwEHA0IABCDG7Slp98x77Woph2ftMDrq1Uo535Oxzefz
+1DeYQHCw13/hLU7mVVPb7DxhypjEhjHZ1qkmbBDHZHiGyTYtv++jgdwwgdkwDAYD
 VR0TAQH/BAIwADAOBgNVHQ8BAf8EBAMCA4gwEwYDVR0lBAwwCgYIKwYBBQUHAwQw
-HQYDVR0OBBYEFN2LpTAb2e2oJfWyjhmDJRK48b2mMB8GA1UdIwQYMBaAFO5F0P9d
-un0HcDzDkGd1G17VVy50MD4GA1UdHwQ3MDUwM6AxoC+GLWh0dHA6Ly9wa2kuY29t
+HQYDVR0OBBYEFBTnGQCTALHEJ/E4q0nffWNPpuAhMB8GA1UdIwQYMBaAFM9qiyrN
+08EtZDX8Dcf3bmKcNLTSMD4GA1UdHwQ3MDUwM6AxoC+GLWh0dHA6Ly9wa2kuY29t
 YmVsdW5lLmV4YW1wbGUvZW1ldHRyaWNlLWUxLmNybDAkBgNVHREEHTAbgRlibGFu
-Y2hlQGNvbWJlbHVuZS5leGFtcGxlMAoGCCqGSM49BAMCA2gAMGUCMGeBTgFXz4yG
-D+4Km6mES1iaAfNUZKkfa65lOEQPw/RHBRfUn3PoVj4mlTXyeJHLCQIxAOugkuV5
-IkVR07Vkkoz0HOP4PNdxn5UCqoL04M49voqjfqNv7L4N75+NJ+8OHHOrbA==
+Y2hlQGNvbWJlbHVuZS5leGFtcGxlMAoGCCqGSM49BAMCA2gAMGUCMGeSEvtwt/HK
+wAaExEv03yVCYW9nFRpg5G/glpJBe1Yxlk5qS7t9i+HKMqNj9t/N4QIxANrNhZ8P
+p8MCX/EJsjYWCciVlVjfGlEmU66VWSVg+cufE5APGb7WSFKGTFrC23GjYg==
 -----END CERTIFICATE-----
 ```
 
@@ -142,38 +142,38 @@ En vrai, chacun fabrique sa clé sur **son** poste. Ici, pour ne pas multiplier 
 ```console
 root@pc-admin:~/atelier# cat > ines-mail.crt <<'FIN'
 -----BEGIN CERTIFICATE-----
-MIICiDCCAg6gAwIBAgIUCZ3g4JUZvgw8XIVB9StU8yYT4hUwCgYIKoZIzj0EAwIw
+MIICiDCCAg6gAwIBAgIUNxfjKFpSqkXIL7ACd410qTzJ9eYwCgYIKoZIzj0EAwIw
 TzELMAkGA1UEBhMCRlIxHzAdBgNVBAoMFkZydWl0aWVyZSBkZSBDb21iZWx1bmUx
 HzAdBgNVBAMMFkNvbWJlbHVuZSBFbWV0dHJpY2UgRTEwHhcNMjcwMTA1MDgwMjA2
 WhcNMjgwMTA1MDgwMjA2WjA9MQswCQYDVQQGEwJGUjEfMB0GA1UECgwWRnJ1aXRp
 ZXJlIGRlIENvbWJlbHVuZTENMAsGA1UEAwwESW5lczBZMBMGByqGSM49AgEGCCqG
-SM49AwEHA0IABJiKm4N/8uHClRzXvAPO9gj5d97VjR5EjfL2V9K+y3oNtrsUwr0k
-750s4mf//MCB6dxivRqZzTpYNCM0iOFNaSOjgdkwgdYwDAYDVR0TAQH/BAIwADAO
-BgNVHQ8BAf8EBAMCA4gwEwYDVR0lBAwwCgYIKwYBBQUHAwQwHQYDVR0OBBYEFABi
-SgiKVijAS8ktdGqGNiT4Wt84MB8GA1UdIwQYMBaAFO5F0P9dun0HcDzDkGd1G17V
-Vy50MD4GA1UdHwQ3MDUwM6AxoC+GLWh0dHA6Ly9wa2kuY29tYmVsdW5lLmV4YW1w
+SM49AwEHA0IABA6VdtjJEFGuVXkedQU+a3egYTfSSqcSy7YGMJ+Ec7I0ZpUkQhob
+cagUJuISucAiKZdzKE8WkfwRzm6YgQAo+w2jgdkwgdYwDAYDVR0TAQH/BAIwADAO
+BgNVHQ8BAf8EBAMCA4gwEwYDVR0lBAwwCgYIKwYBBQUHAwQwHQYDVR0OBBYEFMax
+Gi+kmsQxrAm4EVAW+1xsARz2MB8GA1UdIwQYMBaAFM9qiyrN08EtZDX8Dcf3bmKc
+NLTSMD4GA1UdHwQ3MDUwM6AxoC+GLWh0dHA6Ly9wa2kuY29tYmVsdW5lLmV4YW1w
 bGUvZW1ldHRyaWNlLWUxLmNybDAhBgNVHREEGjAYgRZpbmVzQGNvbWJlbHVuZS5l
-eGFtcGxlMAoGCCqGSM49BAMCA2gAMGUCMHqvg/q7Wiyk/EFyHotpgTnd+Sv+F75d
-zHgpSy74wL982o6h39fR4qfbuTiSZEth0QIxAP5gct0wiChRzcWsuP9GUnNyx+2R
-ZSp1fkasPlyicmz78ait6sCgJDnZ0VL9qKHnDg==
+eGFtcGxlMAoGCCqGSM49BAMCA2gAMGUCMHw2Dr2CgCOtyoULsa3v8/D1fRcLwyKc
+sMImMX8nu8/mLi1woWiixO+UZEY+6mU1PgIxAOZpLCff+JxxjdhGkYHVl1KE5FNe
+VJRuxRhWGsfxqArxnRMK5KnYgwQlw6xKLSr1SA==
 -----END CERTIFICATE-----
 FIN
 root@pc-admin:~/atelier# cat > blanche-mail.crt <<'FIN'
 -----BEGIN CERTIFICATE-----
-MIIClzCCAh2gAwIBAgIUHSwWoM6P/jLRDO6nszmcKSyRz1gwCgYIKoZIzj0EAwIw
+MIIClzCCAh2gAwIBAgIUPUT5ogzfYR/LpMUILkg0YxzClC8wCgYIKoZIzj0EAwIw
 TzELMAkGA1UEBhMCRlIxHzAdBgNVBAoMFkZydWl0aWVyZSBkZSBDb21iZWx1bmUx
 HzAdBgNVBAMMFkNvbWJlbHVuZSBFbWV0dHJpY2UgRTEwHhcNMjcwMTA1MDgwMjA2
 WhcNMjgwMTA1MDgwMjA2WjBJMQswCQYDVQQGEwJGUjEfMB0GA1UECgwWRnJ1aXRp
 ZXJlIGRlIENvbWJlbHVuZTEZMBcGA1UEAwwQQmxhbmNoZSBQZXJyb2RpbjBZMBMG
-ByqGSM49AgEGCCqGSM49AwEHA0IABBmsodMqn2D6x5BV7g4XNahMC25gZIjYrXsb
-9sK1r3oyEzaj4KK7Myfwt9NgA64gH93Gf5DMqwAes+rE8XUsrVCjgdwwgdkwDAYD
+ByqGSM49AgEGCCqGSM49AwEHA0IABCDG7Slp98x77Woph2ftMDrq1Uo535Oxzefz
+1DeYQHCw13/hLU7mVVPb7DxhypjEhjHZ1qkmbBDHZHiGyTYtv++jgdwwgdkwDAYD
 VR0TAQH/BAIwADAOBgNVHQ8BAf8EBAMCA4gwEwYDVR0lBAwwCgYIKwYBBQUHAwQw
-HQYDVR0OBBYEFN2LpTAb2e2oJfWyjhmDJRK48b2mMB8GA1UdIwQYMBaAFO5F0P9d
-un0HcDzDkGd1G17VVy50MD4GA1UdHwQ3MDUwM6AxoC+GLWh0dHA6Ly9wa2kuY29t
+HQYDVR0OBBYEFBTnGQCTALHEJ/E4q0nffWNPpuAhMB8GA1UdIwQYMBaAFM9qiyrN
+08EtZDX8Dcf3bmKcNLTSMD4GA1UdHwQ3MDUwM6AxoC+GLWh0dHA6Ly9wa2kuY29t
 YmVsdW5lLmV4YW1wbGUvZW1ldHRyaWNlLWUxLmNybDAkBgNVHREEHTAbgRlibGFu
-Y2hlQGNvbWJlbHVuZS5leGFtcGxlMAoGCCqGSM49BAMCA2gAMGUCMGeBTgFXz4yG
-D+4Km6mES1iaAfNUZKkfa65lOEQPw/RHBRfUn3PoVj4mlTXyeJHLCQIxAOugkuV5
-IkVR07Vkkoz0HOP4PNdxn5UCqoL04M49voqjfqNv7L4N75+NJ+8OHHOrbA==
+Y2hlQGNvbWJlbHVuZS5leGFtcGxlMAoGCCqGSM49BAMCA2gAMGUCMGeSEvtwt/HK
+wAaExEv03yVCYW9nFRpg5G/glpJBe1Yxlk5qS7t9i+HKMqNj9t/N4QIxANrNhZ8P
+p8MCX/EJsjYWCciVlVjfGlEmU66VWSVg+cufE5APGb7WSFKGTFrC23GjYg==
 -----END CERTIFICATE-----
 FIN
 root@pc-admin:~/atelier# echo "Lundi, le Comte 18 mois passe a 24 euros le kilo." > lettre.txt
@@ -183,16 +183,16 @@ To: blanche@combelune.example
 From: ines@combelune.example
 Subject: Nouveau prix
 MIME-Version: 1.0
-Content-Type: multipart/signed; protocol="application/pkcs7-signature"; micalg="sha-256"; boundary="----6825D8A39E5A8CB12EE37E4339DA9D9A"
+Content-Type: multipart/signed; protocol="application/pkcs7-signature"; micalg="sha-256"; boundary="----705EBB1F3F2F8059AA11873F81E2B793"
 
 This is an S/MIME signed message
 
-------6825D8A39E5A8CB12EE37E4339DA9D9A
+------705EBB1F3F2F8059AA11873F81E2B793
 Content-Type: text/plain
 
 Lundi, le Comte 18 mois passe a 24 euros le kilo.
 
-------6825D8A39E5A8CB12EE37E4339DA9D9A
+------705EBB1F3F2F8059AA11873F81E2B793
 Content-Type: application/pkcs7-signature; name="smime.p7s"
 Content-Transfer-Encoding: base64
 Content-Disposition: attachment; filename="smime.p7s"
@@ -220,8 +220,8 @@ X509v3 Subject Alternative Name:
 root@pc-admin:~/atelier# sed 's/24 euros/12 euros/' signee.eml > falsifiee.eml
 root@pc-admin:~/atelier# openssl cms -verify -text -in falsifiee.eml -out /dev/null
 CMS Verification failure
-40D7B4EBFE7F0000:error:1700009E:CMS routines:CMS_SignerInfo_verify_content:verification failure:../crypto/cms/cms_sd.c:980:
-40D7B4EBFE7F0000:error:1700006D:CMS routines:CMS_verify:content verify error:../crypto/cms/cms_smime.c:456:
+401722824F7F0000:error:1700009E:CMS routines:CMS_SignerInfo_verify_content:verification failure:../crypto/cms/cms_sd.c:980:
+401722824F7F0000:error:1700006D:CMS routines:CMS_verify:content verify error:../crypto/cms/cms_smime.c:456:
 ```
 
 Un chiffre changé, et la signature tombe.
@@ -246,8 +246,8 @@ Content-Type: application/pkcs7-mime; smime-type=enveloped-data; name="smime.p7m
 Content-Transfer-Encoding: base64
 
 MIIN6QYJKoZIhvcNAQcDoIIN2jCCDdYCAQIxggENoYIBCQIBA6BRoU8wCQYHKoZI
-zj0CAQNCAAQM27L2afgOuMg+lVXbQyYBfUT1KVdq7cMVu9dUaMxBqrHWgXmQ0fH2
-2eRNgPIndNyrBnox37Al9W31vwB5KmNQMBgGCSuBBRCGSD8AAjALBglghkgBZQME
+zj0CAQNCAARWUbd3UrpfDJvEBxjtJRS7jzOQfJT9mNeUpdzWfCjnMuxUhsZREOjM
+eajiI0G9UHvUWTToImmbc88U0PzrKANNMBgGCSuBBRCGSD8AAjALBglghkgBZQME
 ```
 
 L'objet, lui, reste en clair ! C'est un défaut connu du format : ne mettez rien de secret dans l'objet.
@@ -259,7 +259,7 @@ Lundi, le Comte 18 mois passe a 24 euros le kilo.
 CMS Verification successful
 root@pc-admin:~/atelier# openssl cms -decrypt -in secrete.eml -recip ines-mail.crt -inkey ines-mail.key -out /dev/null
 Error decrypting CMS using private key
-40D7C6153B7F0000:error:17000084:CMS routines:CMS_decrypt_set1_pkey_and_peer:no matching recipient:../crypto/cms/cms_smime.c:774:
+40679524917F0000:error:17000084:CMS routines:CMS_decrypt_set1_pkey_and_peer:no matching recipient:../crypto/cms/cms_smime.c:774:
 ```
 
 Blanche ouvre, puis vérifie la signature à l'intérieur. Inès, elle, ne peut plus relire son propre message. Les logiciels de courrier chiffrent donc aussi pour l'expéditeur.

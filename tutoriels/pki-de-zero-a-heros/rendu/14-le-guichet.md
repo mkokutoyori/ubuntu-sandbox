@@ -159,10 +159,10 @@ Le premier, *Petit chef*, glisse dans sa demande un `basicConstraints` avec `CA:
 ```console
 root@pc-admin:~/atelier# scp root@srv-web:/root/tls/chef.csr root@srv-web:/root/tls/voisin.csr .
 chef.csr                                     100%  513     0.5KB/s   00:00
-voisin.csr                                   100%  420     0.4KB/s   00:00
+voisin.csr                                   100%  424     0.4KB/s   00:00
 root@pc-admin:~/atelier# scp chef.csr voisin.csr root@srv-ac:/root/emettrice/
 chef.csr                                     100%  513     0.5KB/s   00:00
-voisin.csr                                   100%  420     0.4KB/s   00:00
+voisin.csr                                   100%  424     0.4KB/s   00:00
 ```
 
 Commençons par le voisin :
@@ -217,8 +217,8 @@ Vous avez raison, et c'est de votre faute : vous avez signé en `-batch`, sans l
 
 ```console
 root@srv-ac:~/emettrice# cat index.txt
-V	270405080003Z		103CF599B06FECAFA23E5A7444BA7020284CAC45	unknown	/C=FR/O=Fruitiere de Combelune/CN=boutique.combelune.example
-V	270405080003Z		395E2DC9151EECDF9BDBA57CA21822E08B55B525	unknown	/C=FR/O=Fruitiere de Combelune/CN=Petit chef
+V	270405080003Z		482674344FB83DBE299C1334DAAC9B852424BB69	unknown	/C=FR/O=Fruitiere de Combelune/CN=boutique.combelune.example
+V	270405080003Z		108817D09D71E09D1080EDB28D2ADF759DCA8CB8	unknown	/C=FR/O=Fruitiere de Combelune/CN=Petit chef
 ```
 
 Deux lignes. Le voisin n'y figure pas : ce qui est refusé n'est pas inscrit. Tout ce que cette autorité a signé, et tout ce qu'elle signera, est dans ce fichier. S'il est perdu, on ne sait plus rien révoquer. **Sauvegardez-le avec autant de soin que la clé.**

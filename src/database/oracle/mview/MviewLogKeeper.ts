@@ -263,7 +263,7 @@ export class MviewLogKeeper {
   private addColumn(log: MviewLogMeta, column: Omit<ColumnMeta, 'ordinalPosition'>): void {
     const table = this.host.storage.getTableMeta(log.owner, log.logTable)!;
     table.columns.push({ ...column, ordinalPosition: table.columns.length });
-    for (const row of this.host.storage.getRows(log.owner, log.logTable)) row.push(null);
+    this.host.storage.replaceEachRow(log.owner, log.logTable, row => [...row, null]);
   }
 
   private requireFilterColumns(recording: MviewLogRecording, master: TableMeta, taken: readonly string[], repeated: string): void {

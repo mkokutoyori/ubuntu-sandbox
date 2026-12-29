@@ -42,7 +42,7 @@ import { RmanSessionOptionsBuilder } from './session/RmanSessionOptionsBuilder';
 import { rmanErrorMessage, type RmanError } from './core/RmanError';
 import { formatOracleDate, formatElapsed, formatFailureTime } from './core/pureUtils';
 import { LinuxRmanContext } from './integration/LinuxRmanContext';
-import { credentialsOf } from './session/RmanSession';
+import { credentialsOf, identifierOf } from './core/connectString';
 import { RetargetableRmanContext } from './integration/RetargetableRmanContext';
 import { RmanLoggerActor } from './actors/RmanLoggerActor';
 import { OracleInstanceWatcherActor } from './actors/OracleInstanceWatcherActor';
@@ -193,7 +193,7 @@ export class ReactiveRmanSubShell implements ISubShell {
       : { connection: bequeathError === undefined ? null : 'target' as const, error: bequeathError ?? '' };
     const refusedConnection = refusal.connection;
     const cible = targetIdx === -1 ? '' : (args[targetIdx + 1] ?? '');
-    const identifier = targetIdx === -1 || refusedConnection !== null ? undefined : /@(\S+)/.exec(cible)?.[1];
+    const identifier = targetIdx === -1 || refusedConnection !== null ? undefined : identifierOf(cible);
     const resolved = identifier
       ? LinuxRmanContext.forTarget(device, identifier, credentialsOf(cible), launch.user)
       : null;

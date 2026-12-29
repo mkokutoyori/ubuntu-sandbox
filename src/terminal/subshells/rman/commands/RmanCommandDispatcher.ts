@@ -24,10 +24,10 @@ import { LIST_BACKUP_SCOPE, ListBackupCommand } from './ListBackupCommand';
 import { ListRepositoryCommand } from './ListRepositoryCommand';
 import { BACKUP_SCOPE, BACKUP_TARGET, MAINTENANCE_FILTERS } from '../core/backupChoice';
 import { tapeMaintenanceRefusal } from '../core/tapeDevice';
+import { configuredConnectionRefusal } from '../core/channelConnection';
 import { COPY_TARGET } from '../core/copyChoice';
 import { ReportCommand } from './ReportCommand';
 import { ShowCommand } from './ShowCommand';
-import { HelpCommand } from './HelpCommand';
 import { ConfigureCommand } from './ConfigureCommand';
 import { AllocateChannelCommand } from './AllocateChannelCommand';
 import { ReleaseChannelCommand } from './ReleaseChannelCommand';
@@ -183,6 +183,8 @@ export class RmanCommandDispatcher {
     }
     const tapeRefusal = tapeMaintenanceRefusal(trimmed, cmdCtx.ctx, cmdCtx.policy, cmdCtx.config);
     if (tapeRefusal !== null) return tapeRefusal;
+    const connectionRefusal = configuredConnectionRefusal(trimmed, cmdCtx);
+    if (connectionRefusal !== null) return err(connectionRefusal);
     const requestedDevice = /^BACKUP\s+DEVICE\s+TYPE\s+(DISK|SBT)\b/i.exec(line.trim())?.[1]?.toUpperCase() ?? cmdCtx.config?.snapshot().defaultDeviceType ?? 'DISK';
     if (/^BACKUP\b/i.test(line.trim()) && !/^BACKUP\s+VALIDATE\b/i.test(line.trim()) && requestedDevice !== 'DISK') {
       const failed = cmdCtx.engine.run(JobBuilder.onTape(JobBuilder.backupDatabase({}), requestedDevice));
@@ -443,7 +445,6 @@ export class RmanCommandDispatcher {
       { pattern: new RegExp(`^CHANGE ARCHIVELOG (${ARCHIVED_LOG_RANGE_PATTERN}) (UNAVAILABLE|AVAILABLE)$`, 'i'), command: new ChangeArchivelogStatusCommand() },
       { pattern: /^CROSSCHECK COPY$/i,                command: new CrosscheckCommand('COPY') },
       { pattern: /^CROSSCHECK (?:DATAFILECOPY ALL|COPY OF DATABASE)$/i,    command: new CrosscheckCommand('DATAFILECOPY') },
-      { pattern: /^HELP$/i,                      command: new HelpCommand() },
       // CONFIGURE — capture the everything after the keyword in args[0]
       { pattern: /^CONFIGURE (.+)$/i,            command: new ConfigureCommand() },
       // Explicit channels (inside RUN blocks)

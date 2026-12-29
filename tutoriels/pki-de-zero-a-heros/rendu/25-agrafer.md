@@ -46,8 +46,8 @@ root@pc-client:~/achats# curl -sS --cert-status https://boutique.combelune.examp
 root@pc-client:~/achats# openssl s_client -connect boutique.combelune.example:443 -servername boutique.combelune.example -status < /dev/null 2> /dev/null | grep -E "OCSP Response Status|Cert Status|Update"
     OCSP Response Status: successful (0x0)
     Cert Status: good
-    This Update: Jan  5 08:02:05 2027 GMT
-    Next Update: Jan  5 09:02:05 2027 GMT
+    This Update: Jan  5 08:02:06 2027 GMT
+    Next Update: Jan  5 09:02:06 2027 GMT
 ```
 
 Le client n'a parlé qu'à la boutique. Une seule connexion, une preuve fraîche, et l'autorité ignore tout de la visite.

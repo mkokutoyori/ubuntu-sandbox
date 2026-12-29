@@ -28,10 +28,10 @@ FIN
 EOF
 root@srv-erp:~/audit/2026-12-28# chmod 700 /root/ronde.sh
 root@srv-erp:~/audit/2026-12-28# /root/ronde.sh
-15:42:18 kermaric 10.20.0.10 OK
-15:42:20 silo 10.21.0.1 OK
-15:42:22 ancelin 10.30.0.10 OK
-15:42:24 brezac 10.40.0.10 OK
+15:42:14 kermaric 10.20.0.10 OK
+15:42:16 silo 10.21.0.1 OK
+15:42:18 ancelin 10.30.0.10 OK
+15:42:20 brezac 10.40.0.10 OK
 ```
 
 Quatre lignes, quatre `OK`. Gardez cette sortie : dans une heure, elle prouvera que tout allait bien à 8 h 30, et donc que la cause est **postérieure**. Peu de preuves coûtent aussi peu cher.
@@ -110,8 +110,8 @@ Je vous dois un avertissement honnête : après votre première réparation, le 
 Kermaric, cette fois. La page des commandes ne s'ouvre plus. « C'est le VPN, comme d'habitude. »
 
 ```powershell
-PS C:\Users\Administrator> curl.exe -s -m 5 http://10.10.0.20/
-PS C:\Users\Administrator> "code de sortie : $LASTEXITCODE"
+PS C:\Users\User> curl.exe -s -m 5 http://10.10.0.20/
+PS C:\Users\User> "code de sortie : $LASTEXITCODE"
 code de sortie : 7
 ```
 
@@ -204,7 +204,7 @@ IKE SA information :
   -----------------------------------------------------------------------------
   peer      port      error-reason                version     error-time
   -----------------------------------------------------------------------------
-  203.0.113.2 500       phase1 proposal mismatch   v2          2026-12-28 15:43:08
+  203.0.113.2 500       phase1 proposal mismatch   v2          2026-12-28 15:43:05
 ```
 
 Le `ping` public passe. La phase 1, non : sa ligne ne porte aucun drapeau `RD`. Et `display ike error-info` dit pourquoi : `phase1 proposal mismatch`. Les deux passerelles ne sont pas d'accord sur la recette. Tréval le confirme de son côté :
@@ -217,7 +217,7 @@ FGT-TREVAL # execute log filter field level error
 FGT-TREVAL # execute log filter view-lines 100
 FGT-TREVAL # execute log display
 [... 47 lignes omises ...]
-44: date=2026-12-28 time=16:43:08 eventtime=1798472588740875000 logid="0101037124" type="event" subtype="vpn" level="error" vd="root" devname="FGT-TREVAL" devid="FGVMEV0000278553" logdesc="IPsec phase 1 error" msg="IPsec phase 1 error" action="negotiate" remip=203.0.113.14 locip=203.0.113.2 remport=500 locport=500 outintf="wan1" cookies="ea7e156e606f956a/1ccf66e1fb237aa6" user="N/A" group="N/A" xauthuser="N/A" xauthgroup="N/A" assignip=N/A vpntunnel="VPN-ANCELIN" status="negotiate_error" reason="peer SA proposal not match local policy"
+44: date=2026-12-28 time=16:43:05 eventtime=1798472585294350800 logid="0101037124" type="event" subtype="vpn" level="error" vd="root" devname="FGT-TREVAL" devid="FGVMEV0000278553" logdesc="IPsec phase 1 error" msg="IPsec phase 1 error" action="negotiate" remip=203.0.113.14 locip=203.0.113.2 remport=500 locport=500 outintf="wan1" cookies="490fd4c9349879ba/da8a136e3fec41f9" user="N/A" group="N/A" xauthuser="N/A" xauthgroup="N/A" assignip=N/A vpntunnel="VPN-ANCELIN" status="negotiate_error" reason="peer SA proposal not match local policy"
 ```
 
 `peer SA proposal not match local policy` : même histoire, racontée par l'autre témoin. (Et son heure avance de soixante minutes sur celle d'Ancelin, souvenez-vous du chapitre 26.) On compare donc les deux recettes, ligne à ligne :
@@ -289,8 +289,8 @@ IKE SA information :
   -----------------------------------------------------------------------------
   peer      port      error-reason                version     error-time
   -----------------------------------------------------------------------------
-  203.0.113.2 500       phase1 proposal mismatch   v2          2026-12-28 15:43:08
-  203.0.113.2 500       flow or peer mismatch      v2          2026-12-28 15:46:54
+  203.0.113.2 500       phase1 proposal mismatch   v2          2026-12-28 15:43:05
+  203.0.113.2 500       flow or peer mismatch      v2          2026-12-28 15:46:51
 ```
 
 Tout a changé, au contraire ! Une ligne `v2:1` porte maintenant `RD`, *ready* : la phase 1 est **debout**. (La ligne sans drapeau est le souvenir de l'essai raté.) Quant à la dernière commande, elle a deux lignes, et il faut lire leur **heure**. `phase1 proposal mismatch`, c'est l'erreur de tout à l'heure : elle est réparée, mais le routeur n'oublie rien. Une vieille erreur ressemble beaucoup à une nouvelle, sauf sur sa montre. La nouvelle, c'est `flow or peer mismatch` : les deux voisins ne parlent pas des mêmes réseaux.
@@ -376,7 +376,7 @@ Une remarque pour les politiques : `set service "ALL"` aurait marché, en deux s
 Une question, une seule, avant d'ouvrir la moindre configuration :
 
 ```powershell
-PS C:\Users\Administrator> ping -n 2 10.10.0.20
+PS C:\Users\User> ping -n 2 10.10.0.20
 Pinging 10.10.0.20 with 32 bytes of data:
 Reply from 10.10.0.20: bytes=32 time<1ms TTL=62
 Reply from 10.10.0.20: bytes=32 time<1ms TTL=62
@@ -405,7 +405,7 @@ active
 ```
 
 ```powershell
-PS C:\Users\Administrator> curl.exe -s -m 5 http://10.10.0.20/
+PS C:\Users\User> curl.exe -s -m 5 http://10.10.0.20/
 <html><body><h1>Moulins de Treval - commandes de farine</h1></body></html>
 ```
 
@@ -496,7 +496,7 @@ La clé :
 
 ```console
 root@gw-brezac:~# openssl rand -base64 24
-zFUnM2wXTZcC8MJsyuw4S4nJbsGXkBqb
+cnxgsl/4Fl9Piynd+dGgULdRtOJtvUck
 ```
 
 Brézac, les trois pièces en une fois :
@@ -517,7 +517,7 @@ conn ancelin
     dpdaction=restart
     dpddelay=10s
 EOF
-root@gw-brezac:~# echo '203.0.113.18 203.0.113.14 : PSK "zFUnM2wXTZcC8MJsyuw4S4nJbsGXkBqb"' >> /etc/ipsec.secrets
+root@gw-brezac:~# echo '203.0.113.18 203.0.113.14 : PSK "cnxgsl/4Fl9Piynd+dGgULdRtOJtvUck"' >> /etc/ipsec.secrets
 root@gw-brezac:~# iptables -I INPUT 3 -s 203.0.113.14 -p udp -m multiport --dports 500,4500 -j ACCEPT
 root@gw-brezac:~# iptables -I INPUT 4 -s 203.0.113.14 -p esp -j ACCEPT
 root@gw-brezac:~# netfilter-persistent save
@@ -541,7 +541,7 @@ Enter system view, return user view with return command.
 [R-ANCELIN]ike peer BREZAC
 [R-ANCELIN-ike-peer-BREZAC]undo version 1
 [R-ANCELIN-ike-peer-BREZAC]ike-proposal 20
-[R-ANCELIN-ike-peer-BREZAC]pre-shared-key cipher zFUnM2wXTZcC8MJsyuw4S4nJbsGXkBqb
+[R-ANCELIN-ike-peer-BREZAC]pre-shared-key cipher cnxgsl/4Fl9Piynd+dGgULdRtOJtvUck
 [R-ANCELIN-ike-peer-BREZAC]remote-address 203.0.113.18
 [R-ANCELIN-ike-peer-BREZAC]dpd type periodic
 [R-ANCELIN-ike-peer-BREZAC]dpd idle-time 10
@@ -610,7 +610,7 @@ Routed Connections:
   ancelin{2}:   10.40.0.0/24 === 10.30.0.0/24
 Security Associations (1 up, 0 connecting):
   ancelin[3]: ESTABLISHED 22 seconds ago, 203.0.113.18[203.0.113.18]...203.0.113.14[203.0.113.14]
-  ancelin{3}:  INSTALLED, TUNNEL, reqid 2, ESP SPIs: cf1f76be_i 03649525_o
+  ancelin{3}:  INSTALLED, TUNNEL, reqid 2, ESP SPIs: 9e5c1b38_i eb0061b0_o
   ancelin{3}:   10.40.0.0/24 === 10.30.0.0/24
 ```
 
@@ -662,10 +662,10 @@ On ne rédige pas avant d'avoir fait la ronde du soir. La même que ce matin :
 
 ```console
 root@srv-erp:~/audit/2026-12-28# /root/ronde.sh
-15:55:49 kermaric 10.20.0.10 OK
-15:55:51 silo 10.21.0.1 OK
-15:55:53 ancelin 10.30.0.10 OK
-15:55:55 brezac 10.40.0.10 OK
+15:55:45 kermaric 10.20.0.10 OK
+15:55:47 silo 10.21.0.1 OK
+15:55:49 ancelin 10.30.0.10 OK
+15:55:51 brezac 10.40.0.10 OK
 ```
 
 Et depuis Ancelin, qui a eu une rude journée :

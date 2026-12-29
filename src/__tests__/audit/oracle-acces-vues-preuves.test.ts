@@ -190,16 +190,17 @@ describe('un seul compte de sessions pour les trois vues qui le rapportent', () 
     const licence = scalar(sys, 'SELECT sessions_current FROM v$license');
     const limite = scalar(sys,
       "SELECT current_utilization FROM v$resource_limit WHERE resource_name = 'sessions'");
-    expect(licence).toBe(dansSession);
+    expect(licence).toBe(scalar(sys, "SELECT COUNT(*) FROM v$session WHERE type = 'USER'"));
     expect(limite).toBe(dansSession);
   });
 
   it('le compte AVANCE quand une session s ouvre', () => {
     const avant = scalar(sys, 'SELECT COUNT(*) FROM v$session');
+    const licenceAvant = scalar(sys, 'SELECT sessions_current FROM v$license');
     connect('BOB', 'bobpass');
     const apres = scalar(sys, 'SELECT COUNT(*) FROM v$session');
     expect(apres).toBe(avant + 1);
-    expect(scalar(sys, 'SELECT sessions_current FROM v$license')).toBe(apres);
+    expect(scalar(sys, 'SELECT sessions_current FROM v$license')).toBe(licenceAvant + 1);
     expect(scalar(sys,
       "SELECT current_utilization FROM v$resource_limit WHERE resource_name = 'sessions'"))
       .toBe(apres);
@@ -212,7 +213,6 @@ describe('un seul compte de sessions pour les trois vues qui le rapportent', () 
     expect(String(lu)).toBe(String(attendu));
     const processus = db.executeSql(sys,
       "SELECT current_utilization FROM v$resource_limit WHERE resource_name = 'processes'").rows[0][0];
-    expect(Number(processus)).toBe(
-      db.instance.getBackgroundProcesses().length + db.instance.getServerProcesses().length);
+    expect(Number(processus)).toBe(scalar(sys, 'SELECT COUNT(*) FROM v$process'));
   });
 });

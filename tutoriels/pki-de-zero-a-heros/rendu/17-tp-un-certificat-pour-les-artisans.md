@@ -76,13 +76,13 @@ Les deux `cat` fabriquent les fichiers à présenter, titulaire d'abord, émettr
 
 ```console
 root@pc-admin:~/atelier# scp root@srv-ac:/root/emettrice/boutique-complet.crt root@srv-ac:/root/emettrice/artisans-complet.crt root@srv-ac:/root/emettrice/boutique.crt .
-boutique-complet.crt                         100% 2193     2.1KB/s   00:00
-artisans-complet.crt                         100% 2156     2.1KB/s   00:00
-boutique.crt                                 100% 1172     1.1KB/s   00:00
+boutique-complet.crt                         100% 2197     2.2KB/s   00:00
+artisans-complet.crt                         100% 2160     2.1KB/s   00:00
+boutique.crt                                 100% 1176     1.2KB/s   00:00
 root@pc-admin:~/atelier# scp boutique-complet.crt artisans-complet.crt boutique.crt root@srv-web:/root/tls/
-boutique-complet.crt                         100% 2193     2.1KB/s   00:00
-artisans-complet.crt                         100% 2156     2.1KB/s   00:00
-boutique.crt                                 100% 1172     1.1KB/s   00:00
+boutique-complet.crt                         100% 2197     2.2KB/s   00:00
+artisans-complet.crt                         100% 2160     2.1KB/s   00:00
+boutique.crt                                 100% 1176     1.2KB/s   00:00
 ```
 
 (Nous avons aussi emporté `boutique.crt` tout seul, sans sa chaîne. C'est exprès. Le prochain chapitre a besoin d'une bêtise à faire.)
@@ -94,10 +94,10 @@ root@srv-web:~/tls# for nom in boutique artisans; do
   openssl x509 -in $nom-complet.crt -noout -pubkey | sha256sum
   openssl pkey -in $nom.key -pubout | sha256sum
 done
-6c3d2010d189d8371e699c3b0aa5a7cf1efd4bf715d533dfa3a5aed4289b3ec8  -
-6c3d2010d189d8371e699c3b0aa5a7cf1efd4bf715d533dfa3a5aed4289b3ec8  -
-f66ee03b80b437a21c2dc18626592a77a465a5409932b5ad2841b8dfc14ef0ac  -
-f66ee03b80b437a21c2dc18626592a77a465a5409932b5ad2841b8dfc14ef0ac  -
+e32065e35aa266218cc80891de53805bd497159e3309273e1a3f344ac6898739  -
+e32065e35aa266218cc80891de53805bd497159e3309273e1a3f344ac6898739  -
+e05ce514cf8a85eeec13fae1b5b4397c47c60fd63342919d84c2190ea65b5f06  -
+e05ce514cf8a85eeec13fae1b5b4397c47c60fd63342919d84c2190ea65b5f06  -
 root@srv-web:~/tls# grep -c BEGIN boutique-complet.crt artisans-complet.crt
 boutique-complet.crt:2
 artisans-complet.crt:2
@@ -111,9 +111,9 @@ Les empreintes vont deux par deux, et chaque fichier contient deux certificats.
 root@srv-ac:~/emettrice# grep -c ^V index.txt
 3
 root@srv-ac:~/emettrice# cut -f 2,4,6 index.txt
-270405080003Z	103CF599B06FECAFA23E5A7444BA7020284CAC45	/C=FR/O=Fruitiere de Combelune/CN=boutique.combelune.example
-270405080003Z	395E2DC9151EECDF9BDBA57CA21822E08B55B525	/C=FR/O=Fruitiere de Combelune/CN=Petit chef
-270405080003Z	270037830E02C7395921F22424DC516996F4AB88	/C=FR/O=Fruitiere de Combelune/CN=artisans.combelune.example
+270405080003Z	482674344FB83DBE299C1334DAAC9B852424BB69	/C=FR/O=Fruitiere de Combelune/CN=boutique.combelune.example
+270405080003Z	108817D09D71E09D1080EDB28D2ADF759DCA8CB8	/C=FR/O=Fruitiere de Combelune/CN=Petit chef
+270405080003Z	74ACAA677C6E630B1BDEA6931ECEE07078892427	/C=FR/O=Fruitiere de Combelune/CN=artisans.combelune.example
 ```
 
 Trois certificats valides. Et oui, il y en a un de trop : *Petit chef* est toujours là, avec son `CA:FALSE` et ses ambitions déçues. Il est inoffensif, mais il n'a rien à faire dans le registre. Vous le recroiserez.

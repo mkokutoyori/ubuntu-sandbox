@@ -3,6 +3,8 @@
  * Measured on the simulator: each line of a block was read as one command, so `BACKUP ... <newline> PLUS ARCHIVELOG;` ended in RMAN-01009 on PLUS, in a session as in a cmdfile.
  * Discriminated with git stash on src/terminal: 8 of the 10 cases fall. Pass either way: the WITNESS, and the refused word of a one-line statement, whose position does not move.
  * Inferred, not captured: the list of expected words printed when `}` closes the block on an unfinished statement; the position and the code are the only things pinned.
+ * The brace on its own line was then reported at the end of the statement of the line before (line 3 column 20 for a brace at line 3 column 1): the two cases on its position fall on that parent; the word refused before the brace
+ * passes either way (non-regression).
  */
 import { describe, it, expect, beforeEach } from 'vitest';
 import { buildRmanLab, type RmanLab } from '../../support/rmanLab';
@@ -60,6 +62,14 @@ describe('an RMAN statement runs to its semicolon inside a block', () => {
     expect(out).toMatch(/RMAN-01009: syntax error: found "}": expecting one of: /);
     expect(out).toMatch(/RMAN-01007: at line 3 column 1 file: standard input/);
     expect(shell.getPrompt()).toBe('RMAN> ');
+  });
+
+  it('the brace is placed where it stands, blank lines and indentation counted', () => {
+    expect(type('RUN {', '  BACKUP DATAFILE 1', '', '   }')).toMatch(/RMAN-01007: at line 4 column 4 file: standard input/);
+  });
+
+  it('a word refused before the brace keeps its own line', () => {
+    expect(type('RUN {', '  BACKUP DATAFILE 1', '    FROBNICATE', '}')).toMatch(/RMAN-01008: the bad identifier was: FROBNICATE\nRMAN-01007: at line 3 column 5 file: standard input/);
   });
 
   it('a brace may close the block after a statement or before a semicolon', () => {

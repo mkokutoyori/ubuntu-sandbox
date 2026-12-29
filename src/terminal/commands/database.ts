@@ -101,6 +101,7 @@ function readParameterFilesOn(db: OracleDatabase, deviceId: string): void {
   const hostFiles = () => EquipmentRegistry.getInstance().getById(deviceId) as unknown as {
     readFileAsOracle?: (path: string) => string | null;
     readFileForEditor?: (path: string) => string | null;
+    opensAsFileForEditor?: (path: string) => boolean;
   } | null;
   db.instance.setDeviceFileReader((path) => {
     const host = hostFiles();
@@ -109,6 +110,7 @@ function readParameterFilesOn(db: OracleDatabase, deviceId: string): void {
   });
   db.instance.setHostFileProbe((path) => {
     const host = hostFiles();
+    if (typeof host?.opensAsFileForEditor === 'function') return host.opensAsFileForEditor(path);
     return typeof host?.readFileForEditor === 'function' ? host.readFileForEditor(path) !== null : null;
   });
 }

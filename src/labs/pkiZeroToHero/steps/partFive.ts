@@ -1,6 +1,6 @@
 import type { TutorialStep } from '@/labs/tutorial/engine';
 import { ISSUING_PASS_PHRASE, OCSP_URL, PKI_URL, signWithIssuing } from './authorities';
-import { SILENT, linux } from './builders';
+import { SILENT, linux, write } from './builders';
 
 const SHOP = 'https://boutique.combelune.example/';
 const WORKSHOP = 'https://artisans.combelune.example/';
@@ -11,7 +11,6 @@ const FETCH_LISTS = ['emettrice-e1:e1', 'racine-r1:r1'].map((pair) => {
   return `curl -s ${PKI_URL}/${published}.crl | openssl crl -inform DER -out ${local}.crl`;
 }).join('\n');
 
-const write = (path: string, body: string): string => `cat > ${path} <<'FIN'\n${body}\nFIN`;
 
 const PUBLISH = [
   '#!/bin/bash',

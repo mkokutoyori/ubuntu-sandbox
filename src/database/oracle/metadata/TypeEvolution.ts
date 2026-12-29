@@ -1,5 +1,5 @@
 import type { AlterTypeStatement, MalformedType, TypeAlteration, TypeAttribute } from '../../engine/parser/ASTNode';
-import type { BaseStorage, CellValue, StorageRow, TableMeta } from '../../engine/storage/BaseStorage';
+import type { BaseStorage, CellValue, TableMeta } from '../../engine/storage/BaseStorage';
 import { parseOracleType } from '../../engine/catalog/DataType';
 import { ORACLE_ERRORS, oracleError, oracleErrorCode } from '../OracleConfig';
 import { oracleFailure, oracleFailureAt } from '../OracleFailure';
@@ -226,9 +226,9 @@ export class TypeEvolution {
       const kept = (values: readonly unknown[]): unknown[] => names.map(name => (forgets(name) ? null : reshaped(values[instance.attributeNames.indexOf(name)] ?? null)));
       return new TypeInstance(instance.owner, instance.typeName, instance.kind, names, kept(instance.values), kept(instance.shownValues), instance.elementLength);
     };
-    storage.rewriteRows(table.schema, table.name, (rows: StorageRow[]) => {
-      for (const row of rows) row.forEach((cell, index) => { if (asTypeInstance(cell) !== null) row[index] = typeInstanceCell(reshaped(cell) as TypeInstance) as CellValue; });
-    });
+    storage.replaceEachRow(table.schema, table.name, row => (row.some(cell => asTypeInstance(cell) !== null)
+      ? row.map(cell => (asTypeInstance(cell) === null ? cell : typeInstanceCell(reshaped(cell) as TypeInstance) as CellValue))
+      : row));
     for (const path of late) this.services.addNestedStorage(table, path);
   }
 }

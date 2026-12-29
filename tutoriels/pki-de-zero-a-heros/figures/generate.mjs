@@ -122,6 +122,34 @@ const figures = {
     ],
     arrows: [{ from: 'b', to: 'e1' }, { from: 'b', to: 'e2' }, { from: 'e1', to: 'r1' }, { from: 'e2', to: 'r2' }, { from: 'e2', to: 'x' }, { from: 'x', to: 'r1', vertical: true }],
   }),
+  acme: boxes({
+    width: 640, height: 245,
+    items: [
+      { id: 'r1', x: 5, y: 8, w: 190, h: 44, text: 'Le robot\nje voudrais ce nom', ...LEAF },
+      { id: 'a1', x: 445, y: 8, w: 190, h: 44, text: 'L\'autorité\ntire un nombre au hasard', ...ISSUING },
+      { id: 'r2', x: 5, y: 95, w: 190, h: 44, text: 'le pose sur le site,\nà l\'adresse convenue', ...LEAF },
+      { id: 'a2', x: 445, y: 95, w: 190, h: 44, text: 'vient lire le site\nelle-même', ...ISSUING },
+      { id: 'r3', x: 5, y: 185, w: 190, h: 44, text: 'installe, recharge,\net se rendort', ...LEAF },
+      { id: 'a3', x: 445, y: 185, w: 190, h: 44, text: 'le nombre y est :\nelle signe', ...ROOT },
+    ],
+    arrows: [
+      { from: 'r1', to: 'a1', label: 'la demande' }, { from: 'a1', to: 'r2', leftward: true, label: 'le défi' }, { from: 'a2', to: 'r2', leftward: true, label: 'GET, en HTTP' },
+      { from: 'a2', to: 'a3', vertical: true }, { from: 'a3', to: 'r3', leftward: true, label: 'le certificat' },
+    ],
+  }),
+  merkle: boxes({
+    width: 640, height: 285,
+    items: [
+      { id: 't', x: 220, y: 8, w: 200, h: 42, text: 'la tête\nsignée et publiée', ...ROOT },
+      { id: 'ab', x: 90, y: 88, w: 140, h: 38, text: 'AB', ...ISSUING },
+      { id: 'cd', x: 410, y: 88, w: 140, h: 38, text: 'CD', ...ISSUING },
+      { id: 'a', x: 5, y: 164, w: 140, h: 38, text: 'empreinte A', ...MUTED }, { id: 'b', x: 170, y: 164, w: 140, h: 38, text: 'empreinte B', ...MUTED },
+      { id: 'c', x: 330, y: 164, w: 140, h: 38, text: 'empreinte C', ...MUTED }, { id: 'd', x: 495, y: 164, w: 140, h: 38, text: 'empreinte D', ...MUTED },
+      { id: 'ca', x: 5, y: 240, w: 140, h: 38, text: 'boutique', ...LEAF }, { id: 'cb', x: 170, y: 240, w: 140, h: 38, text: 'artisans', ...LEAF },
+      { id: 'cc', x: 330, y: 240, w: 140, h: 38, text: 'le routeur', ...LEAF }, { id: 'cd2', x: 495, y: 240, w: 140, h: 38, text: 'OCSP', ...LEAF },
+    ],
+    arrows: pairs([['t', 'ab'], ['t', 'cd'], ['ab', 'a'], ['ab', 'b'], ['cd', 'c'], ['cd', 'd'], ['a', 'ca'], ['b', 'cb'], ['c', 'cc'], ['d', 'cd2']]).map((arrow) => ({ ...arrow, vertical: true })),
+  }),
   poignee: boxes({
     width: 640, height: 285,
     items: [

@@ -165,7 +165,7 @@ import { runTsort } from './coreutils/TsortCommand';
 import { runSync } from './coreutils/SyncCommand';
 import { cmdGzip } from './coreutils/GzipCommand';
 import { cmdZgrep, type ZgrepVariant } from './coreutils/ZgrepCommand';
-import { cmdTar } from './coreutils/TarCommand';
+import { cmdTar, tarWritesBytes } from './coreutils/TarCommand';
 import { runLsof, type LsofRow } from './process/LsofCommand';
 import { planEnv, runPrintenv } from './coreutils/EnvCommand';
 import { runId } from './coreutils/IdCommand';
@@ -267,6 +267,7 @@ import { defaultHostClockPort, type HostClockPort } from '../../core/time/HostCl
 import { KernelModuleTable } from './kernel/KernelModuleTable';
 import { SystemIdentity } from '../host/identity';
 import { ForegroundInterrupt } from './ForegroundInterrupt';
+import { opensslIgnoresStandardInput } from '@/network/crypto/openssl/OpenSslStandardInput';
 import { mentionsNetworkPath, type ShellNetwork } from '@/bash/runtime/ShellConnection';
 import { splitAtHistoryNumber } from '@/bash/runtime/BuiltinOptions';
 import { ANYTHING, EVERYTHING, type InputNeeds } from '@/bash/runtime/InputNeeds';
@@ -787,6 +788,8 @@ const NEVER_READ_STDIN: ReadonlySet<string> = new Set([
 ]);
 
 const TRANSFER_CLIENTS: ReadonlySet<string> = new Set(['curl', 'wget']);
+const ASKS_ONLY_WHEN_INTERACTIVE: ReadonlySet<string> = new Set(['rm', 'cp', 'mv']);
+const ASKS_FIRST = /^-(?!-)[a-zA-Z]*[iI]|^--interactive/;
 
 function namesStandardInput(argument: string): boolean {
   return argument === '-' || /[@=<]-$/.test(argument) || /^-[a-zA-Z]+-$/.test(argument);
@@ -803,6 +806,8 @@ function ignoresStandardInput(argv: readonly string[]): boolean {
     return plan.kind !== 'run' || ignoresStandardInput(plan.command);
   }
   if (command === 'ssh') return readsNothing(argv.slice(1));
+  if (command === 'openssl') return opensslIgnoresStandardInput(argv.slice(1));
+  if (ASKS_ONLY_WHEN_INTERACTIVE.has(command)) return !argv.slice(1).some((word) => ASKS_FIRST.test(word));
   if (TRANSFER_CLIENTS.has(command)) return !argv.slice(1).some(namesStandardInput);
   const known = ALWAYS_READ_STDIN.has(command) || READ_STDIN_WITHOUT_OPERAND.has(command) || READ_STDIN_WITH_ONE_OPERAND.has(command);
   return known && !readsStandardInput(command, argv.slice(1));
@@ -984,7 +989,7 @@ function writesLines(argv: readonly string[]): boolean {
     const inner = wrappedArgv(name, lead.slice(1));
     return inner.length === 0 ? name === 'xargs' : writesLines(inner);
   }
-  return !RAW_STDOUT_COMMANDS.has(name);
+  return name === 'tar' ? !tarWritesBytes(lead.slice(1)) : !RAW_STDOUT_COMMANDS.has(name);
 }
 
 /** Fast membership test for {@link KNOWN_LINUX_COMMANDS}. */
@@ -1652,6 +1657,13 @@ export class LinuxCommandExecutor {
   get aliases(): AliasTable { return this.shellMemory.aliases; }
 
   get functions(): Map<string, import('@/bash/parser/ASTNode').Command> { return this.shellMemory.functions; }
+
+  shellFunctionsNamedIn(words: readonly string[]): readonly { readonly name: string; readonly definition: string }[] {
+    return [...new Set(words)].flatMap((name) => {
+      const body = this.functions.get(name);
+      return body === undefined ? [] : [{ name, definition: functionDefinition(name, body) }];
+    });
+  }
 
   get shellOutputRedirected(): boolean { return this.shellMemory.outputs.size > 0; }
 

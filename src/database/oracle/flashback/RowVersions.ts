@@ -1,3 +1,4 @@
+import { append } from '@/lib/longLists';
 import type { StorageRow } from '../../engine/storage/BaseStorage';
 import { copyWithSerial, sortByPlace } from '../../engine/storage/RowIdentity';
 import { rowSignature, type UndoRecord } from '../transaction/TransactionManager';
@@ -31,7 +32,7 @@ function backwards(changes: readonly UndoRecord[]): UndoRecord[] {
     let first = last;
     const { kind, statement } = changes[last];
     while (kind === 'insert' && statement !== undefined && first > 0 && changes[first - 1].kind === kind && changes[first - 1].statement === statement) first -= 1;
-    ordered.push(...changes.slice(first, last + 1));
+    append(ordered, changes.slice(first, last + 1));
     last = first - 1;
   }
   return ordered;
@@ -118,7 +119,7 @@ export function rowVersionsBetween(
   for (const commit of newestFirst) {
     const later = isAfterWindow(commit);
     if (!later && !isInWindow(commit)) break;
-    versions.push(...walk.undo(commit, !later));
+    append(versions, walk.undo(commit, !later));
   }
   return [...versions, ...walk.remaining()];
 }

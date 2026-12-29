@@ -1,6 +1,5 @@
 import type { BackupSet } from '../catalog/types';
-
-const newestFirst = (x: BackupSet, y: BackupSet): number => y.completionTime - x.completionTime || y.bsKey - x.bsKey;
+import { newestFirst } from '../catalog/completionOrder';
 
 export function newestSupplierOf(sets: ReadonlyArray<BackupSet>, fileNo: number): BackupSet | undefined {
   return [...sets].sort(newestFirst).find(set => set.datafiles.some(entry => entry.fileNo === fileNo));

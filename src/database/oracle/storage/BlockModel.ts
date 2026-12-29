@@ -22,8 +22,8 @@ export const SEGMENT_HEADER_OFFSET = 2;
 const MOMENT_WITHOUT_FRACTION = 7;
 
 export function momentBytes(value: unknown, typeName: string): number | null {
-  if (/^INTERVAL YEAR/.test(typeName)) return 5;
-  if (/^INTERVAL DAY/.test(typeName)) return 11;
+  if (typeName.startsWith('INTERVAL YEAR')) return 5;
+  if (typeName.startsWith('INTERVAL DAY')) return 11;
   if (!typeName.startsWith('TIMESTAMP')) return null;
   if (/WITH TIME ZONE|_TZ$/.test(typeName)) return 13;
   return /\.\d*[1-9]/.test(String(value)) ? 11 : MOMENT_WITHOUT_FRACTION;

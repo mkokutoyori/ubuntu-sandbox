@@ -26,6 +26,7 @@ import { archivedLogLines, backupSetLines } from '../core/backupSetReport';
 import { currentIncarnationScn } from '../core/archivedLogRange';
 import type { IRmanCommand, RmanCommandContext } from './types';
 import type { BackupSet } from '../catalog/types';
+import { newestFirst } from '../catalog/completionOrder';
 
 const MISSING_DIRECTORY_OS_LINES = missingFileOsLines(1);
 
@@ -124,7 +125,7 @@ export class RestoreSystemCommand implements IRmanCommand<string[]> {
       if (snapshot.ok === false) return [];
       return snapshot.value.sets
         .filter(set => (spfile ? set.type === 'SPFILE' || (set.type === 'CONTROLFILE' && set.spfileIncluded === true) : set.type === 'CONTROLFILE') && (cmdCtx.setDbid?.value === undefined || set.dbId.value === cmdCtx.setDbid.value))
-        .sort((a, b) => b.completionTime - a.completionTime);
+        .sort(newestFirst);
     };
     const failure = (template: string, ...values: string[]): Result<string[], RmanError> => err({ ...rmanFailure(template, ...values), preamble: started });
     if (state === 'SHUTDOWN') return err(rmanInstanceDown(true));

@@ -1,6 +1,6 @@
 import { encodeVarint, decodeVarint } from './varint';
+import { bytesToHex, hexToBytes } from '@/crypto/encoding';
 import {
-  hexToBytes, bytesToHex,
   type QuicPacket, type QuicLongHeaderPacket, type QuicShortHeaderPacket, type QuicVersionNegotiationPacket,
   type QuicLongPacketType,
 } from './types';
