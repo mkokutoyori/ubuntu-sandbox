@@ -1,3 +1,5 @@
+import type { AdvertisedDnsLengths } from '../inspection/DnsInspection';
+import type { FlowTreatment } from './FlowTreatment';
 import { simulationNowMs } from '@/network/core/SystemClock';
 
 import { flowKeyToString, reverseFlowKey, type FlowKey } from './FlowKey';
@@ -10,7 +12,7 @@ import { TimerSet } from '@/events/TimerSet';
 export type SessionState = 'init' | 'opening' | 'active' | 'closing' | 'closed' | 'discard';
 
 export type SessionCloseReason =
-  | 'tcp-fin' | 'tcp-rst' | 'timeout' | 'clear' | 'parent-closed' | 'policy-change' | 'schedule-end';
+  | 'tcp-fin' | 'tcp-rst' | 'timeout' | 'clear' | 'parent-closed' | 'policy-change' | 'schedule-end' | 'answered';
 
 export interface SessionCounters {
   packetsC2S: number;
@@ -72,6 +74,9 @@ export interface FirewallSession {
   utmBlockedReason?: VerdictReason;
   utmAnswered?: boolean;
   crossFamily?: CrossFamilyLeg;
+  treatment?: FlowTreatment;
+  pendingExchanges?: Set<number>;
+  dnsAdvertised?: AdvertisedDnsLengths;
 }
 
 export interface SessionInstallOptions {

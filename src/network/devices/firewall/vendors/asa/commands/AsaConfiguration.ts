@@ -7,14 +7,17 @@ import { ASA_INCOMPLETE, ASA_INVALID_INPUT } from '../AsaMessages';
 import type { AsaAdministration } from './AsaAdministration';
 import { interfacesBootShutdown } from '@/network/devices/inspection/InterfaceStatusView';
 import type { AsaAccessCommands } from './AsaAccessCommands';
+import type { AsaServicePolicyCommands } from './AsaServicePolicyCommands';
 
 const NAMED_SECTIONS = ['access-group', 'access-list', 'object', 'object-group', 'time-range'];
+const SERVICE_POLICY_SECTIONS = ['class-map', 'policy-map', 'service-policy', 'timeout'];
 const NO_STARTUP = 'No Configuration';
 
 export class AsaConfiguration implements AsaConfigurationHost {
   constructor(
     private readonly fw: AsaFirewall, private readonly access: AsaAccessCommands,
-    private readonly administration: AsaAdministration, private readonly replay: (lines: readonly string[]) => void,
+    private readonly administration: AsaAdministration,
+    private readonly servicePolicies: AsaServicePolicyCommands, private readonly replay: (lines: readonly string[]) => void,
   ) {}
 
   showConfiguration(which: 'running' | 'startup', section: readonly string[]): string {
@@ -70,9 +73,12 @@ export class AsaConfiguration implements AsaConfigurationHost {
       ...natLines.filter(after),
       ...policy.lists.bindingLines(),
       ...state.routeLines.map((route) => `route ${route.nameif} ${route.network} ${route.mask} ${route.gateway} ${route.metric}`),
+      ...fw.servicePolicies().timeouts.lines(),
       ...administration.late,
       ...this.managementLines(),
       ...this.administration.accountLines(),
+      '!',
+      ...fw.servicePolicies().configurationLines(),
     ];
     return lines;
   }
@@ -179,12 +185,14 @@ export class AsaConfiguration implements AsaConfigurationHost {
     if (rest.length > 0) return ASA_INVALID_INPUT;
     if (section === 'all') { this.clearEverything(); return ''; }
     if (NAMED_SECTIONS.includes(section)) return this.access.clearConfiguration(section, name) ? '' : ASA_INVALID_INPUT;
+    if (SERVICE_POLICY_SECTIONS.includes(section)) return this.servicePolicies.clearConfiguration(section, name);
     if (name !== undefined) return ASA_INVALID_INPUT;
     this.clearSection(section);
     return '';
   }
 
   private clearEverything(): void {
+    this.fw.servicePolicies().restoreDefaults();
     for (const section of ['access-group', 'access-list', 'nat', 'route', 'object-group', 'object', 'time-range']) {
       if (NAMED_SECTIONS.includes(section)) this.access.clearConfiguration(section, undefined);
       else this.clearSection(section);

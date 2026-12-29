@@ -2,7 +2,9 @@ import { isTimeRangeActive, timeRangeBodyLines, type TimeRange } from '../../../
 import type { ObjectStore } from '../../../model/ObjectStore';
 import type { ScheduleStore } from '../../../model/ScheduleObject';
 import type { AsaAddress } from './AsaAddress';
-import type { AsaAclEntry } from './AsaAccessEntry';
+import { renderEntry, type AsaAclEntry } from './AsaAccessEntry';
+import type { SecurityRule } from '../../../model/SecurityRule';
+import type { TreatedFlow } from '../../../session/FlowTreatment';
 import { AsaAccessLists } from './AsaAccessLists';
 import { AsaObjectCatalog } from './AsaObjectCatalog';
 import { AsaPolicyCompiler, type PolicyCompilerTarget } from './AsaPolicyCompiler';
@@ -11,6 +13,7 @@ export interface AccessPolicyDeps extends PolicyCompilerTarget {
   objects(): ObjectStore;
   schedules(): ScheduleStore;
   interfaceAddress(nameif: string): string | undefined;
+  firstMatch(rules: readonly SecurityRule[], flow: TreatedFlow): SecurityRule | undefined;
 }
 
 export class AsaAccessPolicy {
@@ -28,7 +31,17 @@ export class AsaAccessPolicy {
   refresh(): void { this.compiler.compile(); }
 
   refreshIfBound(name: string): void {
-    if (this.lists.bindings.some((binding) => binding.acl === name)) this.refresh();
+    if (this.lists.bindings.some((binding) => binding.acl === name) || this.deps.classLists().includes(name)) this.refresh();
+  }
+
+  classifies(name: string, flow: TreatedFlow, addressesOnly: boolean): boolean {
+    return this.deps.firstMatch(this.compiler.rulesOfClassList(name, addressesOnly), flow)?.action === 'allow';
+  }
+
+  entryMatching(name: string, flow: TreatedFlow): string | undefined {
+    const rule = this.deps.firstMatch(this.compiler.rulesOfClassList(name, false), flow);
+    const entry = rule && this.compiler.entryOf(rule, name);
+    return entry === undefined ? undefined : renderEntry(entry).replace(/^extended /, '');
   }
 
   referentsOf(name: string): readonly string[] {
