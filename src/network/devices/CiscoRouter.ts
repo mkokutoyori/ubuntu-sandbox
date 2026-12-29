@@ -161,6 +161,7 @@ export class CiscoRouter extends Router {
       crls: config.crls,
       crlSource: config.crlSource,
       revocationCheck: config.revocationCheck ?? 'none',
+      revocationScope: 'leaf',
       clock: config.clock ?? (() => this.getSystemClockMs()),
       ocspResponder: config.ocspResponder,
     });

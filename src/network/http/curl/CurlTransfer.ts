@@ -15,7 +15,7 @@ import {
   certificateMatchesHostname,
   type VerificationResult,
 } from '@/network/pki/CertificateVerifier';
-import { pemToCertChain } from '@/network/pki/pem';
+import { pemToCertChain, pemToCrls } from '@/network/pki/pem';
 import type { X509Certificate } from '@/network/pki/X509Certificate';
 import { createRequest, type HttpMessage, type HttpMethod } from '../semantics/types';
 import { encodeBasicCredentials } from '../auth/BasicAuth';
@@ -31,6 +31,7 @@ import type { TcpSocket } from '@/network/tcp/TcpStack';
 import { performCurlFtp } from './CurlFtp';
 import { isFileUrl, parseFileUrl, performCurlFile } from './CurlFile';
 import { judgeCertStatus } from './CurlCertStatus';
+import { curlHandshakeLines } from './CurlHandshakeTrace';
 import { loadCurlClientCredential } from './CurlClientCertificate';
 import { parseGroupList } from '@/network/tls/legacy/sslConf';
 import { encodeRequest } from '../http1/Http1Wire';
@@ -169,7 +170,7 @@ function x509VerifyResult(
   const settled = reason !== null
     ? { ok: false as const, reason: reason as VerificationReason }
     : new CertificateVerifier({ trustAnchors: anchors, clock: () => nowMs }).verify(peer, undefined, chain.filter(candidate => candidate !== peer));
-  return settled.ok === false ? x509VerifyError(settled.reason, peer, []) : null;
+  return settled.ok === false ? x509VerifyError(settled.reason, peer, [], chain) : null;
 }
 
 const URL_RE = /^(?:([A-Za-z][A-Za-z0-9+.-]*):\/\/)?(?:([^/?#@]*)@)?(\[[0-9A-Fa-f:.]+\]|[^/?#:@\[\]]+)(?::(\d+))?([/?#].*)?$/;
@@ -559,6 +560,14 @@ async function performHttpRequest(
     }
     anchors = pemToCertChain(pem);
   }
+  const crls = opts.crlFile === null ? [] : pemToCrls(host.readFile(opts.crlFile) ?? '');
+  if (opts.crlFile !== null && crls.length === 0) {
+    return {
+      ok: false, code: 82,
+      message: `curl: (82) error loading CRL file: ${opts.crlFile}`,
+      url: null, remoteIp, method, numRedirects: redirects, trace,
+    };
+  }
 
   for (;;) {
     const via = proxyHopOf(opts.proxy);
@@ -577,6 +586,7 @@ async function performHttpRequest(
     const hopStartedAt = simulationNowMs();
     stats.namelookupAt ??= hopStartedAt;
     remoteIp = address;
+    let ticketLines: readonly string[] = [];
     trace.push(`*   Trying ${address}:${via?.port ?? url.port}...`);
 
     const request = buildRequest(
@@ -593,7 +603,10 @@ async function performHttpRequest(
     if (url.scheme === 'https') {
       const verifier = opts.insecure
         ? new InsecureCertificateVerifier({ trustAnchors: [] })
-        : new CertificateVerifier({ trustAnchors: anchors, clock: () => host.tcpStack().nowMs() });
+        : new CertificateVerifier({
+          trustAnchors: anchors, clock: () => host.tcpStack().nowMs(),
+          ...(opts.crlFile === null ? {} : { crls, revocationCheck: 'crl-strict' as const, partialChain: false }),
+        });
       const porte = await dial(host, address, via?.port ?? url.port, budget);
       if (porte.kind !== 'open') {
         return connectFailure(porte, url, via?.port ?? url.port, remoteIp, method, redirects, trace);
@@ -631,6 +644,8 @@ async function performHttpRequest(
         }
         const credential = clientCredential.credential;
         session = new HttpsClientSession(host.tcpStack(), via === null ? address : url.host, url.port, {
+          ...(opts.verbose ? { recordsHandshake: true } : {}),
+          middleboxCompatibility: true,
           verifier, ...(isIpLiteral(url.host) ? {} : { serverName: url.host, verifyHostname: false }), ...tlsPolicy.config, ...(opts.certStatus ? { collectOcspStaple: true } : {}),
           ...(credential ? { clientCert: credential.cert, clientChain: credential.chain, clientPrivateKey: credential.key } : {}),
         });
@@ -639,6 +654,9 @@ async function performHttpRequest(
         stats.appconnectAt = session.handshakeCompletedAtMs ?? stats.connectAt;
         stats.pretransferAt = stats.appconnectAt;
         const handshake = session.handshake;
+        const told = curlHandshakeLines(session.handshakeRecord, tlsPolicy.config.versions?.at(-1) ?? '1.3', handshake?.negotiatedVersion ?? null);
+        if (handshake !== null) trace.push(`* Connected to ${url.host} (${address}) port ${url.port}`, ...told.handshake);
+        ticketLines = told.afterwards;
         stats.numCerts = handshake?.result === 'success'
           ? handshake.peerCertificateChain.length || (session.peerCertificate ? 1 : 0) : 0;
         const verifyResult = x509VerifyResult(
@@ -672,7 +690,7 @@ async function performHttpRequest(
           } else if (localReason !== null && handshake?.peerCertificate) {
             failure = {
               ok: false, code: 60,
-              message: `curl: (60) SSL certificate problem: ${x509VerifyError(localReason as VerificationReason, handshake.peerCertificate, []).texte}`,
+              message: `curl: (60) SSL certificate problem: ${x509VerifyError(localReason as VerificationReason, handshake.peerCertificate, crls, handshake.peerCertificateChain).texte}`,
               url, remoteIp, method, numRedirects: redirects, trace,
             };
           } else if (session.handshakeCompletedAtMs !== null && (opts.insecure || servedNameMatches(session.peerCertificate, url.host))) {
@@ -721,7 +739,6 @@ async function performHttpRequest(
               url, remoteIp, method, numRedirects: redirects, trace,
             };
           } else {
-            trace.push(`* Connected to ${url.host} (${address}) port ${url.port}`);
             trace.push(`* SSL connection using TLSv${session.handshake?.negotiatedVersion ?? '1.3'} / ${opensslSuiteName(session.handshake?.negotiatedCipherSuite ?? '')}`);
             if (peer) {
               trace.push('* Server certificate:');
@@ -796,6 +813,7 @@ async function performHttpRequest(
     stats.starttransferAt = simulationNowMs();
     stats.headerBytes += headBytesOf(response);
     traceRequest(trace, request, url);
+    trace.push(...ticketLines);
     traceResponse(trace, response);
 
     // Récolté AVANT de décider d'une redirection : un `302` qui pose un

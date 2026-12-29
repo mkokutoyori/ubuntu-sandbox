@@ -22,11 +22,11 @@ import { timeTicksOfMs } from '@/network/snmp/types';
  * `logging …` commands mutate this real Repository instead of being
  * swallowed as no-ops; `show logging` projects it. Defaults match IOS.
  */
-const SEVERITIES = [
+export const LOGGING_SEVERITIES = [
   'emergencies', 'alerts', 'critical', 'errors', 'warnings',
   'notifications', 'informational', 'debugging',
 ] as const;
-export type Severity = typeof SEVERITIES[number];
+export type Severity = typeof LOGGING_SEVERITIES[number];
 
 /**
  * Le mnémonique d'une ligne de `debug`, c'est-à-dire aucun : la sortie
@@ -125,16 +125,16 @@ export function mnemonicFromEvent(event: string): string | null {
  */
 function normSeverity(tok: string): Severity | null {
   const t = tok.toLowerCase();
-  if ((SEVERITIES as readonly string[]).includes(t)) return t as Severity;
+  if ((LOGGING_SEVERITIES as readonly string[]).includes(t)) return t as Severity;
   if (/^\d+$/.test(t)) {
     const n = parseInt(t, 10);
-    return n >= 0 && n <= 7 ? SEVERITIES[n] : null;
+    return n >= 0 && n <= 7 ? LOGGING_SEVERITIES[n] : null;
   }
-  const candidats = SEVERITIES.filter(s => s.startsWith(t));
+  const candidats = LOGGING_SEVERITIES.filter(s => s.startsWith(t));
   return t.length > 0 && candidats.length === 1 ? candidats[0] : null;
 }
 
-export const SEVERITY_NAMES: readonly Severity[] = SEVERITIES;
+export const SEVERITY_NAMES: readonly Severity[] = LOGGING_SEVERITIES;
 
 /**
  * Les facilités qu'IOS accepte derrière `logging facility`. C'est la
@@ -1619,7 +1619,7 @@ export class LoggingConfig {
     for (const tok of rest) {
       if (/^\d+$/.test(tok)) {
         const n = parseInt(tok, 10);
-        if (n >= 0 && n <= 7) severity = SEVERITIES[n];
+        if (n >= 0 && n <= 7) severity = LOGGING_SEVERITIES[n];
         else if (n >= BUFFERED_SIZE_MIN && n <= BUFFERED_SIZE_MAX) size = n;
         else return LoggingConfig.INVALID(tok);
       } else {

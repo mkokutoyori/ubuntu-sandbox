@@ -31,7 +31,7 @@ export function reasonForError(error: VerifyErrorCode): VerificationReason {
 function errorOf(
   reason: VerificationReason, cert: X509Certificate, lists: readonly CertificateRevocationList[], chain: readonly X509Certificate[],
 ): VerifyErrorCode {
-  if (reason === 'crl-stale') return lists.some((list) => list.issuer === cert.issuer) ? VERIFY_ERROR.CRL_HAS_EXPIRED : VERIFY_ERROR.UNABLE_TO_GET_CRL;
+  if (reason === 'crl-stale') return [cert, ...chain].every((member) => lists.some((list) => list.issuer === member.issuer)) ? VERIFY_ERROR.CRL_HAS_EXPIRED : VERIFY_ERROR.UNABLE_TO_GET_CRL;
   if (reason !== 'unknown') return ERROR_OF_REASON[reason];
   const top = chain[chain.length - 1];
   if (chain.length > 1 && top.subject === top.issuer) return VERIFY_ERROR.SELF_SIGNED_CERT_IN_CHAIN;

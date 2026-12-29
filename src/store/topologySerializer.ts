@@ -84,7 +84,7 @@ import { downloadBlob } from '@/lib/download';
 import { diffDirectory, promotionKind, type DirectoryPromotion } from '@/network/devices/windows/server/ad/DirectoryDelta';
 import type { DirectoryDelta, DirectorySnapshot } from '@/network/devices/windows/server/ad/DirectoryStore';
 import { resetForestRegistry, withIsolatedForestRegistry, type ForestFsmoRoles } from '@/network/devices/windows/server/ad/forest/Forest';
-import { captureCiscoPki, restoreCiscoRsaKeys, restoreCiscoTrustpoints, type CiscoPkiState } from './ciscoPki';
+import { captureCiscoPki, restoreCiscoKeyPairs, restoreCiscoTrustpoints, type CiscoPkiState } from './ciscoPki';
 import { captureHuaweiKeyPairs, restoreHuaweiKeyPairs } from './huaweiKeyPairs';
 import { captureWindowsCertificates, restoreWindowsCertificates, type WindowsCertificateState } from './windowsCertificates';
 import { captureWindowsSecurityPolicy, restoreWindowsSecurityPolicy, type WindowsSecurityPolicyState } from './windowsSecurityPolicy';
@@ -2135,7 +2135,7 @@ async function rebuiltTopology(json: TopologyExport): Promise<ImportResult> {
     if (belongsTo('Router', device) || belongsTo('Switch', device)) {
       for (const name of devData.removedAccounts ?? []) device.getCredentialStore().remove(name);
       if (devData.huaweiKeyPairs) restoreHuaweiKeyPairs(device, devData.huaweiKeyPairs);
-      if (devData.ciscoPki) restoreCiscoRsaKeys(device, devData.ciscoPki);
+      if (devData.ciscoPki) restoreCiscoKeyPairs(device, devData.ciscoPki);
     }
     if ((belongsTo('Router', device) || belongsTo('Switch', device)) && devData.runningConfigText) {
       await replayVendorConfig(device, devData.runningConfigText);

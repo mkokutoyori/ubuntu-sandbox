@@ -39,12 +39,18 @@ function testConfig(ctx: LinuxCommandContext): { output: string; exitCode: numbe
   };
 }
 
-function dumpConfig(ctx: LinuxCommandContext): { output: string; exitCode: number } {
+interface NginxOutcome { readonly output: string; readonly stderr: string; readonly exitCode: number }
+
+const onStandardError = (outcome: { output: string; exitCode: number }): NginxOutcome => ({
+  output: '', stderr: outcome.output, exitCode: outcome.exitCode,
+});
+
+function dumpConfig(ctx: LinuxCommandContext): NginxOutcome {
   const test = testConfig(ctx);
-  if (test.exitCode !== 0) return test;
+  if (test.exitCode !== 0) return onStandardError(test);
   const vfs = ctx.executor.vfs;
   const seen = new Set<string>();
-  const chunks: string[] = [test.output];
+  const chunks: string[] = [];
 
   const emit = (path: string): void => {
     if (seen.has(path)) return;
@@ -66,7 +72,7 @@ function dumpConfig(ctx: LinuxCommandContext): { output: string; exitCode: numbe
   };
 
   emit(NGINX_CONF_PATH);
-  return { output: chunks.join('\n'), exitCode: 0 };
+  return { output: chunks.join('\n'), stderr: test.output, exitCode: 0 };
 }
 
 function signal(ctx: LinuxCommandContext, name: string): { output: string; exitCode: number } {
@@ -87,6 +93,50 @@ function signal(ctx: LinuxCommandContext, name: string): { output: string; exitC
   return { output: `nginx: invalid option: "-s ${name}"`, exitCode: 1 };
 }
 
+function answerOnStandardError(ctx: LinuxCommandContext, args: readonly string[]): { output: string; exitCode: number } {
+  if (args.includes('-t')) return testConfig(ctx);
+  if (args.includes('-v')) return { output: `nginx version: nginx/${NGINX_VERSION}`, exitCode: 0 };
+  if (args.includes('-V')) {
+    return {
+      output: [
+        `nginx version: nginx/${NGINX_VERSION}`,
+        'built with OpenSSL 3.0.13',
+        "configure arguments: --prefix=/usr/share/nginx --conf-path=/etc/nginx/nginx.conf",
+      ].join('\n'),
+      exitCode: 0,
+    };
+  }
+  const sIndex = args.indexOf('-s');
+  if (sIndex !== -1) {
+    const which = args[sIndex + 1];
+    if (!which) return { output: 'nginx: option "-s" requires parameter', exitCode: 1 };
+    return signal(ctx, which);
+  }
+  if (args.includes('-h') || args.includes('-?')) {
+    return {
+      output: [
+        `nginx version: nginx/${NGINX_VERSION}`,
+        'Usage: nginx [-?hvVtTq] [-s signal] [-c filename]',
+        '',
+        'Options:',
+        '  -?,-h         : this help',
+        '  -v            : show version and exit',
+        '  -V            : show version and configure options then exit',
+        '  -t            : test configuration and exit',
+        '  -T            : test configuration, dump it and exit',
+        '  -s signal     : send signal to a master process: stop, quit, reopen, reload',
+      ].join('\n'),
+      exitCode: 0,
+    };
+  }
+  // Sans option, nginx démarre le démon. C'est `systemctl` qui pilote le
+  // cycle de vie ici, et le refus le dit plutôt que de faire semblant.
+  return {
+    output: 'nginx: [emerg] still could not bind() — use `systemctl start nginx` to run the daemon',
+    exitCode: 1,
+  };
+}
+
 export const nginxCommand: LinuxCommand = {
   name: 'nginx',
   package: 'nginx',
@@ -105,51 +155,11 @@ export const nginxCommand: LinuxCommand = {
   ],
 
   run(ctx: LinuxCommandContext, args: string[]): string {
-    return this.runWithStatusSync!(ctx, args).output;
+    const { stderr = '', output } = this.runWithStatusSync!(ctx, args);
+    return [stderr, output].filter((text) => text !== '').join('\n');
   },
 
   runWithStatusSync(ctx: LinuxCommandContext, args: string[]) {
-    if (args.includes('-t')) return testConfig(ctx);
-    if (args.includes('-T')) return dumpConfig(ctx);
-    if (args.includes('-v')) return { output: `nginx version: nginx/${NGINX_VERSION}`, exitCode: 0 };
-    if (args.includes('-V')) {
-      return {
-        output: [
-          `nginx version: nginx/${NGINX_VERSION}`,
-          'built with OpenSSL 3.0.13',
-          "configure arguments: --prefix=/usr/share/nginx --conf-path=/etc/nginx/nginx.conf",
-        ].join('\n'),
-        exitCode: 0,
-      };
-    }
-    const sIndex = args.indexOf('-s');
-    if (sIndex !== -1) {
-      const which = args[sIndex + 1];
-      if (!which) return { output: 'nginx: option "-s" requires parameter', exitCode: 1 };
-      return signal(ctx, which);
-    }
-    if (args.includes('-h') || args.includes('-?')) {
-      return {
-        output: [
-          `nginx version: nginx/${NGINX_VERSION}`,
-          'Usage: nginx [-?hvVtTq] [-s signal] [-c filename]',
-          '',
-          'Options:',
-          '  -?,-h         : this help',
-          '  -v            : show version and exit',
-          '  -V            : show version and configure options then exit',
-          '  -t            : test configuration and exit',
-          '  -T            : test configuration, dump it and exit',
-          '  -s signal     : send signal to a master process: stop, quit, reopen, reload',
-        ].join('\n'),
-        exitCode: 0,
-      };
-    }
-    // Sans option, nginx démarre le démon. C'est `systemctl` qui pilote le
-    // cycle de vie ici, et le refus le dit plutôt que de faire semblant.
-    return {
-      output: 'nginx: [emerg] still could not bind() — use `systemctl start nginx` to run the daemon',
-      exitCode: 1,
-    };
+    return args.includes('-T') ? dumpConfig(ctx) : onStandardError(answerOnStandardError(ctx, args));
   },
 };

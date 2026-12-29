@@ -165,7 +165,7 @@ import { runTsort } from './coreutils/TsortCommand';
 import { runSync } from './coreutils/SyncCommand';
 import { cmdGzip } from './coreutils/GzipCommand';
 import { cmdZgrep, type ZgrepVariant } from './coreutils/ZgrepCommand';
-import { cmdTar } from './coreutils/TarCommand';
+import { cmdTar, tarWritesBytes } from './coreutils/TarCommand';
 import { runLsof, type LsofRow } from './process/LsofCommand';
 import { planEnv, runPrintenv } from './coreutils/EnvCommand';
 import { runId } from './coreutils/IdCommand';
@@ -267,6 +267,7 @@ import { defaultHostClockPort, type HostClockPort } from '../../core/time/HostCl
 import { KernelModuleTable } from './kernel/KernelModuleTable';
 import { SystemIdentity } from '../host/identity';
 import { ForegroundInterrupt } from './ForegroundInterrupt';
+import { opensslIgnoresStandardInput } from '@/network/crypto/openssl/OpenSslStandardInput';
 import { mentionsNetworkPath, type ShellNetwork } from '@/bash/runtime/ShellConnection';
 import { splitAtHistoryNumber } from '@/bash/runtime/BuiltinOptions';
 import { ANYTHING, EVERYTHING, type InputNeeds } from '@/bash/runtime/InputNeeds';
@@ -787,6 +788,8 @@ const NEVER_READ_STDIN: ReadonlySet<string> = new Set([
 ]);
 
 const TRANSFER_CLIENTS: ReadonlySet<string> = new Set(['curl', 'wget']);
+const ASKS_ONLY_WHEN_INTERACTIVE: ReadonlySet<string> = new Set(['rm', 'cp', 'mv']);
+const ASKS_FIRST = /^-(?!-)[a-zA-Z]*[iI]|^--interactive/;
 
 function namesStandardInput(argument: string): boolean {
   return argument === '-' || /[@=<]-$/.test(argument) || /^-[a-zA-Z]+-$/.test(argument);
@@ -803,6 +806,8 @@ function ignoresStandardInput(argv: readonly string[]): boolean {
     return plan.kind !== 'run' || ignoresStandardInput(plan.command);
   }
   if (command === 'ssh') return readsNothing(argv.slice(1));
+  if (command === 'openssl') return opensslIgnoresStandardInput(argv.slice(1));
+  if (ASKS_ONLY_WHEN_INTERACTIVE.has(command)) return !argv.slice(1).some((word) => ASKS_FIRST.test(word));
   if (TRANSFER_CLIENTS.has(command)) return !argv.slice(1).some(namesStandardInput);
   const known = ALWAYS_READ_STDIN.has(command) || READ_STDIN_WITHOUT_OPERAND.has(command) || READ_STDIN_WITH_ONE_OPERAND.has(command);
   return known && !readsStandardInput(command, argv.slice(1));
@@ -984,7 +989,7 @@ function writesLines(argv: readonly string[]): boolean {
     const inner = wrappedArgv(name, lead.slice(1));
     return inner.length === 0 ? name === 'xargs' : writesLines(inner);
   }
-  return !RAW_STDOUT_COMMANDS.has(name);
+  return name === 'tar' ? !tarWritesBytes(lead.slice(1)) : !RAW_STDOUT_COMMANDS.has(name);
 }
 
 /** Fast membership test for {@link KNOWN_LINUX_COMMANDS}. */
@@ -1652,6 +1657,13 @@ export class LinuxCommandExecutor {
   get aliases(): AliasTable { return this.shellMemory.aliases; }
 
   get functions(): Map<string, import('@/bash/parser/ASTNode').Command> { return this.shellMemory.functions; }
+
+  shellFunctionsNamedIn(words: readonly string[]): readonly { readonly name: string; readonly definition: string }[] {
+    return [...new Set(words)].flatMap((name) => {
+      const body = this.functions.get(name);
+      return body === undefined ? [] : [{ name, definition: functionDefinition(name, body) }];
+    });
+  }
 
   get shellOutputRedirected(): boolean { return this.shellMemory.outputs.size > 0; }
 
@@ -5703,14 +5715,16 @@ export class LinuxCommandExecutor {
           .then(() => {
             const spentMs = ownTimeline?.close();
             if (parked) return;
-            if (spentMs === undefined || isBackgroundListener(cmdLine)) {
-              job.durationMs = isBackgroundListener(cmdLine) ? FOREVER_MS : 0;
+            const serves = isBackgroundListener(cmdLine) || this.jobServesUntilKilled(proc.pid, job);
+            if (spentMs === undefined || serves) {
+              job.durationMs = serves ? FOREVER_MS : 0;
               job.completesAt = this.logicalNow() + job.durationMs;
             } else {
               job.durationMs = Math.round(spentMs);
               job.completesAt = startedAt + job.durationMs;
             }
-            this.jobTable.output.add(proc.pid, [{ fd: 1, text: withTrailingNewline(unshown), at: job.completesAt }], job.completesAt);
+            const shownAt = serves ? this.logicalNow() : job.completesAt;
+            this.jobTable.output.add(proc.pid, [{ fd: 1, text: withTrailingNewline(unshown), at: shownAt }], job.completesAt);
           });
         const running = new Promise<void>((resolve) => {
           this.backgroundRunning.set(proc.pid, () => { ownTimeline?.close(); resolve(); });
@@ -5730,7 +5744,7 @@ export class LinuxCommandExecutor {
     // to drain when the user actually waits on it. A parked job never
     // auto-completes — only actually signalling it removes it.
     if (!parked && settled === noNetworkWork) {
-      job.durationMs = isBackgroundListener(cmdLine) ? FOREVER_MS : Math.round(spentSeconds * 1000);
+      job.durationMs = isBackgroundListener(cmdLine) || this.jobServesUntilKilled(proc.pid, job) ? FOREVER_MS : Math.round(spentSeconds * 1000);
       job.completesAt = this.currentTime() + job.durationMs;
     }
     if (settled === noNetworkWork) {
@@ -6253,7 +6267,9 @@ export class LinuxCommandExecutor {
   private dispatchForUnit(request: ExternalRequest, context: ProcessContext): ExternalCommandResult | Promise<NetworkAnswer> {
     const { argv, env, background, outputPiped, stdin } = request;
     if (background === true || this.networkRunner === null || argv.length === 0 || !this.waitsForReplies(this.commandNamed(argv[0]))) {
-      return this.dispatchFromInterpreter(argv, env ?? this._cmdEnv, background, outputPiped, stdin);
+      const result = this.dispatchFromInterpreter(argv, env ?? this._cmdEnv, background, outputPiped, stdin);
+      const heldUntil = this.takeHeldProgram(context.pid);
+      return heldUntil === undefined ? result : Promise.resolve({ result, seconds: 0, heldUntil });
     }
     const onTheNetwork = (): Promise<NetworkAnswer> => this.networkCommandOf(context, request);
     return this.unitsAwaited > 0 ? Promise.resolve().then(onTheNetwork) : this.besideTheForeground(onTheNetwork);
@@ -6280,14 +6296,34 @@ export class LinuxCommandExecutor {
       leave();
       unconfine();
     }
-    const heldUntil = this.heldPrograms.get(pid);
-    this.heldPrograms.delete(pid);
+    const heldUntil = this.takeHeldProgram(pid);
     return { result, seconds, ...(heldUntil === undefined ? {} : { heldUntil }) };
   }
 
   private readonly heldPrograms = new Map<number, Promise<ExternalCommandResult>>();
 
   holdUnitProgram(pid: number, until: Promise<ExternalCommandResult>): void { this.heldPrograms.set(pid, until); }
+
+  private takeHeldProgram(pid: number): Promise<ExternalCommandResult> | undefined {
+    const heldUntil = this.heldPrograms.get(pid);
+    this.heldPrograms.delete(pid);
+    return heldUntil;
+  }
+
+  private jobServesUntilKilled(pid: number, job: { exitCode?: number; completesAt?: number }): boolean {
+    const heldUntil = this.takeHeldProgram(pid);
+    void heldUntil?.then(({ exitCode }) => {
+      if (this.processMgr.get(pid) === undefined) return;
+      job.exitCode = exitCode;
+      job.completesAt = this.logicalNow();
+    });
+    return heldUntil !== undefined;
+  }
+
+  listeningProcess(comm: string): number | null {
+    const pid = this.currentBashPid();
+    return this.processMgr.get(pid)?.comm === comm ? pid : null;
+  }
 
   private readonly clockListeners: Array<() => void> = [];
 

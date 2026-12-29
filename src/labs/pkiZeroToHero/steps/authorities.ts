@@ -1,0 +1,92 @@
+export const PKI_URL = 'http://pki.combelune.example';
+export const OCSP_URL = 'http://ocsp.combelune.example';
+
+export const ROOT_PASS_PHRASE = 'Les sonnailles de juin montent a la combe';
+export const ISSUING_PASS_PHRASE = 'Un sel gris pour chaque meule du lundi';
+
+export const ROOT_CONFIG = [
+  '[ ca ]',
+  'default_ca = racine',
+  '',
+  '[ racine ]',
+  'dir              = /root/racine',
+  'database         = $dir/index.txt',
+  'serial           = $dir/serial',
+  'crlnumber        = $dir/crlnumber',
+  'new_certs_dir    = $dir/emis',
+  'certificate      = $dir/racine.crt',
+  'private_key      = $dir/private/racine.key',
+  'default_md       = sha384',
+  'default_crl_days = 180',
+  'policy           = politique',
+  '',
+  '[ politique ]',
+  'countryName      = match',
+  'organizationName = match',
+  'commonName       = supplied',
+  '',
+  '[ req ]',
+  'prompt             = no',
+  'distinguished_name = nom_racine',
+  '',
+  '[ nom_racine ]',
+  'C  = FR',
+  'O  = Fruitiere de Combelune',
+  'CN = Combelune Racine R1',
+  '',
+  '[ v3_racine ]',
+  'basicConstraints     = critical, CA:TRUE',
+  'keyUsage             = critical, keyCertSign, cRLSign',
+  'subjectKeyIdentifier = hash',
+  '',
+  '[ v3_emettrice ]',
+  'basicConstraints       = critical, CA:TRUE, pathlen:0',
+  'keyUsage               = critical, digitalSignature, keyCertSign, cRLSign',
+  'subjectKeyIdentifier   = hash',
+  'authorityKeyIdentifier = keyid:always',
+  `authorityInfoAccess    = caIssuers;URI:${PKI_URL}/racine-r1.crt`,
+  `crlDistributionPoints  = URI:${PKI_URL}/racine-r1.crl`,
+].join('\n');
+
+const leafProfile = (name: string, purpose: string): readonly string[] => [
+  `[ ${name} ]`,
+  'basicConstraints       = critical, CA:FALSE',
+  'keyUsage               = critical, digitalSignature',
+  `extendedKeyUsage       = ${purpose}`,
+  'subjectKeyIdentifier   = hash',
+  'authorityKeyIdentifier = keyid:always',
+  `authorityInfoAccess    = OCSP;URI:${OCSP_URL}/, caIssuers;URI:${PKI_URL}/emettrice-e1.crt`,
+  `crlDistributionPoints  = URI:${PKI_URL}/emettrice-e1.crl`,
+];
+
+export const ISSUING_CONFIG = [
+  '[ ca ]',
+  'default_ca = emettrice',
+  '',
+  '[ emettrice ]',
+  'dir              = /root/emettrice',
+  'database         = $dir/index.txt',
+  'rand_serial      = yes',
+  'crlnumber        = $dir/crlnumber',
+  'new_certs_dir    = $dir/emis',
+  'certificate      = $dir/emettrice.crt',
+  'private_key      = $dir/private/emettrice.key',
+  'default_md       = sha256',
+  'default_days     = 90',
+  'default_crl_days = 7',
+  'policy           = politique',
+  'copy_extensions  = copy',
+  'unique_subject   = no',
+  '',
+  '[ politique ]',
+  'countryName      = match',
+  'organizationName = match',
+  'commonName       = supplied',
+  '',
+  ...leafProfile('serveur', 'serverAuth'),
+  '',
+  ...leafProfile('personne', 'clientAuth'),
+].join('\n');
+
+export const signWithIssuing = (request: string, certificate: string, profile: string, extra = ''): string =>
+  `openssl ca -config emettrice.cnf -extensions ${profile} -in ${request} -out ${certificate} -notext -batch${extra}`;

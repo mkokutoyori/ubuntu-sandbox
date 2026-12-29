@@ -14,6 +14,7 @@
  * session level, not at the device level. This device only handles cmd.exe.
  */
 
+import { fileTextOfWireString } from '@/crypto/encoding';
 import { GAI_NO_NAME } from './NameResolution';
 import { registerDeviceFamily } from './deviceFamilies';
 import { ikePayloadLength } from '../ipsec/exchange/IkeWire';
@@ -353,7 +354,9 @@ import { listDomainControllers, openMemberDirectory, readDomainAccount } from '.
 import { locateDomainController, type DnsRecordLookup } from './windows/domain/DcLocator';
 import { cmdRepadmin, type RepadminContext } from './windows/WinRepadmin';
 import { cmdDnscmd } from './windows/WinDnscmd';
-import { cmdCertreq } from './windows/WinCertReq';
+import { cmdCertreq, type CertReqContext } from './windows/WinCertReq';
+import { formatDotNetDate } from '@/powershell/runtime/dotnetDateFormat';
+import { certificateThumbprint } from '@/network/pki/thumbprint';
 import { cmdCertutil } from './windows/WinCertutil';
 import { cmdDsregcmd } from './windows/WinDsregcmd';
 import { WindowsCertStore } from './windows/CertStore';
@@ -676,10 +679,38 @@ export class WindowsPC extends EndHost implements UserAccountHost {
   getCertStore(): WindowsCertStore { return this.certStore; }
   /** `Cert:\LocalMachine\Root` — the anchors outbound TLS clients on this host verify against. */
   private readonly trustedCAs: X509Certificate[] = [];
+  trustOnce(cert: X509Certificate): void {
+    const thumbprint = certificateThumbprint(cert);
+    if (!this.trustedCAs.some(known => certificateThumbprint(known) === thumbprint)) this.addTrustedCertificateAuthority(cert);
+  }
+
+  private certificateRequestContext(): CertReqContext {
+    return {
+      adcs: this.svcMgr.getService('CertSvc')?.state === 'Running' || this.getAdcsRole()?.pendingAuthority() ? this.getAdcsRole() : null,
+      certStore: this.certStore,
+      hostname: this.getHostname(),
+      files: {
+        read: path => { const file = this.fs.readFile(path); return file.ok ? file.content ?? '' : null; },
+        write: (path, content) => this.fs.createFile(path, content).ok,
+        normalize: path => this.fs.normalizePath(path, this.cwd),
+      },
+      judge: cert => new CertificateVerifier({ trustAnchors: this.certificateAnchors(), clock: () => this.simulatedDate().getTime() })
+        .diagnose(cert, undefined, this.certStore.listIntermediates()).reason,
+      displayDate: epochMs => this.certificateDate(epochMs),
+      setExitCode: code => { this.commandExitStatus = code; },
+    };
+  }
+
+  private certificateDate(epochMs: number): string {
+    const { shortDate, timeFormat } = regionalFormatsFrom(this.registry.getItemPropertyValues(INTERNATIONAL_KEY));
+    return formatDotNetDate(ZonedDate.in(epochMs, this.identity.timezone), `${shortDate} ${timeFormat.replace(':ss', '')}`);
+  }
+
   addTrustedCertificateAuthority(cert: X509Certificate): void {
     this.trustedCAs.push(cert);
   }
   getTrustedCertificateAuthorities(): readonly X509Certificate[] { return this.trustedCAs; }
+  certificateAnchors(): readonly X509Certificate[] { return [...this.certStore.listDisallowed(), ...this.trustedCAs]; }
   removeTrustedCertificateAuthority(cert: X509Certificate): boolean {
     const index = this.trustedCAs.indexOf(cert);
     if (index < 0) return false;
@@ -695,7 +726,7 @@ export class WindowsPC extends EndHost implements UserAccountHost {
     const target = entry === undefined ? null : parseDohTemplate(entry.dohTemplate);
     return entry === undefined || target === null
       ? null
-      : { target, allowFallbackToUdp: entry.allowFallbackToUdp, anchors: this.trustedCAs };
+      : { target, allowFallbackToUdp: entry.allowFallbackToUdp, anchors: this.certificateAnchors() };
   }
   /** LSA account policy mirrored by `net accounts`. */
   readonly accountsPolicy: WindowsAccountsPolicy = new WindowsAccountsPolicy();
@@ -1972,7 +2003,7 @@ export class WindowsPC extends EndHost implements UserAccountHost {
     const thumbprint = this.winrm.httpsListener()?.certificateThumbprint;
     const entry = thumbprint === undefined ? null : this.certStore.get(thumbprint);
     if (entry === null) { socket.close(); return; }
-    const stream = tlsServerStream(socket, new TlsServerSession({ serverCert: entry.cert, serverPrivateKey: entry.privateKey, alpnProtocols: [], ...schannelServerPolicy(this.registry) }));
+    const stream = tlsServerStream(socket, new TlsServerSession({ serverCert: entry.cert, serverPrivateKey: entry.privateKey, serverChain: this.certStore.chainOf(entry.cert), alpnProtocols: [], ...schannelServerPolicy(this.registry) }));
     this.getWinRmServerHandler().register(stream, socket.remoteIp, this.reverseLookupClient(socket.remoteIp), socket.remotePort);
   }
 
@@ -2229,6 +2260,10 @@ export class WindowsPC extends EndHost implements UserAccountHost {
   private heldByOwnDirectory(username: string): boolean {
     const sam = username.slice(username.lastIndexOf('\\') + 1).split('@')[0];
     return this.getDirectoryStore()?.getUser(sam) != null;
+  }
+
+  belongsToDomain(): boolean {
+    return this.domainPrincipals() !== null;
   }
 
   private isDomainController(): boolean {
@@ -3326,7 +3361,7 @@ export class WindowsPC extends EndHost implements UserAccountHost {
     if ('refusal' in authentication) return { ok: false, error: authentication.refusal };
     const targetIp = target.toString();
     const tls = request.useSsl !== true ? undefined : {
-      serverName: request.computerName, trustAnchors: this.getTrustedCertificateAuthorities(),
+      serverName: request.computerName, trustAnchors: this.certificateAnchors(),
       skipCaCheck: request.skipCaCheck === true, skipCnCheck: request.skipCnCheck === true, clockMs: () => this.getSystemClockMs(),
     };
     const opening = WinRmRunspace.open({
@@ -3415,12 +3450,12 @@ export class WindowsPC extends EndHost implements UserAccountHost {
       return {
         ok: false,
         error: `Invoke-WebRequest : Response status code does not indicate success: ${outcome.statusCode} (${outcome.reasonPhrase}).`,
-        statusCode: outcome.statusCode, statusDescription: outcome.reasonPhrase, content: outcome.body,
+        statusCode: outcome.statusCode, statusDescription: outcome.reasonPhrase, content: fileTextOfWireString(outcome.body),
       };
     }
     const headers: Record<string, string> = {};
     for (const pair of outcome.headers) headers[pair.name] = pair.value;
-    return { ok: true, statusCode: outcome.statusCode, statusDescription: outcome.reasonPhrase, content: outcome.body, headers };
+    return { ok: true, statusCode: outcome.statusCode, statusDescription: outcome.reasonPhrase, content: fileTextOfWireString(outcome.body), headers };
   }
 
   /**
@@ -4917,7 +4952,7 @@ export class WindowsPC extends EndHost implements UserAccountHost {
         destination, destinationPort, sourcePort: port, payload,
         payloadBytes: ikePayloadLength(payload),
       }),
-      trustedRoots: () => this.getTrustedCertificateAuthorities(),
+      trustedRoots: () => this.certificateAnchors(),
       attachAdapter: (connection, address, dnsServers, transmit) => this.attachRasAdapter(connection, address, dnsServers, transmit),
       detachAdapter: (adapter) => this.detachRasAdapter(adapter),
       deliver: (adapter, packet) => this.receiveFromIpTunnel(adapter, packet),
@@ -5953,17 +5988,8 @@ export class WindowsPC extends EndHost implements UserAccountHost {
       case 'netdom':  return this.cmdNetdom(args);
       case 'wecutil': return this.cmdWecutil(args);
       case 'dnscmd':  return cmdDnscmd({ dns: this.getDnsServerRole() }, args);
-      case 'certreq': return cmdCertreq({ adcs: this.getAdcsRole(), certStore: this.certStore }, args);
-      case 'certutil': return cmdCertutil({
-        adcs: this.getAdcsRole(),
-        certStore: this.certStore,
-        files: {
-          read: path => { const file = this.fs.readFile(path); return file.ok ? file.content ?? '' : null; },
-          write: (path, content) => this.fs.createFile(path, content).ok,
-          normalize: path => this.fs.normalizePath(path, this.cwd),
-        },
-        setExitCode: code => { this.commandExitStatus = code; },
-      }, args);
+      case 'certreq': return cmdCertreq(this.certificateRequestContext(), args);
+      case 'certutil': return cmdCertutil({ ...this.certificateRequestContext(), trust: cert => this.trustOnce(cert) }, args);
       case 'query': {
         const kind = (args[0] ?? '').toLowerCase();
         if (kind === 'session') return this.rdpCommand(ctx => cmdQuerySession(ctx));
@@ -7749,7 +7775,7 @@ export class WindowsPC extends EndHost implements UserAccountHost {
         const ip = IPAddress.tryParse(address);
         return ip !== null && this.isLocalAddress(ip);
       },
-      trustAnchors: () => this.trustedCAs,
+      trustAnchors: () => this.certificateAnchors(),
       readFile: (path: string): string | null => {
         const r = this.fs.readFile(this.fs.normalizePath(path, this.cwd));
         return r.ok && r.content !== undefined ? r.content : null;

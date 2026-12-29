@@ -263,3 +263,33 @@ test('34-fin-de-la-partie-8.json (Windows Server security book, end of part 8) o
   expect(await runOnLabDevice(page, 'PC-PIRATE', 'nmap -Pn 192.168.20.10')).toMatch(/1000 filtered/);
   expect(opened.pageErrors).toEqual([]);
 });
+
+const PKI_LABS = join(process.cwd(), 'tutoriels/pki-de-zero-a-heros/labs');
+
+test('00-fruitiere.json (PKI book) opens through the Import button, every device and cable, with a shop in plain HTTP and a root machine without a network', async ({ page }) => {
+  const opened = await openLabThroughImportButton(page, join(PKI_LABS, '00-fruitiere.json'));
+  expect(opened.missingCables).toEqual([]);
+  expect(opened.cables).toBe(opened.expectedCables);
+  expect(await runOnLabDevice(page, 'PC-CLIENT', 'curl -s http://boutique.combelune.example/')).toMatch(/Fruitiere de Combelune - la boutique/);
+  expect(await runOnLabDevice(page, 'AC-RACINE', 'ping -c 1 192.168.60.10')).toMatch(/unreachable/i);
+  expect(opened.pageErrors).toEqual([]);
+});
+
+for (const [file, device, command, answer] of [
+  ['16-confiance.json', 'SRV-AC', 'cd /root/emettrice; openssl verify -untrusted emettrice.crt boutique.crt', /boutique\.crt: OK/],
+  ['22-boutique-en-https.json', 'PC-CLIENT', 'curl -s https://boutique.combelune.example/', /Fruitiere de Combelune - la boutique/],
+  ['26-cle-volee.json', 'PC-FAUSSAIRE', 'sudo curl -s -k --cert-type P12 --cert /root/butin.p12:Cuivre-et-epicea-1904 https://artisans.combelune.example/', /The SSL certificate error/],
+  ['33-routeurs.json', 'PC-ADMIN', 'ping -c 2 192.168.70.1', /100% packet loss/],
+  ['34-autorite-windows.json', 'SRV-AC', 'sudo openssl verify -no-CApath -CAfile /root/releve/racine-r2.crt -untrusted /root/releve/w1.crt /root/releve/domaine.crt', /domaine\.crt: OK/],
+  ['37-renouvellement.json', 'SRV-WEB', 'sudo renouveler boutique', /boutique : notAfter=/],
+  ['43-nouvelle-emettrice.json', 'PC-BLANCHE', 'curl.exe -sS --resolve boutique.combelune.example:443:203.0.113.66 https://boutique.combelune.example/', /curl: \(60\)/],
+] as const) {
+  test(`${file} (PKI book) opens through the Import button, every device and cable, and the authority answers as at the end of the chapter`, async ({ page }) => {
+    const opened = await openLabThroughImportButton(page, join(PKI_LABS, file));
+    expect(opened.missingCables).toEqual([]);
+    expect(opened.cables).toBe(opened.expectedCables);
+    expect(await runOnLabDevice(page, 'PC-ADMIN', 'ping -c 2 srv-ac')).toMatch(/(?<![0-9])0% packet loss/);
+    expect(await runOnLabDevice(page, device, command)).toMatch(answer);
+    expect(opened.pageErrors).toEqual([]);
+  });
+}

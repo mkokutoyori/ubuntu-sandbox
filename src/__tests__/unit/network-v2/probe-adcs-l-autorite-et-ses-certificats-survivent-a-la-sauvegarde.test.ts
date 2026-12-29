@@ -70,6 +70,8 @@ async function buildLab(options: { authority?: boolean } = {}) {
   await ps('Install-WindowsFeature Web-Server');
   await ps('Get-Website');
   if (authority) {
+    await ps('Install-WindowsFeature AD-Domain-Services');
+    await ps('Install-ADDSForest -DomainName lab.local -SafeModeAdministratorPassword (ConvertTo-SecureString "Recovery#2027" -AsPlainText -Force) -NoRebootOnCompletion -Force');
     await ps('Install-AdcsCertificationAuthority -CACommonName "Lab Root CA"');
     await server.executeCmdCommand('certreq -submit -template WebServer -subject "CN=www.lab.local"');
   }

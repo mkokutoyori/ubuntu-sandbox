@@ -49,6 +49,8 @@ describe('New-WebBinding -Protocol https (§5 P14) — certificate issued by AD 
   it('a real TLS 1.3 handshake succeeds against a trusted CA, serving identical content to HTTP', async () => {
     const { srv1, linuxClient } = await buildLan();
     await run(ps(srv1), 'Install-WindowsFeature AD-Certificate');
+    await run(ps(srv1), 'Install-WindowsFeature AD-Domain-Services');
+    await run(ps(srv1), 'Install-ADDSForest -DomainName lab.local -SafeModeAdministratorPassword (ConvertTo-SecureString "Recovery#2027" -AsPlainText -Force) -NoRebootOnCompletion -Force');
     await run(ps(srv1), 'Install-AdcsCertificationAuthority -CACommonName "Lab Root CA"');
     const certOut = await srv1.executeCmdCommand('certreq -submit -template WebServer -subject "CN=srv1.lab.local"');
     const thumbprint = /Thumbprint: (\S+)/.exec(certOut)?.[1];

@@ -172,6 +172,10 @@ export function pemToCert(pem: string): X509Certificate | null {
   }
 }
 
+export function fileTextToCert(text: string): X509Certificate | null {
+  return pemToCert(isDerText(text) ? armourDer(text, 'CERTIFICATE') : text);
+}
+
 /**
  * Un fichier peut porter plusieurs blocs — c'est ainsi qu'une chaîne
  * (`fullchain.pem`) arrive à `ssl_certificate` sur une vraie machine.

@@ -6,11 +6,11 @@ import type { X509Certificate } from '@/network/pki/X509Certificate';
 import type { IOcspResponder } from '@/network/pki/OcspResponder';
 import type { PkiPrivateKey } from '@/network/pki/PkiKeyPair';
 import { generateSelfSignedCertificate } from '@/network/pki/SelfSignedCertificate';
-import { splitPemChain, pemToCrl, pemToCertChain } from '@/network/pki/pem';
+import { pemToCertChain } from '@/network/pki/pem';
 import { LegacySessionStore } from '@/network/tls/legacy/legacySessions';
 import { SessionTicketStore } from '@/network/tls/sessionTickets';
 import { sha256 } from '@/crypto/hash';
-import type { TlsServerCredential } from '@/network/tls/TlsServerSession';
+import type { TlsServerCredential, VirtualHostTls } from '@/network/tls/TlsServerSession';
 import type { TlsProtocolVersion } from '@/network/tls/legacy/legacyCipherSuites';
 import { binaryStringToBytes as bytesOfText } from '@/crypto/encoding';
 
@@ -46,15 +46,6 @@ export function ephemeralIdentity(): ServerIdentity {
   return { cert: generated.cert, key: generated.privateKey, chain: [] };
 }
 
-export function crlsFromPem(text: string): CertificateRevocationList[] {
-  const out: CertificateRevocationList[] = [];
-  for (const block of splitPemChain(text)) {
-    const crl = pemToCrl(block);
-    if (crl) out.push(crl);
-  }
-  return out;
-}
-
 export interface ClientVerifierInput {
   readonly anchors: readonly X509Certificate[];
   readonly crls: readonly CertificateRevocationList[];
@@ -68,7 +59,7 @@ export interface ClientVerifierInput {
 
 export function buildClientVerifier(input: ClientVerifierInput): CertificateVerifier {
   return new CertificateVerifier({
-    trustAnchors: input.anchors,
+    trustAnchors: input.anchors, partialChain: false,
     ...(input.clock === undefined ? {} : { clock: input.clock }),
     crls: input.crls,
     revocationCheck: input.ocsp ? 'ocsp' : input.crlChecking ? 'crl-strict' : 'none',
@@ -107,10 +98,10 @@ export function resumptionConfig(policy: ResumptionPolicy): {
 
 export function credentialFor(
   identity: ServerIdentity, matches: (name: string) => boolean, rejectHandshake: boolean,
-  protocols?: readonly TlsProtocolVersion[],
+  protocols: readonly TlsProtocolVersion[] | undefined, virtualHost: VirtualHostTls,
 ): TlsServerCredential {
   return {
-    cert: identity.cert, privateKey: identity.key, chain: identity.chain, matches, rejectHandshake,
+    cert: identity.cert, privateKey: identity.key, chain: identity.chain, matches, rejectHandshake, virtualHost,
     ...(protocols ? { protocols } : {}),
   };
 }

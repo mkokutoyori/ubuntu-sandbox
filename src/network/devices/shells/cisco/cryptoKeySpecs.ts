@@ -2,6 +2,9 @@ import { simulationNowMs } from '@/network/core/SystemClock';
 
 import type { CommandSpec } from '@/cli/CommandTable';
 import type { OptionSpec } from '@/cli/OptionBag';
+import { EC_KEY_SIZES, generateEcKey, withEcKey, type CryptoEcKey, type EcKeySize } from '../../router/pki/EcKeyPairs';
+import type { PemCipher } from '../../router/pki/TrustpointPem';
+import type { ArgumentSpec } from '@/cli/ArgumentTypes';
 import { RSA_MODULUS_DEFAUT, RSA_MODULUS_MAX, RSA_MODULUS_MIN } from './CiscoSecurityCommands';
 
 export interface CryptoRsaKeyRecord {
@@ -17,6 +20,8 @@ export interface CryptoKeyHost {
   hostname(): string;
   keys(): CryptoRsaKeyRecord[];
   setKeys(keys: CryptoRsaKeyRecord[]): void;
+  ecKeys(): CryptoEcKey[];
+  setEcKeys(keys: CryptoEcKey[]): void;
   refreshSshAvailability(): void;
 }
 
@@ -50,6 +55,15 @@ const GENERATE_OPTIONS: readonly OptionSpec[] = [
       name: 'modulus', type: 'INT', range: [RSA_MODULUS_MIN, RSA_MODULUS_MAX],
       description: 'Size of the key modulus',
     },
+  },
+];
+
+const EC_GENERATE_OPTIONS: readonly OptionSpec[] = [
+  { keyword: 'exportable', description: 'Allow the key to be exported' },
+  {
+    keyword: 'label',
+    description: 'Provide a label',
+    argument: { name: 'label', type: 'WORD', description: 'EC key label' },
   },
 ];
 
@@ -123,5 +137,92 @@ export function cryptoKeySpecs(ctx: () => CryptoKeyHost): CommandSpec[] {
         return `% Keys to be removed are named ${fqdn}.`;
       },
     },
+    {
+      id: 'crypto-key-generate-ec',
+      path: ['crypto', 'key', 'generate', 'ec', 'keysize', {
+        name: 'size', type: 'ENUM', description: 'Size of the EC key',
+        values: EC_KEY_SIZES.map((size) => ({ keyword: String(size), description: `${size} bits EC key size` })),
+      }],
+      description: 'Generate EC keys for ECDSA',
+      modes: MODES, minPrivilege: 15,
+      options: EC_GENERATE_OPTIONS,
+      run: (_session, args) => {
+        const host = ctx();
+        const domain = host.domainName();
+        if (args.label === undefined && !domain) return '% Please define a domain-name first.';
+        const label = args.label ?? `${host.hostname()}.${domain}`;
+        const size = Number(args.size) as EcKeySize;
+        host.setEcKeys(withEcKey(host.ecKeys(), generateEcKey(label, size, args.exportable !== undefined, simulationNowMs())));
+        return `The name for the keys will be: ${label}\n\n EC key pair created successfully`;
+      },
+    },
+    {
+      id: 'crypto-key-zeroize-ec',
+      path: ['crypto', 'key', 'zeroize', 'ec', {
+        name: 'label', type: 'WORD', optional: true,
+        description: 'Key pair label',
+      }],
+      description: 'Remove EC keys',
+      modes: MODES, minPrivilege: 15,
+      run: (_session, args) => {
+        const host = ctx();
+        const doomed = host.ecKeys().filter((key) => args.label === undefined || key.label === args.label);
+        if (doomed.length === 0) return '% No Signature EC Keys found in configuration.';
+        host.setEcKeys(host.ecKeys().filter((key) => !doomed.includes(key)));
+        return doomed.map((key) => `% Keys to be removed are named ${key.label}.`).join('\n');
+      },
+    },
+  ];
+}
+
+export interface EcKeyTransferCommands {
+  exportText(label: string, cipher: PemCipher, phrase: string): string;
+  exportFiles(label: string, cipher: PemCipher, phrase: string, url: string): string;
+  importFiles(label: string, exportable: boolean, phrase: string, url: string): string;
+}
+
+const EC_LABEL: ArgumentSpec = { name: 'label', type: 'WORD', description: 'Name of the EC key pair' };
+const URL: ArgumentSpec = { name: 'url', type: 'WORD', description: 'URL of the PEM files' };
+const PHRASE: ArgumentSpec = { name: 'phrase', type: 'REST', literal: 'LINE', description: 'Passphrase used to protect the private key' };
+const CIPHER: ArgumentSpec = {
+  name: 'cipher', type: 'ENUM', description: 'Encryption of the exported private key',
+  values: [
+    { keyword: '3des', description: 'Encrypt the private key with Triple DES' },
+    { keyword: 'des', description: 'Encrypt the private key with DES' },
+  ],
+};
+
+export function ecKeyTransferSpecs(host: () => EcKeyTransferCommands): CommandSpec[] {
+  const base = { modes: MODES, minPrivilege: 15 } as const;
+  const cipher = (args: Readonly<Record<string, string>>): PemCipher => args.cipher as PemCipher;
+  const imports = (exportable: boolean): CommandSpec[] => {
+    const path = ['crypto', 'key', 'import', 'ec', EC_LABEL, ...(exportable ? ['exportable'] : [])];
+    const suffix = exportable ? '-exportable' : '';
+    return [
+      {
+        ...base, id: `crypto-key-import-ec-terminal${suffix}`, path: [...path, 'terminal', PHRASE],
+        description: 'Paste the EC key pair on the terminal',
+        run: () => '% Pasting PEM text needs an interactive terminal session',
+      },
+      {
+        ...base, id: `crypto-key-import-ec-url${suffix}`, path: [...path, 'url', URL, PHRASE],
+        description: 'Import the EC key pair from PEM files',
+        run: (_session, args) => host().importFiles(args.label, exportable, args.phrase, args.url),
+      },
+    ];
+  };
+  return [
+    {
+      ...base, id: 'crypto-key-export-ec-terminal', path: ['crypto', 'key', 'export', 'ec', EC_LABEL, 'pem', 'terminal', CIPHER, PHRASE],
+      description: 'Export the EC key pair as PEM on the terminal',
+      run: (_session, args) => host().exportText(args.label, cipher(args), args.phrase),
+    },
+    {
+      ...base, id: 'crypto-key-export-ec-url', path: ['crypto', 'key', 'export', 'ec', EC_LABEL, 'pem', 'url', URL, CIPHER, PHRASE],
+      description: 'Export the EC key pair to PEM files',
+      run: (_session, args) => host().exportFiles(args.label, cipher(args), args.phrase, args.url),
+    },
+    ...imports(false),
+    ...imports(true),
   ];
 }

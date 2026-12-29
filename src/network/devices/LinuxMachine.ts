@@ -5393,8 +5393,10 @@ export abstract class LinuxMachine extends EndHost
    * to EndHost internals (and therefore cannot be delegated entirely to
    * the bash interpreter).
    */
-  private containsNetworkCommand(input: string): boolean {
+  private containsNetworkCommand(input: string, followed: ReadonlySet<string> = new Set()): boolean {
     if (this.commands.hasNetworkCommandIn(input)) return true;
+    if (this.executor.shellFunctionsNamedIn(LinuxCommandRegistry.commandWordsIn(input))
+      .some(({ name, definition }) => !followed.has(name) && this.containsNetworkCommand(definition, new Set([...followed, name])))) return true;
     if (mentionsNetworkPath(input) || this.executor.shellHoldsConnections()) return true;
     if (input.includes('/var/lib/dhcp/')) return true;
     if (LinuxMachine.SSHPASS_TRANSFER_RE.test(input)) return true;

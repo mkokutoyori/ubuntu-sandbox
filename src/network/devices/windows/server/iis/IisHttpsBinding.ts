@@ -9,8 +9,9 @@
  */
 
 import type { StoredCertEntry } from '@/network/devices/windows/CertStore';
+import type { X509Certificate } from '@/network/pki/X509Certificate';
 import type { HttpsServerConfig } from '@/network/http/https/HttpsServerSession';
 
-export function buildHttpsServerConfig(entry: StoredCertEntry, policy: Partial<HttpsServerConfig> = {}): HttpsServerConfig {
-  return { ...policy, serverCert: entry.cert, serverPrivateKey: entry.privateKey };
+export function buildHttpsServerConfig(entry: StoredCertEntry, policy: Partial<HttpsServerConfig> = {}, serverChain: readonly X509Certificate[] = []): HttpsServerConfig {
+  return { ...policy, serverCert: entry.cert, serverPrivateKey: entry.privateKey, serverChain };
 }

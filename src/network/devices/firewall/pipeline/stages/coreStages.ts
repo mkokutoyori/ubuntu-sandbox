@@ -61,6 +61,7 @@ export interface VdomServices {
   routes: RouteTable;
   objects: ObjectStore;
   policy: PolicyStore;
+  egressPolicy?: PolicyStore;
   evaluator: PolicyEvaluator;
   sessions: SessionTable;
   natPolicy?: NatPolicyStore;
@@ -101,6 +102,7 @@ export interface FirewallServices {
   vdomOf: (iface: string) => VdomServices;
   natOrder?: NatOrder;
   policyKeyedBy?: 'zone' | 'interface';
+  hasEgressPolicy?: (iface: string) => boolean;
   bridgedWith?: (ingress: string, egress: string) => boolean;
   intraSwitchPolicy?: (ingress: string) => IntraSwitchPolicy | undefined;
   macLookup?: (destination: MACAddress, ingress: string) => string | undefined;
@@ -257,6 +259,7 @@ export function createCoreStages(services: FirewallServices): PipelineStage[] {
     mtuCheckStage(services),
     egressZoneStage(services),
     policyLookupStage(services),
+    egressPolicyStage(services),
     authCheckStage(services),
     utmInspectStage(services),
     natSourceStage(services),
@@ -1168,6 +1171,28 @@ function policyLookupStage(services: FirewallServices): PipelineStage {
       context.trace.push({
         stage: 'policy-lookup', verdict: 'match', matchedRuleId: decision.rule.id,
       });
+      return Continue();
+    },
+  };
+}
+
+function egressPolicyStage(services: FirewallServices): PipelineStage {
+  return {
+    name: 'egress-policy',
+    apply(context) {
+      const packet = ipv4(context);
+      const store = vdom(services, context).egressPolicy;
+      if (!packet || !store || context.egressPort === undefined || services.hasEgressPolicy?.(context.egressPort) !== true) {
+        return proceed(context, 'egress-policy', 'unbound');
+      }
+      const decision = vdom(services, context).evaluator.evaluateExplicit(
+        store.ordered(), policyProbe(services, context, packet), packet.totalLength);
+      if (decision === null) return deny(context, 'egress-policy', 'implicit-deny');
+      if (isDenyAction(decision.action)) {
+        context.matchedPolicy = decision.rule;
+        return deny(context, 'egress-policy', 'policy-deny', decision.rule.id);
+      }
+      context.trace.push({ stage: 'egress-policy', verdict: 'match', matchedRuleId: decision.rule.id });
       return Continue();
     },
   };

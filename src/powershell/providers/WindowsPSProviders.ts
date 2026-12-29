@@ -19,8 +19,13 @@ import type { IisBinding } from '@/network/devices/windows/server/iis/IisBinding
 import { WindowsLapsAdapter } from './WindowsLapsAdapter';
 import { WSUS_PORT } from '@/network/devices/windows/server/wsus/WsusRole';
 import { configureIntranetServer } from '@/network/devices/windows/updates/WindowsUpdatePolicy';
-import { certToPem, pemToCert } from '@/network/pki/pem';
-import type { X509Certificate } from '@/network/pki/X509Certificate';
+import type { CaInstallationInfo, CaInstallationResultInfo, PfxExportResult, PfxImportResult } from './PSProviders';
+import { certToPem, fileTextToCert } from '@/network/pki/pem';
+import { isSelfSigned, type X509Certificate } from '@/network/pki/X509Certificate';
+import { decodePkcs12, encodePkcs12 } from '@/network/pki/der/Pkcs12Der';
+import { privateKeyPairsWith } from '@/network/pki/keyPairing';
+import { bytesToFileText, fileTextToBytes } from '@/crypto/encoding';
+import { systemRandom } from '@/crypto/random';
 import { certificateThumbprint } from '@/network/pki/thumbprint';
 import type { RouteRemovalFilter } from '@/network/devices/EndHost';
 import type { DnsLookupFailure } from '@/network/devices/windows/dnsLookupFailure';
@@ -3779,8 +3784,17 @@ class WindowsAdcsAdapter implements IAdcsProvider {
     return role;
   }
 
-  installCA(caCommonName: string): AdcsOpResult {
-    return this.requireRole('Install-AdcsCertificationAuthority').installCA(caCommonName);
+  installCA(installation: CaInstallationInfo): CaInstallationResultInfo {
+    const role = this.requireRole('Install-AdcsCertificationAuthority');
+    if (installation.caType.startsWith('Enterprise') && !this.pc.belongsToDomain()) {
+      return { ok: false, message: 'Install-AdcsCertificationAuthority : An enterprise certification authority requires a computer that belongs to an AD DS domain.' };
+    }
+    return installation.caType.endsWith('SubordinateCa') ? role.requestSubordinate(installation) : role.installCA(installation);
+  }
+
+  hostName(): string {
+    const { hostName, domainName } = this.pc.ipGlobalProperties();
+    return domainName === '' ? hostName : `${hostName}.${domainName}`;
   }
 
   listTemplates(): CaTemplateInfo[] {
@@ -3810,7 +3824,7 @@ class WindowsAdcsAdapter implements IAdcsProvider {
 // Windows SKU, not just servers with a role installed.
 
 const PKI_LOCATIONS: readonly string[] = ['LocalMachine', 'CurrentUser'];
-const PKI_STORES: readonly string[] = ['CA', 'My', 'Root'];
+const PKI_STORES: readonly string[] = ['CA', 'Disallowed', 'My', 'Root'];
 
 function storedCertificateInfo(c: X509Certificate, hasPrivateKey: boolean): StoredCertificateInfo {
   return {
@@ -3844,7 +3858,8 @@ class WindowsPkiAdapter implements IPkiProvider {
     if (name === undefined) return null;
     if (location.toLowerCase() !== 'localmachine') return [];
     const certificates = name === 'My' ? this.pc.getCertStore().list()
-      : name === 'Root' ? this.pc.getTrustedCertificateAuthorities() : [];
+      : name === 'Root' ? this.pc.getTrustedCertificateAuthorities()
+        : name === 'Disallowed' ? this.pc.getCertStore().listDisallowed() : this.pc.getCertStore().listIntermediates();
     return certificates.map(cert => storedCertificateInfo(cert, name === 'My'));
   }
 
@@ -3852,6 +3867,8 @@ class WindowsPkiAdapter implements IPkiProvider {
     if (location.toLowerCase() !== 'localmachine') return false;
     const wanted = thumbprint.toUpperCase();
     if (store.toLowerCase() === 'my') return this.pc.getCertStore().remove(wanted);
+    if (store.toLowerCase() === 'ca') return this.pc.getCertStore().removeIntermediate(wanted);
+    if (store.toLowerCase() === 'disallowed') return this.pc.getCertStore().allowAgain(wanted);
     if (store.toLowerCase() !== 'root') return false;
     const found = this.pc.getTrustedCertificateAuthorities().find((c) => certificateThumbprint(c) === wanted);
     return found !== undefined && this.pc.removeTrustedCertificateAuthority(found);
@@ -3864,18 +3881,53 @@ class WindowsPkiAdapter implements IPkiProvider {
   }
 
   readCertificate(text: string): StoredCertificateInfo | null {
-    const cert = pemToCert(text);
+    const cert = fileTextToCert(text);
     return cert === null ? null : storedCertificateInfo(cert, false);
   }
 
-  trustRootCertificate(pem: string): StoredCertificateInfo | null {
-    const cert = pemToCert(pem);
+  trustRootCertificate(text: string): StoredCertificateInfo | null {
+    const cert = fileTextToCert(text);
     if (cert === null) return null;
-    const known = this.pc.getTrustedCertificateAuthorities().some(
-      (anchor) => anchor.serialNumber === cert.serialNumber && anchor.subject === cert.subject,
-    );
-    if (!known) this.pc.addTrustedCertificateAuthority(cert);
+    this.pc.trustOnce(cert);
     return storedCertificateInfo(cert, false);
+  }
+
+  disallowCertificate(text: string): StoredCertificateInfo | null {
+    const cert = fileTextToCert(text);
+    if (cert === null) return null;
+    this.pc.getCertStore().disallow(cert);
+    return storedCertificateInfo(cert, false);
+  }
+
+  addIntermediateCertificate(text: string): StoredCertificateInfo | null {
+    const cert = fileTextToCert(text);
+    if (cert === null) return null;
+    this.pc.getCertStore().addIntermediate(cert);
+    return storedCertificateInfo(cert, false);
+  }
+
+  exportPfx(thumbprint: string, password: string, withChain: boolean): PfxExportResult {
+    const entry = this.pc.getCertStore().get(thumbprint);
+    if (entry === null) return { refused: 'no-key' };
+    if (entry.exportable === false) return { refused: 'not-exportable' };
+    const root = this.pc.getTrustedCertificateAuthorities();
+    const above = withChain ? this.pc.getCertStore().chainOf(entry.cert) : [];
+    const top = above.at(-1) ?? entry.cert;
+    const anchor = withChain ? root.find((candidate) => candidate.subject === top.issuer && candidate !== entry.cert) : undefined;
+    const contents = { certificates: [entry.cert, ...above, ...(anchor === undefined ? [] : [anchor])], key: entry.privateKey };
+    return { content: bytesToFileText(encodePkcs12(contents, password, systemRandom)) };
+  }
+
+  importPfx(content: string, password: string, exportable: boolean): PfxImportResult {
+    const read = decodePkcs12(fileTextToBytes(content), password);
+    if ('error' in read) return { refused: read.error };
+    const { certificates, key } = read.contents;
+    const own = key === undefined ? undefined : certificates.find((certificate) => privateKeyPairsWith(certificate.publicKey, key));
+    if (own !== undefined && key !== undefined) this.pc.getCertStore().add(own, key, exportable);
+    for (const certificate of certificates.filter((candidate) => candidate !== own)) {
+      if (!isSelfSigned(certificate)) this.pc.getCertStore().addIntermediate(certificate);
+    }
+    return { certificates: (own === undefined ? certificates : [own]).map((certificate) => storedCertificateInfo(certificate, certificate === own)) };
   }
 }
 
@@ -4183,7 +4235,7 @@ class WindowsRemotingAdapter implements IRemotingProvider {
     const stack = this.pc.getTcpStack();
     if (useSsl) {
       const outcome = probeTlsPeer(stack, target, port ?? WINRM_HTTPS_PORT, {
-        servername: name, trustAnchors: this.pc.getTrustedCertificateAuthorities(),
+        servername: name, trustAnchors: this.pc.certificateAnchors(),
       });
       return outcome.ok && outcome.verified ? null : { code: '2150859046', message: WINRM_UNREACHABLE };
     }

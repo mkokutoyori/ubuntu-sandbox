@@ -2,23 +2,22 @@ import type { CiscoRouter } from '@/network/devices/CiscoRouter';
 import type { CertificateAuthority } from '@/network/pki/CertificateAuthority';
 import { certToPem, pemToCsr } from '@/network/pki/pem';
 import { simulationNowMs } from '@/network/core/SystemClock';
+import { isInteractionPlanner } from '@/shell/interaction/CommandInteraction';
+import { InteractionPlanRunner } from '@/shell/interaction/InteractionPlanRunner';
 import { run } from './ezvpnClientLab';
 
-type Plan = { steps: Array<{ kind: string; accept?: (line: string, all: string[]) => { done: boolean; body?: string }; run?: (rt: object) => Promise<void> }> };
-
-export async function paste(router: CiscoRouter, line: string, text: string): Promise<string> {
-  const shell = (router as unknown as { shell: { interactionPlanFor(l: string, ctx: object): Plan | null } }).shell;
-  const plan = shell.interactionPlanFor(line, { mode: 'config', device: router });
+export async function paste(router: CiscoRouter, line: string, text: string, answer = 'yes'): Promise<string> {
+  const shell = router.getShell() as unknown;
+  const plan = isInteractionPlanner(shell) ? shell.interactionPlanFor(line, { mode: 'config', device: router }) : null;
   if (!plan) return 'NO-PLAN';
-  const lines: string[] = [];
-  let body = '';
-  for (const entry of [...text.split('\n'), 'quit']) {
-    const verdict = plan.steps[1].accept!(entry, lines);
-    if (verdict.done) { body = verdict.body ?? ''; break; }
-    lines.push(entry);
-  }
+  const runner = new InteractionPlanRunner(plan, (command) => router.executeCommand(command));
+  const typed = [...text.split('\n'), 'quit', answer];
   const printed: string[] = [];
-  await plan.steps[2].run!({ values: new Map([['pasted_certificate', body]]), output: (t: string) => printed.push(t) });
+  let progress = await runner.start();
+  while (progress.pending !== undefined) {
+    progress = await runner.provide(typed.shift() ?? '');
+    printed.push(...progress.lines);
+  }
   return printed.join('\n');
 }
 

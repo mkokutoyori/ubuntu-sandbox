@@ -20,7 +20,9 @@ export interface CurlOptions {
   tls13Ciphers: string | null;
   curves: string | null;
   cert: string | null;
+  certType: string | null;
   key: string | null;
+  keyType: string | null;
   keyPassphrase: string | null;
   silent: boolean;
   showError: boolean;
@@ -38,6 +40,7 @@ export interface CurlOptions {
   maxRedirs: number;
   resolve: CurlResolveEntry[];
   caCert: string | null;
+  crlFile: string | null;
   /** `-b` : un fichier de témoins à lire, ou une chaîne `nom=valeur`. */
   cookie: string | null;
   /** `-c` : où écrire le bocal en sortie. */
@@ -158,6 +161,7 @@ const LONG_WITH_ARG: Record<string, string> = {
   resolve: 'resolve',
   'max-redirs': 'max-redirs',
   cacert: 'cacert',
+  crlfile: 'crlfile',
   pinnedpubkey: 'pinnedpubkey',
   cookie: 'b',
   'cookie-jar': 'c',
@@ -178,7 +182,9 @@ const LONG_WITH_ARG: Record<string, string> = {
   'tls13-ciphers': 'tls13-ciphers',
   curves: 'curves',
   cert: 'E',
+  'cert-type': 'cert-type',
   key: 'key',
+  'key-type': 'key-type',
   pass: 'pass',
   url: 'url',
   'oauth2-bearer': 'oauth2-bearer',
@@ -240,7 +246,9 @@ function defaults(): CurlOptions {
     tls13Ciphers: null,
     curves: null,
     cert: null,
+    certType: null,
     key: null,
+    keyType: null,
     keyPassphrase: null,
     silent: false,
     showError: false,
@@ -259,6 +267,7 @@ function defaults(): CurlOptions {
     maxRedirs: 50,
     resolve: [],
     caCert: null,
+    crlFile: null,
     cookie: null,
     cookieJar: null,
     version: false,
@@ -430,6 +439,7 @@ function applyValued(
       break;
     }
     case 'cacert': opts.caCert = value; break;
+    case 'crlfile': opts.crlFile = value; break;
     case 'pinnedpubkey': opts.pinnedPublicKey = value; break;
     case 'tls-max': {
       const versions: Record<string, TlsProtocolVersion> = { '1.0': '1.0', '1.1': '1.1', '1.2': '1.2', '1.3': '1.3' };
@@ -441,7 +451,9 @@ function applyValued(
     case 'ciphers': opts.ciphers = value; break;
     case 'tls13-ciphers': opts.tls13Ciphers = value; break;
     case 'curves': opts.curves = value; break;
+    case 'cert-type': opts.certType = value; break;
     case 'key': opts.key = value; break;
+    case 'key-type': opts.keyType = value; break;
     case 'pass': opts.keyPassphrase = value; break;
     case 'url': opts.urls.push(value); break;
     case 'oauth2-bearer': opts.headers.unshift(`Authorization: Bearer ${value}`); break;

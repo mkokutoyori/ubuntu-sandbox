@@ -37,7 +37,7 @@ export interface PkiReply {
 
 export interface PkiClientDeps {
   tcp(): TcpStack;
-  resolve(host: string): string | null;
+  resolve(host: string): Promise<IPAddress | null>;
 }
 
 export class PkiEnrollmentClient {
@@ -46,7 +46,7 @@ export class PkiEnrollmentClient {
   private async call(
     endpoint: EnrollmentEndpoint, method: 'GET' | 'POST', query: string, body?: string,
   ): Promise<PkiReply> {
-    const address = IPAddress.tryParse(endpoint.host)?.toString() ?? this.deps.resolve(endpoint.host);
+    const address = (await this.deps.resolve(endpoint.host))?.toString() ?? null;
     if (address === null) {
       return { ok: false, error: `% Unable to resolve ${endpoint.host}`, status: 'NONE', transaction: null, body: '' };
     }

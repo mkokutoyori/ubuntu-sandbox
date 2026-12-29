@@ -12,17 +12,19 @@ import { sameSerial } from '@/network/pki/der/X509Der';
 import { fileTextToBytes } from '@/crypto/encoding';
 import type { X509Certificate } from '@/network/pki/X509Certificate';
 import {
+  pemToCrls,
   pemToCertChain, pemToPrivateKey, pemToEncryptedPrivateKey, isEncryptedPrivateKeyPem,
   pemToDhParameters, type DhParameters,
 } from '@/network/pki/pem';
 import {
-  fopenFailure, loadLocationsFailure, ticketKeyFromFile, crlsFromPem, buildClientVerifier, anchorsFromPem,
+  fopenFailure, loadLocationsFailure, ticketKeyFromFile, buildClientVerifier, anchorsFromPem,
   type ServerIdentity,
 } from '@/network/http/https/ServerTlsToolkit';
 import { resolveCipherList, type TlsProtocolVersion } from '@/network/tls/legacy/legacyCipherSuites';
 import {
   applySslConfCommand, createSslConfState, effectiveProtocols, formatSslConfError, parseGroupList,
 } from '@/network/tls/legacy/sslConf';
+import { certificateThumbprint } from '@/network/pki/thumbprint';
 import { privateKeyPairsWith } from '@/network/pki/keyPairing';
 import type { NginxServerBlock } from './NginxConfig';
 import type { NginxSslSettings } from './NginxSsl';
@@ -151,7 +153,7 @@ export function loadServerTls(
         return fail(`X509_LOOKUP_load_file("${settings.crl}") failed (SSL: ${fopenFailure(settings.crl)} `
           + 'error:05880002:x509 certificate routines::system lib)');
       }
-      crls = crlsFromPem(pem);
+      crls = pemToCrls(pem);
     }
     const anchors = anchorsFromPem(...anchorTexts);
     const ocsp = settings.ocsp !== 'off' && wire
@@ -274,7 +276,7 @@ export function loadServerTls(
   const extendedMasterSecret = state.extendedMasterSecret ?? undefined;
 
   const fingerprint = [
-    leafChain[0]?.serialNumber ?? '', leafChain[0]?.notAfter ?? '', key?.material ?? '', protocols.join(','), finalCipherList,
+    leafChain.map(certificateThumbprint).join(','), key?.material ?? '', protocols.join(','), finalCipherList,
     preferServerCiphers, finalGroups.join(','), sessionTickets, settings.sessionTimeout,
     settings.sessionCache.builtin, settings.sessionCache.shared?.name ?? '', settings.earlyData,
     settings.bufferSize, settings.ocsp, settings.ocspResponder, settings.staplingResponder, settings.staplingVerify, settings.verifyClient, settings.verifyDepth, settings.rejectHandshake,

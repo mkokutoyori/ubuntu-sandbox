@@ -122,7 +122,7 @@ describe('AsaFirewall — les niveaux de securite, sur le fil', () => {
 
   it('une ACL entrante sur inside ANNULE le permit implicite', async () => {
     const { fw, inside } = await buildLab();
-    fw.accessGroup('OUTSIDE_IN', 'GigabitEthernet0/0');
+    fw.bindPolicyToInterface('GigabitEthernet0/0');
 
     const out = await pingOnSimulatedClock(inside, 'ping -c 1 203.0.113.10');
 
@@ -134,7 +134,7 @@ describe('AsaFirewall — les niveaux de securite, sur le fil', () => {
     fw.getPolicyStore().append({
       id: 'A1', from: ['GigabitEthernet0/0'], to: ['GigabitEthernet0/1'], action: 'allow',
     });
-    fw.accessGroup('OUTSIDE_IN', 'GigabitEthernet0/0');
+    fw.bindPolicyToInterface('GigabitEthernet0/0');
 
     const out = await pingOnSimulatedClock(inside, 'ping -c 1 203.0.113.10');
 
