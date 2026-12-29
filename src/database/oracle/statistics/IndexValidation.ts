@@ -1,3 +1,4 @@
+import { largestOf } from '@/lib/longLists';
 import type { IndexMeta, StorageRow } from '../../engine/storage/BaseStorage';
 import type { TableMeta } from '../../engine/storage/BaseStorage';
 import { allocateExtents, storedValueLength } from '../storage/BlockModel';
@@ -59,7 +60,7 @@ export function validateIndex(idx: IndexMeta, meta: TableMeta, rows: readonly St
     branchBlocks,
     branchRowsLength,
     distinctKeys,
-    mostRepeatedKey: Math.max(0, ...keyCounts.values()),
+    mostRepeatedKey: largestOf(keyCounts.values(), 0),
     btreeSpace,
     usedSpace,
     percentUsed: Math.ceil((usedSpace / btreeSpace) * 100),

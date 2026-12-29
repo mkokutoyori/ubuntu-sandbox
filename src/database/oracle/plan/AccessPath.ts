@@ -194,7 +194,8 @@ export class AccessPathChooser {
     const probes = request.probes ?? [];
     const probeShare = probes.reduce((share, { column }) => share / (lookup({ table: null, column })?.distinct ?? table.rows), 1);
     const share = conjunctionSelectivity(request.conjuncts, lookup) * probeShare;
-    const indexes = this.statistics.usableIndexes(request.schema, request.table);
+    const readsNoIndex = request.indexUse === 'NONE' && request.conjuncts.length === 0 && probes.length === 0;
+    const indexes = readsNoIndex ? [] : this.statistics.usableIndexes(request.schema, request.table);
     const matched = indexes.map(index => ({ index, match: matchIndex(index, request.conjuncts, probes) }));
     const exact = matched.find(({ index, match }) => index.columns.length > 1 && match?.fullKey === true && match.access.length === request.conjuncts.length + probes.length);
     const measured = exact ?? matched.find(({ index, match }) => index.expressionsMeasured && match?.fullKey === true && request.conjuncts.length === 1 && !this.isColumn(request, index.columns[0]));

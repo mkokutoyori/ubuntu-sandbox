@@ -6,6 +6,7 @@
  */
 
 
+import { replaceContents } from '@/lib/longLists';
 import { ORACLE_CREATED_FILE_MODE } from './storage/OracleFileModes';
 import type { UtlFileStatus } from './UtlFileEngine';
 import { fileTextByteLength } from '@/crypto/encoding';
@@ -46,7 +47,7 @@ import { DEFAULT_BUFFER_CACHE, JAVA_POOL, LARGE_POOL, SGA_COMPONENTS, SHARED_IO_
 import { MountedControlFile } from './storage/MountedControlFile';
 import { inconsistentControlFiles, latestControlFileVersion, type ControlFileCopy, type ControlFileRecords } from './storage/ControlFileImage';
 import type { SavedInstanceRecords } from './persistence/SavedInstanceRecords';
-import { parseRedoStream, renderRedoStream } from './storage/RedoStream';
+import { parseRedoStream, redoStreamBytes, renderRedoStream } from './storage/RedoStream';
 import { declaredBytesOfImage, REDO_BLOCK_SIZE, redoBlocksHolding, redoBlocksOfFile } from './storage/OracleFileSize';
 import type { RecoveryRunner } from './commands/RecoveryRunner';
 import { derivedSessions } from './staticParameters';
@@ -1974,7 +1975,7 @@ export class OracleInstance {
     const current = this._redoLogGroups.find((group) => group.status === 'CURRENT') ?? this._redoLogGroups[0];
     const groups = this.redoGroupsAfter(this._checkpointScn);
     const first = groups[0] ?? current;
-    const bytes = pending.length === 0 ? 0 : renderRedoStream(pending).length;
+    const bytes = redoStreamBytes(pending);
     const segments = new Map<string, number>();
     for (const record of pending) if ('table' in record) {
       const name = `${record.schema}.${record.table}`;
@@ -2003,7 +2004,7 @@ export class OracleInstance {
 
   private redoBlockOf(group: RedoLogGroup, scn: number): number {
     const written = this._redoBuffer.filter((record) => record.scn > (group.firstScn ?? 0) && record.scn <= Math.min(scn, group.nextScn ?? Number.POSITIVE_INFINITY));
-    return 2 + (written.length === 0 ? 0 : Math.ceil(renderRedoStream(written).length / REDO_BLOCK_SIZE));
+    return 2 + Math.ceil(redoStreamBytes(written) / REDO_BLOCK_SIZE);
   }
 
   private onlineLogRecoveryEntry(group: RedoLogGroup): string {
@@ -2304,18 +2305,17 @@ export class OracleInstance {
 
   adoptSavedRecords(saved: SavedInstanceRecords): void {
     const runtime = this.getRuntimeState();
-    const refill = <T>(target: T[], source: readonly T[]): void => { target.splice(0, target.length, ...source); };
     this._redoSequence = saved.redo.sequence;
     this._currentRedoGroup = saved.redo.currentGroup;
     this._redoLogGroups = saved.redo.groups.map((group) => ({ ...group, members: [...group.members] }));
     this._standbyLogs = saved.redo.standbyGroups.map((group) => ({ ...group }));
     this._archivedThroughScn = saved.redo.archivedThroughScn;
     this._redoBuffer = parseRedoStream(saved.redo.stream);
-    refill(runtime.archivedLogs, saved.archivedLogs);
-    refill(runtime.logHistory, saved.logHistory);
-    refill(runtime.backups, saved.backups);
-    refill(runtime.backupCorruptions, saved.backupCorruptions);
-    refill(runtime.rmanStatus, saved.rmanStatus);
+    replaceContents(runtime.archivedLogs, saved.archivedLogs);
+    replaceContents(runtime.logHistory, saved.logHistory);
+    replaceContents(runtime.backups, saved.backups);
+    replaceContents(runtime.backupCorruptions, saved.backupCorruptions);
+    replaceContents(runtime.rmanStatus, saved.rmanStatus);
     if (saved.failures !== undefined) this.failures.load(saved.failures);
   }
 
@@ -2768,7 +2768,7 @@ export class OracleInstance {
     const record = this.getRuntimeState().archivedLogs.find(log => log.name === path && log.blocks === undefined);
     if (record === undefined) return;
     const onDisk = this.deviceFileStatus(path);
-    record.blocks = onDisk.kind === 'regular' ? redoBlocksOfFile(onDisk.size) : redoBlocksHolding(renderRedoStream(redo).length);
+    record.blocks = onDisk.kind === 'regular' ? redoBlocksOfFile(onDisk.size) : redoBlocksHolding(redoStreamBytes(redo));
   }
 
   getRedoLogGroups(): RedoLogGroup[] {

@@ -41,6 +41,7 @@ import type { UnitEditHost } from './linux/systemd/UnitEdit';
 import { plainPrompt, styledPrompt } from '@/bash/runtime/PromptString';
 import { restoreKernelAudit, saveKernelAudit } from './linux/audit/tools/LinuxAuditctlHost';
 import type { ByteRange } from './linux/VirtualFileSystem';
+import type { TextOnDemand } from '../core/DeferredContent';
 import { runXfreerdpOn } from './linux/commands/net/Xfreerdp';
 import type { PppInterface } from './linux/openfortivpn/PppdProcess';
 import type { XfreerdpOutcome } from '@/network/freerdp/Xfreerdp';
@@ -6644,6 +6645,10 @@ export abstract class LinuxMachine extends EndHost
     return this.executor.vfs.readFile(absPath);
   }
 
+  opensAsFileForEditor(path: string): boolean {
+    return this.executor.vfs.opensAsFile(this.executor.vfs.normalizePath(path, this.executor.getCwd()));
+  }
+
   editorPathKind(path: string): 'missing' | 'file' | 'directory' | 'device' | 'fifo' {
     return this.executor.editorPathKind(path);
   }
@@ -6882,13 +6887,15 @@ export abstract class LinuxMachine extends EndHost
   freeDiskBytes(path = '/'): number { return this.executor.vfs.freeBytes(path); }
 
   installSystemFile(
-    path: string, content: string, uid = 0, gid = 0, mode?: number,
+    path: string, content: string | TextOnDemand, uid = 0, gid = 0, mode?: number,
     options: { declaredSizeBytes?: number; keepsOverwrittenRanges?: boolean; placedByRoot?: boolean } = {},
   ): boolean {
     const absPath = this.executor.vfs.normalizePath(path, this.executor.getCwd());
     const overwritten = options.keepsOverwrittenRanges === true ? this.executor.vfs.overwrittenRanges(absPath) : [];
     const [writerUid, writerGid] = options.placedByRoot === true ? [0, 0] : [uid, gid];
-    const written = this.executor.vfs.writeFile(absPath, content, writerUid, writerGid, 0o022, false, options.declaredSizeBytes);
+    const written = typeof content === 'string'
+      ? this.executor.vfs.writeFile(absPath, content, writerUid, writerGid, 0o022, false, options.declaredSizeBytes)
+      : this.executor.vfs.writeTextOnDemand(absPath, content, writerUid, writerGid, 0o022, options.declaredSizeBytes);
     if (written && options.placedByRoot === true) this.executor.vfs.chown(absPath, uid, gid);
     if (written && overwritten.length > 0) this.executor.vfs.setOverwrittenRanges(absPath, overwritten);
     if (written && mode !== undefined) this.executor.vfs.chmod(absPath, mode);
@@ -6951,12 +6958,20 @@ export abstract class LinuxMachine extends EndHost
 
   /** DAC-checked read as `oracle`; null on absence OR permission denied. */
   readFileAsOracle(path: string): string | null {
+    const opened = this.fileOpenedAsOracle(path);
+    return opened === null ? null : this.executor.vfs.readFile(opened);
+  }
+
+  firstLineAsOracle(path: string): string | null {
+    const opened = this.fileOpenedAsOracle(path);
+    return opened === null ? null : this.executor.vfs.firstLineAt(opened);
+  }
+
+  private fileOpenedAsOracle(path: string): string | null {
     const abs = this.executor.vfs.normalizePath(path, this.executor.getCwd());
     const p = this.executor.vfs.path(abs, '/', this.oracleOsActor());
-    if (!p.isFile()) return null;
     // Opening a file needs search (x) on its directory and read (r) on it.
-    if (!p.parent().canExecute() || !p.canRead()) return null;
-    return this.executor.vfs.readFile(abs);
+    return p.isFile() && p.parent().canExecute() && p.canRead() ? abs : null;
   }
 
   /** DAC-checked write as `oracle`; the created file is owned oracle:oinstall. */

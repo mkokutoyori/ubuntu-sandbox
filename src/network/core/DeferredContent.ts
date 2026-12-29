@@ -10,8 +10,14 @@ export interface BytesOnDemand {
   read(): Uint8Array;
 }
 
+export interface TextOnDemand {
+  readonly firstLine: string;
+  read(): string;
+}
+
 const pending = new WeakMap<ContentHolder, () => string>();
 const inBytes = new WeakMap<ContentHolder, BytesOnDemand>();
+const inText = new WeakMap<ContentHolder, TextOnDemand>();
 
 export function isContentDeferred(holder: ContentHolder): boolean {
   return pending.has(holder) && !inBytes.has(holder);
@@ -44,9 +50,42 @@ export function holdBytes(holder: ContentHolder, bytes: BytesOnDemand): void {
   inBytes.set(holder, bytes);
 }
 
+export function textOnDemand(firstLine: string, produce: () => string): TextOnDemand {
+  let produced: WeakRef<{ readonly text: string }> | null = null;
+  return {
+    firstLine,
+    read(): string {
+      const known = produced?.deref();
+      if (known !== undefined) return known.text;
+      const text = produce();
+      produced = new WeakRef({ text });
+      return text;
+    },
+  };
+}
+
+export function holdText(holder: ContentHolder, text: TextOnDemand, declaredSize: number): void {
+  forgetDeferral(holder);
+  holder.size = declaredSize;
+  inText.set(holder, text);
+  Object.defineProperty(holder, 'content', {
+    configurable: true,
+    enumerable: true,
+    get: () => text.read(),
+    set(value: string) {
+      settle(holder, value);
+    },
+  });
+}
+
+export function firstLineOf(holder: ContentHolder): string {
+  return inText.get(holder)?.firstLine ?? holder.content.split('\n', 1)[0];
+}
+
 export function forgetDeferral(holder: ContentHolder): void {
   pending.delete(holder);
   inBytes.delete(holder);
+  inText.delete(holder);
 }
 
 function settle(holder: ContentHolder, value: string): void {
@@ -78,6 +117,11 @@ export function copyContent(from: ContentHolder, to: ContentHolder): void {
   const bytes = inBytes.get(from);
   if (bytes !== undefined) {
     holdBytes(to, bytes);
+    return;
+  }
+  const text = inText.get(from);
+  if (text !== undefined) {
+    holdText(to, text, from.size);
     return;
   }
   if (produce === undefined) {

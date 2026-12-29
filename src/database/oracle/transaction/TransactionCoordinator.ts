@@ -11,7 +11,6 @@
  * writers were active on the same table.
  */
 
-import { copyWithSerial } from '../../engine/storage/RowIdentity';
 import type { StorageRow } from '../../engine/storage/BaseStorage';
 import { restoreRows, type UndoRecord } from './TransactionManager';
 
@@ -51,7 +50,7 @@ export class TransactionCoordinator {
     }
     if (!records) return null;
     records.sort((a, b) => b.seq - a.seq);
-    const rows = physicalRows().map(copyWithSerial);
+    const rows = [...physicalRows()];
     restoreRows(rows, records);
     return rows;
   }

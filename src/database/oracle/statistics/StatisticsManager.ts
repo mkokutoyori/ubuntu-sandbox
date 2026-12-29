@@ -196,12 +196,30 @@ function compareKeyParts(left: CellValue, right: CellValue): number {
   return one < other ? -1 : one > other ? 1 : 0;
 }
 
-function compareKeys(left: readonly CellValue[], right: readonly CellValue[]): number {
-  for (const [at, part] of left.entries()) {
-    const order = compareKeyParts(part, right[at]);
+function compareRowsOn(positions: readonly number[], left: StorageRow, right: StorageRow): number {
+  for (const at of positions) {
+    const order = at < 0 ? 0 : compareKeyParts(left[at], right[at]);
     if (order !== 0) return order;
   }
   return 0;
+}
+
+const keyTextOf = (row: StorageRow, at: number): string => (at >= 0 ? String(row[at] ?? '') : '');
+
+function distinctKeysOf(rows: readonly StorageRow[], [first, ...others]: readonly number[]): number {
+  const seen = new Set<string>();
+  for (const row of rows) {
+    let key = keyTextOf(row, first);
+    for (const at of others) key += `\x00${keyTextOf(row, at)}`;
+    seen.add(key);
+  }
+  return seen.size;
+}
+
+function storedBytesOf(rows: readonly StorageRow[], at: number, typeName: string): number {
+  let bytes = 0;
+  for (const row of rows) bytes += storedValueLength(row[at], typeName);
+  return bytes;
 }
 
 export class StatisticsManager {
@@ -261,7 +279,7 @@ export class StatisticsManager {
     if (meta === undefined) return undefined;
     const rows = this.storage.getRows(owner, table).slice(0, sampledRows);
     if (rows.length === 0) return 0;
-    const total = rows.reduce((sum, row) => sum + meta.columns.reduce((length, column, at) => length + storedValueLength(row[at], column.dataType.name), 0), 0);
+    const total = meta.columns.reduce((sum, column, at) => sum + storedBytesOf(rows, at, column.dataType.name), 0);
     return Math.round(total / rows.length);
   }
 
@@ -285,21 +303,19 @@ export class StatisticsManager {
     owner: string, idx: IndexMeta, meta: TableMeta, rows: readonly StorageRow[], avgRowLen: number, now: Date, sampleRatio: number,
   ): IndexStatistics {
     const colIndices = this.indexedPositions(idx, meta);
-    const keyTuples = rows.map((r) => colIndices.map((ci) => ci >= 0 ? String(r[ci] ?? '') : '').join('\x00'));
-    const distinctKeys = idx.unique ? rows.length : Math.max(1, new Set(keyTuples).size);
-    const keyLength = rows.length === 0 ? 0 : colIndices.reduce((sum, ci) => sum + (ci < 0 ? 0 : rows.reduce((total, row) => total + storedValueLength(row[ci], meta.columns[ci].dataType.name), 0) / rows.length), 0);
+    const distinctKeys = idx.unique ? rows.length : Math.max(1, distinctKeysOf(rows, colIndices));
+    const keyLength = rows.length === 0 ? 0 : colIndices.reduce((sum, ci) => sum + (ci < 0 ? 0 : storedBytesOf(rows, ci, meta.columns[ci].dataType.name) / rows.length), 0);
     const leafBlocks = indexLeafBlocks(rows.length, keyLength);
     const bLevel = leafBlocks <= 1 ? 0 : Math.ceil(Math.log(leafBlocks) / Math.log(320));
     const avgLeafBlocksPerKey = Math.max(1, Math.round(leafBlocks / distinctKeys));
     const perBlock = rowsPerBlock(avgRowLen);
     const dataBlocks = Math.max(1, Math.ceil(rows.length / perBlock));
     const avgDataBlocksPerKey = Math.max(1, Math.round(dataBlocks / distinctKeys));
-    const indexed = rows
-      .map((row, at) => ({ key: colIndices.map(ci => (ci >= 0 ? row[ci] : null)), block: Math.floor(at / perBlock) }))
-      .sort((left, right) => compareKeys(left.key, right.key));
-    let clusterFactor = indexed.length > 0 ? 1 : 0;
-    for (let i = 1; i < indexed.length; i++) {
-      if (indexed[i].block !== indexed[i - 1].block) clusterFactor++;
+    const inKeyOrder = rows.map((_row, at) => at).sort((left, right) => compareRowsOn(colIndices, rows[left], rows[right]));
+    const blockOf = (place: number): number => Math.floor(inKeyOrder[place] / perBlock);
+    let clusterFactor = rows.length > 0 ? 1 : 0;
+    for (let i = 1; i < inKeyOrder.length; i++) {
+      if (blockOf(i) !== blockOf(i - 1)) clusterFactor++;
     }
     return new IndexStatistics(
       owner, idx.name, meta.name.toUpperCase(), bLevel, leafBlocks, distinctKeys, avgLeafBlocksPerKey, avgDataBlocksPerKey,

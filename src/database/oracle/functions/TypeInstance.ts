@@ -23,6 +23,7 @@ const restoredValue = (value: unknown): unknown => {
 };
 
 export function parseCells(text: string): unknown {
+  if (!text.includes('"$type"')) return JSON.parse(text);
   return JSON.parse(text, (_key, value: unknown) => {
     if (!isSavedInstance(value)) return value;
     const [owner, typeName, kind, attributes, values, shown, elementLength] = value.$type;

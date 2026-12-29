@@ -15,7 +15,7 @@ import type { FileCapabilitySet } from './security/FileCapabilities';
 import { UFW_PACKAGE_FILES } from './netfilter/UfwPackageFiles';
 import { UFW_RULES_FILES, UFW_SHARED_RULES_DIRECTORY } from './netfilter/UfwInit';
 import { compactBytes } from '@/network/core/nulRuns';
-import { bytesHeldBy, bytesOnDemand, holdsBytes, deferContent, forgetDeferral, holdBytes, type BytesOnDemand } from '@/network/core/DeferredContent';
+import { bytesHeldBy, bytesOnDemand, holdsBytes, deferContent, firstLineOf, forgetDeferral, holdBytes, holdText, type BytesOnDemand, type TextOnDemand } from '@/network/core/DeferredContent';
 import { UBUNTU_2204_SSH_CONFIG } from '@/network/protocols/ssh/client/UbuntuSshClientConfigFile';
 import { bytesToFileText, concatBytes, fileTextByteLength, fileTextToBytes, joinFileText } from '@/crypto/encoding';
 /**
@@ -1991,6 +1991,27 @@ export class VirtualFileSystem {
     }
 
     return false;
+  }
+
+  writeTextOnDemand(path: string, text: TextOnDemand, uid: number, gid: number, umask: number, declaredSizeBytes: number | undefined): boolean {
+    const plainly = declaredSizeBytes !== undefined && this.sizeCeiling === null && !this.remoteFor(path) && !this.isWatched(path);
+    const existing = plainly ? this.resolveInode(path) : null;
+    if (!plainly || (existing !== null && (existing.type !== 'file' || existing.generator !== undefined))) return this.writeFile(path, text.read(), uid, gid, umask, false, declaredSizeBytes);
+    if (!this.writeFile(path, text.firstLine, uid, gid, umask, false, declaredSizeBytes)) return false;
+    const written = existing ?? this.resolveInode(path);
+    if (written !== null) holdText(written, text, declaredSizeBytes);
+    return true;
+  }
+
+  opensAsFile(path: string): boolean {
+    const inode = this.remoteFor(path) ? null : this.resolveInode(path);
+    return inode?.type === 'file' || this.readFile(path, false) !== null;
+  }
+
+  firstLineAt(path: string): string | null {
+    const inode = this.remoteFor(path) ? null : this.resolveInode(path);
+    if (inode?.type === 'file' && inode.generator === undefined) return firstLineOf(inode);
+    return this.readFile(path)?.split('\n', 1)[0] ?? null;
   }
 
   private chownRefusal(owner: number, uid: number | null, gid: number | null, actor: AppendActor): string | null {

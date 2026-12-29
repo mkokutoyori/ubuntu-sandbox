@@ -1,4 +1,5 @@
 import { parseCells } from '../functions/TypeInstance';
+import { writtenBytes, writtenBytesOfRows } from './WrittenRows';
 import type { StorageRow } from '../../engine/storage/BaseStorage';
 import type { UndoRecord } from '../transaction/TransactionManager';
 import type { TablespacePayload, SerializedTable } from '../OracleStorage';
@@ -18,6 +19,18 @@ const PAYLOAD_MARKER = 'ORACLE-REDO-STREAM';
 
 export function renderRedoStream(records: readonly RedoRecord[]): string {
   return records.length === 0 ? '' : `${PAYLOAD_MARKER} ${JSON.stringify(records)}\n`;
+}
+
+function recordBytes(record: RedoRecord): number {
+  if (record.kind !== 'segment' || record.after === null) return writtenBytes(JSON.stringify(record)).plain;
+  const { rows } = record.after;
+  const described = writtenBytes(JSON.stringify({ ...record, after: { ...record.after, rows: [] } })).plain;
+  return described - writtenBytesOfRows([]).plain + writtenBytesOfRows(rows).plain;
+}
+
+export function redoStreamBytes(records: readonly RedoRecord[]): number {
+  if (records.length === 0) return 0;
+  return writtenBytes(`${PAYLOAD_MARKER} []\n`).plain + records.length - 1 + records.reduce((sum, record) => sum + recordBytes(record), 0);
 }
 
 export function parseRedoStream(text: string | null): RedoRecord[] {

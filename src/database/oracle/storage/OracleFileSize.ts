@@ -15,13 +15,17 @@ export function redoBlocksHolding(bytes: number): number {
   return Math.max(1, Math.ceil(bytes / REDO_BLOCK_SIZE));
 }
 
+export function archivedLogBytesOnDisk(textBytes: number): number {
+  return (redoBlocksHolding(textBytes) + 1) * REDO_BLOCK_SIZE;
+}
+
 export function redoBlocksOfFile(bytesOnDisk: number): number {
   return Math.max(1, Math.ceil(bytesOnDisk / REDO_BLOCK_SIZE) - 1);
 }
 
 export function declaredBytesOfImage(body: string): number | undefined {
   if (hasControlFileBanner(body)) return (CONTROL_FILE_BLOCKS + 1) * CONTROL_FILE_BLOCK_BYTES;
-  if (body.startsWith('[ORACLE ARCHIVED REDO LOG ')) return (redoBlocksHolding(fileTextByteLength(body)) + 1) * REDO_BLOCK_SIZE;
+  if (body.startsWith('[ORACLE ARCHIVED REDO LOG ')) return archivedLogBytesOnDisk(fileTextByteLength(body));
   const label = FILE_LABEL.exec(body);
   if (label === null) return undefined;
   const bytes = label[1].endsWith('FILE') ? datafileBytesOnDisk(label[2]) : parseSize(label[2]) + REDO_BLOCK_SIZE;

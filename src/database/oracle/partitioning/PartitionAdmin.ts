@@ -1,3 +1,4 @@
+import { replaceContents } from '@/lib/longLists';
 import type { BaseStorage, CellValue, PartitionBound, PartitionMeta, StorageRow, TableMeta } from '../../engine/storage/BaseStorage';
 import type { Expression } from '../../engine/parser/ASTNode';
 import { OracleError } from '../../engine/types/DatabaseError';
@@ -135,7 +136,7 @@ export class PartitionAdmin {
   private removeSubpartitionRows(meta: TableMeta, schema: string, table: string, at: { partition: number; sub: number }): void {
     this.storage.rewriteRows(schema, table, rows => {
       const kept = rows.filter(row => !(locatePartition(meta, row) === at.partition && locateSubpartition(meta, row, at.partition) === at.sub));
-      rows.splice(0, rows.length, ...kept);
+      replaceContents(rows, kept);
     });
   }
 
@@ -273,7 +274,7 @@ export class PartitionAdmin {
   private removeRows(meta: TableMeta, schema: string, table: string, index: number): void {
     this.storage.rewriteRows(schema, table, rows => {
       const kept = rows.filter(row => locatePartition(meta, row) !== index);
-      rows.splice(0, rows.length, ...kept);
+      replaceContents(rows, kept);
     });
   }
 
@@ -320,8 +321,8 @@ export class PartitionAdmin {
     const refusal = exchangeRefusal(meta, other, { partition: outgoing.length > 0, table: incoming.length > 0 }, indexesDiffer, refusals);
     if (refusal !== null) fail(refusal.template, ...refusal.values);
     if (validation && !incoming.every(belongs)) fail(refusals.rows);
-    this.storage.rewriteRows(meta.schema, meta.name, rows => { rows.splice(0, rows.length, ...rows.filter(row => !belongs(row)), ...incoming); });
-    this.storage.rewriteRows(other.schema, other.name, rows => { rows.splice(0, rows.length, ...outgoing); });
+    this.storage.rewriteRows(meta.schema, meta.name, rows => replaceContents(rows, rows.filter(row => !belongs(row)).concat(incoming)));
+    this.storage.rewriteRows(other.schema, other.name, rows => replaceContents(rows, outgoing));
   }
 
   coalescePartition(meta: TableMeta): void {
