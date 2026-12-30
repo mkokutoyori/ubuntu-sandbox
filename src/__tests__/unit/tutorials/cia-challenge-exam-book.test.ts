@@ -6,9 +6,10 @@
  */
 import { describeExamBook } from '@/__tests__/support/examBook';
 
+const WEIGHTS = { A: 30, B: 22, C: 30, D: 38, E: 30 };
+
 describeExamBook({
   title: 'the CIA Challenge Exam book',
   folder: 'cia-challenge-exam-pour-les-cisa',
-  mockExams: ['examen-blanc', 'examen-blanc-2'],
-  weights: { A: 30, B: 22, C: 30, D: 38, E: 30 },
+  mockExams: { 'examen-blanc': WEIGHTS, 'examen-blanc-2': WEIGHTS },
 });

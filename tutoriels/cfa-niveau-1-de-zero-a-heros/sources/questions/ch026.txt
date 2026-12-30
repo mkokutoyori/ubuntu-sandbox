@@ -1,0 +1,17 @@
+# C1
+Une entreprise encaisse en novembre un abonnement annuel qui commence en janvier. Que montre son bilan au 31 décembre ?
++ Une dette, pour le service encore à rendre | C'est un produit constaté d'avance.
+- Un produit, puisque l'argent est encaissé | La vente se constate quand le service est rendu.
+- Une créance sur le client | Le client a déjà payé : il ne doit rien.
+
+# C1
+Une entreprise achète une machine de 100 en payant 30 comptant et en empruntant le reste. Quel est l'effet immédiat ?
++ Les actifs et les dettes augmentent de 70. | La machine ajoute 100, la trésorerie retire 30, la dette ajoute 70.
+- Les actifs augmentent de 100, les capitaux propres de 30. | Payer avec sa trésorerie n'enrichit pas les propriétaires.
+- Les actifs ne changent pas. | Ce serait vrai si tout avait été payé comptant.
+
+# C1
+Un auditeur estime que les comptes ne présentent pas une image sincère de l'entreprise. Quelle opinion rend-il ?
++ Une opinion défavorable | C'est la plus sévère : les comptes ne respectent pas les normes dans leur ensemble.
+- Une opinion avec réserve | Elle vise un point limité, dans des comptes par ailleurs sincères.
+- Une impossibilité d'exprimer une opinion | Elle signifie que l'auditeur n'a pas pu réunir assez d'éléments.

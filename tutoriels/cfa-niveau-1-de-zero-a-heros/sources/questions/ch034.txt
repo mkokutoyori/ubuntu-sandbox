@@ -1,0 +1,17 @@
+# C8
+Un preneur sous IFRS signe un contrat de 3 ans, à 50 par an en fin d'année. Son taux est de 5 %. Quelle est la charge d'intérêts de la première année ?
++ {{= 50*annuity(0.05,3)*0.05 ; 2}} | La dette initiale est de {{= 50*annuity(0.05,3) ; 2}} ; on prend 5 %.
+- {{= 150*0.05 ; 2}} | On a appliqué le taux à la somme des loyers, sans l'actualiser.
+- {{= 50 ; 2}} | C'est le loyer entier, qui rembourse aussi une partie de la dette.
+
+# C8
+Dans quel régime de retraite le salarié supporte-t-il le risque des placements ?
++ À cotisations définies | L'entreprise ne doit que ses versements ; la rente dépend des marchés.
+- À prestations définies | L'entreprise y promet une rente, donc elle porte le risque.
+- Dans les deux | La répartition du risque est justement ce qui les distingue.
+
+# C8
+Une entreprise attribue des options valant 900 000 euros, acquises en trois ans. Quel est l'effet la première année ?
++ Une charge de 300 000 euros, sans sortie de trésorerie | La valeur est répartie sur la période d'acquisition.
+- Une charge de 900 000 euros, sans sortie de trésorerie | La charge s'étale sur les trois ans de présence exigés.
+- Aucune charge avant l'exercice des options | Les normes imposent une charge dès l'attribution, étalée ensuite.

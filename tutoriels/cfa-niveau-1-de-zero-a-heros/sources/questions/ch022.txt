@@ -1,0 +1,23 @@
+# M5
+En un jour, un ouvrier du pays A produit 10 chaises ou 5 tables ; un ouvrier du pays B, 6 chaises ou 2 tables. Qui a l'avantage comparatif dans les chaises ?
++ Le pays B | Une chaise lui coûte 1/3 de table, contre 1/2 dans le pays A.
+- Le pays A, car il en produit davantage | C'est un avantage absolu, qui ne décide pas de la spécialisation.
+- Aucun des deux | Les coûts d'opportunité sont différents, donc chacun a un avantage comparatif.
+
+# M5
+Un pays n'arrive plus à payer ses importations, faute de devises. Vers quelle organisation se tourne-t-il d'abord ?
++ Le Fonds monétaire international | Il accorde des financements lors des crises de balance des paiements.
+- La Banque mondiale | Elle finance surtout des projets de développement à long terme.
+- L'Organisation mondiale du commerce | Elle s'occupe des règles du commerce et des litiges.
+
+# M5
+Quelle restriction laisse la rente aux producteurs étrangers ?
++ Une restriction volontaire d'exportation | Ils vendent moins, mais plus cher, et gardent la différence.
+- Un droit de douane | La différence de prix va à l'État importateur.
+- Une subvention à l'exportation | Elle aide les producteurs du pays qui la verse.
+
+# M5
+Des pays suppriment les barrières entre eux, adoptent un tarif extérieur commun et laissent circuler travailleurs et capitaux, sans plus. Quel est cet accord ?
++ Un marché commun | La libre circulation des facteurs le distingue de l'union douanière.
+- Une union douanière | Elle s'arrête au tarif extérieur commun.
+- Une union économique | Elle exigerait en plus des politiques et des institutions communes.

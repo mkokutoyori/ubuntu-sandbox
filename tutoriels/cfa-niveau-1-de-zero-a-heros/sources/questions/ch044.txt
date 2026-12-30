@@ -1,0 +1,23 @@
+# F6
+Une entreprise a 300 M€ de dette à 5 % et une capitalisation de 700 M€, avec un rendement exigé de 11 %. L'impôt est de 20 %. Quel est son WACC ?
++ {{= 0.3*4+0.7*11 ; 1}} % | 0,3 × 5 × 0,8 + 0,7 × 11.
+- {{= 0.3*5+0.7*11 ; 1}} % | On a oublié l'économie d'impôt sur les intérêts.
+- {{= 8 ; 1}} % | C'est la moyenne simple des deux taux, sans pondération ni impôt.
+
+# F6
+Selon Modigliani et Miller, sans impôt, que se passe-t-il quand une entreprise remplace des actions par de la dette ?
++ Le coût des fonds propres monte, le WACC ne change pas. | L'avantage de la dette moins chère est exactement compensé.
+- Le WACC baisse, car la dette est moins chère. | Ce serait oublier que les actionnaires exigent davantage.
+- La valeur de l'entreprise augmente du taux d'impôt fois la dette. | C'est le résultat **avec** impôt.
+
+# F6
+La valeur d'une entreprise sans dette serait de 500. Elle emprunte 200, au taux d'impôt de 25 %. La valeur actuelle des coûts de détresse est de 15. Quelle est sa valeur ?
++ 535 | 500 + 0,25 × 200 − 15.
+- 550 | On a oublié les coûts de détresse.
+- 485 | On a oublié l'avantage fiscal.
+
+# F6
+Selon la théorie de la hiérarchie des financements, quelle source une entreprise utilise-t-elle en dernier ?
++ L'émission d'actions | Elle envoie le signal que les dirigeants jugent peut-être le cours trop élevé.
+- Les bénéfices conservés | Ils viennent en premier : ils ne demandent rien à personne.
+- La dette | Elle passe avant les actions, car elle révèle moins d'incertitude.

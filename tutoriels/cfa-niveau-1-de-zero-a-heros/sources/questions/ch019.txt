@@ -1,0 +1,17 @@
+# M2
+Au tout début d'une reprise, que font en général les entreprises ?
++ Elles augmentent les heures avant d'embaucher. | Elles attendent d'être sûres que la reprise dure.
+- Elles construisent de nouvelles usines. | Les gros investissements viennent plus tard, en pleine expansion.
+- Elles embauchent massivement, avant toute hausse des ventes. | L'emploi suit l'activité avec retard.
+
+# M2
+Lequel de ces indicateurs est avancé ?
++ Les permis de construire | Ils précèdent les travaux, donc l'activité.
+- La durée moyenne du chômage | Elle réagit après le retournement : c'est un indicateur retardé.
+- La production industrielle | Elle évolue en même temps que l'activité : elle est coïncidente.
+
+# M2
+Le ratio des stocks sur les ventes augmente fortement après plusieurs années de croissance. Que faut-il craindre ?
++ Une baisse de la production | Les entreprises vont réduire leurs stocks en produisant moins qu'elles ne vendent.
+- Une accélération de la production | Elle viendrait plutôt d'un ratio très bas, qu'il faudrait regarnir.
+- Une pénurie de marchandises | Un ratio élevé signale au contraire un excès de marchandises.

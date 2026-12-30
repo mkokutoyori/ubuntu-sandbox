@@ -1,0 +1,17 @@
+# Q1
+Un gérant reçoit de ses clients un gros versement juste avant une forte baisse du marché. Quelle affirmation est juste ?
++ Son rendement pondéré par l'argent est inférieur à celui pondéré par le temps. | La mauvaise période pèse plus lourd, car plus d'argent y était exposé.
+- Les deux mesures sont égales, car les titres détenus sont les mêmes. | Elles ne sont égales que sans flux, ou si les rendements sont constants.
+- Son rendement pondéré par le temps baisse à cause de ce versement. | Le TWR ignore la taille et la date des versements.
+
+# Q1
+Deux actions composent un indice pondéré par les prix : A passe de 50 à 60, B de 10 à 8. A a 100 titres, B en a 1 000. Quel est le rendement de l'indice ?
++ {{= (68/60-1)*100 ; 1}} % | (60 + 8) ÷ (50 + 10) − 1 : le nombre de titres n'intervient pas.
+- {{= 0 ; 1}} % | C'est la moyenne de +20 % et de −20 %, donc l'indice équipondéré.
+- {{= ((6000+8000)/(5000+10000)-1)*100 ; 1}} % | C'est le rendement pondéré par la capitalisation.
+
+# Q1
+Quel type d'indice exige le plus de rééquilibrages ?
++ Équipondéré | Les poids s'écartent de l'égalité dès que les prix bougent.
+- Pondéré par la capitalisation | Les poids suivent les prix d'eux-mêmes.
+- Pondéré par les prix | Les poids y suivent aussi les prix, sans intervention.

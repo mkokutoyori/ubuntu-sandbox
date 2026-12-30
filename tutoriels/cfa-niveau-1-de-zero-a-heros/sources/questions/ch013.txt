@@ -1,0 +1,17 @@
+# Q6
+Un portefeuille contient 70 % de l'actif X (écart type de 20 %) et 30 % de l'actif Y (écart type de 10 %). La corrélation est de 0,3. Quel est l'écart type du portefeuille ?
++ {{= sqrt(196+9+2*0.7*0.3*0.3*200) ; 2}} % | Racine de 14² + 3² + 2 × 14 × 3 × 0,3.
+- {{= 17 ; 2}} % | C'est la moyenne pondérée des écarts types, juste seulement si la corrélation vaut 1.
+- {{= sqrt(205) ; 2}} % | On a oublié le terme croisé, comme si la corrélation était nulle.
+
+# Q6
+Quel point sépare la partie efficiente de la partie inefficiente de la frontière de variance minimale ?
++ Le portefeuille global de variance minimale | Au-dessus de lui, on obtient plus de rendement pour chaque niveau de risque.
+- Le portefeuille de marché | Il est sur la frontière efficiente, au point de contact avec la CML.
+- L'actif sans risque | Il n'est pas sur la frontière des actifs risqués.
+
+# Q6
+Deux investisseurs d'accord sur les prévisions ont des aversions au risque différentes. Selon la théorie, en quoi leurs portefeuilles diffèrent-ils ?
++ Par la part placée dans l'actif sans risque. | Ils détiennent le même portefeuille risqué, à des doses différentes.
+- Par la composition de leur portefeuille risqué. | C'est le même pour tous : le point de contact de la droite.
+- Par la pente de leur droite d'allocation. | La pente dépend des actifs, pas de la personne.

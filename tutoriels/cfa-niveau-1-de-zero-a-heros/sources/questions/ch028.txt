@@ -1,0 +1,17 @@
+# C2
+Une entreprise a 2 millions d'actions au 1ᵉʳ janvier. Elle en émet 600 000 le 1ᵉʳ mai, puis divise chaque action en deux le 1ᵉʳ octobre. Quel est le nombre moyen pondéré ?
++ 4 800 000 | (2 000 000 + 600 000 × 8/12) × 2 : la division s'applique à toute l'année.
+- 2 400 000 | On a oublié la division.
+- 3 050 000 | On a pondéré la division sur trois mois, alors qu'elle est rétroactive.
+
+# C2
+Une entreprise a un résultat net de 6 M€ et 2 millions d'actions. Des obligations convertibles, payant 300 000 euros d'intérêts, donneraient 200 000 actions. L'impôt est de 30 %. Quel est l'EPS dilué ?
++ {{= 6.21/2.2 ; 2}} | (6 + 0,3 × 0,70) ÷ 2,2.
+- {{= 6.3/2.2 ; 2}} | On a oublié de retirer l'économie d'impôt sur les intérêts.
+- {{= 6/2.2 ; 2}} | On a oublié de remettre les intérêts supprimés par la conversion.
+
+# C2
+Une entreprise a accordé 100 000 options au prix d'exercice de 25 euros. Le cours moyen est de 40 euros. Combien d'actions la méthode du rachat ajoute-t-elle ?
++ 37 500 | 100 000 × (40 − 25) ÷ 40.
+- 62 500 | C'est le nombre d'actions que l'entreprise rachèterait avec l'argent reçu.
+- 100 000 | On a oublié le rachat financé par le prix d'exercice.
