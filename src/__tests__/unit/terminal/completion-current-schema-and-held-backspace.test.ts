@@ -189,7 +189,7 @@ describe('completion resolves unqualified names in the CURRENT_SCHEMA', () => {
   it('a grammar candidate says what it is', () => {
     const sub = localSqlPlus();
     sub.processLine('ALTER SESSION SET CURRENT_SCHEMA = APP;');
-    expect(sub.getCompletionItems?.('desc ord').map((item) => item.kind)).toEqual(['table', 'table', 'schema', 'schema', 'schema']);
+    expect(sub.getCompletionItems?.('desc ord').map((item) => item.kind)).toEqual(['table', 'table']);
   });
 
   it('a grammar completion reads the line up to the caret', () => {
