@@ -202,7 +202,8 @@ describe('what group policy already applied is still applied after reopening', (
     expect(after).toContain('Default Domain Policy');
     expect(after).toContain('Caption: Authorized use only');
     expect(after).toContain('\\\\a.local\\NETLOGON\\start.cmd');
-    expect(after).toContain(`Last time Group Policy was applied: ${lab.pc.captureDomainState()!.groupPolicy!.lastAppliedAt ? new Date(lab.pc.captureDomainState()!.groupPolicy!.lastAppliedAt!).toString() : ''}`);
+    const lastApplied = /Last time Group Policy was applied: \d+\/\d+\/\d{4} at \d+:\d{2}:\d{2} [AP]M/;
+    expect(after.match(lastApplied)?.[0]).toBe(before.match(lastApplied)![0]);
   });
 
   it('the account policy a GPO imposed is the one `net accounts` reports', async () => {

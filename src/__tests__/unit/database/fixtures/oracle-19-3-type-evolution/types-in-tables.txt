@@ -1,0 +1,357 @@
+
+User created.
+
+
+Grant succeeded.
+
+
+User created.
+
+
+Grant succeeded.
+
+
+Type created.
+
+
+Type created.
+
+
+Type created.
+
+
+Table created.
+
+
+Table created.
+
+
+1 row created.
+
+
+1 row created.
+
+
+Commit complete.
+
+
+COLUMN_NAME
+----------------------------------------------------------------------------------------------------
+DATA_TYPE
+----------------------------------------------------------------------------------------------------
+         I
+----------
+K
+NUMBER
+         1
+
+X
+O
+         2
+
+SYS_NC00003$
+NUMBER
+         3
+
+SYS_NC00004$
+NUMBER
+         4
+
+SYS_NC00005$
+NUMBER
+         5
+
+Z
+OS
+         6
+
+SYS_NC0000600007$
+RAW
+         7
+
+
+7 rows selected.
+
+
+Type altered.
+
+
+X(N, I1(A, B, C))
+----------------------------------------------------------------------------------------------------
+Z(N, I1(A, B, C))
+----------------------------------------------------------------------------------------------------
+O(1, I(2, 3, NULL))
+OS(O(4, I(5, 6, NULL)), O(7, NULL))
+
+
+
+Y(A, B, C)
+----------------------------------------------------------------------------------------------------
+Y.C
+---
+I(8, 9, NULL)
+
+
+
+
+1 row updated.
+
+update t2 t set t.y.c = 'abcd'
+                        *
+ERROR at line 1:
+ORA-12899: value too large for column "ZCU"."T2"."SYS_NC00005$" (actual: 4, maximum: 3)
+
+
+
+COLUMN_NAME
+----------------------------------------------------------------------------------------------------
+DATA_TYPE
+----------------------------------------------------------------------------------------------------
+         I
+----------
+K
+NUMBER
+         1
+
+X
+O
+         2
+
+SYS_NC00003$
+NUMBER
+         3
+
+SYS_NC00004$
+NUMBER
+         4
+
+SYS_NC00005$
+NUMBER
+         5
+
+Z
+OS
+         6
+
+SYS_NC0000600007$
+RAW
+         7
+
+SYS_NC00008$
+VARCHAR2
+         8
+
+
+8 rows selected.
+
+
+COLUMN_NAME
+----------------------------------------------------------------------------------------------------
+DATA_TYPE
+----------------------------------------------------------------------------------------------------
+         I
+----------
+Y
+I
+         1
+
+SYS_NC00002$
+NUMBER
+         2
+
+SYS_NC00003$
+NUMBER
+         3
+
+W
+VARCHAR2
+         4
+
+SYS_NC00005$
+VARCHAR2
+         5
+
+
+
+no rows selected
+
+
+Index created.
+
+
+Index created.
+
+
+Type altered.
+
+
+no rows selected
+
+
+COLUMN_NAME
+----------------------------------------------------------------------------------------------------
+DATA_TYPE
+----------------------------------------------------------------------------------------------------
+         I
+----------
+Y
+I
+         1
+
+SYS_NC00002$
+NUMBER
+         2
+
+W
+VARCHAR2
+         3
+
+SYS_NC00004$
+VARCHAR2
+         4
+
+
+
+X(N, I1(A, C))
+----------------------------------------------------------------------------------------------------
+Z(N, I1(A, C))
+----------------------------------------------------------------------------------------------------
+O(1, I(2, NULL))
+OS(O(4, I(5, NULL)), O(7, NULL))
+
+
+
+Y(A, C)
+----------------------------------------------------------------------------------------------------
+I(8, 'abc')
+
+
+Type altered.
+
+
+Type altered.
+
+
+X(N, I1(A, C, D), I2(A, C, D))
+----------------------------------------------------------------------------------------------------
+Z(N, I1(A, C, D), I2(A, C, D))
+----------------------------------------------------------------------------------------------------
+O(1, I(2, NULL, NULL), NULL)
+OS(O(4, I(5, NULL, NULL), NULL), O(7, NULL, NULL))
+
+
+
+DBMS_METADATA.GET_DDL('TYPE','I')
+--------------------------------------------------------------------------------
+
+  CREATE OR REPLACE EDITIONABLE TYPE "ZCU"."I" as object (a number, b number)
+
+
+
+
+DBMS_METADATA.GET_DDL('TYPE','O')
+--------------------------------------------------------------------------------
+
+  CREATE OR REPLACE EDITIONABLE TYPE "ZCU"."O" as object (n number, i1 i)
+ alte
+
+
+
+      LINE
+----------
+TEXT
+----------------------------------------------------------------------------------------------------
+         1
+type i as object (a number, b number)
+
+         2
+ alter type i
+
+         3
+  add attribute (c varchar2(3))
+
+         4
+  cascade
+
+         5
+ alter type i drop attribute b cascade
+
+         6
+ alter type i modify attribute c varchar2(9), add attribute d date cascade
+
+
+6 rows selected.
+
+drop type o
+*
+ERROR at line 1:
+ORA-02303: cannot drop or replace a type with type or table dependents
+
+
+create or replace type i as object (a number);
+*
+ERROR at line 1:
+ORA-22308: operation not allowed on evolved type
+
+
+alter type i final
+*
+ERROR at line 1:
+ORA-22312: must specify either CASCADE or INVALIDATE option
+
+
+
+Type altered.
+
+
+Type altered.
+
+alter type i not instantiable cascade
+*
+ERROR at line 1:
+ORA-22327: cannot change a type to NOT INSTANTIABLE if it has dependent tables
+
+
+alter type i drop attribute a, drop attribute c, drop attribute d cascade
+*
+ERROR at line 1:
+ORA-22324: altered type has compilation errors
+ORA-22328: object "ZCU"."I" has errors.
+PLS-00589: no attributes found in object type "I"
+
+
+alter type os add attribute x number
+*
+ERROR at line 1:
+ORA-22324: altered type has compilation errors
+ORA-22328: object "ZCU"."OS" has errors.
+PLS-00103: Encountered the symbol "ADD" when expecting one of the following:
+. not persistable modify
+
+
+alter type os modify limit 5
+*
+ERROR at line 1:
+ORA-22324: altered type has compilation errors
+ORA-22328: object "ZCU"."OS" has errors.
+PLS-00727: MODIFY LIMIT is supported only on schema-level varray types
+ORA-06550: line 0, column 0:
+PL/SQL: Compilation unit analysis terminated
+
+
+alter type os modify element type number
+*
+ERROR at line 1:
+ORA-22324: altered type has compilation errors
+ORA-22328: object "ZCU"."OS" has errors.
+PLS-00729: only widening of the collection element type is allowed
+ORA-06550: line 0, column 0:
+PL/SQL: Compilation unit analysis terminated
+
+
+
+User dropped.
+
+
+User dropped.
+

@@ -1,5 +1,12 @@
+import { parseSharedSecret } from '@/network/core/secrets/SharedSecret';
+import { sealAlert } from './masterKeySpecs';
+import { trustpointPeerPolicySpecs } from './trustpointPeerPolicySpecs';
+import { CONTROL_PLANE } from '@/network/qos/ServicePolicyPolicer';
+import { servicePolicyInputLines } from '@/network/qos/servicePolicyView';
 import { refuseUnknownCefSelector } from './showSelectors';
-import { routerRsaKey } from '../../../ipsec/RouterRsaKey';
+import type { CryptoRsaKey } from '../../router/security/CiscoSecurityConfig';
+import { RSA_FAMILIES, rsaKeyOf } from '../../router/pki/KeyFamilies';
+import { describeEcKey } from '../../router/pki/EcKeyPairs';
 import { encodeRsaPublicKey, groupedHex } from '../../../ipsec/RsaPublicKeyDer';
 
 import type { Router } from '../../Router';
@@ -11,6 +18,7 @@ import {
   tacacsServerPort,
   type AaaServiceKind,
   type AaaPhase,
+  type PkiTrustpoint,
 } from '../../router/security/CiscoSecurityConfig';
 import type { CiscoShellContext, CiscoShellMode } from './CiscoConfigCommands';
 import type { CommandSpec } from '@/cli/CommandTable';
@@ -23,9 +31,10 @@ import { CliInvalidInput, CliIncomplete } from '../cli/CliDiagnostic';
 import {
   POLICY_MAP_ACTIONS, policyMapActionLine,
 } from '../../router/security/policyMapActions';
+import { IPAddress } from '@/network/core/types';
 import { isValidIPv4 } from '@/network/core/ip';
 import { CISCO_ERRORS } from '../cli-utils';
-import { encryptType7, md5Hex } from '@/crypto';
+import { decryptType7, encryptType7, md5Hex } from '@/crypto';
 import { pad2 } from '@/lib/format';
 import type { RevocationCheckMode } from '../../../pki/CertificateVerifier';
 import { MODES_INTERFACE } from './CiscoConfigCommands';
@@ -153,6 +162,8 @@ export function getSecurityConfig(router: object): CiscoSecurityConfig {
 export interface CiscoSecurityShellContext extends CiscoShellContext {
   setPkiTrustpoint?(name: string | null): void;
   getPkiTrustpoint?(): string | null;
+  trustpointChanged?(trustpoint: PkiTrustpoint): void;
+  trustpointInterface?(typed: string): string | null;
   setClassMap?(name: string | null): void;
   getClassMap?(): string | null;
   setPolicyMap?(name: string | null): void;
@@ -273,8 +284,7 @@ export function buildSecurityConfigCommands(trie: CommandTrie, ctx: CiscoSecurit
 
 export function mapRevocationCheck(mode: string | undefined): RevocationCheckMode {
   if (mode === 'ocsp') return 'ocsp';
-  if (mode === 'crl' || mode === 'crl-or-ocsp' || mode === 'crl-then-ocsp') return 'crl-strict';
-  return 'none';
+  return mode === 'none' ? 'none' : 'crl-strict';
 }
 
 export function parseAaaMethod(sec: CiscoSecurityConfig, phase: AaaPhase, args: string[]): string {
@@ -686,8 +696,9 @@ export function radiusServerSubmodeSpecs(ctx: CiscoSecurityShellContext): Comman
       description: 'Radius key',
       run: (_session, args) => {
         const entry = server();
-        if (entry) entry.key = args.key.trim();
-        return '';
+        if (!entry) return '';
+        entry.key = parseSharedSecret(args.key.trim());
+        return sealAlert(ctx.r(), entry.key);
       },
     },
   ];
@@ -717,8 +728,9 @@ export function tacacsServerSubmodeSpecs(ctx: CiscoSecurityShellContext): Comman
       description: 'Tacacs key',
       run: (_session, args) => {
         const entry = server();
-        if (entry) entry.key = args.key.trim();
-        return '';
+        if (!entry) return '';
+        entry.key = parseSharedSecret(args.key.trim());
+        return sealAlert(ctx.r(), entry.key);
       },
     },
     {
@@ -782,6 +794,7 @@ export function trustpointSubmodeSpecs(ctx: CiscoSecurityShellContext): CommandS
   const setting = (
     id: string, path: ReadonlyArray<string | ArgumentSpec>, description: string,
     apply: (entry: NonNullable<ReturnType<typeof trustpoint>>, args: Record<string, string>) => void,
+    forget?: (entry: NonNullable<ReturnType<typeof trustpoint>>) => void,
   ): CommandSpec => ({
     ...base, id, path: [...path], description,
     run: (_session, args) => {
@@ -789,6 +802,14 @@ export function trustpointSubmodeSpecs(ctx: CiscoSecurityShellContext): CommandS
       if (entry) apply(entry, args);
       return '';
     },
+    ...(forget === undefined ? {} : {
+      undoOmitsArguments: true,
+      undo: () => {
+        const entry = trustpoint();
+        if (entry) forget(entry);
+        return '';
+      },
+    }),
   });
   const forgetEnrollment = (entry: NonNullable<ReturnType<typeof trustpoint>>): void => {
     delete entry.enrollmentUrl;
@@ -816,29 +837,56 @@ export function trustpointSubmodeSpecs(ctx: CiscoSecurityShellContext): CommandS
     setting('trustpoint-subject-name',
       ['subject-name', place('subject', 'REST',
         'Distinguished name of the certificate subject', { literal: 'LINE' })],
-      'Set subject name', (entry, args) => { entry.subjectName = args.subject.trim(); }),
+      'Set subject name', (entry, args) => { entry.subjectName = args.subject.trim(); }, (entry) => { delete entry.subjectName; }),
     setting('trustpoint-revocation-check',
       ['revocation-check', place('method', 'ENUM', 'How to check the revocation status',
         { values: REVOCATION_MODES })],
       'Set revocation check method',
-      (entry, args) => { entry.revocationCheck = args.method.toLowerCase() as typeof entry.revocationCheck; }),
+      (entry, args) => {
+        entry.revocationCheck = args.method.toLowerCase() as typeof entry.revocationCheck;
+        ctx.trustpointChanged?.(entry);
+      },
+      (entry) => { delete entry.revocationCheck; ctx.trustpointChanged?.(entry); }),
     setting('trustpoint-rsakeypair',
       ['rsakeypair', place('key', 'WORD', 'Name of the RSA key pair to bind')],
-      'Bind RSA keypair', (entry, args) => { entry.rsaKeypair = args.key; }),
+      'Bind RSA keypair', (entry, args) => { entry.rsaKeypair = args.key; delete entry.ecKeypair; },
+      (entry) => { delete entry.rsaKeypair; }),
+    setting('trustpoint-eckeypair',
+      ['eckeypair', place('key', 'WORD', 'Name of the EC key pair to bind')],
+      'Bind EC keypair', (entry, args) => { entry.ecKeypair = args.key; delete entry.rsaKeypair; },
+      (entry) => { delete entry.ecKeypair; }),
     setting('trustpoint-fqdn',
       ['fqdn', place('name', 'WORD', 'Fully qualified domain name of the certificate',
         { alternatives: [
           { keyword: 'WORD', description: 'The domain name itself' },
           { keyword: 'none', description: 'Do not include a domain name' },
         ] })],
-      'Set FQDN', (entry, args) => { entry.fqdn = args.name; }),
-    setting('trustpoint-ip-address',
-      ['ip-address', place('address', 'IP_ADDR', 'The address itself')],
-      'Set IP', (entry, args) => { entry.ipAddress = args.address; }),
-    setting('trustpoint-ip-address-none', ['ip-address', 'none'],
-      'Do not include an IP address', (entry) => { entry.ipAddress = 'none'; }),
+      'Set FQDN', (entry, args) => { entry.fqdn = args.name; }, (entry) => { delete entry.fqdn; }),
+    {
+      ...setting('trustpoint-ip-address',
+        ['ip-address', place('address', 'WORD', 'Interface whose address goes in the subject name', { alternatives: [
+          { keyword: 'A.B.C.D', description: 'The address itself' },
+          { keyword: 'WORD', description: 'Interface whose address goes in the subject name' },
+          { keyword: 'none', description: 'Do not include an IP address' },
+        ] })],
+        'Set IP', () => undefined, (entry) => { delete entry.ipAddress; }),
+      run: (_session, args) => {
+        const entry = trustpoint();
+        const typed = args.address;
+        const value = typed.toLowerCase() === 'none' ? 'none' : IPAddress.tryParse(typed) ?? ctx.trustpointInterface?.(typed) ?? null;
+        if (value === null) throw new CliInvalidInput({ token: typed });
+        if (entry) entry.ipAddress = value;
+        return '';
+      },
+    },
+    setting('trustpoint-serial-number', ['serial-number'], 'Include the router serial number in the subject name',
+      (entry) => { entry.serialNumber = 'included'; }, (entry) => { delete entry.serialNumber; }),
     setting('trustpoint-serial-number-none', ['serial-number', 'none'],
       'Do not include a serial number', (entry) => { entry.serialNumber = 'none'; }),
+    setting('trustpoint-password-encrypted', ['password', '7', place('password', 'WORD', 'The ENCRYPTED (type 7) password')],
+      'Specifies an ENCRYPTED password will follow', (entry, args) => { entry.password = decryptType7(args.password); }),
+    setting('trustpoint-password', ['password', place('password', 'WORD', 'Revocation password of the certificate')],
+      'Revocation password', (entry, args) => { entry.password = args.password; }, (entry) => { delete entry.password; }),
     {
       ...base, id: 'trustpoint-auto-enroll',
       path: ['auto-enroll', place('percent', 'INT',
@@ -859,10 +907,11 @@ export function trustpointSubmodeSpecs(ctx: CiscoSecurityShellContext): CommandS
         return '';
       },
     },
+    ...trustpointPeerPolicySpecs(trustpoint),
     setting('trustpoint-fingerprint',
       ['fingerprint', place('fingerprint', 'REST',
         'Fingerprint the certificate must carry', { literal: 'LINE' })],
-      'Set fingerprint', (entry, args) => { entry.fingerprint = args.fingerprint.trim(); }),
+      'Set fingerprint', (entry, args) => { entry.fingerprint = args.fingerprint.trim(); }, (entry) => { delete entry.fingerprint; }),
   ];
 }
 
@@ -1118,19 +1167,22 @@ export function buildIdentityShowCommands(
     return lines.join('\n');
   });
 
-  vue(['show', 'crypto', 'key', 'mypubkey', 'rsa'], 'Show RSA public keys', 1, () => {
-    const s = sec();
-    if (s.cryptoKeys.length === 0) return '% No RSA key generated.';
-    return s.cryptoKeys.map((k) => [
-      `% Key pair was generated at: ${formatIosKeyDate(k.generatedAtMs)}`,
-      `Key name: ${k.label}`,
-      ' Storage Device: not specified',
-      ` Usage: ${k.general ? 'General Purpose' : 'Signature'} Key`,
-      k.exportable ? ' Key is exportable.' : ' Key is not exportable.',
-      ' Key Data:',
-      ...pubkeyDataLines(getDevice() as { getHostname(): string }, k.modulus),
-    ].join('\n')).join('\n\n');
-  });
+  const rsaPairs = (): string[] => sec().cryptoKeys.map((k) => [
+    `% Key pair was generated at: ${formatIosKeyDate(k.generatedAtMs)}`,
+    `Key name: ${k.label}`,
+    ' Storage Device: not specified',
+    ` Usage: ${RSA_FAMILIES[k.usage].usage} Key`,
+    k.exportable ? ' Key is exportable.' : ' Key is not exportable.',
+    ' Key Data:',
+    ...pubkeyDataLines(getDevice() as { getHostname(): string }, k),
+  ].join('\n'));
+  const ecPairs = (): string[] => sec().ecKeys.map((key) => describeEcKey(key, formatIosKeyDate));
+
+  vue(['show', 'crypto', 'key', 'mypubkey', 'rsa'], 'Show RSA public keys', 1, () =>
+    rsaPairs().join('\n\n') || '% No RSA key generated.');
+  vue(['show', 'crypto', 'key', 'mypubkey', 'ec'], 'Show EC public keys', 1, () => ecPairs().join('\n\n'));
+  vue(['show', 'crypto', 'key', 'mypubkey', 'all'], 'Show all public keys', 1, () =>
+    [...rsaPairs(), ...ecPairs()].join('\n\n'));
 
   return vues;
 }
@@ -1186,16 +1238,17 @@ export function buildSecurityShowCommands(trie: CommandTrie, getRouter: () => Ro
       `    Subject Name: ${tp.subjectName ?? '<not configured>'}`,
       `    Enrollment URL: ${tp.enrollmentUrl ?? 'terminal'}`,
       `    Revocation Check: ${tp.revocationCheck ?? 'crl'}`,
-      `    RSA Keypair: ${tp.rsaKeypair ?? '<auto>'}`,
+      tp.ecKeypair ? `    EC Keypair: ${tp.ecKeypair}` : `    RSA Keypair: ${tp.rsaKeypair ?? '<auto>'}`,
       tp.fqdn ? `    FQDN: ${tp.fqdn}` : '',
-      tp.serialNumber ? `    Serial Number: ${tp.serialNumber}` : '',
+      tp.serialNumber ? `    Serial Number: ${tp.serialNumber === 'none' ? 'none' : 'included'}` : '',
     ].filter(Boolean).join('\n')).join('\n');
   });
   trie.register('show policy-map control-plane', 'Show CoPP policy', () => {
     const s = sec();
     const pm = s.controlPlane.servicePolicyInput;
     if (!pm) return '';
-    return `Control Plane\n\n  Service-policy input: ${pm}`;
+    const policer = getRouter().getControlPlanePolicer();
+    return [' Control Plane', '', ...servicePolicyInputLines(s, policer, CONTROL_PLANE, pm)].join('\n');
   });
 
   trie.registerGreedy('show parameter-map type inspect', 'Show parameter-map', (args) => {
@@ -1298,8 +1351,8 @@ function formatIosKeyDate(ms: number): string {
     + `${mois} ${d.getUTCDate()} ${d.getUTCFullYear()}`;
 }
 
-function pubkeyDataLines(device: { getHostname(): string }, modulus: number): string[] {
-  const key = routerRsaKey(device.getHostname(), modulus);
+function pubkeyDataLines(device: { getHostname(): string }, pair: CryptoRsaKey): string[] {
+  const key = rsaKeyOf(device.getHostname(), pair);
   if (key === null) return [];
   return groupedHex(encodeRsaPublicKey(key.publicKey)).map((row) => `  ${row}`);
 }

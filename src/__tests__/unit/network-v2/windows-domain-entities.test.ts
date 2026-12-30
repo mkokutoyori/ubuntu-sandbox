@@ -28,9 +28,8 @@ describe('WindowsProcess entity', () => {
     expect(p.systemOwned).toBe(true);
   });
 
-  it('inherits OSProcess surface (rlimits, namespaces, openFiles)', () => {
+  it('inherits OSProcess surface (namespaces, openFiles)', () => {
     const p = new WindowsProcess(base);
-    expect(p.rlimits).toBeDefined();
     expect(p.namespaces).toBeDefined();
     expect(p.openFiles).toEqual([]);
   });

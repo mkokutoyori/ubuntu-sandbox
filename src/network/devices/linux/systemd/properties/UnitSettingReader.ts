@@ -12,7 +12,7 @@ export interface FilterList {
   readonly names: readonly string[];
 }
 
-const SETTING_SECTIONS: ReadonlySet<string> = new Set(['Unit', 'Service', 'Socket', 'Timer']);
+const SETTING_SECTIONS: ReadonlySet<string> = new Set(['Unit', 'Service', 'Socket', 'Timer', 'Path', 'Scope']);
 const USEC_PER_SEC = 1_000_000;
 const PERMYRIAD = 10_000;
 
@@ -102,6 +102,10 @@ export class UnitSettingReader {
 
   lines(key: string): string[] {
     return (this.values.get(key) ?? []).reduce<string[]>((list, value) => (value === '' ? [] : [...list, ...[this.expand(value)].filter((line) => line !== null)]), []);
+  }
+
+  assignmentsOf(keys: readonly string[]): ReadonlyArray<{ readonly key: string; readonly value: string }> {
+    return this.assignments.filter(({ key }) => keys.includes(key));
   }
 
   sequence(keys: readonly string[]): Array<{ key: string; line: string }> {

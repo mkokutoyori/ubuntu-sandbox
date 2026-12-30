@@ -24,19 +24,22 @@ import { PSParserError, renderParseFailure } from '@/powershell/parser/PSParserE
 import { PSLexerError } from '@/powershell/lexer/PSLexerError';
 import { powershellInputIsIncomplete } from '@/powershell/lexer/PSInputCompleteness';
 import { createWindowsPSProviders } from '@/powershell/providers/WindowsPSProviders';
+import { CONTINUATION_PROMPT } from './powerShellPrompt';
 import { WindowsPC } from '@/network/devices/WindowsPC';
 import type { WindowsShellSession } from '@/network/devices/windows/shell/WindowsShellSession';
 import type { ScriptHost } from '@/powershell/remoting/RemoteInvocation';
 import type { RemoteScript, RemoteStreamItem } from '@/powershell/runtime/PSRuntime';
 import type { PSValue } from '@/powershell/runtime/PSEnvironment';
 import { WinRmPowerShellShell } from '@/shell/adapters/WinRmPowerShellShell';
-import { MSTSC_COMMAND, launchRemoteDesktop, typedLinePrompt, type CredentialPrompt } from './RemoteDesktopLaunch';
+import { MSTSC_COMMAND, launchRemoteDesktop, typedLinePrompt, type CredentialPrompt, type RemoteDesktopLaunch } from './RemoteDesktopLaunch';
+import { asksNetUserPassword, readNetUserPassword } from './NetUserPassword';
+import { launchRunasWindow, runasWindowRequest } from './RunasLaunch';
 import { openElevatedLaunch } from './ElevatedLaunch';
 import { PowerShellConsolePrograms, type ConsoleProgramOutcome } from './PowerShellConsolePrograms';
 import { qualifiedLocation } from '@/powershell/runtime/PSPathInfo';
 import type { ParameterValueKind } from '@/powershell/cmdlets/ICmdlet';
 import { scanWords, type WordScan } from '@/terminal/completion/words';
-import { completeWindowsPath } from '@/network/devices/windows/PathCompletion';
+import { completePowerShellPath, powerShellQuoteOf, unquotedPath } from '@/network/devices/windows/PowerShellPathCompletion';
 import { completeProviderPath, type ProviderPathSources } from './PowerShellProviderPaths';
 
 /**
@@ -55,7 +58,6 @@ import { completeProviderPath, type ProviderPathSources } from './PowerShellProv
  * del / ren / mkdir / rmdir / hostname / whoami) are also first-class
  * ICmdlets in the interpreter's core registry.
  */
-export const CONTINUATION_PROMPT = '>> ';
 
 type CommandProgress =
   | { readonly kind: 'done'; readonly text: string | null; readonly exits?: boolean }
@@ -197,7 +199,10 @@ export class PowerShellSubShell implements ISubShell, ScriptHost {
   private _broker: import('@/shell/input').InputBroker | null = null;
 
   async processLine(line: string): Promise<SubShellResult> {
+    const machine = this.device instanceof WindowsPC ? this.device : null;
+    await machine?.settleTaskRuns();
     const result = await this.runLine(line);
+    await machine?.settleTaskRuns();
     if (result.exit || this.pendingLines.length > 0) return result;
     this.userPromptText = this.interp.hasUserPrompt() ? this.promptFunctionText() : null;
     return result.prompt === '' ? result : { ...result, prompt: this.getPrompt() };
@@ -241,8 +246,10 @@ export class PowerShellSubShell implements ISubShell, ScriptHost {
 
     const mstscMatch = MSTSC_COMMAND.exec(trimmed);
     if (mstscMatch && this.device instanceof WindowsPC) {
-      return this.openRemoteDesktop(this.device, mstscMatch[1] ?? '');
+      return this.openWindow(this.device, (device, ask) => launchRemoteDesktop(device, mstscMatch[1] ?? '', ask));
     }
+    const runas = runasWindowRequest(trimmed);
+    if (runas && this.device instanceof WindowsPC) return this.openWindow(this.device, (device, ask) => launchRunasWindow(device, runas, ask));
 
     // cls / clear-host / clear → clear screen
     const lower = trimmed.toLowerCase();
@@ -256,7 +263,17 @@ export class PowerShellSubShell implements ISubShell, ScriptHost {
     // cwd / env (terminal_gap.md §7.x).
     if (this.device instanceof WindowsPC) this.device.notePowerShellPrompt(this.getPrompt());
     const shown: string[] = [];
-    if (this.device instanceof WindowsPC) this.device.attachElevationPrompt(this.windowsPrompt(this.device, shown));
+    if (this.device instanceof WindowsPC && asksNetUserPassword(trimmed)
+      && !await readNetUserPassword(this.device, this.windowsPrompt(this.device, shown))) {
+      return { output: shown, exit: false, prompt: this.getPrompt() };
+    }
+    if (this.device instanceof WindowsPC) {
+      const ask = this.windowsPrompt(this.device, shown);
+      this.device.attachElevationPrompt(ask);
+      if (this.session !== null && this.session.inputReader === null && this._broker?.capabilities().interactive) {
+        this.session.inputReader = (prompt, preceding, secret) => ask(preceding === undefined ? prompt : `${preceding}\n${prompt}`, secret === true);
+      }
+    }
     let progress = await this.inOwnSession(() => this.startCommand(effective + afterFinalBacktick));
     let consoleOutcome: ConsoleProgramOutcome | null = null;
     while (progress.kind === 'console') {
@@ -322,9 +339,9 @@ export class PowerShellSubShell implements ISubShell, ScriptHost {
       : typedLinePrompt(device, shown);
   }
 
-  private async openRemoteDesktop(device: WindowsPC, argsStr: string): Promise<SubShellResult> {
+  private async openWindow(device: WindowsPC, launch: (device: WindowsPC, ask: CredentialPrompt) => Promise<RemoteDesktopLaunch>): Promise<SubShellResult> {
     const shown: string[] = [];
-    const launched = await launchRemoteDesktop(device, argsStr, this.windowsPrompt(device, shown));
+    const launched = await launch(device, this.windowsPrompt(device, shown));
     const childShell = launched.childShell;
     return {
       output: [...shown, ...launched.output], exit: false,
@@ -454,16 +471,17 @@ export class PowerShellSubShell implements ISubShell, ScriptHost {
     const commandWord = done[0] ?? '';
     const previous = done[done.length - 1] ?? '';
 
-    if (typing.startsWith('$')) return this.completeVariable(typing);
-    if (done.length === 0) return this.completeCommandPosition(typing);
+    if (typing.startsWith('$') && !/[\\/]/.test(typing)) return this.completeVariable(typing);
+    if (done.length === 0) return this.completeCommandPosition(line, typing);
     if (typing.startsWith('-')) return this.completeParameter(commandWord, typing);
 
     if (previous.startsWith('-')) {
       const preference = ACTION_PREFERENCE_PARAMETERS.has(previous.slice(1).toLowerCase());
       if (preference) return this.completeFromList(ACTION_PREFERENCES, typing);
       const kind = this.interp.getParameterValueKind(commandWord, previous);
-      if (kind === 'path') return this.completePath(typing, false);
-      if (kind === 'directory') return this.completePath(typing, true);
+      const literal = 'literalpath'.startsWith(previous.slice(1).toLowerCase());
+      if (kind === 'path') return this.completePath(typing, false, literal);
+      if (kind === 'directory') return this.completePath(typing, true, literal);
       if (kind !== null) return this.completeParameterValue(kind, typing);
     }
     const positional = done.length === 1 ? this.interp.getPositionalValueKind(commandWord) : null;
@@ -475,7 +493,28 @@ export class PowerShellSubShell implements ISubShell, ScriptHost {
   }
 
   completionEnd(line: string, cursor: number = line.length): number {
-    return wordEndAt(line, cursor);
+    const context = this.statementContext(beforeCaret(line, cursor));
+    const quote = powerShellQuoteOf(scanWords(context, POWERSHELL_WORDS).typing);
+    const closing = quote === '' ? -1 : line.indexOf(quote, cursor);
+    return closing === -1 ? wordEndAt(line, cursor) : closing + 1;
+  }
+
+  getGhostCompletions(line: string): string[] {
+    const { typing } = scanWords(this.statementContext(line), POWERSHELL_WORDS);
+    const word = unquotedPath(typing);
+    if (/^(?:\\\\|\/\/)/.test(word) || this.isOnNetworkDrive(word)) return [];
+    const spelledOut = word.startsWith('.');
+    return this.getCompletions(line).map((candidate) => (spelledOut ? candidate : candidate.replace(/^(['"]?)\.\\/, '$1')));
+  }
+
+  private isOnNetworkDrive(word: string): boolean {
+    if (!(this.device instanceof WindowsPC)) return false;
+    return this.device.reachesNetwork(this.device.getFileSystem().normalizePath(word, this.workingDirectory()));
+  }
+
+  private workingDirectory(): string {
+    if (!(this.device instanceof WindowsPC)) return '';
+    return this.session?.cwd ?? this.device.getCwd();
   }
 
   completionStart(line: string, cursor: number = line.length): number {
@@ -491,12 +530,18 @@ export class PowerShellSubShell implements ISubShell, ScriptHost {
     return [...this.pendingLines, line].join('\n');
   }
 
-  private completeCommandPosition(typing: string): string[] {
-    if (/[\\/]/.test(typing) || typing.startsWith('.')) return this.completePath(typing, false);
+  private completeCommandPosition(line: string, typing: string): string[] {
+    const context = this.statementContext(line);
+    const invoked = /[&.]\s*$/.test(context.slice(0, scanWords(context, POWERSHELL_WORDS).typingStart));
+    const bareword = powerShellQuoteOf(typing) === '';
+    const files = typing === '' ? [] : this.completePath(typing, false, bareword)
+      .map((file) => (bareword && !invoked && file.startsWith("'") ? `& ${file}` : file));
+    if (!bareword || /[\\/:]/.test(typing) || typing.startsWith('.')) return files;
     const prefix = typing.toLowerCase();
-    return this.interp.listCommandNames()
+    const commands = this.interp.listCommandNames()
       .filter(name => name.toLowerCase().startsWith(prefix))
       .sort((left, right) => left.toLowerCase().localeCompare(right.toLowerCase()));
+    return [...files, ...commands];
   }
 
   private completeParameterValue(kind: ParameterValueKind, token: string): string[] {
@@ -564,17 +609,43 @@ export class PowerShellSubShell implements ISubShell, ScriptHost {
       .map(p => `-${p}`);
   }
 
-  private completePath(token: string, directoriesOnly: boolean): string[] {
+  private completePath(typed: string, directoriesOnly: boolean, literal = false): string[] {
+    const token = this.expandPathVariables(typed);
+    if (token === null) return [];
     const provider = completeProviderPath(this.providerPathSources(), token);
     if (provider !== null) return provider;
-    if (!(this.device instanceof WindowsPC)) return [];
-    return completeWindowsPath(this.device.getFileSystem(), {
+    const device = this.device;
+    if (!(device instanceof WindowsPC)) return [];
+    return completePowerShellPath(device.getFileSystem(), {
       token,
-      cwd: this.session?.cwd ?? this.device.getCwd(),
-      home: this.device.getEnvVars().get('USERPROFILE') ?? null,
+      cwd: this.workingDirectory(),
+      home: device.getEnvVars().get('USERPROFILE') ?? null,
       directoriesOnly,
-      style: 'powershell',
+      literal,
+      sharesOf: (server) => device.sharesOfferedBy(server),
     });
+  }
+
+  private expandPathVariables(token: string): string | null {
+    if (!token.includes('$') || token.startsWith("'")) return token;
+    let expandable = true;
+    const expanded = token.replace(/(?<!`)\$(?:\{([^}]+)\}|((?:env:)?\w+))?/gi, (_whole, braced?: string, plain?: string) => {
+      const value = this.variableText(braced ?? plain ?? '');
+      expandable &&= value !== null;
+      return value ?? '';
+    });
+    return expandable ? expanded : null;
+  }
+
+  private variableText(name: string): string | null {
+    if (name === '') return null;
+    const environment = /^env:(.+)$/i.exec(name);
+    if (environment !== null) {
+      return this.device instanceof WindowsPC ? this.device.getEnvVars().get(environment[1].toUpperCase()) ?? '' : null;
+    }
+    const value = this.interp.getVariable(name);
+    if (value === null || value === undefined) return '';
+    return ['string', 'number', 'boolean'].includes(typeof value) ? String(value) : null;
   }
 
   private providerPathSources(): ProviderPathSources {

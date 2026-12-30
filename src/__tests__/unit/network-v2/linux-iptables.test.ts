@@ -106,7 +106,7 @@ describe('iptables', () => {
 
     it('should error on invalid table name', async () => {
       const out = await server.executeCommand('iptables -t invalid -L');
-      expect(out).toContain("can't initialize iptables table");
+      expect(out).toContain("table 'invalid' does not exist");
     });
   });
 
@@ -155,7 +155,7 @@ describe('iptables', () => {
 
     it('should reject policy on non-existent chain', async () => {
       const out = await server.executeCommand('iptables -P NONEXISTENT DROP');
-      expect(out).toContain("No chain/target/match by that name");
+      expect(out).toBe('iptables: Bad built-in chain name.');
     });
 
     it('should only allow ACCEPT or DROP as built-in chain policy', async () => {
@@ -400,14 +400,14 @@ describe('iptables', () => {
 
     it('should not delete built-in chains', async () => {
       const out = await server.executeCommand('iptables -X INPUT');
-      expect(out).toContain("built-in chain");
+      expect(out).toBe("iptables: Invalid argument. Run `dmesg' for more information.");
     });
 
     it('should not delete non-empty custom chain', async () => {
       await server.executeCommand('iptables -N MYCHAIN');
       await server.executeCommand('iptables -A MYCHAIN -j ACCEPT');
       const out = await server.executeCommand('iptables -X MYCHAIN');
-      expect(out).toContain("Directory not empty");
+      expect(out).toContain('CHAIN_USER_DEL failed (Device or resource busy): chain MYCHAIN');
     });
 
     it('should rename chain with -E', async () => {

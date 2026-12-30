@@ -1,0 +1,644 @@
+
+User created.
+
+
+Grant succeeded.
+
+ Name                                                                                                              Null?    Type
+ ----------------------------------------------------------------------------------------------------------------- -------- ----------------------------------------------------------------------------
+ TASK_ID                                                                                                           NOT NULL NUMBER
+ TASK_NAME                                                                                                                  VARCHAR2(128)
+ DESCRIPTION                                                                                                                VARCHAR2(256)
+ ADVISOR_NAME                                                                                                               VARCHAR2(128)
+ CREATED                                                                                                           NOT NULL DATE
+ LAST_MODIFIED                                                                                                     NOT NULL DATE
+ PARENT_TASK_ID                                                                                                             NUMBER
+ PARENT_REC_ID                                                                                                              NUMBER
+ LAST_EXECUTION                                                                                                             VARCHAR2(128)
+ EXECUTION_TYPE                                                                                                             VARCHAR2(128)
+ EXECUTION_START                                                                                                            DATE
+ EXECUTION_END                                                                                                              DATE
+ STATUS                                                                                                                     VARCHAR2(11)
+ STATUS_MESSAGE                                                                                                             VARCHAR2(4000)
+ PCT_COMPLETION_TIME                                                                                                        NUMBER
+ PROGRESS_METRIC                                                                                                            NUMBER
+ METRIC_UNITS                                                                                                               VARCHAR2(64)
+ ACTIVITY_COUNTER                                                                                                           NUMBER
+ RECOMMENDATION_COUNT                                                                                                       NUMBER
+ ERROR_MESSAGE                                                                                                              VARCHAR2(4000)
+ SOURCE                                                                                                                     VARCHAR2(128)
+ HOW_CREATED                                                                                                                VARCHAR2(30)
+ READ_ONLY                                                                                                                  VARCHAR2(5)
+ SYSTEM_TASK                                                                                                                VARCHAR2(5)
+ ADVISOR_ID                                                                                                        NOT NULL NUMBER
+ STATUS#                                                                                                                    NUMBER
+
+ Name                                                                                                              Null?    Type
+ ----------------------------------------------------------------------------------------------------------------- -------- ----------------------------------------------------------------------------
+ TASK_ID                                                                                                           NOT NULL NUMBER
+ TASK_NAME                                                                                                                  VARCHAR2(128)
+ EXECUTION_NAME                                                                                                             VARCHAR2(128)
+ FINDING_ID                                                                                                        NOT NULL NUMBER
+ FINDING_NAME                                                                                                               VARCHAR2(4000)
+ TYPE                                                                                                                       VARCHAR2(11)
+ TYPE_ID                                                                                                           NOT NULL NUMBER
+ PARENT                                                                                                            NOT NULL NUMBER
+ OBJECT_ID                                                                                                                  NUMBER
+ IMPACT_TYPE                                                                                                                VARCHAR2(4000)
+ IMPACT                                                                                                                     NUMBER
+ MESSAGE                                                                                                                    VARCHAR2(4000)
+ MORE_INFO                                                                                                                  VARCHAR2(4000)
+ FILTERED                                                                                                                   VARCHAR2(1)
+ FLAGS                                                                                                                      NUMBER
+
+ Name                                                                                                              Null?    Type
+ ----------------------------------------------------------------------------------------------------------------- -------- ----------------------------------------------------------------------------
+ REC_ID                                                                                                            NOT NULL NUMBER
+ TASK_ID                                                                                                           NOT NULL NUMBER
+ TASK_NAME                                                                                                                  VARCHAR2(128)
+ EXECUTION_NAME                                                                                                             VARCHAR2(128)
+ FINDING_ID                                                                                                                 NUMBER
+ TYPE                                                                                                                       VARCHAR2(30)
+ RANK                                                                                                                       NUMBER
+ PARENT_REC_IDS                                                                                                             VARCHAR2(4000)
+ BENEFIT_TYPE                                                                                                               VARCHAR2(4000)
+ BENEFIT                                                                                                                    NUMBER
+ ANNOTATION_STATUS                                                                                                          VARCHAR2(11)
+ FLAGS                                                                                                                      NUMBER
+ FILTERED                                                                                                                   VARCHAR2(1)
+ REC_TYPE_ID                                                                                                                NUMBER
+
+ Name                                                                                                              Null?    Type
+ ----------------------------------------------------------------------------------------------------------------- -------- ----------------------------------------------------------------------------
+ TASK_ID                                                                                                           NOT NULL NUMBER
+ TASK_NAME                                                                                                                  VARCHAR2(128)
+ EXECUTION_NAME                                                                                                             VARCHAR2(128)
+ REC_ID                                                                                                            NOT NULL NUMBER
+ ACTION_ID                                                                                                         NOT NULL NUMBER
+ OBJECT_ID                                                                                                                  NUMBER
+ COMMAND                                                                                                                    VARCHAR2(64)
+ COMMAND_ID                                                                                                        NOT NULL NUMBER
+ FLAGS                                                                                                                      NUMBER
+ ATTR1                                                                                                                      VARCHAR2(4000)
+ ATTR2                                                                                                                      VARCHAR2(4000)
+ ATTR3                                                                                                                      VARCHAR2(4000)
+ ATTR4                                                                                                                      VARCHAR2(4000)
+ ATTR5                                                                                                                      CLOB
+ ATTR6                                                                                                                      CLOB
+ NUM_ATTR1                                                                                                                  NUMBER
+ NUM_ATTR2                                                                                                                  NUMBER
+ NUM_ATTR3                                                                                                                  NUMBER
+ NUM_ATTR4                                                                                                                  NUMBER
+ NUM_ATTR5                                                                                                                  NUMBER
+ MESSAGE                                                                                                                    VARCHAR2(4000)
+ FILTERED                                                                                                                   VARCHAR2(1)
+ RESULT_STATUS                                                                                                              VARCHAR2(25)
+ RESULT_LAST_MODIFIED                                                                                                       TIMESTAMP(3)
+ RESULT_MESSAGE                                                                                                             VARCHAR2(4000)
+
+ Name                                                                                                              Null?    Type
+ ----------------------------------------------------------------------------------------------------------------- -------- ----------------------------------------------------------------------------
+ TASK_ID                                                                                                           NOT NULL NUMBER
+ TASK_NAME                                                                                                                  VARCHAR2(128)
+ EXECUTION_NAME                                                                                                             VARCHAR2(128)
+ REC_ID                                                                                                                     NUMBER
+ RATIONALE_ID                                                                                                      NOT NULL NUMBER
+ IMPACT_TYPE                                                                                                                VARCHAR2(4000)
+ IMPACT                                                                                                                     NUMBER
+ MESSAGE                                                                                                                    VARCHAR2(4000)
+ OBJECT_ID                                                                                                                  NUMBER
+ TYPE                                                                                                                       VARCHAR2(30)
+ ATTR1                                                                                                                      VARCHAR2(4000)
+ ATTR2                                                                                                                      VARCHAR2(4000)
+ ATTR3                                                                                                                      VARCHAR2(4000)
+ ATTR4                                                                                                                      VARCHAR2(4000)
+ ATTR5                                                                                                                      CLOB
+
+ Name                                                                                                              Null?    Type
+ ----------------------------------------------------------------------------------------------------------------- -------- ----------------------------------------------------------------------------
+ TASK_ID                                                                                                           NOT NULL NUMBER
+ TASK_NAME                                                                                                                  VARCHAR2(128)
+ PARAMETER_NAME                                                                                                    NOT NULL VARCHAR2(128)
+ PARAMETER_VALUE                                                                                                   NOT NULL VARCHAR2(4000)
+ PARAMETER_TYPE                                                                                                             VARCHAR2(10)
+ IS_DEFAULT                                                                                                                 VARCHAR2(1)
+ IS_OUTPUT                                                                                                                  VARCHAR2(1)
+ IS_MODIFIABLE_ANYTIME                                                                                                      VARCHAR2(1)
+ DESCRIPTION                                                                                                                VARCHAR2(4000)
+ EXECUTION_TYPE                                                                                                             VARCHAR2(128)
+
+ Name                                                                                                              Null?    Type
+ ----------------------------------------------------------------------------------------------------------------- -------- ----------------------------------------------------------------------------
+ TASK_ID                                                                                                           NOT NULL NUMBER
+ TASK_NAME                                                                                                                  VARCHAR2(128)
+ EXECUTION_NAME                                                                                                    NOT NULL VARCHAR2(128)
+ EXECUTION_ID                                                                                                      NOT NULL NUMBER
+ DESCRIPTION                                                                                                                VARCHAR2(256)
+ EXECUTION_TYPE                                                                                                             VARCHAR2(128)
+ EXECUTION_START                                                                                                            DATE
+ EXECUTION_LAST_MODIFIED                                                                                           NOT NULL DATE
+ EXECUTION_END                                                                                                              DATE
+ REQUESTED_DOP                                                                                                              NUMBER
+ ACTUAL_DOP                                                                                                                 NUMBER
+ CONCURRENT_EXECUTION                                                                                                       VARCHAR2(3)
+ ADVISOR_NAME                                                                                                               VARCHAR2(128)
+ ADVISOR_ID                                                                                                        NOT NULL NUMBER
+ STATUS                                                                                                                     VARCHAR2(11)
+ STATUS#                                                                                                           NOT NULL NUMBER
+ STATUS_MESSAGE                                                                                                             VARCHAR2(4000)
+ ERROR_MESSAGE                                                                                                              VARCHAR2(4000)
+
+
+Table created.
+
+
+PL/SQL procedure successfully completed.
+
+declare n varchar2(100); begin n := dbms_sqltune.create_tuning_task(sql_text=>'select * from zt where id = 1', task_name=>'ZT1'); end;
+*
+ERROR at line 1:
+ORA-13607: The specified task or object ZT1 already exists
+ORA-06512: at "SYS.DBMS_SQLTUNE_INTERNAL", line 9233
+ORA-06512: at "SYS.PRVT_ADVISOR", line 6086
+ORA-06512: at "SYS.PRVT_ADVISOR", line 1843
+ORA-06512: at "SYS.DBMS_SYS_ERROR", line 86
+ORA-06512: at "SYS.PRVT_ADVISOR", line 7135
+ORA-06512: at "SYS.PRVT_ADVISOR", line 1616
+ORA-06512: at "SYS.PRVT_ADVISOR", line 6048
+ORA-06512: at "SYS.DBMS_SQLTUNE_INTERNAL", line 9041
+ORA-06512: at "SYS.PRVT_SQLADV_INFRA", line 59
+ORA-06512: at "SYS.PRVT_SQLADV_INFRA", line 111
+ORA-06512: at "SYS.DBMS_SQLTUNE", line 721
+ORA-06512: at line 1
+
+
+BEGIN dbms_output.put_line(dbms_sqltune.create_tuning_task('select 1 from dual')); END;
+
+                           *
+ERROR at line 1:
+ORA-06550: line 1, column 28:
+PLS-00307: too many declarations of 'CREATE_TUNING_TASK' match this call
+ORA-06550: line 1, column 7:
+PL/SQL: Statement ignored
+
+
+ERROR:
+ORA-13631: The most recent execution of task ZT1 contains no results.
+ORA-06512: at "SYS.PRVT_ADVISOR", line 6901
+ORA-06512: at "SYS.DBMS_SYS_ERROR", line 86
+ORA-06512: at "SYS.PRVT_ADVISOR", line 6879
+ORA-06512: at "SYS.DBMS_SQLTUNE", line 1362
+ORA-06512: at line 1
+
+
+
+no rows selected
+
+ERROR:
+ORA-13605: The specified task or object NOPE does not exist for the current user.
+ORA-06512: at "SYS.DBMS_SYS_ERROR", line 86
+ORA-06512: at "SYS.PRVT_ADVISOR", line 7277
+ORA-06512: at "SYS.DBMS_SQLTUNE", line 1359
+ORA-06512: at line 1
+
+
+
+no rows selected
+
+ERROR:
+ORA-13631: The most recent execution of task ZT1 contains no results.
+ORA-06512: at "SYS.PRVT_ADVISOR", line 6901
+ORA-06512: at "SYS.DBMS_SYS_ERROR", line 86
+ORA-06512: at "SYS.PRVT_ADVISOR", line 6879
+ORA-06512: at "SYS.DBMS_SQLTUNE", line 1809
+ORA-06512: at line 1
+
+
+
+no rows selected
+
+ERROR:
+ORA-13605: The specified task or object NOPE does not exist for the current user.
+ORA-06512: at "SYS.DBMS_SYS_ERROR", line 86
+ORA-06512: at "SYS.PRVT_ADVISOR", line 7277
+ORA-06512: at "SYS.DBMS_SQLTUNE", line 1806
+ORA-06512: at line 1
+
+
+
+no rows selected
+
+BEGIN dbms_sqltune.interrupt_tuning_task('ZT1'); END;
+
+*
+ERROR at line 1:
+ORA-13609: The specified task ZT1 must be executing to be cancelled or interrupted.
+ORA-06512: at "SYS.PRVT_ADVISOR", line 4412
+ORA-06512: at "SYS.DBMS_SYS_ERROR", line 86
+ORA-06512: at "SYS.PRVT_ADVISOR", line 4382
+ORA-06512: at "SYS.DBMS_ADVISOR", line 299
+ORA-06512: at "SYS.DBMS_SQLTUNE", line 1252
+ORA-06512: at line 1
+
+
+BEGIN dbms_sqltune.cancel_tuning_task('ZT1'); END;
+
+*
+ERROR at line 1:
+ORA-13609: The specified task ZT1 must be executing to be cancelled or interrupted.
+ORA-06512: at "SYS.PRVT_ADVISOR", line 2963
+ORA-06512: at "SYS.DBMS_SYS_ERROR", line 86
+ORA-06512: at "SYS.PRVT_ADVISOR", line 2934
+ORA-06512: at "SYS.DBMS_ADVISOR", line 20
+ORA-06512: at "SYS.DBMS_SQLTUNE", line 1264
+ORA-06512: at line 1
+
+
+BEGIN dbms_sqltune.interrupt_tuning_task('NOPE'); END;
+
+*
+ERROR at line 1:
+ORA-13605: The specified task or object NOPE does not exist for the current user.
+ORA-06512: at "SYS.PRVT_ADVISOR", line 4412
+ORA-06512: at "SYS.DBMS_SYS_ERROR", line 86
+ORA-06512: at "SYS.PRVT_ADVISOR", line 7277
+ORA-06512: at "SYS.PRVT_ADVISOR", line 4362
+ORA-06512: at "SYS.DBMS_ADVISOR", line 299
+ORA-06512: at "SYS.DBMS_SQLTUNE", line 1252
+ORA-06512: at line 1
+
+
+BEGIN dbms_sqltune.cancel_tuning_task('NOPE'); END;
+
+*
+ERROR at line 1:
+ORA-13605: The specified task or object NOPE does not exist for the current user.
+ORA-06512: at "SYS.PRVT_ADVISOR", line 2963
+ORA-06512: at "SYS.DBMS_SYS_ERROR", line 86
+ORA-06512: at "SYS.PRVT_ADVISOR", line 7277
+ORA-06512: at "SYS.PRVT_ADVISOR", line 2916
+ORA-06512: at "SYS.DBMS_ADVISOR", line 20
+ORA-06512: at "SYS.DBMS_SQLTUNE", line 1264
+ORA-06512: at line 1
+
+
+BEGIN dbms_sqltune.resume_tuning_task('NOPE'); END;
+
+*
+ERROR at line 1:
+ORA-13605: The specified task or object NOPE does not exist for the current user.
+ORA-06512: at "SYS.PRVT_ADVISOR", line 3546
+ORA-06512: at "SYS.DBMS_SYS_ERROR", line 86
+ORA-06512: at "SYS.PRVT_ADVISOR", line 7277
+ORA-06512: at "SYS.PRVT_ADVISOR", line 3190
+ORA-06512: at "SYS.DBMS_ADVISOR", line 367
+ORA-06512: at "SYS.DBMS_SQLTUNE", line 1320
+ORA-06512: at line 1
+
+
+BEGIN dbms_sqltune.reset_tuning_task('NOPE'); END;
+
+*
+ERROR at line 1:
+ORA-13605: The specified task or object NOPE does not exist for the current user.
+ORA-06512: at "SYS.PRVT_ADVISOR", line 4784
+ORA-06512: at "SYS.DBMS_SYS_ERROR", line 86
+ORA-06512: at "SYS.PRVT_ADVISOR", line 7277
+ORA-06512: at "SYS.PRVT_ADVISOR", line 4706
+ORA-06512: at "SYS.DBMS_ADVISOR", line 342
+ORA-06512: at "SYS.DBMS_SQLTUNE", line 1277
+ORA-06512: at line 1
+
+
+BEGIN dbms_sqltune.execute_tuning_task('NOPE'); END;
+
+*
+ERROR at line 1:
+ORA-13605: The specified task or object NOPE does not exist for the current user.
+ORA-06512: at "SYS.PRVT_ADVISOR", line 3546
+ORA-06512: at "SYS.DBMS_SYS_ERROR", line 86
+ORA-06512: at "SYS.PRVT_ADVISOR", line 7277
+ORA-06512: at "SYS.PRVT_ADVISOR", line 3190
+ORA-06512: at "SYS.DBMS_ADVISOR", line 276
+ORA-06512: at "SYS.DBMS_SQLTUNE", line 1235
+ORA-06512: at line 1
+
+
+BEGIN dbms_sqltune.drop_tuning_task('NOPE'); END;
+
+*
+ERROR at line 1:
+ORA-13605: The specified task or object NOPE does not exist for the current user.
+ORA-06512: at "SYS.PRVT_ADVISOR", line 3062
+ORA-06512: at "SYS.DBMS_SYS_ERROR", line 86
+ORA-06512: at "SYS.PRVT_ADVISOR", line 7277
+ORA-06512: at "SYS.PRVT_ADVISOR", line 3046
+ORA-06512: at "SYS.DBMS_ADVISOR", line 193
+ORA-06512: at "SYS.DBMS_SQLTUNE", line 1289
+ORA-06512: at line 1
+
+
+BEGIN dbms_sqltune.drop_tuning_task(null); END;
+
+*
+ERROR at line 1:
+ORA-13608: The specified name NULL is invalid.
+ORA-06512: at "SYS.PRVT_ADVISOR", line 3062
+ORA-06512: at "SYS.PRVT_ADVISOR", line 7285
+ORA-06512: at "SYS.DBMS_SYS_ERROR", line 86
+ORA-06512: at "SYS.PRVT_ADVISOR", line 68
+ORA-06512: at "SYS.PRVT_ADVISOR", line 6149
+ORA-06512: at "SYS.PRVT_ADVISOR", line 7215
+ORA-06512: at "SYS.PRVT_ADVISOR", line 3046
+ORA-06512: at "SYS.DBMS_ADVISOR", line 193
+ORA-06512: at "SYS.DBMS_SQLTUNE", line 1289
+ORA-06512: at line 1
+
+
+BEGIN dbms_sqltune.set_tuning_task_parameter('NOPE','MODE','LIMITED'); END;
+
+*
+ERROR at line 1:
+ORA-13605: The specified task or object NOPE does not exist for the current user.
+ORA-06512: at "SYS.PRVT_ADVISOR", line 5010
+ORA-06512: at "SYS.DBMS_SYS_ERROR", line 86
+ORA-06512: at "SYS.PRVT_ADVISOR", line 7277
+ORA-06512: at "SYS.PRVT_ADVISOR", line 4859
+ORA-06512: at "SYS.DBMS_ADVISOR", line 401
+ORA-06512: at "SYS.DBMS_SQLTUNE", line 1169
+ORA-06512: at line 1
+
+
+BEGIN dbms_sqltune.set_tuning_task_parameter('ZT1','ZORG',60); END;
+
+*
+ERROR at line 1:
+ORA-13602: The specified parameter ZORG is not valid for task or object ZT1.
+ORA-06512: at "SYS.PRVT_ADVISOR", line 5049
+ORA-06512: at "SYS.PRVT_ADVISOR", line 5010
+ORA-06512: at "SYS.DBMS_SYS_ERROR", line 95
+ORA-06512: at "SYS.PRVT_ADVISOR", line 1248
+ORA-06512: at "SYS.PRVT_ADVISOR", line 4902
+ORA-06512: at "SYS.PRVT_ADVISOR", line 5028
+ORA-06512: at "SYS.DBMS_ADVISOR", line 423
+ORA-06512: at "SYS.DBMS_SQLTUNE", line 1181
+ORA-06512: at line 1
+
+
+BEGIN dbms_sqltune.set_tuning_task_parameter('ZT1','MODE','ZORG'); END;
+
+*
+ERROR at line 1:
+ORA-13636: The specified value provided for parameter MODE is not valid for this advisor.
+ORA-06512: at "SYS.PRVT_ADVISOR", line 5010
+ORA-06512: at "SYS.PRVT_ADVISOR", line 1145
+ORA-06512: at "SYS.DBMS_SYS_ERROR", line 86
+ORA-06512: at "SYS.PRVT_ADVISOR", line 1089
+ORA-06512: at "SYS.PRVT_ADVISOR", line 1352
+ORA-06512: at "SYS.PRVT_ADVISOR", line 4902
+ORA-06512: at "SYS.DBMS_ADVISOR", line 401
+ORA-06512: at "SYS.DBMS_SQLTUNE", line 1169
+ORA-06512: at line 1
+
+
+
+PL/SQL procedure successfully completed.
+
+
+PL/SQL procedure successfully completed.
+
+
+PARAMETER_NAME
+--------------------------------------------------------------------------------------------------------------------------------
+PARAMETER_VALUE
+--------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
+MODE
+LIMITED
+
+TIME_LIMIT
+60
+
+
+2 rows selected.
+
+
+PL/SQL procedure successfully completed.
+
+BEGIN dbms_sqltune.execute_tuning_task('ZT1', 'E2'); END;
+
+*
+ERROR at line 1:
+ORA-13646: The specified execution E2 already exists
+ORA-06512: at "SYS.PRVT_ADVISOR", line 3546
+ORA-06512: at "SYS.DBMS_SYS_ERROR", line 86
+ORA-06512: at "SYS.PRVT_ADVISOR", line 3378
+ORA-06512: at "SYS.DBMS_ADVISOR", line 276
+ORA-06512: at "SYS.DBMS_SQLTUNE", line 1235
+ORA-06512: at line 1
+
+
+
+EXECUTION_NAME
+--------------------------------------------------------------------------------------------------------------------------------
+EXECUTION_TYPE                                                                                                                   STATUS
+-------------------------------------------------------------------------------------------------------------------------------- -----------
+E2
+TUNE SQL                                                                                                                         COMPLETED
+
+
+1 row selected.
+
+ERROR:
+ORA-13618: The specified value is not a valid value for procedure argument LEVEL.
+ORA-06512: at "SYS.DBMS_SQLTUNE_INTERNAL", line 10017
+ORA-06512: at "SYS.DBMS_SYS_ERROR", line 86
+ORA-06512: at "SYS.DBMS_SQLTUNE_INTERNAL", line 2841
+ORA-06512: at "SYS.DBMS_SQLTUNE_INTERNAL", line 9777
+ORA-06512: at "SYS.DBMS_SQLTUNE", line 1374
+ORA-06512: at line 1
+
+
+
+no rows selected
+
+BEGIN dbms_advisor.execute_task('NOPE'); END;
+
+*
+ERROR at line 1:
+ORA-13605: The specified task or object NOPE does not exist for the current user.
+ORA-06512: at "SYS.DBMS_ADVISOR", line 226
+ORA-06512: at "SYS.PRVT_ADVISOR", line 3546
+ORA-06512: at "SYS.DBMS_SYS_ERROR", line 86
+ORA-06512: at "SYS.PRVT_ADVISOR", line 7277
+ORA-06512: at "SYS.PRVT_ADVISOR", line 3190
+ORA-06512: at "SYS.DBMS_ADVISOR", line 276
+ORA-06512: at "SYS.DBMS_ADVISOR", line 221
+ORA-06512: at line 1
+
+
+BEGIN dbms_advisor.delete_task('NOPE'); END;
+
+*
+ERROR at line 1:
+ORA-13605: The specified task or object NOPE does not exist for the current user.
+ORA-06512: at "SYS.PRVT_ADVISOR", line 3062
+ORA-06512: at "SYS.DBMS_SYS_ERROR", line 86
+ORA-06512: at "SYS.PRVT_ADVISOR", line 7277
+ORA-06512: at "SYS.PRVT_ADVISOR", line 3046
+ORA-06512: at "SYS.DBMS_ADVISOR", line 193
+ORA-06512: at line 1
+
+
+BEGIN dbms_advisor.reset_task('NOPE'); END;
+
+*
+ERROR at line 1:
+ORA-13605: The specified task or object NOPE does not exist for the current user.
+ORA-06512: at "SYS.PRVT_ADVISOR", line 4784
+ORA-06512: at "SYS.DBMS_SYS_ERROR", line 86
+ORA-06512: at "SYS.PRVT_ADVISOR", line 7277
+ORA-06512: at "SYS.PRVT_ADVISOR", line 4706
+ORA-06512: at "SYS.DBMS_ADVISOR", line 342
+ORA-06512: at line 1
+
+
+BEGIN dbms_advisor.set_task_parameter('NOPE','MODE','LIMITED'); END;
+
+*
+ERROR at line 1:
+ORA-13605: The specified task or object NOPE does not exist for the current user.
+ORA-06512: at "SYS.PRVT_ADVISOR", line 5010
+ORA-06512: at "SYS.DBMS_SYS_ERROR", line 86
+ORA-06512: at "SYS.PRVT_ADVISOR", line 7277
+ORA-06512: at "SYS.PRVT_ADVISOR", line 4859
+ORA-06512: at "SYS.DBMS_ADVISOR", line 401
+ORA-06512: at line 1
+
+
+BEGIN dbms_advisor.cancel_task('NOPE'); END;
+
+*
+ERROR at line 1:
+ORA-13605: The specified task or object NOPE does not exist for the current user.
+ORA-06512: at "SYS.PRVT_ADVISOR", line 2963
+ORA-06512: at "SYS.DBMS_SYS_ERROR", line 86
+ORA-06512: at "SYS.PRVT_ADVISOR", line 7277
+ORA-06512: at "SYS.PRVT_ADVISOR", line 2916
+ORA-06512: at "SYS.DBMS_ADVISOR", line 20
+ORA-06512: at line 1
+
+
+BEGIN dbms_advisor.interrupt_task('NOPE'); END;
+
+*
+ERROR at line 1:
+ORA-13605: The specified task or object NOPE does not exist for the current user.
+ORA-06512: at "SYS.PRVT_ADVISOR", line 4412
+ORA-06512: at "SYS.DBMS_SYS_ERROR", line 86
+ORA-06512: at "SYS.PRVT_ADVISOR", line 7277
+ORA-06512: at "SYS.PRVT_ADVISOR", line 4362
+ORA-06512: at "SYS.DBMS_ADVISOR", line 299
+ORA-06512: at line 1
+
+
+
+PL/SQL procedure successfully completed.
+
+
+PL/SQL procedure successfully completed.
+
+
+PL/SQL procedure successfully completed.
+
+
+  COUNT(*)
+----------
+         1
+
+1 row selected.
+
+
+PL/SQL procedure successfully completed.
+
+declare n varchar2(100); begin n := dbms_sqltune.create_tuning_task(sql_id=>'0000000000000', task_name=>'ZT2'); end;
+*
+ERROR at line 1:
+ORA-13773: insufficient privileges to select data from the cursor cache
+ORA-06512: at "SYS.DBMS_SYS_ERROR", line 79
+ORA-06512: at "SYS.PRVT_SQLADV_INFRA", line 261
+ORA-06512: at "SYS.DBMS_SQLTUNE", line 771
+ORA-06512: at line 1
+
+
+declare n varchar2(100); begin n := dbms_sqltune.create_tuning_task(sql_text=>null, task_name=>'ZT2'); end;
+*
+ERROR at line 1:
+ORA-00900: invalid SQL statement
+ORA-06512: at "SYS.PRVT_SQLADV_INFRA", line 38
+ORA-06512: at "SYS.PRVT_SQLADV_INFRA", line 111
+ORA-06512: at "SYS.DBMS_SQLTUNE", line 721
+ORA-06512: at line 1
+
+
+declare n varchar2(100); begin n := dbms_sqltune.create_tuning_task(sql_text=>'select 1 from dual', task_name=>'ZT2', scope=>'ZORG'); end;
+*
+ERROR at line 1:
+ORA-13783: invalid tuning scope
+ORA-06512: at "SYS.DBMS_SQLTUNE_INTERNAL", line 9233
+ORA-06512: at "SYS.DBMS_SYS_ERROR", line 79
+ORA-06512: at "SYS.DBMS_SQLTUNE_INTERNAL", line 37
+ORA-06512: at "SYS.DBMS_SQLTUNE_INTERNAL", line 9167
+ORA-06512: at "SYS.PRVT_SQLADV_INFRA", line 59
+ORA-06512: at "SYS.PRVT_SQLADV_INFRA", line 111
+ORA-06512: at "SYS.DBMS_SQLTUNE", line 721
+ORA-06512: at line 1
+
+
+declare n varchar2(100); begin n := dbms_sqltune.create_tuning_task(sql_text=>'select 1 from dual', task_name=>'ZT2', time_limit=>-1); end;
+*
+ERROR at line 1:
+ORA-13790: invalid value for time limit
+ORA-06512: at "SYS.DBMS_SQLTUNE_INTERNAL", line 9233
+ORA-06512: at "SYS.DBMS_SYS_ERROR", line 79
+ORA-06512: at "SYS.DBMS_SQLTUNE_INTERNAL", line 68
+ORA-06512: at "SYS.DBMS_SQLTUNE_INTERNAL", line 9172
+ORA-06512: at "SYS.PRVT_SQLADV_INFRA", line 59
+ORA-06512: at "SYS.PRVT_SQLADV_INFRA", line 111
+ORA-06512: at "SYS.DBMS_SQLTUNE", line 721
+ORA-06512: at line 1
+
+
+declare n varchar2(100); begin n := dbms_sqltune.create_tuning_task(sql_text=>'select 1 from dual', task_name=>'ZT2', user_name=>'NOPE'); end;
+*
+ERROR at line 1:
+ORA-13644: The user "NOPE" is invalid.
+ORA-06512: at "SYS.DBMS_SYS_ERROR", line 86
+ORA-06512: at "SYS.PRVT_ADVISOR", line 4236
+ORA-06512: at "SYS.DBMS_SQLTUNE_UTIL2", line 52
+ORA-06512: at "SYS.DBMS_SQLTUNE", line 712
+ORA-06512: at line 1
+
+
+
+Revoke succeeded.
+
+declare n varchar2(100); begin n := dbms_sqltune.create_tuning_task(sql_text=>'select 1 from dual', task_name=>'ZT1'); end;
+*
+ERROR at line 1:
+ORA-13616: The current user ZRU has not been granted the ADVISOR privilege.
+ORA-06512: at "SYS.DBMS_SYS_ERROR", line 86
+ORA-06512: at "SYS.DBMS_ADVISOR", line 1055
+ORA-06512: at "SYS.DBMS_SQLTUNE", line 698
+ORA-06512: at line 1
+
+
+
+User dropped.
+
+
+  COUNT(*)
+----------
+         0
+
+1 row selected.
+

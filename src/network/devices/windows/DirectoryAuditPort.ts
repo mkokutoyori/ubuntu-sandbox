@@ -10,6 +10,9 @@ export interface DirectoryAuditPort {
   accountRenamed(account: string, newName: string, actor: string): void;
   accountUnlocked(account: string, actor: string): void;
   passwordReset(account: string, actor: string): void;
+  computerCreated(computer: string, actor: string, attributes: Record<string, string>): void;
+  computerChanged(computer: string, actor: string, attributes: Record<string, string>): void;
+  computerDeleted(computer: string, actor: string): void;
   groupCreated(group: string, scope: DirectoryGroupScope, actor: string): void;
   groupDeleted(group: string, scope: DirectoryGroupScope, actor: string): void;
   groupChanged(group: string, scope: DirectoryGroupScope, actor: string, samAccountName?: string): void;

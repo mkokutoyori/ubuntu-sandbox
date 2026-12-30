@@ -1,0 +1,35 @@
+
+User created.
+
+
+Grant succeeded.
+
+NAMED / described by a variable
+
+PL/SQL procedure successfully completed.
+
+a name made from the number
+
+PL/SQL procedure successfully completed.
+
+
+TASK_NAME            DESCRIPTION                    STATUS
+-------------------- ------------------------------ -----------
+NAMED                described by a variable        INITIAL
+
+
+Table created.
+
+
+9 rows created.
+
+
+Commit complete.
+
+0 0 0 0 0 0
+
+PL/SQL procedure successfully completed.
+
+
+User dropped.
+

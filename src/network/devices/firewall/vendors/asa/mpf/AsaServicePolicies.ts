@@ -1,0 +1,389 @@
+import type { AsaFlowEvent } from '../netflow/AsaNetflow';
+import type { DnsInspectionSettings } from '../../../inspection/DnsInspection';
+import type { PortRange } from '../../../model/ServiceObject';
+import { embryonicAndComplete, type FlowCounters, type FlowTreatment, type TreatedFlow } from '../../../session/FlowTreatment';
+import type { FirewallSession } from '../../../session/SessionTable';
+import { portRangesOf, renderPortMatch, type PortMatch } from '../acl/AsaService';
+import { asaClock } from '../AsaClock';
+import { ASA_INSPECTIONS, defaultTrafficOf, inspectedProtocol, type AsaInspection } from './AsaInspections';
+import { AsaTimeouts } from './AsaTimeouts';
+
+const TCP = 6;
+const UDP = 17;
+const ICMP = 1;
+export const CLASS_DEFAULT = 'class-default';
+const DEFAULT_TRAFFIC_CLASS = 'inspection_default';
+const DEFAULT_POLICY = 'global_policy';
+export const DEFAULT_DNS_MAP = 'preset_dns_map';
+const EMBRYONIC_SECONDS = 30;
+
+export type AsaClassMatch =
+  | { readonly kind: 'any' }
+  | { readonly kind: 'access-list'; readonly acl: string }
+  | { readonly kind: 'port'; readonly protocol: 'tcp' | 'udp'; readonly match: PortMatch }
+  | { readonly kind: 'default-inspection-traffic'; readonly acl?: string }
+  | { readonly kind: 'dscp' | 'precedence'; readonly values: readonly number[]; readonly words: readonly string[] }
+  | { readonly kind: 'rtp'; readonly start: number; readonly span: number };
+
+export interface AsaClassMap { readonly name: string; description?: string; match?: AsaClassMatch }
+
+export const CONNECTION_COUNTS = ['conn-max', 'embryonic-conn-max', 'per-client-embryonic-max', 'per-client-max', 'syn-cookie-mss'] as const;
+export type ConnectionCount = typeof CONNECTION_COUNTS[number];
+
+export interface AsaConnectionTimeouts { embryonic?: number; idle?: number; resets?: boolean; halfClosed?: number; deadDetection?: { readonly interval: number; readonly retries: number } }
+
+export type AsaFlowSelection = AsaFlowEvent | 'all';
+
+export interface AsaClassActions {
+  readonly inspections: { readonly inspection: AsaInspection; readonly map?: string }[];
+  readonly counts: Map<ConnectionCount, number>;
+  randomizesSequence?: boolean;
+  timeouts: AsaConnectionTimeouts;
+  bypassesTcpState: boolean;
+  readonly flowExports: Map<AsaFlowSelection, string[]>;
+  readonly counters: Map<string, FlowCounters>;
+}
+
+export interface AsaPolicyMap { readonly name: string; description?: string; readonly classes: Map<string, AsaClassActions> }
+
+export interface AsaDnsMap { readonly name: string; description?: string; settings: DnsInspectionSettings }
+
+export type TrafficClassifier = (acl: string, flow: TreatedFlow, addressesOnly: boolean) => boolean;
+
+export interface PolicyAttachment { readonly nameif?: string; readonly policy: string }
+
+const UNTUNED_DNS: DnsInspectionSettings = Object.freeze({ guard: true, enforcesProtocol: true, rewritesNat: true });
+
+function newActions(): AsaClassActions {
+  return { inspections: [], counts: new Map(), timeouts: {}, bypassesTcpState: false, flowExports: new Map(), counters: new Map() };
+}
+
+function limitsConnections(actions: AsaClassActions): boolean {
+  return actions.counts.size > 0 || actions.randomizesSequence !== undefined || actions.bypassesTcpState || Object.keys(actions.timeouts).length > 0;
+}
+
+function countersOf(actions: AsaClassActions, key: string): FlowCounters {
+  const known = actions.counters.get(key) ?? { packets: 0, drops: 0 };
+  actions.counters.set(key, known);
+  return known;
+}
+
+function withinRanges(ranges: readonly PortRange[] | undefined, port: number): boolean {
+  return ranges?.some((range) => port >= range.from && port <= range.to) ?? true;
+}
+
+export function renderClassMatch(match: AsaClassMatch): string[] {
+  switch (match.kind) {
+    case 'any': return ['match any'];
+    case 'access-list': return [`match access-list ${match.acl}`];
+    case 'port': return [`match port ${match.protocol} ${renderPortMatch(match.match, match.protocol)}`];
+    case 'default-inspection-traffic': return ['match default-inspection-traffic', ...(match.acl === undefined ? [] : [`match access-list ${match.acl}`])];
+    case 'rtp': return [`match rtp ${match.start} ${match.span}`];
+    default: return [`match ${match.kind} ${match.words.join(' ')}`];
+  }
+}
+
+export function renderConnectionCounts(actions: AsaClassActions): string {
+  const parts = CONNECTION_COUNTS.filter((name) => actions.counts.has(name)).map((name) => `${name} ${actions.counts.get(name)}`);
+  if (actions.randomizesSequence !== undefined) parts.push(`random-sequence-number ${actions.randomizesSequence ? 'enable' : 'disable'}`);
+  return parts.join(' ');
+}
+
+export function renderConnectionTimeouts({ embryonic, halfClosed, idle, resets, deadDetection }: AsaConnectionTimeouts): string {
+  return [
+    ...(embryonic === undefined ? [] : [`embryonic ${asaClock(embryonic)}`]),
+    ...(halfClosed === undefined ? [] : [`half-closed ${asaClock(halfClosed)}`]),
+    ...(idle === undefined ? [] : [`idle ${asaClock(idle)}${resets === true ? ' reset' : ''}`]),
+    ...(deadDetection === undefined ? [] : [`dcd ${asaClock(deadDetection.interval)} ${deadDetection.retries}`]),
+  ].join(' ');
+}
+
+export class AsaServicePolicies {
+  readonly classMaps = new Map<string, AsaClassMap>();
+  readonly policyMaps = new Map<string, AsaPolicyMap>();
+  readonly dnsMaps = new Map<string, AsaDnsMap>();
+  readonly attachments: PolicyAttachment[] = [];
+  readonly timeouts = new AsaTimeouts();
+
+  constructor(
+    private readonly classify: TrafficClassifier,
+    private readonly nameifOf: (port: string) => string | undefined,
+  ) {
+    this.restoreDefaults();
+  }
+
+  forgetEverything(): void {
+    this.attachments.length = 0;
+    this.policyMaps.clear();
+    this.classMaps.clear();
+    this.dnsMaps.clear();
+    this.timeouts.reset();
+  }
+
+  restoreDefaults(): void {
+    this.forgetEverything();
+    this.classMaps.set(DEFAULT_TRAFFIC_CLASS, { name: DEFAULT_TRAFFIC_CLASS, match: { kind: 'default-inspection-traffic' } });
+    this.dnsMaps.set(DEFAULT_DNS_MAP, { name: DEFAULT_DNS_MAP, settings: { ...UNTUNED_DNS, clientMaximum: 'auto', maximum: 512 } });
+    const actions = this.actionsFor(this.ensurePolicy(DEFAULT_POLICY), DEFAULT_TRAFFIC_CLASS);
+    for (const inspection of ASA_INSPECTIONS.filter((each) => each.enabledByDefault)) {
+      actions.inspections.push({ inspection, ...(inspection.name === 'dns' ? { map: DEFAULT_DNS_MAP } : {}) });
+    }
+    this.attachments.push({ policy: DEFAULT_POLICY });
+  }
+
+  knowsName(name: string): boolean { return this.classMaps.has(name) || name === CLASS_DEFAULT; }
+
+  ensurePolicy(name: string): AsaPolicyMap {
+    const policy = this.policyMaps.get(name) ?? { name, classes: new Map<string, AsaClassActions>() };
+    this.policyMaps.set(name, policy);
+    return policy;
+  }
+
+  ensureDnsMap(name: string): AsaDnsMap {
+    const map = this.dnsMaps.get(name) ?? { name, settings: UNTUNED_DNS };
+    this.dnsMaps.set(name, map);
+    return map;
+  }
+
+  actionsFor(policy: AsaPolicyMap, className: string): AsaClassActions {
+    const actions = policy.classes.get(className) ?? newActions();
+    policy.classes.set(className, actions);
+    return actions;
+  }
+
+  classIsUsed(name: string): boolean { return [...this.policyMaps.values()].some((policy) => policy.classes.has(name)); }
+
+  dnsMapIsUsed(name: string): boolean {
+    return [...this.policyMaps.values()].some((policy) => [...policy.classes.values()].some((actions) => actions.inspections.some((each) => each.map === name)));
+  }
+
+  accessListsUsed(): readonly string[] {
+    return [...this.classMaps.values()].flatMap(({ match }) => (match !== undefined && 'acl' in match && match.acl !== undefined ? [match.acl] : []));
+  }
+
+  treat(flow: TreatedFlow): FlowTreatment {
+    const governing = this.governing(flow, limitsConnections);
+    const connection = governing && this.firstClass(governing, limitsConnections, (_, name) => this.classMatches(name, flow));
+    const bypass = connection?.bypassesTcpState === true && flow.protocol === TCP;
+    const inspected = bypass ? [] : this.inspectionsOf(flow);
+    const timeouts = connection?.timeouts ?? {};
+    const dns = inspected.find((each) => each.inspection.name === 'dns');
+    return {
+      inspections: new Map(inspected.map((each) => [each.inspection.name, each.counters])),
+      dns: dns === undefined ? undefined : this.dnsMaps.get(dns.map ?? '')?.settings ?? UNTUNED_DNS,
+      idleSec: timeouts.idle === undefined ? this.timeouts.idle(this.idleTimerOf(flow.protocol)) : timeouts.idle || Number.POSITIVE_INFINITY,
+      handshakeSec: (timeouts.embryonic ?? EMBRYONIC_SECONDS) || Number.POSITIVE_INFINITY,
+      halfClosedSec: timeouts.halfClosed === undefined ? this.timeouts.idle('half-closed') : timeouts.halfClosed || Number.POSITIVE_INFINITY,
+      lingerSec: this.timeouts.get('icmp-error'),
+      resetsIdle: timeouts.resets === true,
+      ignoresTcpState: bypass,
+      limits: connection === undefined || connection.counts.size === 0 ? undefined : {
+        owner: connection, counters: countersOf(connection, 'connection'),
+        sessions: connection.counts.get('conn-max') ?? 0,
+        sessionsPerClient: connection.counts.get('per-client-max') ?? 0,
+        embryonic: bypass ? 0 : connection.counts.get('embryonic-conn-max') ?? 0,
+        embryonicPerClient: bypass ? 0 : connection.counts.get('per-client-embryonic-max') ?? 0,
+        interceptMss: connection.counts.get('syn-cookie-mss') ?? 1380,
+      },
+    };
+  }
+
+  private idleTimerOf(protocol: number): 'conn' | 'icmp' | 'udp' {
+    if (protocol === TCP) return 'conn';
+    return protocol === ICMP ? 'icmp' : 'udp';
+  }
+
+  private governing(flow: TreatedFlow, concerned: (actions: AsaClassActions) => boolean): readonly AsaPolicyMap[] | undefined {
+    const nameifs = [flow.ingressInterface, flow.egressInterface].map((port) => this.nameifOf(port));
+    const holds = (policy: AsaPolicyMap | undefined): policy is AsaPolicyMap => policy !== undefined && [...policy.classes.values()].some(concerned);
+    const attached = (wanted: (attachment: PolicyAttachment) => boolean): AsaPolicyMap[] => this.attachments.filter(wanted)
+      .map((attachment) => this.policyMaps.get(attachment.policy)).filter(holds);
+    const local = attached(({ nameif }) => nameif !== undefined && nameifs.includes(nameif));
+    if (local.length > 0) return local;
+    const everywhere = attached(({ nameif }) => nameif === undefined);
+    return everywhere.length > 0 ? everywhere : undefined;
+  }
+
+  flowExportsFor(flow: TreatedFlow, event: AsaFlowEvent): readonly string[] {
+    for (const { policy, nameif } of this.attachments) {
+      if (nameif !== undefined) continue;
+      for (const [name, actions] of this.orderedClasses(this.policyMaps.get(policy) ?? { name: policy, classes: new Map() })) {
+        if (actions.flowExports.size > 0 && this.classMatches(name, flow)) return [...(actions.flowExports.get('all') ?? []), ...(actions.flowExports.get(event) ?? [])];
+      }
+    }
+    return [];
+  }
+
+  private firstClass(
+    policies: readonly AsaPolicyMap[], concerned: (actions: AsaClassActions) => boolean, matches: (actions: AsaClassActions, name: string) => boolean,
+  ): AsaClassActions | undefined {
+    for (const policy of policies) {
+      for (const [name, actions] of this.orderedClasses(policy)) if (concerned(actions) && matches(actions, name)) return actions;
+    }
+    return undefined;
+  }
+
+  orderedClasses(policy: AsaPolicyMap): readonly (readonly [string, AsaClassActions])[] {
+    return [...policy.classes].sort(([left], [right]) => Number(left === CLASS_DEFAULT) - Number(right === CLASS_DEFAULT));
+  }
+
+  inspectionsApplied(flow: TreatedFlow): readonly { readonly engine: string; readonly lines: readonly string[] }[] {
+    const policies = this.governing(flow, (actions) => actions.inspections.length > 0) ?? [];
+    return ASA_INSPECTIONS.flatMap((inspection) => policies.flatMap((policy) => {
+      const held = this.orderedClasses(policy).find(([name, actions]) =>
+        actions.inspections.some((each) => each.inspection === inspection) && this.inspectionCovers(name, inspection, flow));
+      if (held === undefined) return [];
+      const [className, actions] = held;
+      const map = actions.inspections.find((each) => each.inspection === inspection)?.map;
+      const match = this.classMaps.get(className)?.match;
+      const attachment = this.attachments.find((each) => each.policy === policy.name);
+      return [{ engine: inspection.name, lines: [
+        ...(className === CLASS_DEFAULT || match === undefined ? [] : [`class-map ${className}`, ...renderClassMatch(match).map((line) => ` ${line}`)]),
+        `policy-map ${policy.name}`, ` class ${className}`, `  inspect ${inspection.name} ${map ?? ''}`.trimEnd(),
+        `service-policy ${policy.name} ${attachment?.nameif === undefined ? 'global' : `interface ${attachment.nameif}`}`,
+      ] }];
+    }).slice(0, 1));
+  }
+
+  private inspectionsOf(flow: TreatedFlow): readonly { readonly inspection: AsaInspection; readonly map?: string; readonly counters: FlowCounters }[] {
+    const policies = this.governing(flow, (actions) => actions.inspections.length > 0) ?? [];
+    return ASA_INSPECTIONS.flatMap((inspection) => {
+      const holds = (actions: AsaClassActions): boolean => actions.inspections.some((each) => each.inspection === inspection);
+      const chosen = this.firstClass(policies, holds, (_, name) => this.inspectionCovers(name, inspection, flow));
+      const configured = chosen?.inspections.find((each) => each.inspection === inspection);
+      return chosen === undefined ? [] : [{ inspection, map: configured?.map, counters: countersOf(chosen, inspection.name) }];
+    });
+  }
+
+  private inspectionCovers(className: string, inspection: AsaInspection, flow: TreatedFlow): boolean {
+    const match = this.classMaps.get(className)?.match;
+    if (match?.kind !== 'default-inspection-traffic') return inspectedProtocol(inspection, flow.protocol) && this.classMatches(className, flow);
+    return defaultTrafficOf(inspection, flow) && (match.acl === undefined || this.classify(match.acl, flow, true));
+  }
+
+  private classMatches(className: string, flow: TreatedFlow): boolean {
+    if (className === CLASS_DEFAULT) return true;
+    const match = this.classMaps.get(className)?.match;
+    switch (match?.kind) {
+      case undefined: return false;
+      case 'any': return true;
+      case 'access-list': return this.classify(match.acl, flow, false);
+      case 'port': return flow.protocol === (match.protocol === 'tcp' ? TCP : UDP) && withinRanges(portRangesOf(match.match), flow.destPort);
+      case 'default-inspection-traffic':
+        return ASA_INSPECTIONS.some((each) => defaultTrafficOf(each, flow)) && (match.acl === undefined || this.classify(match.acl, flow, true));
+      case 'dscp': return match.values.includes(flow.tos >> 2);
+      case 'precedence': return match.values.includes(flow.tos >> 5);
+      case 'rtp': return flow.protocol === UDP && flow.destPort % 2 === 0 && flow.destPort >= match.start && flow.destPort <= match.start + match.span;
+    }
+  }
+
+  clearCounters(chosen: readonly PolicyAttachment[]): void {
+    for (const { policy } of chosen) for (const actions of this.policyMaps.get(policy)?.classes.values() ?? []) {
+      for (const counters of actions.counters.values()) { counters.packets = 0; counters.drops = 0; }
+    }
+  }
+
+  configurationLines(): string[] {
+    return [...this.classMapLines(), ...this.policyMapLines(), ...this.attachmentLines()];
+  }
+
+  private classMapLines(): string[] {
+    return [...this.classMaps.values()].flatMap((map) => [
+      `class-map ${map.name}`,
+      ...(map.description === undefined ? [] : [` description ${map.description}`]),
+      ...(map.match === undefined ? [] : renderClassMatch(map.match).map((line) => ` ${line}`)),
+      '!',
+    ]);
+  }
+
+  private policyMapLines(): string[] {
+    const described = (text: string | undefined): string[] => (text === undefined ? [] : [` description ${text}`]);
+    return [
+      ...[...this.dnsMaps.values()].flatMap((map) => [
+        `policy-map type inspect dns ${map.name}`, ...described(map.description), ' parameters', ...this.dnsLines(map.settings).map((line) => `  ${line}`),
+      ]),
+      ...[...this.policyMaps.values()].flatMap((policy) => [
+        `policy-map ${policy.name}`, ...described(policy.description),
+        ...this.orderedClasses(policy).flatMap(([name, actions]) => [` class ${name}`, ...this.actionLines(actions).map((line) => `  ${line}`)]),
+      ]),
+      '!',
+    ];
+  }
+
+  private dnsLines(settings: DnsInspectionSettings): string[] {
+    const { maximum, clientMaximum, serverMaximum, guard, enforcesProtocol, rewritesNat } = settings;
+    return [
+      ...(clientMaximum === undefined ? [] : [`message-length maximum client ${clientMaximum}`]),
+      ...(serverMaximum === undefined ? [] : [`message-length maximum server ${serverMaximum}`]),
+      ...(maximum === undefined ? [] : [`message-length maximum ${maximum}`]),
+      ...(guard ? [] : ['no dns-guard']), ...(enforcesProtocol ? [] : ['no protocol-enforcement']), ...(rewritesNat ? [] : ['no nat-rewrite']),
+    ];
+  }
+
+  actionLines(actions: AsaClassActions): string[] {
+    const counts = renderConnectionCounts(actions);
+    const timeouts = renderConnectionTimeouts(actions.timeouts);
+    return [
+      ...actions.inspections.map(({ inspection, map }) => `inspect ${inspection.name}${map === undefined ? '' : ` ${map}`} `),
+      ...(counts === '' ? [] : [`set connection ${counts}`]),
+      ...(timeouts === '' ? [] : [`set connection timeout ${timeouts}`]),
+      ...[...actions.flowExports].map(([event, destinations]) => `flow-export event-type ${event} destination ${destinations.join(' ')}`),
+      ...(actions.bypassesTcpState ? ['set connection advanced-options tcp-state-bypass'] : []),
+    ].map((line) => line.trimEnd());
+  }
+
+  private attachmentLines(): string[] {
+    return this.attachments.map(({ policy, nameif }) => `service-policy ${policy} ${nameif === undefined ? 'global' : `interface ${nameif}`}`);
+  }
+
+  show(chosen: readonly PolicyAttachment[], sessions: readonly FirewallSession[], only: (kind: 'inspect' | 'connection', name: string) => boolean): string {
+    return chosen.flatMap(({ policy: name, nameif }) => {
+      const classes = this.orderedClasses(this.policyMaps.get(name)!).flatMap(([className, actions]) => {
+        const rows = this.statisticRows(actions, sessions, only);
+        return rows.length === 0 ? [] : [`    Class-map: ${className}`, ...rows];
+      });
+      return [nameif === undefined ? 'Global policy: ' : `Interface ${nameif}:`, `  Service-policy: ${name}`, ...classes];
+    }).join('\n');
+  }
+
+  private statisticRows(
+    actions: AsaClassActions, sessions: readonly FirewallSession[], only: (kind: 'inspect' | 'connection', name: string) => boolean,
+  ): string[] {
+    const rows = actions.inspections.filter(({ inspection }) => only('inspect', inspection.name)).map(({ inspection, map }) => {
+      const { packets, drops } = actions.counters.get(inspection.name) ?? { packets: 0, drops: 0 };
+      const named = map ?? inspection.defaultMap;
+      return `      Inspect: ${inspection.name}${named === undefined ? '' : ` ${named}`}, packet ${packets}, drop ${drops}, reset-drop 0`;
+    });
+    if (!only('connection', '')) return rows;
+    const counts = renderConnectionCounts(actions);
+    if (counts !== '') {
+      const { embryonic, complete } = embryonicAndComplete(sessions, actions);
+      rows.push(`      Set connection policy: ${counts}`, `        current embryonic conns ${embryonic}, current conns ${complete}, drop ${actions.counters.get('connection')?.drops ?? 0}`);
+    }
+    const timeouts = renderConnectionTimeouts(actions.timeouts);
+    if (timeouts !== '') rows.push(`      Set connection timeout policy: ${timeouts}`);
+    if (actions.bypassesTcpState) rows.push('      Set connection advanced-options: tcp-state-bypass');
+    return rows;
+  }
+
+  explain(flow: TreatedFlow, accessRule: (acl: string) => string | undefined): string {
+    return [...this.attachments].sort((left, right) => Number(left.nameif !== undefined) - Number(right.nameif !== undefined))
+      .flatMap(({ policy: name, nameif }) => {
+        const classes = this.orderedClasses(this.policyMaps.get(name)!).flatMap(([className, actions]) => {
+          const applied = [
+            ...actions.inspections.filter(({ inspection }) => this.inspectionCovers(className, inspection, flow)).map(({ inspection, map }) => `inspect ${inspection.name}${map === undefined ? '' : ` ${map}`}`),
+            ...(this.classMatches(className, flow) ? this.actionLines(actions).filter((line) => line.startsWith('set ')) : []),
+          ];
+          if (applied.length === 0) return [];
+          const match = this.classMaps.get(className)?.match ?? { kind: 'any' as const };
+          const rule = match.kind === 'access-list' ? accessRule(match.acl) : undefined;
+          return [
+            `    Class-map: ${className}`, ...renderClassMatch(match).map((line) => `      Match: ${line.replace(/^match /, '')}`),
+            ...(rule === undefined ? [] : [`        Access rule: ${rule}`]),
+            '      Action:', ...applied.map((action) => `        Input flow: ${action}`),
+          ];
+        });
+        return [nameif === undefined ? 'Global policy: ' : `Interface ${nameif}:`, `  Service-policy: ${name}`, ...classes];
+      }).join('\n');
+  }
+}

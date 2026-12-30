@@ -60,7 +60,7 @@ const VALUED: Readonly<Record<string, readonly string[]>> = {
   req: ['-days', '-subj', '-newkey', '-addext', '-extensions', '-reqexts'],
   x509: ['-days', '-CA', '-CAkey', '-CAserial', '-checkend', '-ext', '-set_serial', '-signkey', '-extfile', '-extensions'],
   verify: ['-CAfile', '-CApath', '-untrusted', '-purpose', '-attime', '-CRLfile'],
-  ca: ['-cert', '-keyfile', '-days', '-subj', '-infiles', '-revoke', '-extfile', '-extensions', '-crl_reason', '-crldays', '-crlhours', '-startdate', '-enddate'],
+  ca: ['-cert', '-keyfile', '-days', '-subj', '-infiles', '-revoke', '-extfile', '-extensions', '-crl_reason', '-crldays', '-crlhours', '-startdate', '-enddate', '-name', '-policy'],
   s_client: ['-connect', '-servername', '-CAfile', '-verify', '-port', '-cipher', '-alpn', '-cert', '-key', '-sess_in', '-sess_out', '-early_data', '-curves', '-groups', '-CRLfile', '-starttls', '-name'],
   s_server: ['-accept', '-cert', '-key', '-port', '-cipher', '-WWWdir', '-CAfile', '-Verify', '-verify'],
   crl: ['-CAfile'],

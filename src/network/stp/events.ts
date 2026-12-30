@@ -7,6 +7,7 @@ export interface StpDeviceRef {
 
 export interface StpBpduSentPayload extends StpDeviceRef {
   port: string;
+  vlan: number;
   rootMac: string;
   rootPriority: number;
   pathCost: number;

@@ -53,7 +53,7 @@ export interface ReadableFile {
 export type OpenReadResult = { readonly file: ReadableFile } | { readonly error: string; readonly missing: boolean };
 
 export type FileChange =
-  | { readonly kind: 'modified'; readonly path: string; readonly inode: number }
+  | { readonly kind: 'modified' | 'attrib'; readonly path: string; readonly inode: number }
   | { readonly kind: 'created' | 'deleted'; readonly path: string; readonly directory: boolean }
   | { readonly kind: 'moved'; readonly from: string; readonly path: string; readonly directory: boolean };
 
@@ -69,6 +69,7 @@ export interface RsyslogFiles {
   observe(listener: (change: FileChange) => void): () => void;
   open(path: string, options: OpenFileOptions): OpenFileResult;
   read(path: string): string | null;
+  absenceOf?(path: string): string;
   exists(path: string): boolean;
   isDirectory(path: string): boolean;
   isSymbolicLink(path: string): boolean;
@@ -108,6 +109,13 @@ export interface StreamConnection {
   close(): void;
   onData(handler: (bytes: Uint8Array) => void): void;
   onClose(handler: () => void): void;
+}
+
+export type StreamAttempt = StreamConnection | { readonly errno: Errno };
+
+export interface PendingStream {
+  poll(): StreamAttempt | null;
+  abandon(): void;
 }
 
 export type Resolution = { readonly addresses: string[] } | { readonly error: string };
@@ -173,7 +181,7 @@ export interface RsyslogNetwork {
   service(name: string, protocol: 'tcp' | 'udp'): number | null;
   resolveSrv(name: string): SrvRecord[] | { readonly error: string };
   sendDatagram(address: string, port: number, payload: Uint8Array, options?: DatagramOptions): Errno | null;
-  connectStream(address: string, port: number, options?: StreamOptions): StreamConnection | { readonly errno: Errno };
+  connectStream(address: string, port: number, options?: StreamOptions): StreamAttempt | PendingStream;
   listenDatagram(port: number, address: string | null, options: ListenOptions, onDatagram: (datagram: Datagram) => void): ListenOutcome;
   listenStream(port: number, address: string | null, options: ListenOptions, onAccept: (connection: StreamConnection) => void): ListenOutcome;
   streamListenerOwner?(port: number): { readonly pid: number; readonly comm: string | null } | null;

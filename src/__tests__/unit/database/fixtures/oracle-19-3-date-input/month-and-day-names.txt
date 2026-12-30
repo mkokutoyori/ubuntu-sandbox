@@ -1,0 +1,153 @@
+
+Session altered.
+
+2020-01-20 00:00:00
+
+2020-01-01 00:00:00
+
+2020-01-20 00:00:00
+
+select to_date('2020-JANU-20','YYYY-MM-DD') from dual
+               *
+ERROR at line 1:
+ORA-01858: a non-numeric character was found where a numeric was expected
+
+
+select to_date('2020-ZZZ-20','YYYY-MM-DD') from dual
+               *
+ERROR at line 1:
+ORA-01858: a non-numeric character was found where a numeric was expected
+
+
+select to_date('2020-JA-20','YYYY-MM-DD') from dual
+               *
+ERROR at line 1:
+ORA-01858: a non-numeric character was found where a numeric was expected
+
+
+select to_date('2020-MARCHE','YYYY-MM') from dual
+               *
+ERROR at line 1:
+ORA-01858: a non-numeric character was found where a numeric was expected
+
+
+2020-05-01 00:00:00
+
+select to_date('20-1-2020','DD-MON-YYYY') from dual
+               *
+ERROR at line 1:
+ORA-01843: not a valid month
+
+
+select to_date('20-01-2020','DD-MON-YYYY') from dual
+               *
+ERROR at line 1:
+ORA-01843: not a valid month
+
+
+select to_date('20-I-2020','DD-MM-YYYY') from dual
+               *
+ERROR at line 1:
+ORA-01858: a non-numeric character was found where a numeric was expected
+
+
+2020-01-20 00:00:00
+
+2020-01-20 00:00:00
+
+2020-01-20 00:00:00
+
+select to_date('MONDAY','DD') from dual
+               *
+ERROR at line 1:
+ORA-01858: a non-numeric character was found where a numeric was expected
+
+
+select to_date('x','YYYY') from dual
+               *
+ERROR at line 1:
+ORA-01841: (full) year must be between -4713 and +9999, and not be 0
+
+
+select to_date('x','DD') from dual
+               *
+ERROR at line 1:
+ORA-01858: a non-numeric character was found where a numeric was expected
+
+
+select to_date('2020-x','YYYY-MM') from dual
+               *
+ERROR at line 1:
+ORA-01858: a non-numeric character was found where a numeric was expected
+
+
+select to_date('2020-','YYYY-MM') from dual
+               *
+ERROR at line 1:
+ORA-01840: input value not long enough for date format
+
+
+select to_date('2020-13','YYYY-MM') from dual
+               *
+ERROR at line 1:
+ORA-01843: not a valid month
+
+
+select to_date('2020-*','YYYY-MM') from dual
+               *
+ERROR at line 1:
+ORA-01858: a non-numeric character was found where a numeric was expected
+
+
+2026-03-20 00:00:00
+
+select to_date('20 MAR','DD FXMM') from dual
+               *
+ERROR at line 1:
+ORA-01858: a non-numeric character was found where a numeric was expected
+
+
+select to_date('20200120','YYYYMONDD') from dual
+               *
+ERROR at line 1:
+ORA-01843: not a valid month
+
+
+2026-03-05 00:00:00
+
+2020-03-05 10:11:00
+
+05-MAR-20 10.11.00.000000000 AM
+
+05-MAR-20 10.11.00.000000000 AM +01:00
+
+						    1
+
+
+Session altered.
+
+05/03/2020
+
+select to_date('05/mars/2020') from dual
+               *
+ERROR at line 1:
+ORA-01858: a non-numeric character was found where a numeric was expected
+
+
+
+Session altered.
+
+05/03/2020
+
+select to_date('05/février/2020') from dual
+               *
+ERROR at line 1:
+ORA-01858: a non-numeric character was found where a numeric was expected
+
+
+select to_date('05/MAR/2020') from dual
+               *
+ERROR at line 1:
+ORA-01858: a non-numeric character was found where a numeric was expected
+
+

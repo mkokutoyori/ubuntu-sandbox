@@ -26,7 +26,7 @@ Comme au chapitre 7, les essais d'accès se font depuis `SRV-SAUVEGARDE` avec `s
 - `New-Item -ItemType Directory` crée un dossier, `Move-Item` déplace un fichier ;
 - `icacls … /inheritance:r /grant` pose une liste protégée ; le droit `RX` permet de lire et d'exécuter, rien de plus ;
 - dans `smbclient`, `cd` change de dossier et `put` dépose un fichier ;
-- `Remove-Item` accepte les jokers (`*.inf`) ;
+- `Remove-Item` accepte les jokers (`*.inf`, `*.sdb`) ;
 - les commandes du chapitre 4 sont toujours là : `Get-LocalUser`, `Get-LocalGroupMember`, `net accounts`, `Get-SmbShareAccess`, `Get-SmbServerConfiguration`.
 
 ### Correction
@@ -76,7 +76,7 @@ Le serveur ne se contente pas de refuser : il dit **pourquoi**, `NT_STATUS_ACCOU
 
 ```powershell
 PS C:\> (Get-WinEvent -FilterHashtable @{LogName='Security';Id=4625} -MaxEvents 1).Message -split "`n" | Select-String 'Account Name|Failure Reason|Status:'
-	Account Name:		SRV-ARPEGE$
+	Account Name:		-
 	Account Name:		paul
 	Failure Reason:		Account currently disabled.
 	Status:			0xC0000072
@@ -94,18 +94,19 @@ PS C:\> New-LocalUser -Name sophie -FullName "Sophie Roux" -Description "Comptab
 New-LocalUser: Unable to update the password. The value provided for the new password does not meet the length, complexity, or history requirements of the domain.
 ```
 
-Refusé : dix caractères, c'est moins que les douze exigés depuis le chapitre 6. La politique fait son travail sans que vous ayez à surveiller qui choisit quoi. Avec une vraie phrase de passe, tout s'enchaîne :
+Refusé : dix caractères, c'est moins que les douze exigés depuis le chapitre 6. La politique fait son travail sans que vous ayez à surveiller qui choisit quoi. Avec une vraie phrase de passe, tout s'enchaîne : le compte, puis ses deux groupes, `Users` comme tout le monde et `Comptables` pour son métier :
 
 ```powershell
 PS C:\> New-LocalUser -Name sophie -FullName "Sophie Roux" -Description "Comptable" -Password (ConvertTo-SecureString "Un-bureau-pres-de-la-fenetre!" -AsPlainText -Force) | Out-Null
+PS C:\> Add-LocalGroupMember -Group Users -Member sophie
 PS C:\> Add-LocalGroupMember -Group Comptables -Member sophie
 PS C:\> Get-LocalUser -Name paul,sophie | Format-Table Name,Enabled,SID
 Name   Enabled SID
 ----   ------- ---
-paul   False   S-1-5-21-3623811015-3361044348-30300820-1007
-sophie True    S-1-5-21-3623811015-3361044348-30300820-1012
+paul     False S-1-5-21-3623811015-3361044348-30300820-1007
+sophie    True S-1-5-21-3623811015-3361044348-30300820-1015
 PS C:\> net user sophie | Select-String "Local Group"
-Local Group Memberships      *Users  *Comptables
+Local Group Memberships      *Users                *Comptables
 ```
 
 Sophie est membre de `Users` et de `Comptables`, et de rien d'autre : pas d'administration pour une comptable. Regardez aussi son SID, et comparez-le à celui de Paul : le **RID** de Sophie est neuf. Windows ne redonne jamais un RID déjà servi, pas même celui du `stagiaire` supprimé au chapitre 5 ; sans cela, le nouveau venu hériterait en silence de tous les droits accordés à l'ancien.
@@ -173,11 +174,14 @@ Name             Length
 apres.inf           510
 avant.inf           461
 complexite.inf      104
+complexite.sdb      119
 droits.inf         1794
 refus-reseau.inf    130
+refus-reseau.sdb    145
+simple.sdb          119
 ```
 
-Cinq modèles de sécurité traînent là, laissés par les chapitres 6 et 9. Ils ne servent plus : la politique qu'ils décrivent est déjà appliquée. Mais ils ne sont pas inoffensifs. Le premier, `avant.inf`, est l'export de la politique **d'origine** :
+Cinq modèles de sécurité traînent là, laissés par les chapitres 6 et 9, à côté de trois bases `.sdb` que `secedit` a créées pour les appliquer. Ils ne servent plus : la politique qu'ils décrivent est déjà appliquée. Mais ils ne sont pas inoffensifs. Le premier, `avant.inf`, est l'export de la politique **d'origine** :
 
 ```powershell
 PS C:\> Select-String -Path C:\Windows\Temp\avant.inf -Pattern "MinimumPasswordLength|LockoutBadCount"
@@ -188,7 +192,7 @@ Windows\Temp\avant.inf:9:LockoutBadCount = 0
 C'est une machine à remonter le temps. Un collègue pressé qui le passe à `secedit /configure`, et le serveur retrouve en une seconde ses mots de passe vides et son verrouillage absent. Quant à `refus-reseau.inf` et `droits.inf`, ils décrivent à qui veut les lire qui a le droit d'entrer et comment. Un modèle de sécurité se range avec la documentation de l'administrateur, pas dans un dossier temporaire du serveur :
 
 ```powershell
-PS C:\> Remove-Item C:\Windows\Temp\*.inf
+PS C:\> Remove-Item C:\Windows\Temp\*.inf,C:\Windows\Temp\*.sdb
 PS C:\> (Get-ChildItem C:\Windows\Temp | Measure-Object).Count
 0
 ```
@@ -201,10 +205,10 @@ Rejouons les constats du chapitre 4 :
 PS C:\> Get-LocalUser | Where-Object Enabled | Format-Table Name
 Name
 ----
-Administrator
-marie
 adm-tech
+Administrator
 julien
+marie
 sophie
 PS C:\> Get-LocalGroupMember Administrators | Format-Table Name
 Name

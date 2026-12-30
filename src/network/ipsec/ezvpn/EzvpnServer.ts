@@ -1,10 +1,11 @@
+import { secretField, type SharedSecret } from '../../core/secrets/SharedSecret';
 import { simulationNowMs } from '@/network/core/SystemClock';
 import type { BrowserProxySettings, IkeConfigReply, IkeConfigRequest } from '../IPSecTypes';
 import { padToWidth } from '@/network/devices/shells/cli/TextTable';
 
 export interface EzvpnGroup {
   readonly name: string;
-  key?: string;
+  key?: SharedSecret;
   pool?: string;
   dns: string[];
   wins: string[];
@@ -96,7 +97,7 @@ export class EzvpnServer {
 
   removeGroup(name: string): void { this.groups.delete(name); }
 
-  groupKeyFor(identity: string): string | undefined {
+  groupKeyFor(identity: string): SharedSecret | undefined {
     return this.groupOf(identity)?.key;
   }
 
@@ -194,7 +195,7 @@ export class EzvpnServer {
     const lines: string[] = [];
     for (const group of this.groups.values()) {
       lines.push(`crypto isakmp client configuration group ${group.name}`);
-      if (group.key) lines.push(` key ${group.key}`);
+      if (group.key) lines.push(` key ${secretField(group.key)}`);
       if (group.dns.length > 0) lines.push(` dns ${group.dns.join(' ')}`);
       if (group.wins.length > 0) lines.push(` wins ${group.wins.join(' ')}`);
       if (group.domain) lines.push(` domain ${group.domain}`);

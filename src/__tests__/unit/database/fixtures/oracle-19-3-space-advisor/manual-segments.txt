@@ -1,0 +1,46 @@
+
+TABLE_NAME     BLOCKS EMPTY_BLOCKS   NUM_ROWS AVG_ROW_LEN
+---------- ---------- ------------ ---------- -----------
+ZMSA                1            0         50           5
+ZMSB                1            0         50           5
+ZMSC                5            0         60         504
+ZMSD               76            0       1000         505
+ZMSE               72            0       1000         505
+ZMSF               12            0        140         504
+ZMSG                0            0          0           0
+
+SEGMENT_NA     BLOCKS    EXTENTS
+---------- ---------- ----------
+ZMSA                8          1
+ZMSB                8          1
+ZMSC                8          1
+ZMSD               80         10
+ZMSE               80         10
+ZMSF               16          2
+ZMSG                8          1
+ZMSA free 1 total 8 unused 6 last 2
+ZMSB free 0 total 8 unused 6 last 2
+ZMSC free 1 total 8 unused 2 last 6
+ZMSD free 5 total 80 unused 3 last 5
+ZMSE free 0 total 80 unused 7 last 1
+ZMSF free 3 total 16 unused 3 last 5
+ZMSG free 0 total 8 unused 7 last 1
+5
+72
+3
+declare n number; begin dbms_space.space_usage(user,'ZMSA','TABLE',n,n,n,n,n,n,n,n,n,n,n,n); end;
+*
+ERROR at line 1:
+ORA-10614: Operation not allowed on this segment
+ORA-06512: at "SYS.DBMS_SPACE", line 235
+ORA-06512: at line 1
+
+
+declare f number; begin dbms_space.free_blocks(user, 'ZMSE', 'TABLE', 1, f); dbms_output.put_line(f); end;
+*
+ERROR at line 1:
+ORA-03201: the group number specification is invalid
+ORA-06512: at "SYS.DBMS_SPACE", line 212
+ORA-06512: at line 1
+
+

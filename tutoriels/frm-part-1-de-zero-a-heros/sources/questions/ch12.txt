@@ -1,0 +1,27 @@
+# Q3
+Un centre de paiement subit en moyenne 6 incidents par an, selon une loi de Poisson. Quelle est la probabilité d'avoir au moins un incident dans un mois donné ?
++ {{= (1-exp(-0.5))*100 ; 1}} % | Le rythme mensuel est 0,5 ; la probabilité cherchée est 1 − e^−0,5^.
+- {{= exp(-0.5)*100 ; 1}} % | C'est la probabilité de n'avoir aucun incident.
+- {{= 0.5*exp(-0.5)*100 ; 1}} % | C'est la probabilité d'avoir exactement un incident.
+- {{= (1-exp(-6))*100 ; 1}} % | Ce calcul oublie de ramener le rythme annuel au mois.
+
+# Q2
+X a une espérance de 4 et une variance de 9. Quels sont l'espérance et l'écart type de Y = 10 − 2X ?
++ 2 et 6 | 10 − 2 × 4 = 2 ; la variance vaut 4 × 9 = 36, donc l'écart type 6.
+- 2 et −6 | Un écart type n'est jamais négatif : le coefficient est élevé au carré dans la variance.
+- 2 et 18 | Ce calcul multiplie la variance par 2 et la prend pour l'écart type.
+- 2 et 16 | Ce calcul ajoute la constante à l'écart type, alors qu'elle ne change pas la dispersion.
+
+# Q3
+Un portefeuille contient 800 petits prêts indépendants, chacun avec 0,25 % de probabilité de défaut. Quelle est, à peu près, la probabilité de n'avoir aucun défaut ?
++ {{= exp(-2)*100 ; 1}} % | La binomiale ressemble à une Poisson de paramètre 800 × 0,0025 = 2, et e^−2^.
+- {{= 0.25 ; 1}} % | C'est, à l'arrondi près, la probabilité de défaut d'un seul prêt.
+- {{= 2*exp(-2)*100 ; 1}} % | C'est la probabilité d'avoir exactement un défaut.
+- {{= (1-exp(-2))*100 ; 1}} % | C'est la probabilité d'en avoir au moins un.
+
+# Q2
+Deux stratégies ont la même moyenne et la même variance. La première a une asymétrie de −1,2, la seconde de +0,8. Quelle phrase est exacte ?
++ La première expose davantage à de très grosses pertes. | Une asymétrie négative étire la queue du côté des pertes.
+- La seconde a des pertes plus fréquentes et plus graves. | Une asymétrie positive étire la queue du côté des gains.
+- La première a forcément une kurtosis plus élevée. | Asymétrie et aplatissement sont deux mesures distinctes.
+- Elles ont le même risque, puisque leur variance est égale. | La variance ne voit pas de quel côté se trouvent les extrêmes.

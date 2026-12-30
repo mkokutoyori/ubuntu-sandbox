@@ -1,0 +1,17 @@
+# A7
+La médiane des EV/EBITDA d'un secteur est de 9. Une entreprise a un EBITDA de 50, une dette de 120, une trésorerie de 20 et 25 millions d'actions. Que vaut une action ?
++ 14 | Le multiple donne la valeur d'entreprise, 9 × 50 = 450. On retire la dette, on ajoute la trésorerie, puis on divise : (450 − 120 + 20) ÷ 25.
+- 18 | On a oublié de retirer la dette nette.
+- 12,4 | On a ajouté la trésorerie à la dette au lieu de l'en retirer.
+
+# A7
+Une entreprise a un ROE de 12 %, un rendement exigé de 12 % et une croissance de 5 %. Quel est son P/B justifié ?
++ 1,0 | (12 − 5) ÷ (12 − 5) : elle gagne exactement ce qu'on exige d'elle.
+- 1,7 | On a divisé 12 par 7, en oubliant de retirer la croissance au numérateur.
+- 0,6 | On a divisé 7 par 12, sans retirer la croissance du ROE.
+
+# A7
+Pourquoi préférer EV/EBITDA à P/E pour comparer deux entreprises d'endettements très différents ?
++ Il est calculé avant les intérêts et inclut la dette. | La structure de financement perturbe donc moins la comparaison.
+- Il tient compte de l'usure des équipements. | L'EBITDA est justement calculé avant l'amortissement.
+- Il ne dépend pas du cours de bourse. | La valeur d'entreprise contient la capitalisation.

@@ -1,0 +1,6 @@
+# B4 (Norme 11.3)
+En six mois, cinq missions sans lien entre elles ont relevé des contrôles contournés parce que les équipes jugent les procédures « impossibles à suivre ». Que doit faire le responsable de l'audit interne ?
++ Communiquer ce thème au Conseil et à la direction générale, avec son analyse. | Des constats isolés révèlent ensemble une cause commune : la Norme 11.3 demande de communiquer les thèmes en temps utile.
+- Demander à chaque directeur concerné de rappeler les procédures à ses équipes dans les meilleurs délais. | Cela traite cinq symptômes sans toucher à la cause commune.
+- Attendre l'année suivante et inscrire au plan une mission sur la qualité des procédures. | La mission peut être utile, mais l'information existe déjà et ne doit pas attendre.
+- Relever la note de gravité des cinq constats, puis rééditer les rapports correspondants. | Les rapports ne sont pas faux : c'est leur lecture d'ensemble qui apporte du nouveau.

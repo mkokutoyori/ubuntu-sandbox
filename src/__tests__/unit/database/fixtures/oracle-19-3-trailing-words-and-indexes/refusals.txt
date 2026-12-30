@@ -1,0 +1,105 @@
+
+Table created.
+
+
+1 row created.
+
+
+Index created.
+
+
+Index altered.
+
+analyze table hgt compute statistics
+*
+ERROR at line 1:
+ORA-01502: index 'SYS.HGI' or partition of such index is in unusable state
+
+
+analyze table hgt estimate statistics
+*
+ERROR at line 1:
+ORA-01502: index 'SYS.HGI' or partition of such index is in unusable state
+
+
+
+Table analyzed.
+
+
+Table analyzed.
+
+analyze table hgt compute statistics for all indexes
+*
+ERROR at line 1:
+ORA-01502: index 'SYS.HGI' or partition of such index is in unusable state
+
+
+analyze index hgi compute statistics
+*
+ERROR at line 1:
+ORA-01502: index 'SYS.HGI' or partition of such index is in unusable state
+
+
+
+Table dropped.
+
+grant create session, dba x to system
+                      *
+ERROR at line 1:
+ORA-00990: missing or invalid privilege
+
+
+grant dba x to system
+      *
+ERROR at line 1:
+ORA-00990: missing or invalid privilege
+
+
+grant zorg to system
+      *
+ERROR at line 1:
+ORA-01919: role 'ZORG' does not exist
+
+
+alter profile default limit cpu_per_call
+                                       *
+ERROR at line 1:
+ORA-02377: invalid profile limit CPU_PER_CALL
+
+
+alter profile default x
+                      *
+ERROR at line 1:
+ORA-02000: missing LIMIT keyword
+
+
+alter database default zorg
+                       *
+ERROR at line 1:
+ORA-02231: missing or invalid option to ALTER DATABASE
+
+
+alter database rename global_name
+                                *
+ERROR at line 1:
+ORA-00946: missing TO keyword
+
+
+alter database rename zorg
+                      *
+ERROR at line 1:
+ORA-02231: missing or invalid option to ALTER DATABASE
+
+
+alter database flashback
+                       *
+ERROR at line 1:
+ORA-38722: ON or OFF expected.
+
+
+alter database flashback zorg
+                         *
+ERROR at line 1:
+ORA-38722: ON or OFF expected.
+
+

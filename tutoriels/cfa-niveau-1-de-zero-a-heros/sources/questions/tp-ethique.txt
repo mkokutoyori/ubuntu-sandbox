@@ -1,0 +1,119 @@
+# E3
+Une analyste découvre que son supérieur falsifie des rapports. Elle le signale à la conformité, qui ne réagit pas. Que doit-elle faire ?
++ Refuser d'y participer, et partir si nécessaire | La norme demande de se dissocier de toute violation.
+- Continuer, puisqu'elle a fait son signalement | Participer sciemment resterait une violation.
+- Écrire obligatoirement au régulateur, dans tous les cas | Le Code ne l'exige pas, sauf si la loi le demande.
+
+# E3
+Une société paie un analyste indépendant pour étudier son action : un forfait fixé d'avance, mentionné en première page. La conclusion est « vendre ». Que dire ?
++ C'est conforme. | Le paiement ne dépend pas de la conclusion et il est révélé.
+- C'est une violation, car l'émetteur l'a payé. | Ce type d'étude est permis à certaines conditions.
+- C'est une violation, car la conclusion est négative. | L'analyste doit donner son véritable avis.
+
+# E3
+Un gérant participe à une manifestation pacifique interdite et passe la nuit au poste. A-t-il violé la norme sur l'inconduite ?
++ Probablement pas | L'acte ne met pas en cause son honnêteté ni sa compétence professionnelles.
+- Oui, toute arrestation est une violation | La norme vise les actes qui nuisent à l'intégrité professionnelle.
+- Oui, sauf s'il prévient ses clients | La révélation n'est pas la question.
+
+# E3
+Une brochure dit : « Notre fonds d'obligations d'entreprises garantit 5 % par an. » Rien ne garantit ce rendement. Quelle norme est violée ?
++ La présentation trompeuse | On promet un résultat que l'on ne maîtrise pas.
+- La manipulation de marché | Aucun prix n'est faussé.
+- La priorité des transactions | Aucune opération personnelle n'est en cause.
+
+# E3
+Un spécialiste des actions accepte de gérer un fonds immobilier. Il l'annonce à son employeur, suit une formation et travaille d'abord sous le contrôle d'une collègue expérimentée. Que dire ?
++ C'est conforme. | Il acquiert la compétence nécessaire et se fait encadrer en attendant.
+- C'est une violation, car il n'était pas expert au départ. | La norme permet d'apprendre, si l'on ne cache rien et si l'on est encadré.
+- C'est une violation, car une formation précise est exigée. | Aucune formation particulière n'est imposée.
+
+# E4
+Dans un train, un membre entend deux dirigeants parler d'une perte énorme, encore secrète. Il vend ses actions. Que dire ?
++ C'est une violation. | L'information est importante et non publique, même apprise par hasard.
+- C'est conforme, car il n'a pas de lien avec l'entreprise. | La règle porte sur l'information, pas sur le lien.
+- C'est conforme, car ils parlaient dans un lieu public. | Une conversation surprise n'est pas une publication.
+
+# E4
+Une analyste photographie par satellite les parkings de supermarchés, grâce à un service que n'importe qui peut acheter, et prévoit de mauvaises ventes. Que dire ?
++ C'est conforme. | Elle exploite des données accessibles, par un vrai travail d'analyse.
+- C'est une violation, car la plupart des investisseurs n'ont pas ces images. | Elles sont disponibles à qui veut les acheter.
+- C'est une violation, sauf accord des supermarchés. | Aucun secret d'entreprise n'est utilisé.
+
+# E4
+Un trader envoie de gros ordres d'achat qu'il annule toujours avant exécution, pour faire monter les prix avant de vendre. Que dire ?
++ C'est une manipulation de marché. | Il trompe les autres sur la demande réelle.
+- C'est de la liquidité offerte au marché. | Ses ordres ne sont pas destinés à être exécutés.
+- C'est de l'arbitrage. | L'arbitrage profite d'un écart de prix réel, sans tromper personne.
+
+# E5
+Une gérante gère le plan de retraite d'une entreprise. Pour les votes, elle suit toujours l'avis de la direction de cette entreprise, sans analyse. Que dire ?
++ C'est une violation. | Les votes doivent servir les bénéficiaires du plan, après examen.
+- C'est conforme, car la direction l'a embauchée. | Le client véritable est l'ensemble des bénéficiaires.
+- C'est conforme, car les votes n'ont pas de valeur. | Ils en ont une, et font partie des actifs du client.
+
+# E5
+Une société propose un service « premium » plus cher, avec des appels personnels. Tous les clients le savent et peuvent y souscrire. Les notes partent à tous en même temps. Que dire ?
++ C'est conforme. | Les niveaux de service peuvent différer s'ils sont révélés et ne lèsent personne.
+- C'est une violation, car les clients ne reçoivent pas la même chose. | L'équité n'est pas l'égalité.
+- C'est une violation, sauf si le service est gratuit. | Un supplément de prix est permis.
+
+# E5
+Un conseiller recommande un petit fonds de matières premières très volatil à une cliente prudente, pour 3 % de son portefeuille, car il en réduit le risque global. Que dire ?
++ C'est peut-être conforme, car on juge l'ensemble du portefeuille. | Un actif risqué en lui-même peut stabiliser le tout.
+- C'est une violation, car la cliente est prudente. | On ne juge pas un placement isolément.
+- C'est conforme seulement si le fonds a gagné l'an dernier. | La performance passée ne décide pas de l'adéquation.
+
+# E5
+Une société publie la performance moyenne de ses comptes, en retirant ceux qui sont partis. Que dire ?
++ C'est une violation. | La présentation est incomplète et embellie par le biais du survivant.
+- C'est conforme, car les comptes fermés ne sont plus clients. | Leur histoire fait partie de la performance.
+- C'est conforme si le calcul est exact. | L'exactitude du calcul ne remplace pas le caractère complet.
+
+# E5
+La police, avec un mandat valable, demande les relevés d'un client. Que doit faire le gérant ?
++ Les fournir, comme la loi l'exige | C'est l'une des exceptions à la confidentialité.
+- Refuser, car le secret est absolu | Il cède devant une obligation légale.
+- Prévenir d'abord la presse | Il révélerait à tous une information confidentielle.
+
+# E6
+Un analyste démissionne et emporte la liste de ses clients « pour leur dire au revoir ». Que dire ?
++ C'est une violation de la loyauté envers l'employeur. | La liste appartient à la société, pas à celui qui s'en servait. Il pourra contacter d'anciens clients après son départ, mais sans emporter de documents.
+- C'est conforme, car il a lui-même trouvé ces clients. | Les documents créés au travail restent à l'employeur.
+- C'est conforme s'il attend un mois. | Le délai ne change pas la propriété du document.
+
+# E6
+Une responsable a mis en place un système de contrôle solide. Un employé très rusé le contourne, et elle réagit dès la découverte. A-t-elle violé la norme sur les superviseurs ?
++ Non | On lui demande des efforts raisonnables, pas l'infaillibilité.
+- Oui, un superviseur répond de toute violation | La norme ne crée pas une responsabilité automatique.
+- Oui, sauf si elle a délégué le contrôle | La délégation ne supprime pas sa responsabilité, et ne la crée pas non plus.
+
+# E7
+Un gérant change sa méthode de sélection d'actions, et l'annonce dans le rapport annuel, onze mois plus tard. Que dire ?
++ C'est une violation. | Un changement important doit être annoncé rapidement.
+- C'est conforme, car les clients ont été informés. | Ils l'ont été trop tard pour en tenir compte.
+- C'est conforme si la performance s'est améliorée. | Le résultat n'est pas en cause.
+
+# E7
+Une analyste rejoint un concurrent et publie sa vieille recommandation sur une société, de mémoire, sans dossier. Que dire ?
++ C'est une violation : elle doit reconstituer des preuves à l'appui. | Les archives sont restées chez son ancien employeur.
+- C'est conforme, car l'idée est la sienne. | Une recommandation exige des documents qui la justifient.
+- C'est conforme si elle cite son ancien employeur. | La citation ne remplace pas le dossier.
+
+# E8
+Un courtier recommande un gérant à ses clients, et reçoit de ce gérant de la recherche gratuite en échange. Il n'en dit rien. Quelle norme est violée ?
++ Celle sur les commissions d'apport | Tout avantage reçu pour une recommandation doit être révélé, même en nature.
+- Celle sur la conservation des archives | Rien n'indique un défaut d'archives.
+- Aucune, puisqu'il n'a pas reçu d'argent | Un avantage en nature compte aussi.
+
+# E9
+Un candidat ayant réussi le niveau II, et non encore inscrit au niveau III, écrit : « Candidat au niveau III du programme CFA ». Que dire ?
++ C'est une violation. | On n'est candidat qu'avec une inscription acceptée.
+- C'est conforme, car il a l'intention de s'inscrire. | L'intention ne crée pas le statut.
+- C'est conforme, car il a réussi deux niveaux. | Il peut dire qu'il a réussi le niveau II, rien de plus.
+
+# E9
+Une titulaire critique publiquement la difficulté et le prix de l'examen dans un article signé. Que dire ?
++ C'est conforme. | Elle donne une opinion, sans menacer la sécurité de l'examen.
+- C'est une violation, car elle nuit à la réputation de l'institut. | La norme n'interdit pas la critique.
+- C'est une violation, sauf avec l'accord écrit de l'institut. | Aucune autorisation n'est nécessaire pour une opinion.

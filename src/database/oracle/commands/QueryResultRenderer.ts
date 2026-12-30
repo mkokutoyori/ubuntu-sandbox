@@ -13,6 +13,7 @@ import { alphanumericFormatWidth, findColumnFormat } from './ColumnCommand';
 import { FUNCTION_ORDER, type BreakSpec, type ComputeFunction, type ComputeSpec } from './ReportSpecs';
 import { renderReportTitle, renderTitle, type SqlPlusTitle, type TitleContext, type TitlePosition } from './SqlPlusTitle';
 import type { SqlPlusDefineValue } from './SqlPlusDefine';
+import { csvHeading, csvText, type CsvMarkup } from './SqlPlusMarkup';
 
 export interface DataColumn {
   readonly name: string;
@@ -63,6 +64,7 @@ export interface PageTitles {
 
 export interface RenderSettings {
   bytesPerCharacter?: number;
+  typeAttributes?: (typeName: string) => string | undefined;
   heading: boolean;
   pagesize: number;
   linesize: number;
@@ -168,6 +170,36 @@ export class QueryResultRenderer {
     return this.paginate(body, this.headerLines(plan), result);
   }
 
+  renderCsv(result: ResultSet, markup: CsvMarkup, heading: boolean): string[] {
+    const columns = result.columns.map((column, index) => {
+      const name = column.alias || column.name;
+      const stored = this.columnFormats.get(name.toUpperCase());
+      const format = stored?.off === true ? undefined : stored;
+      return { index, format, heading: format?.noprint === true ? '' : this.headingLines(format?.heading ?? name)[0], display: this.valueDisplay(result, index, format) };
+    });
+    const cell = (value: unknown, { format, display }: (typeof columns)[number]): string => {
+      const text = display.render(value);
+      if (value === null || value === undefined) return text === '' ? '' : csvText(text, markup);
+      return display.numeric && format?.format === undefined && (this.settings.numFormat ?? '') === '' ? text : csvText(text, markup);
+    };
+    const rows = result.rows.flatMap(row => columns.map(column => cell(row[column.index], column)).join(markup.delimiter).split('\n'));
+    return heading ? ['', columns.map(column => csvHeading(column.heading, markup)).join(markup.delimiter), ...rows] : rows;
+  }
+
+  private valueDisplay(result: ResultSet, index: number, format?: ColumnFormat): { numeric: boolean; render: (value: unknown) => string } {
+    const { dataType } = result.columns[index];
+    const numeric = this.isNumericColumn(result, index);
+    const isDate = dataType?.baseType === 'DATE';
+    const timestamp = this.timestampDisplay(dataType);
+    const interval = intervalPrecisionOf(dataType?.name ?? '') ?? undefined;
+    const floating = binaryFloatingTypeOf(dataType) ?? undefined;
+    const model = format?.format ?? (numeric ? this.settings.numFormat : undefined);
+    return { numeric, render: value => {
+      const text = this.renderValue(value, model, numeric, isDate, timestamp, dataType?.baseType === 'CLOB', format?.nullText, interval, floating);
+      return numeric ? text.trim() : text;
+    } };
+  }
+
   private renderWithoutPrintedColumns(result: ResultSet): string[] {
     const rows = result.rows.map(() => '');
     if (this.settings.pagesize === 0 || rows.length === 0) return rows;
@@ -177,17 +209,13 @@ export class QueryResultRenderer {
   dataColumns(result: ResultSet): DataColumn[] {
     return result.columns.map((column, index): DataColumn => {
       const { dataType } = column;
-      const numeric = this.isNumericColumn(result, index);
-      const isDate = dataType?.baseType === 'DATE';
-      const timestamp = this.timestampDisplay(dataType);
-      const interval = intervalPrecisionOf(dataType?.name ?? '') ?? undefined;
-      const floating = binaryFloatingTypeOf(dataType) ?? undefined;
+      const { numeric, render } = this.valueDisplay(result, index);
       return {
         name: column.alias || column.name,
         typeName: (dataType?.name ?? '').toUpperCase(),
-        width: isDate ? this.dateDisplayWidth() : this.declaredWidth(dataType) ?? null,
+        width: dataType?.baseType === 'DATE' ? this.dateDisplayWidth() : this.declaredWidth(dataType) ?? null,
         numeric,
-        texts: result.rows.map(row => this.renderValue(row[index], undefined, numeric, isDate, timestamp, dataType?.baseType === 'CLOB', undefined, interval, floating)),
+        texts: result.rows.map(row => render(row[index])),
       };
     });
   }
@@ -201,9 +229,16 @@ export class QueryResultRenderer {
   }
 
   private declaredWidth(dataType: ResultSet['columns'][number]['dataType'] | undefined): number | undefined {
+    if (dataType?.displayWidth !== undefined) return dataType.displayWidth;
     if (dataType?.precision === undefined) return undefined;
     if (dataType.baseType === 'VARCHAR' || dataType.baseType === 'CHAR') return dataType.precision;
     return dataType.baseType === 'RAW' ? 2 * dataType.precision : undefined;
+  }
+
+  private attributesOf(result: ResultSet, column: number): string | undefined {
+    const instance = result.rows.map(row => asTypeInstance(row[column])).find(held => held !== null) ?? null;
+    const typeName = instance === null ? result.columns[column].dataType?.name : `${instance.owner}.${instance.typeName}`;
+    return typeName === undefined ? undefined : this.settings.typeAttributes?.(typeName);
   }
 
   numberText(value: number, model?: string): string {
@@ -459,7 +494,8 @@ export class QueryResultRenderer {
       const timestamp = this.timestampDisplay(col.dataType);
       const interval = intervalPrecisionOf(col.dataType?.name ?? '') ?? undefined;
       const floating = binaryFloatingTypeOf(col.dataType) ?? undefined;
-      const header = this.headingLines(fmt?.heading ?? displayName);
+      const attributes = this.attributesOf(result, i);
+      const header = this.headingLines(fmt?.heading ?? `${displayName}${attributes ?? ''}`);
       const headerWidth = Math.max(...header.map(line => line.length));
 
       const characterFormatOnNumber = numeric && fmt?.format !== undefined && alphanumericFormatWidth(fmt.format) !== null;
@@ -470,12 +506,13 @@ export class QueryResultRenderer {
         if (col.dataType?.baseType === 'BOOLEAN') width = BOOLEAN_DISPLAY_WIDTH;
         if (isLong) width = this.settings.longChunkSize ?? 80;
         if (col.dataType?.baseType === 'BLOB') width = BLOB_DISPLAY_WIDTH;
+        if (col.dataType?.baseType === 'XMLTYPE') width = this.settings.linesize;
         if (numeric && !columnFormat) width = Math.max(headerWidth, this.settings.numWidth ?? NUMBER_DISPLAY_WIDTH);
         if (numeric && columnFormat) width = Math.max(headerWidth, this.formatWithModel(0, columnFormat)?.length ?? 0);
         if (isDate && !columnFormat) width = this.dateDisplayWidth();
         if ((timestamp !== undefined || interval !== undefined) && !columnFormat) width = DATETIME_DISPLAY_WIDTH;
         if (getSqlPlusColumnWidthMode() === 'compact' && !columnFormat && !isLong && col.dataType?.baseType !== 'BLOB') width = headerWidth;
-        if (result.rows.some(row => asTypeInstance(row[i])?.kind !== undefined && asTypeInstance(row[i])!.kind !== 'OBJECT')) width = this.settings.linesize;
+        if (attributes !== undefined || result.rows.some(row => asTypeInstance(row[i]) !== null)) width = this.settings.linesize;
         for (const row of result.rows) {
           if (row[i] === null || row[i] === undefined) continue;
           const len = isLong ? 0 : this.renderValue(row[i], columnFormat, numeric, isDate, timestamp, isLong, fmt?.nullText, interval, floating).length;
@@ -587,7 +624,7 @@ export class QueryResultRenderer {
       ?? (display.zone ? 'DD-MON-RR HH.MI.SSXFF AM TZR' : 'DD-MON-RR HH.MI.SSXFF AM');
     const sized = withFractionDigits(model, digits);
     const zone = match[3] === undefined || match[3] === 'Z' ? '+00:00' : match[3];
-    return renderDateFormat(wall, sized, 'timestamp', { language: this.settings.dateLanguage, fraction: (match[2] ?? '').padEnd(digits, '0').slice(0, digits), zone });
+    return renderDateFormat(wall, sized, 'timestamp', { language: this.settings.dateLanguage, decimal: this.settings.decimalCharacter, fraction: (match[2] ?? '').padEnd(digits, '0').slice(0, digits), zone });
   }
 
   private renderValue(value: unknown, format: string | undefined, numeric: boolean, isDate: boolean, timestamp?: TimestampDisplay, longText = false, nullText?: string, interval?: IntervalPrecision, floating?: BinaryFloatingType): string {

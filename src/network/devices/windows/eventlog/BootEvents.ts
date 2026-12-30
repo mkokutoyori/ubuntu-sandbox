@@ -1,6 +1,11 @@
 import { SYSTEM_LOGON_ID, SYSTEM_SID } from './AuditIdentity';
 import { renderSecurityMessage } from './SecurityEventTemplates';
 
+export const SYSTEM_LOGON_PRIVILEGES: readonly string[] = [
+  'SeAssignPrimaryTokenPrivilege', 'SeTcbPrivilege', 'SeSecurityPrivilege', 'SeTakeOwnershipPrivilege', 'SeLoadDriverPrivilege',
+  'SeBackupPrivilege', 'SeRestorePrivilege', 'SeDebugPrivilege', 'SeAuditPrivilege', 'SeSystemEnvironmentPrivilege', 'SeImpersonatePrivilege',
+];
+
 export interface BootEvent {
   eventId: number;
   message: string;
@@ -34,9 +39,7 @@ export function bootSecurityEvents(machine: string): BootEvent[] {
     [4624, serviceLogon(machine, 'LOCAL SERVICE')],
     [4672, {
       ...systemSubject(machine),
-      PrivilegeList: ['SeAssignPrimaryTokenPrivilege', 'SeTcbPrivilege', 'SeSecurityPrivilege', 'SeTakeOwnershipPrivilege',
-        'SeLoadDriverPrivilege', 'SeBackupPrivilege', 'SeRestorePrivilege', 'SeDebugPrivilege', 'SeAuditPrivilege',
-        'SeSystemEnvironmentPrivilege', 'SeImpersonatePrivilege'].join('\n\t\t\t'),
+      PrivilegeList: SYSTEM_LOGON_PRIVILEGES.join('\n\t\t\t'),
     }],
   ];
   return events.map(([eventId, data]) => ({ eventId, message: renderSecurityMessage(eventId, data) ?? '', data }));

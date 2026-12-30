@@ -6,12 +6,11 @@
  */
 
 import { queryResult } from '../../engine/executor/ResultSet';
-import { oracleVarchar2, oracleNumber, oracleDate } from '../../engine/catalog/DataType';
+import { oracleVarchar2, oracleNumber } from '../../engine/catalog/DataType';
 import { registerView } from './registry';
 
 const str = (name: string, len: number) => ({ name, dataType: oracleVarchar2(len) });
 const num = (name: string) => ({ name, dataType: oracleNumber(20) });
-const dt  = (name: string) => ({ name, dataType: oracleDate() });
 
 registerView({
   name: 'DBA_SCHEDULER_CHAINS',
@@ -35,31 +34,6 @@ registerView({
       [str('OWNER', 30), str('CHAIN_NAME', 30), str('STEP_NAME', 30),
        str('PROGRAM_OWNER', 30), str('PROGRAM_NAME', 30),
        str('STEP_TYPE', 20), str('SKIP', 5)],
-      []
-    );
-  },
-});
-
-registerView({
-  name: 'DBA_SCHEDULER_DESTINATIONS',
-  comment: 'Scheduler destinations (remote agents)',
-  query() {
-    return queryResult(
-      [str('DESTINATION_NAME', 261), str('DESTINATION_TYPE', 20),
-       str('AGENT', 30), str('HOST', 256), str('OS_USERNAME', 30),
-       str('ENABLED', 5), str('REFUSING_NEW_JOBS', 5)],
-      []
-    );
-  },
-});
-
-registerView({
-  name: 'DBA_SCHEDULER_FILES',
-  comment: 'Scheduler-tracked files',
-  query() {
-    return queryResult(
-      [str('OWNER', 30), str('FILE_NAME', 30), str('DESTINATION', 261),
-       num('FILE_SIZE'), dt('LAST_MODIFIED'), str('COMMENTS', 240)],
       []
     );
   },

@@ -1,7 +1,7 @@
 import { strerror } from '@/network/core/Errno';
 import { getoptDiagnostic, shortOptions, type LongOption } from '../commands/Getopt';
 import { actorOf, expandGlob, type ShellContext } from '../LinuxFileCommands';
-import { Streams, docsResult, quoteLocale, usageFailure, type CoreutilsRun } from './CoreutilsKit';
+import { Streams, docsResult, quoteLocale, quoteShell, usageFailure, type CoreutilsRun } from './CoreutilsKit';
 
 const LONG_OPTIONS: readonly LongOption[] = [
   { name: 'changes', letter: 'c', takesArgument: false },
@@ -122,8 +122,9 @@ function run(ctx: ShellContext, program: 'chown' | 'chgrp', args: readonly strin
   let spec: Spec;
   let files: string[];
   if (reference !== null) {
-    const node = ctx.vfs.path(reference, ctx.cwd, actor).inode();
-    if (node === null) return fail(`failed to get attributes of ${quoteLocale(reference)}: No such file or directory`);
+    const entry = ctx.vfs.path(reference, ctx.cwd, actor);
+    const node = entry.inode();
+    if (node === null) return fail(`failed to get attributes of ${quoteShell(reference)}: ${entry.absence()}`);
     spec = {
       uid: isChown ? node.uid : null, gid: node.gid,
       userName: isChown ? ctx.userMgr.uidToName(node.uid) : null, groupName: ctx.userMgr.gidToName(node.gid),
@@ -152,14 +153,14 @@ function run(ctx: ShellContext, program: 'chown' | 'chgrp', args: readonly strin
   const visit = (typed: string, absolute: string, topLevel: boolean): void => {
     const link = ctx.vfs.lstat(absolute);
     if (link === null) {
-      if (!quiet) streams.diagnostic(`${program}: cannot access ${quoteLocale(typed)}: No such file or directory`);
+      if (!quiet) streams.diagnostic(`${program}: cannot access ${quoteShell(typed)}: ${ctx.vfs.path(absolute, '/', actor).absence()}`);
       streams.exitCode = 1;
       return;
     }
     const followLink = link.type === 'symlink' && (!noDereference) && (!recursive || follow === 'L' || (follow === 'H' && topLevel));
     const node = followLink ? ctx.vfs.resolveInode(absolute) : link;
     if (node === null) {
-      if (!quiet) streams.diagnostic(`${program}: cannot dereference ${quoteLocale(typed)}: No such file or directory`);
+      if (!quiet) streams.diagnostic(`${program}: cannot dereference ${quoteShell(typed)}: ${ctx.vfs.path(absolute, '/', actor).absence()}`);
       streams.exitCode = 1;
       return;
     }

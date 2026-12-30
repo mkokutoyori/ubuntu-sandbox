@@ -25,6 +25,7 @@ export interface OspfRouterRef {
   processId: number;
   /** Optional device id when the engine is bound to an Equipment. */
   deviceId?: string;
+  version?: 2 | 3;
 }
 
 // ── Neighbor FSM ────────────────────────────────────────────────────────
@@ -172,16 +173,16 @@ export interface OspfHelloMismatchPayload extends OspfRouterRef {
   deadConfigured: number;
   helloReceived: number;
   helloConfigured: number;
-  maskReceived: string;
-  maskConfigured: string;
+  maskReceived?: string;
+  maskConfigured?: string;
 }
 
 export function ospfHelloMismatchLines(p: OspfHelloMismatchPayload): [string, string] {
   return [
     `OSPF: Mismatched hello parameters from ${p.from}`,
     `OSPF: Dead R ${p.deadReceived} C ${p.deadConfigured}, `
-    + `Hello R ${p.helloReceived} C ${p.helloConfigured}, `
-    + `Mask R ${p.maskReceived} C ${p.maskConfigured}`,
+    + `Hello R ${p.helloReceived} C ${p.helloConfigured}`
+    + (p.maskReceived === undefined ? '' : `, Mask R ${p.maskReceived} C ${p.maskConfigured}`),
   ];
 }
 
@@ -197,6 +198,7 @@ export interface OspfAreaMismatchPayload extends OspfRouterRef {
 export interface OspfRouterIdUnavailablePayload {
   processId: number;
   deviceId?: string;
+  version?: 2 | 3;
 }
 
 // ── Topic union (added to DomainEvent in src/events/types.ts) ──────────

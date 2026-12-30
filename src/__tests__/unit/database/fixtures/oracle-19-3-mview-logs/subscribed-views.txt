@@ -1,0 +1,287 @@
+
+User created.
+
+
+Grant succeeded.
+
+
+Session altered.
+
+
+Table created.
+
+
+Materialized view log created.
+
+
+Materialized view created.
+
+
+Materialized view created.
+
+
+Materialized view created.
+
+
+1 row created.
+
+
+Commit complete.
+
+
+D LAST_PURGE_STATUS NUM_ROWS_PURGED
+- ----------------- ---------------
+y                 0               0
+
+1 row selected.
+
+
+PL/SQL procedure successfully completed.
+
+
+  COUNT(*)
+----------
+         1
+
+1 row selected.
+
+
+PL/SQL procedure successfully completed.
+
+
+  COUNT(*)
+----------
+         1
+
+1 row selected.
+
+
+D LAST_PURGE_STATUS NUM_ROWS_PURGED
+- ----------------- ---------------
+y                 0               0
+
+1 row selected.
+
+
+MVIEW_NAME                                                                                                                       LAST_REF FAST_REFRESHABLE
+-------------------------------------------------------------------------------------------------------------------------------- -------- ------------------
+REFRESH_ STALENESS
+-------- -------------------
+MC                                                                                                                               COMPLETE DIRLOAD_DML
+COMPLETE NEEDS_COMPILE
+
+MF                                                                                                                               FAST     DIRLOAD_DML
+FORCE    FRESH
+
+MV                                                                                                                               FAST     DIRLOAD_DML
+FAST     FRESH
+
+
+3 rows selected.
+
+
+Materialized view created.
+
+
+1 row created.
+
+
+Commit complete.
+
+
+PL/SQL procedure successfully completed.
+
+
+PL/SQL procedure successfully completed.
+
+
+  COUNT(*)
+----------
+         2
+
+1 row selected.
+
+BEGIN dbms_mview.refresh('MD','F'); END;
+
+*
+ERROR at line 1:
+ORA-12057: materialized view or zonemap "ZML"."MD" is invalid and must use complete refresh
+ORA-06512: at "SYS.DBMS_SNAPSHOT_KKXRCA", line 3012
+ORA-06512: at "SYS.DBMS_SNAPSHOT_KKXRCA", line 2424
+ORA-06512: at "SYS.DBMS_SNAPSHOT_KKXRCA", line 88
+ORA-06512: at "SYS.DBMS_SNAPSHOT_KKXRCA", line 253
+ORA-06512: at "SYS.DBMS_SNAPSHOT_KKXRCA", line 2405
+ORA-06512: at "SYS.DBMS_SNAPSHOT_KKXRCA", line 2968
+ORA-06512: at "SYS.DBMS_SNAPSHOT_KKXRCA", line 3255
+ORA-06512: at "SYS.DBMS_SNAPSHOT_KKXRCA", line 3287
+ORA-06512: at "SYS.DBMS_SNAPSHOT", line 16
+ORA-06512: at line 1
+
+
+BEGIN dbms_mview.refresh('MD'); END;
+
+*
+ERROR at line 1:
+ORA-12057: materialized view or zonemap "ZML"."MD" is invalid and must use complete refresh
+ORA-06512: at "SYS.DBMS_SNAPSHOT_KKXRCA", line 3012
+ORA-06512: at "SYS.DBMS_SNAPSHOT_KKXRCA", line 2424
+ORA-06512: at "SYS.DBMS_SNAPSHOT_KKXRCA", line 88
+ORA-06512: at "SYS.DBMS_SNAPSHOT_KKXRCA", line 253
+ORA-06512: at "SYS.DBMS_SNAPSHOT_KKXRCA", line 2405
+ORA-06512: at "SYS.DBMS_SNAPSHOT_KKXRCA", line 2968
+ORA-06512: at "SYS.DBMS_SNAPSHOT_KKXRCA", line 3255
+ORA-06512: at "SYS.DBMS_SNAPSHOT_KKXRCA", line 3287
+ORA-06512: at "SYS.DBMS_SNAPSHOT", line 16
+ORA-06512: at line 1
+
+
+
+  COUNT(*)
+----------
+         0
+
+1 row selected.
+
+
+Materialized view dropped.
+
+
+1 row created.
+
+
+Commit complete.
+
+
+PL/SQL procedure successfully completed.
+
+BEGIN dbms_mview.refresh('MD','F'); END;
+
+*
+ERROR at line 1:
+ORA-12057: materialized view or zonemap "ZML"."MD" is invalid and must use complete refresh
+ORA-06512: at "SYS.DBMS_SNAPSHOT_KKXRCA", line 3012
+ORA-06512: at "SYS.DBMS_SNAPSHOT_KKXRCA", line 2424
+ORA-06512: at "SYS.DBMS_SNAPSHOT_KKXRCA", line 88
+ORA-06512: at "SYS.DBMS_SNAPSHOT_KKXRCA", line 253
+ORA-06512: at "SYS.DBMS_SNAPSHOT_KKXRCA", line 2405
+ORA-06512: at "SYS.DBMS_SNAPSHOT_KKXRCA", line 2968
+ORA-06512: at "SYS.DBMS_SNAPSHOT_KKXRCA", line 3255
+ORA-06512: at "SYS.DBMS_SNAPSHOT_KKXRCA", line 3287
+ORA-06512: at "SYS.DBMS_SNAPSHOT", line 16
+ORA-06512: at line 1
+
+
+
+  COUNT(*)
+----------
+         3
+
+1 row selected.
+
+
+Table truncated.
+
+
+  COUNT(*)
+----------
+         3
+
+1 row selected.
+
+
+PL/SQL procedure successfully completed.
+
+
+  COUNT(*)
+----------
+         0
+
+1 row selected.
+
+
+MVIEW_NAME                                                                                                                       LAST_REF
+-------------------------------------------------------------------------------------------------------------------------------- --------
+MC                                                                                                                               COMPLETE
+MD                                                                                                                               NA
+MV                                                                                                                               COMPLETE
+
+3 rows selected.
+
+
+Grant succeeded.
+
+
+GRANTEE
+--------------------------------------------------------------------------------------------------------------------------------
+TABLE_NAME
+--------------------------------------------------------------------------------------------------------------------------------
+SYSTEM
+T
+
+
+1 row selected.
+
+
+Index created.
+
+
+Table dropped.
+
+
+OBJECT_NAME
+--------------------------------------------------------------------------------------------------------------------------------
+MC
+MC
+MD
+MD
+MV
+MV
+SYS_C0010948
+SYS_C0010950
+SYS_C0010951
+
+9 rows selected.
+
+
+MVIEW_NAME                                                                                                                       STALENESS
+-------------------------------------------------------------------------------------------------------------------------------- -------------------
+COMPILE_STATE
+-------------------
+MC                                                                                                                               NEEDS_COMPILE
+NEEDS_COMPILE
+
+MD                                                                                                                               UNUSABLE
+NEEDS_COMPILE
+
+MV                                                                                                                               NEEDS_COMPILE
+NEEDS_COMPILE
+
+
+3 rows selected.
+
+BEGIN dbms_mview.refresh('MV','C'); END;
+
+*
+ERROR at line 1:
+ORA-00942: table or view does not exist
+ORA-06512: at "SYS.DBMS_SNAPSHOT_KKXRCA", line 3012
+ORA-06512: at "SYS.DBMS_SNAPSHOT_KKXRCA", line 2424
+ORA-06512: at "SYS.DBMS_SNAPSHOT_KKXRCA", line 88
+ORA-06512: at "SYS.DBMS_SNAPSHOT_KKXRCA", line 253
+ORA-06512: at "SYS.DBMS_SNAPSHOT_KKXRCA", line 2405
+ORA-06512: at "SYS.DBMS_SNAPSHOT_KKXRCA", line 2968
+ORA-06512: at "SYS.DBMS_SNAPSHOT_KKXRCA", line 3255
+ORA-06512: at "SYS.DBMS_SNAPSHOT_KKXRCA", line 3287
+ORA-06512: at "SYS.DBMS_SNAPSHOT", line 16
+ORA-06512: at line 1
+
+
+drop table mv
+           *
+ERROR at line 1:
+ORA-12083: must use DROP MATERIALIZED VIEW to drop "ZML"."MV"
+
+
+
+User dropped.
+

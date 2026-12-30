@@ -40,6 +40,7 @@
  * frames, which is what a protocol packet's arrival earns.
  */
 import { IPAddress, SubnetMask } from '../core/types';
+import { classfulMask, networkAddress } from '../core/ip';
 import { Logger } from '../core/Logger';
 import { TimerSet } from '@/events/TimerSet';
 import {
@@ -75,6 +76,7 @@ export interface EIGRPConfig {
   networks: EigrpNetworkStmt[];
   passive: Set<string>;
   autoSummary: boolean;
+  distances?: { readonly internal: number; readonly external: number };
   variance: number;
   maximumPaths: number;
   redistribute: string[];
@@ -97,6 +99,16 @@ export interface EigrpOriginatedPrefix {
 }
 
 /** EIGRP administrative distances (internal / redistributed-external). */
+export interface EigrpSeedMetric {
+  readonly bandwidthKbps?: number;
+  readonly delayUsec?: number;
+}
+
+export interface EigrpDefaultRouteExchange {
+  readonly accepts: boolean;
+  readonly advertises: boolean;
+}
+
 export const EIGRP_INTERNAL_AD = 90;
 export const EIGRP_EXTERNAL_AD = 170;
 
@@ -127,6 +139,8 @@ interface WireNeighbor {
   holdTimer: symbol | null;
   /** Last full Update received from this neighbor (replace semantics). */
   advertised: EigrpRouteTlv[];
+  lastSequence?: number;
+  holdExpiresAt?: number;
   stub?: EigrpStubTlv;
 }
 
@@ -241,7 +255,7 @@ export class EIGRPEngine extends AbstractRoutingProtocolEngine<EIGRPConfig> {
 
   protected defaultConfig(): EIGRPConfig {
     return {
-      asn: 0, networks: [], passive: new Set(), autoSummary: true,
+      asn: 0, networks: [], passive: new Set(), autoSummary: false,
       variance: 1, maximumPaths: 4, redistribute: [],
       redistributeSources: new Set(),
       kValues: EIGRP_DEFAULT_K_VALUES,
@@ -285,13 +299,14 @@ export class EIGRPEngine extends AbstractRoutingProtocolEngine<EIGRPConfig> {
    * garder des routes d'un voisin qu'on vient de rejeter serait
    * incohérent.
    */
-  clearNeighbors(): void {
-    for (const n of this.wireNeighbors.values()) {
+  clearNeighbors(matches: (neighbor: { readonly ip: string; readonly iface: string }) => boolean = () => true): void {
+    for (const [key, n] of [...this.wireNeighbors]) {
+      if (!matches(n)) continue;
+      this.wireNeighbors.delete(key);
       this.timers.clear(n.holdTimer);
       Logger.info(this.deviceId, 'eigrp:neighbor-cleared',
         this.nbrChangeMessage(n, 'is down: manually cleared'));
     }
-    this.wireNeighbors.clear();
     super.converge();
   }
 
@@ -328,6 +343,20 @@ export class EIGRPEngine extends AbstractRoutingProtocolEngine<EIGRPConfig> {
     this.config.redistributeSources.add(source);
   }
 
+  private redistributedPrefixes: (() => readonly EigrpOriginatedPrefix[]) | null = null;
+
+  setRedistributedPrefixes(provider: () => readonly EigrpOriginatedPrefix[]): void { this.redistributedPrefixes = provider; }
+
+  private defaultRouteExchange: EigrpDefaultRouteExchange = { accepts: true, advertises: true };
+
+  setDefaultRouteExchange(exchange: EigrpDefaultRouteExchange): void { this.defaultRouteExchange = exchange; }
+
+  configure(settings: Partial<Pick<EIGRPConfig, 'routerId' | 'autoSummary' | 'distances'>>): void { this.mergeConfig(settings); }
+
+  private acceptedFrom(neighbor: WireNeighbor): EigrpRouteTlv[] {
+    return this.defaultRouteExchange.accepts ? neighbor.advertised : neighbor.advertised.filter((tlv) => tlv.prefixLength > 0);
+  }
+
   removeRedistribution(source: 'static' | 'connected' | 'rip' | 'ospf' | 'bgp'): void {
     this.config.redistributeSources.delete(source);
   }
@@ -336,7 +365,6 @@ export class EIGRPEngine extends AbstractRoutingProtocolEngine<EIGRPConfig> {
   originatedPrefixes(): EigrpOriginatedPrefix[] {
     const out: EigrpOriginatedPrefix[] = [];
     for (const c of this.deviceCtx.connectedNetworks()) {
-      if (this.config.passive.has(c.iface)) continue;
       const activated = this.config.networks.some((s) =>
         statementCovers(s, String(c.localIp)));
       if (activated) {
@@ -365,6 +393,12 @@ export class EIGRPEngine extends AbstractRoutingProtocolEngine<EIGRPConfig> {
       if (seen.has(key)) continue;
       seen.add(key);
       out.push({ network: r.network, mask: r.mask, external: true, externalProtocol: src });
+    }
+    for (const prefix of this.redistributedPrefixes?.() ?? []) {
+      const key = `${prefix.network}/${prefix.mask}`;
+      if (seen.has(key)) continue;
+      seen.add(key);
+      out.push(prefix);
     }
     return out;
   }
@@ -405,6 +439,8 @@ export class EIGRPEngine extends AbstractRoutingProtocolEngine<EIGRPConfig> {
    * an adjacency down, so this stores exactly what it is told.
    */
   setInterfaceTiming(iface: string, timing: { helloSec?: number; holdSec?: number }): void {
+    const held = this.getInterfaceTiming(iface);
+    if ((timing.helloSec ?? held.helloSec) === held.helloSec && (timing.holdSec ?? held.holdSec) === held.holdSec) return;
     const cur = this.ifaceTiming.get(iface) ?? {};
     if (timing.helloSec !== undefined) cur.helloSec = timing.helloSec;
     if (timing.holdSec !== undefined) cur.holdSec = timing.holdSec;
@@ -422,6 +458,19 @@ export class EIGRPEngine extends AbstractRoutingProtocolEngine<EIGRPConfig> {
 
   setKeyResolver(fn: ((chain: string, keyId?: number) => { id: number; secret: string } | null) | null): void {
     this.keyResolver = fn;
+  }
+
+  private readonly splitHorizonOff = new Set<string>();
+  private readonly nextHopSelfOff = new Set<string>();
+
+  setInterfaceSplitHorizon(iface: string, on: boolean): void {
+    if (on) this.splitHorizonOff.delete(iface);
+    else this.splitHorizonOff.add(iface);
+  }
+
+  setInterfaceNextHopSelf(iface: string, on: boolean): void {
+    if (on) this.nextHopSelfOff.delete(iface);
+    else this.nextHopSelfOff.add(iface);
   }
 
   setInterfaceAuth(iface: string, auth: Partial<EigrpInterfaceAuth> | null): void {
@@ -476,11 +525,12 @@ export class EIGRPEngine extends AbstractRoutingProtocolEngine<EIGRPConfig> {
 
   getNeighborDetails(): Array<{
     ip: string; iface: string; routerId?: string;
-    holdTimeSec: number; stub?: EigrpStubTlv;
+    holdTimeSec: number; holdRemainingSec: number; lastSequence?: number; stub?: EigrpStubTlv;
   }> {
     return [...this.wireNeighbors.values()].map((n) => ({
       ip: n.ip, iface: n.iface, routerId: n.routerId,
-      holdTimeSec: n.holdTimeSec, stub: n.stub,
+      holdTimeSec: n.holdTimeSec, stub: n.stub, lastSequence: n.lastSequence,
+      holdRemainingSec: Math.max(0, Math.ceil(((n.holdExpiresAt ?? 0) - this.clockBinding.now()) / 1000)),
     }));
   }
 
@@ -557,8 +607,9 @@ export class EIGRPEngine extends AbstractRoutingProtocolEngine<EIGRPConfig> {
     if (this.isEnabled()) this.syncHelloTimers();
   }
 
-  removeNetwork(network: string): void {
-    this.config.networks = this.config.networks.filter((held) => held.network !== network);
+  removeNetwork(network: string, wildcard?: string): void {
+    this.config.networks = this.config.networks.filter((held) => held.network !== network
+      || (wildcard !== undefined && held.wildcard !== wildcard));
     this.leaveInactiveInterfaces();
   }
 
@@ -572,7 +623,7 @@ export class EIGRPEngine extends AbstractRoutingProtocolEngine<EIGRPConfig> {
     if (this.isEnabled()) this.syncHelloTimers();
   }
 
-  private leaveInactiveInterfaces(): void {
+  leaveInactiveInterfaces(): void {
     const active = new Set(this.activeInterfaces().map((c) => c.iface));
     let lost = false;
     for (const n of [...this.wireNeighbors.values()]) {
@@ -606,6 +657,7 @@ export class EIGRPEngine extends AbstractRoutingProtocolEngine<EIGRPConfig> {
    */
   private rearmHoldTimer(n: WireNeighbor): void {
     this.timers.clear(n.holdTimer);
+    n.holdExpiresAt = this.clockBinding.now() + Math.max(1, n.holdTimeSec) * 1000;
     n.holdTimer = this.timers.setTimeout(
       () => this.holdTimerExpired(n),
       Math.max(1, n.holdTimeSec) * 1000,
@@ -894,6 +946,7 @@ export class EIGRPEngine extends AbstractRoutingProtocolEngine<EIGRPConfig> {
     const known = this.wireNeighbors.get(`${srcIp}%${iface}`);
     if (!known) return;
     known.advertised = [...update.routes];
+    known.lastSequence = update.sequence;
     // Any packet from a neighbour proves it is alive, not just a Hello.
     this.rearmHoldTimer(known);
     if (update.sequence !== undefined && update.sequence !== 0) {
@@ -928,20 +981,50 @@ export class EIGRPEngine extends AbstractRoutingProtocolEngine<EIGRPConfig> {
       advertised.add(`${tlv.network}/${tlv.prefixLength}`);
     }
     for (const best of this.bestPathsByPrefix().values()) {
-      if (best.neighbor.iface === egressIface) continue;  // split horizon
+      const cameFromThere = best.neighbor.iface === egressIface;
+      if (cameFromThere && !this.splitHorizonOff.has(egressIface)) continue;
       const key = `${best.accumulated.network}/${best.accumulated.prefixLength}`;
       if (advertised.has(key)) continue;                  // local wins
       advertised.add(key);
-      routes.push(best.accumulated);
+      routes.push(cameFromThere && this.nextHopSelfOff.has(egressIface)
+        ? { ...best.accumulated, nextHop: best.nextHop } : best.accumulated);
     }
     return {
-      type: 'eigrp', opcode: 'update', asn: this.config.asn, routes,
+      type: 'eigrp', opcode: 'update', asn: this.config.asn, routes: this.outgoing(routes, egressIface),
       sequence: ++this.rtpSequence, init,
       auth: this.authFor(egressIface),
     };
   }
 
   /** Local link attributes per interface (metric inputs). */
+  private outgoing(routes: readonly EigrpRouteTlv[], egressIface: string): EigrpRouteTlv[] {
+    const allowed = routes.filter((tlv) => tlv.prefixLength > 0 || this.defaultRouteExchange.advertises);
+    return this.config.autoSummary ? this.summarizedAcrossClassfulBoundary(allowed, egressIface) : allowed;
+  }
+
+  private summarizedAcrossClassfulBoundary(routes: readonly EigrpRouteTlv[], egressIface: string): EigrpRouteTlv[] {
+    const majorOf = (ip: string): string => networkAddress(ip, classfulMask(ip));
+    const enabled = this.deviceCtx.connectedNetworks()
+      .filter((c) => this.config.networks.some((statement) => statementCovers(statement, String(c.localIp))));
+    const egress = enabled.find((c) => c.iface === egressIface);
+    if (egress === undefined) return [...routes];
+    const summarized = new Set(enabled.map((c) => majorOf(String(c.localIp))));
+    summarized.delete(majorOf(String(egress.localIp)));
+    const out = new Map<string, EigrpRouteTlv>();
+    const metricOf = (tlv: EigrpRouteTlv): number => compositeMetric(tlv, this.config.kValues);
+    for (const tlv of routes) {
+      const major = majorOf(tlv.network);
+      const length = new SubnetMask(classfulMask(tlv.network)).toCIDR();
+      const summarizes = tlv.prefixLength > length && summarized.has(major);
+      const { bandwidthKbps, delayUsec } = tlv;
+      const sent: EigrpRouteTlv = summarizes ? { network: major, prefixLength: length, bandwidthKbps, delayUsec, external: false, hopCount: 0 } : tlv;
+      const key = `${sent.network}/${sent.prefixLength}`;
+      const held = out.get(key);
+      if (held === undefined || metricOf(sent) < metricOf(held)) out.set(key, sent);
+    }
+    return [...out.values()];
+  }
+
   private linkAttrs(): Map<string, { bw: number; delay: number }> {
     const out = new Map<string, { bw: number; delay: number }>();
     for (const c of this.deviceCtx.connectedNetworks()) {
@@ -959,19 +1042,19 @@ export class EIGRPEngine extends AbstractRoutingProtocolEngine<EIGRPConfig> {
    * the wire state — usable mid-round for split-horizon decisions.
    */
   private bestPathsByPrefix(): Map<string, {
-    neighbor: WireNeighbor; accumulated: EigrpRouteTlv; fd: number;
+    neighbor: WireNeighbor; accumulated: EigrpRouteTlv; fd: number; nextHop: string;
   }> {
     const k = this.config.kValues;
     const links = this.linkAttrs();
     const best = new Map<string, {
-      neighbor: WireNeighbor; accumulated: EigrpRouteTlv; fd: number;
+      neighbor: WireNeighbor; accumulated: EigrpRouteTlv; fd: number; nextHop: string;
     }>();
     for (const n of this.wireNeighbors.values()) {
       const link = links.get(n.iface) ?? {
         bw: EIGRP_FALLBACK_BANDWIDTH_KBPS,
         delay: EIGRP_FALLBACK_DELAY_USEC,
       };
-      for (const tlv of n.advertised) {
+      for (const tlv of this.acceptedFrom(n)) {
         const accBw = Math.min(link.bw, tlv.bandwidthKbps);
         const accDelay = link.delay + tlv.delayUsec;
         const fd = compositeMetric({
@@ -981,7 +1064,7 @@ export class EIGRPEngine extends AbstractRoutingProtocolEngine<EIGRPConfig> {
         const cur = best.get(key);
         if (!cur || fd < cur.fd) {
           best.set(key, {
-            neighbor: n, fd,
+            neighbor: n, fd, nextHop: tlv.nextHop ?? n.ip,
             accumulated: {
               network: tlv.network, prefixLength: tlv.prefixLength,
               bandwidthKbps: accBw, delayUsec: accDelay,
@@ -1056,7 +1139,7 @@ export class EIGRPEngine extends AbstractRoutingProtocolEngine<EIGRPConfig> {
         bw: EIGRP_FALLBACK_BANDWIDTH_KBPS,
         delay: EIGRP_FALLBACK_DELAY_USEC,
       };
-      for (const tlv of n.advertised) {
+      for (const tlv of this.acceptedFrom(n)) {
         const key = `${tlv.network}/${tlv.prefixLength}`;
         if (ownNetworks.has(key)) continue;
         // RD: the neighbor's own metric to the prefix, as advertised.
@@ -1073,9 +1156,11 @@ export class EIGRPEngine extends AbstractRoutingProtocolEngine<EIGRPConfig> {
           route: {
             network: new IPAddress(tlv.network),
             mask: SubnetMask.fromCIDR(tlv.prefixLength),
-            nextHop: new IPAddress(n.ip), iface: n.iface,
+            nextHop: new IPAddress(tlv.nextHop ?? n.ip), iface: n.iface,
             protocol: 'eigrp',
-            adminDistance: tlv.external ? EIGRP_EXTERNAL_AD : EIGRP_INTERNAL_AD,
+            adminDistance: tlv.external
+              ? this.config.distances?.external ?? EIGRP_EXTERNAL_AD : this.config.distances?.internal ?? EIGRP_INTERNAL_AD,
+            external: tlv.external,
             metric: fd,
           },
         };

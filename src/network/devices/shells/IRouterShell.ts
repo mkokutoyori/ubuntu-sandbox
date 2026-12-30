@@ -28,7 +28,7 @@ export interface IRouterShell {
    * VRP's user-view prompt does not change with the account's level, so a
    * Huawei shell leaves this undefined.
    */
-  beginExecSession?(level: number, user?: string): void;
+  beginExecSession?(level: number, user?: string, view?: string | null): void;
   /** Get context-sensitive help for the given input (? behavior) */
   getHelp(inputBeforeQuestion: string, router?: Router): string;
   /** Get tab completion for the given partial input */
@@ -74,6 +74,7 @@ export interface IRouterShell {
    * it was minted for ends.
    */
   releaseDebugSource?(): void;
+  releaseCommandTable?(): void;
   /** Render the vendor's `show running-config` text (source for `write memory`). */
   getRunningConfigText?(router: Router): string;
   /** Re-apply a saved config text onto live router state (`copy start run`, `reload`). */

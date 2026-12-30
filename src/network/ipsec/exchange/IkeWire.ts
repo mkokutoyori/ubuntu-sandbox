@@ -1,7 +1,8 @@
 import { hexToBytes, sha256, utf8ToBytes } from '@/crypto';
 import { ipv4ToBytes, u16, u32 } from '@/network/core/WireBytes';
 import { UDP_PORT_IKE, UDP_PORT_IKE_NAT_T } from '@/network/core/types';
-import type { IkePolicyProposal, IkeV2ProposalWire, IsakmpDeleteMessage, IsakmpDpdMessage } from '../IPSecTypes';
+import type { IkePolicyProposal, IkeV2ProposalWire, IsakmpDeleteMessage, IsakmpDpdMessage, SATrafficSelector } from '../IPSecTypes';
+import { selectorPairs } from '../SelectorPairs';
 import { UNSET_SPI, isIkeDatagram, isIkeExchange, type IkeDatagram, type IkeExchangeKind, type IkeExchangeMessage, type IkeHeader } from './IkeExchange';
 
 const HEADER_BYTES = 28;
@@ -86,12 +87,16 @@ function v2Transform(type: number, id: number, bits: number | undefined, last: b
   return [last ? 0 : 3, 0, ...u16(attributes.length + 8), type, 0, ...u16(id), ...attributes];
 }
 
+function pseudoRandomFunctions(proposal: IkeV2ProposalWire): readonly string[] {
+  return proposal.prf !== undefined && proposal.prf.length > 0 ? proposal.prf : proposal.integrity;
+}
+
 function v2SaPayload(proposals: readonly IkeV2ProposalWire[]): Payload {
   const body = proposals.flatMap((proposal, index) => {
     const wanted: [number, number, number?][] = [
       ...proposal.encryption.map((name): [number, number, number?] => { const [id, bits] = V2_ENCRYPTION[name] ?? [12, 128]; return [1, id, bits]; }),
-      ...proposal.integrity.map((name): [number, number] => [2, (V2_INTEGRITY[name] ?? V2_INTEGRITY.sha256)[1]]),
-      ...proposal.integrity.map((name): [number, number] => [3, (V2_INTEGRITY[name] ?? V2_INTEGRITY.sha256)[0]]),
+      ...pseudoRandomFunctions(proposal).map((name): [number, number] => [2, (V2_INTEGRITY[name] ?? V2_INTEGRITY.sha256)[1]]),
+      ...proposal.integrity.filter((name) => name !== '').map((name): [number, number] => [3, (V2_INTEGRITY[name] ?? V2_INTEGRITY.sha256)[0]]),
       ...proposal.dhGroup.map((group): [number, number] => [4, group]),
     ];
     const transforms = wanted.flatMap(([type, id, bits], at) => v2Transform(type, id, bits, at === wanted.length - 1));
@@ -139,7 +144,7 @@ function notifyV2(type: number, data: readonly number[] = []): Payload {
 
 function selectedV2(message: IkeExchangeMessage): IkeV2ProposalWire[] {
   const chosen = message.accept?.chosenIkev2;
-  if (chosen !== undefined) return [{ name: chosen.propName, encryption: [chosen.enc], integrity: [chosen.int], dhGroup: [chosen.grp] }];
+  if (chosen !== undefined) return [{ name: chosen.propName, encryption: [chosen.enc], integrity: [chosen.int], dhGroup: [chosen.grp], prf: chosen.prf === undefined ? [] : [chosen.prf] }];
   return message.offer?.ikev2Proposals ?? [];
 }
 
@@ -167,7 +172,7 @@ function clearPayloads(message: IkeExchangeMessage): Payload[] {
     return [v1SaPayload(policies), ...vendorIds];
   }
   const policies = message.accept?.chosenPolicy === undefined ? message.offer?.policies ?? [] : [message.accept.chosenPolicy];
-  const identity: Payload = { type: V1.id, body: identityBytes(message.offer?.identity ?? '0.0.0.0') };
+  const identity: Payload = { type: V1.id, body: identityBytes(message.offer?.identity ?? message.accept?.identity ?? '0.0.0.0') };
   const proof: Payload[] = number === 2 ? [{ type: V1.hash, body: opaque(seedOf(message, 'hash'), 32) }] : [];
   return [v1SaPayload(policies), ...keyPayload(message), nonce, identity, ...proof, ...(number === 2 ? natD : []), ...vendorIds];
 }
@@ -178,6 +183,13 @@ function childProposalLength(message: IkeExchangeMessage): number {
 }
 
 const CERTIFICATE_FIXED_BYTES = 640;
+
+function trafficSelectorsLength(message: IkeExchangeMessage): number {
+  const selector = message.offer?.trafficSelectors ?? message.accept?.narrowedSelectors;
+  const pairs = selector === undefined ? [] : selectorPairs(selector);
+  const distinct = (side: (pair: SATrafficSelector) => string): number => Math.max(1, new Set(pairs.map(side)).size);
+  return 16 + 16 * (distinct((pair) => `${pair.srcAddress}/${pair.srcWildcard}`) + distinct((pair) => `${pair.dstAddress}/${pair.dstWildcard}`));
+}
 
 function certificateLength(message: IkeExchangeMessage): number {
   const payload = message.offer?.certPayload ?? message.accept?.certPayload ?? message.certPayload;
@@ -203,10 +215,10 @@ function encryptedShape(message: IkeExchangeMessage): { first: number; length: n
       if (message.eap !== undefined) return { first: V2.eap, length: message.eap.length / 2 + 4 + certificate };
       const first = message.header.fromInitiator ? V2.idi : V2.idr;
       const auth = message.offer?.authMode === 'eap' ? 0 : 40;
-      return { first, length: 12 + auth + certificate + childProposalLength(message) + 48 };
+      return { first, length: 12 + auth + certificate + childProposalLength(message) + trafficSelectorsLength(message) };
     }
     case 'create-child-sa':
-      return { first: V2.sa, length: childProposalLength(message) + 36 + keyLength + (message.rekeyIke === true ? 0 : 48) };
+      return { first: V2.sa, length: childProposalLength(message) + 36 + keyLength + (message.rekeyIke === true ? 0 : trafficSelectorsLength(message)) };
     default:
       return { first: v1 ? V1.hash : 0, length: v1 ? 36 + 16 : 0 };
   }
@@ -265,6 +277,7 @@ function informationalBytes(message: IsakmpDpdMessage | IsakmpDeleteMessage): nu
 const UNDECODED_PAYLOAD_BYTES = 64;
 
 export function ikePayloadLength(payload: unknown): number {
+  if ((payload as { type?: string } | null)?.type === 'nat-t-keepalive') return 1;
   if (payload instanceof Uint8Array) return payload.length;
   return isIkeDatagram(payload) ? ikeDatagramBytes(payload).length : UNDECODED_PAYLOAD_BYTES;
 }

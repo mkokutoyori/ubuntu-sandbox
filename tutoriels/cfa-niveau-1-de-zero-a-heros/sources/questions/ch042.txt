@@ -1,0 +1,17 @@
+# F4
+Un fournisseur propose « 1/10, net 40 ». Quel est le coût annuel effectif pour l'acheteur qui paie au bout de 40 jours ?
++ {{= ((1+1/99)**(365/30)-1)*100 ; 1}} % | Renoncer à la remise revient à emprunter 99 pendant 30 jours en payant 1. On annualise : (1 + 1/99)^365/30^ − 1.
+- {{= 1/99*365/40*100 ; 1}} % | La durée du crédit est de 30 jours, pas de 40, et il faut composer.
+- {{= 1 ; 1}} % | C'est le coût pour 30 jours seulement.
+
+# F4
+Laquelle est une source **secondaire** de liquidité ?
++ La vente d'une filiale | Elle modifie l'activité de l'entreprise.
+- Une ligne de crédit confirmée | Elle fait partie des ressources courantes.
+- L'encaissement des clients | C'est la source normale de tous les jours.
+
+# F4
+Une entreprise finance ses stocks permanents par des emprunts à trois mois, renouvelés sans cesse. Comment qualifier son approche ?
++ Agressive | Elle dépend du renouvellement d'un crédit court pour un besoin durable.
+- Prudente | Elle utiliserait des financements longs et des réserves.
+- Modérée | Elle réserverait le court terme aux besoins saisonniers.

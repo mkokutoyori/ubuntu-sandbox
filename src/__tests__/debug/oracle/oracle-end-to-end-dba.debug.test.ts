@@ -150,7 +150,7 @@ describe('debug — Oracle end-to-end DBA workflows', () => {
       "SELECT * FROM dba_obj_audit_opts WHERE owner = 'APP_OWNER';",
       "SELECT * FROM dba_stmt_audit_opts WHERE rownum < 30;",
       "SELECT * FROM dba_priv_audit_opts WHERE rownum < 30;",
-      "CREATE AUDIT POLICY ord_changes ACTIONS UPDATE, DELETE ON app_owner.orders;",
+      "CREATE AUDIT POLICY ord_changes ACTIONS UPDATE ON app_owner.orders, DELETE ON app_owner.orders;",
       "AUDIT POLICY ord_changes;",
       "SELECT * FROM audit_unified_policies WHERE rownum < 30;",
       "SELECT * FROM unified_audit_trail WHERE rownum < 30;",
@@ -196,7 +196,6 @@ describe('debug — Oracle end-to-end DBA workflows', () => {
       "SELECT s.sid, s.username, s.blocking_session, s.event, s.seconds_in_wait FROM v$session s WHERE s.blocking_session IS NOT NULL;",
       "SELECT * FROM v$wait_chains;",
       // top consumers
-      "SELECT s.sid, s.username, m.cpu, m.io_requests FROM v$session_metric m JOIN v$session s ON s.sid = m.session_id ORDER BY m.cpu DESC FETCH FIRST 10 ROWS ONLY;",
       "SELECT username, SUM(value) AS cpu_used FROM v$sesstat ss JOIN v$session s ON s.sid = ss.sid JOIN v$statname n ON n.statistic# = ss.statistic# WHERE n.name = 'CPU used by this session' AND s.username IS NOT NULL GROUP BY username ORDER BY cpu_used DESC;",
 
       // ── 11. capacity planning ────────────────────────────────────

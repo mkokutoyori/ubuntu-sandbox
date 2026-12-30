@@ -1,0 +1,17 @@
+# A1
+Quelle action de préférence offre le rendement attendu le plus élevé, toutes choses égales par ailleurs ?
++ Rachetable par l'émetteur, non cumulative | Les deux clauses jouent contre l'investisseur, qui demande donc plus.
+- Remboursable au gré du porteur, cumulative | Les deux clauses le protègent, donc il accepte moins.
+- Remboursable au gré du porteur, non cumulative | Une seule clause joue contre lui.
+
+# A1
+Une action de préférence cumulative, au dividende de 4 euros, n'a rien reçu pendant deux ans. Combien faut-il lui verser cette année avant tout dividende ordinaire ?
++ 12 euros | On verse les deux années en retard, plus l'année en cours.
+- 4 euros | Ce serait le cas d'une action non cumulative.
+- 8 euros | On a oublié le dividende de l'année en cours.
+
+# A2
+Un investisseur détient des certificats de dépôt non parrainés. Qui exerce le droit de vote ?
++ La banque qui a émis les certificats | L'entreprise ne participe pas au programme.
+- L'investisseur | C'est en général le cas d'un certificat parrainé.
+- L'entreprise émettrice | Une entreprise ne vote pas à sa propre assemblée.

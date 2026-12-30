@@ -1,3 +1,4 @@
+import { strerror } from '@/network/core/Errno';
 import { fileTextByteLength } from '@/crypto/encoding';
 import { simulationNowMs } from '@/network/core/SystemClock';
 import { padToWidth } from '@/network/devices/shells/cli/TextTable';
@@ -29,6 +30,7 @@ interface TarOptions {
   directory: string | null;
   verbose: number;
   compress: boolean;
+  compressor: string | null;
   toStdout: boolean;
   dereference: boolean;
   absolute: boolean;
@@ -104,7 +106,7 @@ function parseTransform(expression: string): TarOptions['transforms'][number] {
 
 function parseArguments(args: readonly string[]): TarOptions {
   const o: TarOptions = {
-    operations: [], archive: null, directory: null, verbose: 0, compress: false, toStdout: false, dereference: false, absolute: false, keep: 'replace', touch: false,
+    operations: [], archive: null, directory: null, verbose: 0, compress: false, compressor: null, toStdout: false, dereference: false, absolute: false, keep: 'replace', touch: false,
     samePermissions: null, numericOwner: false, ownerName: null, groupName: null, strip: 0, transforms: [], wildcards: false, anchored: true, matchSlash: true,
     oneTopLevel: null, readRecursion: true, explicitNoWildcards: false, filesFrom: [], excludeFrom: [], operands: [],
   };
@@ -124,7 +126,10 @@ function parseArguments(args: readonly string[]): TarOptions {
       case 'file': o.archive = value; break;
       case 'directory': o.directory = value; directory = value; break;
       case 'verbose': o.verbose++; break;
-      case 'gzip': case 'gunzip': case 'ungzip': case 'bzip2': case 'xz': case 'auto-compress': o.compress = true; break;
+      case 'gzip': case 'gunzip': case 'ungzip': case 'bzip2': case 'xz': case 'auto-compress':
+        o.compress = true;
+        o.compressor = name;
+        break;
       case 'to-stdout': o.toStdout = true; break;
       case 'dereference': o.dereference = true; break;
       case 'absolute-names': o.absolute = true; break;
@@ -233,10 +238,11 @@ function listingDate(ms: number): string {
   return `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())} ${pad2(d.getHours())}:${pad2(d.getMinutes())}`;
 }
 
-function modeString(mode: number, type: ArchiveMember['type']): string {
-  const bit = (m: number, r: number, w: number, x: number): string => `${m & r ? 'r' : '-'}${m & w ? 'w' : '-'}${m & x ? 'x' : '-'}`;
+export function modeString(mode: number, type: ArchiveMember['type']): string {
+  const bit = (m: number, r: number, w: number, x: number, special = 0, letter = ''): string =>
+    `${m & r ? 'r' : '-'}${m & w ? 'w' : '-'}${(m & special) === 0 ? (m & x ? 'x' : '-') : m & x ? letter : letter.toUpperCase()}`;
   const kind = type === 'dir' ? 'd' : type === 'symlink' ? 'l' : '-';
-  return kind + bit(mode, 0o400, 0o200, 0o100) + bit(mode, 0o040, 0o020, 0o010) + bit(mode, 0o004, 0o002, 0o001);
+  return kind + bit(mode, 0o400, 0o200, 0o100, 0o4000, 's') + bit(mode, 0o040, 0o020, 0o010, 0o2000, 's') + bit(mode, 0o004, 0o002, 0o001, 0o1000, 't');
 }
 
 function memberLine(ctx: ArchiveCtx, member: ArchiveMember, o: TarOptions): string {
@@ -286,19 +292,24 @@ function transformName(name: string, o: TarOptions): string {
   return result;
 }
 
+function relativeMember(name: string, lines: string[]): string {
+  const climbs = [...name.matchAll(/(?:^|\/)\.\.(?=\/|$)/g)].at(-1);
+  const kept = name.slice(climbs === undefined ? 0 : climbs.index + climbs[0].length).replace(/^\/+/, '');
+  if (kept.length === name.length) return name;
+  const warning = `tar: Removing leading \`${name.slice(0, name.length - kept.length)}' from member names`;
+  if (!lines.includes(warning)) lines.push(warning);
+  return kept === '' ? '.' : kept;
+}
+
 function walk(ctx: ArchiveCtx, o: TarOptions, baseDir: string, operand: Operand, members: ArchiveMember[], lines: string[], failures: { count: number }): void {
   const dir = operand.directory === null ? baseDir : ctx.fs.normalizePath(operand.directory, ctx.cwd);
-  const abs = ctx.fs.normalizePath(operand.name, dir);
-  let stored = operand.name;
-  if (!o.absolute && stored.startsWith('/')) {
-    stored = stored.replace(/^\/+/, '');
-    if (!lines.includes("tar: Removing leading `/' from member names")) lines.push("tar: Removing leading `/' from member names");
-  }
+  const abs = ctx.fs.normalizePath(operand.name.replace(/(?<=[^/])\/+$/, ''), dir);
+  let stored = o.absolute ? operand.name : relativeMember(operand.name, lines);
   stored = stored.replace(/\/+$/, '') || basename(abs);
   if (excluded(stored, operand.excludes, o)) return;
   const access = ctx.access ?? UNRESTRICTED_ACCESS;
   const node = ctx.fs.resolveInode(abs, o.dereference);
-  const unseen = access.stat(abs) ?? (node === null ? 'No such file or directory' : null);
+  const unseen = node === null ? ctx.fs.absenceOf(abs) : access.stat(abs);
   if (node === null || unseen !== null) {
     lines.push(`tar: ${operand.name}: Cannot stat: ${unseen}`);
     failures.count++;
@@ -340,12 +351,24 @@ function walk(ctx: ArchiveCtx, o: TarOptions, baseDir: string, operand: Operand,
 function packArchive(members: ArchiveMember[], o: TarOptions, name: string): string {
   const payload = packMembers(TAR_MAGIC, members);
   if (!o.compress) return payload;
-  return packGzip({ name: basename(name).replace(/\.(gz|tgz)$/, (suffix) => (suffix === '.tgz' ? '.tar' : '')), mtime: simulationNowMs(), payload });
+  return packGzip({ name: name === '-' ? '' : basename(name).replace(/\.(gz|tgz)$/, (suffix) => (suffix === '.tgz' ? '.tar' : '')), mtime: simulationNowMs(), payload });
 }
 
-function cannotOpenArchive(o: TarOptions, reason: string): CmdResult {
+const EMPTY_STREAM_COMPLAINT: Readonly<Record<string, string>> = {
+  gzip: '\ngzip: stdin: unexpected end of file\n',
+  xz: 'xz: (stdin): File format not recognized\n',
+  bzip2: [
+    '', 'bzip2: Compressed file ends unexpectedly;', '\tperhaps it is corrupted?  *Possible* reason follows.', 'bzip2: Inappropriate ioctl for device',
+    '\tInput file = (stdin), output file = (stdout)', '', 'It is possible that the compressed file(s) have become corrupted.',
+    'You can use the -tvv option to test integrity of such files.', '', "You can use the `bzip2recover' program to attempt to recover", 'data from undamaged sections of corrupted files.', '', '',
+  ].join('\n'),
+};
+
+function cannotOpenArchive(o: TarOptions, reason: string, throughGrandchild = false): CmdResult {
+  const decompressor = ['gunzip', 'ungzip'].includes(o.compressor ?? '') ? 'gzip' : o.compressor ?? '';
+  const complaint = throughGrandchild ? EMPTY_STREAM_COMPLAINT[decompressor] ?? '' : '';
   const output = o.compress
-    ? `tar (child): ${o.archive}: Cannot open: ${reason}\ntar (child): Error is not recoverable: exiting now\ntar: Child returned status 2\n${FATAL}`
+    ? `tar (child): ${o.archive}: Cannot open: ${reason}\ntar (child): Error is not recoverable: exiting now\n${complaint}tar: Child returned status 2\n${FATAL}`
     : `tar: ${o.archive}: Cannot open: ${reason}\n${FATAL}`;
   return { output, exitCode: 2 };
 }
@@ -353,9 +376,10 @@ function cannotOpenArchive(o: TarOptions, reason: string): CmdResult {
 function archiveRefusal(ctx: ArchiveCtx, o: TarOptions, purpose: 'read' | 'write'): CmdResult | null {
   const path = ctx.fs.normalizePath(o.archive ?? '-', ctx.cwd);
   const access = ctx.access ?? UNRESTRICTED_ACCESS;
-  if (purpose === 'read' && ctx.fs.resolveInode(path) === null) return null;
-  const reason = purpose === 'read' ? access.stat(path) ?? access.read(path) : access.write(path);
-  return reason === null ? null : cannotOpenArchive(o, reason);
+  const reading = purpose === 'read';
+  const unseen = reading ? (ctx.fs.resolveInode(path) === null ? ctx.fs.absenceOf(path) : access.stat(path)) : null;
+  const reason = reading ? unseen ?? access.read(path) : access.write(ctx.fs.path(o.archive ?? '-', ctx.cwd).named);
+  return reason === null ? null : cannotOpenArchive(o, reason, unseen !== null && unseen !== strerror('ENOENT'));
 }
 
 function openArchive(ctx: ArchiveCtx, o: TarOptions): { members: ArchiveMember[] } | CmdResult {
@@ -429,10 +453,7 @@ function extract(ctx: ArchiveCtx, o: TarOptions, members: ArchiveMember[], baseD
       hits.forEach((index) => { hit[index] = true; });
     }
     let name = member.path.replace(/\/+$/, '');
-    if (!o.absolute && name.startsWith('/')) {
-      name = name.replace(/^\/+/, '');
-      if (!lines.includes("tar: Removing leading `/' from member names")) lines.push("tar: Removing leading `/' from member names");
-    }
+    if (!o.absolute) name = relativeMember(name, lines);
     if (o.strip > 0) {
       const parts = name.split('/');
       if (parts.length <= o.strip) continue;
@@ -502,7 +523,7 @@ function compare(ctx: ArchiveCtx, o: TarOptions, members: ArchiveMember[], baseD
     const target = ctx.fs.normalizePath(name, baseDir);
     const node = ctx.fs.resolveInode(target, false);
     if (o.verbose > 0) out.push(member.path);
-    if (node === null) { out.push(`tar: ${name}: Warning: Cannot stat: No such file or directory`); differences++; continue; }
+    if (node === null) { out.push(`tar: ${name}: Warning: Cannot stat: ${ctx.fs.absenceOf(target)}`); differences++; continue; }
     const problems: string[] = [];
     if (member.type === 'file') {
       if (node.type !== 'file') problems.push('File type differs');
@@ -525,6 +546,16 @@ function compare(ctx: ArchiveCtx, o: TarOptions, members: ArchiveMember[], baseD
   return differences;
 }
 
+export function tarWritesBytes(args: readonly string[]): boolean {
+  try {
+    const { operations, archive, toStdout } = parseArguments(args);
+    return toStdout || (operations.includes('c') && (archive === null || archive === '-'));
+  } catch (error) {
+    if (error instanceof TarUsage) return false;
+    throw error;
+  }
+}
+
 export function cmdTar(ctx: ArchiveCtx, args: string[]): CmdResult {
   let o: TarOptions;
   try {
@@ -535,13 +566,13 @@ export function cmdTar(ctx: ArchiveCtx, args: string[]): CmdResult {
   }
   for (const file of o.excludeFrom) {
     const text = ctx.fs.readFile(ctx.fs.normalizePath(file, ctx.cwd));
-    if (text === null) return { output: `tar: ${file}: No such file or directory\n${FATAL}`, exitCode: 2 };
+    if (text === null) return { output: `tar: ${file}: ${ctx.fs.absenceOf(ctx.fs.normalizePath(file, ctx.cwd))}\n${FATAL}`, exitCode: 2 };
     const patterns = text.split('\n').filter((line) => line !== '');
     o.operands = o.operands.map((operand) => ({ ...operand, excludes: [...operand.excludes, ...patterns] }));
   }
   for (const file of o.filesFrom) {
     if (file !== '-' && ctx.fs.readFile(ctx.fs.normalizePath(file, ctx.cwd)) === null) {
-      return { output: `tar: ${file}: Cannot stat: No such file or directory\n${FATAL}`, exitCode: 2 };
+      return { output: `tar: ${file}: Cannot stat: ${ctx.fs.absenceOf(ctx.fs.normalizePath(file, ctx.cwd))}\n${FATAL}`, exitCode: 2 };
     }
   }
   const unique = [...new Set(o.operations)];
@@ -553,8 +584,11 @@ export function cmdTar(ctx: ArchiveCtx, args: string[]): CmdResult {
   }
   const operation = unique[0];
   const baseDir = o.directory === null ? ctx.cwd : ctx.fs.normalizePath(o.directory, ctx.cwd);
-  if (o.directory !== null && ctx.fs.resolveInode(baseDir)?.type !== 'directory') {
-    return { output: `tar: ${o.directory}: Cannot open: No such file or directory\n${FATAL}`, exitCode: 2 };
+  const elsewhere = o.directory === null ? null : ctx.fs.path(o.directory, ctx.cwd).directoryRefusal();
+  if (elsewhere !== null) {
+    const unread = operation === 'x' ? openArchive(ctx, o) : null;
+    if (unread !== null && 'output' in unread) return unread;
+    return { output: `tar: ${o.directory}: Cannot open: ${elsewhere}\n${FATAL}`, exitCode: 2 };
   }
   const lines: string[] = [];
   const out: string[] = [];

@@ -1,3 +1,6 @@
+import { type Errno } from '@/network/core/Errno';
+import { openFailure } from './NginxConfig';
+import { OPENSSL_DEFAULT_GROUPS } from '@/network/tls/keyExchange';
 import type { CertificateVerifier } from '@/network/pki/CertificateVerifier';
 import type { CertificateRevocationList } from '@/network/pki/CertificateRevocationList';
 import type { OcspStapleSource } from '@/network/tls/ocspStapling';
@@ -9,23 +12,26 @@ import { sameSerial } from '@/network/pki/der/X509Der';
 import { fileTextToBytes } from '@/crypto/encoding';
 import type { X509Certificate } from '@/network/pki/X509Certificate';
 import {
+  pemToCrls,
   pemToCertChain, pemToPrivateKey, pemToEncryptedPrivateKey, isEncryptedPrivateKeyPem,
   pemToDhParameters, type DhParameters,
 } from '@/network/pki/pem';
 import {
-  fopenFailure, loadLocationsFailure, ticketKeyFromFile, crlsFromPem, buildClientVerifier, anchorsFromPem,
+  fopenFailure, loadLocationsFailure, ticketKeyFromFile, buildClientVerifier, anchorsFromPem,
   type ServerIdentity,
 } from '@/network/http/https/ServerTlsToolkit';
 import { resolveCipherList, type TlsProtocolVersion } from '@/network/tls/legacy/legacyCipherSuites';
 import {
   applySslConfCommand, createSslConfState, effectiveProtocols, formatSslConfError, parseGroupList,
 } from '@/network/tls/legacy/sslConf';
+import { certificateThumbprint } from '@/network/pki/thumbprint';
 import { privateKeyPairsWith } from '@/network/pki/keyPairing';
 import type { NginxServerBlock } from './NginxConfig';
 import type { NginxSslSettings } from './NginxSsl';
 
 export interface NginxTlsFiles {
   read(path: string): string | null;
+  absenceErrno?(path: string): Errno;
 }
 
 export interface TlsProblem { readonly error: string }
@@ -45,6 +51,7 @@ export interface ServerTls {
   readonly preferServerCiphers: boolean;
   readonly sessionTickets: boolean;
   readonly extendedMasterSecret: boolean | undefined;
+  readonly encryptThenMac: boolean;
   readonly ticketKey: Uint8Array | undefined;
   readonly staple: OcspStapleSource | undefined;
   readonly warnings: readonly string[];
@@ -53,8 +60,6 @@ export interface ServerTls {
 }
 
 export type { ServerIdentity };
-
-export const DEFAULT_ECDH_GROUPS: readonly string[] = ['x25519', 'secp256r1'];
 
 const PROTOCOL_BY_NGINX_NAME: Readonly<Record<string, TlsProtocolVersion>> = {
   TLSv1: '1.0', 'TLSv1.1': '1.1', 'TLSv1.2': '1.2', 'TLSv1.3': '1.3',
@@ -67,7 +72,7 @@ function bytesToHexText(bytes: Uint8Array): string {
 function readPasswords(path: string | null, files: NginxTlsFiles): readonly string[] | TlsProblem {
   if (path === null) return [];
   const text = files.read(path);
-  if (text === null) return { error: `open() "${path}" failed (2: No such file or directory)` };
+  if (text === null) return { error: openFailure(files, path) };
   return text.split('\n').map((line) => line.replace(/\r$/, '')).filter((line) => line.length > 0);
 }
 
@@ -148,7 +153,7 @@ export function loadServerTls(
         return fail(`X509_LOOKUP_load_file("${settings.crl}") failed (SSL: ${fopenFailure(settings.crl)} `
           + 'error:05880002:x509 certificate routines::system lib)');
       }
-      crls = crlsFromPem(pem);
+      crls = pemToCrls(pem);
     }
     const anchors = anchorsFromPem(...anchorTexts);
     const ocsp = settings.ocsp !== 'off' && wire
@@ -181,7 +186,7 @@ export function loadServerTls(
     dhParameters = parsed;
   }
 
-  let groups: readonly string[] = DEFAULT_ECDH_GROUPS;
+  let groups: readonly string[] = OPENSSL_DEFAULT_GROUPS;
   if (settings.ecdhCurve !== 'auto') {
     const parsed = parseGroupList(settings.ecdhCurve);
     if (parsed.ok === false) {
@@ -194,7 +199,7 @@ export function loadServerTls(
   if (settings.sessionTicketKeys.length > 0) {
     const path = settings.sessionTicketKeys[0];
     const text = files.read(path);
-    if (text === null) return fail(`open() "${path}" failed (2: No such file or directory)`);
+    if (text === null) return fail(openFailure(files, path));
     if (text.length !== 48 && text.length !== 80) return fail(`"${path}" must be 48 or 80 bytes`);
     ticketKey = ticketKeyFromFile(text);
   }
@@ -271,17 +276,17 @@ export function loadServerTls(
   const extendedMasterSecret = state.extendedMasterSecret ?? undefined;
 
   const fingerprint = [
-    leafChain[0]?.serialNumber ?? '', leafChain[0]?.notAfter ?? '', key?.material ?? '', protocols.join(','), finalCipherList,
+    leafChain.map(certificateThumbprint).join(','), key?.material ?? '', protocols.join(','), finalCipherList,
     preferServerCiphers, finalGroups.join(','), sessionTickets, settings.sessionTimeout,
     settings.sessionCache.builtin, settings.sessionCache.shared?.name ?? '', settings.earlyData,
     settings.bufferSize, settings.ocsp, settings.ocspResponder, settings.staplingResponder, settings.staplingVerify, settings.verifyClient, settings.verifyDepth, settings.rejectHandshake,
     ticketKey ? bytesToHexText(ticketKey) : '', typeof staple === 'object' ? staple.signature : staple ? 'dynamic' : '', tls13Ciphersuites ?? '',
-    dhParameters ? dhParameters.prime.toString(16).slice(0, 16) : '', extendedMasterSecret ?? '',
+    dhParameters ? dhParameters.prime.toString(16).slice(0, 16) : '', extendedMasterSecret ?? '', state.encryptThenMac,
   ].join('|');
 
   return {
     settings, identity: key ? { cert: leafChain[0], key, chain: leafChain.slice(1) } : null, verifier, protocols,
     cipherList: finalCipherList, tls13Ciphersuites, groups: finalGroups, preferServerCiphers,
-    sessionTickets, extendedMasterSecret, ticketKey, staple, dhParameters, fingerprint, warnings,
+    sessionTickets, extendedMasterSecret, encryptThenMac: state.encryptThenMac, ticketKey, staple, dhParameters, fingerprint, warnings,
   };
 }

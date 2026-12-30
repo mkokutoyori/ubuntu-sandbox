@@ -80,7 +80,7 @@ import {
   RenameLocalUserCmdlet,
   GetLocalGroupCmdlet, NewLocalGroupCmdlet, RemoveLocalGroupCmdlet,
   AddLocalGroupMemberCmdlet, RemoveLocalGroupMemberCmdlet,
-  GetLocalGroupMemberCmdlet, RenameLocalGroupCmdlet,
+  GetLocalGroupMemberCmdlet, RenameLocalGroupCmdlet, SetLocalGroupCmdlet,
 } from './UserCmdlets';
 import {
   GetNetAdapterCmdlet, GetNetIPAddressCmdlet, GetNetIPInterfaceCmdlet, GetNetNeighborCmdlet,
@@ -147,7 +147,7 @@ import {
   GetWindowsFeatureCmdlet, InstallWindowsFeatureCmdlet, UninstallWindowsFeatureCmdlet,
 } from './ServerManagerCmdlets';
 import {
-  GetSmbServerConfigurationCmdlet, SetSmbServerConfigurationCmdlet, GetSmbShareCmdlet, NewSmbShareCmdlet, RemoveSmbShareCmdlet, GetSmbSessionCmdlet,
+  GetSmbServerConfigurationCmdlet, SetSmbServerConfigurationCmdlet, GetSmbClientConfigurationCmdlet, SetSmbClientConfigurationCmdlet, GetSmbShareCmdlet, NewSmbShareCmdlet, RemoveSmbShareCmdlet, GetSmbSessionCmdlet,
   GetSmbShareAccessCmdlet, GrantSmbShareAccessCmdlet, RevokeSmbShareAccessCmdlet,
   GetSmbMappingCmdlet, NewSmbMappingCmdlet, RemoveSmbMappingCmdlet,
   SetSmbShareCmdlet, CloseSmbSessionCmdlet, GetSmbConnectionCmdlet,
@@ -157,8 +157,8 @@ import {
   NewADUserCmdlet, GetADUserCmdlet, SetADUserCmdlet, RemoveADUserCmdlet, SetADAccountPasswordCmdlet,
   DisableADAccountCmdlet, EnableADAccountCmdlet,
   NewADGroupCmdlet, SetADGroupCmdlet, GetADGroupCmdlet, RemoveADGroupCmdlet, AddADGroupMemberCmdlet, RemoveADGroupMemberCmdlet, GetADGroupMemberCmdlet,
-  GetADComputerCmdlet, SetADComputerCmdlet, GetADObjectCmdlet, SetADObjectCmdlet, RestoreADObjectCmdlet,
-  GetADPrincipalGroupMembershipCmdlet, MoveADObjectCmdlet, UnlockADAccountCmdlet, SetADAccountControlCmdlet,
+  GetADComputerCmdlet, SetADComputerCmdlet, GetADObjectCmdlet, NewADObjectCmdlet, SetADObjectCmdlet, RestoreADObjectCmdlet, RemoveADObjectCmdlet,
+  GetADPrincipalGroupMembershipCmdlet, MoveADObjectCmdlet, UnlockADAccountCmdlet, SetADAccountExpirationCmdlet, ClearADAccountExpirationCmdlet, SetADAccountControlCmdlet,
   GetADOptionalFeatureCmdlet, EnableADOptionalFeatureCmdlet, GetADRootDSECmdlet, SearchADAccountCmdlet,
   AddKdsRootKeyCmdlet, GetKdsRootKeyCmdlet, NewADServiceAccountCmdlet, GetADServiceAccountCmdlet,
   SetADServiceAccountCmdlet, AddADComputerServiceAccountCmdlet,
@@ -180,6 +180,8 @@ import {
 import {
   InstallAdcsCertificationAuthorityCmdlet, GetCATemplateCmdlet, AddCATemplateCmdlet, GetCertificateCmdlet,
 } from './AdcsCmdlets';
+import type { ICmdlet } from '../ICmdlet';
+import { onDirectory } from './onDirectory';
 import { AddComputerCmdlet, RemoveComputerCmdlet, RenameComputerCmdlet, TestComputerSecureChannelCmdlet, InstallADServiceAccountCmdlet, TestADServiceAccountCmdlet } from './ComputerCmdlets';
 import {
   GetDnsServerCacheCmdlet, SetDnsServerCacheCmdlet,
@@ -275,16 +277,22 @@ import {
   SetNpsAccountingConfigurationCmdlet,
 } from './NpsCmdlets';
 import {
+  UpdateLapsADSchemaCmdlet, SetLapsADComputerSelfPermissionCmdlet, SetLapsADReadPasswordPermissionCmdlet,
+  SetLapsADResetPasswordPermissionCmdlet, FindLapsADExtendedRightsCmdlet, SetLapsADPasswordExpirationTimeCmdlet,
+  GetLapsADPasswordCmdlet, InvokeLapsPolicyProcessingCmdlet, ResetLapsPasswordCmdlet,
+} from './LapsCmdlets';
+import { bitLockerCmdlets } from './BitLockerCmdlets';
+import {
   NewGPOCmdlet, GetGPOCmdlet, RemoveGPOCmdlet, RenameGPOCmdlet, NewGPLinkCmdlet, SetGPLinkCmdlet, RemoveGPLinkCmdlet,
-  SetGPRegistryValueCmdlet, GetGPRegistryValueCmdlet, RemoveGPRegistryValueCmdlet, SetGPInheritanceCmdlet, GetGPInheritanceCmdlet, InvokeGPUpdateCmdlet,
+  SetGPRegistryValueCmdlet, GetGPRegistryValueCmdlet, RemoveGPRegistryValueCmdlet, SetGPInheritanceCmdlet, GetGPInheritanceCmdlet, GetGPPermissionCmdlet, SetGPPermissionCmdlet, InvokeGPUpdateCmdlet,
 } from './GroupPolicyCmdlets';
 import {
   NewWebsiteCmdlet, GetWebsiteCmdlet, StartWebsiteCmdlet, StopWebsiteCmdlet, RemoveWebsiteCmdlet,
-  NewWebBindingCmdlet,
   NewWebAppPoolCmdlet, GetIISAppPoolCmdlet, RemoveWebAppPoolCmdlet, StartWebAppPoolCmdlet, StopWebAppPoolCmdlet,
   RestartWebAppPoolCmdlet, GetWebGlobalModuleCmdlet, SetWebConfigurationPropertyCmdlet, GetWebConfigurationPropertyCmdlet,
 } from './WebAdminCmdlets';
-import { NewSelfSignedCertificateCmdlet, ExportCertificateCmdlet, ImportCertificateCmdlet } from './PkiCmdlets';
+import { webBindingCmdlets } from './WebBindingCmdlets';
+import { NewSelfSignedCertificateCmdlet, ExportCertificateCmdlet, GetPfxCertificateCmdlet, ImportCertificateCmdlet, ExportPfxCertificateCmdlet, ImportPfxCertificateCmdlet } from './PkiCmdlets';
 import {
   InstallExchangeServerCmdlet, GetExchangeServerCmdlet,
   EnableMailboxCmdlet, NewMailboxCmdlet, GetMailboxCmdlet, SetMailboxCmdlet,
@@ -319,7 +327,7 @@ import {
   GetWsusProductCmdlet, SetWsusProductCmdlet, GetWsusUpdateCmdlet, ApproveWsusUpdateCmdlet, DenyWsusUpdateCmdlet, GetWsusServerCmdlet, GetWsusComputerCmdlet, SetWUSettingsCmdlet, GetWindowsUpdateCmdlet,
 } from './WsusCmdlets';
 import { DEFENDER_CMDLETS } from './DefenderCmdlets';
-import { AddPrinterCmdlet, GetPrintJobCmdlet, RemovePrintJobCmdlet } from './PrintCmdlets';
+import { AddPrinterCmdlet, GetPrintJobCmdlet, GetPrinterCmdlet, RemovePrintJobCmdlet } from './PrintCmdlets';
 
 /**
  * Register all core (provider-independent) cmdlets into the given registry.
@@ -483,6 +491,7 @@ export function registerCoreCmdlets(registry: CmdletRegistry, opts: { includeSer
   registry.register(new RemoveLocalGroupMemberCmdlet());
   registry.register(new GetLocalGroupMemberCmdlet());
   registry.register(new RenameLocalGroupCmdlet());
+  registry.register(new SetLocalGroupCmdlet());
 
   // ── Network (provider-backed, partial — see INetworkProvider) ─────────────
   registry.register(new GetNetAdapterCmdlet());
@@ -628,6 +637,8 @@ export function registerCoreCmdlets(registry: CmdletRegistry, opts: { includeSer
   registry.register(new GetSmbShareCmdlet());
   registry.register(new GetSmbServerConfigurationCmdlet());
   registry.register(new SetSmbServerConfigurationCmdlet());
+  registry.register(new GetSmbClientConfigurationCmdlet());
+  registry.register(new SetSmbClientConfigurationCmdlet());
   registry.register(new NewSmbShareCmdlet());
   registry.register(new GetSmbMappingCmdlet());
   registry.register(new NewSmbMappingCmdlet());
@@ -645,22 +656,29 @@ export function registerCoreCmdlets(registry: CmdletRegistry, opts: { includeSer
   registry.register(new GetCertificateCmdlet());
   registry.register(new NewSelfSignedCertificateCmdlet());
   registry.register(new ExportCertificateCmdlet());
+  registry.register(new GetPfxCertificateCmdlet());
   registry.register(new ImportCertificateCmdlet());
+  registry.register(new ExportPfxCertificateCmdlet());
+  registry.register(new ImportPfxCertificateCmdlet());
 
   // ── Domain join (a workstation joins a domain with Add-Computer) ─────────
   registry.register(new AddComputerCmdlet());
   registry.register(new RemoveComputerCmdlet());
   registry.register(new RenameComputerCmdlet());
   registry.register(new TestComputerSecureChannelCmdlet());
+  for (const cmdlet of bitLockerCmdlets()) registry.register(cmdlet);
+  registry.register(new UpdateLapsADSchemaCmdlet());
+  registry.register(new SetLapsADComputerSelfPermissionCmdlet());
+  registry.register(new SetLapsADReadPasswordPermissionCmdlet());
+  registry.register(new SetLapsADResetPasswordPermissionCmdlet());
+  registry.register(new FindLapsADExtendedRightsCmdlet());
+  registry.register(new SetLapsADPasswordExpirationTimeCmdlet());
+  registry.register(new GetLapsADPasswordCmdlet());
+  registry.register(new InvokeLapsPolicyProcessingCmdlet());
+  registry.register(new ResetLapsPasswordCmdlet());
   registry.register(new InstallADServiceAccountCmdlet());
   registry.register(new TestADServiceAccountCmdlet());
-  // Real Get-ADDomainController: `-Discover` is a client-side DC-locator
-  // dial (works from any domain-joined machine, RSAT-only in real Windows,
-  // simplified here to "any domain-joined machine"), while the plain
-  // `-Filter`/no-argument form still requires this machine to itself be a
-  // DC (gated inside the cmdlet via `requireAd`) — so it's safe to register
-  // for every Windows device, not just servers.
-  registry.register(new GetADDomainControllerCmdlet());
+  registry.register(onDirectory(new GetADDomainControllerCmdlet(), (ctx) => ctx.named['discover'] !== undefined));
 
   // ── Remote Desktop toggle + Windows Update client settings ───────────────
   registry.register(new EnableRemoteDesktopCmdlet());
@@ -674,6 +692,7 @@ export function registerCoreCmdlets(registry: CmdletRegistry, opts: { includeSer
   // ── Printing (client-available) ──────────────────────────────────────────
   registry.register(new AddPrinterCmdlet());
   registry.register(new GetPrintJobCmdlet());
+  registry.register(new GetPrinterCmdlet());
   registry.register(new RemovePrintJobCmdlet());
 
   // ── Native CLI shims (sync subset) ────────────────────────────────────────
@@ -719,73 +738,13 @@ export function registerServerCmdlets(registry: CmdletRegistry): void {
   // ── AD DS (PRD-Windows-Server.md §5 P5) ─────────────────────────────────────
   registry.register(new InstallADDSForestCmdlet());
   registry.register(new InstallADDSDomainControllerCmdlet());
-  // Get-ADDomainController is registered in the common section above (its
-  // -Discover form must work from a plain domain-joined client).
-  registry.register(new RemoveADDomainControllerCmdlet());
-  registry.register(new NewADReplicationSiteCmdlet());
-  registry.register(new SetADReplicationSiteCmdlet());
-  registry.register(new GetADReplicationSiteCmdlet());
-  registry.register(new NewADReplicationSubnetCmdlet());
-  registry.register(new GetADReplicationSubnetCmdlet());
-  registry.register(new NewADReplicationSiteLinkCmdlet());
-  registry.register(new GetADReplicationSiteLinkCmdlet());
-  registry.register(new SetADReplicationSiteLinkCmdlet());
-  registry.register(new MoveADDirectoryServerCmdlet());
   registry.register(new GetADReplicationUpToDatenessVectorTableCmdlet());
-  registry.register(new GetADReplicationConnectionCmdlet());
   registry.register(new GetADReplicationFailureCmdlet());
-  registry.register(new GetADDefaultDomainPasswordPolicyCmdlet());
-  registry.register(new SetADDefaultDomainPasswordPolicyCmdlet());
-  registry.register(new NewADFineGrainedPasswordPolicyCmdlet());
-  registry.register(new AddADFineGrainedPasswordPolicySubjectCmdlet());
-  registry.register(new GetADFineGrainedPasswordPolicyCmdlet());
-  registry.register(new GetADFineGrainedPasswordPolicySubjectCmdlet());
-  registry.register(new GetADUserResultantPasswordPolicyCmdlet());
-  registry.register(new NewADAttributeCmdlet());
-  registry.register(new NewADObjectClassCmdlet());
-  registry.register(new NewADUserCmdlet());
-  registry.register(new GetADUserCmdlet());
-  registry.register(new SetADUserCmdlet());
-  registry.register(new SetADAccountPasswordCmdlet());
-  registry.register(new RemoveADUserCmdlet());
-  registry.register(new DisableADAccountCmdlet());
-  registry.register(new EnableADAccountCmdlet());
-  registry.register(new NewADGroupCmdlet());
-  registry.register(new SetADGroupCmdlet());
-  registry.register(new GetADGroupCmdlet());
-  registry.register(new RemoveADGroupCmdlet());
-  registry.register(new AddADGroupMemberCmdlet());
-  registry.register(new RemoveADGroupMemberCmdlet());
-  registry.register(new GetADGroupMemberCmdlet());
-  registry.register(new GetADPrincipalGroupMembershipCmdlet());
-  registry.register(new MoveADObjectCmdlet());
-  registry.register(new UnlockADAccountCmdlet());
-  registry.register(new SetADAccountControlCmdlet());
-  registry.register(new GetADComputerCmdlet());
-  registry.register(new SetADComputerCmdlet());
-  registry.register(new GetADObjectCmdlet());
-  registry.register(new SetADObjectCmdlet());
-  registry.register(new RestoreADObjectCmdlet());
-  registry.register(new GetADOptionalFeatureCmdlet());
-  registry.register(new EnableADOptionalFeatureCmdlet());
-  registry.register(new GetADRootDSECmdlet());
   registry.register(new AddKdsRootKeyCmdlet());
   registry.register(new GetKdsRootKeyCmdlet());
-  registry.register(new NewADServiceAccountCmdlet());
-  registry.register(new GetADServiceAccountCmdlet());
-  registry.register(new SetADServiceAccountCmdlet());
-  registry.register(new AddADComputerServiceAccountCmdlet());
-  registry.register(new SearchADAccountCmdlet());
-  registry.register(new NewADOrganizationalUnitCmdlet());
-  registry.register(new SetADOrganizationalUnitCmdlet());
-  registry.register(new RemoveADOrganizationalUnitCmdlet());
-  registry.register(new GetADOrganizationalUnitCmdlet());
   registry.register(new NewADDomainCmdlet());
-  registry.register(new GetADForestCmdlet());
-  registry.register(new GetADDomainCmdlet());
-  registry.register(new MoveADDirectoryServerOperationMasterRoleCmdlet());
   registry.register(new NewADTrustCmdlet());
-  registry.register(new GetADTrustCmdlet());
+  registerActiveDirectoryCmdlets(registry);
 
   // ── Exchange Server (docs/PRD-Exchange.md §2.1 P1/P2) ───────────────────────
   registry.register(new InstallExchangeServerCmdlet());
@@ -860,7 +819,7 @@ export function registerServerCmdlets(registry: CmdletRegistry): void {
   registry.register(new StartWebsiteCmdlet());
   registry.register(new StopWebsiteCmdlet());
   registry.register(new RemoveWebsiteCmdlet());
-  registry.register(new NewWebBindingCmdlet());
+  for (const cmdlet of webBindingCmdlets()) registry.register(cmdlet);
   registry.register(new NewWebAppPoolCmdlet());
   registry.register(new GetIISAppPoolCmdlet());
   registry.register(new RemoveWebAppPoolCmdlet());
@@ -1073,5 +1032,77 @@ export function registerGroupPolicyCmdlets(registry: CmdletRegistry): void {
   registry.register(new SetGPRegistryValueCmdlet());
   registry.register(new SetGPInheritanceCmdlet());
   registry.register(new GetGPInheritanceCmdlet());
+  registry.register(new GetGPPermissionCmdlet());
+  registry.register(new SetGPPermissionCmdlet());
   registry.register(new InvokeGPUpdateCmdlet());
+}
+
+const DIRECTORY_CMDLETS: ReadonlyArray<new () => ICmdlet> = [
+  RemoveADDomainControllerCmdlet,
+  NewADReplicationSiteCmdlet,
+  SetADReplicationSiteCmdlet,
+  GetADReplicationSiteCmdlet,
+  NewADReplicationSubnetCmdlet,
+  GetADReplicationSubnetCmdlet,
+  NewADReplicationSiteLinkCmdlet,
+  GetADReplicationSiteLinkCmdlet,
+  SetADReplicationSiteLinkCmdlet,
+  MoveADDirectoryServerCmdlet,
+  GetADReplicationConnectionCmdlet,
+  GetADDefaultDomainPasswordPolicyCmdlet,
+  SetADDefaultDomainPasswordPolicyCmdlet,
+  NewADFineGrainedPasswordPolicyCmdlet,
+  AddADFineGrainedPasswordPolicySubjectCmdlet,
+  GetADFineGrainedPasswordPolicyCmdlet,
+  GetADFineGrainedPasswordPolicySubjectCmdlet,
+  GetADUserResultantPasswordPolicyCmdlet,
+  NewADAttributeCmdlet,
+  NewADObjectClassCmdlet,
+  NewADUserCmdlet,
+  GetADUserCmdlet,
+  SetADUserCmdlet,
+  SetADAccountPasswordCmdlet,
+  RemoveADUserCmdlet,
+  DisableADAccountCmdlet,
+  EnableADAccountCmdlet,
+  NewADGroupCmdlet,
+  SetADGroupCmdlet,
+  GetADGroupCmdlet,
+  RemoveADGroupCmdlet,
+  AddADGroupMemberCmdlet,
+  RemoveADGroupMemberCmdlet,
+  GetADGroupMemberCmdlet,
+  GetADPrincipalGroupMembershipCmdlet,
+  MoveADObjectCmdlet,
+  UnlockADAccountCmdlet,
+  SetADAccountExpirationCmdlet,
+  ClearADAccountExpirationCmdlet,
+  SetADAccountControlCmdlet,
+  GetADComputerCmdlet,
+  SetADComputerCmdlet,
+  GetADObjectCmdlet,
+  NewADObjectCmdlet,
+  SetADObjectCmdlet,
+  RestoreADObjectCmdlet,
+  RemoveADObjectCmdlet,
+  GetADOptionalFeatureCmdlet,
+  EnableADOptionalFeatureCmdlet,
+  GetADRootDSECmdlet,
+  NewADServiceAccountCmdlet,
+  GetADServiceAccountCmdlet,
+  SetADServiceAccountCmdlet,
+  AddADComputerServiceAccountCmdlet,
+  SearchADAccountCmdlet,
+  NewADOrganizationalUnitCmdlet,
+  SetADOrganizationalUnitCmdlet,
+  RemoveADOrganizationalUnitCmdlet,
+  GetADOrganizationalUnitCmdlet,
+  GetADForestCmdlet,
+  GetADDomainCmdlet,
+  MoveADDirectoryServerOperationMasterRoleCmdlet,
+  GetADTrustCmdlet,
+];
+
+export function registerActiveDirectoryCmdlets(registry: CmdletRegistry): void {
+  for (const Cmdlet of DIRECTORY_CMDLETS) registry.register(onDirectory(new Cmdlet()));
 }

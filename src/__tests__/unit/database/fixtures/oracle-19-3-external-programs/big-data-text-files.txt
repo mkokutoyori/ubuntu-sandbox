@@ -1,0 +1,138 @@
+
+
+Directory created.
+
+
+Table created.
+
+## default
+
+    ROWNUM         ID NOM        LENGTH(NOM)
+---------- ---------- ---------- -----------
+         1          1 un                   2
+         2 ~          deux                 4
+         3 ~          ~          ~
+         4          4 "qu                  3
+         5          5 ~          ~
+         6 ~          ~          ~
+         7          7 ~          ~
+         8          8  huit                6
+
+8 rows selected.
+
+
+Table altered.
+
+## textfile a
+
+    ROWNUM         ID NOM        LENGTH(NOM)
+---------- ---------- ---------- -----------
+         1          1 un                   2
+         2 ~          deux                 4
+         3 ~          ~          ~
+         4          4 "qu                  3
+         5          5 ~          ~
+         6 ~          ~          ~
+         7          7 ~          ~
+         8          8  huit                6
+
+8 rows selected.
+
+
+Table altered.
+
+## textfile ctrl-a
+
+    ROWNUM         ID NOM        LENGTH(NOM)
+---------- ---------- ---------- -----------
+         1 ~          ~          ~
+
+
+Table altered.
+
+## csv
+
+    ROWNUM         ID NOM        LENGTH(NOM)
+---------- ---------- ---------- -----------
+         1          1 un                   2
+         2 ~          deux                 4
+         3 ~          ~          ~
+         4          4 qu,atre              7
+         5          5 ~          ~
+         6 ~          ~          ~
+         7          7 ~          ~
+         8          8  huit                6
+
+8 rows selected.
+
+
+Table altered.
+
+## csv pipe same line
+
+    ROWNUM         ID NOM        LENGTH(NOM)
+---------- ---------- ---------- -----------
+         1 ~          ~          ~
+         2 ~          ~          ~
+
+
+Table altered.
+
+## csv pipe
+
+    ROWNUM         ID NOM        LENGTH(NOM)
+---------- ---------- ---------- -----------
+         1          1 un                   2
+         2          2 d|x                  3
+
+
+Table altered.
+
+## textfile pipe
+
+    ROWNUM         ID NOM        LENGTH(NOM)
+---------- ---------- ---------- -----------
+         1          1 un                   2
+         2          2 "d                   2
+
+
+Table altered.
+
+## skip
+
+    ROWNUM         ID NOM        LENGTH(NOM)
+---------- ---------- ---------- -----------
+         1 ~          deux                 4
+         2 ~          ~          ~
+         3          4 "qu                  3
+         4          5 ~          ~
+         5 ~          ~          ~
+         6          7 ~          ~
+         7          8  huit                6
+
+7 rows selected.
+
+
+Table altered.
+
+## unknown
+
+    ROWNUM         ID NOM        LENGTH(NOM)
+---------- ---------- ---------- -----------
+         1          1 un                   2
+         2 ~          deux                 4
+         3 ~          ~          ~
+         4          4 "qu                  3
+         5          5 ~          ~
+         6 ~          ~          ~
+         7          7 ~          ~
+         8          8  huit                6
+
+8 rows selected.
+
+
+Table dropped.
+
+
+Directory dropped.
+

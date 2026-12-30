@@ -3,7 +3,7 @@ import type { WordScan } from '@/terminal/completion/words';
 
 export const CMD_COMPLETION_WORDS: WordScan = { quotes: ['"'], breakers: '', separators: '', escape: null };
 
-export type PathCompletionStyle = 'powershell' | 'cmd' | 'literal';
+export type PathCompletionStyle = 'cmd' | 'literal';
 
 export interface PathCompletionFileSystem {
   normalizePath(path: string, cwd: string): string;
@@ -18,15 +18,11 @@ export interface PathCompletionRequest {
   readonly style: PathCompletionStyle;
 }
 
-const POWERSHELL_NEEDS_QUOTES = /[\s'`$(){};,&|]/;
 const CMD_NEEDS_QUOTES = /[\s&^()<>|,;=]/;
 const HOME_PREFIX = /^~(?:[\\/]|$)/;
 
 export function openingQuoteOf(token: string, style: PathCompletionStyle): string {
-  const first = token[0];
-  if (style === 'literal') return '';
-  if (first === '"' || (style === 'powershell' && first === "'")) return first;
-  return '';
+  return style === 'cmd' && token[0] === '"' ? '"' : '';
 }
 
 export function stripQuotes(token: string, quote: string): string {
@@ -36,8 +32,7 @@ export function stripQuotes(token: string, quote: string): string {
 }
 
 export function quotePath(text: string, quote: string, style: PathCompletionStyle): string {
-  if (quote !== '') return `${quote}${quote === "'" ? text.replace(/'/g, "''") : text}${quote}`;
-  if (style === 'powershell' && POWERSHELL_NEEDS_QUOTES.test(text)) return `'${text.replace(/'/g, "''")}'`;
+  if (quote !== '') return `${quote}${text}${quote}`;
   if (style === 'cmd' && CMD_NEEDS_QUOTES.test(text)) return `"${text}"`;
   return text;
 }

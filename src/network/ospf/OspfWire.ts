@@ -1,9 +1,11 @@
 import { ipv4ToBytes, u16, u32 } from '@/network/core/WireBytes';
 import { internetChecksum } from '@/network/layers/transport/L4Checksum';
 import { lsaBodyBytes } from './checksum';
+import { fletcherChecksum } from './fletcher';
 import type {
   LSA, LSAHeader, OSPFDDPacket, OSPFHelloPacket, OSPFLSAckPacket, OSPFLSRequestPacket, OSPFLSUpdatePacket, OSPFPacket,
 } from './types';
+import { normalizeAreaId } from './types';
 
 const OSPF_VERSION_2 = 2;
 const HEADER_BYTES = 24;
@@ -15,24 +17,6 @@ const AUTH_DATA_BYTES = 8;
 const MD5_DIGEST_BYTES = 16;
 const CHECKSUM_OFFSET = 12;
 const AUTH_OFFSET = 16;
-const LSA_CHECKSUM_OFFSET = 14;
-const FLETCHER_MODULUS = 255;
-
-function fletcherChecksum(afterAge: readonly number[]): number {
-  let c0 = 0;
-  let c1 = 0;
-  for (const byte of afterAge) {
-    c0 = (c0 + byte) % FLETCHER_MODULUS;
-    c1 = (c1 + c0) % FLETCHER_MODULUS;
-  }
-  const length = afterAge.length;
-  const position = LSA_CHECKSUM_OFFSET + 1;
-  let x = (((length - position) * c0 - c1) % FLETCHER_MODULUS + FLETCHER_MODULUS) % FLETCHER_MODULUS;
-  let y = (((position - length - 1) * c0 + c1) % FLETCHER_MODULUS + FLETCHER_MODULUS) % FLETCHER_MODULUS;
-  if (x === 0) x = FLETCHER_MODULUS;
-  if (y === 0) y = FLETCHER_MODULUS;
-  return (x << 8) | y;
-}
 
 function lsaHeaderBytes(header: LSAHeader, length: number, checksum: number): number[] {
   return [
@@ -117,7 +101,7 @@ export function ospfPacketBytes(packet: OSPFPacket): number[] | undefined {
   const length = HEADER_BYTES + body.length;
   const authType = packet.authType ?? AUTH_NONE;
   const bytes = [
-    OSPF_VERSION_2, packet.packetType, ...u16(length), ...ipv4ToBytes(packet.routerId), ...ipv4ToBytes(packet.areaId),
+    OSPF_VERSION_2, packet.packetType, ...u16(length), ...ipv4ToBytes(packet.routerId), ...ipv4ToBytes(normalizeAreaId(packet.areaId)),
     0, 0, ...u16(authType), ...authenticationBytes(packet), ...body,
   ];
   if (authType !== AUTH_MD5) {

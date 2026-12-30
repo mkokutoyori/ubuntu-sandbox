@@ -19,6 +19,7 @@ import { SSH_AGENT_RSA_SHA2_256, SSH_AGENT_RSA_SHA2_512 } from './agent/AgentWir
 
 export interface SshAgentKeyReader {
   readFile(path: string): string | null;
+  readFailure?(path: string): string;
 }
 
 export interface AgentKey {

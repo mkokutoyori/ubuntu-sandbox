@@ -482,16 +482,26 @@ export class PSParser {
       && next.position.offset === head.end;
   }
 
+  private startsDoubleDashedToken(): boolean {
+    return this.isIncrDecr() && !this.standsAlone();
+  }
+
+  private startsSignedToken(): boolean {
+    const sign = this.peek();
+    const suite = this.peekAt(1);
+    return (sign.type === PSTokenType.MINUS || sign.type === PSTokenType.PLUS) && suite !== undefined
+      && suite.type === PSTokenType.WORD && suite.position.offset === sign.position.offset + 1;
+  }
+
+  private startsDoubleDashedWord(): boolean {
+    return this.startsDoubleDashedToken() && this.peekAt(1)?.type === PSTokenType.WORD;
+  }
+
   private startsCommandArgument(): boolean {
-    if (this.startsDashedGenericToken()) return true;
+    if (this.startsDashedGenericToken() || this.startsDoubleDashedToken() || this.startsSignedToken()) return true;
     const t = this.peek().type;
     if ((t === PSTokenType.MINUS || t === PSTokenType.PLUS) && this.standsAlone()) return true;
     if (this.canStartExpression()) return true;
-    if (t === PSTokenType.PLUS) {
-      const suite = this.peekAt(1);
-      if (suite !== undefined && suite.type === PSTokenType.WORD
-          && suite.position.offset === this.peek().position.offset + 1) return true;
-    }
     if (BAREWORD_LEADERS.has(t) || t === PSTokenType.DOT || t === PSTokenType.RANGE) return true;
     return t === PSTokenType.WORD && this.peekAt(1)?.type !== PSTokenType.LBRACE;
   }
@@ -708,7 +718,8 @@ export class PSParser {
     // string/bitwise-operator-named params like `-Replace` are real cmdlet
     // parameters and DO need their value consumed).
     let value: PSExpression | null = null;
-    if (!PS_AMBIGUOUS_OPERATOR_PARAMS.has(name)
+    const followedByParameter = this.check(PSTokenType.PARAMETER) && !this.startsDashedGenericToken();
+    if (!PS_AMBIGUOUS_OPERATOR_PARAMS.has(name) && !followedByParameter
         && this.startsCommandArgument()
         && !this.isTerminator() && !this.check(PSTokenType.PIPE)) {
       value = this.parseCommandArgument();
@@ -748,6 +759,7 @@ export class PSParser {
    */
   private parseCommandArgumentAtom(): PSExpression {
     if (this.startsDashedGenericToken()) return this.parseBareword(false, true);
+    if (this.startsDoubleDashedToken() || this.startsSignedToken()) return this.parseBareword(false);
     const tok = this.peek();
     if ((tok.type === PSTokenType.MINUS || tok.type === PSTokenType.PLUS) && this.standsAlone()) {
       return this.parseBareword(false);
@@ -757,7 +769,7 @@ export class PSParser {
     // parsePostfixExpression alone can't consume the prefix sign.
     if (tok.type === PSTokenType.PLUS) {
       const suite = this.peekAt(1);
-      if (suite !== undefined && (suite.type === PSTokenType.WORD || suite.type === PSTokenType.VARIABLE)
+      if (suite !== undefined && suite.type === PSTokenType.VARIABLE
           && suite.position.offset === tok.position.offset + 1) {
         return this.parseBareword(false);
       }
@@ -958,7 +970,7 @@ export class PSParser {
       && !this.isAtEnd() && !this.isTerminator()
       && !this.check(PSTokenType.PIPE)
       && !this.isRedirection()
-      && this.canStartExpression();
+      && (this.canStartExpression() || this.startsDoubleDashedToken());
     if (hasNamedParam || hasPositionalArg) {
       const params: PSCommandParameter[] = [];
       const args:   PSExpression[]       = [];
@@ -974,7 +986,7 @@ export class PSParser {
       takeParameters();
       while (!this.isAtEnd() && !this.isTerminator() && !this.check(PSTokenType.PIPE)
              && !this.isRedirection()
-             && (this.canStartExpression() || this.startsDashedGenericToken())) {
+             && (this.canStartExpression() || this.startsDashedGenericToken() || this.startsDoubleDashedToken() || this.startsSignedToken())) {
         const argument = this.parseCommandArgument();
         args.push(argument);
         sequence.push(argument);
@@ -2016,6 +2028,7 @@ export class PSParser {
       }
 
       // Postfix ++ / -- : convert to assignment expression ($x++ → $x += 1)
+      if (this.isIncrDecr() && (expr.type === 'CommandExpression' || expr.type === 'LiteralExpression' || this.startsDoubleDashedWord())) break;
       if (this.check(PSTokenType.INCREMENT)) {
         const pos = this.pos_();
         this.advance();

@@ -83,7 +83,7 @@ Mais il existe une copie, dans un endroit que l'intrus ne pouvait pas atteindre 
 Tout est là. On lit les trois extraits de bas en haut, comme un roman policier :
 
 - `Accepted publickey for julien from 192.168.10.20` : trois connexions avec la clé de **Julien**, depuis `PC-ACCUEIL`, le poste de l'accueil. Pas d'Internet, pas de force brute : l'intrus était **dans la clinique** ;
-- `su: (to camille) julien on pts/0` : à peine entré, « Julien » est devenu Camille. Il connaissait donc son mot de passe ;
+- `su: (to camille) julien` : à peine entré, « Julien » est devenu Camille. Il connaissait donc son mot de passe ;
 - `sudo: camille … COMMAND=/usr/bin/bash /var/tmp/.maj.sh` : devenu Camille, il a lancé avec `sudo` un script au nom de mise à jour, caché par un point.
 
 ::: question

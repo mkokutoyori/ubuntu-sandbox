@@ -9,8 +9,16 @@
  *   crypto ikev2 profile NAME   → config-ikev2-profile
  */
 
+export { ikev2KeyringLegends } from './ikev2KeyringSpecs';
+import { sealAlert } from './masterKeySpecs';
+import { ikev2KeyringPeerSpecs, ikev2KeyringSpecs, type KeyringSelection } from './ikev2KeyringSpecs';
+import { ikev2AuthenticationSpecs } from './ikev2AuthenticationSpecs';
+import { ikev2IdentitySpecs } from './ikev2IdentitySpecs';
+import { ikev2LocalEndSpecs } from './ikev2LocalEndSpecs';
 import { CommandTrie } from '../CommandTrie';
+import type { IKEv2Proposal } from '../../../ipsec/IPSecTypes';
 import type { CiscoShellContext } from './CiscoConfigCommands';
+import { IOS_DPD_RETRIES } from './CiscoIPSecIKEv1Commands';
 import type { CommandSpec } from '@/cli/CommandTable';
 import type { ArgumentSpec } from '@/cli/ArgumentTypes';
 import type { AdapterKeyword } from '@/cli/commands/trieAdapter';
@@ -65,9 +73,13 @@ export function ikev2GlobalSpecs(ctx: CiscoShellContext): CommandSpec[] {
             { keyword: 'periodic', description: 'Send DPD at the configured interval' },
           ],
         }],
-      description: 'Global IKEv2 DPD interval / retry',
+      description: 'Global IKEv2 DPD interval / retry', undoOmitsArguments: true, undoDescription: 'Disable IKEv2 DPD',
+      undo: () => { eng(ctx).setIkev2GlobalDpd(null); return ''; },
       run: (_session, args) => {
-        eng(ctx).setIkev2GlobalDpd(Number(args.interval), Number(args.retry), args.mode.toLowerCase());
+        eng(ctx).setIkev2GlobalDpd({
+          interval: Number(args.interval), retryInterval: Number(args.retry), retries: IOS_DPD_RETRIES,
+          mode: args.mode.toLowerCase() === 'on-demand' ? 'on-demand' : 'periodic',
+        });
         return '';
       },
     },
@@ -125,7 +137,7 @@ export function buildIKEv2GlobalCommands(trie: CommandTrie, ctx: CiscoShellConte
   trie.registerGreedy('crypto ikev2 policy', 'Define IKEv2 policy', (args) => {
     if (args.length < 1) return '% Incomplete command.';
     const name = args[0];
-    eng(ctx).getOrCreateIKEv2Policy(name);
+    eng(ctx).getOrCreateIKEv2Policy(name).localMatches ??= [];
     ctx.setSelectedIKEv2Policy(name);
     ctx.setMode('config-ikev2-policy');
     return '';
@@ -145,7 +157,7 @@ export function buildIKEv2GlobalCommands(trie: CommandTrie, ctx: CiscoShellConte
   trie.registerGreedy('crypto ikev2 profile', 'Define IKEv2 profile', (args) => {
     if (args.length < 1) return '% Incomplete command.';
     const name = args[0];
-    eng(ctx).getOrCreateIKEv2Profile(name);
+    eng(ctx).getOrCreateIKEv2Profile(name).remoteIdentities ??= [];
     ctx.setSelectedIKEv2Profile(name);
     ctx.setMode('config-ikev2-profile');
     return '';
@@ -180,38 +192,22 @@ export function buildIKEv2GlobalCommands(trie: CommandTrie, ctx: CiscoShellConte
 // ─── config-ikev2-proposal sub-mode ──────────────────────────────────
 
 export function buildIKEv2ProposalCommands(trie: CommandTrie, ctx: CiscoShellContext): void {
-
-  trie.registerGreedy('encryption', 'Set encryption algorithm(s)', (args) => {
+  const editing = (change: (proposal: IKEv2Proposal, words: string[]) => void) => (args: string[]): string => {
     const name = ctx.getSelectedIKEv2Proposal();
     if (!name) return '% No IKEv2 proposal selected';
-    const prop = eng(ctx).getOrCreateIKEv2Proposal(name);
-    prop.encryption = args.map((a: string) => a.toLowerCase());
+    change(eng(ctx).getOrCreateIKEv2Proposal(name), args.map((word) => word.toLowerCase()));
     return '';
+  };
+  const setting = (word: string, description: string, change: (proposal: IKEv2Proposal, words: string[]) => void): void => {
+    trie.registerGreedy(word, description, editing(change));
+    trie.registerGreedy(`no ${word}`, `Remove the ${word} configuration`, editing((proposal) => change(proposal, [])));
+  };
+  setting('encryption', 'Set encryption algorithm(s)', (proposal, words) => { proposal.encryption = words; });
+  setting('integrity', 'Set integrity algorithm(s)', (proposal, words) => { proposal.integrity = words; });
+  setting('group', 'Set DH group(s)', (proposal, words) => {
+    proposal.dhGroup = words.map((word) => parseInt(word, 10)).filter((group) => !isNaN(group));
   });
-
-  trie.registerGreedy('integrity', 'Set integrity algorithm(s)', (args) => {
-    const name = ctx.getSelectedIKEv2Proposal();
-    if (!name) return '% No IKEv2 proposal selected';
-    const prop = eng(ctx).getOrCreateIKEv2Proposal(name);
-    prop.integrity = args.map((a: string) => a.toLowerCase());
-    return '';
-  });
-
-  trie.registerGreedy('group', 'Set DH group(s)', (args) => {
-    const name = ctx.getSelectedIKEv2Proposal();
-    if (!name) return '% No IKEv2 proposal selected';
-    const prop = eng(ctx).getOrCreateIKEv2Proposal(name);
-    prop.dhGroup = args.map((a: string) => parseInt(a, 10)).filter((n: number) => !isNaN(n));
-    return '';
-  });
-
-  trie.registerGreedy('prf', 'Set pseudo-random function', (args) => {
-    const name = ctx.getSelectedIKEv2Proposal();
-    if (!name) return '';
-    const prop = eng(ctx).getOrCreateIKEv2Proposal(name) as unknown as Record<string, unknown>;
-    prop.prf = args.map((a: string) => a.toLowerCase());
-    return '';
-  });
+  setting('prf', 'Set pseudo-random function', (proposal, words) => { proposal.prf = words; });
 }
 
 // ─── config-ikev2-policy sub-mode ─────────────────────────────────────
@@ -234,97 +230,11 @@ export function buildIKEv2PolicyCommands(trie: CommandTrie, ctx: CiscoShellConte
     pol.proposalNames = pol.proposalNames.filter((name) => !args.includes(name));
     return '';
   });
-
-  trie.registerGreedy('match address local', 'Match local address for policy', (args) => {
-    const priority = ctx.getSelectedIKEv2Policy();
-    if (priority === null) return '% No IKEv2 policy selected';
-    const pol = eng(ctx).getOrCreateIKEv2Policy(priority);
-    pol.matchAddressLocal = args[0] || '';
-    return '';
-  });
-}
-
-// ─── config-ikev2-keyring sub-mode ────────────────────────────────────
-
-export function buildIKEv2KeyringCommands(trie: CommandTrie, ctx: CiscoShellContext): void {
-
-  trie.registerGreedy('peer', 'Define a keyring peer', (args) => {
-    const krName = ctx.getSelectedIKEv2Keyring();
-    if (!krName) return '% No IKEv2 keyring selected';
-    if (args.length < 1) return '% Incomplete command.';
-    const peerName = args[0];
-    const kr = eng(ctx).getOrCreateIKEv2Keyring(krName);
-    if (!kr.peers.has(peerName)) {
-      kr.peers.set(peerName, { name: peerName, address: '0.0.0.0', preSharedKey: '' });
-    }
-    ctx.setSelectedIKEv2KeyringPeer(peerName);
-    ctx.setMode('config-ikev2-keyring-peer');
-    return '';
-  });
-}
-
-// ─── config-ikev2-keyring-peer sub-mode ──────────────────────────────
-
-export function buildIKEv2KeyringPeerCommands(trie: CommandTrie, ctx: CiscoShellContext): void {
-
-  trie.registerGreedy('address', 'Set peer IP address', (args) => {
-    const krName   = ctx.getSelectedIKEv2Keyring();
-    const peerName = ctx.getSelectedIKEv2KeyringPeer();
-    if (!krName || !peerName) return '% No keyring peer selected';
-    const kr   = eng(ctx).getOrCreateIKEv2Keyring(krName);
-    const peer = kr.peers.get(peerName);
-    if (peer) peer.address = args[0] || '0.0.0.0';
-    return '';
-  });
-
-  trie.registerGreedy('pre-shared-key', 'Set pre-shared key', (args) => {
-    const krName   = ctx.getSelectedIKEv2Keyring();
-    const peerName = ctx.getSelectedIKEv2KeyringPeer();
-    if (!krName || !peerName) return '% No keyring peer selected';
-    const kr   = eng(ctx).getOrCreateIKEv2Keyring(krName);
-    const peer = kr.peers.get(peerName);
-    // Syntax: pre-shared-key KEY  OR  pre-shared-key local KEY
-    const idx = args.indexOf('local');
-    if (peer) peer.preSharedKey = idx !== -1 ? (args[idx + 1] || '') : (args[0] || '');
-    return '';
-  });
 }
 
 // ─── config-ikev2-profile sub-mode ───────────────────────────────────
 
 export function buildIKEv2ProfileCommands(trie: CommandTrie, ctx: CiscoShellContext): void {
-
-  trie.registerGreedy('match identity remote address', 'Match remote identity by address', (args) => {
-    const name = ctx.getSelectedIKEv2Profile();
-    if (!name) return '% No IKEv2 profile selected';
-    const prof = eng(ctx).getOrCreateIKEv2Profile(name);
-    prof.matchIdentityRemoteAddress = args[0] || '';
-    return '';
-  });
-
-  trie.register('match identity remote any', 'Match any remote identity', () => {
-    const name = ctx.getSelectedIKEv2Profile();
-    if (!name) return '% No IKEv2 profile selected';
-    const prof = eng(ctx).getOrCreateIKEv2Profile(name);
-    prof.matchIdentityRemoteAny = true;
-    return '';
-  });
-
-  trie.registerGreedy('authentication local', 'Set local authentication method', (args) => {
-    const name = ctx.getSelectedIKEv2Profile();
-    if (!name) return '% No IKEv2 profile selected';
-    const prof = eng(ctx).getOrCreateIKEv2Profile(name);
-    prof.authLocal = args[0]?.toLowerCase() || 'pre-share';
-    return '';
-  });
-
-  trie.registerGreedy('authentication remote', 'Set remote authentication method', (args) => {
-    const name = ctx.getSelectedIKEv2Profile();
-    if (!name) return '% No IKEv2 profile selected';
-    const prof = eng(ctx).getOrCreateIKEv2Profile(name);
-    prof.authRemote = args[0]?.toLowerCase() || 'pre-share';
-    return '';
-  });
 
   // keyring local NAME  OR  keyring NAME
   trie.registerGreedy('keyring', 'Associate keyring with profile', (args) => {
@@ -347,28 +257,44 @@ export function buildIKEv2ProfileCommands(trie: CommandTrie, ctx: CiscoShellCont
     return '';
   });
 
-  trie.registerGreedy('identity local', 'Set local identity', (args) => {
+  const selectedProfile = () => {
     const name = ctx.getSelectedIKEv2Profile();
-    if (!name) return '';
-    const prof = eng(ctx).getOrCreateIKEv2Profile(name);
-    prof.identityLocal = args.join(' ');
+    return name ? eng(ctx).getOrCreateIKEv2Profile(name) : null;
+  };
+  trie.registerGreedy('no keyring', 'Remove the keyring from the profile', () => {
+    const profile = selectedProfile();
+    if (profile) { profile.keyringName = undefined; profile.keyringLocalName = undefined; }
     return '';
   });
-  trie.registerGreedy('self-identity', 'Self-identity', (args) => {
-    const name = ctx.getSelectedIKEv2Profile();
-    if (!name) return '';
-    const prof = eng(ctx).getOrCreateIKEv2Profile(name);
-    prof.selfIdentity = args.join(' ');
+  trie.registerGreedy('no keyring local', 'Remove the local keyring from the profile', () => {
+    const profile = selectedProfile();
+    if (profile) profile.keyringLocalName = undefined;
     return '';
   });
+  trie.registerGreedy('pki trustpoint', 'Trustpoint used by the RSA signature authentication method', ([trustpoint, use]) => {
+    const profile = selectedProfile();
+    if (!profile) return '';
+    if (use !== 'verify') profile.signTrustpoint = trustpoint;
+    if (use !== 'sign') profile.verifyTrustpoint = trustpoint;
+    return '';
+  });
+  trie.registerGreedy('no pki trustpoint', 'Remove a trustpoint from the profile', ([trustpoint, use]) => {
+    const profile = selectedProfile();
+    if (!profile) return '';
+    if (use !== 'verify' && profile.signTrustpoint === trustpoint) profile.signTrustpoint = undefined;
+    if (use !== 'sign' && profile.verifyTrustpoint === trustpoint) profile.verifyTrustpoint = undefined;
+    return '';
+  });
+
   trie.registerGreedy('dpd', 'Dead Peer Detection', (args) => {
     const name = ctx.getSelectedIKEv2Profile();
     if (!name) return '';
     const prof = eng(ctx).getOrCreateIKEv2Profile(name);
     prof.dpd = {
       interval: parseInt(args[0] ?? '10', 10),
-      retry: parseInt(args[1] ?? '2', 10),
-      mode: args[2] ?? 'periodic',
+      retryInterval: parseInt(args[1] ?? '2', 10),
+      retries: IOS_DPD_RETRIES,
+      mode: args[2]?.toLowerCase() === 'on-demand' ? 'on-demand' : 'periodic',
     };
     return '';
   });
@@ -423,12 +349,6 @@ const CONDENSES: ReadonlyArray<readonly [string, string]> = [
   ['sha512', 'Secure Hash Standard 2 (512 bit)'],
 ];
 
-const METHODE_AUTH = IKEV2_ENUM('methode', 'Authentication method', [
-  ['ecdsa-sig', 'Elliptic Curve Digital Signature Algorithm'],
-  ['pre-share', 'Pre-Shared Key'],
-  ['rsa-sig', 'Rivest-Shamir-Adleman Signature'],
-]);
-
 const IKEV2_PROPOSAL_ARGUMENTS:
 Readonly<Record<string, ArgumentSpec | readonly ArgumentSpec[] | null>> = {
   encryption: listOf(IKEV2_ENUM('algorithme', 'Encryption algorithm', [
@@ -448,53 +368,19 @@ Readonly<Record<string, ArgumentSpec | readonly ArgumentSpec[] | null>> = {
 const IKEV2_POLICY_ARGUMENTS:
 Readonly<Record<string, ArgumentSpec | readonly ArgumentSpec[] | null>> = {
   proposal: listOf({ name: 'nom', type: 'WORD', description: 'Name of the IKEv2 proposal' }),
-  'match address local': {
-    name: 'adresse', type: 'IP_ADDR', description: 'Local address the policy matches',
-  },
-};
-
-const IKEV2_KEYRING_ARGUMENTS:
-Readonly<Record<string, ArgumentSpec | readonly ArgumentSpec[] | null>> = {
-  peer: { name: 'nom', type: 'WORD', description: 'Name of the peer block' },
-};
-
-const IKEV2_KEYRING_PEER_ARGUMENTS:
-Readonly<Record<string, ArgumentSpec | readonly ArgumentSpec[] | null>> = {
-  address: [{ name: 'adresse', type: 'IP_ADDR', description: 'Address of the peer' },
-    { name: 'masque', type: 'SUBNET_MASK', optional: true, description: 'Mask of the peer network' }],
-  'pre-shared-key': [{
-    name: 'secret', type: 'WORD', description: 'The shared secret',
-  }, AUTRES],
-};
-
-const IKEV2_KEYRING_PEER_KEYWORDS:
-Readonly<Record<string, ReadonlyArray<AdapterKeyword>>> = {
-  'pre-shared-key': [{
-    keyword: 'local', description: 'Key this router presents',
-    argument: { name: 'secret', type: 'WORD', description: 'The shared secret' },
-  }],
 };
 
 const IKEV2_PROFILE_ARGUMENTS:
 Readonly<Record<string, ArgumentSpec | readonly ArgumentSpec[] | null>> = {
-  'match identity remote address': [
-    { name: 'adresse', type: 'IP_ADDR', description: 'Address of the remote peer' },
-    { name: 'masque', type: 'SUBNET_MASK', optional: true, description: 'Mask of the remote network' }],
-  'authentication local': METHODE_AUTH,
-  'authentication remote': METHODE_AUTH,
   keyring: { name: 'nom', type: 'WORD', description: 'Name of the IKEv2 keyring' },
   'keyring local': { name: 'nom', type: 'WORD', description: 'Name of the local IKEv2 keyring' },
-  'identity local': [IKEV2_ENUM('genre', 'Local identity', [
-    ['address', 'Use the interface address as the identity'],
-    ['dn', 'Use the certificate distinguished name'],
-    ['email', 'Use an email address'],
-    ['fqdn', 'Use a fully qualified domain name'],
-    ['key-id', 'Use an opaque key identifier'],
-  ]), AUTRES],
-  'self-identity': [IKEV2_ENUM('genre', 'Local identity', [
-    ['address', 'Use the interface address as the identity'],
-    ['fqdn', 'Use a fully qualified domain name'],
-  ]), AUTRES],
+  'pki trustpoint': [
+    { name: 'trustpoint', type: 'WORD', description: 'The trustpoint name as defined in the global configuration' },
+    { ...IKEV2_ENUM('use', 'What the trustpoint is used for', [
+      ['sign', 'Use its certificate to create the digital signature sent to the peer'],
+      ['verify', 'Use its certificates to validate digital signatures received from the peer'],
+    ]), optional: true },
+  ],
   dpd: [
     IKEV2_DPD_INTERVAL,
     IKEV2_DPD_RETRY,
@@ -512,13 +398,20 @@ export function ikev2ProposalSpecs(ctx: CiscoShellContext): CommandSpec[] {
       buildIKEv2ProposalCommands(collector as unknown as CommandTrie, ctx),
     {
       modes: ['config-ikev2-proposal'], minPrivilege: 15,
+      undoFromNegatedPaths: true,
       argumentFor: (path) => IKEV2_PROPOSAL_ARGUMENTS[path],
     },
   );
 }
 
+const interfaceNamed = (ctx: CiscoShellContext) => (text: string): string | null => ctx.resolveInterfaceName(text);
+
 export function ikev2PolicySpecs(ctx: CiscoShellContext): CommandSpec[] {
-  return specsFromTrieRegistrations(
+  const criteria = () => {
+    const name = ctx.getSelectedIKEv2Policy();
+    return name === null ? null : eng(ctx).getOrCreateIKEv2Policy(name);
+  };
+  return [...ikev2LocalEndSpecs('config-ikev2-policy', () => ({ criteria, interfaceNamed: interfaceNamed(ctx) })), ...specsFromTrieRegistrations(
     (collector) =>
       buildIKEv2PolicyCommands(collector as unknown as CommandTrie, ctx),
     {
@@ -526,39 +419,35 @@ export function ikev2PolicySpecs(ctx: CiscoShellContext): CommandSpec[] {
       undoFromNegatedPaths: true,
       argumentFor: (path) => IKEV2_POLICY_ARGUMENTS[path],
     },
-  );
+  )];
 }
 
-export function ikev2KeyringSpecs(ctx: CiscoShellContext): CommandSpec[] {
-  return specsFromTrieRegistrations(
-    (collector) =>
-      buildIKEv2KeyringCommands(collector as unknown as CommandTrie, ctx),
-    {
-      modes: ['config-ikev2-keyring'], minPrivilege: 15,
-      argumentFor: (path) => IKEV2_KEYRING_ARGUMENTS[path],
-    },
-  );
-}
-
-export function ikev2KeyringPeerSpecs(ctx: CiscoShellContext): CommandSpec[] {
-  return specsFromTrieRegistrations(
-    (collector) =>
-      buildIKEv2KeyringPeerCommands(collector as unknown as CommandTrie, ctx),
-    {
-      modes: ['config-ikev2-keyring-peer'], minPrivilege: 15,
-      argumentFor: (path) => IKEV2_KEYRING_PEER_ARGUMENTS[path],
-      keywordsFor: (path) => IKEV2_KEYRING_PEER_KEYWORDS[path],
-    },
-  );
+export function ikev2KeyringFamily(ctx: CiscoShellContext): CommandSpec[] {
+  const keyring = () => {
+    const name = ctx.getSelectedIKEv2Keyring();
+    return name ? eng(ctx).getOrCreateIKEv2Keyring(name) : null;
+  };
+  const selection: KeyringSelection = {
+    keyring,
+    peer: () => keyring()?.peers.get(ctx.getSelectedIKEv2KeyringPeer() ?? '') ?? null,
+    sealAlert: (secret) => sealAlert(ctx.r(), secret),
+    enterPeer: (name) => { ctx.setSelectedIKEv2KeyringPeer(name); ctx.setMode('config-ikev2-keyring-peer'); },
+  };
+  return [...ikev2KeyringSpecs(selection), ...ikev2KeyringPeerSpecs(selection)];
 }
 
 export function ikev2ProfileSpecs(ctx: CiscoShellContext): CommandSpec[] {
-  return specsFromTrieRegistrations(
+  const selected = () => {
+    const name = ctx.getSelectedIKEv2Profile();
+    return name ? eng(ctx).getOrCreateIKEv2Profile(name) : null;
+  };
+  return [...ikev2AuthenticationSpecs({ profile: selected, sealAlert: (secret) => sealAlert(ctx.r(), secret) }), ...ikev2IdentitySpecs(selected), ...ikev2LocalEndSpecs('config-ikev2-profile', () => ({ criteria: selected, interfaceNamed: interfaceNamed(ctx) })), ...specsFromTrieRegistrations(
     (collector) =>
       buildIKEv2ProfileCommands(collector as unknown as CommandTrie, ctx),
     {
       modes: ['config-ikev2-profile'], minPrivilege: 15,
+      undoFromNegatedPaths: true,
       argumentFor: (path) => IKEV2_PROFILE_ARGUMENTS[path],
     },
-  );
+  )];
 }

@@ -66,7 +66,7 @@ FIN         INPUT_TYPE    STATUS
 19/01 13:00 ARCHIVELOG    COMPLETED
 19/01 14:00 ARCHIVELOG    COMPLETED
 19/01 14:25 ARCHIVELOG    COMPLETED
-19/01 14:38 ARCHIVELOG    COMPLETED
+19/01 14:37 ARCHIVELOG    COMPLETED
 19/01 14:48 DB FULL       COMPLETED
 
 8 rows selected.
@@ -93,11 +93,11 @@ oracle@srv-ora:~$ rman target /
 [... 5 lignes omises ...]
 RMAN> RESTORE DATABASE VALIDATE;
 [... 11 lignes omises ...]
-channel ORA_DISK_1: piece handle=/sauvegardes/ORCL_20270118_7f5csed9_1_1.bkp tag=NOTAIRE
+channel ORA_DISK_1: piece handle=/sauvegardes/ORCL_20270118_7g5csecu_1_1.bkp tag=NOTAIRE
 [... 3 lignes omises ...]
-channel ORA_DISK_2: piece handle=/sauvegardes/ORCL_20270119_9d5cuj9s_1_1.bkp tag=TAG20270119T144828
+channel ORA_DISK_2: piece handle=/sauvegardes/ORCL_20270119_9e5cuj9d_1_1.bkp tag=TAG20270119T144813
 [... 3 lignes omises ...]
-channel ORA_DISK_1: piece handle=/sauvegardes/ORCL_20270119_9c5cuj9s_1_1.bkp tag=TAG20270119T144828
+channel ORA_DISK_1: piece handle=/sauvegardes/ORCL_20270119_9d5cuj9d_1_1.bkp tag=TAG20270119T144813
 [... 2 lignes omises ...]
 Finished restore at 19-JAN-27
 [... 1 ligne omise ...]

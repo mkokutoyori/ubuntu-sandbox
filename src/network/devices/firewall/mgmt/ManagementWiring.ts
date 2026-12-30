@@ -1,14 +1,19 @@
+import type { VdomRoutes } from '../ha/HaRouteSync';
+import type { IPv6DataPlane } from '../../router/IPv6DataPlane';
 import type { EthernetFrame, IPv4Packet } from '../../../core/types';
 import type { SystemClock } from '../../../core/SystemClock';
 import type { SshKeyAlgorithm } from '../../../protocols/ssh/SshHostKey';
 import type { SshAlgorithmPreferences } from '../../../protocols/ssh/transport/SshTransport';
 import type { UdpSendRequest } from '../../../layers/transport/UdpEgress';
 import type { IEventBus } from '../../../../events/EventBus';
+import type { IScheduler } from '../../../../events/Scheduler';
 import type { TcpStack } from '../../../tcp/TcpStack';
 import type { Port } from '../../../hardware/Port';
 import type { VdomSessions } from '../ha/HaTypes';
 import type { VdomContext } from '../vdom/VdomRegistry';
 import type { CertificateStore } from '../vpn/CertificateStore';
+import type { SslVpnTunnelHost } from '../vpn/SslVpnTunnels';
+import type { SslVpnPortNeighbour } from '../vpn/SslVpnPortal';
 import type { RemoteAuthOutcome } from '../auth/AuthPortal';
 import { buildFirewallPortals, type FirewallPortals } from '../auth/FirewallPortals';
 import { buildFirewallHa, type FirewallHa } from '../ha/FirewallHa';
@@ -21,7 +26,7 @@ import {
   AdminHttpServer, type AdminHttpApp, type AdminServerCertificate,
 } from './AdminHttpServer';
 import {
-  FirewallCliServer, type AdminLoginFacts, type ManagementCli,
+  FirewallCliServer, type AdminLoginFacts, type ManagementCli, type ManagementDialect,
 } from './FirewallCliServer';
 import type { LoginBannerStage } from './LoginBanners';
 import type { ManagementPorts } from './ManagementAccess';
@@ -38,6 +43,8 @@ export interface ManagementHost {
   vdom(name?: string): VdomContext;
   certificates(): CertificateStore;
   vdomOfClient(address: string): string;
+  readonly sslVpnNeighbour: SslVpnPortNeighbour;
+  sslVpnTunnelHost(vdom: string): Omit<SslVpnTunnelHost, 'random'>;
   remoteAuthenticate(
     vdom: string, server: string, user: string, password: string,
   ): Promise<RemoteAuthOutcome>;
@@ -45,12 +52,17 @@ export interface ManagementHost {
   serial(): string;
   cpuStates(): { user: number; nice: number; system: number; idle: number };
   memoryPercent(): number;
+  conserveThresholdPercent(): number;
+  deadMonitorsWeight(ifaces: readonly string[]): number;
   port(iface: string): Port | undefined;
   ports(): Port[];
   sendFrame(iface: string, frame: EthernetFrame): void;
   sendUdpDatagram(request: UdpSendRequest): boolean;
   systemClock(): SystemClock;
+  scheduler(): IScheduler;
   sessions(): readonly VdomSessions[];
+  routes(): readonly VdomRoutes[];
+  ipv6DataPlane(): IPv6DataPlane;
   connectedRoutes(): ReadonlyArray<{ network: string; mask: string; iface: string }>;
   addressOf(iface: string): string | undefined;
   authenticated(iface: string, address: string): boolean;
@@ -75,6 +87,7 @@ export interface ManagementHost {
   onAdminLogout(user: string): void;
   onManagementAuthFailure(failure: AdminLoginFacts): void;
   loginBannerLines(stage: LoginBannerStage): readonly string[];
+  managementDialect(): ManagementDialect;
   adminHttpsRedirect(): boolean;
   adminServerCertificate(): AdminServerCertificate | undefined;
   managementServedAnywhere(service: 'http' | 'https'): boolean;
@@ -120,6 +133,9 @@ export function buildManagementServices(host: ManagementHost): ManagementService
     vdom: (name?: string) => host.vdom(name),
     certificates: () => host.certificates(),
     vdomOfClient: (address) => host.vdomOfClient(address),
+    scheduler: () => host.scheduler(),
+    sslVpnNeighbour: host.sslVpnNeighbour,
+    sslVpnTunnelHost: (vdom) => host.sslVpnTunnelHost(vdom),
     remoteAuthenticate: (vdom, server, user, password) =>
       host.remoteAuthenticate(vdom, server, user, password),
     deliverSecondFactorCode: (vdom, recipient, code) => host.deliverSecondFactorCode(vdom, recipient, code),
@@ -132,8 +148,12 @@ export function buildManagementServices(host: ManagementHost): ManagementService
     sendFrame: (iface, frame) => { host.sendFrame(iface, frame); },
     port: (iface) => host.port(iface),
     sessions: () => host.sessions(),
+    routes: () => host.routes(),
+    ipv6DataPlane: () => host.ipv6DataPlane(),
     cpuStates: () => host.cpuStates(),
     memoryPercent: () => host.memoryPercent(),
+    conserveThresholdPercent: () => host.conserveThresholdPercent(),
+    deadMonitorsWeight: (ifaces) => host.deadMonitorsWeight(ifaces),
     interfaceStats: (iface) => interfaceStatsOf(host.port(iface)),
     authenticateAdmin: (admin, secret) =>
       host.authenticateAdmin(admin, secret, HA_COMMAND_SOURCE),
@@ -152,6 +172,7 @@ export function buildManagementServices(host: ManagementHost): ManagementService
     sendFrame: (name, frame) => { host.sendFrame(name, frame); },
     sendUdpDatagram: (request) => host.sendUdpDatagram(request),
     systemClock: () => host.systemClock(),
+    scheduler: () => host.scheduler(),
     vrfs: () => host.routingVrfs?.() ?? [0],
     resolveName: (name) => host.resolveName(name),
     bus: () => host.bus(),
@@ -201,6 +222,7 @@ export function buildManagementServices(host: ManagementHost): ManagementService
     onLogout: (user) => { host.onAdminLogout(user); },
     onAuthFailure: (failure) => { host.onManagementAuthFailure(failure); },
     bannerLines: (stage) => host.loginBannerLines(stage),
+    dialect: () => host.managementDialect(),
   });
 
   return Object.freeze({ portals, ha, ntp, captivePortal, cli, admin });

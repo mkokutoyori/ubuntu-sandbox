@@ -16,7 +16,7 @@ import type { CmdletContext } from '../CmdletContext';
 import { PSRuntimeError } from '@/powershell/runtime/PSRuntime';
 import type { PSValue } from '@/powershell/runtime/PSEnvironment';
 import type { IEventLogProvider, EventLogEntryInfo } from '@/powershell/providers/PSProviders';
-import { psValueToString, registerPSDisplayFormatter } from '@/powershell/runtime/PSExpansion';
+import { declaredAs, psValueToString, registerPSDisplayFormatter } from '@/powershell/runtime/PSExpansion';
 import { wildcardMatches } from '@/powershell/runtime/PSWildcard';
 import { channelType, isolationOf } from '@/network/devices/windows/eventlog/ChannelFacts';
 import { parseEventHashtable } from '@/network/devices/windows/eventlog/WinEventHashFilter';
@@ -35,8 +35,7 @@ function requireEventLog(ctx: CmdletContext): IEventLogProvider {
 
 function winEventObject(e: EventLogEntryInfo, logName: string, machine: string): Record<string, PSValue> {
   const descriptor = describeEvent(e);
-  const xml = renderEventXml(e, { channel: logName, computer: machine });
-  return {
+  return declaredAs({
     LogName: logName,
     Id: e.eventId,
     Version: descriptor.version,
@@ -56,14 +55,14 @@ function winEventObject(e: EventLogEntryInfo, logName: string, machine: string):
     UserId: e.userSid === undefined ? null : { Value: e.userSid } as unknown as PSValue,
     MachineName: e.data?.MachineName ?? machine,
     Properties: Object.values(e.data ?? {}).map(value => ({ Value: value })) as unknown as PSValue,
-    ToXml: () => xml,
-  } as Record<string, PSValue>;
+    ToXml: () => renderEventXml(e, { channel: logName, computer: machine }),
+  } as Record<string, PSValue>, 'System.Diagnostics.Eventing.Reader.EventLogRecord');
 }
 
 // ── Get-WinEvent (modern API — same data behind it for the simulator) ─────
 
 const LOCAL_COMPUTER = 'localhost';
-const UNAUTHORIZED_OPERATION = 'Attempted to perform an unauthorized operation.';
+export const UNAUTHORIZED_OPERATION = 'Attempted to perform an unauthorized operation.';
 const EVENT_LOG_LINK_TYPE = 'System.Diagnostics.Eventing.Reader.EventLogLink';
 const CLASSIC_EXCLUDED = new Set(['setup', 'forwardedevents']);
 
@@ -136,7 +135,13 @@ function matchingNames(ctx: CmdletContext, kind: 'log' | 'provider', patterns: r
   return selected.length === 0 ? null : selected;
 }
 
-type QueryEvent = EventLogEntryInfo & { channel: string };
+interface QueryEvent {
+  readonly entry: EventLogEntryInfo;
+  readonly at: number;
+  readonly channel: string;
+}
+
+const foundIn = (channel: string, entry: EventLogEntryInfo): QueryEvent => ({ entry, at: entry.timeGenerated.getTime(), channel });
 
 export class GetWinEventCmdlet implements ICmdlet {
   readonly name = 'get-winevent';
@@ -286,13 +291,13 @@ export class GetWinEventCmdlet implements ICmdlet {
           return null;
         }
         searched = true;
-        for (const entry of log.getEntries(name, {})) if (wanted(entry)) events.push({ ...entry, channel: name });
+        for (const entry of log.getEntries(name, {})) if (wanted(entry)) events.push(foundIn(name, entry));
       }
       for (const path of query.paths ?? []) {
         const exported = log.readExportedEntries?.(path);
         if (exported) searched = true;
         if (!exported) { ctx.emitError(`The ${path} path does not appear to be a valid log file path. Specify a valid file system path.`); continue; }
-        for (const entry of [...exported.entries].reverse()) if (wanted(entry)) events.push({ ...entry, channel: exported.channel });
+        for (const entry of [...exported.entries].reverse()) if (wanted(entry)) events.push(foundIn(exported.channel, entry));
       }
     }
 
@@ -300,9 +305,9 @@ export class GetWinEventCmdlet implements ICmdlet {
       if (searched) ctx.emitError('No events were found that match the specified selection criteria.');
       return [];
     }
-    const ordered = events.sort((left, right) => right.timeGenerated.getTime() - left.timeGenerated.getTime() || right.index - left.index);
+    const ordered = events.sort((left, right) => right.at - left.at || right.entry.index - left.entry.index);
     if (oldest) ordered.reverse();
     const limited = maxEvents === undefined ? ordered : ordered.slice(0, maxEvents);
-    return limited.map((event) => winEventObject(event, event.channel, machine)) as PSValue;
+    return limited.map((event) => winEventObject(event.entry, event.channel, machine)) as PSValue;
   }
 }

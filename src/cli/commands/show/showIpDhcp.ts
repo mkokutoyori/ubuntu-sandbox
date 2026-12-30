@@ -1,3 +1,4 @@
+import { ciscoClientIdText } from '@/network/dhcp/ClientIdText';
 import type { CommandSpec } from '../../CommandTable';
 import { pad2 } from '@/lib/format';
 import { IOS_MONTHS } from '@/network/devices/shells/cisco/CiscoCommonShow';
@@ -25,11 +26,6 @@ export interface DhcpViewServer {
 
 const EXEC = Object.freeze(['user', 'privileged']);
 const PRIVILEGED = Object.freeze(['privileged']);
-
-function clientIdText(clientId: string): string {
-  const hex = `01${clientId.replace(/[^0-9a-fA-F]/g, '')}`.toLowerCase();
-  return (hex.match(/.{1,4}/g) ?? [hex]).join('.');
-}
 
 export type LocalClockReading = (epochMs: number) => Date;
 
@@ -62,7 +58,7 @@ export function formatDhcpBindings(
     if (filter && binding.ipAddress !== filter) continue;
     lines.push(
       padToWidth(binding.ipAddress, 20)
-      + padToWidth(clientIdText(binding.clientId), 24)
+      + padToWidth(ciscoClientIdText(binding.clientId), 24)
       + padToWidth(leaseExpirationText(binding.leaseExpiration, localTime), 24)
       + bindingTypeText(binding.type));
   }

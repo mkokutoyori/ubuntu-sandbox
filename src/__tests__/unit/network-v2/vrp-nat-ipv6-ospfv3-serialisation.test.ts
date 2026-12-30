@@ -63,7 +63,7 @@ describe('VRP — NAT, IPv6 et OSPFv3 reviennent d\'un export', () => {
   it('rend l\'appartenance OSPFv3 de l\'interface', async () => {
     expect(await parInterface(await routeur([
       'ipv6 enable', 'ipv6 address 2001:db8::1/64', 'ospfv3 1 area 0',
-    ]))).toContain('ospfv3 1 area 0');
+    ]))).toContain('ospfv3 1 area 0.0.0.0');
   });
 
   it('n\'écrit rien tant qu\'aucun n\'est posé', async () => {
@@ -110,11 +110,14 @@ describe('VRP — NAT, IPv6 et OSPFv3 reviennent d\'un export', () => {
     expect(groupe).toBeLessThan(iface);
   });
 
-  it('refuse un réglage OSPFv3 par interface que ce moteur ne porte pas', async () => {
+  it('range et rend un réglage OSPFv3 par interface, et refuse les mots que VRP n\'a pas', async () => {
     const r = new HuaweiRouter('R', 0, 0);
     for (const c of ['system-view', 'interface GigabitEthernet0/0/0']) await r.executeCommand(c);
-    for (const cmd of ['ospfv3 cost 10', 'ospfv3 priority 5',
-      'ospfv3 network-type p2p', 'ospfv3 authentication']) {
+    for (const cmd of ['ospfv3 cost 10', 'ospfv3 dr-priority 5', 'ospfv3 network-type p2p']) {
+      expect(await r.executeCommand(cmd), cmd).toBe('');
+    }
+    expect(await r.executeCommand('display this')).toMatch(/ospfv3 cost 10[\s\S]*ospfv3 dr-priority 5[\s\S]*ospfv3 network-type p2p/);
+    for (const cmd of ['ospfv3 priority 5', 'ospfv3 authentication']) {
       expect(await r.executeCommand(cmd), cmd).toMatch(/^Error: /);
     }
   });

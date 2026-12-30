@@ -48,7 +48,7 @@ describe('Livre IPsec, de zero a heros', () => {
     expect(refused.map((step) => `${step.device}> ${step.command}\n${step.output}`)).toEqual([]);
     expect([...lab.devices.keys()].sort()).toEqual([...MILLS_DEVICES].sort());
     expect(useNetworkStore.getState().connections).toHaveLength(MILLS_LINKS);
-    if (UPDATES_LABS) exportCanvas(PROJECT_NAME, DEPARTURE_FILE);
+    if (UPDATES_LABS) exportCanvas(PROJECT_NAME, DEPARTURE_FILE, { moment: 'frozen' });
   }, 300_000);
 
   it.skipIf(!existsSync(DEPARTURE_FILE) && !UPDATES_LABS)('replays every part from the previous checkpoint and each step prints what the book says', async () => {
@@ -66,7 +66,7 @@ describe('Livre IPsec, de zero a heros', () => {
       }
       expect(stepFailures(run), part.name).toEqual([]);
       checkpoint = join(LAB_DIR, part.snapshot);
-      if (UPDATES_LABS) exportCanvas(PROJECT_NAME, checkpoint);
+      if (UPDATES_LABS) exportCanvas(PROJECT_NAME, checkpoint, { moment: 'frozen' });
       blankCanvas();
     }
     if (process.env.UPDATE_TUTORIAL === '1') {

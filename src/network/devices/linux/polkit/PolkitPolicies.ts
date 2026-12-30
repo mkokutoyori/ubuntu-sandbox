@@ -11,6 +11,7 @@ const LOCALE = 'org.freedesktop.locale1';
 const TIMEDATE = 'org.freedesktop.timedate1';
 const LOGIN = 'org.freedesktop.login1';
 const RESOLVE = 'org.freedesktop.resolve1';
+const NETWORK = 'org.freedesktop.network1';
 
 export const SET_HOSTNAME = `${HOSTNAME}.set-hostname`;
 export const SET_STATIC_HOSTNAME = `${HOSTNAME}.set-static-hostname`;
@@ -35,6 +36,11 @@ export const SET_MDNS = `${RESOLVE}.set-mdns`;
 export const SET_DNS_OVER_TLS = `${RESOLVE}.set-dns-over-tls`;
 export const SET_DNSSEC = `${RESOLVE}.set-dnssec`;
 export const SET_NEGATIVE_TRUST_ANCHORS = `${RESOLVE}.set-dnssec-negative-trust-anchors`;
+
+export const FORCE_RENEW_LINK = `${NETWORK}.forcerenew`;
+export const RENEW_LINK = `${NETWORK}.renew`;
+export const RELOAD_NETWORK = `${NETWORK}.reload`;
+export const RECONFIGURE_LINK = `${NETWORK}.reconfigure`;
 
 export const MANAGE_UNITS = 'org.freedesktop.systemd1.manage-units';
 export const MANAGE_UNIT_FILES = 'org.freedesktop.systemd1.manage-unit-files';
@@ -67,6 +73,10 @@ const POLICIES: ReadonlyMap<string, PolkitPolicy> = new Map<string, PolkitPolicy
   [SET_DNS_OVER_TLS, { message: 'Authentication is required to enable or disable DNS over TLS.' }],
   [SET_DNSSEC, { message: 'Authentication is required to enable or disable DNSSEC.' }],
   [SET_NEGATIVE_TRUST_ANCHORS, { message: 'Authentication is required to set DNSSEC Negative Trust Anchors.' }],
+  [FORCE_RENEW_LINK, { message: 'Authentication is required to send force renew message.' }],
+  [RENEW_LINK, { message: 'Authentication is required to renew dynamic addresses.' }],
+  [RELOAD_NETWORK, { message: 'Authentication is required to reload network settings.' }],
+  [RECONFIGURE_LINK, { message: 'Authentication is required to reconfigure network interface.' }],
   [MANAGE_UNITS, { message: 'Authentication is required to manage system services or other units.' }],
   [MANAGE_UNIT_FILES, {
     message: 'Authentication is required to manage system service or unit files.', implies: [RELOAD_DAEMON, MANAGE_UNITS],

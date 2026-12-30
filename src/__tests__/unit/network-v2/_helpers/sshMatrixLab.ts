@@ -115,6 +115,7 @@ async function configureNode(node: Node, mask: string): Promise<void> {
         `interface ${port}`, 'nameif inside', 'security-level 100',
         `ip address ${ip} ${mask}`, 'no shutdown', 'exit',
         `username ${ADMIN} password ${SECRET} privilege 15`,
+        'aaa authentication ssh console LOCAL', 'aaa authorization exec LOCAL auto-enable',
         'ssh 10.0.0.0 255.255.255.0 inside', 'crypto key generate rsa modulus 2048', 'end',
       ]);
       return;

@@ -42,7 +42,7 @@ describe('default objects of a new domain against Samba', () => {
 
   it('the well-known SIDs and containers of the groups are those of Samba', async () => {
     const run = await domainController();
-    expect(await run('(Get-ADGroup Administrators).SID')).toBe('S-1-5-32-544');
+    expect(await run('(Get-ADGroup Administrators).SID.Value')).toBe('S-1-5-32-544');
     expect(await run('(Get-ADGroup "Enterprise Admins").DistinguishedName')).toBe('CN=Enterprise Admins,CN=Users,DC=corp,DC=local');
     expect(await run('(Get-ADGroup Administrators).DistinguishedName')).toBe('CN=Administrators,CN=Builtin,DC=corp,DC=local');
     expect(await run('(Get-ADGroup "Event Log Readers").DistinguishedName')).toBe('CN=Event Log Readers,CN=Builtin,DC=corp,DC=local');

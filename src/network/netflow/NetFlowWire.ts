@@ -49,8 +49,12 @@ function templateFlowSet(flowSet: NetFlowV9TemplateFlowSet): number[] {
 }
 
 function dataFlowSet(flowSet: NetFlowV9DataFlowSet): number[] {
-  const body = aligned(flowSet.records.flatMap((record) => NETFLOW_V9_TEMPLATE_FIELDS.flatMap((field) => v9Field(record, field.type, field.length))));
-  return [...u16(flowSet.flowSetId), ...u16(FLOW_SET_HEADER_BYTES + body.length), ...body];
+  return encodedFlowSet(flowSet.flowSetId, flowSet.records.flatMap((record) => NETFLOW_V9_TEMPLATE_FIELDS.flatMap((field) => v9Field(record, field.type, field.length))));
+}
+
+function encodedFlowSet(flowSetId: number, records: readonly number[]): number[] {
+  const body = aligned([...records]);
+  return [...u16(flowSetId), ...u16(FLOW_SET_HEADER_BYTES + body.length), ...body];
 }
 
 export function netflowV9Bytes(packet: NetFlowV9Packet): number[] {
@@ -58,6 +62,6 @@ export function netflowV9Bytes(packet: NetFlowV9Packet): number[] {
   return [
     ...u16(header.version), ...u16(header.count), ...u32(header.sysUptimeMs >>> 0), ...u32(header.unixSecs >>> 0),
     ...u32(header.packetSequence >>> 0), ...u32(header.sourceId >>> 0),
-    ...packet.flowSets.flatMap((flowSet) => ('templates' in flowSet ? templateFlowSet(flowSet) : dataFlowSet(flowSet))),
+    ...packet.flowSets.flatMap((flowSet) => ('templates' in flowSet ? templateFlowSet(flowSet) : 'encoded' in flowSet ? encodedFlowSet(flowSet.flowSetId, flowSet.encoded) : dataFlowSet(flowSet))),
   ];
 }

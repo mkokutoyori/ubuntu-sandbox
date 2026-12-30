@@ -1,3 +1,4 @@
+import { strerror } from '@/network/core/Errno';
 import { bytesToBinaryString } from '@/crypto/encoding';
 import type { ISftpFileSystem } from '../sftp/ISftpFileSystem';
 import type { ScpPeer } from './ScpPeer';
@@ -74,14 +75,14 @@ function deniedByMessage(error: { readonly kind: string; readonly message?: stri
   return error.kind === 'PERMISSION_DENIED' || /denied/i.test(error.message ?? '');
 }
 
-export function describeScpReadFailure(error: { readonly kind: string; readonly message?: string }): string {
-  return deniedByMessage(error) ? 'Permission denied' : 'No such file or directory';
+export function describeScpReadFailure(fs: ISftpFileSystem, path: string, error: { readonly kind: string; readonly message?: string }): string {
+  return deniedByMessage(error) ? 'Permission denied' : strerror(fs.absenceErrno?.(path) ?? 'ENOENT');
 }
 
 export function describeScpFailure(fs: ISftpFileSystem, path: string, error: { readonly kind: string; readonly message?: string }): string {
   if (deniedByMessage(error)) return 'Permission denied';
   const parent = parentOf(path);
-  if (fs.getEntryType(parent) === null) return 'No such file or directory';
+  if (fs.getEntryType(parent) === null) return strerror(fs.absenceErrno?.(parent) ?? 'ENOENT');
   if (fs.getEntryType(parent) !== 'directory') return 'Not a directory';
   return 'Permission denied';
 }
@@ -114,7 +115,7 @@ async function sourceDirectory(
 ): Promise<void> {
   const listed = env.fs.listDirectory(entry.path);
   if (listed.ok === false) {
-    env.reporter.fault(`${entry.shown}: ${describeScpReadFailure(listed.error)}`);
+    env.reporter.fault(`${entry.shown}: ${describeScpReadFailure(env.fs, entry.path, listed.error)}`);
     tally.errors++;
     return;
   }
@@ -133,7 +134,7 @@ async function sourceEntry(env: ScpRoleEnvironment, tally: { errors: number }, e
   const resolved = resolveLinks(env.fs, entry.path);
   const stat = env.fs.stat(resolved);
   if (stat.ok === false) {
-    env.reporter.fault(`${entry.shown}: ${describeScpReadFailure(stat.error)}`);
+    env.reporter.fault(`${entry.shown}: ${describeScpReadFailure(env.fs, entry.path, stat.error)}`);
     tally.errors++;
     return;
   }
@@ -143,13 +144,13 @@ async function sourceEntry(env: ScpRoleEnvironment, tally: { errors: number }, e
     return;
   }
   if (kind !== 'file') {
-    env.reporter.fault(`${entry.shown}: not a regular file`);
+    env.reporter.fault(`${entry.shown}: ${kind === 'symlink' ? strerror(env.fs.absenceErrno?.(entry.path) ?? 'ENOENT') : 'not a regular file'}`);
     tally.errors++;
     return;
   }
   const content = env.fs.readFile(resolved);
   if (content.ok === false) {
-    env.reporter.fault(`${entry.shown}: ${describeScpReadFailure(content.error)}`);
+    env.reporter.fault(`${entry.shown}: ${describeScpReadFailure(env.fs, entry.path, content.error)}`);
     tally.errors++;
     return;
   }

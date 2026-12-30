@@ -7,8 +7,8 @@ const lastRule = 'iptables -S INPUT | tail -n 1';
 
 export const PART_FOUR_STEPS: readonly TutorialStep[] = [
   linux('ch15-portes', 'SRV-TILLEULS', 'ss -tulnp', [
-    /0\.0\.0\.0:123 .*"chronyd"/, /127\.0\.0\.53%lo:53 .*"systemd-resolve"/,
-    /0\.0\.0\.0:21 .*"vsftpd"/, /0\.0\.0\.0:80 .*"nginx"/, /0\.0\.0\.0:22 .*"sshd"/,
+    /127\.0\.0\.1:323 .*"chronyd"/, /127\.0\.0\.53%lo:53 .*"systemd-resolve"/,
+    /\*:21 .*"vsftpd"/, /0\.0\.0\.0:80 .*"nginx"/, /0\.0\.0\.0:22 .*"sshd"/,
   ]),
   linux('ch15-scan', 'PC-PIRATE', 'nmap 192.168.20.10', [
     /^Not shown: 997 closed tcp ports \(reset\)$/m, /^21\/tcp open {2}ftp$/m, /^22\/tcp open {2}ssh$/m, /^80\/tcp open {2}http$/m,
@@ -17,7 +17,7 @@ export const PART_FOUR_STEPS: readonly TutorialStep[] = [
     /^Connection to 192\.168\.20\.10 21 port \[tcp\/ftp\] succeeded!$/m, /^nc: connect to 192\.168\.20\.10 port 9999 \(tcp\) failed: Connection refused$/m,
   ]),
   linux('ch15-scan-udp', 'PC-PIRATE', 'nmap -sU -p 53,123,161 192.168.20.10', [
-    /^53\/udp {2}closed {8}domain$/m, /^123\/udp open\|filtered ntp$/m, /^161\/udp closed {8}snmp$/m,
+    /^53\/udp {2}closed domain$/m, /^123\/udp closed ntp$/m, /^161\/udp closed snmp$/m,
   ]),
   linux('ch15-regles', 'SRV-TILLEULS', 'iptables -L -n -v', [
     /^Chain INPUT \(policy ACCEPT \d+ packets, \S+ bytes\)$/m, /f2b-sshd +tcp +-- .*multiport dports 22$/m,
@@ -136,14 +136,14 @@ export const PART_FOUR_STEPS: readonly TutorialStep[] = [
     /^GigabitEthernet0\/2 +203\.0\.113\.1 +YES manual up +up$/m, /^ description Internet$/m, /^ ip address 203\.0\.113\.1 255\.255\.255\.0$/m,
   ], { forbids: [/access-group/] }),
   ios('ch18-acl', 'R-TILLEULS', 'configure terminal\nip access-list extended DEPUIS-INTERNET\nremark Trafic qui arrive d Internet\ndeny ip 192.168.0.0 0.0.255.255 any\npermit tcp any host 192.168.20.10 eq www\npermit icmp any host 192.168.20.10 echo\npermit tcp any 192.168.0.0 0.0.255.255 established\npermit icmp any 192.168.0.0 0.0.255.255 echo-reply\ndeny ip any any log\nexit\ninterface GigabitEthernet0/2\nip access-group DEPUIS-INTERNET in\nend\nshow access-lists', [
-    /^Extended IP access list DEPUIS-INTERNET$/m, /^ {4}10 deny ip 192\.168\.0\.0 0\.0\.255\.255 any$/m, /^ {4}20 permit tcp any host 192\.168\.20\.10 eq 80$/m,
+    /^Extended IP access list DEPUIS-INTERNET$/m, /^ {4}10 deny ip 192\.168\.0\.0 0\.0\.255\.255 any$/m, /^ {4}20 permit tcp any host 192\.168\.20\.10 eq www$/m,
     /^ {4}40 permit tcp any 192\.168\.0\.0 0\.0\.255\.255 established$/m, /^ {4}60 deny ip any any log$/m,
   ]),
   linux('ch18-pirate', 'PC-PIRATE', 'curl -s -o /dev/null -w "%{http_code}\\n" http://192.168.20.10\nping -c 1 -W 1 192.168.20.20\nnc -zv -w 2 192.168.20.20 22\nnmap -Pn 192.168.20.20', [
     /^200$/m, /^From 203\.0\.113\.1 icmp_seq=1 Packet filtered$/m, /^nc: connect to 192\.168\.20\.20 port 22 \(tcp\) failed: No route to host$/m,
     /^All 1000 scanned ports on 192\.168\.20\.20 are in ignored states\.$/m,
   ]),
-  ios('ch18-compteurs', 'R-TILLEULS', 'show access-lists DEPUIS-INTERNET', [/^ {4}20 permit tcp any host 192\.168\.20\.10 eq 80 \(\d+ matches\)$/m, /^ {4}60 deny ip any any log \(\d+ matches\)$/m]),
+  ios('ch18-compteurs', 'R-TILLEULS', 'show access-lists DEPUIS-INTERNET', [/^ {4}20 permit tcp any host 192\.168\.20\.10 eq www \(\d+ matches\)$/m, /^ {4}60 deny ip any any log \(\d+ matches\)$/m]),
   linux('ch18-dedans', 'SRV-SAUVEGARDE', 'ping -c 1 -W 1 203.0.113.66\nnc -zv -w 2 203.0.113.66 22', [
     /1 packets transmitted, 1 received/, /^Connection to 203\.0\.113\.66 22 port \[tcp\/ssh\] succeeded!$/m,
   ]),

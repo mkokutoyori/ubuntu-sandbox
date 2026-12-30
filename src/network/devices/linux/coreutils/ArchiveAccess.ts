@@ -13,7 +13,6 @@ export interface ArchiveAccess {
 
 const NOT_PERMITTED = 'Operation not permitted';
 const DENIED = 'Permission denied';
-const MISSING = 'No such file or directory';
 
 export const UNRESTRICTED_ACCESS: ArchiveAccess = {
   stat: () => null, read: () => null, write: () => null, create: () => null, remove: () => null, changeAttributes: () => null,
@@ -24,10 +23,9 @@ const refusalText = (errno: Errno | null): string | null => (errno === null ? nu
 export function archiveAccessOf(vfs: VirtualFileSystem, actor: PathActor): ArchiveAccess {
   const at = (path: string) => vfs.path(path, '/', actor);
   const create = (path: string): string | null => {
-    const parent = at(path).parent();
-    if (parent.inode() === null) return MISSING;
-    if (!parent.isDirectory()) return 'Not a directory';
-    if (actor.uid !== 0 && !parent.isWritableDir()) return DENIED;
+    const unreachable = at(path).creationRefusal();
+    if (unreachable !== null) return unreachable;
+    if (!at(path).acceptsCreation()) return DENIED;
     return refusalText(vfs.mayCreate(path));
   };
   return {

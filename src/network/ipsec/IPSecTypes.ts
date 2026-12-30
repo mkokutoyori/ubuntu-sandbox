@@ -5,6 +5,11 @@
  * crypto maps, dynamic maps, and SA databases.
  */
 
+import type { IsakmpKeyTable } from './IsakmpKeyTable';
+import type { SharedSecret } from '../core/secrets/SharedSecret';
+import type { Ikev2LocalEap, Ikev2RemoteEap } from './Ikev2Eap';
+import type { Ikev2LocalCriteria } from './Ikev2LocalEnd';
+import type { Ikev2IdentityKind, Ikev2LocalIdentity, Ikev2RemoteMatch } from './Ikev2Identity';
 import type { IPv4Packet } from '../core/types';
 import type { IkeHeader } from './exchange/IkeExchange';
 // ─── SPD (Security Policy Database) — RFC 4301 §4.4.1 ───────────────
@@ -71,6 +76,7 @@ export interface ISAKMPPolicy {
   auth: string;        // 'pre-share', 'rsa-sig'
   group: number;       // DH group number
   lifetime: number;    // seconds (default 86400)
+  prf?: string;
 }
 
 export interface TransformSet {
@@ -96,17 +102,23 @@ export interface CryptoMapEntry {
   aclName: string;
   pfsGroup?: string;                 // e.g. 'group14'
   saLifetimeSeconds?: number;
+  saLifetimeKilobytes?: number;
   ikev2ProfileName?: string;
   isakmpProfileName?: string;
+  description?: string;
   ikeVersion?: 1 | 2;
+  initiatedIkeVersion?: 1 | 2;
+  localAddress?: string;
   exchangeMode?: 'main' | 'aggressive';
   requireXauth?: boolean;
   eapClient?: EapClientCredentials;
   eapServer?: (peerIdentity: string) => import('../radius/eaptls/InnerAuth').InnerAuthServer;
-  /** `set peer <hostname> dynamic` — DDNS-tracked peer name (RFC 2136-style). */
-  peerHostname?: string;
+  peerList?: import('./CryptoPeers').CryptoPeerList;
+  reverseRoute?: import('./ReverseRoute').ReverseRouteSettings;
   /** Huawei `ike-peer NAME` — named peer whose remote-address feeds `peers`. */
   ikePeerName?: string;
+  isakmpPolicyPriority?: number;
+  ikev2ProposalNames?: readonly string[];
   localIdentity?: string;
   acceptedPeerIdentities?: readonly string[];
   requirePeerIdentity?: boolean;
@@ -117,6 +129,13 @@ export interface CryptoMapEntry {
   managedBy?: 'ezvpn';
   presharedKey?: string;
   matcher?: (packet: IPv4Packet) => boolean;
+  initiatedExchangeMode?: 'main' | 'aggressive';
+  versionTransformSets?: Readonly<Partial<Record<1 | 2, readonly string[]>>>;
+  connectionType?: 'bidirectional' | 'answer-only' | 'originate-only';
+  liveness?: DPDConfig | null;
+  idleTimeSeconds?: number;
+  sessionTimeSeconds?: number;
+  routeBased?: boolean;
 }
 
 export interface CryptoIdentityList {
@@ -131,7 +150,7 @@ export interface CryptoIdentityList {
 /** `crypto keyring NAME` — peer address (or '0.0.0.0' wildcard) → pre-shared key. */
 export interface ISAKMPKeyring {
   name: string;
-  peers: Map<string, string>;
+  peers: IsakmpKeyTable;
 }
 
 /** `crypto isakmp profile NAME` — binds a keyring + peer-identity match criteria. */
@@ -145,12 +164,19 @@ export interface ISAKMPProfile {
   vrf?: string;
 }
 
-export interface DynamicCryptoMapEntry {
+export interface DynamicCryptoMapEntry extends Partial<Pick<CryptoMapEntry,
+  'versionTransformSets' | 'localIdentity' | 'liveness' | 'idleTimeSeconds' | 'sessionTimeSeconds' | 'peers' | 'ikeAuthentication' | 'ikeCertAuth'>> {
   seq: number;
   identityName?: string;
   transformSets: string[];
   aclName?: string;
   pfsGroup?: string;
+  description?: string;
+  saLifetimeSeconds?: number;
+  saLifetimeKilobytes?: number;
+  ikev2ProfileName?: string;
+  isakmpProfileName?: string;
+  reverseRoute?: import('./ReverseRoute').ReverseRouteSettings;
 }
 
 export interface CryptoMap {
@@ -173,46 +199,48 @@ export interface IKEv2Proposal {
   encryption: string[];  // e.g. ['aes-cbc-128', 'aes-cbc-256', '3des']
   integrity: string[];   // e.g. ['sha256', 'sha384', 'sha512']
   dhGroup: number[];     // e.g. [14, 19, 20]
+  prf?: string[];
+  lifetime?: number;
 }
 
-export interface IKEv2Policy {
+export interface IKEv2Policy extends Ikev2LocalCriteria {
   priority: string | number;
   proposalNames: string[];
-  matchAddressLocal?: string;
 }
 
-export interface IKEv2KeyringPeer {
-  name: string;
-  address: string;       // IP address or 0.0.0.0 for wildcard
-  preSharedKey: string;
-}
+export type { IKEv2Keyring, IKEv2KeyringPeer } from './Ikev2Keyring';
 
-export interface IKEv2Keyring {
+export interface IKEv2Profile extends Ikev2LocalCriteria {
   name: string;
-  peers: Map<string, IKEv2KeyringPeer>;  // key: peer name
-}
-
-export interface IKEv2Profile {
-  name: string;
-  matchIdentityRemoteAddress?: string;  // IP to match
-  matchIdentityRemoteAny?: boolean;
-  authLocal: string;   // 'pre-share'
-  authRemote: string;  // 'pre-share'
+  remoteIdentities?: Ikev2RemoteMatch[];
+  certificateMaps?: string[];
+  authLocal: string;
+  authRemote: string[];
+  localKey?: SharedSecret;
+  remoteKey?: SharedSecret;
+  localEap?: Ikev2LocalEap;
+  remoteEap?: Ikev2RemoteEap;
+  eapAuthenticationList?: string;
   keyringName?: string;
   keyringLocalName?: string;
-  identityLocal?: string;
-  selfIdentity?: string;
-  dpd?: { interval: number; retry: number; mode: string };
+  signTrustpoint?: string;
+  verifyTrustpoint?: string;
+  identityLocal?: Ikev2LocalIdentity;
+  dpd?: DPDConfig;
   lifetime?: number;
 }
 
 // ─── IPSec Profile (for GRE over IPSec) ─────────────────────────────
 
 export interface IPSecProfile {
+  ikev2Profile?: string;
+  pfsGroup?: string;
   name: string;
   transformSetName: string;
   mode: 'tunnel' | 'transport';
   saLifetimeSeconds?: number;
+  saLifetimeKilobytes?: number;
+  reverseRoute?: import('./ReverseRoute').ReverseRouteSettings;
 }
 
 // ─── IKE SA Database ─────────────────────────────────────────────────
@@ -242,6 +270,7 @@ export interface IKE_SA {
   role: 'initiator' | 'responder';
   natT: boolean;         // NAT-T detected
   dpdEnabled: boolean;
+  dpd?: DPDConfig;
   /** Timestamp of last DPD activity (sent or received) */
   lastDPDActivity?: number;
   /** Number of consecutive DPD timeouts */
@@ -254,6 +283,7 @@ export interface IKE_SA {
   exchangeMode?: 'main' | 'aggressive';
   failureReason?: string;
   failedPhase?: 1 | 2;
+  ikeVersion?: 1 | 2;
 }
 
 /** DPD notify carried over UDP 500 — the ACK must echo the probe's seq (RFC 3706). */
@@ -285,6 +315,7 @@ export interface IkeV2ProposalWire {
   encryption: string[];
   integrity: string[];
   dhGroup: number[];
+  prf?: string[];
 }
 
 export interface IkeV2Chosen {
@@ -292,6 +323,7 @@ export interface IkeV2Chosen {
   int: string;
   grp: number;
   propName: string;
+  prf?: string;
 }
 
 export interface X509CertPayload {
@@ -306,6 +338,7 @@ export interface IkeOfferMessage {
   exchangeMode: 'main' | 'aggressive';
   initiatorSpi: string;
   identity: string;
+  identityType?: Ikev2IdentityKind;
   destination: string;
   pskProof: string;
   policies: IkePolicyProposal[];
@@ -315,6 +348,8 @@ export interface IkeOfferMessage {
   lifetimeSec: number;
   lifetimeKB: number;
   ipsecSpiIn: number;
+  rekeyedSpi?: number;
+  additionalChild?: boolean;
   natTHint: boolean;
   authMode?: 'psk' | 'x509' | 'rsa-encr' | 'eap';
   rsaNonce?: string;
@@ -389,6 +424,8 @@ export interface IkeAcceptMessage {
   configReply?: IkeConfigReply;
   configRefused?: string;
   responderSpi: string;
+  responderIdentity?: string;
+  responderIdentityType?: Ikev2IdentityKind;
   pskProof: string;
   rsaNonce?: string;
   certPayload?: X509CertPayload;
@@ -404,6 +441,7 @@ export interface IkeAcceptMessage {
   /** RFC 7296 §2.9 — the selectors the responder narrowed to, seen from
    *  the initiator's side. Absent when the child was refused. */
   narrowedSelectors?: SATrafficSelector;
+  identity?: string;
 }
 
 export interface IkeRejectMessage {
@@ -499,6 +537,7 @@ export function isIkeMessage(p: unknown): p is IkeMessage {
 export interface IKEv2_SA {
   peerIP: string;
   localIP: string;
+  fvrf?: string;
   status: 'READY' | 'DELETED';
   spiLocal: string;
   spiRemote: string;
@@ -506,15 +545,14 @@ export interface IKEv2_SA {
   proposalUsed: string;
   encryptionUsed: string;
   integrityUsed: string;
+  prfUsed?: string;
   dhGroupUsed: number;
   created: number;
   natT: boolean;
   /** SA lifetime in seconds (RFC 7296 §2.8) — from the bound profile or the global default. */
   lifetime: number;
   dpdEnabled: boolean;
-  dpdIntervalSec?: number;
-  dpdRetries?: number;
-  dpdMode?: string;
+  dpd?: DPDConfig;
   /** Timestamp of last DPD activity (sent or received) */
   lastDPDActivity?: number;
   /** Number of consecutive DPD timeouts */
@@ -547,6 +585,7 @@ export interface SATrafficSelector {
   srcPort: number;
   /** Destination port (0 = any) */
   dstPort: number;
+  furtherPairs?: readonly SATrafficSelector[];
 }
 
 // ─── Cryptographic Key Material (RFC 4301 §4.4.2 fields #7-9) ────────
@@ -654,6 +693,7 @@ export interface IPSec_SA {
    * algorithms. No real crypto operations are performed.
    */
   cryptoKeys: SACryptoKeys;
+  inboundKeys: SACryptoKeys;
 
   // ── Field #10: Lifetime (RFC 4301 §4.4.2) ──
   created: number;
@@ -685,6 +725,8 @@ export interface IPSec_SA {
   dfBitPolicy: DfBitPolicy;
   idleTimeSec?: number;
   lastActivityMs: number;
+  lastSentMs?: number;
+  lastReceivedMs?: number;
 
   // ── Field #15: DSCP / ECN (RFC 4301 §5.1.2 / RFC 6040) ──
   dscpEcnConfig: SADscpEcnConfig;
@@ -785,6 +827,7 @@ export interface DPDConfig {
   interval: number;    // seconds
   retries: number;
   mode: 'periodic' | 'on-demand';
+  retryInterval?: number;
 }
 
 // ─── Tunnel Protection (for GRE over IPSec) ──────────────────────────

@@ -12,11 +12,11 @@
  * tree-connect handshake below completes inline, one request at a time.
  */
 
-import { systemError } from '../../WinNetMessages';
+import { commonSystemError } from '../../commonNetMessages';
 import type { TcpStack, TcpSocket } from '@/network/tcp/TcpStack';
 import { synchronousDialFailure } from '@/network/tcp/dial';
 import type { TcpDialFailure } from '@/network/tcp/types';
-import type { SmbEnumeratedShare, SmbListEntry, SmbVolumeInfo } from './SmbTypes';
+import { FILE_OPEN_FOR_BACKUP_INTENT, type SmbEnumeratedShare, type SmbListEntry, type SmbVolumeInfo } from './SmbTypes';
 import { isSmbProtocol, SMB2_AND_LATER, supportsEncryption, type SmbProtocol } from './SmbDialect';
 
 export interface SmbConnection {
@@ -37,6 +37,7 @@ export interface SmbConnection {
   setAttributes(path: string, attributes: string[]): { ok: boolean; error?: string };
   setModified(path: string, modified: number): { ok: boolean; error?: string };
   volumeInfo(): { ok: boolean; volume?: SmbVolumeInfo; error?: string };
+  withBackupIntent<T>(work: () => T): T;
   disconnect(): void;
 }
 
@@ -64,6 +65,7 @@ export interface SmbTransportOptions {
   dialects?: readonly SmbProtocol[];
   encrypt?: boolean;
   sign?: boolean;
+  ntlmV1?: boolean;
   port?: number;
 }
 
@@ -79,9 +81,10 @@ function negotiate(socket: TcpSocket, options: SmbTransportOptions): Negotiated 
   return { dialect: answer.dialect, serverRequiresSigning: answer.signingRequired === true };
 }
 
-const sessionSetupRequest = (opts: { username: string; password: string; workstation?: string } & SmbTransportOptions): Record<string, unknown> => ({
-  op: 'session_setup', username: opts.username, password: opts.password, workstation: opts.workstation,
+const sessionSetupRequest = (opts: { username: string; password: string; workstation?: string; apReq?: Uint8Array } & SmbTransportOptions): Record<string, unknown> => ({
+  op: 'session_setup', username: opts.username, ...(opts.apReq === undefined ? { password: opts.password } : { apReq: [...opts.apReq] }), workstation: opts.workstation,
   encrypt: opts.encrypt === true, signingRequired: opts.sign === true,
+  ...(opts.ntlmV1 === true ? { ntlmV1: true } : {}),
 });
 
 const encryptionUnmet = (options: SmbTransportOptions, negotiated: Negotiated): boolean =>
@@ -98,21 +101,22 @@ function roundTrip(socket: TcpSocket, payload: Record<string, unknown>): Record<
   return response;
 }
 
-const ERR_NETWORK_PATH_NOT_FOUND = { error: systemError(53), code: 53 };
-const ERR_CONNECTION_REFUSED = { error: systemError(1225), code: 1225 };
+const ERR_NETWORK_PATH_NOT_FOUND = { error: commonSystemError(53), code: 53 };
+const ERR_CONNECTION_REFUSED = { error: commonSystemError(1225), code: 1225 };
 
 function connectFailure(stack: TcpStack, targetIp: string, socket: TcpSocket | null): SmbConnectFailure {
   const reason = socket?.connectRefused === true ? 'refused'
     : stack.awaitsUnresolvedNeighbour(targetIp) ? 'host-unreachable'
       : synchronousDialFailure(stack, targetIp, socket);
+  socket?.close();
   const e = reason === 'refused' ? ERR_CONNECTION_REFUSED : ERR_NETWORK_PATH_NOT_FOUND;
   return { ok: false, error: e.error, systemErrorCode: e.code, connectFailure: reason };
 }
 
-const ERR_BAD_CREDENTIALS = { error: systemError(1326), code: 1326 };
-const ERR_ACCOUNT_LOCKED_OUT = { error: systemError(1909), code: 1909 };
-const ERR_LOGON_TYPE_NOT_GRANTED = { error: systemError(1385), code: 1385 };
-const ERR_ACCOUNT_DISABLED = { error: systemError(1331), code: 1331 };
+const ERR_BAD_CREDENTIALS = { error: commonSystemError(1326), code: 1326 };
+const ERR_ACCOUNT_LOCKED_OUT = { error: commonSystemError(1909), code: 1909 };
+const ERR_LOGON_TYPE_NOT_GRANTED = { error: commonSystemError(1385), code: 1385 };
+const ERR_ACCOUNT_DISABLED = { error: commonSystemError(1331), code: 1331 };
 
 const SESSION_SETUP_FAILURES: Readonly<Record<string, { error: string; code: number }>> = {
   STATUS_ACCOUNT_LOCKED_OUT: ERR_ACCOUNT_LOCKED_OUT,
@@ -122,8 +126,8 @@ const SESSION_SETUP_FAILURES: Readonly<Record<string, { error: string; code: num
 
 const sessionSetupFailure = (reply: Record<string, unknown> | null): { error: string; code: number } =>
   SESSION_SETUP_FAILURES[String(reply?.status ?? '')] ?? ERR_BAD_CREDENTIALS;
-const ERR_ACCESS_DENIED = { error: systemError(5), code: 5 };
-const ERR_NAME_NOT_FOUND = { error: systemError(67), code: 67 };
+const ERR_ACCESS_DENIED = { error: commonSystemError(5), code: 5 };
+const ERR_NAME_NOT_FOUND = { error: commonSystemError(67), code: 67 };
 
 /**
  * FSCTL_DFS_GET_REFERRALS: ask a namespace server which share a
@@ -139,8 +143,8 @@ export function requestDfsReferral(opts: {
   workstation?: string;
   path: string;
 }): string[] {
-  const socket = opts.tcpStack.connect(opts.targetIp, SMB_PORT);
-  if (!socket || socket.state !== 'established') return [];
+  const socket = opts.tcpStack.connectNow(opts.targetIp, SMB_PORT);
+  if (!socket) return [];
   try {
     if (negotiate(socket, {}) === null) return [];
     if (!roundTrip(socket, sessionSetupRequest(opts))?.ok) return [];
@@ -200,6 +204,7 @@ export function dialSmbShare(opts: {
   username: string;
   password: string;
   workstation?: string;
+  apReq?: Uint8Array;
 } & SmbTransportOptions): SmbDialResult {
   const socket = opts.tcpStack.connect(opts.targetIp, opts.port ?? SMB_PORT);
   if (!socket || socket.state !== 'established') return connectFailure(opts.tcpStack, opts.targetIp, socket);
@@ -235,6 +240,7 @@ export function dialSmbShare(opts: {
   const encrypted = tree.encrypted === true;
   const signingRequired = opts.sign === true || negotiated.serverRequiresSigning;
   let disconnected = false;
+  let createOptions = 0;
   socket.onClose?.(() => { disconnected = true; });
 
   /**
@@ -251,7 +257,7 @@ export function dialSmbShare(opts: {
 
   const call = (payload: Record<string, unknown>): { ok: boolean; reply: Record<string, unknown>; error?: string } => {
     if (disconnected) return { ok: false, reply: {}, error: 'The specified network name is no longer available.' };
-    const r = exchange({ ...payload, treeId });
+    const r = exchange({ ...payload, treeId, ...(createOptions === 0 ? {} : { createOptions }) });
     return r?.ok
       ? { ok: true, reply: r }
       : { ok: false, reply: {}, error: (r as { message?: string } | null)?.message ?? 'The specified network name is no longer available.' };
@@ -291,6 +297,11 @@ export function dialSmbShare(opts: {
     volumeInfo() {
       const r = call({ op: 'volume_info' });
       return r.ok ? { ok: true, volume: r.reply.volume as SmbVolumeInfo } : { ok: false, error: r.error };
+    },
+    withBackupIntent(work) {
+      const previous = createOptions;
+      createOptions = previous | FILE_OPEN_FOR_BACKUP_INTENT;
+      try { return work(); } finally { createOptions = previous; }
     },
     disconnect() {
       if (disconnected) return;

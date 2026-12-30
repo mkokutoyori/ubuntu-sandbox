@@ -61,6 +61,7 @@ export class RetargetableRmanContext implements IRmanOracleContext {
     return this._current.getInstanceState();
   }
   isArchiveLogMode(): boolean { return this._current.isArchiveLogMode?.() ?? true; }
+  isDatafileInBackupMode(fileNo: number): boolean { return this._current.isDatafileInBackupMode?.(fileNo) ?? false; }
   isDatafileOffline(fileNo: number): boolean { return this._current.isDatafileOffline(fileNo); }
   isOpenReadOnly(): boolean { return this._current.isOpenReadOnly(); }
   hasStandbyFor(criterion: StandbyCriterion): boolean { return this._current.hasStandbyFor(criterion); }

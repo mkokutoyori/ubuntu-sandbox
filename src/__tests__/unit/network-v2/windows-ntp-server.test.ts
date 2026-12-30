@@ -61,6 +61,7 @@ async function lab(enableProvider: boolean) {
   if (enableProvider) {
     await win.executeCommand(`reg add ${SERVER_KEY} /v Enabled /t REG_DWORD /d 1 /f`);
     await win.executeCommand('w32tm /config /update');
+    converge(clock, 600_000);
   }
   await linux.executeCommand("printf 'server 10.0.0.2 iburst\\nmakestep 1000 3\\n' | sudo tee /etc/chrony/chrony.conf");
   await linux.executeCommand('sudo systemctl restart chrony');

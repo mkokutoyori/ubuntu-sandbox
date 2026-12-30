@@ -1,0 +1,824 @@
+ZT1
+
+PL/SQL procedure successfully completed.
+
+
+TASK_NAME  ADVISOR_NAME         STATUS      DESCRIPTION  HOW_CREATED                    RECOMMENDATION_COUNT ADVISOR_ID    STATUS#
+---------- -------------------- ----------- ------------ ------------------------------ -------------------- ---------- ----------
+ZT1        SQL Tuning Advisor   INITIAL     essai        CMD                                               0          4          1
+
+1 row selected.
+
+
+  COUNT(*)
+----------
+         0
+
+1 row selected.
+
+
+PL/SQL procedure successfully completed.
+
+
+TASK_NAME  ADVISOR_NAME         STATUS      EXECUTION_ HOW_CREATED                    PCT_COMPLETION_TIME
+---------- -------------------- ----------- ---------- ------------------------------ -------------------
+SOURCE                                                                                                                           READ_ SYSTE    STATUS#
+-------------------------------------------------------------------------------------------------------------------------------- ----- ----- ----------
+ZT1        SQL Tuning Advisor   COMPLETED   TUNE SQL   CMD                                              0
+PRIMARY                                                                                                                          FALSE FALSE          3
+
+
+1 row selected.
+
+
+FINDING_ID FINDING_NAME                 TYPE                TYPE_ID     PARENT  OBJECT_ID     IMPACT F      FLAGS
+---------- ---------------------------- ---------------- ---------- ---------- ---------- ---------- - ----------
+MESSAGE
+------------------------------------------------------------------------------------------
+         1 normal, successful completio PROBLEM                   1          0          1          0 N          0
+           n
+An expensive "UNION" operation was found at line ID 1 of the execution plan.
+
+         2 normal, successful completio PROBLEM                   1          0          1          0 N          0
+           n
+The execution plan of this statement can be improved by creating one or more indices.
+
+         3 normal, successful completio PROBLEM                   1          0          1          0 N          0
+           n
+Table "ZRU"."ZD" and its indices were not analyzed.
+
+
+3 rows selected.
+
+
+    REC_ID FINDING_ID TYPE                   RANK    BENEFIT      FLAGS F REC_TYPE_ID
+---------- ---------- ---------------- ---------- ---------- ---------- - -----------
+         1          1 RESTRUCTURE SQL           0          0          0 N           0
+         2          2 INDEX                     0       9429          0 N           0
+         3          3 STATISTICS                0          0          0 N           0
+
+3 rows selected.
+
+
+    REC_ID  ACTION_ID  OBJECT_ID COMMAND                    COMMAND_ID      FLAGS ATTR1                  ATTR2      ATTR3      ATTR4      A5                   A6
+---------- ---------- ---------- -------------------------- ---------- ---------- ---------------------- ---------- ---------- ---------- -------------------- --------------------
+         1          1          1 REWRITE QUERY                      33          0
+         2          2          1 CREATE INDEX                        2          0 ZRU.IDX$$_0TASK001                ZRU.ZT     BTREE      ("GRP","ID")
+         3          3          1 GATHER TABLE STATISTICS            28          0 ZTASK                  ZD         CASCADE
+
+3 rows selected.
+
+
+ ACTION_ID  NUM_ATTR1  NUM_ATTR2  NUM_ATTR3  NUM_ATTR4  NUM_ATTR5 F RESULT_STATUS             MESSAGE
+---------- ---------- ---------- ---------- ---------- ---------- - ------------------------- ------------------------------------------------------------------------------------------
+         1          0          0          0          0          0 N NOT AUTOMATED             Consider using "UNION ALL" instead of "UNION", if duplicates are allowed or uniqueness is
+                                                                                              guaranteed.
+
+         2          0          0          0          0          0 N NOT AUTOMATED             Consider running the Access Advisor to improve the physical schema design or creating the
+                                                                                              recommended index.
+
+         3          0          0          0          0          0 N NOT AUTOMATED             Consider collecting optimizer statistics for this table and its indices.
+
+3 rows selected.
+
+
+    REC_ID RATIONALE_ID     IMPACT  OBJECT_ID TYPE             MESSAGE
+---------- ------------ ---------- ---------- ---------------- ------------------------------------------------------------------------------------------
+         1            1          0          1 RECOMMENDATION   "UNION" is an expensive and blocking operation because it requires elimination of duplicat
+                                                               e rows. "UNION ALL" is a cheaper alternative, assuming that duplicates are allowed or uniq
+                                                               ueness is guaranteed.
+
+         2            2          0          1 RECOMMENDATION   Creating the recommended indices significantly improves the execution plan of this stateme
+                                                               nt. However, it might be preferable to run "Access Advisor" using a representative SQL wor
+                                                               kload as opposed to a single statement. This will allow to get comprehensive index recomme
+                                                               ndations which takes into account index maintenance overhead and additional space consumpt
+                                                               ion.
+
+         3            3          0          1 RECOMMENDATION   The optimizer requires up-to-date statistics for the table and its indices in order to sel
+                                                               ect a good execution plan.
+
+
+3 rows selected.
+
+
+EXECUTION_ REQUESTED_DOP ACTUAL_DOP CON ADVISOR_NAME         ADVISOR_ID STATUS         STATUS#
+---------- ------------- ---------- --- -------------------- ---------- ----------- ----------
+TUNE SQL               0          1 OFF SQL Tuning Advisor            4 COMPLETED            3
+
+1 row selected.
+
+
+PARAMETER_NAME             PARAMETER_VALUE      PARAMETER_ I I I
+-------------------------- -------------------- ---------- - - -
+APPLY_CAPTURED_COMPILENV   UNUSED               NUMBER     Y N Y
+BASIC_FILTER               UNUSED               STRING     Y N N
+CON_DBID_MAPPING           UNUSED               STRING     Y N Y
+DATABASE_LINK_TO           UNUSED               STRING     Y N Y
+DAYS_TO_EXPIRE             30                   NUMBER     Y N Y
+DEFAULT_EXECUTION_TYPE     TUNE SQL             STRING     N N N
+END_SNAPSHOT               UNUSED               NUMBER     Y N N
+END_TIME                   UNUSED               UNKNOWN    Y N N
+EXECUTION_DAYS_TO_EXPIRE   UNLIMITED            NUMBER     Y N Y
+INSTANCE                   UNUSED               NUMBER     Y N N
+JOURNALING                 INFORMATION          STRING     Y N N
+LOCAL_TIME_LIMIT           UNUSED               NUMBER     Y N Y
+MODE                       COMPREHENSIVE        STRING     Y N N
+ORA_EM_PARAM1              UNUSED               STRING     Y N Y
+ORA_EM_PARAM10             UNUSED               STRING     Y N Y
+ORA_EM_PARAM2              UNUSED               STRING     Y N Y
+ORA_EM_PARAM3              UNUSED               STRING     Y N Y
+ORA_EM_PARAM4              UNUSED               STRING     Y N Y
+ORA_EM_PARAM5              UNUSED               STRING     Y N Y
+ORA_EM_PARAM6              UNUSED               STRING     Y N Y
+ORA_EM_PARAM7              UNUSED               STRING     Y N Y
+ORA_EM_PARAM8              UNUSED               STRING     Y N Y
+ORA_EM_PARAM9              UNUSED               STRING     Y N Y
+PLAN_FILTER                UNUSED               STRING     Y N N
+RANK_MEASURE1              UNUSED               STRING     Y N N
+RANK_MEASURE2              UNUSED               STRING     Y N N
+RANK_MEASURE3              UNUSED               STRING     Y N N
+REMOTE_SOURCE              UNUSED               STRING     Y N Y
+RESUME_FILTER              UNUSED               STRING     Y N Y
+SQL_LIMIT                  -1                   NUMBER     Y N N
+SQL_PERCENTAGE             1                    NUMBER     Y N N
+START_SNAPSHOT             UNUSED               NUMBER     Y N N
+START_TIME                 UNUSED               UNKNOWN    Y N N
+TARGET_OBJECTS             1                    STRINGLIST N N N
+TEST_EXECUTE               AUTO                 STRING     Y N Y
+TIME_LIMIT                 30                   NUMBER     N N Y
+USERNAME                   UNUSED               STRING     Y N N
+
+37 rows selected.
+
+-----------------------------------------------------------------
+-- Script generated by DBMS_SQLTUNE package, advisor framework --
+-- Use this script to implement some of the recommendations    --
+-- made by the SQL tuning advisor.                             --
+--                                                             --
+-- NOTE: this script may need to be edited for your system     --
+--       (index names, privileges, etc) before it is executed. --
+-----------------------------------------------------------------
+execute dbms_stats.gather_table_stats(ownname => 'ZRU', tabname => 'ZD', estimate_percent => DBMS_STATS.AUTO_SAMPLE_SIZE, method_opt => 'FOR ALL COLUMNS SIZE AUTO', cascade => TRUE);
+create index ZRU.IDX$$_TASK0001 on ZRU.ZT("GRP","ID");
+
+-----------------------------------------------------------------
+-- Script generated by DBMS_SQLTUNE package, advisor framework --
+-- Use this script to implement some of the recommendations    --
+-- made by the SQL tuning advisor.                             --
+--                                                             --
+-- NOTE: this script may need to be edited for your system     --
+--       (index names, privileges, etc) before it is executed. --
+-----------------------------------------------------------------
+create index ZRU.IDX$$_TASK0001 on ZRU.ZT("GRP","ID");
+
+-----------------------------------------------------------------
+-- Script generated by DBMS_SQLTUNE package, advisor framework --
+-- Use this script to implement some of the recommendations    --
+-- made by the SQL tuning advisor.                             --
+--                                                             --
+-- NOTE: this script may need to be edited for your system     --
+--       (index names, privileges, etc) before it is executed. --
+-----------------------------------------------------------------
+execute dbms_stats.gather_table_stats(ownname => 'ZRU', tabname => 'ZD', estimate_percent => DBMS_STATS.AUTO_SAMPLE_SIZE, method_opt => 'FOR ALL COLUMNS SIZE AUTO', cascade => TRUE);
+
+There are no recommended actions for this task under the given filters.
+GENERAL INFORMATION SECTION
+-------------------------------------------------------------------------------
+Tuning Task Name   : ZT1
+Tuning Task Owner  : ZRU
+Workload Type      : Single SQL Statement
+Scope              : COMPREHENSIVE
+Time Limit(seconds): 30
+Completion Status  : COMPLETED
+Started at: date
+Completed at: date
+
+-------------------------------------------------------------------------------
+Schema Name: ZRU
+SQL ID     : 836mzqhkza56s
+SQL Text   : select id from zt where grp = 1 union select gid from zd where
+             gid = 2
+
+-------------------------------------------------------------------------------
+FINDINGS SECTION (3 findings)
+-------------------------------------------------------------------------------
+
+1- Statistics Finding
+---------------------
+  Table "ZRU"."ZD" and its indices were not analyzed.
+
+  Recommendation
+  --------------
+  - Consider collecting optimizer statistics for this table and its indices.
+    execute dbms_stats.gather_table_stats(ownname => 'ZRU', tabname => 'ZD',
+            estimate_percent => DBMS_STATS.AUTO_SAMPLE_SIZE, method_opt =>
+            'FOR ALL COLUMNS SIZE AUTO', cascade => TRUE);
+
+  Rationale
+  ---------
+    The optimizer requires up-to-date statistics for the table and its indices
+    in order to select a good execution plan.
+
+2- Index Finding (see explain plans section below)
+--------------------------------------------------
+  The execution plan of this statement can be improved by creating one or more
+  indices.
+
+  Recommendation (estimated benefit: 94.29%)
+  ------------------------------------------
+  - Consider running the Access Advisor to improve the physical schema design
+    or creating the recommended index.
+    create index ZRU.IDX$$_TASK0001 on ZRU.ZT("GRP","ID");
+
+  Rationale
+  ---------
+    Creating the recommended indices significantly improves the execution plan
+    of this statement. However, it might be preferable to run "Access Advisor"
+    using a representative SQL workload as opposed to a single statement. This
+    will allow to get comprehensive index recommendations which takes into
+    account index maintenance overhead and additional space consumption.
+
+3- Restructure SQL finding (see plan 1 in explain plans section)
+----------------------------------------------------------------
+  An expensive "UNION" operation was found at line ID 1 of the execution plan.
+
+  Recommendation
+  --------------
+  - Consider using "UNION ALL" instead of "UNION", if duplicates are allowed
+    or uniqueness is guaranteed.
+
+-------------------------------------------------------------------------------
+EXPLAIN PLANS SECTION
+-------------------------------------------------------------------------------
+
+1- Original
+-----------
+Plan hash value: n
+
+-----------------------------------------------------------------------------
+| Id  | Operation           | Name  | Rows  | Bytes | Cost (%CPU)| Time     |
+-----------------------------------------------------------------------------
+|   0 | SELECT STATEMENT    |       |   201 |  1613 |    70   (2)| 00:00:01 |
+|   1 |  SORT UNIQUE        |       |   201 |  1613 |    70   (2)| 00:00:01 |
+|   2 |   UNION-ALL         |       |       |       |            |          |
+|*  3 |    TABLE ACCESS FULL| ZT    |   200 |  1600 |    68   (0)| 00:00:01 |
+|*  4 |    INDEX UNIQUE SCAN| ZD_PK |     1 |    13 |     1   (0)| 00:00:01 |
+-----------------------------------------------------------------------------
+
+Predicate Information (identified by operation id):
+---------------------------------------------------
+
+   3 - filter("GRP"=1)
+   4 - access("GID"=2)
+
+2- Using New Indices
+--------------------
+Plan hash value: n
+
+--------------------------------------------------------------------------------------
+| Id  | Operation           | Name           | Rows  | Bytes | Cost (%CPU)| Time     |
+--------------------------------------------------------------------------------------
+|   0 | SELECT STATEMENT    |                |   201 |  1613 |     4  (25)| 00:00:01 |
+|   1 |  SORT UNIQUE        |                |   201 |  1613 |     4  (25)| 00:00:01 |
+|   2 |   UNION-ALL         |                |       |       |            |          |
+|*  3 |    INDEX RANGE SCAN | IDX$$_TASK0001 |   200 |  1600 |     2   (0)| 00:00:01 |
+|*  4 |    INDEX UNIQUE SCAN| ZD_PK          |     1 |    13 |     1   (0)| 00:00:01 |
+--------------------------------------------------------------------------------------
+
+Predicate Information (identified by operation id):
+---------------------------------------------------
+
+   3 - access("GRP"=1)
+   4 - access("GID"=2)
+
+-------------------------------------------------------------------------------
+
+GENERAL INFORMATION SECTION
+-------------------------------------------------------------------------------
+Tuning Task Name   : ZT1
+Tuning Task Owner  : ZRU
+Workload Type      : Single SQL Statement
+Scope              : COMPREHENSIVE
+Time Limit(seconds): 30
+Completion Status  : COMPLETED
+Started at: date
+Completed at: date
+
+-------------------------------------------------------------------------------
+Schema Name: ZRU
+SQL ID     : 836mzqhkza56s
+SQL Text   : select id from zt where grp = 1 union select gid from zd where
+             gid = 2
+
+-------------------------------------------------------------------------------
+FINDINGS SECTION (3 findings)
+-------------------------------------------------------------------------------
+1- Table "ZRU"."ZD" and its indices were not analyzed.
+2- The execution plan of this statement can be improved by creating one or
+   more indices.
+3- An expensive "UNION" operation was found at line ID 1 of the execution
+   plan.
+
+-------------------------------------------------------------------------------
+EXPLAIN PLANS SECTION
+-------------------------------------------------------------------------------
+
+1- Original
+-----------
+Plan hash value: n
+
+
+-------------------------------------
+| Id  | Operation           | Name  |
+-------------------------------------
+|   0 | SELECT STATEMENT    |       |
+|   1 |  SORT UNIQUE        |       |
+|   2 |   UNION-ALL         |       |
+|   3 |    TABLE ACCESS FULL| ZT    |
+|   4 |    INDEX UNIQUE SCAN| ZD_PK |
+-------------------------------------
+
+2- Using New Indices
+--------------------
+Plan hash value: n
+
+
+----------------------------------------------
+| Id  | Operation           | Name           |
+----------------------------------------------
+|   0 | SELECT STATEMENT    |                |
+|   1 |  SORT UNIQUE        |                |
+|   2 |   UNION-ALL         |                |
+|   3 |    INDEX RANGE SCAN | IDX$$_TASK0001 |
+|   4 |    INDEX UNIQUE SCAN| ZD_PK          |
+----------------------------------------------
+
+-------------------------------------------------------------------------------
+
+GENERAL INFORMATION SECTION
+-------------------------------------------------------------------------------
+Tuning Task Name   : ZT1
+Tuning Task Owner  : ZRU
+Workload Type      : Single SQL Statement
+Scope              : COMPREHENSIVE
+Time Limit(seconds): 30
+Completion Status  : COMPLETED
+Started at: date
+Completed at: date
+
+-------------------------------------------------------------------------------
+Schema Name: ZRU
+SQL ID     : 836mzqhkza56s
+SQL Text   : select id from zt where grp = 1 union select gid from zd where
+             gid = 2
+
+-------------------------------------------------------------------------------
+FINDINGS SECTION (3 findings)
+-------------------------------------------------------------------------------
+
+1- Statistics Finding
+---------------------
+  Table "ZRU"."ZD" and its indices were not analyzed.
+
+  Recommendation
+  --------------
+  - Consider collecting optimizer statistics for this table and its indices.
+    execute dbms_stats.gather_table_stats(ownname => 'ZRU', tabname => 'ZD',
+            estimate_percent => DBMS_STATS.AUTO_SAMPLE_SIZE, method_opt =>
+            'FOR ALL COLUMNS SIZE AUTO', cascade => TRUE);
+
+  Rationale
+  ---------
+    The optimizer requires up-to-date statistics for the table and its indices
+    in order to select a good execution plan.
+
+2- Index Finding (see explain plans section below)
+--------------------------------------------------
+  The execution plan of this statement can be improved by creating one or more
+  indices.
+
+  Recommendation (estimated benefit: 94.29%)
+  ------------------------------------------
+  - Consider running the Access Advisor to improve the physical schema design
+    or creating the recommended index.
+    create index ZRU.IDX$$_TASK0001 on ZRU.ZT("GRP","ID");
+
+  Rationale
+  ---------
+    Creating the recommended indices significantly improves the execution plan
+    of this statement. However, it might be preferable to run "Access Advisor"
+    using a representative SQL workload as opposed to a single statement. This
+    will allow to get comprehensive index recommendations which takes into
+    account index maintenance overhead and additional space consumption.
+
+3- Restructure SQL finding (see plan 1 in explain plans section)
+----------------------------------------------------------------
+  An expensive "UNION" operation was found at line ID 1 of the execution plan.
+
+  Recommendation
+  --------------
+  - Consider using "UNION ALL" instead of "UNION", if duplicates are allowed
+    or uniqueness is guaranteed.
+
+-------------------------------------------------------------------------------
+EXPLAIN PLANS SECTION
+-------------------------------------------------------------------------------
+
+1- Original
+-----------
+Plan hash value: n
+
+-----------------------------------------------------------------------------
+| Id  | Operation           | Name  | Rows  | Bytes | Cost (%CPU)| Time     |
+-----------------------------------------------------------------------------
+|   0 | SELECT STATEMENT    |       |   201 |  1613 |    70   (2)| 00:00:01 |
+|   1 |  SORT UNIQUE        |       |   201 |  1613 |    70   (2)| 00:00:01 |
+|   2 |   UNION-ALL         |       |       |       |            |          |
+|*  3 |    TABLE ACCESS FULL| ZT    |   200 |  1600 |    68   (0)| 00:00:01 |
+|*  4 |    INDEX UNIQUE SCAN| ZD_PK |     1 |    13 |     1   (0)| 00:00:01 |
+-----------------------------------------------------------------------------
+
+Predicate Information (identified by operation id):
+---------------------------------------------------
+
+   3 - filter("GRP"=1)
+   4 - access("GID"=2)
+
+2- Using New Indices
+--------------------
+Plan hash value: n
+
+--------------------------------------------------------------------------------------
+| Id  | Operation           | Name           | Rows  | Bytes | Cost (%CPU)| Time     |
+--------------------------------------------------------------------------------------
+|   0 | SELECT STATEMENT    |                |   201 |  1613 |     4  (25)| 00:00:01 |
+|   1 |  SORT UNIQUE        |                |   201 |  1613 |     4  (25)| 00:00:01 |
+|   2 |   UNION-ALL         |                |       |       |            |          |
+|*  3 |    INDEX RANGE SCAN | IDX$$_TASK0001 |   200 |  1600 |     2   (0)| 00:00:01 |
+|*  4 |    INDEX UNIQUE SCAN| ZD_PK          |     1 |    13 |     1   (0)| 00:00:01 |
+--------------------------------------------------------------------------------------
+
+Predicate Information (identified by operation id):
+---------------------------------------------------
+
+   3 - access("GRP"=1)
+   4 - access("GID"=2)
+
+-------------------------------------------------------------------------------
+
+GENERAL INFORMATION SECTION
+-------------------------------------------------------------------------------
+Tuning Task Name   : ZT1
+Tuning Task Owner  : ZRU
+Workload Type      : Single SQL Statement
+Scope              : COMPREHENSIVE
+Time Limit(seconds): 30
+Completion Status  : COMPLETED
+Started at: date
+Completed at: date
+
+-------------------------------------------------------------------------------
+Schema Name: ZRU
+SQL ID     : 836mzqhkza56s
+SQL Text   : select id from zt where grp = 1 union select gid from zd where
+             gid = 2
+
+-------------------------------------------------------------------------------
+FINDINGS SECTION (3 findings)
+-------------------------------------------------------------------------------
+
+1- Statistics Finding
+---------------------
+  Table "ZRU"."ZD" and its indices were not analyzed.
+
+  Recommendation
+  --------------
+  - Consider collecting optimizer statistics for this table and its indices.
+    execute dbms_stats.gather_table_stats(ownname => 'ZRU', tabname => 'ZD',
+            estimate_percent => DBMS_STATS.AUTO_SAMPLE_SIZE, method_opt =>
+            'FOR ALL COLUMNS SIZE AUTO', cascade => TRUE);
+
+  Rationale
+  ---------
+    The optimizer requires up-to-date statistics for the table and its indices
+    in order to select a good execution plan.
+
+2- Index Finding (see explain plans section below)
+--------------------------------------------------
+  The execution plan of this statement can be improved by creating one or more
+  indices.
+
+  Recommendation (estimated benefit: 94.29%)
+  ------------------------------------------
+  - Consider running the Access Advisor to improve the physical schema design
+    or creating the recommended index.
+    create index ZRU.IDX$$_TASK0001 on ZRU.ZT("GRP","ID");
+
+  Rationale
+  ---------
+    Creating the recommended indices significantly improves the execution plan
+    of this statement. However, it might be preferable to run "Access Advisor"
+    using a representative SQL workload as opposed to a single statement. This
+    will allow to get comprehensive index recommendations which takes into
+    account index maintenance overhead and additional space consumption.
+
+3- Restructure SQL finding (see plan 1 in explain plans section)
+----------------------------------------------------------------
+  An expensive "UNION" operation was found at line ID 1 of the execution plan.
+
+  Recommendation
+  --------------
+  - Consider using "UNION ALL" instead of "UNION", if duplicates are allowed
+    or uniqueness is guaranteed.
+
+-------------------------------------------------------------------------------
+
+GENERAL INFORMATION SECTION
+-------------------------------------------------------------------------------
+Tuning Task Name   : ZT1
+Tuning Task Owner  : ZRU
+Workload Type      : Single SQL Statement
+Scope              : COMPREHENSIVE
+Time Limit(seconds): 30
+Completion Status  : COMPLETED
+Started at: date
+Completed at: date
+
+-------------------------------------------------------------------------------
+Schema Name: ZRU
+SQL ID     : 836mzqhkza56s
+SQL Text   : select id from zt where grp = 1 union select gid from zd where
+             gid = 2
+
+-------------------------------------------------------------------------------
+EXPLAIN PLANS SECTION
+-------------------------------------------------------------------------------
+
+1- Original
+-----------
+Plan hash value: n
+
+-----------------------------------------------------------------------------
+| Id  | Operation           | Name  | Rows  | Bytes | Cost (%CPU)| Time     |
+-----------------------------------------------------------------------------
+|   0 | SELECT STATEMENT    |       |   201 |  1613 |    70   (2)| 00:00:01 |
+|   1 |  SORT UNIQUE        |       |   201 |  1613 |    70   (2)| 00:00:01 |
+|   2 |   UNION-ALL         |       |       |       |            |          |
+|*  3 |    TABLE ACCESS FULL| ZT    |   200 |  1600 |    68   (0)| 00:00:01 |
+|*  4 |    INDEX UNIQUE SCAN| ZD_PK |     1 |    13 |     1   (0)| 00:00:01 |
+-----------------------------------------------------------------------------
+
+Predicate Information (identified by operation id):
+---------------------------------------------------
+
+   3 - filter("GRP"=1)
+   4 - access("GID"=2)
+
+2- Using New Indices
+--------------------
+Plan hash value: n
+
+--------------------------------------------------------------------------------------
+| Id  | Operation           | Name           | Rows  | Bytes | Cost (%CPU)| Time     |
+--------------------------------------------------------------------------------------
+|   0 | SELECT STATEMENT    |                |   201 |  1613 |     4  (25)| 00:00:01 |
+|   1 |  SORT UNIQUE        |                |   201 |  1613 |     4  (25)| 00:00:01 |
+|   2 |   UNION-ALL         |                |       |       |            |          |
+|*  3 |    INDEX RANGE SCAN | IDX$$_TASK0001 |   200 |  1600 |     2   (0)| 00:00:01 |
+|*  4 |    INDEX UNIQUE SCAN| ZD_PK          |     1 |    13 |     1   (0)| 00:00:01 |
+--------------------------------------------------------------------------------------
+
+Predicate Information (identified by operation id):
+---------------------------------------------------
+
+   3 - access("GRP"=1)
+   4 - access("GID"=2)
+
+-------------------------------------------------------------------------------
+
+GENERAL INFORMATION SECTION
+-------------------------------------------------------------------------------
+Tuning Task Name   : ZT1
+Tuning Task Owner  : ZRU
+Workload Type      : Single SQL Statement
+Execution Count    : 2
+Current Execution  : EXEC_n
+Execution Type     : TUNE SQL
+Scope              : COMPREHENSIVE
+Time Limit(seconds): 30
+Completion Status  : COMPLETED
+Started at: date
+Completed at: date
+
+-------------------------------------------------------------------------------
+Schema Name: ZRU
+SQL ID     : 836mzqhkza56s
+SQL Text   : select id from zt where grp = 1 union select gid from zd where
+             gid = 2
+
+-------------------------------------------------------------------------------
+FINDINGS SECTION (3 findings)
+-------------------------------------------------------------------------------
+
+1- Statistics Finding
+---------------------
+  Table "ZRU"."ZD" and its indices were not analyzed.
+
+  Recommendation
+  --------------
+  - Consider collecting optimizer statistics for this table and its indices.
+    execute dbms_stats.gather_table_stats(ownname => 'ZRU', tabname => 'ZD',
+            estimate_percent => DBMS_STATS.AUTO_SAMPLE_SIZE, method_opt =>
+            'FOR ALL COLUMNS SIZE AUTO', cascade => TRUE);
+
+  Rationale
+  ---------
+    The optimizer requires up-to-date statistics for the table and its indices
+    in order to select a good execution plan.
+
+2- Index Finding (see explain plans section below)
+--------------------------------------------------
+  The execution plan of this statement can be improved by creating one or more
+  indices.
+
+  Recommendation (estimated benefit: 94.29%)
+  ------------------------------------------
+  - Consider running the Access Advisor to improve the physical schema design
+    or creating the recommended index.
+    create index ZRU.IDX$$_TASK0001 on ZRU.ZT("GRP","ID");
+
+  Rationale
+  ---------
+    Creating the recommended indices significantly improves the execution plan
+    of this statement. However, it might be preferable to run "Access Advisor"
+    using a representative SQL workload as opposed to a single statement. This
+    will allow to get comprehensive index recommendations which takes into
+    account index maintenance overhead and additional space consumption.
+
+3- Restructure SQL finding (see plan 1 in explain plans section)
+----------------------------------------------------------------
+  An expensive "UNION" operation was found at line ID 1 of the execution plan.
+
+  Recommendation
+  --------------
+  - Consider using "UNION ALL" instead of "UNION", if duplicates are allowed
+    or uniqueness is guaranteed.
+
+-------------------------------------------------------------------------------
+EXPLAIN PLANS SECTION
+-------------------------------------------------------------------------------
+
+1- Original
+-----------
+Plan hash value: n
+
+-----------------------------------------------------------------------------
+| Id  | Operation           | Name  | Rows  | Bytes | Cost (%CPU)| Time     |
+-----------------------------------------------------------------------------
+|   0 | SELECT STATEMENT    |       |   201 |  1613 |    70   (2)| 00:00:01 |
+|   1 |  SORT UNIQUE        |       |   201 |  1613 |    70   (2)| 00:00:01 |
+|   2 |   UNION-ALL         |       |       |       |            |          |
+|*  3 |    TABLE ACCESS FULL| ZT    |   200 |  1600 |    68   (0)| 00:00:01 |
+|*  4 |    INDEX UNIQUE SCAN| ZD_PK |     1 |    13 |     1   (0)| 00:00:01 |
+-----------------------------------------------------------------------------
+
+Predicate Information (identified by operation id):
+---------------------------------------------------
+
+   3 - filter("GRP"=1)
+   4 - access("GID"=2)
+
+2- Using New Indices
+--------------------
+Plan hash value: n
+
+--------------------------------------------------------------------------------------
+| Id  | Operation           | Name           | Rows  | Bytes | Cost (%CPU)| Time     |
+--------------------------------------------------------------------------------------
+|   0 | SELECT STATEMENT    |                |   201 |  1613 |     4  (25)| 00:00:01 |
+|   1 |  SORT UNIQUE        |                |   201 |  1613 |     4  (25)| 00:00:01 |
+|   2 |   UNION-ALL         |                |       |       |            |          |
+|*  3 |    INDEX RANGE SCAN | IDX$$_TASK0001 |   200 |  1600 |     2   (0)| 00:00:01 |
+|*  4 |    INDEX UNIQUE SCAN| ZD_PK          |     1 |    13 |     1   (0)| 00:00:01 |
+--------------------------------------------------------------------------------------
+
+Predicate Information (identified by operation id):
+---------------------------------------------------
+
+   3 - access("GRP"=1)
+   4 - access("GID"=2)
+
+-------------------------------------------------------------------------------
+
+GENERAL INFORMATION SECTION
+-------------------------------------------------------------------------------
+Tuning Task Name   : ZT1
+Tuning Task Owner  : ZRU
+Workload Type      : Single SQL Statement
+Scope              : COMPREHENSIVE
+Time Limit(seconds): 30
+Completion Status  : COMPLETED
+Started at: date
+Completed at: date
+
+-------------------------------------------------------------------------------
+Schema Name: ZRU
+SQL ID     : 836mzqhkza56s
+SQL Text   : select id from zt where grp = 1 union select gid from zd where
+             gid = 2
+
+-------------------------------------------------------------------------------
+FINDINGS SECTION (3 findings)
+-------------------------------------------------------------------------------
+
+1- Statistics Finding
+---------------------
+  Table "ZRU"."ZD" and its indices were not analyzed.
+
+  Recommendation
+  --------------
+  - Consider collecting optimizer statistics for this table and its indices.
+    execute dbms_stats.gather_table_stats(ownname => 'ZRU', tabname => 'ZD',
+            estimate_percent => DBMS_STATS.AUTO_SAMPLE_SIZE, method_opt =>
+            'FOR ALL COLUMNS SIZE AUTO', cascade => TRUE);
+
+  Rationale
+  ---------
+    The optimizer requires up-to-date statistics for the table and its indices
+    in order to select a good execution plan.
+
+2- Index Finding (see explain plans section below)
+--------------------------------------------------
+  The execution plan of this statement can be improved by creating one or more
+  indices.
+
+  Recommendation (estimated benefit: 94.29%)
+  ------------------------------------------
+  - Consider running the Access Advisor to improve the physical schema design
+    or creating the recommended index.
+    create index ZRU.IDX$$_TASK0001 on ZRU.ZT("GRP","ID");
+
+  Rationale
+  ---------
+    Creating the recommended indices significantly improves the execution plan
+    of this statement. However, it might be preferable to run "Access Advisor"
+    using a representative SQL workload as opposed to a single statement. This
+    will allow to get comprehensive index recommendations which takes into
+    account index maintenance overhead and additional space consumption.
+
+3- Restructure SQL finding (see plan 1 in explain plans section)
+----------------------------------------------------------------
+  An expensive "UNION" operation was found at line ID 1 of the execution plan.
+
+  Recommendation
+  --------------
+  - Consider using "UNION ALL" instead of "UNION", if duplicates are allowed
+    or uniqueness is guaranteed.
+
+-------------------------------------------------------------------------------
+EXPLAIN PLANS SECTION
+-------------------------------------------------------------------------------
+
+1- Original
+-----------
+Plan hash value: n
+
+-----------------------------------------------------------------------------
+| Id  | Operation           | Name  | Rows  | Bytes | Cost (%CPU)| Time     |
+-----------------------------------------------------------------------------
+|   0 | SELECT STATEMENT    |       |   201 |  1613 |    70   (2)| 00:00:01 |
+|   1 |  SORT UNIQUE        |       |   201 |  1613 |    70   (2)| 00:00:01 |
+|   2 |   UNION-ALL         |       |       |       |            |          |
+|*  3 |    TABLE ACCESS FULL| ZT    |   200 |  1600 |    68   (0)| 00:00:01 |
+|*  4 |    INDEX UNIQUE SCAN| ZD_PK |     1 |    13 |     1   (0)| 00:00:01 |
+-----------------------------------------------------------------------------
+
+Predicate Information (identified by operation id):
+---------------------------------------------------
+
+   3 - filter("GRP"=1)
+   4 - access("GID"=2)
+
+2- Using New Indices
+--------------------
+Plan hash value: n
+
+--------------------------------------------------------------------------------------
+| Id  | Operation           | Name           | Rows  | Bytes | Cost (%CPU)| Time     |
+--------------------------------------------------------------------------------------
+|   0 | SELECT STATEMENT    |                |   201 |  1613 |     4  (25)| 00:00:01 |
+|   1 |  SORT UNIQUE        |                |   201 |  1613 |     4  (25)| 00:00:01 |
+|   2 |   UNION-ALL         |                |       |       |            |          |
+|*  3 |    INDEX RANGE SCAN | IDX$$_TASK0001 |   200 |  1600 |     2   (0)| 00:00:01 |
+|*  4 |    INDEX UNIQUE SCAN| ZD_PK          |     1 |    13 |     1   (0)| 00:00:01 |
+--------------------------------------------------------------------------------------
+
+Predicate Information (identified by operation id):
+---------------------------------------------------
+
+   3 - access("GRP"=1)
+   4 - access("GID"=2)
+
+-------------------------------------------------------------------------------
+
+         0

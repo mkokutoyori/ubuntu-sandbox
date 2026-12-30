@@ -14,6 +14,7 @@ export interface SshCopyIdSftp {
 export interface SshCopyIdEnvironment {
   readonly home: string;
   readonly readable: (path: string) => string | null;
+  readonly refusal: (path: string) => string;
   readonly newestPublicKey: () => string | null;
   readonly agentKeys: () => Promise<string[]>;
   readonly ssh: SshCopyIdSsh;
@@ -125,11 +126,11 @@ export async function runSshCopyId(args: readonly string[], env: SshCopyIdEnviro
     const privatePath = publicPath.slice(0, -'.pub'.length);
     const publicText = env.readable(publicPath);
     if (publicText === null) {
-      lines.push(`\n${PROGRAM}: ERROR: failed to open ID file '${publicPath}': No such file or directory\n`);
+      lines.push(`\n${PROGRAM}: ERROR: failed to open ID file '${publicPath}': ${env.refusal(publicPath)}\n`);
       return null;
     }
     if (!options.forced && env.readable(privatePath) === null) {
-      lines.push(`\n${PROGRAM}: ERROR: failed to open ID file '${privatePath}': No such file or directory\n\t(to install the contents of '${publicPath}' anyway, look at the -f option)\n`);
+      lines.push(`\n${PROGRAM}: ERROR: failed to open ID file '${privatePath}': ${env.refusal(privatePath)}\n\t(to install the contents of '${publicPath}' anyway, look at the -f option)\n`);
       return null;
     }
     source = {

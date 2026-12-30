@@ -15,6 +15,7 @@ import { LinuxServer } from '@/network/devices/LinuxServer';
 import { EquipmentRegistry } from '@/network/equipment/EquipmentRegistry';
 import { Cable } from '@/network/hardware/Cable';
 import { IPAddress, SubnetMask } from '@/network/core/types';
+import { CA_COMMAND } from './_caConfiguration';
 
 beforeEach(() => { EquipmentRegistry.getInstance().clear(); });
 
@@ -33,13 +34,13 @@ async function lab(name: string) {
   for (const who of ['good', 'srv']) {
     await sh(web, `sh -c 'printf "authorityInfoAccess=OCSP;URI:http://10.9.0.2:2560\\n" > /tmp/${who}.ext'`);
     await sh(web, `openssl req -new -newkey rsa:1024 -nodes -keyout /tmp/${who}.key -out /tmp/${who}.csr -subj "/CN=${who}.lab"`);
-    await sh(web, `openssl ca -batch -cert ${CA}/ca.crt -keyfile ${CA}/ca.key -in /tmp/${who}.csr -extfile /tmp/${who}.ext -out /tmp/${who}.crt -days 30`);
+    await sh(web, `${CA_COMMAND} -batch -cert ${CA}/ca.crt -keyfile ${CA}/ca.key -in /tmp/${who}.csr -extfile /tmp/${who}.ext -out /tmp/${who}.crt -days 30`);
   }
   await sh(responder, `mkdir -p ${CA}`);
   const source = (web as unknown as { executor: { vfs: { readFile(p: string): string | null } } }).executor.vfs;
   const target = (responder as unknown as { executor: { vfs: { writeFile(p: string, c: string, uid: number, gid: number, umask: number): void } } }).executor.vfs;
   for (const file of ['ca.key', 'ca.crt', 'index.txt']) target.writeFile(`${CA}/${file}`, source.readFile(`${CA}/${file}`)!, 0, 0, 0o22);
-  await sh(responder, `openssl ocsp -index ${CA}/index.txt -CA ${CA}/ca.crt -rkey ${CA}/ca.key -port 2560 &`);
+  await sh(responder, `openssl ocsp -index ${CA}/index.txt -CA ${CA}/ca.crt -rsigner ${CA}/ca.crt -rkey ${CA}/ca.key -port 2560 &`);
   return { web, responder };
 }
 

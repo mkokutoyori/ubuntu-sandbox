@@ -30,7 +30,7 @@ Le port de SSH est le **22**. La règle ne précise aucune adresse : tout le mon
 
 ### À qui parlons-nous ?
 
-Vous vous rappelez le chapitre 1 : tout ce qui traverse le réseau peut être intercepté. Avant de donner un mot de passe à un serveur, il faut donc être sûr que c'est le bon. Pour cela, chaque serveur SSH fabrique à son premier démarrage une **clé d'hôte**, sa carte d'identité. Elle est longue ; on en compare un résumé, l'**empreinte**. Lisons-la sur la console du serveur, là où personne ne peut nous mentir :
+Vous vous rappelez le chapitre 8 : ce qui traverse le réseau peut être intercepté. Avant de donner un mot de passe à un serveur, il faut donc être sûr que c'est le bon. Pour cela, chaque serveur SSH fabrique à son premier démarrage une **clé d'hôte**, sa carte d'identité. Elle est longue ; on en compare un résumé, l'**empreinte**. Lisons-la sur la console du serveur, là où personne ne peut nous mentir :
 
 {{step:ch13-empreinte}}
 
@@ -44,7 +44,7 @@ SSH ne connaît pas encore ce serveur, et il nous demande si l'empreinte est la 
 Presque tout le monde répond `yes` sans regarder. C'est pourtant la seule question qui vous protège d'un pirate placé entre vous et le serveur. Si l'empreinte ne correspond pas, on répond `no` et on cherche pourquoi.
 :::
 
-Nous voilà dans l'invite de commandes `cmd` du serveur. Regardons qui nous sommes, puis repartons :
+Nous voilà dans l'invite de commandes `cmd` du serveur. Regardons qui nous sommes, puis repartons (`findstr` est le `Select-String` de `cmd` : il ne garde que les lignes qui contiennent un mot) :
 
 {{step:ch13-ou-suis-je}}
 
@@ -148,7 +148,7 @@ Une faute de frappe dans ce fichier, et `sshd` ne redémarre plus. L'option `-t`
 
 {{step:ch13-verifier}}
 
-Avant de crier victoire, le réflexe de tout administrateur : vérifier qu'il peut **encore entrer**.
+Avant de crier victoire, le réflexe de tout administrateur : vérifier qu'il peut **encore entrer**, et garder sa console ouverte sur le serveur tant que l'essai n'a pas réussi.
 
 {{step:ch13-toujours-dedans}}
 
@@ -181,6 +181,30 @@ Pas besoin de redémarrer le service :
 {{step:ch13-powershell-distant}}
 
 Nous administrons maintenant le serveur en PowerShell, depuis notre poste, sans mot de passe sur le réseau. PowerShell possède aussi son propre accès distant, capable de parler à dix serveurs à la fois : c'est le sujet du prochain chapitre.
+
+### À vous de jouer
+
+**Une lettre et tout s'arrête.** Un collègue veut interdire les comptes sans mot de passe. Il ajoute une ligne en tête de `sshd_config`, et vous laisse la main avant de redémarrer le service. Voici ce que dit la vérification :
+
+{{step:ch13-exo-faute}}
+
+Que se passerait-il si vous redémarriez maintenant ? Pourquoi `sshd` tourne-t-il encore malgré l'erreur ? Corrigez le fichier, vérifiez-le, puis redémarrez, dans cet ordre.
+
+### Correction
+
+**Une lettre et tout s'arrête.** `sshd` lit son fichier **au démarrage**, et une seule fois. Celui qui tourne a lu l'ancienne version ; il ignore tout de la nouvelle. Un redémarrage l'aurait arrêté pour de bon, puisqu'il refuse un mot qu'il ne connaît pas. Sur un serveur que vous n'administrez que par SSH, la porte se serait refermée derrière vous, et elle n'a pas de poignée à l'extérieur.
+
+Le mot juste prend un **s** : `PermitEmptyPasswords`.
+
+{{step:ch13-exo-corriger}}
+
+`-t` ne dit plus rien, donc tout va bien. Le redémarrage passe, et nous avons toujours notre clé pour entrer :
+
+{{step:ch13-exo-entrer}}
+
+Avez-vous pensé à recopier la sauvegarde `sshd_config.avant` ? C'était le piège. Elle date d'**avant** notre durcissement : elle aurait réparé la faute, et rouvert les mots de passe au passage. Une sauvegarde rend tout, y compris ce que l'on ne voulait plus.
+
+Nous gardons cette ligne, sans nous raconter d'histoires : `no` est déjà la valeur par défaut de `sshd`. Elle écrit noir sur blanc ce que le serveur faisait déjà, et ne protège rien de plus. Tout ce travail pour une ligne inutile, avec une faute dedans : votre collègue est vraiment très fort.
 
 ::: summary
 - Le serveur OpenSSH est une **capacité** : `Add-WindowsCapability`, puis `Start-Service` **et** démarrage `Automatic`.

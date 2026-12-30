@@ -73,7 +73,7 @@ describe('le flag O amene la configuration, et rien qu\'elle', () => {
   it('le resolveur arrive dans /etc/resolv.conf', async () => {
     const { h, outputs } = await lab();
     expect(outputs.filter((s) => s.includes('%'))).toEqual([]);
-    const resolv = await h.executeCommand('cat /etc/resolv.conf');
+    const resolv = await h.executeCommand('cat /run/systemd/resolve/resolv.conf');
     expect(resolv).toContain('nameserver 2001:db8:aa::53');
     expect(resolv).toContain('search lab.local');
   });
@@ -83,7 +83,7 @@ describe('le flag O amene la configuration, et rien qu\'elle', () => {
     // The absence of an address means nothing until the exchange is
     // shown to have HAPPENED: without this line the case would pass
     // just as well with the feature missing.
-    expect(await h.executeCommand('cat /etc/resolv.conf'))
+    expect(await h.executeCommand('cat /run/systemd/resolve/resolv.conf'))
       .toContain('nameserver 2001:db8:aa::53');
     const addresses = await globalAddresses(h);
     // Only autoconfiguration served: the identifier comes from the MAC.
@@ -92,7 +92,7 @@ describe('le flag O amene la configuration, et rien qu\'elle', () => {
 
   it('le server ne retient none bail', async () => {
     const { r, h } = await lab();
-    expect(await h.executeCommand('cat /etc/resolv.conf'))
+    expect(await h.executeCommand('cat /run/systemd/resolve/resolv.conf'))
       .toContain('nameserver 2001:db8:aa::53');
     const view = await r.executeCommand('show ipv6 dhcp binding');
     expect(view).not.toContain('2001:db8:aa::2');
@@ -100,8 +100,8 @@ describe('le flag O amene la configuration, et rien qu\'elle', () => {
 
   it('sans le flag, rien n\'est demande', async () => {
     const { h } = await lab({ flag: 'none' });
-    const resolv = await h.executeCommand('cat /etc/resolv.conf');
-    expect(resolv.trim()).toBe('');
+    const resolv = await h.executeCommand('cat /run/systemd/resolve/resolv.conf');
+    expect(resolv).not.toMatch(/^nameserver/m);
     // The guard: autoconfiguration did happen, so a silent resolver is
     // not silence about everything.
     expect((await globalAddresses(h)).length).toBe(1);
@@ -114,7 +114,7 @@ describe('le flag M ne repose pas la question', () => {
     // would be a round trip for the same answer. This case wants a pool
     // with addresses to hand out, since that is what M calls for.
     const { h } = await lab({ flag: 'M', prefix: true });
-    const resolv = await h.executeCommand('cat /etc/resolv.conf');
+    const resolv = await h.executeCommand('cat /run/systemd/resolve/resolv.conf');
     expect(resolv).toContain('nameserver 2001:db8:aa::53');
   });
 });
@@ -125,14 +125,14 @@ describe('la demande se fait aussi a la main', () => {
     const output = await h.executeCommand('sudo dhclient -6 -S -v eth0');
     expect(output).toContain('DHCPv6 INFORMATION-REQUEST');
     expect(output).toContain('nameserver 2001:db8:aa::53');
-    const resolv = await h.executeCommand('cat /etc/resolv.conf');
+    const resolv = await h.executeCommand('cat /run/systemd/resolve/resolv.conf');
     expect(resolv).toContain('nameserver 2001:db8:aa::53');
   });
 
   it('et il ne prend toujours pas d\'address', async () => {
     const { h } = await lab({ flag: 'none' });
     await h.executeCommand('sudo dhclient -6 -S eth0');
-    expect(await h.executeCommand('cat /etc/resolv.conf'))
+    expect(await h.executeCommand('cat /run/systemd/resolve/resolv.conf'))
       .toContain('nameserver 2001:db8:aa::53');
     expect((await globalAddresses(h)).length).toBe(1);
   });

@@ -146,11 +146,12 @@ describe('UPDATE, DELETE, ROLLBACK', () => {
     expect([scalar('SELECT COUNT(*) FROM big'), scalar('SELECT SUM(amount) FROM big')]).toEqual(before);
   });
 
-  test('un DELETE concurrent d une autre session fait echouer la tranche suivante : ORA-08177', () => {
+  test('une ligne deja modifiee est verrouillee ; le DELETE d une ligne pas encore atteinte fait echouer la tranche suivante : ORA-08177', () => {
     const other = db.connectAsSysdba().executor;
     let result = db.executeSqlSliced(executor, 'UPDATE big SET amount = 0', 1);
     expect(result.continuation).toBeDefined();
-    exec("DELETE FROM big WHERE id = 1", other);
+    expect(() => exec('DELETE FROM big WHERE id = 1', other)).toThrow(/ORA-00054/);
+    exec('DELETE FROM big WHERE id = 30000', other);
     expect(() => { while (result.continuation) result = result.continuation(); }).toThrow(/ORA-08177/);
   });
 

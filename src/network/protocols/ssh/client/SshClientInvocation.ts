@@ -1,4 +1,6 @@
+import { strerror } from '@/network/core/Errno';
 import type { ISshLocalFs } from '../ISshLocalFs';
+import { expandTilde } from '../SshPureUtils';
 import { sshPathOfWindowsFileName, windowsPathOfSshPath } from '../localFs/WindowsSshLocalFs';
 import { loadClientConfigOptions, SshClientSettings, type ClientConfigLocations } from './SshClientSettings';
 
@@ -19,6 +21,7 @@ export interface ClientInvocation {
   readonly localHostName: string;
   readonly uid: number;
   readonly layout: ClientPlatformLayout;
+  readonly cwd?: string;
 }
 
 export function linuxClientLayout(home: string): ClientPlatformLayout {
@@ -136,26 +139,60 @@ export function splitSshCommandLine(args: string[]): { positional: string[]; fla
   return { positional, flags };
 }
 
-export function missingIdentityWarnings(
-  identityFiles: readonly string[], exists: (file: string) => boolean,
-  shown: (file: string, index: number) => string = (file) => file,
-): string[] {
-  return identityFiles.flatMap((file, index) => (exists(file)
-    ? []
-    : [`Warning: Identity file ${shown(file, index)} not accessible: No such file or directory.`]));
+export interface ClientFileCall {
+  readonly flags: readonly string[];
+  readonly fs: ISshLocalFs;
+  readonly cwd: string;
+}
+
+export interface IdentityFileCall extends ClientFileCall {
+  readonly layout: ClientPlatformLayout;
+}
+
+function typedFiles(flags: readonly string[], letter: string): Array<{ readonly file: string; readonly at: number }> {
+  const found: Array<{ file: string; at: number }> = [];
+  for (let at = 0; at < flags.length; at += 1) {
+    if (flags[at].length !== 2 || flags[at][0] !== '-' || !SSH_VALUE_FLAGS.has(flags[at][1])) continue;
+    at += 1;
+    if (flags[at - 1][1] === letter && flags[at] !== undefined) found.push({ file: flags[at], at });
+  }
+  return found;
+}
+
+function identityPath(file: string, { fs, cwd, layout }: IdentityFileCall): string {
+  return fs.normalizePath(layout.localPathOf(expandTilde(file, layout.profileDirectory)), cwd);
+}
+
+export function missingIdentityWarnings(call: IdentityFileCall, typed: readonly string[] = call.flags): string[] {
+  const { flags, fs, layout } = call;
+  return typedFiles(flags, 'i').flatMap(({ file, at }) => {
+    const path = identityPath(file, call);
+    if (fs.resolveInode(path) !== null) return [];
+    return [`Warning: Identity file ${expandTilde(typed[at], layout.profileDirectory)} not accessible: ${fs.absenceOf?.(path) ?? strerror('ENOENT')}.`];
+  });
+}
+
+export function configFileFailure({ flags, fs, cwd }: ClientFileCall, typed: readonly string[] = flags): string | null {
+  const named = typedFiles(flags, 'F')[0];
+  if (named === undefined || named.file === 'none') return null;
+  const path = fs.normalizePath(named.file, cwd);
+  const refusal = fs.readRefusal?.(path) ?? (fs.readFile(path) === null ? strerror('ENOENT') : null);
+  return refusal === null ? null : `Can't open user config file ${typed[named.at]}: ${refusal}`;
 }
 
 export function resolveClientInvocation(invocation: ClientInvocation): SshClientSettings {
   const at = invocation.target.lastIndexOf('@');
   const typedHost = at >= 0 ? invocation.target.slice(at + 1) : invocation.target;
   const typedUser = at >= 0 ? invocation.target.slice(0, at) : null;
-  const { options, configFile } = commandLineOptions(invocation.flags);
+  const { flags, fs, layout, cwd = layout.home } = invocation;
+  const absent = new Set(typedFiles(flags, 'i').filter(({ file }) => fs.resolveInode(identityPath(file, { flags, fs, cwd, layout })) === null).map(({ at }) => at));
+  const { options, configFile } = commandLineOptions(flags.filter((_, index) => !absent.has(index) && !absent.has(index + 1)));
   const commandLine = typedUser === null ? options : [`user ${typedUser}`, ...options];
   const cliUser = commandLine.find((line) => line.startsWith('user '))?.slice('user '.length).trim();
   const locations: ClientConfigLocations = {
     userConfig: invocation.layout.userConfig,
     systemConfig: invocation.layout.systemConfig,
-    explicitConfig: configFile === null ? null : invocation.fs.normalizePath(configFile, invocation.layout.home),
+    explicitConfig: configFile === null ? null : fs.normalizePath(configFile, cwd),
   };
   const fromFiles = loadClientConfigOptions(
     invocation.fs,

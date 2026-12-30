@@ -34,7 +34,7 @@ const LIST_PAT = 'ip nat inside source list 1 interface GigabitEthernet0/1 overl
 const MAP_PAT = 'ip nat inside source route-map RM-ISP1 interface GigabitEthernet0/1 overload';
 const ping = (host: { executeCommand(c: string): Promise<string> }) => host.executeCommand('ping 198.51.100.10');
 const pingTo = (host: { executeCommand(c: string): Promise<string> }, ip: string) => host.executeCommand(`ping ${ip}`);
-const received = (out: string) => Number(/Received = (\d+)/.exec(out)?.[1] ?? '0');
+const received = (out: string) => out.match(/^Reply from \S+: bytes=/gm)?.length ?? 0;
 
 describe('ip nat inside source route-map', () => {
   it('witness: the list-based PAT translates both inside hosts', async () => {

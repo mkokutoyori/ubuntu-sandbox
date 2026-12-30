@@ -1,0 +1,13 @@
+# C8
+A customer whose wire is under review calls to ask about the delay. Which reply is most appropriate?
++ "Your payment is still being processed; we will contact you." | Vrai, neutre, et sans révéler aucun soupçon.
+- "Compliance has found suspicious elements in your account." | C'est prévenir le client.
+- "I cannot say, but you may wish to consult a criminal lawyer." | Une allusion suffit à alerter.
+- "We have sent a report, so the matter is out of our hands." | Révéler la déclaration est interdit.
+
+# C8
+A bank files a report in good faith. The customer is later cleared and sues for breach of confidentiality. What generally protects the bank?
++ Safe harbor provisions for good-faith reporting | La protection ne dépend pas de la culpabilité du client.
+- The customer's signature on the account opening form | Une clause contractuelle n'est pas le fondement de cette protection.
+- The fact that the report was never shown to anyone at all | Une déclaration est justement transmise à la CRF.
+- The bank's right to close any account without explanation | C'est une autre question.

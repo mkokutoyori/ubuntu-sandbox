@@ -150,7 +150,7 @@ describe('bail sur le fil', () => {
     const { srv, c1 } = await lab();
     await start(srv);
     await c1.executeCommand('sudo dhclient -6 eth0');
-    const resolv = await c1.executeCommand('cat /etc/resolv.conf');
+    const resolv = await c1.executeCommand('cat /run/systemd/resolve/resolv.conf');
     expect(resolv).toContain('2001:db8:53::1');
     expect(resolv).toContain('corp.example');
   });

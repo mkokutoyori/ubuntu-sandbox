@@ -1,0 +1,20 @@
+# C3
+Un même employé crée les fournisseurs dans le système et approuve le paiement de leurs factures. Quel risque cette organisation fait-elle surtout courir ?
++ Des paiements à un fournisseur fictif. | Il peut créer un faux fournisseur, puis se payer lui-même : deux tâches incompatibles sont réunies.
+- Des livraisons incomplètes non signalées. | Ce risque concerne la réception, qu'il n'assure pas.
+- Des achats inutiles pour l'organisation. | Ce risque relève de la demande et de son approbation.
+- Des remises commerciales insuffisantes. | Il relève de la négociation et de la mise en concurrence.
+
+# C3
+Une attaque a bloqué les serveurs d'une société pendant deux jours. Tout fonctionne de nouveau, et l'équipe est passée au projet suivant. Quelle étape de la gestion des incidents manque ?
++ L'analyse de l'incident et de ses leçons. | Sans elle, la cause demeure et l'incident peut se reproduire.
+- La détection de l'incident. | Elle a eu lieu : l'équipe a réagi à l'attaque.
+- Le confinement de l'incident. | Il précède la remise en service, qui a été réussie.
+- Le rétablissement des serveurs. | L'énoncé dit que tout fonctionne de nouveau.
+
+# C3
+Un courriel, qui semble venir d'un fournisseur connu, demande de payer désormais sur un nouveau compte bancaire. Quel contrôle est le plus efficace ?
++ Appeler le fournisseur au numéro déjà enregistré. | La vérification passe par une autre voie, que l'expéditeur du courriel ne maîtrise pas.
+- Répondre au courriel pour demander une confirmation. | La réponse arriverait à celui qui a envoyé le courriel, donc peut-être au fraudeur.
+- Vérifier que le logo et la signature sont corrects. | Ils se copient sans peine.
+- Payer un petit montant d'abord, puis le reste. | Un fraudeur encaissera le premier paiement, puis le second.

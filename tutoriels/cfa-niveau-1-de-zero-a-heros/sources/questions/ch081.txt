@@ -1,0 +1,17 @@
+# L3
+Quelle entreprise convient le mieux à un rachat avec levier ?
++ Un fabricant d'emballages mûr, aux flux stables | Ses flux peuvent rembourser une dette importante.
+- Une start-up de biotechnologie sans revenus | Elle ne pourrait pas payer d'intérêts.
+- Un studio de cinéma aux résultats très irréguliers | Une mauvaise année suffirait à provoquer un défaut.
+
+# L3
+Un fonds achète une entreprise 300, dont 200 de dette. Quatre ans après, elle vaut 380 et la dette est de 140. Quel est le MOIC ?
++ 2,40 | On compare ce que vaut la part du fonds à ce qu'il a apporté, soit 300 − 200 = 100 : (380 − 140) ÷ 100.
+- 1,27 | C'est la hausse de l'entreprise, sans le levier.
+- 3,80 | On a oublié la dette restante.
+
+# L3
+Quelle sortie offre souvent le meilleur prix grâce à des synergies ?
++ La vente à un industriel du secteur | Il peut supprimer des coûts en double, et payer pour cela.
+- La recapitalisation | Le fonds reste propriétaire : ce n'est pas une vraie sortie.
+- La vente à un autre fonds | Il n'a en général pas de synergies à payer.

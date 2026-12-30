@@ -27,8 +27,10 @@
  *   4. Egress: strip or add 802.1Q tag based on egress port mode
  */
 
+import { registerDeviceFamily } from './deviceFamilies';
 import { primaryShellKindFor } from '@/shell/shellKind';
 import { AdditionalRsaHostKey } from '../protocols/ssh/server/SshdRsaHostKey';
+import { DeviceHostKey, type DeviceHostKeySpec } from '../protocols/ssh/server/DeviceHostKey';
 import { millisecondsSinceUtcMidnight, simulationDate, simulationNowMs } from '@/network/core/SystemClock';
 
 import { SSH_SERVER_IDENTIFICATION } from '@/network/protocols/ssh/serverIdentification';
@@ -66,7 +68,7 @@ import { SshServerHandler } from '../protocols/ssh/server/SshServerHandler';
 import { RouterSshServerContext } from '../protocols/ssh/server/RouterSshServerContext';
 import type { RouterSftpSource } from '../protocols/ssh/sftp/RouterSftpFileSystem';
 import type { SshServerConfig } from '../protocols/ssh/server/ISshServerContext';
-import { SshHostKey, type SshKeyAlgorithm } from '../protocols/ssh/SshHostKey';
+import type { SshHostKey } from '../protocols/ssh/SshHostKey';
 import type { SshTransportPolicy } from '../protocols/ssh/server/ISshServerContext';
 import { CrossVendorSshHost } from '../protocols/ssh/server/CrossVendorSshHost';
 import type { SshExecTarget } from '../protocols/ssh/server/SshExecTarget';
@@ -133,7 +135,9 @@ import { CiscoHttpService } from './router/management/CiscoHttpService';
 import { SnmpService } from './router/management/SnmpService';
 import { PortMirror, type MirrorDirection, type MirrorSession } from './switch/PortMirror';
 import { compactVlanList } from './shells/cli/vlanList';
-import { ACLEngine } from './router/ACLEngine';
+import { sourceProbePacket, type ACLEngine } from './router/ACLEngine';
+import { createDeviceAclEngine } from './router/deviceAclEngine';
+import { iosVtyBanners, type VtyBanners } from './router/vty/vtyBanners';
 import { NetworkOsCredentialStore } from './router/aaa/NetworkOsCredentialStore';
 import { SshSessionRegistry } from './router/aaa/SshSessionRegistry';
 import { RouterSshKnownHosts } from './router/ssh/RouterSshKnownHosts';
@@ -644,7 +648,7 @@ export abstract class Switch extends Equipment {
       this.syncManagementListeners();
       return this.getTcpStack().handleIp(`Vlanif${inVlan}`, sourceIP, pkt);
     },
-    deliverLocalUdp: (sourceIP, destinationPort, sourcePort, payload) => {
+    deliverLocalUdp: (sourceIP, destinationPort, sourcePort, payload, destinationIP) => {
       // Le port 123 va au moteur NTP, exactement comme sur un routeur.
       // Sans cet aiguillage, un commutateur configure en client NTP
       // emettrait ses requetes et n'entendrait jamais la reponse.
@@ -663,7 +667,7 @@ export abstract class Switch extends Equipment {
         return true;
       }
       if (destinationPort === UDP_PORT_SNMP && this._snmpAgent) {
-        const svi = this.getSvis().find((s) => s.ip);
+        const svi = this.getSvis().find((candidate) => candidate.ip?.equals(destinationIP)) ?? this.getSvis().find((candidate) => candidate.ip);
         if (svi && svi.ip) {
           this._snmpAgent.handleUdp(`Vlanif${svi.vlan}`, sourceIP, {
             type: 'udp', sourcePort, destinationPort,
@@ -717,40 +721,26 @@ export abstract class Switch extends Equipment {
     this.dhcpServer.setClock(() => this.getSystemClockMs());
   }
 
+  private securityVlanOf(portName: string, frame: EthernetFrame): number {
+    const cfg = this.switchportConfigs.get(portName);
+    if (!cfg) return 1;
+    const tag = (frame as TaggedEthernetFrame).dot1q?.vid;
+    if (cfg.mode === 'access' || cfg.mode === 'dot1q-tunnel') return tag !== undefined && tag === cfg.voiceVlan ? tag : cfg.accessVlan;
+    return tag || (cfg.mode === 'hybrid' ? cfg.hybridPvid ?? 1 : cfg.trunkNativeVlan);
+  }
+
   private initPortSecurity(): void {
-    // React to violations on our own ports: log + auto err-disable book-keeping.
+    for (const [name, port] of this.ports) port.setSecurityVlanResolver((frame) => this.securityVlanOf(name, frame));
     this.psecUnsubscribers.push(this.getBus().subscribeWhere(
       'port.security.violation',
       (p) => p.deviceId === this.id,
       (e) => {
-        const { portName, mac, mode, action } = e.payload;
-        const ts = simulationDate().toISOString();
-        this.snoopingLog.push(
-          `*${ts}: %PORT_SECURITY-2-PSECURE_VIOLATION: Security violation occurred,` +
-          ` caused by MAC address ${mac.toString().toLowerCase()} on port ${portName}` +
-          ` (mode=${mode}, action=${action})`,
-        );
+        const { portName, action } = e.payload;
         if (action === 'shutdown') {
           this.psecErrDisabledPorts.add(portName);
           this.psecErrDisableTimestamps.set(portName, simulationNowMs());
           if (this.psecRecoverySec > 0) this.ensurePsecRecoveryTimer();
         }
-      },
-    ));
-
-    // React to sticky-saved on our own ports: the running-config dirty
-    // bit is implicit (NVRAM is rebuilt from PortSecurity on each
-    // `getRunningConfig`), but we still log it so `show logging` shows
-    // the trail just like real IOS does.
-    this.psecUnsubscribers.push(this.getBus().subscribeWhere(
-      'port.security.sticky-saved',
-      (p) => p.deviceId === this.id,
-      (e) => {
-        const { portName, mac } = e.payload;
-        const ts = simulationDate().toISOString();
-        this.snoopingLog.push(
-          `*${ts}: %PORT_SECURITY-6-STICKY_LEARN: ${portName} learned sticky MAC ${mac.toString().toLowerCase()}`,
-        );
       },
     ));
 
@@ -894,7 +884,7 @@ export abstract class Switch extends Equipment {
       return;
     }
     if (this.dhcpSnooping.vlans.size > 0 && !this.dhcpSnooping.vlans.has(entry.vlan)) return;
-    if (this.dhcpSnooping.trustedPorts.has(entry.port)) return;
+    if (this.dhcpSnooping.trustedPorts.has(this.logicalPortOf(entry.port))) return;
     this.upsertSnoopingBinding({
       macAddress: entry.mac,
       ipAddress: ip,
@@ -910,6 +900,8 @@ export abstract class Switch extends Equipment {
     // (ACK installs, RELEASE removes) — see the DHCP inspection step in
     // handleFrame. No cross-machine bus subscription.
   }
+
+  protected logicalPortOf(portName: string): string { return portName; }
 
   private stormControlDrops(
     portName: string, frame: EthernetFrame, ingressVlan: number, isMulticast: boolean,
@@ -1286,7 +1278,11 @@ export abstract class Switch extends Equipment {
   inheritAggregateSwitchport(aggregate: string, member: string): void {
     const source = this.switchportConfigs.get(aggregate);
     const cible = this.switchportConfigs.get(member);
-    if (!source || !cible) return;
+    if (!cible) return;
+    if (!source) {
+      this.switchportConfigs.set(aggregate, { ...this.ensureAggregateSwitchportConfig(aggregate), ...cible, trunkAllowedVlans: cible.trunkAllowedVlans.clone() });
+      return;
+    }
     cible.trunkAllowedVlans = source.trunkAllowedVlans.clone();
     cible.trunkNativeVlan = source.trunkNativeVlan;
     cible.hybridPvid = source.hybridPvid;
@@ -1370,6 +1366,8 @@ export abstract class Switch extends Equipment {
     return true;
   }
 
+  protected accessVlanChanged(_portName: string): void {}
+
   setSwitchportAccessVlan(portName: string, vlanId: number): boolean {
     const cfg = this.switchportConfigs.get(portName);
     if (!cfg) return false;
@@ -1389,6 +1387,7 @@ export abstract class Switch extends Equipment {
 
     this.flushDynamicMacsOnPort(portName, 'access-vlan-change');
 
+    this.accessVlanChanged(portName);
     this.mvrpTopologyChanged();
     Logger.info(this.id, 'switch:access-vlan', `${this.name}: ${portName} access VLAN ${vlanId}`);
     return true;
@@ -1720,7 +1719,12 @@ export abstract class Switch extends Equipment {
   }
 
   getVaclEngine(): ACLEngine {
-    if (!this.vaclEngine) this.vaclEngine = new ACLEngine();
+    this.vaclEngine ??= createDeviceAclEngine({
+      id: this.id,
+      nowMs: () => this.getSystemClockMs(),
+      wallClockAt: (instant) => new Date(this._deviceClock.readingAt(instant.getTime()).localMs),
+      timeRanges: () => getSecurityConfig(this).timeRanges,
+    });
     return this.vaclEngine;
   }
 
@@ -2593,7 +2597,7 @@ export abstract class Switch extends Equipment {
       const arp = frame.payload as ARPPacket;
       if (arp && arp.type === 'arp') {
         const passed = this.arpInspectionPipeline.process({
-          ingressPort: portName,
+          ingressPort: this.logicalPortOf(portName),
           vlan: ingressVlan,
           senderIp: arp.senderIP,
           senderMac: arp.senderMAC,
@@ -2633,7 +2637,7 @@ export abstract class Switch extends Equipment {
     // ─── Step 1.6: DHCP Snooping (untrusted ports: rate limit, verify-mac, drop server replies)
     if (this.dhcpSnooping.enabled
         && (this.dhcpSnooping.vlans.size === 0 || this.dhcpSnooping.vlans.has(ingressVlan))
-        && !this.dhcpSnooping.trustedPorts.has(portName)
+        && !this.dhcpSnooping.trustedPorts.has(this.logicalPortOf(portName))
         && frame.etherType === ETHERTYPE_IPV4) {
       const ip = frame.payload as IPv4Packet | undefined;
       if (ip && ip.type === 'ipv4' && ip.protocol === IP_PROTO_UDP) {
@@ -2667,8 +2671,8 @@ export abstract class Switch extends Equipment {
               `on untrusted port ${portName} VLAN ${ingressVlan}`,
             );
             Logger.warn(this.id, 'switch:dhcp-snooping-mac-mismatch',
-              `${this.name}: dropped DHCP client message (chaddr ${dhcp.chaddr} != source MAC ${frame.srcMAC}) ` +
-              `on untrusted ${portName} (VLAN ${ingressVlan})`);
+              `DHCP_SNOOPING drop message because the chaddr doesn't match source mac, message type: ${msgType ?? 'unknown'}, `
+              + `chaddr: ${MACAddress.tryParse(dhcp.chaddr)?.toCiscoString() ?? dhcp.chaddr}, MAC sa: ${frame.srcMAC.toCiscoString()}`);
             return;
           }
 
@@ -2680,8 +2684,7 @@ export abstract class Switch extends Equipment {
               `on untrusted port ${portName} VLAN ${ingressVlan}`,
             );
             Logger.warn(this.id, 'switch:dhcp-snooping-drop',
-              `${this.name}: dropped DHCP server message (${msgType ?? 'unknown'}) from ` +
-              `${frame.srcMAC} on untrusted ${portName} (VLAN ${ingressVlan})`);
+              `DHCP_SNOOPING drop message on untrusted port, message type: ${msgType ?? 'unknown'}, MAC sa: ${frame.srcMAC.toCiscoString()}`);
             return;
           }
           this.dhcpSnoopingForwarded++;
@@ -2715,10 +2718,9 @@ export abstract class Switch extends Equipment {
       }
     } else if (!existing || existing.type === 'dynamic') {
       // MAC move detection: if MAC exists on a different port
-      if (existing && existing.type === 'dynamic' && existing.port !== portName) {
+      if (existing && existing.type === 'dynamic' && existing.port !== portName && !this.shareAggregate(existing.port, portName)) {
         this.macMoveCount++;
-        Logger.warn(this.id, 'switch:mac-move',
-          `${this.name}: MAC ${srcMAC} moved from ${existing.port} to ${portName} (VLAN ${ingressVlan})`);
+        Logger.warn(this.id, 'switch:mac-move', this.macMoveMessage(srcMAC, ingressVlan, existing.port, portName));
       }
       const isNew = !existing;
       this.macTable.set(macKey, {
@@ -2959,6 +2961,14 @@ export abstract class Switch extends Equipment {
 
   // ─── Flood within VLAN ────────────────────────────────────────────
 
+  protected shareAggregate(_first: string, _second: string): boolean {
+    return false;
+  }
+
+  protected macMoveMessage(mac: string, vlan: number, from: string, to: string): string {
+    return `${this.name}: MAC ${mac} moved from ${from} to ${to} (VLAN ${vlan})`;
+  }
+
   protected aggregationEgressPort(
     portName: string, _frame: EthernetFrame, _ingressPort?: string,
   ): string | null {
@@ -3142,7 +3152,9 @@ export abstract class Switch extends Equipment {
 
   /** Bridge base MAC — shared by every SVI, like real Catalyst hardware. */
   private vtyBlock() {
-    return this._getVtyLineConfig().all()[0];
+    const lines = this._getVtyLineConfig();
+    const next = this.getSshSessionRegistry().prochaineLigne();
+    return (next == null ? undefined : lines.blocPourLigne(next)) ?? lines.all()[0];
   }
 
   createVtyShell(user?: string): TelnetVtyShell & { getCompletions(line: string): string[] } {
@@ -3180,9 +3192,9 @@ export abstract class Switch extends Equipment {
 
   protected getVtyDebugSource(): VtyDebugSource | null { return null; }
 
-  private _sshHostKeyCache: { readonly tag: string; readonly key: SshHostKey } | null = null;
+  private readonly deviceHostKey = new DeviceHostKey();
 
-  protected sshHostKeySpec(): { algorithm: SshKeyAlgorithm; bits?: number } {
+  protected sshHostKeySpec(): DeviceHostKeySpec {
     return { algorithm: 'ssh-ed25519' };
   }
 
@@ -3198,12 +3210,7 @@ export abstract class Switch extends Equipment {
   }
 
   private sshHostKey(): SshHostKey {
-    const spec = this.sshHostKeySpec();
-    const tag = `${spec.algorithm}:${spec.bits ?? ''}:${this.getHostname()}`;
-    if (this._sshHostKeyCache?.tag !== tag) {
-      this._sshHostKeyCache = { tag, key: SshHostKey.generate(this.getHostname(), spec.algorithm, spec.bits) };
-    }
-    return this._sshHostKeyCache.key;
+    return this.deviceHostKey.keyFor(this.getHostname(), this.sshHostKeySpec());
   }
 
   private _keypairService: KeypairService | null = null;
@@ -3335,6 +3342,10 @@ export abstract class Switch extends Equipment {
     }, () => this.sshServerLimits()));
   }
 
+  protected vtyBanners(): VtyBanners { return iosVtyBanners((kind) => this.getBanner(kind)); }
+
+  protected vtyAuthHeader(): string | null { return 'User Access Verification'; }
+
   private buildTelnetServerHandler(): TelnetServerHandler {
     return new TelnetServerHandler(new RouterTelnetServerContext({
       hostname: () => this.getHostname(),
@@ -3349,9 +3360,9 @@ export abstract class Switch extends Equipment {
           ? { value: block.linePassword, algo: block.linePasswordAlgo ?? 'plain' }
           : null;
       },
-      authHeader: () => null,
-      loginBanner: () => this.getBanner('login') || null,
-      motd: () => this.getBanner('motd') || null,
+      authHeader: () => this.vtyAuthHeader(),
+      loginBanner: () => this.vtyBanners().beforeLogin,
+      motd: () => this.vtyBanners().afterLogin,
       admit: (ip, localIp) => this.vtyAdmissionVerdict('telnet', ip, localIp),
       authenticateLocal: (user, password) =>
         this.accountAdmits(user, 'telnet') && this.getCredentialStore().authenticate(user, password),
@@ -3389,6 +3400,8 @@ export abstract class Switch extends Equipment {
       lines: () => this._getVtyLineConfig(),
       evaluateAcl: (name, packet) => this.getVaclEngine().evaluateACLByName(name, packet),
       localIp: () => this.getSvis().find((svi) => svi.ip)?.ip?.toString() ?? null,
+      hasFreeLine: () => this.getSshSessionRegistry().hasFreeLine(),
+      ligneCandidate: () => this.getSshSessionRegistry().prochaineLigne(),
       serverAcl: (transport) => (transport === 'telnet'
         ? getManagementService(this)?.getTelnet().acl ?? null
         : null),
@@ -3432,6 +3445,8 @@ export abstract class Switch extends Equipment {
     const m = /^Vlan(?:if)?(\d+)$/i.exec(name);
     return m ? Number(m[1]) : null;
   }
+
+  protected layerThreePort(name: string): Port | undefined { return this.sviPort(name) ?? this.getPort(name); }
 
   private sviPort(name: string): Port | undefined {
     const vlan = this.sviVlanOf(name);
@@ -3488,7 +3503,7 @@ export abstract class Switch extends Equipment {
       id: this.id,
       name: this.name,
       getHostname: () => this.getHostname(),
-      getPort: (n: string) => this.sviPort(n) ?? this.getPort(n),
+      getPort: (n: string) => this.layerThreePort(n),
       getPorts: () => [...this.getPorts(), ...this.sviPorts()],
       sendFrame: (portName: string, frame: EthernetFrame) => { this.sendFrame(portName, frame); },
       resolveRoute: (targetIp: string) => {
@@ -3867,6 +3882,7 @@ export abstract class Switch extends Equipment {
 
   override dispose(): void {
     this.getLoggingConfig()?.detachFromBus();
+    (this.shell as unknown as VtyStreamShell).releaseCommandTable?.();
     super.dispose();
   }
 
@@ -4074,6 +4090,9 @@ export abstract class Switch extends Equipment {
   }
   _getDHCPSnoopingLog(): readonly string[] { return this.snoopingLog; }
   _getSnoopingBindings(): DHCPSnoopingBinding[] { return this.snoopingBindings; }
+  _restoreSnoopingBindings(bindings: readonly DHCPSnoopingBinding[]): void {
+    for (const binding of bindings) this.upsertSnoopingBinding({ ...binding });
+  }
   _getSnoopingLog(): string[] { return this.snoopingLog; }
   _addSnoopingLog(msg: string): void { this.snoopingLog.push(msg); }
   _getInterfaceDescriptions(): Map<string, string> { return this.interfaceDescriptions; }
@@ -4098,11 +4117,11 @@ export abstract class Switch extends Equipment {
     if (sec.cryptoKeys.length === 0) {
       sec.cryptoKeys.push({
         label: `${this.getHostname()}.${this.getDomainName() ?? ''}`,
-        modulus: 512, general: true, generatedAtMs: simulationNowMs(),
+        modulus: 512, usage: 'general', generatedAtMs: simulationNowMs(),
       });
     }
   }
-  hasRsaKeys(): boolean { return getSecurityConfig(this).cryptoKeys.length > 0; }
+  hasRsaKeys(): boolean { return getSecurityConfig(this).sshKeyPair() !== undefined; }
   /** @internal `ip default-gateway` (L2 switch management route). */
   _setDefaultGateway(ip: string): void { this._ipDefaultGateway = ip; }
   getDefaultGateway(): string { return this._ipDefaultGateway; }
@@ -4257,6 +4276,7 @@ export abstract class Switch extends Equipment {
     const retired = this.shell as unknown as VtyStreamShell & { getLoggingConfig?: () => { detachFromBus(): void } };
     retired.getLoggingConfig?.().detachFromBus();
     retired.releaseDebugSource?.();
+    retired.releaseCommandTable?.();
   }
 
   /**
@@ -4431,6 +4451,7 @@ export abstract class Switch extends Equipment {
       getSysDescr: () => `Cisco IOS Software, ${this.name}`,
       getSysObjectId: () => '1.3.6.1.4.1.9.1.716',
       sendUdpDatagram: (request) => this.sendUdpDatagram(request),
+      evaluateAclPermit: (aclName, sourceIp) => this.getVaclEngine().evaluateACLByName(aclName, sourceProbePacket(new IPAddress(sourceIp))) === 'permit',
     }, () => this.getBus(), () => this.getScheduler());
     agent.start();
     this._snmpAgent = agent;
@@ -4921,3 +4942,5 @@ export abstract class Switch extends Equipment {
     }
   }
 }
+
+registerDeviceFamily('Switch', Switch);

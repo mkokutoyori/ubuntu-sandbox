@@ -20,37 +20,49 @@
 import {
   bytesToBase64, base64ToBytes, utf8ToBytes, bytesToUtf8, bytesToHex, hexToBytes, bytesToFileText, fileTextToBytes,
 } from '@/crypto/encoding';
-import { aesCbcEncrypt, aesCbcDecrypt, tripleDesCbcEncrypt, tripleDesCbcDecrypt, desCbcEncrypt, desCbcDecrypt } from '@/crypto/cipher';
-import { pbkdf2, evpBytesToKey } from '@/crypto/kdf';
-import { SHA256 } from '@/crypto/hash';
+import { cipherNamed } from '@/crypto/cipher/namedCiphers';
+import { evpBytesToKey } from '@/crypto/kdf';
 import type { X509Certificate, X509CertificateFields } from './X509Certificate';
-import { der, children, expectTag, integerValue, parseDer, TAG } from './der/Asn1';
+import { parseDer } from './der/Asn1';
 import { encodeCrl, decodeCrl } from './der/CrlDer';
 import { encodeCertificateRequest, decodeCertificateRequest } from './der/CsrDer';
-import { encodeCertificate, decodeCertificate } from './der/X509Der';
+import type { DsaDomain } from '@/crypto/dsa';
+import type { DhParameters } from '@/crypto/dh/keys';
+import { materialToPublicKey, publicKeyToMaterial } from '@/crypto/rsa';
+import { encodeCertificate, decodeCertificate, decodeRsaPublicKey, encodeRsaPublicKey, dhParametersFrom, dsaDomainFrom, encodeDhParameters, encodeDsaDomain } from './der/X509Der';
 import { encryptPrivateKeyPkcs8, decryptPrivateKeyPkcs8, type KeyEncryptionCipher } from './der/EncryptedKeyDer';
 import {
-  encodePrivateKeyPkcs8, decodePrivateKeyPkcs8, encodeRsaPrivateKeyPkcs1, decodeRsaPrivateKeyPkcs1,
+  encodePrivateKeyPkcs8, decodePrivateKeyPkcs8, encodeDsaPrivateKey, encodeRsaPrivateKeyPkcs1, decodeDsaPrivateKey, decodeRsaPrivateKeyPkcs1,
   encodeEcPrivateKeySec1, decodeEcPrivateKeySec1, encodePublicKeySpki, decodePublicKeySpki,
 } from './der/KeyDer';
+import { decodeTrustedCertificate, encodeTrustedCertificate } from './CertificateTrust';
 import type { PkiPrivateKey, PkiPublicKey, PkiSignatureAlgorithm } from './PkiKeyPair';
 import { CertificateRevocationList, type CrlFields } from './CertificateRevocationList';
 
 export type PemLabel =
   | 'CERTIFICATE'
+  | 'TRUSTED CERTIFICATE'
+  | 'X509 CERTIFICATE'
   | 'PRIVATE KEY'
   | 'RSA PRIVATE KEY'
   | 'EC PRIVATE KEY'
+  | 'DSA PRIVATE KEY'
+  | 'DSA PARAMETERS'
+  | 'X9.42 DH PARAMETERS'
   | 'ENCRYPTED PRIVATE KEY'
   | 'PUBLIC KEY'
   | 'RSA PUBLIC KEY'
+  | 'RSA-PSS PUBLIC KEY'
+  | 'RSA-PSS PRIVATE KEY'
   | 'EC PARAMETERS'
   | 'CERTIFICATE REQUEST'
   | 'NEW CERTIFICATE REQUEST'
   | 'X509 CRL'
   | 'OCSP REQUEST'
   | 'OCSP RESPONSE'
-  | 'DH PARAMETERS';
+  | 'DH PARAMETERS'
+  | 'PKCS7'
+  | 'CMS';
 
 const LINE_WIDTH = 64;
 
@@ -141,18 +153,27 @@ export function certToPem(cert: X509Certificate): string {
   return armourBytes('CERTIFICATE', encodeCertificate(cert));
 }
 
+export function trustedCertToPem(cert: X509Certificate): string {
+  return armourBytes('TRUSTED CERTIFICATE', encodeTrustedCertificate(cert));
+}
+
 export function pemToCert(pem: string): X509Certificate | null {
-  const bytes = unarmourBytes(pem, 'CERTIFICATE');
+  const label = (/-----BEGIN ((?:TRUSTED |X509 )?CERTIFICATE)-----/.exec(pem)?.[1] ?? 'CERTIFICATE') as PemLabel;
+  const bytes = unarmourBytes(pem, label);
   if (bytes === null) return null;
   try {
     if (bytes[0] === 0x7b) {
       const legacy = JSON.parse(bytesToUtf8(bytes)) as X509Certificate;
       return typeof legacy.subject === 'string' && typeof legacy.serialNumber === 'string' ? legacy : null;
     }
-    return decodeCertificate(bytes);
+    return label === 'TRUSTED CERTIFICATE' ? decodeTrustedCertificate(bytes) : decodeCertificate(bytes);
   } catch {
     return null;
   }
+}
+
+export function fileTextToCert(text: string): X509Certificate | null {
+  return pemToCert(isDerText(text) ? armourDer(text, 'CERTIFICATE') : text);
 }
 
 /**
@@ -163,7 +184,7 @@ export function pemToCert(pem: string): X509Certificate | null {
  */
 export function splitPemChain(pem: string): string[] {
   const blocs: string[] = [];
-  const re = /-----BEGIN ([A-Z0-9 ]+)-----[\s\S]*?-----END \1-----/g;
+  const re = /-----BEGIN ([A-Z0-9. ]+)-----[\s\S]*?-----END \1-----/g;
   for (const m of pem.matchAll(re)) blocs.push(m[0]);
   return blocs;
 }
@@ -185,15 +206,32 @@ export function pemToCertChain(pem: string): X509Certificate[] {
  * `genrsa -traditional` demande encore.
  */
 export function privateKeyToPem(key: PkiPrivateKey, traditional = false): string {
-  if (!traditional || key.algorithm === 'ed25519') return armourBytes('PRIVATE KEY', encodePrivateKeyPkcs8(key));
-  return key.algorithm === 'ecdsa'
-    ? armourBytes('EC PRIVATE KEY', encodeEcPrivateKeySec1(key.material))
-    : armourBytes('RSA PRIVATE KEY', encodeRsaPrivateKeyPkcs1(key.material));
+  const form = traditional ? traditionalFormOf(key) : null;
+  return form === null ? armourBytes('PRIVATE KEY', encodePrivateKeyPkcs8(key)) : armourBytes(form.label, form.encode(key));
 }
+
+interface TraditionalForm {
+  readonly label: Extract<PemLabel, 'RSA PRIVATE KEY' | 'RSA-PSS PRIVATE KEY' | 'EC PRIVATE KEY' | 'DSA PRIVATE KEY'>;
+  readonly encode: (key: PkiPrivateKey) => Uint8Array;
+  readonly decode: (bytes: Uint8Array) => PkiPrivateKey;
+}
+
+const TRADITIONAL_FORMS: Readonly<Partial<Record<PkiPrivateKey['algorithm'], TraditionalForm>>> = {
+  rsa: { label: 'RSA PRIVATE KEY', encode: encodeRsaPrivateKeyPkcs1, decode: decodeRsaPrivateKeyPkcs1 },
+  ecdsa: { label: 'EC PRIVATE KEY', encode: encodeEcPrivateKeySec1, decode: decodeEcPrivateKeySec1 },
+  dsa: { label: 'DSA PRIVATE KEY', encode: encodeDsaPrivateKey, decode: decodeDsaPrivateKey },
+};
+
+function traditionalFormOf(key: PkiPrivateKey): Pick<TraditionalForm, 'label' | 'encode'> | null {
+  const form = TRADITIONAL_FORMS[key.algorithm] ?? null;
+  return form === null || key.pss === undefined ? form : { ...form, label: 'RSA-PSS PRIVATE KEY' };
+}
+
+export const hasTraditionalForm = (key: PkiPrivateKey): boolean => key.pss === undefined && traditionalFormOf(key) !== null;
 
 export function pemToPrivateKey(pem: string): PkiPrivateKey | null {
   const decoders: readonly [PemLabel, (bytes: Uint8Array) => PkiPrivateKey][] = [
-    ['PRIVATE KEY', decodePrivateKeyPkcs8], ['RSA PRIVATE KEY', decodeRsaPrivateKeyPkcs1], ['EC PRIVATE KEY', decodeEcPrivateKeySec1],
+    ['PRIVATE KEY', decodePrivateKeyPkcs8], ...Object.values(TRADITIONAL_FORMS).map(({ label, decode }): [PemLabel, typeof decode] => [label, decode]),
   ];
   for (const [label, decode] of decoders) {
     const bytes = unarmourBytes(pem, label);
@@ -235,68 +273,32 @@ export function encryptedPrivateKeyToPem(
   return armourBytes('ENCRYPTED PRIVATE KEY', encryptPrivateKeyPkcs8(key, passphrase, random, undefined, cipher));
 }
 
-const TRADITIONAL_CIPHERS: Readonly<Record<string, { readonly keyLength: number; readonly ivLength: number }>> = {
-  'AES-128-CBC': { keyLength: 16, ivLength: 16 },
-  'AES-192-CBC': { keyLength: 24, ivLength: 16 },
-  'AES-256-CBC': { keyLength: 32, ivLength: 16 },
-  'DES-EDE3-CBC': { keyLength: 24, ivLength: 8 },
-  'DES-CBC': { keyLength: 8, ivLength: 8 },
-};
-
-const EIGHT_BYTE_BLOCK_CIPHERS: Readonly<Record<string, {
-  readonly seal: (key: Uint8Array, iv: Uint8Array, data: Uint8Array) => Uint8Array;
-  readonly open: (key: Uint8Array, iv: Uint8Array, data: Uint8Array) => Uint8Array;
-}>> = {
-  'DES-EDE3-CBC': { seal: tripleDesCbcEncrypt, open: tripleDesCbcDecrypt },
-  'DES-CBC': { seal: desCbcEncrypt, open: desCbcDecrypt },
-};
-
-function traditionalSeal(name: string, key: Uint8Array, iv: Uint8Array, data: Uint8Array): Uint8Array {
-  const eightByte = EIGHT_BYTE_BLOCK_CIPHERS[name];
-  if (eightByte) {
-    const pad = 8 - (data.length % 8);
-    const padded = new Uint8Array(data.length + pad);
-    padded.set(data, 0);
-    padded.fill(pad, data.length);
-    return eightByte.seal(key, iv, padded);
-  }
-  return aesCbcEncrypt(key, iv, data);
-}
-
-function traditionalOpen(name: string, key: Uint8Array, iv: Uint8Array, data: Uint8Array): Uint8Array {
-  const eightByte = EIGHT_BYTE_BLOCK_CIPHERS[name];
-  if (!eightByte) return aesCbcDecrypt(key, iv, data);
-  const padded = eightByte.open(key, iv, data);
-  const pad = padded[padded.length - 1];
-  if (pad === 0 || pad > 8) throw new Error('bad padding');
-  for (let i = padded.length - pad; i < padded.length; i++) if (padded[i] !== pad) throw new Error('bad padding');
-  return padded.subarray(0, padded.length - pad);
-}
-
 export function traditionalEncryptedKeyToPem(
-  key: PkiPrivateKey, passphrase: string, cipher: KeyEncryptionCipher | 'des-cbc', random: (n: number) => Uint8Array,
+  key: PkiPrivateKey, passphrase: string, cipher: KeyEncryptionCipher, random: (n: number) => Uint8Array,
 ): string {
   const name = cipher.toUpperCase();
-  const spec = TRADITIONAL_CIPHERS[name];
-  const iv = random(spec.ivLength);
-  const derived = evpBytesToKey(utf8ToBytes(passphrase), iv.subarray(0, 8), spec.keyLength);
-  const plain = key.algorithm === 'ecdsa' ? encodeEcPrivateKeySec1(key.material) : encodeRsaPrivateKeyPkcs1(key.material);
-  const body = bytesToBase64(traditionalSeal(name, derived, iv, plain));
+  const spec = cipherNamed(cipher);
+  if (spec === undefined) throw new Error(`unknown cipher ${cipher}`);
+  const iv = random(spec.ivLen);
+  const derived = evpBytesToKey(utf8ToBytes(passphrase), iv.subarray(0, 8), spec.keyLen);
+  const form = traditionalFormOf(key);
+  if (form === null) throw new Error(`no traditional form for a ${key.algorithm} key`);
+  const { label } = form;
+  const body = bytesToBase64(spec.seal(derived, iv, form.encode(key)));
   const lines = body.match(/.{1,64}/g) ?? [];
-  const label = key.algorithm === 'ecdsa' ? 'EC PRIVATE KEY' : 'RSA PRIVATE KEY';
   return `-----BEGIN ${label}-----\nProc-Type: 4,ENCRYPTED\nDEK-Info: ${name},${bytesToHex(iv).toUpperCase()}\n\n${lines.join('\n')}\n-----END ${label}-----\n`;
 }
 
 function traditionalEncryptedKeyFromPem(pem: string, passphrase: string): PkiPrivateKey | null {
-  const match = /-----BEGIN (RSA|EC) PRIVATE KEY-----\s*Proc-Type: 4,ENCRYPTED\s*DEK-Info: ([A-Z0-9-]+),([0-9A-Fa-f]+)\s*([\s\S]*?)-----END \1 PRIVATE KEY-----/.exec(pem);
+  const match = /-----BEGIN ((?:RSA|EC|DSA) PRIVATE KEY)-----\s*Proc-Type: 4,ENCRYPTED\s*DEK-Info: ([A-Z0-9-]+),([0-9A-Fa-f]+)\s*([\s\S]*?)-----END \1-----/.exec(pem);
   if (!match) return null;
-  const spec = TRADITIONAL_CIPHERS[match[2]];
-  if (!spec) return null;
+  const spec = cipherNamed(match[2]);
+  if (spec === undefined) return null;
   try {
     const iv = hexToBytes(match[3]);
-    const derived = evpBytesToKey(utf8ToBytes(passphrase), iv.subarray(0, 8), spec.keyLength);
-    const plain = traditionalOpen(match[2], derived, iv, base64ToBytes(match[4].replace(/\s+/g, '')));
-    return match[1] === 'EC' ? decodeEcPrivateKeySec1(plain) : decodeRsaPrivateKeyPkcs1(plain);
+    const derived = evpBytesToKey(utf8ToBytes(passphrase), iv.subarray(0, 8), spec.keyLen);
+    const plain = spec.open(derived, iv, base64ToBytes(match[4].replace(/\s+/g, '')));
+    return Object.values(TRADITIONAL_FORMS).find(({ label }) => label === match[1])?.decode(plain) ?? null;
   } catch {
     return null;
   }
@@ -322,9 +324,18 @@ export function publicKeyToPem(key: PkiPublicKey): string {
   return armourBytes('PUBLIC KEY', encodePublicKeySpki(key));
 }
 
+export function rsaPublicKeyToPem({ material, pss }: PkiPublicKey): string {
+  return armourBytes(pss === undefined ? 'RSA PUBLIC KEY' : 'RSA-PSS PUBLIC KEY', encodeRsaPublicKey(materialToPublicKey(material)!));
+}
+
+function pemToRsaPublicKey(pem: string): PkiPublicKey | null {
+  const bytes = unarmourBytes(pem, 'RSA PUBLIC KEY');
+  try { return bytes === null ? null : { algorithm: 'rsa', material: publicKeyToMaterial(decodeRsaPublicKey(bytes)) }; } catch { return null; }
+}
+
 export function pemToPublicKey(pem: string): PkiPublicKey | null {
   const bytes = unarmourBytes(pem, 'PUBLIC KEY');
-  if (bytes === null) return null;
+  if (bytes === null) return pemToRsaPublicKey(pem);
   try {
     if (bytes[0] === 0x7b) {
       const legacy = JSON.parse(bytesToUtf8(bytes)) as PkiPublicKey;
@@ -394,17 +405,24 @@ export function pemToCrls(pem: string): CertificateRevocationList[] {
   return out;
 }
 
-export interface DhParameters {
-  readonly prime: bigint;
-  readonly generator: bigint;
+export type { DhParameters } from '@/crypto/dh/keys';
+
+export function dsaParametersToPem(domain: DsaDomain): string {
+  return armourBytes('DSA PARAMETERS', encodeDsaDomain(domain));
+}
+
+export function pemToDsaParameters(pem: string): DsaDomain | null {
+  const bytes = unarmourBytes(pem, 'DSA PARAMETERS');
+  try { return bytes === null ? null : dsaDomainFrom(parseDer(bytes)); } catch { return null; }
 }
 
 export function dhParametersToPem(parameters: DhParameters): string {
-  return armourBytes('DH PARAMETERS', der.sequence(der.integer(parameters.prime), der.integer(parameters.generator)));
+  return armourBytes(parameters.subprime === undefined ? 'DH PARAMETERS' : 'X9.42 DH PARAMETERS', encodeDhParameters(parameters));
 }
 
 export function pemToDhParameters(pem: string): DhParameters | null {
-  const bytes = unarmourBytes(pem, 'DH PARAMETERS');
+  const extended = unarmourBytes(pem, 'X9.42 DH PARAMETERS');
+  const bytes = extended ?? unarmourBytes(pem, 'DH PARAMETERS');
   if (bytes === null) return null;
   try {
     if (bytes[0] === 0x7b) {
@@ -412,8 +430,7 @@ export function pemToDhParameters(pem: string): DhParameters | null {
       if (typeof o.p !== 'string' || typeof o.g !== 'string' || !/^[0-9a-f]+$/.test(o.p) || !/^[0-9a-f]+$/.test(o.g)) return null;
       return { prime: BigInt(`0x${o.p}`), generator: BigInt(`0x${o.g}`) };
     }
-    const [prime, generator] = children(expectTag(parseDer(bytes), TAG.SEQUENCE, 'DHParameter'));
-    return { prime: integerValue(prime), generator: integerValue(generator) };
+    return dhParametersFrom(parseDer(bytes), extended !== null);
   } catch {
     return null;
   }

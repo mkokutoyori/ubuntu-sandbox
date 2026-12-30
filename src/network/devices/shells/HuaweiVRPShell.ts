@@ -49,6 +49,7 @@ import { findHostByAddress } from '../linux/network/HostLookup';
 import { resolveHostnameFor } from '../NameResolution';
 import { registerHuaweiDnsConfigCommands, registerHuaweiDnsDisplayCommands, withTargetResolved } from './huawei/HuaweiDnsCommands';
 import { huaweiDecipher, looksLikeReversibleCipher } from '@/crypto/passwords/huawei';
+import { VRP_WRONG_PARAMETER } from './huawei/HuaweiConfigCommands';
 import { HUAWEI_ERRORS, parsePipeFilter, applyPipeFilter, resolveHuaweiNav, huaweiRipExtras, huaweiDisplayInterfaceName, normaliserErreurVrp, tropDeParametres, rendreErreurVrp } from './cli-utils';
 import { analyserVrrp, appliquerVrrp } from './huawei/huaweiVrrpViews';
 import { registerHuaweiCommonMgmt } from './huawei/HuaweiCommonConfig';
@@ -83,7 +84,7 @@ import {
 } from './huawei/HuaweiDhcpCommands';
 import {
   registerOSPFSystemCommands, buildOSPFViewCommands, buildOSPFAreaViewCommands,
-  buildOSPFv3ViewCommands, registerOSPFInterfaceCommands,
+  buildOSPFv3ViewCommands, buildOSPFv3AreaCommands, registerOSPFInterfaceCommands,
   registerOSPFDisplayCommands,
 } from './huawei/HuaweiOspfCommands';
 import {
@@ -2483,9 +2484,10 @@ export class HuaweiVRPShell implements IRouterShell, HuaweiShellContext, HuaweiD
     const getState = () => this as HuaweiDisplayState;
     registerDisplayCommands(this.ospfv3Trie, getRouter, getState);
     registerOSPFDisplayCommands(this.ospfv3Trie, getRouter);
-    buildOSPFv3ViewCommands(this.ospfv3Trie, this);
+    buildOSPFv3ViewCommands(this.ospfv3Trie, this, (area) => { this.ospfArea = area; });
     registerDisplayCommands(this.ospfv3AreaTrie, getRouter, getState);
     registerOSPFDisplayCommands(this.ospfv3AreaTrie, getRouter);
+    buildOSPFv3AreaCommands(this.ospfv3AreaTrie, this, () => this.ospfArea);
   }
 
   // ─── IPSec Sub-Views ─────────────────────────────────────────
@@ -2940,8 +2942,16 @@ export class HuaweiVRPShell implements IRouterShell, HuaweiShellContext, HuaweiD
         else if (a === 'group' && args[i + 1]) { peer.groupName = args[i + 1]; i++; }
         else if (a === 'connect-interface' && args[i + 1]) {
           peer.connectInterface = args[i + 1];
+          bn.updateSource = resolveHuaweiInterfaceName(this.r(), args[i + 1]) ?? undefined;
+          bgpEng().neighborTransportChanged(args[0]);
           gardeLigneNonRendue(peer, args[0], [a, args[i + 1]]);
           i++;
+        }
+        else if (a === 'ebgp-max-hop') {
+          bn.mayBeOffLink = true;
+          bgpEng().neighborTransportChanged(args[0]);
+          gardeLigneNonRendue(peer, args[0], args.slice(i));
+          i = args.length;
         }
         else if (a === 'password' && args[i + 1]) {
           peer.passwordHash = args[i + 1];
@@ -3104,7 +3114,18 @@ export class HuaweiVRPShell implements IRouterShell, HuaweiShellContext, HuaweiD
     });
     t.allowArgs('version', 1);
 
-    t.registerGreedy('preference', 'Set RIP preference value', (_args) => {
+    t.registerGreedy('preference', 'Set RIP preference value', (args) => {
+      if (args.length === 0) return 'Error: Incomplete command.';
+      const preference = Number(args[0]);
+      if (args.length > 1 || !Number.isInteger(preference) || preference < 1 || preference > 255) return VRP_WRONG_PARAMETER;
+      huaweiRipExtras(this.r()).preference = preference;
+      this.r().ripSetPreference(preference);
+      return '';
+    });
+
+    t.register('undo preference', 'Restore the default RIP preference', () => {
+      huaweiRipExtras(this.r()).preference = undefined;
+      this.r().ripSetPreference(undefined);
       return '';
     });
 

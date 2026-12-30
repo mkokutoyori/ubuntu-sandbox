@@ -1,0 +1,23 @@
+# M1
+Une entreprise en concurrence parfaite vend à 18 euros. Son coût total moyen est de 22 euros, son coût variable moyen de 15 euros. Que doit-elle faire ?
++ Produire à court terme, sortir à long terme. | Le prix couvre les coûts variables, mais pas l'ensemble des coûts.
+- Arrêter tout de suite. | Elle perdrait alors la totalité de ses coûts fixes, ce qui est pire.
+- Continuer à produire à court et à long terme. | À long terme, une perte permanente pousse à partir.
+
+# M1
+Un monopole fait face à la demande P = 100 − Q, avec un coût marginal constant de 20. Quel prix choisit-il ?
++ 60 | Le monopole produit jusqu'à ce que le revenu marginal égale le coût marginal : 100 − 2Q = 20, donc Q = 40. La demande donne alors P = 100 − 40.
+- 20 | C'est le coût marginal, donc le prix d'une concurrence parfaite.
+- 40 | C'est la quantité, pas le prix.
+
+# M1
+Cinq entreprises ont chacune 20 % d'un marché. Quel est l'indice de Herfindahl-Hirschman ?
++ 0,20 | On additionne les carrés des parts de marché : 5 × 0,20².
+- 0,04 | C'est la contribution d'une seule entreprise.
+- 1,00 | C'est la somme des parts, sans les mettre au carré ; un monopole aurait cette valeur.
+
+# M1
+Sur un marché de concurrence monopolistique, que devient le profit économique à long terme ?
++ Il tend vers zéro. | L'entrée est facile : les imitateurs grignotent la demande de chacun.
+- Il reste positif, grâce à la différenciation. | La différenciation protège un temps ; seule une barrière à l'entrée protégerait durablement.
+- Il devient négatif pour toutes les entreprises. | Celles qui perdent sortent, jusqu'au retour à un profit normal.

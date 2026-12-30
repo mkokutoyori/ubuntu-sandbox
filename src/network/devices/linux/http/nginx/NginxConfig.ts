@@ -1,3 +1,4 @@
+import { errnoNumber, strerror, type Errno } from '@/network/core/Errno';
 import {
   checkAccessDirective, DEFAULT_ACCESS_SETTINGS, NGINX_ACCESS_DIRECTIVES, resolveAccessSettings, type NginxAccessSettings,
 } from './NginxAccess';
@@ -71,7 +72,13 @@ export type NginxParseResult =
 
 export interface NginxFileSource {
   read(path: string): string | null;
+  absenceErrno?(path: string): Errno;
   list(dir: string): string[] | null;
+}
+
+export function openFailure(files: Pick<NginxFileSource, 'absenceErrno'>, path: string): string {
+  const errno = files.absenceErrno?.(path) ?? 'ENOENT';
+  return `open() "${path}" failed (${errnoNumber(errno)}: ${strerror(errno)})`;
 }
 
 const SCRIPT_ONLY = new Set(['set', 'rewrite', 'break', 'return']);
@@ -146,6 +153,12 @@ function emerg(message: string, file: string, line: number): NginxConfigError {
   return { message: `nginx: [emerg] ${message} in ${file}:${line}` };
 }
 
+const CONFIGURATION_ESCAPES: Readonly<Record<string, string>> = { '"': '"', "'": "'", '\\': '\\', t: '\t', r: '\r', n: '\n' };
+
+function unescaped(character: string): string {
+  return CONFIGURATION_ESCAPES[character] ?? `\\${character}`;
+}
+
 function tokenize(text: string, file: string): NginxToken[] {
   const tokens: NginxToken[] = [];
   let line = 1;
@@ -169,8 +182,9 @@ function tokenize(text: string, file: string): NginxToken[] {
       i++;
       while (i < text.length && text[i] !== quote) {
         if (text[i] === '\n') line++;
-        out += text[i];
-        i++;
+        const escaped = text[i] === '\\' && i + 1 < text.length;
+        out += escaped ? unescaped(text[i + 1]) : text[i];
+        i += escaped ? 2 : 1;
       }
       i++;
       tokens.push({ value: out, line, file });
@@ -178,8 +192,9 @@ function tokenize(text: string, file: string): NginxToken[] {
     }
     let word = '';
     while (i < text.length && !' \t\r\n{};#'.includes(text[i])) {
-      word += text[i];
-      i++;
+      const escaped = text[i] === '\\' && i + 1 < text.length;
+      word += escaped ? unescaped(text[i + 1]) : text[i];
+      i += escaped ? 2 : 1;
     }
     tokens.push({ value: word, line, file });
   }
@@ -494,7 +509,7 @@ export function parseNginxConfig(source: NginxFileSource, path = NGINX_CONF_PATH
   if (text === null) {
     return {
       ok: false,
-      error: { message: `nginx: [emerg] open() "${path}" failed (2: No such file or directory)` },
+      error: { message: `nginx: [emerg] ${openFailure(source, path)}` },
     };
   }
   beginVariableCollection();

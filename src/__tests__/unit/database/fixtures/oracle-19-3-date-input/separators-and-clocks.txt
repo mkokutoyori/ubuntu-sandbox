@@ -1,0 +1,95 @@
+
+Session altered.
+
+
+Session altered.
+
+2020-01-01 12:00:00
+
+2020-01-01 12:30:00
+
+2020-01-01 05:30:00
+
+2020-01-01 12:30:00
+
+2020-01-01 00:30:00
+
+2020-01-01 12:00:00.000000000
+
+2020-01-01 12:00:00.500000000
+
+2020-01-01 12:00:00.500000000
+
+2020-01-01 12:00:00.500000000
+
+2020-01-01 12:00:00.000000000
+
+2020-01-01 12:00:00.500000000
+
+select to_timestamp('01-JAN-20 12.00.00.1234567891','DD-MON-RR HH24.MI.SSXFF') from dual
+                    *
+ERROR at line 1:
+ORA-01830: date format picture ends before converting entire input string
+
+
+select to_timestamp('01-JAN-20 12.00.00.123','DD-MON-RR HH24.MI.SSXFF2') from dual
+                    *
+ERROR at line 1:
+ORA-01830: date format picture ends before converting entire input string
+
+
+2020-03-20 00:00:00.000000000
+
+2020-03-20 00:00:00
+
+2020-03-20 00:00:00
+
+select to_date('20XX-2020','DD-MON-YYYY') from dual
+               *
+ERROR at line 1:
+ORA-01861: literal does not match format string
+
+
+select to_timestamp('20XX-2020','DD-MON-YYYY') from dual
+                    *
+ERROR at line 1:
+ORA-01843: not a valid month
+
+
+2020-01-20 00:00:00.000000000
+
+2020-01-20 00:00:00.000000000
+
+2020-01-20 00:00:00.000000000
+
+select to_date('20202-1','YYYY-MM-DD') from dual
+               *
+ERROR at line 1:
+ORA-01861: literal does not match format string
+
+
+select to_date('202020','YYYY-MM-DD') from dual
+               *
+ERROR at line 1:
+ORA-01861: literal does not match format string
+
+
+select to_date('2020/','YYYY-MM') from dual
+               *
+ERROR at line 1:
+ORA-01840: input value not long enough for date format
+
+
+
+Session altered.
+
+2020-01-01 12:00:00,500000000
+
+select to_timestamp('01-JAN-20 12.00.00.5','DD-MON-RR HH24.MI.SSXFF') from dual
+                    *
+ERROR at line 1:
+ORA-01830: date format picture ends before converting entire input string
+
+
+2020-01-01 12:00:00,500000000
+

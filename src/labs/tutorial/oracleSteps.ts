@@ -1,6 +1,6 @@
 import type { StepKind, TutorialStep } from './engine';
 
-export type StepExtra = Pick<TutorialStep, 'forbids' | 'capture' | 'head' | 'tail' | 'shows' | 'advanceMs' | 'untilUtcClock' | 'powerSwitch' | 'keepBanner' | 'typed' | 'logon'>;
+export type StepExtra = Pick<TutorialStep, 'forbids' | 'capture' | 'head' | 'tail' | 'shows' | 'advanceMs' | 'untilUtcClock' | 'powerSwitch' | 'keepBanner' | 'typed' | 'logon' | 'window' | 'leavesWaiting'>;
 
 type ShellBuilder = (id: string, device: string, input: string, expects: readonly RegExp[], extra?: StepExtra) => TutorialStep;
 type LogonBuilder = (id: string, device: string, user: string, logon: string, input: string, expects: readonly RegExp[], extra?: StepExtra) => TutorialStep;

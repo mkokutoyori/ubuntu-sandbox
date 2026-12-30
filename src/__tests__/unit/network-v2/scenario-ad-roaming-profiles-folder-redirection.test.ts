@@ -220,7 +220,7 @@ describe('Scénario 12 — profils itinérants et dossiers redirigés (mandeng.l
       // caller's identity once its command returns — see WinRunas.ts's
       // `runAsUser` — so it cannot be used here to make jadmin the
       // logged-on user for the subsequent `gpupdate`/GetFolderPath calls.
-      client.setCurrentUser('jadmin');
+      expect(client.logonDomain('MANDENG\\jadmin', 'User@Mandeng2025!').ok).toBe(true);
       const clientSh = ps(client);
       await run(clientSh, 'gpupdate /force');
 

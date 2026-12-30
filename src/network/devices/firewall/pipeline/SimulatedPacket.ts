@@ -1,5 +1,6 @@
 import {
   IPAddress,
+  icmpTypeOfNumber,
   IP_PROTO_ICMP,
   IP_PROTO_TCP,
   IP_PROTO_UDP,
@@ -12,7 +13,7 @@ import {
 } from '../../../core/types';
 import type { TcpSegment } from '../../../tcp/types';
 
-export type SimulatedProtocol = 'tcp' | 'udp' | 'icmp';
+export type SimulatedProtocol = 'tcp' | 'udp' | 'icmp' | 'raw';
 
 export interface SimulatedFlow {
   readonly protocol: SimulatedProtocol;
@@ -21,6 +22,8 @@ export interface SimulatedFlow {
   readonly sourcePort: number;
   readonly destinationPort: number;
   readonly icmpCode?: number;
+  readonly icmpId?: number;
+  readonly protocolNumber?: number;
   readonly ackOnly?: boolean;
 }
 
@@ -49,7 +52,7 @@ export function buildSimulatedPacket(flow: SimulatedFlow): IPv4Packet {
     flags: 0,
     fragmentOffset: 0,
     ttl: SIMULATED_TTL,
-    protocol: protocolNumber(flow.protocol),
+    protocol: protocolNumber(flow),
     headerChecksum: 0,
     sourceIP: new IPAddress(flow.sourceIP),
     destinationIP: new IPAddress(flow.destinationIP),
@@ -59,11 +62,12 @@ export function buildSimulatedPacket(flow: SimulatedFlow): IPv4Packet {
   return packet;
 }
 
-export function protocolNumber(protocol: SimulatedProtocol): number {
-  switch (protocol) {
+export function protocolNumber(flow: Pick<SimulatedFlow, 'protocol' | 'protocolNumber'>): number {
+  switch (flow.protocol) {
     case 'tcp': return IP_PROTO_TCP;
     case 'udp': return IP_PROTO_UDP;
     case 'icmp': return IP_PROTO_ICMP;
+    case 'raw': return flow.protocolNumber ?? 0;
   }
 }
 
@@ -78,14 +82,16 @@ function payloadBytes(flow: SimulatedFlow): number {
     case 'tcp': return TCP_HEADER_BYTES;
     case 'udp': return UDP_HEADER_BYTES;
     case 'icmp': return ICMP_HEADER_BYTES;
+    case 'raw': return 0;
   }
 }
 
-function buildPayload(flow: SimulatedFlow): TcpSegment | UDPPacket | ICMPPacket {
+function buildPayload(flow: SimulatedFlow): IPv4Packet['payload'] {
   switch (flow.protocol) {
     case 'tcp': return simulatedSegment(flow);
     case 'udp': return simulatedDatagram(flow);
     case 'icmp': return simulatedIcmp(flow);
+    case 'raw': return new Uint8Array(0);
   }
 }
 
@@ -125,7 +131,7 @@ function simulatedIcmp(flow: SimulatedFlow): ICMPPacket {
     type: 'icmp',
     icmpType: icmpTypeOf(flow.destinationPort),
     code: flow.icmpCode ?? 0,
-    id: flow.sourcePort,
+    id: flow.icmpId ?? flow.sourcePort,
     sequence: 1,
     dataSize: 0,
     payload: null,
@@ -133,5 +139,5 @@ function simulatedIcmp(flow: SimulatedFlow): ICMPPacket {
 }
 
 function icmpTypeOf(numericType: number): ICMPType {
-  return numericType === 0 ? 'echo-reply' : 'echo-request';
+  return icmpTypeOfNumber(numericType) ?? 'echo-request';
 }

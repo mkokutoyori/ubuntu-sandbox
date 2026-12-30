@@ -5,6 +5,8 @@ import { sshOptionCompletionWords } from '@/network/protocols/ssh/SshClientOptio
 import type { SshClientOutcome, SshPasswordDriver } from '../../network/LinuxSshClient';
 import { OPENSSH_UBUNTU_22_04 } from '@/network/protocols/ssh/OpenSshRelease';
 
+const CLIENT_FAILURE_STATUS = 255;
+
 export const sshCommand: LinuxCommand = {
   name: 'ssh',
   needsNetworkContext: true,
@@ -34,7 +36,9 @@ export const sshCommand: LinuxCommand = {
   },
 
   async runWithStatus(ctx: LinuxCommandContext, args: string[], stdin?: string) {
-    return runSsh(ctx, args, stdin);
+    const outcome = await runSsh(ctx, args, stdin);
+    const clientFailed = outcome.exitCode === CLIENT_FAILURE_STATUS && outcome.stderr === undefined;
+    return clientFailed ? { ...outcome, output: '', stderr: outcome.output } : outcome;
   },
 };
 

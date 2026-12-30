@@ -1,0 +1,533 @@
+
+Table created.
+
+
+Table created.
+
+
+1 row created.
+
+
+1 row created.
+
+
+1 row created.
+
+
+1 row created.
+
+
+1 row created.
+
+
+Commit complete.
+
+
+View created.
+
+
+View created.
+
+
+View created.
+
+
+View created.
+
+
+View created.
+
+
+View created.
+
+
+View created.
+
+
+View created.
+
+
+View created.
+
+
+View created.
+
+
+View created.
+
+
+View created.
+
+
+View created.
+
+
+View created.
+
+
+TABLE COLUMN UPD INS DEL
+----- ------ --- --- ---
+ZV01  ID     YES YES YES
+ZV01  X      YES YES YES
+ZV01  Y      YES YES YES
+ZV02  ID     YES YES YES
+ZV02  X      YES YES YES
+ZV02  Y      YES YES YES
+ZV03  ID     YES YES YES
+ZV03  X      YES YES YES
+ZV03  Y      YES YES YES
+ZV04  ID     NO  NO  NO
+ZV04  X      YES YES YES
+ZV04  Y      YES YES YES
+ZV05  BID    NO  NO  NO
+ZV05  BX     NO  NO  NO
+ZV05  ID     NO  NO  NO
+ZV05  X      NO  NO  NO
+ZV06  ID     YES YES YES
+ZV06  X      YES YES YES
+ZV06  Y      NO  NO  NO
+ZV07  ID     YES YES YES
+ZV07  X      YES YES YES
+ZV07  Y      YES YES YES
+ZV08  ID     YES YES YES
+ZV08  X      NO  NO  NO
+ZV08  Y      YES YES YES
+ZV09  ID     NO  NO  NO
+ZV09  X      NO  NO  NO
+ZV09  Y      NO  NO  NO
+ZV10  ID     YES YES YES
+ZV10  X      YES YES YES
+ZV10  Y      YES YES YES
+ZV11  ID     YES YES YES
+ZV11  X      YES YES YES
+ZV11  Y      YES YES YES
+ZV12  ID     YES YES YES
+ZV12  X      YES YES YES
+ZV12  Y      NO  NO  NO
+ZV13  ID     YES YES YES
+ZV13  X      YES YES YES
+ZV13  Y      YES YES YES
+ZV14  G      YES YES YES
+ZV14  ID     YES YES YES
+ZV14  X      YES YES YES
+ZV14  Y      YES YES YES
+
+44 rows selected.
+
+
+1 row deleted.
+
+
+T   COUNT(*)
+- ----------
+a	   1
+b	   3
+
+
+Rollback complete.
+
+
+1 row deleted.
+
+
+T   COUNT(*)
+- ----------
+a	   2
+b	   2
+
+
+Rollback complete.
+
+
+1 row deleted.
+
+
+T   COUNT(*)
+- ----------
+a	   1
+b	   3
+
+
+Rollback complete.
+
+
+1 row deleted.
+
+
+T   COUNT(*)
+- ----------
+a	   2
+b	   2
+
+
+Rollback complete.
+
+
+1 row deleted.
+
+
+T   COUNT(*)
+- ----------
+a	   1
+b	   3
+
+
+Rollback complete.
+
+
+1 row deleted.
+
+
+T   COUNT(*)
+- ----------
+a	   2
+b	   2
+
+
+Rollback complete.
+
+
+1 row deleted.
+
+
+T   COUNT(*)
+- ----------
+a	   1
+b	   3
+
+
+Rollback complete.
+
+
+1 row deleted.
+
+
+0 rows deleted.
+
+
+T   COUNT(*)
+- ----------
+a	   1
+b	   3
+
+
+Rollback complete.
+
+
+2 rows updated.
+
+update zv04 set x = x + 20
+       *
+ERROR at line 1:
+ORA-01402: view WITH CHECK OPTION where-clause violation
+
+
+
+	ID	    X	       G
+---------- ---------- ----------
+	 1	   40	       1
+	 2	   40	       1
+
+update zv04 set y = 10
+       *
+ERROR at line 1:
+ORA-01402: view WITH CHECK OPTION where-clause violation
+
+
+
+1 row updated.
+
+update zv04 set id = 9
+                *
+ERROR at line 1:
+ORA-01733: virtual column not allowed here
+
+
+update zv04 set x = 1, y = 2
+                       *
+ERROR at line 1:
+ORA-01776: cannot modify more than one base table through a join view
+
+
+insert into zv04 (x) values (1)
+                  *
+ERROR at line 1:
+ORA-01733: virtual column not allowed here
+
+
+insert into zv04 values (5, 1, 1)
+*
+ERROR at line 1:
+ORA-01733: virtual column not allowed here
+
+
+
+	ID	    Y	       G
+---------- ---------- ----------
+	 1	   60	       1
+	 2	  200	       1
+	 3	  300	       1
+
+
+Rollback complete.
+
+
+2 rows updated.
+
+update zv05 set id = 3
+*
+ERROR at line 1:
+ORA-00001: unique constraint (SYS.ZAA_PK) violated
+
+
+
+2 rows updated.
+
+insert into zv05 (x) values (3)
+*
+ERROR at line 1:
+ORA-01400: cannot insert NULL into ("SYS"."ZAA"."ID")
+
+
+
+Rollback complete.
+
+
+2 rows updated.
+
+update zv06 set y = 0
+                *
+ERROR at line 1:
+ORA-01779: cannot modify a column which maps to a non key-preserved table
+
+
+
+1 row created.
+
+insert into zv06 (y) values (7)
+                  *
+ERROR at line 1:
+ORA-01779: cannot modify a column which maps to a non key-preserved table
+
+
+
+Rollback complete.
+
+
+2 rows updated.
+
+
+2 rows updated.
+
+
+Rollback complete.
+
+update zv08 set x = 0
+                *
+ERROR at line 1:
+ORA-01779: cannot modify a column which maps to a non key-preserved table
+
+
+
+3 rows updated.
+
+update zv09 set x = 0
+                *
+ERROR at line 1:
+ORA-01733: virtual column not allowed here
+
+
+update zv09 set y = 0
+                *
+ERROR at line 1:
+ORA-01733: virtual column not allowed here
+
+
+delete from zv09
+            *
+ERROR at line 1:
+ORA-01752: cannot delete from view without exactly one key-preserved table
+
+
+
+Rollback complete.
+
+
+2 rows updated.
+
+
+	ID
+----------
+	 1
+	 2
+	11
+	12
+	 3
+
+
+Rollback complete.
+
+
+2 rows updated.
+
+
+	ID
+----------
+	11
+	12
+	 1
+	 2
+	 3
+
+
+Rollback complete.
+
+
+2 rows updated.
+
+
+	ID
+----------
+	11
+	12
+	 1
+	 2
+	 3
+
+
+1 row created.
+
+
+Rollback complete.
+
+update zv10 set y = 5, x = 5
+                       *
+ERROR at line 1:
+ORA-01776: cannot modify more than one base table through a join view
+
+
+
+1 row created.
+
+insert into zv10 (id, x) values (60, 6)
+                      *
+ERROR at line 1:
+ORA-01776: cannot modify more than one base table through a join view
+
+
+
+Rollback complete.
+
+
+2 rows updated.
+
+update zv13 set x = 100
+       *
+ERROR at line 1:
+ORA-01402: view WITH CHECK OPTION where-clause violation
+
+
+
+2 rows updated.
+
+
+2 rows updated.
+
+
+2 rows updated.
+
+
+Rollback complete.
+
+update zv01 v set v.x = (select max(y) from zbb), x = 2
+                                                  *
+ERROR at line 1:
+ORA-00957: duplicate column name
+
+
+
+1 row updated.
+
+
+	ID	    X
+---------- ----------
+	 1	   10
+	 2	  220
+
+update zv01 set nosuch = 1
+                *
+ERROR at line 1:
+ORA-00904: "NOSUCH": invalid identifier
+
+
+update zv01 set x = nosuch
+                    *
+ERROR at line 1:
+ORA-00904: "NOSUCH": invalid identifier
+
+
+delete from zv01 where nosuch = 1
+                       *
+ERROR at line 1:
+ORA-00904: "NOSUCH": invalid identifier
+
+
+insert into zv01 (id, nosuch) values (1, 1)
+                      *
+ERROR at line 1:
+ORA-00904: "NOSUCH": invalid identifier
+
+
+
+1 row created.
+
+insert into zv01 values (31, 3)
+            *
+ERROR at line 1:
+ORA-00947: not enough values
+
+
+insert into zv01 values (31, 3, 3)
+*
+ERROR at line 1:
+ORA-01776: cannot modify more than one base table through a join view
+
+
+
+Rollback complete.
+
+1
+1
+ORA-01402: view WITH CHECK OPTION where-clause violation
+
+PL/SQL procedure successfully completed.
+
+
+	ID	    X
+---------- ----------
+	 1	   10
+
+
+Rollback complete.
+
+
+Table altered.
+
+update zv01 set x = 0
+                *
+ERROR at line 1:
+ORA-01779: cannot modify a column which maps to a non key-preserved table
+
+
+
+Table altered.
+
+
+PL/SQL procedure successfully completed.
+
+
+Table dropped.
+
+
+Table dropped.
+

@@ -1,0 +1,105 @@
+set role
+        *
+ERROR at line 1:
+ORA-01937: missing or invalid role name
+
+
+set role zr1,
+             *
+ERROR at line 1:
+ORA-01937: missing or invalid role name
+
+
+set role 'x'
+         *
+ERROR at line 1:
+ORA-01937: missing or invalid role name
+
+
+set role 1
+         *
+ERROR at line 1:
+ORA-01937: missing or invalid role name
+
+
+set role none none
+              *
+ERROR at line 1:
+ORA-00933: SQL command not properly ended
+
+
+set role all except
+                  *
+ERROR at line 1:
+ORA-01937: missing or invalid role name
+
+
+set role zr1 identified
+                      *
+ERROR at line 1:
+ORA-00924: missing BY keyword
+
+
+begin set zz; end;
+          *
+ERROR at line 1:
+ORA-06550: line 1, column 11:
+PL/SQL: ORA-00922: missing or invalid option
+ORA-06550: line 1, column 7:
+PL/SQL: SQL Statement ignored
+
+
+
+PL/SQL procedure successfully completed.
+
+begin set role dba; end;
+          *
+ERROR at line 1:
+ORA-06550: line 1, column 11:
+PL/SQL: ORA-00922: missing or invalid option
+ORA-06550: line 1, column 7:
+PL/SQL: SQL Statement ignored
+
+
+begin set constraints all immediate; end;
+          *
+ERROR at line 1:
+ORA-06550: line 1, column 11:
+PL/SQL: ORA-00922: missing or invalid option
+ORA-06550: line 1, column 7:
+PL/SQL: SQL Statement ignored
+
+
+
+  COUNT(*)
+----------
+         0
+
+
+Role set.
+
+
+  COUNT(*)
+----------
+        21
+
+
+Role set.
+
+
+  COUNT(*)
+----------
+         0
+
+
+Role set.
+
+
+  COUNT(*)
+----------
+        74
+
+TRUE
+
+PL/SQL procedure successfully completed.
+

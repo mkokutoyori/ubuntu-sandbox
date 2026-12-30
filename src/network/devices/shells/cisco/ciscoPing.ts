@@ -61,6 +61,7 @@ export interface ParsedPing {
   /** Datagram size in bytes (IOS default 100). */
   sizeBytes: number;
   sourceIP: string | null;
+  df?: boolean;
   /** Which protocol the target belongs to — IOS keys the whole probe on it. */
   protocol: 'ip' | 'ipv6';
   vrf?: string;
@@ -121,10 +122,13 @@ export function formatCiscoPing(
   timeoutMs: number,
   results: CiscoPingRow[],
   sizeBytes = 100,
+  sentWith: { source?: string; df?: boolean } = {},
 ): string {
   const lines: string[] = [];
   lines.push('Type escape sequence to abort.');
   lines.push(`Sending ${count}, ${sizeBytes}-byte ICMP Echos to ${displayIosAddress(target)}, timeout is ${timeoutMs / 1000} seconds:`);
+  if (sentWith.source) lines.push(`Packet sent with a source address of ${sentWith.source}`);
+  if (sentWith.df) lines.push('Packet sent with the DF bit set');
 
   const chars = results.map(ciscoPingMark);
   if (results.length === 0) {

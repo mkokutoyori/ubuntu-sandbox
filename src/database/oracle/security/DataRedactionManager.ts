@@ -27,11 +27,24 @@ export interface RedactionColumn {
   regexpOccurrence: number | null;
   regexpMatchParameter: string | null;
   columnDescription: string | null;
+  expressionName: string | null;
+}
+
+export function redactionSignature(column: RedactionColumn, expression: string): string {
+  const { objectOwner: _owner, objectName: _object, columnName: _column, columnDescription: _description, expressionName: _name, ...masking } = column;
+  return JSON.stringify({ ...masking, expression });
+}
+
+export interface NamedRedactionExpression {
+  readonly name: string;
+  expression: string;
+  description: string | null;
 }
 
 export class DataRedactionManager {
   private policies: RedactionPolicy[] = [];
   private columns: RedactionColumn[] = [];
+  private expressions: NamedRedactionExpression[] = [];
 
   // ── DBMS_REDACT surface ────────────────────────────────────────────
 
@@ -82,8 +95,27 @@ export class DataRedactionManager {
       regexpOccurrence: c.regexpOccurrence ?? null,
       regexpMatchParameter: c.regexpMatchParameter ?? null,
       columnDescription: c.columnDescription ?? null,
+      expressionName: null,
     });
   }
+
+  findExpression(name: string): NamedRedactionExpression | undefined {
+    return this.expressions.find(expression => expression.name === name);
+  }
+
+  addExpression(expression: NamedRedactionExpression): void {
+    this.expressions.push(expression);
+  }
+
+  dropExpression(name: string): void {
+    this.expressions = this.expressions.filter(expression => expression.name !== name);
+  }
+
+  isExpressionApplied(name: string): boolean {
+    return this.columns.some(column => column.expressionName === name);
+  }
+
+  getExpressions(): readonly NamedRedactionExpression[] { return this.expressions; }
 
   findPolicy(objectOwner: string, objectName: string): RedactionPolicy | undefined {
     const o = objectOwner.toUpperCase(), t = objectName.toUpperCase();

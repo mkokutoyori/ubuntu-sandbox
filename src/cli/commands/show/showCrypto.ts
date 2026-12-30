@@ -186,6 +186,14 @@ export const SHOW_CRYPTO_FAMILY: readonly CommandSpec[] = Object.freeze([
     run: (session) => ipsecText(session.device, 'showCryptoDynamicMap'),
   },
   {
+    id: 'show-crypto-route',
+    path: ['show', 'crypto', 'route'],
+    description: 'Show crypto VPN routes',
+    modes: ['privileged'],
+    minPrivilege: 15,
+    run: (session) => ipsecText(session.device, 'showCryptoRoute'),
+  },
+  {
     id: 'show-crypto-ikev2-sa',
     path: ['show', 'crypto', 'ikev2', 'sa'],
     description: 'Display IKEv2 SAs',

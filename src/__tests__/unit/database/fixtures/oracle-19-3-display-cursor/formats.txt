@@ -1,0 +1,244 @@
+a
+asbugpvc0s841
+SQL_ID  asbugpvc0s841, child number 0
+-------------------------------------
+select /* swz6 */ y from vt where x=3 and y='a'
+
+Plan hash value: 1310880537
+
+-----------------------------------------------------
+| Id  | Operation                   | Name | E-Rows |
+-----------------------------------------------------
+|   0 | SELECT STATEMENT            |      |        |
+|*  1 |  TABLE ACCESS BY INDEX ROWID| VT   |      1 |
+|*  2 |   INDEX UNIQUE SCAN         | VTPK |      1 |
+-----------------------------------------------------
+
+Predicate Information (identified by operation id):
+---------------------------------------------------
+
+   1 - filter("Y"='a')
+   2 - access("X"=3)
+
+Note
+-----
+   - Warning: basic plan statistics not available. These are only collected when:
+       * hint 'gather_plan_statistics' is used for the statement or
+       * parameter 'statistics_level' is set to 'ALL', at session or system level
+
+SQL_ID  asbugpvc0s841, child number 0
+-------------------------------------
+select /* swz6 */ y from vt where x=3 and y='a'
+
+Plan hash value: 1310880537
+
+-----------------------------------------------------
+| Id  | Operation                   | Name | E-Rows |
+-----------------------------------------------------
+|   0 | SELECT STATEMENT            |      |        |
+|*  1 |  TABLE ACCESS BY INDEX ROWID| VT   |      1 |
+|*  2 |   INDEX UNIQUE SCAN         | VTPK |      1 |
+-----------------------------------------------------
+
+Predicate Information (identified by operation id):
+---------------------------------------------------
+
+   1 - filter("Y"='a')
+   2 - access("X"=3)
+
+Note
+-----
+   - Warning: basic plan statistics not available. These are only collected when:
+       * hint 'gather_plan_statistics' is used for the statement or
+       * parameter 'statistics_level' is set to 'ALL', at session or system level
+
+SQL_ID  asbugpvc0s841, child number 0
+-------------------------------------
+select /* swz6 */ y from vt where x=3 and y='a'
+
+Plan hash value: 1310880537
+
+-----------------------------------------------------
+| Id  | Operation                   | Name | E-Rows |
+-----------------------------------------------------
+|   0 | SELECT STATEMENT            |      |        |
+|*  1 |  TABLE ACCESS BY INDEX ROWID| VT   |      1 |
+|*  2 |   INDEX UNIQUE SCAN         | VTPK |      1 |
+-----------------------------------------------------
+
+Predicate Information (identified by operation id):
+---------------------------------------------------
+
+   1 - filter("Y"='a')
+   2 - access("X"=3)
+
+Note
+-----
+   - Warning: basic plan statistics not available. These are only collected when:
+       * hint 'gather_plan_statistics' is used for the statement or
+       * parameter 'statistics_level' is set to 'ALL', at session or system level
+
+SQL_ID  asbugpvc0s841, child number 0
+-------------------------------------
+select /* swz6 */ y from vt where x=3 and y='a'
+
+Plan hash value: 1310880537
+
+-----------------------------------------------------
+| Id  | Operation                   | Name | E-Rows |
+-----------------------------------------------------
+|   0 | SELECT STATEMENT            |      |        |
+|*  1 |  TABLE ACCESS BY INDEX ROWID| VT   |      1 |
+|*  2 |   INDEX UNIQUE SCAN         | VTPK |      1 |
+-----------------------------------------------------
+
+Predicate Information (identified by operation id):
+---------------------------------------------------
+
+   1 - filter("Y"='a')
+   2 - access("X"=3)
+
+Note
+-----
+   - Warning: basic plan statistics not available. These are only collected when:
+       * hint 'gather_plan_statistics' is used for the statement or
+       * parameter 'statistics_level' is set to 'ALL', at session or system level
+
+SQL_ID  asbugpvc0s841, child number 0
+-------------------------------------
+select /* swz6 */ y from vt where x=3 and y='a'
+
+Plan hash value: 1310880537
+
+--------------------------------------------------------------------------
+| Id  | Operation                   | Name | E-Rows |E-Bytes| Cost (%CPU)|
+--------------------------------------------------------------------------
+|   0 | SELECT STATEMENT            |      |        |       |     1 (100)|
+|*  1 |  TABLE ACCESS BY INDEX ROWID| VT   |      1 |    25 |     1   (0)|
+|*  2 |   INDEX UNIQUE SCAN         | VTPK |      1 |       |     1   (0)|
+--------------------------------------------------------------------------
+
+Predicate Information (identified by operation id):
+---------------------------------------------------
+
+   1 - filter("Y"='a')
+   2 - access("X"=3)
+
+Note
+-----
+   - Warning: basic plan statistics not available. These are only collected when:
+       * hint 'gather_plan_statistics' is used for the statement or
+       * parameter 'statistics_level' is set to 'ALL', at session or system level
+
+SQL_ID  asbugpvc0s841, child number 0
+-------------------------------------
+select /* swz6 */ y from vt where x=3 and y='a'
+
+Plan hash value: 1310880537
+
+---------------------------------------------------------------
+| Id  | Operation                   | Name | Rows  | Time     |
+---------------------------------------------------------------
+|   0 | SELECT STATEMENT            |      |       |          |
+|*  1 |  TABLE ACCESS BY INDEX ROWID| VT   |     1 | 00:00:01 |
+|*  2 |   INDEX UNIQUE SCAN         | VTPK |     1 | 00:00:01 |
+---------------------------------------------------------------
+
+Predicate Information (identified by operation id):
+---------------------------------------------------
+
+   1 - filter("Y"='a')
+   2 - access("X"=3)
+
+SQL_ID  asbugpvc0s841, child number 0
+-------------------------------------
+select /* swz6 */ y from vt where x=3 and y='a'
+
+Plan hash value: 1310880537
+
+----------------------------------------------------------------------------
+| Id  | Operation                   | Name | Bytes | Cost (%CPU)| Time     |
+----------------------------------------------------------------------------
+|   0 | SELECT STATEMENT            |      |       |     1 (100)|          |
+|*  1 |  TABLE ACCESS BY INDEX ROWID| VT   |    25 |     1   (0)| 00:00:01 |
+|*  2 |   INDEX UNIQUE SCAN         | VTPK |       |     1   (0)| 00:00:01 |
+----------------------------------------------------------------------------
+
+Predicate Information (identified by operation id):
+---------------------------------------------------
+
+   1 - filter("Y"='a')
+   2 - access("X"=3)
+
+EXPLAINED SQL STATEMENT:
+------------------------
+select /* swz6 */ y from vt where x=3 and y='a'
+
+Plan hash value: 1310880537
+
+--------------------------------------------
+| Id  | Operation                   | Name |
+--------------------------------------------
+|   0 | SELECT STATEMENT            |      |
+|*  1 |  TABLE ACCESS BY INDEX ROWID| VT   |
+|*  2 |   INDEX UNIQUE SCAN         | VTPK |
+--------------------------------------------
+
+Predicate Information (identified by operation id):
+---------------------------------------------------
+
+   1 - filter("Y"='a')
+   2 - access("X"=3)
+
+EXPLAINED SQL STATEMENT:
+------------------------
+select /* swz6 */ y from vt where x=3 and y='a'
+
+Plan hash value: 1310880537
+
+-----------------------------------------------------------------
+| Id  | Operation                   | Name | Rows  | Cost (%CPU)|
+-----------------------------------------------------------------
+|   0 | SELECT STATEMENT            |      |       |     1 (100)|
+|   1 |  TABLE ACCESS BY INDEX ROWID| VT   |     1 |     1   (0)|
+|   2 |   INDEX UNIQUE SCAN         | VTPK |     1 |     1   (0)|
+-----------------------------------------------------------------
+
+EXPLAINED SQL STATEMENT:
+------------------------
+insert /* swz6 */ into vu values(1000,'c')
+
+
+-----------------------------------------
+| Id  | Operation                | Name |
+-----------------------------------------
+|   0 | INSERT STATEMENT         |      |
+|   1 |  LOAD TABLE CONVENTIONAL | VU   |
+-----------------------------------------
+
+SQL_ID  fphb4hy13bhrt, child number 0
+-------------------------------------
+insert /* swz6 */ into vu values(1001,'c')
+
+
+-----------------------------------------
+| Id  | Operation                | Name |
+-----------------------------------------
+|   0 | INSERT STATEMENT         |      |
+|   1 |  LOAD TABLE CONVENTIONAL | VU   |
+-----------------------------------------
+
+Note
+-----
+   - cpu costing is off (consider enabling it)
+   - Warning: basic plan statistics not available. These are only collected when:
+       * hint 'gather_plan_statistics' is used for the statement or
+       * parameter 'statistics_level' is set to 'ALL', at session or system level
+
+
+---------------------------------------------------------------------------------
+| Id  | Operation                | Name | Rows  | Bytes | Cost (%CPU)| Time     |
+---------------------------------------------------------------------------------
+|   0 | INSERT STATEMENT         |      |     1 |   100 |     1   (0)| 00:00:01 |
+|   1 |  LOAD TABLE CONVENTIONAL | VU   |       |       |            |          |
+---------------------------------------------------------------------------------

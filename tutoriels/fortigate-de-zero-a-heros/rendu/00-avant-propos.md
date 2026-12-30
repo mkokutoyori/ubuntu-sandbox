@@ -57,7 +57,7 @@ Le cours est découpé en huit parties, qu'il vaut mieux lire dans l'ordre :
 1. **Les fondations.** À quoi sert un pare-feu, ce qu'est un FortiGate, comment on lui parle, et comment on lui donne une première connectivité.
 2. **Le cœur du pare-feu.** Objets, politiques de sécurité, traduction d'adresses et outils d'observation.
 3. **Au-delà du filtrage.** Les services rendus au réseau (adresses, noms, heure) et les premiers filtres de contenu : sites web et types de fichiers.
-4. **Relier les sites et les personnes.** Les VPN IPsec, entre deux agences et depuis chez soi.
+4. **Relier les sites et les personnes.** Les VPN IPsec, entre deux agences et depuis chez soi, puis le SSL-VPN pour les réseaux qui ne laissent passer que le web.
 5. **Continuité et routage avancé.** Routage dynamique, plusieurs liens Internet, haute disponibilité.
 6. **Au plus près des usages.** VLAN et zones, authentification des personnes, publication de services, inspection du trafic chiffré, attaques et applications.
 7. **Le siège de Port-Aurel.** IPv6, deux opérateurs reliés en BGP, plusieurs pare-feu virtuels dans un seul boîtier, supervision et alertes automatiques.

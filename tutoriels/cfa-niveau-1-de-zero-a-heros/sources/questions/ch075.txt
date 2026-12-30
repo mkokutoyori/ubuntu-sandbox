@@ -1,0 +1,17 @@
+# D5
+Un payeur fixe dans un swap constate une baisse générale des taux. Que devient la valeur de son contrat ?
++ Elle devient négative. | Il paie désormais un taux supérieur à celui du marché.
+- Elle devient positive. | C'est le receveur du fixe qui gagne.
+- Elle reste nulle. | Elle n'est nulle qu'au départ, ou par hasard.
+
+# D5
+Les facteurs d'actualisation à 1 et 2 ans sont de 0,970 et 0,930. Quel est le taux d'un swap annuel de 2 ans ?
++ {{= 0.07/1.9*100 ; 2}} % | On cherche le coupon qui donnerait un prix de 100 : (1 − 0,930) ÷ (0,970 + 0,930).
+- {{= (1/0.93-1)*100 ; 2}} % | C'est le rendement total sur deux ans.
+- {{= 0.07/0.97*100 ; 2}} % | Il faut diviser par la somme des deux facteurs, pas par le premier seul.
+
+# D5
+Un gérant obligataire veut allonger la duration de son portefeuille sans acheter de titres. Que fait-il ?
++ Il entre dans un swap où il reçoit le taux fixe. | C'est comme détenir une obligation à taux fixe financée à taux variable.
+- Il entre dans un swap où il paie le taux fixe. | Cela raccourcit la duration.
+- Il achète une obligation à taux variable. | Sa duration est presque nulle, et il achèterait un titre.

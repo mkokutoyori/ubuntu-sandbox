@@ -5,7 +5,7 @@ import { Logger } from '@/network/core/Logger';
 import { OSPFv3Engine } from '@/network/ospf/OSPFv3Engine';
 import {
   computeOSPFv3LSAChecksum, verifyOSPFv3LSAChecksum,
-} from '@/network/ospf/checksum';
+} from '@/network/ospf/Ospf3Wire';
 import type {
   OSPFv3LinkLSA, OSPFv3IntraAreaPrefixLSA, OSPFv3Prefix,
 } from '@/network/ospf/types';
@@ -25,7 +25,7 @@ function freshLinkLSA(): OSPFv3LinkLSA {
     lsAge: 0, lsType: 0x0008,
     linkStateId: '1', advertisingRouter: '1.1.1.1',
     lsSequenceNumber: 0x80000001, checksum: 0,
-    length: 48, priority: 1, options: 0x13,
+    length: 56, priority: 1, options: 0x13,
     linkLocalAddress: 'fe80::1',
     prefixes: [makePrefix('2001:db8::', 64, 10)],
   };
@@ -36,7 +36,7 @@ function freshIntraPrefixLSA(): OSPFv3IntraAreaPrefixLSA {
     lsAge: 0, lsType: 0x2009,
     linkStateId: '0', advertisingRouter: '1.1.1.1',
     lsSequenceNumber: 0x80000001, checksum: 0,
-    length: 32, numPrefixes: 1,
+    length: 44, options: 0, numPrefixes: 1,
     referencedLSType: 0x2001, referencedLSId: '0', referencedAdvRouter: '1.1.1.1',
     prefixes: [makePrefix('2001:db8::', 64, 10)],
   };

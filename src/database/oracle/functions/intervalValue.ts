@@ -1,3 +1,5 @@
+import { ORACLE_ERRORS } from '../OracleConfig';
+import { oracleFailure } from '../OracleFailure';
 export type IntervalValue =
   | { readonly kind: 'YEAR TO MONTH'; readonly months: number }
   | { readonly kind: 'DAY TO SECOND'; readonly nanoseconds: bigint };
@@ -137,38 +139,82 @@ export function isCanonicalIntervalText(text: string): boolean {
   return INTERVAL_TEXT_SHAPE.test(text);
 }
 
+function intervalMagnitude(text: string): bigint {
+  const value = parseIntervalText(text);
+  if (value === null) return 0n;
+  return value.kind === 'YEAR TO MONTH' ? BigInt(value.months) : value.nanoseconds;
+}
+
+export const INTERVAL_ARITHMETIC_PRECISION: IntervalPrecision = { leading: 9, fraction: 9 };
+
+const MONTHS_PER_YEAR = 12;
+
+export function medianInterval(intervals: readonly string[]): string | null {
+  if (intervals.length === 0) return null;
+  const sorted = [...intervals].sort((a, b) => (intervalMagnitude(a) < intervalMagnitude(b) ? -1 : 1));
+  const middle = Math.floor(sorted.length / 2);
+  if (sorted.length % 2 === 1) return sorted[middle];
+  const [below, above] = [parseIntervalText(sorted[middle - 1]), parseIntervalText(sorted[middle])];
+  if (below?.kind === 'YEAR TO MONTH' && above?.kind === 'YEAR TO MONTH') return formatYearToMonth(Math.round((below.months + above.months) / 2), precisionOfText(sorted[middle]).leading);
+  if (below?.kind !== 'DAY TO SECOND' || above?.kind !== 'DAY TO SECOND') return null;
+  const { leading, fraction } = precisionOfText(sorted[middle]);
+  return formatDayToSecond((below.nanoseconds + above.nanoseconds) / 2n, leading, fraction);
+}
+
 function precisionOfText(text: string): IntervalPrecision {
   const leading = /^[+-](\d+)/.exec(text)?.[1].length ?? DEFAULT_LEADING_PRECISION;
-  return { leading, fraction: /\.(\d+)$/.exec(text)?.[1].length ?? 0 };
+  return { leading, fraction: /\.(\d+)$/.exec(text)?.[1].length ?? (isCanonicalIntervalText(text) ? 0 : DEFAULT_FRACTIONAL_PRECISION) };
+}
+
+function writtenInterval(value: unknown): IntervalValue | null {
+  return typeof value === 'string' && isCanonicalIntervalText(value) ? parseIntervalText(value) : null;
+}
+
+const isSigned = (value: string): boolean => value.startsWith('+') || value.startsWith('-');
+
+export function comparedIntervals(left: unknown, right: unknown): number | null {
+  if (typeof left !== 'string' || typeof right !== 'string' || (!isSigned(left) && !isSigned(right))) return null;
+  const [a, b] = [writtenInterval(left), writtenInterval(right)];
+  const kind = (a ?? b)?.kind;
+  if (kind === undefined) return null;
+  const [first, second] = [a ?? parseIntervalOfKind(left, kind), b ?? parseIntervalOfKind(right, kind)];
+  if (first === null || second === null || first.kind !== second.kind) return null;
+  const size = (value: IntervalValue): bigint => (value.kind === 'YEAR TO MONTH' ? BigInt(value.months) : value.nanoseconds);
+  return size(first) < size(second) ? -1 : size(first) > size(second) ? 1 : 0;
+}
+
+export function withinLeadingPrecision(value: IntervalValue, digits: number): IntervalValue {
+  const leading = value.kind === 'YEAR TO MONTH' ? BigInt(Math.trunc(Math.abs(value.months) / MONTHS_PER_YEAR)) : intervalSize(value.nanoseconds) / NANOSECONDS_PER.DAY;
+  if (leading >= 10n ** BigInt(digits)) throw oracleFailure(ORACLE_ERRORS.ORA_01873);
+  return value;
+}
+
+const intervalSize = (nanoseconds: bigint): bigint => (nanoseconds < 0n ? -nanoseconds : nanoseconds);
+
+function scaledInterval(value: IntervalValue, factor: number): IntervalValue {
+  if (value.kind === 'YEAR TO MONTH') return { kind: value.kind, months: Math.trunc(value.months * factor) };
+  return { kind: value.kind, nanoseconds: BigInt(Math.round(Number(value.nanoseconds) * factor)) };
+}
+
+function combinedInterval(operator: string, left: IntervalValue, right: IntervalValue): IntervalValue | null {
+  if (operator !== '+' && operator !== '-') return null;
+  const sign = operator === '+' ? 1 : -1;
+  if (left.kind === 'YEAR TO MONTH' && right.kind === 'YEAR TO MONTH') return { kind: left.kind, months: left.months + sign * right.months };
+  if (left.kind === 'DAY TO SECOND' && right.kind === 'DAY TO SECOND') return { kind: left.kind, nanoseconds: left.nanoseconds + BigInt(sign) * right.nanoseconds };
+  return null;
 }
 
 export function intervalArithmetic(operator: string, left: string | number, right: string | number): string | null {
-  const leftText = typeof left === 'string' && isCanonicalIntervalText(left) ? left : null;
-  const rightText = typeof right === 'string' && isCanonicalIntervalText(right) ? right : null;
-  if (leftText === null && rightText === null) return null;
-  const a = leftText === null ? null : parseIntervalText(leftText);
-  const b = rightText === null ? null : parseIntervalText(rightText);
-  const scale = (value: IntervalValue, factor: number): IntervalValue => (value.kind === 'YEAR TO MONTH'
-    ? { kind: value.kind, months: Math.round(value.months * factor) }
-    : { kind: value.kind, nanoseconds: BigInt(Math.round(Number(value.nanoseconds) * factor)) });
-  const precision = precisionOfText(leftText ?? rightText ?? '');
-  const widest = leftText !== null && rightText !== null
-    ? { leading: Math.max(precision.leading, precisionOfText(rightText).leading), fraction: Math.max(precision.fraction, precisionOfText(rightText).fraction) }
-    : precision;
-  if (a !== null && b !== null) {
-    if (a.kind !== b.kind || (operator !== '+' && operator !== '-')) return null;
-    const sign = operator === '+' ? 1 : -1;
-    const sum: IntervalValue = a.kind === 'YEAR TO MONTH'
-      ? { kind: a.kind, months: a.months + sign * (b as { months: number }).months }
-      : { kind: a.kind, nanoseconds: a.nanoseconds + BigInt(sign) * (b as { nanoseconds: bigint }).nanoseconds };
-    return formatInterval(sum, widest);
-  }
+  const [a, b] = [writtenInterval(left), writtenInterval(right)];
+  const answer = (value: IntervalValue | null): string | null => (value === null ? null : formatInterval(withinLeadingPrecision(value, INTERVAL_ARITHMETIC_PRECISION.leading), INTERVAL_ARITHMETIC_PRECISION));
+  if (a !== null && b !== null) return answer(combinedInterval(operator, a, b));
   const interval = a ?? b;
-  const factor = a !== null ? right : left;
-  if (interval === null || typeof factor !== 'number') return null;
-  if (operator === '*') return formatInterval(scale(interval, factor), widest);
-  if (operator === '/' && a !== null && factor !== 0) return formatInterval(scale(interval, 1 / factor), widest);
-  return null;
+  const factor = Number(a === null ? left : right);
+  if (interval === null || Number.isNaN(factor)) return null;
+  if (operator === '*') return answer(scaledInterval(interval, factor));
+  if (operator !== '/' || a === null) return null;
+  if (factor === 0) throw oracleFailure(ORACLE_ERRORS.ORA_01884);
+  return answer(scaledInterval(interval, 1 / factor));
 }
 
 export function extractIntervalField(text: string, field: string): number | null {

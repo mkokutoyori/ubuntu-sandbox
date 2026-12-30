@@ -1,0 +1,120 @@
+
+Tablespace created.
+
+alter tablespace zt read write
+*
+ERROR at line 1:
+ORA-01646: tablespace 'ZT' is not read-only - cannot make read write
+
+
+
+Tablespace altered.
+
+alter tablespace zt read only
+*
+ERROR at line 1:
+ORA-01644: tablespace 'ZT' is already read-only
+
+
+alter tablespace zt add datafile '/opt/oracle/oradata/ORCL/zt2.dbf' size 5m
+*
+ERROR at line 1:
+ORA-01641: tablespace 'ZT' is not online - cannot add data file
+
+
+
+Tablespace altered.
+
+
+Tablespace altered.
+
+alter tablespace zt offline
+*
+ERROR at line 1:
+ORA-01539: tablespace 'ZT' is not online
+
+
+alter tablespace zt read only
+*
+ERROR at line 1:
+ORA-01539: tablespace 'ZT' is not online
+
+
+alter tablespace zt rename to zu
+*
+ERROR at line 1:
+ORA-01135: file 12 accessed for DML/query is offline
+ORA-01110: data file 12: '/opt/oracle/oradata/ORCL/zt1.dbf'
+
+
+
+Tablespace altered.
+
+alter tablespace zt rename to users
+*
+ERROR at line 1:
+ORA-02154: a tablespace with the name 'USERS' is found
+
+
+alter tablespace system rename to zz
+*
+ERROR at line 1:
+ORA-00712: cannot rename system tablespace
+
+
+
+Database altered.
+
+alter database datafile '/opt/oracle/oradata/ORCL/zt1.dbf' resize 6m
+*
+ERROR at line 1:
+ORA-00376: file 12 cannot be read at this time
+ORA-01110: data file 12: '/opt/oracle/oradata/ORCL/zt1.dbf'
+
+
+alter tablespace zt offline
+*
+ERROR at line 1:
+ORA-01191: file 12 is already offline - cannot do a normal offline
+ORA-01110: data file 12: '/opt/oracle/oradata/ORCL/zt1.dbf'
+
+
+alter tablespace zt online
+*
+ERROR at line 1:
+ORA-01113: file 12 needs media recovery
+ORA-01110: data file 12: '/opt/oracle/oradata/ORCL/zt1.dbf'
+
+
+alter tablespace zt read only
+*
+ERROR at line 1:
+ORA-01230: cannot make read only - file 12 is offline
+ORA-01110: data file 12: '/opt/oracle/oradata/ORCL/zt1.dbf'
+
+
+Media recovery complete.
+
+Tablespace altered.
+
+alter database datafile 1 begin backup
+                          *
+ERROR at line 1:
+ORA-01916: keyword ONLINE, OFFLINE, RESIZE, AUTOEXTEND, END, DROP, ENABLE, REMOVE, SUSPEND, ENCRYPT, or DECRYPT expected
+
+
+alter tablespace temp coalesce
+*
+ERROR at line 1:
+ORA-03217: invalid option for alter of TEMPORARY TABLESPACE
+
+
+alter tablespace temp offline
+*
+ERROR at line 1:
+ORA-03217: invalid option for alter of TEMPORARY TABLESPACE
+
+
+
+Tablespace dropped.
+

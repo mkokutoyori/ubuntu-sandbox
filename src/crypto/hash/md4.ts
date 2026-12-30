@@ -7,6 +7,7 @@
  * Same little-endian padding scheme as `md5.ts` (RFC 1320 and RFC 1321 share
  * it verbatim); only the round functions/constants/message-word order differ.
  */
+import type { HashAlgorithm } from './HashAlgorithm';
 
 const BLOCK_SIZE = 64;
 
@@ -82,3 +83,5 @@ function wordsToBytesLE(words: number[]): Uint8Array {
   }
   return out;
 }
+
+export const MD4: HashAlgorithm = { blockSize: 64, digestSize: 16, digest: md4 };

@@ -1,0 +1,70 @@
+## d > sysdate
+TABLE ACCESS 1 9 2749400 a= f="D">SYSDATE@!
+## d < sysdate
+TABLE ACCESS 5000 9 2749400 a= f="D"<SYSDATE@!
+## d > sysdate - 1
+TABLE ACCESS 1 9 4999400 a= f="D">SYSDATE@!-1
+## d = trunc(sysdate)
+TABLE ACCESS 1 9 3999400 a= f="D"=TRUNC(SYSDATE@!)
+## t > systimestamp
+TABLE ACCESS 250 9 9099400 a= f=SYS_EXTRACT_UTC(INTERNAL_FUNCTION("T"))>SYS_EXTRACT_UTC(SYSTIMESTAMP(6))
+## code = user
+TABLE ACCESS 1 9 1399400 a= f="CODE"=USER@!
+## id = uid
+TABLE ACCESS 1 9 2449400 a= f="ID"=UID@!
+## d > current_date
+TABLE ACCESS 1 9 3999400 a= f="D">CURRENT_DATE
+## t > current_timestamp
+TABLE ACCESS 250 9 9099400 a= f=SYS_EXTRACT_UTC(INTERNAL_FUNCTION("T"))>SYS_EXTRACT_UTC(CURRENT_TIMESTAMP(6))
+## t > localtimestamp
+TABLE ACCESS 1 9 4099400 a= f="T">LOCALTIMESTAMP(6)
+## code = sys_context('userenv','sid')
+TABLE ACCESS 1 9 2649400 a= f="CODE"=SYS_CONTEXT('userenv','sid')
+## d > sysdate and id = 5
+TABLE ACCESS 1 9 1499700 a= f="ID"=5 AND "D">SYSDATE@!
+## id = 5 and d > sysdate and grp = 3
+TABLE ACCESS 1 9 1499453 a= f="ID"=5 AND "GRP"=3 AND "D">SYSDATE@!
+## code is not null
+TABLE ACCESS 5000 9 1249400 a= f="CODE" IS NOT NULL
+## id is null
+TABLE ACCESS 1 9 1049400 a= f="ID" IS NULL
+## upper(code) = 'A'
+TABLE ACCESS 50 9 1899400 a= f=UPPER("CODE")='A'
+## grp in (1,2)
+TABLE ACCESS 100 9 1546900 a= f="GRP"=1 OR "GRP"=2
+## grp = 1 or id = 2
+TABLE ACCESS 51 9 1546900 a= f="GRP"=1 OR "ID"=2
+## id <> 5
+TABLE ACCESS 4999 9 1199400 a= f="ID"<>5
+## id between 5 and 10
+TABLE ACCESS 7 9 1199900 a= f="ID"<=10 AND "ID">=5
+## id > 4900 and id < 4950 and grp = 1
+TABLE ACCESS 1 9 1301950 a= f="GRP"=1 AND "ID">4900 AND "ID"<4950
+## id + 1 = 5
+TABLE ACCESS 50 9 1449400 a= f="ID"+1=5
+## length(code) = 3
+TABLE ACCESS 50 9 1649400 a= f=LENGTH("CODE")=3
+## rownum < 5
+COUNT    a= f=ROWNUM<5
+TABLE ACCESS 4 2 7721 a= f=
+## id = :b
+TABLE ACCESS 1 9 1699400 a= f="ID"=TO_NUMBER(:B)
+## code = :b
+TABLE ACCESS 1 9 1399400 a= f="CODE"=:B
+## d > :b
+TABLE ACCESS 250 9 2749400 a= f="D">:B
+## id > :b
+TABLE ACCESS 250 9 1699400 a= f="ID">TO_NUMBER(:B)
+## id = :b + 1
+TABLE ACCESS 1 9 1949400 a= f="ID"=TO_NUMBER(:B)+1
+## id between :a and :b
+FILTER    a= f=TO_NUMBER(:B)>=TO_NUMBER(:A)
+TABLE ACCESS 13 9 1736900 a= f="ID">=TO_NUMBER(:A) AND "ID"<=TO_NUMBER(:B)
+## id in (:a, :b)
+TABLE ACCESS 2 9 2449250 a= f="ID"=TO_NUMBER(:A) OR "ID"=TO_NUMBER(:B)
+## code like :b
+TABLE ACCESS 250 9 1649400 a= f="CODE" LIKE :B
+## id = grp
+TABLE ACCESS 1 9 1299400 a= f="ID"="GRP"
+## t = :b
+TABLE ACCESS 5000 9 2849400 a= f="T"=TO_TIMESTAMP(:B)

@@ -7,7 +7,6 @@ import type { LoggerHost, LoggerOpen } from './LoggerTool';
 const UDP = 2;
 const TCP = 4;
 const JOURNAL_SOCKETS = new Set(['/dev/log', '/run/systemd/journal/dev-log']);
-const NOT_FOUND = { error: 'No such file or directory' } as const;
 
 function encodeNative(lines: string[]): Uint8Array {
   const encoder = new TextEncoder();
@@ -87,14 +86,14 @@ export function loggerHost(executor: LinuxCommandExecutor, stdinText: string | u
           },
         };
       }
-      if (!JOURNAL_SOCKETS.has(path)) return NOT_FOUND;
+      if (!JOURNAL_SOCKETS.has(path)) return { error: vfs.exists(path) ? 'Connection refused' : vfs.absenceOf(path) };
       return types & UDP ? open() : { error: 'Protocol wrong type for socket' };
     },
     connectInet: (server, service, type) => {
       const portNumber = /^\d+$/.test(service) ? Number(service) : executor.resolveServicePort(service, type === TCP ? 'tcp' : 'udp');
       if (portNumber === null || portNumber > 65535) return { fatal: `failed to resolve name ${server} port ${service}: Servname not supported for ai_socktype` };
       const address = executor.resolvedHost(server);
-      if (address === null) return { fatal: `failed to resolve name ${server} port ${service}: Name or service not known` };
+      if (address === null) return { fatal: `failed to resolve name ${server} port ${service}: ${executor.lookupFailure(server)}` };
       if (type === TCP) {
         const stream = executor.streamConnector?.(address, portNumber) ?? null;
         if (stream === null) return { error: 'Connection refused' };
@@ -113,7 +112,7 @@ export function loggerHost(executor: LinuxCommandExecutor, stdinText: string | u
     readFile: (path) => {
       const absolute = vfs.normalizePath(path, executor.getCwd());
       const inode = vfs.resolveInode(absolute);
-      if (!inode) return NOT_FOUND;
+      if (!inode) return { error: vfs.absenceOf(absolute) };
       const groups = userMgr.processGroups().map((group) => group.gid);
       if (!vfs.checkAccess(inode, 'r', userMgr.currentUid, userMgr.currentGid, groups)) return { error: 'Permission denied' };
       if (inode.type === 'directory') return { error: 'Is a directory' };

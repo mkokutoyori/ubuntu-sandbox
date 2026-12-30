@@ -1,0 +1,17 @@
+# O1
+Laquelle est une clause **négative** ?
++ Ne pas verser de dividende si la dette dépasse un seuil | C'est une interdiction faite à l'emprunteur.
+- Publier des comptes audités chaque année | C'est une obligation de faire.
+- Payer les intérêts à la date prévue | C'est une promesse d'agir, donc une clause affirmative.
+
+# O1
+Une obligation de 1 000 euros porte un coupon de 7 %, payé deux fois par an. Combien reçoit le porteur à chaque paiement ?
++ 35 euros | Le coupon annuel est de 70 euros, versé en deux fois : 1 000 × 7 % ÷ 2.
+- 70 euros | C'est le total d'une année.
+- 140 euros | On a multiplié par deux au lieu de diviser.
+
+# O1
+Une entreprise manque un paiement sur un prêt bancaire. Ses obligations, payées à l'heure, sont pourtant déclarées en défaut. Quelle clause l'explique ?
++ La clause de défaut croisé (*cross-default*) | Un défaut sur une dette entraîne celui des autres.
+- La clause *pari passu* | Elle garantit seulement un traitement égal entre dettes de même rang.
+- La clause de *negative pledge* | Elle interdit de donner des garanties à d'autres prêteurs.

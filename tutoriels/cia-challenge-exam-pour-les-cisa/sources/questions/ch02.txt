@@ -1,0 +1,6 @@
+# D6 (Norme 14.3)
+Un auditeur interne constate que douze comptes d'anciens employés sont encore actifs dans une application métier. La politique impose leur désactivation sous 24 heures. Avant de formuler sa recommandation, quelle est sa meilleure démarche ?
++ Chercher avec le responsable de l'activité pourquoi les départs ne sont pas signalés. | Il a déjà le critère et la condition ; il lui manque la cause. Les Normes demandent de collaborer avec la direction pour identifier les causes racines.
+- Désactiver lui-même les douze comptes, puis vérifier que l'accès est bien coupé partout. | Ce serait exécuter le contrôle à la place de la direction, et perdre son objectivité sur ce sujet.
+- Recommander l'achat d'un outil qui supprime les comptes automatiquement chaque nuit. | L'outil ne servira à rien si les ressources humaines n'annoncent pas les départs : la cause n'est pas encore connue.
+- Alerter immédiatement le Conseil de cette violation de la politique de sécurité de l'organisation. | Rien n'indique une gravité qui justifie de sauter l'activité auditée et la direction générale.

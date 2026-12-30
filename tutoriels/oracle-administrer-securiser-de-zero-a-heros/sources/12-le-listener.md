@@ -52,7 +52,7 @@ Regardez l'adresse, après le `@` : `srv-ora/ORCL`. C'est la forme la plus simpl
 
 > utilisateur/mot_de_passe@**machine**:**port**/**service**
 
-Le port est facultatif quand c'est 1521. Et `SYS_CONTEXT` nous confirme que la base sait à qui elle parle : le nom de la machine, son adresse, et le service demandé. Nous nous en servirons beaucoup pour l'audit, au chapitre 27.
+Le port est facultatif quand c'est 1521. Et `SYS_CONTEXT` nous confirme que la base sait à qui elle parle : le nom de la machine, son adresse, et le service demandé. Nous nous en servirons beaucoup pour l'audit, au chapitre 41.
 
 ::: warning
 Taper le mot de passe dans la commande est pratique pour apprendre, et dangereux dans la vraie vie : il peut se lire dans l'historique du terminal et dans la liste des processus. Tapez plutôt `sqlplus karim@srv-ora/ORCL` et attendez qu'on vous le demande.

@@ -1,0 +1,485 @@
+
+User created.
+
+
+Grant succeeded.
+
+
+Type created.
+
+
+Type created.
+
+
+Type created.
+
+
+Type created.
+
+
+Type created.
+
+
+Type created.
+
+
+Type created.
+
+
+V
+--------------------------------------------------
+NT(1, 2, 2, 3)
+
+
+V
+--------------------------------------------------
+NT(1, 2, 2, 3)
+
+
+V
+--------------------------------------------------
+NT(1, 2, 3)
+
+
+V
+--------------------------------------------------
+NT(2, 2, 3)
+
+
+V
+--------------------------------------------------
+NT(2, 3)
+
+
+V
+--------------------------------------------------
+NT(1, 2, 3)
+
+
+V
+--------------------------------------------------
+NT(1, 3)
+
+
+V
+--------------------------------------------------
+NT(1, 1, NULL)
+
+
+V
+--------------------------------------------------
+
+
+select nt(1) multiset union nw('a') v from dual
+                            *
+ERROR at line 1:
+ORA-00932: inconsistent datatypes: expected ZCU.NT got ZCU.NW
+
+
+select nt(1) multiset union 1 v from dual
+                            *
+ERROR at line 1:
+ORA-00932: inconsistent datatypes: expected UDT got NUMBER
+
+
+select va('a') multiset union va('b') v from dual
+       *
+ERROR at line 1:
+ORA-00932: inconsistent datatypes: expected UDT got ZCU.VA
+
+
+
+V
+--------------------------------------------------
+NT(1, 2, NULL)
+
+
+V
+--------------------------------------------------
+
+
+select set(va('a')) v from dual
+           *
+ERROR at line 1:
+ORA-00932: inconsistent datatypes: expected UDT got ZCU.VA
+
+
+select set(1) v from dual
+           *
+ERROR at line 1:
+ORA-00932: inconsistent datatypes: expected UDT got NUMBER
+
+
+
+     K      C
+------ ------
+     3      0
+
+
+     K
+------
+
+
+select cardinality(va('a')) k from dual
+                   *
+ERROR at line 1:
+ORA-00932: inconsistent datatypes: expected UDT got ZCU.VA
+
+
+select cardinality(1) k from dual
+                   *
+ERROR at line 1:
+ORA-00932: inconsistent datatypes: expected UDT got NUMBER
+
+
+select cardinality(nt(1), nt(2)) k from dual
+       *
+ERROR at line 1:
+ORA-00909: invalid number of arguments
+
+
+
+V
+--------------------------------------------------
+NTS(NT(1), NT(2), NT(1, 2))
+
+
+V
+--------------------------------------------------
+NTS(NT(1, 2), NT(1, 3), NT(2, 3))
+
+
+     K
+------
+     1
+
+
+no rows selected
+
+
+     K
+------
+     3
+
+
+no rows selected
+
+
+no rows selected
+
+
+no rows selected
+
+
+     K
+------
+     7
+
+select 8 k from dual where 'a' member of va('a')
+                                         *
+ERROR at line 1:
+ORA-00932: inconsistent datatypes: expected UDT got ZCU.VA
+
+
+
+no rows selected
+
+
+no rows selected
+
+
+     K
+------
+    11
+
+
+no rows selected
+
+
+     K
+------
+    13
+
+
+     K
+------
+    14
+
+
+     K
+------
+    15
+
+
+no rows selected
+
+
+     K
+------
+    17
+
+
+no rows selected
+
+
+no rows selected
+
+
+     K
+------
+    20
+
+
+no rows selected
+
+
+     K
+------
+    22
+
+select 23 k from dual where va('a') is empty
+                            *
+ERROR at line 1:
+ORA-00932: inconsistent datatypes: expected UDT got ZCU.VA
+
+
+
+     K
+------
+    24
+
+
+no rows selected
+
+
+no rows selected
+
+
+     K
+------
+    27
+
+
+     K
+------
+    28
+
+select 29 k from dual where nt(1) < nt(2)
+                            *
+ERROR at line 1:
+ORA-22950: cannot ORDER objects without MAP or ORDER method
+
+
+select 30 k from dual where va('a') = va('a')
+                            *
+ERROR at line 1:
+ORA-00932: inconsistent datatypes: expected - got ZCU.VA
+
+
+
+no rows selected
+
+
+     K
+------
+    32
+
+
+     K
+------
+    33
+
+select 34 k from dual where ob('a', 1, null) < ob('b', 1, null)
+                            *
+ERROR at line 1:
+ORA-22950: cannot ORDER objects without MAP or ORDER method
+
+
+
+     K
+------
+    35
+
+
+     K
+------
+     1
+
+
+D
+---------
+02-JAN-24
+
+select ob('a', 1, null).zz k from dual
+       *
+ERROR at line 1:
+ORA-00904: : invalid identifier
+
+
+
+     K
+------
+     7
+
+
+V(A, B, C)
+--------------------------------------------------
+OB('a', 1, '02-JAN-24')
+
+
+V
+--------------------------------------------------
+NT(1, 2, 3)
+
+
+V
+--------------------------------------------------
+NT(0, 1)
+
+
+V
+--------------------------------------------------
+NT(0, 1)
+
+
+V
+--------------------------------------------------
+NT(3, 2, 1)
+
+select cast(collect(to_char(level)) as va) v from dual connect by level < 4
+            *
+ERROR at line 1:
+ORA-22814: attribute or element value is larger than specified in type
+
+
+select cast(collect(to_char(level)) as va) v from dual connect by level < 9
+            *
+ERROR at line 1:
+ORA-22814: attribute or element value is larger than specified in type
+
+
+
+V
+--------------------------------------------------
+NT(1, 3)
+
+
+V
+--------------------------------------------------
+VA()
+
+select cardinality(collect(level)) k from dual connect by level < 4
+                   *
+ERROR at line 1:
+ORA-00932: inconsistent datatypes: expected UDT got ANYDATA
+
+
+
+V(A, B, C)
+--------------------------------------------------
+OBS(OB('a', 1, NULL), OB('a', 2, NULL))
+
+select v from (select nt(1) v from dual) order by v
+       *
+ERROR at line 1:
+ORA-00932: inconsistent datatypes: expected - got ZCU.NT
+
+
+select v from (select nt(1) v from dual) group by v
+                                                  *
+ERROR at line 1:
+ORA-00932: inconsistent datatypes: expected - got ZCU.NT
+
+
+select distinct v from (select nt(1) v from dual)
+                *
+ERROR at line 1:
+ORA-00932: inconsistent datatypes: expected - got ZCU.NT
+
+
+
+V(A, B, C)
+--------------------------------------------------
+OB('a', 1, NULL)
+
+select count(v) k from (select nt(1) v from dual)
+             *
+ERROR at line 1:
+ORA-00932: inconsistent datatypes: expected - got ZCU.NT
+
+
+select count(distinct v) k from (select nt(1) v from dual)
+ *
+ERROR at line 1:
+ORA-00932: inconsistent datatypes: expected - got ZCU.NT
+
+
+select max(v) v from (select nt(1) v from dual)
+           *
+ERROR at line 1:
+ORA-00932: inconsistent datatypes: expected - got ZCU.NT
+
+
+select nt(1) || 'x' v from dual
+       *
+ERROR at line 1:
+ORA-00932: inconsistent datatypes: expected CHAR got ZCU.NT
+
+
+select nt(1) + 1 v from dual
+       *
+ERROR at line 1:
+ORA-00932: inconsistent datatypes: expected NUMBER got ZCU.NT
+
+
+select to_char(nt(1)) v from dual
+               *
+ERROR at line 1:
+ORA-00932: inconsistent datatypes: expected NUMBER got ZCU.NT
+
+
+
+V
+--------------------------------------------------
+NT(5)
+
+
+V
+--------------------------------------------------
+NT(6)
+
+
+V
+--------------------------------------------------
+NT(7)
+
+
+V
+--------------------------------------------------
+NT(1)
+NT(2)
+
+select nt(1) v from dual union select nt(2) from dual
+       *
+ERROR at line 1:
+ORA-00932: inconsistent datatypes: expected - got ZCU.NT
+
+
+select length(nt(1)) v from dual
+              *
+ERROR at line 1:
+ORA-00932: inconsistent datatypes: expected CHAR got ZCU.NT
+
+
+select dump(nt(1)) v from dual
+            *
+ERROR at line 1:
+ORA-00932: inconsistent datatypes: expected - got ZCU.NT
+
+
+
+no rows selected
+
+
+User dropped.
+

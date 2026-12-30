@@ -3,6 +3,7 @@ import { bytesToFileText } from '@/crypto/encoding';
 import type { TlsRecord } from './recordLayer';
 import type { TlsClientSession } from './TlsClientSession';
 import { encodeRecords, decodeRecords, bytesToBinaryString, binaryStringToBytes } from '../http/https/TlsRecordWire';
+import { alertToRecord, type AlertDescription } from './alerts';
 import { encryptApplicationData, decryptApplicationData } from '../http/https/ApplicationDataCipher';
 
 export class TlsClientChannel {
@@ -123,10 +124,28 @@ export class TlsClientChannel {
     return !this.session.renegotiating && this.session.renegotiations > 0;
   }
 
+  get refusedRenegotiation(): boolean {
+    return this.session.peerAlert?.description === 'no_renegotiation';
+  }
+
+  abort(description: AlertDescription): void {
+    const { fragment } = alertToRecord({ level: 'fatal', description });
+    this.write(encryptApplicationData(this.session.clientTraffic(), this.clientSequence, fragment, 'alert').records);
+    this.close();
+  }
+
   keyUpdate(requestUpdate: boolean): void {
     const records = this.session.sendKeyUpdate(requestUpdate, this.clientSequence);
     this.clientSequence = 0;
     this.collect(() => this.write(records));
+  }
+
+  shutdown(): void {
+    const { fragment } = alertToRecord({ level: 'warning', description: 'close_notify' });
+    const sealed = encryptApplicationData(this.session.clientTraffic(), this.clientSequence, fragment, 'alert');
+    this.clientSequence = sealed.nextSeq;
+    this.write(sealed.records);
+    this.close();
   }
 
   close(): void {

@@ -16,7 +16,7 @@ import type {
 } from './NatPolicyStore';
 import type { IpPoolAllocator } from './IpPool';
 
-export type NatFailure = 'nat-port-exhausted' | 'nat-no-rule';
+export type NatFailure = 'nat-port-exhausted' | 'nat-no-rule' | 'nat-reverse-path';
 
 export interface NatContext {
   readonly ingressZone: string;
@@ -24,6 +24,8 @@ export interface NatContext {
   readonly ingressInterface: string;
   readonly egressInterface: string;
   readonly simulated?: boolean;
+  readonly arrived?: IPv4Packet;
+  readonly destinationRuleId?: string;
 }
 
 export interface NatOutcome {
@@ -31,6 +33,7 @@ export interface NatOutcome {
   readonly translation?: SessionTranslation;
   readonly matchedRuleId?: string;
   readonly failure?: NatFailure;
+  readonly egressInterface?: string;
 }
 
 export interface PortRange {
@@ -445,6 +448,14 @@ export class FirewallNatEngine {
       address: translation.translatedSource, port: translation.translatedSourcePort,
     }, translation.originalSource);
   }
+
+  sessionOpened(_translation: SessionTranslation): void { return; }
+
+  sessionEnded(_translation: SessionTranslation): void { return; }
+
+  dnsAnswer(_address: string, _clientZone: string): string | undefined { return undefined; }
+
+  publishes(_address: string, _zone: string): boolean { return false; }
 
   statistics(): NatStatistics {
     let portsInUse = 0;

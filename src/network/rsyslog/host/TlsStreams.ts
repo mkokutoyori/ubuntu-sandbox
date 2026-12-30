@@ -11,9 +11,9 @@ import type { CertificateRevocationList } from '@/network/pki/CertificateRevocat
 import { commonNameOf, type X509Certificate } from '@/network/pki/X509Certificate';
 import type { PkiPrivateKey } from '@/network/pki/PkiKeyPair';
 import { privateKeyPairsWith } from '@/network/pki/keyPairing';
-import { pemToCertChain, pemToPrivateKey } from '@/network/pki/pem';
+import { pemToCertChain, pemToCrls, pemToPrivateKey } from '@/network/pki/pem';
 import { encodeCertificate } from '@/network/pki/der/X509Der';
-import { anchorsFromPem, crlsFromPem, ephemeralIdentity, type ServerIdentity } from '@/network/http/https/ServerTlsToolkit';
+import { anchorsFromPem, ephemeralIdentity, type ServerIdentity } from '@/network/http/https/ServerTlsToolkit';
 import { sha1, sha256 } from '@/crypto/hash';
 import { bytesToHex } from '@/crypto/encoding';
 import { RS_RET } from '../engine/Log';
@@ -92,7 +92,7 @@ function loadMaterial(options: StreamTlsOptions, files: TlsFileReader, clock: Tl
       runtime.error(`error reading CRL file '${options.crlFile}'`, RS_RET.GNUTLS_ERR);
       return null;
     }
-    crls = crlsFromPem(text);
+    crls = pemToCrls(text);
     if (crls.length === 0) {
       runtime.error(`error parsing Certificate revocation list (CRL) '${options.crlFile}'`, RS_RET.GNUTLS_ERR);
       return null;
@@ -100,7 +100,7 @@ function loadMaterial(options: StreamTlsOptions, files: TlsFileReader, clock: Tl
   }
   const verifier = new CertificateVerifier({
     trustAnchors: anchors, clock: () => clock.nowMs(), crls, revocationCheck: crls.length > 0 ? 'crl' : 'none',
-    ...(options.verifyDepth === null ? {} : { maxDepth: options.verifyDepth }),
+    ...(options.verifyDepth === null ? {} : { maxDepth: Math.max(0, options.verifyDepth - 1) }),
   });
   const nextUpdates = crls.map((crl) => crl.nextUpdate);
   return { identity, verifier, crlNextUpdateMs: nextUpdates.length === 0 ? null : Math.min(...nextUpdates) };
@@ -113,7 +113,7 @@ function verdictOf(reason: VerificationReason | undefined): ChainVerdict {
     case 'expired': return 'expired';
     case 'revoked': return 'revoked';
     case 'not-a-ca': return 'signer-not-ca';
-    case 'weak-key': case 'weak-ca-key': return 'insecure-algorithm';
+    case 'weak-key': case 'weak-ca-key': case 'weak-digest': return 'insecure-algorithm';
     case 'purpose': case 'key-usage': return 'purpose-mismatch';
     default: return 'invalid';
   }

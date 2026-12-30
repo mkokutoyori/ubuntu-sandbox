@@ -1,0 +1,97 @@
+create tablespace zt
+                   *
+ERROR at line 1:
+ORA-02199: missing DATAFILE/TEMPFILE clause
+
+
+create tablespace zt datafile size 10m
+                              *
+ERROR at line 1:
+ORA-02236: invalid file name
+
+
+create temporary tablespace zt
+                             *
+ERROR at line 1:
+ORA-02199: missing DATAFILE/TEMPFILE clause
+
+
+create tablespace zt size 10m
+                     *
+ERROR at line 1:
+ORA-02180: invalid option for CREATE TABLESPACE
+
+
+create tablespace zt datafile '/opt/oracle/oradata/ORCL/zt1.dbf' size 5m zorg
+                                                                         *
+ERROR at line 1:
+ORA-02180: invalid option for CREATE TABLESPACE
+
+
+create tablespace zt tempfile '/opt/oracle/oradata/ORCL/zt1.dbf' size 5m
+                     *
+ERROR at line 1:
+ORA-02180: invalid option for CREATE TABLESPACE
+
+
+create temporary tablespace zt datafile '/opt/oracle/oradata/ORCL/zt1.dbf' size 5m
+                               *
+ERROR at line 1:
+ORA-25139: invalid option for CREATE TEMPORARY TABLESPACE
+
+
+
+System altered.
+
+
+Tablespace created.
+
+
+Tablespace created.
+
+
+Tablespace created.
+
+
+Tablespace created.
+
+
+Tablespace altered.
+
+
+N	 F								   BYTES AUT   MAXBYTES INCREMENT_BY
+-------- ------------------------------------------------------------ ---------- --- ---------- ------------
+ZT	 /opt/oracle/oradata/ORCL/datafile/o1_mf_zt_X_.dbf		 3145728 NO	      0 	   0
+ZT	 /opt/oracle/oradata/ORCL/datafile/o1_mf_zt_X_.dbf	       104857600 YES 3.4360E+10        12800
+ZT2	 /opt/oracle/oradata/ORCL/datafile/o1_mf_zt2_X_.dbf
+ZTB	 /opt/oracle/oradata/ORCL/datafile/o1_mf_ztb_X_.dbf	       104857600 YES 3.5184E+13        12800
+
+
+N	 F								   BYTES AUT   MAXBYTES INCREMENT_BY
+-------- ------------------------------------------------------------ ---------- --- ---------- ------------
+ZTT	 /opt/oracle/oradata/ORCL/datafile/o1_mf_ztt_X_.tmp	       104857600 YES 3.4360E+10        12800
+
+
+N	 STATUS
+-------- ---------
+ZT	 ONLINE
+ZT2	 OFFLINE
+ZTB	 ONLINE
+ZTT	 ONLINE
+
+
+Tablespace dropped.
+
+
+Tablespace dropped.
+
+
+Tablespace dropped.
+
+
+Tablespace dropped.
+
+
+
+System altered.
+

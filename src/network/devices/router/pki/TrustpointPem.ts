@@ -12,7 +12,7 @@ export const MIN_PASSPHRASE_LENGTH = 8;
 
 export type PemCipher = '3des' | 'des';
 
-const CIPHER_NAME = { '3des': 'des-ede3-cbc', des: 'des-cbc' } as const;
+export const PEM_CIPHER_NAMES = { '3des': 'des-ede3-cbc', des: 'des-cbc' } as const;
 
 export type PemExport = { readonly text: string } | { readonly error: string };
 
@@ -31,8 +31,9 @@ export function exportTrustpointPem(trustpoint: PkiTrustpoint, cipher: PemCipher
   if (trustpoint.localKey) {
     if (!trustpoint.keyExportable) return { error: `% Key of trustpoint ${trustpoint.name} is not exportable` };
     blocks.push(
-      `% Key name: ${trustpoint.rsaKeypair ?? trustpoint.name}`, '   Usage: General Purpose Key',
-      traditionalEncryptedKeyToPem(trustpoint.localKey, phrase, CIPHER_NAME[cipher], systemRandom).trimEnd(),
+      `% Key name: ${trustpoint.ecKeypair ?? trustpoint.rsaKeypair ?? trustpoint.name}`,
+      `   Usage: ${trustpoint.localKey.algorithm === 'ecdsa' ? 'Signature' : 'General Purpose'} Key`,
+      traditionalEncryptedKeyToPem(trustpoint.localKey, phrase, PEM_CIPHER_NAMES[cipher], systemRandom).trimEnd(),
     );
   }
   if (trustpoint.localCert) blocks.push('% General Purpose Certificate:', certToPem(trustpoint.localCert).trimEnd());
@@ -49,7 +50,7 @@ const signsFor = (key: PkiPrivateKey, certificate: X509Certificate): boolean => 
 
 const issuedBy = (certificate: X509Certificate, authority: X509Certificate): boolean =>
   certificate.issuer === authority.subject
-  && PkiKeyPair.verify(authority.publicKey, tbsPayload(certificate), certificate.signature);
+  && PkiKeyPair.verify(authority.publicKey, tbsPayload(certificate), certificate.signature, certificate.signatureAlgorithm);
 
 export interface PemImport {
   readonly caCert?: X509Certificate;

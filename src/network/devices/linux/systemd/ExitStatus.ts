@@ -38,8 +38,16 @@ export function exitStatusNamed(name: string): number | null {
   return null;
 }
 
+export const isSpawnFailure = (code: number): boolean => EXIT_STATUSES.get(code)?.group === 'systemd' && code !== EXIT_EXCEPTION;
+
+export const EXIT_EXCEPTION = 255;
 export const EXIT_CHDIR = 200;
 export const EXIT_EXEC = 203;
+export const EXIT_LIMITS = 205;
+export const EXIT_OOM_ADJUST = 206;
+export const EXIT_IOPRIO = 211;
+export const EXIT_SETSCHEDULER = 214;
+export const EXIT_CPUAFFINITY = 215;
 export const EXIT_USER = 217;
 export const EXIT_GROUP = 216;
 export const EXIT_NAMESPACE = 226;

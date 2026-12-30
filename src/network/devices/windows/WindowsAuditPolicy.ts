@@ -71,6 +71,7 @@ const CLIENT_SERVER_BASELINE: ReadonlyArray<readonly [string, AuditSetting]> = [
 ];
 
 const DOMAIN_CONTROLLER_BASELINE: ReadonlyArray<readonly [string, AuditSetting]> = [
+  ['Computer Account Management', { success: true, failure: false }],
   ['Directory Service Access', { success: true, failure: false }],
   ['Directory Service Changes', { success: true, failure: false }],
   ['Kerberos Authentication Service', { success: true, failure: false }],

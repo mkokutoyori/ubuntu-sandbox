@@ -100,7 +100,7 @@ describe('a Cisco device boots when the power returns', () => {
   it('the router looks for the time again', async () => {
     const { router, collector } = await routerWithCollector();
     await collector.executeCommand('printf "local stratum 8\\nallow all\\n" >> /etc/chrony/chrony.conf; systemctl restart chrony');
-    await type(router, 'configure terminal', 'ntp server 10.0.0.9', 'end');
+    await type(router, 'configure terminal', 'ntp server 10.0.0.9', 'end', 'write memory');
     clock.advance(600_000);
     expect(await type(router, 'show ntp status')).toContain('Clock is synchronized');
     cutThePower(router);

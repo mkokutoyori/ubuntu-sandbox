@@ -84,24 +84,24 @@ async function parLeTerminal(pc: LinuxPC, ligne: string): Promise<string> {
 describe('Windows livre les outils que son constructeur compile', () => {
   it('`ssh-keygen` ecrit une paire sous le profil', async () => {
     const pc = windows();
-    const out = await pc.executeCommand('ssh-keygen -t ed25519 -N "" -f C:\\essai');
+    const out = await pc.executeCommand('ssh-keygen -t ed25519 -N "" -f C:\\Users\\User\\essai');
     expect(out).toContain('Generating public/private ed25519 key pair.');
-    expect(out).toContain('Your identification has been saved in C:\\essai');
-    expect(out).toContain('Your public key has been saved in C:\\essai.pub');
+    expect(out).toContain('Your identification has been saved in C:\\Users\\User\\essai');
+    expect(out).toContain('Your public key has been saved in C:\\Users\\User\\essai.pub');
     expect(out).toContain('The key fingerprint is:');
     expect(out).toContain("The key's randomart image is:");
   });
 
   it('la publique ecrite par Windows se relit avec `type`', async () => {
     const pc = windows();
-    await pc.executeCommand('ssh-keygen -t ed25519 -N "" -f C:\\essai');
-    const pub = await pc.executeCommand('type C:\\essai.pub');
+    await pc.executeCommand('ssh-keygen -t ed25519 -N "" -f C:\\Users\\User\\essai');
+    const pub = await pc.executeCommand('type C:\\Users\\User\\essai.pub');
     expect(pub.trim().startsWith('ssh-ed25519 ')).toBe(true);
   });
 
   it('Windows refuse un type inconnu comme le fait Linux', async () => {
     const pc = windows();
-    const out = await pc.executeCommand('ssh-keygen -t zorglub -N "" -f C:\\z');
+    const out = await pc.executeCommand('ssh-keygen -t zorglub -N "" -f C:\\Users\\User\\z');
     expect(out.toLowerCase()).toContain('unknown key type');
     expect(out).toContain('zorglub');
   });
@@ -126,9 +126,9 @@ describe('Windows livre les outils que son constructeur compile', () => {
 
   it('`ssh-add <cle>` puis `-l` rend « bits empreinte commentaire (TYPE) »', async () => {
     const pc = await withAgentStarted(windows());
-    await pc.executeCommand('ssh-keygen -t ed25519 -N "" -f C:\\essai');
-    const ajout = await pc.executeCommand('ssh-add C:\\essai');
-    expect(ajout).toContain('Identity added: C:\\essai');
+    await pc.executeCommand('ssh-keygen -t ed25519 -N "" -f C:\\Users\\User\\essai');
+    const ajout = await pc.executeCommand('ssh-add C:\\Users\\User\\essai');
+    expect(ajout).toContain('Identity added: C:\\Users\\User\\essai');
     const ligne = (await pc.executeCommand('ssh-add -l')).trim();
     expect(ligne).toMatch(/^256 SHA256:\S+ .+ \(ED25519\)$/m);
   });
@@ -141,8 +141,8 @@ describe('Windows livre les outils que son constructeur compile', () => {
 
   it('l agent est celui de la MACHINE : cmd le remplit, PowerShell le voit', async () => {
     const pc = await withAgentStarted(windows());
-    await pc.executeCommand('ssh-keygen -t ed25519 -N "" -f C:\\essai');
-    await pc.executeCommand('ssh-add C:\\essai');
+    await pc.executeCommand('ssh-keygen -t ed25519 -N "" -f C:\\Users\\User\\essai');
+    await pc.executeCommand('ssh-add C:\\Users\\User\\essai');
     const parCmd = (await pc.executeCommand('ssh-add -l')).trim();
     const parPowerShell = (await pc.executeCommand('powershell -c "ssh-add -l"')).trim();
     expect(parCmd).toMatch(/^256 SHA256:\S+ .+ \(ED25519\)$/m);

@@ -1,0 +1,79 @@
+
+User created.
+
+
+Grant succeeded.
+
+100 10000 10: 1171456 2097152
+100 10 10: 8192 65536
+500 100000 0: 51200000 51380224
+50 1000000 10: 59801600 60817408
+9000 100 10: 1638400 2097152
+100 10000 10: 1171456 2097152
+20 5000 40: 196608 196608
+1 100000 10: 458752 458752
+2 200000 20: 1269760 2097152
+declare u number; a number;
+*
+ERROR at line 1:
+ORA-03222: average row size and row count must be greater than zero
+ORA-06512: at "SYS.DBMS_SPACE", line 382
+ORA-06512: at line 3
+ORA-06512: at line 6
+
+
+declare u number; a number; begin dbms_space.create_table_cost('ZNOPE', 100, 10000, 10, u, a); end;
+*
+ERROR at line 1:
+ORA-00959: tablespace 'ZNOPE' does not exist
+ORA-06512: at "SYS.DBMS_SPACE", line 382
+ORA-06512: at line 1
+
+
+
+Table created.
+
+
+PL/SQL procedure successfully completed.
+
+create index zi3 on zi(id): 40000 262144
+create index zi3 on zi(t): 510000 720896
+create index zi3 on zi(t,id): 550000 786432
+create unique index zi3 on zmv.zi(id) tablespace users: 40000 262144
+
+PL/SQL procedure successfully completed.
+
+declare u number; a number; begin dbms_space.create_index_cost('create index zi3 on znope(id)', u, a); end;
+*
+ERROR at line 1:
+ORA-00942: table or view does not exist
+ORA-06512: at "SYS.DBMS_SPACE", line 2964
+ORA-06512: at "SYS.DBMS_SPACE", line 2985
+ORA-06512: at line 1
+
+
+declare u number; a number; begin dbms_space.create_index_cost('create index zi3 on zi(nope)', u, a); end;
+*
+ERROR at line 1:
+ORA-00904: "NOPE": invalid identifier
+ORA-06512: at "SYS.DBMS_SPACE", line 2964
+ORA-06512: at "SYS.DBMS_SPACE", line 2985
+ORA-06512: at line 1
+
+
+
+Table created.
+
+
+4000 rows deleted.
+
+1000 no
+400000 no
+2000000 yes
+100000000 yes
+
+PL/SQL procedure successfully completed.
+
+
+User dropped.
+

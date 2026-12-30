@@ -19,11 +19,26 @@ const VALTYPE_PARAMETERS: Readonly<Record<string, string>> = {
   u: 'ulong', E: 'PEM|DER|ENGINE', F: 'PEM|DER', f: 'format', M: 'intmax', N: 'nonneg', U: 'uintmax',
 };
 
-const FORMAT_NAMES: Readonly<Record<string, readonly RegExp[]>> = {
-  F: [/^[dD]/, /^([pP]|PEM|pem)$/],
-  E: [/^[dD]/, /^([pP]|PEM|pem)$/, /^[eE]/],
-  f: [/^[dDtTeEhHmMsSnN1]/, /^([pP]|PEM|pem|PVK|pvk|P12|p12|PKCS12|pkcs12)$/],
+type FormatName = 'PEM/DER' | 'pkcs12' | 'smime' | 'engine' | 'msblob' | 'nss' | 'text' | 'http' | 'pvk';
+
+const EVERY_FORMAT: readonly FormatName[] = ['PEM/DER', 'pkcs12', 'smime', 'engine', 'msblob', 'nss', 'text', 'http', 'pvk'];
+
+const ACCEPTED_FORMATS: Readonly<Record<string, readonly FormatName[]>> = {
+  c: ['PEM/DER', 'smime'], F: ['PEM/DER'], E: ['PEM/DER', 'engine'], f: EVERY_FORMAT,
 };
+
+const FORMAT_SPELLINGS: readonly (readonly [FormatName, RegExp, RegExp])[] = [
+  ['PEM/DER', /^[dD]/, /^/], ['text', /^[tT]/, /^/], ['nss', /^[nN]/, /^(NSS|nss)$/], ['smime', /^[sS]/, /^/], ['msblob', /^[mM]/, /^/],
+  ['engine', /^[eE]/, /^/], ['http', /^[hH]/, /^/], ['pkcs12', /^(1|P12$|p12$|PKCS12$|pkcs12$)/, /^/], ['pvk', /^(PVK|pvk)$/, /^/], ['PEM/DER', /^([pP]|PEM|pem)$/, /^/],
+];
+
+export function formatRefusal(prog: string, value: string, accepted: readonly FormatName[]): string | null {
+  const [name, , exact] = FORMAT_SPELLINGS.find(([, initial]) => initial.test(value)) ?? [];
+  if (name === undefined || exact === undefined) return `${prog}: Bad format "${value}"`;
+  if (accepted.includes(name) && exact.test(value)) return null;
+  if (accepted.length === 1 && accepted[0] === 'PEM/DER') return `${prog}: Bad format "${value}"; must be pem or der`;
+  return [`${prog}: Bad format "${value}"; must be one of:`, ...EVERY_FORMAT.filter((format) => accepted.includes(format)).map((format) => `   ${format}`)].join('\n');
+}
 
 export const section = (text: string): OptionEntry => ({ kind: 'section', text: `${text} options:\n` });
 export const header = (text: string): OptionEntry => ({ kind: 'header', text });
@@ -140,9 +155,9 @@ function valueRefusal(prog: string, entry: NamedOption, value: string): string |
     if (entry.valtype === 'N' && parsed < 0) return `${prog}: Negative number "${value}" for option -${entry.name}`;
     return null;
   }
-  const formats = FORMAT_NAMES[entry.valtype];
-  if (formats === undefined || formats.some((format) => format.test(value))) return null;
-  return `${prog}: Bad format "${value}"\n${prog}: Invalid format "${value}" for option -${entry.name}`;
+  const accepted = ACCEPTED_FORMATS[entry.valtype];
+  const refusal = accepted === undefined ? null : formatRefusal(prog, value, accepted);
+  return refusal === null ? null : `${refusal}\n${prog}: Invalid format "${value}" for option -${entry.name}`;
 }
 
 export function parseCommandLine(
@@ -166,6 +181,7 @@ export function parseCommandLine(
     if (entry === undefined) {
       if (!acceptsUnknown) return refuse(`${prog}: Unknown option: -${name}`);
       unknown = name;
+      options.push(['', name]);
       continue;
     }
     if (entry.valtype === '-' || entry.valtype === '') {

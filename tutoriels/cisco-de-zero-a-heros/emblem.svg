@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 200" role="img" aria-label="Un automate à clé dont le remontoir est un cadenas">
+  <circle cx="100" cy="100" r="92" fill="none" stroke="#1f4e79" stroke-width="8"/>
+  <circle cx="100" cy="100" r="80" fill="none" stroke="#1f4e79" stroke-width="2" stroke-dasharray="6 6"/>
+  <g stroke="#1f4e79" stroke-width="4" stroke-linecap="round" fill="none">
+    <path d="M100 42 V54 M70 120 H52 M52 120 V136 M130 120 H148 M148 120 V136 M86 150 V164 M114 150 V164"/>
+  </g>
+  <circle cx="100" cy="38" r="6" fill="#c0504d"/>
+  <rect x="74" y="54" width="52" height="40" rx="8" fill="#c0504d"/>
+  <circle cx="88" cy="72" r="6" fill="#ffffff"/><circle cx="112" cy="72" r="6" fill="#ffffff"/>
+  <circle cx="88" cy="72" r="2.5" fill="#1f4e79"/><circle cx="112" cy="72" r="2.5" fill="#1f4e79"/>
+  <path d="M88 86 H112" stroke="#ffffff" stroke-width="3" stroke-linecap="round"/>
+  <rect x="68" y="98" width="64" height="52" rx="6" fill="#1f4e79"/>
+  <path d="M91 122 V114 a9 9 0 0 1 18 0 V122" fill="none" stroke="#ffffff" stroke-width="4"/>
+  <rect x="85" y="121" width="30" height="21" rx="4" fill="#ffffff"/>
+  <circle cx="100" cy="129" r="3.4" fill="#1f4e79"/><rect x="98.4" y="130" width="3.2" height="7" rx="1.5" fill="#1f4e79"/>
+  <rect x="42" y="136" width="20" height="8" rx="2" fill="#1f4e79"/><rect x="138" y="136" width="20" height="8" rx="2" fill="#1f4e79"/>
+</svg>

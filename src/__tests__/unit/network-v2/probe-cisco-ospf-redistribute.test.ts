@@ -130,14 +130,14 @@ describe('the engine honours the metric the operator wrote', () => {
 });
 
 describe('the other accepted OSPF settings are rendered too', () => {
-  it('shows max-lsa, max-metric, summary-address, distribute-list, bfd and graceful-restart', async () => {
+  it('shows max-lsa, max-metric, summary-address, distribute-list, bfd and nsf', async () => {
     const r = await ospf('max-lsa 5000', 'max-metric router-lsa on-startup 60',
       'summary-address 172.16.0.0 255.255.0.0', 'distribute-list 10 out',
-      'bfd all-interfaces', 'graceful-restart grace-period 90');
+      'bfd all-interfaces', 'nsf ietf restart-interval 90');
     const config = await section(r);
     for (const line of [' max-lsa 5000', ' max-metric router-lsa on-startup 60',
       ' summary-address 172.16.0.0 255.255.0.0', ' distribute-list 10 out',
-      ' bfd all-interfaces', ' graceful-restart grace-period 90']) {
+      ' bfd all-interfaces', ' nsf ietf restart-interval 90']) {
       expect(config, line).toContain(line);
     }
   });
@@ -180,11 +180,11 @@ describe('the process-level settings are typed and rendered', () => {
   });
 });
 
-describe('capability, bfd, graceful-restart, max-metric and distribute-list', () => {
+describe('capability, bfd, nsf, max-metric and distribute-list', () => {
   it.each([
     'distribute-list zorglub', 'distribute-list 10 zorglub', 'distribute-list 10 in zorglub',
-    'distribute-list prefix P zorglub', 'graceful-restart zorglub',
-    'graceful-restart grace-period zorglub', 'bfd zorglub', 'bfd all-interfaces zorglub',
+    'distribute-list prefix P zorglub', 'nsf zorglub',
+    'nsf ietf restart-interval zorglub', 'bfd zorglub', 'bfd all-interfaces zorglub',
     'max-metric router-lsa zorglub', 'max-metric router-lsa on-startup zorglub',
     'capability zorglub',
   ])('refuses `%s`', async (line) => {
@@ -199,13 +199,14 @@ describe('capability, bfd, graceful-restart, max-metric and distribute-list', ()
 
   it('`no` removes each of them', async () => {
     const r = await ospf('distribute-list 10 out', 'bfd all-interfaces',
-      'graceful-restart grace-period 90', 'max-metric router-lsa', 'capability opaque');
-    for (const line of ['no distribute-list', 'no bfd all-interfaces', 'no graceful-restart',
+      'nsf ietf restart-interval 90', 'max-metric router-lsa', 'capability opaque');
+    for (const line of ['no distribute-list', 'no bfd all-interfaces', 'no nsf ietf',
       'no max-metric router-lsa', 'no capability opaque']) {
       await r.executeCommand(line);
     }
     const config = await section(r);
-    for (const word of ['distribute-list', 'bfd', 'graceful-restart', 'max-metric', 'capability']) {
+    expect(config).toContain(' no capability opaque');
+    for (const word of ['distribute-list', 'bfd', 'nsf', 'max-metric']) {
       expect(config, word).not.toContain(` ${word}`);
     }
   });

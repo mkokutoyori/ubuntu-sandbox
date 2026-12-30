@@ -24,11 +24,9 @@ export function fillTemplate(stem: string): string {
 export function createExclusiveFile(vfs: VirtualFileSystem, path: string, actor: PathActor, mode = TEMPORARY_FILE_MODE, kind: TemporaryKind = 'file'): string | null {
   const target = vfs.path(path, '/', actor);
   if (target.lexists()) return 'File exists';
-  const directory = target.parent();
-  const node = directory.inode();
-  if (node === null) return 'No such file or directory';
-  if (node.type !== 'directory') return 'Not a directory';
-  if (actor.uid !== 0 && !directory.isWritableDir()) return 'Permission denied';
+  const unreachable = target.traversalRefusal();
+  if (unreachable !== null) return unreachable;
+  if (!target.acceptsCreation(kind === 'directory' ? 'mkdir' : 'mknod')) return 'Permission denied';
   if (vfs.isReadOnly(target.value)) return 'Read-only file system';
   if (vfs.freeInodes() === 0) return 'No space left on device';
   const created = kind === 'directory'

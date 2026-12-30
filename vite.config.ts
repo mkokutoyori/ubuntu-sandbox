@@ -1,15 +1,80 @@
 /// <reference types="vitest" />
-import { defineConfig } from "vite";
+import { defineConfig, type Plugin } from "vite";
 import react from "@vitejs/plugin-react-swc";
 import path from "path";
+
+let minified = false;
+let base = '/';
+
+const oneByteChunks = (): Plugin => ({
+  name: 'one-byte-chunks',
+  configResolved(config) {
+    minified = config.build.minify !== false;
+    base = config.base;
+  },
+  generateBundle(_options, bundle) {
+    if (!minified) return;
+    for (const [name, file] of Object.entries(bundle)) {
+      const wide = file.type === 'chunk' ? /[^\0-\xff]/.exec(file.code) : null;
+      if (wide !== null) this.error(`${name} holds U+${wide[0].charCodeAt(0).toString(16)}: the browser would keep the whole chunk in two bytes per character`);
+    }
+  },
+});
+
+const PLATFORM_CODE = [
+  'linuxPlatform', 'TerminalModal', 'TerminalManager', 'sessionFactory', 'LinuxTerminalSession', 'ciscoPlatform', 'CiscoTerminalSession',
+  'windowsPlatform', 'WindowsTerminalSession', 'huaweiPlatform', 'HuaweiTerminalSession', 'genericPlatform', 'fortigatePlatform',
+  'FortiTerminalSession', 'asaPlatform', 'AsaTerminalSession', 'topologySerializer', 'oracleEngine',
+];
+
+const TRANSFORMED_AHEAD = [
+  './src/main.tsx', './src/network/devices/platforms/*Platform.ts', './src/terminal/sessions/*TerminalSession.ts', './src/terminal/sessions/TerminalManager.ts',
+  './src/components/network/TerminalModal.tsx', './src/store/topologySerializer.ts', './src/adapters/oracle/oracleEngine.ts',
+];
+
+const downloadedAhead = (): Plugin => ({
+  name: 'downloaded-ahead',
+  apply: 'build',
+  transformIndexHtml: {
+    order: 'post',
+    handler(html, { bundle }) {
+      const chunks = Object.values(bundle ?? {}).filter((file) => file.type === 'chunk');
+      const reached = new Set(PLATFORM_CODE.map((name) => {
+        const root = chunks.find((chunk) => chunk.name === name);
+        return root === undefined ? this.error(`no chunk is named ${name}`) : root.fileName;
+      }));
+      for (const fileName of reached) {
+        for (const imported of chunks.find((chunk) => chunk.fileName === fileName)?.imports ?? []) reached.add(imported);
+      }
+      return [...reached].filter((fileName) => !html.includes(fileName))
+        .map((fileName) => ({ tag: 'link', attrs: { rel: 'prefetch', as: 'script', crossorigin: true, href: `${base}${fileName}` }, injectTo: 'head' as const }));
+    },
+  },
+});
+
+const LOADED_UP_FRONT_IN_TESTS: ReadonlyArray<readonly [RegExp, string]> = [
+  [/\/src\/(?:network\/devices\/linux\/oracleClientHooks|shell\/registerDefaults)\.ts$/, "import '@/adapters/oracle/oracleEngine';"],
+  [/\/src\/store\/topologySerializer\.ts$/, "import '@/network/devices/platforms/allPlatforms';"],
+  [/\/src\/terminal\/sessions\/sessionFactory\.ts$/, "import * as everySession from './allSessions';\nprovideSessions(everySession);"],
+];
+
+const loadedUpFrontInTests = (): Plugin => ({
+  name: 'loaded-up-front-in-tests',
+  apply: () => process.env.VITEST === 'true' && process.env.LOADED_ON_DEMAND !== 'true',
+  transform(code, id) {
+    const added = LOADED_UP_FRONT_IN_TESTS.filter(([file]) => file.test(id)).map(([, statement]) => statement);
+    return added.length === 0 ? null : { code: [code, ...added, ''].join('\n'), map: null };
+  },
+});
 
 // https://vitejs.dev/config/
 export default defineConfig(() => ({
   server: {
     host: '127.0.0.1',
     port: 8080,
+    warmup: { clientFiles: process.env.VITEST === 'true' ? [] : TRANSFORMED_AHEAD },
   },
-  plugins: [react()],
+  plugins: [react(), oneByteChunks(), downloadedAhead(), loadedUpFrontInTests()],
   resolve: {
     alias: {
       "@": path.resolve(__dirname, "./src"),
@@ -21,8 +86,10 @@ export default defineConfig(() => ({
   define: {
     global: 'globalThis',
   },
+  esbuild: { charset: 'ascii' },
   build: {
     minify: 'esbuild',
+    target: ['chrome87', 'edge88', 'firefox79', 'safari14.1'],
   },
   test: {
     globals: true,

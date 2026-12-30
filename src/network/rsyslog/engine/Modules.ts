@@ -43,7 +43,7 @@ export interface ImmediateActionWorker extends ActionWorkerBase {
 }
 
 export interface TransactionalActionWorker extends ActionWorkerBase {
-  commitTransaction(batch: readonly ActionArguments[]): ActionOutcome;
+  commitTransaction(batch: readonly ActionArguments[]): ActionProgress;
 }
 
 export interface MessageByMessageActionWorker extends ActionWorkerBase {

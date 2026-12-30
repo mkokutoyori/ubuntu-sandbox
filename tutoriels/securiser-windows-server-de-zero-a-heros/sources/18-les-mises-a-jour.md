@@ -36,7 +36,7 @@ Et les postes ?
 
 {{step:ch18-etat-poste}}
 
-Le poste de la comptabilité est à jour : Windows 11 s'en occupe tout seul, et Marie éteint son poste le soir. Le serveur, lui, ne s'éteint jamais, et personne n'ose le redémarrer. C'est presque toujours ainsi : dans une entreprise, la machine la plus importante est la moins à jour.
+Le poste de la comptabilité se porte bien mieux : son dernier correctif est de février 2026, le plus récent que connaisse notre laboratoire. Windows 11 s'en occupe tout seul, et Marie éteint son poste le soir. Le serveur, lui, ne s'éteint jamais, et personne n'ose le redémarrer. C'est presque toujours ainsi : dans une entreprise, la machine la plus importante est la moins à jour.
 
 ### Qui fait le travail
 
@@ -222,6 +222,28 @@ WSUS est ancien : Microsoft a annoncé en 2024 qu'il ne recevrait plus de nouvea
 ### Et le reste ?
 
 Windows Update s'occupe de Windows. Il ne connaît ni le logiciel de comptabilité, ni le lecteur de PDF, ni le navigateur s'il n'est pas de Microsoft, ni le serveur Linux de sauvegarde, ni le routeur. Tenez une liste : une ligne par logiciel, sa version, et l'endroit où son éditeur publie ses correctifs. Un quart d'heure par mois suffit, le deuxième mercredi par exemple : Microsoft publie ses correctifs le deuxième **mardi** de chaque mois, le fameux *Patch Tuesday*.
+
+### À vous de jouer
+
+**Deux chiffres à l'envers.** Sur `PC-COMPTA`, quelqu'un a retapé à la main l'adresse du serveur WSUS. Depuis, la recherche échoue :
+
+{{step:ch18-exo-panne}}
+
+Le code est `0x80072EE2`. Avant de le chercher sur Internet, posez-vous deux questions : **à qui** ce poste demande-t-il ses mises à jour, et ce port-là répond-il ? Trouvez la faute et corrigez-la.
+
+### Correction
+
+**Deux chiffres à l'envers.** Le code veut dire « délai dépassé » : le poste a frappé, personne n'a ouvert. Relisons donc l'adresse, et frappons nous-mêmes à la bonne porte :
+
+{{step:ch18-exo-chercher}}
+
+Le serveur répond très bien sur le **8530**. Mais `WUServer` et `WUStatusServer` disent **8350**. Deux chiffres inversés, comme sur un numéro de téléphone. Corrigeons les deux valeurs, car Windows exige qu'elles soient identiques :
+
+{{step:ch18-exo-reparer}}
+
+Plus d'erreur, et zéro mise à jour manquante.
+
+Le mauvais réflexe serait d'effacer la stratégie pour que le poste retourne chez Microsoft. La recherche marcherait, et vous n'auriez plus aucune nouvelle de ce poste dans le tableau de WSUS. Un poste muet ne se plaint pas ; c'est bien le problème.
 
 ::: summary
 - `ver` donne la révision de Windows, `Get-HotFix` les correctifs installés. Une mise à jour **cumulative** contient toutes les précédentes.

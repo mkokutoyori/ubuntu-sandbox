@@ -8726,7 +8726,7 @@ Les paramètres décisifs, un par un :
 | `ha-mgmt-interfaces` | Une interface d'administration **par équipement**, indépendante du cluster |
 
 > 🚨 **Danger — `set override enable` est un piège**
-> Avec `override disable` (le défaut), quand le maître tombé revient, **il reste esclave**. Le cluster ne bouge plus.
+> Avec `override disable` (le défaut), quand le maître tombé revient, **il reste esclave** (dès que son pair a plus de cinq minutes d'avance). Le cluster ne bouge plus.
 >
 > Avec `override enable`, le maître d'origine **reprend la main** dès son retour — ce qui provoque une **seconde bascule**, donc une seconde micro-coupure, pour rien.
 >
@@ -8956,10 +8956,10 @@ ce critère qui départage **avant** la priorité (§22.3), donc l'autre membre
 gagne l'élection suivante.
 
 > ⚠️ **Le cluster doit tourner depuis un moment pour que ça marche.** La
-> durée de fonctionnement HA se compare par tranches de **cinq minutes** :
-> sur une grappe montée il y a trente secondes, remettre à zéro ne creuse
-> aucun écart et il ne se passe rien. Laisse tourner, puis recommence — la
-> tranche est là pour qu'un simple redémarrage de service ne fasse pas
+> durée de fonctionnement HA ne compte qu'au-delà de **cinq minutes** d'écart
+> (`ha-uptime-diff-margin`) : sur une grappe montée il y a trente secondes,
+> remettre à zéro ne creuse pas assez l'écart, et c'est la priorité qui
+> tranche. Laisse tourner, puis recommence — la marge est là pour qu'un simple redémarrage de service ne fasse pas
 > osciller un cluster.
 
 **Fais celle du milieu.** `diagnose sys ha reset-uptime` est la manœuvre que

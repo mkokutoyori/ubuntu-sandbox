@@ -1,0 +1,27 @@
+# M11
+Une marchandise vaut 50. Le taux est de 4 %, le stockage de 3 % et le rendement d'opportunité de 1 % par an, tous continus. Quel est le prix à terme à neuf mois ?
++ {{= 50*exp(0.06*0.75) ; 2}} | 50 × e^(0,04+0,03−0,01)×0,75^.
+- {{= 50*exp(0.08*0.75) ; 2}} | Le rendement d'opportunité se retranche.
+- {{= 50*exp(0*0.75) ; 2}} | Le stockage est un coût : il augmente le prix à terme.
+- {{= 50*exp(0.03*0.75) ; 2}} | Ce calcul oublie le coût du stockage.
+
+# M11
+Une vague de froid vide les stocks de gaz. Que devient, en général, la courbe des prix à terme ?
++ Elle passe en déport, car le rendement d'opportunité augmente. | Disposer du gaz tout de suite vaut plus cher qu'une promesse de livraison.
+- Elle passe en contango, car le coût de stockage augmente. | Quand les stocks sont vides, ce n'est pas l'espace qui manque.
+- Elle ne bouge pas, car le taux d'intérêt n'a pas changé. | Le confort de détenir la marchandise compte aussi.
+- Elle passe en contango, car le gaz sera plus cher plus tard. | C'est maintenant qu'il est rare.
+
+# M11
+Un lingot vaut 1 900. Le stockage coûte 24 payés dans un an, et le taux continu est de 4 %. Le futures à un an cote 2 030. Que doit faire un arbitragiste ?
++ Acheter le lingot à crédit, le stocker, et vendre le futures. | Le prix juste est de {{= 1900*exp(0.04)+24 ; 1}} : le futures est trop cher.
+- Vendre le lingot à découvert et acheter le futures. | Ce serait la bonne opération avec un futures trop bon marché.
+- Rien, car le stockage explique tout l'écart de prix. | Le stockage et l'intérêt ne justifient que {{= 1900*(exp(0.04)-1)+24 ; 1}} d'écart.
+- Acheter le lingot et le futures en même temps. | Les deux positions gagneraient et perdraient ensemble.
+
+# M11
+Un fonds détient toujours le contrat à terme le plus proche et le renouvelle chaque mois. Le marché est durablement en contango, et le comptant ne bouge pas. Quel est le résultat ?
++ Une perte régulière. | Chaque mois, il vend moins cher qu'il ne rachète.
+- Un gain régulier. | Ce serait le cas en déport.
+- Un résultat nul. | Le comptant est stable, mais chaque contrat converge vers lui par la baisse.
+- Un résultat égal au taux sans risque. | Les intérêts de la garantie ne compensent pas forcément le renouvellement.

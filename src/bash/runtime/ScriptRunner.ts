@@ -79,7 +79,7 @@ export function runScriptContent(
   executeCommand: (args: string[], env?: Record<string, string>, background?: boolean, outputPiped?: boolean, stdin?: string) => { output: string; exitCode: number; backgroundPid?: number },
   variables?: Record<string, string>,
   io?: IOContext,
-  identity?: { pid?: number; ppid?: number; initialExitCode?: number; daemonMode?: boolean; asyncJob?: boolean; stdin?: string; interactive?: boolean; fromStandardInput?: boolean; dashDiagnostics?: boolean; restricted?: boolean; login?: boolean; prettyPrint?: boolean; commandString?: boolean; memory?: ShellMemory; firstLine?: number; completing?: TypedCompletion },
+  identity?: { pid?: number; ppid?: number; initialExitCode?: number; daemonMode?: boolean; asyncJob?: boolean; stdin?: string; interactive?: boolean; fromStandardInput?: boolean; dashDiagnostics?: boolean; restricted?: boolean; login?: boolean; prettyPrint?: boolean; commandString?: boolean; memory?: ShellMemory; childMemory?: ShellMemory; firstLine?: number; completing?: TypedCompletion },
   aliases?: AliasTable,
   functions?: Map<string, import('@/bash/parser/ASTNode').Command>,
 ): ScriptResult {
@@ -112,6 +112,7 @@ export function runScriptContent(
       completing: identity?.completing,
       commandString: identity?.commandString,
       memory: identity?.memory,
+      childMemory: identity?.childMemory,
       stdin: identity?.stdin,
     });
 
@@ -145,7 +146,7 @@ export function openScript(
   scriptArgs: readonly string[],
   variables: Record<string, string>,
   io: IOContext,
-  identity: { readonly pid: number; readonly ppid: number; readonly dashDiagnostics?: boolean; readonly commandString?: boolean; readonly login?: boolean; readonly restricted?: boolean },
+  identity: { readonly pid: number; readonly ppid: number; readonly dashDiagnostics?: boolean; readonly commandString?: boolean; readonly login?: boolean; readonly restricted?: boolean; readonly childMemory: ShellMemory; readonly stdin?: string },
 ): OpenedScript {
   const ast = parseScript(stripShebang(content), 1, 'declared', identity.dashDiagnostics === true ? 'dash' : 'bash');
   const interpreter = new BashInterpreter({
@@ -199,7 +200,7 @@ export async function runScriptContentAsync(
     | Promise<{ output: string; exitCode: number; stderr?: string; backgroundPid?: number }>,
   variables?: Record<string, string>,
   io?: IOContext,
-  identity?: { pid?: number; ppid?: number; initialExitCode?: number; daemonMode?: boolean; stdin?: string; interactive?: boolean; fromStandardInput?: boolean; dashDiagnostics?: boolean; restricted?: boolean; login?: boolean; prettyPrint?: boolean; commandString?: boolean; memory?: ShellMemory; firstLine?: number; interrupt?: InterruptToken },
+  identity?: { pid?: number; ppid?: number; initialExitCode?: number; daemonMode?: boolean; stdin?: string; interactive?: boolean; fromStandardInput?: boolean; dashDiagnostics?: boolean; restricted?: boolean; login?: boolean; prettyPrint?: boolean; commandString?: boolean; memory?: ShellMemory; childMemory?: ShellMemory; firstLine?: number; interrupt?: InterruptToken },
   aliases?: AliasTable,
   functions?: Map<string, import('@/bash/parser/ASTNode').Command>,
 ): Promise<ScriptResult> {
@@ -230,6 +231,7 @@ export async function runScriptContentAsync(
       prettyPrint: identity?.prettyPrint,
       commandString: identity?.commandString,
       memory: identity?.memory,
+      childMemory: identity?.childMemory,
       interrupt: identity?.interrupt,
     });
 
@@ -262,7 +264,9 @@ export function scriptPreflight(ctx: ShellContext, scriptPath: string, invocatio
   const refused = (exitCode: number, reason: string): Preflight => ({ refused: { output: `${reason}\n`, exitCode } });
   const inode = ctx.vfs.resolveInode(absPath);
   if (!inode) {
-    return dash ? refused(2, `${shellName}: 0: cannot open ${scriptPath}: No such file`) : refused(127, `${shellName}: ${scriptPath}: No such file or directory`);
+    const failure = ctx.vfs.lookupFailure(absPath);
+    const missing = failure === 'ENOENT' || failure === 'ENOTDIR';
+    return dash ? refused(2, `${shellName}: 0: cannot open ${scriptPath}: ${missing ? 'No such file' : strerror(failure)}`) : refused(failure === 'ENOENT' ? 127 : EX_NOEXEC, `${shellName}: ${scriptPath}: ${strerror(failure)}`);
   }
   if (inode.type === 'directory') {
     if (dash) return { refused: { output: '', exitCode: 0 } };

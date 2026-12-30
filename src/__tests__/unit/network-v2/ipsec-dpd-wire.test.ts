@@ -80,7 +80,7 @@ describe('IPSec DPD over the wire', () => {
     const sa = ikeSa(r1, '10.0.12.2')!;
     wan.disconnect();
 
-    for (let i = 0; i < 3; i++) {
+    for (let i = 0; i < 7; i++) {
       rewindDpd(sa);
       runDpd(r1);
     }

@@ -25,7 +25,7 @@ Le laboratoire est livré sous la forme d'un fichier : `00-hotel.json`. Vous le 
 Et voilà ! Six équipements apparaissent sur le canevas, reliés par des câbles.
 
 ::: info
-Vous verrez d'autres fichiers dans le dossier `labs`. Ce sont des points de passage : l'état du laboratoire au début de certaines parties. Au début de chaque partie, je vous dirai lequel ouvrir. Si vous vous perdez en route, ou si vous voulez commencer directement par la partie 4, il vous suffira d'importer le bon fichier.
+**Un lab par chapitre.** À côté de `00-hotel.json`, vous verrez toute une série : `chapitre-02.json`, `chapitre-03.json`, et ainsi de suite. Chacun contient l'hôtel **tel qu'il doit être au début du chapitre**. Vous suivez le livre dans l'ordre ? Vous n'en avez pas besoin : votre laboratoire évolue tout seul. Mais si vous avez tout cassé, ou si vous voulez aller droit au chapitre 27, importez `chapitre-27.json` : tout ce que les chapitres précédents ont mis en place y est déjà.
 :::
 
 ### Le tour du propriétaire
@@ -240,7 +240,7 @@ En écrivant le mot de passe sur la ligne de commande, vous le laissez dans l'hi
 
 ### En résumé
 
-- Le laboratoire s'importe d'un clic : `labs/00-hotel.json`.
+- Le laboratoire s'importe d'un clic : `labs/00-hotel.json`, ou `labs/chapitre-NN.json` pour sauter directement à un chapitre.
 - Sur le serveur, on travaille avec l'utilisateur Linux `oracle` (`su - oracle`, avec le tiret).
 - `ORACLE_SID` dit à quelle instance on parle, `ORACLE_HOME` où est installé le logiciel.
 - `sqlplus / as sysdba` donne tous les pouvoirs, sans mot de passe, aux membres du groupe Linux `dba`.

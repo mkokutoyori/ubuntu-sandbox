@@ -25,9 +25,10 @@ Il y a plus de lignes que vous ne l'attendiez sans doute. Le compte `Administrat
 | `BUILTIN\Users` | `Authenticated Users` et `INTERACTIVE` sont eux-mêmes membres de `Users` : tout compte connecté y est donc, par ricochet |
 | `NT AUTHORITY\INTERACTIVE` et `CONSOLE LOGON` | la session a été ouverte **devant la machine** |
 | `NT AUTHORITY\Authenticated Users` | quelqu'un qui a prouvé son identité (ce qui exclut l'accès anonyme) |
+| `NT AUTHORITY\This Organization` | quelqu'un de la maison, et non d'une entreprise partenaire |
 | `NT AUTHORITY\Local account` | un compte de la base locale du serveur |
 | `LOCAL` | quelqu'un qui s'est connecté localement |
-| `NT AUTHORITY\NTLM Authentication` | le mot de passe a été vérifié par NTLM |
+| `NT AUTHORITY\NTLM Authentication` | le mot de passe a été vérifié par **NTLM**, la méthode de Windows quand il n'y a pas de domaine |
 
 Ces groupes « automatiques » ne figurent dans aucune liste de membres : Windows les ajoute au jeton selon **la manière** dont vous vous êtes connecté. Retenez surtout celui-ci : quelqu'un qui se connecte par le réseau n'a pas `INTERACTIVE` mais `NETWORK`. On peut donc donner des droits différents à une même personne selon qu'elle est assise devant le serveur ou à l'autre bout du câble.
 
@@ -172,7 +173,7 @@ Enfin, la tentative du pirate a laissé une trace dans le journal de sécurité.
 
 {{step:ch09-journal}}
 
-Le statut `0xC000015B` est une signature très parlante pour qui surveille les journaux : Windows ne vérifie le type de session qu'**après** le mot de passe, si bien que ce statut n'apparaît qu'avec un mot de passe **correct**. Un 4625 avec ce statut, venu d'Internet, signifie que quelqu'un, dehors, connaît le mot de passe de l'administrateur. Nous verrons dans la sixième partie comment se faire prévenir automatiquement.
+Le statut `0xC000015B` est une signature très parlante pour qui surveille les journaux : Windows ne vérifie le type de session qu'**après** le mot de passe, si bien que ce statut n'apparaît qu'avec un mot de passe **correct**. Un 4625 avec ce statut, venu d'Internet, signifie que quelqu'un, dehors, connaît le mot de passe de l'administrateur. Nous apprendrons dans la sixième partie à lire ces événements chaque matin, et à en garder une copie ailleurs.
 
 ::: info
 Sur un serveur membre d'un domaine, on va plus loin : les recommandations de sécurité de Microsoft refusent l'accès réseau à `S-1-5-114`, le groupe automatique « compte local et membre des Administrateurs » que nous avons vu dans le jeton. D'un seul coup, **aucun** administrateur local ne peut plus entrer par le réseau, et l'administration à distance passe par des comptes du domaine. Nous n'avons pas encore de domaine ; ce sera pour la septième partie.
@@ -183,6 +184,34 @@ Mais alors, comment l'administrateur administre-t-il le serveur à distance ?
 :::
 
 Pas par un partage ! Il se connecte avec son compte nominatif `adm-tech`, par le **Bureau à distance** (un autre type de session, `RemoteInteractive`, que nous n'avons pas interdit), et il élève ses droits **sur place**, à travers l'UAC. C'est le sujet de la troisième partie.
+
+### À vous de jouer
+
+**1. L'administrateur à la porte.** Ouvrez une session `adm-tech` sur `SRV-ARPEGE`. Il est membre d'`Administrators`, et ce groupe a le contrôle total de `C:\Compta`. Si vous tapez `Get-Content C:\Compta\clients.csv` dans sa console, que se passe-t-il ? Et pourquoi ? Trouvez comment lire quand même le fichier, sans changer un seul droit.
+
+**2. Lequel vous empêche de dormir ?** Le pirate vient de faire deux essais sur le compte `Administrator` :
+
+{{step:ch09-exo-deux-essais}}
+
+Les deux ont échoué. L'un est une simple gêne, l'autre une urgence. Lequel, et à quoi le verrez-vous dans le journal du serveur, où les mots de passe ne sont évidemment pas écrits ?
+
+### Correction
+
+**1. L'administrateur à la porte.** Refusé, tout administrateur qu'il est :
+
+{{step:ch09-exo-compta}}
+
+Sa console porte le jeton **filtré**. Le groupe `Administrators` y figure, mais il ne sert plus qu'à refuser. Et `adm-tech` n'est pas dans `Comptables`. Pour NTFS, il ne reste donc plus personne à qui dire oui.
+
+Dans la console élevée, le même compte lit le même fichier : seul le jeton a changé. Le mauvais réflexe, que l'on voit partout, serait d'ajouter `adm-tech` à la liste du dossier. Le problème aurait l'air réglé, et le moindre programme lancé dans sa session pourrait désormais lire la compta. Le garde du corps, on lui répond ; on ne le met pas à la porte.
+
+**2. Lequel vous empêche de dormir ?** Demandons au journal les deux derniers 4625, le plus récent en premier :
+
+{{step:ch09-exo-statuts}}
+
+Le statut `0xC000006D`, c'est l'essai raté ordinaire : mauvais mot de passe. Un serveur visible depuis Internet en reçoit toute la journée. Le statut `0xC000015B` dit : « le mot de passe était **bon**, mais ce compte n'entre pas par ici ». Quelqu'un, dehors, possède la clé. Notre interdiction a tenu, mais il faut changer ce mot de passe sans attendre, et chercher par où il est parti. (Dans notre laboratoire, c'est nous qui avons prêté la clé au pirate : inutile de changer la serrure.)
+
+Le piège est de trier ces lignes par nombre. Mille `0xC000006D` font du bruit, un seul `0xC000015B` est une alarme.
 
 ::: summary
 - À l'ouverture de session, Windows fabrique un **jeton d'accès** : le SID, tous les groupes (y compris des groupes automatiques comme `INTERACTIVE` ou `NETWORK`) et les privilèges. `whoami /groups` et `whoami /priv` le lisent.

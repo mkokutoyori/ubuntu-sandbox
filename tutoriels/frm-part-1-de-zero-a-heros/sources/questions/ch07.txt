@@ -1,0 +1,28 @@
+# F6
+{{let base = 7}}
+Une action a un rendement attendu de 7 %. Ses sensibilités sont de 0,9 à la croissance et de −1,5 à l'inflation. La croissance est de 3 % alors que 2 % étaient attendus. L'inflation est de 4 %, comme prévu. L'effet propre à l'entreprise est nul. Quel est le rendement réalisé selon le modèle ?
++ {{= 7+0.9*1 ; 1}} % | Seules les surprises comptent : +1 point sur la croissance, 0 sur l'inflation.
+- {{= 7+0.9*3-1.5*4 ; 1}} % | Ce calcul utilise les niveaux des facteurs au lieu des surprises.
+- {{= 7+0.9*1-1.5*4 ; 1}} % | L'inflation était attendue : sa surprise est nulle.
+- {{= 7+0.9*3 ; 1}} % | La surprise sur la croissance est de 1 point, pas de 3.
+
+# F6
+Deux portefeuilles bien diversifiés ont le même bêta de 0,8 sur l'unique facteur. L'un a un rendement attendu de 7 %, l'autre de 8,5 %. Que prévoit l'APT ?
++ On achète le second, on vend le premier, et l'écart se referme. | Même sensibilité, rendements différents : le gain est sans risque et sans mise.
+- L'écart subsiste, car il paie le risque spécifique du second. | Un portefeuille bien diversifié n'a presque plus de risque spécifique.
+- On achète le premier, puisque son rendement va monter. | C'est le second qui est trop bon marché ; on vend le premier.
+- L'APT ne dit rien tant que le facteur n'est pas nommé. | L'absence d'arbitrage s'applique quel que soit le nom du facteur.
+
+# F6
+Un fonds a un bêta de 0,9 sur le marché, dont la volatilité est de 20 %, et un risque spécifique de 12 %. Quelle est sa volatilité totale ?
++ {{= sqrt(0.0324+0.0144)*100 ; 1}} % | √(0,18² + 0,12²) : les variances s'ajoutent.
+- {{= 30 ; 1}} % | On ajoute les variances, pas les écarts types.
+- {{= 18 ; 1}} % | C'est la seule part systématique.
+- {{= sqrt(0.04+0.0144)*100 ; 1}} % | Ce calcul oublie le bêta.
+
+# F6
+Un modèle prévoit pour un fonds : bêta de marché 1,0, bêta SMB 0,7, bêta HML −0,4. Quel portrait est le plus fidèle ?
++ Des petites valeurs de croissance. | SMB positif : petites ; HML négatif : croissance.
+- Des petites valeurs décotées. | Il faudrait un bêta HML positif.
+- Des grandes valeurs de croissance. | Il faudrait un bêta SMB négatif.
+- Des grandes valeurs décotées. | Les deux signes seraient inversés.

@@ -1,0 +1,543 @@
+# E1
+Which statement about ethics and the law is most accurate?
++ Ethical conduct often goes beyond what is legally required. | L'éthique demande en général davantage que le minimum légal.
+- Legal conduct is always ethical. | Un acte légal peut profiter d'un vide de la loi.
+- Laws are always updated before new unethical practices appear. | La loi arrive le plus souvent après le scandale.
+
+# E1
+An analyst agrees with misleading wording because the whole team, under deadline pressure, wants it. The analyst's behavior is best explained by:
++ situational influences. | La pression du groupe et du temps pèse plus qu'on ne le croit.
+- a lack of technical knowledge. | Rien n'indique une incompétence technique.
+- the absence of a code of ethics. | Un code peut exister et rester oublié sous la pression.
+
+# E2
+Which of the following is a possible outcome of an investigation by the CFA Institute Professional Conduct Program?
++ A cautionary letter | L'enquête peut finir par un classement, une lettre d'avertissement ou une sanction.
+- A prison sentence | Seul un tribunal peut la prononcer.
+- A fine paid to the injured client | L'institut n'inflige pas d'amende et n'indemnise pas les clients.
+
+# E2
+The Code of Ethics requires members and candidates to place which interests above their own personal interests?
++ Those of the profession and of clients | C'est l'une des six composantes du Code : la profession et les clients passent avant l'intérêt personnel.
+- Those of their relatives | Le Code ne crée aucune priorité pour la famille.
+- Those of their former employers | La loyauté due à un ancien employeur est limitée.
+
+# E3
+A member works in Country X, whose securities laws are stricter than the Code and Standards, and has a client in Country Y, which has no securities laws. The member must follow:
++ the laws of Country X. | On suit la règle applicable la plus stricte.
+- the Code and Standards only. | La loi de X, plus stricte, l'emporte.
+- no rule, since the client lives in Country Y. | Le Code s'applique partout, et la loi de X s'applique au membre.
+
+# E3
+A mining company offers an analyst a free week at a luxury resort after a two-hour site visit. The analyst should most appropriately:
++ decline the resort stay. | Un cadeau de luxe d'un émetteur menace l'objectivité.
+- accept it and issue a favorable report. | L'indépendance serait compromise deux fois.
+- accept it, provided that the visit took place. | La visite ne justifie pas le séjour de luxe.
+
+# E3
+An adviser tells a client: "This corporate bond fund cannot lose money." The adviser has most likely violated the Standard relating to:
++ misrepresentation. | L'affirmation est fausse : un fonds d'obligations peut perdre.
+- market manipulation. | Aucun prix ni volume n'est faussé.
+- preservation of confidentiality. | Aucune information sur un client n'est révélée.
+
+# E3
+A portfolio manager with sound training and a documented process underperforms the benchmark for two years. With respect to the Standard on competence, the manager:
++ is not necessarily in violation. | De mauvais résultats ne prouvent pas l'incompétence.
+- is in violation because of the results. | La norme juge les capacités, pas la performance.
+- must return the designation until performance improves. | Aucune règle de ce genre n'existe.
+
+# E4
+Which information is most likely both material and nonpublic?
++ An unannounced takeover offer read on a document left in a printer | Elle ferait bouger le prix et n'a pas été diffusée.
+- A profit warning published an hour ago on a newswire | L'information a été diffusée au marché.
+- A director's opinion about the weather | Elle n'a aucune importance pour le prix.
+
+# E4
+Under the mosaic theory, an analyst may act on a conclusion based on public information combined with:
++ nonmaterial nonpublic information. | Aucun des éléments n'est à la fois important et secret.
+- material nonpublic information from a supplier. | Une seule pièce interdite rend l'ensemble inutilisable.
+- a tip about a merger from a company lawyer. | C'est une information privilégiée.
+
+# E4
+A trader spreads a false rumor about a small company, then sells the shares at the higher price. This is an example of:
++ information-based manipulation. | On trompe le marché par une fausse nouvelle.
+- a legitimate arbitrage strategy. | L'arbitrage exploite un vrai écart de prix, sans mensonge.
+- transaction-based manipulation only. | L'outil est ici la rumeur, pas de fausses transactions.
+
+# E5
+The manager of a company's pension plan owes a duty of loyalty primarily to:
++ the plan's participants and beneficiaries. | Le client est celui à qui l'argent profitera au bout du compte, ici les salariés et les retraités.
+- the chief executive who hired the manager. | Celui qui embauche n'est pas le client final.
+- the shareholders of the company. | Leurs intérêts peuvent même s'opposer à ceux des retraités.
+
+# E5
+A firm offers a premium research service at a higher fee, disclosed and available to all clients. According to the Standards, this practice is:
++ permitted. | Des niveaux de service différents sont possibles s'ils sont révélés et ne lèsent personne.
+- prohibited, because all clients must get identical service. | Équitable ne veut pas dire identique.
+- permitted only if clients are not told. | C'est la révélation qui la rend acceptable.
+
+# E5
+An adviser takes on a new client. Before making any recommendation, the adviser must:
++ inquire into the client's objectives, experience, and constraints. | On ne peut pas juger si un placement convient à quelqu'un dont on ne connaît pas la situation. La norme III(C) impose de se renseigner avant d'agir.
+- obtain a written performance target from the regulator. | Aucun régulateur ne fixe un tel objectif.
+- invest a small amount to observe the client's reaction. | On ne teste pas un client avec son argent.
+
+# E5
+In which case may a member disclose confidential client information?
++ The disclosure is required by law. | Trois exceptions existent : une activité illégale du client, une obligation légale ou l'accord du client.
+- The client left the firm last year. | Les anciens clients restent protégés.
+- A colleague at another firm promises secrecy. | Une promesse de tiers n'est pas une autorisation du client.
+
+# E6
+Before resigning, an employee may most likely:
++ rent an office for a future business on personal time. | De simples préparatifs, hors du travail, sont permis.
+- ask the firm's current clients to move to the new business. | On ne démarche pas tant que l'on est employé.
+- copy the firm's valuation models. | Ils appartiennent à l'employeur.
+
+# E6
+A supervisor finds that the firm has no written compliance procedures and that management refuses to adopt any. The supervisor should:
++ decline supervisory responsibility in writing. | On ne peut pas superviser sans système adéquat.
+- accept the role and hope that no violation occurs. | L'espoir n'est pas un effort raisonnable.
+- delegate the responsibility to a junior employee. | On délègue une tâche, pas sa responsabilité.
+
+# E7
+A report states: "Sales will double by 2030." To comply with the Standards, the analyst should most likely:
++ identify the statement as an opinion. | Personne ne connaît les ventes de 2030. Une prévision est toujours une opinion, et le lecteur doit le savoir.
+- delete all forecasts from the report. | Les prévisions sont permises si elles sont présentées comme telles.
+- add more decimal places to the forecast. | La précision apparente ne change pas la nature de la phrase.
+
+# E7
+In the absence of other rules, CFA Institute recommends that records supporting investment analysis be kept for at least:
++ seven years. | C'est la durée recommandée à défaut de règle locale ou interne.
+- one year. | C'est trop court pour justifier une recommandation ancienne.
+- twenty years. | C'est bien plus que la recommandation.
+
+# E8
+An analyst learns that the firm's clients will be advised to buy a stock tomorrow, and buys it for a personal account today. This violates the Standard on:
++ priority of transactions. | Les clients passent avant l'employeur et soi-même.
+- referral fees. | Aucune commission d'apport n'est en jeu.
+- record retention. | Les archives ne sont pas en cause.
+
+# E9
+Which statement by a person who passed Level I last month is acceptable?
++ "I passed Level I of the CFA Program." | La phrase énonce un fait exact et ne laisse pas croire à l'existence d'un titre partiel.
+- "I am a CFA, Level I." | Il n'existe pas de titre partiel.
+- "I expect to be a CFA charterholder in 2029." | On n'annonce pas de date espérée.
+
+# Q1
+A nominal interest rate of 6% includes a real risk-free rate of 1.5%, expected inflation of 2%, and a default premium of 1%. The sum of the remaining premiums is closest to:
++ {{= 6-1.5-2-1 ; 1}}% | 6 − 1,5 − 2 − 1 : il reste les primes de liquidité et d'échéance.
+- {{= 6-1.5-1 ; 1}}% | On a oublié l'inflation attendue.
+- {{= 6-2-1 ; 1}}% | On a oublié le taux réel sans risque.
+
+# Q1
+A share is bought at 40, pays a dividend of 1, and is sold at 43. The holding period return is closest to:
++ {{= 4/40*100 ; 1}}% | On additionne la hausse du prix et le dividende, puis on divise par le prix payé : (43 − 40 + 1) ÷ 40.
+- {{= 3/40*100 ; 1}}% | Le dividende a été oublié.
+- {{= 4/43*100 ; 1}}% | On a divisé par le prix de vente.
+
+# Q1
+A fund returns 20%, −10%, and 5% over three years. Its geometric mean annual return is closest to:
++ {{= ((1.2*0.9*1.05)**(1/3)-1)*100 ; 2}}% | On multiplie les facteurs de croissance, puis on prend la racine cubique, car il y a trois ans : (1,20 × 0,90 × 1,05)^1/3^ − 1.
+- {{= 5 ; 2}}% | C'est la moyenne arithmétique.
+- {{= (1.2*0.9*1.05-1)*100 ; 2}}% | C'est le rendement total sur trois ans.
+
+# Q1
+An investor puts 100 in a fund at the start of year 1 and another 100 at the start of year 2. The fund returns 30% in year 1 and −10% in year 2. The money-weighted return is:
++ lower than the time-weighted return. | Plus d'argent était investi pendant la mauvaise année.
+- higher than the time-weighted return. | Il faudrait avoir investi davantage pendant la bonne année.
+- equal to the time-weighted return. | Ils diffèrent dès que les versements varient.
+
+# Q1
+A stated annual rate of 8% is compounded quarterly. The effective annual rate is closest to:
++ {{= ((1.02)**4-1)*100 ; 2}}% | Chaque trimestre rapporte 8 ÷ 4 = 2 %, et les intérêts se composent quatre fois : 1,02^4^ − 1.
+- {{= 8 ; 2}}% | On a ignoré la composition.
+- {{= (exp(0.08)-1)*100 ; 2}}% | C'est le taux effectif en composition continue.
+
+# Q2
+What is the present value of a perpetuity paying 5 per year, starting one year from now, at a discount rate of 4%?
++ {{= 125 ; 2}} | La valeur d'une rente perpétuelle est le versement divisé par le taux : 5 ÷ 0,04.
+- {{= 130 ; 2}} | On a compté un paiement immédiat en plus.
+- {{= 20 ; 2}} | On a multiplié au lieu de diviser par le taux.
+
+# Q2
+{{let f2 = 1.05**2/1.04}}
+The one-year spot rate is 4% and the two-year spot rate is 5%. The one-year rate, one year forward, is closest to:
++ {{= (f2-1)*100 ; 2}}% | Placer deux ans à 5 % doit donner autant que placer un an à 4 %, puis un an au taux cherché : 1,05² ÷ 1,04 − 1.
+- {{= 4.5 ; 2}}% | C'est la moyenne des deux taux.
+- {{= 5 ; 2}}% | On a repris le taux à deux ans.
+
+# Q3
+For the sample 2, 4, 6, 8, 10, the sample variance is closest to:
++ {{= 10 ; 1}} | La moyenne est 6. Les écarts au carré valent 16, 4, 0, 4 et 16, soit 40 en tout. Pour un échantillon, on divise par n − 1 : 40 ÷ 4.
+- {{= 8 ; 1}} | On a divisé par n au lieu de n − 1.
+- {{= sqrt(10) ; 1}} | C'est l'écart type.
+
+# Q3
+A return distribution has a mean greater than its median, itself greater than its mode. The distribution is most likely:
++ positively skewed. | La queue de droite tire la moyenne vers le haut.
+- negatively skewed. | L'ordre serait inversé.
+- symmetrical. | Les trois mesures seraient égales.
+
+# Q3
+Compared with the coefficient of variation, target semideviation considers only:
++ outcomes below the target. | Elle mesure le risque de baisse par rapport à une cible.
+- outcomes above the target. | Ce sont de bonnes surprises, ignorées par cette mesure.
+- the largest and smallest values. | C'est l'étendue.
+
+# Q4
+A company has a 30% probability of an EPS of 2, and a 70% probability of an EPS of 3. The expected EPS is closest to:
++ {{= 2.7 ; 2}} | On pondère chaque résultat par sa probabilité : 0,3 × 2 + 0,7 × 3.
+- {{= 2.5 ; 2}} | On a pris la moyenne simple.
+- {{= 2.3 ; 2}} | On a inversé les probabilités.
+
+# Q4
+{{let pd = 0.05*0.8/(0.05*0.8+0.95*0.1)}}
+Of all loans, 5% default. A model flags 80% of future defaulters and 10% of good loans. Given that a loan is flagged, the probability of default is closest to:
++ {{= pd*100 ; 0}}% | C'est la formule de Bayes. Parmi 100 prêts, le modèle signale 5 × 0,80 = 4 mauvais prêts et 95 × 0,10 = 9,5 bons. La probabilité est donc 4 ÷ (4 + 9,5).
+- 80% | C'est la probabilité d'être signalé sachant le défaut.
+- {{= 0.04*100 ; 0}}% | C'est la probabilité conjointe, sans la diviser.
+
+# Q4
+Portfolio returns are normally distributed with a mean of 8% and a standard deviation of 10%. For a minimum acceptable return of 3%, Roy's safety-first ratio is closest to:
++ {{= 0.5 ; 2}} | On mesure la distance entre la moyenne et le seuil, en écarts types : (8 − 3) ÷ 10.
+- {{= 0.8 ; 2}} | On a oublié de soustraire le seuil.
+- {{= 1.1 ; 2}} | On a ajouté le seuil au lieu de le retrancher.
+
+# Q5
+A sample of 64 observations has a standard deviation of 16. The standard error of the mean is closest to:
++ {{= 2 ; 2}} | L'erreur standard est l'écart type divisé par la racine de la taille de l'échantillon : 16 ÷ √64 = 16 ÷ 8.
+- {{= 0.25 ; 2}} | On a divisé par n au lieu de sa racine.
+- {{= 16 ; 2}} | C'est l'écart type des observations.
+
+# Q5
+Rejecting a true null hypothesis is a:
++ Type I error. | On a conclu à tort qu'il se passait quelque chose. C'est un faux positif, dont la probabilité est le seuil α.
+- Type II error. | C'est ne pas rejeter une hypothèse nulle fausse.
+- correct decision. | La décision serait correcte si l'hypothèse était fausse.
+
+# Q5
+A test produces a p-value of 0.03. The null hypothesis should be:
++ rejected at the 5% level but not at the 1% level. | On rejette quand la valeur p est inférieure au seuil.
+- rejected at both the 5% and 1% levels. | 0,03 est supérieur à 0,01.
+- rejected at the 1% level only. | Un rejet à 1 % entraînerait un rejet à 5 %.
+
+# Q5
+To test whether the means of two independent normal populations with equal unknown variances differ, an analyst should use:
++ a t-test with pooled variance. | Les variances inconnues mais égales sont regroupées.
+- a chi-square test. | Il porte sur une variance.
+- a paired comparisons test. | Il suppose des échantillons dépendants.
+
+# Q6
+Two assets have weights of 50% each, standard deviations of 10% and 20%, and a covariance of 0.005. The portfolio standard deviation is closest to:
++ {{= sqrt(0.25*0.01+0.25*0.04+0.5*0.005)*100 ; 1}}% | On applique la formule à deux actifs, avec la covariance : √(0,25 × 0,01 + 0,25 × 0,04 + 2 × 0,25 × 0,005).
+- {{= 15 ; 1}}% | C'est la moyenne pondérée, juste pour une corrélation de 1.
+- {{= sqrt(0.25*0.01+0.25*0.04)*100 ; 1}}% | Le terme de covariance a été oublié.
+
+# Q7
+A main limitation of Monte Carlo simulation is that:
++ its results depend on the assumed distributions. | De mauvaises hypothèses donnent de beaux résultats faux.
+- it can use historical data only. | C'est le cas de la simulation historique.
+- it cannot be applied to complex securities or portfolios. | C'est justement l'un de ses usages.
+
+# Q8
+A regression of fund returns on market returns has a total sum of squares of 200 and a sum of squared errors of 50. The coefficient of determination is closest to:
++ {{= 0.75 ; 2}} | La régression explique 200 − 50 = 150 des 200 de variation totale : 150 ÷ 200.
+- {{= 0.25 ; 2}} | C'est la part non expliquée.
+- {{= sqrt(0.75) ; 2}} | C'est la corrélation, en valeur absolue.
+
+# Q8
+In a simple linear regression, the residuals' variance grows as the independent variable grows. The assumption violated is:
++ homoskedasticity. | La variance des erreurs devrait être constante.
+- linearity. | La relation peut rester une droite.
+- independence. | Rien n'indique des erreurs liées entre elles.
+
+# Q9
+A model fits its training data almost perfectly but performs poorly on new data. The model is most likely:
++ overfitted. | Il a retenu les détails accidentels de ses données au lieu de la tendance générale. C'est le surapprentissage.
+- underfitted. | Il serait déjà mauvais sur les données d'entraînement.
+- unsupervised. | C'est un type d'apprentissage, pas un défaut.
+
+# M1
+In the short run, a firm in perfect competition should shut down if price is below:
++ average variable cost. | Chaque unité ajoute alors de la perte aux coûts fixes.
+- average total cost. | Entre les deux, produire réduit encore la perte.
+- marginal revenue. | En concurrence parfaite, le prix est égal à la recette marginale.
+
+# M1
+A market has a few large firms, high barriers to entry, and interdependent pricing. It is best described as:
++ an oligopoly. | Chacun surveille la réaction des autres.
+- a monopoly. | Il n'y aurait qu'un seul producteur.
+- monopolistic competition. | Il y aurait beaucoup d'entreprises et peu de barrières.
+
+# M1
+Five firms have market shares of 40%, 30%, 10%, 10%, and 10%. The Herfindahl–Hirschman index is closest to:
++ {{= 1600+900+300 ; 0}} | On additionne les carrés des parts de marché : 40² + 30² + 3 × 10².
+- {{= 2500 ; 0}} | On a oublié les trois petites entreprises.
+- {{= 100 ; 0}} | C'est la somme des parts, sans les carrés.
+
+# M2
+Rising inventory-to-sales ratios are most often observed:
++ at the end of an expansion. | Les ventes ralentissent plus vite que la production.
+- in the middle of a recovery. | Les ventes repartent et vident les stocks.
+- at the start of an expansion. | Le ratio baisse alors.
+
+# M2
+Which is a leading economic indicator?
++ New orders for capital goods | On commande une machine avant de la fabriquer. Les commandes annoncent donc l'activité des mois suivants.
+- The unemployment rate | Il réagit avec retard.
+- The average bank prime rate | Il suit en général le cycle.
+
+# M3
+A government raises both spending and taxes by the same amount. According to the balanced budget multiplier, aggregate demand will most likely:
++ increase. | Les ménages auraient épargné une partie de l'argent prélevé.
+- decrease. | L'effet de la dépense l'emporte sur celui de l'impôt.
+- remain unchanged. | Les deux effets ne se compensent pas tout à fait.
+
+# M3
+The time needed for a legislature to agree on a tax cut is best described as:
++ an action lag. | C'est le délai entre la décision et sa mise en œuvre.
+- an impact lag. | C'est le délai entre la mesure et son effet.
+- a recognition lag. | C'est le délai pour voir le problème.
+
+# M4
+A central bank that wants to slow inflation will most likely:
++ sell government securities. | Elle retire ainsi des réserves aux banques.
+- lower its policy rate. | Cela stimulerait le crédit.
+- reduce reserve requirements. | Cela permettrait de prêter davantage.
+
+# M4
+The neutral rate is 4%, made of 2% trend growth and 2% inflation target. A policy rate of 5.5% is:
++ contractionary. | Le taux directeur, 5,5 %, dépasse le taux neutre de 4 % : il freine l'économie.
+- expansionary. | Il devrait être inférieur à 4 %.
+- neutral. | Il devrait être égal à 4 %.
+
+# M5
+A country that limits the quantity of steel that may be imported is using:
++ a quota. | Un quota plafonne la quantité importée, alors qu'un droit de douane agit sur le prix.
+- a tariff. | C'est une taxe sur l'importation.
+- a subsidy. | C'est une aide au producteur national.
+
+# M5
+Compared with a free trade area, a customs union adds:
++ a common trade policy toward nonmembers. | Dans une union douanière, les membres appliquent tous le même tarif aux pays extérieurs.
+- a common currency. | C'est l'étape de l'union monétaire.
+- free movement of workers between members. | C'est celle du marché commun.
+
+# M8
+USD/EUR is 1.1000 (dollars per euro) and JPY/USD is 150.00. The JPY/EUR cross rate is closest to:
++ {{= 165 ; 2}} | Un euro vaut 1,10 dollar et un dollar vaut 150 yens, donc un euro vaut 150 × 1,10 yens. Les dollars se simplifient.
+- {{= 150/1.1 ; 2}} | On a divisé au lieu de multiplier.
+- {{= 1.1/150*1000 ; 2}} | Le rapport est inversé, avec une erreur d'échelle.
+
+# M8
+{{let fw = 1.25*(1+0.04)/(1+0.02)}}
+The spot rate USD/GBP is 1.2500 (dollars per pound). One-year rates are 4% in USD and 2% in GBP. The one-year forward rate is closest to:
++ {{= fw ; 4}} | La monnaie au taux le plus élevé, ici le dollar, vaut un peu moins à terme : 1,25 × 1,04 ÷ 1,02.
+- {{= 1.25*1.02/1.04 ; 4}} | Les deux taux sont inversés.
+- {{= 1.25 ; 4}} | Ce serait vrai avec des taux égaux.
+
+# C1
+Which document would most likely describe the accounting policies chosen by a company?
++ The notes to the financial statements | Elles détaillent les méthodes et les estimations.
+- The auditor's opinion included in the annual report | Il juge la fidélité des comptes.
+- The proxy statement | Il prépare le vote des actionnaires.
+
+# C1
+An audit report that states that the financial statements are fairly presented except for one departure from standards is:
++ a qualified opinion. | L'auditeur est d'accord avec l'ensemble, sauf sur un point précis : c'est une opinion avec réserve.
+- an adverse opinion. | Elle dit que les comptes ne sont pas fidèles.
+- an unqualified opinion. | Elle ne contient aucune réserve.
+
+# C2
+A software vendor receives 1,200 on 1 October for a 12-month service that starts that day. Revenue recognized by 31 December is closest to:
++ {{= 300 ; 0}} | D'octobre à décembre, le client a reçu trois mois de service sur douze : 1 200 × 3 ÷ 12.
+- {{= 1200 ; 0}} | L'encaissement n'est pas le chiffre d'affaires.
+- {{= 0 ; 0}} | Le service rendu pendant trois mois est déjà gagné.
+
+# C2
+A company has net income of 50 million, preferred dividends of 5 million, and 20 million shares outstanding from January to June, then 30 million from July to December. Basic EPS is closest to:
++ {{= 45/25 ; 2}} | On retire le dividende des actions de préférence, puis on divise par le nombre moyen d'actions : (50 − 5) ÷ 25 millions.
+- {{= 50/25 ; 2}} | Les dividendes privilégiés ont été oubliés.
+- {{= 45/30 ; 2}} | On a pris le nombre d'actions de fin d'année.
+
+# C2
+A company has 10 million shares and options on 2 million shares with an exercise price of 15. The average share price is 20. Under the treasury stock method, the diluted share count, in millions, is closest to:
++ {{= 10.5 ; 1}} | Les options créent 2 millions d'actions et rapportent 30 millions, qui permettent d'en racheter 30 ÷ 20 = 1,5 million. Il reste 0,5 million d'actions nouvelles.
+- {{= 12 ; 1}} | On a oublié le rachat avec l'argent reçu.
+- {{= 11.5 ; 1}} | On a ajouté les actions rachetées, et non les nouvelles.
+
+# C3
+Internally generated brand value is most likely:
++ not recognized on the balance sheet. | Son coût ne peut pas être mesuré de façon fiable.
+- recognized as goodwill. | Le *goodwill* naît d'une acquisition.
+- recognized at fair value every year. | Les normes ne le permettent pas.
+
+# C3
+A bond investment is measured at fair value through other comprehensive income. An unrealized gain will:
++ increase equity without affecting net income. | Il passe par le résultat global, pas par le bénéfice.
+- increase net income. | C'est le traitement de la juste valeur par résultat.
+- appear only in the notes until the bond is sold. | C'est le cas au coût amorti.
+
+# C4
+A company reports net income of 80, depreciation of 20, an increase in receivables of 15, and an increase in payables of 5. Cash flow from operations is closest to:
++ {{= 90 ; 0}} | On rajoute l'amortissement, qui n'a rien coûté cette année. On retire la hausse des créances, pas encore encaissées, et l'on ajoute la hausse des dettes fournisseurs : 80 + 20 − 15 + 5.
+- {{= 110 ; 0}} | La hausse des créances a été ajoutée au lieu d'être retranchée.
+- {{= 85 ; 0}} | On a oublié la dette fournisseurs.
+
+# C4
+Under US GAAP, interest paid is classified as a cash flow from:
++ operating activities. | Les normes américaines imposent ce classement.
+- financing activities. | Ce n'est possible que selon d'autres normes.
+- investing activities. | Aucun référentiel n'y place les intérêts payés.
+
+# C5
+Cash flow from operations is 120, interest paid (included in it) is 10, the tax rate is 30%, and fixed capital investment is 50. Free cash flow to the firm is closest to:
++ {{= 77 ; 0}} | Ce flux appartient à tous les apporteurs de fonds. On rajoute donc les intérêts après impôt, puis on retire l'investissement : 120 + 10 × (1 − 0,30) − 50.
+- {{= 70 ; 0}} | Les intérêts après impôt n'ont pas été rajoutés.
+- {{= 80 ; 0}} | On a oublié l'économie d'impôt sur les intérêts.
+
+# C6
+In a period of rising prices and stable inventory quantities, compared with FIFO, LIFO results in:
++ lower net income. | Les unités récentes, plus chères, passent en charges.
+- higher ending inventory. | Il reste les vieilles unités, moins chères.
+- higher income taxes. | Un bénéfice plus faible est moins imposé.
+
+# C6
+Under IFRS, inventory with a cost of 100, an expected selling price of 95, and selling costs of 4 should be reported at:
++ {{= 91 ; 0}} | La valeur nette de réalisation est inférieure au coût.
+- {{= 95 ; 0}} | On a oublié les frais de vente.
+- {{= 100 ; 0}} | Le coût dépasse ce que l'on récupérera.
+
+# C7
+Compared with expensing, capitalizing a cost will, in the first year, result in:
++ higher operating cash flow. | La dépense passe dans les flux d'investissement.
+- lower net income. | Le bénéfice est plus élevé la première année.
+- lower total assets. | Un actif est ajouté au bilan.
+
+# C7
+A machine costs 100,000, has a salvage value of 10,000 and a life of five years. Second-year depreciation under the double-declining balance method is closest to:
++ {{= 24000 ; 0}} | Le taux est le double de 1 ÷ 5, soit 40 %. La première année laisse une valeur de 60 000, et la seconde en amortit 40 %. On ignore la valeur résiduelle dans ce calcul.
+- {{= 18000 ; 0}} | C'est l'amortissement linéaire.
+- {{= 40000 ; 0}} | C'est la dotation de la première année.
+
+# C8
+Under IFRS 16, a lessee that signs a five-year lease on a building will most likely report:
++ a right-of-use asset and a lease liability. | Presque tous les contrats longs entrent au bilan du locataire.
+- rent expense only. | C'était l'ancien traitement des locations simples.
+- the building at its full market value. | Seul le droit d'usage est inscrit.
+
+# C9
+A company uses accelerated depreciation for tax and straight-line for reporting. In the early years this creates:
++ a deferred tax liability. | L'impôt payé maintenant est plus faible que la charge comptable.
+- a deferred tax asset. | Ce serait le cas si l'impôt était payé d'avance.
+- a permanent difference. | L'écart s'inversera avec le temps.
+
+# C9
+Pretax income is 200, including 20 of permanently tax-exempt interest. The statutory rate is 25%. The effective tax rate is closest to:
++ {{= 22.5 ; 1}}% | Les 20 d'intérêts ne seront jamais imposés. L'impôt est de 25 % × 180 = 45, que l'on compare au bénéfice de 200.
+- {{= 25 ; 1}}% | C'est le taux légal.
+- {{= 27.8 ; 1}}% | On a rapporté l'impôt de 200 à une base de 180.
+
+# C10
+Which is most likely a warning sign of low-quality earnings?
++ Net income growing much faster than operating cash flow | Le bénéfice n'est pas soutenu par l'argent encaissé.
+- Operating cash flow above net income | C'est plutôt rassurant.
+- A depreciation policy that has not changed for more than ten years | La constance est un bon signe.
+
+# C10
+Channel stuffing refers to:
++ shipping excess goods to distributors to boost current sales. | Les distributeurs reçoivent plus que nécessaire. Les ventes d'aujourd'hui augmentent, mais elles manqueront demain.
+- hiding liabilities in a subsidiary that is not consolidated. | C'est du financement hors bilan.
+- lengthening the useful life of assets to reduce yearly depreciation. | Ce choix réduit l'amortissement, pas les ventes.
+
+# C11
+A company has an ROE of 18%, a net profit margin of 6%, and a total asset turnover of 1.5. Its financial leverage is closest to:
++ {{= 2 ; 1}} | Selon l'identité de DuPont, ROE = marge × rotation × levier. Le levier est donc 18 ÷ (6 × 1,5).
+- {{= 3 ; 1}} | On a oublié la rotation des actifs.
+- {{= 0.5 ; 1}} | Le rapport est inversé.
+
+# C11
+Days of inventory are 50, days of sales outstanding 30, and days of payables 40. The cash conversion cycle, in days, is:
++ {{= 40 ; 0}} | L'argent reste immobilisé dans les stocks et les créances, moins le délai accordé par les fournisseurs : 50 + 30 − 40.
+- {{= 120 ; 0}} | On a ajouté le délai des fournisseurs.
+- {{= 60 ; 0}} | On a interverti clients et fournisseurs.
+
+# C12
+A forecast of revenue built from the size of the market and the company's expected share is:
++ a top-down approach. | On part du marché pour descendre à l'entreprise.
+- a bottom-up approach. | On partirait des magasins ou des produits.
+- a time-series approach. | Elle prolonge les données passées de l'entreprise.
+
+# F1
+Which feature distinguishes a corporation from a general partnership?
++ Limited liability of the owners | L'actionnaire d'une société ne peut perdre que sa mise. Les associés d'un *general partnership* répondent des dettes sur leurs biens.
+- Taxation of the partners' personal income only | C'est la caractéristique de la société de personnes.
+- Direct management by all owners | Dans une grande société, propriété et gestion sont séparées.
+
+# F2
+A stakeholder group whose claim on the company is fixed and senior is most likely:
++ lenders. | Ils reçoivent un montant promis, avant les actionnaires.
+- common shareholders. | Ils reçoivent ce qui reste.
+- customers. | Ils n'ont pas de créance financière prioritaire.
+
+# F3
+Managers avoid a profitable but risky project because it could cost them their jobs. This conflict exists primarily between managers and:
++ shareholders. | Les actionnaires diversifiés préféreraient plus de risque rentable.
+- lenders. | Eux préfèrent justement la prudence.
+- suppliers. | Leur intérêt est surtout d'être payés.
+
+# F3
+Which practice best supports good corporate governance?
++ A board with a majority of independent directors | Ils surveillent les dirigeants sans dépendre d'eux.
+- A chief executive who chairs the audit committee | Il se contrôlerait lui-même.
+- Dual-class shares held by the founder | Elles séparent le pouvoir du risque.
+
+# F4
+A supplier offers terms of 2/10 net 40. The effective annual cost of not taking the discount is closest to:
++ {{= ((1+2/98)**(365/30)-1)*100 ; 1}}% | Refuser la remise revient à emprunter 98 pendant 30 jours en payant 2. On annualise : (1 + 2/98)^365/30^ − 1.
+- {{= 2/98*365/30*100 ; 1}}% | On a oublié la composition.
+- {{= 2 ; 1}}% | C'est la remise, pas son coût annuel.
+
+# F4
+Which is a primary source of liquidity?
++ Cash and marketable securities | Elles servent chaque jour, sans perturber l'activité.
+- Selling a factory | C'est une source de secours, qui change l'entreprise.
+- Filing for bankruptcy protection | C'est un dernier recours.
+
+# F5
+{{let nv = -100+60/1.1+70/1.21}}
+A project costs 100 today and returns 60 in one year and 70 in two years. At a required rate of 10%, its NPV is closest to:
++ {{= nv ; 1}} | On ramène chaque somme à aujourd'hui, puis on additionne : −100 + 60 ÷ 1,10 + 70 ÷ 1,21.
+- {{= 30 ; 1}} | Les flux n'ont pas été actualisés.
+- {{= (130/1.21-100) ; 1}} | Tout a été actualisé sur deux ans.
+
+# F5
+Two mutually exclusive projects have conflicting NPV and IRR rankings. The company should choose the project with the:
++ higher NPV. | La VAN mesure en euros la richesse ajoutée. Le TRI est un pourcentage, qui peut être élevé sur un très petit projet.
+- higher IRR. | Le TRI ignore la taille du projet.
+- shorter payback period. | Le délai de récupération ignore les flux suivants.
+
+# F5
+A company pays 5 today for the right to expand a factory next year if demand is strong. This right is best described as:
++ a growth option. | On garde la possibilité d'investir davantage.
+- an abandonment option. | Elle permettrait d'arrêter.
+- a sunk cost to be added to the NPV. | Un coût irrécupérable passé n'entre pas dans la décision.
+
+# F6
+A company is financed 60% by equity costing 11% and 40% by debt costing 6% before tax. The tax rate is 25%. Its WACC is closest to:
++ {{= 0.6*11+0.4*6*0.75 ; 1}}% | On pondère le coût de chaque source. Celui de la dette est réduit par l'économie d'impôt : 0,6 × 11 + 0,4 × 6 × 0,75.
+- {{= 0.6*11+0.4*6 ; 1}}% | L'économie d'impôt a été oubliée.
+- {{= 8.5 ; 1}}% | C'est la moyenne simple des deux coûts.
+
+# F6
+According to the static trade-off theory, the optimal capital structure balances the tax benefit of debt against:
++ the costs of financial distress. | Au-delà d'un certain niveau, ils dépassent l'avantage fiscal.
+- the dividends paid to shareholders. | Ils ne limitent pas l'endettement dans cette théorie.
+- the cost of issuing equity. | C'est un argument de la théorie du financement hiérarchique.
+
+# F7
+A platform becomes more valuable to each user as more users join. This feature is known as:
++ a network effect. | Chaque nouvel utilisateur profite aux autres.
+- an economy of scale. | Elle porte sur le coût unitaire.
+- a bundling strategy. | Elle vend plusieurs produits ensemble.

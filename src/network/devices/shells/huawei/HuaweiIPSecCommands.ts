@@ -15,7 +15,7 @@
 import type { CommandTrie } from '../CommandTrie';
 import type { Router } from '../../Router';
 import type { IPSecEngine } from '@/network/ipsec/IPSecEngine';
-import type { ISAKMPPolicy } from '@/network/ipsec/IPSecTypes';
+import type { DPDConfig, ISAKMPPolicy } from '@/network/ipsec/IPSecTypes';
 import { dhGroupNumber } from '@/network/ipsec/views/IkeAlgorithms';
 import type { IkeSaView } from '@/network/ipsec/views/IpsecReadModel';
 import {
@@ -25,9 +25,11 @@ import {
   renderVrpIkeErrors, renderVrpIkePeers, renderVrpIkePeersBrief, renderVrpIkeProposals, renderVrpIkeSas,
   renderVrpIkeSasVerbose, renderVrpIpsecInterfaces, renderVrpIpsecPolicies, renderVrpIpsecPoliciesBrief,
   renderVrpIpsecProposals, renderVrpIpsecSas, renderVrpIpsecSasBrief, renderVrpIpsecStatistics, type VrpClock,
+  VRP_DPD_DEFAULTS,
 } from '@/network/ipsec/views/VrpIpsecViews';
 import { huaweiDecipher, looksLikeReversibleCipher } from '@/crypto/passwords/huawei';
 import { IPAddress } from '@/network/core/types';
+import { addressMatch } from '@/network/ipsec/Ikev2Identity';
 import { huaweiDisplayInterfaceName } from '../cli-utils';
 
 // ─── Context interface for Huawei IPSec sub-modes ────────────────────
@@ -81,6 +83,10 @@ function selectedPeer(ctx: HuaweiIPSecContext): VrpKeyringPeer | undefined {
 }
 
 const WRONG_PARAMETER = "Error: Wrong parameter found at '^' position.";
+
+const VRP_PRF_WORDS: ReadonlyMap<string, string> = new Map([
+  ['hmac-md5', 'md5'], ['hmac-sha1', 'sha1'], ['hmac-sha2-256', 'sha256'], ['hmac-sha2-384', 'sha384'], ['hmac-sha2-512', 'sha512'],
+]);
 
 function boundedNumber(args: readonly string[], lowest: number, highest: number): number | string {
   if (args.length < 1) return "Error: Incomplete command found at '^' position.";
@@ -342,12 +348,12 @@ export function registerHuaweiIPSecSystemCommands(
   });
 
   trie.register('ike aggressive-mode disable', 'Disable IKE aggressive mode', () => {
-    eng(ctx).setAggressiveMode(false);
+    eng(ctx).setAggressiveModeRefused(true);
     return '';
   });
 
   trie.register('undo ike aggressive-mode disable', 'Enable IKE aggressive mode (default)', () => {
-    eng(ctx).setAggressiveMode(true);
+    eng(ctx).setAggressiveModeRefused(false);
     return '';
   });
 
@@ -516,6 +522,15 @@ export function buildHuaweiIKEProposalCommands(
   trie.registerGreedy('authentication-algorithm', 'Set authentication (hash) algorithm', setIkeHash);
   trie.registerGreedy('integrity-algorithm', 'Set integrity (hash) algorithm', setIkeHash);
 
+  trie.registerGreedy('prf', 'Set the pseudo-random function used by IKEv2', (args) => {
+    const n = ctx.getSelectedIKEProposal();
+    if (n === null) return 'Error: No IKE proposal selected.';
+    const chosen = VRP_PRF_WORDS.get(args[0]?.toLowerCase() ?? '');
+    if (args.length !== 1 || chosen === undefined) return WRONG_PARAMETER;
+    eng(ctx).getOrCreateISAKMPPolicy(n).prf = chosen;
+    return '';
+  });
+
   trie.registerGreedy('authentication-method', 'Set authentication method', (args) => {
     const n = ctx.getSelectedIKEProposal();
     if (n === null) return 'Error: No IKE proposal selected.';
@@ -597,6 +612,8 @@ export function buildHuaweiIKEPeerCommands(
     return '';
   }));
 
+  trie.register('undo ike-proposal', 'Restore the default IKE proposal', onPeer((peer) => { peer.proposal = undefined; return ''; }));
+
   trie.registerGreedy('exchange-mode', 'Set IKE exchange mode (main/aggressive)', withWord((peer, word) => {
     const mode = word.toLowerCase();
     if (mode !== 'main' && mode !== 'aggressive') return WRONG_PARAMETER;
@@ -609,6 +626,8 @@ export function buildHuaweiIKEPeerCommands(
     peer.localAddress = word;
     return '';
   }));
+
+  trie.register('undo local-address', 'Use the address of the outgoing interface', onPeer((peer) => { peer.localAddress = undefined; return ''; }));
 
   trie.registerGreedy('local-id-type', 'Set the local identity type', withWord((peer, word) => {
     const type = identityTypeOf(word);
@@ -639,51 +658,30 @@ export function buildHuaweiIKEPeerCommands(
     return '';
   });
 
-  trie.registerGreedy('dpd idle-time', 'Set the time a silent peer is left alone (seconds)', (args) => {
-    const seconds = boundedNumber(args, 10, 3600);
-    if (typeof seconds === 'string') return seconds;
-    const current = eng(ctx).getDPDConfig();
-    eng(ctx).setDPD(seconds, current?.retries ?? 3, current?.mode ?? 'periodic');
+  const adjustDpd = (change: Partial<DPDConfig>): string => {
+    const dpd = { ...VRP_DPD_DEFAULTS, ...eng(ctx).getDPDConfig(), ...change };
+    eng(ctx).setDPD(dpd.interval, dpd.retries, dpd.mode, dpd.retryInterval);
     return '';
-  });
-
-  trie.registerGreedy('dpd retry-limit', 'Set the number of unanswered DPD messages before the peer is dead', (args) => {
-    const count = boundedNumber(args, 3, 10);
-    if (typeof count === 'string') return count;
-    const current = eng(ctx).getDPDConfig();
-    eng(ctx).setDPD(current?.interval ?? 30, count, current?.mode ?? 'periodic');
-    return '';
-  });
+  };
+  const boundedDpd = (word: string, help: string, range: [number, number], field: 'interval' | 'retries' | 'retryInterval'): void => {
+    trie.registerGreedy(`dpd ${word}`, help, (args) => {
+      const value = boundedNumber(args, ...range);
+      return typeof value === 'string' ? value : adjustDpd({ [field]: value });
+    });
+  };
+  boundedDpd('idle-time', 'Set the time a silent peer is left alone (seconds)', [10, 3600], 'interval');
+  boundedDpd('retransmit-interval', 'Set the time between two unanswered DPD messages (seconds)', [2, 60], 'retryInterval');
+  boundedDpd('retry-limit', 'Set the number of unanswered DPD messages before the peer is dead', [3, 10], 'retries');
+  boundedDpd('interval', 'Set DPD keepalive interval (seconds)', [10, 3600], 'interval');
+  boundedDpd('retries', 'Set DPD retry count', [3, 10], 'retries');
 
   trie.register('undo dpd type', 'Disable DPD', () => {
     eng(ctx).clearDPD();
     return '';
   });
 
-  trie.registerGreedy('dpd interval', 'Set DPD keepalive interval (seconds)', (args) => {
-    if (args.length < 1) return 'Error: Incomplete command.';
-    const interval = parseInt(args[0], 10);
-    if (isNaN(interval) || interval < 1) return 'Error: Invalid interval value.';
-    const current = eng(ctx).getDPDConfig();
-    eng(ctx).setDPD(interval, current?.retries ?? 3, current?.mode ?? 'periodic');
-    return '';
-  });
-
-  trie.registerGreedy('dpd retries', 'Set DPD retry count', (args) => {
-    if (args.length < 1) return 'Error: Incomplete command.';
-    const retries = parseInt(args[0], 10);
-    if (isNaN(retries) || retries < 1) return 'Error: Invalid retries value.';
-    const current = eng(ctx).getDPDConfig();
-    eng(ctx).setDPD(current?.interval ?? 10, retries, current?.mode ?? 'periodic');
-    return '';
-  });
-
-  trie.registerGreedy('dpd type', 'Set DPD mode (periodic or on-demand)', (args) => {
-    const mode = args[0]?.toLowerCase() === 'on-demand' ? 'on-demand' : 'periodic';
-    const current = eng(ctx).getDPDConfig();
-    eng(ctx).setDPD(current?.interval ?? 10, current?.retries ?? 3, mode as 'periodic' | 'on-demand');
-    return '';
-  });
+  trie.registerGreedy('dpd type', 'Set DPD mode (periodic or on-demand)', (args) =>
+    adjustDpd({ mode: args[0]?.toLowerCase() === 'on-demand' ? 'on-demand' : 'periodic' }));
 }
 
 // ─── IPSec Proposal sub-view ─────────────────────────────────────────
@@ -1028,16 +1026,16 @@ export function buildHuaweiIKEv2ProfileCommands(
     if (args.length < 1) return 'Error: Incomplete command.';
     const name = ctx.getSelectedIPSecProposal();
     if (!name) return 'Error: No IKEv2 profile selected.';
-    const profile = eng(ctx).getOrCreateIKEv2Profile(name);
-    profile.matchIdentityRemoteAddress = args[0];
+    const address = IPAddress.tryParse(args[0]);
+    if (address === null) return 'Error: Wrong parameter found.';
+    eng(ctx).getOrCreateIKEv2Profile(name).remoteIdentities = [addressMatch(address)];
     return '';
   });
 
   trie.register('match remote identity any', 'Match any remote identity', () => {
     const name = ctx.getSelectedIPSecProposal();
     if (!name) return 'Error: No IKEv2 profile selected.';
-    const profile = eng(ctx).getOrCreateIKEv2Profile(name);
-    profile.matchIdentityRemoteAddress = 'any';
+    eng(ctx).getOrCreateIKEv2Profile(name).remoteIdentities = [{ kind: 'any' }];
     return '';
   });
 
@@ -1055,7 +1053,7 @@ export function buildHuaweiIKEv2ProfileCommands(
     const name = ctx.getSelectedIPSecProposal();
     if (!name) return 'Error: No IKEv2 profile selected.';
     const profile = eng(ctx).getOrCreateIKEv2Profile(name);
-    profile.authRemote = args[0].toLowerCase();
+    profile.authRemote = [args[0].toLowerCase()];
     return '';
   });
 
@@ -1204,7 +1202,7 @@ export function registerHuaweiIPSecDisplayCommands(
     return renderVrpIpsecStatistics((engine()?.ipsecSecurityAssociations() ?? [])
       .filter(({ sa }) => protocol === undefined || (protocol === 'esp' ? sa.hasESP : sa.hasAH)));
   }, ['esp', 'ah']);
-  trie.register('display ike error-info', 'Display IKE error info', () => renderVrpIkeErrors(ikeSas(), clock));
+  trie.register('display ike error-info', 'Display IKE error info', () => renderVrpIkeErrors(ikeSas(), engine()?.phaseTwoFailures() ?? [], clock));
 
   trie.register('display ikev2 proposal', 'Display IKEv2 proposals', () => {
     const e = engOrNull(getRouter());
@@ -1246,9 +1244,9 @@ export function registerHuaweiIPSecDisplayCommands(
     for (const [name, p] of profs) {
       if (name.startsWith(VRP_PROGRAMMED_PREFIX)) continue;
       lines.push(`IKEv2 profile: ${name}`);
-      if (p.matchIdentityRemoteAddress) lines.push(`  Match remote: ${p.matchIdentityRemoteAddress}`);
+      for (const match of p.remoteIdentities ?? []) lines.push(`  Match remote: ${match.kind === 'address' ? match.address : 'any'}`);
       if (p.authLocal) lines.push(`  Auth local  : ${p.authLocal}`);
-      if (p.authRemote) lines.push(`  Auth remote : ${p.authRemote}`);
+      if (p.authRemote.length > 0) lines.push(`  Auth remote : ${p.authRemote.join(', ')}`);
       if (p.keyringName) lines.push(`  Keychain    : ${p.keyringName}`);
     }
     return lines.join('\n');

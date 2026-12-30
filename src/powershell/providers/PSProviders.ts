@@ -12,6 +12,14 @@
  *     → all nulls, used by the standalone PSInterpreter (no Windows device)
  */
 
+import type { TaskLogon } from '@/network/devices/windows/ScheduledTaskLogon';
+import type { WebsiteInfo } from '@/network/devices/windows/server/iis/WindowsIisRole';
+import type { IisBinding } from '@/network/devices/windows/server/iis/IisBindings';
+import type { RegistryKeyInfo, RegistryValueType } from '@/network/devices/windows/PSRegistryProvider';
+import type { RegistryAce, RegistrySecurity } from '@/network/devices/windows/RegistryAccess';
+import type { AceInheritFlag } from '@/network/devices/windows/WindowsFileSystem';
+import type { BitLockerVolumes } from '@/network/devices/windows/bitlocker/BitLockerVolumes';
+import type { LapsGrant, LapsOutcome, LapsPasswordView, LapsTarget } from '@/network/devices/windows/laps/LapsDirectory';
 import type { DefenderEngine } from '@/network/devices/windows/defender/DefenderEngine';
 
 import type { JobOrigin } from './JobTable';
@@ -25,10 +33,12 @@ import type { DhcpFailoverChanges, DhcpFailoverRequest, DhcpFailoverView } from 
 import type {
   DhcpV6OpResult, DhcpV6ScopeInfo, DhcpV6ScopeRequest, DhcpV6LeaseInfo, DhcpV6ReservationInfo, DhcpV6ExclusionInfo,
 } from '@/network/devices/windows/server/dhcp/WindowsDhcpv6';
-import type { GroupWriteOptions, OrgUnitWriteOptions, UserWriteOptions } from '@/network/devices/windows/server/ad/DirectoryStore';
+import type { GpInheritanceInfo, GpoPermissionInfo, GroupWriteOptions, OrgUnitWriteOptions, UserStateChanges, UserWriteOptions } from '@/network/devices/windows/server/ad/DirectoryStore';
 
+import type { AccountLockoutState } from '@/network/devices/windows/server/ad/adUser';
+import type { GpoPermissionLevel } from '@/network/devices/windows/server/ad/gpoSecurity';
 import type { AddsForestOptions } from '@/network/devices/windows/server/ad/adFunctionalLevels';
-import type { RemoteDirectoryTarget } from './adRemoteDirectory';
+import type { DirectoryTarget } from './adRemoteDirectory';
 import type { NetRouteIdentity, NetRouteUpdate } from '@/network/devices/windows/netRoute';
 import type { NetFirewallRuleEntry } from '@/network/devices/windows/netFirewallRule';
 import type {
@@ -118,7 +128,7 @@ export interface UserInfo {
 export interface GroupMemberInfo {
   readonly objectClass: 'User' | 'Group';
   readonly name: string;
-  readonly principalSource: 'Local' | 'ActiveDirectory';
+  readonly principalSource: 'Local' | 'ActiveDirectory' | 'Unknown';
   readonly sid: string;
 }
 
@@ -153,7 +163,7 @@ export interface EventLogEntryInfo {
 
 export type { NetAdapterEntry };
 
-export interface SyslogConnection {
+export interface SocketConnection {
   readonly ok: true;
   readonly localAddress: string;
   send(bytes: Uint8Array): boolean;
@@ -221,7 +231,7 @@ export interface PSSessionEntry {
 export interface WindowsFeatureInfo {
   name: string;
   displayName: string;
-  installState: 'Installed' | 'Available';
+  installState: 'Installed' | 'InstallPending' | 'Available';
   featureType: 'Role' | 'Role Service' | 'Feature';
   psModule?: string;
 }
@@ -231,8 +241,8 @@ export interface IRoleProvider {
   getFeature(name: string): WindowsFeatureInfo | null;
   isInstalled(name: string): boolean;
   installFeature(name: string, opts?: { includeManagementTools?: boolean; whatIf?: boolean }):
-    { ok: boolean; message: string; changed: readonly WindowsFeatureInfo[] };
-  uninstallFeature(name: string): { ok: boolean; message: string; changed: readonly WindowsFeatureInfo[] };
+    { ok: boolean; message: string; changed: readonly WindowsFeatureInfo[]; restartNeeded?: boolean };
+  uninstallFeature(name: string): { ok: boolean; message: string; changed: readonly WindowsFeatureInfo[]; restartNeeded?: boolean };
 }
 
 export interface SmbShareInfo {
@@ -285,19 +295,23 @@ export interface ISmbProvider {
   unmapDrive?(target: string): boolean;
   serverConfiguration?(): Array<[string, boolean | number | string]>;
   setServerConfiguration?(name: string, value: boolean | number | string): { ok: boolean; message: string };
+  clientConfiguration?(): Array<[string, boolean | number | string]>;
+  setClientConfiguration?(name: string, value: boolean | number | string): { ok: boolean; message: string };
 }
 
 // ── AD DS (Active Directory Domain Services) ────────────────────────────────
 
 export interface AdUserInfo {
+  guid: string; commonName: string; memberOfDns: string[];
   sam: string; upn: string; dn: string; sid: string; enabled: boolean; memberOf: string[]; fullName: string;
-  department: string; title: string; emailAddress: string; passwordLastSet: string; passwordNeverExpires: boolean;
+  department: string; title: string; emailAddress: string; passwordLastSet: Date | null; passwordNeverExpires: boolean;
   servicePrincipalNames: string[];
   properties: Record<string, string>;
   flags: Record<string, boolean>;
   accountExpirationDate: Date | null;
   cannotChangePassword: boolean;
   changePasswordAtLogon: boolean;
+  lastLogonDate: Date | null;
   /** Roaming profile (`ProfilePath`), redirected home folder (`HomeDirectory`/`HomeDrive`) — real LDAP `profilePath`/`homeDirectory`/`homeDrive` attributes, PRD AD roaming-profiles gap. */
   profilePath: string; homeDirectory: string; homeDrive: string;
 }
@@ -307,13 +321,14 @@ export interface AdGenericObjectInfo {
   dn: string; name: string; objectClass: string; isDeleted: boolean;
   lastKnownParent?: string; whenChanged?: string; attributes: Record<string, string[]>;
 }
+export interface AdSecurityHeader { readonly owner: string; readonly isProtected: boolean }
+
 export interface AdMemberLink { dn: string; ttlSeconds?: number }
 
 export interface AddGroupMemberOptions {
   permissiveModify?: boolean;
   ttlSeconds?: number;
   partition?: string;
-  target?: RemoteDirectoryTarget;
 }
 
 export interface AdOptionalFeatureInfo { name: string; enabledScopes: string[] }
@@ -332,6 +347,8 @@ export interface AdGroupInfo {
   properties: Record<string, string>; members: string[];
 }
 export interface AdComputerInfo {
+  sid?: string; guid?: string; creatorSid?: string;
+  lastLogonDate?: Date | null;
   name: string; dn: string; enabled: boolean; servicePrincipalNames: string[];
   sam?: string;
   /** The site this DC is (explicitly or IP-derived) assigned to — undefined for a plain (non-DC) computer object. */
@@ -354,6 +371,8 @@ export interface AdSiteLinkInfo {
 export interface AdUpToDatenessVectorRowInfo { server: string; usnFilter: number; lastReplicationSuccess: string }
 
 export interface IAdProvider {
+  withDirectory<T>(cmdletName: string, target: DirectoryTarget, work: () => T): T;
+  readonly servedRemotely: boolean;
   /** `Install-ADDSForest` — promotes this server to a new forest's first DC. Fails if already promoted. */
   installForest(domainName: string, netbiosName: string | undefined, safeModeAdminPassword: string, opts?: AddsForestOptions): AdOpResult;
   /** Whether this server has already been promoted (`Install-ADDSForest` succeeded). */
@@ -362,19 +381,20 @@ export interface IAdProvider {
   installDomainController(
     domainName: string, netbiosName: string | undefined, sourceDcAddress: string,
     credentialUser: string, credentialPassword: string, safeModeAdminPassword: string,
-    opts?: { installDns?: boolean },
+    opts?: { installDns?: boolean; siteName?: string },
   ): AdOpResult;
   /** `Get-ADDomainController` — every domain controller this DC currently knows about (itself, plus any replicated in). */
   listDomainControllers(): AdComputerInfo[];
   /** `Remove-ADDomainController` — AD metadata cleanup for a DC that will never come back online (the `ntdsutil metadata cleanup` equivalent). */
   removeDomainController(name: string): AdOpResult;
 
-  newUser(sam: string, opts: { password: string; fullName?: string; path?: string; enabled?: boolean; department?: string; title?: string; emailAddress?: string; passwordNeverExpires?: boolean; actingSam?: string } & UserWriteOptions): AdOpResult;
+  newUser(sam: string, opts: { password: string; fullName?: string; path?: string; enabled?: boolean; department?: string; title?: string; emailAddress?: string; passwordNeverExpires?: boolean } & UserWriteOptions): AdOpResult;
   getUser(identity: string): AdUserInfo | null;
   listUsers(): AdUserInfo[];
-  setUser(identity: string, opts: { enabled?: boolean; fullName?: string; password?: string; department?: string; title?: string; addSpns?: string[]; removeSpns?: string[]; actingSam?: string; profilePath?: string; homeDirectory?: string; homeDrive?: string; samAccountName?: string }): AdOpResult;
+  setUser(identity: string, opts: { enabled?: boolean; fullName?: string; password?: string; department?: string; title?: string; addSpns?: string[]; removeSpns?: string[]; profilePath?: string; homeDirectory?: string; homeDrive?: string; samAccountName?: string } & UserStateChanges): AdOpResult;
   /** `Unlock-ADAccount -Identity <user>` — clears the lockout and the bad-password counter. */
   unlockAccount(identity: string): AdOpResult;
+  setAccountExpiration(cmdletName: string, identity: string, accountExpires: string): AdOpResult;
   /** `Set-ADAccountControl -Identity <user> [-Enabled ...]` — flips userAccountControl bits (parameter names as in `ACCOUNT_CONTROL_FLAGS`), keeping every other bit. */
   setAccountControl(identity: string, change: { flags: Record<string, boolean>; cannotChangePassword?: boolean }): AdOpResult;
   removeUser(identity: string): AdOpResult;
@@ -382,17 +402,17 @@ export interface IAdProvider {
   listObjectsWithSpns(): Array<{ name: string; servicePrincipalNames: string[] }>;
   /** `Search-ADAccount -LockedOut`. */
   listLockedOutUsers(): Array<{ sam: string; name: string; badPwdCount: number }>;
-  lockoutState(identity: string): { lockedOut: boolean; badLogonCount: number; lockoutTime: Date | null };
+  lockoutState(identity: string): AccountLockoutState;
 
   newGroup(sam: string, scope: AdGroupInfo['scope'], path?: string, category?: AdGroupInfo['category'], opts?: GroupWriteOptions): AdOpResult;
-  setGroup(identity: string, attributes: Record<string, string>, target?: RemoteDirectoryTarget): AdOpResult;
+  setGroup(identity: string, attributes: Record<string, string>): AdOpResult;
   getGroup(identity: string): AdGroupInfo | null;
   listGroups(): AdGroupInfo[];
   addGroupMember(groupIdentity: string, members: string[], opts?: AddGroupMemberOptions): AdOpResult;
   groupMemberLinks(groupIdentity: string): AdMemberLink[];
   removeGroupMember(groupIdentity: string, members: string[], opts?: AddGroupMemberOptions): AdOpResult;
   /** `Get-ADGroupMember` — direct members only (users, computers, nested groups, or a cross-domain `foreignSecurityPrincipal` — the AGDLP model relies on nesting Global groups inside Domain Local ones), each with enough shape to tell members apart by kind. */
-  getGroupMembers(groupIdentity: string): Array<{ sam: string; dn: string; objectClass: 'user' | 'computer' | 'group' | 'foreignSecurityPrincipal' }>;
+  getGroupMembers(groupIdentity: string): Array<{ sam: string; dn: string; guid: string; sid: string; objectClass: 'user' | 'computer' | 'group' | 'foreignSecurityPrincipal' }>;
   removeGroup(identity: string): AdOpResult;
 
   // ── AD Recycle Bin (PRD-Windows-Server-Advanced.md — optional features) ──
@@ -406,10 +426,11 @@ export interface IAdProvider {
   getGenericObject(dn: string, includeDeleted: boolean): AdGenericObjectInfo | null;
   /** `Get-ADObject -Filter {...} [-SearchBase <dn>] [-IncludeDeletedObjects]`. */
   listGenericObjects(opts: { includeDeleted: boolean; searchBaseDn?: string }): AdGenericObjectInfo[];
+  newGenericObject(name: string, objectClass: string, containerDn: string, attributes: Record<string, string>): AdOpResult;
   /** `Set-ADObject -Identity <dn> -Replace @{attr = value}`. */
   setGenericObject(dn: string, replace: Record<string, string>): AdOpResult;
-  /** `Restore-ADObject -Identity <deletedObj> [-TargetPath <ou>]`. */
-  restoreObject(dn: string, targetPathDn?: string): AdOpResult;
+  restoreObject(identity: string, targetPathDn?: string, newName?: string): AdOpResult;
+  removeObject(identity: string, opts: { recursive: boolean; includeDeleted: boolean }): AdOpResult;
 
   getComputer(identity: string): AdComputerInfo | null;
   listComputers(): AdComputerInfo[];
@@ -418,13 +439,13 @@ export interface IAdProvider {
   setComputerSamAccountName(identity: string, newSam: string): AdOpResult;
 
   /** `Move-ADObject -Identity <dn|sam> -TargetPath <ou dn>` — LDAP ModifyDN with a new superior, keeping the object's RDN. */
-  moveObject(identity: string, targetPath: string, target?: RemoteDirectoryTarget): AdOpResult;
+  moveObject(identity: string, targetPath: string): AdOpResult;
   /** `Get-ADPrincipalGroupMembership -Identity <principal>` — the groups this principal is a direct member of (its primary group included). null when the principal is not found. */
   getPrincipalGroups(identity: string): AdGroupInfo[] | null;
 
   newOrganizationalUnit(name: string, path?: string, opts?: OrgUnitWriteOptions): AdOpResult;
-  setOrganizationalUnit(identity: string, attributes: Record<string, string>, protectedFlag?: boolean, target?: RemoteDirectoryTarget): AdOpResult;
-  removeOrganizationalUnit(identity: string, recursive?: boolean, target?: RemoteDirectoryTarget): AdOpResult;
+  setOrganizationalUnit(identity: string, attributes: Record<string, string>, protectedFlag?: boolean): AdOpResult;
+  removeOrganizationalUnit(identity: string, recursive?: boolean): AdOpResult;
   getOrganizationalUnit(identity: string): AdOrgUnitInfo | null;
   listOrganizationalUnits(): AdOrgUnitInfo[];
 
@@ -470,11 +491,11 @@ export interface IAdProvider {
     opts?: { installDns?: boolean },
   ): AdOpResult;
   /** `Get-ADForest` — null if this server isn't a DC. */
-  getForest(): AdForestInfo | null;
+  getForest(): AdForestInfo;
   /** `Get-ADDomain` — null if this server isn't a DC. */
-  getDomain(): AdDomainInfo | null;
+  getDomain(): AdDomainInfo;
   /** `Move-ADDirectoryServerOperationMasterRole -Identity <dc> -OperationMasterRole <roles> [-Force]`. */
-  moveOperationMasterRole(targetHostname: string, roles: string[], force: boolean): AdOpResult;
+  moveOperationMasterRole(targetHostname: string, roles: string[], force: boolean, target: DirectoryTarget): AdOpResult;
 
   /** `New-ADTrust`/`netdom trust` (PRD-Windows-Server-Advanced.md §5 P9) — a simple trust with the domain reached at `remoteDcAddress`. */
   newTrust(
@@ -492,7 +513,8 @@ export interface IAdProvider {
   listReplicationFailures(): AdReplicationFailureInfo[];
 
   getAcl(dn: string): AdAccessRuleInfo[] | null;
-  setAcl(dn: string, rules: AdAccessRuleInfo[]): AdOpResult;
+  describeSecurity(dn: string): AdSecurityHeader | null;
+  setAcl(dn: string, rules: AdAccessRuleInfo[], owner?: string): AdOpResult;
 
   /** `Get-ADDefaultDomainPasswordPolicy`. */
   getDefaultDomainPasswordPolicy(): AdPasswordPolicyInfo;
@@ -532,7 +554,7 @@ export interface AdKdsRootKeyInfo { keyId: string; effectiveTime: string }
 export interface AdServiceAccountInfo {
   sam: string; dn: string; dnsHostName: string; description: string; isGroupManaged: boolean;
   principalsAllowed: string[]; managedPasswordIntervalDays: number; hostComputerDn: string;
-  servicePrincipalNames: string[]; passwordLastSet: string;
+  servicePrincipalNames: string[]; passwordLastSet: Date | null;
 }
 
 export interface AdPasswordPolicyInfo {
@@ -612,6 +634,8 @@ export interface IComputerProvider {
   join(domainName: string, credential: { username: string; password: string }, server?: string, opts?: { ouPath?: string; newName?: string }): AdOpResult;
   /** This machine's domain-join state, or null while in a workgroup. */
   getDomainInfo(): DomainMembershipInfo | null;
+  domainRole(): number;
+  domainDnsName(): string | null;
   /** `Get-ADDomainController -Discover` from a domain-joined machine that isn't itself a DC — a real CLDAP-style dial to the known DC address to learn its actual computer name (`DcHostnameDiscovery`), same mechanism `Add-Computer` already uses during join. `null` while in a workgroup, or if the DC can't be reached. */
   discoverDomainController(): { hostName: string } | null;
   /** `Test-ComputerSecureChannel` — a real LDAP bind to the DC as this machine's own computer account (`<name>$` / the cached machine secret), the same "does the DC still agree with my machine password" check NetLogon's secure channel verifies. `false` while in a workgroup or if the DC can't be reached. */
@@ -638,20 +662,42 @@ export interface IComputerProvider {
 
 // ── Group Policy (PRD-Windows-Server.md §5 P10) ─────────────────────────────
 
-export interface GpoInfo { id: string; name: string; description: string; links: string[] }
-
-/** A single `gPLink`, decoded — what `Get-GPInheritance ... GpoLinks | Select DisplayName, Enabled, Enforced, Order` reports per link. */
-export interface GpoLinkResultInfo { displayName: string; enabled: boolean; enforced: boolean; order: number }
+export interface GpoInfo {
+  id: string; name: string; description: string; links: string[];
+  createdAt: string; modifiedAt: string; versions: { user: number; computer: number };
+  domainName: string; netbiosName: string; flags: number; wmiFilter: string;
+}
 
 export interface GpLinkOptions { linkEnabled?: boolean; enforced?: boolean; order?: number }
 
 export interface GpRegistryValueInfo { key: string; valueName: string; type: string; value: string }
+
+export interface IBitLockerProvider {
+  readonly computerName: string;
+  available(): boolean;
+  elevated(): boolean;
+  volumes(): BitLockerVolumes;
+}
+
+export interface ILapsProvider {
+  processPolicy(forceRotation: boolean): string;
+  missingSchemaAttributes(): LapsOutcome<string[]>;
+  addSchemaAttribute(name: string): void;
+  grant(kind: LapsGrant, identity: string, principals: readonly string[], cmdlet: string): LapsOutcome<LapsTarget>;
+  extendedRightHolders(identity: string): LapsOutcome<{ dn: string; holders: string[] }>;
+  expire(identity: string, when: Date): LapsOutcome<string>;
+  readPassword(identity: string, opts: { includeHistory: boolean; credential?: { username: string; password: string } }): LapsOutcome<LapsPasswordView[]>;
+}
 
 export interface IGpoProvider {
   applyPolicy(scope: 'both' | 'computer' | 'user'): { ok: boolean; message: string };
   waitMinutes(minutes: number): void;
   refreshDelayMinutes(maxMinutes: number): number;
   newGpo(name: string, description?: string): AdOpResult;
+  setGpoFlags(name: string, flags: number): AdOpResult;
+  setGpoWmiFilter(name: string, filterName: string): AdOpResult;
+  gpoPermissions(name: string): GpoPermissionInfo[] | null;
+  setGpoPermission(name: string, trustee: { name: string; type: string }, level: GpoPermissionLevel, replace: boolean): AdOpResult;
   /** `Remove-GPO` — the GPO and every link to it in the domain. */
   removeGpo(name: string, keepLinks?: boolean): AdOpResult;
   /** `Rename-GPO -Name <old> -TargetName <new>`. */
@@ -673,16 +719,13 @@ export interface IGpoProvider {
   getDomainDn(): string;
   getDomainName(): string;
   setGpInheritance(targetDn: string, blocked: boolean): AdOpResult;
-  getGpInheritance(targetDn: string): { dn: string; gpoInheritanceBlocked: boolean; gpoLinks: GpoLinkResultInfo[] } | null;
+  getGpInheritance(targetDn: string): GpInheritanceInfo | null;
 }
 
 // ── Web Server / IIS role (PRD-Windows-Server.md §5 P11) ────────────────────
 
 export interface IisOpResult { ok: boolean; message: string }
-export interface WebsiteInfo {
-  name: string; physicalPath: string; port: number; state: 'Started' | 'Stopped';
-  httpsPort?: number; certificateThumbprint?: string; applicationPool: string;
-}
+export type { WebsiteInfo };
 
 export type AppPoolIdentityType = 'ApplicationPoolIdentity' | 'NetworkService' | 'LocalService' | 'LocalSystem';
 export interface AppPoolInfo {
@@ -696,14 +739,15 @@ export interface NewAppPoolOptions {
 export interface WebModuleInfo { name: string; type: string }
 
 export interface IIisProvider {
-  newWebsite(name: string, physicalPath: string, port: number, applicationPool?: string): IisOpResult;
+  newWebsite(name: string, physicalPath: string, port: number, applicationPool?: string, binding?: IisBinding): IisOpResult;
   removeWebsite(name: string): IisOpResult;
   getWebsite(name: string): WebsiteInfo | null;
   listWebsites(): WebsiteInfo[];
   startWebsite(name: string): IisOpResult;
   stopWebsite(name: string): IisOpResult;
-  /** `New-WebBinding -Protocol https -Port <port> -CertificateHash <thumbprint>` (PRD-Windows-Server-Advanced.md §5 P14). */
-  newBinding(name: string, protocol: 'http' | 'https', port: number, certificateThumbprint?: string): IisOpResult;
+  newBinding(siteName: string, binding: IisBinding): IisOpResult;
+  removeBinding(siteName: string, binding: IisBinding): void;
+  assignCertificate(siteName: string, binding: IisBinding, thumbprint: string): IisOpResult;
 
   /** `New-WebAppPool`/`Get-IISAppPool` (PRD-Windows-Server-Advanced.md §5 P15) — process/isolation metadata only, no real .NET execution. */
   newAppPool(name: string, opts?: NewAppPoolOptions): IisOpResult;
@@ -948,15 +992,26 @@ export interface IssuedCertInfo {
 }
 export interface StoredCertificateInfo extends IssuedCertInfo {
   readonly thumbprint: string;
+  readonly hasPrivateKey: boolean;
   readonly enhancedKeyUsage?: readonly string[];
 }
 export interface CertificateRequestResultInfo extends AdcsOpResult {
   certificate?: IssuedCertInfo;
 }
 
+export interface CaInstallationInfo {
+  readonly caCommonName: string;
+  readonly nameSuffix: string;
+  readonly caType: 'EnterpriseRootCa' | 'EnterpriseSubordinateCa' | 'StandaloneRootCa' | 'StandaloneSubordinateCa';
+  readonly algorithm: 'rsa' | 'ecdsa';
+  readonly keyLength: number;
+}
+
+export interface CaInstallationResultInfo extends AdcsOpResult { readonly request?: string }
+
 export interface IAdcsProvider {
-  /** `Install-AdcsCertificationAuthority -CACommonName <name>`. */
-  installCA(caCommonName: string): AdcsOpResult;
+  installCA(installation: CaInstallationInfo): CaInstallationResultInfo;
+  hostName(): string;
   /** `Get-CATemplate` — every certificate template this CA can issue against. */
   listTemplates(): CaTemplateInfo[];
   /** `Add-CATemplate -TemplateName <name>` — publishes a known template to this CA. */
@@ -967,13 +1022,21 @@ export interface IAdcsProvider {
 
 // ── Personal certificate store (PRD-Windows-Server-Advanced.md §5 P14) ─────
 
+export type PfxExportResult = { readonly content: string } | { readonly refused: 'no-key' | 'not-exportable' };
+export type PfxImportResult = { readonly certificates: readonly StoredCertificateInfo[] } | { readonly refused: 'bad-password' | 'malformed' };
+
 export interface IPkiProvider {
+  disallowCertificate(text: string): StoredCertificateInfo | null;
+  addIntermediateCertificate(text: string): StoredCertificateInfo | null;
+  exportPfx(thumbprint: string, password: string, withChain: boolean): PfxExportResult;
+  importPfx(content: string, password: string, exportable: boolean): PfxImportResult;
   newSelfSignedCertificate(dnsNames: readonly string[], extKeyUsage?: readonly string[]): StoredCertificateInfo;
   /** `Get-ChildItem Cert:\LocalMachine\My` — every certificate this device holds a private key for. */
   listCertificates(): StoredCertificateInfo[];
   /** `Import-Certificate -CertStoreLocation Cert:\LocalMachine\Root` — adds a trusted root authority from certificate text; null when the text holds no certificate. */
   trustRootCertificate(pem: string): StoredCertificateInfo | null;
   exportCertificate(thumbprint: string): string | null;
+  readCertificate(text: string): StoredCertificateInfo | null;
   /** `Get-ChildItem Cert:\<location>` — the store names of a location, null for an unknown location. */
   certificateStores(location: string): readonly string[] | null;
   /** `Get-ChildItem Cert:\<location>\<store>` — the certificates of one store, null for an unknown store. */
@@ -1149,7 +1212,12 @@ export interface PrintJobInfo {
   id: number; document: string; owner: string; submittedAt: number; size: number; status: PrintJobStatusInfo;
 }
 
+export interface PrinterInfo {
+  name: string; driverName: string; portName: string; shareName: string; jobCount: number;
+}
+
 export interface IPrintProvider {
+  listPrinters(): PrinterInfo[] | 'spooler-stopped';
   /** `Add-Printer -ShareName <name>` — exposes a new shared queue, reachable by remote hosts via LPD (RFC 1179, TCP/515). */
   addPrinter(shareName: string): PrintOpResult;
   /** `Get-PrintJob -PrinterName <shareName>`. */
@@ -1459,6 +1527,30 @@ export interface IRemotingProvider {
 
 // ─── Provider interfaces ────────────────────────────────────────────────────
 
+export interface AuditRule {
+  principal: string;
+  flags: Array<'success' | 'failure'>;
+  permissions: string[];
+  inherit?: readonly AceInheritFlag[];
+  inherited?: boolean;
+}
+
+export interface FileAccessRule {
+  readonly principal: string;
+  readonly type: 'allow' | 'deny';
+  readonly permissions: string[];
+  readonly inherit: AceInheritFlag[];
+  readonly inherited: boolean;
+}
+
+export interface FileSecurityDescription {
+  readonly owner: string;
+  readonly group: string;
+  readonly isProtected: boolean;
+  readonly access: readonly FileAccessRule[];
+  readonly audit: readonly AuditRule[];
+}
+
 export interface IFileSystemProvider {
   /** Check if a path exists (file or directory). */
   exists(path: string): boolean;
@@ -1472,6 +1564,7 @@ export interface IFileSystemProvider {
   appendFile(path: string, content: string): void;
   /** List directory entries. */
   listDir(path: string): DirEntry[];
+  enumerateDir?(path: string): DirEntry[];
   readDenied?(path: string): boolean;
   /** Create a new empty file. */
   createFile(path: string): void;
@@ -1504,6 +1597,8 @@ export interface IFileSystemProvider {
     acl: Array<{ principal: string; type: string; permissions: string[]; inherit?: readonly string[]; inherited?: boolean; generic?: boolean }>;
   } | null;
   /** Set the owner of a path. Returns true on success. */
+  mayReadPermissions?(path: string): boolean;
+  mayChangePermissions?(path: string): boolean;
   setOwner(path: string, owner: string): boolean;
   /** Add an ACE (Access Control Entry) to a path. Returns true on success. */
   addAce(path: string, ace: { principal: string; type: 'allow' | 'deny'; permissions: string[] }): boolean;
@@ -1511,14 +1606,19 @@ export interface IFileSystemProvider {
   setAclProtected(path: string, isProtected: boolean, preserveInherited?: boolean): boolean;
   replaceAcl?(path: string, aces: Array<{ principal: string; type: 'allow' | 'deny'; permissions: string[]; inherit?: readonly string[] }>): boolean;
   /** SACL — la liste d'audit, distincte de la DACL (`Get-Acl -Audit`). */
-  getAudit?(path: string): Array<{ principal: string; flags: Array<'success' | 'failure'>; permissions: string[] }>;
-  setAudit?(path: string, rules: Array<{ principal: string; flags: Array<'success' | 'failure'>; permissions: string[] }>): boolean;
+  getAudit?(path: string): AuditRule[];
+  setAudit?(path: string, rules: AuditRule[]): boolean;
+  sddlOf?(security: FileSecurityDescription): string;
 }
 
 export interface IRegistryProvider {
   testPath(path: string): boolean;
-  getItem(path: string): string;
-  getChildItem(path: string): string;
+  keyInfo(path: string): RegistryKeyInfo | null;
+  childKeyInfos(path: string): RegistryKeyInfo[] | null;
+  readRefusal(path: string): string | null;
+  securityOf(path: string): RegistrySecurity | null;
+  sddlOf?(security: RegistrySecurity, group: string): string;
+  secure(path: string, security: { readonly isProtected: boolean; readonly rules: readonly RegistryAce[] }): string;
   newItem(path: string, force: boolean): string;
   removeItem(path: string, recurse: boolean): string;
   getItemProperty(path: string, name?: string): string;
@@ -1529,20 +1629,22 @@ export interface IRegistryProvider {
    * parsing the human-readable formatted string.
    */
   getItemPropertyValues?(path: string): Record<string, string | number> | null;
-  setItemProperty(path: string, name: string, value: string | number): string;
+  setItemProperty(path: string, name: string, value: string | number, type?: RegistryValueType): string;
   removeItemProperty(path: string, name: string): string;
   getPSDrive(): string;
 }
+
+export interface ServiceCredential { readonly username: string; readonly password: string }
 
 export interface IServiceProvider {
   listServices(nameFilter?: string): ServiceInfo[];
   getService(name: string): ServiceInfo | null;
   startService(name: string): number;
   stopService(name: string, force?: boolean): number;
-  setService(name: string, opts: { startType?: string; description?: string; displayName?: string; status?: string }): string;
-  suspendService(name: string): string;
-  resumeService(name: string): string;
-  newService(name: string, opts: { binaryPath: string; displayName?: string; startType?: string; description?: string; dependsOn?: string[] }): string;
+  setService(name: string, opts: { credential?: ServiceCredential; startType?: string; description?: string; displayName?: string; status?: string }): string;
+  suspendService(name: string): number;
+  resumeService(name: string): number;
+  newService(name: string, opts: { credential?: ServiceCredential; binaryPath: string; displayName?: string; startType?: string; description?: string; dependsOn?: string[] }): string;
   removeService(name: string): string;
   /**
    * The primitive `Register-WmiEvent … -Query "… WHERE TargetInstance ISA
@@ -1795,7 +1897,7 @@ export interface INetworkProvider {
     subject: string; body: string; smtpServer: string; port?: number;
     useSsl?: boolean; credential?: { username: string; password: string };
   }): { ok: boolean; error?: string };
-  openSyslogConnection?(server: string, port: number, transport: 'udp' | 'tcp'): SyslogConnection | { ok: false; error: string };
+  openSocketConnection?(server: string, port: number, transport: 'udp' | 'tcp'): SocketConnection | { ok: false; error: string };
   ipGlobalProperties?(): { hostName: string; domainName: string };
   /** Get-NetTCPConnection */
   getTcpConnections(): Array<{ localAddress: string; localPort: number; remoteAddress: string; remotePort: number; state: string; pid: number }>;
@@ -1842,7 +1944,7 @@ export interface INetworkProvider {
 export interface IUserProvider {
   listUsers(): UserInfo[];
   getUser(name: string): UserInfo | null;
-  createUser(name: string, opts: { password?: string; fullName?: string; description?: string }): string;
+  createUser(name: string, opts: { password?: string; fullName?: string; description?: string; noPassword?: boolean }): string;
   removeUser(name: string): string;
   setUser(name: string, opts: LocalUserChanges): string;
   changePassword(name: string, oldPassword: string, newPassword: string): string;
@@ -1854,6 +1956,7 @@ export interface IUserProvider {
   getGroup(name: string): GroupInfo | null;
   createGroup(name: string, opts?: { description?: string }): string;
   removeGroup(name: string): string;
+  describeGroup(name: string, description: string): string;
   renameGroup(oldName: string, newName: string): string;
   addGroupMember(group: string, member: string): string;
   removeGroupMember(group: string, member: string): string;
@@ -1870,9 +1973,10 @@ export interface ScheduledTaskInfo {
   runAt?: Date;
   intervalMs?: number;
   principal?: { userId: string; runLevel: string };
+  logon?: TaskLogon;
   /** Renseigné par le planificateur après chaque exécution. */
   lastRunTime?: Date;
-  lastResult?: string;
+  lastResult?: number;
   /**
    * Ce que `schtasks /query /v` imprime en plus des trois colonnes.
    * Décrit la même ligne de la même table que `WinScheduledTask` : une
@@ -1894,6 +1998,7 @@ export interface ScheduledTaskInfo {
 export interface IScheduledTaskProvider {
   listTasks(nameFilter?: string): ScheduledTaskInfo[];
   registerTask(task: ScheduledTaskInfo): ScheduledTaskInfo;
+  taskLogonRefusal?(account: string | undefined, logon: TaskLogon): string | null;
   unregisterTask(name: string): string;
   /** The device's own simulated clock — anchors trigger `-At` times. */
   now?(): Date;
@@ -2009,6 +2114,7 @@ export interface IEventLogProvider {
 export interface ITimezoneProvider {
   readonly timezone: string;
   setTimezone(nom: string): void;
+  mayChangeTimezone?(): boolean;
 }
 
 export interface DnsClientInterfaceRow {
@@ -2072,6 +2178,8 @@ export interface PSProviders {
   readonly dhcp:           IDhcpServerProvider     | null;
   readonly nps:            INpsProvider            | null;
   readonly gpo:            IGpoProvider            | null;
+  readonly laps:           ILapsProvider           | null;
+  readonly bitlocker:      IBitLockerProvider      | null;
   readonly iis:            IIisProvider            | null;
   readonly exchange:       IExchangeProvider       | null;
   readonly adcs:           IAdcsProvider           | null;

@@ -14,10 +14,12 @@
 
 import { queryResult } from '../../engine/executor/ResultSet';
 import { oracleVarchar2, oracleNumber, oracleDate } from '../../engine/catalog/DataType';
+import { sqlTraceColumns } from '../session/SqlTrace';
 import { registerView } from './registry';
-import { processAddr } from './_processAddr';
+import { processAddr, sessionAddr } from './_processAddr';
 import type { BackgroundProcess } from '../OracleInstance';
-import { hostNowDate } from '../time/OracleHostClock';
+import { ROW_LOCK_WAIT } from '../wait/WaitEvent';
+import { hostNowDate, hostNowMs } from '../time/OracleHostClock';
 import { BACKGROUND_SERVICE, USERS_SERVICE } from '../services/DatabaseServiceRegistry';
 
 const BACKGROUND_CONSUMER_GROUP = '_ORACLE_BACKGROUND_GROUP_';
@@ -93,6 +95,9 @@ registerView({
       { name: 'BLOCKING_SESSION_STATUS', dataType: oracleVarchar2(11) },
       { name: 'BLOCKING_SESSION', dataType: oracleNumber(10) },
       { name: 'SQL_TRACE', dataType: oracleVarchar2(8) },
+      { name: 'SQL_TRACE_WAITS', dataType: oracleVarchar2(5) },
+      { name: 'SQL_TRACE_BINDS', dataType: oracleVarchar2(5) },
+      { name: 'SQL_TRACE_PLAN_STATS', dataType: oracleVarchar2(10) },
       { name: 'SERVICE_NAME', dataType: oracleVarchar2(64) },
       { name: 'CON_ID', dataType: oracleNumber(10) },
     ];
@@ -103,7 +108,6 @@ registerView({
     const liveBySid = new Map<number, typeof liveSessions[number]>();
     for (const ls of liveSessions) liveBySid.set(ls.sid, ls);
     const now = hostNowDate().toISOString();
-    const saddr = (sid: number) => `00000000${sid.toString(16).padStart(8, '0').toUpperCase()}`;
     const fallbackPaddr = (sid: number) => `0000FFFF${(sid * 17).toString(16).padStart(8, '0').toUpperCase()}`;
     const paddr = (sid: number) => {
       const pid = instance.getServerProcess(sid)?.pid;
@@ -113,7 +117,7 @@ registerView({
     const userNumber = (name: string): number | null => catalog.getUser(name)?.userId ?? null;
     const startedAt = instance.startupTime?.toISOString() ?? now;
     const bgRow = ({ sid, name, pid }: BackgroundProcess): (string | number | null)[] => [
-      saddr(sid), sid, 1, 0, processAddr(pid),
+      sessionAddr(sid), sid, 1, 0, processAddr(pid),
       0, null, 0, 2147483644, null, null, 'ACTIVE',
       'DEDICATED', 0, 'SYS', 'oracle', String(pid),
       instance.hostName(), 0, 'UNKNOWN', `oracle@${instance.hostName()} (${name})`, 'BACKGROUND',
@@ -122,7 +126,7 @@ registerView({
       startedAt, 0, 'NO', 'NONE', 'NONE', 'NO',
       BACKGROUND_CONSUMER_GROUP, 'DISABLED', 'ENABLED', 'ENABLED',
       0, BACKGROUND_IDLE_EVENTS[name] ?? RDBMS_IPC_MESSAGE, 6, 'Idle', 0, 0, 'WAITING',
-      'NO HOLDER', null, 'DISABLED', BACKGROUND_SERVICE, 1,
+      'NO HOLDER', null, ...sqlTraceColumns(null), BACKGROUND_SERVICE, 1,
     ];
 
     const bgRows: (string | number | null)[][] =
@@ -138,9 +142,10 @@ registerView({
         const blocker = instance.lockManager.blockingSessionFor(String(s.sid)) ?? s.blockingSession;
         const current = s.currentCursor;
         const previous = s.previousCursor;
+        const rowWait = instance.lockManager.rowWait(String(s.sid));
         const transaction = [...runtime.transactions.values()].find(t => t.status === 'ACTIVE' && !t.readOnly && t.sessionId === String(s.sid));
         return [
-        saddr(s.sid), s.sid, s.serial, live?.auditSessionId ?? 0, paddr(s.sid),
+        sessionAddr(s.sid), s.sid, s.serial, live?.auditSessionId ?? 0, paddr(s.sid),
         userNumber(s.username), s.username, 3, 2147483644, transaction === undefined ? null : `0x${transaction.txId.toString(16).padStart(12, '0').toUpperCase()}`, null, s.status,
         'DEDICATED', userNumber(s.schema), s.schema, s.osUser, String(s.clientPid ?? s.sid),
         s.machine, s.clientPort, s.terminal, s.program, s.type,
@@ -153,9 +158,10 @@ registerView({
         s.logonTime.toISOString(), engine?.sessions.idleSeconds(s) ?? s.lastCallEt,
         'NO', 'NONE', 'NONE', 'NO',
         s.resourceConsumerGroup, 'DISABLED', 'ENABLED', 'ENABLED',
-        0, s.event, 6, s.waitClass, 0, s.secondsInWait, s.state,
+        0, rowWait === undefined ? s.event : ROW_LOCK_WAIT.name, 6, rowWait === undefined ? s.waitClass : ROW_LOCK_WAIT.waitClass, 0,
+        rowWait === undefined ? s.secondsInWait : Math.floor((hostNowMs() - rowWait.acquiredAt) / 1000), rowWait === undefined ? s.state : 'WAITING',
         blocker === null ? 'NO HOLDER' : 'VALID',
-        blocker, 'DISABLED', live?.service ?? s.service, live?.containerId ?? 1,
+        blocker, ...sqlTraceColumns(live?.sqlTrace), live?.service ?? s.service, live?.containerId ?? 1,
       ];
       });
       return queryResult(cols, [...bgRows, ...userRows]);
@@ -165,7 +171,7 @@ registerView({
     return queryResult(cols, [
       ...bgRows,
       [
-        saddr(10), 10, 100, 10, paddr(10),
+        sessionAddr(10), 10, 100, 10, paddr(10),
         10, upper, 3, 2147483644, null, null, 'ACTIVE',
         'DEDICATED', 10, upper, 'oracle', '10',
         'localhost', 0, 'pts/0', 'sqlplus@localhost', 'USER',
@@ -174,7 +180,7 @@ registerView({
         now, 0, 'NO', 'NONE', 'NONE', 'NO',
         'DEFAULT_CONSUMER_GROUP', 'DISABLED', 'ENABLED', 'ENABLED',
         0, 'SQL*Net message from client', 6, 'Idle', 0, 0, 'WAITING',
-        'NO HOLDER', null, 'DISABLED', USERS_SERVICE, 1,
+        'NO HOLDER', null, ...sqlTraceColumns(null), USERS_SERVICE, 1,
       ],
     ]);
   },

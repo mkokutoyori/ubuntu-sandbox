@@ -140,7 +140,7 @@ Voyons si `SRV-WEB` raconte maintenant les choses au bon moment :
 
 ### Les équipements Cisco
 
-Chez Cisco, une ligne suffit aussi. Sur le commutateur du bureau :
+Chez Cisco, une ligne suffit aussi, suivie de `write memory` : sans elle, le réglage disparaîtrait à la première coupure de courant. Sur le commutateur du bureau :
 
 {{step:ch18-cisco}}
 

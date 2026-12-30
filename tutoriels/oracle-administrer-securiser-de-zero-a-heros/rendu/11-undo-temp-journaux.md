@@ -214,7 +214,7 @@ SQL> SELECT name, value FROM v$sysstat WHERE name IN ('sorts (memory)', 'sorts (
 
 NAME                  VALUE
 ---------------- ----------
-sorts (memory)           17
+sorts (memory)            3
 sorts (disk)              0
 ```
 

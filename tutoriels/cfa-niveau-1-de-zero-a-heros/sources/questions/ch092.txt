@@ -1,0 +1,17 @@
+# P7
+Un fonds a une VaR à 1 % sur un jour de 4 M€. Que cela signifie-t-il ?
++ Un jour sur cent en moyenne, il perd au moins 4 M€. | La VaR donne un seuil : ces jours-là, la perte est d'au moins 4 M€, et peut être plus grande.
+- Il ne perdra jamais plus de 4 M€ en un jour. | Les pertes au-delà du seuil sont possibles.
+- Il perd en moyenne 4 M€ les mauvais jours. | C'est la définition de la VaR conditionnelle.
+
+# P7
+Une compagnie achète une assurance incendie pour son usine. De quelle réponse au risque s'agit-il ?
++ Un transfert de risque | L'assureur supporte la perte contre une prime.
+- Un déplacement par dérivé | Il changerait la distribution des gains avec un contrat financier.
+- Une acceptation | Elle garderait le risque à sa charge.
+
+# P7
+Quel est l'objectif de la gestion des risques ?
++ Aligner les risques pris sur la tolérance fixée | Certains risques sont souhaitables, car ils rapportent.
+- Réduire tous les risques au minimum | On renoncerait alors aussi au rendement.
+- Prévoir les événements défavorables | On s'y prépare, on ne les prédit pas.

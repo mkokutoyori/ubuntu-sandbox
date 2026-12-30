@@ -5,6 +5,9 @@
  * Used by CiscoIOSShell for "show" commands in user and privileged modes.
  */
 
+import { inSameSubnet } from '../../../core/ip';
+import { ripDatabaseText } from './CiscoRipDatabaseView';
+import { ospfv3InterfaceConfigLines, ospfv3ProcessConfigLines } from './CiscoOspfv3Views';
 import { mplsGlobalRunningConfig, mplsInterfaceRunningConfig } from '@/cli/commands/mpls/mplsFamily';
 import { mplsHostOf } from './mplsHost';
 import type { EnableSecretAlgorithm } from '../../../equipment/Equipment';
@@ -12,10 +15,13 @@ import { simulationNowMs } from '@/network/core/SystemClock';
 
 import { C2900_SOFTWARE, CISCO_COPYRIGHT, ciscoSoftwareDescriptor } from './CiscoPlatform';
 import { OSPF_DEFAULT_REFERENCE_BANDWIDTH } from '../../../ospf/types';
+import type { MaximumMetric } from '../../../ospf/LinkStateEngine';
+import type { ExternalSummary } from '../../../ospf/ExternalSummary';
 import { ARP_TIMEOUT_DEFAULT_SEC } from '../../../arp/ArpCache';
 import type { Router } from '../../Router';
 import type { DefaultInformationOriginate } from '../../router/RouterOSPFIntegration';
-import { iosClockConfigLines } from './CiscoCommonShow';
+import { ciscoShortInterfaceName, iosClockConfigLines } from './CiscoCommonShow';
+import { renderBannerLines } from './ciscoBannerTokens';
 import { restartLines } from './ciscoRestartCause';
 import { getDeviceClock } from '@/network/equipment/RouterServiceCapabilities';
 import { loadIntervalLabel, DEFAULT_LOAD_INTERVAL_SEC } from '../../../hardware/PortLoad';
@@ -31,7 +37,8 @@ function snoopingConfigOf(device: object): DHCPSnoopingConfig {
 import { privilegeConfigLines } from '../cli/CliAuthorization';
 import { getPrivilegeRules } from '../../router/security/CiscoPrivilegeStore';
 import type { Port } from '../../../hardware/Port';
-import { IPAddress, SubnetMask, RIP_METRIC_INFINITY } from '../../../core/types';
+import type { TunnelDownReason, TunnelEncapsulation } from '../../router/tunnel/TunnelInterfaces';
+import { RIP_METRIC_INFINITY } from '../../../core/types';
 import { runningConfigACL, runningConfigInterfaceACL,
   runningConfigIPv6ACL,
 } from './CiscoAclCommands';
@@ -42,6 +49,7 @@ import {
 } from './CiscoNATCommands';
 import { ipSlaRunningConfigLines, trackRunningConfigLines } from './ciscoIpSlaRunningConfig';
 import { orderCiscoConfigBlocks, routingProcessConfigLines, policyConfigLines } from './ciscoConfigSerializer';
+import { nonStopForwardingLines } from './ciscoOspfNonStopForwarding';
 import { igmpInterfaceRunningConfigLines } from './CiscoIgmpCommands';
 import { pimInterfaceRunningConfigLines, pimGlobalRunningConfigLines } from './CiscoPimCommands';
 import { globalConfigRunningConfigLines } from '../../router/config/CiscoGlobalConfig';
@@ -207,6 +215,10 @@ function renderedLines(entry: RenderedRoute, codeWidth: number, withLength: bool
   return [`${head} ${first}`, ...alternates.map((reach) => `${indent}${reach}`)];
 }
 
+function externalEigrpCode(route: { readonly type: string; readonly routeType?: string }, candidateDefault: boolean): string | undefined {
+  return route.type === 'eigrp' && route.routeType === 'external' ? `D${candidateDefault ? '*' : ' '}EX` : undefined;
+}
+
 function routeCode(type: string): string {
   switch (type) {
     case 'connected': return 'C';
@@ -330,7 +342,7 @@ export function renderIpRouteTable(
       ? `is possibly down,\n         routing via ${r.nextHop}, ${r.iface}`
       : reachOf(r, host.nowMs?.());
     const candidateDefault = r.type === 'default' || (networkInt === 0 && prefixLength === 0);
-    const code = codeOverride?.(r)
+    const code = codeOverride?.(r) ?? externalEigrpCode(r, candidateDefault)
       ?? (candidateDefault ? `${routeCode(r.type === 'default' ? 'static' : r.type)}*` : routeCode(r.type));
     const key = `${networkInt}/${prefixLength}`;
     const held = byPrefix.get(key);
@@ -486,22 +498,7 @@ export function showInterface(router: { _getPortsInternal: () => Map<string, imp
   }
 
   if (isTunnel) {
-    // Show tunnel-specific info
-    const extra = (router as any).ospfExtraConfig?.pendingIfConfig;
-    if (extra) {
-      const tunCfg = extra.get(ifName);
-      if (tunCfg?.tunnelSource) lines.push(`  Tunnel source ${tunCfg.tunnelSource}`);
-      if (tunCfg?.tunnelDest) lines.push(`  Tunnel destination ${tunCfg.tunnelDest}`);
-    }
-    // Show tunnel protection info
-    const ipsecEngine = (router as any)._getIPSecEngineInternal?.();
-    if (ipsecEngine) {
-      const tp = ipsecEngine.tunnelProtection?.get(ifName);
-      if (tp) {
-        lines.push(`  tunnel protection ipsec profile ${tp.profileName}${tp.shared ? ' shared' : ''}`);
-      }
-    }
-    lines.push(`  Tunnel protocol/transport GRE/IP`);
+    lines.push(...tunnelInterfaceLines(router as unknown as Router, ifName, port));
   } else if (isLoopback) {
     // Une loopback n'affichait que trois lignes : l'état, `Hardware is
     // Loopback` et l'adresse. Un vrai IOS en écrit une vingtaine, et
@@ -516,18 +513,7 @@ export function showInterface(router: { _getPortsInternal: () => Map<string, imp
     lines.push(`  Keepalive set (${port.getKeepaliveSec()} sec)`);
     lines.push(`  Last input never, output never, output hang never`);
     lines.push(`  Last clearing of "show interface" counters never`);
-    lines.push(`  Input queue: 0/75/0/0 (size/max/drops/flushes); Total output drops: 0`);
-    lines.push(`  Queueing strategy: fifo`);
-    lines.push(`  Output queue: 0/0 (size/max)`);
-    lines.push(...loadRateLines(port));
-    lines.push(`     ${c.framesIn} packets input, ${c.bytesIn} bytes, 0 no buffer`);
-    lines.push(`     Received ${c.broadcastIn} broadcasts (${c.multicastIn} IP multicasts)`);
-    lines.push(`     0 runts, 0 giants, 0 throttles`);
-    lines.push(`     ${c.errorsIn} input errors, 0 CRC, 0 frame, 0 overrun, 0 ignored, 0 abort`);
-    lines.push(`     ${c.framesOut} packets output, ${c.bytesOut} bytes, 0 underruns`);
-    lines.push(`     ${c.errorsOut} output errors, 0 collisions, 0 interface resets`);
-    lines.push(`     0 unknown protocol drops`);
-    lines.push(`     0 output buffer failures, 0 output buffers swapped out`);
+    lines.push(...virtualInterfaceCounterLines(port));
   } else {
     // Real port state: MTU, the `bandwidth`/`delay` overrides (or the
     // negotiated-speed defaults), duplex and ARP timeout all reflect
@@ -562,6 +548,84 @@ export function showInterface(router: { _getPortsInternal: () => Map<string, imp
   return lines.join('\n');
 }
 
+const TUNNEL_HARDWARE_MTU_EXCESS = 16_440;
+
+const TUNNEL_TRANSPORTS: Record<TunnelEncapsulation, string> = {
+  gre: 'GRE/IP', 'gre-multipoint': 'multi-GRE/IP', ipip: 'IP/IP', ipv6ip: 'IPv6/IP',
+  ipsec: 'IPSEC/IP', mpls: 'GRE/IP', none: 'GRE/IP',
+};
+
+const TUNNEL_LINE_STATE: Partial<Record<TunnelDownReason, string>> = {
+  'no-destination': ' - no IPv4 tunnel destination address',
+  'no-output-interface': ' - no output interface',
+};
+
+function tunnelInterfaceLines(router: Router, ifName: string, port: Port): string[] {
+  const settings = router.tunnels.settings(ifName);
+  const state = router.tunnels.state(ifName);
+  const keepalive = router.tunnels.keepaliveOf(ifName);
+  const carriesGre = settings.encapsulation === 'gre' || settings.encapsulation === 'gre-multipoint';
+  const profile = router._getIPSecEngineInternal()?.protectedTunnels()
+    .find(tunnel => tunnel.interfaceName === ifName)?.profileName;
+  const tos = settings.tos === undefined ? '' : `Tunnel TOS/Traffic Class 0x${settings.tos.toString(16).toUpperCase()},  `;
+  const seen = (frames: number): string => (frames > 0 ? '00:00:00' : 'never');
+  const counters = port.getCounters();
+  return [
+    `  MTU ${port.getMTU() + TUNNEL_HARDWARE_MTU_EXCESS} bytes, BW ${port.getEffectiveBandwidthKbps()} Kbit/sec, DLY ${port.getDelayUs()} usec,`,
+    '     reliability 255/255, txload 1/255, rxload 1/255',
+    '  Encapsulation TUNNEL, loopback not set',
+    keepalive === null ? '  Keepalive not set'
+      : `  Keepalive set (${keepalive.periodSeconds} sec), retries ${keepalive.retries}`,
+    `  Tunnel linestate evaluation ${state.up ? 'up' : `down${TUNNEL_LINE_STATE[state.reason!] ?? ''}`}`,
+    `  Tunnel source ${state.source ?? 'UNKNOWN'}${state.sourceInterface === null ? '' : ` (${state.sourceInterface})`}`
+      + `${state.destination === null ? '' : `, destination ${state.destination}`}`,
+    ...tunnelSourceTrackingLines(router, ifName, state.sourceInterface),
+    `  Tunnel protocol/transport ${TUNNEL_TRANSPORTS[settings.encapsulation]}`,
+    ...(carriesGre ? [
+      `    Key ${settings.key === null ? 'disabled' : `0x${settings.key.toString(16).toUpperCase()}`}, sequencing ${settings.sequence ? 'enabled' : 'disabled'}`,
+      `    Checksumming of packets ${settings.checksum ? 'enabled' : 'disabled'}`,
+    ] : []),
+    `  ${tos}Tunnel TTL ${settings.ttl ?? 255}${carriesGre ? ', Fast tunneling enabled' : ''}`,
+    `  Tunnel transport MTU ${port.getMTU()} bytes`,
+    '  Tunnel transmit bandwidth 8000 (kbps)',
+    '  Tunnel receive bandwidth 8000 (kbps)',
+    ...(profile === undefined ? [] : [`  Tunnel protection via IPSec (profile "${profile}")`]),
+    `  Last input ${seen(counters.framesIn)}, output ${seen(counters.framesOut)}, output hang never`,
+    '  Last clearing of "show interface" counters never',
+    ...virtualInterfaceCounterLines(port),
+  ];
+}
+
+function tunnelSourceTrackingLines(router: Router, ifName: string, sourceInterface: string | null): string[] {
+  if (sourceInterface === null) return [];
+  const members = router.tunnels.names()
+    .filter(name => router.tunnels.state(name).sourceInterface === sourceInterface).length;
+  return [
+    '   Tunnel Subblocks:',
+    '      src-track:',
+    `         ${ifName} source tracking subblock associated with ${sourceInterface}`,
+    `          Set of tunnels with source ${sourceInterface}, ${members} member${members === 1 ? '' : 's'} (includes iterators), on interface <OK>`,
+  ];
+}
+
+function virtualInterfaceCounterLines(port: Port): string[] {
+  const c = port.getCounters();
+  return [
+    `  Input queue: 0/75/0/0 (size/max/drops/flushes); Total output drops: ${c.dropsOut}`,
+    '  Queueing strategy: fifo',
+    '  Output queue: 0/0 (size/max)',
+    ...loadRateLines(port),
+    `     ${c.framesIn} packets input, ${c.bytesIn} bytes, 0 no buffer`,
+    `     Received ${c.broadcastIn} broadcasts (${c.multicastIn} IP multicasts)`,
+    '     0 runts, 0 giants, 0 throttles',
+    `     ${c.errorsIn} input errors, 0 CRC, 0 frame, 0 overrun, 0 ignored, 0 abort`,
+    `     ${c.framesOut} packets output, ${c.bytesOut} bytes, 0 underruns`,
+    `     ${c.errorsOut} output errors, 0 collisions, 0 interface resets`,
+    '     0 unknown protocol drops',
+    '     0 output buffer failures, 0 output buffers swapped out',
+  ];
+}
+
 /**
  * Les deux lignes de charge d'IOS. Elles disaient `0 bits/sec` en dur,
  * c'est-a-dire la ligne qu'un operateur regarde EN PREMIER devant une
@@ -582,6 +646,7 @@ function loadRateLines(port: Port): string[] {
 export { showArp } from './CiscoArpCommands';
 
 export function showRunningConfig(router: Router): string {
+  router._secretVault()?.settle();
   const ports = router._getPortsInternal();
   const table = router._getRoutingTableInternal();
   const dhcp = router._getDHCPServerInternal();
@@ -600,7 +665,7 @@ export function showRunningConfig(router: Router): string {
   for (const kind of ['motd', 'login', 'exec', 'incoming'] as const) {
     const text = router.getBanner?.(kind);
     if (text) {
-      lines.push(`banner ${kind} ^C\n${text}\n^C`);
+      lines.push(renderBannerLines(`banner ${kind}`, text));
       lines.push('!');
     }
   }
@@ -659,7 +724,7 @@ export function showRunningConfig(router: Router): string {
   }
 
   for (const r of table) {
-    if (r.type === 'static' && r.nextHop) lines.push(`ip route ${r.network} ${r.mask} ${staticRouteTail(r)}`);
+    if (r.type === 'static' && r.nextHop && !r.injectedByIpsec) lines.push(`ip route ${r.network} ${r.mask} ${staticRouteTail(r)}`);
     if (r.type === 'default' && r.nextHop) lines.push(`ip route 0.0.0.0 0.0.0.0 ${staticRouteTail(r)}`);
   }
 
@@ -675,13 +740,13 @@ export function showRunningConfig(router: Router): string {
   const ipv6Statiques = (router as unknown as {
     _getIPv6RoutingTableInternal?: () => ReadonlyArray<{
       prefix: { toString(): string }; prefixLength: number;
-      nextHop: { toString(): string } | null; iface: string; type: string; preference?: number;
+      nextHop: { toString(): string } | null; iface: string; type: string; preference?: number; ifaceConfigured?: boolean;
     }>;
   })._getIPv6RoutingTableInternal?.() ?? [];
   const lignesIpv6: string[] = [];
   for (const r of ipv6Statiques) {
     if (r.type !== 'static' && r.type !== 'default') continue;
-    const queue = [r.nextHop ? String(r.nextHop) : null, r.nextHop ? null : r.iface]
+    const queue = [r.ifaceConfigured || !r.nextHop ? r.iface : null, r.nextHop ? String(r.nextHop) : null]
       .filter((x): x is string => !!x).join(' ');
     if (!queue) continue;
     lignesIpv6.push(`ipv6 route ${r.prefix}/${r.prefixLength} ${queue}`
@@ -702,6 +767,8 @@ export function showRunningConfig(router: Router): string {
     }
     lines.push('!');
   }
+
+  lines.push(...ospfv3ProcessConfigLines(router));
 
   const vrfRoutes = (router as unknown as {
     _ciscoVrfRoutes?: Map<string, Array<{
@@ -933,11 +1000,12 @@ export function showRunningConfig(router: Router): string {
     const ospfCfg = router._getOSPFEngineInternal?.()?.getConfig();
     const routingLines = routingProcessConfigLines(routingRepo, ospfCfg ? {
       processId: ospfCfg.processId,
-      routerId: ospfCfg.routerId,
+      routerId: router.getOspfIntegration().configuredRouterId() ?? ospfCfg.routerId,
       networks: ospfCfg.networks,
       areas: lignesDAire(router, ospfCfg),
       passiveDefault: ospfCfg.passiveInterfaceDefault === true,
       passiveInterfaces: [...ospfCfg.passiveInterfaces],
+      activeInterfaces: router.getPortNames().filter((name) => !ospfCfg.passiveInterfaces.has(name)),
     } : null);
     if (routingLines.length > 0) { lines.push('!'); lines.push(...routingLines); }
   }
@@ -1029,18 +1097,17 @@ function lignesDAire(
       spfThrottle?: { initial: number; hold: number; max: number };
       defaultInformation?: DefaultInformationOriginate;
       defaultMetric?: number;
-      redistributeStatic?: { subnets: boolean; metricType: number; metric?: number };
-      redistributeConnected?: { subnets: boolean; metric?: number; metricType?: number };
-      redistributeRip?: { subnets: boolean; metric?: number; metricType: number };
+      redistributeStatic?: { subnets: boolean; metricType: number; metric?: number; tag?: number };
+      redistributeConnected?: { subnets: boolean; metric?: number; metricType?: number; tag?: number };
+      redistributeRip?: { subnets: boolean; metric?: number; metricType: number; tag?: number };
       redistributeOther?: Array<{
-        protocol: string; id?: string; subnets: boolean; metric?: number; metricType?: number;
+        protocol: string; id?: string; subnets: boolean; metric?: number; metricType?: number; tag?: number;
       }>;
       distributeList?: { aclId?: string; prefixListName?: string; direction: 'in' | 'out' };
       maxLsa?: number;
-      maxMetric?: { enabled: boolean; onStartup?: number };
-      summaryAddresses?: Array<{ network: string; mask: string }>;
+      maxMetric?: MaximumMetric;
+      summaryAddresses?: ExternalSummary[];
       bfdAllInterfaces?: boolean;
-      gracefulRestart?: { enabled: boolean; gracePeriod: number };
       maximumPaths?: number;
       compatibleRfc1583?: boolean;
       distance?: { all?: number; intraArea?: number; interArea?: number; external?: number };
@@ -1064,7 +1131,7 @@ function lignesDAire(
     lignes.push(`auto-cost reference-bandwidth ${
       Math.round(ospfCfg.referenceBandwidth / 1_000_000)}`);
   }
-  if (extra?.capabilities?.opaque) lignes.push('capability opaque');
+  if (extra?.capabilities?.opaque === false) lignes.push('no capability opaque');
   if (extra?.capabilities?.transit) lignes.push('capability transit');
   const lsa = extra?.timersThrottleLsa;
   if (lsa) lignes.push(`timers throttle lsa ${lsa.startMs} ${lsa.holdMs} ${lsa.maxMs}`);
@@ -1077,10 +1144,11 @@ function lignesDAire(
   }
   const redistribute = (
     source: string,
-    config: { subnets: boolean; metric?: number; metricType?: number },
+    config: { subnets: boolean; metric?: number; metricType?: number; tag?: number },
   ): string => ['redistribute', source,
     ...(config.metric !== undefined ? ['metric', String(config.metric)] : []),
     ...(config.metricType === 1 ? ['metric-type 1'] : []),
+    ...(config.tag !== undefined ? ['tag', String(config.tag)] : []),
     ...(config.subnets ? ['subnets'] : []),
   ].join(' ');
   if (extra?.redistributeStatic) lignes.push(redistribute('static', extra.redistributeStatic));
@@ -1116,12 +1184,9 @@ function lignesDAire(
   if (extra?.segmentRoutingMpls) lignes.push('segment-routing mpls');
   if (extra?.shutdown) lignes.push('shutdown');
   if (extra?.maxLsa) lignes.push(`max-lsa ${extra.maxLsa}`);
-  if (extra?.maxMetric?.enabled) {
-    lignes.push(`max-metric router-lsa${
-      extra.maxMetric.onStartup !== undefined ? ` on-startup ${extra.maxMetric.onStartup}` : ''}`);
-  }
+  if (extra?.maxMetric) lignes.push(maximumMetricLine(extra.maxMetric));
   for (const resume of extra?.summaryAddresses ?? []) {
-    lignes.push(`summary-address ${resume.network} ${resume.mask}`);
+    lignes.push(`summary-address ${resume.network} ${resume.mask}${resume.advertise ? '' : ' not-advertise'}${resume.tag === undefined ? '' : ` tag ${resume.tag}`}`);
   }
   if (extra?.distributeList) {
     const filtre = extra.distributeList;
@@ -1129,15 +1194,13 @@ function lignesDAire(
       ? `prefix ${filtre.prefixListName}` : filtre.aclId} ${filtre.direction}`);
   }
   if (extra?.bfdAllInterfaces) lignes.push('bfd all-interfaces');
-  if (extra?.gracefulRestart?.enabled) {
-    lignes.push(`graceful-restart grace-period ${extra.gracefulRestart.gracePeriod}`);
-  }
+  lignes.push(...nonStopForwardingLines(router));
   if (extra?.defaultMetric !== undefined) lignes.push(`default-metric ${extra.defaultMetric}`);
   if (extra?.defaultInformation) lignes.push(defaultInformationLine(extra.defaultInformation));
   return lignes;
 }
 
-function defaultInformationLine(info: DefaultInformationOriginate): string {
+export function defaultInformationLine(info: DefaultInformationOriginate): string {
   return ['default-information originate',
     ...(info.always ? ['always'] : []),
     ...(info.metric !== undefined ? ['metric', String(info.metric)] : []),
@@ -1198,6 +1261,15 @@ function horodatageIos(router: Router, ms: number): string {
  * where the per-interface view showed neither. Two possible answers
  * to one question is the defect; there is one builder now.
  */
+function maximumMetricLine(settings: MaximumMetric): string {
+  return ['max-metric router-lsa',
+    ...(settings.externalMetric !== undefined ? [`external-lsa ${settings.externalMetric}`] : []),
+    ...(settings.includeStub ? ['include-stub'] : []),
+    ...(settings.onStartupSec !== undefined ? [`on-startup ${settings.onStartupSec}`] : []),
+    ...(settings.summaryMetric !== undefined ? [`summary-lsa ${settings.summaryMetric}`] : []),
+  ].join(' ');
+}
+
 const OSPF_IF_DEFAULTS: Record<string, unknown> = {
   priority: 1, helloInterval: 10, deadInterval: 40, networkType: 'broadcast',
   retransmitInterval: 5, transmitDelay: 1, authType: 0,
@@ -1215,6 +1287,7 @@ function ospfInterfaceRunningConfigLines(pending: Record<string, unknown>, servi
   if (ecart('networkType')) lines.push(` ip ospf network ${pending.networkType}`);
   if (ecart('retransmitInterval')) lines.push(` ip ospf retransmit-interval ${pending.retransmitInterval}`);
   if (ecart('transmitDelay')) lines.push(` ip ospf transmit-delay ${pending.transmitDelay}`);
+  if (pending.authType === 0) lines.push(' ip ospf authentication null');
   if (pending.authType === 1) lines.push(' ip ospf authentication');
   if (pending.authType === 2) lines.push(' ip ospf authentication message-digest');
   if (pending.authKey) lines.push(` ip ospf authentication-key ${pending.authKey}`);
@@ -1291,14 +1364,14 @@ function interfaceConfigLines(
     lines.push(' no ip address');
   }
   for (const sec of port.getSecondaryIPs()) lines.push(` ip address ${sec.ip} ${sec.mask} secondary`);
-  lines.push(...runningConfigInterfaceIPv6(port));
+  lines.push(...runningConfigInterfaceIPv6(port), ...ospfv3InterfaceConfigLines(router, name));
   // IOS ne rend que l'ecart au defaut du processus : `no ip
   // split-horizon` se voit, l'etat par defaut non.
   if (router.isRIPEnabled() && !router.ripSplitHorizonOn(name)) {
     lines.push(' no ip split-horizon');
   }
-  if (port.getMTU() !== 1500) lines.push(` mtu ${port.getMTU()}`);
-  if (port.getBandwidthKbps() > 0) lines.push(` bandwidth ${port.getBandwidthKbps()}`);
+  if (port.hasExplicitMtu()) lines.push(` mtu ${port.getMTU()}`);
+  if (port.hasExplicitBandwidth()) lines.push(` bandwidth ${port.getBandwidthKbps()}`);
   if (port.hasExplicitDelayUs()) lines.push(` delay ${Math.round(port.getDelayUs() / 10)}`);
   const arpTimeout = port.getArpTimeoutSec();
   if (arpTimeout !== null && arpTimeout !== router.defaultArpTimeoutSec()) lines.push(` arp timeout ${arpTimeout}`);
@@ -1352,10 +1425,17 @@ function interfaceConfigLines(
   if (pending === undefined && bfdIntervalLine !== null) lines.push(bfdIntervalLine);
   if (pending) {
     lines.push(...ospfInterfaceRunningConfigLines(pending, router.getServiceFlags().get('password-encryption') === true));
+    if (pending.tunnelKeepalivePeriod) {
+      lines.push(` keepalive ${pending.tunnelKeepalivePeriod} ${pending.tunnelKeepaliveRetry}`);
+    }
     if (pending.tunnelMode) lines.push(` tunnel mode ${pending.tunnelMode}`);
     if (pending.tunnelSource) lines.push(` tunnel source ${pending.tunnelSource}`);
     if (pending.tunnelDest) lines.push(` tunnel destination ${pending.tunnelDest}`);
     if (pending.tunnelKey) lines.push(` tunnel key ${pending.tunnelKey}`);
+    if (pending.tunnelSequence) lines.push(' tunnel sequence-datagrams');
+    if (pending.tunnelChecksum) lines.push(' tunnel checksum');
+    if (pending.tunnelTos) lines.push(` tunnel tos ${pending.tunnelTos}`);
+    if (pending.tunnelTtl) lines.push(` tunnel ttl ${pending.tunnelTtl}`);
     if (pending.tunnelVrf) lines.push(` tunnel vrf ${pending.tunnelVrf}`);
     const pmtud = pending.tunnelPathMtuDiscovery as { enabled: boolean; ageTimer?: number; minMtu?: number } | undefined;
     if (pmtud?.enabled) {
@@ -1377,6 +1457,8 @@ function interfaceConfigLines(
       }
     }
   }
+  const discovery = router as unknown as { getCdpAgent?: () => { runningConfigInterfaceLines(port: string): string[] }; getLldpAgent?: () => { runningConfigInterfaceLines(port: string): string[] } };
+  for (const agent of [discovery.getCdpAgent?.(), discovery.getLldpAgent?.()]) lines.push(...(agent?.runningConfigInterfaceLines(name) ?? []).map((line) => ` ${line}`));
   return lines;
 }
 
@@ -1510,7 +1592,7 @@ function ripProtocolsBlock(router: Router): string {
   for (const [nom, port] of router._getPortsInternal()) {
     const ip = port.getIPAddress();
     if (!ip) continue;
-    if (!ripCoversAddress(cfg.networks, ip)) continue;
+    if (!cfg.networks.some((entry) => inSameSubnet(ip.toString(), entry.network.toString(), entry.mask.toString()))) continue;
     if (passivesTable.has(nom)) continue;
     const envoiIf = router.ripSendVersionOn?.(nom) ?? envoi;
     const receptionIf = router.ripReceiveVersionOn?.(nom) ?? reception;
@@ -1722,7 +1804,7 @@ export function showIpv6Neighbors(router: Router, ifFilter?: string): string {
  * than shown as a zero nothing backs. A zero that IS counted stays: no
  * hop-limit expiry having happened is a measurement.
  */
-export function showIpv6Traffic(router: Router): string {
+export function showIpv6Traffic(router: Pick<Router, 'getIpv6Counters'>): string {
   const c = router.getIpv6Counters();
   const icmpIn = c.icmpInEchoRequests + c.icmpInEchoReplies + c.ndInSolicits
     + c.ndInAdverts + c.ndInRouterSolicits;
@@ -1798,6 +1880,7 @@ export function showInterfacesDescription(router: Router): string {
   return renderInterfacesDescription(
     router._getPortsInternal(),
     (n) => router.getInterfaceDescription(n) || '',
+    ciscoShortInterfaceName,
   );
 }
 
@@ -1906,7 +1989,7 @@ function ipInterfaceBlock(router: Router, name: string, port: Port): string {
     [k: symbol]: {
       interfaceFlags?: Map<string, {
         noRedirects?: boolean; noUnreachables?: boolean; maskReply?: boolean;
-        urpf?: { mode: 'strict' | 'loose' | null }; urpfStats?: { drops: number; suppressed: number };
+        urpf?: { mode: 'strict' | 'loose' | null; allowDefault?: boolean }; urpfStats?: { drops: number; suppressed: number };
       }>;
     } | undefined;
   })[Symbol.for('CiscoSecurityConfig')]?.interfaceFlags?.get(name) ?? {};
@@ -1946,7 +2029,7 @@ export function helperAddressLines(cibles: readonly string[]): string[] {
 }
 
 export interface IpInterfaceControls {
-  urpf?: { mode: 'strict' | 'loose' | null };
+  urpf?: { mode: 'strict' | 'loose' | null; allowDefault?: boolean };
   urpfStats?: { drops: number; suppressed: number };
   directedBroadcast?: boolean;
   proxyArp?: boolean;
@@ -1972,7 +2055,7 @@ export function ipInterfaceControlLines(
     '  IP fast switching is enabled',
     '  IP CEF switching is enabled',
     ...(controls.urpf?.mode ? [
-      `  IP verify source reachable-via ${controls.urpf.mode === 'loose' ? 'ANY' : 'RX'}`,
+      `  IP verify source reachable-via ${controls.urpf.mode === 'loose' ? 'ANY' : 'RX'}${controls.urpf.allowDefault ? ', allow default' : ''}`,
       `   ${controls.urpfStats?.drops ?? 0} verification drops`,
       `   ${controls.urpfStats?.suppressed ?? 0} suppressed verification drops`,
     ] : []),
@@ -1986,7 +2069,7 @@ export function ipInterfaceBlockFor(
   natTag = '',
   splitHorizon = true,
   icmp: { noRedirects?: boolean; noUnreachables?: boolean; maskReply?: boolean;
-    urpf?: { mode: 'strict' | 'loose' | null }; urpfStats?: { drops: number; suppressed: number } } = {},
+    urpf?: { mode: 'strict' | 'loose' | null; allowDefault?: boolean }; urpfStats?: { drops: number; suppressed: number } } = {},
   acl: InterfaceAclRefs = {},
   helpers: readonly string[] = [],
 ): string {
@@ -2036,55 +2119,17 @@ export function showIpInterfaceOne(router: Router, ifName: string): string {
 /** `show ip rip database` — real RIP RIB (configured + learned). */
 export function showIpRipDatabase(router: Router, autoSummary = true): string {
   if (!router.isRIPEnabled()) return '';
-  const cfg = router.getRIPConfig();
-  const learned = router.getRIPRoutes();
-  const lines: string[] = [];
-  const summarized = new Set<string>();
-
-  const summaryLine = (addr: IPAddress) => {
-    if (!autoSummary) return;
-    const mask = classfulMaskOf(addr);
-    const key = `${addr.networkAddress(mask).toString()}/${mask.toCIDR()}`;
-    if (summarized.has(key)) return;
-    summarized.add(key);
-    lines.push(`${key}    auto-summary`);
-  };
-
-  for (const [name, port] of router._getPortsInternal()) {
-    const ip = port.getIPAddress();
-    const mask = port.getSubnetMask();
-    if (!ip || !mask) continue;
-    if (!router.isRouteInterfaceUsable(name)) continue;
-    if (!ripCoversAddress(cfg.networks, ip)) continue;
-    summaryLine(ip);
-    lines.push(`${ip.networkAddress(mask).toString()}/${mask.toCIDR()}    directly connected, ${name}`);
-  }
-
-  for (const [key, info] of learned) {
-    const [netPart] = key.split('/');
-    try { summaryLine(new IPAddress(netPart)); } catch { /* keep the entry */ }
-    lines.push(`${key}`);
-    lines.push(`    [${info.metric}] via ${info.learnedFrom}, ` +
-      `${formatIosElapsed(info.age * 1_000)}${info.garbageCollect ? ', possibly down' : ''}`);
-  }
-  return lines.join('\n');
+  return ripDatabaseText({
+    networks: router.getRIPConfig().networks,
+    interfaces: [...router._getPortsInternal()].flatMap(([name, port]) => {
+      const ip = port.getIPAddress();
+      const mask = port.getSubnetMask();
+      return ip && mask && router.isRouteInterfaceUsable(name) ? [{ name, ip, mask }] : [];
+    }),
+    learned: router.getRIPRoutes(),
+    summarizes: autoSummary,
+  });
 }
-
-function classfulMaskOf(addr: IPAddress): SubnetMask {
-  const first = parseInt(addr.toString().split('.')[0], 10);
-  if (first < 128) return new SubnetMask('255.0.0.0');
-  if (first < 192) return new SubnetMask('255.255.0.0');
-  return new SubnetMask('255.255.255.0');
-}
-
-function ripCoversAddress(
-  networks: ReadonlyArray<{ network: IPAddress; mask: SubnetMask }>,
-  addr: IPAddress,
-): boolean {
-  return networks.some((n) =>
-    addr.networkAddress(n.mask).toString() === n.network.networkAddress(n.mask).toString());
-}
-
 
 /** `show ip bgp …` — honest state: no BGP process configured. */
 export function showBgpNotActive(): string {

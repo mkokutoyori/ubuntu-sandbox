@@ -2,7 +2,8 @@ import type { LinuxCommand } from '../LinuxCommand';
 import type { LinuxCommandContext } from '../LinuxCommandContext';
 import { getoptDiagnostic, shortOptions, type LongOption } from '../Getopt';
 import { PSEUDO_FSTYPES } from '../../LinuxSystemCommands';
-import { humanSizeWithUnit, parseFallocateSize } from './Fallocate';
+import { sizeToHumanString } from '../UtilLinuxSize';
+import { parseFallocateSize } from './Fallocate';
 
 const MOUNT_FAILED = 32;
 const TRY_HELP = "Try 'fstrim --help' for more information.";
@@ -85,7 +86,7 @@ class Trimmer {
     }
     if (mount === undefined || !DISCARDING_FILESYSTEMS.has(mount.fstype)) return 'unsupported';
     const discarded = Math.min(Math.max(0, vfs.freeBytes(path) - this.request.offset), this.request.length);
-    if (this.request.verbose) this.lines.push(`${target}: ${humanSizeWithUnit(discarded)} (${discarded} bytes) trimmed${suffix}`);
+    if (this.request.verbose) this.lines.push(`${target}: ${sizeToHumanString(discarded, { spaced: true, suffix: 'three-letter' })} (${discarded} bytes) trimmed${suffix}`);
     return 'done';
   }
 
@@ -151,7 +152,7 @@ function runFstrim(ctx: LinuxCommandContext, args: string[]): Result {
   const [target] = operands;
   const path = ctx.executor.vfs.normalizePath(target, ctx.executor.getCwd());
   const type = ctx.executor.vfs.getType(path);
-  if (type === null) return failure(`fstrim: stat of ${target} failed: No such file or directory`);
+  if (type === null) return failure(`fstrim: stat of ${target} failed: ${ctx.executor.vfs.absenceOf(path)}`);
   if (type !== 'directory') return failure(`fstrim: ${target}: not a directory`);
   if (ctx.executor.userMgr.currentUid !== 0) return failure(`fstrim: ${target}: FITRIM ioctl failed: Operation not permitted`);
   if (trimmer.trim(path, null) === 'done') return trimmer.result(0);

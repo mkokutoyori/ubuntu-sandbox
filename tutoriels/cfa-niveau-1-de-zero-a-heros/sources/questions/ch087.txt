@@ -1,0 +1,23 @@
+# P2
+Une action a un écart type de 30 %, une corrélation de 0,5 avec le marché, dont l'écart type est de 20 %. Quel est son bêta ?
++ 0,75 | On multiplie la corrélation par le rapport des écarts types : 0,5 × 30 ÷ 20.
+- 1,50 | On a oublié la corrélation.
+- 0,33 | Le rapport des écarts types est inversé.
+
+# P2
+Un analyste prévoit 11 % pour une action de bêta 1,4. Le taux sans risque est de 3 %, le rendement attendu du marché de 8 %. Que conclure ?
++ Elle est sous-évaluée. | Le rendement exigé est de 3 + 1,4 × 5 = 10 %, inférieur à la prévision.
+- Elle est surévaluée. | Il faudrait une prévision inférieure à 10 %.
+- Elle est à son juste prix. | La prévision dépasse d'un point le rendement exigé.
+
+# P2
+Quel risque le marché ne rémunère-t-il pas ?
++ La grève dans une seule entreprise | Elle disparaît dans un portefeuille diversifié.
+- Une récession mondiale | Elle touche toutes les entreprises à la fois.
+- Une hausse générale des taux | C'est un risque systématique.
+
+# P2
+Que peut-on placer sur la SML mais pas forcément sur la CML ?
++ Une action isolée à son juste prix | La CML ne contient que des portefeuilles efficients.
+- Le portefeuille de marché | Il est sur les deux droites.
+- L'actif sans risque | Il est le point de départ des deux.

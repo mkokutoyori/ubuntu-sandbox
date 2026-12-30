@@ -1,0 +1,34 @@
+# M14
+Un investisseur achète un *call* de prix d'exercice 60 à 5,50 et vend un *call* de prix d'exercice 70 à 2,00, de même échéance. À l'échéance, l'action vaut 66. Quel est son résultat net ?
++ {{= 6-3.5 ; 2}} | Le premier *call* rapporte 6, le second n'est pas exercé, et la stratégie a coûté 3,50.
+- {{= 6 ; 2}} | Ce calcul oublie le coût net des deux options.
+- {{= 6-5.5 ; 2}} | Ce calcul oublie la prime reçue sur le *call* vendu.
+- {{= 10-3.5 ; 2}} | C'est le gain maximal, atteint à partir de 70.
+
+# M15
+Toutes choses égales par ailleurs, quelle option européenne est la moins chère ?
++ Un *call* asiatique sur le prix moyen. | Une moyenne est moins volatile que le prix final, donc l'option vaut moins.
+- Un *call* ordinaire. | La volatilité du prix final est plus forte que celle de la moyenne.
+- Un *call lookback* sur le prix maximal. | Il paie au moins autant que le *call* ordinaire dans tous les cas.
+- Un *call* américain. | Il donne plus de droits que l'européen.
+
+# M14
+Une banque veut vendre une note à capital protégé de 5 ans. Quelle situation rend le produit le plus facile à construire ?
++ Des taux élevés et une volatilité faible. | Le zéro-coupon coûte peu, et les options aussi.
+- Des taux élevés et une volatilité forte. | Les options achetées avec le reste seraient chères.
+- Des taux faibles et une volatilité faible. | Le zéro-coupon absorberait presque toute la mise.
+- Des taux faibles et une volatilité forte. | C'est la pire combinaison : peu d'argent pour des options chères.
+
+# M14
+Un investisseur achète un *put* 45 à 2,80 et un *call* 55 à 2,20, de même échéance. Entre quels prix perd-il de l'argent ?
++ Entre {{= 40 ; 0}} et {{= 60 ; 0}} | Le *strangle* coûte 5 : 45 − 5 et 55 + 5.
+- Entre {{= 45 ; 0}} et {{= 55 ; 0}} | Dans cet intervalle, il perd tout ; il perd encore un peu au-delà.
+- Entre {{= 42 ; 0}} et {{= 57 ; 0}} | Il faut récupérer les deux primes, quel que soit le côté.
+- Entre {{= 50 ; 0}} et {{= 60 ; 0}} | La baisse aussi lui rapporte, grâce au *put*.
+
+# M15
+Un *call* à écart se déclenche quand S dépasse 105, et paie alors S − 100. À l'échéance, S vaut 104. Que reçoit son porteur ?
++ {{= 0 ; 0}} | Le déclencheur de 105 n'est pas atteint.
+- {{= 4 ; 0}} | C'est le gain d'une option simple de prix d'exercice 100.
+- {{= -1 ; 0}} | On a soustrait le déclencheur, sans condition.
+- {{= 5 ; 0}} | C'est la distance entre les deux prix, pas un paiement.

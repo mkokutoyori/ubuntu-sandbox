@@ -246,7 +246,7 @@ describe('debug — Oracle access management', () => {
 
       // ── Section 14: politique d'audit unifié (12c+) ───────────────
       { section: 'unified audit', cmd: 'CREATE AUDIT POLICY login_audit ACTIONS LOGON, LOGOFF;' },
-      'CREATE AUDIT POLICY hr_audit ACTIONS UPDATE, DELETE ON hr.employees;',
+      'CREATE AUDIT POLICY hr_audit ACTIONS UPDATE ON hr.employees, DELETE ON hr.employees;',
       'CREATE AUDIT POLICY ddl_audit PRIVILEGES CREATE ANY TABLE, DROP ANY TABLE;',
       'AUDIT POLICY login_audit;',
       'AUDIT POLICY hr_audit BY alice, bob;',

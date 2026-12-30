@@ -1,6 +1,6 @@
 import { ORACLE_ERRORS, ORACLE_OS_UID, oracleErrorCode } from '../OracleConfig';
 
-export type TerminationReason = 'alter system kill session' | 'alter system disconnect session' | 'dbms_service.stop_service';
+export type TerminationReason = 'alter system kill session' | 'alter system disconnect session' | 'dbms_service.stop_service' | 'resource manager max_idle_time';
 
 export interface SessionTermination {
   readonly reason: TerminationReason;
@@ -20,7 +20,7 @@ export type ServiceDisconnection = 'POST_TRANSACTION' | 'IMMEDIATE' | 'NOREPLAY'
 export type KillOutcome = 'terminated' | 'unknown-session' | 'current-session';
 
 export interface TerminationRequester {
-  readonly name: 'USER' | 'SVCB';
+  readonly name: 'USER' | 'SVCB' | 'DBRM';
   readonly orapid: number;
   readonly ospid: number;
 }
@@ -70,6 +70,10 @@ export function serviceStopTermination(replay: boolean): SessionTermination {
   };
 }
 
+export const PLAN_IDLE_LIMIT_TERMINATION: SessionTermination = {
+  reason: 'resource manager max_idle_time', hard: 'SAFE', disconnect: false, postTransaction: false, noReplay: true,
+};
+
 function withoutCode(message: string): TerminationError {
   return { code: oracleErrorCode(message), message: message.replace(/^ORA-\d+: /, '') };
 }
@@ -80,11 +84,13 @@ export function oracleErrorText({ code, message }: TerminationError): string {
 
 export const SESSION_KILLED: TerminationError = withoutCode(ORACLE_ERRORS.ORA_00028);
 
+export const sessionLines = ({ pid, sid, serial }: Pick<TerminationVictim, 'pid' | 'sid' | 'serial'>): string[] => [`Process ID: ${pid}`, `Session ID: ${sid} Serial number: ${serial}`];
+
 export function lostContactError(victim: TerminationVictim): TerminationError {
   const lost = withoutCode(victim.overNetwork ? ORACLE_ERRORS.ORA_03113 : ORACLE_ERRORS.ORA_03135);
   return {
     code: lost.code,
-    message: [lost.message, `Process ID: ${victim.pid}`, `Session ID: ${victim.sid} Serial number: ${victim.serial}`].join('\n'),
+    message: [lost.message, ...sessionLines(victim)].join('\n'),
   };
 }
 

@@ -1,0 +1,219 @@
+
+User created.
+
+
+Grant succeeded.
+
+
+Table created.
+
+
+Table created.
+
+STATEMENT_ID ORA-02403: plan table does not have correct format
+PLAN_ID fine
+TIMESTAMP ORA-02403: plan table does not have correct format
+REMARKS fine
+OPERATION ORA-02403: plan table does not have correct format
+OPTIONS ORA-02403: plan table does not have correct format
+OBJECT_NODE ORA-02403: plan table does not have correct format
+OBJECT_OWNER ORA-02403: plan table does not have correct format
+OBJECT_NAME ORA-02403: plan table does not have correct format
+OBJECT_ALIAS fine
+OBJECT_INSTANCE ORA-02403: plan table does not have correct format
+OBJECT_TYPE ORA-02403: plan table does not have correct format
+OPTIMIZER fine
+SEARCH_COLUMNS ORA-02403: plan table does not have correct format
+ID ORA-02403: plan table does not have correct format
+PARENT_ID ORA-02403: plan table does not have correct format
+DEPTH fine
+POSITION ORA-02403: plan table does not have correct format
+COST fine
+CARDINALITY fine
+BYTES fine
+OTHER_TAG fine
+PARTITION_START fine
+PARTITION_STOP fine
+PARTITION_ID fine
+OTHER ORA-02403: plan table does not have correct format
+DISTRIBUTION fine
+CPU_COST fine
+IO_COST fine
+TEMP_SPACE fine
+ACCESS_PREDICATES fine
+FILTER_PREDICATES fine
+PROJECTION fine
+TIME fine
+QBLOCK_NAME fine
+OTHER_XML fine
+
+PL/SQL procedure successfully completed.
+
+
+Table altered.
+
+explain plan for delete from t
+*
+ERROR at line 1:
+ORA-02403: plan table does not have correct format
+
+
+explain plan set statement_id = 'a' for delete from t
+*
+ERROR at line 1:
+ORA-02403: plan table does not have correct format
+
+
+explain plan for select n, d from t
+                           *
+ERROR at line 1:
+ORA-02403: plan table does not have correct format
+
+
+explain plan for insert into t (id) values (1)
+                             *
+ERROR at line 1:
+ORA-02403: plan table does not have correct format
+
+
+
+Table dropped.
+
+
+Rollback complete.
+
+
+Execution Plan
+----------------------------------------------------------
+Plan hash value: 1601196873
+
+--------------------------------------------------------------------------
+| Id  | Operation         | Name | Rows  | Bytes | Cost (%CPU)| Time     |
+--------------------------------------------------------------------------
+|   0 | SELECT STATEMENT  |      |     1 |     7 |     2   (0)| 00:00:01 |
+|   1 |  TABLE ACCESS FULL| T    |     1 |     7 |     2   (0)| 00:00:01 |
+--------------------------------------------------------------------------
+
+Note
+-----
+   - dynamic statistics used: dynamic sampling (level=2)
+
+
+  COUNT(*)
+----------
+         0
+
+
+  COUNT(*)
+----------
+         1
+
+explain plan for select * from nowhere
+                               *
+ERROR at line 1:
+ORA-00942: table or view does not exist
+
+
+
+  COUNT(*)
+----------
+         0
+
+
+Explained.
+
+
+PLAN_TABLE_OUTPUT
+--------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
+Plan hash value: 1601196873
+
+--------------------------------------------------------------------------
+| Id  | Operation         | Name | Rows  | Bytes | Cost (%CPU)| Time     |
+--------------------------------------------------------------------------
+|   0 | SELECT STATEMENT  |      |     1 |    29 |     2   (0)| 00:00:01 |
+|   1 |  TABLE ACCESS FULL| T    |     1 |    29 |     2   (0)| 00:00:01 |
+--------------------------------------------------------------------------
+
+Note
+-----
+   - dynamic statistics used: dynamic sampling (level=2)
+
+12 rows selected.
+
+
+PL/SQL procedure successfully completed.
+
+
+PLAN_TABLE_OUTPUT
+--------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
+Plan hash value: 1601196873
+
+--------------------------------------------------------------------------
+| Id  | Operation         | Name | Rows  | Bytes | Cost (%CPU)| Time     |
+--------------------------------------------------------------------------
+|   0 | SELECT STATEMENT  |      |     1 |    29 |     2   (0)| 00:00:01 |
+|   1 |  TABLE ACCESS FULL| T    |     1 |    29 |     2   (0)| 00:00:01 |
+--------------------------------------------------------------------------
+
+Note
+-----
+   - dynamic statistics used: dynamic sampling (level=2)
+
+12 rows selected.
+
+
+2 rows deleted.
+
+
+Session altered.
+
+
+Explained.
+
+
+  COUNT(*)
+----------
+         2
+
+
+User created.
+
+
+Grant succeeded.
+
+
+Explained.
+
+
+OPERATION
+------------------------------
+SELECT STATEMENT
+TABLE ACCESS
+
+
+1 row created.
+
+drop table plan_table
+           *
+ERROR at line 1:
+ORA-00942: table or view does not exist
+
+
+drop table sys.plan_table$
+               *
+ERROR at line 1:
+ORA-01031: insufficient privileges
+
+
+alter table sys.plan_table$ add (z number)
+*
+ERROR at line 1:
+ORA-01031: insufficient privileges
+
+
+
+User dropped.
+
+
+User dropped.
+

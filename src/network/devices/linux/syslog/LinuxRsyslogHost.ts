@@ -3,12 +3,13 @@ import { binaryStringToBytes, bytesToBinaryString, bytesToFileText, fileTextByte
 import { IPAddress, IPv6Address } from '@/network/core/types';
 import { PORT_ANY } from '@/network/core/ports/PortNumber';
 import type { TcpStack, TcpSocket, IpFamily } from '@/network/tcp/TcpStack';
+import { connectErrno } from '@/network/tcp/types';
 import { RRType } from '@/network/dns/wire/RRType';
 import { formatBsdSyslog, type SyslogPacket } from '@/network/syslog/types';
 import type { DnsMessage } from '@/network/dns/wire/DnsMessage';
 import type {
   ChildExit, Datagram, DatagramOptions, HttpPostOutcome, HttpPostRequest, RsyslogHttp, FileChange, FileHandle, FileStat, KeepAliveOptions, OpenReadResult, ListenOptions, ListenOutcome, Listener, LocalSocketBinding, LocalSocketMessage, LocalSocketOptions,
-  LocalStreamBinding, LocalStreamOptions, OpenFileOptions, OpenFileResult, ProcessDetails, ResourceUsage, RsyslogProcess, Resolution, RsyslogHost, SrvRecord, StreamConnection, StreamOptions, TerminalSink,
+  LocalStreamBinding, LocalStreamOptions, OpenFileOptions, OpenFileResult, PendingStream, ProcessDetails, ResourceUsage, RsyslogProcess, Resolution, RsyslogHost, SrvRecord, StreamAttempt, StreamConnection, StreamOptions, TerminalSink,
 } from '@/network/rsyslog/engine/Host';
 import { acceptTlsServer, openTlsClient, tlsMaterialUsable } from '@/network/rsyslog/host/TlsStreams';
 import type { VirtualFileSystem, AppendCreation, AppendFailure, INode } from '../VirtualFileSystem';
@@ -63,9 +64,8 @@ export interface LinuxRsyslogPlatform {
   userNameOfUid(uid: number): string | null;
   supplementaryGidsOf(userName: string): number[];
   applyCredentials(uid: number, gid: number): void;
-  restoreProcessLimits(): void;
   runProgram(argv: readonly string[], uid: number, gid: number, parentPid: number, stdin?: string): ChildExit;
-  setOpenFilesLimit(uid: number, limit: number): { readonly errno: Errno; readonly hardLimit: number } | null;
+  setOpenFilesLimit(limit: number): { readonly errno: Errno; readonly hardLimit: number } | null;
   wallMs(): number;
   monotonicMs(): number;
   bootTimeMs(): number;
@@ -334,7 +334,7 @@ export class LinuxRsyslogHost implements RsyslogHost {
     userNameOf: (uid) => this.platform.userNameOfUid(uid),
     currentGid: () => this.credentials.gid,
     setUmask: (mask) => { this.credentials.umask = mask & 0o777; },
-    setOpenFilesLimit: (limit) => this.platform.setOpenFilesLimit(this.credentials.uid, limit),
+    setOpenFilesLimit: (limit) => this.platform.setOpenFilesLimit(limit),
     run: (argv, stdin) => this.platform.runProgram(argv, this.credentials.uid, this.credentials.gid, this.platform.daemonPid(), stdin),
     executableError: (path) => {
       const allowed = this.platform.vfs.permits(path, 'x', this.credentials.uid, this.credentials.gid, this.credentials.groups);
@@ -423,7 +423,7 @@ export class LinuxRsyslogHost implements RsyslogHost {
     stat: (path: string): FileStat | null => this.statOf(this.platform.vfs.resolveInode(path)),
     openRead: (path: string): OpenReadResult => {
       const inode = this.platform.vfs.resolveInode(path);
-      if (inode === null) return { error: 'No such file or directory', missing: true };
+      if (inode === null) return { error: this.platform.vfs.absenceOf(path), missing: true };
       const actor = this.credentials;
       if (!this.platform.vfs.checkAccess(inode, 'r', actor.uid, actor.gid, actor.groups)) return { error: 'Permission denied', missing: false };
       let source: string | null = null;
@@ -459,6 +459,7 @@ export class LinuxRsyslogHost implements RsyslogHost {
       if (text !== null && inode !== null) { const size = fileTextByteLength(text); this.accountRead(inode, 0, size, size); }
       return text;
     },
+    absenceOf: (path: string): string => this.platform.vfs.absenceOf(path),
     exists: (path: string): boolean => this.platform.vfs.exists(path),
     isDirectory: (path: string): boolean => this.platform.vfs.getType(path) === 'directory',
     isSymbolicLink: (path: string): boolean => this.platform.vfs.resolveInode(path, false)?.type === 'symlink',
@@ -559,7 +560,7 @@ export class LinuxRsyslogHost implements RsyslogHost {
     },
     sendDatagram: (address: string, port: number, payload: Uint8Array, options?: DatagramOptions): Errno | null =>
       this.sendDatagram(address, port, payload, options),
-    connectStream: (address: string, port: number, options?: StreamOptions): StreamConnection | { readonly errno: Errno } =>
+    connectStream: (address: string, port: number, options?: StreamOptions): StreamAttempt | PendingStream =>
       this.connectStream(address, port, options),
     listenDatagram: (port: number, address: string | null, options: ListenOptions, onDatagram: (datagram: Datagram) => void): ListenOutcome =>
       this.listenDatagram(port, address, options, onDatagram),
@@ -679,7 +680,6 @@ export class LinuxRsyslogHost implements RsyslogHost {
     this.execution.forget();
     this.journalBacklog = 0;
     this.credentials = { uid: 0, gid: 0, groups: [0], umask: 0o022 };
-    this.platform.restoreProcessLimits();
   }
 
   boundSockets(): Array<{ port: number; protocol: 'udp' | 'tcp' }> {
@@ -719,7 +719,7 @@ export class LinuxRsyslogHost implements RsyslogHost {
     return sent ? null : 'ENETUNREACH';
   }
 
-  private connectStream(address: string, port: number, options?: StreamOptions): StreamConnection | { readonly errno: Errno } {
+  private connectStream(address: string, port: number, options?: StreamOptions): StreamAttempt | PendingStream {
     const destination = parseAddress(address);
     if (destination === null) return { errno: 'EINVAL' };
     const stack = this.platform.tcp();
@@ -732,13 +732,18 @@ export class LinuxRsyslogHost implements RsyslogHost {
       if (!this.localAddresses().includes(options.sourceAddress)) return { errno: 'EADDRNOTAVAIL' };
       localIp = options.sourceAddress;
     }
-    const socket = stack.connect(destination.toString(), port, { allowHalfOpen: true, ...(localIp === undefined ? {} : { localIp }) });
-    if (socket === null) return { errno: stack.hasEgressTo(destination.toString()) ? 'ETIMEDOUT' : 'ENETUNREACH' };
-    if (socket.state !== 'established') {
-      const refused = socket.connectRefused === true;
-      if (!socket.closed) socket.close();
-      return { errno: refused ? 'ECONNREFUSED' : 'ETIMEDOUT' };
-    }
+    let halfOpen: TcpSocket | undefined;
+    const settle = (): StreamAttempt | null => {
+      const attempt = stack.open(destination.toString(), port, { allowHalfOpen: true, keepHalfOpen: true, localIp, halfOpen });
+      if (attempt.outcome === 'open') return attempt.socket === null ? { errno: 'ETIMEDOUT' } : this.openedStream(attempt.socket, options);
+      halfOpen = attempt.halfOpen;
+      return halfOpen === undefined || halfOpen.closed ? { errno: connectErrno(attempt.outcome) } : null;
+    };
+    return settle() ?? { poll: settle, abandon: () => halfOpen?.close() };
+  }
+
+  private openedStream(socket: TcpSocket, options?: StreamOptions): StreamAttempt {
+    const stack = this.platform.tcp();
     stack.setSocketOwner(socket, this.platform.daemonPid(), 'rsyslogd');
     if (options?.userTimeoutMs !== undefined && options.userTimeoutMs > 0) socket.setUserTimeout(options.userTimeoutMs);
     if (options?.keepAlive !== undefined) enableKeepAlive(socket, options.keepAlive);

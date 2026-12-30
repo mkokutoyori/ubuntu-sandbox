@@ -115,6 +115,6 @@ describe('the terminal', () => {
     expect((await type(session, 'ORACLE_SID=NOPE sqlplus / as sysdba')).join('\n')).toContain('Connected to an idle instance.');
     await type(session, 'exit');
     await type(session, 'export PATH=/usr/bin:/bin');
-    expect((await type(session, 'rman target /')).join('\n')).toContain('bash: rman: command not found');
+    expect((await type(session, 'rman target /')).join('\n')).toContain('-bash: rman: command not found');
   });
 });

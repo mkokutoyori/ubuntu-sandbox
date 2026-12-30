@@ -1,0 +1,13 @@
+# D9 (Norme 12.3)
+Une auditrice très expérimentée, titulaire du CIA depuis quinze ans, réalise une mission qu'elle a déjà conduite trois fois. Quelle supervision convient ?
++ Une supervision allégée, avec une trace de la relecture. | L'étendue dépend de l'expérience et de la complexité, mais la supervision existe toujours et se documente.
+- Aucune, puisque ses qualifications garantissent la qualité de ses travaux. | Aucune certification ne dispense de supervision.
+- La même que pour un auditeur débutant, par souci d'égalité de traitement. | Elle s'adapte à la personne et à la mission.
+- Une relecture par la direction auditée, qui connaît le mieux cette activité. | L'audité n'a pas à superviser une mission d'audit.
+
+# D7 (Norme 14.6)
+Les dossiers d'une mission ont été relus par les auditeurs et par leur superviseur. Que demande encore la Norme avant de les considérer comme validés ?
++ L'approbation du responsable de l'audit interne. | La Norme 14.6 lui demande de revoir et d'approuver la documentation de la mission.
+- L'accord de la direction de l'activité auditée. | Elle discute les constats, mais ne valide pas les dossiers.
+- La signature du président du comité d'audit. | Le Conseil surveille la fonction ; il n'approuve pas les dossiers.
+- La revue d'un évaluateur externe de la qualité. | Il intervient au moins tous les cinq ans, sur la fonction entière.

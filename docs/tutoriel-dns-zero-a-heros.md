@@ -289,10 +289,10 @@ wc -l /etc/hosts
 ```
 
 ```
-5 /etc/hosts
+10 /etc/hosts
 ```
 
-`wc` compte. Avec l'option `-l` (*lines*), il compte les **lignes** du fichier `/etc/hosts`. Il répond : 5 lignes. (On ouvrira ce fichier à la Partie I : il va nous servir.)
+`wc` compte. Avec l'option `-l` (*lines*), il compte les **lignes** du fichier `/etc/hosts`. Il répond : 10 lignes. (On ouvrira ce fichier à la Partie I : il va nous servir.)
 
 **Étape 2 — Une commande qui parle à une autre machine.**
 
@@ -456,10 +456,15 @@ cat /etc/hosts
 127.0.1.1	PC-CONSEILLER
 
 # The following lines are desirable for IPv6 capable hosts
-::1	localhost ip6-localhost ip6-loopback
+::1	ip6-localhost ip6-loopback
+fe00::0	ip6-localnet
+ff00::0	ip6-mcastprefix
+ff02::1	ip6-allnodes
+ff02::2	ip6-allrouters
+ff02::3	ip6-allhosts
 ```
 
-`cat` (« concaténer ») affiche le contenu d'un fichier. Chaque ligne utile associe un numéro à un ou plusieurs noms : `127.0.0.1` s'appelle `localhost` (c'est « moi-même »), et la machine a son propre nom sur la deuxième ligne. Les lignes qui commencent par `#` sont des commentaires, la machine les ignore. (Les 5 lignes comptées au § 0.4, ce sont celles-ci, avec la ligne vide.)
+`cat` (« concaténer ») affiche le contenu d'un fichier. Chaque ligne utile associe un numéro à un ou plusieurs noms : `127.0.0.1` s'appelle `localhost` (c'est « moi-même »), et la machine a son propre nom sur la deuxième ligne. Les lignes qui commencent par `#` sont des commentaires, la machine les ignore. Les dernières font la même chose pour les adresses IPv6 particulières. (Les 10 lignes comptées au § 0.4, ce sont celles-ci, avec la ligne vide.)
 
 **Étape 2 — Essayer de joindre un nom que le carnet ne connaît pas.**
 
@@ -505,7 +510,12 @@ cat /etc/hosts
 127.0.1.1	PC-CONSEILLER
 
 # The following lines are desirable for IPv6 capable hosts
-::1	localhost ip6-localhost ip6-loopback
+::1	ip6-localhost ip6-loopback
+fe00::0	ip6-localnet
+ff00::0	ip6-mcastprefix
+ff02::1	ip6-allnodes
+ff02::2	ip6-allrouters
+ff02::3	ip6-allhosts
 203.0.113.20 monsite.banque
 ```
 
@@ -1345,10 +1355,10 @@ web.banquehorizon.com.	3600	IN	A	203.0.113.20
 ;; Query time: 0 msec
 ;; SERVER: 10.20.20.53#53(10.20.20.53) (UDP)
 ;; WHEN: Wed Nov 04 20:12:19 UTC 2026
-;; MSG SIZE  rcvd: 180
+;; MSG SIZE  rcvd: 112
 ```
 
-Compare avec l'étape 3 : **la réponse est la même** (le même alias, la même adresse), mais la ligne `SERVER` a changé. Elle dit maintenant `10.20.20.53` : c'est bien `DNS-RES` qui t'a répondu, sans passer par le programme local. La taille du message change aussi (152 octets au lieu de 84), ce qui montre que ce n'est pas le même interlocuteur qui a rédigé la réponse.
+Compare avec l'étape 3 : **la réponse est la même** (le même alias, la même adresse), mais la ligne `SERVER` a changé. Elle dit maintenant `10.20.20.53` : c'est bien `DNS-RES` qui t'a répondu, sans passer par le programme local. La taille du message change aussi (112 octets au lieu de 84), ce qui montre que ce n'est pas le même interlocuteur qui a rédigé la réponse.
 
 La forme générale est donc :
 
@@ -2195,7 +2205,7 @@ dig @127.0.0.1 www.banquehorizon.com +noall +comments +answer
 ```
 ;; Got answer:
 ;; ->>HEADER<<- opcode: QUERY, status: NOERROR, id: 78
-;; flags: qr rd ra; QUERY: 1, ANSWER: 2, AUTHORITY: 2, ADDITIONAL: 3
+;; flags: qr rd ra; QUERY: 1, ANSWER: 2, AUTHORITY: 0, ADDITIONAL: 1
 
 ;; OPT PSEUDOSECTION:
 ; EDNS: version: 0, flags:; udp: 1232
@@ -2205,7 +2215,7 @@ www.banquehorizon.com.	3600	IN	CNAME	web.banquehorizon.com.
 web.banquehorizon.com.	3600	IN	A	203.0.113.20
 ```
 
-Cette fois il a fait tout le chemin du TP 7 et il répond. Les drapeaux sont `qr rd ra` : tu as demandé (`rd`), il offre (`ra`). Remarque aussi les compteurs : `AUTHORITY: 2, ADDITIONAL: 3`. Un résolveur BIND recopie, à côté de la réponse, les serveurs de la zone et leur glue, même si ta commande n'a affiché que la section `ANSWER`.
+Cette fois il a fait tout le chemin du TP 7 et il répond. Les drapeaux sont `qr rd ra` : tu as demandé (`rd`), il offre (`ra`). Remarque aussi les compteurs : `AUTHORITY: 0, ADDITIONAL: 1`. À une question récursive, BIND 9.18 répond au plus court : la réponse demandée, et rien d'autre (la seule fiche en supplément est l'enregistrement technique `OPT`).
 
 **Étape 4 — Redemander sans récursion.**
 
@@ -2227,7 +2237,7 @@ www.banquehorizon.com.	3600	IN	CNAME	web.banquehorizon.com.
 web.banquehorizon.com.	3600	IN	A	203.0.113.20
 ```
 
-Même interdiction qu'à l'étape 2, mais **la réponse est complète**. `DNS-RES` n'a rien eu à demander : il avait **gardé** la réponse en cache à l'étape 3. Voilà le cache à l'œuvre (§ I.10).
+Même interdiction qu'à l'étape 2, mais **la réponse est complète**. Les compteurs sont même plus généreux (`AUTHORITY: 2, ADDITIONAL: 3`) : quand la question n'est pas récursive, BIND joint les serveurs de la zone et leur glue, au cas où celui qui demande voudrait continuer le chemin lui-même. `DNS-RES` n'a rien eu à demander : il avait **gardé** la réponse en cache à l'étape 3. Voilà le cache à l'œuvre (§ I.10).
 
 **Étape 5 — Un serveur qui ne fait pas la récursion.** Sur `PC-CONSEILLER`, demande à `TLD-NS` (le serveur Windows de `com`) de faire le travail pour toi :
 
@@ -2994,11 +3004,13 @@ ls /etc/bind
 `ls` liste le contenu d'un dossier. `/etc/bind` est le dossier où BIND range sa configuration.
 
 ```
-db.203.0.113	      named.conf	named.conf.options
-db.banquehorizon.com  named.conf.local
+bind.keys     db.255		    named.conf		      rndc.key
+db.0	      db.banquehorizon.com  named.conf.default-zones  zones.rfc1918
+db.127	      db.empty		    named.conf.local
+db.203.0.113  db.local		    named.conf.options
 ```
 
-Cinq fichiers. Deux familles :
+Treize fichiers, mais la plupart viennent du paquet et ne te serviront pas (la clé de la racine `bind.keys`, celle de `rndc`, et les petites zones locales `db.0`, `db.127`, `db.255`, `db.empty`, `db.local`, `zones.rfc1918`). Ceux qui comptent forment deux familles :
 
 - les fichiers qui commencent par `named.conf` sont des fichiers de **configuration** (comment le serveur fonctionne) ;
 - les fichiers qui commencent par `db.` sont des fichiers de **zone** (les fiches de l'annuaire). Par habitude, `db.banquehorizon.com` contient la zone `banquehorizon.com`, et `db.203.0.113` la zone inverse (TP 12).
@@ -3069,7 +3081,7 @@ Le second bloc `zone` (`113.0.203.in-addr.arpa`) déclare la zone inverse du TP 
 
 **Étape 3 — Deux fichiers présents, mais jamais lus.**
 
-Tu as vu dans `ls` deux fichiers de configuration en plus : `named.conf.options` et `named.conf.local`. Regarde ce qu'ils contiennent :
+Tu as vu dans `ls` d'autres fichiers de configuration, dont `named.conf.options` et `named.conf.local`. Regarde ce qu'ils contiennent :
 
 ```
 # sur NS1-BANK
@@ -3079,12 +3091,12 @@ wc -c /etc/bind/named.conf.options /etc/bind/named.conf.local
 `wc -c` compte les **octets** (les caractères) de chaque fichier.
 
 ```
-94 /etc/bind/named.conf.options
- 0 /etc/bind/named.conf.local
-94 total
+ 846 /etc/bind/named.conf.options
+ 165 /etc/bind/named.conf.local
+1011 total
 ```
 
-`named.conf.local` fait 0 octet : il est **vide**. `named.conf.options` fait 94 octets : il contient quelque chose.
+`named.conf.local` fait 165 octets : il ne contient que des commentaires, qui t'invitent à y écrire tes zones. `named.conf.options` fait 846 octets : regarde-le.
 
 ```
 # sur NS1-BANK
@@ -3095,13 +3107,30 @@ cat /etc/bind/named.conf.options
 options {
 	directory "/var/cache/bind";
 
+	// If there is a firewall between you and nameservers you want
+	// to talk to, you may need to fix the firewall to allow multiple
+	// ports to talk.  See http://www.kb.cert.org/vuls/id/800113
+
+	// If your ISP provided one or more IP addresses for stable 
+	// nameservers, you probably want to use them as forwarders.  
+	// Uncomment the following block, and insert the addresses replacing 
+	// the all-0's placeholder.
+
+	// forwarders {
+	// 	0.0.0.0;
+	// };
+
+	//========================================================================
+	// If BIND logs error messages about the root key being expired,
+	// you will need to update your keys.  See https://www.isc.org/bind-keys
+	//========================================================================
 	dnssec-validation auto;
 
 	listen-on-v6 { any; };
 };
 ```
 
-Ce fichier contient d'autres réglages (`dnssec-validation`, `listen-on-v6`). **Mais `named.conf` ne contient aucune ligne `include`** pour le lire : BIND l'ignore. Dans ce laboratoire, tout ce qui compte est dans `named.conf`. Retiens le piège : **la présence d'un fichier dans `/etc/bind` ne prouve pas qu'il est utilisé.**
+Les lignes qui commencent par `//` sont des commentaires. Il reste trois vrais réglages (`directory`, `dnssec-validation`, `listen-on-v6`). **Mais `named.conf` ne contient aucune ligne `include`** pour le lire : BIND l'ignore. Dans ce laboratoire, tout ce qui compte est dans `named.conf`. Retiens le piège : **la présence d'un fichier dans `/etc/bind` ne prouve pas qu'il est utilisé.**
 
 **Étape 4 — La zone directe.**
 
@@ -3578,7 +3607,7 @@ dig @203.0.113.10 mail.banquehorizon.com +noall +comments +answer
 ```
 ;; Got answer:
 ;; ->>HEADER<<- opcode: QUERY, status: NOERROR, id: 60
-;; flags: qr aa rd; QUERY: 1, ANSWER: 1, AUTHORITY: 2, ADDITIONAL: 3
+;; flags: qr aa rd; QUERY: 1, ANSWER: 1, AUTHORITY: 0, ADDITIONAL: 1
 ;; WARNING: recursion requested but not available
 
 ;; OPT PSEUDOSECTION:
@@ -4673,19 +4702,16 @@ dig @10.20.20.53 www.exemple.test +noall +comments +answer +authority
 ```
 ;; Got answer:
 ;; ->>HEADER<<- opcode: QUERY, status: NOERROR, id: 64
-;; flags: qr rd ra; QUERY: 1, ANSWER: 1, AUTHORITY: 1, ADDITIONAL: 2
+;; flags: qr rd ra; QUERY: 1, ANSWER: 1, AUTHORITY: 0, ADDITIONAL: 1
 
 ;; OPT PSEUDOSECTION:
 ; EDNS: version: 0, flags:; udp: 1232
 ; COOKIE: 1b1a439c0d0e1f53010000006b1fe40893300d79f6e03534 (good)
 ;; ANSWER SECTION:
 www.exemple.test.	3600	IN	A	203.0.113.40
-
-;; AUTHORITY SECTION:
-exemple.test.		3600	IN	NS	ns1.banquehorizon.com.
 ```
 
-Cette fois : `NOERROR` et la réponse `203.0.113.40`. La section `AUTHORITY` donne le serveur de la zone, `ns1.banquehorizon.com`. Le résolveur a trouvé le chemin.
+Cette fois : `NOERROR` et la réponse `203.0.113.40`. Le résolveur a trouvé le chemin.
 
 **Étape 10 — Voir le chemin avec `+trace`.**
 
@@ -4831,7 +4857,7 @@ web.banquehorizon.com.	3600	IN	A	203.0.113.20
 ;; Query time: 0 msec
 ;; SERVER: 10.20.20.53#53(10.20.20.53) (UDP)
 ;; WHEN: Wed Nov 04 10:28:50 UTC 2026
-;; MSG SIZE  rcvd: 180
+;; MSG SIZE  rcvd: 112
 ```
 
 `DNS-RES` n'avait rien en mémoire : il a dû **descendre l'arbre** (TP 7) pour répondre. La réponse porte le TTL d'origine, celui de la zone : `3600`.
@@ -5724,7 +5750,7 @@ Get-DnsServerForwarder
 ```
 IPAddress     UseRootHint Timeout EnableReordering
 ---------     ----------- ------- ----------------
-{10.20.20.53} True              3 True            
+{10.20.20.53}        True       3             True
 ```
 
 Le **redirecteur** (en anglais *forwarder*) est le serveur vers lequel `DC1` envoie tout ce qu'il ne sait pas résoudre : ici `10.20.20.53`, c'est-à-dire `DNS-RES`. Les autres colonnes sont des réglages secondaires.
@@ -6380,7 +6406,7 @@ dig @203.0.113.10 mail.banquehorizon.com +tcp +noall +comments +answer +stats
 ```
 ;; Got answer:
 ;; ->>HEADER<<- opcode: QUERY, status: NOERROR, id: 57
-;; flags: qr aa rd; QUERY: 1, ANSWER: 1, AUTHORITY: 2, ADDITIONAL: 3
+;; flags: qr aa rd; QUERY: 1, ANSWER: 1, AUTHORITY: 0, ADDITIONAL: 1
 ;; WARNING: recursion requested but not available
 
 ;; OPT PSEUDOSECTION:
@@ -6392,7 +6418,7 @@ mail.banquehorizon.com.	3600	IN	A	203.0.113.25
 ;; Query time: 0 msec
 ;; SERVER: 203.0.113.10#53(203.0.113.10) (TCP)
 ;; WHEN: Wed Nov 04 10:29:31 UTC 2026
-;; MSG SIZE  rcvd: 163
+;; MSG SIZE  rcvd: 95
 ```
 
 `+tcp` force le TCP même pour une petite question : `(TCP)` à la fin. Il n'y a rien à tronquer ; on a seulement choisi le mode.
@@ -6443,6 +6469,7 @@ tcpdump: listening on eth0, link-type EN10MB (Ethernet), snapshot length 262144 
 ;; Got answer:
 ;; ->>HEADER<<- opcode: QUERY, status: NOERROR, id: 52
 ;; flags: qr aa; QUERY: 1, ANSWER: 60, AUTHORITY: 2, ADDITIONAL: 2
+
 11 packets captured
 11 packets received by filter
 0 packets dropped by kernel
@@ -6521,10 +6548,10 @@ sudo tcpdump -nr /tmp/dns2.pcap
 ```
 reading from file /tmp/dns2.pcap, link-type EN10MB (Ethernet), snapshot length 262144
 10:29:29.844169 IP 10.20.10.52.59334 > 10.20.20.53.53: 53+ [1au] A? mail2.banquehorizon.com. (64)
-10:29:29.851316 IP 10.20.20.53.53 > 10.20.10.52.59334: 53 1/2/3 A 203.0.113.26 (164)
+10:29:29.851316 IP 10.20.20.53.53 > 10.20.10.52.59334: 53 1/0/1 A 203.0.113.26 (96)
 ```
 
-**Deux paquets seulement** : une question (`53+ [1au] A? …`, où `+` = récursion demandée et `[1au]` = l'extension EDNS), une réponse (`53 1/2/3 A 203.0.113.26`). Pas de poignée de main : c'est UDP, léger. Voilà ce que fait le DNS au quotidien.
+**Deux paquets seulement** : une question (`53+ [1au] A? …`, où `+` = récursion demandée et `[1au]` = l'extension EDNS), une réponse (`53 1/0/1 A 203.0.113.26`). Pas de poignée de main : c'est UDP, léger. Voilà ce que fait le DNS au quotidien.
 
 **Étape 9 — Remise en état.**
 

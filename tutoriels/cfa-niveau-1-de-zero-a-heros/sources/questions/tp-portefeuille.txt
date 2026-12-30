@@ -1,0 +1,95 @@
+# P1
+Un investisseur neutre au risque doit choisir entre A (8 %, σ de 25 %) et B (7 %, σ de 5 %). Que prend-il ?
++ A | Seul le rendement attendu compte pour lui.
+- B | Ce serait le choix probable d'un investisseur averse au risque.
+- Les deux lui sont indifférents | Leurs rendements attendus diffèrent.
+
+# P1
+Deux actifs de même écart type, 20 %, sont détenus à parts égales. Leur corrélation est nulle. Quel est l'écart type du portefeuille ?
++ {{= sqrt(200) ; 1}} % | La corrélation étant nulle, le terme croisé disparaît : √(0,5² × 20² + 0,5² × 20²) = √200.
+- {{= 20 ; 1}} % | Ce serait le cas avec une corrélation de 1.
+- {{= 10 ; 1}} % | On a divisé par deux au lieu de diviser par √2.
+
+# P1
+Un portefeuille optimal comporte 130 % d'actif risqué. Que fait l'investisseur ?
++ Il emprunte 30 % de son capital au taux sans risque. | Il se place au-delà du portefeuille risqué sur la CAL.
+- Il vend à découvert 30 % d'actif risqué. | Sa position risquée dépasse au contraire 100 %.
+- Il place 30 % au taux sans risque. | Sa part risquée serait alors de 70 %.
+
+# P2
+La covariance d'une action avec le marché est de 0,018, la variance du marché de 0,015. Quel est son bêta ?
++ 1,20 | Le bêta est la covariance avec le marché, divisée par la variance du marché : 0,018 ÷ 0,015.
+- 0,83 | Le rapport est inversé.
+- 0,003 | On a soustrait au lieu de diviser.
+
+# P2
+Un portefeuille contient 40 % d'une action de bêta 0,5, 40 % d'une action de bêta 1,5 et 20 % de bons du Trésor. Quel est son bêta ?
++ 0,80 | On pondère les bêtas par les parts. Celui des bons du Trésor est nul : 0,4 × 0,5 + 0,4 × 1,5 + 0,2 × 0.
+- 1,00 | On a oublié la part sans risque.
+- 0,67 | On a fait la moyenne simple des trois bêtas.
+
+# P2
+Où se situe une action surévaluée par rapport à la SML ?
++ En dessous | Son rendement attendu est trop faible pour son bêta.
+- Au-dessus | C'est la place d'un titre sous-évalué.
+- Dessus exactement | C'est la place d'un titre à son juste prix.
+
+# P2
+Que devient le risque systématique d'un portefeuille quand on passe de 30 à 300 actions choisies au hasard ?
++ Il reste à peu près le même. | Seul le risque spécifique diminue encore un peu.
+- Il disparaît. | Aucune diversification entre actions ne le supprime.
+- Il est divisé par dix. | Il ne dépend pas du nombre de titres.
+
+# P3
+Un fonds a un rendement de 10 %, un bêta de 1,25, et le taux sans risque est de 2,5 %. Quel est son ratio de Treynor ?
++ 6,0 | On divise le rendement au-dessus du taux sans risque par le bêta : (10 − 2,5) ÷ 1,25.
+- 8,0 | On a oublié de retirer le taux sans risque.
+- 9,4 | On a multiplié par le bêta.
+
+# P3
+Un fonds de pension choisit un gérant pour 5 % de ses actifs, déjà très diversifiés. Quelle mesure privilégier ?
++ L'alpha de Jensen | Le risque spécifique du gérant se dilue dans l'ensemble.
+- Le ratio de Sharpe | Il pénalise un risque spécifique qui sera diversifié.
+- Le M² | Il donne le même classement que le ratio de Sharpe.
+
+# P4
+Quelle étape de la gestion comprend la rédaction de l'IPS ?
++ La planification | Elle commence par la compréhension du client.
+- L'exécution | Elle comprend l'allocation et le choix des titres.
+- La vérification | Elle comprend la surveillance et l'évaluation.
+
+# P5
+Une jeune médecin au revenu élevé et stable, sans dettes, refuse toute perte. Quel est le meilleur premier geste de son conseiller ?
++ Lui expliquer le coût à long terme d'une prudence extrême, et respecter sa volonté | Sa capacité est forte, mais la plus basse des deux composantes l'emporte.
+- La placer à 100 % en actions, puisque sa capacité est forte | On irait contre sa volonté.
+- Prendre la moyenne de sa capacité et de sa volonté sans lui en parler | L'écart doit se traiter par la discussion.
+
+# P5
+Pourquoi rééquilibrer un portefeuille ?
++ Pour revenir au niveau de risque prévu par l'IPS | Les actifs qui montent finissent par prendre trop de poids.
+- Pour renforcer les actifs qui viennent de monter | On les allège au contraire.
+- Pour éviter tout frais de transaction | L'opération a un coût, qu'il faut comparer à son intérêt.
+
+# P6
+Un investisseur vend ses actions gagnantes dès +10 % et garde les perdantes des années. Quel biais principal l'explique ?
++ L'aversion aux pertes | Réaliser une perte est plus douloureux que d'encaisser un gain n'est agréable.
+- Le biais de disponibilité | Il concerne les événements faciles à se rappeler.
+- Le biais de cadrage | Il concerne la formulation d'un choix.
+
+# P6
+Comment traite-t-on en général un biais cognitif ?
++ Par l'information et une meilleure méthode | Il vient d'un raisonnement imparfait, qui peut se corriger.
+- En adaptant le portefeuille au biais, sans en parler | C'est plutôt l'approche pour certains biais émotionnels.
+- En ignorant le client | Aucune approche sérieuse ne le recommande.
+
+# P7
+À quoi sert un budget de risque ?
++ À répartir la tolérance au risque entre activités, en mesures précises | La limite totale est partagée entre les équipes. Celle qui veut plus de risque doit en obtenir d'une autre.
+- À fixer le salaire du responsable des risques | Rien à voir avec un budget de rémunération.
+- À calculer la perte maximale possible | Aucune mesure ne garantit un maximum.
+
+# P7
+Une banque perd de l'argent parce qu'un employé a contourné les contrôles informatiques. De quel risque s'agit-il ?
++ Le risque opérationnel | Il vient des personnes, des procédures et des systèmes.
+- Le risque de marché | Il vient des mouvements de prix.
+- Le risque de liquidité | Il vient de la difficulté à vendre sans décote.

@@ -1,0 +1,50 @@
+set lines 170 pages 100
+create table system.zvk (id number, t varchar2(20), d date, n number, ts timestamp, c clob, r raw(8), id_2 number);
+create index system.zk1 on system.zvk (to_char(d, 'DD MON YYYY'));
+create index system.zk2 on system.zvk (cast(t as VARCHAR2(5)), cast(t as number), cast(n as number(5,2)), cast(d as timestamp), cast(t as char(3)));
+create index system.zk3 on system.zvk (sys_context('USERENV', 'SID'));
+create index system.zk4 on system.zvk (trim(leading from t), trim(leading '0' from t), trim(trailing 'x' from t), ltrim(t, '0'), rtrim(t));
+create index system.zk5 on system.zvk (extract(month from d), extract(hour from ts));
+create index system.zk6 on system.zvk (round(n, -1), n * -1, n - -1, -(n + 1), - n + 2);
+create index system.zk7 on system.zvk (id + (n + 1), id * (n * 2), id + (n - 1), id * (n / 2), (id + n) + 1, t || (t || 'a'));
+create index system.zk8 on system.zvk (case when id = 1 or n = 2 and id = 3 then 1 end);
+create index system.zk9 on system.zvk (case when (id = 1 or n = 2) and id = 3 then 1 end);
+create index system.zka on system.zvk (case when id = 1 and n = 2 and t = 'a' then 1 end);
+create index system.zkb on system.zvk (case when id = 1 or n = 2 or t = 'a' then 1 end);
+create index system.zkc on system.zvk (case when t like 'a%' then 1 end, case when t not like 'a%' then 1 end, case when not t like 'a%' then 1 end, case when t is not null then 1 end, case when not t is null then 1 end);
+create index system.zkd on system.zvk (case when id != 1 then 1 end, case when not id = 1 then 1 end, case when not id > 1 then 1 end, case when id ^= 1 then 1 end);
+create index system.zke on system.zvk (case when id in (1) then 1 end, case when id not in (1) then 1 end, case when id in (n, 2) then 1 end);
+create index system.zkf on system.zvk (case when id = 1 then case when n = 2 then 3 end end, case when id > 1 then (case when n > 2 then 3 end) else 4 end);
+create index system.zkg on system.zvk (nvl(d, to_date('2020-01-01', 'YYYY-MM-DD')), nvl(d, date '2020-01-01'));
+create index system.zkh on system.zvk (regexp_replace(t, 'a', 'b'), regexp_instr(t, 'a'), regexp_count(t, 'a'), replace(t, 'a', 'b'), translate(t, 'a', 'b'));
+create index system.zki on system.zvk (case when regexp_like(t, 'a') then 1 end);
+create index system.zkj on system.zvk (initcap(t), lower(t), lpad(t, 5, '0'), lpad(id, 5, '0'), concat(t, id), to_char(id), to_char(id, '000'), to_char(id) || t);
+create index system.zkk on system.zvk (trunc(d, 'MM'), last_day(d), months_between(d, d));
+create index system.zkl on system.zvk (standard_hash(t), nullif(t, 'a'), nullif(id, 0), sign(n), sqrt(n), power(n, 2), ceil(n), floor(n));
+create index system.zkm on system.zvk (coalesce(id, n), greatest(t, 'a'), least(id, 5), decode(id, 1, 'a', 2, 'b'), decode(id, n, 1), nvl2(t, id, 2), nvl2(id, t, 'x'));
+create index system.zkn on system.zvk (dbms_lob.getlength(c));
+create index system.zko on system.zvk (dbms_lob.substr(c, 10, 1));
+create index system.zkp on system.zvk (rawtohex(r), hextoraw(t), to_number(t, '999'), to_number(id));
+create index system.zkq on system.zvk (q'[it's]' || t, '' || t);
+create index system.zkr on system.zvk (id_2, id_2 + 1);
+create index system.zks on system.zvk (current_date);
+create index system.zks on system.zvk (nope(t));
+create index system.zks on system.zvk (dbms_nope.f(t));
+create index system.zks on system.zvk (upper(t, 1));
+create index system.zks on system.zvk (upper());
+create index system.zks on system.zvk ("t");
+create index system.zks on system.zvk (upper("t"));
+create index system.zks on system.zvk (:x);
+create index system.zks on system.zvk (id asc, n * 7 desc, t desc);
+create index system.zkt on system.zvk (mod(id, 2) = 0);
+create index system.zkt on system.zvk (id id2);
+create index system.zkt on system.zvk ();
+create index system.zkt on system.zvk (id,);
+create index system.zkt on system.zvk (id * 9 n);
+create bitmap index system.zku on system.zvk (case when id > 3 then 1 else 0 end);
+column column_expression format a100
+column index_name format a5
+column column_position format 9
+select index_name, column_position, column_expression from dba_ind_expressions where table_name = 'ZVK' order by 1, 2;
+select index_name, index_type from dba_indexes where table_name = 'ZVK' and index_name in ('ZKU', 'ZKS', 'ZKR') order by 1;
+drop table system.zvk purge;

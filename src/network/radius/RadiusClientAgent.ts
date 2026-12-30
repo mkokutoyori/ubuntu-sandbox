@@ -58,6 +58,14 @@ export interface RadiusRoundOutcome {
 
 type RoundListener = (result: RadiusRoundResult, attributes?: readonly RadiusAttribute[]) => void;
 
+export interface RadiusServerOptions {
+  readonly port?: number;
+  readonly timeoutMs?: number;
+  readonly retransmit?: number;
+  readonly lastWaitMs?: number;
+  readonly requiresMessageAuthenticator?: boolean;
+}
+
 export interface RadiusExchange {
   request: RadiusPacket;
   sourcePort: number;
@@ -120,6 +128,7 @@ export type EapRoundOutcome =
   | { kind: 'timeout' };
 
 interface PendingEapRound {
+  portType?: number;
   identifier: number;
   serverIp: string;
   secret: string;
@@ -214,19 +223,23 @@ export class RadiusClientAgent {
 
   setEnabled(on: boolean): void { this.config.enabled = on; }
 
-  addServer(ip: string, sharedSecret: string, opts: { port?: number; timeoutMs?: number; retransmit?: number } = {}): void {
+  addServer(ip: string, sharedSecret: string, opts: RadiusServerOptions = {}): void {
     const existing = this.config.servers.find((s) => s.ip === ip);
     if (existing) {
       existing.sharedSecret = sharedSecret;
       if (opts.port) existing.authPort = opts.port;
       if (opts.timeoutMs) existing.timeoutMs = opts.timeoutMs;
       if (opts.retransmit !== undefined) existing.retransmit = opts.retransmit;
+      existing.lastWaitMs = opts.lastWaitMs;
+      existing.requiresMessageAuthenticator = opts.requiresMessageAuthenticator;
       return;
     }
     const s = defaultServerEntry(ip, sharedSecret);
     if (opts.port) s.authPort = opts.port;
     if (opts.timeoutMs) s.timeoutMs = opts.timeoutMs;
     if (opts.retransmit !== undefined) s.retransmit = opts.retransmit;
+    s.lastWaitMs = opts.lastWaitMs;
+    s.requiresMessageAuthenticator = opts.requiresMessageAuthenticator;
     this.config.servers.push(s);
   }
 
@@ -234,6 +247,15 @@ export class RadiusClientAgent {
     this.config.servers = this.config.servers.filter((s) => s.ip !== ip);
     this.serverStates.delete(ip);
     this.counters.forget(ip);
+  }
+
+  giveUpOn(serverIp: string): void {
+    for (const [identifier, pending] of [...this.pending]) {
+      if (pending.serverIp !== serverIp) continue;
+      if (pending.timer !== null) (this.scheduler ?? this.getScheduler()).clear(pending.timer);
+      this.pending.delete(identifier);
+      pending.resolve('timeout');
+    }
   }
 
   setNasIdentifier(id: string | null): void { this.config.nasIdentifier = id; }
@@ -375,7 +397,7 @@ export class RadiusClientAgent {
    */
   sendEapRound(
     username: string, eapMessageHex: string, state: string | null,
-    nas: { callingStationId?: string; calledStationId?: string } = {},
+    nas: { callingStationId?: string; calledStationId?: string; portType?: number } = {},
     serverIp?: string,
   ): Promise<EapRoundOutcome> {
     if (!this.config.enabled) return Promise.resolve({ kind: 'timeout' });
@@ -390,7 +412,7 @@ export class RadiusClientAgent {
       const pending: PendingEapRound = {
         identifier, serverIp: server.ip, secret: server.sharedSecret, authenticator,
         username, eapMessageHex, state,
-        callingStationId: nas.callingStationId, calledStationId: nas.calledStationId,
+        callingStationId: nas.callingStationId, calledStationId: nas.calledStationId, portType: nas.portType,
         resolve, timer: null, attemptsLeft: server.retransmit,
       };
       this.pendingEap.set(identifier, pending);
@@ -430,7 +452,7 @@ export class RadiusClientAgent {
       attr('user-name', pending.username),
       ...(srcIp === null ? [] : [attr('nas-ip-address', srcIp.toString())]),
       ...this.nasIpv6Attribute(server),
-      attr('nas-port-type', NAS_PORT_TYPE_ETHERNET),
+      attr('nas-port-type', pending.portType ?? NAS_PORT_TYPE_ETHERNET),
       ...eapMessageAttributes(pending.eapMessageHex),
     ];
     if (pending.callingStationId) attrs.push(attr('calling-station-id', pending.callingStationId));
@@ -744,7 +766,9 @@ export class RadiusClientAgent {
         `${this.host.name}: dropped ${payload.code} from ${srcIp} for ${pending.username} — invalid Response Authenticator`);
       return; // silently ignored (RFC 2865 §3) — retransmission/timeout proceeds as if nothing arrived
     }
-    if (!verifyMessageAuthenticator(payload, pending.authenticator, pending.secret)) {
+    const unsigned = getAttr(payload, 'message-authenticator') === undefined
+      && this.config.servers.some((server) => server.ip === pending.serverIp && server.requiresMessageAuthenticator);
+    if (unsigned || !verifyMessageAuthenticator(payload, pending.authenticator, pending.secret)) {
       answered.incorrect++;
       Logger.warn(this.host.id, 'radius:bad-message-authenticator',
         `${this.host.name}: dropped ${payload.code} from ${srcIp} for ${pending.username} — invalid Message-Authenticator`);
@@ -845,7 +869,7 @@ export class RadiusClientAgent {
           },
         });
       }
-    }, server.timeoutMs);
+    }, pending.attemptsLeft === 0 ? server.lastWaitMs ?? server.timeoutMs : server.timeoutMs);
   }
 
   private transmit(server: RadiusServerConfig, pending: PendingRequest): void {

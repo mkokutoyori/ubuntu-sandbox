@@ -85,6 +85,7 @@ export function bfdInterfaceSpecs(ctx: IfCtx): CommandSpec[] {
         const rx = args.min_rx === undefined ? 1000 : Number(args.min_rx);
         const mult = args.multiplier === undefined ? 3 : Number(args.multiplier);
         for (const port of ctx.selectedPorts()) a.setInterfaceTimers(port, tx, rx, mult);
+        ctx.r().convergeDynamicRouting();
         return '';
       }),
     },

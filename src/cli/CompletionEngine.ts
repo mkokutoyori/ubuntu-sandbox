@@ -55,7 +55,7 @@ export function locateCursor(
       continue;
     }
 
-    const argument = table.argumentAt(node, session, AIDE);
+    const argument = table.argumentAt(node, session, AIDE, token);
     const porteur = table.specAt(node, session, AIDE);
     if (argument?.argument?.type === 'REST'
       && argumentAccepts(argument.argument, token)) {
@@ -174,6 +174,15 @@ function suggestionsAt(
       out.push({
         value: suggestion.keyword, description: suggestion.description, isArgument: true,
       });
+    }
+  }
+
+  if (argument && trigger === 'QUESTION_MARK' && cursor.prefix.length === 0) {
+    for (const place of table.argumentsAt(cursor.node, session, AIDE)) {
+      if (place.argument === undefined) continue;
+      for (const { keyword, description } of argumentSuggestions(place.argument)) {
+        if (!out.some(known => known.value === keyword)) out.push({ value: keyword, description, isArgument: true });
+      }
     }
   }
 

@@ -1,0 +1,27 @@
+# F1
+Un importateur doit payer 2 millions de dollars dans trois mois. Il vend en euros. Sans rien faire, à quel risque est-il principalement exposé ?
++ Au risque de marché, par le taux de change. | La valeur de sa dette en euros varie avec le cours du dollar : c'est un prix de marché.
+- Au risque de crédit, car il doit de l'argent. | Le risque de crédit est celui de ne pas être payé ; ici, c'est lui qui paie.
+- Au risque opérationnel, car un virement est à faire. | Une erreur de virement est possible, mais ce n'est pas le risque principal.
+- À aucun risque, puisque le montant est connu. | Le montant est connu en dollars, pas en euros.
+
+# F1
+À l'examen, une question vous donne un taux de 6 % « *semiannually compounded* » et une durée de 18 mois. Combien de périodes faut-il compter, et à quel taux ?
++ 3 périodes à 3 % | Dix-huit mois font trois semestres, et le taux annuel se partage en deux.
+- 1,5 période à 6 % | Ce serait une composition annuelle.
+- 18 périodes à 0,5 % | Ce serait une composition mensuelle.
+- 3 périodes à 6 % | Le taux annoncé est annuel : il faut le diviser par deux.
+
+# F1
+Il reste 50 minutes et 30 questions sans réponse. Quelle conduite rapporte le plus de points en moyenne ?
++ Traiter d'abord les plus rapides, puis cocher partout. | Toutes les questions ont la même valeur, et une erreur ne coûte rien.
+- Suivre l'ordre, et laisser vides les questions non atteintes. | Une case vide vaut zéro à coup sûr ; une réponse au hasard a une chance sur quatre.
+- Choisir les calculs les plus longs, car ils valent plus cher. | Toutes les questions valent autant.
+- Relire les 70 premières réponses avant de continuer. | Le temps qui reste sert d'abord aux points encore à prendre.
+
+# F1
+Une question demande : « *Which of the following is **least** likely to reduce credit risk?* » Que cherche-t-on ?
++ La mesure qui ne réduit pas le risque de crédit. | Le mot *least* renverse la question.
+- La mesure la plus efficace contre le risque de crédit. | Ce serait la réponse à *most likely*.
+- La mesure la moins chère à mettre en place. | Le coût n'apparaît pas dans la question.
+- La mesure qui augmente le plus le rendement attendu. | Rien dans l'énoncé ne parle de rendement.

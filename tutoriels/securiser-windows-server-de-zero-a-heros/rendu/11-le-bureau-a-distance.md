@@ -30,16 +30,16 @@ Dans le simulateur, il n'y a pas d'écran graphique : la fenêtre du Bureau à d
 Pour qu'un serveur accepte les connexions du Bureau à distance, trois conditions doivent être réunies. Vérifions-les sur `SRV-ARPEGE`, depuis sa console :
 
 ```powershell
-PS C:\> Get-Service TermService
-Status  Name        DisplayName
-------  ----        -----------
-Running TermService Remote Desktop Services
-PS C:\> Get-ItemProperty "HKLM:\SYSTEM\CurrentControlSet\Control\Terminal Server" | Format-List fDenyTSConnections
+PS C:\Users\Administrator> Get-Service TermService
+Status   Name               DisplayName
+------   ----               -----------
+Running  TermService        Remote Desktop Services
+PS C:\Users\Administrator> Get-ItemProperty "HKLM:\SYSTEM\CurrentControlSet\Control\Terminal Server" | Format-List fDenyTSConnections
 fDenyTSConnections : 0
-PS C:\> Get-NetFirewallRule -Name RemoteDesktop-UserMode-In-TCP | Format-List Name,Enabled
+PS C:\Users\Administrator> Get-NetFirewallRule -Name RemoteDesktop-UserMode-In-TCP | Format-List Name,Enabled
 Name    : RemoteDesktop-UserMode-In-TCP
 Enabled : True
-PS C:\> netstat -an | Select-String ":3389"
+PS C:\Users\Administrator> netstat -an | Select-String ":3389"
   TCP    0.0.0.0:3389           0.0.0.0:0              LISTENING
   TCP    [::]:3389              [::]:0                 LISTENING
 ```
@@ -51,7 +51,7 @@ PS C:\> netstat -an | Select-String ":3389"
 Le résultat se voit avec `netstat` : le serveur **écoute** sur le port 3389, sur toutes ses adresses. La configuration de cet écouteur se trouve dans une clé du registre, `RDP-Tcp` :
 
 ```powershell
-PS C:\> Get-ItemProperty "HKLM:\SYSTEM\CurrentControlSet\Control\Terminal Server\WinStations\RDP-Tcp" | Format-List fEnableWinStation,PortNumber
+PS C:\Users\Administrator> Get-ItemProperty "HKLM:\SYSTEM\CurrentControlSet\Control\Terminal Server\WinStations\RDP-Tcp" | Format-List fEnableWinStation,PortNumber
 fEnableWinStation : 1
 PortNumber        : 3389
 ```
@@ -63,12 +63,12 @@ PortNumber        : 3389
 Ouvrir une session à distance est un **droit utilisateur**, comme ceux du chapitre 9 : `SeRemoteInteractiveLogonRight`, « Autoriser l'ouverture de session par les services Bureau à distance ». Voyons à qui il est donné :
 
 ```powershell
-PS C:\> secedit /export /cfg C:\Windows\Temp\droits.inf /areas USER_RIGHTS
+PS C:\Users\Administrator> secedit /export /cfg C:\Windows\Temp\droits.inf /areas USER_RIGHTS
 The task has completed successfully.
 See log %windir%\security\logs\scesrv.log for detail info.
-PS C:\> Select-String -Path C:\Windows\Temp\droits.inf -Pattern "RemoteInteractive"
-Windows\Temp\droits.inf:28:SeRemoteInteractiveLogonRight = *S-1-5-32-544,*S-1-5-32-555
-PS C:\> Remove-Item C:\Windows\Temp\droits.inf
+PS C:\Users\Administrator> Select-String -Path C:\Windows\Temp\droits.inf -Pattern "RemoteInteractive"
+C:\Windows\Temp\droits.inf:28:SeRemoteInteractiveLogonRight = *S-1-5-32-544,*S-1-5-32-555
+PS C:\Users\Administrator> Remove-Item C:\Windows\Temp\droits.inf
 ```
 
 Deux SID : `S-1-5-32-544`, le groupe **Administrators**, et `S-1-5-32-555`, le groupe **Remote Desktop Users** (« Utilisateurs du Bureau à distance »), que nous avions croisé au chapitre 5. Par défaut, ce second groupe est vide. Autrement dit : seuls les administrateurs peuvent se connecter, et pour qu'un simple utilisateur le puisse, il suffit de l'ajouter au groupe **Remote Desktop Users**, sans lui donner aucun autre pouvoir.
@@ -187,8 +187,8 @@ Le nom `rdp-tcp#0` est celui de la **connexion** ; le numéro 2 est celui de la 
 ```powershell
 PS C:\Users\adm-tech> quser
  USERNAME              SESSIONNAME        ID  STATE   IDLE TIME  LOGON TIME
- administrator         console             1  Active      none   12/22/2026 5:14 PM
->adm-tech              rdp-tcp#0           2  Active         .   12/22/2026 5:30 PM
+ administrator         console             1  Active      none   12/21/2026 8:10 AM
+>adm-tech              rdp-tcp#0           2  Active         .   12/21/2026 8:26 AM
 ```
 
 Le point dans la colonne `IDLE TIME` signifie « actif il y a moins d'une minute ». La console, elle, affiche `none`.
@@ -210,7 +210,7 @@ The connection was denied because the user account is not authorized for remote 
 Refusé. Marie n'est plus administratrice depuis le chapitre 5 (et c'est tant mieux), et elle n'est pas dans **Remote Desktop Users**. Le serveur a vérifié son mot de passe, qui est bon, puis le droit d'ouverture de session à distance, qu'elle n'a pas. Côté serveur, cet échec laisse une trace :
 
 ```powershell
-PS C:\> (Get-WinEvent -FilterHashtable @{LogName='Security';Id=4625} -MaxEvents 1).Message -split "`n" | Select-String 'Account Name|Logon Type|Failure Reason|Status:|Source Network Address'
+PS C:\Users\Administrator> (Get-WinEvent -FilterHashtable @{LogName='Security';Id=4625} -MaxEvents 1).Message -split "`n" | Select-String 'Account Name|Logon Type|Failure Reason|Status:|Source Network Address'
 	Account Name:		SRV-ARPEGE$
 Logon Type:			10
 	Account Name:		marie
@@ -225,8 +225,8 @@ C'est un **4625** de type d'ouverture **10**, le type du Bureau à distance, ave
 Donnons-lui ce droit, et seulement celui-là :
 
 ```powershell
-PS C:\> Add-LocalGroupMember -Group "Remote Desktop Users" -Member marie
-PS C:\> Get-LocalGroupMember "Remote Desktop Users"
+PS C:\Users\Administrator> Add-LocalGroupMember -Group "Remote Desktop Users" -Member marie
+PS C:\Users\Administrator> Get-LocalGroupMember "Remote Desktop Users"
 ObjectClass Name             PrincipalSource SID
 ----------- ----             --------------- ---
 User        SRV-ARPEGE\marie Local           S-1-5-21-3623811015-3361044348-30300820-1006
@@ -340,16 +340,16 @@ La session console est protégée : on ne peut ni la déconnecter ni la fermer �
 Et la session de Marie ? Fermer la session d'un autre utilisateur demande le **contrôle total** sur cette session, qui n'est accordé qu'au groupe Administrators. Or la session du technicien porte un jeton filtré par l'UAC, où ce groupe ne sert qu'à refuser. Il faudrait donc d'abord élever ses droits. Le plus simple est ici de le faire depuis la console du serveur, ouverte en `Administrator` :
 
 ```powershell
-PS C:\> quser
+PS C:\Users\Administrator> quser
  USERNAME              SESSIONNAME        ID  STATE   IDLE TIME  LOGON TIME
->administrator         console             1  Active      none   12/22/2026 5:14 PM
- adm-tech              rdp-tcp#0           2  Active         .   12/22/2026 5:30 PM
- marie                                     3  Disc           .   12/22/2026 5:30 PM
-PS C:\> logoff 3
-PS C:\> quser
+>administrator         console             1  Active      none   12/21/2026 8:10 AM
+ adm-tech              rdp-tcp#0           2  Active         .   12/21/2026 8:26 AM
+ marie                                     3  Disc           .   12/21/2026 8:26 AM
+PS C:\Users\Administrator> logoff 3
+PS C:\Users\Administrator> quser
  USERNAME              SESSIONNAME        ID  STATE   IDLE TIME  LOGON TIME
->administrator         console             1  Active      none   12/22/2026 5:14 PM
- adm-tech              rdp-tcp#0           2  Active         .   12/22/2026 5:30 PM
+>administrator         console             1  Active      none   12/21/2026 8:10 AM
+ adm-tech              rdp-tcp#0           2  Active         .   12/21/2026 8:26 AM
 ```
 
 La session de Marie a disparu. Le technicien a fini ; il ferme **sa** session proprement, avec `logoff` sans argument, qui ferme la session courante :
@@ -367,12 +367,12 @@ Le voilà revenu sur `PC-ADMIN`.
 Chaque ouverture de session par le Bureau à distance laisse un **4624** de type 10, chaque fermeture un **4634**. Mais les déconnexions et les reconnexions (événements **4779** et **4778**) n'apparaissent pas : elles relèvent de la sous-catégorie d'audit « Other Logon/Logoff Events », qui n'est **pas auditée** par défaut :
 
 ```powershell
-PS C:\> Get-WinEvent -FilterHashtable @{LogName='Security';Id=4624,4634,4778,4779} | Where-Object { $_.Message -match 'Logon Type:\s+10' } | Group-Object Id | Format-Table Name,Count
+PS C:\Users\Administrator> Get-WinEvent -FilterHashtable @{LogName='Security';Id=4624,4634,4778,4779} | Where-Object { $_.Message -match 'Logon Type:\s+10' } | Group-Object Id | Format-Table Name,Count
 Name Count
 ---- -----
 4624     3
 4634     2
-PS C:\> auditpol /get /subcategory:"Other Logon/Logoff Events"
+PS C:\Users\Administrator> auditpol /get /subcategory:"Other Logon/Logoff Events"
 System audit policy
 Category/Subcategory                      Setting
 Logon/Logoff
@@ -380,6 +380,85 @@ Logon/Logoff
 ```
 
 Trois ouvertures : celle du technicien, la première de Marie, et sa reconnexion, car Windows vérifie de nouveau son identité avant de lui rendre sa session. Deux fermetures seulement, puisqu'il n'y a jamais eu que deux sessions. Et rien qui dise que Marie est partie puis revenue : trois 4624 pour deux sessions, c'est au lecteur du journal de le deviner. Nous reprendrons l'audit en entier dans la partie consacrée aux journaux. Pour l'instant, retenez qu'un journal ne contient que ce qu'on lui a demandé de noter.
+
+### À vous de jouer
+
+**Trois conditions, une panne.** Un collègue est passé sur le serveur et a « fait un petit réglage de rien du tout ». Depuis, voici ce que voit le technicien :
+
+```powershell
+PS C:\Users\User> mstsc /v:192.168.20.10
+Windows Security
+Enter your credentials
+User name: adm-tech
+Password:
+Remote Desktop can't connect to the remote computer for one of these reasons:
+
+1) Remote access to the server is not enabled
+2) The remote computer is turned off
+3) The remote computer is not available on the network
+
+Make sure the remote computer is turned on and connected to the network, and that remote access is enabled.
+```
+
+Au début du chapitre, nous avons vu qu'il faut trois choses pour que le Bureau à distance réponde : un service, un réglage du registre, une règle de pare-feu. Laquelle manque ? Vérifiez les trois **avant** de toucher à quoi que ce soit, puis réparez. Vous savez lire une valeur du registre avec `Get-ItemProperty` ; pour l'écrire, c'est `Set-ItemProperty`, avec `-Name` et `-Value`.
+
+(Pour avoir la même panne chez vous, tapez d'abord la toute première commande de la correction, en plissant les yeux.)
+
+### Correction
+
+**Trois conditions, une panne.** Avouons-le : le collègue, c'était nous. Voici son petit réglage, et ce qu'il devient dans la liste des ports :
+
+```powershell
+PS C:\Users\Administrator> Set-ItemProperty "HKLM:\SYSTEM\CurrentControlSet\Control\Terminal Server" -Name fDenyTSConnections -Value 1
+PS C:\Users\Administrator> netstat -an | Select-String ":3389.*LISTENING" | Measure-Object | Select-Object Count
+Count
+-----
+    0
+```
+
+Plus personne n'écoute sur le 3389. Passons les trois conditions en revue :
+
+```powershell
+PS C:\Users\Administrator> Get-Service TermService
+Status   Name               DisplayName
+------   ----               -----------
+Running  TermService        Remote Desktop Services
+PS C:\Users\Administrator> Get-NetFirewallRule -Name RemoteDesktop-UserMode-In-TCP | Format-List Name,Enabled
+Name    : RemoteDesktop-UserMode-In-TCP
+Enabled : True
+PS C:\Users\Administrator> Get-ItemProperty "HKLM:\SYSTEM\CurrentControlSet\Control\Terminal Server" | Format-List fDenyTSConnections
+fDenyTSConnections : 1
+PS C:\Users\Administrator> Set-ItemProperty "HKLM:\SYSTEM\CurrentControlSet\Control\Terminal Server" -Name fDenyTSConnections -Value 0
+PS C:\Users\Administrator> netstat -an | Select-String ":3389"
+  TCP    0.0.0.0:3389           0.0.0.0:0              LISTENING
+  TCP    192.168.20.10:3389     192.168.10.10:49152    TIME_WAIT
+  TCP    192.168.20.10:3389     192.168.10.20:49152    TIME_WAIT
+  TCP    192.168.20.10:3389     192.168.10.20:49153    TIME_WAIT
+  TCP    192.168.20.10:3389     192.168.10.20:49154    TIME_WAIT
+  TCP    [::]:3389              [::]:0                 LISTENING
+```
+
+Le service tourne, la règle est active, `fDenyTSConnections` vaut **1** : c'est lui. Remis à 0, le port revient aussitôt, sans redémarrage.
+
+L'erreur classique est de commencer par « désactiver le pare-feu, pour voir ». Ici, cela n'aurait rien changé, et le serveur serait resté grand ouvert pendant que vous cherchiez ailleurs. Le message de `mstsc`, lui, ne vous aide pas beaucoup : il propose trois causes et vous laisse choisir. On regarde, puis on touche.
+
+Le technicien peut-il de nouveau entrer ?
+
+```powershell
+PS C:\Users\User> mstsc /v:192.168.20.10
+Windows Security
+Enter your credentials
+User name: adm-tech
+Password:
+PowerShell 7.6.0
+PS C:\Users\adm-tech> hostname
+SRV-ARPEGE
+PS C:\Users\adm-tech> logoff
+PS C:\Users\User> hostname
+PC-ADMIN
+```
+
+Tout est comme avant l'exercice, et il a refermé sa session derrière lui.
 
 ::: summary
 - Le Bureau à distance (RDP) écoute sur le port **TCP 3389** ; il exige le service `TermService`, `fDenyTSConnections` à **0** et la règle de pare-feu `RemoteDesktop-UserMode-In-TCP`. Le port est la valeur `PortNumber` de la clé `RDP-Tcp`.

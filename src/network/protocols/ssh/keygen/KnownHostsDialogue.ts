@@ -15,7 +15,7 @@ export function* knownHostsDialogue(request: KeygenRequest, host: SshKeygenHost)
   const path = request.file ?? knownHostsPathOf(host);
   const text = host.store.read(path);
   if (text === null) {
-    yield print(`Cannot stat ${path}: No such file or directory`);
+    yield print(`Cannot stat ${path}: ${host.store.readFailure(path)}`);
     return 255;
   }
   const lines = parseKnownHostsLines(text);

@@ -1,0 +1,17 @@
+# Q7
+Un analyste veut évaluer le risque d'un portefeuille face à un krach plus violent que tous ceux de son historique. Quelle méthode le permet ?
++ Une simulation de Monte-Carlo | On peut choisir une loi qui produit des chocs jamais observés.
+- Une simulation historique | Elle ne rejoue que des événements qui ont déjà eu lieu.
+- Un bootstrap de l'historique | Il combine autrement les mêmes valeurs, sans en créer de pires.
+
+# Q7
+Qu'est-ce qui caractérise le bootstrap ?
++ Un tirage avec remise dans l'échantillon observé | Une même observation peut donc apparaître plusieurs fois.
+- Un tirage dans une loi de probabilité supposée | C'est la définition de la simulation de Monte-Carlo.
+- Le retrait d'une observation à la fois | C'est la méthode du jackknife.
+
+# Q7
+On passe de 10 000 à 40 000 tirages dans une simulation de Monte-Carlo. Que devient l'erreur d'échantillonnage du résultat ?
++ Elle est divisée par deux. | Elle décroît comme l'inverse de la racine du nombre de tirages.
+- Elle est divisée par quatre. | Ce serait vrai sans la racine carrée.
+- Elle ne change pas, seule l'erreur de modèle diminue. | C'est l'inverse : l'erreur de modèle ne dépend pas du nombre de tirages.

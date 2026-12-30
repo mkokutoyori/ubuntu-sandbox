@@ -38,8 +38,8 @@ Regardons ce qu'écoute `SRV-LOGS` aujourd'hui. La commande `ss` affiche les con
 
 Chaque ligne est une oreille ouverte. Lisez la quatrième colonne, l'adresse et le port locaux, puis la dernière, le programme :
 
-- `chronyd` écoute le port 123 : c'est le service qui met la machine à l'heure (NTP).
-- `systemd-resolve` écoute le port 53, celui du DNS, mais seulement sur `127.0.0.53`, une adresse que seule la machine elle-même peut joindre.
+- `chronyd`, le service qui met la machine à l'heure, n'écoute que sur `127.0.0.1`, une adresse que seule la machine elle-même peut joindre : la commande `chronyc` lui parle par là.
+- `systemd-resolve` écoute le port 53, celui du DNS, mais lui aussi sur une adresse interne, `127.0.0.53`.
 - `sshd` attend les connexions SSH sur le port 22, en TCP.
 
 Et le port 514 ? Personne. `rsyslogd` tourne bien sur `SRV-LOGS`, mais il ne reçoit que les messages de la machine elle-même, ceux que lui passe systemd-journald par une prise locale, comme nous l'avons vu au chapitre 3. Le réseau, il ne l'entend pas.
@@ -159,7 +159,7 @@ Ne vous laissez pas impressionner par les caractères bizarres juste après la l
 |---|---|---|
 | PRI | `<132>` | `local0` (16) × 8 + `warning` (4) = 132 |
 | Version | `1` | format RFC 5424 |
-| Horodatage | `2026-12-20T…+00:00` | complet, avec l'année et le fuseau |
+| Horodatage | `2027-01-04T…+00:00` | complet, avec l'année et le fuseau |
 | Machine | `pc-admin` | l'émetteur, écrit par lui-même |
 | Programme | `torrefaction` | notre étiquette `-t` |
 | Processus, identifiant | `- -` | vides |

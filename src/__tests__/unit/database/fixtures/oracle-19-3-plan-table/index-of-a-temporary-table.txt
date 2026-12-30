@@ -1,0 +1,78 @@
+
+User created.
+
+
+Grant succeeded.
+
+
+Table created.
+
+
+Index created.
+
+
+1 row created.
+
+
+Commit complete.
+
+drop index gi
+           *
+ERROR at line 1:
+ORA-14452: attempt to create, alter or drop an index on temporary table already in use
+
+
+alter index gi rebuild
+*
+ERROR at line 1:
+ORA-14456: cannot rebuild index on a temporary table
+
+
+
+Index altered.
+
+alter index gj unusable
+*
+ERROR at line 1:
+ORA-14451: unsupported feature with temporary table
+
+
+
+Index altered.
+
+create index gk on g (n)
+                   *
+ERROR at line 1:
+ORA-14452: attempt to create, alter or drop an index on temporary table already in use
+
+
+
+Table truncated.
+
+alter index gj rebuild
+*
+ERROR at line 1:
+ORA-14456: cannot rebuild index on a temporary table
+
+
+alter index gj unusable
+*
+ERROR at line 1:
+ORA-14451: unsupported feature with temporary table
+
+
+
+INDEX_NAME															 STATUS   VISIBILIT T
+-------------------------------------------------------------------------------------------------------------------------------- -------- --------- -
+DURATION
+---------------
+GJ																 VALID	  INVISIBLE Y
+SYS$SESSION
+
+
+
+Index dropped.
+
+
+User dropped.
+

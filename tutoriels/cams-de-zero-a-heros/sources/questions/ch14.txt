@@ -1,0 +1,13 @@
+# A12
+Funds enter a wallet, and at each hop a small amount is sent to an exchange while the remainder moves on to a new address. What is this pattern called?
++ A peel chain | On épluche la somme, morceau par morceau.
+- A sunrise issue | C'est le décalage entre pays dans l'application de la règle de voyage.
+- A mixer that pools funds | Un mélangeur met en commun les fonds de nombreux utilisateurs.
+- A stablecoin redemption by the token issuer | L'émetteur rembourse un jeton contre de la monnaie, sans chaîne de sauts.
+
+# A12
+A platform claims it is not a VASP because it is "fully decentralized", yet its founders set the fees and can change the software. How would the FATF approach this?
++ Look at who exercises control or sufficient influence. | Le GAFI juge la réalité du contrôle, pas l'étiquette.
+- Accept the claim, since software cannot be an obliged entity. | Le logiciel, non ; ceux qui le contrôlent, peut-être.
+- Treat every user of the platform as a separate VASP. | L'usager qui agit pour lui-même n'est pas un prestataire.
+- Exclude the platform because it does not hold official currency. | Les échanges entre actifs virtuels sont aussi couverts.

@@ -63,7 +63,7 @@ Les échecs déjà envoyés au chapitre 11 ne doivent pas repartir. Nous donnons
 ```powershell
 PS C:\Users\Administrator> Set-Content C:\Scripts\dernier-echec.txt -Value (Get-WinEvent -FilterHashtable @{LogName='Security'; Id=4625} -MaxEvents 1).RecordId
 PS C:\Users\Administrator> Get-Content C:\Scripts\dernier-echec.txt
-1038
+1007
 ```
 
 À l'épreuve, maintenant ! Coupons la réception sur `SRV-LOGS` :
@@ -72,8 +72,8 @@ PS C:\Users\Administrator> Get-Content C:\Scripts\dernier-echec.txt
 root@srv-logs:~# systemctl stop rsyslog
 root@srv-logs:~# ss -tln
 State    Recv-Q   Send-Q     Local Address:Port     Peer Address:Port  Process
-LISTEN   0        128              0.0.0.0:22            0.0.0.0:*
 LISTEN   0        4096       127.0.0.53%lo:53            0.0.0.0:*
+LISTEN   0        128              0.0.0.0:22            0.0.0.0:*
 LISTEN   0        128                 [::]:22               [::]:*
 ```
 
@@ -95,12 +95,12 @@ LastTaskResult     : 0
 NextRunTime        : 1/4/2027 8:39:15 AM
 NumberOfMissedRuns : 0
 PS C:\Users\Administrator> (Get-WinEvent -FilterHashtable @{LogName='Security'; Id=4625} -MaxEvents 1).RecordId
-1047
+1008
 PS C:\Users\Administrator> Get-Content C:\Scripts\dernier-echec.txt
-1038
+1007
 ```
 
-La tâche a tourné (`LastRunTime`), le journal contient un nouvel échec, le numéro **1047**, et pourtant la mémoire en est toujours à **1038**. C'est exactement ce que nous voulions : l'envoi a échoué, le script n'a rien retenu, et il réessaiera. Rallumons le collecteur :
+La tâche a tourné (`LastRunTime`), le journal contient un nouvel échec, le numéro **1008**, et pourtant la mémoire en est toujours à **1007**. C'est exactement ce que nous voulions : l'envoi a échoué, le script n'a rien retenu, et il réessaiera. Rallumons le collecteur :
 
 ```console
 root@srv-logs:~# systemctl start rsyslog
@@ -112,17 +112,17 @@ Encore un passage de la tâche…
 
 ```console
 root@srv-logs:~# grep Transfert /var/log/auth.log | tail -n 1
-Jan  4 08:29:45 SRV-FICHIERS.mirabelle.lan Transfert-Echecs.ps1[5160] Echec de connexion pour Administrator via sshd.exe (evenement 1047)
+Jan  4 08:29:45 SRV-FICHIERS.mirabelle.lan Transfert-Echecs.ps1[5268] Echec de connexion pour Administrator via sshd.exe (evenement 1008)
 ```
 
-L'événement 1047 est arrivé, **avec l'heure de l'échec**, et non celle de son arrivée : merci `-Timestamp`. Laissons passer deux tours de plus et comptons combien de fois chaque numéro figure dans `auth.log`. L'option `-o` de `grep` n'affiche que le morceau de ligne qui correspond, et `uniq -c` compte les lignes identiques :
+L'événement 1008 est arrivé, **avec l'heure de l'échec**, et non celle de son arrivée : merci `-Timestamp`. Laissons passer deux tours de plus et comptons combien de fois chaque numéro figure dans `auth.log`. L'option `-o` de `grep` n'affiche que le morceau de ligne qui correspond, et `uniq -c` compte les lignes identiques :
 
 ```console
 root@srv-logs:~# grep -o 'evenement [0-9]*' /var/log/auth.log | sort | uniq -c
-      2 evenement 1025
-      1 evenement 1029
-      1 evenement 1038
-      1 evenement 1047
+      2 evenement 1005
+      1 evenement 1006
+      1 evenement 1007
+      1 evenement 1008
 ```
 
 Le seul doublon est celui du chapitre 11, écrit par l'ancien script. Depuis, chaque échec est là une fois et une seule.
@@ -135,16 +135,7 @@ Bonne remarque ! Le message peut alors se perdre : TCP nous dit que l'autre mach
 
 #### 2. PC-COMPTA entre dans la danse
 
-`PC-COMPTA` n'a pas le module Posh-SYSLOG. Le plus simple est de le lui prêter depuis `SRV-FICHIERS`, qui l'a déjà dans `C:\Logiciels`. C'est un serveur de fichiers, après tout ! Partageons ce dossier, en lecture seule, pour tout le monde :
-
-```powershell
-PS C:\Users\Administrator> New-SmbShare -Name Logiciels -Path C:\Logiciels -ReadAccess Everyone
-Name      ScopeName Path         Description
-----      --------- ----         -----------
-Logiciels *         C:\Logiciels
-```
-
-Passons sur `PC-COMPTA`. Vous y êtes connecté avec le compte `User`, qui n'a le droit ni d'installer un module pour tous, ni de créer une tâche pour `SYSTEM` : c'était tout l'objet du refus du chapitre 5. Il nous faut une fenêtre PowerShell **administrateur**. Le verbe `RunAs` demande à Windows de l'ouvrir, et Windows vous demande alors un compte qui en a le droit (`Administrator`, mot de passe `admin`) :
+Passons sur `PC-COMPTA`. Vous y êtes connecté avec le compte `User`, qui n'a pas le droit de créer une tâche pour `SYSTEM` : c'était tout l'objet du refus du chapitre 5. Il nous faut une fenêtre PowerShell **administrateur**. Le verbe `RunAs` demande à Windows de l'ouvrir, et Windows vous demande alors un compte qui en a le droit (`Administrator`, mot de passe `admin`) :
 
 ```powershell
 PS C:\Users\User> Start-Process pwsh -Verb RunAs
@@ -162,21 +153,16 @@ PS C:\Windows\System32> $env:USERNAME
 Administrator
 ```
 
-Cette question s'appelle le **contrôle de compte d'utilisateur**, ou UAC. Remarquez l'invite : la nouvelle fenêtre s'ouvre dans `C:\Windows\System32`, et `$env:USERNAME` confirme que nous avons changé d'identité. Copions le module :
+Cette question s'appelle le **contrôle de compte d'utilisateur**, ou UAC. Remarquez l'invite : la nouvelle fenêtre s'ouvre dans `C:\Windows\System32`, et `$env:USERNAME` confirme que nous avons changé d'identité. Le module Posh-SYSLOG est-il là, lui aussi ? Demandons-le à `Get-Command` :
 
 ```powershell
-PS C:\Windows\System32> net use Z: \\srv-fichiers\Logiciels /user:Administrator admin
-The command completed successfully.
-PS C:\Windows\System32> Copy-Item Z:\Posh-SYSLOG 'C:\Program Files\PowerShell\Modules' -Recurse
-PS C:\Windows\System32> net use Z: /delete
-Z: was deleted successfully.
 PS C:\Windows\System32> Get-Command Send-SyslogMessage
 CommandType     Name                                               Version    Source
 -----------     ----                                               -------    ------
 Function        Send-SyslogMessage                                 4.1.5      Posh-SYSLOG
 ```
 
-`net use` a branché le partage `\\srv-fichiers\Logiciels` sur la lettre `Z:`, comme s'il s'agissait d'un disque de plus ; une fois la copie faite, nous l'avons débranché. `Get-Command` retrouve `Send-SyslogMessage` : le module est bien rangé.
+Il est bien là, dans le dossier commun à tous les comptes : la tâche de `SYSTEM` le trouvera.
 
 Donnons aussi à la carte réseau son suffixe DNS, pour que le poste signe ses messages de son nom et non de son adresse (chapitre 11) :
 
@@ -276,12 +262,12 @@ Les machines Linux et les équipements Cisco envoient leurs messages à l'instan
 
 ```console
 root@srv-logs:~# grep -h 'Failed password\|Transfert-Echecs\|UPDOWN' /var/log/auth.log /var/log/cisco.log | sort | tail -n 8
-Jan  4 08:51:55 SRV-FICHIERS.mirabelle.lan Transfert-Echecs.ps1[5172] Echec de connexion pour Administrator via sshd.exe (evenement 1091)
+Jan  4 08:51:55 SRV-FICHIERS.mirabelle.lan Transfert-Echecs.ps1[5280] Echec de connexion pour Administrator via sshd.exe (evenement 1009)
 Jan  4 08:51:55 SW-BUREAU %LINEPROTO-5-UPDOWN: Line protocol on Interface FastEthernet0/2, changed state to down
 Jan  4 08:51:55 SW-BUREAU %LINK-3-UPDOWN: Interface FastEthernet0/2, changed state to down
-Jan  4 08:51:55 srv-web sshd[101]: Failed password for root from 192.168.10.20 port 32892 ssh2
-Jan  4 08:51:55 srv-web sshd[102]: Failed password for invalid user test from 192.168.10.20 port 32906 ssh2
-Jan  4 08:51:55 srv-web sshd[103]: Failed password for invalid user stagiaire from 192.168.10.20 port 32914 ssh2
+Jan  4 08:51:55 srv-web sshd[128]: Failed password for root from 192.168.10.20 port 35386 ssh2
+Jan  4 08:51:55 srv-web sshd[129]: Failed password for invalid user test from 192.168.10.20 port 35388 ssh2
+Jan  4 08:51:55 srv-web sshd[130]: Failed password for invalid user stagiaire from 192.168.10.20 port 35392 ssh2
 Jan  4 08:52:03 SW-BUREAU %LINEPROTO-5-UPDOWN: Line protocol on Interface FastEthernet0/2, changed state to up
 Jan  4 08:52:03 SW-BUREAU %LINK-3-UPDOWN: Interface FastEthernet0/2, changed state to up
 ```
@@ -320,10 +306,10 @@ Dans un journal classique, le nom de la machine est le quatrième mot de la lign
 
 ```console
 root@srv-logs:~# cat /var/log/auth.log /var/log/syslog /var/log/cisco.log | awk '{print $4}' | sort | uniq -c | sort -rn
-    133 srv-logs
-     77 srv-web
-     47 pc-admin
-      8 192.168.50.1
+    154 srv-logs
+     83 srv-web
+     54 pc-admin
+      8 _gateway
       7 SRV-FICHIERS.mirabelle.lan
       5 SW-BUREAU
       2 192.168.50.30
@@ -354,7 +340,6 @@ Le patron voulait un seul écran, il l'a. Mais regardez encore une fois le conte
 - Un script de transfert fiable retient le numéro (`RecordId`) du **dernier événement envoyé**, et ne le retient qu'après un envoi réussi.
 - En UDP, un envoi vers un serveur éteint semble réussir. En **TCP** (`-Transport TCP`), il échoue, et `try { … } catch { … }` permet d'y réagir.
 - Sous Windows, `Start-Process pwsh -Verb RunAs` ouvre une fenêtre administrateur après la question de l'UAC ; `exit` la referme.
-- `New-SmbShare` partage un dossier, et `net use Z: \\serveur\partage` le branche sur une lettre de lecteur.
 - Les niveaux de Windows (1 critique, 2 erreur, 3 avertissement, 4 information) ne sont **pas** les gravités syslog : il faut les traduire.
 - `grep -h 'A\|B' fichiers | sort` fusionne plusieurs journaux en une seule histoire, tant qu'elle tient dans un même mois.
 - `awk '{print $4}' | sort | uniq -c` compte les messages de chaque machine : une machine qui n'y est plus est une machine qui ne parle plus.

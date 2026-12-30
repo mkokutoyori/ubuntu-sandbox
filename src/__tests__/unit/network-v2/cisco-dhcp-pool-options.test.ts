@@ -2,7 +2,7 @@
  * TDD — Lot C: DHCP server pool sub-options as real pool state.
  * next-server/bootfile/netbios/option/lease infinite + manual host
  * reservation are recorded on the real DHCPServer pool and projected
- * by `show ip dhcp pool` — no silent no-ops, no fabricated values.
+ * by the running configuration — no silent no-ops, no fabricated values.
  */
 import { describe, it, expect, beforeEach } from 'vitest';
 import { CiscoRouter } from '@/network/devices/CiscoRouter';
@@ -39,14 +39,14 @@ describe('Cisco DHCP pool sub-options — real pool state', () => {
     }
     await r.executeCommand('end');
 
-    const out = await r.executeCommand('show ip dhcp pool LAN');
+    const out = await r.executeCommand('show running-config');
     expect(out).not.toMatch(/Invalid input/);
     expect(out).toContain('192.168.1.4');     // next-server
     expect(out).toContain('boot1.bin');        // bootfile
     expect(out).toContain('192.168.1.2');      // netbios server
-    expect(out).toContain('Option 150');       // raw option
+    expect(out).toContain('option 150');       // raw option
     expect(out).toContain('tftp.lab.local');   // option 66 ascii
-    expect(out).toMatch(/Lease Time +: infinite/);
+    expect(out).toMatch(/^ lease infinite$/m);
   });
 
   it('manual reservation pool (host/hardware-address/client-name) is real', async () => {
@@ -64,7 +64,7 @@ describe('Cisco DHCP pool sub-options — real pool state', () => {
     }
     await r.executeCommand('end');
 
-    const out = await r.executeCommand('show ip dhcp pool RES');
+    const out = await r.executeCommand('show running-config');
     expect(out).toContain('192.168.1.50');
     expect(out).toContain('0011.2233.4455');
     expect(out).toContain('printer1');

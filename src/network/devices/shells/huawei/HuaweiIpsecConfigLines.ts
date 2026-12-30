@@ -2,6 +2,7 @@ import { cipherShapeOf, dhGroupNumber, hashNameOf } from '@/network/ipsec/views/
 import type { IPSecEngine } from '@/network/ipsec/IPSecEngine';
 import type { CryptoMapEntry, ISAKMPPolicy, TransformSet } from '@/network/ipsec/IPSecTypes';
 import { DEFAULT_SA_LIFETIME_SECONDS } from '@/network/ipsec/SaLifetime';
+import { VRP_DPD_DEFAULTS } from '@/network/ipsec/views/VrpIpsecViews';
 import { shownPresharedKey, vrpKeyring, vrpKeyringPeers, type VrpKeyringPeer } from '@/network/ipsec/views/VrpIkePeer';
 
 export const VRP_SA_LIFETIME_KILOBYTES = 1843200;
@@ -33,6 +34,7 @@ function ikeProposalLines(policy: ISAKMPPolicy): string[] {
     ` encryption-algorithm ${cipherKeyword(policy.encryption)}`,
     ` dh group${policy.group}`,
     ` authentication-algorithm ${hashKeyword(policy.hash)}`,
+    ...(policy.prf !== undefined ? [` prf hmac-${hashKeyword(policy.prf)}`] : []),
     ...(policy.auth === 'rsa-sig' ? [' authentication-method rsa-signature'] : []),
     ...(policy.lifetime !== DEFAULT_IKE_LIFETIME_SECONDS ? [` sa duration ${policy.lifetime}`] : []),
   ];
@@ -41,7 +43,9 @@ function ikeProposalLines(policy: ISAKMPPolicy): string[] {
 function livenessLines(engine: IPSecEngine): string[] {
   const liveness = engine.getDPDConfig();
   return liveness === null ? [] : [
-    ` dpd type ${liveness.mode}`, ` dpd idle-time ${liveness.interval}`, ` dpd retry-limit ${liveness.retries}`,
+    ` dpd type ${liveness.mode}`, ` dpd idle-time ${liveness.interval}`,
+    ...(liveness.retryInterval === undefined || liveness.retryInterval === VRP_DPD_DEFAULTS.retryInterval ? [] : [` dpd retransmit-interval ${liveness.retryInterval}`]),
+   ` dpd retry-limit ${liveness.retries}`,
   ];
 }
 

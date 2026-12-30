@@ -1,0 +1,111 @@
+# B1
+Which TWO statements about the FATF are correct? (Choose two.)
++ It sets international standards for AML/CFT. | C'est sa mission première.
++ It assesses countries through mutual evaluations. | Les pays sont évalués par leurs pairs.
+- It fines banks that breach the 40 Recommendations. | Les amendes viennent des autorités nationales.
+- It investigates suspicious transactions reported by banks. | C'est le rôle des CRF et de la police.
+
+# B1
+What does FATF Recommendation 1 ask institutions to do where assessed risks are lower?
++ Apply simplified measures in proportion to the risk. | Depuis 2025, le texte insiste encore davantage sur la proportionnalité.
+- Skip customer identification and record keeping altogether. | Simplifier ne veut pas dire supprimer.
+- Apply enhanced measures anyway, to stay on the safe side. | Ce serait gaspiller l'effort et exclure des clients.
+- Ask the FATF for written permission before opening accounts. | Le GAFI n'autorise aucun compte.
+
+# B1
+Which list calls on all jurisdictions to apply countermeasures in the most serious cases?
++ High-Risk Jurisdictions subject to a Call for Action | C'est la « liste noire ».
+- Jurisdictions under Increased Monitoring | La « liste grise » n'appelle pas de contre-mesures.
+- The Specially Designated Nationals List | C'est la liste de l'OFAC, qui vise des personnes.
+- The Consolidated List of Politically Exposed Persons | Il n'existe pas de liste officielle mondiale de ce nom.
+
+# B1
+For how long, at minimum, should records be kept under FATF Recommendation 11?
++ Five years | Cinq ans au moins après l'opération ou la fin de la relation.
+- Two years | Trop court.
+- Ten years | C'est la durée des règles de l'OFAC depuis 2025, pas celle du GAFI.
+- Permanently | Ce serait contraire à la protection des données.
+
+# B2
+What are the core functions of a financial intelligence unit?
++ Receive, analyze, and disseminate financial information | Les trois verbes à retenir.
+- Prosecute, convict, and imprison money launderers | C'est le travail de la justice.
+- License, inspect, and rate commercial banks | C'est celui du superviseur bancaire.
+- Draft, vote, and publish anti-money laundering laws | C'est celui du législateur.
+
+# B2
+Which convention first required countries to criminalize the laundering of drug proceeds?
++ The Vienna Convention of 1988 | Elle vise le trafic de stupéfiants.
+- The Palermo Convention of 2000 | Elle élargit au crime organisé.
+- The Merida Convention of 2003 | Elle porte sur la corruption.
+- The OECD Convention of 1997 | Elle vise la corruption d'agents publics étrangers.
+
+# B2
+Which document would a bank most likely use to collect standard information from a respondent bank?
++ The Wolfsberg CBDDQ | Le questionnaire de référence pour les correspondants.
+- The Basel capital adequacy template | Il mesure les fonds propres.
+- The Egmont membership application | Il concerne les CRF.
+- The FATF mutual evaluation report | Il porte sur un pays, pas sur une banque.
+
+# B3
+Where is the EU's Anti-Money Laundering Authority located, and what will it do from 2028?
++ In Frankfurt; directly supervise selected high-risk groups | Une quarantaine de groupes transfrontières.
+- In Paris; set worldwide standards for all jurisdictions | C'est la description du GAFI.
+- In Brussels; prosecute individuals for money laundering | L'AMLA n'est pas un parquet.
+- In Basel; define capital requirements for European banks | C'est l'affaire du Comité de Bâle et du régulateur bancaire.
+
+# B3
+A dealer in the EU wants to accept EUR 14,000 in cash for a car in September 2027. What does Regulation (EU) 2024/1624 say?
++ The payment is prohibited, because it exceeds the EUR 10,000 cap. | Le plafond vaut pour les paiements à un professionnel, y compris en plusieurs fois.
+- The payment is allowed if it is split into two linked installments. | Les opérations liées se cumulent.
+- The payment is allowed if the dealer files a report afterward. | Déclarer ne rend pas l'opération licite.
+- The regulation covers banks only, so dealers may do as they wish. | La limite vise justement les professionnels qui vendent des biens ou des services.
+
+# B4
+Under US rules, a bank detects suspicious activity on March 1 and identifies a suspect. By when must it file the SAR?
++ Within 30 calendar days | Soixante jours si aucun suspect n'est identifié.
+- Within 15 calendar days | C'est le délai du CTR.
+- Within 120 hours | C'est le délai de l'article 319(b), pour fournir des documents.
+- Within 90 calendar days | Aucun délai initial de cette durée.
+
+# B4
+A bank receives a Section 314(a) request. Which statement is correct?
++ A response is mandatory if a match is found. | On cherche dans ses fichiers, et on signale toute correspondance.
+- Participation is voluntary and requires annual registration. | C'est la description de 314(b).
+- The bank must close every account that matches the request. | La demande n'exige pas de fermeture.
+- The bank should alert the customer so that he can respond. | La demande est confidentielle.
+
+# B4
+Which measure can Section 311 of the USA PATRIOT Act impose?
++ A prohibition on correspondent accounts for a foreign bank | La plus sévère des mesures spéciales : l'accès au dollar disparaît.
+- A criminal conviction of the foreign bank's directors | C'est l'affaire d'un tribunal pénal.
+- A transfer of the foreign bank's ownership to the Treasury | Aucun transfert de propriété.
+- A tax on every transaction with the listed country | Ce n'est pas un instrument fiscal.
+
+# B5
+Under EU rules, a sanctioned person owns 20% of a company but in practice appoints its directors and decides its payments. What is the key issue?
++ Control may bring the company within the asset freeze. | L'Union regarde la propriété ou le contrôle.
+- Ownership below 50 percent always places it outside the freeze. | C'est oublier le critère du contrôle.
+- Only companies named on the EU list can ever be affected. | Une société non listée peut être visée par ricochet.
+- The rule depends on whether the payment is made in dollars. | La monnaie n'est pas le critère européen.
+
+# B5
+What happens to ownership when a bank blocks a designated person's account?
++ Title stays with that person, who loses access to the funds. | Geler n'est pas confisquer.
+- Title passes to the bank until the sanctions are lifted. | La banque n'en devient jamais propriétaire.
+- Title passes to the government on the date of designation. | La confiscation suppose une autre procédure.
+- Title is divided among the creditors of that person. | Ce n'est pas une faillite.
+
+# B6
+Which reporting line best protects the independence of an AML officer?
++ Direct access to the board or one of its committees | L'accès au Conseil évite les filtres.
+- A sole reporting line to the head of private banking | Conflit d'intérêts manifeste.
+- A bonus tied to the number of new accounts opened | Il serait payé pour dire oui.
+- A shared role as head of sales for corporate customers | Juge et partie.
+
+# B7
+A bank uses information gathered for AML purposes to target customers with investment offers. Which principle is breached?
++ Purpose limitation | Des données collectées pour une finalité ne servent pas à une autre, incompatible.
+- Safe harbor | C'est la protection de celui qui déclare de bonne foi.
+- Tipping off | Personne n'a été prévenu d'un soupçon.
+- Storage limitation | Elle porte sur la durée de conservation, pas sur l'usage.

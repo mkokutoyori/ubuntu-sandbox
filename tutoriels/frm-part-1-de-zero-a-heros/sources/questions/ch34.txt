@@ -1,0 +1,28 @@
+# V6
+{{let sd = 3*0.45*sqrt(0.04*0.96)}}
+Un prêt de 3 millions a une PD de 4 % et une LGD de 45 %. Quel est l'écart type de la perte ?
++ {{= sd*1e6 ; 0}} euros | 3 000 000 × 45 % × √(0,04 × 0,96).
+- {{= 3e6*0.45*0.04 ; 0}} euros | C'est la perte attendue.
+- {{= 3e6*sqrt(0.04*0.96) ; 0}} euros | Ce calcul oublie la perte en cas de défaut.
+- {{= 3e6*0.45*0.04*0.96 ; 0}} euros | Il manque la racine carrée.
+
+# V6
+L'écart de crédit d'une entreprise est de 240 points de base et le taux de recouvrement supposé de 60 %. Quelle est son intensité de défaut approximative ?
++ {{= 6 ; 1}} % par an | 2,4 % ÷ (1 − 0,60).
+- {{= 4 ; 1}} % par an | Ce calcul divise par le recouvrement au lieu de la perte.
+- {{= 2.4 ; 1}} % par an | Ce calcul suppose un recouvrement nul.
+- {{= 0.96 ; 1}} % par an | On divise par la perte en cas de défaut, on ne multiplie pas.
+
+# V6
+Deux expositions ont des écarts types de 6 et 8, et une corrélation nulle. Quelle est la contribution de la seconde au risque total ?
++ {{= 6.4 ; 1}} | 8² ÷ √(36 + 64).
+- {{= 8 ; 1}} | C'est son risque pris seul, avant diversification.
+- {{= 5 ; 1}} | Le risque total de 10 ne se partage pas en deux parts égales.
+- {{= 4 ; 1}} | C'est ce qu'elle ajoute à un portefeuille qui contient déjà la première : 10 − 6.
+
+# V6
+Une ligne de crédit de 20 millions est tirée à 12. On estime que 60 % du solde disponible serait tiré avant un défaut. La PD est de 2 % et la LGD de 50 %. Quelle est la perte attendue ?
++ {{= (12+0.6*8)*0.02*0.5*1e6 ; 0}} | EAD de 16,8 millions × 2 % × 50 %.
+- {{= 12*0.02*0.5*1e6 ; 0}} | Ce calcul oublie ce que le client tirera avant le défaut.
+- {{= 20*0.02*0.5*1e6 ; 0}} | Tout le disponible n'est pas supposé tiré.
+- {{= (12+0.6*8)*0.02*1e6 ; 0}} | Il manque la perte en cas de défaut.

@@ -1,0 +1,17 @@
+# A8
+Un modèle donne une valeur actuelle des FCFF de 80 sur cinq ans et une valeur terminale de 500 à la fin de l'année 5. Le WACC est de 10 %, la dette nette de 90, le nombre d'actions de 20. Que vaut une action ?
++ {{= (80+500/1.1**5-90)/20 ; 2}} | On actualise la valeur terminale sur cinq ans avant de l'ajouter.
+- {{= (80+500-90)/20 ; 2}} | On a oublié d'actualiser la valeur terminale.
+- {{= (80+500/1.1**5)/20 ; 2}} | On a oublié de retirer la dette nette.
+
+# A8
+Un analyste suppose une croissance perpétuelle de 8 % dans une économie qui croît de 4 % en nominal. Quel est le problème ?
++ L'entreprise finirait par dépasser l'économie entière. | La croissance finale doit rester inférieure à celle de l'économie.
+- La valeur obtenue serait trop faible. | Une croissance trop forte donne une valeur trop élevée.
+- Le modèle ne pourrait plus calculer de valeur terminale. | Il le pourrait tant que le taux dépasse 8 %, et c'est bien le danger.
+
+# A8
+Qu'est-ce qu'une analyse de sensibilité ?
++ L'effet d'une seule hypothèse, les autres restant fixes | On identifie ainsi celle qui mérite le plus de travail.
+- L'effet de plusieurs hypothèses modifiées ensemble | C'est une analyse de scénarios.
+- La recherche de l'hypothèse contenue dans le prix | C'est un modèle inversé (*reverse DCF*).

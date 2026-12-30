@@ -1,0 +1,17 @@
+# A4
+À quelle date le cours d'une action baisse-t-il normalement du montant du dividende ?
++ À la date de détachement | À partir de ce jour, l'acheteur ne touche plus le dividende.
+- À la date d'annonce | Le marché réagit à l'information, mais l'action donne encore droit au dividende.
+- À la date de paiement | Le bénéficiaire est connu depuis longtemps à cette date.
+
+# A4
+Une entreprise a un cours de 50 euros et un EPS de 4 euros. Elle emprunte à 9 % après impôt pour racheter des actions. Que devient l'EPS ?
++ Il baisse. | Le coût de 9 % dépasse le rendement bénéficiaire de 8 %.
+- Il monte. | Il faudrait un coût inférieur à 4 ÷ 50 = 8 %.
+- Il ne change pas. | Il faudrait un coût exactement égal à 8 %.
+
+# A4
+Une action cote 120 euros, avec un PER de 20 et un dividende de 3 euros. Elle est divisée à raison de 4 pour 1. Que valent ensuite le PER et le dividende par action ?
++ 20 et 0,75 euro | Le prix et le bénéfice par action sont divisés par le même nombre.
+- 5 et 0,75 euro | Le bénéfice par action est lui aussi divisé par quatre : le PER ne change pas.
+- 20 et 3 euros | Le dividende total est réparti sur quatre fois plus d'actions.

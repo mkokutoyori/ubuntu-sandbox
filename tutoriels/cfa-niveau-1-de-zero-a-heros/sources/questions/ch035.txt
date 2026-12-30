@@ -1,0 +1,23 @@
+# C9
+Une machine a une valeur comptable de 400 et une valeur fiscale de 280. Le taux d'impôt est de 25 %. Qu'inscrit l'entreprise ?
++ Un impôt différé passif de 30 | (400 − 280) × 25 % : l'impôt évité aujourd'hui sera payé plus tard.
+- Un impôt différé actif de 30 | Pour un actif, il faudrait une valeur comptable **inférieure** à la valeur fiscale.
+- Un impôt différé passif de 120 | C'est la différence temporaire elle-même, avant application du taux.
+
+# C9
+L'impôt exigible est de 80. Pendant l'année, le DTL augmente de 12 et le DTA augmente de 5. Quelle est la charge d'impôt ?
++ 87 | La hausse de la dette d'impôt différé s'ajoute à la charge, celle de l'actif la réduit : 80 + 12 − 5.
+- 97 | Une hausse du DTA réduit la charge, elle ne l'augmente pas.
+- 73 | Les deux signes sont inversés.
+
+# C9
+Une amende n'est jamais déductible. Quelle est sa conséquence ?
++ Un taux effectif supérieur au taux légal, sans impôt différé | La différence est permanente : elle ne se résorbera pas.
+- Un impôt différé actif | Il suppose une déduction future, qui n'arrivera jamais.
+- Un taux effectif égal au taux légal | L'amende réduit le bénéfice comptable sans réduire l'impôt : les deux taux s'écartent.
+
+# C9
+Une entreprise renouvelle sans cesse ses machines, et son DTL grandit chaque année. Comment un analyste le traite-t-il de préférence ?
++ Comme des capitaux propres | On ne s'attend pas à ce qu'il soit payé un jour.
+- Comme une dette | Il le ferait si le DTL devait se résorber.
+- Comme un actif | Un DTL n'est en aucun cas une ressource.

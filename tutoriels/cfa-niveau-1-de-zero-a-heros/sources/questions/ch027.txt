@@ -1,0 +1,23 @@
+# C2
+Un contrat de 500 prévoit 400 de coûts. À la fin de la première année, 100 ont été dépensés, et le client a payé 200. Quel revenu constate-t-on à l'avancement ?
++ 125 | L'avancement se mesure par les coûts : 100 ÷ 400 = 25 %. On inscrit 25 % de 500, quel que soit le montant encaissé.
+- 200 | C'est l'argent encaissé, qui ne décide pas du revenu.
+- 100 | Ce sont les coûts engagés, sans aucune marge.
+
+# C2
+Par rapport à une entreprise identique qui passe tout en charge, une entreprise qui immobilise ses dépenses présente la première année :
++ un flux d'exploitation plus élevé. | La dépense est classée en investissement au lieu de l'exploitation.
+- un résultat net plus faible. | Il est au contraire plus élevé : seule une fraction de la dépense passe en charge.
+- un total d'actifs plus faible. | La dépense figure au bilan, les actifs sont donc plus élevés.
+
+# C2
+Une entreprise allonge la durée d'utilité estimée de ses camions. Comment traiter ce changement ?
++ Seulement à partir de maintenant | C'est un changement d'estimation : il est prospectif.
+- En retraitant les comptes des années passées | Cela vaut pour un changement de méthode ou la correction d'une erreur.
+- Comme une activité abandonnée | Rien n'est vendu ni arrêté.
+
+# C2
+Une plateforme vend pour le compte d'artisans, sans jamais contrôler les objets. Elle encaisse 1 000 et en reverse 880. Quel est son chiffre d'affaires ?
++ 120 | Elle agit comme agent : son revenu est la commission.
+- 1 000 | Ce serait le revenu d'un mandant, qui contrôle le bien avant la vente.
+- 880 | C'est ce qui revient aux artisans.

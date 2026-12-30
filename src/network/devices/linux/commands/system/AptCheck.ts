@@ -1,4 +1,5 @@
 import type { LinuxCommand } from '../LinuxCommand';
+import { parseOptparse } from '../Optparse';
 import { packageHostOf } from './Apt';
 import { sourcesOf, pendingUpgrades, withoutHeld } from '../../packages/AptUpgrade';
 import { archiveVersions } from '../../packages/AptArchive';
@@ -45,26 +46,17 @@ const HELP = [
   '                        installed unattended (0 means disabled)', '',
 ].join('\n');
 
-const OPTIONS = ['--help', '--package-names', '--human-readable', '--no-esm-messages', '--security-updates-unattended'];
-const LETTERS: Readonly<Record<string, string>> = { h: '--help', p: '--package-names' };
+const OPTIONS = [{ long: 'package-names', letter: 'p' }, { long: 'human-readable' }, { long: 'no-esm-messages' }, { long: 'security-updates-unattended' }] as const;
 
 function runAptCheck(host: PackageHost, args: readonly string[]): { output: string; stderr?: string; exitCode: number } {
-  const refused = (message: string) => ({ output: '', stderr: `Usage: ${PROGRAM} [options]\n\n${PROGRAM}: error: ${message}\n`, exitCode: 2 });
-  const chosen = new Set<string>();
-  for (const word of args.filter((arg) => arg.startsWith('-') && arg !== '-')) {
-    const names = word.startsWith('--') ? [word] : [...word.slice(1)].map((letter) => LETTERS[letter] ?? `-${letter}`);
-    for (const name of names) {
-      const matches = OPTIONS.includes(name) ? [name] : OPTIONS.filter((option) => name.startsWith('--') && option.startsWith(name));
-      if (matches.length === 0) return refused(`no such option: ${name}`);
-      if (matches.length > 1) return refused(`ambiguous option: ${name} (${[...matches].sort().join(', ')}?)`);
-      chosen.add(matches[0]);
-    }
-  }
-  if (chosen.has('--help')) return { output: HELP, exitCode: 0 };
-  if (chosen.has('--security-updates-unattended')) return { output: '', exitCode: readAptConfiguration(host.vfs).findInteger('APT::Periodic::Unattended-Upgrade', 0) };
+  const line = parseOptparse(PROGRAM, args, OPTIONS);
+  if (line.kind === 'refused') return { output: '', stderr: line.stderr, exitCode: 2 };
+  const chosen = line.values;
+  if (chosen.has('help')) return { output: HELP, exitCode: 0 };
+  if (chosen.has('security-updates-unattended')) return { output: '', exitCode: readAptConfiguration(host.vfs).findInteger('APT::Periodic::Unattended-Upgrade', 0) };
   const updates = countUpdates(host);
-  if (chosen.has('--package-names')) return { output: '', stderr: updates.names.join('\n'), exitCode: 0 };
-  if (chosen.has('--human-readable')) return { output: humanReadableSummary(updates, !chosen.has('--no-esm-messages')), exitCode: 0 };
+  if (chosen.has('package-names')) return { output: '', stderr: updates.names.join('\n'), exitCode: 0 };
+  if (chosen.has('human-readable')) return { output: humanReadableSummary(updates, !chosen.has('no-esm-messages')), exitCode: 0 };
   return { output: '', stderr: `${updates.names.length};${updates.security}`, exitCode: 0 };
 }
 

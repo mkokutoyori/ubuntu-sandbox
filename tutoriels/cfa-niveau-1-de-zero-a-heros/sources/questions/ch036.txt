@@ -1,0 +1,17 @@
+# C10
+Une entreprise surestime cette année ses dépréciations et ses provisions. Quel est l'effet probable l'an prochain ?
++ Un bénéfice gonflé | Les charges ont été avancées, et les provisions pourront être reprises.
+- Un bénéfice réduit | Il est réduit cette année, pas la suivante.
+- Aucun effet, car ces charges ne coûtent pas d'argent | Elles déplacent le bénéfice d'une année à l'autre, même sans argent.
+
+# C10
+Un dirigeant touchera un bonus si le bénéfice atteint 2 euros par action. Quel élément du triangle de la fraude est décrit ?
++ La pression | C'est une incitation à atteindre un chiffre.
+- L'occasion | Elle viendrait d'un contrôle faible.
+- La justification | Elle est le discours que l'on se tient pour excuser l'acte.
+
+# C10
+Quel constat inquiète le plus sur la qualité du chiffre d'affaires ?
++ Des créances clients qui croissent bien plus vite que les ventes | Les ventes constatées ne se transforment pas en argent.
+- Un flux d'exploitation supérieur au résultat net | C'est plutôt un signe rassurant.
+- Une politique d'amortissement plus rapide que le secteur | Elle est prudente, et ne concerne pas les ventes.

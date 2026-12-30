@@ -1,0 +1,1541 @@
+ls a.txt/x
+ls a.txt/
+ls loop
+ls loop/x
+ls none/x
+ls a.txt/..
+ls -l a.txt/x
+ls -l a.txt/
+ls -l loop
+ls -l loop/x
+ls -l none/x
+ls -l a.txt/..
+ls -d a.txt/x
+ls -d a.txt/
+ls -d loop
+ls -d loop/x
+ls -d none/x
+ls -d a.txt/..
+ls -Ll a.txt/x
+ls -Ll a.txt/
+ls -Ll loop
+ls -Ll loop/x
+ls -Ll none/x
+ls -Ll a.txt/..
+cat a.txt/x
+cat a.txt/
+cat loop
+cat loop/x
+cat none/x
+cat a.txt/..
+tac a.txt/x
+tac a.txt/
+tac loop
+tac loop/x
+tac none/x
+tac a.txt/..
+nl a.txt/x
+nl a.txt/
+nl loop
+nl loop/x
+nl none/x
+nl a.txt/..
+head a.txt/x
+head a.txt/
+head loop
+head loop/x
+head none/x
+head a.txt/..
+tail a.txt/x
+tail a.txt/
+tail loop
+tail loop/x
+tail none/x
+tail a.txt/..
+wc a.txt/x
+wc a.txt/
+wc loop
+wc loop/x
+wc none/x
+wc a.txt/..
+sort a.txt/x
+sort a.txt/
+sort loop
+sort loop/x
+sort none/x
+sort a.txt/..
+uniq a.txt/x
+uniq a.txt/
+uniq loop
+uniq loop/x
+uniq none/x
+uniq a.txt/..
+cut -c1 a.txt/x
+cut -c1 a.txt/
+cut -c1 loop
+cut -c1 loop/x
+cut -c1 none/x
+cut -c1 a.txt/..
+fold a.txt/x
+fold a.txt/
+fold loop
+fold loop/x
+fold none/x
+fold a.txt/..
+fmt a.txt/x
+fmt a.txt/
+fmt loop
+fmt loop/x
+fmt none/x
+fmt a.txt/..
+expand a.txt/x
+expand a.txt/
+expand loop
+expand loop/x
+expand none/x
+expand a.txt/..
+unexpand a.txt/x
+unexpand a.txt/
+unexpand loop
+unexpand loop/x
+unexpand none/x
+unexpand a.txt/..
+paste a.txt/x
+paste a.txt/
+paste loop
+paste loop/x
+paste none/x
+paste a.txt/..
+join a.txt/x b.txt
+join a.txt/ b.txt
+join loop b.txt
+join loop/x b.txt
+join none/x b.txt
+join a.txt/.. b.txt
+comm a.txt/x b.txt
+comm a.txt/ b.txt
+comm loop b.txt
+comm loop/x b.txt
+comm none/x b.txt
+comm a.txt/.. b.txt
+cmp a.txt/x b.txt
+cmp a.txt/ b.txt
+cmp loop b.txt
+cmp loop/x b.txt
+cmp none/x b.txt
+cmp a.txt/.. b.txt
+diff a.txt/x b.txt
+diff a.txt/ b.txt
+diff loop b.txt
+diff loop/x b.txt
+diff none/x b.txt
+diff a.txt/.. b.txt
+diff b.txt a.txt/x
+diff b.txt a.txt/
+diff b.txt loop
+diff b.txt loop/x
+diff b.txt none/x
+diff b.txt a.txt/..
+tsort a.txt/x
+tsort a.txt/
+tsort loop
+tsort loop/x
+tsort none/x
+tsort a.txt/..
+shuf a.txt/x
+shuf a.txt/
+shuf loop
+shuf loop/x
+shuf none/x
+shuf a.txt/..
+od a.txt/x
+od a.txt/
+od loop
+od loop/x
+od none/x
+od a.txt/..
+md5sum a.txt/x
+md5sum a.txt/
+md5sum loop
+md5sum loop/x
+md5sum none/x
+md5sum a.txt/..
+sha256sum a.txt/x
+sha256sum a.txt/
+sha256sum loop
+sha256sum loop/x
+sha256sum none/x
+sha256sum a.txt/..
+cksum a.txt/x
+cksum a.txt/
+cksum loop
+cksum loop/x
+cksum none/x
+cksum a.txt/..
+sum a.txt/x
+sum a.txt/
+sum loop
+sum loop/x
+sum none/x
+sum a.txt/..
+b2sum a.txt/x
+b2sum a.txt/
+b2sum loop
+b2sum loop/x
+b2sum none/x
+b2sum a.txt/..
+base64 a.txt/x
+base64 a.txt/
+base64 loop
+base64 loop/x
+base64 none/x
+base64 a.txt/..
+base32 a.txt/x
+base32 a.txt/
+base32 loop
+base32 loop/x
+base32 none/x
+base32 a.txt/..
+split a.txt/x out
+split a.txt/ out
+split loop out
+split loop/x out
+split none/x out
+split a.txt/.. out
+csplit a.txt/x 1
+csplit a.txt/ 1
+csplit loop 1
+csplit loop/x 1
+csplit none/x 1
+csplit a.txt/.. 1
+pr a.txt/x
+pr a.txt/
+pr loop
+pr loop/x
+pr none/x
+pr a.txt/..
+ptx a.txt/x
+ptx a.txt/
+ptx loop
+ptx loop/x
+ptx none/x
+ptx a.txt/..
+strings a.txt/x
+strings a.txt/
+strings loop
+strings loop/x
+strings none/x
+strings a.txt/..
+dd if=a.txt/x of=/dev/null
+dd if=a.txt/ of=/dev/null
+dd if=loop of=/dev/null
+dd if=loop/x of=/dev/null
+dd if=none/x of=/dev/null
+dd if=a.txt/.. of=/dev/null
+grep a a.txt/x
+grep a a.txt/
+grep a loop
+grep a loop/x
+grep a none/x
+grep a a.txt/..
+grep -r a a.txt/x
+grep -r a a.txt/
+grep -r a loop
+grep -r a loop/x
+grep -r a none/x
+grep -r a a.txt/..
+grep -s a a.txt/x
+grep -s a a.txt/
+grep -s a loop
+grep -s a loop/x
+grep -s a none/x
+grep -s a a.txt/..
+egrep a a.txt/x
+egrep a a.txt/
+egrep a loop
+egrep a loop/x
+egrep a none/x
+egrep a a.txt/..
+sed p a.txt/x
+sed p a.txt/
+sed p loop
+sed p loop/x
+sed p none/x
+sed p a.txt/..
+sed -i p a.txt/x
+sed -i p a.txt/
+sed -i p loop
+sed -i p loop/x
+sed -i p none/x
+sed -i p a.txt/..
+sed -f a.txt/x b.txt
+sed -f a.txt/ b.txt
+sed -f loop b.txt
+sed -f loop/x b.txt
+sed -f none/x b.txt
+sed -f a.txt/.. b.txt
+stat a.txt/x
+stat loop/x
+stat none/x
+stat a.txt/..
+stat -L a.txt/x
+stat -L loop/x
+stat -L none/x
+stat -L a.txt/..
+stat -f a.txt/x
+stat -f a.txt/
+stat -f loop
+stat -f loop/x
+stat -f none/x
+stat -f a.txt/..
+file a.txt/x
+file a.txt/
+file loop
+file loop/x
+file none/x
+file a.txt/..
+du a.txt/x
+du a.txt/
+du loop
+du loop/x
+du none/x
+du a.txt/..
+df a.txt/x
+df a.txt/
+df loop
+df loop/x
+df none/x
+df a.txt/..
+find a.txt/x
+find a.txt/
+find loop
+find loop/x
+find none/x
+find a.txt/..
+find a.txt/x -type f
+find a.txt/ -type f
+find loop -type f
+find loop/x -type f
+find none/x -type f
+find a.txt/.. -type f
+find -L a.txt/x
+find -L a.txt/
+find -L loop
+find -L loop/x
+find -L none/x
+find -L a.txt/..
+readlink a.txt/x
+readlink a.txt/
+readlink loop
+readlink loop/x
+readlink none/x
+readlink a.txt/..
+readlink -v a.txt/x
+readlink -v a.txt/
+readlink -v loop
+readlink -v loop/x
+readlink -v none/x
+readlink -v a.txt/..
+readlink -f a.txt/x
+readlink -f a.txt/
+readlink -f loop
+readlink -f loop/x
+readlink -f none/x
+readlink -f a.txt/..
+readlink -e a.txt/x
+readlink -e a.txt/
+readlink -e loop
+readlink -e loop/x
+readlink -e none/x
+readlink -e a.txt/..
+readlink -m a.txt/x
+readlink -m a.txt/
+readlink -m loop
+readlink -m loop/x
+readlink -m none/x
+readlink -m a.txt/..
+realpath a.txt/x
+realpath a.txt/
+realpath loop
+realpath loop/x
+realpath none/x
+realpath a.txt/..
+realpath -e a.txt/x
+realpath -e a.txt/
+realpath -e loop
+realpath -e loop/x
+realpath -e none/x
+realpath -e a.txt/..
+realpath -m a.txt/x
+realpath -m a.txt/
+realpath -m loop
+realpath -m loop/x
+realpath -m none/x
+realpath -m a.txt/..
+realpath -s a.txt/x
+realpath -s a.txt/
+realpath -s loop
+realpath -s loop/x
+realpath -s none/x
+realpath -s a.txt/..
+tar cf o.tar a.txt/x
+tar cf o.tar a.txt/
+tar cf o.tar loop
+tar cf o.tar loop/x
+tar cf o.tar none/x
+tar cf o.tar a.txt/..
+tar tf a.txt/x
+tar tf a.txt/
+tar tf loop
+tar tf loop/x
+tar tf none/x
+tar tf a.txt/..
+gzip a.txt/x
+gzip a.txt/
+gzip loop
+gzip loop/x
+gzip none/x
+gzip a.txt/..
+gzip -d a.txt/x
+gzip -d a.txt/
+gzip -d loop
+gzip -d loop/x
+gzip -d none/x
+gzip -d a.txt/..
+zcat a.txt/x
+zcat a.txt/
+zcat loop
+zcat loop/x
+zcat none/x
+zcat a.txt/..
+bash a.txt/x
+bash a.txt/
+bash loop
+bash loop/x
+bash none/x
+bash a.txt/..
+sh a.txt/x
+sh a.txt/
+sh loop
+sh loop/x
+sh none/x
+sh a.txt/..
+./a.txt/x
+./a.txt/
+./loop
+./loop/x
+./none/x
+./a.txt/..
+cd a.txt/x
+cd a.txt/
+cd loop
+cd loop/x
+cd none/x
+cd a.txt/..
+. a.txt/x
+. a.txt/
+. loop
+. loop/x
+. none/x
+. a.txt/..
+source a.txt/x
+source a.txt/
+source loop
+source loop/x
+source none/x
+source a.txt/..
+cat < a.txt/x
+cat < a.txt/
+cat < loop
+cat < loop/x
+cat < none/x
+cat < a.txt/..
+test -e a.txt/x
+test -e a.txt/
+test -e loop
+test -e loop/x
+test -e none/x
+test -e a.txt/..
+[ -f a.txt/x ]
+[ -f a.txt/ ]
+[ -f loop ]
+[ -f loop/x ]
+[ -f none/x ]
+[ -f a.txt/.. ]
+[ -d a.txt/x ]
+[ -d a.txt/ ]
+[ -d loop ]
+[ -d loop/x ]
+[ -d none/x ]
+[ -d a.txt/.. ]
+[ -L a.txt/x ]
+[ -L a.txt/ ]
+[ -L loop ]
+[ -L loop/x ]
+[ -L none/x ]
+[ -L a.txt/.. ]
+pushd a.txt/x
+pushd a.txt/
+pushd loop
+pushd loop/x
+pushd none/x
+pushd a.txt/..
+mapfile x < a.txt/x
+mapfile x < a.txt/
+mapfile x < loop
+mapfile x < loop/x
+mapfile x < none/x
+mapfile x < a.txt/..
+exec 3< a.txt/x
+exec 3< a.txt/
+exec 3< loop
+exec 3< loop/x
+exec 3< none/x
+exec 3< a.txt/..
+bash -c "cat < a.txt/x"
+bash -c "cat < a.txt/"
+bash -c "cat < loop"
+bash -c "cat < loop/x"
+bash -c "cat < none/x"
+bash -c "cat < a.txt/.."
+sh -c "cat < a.txt/x"
+sh -c "cat < a.txt/"
+sh -c "cat < loop"
+sh -c "cat < loop/x"
+sh -c "cat < none/x"
+sh -c "cat < a.txt/.."
+sh -c ". ./a.txt/x"
+sh -c ". ./a.txt/"
+sh -c ". ./loop"
+sh -c ". ./loop/x"
+sh -c ". ./none/x"
+sh -c ". ./a.txt/.."
+sh -c "cd a.txt/x"
+sh -c "cd a.txt/"
+sh -c "cd loop"
+sh -c "cd loop/x"
+sh -c "cd none/x"
+sh -c "cd a.txt/.."
+xargs -a a.txt/x echo
+xargs -a a.txt/ echo
+xargs -a loop echo
+xargs -a loop/x echo
+xargs -a none/x echo
+xargs -a a.txt/.. echo
+env -C a.txt/x pwd
+env -C a.txt/ pwd
+env -C loop pwd
+env -C loop/x pwd
+env -C none/x pwd
+env -C a.txt/.. pwd
+more a.txt/x
+more a.txt/
+more loop
+more loop/x
+more none/x
+more a.txt/..
+less a.txt/x
+less a.txt/
+less loop
+less loop/x
+less none/x
+less a.txt/..
+timeout 1 cat a.txt/x
+timeout 1 cat a.txt/
+timeout 1 cat loop
+timeout 1 cat loop/x
+timeout 1 cat none/x
+timeout 1 cat a.txt/..
+cp a.txt/x e/c
+cp a.txt/ e/c
+cp loop e/c
+cp loop/x e/c
+cp none/x e/c
+cp a.txt/.. e/c
+cp -r a.txt/x e/c
+cp -r a.txt/ e/c
+cp -r loop e/c
+cp -r loop/x e/c
+cp -r none/x e/c
+cp -r a.txt/.. e/c
+cp -a a.txt/x e/c
+cp -a a.txt/ e/c
+cp -a loop e/c
+cp -a loop/x e/c
+cp -a none/x e/c
+cp -a a.txt/.. e/c
+mv a.txt/x e/c
+mv a.txt/ e/c
+mv loop e/c
+mv loop/x e/c
+mv none/x e/c
+mv a.txt/.. e/c
+ln a.txt/x e/c
+ln a.txt/ e/c
+ln loop e/c
+ln loop/x e/c
+ln none/x e/c
+ln a.txt/.. e/c
+ln -s a.txt/x e/c
+ln -s a.txt/ e/c
+ln -s loop e/c
+ln -s loop/x e/c
+ln -s none/x e/c
+ln -s a.txt/.. e/c
+install a.txt/x e/c
+install a.txt/ e/c
+install loop e/c
+install loop/x e/c
+install none/x e/c
+install a.txt/.. e/c
+dircolors a.txt/x
+dircolors a.txt/
+dircolors loop
+dircolors loop/x
+dircolors none/x
+dircolors a.txt/..
+date -r a.txt/x
+date -r a.txt/
+date -r loop
+date -r loop/x
+date -r none/x
+date -r a.txt/..
+date -f a.txt/x
+date -f a.txt/
+date -f loop
+date -f loop/x
+date -f none/x
+date -f a.txt/..
+wc --files0-from=a.txt/x
+wc --files0-from=a.txt/
+wc --files0-from=loop
+wc --files0-from=loop/x
+wc --files0-from=none/x
+wc --files0-from=a.txt/..
+du --files0-from=a.txt/x
+du --files0-from=a.txt/
+du --files0-from=loop
+du --files0-from=loop/x
+du --files0-from=none/x
+du --files0-from=a.txt/..
+sort --files0-from=a.txt/x
+sort --files0-from=a.txt/
+sort --files0-from=loop
+sort --files0-from=loop/x
+sort --files0-from=none/x
+sort --files0-from=a.txt/..
+cp --parents a.txt/x e
+cp --parents a.txt/ e
+cp --parents loop e
+cp --parents loop/x e
+cp --parents none/x e
+cp --parents a.txt/.. e
+sync a.txt/x
+sync a.txt/
+sync loop
+sync loop/x
+sync none/x
+sync a.txt/..
+lsattr a.txt/x
+lsattr a.txt/
+lsattr loop/x
+lsattr none/x
+lsattr a.txt/..
+rev a.txt/x
+rev a.txt/
+rev loop
+rev loop/x
+rev none/x
+rev a.txt/..
+col < a.txt/x
+col < a.txt/
+col < loop
+col < loop/x
+col < none/x
+col < a.txt/..
+cksum -a md5 a.txt/x
+cksum -a md5 a.txt/
+cksum -a md5 loop
+cksum -a md5 loop/x
+cksum -a md5 none/x
+cksum -a md5 a.txt/..
+truncate -r a.txt/x b.txt
+truncate -r a.txt/ b.txt
+truncate -r loop b.txt
+truncate -r loop/x b.txt
+truncate -r none/x b.txt
+truncate -r a.txt/.. b.txt
+touch -r a.txt/x b.txt
+touch -r a.txt/ b.txt
+touch -r loop b.txt
+touch -r loop/x b.txt
+touch -r none/x b.txt
+touch -r a.txt/.. b.txt
+chmod --reference=a.txt/x b.txt
+chmod --reference=a.txt/ b.txt
+chmod --reference=loop b.txt
+chmod --reference=loop/x b.txt
+chmod --reference=none/x b.txt
+chmod --reference=a.txt/.. b.txt
+chown --reference=a.txt/x b.txt
+chown --reference=a.txt/ b.txt
+chown --reference=loop b.txt
+chown --reference=loop/x b.txt
+chown --reference=none/x b.txt
+chown --reference=a.txt/.. b.txt
+rm a.txt/x
+rm a.txt/
+rm loop
+rm loop/x
+rm none/x
+rm a.txt/..
+rm -f a.txt/x
+rm -f a.txt/
+rm -f loop
+rm -f loop/x
+rm -f none/x
+rm -f a.txt/..
+rm -r a.txt/x
+rm -r a.txt/
+rm -r loop
+rm -r loop/x
+rm -r none/x
+rm -r a.txt/..
+rm -rf a.txt/x
+rm -rf a.txt/
+rm -rf loop
+rm -rf loop/x
+rm -rf none/x
+rm -rf a.txt/..
+rm -d a.txt/x
+rm -d a.txt/
+rm -d loop
+rm -d loop/x
+rm -d none/x
+rm -d a.txt/..
+rmdir a.txt/x
+rmdir a.txt/
+rmdir loop
+rmdir loop/x
+rmdir none/x
+rmdir a.txt/..
+rmdir -p a.txt/x
+rmdir -p a.txt/
+rmdir -p loop
+rmdir -p loop/x
+rmdir -p none/x
+rmdir -p a.txt/..
+unlink a.txt/x
+unlink a.txt/
+unlink loop
+unlink loop/x
+unlink none/x
+unlink a.txt/..
+mkdir a.txt/x
+mkdir a.txt/
+mkdir loop
+mkdir loop/x
+mkdir none/x
+mkdir a.txt/..
+mkdir -p a.txt/x
+mkdir -p a.txt/
+mkdir -p loop
+mkdir -p loop/x
+mkdir -p none/x
+mkdir -p a.txt/..
+mkdir -m 700 a.txt/x
+mkdir -m 700 a.txt/
+mkdir -m 700 loop
+mkdir -m 700 loop/x
+mkdir -m 700 none/x
+mkdir -m 700 a.txt/..
+touch a.txt/x
+touch a.txt/
+touch loop
+touch loop/x
+touch none/x
+touch a.txt/..
+touch -c a.txt/x
+touch -c a.txt/
+touch -c loop
+touch -c loop/x
+touch -c none/x
+touch -c a.txt/..
+touch -h a.txt/x
+touch -h a.txt/
+touch -h loop
+touch -h loop/x
+touch -h none/x
+touch -h a.txt/..
+chmod 644 a.txt/x
+chmod 644 a.txt/
+chmod 644 loop
+chmod 644 loop/x
+chmod 644 none/x
+chmod 644 a.txt/..
+chmod -R 644 a.txt/x
+chmod -R 644 a.txt/
+chmod -R 644 loop
+chmod -R 644 loop/x
+chmod -R 644 none/x
+chmod -R 644 a.txt/..
+chmod -f 644 a.txt/x
+chmod -f 644 a.txt/
+chmod -f 644 loop
+chmod -f 644 loop/x
+chmod -f 644 none/x
+chmod -f 644 a.txt/..
+chmod -v 644 a.txt/x
+chmod -v 644 a.txt/
+chmod -v 644 loop
+chmod -v 644 loop/x
+chmod -v 644 none/x
+chmod -v 644 a.txt/..
+chown 1000 a.txt/x
+chown 1000 a.txt/
+chown 1000 loop
+chown 1000 loop/x
+chown 1000 none/x
+chown 1000 a.txt/..
+chown -h 1000 a.txt/x
+chown -h 1000 a.txt/
+chown -h 1000 loop
+chown -h 1000 loop/x
+chown -h 1000 none/x
+chown -h 1000 a.txt/..
+chown -R 1000 a.txt/x
+chown -R 1000 a.txt/
+chown -R 1000 loop
+chown -R 1000 loop/x
+chown -R 1000 none/x
+chown -R 1000 a.txt/..
+chgrp 1000 a.txt/x
+chgrp 1000 a.txt/
+chgrp 1000 loop
+chgrp 1000 loop/x
+chgrp 1000 none/x
+chgrp 1000 a.txt/..
+truncate -s 1 a.txt/x
+truncate -s 1 a.txt/
+truncate -s 1 loop
+truncate -s 1 loop/x
+truncate -s 1 none/x
+truncate -s 1 a.txt/..
+truncate -c -s 1 a.txt/x
+truncate -c -s 1 a.txt/
+truncate -c -s 1 loop
+truncate -c -s 1 loop/x
+truncate -c -s 1 none/x
+truncate -c -s 1 a.txt/..
+shred a.txt/x
+shred a.txt/
+shred loop
+shred loop/x
+shred none/x
+shred a.txt/..
+shred -u a.txt/x
+shred -u a.txt/
+shred -u loop
+shred -u loop/x
+shred -u none/x
+shred -u a.txt/..
+cp b.txt a.txt/x
+cp b.txt a.txt/
+cp b.txt loop
+cp b.txt loop/x
+cp b.txt none/x
+cp b.txt a.txt/..
+cp b.txt e a.txt/x
+cp b.txt e a.txt/
+cp b.txt e loop
+cp b.txt e loop/x
+cp b.txt e none/x
+cp b.txt e a.txt/..
+cp -t a.txt/x b.txt
+cp -t a.txt/ b.txt
+cp -t loop b.txt
+cp -t loop/x b.txt
+cp -t none/x b.txt
+cp -t a.txt/.. b.txt
+cp -T b.txt a.txt/x
+cp -T b.txt a.txt/
+cp -T b.txt loop
+cp -T b.txt loop/x
+cp -T b.txt none/x
+cp -T b.txt a.txt/..
+cp -r d a.txt/x
+cp -r d a.txt/
+cp -r d loop
+cp -r d loop/x
+cp -r d none/x
+cp -r d a.txt/..
+cp -f b.txt a.txt/x
+cp -f b.txt a.txt/
+cp -f b.txt loop
+cp -f b.txt loop/x
+cp -f b.txt none/x
+cp -f b.txt a.txt/..
+mv b.txt a.txt/x
+mv b.txt a.txt/
+mv b.txt loop
+mv b.txt loop/x
+mv b.txt none/x
+mv b.txt a.txt/..
+mv d a.txt/x
+mv d a.txt/
+mv d loop
+mv d loop/x
+mv d none/x
+mv d a.txt/..
+mv b.txt e a.txt/x
+mv b.txt e a.txt/
+mv b.txt e loop
+mv b.txt e loop/x
+mv b.txt e none/x
+mv b.txt e a.txt/..
+mv -t a.txt/x b.txt
+mv -t a.txt/ b.txt
+mv -t loop b.txt
+mv -t loop/x b.txt
+mv -t none/x b.txt
+mv -t a.txt/.. b.txt
+mv -T b.txt a.txt/x
+mv -T b.txt a.txt/
+mv -T b.txt loop
+mv -T b.txt loop/x
+mv -T b.txt none/x
+mv -T b.txt a.txt/..
+ln b.txt a.txt/x
+ln b.txt a.txt/
+ln b.txt loop
+ln b.txt loop/x
+ln b.txt none/x
+ln b.txt a.txt/..
+ln -s b.txt a.txt/x
+ln -s b.txt a.txt/
+ln -s b.txt loop
+ln -s b.txt loop/x
+ln -s b.txt none/x
+ln -s b.txt a.txt/..
+ln -sf b.txt a.txt/x
+ln -sf b.txt a.txt/
+ln -sf b.txt loop
+ln -sf b.txt loop/x
+ln -sf b.txt none/x
+ln -sf b.txt a.txt/..
+ln -t a.txt/x b.txt
+ln -t a.txt/ b.txt
+ln -t loop b.txt
+ln -t loop/x b.txt
+ln -t none/x b.txt
+ln -t a.txt/.. b.txt
+ln -T b.txt a.txt/x
+ln -T b.txt a.txt/
+ln -T b.txt loop
+ln -T b.txt loop/x
+ln -T b.txt none/x
+ln -T b.txt a.txt/..
+link b.txt a.txt/x
+link b.txt a.txt/
+link b.txt loop
+link b.txt loop/x
+link b.txt none/x
+link b.txt a.txt/..
+link a.txt/x l2
+link a.txt/ l2
+link loop l2
+link loop/x l2
+link none/x l2
+link a.txt/.. l2
+install b.txt a.txt/x
+install b.txt a.txt/
+install b.txt loop
+install b.txt loop/x
+install b.txt none/x
+install b.txt a.txt/..
+install -d a.txt/x
+install -d a.txt/
+install -d loop
+install -d loop/x
+install -d none/x
+install -d a.txt/..
+install -t a.txt/x b.txt
+install -t a.txt/ b.txt
+install -t loop b.txt
+install -t loop/x b.txt
+install -t none/x b.txt
+install -t a.txt/.. b.txt
+mkfifo a.txt/x
+mkfifo a.txt/
+mkfifo loop
+mkfifo loop/x
+mkfifo none/x
+mkfifo a.txt/..
+mknod a.txt/x p
+mknod a.txt/ p
+mknod loop p
+mknod loop/x p
+mknod none/x p
+mknod a.txt/.. p
+mktemp a.txt/xXXXX
+mktemp a.txt/XXXX
+mktemp loop/xXXXX
+mktemp none/xXXXX
+mktemp a.txt/..XXXX
+mktemp -p a.txt/x fXXXX
+mktemp -p a.txt/ fXXXX
+mktemp -p loop fXXXX
+mktemp -p loop/x fXXXX
+mktemp -p none/x fXXXX
+mktemp -p a.txt/.. fXXXX
+mktemp -d a.txt/x/XXXX
+mktemp -d a.txt//XXXX
+mktemp -d loop/XXXX
+mktemp -d loop/x/XXXX
+mktemp -d none/x/XXXX
+mktemp -d a.txt/../XXXX
+echo a > a.txt/x
+echo a > a.txt/
+echo a > loop
+echo a > loop/x
+echo a > none/x
+echo a > a.txt/..
+echo a >> a.txt/x
+echo a >> a.txt/
+echo a >> loop
+echo a >> loop/x
+echo a >> none/x
+echo a >> a.txt/..
+echo a 2> a.txt/x
+echo a 2> a.txt/
+echo a 2> loop
+echo a 2> loop/x
+echo a 2> none/x
+echo a 2> a.txt/..
+echo a &> a.txt/x
+echo a &> a.txt/
+echo a &> loop
+echo a &> loop/x
+echo a &> none/x
+echo a &> a.txt/..
+exec 3> a.txt/x
+exec 3> a.txt/
+exec 3> loop
+exec 3> loop/x
+exec 3> none/x
+exec 3> a.txt/..
+: <> a.txt/x
+: <> a.txt/
+: <> loop
+: <> loop/x
+: <> none/x
+: <> a.txt/..
+sh -c "echo a > a.txt/x"
+sh -c "echo a > a.txt/"
+sh -c "echo a > loop"
+sh -c "echo a > loop/x"
+sh -c "echo a > none/x"
+sh -c "echo a > a.txt/.."
+tee a.txt/x < b.txt
+tee a.txt/ < b.txt
+tee loop < b.txt
+tee loop/x < b.txt
+tee none/x < b.txt
+tee a.txt/.. < b.txt
+tee -a a.txt/x < b.txt
+tee -a a.txt/ < b.txt
+tee -a loop < b.txt
+tee -a loop/x < b.txt
+tee -a none/x < b.txt
+tee -a a.txt/.. < b.txt
+dd if=b.txt of=a.txt/x
+dd if=b.txt of=a.txt/
+dd if=b.txt of=loop
+dd if=b.txt of=loop/x
+dd if=b.txt of=none/x
+dd if=b.txt of=a.txt/..
+sort b.txt -o a.txt/x
+sort b.txt -o a.txt/
+sort b.txt -o loop
+sort b.txt -o loop/x
+sort b.txt -o none/x
+sort b.txt -o a.txt/..
+split b.txt a.txt/x
+split b.txt a.txt/
+split b.txt loop
+split b.txt loop/x
+split b.txt none/x
+split b.txt a.txt/..
+sed -n "w a.txt/x" b.txt
+sed -n "w a.txt/" b.txt
+sed -n "w loop" b.txt
+sed -n "w loop/x" b.txt
+sed -n "w none/x" b.txt
+sed -n "w a.txt/.." b.txt
+tar cf a.txt/x b.txt
+tar cf a.txt/ b.txt
+tar cf loop b.txt
+tar cf loop/x b.txt
+tar cf none/x b.txt
+tar cf a.txt/.. b.txt
+tar xf b.txt -C a.txt/x
+tar xf b.txt -C a.txt/
+tar xf b.txt -C loop
+tar xf b.txt -C loop/x
+tar xf b.txt -C none/x
+tar xf b.txt -C a.txt/..
+gzip -c b.txt > a.txt/x
+gzip -c b.txt > a.txt/
+gzip -c b.txt > loop
+gzip -c b.txt > loop/x
+gzip -c b.txt > none/x
+gzip -c b.txt > a.txt/..
+flock a.txt/x true
+flock a.txt/ true
+flock loop true
+flock loop/x true
+flock none/x true
+flock a.txt/.. true
+bash -c "echo a > a.txt/x"
+bash -c "echo a > a.txt/"
+bash -c "echo a > loop"
+bash -c "echo a > loop/x"
+bash -c "echo a > none/x"
+bash -c "echo a > a.txt/.."
+find d -fprint a.txt/x
+find d -fprint a.txt/
+find d -fprint loop
+find d -fprint loop/x
+find d -fprint none/x
+find d -fprint a.txt/..
+chattr +i a.txt/x
+chattr +i a.txt/
+chattr +i loop/x
+chattr +i none/x
+chattr +i a.txt/..
+mkdir -p dang/x
+mkdir dang/x
+mkdir dang
+mkdir -p dang
+mkdir -p dang/
+mkdir dang/
+mkdir new/
+mkdir -p d/../n1/n2
+touch dang/x
+touch new/
+touch -h dang
+touch dang
+touch dangdir
+cp b.txt dang/x
+cp b.txt dang
+cp b.txt dangdir
+cp b.txt new/
+cp b.txt dang/
+mv b.txt new/
+mv d new/
+mv b.txt dang/x
+mv b.txt dang/
+ln -s b.txt new/
+ln b.txt new/
+ln -s b.txt dang/
+ln -t dang b.txt
+ln -t b.txt b.txt
+ln -t none b.txt
+ln -sf b.txt dang/x
+echo x > new/
+echo x > dang/x
+echo x > dangdir
+echo x > dang; cat target
+echo x >> dangdir
+tee new/ < b.txt
+sort -o new/ b.txt
+truncate -s 1 new/
+truncate -s 1 dangdir
+truncate -c -s 1 dangdir
+truncate -c -s 1 dang
+mkfifo new/
+mknod new/ p
+install -d dang/x
+install -d dang
+install -d new/
+install b.txt new/
+install b.txt dang
+install -t dang b.txt
+install -t new/ b.txt
+cat none/
+cat none/..
+cat none/../a.txt
+ls none/..
+ls none/../a.txt
+ls dlink/..
+ls dlink/../a.txt
+ls d/none/..
+cat dlink/../a.txt
+cat d/../a.txt
+cat d/../a.txt/
+cat ../pathlab/a.txt
+stat -c %n none/..
+rm none/../a.txt
+cp none/../a.txt e/c
+cp b.txt none/../new
+touch none/../new
+mkdir none/../new
+mkdir -p none/../new
+mv b.txt none/../new
+echo x > none/../new
+cat < none/../a.txt
+cat < none/..
+cd none/..
+cd none/../d
+cd d/none/..
+cd dlink/..
+pushd none/..
+test -e none/..; echo $?
+test -e none/../a.txt; echo $?
+[ -f dlink/../a.txt ]; echo $?
+find none/..
+find dlink/.. -maxdepth 0
+grep hi none/../a.txt
+head none/../a.txt
+wc none/../a.txt
+sed p none/../a.txt
+source none/../a.txt
+bash none/../a.txt
+./none/../a.txt
+readlink -f none/..
+readlink -f none/../a.txt
+readlink -e none/..
+readlink -m none/..
+realpath none/..
+realpath -m none/..
+realpath -s none/..
+realpath -L none/..
+realpath d/none/..
+rmdir none/..
+rmdir d/..
+rm -r none/..
+rm -r d/none/x
+ls -d dang/
+ls dang/
+ls -l dang
+ls -l dang/
+cat dang/
+cat dang
+cat dang/x
+cat dangdir
+stat -c %n dang/
+rm dang/
+rm none/
+rm b.txt/
+rm loop/
+rm dlink/
+rm -r dlink/
+rm d/
+rmdir dlink/
+rmdir dlink
+rmdir dang/
+unlink dlink/
+unlink b.txt/
+chmod 644 dang
+chmod 644 dang/
+chmod 644 dang/x
+chmod 644 dangdir
+chown 1000 dang
+chown 1000 dang/
+diff none/../a.txt b.txt
+tar cf o.tar none/../a.txt
+du none/..
+du dlink/..
+df none/..
+realpath -s none/x/y
+realpath -se none/x
+realpath -s none/
+realpath none/
+realpath none
+realpath -L dlink/..
+realpath -L dlink/../a.txt
+realpath dlink/..
+realpath -s dlink/..
+realpath -s d/none/..
+realpath -m loop/..
+realpath -m dang/x
+realpath dang
+realpath dang/
+realpath -e dang
+realpath a.txt/.
+realpath d/.
+realpath -s a.txt/.
+readlink -f none/
+readlink -f dang
+readlink -f dang/x
+readlink -vf none/x
+readlink -vf a.txt/x
+readlink -ve loop
+readlink -vf loop
+ln -s ../a.txt d/s/up; cat d/s/up; cat dlink/up
+ln -s ../../b.txt d/s/upup; cat dlink/upup; realpath dlink/upup
+ls -L dang
+ls -H dang
+ls -H loop
+ls dang
+ls -F dang
+ls dangdir
+cp -r d dang
+cp -r d dlink
+cp -rT b.txt dlink
+cp -P loop e/c; readlink e/c
+cp dang e/c
+mv d dang
+mv dang e/c; readlink e/c
+rm dang; readlink dang; echo $?
+rm loop; readlink loop; echo $?
+rm -v loop
+rm -f loop/x none/x a.txt/x; echo $?
+rm -r a.txt/.
+rm -r d/.
+rm -rf none/..
+rm -d d/..
+tar cf o.tar d/../a.txt; tar tf o.tar
+tar cf o.tar ./a.txt; tar tf o.tar
+tar cf o.tar a.txt/; tar tf o.tar
+tar cf o.tar d/; tar tf o.tar
+tar cf o.tar loop; tar tf o.tar
+tar cf o.tar dang; tar tf o.tar
+tar chf o.tar dang
+tar chf o.tar loop
+cp --parents d/a.txt e; ls e
+cp --parents none e
+cp --parents dlink/../a.txt e
+gzip -k dang
+gzip -c a.txt/
+gunzip a.txt/x
+gunzip none/x
+gunzip none/x.gz
+gzip -t a.txt/x
+echo x > loop/
+echo x > a.txt/
+cat < dang
+cat < new/
+cat a.txt/.
+cat ./a.txt
+cat .//a.txt
+cat d//../a.txt
+ls -d d/..
+ls -d d/../
+ls -d a.txt/.
+ls a.txt/x b.txt none/x
+cat a.txt/x b.txt loop
+sed -n "w dang/x" b.txt
+sed -n "w new/" b.txt
+sed -n "w dang" b.txt; cat target
+sed -i s/hi/ho/ a.txt/x b.txt; cat b.txt
+flock new/ true
+flock dang true; ls target
+flock d true
+find none/x a.txt -maxdepth 0
+find -L dang -maxdepth 0
+find -H loop
+find b.txt -newer a.txt/x
+find b.txt -samefile loop
+find b.txt -samefile none/x
+find -files0-from a.txt/x
+[ a.txt/x -nt b.txt ]; echo $?
+[ -e loop ]; echo $?
+[ -L loop ]; echo $?
+[ -e dang ]; echo $?
+[ -L dang/ ]; echo $?
+[ -e a.txt/ ]; echo $?
+[ -e a.txt/. ]; echo $?
+[ -d d/ ]; echo $?
+xargs echo < a.txt/x
+echo b.txt | xargs ./a.txt/x
+env ./a.txt/x
+env ./none/x
+env ./loop
+timeout 1 ./a.txt/x
+nice ./a.txt/x
+command ./a.txt/x
+exec ./a.txt/x
+bash -c ./a.txt/x
+sh -c ./a.txt/x
+sh -c ./loop
+sh -c "echo a > new/"
+sh -c "cd none/.."
+bash dang
+bash d
+while read l; do echo $l; done < a.txt/x
+for f in a.txt/*; do echo $f; done
+echo a.txt/*
+echo dlink/../*
+echo none/../*
+echo d/../a*
+ls a.txt/*
+cd d; cat ../a.txt
+cd dlink; cat ../a.txt; pwd; cd ..; pwd
+cd dlink; ls ..
+cd -P dlink; pwd
+cd d/s; cat ../../b.txt
+cd a.txt
+cd dang
+cd none
+mkdir a.txt/x/y
+mkdir -p a.txt/x/y
+mkdir -p none/x/../y; ls none
+mkdir -pv n1/n2
+mkdir -p d/a.txt/z
+rmdir none/x/
+rmdir d/
+rmdir a.txt
+install -D b.txt none/x/y; ls none/x
+install -D b.txt a.txt/x/y
+install -d n1/n2; ls n1
+install -v -d n1/n2
+chown 1000 dangdir
+chmod 644 b.txt a.txt/x loop none/x
+truncate -s 1 dang; stat -c %s target
+touch dang; ls target
+touch loop/
+touch new/x
+tee dangdir < b.txt
+tee dang < b.txt; cat target
+dd if=b.txt of=new/
+dd if=b.txt of=dangdir
+dd if=loop
+sort -o dangdir b.txt
+split b.txt none/../out
+csplit a.txt 2 -f a.txt/x
+shuf b.txt -o a.txt/x
+uniq b.txt a.txt/x
+diff d a.txt/x
+cmp b.txt loop
+head -n1 a.txt/x b.txt
+tail -n1 a.txt/x b.txt
+tail -c1 loop
+wc b.txt a.txt/x
+file dang
+file dang/
+file dlink/../a.txt
+du dang
+stat -c %n loop dang
+stat -L dang
+test -f loop/x; echo $?
+cp -f b.txt dang; readlink dang
+cp -f b.txt loop; cat loop
+cp -f b.txt dang/
+cp --remove-destination b.txt dang; cat dang
+cp b.txt link; cat a.txt; readlink link
+cp -r d dang/
+cp -r d new/; ls -1 new
+cp d/a.txt b.txt dang
+cp a.txt b.txt dang/
+cp -L dang e
+cp -rL dang e
+cp -r dang e; readlink e/dang
+ln -s .. d/up; cp -rL d e/c
+ln -s ../d d/me; cp -rL d e/c
+cp -r d dlink/
+mv d dang/
+mv b.txt d/a.txt/
+mv -T b.txt new/
+mv a.txt b.txt dang/
+mv dlink/ e/c
+mv dang/ e/c
+rm -f dang/; echo $?
+rm -f a.txt/; echo $?
+rm new/
+rm -r dang/
+rm -rf dang/; echo $?
+rmdir loop/
+rmdir link/
+rmdir dang
+unlink link/
+unlink loop/
+unlink dang
+unlink new/
+gzip link
+gzip -k link
+gzip -c link | wc -c
+gzip -c dang
+gzip -f link; ls -1
+gzip -t link
+gunzip link
+ln -s ../b.txt e/up; cd e; cat up; cat ../dlink/../a.txt
+ln -s ../../e d/s/toe; ls -d dlink/toe/.; echo x > dlink/toe/f; cat e/f
+ln -s ../b.txt d/bb; ln -s ../d e/dd; cat e/dd/bb
+sh -c "cd dlink/..; pwd"
+sh -c "cd -P dlink/..; pwd"
+sh -c "cd a.txt"
+sh -c "cd d/s; cd ..; pwd"
+sh -c "./d"
+sh -c "./b.txt"
+sh d
+install b.txt dang; readlink dang
+install b.txt loop; cat loop
+touch -h dang; echo $?
+touch -c dang; echo $?
+touch -c loop; echo $?
+touch -c a.txt/x; echo $?
+truncate -c -s 1 none/x; echo $?
+rm -rf dlink/; echo $?; ls -1 d/s dlink
+rm -f loop/; echo $?
+rm -d dlink/
+rm -d link/
+rm -r link/
+mv d loop/
+mv b.txt loop/
+mv loop/ e/c
+mv link/ e/c
+mv dlink/ new
+mv dlink/ e
+cp -r d loop/
+cp -r dlink/ e/c; ls -1 e/c
+cp -r dlink e/c; readlink e/c
+cp dlink/up e
+find link -samefile a.txt
+find a.txt -samefile link
+find b.txt -newer dang
+find -L b.txt -newer dang
+touch -d 2001-01-01 b.txt; find -H b.txt -newer link
+touch -d 2031-01-01 b.txt; find -H b.txt -newer link
+touch -r dang b.txt
+touch -h -r dang b.txt; echo $?
+install b.txt dang/
+install -d dang/
+install -d link/
+install -d loop/
+mkdir loop/
+mkdir -p loop/
+mkdir -p dlink/z; ls -1 d/s
+mkdir dlink/z; ls -1 d/s
+exec ./none/x
+exec ./loop
+exec ./d
+exec ./b.txt
+command ./none/x
+command ./loop
+command ./d
+command ./b.txt
+eval ./a.txt/x
+builtin ./a.txt/x
+./a.txt/x; echo $?
+. ./a.txt/x
+. ./none/x
+. dang
+. ./d
+wc b.txt loop a.txt
+wc -l none/x b.txt
+head -n1 b.txt loop a.txt
+cat b.txt loop a.txt/x empty
+cp -r d d
+cp -r d d/n; ls -1 d/n
+cp -r d d/s
+cp -r . e
+cp -rL dlink e/c; ls -1 e/c
+mkdir d/t; ln -s ../t d/t/l; cp -rL d e/c; ls -1 e/c
+touch -d yesterday /dev/null
+touch /dev/null
+touch -d yesterday /etc/passwd
+touch /etc/passwd
+touch -h -d yesterday link; echo $?
+touch -r none b.txt
+touch -r b.txt a.txt/x

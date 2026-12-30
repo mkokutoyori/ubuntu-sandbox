@@ -1,0 +1,70 @@
+== nothing written
+
+  COUNT(*)
+----------
+         0
+== one row in each
+
+SEGTYPE      EXTENTS     BLOCKS   SEGFILE#   SEGRFNO#        TS#     CON_ID N
+--------- ---------- ---------- ---------- ---------- ---------- ---------- ------
+DATA               1        128        201          1          3          0 serial
+DATA               1        128        201          1          3          0 serial
+INDEX              1        128        201          1          3          0 serial
+== many rows
+
+SEGTYPE      EXTENTS     BLOCKS
+--------- ---------- ----------
+DATA               1        128
+DATA               3        384
+INDEX              1        128
+== g3
+
+SEGTYPE      EXTENTS     BLOCKS
+--------- ---------- ----------
+DATA               1        128
+DATA               1        128
+DATA               3        384
+INDEX              1        128
+INDEX              1        128
+INDEX              1        128
+LOB_DATA           1        128
+== rollback
+
+SEGTYPE      EXTENTS     BLOCKS
+--------- ---------- ----------
+DATA               1        128
+DATA               3        384
+INDEX              1        128
+INDEX              1        128
+INDEX              1        128
+LOB_DATA           1        128
+== again then commit
+
+SEGTYPE      EXTENTS     BLOCKS
+--------- ---------- ----------
+DATA               1        128
+DATA               3        384
+INDEX              1        128
+INDEX              1        128
+INDEX              1        128
+LOB_DATA           1        128
+== delete
+
+SEGTYPE      EXTENTS     BLOCKS
+--------- ---------- ----------
+DATA               1        128
+DATA               3        384
+INDEX              1        128
+INDEX              1        128
+INDEX              1        128
+LOB_DATA           1        128
+== truncate
+
+SEGTYPE      EXTENTS     BLOCKS
+--------- ---------- ----------
+DATA               1        128
+INDEX              1        128
+INDEX              1        128
+LOB_DATA           1        128
+== truncate g3
+== a new session sees none

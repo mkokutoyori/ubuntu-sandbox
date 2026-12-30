@@ -81,7 +81,7 @@ async function lab(routerOspf: readonly string[], options: { defaultRoute?: bool
 const config = (r1: CiscoRouter, lines: readonly string[]) =>
   type(r1, ['configure terminal', 'router ospf 1', ...lines, 'end']);
 
-const externalDetail = (router: CiscoRouter) => router.executeCommand('show ip ospf database external detail');
+const externalDetail = (router: CiscoRouter) => router.executeCommand('show ip ospf database external');
 const ospfRoutes = (router: CiscoRouter) => router.executeCommand('show ip route ospf');
 const summaryExternalCount = async (router: CiscoRouter) =>
   /Type-5 Ext\s+(\d+)/.exec(await router.executeCommand('show ip ospf database database-summary'))?.[1];
@@ -266,10 +266,10 @@ describe('show ip ospf database', () => {
     expect(await r2.executeCommand('show ip ospf database')).not.toContain('Type-5');
   });
 
-  it('le detail ecrit Metric: et TOS: 0 comme le manuel', async () => {
+  it('le detail ecrit Metric: et MTID: 0 comme la capture IOS', async () => {
     const { r2 } = await lab(['default-information originate']);
     const detail = await externalDetail(r2);
-    expect(detail).toContain('TOS: 0');
+    expect(detail).toContain('MTID: 0');
     expect(detail).toContain('Metric: 10');
     expect(detail).not.toContain('MTRIC');
   });

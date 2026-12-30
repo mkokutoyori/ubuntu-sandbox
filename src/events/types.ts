@@ -197,11 +197,13 @@ export interface PortFrameDroppedPayload extends PortRef {
 export type PortLinkState = 'up' | 'down' | 'admin-down';
 export interface PortLinkUpPayload extends PortRef {
   previousState?: PortLinkState;
+  protocolOnly?: boolean;
 }
 export interface PortLinkDownPayload extends PortRef {
   /** True when the operator shut the port, false for a carrier loss. */
   adminDown?: boolean;
   previousState?: PortLinkState;
+  protocolOnly?: boolean;
 }
 
 export interface PortIpChangedPayload extends PortRef {

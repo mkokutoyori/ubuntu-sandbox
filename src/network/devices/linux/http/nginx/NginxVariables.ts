@@ -1,9 +1,15 @@
+import { opensslDate } from '@/network/crypto/openssl/OpenSslText';
+import { rfc2253DistinguishedName } from '@/network/pki/der/DistinguishedName';
+import { certToPem } from '@/network/pki/pem';
+import { certificateThumbprint } from '@/network/pki/thumbprint';
+import type { X509Certificate } from '@/network/pki/X509Certificate';
 import type { HttpMessage } from '@/network/http/semantics/types';
 
 export interface NginxVariableContext {
   readonly request: HttpMessage;
   readonly clientIp: string;
   readonly secure: boolean;
+  readonly now: Date;
   readonly serverName: string;
   readonly serverPort: number;
   readonly upstream: { readonly host: string; readonly port: number } | null;
@@ -24,7 +30,8 @@ const FIXED_NAMES: ReadonlySet<string> = new Set([
   'document_root', 'request_filename', 'server_protocol', 'content_type', 'content_length', 'binary_remote_addr',
   'time_local', 'time_iso8601', 'request', 'status', 'body_bytes_sent', 'bytes_sent', 'remote_user', 'msec', 'request_time',
   'ssl_protocol', 'ssl_cipher', 'ssl_server_name', 'ssl_session_reused', 'ssl_client_verify', 'ssl_client_s_dn', 'ssl_client_i_dn',
-  'ssl_client_serial', 'ssl_client_cert',
+  'ssl_client_serial', 'ssl_client_cert', 'ssl_client_raw_cert', 'ssl_client_escaped_cert', 'ssl_client_fingerprint',
+  'ssl_client_v_start', 'ssl_client_v_end', 'ssl_client_v_remain',
 ]);
 
 let userVariables: ReadonlySet<string> = new Set();
@@ -110,6 +117,24 @@ function binaryAddress(address: string): string {
   return octets.length === 4 && octets.every((octet) => Number.isInteger(octet)) ? String.fromCharCode(...octets) : address;
 }
 
+const DAY_IN_MS = 86_400_000;
+
+function clientCertificateVariable(name: string, certificate: X509Certificate, now: Date): string | null {
+  switch (name) {
+    case 'ssl_client_s_dn': return rfc2253DistinguishedName(certificate.subject);
+    case 'ssl_client_i_dn': return rfc2253DistinguishedName(certificate.issuer);
+    case 'ssl_client_serial': return certificate.serialNumber.toUpperCase();
+    case 'ssl_client_raw_cert': return certToPem(certificate);
+    case 'ssl_client_cert': return certToPem(certificate).slice(0, -1).replace(/\n/g, '\n\t');
+    case 'ssl_client_escaped_cert': return encodeURIComponent(certToPem(certificate)).replace(/[!'()*]/g, (char) => `%${char.charCodeAt(0).toString(16).toUpperCase()}`);
+    case 'ssl_client_fingerprint': return certificateThumbprint(certificate).toLowerCase();
+    case 'ssl_client_v_start': return opensslDate(certificate.notBefore);
+    case 'ssl_client_v_end': return opensslDate(certificate.notAfter);
+    case 'ssl_client_v_remain': return String(Math.max(0, Math.floor((certificate.notAfter - now.getTime()) / DAY_IN_MS)));
+    default: return null;
+  }
+}
+
 function resolve(name: string, ctx: NginxVariableContext): string | null {
   const captured = ctx.captures?.get(name);
   if (captured !== undefined) return captured;
@@ -155,11 +180,8 @@ function resolve(name: string, ctx: NginxVariableContext): string | null {
     case 'ssl_server_name': return ctx.tls?.serverName ?? '';
     case 'ssl_session_reused': return ctx.tls === undefined ? '' : ctx.tls.sessionReused ? 'r' : '.';
     case 'ssl_client_verify': return ctx.tls === undefined ? '' : ctx.tls.clientCertificate === null ? 'NONE' : ctx.tls.clientVerified ? 'SUCCESS' : `FAILED:${ctx.tls.clientVerifyReason ?? 'unknown'}`;
-    case 'ssl_client_s_dn': return ctx.tls?.clientCertificate?.subject ?? '';
-    case 'ssl_client_i_dn': return ctx.tls?.clientCertificate?.issuer ?? '';
-    case 'ssl_client_serial': return ctx.tls?.clientCertificate?.serialNumber.toUpperCase() ?? '';
-    case 'ssl_client_cert': return '';
     default:
+      if (name.startsWith('ssl_client_')) return ctx.tls?.clientCertificate ? clientCertificateVariable(name, ctx.tls.clientCertificate, ctx.now) : '';
       if (name.startsWith('arg_')) return queryArgument(ctx.args ?? requestArgs(ctx.request.target), name.slice(4));
       if (name.startsWith('cookie_')) return cookieValue(headers.get('Cookie') ?? '', name.slice(7));
       return name.startsWith('http_') ? (headers.get(name.slice(5).replace(/_/g, '-')) ?? '') : null;

@@ -350,6 +350,8 @@ export const RADIUS_DICTIONARY_BY_TYPE: ReadonlyMap<number, RadiusAttrDef> = new
 
 export const CISCO_VENDOR_ID = 9;
 export const MICROSOFT_VENDOR_ID = 311;
+export const ALTIGA_VENDOR_ID = 3076;
+export const ALTIGA_PRIVILEGE_LEVEL = 220;
 export const FREERADIUS_VENDOR_ID = 11344;
 export const FORTINET_VENDOR_ID = 12356;
 export const FORTINET_GROUP_NAME = 1;
@@ -421,6 +423,7 @@ export const RADIUS_VSA_DICTIONARY: readonly RadiusVsaDef[] = [
   // e.g. "shell:priv-lvl=15" for privilege-level authorization.
   { vendorId: CISCO_VENDOR_ID, vendorType: 1, name: 'cisco-avpair', displayName: 'Cisco-AVPair', valueType: 'text' },
   // Microsoft (vendor 311, RFC 2548).
+  { vendorId: ALTIGA_VENDOR_ID, vendorType: ALTIGA_PRIVILEGE_LEVEL, name: 'cvpn3000-privilege-level', displayName: 'CVPN3000-Privilege-Level', valueType: 'integer' },
   { vendorId: MICROSOFT_VENDOR_ID, vendorType: 1, name: 'ms-chap-response', displayName: 'MS-CHAP-Response', valueType: 'octets' },
   { vendorId: MICROSOFT_VENDOR_ID, vendorType: 11, name: 'ms-chap-challenge', displayName: 'MS-CHAP-Challenge', valueType: 'octets' },
   { vendorId: MICROSOFT_VENDOR_ID, vendorType: 16, name: 'ms-mppe-send-key', displayName: 'MS-MPPE-Send-Key', valueType: 'octets' },

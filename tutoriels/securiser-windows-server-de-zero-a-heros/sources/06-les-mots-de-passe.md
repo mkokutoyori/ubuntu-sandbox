@@ -54,7 +54,7 @@ La **complexité**, telle que Windows la définit, exige :
 - que le mot de passe ne contienne ni le **nom du compte**, ni un morceau de trois lettres ou plus du **nom complet** de la personne.
 
 ::: remember
-La longueur protège plus que la complexité. La recommandation actuelle de l'ANSSI comme du NIST : des mots de passe **longs** (12 caractères au minimum, 14 et plus pour les administrateurs), **uniques** (jamais réutilisés ailleurs), et des **phrases de passe** plutôt que des mots tordus.
+La longueur protège plus que la complexité. La recommandation actuelle de l'ANSSI, l'agence française chargée de la sécurité informatique, comme du NIST, l'organisme américain qui publie les normes : des mots de passe **longs** (12 caractères au minimum, 14 et plus pour les administrateurs), **uniques** (jamais réutilisés ailleurs), et des **phrases de passe** plutôt que des mots tordus.
 :::
 
 ### Imposer les règles
@@ -77,7 +77,7 @@ Essayons de redonner à Paul un mot de passe faible :
 
 {{step:ch06-refus}}
 
-Refusé : trop court, et pas assez varié. Même un mot de passe long contenant le nom de la personne est refusé, puisqu'il contient `Paul`. Une vraie phrase de passe, en revanche, passe sans difficulté. Profitons-en pour changer **tous** les mots de passe du serveur, à commencer par celui qui a causé la perte du cabinet :
+Refusé : dix caractères, c'est trop court. Même un mot de passe long contenant le nom de la personne est refusé, puisqu'il contient `Paul`. Une vraie phrase de passe, en revanche, passe sans difficulté. Profitons-en pour changer **tous** les mots de passe du serveur, à commencer par celui qui a causé la perte du cabinet :
 
 {{step:ch06-changer}}
 
@@ -95,7 +95,7 @@ Même avec le **bon** mot de passe, la sixième tentative échoue : le compte es
 
 {{step:ch06-verrouille}}
 
-Le journal nous en dit même beaucoup sur l'attaquant. L'événement **4740** donne, dans *Caller Computer Name*, le nom de la machine d'où venaient les essais. L'événement **4625** (« échec d'ouverture de session ») est plus bavard encore : *Failure Reason* explique pourquoi la porte est restée fermée (ici, `Account locked out.`, avec le code d'état `0xC0000234`), *Workstation Name* répète le nom de la machine et *Source Network Address* donne son adresse, `203.0.113.66`.
+Le journal nous en dit même beaucoup sur l'attaquant. L'événement **4740** donne, dans *Caller Computer Name*, le nom de la machine d'où venaient les essais. L'événement **4625** (« échec d'ouverture de session ») est plus bavard encore. Sa partie *Subject* est vide (`S-1-0-0`, des tirets), car la demande vient du réseau et d'aucun compte du serveur. Mais *Failure Reason* explique pourquoi la porte est restée fermée (ici, `Account locked out.`, avec le code d'état `0xC0000234`), *Workstation Name* répète le nom de la machine et *Source Network Address* donne son adresse, `203.0.113.66`.
 
 ::: info
 Le nom de machine est **déclaré** par le client : un attaquant peut appeler son PC `PC-COMPTA` pour brouiller les pistes. L'adresse source, elle, est celle d'où viennent réellement les paquets. En cas d'enquête, c'est elle qui compte.
@@ -111,7 +111,47 @@ Exactement. C'est pour cela que le verrouillage est **temporaire** (15 minutes i
 
 {{step:ch06-deverrouille}}
 
-En cas d'urgence, un administrateur peut aussi déverrouiller un compte immédiatement avec `net user marie /active:yes`. Mais la vraie solution contre l'attaquant est ailleurs : ne pas exposer le partage de fichiers à Internet. C'est le travail du pare-feu, dans la partie 4.
+En cas d'urgence, un administrateur peut aussi déverrouiller un compte immédiatement avec `net user marie /active:yes`. Mais la vraie solution contre l'attaquant est ailleurs : ne pas exposer le partage de fichiers à Internet. C'est le travail du pare-feu, au chapitre 16.
+
+### À vous de jouer
+
+**1. Le casting.** Cinq mots de passe se présentent pour un compte `cobaye`, dont le nom complet est « Paul Garnier ». La politique est celle que nous venons de poser : 12 caractères au moins, et la complexité.
+
+- `Soleil-2024`
+- `garnier-au-balcon-7`
+- `vive-les-vacances`
+- `12345678901234`
+- `Trois-velos-dans-la-cour`
+
+Un seul sera engagé. Lequel, et pourquoi les autres sont-ils recalés ? Répondez sur papier, puis faites passer l'audition à Windows. Un indice pour la frappe : `net user cobaye <mot de passe> /add /fullname:"Paul Garnier"` crée le compte d'un coup.
+
+**2. « Je n'ai rien touché ! »** Marie appelle, un peu fâchée. Son compte est bloqué, et elle jure qu'elle n'a pas tapé une seule fois son mot de passe ce matin. Sur `SRV-SAUVEGARDE`, une petite copie nocturne écrite l'an passé vient justement de tourner :
+
+{{step:ch06-exo-marie-bloquee}}
+
+Marie dit-elle vrai ? Que s'est-il passé ? Prouvez-le avec le journal du serveur, puis rendez-lui son compte. Et réfléchissez : que faut-il réparer pour qu'elle ne rappelle pas demain ?
+
+### Correction
+
+**1. Le casting.** Voici le verdict, dans l'ordre :
+
+{{step:ch06-exo-candidats}}
+
+- `Soleil-2024` compte onze caractères. Un de moins que la barre, dommage ;
+- `garnier-au-balcon-7` est long, mais contient `garnier`, un morceau du nom complet. Majuscule ou minuscule, Windows ne fait pas la différence ;
+- `vive-les-vacances` n'a que deux catégories : des minuscules et un caractère spécial, le tiret. Il en faut trois ;
+- `12345678901234` n'en a qu'une, et c'est l'un des premiers mots de passe qu'essaie un robot ;
+- `Trois-velos-dans-la-cour` a une majuscule, des minuscules et des tirets : trois catégories, vingt-quatre caractères. Engagé !
+
+Le piège était `vive-les-vacances`. Il est long, il a l'air sérieux, et il est refusé. Windows compte les catégories sans chercher à savoir si le mot de passe est bon. La dernière commande supprime le cobaye : un compte d'essai oublié est un compte `stagiaire` qui s'ignore.
+
+**2. « Je n'ai rien touché ! »** Marie dit vrai. La copie nocturne se connecte avec `Compta2020`, l'**ancien** mot de passe, celui que nous avons changé dans ce chapitre. Elle insiste cinq fois, le compte se verrouille, et c'est Marie qui paie. Le journal du serveur désigne le coupable :
+
+{{step:ch06-exo-enquete}}
+
+`192.168.20.20`, c'est `SRV-SAUVEGARDE`. L'événement 4625 dit toujours **d'où** vient l'essai, et c'est la première chose à lire quand un compte se bloque « tout seul ».
+
+L'erreur serait de s'arrêter au `net user marie /active:yes`. Marie travaillerait jusqu'à la prochaine nuit, et rappellerait. Le vrai remède est de corriger la copie nocturne ; mieux encore, de ne pas lui confier le mot de passe d'une personne. Nous ferons les choses proprement au chapitre 35, avec un compte réservé aux sauvegardes. Ici, l'essai n'a été lancé qu'une fois, à la main : il ne reste rien à réparer sur `SRV-SAUVEGARDE`.
 
 ::: summary
 - Windows ne garde pas les mots de passe, mais leur **empreinte** (hash NT) ; un attaquant procède par **essais**, en ligne ou hors ligne.

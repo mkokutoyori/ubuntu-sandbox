@@ -1,0 +1,153 @@
+# B1 (Norme 9.3)
+Lors de la relecture des dossiers, quatre superviseurs différents relèvent la même erreur de sélection d'échantillon, commise par des auditeurs différents. Quelle est la réponse la plus appropriée ?
++ Revoir la méthodologie d'échantillonnage et former toute l'équipe. | Un écart répété chez plusieurs personnes indique que la méthode ou sa compréhension est en cause.
+- Demander à chaque auditeur concerné de refaire son échantillon et de signer un engagement de rigueur. | Les dossiers seront corrigés, mais l'erreur reviendra.
+- Confier désormais l'échantillonnage à un prestataire externe spécialisé dans les statistiques. | Une solution coûteuse, choisie avant d'avoir cherché la cause.
+- Mentionner l'erreur dans l'évaluation annuelle de chacun des auditeurs concernés. | Ce n'est pas une faute individuelle.
+
+# B1 (Norme 9.4)
+Le directeur général demande cinq missions de conseil urgentes. Les accepter obligerait à supprimer deux missions d'assurance sur des risques élevés. Que doit faire le responsable de l'audit interne ?
++ Exposer le conflit et ses conséquences au Conseil et à la direction générale. | Les Normes citent ce cas : remplacer une assurance planifiée par du conseil est un conflit de demandes à communiquer.
+- Accepter les cinq missions, car le directeur général est le premier client de l'audit interne. | L'audit interne sert l'organisation, et le plan a été approuvé par le Conseil.
+- Refuser toute mission de conseil cette année, puisque le plan est déjà complet. | Le conseil est un service légitime ; un refus de principe prive l'organisation d'une réflexion.
+- Accepter, et réduire de moitié la durée des deux missions d'assurance concernées. | Le Conseil croirait ces risques couverts, alors qu'ils le seraient mal.
+
+# B1 (Norme 7.1)
+Une entreprise externalise entièrement son audit interne. Quelle affirmation est exacte ?
++ L'organisation reste responsable de disposer d'un audit interne efficace. | On externalise l'exécution, pas la responsabilité de l'organisation et de son Conseil.
+- Les Normes ne s'appliquent plus, puisque la fonction est assurée par un tiers. | Elles s'appliquent aux services d'audit interne, quel que soit celui qui les rend.
+- Le prestataire doit être rattaché au directeur financier, qui gère le contrat. | Le rattachement fonctionnel au Conseil demeure nécessaire.
+- L'évaluation externe de la qualité devient inutile, puisque le prestataire est externe. | Elle reste obligatoire et doit être indépendante du prestataire.
+
+# B1 (Norme 3.1)
+Avant de confier une mission à un prestataire externe, quel élément le responsable de l'audit interne doit-il examiner en priorité ?
++ Ses compétences et ses liens éventuels avec l'activité auditée. | Compétence et objectivité conditionnent la valeur de tout le travail.
+- Le tarif journalier qu'il propose, comparé à celui de ses principaux concurrents. | Le prix compte, mais il ne vient pas en premier.
+- La proximité de ses bureaux avec les sites de l'organisation. | C'est un détail pratique.
+- La renommée internationale de la marque sous laquelle il exerce. | La réputation n'est pas une preuve de compétence de l'équipe proposée.
+
+# B2 (Norme 10.1)
+Quel est le meilleur point de départ pour établir le budget de l'audit interne ?
++ Les ressources qu'exigent la stratégie et le plan de la fonction. | Le budget doit permettre de réaliser la stratégie et le plan.
+- Le budget de l'année précédente, augmenté du taux d'inflation prévu. | Il reconduit le passé sans regarder les besoins.
+- Le montant que la direction financière a prévu pour les fonctions support. | C'est une contrainte à discuter, pas un point de départ.
+- La moyenne des dépenses d'audit interne dans le même secteur d'activité. | Une comparaison utile, qui ne dit rien des risques propres à l'organisation.
+
+# B2 (Norme 10.2)
+Une équipe compte 8 auditeurs. Chacun dispose de 220 jours de présence, dont 15 de formation et 25 de tâches administratives. Le plan exige 1 500 jours de mission. Quelle est la situation ?
++ Il manque 60 jours. | 220 − 15 − 25 = 180 jours par personne, soit 1 440 pour l'équipe ; 1 500 − 1 440 = 60.
+- Il reste 260 jours. | Ce calcul oublie la formation et l'administration : 8 × 220 = 1 760.
+- Il reste 140 jours. | Ce calcul oublie les tâches administratives : 8 × 205 = 1 640.
+- Il manque 180 jours. | C'est le nombre de jours de mission d'une seule personne.
+
+# B2 (Norme 10.2)
+Une responsable confie à un auditeur confirmé la conduite complète d'une mission, alors qu'il réalisait seulement des tests. De quelle technique s'agit-il ?
++ L'enrichissement du poste. | Le poste gagne en responsabilité et en autonomie, pas seulement en nombre de tâches.
+- L'élargissement du poste. | Il ajouterait des tâches du même niveau.
+- La rotation des postes. | Il changerait de domaine, sans forcément gagner en responsabilité.
+- La spécialisation du poste. | Elle réduirait au contraire la variété du travail.
+
+# B2 (Norme 12.3)
+Quel retour d'un superviseur à un auditeur junior est le plus constructif ?
++ « La source du test 4 n'est pas indiquée ; ajoutez-la, pour qu'un collègue puisse le refaire. » | Il porte sur un fait précis, explique pourquoi et indique quoi améliorer.
+- « Vos dossiers ne sont pas au niveau attendu ; il faudra faire preuve de plus de sérieux à l'avenir. » | Il vise la personne et ne dit pas quoi corriger.
+- « Tout est parfait, comme d'habitude ; continuez ainsi et ne changez surtout rien à votre méthode. » | Agréable, mais trop vague pour faire progresser.
+- « Nous reparlerons de vos difficultés lors de votre entretien annuel, au mois de décembre. » | Un retour utile est donné rapidement.
+
+# B2 (Norme 10.3)
+Le responsable de l'audit interne veut acquérir un outil d'analyse de données. Avec qui les Normes lui demandent-elles de collaborer pour le mettre en place correctement ?
++ Les fonctions informatique et sécurité de l'information. | La Norme 10.3 demande cette collaboration, ainsi que la formation des auditeurs.
+- Les auditeurs externes, qui devront valider le choix de l'outil. | Leur avis peut intéresser, mais ils n'ont rien à valider.
+- Les services audités, qui devront accepter que leurs données soient analysées. | L'accès vient du mandat, pas d'un accord des audités.
+- Personne, afin de préserver l'indépendance de la fonction. | Se coordonner avec l'informatique ne menace pas l'indépendance.
+
+# B2 (Norme 10.2)
+Une auditrice expérimentée rencontre un jeune collègue une fois par mois, pendant deux ans, pour parler de sa carrière et partager son expérience. Comment s'appelle cette pratique ?
++ Le mentorat. | Une relation durable, tournée vers la carrière, où un aîné partage son expérience.
+- Le coaching. | Il porte sur un objectif précis et une durée plus courte.
+- La supervision de mission. | Elle porte sur l'exécution d'une mission et la qualité du travail.
+- L'évaluation de la performance. | Elle compare des résultats à des objectifs fixés.
+
+# B3 (Norme 9.2)
+Que doit contenir, au minimum, la stratégie de l'audit interne ?
++ Une vision, des objectifs stratégiques et des initiatives. | C'est le contenu demandé par la Norme 9.2.
+- Un univers d'audit, un plan annuel et un budget détaillé. | Ces documents mettent la stratégie en œuvre ; ils ne la constituent pas.
+- Une charte, un manuel et un programme de formation. | Ce sont des outils de fonctionnement.
+- Une évaluation des risques, une carte d'assurance et un calendrier. | Ils servent à construire le plan.
+
+# B3 (Norme 9.2)
+« Devenir, d'ici à cinq ans, le conseiller de confiance de l'organisation sur ses risques émergents. » Que représente cette phrase pour une fonction d'audit interne ?
++ Une vision. | Elle décrit ce que la fonction veut devenir.
+- Une mission. | Une mission décrit la raison d'être actuelle.
+- Un mandat. | Un mandat fixe l'autorité, le rôle et les responsabilités, et il vient du Conseil.
+- Un indicateur de performance. | Il n'y a ni mesure ni cible.
+
+# B3 (Norme 9.2)
+L'organisation abandonne la vente en magasin pour ne plus vendre qu'en ligne. Quelle est la première conséquence pour la stratégie d'audit interne ?
++ Elle doit être réexaminée avec le Conseil et la direction générale. | La stratégie d'audit soutient celle de l'organisation : si l'une change de cap, l'autre se revoit.
+- Elle reste valable, puisque les Normes n'ont pas changé. | Les Normes ne sont pas le seul déclencheur d'une révision.
+- Elle doit être suspendue jusqu'à la fermeture du dernier magasin. | L'audit interne est utile pendant la transition plus que jamais.
+- Elle doit être remplacée par celle de la direction commerciale. | L'audit interne garde sa propre stratégie, alignée mais distincte.
+
+# B4 (Norme 8.1)
+Le responsable de l'audit interne et le directeur général sont en profond désaccord sur le périmètre d'une mission, ce qui empêche l'audit interne de remplir ses responsabilités. Que doit recevoir le Conseil ?
++ Les faits et les circonstances, pour décider s'il doit intervenir. | La Norme 8.1 le demande : le Conseil exerce sa surveillance en connaissance de cause.
+- Une demande de révocation du directeur général pour entrave. | Ce n'est pas le rôle de l'audit interne.
+- Rien, tant que la mission n'est pas terminée. | L'obstacle doit être connu quand il peut encore être levé.
+- Un rapport final présentant la mission comme réalisée intégralement. | Ce serait mensonger.
+
+# B4 (Norme 11.1)
+Quel est le principal intérêt de la communication informelle avec les parties prenantes ?
++ Elle crée la confiance et fait circuler tôt des informations utiles. | Elle complète la communication formelle, sans la remplacer.
+- Elle évite de laisser une trace écrite des sujets les plus sensibles. | Les sujets sensibles exigent justement une trace.
+- Elle dispense de présenter les résultats des missions au Conseil. | La communication des résultats reste due.
+- Elle permet de négocier la formulation des constats avant leur analyse. | On ne négocie pas des faits ; on les établit.
+
+# B4 (Norme 11.3)
+Le Conseil demande au responsable de l'audit interne une conclusion d'ensemble sur le contrôle interne. Quel élément doit-elle obligatoirement préciser ?
++ Les critères utilisés, le périmètre et la période couverte. | Une conclusion au niveau de l'organisation doit indiquer sa base, ses limites et la période.
+- Les noms des directeurs dont les contrôles sont les plus faibles. | La conclusion porte sur les processus, pas sur les personnes.
+- Le coût total des missions qui ont servi à l'établir. | Cette information ne figure pas parmi les éléments demandés.
+- La garantie qu'aucune fraude n'a eu lieu pendant la période. | L'audit interne ne donne jamais une telle garantie.
+
+# B5 (Norme 9.4)
+Comment définir l'univers d'audit ?
++ L'ensemble des entités, processus et activités qui pourraient être audités. | C'est la liste de départ, dans laquelle le plan choisira selon les risques.
+- L'ensemble des missions approuvées par le Conseil pour l'année à venir. | C'est le plan d'audit.
+- L'ensemble des risques recensés par la direction des risques. | C'est le registre des risques, une des sources de l'univers.
+- L'ensemble des fournisseurs d'assurance de l'organisation. | Ils figurent sur la carte d'assurance.
+
+# B5 (Norme 9.4)
+Le président du comité d'audit et le directeur commercial demandent chacun une mission. Comment le responsable de l'audit interne doit-il traiter ces demandes ?
++ Évaluer chacune selon les risques, les ressources et le plan en cours. | Toute demande est examinée et comparée aux autres priorités ; l'origine de la demande compte, mais ne dispense pas de l'analyse.
+- Réaliser les deux immédiatement, dans l'ordre où elles sont arrivées. | L'ordre d'arrivée n'est pas un critère de risque.
+- Refuser celle du directeur commercial, car seul le Conseil peut demander une mission. | La direction peut demander des missions, d'assurance ou de conseil.
+- Réaliser les deux en plus du plan, sans changer les ressources. | Le plan serait mis en danger sans que personne ne l'ait décidé.
+
+# B5 (Norme 9.4)
+Un groupe déploie un robot logiciel qui saisit les factures avec le compte d'un comptable. Quel risque nouveau l'audit interne doit-il surtout considérer ?
++ Une erreur de paramétrage répétée sur un grand volume d'opérations. | Le robot applique la même erreur très vite, avec des droits réels et sans se poser de questions.
+- Une baisse de la vitesse de traitement par rapport au comptable. | Le robot va en général plus vite.
+- La disparition de toute piste d'audit pour les factures traitées. | Elle dépend du paramétrage ; ce n'est pas une conséquence automatique.
+- L'impossibilité pour l'audit interne de tester un processus automatisé. | Un processus automatisé se teste très bien.
+
+# B6 (Norme 9.4)
+À quelle fréquence minimale l'évaluation des risques qui soutient le plan d'audit doit-elle être réalisée ?
++ Une fois par an. | La Norme 9.4 demande une évaluation documentée au moins annuelle, complétée quand l'organisation change.
+- Une fois tous les trois ans. | Beaucoup trop long pour un plan dynamique.
+- Une fois par trimestre. | C'est une bonne pratique possible, pas le minimum exigé.
+- À chaque changement de responsable de l'audit interne. | Un tel changement est une occasion, pas la règle.
+
+# B6 (Norme 9.4)
+Le responsable de l'audit interne ne peut pas couvrir un domaine à haut risque, faute d'auditeurs compétents. Quelle est la meilleure conduite ?
++ En informer le Conseil, avec les raisons et les solutions envisagées. | Les Normes demandent de communiquer la raison pour laquelle un domaine à haut risque n'est pas couvert.
+- Retirer ce domaine de l'univers d'audit jusqu'au recrutement. | Le risque existe toujours : on le rendrait seulement invisible.
+- Affecter un auditeur volontaire, même sans compétence sur le sujet. | On n'accepte pas un travail pour lequel on n'a pas la compétence, et l'assurance serait trompeuse.
+- Demander à la direction du domaine de réaliser elle-même l'audit. | Une auto-évaluation peut aider, mais elle n'est pas une assurance indépendante.
+
+# B7 (Norme 9.5)
+L'audit interne établit une carte d'assurance. Quel résultat est le plus utile pour préparer le plan d'audit ?
++ Un risque majeur que personne ne couvre suffisamment. | La carte montre les trous et les doublons ; le trou sur un risque majeur appelle une mission.
+- Le classement des fournisseurs d'assurance par nombre de rapports émis. | Le volume ne dit rien de la couverture.
+- La liste des auditeurs externes que l'organisation pourrait recruter. | Ce n'est pas l'objet de la carte.
+- La preuve que l'audit interne peut remplacer les autres fournisseurs d'assurance. | La carte sert à se coordonner, pas à remplacer.

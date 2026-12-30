@@ -15,6 +15,7 @@ export interface PackageAccounts {
 const NOLOGIN = '/usr/sbin/nologin';
 const FIRST_SYSTEM_ID = 100;
 const NOGROUP_GID = 65534;
+export const ADM_GID = 4;
 
 export const SERVER_IMAGE_PASSWD = [
   'systemd-network:x:100:102:systemd Network Management,,,:/run/systemd:/usr/sbin/nologin',
@@ -51,6 +52,8 @@ export const ACCOUNTS_OF_PACKAGE: Readonly<Record<string, PackageAccounts>> = {
   'nfs-common': { account: { name: 'statd', home: '/var/lib/nfs' } },
   postfix: { groups: ['postfix', 'postdrop'], account: { name: 'postfix', home: '/var/spool/postfix' } },
   snmpd: { account: { name: 'Debian-snmp', home: '/var/lib/snmp', shell: '/bin/false', ownGroup: true } },
+  'mysql-server-8.0': { account: { name: 'mysql', gecos: 'MySQL Server', home: '/nonexistent', shell: '/bin/false', ownGroup: true } },
+  'postgresql-common': { account: { name: 'postgres', gecos: 'PostgreSQL administrator', home: '/var/lib/postgresql', shell: '/bin/bash', ownGroup: true } },
   bind9: { account: { name: 'bind', home: '/var/cache/bind', ownGroup: true } },
 };
 

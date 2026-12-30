@@ -1,8 +1,21 @@
 import { makeFlowKey, type FlowKey } from '../session/FlowKey';
+import type { FirewallSession } from '../session/SessionTable';
+import { IP_PROTO_ICMP, IP_PROTO_ICMPV6, IP_PROTO_UDP } from '../../../core/types';
 import type { HaSyncedSession, VdomSessions } from './HaTypes';
 
-export function exportSessions(tables: readonly VdomSessions[]): readonly HaSyncedSession[] {
-  return tables.flatMap(({ vdom, table }) => table.view().all().map(session => ({
+const CONNECTIONLESS: ReadonlySet<number> = new Set([IP_PROTO_UDP, IP_PROTO_ICMP, IP_PROTO_ICMPV6]);
+const DELAYED_PICKUP_AGE_MS = 30_000;
+
+export interface SessionPickup {
+  readonly pickupConnectionless: boolean;
+  readonly pickupDelayed: boolean;
+}
+
+export function exportSessions(tables: readonly VdomSessions[], pickup: SessionPickup, now: number): readonly HaSyncedSession[] {
+  const isPickedUp = (session: FirewallSession): boolean =>
+    (pickup.pickupConnectionless || !CONNECTIONLESS.has(session.c2s.protocol))
+    && (!pickup.pickupDelayed || now - session.createdAt > DELAYED_PICKUP_AGE_MS);
+  return tables.flatMap(({ vdom, table }) => table.view().all().filter(isPickedUp).map(session => ({
     vdom,
     key: keyText(session.c2s),
     ingressZone: session.ingressZone,
@@ -11,26 +24,39 @@ export function exportSessions(tables: readonly VdomSessions[]): readonly HaSync
     egressInterface: session.egressInterface,
     timeoutSec: session.timeoutSec,
     policyId: session.policyId,
+    ...(session.translation === undefined ? {} : { replyKey: keyText(session.s2c), translation: session.translation }),
   })));
 }
 
 export function importSessions(
   tables: readonly VdomSessions[], sessions: readonly HaSyncedSession[],
-): void {
+): readonly FirewallSession[] {
+  const installed: FirewallSession[] = [];
   for (const synced of sessions) {
     const table = tables.find(({ vdom }) => vdom === synced.vdom)?.table;
     const key = parseKey(synced.key);
-    if (!table || !key || table.lookup(key)) continue;
+    if (!table || !key) continue;
+    const known = table.lookup(key);
+    if (known !== undefined) { table.refresh(known.session); continue; }
 
-    table.install(key, {
+    const session = table.install(key, {
       ingressZone: synced.ingressZone,
       egressZone: synced.egressZone,
       ingressInterface: synced.ingressInterface,
       egressInterface: synced.egressInterface,
       timeoutSec: synced.timeoutSec,
       policyId: synced.policyId,
+      replyKey: synced.replyKey === undefined ? undefined : parseKey(synced.replyKey) ?? undefined,
     });
+    session.translation = synced.translation;
+    installed.push(session);
   }
+  return installed;
+}
+
+export function withdrawSessions(tables: readonly VdomSessions[], keys: readonly string[]): void {
+  const gone = new Set(keys);
+  for (const { table } of tables) table.clearMatching((session) => gone.has(keyText(session.c2s)));
 }
 
 function keyText(key: FlowKey): string {

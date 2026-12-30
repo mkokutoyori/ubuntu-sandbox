@@ -7,7 +7,7 @@ export function rscryutilHost(executor: LinuxCommandExecutor): RscryutilHost {
   const readable = (path: string): { readonly absolute: string } | { readonly error: string } => {
     const absolute = vfs.normalizePath(path, executor.getCwd());
     const inode = vfs.resolveInode(absolute);
-    if (!inode) return { error: 'No such file or directory' };
+    if (!inode) return { error: vfs.absenceOf(absolute) };
     const groups = userMgr.processGroups().map((group) => group.gid);
     if (!vfs.checkAccess(inode, 'r', userMgr.currentUid, userMgr.currentGid, groups)) return { error: 'Permission denied' };
     if (inode.type === 'directory') return { error: 'Is a directory' };

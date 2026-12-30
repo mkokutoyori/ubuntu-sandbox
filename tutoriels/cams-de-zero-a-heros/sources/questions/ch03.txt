@@ -1,0 +1,13 @@
+# A1
+A company controlled by a criminal in one country lends money to that same criminal's domestic business, which repays it with interest. What does this describe?
++ A loan-back scheme at the integration stage | L'argent revient sous la forme d'un prêt apparemment légitime.
+- Structuring at the placement stage of the process | Aucun dépôt fractionné n'apparaît ici.
+- A trade-based scheme using over-invoiced goods | Il n'y a ni marchandise ni facture commerciale.
+- An ordinary intercompany loan without any laundering risk | Le prêteur et l'emprunteur sont la même personne, ce que le montage cache.
+
+# A1
+Eleven people each deposit between 600 and 900 in cash at different ATMs, all into the same account, on the same morning. Which term fits best?
++ Microstructuring | De très petits montants, répartis pour ne rien déclencher.
+- Integration through legitimate business income | L'argent vient seulement d'entrer : c'est du placement.
+- Layering through a chain of foreign companies | L'argent n'a encore circulé dans aucune société.
+- Bulk cash smuggling across a national border | Rien n'indique un transport physique vers un autre pays.

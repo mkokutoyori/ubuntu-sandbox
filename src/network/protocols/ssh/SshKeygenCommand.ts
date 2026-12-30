@@ -1,3 +1,4 @@
+import { strerror } from '@/network/core/Errno';
 import type { VirtualFileSystem } from '@/network/devices/linux/VirtualFileSystem';
 import { parseKeygenRequest } from './keygen/KeygenRequest';
 import { knownHostsDialogue } from './keygen/KnownHostsDialogue';
@@ -115,7 +116,7 @@ export async function runSshKeygenInteractive(
 }
 
 export type KeygenVfs = Pick<
-  VirtualFileSystem, 'readFile' | 'writeFile' | 'resolveInode' | 'mkdirp' | 'normalizePath' | 'checkAccess' | 'deleteFile'
+  VirtualFileSystem, 'readFile' | 'readRefusal' | 'writeFile' | 'resolveInode' | 'mkdirp' | 'normalizePath' | 'deleteFile'
 >;
 
 export interface KeygenIdentity {
@@ -130,18 +131,7 @@ export interface KeygenIdentity {
   readonly zoneOffsetMinutes?: (atMs: number) => number;
   readonly nowSeconds?: () => number;
   readonly agent?: KeygenAgent;
-}
-
-function writeFailureReason(vfs: KeygenVfs, target: string, identity: KeygenIdentity): string {
-  const components = target.split('/').filter(Boolean).slice(0, -1);
-  let path = '';
-  for (const component of components) {
-    const directory = vfs.resolveInode(path || '/');
-    if (directory && !vfs.checkAccess(directory, 'x', identity.uid, identity.gid)) return 'Permission denied';
-    path += `/${component}`;
-    if (!vfs.resolveInode(path)) return 'No such file or directory';
-  }
-  return 'Permission denied';
+  readonly writeRefusal?: (absolute: string) => string | null;
 }
 
 export function vfsKeygenHost(vfs: KeygenVfs, identity: KeygenIdentity): SshKeygenHost {
@@ -149,12 +139,12 @@ export function vfsKeygenHost(vfs: KeygenVfs, identity: KeygenIdentity): SshKeyg
   return {
     store: {
       read: (path: string) => vfs.readFile(absolute(path)),
+      readFailure: (path: string) => vfs.readRefusal(absolute(path)) ?? strerror('ENOENT'),
       write: (path: string, content: string, secret: boolean) => {
         const target = absolute(path);
-        if (vfs.writeFile(target, content, identity.uid, identity.gid, secret ? 0o077 : 0o022, false, undefined, false)) {
-          return null;
-        }
-        return writeFailureReason(vfs, target, identity);
+        const refusal = identity.writeRefusal?.(target) ?? null;
+        if (refusal !== null) return refusal;
+        return vfs.writeFile(target, content, identity.uid, identity.gid, secret ? 0o077 : 0o022, false, undefined, false) ? null : strerror('ENOSPC');
       },
       isDirectory: (path: string) => vfs.resolveInode(absolute(path))?.type === 'directory',
       remove: (path: string) => { vfs.deleteFile(absolute(path)); },

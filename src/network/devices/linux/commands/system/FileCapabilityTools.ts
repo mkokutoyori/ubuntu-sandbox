@@ -74,7 +74,7 @@ function runGetcap(ctx: LinuxCommandContext, args: string[]): ToolRun {
   };
   for (const name of operands) {
     const node = vfs.resolveInode(absolute(ctx, name), false);
-    if (node === null) { streams.stderr(`${name} (No such file or directory)\n`); continue; }
+    if (node === null) { streams.stderr(`${name} (${vfs.absenceOf(absolute(ctx, name))})\n`); continue; }
     if (recursive) walk(name);
     else show(name, node.type === 'file');
   }

@@ -1,0 +1,23 @@
+# C7
+Une machine coûte 80 000 euros, a une valeur résiduelle de 8 000 et une durée de 5 ans. Quelle est la charge de la **deuxième** année en dégressif double ?
++ {{= 0.4*48000 ; 0}} | Taux de 40 % ; après la première année, il reste 48 000.
+- {{= 0.4*(72000*0.6) ; 0}} | On a retiré la valeur résiduelle de la base de départ : elle ne sert que de plancher.
+- {{= 14400 ; 0}} | C'est la charge en linéaire.
+
+# C7
+Sous IFRS, un actif a une valeur comptable de 900, une juste valeur nette des coûts de vente de 750 et une valeur d'utilité de 820. Quelle est la perte de valeur ?
++ 80 | La valeur recouvrable est la plus élevée des deux : 820.
+- 150 | On a pris la plus petite des deux valeurs.
+- 0 | La valeur comptable dépasse la valeur recouvrable : il faut déprécier.
+
+# C7
+L'année qui **suit** une grosse dépréciation, toutes choses égales par ailleurs, on observe :
++ plus de ventes par euro d'actifs. | Les ventes sont inchangées, et l'entreprise a moins d'actifs à son bilan : elle paraît plus efficace.
+- un bénéfice net plus faible. | L'amortissement étant plus petit, le bénéfice est plus élevé.
+- un flux d'exploitation plus faible. | Une dépréciation ne change pas l'argent encaissé.
+
+# C7
+La valeur brute des machines est de 600, l'amortissement cumulé de 360, la charge annuelle de 60. Quelle est la durée de vie restante moyenne ?
++ 4 ans | On divise la valeur qui reste à amortir par l'amortissement d'une année : (600 − 360) ÷ 60.
+- 6 ans | C'est l'âge moyen : 360 ÷ 60.
+- 10 ans | C'est la durée totale : 600 ÷ 60.

@@ -105,6 +105,7 @@ export const CISCO_IOS_PROMPTS: PromptMap = {
   'config-tacacs-server':      '{host}(config-tacacs-server)#',
   'config-aaa-group':          '{host}(config-sg-radius)#',
   'config-ca-trustpoint':      '{host}(ca-trustpoint)#',
+  'config-ca-certificate-map': '{host}(ca-certificate-map)#',
   'config-ca-server':          '{host}(cs-server)#',
   'config-pw':                 '{host}(config-pw)#',
   'config-vfi':                '{host}(config-vfi)#',

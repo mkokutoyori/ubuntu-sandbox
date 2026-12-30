@@ -17,8 +17,7 @@ registerView({
       if (containers.has(`${t.schema}.${t.name}`)) continue;
       rows.push([t.schema, t.name, 'TABLE', c.getTableComment?.(t.schema, t.name) ?? null, 1]);
     }
-    const recycling = catalog as unknown as { recycledTables(): Array<{ owner: string; name: string; meta: { name: string } }> };
-    for (const dropped of recycling.recycledTables()) {
+    for (const dropped of catalog.recycledTables()) {
       rows.push([dropped.owner, dropped.name, 'TABLE', c.getTableComment?.(dropped.owner, dropped.meta.name) ?? null, 1]);
     }
     for (const v of storage.getAllViews()) {

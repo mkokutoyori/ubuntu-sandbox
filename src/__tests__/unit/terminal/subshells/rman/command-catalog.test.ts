@@ -84,21 +84,13 @@ describe('SHOW CHANNEL', () => {
   });
 });
 
-describe('HELP — full command catalogue', () => {
-  it('lists every top-level RMAN verb supported by the dispatcher', () => {
+describe('HELP', () => {
+  it('is refused as the unknown word it is on 19.3, with the words that begin a command', () => {
     const s = new RmanSession(new RmanSessionOptionsBuilder().build(), makeCtx());
     s.connect();
     const r = s.processLine('HELP');
-    expect(r.ok).toBe(true);
-    if (!r.ok) return;
-    const txt = r.value.join('\n');
-    for (const verb of [
-      'ALLOCATE', 'BACKUP', 'CATALOG', 'CHANGE', 'CONFIGURE', 'CONNECT',
-      'CROSSCHECK', 'DELETE', 'DUPLICATE', 'EXIT', 'HELP', 'LIST',
-      'RECOVER', 'RELEASE', 'REPORT', 'RESTORE', 'RUN', 'SET',
-      'SHOW', 'QUIT',
-    ]) {
-      expect(txt).toContain(verb);
-    }
+    if (r.ok !== false) throw new Error('HELP was accepted');
+    expect(r.error.message).toContain('RMAN-01009: syntax error: found "identifier": expecting one of: "advise, allocate, alter,');
+    expect(r.error.message).toContain('RMAN-01008: the bad identifier was: HELP');
   });
 });

@@ -1,0 +1,883 @@
+Table created.
+1 row created.
+select ( d + d) x from ta
+           *
+ERROR at line 1:
+ORA-00975: date + date not allowed
+X
+---------
+05-JAN-26
+X
+---------
+07-JAN-26
+select ( d + t) x from ta
+           *
+ERROR at line 1:
+ORA-30087: Adding two datetime values is not allowed
+select ( d + tz) x from ta
+           *
+ERROR at line 1:
+ORA-30087: Adding two datetime values is not allowed
+X
+---------
+03-JAN-26
+X
+---------
+02-MAR-26
+X
+---------
+X
+---------
+05-JAN-26
+X
+---------
+05-JAN-26
+X
+---------
+05-JAN-26
+select ( n + i) x from ta
+           *
+ERROR at line 1:
+ORA-30081: invalid data type for datetime/interval arithmetic
+select ( n + y) x from ta
+           *
+ERROR at line 1:
+ORA-30081: invalid data type for datetime/interval arithmetic
+X
+---------
+07-JAN-26
+X
+---------
+07-JAN-26
+X
+---------
+07-JAN-26
+select ( v + i) x from ta
+           *
+ERROR at line 1:
+ORA-30081: invalid data type for datetime/interval arithmetic
+select ( v + y) x from ta
+           *
+ERROR at line 1:
+ORA-30081: invalid data type for datetime/interval arithmetic
+select ( t + d) x from ta
+           *
+ERROR at line 1:
+ORA-30087: Adding two datetime values is not allowed
+X
+---------
+05-JAN-26
+X
+---------
+07-JAN-26
+select ( t + t) x from ta
+           *
+ERROR at line 1:
+ORA-30087: Adding two datetime values is not allowed
+select ( t + tz) x from ta
+           *
+ERROR at line 1:
+ORA-30087: Adding two datetime values is not allowed
+X
+---------------------------------------------------------------------------
+03-JAN-26 03.04.05.000000000 AM
+X
+---------------------------------------------------------------------------
+02-MAR-26 03.04.05.000000000 AM
+X
+---------
+select ( tz + d) x from ta
+            *
+ERROR at line 1:
+ORA-30087: Adding two datetime values is not allowed
+X
+---------
+05-JAN-26
+X
+---------
+07-JAN-26
+select ( tz + t) x from ta
+            *
+ERROR at line 1:
+ORA-30087: Adding two datetime values is not allowed
+select ( tz + tz) x from ta
+            *
+ERROR at line 1:
+ORA-30087: Adding two datetime values is not allowed
+X
+---------------------------------------------------------------------------
+03-JAN-26 03.04.05.000000000 AM +00:00
+X
+---------------------------------------------------------------------------
+02-MAR-26 03.04.05.000000000 AM +00:00
+X
+---------
+X
+---------
+03-JAN-26
+select ( i + n) x from ta
+           *
+ERROR at line 1:
+ORA-30081: invalid data type for datetime/interval arithmetic
+select ( i + v) x from ta
+           *
+ERROR at line 1:
+ORA-30081: invalid data type for datetime/interval arithmetic
+X
+---------------------------------------------------------------------------
+03-JAN-26 03.04.05.000000000 AM
+X
+---------------------------------------------------------------------------
+03-JAN-26 03.04.05.000000000 AM +00:00
+X
+---------------------------------------------------------------------------
++000000002 00:00:00.000000000
+select ( i + y) x from ta
+           *
+ERROR at line 1:
+ORA-30081: invalid data type for datetime/interval arithmetic
+select ( i + null) x from ta
+           *
+ERROR at line 1:
+ORA-30081: invalid data type for datetime/interval arithmetic
+X
+---------
+02-MAR-26
+select ( y + n) x from ta
+           *
+ERROR at line 1:
+ORA-30081: invalid data type for datetime/interval arithmetic
+select ( y + v) x from ta
+           *
+ERROR at line 1:
+ORA-30081: invalid data type for datetime/interval arithmetic
+X
+---------------------------------------------------------------------------
+02-MAR-26 03.04.05.000000000 AM
+X
+---------------------------------------------------------------------------
+02-MAR-26 03.04.05.000000000 AM +00:00
+select ( y + i) x from ta
+           *
+ERROR at line 1:
+ORA-30081: invalid data type for datetime/interval arithmetic
+X
+---------------------------------------------------------------------------
++000000000-04
+select ( y + null) x from ta
+           *
+ERROR at line 1:
+ORA-30081: invalid data type for datetime/interval arithmetic
+X
+---------
+X
+---------
+X
+---------
+select ( null + i) x from ta
+              *
+ERROR at line 1:
+ORA-30081: invalid data type for datetime/interval arithmetic
+select ( null + y) x from ta
+              *
+ERROR at line 1:
+ORA-30081: invalid data type for datetime/interval arithmetic
+  X
+----------
+  0
+X
+---------
+30-DEC-25
+X
+---------
+28-DEC-25
+X
+---------------------------------------------------------------------------
+-000000000 03:04:05.000000
+X
+---------------------------------------------------------------------------
+-000000000 03:04:05.000000
+X
+---------
+01-JAN-26
+X
+---------
+02-NOV-25
+X
+---------
+select ( n - d) x from ta
+         *
+ERROR at line 1:
+ORA-00932: inconsistent datatypes: expected NUMBER got DATE
+select ( n - t) x from ta
+         *
+ERROR at line 1:
+ORA-00932: inconsistent datatypes: expected NUMBER got TIMESTAMP
+select ( n - tz) x from ta
+         *
+ERROR at line 1:
+ORA-00932: inconsistent datatypes: expected NUMBER got TIMESTAMP WITH TIME ZONE
+select ( n - i) x from ta
+           *
+ERROR at line 1:
+ORA-30081: invalid data type for datetime/interval arithmetic
+select ( n - y) x from ta
+           *
+ERROR at line 1:
+ORA-30081: invalid data type for datetime/interval arithmetic
+select ( v - d) x from ta
+         *
+ERROR at line 1:
+ORA-00932: inconsistent datatypes: expected CHAR got DATE
+select ( v - t) x from ta
+         *
+ERROR at line 1:
+ORA-00932: inconsistent datatypes: expected CHAR got TIMESTAMP
+select ( v - tz) x from ta
+         *
+ERROR at line 1:
+ORA-00932: inconsistent datatypes: expected CHAR got TIMESTAMP WITH TIME ZONE
+select ( v - i) x from ta
+           *
+ERROR at line 1:
+ORA-30081: invalid data type for datetime/interval arithmetic
+select ( v - y) x from ta
+           *
+ERROR at line 1:
+ORA-30081: invalid data type for datetime/interval arithmetic
+X
+---------------------------------------------------------------------------
++000000000 03:04:05.000000
+X
+---------
+30-DEC-25
+X
+---------
+28-DEC-25
+X
+---------------------------------------------------------------------------
++000000000 00:00:00.000000
+X
+---------------------------------------------------------------------------
++000000000 00:00:00.000000
+X
+---------------------------------------------------------------------------
+01-JAN-26 03.04.05.000000000 AM
+X
+---------------------------------------------------------------------------
+02-NOV-25 03.04.05.000000000 AM
+X
+---------
+X
+---------------------------------------------------------------------------
++000000000 03:04:05.000000
+X
+---------
+30-DEC-25
+X
+---------
+28-DEC-25
+X
+---------------------------------------------------------------------------
++000000000 00:00:00.000000
+X
+---------------------------------------------------------------------------
++000000000 00:00:00.000000
+X
+---------------------------------------------------------------------------
+01-JAN-26 03.04.05.000000000 AM +00:00
+X
+---------------------------------------------------------------------------
+02-NOV-25 03.04.05.000000000 AM +00:00
+X
+---------
+select ( i - d) x from ta
+           *
+ERROR at line 1:
+ORA-30081: invalid data type for datetime/interval arithmetic
+select ( i - n) x from ta
+           *
+ERROR at line 1:
+ORA-30081: invalid data type for datetime/interval arithmetic
+select ( i - v) x from ta
+           *
+ERROR at line 1:
+ORA-30081: invalid data type for datetime/interval arithmetic
+select ( i - t) x from ta
+           *
+ERROR at line 1:
+ORA-30081: invalid data type for datetime/interval arithmetic
+select ( i - tz) x from ta
+           *
+ERROR at line 1:
+ORA-30081: invalid data type for datetime/interval arithmetic
+X
+---------------------------------------------------------------------------
++000000000 00:00:00.000000000
+select ( i - y) x from ta
+           *
+ERROR at line 1:
+ORA-30081: invalid data type for datetime/interval arithmetic
+select ( i - null) x from ta
+           *
+ERROR at line 1:
+ORA-30081: invalid data type for datetime/interval arithmetic
+select ( y - d) x from ta
+           *
+ERROR at line 1:
+ORA-30081: invalid data type for datetime/interval arithmetic
+select ( y - n) x from ta
+           *
+ERROR at line 1:
+ORA-30081: invalid data type for datetime/interval arithmetic
+select ( y - v) x from ta
+           *
+ERROR at line 1:
+ORA-30081: invalid data type for datetime/interval arithmetic
+select ( y - t) x from ta
+           *
+ERROR at line 1:
+ORA-30081: invalid data type for datetime/interval arithmetic
+select ( y - tz) x from ta
+           *
+ERROR at line 1:
+ORA-30081: invalid data type for datetime/interval arithmetic
+select ( y - i) x from ta
+           *
+ERROR at line 1:
+ORA-30081: invalid data type for datetime/interval arithmetic
+X
+---------------------------------------------------------------------------
++000000000-00
+select ( y - null) x from ta
+           *
+ERROR at line 1:
+ORA-30081: invalid data type for datetime/interval arithmetic
+select ( null - d) x from ta
+         *
+ERROR at line 1:
+ORA-00932: inconsistent datatypes: expected CHAR got DATE
+select ( null - t) x from ta
+         *
+ERROR at line 1:
+ORA-00932: inconsistent datatypes: expected CHAR got TIMESTAMP
+select ( null - tz) x from ta
+         *
+ERROR at line 1:
+ORA-00932: inconsistent datatypes: expected CHAR got TIMESTAMP WITH TIME ZONE
+select ( null - i) x from ta
+              *
+ERROR at line 1:
+ORA-30081: invalid data type for datetime/interval arithmetic
+select ( null - y) x from ta
+              *
+ERROR at line 1:
+ORA-30081: invalid data type for datetime/interval arithmetic
+select ( d * d) x from ta
+         *
+ERROR at line 1:
+ORA-00932: inconsistent datatypes: expected NUMBER got DATE
+select ( d * n) x from ta
+         *
+ERROR at line 1:
+ORA-00932: inconsistent datatypes: expected NUMBER got DATE
+select ( d * v) x from ta
+         *
+ERROR at line 1:
+ORA-00932: inconsistent datatypes: expected NUMBER got DATE
+select ( d * t) x from ta
+         *
+ERROR at line 1:
+ORA-00932: inconsistent datatypes: expected NUMBER got DATE
+select ( d * tz) x from ta
+         *
+ERROR at line 1:
+ORA-00932: inconsistent datatypes: expected NUMBER got DATE
+select ( d * i) x from ta
+         *
+ERROR at line 1:
+ORA-00932: inconsistent datatypes: expected NUMBER got DATE
+select ( d * y) x from ta
+         *
+ERROR at line 1:
+ORA-00932: inconsistent datatypes: expected NUMBER got DATE
+select ( d * null) x from ta
+         *
+ERROR at line 1:
+ORA-00932: inconsistent datatypes: expected NUMBER got DATE
+select ( n * d) x from ta
+             *
+ERROR at line 1:
+ORA-00932: inconsistent datatypes: expected NUMBER got DATE
+select ( n * t) x from ta
+             *
+ERROR at line 1:
+ORA-00932: inconsistent datatypes: expected NUMBER got TIMESTAMP
+select ( n * tz) x from ta
+             *
+ERROR at line 1:
+ORA-00932: inconsistent datatypes: expected NUMBER got TIMESTAMP WITH TIME ZONE
+X
+---------------------------------------------------------------------------
++000000003 00:00:00.000000000
+X
+---------------------------------------------------------------------------
++000000000-06
+select ( v * d) x from ta
+             *
+ERROR at line 1:
+ORA-00932: inconsistent datatypes: expected NUMBER got DATE
+select ( v * t) x from ta
+             *
+ERROR at line 1:
+ORA-00932: inconsistent datatypes: expected NUMBER got TIMESTAMP
+select ( v * tz) x from ta
+             *
+ERROR at line 1:
+ORA-00932: inconsistent datatypes: expected NUMBER got TIMESTAMP WITH TIME ZONE
+X
+---------------------------------------------------------------------------
++000000005 00:00:00.000000000
+X
+---------------------------------------------------------------------------
++000000000-10
+select ( t * d) x from ta
+         *
+ERROR at line 1:
+ORA-00932: inconsistent datatypes: expected NUMBER got TIMESTAMP
+select ( t * n) x from ta
+         *
+ERROR at line 1:
+ORA-00932: inconsistent datatypes: expected NUMBER got TIMESTAMP
+select ( t * v) x from ta
+         *
+ERROR at line 1:
+ORA-00932: inconsistent datatypes: expected NUMBER got TIMESTAMP
+select ( t * t) x from ta
+         *
+ERROR at line 1:
+ORA-00932: inconsistent datatypes: expected NUMBER got TIMESTAMP
+select ( t * tz) x from ta
+         *
+ERROR at line 1:
+ORA-00932: inconsistent datatypes: expected NUMBER got TIMESTAMP
+select ( t * i) x from ta
+         *
+ERROR at line 1:
+ORA-00932: inconsistent datatypes: expected NUMBER got TIMESTAMP
+select ( t * y) x from ta
+         *
+ERROR at line 1:
+ORA-00932: inconsistent datatypes: expected NUMBER got TIMESTAMP
+select ( t * null) x from ta
+         *
+ERROR at line 1:
+ORA-00932: inconsistent datatypes: expected NUMBER got TIMESTAMP
+select ( tz * d) x from ta
+         *
+ERROR at line 1:
+ORA-00932: inconsistent datatypes: expected NUMBER got TIMESTAMP WITH TIME ZONE
+select ( tz * n) x from ta
+         *
+ERROR at line 1:
+ORA-00932: inconsistent datatypes: expected NUMBER got TIMESTAMP WITH TIME ZONE
+select ( tz * v) x from ta
+         *
+ERROR at line 1:
+ORA-00932: inconsistent datatypes: expected NUMBER got TIMESTAMP WITH TIME ZONE
+select ( tz * t) x from ta
+         *
+ERROR at line 1:
+ORA-00932: inconsistent datatypes: expected NUMBER got TIMESTAMP WITH TIME ZONE
+select ( tz * tz) x from ta
+         *
+ERROR at line 1:
+ORA-00932: inconsistent datatypes: expected NUMBER got TIMESTAMP WITH TIME ZONE
+select ( tz * i) x from ta
+         *
+ERROR at line 1:
+ORA-00932: inconsistent datatypes: expected NUMBER got TIMESTAMP WITH TIME ZONE
+select ( tz * y) x from ta
+         *
+ERROR at line 1:
+ORA-00932: inconsistent datatypes: expected NUMBER got TIMESTAMP WITH TIME ZONE
+select ( tz * null) x from ta
+         *
+ERROR at line 1:
+ORA-00932: inconsistent datatypes: expected NUMBER got TIMESTAMP WITH TIME ZONE
+select ( i * d) x from ta
+             *
+ERROR at line 1:
+ORA-00932: inconsistent datatypes: expected NUMBER got DATE
+X
+---------------------------------------------------------------------------
++000000003 00:00:00.000000000
+X
+---------------------------------------------------------------------------
++000000005 00:00:00.000000000
+select ( i * t) x from ta
+             *
+ERROR at line 1:
+ORA-00932: inconsistent datatypes: expected NUMBER got TIMESTAMP
+select ( i * tz) x from ta
+             *
+ERROR at line 1:
+ORA-00932: inconsistent datatypes: expected NUMBER got TIMESTAMP WITH TIME ZONE
+select ( i * i) x from ta
+             *
+ERROR at line 1:
+ORA-00932: inconsistent datatypes: expected NUMBER got INTERVAL DAY TO SECOND
+select ( i * y) x from ta
+             *
+ERROR at line 1:
+ORA-00932: inconsistent datatypes: expected NUMBER got INTERVAL YEAR TO MONTH
+X
+---------------------------------------------------------------------------
+select ( y * d) x from ta
+             *
+ERROR at line 1:
+ORA-00932: inconsistent datatypes: expected NUMBER got DATE
+X
+---------------------------------------------------------------------------
++000000000-06
+X
+---------------------------------------------------------------------------
++000000000-10
+select ( y * t) x from ta
+             *
+ERROR at line 1:
+ORA-00932: inconsistent datatypes: expected NUMBER got TIMESTAMP
+select ( y * tz) x from ta
+             *
+ERROR at line 1:
+ORA-00932: inconsistent datatypes: expected NUMBER got TIMESTAMP WITH TIME ZONE
+select ( y * i) x from ta
+             *
+ERROR at line 1:
+ORA-00932: inconsistent datatypes: expected NUMBER got INTERVAL DAY TO SECOND
+select ( y * y) x from ta
+             *
+ERROR at line 1:
+ORA-00932: inconsistent datatypes: expected NUMBER got INTERVAL YEAR TO MONTH
+X
+---------------------------------------------------------------------------
+select ( null * d) x from ta
+                *
+ERROR at line 1:
+ORA-00932: inconsistent datatypes: expected NUMBER got DATE
+select ( null * t) x from ta
+                *
+ERROR at line 1:
+ORA-00932: inconsistent datatypes: expected NUMBER got TIMESTAMP
+select ( null * tz) x from ta
+                *
+ERROR at line 1:
+ORA-00932: inconsistent datatypes: expected NUMBER got TIMESTAMP WITH TIME ZONE
+X
+---------------------------------------------------------------------------
+X
+---------------------------------------------------------------------------
+select ( d / d) x from ta
+         *
+ERROR at line 1:
+ORA-00932: inconsistent datatypes: expected NUMBER got DATE
+select ( d / n) x from ta
+         *
+ERROR at line 1:
+ORA-00932: inconsistent datatypes: expected NUMBER got DATE
+select ( d / v) x from ta
+         *
+ERROR at line 1:
+ORA-00932: inconsistent datatypes: expected NUMBER got DATE
+select ( d / t) x from ta
+         *
+ERROR at line 1:
+ORA-00932: inconsistent datatypes: expected NUMBER got DATE
+select ( d / tz) x from ta
+         *
+ERROR at line 1:
+ORA-00932: inconsistent datatypes: expected NUMBER got DATE
+select ( d / i) x from ta
+           *
+ERROR at line 1:
+ORA-30081: invalid data type for datetime/interval arithmetic
+select ( d / y) x from ta
+           *
+ERROR at line 1:
+ORA-30081: invalid data type for datetime/interval arithmetic
+select ( d / null) x from ta
+         *
+ERROR at line 1:
+ORA-00932: inconsistent datatypes: expected NUMBER got DATE
+select ( n / d) x from ta
+             *
+ERROR at line 1:
+ORA-00932: inconsistent datatypes: expected NUMBER got DATE
+select ( n / t) x from ta
+             *
+ERROR at line 1:
+ORA-00932: inconsistent datatypes: expected NUMBER got TIMESTAMP
+select ( n / tz) x from ta
+             *
+ERROR at line 1:
+ORA-00932: inconsistent datatypes: expected NUMBER got TIMESTAMP WITH TIME ZONE
+select ( n / i) x from ta
+           *
+ERROR at line 1:
+ORA-30081: invalid data type for datetime/interval arithmetic
+select ( n / y) x from ta
+           *
+ERROR at line 1:
+ORA-30081: invalid data type for datetime/interval arithmetic
+select ( v / d) x from ta
+             *
+ERROR at line 1:
+ORA-00932: inconsistent datatypes: expected NUMBER got DATE
+select ( v / t) x from ta
+             *
+ERROR at line 1:
+ORA-00932: inconsistent datatypes: expected NUMBER got TIMESTAMP
+select ( v / tz) x from ta
+             *
+ERROR at line 1:
+ORA-00932: inconsistent datatypes: expected NUMBER got TIMESTAMP WITH TIME ZONE
+select ( v / i) x from ta
+           *
+ERROR at line 1:
+ORA-30081: invalid data type for datetime/interval arithmetic
+select ( v / y) x from ta
+           *
+ERROR at line 1:
+ORA-30081: invalid data type for datetime/interval arithmetic
+select ( t / d) x from ta
+         *
+ERROR at line 1:
+ORA-00932: inconsistent datatypes: expected NUMBER got TIMESTAMP
+select ( t / n) x from ta
+         *
+ERROR at line 1:
+ORA-00932: inconsistent datatypes: expected NUMBER got TIMESTAMP
+select ( t / v) x from ta
+         *
+ERROR at line 1:
+ORA-00932: inconsistent datatypes: expected NUMBER got TIMESTAMP
+select ( t / t) x from ta
+         *
+ERROR at line 1:
+ORA-00932: inconsistent datatypes: expected NUMBER got TIMESTAMP
+select ( t / tz) x from ta
+         *
+ERROR at line 1:
+ORA-00932: inconsistent datatypes: expected NUMBER got TIMESTAMP
+select ( t / i) x from ta
+           *
+ERROR at line 1:
+ORA-30081: invalid data type for datetime/interval arithmetic
+select ( t / y) x from ta
+           *
+ERROR at line 1:
+ORA-30081: invalid data type for datetime/interval arithmetic
+select ( t / null) x from ta
+         *
+ERROR at line 1:
+ORA-00932: inconsistent datatypes: expected NUMBER got TIMESTAMP
+select ( tz / d) x from ta
+         *
+ERROR at line 1:
+ORA-00932: inconsistent datatypes: expected NUMBER got TIMESTAMP WITH TIME ZONE
+select ( tz / n) x from ta
+         *
+ERROR at line 1:
+ORA-00932: inconsistent datatypes: expected NUMBER got TIMESTAMP WITH TIME ZONE
+select ( tz / v) x from ta
+         *
+ERROR at line 1:
+ORA-00932: inconsistent datatypes: expected NUMBER got TIMESTAMP WITH TIME ZONE
+select ( tz / t) x from ta
+         *
+ERROR at line 1:
+ORA-00932: inconsistent datatypes: expected NUMBER got TIMESTAMP WITH TIME ZONE
+select ( tz / tz) x from ta
+         *
+ERROR at line 1:
+ORA-00932: inconsistent datatypes: expected NUMBER got TIMESTAMP WITH TIME ZONE
+select ( tz / i) x from ta
+            *
+ERROR at line 1:
+ORA-30081: invalid data type for datetime/interval arithmetic
+select ( tz / y) x from ta
+            *
+ERROR at line 1:
+ORA-30081: invalid data type for datetime/interval arithmetic
+select ( tz / null) x from ta
+         *
+ERROR at line 1:
+ORA-00932: inconsistent datatypes: expected NUMBER got TIMESTAMP WITH TIME ZONE
+select ( i / d) x from ta
+             *
+ERROR at line 1:
+ORA-00932: inconsistent datatypes: expected NUMBER got DATE
+X
+---------------------------------------------------------------------------
++000000000 08:00:00.000000000
+X
+---------------------------------------------------------------------------
++000000000 04:48:00.000000000
+select ( i / t) x from ta
+             *
+ERROR at line 1:
+ORA-00932: inconsistent datatypes: expected NUMBER got TIMESTAMP
+select ( i / tz) x from ta
+             *
+ERROR at line 1:
+ORA-00932: inconsistent datatypes: expected NUMBER got TIMESTAMP WITH TIME ZONE
+select ( i / i) x from ta
+             *
+ERROR at line 1:
+ORA-00932: inconsistent datatypes: expected NUMBER got INTERVAL DAY TO SECOND
+select ( i / y) x from ta
+             *
+ERROR at line 1:
+ORA-00932: inconsistent datatypes: expected NUMBER got INTERVAL YEAR TO MONTH
+X
+---------------------------------------------------------------------------
+select ( y / d) x from ta
+             *
+ERROR at line 1:
+ORA-00932: inconsistent datatypes: expected NUMBER got DATE
+X
+---------------------------------------------------------------------------
++000000000-00
+X
+---------------------------------------------------------------------------
++000000000-00
+select ( y / t) x from ta
+             *
+ERROR at line 1:
+ORA-00932: inconsistent datatypes: expected NUMBER got TIMESTAMP
+select ( y / tz) x from ta
+             *
+ERROR at line 1:
+ORA-00932: inconsistent datatypes: expected NUMBER got TIMESTAMP WITH TIME ZONE
+select ( y / i) x from ta
+             *
+ERROR at line 1:
+ORA-00932: inconsistent datatypes: expected NUMBER got INTERVAL DAY TO SECOND
+select ( y / y) x from ta
+             *
+ERROR at line 1:
+ORA-00932: inconsistent datatypes: expected NUMBER got INTERVAL YEAR TO MONTH
+X
+---------------------------------------------------------------------------
+select ( null / d) x from ta
+                *
+ERROR at line 1:
+ORA-00932: inconsistent datatypes: expected NUMBER got DATE
+select ( null / t) x from ta
+                *
+ERROR at line 1:
+ORA-00932: inconsistent datatypes: expected NUMBER got TIMESTAMP
+select ( null / tz) x from ta
+                *
+ERROR at line 1:
+ORA-00932: inconsistent datatypes: expected NUMBER got TIMESTAMP WITH TIME ZONE
+select ( null / i) x from ta
+              *
+ERROR at line 1:
+ORA-30081: invalid data type for datetime/interval arithmetic
+select ( null / y) x from ta
+              *
+ERROR at line 1:
+ORA-30081: invalid data type for datetime/interval arithmetic
+select ( -d) x from ta
+          *
+ERROR at line 1:
+ORA-00932: inconsistent datatypes: expected NUMBER got DATE
+X
+---------
+02-JAN-26
+  X
+----------
+ -3
+  X
+----------
+  3
+  X
+----------
+ -5
+X
+----------
+5
+select ( -t) x from ta
+          *
+ERROR at line 1:
+ORA-00932: inconsistent datatypes: expected NUMBER got TIMESTAMP
+X
+---------------------------------------------------------------------------
+02-JAN-26 03.04.05.000000 AM
+select ( -tz) x from ta
+          *
+ERROR at line 1:
+ORA-00932: inconsistent datatypes: expected NUMBER got TIMESTAMP WITH TIME ZONE
+X
+---------------------------------------------------------------------------
+02-JAN-26 03.04.05.000000 AM +00:00
+select ( -i) x from ta
+          *
+ERROR at line 1:
+ORA-00932: inconsistent datatypes: expected NUMBER got INTERVAL DAY TO SECOND
+X
+---------------------------------------------------------------------------
++01 00:00:00.000000
+select ( -y) x from ta
+          *
+ERROR at line 1:
+ORA-00932: inconsistent datatypes: expected NUMBER got INTERVAL YEAR TO MONTH
+X
+---------------------------------------------------------------------------
++00-02
+  X
+----------
+X
+-
+select 1 from ta where null-d is null
+                       *
+ERROR at line 1:
+ORA-00932: inconsistent datatypes: expected CHAR got DATE
+select 1 from ta where n*d > 2
+                         *
+ERROR at line 1:
+ORA-00932: inconsistent datatypes: expected NUMBER got DATE
+update ta set n=n*d
+                  *
+ERROR at line 1:
+ORA-00932: inconsistent datatypes: expected NUMBER got DATE
+update ta set n=1 where d*2=1
+                        *
+ERROR at line 1:
+ORA-00932: inconsistent datatypes: expected NUMBER got DATE
+delete from ta where d/2=1
+                     *
+ERROR at line 1:
+ORA-00932: inconsistent datatypes: expected NUMBER got DATE
+insert into ta(n) values(sysdate*2)
+                         *
+ERROR at line 1:
+ORA-00932: inconsistent datatypes: expected NUMBER got DATE
+select n from ta order by d*2
+                          *
+ERROR at line 1:
+ORA-00932: inconsistent datatypes: expected NUMBER got DATE
+select sum(d*2) from ta
+           *
+ERROR at line 1:
+ORA-00932: inconsistent datatypes: expected NUMBER got DATE
+select n+(d*2) from ta
+          *
+ERROR at line 1:
+ORA-00932: inconsistent datatypes: expected NUMBER got DATE
+select n from ta where n in (select d*2 from ta)
+                                    *
+ERROR at line 1:
+ORA-00932: inconsistent datatypes: expected NUMBER got DATE
+Table dropped.

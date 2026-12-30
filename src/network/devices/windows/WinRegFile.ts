@@ -1,3 +1,4 @@
+import { withoutByteOrderMark } from '@/network/core/ByteOrderMark';
 import {
   REGISTRY_ROOT_NAMES,
   type RegistryAddress,
@@ -119,7 +120,7 @@ function parseValue(text: string): { name: string; type: RegistryValueType; valu
 }
 
 export function parseRegFile(text: string): RegFileKey[] | null {
-  const lines = text.replace(/^\uFEFF/, '').replace(/\r\n/g, '\n').split('\n');
+  const lines = withoutByteOrderMark(text).replace(/\r\n/g, '\n').split('\n');
   if (lines[0]?.trim() !== HEADER && lines[0]?.trim() !== 'REGEDIT4') return null;
   const keys: Array<{ path: string; values: Array<{ name: string; type: RegistryValueType; value: string | number }>; deleted: boolean }> = [];
   let current: (typeof keys)[number] | null = null;

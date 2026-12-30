@@ -66,6 +66,7 @@ export class ActionRuntime {
   private errorFileSize = 0;
   private batch: BatchEntry[] = [];
   private hardFailure = false;
+  private preparingMessage = false;
   private transactionalWorker: boolean | null = null;
   counters = {
     processed: 0, batchesProcessed: 0, failed: 0, suspended: 0, suspendedDuration: 0, resumed: 0,
@@ -135,7 +136,8 @@ export class ActionRuntime {
 
   private *transact(batch: readonly BatchEntry[]): Generator<Sleep, ActionOutcome> {
     const worker = this.ensureWorker() as TransactionalActionWorker;
-    const outcome = worker.commitTransaction(batch.map((entry) => entry.args));
+    const entries = batch.map((entry) => entry.args);
+    const outcome = yield* this.settled(() => worker.commitTransaction(entries));
     const pauseMs = worker.pauseAfterAction?.() ?? 0;
     if (pauseMs > 0) yield { sleepMs: pauseMs };
     return outcome;
@@ -222,7 +224,7 @@ export class ActionRuntime {
   }
 
   *commit(): Generator<Sleep, void> {
-    if (!this.transactional) return;
+    if (!this.transactional || this.preparingMessage) return;
     const batch = this.batch;
     this.batch = [];
     if (this.state === 'disabled' || batch.length === 0) return;
@@ -544,7 +546,9 @@ export class ActionRuntime {
     const args = this.render(message);
     if (this.transactional) {
       this.batch.push({ args, message });
+      this.preparingMessage = true;
       yield* this.prepare();
+      this.preparingMessage = false;
       const collected = COLLECTED_AS[this.stateCode()];
       script.previousSuspended = collected === 'deferred' || collected === 'failed';
       return collected;

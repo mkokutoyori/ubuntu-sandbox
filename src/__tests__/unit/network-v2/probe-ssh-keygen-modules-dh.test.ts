@@ -58,8 +58,8 @@ async function read(pc: LinuxPC | WindowsPC, path: string): Promise<string[]> {
 }
 
 for (const kind of ['linux', 'windows'] as const) {
-  const candidates = kind === 'linux' ? '/tmp/candidates' : 'C:\\candidates';
-  const moduli = kind === 'linux' ? '/tmp/moduli' : 'C:\\moduli';
+  const candidates = kind === 'linux' ? '/tmp/candidates' : 'C:\\Users\\User\\candidates';
+  const moduli = kind === 'linux' ? '/tmp/moduli' : 'C:\\Users\\User\\moduli';
   describe(kind, () => {
     it('une valeur -M inconnue est refusee', async () => {
       expect(await machine(kind).executeCommand('ssh-keygen -M bogus x')).toContain('Unsupported moduli option bogus');

@@ -197,11 +197,7 @@ describe('object network + nat — l\'AUTO NAT passe apres le MANUEL', () => {
     const { fw, shell } = lab();
     run(shell, 'object network LAN', 'subnet 192.168.1.0 255.255.255.0',
       'nat (inside,outside) dynamic interface', 'exit');
-    fw.getNatPolicy().append({
-      id: 'MANUELLE', type: 'dynamic-pat', section: ASA_NAT_SECTIONS.manual,
-      fromZone: ['inside'], toZone: ['outside'], originalSource: ['LAN'],
-      sourceTranslation: { kind: 'static-ip', translatedAddress: ['198.51.100.9'] },
-    });
+    run(shell, 'object network MANUELLE', 'host 198.51.100.9', 'exit', 'nat (inside,outside) source dynamic LAN MANUELLE');
 
     const result = fw.simulate({
       ingressPort: 'GigabitEthernet0/0', protocol: 'tcp',
@@ -251,16 +247,14 @@ describe('object network + nat — la configuration rendue', () => {
   });
 
   it('`show nat` liste les regles dans l\'ordre EVALUE', () => {
-    const { fw, shell } = lab();
+    const { shell } = lab();
     run(shell, 'object network LAN', 'subnet 192.168.1.0 255.255.255.0',
       'nat (inside,outside) dynamic interface', 'exit');
-    fw.getNatPolicy().append({
-      id: 'MANUELLE', type: 'dynamic-pat', section: ASA_NAT_SECTIONS.manual,
-      fromZone: ['inside'], toZone: ['outside'],
-    });
+    run(shell, 'object network MANUELLE', 'host 198.51.100.9', 'exit', 'nat (inside,outside) source dynamic MANUELLE interface');
 
     const out = run(shell, 'show nat');
 
+    expect(out.indexOf('MANUELLE')).toBeGreaterThan(-1);
     expect(out.indexOf('MANUELLE')).toBeLessThan(out.indexOf('LAN'));
   });
 

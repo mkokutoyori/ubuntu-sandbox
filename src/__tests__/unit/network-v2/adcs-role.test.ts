@@ -28,6 +28,8 @@ async function buildCaServer(): Promise<WindowsServer> {
   const dc = new WindowsServer('CA1');
   dc.setCurrentUser('Administrator');
   await run(ps(dc), 'Install-WindowsFeature AD-Certificate');
+  await run(ps(dc), 'Install-WindowsFeature AD-Domain-Services');
+  await run(ps(dc), 'Install-ADDSForest -DomainName lab.local -SafeModeAdministratorPassword (ConvertTo-SecureString "Recovery#2027" -AsPlainText -Force) -NoRebootOnCompletion -Force');
   await run(ps(dc), 'Install-AdcsCertificationAuthority -CACommonName "Lab Root CA"');
   return dc;
 }

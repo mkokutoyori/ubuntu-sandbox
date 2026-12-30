@@ -80,7 +80,7 @@ Virus-DB: 1.00000(2020-01-01 01:00)
 IPS-DB: 1.00000(2020-01-01 01:00)
 APP-DB: 1.00000(2020-01-01 01:00)
 IPS-Engine: 0.00000(2020-01-01 01:00)
-Serial-Number: FGVMEV0084683554
+Serial-Number: FGVMEV0000278553
 License Status: Valid
 VM Resources: 1 CPU/1 allowed, 1985 MB RAM/1985 MB allowed
 Log hard disk: Available
@@ -106,7 +106,7 @@ Prenez le temps de lire ces lignes, elles sont riches d'enseignements :
 - `Operation Mode: NAT` signifie que le FortiGate fonctionne comme un **routeur** entre des réseaux distincts, et non comme un pont transparent. C'est le mode que nous utiliserons tout au long du cours ;
 - `Current HA mode: standalone` : pas de haute disponibilité, un seul boîtier (nous verrons le cluster dans la partie 5) ;
 - `Virus-DB`, `IPS-DB`, `APP-DB` : les bases de signatures. Elles sont à `1.00000` car notre laboratoire n'est relié à aucun service Fortinet. Retenez-le, nous y reviendrons en partie 3.
-- `Current virtual domain: root` : un FortiGate peut être découpé en plusieurs pare-feu virtuels appelés **VDOM** ; nous restons dans le VDOM par défaut, `root`, jusqu'au chapitre 29 qui leur est consacré.
+- `Current virtual domain: root` : un FortiGate peut être découpé en plusieurs pare-feu virtuels appelés **VDOM** ; nous restons dans le VDOM par défaut, `root`, jusqu'au chapitre 30 qui leur est consacré.
 
 Et côté matériel :
 

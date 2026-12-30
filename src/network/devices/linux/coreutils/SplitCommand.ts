@@ -220,7 +220,7 @@ export function runSplit(ctx: ShellContext, args: readonly string[], io: Coreuti
   const prefix = operands[1] ?? 'x';
   const effective: Mode = mode ?? { kind: 'lines', count: 1000 };
   const read = source === '-' ? { kind: 'ok' as const, text: io.stdin ?? '' } : io.read(source);
-  if (read.kind !== 'ok') return plain(`split: cannot open ${quoteLocale(source)} for reading: ${readFailureText(read)}`);
+  if (read.kind !== 'ok') return plain(`split: cannot open ${quoteShell(source)} for reading: ${readFailureText(read)}`);
   const bytes = fileTextToBytes(read.text);
   const pieces = buildPieces(bytes, effective, separator);
   if (effective.kind === 'chunks' && effective.select !== null) {
@@ -253,8 +253,9 @@ export function runSplit(ctx: ShellContext, args: readonly string[], io: Coreuti
       }
       continue;
     }
-    if (path.parent().inode() === null) {
-      streams.diagnostic(`split: ${quotef(name)}: No such file or directory`);
+    const unreachable = path.traversalRefusal();
+    if (unreachable !== null) {
+      streams.diagnostic(`split: ${quotef(name)}: ${unreachable}`);
       streams.exitCode = 1;
       return streams.result();
     }

@@ -1,17 +1,21 @@
+import { BIND_PACKAGE_FILES, DNS_ROOT_DATA_FILES } from './BindPackageFiles';
+import { programMode } from './SetuidPrograms';
 import { PWQUALITY_PROFILE } from '../pam/PamAuthUpdateFiles';
 import { SECURITY_PWQUALITY_CONF } from '../pam/UbuntuPamFiles';
+import { APPARMOR_UTILS_PACKAGE_FILES } from '../apparmor/utils/UtilsPackageFiles';
 import { AIDE_CONFIGURATION_FILES, AIDE_DIRECTORIES, AIDE_PROGRAM_FILES } from '../aide/AidePackageFiles';
 import { kernelHostname } from '../KernelHostname';
 import { provisionPostfix } from '../mail/PostfixFiles';
 import type { VirtualFileSystem } from '../VirtualFileSystem';
 import type { UseraddOptions } from '../LinuxUserManager';
 import { ACCOUNTS_OF_PACKAGE, adduserArgumentsOf } from '../iam/fs/SystemAccounts';
-import { VSFTPD_CONF_PATH, VSFTPD_PACKAGE_CONF } from '../ftp/LinuxVsftpdService';
+import { VSFTPD_CONF_PATH, VSFTPD_PACKAGE_CONF, VSFTPD_LOGROTATE } from '../ftp/LinuxVsftpdService';
 import { TFTPD_DEFAULTS_CONTENT, TFTPD_DEFAULTS_PATH, TFTPD_USER } from '../tftp/TftpdFiles';
 import { RADVD_PACKAGE_FILES } from '../radvd/RadvdPackageFiles';
+import { OPENFORTIVPN_PACKAGE_FILES } from '../openfortivpn/OpenFortiVpnPackageFiles';
 import { STRONGSWAN_PACKAGE_FILES, STRONGSWAN_PRIVATE_FILES, STRONGSWAN_DIRECTORIES } from '../ipsec/StrongswanPackageFiles';
 import { FAIL2BAN_PACKAGE_DIRECTORIES, FAIL2BAN_PACKAGE_FILES } from '../../../protocols/ssh/security/Fail2banPackageFiles';
-import type { PackageEntry } from './PackageDatabase';
+import { unitsOf, type PackageEntry } from './PackageDatabase';
 import { packageRecords, packageStateOf, recordPackageState, type PackageStateHost } from './PackageState';
 import { packagedHashes, packagePaths } from './PackageInfo';
 import { provisionAuditPackageFiles } from '../audit/LinuxAuditRules';
@@ -20,8 +24,12 @@ import {
   IPSET_PERSISTENT_FILES, IPTABLES_PERSISTENT_FILES, IPTABLES_RULES_DIRECTORY, NETFILTER_PERSISTENT_DIRECTORIES,
   NETFILTER_PERSISTENT_FILES, type PackagedFile,
 } from '../netfilter/NetfilterPersistentPackageFiles';
+import { initScriptsOf, isInitScriptPath, linkPackagedInitScripts, unlinkPackagedInitScripts } from '../service/InitScripts';
+import { initScriptPath } from '../service/RcLinks';
+import { PACKAGED_ALTERNATIVES, isManagedLink } from '../alternatives/PackagedAlternatives';
 import { commandsOfPackage } from '../commands/LinuxCommandPackages';
-import { canonicalBinPath, SHIPPED_STUB_CONTENT, STANDARD_BIN_PATHS } from '../service/CriticalFiles';
+import { MYSQL_SERVER_FILES, POSTGRESQL_COMMON_FILES } from './DatabaseServerFiles';
+import { canonicalBinPath, STANDARD_BIN_PATHS } from '../service/CriticalFiles';
 
 export interface PackageHost extends PackageStateHost {
   readonly vfs: VirtualFileSystem;
@@ -35,36 +43,28 @@ export interface PackageHost extends PackageStateHost {
     stop(name: string): unknown;
     restart(name: string): unknown;
     isActive(name: string): boolean;
+    mask(name: string): unknown;
+    unmask(name: string): unknown;
   };
   readonly userMgr: {
     getUser(name: string): { gid: number; uid?: number } | undefined;
+    getGroup(name: string): { gid: number } | undefined;
     useradd(name: string, options: UseraddOptions): unknown;
   };
   adduser(args: readonly string[]): unknown;
   runMaintainerScript(script: string): { readonly output: string; readonly status: number };
 }
 
-const BIND9_DEFAULT_FILES: ReadonlyArray<readonly [string, string]> = [
-  ['/etc/bind/named.conf',
-    'include "/etc/bind/named.conf.options";\n' +
-    'include "/etc/bind/named.conf.local";\n'],
-  ['/etc/bind/named.conf.options',
-    'options {\n' +
-    '\tdirectory "/var/cache/bind";\n' +
-    '\n' +
-    '\tdnssec-validation auto;\n' +
-    '\n' +
-    '\tlisten-on-v6 { any; };\n' +
-    '};\n'],
-  ['/etc/bind/named.conf.local', ''],
-];
+const BIND9_POSTINST = [
+  'chown root:bind /var/lib/bind', 'chmod 775 /var/lib/bind', 'rndc-confgen -a',
+  'chown bind:bind /etc/bind/rndc.key', 'chgrp bind /etc/bind /etc/bind/named.conf* /var/cache/bind', 'chmod g+s /etc/bind',
+  'chmod g+r /etc/bind/rndc.key /etc/bind/named.conf*', 'chmod g+rwx /var/cache/bind',
+].join('; ');
 
 function provisionBind9(host: PackageHost): void {
-  if (!host.vfs.exists('/etc/bind')) host.vfs.mkdirp('/etc/bind', 0o755, 0, 0);
-  if (!host.vfs.exists('/var/cache/bind')) host.vfs.mkdirp('/var/cache/bind', 0o775, 0, 0);
-  for (const [path, content] of BIND9_DEFAULT_FILES) {
-    if (host.vfs.readFile(path) == null) host.vfs.writeFile(path, content, 0, 0, 0o022);
-  }
+  const isFirstInstall = !host.vfs.exists('/var/lib/bind');
+  unpackFiles(host, BIND_PACKAGE_FILES, ['/var/cache/bind', '/var/lib/bind']);
+  if (isFirstInstall) host.runMaintainerScript(BIND9_POSTINST);
 }
 
 function provisionVsftpd(host: PackageHost): void {
@@ -76,6 +76,7 @@ function provisionVsftpd(host: PackageHost): void {
   if (host.vfs.readFile(VSFTPD_CONF_PATH) == null) {
     host.vfs.writeFile(VSFTPD_CONF_PATH, VSFTPD_PACKAGE_CONF, 0, 0, 0o022);
   }
+  unpackFiles(host, [VSFTPD_LOGROTATE]);
 }
 
 function provisionTftpd(host: PackageHost): void {
@@ -144,16 +145,41 @@ function provisionAide(host: PackageHost): void {
   host.vfs.chmod('/run/aide', 0o700);
 }
 
+function ownDirectories(host: PackageHost, account: string, directories: ReadonlyArray<readonly [path: string, mode: number, group?: string]>): void {
+  const user = host.userMgr.getUser(account);
+  for (const [path, mode, group] of directories) {
+    if (!host.vfs.exists(path)) host.vfs.mkdirp(path, 0o755, 0, 0);
+    host.vfs.chown(path, user?.uid ?? 0, (group === undefined ? user?.gid : host.userMgr.getGroup(group)?.gid) ?? 0);
+    host.vfs.chmod(path, mode);
+  }
+}
+
+function provisionMysqlServer(host: PackageHost): void {
+  unpackFiles(host, MYSQL_SERVER_FILES, ['/etc/mysql/conf.d']);
+  ownDirectories(host, 'mysql', [['/var/lib/mysql', 0o700], ['/var/lib/mysql-files', 0o700], ['/var/lib/mysql-keyring', 0o700], ['/var/log/mysql', 0o750, 'adm']]);
+}
+
+function provisionPostgresqlCommon(host: PackageHost): void {
+  unpackFiles(host, POSTGRESQL_COMMON_FILES, ['/etc/postgresql']);
+  ownDirectories(host, 'postgres', [['/var/lib/postgresql', 0o755], ['/etc/postgresql', 0o755], ['/run/postgresql', 0o2775]]);
+  ownDirectories(host, 'root', [['/var/log/postgresql', 0o1775, 'postgres']]);
+}
+
 const PWQUALITY_CONF = '/etc/security/pwquality.conf';
 
 const PROVISIONERS: Readonly<Record<string, (host: PackageHost) => void>> = {
+  'mysql-server-8.0': provisionMysqlServer,
+  'postgresql-common': provisionPostgresqlCommon,
   'netfilter-persistent': (host) => unpackFiles(host, NETFILTER_PERSISTENT_FILES, NETFILTER_PERSISTENT_DIRECTORIES),
   'iptables-persistent': provisionIptablesPersistent,
   'ipset-persistent': (host) => unpackFiles(host, IPSET_PERSISTENT_FILES, [IPTABLES_RULES_DIRECTORY]),
   'aide-common': provisionAide,
+  'apparmor-utils': (host) => unpackFiles(host, APPARMOR_UTILS_PACKAGE_FILES),
   fail2ban: provisionFail2ban,
   strongswan: provisionStrongswan,
+  openfortivpn: (host) => unpackFiles(host, OPENFORTIVPN_PACKAGE_FILES),
   bind9: provisionBind9,
+  'dns-root-data': (host) => unpackFiles(host, DNS_ROOT_DATA_FILES),
   vsftpd: provisionVsftpd,
   radvd: provisionRadvd,
   postfix: (host) => provisionPostfix(host, kernelHostname(host.vfs)),
@@ -179,7 +205,15 @@ function shippedCommandBinaries(entry: PackageEntry): string[] {
   return commandsOfPackage(entry.name)
     .map((command) => STANDARD_BIN_PATHS[command])
     .filter((path): path is string => path !== undefined)
-    .map(canonicalBinPath);
+    .map(canonicalBinPath)
+    .filter((path) => !isManagedLink(path));
+}
+
+function registerAlternatives(host: PackageHost, entry: PackageEntry, action: 'install' | 'remove'): void {
+  for (const registration of PACKAGED_ALTERNATIVES[entry.name] ?? []) {
+    const operands = action === 'install' ? registration : registration.slice(1, 3);
+    host.runMaintainerScript(`update-alternatives --quiet --${action} ${operands.join(' ')}`);
+  }
 }
 
 function unpackShippedFiles(host: PackageHost, entry: PackageEntry): void {
@@ -202,6 +236,8 @@ function writeShippedFiles(host: PackageHost, paths: readonly string[]): void {
   }
 }
 
+const initScriptPathsOf = (entry: PackageEntry): string[] => packagePaths(entry).filter(isInitScriptPath);
+
 export function installPackage(host: PackageHost, entry: PackageEntry, version: string = entry.version): void {
   unpackShippedFiles(host, entry);
   const accounts = ACCOUNTS_OF_PACKAGE[entry.name];
@@ -212,10 +248,16 @@ export function installPackage(host: PackageHost, entry: PackageEntry, version: 
     if (!host.vfs.exists(file)) host.vfs.createFileAt(file, PROGRAM_FILE_CONTENT, 0o644, 0, 0);
   }
   for (const binary of shippedCommandBinaries(entry)) {
-    if (!host.vfs.exists(binary)) host.vfs.createFileAt(binary, SHIPPED_STUB_CONTENT, 0o755, 0, 0);
+    if (!host.vfs.exists(binary)) host.vfs.shipProgram(binary, programMode(binary));
   }
+  registerAlternatives(host, entry, 'install');
+  unpackFiles(host, initScriptsOf(entry.name).map(({ name, content }) => ({ path: initScriptPath(name), content, mode: 0o755 })));
+  linkPackagedInitScripts(host.vfs, initScriptPathsOf(entry));
   const units = entry.units ?? [];
-  for (const unit of units) host.serviceMgr.installPackagedUnit(unit);
+  for (const unit of unitsOf(entry)) {
+    host.serviceMgr.unmask(unit);
+    host.serviceMgr.installPackagedUnit(unit);
+  }
   host.serviceMgr.daemonReload();
   for (const unit of units) {
     host.serviceMgr.enable(unit);
@@ -242,15 +284,15 @@ export function upgradePackage(host: PackageHost, entry: PackageEntry, version: 
 }
 
 export function removePackage(host: PackageHost, entry: PackageEntry, purge: boolean): void {
+  registerAlternatives(host, entry, 'remove');
   if (entry.name === 'libpam-pwquality') host.runMaintainerScript('pam-auth-update --package --remove pwquality');
   const conffiles = packageRecords(host).find((record) => record.entry.name === entry.name)?.conffiles ?? [];
-  const units = entry.units ?? [];
+  const units = unitsOf(entry);
   for (const unit of units) {
     host.serviceMgr.stop(unit);
     host.serviceMgr.disable(unit);
     host.serviceMgr.removePackagedUnit(unit);
   }
-  host.serviceMgr.daemonReload();
   for (const file of [...(entry.programFiles ?? []), ...shippedCommandBinaries(entry)]) {
     if (host.vfs.exists(file)) host.vfs.deleteFile(file);
   }
@@ -262,6 +304,12 @@ export function removePackage(host: PackageHost, entry: PackageEntry, purge: boo
     for (const pattern of entry.postrmPurgeRemoves ?? []) {
       for (const path of host.vfs.globExpand(pattern, '/')) host.vfs.rmrf(path);
     }
+    unlinkPackagedInitScripts(host.vfs, initScriptPathsOf(entry));
   }
+  for (const unit of units) {
+    if (purge) host.serviceMgr.unmask(unit);
+    else host.serviceMgr.mask(unit);
+  }
+  host.serviceMgr.daemonReload();
   recordPackageState(host, entry, purge ? undefined : 'config-files');
 }

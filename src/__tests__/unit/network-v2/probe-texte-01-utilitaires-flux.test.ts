@@ -108,7 +108,7 @@ describe('Scénario 3 — mettre en forme', () => {
 
   it('`column -t` aligne les colonnes du séparateur demandé', async () => {
     const pc = await lab();
-    expect(await pc.executeCommand('column -t -s: c.txt')).toBe('nom    age\nalice  30\nbob    7');
+    expect(await pc.executeCommand('column -t -s: c.txt')).toBe('nom    age\nalice  30\nbob    7\n');
   });
 });
 

@@ -1,28 +1,822 @@
-import type { DeviceType } from '../../../../core/types';
+import type { FirewallSession } from '../../session/SessionTable';
+import type { TreatedFlow } from '../../session/FlowTreatment';
+import type { IScheduler } from '@/events/Scheduler';
+import { logFactsOf } from '../../logging/logFacts';
+import type { PacketContext } from '../../pipeline/PacketContext';
+import { AsaDropCounters } from './asp/AsaDropCounters';
+import { AsaCaptures } from './capture/AsaCaptures';
+import { IPAddress, IP_PROTO_ICMP, IP_PROTO_UDP, type DeviceType, type EthernetFrame, type ICMPPacket, type IPv4Packet } from '../../../../core/types';
 import type { SshKeyAlgorithm } from '../../../../protocols/ssh/SshHostKey';
-import { Firewall, type FirewallOptions } from '../../Firewall';
+import { Firewall, type FirewallOptions, type ReplayRejection } from '../../Firewall';
+import type { FirewallNatEngine, FirewallNatEngineDeps } from '../../nat/FirewallNatEngine';
+import type { TranslationSlot } from '../../nat/TranslationSlots';
+import { TwiceNatEngine } from '../../nat/TwiceNatEngine';
+import { AsaNatCompiler, namesUsedBy, type AsaNatRule } from './nat/AsaNatRules';
+import type { InterfaceConfig } from '../../l3/InterfaceTable';
+import { AsaAccessPolicy } from './acl/AsaAccessPolicy';
+import { AsaServicePolicies } from './mpf/AsaServicePolicies';
+import { transportPorts } from '../../policy/probeFields';
+import { AsaVpn } from './vpn/AsaVpn';
+import { AsaVpnSessions } from './vpn/AsaVpnSessions';
 import { ASA_PROFILE } from './AsaProfile';
+import { matchesAsaPassword } from './commands/AsaAdministration';
+import type { ManagementDialect } from '../../mgmt/FirewallCliServer';
+import type { PolicyRouteTable } from '../../l3/PolicyRouteTable';
+import { AsaPolicyRoutes } from './routing/AsaPolicyRoutes';
+import { fileTextByteLength } from '@/crypto/encoding';
+import type { FirewallFile } from '../../Firewall';
+import { AsaFlash, DIRECTORY_BYTES } from './files/AsaFlash';
+import { AsaPki } from './pki/AsaPki';
+import { AsaMulticast } from './multicast/AsaMulticast';
+import { isDenyAction } from '../../model/SecurityRule';
+import type { Ipv4SendRequest } from '@/network/layers/internet/Ipv4Egress';
+import { AsaThreatDetection } from './threat/AsaThreatDetection';
+import { ASA_SHUNNED } from './asp/AsaDropReasons';
+import { AsaNetflow, type AsaFlowEvent } from './netflow/AsaNetflow';
+import { AsaEventManager } from './commands/AsaEventCommands';
+import { AsaIpv6 } from './ipv6/AsaIpv6';
+import { AsaReachability } from './reachability/AsaReachability';
 import { AsaShell } from './AsaShell';
+import type { FirewallLogEvent, FirewallLogFacts } from '../../logging/SyslogCatalog';
+import { AsaLogging, SYSLOG_FACILITIES } from './logging/AsaLogging';
+import type { AsaLogHost } from './logging/AsaLoggingSettings';
+import { AsaTrafficLog } from './logging/AsaTrafficLog';
+import { defaultLevelOf } from './logging/AsaSyslogMessages';
+import { LOGGING_SEVERITIES, type Severity } from '../../../inspection/config/LoggingConfig';
+import type { SyslogFacilityName } from '../../../../syslog/types';
+import { syslogSeverityOf } from '../../../../syslog/loggingProjection';
+import type { AdminAccessKind, AdminLoginFacts } from '../../mgmt/FirewallCliServer';
+import { AdministratorAccess } from './aaa/AdministratorAccess';
+import { AsaAaaServers, type AccountedSession } from './aaa/AsaAaaServers';
+import type { NtpAgent } from '../../../../ntp/NtpAgent';
+import { NTP_DEFAULTS } from '../../mgmt/FirewallNtp';
+import type { LocalInTraffic, LocalInVerdict } from '../../policy/LocalInPolicy';
+import type { AsaBannerKind } from './AsaBanners';
+import { AsaDeviceClock } from './time/AsaDeviceClock';
+import type { FirewallSnmpIdentity } from '../../mgmt/FirewallSnmp';
+import { AsaSnmp } from './snmp/AsaSnmp';
+import { asaSnmpIdentity } from './snmp/AsaSnmpObjects';
+import { AsaDhcp } from './dhcp/AsaDhcp';
+import { AsaFailover } from './failover/AsaFailover';
+import { serialNumberOf } from '../../ha/FirewallHa';
+import { AsaRouting } from './routing/AsaRouting';
 import { AsaRunningState, ASA_KEY_EXCHANGE_GROUPS, ASA_DEFAULT_DNS_GROUP } from './AsaRunningState';
 import { ciscoSshIdentification } from '../../../../protocols/ssh/serverIdentification';
 
+const portsLeftUp = (lines: readonly string[]): readonly string[] => lines.flatMap((line, at) => {
+  const name = /^interface (\S+)$/.exec(line)?.[1];
+  const end = lines.indexOf('!', at);
+  return name === undefined || lines.slice(at, end).includes(' shutdown') ? [] : [name];
+});
+
+const asaVirtualSerial = (name: string): string => `9A${serialNumberOf(name).slice(-9)}`;
+
+const PORT_UNREACHABLE = 3;
+const IKE_LIFETIME_SEC = 86400;
+const DEFAULT_MESSAGE_LEVEL = 6;
+const BY_ACCESS_RULES: ReadonlySet<string> = new Set(['policy-deny', 'implicit-deny', 'security-level']);
+const UNPROTECTED_SERVICES = ['ping'];
+const TUNNEL = /^tu(?:n(?:n(?:e(?:l)?)?)?)?\s*(\d{1,5})$/i;
+const LAST_TUNNEL = 1024;
 const ASA_HOST_KEY_ALGORITHMS = ['rsa-sha2-512', 'rsa-sha2-256', 'ssh-rsa'];
 
 export class AsaFirewall extends Firewall {
-  private readonly accessGroups = new Map<string, string>();
   private shellInstance?: AsaShell;
   private readonly state = new AsaRunningState();
+  private readonly routing = new AsaRouting(this);
+  private replayShell?: AsaShell;
+  private readonly factoryName: string;
+  private readonly accessRules = new AsaAccessPolicy({
+    objects: () => this.getObjectStore(),
+    schedules: () => this.getScheduleStore(),
+    stores: () => ({ in: this.getPolicyStore(), out: this.getVdom().egressPolicy, 'control-plane': this.getLocalInPolicy() }),
+    portOf: (nameif) => this.portNamed(nameif),
+    interfaceAddress: (nameif) => {
+      const port = this.portNamed(nameif);
+      return port === undefined ? undefined : this.getInterfaceTable().get(port)?.ip;
+    },
+    classLists: () => [
+      ...(this.policies?.accessListsUsed() ?? []), ...(this.packetCaptures?.accessListsUsed() ?? []), ...(this.vpn?.configuration.accessListsUsed() ?? []), ...(this.routing?.routeMaps.accessListsUsed() ?? []), ...(this.multicastState?.accessListsUsed() ?? []),
+    ],
+    firstMatch: (rules, flow) => this.getVdom().evaluator.evaluateExplicit(rules, { ingressZone: '', egressZone: '', ...flow })?.rule,
+    applyBindings: ({ ingress, egress, everywhere }) => {
+      this.setPolicyBindings(everywhere ? this.getInterfaceTable().names() : ingress, egress);
+    },
+  });
+
+  private readonly natRulesCompiler = new AsaNatCompiler(this);
+
+  private readonly policies = new AsaServicePolicies(
+    (acl, flow, addressesOnly) => this.accessRules.classifies(acl, flow, addressesOnly),
+    (port) => this.getZoneTable().zoneOf(port),
+  );
+
+  private readonly vpn = new AsaVpn({
+    engine: () => this.getIpsecEngine(),
+    tunnelTable: () => this.getVdom().tunnels,
+    accessPolicy: () => this.accessRules,
+    portNamed: (nameif) => this.portNamed(nameif),
+    nameOf: (port) => this.getZoneTable().zoneOf(port) ?? '',
+    resolvePeer: (name, retry) => this.resolvedPeer(name, retry),
+    announcedName: () => this.announcedName(),
+    certificateFrom: (trustpoint) => this.pki().authenticationWith(trustpoint),
+    flowOf: (packet) => {
+      const { sourcePort = 0, destPort = 0, icmpType, icmpCode } = transportPorts(packet);
+      return {
+        ingressInterface: '', egressInterface: '', protocol: packet.protocol, tos: packet.tos, sourceIP: packet.sourceIP.toString(), destIP: packet.destinationIP.toString(),
+        sourcePort, destPort, icmpType, icmpCode,
+      };
+    },
+    mayInitiate: () => this.failover().isActive(),
+    setTunnelState: (name, up) => { this.getInterfaceTable().setUp(name, up); },
+    every: (milliseconds, run) => this.every(milliseconds, run),
+  });
+
+  private readonly tunnelSessions = new AsaVpnSessions({
+    engine: () => this.getIpsecEngine(), now: () => this.now(), configuration: () => this.vpn.configuration,
+  });
 
   constructor(
     deviceType: DeviceType = 'firewall-cisco', name = 'ASA', x = 0, y = 0,
     options: Omit<FirewallOptions, 'profile'> = {},
   ) {
     super(deviceType, name, x, y, { ...options, profile: ASA_PROFILE });
-    this.getLoggingConfig().enabled = false;
+    this.getLoggingConfig().attachTo({
+      utcMs: () => this.getSystemClockMs(), localMs: () => this.localNow(), zoneName: () => this.clock.zoneName(this.now()), trap: (level, id, text) => { this.snmpServer.messageLogged(level, id, text); }, hostname: () => this.getName(),
+      addressOf: (nameif) => { const port = this.portNamed(nameif); return port === undefined ? undefined : this.getInterfaceTable().get(port)?.ip; },
+      isStandby: () => !this.failover().isActive(),
+      saveBuffer: () => { this.saveLogBuffer(undefined); },
+      send: (host, severity, line) => this.sendSyslog(host, severity, line),
+    });
+    this.setTrafficLogger(this.trafficLog);
     this.applySshAlgorithms();
+    this.setAdminSecretMatcher(matchesAsaPassword);
+    this.setAdminLockout(0, 0);
+    this.getNtp().apply({ ...NTP_DEFAULTS, servers: [], serverMode: false });
+    this.getNtpAgent().setReglagesDiscipline({ seuilPaniqueMs: 0 });
+    for (const port of this.getPorts()) this.closeManagement(port.getName());
+    this.factoryName = name;
+    this.treatFlowsWith((flow) => this.policies.treat(flow));
+    this.protectTrafficWith(this.vpn);
+    this.dhcpConfiguration.watch();
+    this.snmpServer.watch();
+    const mine = (event: { payload: { deviceId: string } }): boolean => event.payload.deviceId === this.id;
+    this.getBus().subscribe('ipsec.ike.sa-installed', (event) => {
+      if (!mine(event)) return;
+      this.tunnelSessions.opened(event.payload.peerIp, event.payload.version);
+      this.reportTunnel(event.payload.peerIp, true);
+    });
+    this.getBus().subscribe('ipsec.ike.sa-deleted', (event) => {
+      if (!mine(event)) return;
+      this.reportTunnel(event.payload.peerIp, false);
+      this.tunnelSessions.closed(event.payload.peerIp, event.payload.reason);
+    });
+    this.getBus().subscribe('ipsec.sa.installed', (event) => {
+      if (!mine(event)) return;
+      this.tunnelSessions.protects(event.payload.peerIp);
+      this.vpn.followSecurityAssociations();
+    });
+    this.getBus().subscribe('ipsec.sa.deleted', (event) => { if (mine(event)) this.vpn.followSecurityAssociations(); });
+  }
+
+  private readonly aaaGroups = new AsaAaaServers({
+    now: () => this.now(), radius: () => this.radius, accounting: () => this.radiusAccounting, tacacs: () => this.tacacs,
+    addressOf: (host) => this.addressOfHost(host), reaches: (address, nameif) => this.egressInterfaceOf(address) === this.portNamed(nameif),
+    sourceToward: (address) => this.localAddressToward(address) ?? '', fallsBackToLocal: ({ tag }) => this.administrators().fallsBackToLocal(tag),
+    marked: ({ tag, protocol }, server, state) => {
+      this.logNumbered(state === 'FAILED' ? '113022' : '113023', `AAA Marking ${protocol.toUpperCase()} server ${server} in aaa-server group ${tag} as ${state}`);
+    },
+  });
+  private readonly administratorAccess = new AdministratorAccess(this);
+  private readonly accountedSessions = new Map<string, AccountedSession>();
+
+  aaaServers(): AsaAaaServers { return this.aaaGroups; }
+
+  administrators(): AdministratorAccess { return this.administratorAccess; }
+
+  protected override knowsAdministrator(user: string): boolean {
+    return super.knowsAdministrator(user) || this.state.authentication.get('ssh')?.group !== undefined;
+  }
+
+  protected override reportsClosedPort(packet: IPv4Packet): boolean {
+    const error = packet.payload as ICMPPacket | undefined;
+    if (packet.protocol !== IP_PROTO_ICMP || error?.icmpType !== 'destination-unreachable' || error.code !== PORT_UNREACHABLE) return false;
+    const refused = error.originalPacket;
+    if (refused?.protocol !== IP_PROTO_UDP || (refused.payload as { payload?: { type?: string } }).payload?.type !== 'radius') return false;
+    this.aaaGroups.portUnreachable(refused.destinationIP.toString());
+    return true;
+  }
+
+  protected override logAdminAccess(kind: AdminAccessKind, { username, transport, local, remote }: AdminLoginFacts): void {
+    if (transport !== 'ssh' && transport !== 'telnet') return;
+    const key = `${transport}|${username}|${remote.ip}|${remote.port}`;
+    if (kind === 'logout') {
+      this.administrators().closed(transport, this.accountedSessions.get(key));
+      this.accountedSessions.delete(key);
+      return;
+    }
+    const port = this.getInterfaceTable().names().find((name) => this.getInterfaceTable().get(name)?.ip === local.ip);
+    const where = `from ${remote.ip}/${remote.port} to ${(port === undefined ? undefined : this.getZoneTable().zoneOf(port)) ?? ''}:${local.ip}/${transport}`;
+    if (kind === 'login-failed') {
+      const shown = this.administrators().shown(username);
+      this.logNumbered('611102', `User authentication failed: IP = ${remote.ip}, Uname: ${shown}`);
+      this.logNumbered('605004', `Login denied ${where} for user "${shown}"`);
+      return;
+    }
+    this.logNumbered('611101', `User authentication succeeded: IP, ${remote.ip}: Uname: ${username}`);
+    this.logNumbered('605005', `Login permitted ${where} for user "${username}"`);
+    const session = this.administrators().opened(transport, username, remote.ip);
+    if (session !== undefined) this.accountedSessions.set(key, session);
+  }
+
+  private readonly dhcpConfiguration = new AsaDhcp(this);
+  private failoverUnit?: AsaFailover;
+
+  dhcpService(): AsaDhcp { return this.dhcpConfiguration; }
+
+  failover(): AsaFailover { return (this.failoverUnit ??= new AsaFailover(this)); }
+
+  override forwardsTransit(): boolean { return this.failover().isActive(); }
+
+  protected override runsRoutingDaemons(): boolean { return this.failover().isActive(); }
+
+  protected override subordinateIsSilentOn(): boolean { return false; }
+
+  protected override claimedByPeering(portName: string, frame: EthernetFrame): boolean {
+    return this.failover().takes(portName, frame) || this.multicastState?.takes(portName, frame) === true;
+  }
+
+  override proxyArpAnswers(address: string, iface: string): boolean { return this.failover().isActive() && super.proxyArpAnswers(address, iface); }
+
+  override factorySerialOf(name: string): string { return asaVirtualSerial(name); }
+
+  private reachabilityService?: AsaReachability;
+  private flashStore?: AsaFlash;
+
+  scheduler(): IScheduler { return this.getScheduler(); }
+
+  private events?: AsaEventManager;
+
+  flash(): AsaFlash { return (this.flashStore ??= new AsaFlash(() => this.now(), () => this.clock.offsetMin(this.now()))); }
+
+  storeFile(path: string, content: string): boolean {
+    const { files } = this.flash();
+    if (!this.flash().holds(path) || fileTextByteLength(content) > files.freeBytes()) return false;
+    files.write(path, content);
+    return true;
+  }
+
+  saveLogBuffer(typed: string | undefined): boolean {
+    const logging = this.getLoggingConfig();
+    const { files } = this.flash();
+    const { flashAllocationKb, flashReserveKb } = logging.settings;
+    const name = typed ?? `LOG-${new Date(this.localNow()).toISOString().slice(0, 19).replace('T', '-').replace(/:/g, '')}.TXT`;
+    const text = `${logging.bufferedLines().join('\n')}\n`;
+    const size = fileTextByteLength(text);
+    const saved = (): readonly { readonly name: string; readonly size: number }[] => files.list().filter((file) => this.savedLogs.has(file.name)).sort((a, b) => a.modified.getTime() - b.modified.getTime());
+    const fits = (): boolean => files.freeBytes() - size >= flashReserveKb * 1024 && saved().reduce((sum, file) => sum + file.size, 0) + size <= flashAllocationKb * 1024;
+    while (!fits() && saved().length > 0) files.remove(saved()[0].name);
+    if (!fits() || !this.storeFile(name, text)) return false;
+    this.savedLogs.add(name);
+    logging.markSaved();
+    return true;
+  }
+
+  private readonly savedLogs = new Set<string>();
+
+  private netflowExport?: AsaNetflow;
+
+  netflow(): AsaNetflow { return (this.netflowExport ??= new AsaNetflow(this)); }
+
+  flowExportsFor(flow: TreatedFlow, event: AsaFlowEvent): readonly string[] { return this.policies.flowExportsFor(flow, event); }
+
+  eventManager(): AsaEventManager { return (this.events ??= new AsaEventManager(this)); }
+
+  async runUnattended(command: string): Promise<string> {
+    const shell = new AsaShell(this);
+    shell.openAtConfiguration();
+    const output = shell.execute(command);
+    return (await shell.takePendingAsync()) ?? output;
+  }
+
+  override flashFiles(): readonly FirewallFile[] {
+    return (this.flashStore?.files.list() ?? []).flatMap(({ name, content, modified, directory }) => (content === undefined && directory !== true ? [] : [{ name, content, modifiedMs: modified.getTime(), ...(directory === true ? { directory: true } : {}) }]));
+  }
+
+  override restoreFlashFiles(files: readonly FirewallFile[]): void {
+    this.flash().files.restore(files.map(({ name, content, modifiedMs, directory }) => ({ name, content, directory, size: directory === true ? DIRECTORY_BYTES : fileTextByteLength(content ?? ''), modified: new Date(modifiedMs) })));
+  }
+
+
+  every(milliseconds: number, run: () => void): () => void {
+    const scheduler = this.getScheduler();
+    const timer = scheduler.setInterval(run, milliseconds);
+    return () => { scheduler.clear(timer); };
+  }
+
+  roleChanged(active: boolean): void {
+    if (active) this.resumeRouting();
+    else {
+      this.suspendRouting();
+      this.getIpsecEngine().clearAllSAs();
+    }
+    this.dhcpConfiguration.apply();
+  }
+
+  logFailover(id: string, text: string): void {
+    const { unit } = this.failover().settings;
+    this.logNumbered(id, `(${unit === 'primary' ? 'Primary' : 'Secondary'}) ${text}`);
+  }
+
+  private replicaShell(): AsaShell {
+    const shell = new AsaShell(this);
+    shell.openAtConfiguration();
+    return shell;
+  }
+
+  replicatedConfiguration(): readonly string[] {
+    return this.replicaShell().replicatedLines();
+  }
+
+  replaceConfiguration(lines: readonly string[]): void {
+    this.replayShell = this.replicaShell();
+    try {
+      this.replayShell.clearForReplication();
+      for (const name of portsLeftUp(lines)) this.setInterfaceUp(name, true);
+      this.yieldDefaultPolicies(lines.join('\n'));
+      for (const line of this.configurationLines(lines.join('\n'))) this.replayShell.execute(line);
+    } finally {
+      this.replayShell = undefined;
+    }
+  }
+
+  repeatCommands(lines: readonly string[]): void {
+    const shell = this.replicaShell();
+    for (const line of lines) shell.execute(line);
+  }
+
+  private mateShell?: AsaShell;
+
+  shellForMate(): AsaShell { return (this.mateShell ??= this.replicaShell()); }
+
+  adoptSlots(slots: readonly TranslationSlot[]): void { for (const slot of slots) this.translator().slots.adopt(slot); }
+
+  holdSlot(key: string): void { this.translator().slots.hold(key); }
+
+  siteToSite(): AsaVpn { return this.vpn; }
+
+  vpnSessions(): AsaVpnSessions { return this.tunnelSessions; }
+
+  private resolvedPeer(name: string, retry: () => void): string | null {
+    const address = this.state.names.get(name) ?? this.resolvedAddressOf(name);
+    if (address === null && this.settlesLater(name)) void this.awaitHostName(name).then(() => { if (this.resolvedAddressOf(name) !== null) retry(); });
+    return address;
+  }
+
+  private readonly drops = new AsaDropCounters();
+  private readonly packetCaptures = new AsaCaptures(this);
+
+  servicePolicies(): AsaServicePolicies { return this.policies; }
+
+  readonly trafficLog = new AsaTrafficLog(this);
+
+  protected override createLogging(): AsaLogging { return new AsaLogging(); }
+
+  override getLoggingConfig(): AsaLogging { return super.getLoggingConfig() as AsaLogging; }
+
+  logNumbered(id: string, text: string): void {
+    this.logMessage(id, LOGGING_SEVERITIES[defaultLevelOf(id) ?? DEFAULT_MESSAGE_LEVEL], text);
+    if (this.getLoggingConfig().enabled) this.events?.engine.noteMessage(Number(id));
+  }
+
+  override syncSyslogAgent(): void {
+    const { enabled, settings } = this.getLoggingConfig();
+    const agent = this.getSyslogAgent();
+    agent.setEnabled(enabled);
+    const facility = `local${settings.facility - SYSLOG_FACILITIES.lowest}` as SyslogFacilityName;
+    for (const { ip } of agent.listServers()) if (!settings.hosts.some(({ address }) => address === ip)) agent.removeServer(ip);
+    for (const { address, port, transport } of settings.hosts) agent.addServer(address, { port, transport, facility, severityThreshold: 'debugging', delimiter: true });
+    this.syslogOverTcp().forEach((address) => { agent.openConnection(address); });
+  }
+
+  private syslogOverTcp(): readonly string[] {
+    const { enabled, settings } = this.getLoggingConfig();
+    if (!enabled || !settings.destinations.has('trap') || !this.failover().isActive()) return [];
+    return settings.hosts.filter(({ transport }) => transport === 'tcp').map(({ address }) => address);
+  }
+
+  blockedBySyslog(): boolean {
+    if (this.getLoggingConfig().settings.permitHostdown) return false;
+    return this.syslogOverTcp().some((address) => {
+      this.getSyslogAgent().openConnection(address);
+      return !this.getSyslogAgent().isConnected(address);
+    });
+  }
+
+  protected override refusesNewConnections(): boolean {
+    if (super.refusesNewConnections()) return true;
+    if (!this.blockedBySyslog()) return false;
+    this.logNumbered('201008', 'Disallowing new connections.');
+    return true;
+  }
+
+  private sendSyslog(host: AsaLogHost, severity: Severity, line: string): boolean {
+    if (this.egressInterfaceOf(host.address) !== this.portNamed(host.nameif)) return false;
+    if (host.transport === 'tcp' && !this.failover().isActive()) return false;
+    const agent = this.getSyslogAgent();
+    const sent = (): number => agent.listServers().find(({ ip }) => ip === host.address)?.count ?? 0;
+    const before = sent();
+    agent.sendVerbatim(host.address, syslogSeverityOf(severity), line);
+    return sent() > before && !agent.isCut(host.address);
+  }
+
+  override logFirewallEvent(event: FirewallLogEvent, facts: FirewallLogFacts): void {
+    if (!this.failover().isActive()) return;
+    if (event !== 'policy-deny') { super.logFirewallEvent(event, facts); return; }
+    if (facts.reason === 'no-route') {
+      this.logNumbered('110002', `Failed to locate egress interface for ${facts.protocol.toLowerCase()} from ${facts.ingressZone}:${facts.sourceIP}/${facts.sourcePort} to ${facts.destinationIP}/${facts.destinationPort}`);
+    } else if (facts.reason === 'no-session-non-syn') {
+      this.logNumbered('106015', `Deny TCP (no connection) from ${facts.sourceIP}/${facts.sourcePort} to ${facts.destinationIP}/${facts.destinationPort} flags ${facts.tcpFlags ?? ''}  on interface ${facts.ingressZone}`);
+    } else if (BY_ACCESS_RULES.has(facts.reason ?? '')) super.logFirewallEvent(this.refusedByLevels(facts) ? 'inbound-connection-denied' : event, facts);
+  }
+
+  private limitReached(context: PacketContext): void {
+    if (context.limitExceeded === undefined) return;
+    const { count, limit } = context.limitExceeded;
+    const { sourceIP, sourcePort, destinationIP, destinationPort, ingressZone, egressZone } = logFactsOf(context, this.getZoneTable());
+    const level = (zone: string): number => this.getZoneTable().getZone(zone)?.securityLevel ?? 0;
+    this.logNumbered('201011', `Connection limit exceeded ${count}/${limit} for ${level(ingressZone) < level(egressZone) ? 'inbound' : 'outbound'} packet from ${sourceIP}/${sourcePort} to ${destinationIP}/${destinationPort} on interface ${ingressZone}`);
+  }
+
+  private refusedByLevels({ protocol, reason, ingressZone }: FirewallLogFacts): boolean {
+    return protocol === 'TCP' && reason === 'implicit-deny'
+      && !this.accessRules.lists.bindings.some(({ direction, nameif }) => direction === 'global' || (direction === 'in' && nameif === ingressZone));
+  }
+
+  dropCounters(): AsaDropCounters { return this.drops; }
+
+  captures(): AsaCaptures { return this.packetCaptures; }
+
+  protected override packetRefused(context: PacketContext, frame: EthernetFrame | undefined): void {
+    this.limitReached(context);
+    const reason = this.drops.count(context);
+    this.threats().refused(context, reason?.code);
+    if (reason !== undefined && frame !== undefined) this.packetCaptures.dropped(context.ingressPort, frame, reason);
+  }
+
+  private certificates?: AsaPki;
+
+  pki(): AsaPki { return (this.certificates ??= new AsaPki(this)); }
+
+  async addressBehind(name: string): Promise<IPAddress | null> {
+    const address = await this.addressOfHost(name);
+    return address === null ? null : IPAddress.tryParse(address);
+  }
+
+  override certificateStore(): AsaPki { return this.pki(); }
+
+  announcedName(): string { return [this.getName(), this.state.dnsGroups.get(ASA_DEFAULT_DNS_GROUP)?.domain ?? ''].filter(Boolean).join('.'); }
+
+  private multicastState?: AsaMulticast;
+
+  multicast(): AsaMulticast { return (this.multicastState ??= new AsaMulticast(this)); }
+
+  sendRouted(request: Ipv4SendRequest): boolean { return this.sendLocalIpv4(request); }
+
+  nextHopTowards(address: string): { readonly iface: string; readonly nextHop: string; readonly distance: number } | undefined {
+    const found = this.getVdom().routes.resolveNextHop(address);
+    return found === undefined ? undefined : { iface: found.iface, nextHop: found.nextHop, distance: found.route.distance };
+  }
+
+  admitsMulticast(ingress: string, egress: string, packet: IPv4Packet): boolean {
+    const { sourcePort = 0, destPort = 0, icmpType, icmpCode } = transportPorts(packet);
+    return !isDenyAction(this.policyDecision({
+      ingressInterface: ingress, egressInterface: egress, ingressZone: '', egressZone: '', protocol: packet.protocol, tos: packet.tos,
+      sourceIP: packet.sourceIP.toString(), destIP: packet.destinationIP.toString(), sourcePort, destPort, icmpType, icmpCode,
+    }).action);
+  }
+
+  protected override forwardMulticast(portName: string, packet: IPv4Packet): void {
+    if (this.multicastState === undefined || !this.failover().isActive()) return;
+    for (const copy of this.multicastState.copiesOf(portName, packet)) if (this.getInterfaceTable().isUp(copy.port)) this.emitMulticast(copy.port, copy.packet);
+  }
+
+  private threatDetection?: AsaThreatDetection;
+
+  threats(): AsaThreatDetection { return (this.threatDetection ??= new AsaThreatDetection(this)); }
+
+  protected override refusesSource(iface: string, packet: IPv4Packet): boolean {
+    if (this.threatDetection?.refuses(iface, packet) !== true) return false;
+    this.drops.add(ASA_SHUNNED);
+    this.logNumbered('401004', `Shunned packet: ${packet.sourceIP} ==> ${packet.destinationIP} on interface ${this.getZoneTable().zoneOf(iface) ?? iface}`);
+    return true;
+  }
+
+  hostShunned(host: string, added: boolean): void {
+    this.logNumbered(added ? '733102' : '733103', `Threat-detection ${added ? 'adds' : 'removes'} host ${host} ${added ? 'to' : 'from'} shun list`);
+  }
+
+  dropConnections(matches: (flow: FirewallSession['c2s']) => boolean): void {
+    const sessions = this.getSessionTable();
+    for (const session of sessions.view().all().filter(({ c2s }) => matches(c2s))) sessions.close(session, 'clear');
+  }
+
+  protected override createPolicyRoutes(): PolicyRouteTable { return new AsaPolicyRoutes(this); }
+
+  policyRoutes(): AsaPolicyRoutes { return this.getPolicyRoutes() as AsaPolicyRoutes; }
+
+  protected override createNatEngine(deps: FirewallNatEngineDeps): FirewallNatEngine {
+    return new TwiceNatEngine({
+      ...deps, now: () => this.now(), portOf: (nameif) => this.portNamed(nameif),
+      watcher: {
+        created: (slot) => { this.trafficLog.translationBuilt(slot); },
+        dropped: (slot) => { this.trafficLog.translationTornDown(slot); },
+        idle: ({ idleSec }) => { if (this.getLoggingConfig().enabled && Number.isFinite(idleSec)) this.getScheduler().setTimeout(() => { this.translationSlots(); }, idleSec * 1000); },
+      },
+      timers: { addressIdleSec: () => this.policies.timeouts.get('xlate'), portIdleSec: () => this.policies.timeouts.get('pat-xlate') },
+    });
+  }
+
+  private translator(): TwiceNatEngine { return this.getNatEngine() as TwiceNatEngine; }
+
+  natCompiler(): AsaNatCompiler { return this.natRulesCompiler; }
+
+  natRules(): ReadonlyMap<string, AsaNatRule> { return this.state.natRules; }
+
+  natInstalledAt(id: string): number { return this.state.natInstalledAt.get(id) ?? this.now(); }
+
+  installNat(rule: AsaNatRule, line?: number): void {
+    this.forgetSlotsOf(rule.id);
+    this.state.natRules.set(rule.id, rule);
+    this.state.natInstalledAt.set(rule.id, this.now());
+    this.natRulesCompiler.install(rule, line);
+  }
+
+  removeNat(id: string): void {
+    this.forgetSlotsOf(id);
+    this.state.natRules.delete(id);
+    this.state.natInstalledAt.delete(id);
+    this.getNatPolicy().remove(id);
+  }
+
+  private forgetSlotsOf(id: string): void { this.dropSlots((slot) => slot.ruleId === id); }
+
+  translationSlots(): readonly TranslationSlot[] { return this.translator().slots.all(); }
+
+  dropSlots(chosen: (slot: TranslationSlot) => boolean): void {
+    for (const slot of this.translationSlots().filter(chosen)) this.translator().slots.drop(slot);
+  }
+
+  mostXlates(current: number): number {
+    const fixed = current - this.translationSlots().length;
+    this.state.mostXlates = Math.max(this.state.mostXlates, current, fixed + this.translator().slots.mostUsed);
+    return this.state.mostXlates;
+  }
+
+  accessPolicy(): AsaAccessPolicy { return this.accessRules; }
+
+  portNamed(nameif: string): string | undefined { return this.getZoneTable().interfacesOf(nameif)[0]; }
+
+  nameifHolder(name: string): string | undefined {
+    const zone = this.getZoneTable().list().map((each) => each.name).find((each) => each.toLowerCase() === name.toLowerCase());
+    return zone === undefined ? undefined : this.portNamed(zone);
+  }
+
+  interfaceTyped(text: string): string | undefined {
+    const tunnel = TUNNEL.exec(text.trim());
+    if (tunnel !== null && Number(tunnel[1]) <= LAST_TUNNEL) return `Tunnel${Number(tunnel[1])}`;
+    const typed = /^([a-z-]+?)\s*(\d+(?:\/\d+)*)(\.\d+)?$/i.exec(text.trim());
+    if (typed === null) return undefined;
+    const [, family, position, sub = ''] = typed;
+    const parents = this.getPorts().map((port) => port.getName())
+      .filter((name) => !name.includes('.') && name.toLowerCase().startsWith(family.toLowerCase()) && name.endsWith(position)
+        && /^[A-Za-z-]+/.exec(name)![0].length + position.length === name.length);
+    return parents.length === 1 ? `${parents[0]}${sub}` : undefined;
+  }
+
+  tunnelInterface(name: string): boolean { return TUNNEL.test(name); }
+
+  interfaceNames(): readonly string[] {
+    const subs = this.vlanInterfaceNames();
+    const position = (name: string): number => Number(name.slice(name.lastIndexOf('.') + 1));
+    return this.getInterfaceTable().names().filter((name) => !subs.includes(name))
+      .flatMap((name) => [name, ...subs.filter((sub) => this.getVlanInterface(sub)?.parent === name).sort((a, b) => position(a) - position(b))]);
+  }
+
+  override interfaceForwards(name: string): boolean { return this.getPort(name)?.isOperationallyUp() ?? this.vpn.tunnelIsUp(name); }
+
+  dynamicRouting(): AsaRouting { return this.routing; }
+
+  protected override routesInterface(name: string): boolean { return this.getZoneTable().zoneOf(name) !== undefined; }
+
+  isReplaying(): boolean { return this.replayShell !== undefined; }
+
+  poweredSince(): number { return this.now() - this.getUptimeMs(); }
+
+  natNames(object: string): boolean {
+    return [...this.state.natRules.values()].some((rule) => namesUsedBy(rule).includes(object));
+  }
+
+  override configureInterface(name: string, config: InterfaceConfig): void {
+    super.configureInterface(name, config);
+    if (this.managementClosed) this.closeManagement(name);
+    this.accessRules?.refresh();
+    this.routing?.refresh();
+    this.multicastState?.apply();
+    this.vpn?.addressChanged();
+    this.dhcpConfiguration?.apply();
+  }
+
+  private readonly managementClosed = true;
+
+  private closeManagement(name: string): void {
+    if (this.allowedAccessOn(name).length === 0) this.setAllowedAccess(name, UNPROTECTED_SERVICES);
+  }
+
+  protected override configurationLines(text: string): readonly string[] {
+    return super.configurationLines(text).filter((line) => !/^(!|:|ASA Version |Cryptochecksum:)/.test(line));
+  }
+
+  override async replayConfig(text: string): Promise<ReplayRejection[]> {
+    this.replayShell = new AsaShell(this);
+    this.replayShell.openAtConfiguration();
+    for (const name of this.interfaceNames()) this.setInterfaceUp(name, true);
+    this.yieldDefaultPolicies(text);
+    this.failover().hold();
+    try {
+      return await super.replayConfig(text);
+    } finally {
+      this.replayShell = undefined;
+      this.failover().release();
+    }
+  }
+
+  protected override replayLine(line: string): Promise<string> {
+    const shell = this.replayShell;
+    if (shell === undefined) return super.replayLine(line);
+    const output = shell.execute(line);
+    return shell.takePendingAsync() ?? Promise.resolve(output);
+  }
+
+  private yieldDefaultPolicies(text: string): void {
+    if (/^(class-map|policy-map) /m.test(text)) this.policies.forgetEverything();
+  }
+
+  mergeConfiguration(text: string): void {
+    this.replayShell = new AsaShell(this);
+    this.replayShell.openAtConfiguration();
+    try {
+      for (const line of this.configurationLines(text)) this.replayShell.execute(line);
+    } finally {
+      this.replayShell = undefined;
+    }
+  }
+
+  override powerOn(): void {
+    const booting = !this.getIsPoweredOn();
+    super.powerOn();
+    if (!booting) return;
+    this.failover().hold();
+    this.failover().settings.reset();
+    this.restoreStartup();
+    this.failover().release();
+    this.snmpServer.started();
+  }
+
+  override powerOff(): void {
+    super.powerOff();
+    this.failover().powerLost();
+  }
+
+  private restoreStartup(): void {
+    const shell = new AsaShell(this);
+    shell.openAtConfiguration();
+    shell.execute('clear configure all');
+    this.setName(this.factoryName);
+    this.shellInstance = undefined;
+    const saved = this.state.startupConfiguration;
+    if (saved === null) return;
+    for (const name of this.interfaceNames()) this.setInterfaceUp(name, true);
+    this.yieldDefaultPolicies(saved);
+    this.mergeConfiguration(saved);
+  }
+
+  override savedConfiguration(): string | null { return this.state.startupConfiguration; }
+
+  override keepSavedConfiguration(text: string): void { this.state.startupConfiguration = text; }
+
+  protected override managementDialect(): ManagementDialect {
+    const { state } = this;
+    return {
+      telnetPrompt: state.authentication.has('telnet') ? 'username-password' : 'password',
+      telnetCredentialPrompts: { username: 'Username: ', password: 'Password: ' },
+      telnetAttempts: Number.POSITIVE_INFINITY,
+      passwordAdmitted: (transport) => (transport === 'ssh' || transport === 'telnet') && state.authentication.has(transport),
+      signIn: (transport, user, password, source) => this.administrators().authenticate(transport, user, password, source).then((admission) => admission?.enters === true),
+      linePasswordMatches: (typed) => state.loginPassword !== null && matchesAsaPassword(state.loginPassword, typed),
+      preLogin: () => this.bannerLines('motd', 'login'),
+      greeting: (user, transport) => [
+        ...(transport === 'ssh' ? this.bannerLines('motd') : []), ...(user === '' ? [] : [`User ${user} logged in to ${this.getName()}`]),
+        'Type help or \'?\' for a list of available commands.', ...this.bannerLines('exec'),
+      ].join('\n'),
+    };
   }
 
   runningState(): AsaRunningState { return this.state; }
+
+  bannerLines(...kinds: AsaBannerKind[]): string[] {
+    return this.state.banners.shown(kinds, this.getName(), this.state.dnsGroups.get(ASA_DEFAULT_DNS_GROUP)?.domain ?? '');
+  }
+
+  private readonly clock = new AsaDeviceClock();
+
+  deviceClock(): AsaDeviceClock { return this.clock; }
+
+  override localTimeOf(at: number): number { return this.clock?.localMs(at) ?? super.localTimeOf(at); }
+
+  override localClock(): { localMs: number; offsetMin: number } {
+    const at = this.now();
+    return { localMs: this.clock.localMs(at), offsetMin: this.clock.offsetMin(at) };
+  }
+
+  override setLocalClock(localMs: number): void { this._setSystemClock(this.clock.utcMs(localMs)); }
+
+  override localInVerdict(iface: string, packet: IPv4Packet): LocalInVerdict {
+    const nameif = this.getZoneTable().zoneOf(iface);
+    if (this.state.icmp.admits(nameif, packet)) return super.localInVerdict(iface, packet);
+    const { icmpType, icmpCode } = transportPorts(packet);
+    this.logNumbered('313001', `Denied ICMP type=${icmpType ?? 0}, code=${icmpCode ?? 0} from ${packet.sourceIP} on interface ${nameif ?? iface}`);
+    return 'deny';
+  }
+
+  override localInVerdict6(iface: string, traffic: LocalInTraffic): LocalInVerdict {
+    return this.ipv6State?.admits(this.getZoneTable().zoneOf(iface), traffic) === false ? 'deny' : super.localInVerdict6(iface, traffic);
+  }
+
+  private ipv6State?: AsaIpv6;
+
+  ipv6Settings(): AsaIpv6 { return (this.ipv6State ??= new AsaIpv6(this)); }
+
+  private configured?: { readonly user: string; readonly at: number };
+
+  noteConfigured(user: string): void { this.configured = { user, at: this.getSystemClockMs() }; }
+
+  lastConfigured(): { readonly user: string; readonly at: number } | undefined { return this.configured; }
+
+  administrativeSessions(transport: 'ssh' | 'telnet') {
+    return this.getAdminSessions().list().filter((session) => session.transport === transport).map((session, id) => ({ ...session, id }));
+  }
+
+  endAdministrativeSession(transport: 'ssh' | 'telnet', id: number): boolean {
+    const session = this.administrativeSessions(transport).find((each) => each.id === id);
+    const socket = this.managementSockets().find(({ remoteIp, remotePort }) => remoteIp === session?.remote.ip && remotePort === session?.remote.port);
+    if (session === undefined || socket === undefined) return false;
+    socket.close();
+    this.logAdminAccess('logout', session);
+    this.getAdminSessions().close(session.index);
+    return true;
+  }
+
+  private readonly tunnelsReported = new Map<string, { readonly index: number; readonly sinceMs: number }>();
+
+  private reportTunnel(remote: string, up: boolean): void {
+    const known = this.tunnelsReported.get(remote);
+    if (!up && known === undefined) return;
+    const session = known ?? { index: this.tunnelsReported.size + 1, sinceMs: this.now() };
+    if (up) this.tunnelsReported.set(remote, session);
+    else this.tunnelsReported.delete(remote);
+    this.snmpServer.tunnelChanged({ up, index: session.index, local: this.localAddressToward(remote) ?? '0.0.0.0', remote, seconds: up ? IKE_LIFETIME_SEC : Math.floor((this.now() - session.sinceMs) / 1000) });
+  }
+
+  private readonly snmpServer = new AsaSnmp(this);
+
+  snmpSettings(): AsaSnmp { return this.snmpServer; }
+
+  protected override snmpIdentity(): FirewallSnmpIdentity {
+    return asaSnmpIdentity({
+      engineId: () => this.snmpServer.engineId(), cpuPercent: () => this.getSystemLoad().cpuUsagePercent(), memory: () => this.getSystemLoad().memory(),
+      connections: () => ({ now: this.getSessionTable().view().all().length, most: this.getSessionTable().mostUsed }),
+      sendsLinkTrap: (up) => this.snmpServer.basicTraps.has(up ? 'linkup' : 'linkdown'),
+    });
+  }
+
+  protected override interfaceDescription(name: string): string {
+    const nameif = this.getZoneTable().zoneOf(name);
+    return nameif === undefined ? name : `Adaptive Security Appliance '${nameif}' interface`;
+  }
+
+  protected override servesSnmpTo(iface: string, packet: IPv4Packet): boolean {
+    return this.snmpServer.serves(this.getZoneTable().zoneOf(iface), packet.sourceIP.toString());
+  }
+
+  refreshSnmpAccess(nameifs: ReadonlySet<string>): void {
+    for (const name of this.getInterfaceTable().names()) {
+      const others = this.allowedAccessOn(name).filter((service) => service !== 'snmp');
+      this.setAllowedAccess(name, nameifs.has(this.getZoneTable().zoneOf(name) ?? '') ? [...others, 'snmp'] : others);
+    }
+  }
+
+  getNtpAgent(): NtpAgent { return this.getNtp().getAgent(); }
 
   applySshAlgorithms(): void {
     const kex = this.state.sshKeyExchangeGroup === null ? null : ASA_KEY_EXCHANGE_GROUPS[this.state.sshKeyExchangeGroup];
@@ -51,14 +845,14 @@ export class AsaFirewall extends Firewall {
   protected override createManagementCli(user: string, origin: string): AsaShell {
     void origin;
     const shell = new AsaShell(this);
-    if (this.getAdminAccount(user)?.profile === 'super_admin') shell.openAtPrivilegedExec();
+    shell.openAs(user);
     return shell;
   }
 
   protected override managementRunningConfig(): string {
     const shell = new AsaShell(this);
     shell.openAtPrivilegedExec();
-    return shell.execute('show running-config');
+    return shell.execute('more system:running-config');
   }
 
   executeCommand(command: string): Promise<string> {
@@ -107,13 +901,33 @@ export class AsaFirewall extends Firewall {
     this.getDnsClient().applySettings({ primary: reachable[0] ?? '', secondary: reachable[1] ?? '', domain: group?.domain ?? '' });
   }
 
+  trackChanged(track: number, up: boolean): void {
+    for (const line of this.state.routeLines.filter((each) => each.track === track)) {
+      this.getVdom().routes.removeStatic(line.network, line.mask, line.gateway);
+      if (up) this.addRoute(line.nameif, line.network, line.mask, line.gateway, line.metric);
+    }
+    this.routing.refresh();
+  }
+
+  protected override answeredByPlatform(packet: IPv4Packet): boolean { return this.reachabilityService?.observe(packet) ?? false; }
+
+  reachability(): AsaReachability {
+    if (this.reachabilityService === undefined) {
+      this.reachabilityService = new AsaReachability(this);
+      this.reachabilityService.watch();
+    }
+    return this.reachabilityService;
+  }
+
   addRoute(nameif: string, network: string, mask: string, gateway: string, metric: number): void {
     const port = this.getZoneTable().interfacesOf(nameif)[0];
     this.getVdom().routes.addStatic(network, mask, gateway, { iface: port, distance: metric });
+    this.routing.refresh();
   }
 
   removeRoute(network: string, mask: string, gateway: string): void {
     this.getVdom().routes.removeStatic(network, mask, gateway);
+    this.routing.refresh();
   }
 
   nameif(iface: string, zoneName: string, securityLevel: number): void {
@@ -123,6 +937,22 @@ export class AsaFirewall extends Firewall {
 
     if (!zones.has(zoneName)) zones.createZone(zoneName, { securityLevel });
     zones.assignInterface(zoneName, iface);
+    this.vpn.apply();
+    this.settleRouting();
+  }
+
+  withdrawNameif(iface: string): void {
+    const zones = this.getZoneTable();
+    const zone = zones.zoneOf(iface);
+    zones.removeInterface(iface);
+    if (zone !== undefined) zones.deleteZone(zone);
+    this.vpn.apply();
+    this.settleRouting();
+  }
+
+  private settleRouting(): void {
+    this.getRouting().refreshInterfaces();
+    this.routing.refresh();
   }
 
   setSecurityLevel(iface: string, level: number): boolean {
@@ -134,20 +964,6 @@ export class AsaFirewall extends Firewall {
   securityLevelOf(iface: string): number | undefined {
     const zone = this.getZoneTable().zoneOf(iface);
     return zone === undefined ? undefined : this.getZoneTable().getZone(zone)?.securityLevel;
-  }
-
-  accessGroup(aclName: string, iface: string): void {
-    this.accessGroups.set(iface, aclName);
-    this.bindPolicyToInterface(iface);
-  }
-
-  removeAccessGroup(iface: string): void {
-    this.accessGroups.delete(iface);
-    this.unbindPolicyFromInterface(iface);
-  }
-
-  accessGroupOn(iface: string): string | undefined {
-    return this.accessGroups.get(iface);
   }
 
   getOSType(): string {

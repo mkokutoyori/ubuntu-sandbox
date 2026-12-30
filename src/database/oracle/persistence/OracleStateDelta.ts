@@ -1,6 +1,7 @@
+import { typesInCreationOrder } from '../metadata/TypeDependencies';
 import { Logger } from '@/network/core/Logger';
 import type { CatalogPrivilege, CatalogRole, CatalogUser } from '../../engine/catalog/BaseCatalog';
-import type { TablespaceMeta } from '../OracleStorage';
+import type { SerializedTable, TablespaceMeta } from '../OracleStorage';
 import type { OracleDatabase } from '../OracleDatabase';
 import type { QuotaRecord } from '../security/types';
 import { DataPumpEngine, EXCLUDED_SCHEMAS, type DataPumpDump } from '../datapump/DataPumpEngine';
@@ -11,16 +12,29 @@ export type { SchemaObjectKind, SchemaObjectRef };
 import { ROOT_CONTAINER_ID, ROOT_CONTAINER_NAME, type ServiceAttributes } from '../services/DatabaseServiceRegistry';
 import type { ApplicationContextDefinition, ApplicationContextType } from '../security/ApplicationContexts';
 
-import { adoptFields, changedFields, type SavedFields } from './FieldState';
+import type { AwrContents } from '../awr/AwrSnapshotManager';
+import type { PreferenceContents } from '../statistics/StatisticsPreferences';
+import type { ResourceContents } from '../resource/ResourceManager';
+import type { SchedulerContents } from '../scheduler/SchedulerManager';
+import { adoptFields, changedFields, revived, saved, type SavedFields, type SavedValue } from './FieldState';
 
 export interface SchemaObjectState extends SchemaObjectRef {
   ddl: string;
 }
 
+export interface SchemaTypeState {
+  readonly owner: string;
+  readonly name: string;
+  readonly ddl: string;
+  readonly alterations?: readonly string[];
+}
+
 export interface OracleDelta {
   users: Array<{ record: CatalogUser; password?: string }>;
   dump: unknown;
+  sealedTables?: SerializedTable[];
   quotas?: QuotaRecord[];
+  types?: SchemaTypeState[];
   droppedUsers?: string[];
   droppedTables?: Array<{ schema: string; name: string }>;
   objects?: SchemaObjectState[];
@@ -37,6 +51,11 @@ export interface OracleDelta {
   contexts?: Array<{ namespace: string; schema: string; package: string; type: ApplicationContextType; created: string }>;
   droppedContexts?: string[];
   security?: Readonly<Record<string, SavedFields>>;
+  scheduler?: SavedValue;
+  auditTrails?: SavedFields;
+  awr?: SavedValue;
+  resourcePlans?: SavedValue;
+  statisticsPreferences?: SavedValue;
 }
 
 interface RoleGrantRow { grantee: string; role: string; adminOption: boolean }
@@ -99,6 +118,7 @@ const accounts: DeltaSection = {
       db.catalog.createUser(reviveUser(u.record));
       if (u.password !== undefined) db.catalog.setPassword(u.record.username, u.password);
     }
+    db.catalog.resumeUserIds();
   },
 };
 
@@ -120,6 +140,24 @@ const quotas: DeltaSection = {
   },
 };
 
+const userTypes: DeltaSection = {
+  capture(live, factory) {
+    const sources = (db: OracleDatabase): SchemaTypeState[] => {
+      const dictionary = new DictionaryDdl(db.storage, db.catalog, db.instance.types);
+      return typesInCreationOrder(db.instance.types).map(({ owner, typeName }) => {
+        const [ddl, ...alterations] = dictionary.typeStatements(owner, typeName);
+        return { owner, name: typeName, ddl, ...(alterations.length === 0 ? {} : { alterations }) };
+      });
+    };
+    const shipped = new Set(sources(factory).map(sig));
+    const changed = sources(live).filter((type) => !shipped.has(sig(type)));
+    return changed.length > 0 ? { types: changed } : {};
+  },
+  restore(db, delta) {
+    for (const type of delta.types ?? []) for (const statement of [...ddlStatements(type.ddl), ...(type.alterations ?? [])]) replay(db, statement, `TYPE:${type.owner}.${type.name}`);
+  },
+};
+
 function tablesAddedToSystemSchemas(live: OracleDatabase, factory: OracleDatabase): DataPumpDump['tables'] {
   const schemas = live.storage.getSchemas().filter((schema) => EXCLUDED_SCHEMAS.has(schema.toUpperCase()));
   const added = schemas.flatMap((schema) => live.storage.getTableNames(schema)
@@ -138,8 +176,12 @@ const tables: DeltaSection = {
     const droppedTables = [...factoryTables.keys()]
       .filter((k) => !liveTables.has(k))
       .map((k) => ({ schema: k.slice(0, k.indexOf('.')), name: k.slice(k.indexOf('.') + 1) }));
+    const captured = [...changed, ...tablesAddedToSystemSchemas(live, factory)];
+    const sealedTables = captured.filter((t) => live.storage.encryptsRowsOf(t.schema, t.name)).flatMap((t) => live.storage.serializeTable(t.schema, t.name) ?? []);
+    const sealedNames = new Set(sealedTables.map((t) => `${t.schema}.${t.table}`));
     return {
-      dump: { ...dump, tables: [...changed, ...tablesAddedToSystemSchemas(live, factory)] },
+      dump: { ...dump, tables: captured.filter((t) => !sealedNames.has(`${t.schema}.${t.name}`)) },
+      ...(sealedTables.length > 0 ? { sealedTables } : {}),
       ...(droppedTables.length > 0 ? { droppedTables } : {}),
     };
   },
@@ -149,6 +191,7 @@ const tables: DeltaSection = {
     }
     const parsed = DataPumpEngine.parse(JSON.stringify(delta.dump));
     if (parsed) new DataPumpEngine(db).import(parsed, { tableExistsAction: 'REPLACE' });
+    for (const sealed of delta.sealedTables ?? []) db.storage.loadSegment(sealed);
   },
 };
 
@@ -158,7 +201,7 @@ function ddlOf(db: OracleDatabase, ref: SchemaObjectRef): string | null {
 }
 
 const CREATION_ORDER: readonly SchemaObjectKind[] = [
-  'SEQUENCE', 'VIEW', 'SYNONYM', 'INDEX', 'PROCEDURE', 'FUNCTION', 'PACKAGE', 'PACKAGE_BODY', 'TRIGGER',
+  'CLUSTER', 'SEQUENCE', 'VIEW', 'SYNONYM', 'INDEX', 'PROCEDURE', 'FUNCTION', 'PACKAGE', 'PACKAGE_BODY', 'TRIGGER',
 ];
 
 function dropStatement(ref: SchemaObjectRef, isPublicSynonym: boolean): string {
@@ -178,17 +221,25 @@ function replay(db: OracleDatabase, statement: string, subject: string): void {
   }
 }
 
+function writtenObjects(db: OracleDatabase): SchemaObjectRef[] {
+  const enforcing = new Set(db.storage.getSchemas().flatMap((schema) => db.storage.getTableNames(schema)
+    .flatMap((name) => db.storage.getTableMeta(schema, name)?.constraints ?? [])
+    .filter((constraint) => constraint.generated === true && constraint.indexName !== undefined)
+    .map((constraint) => key({ kind: 'INDEX', owner: schema, name: constraint.indexName! }))));
+  return listSchemaObjects(db).filter((ref) => !enforcing.has(key(ref)));
+}
+
 const schemaObjects: DeltaSection = {
   capture(live, factory) {
-    const factoryDdl = new Map(listSchemaObjects(factory).map((ref) => [key(ref), ddlOf(factory, ref)]));
-    const liveRefs = listSchemaObjects(live);
+    const factoryDdl = new Map(writtenObjects(factory).map((ref) => [key(ref), ddlOf(factory, ref)]));
+    const liveRefs = writtenObjects(live);
     const objects: SchemaObjectState[] = [];
     for (const ref of liveRefs) {
       const ddl = ddlOf(live, ref);
       if (ddl !== null && factoryDdl.get(key(ref)) !== ddl) objects.push({ ...ref, ddl });
     }
     const liveKeys = new Set(liveRefs.map(key));
-    const droppedObjects = listSchemaObjects(factory).filter((ref) => !liveKeys.has(key(ref)));
+    const droppedObjects = writtenObjects(factory).filter((ref) => !liveKeys.has(key(ref)));
     return {
       ...(objects.length > 0 ? { objects } : {}),
       ...(droppedObjects.length > 0 ? { droppedObjects } : {}),
@@ -396,14 +447,23 @@ const SECURITY_STORES: readonly SecurityStore[] = [
     fields: [
       'stmtAuditOpts', 'objAuditOpts', 'defaultObjectAudit', 'fgaPolicies', 'proxyUsers', 'proxyOnlyUsers', 'externalNames', 'defaultRoleSpecs',
       'rlsPolicies', 'rlsPolicyGroups', 'rlsPolicyContexts', 'dvRealms', 'dvRoles', 'dvRealmAuth', 'dvCommandRules', 'dvFactors',
-      'dbLinks', 'directories', 'auditManagement',
+      'dbLinks', 'directories',
     ],
+  },
+  {
+    name: 'auditManagement', hostIn: (db) => db.catalog.auditManagement ?? undefined,
+    fields: ['initialized', 'properties', 'lastArchive', 'locations', 'jobs', 'events'],
   },
   { name: 'unifiedPolicies', hostIn: (db) => db.catalog.unifiedPolicies, fields: ['policies', 'contexts'] },
   { name: 'logins', hostIn: (db) => db.catalog.getSecurityEngine()?.loginTracker, fields: ['attempts'] },
   { name: 'passwords', hostIn: (db) => db.catalog.getSecurityEngine()?.passwords, fields: ['history', 'lastChanged', 'forceExpired', 'expiredAt'] },
   { name: 'networkAcls', hostIn: (db) => db.instance.networkAcls, fields: ['acls', 'assignments', 'sequence'] },
-  { name: 'redaction', hostIn: (db) => db.instance.redaction, fields: ['policies', 'columns'] },
+  {
+    name: 'optimizerStatistics', hostIn: (db) => db.instance.statistics ?? undefined,
+    fields: ['tableStats', 'columnStats', 'histogramBuckets', 'indexStats', 'modifications', 'partitionStats', 'partitionIndexStats', 'partitionColumnStats', 'lockedStatistics', 'columnsUsed'],
+  },
+  { name: 'keystore', hostIn: (db) => db.instance.keystore, fields: ['databaseKeyId'] },
+  { name: 'redaction', hostIn: (db) => db.instance.redaction, fields: ['policies', 'columns', 'expressions'] },
 ];
 
 const security: DeltaSection = {
@@ -426,9 +486,66 @@ const security: DeltaSection = {
   },
 };
 
+const scheduler: DeltaSection = {
+  capture(live) {
+    const contents = live.scheduler.contents();
+    return Object.values(contents).every(held => !Array.isArray(held) || held.length === 0) ? {} : { scheduler: saved(contents) };
+  },
+  restore(db, delta) {
+    if (delta.scheduler !== undefined) db.scheduler.adoptContents(revived(delta.scheduler) as SchedulerContents);
+  },
+};
+
+const workloadRepository: DeltaSection = {
+  capture(live) {
+    const contents = live.instance.awrManager.contents();
+    return contents === null ? {} : { awr: saved(contents) };
+  },
+  restore(db, delta) {
+    if (delta.awr !== undefined) db.instance.awrManager.adoptContents(revived(delta.awr) as AwrContents);
+  },
+};
+
+const resourcePlans: DeltaSection = {
+  capture(live, factory) {
+    const contents = saved(live.instance.resourceManager.contents());
+    return sig(contents) === sig(saved(factory.instance.resourceManager.contents())) ? {} : { resourcePlans: contents };
+  },
+  restore(db, delta) {
+    if (delta.resourcePlans !== undefined) db.instance.resourceManager.adoptContents(revived(delta.resourcePlans) as ResourceContents);
+  },
+};
+
+const statisticsPreferences: DeltaSection = {
+  capture(live) {
+    const contents = live.instance.statistics?.preferences.contents();
+    return contents === undefined || contents.global.length + contents.tables.length === 0 ? {} : { statisticsPreferences: saved(contents) };
+  },
+  restore(db, delta) {
+    if (delta.statisticsPreferences === undefined) return;
+    db.instance.attachStatistics(db.storage).preferences.adoptContents(revived(delta.statisticsPreferences) as PreferenceContents);
+  },
+};
+
+const AUDIT_TRAILS = ['auditTrail', 'fgaTrail', 'unifiedAuditTrail'] as const;
+
+const auditTrails: DeltaSection = {
+  capture(live, factory) {
+    const changed = changedFields(
+      { host: live.catalog, provisionedAt: live.catalog.provisionedAt }, { host: factory.catalog, provisionedAt: factory.catalog.provisionedAt }, AUDIT_TRAILS,
+    );
+    return Object.keys(changed).length === 0 ? {} : { auditTrails: changed };
+  },
+  restore(db, delta) {
+    adoptFields(db.catalog, delta.auditTrails ?? {}, AUDIT_TRAILS);
+  },
+};
+
 const SECTIONS: readonly DeltaSection[] = [
-  profiles, roles, accounts, tablespaces, quotas, tables, schemaObjects, grants, parameters, services, contexts, security,
+  profiles, roles, accounts, tablespaces, quotas, userTypes, tables, schemaObjects, grants, parameters, services, contexts, security, scheduler, workloadRepository, resourcePlans, statisticsPreferences, auditTrails,
 ];
+
+const LAST_STORAGE_SECTION = tables;
 
 export function captureOracleDelta(live: OracleDatabase, factory: OracleDatabase): OracleDelta | null {
   const delta = Object.assign({}, ...SECTIONS.map((s) => s.capture(live, factory))) as OracleDelta;
@@ -439,8 +556,13 @@ export function captureOracleDelta(live: OracleDatabase, factory: OracleDatabase
   return empty ? null : delta;
 }
 
-export function restoreOracleDelta(db: OracleDatabase, delta: OracleDelta): void {
+export function restoreOracleDelta(db: OracleDatabase, delta: OracleDelta, storageRestored: () => void = () => undefined): void {
+  const factoryTrails = Object.fromEntries(AUDIT_TRAILS.map((name) => [name, saved((db.catalog as unknown as Record<string, unknown>)[name])]));
   db.instance.systemTriggers.withoutFiring(() => {
-    for (const section of SECTIONS) section.restore(db, delta);
+    for (const section of SECTIONS) {
+      if (section === auditTrails) adoptFields(db.catalog, factoryTrails, AUDIT_TRAILS);
+      section.restore(db, delta);
+      if (section === LAST_STORAGE_SECTION) storageRestored();
+    }
   });
 }

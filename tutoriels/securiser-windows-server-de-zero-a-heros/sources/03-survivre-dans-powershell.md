@@ -67,7 +67,7 @@ Prenons le cas qui nous intéresse : quels sont les comptes **actifs** de ce ser
 
 {{step:ch03-trier}}
 
-Combien de services tournent-ils en ce moment ?
+Un **service** est un programme que Windows fait travailler en coulisses, sans fenêtre ; nous leur consacrerons le chapitre 20. Combien tournent en ce moment ?
 
 {{step:ch03-compter}}
 
@@ -89,11 +89,11 @@ Un objet possède beaucoup plus de propriétés que les deux ou trois que la tab
 
 {{step:ch03-details}}
 
-On comprend mieux pourquoi « objet » : le compte de Marie a un nom, un nom complet, une description, un état… et d'autres propriétés encore (son SID, la date de son mot de passe), que nous exploiterons au chapitre 6.
+On comprend mieux pourquoi « objet » : le compte de Marie a un nom, un nom complet, une description, un état… et d'autres propriétés encore (son SID, la date de son mot de passe), que nous exploiterons aux chapitres 5 et 6.
 
 ### Garder une trace : exporter
 
-Un administrateur doit souvent **fournir un rapport** : la liste des comptes à un auditeur, par exemple. PowerShell sait exporter n'importe quel résultat au format CSV (que lira Excel) ou JSON :
+Un administrateur doit souvent **fournir un rapport** : la liste des comptes à un auditeur, par exemple. PowerShell sait exporter n'importe quel résultat au format CSV (un tableau écrit en texte, que lira Excel) avec `Export-Csv`, ou au format JSON (un autre texte, fait pour être relu par des programmes) avec `ConvertTo-Json` :
 
 {{step:ch03-export}}
 
@@ -115,11 +115,55 @@ Une commande échoue ? Lisez le message : il dit presque toujours ce qui ne va p
 
 {{step:ch03-erreur}}
 
-Ici, le nom du processus n'existe pas. Les messages de PowerShell sont longs mais précis : le nom de la cmdlet en tête, puis la cause.
+Un **processus** est un programme en train de tourner ; ici, aucun ne porte ce nom. Les messages de PowerShell sont longs mais précis : le nom de la cmdlet en tête, puis la cause.
 
 ::: info
 Quelques raccourcis qui sauvent la vie : la touche **Tab** complète les noms de commandes, de paramètres et de chemins ; les flèches **haut** et **bas** parcourent l'historique ; `cls` efface l'écran ; `Ctrl` + `C` interrompt la commande en cours.
 :::
+
+### À vous de jouer
+
+Trois exercices, à faire sur `SRV-ARPEGE`. Vous avez déjà tout ce qu'il faut dans ce chapitre.
+
+**1. Les faux endormis.** Le patron veut la liste des comptes **désactivés**. Un ami vous souffle cette commande, et vous donne le résultat avec :
+
+{{step:ch03-exo-faux}}
+
+Marie, désactivée ? Elle est assise en face de vous. Qu'est-ce qui cloche, et que fallait-il écrire ?
+
+**2. Le rapport venu de l'espace.** Le même ami, décidément en forme, a voulu exporter la liste des comptes dans `C:\rapport.csv`. Il a déjà vu dans ce chapitre comment choisir ses colonnes :
+
+{{step:ch03-exo-rapport}}
+
+Expliquez-lui ce qui s'est passé, puis refaites le rapport proprement. Quand vous l'aurez relu, supprimez le fichier. Aucune page ne vous a montré la commande qui supprime, mais vous devriez pouvoir la deviner.
+
+**3. La pêche aux commandes.** Dans le prochain chapitre, il faudra dire **qui fait partie d'un groupe** de comptes locaux. Vous connaissez la famille `LocalUser`. Trouvez seul la famille des groupes, puis la commande qui répond à la question, et enfin son mode d'emploi.
+
+### Correction
+
+**1. Les faux endormis.** La commande a rendu exactement le contraire de ce qu'on lui demandait. La colonne `Enabled` ne contient pas un mot, elle contient un **oui ou non**. Pour PowerShell, ces deux valeurs s'écrivent `$true` et `$false`, avec le dollar.
+
+Entre guillemets, `"False"` est un simple texte. Or, quand PowerShell doit comparer un oui/non à un texte, il transforme le texte en oui/non, avec une règle très bête : un texte vide veut dire non, **tout autre texte veut dire oui**. Même s'il est écrit « non » dessus ! La commande cherchait donc les comptes actifs. Voici la bonne :
+
+{{step:ch03-exo-vrai-faux}}
+
+`Guest` et `DefaultAccount`, les deux que Windows endort dès l'installation. Le plus vicieux, c'est qu'aucun message d'erreur ne vous aurait alerté. Quand un résultat vous étonne, méfiez-vous de la commande avant de vous méfier de Marie.
+
+**2. Le rapport venu de l'espace.** C'est notre avertissement de tout à l'heure, en vrai : les cmdlets `Format-*` se placent **en dernier**. `Format-Table` ne transmet pas des comptes à la suite du pipeline, il transmet des consignes de dessin : début de tableau, une ligne, une ligne, fin de tableau. `Export-Csv` a scrupuleusement exporté les consignes. Comptez : six lignes identiques au milieu, une par compte. Les noms, eux, sont perdus.
+
+Pour **choisir des colonnes** au milieu d'un pipeline, on prend `Select-Object`. Et pour supprimer un fichier, le verbe est `Remove` :
+
+{{step:ch03-exo-rapport-lisible}}
+
+Si vous avez cherché du côté de `Delete-File`, c'était bien raisonné, mais PowerShell n'emploie que des verbes d'une liste officielle, et *Delete* n'y est pas. Nous effaçons le fichier parce qu'une liste de comptes oubliée à la racine d'un disque est un cadeau pour un visiteur curieux. Prenez l'habitude tout de suite.
+
+**3. La pêche aux commandes.** On sait que le nom ressemble à `LocalGroup`. L'étoile `*` veut dire « n'importe quelle suite de lettres » : elle ramène toute la famille, y compris les noms un peu plus longs.
+
+{{step:ch03-exo-famille}}
+
+On veut *obtenir* (`Get`) les *membres* (`Member`) d'un groupe : c'est `Get-LocalGroupMember`. Son mode d'emploi montre trois façons de désigner le groupe, mais une seule idée : il lui faut un groupe, et tout le reste est entre crochets, donc facultatif. Sans l'étoile, vous auriez manqué précisément la commande utile : `-Noun LocalGroup` ne ramène que les noms exactement égaux à `LocalGroup`.
+
+Vous venez de faire ce que font les administrateurs toute la journée. Ils ne savent pas toutes les commandes par cœur, ils savent les trouver.
 
 ::: summary
 - **PowerShell** manipule des **objets** et pas du texte ; ses commandes (les **cmdlets**) s'appellent toutes **Verbe-Nom**.

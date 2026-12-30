@@ -1,15 +1,21 @@
 import { simulationNowMs } from '@/network/core/SystemClock';
 import { TimeZone } from '@/network/core/time/TimeZone';
+import { OffsetDate } from '@/network/core/time/OffsetDate';
 import { ZonedDate } from '@/network/core/time/ZonedDate';
 import { parseGnuDate } from '@/network/core/time/GnuDateInput';
 import { isDaylightSavingAt, observesDaylightSaving, offsetMinutesAt, standardOffsetMinutes, utcMsForLocal } from '@/network/core/time/TimeZoneRegistry';
-import { WINDOWS_TIME_ZONES, windowsZoneDisplayName, windowsZoneNameAt, type WindowsTimeZone } from '@/network/core/time/WindowsTimeZones';
+import { windowsZoneById, windowsZoneDisplayName, windowsZoneNameAt, windowsZoneOf, windowsZonesInOrder, type WindowsTimeZone } from '@/network/core/time/WindowsTimeZones';
 import { PSRuntimeError } from './PSRuntime';
 import type { PSProviders } from '@/powershell/providers/PSProviders';
 import { makeTimeSpan } from '@/powershell/runtime/dotnetTimeSpan';
 import { formatDotNetDate } from './dotnetDateFormat';
 import { parseCimDateTime } from '@/network/devices/windows/WmiClasses';
 import type { PSValue } from './PSEnvironment';
+import { fromFileTime, toFileTime } from '@/network/devices/windows/fileTime';
+import { failing } from './semantics/DotNetString';
+import { castToNumeric } from './semantics/PSConvert';
+import { PSNumber } from './semantics/PSNumber';
+import { psValueToString } from './PSExpansion';
 
 const DAY_NAMES = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
 const TICKS_PER_MS = 10_000;
@@ -62,7 +68,20 @@ function shifted(d: Date, unit: 'year' | 'month' | 'day', amount: number): Date 
   return copy;
 }
 
+function offsetDateMember(d: OffsetDate, member: string): PSValue | undefined {
+  switch (member) {
+    case 'offset': return makeTimeSpan(d.offsetMinutes() * 60_000);
+    case 'datetime': return new ZonedDate(d.getTime(), d.zoneOrNull()) as unknown as PSValue;
+    case 'utcdatetime': return new ZonedDate(d.getTime(), null) as unknown as PSValue;
+    case 'tounixtimeseconds': return () => Math.floor(d.getTime() / 1000);
+    case 'tounixtimemilliseconds': return () => d.getTime();
+    default: return undefined;
+  }
+}
+
 export function dateMember(d: Date, member: string): PSValue {
+  const ofOffset = d instanceof OffsetDate ? offsetDateMember(d, member) : undefined;
+  if (ofOffset !== undefined) return ofOffset;
   const add = (ms: number) => (n: PSValue) => likeDate(d, d.getTime() + Number(n) * ms) as unknown as PSValue;
   switch (member) {
     case 'year': return d.getFullYear();
@@ -105,6 +124,7 @@ export function dateMember(d: Date, member: string): PSValue {
       : likeDate(d, d.getTime() - timeSpanMs(other))) as unknown as PSValue;
     case 'compareto': return (other: PSValue) => Math.sign(d.getTime() - (other as Date).getTime());
     case 'equals': return (other: PSValue) => other instanceof Date && other.getTime() === d.getTime();
+    case 'tofiletime': case 'tofiletimeutc': return () => new PSNumber('int64', toFileTime(d)) as unknown as PSValue;
     case 'gettime': return () => d.getTime();
     default: return null;
   }
@@ -114,6 +134,16 @@ export function parseDateTime(text: string, providers: PSProviders): Date | null
   const now = machineDate(providers);
   const instant = parseGnuDate(text, { nowMs: now.getTime(), zone: machineZoneOf(providers) });
   return instant === null ? null : now.withInstant(instant);
+}
+
+const LAST_FILE_TIME = toFileTime(new Date(253_402_300_799_999));
+
+function instantOfFileTime(value: PSValue, method: string): Date {
+  const ticks = BigInt(psValueToString(castToNumeric('int64', value) as PSValue));
+  if (ticks < 0n || ticks > LAST_FILE_TIME) {
+    return failing(method, 1, "Not a valid Win32 FileTime. (Parameter 'fileTime')");
+  }
+  return fromFileTime(ticks);
 }
 
 export function dateTimeStatics(providers: PSProviders): Record<string, PSValue> {
@@ -137,6 +167,8 @@ export function dateTimeStatics(providers: PSProviders): Record<string, PSValue>
     tryparse: (s: PSValue) => parseDateTime(String(s), providers) as unknown as PSValue,
     daysinmonth: (y: PSValue, m: PSValue) => new Date(Date.UTC(Number(y), Number(m), 0)).getUTCDate(),
     isleapyear: (y: PSValue) => { const n = Number(y); return (n % 4 === 0 && n % 100 !== 0) || n % 400 === 0; },
+    fromfiletime: (value: PSValue) => ZonedDate.in(instantOfFileTime(value, 'FromFileTime').getTime(), providers.identity?.timezone) as unknown as PSValue,
+    fromfiletimeutc: (value: PSValue) => new ZonedDate(instantOfFileTime(value, 'FromFileTimeUtc').getTime(), null) as unknown as PSValue,
     minvalue: new Date(-62_135_596_800_000) as unknown as PSValue,
     maxvalue: new Date(253_402_300_799_999) as unknown as PSValue,
   } as Record<string, PSValue>;
@@ -208,11 +240,10 @@ export function timeZoneInfoStatics(providers: PSProviders): Record<string, PSVa
   const now = () => machineDate(providers).getTime();
   const current = (): Record<string, PSValue> => {
     const iana = providers.identity?.timezone ?? 'Etc/UTC';
-    const entry = WINDOWS_TIME_ZONES.find((z) => z.iana === iana) ?? WINDOWS_TIME_ZONES[0];
-    return zoneInfoObject(entry, now());
+    return zoneInfoObject(windowsZoneOf(iana), now());
   };
   const byId = (id: string): Record<string, PSValue> | null => {
-    const entry = WINDOWS_TIME_ZONES.find((z) => z.id.toLowerCase() === id.toLowerCase());
+    const entry = windowsZoneById(id);
     return entry === undefined ? null : zoneInfoObject(entry, now());
   };
   const convert = (when: PSValue, target: PSValue, direction: 'fromUtc' | 'toUtc'): PSValue => {
@@ -231,7 +262,7 @@ export function timeZoneInfoStatics(providers: PSProviders): Record<string, PSVa
       if (found === null) throw new PSRuntimeError(`Exception calling "FindSystemTimeZoneById" with "1" argument(s): "The time zone ID '${String(id)}' was not found on the local computer."`);
       return found as PSValue;
     },
-    getsystemtimezones: () => WINDOWS_TIME_ZONES.map((z) => zoneInfoObject(z, now())) as PSValue,
+    getsystemtimezones: () => windowsZonesInOrder(now()).map((z) => zoneInfoObject(z, now())) as PSValue,
     converttimefromutc: (when: PSValue, target: PSValue) => convert(when, target, 'fromUtc'),
     converttimetoutc: (when: PSValue, source: PSValue) => convert(when, source, 'toUtc'),
   } as Record<string, PSValue>;

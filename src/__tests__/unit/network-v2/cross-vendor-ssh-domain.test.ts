@@ -556,11 +556,11 @@ describe('§U — Router & LinuxMachine expose a CrossVendorSshHost facade', () 
     expect(r.getSshHost().isSshActive()).toBe(false);
   });
 
-  test('Cisco banner motd reaches host.banner', async () => {
+  test('Cisco banner login reaches host.banner', async () => {
     const r = new CiscoRouter('r1', 0, 0);
     await r.executeCommand('enable');
     await r.executeCommand('configure terminal');
-    await r.executeCommand('banner motd #AUTH NOTICE#');
+    await r.executeCommand('banner login #AUTH NOTICE#');
     await r.executeCommand('end');
     expect(r.getSshHost().banner).toBe('AUTH NOTICE');
   });

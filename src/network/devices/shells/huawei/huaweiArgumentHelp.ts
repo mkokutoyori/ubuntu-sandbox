@@ -84,7 +84,7 @@ export function describeHuaweiArguments(tries: HuaweiArgumentHelpTries): void {
 function declarerAritesVrp(tries: HuaweiArgumentHelpTries): void {
   for (const chemin of [
     'acl', 'acl name', 'acl number', 'arp static', 'cpu-defend policy',
-    'dns domain', 'dns server', 'ike peer', 'ike proposal',
+    'dns domain', 'dns server', 'ike local-name', 'ike peer', 'ike proposal',
     'ikev2 keychain', 'ikev2 keyring', 'ikev2 policy', 'ikev2 profile',
     'ikev2 proposal', 'info-center', 'info-center console',
     'info-center monitor', 'info-center snmpagent', 'info-center timestamp',

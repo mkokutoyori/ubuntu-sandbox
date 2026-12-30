@@ -1,0 +1,61 @@
+
+Tablespace created.
+
+alter tablespace zt drop datafile '/opt/oracle/oradata/ORCL/zt1.dbf'
+*
+ERROR at line 1:
+ORA-03261: the tablespace ZT has only one file
+
+
+
+Tablespace altered.
+
+alter tablespace zt drop datafile '/opt/oracle/oradata/ORCL/zt1.dbf'
+*
+ERROR at line 1:
+ORA-03263: cannot drop the first file of tablespace ZT
+
+
+alter tablespace zt drop datafile '/opt/oracle/oradata/ORCL/zt9.dbf'
+*
+ERROR at line 1:
+ORA-01565: error in identifying file '/opt/oracle/oradata/ORCL/zt9.dbf'
+
+
+alter tablespace zt drop datafile '/opt/oracle/oradata/ORCL/users01.dbf'
+*
+ERROR at line 1:
+ORA-03284: datafile or tempfile /opt/oracle/oradata/ORCL/users01.dbf is not a member of tablespace ZT
+
+
+
+Tablespace altered.
+
+
+F
+------------------------------------------------------------
+zt1.dbf
+
+zt1.dbf
+
+alter tablespace system drop datafile 1
+*
+ERROR at line 1:
+ORA-01541: system tablespace cannot be brought offline; shut down if necessary
+
+
+
+Tablespace altered.
+
+
+Tablespace altered.
+
+alter tablespace temp drop tempfile '/opt/oracle/oradata/ORCL/ztemp.dbf'
+*
+ERROR at line 1:
+ORA-01565: error in identifying file '/opt/oracle/oradata/ORCL/ztemp.dbf'
+
+
+
+Tablespace dropped.
+

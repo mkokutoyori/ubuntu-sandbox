@@ -58,21 +58,21 @@ const journalSteps: readonly TutorialStep[] = [
   ], { typed: `${KEY_PHRASE}\n${CAMILLE_PASSWORD}`, advanceMs: 20_000 }),
   linux('ch26-dossier', 'SRV-TILLEULS', 'ls -l /var/log | grep -E "auth.log|kern.log|syslog|ufw.log|btmp|wtmp|nginx"', [/^-rw-r----- +1 syslog +adm +.* auth\.log$/m, /btmp$/m, /wtmp$/m], { advanceMs: 5_000 }),
   linux('ch26-auth', 'SRV-TILLEULS', 'tail -n 20 /var/log/auth.log', [
-    /sshd\[\d+\]: Invalid user admin from 192\.168\.10\.20 port \d+$/m, /sshd\[\d+\]: Accepted publickey for camille from 192\.168\.10\.10/m, /sudo: +camille : TTY=pts\/0 ; PWD=\/home\/camille ; USER=root ; COMMAND=\/usr\/bin\/systemctl status nginx$/m,
+    /sshd\[\d+\]: Invalid user admin from 192\.168\.10\.20 port \d+$/m, /sshd\[\d+\]: Accepted publickey for camille from 192\.168\.10\.10/m, /sudo: +camille : TTY=(?:tty1|pts\/\d+) ; PWD=\/home\/camille ; USER=root ; COMMAND=\/usr\/bin\/systemctl status nginx$/m,
   ]),
-  linux('ch26-entrees', 'SRV-TILLEULS', 'last -n 3\ngrep Accepted /var/log/auth.log | tail -n 3', [/^camille +pts\/0 +192\.168\.10\.10 /m, /Accepted publickey for camille/]),
+  linux('ch26-entrees', 'SRV-TILLEULS', 'last -n 3\ngrep Accepted /var/log/auth.log | tail -n 3', [/^camille +pts\/\d+ +192\.168\.10\.10 /m, /Accepted publickey for camille/]),
   linux('ch26-refus', 'SRV-TILLEULS', "lastb\ngrep 'Invalid user' /var/log/auth.log\nfail2ban-client status sshd", [
     /^directeu ssh:notty +192\.168\.10\.20 /m, /^admin +ssh:notty +192\.168\.10\.20 /m, /Currently banned:\t0$/m,
   ]),
   linux('ch26-compter', 'SRV-TILLEULS', "grep -oE 'Invalid user .* from [0-9.]+' /var/log/auth.log | awk '{print $5}' | sort | uniq -c | sort -rn", [/^ +2 192\.168\.10\.20$/m]),
   linux('ch26-sudo', 'SRV-TILLEULS', "grep 'sudo:.*COMMAND=' /var/log/auth.log | tail -n 2", [
-    /sudo: +julien : command not allowed ; TTY=pts\/0 ; PWD=\/home\/julien ; USER=root ; COMMAND=\/usr\/bin\/cat \/etc\/shadow$/m, /sudo: +camille : TTY=pts\/0/m,
+    /sudo: +julien : command not allowed ; TTY=(?:tty1|pts\/\d+) ; PWD=\/home\/julien ; USER=root ; COMMAND=\/usr\/bin\/cat \/etc\/shadow$/m, /sudo: +camille : TTY=(?:tty1|pts\/\d+)/m,
   ]),
   linux('ch26-site', 'SRV-TILLEULS', "tail -n 3 /var/log/nginx/access.log\nawk '$9 == 404 {print $1}' /var/log/nginx/access.log | sort | uniq -c | sort -rn\nawk -F'\"' '{print $6}' /var/log/nginx/access.log | sort | uniq -c | sort -rn", [
     /^203\.0\.113\.66 - - \[.*\] "GET \/\.git\/config HTTP\/1\.1" 404 153 "-" "Scanner\/1\.0"$/m, /^ +6 203\.0\.113\.66$/m, /^ +6 Scanner\/1\.0$/m,
   ]),
   linux('ch26-journalctl', 'SRV-TILLEULS', 'journalctl -u ssh -n 3 --no-pager\njournalctl -p err --since today --no-pager\njournalctl _COMM=sudo -n 3 --no-pager\njournalctl -g "Invalid user" --no-pager', [
-    /sudo\[\d+\]: +camille : TTY=pts\/0/m, /Invalid user directeur from 192\.168\.10\.20/,
+    /sudo\[\d+\]: +camille : TTY=(?:tty1|pts\/\d+)/m, /Invalid user directeur from 192\.168\.10\.20/,
   ]),
   linux('ch26-rapport', 'SRV-TILLEULS', MORNING_REPORT, [/^Rapport de srv-tilleuls, le /m, /^ +2 192\.168\.10\.20$/m, /^ +\d+ julien$/m, /^ +6 203\.0\.113\.66$/m]),
   linux('ch26-effacer', 'SRV-TILLEULS', "sed -i '/julien/d' /var/log/auth.log\ngrep -c julien /var/log/auth.log", [/^0$/m]),
@@ -134,7 +134,7 @@ const auditSteps: readonly TutorialStep[] = [
   linuxAs('user', 'ch27-intrus', 'PC-ADMIN', "ssh -t camille@srv-tilleuls 'sudo usermod -aG sudo lea'", [/^\[sudo\] password for camille: $/m], { typed: `${KEY_PHRASE}\n${CAMILLE_PASSWORD}`, advanceMs: 20_000 }),
   linux('ch27-enquete', 'SRV-TILLEULS', 'ausearch -k comptes -i | grep -o "proctitle=.*" | sort -u\nausearch -k racine -i | grep -oE "proctitle=.*|auid=[^ ]+"', [/^proctitle=usermod -aG sudo lea *$/m, /^auid=camille$/m]),
   linux('ch27-reparer', 'SRV-TILLEULS', 'gpasswd -d lea sudo\nid lea', [/^Removing user lea from group sudo$/m, /^uid=\d+\(lea\)/m], { forbids: [/groups=.*sudo/] }),
-  linux('ch27-rapports', 'SRV-TILLEULS', 'aureport -k --summary\naureport -x --summary | head -n 9\naureport -l -i', [/^\d+ +dossiers$/m, /^\d+ +\/usr\/sbin\/sshd$/m, /camille 192\.168\.10\.10 \/dev\/pts\/0 \/usr\/sbin\/sshd yes/]),
+  linux('ch27-rapports', 'SRV-TILLEULS', 'aureport -k --summary\naureport -x --summary | head -n 9\naureport -l -i', [/^\d+ +dossiers$/m, /^\d+ +\/usr\/sbin\/sshd$/m, /camille 192\.168\.10\.10 \/dev\/pts\/\d+ \/usr\/sbin\/sshd yes/]),
   linux('ch27-copier', 'SRV-TILLEULS', "sed -i 's/^active = no/active = yes/' /etc/audit/plugins.d/syslog.conf\nsystemctl restart auditd\nauditctl -l | wc -l", [/^10$/m]),
   linux('ch27-site-pirate2', 'SRV-TILLEULS', 'sudo -u www-data cat /srv/dossiers/patients.csv', [/Permission denied$/m], { advanceMs: 5_000 }),
   linux('ch27-coffre', 'SRV-SAUVEGARDE', 'ls /var/log/distant/srv-tilleuls\ngrep -c "key=.dossiers" /var/log/distant/srv-tilleuls/audisp-syslog.log\ngrep "key=.dossiers" /var/log/distant/srv-tilleuls/audisp-syslog.log | grep -oE "success=no|comm=[^ ]+| UID=.[a-z-]+"', [/^success=no$/m, /^ UID="www-data$/m]),

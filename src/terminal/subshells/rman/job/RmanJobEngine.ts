@@ -84,6 +84,7 @@ import { archivedLogIdentity, archivedLogOfSequence, archivedLogTimeFailure, cur
 import { archivedLogKeptLines, deletionPolicyAllows, parseDeletionRule } from '../policy/archivedLogDeletionPolicy';
 import { RMAN_CURRENT_LOG_ARCHIVED, RMAN_ERRORS, rmanAutobackupCreateFailed, rmanDatabaseNotMounted, OS_ERROR_NO_SUCH_FILE, rmanFailure, rmanBareMessage, rmanInstanceDown, rmanMessage, rmanStack } from '../core/RmanMessages';
 import { unknownTargetFailure } from '../core/unknownTarget';
+import { newestFirst } from '../catalog/completionOrder';
 
 type SystemFile = 'CONTROLFILE' | 'SPFILE';
 
@@ -242,6 +243,7 @@ export class RmanJobEngine implements IRmanJobEngine {
     try {
       this._announceKeep(job);
       this._announceExclusions(job);
+      this._warnOfBackupMode(job);
       const ownOpenings = this._opensItsOwnSets(job);
       for (const step of job.steps.filter(step => step.beforeChannel !== true && !ownOpenings)) {
         if (this._cancelled.has(job.id)) {
@@ -329,6 +331,14 @@ export class RmanJobEngine implements IRmanJobEngine {
     const files = this._ctx.getDatafiles().filter(file => excluded.has(file.tablespace.toUpperCase()));
     if (files.length === 0) return;
     this._bus.emit({ type: 'PROGRESS_UPDATED', jobId: job.id, stepName: 'excluded_files', pct: 5, message: files.map(file => excludedFromWholeBackup(file.fileNo)).join('\n') });
+  }
+
+  private _warnOfBackupMode(job: RmanJob): void {
+    const readsDatafiles = job.operation === 'BACKUP_DATABASE' || job.operation === 'BACKUP_TABLESPACE' || job.operation === 'VALIDATE';
+    if (!readsDatafiles || job.params?.what !== undefined || job.params?.refusal !== undefined) return;
+    const files = this._selectedDatafiles(job.params ?? {}).filter(file => this._ctx.isDatafileInBackupMode?.(file.fileNo) === true);
+    if (files.length === 0) return;
+    this._bus.emit({ type: 'PROGRESS_UPDATED', jobId: job.id, stepName: 'backup_mode', pct: 5, message: files.map(file => rmanMessage(RMAN_ERRORS.RMAN_06554, file.fileNo)).join('\n') });
   }
 
   private _unmountedControlFile(job: RmanJob): RmanError | null {
@@ -1349,10 +1359,10 @@ export class RmanJobEngine implements IRmanJobEngine {
       const unknown = unknownTargetFailure(known, { fileNo: params.fileNo, tablespace: params.tablespace });
       if (unknown !== null) return err(unknown);
     }
-    const newestFirst = [...copies].reverse();
+    const latestCopies = [...copies].reverse();
     const restrictedTo = params.copyPaths === undefined ? undefined : params.copyPaths.split('\n');
     const chosen = new Map<number, BackupSet>();
-    for (const set of newestFirst) {
+    for (const set of latestCopies) {
       const fileNo = set.datafiles[0]?.fileNo;
       if (fileNo === undefined || chosen.has(fileNo)) continue;
       if (wantedFiles !== undefined && !wantedFiles.includes(fileNo)) continue;
@@ -1439,9 +1449,8 @@ export class RmanJobEngine implements IRmanJobEngine {
   }
 
   private _newestImages(sets: ReadonlyArray<BackupSet>): Record<string, string> {
-    const newestFirst = [...sets].sort((x, y) => y.completionTime - x.completionTime || y.bsKey - x.bsKey);
     const images: Record<string, string> = {};
-    for (const set of newestFirst) {
+    for (const set of [...sets].sort(newestFirst)) {
       for (const piece of set.pieces) {
         for (const [path, body] of Object.entries(parseBackupPieceImage(this._readText(piece.path))?.datafiles ?? {})) images[path] ??= body;
       }

@@ -1,9 +1,10 @@
+import { ETC_RESOLV_CONF } from '@/network/devices/linux/net/ResolvConfPaths';
 import { DnsRcode } from '@/network/dns/wire/DnsHeaderFlags';
 import { RRType } from '@/network/dns/wire/RRType';
 import type { DnsMessage } from '@/network/dns/wire/DnsMessage';
 import type { NsRecordData, ResourceRecord, ResourceRecordData, SoaRecordData } from '@/network/dns/wire/ResourceRecord';
 import { isIPv4Literal, isIPv6Literal, rcodeText, rrTypeName } from '@/network/dns/compat/DnsWireCompat';
-import { parseResolvConf } from '../../../nss/ResolvConf';
+import { nameserversToAsk, parseResolvConf } from '../../../nss/ResolvConf';
 import { emit, outputOf, type ToolOutput } from '../../../kerberos/Krb5ToolOutput';
 import type { HostOptions } from './HostArguments';
 import { countDots, formatDnsName, parseDnsNameText, reverseNameOf, type DnsNameText } from './HostNames';
@@ -16,7 +17,6 @@ const MAX_TIMEOUT_MS = 2_147_483_647;
 const MAX_NAME_WIRE_LENGTH = 255;
 const MAX_SERVER_ADDRESSES = 8;
 const MAX_NAMESERVERS = 20;
-const RESOLV_CONF = '/etc/resolv.conf';
 const BARE_SEARCH_LINE = /^\s*(search|domain)\s*$/m;
 const IS_TRANSFER = (type: number): boolean => type === RRType.AXFR || type === RRType.IXFR;
 
@@ -107,7 +107,7 @@ export class HostSession {
   private async configure(): Promise<void> {
     const text = this.port.resolvConf();
     if (text !== null && BARE_SEARCH_LINE.test(text)) {
-      emit(this.out, 'stderr', `host: parse of ${RESOLV_CONF} failed\n`);
+      emit(this.out, 'stderr', `host: parse of ${ETC_RESOLV_CONF} failed\n`);
       throw new HostExit(1);
     }
     const configuration = parseResolvConf(text ?? '');
@@ -115,13 +115,8 @@ export class HostSession {
     this.ndots = this.options.ndots ?? configuration.ndots;
     const timeoutSeconds = this.options.timeoutSeconds ?? configuration.timeout ?? DEFAULT_TIMEOUT_SECONDS;
     this.timeoutMs = Math.min(MAX_TIMEOUT_MS, timeoutSeconds * 1000);
-    this.servers = configuration.nameservers
-      .filter((address) => (isIPv6Literal(address) ? this.ipv6Allowed() : isIPv4Literal(address) && this.ipv4Allowed()))
+    this.servers = nameserversToAsk(configuration.nameservers, { ipv4: this.ipv4Allowed(), ipv6: this.ipv6Allowed() })
       .map((address) => ({ address, userArg: address }));
-    if (this.servers.length === 0) {
-      if (this.ipv6Allowed()) this.servers.push({ address: '::1', userArg: '::1' });
-      if (this.ipv4Allowed()) this.servers.push({ address: '127.0.0.1', userArg: '127.0.0.1' });
-    }
     if (this.options.server !== null) this.servers = await this.namedServers(this.options.server);
     this.queue.push(this.firstLookup());
   }

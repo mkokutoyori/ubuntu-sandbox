@@ -44,6 +44,7 @@ import { resetDeviceCounters } from '@/network/devices/DeviceFactory';
 import { Logger } from '@/network/core/Logger';
 import { pingOnSimulatedClock, timedOnSimulatedClock } from '../../support/fastPing';
 import { framesSentOn } from '../../support/wireWatch';
+import { stopTimeDaemon } from '../../support/quietClock';
 
 beforeEach(() => {
   resetCounters();
@@ -53,7 +54,7 @@ beforeEach(() => {
 });
 
 function machine(): LinuxPC {
-  const host = new LinuxPC('H', 0, 0);
+  const host = stopTimeDaemon(new LinuxPC('H', 0, 0));
   host.configureInterface('eth0', new IPAddress('10.0.0.1'), new SubnetMask('255.255.255.0'));
   host.configureIPv6Interface('eth0', new IPv6Address('2001:db8::1'), 64);
   return host;

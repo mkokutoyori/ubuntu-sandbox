@@ -10,23 +10,27 @@
  */
 
 import type { Router } from '../../Router';
-import type { DefaultInformationOriginate, OspfInterfaceSettings } from '../../router/RouterOSPFIntegration';
+import type { DefaultInformationOriginate, OspfInterfaceSettings, Ospfv3InterfaceSettings } from '../../router/RouterOSPFIntegration';
+import type { Ospfv3Authentication } from '@/network/ospf/Ospfv3Authentication';
 import { normalizeOspfRouteType, ospfRouteCode } from '@/network/ospf/routeCodes';
 import { isLearnedRouteType, renderIpRouteTable, routerRouteTableHost } from './CiscoShowCommands';
 import { formatIosElapsed } from './iosElapsed';
 import { CliIncomplete, CliInvalidInput } from '../cli/CliDiagnostic';
-import { isAreaId, isBackboneAreaId, type LSAHeader, type OSPFNeighborState, type OSPFNetworkType } from '../../../ospf/types';
+import type { OSPFEngine } from '../../../ospf/OSPFEngine';
+import type { MaximumMetric } from '../../../ospf/LinkStateEngine';
+import { isAreaId, isBackboneAreaId, type LSAHeader, type OSPFAreaType } from '../../../ospf/types';
 import { boundedInteger, INTERFACE_NAME } from '@/cli/ArgumentTypes';
 import { refuseUnknownSelector } from './showSelectors';
-
-const refuseUnknownLsdbSelector = (args: readonly string[]): void =>
-  refuseUnknownSelector(args, { keywords: ['detail', 'self-originate', 'adv-router'], addresses: true, max: 3 });
+import { showIpv6Ospf, showIpv6OspfDatabase, showIpv6OspfInterface, showIpv6OspfNeighbor } from './CiscoOspfv3Views';
 
 import { CISCO_ERRORS } from '../cli-utils';
-import { inSameSubnet, isValidIPv4 } from '../../../core/ip';
+import { classfulMask, inSameSubnet, isValidIPv4 } from '../../../core/ip';
 import { CommandTrie } from '../CommandTrie';
 import { EIGRP_EXTERNAL_AD } from '../../../eigrp/EIGRPEngine';
-import { IPAddress, SubnetMask } from '../../../core/types';
+import { IPAddress, IPv6Address, SubnetMask } from '../../../core/types';
+import {
+  MAX_RESTART_INTERVAL_SEC, configureOspfv3Restart, nonStopForwardingSpecs, showIpOspfNsf, showIpv6OspfGracefulRestart,
+} from './ciscoOspfNonStopForwarding';
 import type { CiscoShellContext } from './CiscoConfigCommands';
 import { iosShortInterfaceName, iosInterfaceStatus }
   from '@/network/devices/inspection/InterfaceStatusView';
@@ -45,6 +49,22 @@ import type { OptionSpec } from '@/cli/OptionBag';
 import { MODES_INTERFACE } from './CiscoConfigCommands';
 import { toutesLesSuites } from './ciscoContinuations';
 import { padToWidth } from '@/network/devices/shells/cli/TextTable';
+import { showIpOspfDatabase, type OspfDatabaseSection } from './CiscoOspfDatabaseViews';
+import {
+  ospfIfStateAbbr, ospfNeighborLine, ospfNeighborRole, ospfNeighborStateColumn, ospfNeighborStateLabel,
+} from './ciscoOspfNeighborColumns';
+import { showIpv6Route, showIpv6RouteEntry, showIpv6RouteSummary, type Ipv6RouteSource } from './CiscoIpv6RouteViews';
+
+const OSPF_DATABASE_SECTIONS: ReadonlyArray<readonly [OspfDatabaseSection, string]> = [
+  ['router', 'Display Router LSAs'], ['network', 'Display Network LSAs'], ['summary', 'Display Summary LSAs'],
+  ['asbr-summary', 'Display ASBR Summary LSAs'], ['nssa-external', 'Display NSSA external LSAs'], ['external', 'Display external LSAs'],
+];
+const IPV6_ROUTE_SOURCES: readonly Ipv6RouteSource[] = ['connected', 'local', 'static', 'ospf'];
+const LSA_ORIGIN_KEYWORDS = [
+  { keyword: 'adv-router', description: 'Advertising Router link states' },
+  { keyword: 'self-originate', description: 'Self-originated link states' },
+];
+
 import { decryptType7 } from '@/crypto';
 
 const OSPF_METRIC_MAX = 16777214;
@@ -80,64 +100,28 @@ function parseDefaultInformation(args: readonly string[]): DefaultInformationOri
   return parsed;
 }
 
-export function setOspfv3InterfaceParams(
-  router: Router, ifName: string, updates: Record<string, unknown>,
-): void {
-  const extra = router._getOSPFExtraConfig();
-  const pending = extra.pendingV3IfConfig.get(ifName) || {};
-  Object.assign(pending, updates);
-  extra.pendingV3IfConfig.set(ifName, pending);
-
-  const engine = router._getOSPFv3EngineInternal();
-  const iface = engine?.getInterface(ifName);
-  if (!iface) return;
-
-  const live = iface as unknown as Record<string, unknown>;
-  for (const [key, value] of Object.entries(updates)) {
-    if (value !== undefined && key in live) live[key] = value;
-  }
-  router._ospfAutoConverge();
+export function setOspfv3InterfaceParams(router: Router, ifName: string, updates: Ospfv3InterfaceSettings): void {
+  router._getOSPFIntegration().applyV3InterfaceSettings(ifName, updates);
 }
 
-export function enableOspfv3OnInterface(
-  router: Router, ifName: string, processId: number, areaId: string,
-): void {
-  if (!router._getOSPFv3EngineInternal()) router._enableOSPFv3(processId);
-  const engine = router._getOSPFv3EngineInternal();
-  if (!engine) return;
-
-  const port = router._getPortsInternal().get(ifName);
-  if (!port) return;
-
-  const globalAddr = port.getIPv6Addresses().find(a => a.origin !== 'link-local');
-  const pending = router._getOSPFExtraConfig().pendingV3IfConfig.get(ifName);
-  if (engine.getInterface(ifName)) return;
-
-  engine.activateInterface(ifName, areaId, {
-    ipAddress: globalAddr ? globalAddr.address.toString() : '::',
-    cost: pending?.cost,
-    priority: pending?.priority,
-    networkType: pending?.networkType as never,
-    helloInterval: pending?.helloInterval,
-    deadInterval: pending?.deadInterval,
-  });
-  router._ospfAutoConverge();
+export function enableOspfv3OnInterface(router: Router, ifName: string, processId: number, areaId: string): void {
+  router._getOSPFIntegration().setV3InterfaceArea(ifName, processId, areaId);
 }
 
 export function disableOspfv3OnInterface(router: Router, ifName: string): void {
-  router._getOSPFv3EngineInternal()?.deactivateInterface(ifName);
-  router._getOSPFExtraConfig().pendingV3IfConfig.delete(ifName);
-  router._ospfAutoConverge();
+  router._getOSPFIntegration().clearV3InterfaceArea(ifName);
 }
 
-export function setOspfv3InterfaceAuthentication(
-  router: Router, ifName: string, protege: boolean,
-): void {
-  const extra = router._getOSPFExtraConfig();
-  const pending = extra.pendingV3IfConfig.get(ifName) || {};
-  pending.ipsecAuth = protege;
-  extra.pendingV3IfConfig.set(ifName, pending);
-  router._ospfAutoConverge();
+const IPSEC_KEY_DIGITS = { md5: 32, sha1: 40 } as const;
+
+export function ospfv3Association(spi: string, algorithm: string, keyWords: string): Ospfv3Authentication {
+  const words = keyWords.trim().split(/\s+/);
+  const encrypted = words.length > 1 && words[0] === '7';
+  const typed = words[words.length - 1];
+  const key = encrypted ? decryptType7(typed) ?? '' : typed;
+  const kind = algorithm.toLowerCase() === 'sha1' ? 'sha1' : 'md5';
+  if (!new RegExp(`^[0-9a-fA-F]{${IPSEC_KEY_DIGITS[kind]}}$`).test(key)) throw new CliInvalidInput({ token: typed });
+  return { spi: Number(spi), algorithm: kind, key: key.toLowerCase() };
 }
 
 // ─── Config Mode: "router ospf <id>" ─────────────────────────────────
@@ -239,10 +223,8 @@ function adresseReseau(ip: string, wildcard: string): string {
   trie.registerGreedy('router-id', 'Set OSPF Router ID', (args) => {
     if (args.length < 1) return '% Incomplete command.';
     if (!isValidIPv4(args[0])) return "% Invalid input detected at '^' marker.";
-    ctx.r().getOspfIntegration().routerIdManuel = true;
-    const ospf = ctx.r()._getOSPFEngineInternal();
-    if (!ospf) return '% OSPF is not configured';
-    ospf.setRouterId(args[0]);
+    if (!ctx.r()._getOSPFEngineInternal()) return '% OSPF is not configured';
+    ctx.r().getOspfIntegration().configureRouterId(args[0]);
     return '';
   });
 
@@ -339,6 +321,7 @@ function adresseReseau(ip: string, wildcard: string): string {
       hold: bornes[1] as number,
       max: bornes[2] as number,
     };
+    ctx.r()._ospfAutoConverge?.();
     return '';
   });
 
@@ -373,19 +356,6 @@ function adresseReseau(ip: string, wildcard: string): string {
 
 
 
-  trie.registerGreedy('summary-address', 'Summarize external routes for ASBR', (args) => {
-    if (args.length < 2) return '% Incomplete command.';
-    const network = args[0];
-    const mask = args[1];
-    const extra = ctx.r()._getOSPFExtraConfig();
-    if (!extra.summaryAddresses) extra.summaryAddresses = [];
-    const existing = extra.summaryAddresses.findIndex(s => s.network === network && s.mask === mask);
-    if (existing < 0) extra.summaryAddresses.push({ network, mask });
-    ctx.r()._ospfAutoConverge?.();
-    return '';
-  });
-
-
   trie.register('version 2', 'Use RIPv2', () => {
     const r = ctx.r() as unknown as { _setRipVersion?: (v: 1 | 2) => void };
     r._setRipVersion?.(2);
@@ -400,12 +370,74 @@ function adresseReseau(ip: string, wildcard: string): string {
 
 // ─── Config-Router Mode: OSPFv3 sub-commands ──────────────────────────
 
+function parseIpv6Prefix(text: string): { network: string; length: string } {
+  const [address, length, ...rest] = text.split('/');
+  const parsed = IPv6Address.tryParse(address);
+  const bits = boundedInteger(length ?? '', 0, 128);
+  if (!parsed || bits === null || rest.length > 0) throw new CliInvalidInput({ token: text });
+  return { network: parsed.getNetworkPrefix(bits).toString(), length: String(bits) };
+}
+
+function configureOspfv3Area(ctx: CiscoShellContext, args: readonly string[], set: boolean): string {
+  if (args.length < 2) return '% Incomplete command.';
+  const engine = ctx.r()._getOSPFv3EngineInternal();
+  if (!engine) return '% OSPFv3 is not enabled.';
+  const [areaId, keyword, ...rest] = args;
+  if (!isAreaId(areaId)) throw new CliInvalidInput({ token: areaId });
+  const setType = (type: OSPFAreaType) => {
+    if (isBackboneAreaId(areaId)) return `% OSPF: Area 0 is the backbone area and cannot be a ${type === 'nssa' ? 'NSSA' : 'stub'} area.`;
+    engine.addArea(areaId);
+    engine.changeAreaType(areaId, type);
+    return convergeOnSuccess(ctx, '');
+  };
+  switch (keyword.toLowerCase()) {
+    case 'stub':
+      return setType(!set ? 'normal' : rest[0]?.toLowerCase() === 'no-summary' ? 'totally-stubby' : 'stub');
+    case 'nssa': {
+      const outcome = setType(set ? 'nssa' : 'normal');
+      if (set && outcome === '') {
+        const options = rest.map((word) => word.toLowerCase());
+        engine.configureNSSA(areaId, {
+          noSummary: options.includes('no-summary'), defaultInfoOriginate: options.includes('default-information-originate'),
+        });
+      }
+      return outcome === '' ? convergeOnSuccess(ctx, '') : outcome;
+    }
+    case 'default-cost': {
+      const cost = set ? boundedInteger(rest[0] ?? '', 0, OSPF_METRIC_MAX) : undefined;
+      if (set && rest.length === 0) return '% Incomplete command.';
+      if (cost === null) throw new CliInvalidInput({ token: rest[0] });
+      engine.setAreaDefaultCost(areaId, cost);
+      return convergeOnSuccess(ctx, '');
+    }
+    case 'range': {
+      if (rest.length === 0) return '% Incomplete command.';
+      const { network, length } = parseIpv6Prefix(rest[0]);
+      engine.addArea(areaId);
+      if (set) engine.addAreaRange(areaId, network, length, rest[1]?.toLowerCase() !== 'not-advertise');
+      else engine.removeAreaRange(areaId, network, length);
+      return convergeOnSuccess(ctx, '');
+    }
+    case 'virtual-link': {
+      if (rest.length === 0) return '% Incomplete command.';
+      if (IPAddress.tryParse(rest[0]) === null) throw new CliInvalidInput({ token: rest[0] });
+      const { virtualLinks } = ctx.r()._getOSPFExtraConfig().v3;
+      if (set) virtualLinks.set(areaId, rest[0]);
+      else virtualLinks.delete(areaId);
+      return convergeOnSuccess(ctx, '');
+    }
+    default:
+      throw new CliInvalidInput({ token: keyword });
+  }
+}
+
 export function buildConfigRouterOSPFv3Commands(trie: CommandTrie, ctx: CiscoShellContext): void {
   trie.registerGreedy('router-id', 'Set OSPFv3 Router ID', (args) => {
     if (args.length < 1) return '% Incomplete command.';
     const v3 = ctx.r()._getOSPFv3EngineInternal();
     if (!v3) return '% OSPFv3 is not enabled.';
-    v3.setRouterId(args[0]);
+    if (IPAddress.tryParse(args[0]) === null) throw new CliInvalidInput({ token: args[0] });
+    ctx.r()._getOSPFIntegration().setV3RouterId(args[0]);
     return '';
   });
 
@@ -414,7 +446,8 @@ export function buildConfigRouterOSPFv3Commands(trie: CommandTrie, ctx: CiscoShe
     const v3 = ctx.r()._getOSPFv3EngineInternal();
     if (!v3) return '% OSPFv3 is not enabled.';
     if (args[0].toLowerCase() === 'default') {
-      v3.setPassiveInterfaceDefault?.(true);
+      v3.setPassiveInterfaceDefault(true);
+      ctx.r()._ospfAutoConverge?.();
       return '';
     }
     const ifName = ctx.resolveInterfaceName(args.join(' '));
@@ -429,94 +462,55 @@ export function buildConfigRouterOSPFv3Commands(trie: CommandTrie, ctx: CiscoShe
     const v3 = ctx.r()._getOSPFv3EngineInternal();
     if (!v3) return '% OSPFv3 is not enabled.';
     if (args[0].toLowerCase() === 'default') {
-      v3.setPassiveInterfaceDefault?.(false);
+      v3.setPassiveInterfaceDefault(false);
+      ctx.r()._ospfAutoConverge?.();
       return '';
     }
     const ifName = ctx.resolveInterfaceName(args.join(' '));
     if (!ifName) return `% Invalid interface`;
-    v3.unsetPassiveInterface?.(ifName);
+    v3.removePassiveInterface(ifName);
     ctx.r()._ospfAutoConverge?.();
     return '';
   });
 
   trie.registerGreedy('default-information originate', 'Distribute default route', (args) => {
-    const v3 = ctx.r()._getOSPFv3EngineInternal();
-    if (!v3) return '% OSPFv3 is not enabled.';
-    const always = args[0]?.toLowerCase() === 'always';
-    v3.setDefaultInformationOriginate(always ? 'always' : true);
-    ctx.r()._ospfAutoConverge?.();
-    return '';
+    const parsed = parseDefaultInformation(args);
+    if (typeof parsed === 'string') return parsed;
+    ctx.r()._getOSPFExtraConfig().v3.defaultInformation = parsed;
+    return convergeOnSuccess(ctx, '');
   });
 
-  trie.registerGreedy('redistribute', 'Redistribute routes', (args) => {
-    if (args.length < 1) return '';
-    const protocol = args[0].toLowerCase();
-    if (protocol === 'static') {
-      ctx.r()._getOSPFExtraConfig().redistributeV3Static = true;
-    }
-    ctx.r()._ospfAutoConverge?.();
-    return '';
+  trie.registerGreedy('no default-information originate', 'Stop distributing default route', () => {
+    ctx.r()._getOSPFExtraConfig().v3.defaultInformation = undefined;
+    return convergeOnSuccess(ctx, '');
   });
 
-  trie.registerGreedy('area', 'OSPFv3 area parameters', (args) => {
-    if (args.length < 2) return '% Incomplete command.';
-    const v3 = ctx.r()._getOSPFv3EngineInternal();
-    if (!v3) {
-      // Create area even before engine exists
-      ctx.r()._enableOSPFv3(1);
-    }
-    const v3e = ctx.r()._getOSPFv3EngineInternal()!;
-    const areaId = args[0];
-    const subCmd = args[1].toLowerCase();
-    if (subCmd === 'stub' && isBackboneAreaId(areaId)) {
-      // Same rule as OSPFv2 — the backbone is not a stub area.
-      return '% OSPF: Area 0 is the backbone area and cannot be a stub area.';
-    }
-    if (subCmd === 'stub') {
-      v3e.addArea(areaId, 'stub');
-      v3e.setAreaType(areaId, 'stub');
-      return convergeOnSuccess(ctx, '');
-    } else if (subCmd === 'range') {
-      if (args.length < 3) return '% Incomplete command.';
-      const extra = ctx.r()._getOSPFExtraConfig();
-      if (!extra.v3AreaRanges.has(areaId)) extra.v3AreaRanges.set(areaId, []);
-      extra.v3AreaRanges.get(areaId)!.push({ prefix: args[2] });
-      return convergeOnSuccess(ctx, '');
-    } else if (subCmd === 'virtual-link') {
-      if (args.length < 3) return '% Incomplete command.';
-      const extra = ctx.r()._getOSPFExtraConfig();
-      extra.v3VirtualLinks.set(areaId, args[2]);
-      return convergeOnSuccess(ctx, '');
-    }
-    return '';
-  });
+  trie.registerGreedy('area', 'OSPFv3 area parameters', (args) => configureOspfv3Area(ctx, args, true));
+  trie.registerGreedy('no area', 'Remove OSPFv3 area parameters', (args) => configureOspfv3Area(ctx, args, false));
 
-  trie.registerGreedy('graceful-restart', 'Configure graceful restart', (_args) => {
-    const extra = ctx.r()._getOSPFExtraConfig();
-    let gracePeriod = 120;
-    for (let i = 0; i < _args.length - 1; i++) {
-      if (_args[i].toLowerCase() === 'grace-period') gracePeriod = parseInt(_args[i + 1], 10);
-    }
-    extra.gracefulRestart = { enabled: true, gracePeriod };
-    return '';
-  });
+  trie.registerGreedy('graceful-restart', 'Configure graceful restart', (args) => configureOspfv3Restart(ctx, args, true));
+  trie.registerGreedy('no graceful-restart', 'Remove a graceful restart setting', (args) => configureOspfv3Restart(ctx, args, false));
 
   trie.registerGreedy('distribute-list', 'Filter routes', (args) => {
     if (args.length < 3) return '';
     // distribute-list prefix-list <name> in
-    const extra = ctx.r()._getOSPFExtraConfig();
-    extra.v3DistributeList = { aclId: args[1], direction: args[2].toLowerCase() as 'in' | 'out' };
+    ctx.r()._getOSPFExtraConfig().v3.distributeList = { name: args[1], direction: args[2].toLowerCase() as 'in' | 'out' };
     ctx.r()._ospfAutoConverge?.();
     return '';
   });
 
-  trie.registerGreedy('bfd', 'BFD configuration', (args) => {
-    if (args.length >= 1 && args[0].toLowerCase() === 'all-interfaces') {
-      ctx.r()._getOSPFExtraConfig().bfdAllInterfaces = true;
-    }
+  trie.registerGreedy('no distribute-list', 'Stop filtering routes', () => {
+    ctx.r()._getOSPFExtraConfig().v3.distributeList = undefined;
+    return convergeOnSuccess(ctx, '');
+  });
+
+  const trackWithBfd = (enabled: boolean) => (args: readonly string[]) => {
+    if (args[0]?.toLowerCase() === 'all-interfaces') ctx.r()._getOSPFExtraConfig().v3.bfdAllInterfaces = enabled;
     ctx.r()._ospfAutoConverge?.();
     return '';
-  });
+  };
+  trie.registerGreedy('bfd', 'BFD configuration', trackWithBfd(true));
+  trie.registerGreedy('no bfd', 'Remove the BFD configuration', trackWithBfd(false));
 }
 
 // ─── Config-If Mode: OSPF interface commands ─────────────────────────
@@ -861,8 +855,8 @@ export function registerOSPFInterfaceCommands(configIfTrie: CommandTrie, ctx: Ci
     'no ip ospf hello-interval': { helloInterval: 10 },
     'no ip ospf dead-interval': { deadInterval: 40 },
     'no ip ospf network': { networkType: 'broadcast' },
-    'no ip ospf authentication': { authType: 0 },
-    'no ip ospf authentication-key': { authKey: '' },
+    'no ip ospf authentication': { authType: undefined },
+    'no ip ospf authentication-key': { authKey: undefined },
     'no ip ospf retransmit-interval': { retransmitInterval: 5 },
     'no ip ospf transmit-delay': { transmitDelay: 1 },
     'no ip ospf mtu-ignore': { mtuIgnore: false },
@@ -1041,18 +1035,7 @@ export function registerOSPFInterfaceCommands(configIfTrie: CommandTrie, ctx: Ci
     }
     else if (sub === 'nhs' && args[1]) {
       svc.addNhsServer(ifName, args[1]);
-      // Real RFC 2332 §5.2.3 registration: send a Registration Request to
-      // the configured NHS now (over IP protocol 54, via NhrpEngine) rather
-      // than fabricating a DMVPN session directly. The tunnel interface
-      // itself carries no cable — `tunnel source` names the real,
-      // NBMA-cabled physical interface the packet must actually go out.
-      // The NHS marks the spoke's binding "up" only once the real reply lands.
-      const ports = ctx.r()._getPortsInternal();
-      const tunnelIp = ports.get(ifName)?.getIPAddress()?.toString();
-      const physicalIfName = (ctx.r()._getOSPFExtraConfig().pendingIfConfig.get(ifName) as { tunnelSource?: string } | undefined)?.tunnelSource;
-      if (tunnelIp && physicalIfName && ports.has(physicalIfName)) {
-        ctx.r().getNhrpEngine().sendRegistrationRequest(physicalIfName, ifName, tunnelIp, args[1]);
-      }
+      ctx.r().registerWithNextHopServers(ifName);
     }
     else if (sub === 'shortcut') svc.configure(ifName, { shortcut: true });
     else if (sub === 'redirect') svc.configure(ifName, { redirect: true });
@@ -1097,10 +1080,6 @@ Readonly<Record<string, ArgumentSpec | readonly ArgumentSpec[] | null>> = {
   network: [
     { name: 'reseau', type: 'IP_ADDR', description: 'Network number' },
     { name: 'masque', type: 'IP_ADDR', optional: true, description: 'OSPF wild card bits' },
-  ],
-  'summary-address': [
-    { name: 'adresse', type: 'IP_ADDR', description: 'Summary address' },
-    { name: 'masque', type: 'SUBNET_MASK', description: 'Summary mask' },
   ],
   'router-id': { name: 'id', type: 'IP_ADDR', description: 'OSPF router-id in IP address format' },
   'default-metric': OSPF_INT('metrique', 1, 16777214, 'Default metric of redistributed routes'),
@@ -1336,6 +1315,8 @@ type ProcessSettings = {
   segmentRoutingMpls?: boolean; discardRouteExternal?: boolean;
 };
 
+const OSPF_MAX_METRIC_DEFAULT = 16711680;
+
 const positiveNumber = (name: string, description: string): ArgumentSpec => ({
   name, type: 'WORD', description, pattern: /^[1-9]\d{0,9}$|^0$/,
   alternatives: [{ keyword: '<number>', description }],
@@ -1353,6 +1334,8 @@ const DIRECTION: ArgumentSpec = {
 function processFeatureSpecs(ctx: CiscoShellContext): CommandSpec[] {
   const base = { modes: ['config-router-ospf'], minPrivilege: 15 };
   const extra = () => ctx.r()._getOSPFExtraConfig();
+  const summariesWithout = (network: string, mask: string) =>
+    (extra().summaryAddresses ?? []).filter((summary) => summary.network !== network || summary.mask !== mask);
   const converge = (): string => { ctx.r()._ospfAutoConverge?.(); return ''; };
   const neighbor: CommandSpec = {
     ...base, id: 'ospf-neighbor',
@@ -1415,38 +1398,58 @@ function processFeatureSpecs(ctx: CiscoShellContext): CommandSpec[] {
       run: () => { extra().bfdAllInterfaces = true; return converge(); },
       undo: () => { extra().bfdAllInterfaces = false; return converge(); },
     },
-    {
-      ...base, id: 'ospf-graceful-restart', path: ['graceful-restart'],
-      description: 'Configure graceful restart', undoDescription: 'Disable graceful restart',
-      run: () => { extra().gracefulRestart = { enabled: true, gracePeriod: 120 }; return ''; },
-      undo: () => { extra().gracefulRestart = undefined; return ''; },
-    },
-    {
-      ...base, id: 'ospf-graceful-restart-grace-period',
-      path: ['graceful-restart', 'grace-period', positiveNumber('seconds', 'Grace period in seconds')],
-      description: 'Grace period in seconds', undoDescription: 'Disable graceful restart',
-      run: (_session, args) => {
-        extra().gracefulRestart = { enabled: true, gracePeriod: Number(args.seconds) };
-        return '';
-      },
-      undo: () => { extra().gracefulRestart = undefined; return ''; },
-    },
+    ...nonStopForwardingSpecs(ctx),
     {
       ...base, id: 'ospf-max-metric-router-lsa', path: ['max-metric', 'router-lsa'],
-      options: [{
-        keyword: 'on-startup', description: 'Set maximum metric temporarily after reboot',
-        argument: positiveNumber('seconds', 'Seconds after startup'),
-      }],
+      options: [
+        {
+          keyword: 'external-lsa', description: 'Override external-lsa metric with max-metric value',
+          argument: { ...OSPF_INT('external-metric', 1, 16777215, 'Overriding metric in external-LSAs'), optional: true },
+        },
+        { keyword: 'include-stub', description: 'Set maximum metric for stub links in router-LSAs' },
+        {
+          keyword: 'on-startup', description: 'Set maximum metric temporarily after reboot',
+          argument: OSPF_INT('seconds', 5, 86400, 'Time, in seconds, router-LSAs are originated with max-metric'),
+        },
+        {
+          keyword: 'summary-lsa', description: 'Override summary-lsa metric with max-metric value',
+          argument: { ...OSPF_INT('summary-metric', 1, 16777215, 'Overriding metric in summary-LSAs'), optional: true },
+        },
+      ],
       description: 'Configure OSPF max metric (stub router RFC 3137)',
-      undoDescription: 'Remove stub router configuration',
+      undoDescription: 'Remove stub router configuration', undoOmitsArguments: true,
       run: (_session, args) => {
+        const overridden = (keyword: string, value: string): number | undefined =>
+          (args[value] !== undefined ? Number(args[value]) : args[keyword] !== undefined ? OSPF_MAX_METRIC_DEFAULT : undefined);
         extra().maxMetric = {
-          enabled: true,
-          ...(args.seconds !== undefined ? { onStartup: Number(args.seconds) } : {}),
+          includeStub: args['include-stub'] !== undefined,
+          externalMetric: overridden('external-lsa', 'external-metric'), summaryMetric: overridden('summary-lsa', 'summary-metric'),
+          onStartupSec: args.seconds === undefined ? undefined : Number(args.seconds),
         };
         return converge();
       },
-      undo: () => { extra().maxMetric = { enabled: false }; return converge(); },
+      undo: () => { extra().maxMetric = undefined; return converge(); },
+    },
+    {
+      ...base, id: 'ospf-summary-address',
+      path: ['summary-address', { name: 'network', type: 'IP_ADDR', description: 'IP summary address' },
+        { name: 'mask', type: 'SUBNET_MASK', description: 'Summary mask' }],
+      options: [
+        { keyword: 'not-advertise', description: 'Do not advertise or translate' },
+        { keyword: 'tag', description: 'Set tag', argument: OSPF_INT('tag', 0, 4294967295, '32-bit tag value') },
+      ],
+      description: 'Configure IP address summaries', undoDescription: 'Remove an IP address summary',
+      run: (_session, args) => {
+        const network = new IPAddress(args.network).networkAddress(new SubnetMask(args.mask)).toString();
+        extra().summaryAddresses = [...summariesWithout(network, args.mask), {
+          network, mask: args.mask, advertise: args['not-advertise'] === undefined, tag: args.tag === undefined ? undefined : Number(args.tag),
+        }];
+        return converge();
+      },
+      undo: (_session, args) => {
+        extra().summaryAddresses = summariesWithout(new IPAddress(args.network).networkAddress(new SubnetMask(args.mask)).toString(), args.mask);
+        return converge();
+      },
     },
     distribute('ospf-distribute-list-prefix',
       ['distribute-list', 'prefix', { name: 'name', type: 'WORD', description: 'IP prefix-list name' }],
@@ -1486,8 +1489,8 @@ function processSettingSpecs(ctx: CiscoShellContext): CommandSpec[] {
   ): CommandSpec => ({
     ...base, id, path: [...path, positiveNumber('milliseconds', 'Milliseconds')], description,
     undoDescription: 'Restore the default', undoOmitsArguments: true,
-    run: (_session, args) => { settings()[field] = Number(args.milliseconds); return ''; },
-    undo: () => { settings()[field] = undefined; return ''; },
+    run: (_session, args) => { settings()[field] = Number(args.milliseconds); return converge(); },
+    undo: () => { settings()[field] = undefined; return converge(); },
   });
   return [
     {
@@ -1574,6 +1577,10 @@ const REDISTRIBUTE_OPTIONS: readonly OptionSpec[] = [
       ],
     },
   },
+  {
+    keyword: 'tag', description: 'Set tag for routes redistributed into OSPF',
+    argument: OSPF_INT('tag', 0, 4294967295, '32-bit tag value'),
+  },
 ];
 
 type RedistributeOther = NonNullable<
@@ -1589,6 +1596,7 @@ function redistributeSpecs(ctx: CiscoShellContext): CommandSpec[] {
     subnets: args.subnets !== undefined,
     ...(args.metric !== undefined ? { metric: Number(args.metric) } : {}),
     ...(args['metric-type'] !== undefined ? { metricType: Number(args['metric-type']) } : {}),
+    ...(args.tag !== undefined ? { tag: Number(args.tag) } : {}),
   });
   const own = (
     protocol: 'static' | 'connected' | 'rip', description: string,
@@ -1660,6 +1668,34 @@ function redistributeSpecs(ctx: CiscoShellContext): CommandSpec[] {
   ];
 }
 
+function redistributeOspfv3Specs(ctx: CiscoShellContext): CommandSpec[] {
+  const settings = () => ctx.r()._getOSPFExtraConfig().v3;
+  const source = (
+    protocol: 'static' | 'connected', key: 'redistributeStatic' | 'redistributeConnected', description: string,
+  ): CommandSpec => ({
+    modes: ['config-router-ospfv3'], minPrivilege: 15,
+    id: `ospfv3-redistribute-${protocol}`, path: ['redistribute', protocol],
+    options: REDISTRIBUTE_OPTIONS.filter((option) => option.keyword !== 'subnets'), description,
+    undoDescription: `Stop redistributing ${protocol} routes`,
+    run: (_session, args) => {
+      settings()[key] = {
+        ...(args.metric !== undefined ? { metric: Number(args.metric) } : {}),
+        ...(args['metric-type'] !== undefined ? { metricType: Number(args['metric-type']) } : {}),
+        ...(args.tag !== undefined ? { tag: Number(args.tag) } : {}),
+      };
+      return convergeOnSuccess(ctx, '');
+    },
+    undo: () => {
+      settings()[key] = undefined;
+      return convergeOnSuccess(ctx, '');
+    },
+  });
+  return [
+    source('static', 'redistributeStatic', 'Static routes'),
+    source('connected', 'redistributeConnected', 'Connected'),
+  ];
+}
+
 export function routerOspfSpecs(ctx: CiscoShellContext): CommandSpec[] {
   return [
     ...redistributeSpecs(ctx),
@@ -1684,10 +1720,6 @@ Readonly<Record<string, ArgumentSpec | readonly ArgumentSpec[] | null>> = {
   'router-id': { name: 'id', type: 'IP_ADDR', description: 'OSPFv3 router-id in IP address format' },
   'passive-interface': { name: 'interface', type: 'INTERFACE', optional: true, description: 'Interface on which updates are suppressed' },
   area: { name: 'aire', type: 'WORD', literal: '<0-4294967295>', description: 'OSPFv3 area number' },
-  redistribute: [{
-    name: 'protocole', type: 'ENUM', description: 'Source protocol to redistribute',
-    values: [{ keyword: 'static', description: 'Static routes' }],
-  }, { name: 'options', type: 'REST', optional: true, values: [], description: '' }],
   'distribute-list': [{
     name: 'genre', type: 'ENUM', description: 'Filter to apply',
     values: [{ keyword: 'prefix-list', description: 'Filter prefixes in routing updates' }],
@@ -1708,11 +1740,23 @@ Readonly<Record<string, ArgumentSpec | readonly ArgumentSpec[] | null>> = {
 const ROUTER_OSPFV3_KEYWORDS:
 Readonly<Record<string, ReadonlyArray<AdapterKeyword>>> = {
   'passive-interface': [{ keyword: 'default', description: 'Suppress routing updates on all interfaces', argument: null }],
-  'default-information originate': [{ keyword: 'always', description: 'Always advertise the default route', argument: null }],
-  'graceful-restart': [{
-    keyword: 'grace-period', description: 'Maximum time before the restart completes',
-    argument: OSPF_INT('secondes', 1, 1800, 'Grace period in seconds'),
-  }],
+  'default-information originate': ROUTER_OSPF_KEYWORDS['default-information originate'],
+  'graceful-restart': [
+    {
+      keyword: 'restart-interval', description: 'Graceful restart interval',
+      argument: OSPF_INT('seconds', 1, MAX_RESTART_INTERVAL_SEC, 'Seconds'),
+    },
+    {
+      keyword: 'helper', description: 'Graceful restart helper support',
+      argument: {
+        name: 'helper', type: 'ENUM', description: 'Helper support', optional: true,
+        values: [
+          { keyword: 'disable', description: 'Disable helper support' },
+          { keyword: 'strict-lsa-checking', description: 'Enable helper strict LSA checking' },
+        ],
+      },
+    },
+  ],
   bfd: [{ keyword: 'all-interfaces', description: 'Enable BFD on all interfaces', argument: null }],
   area: [
     {
@@ -1720,7 +1764,18 @@ Readonly<Record<string, ReadonlyArray<AdapterKeyword>>> = {
       afterArguments: true,
       argument: { name: 'prefixe', type: 'WORD', literal: 'X:X:X:X::X/<0-128>', description: 'IPv6 prefix' },
     },
-    { keyword: 'stub', description: 'Stub area', afterArguments: true, argument: null },
+    {
+      keyword: 'stub', description: 'Specify a stub area', afterArguments: true,
+      argument: {
+        name: 'portee', type: 'ENUM', optional: true, description: 'Stub area scope',
+        values: [{ keyword: 'no-summary', description: 'Do not send inter-area prefix LSAs into the stub area' }],
+      },
+    },
+    { keyword: 'nssa', description: 'Specify a NSSA area', afterArguments: true, argument: null },
+    {
+      keyword: 'default-cost', description: 'Set the summary default-cost of a NSSA/stub area', afterArguments: true,
+      argument: OSPF_INT('cout', 0, OSPF_METRIC_MAX, "Stub's advertised external route metric"),
+    },
     {
       keyword: 'virtual-link', description: 'OSPFv3 virtual link',
       afterArguments: true,
@@ -1730,16 +1785,19 @@ Readonly<Record<string, ReadonlyArray<AdapterKeyword>>> = {
 };
 
 export function routerOspfv3Specs(ctx: CiscoShellContext): CommandSpec[] {
-  return specsFromTrieRegistrations(
-    (collector) =>
-      buildConfigRouterOSPFv3Commands(collector as unknown as CommandTrie, ctx),
-    {
-      modes: ['config-router-ospfv3'], minPrivilege: 15,
-      undoFromNegatedPaths: true,
-      argumentFor: (path) => ROUTER_OSPFV3_ARGUMENTS[path],
-      keywordsFor: (path) => ROUTER_OSPFV3_KEYWORDS[path],
-    },
-  );
+  return [
+    ...redistributeOspfv3Specs(ctx),
+    ...specsFromTrieRegistrations(
+      (collector) =>
+        buildConfigRouterOSPFv3Commands(collector as unknown as CommandTrie, ctx),
+      {
+        modes: ['config-router-ospfv3'], minPrivilege: 15,
+        undoFromNegatedPaths: true,
+        argumentFor: (path) => ROUTER_OSPFV3_ARGUMENTS[path],
+        keywordsFor: (path) => ROUTER_OSPFV3_KEYWORDS[path],
+      },
+    ),
+  ];
 }
 
 export function registerOSPFShowCommands(trie: CommandTrie, getRouter: () => Router): void {
@@ -1762,6 +1820,7 @@ export function registerOSPFShowCommands(trie: CommandTrie, getRouter: () => Rou
     return [lines[0], ...matched].join('\n');
   });
   trie.register('show ip ospf summary-address', 'Display OSPF summary addresses', () => showIpOspfSummaryAddress(getRouter()));
+  trie.register('show ip ospf nsf', 'NSF state information', () => showIpOspfNsf(getRouter()));
   trie.register('show ip ospf rib', 'Display OSPF local RIB', () => showIpOspfRib(getRouter()));
   trie.register('show ip ospf events', 'Display OSPF event log', () => showIpOspfEvents(getRouter()));
   trie.register('show ip ospf timers', 'Display OSPF timers', () => showIpOspfTimers(getRouter()));
@@ -1771,9 +1830,6 @@ export function registerOSPFShowCommands(trie: CommandTrie, getRouter: () => Rou
   trie.register('show ip ospf max-metric', 'Display max-metric config', () => showIpOspfMaxMetric(getRouter()));
   trie.register('show ip ospf traffic', 'Display traffic statistics', () => showIpOspfTraffic(getRouter()));
   trie.register('show ip ospf segment-routing', 'Display SR state', () => showIpOspfSegmentRouting(getRouter()));
-  trie.registerGreedy('show ip ospf database nssa-external', 'Display NSSA external LSAs', () => showIpOspfDatabaseNssaExternal(getRouter()));
-  trie.register('show ip ospf database asbr-summary', 'Display ASBR Summary LSAs', () => showIpOspfDatabaseAsbrSummary(getRouter()));
-  trie.registerGreedy('show ip ospf database self-originate', 'Display self-originated LSAs', () => showIpOspfDatabaseSelfOriginate(getRouter()));
   trie.registerGreedy('clear ip ospf', 'Clear OSPF process state', (args) => {
     const router = getRouter();
     const ospf = router._getOSPFEngineInternal();
@@ -1783,8 +1839,8 @@ export function registerOSPFShowCommands(trie: CommandTrie, getRouter: () => Rou
     else if (last === 'redistribution') router._ospfAutoConverge();
     else if (last === 'process' || last === 'force-spf' || args.length === 0) {
       ospf.clearEventLog();
-      if (last === 'process') router.getOspfIntegration().reelireRouterId();
-      router._ospfAutoConverge();
+      if (last === 'process') router.getOspfIntegration().resetProcess();
+      else router._ospfAutoConverge();
     }
     return '';
   });
@@ -1847,24 +1903,14 @@ export function registerOSPFShowCommands(trie: CommandTrie, getRouter: () => Rou
     if (args.length > 0) throw new CliInvalidInput({ token: args[0] });
     return showIpOspfNeighborDetail(getRouter());
   });
-  trie.register('show ip ospf database', 'Display OSPF link-state database', () => showIpOspfDatabase(getRouter()));
+  trie.register('show ip ospf database', 'Display OSPF link-state database', () => showIpOspfDatabase(getRouter(), null));
+  for (const { keyword, description } of LSA_ORIGIN_KEYWORDS) {
+    trie.registerGreedy(`show ip ospf database ${keyword}`, description, (args) => showIpOspfDatabase(getRouter(), null, [keyword, ...args]));
+  }
   trie.register('show ip ospf database database-summary', 'Display LSDB counts', () => showIpOspfDatabaseSummaryCounts(getRouter()));
-  trie.registerGreedy('show ip ospf database router', 'Display Router LSAs', (args) => {
-    refuseUnknownLsdbSelector(args);
-    return showIpOspfDatabaseRouter(getRouter(), args[0] === 'detail');
-  });
-  trie.registerGreedy('show ip ospf database network', 'Display Network LSAs', (args) => {
-    refuseUnknownLsdbSelector(args);
-    return showIpOspfDatabaseNetwork(getRouter(), args[0] === 'detail');
-  });
-  trie.registerGreedy('show ip ospf database summary', 'Display Summary LSAs', (args) => {
-    refuseUnknownLsdbSelector(args);
-    return showIpOspfDatabaseSummary(getRouter(), args[0] === 'detail');
-  });
-  trie.registerGreedy('show ip ospf database external', 'Display external LSAs', (args) => {
-    refuseUnknownLsdbSelector(args);
-    return showIpOspfDatabaseExternal(getRouter(), args);
-  });
+  for (const [section, description] of OSPF_DATABASE_SECTIONS) {
+    trie.registerGreedy(`show ip ospf database ${section}`, description, (args) => showIpOspfDatabase(getRouter(), section, args));
+  }
   trie.registerGreedy('show ip ospf interface', 'Display OSPF interface information', (args) => {
     refuseUnknownSelector(args, { keywords: ['brief'], interfaces: true, max: 1 });
     if (args[0] === 'brief') return showIpOspfInterfaceBrief(getRouter());
@@ -1876,22 +1922,21 @@ export function registerOSPFShowCommands(trie: CommandTrie, getRouter: () => Rou
   trie.register('show ip ospf statistics', 'Display OSPF statistics', () => showIpOspfStatistics(getRouter()));
   // OSPFv3 show commands
   trie.registerGreedy('show ipv6 ospf', 'Display OSPFv3 information', (args) => {
-    // Handle "show ipv6 ospf <process-id>" and sub-commands
-    if (args.length > 0) {
-      const firstArg = args[0].toLowerCase();
-      if (firstArg === 'neighbor') return showIpv6OspfNeighbor(getRouter());
-      if (firstArg === 'interface') return showIpv6OspfInterface(getRouter(), args[1]);
-      if (firstArg === 'database') return showIpv6OspfDatabase(getRouter());
-      // Numeric — process ID filter
-      const pid = parseInt(args[0], 10);
-      if (!isNaN(pid)) {
-        if (args[1]?.toLowerCase() === 'neighbor') return showIpv6OspfNeighbor(getRouter());
-        if (args[1]?.toLowerCase() === 'interface') return showIpv6OspfInterface(getRouter(), args[2]);
-        if (args[1]?.toLowerCase() === 'database') return showIpv6OspfDatabase(getRouter());
-        return showIpv6Ospf(getRouter(), pid);
+    const processId = /^\d+$/.test(args[0] ?? '') ? Number(args[0]) : undefined;
+    const [view, ...rest] = processId === undefined ? args : args.slice(1);
+    const router = getRouter();
+    switch (view?.toLowerCase()) {
+      case undefined: return showIpv6Ospf(router, processId);
+      case 'graceful-restart': return showIpv6OspfGracefulRestart(router);
+      case 'neighbor': return showIpv6OspfNeighbor(router, rest);
+      case 'interface': return showIpv6OspfInterface(router, rest.length > 0 ? resolveOSPFIfName(rest.join('')) : undefined);
+      case 'database': {
+        const selector = rest[0]?.toLowerCase();
+        if (selector !== undefined && selector !== 'external') throw new CliInvalidInput({ token: rest[0] });
+        return showIpv6OspfDatabase(router, selector);
       }
+      default: throw new CliInvalidInput({ token: view });
     }
-    return showIpv6Ospf(getRouter());
   });
   trie.registerGreedy('show ipv6 eigrp neighbors', 'Display EIGRP for IPv6 neighbours', () => {
     const r = getRouter() as unknown as { _ipv6EigrpProcesses?: Set<number> };
@@ -1934,19 +1979,12 @@ export function registerOSPFShowCommands(trie: CommandTrie, getRouter: () => Rou
 
   trie.registerGreedy('show ipv6 route', 'Display IPv6 routing table', (args) => {
     if (args.length > 0) {
-      // Même règle qu'en IPv4 : un nom de protocole filtre la table, il
-      // ne désigne pas un préfixe. `show ipv6 route static` répondait
-      // `% Route to static`, en cherchant une destination nommée
-      // « static ».
-      // `summary` is not a destination either — it counts the table by
-      // source. It answered `% Route to summary`, hunting for a prefix
-      // by that name.
-      if ('summary'.startsWith(args[0].toLowerCase())) {
-        return showIpv6RouteSummary(getRouter());
-      }
-      const codes = ROUTE_FILTER_CODES[args[0].toLowerCase()];
-      if (codes) return filterRouteTableByCode(showIpv6Route(getRouter()), codes);
-      return showIpv6RouteSpecific(getRouter(), args[0]);
+      if ('summary'.startsWith(args[0].toLowerCase())) return showIpv6RouteSummary(getRouter());
+      const source = IPV6_ROUTE_SOURCES.find((name) => name === args[0].toLowerCase());
+      if (source !== undefined) return showIpv6Route(getRouter(), source);
+      const entry = showIpv6RouteEntry(getRouter(), args[0]);
+      if (entry === null) throw new CliInvalidInput({ token: args[0] });
+      return entry;
     }
     return showIpv6Route(getRouter());
   });
@@ -1978,12 +2016,7 @@ function showIpOspf(router: Router): string {
     ` Reference bandwidth unit is ${config.autoCostReferenceBandwidth} mbps`,
   ];
 
-  if (extra.maxMetric?.enabled) {
-    lines.push(` This router is a Stub Router (RFC 3137) - max-metric router-lsa is configured`);
-    if (extra.maxMetric.onStartup !== undefined) {
-      lines.push(` Stub router advertisement is permanent`);
-    }
-  }
+  if (extra.maxMetric) lines.push(...maximumMetricLines(ospf, extra.maxMetric));
 
   if (extra.capabilities?.transit) {
     lines.push(` Capability: Transit capability enabled`);
@@ -1999,9 +2032,6 @@ function showIpOspf(router: Router): string {
   }
   if (extra.maxLsa) {
     lines.push(` Maximum number of LSAs allowed: ${extra.maxLsa}`);
-  }
-  if (extra.gracefulRestart?.enabled) {
-    lines.push(` Graceful restart enabled, grace period ${extra.gracefulRestart.gracePeriod}`);
   }
 
   // NBMA neighbors
@@ -2039,35 +2069,6 @@ function showIpOspf(router: Router): string {
   return lines.join('\n');
 }
 
-const NEIGHBOR_STATE_LABELS: Readonly<Record<OSPFNeighborState, string>> = {
-  Down: 'DOWN',
-  Attempt: 'ATTEMPT',
-  Init: 'INIT',
-  TwoWay: '2WAY',
-  ExStart: 'EXSTART',
-  Exchange: 'EXCHANGE',
-  Loading: 'LOADING',
-  Full: 'FULL',
-};
-
-export function ospfNeighborStateLabel(state: OSPFNeighborState): string {
-  return NEIGHBOR_STATE_LABELS[state];
-}
-
-export function ospfNeighborRole(networkType: OSPFNetworkType, isDesignatedRouter: boolean, isBackup: boolean): string {
-  if (networkType !== 'broadcast' && networkType !== 'nbma') return '-';
-  if (isDesignatedRouter) return 'DR';
-  return isBackup ? 'BDR' : 'DROTHER';
-}
-
-function ospfNeighborStateColumn(state: OSPFNeighborState, role: string): string {
-  return `${ospfNeighborStateLabel(state)}/${role === '-' ? '  -' : role}`;
-}
-
-function ospfNeighborLine(routerId: string, priority: number, stateColumn: string, deadTime: string, thirdColumn: string, iface: string): string {
-  return `${padToWidth(routerId, 16)}${String(priority).padStart(3)}   ${padToWidth(stateColumn, 16)}${padToWidth(deadTime, 12)}${padToWidth(thirdColumn, 16)}${iface}`;
-}
-
 export function showIpOspfNeighbor(router: Router): string {
   const ospf = router._getOSPFEngineInternal();
   if (!ospf) return '';
@@ -2083,14 +2084,14 @@ export function showIpOspfNeighbor(router: Router): string {
     const role = ospfNeighborRole(iface.networkType, n.ipAddress === iface.dr, n.ipAddress === iface.bdr);
     lines.push(ospfNeighborLine(
       n.routerId, n.priority, ospfNeighborStateColumn(n.state, role),
-      compteARebours(iface, n.lastHelloReceived, ospf.now()), n.ipAddress, n.iface,
+      countdownToDeath(iface, n.lastHelloReceived, ospf.now()), n.ipAddress, n.iface,
     ));
   }
 
   return lines.join('\n');
 }
 
-function compteARebours(
+export function countdownToDeath(
   iface: { deadInterval?: number } | undefined, lastHelloMs: number, nowMs: number,
 ): string {
   const dead = iface?.deadInterval ?? 40;
@@ -2140,126 +2141,6 @@ function showIpOspfDatabaseSummaryCounts(router: Router): string {
   return lines.join('\n');
 }
 
-function showIpOspfDatabase(router: Router): string {
-  const ospf = router._getOSPFEngineInternal();
-  if (!ospf) return '';
-
-  const lsdb = ospf.getLSDB();
-  const lines = [
-    ospfProcessHeader(ospf),
-    '',
-  ];
-
-  for (const [areaId, areaDB] of lsdb.areas) {
-    // Router LSAs
-    const routerLSAs = [...areaDB.values()].filter(l => l.lsType === 1);
-    if (routerLSAs.length > 0) {
-      lines.push(`                Router Link States (Area ${areaId})`);
-      lines.push('');
-      lines.push('Link ID         ADV Router      Age         Seq#            Checksum  Link count');
-      for (const lsa of routerLSAs) {
-        const rLSA = lsa as any;
-        lines.push(
-          `${padToWidth(lsa.linkStateId, 16)}${padToWidth(lsa.advertisingRouter, 16)}` +
-          `${padToWidth(String(lsa.lsAge), 12)}0x${padToWidth(lsa.lsSequenceNumber.toString(16), 16)}` +
-          `0x${padToWidth(lsa.checksum.toString(16), 10)}${rLSA.numLinks ?? 0}`
-        );
-      }
-      lines.push('');
-    }
-
-    // Network LSAs
-    const networkLSAs = [...areaDB.values()].filter(l => l.lsType === 2);
-    if (networkLSAs.length > 0) {
-      lines.push(`                Net Link States (Area ${areaId})`);
-      lines.push('');
-      lines.push('Link ID         ADV Router      Age         Seq#            Checksum');
-      for (const lsa of networkLSAs) lines.push(lsaHeaderRow(lsa));
-      lines.push('');
-    }
-  }
-
-  const externalLSAs = [...lsdb.external.values()];
-  if (externalLSAs.length > 0) {
-    lines.push('                Type-5 AS External Link States');
-    lines.push('');
-    lines.push('Link ID         ADV Router      Age         Seq#            Checksum');
-    for (const lsa of externalLSAs) lines.push(lsaHeaderRow(lsa));
-    lines.push('');
-  }
-
-  return lines.join('\n');
-}
-
-function lsaHeaderRow(lsa: LSAHeader): string {
-  return `${padToWidth(lsa.linkStateId, 16)}${padToWidth(lsa.advertisingRouter, 16)}` +
-    `${padToWidth(String(lsa.lsAge), 12)}0x${padToWidth(lsa.lsSequenceNumber.toString(16), 16)}` +
-    `0x${lsa.checksum.toString(16)}`;
-}
-
-function showIpOspfDatabaseExternal(router: Router, args: string[]): string {
-  const ospf = router._getOSPFEngineInternal();
-  if (!ospf) return '';
-
-  const lsdb = ospf.getLSDB();
-  const detail = args.includes('detail');
-
-  const lines = [
-    ospfProcessHeader(ospf),
-    '',
-    '                Type-5 AS External Link States',
-    '',
-  ];
-
-  // Collect external LSAs from all areas + the global Type-5 LSDB
-  const externalLSAs: any[] = [];
-  for (const [, areaDB] of lsdb.areas) {
-    for (const [, lsa] of areaDB) {
-      if (lsa.lsType === 5) externalLSAs.push(lsa);
-    }
-  }
-  // Also check external LSDB if present
-  if ((lsdb as any).external) {
-    for (const [, lsa] of (lsdb as any).external) {
-      if (lsa.lsType === 5) externalLSAs.push(lsa);
-    }
-  }
-
-  if (!detail) {
-    lines.push('Link ID         ADV Router      Age         Seq#            Checksum  Tag  Forward Address');
-    for (const lsa of externalLSAs) {
-      const e = lsa as any;
-      lines.push(
-        `${padToWidth(lsa.linkStateId, 16)}${padToWidth(lsa.advertisingRouter, 16)}` +
-        `${padToWidth(String(lsa.lsAge), 12)}0x${padToWidth(lsa.lsSequenceNumber.toString(16), 16)}` +
-        `0x${padToWidth(lsa.checksum.toString(16), 10)}${padToWidth(String(e.externalRouteTag ?? 0), 5)}` +
-        `Forward Address: ${e.forwardingAddress ?? '0.0.0.0'}`
-      );
-    }
-  } else {
-    for (const lsa of externalLSAs) {
-      const e = lsa as any;
-      lines.push(`  LS age: ${lsa.lsAge}`);
-      lines.push(`  Options: (No TOS-capability, DC)`);
-      lines.push(`  LS Type: AS External Link`);
-      lines.push(`  Link State ID: ${lsa.linkStateId} (External Network Number)`);
-      lines.push(`  Advertising Router: ${lsa.advertisingRouter}`);
-      lines.push(`  LS Seq Number: ${lsa.lsSequenceNumber.toString(16).padStart(8, '0')}`);
-      lines.push(`  Checksum: 0x${lsa.checksum.toString(16)}`);
-      lines.push(`  Length: ${lsa.length ?? 36}`);
-      lines.push(`  Network Mask: /${maskToCIDR(e.networkMask ?? '0.0.0.0')}`);
-      lines.push(`        Metric Type: ${e.metricType === 1 ? '1 (Comparable directly to link state metric)' : '2 (Larger than any link state path)'}`);
-      lines.push(`        TOS: 0`);
-      lines.push(`        Metric: ${e.metric ?? 20}`);
-      lines.push(`        Forward Address: ${e.forwardingAddress ?? '0.0.0.0'}`);
-      lines.push(`        External Route Tag: ${e.externalRouteTag ?? 0}`);
-      lines.push('');
-    }
-  }
-
-  return lines.join('\n');
-}
-
 function resolveOSPFIfName(ifName: string): string {
   const lower = ifName.replace(/\s+/g, '').toLowerCase();
   const prefixMap: Record<string, string> = {
@@ -2286,7 +2167,7 @@ function resolveOSPFIfName(ifName: string): string {
  * from its own imagination is worse than a missing view: it is the one an
  * operator believes.
  */
-function ospfIfaceStatusLine(router: Router, name: string): string {
+export function ospfIfaceStatusLine(router: Router, name: string): string {
   const ports = router._getPortsInternal();
   const port = ports.get(name);
   if (!port) return `${name} is up, line protocol is up`;   // virtual, no bearer
@@ -2295,7 +2176,7 @@ function ospfIfaceStatusLine(router: Router, name: string): string {
 }
 
 /** True when the bearer is genuinely usable — no DR on a dead link. */
-function ospfIfaceOperUp(router: Router, name: string): boolean {
+export function ospfIfaceOperUp(router: Router, name: string): boolean {
   const ports = router._getPortsInternal();
   const port = ports.get(name);
   if (!port) return true;
@@ -2339,6 +2220,14 @@ function showIpOspfInterface(router: Router, ifName?: string): string {
     lines.push(`  BDR: ${operUp ? iface.bdr : '0.0.0.0'}`);
     lines.push(`  Timer intervals configured, Hello ${iface.helloInterval}, Dead ${iface.deadInterval}, Wait ${iface.deadInterval}, Retransmit ${iface.retransmitInterval}`);
     lines.push(`  Hello due in 00:00:${String(iface.helloInterval).padStart(2, '0')}`);
+    const ospfAuthType = iface.authType ?? 0;
+    const ospfKeyIds = [...(iface.md5Keys?.keys() ?? [])];
+    if (ospfAuthType === 2 || ospfKeyIds.length > 0) {
+      lines.push('  Message digest authentication enabled');
+      lines.push(ospfKeyIds.length > 0 ? `    Youngest key id is ${Math.max(...ospfKeyIds)}` : '    No key configured, using default key id 0');
+    } else if (ospfAuthType === 1) {
+      lines.push('  Simple password authentication enabled');
+    }
     lines.push(`  Neighbor Count is ${iface.neighbors.size}, Adjacent neighbor count is ${countFullNeighbors(iface)}`);
     if (iface.passive) lines.push(`  No Hellos (Passive interface)`);
     if (extra.bfdAllInterfaces) lines.push(`  BFD enabled`);
@@ -2383,19 +2272,6 @@ function showIpOspfInterfaceBrief(router: Router): string {
   return lines.join('\n');
 }
 
-function ospfIfStateAbbr(state: string): string {
-  switch (state) {
-    case 'DR': return 'DR';
-    case 'Backup': return 'BDR';
-    case 'DROther': return 'DROTH';
-    case 'PointToPoint': return 'P2P';
-    case 'Waiting': return 'WAIT';
-    case 'Loopback': return 'LOOP';
-    case 'Down': return 'DOWN';
-    default: return state.toUpperCase();
-  }
-}
-
 function showIpOspfNeighborDetail(router: Router): string {
   const ospf = router._getOSPFEngineInternal();
   if (!ospf) return '';
@@ -2428,178 +2304,6 @@ function showIpOspfNeighborDetail(router: Router): string {
     lines.push(`    Last retransmission scan time is 0 msec, maximum is 0 msec`);
     lines.push(`    Retransmit interval ${retransmitInterval}`);
     lines.push('');
-  }
-
-  return lines.join('\n');
-}
-
-function showIpOspfDatabaseRouter(router: Router, detail: boolean): string {
-  const ospf = router._getOSPFEngineInternal();
-  if (!ospf) return '';
-
-  const lsdb = ospf.getLSDB();
-
-  const lines = [
-    ospfProcessHeader(ospf),
-    '',
-  ];
-
-  for (const [areaId, areaDB] of lsdb.areas) {
-    const routerLSAs = [...areaDB.values()].filter(l => l.lsType === 1);
-    if (routerLSAs.length === 0) continue;
-
-    lines.push(`                Router Link States (Area ${areaId})`);
-    lines.push('');
-
-    if (!detail) {
-      lines.push('Link ID         ADV Router      Age         Seq#            Checksum  Link count');
-      for (const lsa of routerLSAs) {
-        const rLSA = lsa as any;
-        lines.push(
-          `${padToWidth(lsa.linkStateId, 16)}${padToWidth(lsa.advertisingRouter, 16)}` +
-          `${padToWidth(String(lsa.lsAge), 12)}0x${padToWidth(lsa.lsSequenceNumber.toString(16), 16)}` +
-          `0x${padToWidth(lsa.checksum.toString(16), 10)}${rLSA.numLinks ?? 0}`
-        );
-      }
-    } else {
-      for (const lsa of routerLSAs) {
-        const rLSA = lsa as any;
-        const isABR = !!(rLSA.flags & 0x01);
-        const isASBR = !!(rLSA.flags & 0x02);
-        lines.push(`  LS age: ${lsa.lsAge}`);
-        lines.push(`  Options: (No TOS-capability, DC)`);
-        lines.push(`  LS Type: Router Links`);
-        lines.push(`  Link State ID: ${lsa.linkStateId}`);
-        lines.push(`  Advertising Router: ${lsa.advertisingRouter}`);
-        lines.push(`  LS Seq Number: ${lsa.lsSequenceNumber.toString(16).padStart(8, '0')}`);
-        lines.push(`  Checksum: 0x${lsa.checksum.toString(16)}`);
-        lines.push(`  Length: ${lsa.length ?? 24}`);
-        if (isABR) lines.push(`  Area Border Router`);
-        if (isASBR) lines.push(`  AS Boundary Router`);
-        lines.push(`  Number of Links: ${rLSA.numLinks ?? 0}`);
-        if (rLSA.links) {
-          for (const link of rLSA.links) {
-            lines.push('');
-            const typeStr = link.type === 1 ? 'another Router (point-to-point)' :
-              link.type === 2 ? 'a Transit Network' :
-              link.type === 3 ? 'a Stub Network' : 'unknown';
-            lines.push(`   Link connected to: ${typeStr}`);
-            lines.push(`    (Link ID) ${link.type === 1 ? 'Neighboring Router ID' : link.type === 2 ? 'Designated Router address' : 'Network/subnet number'}: ${link.linkId}`);
-            lines.push(`    (Link Data) ${link.type === 3 ? 'Network Mask' : 'Router Interface address'}: ${link.linkData}`);
-            lines.push(`     Number of MTRICS: 1`);
-            lines.push(`      TOS 0 Metrics: ${link.metric}`);
-          }
-        }
-        lines.push('');
-      }
-    }
-    lines.push('');
-  }
-
-  return lines.join('\n');
-}
-
-function showIpOspfDatabaseNetwork(router: Router, detail: boolean): string {
-  const ospf = router._getOSPFEngineInternal();
-  if (!ospf) return '';
-
-  const lsdb = ospf.getLSDB();
-
-  const lines = [
-    ospfProcessHeader(ospf),
-    '',
-  ];
-
-  for (const [areaId, areaDB] of lsdb.areas) {
-    const networkLSAs = [...areaDB.values()].filter(l => l.lsType === 2);
-    if (networkLSAs.length === 0) continue;
-
-    lines.push(`                Net Link States (Area ${areaId})`);
-    lines.push('');
-
-    if (!detail) {
-      lines.push('Link ID         ADV Router      Age         Seq#            Checksum');
-      for (const lsa of networkLSAs) {
-        lines.push(
-          `${padToWidth(lsa.linkStateId, 16)}${padToWidth(lsa.advertisingRouter, 16)}` +
-          `${padToWidth(String(lsa.lsAge), 12)}0x${padToWidth(lsa.lsSequenceNumber.toString(16), 16)}` +
-          `0x${lsa.checksum.toString(16)}`
-        );
-      }
-    } else {
-      for (const lsa of networkLSAs) {
-        const nLSA = lsa as any;
-        lines.push(`  LS age: ${lsa.lsAge}`);
-        lines.push(`  Options: (No TOS-capability, DC)`);
-        lines.push(`  LS Type: Network Links`);
-        lines.push(`  Link State ID: ${lsa.linkStateId} (address of Designated Router)`);
-        lines.push(`  Advertising Router: ${lsa.advertisingRouter}`);
-        lines.push(`  LS Seq Number: ${lsa.lsSequenceNumber.toString(16).padStart(8, '0')}`);
-        lines.push(`  Checksum: 0x${lsa.checksum.toString(16)}`);
-        lines.push(`  Length: ${lsa.length ?? 28}`);
-        lines.push(`  Network Mask: /${maskToCIDR(nLSA.networkMask ?? '0.0.0.0')}`);
-        if (nLSA.attachedRouters) {
-          for (const rid of nLSA.attachedRouters) {
-            lines.push(`        Attached Router: ${rid}`);
-          }
-        }
-        lines.push('');
-      }
-    }
-    lines.push('');
-  }
-
-  return lines.join('\n');
-}
-
-function showIpOspfDatabaseSummary(router: Router, detail: boolean): string {
-  const ospf = router._getOSPFEngineInternal();
-  if (!ospf) return '';
-
-  const lsdb = ospf.getLSDB();
-
-  const lines = [
-    ospfProcessHeader(ospf),
-    '',
-  ];
-
-  for (const [areaId, areaDB] of lsdb.areas) {
-    const summaryLSAs = [...areaDB.values()].filter(l => l.lsType === 3);
-    if (summaryLSAs.length === 0) continue;
-
-    lines.push(`                Summary Net Link States (Area ${areaId})`);
-    lines.push('');
-
-    if (!detail) {
-      lines.push('Link ID         ADV Router      Age         Seq#            Checksum');
-      for (const lsa of summaryLSAs) {
-        lines.push(
-          `${padToWidth(lsa.linkStateId, 16)}${padToWidth(lsa.advertisingRouter, 16)}` +
-          `${padToWidth(String(lsa.lsAge), 12)}0x${padToWidth(lsa.lsSequenceNumber.toString(16), 16)}` +
-          `0x${lsa.checksum.toString(16)}`
-        );
-      }
-    } else {
-      for (const lsa of summaryLSAs) {
-        const sLSA = lsa as any;
-        lines.push(`  LS age: ${lsa.lsAge}`);
-        lines.push(`  Options: (No TOS-capability, DC)`);
-        lines.push(`  LS Type: Summary Links(Network)`);
-        lines.push(`  Link State ID: ${lsa.linkStateId} (summary Network Number)`);
-        lines.push(`  Advertising Router: ${lsa.advertisingRouter}`);
-        lines.push(`  LS Seq Number: ${lsa.lsSequenceNumber.toString(16).padStart(8, '0')}`);
-        lines.push(`  Checksum: 0x${lsa.checksum.toString(16)}`);
-        lines.push(`  Length: ${lsa.length ?? 28}`);
-        lines.push(`  Network Mask: /${maskToCIDR(sLSA.networkMask ?? '0.0.0.0')}`);
-        lines.push(`        MTRIC: ${sLSA.metric ?? 1}`);
-        lines.push('');
-      }
-    }
-    lines.push('');
-  }
-
-  if (!lines.some(l => l.includes('Summary Net Link States'))) {
-    lines.push('  (No Summary LSAs in database)');
   }
 
   return lines.join('\n');
@@ -2659,96 +2363,16 @@ function showIpOspfVirtualLinks(router: Router): string {
 function showIpOspfBorderRouters(router: Router): string {
   const ospf = router._getOSPFEngineInternal();
   if (!ospf) return '';
-
-  const lsdb = ospf.getLSDB();
-  const routes = ospf.getRoutes();
-
-  const lines = [
-    ospfProcessHeader(ospf),
-    '',
-    `                Base Topology (MTRIC 0)`,
-  ];
-
-  // Find ABR/ASBR routers by scanning Router LSAs for B-bit and E-bit
-  const borderRouters: Map<string, { isABR: boolean; isASBR: boolean }> = new Map();
-
-  for (const [, areaDB] of lsdb.areas) {
-    for (const [, lsa] of areaDB) {
-      if (lsa.lsType !== 1) continue;
-      const rLSA = lsa as any;
-      const flags = rLSA.flags ?? 0;
-      const isABR = !!(flags & 0x01);  // B-bit
-      const isASBR = !!(flags & 0x02); // E-bit
-      const rid = lsa.advertisingRouter;
-      if (rid === ospf.getRouterId()) continue; // Skip self
-      if (isABR || isASBR) {
-        const existing = borderRouters.get(rid);
-        if (existing) {
-          existing.isABR = existing.isABR || isABR;
-          existing.isASBR = existing.isASBR || isASBR;
-        } else {
-          borderRouters.set(rid, { isABR, isASBR });
-        }
-      }
-    }
-  }
-
-  // Also find ASBRs via Type-4 (ASBR Summary) LSAs
-  for (const [, areaDB] of lsdb.areas) {
-    for (const [, lsa] of areaDB) {
-      if (lsa.lsType !== 4) continue;
-      const rid = lsa.linkStateId; // Type-4 linkStateId is the ASBR Router ID
-      if (rid === ospf.getRouterId()) continue;
-      const existing = borderRouters.get(rid);
-      if (existing) existing.isASBR = true;
-      else borderRouters.set(rid, { isABR: false, isASBR: true });
-    }
-  }
-
-  if (borderRouters.size === 0) {
-    lines.push('');
-    lines.push(' (No border routers known)');
-    return lines.join('\n');
-  }
-
-  lines.push('');
-  lines.push('Router         Type     Dist  Next Hop        Via');
-
-  for (const [rid, info] of borderRouters) {
-    // Find a route toward this border router
-    let nextHop = '-';
-    let dist = '-';
-    let via = '-';
-
-    // Look through OSPF routes for this router's address
-    for (const r of routes) {
-      if ((r as any).routerId === rid || (r as any).dest === rid) {
-        nextHop = (r as any).nextHop ?? '-';
-        dist = String((r as any).metric ?? '-');
-        via = (r as any).iface ?? '-';
-        break;
-      }
-    }
-
-    // Also look in routing table
-    if (nextHop === '-') {
-      const rt = (router as any).routingTable as any[] || [];
-      for (const r of rt) {
-        if (r.type === 'ospf' && (r as any).routerId === rid) {
-          nextHop = r.nextHop ?? '-';
-          dist = String(r.metric ?? '-');
-          via = r.iface ?? '-';
-          break;
-        }
-      }
-    }
-
-    const typeStr = info.isABR && info.isASBR ? 'ABR/ASBR' :
-      info.isABR ? 'ABR     ' : 'ASBR    ';
-    lines.push(`${padToWidth(rid, 15)}${padToWidth(typeStr, 9)}${padToWidth(dist, 6)}${padToWidth(nextHop, 16)}${via}`);
-  }
-
-  return lines.join('\n');
+  const spf = ospf.getSpfRunCount();
+  return [
+    `OSPF Process ${ospf.getProcessId()} internal Routing Table`,
+    'Codes: i - Intra-area route, I - Inter-area route',
+    ...ospf.borderRouters().map((border) => {
+      const role = [...(border.abr ? ['ABR'] : []), ...(border.asbr ? ['ASBR'] : [])].join('/');
+      return `${border.intraArea ? 'i' : 'I'} ${border.routerId} [${border.cost}] via ${border.nextHop}, ${border.iface}, `
+        + `${role}, Area ${border.areaId}, SPF ${spf}`;
+    }),
+  ].join('\n');
 }
 
 function showIpOspfStatistics(router: Router): string {
@@ -2896,15 +2520,36 @@ function showIpOspfFloodList(router: Router): string {
   return lines.join('\n');
 }
 
+function stopwatch(ms: number): string {
+  const total = Math.max(0, Math.floor(ms));
+  const seconds = Math.floor(total / 1000);
+  const two = (value: number) => String(value).padStart(2, '0');
+  if (seconds >= 86400) return `${Math.floor(seconds / 86400)}d${two(Math.floor(seconds / 3600) % 24)}h`;
+  return `${two(Math.floor(seconds / 3600))}:${two(Math.floor(seconds / 60) % 60)}:${two(seconds % 60)}.${String(total % 1000).padStart(3, '0')}`;
+}
+
+function maximumMetricLines(ospf: OSPFEngine, settings: MaximumMetric): string[] {
+  const condition = settings.onStartupSec === undefined ? 'always' : `on start-up for ${settings.onStartupSec} seconds`;
+  return [
+    ' Originating router-LSAs with maximum metric',
+    `    Condition: ${condition}, State: ${ospf.announcesMaximumMetric() ? 'active' : 'inactive'}`,
+    ...(settings.includeStub ? ['    Advertise stub links with maximum metric in router-LSAs'] : []),
+    ...(settings.summaryMetric !== undefined ? [`    Advertise summary-LSAs with metric ${settings.summaryMetric}`] : []),
+    ...(settings.externalMetric !== undefined ? [`    Advertise external-LSAs with metric ${settings.externalMetric}`] : []),
+  ];
+}
+
 function showIpOspfMaxMetric(router: Router): string {
   const ospf = router._getOSPFEngineInternal();
   if (!ospf) return '';
   const extra = router._getOSPFExtraConfig();
-  const mm = extra.maxMetric;
-  const header = `OSPF Router with ID (${ospf.getConfig().routerId}) (Process ID ${ospf.getConfig().processId})`;
-  if (!mm?.enabled) return `${header}\n  Originating router-LSAs with maximum metric: not configured`;
-  const start = mm.onStartup !== undefined ? `${mm.onStartup} seconds on startup` : 'permanent';
-  return `${header}\n  Originating router-LSAs with maximum metric (${start})`;
+  const now = router.getMonotonicClockMs();
+  return [
+    `Routing Process "ospf ${ospf.getProcessId()}" with ID ${ospf.getRouterId()}`,
+    ` Start time: ${stopwatch(router._getOSPFIntegration().startedAtMs() - (now - router.getUptimeMs()))}, `
+      + `Time elapsed: ${stopwatch(now - router._getOSPFIntegration().startedAtMs())}`,
+    ...(extra.maxMetric ? maximumMetricLines(ospf, extra.maxMetric) : [' Router is not originating router-LSAs with maximum metric']),
+  ].join('\n');
 }
 
 function showIpOspfRib(router: Router): string {
@@ -2931,11 +2576,11 @@ function showIpOspfRib(router: Router): string {
 function showIpOspfSummaryAddress(router: Router): string {
   const ospf = router._getOSPFEngineInternal();
   if (!ospf) return '';
-  const extra = router._getOSPFExtraConfig();
-  const summaries = extra.summaryAddresses ?? [];
-  const header = `OSPF Router with ID (${ospf.getConfig().routerId}) (Process ID ${ospf.getConfig().processId}), Summary-address`;
-  if (summaries.length === 0) return `${header}\n  (no summary-address configured)`;
-  return [header, ...summaries.map(s => `  ${s.network} ${s.mask}`)].join('\n');
+  return [
+    `OSPF Process ${ospf.getProcessId()}, Summary-address`, '',
+    ...[...router._getOSPFIntegration().externalSummaries()].map(([summary, route]) =>
+      `${summary.network}/${summary.mask} Metric ${route?.metric ?? -1}, Type ${route?.metricType ?? 0}, Tag ${summary.tag ?? 0}`),
+  ].join('\n');
 }
 
 function showIpOspfSegmentRouting(router: Router): string {
@@ -2944,61 +2589,6 @@ function showIpOspfSegmentRouting(router: Router): string {
   const extra = router._getOSPFExtraConfig() as unknown as Record<string, unknown> & { segmentRoutingMpls?: boolean };
   if (!extra.segmentRoutingMpls) return 'OSPF Segment Routing is not enabled';
   return `OSPF Router with ID (${ospf.getConfig().routerId})\n  Segment Routing MPLS: enabled\n  SRGB: 16000 - 23999`;
-}
-
-function showIpOspfDatabaseNssaExternal(router: Router): string {
-  const ospf = router._getOSPFEngineInternal();
-  if (!ospf) return '';
-  const cfg = ospf.getConfig();
-  const lines = [`OSPF Router with ID (${cfg.routerId}) (Process ID ${cfg.processId})`, ''];
-  let any = false;
-  for (const [areaId, areaDB] of ospf.getLSDB().areas) {
-    const type7 = [...areaDB.values()].filter(l => l.lsType === 7);
-    if (type7.length === 0) continue;
-    any = true;
-    lines.push(`  Type-7 AS External Link States (Area ${areaId})`, '', 'Link ID         ADV Router      Age       Seq#');
-    for (const lsa of type7) {
-      lines.push(`${padToWidth(lsa.linkStateId, 16)}${padToWidth(lsa.advertisingRouter, 16)}${padToWidth(String(lsa.lsAge), 10)}0x${(lsa.lsSequenceNumber >>> 0).toString(16)}`);
-    }
-  }
-  if (!any) lines.push('(no NSSA external LSAs)');
-  return lines.join('\n');
-}
-
-function showIpOspfDatabaseAsbrSummary(router: Router): string {
-  const ospf = router._getOSPFEngineInternal();
-  if (!ospf) return '';
-  const cfg = ospf.getConfig();
-  const lines = [`OSPF Router with ID (${cfg.routerId}) (Process ID ${cfg.processId})`, '', 'Summary ASB Link States'];
-  let any = false;
-  for (const areaDB of ospf.getLSDB().areas.values()) {
-    const type4 = [...areaDB.values()].filter(l => l.lsType === 4);
-    for (const lsa of type4) {
-      any = true;
-      lines.push(`${padToWidth(lsa.linkStateId, 16)}${padToWidth(lsa.advertisingRouter, 16)}${padToWidth(String(lsa.lsAge), 10)}0x${(lsa.lsSequenceNumber >>> 0).toString(16)}`);
-    }
-  }
-  if (!any) lines.push('(no ASBR-summary LSAs)');
-  return lines.join('\n');
-}
-
-function showIpOspfDatabaseSelfOriginate(router: Router): string {
-  const ospf = router._getOSPFEngineInternal();
-  if (!ospf) return '';
-  const cfg = ospf.getConfig();
-  const lines = [`OSPF Router with ID (${cfg.routerId}) (Process ID ${cfg.processId})`, ''];
-  let any = false;
-  for (const [areaId, areaDB] of ospf.getLSDB().areas) {
-    const self = [...areaDB.values()].filter(l => l.advertisingRouter === cfg.routerId);
-    if (self.length === 0) continue;
-    any = true;
-    lines.push(`  Area ${areaId} self-originated LSAs`);
-    for (const lsa of self) {
-      lines.push(`    Type-${lsa.lsType} LS-ID ${lsa.linkStateId} Age ${lsa.lsAge} Seq 0x${(lsa.lsSequenceNumber >>> 0).toString(16)}`);
-    }
-  }
-  if (!any) lines.push('(no self-originated LSAs)');
-  return lines.join('\n');
 }
 
 export function bestRoutesPerPrefix(routes: any[]): any[] {
@@ -3181,7 +2771,9 @@ export function renderRouteEntryDetail(
       bestLen = cidr;
     }
   }
-  if (bestLen < 0) return '% Network not in table';
+  if (bestLen < 0 || (bestLen === 0 && destIP !== '0.0.0.0')) {
+    return table.some((r) => ipInSubnet(r.network.toString(), destIP, classfulMask(destIP))) ? '% Subnet not in table' : '% Network not in table';
+  }
 
   const candidates = table.filter((r) => maskToCIDR(r.mask.toString()) === bestLen
     && ipInSubnet(destIP, r.network.toString(), r.mask.toString()));
@@ -3204,6 +2796,7 @@ export function renderRouteEntryDetail(
   if (suffix) header += suffix;
   else if (best.type === 'connected') header += ' (connected, via interface)';
   lines.push(header);
+  if (best.tag) lines.push(`  Tag ${best.tag}`);
 
   if (best.nextHop && isLearnedRouteType(best.type)) {
     const age = best.installedAt !== undefined && hooks.nowMs !== undefined
@@ -3220,6 +2813,7 @@ export function renderRouteEntryDetail(
       : `directly connected, via ${path.iface}`;
     lines.push(`${marker} ${target}`);
     lines.push(`      Route metric is ${path.metric ?? 0}, traffic share count is 1`);
+    if (path.tag) lines.push(`      Route tag ${path.tag}`);
   }
 
   return lines.join('\n');
@@ -3257,19 +2851,18 @@ function getOSPFRouteCode(router: Router, net: string, cidr: number, routeEntry?
   const isDefault = net === '0.0.0.0' && cidr === 0;
 
   // Check if route has metadata from advanced route computation
-  if (routeEntry?._metricType || routeEntry?._isDefault || routeEntry?.routeType || routeEntry?._isStubDefault) {
-    // Stub area default route
-    if (routeEntry._isStubDefault && isDefault) return 'O*IA';
+  if (routeEntry?.routeType) {
     // Real OSPFEngine routes (routeType 'external-type1'/'external-type2', from
     // processExternalRoutes()) don't carry a separate `_metricType` field — the
     // type is baked into routeType itself.
     const isType1External = routeEntry.routeType === 'type1-external' || routeEntry.routeType === 'external-type1';
+    const shared = normalizeOspfRouteType(routeEntry.routeType);
+    if (shared?.startsWith('nssa')) return ospfRouteCode(shared, isDefault);
     const mt = routeEntry._metricType ?? (isType1External ? 1 : 2);
     if (isDefault && (routeEntry._metricType || routeEntry.routeType?.includes('external'))) {
       return mt === 1 ? 'O*E1' : 'O*E2';
     }
-    const shared = normalizeOspfRouteType(routeEntry.routeType);
-    if (shared && shared !== 'intra-area') return ospfRouteCode(shared, isDefault);
+    if (shared) return ospfRouteCode(shared, isDefault);
   }
 
   if (isDefault) {
@@ -3287,202 +2880,6 @@ function getOSPFRouteCode(router: Router, net: string, cidr: number, routeEntry?
 
 function getOSPFProcessId(router: Router): number {
   return router._getOSPFEngineInternal()?.getProcessId() ?? 1;
-}
-
-// OSPFv3 show commands
-
-function showIpv6Ospf(router: Router, processId?: number): string {
-  const v3 = router._getOSPFv3EngineInternal();
-  if (!v3) return '% OSPFv3 is not configured';
-  // If process ID specified and doesn't match, still show (for multi-process sim)
-  const pid = processId ?? v3.getProcessId();
-  const extra = router._getOSPFExtraConfig();
-  const lines = [
-    `Routing Process "ospfv3 ${pid}" with ID ${v3.getRouterId()}`,
-    ` Number of areas: ${v3.getConfig().areas.size}`,
-  ];
-  if (extra.gracefulRestart?.enabled) {
-    lines.push(` Graceful restart enabled, grace period ${extra.gracefulRestart.gracePeriod}`);
-  }
-  return lines.join('\n');
-}
-
-function showIpv6OspfNeighbor(router: Router): string {
-  const v3 = router._getOSPFv3EngineInternal();
-  if (!v3) return '% OSPFv3 is not configured';
-  const lines = ['Neighbor ID     Pri   State           Dead Time   Interface ID    Interface'];
-  for (const n of v3.getNeighbors()) {
-    const iface = v3.getInterface(n.iface);
-    if (!iface) continue;
-    const role = ospfNeighborRole(iface.networkType, n.routerId === iface.dr, n.routerId === iface.bdr);
-    lines.push(ospfNeighborLine(
-      n.routerId, n.priority, ospfNeighborStateColumn(n.state, role),
-      compteARebours(iface, n.lastHelloReceived, v3.now()), String(n.interfaceId ?? 0), n.iface,
-    ));
-  }
-  return lines.join('\n');
-}
-
-function showIpv6OspfInterface(router: Router, ifName?: string): string {
-  const v3 = router._getOSPFv3EngineInternal();
-  if (!v3) return '% OSPFv3 is not configured';
-  const extra = router._getOSPFExtraConfig();
-  const lines: string[] = [];
-  const resolvedIfName = ifName ? resolveOSPFIfName(ifName) : undefined;
-  for (const [name, iface] of v3.getInterfaces()) {
-    if (resolvedIfName && name !== resolvedIfName) continue;
-    const ntStr = iface.networkType === 'point-to-point' ? 'Point-to-point' : 'Broadcast';
-    lines.push(ospfIfaceStatusLine(router, name));
-    lines.push(`  Network Type ${ntStr}, Cost: ${iface.cost}, Priority: ${iface.priority}`);
-    // For DR/BDR display, resolve router-id to IPv6 address of the neighbor
-    const drAddr = resolveV3DRBDR(router, iface, iface.dr);
-    const bdrAddr = resolveV3DRBDR(router, iface, iface.bdr);
-    lines.push(`  DR: ${drAddr}`);
-    lines.push(`  BDR: ${bdrAddr}`);
-    // Check IPsec auth
-    const v3Pending = extra.pendingV3IfConfig?.get(name);
-    if (v3Pending?.ipsecAuth) lines.push(`  IPsec authentication enabled`);
-    if (extra.bfdAllInterfaces) lines.push(`  BFD enabled`);
-    lines.push('');
-  }
-  return lines.join('\n');
-}
-
-function resolveV3DRBDR(router: Router, iface: any, rid: string): string {
-  if (!rid || rid === '0.0.0.0') return '0.0.0.0';
-  // If the DR is ourselves, return our port's IPv6 address
-  const v3 = router._getOSPFv3EngineInternal();
-  if (v3 && rid === v3.getRouterId()) {
-    const port = router.getPort(iface.name);
-    if (port) {
-      const addrs = port.getIPv6Addresses?.();
-      const global = addrs?.find((a: any) => a.origin !== 'link-local');
-      if (global) return global.address.toString();
-    }
-    return rid;
-  }
-  // Check neighbors for the router-id
-  for (const [, n] of iface.neighbors) {
-    if (n.routerId === rid) return n.ipAddress || rid;
-  }
-  return rid;
-}
-
-function showIpv6OspfDatabase(router: Router): string {
-  const v3 = router._getOSPFv3EngineInternal();
-  if (!v3) return '% OSPFv3 is not configured';
-  const lines = [
-    `            OSPFv3 Router with ID (${v3.getRouterId()}) (Process ID ${v3.getProcessId()})`,
-    '',
-    '                Router Link States (Area 0)',
-    '',
-    '                Net Link States (Area 0)',
-    '',
-    '                Link (Type-8) Link States (Area 0)',
-    '',
-    '                Intra Area Prefix Link States (Area 0)',
-    '',
-  ];
-  return lines.join('\n');
-}
-
-function showIpv6Route(router: Router): string {
-  const rt = router._getIPv6RoutingTableInternal() as any[] || [];
-  const lines: string[] = ['IPv6 Routing Table'];
-  for (const r of rt) {
-    let code = r.type === 'connected' ? 'C' : r.type === 'static' ? 'S' : 'O';
-    if (r.type === 'ospf') {
-      if (r.routeType === 'type2-external') code = 'OE2';
-      else if (r.routeType === 'type1-external') code = 'OE1';
-      else if (r.routeType === 'inter-area') code = 'OI';
-      else if (r._isDefault && r._isStubDefault) code = 'OI';
-    }
-    const prefix = r.prefix?.toString?.() || r.network?.toString?.() || '::';
-    const prefLen = r.prefixLength ?? 64;
-    const nh = r.nextHop ? `, via ${r.nextHop}` : '';
-    const iface = r.iface ? `, ${r.iface}` : '';
-    lines.push(`${code}  ${prefix}/${prefLen} [${r.ad || 0}/${r.metric || 0}]${nh}${iface}`);
-  }
-  return lines.join('\n');
-}
-
-/**
- * `show ipv6 route summary` — how many prefixes each source contributes.
- * Every number is COUNTED on the live table; nothing here is a constant.
- */
-function showIpv6RouteSummary(router: Router): string {
-  const rt = (router._getIPv6RoutingTableInternal() as Array<{ type?: string }>) || [];
-  const parSource = new Map<string, number>();
-  for (const r of rt) {
-    const source = r.type === 'default' ? 'static' : (r.type ?? 'connected');
-    parSource.set(source, (parSource.get(source) ?? 0) + 1);
-  }
-  const lines = [
-    `IPv6 routing table name is Default-IPv6-Routing-Table(0)`,
-    `IPv6 routing table maximum-paths is 4`,
-    `Route Source    Networks    Overhead    Memory (bytes)`,
-  ];
-  let total = 0;
-  for (const source of ['connected', 'local', 'static', 'ospf', 'rip', 'bgp', 'eigrp']) {
-    const n = parSource.get(source) ?? 0;
-    if (n === 0 && source !== 'connected' && source !== 'local' && source !== 'static') continue;
-    total += n;
-    // IOS bills 88 bytes of overhead and 44 of table per IPv6 route.
-    lines.push(`${padToWidth(source, 16)}${padToWidth(String(n), 12)}${padToWidth(String(n * 88), 12)}${n * 44}`);
-  }
-  lines.push(`Total           ${padToWidth(String(total), 12)}${padToWidth(String(total * 88), 12)}${total * 44}`);
-  return lines.join('\n');
-}
-
-function showIpv6RouteSpecific(router: Router, dest: string): string {
-  const rt = router._getIPv6RoutingTableInternal() as any[] || [];
-
-  // Parse destination: either "prefix/length" or just "prefix"
-  let searchPrefix = dest;
-  let searchPrefixLen: number | undefined;
-  if (dest.includes('/')) {
-    const parts = dest.split('/');
-    searchPrefix = parts[0];
-    searchPrefixLen = parseInt(parts[1]);
-  }
-
-  // Find matching route
-  let best: any = null;
-  for (const r of rt) {
-    const prefix = r.prefix?.toString?.() || r.network?.toString?.() || '::';
-    const prefLen = r.prefixLength ?? 64;
-    if (searchPrefixLen !== undefined) {
-      if (prefix === searchPrefix && prefLen === searchPrefixLen) {
-        best = r;
-        break;
-      }
-    } else {
-      // Match by prefix only
-      if (prefix === searchPrefix) {
-        best = r;
-        break;
-      }
-    }
-  }
-
-  if (!best) return `% Route to ${dest}`;
-
-  const prefix = best.prefix?.toString?.() || '::';
-  const prefLen = best.prefixLength ?? 64;
-  const code = best.type === 'connected' ? 'C' :
-    best.type === 'ospf' ? (best.routeType === 'type2-external' ? 'OE2' :
-      best.routeType === 'type1-external' ? 'OE1' :
-      best.routeType === 'inter-area' ? 'OI' : 'O') :
-    best.type === 'static' ? 'S' : 'C';
-  const ad = best.ad ?? 0;
-  const metric = best.metric ?? 0;
-
-  if (best.type === 'connected') {
-    return `Connected via ${best.iface}`;
-  }
-
-  const nh = best.nextHop ? `via ${best.nextHop}` : 'directly connected';
-  return `${code}  ${prefix}/${prefLen} [${ad}/${metric}]\n  ${nh}, ${best.iface}`;
 }
 
 // ─── Utility ─────────────────────────────────────────────────────────
@@ -3513,14 +2910,14 @@ export function ospfShowSpecs(getRouter: () => Router): CommandSpec[] {
         'show ip ospf': 'Process ID number',
         'show ip ospf interface': 'Interface name',
         'show ip ospf neighbor': 'Neighbor ID',
-        'show ip ospf database router': 'Link-state ID, or detail',
-        'show ip ospf database network': 'Link-state ID, or detail',
-        'show ip ospf database summary': 'Link-state ID, or detail',
-        'show ip ospf database external': 'Link-state ID',
+        ...Object.fromEntries(OSPF_DATABASE_SECTIONS.map(([section]) => [`show ip ospf database ${section}`, 'Link state ID (as an IP address)'])),
+        'show ip ospf database adv-router': 'Router ID (as an IP address)',
+        'show ip ospf database self-originate': 'Link state ID (as an IP address)',
       })[path],
+      restLiteralFor: (path) => (path.startsWith('show ip ospf database ') ? 'A.B.C.D' : undefined),
       skip: (path) => !path.startsWith('show ip ospf'),
-      keywordsFor: (path) => /^show ip ospf database (router|network|summary)$/.test(path)
-        ? [{ keyword: 'detail', description: 'Detailed LSA output' }]
+      keywordsFor: (path) => /^show ip ospf database (router|network|summary|asbr-summary|nssa-external|external)$/.test(path)
+        ? LSA_ORIGIN_KEYWORDS
         : undefined,
     },
   );
@@ -3539,6 +2936,7 @@ export function ospfIpv6ShowSpecs(getRouter: () => Router): CommandSpec[] {
       keywordsFor: (path) => ({
         'show ipv6 ospf': [
           { keyword: 'database', description: 'Database contents' },
+          { keyword: 'graceful-restart', description: 'Graceful restart state information' },
           { keyword: 'interface', description: 'Interface configuration' },
           { keyword: 'neighbor', description: 'Neighbor information' },
         ],

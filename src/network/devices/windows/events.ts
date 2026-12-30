@@ -48,6 +48,7 @@ export interface WindowsServiceStartFailedPayload extends WindowsDeviceRef {
   serviceName: string;
   displayName: string;
   reason: string;
+  logon?: { readonly account: string; readonly cause: WindowsLogonFailureCause };
 }
 
 export interface WindowsServiceCrashedPayload extends WindowsDeviceRef {
@@ -115,7 +116,6 @@ export interface WindowsLogonDetails {
   readonly workstation?: string;
   readonly ipAddress?: string;
   readonly ipPort?: string;
-  readonly elevated?: boolean;
   readonly validatedElsewhere?: boolean;
 }
 
@@ -123,9 +123,11 @@ export const NTLM_NETWORK_LOGON: WindowsLogonDetails = {
   logonProcess: 'NtLmSsp', authenticationPackage: 'NTLM', lmPackage: 'NTLM V2', keyLength: 128,
 };
 
+export const KERBEROS_NETWORK_LOGON: WindowsLogonDetails = { logonProcess: 'Kerberos', authenticationPackage: 'Kerberos' };
+
 export type WindowsLogonFailureCause =
   | 'unknown-user' | 'bad-password' | 'disabled' | 'expired' | 'locked'
-  | 'logon-hours' | 'workstation' | 'password-expired' | 'logon-type';
+  | 'logon-hours' | 'workstation' | 'password-expired' | 'logon-type' | 'no-logon-servers';
 
 export interface WindowsLogonEventPayload extends WindowsDeviceRef {
   account: string;
@@ -159,6 +161,9 @@ export interface WindowsWorkstationLockEventPayload extends WindowsDeviceRef {
 export interface WindowsSessionLinkEventPayload extends WindowsDeviceRef {
   account: string;
   logonType: number;
+  sessionName: string | null;
+  clientName: string | null;
+  clientAddress: string;
 }
 
 // ─── Group lifecycle ────────────────────────────────────────────────────
@@ -195,6 +200,7 @@ export interface WindowsProcessEventPayload extends WindowsDeviceRef {
   parentName?: string;
   /** Compte sous lequel le processus s'exécute (`SubjectUserName`). */
   owner?: string;
+  imagePath?: string;
   /**
    * Ligne de commande complète. Windows ne la journalise dans 4688 que
    * si `ProcessCreationIncludeCmdLine_Enabled` vaut 1 — c'est
@@ -252,6 +258,7 @@ export type WindowsDomainEvent =
   | { topic: 'windows.account.explicit-credentials'; payload: WindowsExplicitCredentialsEventPayload }
   | { topic: 'windows.group.created'; payload: WindowsGroupEventPayload }
   | { topic: 'windows.group.deleted'; payload: WindowsGroupEventPayload }
+  | { topic: 'windows.group.changed'; payload: WindowsGroupEventPayload }
   | { topic: 'windows.group.membership-changed'; payload: WindowsGroupMemberEventPayload }
   | { topic: 'windows.group.enumerated'; payload: WindowsGroupEnumeratedPayload }
   | { topic: 'windows.process.started'; payload: WindowsProcessEventPayload }
@@ -259,6 +266,7 @@ export type WindowsDomainEvent =
   | { topic: 'windows.portproxy.added'; payload: WindowsPortProxyEventPayload }
   | { topic: 'windows.portproxy.removed'; payload: WindowsPortProxyEventPayload }
   | { topic: 'windows.firewall.drop'; payload: WindowsFirewallDropPayload }
+  | { topic: 'windows.privilege.used'; payload: WindowsPrivilegeUsedPayload }
   | { topic: 'windows.system.time-changed'; payload: WindowsSystemTimeChangedPayload }
   | { topic: 'windows.service.start-type-changed'; payload: WindowsServiceStartTypeChangedPayload }
   | { topic: 'windows.firewall.rule-changed'; payload: WindowsFirewallRuleChangedPayload }
@@ -269,10 +277,20 @@ export type WindowsDomainEvent =
 /** `Set-Acl`/`icacls` changed the discretionary ACL on a filesystem object. */
 export interface WindowsFileAclChangedPayload extends WindowsDeviceRef {
   path: string;
-  identity: string;
-  permissions: string;
+  previousSddl: string;
+  currentSddl: string;
+  process: { pid: number; name: string };
   /** The username that made the change (for 4670 audit attribution). */
   changedBy: string;
+}
+
+export interface WindowsPrivilegeUsedPayload extends WindowsDeviceRef {
+  privilege: string;
+  server: string;
+  actor: string;
+  processId: number;
+  processName: string;
+  granted: boolean;
 }
 
 export interface WindowsSystemTimeChangedPayload {

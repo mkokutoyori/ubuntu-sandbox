@@ -11,6 +11,10 @@
   "command": "awk '{' /tmp/w/a.txt",
   "reason": "not reproduced yet, see TODO.md"
  },
+ "128": {
+  "command": "awk '{print}' /tmp/w/nothere",
+  "reason": "the container runs mawk 1.3.4, the simulated Ubuntu ships gawk 5.1.0"
+ },
  "182": {
   "command": "printf '%d' abc",
   "reason": "not reproduced yet, see TODO.md"

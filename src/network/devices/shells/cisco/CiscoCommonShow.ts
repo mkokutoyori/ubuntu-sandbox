@@ -6,6 +6,7 @@
  * Output is derived from the device's REAL internal state (ports,
  * cabled neighbours, configured addresses) — never hardcoded fixtures.
  */
+import { ciscoShortInterfaceName } from '@/network/core/ciscoInterfaceNames';
 import { restartLines } from './ciscoRestartCause';
 import { simulationDate, simulationNowMs } from '@/network/core/SystemClock';
 
@@ -524,25 +525,6 @@ export function showCdp(dev: ShowStateDevice, arg = '', enabled = true): string 
   ].join('\n');
 }
 
-const CISCO_INTERFACE_ABBREVIATIONS: ReadonlyArray<readonly [RegExp, string]> = [
-  [/^TenGigabitEthernet/i, 'Te'],
-  [/^FortyGigabitEthernet/i, 'Fo'],
-  [/^GigabitEthernet/i, 'Gi'],
-  [/^FastEthernet/i, 'Fa'],
-  [/^Ethernet/i, 'Et'],
-  [/^Serial/i, 'Se'],
-  [/^Loopback/i, 'Lo'],
-  [/^Port-channel/i, 'Po'],
-  [/^Vlan/i, 'Vl'],
-];
-
-export function ciscoShortInterfaceName(name: string): string {
-  for (const [re, abbr] of CISCO_INTERFACE_ABBREVIATIONS) {
-    if (re.test(name)) return name.replace(re, abbr);
-  }
-  return name;
-}
-
 function lldpChassisId(n: { chassisId: string; chassisIdSubtype: string }): string {
   if (n.chassisIdSubtype !== 'macAddress') return n.chassisId;
   try { return new MACAddress(n.chassisId).toCiscoString(); } catch { return n.chassisId; }
@@ -1040,19 +1022,20 @@ function formatNtpReferenceTime(ms: number): string {
   return `${ntpHex}.${fracHex} (${hh}:${mm}:${ss}.${msStr} UTC ${wd} ${mo} ${day} ${yr})`;
 }
 
-export function showNtpAssociations(dev?: ShowStateDevice): string {
+const IOS_NTP_LEGEND = ' * sys.peer, # selected, + candidate, - outlyer, x falseticker, ~ configured';
+
+export function showNtpAssociations(dev?: ShowStateDevice, legend = IOS_NTP_LEGEND): string {
   const ntp = (dev as unknown as { getNtpAgent?: () => import('@/network/ntp/NtpAgent').NtpAgent } | undefined)?.getNtpAgent?.();
   const header = '  address         ref clock     st  when poll reach delay offset disp';
   // IOS met sa légende APRÈS le tableau, et le marqueur tient sur DEUX
   // caractères : l'état de sélection puis `~` pour « configurée ». Les
   // coller (`*~`, ` ~`) décalait la colonne d'adresse d'un cran.
-  const legende = ' * sys.peer, # selected, + candidate, - outlyer, x falseticker, ~ configured';
   // Sans association, IOS rend l'en-tête et la légende — et rien entre
   // les deux. La phrase « No NTP associations configured. » n'existe
   // dans aucune version d'IOS : elle était inventée, et elle plaçait la
   // légende après un texte plutôt qu'après un tableau vide.
   if (!ntp || ntp.getConfig().associations.size === 0) {
-    return [header, legende].join('\n');
+    return [header, legend].join('\n');
   }
   const rows: string[] = [];
   for (const [, a] of ntp.getConfig().associations) {
@@ -1067,7 +1050,7 @@ export function showNtpAssociations(dev?: ShowStateDevice): string {
       `${padToWidth(a.delayMs.toFixed(1), 5, 'right')} ${padToWidth(a.offsetMs.toFixed(1), 6, 'right')} ${padToWidth(a.dispersionMs.toFixed(1), 5, 'right')}`,
     );
   }
-  return [header, ...rows, legende].join('\n');
+  return [header, ...rows, legend].join('\n');
 }
 
 /**
@@ -1225,8 +1208,11 @@ export function showIpSsh(ssh: {
   // coquetterie : c'est ainsi qu'un operateur voit d'un coup d'oeil que
   // `ip ssh version 2` n'a pas ete pose.
   const version = !ssh || ssh.version === 1 ? '1.99' : `${ssh.version}.0`;
+  const status = hostkeyModulus === null
+    ? [`SSH Disabled - version ${version}`, '%Please create RSA keys to enable SSH (and of atleast 768 bits for SSH v2).']
+    : [`SSH Enabled - version ${version}`];
   const lines = [
-    `SSH Enabled - version ${version}`,
+    ...status,
     `Authentication timeout: ${ssh?.timeoutSec ?? 120} secs;`
       + ` Authentication retries: ${ssh?.authRetries ?? 3}`,
     `Minimum expected Diffie Hellman key size : ${ssh?.dhMinBits ?? 1024} bits`,
@@ -1558,8 +1544,15 @@ export function showStacks(): string {
 
 export function showReload(remainingMs?: number | null): string {
   if (remainingMs === null || remainingMs === undefined) return 'No reload is scheduled.';
-  const sec = Math.max(0, Math.floor(remainingMs / 1000));
-  return `Reload scheduled in ${Math.floor(sec / 60)} minutes ${sec % 60} seconds`;
+  return reloadNotice(Math.max(0, Math.floor(remainingMs / 1000)));
+}
+
+export const RELOAD_ABORTED = ['***', '*** --- SHUTDOWN ABORTED ---', '***'].join('\n');
+
+export function reloadNotice(seconds: number): string {
+  const counted = (count: number, unit: string): string => `${count} ${unit}${count === 1 ? '' : 's'}`;
+  const parts = [counted(Math.floor(seconds / 60), 'minute'), ...(seconds % 60 === 0 ? [] : [counted(seconds % 60, 'second')])];
+  return `Reload scheduled in ${parts.join(' and ')} by console\nReload reason: Reload Command`;
 }
 
 export function showAaa(sec: import('@/network/devices/router/security/CiscoSecurityConfig').CiscoSecurityConfig, arg = ''): string {
@@ -1716,3 +1709,5 @@ export function showControllers(dev: ShowStateDevice, arg = ''): string {
     ].join('\n');
   }).join('\n');
 }
+
+export { ciscoShortInterfaceName };

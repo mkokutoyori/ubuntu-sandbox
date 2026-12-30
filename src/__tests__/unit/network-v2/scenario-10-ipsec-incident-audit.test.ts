@@ -123,6 +123,7 @@ async function buildTunnel() {
     await router.executeCommand(`ip address ${insideIp} 255.255.255.0`);
     await router.executeCommand('no shutdown');
     await router.executeCommand('exit');
+    await router.executeCommand('crypto logging session');
     await router.executeCommand('crypto isakmp policy 10');
     await router.executeCommand('encryption aes 256');
     await router.executeCommand('hash sha256');
@@ -320,10 +321,10 @@ describe('Scenario 10 — cross-equipment log audit for incident reconstruction'
   });
 
   describe('10.G — Cisco show logging restitutes the operator-visible incident', () => {
-    it('show logging on R1 lists both the IKE install and IKE deletion', async () => {
+    it('show logging on R1 lists the crypto session going up and going down', async () => {
       const log = await fixture.r1.executeCommand('show logging');
-      expect(log).toMatch(/IKE SA installed/);
-      expect(log).toMatch(/IKE SA deleted/);
+      expect(log).toMatch(/%CRYPTO-5-SESSION_STATUS: Crypto tunnel is UP/);
+      expect(log).toMatch(/%CRYPTO-5-SESSION_STATUS: Crypto tunnel is DOWN/);
     });
   });
 

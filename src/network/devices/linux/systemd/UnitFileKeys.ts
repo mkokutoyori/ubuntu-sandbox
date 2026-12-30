@@ -1,4 +1,5 @@
 import { configDiagnostics, type ConfigDiagnostic, type ConfigGrammar, type ConfigHandler } from './ConfigFiles';
+import { remembered } from '@/network/core/Remembered';
 import type { UnitSuffix } from './DependencyGraph';
 
 const words = (list: string): readonly string[] => list.trim().split(/\s+/);
@@ -70,6 +71,12 @@ const SECTION_KEYS: Readonly<Record<string, readonly string[]>> = {
   OnCalendar OnActiveSec OnBootSec OnStartupSec OnUnitActiveSec OnUnitInactiveSec OnClockChange OnTimezoneChange Persistent WakeSystem
   RemainAfterElapse FixedRandomDelay AccuracySec RandomizedDelaySec Unit
   `),
+  Path: words(`
+  PathExists PathExistsGlob PathChanged PathModified DirectoryNotEmpty Unit MakeDirectory DirectoryMode
+  `),
+  Scope: [...CGROUP, ...KILL, ...words(`
+  RuntimeMaxSec TimeoutStopSec
+  `)],
   Install: words(`
   Alias WantedBy RequiredBy Also DefaultInstance
   `),
@@ -78,7 +85,7 @@ const SECTION_KEYS: Readonly<Record<string, readonly string[]>> = {
 const REMOVED_KEYS: ReadonlySet<string> = new Set(['BusPolicy', 'Capabilities', 'IgnoreOnSnapshot', 'NetClass', 'SysVStartPriority']);
 
 const SECTION_OF_TYPE: Readonly<Record<UnitSuffix, readonly string[]>> = {
-  service: ['Unit', 'Service', 'Install'], socket: ['Unit', 'Socket', 'Install'], timer: ['Unit', 'Timer', 'Install'], target: ['Unit', 'Install'],
+  service: ['Unit', 'Service', 'Install'], socket: ['Unit', 'Socket', 'Install'], timer: ['Unit', 'Timer', 'Install'], path: ['Unit', 'Path', 'Install'], scope: ['Unit', 'Scope', 'Install'], target: ['Unit', 'Install'],
 };
 
 const LOG_INFO = 6;
@@ -106,8 +113,22 @@ interface UnitFragment {
   readonly content: string;
 }
 
+interface KnownProblems {
+  readonly content: string;
+  readonly problems: readonly ConfigDiagnostic[];
+}
+
+const PROBLEMS = new Map<UnitSuffix, Map<string, KnownProblems>>();
+
 export function unitFileProblems(type: UnitSuffix, fragments: readonly UnitFragment[]): ConfigDiagnostic[] {
-  return fragments.flatMap(({ path, content }) => configDiagnostics(path, content, grammarOf(type)));
+  return fragments.flatMap(({ path, content }) => {
+    const known = PROBLEMS.get(type)?.get(path);
+    if (known?.content === content) return known.problems;
+    const problems = Object.freeze(configDiagnostics(path, content, grammarOf(type)));
+    const ofType = PROBLEMS.get(type) ?? new Map<string, KnownProblems>();
+    PROBLEMS.set(type, ofType);
+    return remembered(ofType, path, { content, problems }).problems;
+  });
 }
 
 export function inFileOrder(problems: readonly ConfigDiagnostic[], fragments: readonly UnitFragment[]): ConfigDiagnostic[] {

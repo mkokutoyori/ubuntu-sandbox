@@ -31,7 +31,7 @@ describe('a tmpfs holds no more than its size', () => {
     const s = await withTmpfs('8k');
     await s.executeCommand('head -c 6000 /dev/zero > /mnt/t/a');
     expect(await s.executeCommand('head -c 6000 /dev/zero > /mnt/t/b; echo $?')).toBe("head: error writing 'standard output': No space left on device\n1");
-    expect(await s.executeCommand('printf "%04000d" 0 > /mnt/t/c; echo $?')).toBe('bash: printf: write error: No space left on device\n1');
+    expect(await s.executeCommand('printf "%04000d" 0 > /mnt/t/c; echo $?')).toBe('-bash: printf: write error: No space left on device\n1');
     expect(await s.executeCommand('cp /etc/services /mnt/t/; echo $?')).toBe("cp: error writing '/mnt/t/services': No space left on device\n1");
   });
 

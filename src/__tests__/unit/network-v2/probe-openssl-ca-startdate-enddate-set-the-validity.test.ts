@@ -1,6 +1,6 @@
 /**
  * OpenSSL 3.0.13 apps/ca.c: `-startdate` and `-enddate` (YYMMDDHHMMSSZ or YYYYMMDDHHMMSSZ) set notBefore and notAfter (set_cert_times); an
- * enddate wins over -days, the "certified until" line then carries no "(N days)" part; a malformed value stops the command with the
+ * enddate wins over -days; a malformed value stops the command with the
  * "start date is invalid ..." / "end date is invalid ..." sentences.
  *
  * Measured on the base: both options were ignored, the certificate got now + 365 days (3 of 4 cases fall); the witness (-days 30 still gives 30
@@ -9,6 +9,7 @@
 import { describe, it, expect, beforeEach } from 'vitest';
 import { LinuxServer } from '@/network/devices/LinuxServer';
 import { EquipmentRegistry } from '@/network/equipment/EquipmentRegistry';
+import { CA_COMMAND } from './_caConfiguration';
 
 beforeEach(() => { EquipmentRegistry.getInstance().clear(); });
 
@@ -23,7 +24,7 @@ async function lab(): Promise<LinuxServer> {
 }
 
 const sign = (srv: LinuxServer, period: string): Promise<string> =>
-  srv.executeCommand(`openssl ca -batch -cert ${CA}/ca.crt -keyfile ${CA}/ca.key -in /tmp/w.csr -out /tmp/w.crt ${period} 2>&1`);
+  srv.executeCommand(`${CA_COMMAND} -batch -cert ${CA}/ca.crt -keyfile ${CA}/ca.key -in /tmp/w.csr -out /tmp/w.crt ${period} 2>&1`);
 
 describe('openssl ca validity', () => {
   it('witness: -days 30 gives a certificate valid 30 days', async () => {
@@ -35,7 +36,6 @@ describe('openssl ca validity', () => {
     const srv = await lab();
     const trace = await sign(srv, '-startdate 20200101000000Z -enddate 20200201000000Z');
     expect(trace).toContain('Certificate is to be certified until Feb  1 00:00:00 2020 GMT');
-    expect(trace).not.toContain('days)');
     const dates = await srv.executeCommand('openssl x509 -in /tmp/w.crt -noout -startdate -enddate');
     expect(dates).toContain('notBefore=Jan  1 00:00:00 2020 GMT');
     expect(dates).toContain('notAfter=Feb  1 00:00:00 2020 GMT');

@@ -552,9 +552,8 @@ describe('T-ROUT-VENDOR: Huawei VRP CLI', () => {
     const output = await r.executeCommand('display ip routing-table');
     expect(output).toContain('Routing Tables: Public');
     expect(output).toContain('Destination/Mask');
-    expect(output).toContain('Direct');
-    expect(output).toContain('GE0/0/0');
-    expect(output).toContain('GE0/0/1');
+    expect(output).toMatch(/10\.0\.1\.0\/24 +Direct.* 10\.0\.1\.1 +GigabitEthernet\n0\/0\/0/);
+    expect(output).toMatch(/10\.0\.2\.0\/24 +Direct.* 10\.0\.2\.1 +GigabitEthernet\n0\/0\/1/);
   });
 
   it('should add static route via ip route-static command', async () => {

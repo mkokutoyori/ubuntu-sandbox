@@ -40,7 +40,7 @@ describe('DHCP populates /etc/resolv.conf', () => {
 
   it('writes nameserver and search entries after a lease', async () => {
     const pc = await dora();
-    const out = await pc.executeCommand('cat /etc/resolv.conf');
+    const out = await pc.executeCommand('cat /run/systemd/resolve/resolv.conf');
     expect(out).not.toMatch(/No such file/);
     expect(out).toContain('nameserver 10.3.3.10');
     expect(out).toContain('nameserver 8.8.8.8');
@@ -50,7 +50,7 @@ describe('DHCP populates /etc/resolv.conf', () => {
   it('clears resolv.conf on lease release', async () => {
     const pc = await dora();
     await pc.executeCommand('sudo dhclient -r eth0');
-    const out = await pc.executeCommand('cat /etc/resolv.conf');
+    const out = await pc.executeCommand('cat /run/systemd/resolve/resolv.conf');
     expect(out).not.toContain('nameserver 10.3.3.10');
   });
 });

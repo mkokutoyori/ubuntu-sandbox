@@ -1,0 +1,13 @@
+# A2
+A small furniture importer suddenly orders specialized vacuum pumps, shipped through a transshipment hub, and cannot say who the end user is. Which risk is most likely?
++ Proliferation financing | Bien à double usage, réexpédition et utilisateur final inconnu : le trio classique.
+- Tax evasion through undeclared employee salaries | Aucun élément ne parle de salaires.
+- Terrorist financing through crowdfunding campaigns | Il s'agit de matériel, pas de collecte de dons.
+- Self-laundering of the importer's own criminal proceeds | Rien n'évoque un crime déjà commis, dont l'argent reviendrait.
+
+# A2
+How do the FATF standards expect countries to treat non-profit organizations?
++ With focused, proportionate, risk-based measures | La recommandation 8 vise les organismes à risque, sans freiner l'activité légitime.
+- As high-risk customers subject to enhanced measures in every case | C'est l'erreur que le GAFI a voulu corriger.
+- As exempt from any monitoring because they serve the public interest | Une exemption totale ignorerait les détournements connus.
+- As obliged entities that must file reports on all of their donors | Les associations ne sont pas des assujettis au sens général des normes.

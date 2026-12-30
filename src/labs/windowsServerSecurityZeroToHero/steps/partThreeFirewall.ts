@@ -1,7 +1,9 @@
 import type { TutorialStep } from '@/labs/tutorial/engine';
+import { REPLIES } from '@/labs/tutorial/pingResults';
 import { ARPEGE, HARDENED_PASSWORDS } from '../plan';
 import { attackerAs, dotted, linux, powershell, server } from './builders';
 import { fetchCompta } from './partTwo';
+import { ENABLED_RULES, INVENTORY, LISTENING_PORTS } from './baseline';
 
 const { servers: s, offices: o, internet: i } = ARPEGE;
 const OFFICES = '192.168.10.0/24';
@@ -9,9 +11,6 @@ const DNS_CLIENT_POLICY = 'HKLM:\\SOFTWARE\\Policies\\Microsoft\\Windows NT\\DNS
 const FIREWALL_LOG = 'C:\\Windows\\System32\\LogFiles\\Firewall\\pfirewall.log';
 const FIREWALL_EVENTS = '"Microsoft-Windows-Windows Firewall With Advanced Security/Firewall"';
 const IP_ADAPTERS = 'Get-CimInstance Win32_NetworkAdapterConfiguration -Filter "IPEnabled=TRUE"';
-const INVENTORY = 'C:\\Administration';
-const LISTENING_PORTS = 'Get-NetTCPConnection -State Listen | Select-Object -ExpandProperty LocalPort | Sort-Object -Unique';
-const ENABLED_RULES = 'Get-NetFirewallRule -Direction Inbound -Enabled True | Select-Object -ExpandProperty Name | Sort-Object';
 const OWN_RULES = 'Get-NetFirewallRule -Direction Inbound -Enabled True -Action Allow | Where-Object Name -notlike "CoreNet*"';
 const RULES_AND_SCOPE = 'Get-NetFirewallRule -Direction Inbound -Enabled True | Where-Object Name -notlike "CoreNet*" | ForEach-Object { [pscustomobject]@{ Regle = $_.Name; Port = ($_ | Get-NetFirewallPortFilter).LocalPort; Pour = ($_ | Get-NetFirewallAddressFilter).RemoteAddress } }';
 const PORT_PROXY_KEY = 'HKLM:\\SYSTEM\\CurrentControlSet\\Services\\PortProxy\\v4tov4\\tcp';
@@ -19,7 +18,7 @@ const FAILURE = /cannot|Exception|not recognized|denied/i;
 
 export const reach = (ports: string): string =>
   `${ports} | ForEach-Object { Test-NetConnection ${s.windows} -Port $_ -WarningAction SilentlyContinue } | Format-Table RemotePort,TcpTestSucceeded`;
-export const reached = (port: number, answered: boolean): RegExp => new RegExp(`^\\s+${port} ${answered ? 'True' : 'False'}\\s*$`, 'm');
+export const reached = (port: number, answered: boolean): RegExp => new RegExp(`^\\s+${port}\\s+${answered ? 'True' : 'False'}\\s*$`, 'm');
 
 export const PART_THREE_CHAPTER_FIFTEEN: readonly TutorialStep[] = [
   server('ch15-netstat', 'netstat -ano', [
@@ -42,6 +41,7 @@ export const PART_THREE_CHAPTER_FIFTEEN: readonly TutorialStep[] = [
   server('ch15-apres', 'netstat -an | Select-String "LISTENING|UDP"', [/0\.0\.0\.0:445\s/, /UDP\s+0\.0\.0\.0:123\s/], { forbids: [/:139\s/, /:5353\s/, /:5355\s/] }),
   linux('ch15-partage-marche', 'SRV-SAUVEGARDE', fetchCompta('sophie', HARDENED_PASSWORDS.sophie), [/^getting file \\clients\.csv/m]),
   attackerAs('ch15-pirate-apres', 'user', `nmap -Pn ${s.windows}`, [/^135\/tcp\s+open/m, /^445\/tcp\s+open/m], { forbids: [/^139\/tcp/m] }),
+  powershell('ch15-exo-compta', 'PC-COMPTA', 'netstat -an | Select-String "LISTENING|UDP"', [/0\.0\.0\.0:5985\s/, /0\.0\.0\.0:445\s/]),
 ];
 
 export const PART_THREE_CHAPTER_SIXTEEN: readonly TutorialStep[] = [
@@ -69,7 +69,7 @@ export const PART_THREE_CHAPTER_SIXTEEN: readonly TutorialStep[] = [
   attackerAs('ch16-pirate-encore', 'user', `nmap -Pn -p 22,135,445,3389,5985,5986 ${s.windows}`, [/^22\/tcp\s+filtered/m, /^5986\/tcp\s+filtered/m], { forbids: [/\/tcp\s+(open|closed)/] }),
   powershell('ch16-ping-muet', 'PC-ADMIN', `ping -n 2 ${s.windows}`, [/^Request timed out\.$/m, /\(100% loss\)/]),
   server('ch16-ping-ouvrir', `Get-NetFirewallRule -Name FPS-ICMP4-ERQ-In | Set-NetFirewallRule -Enabled True -RemoteAddress ${OFFICES}\nGet-NetFirewallRule -Name FPS-ICMP4-ERQ-In | Format-List DisplayName,Enabled,Action`, [/^Enabled\s+: True$/m], { forbids: [FAILURE] }),
-  powershell('ch16-ping-cabinet', 'PC-ADMIN', `ping -n 2 ${s.windows}`, [/\(0% loss\)/]),
+  powershell('ch16-ping-cabinet', 'PC-ADMIN', `ping -n 2 ${s.windows}`, [REPLIES(2)]),
   attackerAs('ch16-ping-pirate', 'user', `ping -c 2 -W 1 ${s.windows}`, [/100% packet loss/]),
   server('ch16-journal-activer', 'Set-NetFirewallProfile -Profile Domain,Private,Public -LogBlocked True -LogMaxSizeKilobytes 16384\nGet-NetFirewallProfile -Profile Public | Format-List LogFileName,LogAllowed,LogBlocked,LogMaxSizeKilobytes', [
     /^LogBlocked\s+: True$/m, /^LogMaxSizeKilobytes : 16384$/m,
@@ -84,6 +84,12 @@ export const PART_THREE_CHAPTER_SIXTEEN: readonly TutorialStep[] = [
   server('ch16-inventaire', `New-Item -ItemType Directory ${INVENTORY} | Out-Null\nicacls ${INVENTORY} /inheritance:r /grant "Administrators:(OI)(CI)F" /grant "SYSTEM:(OI)(CI)F"\n${LISTENING_PORTS} | Set-Content ${INVENTORY}\\ports.txt\n${ENABLED_RULES} | Set-Content ${INVENTORY}\\regles.txt\nGet-Content ${INVENTORY}\\ports.txt\n(Get-Content ${INVENTORY}\\regles.txt).Count`, [
     /^22$/m, /^445$/m, /^5986$/m, /^22$/m,
   ], { forbids: [/^139$/m, FAILURE] }),
+  server('ch16-exo-depannage', 'New-NetFirewallRule -Name Depannage -DisplayName "Depannage du soir" -Direction Inbound -Protocol TCP -LocalPort 3389 -Action Allow | Format-List DisplayName,Enabled', [/^Enabled\s+: True$/m]),
+  attackerAs('ch16-exo-pirate', 'user', `nmap -Pn -p 22,445,3389 ${s.windows}`, [/^3389\/tcp\s+open/m]),
+  server('ch16-exo-trouver', 'Get-NetFirewallPortFilter | Where-Object LocalPort -eq 3389 | Get-NetFirewallRule | Format-Table Name,Enabled,Action\nGet-NetFirewallRule -Name Depannage | Get-NetFirewallAddressFilter | Format-List RemoteAddress\nRemove-NetFirewallRule -Name Depannage', [/^Depannage\s+True\s+Allow\s*$/m, /^RemoteAddress : Any$/m], { forbids: [FAILURE] }),
+  attackerAs('ch16-exo-ferme', 'user', `nmap -Pn -p 22,445,3389 ${s.windows}`, [/^3389\/tcp\s+filtered/m]),
+  powershell('ch16-exo-compta', 'PC-COMPTA', `1..3 | ForEach-Object { Test-NetConnection ${s.windows} -Port 5986 -WarningAction SilentlyContinue } | Format-Table RemotePort,TcpTestSucceeded`, [reached(5986, false)]),
+  server('ch16-exo-journal', `Select-String -Path ${FIREWALL_LOG} -Pattern "DROP" | ForEach-Object { $champs = -split $_.Line; [pscustomobject]@{ Source = $champs[4]; Port = $champs[7] } } | Where-Object Source -like "192.168.*" | Group-Object Source,Port -NoElement`, [new RegExp(`${dotted(o.accounting)}, 5986`)], { forbids: [FAILURE] }),
 ];
 
 export const PART_THREE_CHAPTER_SEVENTEEN: readonly TutorialStep[] = [

@@ -28,7 +28,8 @@ const OMFWD_INTERNAL = (text: string): RegExp => new RegExp(`^${SYSLOG_STAMP} sr
 const CISCO_PORT = '10514';
 const CONFIG_I = '%SYS-5-CONFIG_I: Configured from console by console';
 const IOS_YEAR_STAMP = '\\*\\w{3} [ \\d]\\d \\d{4} \\d\\d:\\d\\d:\\d\\d\\.\\d{3} UTC';
-const fromRouter = (rest: string): RegExp => new RegExp(`^${SYSLOG_STAMP} ${dotted(r.servers)} ${rest}$`, 'm');
+const GATEWAY = '_gateway';
+const fromRouter = (rest: string): RegExp => new RegExp(`^${SYSLOG_STAMP} ${GATEWAY} ${rest}$`, 'm');
 const inCiscoLog = (host: string, text: string): RegExp => new RegExp(`^${SYSLOG_STAMP} ${host} ${text}$`, 'm');
 const trapLevel = (level: string): RegExp => new RegExp(`^ {4}Trap logging: level ${level}, \\d+ message lines logged$`, 'm');
 const sentTo = (port: string): RegExp => new RegExp(`^ {8}Logging to ${dotted(s.logs)} {2}\\(udp port ${port}, audit disabled,$`, 'm');
@@ -48,7 +49,7 @@ const TO_CISCO_PORT = `configure terminal\nno logging host ${s.logs}\nlogging ho
 const UNCABLED_FLAP = 'interface GigabitEthernet0/2\nno shutdown\nshutdown';
 const CONFIGURING = /^Enter configuration commands, one per line\.  End with CNTL\/Z\.$/m;
 
-const MODULE_FILE = `C:\\Program Files\\PowerShell\\Modules\\${POSH_SYSLOG.name}\\${POSH_SYSLOG.version}\\public\\Send-SyslogMessage.ps1`;
+const MODULE_FILE = `${POSH_SYSLOG.folder}\\public\\Send-SyslogMessage.ps1`;
 const FROM_FILES = (host: string, app: string, text: string): RegExp => new RegExp(`^${SYSLOG_STAMP} ${host} ${app}\\[\\d+\\] ${text}$`, 'm');
 const FILES_FQDN = `SRV-FICHIERS\\.${dotted(DOMAIN)}`;
 const FAILURE_TEXT = 'Echec de connexion pour Administrator via sshd\\.exe \\(evenement \\d+\\)';
@@ -119,8 +120,8 @@ const COMPTA_FQDN = `PC-COMPTA\\.${dotted(DOMAIN)}`;
 const ONE_TIMELINE = `grep -h 'Failed password\\|Transfert-Echecs\\|UPDOWN' /var/log/auth.log /var/log/cisco.log | sort | tail -n 8`;
 
 export const PART_TWO_STEPS: readonly TutorialStep[] = [
-  linux('ch08-oreilles', 'SRV-LOGS', 'ss -ulnp\nss -tlnp', [/^UNCONN +0 +0 +0\.0\.0\.0:123 /m, /^LISTEN +0 +128 +0\.0\.0\.0:22 /m], {
-    forbids: [/:514 /, /rsyslogd/],
+  linux('ch08-oreilles', 'SRV-LOGS', 'ss -ulnp\nss -tlnp', [/^UNCONN +0 +0 +127\.0\.0\.1:323 /m, /^LISTEN +0 +128 +0\.0\.0\.0:22 /m], {
+    forbids: [/:123 /, /:514 /, /rsyslogd/],
   }),
   linux('ch08-ecoute-essai', 'SRV-LOGS', "tcpdump -n -c 2 -i eth0 'udp port 514 or icmp' > /tmp/essai.txt 2>/dev/null &", [/^\[1\] \d+$/m]),
   linux('ch08-essai', 'PC-ADMIN', 'logger -n srv-logs "Bonjour SRV-LOGS, ici PC-ADMIN"\necho $?', [/^0$/m], { advanceMs: 1000 }),
@@ -245,7 +246,7 @@ export const PART_TWO_STEPS: readonly TutorialStep[] = [
   ios('ch10-host', 'R-MIRABELLE', `configure terminal\nlogging host ${s.logs}\nend\nshow logging | include Trap|Logging to|lines logged`, [
     trapLevel('informational'), sentTo('514'), /^ {14}1 message lines logged,$/m,
   ], { capture: { TRAPCOUNT: /^ {4}Trap logging: level informational, (\d+) message lines logged$/m } }),
-  linux('ch10-host-vu', 'SRV-LOGS', `cat /tmp/routeur.txt\ngrep ${r.servers} /var/log/syslog`, [
+  linux('ch10-host-vu', 'SRV-LOGS', `cat /tmp/routeur.txt\ngrep ${GATEWAY} /var/log/syslog`, [
     new RegExp(`^${TCPDUMP_STAMP} IP ${dotted(r.servers)}\\.\\d+ > ${dotted(s.logs)}\\.514: SYSLOG local7\\.notice, length: \\d+$`, 'm'),
     new RegExp(`<189>\\d+: \\d{6}: ${IOS_YEAR_STAMP}: ${CONFIG_I}$`, 'm'),
     new RegExp(`^\\[1\\]\\+ {2}Done {20}tcpdump -n -A -c 1 -i eth0 udp port 514 and host ${dotted(r.servers)} > /tmp/routeur\\.txt 2>/dev/null$`, 'm'),
@@ -254,7 +255,7 @@ export const PART_TWO_STEPS: readonly TutorialStep[] = [
   ios('ch10-evenement', 'R-MIRABELLE', `configure terminal\n${UNCABLED_FLAP}\nend`, [
     /: %LINK-3-UPDOWN: Interface GigabitEthernet0\/2, changed state to down$/m,
   ]),
-  linux('ch10-evenement-vu', 'SRV-LOGS', `grep ${r.servers} /var/log/syslog | tail -n 3`, [
+  linux('ch10-evenement-vu', 'SRV-LOGS', `grep ${GATEWAY} /var/log/syslog | tail -n 3`, [
     fromRouter(`\\d+: \\d{6}: ${IOS_YEAR_STAMP}: %LINK-3-UPDOWN: Interface GigabitEthernet0/2, changed state to down`),
     fromRouter(`\\d+: \\d{6}: ${IOS_YEAR_STAMP}: %LINK-5-CHANGED: Interface GigabitEthernet0/2, changed state to administratively down`),
     fromRouter(`\\d+: \\d{6}: ${IOS_YEAR_STAMP}: ${CONFIG_I}`),
@@ -267,7 +268,7 @@ export const PART_TWO_STEPS: readonly TutorialStep[] = [
     trapLevel('warnings'),
   ]),
   linux('ch10-gravite-vu', 'SRV-LOGS', 'grep R-MIRABELLE /var/log/syslog | tail -n 2', [
-    new RegExp(`^${SYSLOG_STAMP} ${dotted(r.servers)} \\d+: R-MIRABELLE: \\d{6}: ${IOS_YEAR_STAMP}: ${CONFIG_I}\\n${SYSLOG_STAMP} ${dotted(r.servers)} \\d+: R-MIRABELLE: \\d{6}: ${IOS_YEAR_STAMP}: %LINK-3-UPDOWN: Interface GigabitEthernet0/2, changed state to down$`, 'm'),
+    new RegExp(`^${SYSLOG_STAMP} ${GATEWAY} \\d+: R-MIRABELLE: \\d{6}: ${IOS_YEAR_STAMP}: ${CONFIG_I}\\n${SYSLOG_STAMP} ${GATEWAY} \\d+: R-MIRABELLE: \\d{6}: ${IOS_YEAR_STAMP}: %LINK-3-UPDOWN: Interface GigabitEthernet0/2, changed state to down$`, 'm'),
   ], { advanceMs: 1000 }),
   ios('ch10-gravite-defaut', 'R-MIRABELLE', 'configure terminal\nno logging trap\nend\nshow logging | include Trap', [trapLevel('informational')]),
   ios('ch10-sw-bureau', 'SW-BUREAU', `configure terminal\nlogging host ${s.logs}\nlogging origin-id hostname\nend`, [/: %SYS-5-CONFIG_I: Configured from console by console$/m]),
@@ -275,7 +276,7 @@ export const PART_TWO_STEPS: readonly TutorialStep[] = [
   linux('ch10-commutateurs-vu', 'SRV-LOGS', "grep -E 'SW-(BUREAU|SERVEURS):' /var/log/syslog\nawk '{print $4}' /var/log/syslog | sort | uniq -c", [
     new RegExp(`^${SYSLOG_STAMP} ${dotted(o.switch)} \\d+: SW-BUREAU: \\*\\w{3} [ \\d]\\d \\d\\d:\\d\\d:\\d\\d\\.\\d{3}: ${CONFIG_I}$`, 'm'),
     new RegExp(`^${SYSLOG_STAMP} ${dotted(s.switch)} \\d+: SW-SERVEURS: \\*\\w{3} [ \\d]\\d \\d\\d:\\d\\d:\\d\\d\\.\\d{3}: ${CONFIG_I}$`, 'm'),
-    new RegExp(`^ +1 ${dotted(o.switch)}$`, 'm'), new RegExp(`^ +\\d+ ${dotted(r.servers)}$`, 'm'), new RegExp(`^ +1 ${dotted(s.switch)}$`, 'm'),
+    new RegExp(`^ +1 ${dotted(o.switch)}$`, 'm'), new RegExp(`^ +\\d+ ${GATEWAY}$`, 'm'), new RegExp(`^ +1 ${dotted(s.switch)}$`, 'm'),
   ], { advanceMs: 1000 }),
   linux('ch10-pmciscoios', 'SRV-LOGS', `${CISCO_RULESET('"cisco.origine"')}\nss -ulnp | grep ${CISCO_PORT}`, [
     CONFIG_VALID, new RegExp(`^UNCONN +0 +0 +0\\.0\\.0\\.0:${CISCO_PORT} +0\\.0\\.0\\.0:\\* +${COLLECTOR_PROCESS.source}`, 'm'),
@@ -292,7 +293,7 @@ export const PART_TWO_STEPS: readonly TutorialStep[] = [
   linux('ch10-filet', 'SRV-LOGS', CISCO_RULESET('["cisco.origine", "rsyslog.rfc3164"]'), [CONFIG_VALID]),
   ios('ch10-filet-routeur', 'R-MIRABELLE', 'configure terminal\nend', [CONFIGURING], { forbids: [/^%/m] }),
   linux('ch10-filet-vu', 'SRV-LOGS', 'tail -n 1 /var/log/cisco.log', [
-    new RegExp(`^${SYSLOG_STAMP} ${dotted(r.servers)} \\d+: R-MIRABELLE: \\d{6}: ${IOS_YEAR_STAMP}: ${CONFIG_I}$`, 'm'),
+    new RegExp(`^${SYSLOG_STAMP} ${GATEWAY} \\d+: R-MIRABELLE: \\d{6}: ${IOS_YEAR_STAMP}: ${CONFIG_I}$`, 'm'),
   ], { advanceMs: 1000 }),
   ios('ch10-sans-sequence', 'R-MIRABELLE', 'configure terminal\nno service sequence-numbers\nend\nshow running-config | include ^service', [
     /^service timestamps log datetime msec localtime show-timezone year$/m,
@@ -308,22 +309,19 @@ export const PART_TWO_STEPS: readonly TutorialStep[] = [
     sentTo(CISCO_PORT), /^ {14}3 message lines logged,$/m,
   ]),
   linux('ch10-bilan', 'SRV-LOGS', "grep -c R-MIRABELLE /var/log/cisco.log\nawk '{print $4}' /var/log/cisco.log | sort | uniq -c", [
-    /^2$/m, new RegExp(`^ +1 ${dotted(r.servers)}$`, 'm'), /^ +1 R-MIRABELLE$/m, /^ +1 SW-BUREAU$/m, /^ +1 SW-SERVEURS$/m,
+    /^2$/m, new RegExp(`^ +1 ${GATEWAY}$`, 'm'), /^ +1 R-MIRABELLE$/m, /^ +1 SW-BUREAU$/m, /^ +1 SW-SERVEURS$/m,
   ], { advanceMs: 1000 }),
-  administrator('ch11-absente', 'SRV-FICHIERS', 'Get-Command Send-SyslogMessage', [
-    /^Get-Command: The term 'Send-SyslogMessage' is not recognized as a name of a cmdlet, function, script file, or executable program\.$/m,
+  administrator('ch11-presente', 'SRV-FICHIERS', 'Get-Command Send-SyslogMessage', [
+    /^Function +Send-SyslogMessage +4\.1\.5 +Posh-SYSLOG$/m,
   ], { advanceMs: 600_000 }),
-  administrator('ch11-paquet', 'SRV-FICHIERS', `Get-ChildItem ${POSH_SYSLOG.package}`, [
-    /^d----  +\S+ +\S+ [AP]M +private$/m, /^d----  +\S+ +\S+ [AP]M +public$/m, /^-a---  +\S+ +\S+ [AP]M +3531 Posh-SYSLOG\.psd1$/m,
-  ]),
-  administrator('ch11-manifeste', 'SRV-FICHIERS', `Select-String -Path ${POSH_SYSLOG.package}\\Posh-SYSLOG.psd1 -Pattern 'ModuleVersion|FunctionsToExport|PowerShellVersion'`, [
-    /:15:ModuleVersion = '4\.1\.5'$/m, /:33:PowerShellVersion = '3\.0'$/m, /:69:FunctionsToExport = 'Send-SyslogMessage'$/m,
-  ]),
   administrator('ch11-psmodulepath', 'SRV-FICHIERS', "$env:PSModulePath -split ';'", [
     /^C:\\Users\\Administrator\\Documents\\PowerShell\\Modules$/m, /^C:\\Program Files\\PowerShell\\Modules$/m,
   ]),
-  administrator('ch11-installation', 'SRV-FICHIERS', `Copy-Item C:\\Logiciels\\${POSH_SYSLOG.name} 'C:\\Program Files\\PowerShell\\Modules' -Recurse\nGet-Command -Module ${POSH_SYSLOG.name}`, [
-    /^Function +Send-SyslogMessage +4\.1\.5 +Posh-SYSLOG$/m,
+  administrator('ch11-paquet', 'SRV-FICHIERS', `Get-ChildItem '${POSH_SYSLOG.folder}'`, [
+    /^d----  +\S+ +\S+ [AP]M +private$/m, /^d----  +\S+ +\S+ [AP]M +public$/m, /^-a---  +\S+ +\S+ [AP]M +3531 Posh-SYSLOG\.psd1$/m,
+  ]),
+  administrator('ch11-manifeste', 'SRV-FICHIERS', `Select-String -Path '${POSH_SYSLOG.folder}\\Posh-SYSLOG.psd1' -Pattern 'ModuleVersion|FunctionsToExport|PowerShellVersion'`, [
+    /:15:ModuleVersion = '4\.1\.5'$/m, /:33:PowerShellVersion = '3\.0'$/m, /:69:FunctionsToExport = 'Send-SyslogMessage'$/m,
   ]),
   administrator('ch11-exemples', 'SRV-FICHIERS', `Select-String -Path '${MODULE_FILE}' -Pattern '^\\s+Send-SyslogMessage -Server'`, [
     /:67: +Send-SyslogMessage -Server mySyslogserver -Message 'The server is down!' -Severity Emergency -Facility Mail$/m,
@@ -403,14 +401,8 @@ export const PART_TWO_STEPS: readonly TutorialStep[] = [
   linux('ch12-retour', 'SRV-LOGS', 'systemctl start rsyslog\nsystemctl is-active rsyslog', [/^active$/m]),
   linux('ch12-recu', 'SRV-LOGS', 'grep Transfert /var/log/auth.log | tail -n 1', [FROM_FILES(FILES_FQDN, 'Transfert-Echecs\\.ps1', FAILURE_TEXT)], { advanceMs: NEXT_ROUND_MS }),
   linux('ch12-une-fois', 'SRV-LOGS', "grep -o 'evenement [0-9]*' /var/log/auth.log | sort | uniq -c", [/^ +1 evenement \d+$/m], { advanceMs: 2 * NEXT_ROUND_MS }),
-  administrator('ch12-partage', 'SRV-FICHIERS', 'New-SmbShare -Name Logiciels -Path C:\\Logiciels -ReadAccess Everyone', [/^Logiciels +\* +C:\\Logiciels/m]),
   powershell('ch12-elevation', 'PC-COMPTA', 'Start-Process pwsh -Verb RunAs\n$env:USERNAME', [/^Administrator$/m], { typed: 'Administrator\nadmin' }),
-  powershell('ch12-copie', 'PC-COMPTA', [
-    'net use Z: \\\\srv-fichiers\\Logiciels /user:Administrator admin',
-    "Copy-Item Z:\\Posh-SYSLOG 'C:\\Program Files\\PowerShell\\Modules' -Recurse",
-    'net use Z: /delete',
-    'Get-Command Send-SyslogMessage',
-  ].join('\n'), [/^The command completed successfully\.$/m, /^Z: was deleted successfully\.$/m, /^Function +Send-SyslogMessage/m]),
+  powershell('ch12-module', 'PC-COMPTA', 'Get-Command Send-SyslogMessage', [/^Function +Send-SyslogMessage +4\.1\.5 +Posh-SYSLOG$/m]),
   powershell('ch12-suffixe', 'PC-COMPTA', `Set-DnsClient -InterfaceAlias 'Ethernet 0' -ConnectionSpecificSuffix ${DOMAIN}\nGet-DnsClient -InterfaceAlias 'Ethernet 0' | Format-List InterfaceAlias,ConnectionSpecificSuffix`, [/^ConnectionSpecificSuffix : mirabelle\.lan$/m]),
   powershell('ch12-compta-script', 'PC-COMPTA', `${ALERT_SCRIPT}\nTest-Path C:\\Scripts\\Transfert-Alertes.ps1`, [/^True$/m]),
   powershell('ch12-compta-tache', 'PC-COMPTA', [

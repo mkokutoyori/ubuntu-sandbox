@@ -1,5 +1,6 @@
 import type { LinuxCommandExecutor } from '../../LinuxCommandExecutor';
 import { createTemporaryFile, fillTemplate } from '../../TemporaryFile';
+import { quoteLocale } from '../../coreutils/CoreutilsKit';
 
 const DEFAULT_TEMPLATE = 'tmp.XXXXXXXXXX';
 const MINIMUM_PLACEHOLDERS = 3;
@@ -89,7 +90,7 @@ export function runMktemp(exec: LinuxCommandExecutor, args: readonly string[], e
   const kind = request.directory ? 'directory' : 'file';
   const created = createTemporaryFile(exec.vfs, stem, suffix, exec.getCwd(), exec.currentPathActor(), kind);
   if (created.error !== null) {
-    return quietly(failure(`mktemp: failed to create ${kind} via template '${named}${request.suffix}': ${created.error}`));
+    return quietly(failure(`mktemp: failed to create ${kind} via template ${quoteLocale(`${named}${request.suffix}`)}: ${created.error}`));
   }
   return { output: created.path, exitCode: 0 };
 }

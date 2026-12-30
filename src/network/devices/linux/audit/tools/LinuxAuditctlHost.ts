@@ -30,7 +30,7 @@ export function auditctlHost(executor: LinuxCommandExecutor, privileged: boolean
       if (name === undefined) return 0;
       return executor.processMgr.kill(pid, name) ? 0 : -1;
     },
-    terminal: () => 'pts/0',
+    terminal: () => executor.controllingTerminal(),
     syslog: (priority, text) => {
       executor.logMgr.logAt(`daemon.${SYSLOG_PRIORITIES[priority & 7]}`, 'auditctl', text);
     },
@@ -58,12 +58,14 @@ export function saveKernelAudit(executor: LinuxCommandExecutor): string {
 }
 
 export function restoreKernelAudit(executor: LinuxCommandExecutor, saved: string): void {
+  const { pid } = executor.auditRules.kernel.status;
   executor.auditRules.rebootReset();
+  executor.auditRules.kernel.status.pid = pid;
   const host = auditctlHost(executor, true);
   const fromSaved: AuditctlHost = {
     ...host,
     fileKind: (path) => (path === RESTORED_RULES ? 'file' : host.fileKind(path)),
     readFile: (path) => (path === RESTORED_RULES ? saved : host.readFile(path)),
   };
-  executor.auditRules.runAsDaemon(() => runAuditctl(fromSaved, ['-R', RESTORED_RULES]));
+  executor.auditRules.withoutRecording(() => runAuditctl(fromSaved, ['-R', RESTORED_RULES]));
 }

@@ -179,8 +179,8 @@ export interface BulkLeasequeryOutcome {
 }
 
 export function bulkLeaseQuery(tcp: TcpStack, serverAddress: string, request: DHCPPacket): BulkLeasequeryOutcome {
-  const socket = tcp.connect(serverAddress, BULK_LEASEQUERY_PORT);
-  if (!socket || socket.state !== 'established') return { messages: [], complete: false, refused: true };
+  const socket = tcp.connectNow(serverAddress, BULK_LEASEQUERY_PORT);
+  if (!socket) return { messages: [], complete: false, refused: true };
   let received = new Uint8Array(0);
   const stop = socket.onData((data) => {
     received = concatBytes([received, fromBinaryChunk(data)]);

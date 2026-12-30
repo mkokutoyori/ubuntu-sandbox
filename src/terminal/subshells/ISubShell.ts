@@ -50,6 +50,8 @@ export interface SubShellResult {
 export interface SubShellKeyResult extends SubShellResult {
   /** The key consumed what was typed so far on the line, so the host empties its input buffer. */
   clearInput: boolean;
+  typed?: string;
+  pager?: string;
 }
 
 /**
@@ -120,6 +122,8 @@ export interface ISubShell extends IShellBase {
    */
   interruptForeground?(): boolean;
 
+  exitCodeWhenInputAborted?(): number;
+
   /** The terminal this sub-shell runs in changed size (SIGWINCH, or a window-change over SSH). */
   resize?(rows: number, cols: number): void;
 
@@ -150,6 +154,7 @@ export interface ISubShell extends IShellBase {
   completionStart?(line: string, cursor?: number): number | null;
 
   completionEnd?(line: string, cursor?: number): number;
+  getGhostCompletions?(line: string): string[];
 
   getCompletionItems?(line: string, cursor?: number): readonly CompletionItem[];
 

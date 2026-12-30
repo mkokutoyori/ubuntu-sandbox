@@ -137,8 +137,8 @@ export interface DfsrPullResult {
 export function pullDfsReplication(
   tcpStack: TcpStack, partnerIp: string, groupName: string, folder: DfsReplicatedFolder,
 ): DfsrPullResult {
-  const socket = tcpStack.connect(partnerIp, DFSR_PORT);
-  if (!socket || socket.state !== 'established') {
+  const socket = tcpStack.connectNow(partnerIp, DFSR_PORT);
+  if (!socket) {
     return { ok: false, error: "A local error occurred (Can't contact the replication partner)", applied: 0 };
   }
 

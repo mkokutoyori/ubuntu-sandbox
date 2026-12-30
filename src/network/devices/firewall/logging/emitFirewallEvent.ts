@@ -1,9 +1,10 @@
-import type { LoggingConfig } from '../../inspection/config/LoggingConfig';
+import type { LoggingConfig, Severity } from '../../inspection/config/LoggingConfig';
 import type { SyslogAgent } from '../../../syslog/SyslogAgent';
 import { syslogSeverityOf } from '../../../syslog/loggingProjection';
 import type { PacketContext } from '../pipeline/PacketContext';
 import type { FirewallSession } from '../session/SessionTable';
 import type { SecurityRule } from '../model/SecurityRule';
+import { FlowHitWindow } from './FlowHitWindow';
 import {
   firewallLogText,
   type FirewallLogEvent, type FirewallLogFacts, type FirewallSyslogCatalog,
@@ -23,13 +24,18 @@ export function emitFirewallEvent(
   const message = sink.catalog?.[event];
   if (!message) return;
 
-  const text = firewallLogText(event, facts);
-  sink.logging.append(message.severity, sink.osName, text, false, message.id);
+  emitNumberedMessage(sink, message.id, facts.severity ?? message.severity, firewallLogText(event, facts));
+}
+
+export function emitNumberedMessage(sink: FirewallEventSink, id: string, severity: Severity, text: string): void {
+  sink.logging.append(severity, sink.osName, text, false, id);
   if (sink.relayToSyslog === false) return;
   sink.syslog.sendImmediate(
-    syslogSeverityOf(message.severity), sink.osName,
-    `%${sink.osName.toUpperCase()}-${message.id}: ${text}`);
+    syslogSeverityOf(severity), sink.osName,
+    `%${sink.osName.toUpperCase()}-${id}: ${text}`);
 }
+
+const flowHits = new FlowHitWindow();
 
 export interface PipelineTrafficLogger {
   onDenied(context: PacketContext): void;
@@ -42,11 +48,24 @@ export function logPipelineOutcome(
   facts: FirewallLogFacts,
   accepted: boolean,
   traffic?: PipelineTrafficLogger,
+  now = 0,
 ): void {
+  const wanted = context.matchedPolicy?.logPolicy;
+  if (wanted?.mode === 'flow' && (context.isFirstPacket || !accepted) && context.matchedPolicy) {
+    const hits = flowHits.record(context.matchedPolicy, facts, now, wanted.intervalSec);
+    if (hits !== undefined) {
+      emit('policy-log', {
+        ...facts, ruleName: context.matchedPolicy.name, permitted: accepted,
+        severity: wanted.severity, intervalSec: wanted.intervalSec, hits,
+      });
+    }
+  }
   if (!accepted) {
-    emit('policy-deny', {
-      ...facts, ruleId: context.matchedPolicy?.id, reason: context.verdict?.reason,
-    });
+    if (wanted === undefined) {
+      emit('policy-deny', {
+        ...facts, ruleId: context.matchedPolicy?.id, ruleName: context.matchedPolicy?.name, reason: context.verdict?.reason,
+      });
+    }
     traffic?.onDenied(context);
     return;
   }
@@ -54,7 +73,4 @@ export function logPipelineOutcome(
 
   traffic?.onSessionOpened(context.session, context.matchedPolicy);
   emit('session-built', { ...facts, sessionId: context.session.id });
-  if (context.session.translation) {
-    emit('translation-created', { ...facts, sessionId: context.session.id });
-  }
 }

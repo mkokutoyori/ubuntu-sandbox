@@ -1,0 +1,142 @@
+## Les séries temporelles : hier annonce-t-il demain ?
+
+Une régression ordinaire se moque de l'ordre des données. Une **série temporelle** (*time series*), non : le chiffre de mars vient après celui de février, et lui ressemble peut-être.
+
+### D'abord, la stationnarité
+
+Une série est **stationnaire** (*covariance stationary*) quand ses propriétés ne changent pas au cours du temps :
+
+1. une **moyenne** constante et finie ;
+2. une **variance** constante et finie ;
+3. une covariance entre deux dates qui ne dépend que de l'**écart** entre elles, pas de la date.
+
+Le **cours** d'une action n'est pas stationnaire : il erre. Son **rendement** l'est à peu près. C'est pour cela que l'on étudie toujours les rendements.
+
+L'**autocorrélation** (*autocorrelation function*, **ACF**) d'ordre *h* est la corrélation entre la série et elle-même, *h* périodes plus tôt. L'autocorrélation **partielle** (**PACF**) mesure la même chose, une fois retiré l'effet des dates intermédiaires.
+
+La série la plus ennuyeuse du monde est le **bruit blanc** (*white noise*) : moyenne nulle, variance constante, aucune autocorrélation. C'est aussi le but de tout modèle : si les **résidus** sont un bruit blanc, il n'y a plus rien à apprendre.
+
+### AR : la mémoire du niveau
+
+Un modèle **autorégressif** (*autoregressive*) d'ordre 1, AR(1) :
+
+$$ Y_t = \delta + \phi\,Y_{t-1} + \varepsilon_t $$
+
+Aujourd'hui dépend d'hier. Il est stationnaire si **|φ| < 1**. Sa moyenne de long terme et sa variance sont alors :
+
+$$ \mu = \frac{\delta}{1-\phi} \qquad \text{Var}(Y) = \frac{\sigma_\varepsilon^2}{1-\phi^2} $$
+
+Avec δ = 0,6 et φ = 0,7, la moyenne vaut 0,6 ÷ 0,3 = **{{= 0.6/0.3 ; 0}}**. Si Y vaut 5 aujourd'hui, la prévision de demain est 0,6 + 0,7 × 5 = **{{= 0.6+3.5 ; 1}}**, puis {{= 0.6+0.7*4.1 ; 2}}, puis {{= 0.6+0.7*3.47 ; 2}}… On glisse vers 2. C'est le **retour à la moyenne** (*mean reversion*), à la vitesse φ^h^.
+
+### MA : la mémoire des surprises
+
+Un modèle **à moyenne mobile** (*moving average*), MA(1) :
+
+$$ Y_t = \mu + \varepsilon_t + \theta\,\varepsilon_{t-1} $$
+
+Cette fois, on se souvient de la **surprise** d'hier, et on l'oublie tout à fait après-demain. Un MA est **toujours** stationnaire.
+
+Pour reconnaître le modèle, on regarde les deux fonctions :
+
+| Modèle | ACF | PACF |
+|--------|-----|------|
+| **AR(p)** | décroît peu à peu | **s'arrête** net après *p* |
+| **MA(q)** | **s'arrête** net après *q* | décroît peu à peu |
+| **ARMA(p, q)** | décroît | décroît |
+
+::: remember
+**AR : la partielle coupe. MA : l'autocorrélation coupe.**
+:::
+
+On mélange les deux dans un **ARMA**. Pour choisir le nombre de termes, deux **critères d'information** : l'**AIC** et le **BIC**. On prend le modèle au critère le plus **petit**. Le BIC punit plus durement la complexité.
+
+Et pour vérifier que les résidus sont bien un bruit blanc, un test sur plusieurs autocorrélations à la fois : **Box-Pierce** ou **Ljung-Box** (préféré quand l'échantillon est petit). Leur statistique suit un khi-deux.
+
+### Quand la série n'est pas stationnaire
+
+Trois causes, trois traitements :
+
+**1. Une tendance** (*trend*). La série monte régulièrement. Linéaire : Y~t~ = δ~0~ + δ~1~t + ε~t~. Si elle grandit d'un **pourcentage** constant, on prend le logarithme (*log-linear trend*). On retire la tendance, et on étudie le reste.
+
+**2. Une saison** (*seasonality*). La Banque Tamarin prête plus en septembre. On ajoute des **variables muettes** (*dummy variables*), égales à 1 le mois concerné et à 0 sinon.
+
+::: warning
+Pour douze mois, **onze** variables muettes et une constante. Avec douze, elles s'additionnent en une constante, et la régression s'effondre. C'est le **piège des variables muettes** (*dummy variable trap*), un grand classique.
+:::
+
+**3. Une racine unitaire** (*unit root*). C'est le cas φ = 1 : la **marche aléatoire** (*random walk*).
+
+$$ Y_t = Y_{t-1} + \varepsilon_t $$
+
+La meilleure prévision de demain est… aujourd'hui. Les chocs ne s'effacent jamais, et la variance grandit avec le temps. Le remède est de **différencier** : étudier Y~t~ − Y~t−1~, qui est stationnaire.
+
+Pour détecter une racine unitaire, on utilise le test **ADF** (*augmented Dickey-Fuller*). Son hypothèse nulle est : « **il y a** une racine unitaire ». Rejeter est donc la bonne nouvelle.
+
+::: error
+Régresser le cours d'une action sur le nombre de naissances de cigognes : R² de 0,9 ! Deux marches aléatoires sans aucun rapport semblent souvent liées. C'est la **régression fallacieuse** (*spurious regression*). On travaille donc sur les différences.
+:::
+
+### AIC contre BIC : le match
+
+Les deux critères partent de la variance des résidus, et ajoutent une amende par coefficient :
+
+$$ AIC = T\,\ln(\hat{\sigma}^2) + 2k \qquad BIC = T\,\ln(\hat{\sigma}^2) + k\,\ln(T) $$
+
+{{let xic = [[1,1.10],[2,1.06],[4,1.02]]}}
+{{let xA = (i) => 100*ln(xic[i][1])+2*xic[i][0]}}
+{{let xB = (i) => 100*ln(xic[i][1])+xic[i][0]*ln(100)}}
+Avec 100 observations :
+
+| Coefficients | Variance des résidus | AIC | BIC |
+|:------------:|:--------------------:|:---:|:---:|
+| 1 | 1,10 | {{= xA(0) ; 2}} | **{{= xB(0) ; 2}}** |
+| 2 | 1,06 | **{{= xA(1) ; 2}}** | {{= xB(1) ; 2}} |
+| 4 | 1,02 | {{= xA(2) ; 2}} | {{= xB(2) ; 2}} |
+
+L'AIC choisit deux coefficients, le BIC un seul. L'amende du BIC est de ln(100) = {{= ln(100) ; 1}} par coefficient, au lieu de 2. Dès que l'on a plus de 7 observations, le BIC est le plus sévère. Il est aussi le seul des deux à retrouver le vrai modèle quand les données deviennent innombrables.
+
+### Prévoir, et dire de combien on se trompe
+
+Une prévision sans marge d'erreur est une opinion. Pour un AR(1), l'incertitude grandit avec l'horizon, puis se stabilise :
+
+$$ \text{Var}_h = \sigma_\varepsilon^2\,\left(1 + \phi^2 + \phi^4 + \dots + \phi^{2(h-1)}\right) $$
+
+{{let xs1 = 0.5}}
+{{let xs2 = 0.5*sqrt(1+0.49)}}
+Notre série (δ = 0,6, φ = 0,7) avec un choc d'écart type 0,5. Si Y vaut 5 aujourd'hui :
+
+- demain : {{= 4.1 ; 1}} ± 1,96 × {{= xs1 ; 2}}, soit de {{= 4.1-1.96*xs1 ; 2}} à {{= 4.1+1.96*xs1 ; 2}} ;
+- après-demain : {{= 3.47 ; 2}} ± 1,96 × {{= xs2 ; 2}}, soit de {{= 3.47-1.96*xs2 ; 2}} à {{= 3.47+1.96*xs2 ; 2}} ;
+- très loin : 2 ± 1,96 × {{= 0.5/sqrt(0.51) ; 2}}. On ne sait plus rien, sauf la moyenne.
+
+Pour une **marche aléatoire**, φ = 1 : la somme ne s'arrête jamais, et la variance vaut h × σ². L'intervalle s'ouvre comme un entonnoir, pour toujours.
+
+### Reconnaître un modèle à ses autocorrélations
+
+- **AR(1)** : l'autocorrélation d'ordre *h* vaut φ^h^. Avec 0,7 : 0,70, 0,49, 0,34… Avec φ **négatif**, elle change de signe à chaque pas.
+- **MA(1)** : l'autocorrélation d'ordre 1 vaut θ ÷ (1 + θ²), et toutes les autres **zéro**. Avec θ = 0,5 : {{= 0.5/1.25 ; 2}}, puis plus rien.
+
+Une conséquence jolie : une MA(1) ne peut jamais avoir une première autocorrélation supérieure à 0,5. Si l'énoncé vous en donne 0,8, ce n'en est pas une.
+
+### L'opérateur retard
+
+Une notation courte vous attend dans les énoncés : l'**opérateur retard** (*lag operator*) L recule d'une période.
+
+$$ L\,Y_t = Y_{t-1} \qquad L^2\,Y_t = Y_{t-2} $$
+
+Appliqué à une constante, il ne fait rien. Un AR(1) s'écrit alors (1 − φL) Y~t~ = δ + ε~t~. L'intérêt : ces polynômes se manipulent comme en algèbre. En « divisant » par (1 − φL), on découvre qu'un AR(1) stationnaire est une somme de **toutes** les surprises passées, avec des poids 1, φ, φ², φ³… Avec φ = 0,7, une surprise d'il y a cinq périodes compte encore pour **{{= 0.7**5 ; 3}}**.
+
+La saison se note de la même façon : pour des données mensuelles, (1 − φL^12^) relie ce mois au même mois de l'an passé.
+
+### À l'examen
+
+{{drill:ch16}}
+
+::: summary
+- **Stationnaire** : moyenne, variance et autocovariances ne dépendent pas de la date.
+- **AR(1)** : stationnaire si |φ| < 1, moyenne δ ÷ (1 − φ), retour à la moyenne. **MA** : toujours stationnaire.
+- La **PACF** coupe pour un AR, l'**ACF** coupe pour un MA. AIC et BIC : le plus petit gagne.
+- *k* saisons : **k − 1** variables muettes avec une constante.
+- Racine unitaire : **différencier**. Test **ADF** : H~0~ = racine unitaire.
+- AR(1) : autocorrélation **φ^h^**. MA(1) : **θ ÷ (1 + θ²)**, puis zéro. Le BIC punit de ln(T) par coefficient, l'AIC de 2.
+:::

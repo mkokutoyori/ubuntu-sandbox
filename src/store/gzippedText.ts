@@ -1,11 +1,14 @@
-import { base64ToBytes, bytesToBase64 } from '@/crypto/encoding';
-
-async function through(bytes: Uint8Array, transform: CompressionStream | DecompressionStream): Promise<Uint8Array> {
-  return new Uint8Array(await new Response(new Blob([bytes as BlobPart]).stream().pipeThrough(transform)).arrayBuffer());
-}
+import { base64ToBytes } from '@/crypto/encoding';
+import { StreamingAside } from './StreamingAside';
+import { through } from './streamed';
 
 export async function gzippedText(text: string): Promise<string> {
-  return bytesToBase64(await through(new TextEncoder().encode(text), new CompressionStream('gzip')));
+  const aside = await StreamingAside.answering(1);
+  try {
+    return (await aside.saved({ form: 'gzip', content: text })).content;
+  } finally {
+    aside.close();
+  }
 }
 
 export async function gunzippedText(packed: string): Promise<string> {

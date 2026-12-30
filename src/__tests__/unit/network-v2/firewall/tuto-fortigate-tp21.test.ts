@@ -323,8 +323,8 @@ describe('TP 21 — Monter un cluster et le faire basculer', () => {
 
   it('etape 10 : `session-pickup` porte la session sur le secondaire', async () => {
     const { maitre, esclave, lan } = await laboratoire();
-    await grappe(maitre, 200);
-    await grappe(esclave, 100);
+    await grappe(maitre, 200, 'set session-pickup-connectionless enable');
+    await grappe(esclave, 100, 'set session-pickup-connectionless enable');
     battre(maitre, esclave);
 
     await lan.executeCommand('ping -c 1 192.168.20.10');

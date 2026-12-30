@@ -22,6 +22,7 @@ import { bytesToFileText, fileTextByteLength, fileTextToBytes } from '@/crypto/e
 import { gzipCompress, gzipDecompressTolerant, isGzip } from '@/network/rsyslog/Zlib';
 
 import type { DirEntry, INode } from '../VirtualFileSystem';
+import type { VfsPath } from '../VfsPath';
 import { UNRESTRICTED_ACCESS, type ArchiveAccess } from './ArchiveAccess';
 import { padToWidth } from '@/network/devices/shells/cli/TextTable';
 
@@ -42,6 +43,9 @@ export interface ArchiveFs {
   linkTarget(inode: INode): string;
   setTimes(path: string, times: { atime?: number; mtime?: number }): boolean;
   rmdir(path: string): boolean;
+  absenceOf(path: string): string;
+  lstat(path: string): INode | null;
+  path(path: string, cwd?: string): VfsPath;
 }
 
 export interface ArchiveCtx {
@@ -108,7 +112,7 @@ export function gunzipText(raw: string): string | null {
 const GZIP_DEFAULT_LEVEL = 6;
 
 export function packGzip(body: GzipBody): string {
-  return bytesToFileText(gzipCompress(fileTextToBytes(body.payload), GZIP_DEFAULT_LEVEL, { name: body.name, mtimeMs: body.mtime }));
+  return bytesToFileText(gzipCompress(fileTextToBytes(body.payload), GZIP_DEFAULT_LEVEL, body.name === '' ? null : { name: body.name, mtimeMs: body.mtime }));
 }
 
 function gzipHeaderName(bytes: Uint8Array): string {
@@ -145,8 +149,9 @@ export function unpackGzip(raw: string): GzipBody | null {
 export function describeArchiveContent(raw: string): string | null {
   const gz = unpackGzip(raw);
   if (gz) {
-    return `gzip compressed data, was "${gz.name}", last modified: ` +
-      `${new Date(gz.mtime).toUTCString()}, from Unix`;
+    const name = gz.name === '' ? '' : `, was "${gz.name}"`;
+    const date = gz.mtime === 0 ? '' : `, last modified: ${new Date(gz.mtime).toUTCString()}`;
+    return `gzip compressed data${name}${date}, from Unix`;
   }
   if (raw.startsWith(`${TAR_MAGIC}\n`)) return 'POSIX tar archive (GNU)';
   if (raw.startsWith(`${ZIP_MAGIC}\n`)) {

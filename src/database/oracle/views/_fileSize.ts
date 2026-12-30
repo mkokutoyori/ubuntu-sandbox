@@ -32,6 +32,14 @@ export function bytesToBlocks(bytes: number, blockSize: number = DEFAULT_BLOCK_S
 }
 
 export const UNLIMITED_DATAFILE_BYTES = 34359721984;
+export const UNLIMITED_BIGFILE_BYTES = 35184372064256;
+
+export const unlimitedFileBytes = (bigfile: boolean | undefined): number => bigfile === true ? UNLIMITED_BIGFILE_BYTES : UNLIMITED_DATAFILE_BYTES;
+
+export function fileCeilingBytes(maxSize: string | undefined, bigfile: boolean | undefined): number {
+  return !maxSize || maxSize.toUpperCase() === 'UNLIMITED' ? unlimitedFileBytes(bigfile) : parseSize(maxSize);
+}
+
 export const ROW_FOOTPRINT_BYTES = 200;
 
 export const TABLESPACE_FILE_HEADER_BYTES = 1048576;

@@ -80,22 +80,33 @@ function traceTransfert(octets: number): string {
   return '!'.repeat(Math.min(blocs, 50));
 }
 
-export async function tftpPut(
+export async function tftpSend(
   endpoint: TftpEndpoint, url: TftpUrl, contenu: string,
-): Promise<string> {
-  if (!url.file) return erreurTftp(url, 'No such file or directory');
+): Promise<{ bytes: number } | { error: string }> {
+  if (!url.file) return { error: erreurTftp(url, 'No such file or directory') };
   let adresse: IPAddress;
   try { adresse = new IPAddress(url.host); }
-  catch { return erreurTftp(url, 'Unknown host'); }
+  catch { return { error: erreurTftp(url, 'Unknown host') }; }
 
   const wire = wireStringOfFileText(contenu);
   const client = new TftpClientSession(endpoint, adresse, undefined, COPY_TIMEOUT_MS, COPY_MAX_RETRIES);
   const res = await client.put(url.file, wire);
-  if (!res.ok) return erreurTftp(url, res.error ?? 'Timed out');
+  return res.ok ? { bytes: wire.length } : { error: erreurTftp(url, res.error ?? 'Timed out') };
+}
+
+export async function tftpPut(
+  endpoint: TftpEndpoint, url: TftpUrl, contenu: string,
+): Promise<string> {
+  const sent = await tftpSend(endpoint, url, contenu);
+  if ('error' in sent) return sent.error;
+  return tftpReport(url, sent.bytes);
+}
+
+export function tftpReport(url: TftpUrl, bytes: number): string {
   return `Address or name of remote host [${url.host}]?\n`
     + `Destination filename [${url.file}]?\n`
-    + `${traceTransfert(wire.length)}\n`
-    + `${wire.length} bytes copied`;
+    + `${traceTransfert(bytes)}\n`
+    + `${bytes} bytes copied`;
 }
 
 export async function tftpGet(

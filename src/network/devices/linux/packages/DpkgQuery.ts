@@ -334,10 +334,12 @@ function controlShow(db: DpkgDatabase, words: readonly string[], streams: Stream
 export function verifyPackage(db: DpkgDatabase, record: DpkgRecord, streams: Streams): void {
   const conffiles = new Map(record.conffiles.map((file) => [file.path, file.md5]));
   const hashes = new Map([...packagedHashes(db.vfs, record.entry).map((file) => [file.path, file.md5] as const), ...conffiles]);
+  const isCarried = (path: string): boolean => hashes.has(path) || [...hashes.keys()].some((known) => known.startsWith(`${path}/`));
   for (const path of listedPaths(db.vfs, record.entry)) {
     const mark = conffiles.has(path) ? 'c' : ' ';
     const inode = db.userFiles.lstat(path);
     if (inode === null) {
+      if (!isCarried(path)) continue;
       const denied = db.vfs.lstat(path) !== null;
       streams.stdout(`missing   ${mark} ${path}${denied ? ' (Permission denied)' : ''}\n`);
       continue;

@@ -1,0 +1,28 @@
+# V14
+{{let p = (exp(0.03*0.5)-0.88)/(1.14-0.88)}}
+Une action de 80 vaudra dans six mois 14 % de plus ou 12 % de moins. Le taux continu est de 3 %. Quel est le prix d'un *call* européen à six mois de prix d'exercice 82 ?
++ {{= exp(-0.015)*p*9.2 ; 2}} | p = (e^0,015^ − 0,88) ÷ 0,26 = {{= p ; 4}} ; gain de 91,2 − 82 = 9,20 en cas de hausse.
+- {{= p*9.2 ; 2}} | Ce calcul oublie d'actualiser.
+- {{= exp(-0.015)*0.5*9.2 ; 2}} | La probabilité risque-neutre n'est pas de 50 %.
+- {{= exp(-0.015)*(1-p)*9.2 ; 2}} | Les probabilités de hausse et de baisse sont inversées.
+
+# V14
+Un *put* européen vaut 6,10 dans un arbre binomial. À un nœud intermédiaire, exercer rapporterait plus que continuer. Que peut-on dire du *put* américain identique ?
++ Il vaut plus de 6,10. | La possibilité d'exercer à ce nœud augmente sa valeur, et tous les nœuds précédents.
+- Il vaut exactement 6,10. | L'égalité suppose qu'un exercice anticipé ne soit jamais intéressant.
+- Il vaut moins de 6,10. | Un droit supplémentaire ne peut pas réduire le prix.
+- Il ne peut pas être évalué par cet arbre. | L'arbre binomial est justement bien adapté aux options américaines.
+
+# V14
+Un arbre a un pas de trois mois, u = 1,10 et d = 1/1,10. Le taux est de 6 %, et l'indice sous-jacent verse 2 % par an, en continu. Quelle est la probabilité risque-neutre de hausse ?
++ {{= (exp(0.01)-1/1.1)/(1.1-1/1.1) ; 3}} | On utilise e^(0,06−0,02)×0,25^.
+- {{= (exp(0.015)-1/1.1)/(1.1-1/1.1) ; 3}} | Ce calcul oublie le dividende de l'indice.
+- {{= (1-1/1.1)/(1.1-1/1.1) ; 3}} | Ce serait la probabilité pour un futures.
+- {{= (exp(0.04)-1/1.1)/(1.1-1/1.1) ; 3}} | Ce calcul oublie que le pas ne dure qu'un quart d'année.
+
+# V14
+Une action vaut 80. Dans six mois, elle vaudra 92 ou 72. Combien d'actions faut-il acheter pour couvrir la vente d'un *call* de prix d'exercice 84 ?
++ {{= 0.4 ; 2}} | (8 − 0) ÷ (92 − 72).
+- {{= 0.6 ; 2}} | C'est 1 moins le delta.
+- {{= 8/84 ; 2}} | Le gain se rapporte à l'écart entre les deux prix futurs de l'action.
+- {{= 1 ; 2}} | Une action entière dépasse ce qu'exige la couverture.

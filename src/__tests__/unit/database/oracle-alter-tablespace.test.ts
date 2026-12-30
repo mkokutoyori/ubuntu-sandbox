@@ -79,6 +79,7 @@ describe('ALTER TABLESPACE …', () => {
 
   it('BEGIN/END BACKUP, LOGGING/NOLOGGING, FLASHBACK, SHRINK, COALESCE return success', () => {
     const s = setup('alter-misc');
+    ['SHUTDOWN IMMEDIATE', 'STARTUP MOUNT', 'ALTER DATABASE ARCHIVELOG;', 'ALTER DATABASE OPEN;'].forEach(line => sql(s, line));
     for (const stmt of [
       'ALTER TABLESPACE app_data BEGIN BACKUP;',
       'ALTER TABLESPACE app_data END BACKUP;',

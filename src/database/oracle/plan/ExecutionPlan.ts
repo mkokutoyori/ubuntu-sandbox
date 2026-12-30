@@ -16,12 +16,12 @@ import { hostNowDate } from '../time/OracleHostClock';
 export type PlanOperation =
   | 'SELECT STATEMENT' | 'INSERT STATEMENT' | 'UPDATE STATEMENT' | 'DELETE STATEMENT'
   | 'MERGE STATEMENT'
-  | 'TABLE ACCESS' | 'INDEX' | 'INDEX UNIQUE SCAN' | 'INDEX RANGE SCAN'
+  | 'TABLE ACCESS' | 'EXTERNAL TABLE ACCESS' | 'INDEX' | 'INDEX UNIQUE SCAN' | 'INDEX RANGE SCAN'
   | 'INDEX FULL SCAN' | 'INDEX FAST FULL SCAN' | 'INDEX SKIP SCAN'
-  | 'NESTED LOOPS' | 'HASH JOIN' | 'MERGE JOIN' | 'CARTESIAN'
+  | 'BUFFER' | 'NESTED LOOPS' | 'HASH JOIN' | 'MERGE JOIN' | 'CARTESIAN'
   | 'SORT ORDER BY' | 'SORT AGGREGATE' | 'SORT GROUP BY' | 'SORT UNIQUE'
   | 'HASH GROUP BY' | 'HASH UNIQUE' | 'WINDOW SORT' | 'WINDOW BUFFER'
-  | 'FILTER' | 'COUNT' | 'VIEW' | 'CONCATENATION' | 'UNION-ALL' | 'INTERSECTION'
+  | 'FILTER' | 'INLIST ITERATOR' | 'COUNT' | 'VIEW' | 'CONCATENATION' | 'UNION-ALL' | 'INTERSECTION' | 'MINUS'
   | 'CONNECT BY' | 'COLLECTION ITERATOR' | 'FAST DUAL'
   | 'LOAD TABLE CONVENTIONAL' | 'UPDATE' | 'DELETE'
   | 'CREATE TABLE STATEMENT' | 'LOAD AS SELECT' | 'OPTIMIZER STATISTICS GATHERING'
@@ -61,7 +61,7 @@ export class PlanNode {
   }
 }
 
-const UNESTIMATED: ReadonlySet<PlanOperation> = new Set(['UPDATE', 'DELETE', 'LOAD TABLE CONVENTIONAL', 'LOAD AS SELECT', 'COUNT', 'FILTER', 'UNION-ALL']);
+const UNESTIMATED: ReadonlySet<PlanOperation> = new Set(['UPDATE', 'DELETE', 'LOAD TABLE CONVENTIONAL', 'LOAD AS SELECT', 'COUNT', 'FILTER', 'INLIST ITERATOR', 'UNION-ALL', 'INTERSECTION', 'MINUS']);
 const UNCOSTED: ReadonlySet<PlanOperation> = new Set(['SORT AGGREGATE', 'SORT CREATE INDEX']);
 
 export function hasNoEstimate(node: PlanNode): boolean {
@@ -70,6 +70,39 @@ export function hasNoEstimate(node: PlanNode): boolean {
 
 export function hasNoCost(node: PlanNode): boolean {
   return hasNoEstimate(node) || UNCOSTED.has(node.operation);
+}
+
+const OPTION_IN_NAME = /^(?:SORT|WINDOW) |^HASH (?:GROUP BY|UNIQUE)$/;
+
+export function operationOf(node: PlanNode): string {
+  if (node.options === 'CARTESIAN') return `${node.operation} CARTESIAN`;
+  return node.options === '' && OPTION_IN_NAME.test(node.operation) ? node.operation : `${node.operation} ${node.options}`;
+}
+
+export function operationColumnsOf(node: PlanNode): readonly [operation: string, options: string] {
+  if (node.options !== '' || !OPTION_IN_NAME.test(node.operation)) return [node.operation, node.options];
+  const [name, ...option] = node.operation.split(' ');
+  return [name, option.join(' ')];
+}
+
+export function operationNamed(operation: string, options: string): { operation: string; options: string } {
+  const joined = `${operation} ${options}`;
+  return OPTION_IN_NAME.test(joined) ? { operation: joined, options: '' } : { operation, options };
+}
+
+export function insertsOnlyValues(nodes: readonly PlanNode[]): boolean {
+  return nodes.length === 2 && nodes[1].operation === 'LOAD TABLE CONVENTIONAL';
+}
+
+function planHash(nodes: readonly PlanNode[]): number {
+  if (insertsOnlyValues(nodes)) return 0;
+  let hash = 2166136261;
+  const text = nodes.map(n => `${n.id}|${n.depth}|${operationOf(n)}|${n.objectName ?? ''}`).join(';');
+  for (let i = 0; i < text.length; i++) {
+    hash ^= text.charCodeAt(i);
+    hash = Math.imul(hash, 16777619) >>> 0;
+  }
+  return hash >>> 0;
 }
 
 export class ExecutionPlan {
@@ -81,16 +114,18 @@ export class ExecutionPlan {
   readonly sqlText: string;
   readonly nodes: PlanNode[];
   readonly createdAt: Date;
+  readonly adaptive: boolean;
 
   constructor(init: {
     sqlId: string; sqlText: string; nodes: PlanNode[];
-    planHashValue?: number; createdAt?: Date;
+    planHashValue?: number; createdAt?: Date; adaptive?: boolean;
   }) {
     this.sqlId = init.sqlId;
     this.sqlText = init.sqlText;
     this.nodes = init.nodes;
-    this.planHashValue = init.planHashValue ?? ExecutionPlan.hash(init.sqlText, init.nodes);
+    this.planHashValue = init.planHashValue ?? planHash(init.nodes);
     this.createdAt = init.createdAt ?? hostNowDate();
+    this.adaptive = init.adaptive ?? false;
   }
 
   /** Total cost — sum of node costs, like Oracle's SELECT STATEMENT COST. */
@@ -102,14 +137,16 @@ export class ExecutionPlan {
   get totalRows(): number {
     return this.nodes[0]?.cardinality ?? 0;
   }
+}
 
-  /** Deterministic 31-bit hash for the plan, matching Oracle's PLAN_HASH_VALUE shape. */
-  private static hash(sqlText: string, nodes: PlanNode[]): number {
-    let h = 0;
-    const seed = sqlText + '|' + nodes.map(n => `${n.operation}/${n.objectName ?? ''}`).join(';');
-    for (let i = 0; i < seed.length; i++) {
-      h = ((h << 5) - h + seed.charCodeAt(i)) & 0x7fffffff;
-    }
-    return h;
+const COMPOUND_CONDITION = / (?:AND|OR) /;
+
+export function cursorFilter(text: string | null): string | null {
+  if (text === null) return null;
+  let topLevel = text.replace(/'(?:[^']|'')*'|"[^"]*"/g, '?');
+  for (let before = ''; before !== topLevel;) {
+    before = topLevel;
+    topLevel = topLevel.replace(/\([^()]*\)/g, '?');
   }
+  return COMPOUND_CONDITION.test(topLevel) ? `(${text})` : text;
 }

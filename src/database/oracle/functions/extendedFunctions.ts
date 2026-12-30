@@ -228,7 +228,16 @@ export const CHAR_DUMP_TYPE = 96;
 export const VARCHAR2_DUMP_TYPE = 1;
 export const RAW_DUMP_TYPE = 23;
 
-export const numberStorageLength = (value: number): number => Number(/ Len=(\d+):/.exec(numberDump(value))?.[1] ?? 0);
+function integerStorageLength(value: number): number {
+  let left = Math.abs(value);
+  while (left !== 0 && left % 100 === 0) left /= 100;
+  let pairs = 0;
+  for (; left >= 1; left = Math.floor(left / 100)) pairs++;
+  return 1 + pairs + (value < 0 ? 1 : 0);
+}
+
+export const numberStorageLength = (value: number): number =>
+  (Number.isSafeInteger(value) ? integerStorageLength(value) : Number(/ Len=(\d+):/.exec(numberDump(value))?.[1] ?? 0));
 
 export function dumpText(v: CellValue, formatArg: CellValue | undefined, characterTypeCode = CHAR_DUMP_TYPE): string {
   if (v == null) return 'NULL';

@@ -69,14 +69,6 @@ export const Deny = {
     output: `mount: ${args[args.length - 1]}: must be superuser to use mount.`,
     exitCode: 32,
   })) as PrivilegeDenialRenderer,
-  unmountRefused: ((_command, args) => ({
-    output: `umount: ${args[args.length - 1] ?? ''}: must be superuser to unmount.`,
-    exitCode: 32,
-  })) as PrivilegeDenialRenderer,
-  xtablesNeedsRoot: ((command) => ({
-    output: `${command} v1.8.7 (nf_tables): Could not fetch rule set generation id: Permission denied (you must be root)\n`,
-    exitCode: 4,
-  })) as PrivilegeDenialRenderer,
   withMessage(message: string, exitCode = 1): PrivilegeDenialRenderer {
     return () => ({ output: message, exitCode });
   },

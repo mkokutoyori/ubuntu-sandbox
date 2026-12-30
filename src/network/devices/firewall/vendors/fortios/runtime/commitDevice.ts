@@ -44,7 +44,7 @@ export function buildCommitDevice(
         if (patch.addressingMode) fw.getDhcp().setClientMode(name, patch.leasePolicy ?? null);
         if (patch.dhcpClient) fw.getDhcp().setClientOptions(name, patch.dhcpClient);
         if (patch.ip && patch.mask) fw.configureInterface(name, { ip: patch.ip, mask: patch.mask });
-        if (patch.remoteIp !== undefined) fw.configureInterface(name, { remoteIp: patch.remoteIp });
+        if (patch.remoteIp !== undefined) fw.configureInterface(name, { remoteIp: patch.remoteIp, loopback: patch.loopback });
         if (patch.up !== undefined) fw.setInterfaceUp(name, patch.up);
         if (patch.allowAccess) fw.setAllowedAccess(name, patch.allowAccess);
         fw.setInterfaceMtu(name, patch.mtu);
@@ -100,6 +100,15 @@ export function buildCommitDevice(
       },
       applyOspf(patch) {
         return fw.getRouting().applyOspf(patch);
+      },
+      applyOspf6(patch) {
+        fw.getRouting().applyOspf6(patch);
+      },
+      applyPrefixList6(list) {
+        fw.getRouting().applyPrefixList6(list);
+      },
+      removePrefixList6(name) {
+        fw.getRouting().removePrefixList6(name);
       },
       applyVrfLeaks(leaks) {
         fw.applyVrfLeaks(leaks);
@@ -206,6 +215,7 @@ export function buildCommitDevice(
       applyVdomSettings(settings) {
         fw.setCentralNat(settings.centralNat);
         fw.setTcpSessionWithoutSyn(settings.tcpSessionWithoutSyn);
+        fw.setRecordsDeniedSessions(settings.recordsDeniedSessions);
         fw.setStrictSourceCheck(settings.strictSourceCheck);
         fw.setAsymmetricRouting(settings.asymmetricRouting);
         fw.setOperationMode(settings.opmode);
@@ -315,6 +325,7 @@ export function buildCommitDevice(
           fw.setAdminServerCertificate(settings.adminServerCertificate);
         }
         if (settings.sessionTimers !== undefined) {
+          fw.setDeniedSessionTimeout(settings.sessionTimers.blockedSec);
           fw.setSessionTimers({
             tcpHandshake: settings.sessionTimers.tcpHalfOpenSec,
             tcpHalfClose: settings.sessionTimers.tcpHalfCloseSec,
@@ -553,6 +564,15 @@ export function buildCommitDevice(
       removeOcspServer(name) {
         fw.getOcspPolicy().removeServer(name);
       },
+      applyCrlSource(source) {
+        fw.getCrlPolicy().setSource(source);
+      },
+      removeCrlSource(name) {
+        fw.getCrlPolicy().removeSource(name);
+      },
+      applyCrlVerification(verification) {
+        fw.getCrlPolicy().setVerification(verification);
+      },
       applyCertificateSettings(settings) {
         fw.getOcspPolicy().setSettings(settings);
       },
@@ -594,6 +614,9 @@ export function buildCommitDevice(
       },
       applyLogRolling(policy) {
         fw.getLogRoller().apply(policy);
+      },
+      silenceLogEvents(subtypes) {
+        fw.getLogStore().silenceEvents(subtypes);
       },
       applyLogSettings(patch) {
         fw.getLogSettings().apply(patch);

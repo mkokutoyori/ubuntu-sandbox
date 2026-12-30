@@ -31,7 +31,8 @@ import { IAM_PATHS } from './iam/fs/IamPaths';
 import { BASE_GROUP_MASTER, BASE_PASSWD_MASTER } from './iam/fs/UbuntuAccountFiles';
 import { SERVER_ACCOUNT_SEED } from './iam/fs/SystemAccounts';
 import { parseAccountDatabase } from './iam/fs/AccountDatabaseParser';
-import { hashPassword, sha512Crypt, verifyCrypt, type HashChoice } from '@/crypto/passwords';
+import { hashPassword, verifyCrypt, type HashChoice } from '@/crypto/passwords';
+import { shippedPasswordHash } from './iam/ShippedPasswordHashes';
 import {
   parseNsswitchConf, sourcesFor, DEFAULT_NSSWITCH_CONF,
 } from './nss/NssConfig';
@@ -107,16 +108,18 @@ export interface ShadowToolEnvironment {
   changePasswordThroughPam(service: string, name: string, password: string): PamVerdict;
 }
 
-export interface ShadowToolCaller { readonly uid: number; readonly name: string; readonly tty: string | null }
+export interface ShadowToolCaller { readonly uid: number; readonly gid: number; readonly name: string; readonly tty: string | null }
 
 const ADMITTED: PamVerdict = { messages: [], failure: null };
 const UNATTENDED: ShadowToolEnvironment = {
   callingPid: () => 1, workingDirectory: () => '/', processOf: () => null, openLog: () => () => {}, moveLastLogin: () => {}, resetLastLogin: () => {}, runCommand: () => {},
   authenticate: () => ADMITTED, changePasswordThroughPam: () => ADMITTED,
 };
-const ROOT_CALLER: ShadowToolCaller = { uid: 0, name: 'root', tty: null };
+const ROOT_CALLER: ShadowToolCaller = { uid: 0, gid: 0, name: 'root', tty: null };
 
 const ROOT_FACTORY_SALT = 'Ub2204Sandbox001';
+
+const ACCOUNT_FILES = [IAM_PATHS.passwd, IAM_PATHS.shadow, IAM_PATHS.group, IAM_PATHS.gshadow, IAM_PATHS.nsswitchConf] as const;
 
 export class LinuxUserManager {
   private nowMs: () => number = simulationNowMs;
@@ -240,7 +243,7 @@ export class LinuxUserManager {
     // moment anything re-read the database.
     this.addUser(new LinuxUserAccount({
       username: 'root', uid: 0, gid: 0, gecos: 'root', home: '/root', shell: '/bin/bash',
-      password: sha512Crypt('admin', ROOT_FACTORY_SALT), locked: false, systemAccount: true,
+      password: shippedPasswordHash(ROOT_FACTORY_SALT, 'admin'), locked: false, systemAccount: true,
     }));
     for (const line of BASE_PASSWD_MASTER.split('\n')) {
       const [username, , uid, gid, gecos, home, shell] = line.split(':');
@@ -439,17 +442,25 @@ export class LinuxUserManager {
    * has to invalidate the cache just as editing `/etc/passwd` does.
    */
   private currentStamp(): string {
-    const t = this.accountDbText();
-    const nss = this.vfs.readFile(IAM_PATHS.nsswitchConf);
-    return [t.passwd, t.shadow, t.group, t.gshadow, nss]
-      .map((v) => (v === null ? '\u0001' : v))
-      .join('\u0000');
+    const texts = ACCOUNT_FILES.map((path) => this.vfs.readFile(path));
+    if (this.stamped !== null && this.stamped.texts.every((text, index) => text === texts[index])) return this.stamped.stamp;
+    const stamp = texts.map((v) => (v === null ? '\u0001' : v)).join('\u0000');
+    this.stamped = { texts, stamp };
+    return stamp;
   }
+
+  private stamped: { readonly texts: ReadonlyArray<string | null>; readonly stamp: string } | null = null;
 
   /** Content of the database as this manager last wrote or read it. */
   private lastKnownStamp: string | null = null;
   /** Guards against re-entering the parser from inside a write. */
   private reloading = false;
+
+  private followAccountFiles(): void {
+    const known = this.stamped;
+    if (known !== null && known.stamp === this.lastKnownStamp && ACCOUNT_FILES.every((path, index) => known.texts[index] !== null && this.vfs.storedText(path) === known.texts[index])) return;
+    this.reloadIfChanged();
+  }
 
   /**
    * Re-read the account database when the files have changed underneath us.
@@ -545,6 +556,10 @@ export class LinuxUserManager {
 
   getGroupByGid(gid: number): GroupEntry | undefined {
     this.reloadIfChanged();
+    return this.groupNumbered(gid);
+  }
+
+  private groupNumbered(gid: number): GroupEntry | undefined {
     for (const g of this.groups.values()) {
       if (g.gid === gid) return g;
     }
@@ -581,10 +596,10 @@ export class LinuxUserManager {
   supplementaryGids: readonly number[] | null = null;
 
   processGroups(): GroupEntry[] {
-    const member = this.getUserGroups(this.currentUser);
-    const held = this.supplementaryGids === null ? member
-      : [...this.supplementaryGids].sort((a, b) => a - b).flatMap((gid) => this.getGroupByGid(gid) ?? []);
-    const own = this.getGroupByGid(this.currentGid);
+    this.followAccountFiles();
+    const held = this.supplementaryGids === null ? this.membershipsOf(this.currentUser)
+      : [...this.supplementaryGids].sort((a, b) => a - b).flatMap((gid) => this.groupNumbered(gid) ?? []);
+    const own = this.groupNumbered(this.currentGid);
     if (own === undefined) return held;
     return [own, ...held.filter((group) => group.gid !== own.gid)];
   }
@@ -596,6 +611,10 @@ export class LinuxUserManager {
 
   getUserGroups(username: string): GroupEntry[] {
     this.reloadIfChanged();
+    return this.membershipsOf(username);
+  }
+
+  private membershipsOf(username: string): GroupEntry[] {
     const user = this.users.get(username);
     if (!user) return [];
     const result: GroupEntry[] = [];
@@ -658,7 +677,7 @@ export class LinuxUserManager {
     const user = this.users.get(username);
     if (!user) return `passwd: user '${username}' does not exist`;
     user.locked = false;
-    user.password = sha512Crypt(password, `Ub2204${username}`.padEnd(16, '0').slice(0, 16));
+    user.password = shippedPasswordHash(`Ub2204${username}`.padEnd(16, '0').slice(0, 16), password);
     user.lastChange = this.daysSinceEpoch();
     this.syncToFilesystem();
     return '';

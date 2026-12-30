@@ -109,7 +109,7 @@ SQL> CREATE PROFILE personnel LIMIT
   7    PASSWORD_REUSE_TIME 365
   8    PASSWORD_VERIFY_FUNCTION ora12c_verify_function
   9    SESSIONS_PER_USER 3
-  10    IDLE_TIME 30;
+ 10    IDLE_TIME 30;
 
 Profile created.
 
@@ -227,9 +227,9 @@ SQL> CREATE OR REPLACE FUNCTION verif_hotel (username VARCHAR2, password VARCHAR
   7    IF INSTR(LOWER(password), 'hotel') > 0 OR INSTR(LOWER(password), LOWER(username)) > 0 THEN
   8      RAISE_APPLICATION_ERROR(-20002, 'Ni le nom de l''hotel, ni le votre');
   9    END IF;
-  10    RETURN TRUE;
-  11  END;
-  12  /
+ 10    RETURN TRUE;
+ 11  END;
+ 12  /
 
 Function created.
 

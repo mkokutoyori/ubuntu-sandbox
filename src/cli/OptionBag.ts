@@ -129,7 +129,7 @@ export function consumeOptionBag(
     for (const place of places) {
       const brut = tokens[index + 1];
       if (brut === undefined) {
-        if (place.optional) break;
+        if (place.optional && !place.skippable) { args[option.keyword] ??= option.keyword; break; }
         return { kind: 'incomplete' };
       }
       /*
@@ -146,7 +146,8 @@ export function consumeOptionBag(
         break;
       }
       if (!argumentAccepts(place, brut)) {
-        if (place.optional) break;
+        if (place.skippable) continue;
+        if (place.optional) { args[option.keyword] ??= option.keyword; break; }
         return { kind: 'invalid', at: index + 1 };
       }
       args[place.name] = resolveEnumValue(place, brut) ?? brut;
@@ -191,7 +192,10 @@ export function remainingOptions(
         }
         break;
       }
-      if (place.optional && !argumentAccepts(place, brut)) break;
+      if (place.optional && !argumentAccepts(place, brut)) {
+        if (place.skippable) continue;
+        break;
+      }
       index++;
     }
   }
@@ -224,12 +228,18 @@ export function pendingOptionArgument(
     }
     for (const place of placesOf(option, choix)) {
       const brut = typed[index + 1];
-      if (brut === undefined) return place.optional ? undefined : place;
+      if (brut === undefined) {
+        if (place.skippable) continue;
+        return place.optional ? undefined : place;
+      }
       if (place.type === 'REST') {
         const tail = formTail(place, typed.slice(index + 1));
         return tail?.kind === 'pending' ? tail.place : undefined;
       }
-      if (place.optional && !argumentAccepts(place, brut)) break;
+      if (place.optional && !argumentAccepts(place, brut)) {
+        if (place.skippable) continue;
+        break;
+      }
       index++;
     }
   }

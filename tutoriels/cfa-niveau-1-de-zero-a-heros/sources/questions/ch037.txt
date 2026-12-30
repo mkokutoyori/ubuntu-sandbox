@@ -1,0 +1,23 @@
+# C11
+Une entreprise a une marge nette de 5 %, une rotation des actifs de 1,6 et un levier financier de 2,5. Quel est son ROE ?
++ 20 % | C'est l'identité de DuPont : marge × rotation × levier, soit 5 % × 1,6 × 2,5.
+- 8 % | C'est le ROA : on a oublié le levier.
+- 12,5 % | On a oublié la rotation des actifs.
+
+# C11
+Les jours de stock sont de 60, le délai client de 45, le délai fournisseur de 40. Quel est le cycle de conversion de trésorerie ?
++ 65 jours | On additionne les jours de stock et de crédit aux clients, puis on retire le délai des fournisseurs : 60 + 45 − 40.
+- 145 jours | Le délai fournisseur est un financement gratuit : il se retranche.
+- 55 jours | Les signes du délai client et du délai fournisseur sont inversés : 60 − 45 + 40.
+
+# C11
+Une entreprise paie ses fournisseurs avec sa trésorerie. Son ratio de liquidité générale était de 1,8. Que devient-il ?
++ Il augmente. | On retire la même somme en haut et en bas d'un ratio supérieur à 1.
+- Il diminue. | Ce serait le cas d'un ratio inférieur à 1.
+- Il ne change pas. | La même soustraction ne laisse le ratio inchangé que s'il vaut 1.
+
+# C11
+Le ROE augmente, alors que la marge nette et la rotation des actifs n'ont pas bougé. Que s'est-il passé ?
++ Le levier financier a augmenté. | C'est le seul facteur restant de la décomposition : plus de dettes par euro de fonds propres.
+- La marge brute a augmenté. | Cela se verrait dans la marge nette, sauf compensation.
+- L'entreprise a émis des actions pour rembourser sa dette. | Le levier diminuerait, et le ROE avec lui.

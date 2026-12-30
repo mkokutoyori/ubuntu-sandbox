@@ -239,6 +239,6 @@ describe('sed -i through a renamed temporary file', () => {
   it('mktemp names the reason of a failure', async () => {
     const as = await lab();
     expect(await as('bob', 'mktemp /etc/tmp.XXXXXX 2>&1; echo rc=$?; mktemp -d /etc/tmp.XXXXXX 2>&1'))
-      .toBe("mktemp: failed to create file via template '/etc/tmp.XXXXXX': Permission denied\nrc=1\nmktemp: failed to create directory via template '/etc/tmp.XXXXXX': Permission denied");
+      .toBe("mktemp: failed to create file via template ‘/etc/tmp.XXXXXX’: Permission denied\nrc=1\nmktemp: failed to create directory via template ‘/etc/tmp.XXXXXX’: Permission denied");
   });
 });

@@ -7,11 +7,21 @@
  *   - Boot sequence: Cisco IOS bootstrap
  */
 
+import type { SecretVault } from '../core/secrets/SecretVault';
+import type { IkeCertAuthConfig, IkePeerVerifier } from '../ipsec/IkeCertAuthConfig';
+import type { EapResponder, EapResponderRequest } from '../ipsec/Ikev2Eap';
+import { RadiusEapRelay } from './router/aaa/RadiusEapRelay';
+import { ciscoClockReading } from './shells/cisco/CiscoCommonShow';
+import {
+  authorizeThroughAaa, certificateIsAcceptable, certificateIsLenient, PKI_AAA_PASSWORD, type CertificateLeniency,
+} from './router/pki/PeerCertificatePolicy';
+import { registerDeviceFamily } from './deviceFamilies';
 import { ciscoSshIdentification } from '@/network/protocols/ssh/serverIdentification';
 import { C2900_SOFTWARE, ciscoSoftwareBanner, type CiscoSoftwareIdentity } from './shells/cisco/CiscoPlatform';
 import { effectiveIosSshAlgorithms, iosSshClientProfile, iosSshTransportPolicy } from './router/security/CiscoSshAlgorithms';
 import type { SshClientProfile } from '../protocols/ssh/SshClientProfile';
-import type { SshHostKey, SshKeyAlgorithm } from '../protocols/ssh/SshHostKey';
+import type { SshHostKey } from '../protocols/ssh/SshHostKey';
+import type { DeviceHostKeySpec } from '../protocols/ssh/server/DeviceHostKey';
 import type { SshTransportPolicy } from '../protocols/ssh/server/ISshServerContext';
 import { Router } from './Router';
 import type { Ipv4SendRequest } from '../layers/internet/Ipv4Egress';
@@ -42,11 +52,13 @@ import { BfdAgent } from '../bfd/BfdAgent';
 import { UDP_PORT_BFD_CONTROL } from '../bfd/types';
 import { IgmpAgent } from '../igmp/IgmpAgent';
 import { PimAgent } from '../pim/PimAgent';
+import { followMembership } from '../pim/membership';
 import { SyslogAgent } from '../syslog/SyslogAgent';
 import { RadiusClientAgent } from '../radius/RadiusClientAgent';
 import { RadiusServerAgent } from '../radius/RadiusServerAgent';
+import { certificateMapPermits } from './router/pki/CertificateMap';
 import type { IkeRsaProvider } from '../ipsec/IPSecTypes';
-import { routerRsaKey } from '../ipsec/RouterRsaKey';
+import { rsaHostKeySpecOf, rsaKeyOf } from './router/pki/KeyFamilies';
 import { RadiusAccountingClient } from '../radius/RadiusAccountingClient';
 import { CoaListener, type CoaSessionHandler } from '../radius/CoaListener';
 import { CoaClient } from '../radius/CoaClient';
@@ -65,8 +77,12 @@ import { VxlanAgent } from '../vxlan/VxlanAgent';
 import { UDP_PORT_VXLAN } from '../vxlan/types';
 import { TcpStack } from '../tcp/TcpStack';
 import { IPv6Address, type EthernetFrame, type IPv4Packet, type IPv6Packet, type UDPPacket } from '../core/types';
-import type { IPAddress } from '../core/types';
+import { IPAddress } from '../core/types';
+
 import { IP_PROTO_TCP } from '../core/types';
+import type { Port } from '../hardware/Port';
+import type { TunnelEncapsulation } from './router/tunnel/TunnelInterfaces';
+import { DEFAULT_ETHERNET_MTU } from '../tcp/TcpSegmentSize';
 import { dispatchControlPlaneIpv4 } from './router/controlPlaneIpv4';
 import type { NeighborDTO } from './inspection/DeviceStateView';
 import type { IEventBus } from '@/events/EventBus';
@@ -94,7 +110,55 @@ const CISCO_UDP_OWNERS: ReadonlyMap<number, string> = new Map([
   [UDP_PORT_VXLAN, 'vxlan'],
 ]);
 
+const TUNNEL_BW_KBPS = 100;
+const TUNNEL_DELAY_US = 50_000;
+
+interface IkeVerifierConfig {
+  trustAnchors: readonly import('../pki/X509Certificate').X509Certificate[];
+  crls?: readonly import('../pki/CertificateRevocationList').CertificateRevocationList[];
+  peerPolicy?: import('./router/security/CiscoSecurityConfig').PkiTrustpoint;
+  crlSource?: (cert: import('../pki/X509Certificate').X509Certificate) => import('../pki/CertificateRevocationList').CertificateRevocationList | null;
+  trustpoint?: string;
+  revocationCheck?: 'none' | 'crl' | 'crl-strict' | 'ocsp';
+  clock?: () => number;
+  ocspResponder?: import('../pki/OcspResponder').IOcspResponder;
+}
+
 export class CiscoRouter extends Router {
+  private readonly bgpBfdSessions = new Map<string, string>();
+
+  override convergeDynamicRouting(): void {
+    super.convergeDynamicRouting();
+    this.watchBgpNeighbours();
+  }
+
+  private watchBgpNeighbours(): void {
+    const watched = this.getBGPEngine().peersWatchedByBfd();
+    for (const [ip, iface] of [...this.bgpBfdSessions]) {
+      if (watched.includes(ip) && this.bfdAgent.getInterfaceTimers(iface) !== undefined) continue;
+      this.bgpBfdSessions.delete(ip);
+      this.bfdAgent.removeSession(iface, ip);
+      this.getBGPEngine().forwardingLost(ip, false);
+    }
+    for (const ip of watched) {
+      if (this.bgpBfdSessions.has(ip)) continue;
+      const peer = IPAddress.tryParse(ip);
+      const port = peer === null ? undefined : [...this.getPorts()].find((each) => {
+        const [address, mask] = [each.getIPAddress(), each.getSubnetMask()];
+        return address !== null && mask !== null && peer.isInSameSubnet(address, mask) && this.bfdAgent.getInterfaceTimers(each.getName()) !== undefined;
+      });
+      if (port === undefined) continue;
+      this.bgpBfdSessions.set(ip, port.getName());
+      this.bfdAgent.ensureSession(port.getName(), ip);
+    }
+  }
+
+  private bgpNeighbourSeenByBfd(ip: string, up: boolean): void {
+    if (!this.bgpBfdSessions.has(ip)) return;
+    this.getBGPEngine().forwardingLost(ip, !up);
+    this.convergeDynamicRouting();
+  }
+
   protected override unreachableRateLimitDefaultMs(): number | null {
     return IOS_UNREACHABLE_INTERVAL_MS;
   }
@@ -122,8 +186,10 @@ export class CiscoRouter extends Router {
    * config and the service can never disagree.
    */
   override hasSshHostKeys(): boolean {
-    return getSecurityConfig(this).cryptoKeys.length > 0;
+    return getSecurityConfig(this).sshKeyPair() !== undefined;
   }
+
+  override _secretVault(): SecretVault { return getSecurityConfig(this).secrets; }
 
   protected override sshServerLimits(): Partial<SshServerConfig> {
     return getSecurityConfig(this).sshServerLimits();
@@ -138,31 +204,60 @@ export class CiscoRouter extends Router {
     return getSecurityConfig(this).ifaceFlags(iface).ipv6TrafficFilter ?? null;
   }
 
-  installIkeCertAuth(config: {
+  installIkeCertAuth(config: IkeVerifierConfig & {
     localCert: import('../pki/X509Certificate').X509Certificate;
     localKey: import('../pki/PkiKeyPair').PkiPrivateKey;
-    trustAnchors: readonly import('../pki/X509Certificate').X509Certificate[];
-    crls?: readonly import('../pki/CertificateRevocationList').CertificateRevocationList[];
-    revocationCheck?: 'none' | 'crl' | 'crl-strict' | 'ocsp';
-    clock?: () => number;
-    ocspResponder?: import('../pki/OcspResponder').IOcspResponder;
   }): void {
-    const verifier = new CertificateVerifierImpl({
+    this._getOrCreateIPSecEngine().setIkeCertAuth({
+      ...this.ikePeerVerifier(config), localCert: config.localCert, localKey: config.localKey,
+    }, config.trustpoint);
+  }
+
+  installIkePeerVerifier(config: IkeVerifierConfig & { trustpoint: string }): void {
+    this._getOrCreateIPSecEngine().setIkePeerVerifier(this.ikePeerVerifier(config), config.trustpoint);
+  }
+
+  private ikePeerVerifier(config: IkeVerifierConfig): IkePeerVerifier {
+    const verifierWith = (leniency: { outOfDateLeafOk?: boolean; revocation?: boolean }) => new CertificateVerifierImpl({
       trustAnchors: config.trustAnchors,
       crls: config.crls,
-      revocationCheck: config.revocationCheck ?? 'none',
+      crlSource: config.crlSource,
+      revocationCheck: leniency.revocation === false ? 'none' : config.revocationCheck ?? 'none',
+      outOfDateLeafOk: leniency.outOfDateLeafOk,
+      revocationScope: 'leaf',
       clock: config.clock ?? (() => this.getSystemClockMs()),
       ocspResponder: config.ocspResponder,
     });
-    this._getOrCreateIPSecEngine().setIkeCertAuth({
-      localCert: config.localCert,
-      localKey: config.localKey,
+    const verifier = verifierWith({});
+    const clock = config.clock ?? (() => this.getSystemClockMs());
+    const { peerPolicy } = config;
+    const permits = (label: string, certificate: import('../pki/X509Certificate').X509Certificate) => this._ikeCertificateMapPermits(label, certificate);
+    const lenient = (leniency: CertificateLeniency, certificate: import('../pki/X509Certificate').X509Certificate) =>
+      certificateIsLenient(peerPolicy?.certificateMatches, leniency, certificate, permits);
+    const verifyPeer: IkeCertAuthConfig['verifyPeer'] = (certificate, authorization) => verifierWith({
+      outOfDateLeafOk: lenient('allow expired-certificate', certificate)
+        || (authorization?.granted === true && (authorization.extendedUntilMs ?? 0) >= clock()),
+      revocation: !lenient('skip revocation-check', certificate),
+    }).verify(certificate);
+    return {
       trustAnchors: config.trustAnchors,
       crls: config.crls,
       revocationCheck: config.revocationCheck,
       clock: config.clock ?? (() => this.getSystemClockMs()),
       verifier,
-    });
+      peerAcceptable: (_peer, certificate) =>
+        (certificateIsAcceptable(peerPolicy?.certificateMatches, certificate, permits) ? null : 'Certificate not permitted by the certificate map'),
+      verifyPeer,
+      needsAuthorization: (certificate) => peerPolicy?.authorizationList !== undefined && !lenient('skip authorization-check', certificate)
+        && verifyPeer(certificate, { granted: true, extendedUntilMs: Number.POSITIVE_INFINITY }).ok,
+      ...(peerPolicy === undefined ? {} : {
+        authorizePeer: (certificate) => authorizeThroughAaa(peerPolicy, certificate, {
+          now: clock,
+          clockOffsetMinutes: () => ciscoClockReading(this).offsetMin,
+          authorizeNetwork: (list, username) => this.getAaaAuthenticator().authorizeNetwork(list, username, 'pki', PKI_AAA_PASSWORD),
+        }),
+      }),
+    };
   }
 
   clearIkeCertAuth(): void {
@@ -226,6 +321,10 @@ export class CiscoRouter extends Router {
       getPorts: () => this.getPorts(),
       sendFrame: (p: string, f: EthernetFrame) => { this.sendFrame(p, f); },
       resolveRoute: (ip: string) => this.resolveRouteForHost(ip),
+      nextHopTowards: (address: string) => {
+        const route = this.resolveRouteForHost(address);
+        return route === null ? undefined : { iface: route.iface, nextHop: route.nextHopIp };
+      },
       sendIpv4FrameArpAware: (p: string, ipPkt: IPv4Packet, nextHopIP: IPAddress) =>
         this.sendIpv4FrameArpAware(p, ipPkt, nextHopIP),
       sendIpv4Packet: (request: Ipv4SendRequest) => this.sendIpv4Packet(request),
@@ -248,6 +347,10 @@ export class CiscoRouter extends Router {
         this.getTcpStack().connect(ip, port, opts),
       evaluateAclPermit: (aclName: string, sourceIp: string) =>
         this.evaluateAclPermit(aclName, sourceIp),
+      trackedObjectIsUp: (objectId: number) => {
+        const tracking = this.getTrackService();
+        return tracking.get(objectId) === undefined ? null : tracking.isUp(objectId);
+      },
     };
     this.cdpAgent = new CdpAgent(hostBase, () => this.getBus(), () => this.getScheduler());
     this.lldpAgent = new LldpAgent(hostBase, () => this.getBus(), () => this.getScheduler());
@@ -261,9 +364,13 @@ export class CiscoRouter extends Router {
     // un verdict different pour la meme liste, sur la meme machine.
     this.ntpAgent.setAclMatchFn((acl, srcIp) => this.evaluateAclPermit(acl, srcIp));
     this.glbpAgent = new GlbpAgent(hostBase, () => this.getBus(), () => this.getScheduler());
-    this.bfdAgent = new BfdAgent(hostBase, () => this.getBus(), () => this.getScheduler());
+    this.bfdAgent = new BfdAgent({
+      ...hostBase,
+      sendIpv6FrameNdpAware: (iface, packet, nextHop) => { this.ipv6Engine.sendFrameNdpAware(iface, packet, nextHop); },
+    }, () => this.getBus(), () => this.getScheduler());
     this.getBus().subscribe('bfd.session.changed', (e) => {
       if (e.payload.deviceId !== this.id) return;
+      this.bgpNeighbourSeenByBfd(e.payload.neighborIp, e.payload.newState === 'up');
       if (e.payload.newState !== 'down' && e.payload.newState !== 'admin-down') return;
       this.ospfIntegration.onBfdSessionDown(e.payload.iface, e.payload.neighborIp);
     });
@@ -272,16 +379,23 @@ export class CiscoRouter extends Router {
     this.bindIgmpToPim();
     this.syslogAgent = new SyslogAgent(hostBase, () => this.getBus(),
       () => this.getRouterScheduler());
-    this.radiusClient = new RadiusClientAgent(hostBase, () => this.getBus());
+    const radiusHost = {
+      ...hostBase,
+      sourceAddressFor: (destination: IPAddress) => this.radiusSourceAddress() ?? this.sourceAddressFor(destination),
+    };
+    this.radiusClient = new RadiusClientAgent(radiusHost, () => this.getBus());
     this.radiusServer = new RadiusServerAgent(hostBase, () => this.getBus());
-    this.radiusAccountingClient = new RadiusAccountingClient(hostBase, () => this.getBus());
+    this.radiusAccountingClient = new RadiusAccountingClient(radiusHost, () => this.getBus());
     this.radiusAccountingClient.useCounters(this.radiusClient.counters);
     this.coaListener = new CoaListener(hostBase, () => this.getBus());
     this.coaListener.setSessionHandler(this.defaultCoaSessionHandler());
     this.coaClient = new CoaClient(hostBase, () => this.getBus());
     this.radiusTcpClient = new RadiusTcpClient(hostBase, () => this.getBus(), () => this.tcpv2);
     this.radiusTcpServer = new RadiusTcpServer(hostBase, () => this.getBus(), () => this.tcpv2, this.radiusServer);
-    this.greAgent = new GreAgent(hostBase, () => this.getBus());
+    this.greAgent = new GreAgent({
+      ...hostBase,
+      sendEncapsulated: (tunnelId, request) => this.tunnels.sendEncapsulated(tunnelId, request),
+    }, () => this.getBus());
     this.snmpAgent = new SnmpAgent({
       ...hostBase,
       getSysDescr: () => `Cisco IOS Software, ${this.name}`,
@@ -353,17 +467,7 @@ export class CiscoRouter extends Router {
   private bindIgmpToPim(): void {
     if (!this.pimAgent) return;
     for (const u of this.igmpPimUnsubs) u();
-    const bus = this.getBus();
-    this.igmpPimUnsubs = [
-      bus.subscribe('igmp.group.joined', (e) => {
-        if (e.payload.deviceId !== this.id) return;
-        this.pimAgent.joinGroup(e.payload.groupAddress, e.payload.iface);
-      }),
-      bus.subscribe('igmp.group.left', (e) => {
-        if (e.payload.deviceId !== this.id) return;
-        this.pimAgent.leaveGroup(e.payload.groupAddress, e.payload.iface);
-      }),
-    ];
+    this.igmpPimUnsubs = followMembership(this.getBus(), this.id, this.pimAgent);
   }
 
   /**
@@ -480,8 +584,16 @@ export class CiscoRouter extends Router {
   protected override restartNtp(): void { this.ntpAgent.restart(); }
   getGlbpAgent(): GlbpAgent { return this.glbpAgent; }
   getBfdAgent(): BfdAgent { return this.bfdAgent; }
+
+  protected override checksOspfMtu(): boolean { return true; }
   getIgmpAgent(): IgmpAgent { return this.igmpAgent; }
   getPimAgent(): PimAgent { return this.pimAgent; }
+  private radiusSourceAddress(): IPAddress | null {
+    const name = getSecurityConfig(this).radiusDefaults.sourceInterface;
+    const port = name === undefined ? undefined : this.getPort(name);
+    return port?.getIsUp() ? port.getIPAddress() : null;
+  }
+
   getSyslogAgent(): SyslogAgent { return this.syslogAgent; }
   getRadiusClient(): RadiusClientAgent { return this.radiusClient; }
   getRadiusServer(): RadiusServerAgent { return this.radiusServer; }
@@ -504,6 +616,20 @@ export class CiscoRouter extends Router {
   getRadiusTcpClient(): RadiusTcpClient { return this.radiusTcpClient; }
   getRadiusTcpServer(): RadiusTcpServer { return this.radiusTcpServer; }
   getGreAgent(): GreAgent { return this.greAgent; }
+
+  protected override unconfiguredTunnelEncapsulation(): TunnelEncapsulation { return 'gre'; }
+
+  protected override initializeTunnelPort(port: Port): void {
+    this.tunnelEncapsulationChanged(port.getName(), port);
+  }
+
+  protected override tunnelEncapsulationChanged(iface: string, port: Port): void {
+    port.inheritLinkCharacteristics({
+      mtu: DEFAULT_ETHERNET_MTU - this.tunnels.overheadBytes(iface),
+      bandwidthKbps: TUNNEL_BW_KBPS, delayUs: TUNNEL_DELAY_US,
+    });
+  }
+
   getSnmpAgent(): SnmpAgent { return this.snmpAgent; }
   override getNetFlowAgent(): NetFlowAgent { return this.netflowAgent; }
 
@@ -541,12 +667,21 @@ export class CiscoRouter extends Router {
     return { chiffrement: effective.encryption[0], hmac: effective.mac[0] };
   }
 
+  _eapResponderFor({ list, identity, queryIdentity }: EapResponderRequest): EapResponder | null {
+    const round = list === undefined ? null : this.getAaaAuthenticator().openEapConversation(list);
+    return round === null ? null : new RadiusEapRelay(round, { identity, queryIdentity });
+  }
+
+  _ikeCertificateMapPermits(label: string, certificate: import('../pki/X509Certificate').X509Certificate): boolean {
+    return certificateMapPermits(getSecurityConfig(this).certificateMaps, label, certificate);
+  }
+
   override _ikeRsaProvider(): IkeRsaProvider | null {
     const security = getSecurityConfig(this);
     return {
       privateKey: () => {
-        const generated = security.cryptoKeys[0];
-        return generated ? routerRsaKey(this.getHostname(), generated.modulus)?.privateKey ?? null : null;
+        const generated = security.rsaKeyFor('encryption');
+        return generated ? rsaKeyOf(this.getHostname(), generated)?.privateKey ?? null : null;
       },
       peerPublicKey: (address, hostnames) => security.ikePubkeys.publicKeyFor(address, hostnames, 'encryption'),
     };
@@ -562,8 +697,8 @@ export class CiscoRouter extends Router {
     return getSecurityConfig(this).sshPubkeys.admits(user, offeredKeyMaterial);
   }
 
-  protected override sshHostKeySpec(): { algorithm: SshKeyAlgorithm; bits?: number } {
-    return { algorithm: 'ssh-rsa', bits: getSecurityConfig(this).cryptoKeys[0]?.modulus };
+  protected override sshHostKeySpec(): DeviceHostKeySpec {
+    return rsaHostKeySpecOf(this.getHostname(), getSecurityConfig(this).sshKeyPair());
   }
 
   protected createShell(): IRouterShell {
@@ -719,3 +854,5 @@ export class CiscoRouter extends Router {
     ].join('\n');
   }
 }
+
+registerDeviceFamily('CiscoRouter', CiscoRouter);

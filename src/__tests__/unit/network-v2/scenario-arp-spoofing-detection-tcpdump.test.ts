@@ -75,11 +75,11 @@ describe('Scénario 5 — Détection d\'ARP Spoofing', () => {
     it('arping -A émet un vrai Gratuitous ARP REPLY, visible sur le fil', async () => {
       const { attacker, observer } = buildSpoofLab();
       const dump = await captureOn(
-        observer, `sudo tcpdump -nn -e 'arp[6:2] == 2'`,
-        () => attacker.executeCommand(`arping -A -c 5 -I eth0 ${GATEWAY_IP}`),
+        observer, `sudo tcpdump -c 2 -nn -e 'arp[6:2] == 2'`,
+        () => attacker.executeCommand(`sudo sysctl -qw net.ipv4.ip_nonlocal_bind=1; arping -A -c 2 -I eth0 ${GATEWAY_IP}`),
       );
       const replyLines = dump.split('\n').filter((l) => l.includes('Reply'));
-      expect(replyLines.length).toBe(5);
+      expect(replyLines.length).toBe(2);
       for (const line of replyLines) {
         expect(line).toContain(`Reply ${GATEWAY_IP} is-at ${macOf(attacker)}`);
       }
@@ -110,7 +110,7 @@ describe('Scénario 5 — Détection d\'ARP Spoofing', () => {
       // Réponse légitime : le vrai propriétaire de GATEWAY_IP répond à une requête ARP normale.
       await victim.executeCommand(`ping -c 1 ${GATEWAY_IP}`).catch(() => {});
       // Réponse frauduleuse : l'attaquant annonce la même IP en Gratuitous ARP.
-      await attacker.executeCommand(`arping -A -c 1 -I eth0 ${GATEWAY_IP}`);
+      await attacker.executeCommand(`sudo sysctl -qw net.ipv4.ip_nonlocal_bind=1; arping -A -c 1 -I eth0 ${GATEWAY_IP}`);
       await new Promise((r) => setTimeout(r, 30));
       await pending;
 
@@ -200,7 +200,7 @@ describe('Scénario 5 — Détection d\'ARP Spoofing', () => {
 
       const dump = await captureOn(observer, `sudo tcpdump -nn -e 'arp[6:2] == 2' -c 10`, async () => {
         await victim.executeCommand(`ping -c 1 ${GATEWAY_IP}`).catch(() => {});
-        await attacker.executeCommand(`arping -A -c 1 -I eth0 ${GATEWAY_IP}`);
+        await attacker.executeCommand(`sudo sysctl -qw net.ipv4.ip_nonlocal_bind=1; arping -A -c 1 -I eth0 ${GATEWAY_IP}`);
       });
       const pairs = dump.split('\n')
         .filter((l) => l.includes('Reply'))

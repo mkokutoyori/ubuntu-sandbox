@@ -14,6 +14,7 @@
  */
 
 import type { IProtocolEngine } from '../core/interfaces';
+import { classfulMaskOf, majorNetworkOf } from '../core/classful';
 import { linkDestinationFor } from '../layers/internet/Ipv4Egress';
 import type { RIPPacket, RIPRouteEntry } from '../core/types';
 import {
@@ -77,6 +78,12 @@ export interface RIPRouteState {
 
 export type RIPRedistSource = 'static' | 'connected' | 'ospf' | 'eigrp' | 'bgp';
 
+export type RIPRedistributionSeed = (route: { readonly network: IPAddress; readonly mask: SubnetMask }) => number | null;
+
+const HOST_PREFIX_LENGTH = 32;
+const UNSPECIFIED_MASK = new SubnetMask('0.0.0.0');
+const versionList = (versions: RIPVersions): readonly RIPVersion[] => (typeof versions === 'number' ? [versions] : versions);
+
 /** RIP configuration */
 export interface RIPConfig {
   networks: Array<{ network: IPAddress; mask: SubnetMask }>;
@@ -99,10 +106,12 @@ export interface RIPConfig {
    * absente suit le processus.
    */
   splitHorizonByInterface: Map<string, boolean>;
-  redistribute: Map<RIPRedistSource, { metric?: number; routePolicy?: string }>;
+  redistribute: Map<RIPRedistSource, { metric?: number; routePolicy?: string; seed?: RIPRedistributionSeed }>;
   defaultMetric: number | null;
   defaultInformationOriginate: boolean;
+  autoSummary: boolean;
   addsHopOnReceipt: boolean;
+  preference?: number;
 }
 
 /**
@@ -134,6 +143,7 @@ export interface RIPCallbacks {
    * (RFC 1058). Defaults to 2 when absent.
    */
   getRipVersion?(): 1 | 2;
+  defaultPreference?(): number;
   /**
    * Per-interface `send-version` / `receive-version`, when the platform
    * offers them. Absent means the device-wide version governs both.
@@ -150,9 +160,12 @@ export interface RIPCallbacks {
   sendIpv4ArpAware(iface: string, packet: import('../core/types').IPv4Packet, nextHop: IPAddress): void;
 }
 
+export type RIPVersion = 1 | 2;
+export type RIPVersions = RIPVersion | readonly RIPVersion[];
+
 export interface RIPInterfaceVersions {
-  readonly send: 1 | 2;
-  readonly receive: 1 | 2;
+  readonly send: RIPVersions;
+  readonly receive: RIPVersions;
 }
 
 export interface RIPInterfaceAuth {
@@ -177,6 +190,7 @@ function createDefaultConfig(): RIPConfig {
     defaultMetric: null,
     defaultInformationOriginate: false,
     addsHopOnReceipt: false,
+    autoSummary: false,
   };
 }
 
@@ -449,12 +463,32 @@ export class RIPEngine implements IProtocolEngine {
     return this.config.passiveInterfaces.has(iface);
   }
 
+  setPreference(preference: number | undefined): void {
+    this.config.preference = preference;
+    for (const { route } of this.routes.values()) {
+      route.ad = this.preference();
+      this.callbacks.updateRoute(route.network, route.mask, route);
+    }
+  }
+
+  private preference(): number {
+    return this.config.preference ?? this.callbacks.defaultPreference?.() ?? ADMINISTRATIVE_DISTANCE.RIP;
+  }
+
   setRedistribution(source: RIPRedistSource, metric?: number, routePolicy?: string): void {
     this.config.redistribute.set(source, { metric, routePolicy });
   }
 
   removeRedistribution(source: RIPRedistSource): void {
     this.config.redistribute.delete(source);
+  }
+
+  setRedistributionSeed(source: RIPRedistSource, seed: RIPRedistributionSeed): void {
+    this.config.redistribute.set(source, { seed });
+  }
+
+  setAutoSummary(on: boolean): void {
+    this.config.autoSummary = on;
   }
 
   setDefaultMetric(metric: number | null): void {
@@ -503,10 +537,10 @@ export class RIPEngine implements IProtocolEngine {
     }
 
     if (ripPkt.command === 2) {
-      if (ripPkt.version !== this.receiveVersionFor(inPort)) {
+      if (!versionList(this.receiveVersionsFor(inPort)).some((version) => version === ripPkt.version)) {
         Logger.warn(this.equipmentId, 'rip:version-mismatch',
           `${this.hostname}: RIPv${ripPkt.version} update from ${srcIP} on ${inPort} `
-          + `ignored (receive-version ${this.receiveVersionFor(inPort)})`);
+          + `ignored (receive-version ${versionList(this.receiveVersionsFor(inPort)).join(' ')})`);
         return;
       }
       if (!this.authenticated(inPort, ripPkt)) {
@@ -526,7 +560,7 @@ export class RIPEngine implements IProtocolEngine {
         },
       });
       for (const entry of ripPkt.entries) {
-        this.processRouteEntry(inPort, srcIP, entry);
+        this.processRouteEntry(inPort, srcIP, ripPkt.version === 1 ? this.withInferredMask(inPort, entry) : entry);
       }
     }
   }
@@ -562,11 +596,11 @@ export class RIPEngine implements IProtocolEngine {
     return this.callbacks.getRipVersion?.() ?? 2;
   }
 
-  private sendVersionFor(iface: string): 1 | 2 {
+  private sendVersionsFor(iface: string): RIPVersions {
     return this.callbacks.getInterfaceVersions?.(iface)?.send ?? this.ripVersion();
   }
 
-  private receiveVersionFor(iface: string): 1 | 2 {
+  private receiveVersionsFor(iface: string): RIPVersions {
     return this.callbacks.getInterfaceVersions?.(iface)?.receive ?? this.ripVersion();
   }
 
@@ -613,7 +647,7 @@ export class RIPEngine implements IProtocolEngine {
     if (network && mask) {
       this.pendingTriggered.set(`${network}/${mask.toCIDR()}`, {
         network, mask, nextHop: new IPAddress('0.0.0.0'), iface,
-        type: 'rip', ad: ADMINISTRATIVE_DISTANCE.RIP, metric: RIP_METRIC_INFINITY,
+        type: 'rip', ad: this.preference(), metric: RIP_METRIC_INFINITY,
       });
     }
     this.flushTriggeredUpdates();
@@ -652,11 +686,13 @@ export class RIPEngine implements IProtocolEngine {
       case 'connected': {
         if (this.coveredByNetworkStatement(route.network)) return 1;
         const redist = this.config.redistribute.get('connected');
+        if (redist?.seed !== undefined) return redist.seed(route);
         if (!redist || this.redistributionDenied(redist.routePolicy, route)) return null;
         return Math.min(redist.metric ?? 1, RIP_METRIC_INFINITY);
       }
       case 'static': {
         const redist = this.config.redistribute.get('static');
+        if (redist?.seed !== undefined) return redist.seed(route);
         if (!redist || this.redistributionDenied(redist.routePolicy, route)) return null;
         return Math.min(redist.metric ?? 1, RIP_METRIC_INFINITY);
       }
@@ -664,6 +700,7 @@ export class RIPEngine implements IProtocolEngine {
       case 'eigrp':
       case 'bgp': {
         const redist = this.config.redistribute.get(route.type);
+        if (redist?.seed !== undefined) return redist.seed(route);
         if (!redist || this.redistributionDenied(redist.routePolicy, route)) return null;
         const metric = redist.metric ?? this.config.defaultMetric;
         return metric === null || metric === undefined
@@ -721,7 +758,7 @@ export class RIPEngine implements IProtocolEngine {
     }, srcIP);
   }
 
-  private sendUpdate(outIface: string, destIP?: IPAddress): void {
+  private tableEntries(outIface: string): RIPRouteEntry[] {
     const entries: RIPRouteEntry[] = [];
     const routingTable = this.callbacks.getRoutingTable();
 
@@ -754,13 +791,63 @@ export class RIPEngine implements IProtocolEngine {
       });
     }
 
-    for (let i = 0; i < entries.length; i += RIP_MAX_ENTRIES_PER_MESSAGE) {
-      const chunk = entries.slice(i, i + RIP_MAX_ENTRIES_PER_MESSAGE);
-      const response: RIPPacket = {
-        type: 'rip', command: 2, version: this.ripVersion(), entries: chunk,
-      };
-      this.sendPacket(outIface, response, destIP);
+    return entries;
+  }
+
+  private sendResponses(outIface: string, entries: readonly RIPRouteEntry[], destIP?: IPAddress): void {
+    for (const version of versionList(this.sendVersionsFor(outIface))) {
+      const outgoing = this.entriesInVersion(version, outIface, entries);
+      for (let i = 0; i < outgoing.length; i += RIP_MAX_ENTRIES_PER_MESSAGE) {
+        this.sendPacketInVersion(version, outIface, {
+          type: 'rip', command: 2, version, entries: outgoing.slice(i, i + RIP_MAX_ENTRIES_PER_MESSAGE),
+        }, destIP);
+      }
     }
+  }
+
+  private entriesInVersion(version: RIPVersion, outIface: string, entries: readonly RIPRouteEntry[]): RIPRouteEntry[] {
+    const summarizes = version === 1 || this.config.autoSummary;
+    const local = this.callbacks.getPortIP(outIface);
+    if (!summarizes || local === null) return [...entries];
+    const localMajor = majorNetworkOf(local);
+    const localLength = this.callbacks.getPortMask(outIface)?.toCIDR();
+    const kept: RIPRouteEntry[] = [];
+    const majors = new Map<string, IPAddress>();
+    for (const entry of entries) {
+      const length = entry.subnetMask.toCIDR();
+      const classful = classfulMaskOf(entry.ipAddress).toCIDR();
+      const major = majorNetworkOf(entry.ipAddress);
+      if (entry.ipAddress.toUint32() === 0 || length === classful) kept.push(entry);
+      else if (length < classful) { if (version === 2) kept.push(entry); }
+      else if (!major.equals(localMajor)) majors.set(major.toString(), major);
+      else if (version === 2 || length === localLength || length === HOST_PREFIX_LENGTH) kept.push(entry);
+    }
+    const table = majors.size === 0 ? [] : this.tableEntries(outIface);
+    for (const major of majors.values()) {
+      if (kept.some((entry) => entry.ipAddress.equals(major))) continue;
+      const metricsIn = (listed: readonly RIPRouteEntry[]): number[] =>
+        listed.filter((entry) => majorNetworkOf(entry.ipAddress).equals(major)).map((entry) => entry.metric);
+      const standing = metricsIn(table);
+      kept.push(this.routeToRIPEntry({ network: major, mask: classfulMaskOf(major) }, Math.min(...(standing.length > 0 ? standing : metricsIn(entries)))));
+    }
+    return version === 1 ? kept.map((entry) => ({ ...entry, subnetMask: UNSPECIFIED_MASK })) : kept;
+  }
+
+  private withInferredMask(inPort: string, entry: RIPRouteEntry): RIPRouteEntry {
+    const local = this.callbacks.getPortIP(inPort);
+    const localMask = this.callbacks.getPortMask(inPort);
+    const { ipAddress } = entry;
+    const classful = classfulMaskOf(ipAddress);
+    const covers = (mask: SubnetMask): boolean => ipAddress.networkAddress(mask).equals(ipAddress);
+    if (ipAddress.toUint32() === 0) return { ...entry, subnetMask: UNSPECIFIED_MASK };
+    if (covers(classful)) return { ...entry, subnetMask: classful };
+    const shared = local !== null && localMask !== null && majorNetworkOf(local).equals(majorNetworkOf(ipAddress)) && covers(localMask);
+    return { ...entry, subnetMask: shared ? localMask : SubnetMask.fromCIDR(HOST_PREFIX_LENGTH) };
+  }
+
+  private sendUpdate(outIface: string, destIP?: IPAddress): void {
+    const entries = this.tableEntries(outIface);
+    this.sendResponses(outIface, entries, destIP);
     this.updatesSent++;
     this.getBus().publish({
       topic: 'rip.update.sent',
@@ -815,12 +902,7 @@ export class RIPEngine implements IProtocolEngine {
         }
         entries.push(this.routeToRIPEntry(route, this.advertisedLearnedMetric(route.metric)));
       }
-      for (let i = 0; i < entries.length; i += RIP_MAX_ENTRIES_PER_MESSAGE) {
-        this.sendPacket(portName, {
-          type: 'rip', command: 2, version: this.ripVersion(),
-          entries: entries.slice(i, i + RIP_MAX_ENTRIES_PER_MESSAGE),
-        });
-      }
+      this.sendResponses(portName, entries);
       totalEntries += entries.length;
     }
     if (totalEntries > 0) {
@@ -860,16 +942,20 @@ export class RIPEngine implements IProtocolEngine {
   }
 
   private destinationIp(outIface: string): IPAddress {
-    return this.destinationForVersion(this.sendVersionFor(outIface));
+    return this.destinationForVersion(versionList(this.sendVersionsFor(outIface)).at(-1)!);
   }
 
   private sendPacket(outIface: string, packet: RIPPacket, destIP?: IPAddress): void {
+    for (const version of versionList(this.sendVersionsFor(outIface))) this.sendPacketInVersion(version, outIface, packet, destIP);
+  }
+
+  private sendPacketInVersion(version: RIPVersion, outIface: string, packet: RIPPacket, destIP?: IPAddress): void {
     const myIP = this.callbacks.getPortIP(outIface);
     if (!myIP) return;
 
-    let ripPkt: RIPPacket = { ...packet, version: this.sendVersionFor(outIface) };
+    let ripPkt: RIPPacket = { ...packet, version };
 
-    const auth = this.callbacks.getInterfaceAuth?.(outIface) ?? null;
+    const auth = version === 1 ? null : this.callbacks.getInterfaceAuth?.(outIface) ?? null;
     if (auth) {
       if (!auth.key) return;
       ripPkt = { ...ripPkt, auth: { keyId: auth.keyId, digest: ripAuthDigest(auth) } };
@@ -877,7 +963,7 @@ export class RIPEngine implements IProtocolEngine {
 
     const ripSize = 4 + ripPkt.entries.length * 20 + (ripPkt.auth ? 20 : 0);
 
-    const destination = destIP ?? this.destinationIp(outIface);
+    const destination = destIP ?? this.destinationForVersion(version);
     const ipPkt = buildUdpOverIpv4(myIP, {
       destination,
       destinationPort: UDP_PORT_RIP, sourcePort: UDP_PORT_RIP,
@@ -972,7 +1058,7 @@ export class RIPEngine implements IProtocolEngine {
       nextHop: srcIP,
       iface: inPort,
       type: 'rip',
-      ad: ADMINISTRATIVE_DISTANCE.RIP,
+      ad: this.preference(),
       metric,
     };
 

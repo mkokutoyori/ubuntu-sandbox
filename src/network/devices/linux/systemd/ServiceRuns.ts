@@ -19,6 +19,7 @@ export interface ServiceLedger {
   over(unit: LinuxService, result: ServiceResult, stopped: boolean): void;
   journal(unit: LinuxService, message: string, priority: 'info' | 'notice' | 'warning'): void;
   startAgain(unit: LinuxService): void;
+  gone(unit: LinuxService): void;
 }
 
 export interface UnitTimers {
@@ -84,7 +85,8 @@ export class ServiceRuns {
 
   start(unit: LinuxService, patient = false): Eventual<OperationResult & { result?: ServiceResult }> {
     unit.nRestarts = this.restarts.get(unit.name)?.count ?? 0;
-    if (startLimitReached(unit, this.ledger.now())) {
+    unit.startRateLimited = startLimitReached(unit, this.ledger.now());
+    if (unit.startRateLimited) {
       this.ledger.journal(unit, 'Start request repeated too quickly.', 'warning');
       const result = startLimitResult(unit);
       this.ledger.journal(unit, `Failed with result '${result}'.`, 'warning');
@@ -99,6 +101,7 @@ export class ServiceRuns {
     unit.lastExit = undefined;
     unit.mainStartUsec = undefined;
     unit.mainExitUsec = undefined;
+    unit.consumedCpuMs = undefined;
     let result: ServiceResult = 'success';
     let startFailed = false;
     const identity = identityOf(unit);
@@ -161,6 +164,10 @@ export class ServiceRuns {
     return this.awaiting(unit.name, () => service.run.isOver, patient);
   }
 
+  untilOver(name: string, patient: boolean): Eventual<void> {
+    return this.awaiting(name, () => !this.has(name), patient);
+  }
+
   reload(unit: LinuxService, patient = false): Eventual<void> {
     const service = this.live.get(unit.name);
     if (service === undefined) return undefined;
@@ -198,6 +205,7 @@ export class ServiceRuns {
   private mainEnded(unit: LinuxService, end: ProcessEnd): void {
     unit.lastExit = { pid: unit.mainPid, ...exitOf(end) };
     unit.mainExitUsec = this.nowUsec();
+    unit.consumedCpuMs = (unit.consumedCpuMs ?? 0) + (end.cpuMs ?? 0);
     unit.mainPid = undefined;
   }
 
@@ -209,7 +217,10 @@ export class ServiceRuns {
     this.programs.releaseDirectories(service.identity, preserve === 'restart' ? restarts : parseBoolean(preserve) === true);
     this.ledger.over(unit, result, service.stopRequested);
     if (restarts) this.scheduleRestart(unit);
-    else this.restarts.delete(unit.name);
+    else {
+      this.restarts.delete(unit.name);
+      this.ledger.gone(unit);
+    }
   }
 
   private scheduleRestart(unit: LinuxService): void {

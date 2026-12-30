@@ -2,7 +2,37 @@ import { CommandTable } from '../../CommandTable';
 import { newSession, type CliSession } from '../../CliSession';
 import { parseCommand } from '../../CommandParser';
 import { complete, type CompletionTrigger } from '../../CompletionEngine';
+import { CliIncomplete, CliInvalidInput } from '../../../network/devices/shells/cli/CliDiagnostic';
 import { ASA_MODES, ASA_PROMPTS, ASA_TOP_LEVEL, ASA_EXEC_LEVEL } from './asaModes';
+import { asaAccessFamily, type AsaAccessHost } from './asaAccessFamily';
+import { asaConfigurationFamily, type AsaConfigurationHost } from './asaConfigurationFamily';
+import { asaAdministrationFamily, type AsaAdministrationHost } from './asaAdministrationFamily';
+import { isArgumentSpec } from '../../ArgumentTypes';
+import { asaInterfaceFamily, type AsaInterfaceHost } from './asaInterfaceFamily';
+import { asaRoutingFamily, type AsaRoutingHosts } from './asaRoutingFamily';
+import { asaServicePolicyFamily, type AsaServicePolicyHost } from './asaServicePolicyFamily';
+import { asaNatFamily, type AsaNatHost } from './asaNatFamily';
+import { asaConnectionFamily, type AsaConnectionHost } from './asaConnectionFamily';
+import { asaTroubleshootingFamily, type AsaTroubleshootingHost } from './asaTroubleshootingFamily';
+import { asaDhcpFamily, type AsaDhcpHost } from './asaDhcpFamily';
+import { asaFailoverFamily, type AsaFailoverHost } from './asaFailoverFamily';
+import { asaAaaFamily, type AsaAaaHost } from './asaAaaFamily';
+import { asaTimeFamily, type AsaBannerHost, type AsaTimeHost } from './asaTimeFamily';
+import { asaSnmpFamily, type AsaSnmpHostCommands } from './asaSnmpFamily';
+import { asaFlowExportFamily, type AsaFlowExportHost } from './asaFlowExportFamily';
+import { asaMulticastFamily, type AsaMulticastHost } from './asaMulticastFamily';
+import { asaPkiFamily, type AsaPkiHost } from './asaPkiFamily';
+import { asaThreatFamily, type AsaThreatHost } from './asaThreatFamily';
+import { asaBfdFamily, type AsaBfdHost } from './asaBfdFamily';
+import { asaOspf6Family, type AsaOspf6Host } from './asaOspf6Family';
+import { asaIpv6Family, type AsaIpv6Host } from './asaIpv6Family';
+import { asaFileFamily, type AsaFileHost } from './asaFileFamily';
+import { asaEventFamily, type AsaEventHost } from './asaEventFamily';
+import { asaRouteMapFamily, type AsaRouteMapHost } from './asaRouteMapFamily';
+import { asaReachabilityFamily, type AsaReachabilityHost } from './asaReachabilityFamily';
+import { asaSystemFamily, type AsaPagerHost, type AsaSystemHost } from './asaSystemFamily';
+import { asaLoggingFamily, type AsaLoggingHostCommands, type AsaTerminalHost } from './asaLoggingFamily';
+import { asaVpnFamily, type AsaVpnHost } from './asaVpnFamily';
 import { asaShowFamily, type AsaShowHost } from './asaShowFamily';
 import { asaNetworkFamily, type AsaNetworkHost } from './asaNetworkFamily';
 import { padToWidth } from '@/network/devices/shells/cli/TextTable';
@@ -23,38 +53,149 @@ export interface HelpLine {
  * garde-fous d'architecture veulent qu'un fichier vendeur assemble sans
  * calculer.
  */
+export interface AsaSocleHosts {
+  readonly show: () => AsaShowHost & AsaNetworkHost;
+  readonly access: () => AsaAccessHost;
+  readonly interfaces: () => AsaInterfaceHost;
+  readonly administration: () => AsaAdministrationHost;
+  readonly configuration: () => AsaConfigurationHost;
+  readonly routing: () => AsaRoutingHosts;
+  readonly servicePolicies: () => AsaServicePolicyHost;
+  readonly translations: () => AsaNatHost;
+  readonly connections: () => AsaConnectionHost;
+  readonly troubleshooting: () => AsaTroubleshootingHost;
+  readonly dhcp: () => AsaDhcpHost;
+  readonly failover: () => AsaFailoverHost;
+  readonly aaa: () => AsaAaaHost;
+  readonly time: () => AsaTimeHost;
+  readonly banners: () => AsaBannerHost;
+  readonly snmp: () => AsaSnmpHostCommands;
+  readonly system: () => AsaSystemHost;
+  readonly reachability: () => AsaReachabilityHost;
+  readonly routeMaps: () => AsaRouteMapHost;
+  readonly files: () => AsaFileHost;
+  readonly ipv6: () => AsaIpv6Host;
+  readonly ospf6: () => AsaOspf6Host;
+  readonly bfd: () => AsaBfdHost;
+  readonly threat: () => AsaThreatHost;
+  readonly pki: () => AsaPkiHost;
+  readonly multicast: () => AsaMulticastHost;
+  readonly flowExport: () => AsaFlowExportHost;
+  readonly events: () => AsaEventHost;
+  readonly pager: () => AsaPagerHost;
+  readonly logging: () => AsaLoggingHostCommands;
+  readonly terminal: () => AsaTerminalHost;
+  readonly siteToSite: () => AsaVpnHost;
+}
+
+export type AsaRunResult =
+  | { readonly status: 'ok'; readonly output: string }
+  | { readonly status: 'invalid' | 'incomplete' | 'unknown' }
+  | { readonly status: 'ambiguous'; readonly token: string };
+
+const REFUSED: Readonly<Record<'invalid' | 'incomplete' | 'unknown', AsaRunResult>> = {
+  invalid: { status: 'invalid' }, incomplete: { status: 'incomplete' }, unknown: { status: 'unknown' },
+};
+
+const SETTLED_ABBREVIATIONS: ReadonlyMap<string, string> = new Map([['sh', 'show']]);
+
+const typedWords = (input: string): string[] => input.trimStart().split(/\s+/).filter(Boolean)
+  .map((word, index) => (index === 0 ? SETTLED_ABBREVIATIONS.get(word.toLowerCase()) ?? word : word));
+
 export class AsaSocle {
   private readonly table = new CommandTable();
+  private readonly fields: Record<string, string | undefined> = {};
 
   constructor(
     private readonly hostname: () => string,
     private readonly device: unknown,
-    host: () => AsaShowHost & AsaNetworkHost,
+    hosts: AsaSocleHosts,
+    private readonly enter: (mode: string) => void = () => undefined,
   ) {
-    for (const spec of asaShowFamily(host)) this.table.declare(spec);
-    for (const spec of asaNetworkFamily(host)) this.table.declare(spec);
+    this.table.settleAbbreviations(SETTLED_ABBREVIATIONS);
+    for (const spec of asaShowFamily(hosts.show)) this.table.declare(spec);
+    for (const spec of asaNetworkFamily(hosts.show)) this.table.declare(spec);
+    for (const spec of asaAccessFamily(hosts.access)) this.table.declare(spec);
+    for (const spec of asaAdministrationFamily(hosts.administration)) this.table.declare(spec);
+    for (const spec of asaInterfaceFamily(hosts.interfaces)) this.table.declare(spec);
+    for (const spec of asaServicePolicyFamily(hosts.servicePolicies)) this.table.declare(spec);
+    for (const spec of asaNatFamily(hosts.translations)) this.table.declare(spec);
+    for (const spec of asaConnectionFamily(hosts.connections)) this.table.declare(spec);
+    for (const spec of asaTroubleshootingFamily(hosts.troubleshooting)) this.table.declare(spec);
+    for (const spec of asaDhcpFamily(hosts.dhcp)) this.table.declare(spec);
+    for (const spec of asaFailoverFamily(hosts.failover)) this.table.declare(spec);
+    for (const spec of asaAaaFamily(hosts.aaa)) this.table.declare(spec);
+    for (const spec of asaTimeFamily(hosts.time, hosts.banners)) this.table.declare(spec);
+    for (const spec of asaSnmpFamily(hosts.snmp)) this.table.declare(spec);
+    for (const spec of asaFlowExportFamily(hosts.flowExport)) this.table.declare(spec);
+    for (const spec of asaMulticastFamily(hosts.multicast)) this.table.declare(spec);
+    for (const spec of asaPkiFamily(hosts.pki)) this.table.declare(spec);
+    for (const spec of asaThreatFamily(hosts.threat)) this.table.declare(spec);
+    for (const spec of asaBfdFamily(hosts.bfd)) this.table.declare(spec);
+    for (const spec of asaOspf6Family(hosts.ospf6)) this.table.declare(spec);
+    for (const spec of asaIpv6Family(hosts.ipv6)) this.table.declare(spec);
+    for (const spec of asaFileFamily(hosts.files)) this.table.declare(spec);
+    for (const spec of asaEventFamily(hosts.events)) this.table.declare(spec);
+    for (const spec of asaRouteMapFamily(hosts.routeMaps)) this.table.declare(spec);
+    for (const spec of asaReachabilityFamily(hosts.reachability)) this.table.declare(spec);
+    for (const spec of asaSystemFamily(hosts.system, hosts.pager)) this.table.declare(spec);
+    for (const spec of asaLoggingFamily(hosts.logging, hosts.terminal)) this.table.declare(spec);
+    for (const spec of asaVpnFamily(hosts.siteToSite)) this.table.declare(spec);
+    for (const spec of asaConfigurationFamily(hosts.configuration)) this.table.declare(spec);
+    for (const spec of asaRoutingFamily(hosts.routing)) this.table.declare(spec);
   }
 
   private session(mode: string): CliSession {
-    return newSession(this.hostname(), this.device, {
+    const session = newSession(this.hostname(), this.device, {
       hierarchy: ASA_MODES, prompts: ASA_PROMPTS,
       topLevel: ASA_TOP_LEVEL, execLevel: ASA_EXEC_LEVEL,
       initialMode: mode,
     });
+    Object.assign(session.fields, this.fields);
+    return session;
   }
 
-  run(line: string, mode: string): string | null {
+  keywordsOf(line: string, mode: string): readonly string[] | undefined {
+    const parsed = parseCommand(this.table, line, this.session(mode));
+    if (parsed.status !== 'ok') return undefined;
+    const section = parsed.args.section;
+    return [...parsed.spec.path.filter((step): step is string => !isArgumentSpec(step)), ...(section === undefined ? [] : [section.split(/\s+/)[0]])];
+  }
+
+  configures(line: string, mode: string): boolean | undefined {
+    const parsed = parseCommand(this.table, line, this.session(mode));
+    return parsed.status === 'ok' ? !parsed.spec.modes.includes(ASA_EXEC_LEVEL) : undefined;
+  }
+
+  run(line: string, mode: string): AsaRunResult {
     const session = this.session(mode);
     const parsed = parseCommand(this.table, line, session);
-    if (parsed.status !== 'ok') return null;
+    if (parsed.status === 'ambiguous') return { status: 'ambiguous', token: parsed.token };
+    if (parsed.status === 'incomplete') return REFUSED.incomplete;
+    if (parsed.status === 'invalid') return parsed.position > 0 ? REFUSED.invalid : REFUSED.unknown;
+    if (parsed.status !== 'ok') return REFUSED.unknown;
 
-    const output = parsed.spec.run(session, parsed.args);
-    return typeof output === 'string' ? output : null;
+    const { spec, args, negated } = parsed;
+    if (negated && spec.undo === undefined) return REFUSED.invalid;
+    if (!spec.modes.includes(mode) && spec.modes.includes('config')) this.enter('config');
+    try {
+      const output = negated ? spec.undo!(session, args) : spec.run(session, args);
+      if (typeof output !== 'string') return REFUSED.unknown;
+      if (!negated && spec.enters !== undefined) {
+        this.enter(spec.enters);
+        if (spec.contextField && spec.contextFrom) this.fields[spec.contextField] = args[spec.contextFrom];
+      }
+      return { status: 'ok', output };
+    } catch (error) {
+      if (error instanceof CliIncomplete) return REFUSED.incomplete;
+      if (error instanceof CliInvalidInput) return error.motAbsent() ? REFUSED.incomplete : REFUSED.invalid;
+      throw error;
+    }
   }
 
-  suggestions(input: string, mode: string, trigger: CompletionTrigger): HelpLine[] {
+  suggestions(input: string, mode: string, trigger: CompletionTrigger, withPlaces = false): HelpLine[] {
     return complete(this.table, input, this.session(mode), trigger).suggestions
-      .filter(suggestion => !suggestion.isArgument)
+      .filter(suggestion => withPlaces || !suggestion.isArgument)
       .map(suggestion => ({
         keyword: suggestion.value,
         description: suggestion.description,
@@ -90,9 +231,8 @@ export function continuationOf(line: string, input: string): string | null {
  * un mot-cle arriverait seul dans une liste de lignes.
  */
 export function stemOf(input: string): string {
-  const trimmed = input.trimStart();
-  if (input.endsWith(' ') || trimmed === '') return trimmed.trim();
-  return trimmed.slice(0, trimmed.lastIndexOf(' ') + 1).trim();
+  const words = typedWords(input);
+  return (input.endsWith(' ') ? words : words.slice(0, -1)).join(' ');
 }
 
 export function mergeHelpLines(
@@ -122,7 +262,7 @@ export function mergeHelpLines(
 export function wordwiseMatches(
   input: string, lines: readonly string[],
 ): string[] {
-  const typed = input.trimStart().split(/\s+/).filter(Boolean);
+  const typed = typedWords(input);
   const surMotPartiel = !input.endsWith(' ') && typed.length > 0;
   const complets = surMotPartiel ? typed.slice(0, -1) : typed;
   const partiel = surMotPartiel ? typed[typed.length - 1].toLowerCase() : '';
@@ -141,7 +281,7 @@ export function wordwiseMatches(
 export function uniqueWordCompletion(
   input: string, lines: readonly string[],
 ): string | null {
-  const typed = input.trimStart().split(/\s+/).filter(Boolean);
+  const typed = typedWords(input);
   const surMotPartiel = !input.endsWith(' ') && typed.length > 0;
   const rang = surMotPartiel ? typed.length - 1 : typed.length;
 
@@ -174,7 +314,7 @@ export function uniqueWordCompletion(
 export function wordwiseCandidates(
   input: string, lines: readonly string[],
 ): string[] {
-  const typed = input.trimStart().split(/\s+/).filter(Boolean);
+  const typed = typedWords(input);
   const surMotPartiel = !input.endsWith(' ') && typed.length > 0;
   const rang = surMotPartiel ? typed.length - 1 : typed.length;
 

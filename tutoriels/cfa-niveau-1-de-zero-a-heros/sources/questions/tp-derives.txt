@@ -1,0 +1,83 @@
+# D1
+Un agriculteur vend un forward sur 500 tonnes de blé à 210. À l'échéance, le blé vaut 195. Quel est son gain sur le contrat ?
++ 7 500 | Il vend à 210 ce qui ne vaut plus que 195. Il gagne donc 15 par tonne : 500 × (210 − 195).
+- −7 500 | C'est le résultat de l'acheteur.
+- 105 000 | C'est la valeur totale de la vente, pas le gain du contrat.
+
+# D1
+Un investisseur vend un put de prix d'exercice 40 pour 3. À l'échéance, l'action vaut 33. Quel est son profit ?
++ −4 | Il a reçu 3, mais doit acheter à 40 une action qui vaut 33 : 3 − (40 − 33).
+- −7 | On a oublié la prime reçue.
+- 4 | C'est le profit de l'acheteur.
+
+# D1
+Quel est l'effet principal d'une chambre de compensation ?
++ Elle remplace le risque de contrepartie bilatéral, mais concentre le risque sur elle-même. | Elle devient un point névralgique du système.
+- Elle supprime tout risque de marché. | Les gains et les pertes sur le prix demeurent.
+- Elle permet des contrats entièrement sur mesure. | La compensation demande au contraire de la standardisation.
+
+# D2
+Une compagnie aérienne se couvre avec des contrats sur le pétrole brut, alors qu'elle consomme du kérosène. À quel risque reste-t-elle exposée ?
++ Le risque de base | Les deux prix ne bougent pas exactement ensemble.
+- Le risque de recouvrement | Il concerne la perte après un défaut.
+- Le risque de contraction | Il concerne les remboursements anticipés.
+
+# D2
+Un indice vaut 4 000. Son rendement du dividende est de 2 % et le taux sans risque de 5 %, en composition continue. Quel est le prix à terme à un an ?
++ {{= 4000*exp(0.03) ; 1}} | 4 000 × e^0,03^ : on retire le rendement du dividende du taux.
+- {{= 4000*exp(0.05) ; 1}} | On a oublié les dividendes.
+- {{= 4000*exp(0.07) ; 1}} | Les dividendes réduisent le prix à terme.
+
+# D2
+Le prix à terme du cuivre est inférieur à son prix comptant. Quelle explication est la plus probable ?
++ Un fort rendement de commodité, dû à une pénurie | Avoir du cuivre tout de suite vaut plus que d'attendre.
+- Des coûts de stockage très élevés | Ils pousseraient le prix à terme vers le haut.
+- Un taux d'intérêt élevé | Il pousserait aussi le prix à terme vers le haut.
+
+# D3
+Que vaut un forward à l'instant de sa signature, au prix sans arbitrage ?
++ Zéro pour les deux parties | Le prix à terme est choisi pour qu'aucune des deux parties ne soit avantagée au départ.
+- Le prix à terme actualisé pour l'acheteur | C'est la valeur de ce qu'il devra payer, pas celle du contrat.
+- Un montant positif pour le vendeur | Personne n'accepterait alors d'acheter sans compensation.
+
+# D4
+Un trader achète un *future* sur 50 onces à 1 900. Le lendemain, le prix est de 1 912. Que se passe-t-il ?
++ Son compte est crédité de 600. | Le prix a monté de 12 par once. Le gain est réglé le soir même : 50 × 12.
+- Il recevra 600 à l'échéance. | C'est le fonctionnement d'un forward.
+- Son compte est débité de 600. | L'acheteur gagne quand le prix monte.
+
+# D5
+Pourquoi un swap de taux n'est-il pas identique à une série de forwards au marché ?
++ Le même taux fixe s'applique à toutes les périodes. | Chaque forward aurait son propre taux.
+- Le notionnel est échangé à chaque période. | Dans un swap de taux, il n'est jamais échangé.
+- Sa valeur de départ est toujours positive pour le payeur fixe. | Elle est nulle, comme celle des forwards.
+
+# D6
+Quelle option a la plus grande valeur temps, à échéance et volatilité égales ?
++ Une option à la monnaie | L'incertitude sur l'exercice y est maximale.
+- Une option très dans la monnaie | Son exercice est presque certain.
+- Une option très hors de la monnaie | Son exercice est très improbable.
+
+# D6
+Quel changement fait baisser le prix d'un call européen ?
++ Une hausse du dividende attendu | L'action baissera d'autant au détachement.
+- Une hausse du taux sans risque | Elle réduit la valeur actuelle du prix d'exercice, ce qui aide le call.
+- Un allongement de l'échéance | Il augmente en général la valeur.
+
+# D7
+Une action vaut 30, un put 2,50, un call 3,00, tous deux de prix d'exercice 30, à un an, au taux de 5 %. Y a-t-il un arbitrage ?
++ Oui : acheter le call et placer, vendre l'action et le put | Le côté call vaut 31,57, le côté action 32,50 : on vend le plus cher.
+- Oui : acheter l'action et le put, vendre le call et emprunter | C'est acheter le côté cher.
+- Non : les deux côtés sont égaux | Ils diffèrent de 0,93.
+
+# D7
+Un investisseur possède une action et achète un put sur cette action. Quelle position équivalente a-t-il ?
++ Un call et un placement sans risque | C'est la parité call-put : S + p = c + PV(X). Les deux positions donnent le même résultat dans tous les cas.
+- Un call vendu et un emprunt | Les signes sont opposés.
+- Un forward acheté | Un forward ne limite pas les pertes.
+
+# D8
+Une action à 50 vaudra 60 ou 45. Quel est le ratio de couverture d'un call de prix d'exercice 54 ?
++ 0,40 | On compare la variation du call à celle de l'action. Le call vaudra 60 − 54 = 6 ou 0 : (6 − 0) ÷ (60 − 45).
+- 0,60 | On a pris la valeur 9 du mauvais côté.
+- 2,50 | Le rapport est inversé.

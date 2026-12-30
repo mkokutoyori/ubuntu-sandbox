@@ -112,6 +112,7 @@ describe('on the Windows prompt', () => {
 describe('connections beyond the descriptor limit', () => {
   const stubHost = (): SshKeyscanHost => ({
     resolve: (name) => name,
+    lookupFailure: () => 'Name or service not known',
     probe: () => ({
       serverIdentification: 'SSH-2.0-OpenSSH_8.9p1',
       hostKey: { algorithm: 'ssh-ed25519', publicKey: 'AAAA' },

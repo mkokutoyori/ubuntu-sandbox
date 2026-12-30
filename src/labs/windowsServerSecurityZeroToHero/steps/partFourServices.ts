@@ -1,15 +1,14 @@
 import type { TutorialStep } from '@/labs/tutorial/engine';
 import { ARPEGE, HARDENED_PASSWORDS } from '../plan';
 import { linux, server, serverAs } from './builders';
+import { INVENTORY, LISTENING_PORTS } from './baseline';
 
-const INVENTORY = 'C:\\Administration';
 const TOOLS = 'C:\\Outils Cabinet';
 const PROGRAM = `${TOOLS}\\copie nuit\\copie.exe`;
 const INTRUDER = `${TOOLS}\\copie.exe`;
 const STAND_IN = 'C:\\Windows\\System32\\snmptrap.exe';
 const FAILURE = /not recognized|Exception|HRESULT|Cannot /;
 const SILENT = /^\s*$/;
-const LISTENING_PORTS = 'Get-NetTCPConnection -State Listen | Select-Object -ExpandProperty LocalPort | Sort-Object -Unique';
 const literally = (text: string): string => text.replace(/[\\^$.*+?()[\]{}|]/g, '\\$&');
 
 export const PART_FOUR_CHAPTER_TWENTY: readonly TutorialStep[] = [
@@ -37,4 +36,9 @@ export const PART_FOUR_CHAPTER_TWENTY: readonly TutorialStep[] = [
   server('ch20-installes', "Get-WinEvent -FilterHashtable @{LogName='System';Id=7045} | Format-List Id,Message", [/^Service Name:\s+CopieNuit$/m, /^Service Account:\s+LocalSystem$/m]),
   server('ch20-desinstaller', `Stop-Service CopieNuit\nRemove-Service CopieNuit\nRemove-Item "${TOOLS}" -Recurse\nGet-Service CopieNuit`, [/Cannot find any service with service name 'CopieNuit'/]),
   server('ch20-inventaire', `Get-Service | Select-Object Name,Status,StartType,UserName,BinaryPathName | Export-Csv ${INVENTORY}\\services.csv\nCompare-Object (Import-Csv ${INVENTORY}\\services-avant.csv) (Import-Csv ${INVENTORY}\\services.csv) -Property Name,StartType | Where-Object SideIndicator -eq '=>' | Sort-Object Name`, [/^Spooler\s+Disabled\s+=>/m], { forbids: [/ShellHWDetection/, /CopieNuit/] }),
+  server('ch20-exo-installateur', `New-Service -Name Telecopie -BinaryPathName 'C:\\Program Files\\Outil Fax\\fax.exe' -StartupType Manual | Out-Null`, [SILENT]),
+  server('ch20-exo-serveur', 'Get-Service LanmanServer | Format-List Name,DisplayName,Description,Status\nStop-Service LanmanServer -Force\nGet-Service LanmanServer | Format-Table Name,Status,StartType', [/^LanmanServer\s+Stopped/m], { forbids: [FAILURE] }),
+  linux('ch20-exo-marie', 'SRV-SAUVEGARDE', `smbclient //${ARPEGE.servers.windows}/Compta -U 'marie%${HARDENED_PASSWORDS.marie}' -c 'ls'`, [/NT_STATUS|failed/]),
+  server('ch20-exo-relancer', `Start-Service LanmanServer\nGet-Service LanmanServer | Format-Table Name,Status,StartType\nCompare-Object (Get-Content ${INVENTORY}\\ports.txt) (${LISTENING_PORTS})\nGet-SmbShare | Format-Table Name,Path`, [/^LanmanServer\s+Running\s+Automatic/m, /^Compta\s+C:\\Compta\s*$/m], { forbids: [FAILURE, /=>|<=/] }),
+  server('ch20-exo-telecopie', `Get-CimInstance Win32_Service | Where-Object PathName -match '^[^"]* [^"]*\\.exe' | Format-List Name,PathName\nsc.exe config Telecopie binPath= '"C:\\Program Files\\Outil Fax\\fax.exe"'\nGet-CimInstance Win32_Service | Where-Object PathName -match '^[^"]* [^"]*\\.exe' | Measure-Object | Select-Object Count\nRemove-Service Telecopie`, [/^Name\s+: Telecopie$/m, /^\s+0\s*$/m], { forbids: [FAILURE] }),
 ];

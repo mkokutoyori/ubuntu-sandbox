@@ -19,7 +19,9 @@ import type { ISmbProvider, SmbShareInfo, SmbSessionInfo, SmbConnectionInfo } fr
 import { mayProceed } from '../confirmation';
 import { psValueToString } from '@/powershell/runtime/PSExpansion';
 import { commandNotFoundMessage } from '@/powershell/commandNotFound';
-import { SmbServerConfiguration } from '@/network/devices/windows/SmbServerConfiguration';
+import { SMB_SERVER_SETTINGS } from '@/network/devices/windows/SmbServerConfiguration';
+import { SMB_CLIENT_SETTINGS } from '@/network/devices/windows/SmbClientConfiguration';
+import type { SmbSettingDefinition } from '@/network/devices/windows/SmbConfiguration';
 import { booleanArgument } from '@/powershell/runtime/semantics/BooleanArgument';
 
 function requireSmb(ctx: CmdletContext): ISmbProvider {
@@ -453,26 +455,58 @@ export class GetSmbServerConfigurationCmdlet implements ICmdlet {
   }
 }
 
+function applySmbSettings(
+  ctx: CmdletContext, cmdlet: string, settings: readonly SmbSettingDefinition[],
+  store: (name: string, value: boolean | number | string) => { ok: boolean; message: string },
+): PSValue {
+  for (const [key, raw] of Object.entries(ctx.named)) {
+    if (['force', 'confirm', 'whatif', 'asjob', 'cimsession', 'throttlelimit'].includes(key.toLowerCase())) continue;
+    const setting = settings.find(candidate => candidate.name.toLowerCase() === key.toLowerCase());
+    const parsed = setting?.kind === 'boolean' ? booleanArgument(setting.name, raw) : null;
+    if (parsed !== null && parsed.ok === false) { ctx.emitError(`${cmdlet} : ${parsed.message}`); return null; }
+    const value: boolean | number | string = parsed !== null && parsed.ok ? parsed.value
+      : setting?.kind === 'unsigned' ? Number(psValueToString(raw)) : psValueToString(raw);
+    const result = store(key, value);
+    if (!result.ok) { ctx.emitError(`${cmdlet} : ${result.message}`); return null; }
+  }
+  return null;
+}
+
 export class SetSmbServerConfigurationCmdlet implements ICmdlet {
   readonly name = 'set-smbserverconfiguration';
   readonly displayName = 'Set-SmbServerConfiguration';
   readonly aliases = [] as const;
-  readonly parameters = [...SmbServerConfiguration.settingNames(), 'Force', 'Confirm', 'WhatIf'] as const;
+  readonly parameters = [...SMB_SERVER_SETTINGS.map(setting => setting.name), 'Force', 'Confirm', 'WhatIf'];
 
   execute(ctx: CmdletContext): PSValue {
     const smb = requireSmb(ctx);
     if (!smb.setServerConfiguration) throw new PSRuntimeError(commandNotFoundMessage('Set-SmbServerConfiguration'));
-    for (const [key, raw] of Object.entries(ctx.named)) {
-      if (['force', 'confirm', 'whatif', 'asjob', 'cimsession', 'throttlelimit'].includes(key.toLowerCase())) continue;
-      const kind = SmbServerConfiguration.kindOf(key);
-      const name = SmbServerConfiguration.settingNames().find(setting => setting.toLowerCase() === key.toLowerCase()) ?? key;
-      const parsed = kind === 'boolean' ? booleanArgument(name, raw) : null;
-      if (parsed !== null && parsed.ok === false) { ctx.emitError(`Set-SmbServerConfiguration : ${parsed.message}`); return null; }
-      const value: boolean | number | string = parsed !== null && parsed.ok ? parsed.value
-        : kind === 'unsigned' ? Number(psValueToString(raw)) : psValueToString(raw);
-      const result = smb.setServerConfiguration(key, value);
-      if (!result.ok) { ctx.emitError(`Set-SmbServerConfiguration : ${result.message}`); return null; }
-    }
-    return null;
+    return applySmbSettings(ctx, 'Set-SmbServerConfiguration', SMB_SERVER_SETTINGS, (name, value) => smb.setServerConfiguration!(name, value));
+  }
+}
+
+export class GetSmbClientConfigurationCmdlet implements ICmdlet {
+  readonly name = 'get-smbclientconfiguration';
+  readonly displayName = 'Get-SmbClientConfiguration';
+  readonly aliases = [] as const;
+  readonly parameters = [] as const;
+
+  execute(ctx: CmdletContext): PSValue {
+    const smb = requireSmb(ctx);
+    if (!smb.clientConfiguration) throw new PSRuntimeError(commandNotFoundMessage('Get-SmbClientConfiguration'));
+    return Object.fromEntries(smb.clientConfiguration()) as Record<string, PSValue>;
+  }
+}
+
+export class SetSmbClientConfigurationCmdlet implements ICmdlet {
+  readonly name = 'set-smbclientconfiguration';
+  readonly displayName = 'Set-SmbClientConfiguration';
+  readonly aliases = [] as const;
+  readonly parameters = [...SMB_CLIENT_SETTINGS.map(setting => setting.name), 'Force', 'Confirm', 'WhatIf'];
+
+  execute(ctx: CmdletContext): PSValue {
+    const smb = requireSmb(ctx);
+    if (!smb.setClientConfiguration) throw new PSRuntimeError(commandNotFoundMessage('Set-SmbClientConfiguration'));
+    return applySmbSettings(ctx, 'Set-SmbClientConfiguration', SMB_CLIENT_SETTINGS, (name, value) => smb.setClientConfiguration!(name, value));
   }
 }

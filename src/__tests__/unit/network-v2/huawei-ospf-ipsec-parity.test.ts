@@ -47,7 +47,7 @@ describe('OSPF Batch 1: Interface OSPF Commands', () => {
     await r.executeCommand('ip address 10.0.0.1 255.255.255.0');
     const result = await r.executeCommand('ospf cost 50');
     expect(result).toBe('');
-    const display = await r.executeCommand('display ospf interface');
+    const display = await r.executeCommand('display ospf interface all');
     expect(display).toContain('Cost: 50');
   });
 
@@ -63,7 +63,7 @@ describe('OSPF Batch 1: Interface OSPF Commands', () => {
     await r.executeCommand('ip address 10.0.0.1 255.255.255.0');
     const result = await r.executeCommand('ospf dr-priority 200');
     expect(result).toBe('');
-    const display = await r.executeCommand('display ospf interface');
+    const display = await r.executeCommand('display ospf interface all');
     expect(display).toContain('Priority: 200');
   });
 
@@ -80,9 +80,8 @@ describe('OSPF Batch 1: Interface OSPF Commands', () => {
     await r.executeCommand('ospf timer hello 5');
     const result = await r.executeCommand('ospf timer dead 20');
     expect(result).toBe('');
-    const display = await r.executeCommand('display ospf interface');
-    expect(display).toContain('Hello: 5');
-    expect(display).toContain('Dead: 20');
+    const display = await r.executeCommand('display ospf interface all');
+    expect(display).toContain('Timers: Hello 5 , Dead 20 ,');
   });
 
   it('should set OSPF network type on interface', async () => {
@@ -97,8 +96,8 @@ describe('OSPF Batch 1: Interface OSPF Commands', () => {
     await r.executeCommand('ip address 10.0.0.1 255.255.255.0');
     const result = await r.executeCommand('ospf network-type p2p');
     expect(result).toBe('');
-    const display = await r.executeCommand('display ospf interface');
-    expect(display).toContain('p2p');
+    const display = await r.executeCommand('display ospf interface all');
+    expect(display).toContain('Type: P2P');
   });
 
   it('should set OSPF authentication on interface', async () => {
@@ -219,7 +218,7 @@ describe('OSPF Batch 2: OSPF View Additional Commands', () => {
 
 describe('OSPF Batch 3: Display Commands', () => {
 
-  it('should display ospf peer verbose (neighbor detail)', async () => {
+  it('should display ospf peer (neighbor detail)', async () => {
     const r1 = new HuaweiRouter('R1');
     const r2 = new HuaweiRouter('R2');
     r1.configureInterface('GE0/0/0', new IPAddress('10.0.0.1'), new SubnetMask('255.255.255.0'));
@@ -236,7 +235,7 @@ describe('OSPF Batch 3: Display Commands', () => {
     await r2.executeCommand('area 0');
     await r2.executeCommand('network 10.0.0.0 0.0.0.255');
     await r2.executeCommand('return');
-    const output = await r1.executeCommand('display ospf peer verbose');
+    const output = await r1.executeCommand('display ospf peer');
     expect(output).toContain('Neighbor');
     expect(output).toContain('State');
   });
@@ -253,7 +252,7 @@ describe('OSPF Batch 3: Display Commands', () => {
     expect(output).toContain('Router');
   });
 
-  it('should display ospf interface brief', async () => {
+  it('should display ospf interface', async () => {
     const r = new HuaweiRouter('R1');
     r.configureInterface('GE0/0/0', new IPAddress('10.0.0.1'), new SubnetMask('255.255.255.0'));
     await r.executeCommand('system-view');
@@ -261,7 +260,7 @@ describe('OSPF Batch 3: Display Commands', () => {
     await r.executeCommand('area 0');
     await r.executeCommand('network 10.0.0.0 0.0.0.255');
     await r.executeCommand('return');
-    const output = await r.executeCommand('display ospf interface brief');
+    const output = await r.executeCommand('display ospf interface');
     expect(output).toContain('Interface');
     expect(output).toContain('Area');
     expect(output).toContain('Cost');

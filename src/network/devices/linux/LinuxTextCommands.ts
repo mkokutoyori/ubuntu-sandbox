@@ -1,3 +1,4 @@
+import { strerror } from '@/network/core/Errno';
 /**
  * Text processing commands: grep, head, tail, wc, sort, cut, uniq, tr, awk
  */
@@ -8,7 +9,6 @@ import { ShellContext, expandGlob, actorOf } from './LinuxFileCommands';
 import { coreutilsIO } from './coreutils/CoreutilsFiles';
 import { createTemporaryFile } from './TemporaryFile';
 import type { PathActor } from './VfsPath';
-import { runAwk, type AwkHost } from './awk';
 import { runSed, type SedFileIO } from './sed';
 import { compilePosix } from './regex/PosixRegex';
 import { PosixRegexError } from './regex/PosixEre';
@@ -189,7 +189,7 @@ General help using GNU software: <https://www.gnu.org/gethelp/>`;
 
 export function cmdGrep(
   ctx: ShellContext, args: string[], stdin?: string, variant: GrepVariant = 'grep',
-): { output: string; exitCode: number } {
+): GrepOutcome {
   const fl: GrepFlags = {
     caseInsensitive: false, countOnly: false, recursive: false, invert: false,
     lineNumbers: false, filesOnly: false, filesWithout: false, wholeWord: false,
@@ -306,15 +306,19 @@ export function cmdGrep(
 
   if (fl.recursive && files.length === 0) files.push('.');
 
-  const run: GrepRun = { fl, matchers, lineMatches, showFilename: false, out: '', printedAny: false };
+  const run: GrepRun = { fl, matchers, lineMatches, showFilename: false, out: '', errors: '', transcript: '', printedAny: false };
   let anyMatch = false;
   let errorCount = 0;
   const failWith = (message: string): void => {
     errorCount++;
-    if (!fl.suppressErrors) { run.out += `${message}\n`; }
+    if (fl.suppressErrors) return;
+    run.errors += `${message}\n`;
+    run.transcript += `${message}\n`;
   };
-  const finish = (): { output: string; exitCode: number } => ({
-    output: fl.nullData ? run.out : run.out.replace(/\n$/, ''),
+  const closed = (text: string): string => (fl.nullData ? text : text.replace(/\n$/, ''));
+  const finish = (): GrepOutcome => ({
+    output: closed(run.out),
+    ...(run.errors === '' ? {} : { stderr: run.errors.replace(/\n$/, ''), interleaved: closed(run.transcript) }),
     exitCode: anyMatch && fl.quiet ? 0 : errorCount > 0 ? 2 : anyMatch ? 0 : 1,
   });
   const listName = (name: string): string => `${grepPaint(fl.color, GREP_FILENAME, name)}${fl.nullSeparator ? '\0' : '\n'}`;
@@ -329,7 +333,7 @@ export function cmdGrep(
     if (fl.filesOnly || fl.filesWithout) {
       const has = splitInputLines(content).some(lineMatches);
       if (has) anyMatch = true;
-      if ((fl.filesOnly && has) || (fl.filesWithout && !has)) run.out += listName(fl.label);
+      if ((fl.filesOnly && has) || (fl.filesWithout && !has)) grepWrite(run, listName(fl.label));
       return finish();
     }
     if (grepStream(run, content, fl.label) > 0) anyMatch = true;
@@ -362,7 +366,7 @@ export function cmdGrep(
     if (fl.filesOnly || fl.filesWithout) {
       const has = splitInputLines(content).some(lineMatches);
       if (has) anyMatch = true;
-      if ((fl.filesOnly && has) || (fl.filesWithout && !has)) run.out += listName(f);
+      if ((fl.filesOnly && has) || (fl.filesWithout && !has)) grepWrite(run, listName(f));
       continue;
     }
     if (grepStream(run, content, f) > 0) anyMatch = true;
@@ -448,11 +452,25 @@ interface GrepRun {
   readonly lineMatches: (line: string) => boolean;
   showFilename: boolean;
   out: string;
+  errors: string;
+  transcript: string;
   printedAny: boolean;
 }
 
+export interface GrepOutcome {
+  readonly output: string;
+  readonly exitCode: number;
+  readonly stderr?: string;
+  readonly interleaved?: string;
+}
+
+function grepWrite(run: GrepRun, text: string): void {
+  run.out += text;
+  run.transcript += text;
+}
+
 function grepEmit(run: GrepRun, record: string): void {
-  run.out += `${record}${run.fl.nullData ? '\0' : '\n'}`;
+  grepWrite(run, `${record}${run.fl.nullData ? '\0' : '\n'}`);
   run.printedAny = true;
 }
 
@@ -490,7 +508,7 @@ function grepStream(run: GrepRun, content: string, name: string): number {
   const nameText = grepPaint(fl.color, GREP_FILENAME, name);
   const separator = (mark: string): string => (fl.nullSeparator ? '\0' : grepPaint(fl.color, GREP_SEPARATOR, mark));
   if (fl.countOnly) {
-    run.out += `${run.showFilename ? `${nameText}${separator(':')}` : ''}${selected.length}\n`;
+    grepWrite(run, `${run.showFilename ? `${nameText}${separator(':')}` : ''}${selected.length}\n`);
     return selected.length;
   }
   if (binary && selected.length > 0) {
@@ -597,383 +615,6 @@ export function expandShortOptionClusters(args: readonly string[], withValue: st
   return expanded;
 }
 
-export function awkOptionError(args: readonly string[]): string | null {
-  const valued = new Set(['-F', '-v', '-f', '-W']);
-  let programSeen = false;
-  for (let i = 0; i < args.length; i++) {
-    const a = args[i];
-    if (programSeen) return null;
-    if (a === '--') return null;
-    if (valued.has(a)) {
-      if (i + 1 >= args.length) return `awk: option ${a} lacks argument`;
-      i++;
-      if (a === '-f') programSeen = true;
-      continue;
-    }
-    if (/^-[FvfW]/.test(a)) {
-      if (a.startsWith('-f')) programSeen = true;
-      continue;
-    }
-    if (a === '--version' || a === '--help') continue;
-    if (a.startsWith('-') && a.length > 1) return `awk: not an option: ${a}`;
-    programSeen = true;
-  }
-  return null;
-}
-
-export function cmdAwk(ctx: ShellContext, args: string[], stdin?: string): { output: string; exitCode: number } {
-  let fieldSep: string | undefined;
-  let program: string | null = null;
-  const files: string[] = [];
-  const assignments: Record<string, string> = {};
-  const programFiles: string[] = [];
-
-  const handlePositional = (a: string): void => {
-    if (program === null && programFiles.length === 0) { program = a; return; }
-    files.push(a);
-  };
-
-  for (let i = 0; i < args.length; i++) {
-    const a = args[i];
-    if (a === '-F') { fieldSep = decodeAwkArg(args[++i] ?? ' '); continue; }
-    if (a.startsWith('-F')) { fieldSep = decodeAwkArg(a.slice(2)); continue; }
-    if (a === '-v' && args[i + 1]) {
-      const eq = args[++i];
-      const idx = eq.indexOf('=');
-      if (idx >= 0) assignments[eq.slice(0, idx)] = decodeAwkArg(eq.slice(idx + 1));
-      continue;
-    }
-    if (a.startsWith('-v') && a.length > 2) {
-      const eq = a.slice(2);
-      const idx = eq.indexOf('=');
-      if (idx >= 0) assignments[eq.slice(0, idx)] = decodeAwkArg(eq.slice(idx + 1));
-      continue;
-    }
-    if (a === '-f' && args[i + 1]) { programFiles.push(args[++i]); continue; }
-    if (a.startsWith('-f') && a.length > 2) { programFiles.push(a.slice(2)); continue; }
-    if (a === '--') { for (let j = i + 1; j < args.length; j++) handlePositional(args[j]); break; }
-    if (a.startsWith('-') && a.length > 1 && program === null && programFiles.length === 0) continue;
-    handlePositional(a);
-  }
-
-  const unread = programFiles.find((file) => ctx.vfs.readRefusal(ctx.vfs.normalizePath(file, ctx.cwd)) !== null);
-  if (unread !== undefined) return { output: `awk: cannot open "${unread}" (${unreadable(ctx, unread)})\n`, exitCode: 2 };
-  if (programFiles.length > 0) {
-    program = programFiles
-      .map(f => ctx.vfs.readFile(ctx.vfs.normalizePath(f, ctx.cwd)) ?? '')
-      .join('\n');
-  }
-  if (program === null) program = '';
-
-  const fileAssign: Array<{ filename: string; content: string }> = [];
-  let refused: string | null = null;
-  for (const f of files) {
-    const eq = f.match(/^([A-Za-z_]\w*)=(.*)$/);
-    if (eq) { assignments[eq[1]] = decodeAwkArg(eq[2]); continue; }
-    const content = ctx.vfs.readFile(ctx.vfs.normalizePath(f, ctx.cwd));
-    if (content === null) { refused = f; break; }
-    fileAssign.push({ filename: f, content });
-  }
-  const sources = fileAssign.length > 0 ? fileAssign : [{ filename: '', content: stdin ?? '' }];
-
-  const host: AwkHost = {
-    readFile: (p: string) => ctx.vfs.readFile(ctx.vfs.normalizePath(p, ctx.cwd)),
-    writeFile: (p: string, content: string, append: boolean) => {
-      const abs = ctx.vfs.normalizePath(p, ctx.cwd);
-      const prior = append ? (ctx.vfs.readFile(abs) ?? '') : '';
-      ctx.vfs.writeFile(abs, prior + content, ctx.uid, ctx.gid, 0o022);
-    },
-  };
-
-  try {
-    const result = runAwk({ program, fieldSep, assignments, sources, host });
-    for (const w of result.fileWrites) {
-      const abs = ctx.vfs.normalizePath(w.path, ctx.cwd);
-      const denied = ctx.openRefusal?.(abs, w.append) ?? null;
-      if (denied !== null) return { output: `${result.output}awk: cannot open "${w.path}" for output (${denied})\n`, exitCode: 2 };
-      const prior = w.append ? (ctx.vfs.readFile(abs) ?? '') : '';
-      ctx.vfs.writeFile(abs, prior + w.content, ctx.uid, ctx.gid, 0o022);
-    }
-    if (result.error) return { output: `${result.error}\n`, exitCode: result.exitCode };
-    if (refused !== null && result.readsInput) return { output: `${result.output}awk: cannot open "${refused}" (${unreadable(ctx, refused)})\n`, exitCode: 2 };
-    return { output: result.output, exitCode: result.exitCode };
-  } catch {
-    const legacyVars = new Map<string, string>(Object.entries(assignments));
-    return { output: executeAwk(sources.map(s => s.content).join('\n'), program, fieldSep ?? ' ', legacyVars), exitCode: 0 };
-  }
-}
-
-function decodeAwkArg(s: string): string {
-  return s.replace(/\\(.)/g, (_, c: string) => {
-    switch (c) {
-      case 't': return '\t';
-      case 'n': return '\n';
-      case 'r': return '\r';
-      case '\\': return '\\';
-      default: return '\\' + c;
-    }
-  });
-}
-
-function executeAwk(content: string, program: string, fs: string, vars: Map<string, string>): string {
-  // Simple awk interpreter
-  const lines = content.split('\n').filter(l => l.length > 0);
-  const results: string[] = [];
-
-  // Parse program into blocks: condition { action }
-  // Support: BEGIN { ... }, END { ... }, condition { ... }, { ... }
-  const blocks = parseAwkBlocks(program);
-
-  // Track awk variables
-  const awkVars: Map<string, number | string> = new Map();
-  for (const [k, v] of vars) awkVars.set(k, v);
-
-  // Execute BEGIN block
-  for (const block of blocks) {
-    if (block.condition === 'BEGIN') {
-      const out = executeAwkAction(block.action, [], fs, awkVars, '');
-      if (out) results.push(out);
-    }
-  }
-
-  // Process each line
-  for (const line of lines) {
-    const fields = fs === ' '
-      ? line.split(/\s+/).filter(Boolean)
-      : line.split(fs);
-
-    for (const block of blocks) {
-      if (block.condition === 'BEGIN' || block.condition === 'END') continue;
-
-      if (!block.condition || evaluateAwkCondition(block.condition, fields, fs, awkVars)) {
-        const out = executeAwkAction(block.action, fields, fs, awkVars, line);
-        if (out) results.push(out);
-      }
-    }
-  }
-
-  // Execute END block
-  for (const block of blocks) {
-    if (block.condition === 'END') {
-      const out = executeAwkAction(block.action, [], fs, awkVars, '');
-      if (out) results.push(out);
-    }
-  }
-
-  return results.join('\n');
-}
-
-interface AwkBlock {
-  condition: string;
-  action: string;
-}
-
-function parseAwkBlocks(program: string): AwkBlock[] {
-  const blocks: AwkBlock[] = [];
-  let i = 0;
-  const p = program.trim();
-
-  while (i < p.length) {
-    // Skip whitespace
-    while (i < p.length && /\s/.test(p[i])) i++;
-    if (i >= p.length) break;
-
-    let condition = '';
-    let action = '';
-
-    // Check if starts with { (no condition)
-    if (p[i] === '{') {
-      condition = '';
-      const end = findMatchingBrace(p, i);
-      action = p.slice(i + 1, end).trim();
-      i = end + 1;
-    } else {
-      // Read condition until {
-      const braceIdx = p.indexOf('{', i);
-      if (braceIdx === -1) {
-        // No braces: treat remaining as condition with default print action
-        condition = p.slice(i).trim();
-        action = 'print';
-        i = p.length;
-      } else {
-        condition = p.slice(i, braceIdx).trim();
-        const end = findMatchingBrace(p, braceIdx);
-        action = p.slice(braceIdx + 1, end).trim();
-        i = end + 1;
-      }
-    }
-
-    blocks.push({ condition, action });
-  }
-
-  return blocks;
-}
-
-function findMatchingBrace(s: string, start: number): number {
-  let depth = 0;
-  for (let i = start; i < s.length; i++) {
-    if (s[i] === '{') depth++;
-    if (s[i] === '}') { depth--; if (depth === 0) return i; }
-  }
-  return s.length;
-}
-
-function evaluateAwkCondition(condition: string, fields: string[], fs: string, vars: Map<string, number | string>): boolean {
-  // Handle: $2 > 30, $1 == "foo", etc
-  const match = condition.match(/\$(\d+)\s*(>|<|>=|<=|==|!=)\s*(.+)/);
-  if (match) {
-    const fieldIdx = parseInt(match[1], 10);
-    const op = match[2];
-    const valueStr = match[3].replace(/^["']|["']$/g, '');
-    const fieldVal = fieldIdx === 0 ? fields.join(fs) : (fields[fieldIdx - 1] || '');
-    const numField = parseFloat(fieldVal);
-    const numVal = parseFloat(valueStr);
-
-    if (!isNaN(numField) && !isNaN(numVal)) {
-      switch (op) {
-        case '>': return numField > numVal;
-        case '<': return numField < numVal;
-        case '>=': return numField >= numVal;
-        case '<=': return numField <= numVal;
-        case '==': return numField === numVal;
-        case '!=': return numField !== numVal;
-      }
-    }
-    switch (op) {
-      case '==': return fieldVal === valueStr;
-      case '!=': return fieldVal !== valueStr;
-    }
-  }
-  return true;
-}
-
-function executeAwkAction(action: string, fields: string[], fs: string, vars: Map<string, number | string>, line: string): string {
-  const statements = action.split(';').map(s => s.trim()).filter(Boolean);
-  const outputs: string[] = [];
-
-  for (const stmt of statements) {
-    // Variable assignment: sum += $2, count = count + 1
-    const assignMatch = stmt.match(/^(\w+)\s*(\+?=)\s*(.+)$/);
-    if (assignMatch && !stmt.startsWith('print')) {
-      const varName = assignMatch[1];
-      const op = assignMatch[2];
-      const expr = resolveAwkExpr(assignMatch[3], fields, fs, vars, line);
-      const numExpr = parseFloat(expr);
-      if (op === '+=') {
-        const current = parseFloat(String(vars.get(varName) || '0'));
-        vars.set(varName, current + (isNaN(numExpr) ? 0 : numExpr));
-      } else {
-        vars.set(varName, isNaN(numExpr) ? expr : numExpr);
-      }
-      continue;
-    }
-
-    // Print statement
-    if (stmt.startsWith('print')) {
-      const printArgs = stmt.slice(5).trim();
-      if (!printArgs) {
-        outputs.push(line);
-        continue;
-      }
-      outputs.push(resolveAwkPrint(printArgs, fields, fs, vars, line));
-    }
-  }
-
-  return outputs.join('\n');
-}
-
-function resolveAwkExpr(expr: string, fields: string[], fs: string, vars: Map<string, number | string>, line: string): string {
-  // Replace $N with field values
-  let result = expr.replace(/\$(\d+)/g, (_, n) => {
-    const idx = parseInt(n, 10);
-    return idx === 0 ? line : (fields[idx - 1] || '');
-  });
-
-  // Replace variable references
-  for (const [k, v] of vars) {
-    result = result.replace(new RegExp(`\\b${k}\\b`, 'g'), String(v));
-  }
-
-  // Try to evaluate simple arithmetic
-  try {
-    const num = Function(`return (${result})`)();
-    if (typeof num === 'number' && !isNaN(num)) return String(num);
-  } catch { /* ignore */ }
-
-  return result;
-}
-
-function resolveAwkPrint(printArgs: string, fields: string[], fs: string, vars: Map<string, number | string>, line: string): string {
-  // Parse print arguments: "string" $1 var "string"
-  const parts: string[] = [];
-  let current = '';
-  let inStr = false;
-  let strChar = '"';
-
-  for (let i = 0; i < printArgs.length; i++) {
-    const c = printArgs[i];
-
-    if (inStr) {
-      if (c === strChar) {
-        parts.push(current);
-        current = '';
-        inStr = false;
-      } else {
-        current += c;
-      }
-      continue;
-    }
-
-    if (c === '"' || c === "'") {
-      if (current.trim()) {
-        parts.push(resolveAwkValue(current.trim(), fields, fs, vars, line));
-        current = '';
-      }
-      inStr = true;
-      strChar = c;
-      continue;
-    }
-
-    if (c === ',') {
-      if (current.trim()) {
-        parts.push(resolveAwkValue(current.trim(), fields, fs, vars, line));
-        current = '';
-      }
-      parts.push(' '); // comma = output field separator (space by default)
-      continue;
-    }
-
-    current += c;
-  }
-
-  if (current.trim()) {
-    parts.push(resolveAwkValue(current.trim(), fields, fs, vars, line));
-  }
-
-  return parts.join('');
-}
-
-function resolveAwkValue(val: string, fields: string[], fs: string, vars: Map<string, number | string>, line: string): string {
-  // Handle $N
-  if (val.startsWith('$')) {
-    const idx = parseInt(val.slice(1), 10);
-    if (!isNaN(idx)) {
-      return idx === 0 ? line : (fields[idx - 1] || '');
-    }
-  }
-
-  // Handle expressions like $2 + bonus
-  if (val.includes('$') || val.includes('+') || val.includes('-')) {
-    const resolved = resolveAwkExpr(val, fields, fs, vars, line);
-    return resolved;
-  }
-
-  // Handle variable
-  if (vars.has(val)) return String(vars.get(val));
-
-  return val;
-}
-
 function copyInPlaceAttributes(ctx: ShellContext, actor: PathActor, from: string, to: string): void {
   const source = ctx.vfs.resolveInode(from, true);
   if (source === null) return;
@@ -995,12 +636,9 @@ export function cmdSed(
   const io: SedFileIO = {
     read: (p) => files.read(p),
     writeFile: (p, content) => {
-      const abs = absolute(p);
-      if (ctx.vfs.resolveInode(abs, true)?.type === 'directory') return 'Is a directory';
-      const directory = ctx.vfs.path(abs, '/', actor).parent().inode();
-      if (directory === null) return 'No such file or directory';
-      if (directory.type !== 'directory') return 'Not a directory';
-      return ctx.vfs.writeFile(abs, content, ctx.uid, ctx.gid, 0o022) ? null : 'Permission denied';
+      const refused = files.openRefusal?.(p) ?? null;
+      if (refused !== null) return refused;
+      return ctx.vfs.writeFile(absolute(p), content, ctx.uid, ctx.gid, 0o022) ? null : strerror(ctx.vfs.writeErrno);
     },
     appendFile: (p, content) => {
       const abs = absolute(p);

@@ -87,16 +87,15 @@ describe('DDNS-tracked crypto-map peer (real hosts-table resolution + DPD re-hom
     const engine = engineOf(r1);
     expect(engine.ikeSADB.has('10.0.12.2')).toBe(true);
     const entry = engine.cryptoMaps.get('CMAP')!.staticEntries.get(10)!;
-    expect(entry.peerHostname).toBe('vpn-hq.example.com');
+    expect(entry.peerList?.hostnames()).toEqual(['vpn-hq.example.com']);
     expect(entry.peers).toEqual(['10.0.12.2']);
   });
 
-  it('an unresolvable hostname is rejected at configuration time', async () => {
+  it('an unresolvable hostname is refused at configuration time, unless `dynamic` defers its resolution', async () => {
     const r1 = new CiscoRouter('R1');
     await run(r1, ['enable', 'configure terminal', 'crypto map CMAP 10 ipsec-isakmp']);
-    const out = await r1.executeCommand('set peer no-such-host.example.com dynamic');
-    expect(out).toContain('%');
-    expect(out).toMatch(/unable to resolve/i);
+    expect(await r1.executeCommand('set peer no-such-host.example.com')).toMatch(/% unable to resolve/i);
+    expect(await r1.executeCommand('set peer no-such-host.example.com dynamic')).toBe('');
   });
 
   it('when DPD declares the resolved peer dead, the engine re-resolves and re-homes to the new address', async () => {
@@ -112,7 +111,7 @@ describe('DDNS-tracked crypto-map peer (real hosts-table resolution + DPD re-hom
     // the physical link, which would clear the SA through a separate path.
     const spy = vi.spyOn(r1, '_sendIkeUdp').mockReturnValue(false);
     try {
-      for (let i = 0; i < 3; i++) {
+      for (let i = 0; i < 7; i++) {
         ikeSA.lastDPDActivity = Date.now() - 60_000;
         engine.runDPDCheck();
       }

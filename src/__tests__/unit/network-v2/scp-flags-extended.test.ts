@@ -88,7 +88,7 @@ describe('runScpClient between two local paths', () => {
     const vfs = new VirtualFileSystem();
     vfs.writeFile('/tmp/payload.txt', 'hello-scp-world', 0, 0, 0o022);
     const loud = await runScpClient(['/tmp/payload.txt', '/tmp/out.txt'], hostOver(vfs), undefined);
-    expect(loud.output).toMatch(/^payload\.txt\s+100%\s+15\s+15B\/s\s+00:00$/);
+    expect(loud.output).toMatch(/^payload\.txt\s+100%\s+15\s+0\.0KB\/s\s+00:00$/);
     const quiet = await runScpClient(['-q', '/tmp/payload.txt', '/tmp/out2.txt'], hostOver(vfs), undefined);
     expect(quiet.output).toBe('');
   });

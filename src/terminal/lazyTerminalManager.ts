@@ -1,8 +1,13 @@
+import type { DeviceType } from '@/network/core/types';
 import type { Equipment } from '@/network/equipment/Equipment';
+import { isPackedTextsHost } from '@/network/equipment/HostCapabilities';
+import { IdleQueue } from '@/lib/IdleQueue';
 import type { LigneTerminal, TerminalManager } from './sessions/TerminalManager';
 import type { TerminalSession } from './sessions/TerminalSession';
 
 const NO_SESSIONS: Map<string, TerminalSession> = new Map();
+
+const loadSessionFactory = () => import('./sessions/sessionFactory');
 
 class LazyTerminalManager {
   private real: TerminalManager | null = null;
@@ -29,8 +34,22 @@ class LazyTerminalManager {
   }
 
   async openTerminal(device: Equipment, line?: LigneTerminal, runAsAdministrator = false): Promise<string | null> {
-    const manager = await this.load();
-    return manager.openTerminal(device, line, runAsAdministrator);
+    const [manager, { loadSessionForDevice }] = await Promise.all([this.load(), loadSessionFactory()]);
+    await loadSessionForDevice(device);
+    const sessionId = manager.openTerminal(device, line, runAsAdministrator);
+    if (sessionId !== null && isPackedTextsHost(device)) void new IdleQueue().turn().then(() => device.readPackedTextsAhead());
+    return sessionId;
+  }
+
+  async prepareFor(type: DeviceType): Promise<void> {
+    const [{ loadSessionForType }] = await Promise.all([loadSessionFactory(), this.load()]);
+    await loadSessionForType(type);
+  }
+
+  async rehearsalFor(type: DeviceType): Promise<(device: Equipment) => void> {
+    const { loadSessionForType, rehearseSession } = await loadSessionFactory();
+    await loadSessionForType(type);
+    return rehearseSession;
   }
 
   load(): Promise<TerminalManager> {

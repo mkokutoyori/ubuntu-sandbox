@@ -1,0 +1,150 @@
+
+Cluster created.
+
+
+Index created.
+
+
+Table created.
+
+
+Table created.
+
+
+1 row created.
+
+
+1 row created.
+
+
+	ID NAME
+---------- ----------
+	 1 A
+
+
+CLUSTER_NA CLUST FUNCTION	   HASHKEYS   KEY_SIZE TABLESPACE_NAME
+---------- ----- --------------- ---------- ---------- ------------------------------
+ZCL	   INDEX			  0	   512 SYSTEM
+
+
+TABLE_NAME CLUSTER_NA
+---------- ----------
+ZT1	   ZCL
+ZT2	   ZCL
+
+
+INDEX_NAME INDEX_TYPE		       TABLE_NAME TABLE_TYPE  UNIQUENES
+---------- --------------------------- ---------- ----------- ---------
+ZCLI	   CLUSTER		       ZCL	  CLUSTER     UNIQUE
+
+
+CLUSTER_NA CLU_COLUMN TABLE_NAME TAB_COLUMN
+---------- ---------- ---------- ----------
+ZCL	   DEPT       ZT1	 DEPT
+ZCL	   DEPT       ZT2	 DEPT
+
+
+OBJECT_NAME															 OBJECT_TYPE
+-------------------------------------------------------------------------------------------------------------------------------- -----------------------
+ZCL																 CLUSTER
+
+drop cluster system.zcl
+*
+ERROR at line 1:
+ORA-00951: cluster not empty
+
+
+
+Cluster dropped.
+
+drop cluster system.zcl including tables cascade constraints
+*
+ERROR at line 1:
+ORA-00943: cluster does not exist
+
+
+
+Cluster created.
+
+create cluster system.zch (k number) hashkeys 100
+                      *
+ERROR at line 1:
+ORA-00955: name is already used by an existing object
+
+
+
+Table created.
+
+
+1 row created.
+
+
+CLUSTER_NA CLUST FUNCTION	   HASHKEYS   KEY_SIZE
+---------- ----- --------------- ---------- ----------
+ZCH	   HASH  DEFAULT2		101
+
+truncate table system.zt3
+                      *
+ERROR at line 1:
+ORA-03292: Table to be truncated is part of a cluster
+
+
+truncate cluster system.zch
+                        *
+ERROR at line 1:
+ORA-03293: Cluster to be truncated is a HASH CLUSTER
+
+
+create index system.zchi on cluster system.zch
+                                           *
+ERROR at line 1:
+ORA-02460: Inappropriate index operation on a hash cluster
+
+
+
+Cluster dropped.
+
+
+Cluster created.
+
+
+Table created.
+
+insert into system.zt4 values (1)
+                   *
+ERROR at line 1:
+ORA-02032: clustered tables cannot be used before the cluster index is built
+
+
+create table system.zt5 (k varchar2(5)) cluster system.zcx (k)
+                                                            *
+ERROR at line 1:
+ORA-01753: column definition incompatible with clustered column definition
+
+
+create table system.zt5 (k number) cluster system.zcx (zz)
+                                                       *
+ERROR at line 1:
+ORA-00945: specified clustered column does not exist
+
+
+create table system.zt5 (k number) cluster system.znone (k)
+                                                  *
+ERROR at line 1:
+ORA-00943: cluster does not exist
+
+
+
+Cluster dropped.
+
+drop cluster system.znone
+*
+ERROR at line 1:
+ORA-00943: cluster does not exist
+
+
+
+  COUNT(*)
+----------
+	 0
+

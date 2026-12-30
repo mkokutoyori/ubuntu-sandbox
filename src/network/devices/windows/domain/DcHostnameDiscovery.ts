@@ -15,7 +15,7 @@
  * (`entries[0]`); true multi-DC DC-locator behaviour remains out of scope.
  */
 import type { TcpStack } from '@/network/tcp/TcpStack';
-import { dialLdap } from '../server/ad/ldap/LdapClient';
+import { dialLdap, type LdapClient } from '../server/ad/ldap/LdapClient';
 
 export function rootDnOf(dnsName: string): string {
   return dnsName.split('.').map(p => `DC=${p}`).join(',');
@@ -35,9 +35,7 @@ export function discoverDc(tcpStack: TcpStack, dcAddress: string, dnsName: strin
   const bind = ldap.bind('', '');
   if (!bind.ok) { ldap.unbind(); return null; }
 
-  const rootDse = ldap.search('', 'base',
-    { kind: 'present', attr: 'objectClass' }, ['dnsHostName', 'serverName']);
-  const published = identityFromRootDse(rootDse.entries[0], dnsName);
+  const published = readDcIdentity(ldap, dnsName);
   if (published) { ldap.unbind(); return published; }
 
   const search = ldap.search(
@@ -54,6 +52,11 @@ export function discoverDc(tcpStack: TcpStack, dcAddress: string, dnsName: strin
     hostname: sam.endsWith('$') ? sam.slice(0, -1) : sam,
     site: attributeOf('site') ?? null,
   };
+}
+
+export function readDcIdentity(ldap: Pick<LdapClient, 'search'>, dnsName: string): DiscoveredDc | null {
+  const rootDse = ldap.search('', 'base', { kind: 'present', attr: 'objectClass' }, ['dnsHostName', 'serverName']);
+  return identityFromRootDse(rootDse.entries[0], dnsName);
 }
 
 function identityFromRootDse(

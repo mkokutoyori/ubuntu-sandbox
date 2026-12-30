@@ -2,11 +2,13 @@ import type { Router } from '../../Router';
 import { IPAddress } from '../../../core/types';
 import { getSecurityConfig } from '../../shells/cisco/CiscoSecurityCommands';
 import type { AaaMethodEntry, AaaServerGroup, CiscoSecurityConfig, RadiusServer, TacacsServer } from '../security/CiscoSecurityConfig';
-import { radiusAuthPort, tacacsServerPort } from '../security/CiscoSecurityConfig';
+import { radiusAcctPort, radiusAuthPort, tacacsServerPort, type RadiusGlobalDefaults } from '../security/CiscoSecurityConfig';
 import type { RadiusClientAgent } from '../../../radius/RadiusClientAgent';
 import type { RadiusAccountingClient } from '../../../radius/RadiusAccountingClient';
 import { getDefaultScheduler } from '@/events/Scheduler';
 import { ExecAccounting } from './ExecAccounting';
+import type { EapRound } from './RadiusEapRelay';
+import { NAS_PORT_TYPE_VIRTUAL } from '../../../radius/eap';
 import type { RadiusAttributePolicy } from '../../../radius/types';
 import type { TacacsClientAgent } from '../../../tacacs/TacacsClientAgent';
 import type { TacacsAcctFlag } from '../../../tacacs/types';
@@ -14,15 +16,20 @@ import type { VtyLineConfig } from '../vty/VtyLineConfig';
 import type { VtyLineConfigStore } from '../vty/VtyLineConfigStore';
 import type { HuaweiAaaService } from './HuaweiAaaService';
 import { ciscoPasswordMatches } from '../../shells/cisco/ciscoPasswordVerify';
+import { ciscoAvPairs, parseAuthorization } from '../../../radius/authorization';
 import { DEFAULT_DEAD_CRITERIA } from '../../../radius/ServerLiveness';
 import { splitDirected } from './UsernameRouting';
 import { DEFAULT_TRANSACTION_MAX_TRIES } from '../../../radius/ServerSelector';
 import { vrfStoreOf, type VrfHost } from '../../shells/cisco/ciscoVrfStore';
+import { Logger } from '@/network/core/Logger';
 import { simulationNowMs } from '@/network/core/SystemClock';
 import { simulatedWait } from '@/network/core/SimulatedWait';
 import { dialKdc } from '../../../kerberos/KerberosClient';
 
 const RADIUS_CLIENT_DEFAULT_RETRANSMIT = 2;
+
+const radiusEndpoint = (server: RadiusServer, defaults: RadiusGlobalDefaults): string =>
+  `${server.address}:${radiusAuthPort(server, defaults)},${radiusAcctPort(server, defaults)}`;
 
 export interface AccountingCounters {
   starts: number;
@@ -76,9 +83,17 @@ export interface AaaAuthenticatorHost {
 }
 
 export class AaaAuthenticator {
+  private readonly radiusGrants = new Map<string, { readonly group: string; readonly privLvl: number | null; readonly avPairs: readonly string[] }>();
+
   constructor(private readonly router: Router) {}
 
+  loginAsksRemoteServers(): boolean {
+    const sec = getSecurityConfig(this.router);
+    return sec.aaaNewModel && (this.resolveMethodList(sec, this.activeAuthenticationListName())?.methods.includes('group') ?? false);
+  }
+
   async authenticate(username: string, password: string, methodListName?: string): Promise<AaaAuthenticationOutcome> {
+    this.radiusGrants.delete(username);
     const sec = getSecurityConfig(this.router);
     if (!sec.aaaNewModel) {
       const huawei = await this.tryHuaweiAaa(username, password);
@@ -167,11 +182,46 @@ export class AaaAuthenticator {
     return { allowed: true, privilegeLevel: null };
   }
 
+  async authorizeNetwork(listName: string, username: string, service: string, password: string): Promise<readonly string[] | null> {
+    const sec = getSecurityConfig(this.router);
+    const methods = sec.aaaMethods.find((m) => m.phase === 'authorization' && m.service === 'network' && m.listName === listName)?.methods;
+    if (!sec.aaaNewModel || methods === undefined) return null;
+    for (const [i, token] of methods.entries()) {
+      if (methods[i - 1] !== 'group') continue;
+      const { verdict, avPairs } = await this.tryGroupNetwork(sec, token, username, service, password);
+      if (verdict !== 'continue') return verdict === 'accept' ? avPairs : null;
+    }
+    return null;
+  }
+
+  private async tryGroupNetwork(
+    sec: CiscoSecurityConfig, groupName: string, username: string, service: string, password: string,
+  ): Promise<{ verdict: MethodVerdict; avPairs: readonly string[] }> {
+    const group = sec.aaaGroups.get(groupName) ?? this.builtinGroup(sec, groupName);
+    if (group?.kind === 'radius') {
+      const verdict = await this.tryRadiusGroup(sec, group, username, password);
+      return { verdict, avPairs: verdict === 'accept' ? this.radiusGrants.get(username)?.avPairs ?? [] : [] };
+    }
+    const client = tacacsClientOf(this.router);
+    for (const server of client === undefined ? [] : (group?.members ?? []).map((member) => sec.tacacsServers.get(member))) {
+      if (!client || !server?.address) continue;
+      this.syncTacacsServer(client, server);
+      const { status, args } = await client.authorizeService(this.tacacsWireUsername(sec, username, server), service, server.address);
+      if (status === 'pass-add' || status === 'pass-repl') return { verdict: 'accept', avPairs: args };
+      if (status === 'fail') return { verdict: 'reject', avPairs: [] };
+    }
+    return { verdict: 'continue', avPairs: [] };
+  }
+
   private async tryGroupExec(
     sec: CiscoSecurityConfig, groupName: string, username: string,
   ): Promise<{ status: MethodVerdict; privLvl: number | null }> {
-    const group = sec.aaaGroups.get(groupName);
-    if (!group || group.kind !== 'tacacs+') return { status: 'continue', privLvl: null };
+    const group = sec.aaaGroups.get(groupName) ?? this.builtinGroup(sec, groupName);
+    if (group?.kind === 'radius') {
+      const grant = this.radiusGrants.get(username);
+      return grant?.group === group.name ? { status: 'accept', privLvl: grant.privLvl } : { status: 'continue', privLvl: null };
+    }
+    if (!group) return { status: 'continue', privLvl: null };
     const client = tacacsClientOf(this.router);
     if (!client) return { status: 'continue', privLvl: null };
     for (const memberName of group.members) {
@@ -419,23 +469,69 @@ export class AaaAuthenticator {
     return undefined;
   }
 
+  openEapConversation(listName: string): EapRound | null {
+    const sec = getSecurityConfig(this.router);
+    const client = radiusClientOf(this.router);
+    const methods = this.resolveMethodList(sec, listName)?.methods;
+    if (!sec.aaaNewModel || client === undefined || methods === undefined) return null;
+    const servers = methods.flatMap((token, i) => {
+      const group = methods[i - 1] === 'group' ? sec.aaaGroups.get(token) ?? this.builtinGroup(sec, token) : undefined;
+      return group?.kind === 'radius' ? this.radiusPool(sec, group) : [];
+    });
+    if (servers.length === 0) return null;
+    let bound: RadiusServer | null = null;
+    return async (username, eapHex, state) => {
+      for (const server of bound === null ? servers : [bound]) {
+        const address = server.address as string;
+        this.syncRadiusServer(client, server);
+        const wireName = sec.radiusStripping.apply(username, this.vrfOfServer(address));
+        const outcome = await this.inServerVrf(address, () => client.sendEapRound(wireName, eapHex, state, { portType: NAS_PORT_TYPE_VIRTUAL }, address));
+        if (outcome.kind !== 'timeout') {
+          bound = server;
+          this.noteRadiusReply(sec, server);
+          return outcome;
+        }
+        this.noteRadiusSilence(sec, server);
+      }
+      return { kind: 'timeout' };
+    };
+  }
+
+  private radiusPool(sec: CiscoSecurityConfig, group: AaaServerGroup): RadiusServer[] {
+    const candidates = group.members
+      .map((memberName) => sec.radiusServers.get(memberName))
+      .filter((server): server is RadiusServer => server !== undefined && !!server.address);
+    const alive = candidates.filter((server) => !sec.radiusLiveness.isDead(server.address as string, simulationNowMs()));
+    return alive.length > 0 ? alive : candidates;
+  }
+
+  private noteRadiusSilence(sec: CiscoSecurityConfig, server: RadiusServer): number {
+    const defaults = sec.radiusDefaults;
+    const criteria = {
+      timeSec: defaults.deadCriteriaTimeSec ?? DEFAULT_DEAD_CRITERIA.timeSec,
+      tries: defaults.deadCriteriaTries ?? DEFAULT_DEAD_CRITERIA.tries,
+    };
+    const transmissions = (server.retransmit ?? defaults.retransmit ?? RADIUS_CLIENT_DEFAULT_RETRANSMIT) + 1;
+    if (sec.radiusLiveness.recordTimeout(server.address as string, transmissions, simulationNowMs(), criteria, defaults.deadtimeMinutes ?? 0)) {
+      Logger.warn(this.router.getId(), 'radius:server-dead', `RADIUS server ${radiusEndpoint(server, defaults)} is not responding.`);
+    }
+    return transmissions;
+  }
+
+  private noteRadiusReply(sec: CiscoSecurityConfig, server: RadiusServer): void {
+    if (sec.radiusLiveness.recordValidReply(server.address as string, simulationNowMs())) {
+      Logger.warn(this.router.getId(), 'radius:server-alive', `RADIUS server ${radiusEndpoint(server, sec.radiusDefaults)} is being marked alive.`);
+    }
+  }
+
   private async tryRadiusGroup(sec: CiscoSecurityConfig, group: AaaServerGroup, username: string, password: string): Promise<MethodVerdict> {
     const client = radiusClientOf(this.router);
     if (!client) return 'continue';
     if (sec.suppressNullUsername && username.trim() === '') return 'continue';
     const defaults = sec.radiusDefaults;
-    const deadtime = defaults.deadtimeMinutes ?? 0;
-    const criteria = {
-      timeSec: defaults.deadCriteriaTimeSec ?? DEFAULT_DEAD_CRITERIA.timeSec,
-      tries: defaults.deadCriteriaTries ?? DEFAULT_DEAD_CRITERIA.tries,
-    };
-    const candidates = group.members
-      .map((memberName) => sec.radiusServers.get(memberName))
-      .filter((server): server is RadiusServer => server !== undefined && !!server.address);
     const directed = this.radiusDirected(sec, username);
     const asked = directed !== null ? directed.user : username;
-    const alive = candidates.filter((server) => !sec.radiusLiveness.isDead(server.address as string, simulationNowMs()));
-    const pool = alive.length > 0 ? alive : candidates;
+    const pool = this.radiusPool(sec, group);
     const reorder = defaults.retryReorder === true;
     const selector = sec.radiusSelector;
     const isGlobal = group.name === 'radius' && !sec.aaaGroups.has('radius');
@@ -462,25 +558,27 @@ export class AaaAuthenticator {
       this.syncRadiusServer(client, server);
       const wireName = sec.radiusStripping.apply(asked, this.vrfOfServer(address));
       selector.acquire(address);
-      let outcome: Awaited<ReturnType<typeof client.authenticateWithOutcome>>;
+      let answer: Awaited<ReturnType<typeof client.authenticateWithAttributes>>;
       try {
-        outcome = await this.inServerVrf(address, () => client.authenticateWithOutcome(wireName, password, address));
+        answer = await this.inServerVrf(address, () => client.authenticateWithAttributes(wireName, password, 'pap', address));
       } finally {
         selector.release(address);
       }
+      const outcome = answer.result;
       if (outcome === 'timeout') {
-        const transmissions = (server.retransmit ?? defaults.retransmit ?? RADIUS_CLIENT_DEFAULT_RETRANSMIT) + 1;
-        used += transmissions;
+        used += this.noteRadiusSilence(sec, server);
         silentServer = address;
-        sec.radiusLiveness.recordTimeout(address, transmissions, simulationNowMs(), criteria, deadtime);
         if (reorder) selector.noteFailure(group.name, address, orderedAddresses);
       } else {
         silentServer = null;
-        sec.radiusLiveness.recordValidReply(address, simulationNowMs());
+        this.noteRadiusReply(sec, server);
         selector.resetPeak(address);
         selector.noteAnswer(group.name, address);
       }
-      if (outcome === 'accept') return 'accept';
+      if (outcome === 'accept') {
+        this.radiusGrants.set(username, { group: group.name, privLvl: parseAuthorization([...answer.attributes]).privilegeLevel ?? null, avPairs: ciscoAvPairs(answer.attributes) });
+        return 'accept';
+      }
       if (outcome === 'reject') return 'reject';
     }
     return 'continue';
@@ -711,8 +809,9 @@ export class AaaAuthenticator {
 
   private syncRadiusServer(client: RadiusClientAgent, server: RadiusServer): void {
     client.setAttributePolicy(this.radiusAttributePolicy());
-    const defauts = getSecurityConfig(this.router).radiusDefaults;
-    client.addServer(server.address as string, server.key ?? defauts.key ?? '', {
+    const security = getSecurityConfig(this.router);
+    const defauts = security.radiusDefaults;
+    client.addServer(server.address as string, security.serverSecret(server, defauts), {
       port: radiusAuthPort(server, defauts),
       timeoutMs: (server.timeoutSec ?? defauts.timeoutSec ?? 5) * 1000,
       retransmit: server.retransmit ?? defauts.retransmit,
@@ -720,8 +819,9 @@ export class AaaAuthenticator {
   }
 
   private syncTacacsServer(client: TacacsClientAgent, server: TacacsServer): void {
-    const defauts = getSecurityConfig(this.router).tacacsDefaults;
-    client.addServer(server.address as string, server.key ?? defauts.key ?? '', {
+    const security = getSecurityConfig(this.router);
+    const defauts = security.tacacsDefaults;
+    client.addServer(server.address as string, security.serverSecret(server, defauts), {
       port: tacacsServerPort(server, defauts),
       timeoutMs: (server.timeoutSec ?? defauts.timeoutSec ?? 5) * 1000,
     });

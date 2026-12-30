@@ -33,12 +33,12 @@ PS C:\> Get-ChildItem
 
 Mode                 LastWriteTime         Length Name
 ----                 -------------         ------ ----
-d----          12/22/2026  3:16 PM                Compta
-d----          12/22/2026  3:16 PM                Program Files
-d----          12/22/2026  3:16 PM                Program Files (x86)
-d----          12/22/2026  3:16 PM                ProgramData
-d----          12/22/2026  3:16 PM                Users
-d----          12/22/2026  3:16 PM                Windows
+d----          12/21/2026  8:10 AM                Compta
+d----          12/21/2026  8:10 AM                Program Files
+d----          12/21/2026  8:10 AM                Program Files (x86)
+d----          12/21/2026  8:10 AM                ProgramData
+d----          12/21/2026  8:10 AM                Users
+d----          12/21/2026  8:10 AM                Windows
 ```
 
 On reconnaît nos dossiers : `Compta` (celui du cabinet), `Windows` (le système), `Program Files` (les logiciels), `Users` (les comptes). Le `d` de la colonne `Mode` signifie *directory*, un dossier ; un `a` indiquerait un fichier prêt à être archivé.
@@ -87,7 +87,9 @@ SYNOPSIS
     Gets local user accounts.
 
 SYNTAX
-    Get-LocalUser [[-Name] <String[]>] [-SID <SecurityIdentifier[]>] [<CommonParameters>]
+    Get-LocalUser [[-Name] <String[]>] [<CommonParameters>]
+
+    Get-LocalUser [[-SID] <SecurityIdentifier[]>] [<CommonParameters>]
 
 DESCRIPTION
     The Get-LocalUser cmdlet gets local user accounts.
@@ -133,15 +135,15 @@ stagiaire
 PS C:\> Get-LocalUser | Sort-Object Name | Format-Table Name,Enabled
 Name           Enabled
 ----           -------
-Administrator  True
-DefaultAccount False
-Guest          False
-marie          True
-paul           True
-stagiaire      True
+Administrator     True
+DefaultAccount   False
+Guest            False
+marie             True
+paul              True
+stagiaire         True
 ```
 
-Combien de services tournent-ils en ce moment ?
+Un **service** est un programme que Windows fait travailler en coulisses, sans fenêtre ; nous leur consacrerons le chapitre 20. Combien tournent en ce moment ?
 
 ```powershell
 PS C:\> Get-Service | Where-Object Status -eq Running | Measure-Object
@@ -167,8 +169,8 @@ PS C:\> $comptes.Count
 6
 PS C:\> $comptes | ForEach-Object { $_.Name.ToUpper() }
 ADMINISTRATOR
-GUEST
 DEFAULTACCOUNT
+GUEST
 MARIE
 PAUL
 STAGIAIRE
@@ -189,19 +191,19 @@ Enabled          : True
 PasswordRequired : True
 ```
 
-On comprend mieux pourquoi « objet » : le compte de Marie a un nom, un nom complet, une description, un état… et d'autres propriétés encore (son SID, la date de son mot de passe), que nous exploiterons au chapitre 6.
+On comprend mieux pourquoi « objet » : le compte de Marie a un nom, un nom complet, une description, un état… et d'autres propriétés encore (son SID, la date de son mot de passe), que nous exploiterons aux chapitres 5 et 6.
 
 ### Garder une trace : exporter
 
-Un administrateur doit souvent **fournir un rapport** : la liste des comptes à un auditeur, par exemple. PowerShell sait exporter n'importe quel résultat au format CSV (que lira Excel) ou JSON :
+Un administrateur doit souvent **fournir un rapport** : la liste des comptes à un auditeur, par exemple. PowerShell sait exporter n'importe quel résultat au format CSV (un tableau écrit en texte, que lira Excel) avec `Export-Csv`, ou au format JSON (un autre texte, fait pour être relu par des programmes) avec `ConvertTo-Json` :
 
 ```powershell
 PS C:\> Get-LocalUser | Select-Object Name,Enabled | Export-Csv C:\comptes.csv -NoTypeInformation
 PS C:\> Get-Content C:\comptes.csv
 "Name","Enabled"
 "Administrator","True"
-"Guest","False"
 "DefaultAccount","False"
+"Guest","False"
 "marie","True"
 "paul","True"
 "stagiaire","True"
@@ -243,11 +245,130 @@ PS C:\> Stop-Process -Name inexistant
 Stop-Process: Cannot find a process with the name "inexistant". Verify the process name and call the cmdlet again.
 ```
 
-Ici, le nom du processus n'existe pas. Les messages de PowerShell sont longs mais précis : le nom de la cmdlet en tête, puis la cause.
+Un **processus** est un programme en train de tourner ; ici, aucun ne porte ce nom. Les messages de PowerShell sont longs mais précis : le nom de la cmdlet en tête, puis la cause.
 
 ::: info
 Quelques raccourcis qui sauvent la vie : la touche **Tab** complète les noms de commandes, de paramètres et de chemins ; les flèches **haut** et **bas** parcourent l'historique ; `cls` efface l'écran ; `Ctrl` + `C` interrompt la commande en cours.
 :::
+
+### À vous de jouer
+
+Trois exercices, à faire sur `SRV-ARPEGE`. Vous avez déjà tout ce qu'il faut dans ce chapitre.
+
+**1. Les faux endormis.** Le patron veut la liste des comptes **désactivés**. Un ami vous souffle cette commande, et vous donne le résultat avec :
+
+```powershell
+PS C:\> Get-LocalUser | Where-Object Enabled -eq "False" | Select-Object Name
+Name
+----
+Administrator
+marie
+paul
+stagiaire
+```
+
+Marie, désactivée ? Elle est assise en face de vous. Qu'est-ce qui cloche, et que fallait-il écrire ?
+
+**2. Le rapport venu de l'espace.** Le même ami, décidément en forme, a voulu exporter la liste des comptes dans `C:\rapport.csv`. Il a déjà vu dans ce chapitre comment choisir ses colonnes :
+
+```powershell
+PS C:\> Get-LocalUser | Format-Table Name,Enabled | Export-Csv C:\rapport.csv
+PS C:\> Get-Content C:\rapport.csv
+"ClassId2e4f51ef21dd47e99d3c952918aff9cd","pageHeaderEntry","pageFooterEntry","autosizeInfo","shapeInfo","groupingEntry"
+"033ecb2bc07a4d43b5ef94ed5a35d280",,,,"Microsoft.PowerShell.Commands.Internal.Format.TableHeaderInfo",
+"9e210fe47d09416682b841769c78b8a3",,,,,
+"27c87ef9bbda4f709f6b4002fa4af63c",,,,,
+"27c87ef9bbda4f709f6b4002fa4af63c",,,,,
+"27c87ef9bbda4f709f6b4002fa4af63c",,,,,
+"27c87ef9bbda4f709f6b4002fa4af63c",,,,,
+"27c87ef9bbda4f709f6b4002fa4af63c",,,,,
+"27c87ef9bbda4f709f6b4002fa4af63c",,,,,
+"4ec4f0187cb04f4cb6973460dfe252df",,,,,
+"cf522b78d86c486691226b40aa69e95c",,,,,
+```
+
+Expliquez-lui ce qui s'est passé, puis refaites le rapport proprement. Quand vous l'aurez relu, supprimez le fichier. Aucune page ne vous a montré la commande qui supprime, mais vous devriez pouvoir la deviner.
+
+**3. La pêche aux commandes.** Dans le prochain chapitre, il faudra dire **qui fait partie d'un groupe** de comptes locaux. Vous connaissez la famille `LocalUser`. Trouvez seul la famille des groupes, puis la commande qui répond à la question, et enfin son mode d'emploi.
+
+### Correction
+
+**1. Les faux endormis.** La commande a rendu exactement le contraire de ce qu'on lui demandait. La colonne `Enabled` ne contient pas un mot, elle contient un **oui ou non**. Pour PowerShell, ces deux valeurs s'écrivent `$true` et `$false`, avec le dollar.
+
+Entre guillemets, `"False"` est un simple texte. Or, quand PowerShell doit comparer un oui/non à un texte, il transforme le texte en oui/non, avec une règle très bête : un texte vide veut dire non, **tout autre texte veut dire oui**. Même s'il est écrit « non » dessus ! La commande cherchait donc les comptes actifs. Voici la bonne :
+
+```powershell
+PS C:\> Get-LocalUser | Where-Object Enabled -eq $false | Select-Object Name
+Name
+----
+DefaultAccount
+Guest
+```
+
+`Guest` et `DefaultAccount`, les deux que Windows endort dès l'installation. Le plus vicieux, c'est qu'aucun message d'erreur ne vous aurait alerté. Quand un résultat vous étonne, méfiez-vous de la commande avant de vous méfier de Marie.
+
+**2. Le rapport venu de l'espace.** C'est notre avertissement de tout à l'heure, en vrai : les cmdlets `Format-*` se placent **en dernier**. `Format-Table` ne transmet pas des comptes à la suite du pipeline, il transmet des consignes de dessin : début de tableau, une ligne, une ligne, fin de tableau. `Export-Csv` a scrupuleusement exporté les consignes. Comptez : six lignes identiques au milieu, une par compte. Les noms, eux, sont perdus.
+
+Pour **choisir des colonnes** au milieu d'un pipeline, on prend `Select-Object`. Et pour supprimer un fichier, le verbe est `Remove` :
+
+```powershell
+PS C:\> Get-LocalUser | Select-Object Name,Enabled | Export-Csv C:\rapport.csv
+PS C:\> Get-Content C:\rapport.csv
+"Name","Enabled"
+"Administrator","True"
+"DefaultAccount","False"
+"Guest","False"
+"marie","True"
+"paul","True"
+"stagiaire","True"
+PS C:\> Remove-Item C:\rapport.csv
+```
+
+Si vous avez cherché du côté de `Delete-File`, c'était bien raisonné, mais PowerShell n'emploie que des verbes d'une liste officielle, et *Delete* n'y est pas. Nous effaçons le fichier parce qu'une liste de comptes oubliée à la racine d'un disque est un cadeau pour un visiteur curieux. Prenez l'habitude tout de suite.
+
+**3. La pêche aux commandes.** On sait que le nom ressemble à `LocalGroup`. L'étoile `*` veut dire « n'importe quelle suite de lettres » : elle ramène toute la famille, y compris les noms un peu plus longs.
+
+```powershell
+PS C:\> Get-Command -Noun LocalGroup* | Select-Object Name
+Name
+----
+Add-LocalGroupMember
+Get-LocalGroup
+Get-LocalGroupMember
+New-LocalGroup
+Remove-LocalGroup
+Remove-LocalGroupMember
+Rename-LocalGroup
+Set-LocalGroup
+PS C:\> Get-Help Get-LocalGroupMember
+NAME
+    Get-LocalGroupMember
+
+SYNOPSIS
+    Gets members from a local group.
+
+SYNTAX
+    Get-LocalGroupMember [[-Member] <String>] [-Name] <String> [<CommonParameters>]
+
+    Get-LocalGroupMember [-Group] <LocalGroup> [[-Member] <String>] [<CommonParameters>]
+
+    Get-LocalGroupMember [[-Member] <String>] [-SID] <SecurityIdentifier> [<CommonParameters>]
+
+DESCRIPTION
+    The Get-LocalGroupMember cmdlet gets members from a local group.
+
+RELATED LINKS
+    Get-Help Get-LocalGroupMember -Online
+
+REMARKS
+    To see the examples, type: "Get-Help Get-LocalGroupMember -Examples"
+    For more information, type: "Get-Help Get-LocalGroupMember -Detailed"
+    For technical information, type: "Get-Help Get-LocalGroupMember -Full"
+```
+
+On veut *obtenir* (`Get`) les *membres* (`Member`) d'un groupe : c'est `Get-LocalGroupMember`. Son mode d'emploi montre trois façons de désigner le groupe, mais une seule idée : il lui faut un groupe, et tout le reste est entre crochets, donc facultatif. Sans l'étoile, vous auriez manqué précisément la commande utile : `-Noun LocalGroup` ne ramène que les noms exactement égaux à `LocalGroup`.
+
+Vous venez de faire ce que font les administrateurs toute la journée. Ils ne savent pas toutes les commandes par cœur, ils savent les trouver.
 
 ::: summary
 - **PowerShell** manipule des **objets** et pas du texte ; ses commandes (les **cmdlets**) s'appellent toutes **Verbe-Nom**.

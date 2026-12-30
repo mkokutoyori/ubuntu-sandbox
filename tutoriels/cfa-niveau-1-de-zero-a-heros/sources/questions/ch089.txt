@@ -1,0 +1,17 @@
+# P4
+Dans un plan de retraite à prestations définies, qui supporte le risque d'investissement ?
++ L'employeur | Il doit la pension promise quels que soient les rendements.
+- Le salarié | C'est le cas d'un plan à cotisations définies.
+- L'assureur dommages | Il n'intervient pas dans un tel plan.
+
+# P4
+Lequel de ces investisseurs a normalement le plus fort besoin de liquidité ?
++ Une assurance dommages | Un sinistre peut exiger de gros paiements sans prévenir.
+- Une université qui place son capital | Son horizon est très long, et ses dépenses sont régulières.
+- Un fonds de pension aux salariés jeunes | Les pensions à verser sont lointaines.
+
+# P4
+Les parts d'un fonds s'échangent en bourse 8 % sous leur valeur liquidative, et leur nombre ne change pas. De quel fonds s'agit-il ?
++ Un fonds fermé | Rien n'oblige son prix à rejoindre la NAV.
+- Un fonds ouvert | Il s'achète et se rachète à la NAV.
+- Un ETF indiciel très liquide | L'arbitrage y réduit très vite de tels écarts.

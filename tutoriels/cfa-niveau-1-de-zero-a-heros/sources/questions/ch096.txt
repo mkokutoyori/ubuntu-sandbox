@@ -1,0 +1,23 @@
+# E3
+Une gérante travaille dans un pays où la loi autorise à négocier sur une information privilégiée. Que doit-elle faire ?
++ S'en abstenir | Le Code est plus strict que la loi locale.
+- Négocier, puisque la loi le permet | On suit la règle la plus stricte, pas la plus commode.
+- Négocier, mais en informer ses clients | La révélation ne rend pas l'acte conforme.
+
+# E3
+Un client offre à son gérant un week-end à la montagne pour le remercier d'une bonne année. Que doit faire le gérant en premier ?
++ Le déclarer à son employeur, si possible avant d'accepter | Un cadeau de client est une sorte de rémunération supplémentaire.
+- Refuser obligatoirement, car tout cadeau est interdit | Ce n'est pas une interdiction générale.
+- Accepter sans rien dire, car le client n'est pas une société cotée | Les autres clients pourraient en souffrir : l'employeur doit savoir.
+
+# E3
+Un analyste reprend les prévisions d'une étude d'un autre cabinet et écrit « selon une étude récente ». Que dire ?
++ C'est une violation : la source doit être identifiée. | Une allusion vague ne permet pas de savoir de qui vient le travail.
+- C'est conforme : il a dit que ce n'était pas de lui. | Le lecteur ne sait toujours pas d'où vient l'étude.
+- C'est conforme si les prévisions se réalisent. | Le résultat n'a aucun rapport avec le plagiat.
+
+# E3
+Un gérant sérieux et bien formé perd 15 % dans un marché en chute. A-t-il violé la norme de compétence ?
++ Non, une perte ne prouve pas l'incompétence. | La norme juge les capacités et le travail, pas le résultat.
+- Oui, car un gérant compétent évite les pertes. | Même les meilleurs en subissent.
+- Oui, sauf s'il rembourse ses clients. | Le remboursement n'est pas un critère de compétence.

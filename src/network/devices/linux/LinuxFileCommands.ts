@@ -1,3 +1,5 @@
+import { remembering } from '@/network/core/Remembered';
+import { collationOf, type Collation } from './locale/LocaleEnvironment';
 import { strerror } from '@/network/core/Errno';
 /**
  * File operation commands: touch, ls, cat, cp, mv, rm, mkdir, rmdir, ln, echo, pwd, cd, tee
@@ -14,12 +16,12 @@ import { fnmatch } from './fs/Glob';
 import { versionCompare } from './LinuxTextCommands';
 import { lsColumns, lsCommas, lsEscapeNonPrinting, lsExtension, lsHideControl, lsHumanSize, lsQuoteC, lsQuoteShell, type LsFormat, type LsShellStyle } from './LsLayout';
 import { parseBlockSize, scaledSize, type BlockScale } from './coreutils/BlockSize';
-import { quoteLocale, usesCurlyQuotes } from './coreutils/CoreutilsKit';
+import { Streams, quoteLocale, quoteShell, usesCurlyQuotes, type CoreutilsRun } from './coreutils/CoreutilsKit';
 import { shortOptions } from './commands/Getopt';
 import { LsPainter, type LsColorEnvironment } from './coreutils/LsColors';
 import { parseChmodMode } from './ChmodMode';
 import { interpretEscapes } from './LinuxShellParser';
-import type { PathActor } from './VfsPath';
+import type { PathActor, VfsPath } from './VfsPath';
 import { padToWidth } from '@/network/devices/shells/cli/TextTable';
 
 export function actorOf(ctx: ShellContext): PathActor {
@@ -59,10 +61,12 @@ export function cmdTouch(ctx: ShellContext, args: string[]): string {
   let setAccess = false;
   let setModify = false;
   let noCreate = false;
+  let noDereference = false;
+  const actor = actorOf(ctx);
   let stampMs: number | null = null;
   let dateSpec: string | null = null;
   let stampSpec: string | null = null;
-  let referenceMs: number | null = null;
+  let referenceName: string | null = null;
   const targets: string[] = [];
   const bad = (message: string): string => `touch: ${message}`;
 
@@ -72,14 +76,13 @@ export function cmdTouch(ctx: ShellContext, args: string[]): string {
     if (arg.startsWith('--')) {
       const [name, inline] = arg.slice(2).split(/=(.*)/s, 2);
       if (name === 'no-create') noCreate = true;
+      else if (name === 'no-dereference') noDereference = true;
       else if (name === 'date') {
         const spec = inline ?? args[++i] ?? '';
         dateSpec = spec;
       } else if (name === 'reference') {
         const ref = inline ?? args[++i] ?? '';
-        const inode = ctx.vfs.resolveInode(ctx.vfs.normalizePath(ref, ctx.cwd));
-        if (!inode) return bad(`failed to get attributes of '${ref}': No such file or directory`);
-        referenceMs = inode.mtime;
+        referenceName = ref;
       } else if (name === 'time') {
         const which = inline ?? args[++i] ?? '';
         if (/^(atime|access|use)$/.test(which)) setAccess = true;
@@ -94,6 +97,7 @@ export function cmdTouch(ctx: ShellContext, args: string[]): string {
         if (flag === 'a') setAccess = true;
         else if (flag === 'm') setModify = true;
         else if (flag === 'c') noCreate = true;
+        else if (flag === 'h') noDereference = true;
         else if (flag === 'd' || flag === 't' || flag === 'r') {
           const operand = arg.slice(k + 1) || args[++i] || '';
           if (flag === 'd') {
@@ -101,9 +105,7 @@ export function cmdTouch(ctx: ShellContext, args: string[]): string {
           } else if (flag === 't') {
             stampSpec = operand;
           } else {
-            const inode = ctx.vfs.resolveInode(ctx.vfs.normalizePath(operand, ctx.cwd));
-            if (!inode) return bad(`failed to get attributes of '${operand}': No such file or directory`);
-            referenceMs = inode.mtime;
+            referenceName = operand;
           }
           break;
         }
@@ -113,6 +115,10 @@ export function cmdTouch(ctx: ShellContext, args: string[]): string {
     targets.push(arg);
   }
 
+  const reference = referenceName === null ? null : ctx.vfs.path(referenceName, ctx.cwd, actor);
+  const referenceNode = noDereference ? reference?.lstatNode() : reference?.inode();
+  if (reference !== null && !referenceNode) return bad(`failed to get attributes of ${quoteShell(referenceName ?? '')}: ${reference.absence()}`);
+  const referenceMs = referenceNode?.mtime ?? null;
   if (stampSpec !== null && (dateSpec !== null || referenceMs !== null)) {
     return "touch: cannot specify times from more than one source\nTry 'touch --help' for more information.";
   }
@@ -130,22 +136,34 @@ export function cmdTouch(ctx: ShellContext, args: string[]): string {
   if (targets.length === 0) return 'touch: missing file operand\nTry \'touch --help\' for more information.';
   const both = !setAccess && !setModify;
   for (const arg of targets) {
-    const path = ctx.vfs.normalizePath(arg, ctx.cwd);
-    const existed = ctx.vfs.exists(path);
-    if (!existed && noCreate) continue;
-    const actor = actorOf(ctx);
-    const target = ctx.vfs.path(path, '/', actor);
+    const target = ctx.vfs.path(arg, ctx.cwd, actor);
+    const path = target.value;
+    const existed = (noDereference ? target.lstatNode() : target.inode()) !== null;
+    if (!existed) {
+      const uncreated = noCreate || noDereference ? strerror('EISDIR') : target.creationRefusal();
+      const unseen = target.absence();
+      if (noCreate && unseen === strerror('ENOENT')) continue;
+      if (uncreated !== null) {
+        errors.push(uncreated === strerror('EISDIR') ? `touch: setting times of '${arg}': ${unseen}` : `touch: cannot touch '${arg}': ${uncreated}`);
+        continue;
+      }
+    }
     const flagged = existed ? ctx.vfs.maySetattr(path, stampMs === null ? 'touch' : 'attributes') : ctx.vfs.mayCreate(path);
     if (flagged === 'EROFS') {
       errors.push(`touch: cannot touch '${arg}': ${strerror(flagged)}`);
       continue;
     }
     if (flagged !== null) {
-      errors.push(`touch: setting times of '${arg}': ${existed ? strerror(flagged) : 'No such file or directory'}`);
+      errors.push(`touch: setting times of '${arg}': ${existed ? strerror(flagged) : target.absence()}`);
       continue;
     }
-    if (ctx.uid !== 0 && (existed ? !target.canWrite() && !target.ownedByActor() : target.parent().exists() && !target.parent().isWritableDir())) {
+    if (existed ? !noDereference && !target.canWrite() && (ctx.vfs.mediator !== null || !target.ownedByActor()) : target.parent().exists() && !target.acceptsCreation()) {
       errors.push(`touch: cannot touch '${arg}': Permission denied`);
+      continue;
+    }
+    const owner = (noDereference ? target.lstatNode() : target.inode())?.uid;
+    if (existed && stampMs !== null && ctx.uid !== 0 && owner !== ctx.uid) {
+      errors.push(`touch: setting times of '${arg}': ${strerror('EPERM')}`);
       continue;
     }
     if (!existed) {
@@ -153,7 +171,7 @@ export function cmdTouch(ctx: ShellContext, args: string[]): string {
       if (!ctx.vfs.exists(path)) {
         errors.push(ctx.vfs.freeInodes() === 0
           ? `touch: cannot touch '${arg}': No space left on device`
-          : `touch: cannot touch '${arg}': No such file or directory`);
+          : `touch: cannot touch '${arg}': ${target.absence()}`);
         continue;
       }
     }
@@ -161,7 +179,7 @@ export function cmdTouch(ctx: ShellContext, args: string[]): string {
     ctx.vfs.setTimes(path, {
       atime: both || setAccess ? at : undefined,
       mtime: both || setModify ? at : undefined,
-    }, ctx.uid, ctx.gid);
+    }, ctx.uid, ctx.gid, !noDereference);
   }
   return errors.join('\n');
 }
@@ -181,6 +199,7 @@ interface LsTiming {
 }
 
 interface LsOpts {
+  collate: Collation;
   timing: LsTiming;
   format: LsFormat;
   all: LsAll;
@@ -266,6 +285,7 @@ function lsDefaultQuoting(ctx: ShellContext): { readonly quoting: LsQuoting; rea
 function parseLsArguments(ctx: ShellContext, args: readonly string[]): { opts: LsOpts; paths: string[]; dirOnly: boolean } | string {
   const set = gnuOptionSet('ls');
   const opts: LsOpts = {
+    collate: collationOf(ctx.environment?.() ?? {}),
     timing: { field: 'mtime', style: null, reverse: false },
     format: ctx.isPiped === true ? 'single' : 'columns',
     all: 'none', showInode: false, showSize: false, human: null, scale: null, indicator: 'none', quoting: lsDefaultQuoting(ctx).quoting,
@@ -481,7 +501,7 @@ export function cmdLs(ctx: ShellContext, args: string[]): LsStreams {
       const absPath = ctx.vfs.normalizePath(p, ctx.cwd);
       const followsLink = opts.dereference !== 'none' || (opts.format !== 'long' && !dirOnly);
       const inode = ctx.vfs.resolveInode(absPath, followsLink)
-        ?? ctx.vfs.resolveInode(absPath, false);
+        ?? (opts.dereference === 'none' ? ctx.vfs.resolveInode(absPath, false) : null);
       if (!inode) {
         failures.push(`ls: cannot access '${p}': ${ctx.vfs.absenceOf(absPath)}`);
       } else if (inode.type !== 'directory' || dirOnly) {
@@ -492,7 +512,7 @@ export function cmdLs(ctx: ShellContext, args: string[]): LsStreams {
     }
   }
 
-  const byName = (a: { name: string }, b: { name: string }): number => a.name.localeCompare(b.name);
+  const byName = (a: { name: string }, b: { name: string }): number => opts.collate(a.name, b.name);
   if (opts.sort !== 'none') {
     listedFiles.sort(byName);
     listedDirectories.sort(byName);
@@ -554,11 +574,11 @@ function lsIgnored(name: string, opts: LsOpts): boolean {
 }
 
 function lsCompare(opts: LsOpts, a: LsEntry, b: LsEntry): number {
-  const byName = a.name.localeCompare(b.name);
+  const byName = opts.collate(a.name, b.name);
   switch (opts.sort) {
     case 'size': return (lsSize(b.inode) - lsSize(a.inode)) || byName;
     case 'time': return (b.inode[opts.timing.field] - a.inode[opts.timing.field]) || byName;
-    case 'extension': return lsExtension(a.name).localeCompare(lsExtension(b.name)) || byName;
+    case 'extension': return opts.collate(lsExtension(a.name), lsExtension(b.name)) || byName;
     case 'version': return versionCompare(a.name, b.name) || byName;
     case 'width': return (a.name.length - b.name.length) || byName;
     default: return byName;
@@ -579,7 +599,7 @@ function sortEntries(entries: LsEntry[], opts: LsOpts): LsEntry[] {
 }
 
 function listDir(ctx: ShellContext, absPath: string, displayPath: string, opts: LsOpts, diagnostics: string[]): string | null {
-  if (ctx.uid !== 0 && ctx.vfs.exists(absPath) && !ctx.vfs.path(absPath, '/', actorOf(ctx)).canRead()) {
+  if (ctx.vfs.exists(absPath) && !ctx.vfs.path(absPath, '/', actorOf(ctx)).canRead()) {
     diagnostics.push(`ls: cannot open directory '${displayPath}': Permission denied`);
     return null;
   }
@@ -737,8 +757,10 @@ function renderEntries(ctx: ShellContext, entries: LsEntry[], opts: LsOpts, with
     const sizeOf = (e: LsEntry): string => (isDevice(e)
       ? `${String(e.inode.rdev!.major).padStart(shownMajorWidth)}, ${String(e.inode.rdev!.minor).padStart(minorWidth)}`
       : plainSize(e));
-    const ownerOf = (e: LsEntry): string => (opts.numeric ? String(e.inode.uid) : ctx.userMgr.uidToName(e.inode.uid));
-    const groupOf = (e: LsEntry): string => (opts.numeric ? String(e.inode.gid) : ctx.userMgr.gidToName(e.inode.gid));
+    const ownerNamed = remembering((uid: number) => ctx.userMgr.uidToName(uid));
+    const groupNamed = remembering((gid: number) => ctx.userMgr.gidToName(gid));
+    const ownerOf = (e: LsEntry): string => (opts.numeric ? String(e.inode.uid) : ownerNamed(e.inode.uid));
+    const groupOf = (e: LsEntry): string => (opts.numeric ? String(e.inode.gid) : groupNamed(e.inode.gid));
     const widths = {
       links: Math.max(1, ...measured.map((e) => String(e.inode.linkCount).length)),
       owner: Math.max(1, ...measured.map((e) => ownerOf(e).length)),
@@ -940,23 +962,31 @@ export function cmdInstall(ctx: ShellContext, args: string[]): string {
   if (uid < 0) return `install: invalid user '${request.owner}'`;
   if (gid < 0) return `install: invalid group '${request.group}'`;
   const messages: string[] = [];
-  const makeDirectories = (absolute: string, display: string): void => {
+  const makeDirectories = (absolute: string, display: string, quoted: (name: string) => string): boolean => {
+    const blocker = blockingComponent(ctx, ctx.vfs.path(absolute, '/', actorOf(ctx)), display);
+    if (blocker !== null) {
+      messages.push(blocker.last && blocker.isLink
+        ? `install: cannot change permissions of ${quoteLocale(display)}: ${blocker.entry.absence()}`
+        : `install: cannot create directory ${quoted(blocker.shown)}: ${blocker.reason}`);
+      return false;
+    }
     const missing: string[] = [];
     for (let probe = absolute; probe !== '/' && !ctx.vfs.exists(probe); probe = probe.slice(0, probe.lastIndexOf('/')) || '/') missing.unshift(probe);
     for (const component of missing) {
       const shown = displayedComponent(display, absolute, missing, component);
-      if (ctx.uid !== 0 && !ctx.vfs.path(component, '/', actorOf(ctx)).parent().isWritableDir()) {
-        messages.push(`install: cannot create directory '${shown}': Permission denied`);
-        return;
+      if (!ctx.vfs.path(component, '/', actorOf(ctx)).acceptsCreation('mkdir')) {
+        messages.push(`install: cannot create directory ${quoted(shown)}: Permission denied`);
+        return false;
       }
       ctx.vfs.mkdir(component, component === absolute ? mode : INSTALL_DEFAULT_MODE, ctx.uid, ctx.gid);
       if (uid !== ctx.uid || gid !== ctx.gid) ctx.vfs.chown(component, uid, gid);
       if (request.verbose) messages.push(`install: creating directory '${shown}'`);
     }
+    return true;
   };
   if (request.directories) {
     if (request.operands.length === 0) return "install: missing file operand\nTry 'install --help' for more information.";
-    for (const operand of request.operands) makeDirectories(ctx.vfs.normalizePath(operand, ctx.cwd), operand);
+    for (const operand of request.operands) makeDirectories(ctx.vfs.normalizePath(operand, ctx.cwd), operand, quoteLocale);
     return messages.join('\n');
   }
   const operands = [...request.operands];
@@ -967,9 +997,13 @@ export function cmdInstall(ctx: ShellContext, args: string[]): string {
       : `install: missing destination file operand after '${destinationName}'\nTry 'install --help' for more information.`;
   }
   const destination = ctx.vfs.normalizePath(destinationName, ctx.cwd);
-  if (request.createLeading && request.targetDirectory !== null && ctx.vfs.getType(destination) === null) makeDirectories(destination, destinationName);
+  if (request.createLeading && request.targetDirectory !== null && ctx.vfs.getType(destination) === null) makeDirectories(destination, destinationName, quoteShell);
   const intoDirectory = ctx.vfs.getType(destination) === 'directory';
-  if (operands.length > 1 && !intoDirectory) return `install: target '${destinationName}': ${ctx.vfs.exists(destination) ? 'Not a directory' : 'No such file or directory'}`;
+  const destinationPath = ctx.vfs.path(destinationName, ctx.cwd, actorOf(ctx));
+  if (request.targetDirectory !== null && !intoDirectory) {
+    return destinationPath.exists() ? `install: target '${destinationName}' is not a directory` : `install: failed to access '${destinationName}': ${destinationPath.absence()}`;
+  }
+  if (operands.length > 1 && !intoDirectory) return `install: target '${destinationName}': ${destinationPath.directoryRefusal()}`;
   for (const sourceName of operands) {
     const source = ctx.vfs.resolveInode(ctx.vfs.normalizePath(sourceName, ctx.cwd));
     if (source === null) {
@@ -983,10 +1017,15 @@ export function cmdInstall(ctx: ShellContext, args: string[]): string {
     const base = sourceName.split('/').filter(Boolean).pop() ?? '';
     const target = intoDirectory ? `${destination.replace(/\/$/, '')}/${base}` : destination;
     const targetName = intoDirectory ? `${destinationName.replace(/\/$/, '')}/${base}` : destinationName;
-    if (request.createLeading) makeDirectories(target.slice(0, target.lastIndexOf('/')) || '/', targetName);
+    if (request.createLeading && !makeDirectories(target.slice(0, target.lastIndexOf('/')) || '/', targetName.slice(0, Math.max(0, targetName.lastIndexOf('/'))) || '.', quoteShell)) continue;
     const content = ctx.vfs.readFile(ctx.vfs.normalizePath(sourceName, ctx.cwd));
     if (content === null) {
       messages.push(`install: cannot open '${sourceName}' for reading: Permission denied`);
+      continue;
+    }
+    const targetPath = ctx.vfs.path(target, '/', actorOf(ctx));
+    if (targetPath.lstatNode() === null && targetPath.absence() !== strerror('ENOENT')) {
+      messages.push(`install: cannot stat '${targetName}': ${targetPath.absence()}`);
       continue;
     }
     if (ctx.vfs.lstat(target) !== null) {
@@ -997,9 +1036,9 @@ export function cmdInstall(ctx: ShellContext, args: string[]): string {
       }
       ctx.vfs.deleteFile(target);
     }
-    const refused = ctx.openRefusal?.(target) ?? null;
+    const refused = targetName.endsWith('/') ? strerror('ENOTDIR') : ctx.openRefusal?.(target) ?? null;
     if (refused !== null || ctx.vfs.createFileAt(target, content, mode, ctx.uid, ctx.gid) === null) {
-      messages.push(`install: cannot create regular file '${targetName}': ${refused ?? 'No such file or directory'}`);
+      messages.push(`install: cannot create regular file '${targetName}': ${refused ?? targetPath.absence()}`);
       continue;
     }
     ctx.vfs.chmod(target, mode);
@@ -1013,6 +1052,34 @@ export function cmdInstall(ctx: ShellContext, args: string[]): string {
   return messages.join('\n');
 }
 
+interface BlockingComponent {
+  readonly entry: VfsPath;
+  readonly shown: string;
+  readonly reason: string;
+  readonly last: boolean;
+  readonly isLink: boolean;
+}
+
+export function blockingComponent(ctx: ShellContext, path: VfsPath, typed: string): BlockingComponent | null {
+  if (path.isDirectory()) return null;
+  const segments = typed.replace(/\/+$/, '').split('/');
+  const whole = path.entry();
+  const depth = whole.value.split('/').length;
+  for (let entry = whole; entry.value !== '/'; entry = entry.parent()) {
+    if (!entry.lexists()) continue;
+    const refusal = entry.directoryRefusal();
+    if (refusal === null) return null;
+    const last = entry === whole;
+    const above = depth - entry.value.split('/').length;
+    return {
+      entry, last, isLink: entry.isSymlink() && !entry.exists(),
+      shown: last ? typed : segments.slice(0, Math.max(1, segments.length - above)).join('/'),
+      reason: last || refusal === strerror('ENOENT') ? strerror('EEXIST') : refusal,
+    };
+  }
+  return null;
+}
+
 export function displayedComponent(typed: string, absolute: string, components: readonly string[], component: string): string {
   const trimmed = typed.replace(/\/+$/, '');
   const segments = trimmed.split('/');
@@ -1020,8 +1087,15 @@ export function displayedComponent(typed: string, absolute: string, components: 
   return segments.slice(0, Math.max(1, segments.length - dropped)).join('/') || absolute;
 }
 
-export function cmdPwd(ctx: ShellContext): string {
-  return ctx.cwd;
+export function runPwd(ctx: ShellContext, args: readonly string[]): CoreutilsRun {
+  const streams = new Streams();
+  let logical = false;
+  for (const item of shortOptions([...args], 'LP', [{ name: 'logical', letter: 'L', takesArgument: false }, { name: 'physical', letter: 'P', takesArgument: false }])) {
+    if (item.kind === 'option') logical = item.letter === 'L';
+    if (item.kind === 'operand' && streams.result().stderr === '') streams.diagnostic('pwd: ignoring non-option arguments');
+  }
+  streams.stdout(`${logical ? ctx.cwd : ctx.vfs.realpath(ctx.cwd) ?? ctx.cwd}\n`);
+  return streams.result();
 }
 
 // ─── Glob expansion helper ─────────────────────────────────────────

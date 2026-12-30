@@ -376,7 +376,7 @@ describe('Linux Subnet and Route Configurations', () => {
     it('41. should reject ip route configurations with missing arguments', async () => {
       const { pc1 } = setupLinuxTopology();
       const output = await pc1.executeCommand('sudo ip route add 10.0.0.0/24');
-      expect(output.toLowerCase()).toMatch(/usage|error|syntax/);
+      expect(output.trim()).toBe('RTNETLINK answers: No such device');
     });
 
     it('42. should query routes for specific target IP', async () => {
@@ -711,7 +711,7 @@ describe('Cisco IOS Interface Subnet configurations', () => {
     await r1.executeCommand('configure terminal');
     await r1.executeCommand('interface GigabitEthernet0/0');
     const output = await r1.executeCommand('ip address 10.1.1.1 255.0.255.0');
-    expect(output).toContain('%'); // Cisco error marker
+    expect(output).toBe('Bad mask 0xFF00FF00 for address 10.1.1.1');
   });
 
   it('79. should reject IP configurations outside valid octet range', async () => {

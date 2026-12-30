@@ -18,6 +18,8 @@
 
 import { descriptionForKeyword } from './CliKeywordDescriptions';
 import { outsideEveryAnnouncedRange } from '@/cli/ArgumentTypes';
+import { sharedEmptyMap } from '@/lib/sharedEmptyMap';
+import { REMEMBERED_TEXTS, remembering } from '@/network/core/Remembered';
 import {
   type CommandSpec, validateCommandSpec, specIsGreedy, specAppliesTo,
 } from './cli/CommandSpec';
@@ -101,7 +103,7 @@ export interface CommandNode {
   /** Child keyword nodes */
   children: Map<string, CommandNode>;
   /** Parameter specs for dynamic arguments (e.g., <vlan-id>) */
-  params: ParamSpec[];
+  params: readonly ParamSpec[];
   /** If this node is executable, the action to perform */
   action?: CommandAction;
   /** If true, this node accepts remaining args as-is */
@@ -193,6 +195,14 @@ export interface CommandNode {
 
 export type CommandAction = (args: string[], rawLine: string) => string;
 
+const NO_CHILDREN = sharedEmptyMap<string, CommandNode>('a node owns its table before it holds a word');
+const NO_PARAMS: readonly ParamSpec[] = Object.freeze([]);
+const wordsOfPath = remembering((path: string): readonly string[] => path.toLowerCase().split(/\s+/).filter(Boolean), REMEMBERED_TEXTS);
+
+type OptionalField = 'action' | 'greedy' | 'minArgs' | 'hintSuggestions' | '_continuations' | '_autoKeywords';
+const PRUNED_WITH_THE_COMMAND: readonly OptionalField[] = ['action', 'greedy', 'minArgs', 'hintSuggestions'];
+const PRUNED_WITH_THE_DECLARATION: readonly OptionalField[] = ['_continuations', '_autoKeywords'];
+
 /**
  * Supplies live device values (real interfaces, created VLANs, configured
  * IPs, …) for Tab completion and ? help of parameter positions. Purely
@@ -268,7 +278,7 @@ export class CommandTrie {
   }
 
   private createNode(keyword: string, description: string): CommandNode {
-    return { keyword, description, children: new Map(), params: [] };
+    return { keyword, description, children: NO_CHILDREN, params: NO_PARAMS };
   }
 
   /**
@@ -289,9 +299,10 @@ export class CommandTrie {
    * (same keyword) are preserved.
    */
   importMissingFrom(other: CommandTrie): void {
+    this.shape += 1;
     for (const [kw, node] of other.root.children) {
       if (!this.root.children.has(kw)) {
-        this.root.children.set(kw, CommandTrie.cloneNode(node));
+        CommandTrie.adopt(this.root, kw, CommandTrie.cloneNode(node));
       }
     }
   }
@@ -314,10 +325,11 @@ export class CommandTrie {
     const src = this.root.children.get(keyword.toLowerCase());
     const dst = target.root.children.get(keyword.toLowerCase());
     if (!src || !dst) return;
+    target.shape += 1;
     for (const [k, node] of src.children) {
       if (deny.has(k)) continue;
       const existing = dst.children.get(k);
-      if (!existing) dst.children.set(k, CommandTrie.cloneNode(node));
+      if (!existing) CommandTrie.adopt(dst, k, CommandTrie.cloneNode(node));
       else CommandTrie.mergeNodeInto(node, existing);
     }
   }
@@ -385,30 +397,21 @@ export class CommandTrie {
     // l'elagage, donc un chemin migre reapparaitrait dans le trie.
     this.viderDeclarationsEnAttente();
     for (const path of paths) {
-      const words = path.toLowerCase().split(/\s+/).filter(Boolean);
+      const words = wordsOfPath(path);
       if (words.length === 0) continue;
-      let node = this.root;
-      let missing = false;
-      for (const word of words.slice(0, -1)) {
-        const next = node.children.get(word) ?? this.marqueurSousGlouton(node, word);
-        if (!next) { missing = true; break; }
-        node = next;
+      let target: CommandNode | null | undefined = this.root;
+      for (const word of words) {
+        target = target.children.get(word) ?? this.marqueurSousGlouton(target, word);
+        if (!target) break;
       }
-      if (missing) continue;
-
-      const last = words[words.length - 1];
-      const target = node.children.get(last) ?? this.marqueurSousGlouton(node, last);
       if (!target) continue;
 
       // Elaguer un chemin retire CE chemin, pas ce qui pend dessous.
       // Supprimer le noeud emportait son sous-arbre : migrer
       // `clear logging` effacait `clear logging persistent`, une commande
       // que personne n'avait migree et que plus rien n'annoncait.
-      delete target.action;
-      delete target.greedy;
-      delete target.minArgs;
-      delete target.hintSuggestions;
-      target.params = [];
+      CommandTrie.forget(target, PRUNED_WITH_THE_COMMAND);
+      target.params = NO_PARAMS;
       /*
        * Une continuation DECLAREE nomme l'argument d'une commande de ce
        * trie : une fois celle-ci partie au socle, elle ne decrit plus
@@ -418,8 +421,7 @@ export class CommandTrie {
        * a REFUSER les declarations d'apres, `appliquerContinuations`
        * s'executant apres l'elagage.
        */
-      delete target._continuations;
-      delete target._autoKeywords;
+      CommandTrie.forget(target, PRUNED_WITH_THE_DECLARATION);
       target._elague = true;
       // Le noeud reste pour ses enfants, mais il n'est plus une
       // COMMANDE : sans ce drapeau, la marche s'y arrete et rend
@@ -447,13 +449,24 @@ export class CommandTrie {
     const cree = this.createNode(mot, '');
     cree._hintOnly = true;
     cree._migre = true;
-    node.children.set(mot, cree);
+    this.shape += 1;
+    CommandTrie.adopt(node, mot, cree);
     return cree;
   }
 
+  private static adopt(parent: CommandNode, keyword: string, child: CommandNode): void {
+    if (parent.children === NO_CHILDREN) parent.children = new Map();
+    parent.children.set(keyword, child);
+  }
+
+  private static forget(node: CommandNode, fields: readonly OptionalField[]): void {
+    const declared: Partial<Record<OptionalField, unknown>> = node;
+    for (const field of fields) if (declared[field] !== undefined) declared[field] = undefined;
+  }
+
   private static cloneNode(src: CommandNode): CommandNode {
-    const copy: CommandNode = { ...src, children: new Map(), params: [...src.params] };
-    for (const [k, child] of src.children) copy.children.set(k, CommandTrie.cloneNode(child));
+    const copy: CommandNode = { ...src, children: NO_CHILDREN };
+    for (const [k, child] of src.children) CommandTrie.adopt(copy, k, CommandTrie.cloneNode(child));
     return copy;
   }
 
@@ -468,7 +481,7 @@ export class CommandTrie {
     }
     for (const [k, child] of src.children) {
       const existing = dst.children.get(k);
-      if (!existing) dst.children.set(k, CommandTrie.cloneNode(child));
+      if (!existing) CommandTrie.adopt(dst, k, CommandTrie.cloneNode(child));
       else CommandTrie.mergeNodeInto(child, existing);
     }
   }
@@ -535,6 +548,7 @@ export class CommandTrie {
   }
 
   register(path: string, description: string, action: CommandAction, params?: ParamSpec[]): void {
+    this.shape += 1;
     const keywords = path.split(/\s+/);
     let node = this.root;
 
@@ -543,7 +557,7 @@ export class CommandTrie {
       let child = node.children.get(kw);
       if (!child) {
         child = this.createNode(kw, i === keywords.length - 1 ? description : kw);
-        node.children.set(kw, child);
+        CommandTrie.adopt(node, kw, child);
       }
       child._hintOnly = false;
       if (i === keywords.length - 1) {
@@ -588,6 +602,7 @@ export class CommandTrie {
     suggestions: ReadonlyArray<{ keyword: string; description: string; leadingOnly?: boolean }>,
   ): void {
     if (this.estElague(path)) return;
+    this.shape += 1;
     const keywords = path.split(/\s+/).map(k => k.toLowerCase());
     let node: CommandNode = this.root;
     for (const kw of keywords) {
@@ -595,7 +610,7 @@ export class CommandTrie {
       if (!child) {
         child = this.createNode(kw, kw);
         child._hintOnly = true;
-        node.children.set(kw, child);
+        CommandTrie.adopt(node, kw, child);
       }
       node = child;
     }
@@ -618,6 +633,7 @@ export class CommandTrie {
     action: CommandAction,
     continuations?: ReadonlyArray<string | { keyword: string; description: string }>,
   ): void {
+    this.shape += 1;
     const keywords = path.split(/\s+/);
     let node = this.root;
 
@@ -626,7 +642,7 @@ export class CommandTrie {
       let child = node.children.get(kw);
       if (!child) {
         child = this.createNode(kw, i === keywords.length - 1 ? description : kw);
-        node.children.set(kw, child);
+        CommandTrie.adopt(node, kw, child);
       }
       child._hintOnly = false;
       if (i === keywords.length - 1) {
@@ -1154,17 +1170,37 @@ export class CommandTrie {
     return out;
   }
 
-  enumerateCommandPaths(): string[] {
+  enumerateCommandPaths(firstWordPrefix = ''): string[] {
     this.viderDeclarationsEnAttente();
     const out: string[] = [''];
     const walk = (node: CommandNode, path: string[]): void => {
-      if (path.length > 0) out.push(path.join(' '));
+      out.push(path.join(' '));
       for (const child of node.children.values()) {
         walk(child, [...path, child.keyword]);
       }
     };
-    walk(this.root, []);
+    for (const child of this.root.children.values()) {
+      if (child.keyword.toLowerCase().startsWith(firstWordPrefix)) walk(child, [child.keyword]);
+    }
     return out;
+  }
+
+  someCommandPath(firstWordPrefix: string, matches: (words: readonly string[]) => boolean): boolean {
+    this.viderDeclarationsEnAttente();
+    const words: string[] = [];
+    const walk = (node: CommandNode): boolean => {
+      words.push(node.keyword.toLowerCase());
+      if (matches(words)) return true;
+      for (const child of node.children.values()) {
+        if (walk(child)) return true;
+      }
+      words.pop();
+      return false;
+    };
+    for (const child of this.root.children.values()) {
+      if (child.keyword.toLowerCase().startsWith(firstWordPrefix) && walk(child)) return true;
+    }
+    return false;
   }
 
   getCompletions(inputBeforeQuestion: string): Array<{ keyword: string; description: string }> {
@@ -1595,6 +1631,8 @@ export class CommandTrie {
   private declarationsEnAttente: Array<{
     path: string; appliquer: (node: CommandNode) => void;
   }> = [];
+  private shape = 0;
+  private shapePendingWasReadOn = -1;
 
   private declarerSurNoeud(path: string, appliquer: (node: CommandNode) => void): void {
     if (this.estElague(path)) return;
@@ -1604,7 +1642,8 @@ export class CommandTrie {
   }
 
   private viderDeclarationsEnAttente(): void {
-    if (this.declarationsEnAttente.length === 0) return;
+    if (this.declarationsEnAttente.length === 0 || this.shapePendingWasReadOn === this.shape) return;
+    this.shapePendingWasReadOn = this.shape;
     const restantes = this.declarationsEnAttente;
     this.declarationsEnAttente = [];
     for (const declaration of restantes) {
@@ -1632,7 +1671,8 @@ export class CommandTrie {
         child._passthrough = true;
         child._porteAction = !!node.action || !!node._porteAction;
         child._porteGreedy = !!node.greedy || !!node._porteGreedy;
-        node.children.set(key, child);
+        this.shape += 1;
+        CommandTrie.adopt(node, key, child);
       }
       node = child;
     }

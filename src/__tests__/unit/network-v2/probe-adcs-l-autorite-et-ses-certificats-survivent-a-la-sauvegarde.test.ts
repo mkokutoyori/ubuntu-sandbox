@@ -70,6 +70,8 @@ async function buildLab(options: { authority?: boolean } = {}) {
   await ps('Install-WindowsFeature Web-Server');
   await ps('Get-Website');
   if (authority) {
+    await ps('Install-WindowsFeature AD-Domain-Services');
+    await ps('Install-ADDSForest -DomainName lab.local -SafeModeAdministratorPassword (ConvertTo-SecureString "Recovery#2027" -AsPlainText -Force) -NoRebootOnCompletion -Force');
     await ps('Install-AdcsCertificationAuthority -CACommonName "Lab Root CA"');
     await server.executeCmdCommand('certreq -submit -template WebServer -subject "CN=www.lab.local"');
   }
@@ -146,7 +148,7 @@ describe('the authority and what it issued are back', () => {
     const issued = role.listIssuedCertificates()[0];
     const thumbprint = certificateThumbprint(lab.server.getCertStore().list()[0] ?? issued);
     expect(thumbprint).toBeTruthy();
-    await lab.ps(`New-WebBinding -Name "Default Web Site" -Protocol https -Port 8443 -CertificateHash "${thumbprint}"`);
+    await lab.ps(`New-WebBinding -Name "Default Web Site" -Protocol https -Port 8443; (Get-WebBinding -Name "Default Web Site" -Port 8443 -Protocol https).AddSslCertificate("${thumbprint}", "My")`);
     const { server, client } = await reopen(exportOf(lab.all, lab.connections));
     const verifier = new CertificateVerifier({ trustAnchors: [server.getAdcsRole()!.getCaCertificate()!] });
     const result = new HttpsClientSession(client.getTcpStack(), SERVER_IP, 8443, { verifier }).send(createRequest('GET', '/'));

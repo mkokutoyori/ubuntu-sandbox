@@ -6,6 +6,8 @@ export interface ExpectedFlow {
   readonly parentSessionId: number;
   readonly policyId: string | undefined;
   readonly helper: string;
+  readonly deliverTo?: { readonly address: string; readonly port: number };
+  readonly seenAs?: string;
 }
 
 function keyOf(protocol: number, sourceIP: string, destIP: string, destPort: number): string {
@@ -17,6 +19,10 @@ export class ExpectedFlowTable {
 
   expect(flow: ExpectedFlow): void {
     this.pending.set(keyOf(flow.protocol, flow.sourceIP, flow.destIP, flow.destPort), flow);
+  }
+
+  peek(protocol: number, sourceIP: string, destIP: string, destPort: number): ExpectedFlow | undefined {
+    return this.pending.get(keyOf(protocol, sourceIP, destIP, destPort));
   }
 
   take(protocol: number, sourceIP: string, destIP: string, destPort: number): ExpectedFlow | undefined {

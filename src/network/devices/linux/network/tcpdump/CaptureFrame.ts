@@ -64,7 +64,8 @@ import { VTP_SNAP_HEADER, vtpIsEncodable, vtpPayloadBytes } from '@/network/vtp/
 import { ETHERTYPE_VTP, type VtpFrame } from '@/network/vtp/types';
 import { ETHERTYPE_STP, PVST_PLUS_MAC, type StpBpdu } from '@/network/stp/types';
 import { ospfPacketBytes } from '@/network/ospf/OspfWire';
-import { ospfv3HelloBytes } from '@/network/ospf/Ospf3Wire';
+import { ospfv3PacketBytes } from '@/network/ospf/Ospf3Wire';
+import { ospfv3EspBytes, type Ospfv3EspPayload } from '@/network/ospf/Ospfv3Authentication';
 import { espPacketBytes } from '@/network/ipsec/EspWire';
 import { netflowV5Bytes, netflowV9Bytes } from '@/network/netflow/NetFlowWire';
 import type { NetFlowV5Packet, NetFlowV9Packet } from '@/network/netflow/types';
@@ -73,7 +74,6 @@ import { greBytes } from '@/network/gre/GreWire';
 import type { GrePacket } from '@/network/gre/types';
 import { vxlanHeaderBytes } from '@/network/vxlan/VxlanWire';
 import type { VxlanPacket } from '@/network/vxlan/types';
-import type { OSPFv3HelloPacket } from '@/network/ospf/types';
 import { eigrpPacketBytes } from '@/network/eigrp/EigrpPacketBytes';
 import { ipv4ToBytes } from '@/network/core/WireBytes';
 import { pimPayloadBytes } from '@/network/pim/PimWire';
@@ -382,6 +382,7 @@ function appPayloadBytes(payload: unknown): number[] | undefined {
   if ((payload as { type?: string } | null)?.type === 'syslog') return payloadBytes(formatBsdSyslog(payload as SyslogPacket));
   if ((payload as { type?: string } | null)?.type === 'radius') return Array.from(encodeRadiusPacket(payload as RadiusPacket));
   if (isIkeDatagram(payload)) return ikeDatagramBytes(payload);
+  if ((payload as { type?: string } | null)?.type === 'esp') return espPacketBytes(payload as ESPPacket, synthIpv4Bytes);
   if ((payload as { type?: string } | null)?.type === 'nat-t-keepalive') return [NAT_T_KEEPALIVE];
   if (payload instanceof DHCPPacket) return Array.from(payload.serialize());
   if (payload instanceof DHCPv6Packet) return Array.from(encodeDhcpv6(payload));
@@ -480,7 +481,7 @@ function synthL4Bytes(pkt: IPv4Packet): number[] {
   if (payload?.type === 'udplite') return synthUdpLiteBytes(pkt.payload as UDPLitePacket);
   if (payload?.type === 'ospf') return ospfPacketBytes(pkt.payload as OSPFPacket) ?? [];
   if (payload?.type === 'gre') return greBytes(pkt.payload as GrePacket, greInnerBytes(pkt.payload as GrePacket));
-  if (payload?.type === 'esp') return padTo(espPacketBytes(pkt.payload as ESPPacket, synthIpv4Bytes), l4Length);
+  if (payload?.type === 'esp') return padTo(espPacketBytes(pkt.payload as ESPPacket, synthIpv4Bytes), l4Length).slice(0, l4Length);
   if (payload?.type === 'eigrp') return eigrpPacketBytes(pkt.payload as EigrpPacket);
   if (payload?.type === 'vrrp') return vrrpPayloadBytes(pkt.payload as VrrpPacket);
   if (payload?.type === 'igmp') return igmpPayloadBytes(pkt.payload as IgmpPacket);
@@ -575,7 +576,7 @@ function synthIcmpv6Bytes(icmp: ICMPv6Packet, sourceIp: string, destinationIp: s
     rest = ndpBodyBytes(icmp.ndp);
   } else if (type === 128 || type === 129) {
     rest = [...u16((icmp.id ?? 0) & 0xffff), ...u16((icmp.sequence ?? 0) & 0xffff)];
-    for (let i = 0; i < (icmp.dataSize ?? 0); i++) rest.push(i & 0xff);
+    rest.push(...(icmp.data ?? Array.from({ length: icmp.dataSize ?? 0 }, (_, i) => i & 0xff)));
   } else if (type === 2) {
     rest = u32((icmp.mtu ?? 0) >>> 0);
   } else if (type === 4) {
@@ -601,7 +602,8 @@ function synthL4BytesV6(pkt: IPv6Packet): number[] {
   if (payload?.type === 'udp') return synthUdpBytes(pkt.payload as UDPPacket, source, destination);
   if (payload?.type === 'udplite') return synthUdpLiteBytes(pkt.payload as UDPLitePacket);
   const ospf = pkt.payload as { type?: string; version?: number; packetType?: number };
-  if (ospf?.type === 'ospf' && ospf.version === 3 && ospf.packetType === 1) return ospfv3HelloBytes(pkt.payload as OSPFv3HelloPacket, source, destination);
+  if (ospf?.type === 'ospf' && ospf.version === 3) return ospfv3PacketBytes(pkt.payload as OSPFPacket, source, destination);
+  if (ospf?.type === 'ospfv3-esp') return ospfv3EspBytes(pkt.payload as Ospfv3EspPayload);
   return [];
 }
 

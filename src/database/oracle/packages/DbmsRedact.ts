@@ -1,6 +1,6 @@
 import { nullableArgument } from './packageArguments';
 import { builtinPackageRegistry, type IPackageRoutine, type PackageCallContext } from './PackageRegistry';
-import type { DataRedactionManager, RedactionFunctionType, RedactionPolicy } from '../security/DataRedactionManager';
+import type { DataRedactionManager, NamedRedactionExpression, RedactionFunctionType, RedactionPolicy } from '../security/DataRedactionManager';
 import { partialParametersFault } from '../security/redactedValue';
 import { redactionExpressionFault } from '../security/redactionExpression';
 import { packageFailure, withinPackage } from './packageFailure';
@@ -130,6 +130,14 @@ function requireExpression(ctx: PackageCallContext, written: string | undefined)
   return written;
 }
 
+const wrongExpressionName = (name: string): OracleError => failure(ORACLE_ERRORS.ORA_28092, 'POLICY_EXPRESSION_NAME', name);
+
+function requireNamedExpression(redaction: DataRedactionManager, name: string | undefined): NamedRedactionExpression {
+  const named = redaction.findExpression(name ?? '');
+  if (!named) throw wrongExpressionName(name ?? '');
+  return named;
+}
+
 function requireParameters(type: RedactionFunctionType, column: RedactedColumn, parameters: string | null | undefined, pattern: string | null | undefined): void {
   if (type === 'REGEXP' && !pattern) throw failure(ORACLE_ERRORS.ORA_28078);
   if (type !== 'PARTIAL') return;
@@ -257,6 +265,51 @@ const ROUTINES: readonly IPackageRoutine[] = [
       const table = (blank(a[1]) ?? '').toUpperCase();
       requirePolicy(manager(ctx), schema, table, blank(a[2]));
       manager(ctx).dropPolicy(schema, table);
+      return null;
+    }),
+  },
+  {
+    fullName: 'DBMS_REDACT.CREATE_POLICY_EXPRESSION',
+    parameters: ['POLICY_EXPRESSION_NAME', 'EXPRESSION', 'POLICY_EXPRESSION_DESCRIPTION'],
+    invoke: within(303, 266, (a, ctx) => {
+      const redaction = manager(ctx);
+      const name = blank(a[0]) ?? '';
+      if (name === '' || redaction.findExpression(name)) throw wrongExpressionName(name);
+      redaction.addExpression({ name, expression: requireExpression(ctx, blank(a[1])), description: blank(a[2]) ?? null });
+      return null;
+    }),
+  },
+  {
+    fullName: 'DBMS_REDACT.UPDATE_POLICY_EXPRESSION',
+    parameters: ['POLICY_EXPRESSION_NAME', 'EXPRESSION', 'POLICY_EXPRESSION_DESCRIPTION'],
+    invoke: within(319, 287, (a, ctx) => {
+      const named = requireNamedExpression(manager(ctx), blank(a[0]));
+      named.expression = requireExpression(ctx, blank(a[1]));
+      named.description = blank(a[2]) ?? named.description;
+      return null;
+    }),
+  },
+  {
+    fullName: 'DBMS_REDACT.DROP_POLICY_EXPRESSION',
+    parameters: ['POLICY_EXPRESSION_NAME'],
+    invoke: within(333, 308, (a, ctx) => {
+      const redaction = manager(ctx);
+      const { name } = requireNamedExpression(redaction, blank(a[0]));
+      if (redaction.isExpressionApplied(name)) throw wrongExpressionName(name);
+      redaction.dropExpression(name);
+      return null;
+    }),
+  },
+  {
+    fullName: 'DBMS_REDACT.APPLY_POLICY_EXPR_TO_COL',
+    parameters: ['OBJECT_SCHEMA', 'OBJECT_NAME', 'COLUMN_NAME', 'POLICY_EXPRESSION_NAME'],
+    invoke: within(348, 324, (a, ctx) => {
+      const redaction = manager(ctx);
+      const columnName = (blank(a[2]) ?? '').toUpperCase();
+      const column = redaction.findColumn(schemaOf(a, ctx), (blank(a[1]) ?? '').toUpperCase(), columnName);
+      if (!column) throw failure(ORACLE_ERRORS.ORA_28070, columnName);
+      const name = blank(a[3]);
+      column.expressionName = name === undefined ? null : requireNamedExpression(redaction, name).name;
       return null;
     }),
   },

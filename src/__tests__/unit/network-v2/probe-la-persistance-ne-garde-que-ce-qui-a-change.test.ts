@@ -51,6 +51,7 @@
  */
 import { describe, it, expect, beforeEach } from 'vitest';
 import { createDevice, Logger, MACAddress, IPAddress, SubnetMask, type Equipment } from '@/network';
+import type { Firewall } from '@/network/devices/firewall/Firewall';
 import { LinuxPC } from '@/network/devices/LinuxPC';
 import { WindowsPC } from '@/network/devices/WindowsPC';
 import { CiscoRouter } from '@/network/devices/CiscoRouter';
@@ -95,6 +96,14 @@ describe('a machine nobody touched writes nothing it was provisioned with', () =
     });
   }
 
+  it('an ASA whose hostname changed reopens with the serial number of its hardware', async () => {
+    const fw = createDevice('firewall-cisco', 10, 20) as Firewall;
+    const serial = fw.serialNumber();
+    for (const line of ['enable', 'configure terminal', 'hostname EDGE']) await fw.executeCommand(line);
+    const { byName } = await roundTrip([fw]);
+    expect((byName('EDGE') as Firewall).serialNumber()).toBe(serial);
+  });
+
   it('witness: a fresh machine exported then reopened still has its whole image', async () => {
     const pc = new LinuxPC('linux-pc', 'PC1');
     const { byName } = await roundTrip([pc]);
@@ -131,7 +140,7 @@ describe('what changed is written, and comes back', () => {
     const { json, byName } = await roundTrip([pc]);
     const entry = json.devices[0];
     expect((entry.files as { path: string }[]).map((f) => f.path).sort()).toEqual(['/etc/issue', '/srv/lab/note.txt']);
-    expect(entry.removedPaths).toEqual(['/etc/skel/.profile', '/etc/systemd/system/multi-user.target.wants/cron.service']);
+    expect(entry.removedPaths).toEqual(['/etc/skel/.profile', ...[2, 3, 4, 5].map((level) => `/etc/rc${level}.d/S01cron`), '/etc/systemd/system/multi-user.target.wants/cron.service']);
     expect((entry.linuxServices as { name: string }[]).map((s) => s.name)).toEqual(['cron']);
 
     const reopened = byName('PC1') as LinuxPC;
@@ -140,6 +149,7 @@ describe('what changed is written, and comes back', () => {
     expect(await reopened.executeCommand('ls /etc/skel/.profile')).toContain('No such file');
     expect(await reopened.executeCommand('ls /etc/skel/.bashrc')).toContain('.bashrc');
     expect(await reopened.executeCommand('systemctl is-enabled cron')).toContain('disabled');
+    expect(await reopened.executeCommand('ls /etc/rc2.d')).toContain('K01cron');
     expect(await reopened.executeCommand('systemctl is-enabled ssh')).toContain('enabled');
   });
 
@@ -288,10 +298,10 @@ describe('Oracle writes the schema objects that differ from a fresh database, an
     'CREATE UNIQUE INDEX scott.ux_lab ON scott.dept (dname)',
     'CREATE SYNONYM scott.syn_emp FOR scott.emp',
     'CREATE PUBLIC SYNONYM pub_dept FOR scott.dept',
-    'CREATE OR REPLACE FUNCTION scott.f_plus (x IN NUMBER, y IN NUMBER) RETURN NUMBER AS BEGIN RETURN x + y; END',
-    'CREATE OR REPLACE PACKAGE scott.pkg_lab AS FUNCTION g RETURN NUMBER; END pkg_lab',
-    'CREATE OR REPLACE PACKAGE BODY scott.pkg_lab AS FUNCTION g RETURN NUMBER IS BEGIN RETURN 7; END; END pkg_lab',
-    'CREATE OR REPLACE TRIGGER scott.t_lab BEFORE INSERT ON scott.dept FOR EACH ROW BEGIN NULL; END',
+    'CREATE OR REPLACE FUNCTION scott.f_plus (x IN NUMBER, y IN NUMBER) RETURN NUMBER AS BEGIN RETURN x + y; END;',
+    'CREATE OR REPLACE PACKAGE scott.pkg_lab AS FUNCTION g RETURN NUMBER; END pkg_lab;',
+    'CREATE OR REPLACE PACKAGE BODY scott.pkg_lab AS FUNCTION g RETURN NUMBER IS BEGIN RETURN 7; END; END pkg_lab;',
+    'CREATE OR REPLACE TRIGGER scott.t_lab BEFORE INSERT ON scott.dept FOR EACH ROW BEGIN NULL; END;',
   ];
 
   async function labServer() {
@@ -326,7 +336,7 @@ describe('Oracle writes the schema objects that differ from a fresh database, an
     expect(cell("SELECT index_name FROM all_indexes WHERE owner = 'SCOTT' AND index_name IN ('IX_LAB', 'UX_LAB') ORDER BY 1"))
       .toBe('[["IX_LAB"],["UX_LAB"]]');
     expect(db.storage.getAllSynonyms().map((x) => `${x.owner}.${x.name}->${x.tableOwner}.${x.tableName}`).sort())
-      .toEqual(['PUBLIC.PUB_DEPT->SCOTT.DEPT', 'SCOTT.SYN_EMP->SCOTT.EMP']);
+      .toEqual(['PUBLIC.PLAN_TABLE->SYS.PLAN_TABLE$', 'PUBLIC.PUB_DEPT->SCOTT.DEPT', 'SCOTT.SYN_EMP->SCOTT.EMP']);
     expect(cell('SELECT COUNT(*) FROM scott.syn_emp')).toBe(cell('SELECT COUNT(*) FROM scott.emp'));
     expect(cell('SELECT COUNT(*) FROM pub_dept')).toBe(cell('SELECT COUNT(*) FROM scott.dept'));
     expect(cell('SELECT scott.f_plus(2, 3) FROM dual')).toBe('[[5]]');
@@ -370,7 +380,7 @@ describe('what Oracle writes is enough to rebuild each object exactly', () => {
       'CREATE BITMAP INDEX scott.i2 ON scott.emp (job)',
       'CREATE INDEX scott.i3 ON scott.emp (deptno, job)',
       'CREATE OR REPLACE TRIGGER scott.tw AFTER UPDATE ON scott.emp FOR EACH ROW WHEN (NEW.sal > 100) BEGIN NULL; END',
-      'CREATE OR REPLACE PROCEDURE scott.pp (a IN NUMBER, b OUT VARCHAR2) AS BEGIN b := TO_CHAR(a); END',
+      'CREATE OR REPLACE PROCEDURE scott.pp (a IN NUMBER, b OUT VARCHAR2) AS BEGIN b := TO_CHAR(a); END;',
     ]) source.executeSql(sys, statement);
 
     const delta = captureOracleDelta(source, factoryDatabase())!;

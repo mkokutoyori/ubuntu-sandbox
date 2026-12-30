@@ -76,7 +76,8 @@ async function buildTwoPromotedDcs(page: Page): Promise<{ dc1Id: string; dc2Id: 
   await openTerminal(page, dc1Id);
   await typeCmdIn(page, dc1Id, 'powershell');
   await typeCmdIn(page, dc1Id, 'Install-WindowsFeature -Name AD-Domain-Services -IncludeManagementTools -IncludeAllSubFeature -Restart:$false');
-  await typeCmdIn(page, dc1Id, 'Install-ADDSForest -DomainName "mandeng.lan" -DomainNetBiosName "MANDENG" -SafeModeAdministratorPassword (ConvertTo-SecureString "DSRM@Mandeng2025!" -AsPlainText -Force) -Force:$true');
+  await typeCmdIn(page, dc1Id, 'net user Administrator "DSRM@Mandeng2025!"');
+  await typeCmdIn(page, dc1Id, 'Install-ADDSForest -DomainName "mandeng.lan" -DomainNetBiosName "MANDENG" -SafeModeAdministratorPassword (ConvertTo-SecureString "DSRM@Mandeng2025!" -AsPlainText -Force) -NoRebootOnCompletion -Force:$true');
   await page.waitForTimeout(500);
 
   await openTerminal(page, dc2Id);

@@ -38,7 +38,8 @@ export type DescribedObject =
   | { readonly kind: 'missing'; readonly error: string };
 
 export function describeObject(...request: Parameters<typeof describedAsStored>): DescribedObject {
-  const described = describedAsStored(...request);
+  const executor = request[1];
+  const described = executor === null ? describedAsStored(...request) : executor.withinSessionTables(() => describedAsStored(...request));
   switch (described.kind) {
     case 'columns': return { ...described, columns: described.columns.map((column) => ({ ...column, name: writtenName(column.name) })) };
     case 'package': return { ...described, members: described.members.map(withWrittenParameters) };
@@ -63,8 +64,17 @@ function describedAsStored(
   const schema = parts.length === 2 ? identifierNamed(parts[0]) : currentSchema;
   const name = identifierNamed(parts[parts.length - 1]);
 
+  if (db.storage.getTableMeta(schema, name)?.columns.some(column => String(column.dataType.name) === '')) return { kind: 'missing', error: ORACLE_ERRORS.ORA_24372 };
   const columns = relationColumns(db, executor, schema, name);
   if (columns !== null) return { kind: 'columns', columns };
+
+  const behindSynonym = (synonym: { readonly tableOwner: string; readonly tableName: string }): DescribedObject => {
+    const key = `${schema}.${name}`;
+    if (followed.has(key)) return { kind: 'circular-synonym' };
+    return describeObject(db, executor, currentSchema, `${synonym.tableOwner}.${synonym.tableName}`, new Set([...followed, key]));
+  };
+  const privateSynonym = db.storage.getAllSynonyms().find(synonym => !synonym.isPublic && synonym.name.toUpperCase() === name && synonym.owner.toUpperCase() === schema);
+  if (privateSynonym?.dbLink === undefined && privateSynonym !== undefined) return behindSynonym(privateSynonym);
 
   const displayed = (subprogram: { readonly returnType?: string; readonly parameters: readonly DescribedArgument[] }): { returnType?: string; parameters: DescribedArgument[] } => {
     const columnsOf = (relation: string): readonly DescribedColumn[] => {
@@ -101,7 +111,7 @@ function describedAsStored(
     };
   }
 
-  const dictionary = dictionaryColumns(db, currentSchema, schema, name);
+  const dictionary = schema === 'PUBLIC' ? null : dictionaryColumns(db, currentSchema, schema, name);
   if (dictionary !== null) return { kind: 'columns', columns: dictionary };
 
   const objectType = db.instance.types.getObjectTypes().find(candidate => candidate.owner === schema && candidate.typeName === name && candidate.typeCode === 'OBJECT');
@@ -117,19 +127,15 @@ function describedAsStored(
   }
 
   const builtin = builtinPackageSpec(name);
-  if (builtin !== null && (parts.length === 1 ? schema === 'SYS' || builtin.hasPublicSynonym : schema === 'SYS')
-    && db.catalog.canDescribeSysPackage(executor?.getContext().currentUser ?? currentSchema, name, builtin.grantees)) {
-    return { kind: 'package', members: builtin.members };
+  if (builtin !== null && (parts.length === 1 ? schema === 'SYS' || builtin.hasPublicSynonym : schema === 'SYS')) {
+    if (db.catalog.canExecuteSysPackage(executor?.getContext().currentUser ?? currentSchema, name)) return { kind: 'package', members: builtin.members };
+    if (parts.length === 1) return { kind: 'missing', error: oracleError(ORACLE_ERRORS.ORA_04043, `"SYS"."${name}"`) };
   }
 
   if (db.storage.getSequence(schema, name)) return { kind: 'sequence' };
 
-  const synonym = db.storage.getAllSynonyms().find(s => s.name.toUpperCase() === name && (s.isPublic || s.owner.toUpperCase() === schema));
-  if (synonym && synonym.dbLink === undefined) {
-    const key = `${schema}.${name}`;
-    if (followed.has(key)) return { kind: 'circular-synonym' };
-    return describeObject(db, executor, currentSchema, `${synonym.tableOwner}.${synonym.tableName}`, new Set([...followed, key]));
-  }
+  const publicSynonym = db.storage.getAllSynonyms().find(synonym => synonym.isPublic && synonym.name.toUpperCase() === name);
+  if (publicSynonym?.dbLink === undefined && publicSynonym !== undefined) return behindSynonym(publicSynonym);
 
   return {
     kind: 'missing',
@@ -158,6 +164,8 @@ export function describedColumnsTable(cols: ReadonlyArray<DescribedColumn>, line
       typeStr = col.type;
     } else if (col.type.startsWith('TIMESTAMP') && col.precision !== undefined) {
       typeStr = col.type.replace('TIMESTAMP', `TIMESTAMP(${col.precision})`);
+    } else if (col.precision === 0 && /CHAR/.test(col.type)) {
+      typeStr = col.type;
     } else if (col.precision !== undefined) {
       if (col.scale !== undefined && col.scale !== 0) typeStr += `(${col.precision},${col.scale})`;
       else typeStr += col.charSemantics ? `(${col.precision} CHAR)` : `(${col.precision})`;
@@ -165,6 +173,7 @@ export function describedColumnsTable(cols: ReadonlyArray<DescribedColumn>, line
       typeStr += col.scale === 0 ? '(38)' : `(38,${col.scale})`;
     }
     if (col.type === 'UROWID' && (col.precision === undefined || col.precision === 4000)) typeStr = 'ROWID';
+    if (col.encrypted === true) typeStr += ' ENCRYPT';
     const prefix = numbered ? `${String(lineNumber).padStart(5)}      ` : ' ';
     const typeLines = Array.from({ length: Math.max(1, Math.ceil(typeStr.length / typeWidth)) }, (_, i) => typeStr.slice(i * typeWidth, (i + 1) * typeWidth));
     output.push(`${prefix}${padToWidth(col.name, shownNameWidth + 1)}${padToWidth(nullable, 9)}${typeLines[0]}`);

@@ -1,6 +1,7 @@
 import { applyMode, compileMode } from '../ChmodMode';
 import { getoptDiagnostic, shortOptions, type LongOption } from '../commands/Getopt';
 import { actorOf, type ShellContext } from '../LinuxFileCommands';
+import { strerror } from '@/network/core/Errno';
 import { Streams, docsResult, quoteShell, usageFailure, type CoreutilsRun } from './CoreutilsKit';
 
 const LONG_OPTIONS: readonly LongOption[] = [
@@ -42,12 +43,11 @@ export function runMkfifo(ctx: ShellContext, args: readonly string[]): Coreutils
       streams.diagnostic(`mkfifo: cannot create fifo ${quoteShell(operand)}: ${reason}`);
       streams.exitCode = 1;
     };
-    if (path.lexists()) { fail('File exists'); continue; }
-    const parent = path.parent().inode();
-    if (parent === null) { fail('No such file or directory'); continue; }
-    if (parent.type !== 'directory') { fail('Not a directory'); continue; }
-    if (ctx.uid !== 0 && !path.parent().isWritableDir()) { fail('Permission denied'); continue; }
-    if (!ctx.vfs.createFifo(path.value, mode, ctx.uid, ctx.gid)) fail('No such file or directory');
+    if (path.entry().lexists()) { fail('File exists'); continue; }
+    const unreachable = path.traversalRefusal() ?? (path.namedAsDirectory ? path.absence() : null);
+    if (unreachable !== null) { fail(unreachable); continue; }
+    if (!path.acceptsCreation()) { fail('Permission denied'); continue; }
+    if (!ctx.vfs.createFifo(path.value, mode, ctx.uid, ctx.gid)) fail(strerror(ctx.vfs.writeErrno));
   }
   return streams.result();
 }

@@ -1,13 +1,23 @@
 import {
-  OPENSSL_CIPHER_TABLE, type OpensslCipherEntry, type OpensslEnc,
+  OPENSSL_CIPHER_TABLE, type OpensslCipherEntry, type OpensslEnc, type OpensslKeyExchange,
 } from './opensslCipherTable';
 
 const K_RSA = 0x01;
 const K_DHE = 0x02;
 const K_ECDHE = 0x04;
+const K_PSK = 0x08;
+const K_SRP = 0x20;
+const K_RSA_PSK = 0x40;
+const K_ECDHE_PSK = 0x80;
+const K_DHE_PSK = 0x100;
+const K_ANY_PSK = K_PSK | K_RSA_PSK | K_ECDHE_PSK | K_DHE_PSK;
 
 const A_RSA = 0x01;
+const A_DSS = 0x02;
+const A_NULL = 0x04;
 const A_ECDSA = 0x08;
+const A_PSK = 0x10;
+const A_SRP = 0x40;
 
 const E_3DES = 0x00000002;
 const E_AES128 = 0x00000040;
@@ -29,13 +39,15 @@ const E_ARIAGCM = E_ARIA128GCM | E_ARIA256GCM;
 const E_AESGCM = E_AES128GCM | E_AES256GCM;
 const E_AESCCM = E_AES128CCM | E_AES256CCM | E_AES128CCM8 | E_AES256CCM8;
 const E_AES = E_AES128 | E_AES256 | E_AESGCM | E_AESCCM;
-const E_CBC = E_3DES | E_CAMELLIA;
+const E_CBC = E_3DES | E_AES128 | E_AES256 | E_CAMELLIA;
 
+const M_MD5 = 0x01;
 const M_SHA1 = 0x02;
 const M_SHA256 = 0x10;
 const M_SHA384 = 0x20;
 const M_AEAD = 0x40;
 
+const S_NONE = 0x01;
 const S_LOW = 0x02;
 const S_MEDIUM = 0x04;
 const S_HIGH = 0x08;
@@ -54,14 +66,16 @@ const ENC_BITS: Readonly<Record<OpensslEnc, number>> = {
   '3DES': E_3DES, AES128: E_AES128, AES256: E_AES256, AES128GCM: E_AES128GCM, AES256GCM: E_AES256GCM,
   AES128CCM: E_AES128CCM, AES256CCM: E_AES256CCM, AES128CCM8: E_AES128CCM8, AES256CCM8: E_AES256CCM8,
   CHACHA20: E_CHACHA20, CAMELLIA128: E_CAMELLIA128, CAMELLIA256: E_CAMELLIA256,
-  ARIA128GCM: E_ARIA128GCM, ARIA256GCM: E_ARIA256GCM,
+  ARIA128GCM: E_ARIA128GCM, ARIA256GCM: E_ARIA256GCM, NULL: E_NULL,
 };
 
-const MKEY_BITS = { RSA: K_RSA, DHE: K_DHE, ECDHE: K_ECDHE } as const;
-const AUTH_BITS = { RSA: A_RSA, ECDSA: A_ECDSA } as const;
-const MAC_BITS = { SHA1: M_SHA1, SHA256: M_SHA256, SHA384: M_SHA384, AEAD: M_AEAD } as const;
+const MKEY_BITS = {
+  RSA: K_RSA, DHE: K_DHE, ECDHE: K_ECDHE, PSK: K_PSK, RSAPSK: K_RSA_PSK, DHEPSK: K_DHE_PSK, ECDHEPSK: K_ECDHE_PSK, SRP: K_SRP,
+} as const;
+const AUTH_BITS = { RSA: A_RSA, ECDSA: A_ECDSA, DSS: A_DSS, NULL: A_NULL, PSK: A_PSK, SRP: A_SRP } as const;
+const MAC_BITS = { MD5: M_MD5, SHA1: M_SHA1, SHA256: M_SHA256, SHA384: M_SHA384, AEAD: M_AEAD } as const;
 const MIN_TLS_VALUE = { SSL3: SSL3_VERSION, TLS1: TLS1_VERSION, TLS1_2: TLS1_2_VERSION } as const;
-const FLAG_BITS = { LOW: S_LOW, MEDIUM: S_MEDIUM, HIGH: S_HIGH, FIPS: S_FIPS, NOT_DEFAULT: S_NOT_DEFAULT } as const;
+const FLAG_BITS = { NONE: S_NONE, LOW: S_LOW, MEDIUM: S_MEDIUM, HIGH: S_HIGH, FIPS: S_FIPS, NOT_DEFAULT: S_NOT_DEFAULT } as const;
 
 export interface OpensslCipher {
   readonly entry: OpensslCipherEntry;
@@ -89,6 +103,8 @@ function toCipher(entry: OpensslCipherEntry): OpensslCipher {
 }
 
 export const ALL_CIPHERS: readonly OpensslCipher[] = OPENSSL_CIPHER_TABLE.map(toCipher);
+
+export const isCompiledIn = ({ enc }: OpensslCipher): boolean => (enc & E_3DES) === 0;
 
 export interface Tls13Cipher {
   readonly name: string;
@@ -122,10 +138,11 @@ interface Alias {
 }
 
 const NOT_ENULL = (~E_NULL) >>> 0;
-const NOT_ANULL = (~0x04) >>> 0;
+const NOT_ANULL = (~A_NULL) >>> 0;
 
 const GROUP_ALIASES: readonly Alias[] = [
   { name: 'ALL', enc: NOT_ENULL },
+  { name: 'COMPLEMENTOFALL', enc: E_NULL },
   { name: 'COMPLEMENTOFDEFAULT', algoStrength: S_NOT_DEFAULT },
   { name: 'kRSA', mkey: K_RSA },
   { name: 'kEDH', mkey: K_DHE },
@@ -134,15 +151,31 @@ const GROUP_ALIASES: readonly Alias[] = [
   { name: 'kEECDH', mkey: K_ECDHE },
   { name: 'kECDHE', mkey: K_ECDHE },
   { name: 'ECDH', mkey: K_ECDHE },
+  { name: 'kPSK', mkey: K_PSK },
+  { name: 'kRSAPSK', mkey: K_RSA_PSK },
+  { name: 'kECDHEPSK', mkey: K_ECDHE_PSK },
+  { name: 'kDHEPSK', mkey: K_DHE_PSK },
+  { name: 'kSRP', mkey: K_SRP },
   { name: 'aRSA', auth: A_RSA },
+  { name: 'aDSS', auth: A_DSS },
+  { name: 'DSS', auth: A_DSS },
+  { name: 'aNULL', auth: A_NULL },
   { name: 'aECDSA', auth: A_ECDSA },
   { name: 'ECDSA', auth: A_ECDSA },
+  { name: 'aPSK', auth: A_PSK },
+  { name: 'aSRP', auth: A_SRP },
   { name: 'EDH', mkey: K_DHE, auth: NOT_ANULL },
   { name: 'DHE', mkey: K_DHE, auth: NOT_ANULL },
   { name: 'EECDH', mkey: K_ECDHE, auth: NOT_ANULL },
   { name: 'ECDHE', mkey: K_ECDHE, auth: NOT_ANULL },
+  { name: 'NULL', enc: E_NULL },
   { name: 'RSA', mkey: K_RSA, auth: A_RSA },
+  { name: 'ADH', mkey: K_DHE, auth: A_NULL },
+  { name: 'AECDH', mkey: K_ECDHE, auth: A_NULL },
+  { name: 'PSK', mkey: K_ANY_PSK },
+  { name: 'SRP', mkey: K_SRP },
   { name: '3DES', enc: E_3DES },
+  { name: 'eNULL', enc: E_NULL },
   { name: 'AES128', enc: E_AES128 | E_AES128GCM | E_AES128CCM | E_AES128CCM8 },
   { name: 'AES256', enc: E_AES256 | E_AES256GCM | E_AES256CCM | E_AES256CCM8 },
   { name: 'AES', enc: E_AES },
@@ -158,6 +191,7 @@ const GROUP_ALIASES: readonly Alias[] = [
   { name: 'ARIA', enc: E_ARIAGCM },
   { name: 'ARIAGCM', enc: E_ARIAGCM },
   { name: 'CBC', enc: E_CBC },
+  { name: 'MD5', mac: M_MD5 },
   { name: 'SHA1', mac: M_SHA1 },
   { name: 'SHA', mac: M_SHA1 },
   { name: 'SHA256', mac: M_SHA256 },
@@ -170,6 +204,7 @@ const GROUP_ALIASES: readonly Alias[] = [
   { name: 'MEDIUM', algoStrength: S_MEDIUM },
   { name: 'HIGH', algoStrength: S_HIGH },
   { name: 'FIPS', enc: NOT_ENULL, algoStrength: S_FIPS },
+  { name: 'EDH-DSS-DES-CBC3-SHA', mkey: K_DHE, auth: A_DSS, enc: E_3DES, mac: M_SHA1, algoStrength: S_HIGH | S_FIPS },
   { name: 'EDH-RSA-DES-CBC3-SHA', mkey: K_DHE, auth: A_RSA, enc: E_3DES, mac: M_SHA1, algoStrength: S_HIGH | S_FIPS },
 ];
 
@@ -446,7 +481,7 @@ function parseTls13(list: string, available: (cipher: Tls13Cipher) => boolean): 
 }
 
 export function createCipherList(ruleString: string, options: CipherListOptions = {}): CipherListResult {
-  const available = options.isAvailable ?? (() => true);
+  const available = options.isAvailable ?? isCompiledIn;
   const nodes: Node[] = [...ALL_CIPHERS].sort((left, right) => right.id - left.id).filter(available).map((cipher) => ({ cipher, active: false, prev: null, next: null }));
   const chain: Chain = { head: null, tail: null };
   nodes.forEach((node, index) => {
@@ -464,10 +499,10 @@ export function createCipherList(ruleString: string, options: CipherListOptions 
   add({ enc: E_CHACHA20 });
   add({ enc: (E_AES ^ E_AESGCM) >>> 0 });
   add({});
-  add({ mac: 0x01 }, Rule.Order);
-  add({ auth: 0x04 }, Rule.Order);
+  add({ mac: M_MD5 }, Rule.Order);
+  add({ auth: A_NULL }, Rule.Order);
   add({ mkey: K_RSA }, Rule.Order);
-  add({ mkey: 0x08 }, Rule.Order);
+  add({ mkey: K_PSK }, Rule.Order);
   add({ enc: 0x04 }, Rule.Order);
   strengthSort(chain);
   add({ minTls: TLS1_2_VERSION }, Rule.Bump);
@@ -491,8 +526,18 @@ export function createCipherList(ruleString: string, options: CipherListOptions 
   const ciphers: OpensslCipher[] = [];
   for (let node = chain.head; node; node = node.next) if (node.active) ciphers.push(node.cipher);
   if (ciphers.length === 0) return { ok: false, error: openSslErrorText('no cipher match'), reason: 'no cipher match' };
+  if (options.tls13Suites !== undefined && options.tls13Suites !== '' && parseTls13(options.tls13Suites, () => true).length === 0) {
+    return { ok: false, error: openSslErrorText('no cipher match'), reason: 'no cipher match' };
+  }
   const tls13 = parseTls13(options.tls13Suites ?? DEFAULT_TLS13_CIPHERSUITES, options.isTls13Available ?? (() => true));
   return { ok: true, ciphers, tls13, securityLevel: context.securityLevel };
+}
+
+const DISTRIBUTION_SECURITY_LEVEL = 2;
+
+export function securityLevelOf(cipherString: string | null): number {
+  const list = createCipherList(cipherString ?? 'DEFAULT');
+  return (list.ok === false ? null : list.securityLevel) ?? DISTRIBUTION_SECURITY_LEVEL;
 }
 
 export function protocolString(minTls: number): string {
@@ -514,13 +559,18 @@ const ENC_LABEL: Readonly<Record<OpensslEnc, string>> = {
   '3DES': '3DES(168)', AES128: 'AES(128)', AES256: 'AES(256)', AES128GCM: 'AESGCM(128)', AES256GCM: 'AESGCM(256)',
   AES128CCM: 'AESCCM(128)', AES256CCM: 'AESCCM(256)', AES128CCM8: 'AESCCM8(128)', AES256CCM8: 'AESCCM8(256)',
   CHACHA20: 'CHACHA20/POLY1305(256)', CAMELLIA128: 'Camellia(128)', CAMELLIA256: 'Camellia(256)',
-  ARIA128GCM: 'ARIAGCM(128)', ARIA256GCM: 'ARIAGCM(256)',
+  ARIA128GCM: 'ARIAGCM(128)', ARIA256GCM: 'ARIAGCM(256)', NULL: 'None',
 };
+
+export const requiresPreSharedKey = ({ mkey }: OpensslCipher): boolean => (mkey & K_ANY_PSK) !== 0;
+
+export const requiresSrp = ({ mkey }: OpensslCipher): boolean => mkey === K_SRP;
+
+const KX_LABEL: Readonly<Partial<Record<OpensslKeyExchange, string>>> = { DHE: 'DH', ECDHE: 'ECDH' };
 
 export function cipherDescription(cipher: OpensslCipher): string {
   const version = protocolString(cipher.minTls);
-  const kx = cipher.entry.mkey === 'RSA' ? 'RSA' : cipher.entry.mkey === 'DHE' ? 'DH' : 'ECDH';
-  return `${pad(cipher.name, 30)} ${pad(version, 7)} Kx=${pad(kx, 8)} Au=${pad(cipher.entry.auth, 5)} `
+  return `${pad(cipher.name, 30)} ${pad(version, 7)} Kx=${pad(KX_LABEL[cipher.entry.mkey] ?? cipher.entry.mkey, 8)} Au=${pad(cipher.entry.auth === 'NULL' ? 'None' : cipher.entry.auth, 5)} `
     + `Enc=${pad(ENC_LABEL[cipher.entry.enc], 22)} Mac=${pad(cipher.entry.mac, 4)}\n`;
 }
 

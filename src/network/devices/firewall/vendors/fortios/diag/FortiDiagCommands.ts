@@ -2,7 +2,7 @@ import { blockPoolsOf, isIppoolListView, renderAllPools, renderBlockPools } from
 import { LOG_FILTER_FIELDS } from '../log/logFilterFields';
 import { renderNetlinkInterfaceList } from './kernelViews';
 import { conserveModeLines, procMeminfoLines } from './systemLoad';
-import { renderArpKernelList, renderSslVpnLoginUsers, renderSslVpnSessions, sslVpnRowsOf } from './getViews';
+import { renderArpKernelList, renderSslVpnLoginUsers, renderSslVpnMonitor, sslVpnRowsOf } from './getViews';
 import {
   IPv6Address, type IPAddress, type IPv4Packet, type SubnetMask,
 } from '../../../../../core/types';
@@ -564,6 +564,7 @@ function diagnoseHa(rest: readonly string[], deps: FortiDiagDeps): string {
   if (rest[0] === 'checksum' && rest[1] === 'show') return renderHaChecksum(ha);
   if (rest[0] === 'checksum' && rest[1] === 'cluster') return renderHaChecksumCluster(ha);
   if (rest[0] === 'reset-uptime') { ha.resetUptime(); return ''; }
+  if (rest[0] === 'pingsvr-secondary-force-reset') { ha.forgivePingServers(); return ''; }
   return FortiMessages.unknownPath(`sys ha ${rest.join(' ')}`);
 }
 
@@ -905,7 +906,7 @@ function diagnoseDebug(rest: readonly string[], deps: FortiDiagDeps): string {
   if (rest[0] === 'enable') {
     deps.fw.getDhcpDebug().setEnabled(true);
     state.enabled = true;
-    const text = renderDebugFlow(deps.fw.recentTraces(), state, deps.vdom());
+    const text = state.traceCount > 0 ? renderDebugFlow(deps.fw.recentTraces(), state, deps.vdom()) : '';
     state.nextTraceId += Math.max(1, countTraces(text));
     return state.showConsole ? text : '';
   }
@@ -1130,10 +1131,7 @@ function renderSslMuxStatistics(tunnels: number): string {
 }
 
 function diagnoseSsl(rest: readonly string[], deps: FortiDiagDeps): string {
-  if (rest[0] === 'list') {
-    if (sslVpnRowsOf(deps.fw).length === 0) return '';
-    return [renderSslVpnLoginUsers(sslVpnRowsOf(deps.fw, 'web')), '', renderSslVpnSessions(sslVpnRowsOf(deps.fw, 'tunnel'))].join('\n');
-  }
+  if (rest[0] === 'list') return renderSslVpnMonitor(deps.fw);
   if (rest[0] === 'user-session') return renderSslVpnLoginUsers(sslVpnRowsOf(deps.fw));
   if (rest[0] === 'statistics') {
     const web = sslVpnRowsOf(deps.fw, 'web').length;
@@ -1224,7 +1222,7 @@ function diagnoseIke(rest: readonly string[], deps: FortiDiagDeps): string {
     if (rest[2] !== 'name' || rest[3] === undefined) {
       return FortiMessages.incomplete('`name <gateway>`');
     }
-    if (!tunnels.getPhase1(rest[3])) return FortiMessages.unknownKey(rest[3]);
+    if (!deps.fw.knowsIpsecGateway(rest[3])) return FortiMessages.unknownKey(rest[3]);
     deps.fw.clearIpsecGateway(rest[3]);
     return '';
   }
@@ -1261,7 +1259,7 @@ function diagnoseSniffer(rest: readonly string[], deps: FortiDiagDeps): string {
 
   const iface = rest[1];
   if (iface === undefined) return FortiMessages.incomplete('an interface name');
-  if (iface !== 'any' && deps.fw.getPort(iface) === undefined) {
+  if (iface !== 'any' && !deps.fw.capturesOn(iface)) {
     return FortiMessages.unknownKey(iface);
   }
 

@@ -1,0 +1,23 @@
+# C12
+Une entreprise vend pour 400, avec un coût des ventes de 240. Ses coûts montent de 5 %, et elle augmente ses prix de 2 %, à volume égal. Quelle est sa nouvelle marge brute, en % des ventes ?
++ {{= (408-252)/408*100 ; 1}} % | Les ventes passent à 400 × 1,02 = 408 et les coûts à 240 × 1,05 = 252 : (408 − 252) ÷ 408.
+- {{= 40 ; 1}} % | C'est la marge de départ.
+- {{= (408-240)/408*100 ; 1}} % | On a oublié la hausse des coûts.
+
+# C12
+Un analyste prévoit les ventes d'une chaîne à partir du nombre de magasins et des ventes par magasin. Quelle approche suit-il ?
++ Ascendante (*bottom-up*) | Il part des éléments de l'entreprise pour remonter vers le total.
+- Descendante (*top-down*) | Il partirait de l'économie ou du marché dans son ensemble.
+- Hybride | Il combinerait les deux points de vue.
+
+# C12
+Une mauvaise nouvelle paraît, et l'analyste abaisse à peine sa prévision. Quel biais le menace ?
++ Le conservatisme | Il reste ancré à sa première estimation.
+- La représentativité | Elle consiste à juger par ressemblance, en oubliant les fréquences réelles.
+- L'illusion de contrôle | Elle pousse à compliquer le modèle pour se rassurer.
+
+# C12
+Sur quel horizon prévoir explicitement les résultats d'un sidérurgiste très cyclique ?
++ Au moins un cycle économique complet | On évite ainsi de prolonger un sommet ou un creux.
+- Le prochain trimestre seulement | Il ne dirait rien du niveau normal des bénéfices.
+- La plus longue durée possible, sans valeur terminale | La précision des années lointaines est illusoire.

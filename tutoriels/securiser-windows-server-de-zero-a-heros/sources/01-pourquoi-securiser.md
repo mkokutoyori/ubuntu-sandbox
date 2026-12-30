@@ -70,11 +70,11 @@ Nous sommes sur `PC-PIRATE`, une machine branchée « sur Internet », de l'autr
 
 Ce serveur laisse ouvertes cinq portes bien connues : `135` (les appels de procédure distante de Windows), `139` et `445` (le partage de fichiers), `5985` (l'administration à distance par PowerShell, nous y viendrons au chapitre 14) et surtout `3389`, le **Bureau à distance** : c'est la porte par laquelle un administrateur se connecte « comme s'il était devant la machine », et c'est la favorite des robots.
 
-Deuxième étape : interroger le partage de fichiers. Il faut un compte. Dans la vraie vie, l'attaquant en trouve un par hameçonnage, par un mot de passe qui a fuité sur un autre site, ou en les essayant tous. Ici, supposons qu'il ait obtenu celui de Marie, la comptable : `marie`, mot de passe `Compta2020`. Que voit-il ?
+Deuxième étape : interroger le partage de fichiers. Il faut un compte. Dans la vraie vie, l'attaquant en trouve un par hameçonnage (un faux courriel qui pousse à le donner), par un mot de passe qui a fuité sur un autre site, ou en les essayant tous. Ici, supposons qu'il ait obtenu celui de Marie, la comptable : `marie`, mot de passe `Compta2020`. Que voit-il ?
 
 {{step:ch01-liste-partages}}
 
-Le partage `Compta` est là, avec les partages administratifs `C$` et `IPC$` que Windows crée tout seul (nous y reviendrons au chapitre 8). Reste à essayer le compte `Administrator`, avec le mot de passe devinable qui a causé tous les malheurs du cabinet, et à emporter le fichier des clients :
+Le partage `Compta` est là, avec les partages administratifs `ADMIN$`, `C$` et `IPC$` que Windows crée tout seul (nous y reviendrons au chapitre 8). Reste à essayer le compte `Administrator`, avec le mot de passe devinable qui a causé tous les malheurs du cabinet, et à emporter le fichier des clients :
 
 {{step:ch01-vol}}
 

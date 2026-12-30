@@ -6,7 +6,7 @@
  *   vsz, rss, sz, %mem, psr, signals...  every digit replaced by '#', so the width and the alignment stay under test but the value does not
  *   stime, start, etime, %cpu, c         digits replaced by '#' (the clock and the scheduler differ)
  *   tty                                  pts/N seen as pts/0
- *   the shell row                        owner root, ppid 0, command <shell> (the lab shell is `bash /tmp/<script>`, the machine's is a login shell)
+ *   the shell row                        owner root, ppid 0, command <shell> (the lab shell is `bash /tmp/<script>`, the machine's is `bash` or `-bash`)
  *   rows the namespace would not show    dropped on the simulator side, except the highest pid (the ps that is running)
  */
 import { FORMAT_ARRAY } from '@/network/devices/linux/commands/system/ps/PsFormatTable';
@@ -28,7 +28,7 @@ const OWNER_COLUMNS: ReadonlySet<string> = new Set([
 const HEADER_LINE = /^[ A-Z0-9%:_/-]*[A-Z][ A-Z0-9%:_/-]*$/;
 const KNOWN_HEADS: ReadonlySet<string> = new Set(FORMAT_ARRAY.map((format) => format.head));
 const SHELL_COMMAND_PREFIXES = ['bash /tmp/', '-bash'];
-const LAB_SHELL_COMMAND = /^(bash \/tmp\/[\w.]+|-bash)$/;
+const LAB_SHELL_COMMAND = /^(bash \/tmp\/[\w.]+|-?bash)$/;
 const WARNING_LINE = /^warning: /;
 const TERMINATOR = /^(rc=|error:|Usage:|\s*$)/;
 const PS_INVOCATION = /(^|[;|&(]\s*|=('[^']*'|"[^"]*"|\S*)\s+)ps([\s;|&)]|$)/;

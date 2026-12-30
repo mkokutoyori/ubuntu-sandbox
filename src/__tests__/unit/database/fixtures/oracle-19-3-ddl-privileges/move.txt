@@ -1,0 +1,120 @@
+Tablespace created.
+alter database move datafile
+                           *
+ERROR at line 1:
+ORA-02236: invalid file name
+alter database move datafile 1 to
+                                *
+ERROR at line 1:
+ORA-02236: invalid file name
+alter database move datafile zorg to '/tmp/x.dbf'
+                             *
+ERROR at line 1:
+ORA-02236: invalid file name
+alter database move '/tmp/mvd_a.dbf' to '/tmp/x.dbf'
+                    *
+ERROR at line 1:
+ORA-00905: missing keyword
+alter database move tempfile 1 to '/tmp/x.dbf'
+                    *
+ERROR at line 1:
+ORA-00905: missing keyword
+alter database move datafile '/tmp/mvd_a.dbf' to '/tmp/x.dbf' zorg
+                                                              *
+ERROR at line 1:
+ORA-02231: missing or invalid option to ALTER DATABASE
+alter database move datafile '/tmp/mvd_a.dbf' to '/tmp/x.dbf' keep keep
+                                                                   *
+ERROR at line 1:
+ORA-02231: missing or invalid option to ALTER DATABASE
+alter database move datafile '/tmp/none.dbf' to '/tmp/x.dbf'
+*
+ERROR at line 1:
+ORA-01516: nonexistent log file, data file, or temporary file "/tmp/none.dbf" in the current container
+alter database move datafile '' to '/tmp/x.dbf'
+*
+ERROR at line 1:
+ORA-01516: nonexistent log file, data file, or temporary file "0" in the current container
+alter database move datafile '/tmp/mvd_a.dbf' to ''
+*
+ERROR at line 1:
+ORA-07202: sltln: invalid parameter to sltln.
+alter database move datafile '/tmp/mvd_a.dbf' to '/tmp/mvd_a.dbf'
+*
+ERROR at line 1:
+ORA-01524: cannot create data file as '/tmp/mvd_a.dbf' - file already part of database
+alter database move datafile '/tmp/mvd_a.dbf' to '/tmp'
+*
+ERROR at line 1:
+ORA-01119: error in creating database file '/tmp'
+ORA-27038: created file already exists
+Additional information: 1
+alter database move datafile '/tmp/mvd_a.dbf' to '/zorg/z.dbf'
+*
+ERROR at line 1:
+ORA-01119: error in creating database file '/zorg/z.dbf'
+ORA-27040: file create error, unable to create file
+Linux-x86_64 Error: 2: No such file or directory
+Additional information: 1
+alter database move datafile '/tmp/mvd_a.dbf' to '/usr/z.dbf'
+*
+ERROR at line 1:
+ORA-01119: error in creating database file '/usr/z.dbf'
+ORA-27040: file create error, unable to create file
+Linux-x86_64 Error: 13: Permission denied
+Additional information: 1
+alter database move datafile '/tmp/mvd_a.dbf' to '/root/z.dbf'
+*
+ERROR at line 1:
+ORA-01119: error in creating database file '/root/z.dbf'
+ORA-27037: unable to obtain file status
+Linux-x86_64 Error: 13: Permission denied
+Additional information: 4
+Tablespace altered.
+alter database move datafile '/tmp/mvd_a.dbf' to '/tmp/mvd_b.dbf'
+*
+ERROR at line 1:
+ORA-01135: file 12 accessed for DML/query is offline
+ORA-01110: data file 12: '/tmp/mvd_a.dbf'
+Tablespace altered.
+Tablespace altered.
+Database altered.
+Tablespace altered.
+Database altered.
+alter database move datafile '/tmp/mvd_c.dbf' to '/tmp/mvd_b.dbf'
+*
+ERROR at line 1:
+ORA-01119: error in creating database file '/tmp/mvd_b.dbf'
+ORA-27038: created file already exists
+Additional information: 1
+Database altered.
+Database altered.
+mvd_c.dbf
+oracle oinstall 640 5251072
+alter database rename file '/tmp/a1.dbf', '/tmp/a2.dbf' to '/tmp/b1.dbf'
+                                                                       *
+ERROR at line 1:
+ORA-02238: filename lists have different numbers of files
+alter database rename file 7 to '/tmp/b1.dbf'
+                           *
+ERROR at line 1:
+ORA-02236: invalid file name
+alter database rename file '/tmp/a1.dbf' '/tmp/b1.dbf'
+                                         *
+ERROR at line 1:
+ORA-00946: missing TO keyword
+alter database rename file '/tmp/a1.dbf' to '/tmp/b1.dbf'
+*
+ERROR at line 1:
+ORA-01511: error in renaming log/data files
+ORA-01516: nonexistent log file, data file, or temporary file "/tmp/a1.dbf" in the current container
+alter database datafile 0 offline
+*
+ERROR at line 1:
+ORA-00295: datafile/tempfile number 0 is invalid, must be between 1 and 100
+alter tablespace mt rename datafile '/tmp/a1.dbf' to '/tmp/b1.dbf'
+*
+ERROR at line 1:
+ORA-01525: error in renaming data files
+ORA-01522: file '/tmp/a1.dbf' to be renamed does not exist
+Tablespace dropped.

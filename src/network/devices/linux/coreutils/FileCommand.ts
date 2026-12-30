@@ -1,3 +1,4 @@
+import { strerror } from '@/network/core/Errno';
 import { shortOptions, getoptDiagnostic } from '../commands/Getopt';
 import { gnuOptionSet } from '../GnuOptionGuard';
 import { Streams, type CoreutilsRun } from './CoreutilsKit';
@@ -75,6 +76,8 @@ const EXCLUDABLE_TESTS: ReadonlySet<string> = new Set([
 const PARAMETERS: ReadonlySet<string> = new Set([
   'bytes', 'elf_notes', 'elf_phnum', 'elf_shnum', 'elf_shsize', 'encoding', 'indir', 'name', 'regex',
 ]);
+
+const NOT_FOUND = strerror('ENOENT');
 
 export interface FileDescribeOptions {
   readonly follow: boolean;
@@ -178,7 +181,7 @@ export function runFile(host: FileHost, args: readonly string[], stdin: string |
       const source = item.argument ?? '';
       const text = source === '-' ? (stdinConsumed ? '' : stdin ?? '') : host.readFile(source);
       if (source === '-') stdinConsumed = true;
-      if (text === null) return failure(`file: Cannot open \`${source}' (${host.readRefusal?.(source) ?? 'No such file or directory'})`, 1);
+      if (text === null) return failure(`file: Cannot open \`${source}' (${host.readRefusal?.(source) ?? NOT_FOUND})`, 1);
       listFiles.push(...text.replace(/\n$/, '').split('\n').filter((_, index, all) => !(all.length === 1 && text === '')).map((line) => line.split('\0')[0]));
     } else if (key === 'm') magicFiles = item.argument ?? '';
     else if (key === 'P') {
@@ -190,7 +193,9 @@ export function runFile(host: FileHost, args: readonly string[], stdin: string |
     else flags.add(key);
   }
   if (magicFiles !== null && !magicFiles.split(':').some((path) => host.exists(path))) {
-    return failure('file: could not find any valid magic files! (No such file or directory)', 1);
+    const unreached = magicFiles.split(':').map((path) => ({ path, reason: host.readRefusal?.(path) ?? NOT_FOUND })).find(({ reason }) => reason !== NOT_FOUND);
+    if (unreached !== undefined) return failure(`file: cannot read magic file \`${unreached.path}' (${unreached.reason}) (${unreached.reason})`, 1);
+    return failure(`file: could not find any valid magic files! (${NOT_FOUND})`, 1);
   }
   const names = [...listFiles, ...operands];
   if (names.length === 0) return usageFailure(null);
@@ -207,7 +212,7 @@ export function runFile(host: FileHost, args: readonly string[], stdin: string |
     const description = fromStream ? host.describeStream(stdin ?? '', options) : host.describe(name, options);
     let text: string;
     if (description === null) {
-      const absence = host.readRefusal?.(name) ?? 'No such file or directory';
+      const absence = host.readRefusal?.(name) ?? NOT_FOUND;
       text = strict ? `ERROR: cannot stat \`${name}' (${absence})` : `cannot open \`${name}' (${absence})`;
       if (strict) streams.exitCode = 1;
     } else if (flags.has('extension')) text = '???';

@@ -1,0 +1,13 @@
+# A11
+A patron buys EUR 30,000 in chips with cash, plays for ten minutes, and asks for a casino check. What is the main red flag?
++ Minimal gaming activity before cashing out | Le chèque du casino devient l'explication de l'argent.
+- The use of chips instead of cash at the gaming tables | C'est le fonctionnement normal d'un casino.
+- The short distance between the casino and the patron's hotel | Sans rapport avec l'origine des fonds.
+- A loss smaller than that of the other players that evening | La chance n'est pas un signal d'alerte.
+
+# A11
+How does a typical hawala transfer settle between two brokers?
++ Through later offsetting transactions between them | La dette se compense par un transfert inverse, une facture ou un paiement groupé.
+- Through an immediate wire between two correspondent banks | Le système existe justement en dehors de ce circuit.
+- Through a central clearing house run by the FATF | Le GAFI fixe des normes ; il ne compense aucun paiement.
+- Through physical delivery of the customer's own banknotes | Les billets du client restent chez le premier courtier.

@@ -17,6 +17,18 @@ export const AD_FUNCTIONAL_LEVELS: readonly AdFunctionalLevel[] = [
 export const DEFAULT_AD_FUNCTIONAL_LEVEL =
   AD_FUNCTIONAL_LEVELS[AD_FUNCTIONAL_LEVELS.length - 1];
 
+export function rankOfForestMode(forestMode: string): number {
+  return AD_FUNCTIONAL_LEVELS.find(l => l.forestMode.toLowerCase() === forestMode.trim().toLowerCase())?.rank ?? 0;
+}
+
+export function rankOfDomainMode(domainMode: string): number {
+  return AD_FUNCTIONAL_LEVELS.find(l => l.domainMode.toLowerCase() === domainMode.trim().toLowerCase())?.rank ?? 0;
+}
+
+export function functionalLevelOfRank(rank: number): AdFunctionalLevel | null {
+  return AD_FUNCTIONAL_LEVELS.find(l => l.rank === rank) ?? null;
+}
+
 export function parseAdFunctionalLevel(raw: string): AdFunctionalLevel | null {
   const token = raw.trim();
   if (token === '' || token.toLowerCase() === 'default') return DEFAULT_AD_FUNCTIONAL_LEVEL;
@@ -53,4 +65,5 @@ export interface AddsForestOptions {
   sysvolPath?: string;
   whatIf?: boolean;
   invocationId?: string;
+  administratorPassword?: string;
 }

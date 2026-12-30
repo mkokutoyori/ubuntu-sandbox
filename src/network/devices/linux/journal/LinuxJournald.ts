@@ -4,6 +4,7 @@ import { defaultJournaldSettings, JournaldServer, type JournaldHost, type Journa
 import { type JournalFileInfo, type VacuumResult, type VacuumSpec } from './JournalctlTool';
 import { type JournalRecord } from './JournalRecord';
 import { formatBytes, utf8 } from './JournalText';
+import type { JournalFormat } from './format/JournalLayout';
 import type { SealKey } from './seal/SealChain';
 import type { ForwardedMessage } from './JournalForwarders';
 import { concatBytes } from '@/crypto/encoding';
@@ -19,6 +20,7 @@ export interface JournaldPlatform {
   persistentStorage(): boolean;
   filesystem(): { sizeBytes: number; availableBytes: number };
   trustedClock(): boolean;
+  fileFormat?: JournalFormat;
   filesChanged?(): void;
   sealingKey?(): SealKey | null;
   schedule?(delayMs: number, callback: () => void): () => void;
@@ -63,6 +65,7 @@ export class LinuxJournald {
   private flushed = false;
   private kmsgSequence = 0;
   private unstoredSequence = 1;
+  private hearsAudit = true;
 
   constructor(private readonly platform: JournaldPlatform, settings: JournaldSettings = defaultJournaldSettings(), firstSeqnum = 1) {
     this.foundingBootId = platform.bootId();
@@ -89,8 +92,9 @@ export class LinuxJournald {
       persistent: () => platform.persistentStorage(),
       trustedClock: () => platform.trustedClock(),
       filesystem: () => platform.filesystem(),
-      fileIds: (stem, serial) => ({ fileId: hex128(`file:${this.foundingBootId}:${stem}:${serial}`), seqnumId: hex128(`seqnum:${this.foundingBootId}`), machineId: platform.machineId() }),
+      fileIds: (stem, serial) => ({ fileId: hex128(`file:${this.foundingBootId}:${stem}:${serial}`), seqnumId: hex128(`seqnum:${this.foundingBootId}`), machineId: platform.machineId(), bootId: this.bootId }),
       filesChanged: () => platform.filesChanged?.(),
+      format: platform.fileFormat,
       sealingKey: platform.sealingKey === undefined ? undefined : () => platform.sealingKey!(),
       schedule: platform.schedule === undefined ? undefined : (delayMs, callback) => platform.schedule!(delayMs, callback),
       announceSpace: (space) => this.spaceUsageMessage(space),
@@ -99,6 +103,14 @@ export class LinuxJournald {
 
   reconfigure(): void {
     this.storage.reconfigure();
+  }
+
+  awaitSavedFiles(): void {
+    this.storage.awaitSavedFiles();
+  }
+
+  get savedFilesAwaited(): boolean {
+    return this.storage.savedFilesAwaited;
   }
 
   adopt(onDisk: readonly JournalOnDisk[]): void {
@@ -115,6 +127,7 @@ export class LinuxJournald {
   }
 
   private forwardSyslog(priority: number, identifier: string | Uint8Array | null, message: Uint8Array, ucred: Ucred | null, tvUsec: number | null): void {
+    if (this.savedFilesAwaited) return;
     if (this.platform.forwardSyslog === undefined || this.platform.syslogTimestamp === undefined) return;
     const realtime = tvUsec !== null ? Math.floor(tvUsec) : this.realtimeNow();
     const ident = this.identifierOf(identifier, ucred);
@@ -143,6 +156,7 @@ export class LinuxJournald {
   }
 
   private store(items: Uint8Array[], priority: number, target: WriteTarget): void {
+    if (this.savedFilesAwaited) return;
     const realtime = this.realtimeNow();
     const monotonic = this.monotonicAt(realtime);
     const stored = target.stored ? this.storage.write(items, priority, target.uid, realtime, monotonic, this.bootId) : null;
@@ -197,18 +211,25 @@ export class LinuxJournald {
   }
 
   deliverSyslog(bytes: Uint8Array, ucred: Ucred | null, label: Uint8Array | null = null, tvUsec: number | null = null): void {
+    if (this.savedFilesAwaited) return;
     this.server.processSyslog(bytes, ucred, Math.floor(tvUsec ?? this.platform.nowUsec()), label);
   }
 
   deliverNative(bytes: Uint8Array, ucred: Ucred | null, label: Uint8Array | null = null, tvUsec: number | null = null): void {
+    if (this.savedFilesAwaited) return;
     this.server.processNative(bytes, ucred, Math.floor(tvUsec ?? this.platform.nowUsec()), label);
   }
+
+  listenToAudit(listening: boolean): void { this.hearsAudit = listening; }
+
+  deliverAudit(type: number, typeName: string | null, data: string): void { if (this.hearsAudit && !this.savedFilesAwaited) this.server.processAudit(type, typeName, data); }
 
   openStdoutStream(ucred: Ucred, label: Uint8Array | null = null): StdoutStream {
     return this.server.openStdoutStream(ucred, label);
   }
 
   deliverKernel(message: KernelMessage): void {
+    if (this.savedFilesAwaited) return;
     const escaped = Array.from(new TextEncoder().encode(message.message), byte => (byte >= 0x20 && byte < 0x7f && byte !== 0x5c ? String.fromCharCode(byte) : `\\x${byte.toString(16).padStart(2, '0')}`)).join('');
     const record = utf8(`${message.priority & 0x3ff},${message.serial ?? this.kmsgSequence++},${Math.floor(message.monotonicUsec)},-;${escaped}\n`);
     const run = (): void => this.server.processKmsg(record);
@@ -219,6 +240,10 @@ export class LinuxJournald {
   onRecord(listener: (record: JournalRecord) => void): () => void {
     this.listeners.add(listener);
     return () => { this.listeners.delete(listener); };
+  }
+
+  lastRecord(): JournalRecord | undefined {
+    return this.storage.lastRecord();
   }
 
   records(): readonly JournalRecord[] {

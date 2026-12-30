@@ -120,6 +120,7 @@ describe('les lignes d un lien de base traversent le reseau', () => {
     const shell = linked(client);
     const port = client.getPorts()[0];
 
+    shell.processLine('SELECT city FROM system.remote_marker@farlink;');
     const beforeOne = port.getCounters().bytesIn;
     shell.processLine('SELECT city FROM system.remote_marker@farlink;');
     const afterOne = port.getCounters().bytesIn;

@@ -33,7 +33,7 @@ test.describe('Complétion SQL*Plus et RMAN dans le vrai terminal', () => {
 
     await setLine(page, 'SHOW ');
     expect(await tab(page)).toBe('SHOW ');
-    expect(await termText(page)).toMatch(/USER\s+CON_NAME/);
+    expect(await termText(page)).toMatch(/CON_ID\s+CON_NAME/);
 
     await setLine(page, 'SELECT * FROM employees WHERE sal');
     expect(await tab(page)).toBe('SELECT * FROM employees WHERE SALARY');

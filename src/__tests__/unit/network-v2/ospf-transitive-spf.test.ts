@@ -42,7 +42,7 @@ describe('OSPF — transitive SPF after later neighbours appear', () => {
     await cfg(r3, [
       'enable', 'configure terminal',
       'interface GigabitEthernet0/0', 'ip address 10.0.3.1 255.255.255.0', 'no shutdown', 'exit',
-      'interface GigabitEthernet0/1', 'ip address 10.23.23.3 255.255.255.252', 'no shutdown', 'exit',
+      'interface GigabitEthernet0/1', 'ip address 10.23.23.1 255.255.255.252', 'no shutdown', 'exit',
       'router ospf 1', 'router-id 3.3.3.3',
       'network 10.0.3.0 0.0.0.255 area 0', 'network 10.23.23.0 0.0.0.3 area 0', 'end',
     ]);

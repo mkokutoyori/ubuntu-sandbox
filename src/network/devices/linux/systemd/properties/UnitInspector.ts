@@ -2,13 +2,14 @@ import type { ServiceUnit, UnitFileFragment } from '../../LinuxServiceManager';
 import type { LinuxService } from '../../service/LinuxService';
 import { assignmentsOf } from '../ConfigFiles';
 import { controlGroupOfUnit, sliceOfUnit } from '../ControlGroups';
-import { fullUnitName, unitSuffix } from '../DependencyGraph';
+import { fullUnitName, unitSuffix, unitName } from '../DependencyGraph';
+import type { OrderedUnits } from '../UnitOrdering';
 import { systemdClock, type SystemdClock, type TimestampStyle } from '../SystemdTime';
 import type { TimerView } from '../TimerUnits';
 import type { ManagerFacts } from './ManagerProperties';
 import { resourceControlOf, type MachineLimits, type ResourceControl } from './ResourceControl';
 import { requiredMounts, type UnitFacts, type UnitLoadState, type UnitUsage } from './UnitProperties';
-import { UnitRelations } from './UnitRelations';
+import { UnitRelations, type LinkedUnits } from './UnitRelations';
 import { UnitSettingReader } from './UnitSettingReader';
 
 const MAINTENANCE_TARGETS: ReadonlySet<string> = new Set(['rescue.target', 'emergency.target']);
@@ -26,6 +27,7 @@ export interface InspectedProcess {
 export interface InspectedMachine {
   readonly limits: MachineLimits;
   hostname(): string;
+  readonly cpuCount: number;
   kernelError(message: string): void;
   processes(): readonly InspectedProcess[];
   readonly virtualization: string;
@@ -43,7 +45,7 @@ export interface InspectedUnits {
   hasBadSetting(unit: LinuxService): boolean;
   fragmentsOnDisk(unit: LinuxService): readonly UnitFileFragment[];
   aliasesOf(name: string): readonly string[];
-  linkedUnits(unit: LinuxService): { readonly wants: readonly string[]; readonly requires: readonly string[] };
+  linkedUnits(): (unit: LinuxService) => LinkedUnits;
   triggeredUnit(unit: LinuxService): string | null;
   expandIn(unit: string, text: string): string | null;
   nowUsec(): number;
@@ -58,12 +60,22 @@ export class UnitInspector {
 
   readonly clock: SystemdClock;
   readonly nowUsec: number;
-  readonly processes: readonly InspectedProcess[];
 
   constructor(private readonly units: InspectedUnits, readonly machine: InspectedMachine) {
     this.clock = systemdClock(units.zone() ?? 'UTC');
     this.nowUsec = units.nowUsec();
-    this.processes = machine.processes();
+  }
+
+  private knownProcesses: readonly InspectedProcess[] | null = null;
+
+  get processes(): readonly InspectedProcess[] {
+    this.knownProcesses ??= this.machine.processes();
+    return this.knownProcesses;
+  }
+
+  unitOfProcess(pid: number): string | null {
+    const group = this.processes.find((process) => process.pid === pid)?.group ?? '';
+    return group.split('/').reverse().find((part) => /\.(service|scope)$/.test(part)) ?? null;
   }
 
   commOf(pid: number): string {
@@ -153,10 +165,18 @@ export class UnitInspector {
     };
   }
 
+  bootOrder(): OrderedUnits {
+    return {
+      edges: (unit, kind) => this.relations().of(fullUnitName(unit), kind === 'after' ? 'After' : 'Before').map(unitName),
+    };
+  }
+
   private relations(): UnitRelations {
-    this.relationsOfAll ??= new UnitRelations(this.units.list().map((unit) => {
+    if (this.relationsOfAll !== null) return this.relationsOfAll;
+    const linkedUnits = this.units.linkedUnits();
+    this.relationsOfAll = new UnitRelations(this.units.list().map((unit) => {
       const settings = this.settingsOf(unit);
-      return { unit, settings, requiredMounts: requiredMounts(settings, unitSuffix(unit.name)), linked: this.units.linkedUnits(unit), activates: this.units.triggeredUnit(unit) };
+      return { unit, settings, requiredMounts: requiredMounts(settings, unitSuffix(unit.name)), linked: linkedUnits(unit), activates: this.units.triggeredUnit(unit) };
     }));
     return this.relationsOfAll;
   }

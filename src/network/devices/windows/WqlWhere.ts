@@ -1,4 +1,5 @@
 export const WMI_INVALID_QUERY = 'Invalid query';
+export const WMI_INVALID_CLASS = 'Invalid class';
 
 export class WqlInvalidQuery extends Error {
   constructor() {
@@ -299,6 +300,19 @@ export function parseWqlWhere(text: string): WqlWhere {
     properties: parser.properties.filter((property) => !property.includes('.')),
     matches: (lookup) => evaluate(condition, lookup) === true,
   };
+}
+
+const SELECT = /^\s*select\s+(\*|[\w\s,]+?)\s+from\s+(\w+)(?:\s+where\s+([\s\S]+?))?\s*$/i;
+
+export interface WqlSelect {
+  readonly everyProperty: boolean;
+  readonly className: string;
+  readonly where?: string;
+}
+
+export function parseWqlSelect(query: string): WqlSelect | null {
+  const parts = SELECT.exec(query);
+  return parts === null ? null : { everyProperty: parts[1] === '*', className: parts[2], where: parts[3] };
 }
 
 export function selectWhere<T extends Record<string, unknown>>(instances: readonly T[], clause: string, classProperties: readonly string[]): T[] {

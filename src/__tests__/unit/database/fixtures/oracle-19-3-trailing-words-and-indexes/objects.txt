@@ -1,0 +1,269 @@
+
+User created.
+
+
+Grant succeeded.
+
+
+Session altered.
+
+
+Table created.
+
+
+Index created.
+
+
+Table created.
+
+alter table hbu.t move x
+                       *
+ERROR at line 1:
+ORA-14133: ALTER TABLE MOVE cannot be combined with other operations
+
+
+create table hbu.t2 (a number) x
+                               *
+ERROR at line 1:
+ORA-00922: missing or invalid option
+
+
+alter index hbu.i rebuild x
+                          *
+ERROR at line 1:
+ORA-02243: invalid ALTER INDEX or ALTER MATERIALIZED VIEW option
+
+
+alter index hbu.i unusable x
+                  *
+ERROR at line 1:
+ORA-14048: a partition maintenance operation may not be combined with other operations
+
+
+alter index hbu.i invisible x
+                  *
+ERROR at line 1:
+ORA-14141: ALTER INDEX VISIBLE|INVISIBLE may not be combined with other operations
+
+
+
+Index altered.
+
+alter session set nls_language=american x
+                                        *
+ERROR at line 1:
+ORA-02248: invalid option for ALTER SESSION
+
+
+alter session enable parallel dml x
+*
+ERROR at line 1:
+ORA-00922: missing or invalid option
+
+
+analyze table hbu.t compute statistics x
+                                       *
+ERROR at line 1:
+ORA-00905: missing keyword
+
+
+analyze table hbu.t validate structure x
+                                       *
+ERROR at line 1:
+ORA-01490: invalid ANALYZE command
+
+
+create tablespace hbz datafile '/opt/oracle/oradata/ORCL/hbz.dbf' size 5m x
+                                                                          *
+ERROR at line 1:
+ORA-02180: invalid option for CREATE TABLESPACE
+
+
+alter database datafile 7 online x
+                                 *
+ERROR at line 1:
+ORA-00933: SQL command not properly ended
+
+
+alter database default tablespace users x
+                                        *
+ERROR at line 1:
+ORA-00933: SQL command not properly ended
+
+
+create profile hbp limit sessions_per_user 3 x
+                                             *
+ERROR at line 1:
+ORA-02376: invalid or redundant resource
+
+
+alter profile default limit sessions_per_user unlimited x
+                                                        *
+ERROR at line 1:
+ORA-02376: invalid or redundant resource
+
+
+alter table hbu.t shrink space x
+                               *
+ERROR at line 1:
+ORA-10630: Illegal syntax specified with SHRINK clause
+
+
+alter table hbu.p truncate partition p1 x
+                                        *
+ERROR at line 1:
+ORA-14054: invalid ALTER TABLE TRUNCATE PARTITION option
+
+
+alter table hbu.p drop partition p1 x
+                                    *
+ERROR at line 1:
+ORA-14048: a partition maintenance operation may not be combined with other operations
+
+
+grant dba x
+      *
+ERROR at line 1:
+ORA-00990: missing or invalid privilege
+
+
+alter system archive log current x
+                                 *
+ERROR at line 1:
+ORA-00946: missing TO keyword
+
+
+alter database open x
+                    *
+ERROR at line 1:
+ORA-02288: invalid OPEN mode
+
+
+savepoint
+*
+ERROR at line 1:
+ORA-03001: unimplemented feature
+
+
+alter database backup controlfile to trace x
+                                           *
+ERROR at line 1:
+ORA-00933: SQL command not properly ended
+
+
+
+Procedure created.
+
+drop procedure hbu.pr x
+                      *
+ERROR at line 1:
+ORA-00933: SQL command not properly ended
+
+
+alter procedure hbu.pr compile x
+                               *
+ERROR at line 1:
+ORA-00933: SQL command not properly ended
+
+
+
+Package created.
+
+
+Package body created.
+
+drop package hbu.pk x
+                    *
+ERROR at line 1:
+ORA-00933: SQL command not properly ended
+
+
+alter package hbu.pk compile x
+                             *
+ERROR at line 1:
+ORA-00933: SQL command not properly ended
+
+
+drop table hbu.p x
+                 *
+ERROR at line 1:
+ORA-00933: SQL command not properly ended
+
+
+flashback table hbu.p to before drop x
+                                     *
+ERROR at line 1:
+ORA-00933: SQL command not properly ended
+
+
+
+	 F
+----------
+	 7
+
+
+HBU.PK.F()
+----------
+	 7
+
+
+Warning: View created with compilation errors.
+
+
+STATUS
+-------
+INVALID
+
+
+Synonym created.
+
+ Name											   Null?    Type
+ ----------------------------------------------------------------------------------------- -------- ------------------------------------------------------------
+ A												    NUMBER
+ B												    VARCHAR2(10)
+
+alter table hbu.st add (c number)
+*
+ERROR at line 1:
+ORA-00942: table or view does not exist
+
+
+
+Index created.
+
+
+Comment created.
+
+
+Comment created.
+
+
+Trigger created.
+
+
+TRIGGER_NAME
+--------------------------------------------------------------------------------------------------------------------------------
+TABLE_OWNER
+--------------------------------------------------------------------------------------------------------------------------------
+TABLE_NAME
+--------------------------------------------------------------------------------------------------------------------------------
+TR
+HBU
+T
+
+
+
+Trigger altered.
+
+alter trigger hbu.tr disable x
+                             *
+ERROR at line 1:
+ORA-00933: SQL command not properly ended
+
+
+
+Trigger altered.
+
+
+User dropped.
+

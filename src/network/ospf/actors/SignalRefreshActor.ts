@@ -13,14 +13,15 @@
  */
 
 import type { IEventBus, Unsubscribe as BusUnsubscribe } from '@/events/EventBus';
-import type { OSPFEngine } from '../OSPFEngine';
+import type { OspfRouterRef } from '../events';
+import type { LinkStateEngine } from '../LinkStateEngine';
 
 export class SignalRefreshActor {
   private readonly subscriptions: BusUnsubscribe[] = [];
 
   constructor(
     private readonly bus: IEventBus,
-    private readonly engine: OSPFEngine,
+    private readonly engine: LinkStateEngine,
   ) {}
 
   start(): void {
@@ -28,9 +29,7 @@ export class SignalRefreshActor {
 
     // Identity is read lazily because `setRouterId()` may be called
     // after the actor is constructed.
-    const isOurs = (e: { routerId: string; processId: number }) =>
-      e.routerId === this.engine.getRouterId() &&
-      e.processId === this.engine.getProcessId();
+    const isOurs = (e: OspfRouterRef) => this.engine.owns(e);
 
     this.subscriptions.push(
       // FSM transitions → neighbors + interfaces + runtime

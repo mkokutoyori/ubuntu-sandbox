@@ -88,14 +88,14 @@ describe('DBMS_SCHEDULER named arguments and the calendar', () => {
     sql(job('H', 'FREQ=HOURLY;INTERVAL=2'));
     expect(nextRun(sql, 'W')).toContain('2026-10-09 09:30:00');
     expect(nextRun(sql, 'M')).toContain('2026-10-31 23:00:00');
-    expect(nextRun(sql, 'H')).toContain('2026-10-07 05:25:00');
+    expect(nextRun(sql, 'H')).toContain('2026-10-07 03:25:00');
   });
 
   it('runs a due job and reschedules it on the calendar', async () => {
     const { sql, clock } = await lab('Asia/Tokyo');
     sql(job('H', 'FREQ=HOURLY;INTERVAL=2'));
     await clock.advance(3 * 3_600_000);
-    expect(sql("SELECT run_count FROM dba_scheduler_jobs WHERE job_name='H';")).toMatch(/\b1\b/);
+    expect(sql("SELECT run_count FROM dba_scheduler_jobs WHERE job_name='H';")).toMatch(/\b2\b/);
     expect(nextRun(sql, 'H')).toContain('2026-10-07 07:25:00');
   });
 

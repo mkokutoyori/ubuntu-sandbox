@@ -62,6 +62,10 @@ export class StaticSaCarrier implements XfrmCarrier {
     return { pathMtu: sealed.pathMtu, packets: sealed.packets.map(outer => this.dressed(outer)) };
   }
 
+  innerMtu(): number {
+    return this.sa.ipMTU;
+  }
+
   open(outer: IPv4Packet): IPv4Packet | null {
     const esp = outer.payload as ESPPacket;
     const verified = this.verified(esp);

@@ -1,3 +1,5 @@
+import { strerror } from '@/network/core/Errno';
+import { bsdGetoptDiagnostic } from '@/network/devices/linux/commands/Getopt';
 import { diagnoseSshdConfig } from './SshdConfigValidator';
 import { readSshdConfig, type SshdConfigSource } from './SshdConfigText';
 import { dumpSshdConfig, type SshdConnectionSpec, type SshdPlatformProfile } from './SshdDump';
@@ -35,10 +37,12 @@ export interface SshdCommandHost {
 }
 
 const USAGE = [
-  'usage: sshd [-46DdeGiqTtV] [-C connection_spec] [-c host_cert_file]',
+  'usage: sshd [-46DdeiqTt] [-C connection_spec] [-c host_cert_file]',
   '            [-E log_file] [-f config_file] [-g login_grace_time]',
   '            [-h host_key_file] [-o option] [-p port] [-u len]',
 ].join('\n');
+
+const usageAfter = (diagnostic: string, version: string): string => `${diagnostic}\n${version}\n${USAGE}`;
 
 const OPTIONS_WITH_ARGUMENT = new Set(['C', 'E', 'b', 'c', 'f', 'g', 'h', 'k', 'o', 'p', 'u']);
 const OPTIONS_WITHOUT_ARGUMENT = new Set(['4', '6', 'D', 'G', 'Q', 'R', 'T', 'd', 'e', 'i', 'q', 'r', 't', 'V']);
@@ -55,7 +59,7 @@ interface ParsedOptions {
 
 type Parsed = { readonly ok: true; readonly options: ParsedOptions } | { readonly ok: false; readonly message: string };
 
-function parseArguments(args: readonly string[], program: string): Parsed {
+function parseArguments(args: readonly string[], version: string): Parsed {
   const flags = new Set<string>();
   const ports: string[] = [];
   const hostKeys: string[] = [];
@@ -70,10 +74,10 @@ function parseArguments(args: readonly string[], program: string): Parsed {
     for (let position = 1; position < word.length; position += 1) {
       const letter = word[position];
       if (OPTIONS_WITHOUT_ARGUMENT.has(letter)) { flags.add(letter); continue; }
-      if (!OPTIONS_WITH_ARGUMENT.has(letter)) return { ok: false, message: `${program}: invalid option -- '${letter}'\n${USAGE}` };
+      if (!OPTIONS_WITH_ARGUMENT.has(letter)) return { ok: false, message: usageAfter(bsdGetoptDiagnostic({ kind: 'invalid', letter }), version) };
       const attached = word.slice(position + 1);
       const value = attached !== '' ? attached : args[++index];
-      if (value === undefined) return { ok: false, message: `${program}: option requires an argument -- '${letter}'\n${USAGE}` };
+      if (value === undefined) return { ok: false, message: usageAfter(bsdGetoptDiagnostic({ kind: 'missing-argument', letter }), version) };
       if (letter === 'f') configPath = value;
       else if (letter === 'p') ports.push(value);
       else if (letter === 'h') hostKeys.push(value);
@@ -140,7 +144,7 @@ function overlayCommandLine(text: string, options: ParsedOptions): string {
 }
 
 export function runSshd(args: readonly string[], host: SshdCommandHost): SshdCommandResult {
-  const parsed = parseArguments(args, host.invokedAs);
+  const parsed = parseArguments(args, host.version);
   if (parsed.ok === false) return { output: parsed.message, exitCode: 1 };
   const options = parsed.options;
   if (options.flags.has('V')) return { output: host.version, exitCode: 0 };
@@ -154,7 +158,7 @@ export function runSshd(args: readonly string[], host: SshdCommandHost): SshdCom
   }
   const configPath = host.resolvePath(options.configPath ?? host.defaultConfigPath);
   if (host.source.readFile(configPath) === null) {
-    return { output: `${options.configPath ?? host.defaultConfigPath}: No such file or directory`, exitCode: 1 };
+    return { output: `${options.configPath ?? host.defaultConfigPath}: ${host.source.absenceOf?.(configPath) ?? strerror('ENOENT')}`, exitCode: 1 };
   }
   const diagnosis = diagnoseSshdConfig(host.source, configPath, host.includeBase);
   if (diagnosis.fatal) return { output: diagnosis.lines.join('\n'), exitCode: 255 };

@@ -167,3 +167,15 @@ export function classfulMask(ip: string): string {
   if (first < 192) return '255.255.0.0';
   return '255.255.255.0';
 }
+
+export function subnetsOfRange(first: string, last: string): readonly { readonly network: string; readonly mask: string }[] {
+  const subnets: { network: string; mask: string }[] = [];
+  const end = ipToUint32(last);
+  for (let start = ipToUint32(first); start <= end;) {
+    let size = 1;
+    while (size < 2 ** 32 && start % (size * 2) === 0 && start + size * 2 - 1 <= end) size *= 2;
+    subnets.push({ network: uint32ToIp(start), mask: uint32ToIp((2 ** 32 - size) >>> 0) });
+    start += size;
+  }
+  return subnets;
+}

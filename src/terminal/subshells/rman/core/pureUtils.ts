@@ -99,4 +99,4 @@ function wallClockOf(d: Date): Date {
   return new Date(d.getTime() - d.getTimezoneOffset() * 60_000);
 }
 
-export const unquoted = (text: string): string => text.trim().replace(/^(['"])(.*)\1$/, '$2');
+export { unquoted } from './unquoted';

@@ -1,0 +1,17 @@
+# A1
+Une entreprise fait faillite, et la vente de ses biens ne suffit pas à tout rembourser. Que reçoivent les actionnaires ?
++ Rien. | L'actionnaire a droit à ce qui reste après les créanciers. Ici, il ne reste rien.
+- La valeur nominale de leurs actions. | Aucun remboursement n'est promis à un actionnaire.
+- Une part proportionnelle, à égalité avec les obligataires. | Les créanciers passent avant les propriétaires.
+
+# A2
+Un fonds achète sur le marché secondaire pour 5 millions d'actions Merisier. Combien l'entreprise reçoit-elle ?
++ 0 | Sur le marché secondaire, l'argent va à l'investisseur qui vend.
+- 5 millions | Ce serait vrai sur le marché primaire, lors d'une émission.
+- 5 millions, moins les commissions du courtier | Les commissions ne changent rien au destinataire : c'est le vendeur, pas l'entreprise.
+
+# A2
+Vous voulez vendre une action peu échangée, et le prix obtenu compte plus que la rapidité. Quel ordre passez-vous ?
++ Un ordre à cours limité. | Il fixe un plancher, au risque de ne pas être exécuté.
+- Un ordre au marché. | Il s'exécute vite, mais au prix que le carnet voudra bien donner.
+- Une vente à découvert. | On vend à découvert un titre que l'on ne possède pas.

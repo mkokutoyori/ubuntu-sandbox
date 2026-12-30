@@ -123,7 +123,7 @@ describe('un serveur DHCPv6 declare sert, et un bail se liste par interface', ()
     await serveurDhcp6(fgt);
     await pc.executeCommand('sudo dhclient -6 eth0');
 
-    const resolv = await pc.executeCommand('cat /etc/resolv.conf');
+    const resolv = await pc.executeCommand('cat /run/systemd/resolve/resolv.conf');
     expect(resolv).toContain('nameserver 2001:db8:1:1::53');
     expect(resolv).toContain('search lab.local');
   });

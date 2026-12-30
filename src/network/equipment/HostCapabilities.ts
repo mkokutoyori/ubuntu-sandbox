@@ -103,6 +103,14 @@ export interface ConsolePortHost {
   consoleLineCount(): number;
 }
 
+export interface PackedTextsHost {
+  readPackedTextsAhead(): Promise<void>;
+}
+
+export function isPackedTextsHost(dev: unknown): dev is PackedTextsHost {
+  return hasFn(dev, 'readPackedTextsAhead');
+}
+
 export function isConsolePortHost(dev: unknown): dev is ConsolePortHost {
   return hasFn(dev, 'consoleLineCount');
 }

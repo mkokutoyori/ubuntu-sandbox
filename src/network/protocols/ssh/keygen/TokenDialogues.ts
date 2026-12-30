@@ -13,7 +13,7 @@ type KeygenSteps<T> = Generator<KeygenStep, T, string | null | undefined>;
 
 function libraryFailure(host: SshKeygenHost, path: string, symbol: string): { readonly step: string; readonly reason: string } {
   const content = host.store.read(path);
-  if (content === null) return { step: 'dlopen', reason: `${path}: cannot open shared object file: No such file or directory` };
+  if (content === null) return { step: 'dlopen', reason: `${path}: cannot open shared object file: ${host.store.readFailure(path)}` };
   if (content.length < ELF_HEADER_BYTES) return { step: 'dlopen', reason: `${path}: file too short` };
   if (!content.startsWith(ELF_MAGIC)) return { step: 'dlopen', reason: `${path}: invalid ELF header` };
   return { step: `dlsym(${symbol})`, reason: `${path}: undefined symbol: ${symbol}` };

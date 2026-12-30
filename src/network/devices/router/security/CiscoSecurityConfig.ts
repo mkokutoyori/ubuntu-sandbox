@@ -1,3 +1,7 @@
+import { SecretVault, slotOf } from '../../../core/secrets/SecretVault';
+import { secretField, type SharedSecret } from '../../../core/secrets/SharedSecret';
+import { certificateMatchLine, type AaaUsernameField, type CertificateMatch } from '../pki/PeerCertificatePolicy';
+import { renderBannerLines } from '@/network/devices/shells/cisco/ciscoBannerTokens';
 import type { EnableSecretAlgorithm } from '../../../equipment/Equipment';
 import { ServerLiveness } from '../../../radius/ServerLiveness';
 import { DomainStripping } from '../aaa/UsernameRouting';
@@ -9,10 +13,11 @@ import { simulationNowMs } from '@/network/core/SystemClock';
 
 import type { IPAddress } from '../../../core/types';
 import { ZoneFirewall } from './ZoneFirewall';
+import { certificateMapLines, type CertificateMap } from '../pki/CertificateMap';
 import { IosCertificateServer } from '../pki/IosCertificateServer';
 import { TcpIntercept, DEFAULT_INTERCEPT_SETTINGS, type TcpInterceptSettings } from './TcpIntercept';
 import { CbacFirewall, DEFAULT_INSPECT_SETTINGS, type InspectRule, type InspectSettings } from './CbacFirewall';
-import { renderSecretField } from '../../shells/cisco/ciscoPasswordRender';
+import { renderPasswordField, renderSecretField } from '../../shells/cisco/ciscoPasswordRender';
 import { type TimeRange, timeRangeBodyLines } from './timeRange';
 import { type PolicyMapAction, policyMapActionLine } from './policyMapActions';
 import { KerberosConfig } from './KerberosConfig';
@@ -46,7 +51,8 @@ export const RADIUS_LEGACY_ACCT_PORT = 1646;
 export const TACACS_DEFAULT_PORT = 49;
 
 export interface RadiusGlobalDefaults {
-  key?: string;
+  sourceInterface?: string;
+  key?: SharedSecret;
   timeoutSec?: number;
   retransmit?: number;
   authPort?: number;
@@ -62,7 +68,7 @@ export interface RadiusGlobalDefaults {
 }
 
 export interface TacacsGlobalDefaults {
-  key?: string;
+  key?: SharedSecret;
   timeoutSec?: number;
   port?: number;
   directedRequest?: { restricted: boolean; noTruncate: boolean };
@@ -73,7 +79,7 @@ export interface RadiusServer {
   address?: string;
   authPort?: number;
   acctPort?: number;
-  key?: string;
+  key?: SharedSecret;
   retransmit?: number;
   timeoutSec?: number;
   /** Voir `TacacsServer.legacySpelling` : `radius-server host <ip>` alimente ce magasin-ci. */
@@ -85,7 +91,7 @@ export interface RadiusServer {
 export interface TacacsServer {
   name: string;
   address?: string;
-  key?: string;
+  key?: SharedSecret;
   port?: number;
   timeoutSec?: number;
   singleConnection: boolean;
@@ -142,7 +148,7 @@ export interface AaaServerGroup {
 export interface AaaLegacyServerHost {
   kind: 'radius' | 'tacacs';
   host: string;
-  key?: string;
+  key?: SharedSecret;
   authPort?: number;
   acctPort?: number;
   port?: number;
@@ -177,6 +183,7 @@ export interface SshConfig {
   clientEncryptionAlgorithms: string[];
   clientMacAlgorithms: string[];
   scpServerEnabled: boolean;
+  rsaKeypairName?: string;
   authenticationMethods: string[];
   publickeyAlgorithms: string[];
 }
@@ -189,12 +196,16 @@ export interface LoginControl {
   onSuccessLog?: boolean;
 }
 
+export type RsaKeyUsage = 'general' | 'signature' | 'encryption';
+
 export interface CryptoRsaKey {
   label: string;
   modulus: number;
-  general: boolean;
+  usage: RsaKeyUsage;
   generatedAtMs: number;
   exportable?: boolean;
+  origin?: string;
+  material?: string;
 }
 
 export interface PasswordPolicy {
@@ -284,8 +295,13 @@ export interface PkiTrustpoint {
   rsaKeypair?: string;
   fingerprint?: string;
   fqdn?: string;
-  ipAddress?: 'none' | string;
-  serialNumber?: 'none' | string;
+  ipAddress?: 'none' | IPAddress | string;
+  serialNumber?: 'none' | 'included';
+  ecKeypair?: string;
+  certificateMatches?: CertificateMatch[];
+  authorizationList?: string;
+  authorizationUsername?: AaaUsernameField;
+  password?: string;
   autoEnroll?: { percent?: number; regenerate?: boolean };
   /**
    * Le mode d'inscription, ECRIT COMME IOS L'ECRIT.
@@ -309,6 +325,7 @@ export interface PkiTrustpoint {
   keyExportable?: boolean;
   /** The revocation list fetched from the CA by `crypto pki crl request` or at enrollment. */
   crl?: import('../../../pki/CertificateRevocationList').CertificateRevocationList;
+  crlOrigin?: string;
 }
 
 export interface ParameterMapInspect {
@@ -459,7 +476,21 @@ export class CiscoSecurityConfig {
   radiusServers: Map<string, RadiusServer> = new Map();
   tacacsServers: Map<string, TacacsServer> = new Map();
   aaaGroups: Map<string, AaaServerGroup> = new Map();
+  readonly secrets = this.createSecretVault();
   private lastServerId = 0;
+
+  private createSecretVault(): SecretVault {
+    const vault = new SecretVault(() => this.servicePasswordEncryption);
+    vault.register('aaa', () => [
+      slotOf('radius-server', this.radiusDefaults, 'key', true), slotOf('tacacs-server', this.tacacsDefaults, 'key', true),
+      ...[...this.radiusServers.values(), ...this.tacacsServers.values()].map((server) => slotOf(server.name, server, 'key', true)),
+    ]);
+    return vault;
+  }
+
+  serverSecret(server: { readonly key?: SharedSecret }, defaults: { readonly key?: SharedSecret }): string {
+    return this.secrets.open(server.key ?? defaults.key);
+  }
 
   allocateServerId(): number {
     this.lastServerId += 1;
@@ -496,6 +527,25 @@ export class CiscoSecurityConfig {
     };
   }
   cryptoKeys: CryptoRsaKey[] = [];
+
+  rsaKeyFor(purpose: Exclude<RsaKeyUsage, 'general'>, label?: string): CryptoRsaKey | undefined {
+    return this.cryptoKeys.find((key) => (label === undefined || key.label === label) && (key.usage === 'general' || key.usage === purpose));
+  }
+
+  sshKeyPair(): CryptoRsaKey | undefined {
+    return this.rsaKeyFor('signature', this.ssh.rsaKeypairName);
+  }
+
+  private readonly rsaGenerations = new Map<string, number>();
+
+  nextRsaOrigin(hostname: string, label: string, isDefaultLabel: boolean): string {
+    const generation = this.rsaGenerations.get(label) ?? 0;
+    this.rsaGenerations.set(label, generation + 1);
+    const named = isDefaultLabel ? hostname : `${hostname}.${label}`;
+    return generation === 0 ? named : `${named}#${generation}`;
+  }
+  ecKeys: import('../pki/EcKeyPairs').CryptoEcKey[] = [];
+  certificateMaps: CertificateMap[] = [];
   enableSecret?: string;
   servicePasswordEncryption = false;
   passwords: PasswordPolicy = { encrypted: false };
@@ -718,8 +768,8 @@ export class CiscoSecurityConfig {
       if (this.aaaMaxSessions !== undefined) lines.push(`aaa max-sessions ${this.aaaMaxSessions}`);
     }
     lines.push(...this.kerberos.asRunningConfigLines());
-    if (this.aaaLoginBanner !== undefined) lines.push(`aaa authentication banner ^C\n${this.aaaLoginBanner}\n^C`);
-    if (this.aaaFailMessage !== undefined) lines.push(`aaa authentication fail-message ^C\n${this.aaaFailMessage}\n^C`);
+    if (this.aaaLoginBanner !== undefined) lines.push(renderBannerLines('aaa authentication banner', this.aaaLoginBanner));
+    if (this.aaaFailMessage !== undefined) lines.push(renderBannerLines('aaa authentication fail-message', this.aaaFailMessage));
     if (this.aaaUsernamePrompt !== undefined) lines.push(`aaa authentication username-prompt "${this.aaaUsernamePrompt}"`);
     if (this.aaaPasswordPrompt !== undefined) lines.push(`aaa authentication password-prompt "${this.aaaPasswordPrompt}"`);
     // Les comptes locaux sont rendus par le magasin d'identifiants
@@ -729,6 +779,7 @@ export class CiscoSecurityConfig {
     // precisait pas, et perdait la vue et l'algorithme du secret.
     void this.enableSecret;
     void this.servicePasswordEncryption;
+    if (this.secrets.encrypts) lines.push('password encryption aes');
     if (this.passwords.minLength) lines.push(`security passwords min-length ${this.passwords.minLength}`);
     if (this.login.blockFor) lines.push(`login block-for ${this.login.blockFor.seconds} attempts ${this.login.blockFor.attempts} within ${this.login.blockFor.withinSeconds}`);
     if (this.login.quietModeAcl) lines.push(`login quiet-mode access-class ${this.login.quietModeAcl}`);
@@ -753,6 +804,7 @@ export class CiscoSecurityConfig {
     if (this.ssh.authRetries !== SSH_DEFAULTS.authRetries) {
       lines.push(`ip ssh authentication-retries ${this.ssh.authRetries}`);
     }
+    if (this.ssh.rsaKeypairName) lines.push(`ip ssh rsa keypair-name ${this.ssh.rsaKeypairName}`);
     if (this.ssh.sourceInterface) lines.push(`ip ssh source-interface ${this.ssh.sourceInterface}`);
     if (this.ssh.dhMinBits !== SSH_DEFAULTS.dhMinBits) {
       lines.push(`ip ssh dh min size ${this.ssh.dhMinBits}`);
@@ -801,11 +853,8 @@ export class CiscoSecurityConfig {
         }
       }
     }
-    for (const k of this.cryptoKeys) {
-      if (k.general) lines.push(`crypto key generate rsa general-keys modulus ${k.modulus} label ${k.label}`);
-      else lines.push(`crypto key generate rsa modulus ${k.modulus}`);
-    }
-    if (this.radiusDefaults.key) lines.push(`radius-server key ${this.radiusDefaults.key}`);
+    if (this.radiusDefaults.sourceInterface) lines.push(`ip radius source-interface ${this.radiusDefaults.sourceInterface}`);
+    if (this.radiusDefaults.key) lines.push(`radius-server key ${secretField(this.radiusDefaults.key)}`);
     lines.push(...this.radiusAttributeLines());
     if (this.radiusDefaults.timeoutSec !== undefined) {
       lines.push(`radius-server timeout ${this.radiusDefaults.timeoutSec}`);
@@ -840,7 +889,7 @@ export class CiscoSecurityConfig {
     if (this.radiusDefaults.acctPort !== undefined) {
       lines.push(`radius-server acct-port ${this.radiusDefaults.acctPort}`);
     }
-    if (this.tacacsDefaults.key) lines.push(`tacacs-server key ${this.tacacsDefaults.key}`);
+    if (this.tacacsDefaults.key) lines.push(`tacacs-server key ${secretField(this.tacacsDefaults.key)}`);
     if (this.tacacsDefaults.timeoutSec !== undefined) {
       lines.push(`tacacs-server timeout ${this.tacacsDefaults.timeoutSec}`);
     }
@@ -860,7 +909,7 @@ export class CiscoSecurityConfig {
         lines.push(`radius-server host ${r.address ?? r.name}`
           + (r.authPort !== undefined ? ` auth-port ${r.authPort}` : '')
           + (r.acctPort !== undefined ? ` acct-port ${r.acctPort}` : '')
-          + (r.key ? ` key ${r.key}` : ''));
+          + (r.key ? ` key ${secretField(r.key)}` : ''));
         continue;
       }
       lines.push(`radius server ${r.name}`);
@@ -869,7 +918,7 @@ export class CiscoSecurityConfig {
           + ` auth-port ${radiusAuthPort(r, this.radiusDefaults)}`
           + ` acct-port ${radiusAcctPort(r, this.radiusDefaults)}`);
       }
-      if (r.key) lines.push(` key ${r.key}`);
+      if (r.key) lines.push(` key ${secretField(r.key)}`);
     }
     for (const t of this.tacacsServers.values()) {
       // La forme HÉRITÉE se rend telle qu'elle a été tapée : la
@@ -880,13 +929,13 @@ export class CiscoSecurityConfig {
         lines.push(`tacacs-server host ${t.address ?? t.name}`
           + (t.port !== undefined ? ` port ${t.port}` : '')
           + (t.timeoutSec !== undefined && t.timeoutSec !== 5 ? ` timeout ${t.timeoutSec}` : '')
-          + (t.key ? ` key ${t.key}` : ''));
+          + (t.key ? ` key ${secretField(t.key)}` : ''));
         continue;
       }
       lines.push(`tacacs server ${t.name}`);
       if (t.address) lines.push(` address ipv4 ${t.address}`);
       if (t.port !== undefined) lines.push(` port ${t.port}`);
-      if (t.key) lines.push(` key ${t.key}`);
+      if (t.key) lines.push(` key ${secretField(t.key)}`);
       if (t.timeoutSec !== undefined && t.timeoutSec !== 5) lines.push(` timeout ${t.timeoutSec}`);
     }
     for (const g of this.aaaGroups.values()) {
@@ -906,7 +955,7 @@ export class CiscoSecurityConfig {
     // enregistrée avant ce correctif puisse encore être relue.
     for (const lh of this.legacyHosts) {
       lines.push(`${lh.kind === 'radius' ? 'radius' : 'tacacs'}-server host ${lh.host}`
-        + (lh.key ? ` key ${lh.key}` : ''));
+        + (lh.key ? ` key ${secretField(lh.key)}` : ''));
     }
     for (const tr of this.timeRanges.values()) {
       lines.push(`time-range ${tr.name}`);
@@ -946,12 +995,18 @@ export class CiscoSecurityConfig {
       if (tp.subjectName) lines.push(` subject-name ${tp.subjectName}`);
       if (tp.revocationCheck) lines.push(` revocation-check ${tp.revocationCheck}`);
       if (tp.rsaKeypair) lines.push(` rsakeypair ${tp.rsaKeypair}`);
+      if (tp.ecKeypair) lines.push(` eckeypair ${tp.ecKeypair}`);
       if (tp.fqdn) lines.push(` fqdn ${tp.fqdn}`);
       if (tp.ipAddress) lines.push(` ip-address ${tp.ipAddress}`);
-      if (tp.serialNumber) lines.push(` serial-number ${tp.serialNumber}`);
+      if (tp.serialNumber) lines.push(tp.serialNumber === 'none' ? ' serial-number none' : ' serial-number');
+      if (tp.password !== undefined) lines.push(` password ${renderPasswordField(tp.password, 'plain', true)}`);
       if (tp.autoEnroll) lines.push(` auto-enroll${tp.autoEnroll.percent ? ` ${tp.autoEnroll.percent}` : ''}${tp.autoEnroll.regenerate ? ' regenerate' : ''}`);
+      if (tp.authorizationList !== undefined) lines.push(` authorization list ${tp.authorizationList}`);
+      if (tp.authorizationUsername !== undefined) lines.push(` authorization username subjectname ${tp.authorizationUsername}`);
+      for (const match of tp.certificateMatches ?? []) lines.push(` ${certificateMatchLine(match)}`);
       if (tp.fingerprint) lines.push(` fingerprint ${tp.fingerprint}`);
     }
+    lines.push(...certificateMapLines(this.certificateMaps));
     for (const server of this.pkiServers.values()) lines.push(...server.runningConfigLines());
     if (this.trustpool.cabundleUrl || this.trustpool.chainValidation) {
       lines.push('crypto pki trustpool policy');

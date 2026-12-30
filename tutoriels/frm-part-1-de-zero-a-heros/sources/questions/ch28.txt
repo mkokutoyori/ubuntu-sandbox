@@ -1,0 +1,27 @@
+# M18
+Un panier de prêts a un taux de remboursement anticipé (CPR) de 9 %. Quel est le SMM correspondant ?
++ {{= (1-0.91**(1/12))*100 ; 3}} % | 1 − (1 − 0,09)^1/12^.
+- {{= 9/12 ; 3}} % | Une division simple oublie la composition des mois.
+- {{= (1.09**(1/12)-1)*100 ; 3}} % | On raisonne sur la part qui reste, 1 − 0,09, et non sur 1,09.
+- {{= (1-0.91**12)*100 ; 3}} % | L'exposant est inversé : on passe ici de l'année au mois.
+
+# M18
+Les taux des prêts immobiliers baissent fortement. Lequel de ces titres perd le plus probablement de la valeur ?
++ Une tranche d'intérêts seuls (IO). | Les refinancements font disparaître le capital sur lequel les intérêts sont calculés.
+- Une tranche de capital seul (PO). | Elle est remboursée plus vite que prévu, au nominal : elle gagne.
+- Une obligation d'État à taux fixe. | Son prix monte quand les taux baissent.
+- Une obligation zéro-coupon longue. | C'est l'une des plus sensibles à la baisse des taux, dans le bon sens.
+
+# M18
+Un panier a un solde de 80 millions. Le capital prévu ce mois-ci est de 120 000, et le SMM de 0,6 %. Quel est le solde à la fin du mois, à l'euro près ?
++ {{= (80e6-120000)*0.994 ; 0}} | On retire le capital prévu, puis 0,6 % de ce qui reste.
+- {{= 80e6*0.994 ; 0}} | Ce calcul oublie le capital prévu.
+- {{= 80e6*0.994-120000 ; 0}} | Le SMM s'applique au solde après le paiement prévu.
+- {{= 80e6*(1-0.06)-120000 ; 0}} | Le SMM est de 0,6 %, pas de 6 %.
+
+# M18
+Deux paniers de prêts ont le même taux et la même durée. Le premier a traversé l'an dernier une forte baisse des taux, pas le second. Les taux baissent à nouveau. Que prévoir ?
++ Le premier remboursera moins vite que le second. | C'est le *burnout* : les emprunteurs attentifs sont déjà partis.
+- Le premier remboursera plus vite que le second. | Ceux qui restent ont déjà laissé passer une occasion.
+- Les deux rembourseront à la même vitesse. | Le passé des taux a changé la population du premier panier.
+- Aucun ne remboursera plus vite que d'habitude. | Une baisse des taux pousse toujours une partie des gens à refinancer.

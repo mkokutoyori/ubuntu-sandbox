@@ -13,6 +13,10 @@
  *   crypto ipsec profile NAME     → config-ipsec-profile mode
  */
 
+import { SubnetMask } from '@/network/core/types';
+import type { SharedSecret } from '@/network/core/secrets/SharedSecret';
+import type { IsakmpKeyTable } from '@/network/ipsec/IsakmpKeyTable';
+import { sealAlert } from './masterKeySpecs';
 import { CommandTrie } from '../CommandTrie';
 import type { CiscoShellContext } from './CiscoConfigCommands';
 import type { CommandSpec } from '@/cli/CommandTable';
@@ -20,11 +24,10 @@ import type { ArgumentSpec } from '@/cli/ArgumentTypes';
 import type { AdapterKeyword } from '@/cli/commands/trieAdapter';
 import { specsFromTrieRegistrations } from '@/cli/commands/trieAdapter';
 import { MODES_INTERFACE } from './CiscoConfigCommands';
+import type { CryptoMapEntry, DynamicCryptoMapEntry } from '../../../ipsec/IPSecTypes';
 import { isIosIpsecTransform } from '../../../ipsec/transforms';
 import { CliInvalidInput } from '../cli/CliDiagnostic';
 
-const IPV4_LITERAL_RE = /^(?:(?:25[0-5]|2[0-4]\d|[01]?\d?\d)\.){3}(?:25[0-5]|2[0-4]\d|[01]?\d?\d)$/;
-function isIPv4Literal(s: string): boolean { return IPV4_LITERAL_RE.test(s); }
 
 // ─── Helper: get or create IPSec engine on the router ───────────────
 
@@ -108,53 +111,54 @@ const PEER_HOSTNAME: ArgumentSpec = {
 };
 
 const DEFAULT_DPD_RETRY_SECONDS = 2;
+export const IOS_DPD_RETRIES = 5;
+
+interface KeyForm { readonly encoding?: '0' | '6'; readonly path: CommandSpec['path']; readonly description: string }
+
+const KEY_FORMS: readonly KeyForm[] = [
+  { path: [KEY_PLACE], description: 'Set IKE pre-shared key' },
+  { encoding: '0', path: ['0', KEY_PLACE], description: 'Specifies an UNENCRYPTED password will follow' },
+  { encoding: '6', path: ['6', KEY_PLACE], description: 'Specifies an ENCRYPTED password will follow' },
+];
+
+const secretOf = ({ encoding }: KeyForm, key: string): SharedSecret => (encoding === '6' ? { type: 6, cipher: key } : key);
+const formId = ({ encoding }: KeyForm): string => (encoding === undefined ? '' : `-${encoding}`);
 
 function isakmpKeySpecs(ctx: CiscoShellContext): CommandSpec[] {
   const base = { modes: ['config'], minPrivilege: 15 };
-  const byAddress = (key: string | undefined, address: string): string => {
-    eng(ctx).addPreSharedKey(address, key ?? '');
-    return '';
-  };
+  const forget = (identity: string): string => { eng(ctx).removePreSharedKey(identity); return ''; };
+  const withoutKey = (id: string, tail: CommandSpec['path'], identity: (args: Record<string, string>) => string): CommandSpec => ({
+    ...base, id: `config-crypto-isakmp-key-${id}-only`, path: ['crypto', 'isakmp', 'key', ...tail],
+    description: 'Remove IKE pre-shared key', existsOnlyNegated: true,
+    run: () => '% Incomplete command.', undo: (_session, args) => forget(identity(args as Record<string, string>)),
+  });
   return [
-    {
-      ...base, id: 'config-crypto-isakmp-key-address',
-      path: ['crypto', 'isakmp', 'key', KEY_PLACE, 'address', PEER_ADDRESS, PEER_MASK],
-      description: 'Set IKE pre-shared key',
-      undoDescription: 'Remove IKE pre-shared key',
-      run: (_session, args) => byAddress(args.key, args.address),
-      undo: (_session, args) => { eng(ctx).removePreSharedKey(args.address); return ''; },
-    },
-    {
-      ...base, id: 'config-crypto-isakmp-key-hostname',
-      path: ['crypto', 'isakmp', 'key', KEY_PLACE, 'hostname', PEER_HOSTNAME],
-      description: 'Set IKE pre-shared key by peer name',
-      undoDescription: 'Remove IKE pre-shared key',
-      run: (_session, args) => {
-        eng(ctx).addPreSharedKey(args.hostname.toLowerCase(), args.key, true);
-        return '';
+    ...KEY_FORMS.flatMap((form): CommandSpec[] => [
+      {
+        ...base, id: `config-crypto-isakmp-key-address${formId(form)}`,
+        path: ['crypto', 'isakmp', 'key', ...form.path, 'address', PEER_ADDRESS, PEER_MASK],
+        description: form.description, undoDescription: 'Remove IKE pre-shared key',
+        run: (_session, { key, address, mask }) => {
+          const secret = secretOf(form, key);
+          eng(ctx).addPreSharedKey(address, secret, false, mask === undefined ? undefined : new SubnetMask(mask));
+          return sealAlert(ctx.r(), secret);
+        },
+        undo: (_session, { address }) => forget(address),
       },
-      undo: (_session, args) => {
-        eng(ctx).removePreSharedKey(args.hostname.toLowerCase());
-        return '';
+      {
+        ...base, id: `config-crypto-isakmp-key-hostname${formId(form)}`,
+        path: ['crypto', 'isakmp', 'key', ...form.path, 'hostname', PEER_HOSTNAME],
+        description: form.description, undoDescription: 'Remove IKE pre-shared key',
+        run: (_session, { key, hostname }) => {
+          const secret = secretOf(form, key);
+          eng(ctx).addPreSharedKey(hostname.toLowerCase(), secret, true);
+          return sealAlert(ctx.r(), secret);
+        },
+        undo: (_session, { hostname }) => forget(hostname.toLowerCase()),
       },
-    },
-    {
-      ...base, id: 'config-crypto-isakmp-key-address-only',
-      path: ['crypto', 'isakmp', 'key', 'address', PEER_ADDRESS],
-      description: 'Remove IKE pre-shared key', existsOnlyNegated: true,
-      run: () => '% Incomplete command.',
-      undo: (_session, args) => { eng(ctx).removePreSharedKey(args.address); return ''; },
-    },
-    {
-      ...base, id: 'config-crypto-isakmp-key-hostname-only',
-      path: ['crypto', 'isakmp', 'key', 'hostname', PEER_HOSTNAME],
-      description: 'Remove IKE pre-shared key', existsOnlyNegated: true,
-      run: () => '% Incomplete command.',
-      undo: (_session, args) => {
-        eng(ctx).removePreSharedKey(args.hostname.toLowerCase());
-        return '';
-      },
-    },
+    ]),
+    withoutKey('address', ['address', PEER_ADDRESS], ({ address }) => address),
+    withoutKey('hostname', ['hostname', PEER_HOSTNAME], ({ hostname }) => hostname.toLowerCase()),
   ];
 }
 
@@ -173,12 +177,12 @@ function isakmpKeepaliveSpecs(ctx: CiscoShellContext): CommandSpec[] {
       ...(withRetries ? [retries] : []), ...(mode ? [mode] : [])],
     description: 'Configure IKE DPD keepalive', undoDescription: 'Disable IKE DPD',
     run: (_session, args) => {
-      eng(ctx).setDPD(Number(args.interval), Number(args.retries ?? DEFAULT_DPD_RETRY_SECONDS),
-        mode ?? 'periodic');
+      eng(ctx).setDPD(Number(args.interval), IOS_DPD_RETRIES, mode ?? 'on-demand',
+        Number(args.retries ?? DEFAULT_DPD_RETRY_SECONDS));
       return '';
     },
     undo: () => {
-      (eng(ctx) as unknown as { dpdConfig: unknown }).dpdConfig = null;
+      eng(ctx).clearDPD();
       return '';
     },
   });
@@ -186,6 +190,13 @@ function isakmpKeepaliveSpecs(ctx: CiscoShellContext): CommandSpec[] {
     ...[false, true].flatMap((withRetries) =>
       [undefined, 'periodic', 'on-demand'].map((mode) =>
         keepalive(withRetries, mode as 'periodic' | 'on-demand' | undefined))),
+    {
+      ...base, id: 'config-crypto-logging-session',
+      path: ['crypto', 'logging', 'session'],
+      description: 'Generate a log message when a crypto session goes up or down',
+      run: () => { eng(ctx).setSessionLogging(true); return ''; },
+      undo: () => { eng(ctx).setSessionLogging(false); return ''; },
+    },
     {
       ...base, id: 'config-crypto-isakmp-nat-keepalive',
       path: ['crypto', 'isakmp', 'nat', 'keepalive', {
@@ -237,7 +248,7 @@ export function buildIPSecGlobalCommands(trie: CommandTrie, ctx: CiscoShellConte
     if (args.length < 1) return '% Incomplete command.';
     const priority = parseInt(args[0], 10);
     if (isNaN(priority)) return '% Invalid priority.';
-    eng(ctx).getOrCreateISAKMPPolicy(priority);
+    eng(ctx).getOrCreateISAKMPPolicy(priority, 'rsa-sig');
     ctx.setSelectedISAKMPPriority(priority);
     ctx.setMode('config-isakmp');
     return '';
@@ -341,12 +352,12 @@ export function buildIPSecGlobalCommands(trie: CommandTrie, ctx: CiscoShellConte
 
   // ── crypto isakmp aggressive-mode ───────────────────────────────
   trie.register('crypto isakmp aggressive-mode disable', 'Disable Aggressive Mode', () => {
-    eng(ctx).setAggressiveMode(false);
+    eng(ctx).setAggressiveModeRefused(true);
     return '';
   });
 
   trie.register('no crypto isakmp aggressive-mode disable', 'Enable Aggressive Mode (default)', () => {
-    eng(ctx).setAggressiveMode(true);
+    eng(ctx).setAggressiveModeRefused(false);
     return '';
   });
 
@@ -507,24 +518,6 @@ export function buildISAKMPProfileCommands(trie: CommandTrie, ctx: CiscoShellCon
 
 // ─── config-keyring sub-mode ──────────────────────────────────────────
 
-export function buildISAKMPKeyringCommands(trie: CommandTrie, ctx: CiscoShellContext): void {
-  trie.registerGreedy('pre-shared-key', 'Configure a pre-shared key for a peer', (args) => {
-    const name = ctx.getSelectedISAKMPKeyring();
-    if (!name) return '% No keyring selected';
-    if (args[0]?.toLowerCase() !== 'address' || !args[1]) {
-      return '% Usage: pre-shared-key address IP [MASK] key SECRET';
-    }
-    const address = args[1];
-    const keyIdx = args.indexOf('key');
-    if (keyIdx === -1 || !args[keyIdx + 1]) {
-      return '% Usage: pre-shared-key address IP [MASK] key SECRET';
-    }
-    const kr = eng(ctx).getOrCreateISAKMPKeyring(name);
-    kr.peers.set(address, args.slice(keyIdx + 1).join(' '));
-    return '';
-  });
-}
-
 // ─── config-tfset sub-mode ────────────────────────────────────────────
 
 export function buildTransformSetCommands(trie: CommandTrie, ctx: CiscoShellContext): void {
@@ -565,102 +558,26 @@ export function buildTransformSetCommands(trie: CommandTrie, ctx: CiscoShellCont
 // ─── config-crypto-map sub-mode ──────────────────────────────────────
 
 export function buildCryptoMapEntryCommands(trie: CommandTrie, ctx: CiscoShellContext): void {
-  trie.registerGreedy('description', 'Crypto map entry description', (args) => {
+  const selectedEntry = (): CryptoMapEntry | DynamicCryptoMapEntry | null => {
     const mapName = ctx.getSelectedCryptoMap();
     const seq = ctx.getSelectedCryptoMapSeq();
-    if (!mapName || seq === null) return '% No crypto map selected';
-    const entry = eng(ctx).getOrCreateCryptoMapEntry(mapName, seq) as unknown as Record<string, unknown>;
-    entry.description = args.join(' ');
-    return '';
-  });
-  trie.register('reverse-route', 'Add static routes for protected networks', () => {
-    const mapName = ctx.getSelectedCryptoMap();
-    const seq = ctx.getSelectedCryptoMapSeq();
-    if (!mapName || seq === null) return '% No crypto map selected';
-    const entry = eng(ctx).getOrCreateCryptoMapEntry(mapName, seq) as unknown as Record<string, unknown>;
-    entry.reverseRoute = true;
-    return '';
-  });
-
-  trie.registerGreedy('set peer', 'Set crypto map peer', (args) => {
-    const mapName = ctx.getSelectedCryptoMap();
-    const seq     = ctx.getSelectedCryptoMapSeq();
-    if (!mapName || seq === null) return '% No crypto map selected';
-    if (ctx.getSelectedCryptoMapIsDynamic()) return '% Dynamic maps do not have static peers';
-    const filtered = args.filter(a => a && a !== 'default' && a.toLowerCase() !== 'dynamic');
-    if (filtered.length === 1 && !isIPv4Literal(filtered[0])) {
-      const err = eng(ctx).setDdnsPeer(mapName, seq, filtered[0]);
-      return err ? `% ${err}` : '';
-    }
-    const entry = eng(ctx).getOrCreateCryptoMapEntry(mapName, seq);
-    entry.peerHostname = undefined;
-    entry.peers = filtered;
-    return '';
-  });
-
-  trie.registerGreedy('set transform-set', 'Set transform set', (args) => {
-    const mapName = ctx.getSelectedCryptoMap();
-    const seq     = ctx.getSelectedCryptoMapSeq();
-    if (!mapName || seq === null) return '% No crypto map selected';
-    if (ctx.getSelectedCryptoMapIsDynamic()) {
-      const e = eng(ctx).getOrCreateDynamicMapEntry(mapName, seq);
-      e.transformSets = args;
-    } else {
-      const entry = eng(ctx).getOrCreateCryptoMapEntry(mapName, seq);
-      entry.transformSets = args;
-    }
-    return '';
-  });
-
-  trie.registerGreedy('match address', 'Set ACL for crypto map', (args) => {
-    const mapName = ctx.getSelectedCryptoMap();
-    const seq     = ctx.getSelectedCryptoMapSeq();
-    if (!mapName || seq === null) return '% No crypto map selected';
-    if (ctx.getSelectedCryptoMapIsDynamic()) {
-      const e = eng(ctx).getOrCreateDynamicMapEntry(mapName, seq);
-      e.aclName = args[0] || '';
-    } else {
-      const entry = eng(ctx).getOrCreateCryptoMapEntry(mapName, seq);
-      entry.aclName = args[0] || '';
-    }
-    return '';
-  });
-
-  trie.registerGreedy('set pfs', 'Set Perfect Forward Secrecy group', (args) => {
-    const mapName = ctx.getSelectedCryptoMap();
-    const seq     = ctx.getSelectedCryptoMapSeq();
-    if (!mapName || seq === null) return '% No crypto map selected';
-    const groupStr = args[0]?.toLowerCase() || '';
-    if (ctx.getSelectedCryptoMapIsDynamic()) {
-      const e = eng(ctx).getOrCreateDynamicMapEntry(mapName, seq);
-      e.pfsGroup = groupStr;
-    } else {
-      const entry = eng(ctx).getOrCreateCryptoMapEntry(mapName, seq);
-      entry.pfsGroup = groupStr;
-    }
-    return '';
-  });
-
-  trie.registerGreedy('set security-association lifetime seconds', 'Set SA lifetime', (args) => {
-    const mapName = ctx.getSelectedCryptoMap();
-    const seq     = ctx.getSelectedCryptoMapSeq();
-    if (!mapName || seq === null) return '% No crypto map selected';
-    const seconds = parseInt(args[0] ?? '3600', 10);
-    if (!ctx.getSelectedCryptoMapIsDynamic()) {
-      const entry = eng(ctx).getOrCreateCryptoMapEntry(mapName, seq);
-      entry.saLifetimeSeconds = seconds;
-    }
-    return '';
-  });
-
-  const selectedEntry = (): { transformSets: string[]; aclName?: string; pfsGroup?: string; saLifetimeSeconds?: number; peers: string[]; peerHostname?: string } | null => {
-    const mapName = ctx.getSelectedCryptoMap();
-    const seq     = ctx.getSelectedCryptoMapSeq();
     if (!mapName || seq === null) return null;
-    return ctx.getSelectedCryptoMapIsDynamic()
-      ? eng(ctx).getOrCreateDynamicMapEntry(mapName, seq) as never
-      : eng(ctx).getOrCreateCryptoMapEntry(mapName, seq) as never;
+    return ctx.getSelectedCryptoMapIsDynamic() ? eng(ctx).getOrCreateDynamicMapEntry(mapName, seq) : eng(ctx).getOrCreateCryptoMapEntry(mapName, seq);
   };
+
+  const assign = (path: string, description: string, apply: (entry: CryptoMapEntry | DynamicCryptoMapEntry, args: string[]) => void): void => {
+    trie.registerGreedy(path, description, (args) => {
+      const entry = selectedEntry();
+      if (!entry) return '% No crypto map selected';
+      apply(entry, args);
+      return '';
+    });
+  };
+  assign('description', 'Crypto map entry description', (entry, args) => { entry.description = args.join(' '); });
+  assign('set transform-set', 'Set transform set', (entry, args) => { entry.transformSets = args; });
+  assign('match address', 'Set ACL for crypto map', (entry, args) => { entry.aclName = args[0] || ''; });
+  assign('set pfs', 'Set Perfect Forward Secrecy group', (entry, args) => { entry.pfsGroup = args[0]?.toLowerCase() || ''; });
+  assign('set security-association lifetime seconds', 'Set SA lifetime', (entry, args) => { entry.saLifetimeSeconds = Number(args[0] ?? 3600); });
 
   trie.registerGreedy('no set transform-set', 'Remove transform sets', (args) => {
     const entry = selectedEntry(); if (!entry) return '% No crypto map selected';
@@ -671,6 +588,18 @@ export function buildCryptoMapEntryCommands(trie: CommandTrie, ctx: CiscoShellCo
   trie.registerGreedy('no match address', 'Remove the crypto ACL', () => {
     const entry = selectedEntry(); if (!entry) return '% No crypto map selected';
     entry.aclName = '';
+    return '';
+  });
+
+  trie.registerGreedy('set security-association lifetime kilobytes', 'Set the traffic volume an SA may protect', (args) => {
+    const entry = selectedEntry(); if (!entry) return '% No crypto map selected';
+    entry.saLifetimeKilobytes = Number(args[0]);
+    return '';
+  });
+
+  trie.registerGreedy('no set security-association lifetime kilobytes', 'Restore the default SA volume', () => {
+    const entry = selectedEntry(); if (!entry) return '% No crypto map selected';
+    entry.saLifetimeKilobytes = undefined;
     return '';
   });
 
@@ -686,29 +615,15 @@ export function buildCryptoMapEntryCommands(trie: CommandTrie, ctx: CiscoShellCo
     return '';
   });
 
-  trie.registerGreedy('no set peer', 'Remove peers', (args) => {
-    const entry = selectedEntry(); if (!entry) return '% No crypto map selected';
-    const named = args.filter((a) => a && a !== 'default' && a.toLowerCase() !== 'dynamic');
-    entry.peers = named.length === 0 ? [] : entry.peers.filter((peer) => !named.includes(peer));
-    if (named.length === 0) entry.peerHostname = undefined;
-    return '';
-  });
-
   trie.registerGreedy('set ikev2-profile', 'Associate IKEv2 profile', (args) => {
-    const mapName = ctx.getSelectedCryptoMap();
-    const seq     = ctx.getSelectedCryptoMapSeq();
-    if (!mapName || seq === null || ctx.getSelectedCryptoMapIsDynamic()) return '';
-    const entry = eng(ctx).getOrCreateCryptoMapEntry(mapName, seq);
-    entry.ikev2ProfileName = args[0] || '';
+    const entry = selectedEntry(); if (!entry) return '% No crypto map selected';
+    entry.ikev2ProfileName = args[0] || undefined;
     return '';
   });
 
   trie.registerGreedy('set isakmp-profile', 'Associate ISAKMP profile', (args) => {
-    const mapName = ctx.getSelectedCryptoMap();
-    const seq     = ctx.getSelectedCryptoMapSeq();
-    if (!mapName || seq === null || ctx.getSelectedCryptoMapIsDynamic()) return '';
-    const entry = eng(ctx).getOrCreateCryptoMapEntry(mapName, seq);
-    entry.isakmpProfileName = args[0] || '';
+    const entry = selectedEntry(); if (!entry) return '% No crypto map selected';
+    entry.isakmpProfileName = args[0] || undefined;
     return '';
   });
 }
@@ -742,15 +657,14 @@ export function buildIPSecProfileCommands(trie: CommandTrie, ctx: CiscoShellCont
   trie.registerGreedy('set ikev2-profile', 'Associate IKEv2 profile', (args) => {
     const name = ctx.getSelectedIPSecProfile();
     if (!name) return '% No IPSec profile selected';
-    const profile = eng(ctx).getOrCreateIPSecProfile(name) as any;
-    profile.ikev2Profile = args[0];
+    eng(ctx).getOrCreateIPSecProfile(name).ikev2Profile = args[0];
     return '';
   });
   trie.registerGreedy('set security-association lifetime kilobytes', 'Set SA lifetime KB', (args) => {
     const name = ctx.getSelectedIPSecProfile();
     if (!name) return '% No IPSec profile selected';
-    const profile = eng(ctx).getOrCreateIPSecProfile(name) as any;
-    profile.saLifetimeKb = parseInt(args[0] ?? '', 10);
+    const profile = eng(ctx).getOrCreateIPSecProfile(name);
+    profile.saLifetimeKilobytes = Number(args[0]);
     return '';
   });
 }
@@ -802,13 +716,10 @@ export function buildIPSecPrivilegedCommands(trie: CommandTrie, ctx: CiscoShellC
   const debugSvc = () => ctx.r().getDebugService();
   const engineFor = () => (ctx.r() as any)._getOrCreateIPSecEngine();
 
-  const IKEV2_REFUS = '% IKEv2 has no trace point on this platform:'
-    + ' the IPSec engine emits its exchange on the ISAKMP channel';
-  trie.registerGreedy('debug crypto ikev2', 'Enable IKEv2 debug output', () => IKEV2_REFUS);
-  trie.registerGreedy('no debug crypto ikev2', 'Disable IKEv2 debug output', () => IKEV2_REFUS);
   for (const [verb, kind, category] of [
     ['isakmp', 'isakmp', 'crypto.isakmp'],
     ['ipsec', 'ipsec', 'crypto.ipsec'],
+    ['ikev2', 'ikev2', 'crypto.ikev2'],
   ] as const) {
     trie.registerGreedy(`debug crypto ${verb}`, `Enable ${verb.toUpperCase()} debug output`, (args) => {
       const detail = /^detail$/i.test(args.join(' ').trim());
@@ -917,6 +828,10 @@ const DUREE_SA: ArgumentSpec = {
   description: 'Security association duration in seconds',
 };
 
+const VOLUME_SA: ArgumentSpec = {
+  name: 'kilooctets', type: 'INT', description: 'Security association duration in kilobytes of traffic',
+};
+
 const TFSET_ARGUMENTS:
 Readonly<Record<string, ArgumentSpec | readonly ArgumentSpec[] | null>> = {
   mode: CRYPTO_ENUM('encapsulation', 'IPSec encapsulation mode', [
@@ -931,10 +846,7 @@ Readonly<Record<string, ArgumentSpec | readonly ArgumentSpec[] | null>> = {
     { name: 'transformations', type: 'REST', description: 'Transforms to apply' },
   ],
   'crypto ipsec security-association lifetime seconds': DUREE_SA,
-  'crypto ipsec security-association lifetime kilobytes': {
-    name: 'kilooctets', type: 'INT',
-    description: 'Security association duration in kilobytes of traffic',
-  },
+  'crypto ipsec security-association lifetime kilobytes': VOLUME_SA,
 };
 
 const IPSEC_PROFILE_ARGUMENTS:
@@ -942,10 +854,7 @@ Readonly<Record<string, ArgumentSpec | readonly ArgumentSpec[] | null>> = {
   'set transform-set': NOM_JEU,
   'set pfs': GROUPE_PFS,
   'set security-association lifetime seconds': DUREE_SA,
-  'set security-association lifetime kilobytes': {
-    name: 'kilooctets', type: 'INT',
-    description: 'Security association duration in kilobytes of traffic',
-  },
+  'set security-association lifetime kilobytes': VOLUME_SA,
   'set ikev2-profile': {
     name: 'nom', type: 'WORD', description: 'Name of the IKEv2 profile',
   },
@@ -970,24 +879,6 @@ Readonly<Record<string, ArgumentSpec | readonly ArgumentSpec[] | null>> = {
   vrf: { name: 'nom', type: 'WORD', description: 'Name of the VRF' },
 };
 
-const KEYRING_ARGUMENTS:
-Readonly<Record<string, ArgumentSpec | readonly ArgumentSpec[] | null>> = {
-  'pre-shared-key': [
-    CRYPTO_ENUM('genre', 'Identity of the peer', [
-      ['address', 'Identify the peer by address'],
-    ]),
-    { name: 'adresse', type: 'IP_ADDR', description: 'Address of the peer' },
-  ],
-};
-
-const KEYRING_KEYWORDS:
-Readonly<Record<string, ReadonlyArray<AdapterKeyword>>> = {
-  'pre-shared-key': [{
-    keyword: 'key', description: 'The shared secret', afterArguments: true,
-    argument: { name: 'secret', type: 'WORD', description: 'The shared secret' },
-  }],
-};
-
 const CRYPTO_MAP_ARGUMENTS:
 Readonly<Record<string, ArgumentSpec | readonly ArgumentSpec[] | null>> = {
   description: {
@@ -1001,14 +892,11 @@ Readonly<Record<string, ArgumentSpec | readonly ArgumentSpec[] | null>> = {
       { keyword: '<100-199>', description: 'IP extended access list number' },
     ],
   },
-  'set peer': [{
-    name: 'pair', type: 'WORD', description: 'Hostname of the peer',
-    alternatives: [{ keyword: 'A.B.C.D', description: 'IP address of the peer' }],
-  }, { name: 'options', type: 'REST', optional: true, values: [], description: '' }],
   'set transform-set': [NOM_JEU,
     { name: 'autres', type: 'REST', optional: true, values: [], description: '' }],
   'set pfs': GROUPE_PFS,
   'set security-association lifetime seconds': DUREE_SA,
+  'set security-association lifetime kilobytes': VOLUME_SA,
   'set ikev2-profile': {
     name: 'nom', type: 'WORD', description: 'Name of the IKEv2 profile',
   },
@@ -1077,15 +965,28 @@ export function isakmpProfileSpecs(ctx: CiscoShellContext): CommandSpec[] {
 }
 
 export function isakmpKeyringSpecs(ctx: CiscoShellContext): CommandSpec[] {
-  return specsFromTrieRegistrations(
-    (collector) =>
-      buildISAKMPKeyringCommands(collector as unknown as CommandTrie, ctx),
-    {
-      modes: ['config-keyring'], minPrivilege: 15,
-      argumentFor: (path) => KEYRING_ARGUMENTS[path],
-      keywordsFor: (path) => KEYRING_KEYWORDS[path],
+  const keyring = (): IsakmpKeyTable | undefined => {
+    const name = ctx.getSelectedISAKMPKeyring();
+    return name ? eng(ctx).getOrCreateISAKMPKeyring(name).peers : undefined;
+  };
+  const peers = [
+    { kind: 'address', path: ['address', PEER_ADDRESS], description: 'Identify the peer by address' },
+    { kind: 'network', path: ['address', PEER_ADDRESS, { ...PEER_MASK, optional: false }], description: 'Identify the peers of a network' },
+    { kind: 'hostname', path: ['hostname', PEER_HOSTNAME], description: 'Identify the peer by host name' },
+  ];
+  return peers.flatMap((peer) => KEY_FORMS.map((form): CommandSpec => ({
+    modes: ['config-keyring'], minPrivilege: 15, id: `config-keyring-pre-shared-key-${peer.kind}${formId(form)}`,
+    path: ['pre-shared-key', ...peer.path, 'key', ...form.path], description: form.encoding === undefined ? peer.description : form.description,
+    undoDescription: 'Remove the pre-shared key',
+    run: (_session, { address, mask, hostname, key }) => {
+      const secret = secretOf(form, key);
+      keyring()?.set({
+        identity: hostname?.toLowerCase() ?? address, byHostname: hostname !== undefined, mask: mask === undefined ? undefined : new SubnetMask(mask), key: secret,
+      });
+      return sealAlert(ctx.r(), secret);
     },
-  );
+    undo: (_session, { address, hostname }) => { keyring()?.remove(hostname?.toLowerCase() ?? address); return ''; },
+  })));
 }
 
 export function transformSetSpecs(ctx: CiscoShellContext): CommandSpec[] {

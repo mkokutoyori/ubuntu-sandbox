@@ -1,0 +1,129 @@
+
+Package created.
+
+
+Warning: Package Body created with compilation errors.
+
+
+PL/SQL procedure successfully completed.
+
+BEGIN zk.p; END;
+
+*
+ERROR at line 1:
+ORA-04063: package body "SYS.ZK" has errors
+ORA-06508: PL/SQL: could not find program unit being called: "SYS.ZK"
+ORA-06512: at line 1
+
+
+BEGIN zk.p; END;
+
+*
+ERROR at line 1:
+ORA-04063: package body "SYS.ZK" has errors
+ORA-06508: PL/SQL: could not find program unit being called: "SYS.ZK"
+ORA-06512: at line 1
+
+
+
+Procedure created.
+
+BEGIN zcall; END;
+
+*
+ERROR at line 1:
+ORA-04063: package body "SYS.ZK" has errors
+ORA-06508: PL/SQL: could not find program unit being called: "SYS.ZK"
+ORA-06512: at "SYS.ZCALL", line 1
+ORA-06512: at line 1
+
+
+
+Warning: Package Body altered with compilation errors.
+
+Errors for PACKAGE BODY ZK:
+
+LINE/COL ERROR
+-------- -----------------------------------------------------------------
+1/41	 PL/SQL: SQL Statement ignored
+1/53	 PL/SQL: ORA-00942: table or view does not exist
+
+Warning: Package altered with compilation errors.
+
+No errors.
+
+Table created.
+
+
+STATUS
+-------
+VALID
+INVALID
+
+
+PL/SQL procedure successfully completed.
+
+
+STATUS
+-------
+VALID
+VALID
+
+
+PL/SQL procedure successfully completed.
+
+
+  COUNT(*)
+----------
+	 2
+
+
+Table dropped.
+
+
+STATUS
+-------
+VALID
+INVALID
+
+BEGIN zk.p; END;
+
+*
+ERROR at line 1:
+ORA-04063: package body "SYS.ZK" has errors
+ORA-06508: PL/SQL: could not find program unit being called: "SYS.ZK"
+ORA-06512: at line 1
+
+
+
+Warning: Package created with compilation errors.
+
+BEGIN zk.p; END;
+
+      *
+ERROR at line 1:
+ORA-06550: line 1, column 7:
+PLS-00905: object SYS.ZK is invalid
+ORA-06550: line 1, column 7:
+PL/SQL: Statement ignored
+
+
+BEGIN zcall; END;
+
+      *
+ERROR at line 1:
+ORA-06550: line 1, column 7:
+PLS-00905: object SYS.ZCALL is invalid
+ORA-06550: line 1, column 7:
+PL/SQL: Statement ignored
+
+
+
+Warning: Package altered with compilation errors.
+
+
+Package dropped.
+
+
+Procedure dropped.
+

@@ -15,19 +15,28 @@
  *   formatter) converts back to a display string.
  */
 
+import { PSEnumValue } from '@/powershell/runtime/semantics/PSEnum';
+import { SERVICE_CONTROLLER } from '@/powershell/cmdlets/core/serviceControllerType';
+import { SECURE_STRING_TYPE_NAME, isSecureStringValue } from '@/powershell/credential/PSCredential';
 import { isMatchInfo, matchInfoText, searchedFromOf } from '@/powershell/runtime/matchInfo';
 import { renderTable, type TableColumn, padToWidth } from '../shells/cli/TextTable';
 import { testConnectionView } from './TestConnectionViews';
+import { aclListView, aclTableView } from './AclView';
 import { commandInfoView } from './CommandInfoView';
+import { moduleInfoView } from './ModuleInfoView';
 import { fileSystemChildrenTable } from './FileSystemView';
-import { appendComputerName, remotingView, showsComputerName } from './RemotingViews';
+import { appendComputerName, remotingView, showsComputerName, typeOf } from './RemotingViews';
 import { processView } from './ProcessView';
+import { registryKeyView } from './RegistryView';
+import { websiteView } from './server/iis/WebsiteView';
+import { bitLockerVolumeView } from './bitlocker/BitLockerView';
+import { isSelectedObject } from '@/powershell/runtime/PSSelectedObject';
 import { isHashtable } from '@/powershell/runtime/PSHashtable';
 import { JOB_TYPE } from '@/powershell/providers/JobTable';
 import { psValueToString, registeredDisplay, toCultureString } from '@/powershell/runtime/PSExpansion';
 import { eventDefaultView } from './eventlog/EventViews';
 import { formatDouble } from '@/powershell/runtime/dotnetNumber';
-import { PSNumber } from '@/powershell/runtime/semantics/PSNumber';
+import { PSChar, PSNumber } from '@/powershell/runtime/semantics/PSNumber';
 import { formatTimeSpan, isTimeSpan } from '@/powershell/runtime/dotnetTimeSpan';
 
 // ─── Core types ──────────────────────────────────────────────────
@@ -571,6 +580,10 @@ function isFileSystemRow(obj: PSObject): boolean {
   return keys.has('mode') && keys.has('lastwritetime') && keys.has('name');
 }
 
+function isRightAlignedScalar(value: unknown): boolean {
+  return typeof value === 'number' || typeof value === 'bigint' || typeof value === 'boolean' || value instanceof PSNumber || value instanceof PSChar || isSecureStringValue(value);
+}
+
 export function renderPSCellValue(value: unknown, shortDates = false): string {
   if (value === null || value === undefined) return '';
   if (value === true) return 'True';
@@ -617,6 +630,8 @@ function renderObjectShort(value: unknown): string {
   if (isTimeSpan(value)) return formatTimeSpan((value as Record<string, number>).TotalMilliseconds);
   const registered = registeredDisplay(value);
   if (registered !== null) return registered;
+  if (isSecureStringValue(value)) return SECURE_STRING_TYPE_NAME;
+  if (Object.prototype.hasOwnProperty.call(value, 'toString')) return String(value);
   if (typeof value === 'object' && !(value instanceof Date)) {
     const entries = Object.entries(value as Record<string, unknown>);
     if (entries.length === 0) return '';
@@ -632,7 +647,11 @@ function renderObjectShort(value: unknown): string {
  *   -Property Name, Id     (select/reorder columns)
  *   -AutoSize              (minimize column widths)
  */
-export function formatTable(objects: PSObject[], args: string): string {
+function isNumberOfAView(value: unknown): boolean {
+  return typeof value === 'number' || typeof value === 'bigint' || (value instanceof PSNumber && !(value instanceof PSEnumValue));
+}
+
+export function formatTable(objects: PSObject[], args: string, isAlignedRight: (firstValue: unknown) => boolean = isRightAlignedScalar): string {
   if (objects.length === 0) return '';
 
   const tokens = tokenizeArgs(args);
@@ -662,7 +681,7 @@ export function formatTable(objects: PSObject[], args: string): string {
   }
 
   if (properties === null && !hideHeaders) {
-    const view = fileSystemChildrenView(objects) ?? processView(objects);
+    const view = fileSystemChildrenView(objects) ?? processView(objects) ?? aclTableView(objects);
     if (view !== null) return view;
   }
 
@@ -683,13 +702,9 @@ export function formatTable(objects: PSObject[], args: string): string {
   };
 
   const cells = objects.map(obj => columns.map(col => cellValue(obj, col)));
-  const numeric = columns.map((_, index) => {
-    const raws = cells.map(row => row[index].raw).filter(raw => raw !== null && raw !== undefined && raw !== '');
-    return raws.length > 0 && raws.every(raw => typeof raw === 'number' || raw instanceof PSNumber || raw instanceof Date);
-  });
   const tableColumns: Array<TableColumn<number>> = columns.map((col, index) => ({
     header: col,
-    align: numeric[index] ? 'right' : 'left',
+    align: isAlignedRight(cells[0][index].raw) ? 'right' : 'left',
     value: (rowIndex) => cells[rowIndex][index].text,
   }));
   const body = renderTable(
@@ -727,6 +742,9 @@ export function formatList(objects: PSObject[], args: string): string {
     }
   }
 
+  const accessControl = properties === null ? aclListView(objects) : null;
+  if (accessControl !== null) return accessControl;
+
   const blocks: string[] = [];
   for (const obj of objects) {
     const keys = properties || Object.keys(obj).filter(k => typeof obj[k] !== 'function');
@@ -752,6 +770,7 @@ export function formatList(objects: PSObject[], args: string): string {
  */
 export function formatDefault(objects: PSObject[]): string {
   if (objects.length === 0) return '';
+  if (objects.every(isSelectedObject)) return genericView(objects);
   const shown = showsComputerName(objects[0]);
   if (shown === null) return predefinedView(objects) ?? genericView(objects);
   const view = predefinedView(objects.map(entry => withoutKeys(entry, ['PSComputerName', 'RunspaceId'])));
@@ -784,10 +803,19 @@ function dictionaryView(objects: PSObject[]): string | null {
 }
 
 const cut = (text: string, width: number): string => (text.length > width ? `${text.slice(0, width - 1)}…` : text);
-const jobCell = (name: string, width: number) => (row: PSObject): string => cut(psValueToString((row[name] ?? '') as PSValue), width);
+const fixedWidthCell = (name: string, width: number) => (row: PSObject): string => cut(psValueToString((row[name] ?? '') as PSValue), width);
 const JOB_COLUMNS: ReadonlyArray<TableColumn<PSObject>> = ([
   ['Id', 6], ['Name', 15], ['PSJobTypeName', 15], ['State', 13], ['HasMoreData', 15], ['Location', 20], ['Command', 25],
-] as const).map(([header, width]) => ({ header, width, value: jobCell(header, width) }));
+] as const).map(([header, width]) => ({ header, width, value: fixedWidthCell(header, width) }));
+
+const SERVICE_COLUMNS: ReadonlyArray<TableColumn<PSObject>> = ([
+  ['Status', 8], ['Name', 18], ['DisplayName', 38],
+] as const).map(([header, width]) => ({ header, width, value: fixedWidthCell(header, width) }));
+
+function serviceView(objects: PSObject[]): string | null {
+  if (!objects.every(entry => typeOf(entry) === SERVICE_CONTROLLER)) return null;
+  return ['', ...renderTable(objects, SERVICE_COLUMNS, { gap: 1, rule: true, ruleFitsHeader: true, padTrailing: false }), ''].join('\n');
+}
 
 function jobView(objects: PSObject[]): string | null {
   if (!objects.every(entry => (entry as Record<string, unknown>).__type__ === JOB_TYPE)) return null;
@@ -836,7 +864,7 @@ function groupInfoView(objects: PSObject[]): string | null {
 }
 
 function predefinedView(objects: PSObject[]): string | null {
-  const dictionary = dictionaryView(objects) ?? jobView(objects) ?? hotFixView(objects) ?? groupInfoView(objects);
+  const dictionary = dictionaryView(objects) ?? jobView(objects) ?? hotFixView(objects) ?? registryKeyView(objects) ?? groupInfoView(objects) ?? serviceView(objects) ?? bitLockerVolumeView(objects, renderPSCellValue) ?? websiteView(objects);
   if (dictionary !== null) return dictionary;
   const remoting = remotingView(objects);
   if (remoting !== null) return remoting;
@@ -852,8 +880,12 @@ function predefinedView(objects: PSObject[]): string | null {
   if (partitions !== null) return partitions;
   const members = memberDefinitionView(objects);
   if (members !== null) return members;
+  const accessControl = aclTableView(objects);
+  if (accessControl !== null) return accessControl;
   const commands = commandInfoView(objects);
   if (commands !== null) return commands;
+  const modules = moduleInfoView(objects);
+  if (modules !== null) return modules;
   const processes = processView(objects);
   if (processes !== null) return processes;
   const keys = Object.keys(objects[0]);
@@ -864,7 +896,7 @@ function predefinedView(objects: PSObject[]): string | null {
     if (certificates !== null) {
       return certificates.map(group => `\n\n   PSParentPath: ${group.parent}\n${certificateTable(group.rows)}`).join('');
     }
-    return fileSystemChildrenView(objects) ?? formatTable(objects, columns);
+    return fileSystemChildrenView(objects) ?? formatTable(objects, columns, isNumberOfAView);
   }
   return null;
 }
@@ -874,6 +906,7 @@ const DOCUMENTED_LIST_VIEWS: readonly (readonly string[])[] = [
   ['enable', 'list'],
   ['localaddress', 'remoteaddress'],
   ['online', 'restartneeded'],
+  ['trusteetype', 'permission'],
 ];
 
 export const WINDOWS_CAPABILITY_TYPE = 'Microsoft.Dism.Commands.BasicCapabilityObject';
@@ -916,7 +949,7 @@ function partitionDiskGroups(objects: PSObject[]): string | null {
   }
   const columns = 'PartitionNumber, DriveLetter, Offset, Size, Type';
   return [...groups.entries()]
-    .map(([disk, rows]) => `\nDisk Number: ${disk}\n${formatTable(rows, columns)}`)
+    .map(([disk, rows]) => `\nDisk Number: ${disk}\n${formatTable(rows, columns, isNumberOfAView)}`)
     .join('\n');
 }
 
@@ -1005,7 +1038,7 @@ function serverManagerView(objects: PSObject[]): string | null {
       const list = noms.length > 0 ? `{${noms.join(', ')}}` : '{}';
       return `${padToWidth(o.Success === true ? 'True' : 'False', 8)}`
         + `${padToWidth(String(o.RestartNeeded ?? 'No'), 15)}`
-        + `${padToWidth(String(o.ExitCode ?? ''), 15)}${list}`;
+        + `${padToWidth(cut(String(o.ExitCode ?? ''), 14), 15)}${list}`;
     });
     return [header, '------- -------------- ---------      --------------', ...rows].join('\n');
   }
@@ -1020,6 +1053,7 @@ function pickDefaultColumns(keys: string[]): string[] | null {
     return ['DriveLetter', 'FriendlyName', 'FileSystemType', 'DriveType', 'HealthStatus',
             'OperationalStatus', 'SizeRemaining', 'Size'];
   }
+  if (lower.has('bindinginformation') && lower.has('protocol')) return ['protocol', 'bindingInformation'];
   // Partition (Get-Partition): `DiskNumber` carries the grouping and is
   // not a column, exactly as `FullName` carries the directory banner.
   if (lower.has('partitionnumber') && lower.has('offset') && lower.has('disknumber')) {
@@ -1046,6 +1080,9 @@ function pickDefaultColumns(keys: string[]): string[] | null {
   if (lower.has('servername') && lower.has('sharename') && lower.has('credential') && lower.has('dialect')) {
     return ['ServerName', 'ShareName', 'UserName', 'Credential', 'Dialect', 'NumOpens'];
   }
+  if (lower.has('drivername') && lower.has('portname') && lower.has('published') && lower.has('devicetype')) {
+    return ['Name', 'ComputerName', 'Type', 'DriverName', 'PortName', 'Shared', 'Published', 'DeviceType'];
+  }
   if (lower.has('zonescope') && lower.has('filename') && lower.has('zonename')) {
     return ['ZoneScope', 'FileName'];
   }
@@ -1067,10 +1104,6 @@ function pickDefaultColumns(keys: string[]): string[] | null {
   }
   if (lower.has('commandtype') && lower.has('name') && lower.has('version') && lower.has('source') && lower.has('scriptblock')) {
     return ['CommandType', 'Name', 'Version', 'Source'];
-  }
-  // Service object: Status / Name / DisplayName
-  if (lower.has('status') && lower.has('name') && lower.has('displayname')) {
-    return ['Status', 'Name', 'DisplayName'];
   }
   if (lower.has('macaddress') && lower.has('status') && lower.has('name') && lower.has('interfacedescription')) {
     return ['Name', 'InterfaceDescription', 'ifIndex', 'Status', 'MacAddress', 'LinkSpeed'];

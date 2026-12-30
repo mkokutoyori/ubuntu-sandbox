@@ -1,0 +1,13 @@
+# C2
+An examiner finds that a bank's written policy requires annual reviews of high-risk customers, but most reviews are two years late. What is the most serious implication?
++ The program exists on paper but does not work in practice. | L'écart prouve que la banque connaissait la règle et ne l'appliquait pas.
+- The policy is too short and should include more definitions. | La longueur n'est pas le problème.
+- The customers should all be reclassified as low risk at once. | Baisser les notes pour effacer le retard aggraverait la faute.
+- The examiner should have warned the bank before the visit. | L'exécution du programme ne dépend pas d'un avertissement.
+
+# C2
+A group's policy requires identification at 25% ownership, while the law of a host country requires it at 10%. What should the local subsidiary apply?
++ The 10% requirement of the host country | La règle la plus exigeante l'emporte.
+- The 25% requirement of the group | Ce serait violer la loi locale.
+- An average of the two requirements | On n'applique pas une moyenne de règles.
+- Whichever requirement the customer prefers | Le client ne choisit pas les obligations de la banque.

@@ -11,10 +11,12 @@
  */
 
 import { OSProcess } from '../../os/OSProcess';
+import { defaultRlimits, type ResourceLimits } from '../limits/ResourceLimits';
 import { tokenizeCommand, type ProcessInfo, type ProcessState } from '../LinuxProcessManager';
 import { chooseAddressLayout, type AddressLayout } from './AddressSpace';
 
 export class LinuxProcess extends OSProcess implements ProcessInfo {
+  securityLabel: string | null = null;
   // Re-declare for ProcessInfo structural compatibility (state type is
   // imported from the manager rather than from OSProcess).
   declare state: ProcessState;
@@ -22,6 +24,8 @@ export class LinuxProcess extends OSProcess implements ProcessInfo {
   titled: readonly string[] | null = null;
 
   addressLayout: AddressLayout = chooseAddressLayout(2);
+
+  rlimits: ResourceLimits = defaultRlimits();
 
   constructor(init: ProcessInfo) {
     super({

@@ -68,11 +68,10 @@ describe('la capacité du volume est celle du système de fichiers', () => {
 
   it('`df` montre la place consommée juste après', async () => {
     const pc = box();
-    vfsOf(pc).setCapacityBytes(200 * 1024 * 1024); // 200 M
+    vfsOf(pc).setCapacityBytes(vfsOf(pc).usedBytes() + 200 * 1024 * 1024);
 
     await pc.executeCommand('truncate -s 150M /tmp/gros');
 
-    // 150 sur 200 : le pourcentage doit avoir bougé pour de bon.
     const out = await pc.executeCommand('df -h /');
     expect(out).toMatch(/7[5-9]%|8[0-9]%/);
   });
@@ -86,7 +85,7 @@ describe('§F9.1 — plus de place : l\'écriture échoue vraiment', () => {
     const out = await pc.executeCommand('truncate -s 50M /tmp/trop-gros');
 
     expect(out).toContain('No space left on device');
-    expect(vfsOf(pc).resolveInode('/tmp/trop-gros')).toBeNull();
+    expect(vfsOf(pc).resolveInode('/tmp/trop-gros')?.size).toBe(0);
   });
 
   it('un fichier déjà écrit reste intact — le refus ne détruit rien', async () => {

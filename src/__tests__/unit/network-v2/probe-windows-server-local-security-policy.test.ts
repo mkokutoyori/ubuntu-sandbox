@@ -5,7 +5,7 @@
  * (`PasswordComplexity` defaults to 1 on a server, and its rule — three character categories, no account name, no display-name token —
  * was never evaluated); `whoami /priv` in PowerShell went to a duplicate cmdlet that ignored the switch; `net user` refusing a password
  * printed no NET HELPMSG line and `Set-LocalUser` printed a home-made text instead of the LocalAccounts resource; `net user` said
- * `Account active Yes` for a locked-out account; `New-LocalUser` did not put the account in `Users` (where `net user /add` did); an
+ * `Account active Yes` for a locked-out account; an
  * SMB logon on a locked-out LOCAL account was answered `NT_STATUS_LOGON_FAILURE`; smbclient sent no workstation name, so 4625 named
  * the address and 4740 named the server itself as caller; the 4740 subject kept the computer name of before a `Rename-Computer`.
  *
@@ -14,7 +14,8 @@
  * (`session setup failed: %s`, netbios name = upper-cased short hostname), and the 4740 field table (Caller Computer Name is the
  * `TargetDomainName` field, the computer the attempt came from).
  *
- * Discriminated with `git stash push -- src/network src/powershell`: 10 of 13 cases fail before the fix. Passing either way: the
+ * Discriminated with `git stash push -- src/network src/powershell`: 9 of 13 cases fail before the fix. Passing either way: the
+ * group case (`net user /add` always joined `Users`; `New-LocalUser` joins no group, NewLocalUserCommand.cs of PowerShell), the
  * witness that a correct password authenticates over SMB (the lab is sound), the `net accounts` witness that the lockout policy itself
  * was already enforced, and the non-regression that `net user /active:yes` unlocks the account at once.
  */
@@ -82,10 +83,12 @@ describe('Windows Server local security policy', () => {
     expect(await ps('net user julie Le-chat-dort-2025! /add')).toContain('The command completed successfully.');
   });
 
-  it('New-LocalUser puts the account in Users, like net user /add', async () => {
+  it('net user /add puts the account in Users, New-LocalUser in no group', async () => {
     const { ps } = serverShell();
     await ps('New-LocalUser -Name paul -Password (ConvertTo-SecureString "Le-chat-dort-2025!" -AsPlainText -Force)');
-    expect(await ps('net user paul')).toMatch(/^Local Group Memberships\s+\*Users$/m);
+    expect(await ps('net user paul')).not.toMatch(/\*Users$/m);
+    await ps("net user rose 'Nouvelle-Phrase-1' /add");
+    expect(await ps('net user rose')).toMatch(/^Local Group Memberships\s+\*Users$/m);
   });
 
   it('whoami /priv in PowerShell prints the privilege table of the native command', async () => {

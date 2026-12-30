@@ -109,8 +109,8 @@ describe('Get-CimInstance sert ses classes depuis la machine', () => {
     expect(await pc.executeCmdCommand('systeminfo')).toContain(caption.replace('Microsoft ', ''));
   });
 
-  it('une classe inconnue est REFUSEE en la nommant', async () => {
+  it('une classe inconnue est REFUSEE', async () => {
     const { ps } = lab();
-    expect(await ps('Get-CimInstance Win32_Zorglub')).toContain('Invalid class "win32_zorglub"');
+    expect(await ps('Get-CimInstance Win32_Zorglub')).toBe('Get-CimInstance: Invalid class');
   });
 });

@@ -1,3 +1,4 @@
+import { quoteLocale } from '../coreutils/CoreutilsKit';
 import { formatLocalTime } from '../system/SystemInfo';
 import type { SshSessionTable } from './SshSessionTable';
 import type { SshSession } from './SshSession';
@@ -69,6 +70,7 @@ export function parseWhoArgs(args: string[]): ParsedWhoArgs {
     }
     positional.push(a);
   }
+  if (positional.length > 2) return { opts, error: { flag: positional[2], message: `who: extra operand ${quoteLocale(positional[2])}` } };
   if (positional.length === 2 && positional[0].toLowerCase() === 'am'
       && (positional[1].toLowerCase() === 'i' || positional[1].toLowerCase() === 'mom')) {
     opts.mine = true;
@@ -167,7 +169,7 @@ export function renderWho(ctx: WhoContext, args: string[]): string {
   let sessions = allSessions;
   if (opts.mine) {
     sessions = allSessions.filter((s) => s.user === ctx.currentUser
-      && (s.tty === ctx.currentTty || s.tty === 'tty1'));
+      && s.tty === ctx.currentTty);
     if (sessions.length === 0 && allSessions.length > 0) {
       sessions = [allSessions.find((s) => s.user === ctx.currentUser) ?? allSessions[0]];
     }

@@ -1,0 +1,17 @@
+# M3
+Le déficit corrigé du cycle passe de 2 % à 4 % du PIB. Comment qualifier la politique budgétaire ?
++ Expansionniste | Le déficit se creuse une fois l'effet du cycle retiré : l'État pousse la demande.
+- Restrictive | Il faudrait que le déficit corrigé diminue.
+- Neutre, car la correction du cycle annule l'effet | La correction retire le cycle ; ce qui reste est la décision de l'État.
+
+# M3
+La propension marginale à consommer est de 0,75 et le taux d'imposition de 20 %. Quel est le multiplicateur budgétaire ?
++ {{= 1/(1-0.6) ; 2}} | À chaque tour, les ménages dépensent 0,75 × 0,80 = 0,60 de ce qu'ils reçoivent : 1 ÷ (1 − 0,60).
+- {{= 4 ; 2}} | On a oublié les impôts : 1 ÷ (1 − 0,75).
+- {{= 1/(1-0.15) ; 2}} | On a multiplié par le taux d'imposition au lieu de sa partie restante.
+
+# M3
+Un emprunt public massif fait monter les taux d'intérêt, et des entreprises annulent leurs projets. Comment s'appelle ce phénomène ?
++ L'effet d'éviction | L'emprunt public prend la place de l'investissement privé.
+- L'équivalence ricardienne | Elle décrit des ménages qui épargnent en prévision d'impôts futurs.
+- Un stabilisateur automatique | Il amortit le cycle sans décision, par exemple par les allocations chômage.

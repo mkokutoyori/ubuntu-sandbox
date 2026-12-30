@@ -1,0 +1,66 @@
+ERROR:
+ORA-38802: edition does not exist
+
+
+
+Session altered.
+
+
+Session altered.
+
+
+PL/SQL procedure successfully completed.
+
+BEGIN dbms_session.set_edition_deferred('"ora$base"'); END;
+
+*
+ERROR at line 1:
+ORA-38802: edition does not exist
+ORA-06512: at "SYS.DBMS_SESSION", line 355
+ORA-06512: at line 1
+
+
+BEGIN dbms_session.set_edition_deferred(null); END;
+
+*
+ERROR at line 1:
+ORA-38804: not a legal edition name
+ORA-06512: at "SYS.DBMS_SESSION", line 355
+ORA-06512: at line 1
+
+
+BEGIN dbms_session.set_current_schema_deferred('NOPE'); END;
+
+*
+ERROR at line 1:
+ORA-01435: user does not exist
+ORA-06512: at "SYS.DBMS_SESSION", line 422
+ORA-06512: at line 1
+
+
+BEGIN dbms_session.set_current_schema_deferred(null); END;
+
+*
+ERROR at line 1:
+ORA-02421: missing or invalid schema authorization identifier
+ORA-06512: at "SYS.DBMS_SESSION", line 422
+ORA-06512: at line 1
+
+
+
+SYS_CONTEXT('USERENV','CURRENT_SCHEMA')
+----------------------------------------------------------------------------------------------------------------------------------------------------------------
+SYS
+
+SYS
+
+PL/SQL procedure successfully completed.
+
+
+SYS_CONTEXT('USERENV','CURRENT_SCHEMA')
+----------------------------------------------------------------------------------------------------------------------------------------------------------------
+SYSTEM
+
+
+Session altered.
+

@@ -1,0 +1,6 @@
+# C3
+Une entreprise a inscrit en immobilisations 200 000 de réparations courantes. Quel est l'effet sur les états financiers de l'année ?
++ Le bénéfice et l'actif sont tous deux surévalués. | La charge manque au compte de résultat, donc le bénéfice est trop élevé, et l'actif contient une valeur qui n'existe pas.
+- Le bénéfice est sous-évalué et l'actif est surévalué. | Une charge oubliée augmente le bénéfice ; elle ne le diminue pas.
+- Le bénéfice est surévalué, l'actif reste inchangé. | La somme a bien été portée à l'actif.
+- Les dettes sont surévaluées, le bénéfice reste inchangé. | L'erreur de classement ne touche pas les dettes.

@@ -10,7 +10,7 @@
  */
 import { describe, expect, it } from 'vitest';
 import vectors from '../../support/oracle/tcpdump-ospf6-vectors-4.99.4.json';
-import { ospfv3HelloBytes } from '@/network/ospf/Ospf3Wire';
+import { ospfv3PacketBytes } from '@/network/ospf/Ospf3Wire';
 import type { OSPFv3HelloPacket } from '@/network/ospf/types';
 import { onesComplement, pushBytesAsWords, pushPseudoHeader } from '@/network/layers/transport/L4Checksum';
 import { ospf6Text } from '@/network/devices/linux/network/tcpdump/TcpdumpOspf6';
@@ -46,7 +46,7 @@ describe('OSPFv3 against a real capture', () => {
       type: 'ospf', version: 3, packetType: 1, routerId: '1.1.1.1', areaId: '0.0.0.1', interfaceId: 5, priority: 1, options: 0x13,
       helloInterval: 10, deadInterval: 40, designatedRouter: '0.0.0.0', backupDesignatedRouter: '0.0.0.0', neighbors: [],
     } as OSPFv3HelloPacket;
-    expect(ospfv3HelloBytes(hello, real[0].source, real[0].destination)).toEqual(bytesOf(real[0].hex));
+    expect(ospfv3PacketBytes(hello, real[0].source, real[0].destination)).toEqual(bytesOf(real[0].hex));
   });
 
   it('prints the one line of tcpdump without -v', () => {

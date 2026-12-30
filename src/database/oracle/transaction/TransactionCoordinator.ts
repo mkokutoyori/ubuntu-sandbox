@@ -11,19 +11,26 @@
  * writers were active on the same table.
  */
 
-import { copyWithSerial } from '../../engine/storage/RowIdentity';
 import type { StorageRow } from '../../engine/storage/BaseStorage';
 import { restoreRows, type UndoRecord } from './TransactionManager';
 
 export interface UndoRecordsProvider {
+  readonly sessionId: string;
   undoRecordsFor(schema: string, tableName: string): readonly UndoRecord[];
 }
 
 export class TransactionCoordinator {
   private readonly writers = new Set<UndoRecordsProvider>();
+  private lastTransactionId = 0;
+
+  nextTransactionId(): number { return ++this.lastTransactionId; }
 
   registerWriter(w: UndoRecordsProvider): void { this.writers.add(w); }
   unregisterWriter(w: UndoRecordsProvider): void { this.writers.delete(w); }
+
+  otherWritersOf(reader: UndoRecordsProvider, schema: string, tableName: string): UndoRecordsProvider[] {
+    return [...this.writers].filter(writer => writer !== reader && writer.undoRecordsFor(schema, tableName).length > 0);
+  }
 
   /**
    * The table image `reader` should see, or null when no other writer
@@ -43,7 +50,7 @@ export class TransactionCoordinator {
     }
     if (!records) return null;
     records.sort((a, b) => b.seq - a.seq);
-    const rows = physicalRows().map(copyWithSerial);
+    const rows = [...physicalRows()];
     restoreRows(rows, records);
     return rows;
   }

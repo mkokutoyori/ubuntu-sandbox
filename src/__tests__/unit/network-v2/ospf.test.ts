@@ -870,14 +870,15 @@ describe('OSPFv3 Engine', () => {
     };
     engine.processHello('GigabitEthernet0/0', 'fe80::2', hello2);
 
-    // Should be Full on P2P
     const neighborsAfter = engine.getNeighbors();
-    expect(neighborsAfter[0].state).toBe('Full');
+    expect(neighborsAfter[0].state).toBe('ExStart');
+    const descriptions = sentPackets.filter(p => p.packet.packetType === 2);
+    expect(descriptions.map(p => p.destIP)).toEqual(['fe80::2']);
 
     // Event log should show transitions
     const log = engine.getEventLog();
     expect(log.length).toBeGreaterThan(0);
     expect(log.some(l => l.includes('Init'))).toBe(true);
-    expect(log.some(l => l.includes('Full'))).toBe(true);
+    expect(log.some(l => l.includes('ExStart'))).toBe(true);
   });
 });

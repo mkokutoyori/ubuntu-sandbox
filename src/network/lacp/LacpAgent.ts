@@ -504,18 +504,8 @@ export class LacpAgent extends ReactiveAgentBase {
   protected override onPortLinkDown(portName: string): void {
     const p = this.config.ports.get(portName);
     if (!p) return;
-    const wasBundled = p.bundled;
     p.partner = null;
     p.selected = false;
-    if (wasBundled) {
-      this.getBus().publish({
-        topic: 'lacp.port.unbundled',
-        payload: {
-          deviceId: this.host.id, hostname: this.host.getHostname(),
-          port: portName, groupId: p.groupId, cause: 'link-down',
-        },
-      });
-    }
     this.recompute();
   }
 
@@ -691,7 +681,8 @@ export class LacpAgent extends ReactiveAgentBase {
     this.selectActiveAggregate(members);
     this.applyGroupLimits(members);
     this.applyPartnerSync(members);
-    members.forEach((p, i) => this.maybeEmitStateChange(p, avant[i].state, avant[i].bundled));
+    members.forEach((p, i) => this.maybeEmitStateChange(p, avant[i].state, avant[i].bundled,
+      this.host.getPort(p.portName)?.isOperationallyUp() === true ? 'partner-loss' : 'link-down'));
   }
 
   private maybeEmitStateChange(

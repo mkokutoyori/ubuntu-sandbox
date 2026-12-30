@@ -1,0 +1,27 @@
+# F4
+Un panier de prêts de 200 millions est financé par une tranche equity de 10, une mezzanine de 30 et une senior de 160. Le panier perd 25 millions. Quelle part de la tranche **mezzanine** est perdue ?
++ {{= 15/30*100 ; 0}} % | L'equity absorbe les 10 premiers millions ; il en reste 15 pour une mezzanine de 30.
+- {{= 25/30*100 ; 1}} % | Ce calcul oublie que l'equity est touchée la première.
+- {{= 25/200*100 ; 1}} % | C'est la perte du panier entier, comme si toutes les tranches étaient égales.
+- {{= 0 ; 0}} % | La mezzanine ne serait épargnée que si la perte ne dépassait pas 10 millions.
+
+# F4
+Une banque veut se financer grâce à ses prêts immobiliers, mais accepte de les garder à son bilan et d'en supporter les pertes. Quel instrument choisir ?
++ Une obligation sécurisée (*covered bond*). | Les prêts servent de garantie sans quitter la banque.
+- Un titre adossé vendu par un SPV. | Dans une titrisation, les prêts sont cédés, et leur risque avec eux.
+- Un CDS dont elle achète la protection. | Il transfère le risque et n'apporte aucun financement.
+- Un swap de rendement total qu'elle verse. | Il transfère le rendement et le risque de l'actif.
+
+# F4
+Avec une même contrepartie, une banque a quatre contrats, de valeurs +9, −4, +6 et −8 millions. De combien la compensation réduit-elle son exposition ?
++ {{= 12 ; 0}} millions | L'exposition passe de 9 + 6 = 15 à 9 − 4 + 6 − 8 = 3.
+- {{= 3 ; 0}} millions | C'est l'exposition qui reste après compensation.
+- {{= 15 ; 0}} millions | C'est l'exposition avant compensation.
+- {{= 27 ; 0}} millions | On n'additionne pas les valeurs sans tenir compte de leur signe.
+
+# F4
+Une banque achète à l'assureur Alpha une protection contre le défaut de la maison mère d'Alpha. Quel est le principal défaut de cette protection ?
++ Elle risque de disparaître au moment même où l'on en a besoin. | Le défaut de la maison mère affaiblirait Alpha : c'est le *wrong-way risk*.
+- Elle ne sera jamais payée si l'entité de référence fait défaut. | Elle peut l'être ; c'est la solidité d'Alpha qui est douteuse.
+- Elle oblige la banque à posséder les obligations de la maison mère. | Un CDS peut s'acheter sans détenir la dette.
+- Elle transfère aussi à l'assureur le risque de taux de la banque. | Un CDS ne porte que sur l'événement de crédit.

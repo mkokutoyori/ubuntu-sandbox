@@ -31,6 +31,7 @@ export interface ArgumentSpec {
   readonly name: string;
   readonly type: ArgumentType;
   readonly optional?: boolean;
+  readonly skippable?: boolean;
   readonly acceptsEmpty?: boolean;
   /**
    * Ce que `?` ecrit en face du type.

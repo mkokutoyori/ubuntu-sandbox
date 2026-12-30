@@ -275,7 +275,7 @@ implements FhrpDataPlane {
     }
     if (this.expiryTimer === null) {
       this.expiryTimer = s.setInterval(
-        () => this.expireDue(), this.expiryProbeMs());
+        () => { this.sweepTrackedObjects(); this.expireDue(); }, this.expiryProbeMs());
     }
   }
 
@@ -283,6 +283,26 @@ implements FhrpDataPlane {
     const s = this.scheduler ?? this.getScheduler();
     if (this.helloTimer !== null) { s.clear(this.helloTimer); this.helloTimer = null; }
     if (this.expiryTimer !== null) { s.clear(this.expiryTimer); this.expiryTimer = null; }
+  }
+
+  protected trackedTargetIsDown(target: string): boolean {
+    const port = this.host.getPort(target);
+    if (port) return !port.getIsUp() || !port.isConnected();
+    return this.host.trackedObjectIsUp?.(Number(target)) === false;
+  }
+
+  protected onTrackedPriorityChanged(g: G): void {
+    this.recompute(g, 'priority');
+    this.advertiseIfDue(g);
+  }
+
+  private sweepTrackedObjects(): void {
+    for (const g of this.config.groups.values()) {
+      const moved = g.tracks.filter((track) => !this.host.getPort(track.target) && track.down !== this.trackedTargetIsDown(track.target));
+      if (moved.length === 0) continue;
+      for (const track of moved) track.down = !track.down;
+      this.onTrackedPriorityChanged(g);
+    }
   }
 
   // ── Link-state reactions ─────────────────────────────────────────

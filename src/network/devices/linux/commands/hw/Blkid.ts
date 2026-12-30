@@ -1,7 +1,6 @@
-import type { DiskPartition } from '@/network/devices/host/hardware/StorageDevice';
+import type { DiskPartition, StorageDevice } from '@/network/devices/host/hardware/StorageDevice';
 import type { LinuxCommand } from '../LinuxCommand';
 import type { LinuxCommandContext } from '../LinuxCommandContext';
-import { Satisfy, Deny } from '../../iam/policy/CommandPrivilegePolicy';
 import { getoptDiagnostic, shortOptions, type LongOption } from '../Getopt';
 import { readSwapSignature } from '../system/SwapSignature';
 import {
@@ -47,6 +46,11 @@ function partitionTags(part: DiskPartition): Array<readonly [string, string]> {
   if (part.label) tags.push(['LABEL', part.label]);
   tags.push(['UUID', partitionUuid(part)], ['TYPE', part.fsType], ['PARTUUID', partitionPartUuid(part)]);
   return tags;
+}
+
+export function deviceCarryingTag(disks: readonly StorageDevice[], name: string, value: string): string | null {
+  const carrier = disks.flatMap((disk) => disk.partitions).find((part) => partitionTags(part).some(([tag, held]) => tag === name && held === value));
+  return carrier === undefined ? null : `/dev/${carrier.name}`;
 }
 
 function sortedTags(tags: ReadonlyArray<readonly [string, string]>): Array<readonly [string, string]> {
@@ -103,8 +107,7 @@ function render(devices: readonly Probed[], format: string, wanted: readonly str
   }
 }
 
-export function cmdBlkid(ctx: LinuxCommandContext, args: string[], isPrivileged: boolean): Outcome {
-  if (!isPrivileged) return { output: 'blkid: error: Permission denied', exitCode: 1 };
+export function cmdBlkid(ctx: LinuxCommandContext, args: string[]): Outcome {
   const operands: string[] = [];
   const wanted: string[] = [];
   let format = 'full';
@@ -133,7 +136,7 @@ export function cmdBlkid(ctx: LinuxCommandContext, args: string[], isPrivileged:
     wantedPair = [token.slice(0, eq).toUpperCase(), token.slice(eq + 1).replace(/^"(.*)"$/, '$1')];
   }
 
-  const known = hardwareDevices(ctx);
+  const known = hardwareDevices(ctx).filter((device) => ctx.executor.pathAsCurrentUser(device.device).canRead());
   let devices: Probed[];
   if (operands.length === 0) {
     devices = known;
@@ -169,22 +172,14 @@ function helpText(): string {
   ].join('\n');
 }
 
-function isPrivileged(ctx: LinuxCommandContext): boolean {
-  return ctx.executor.userMgr.currentUser === 'root';
-}
-
 export const blkidCommand: LinuxCommand = {
   name: 'blkid',
   needsNetworkContext: true,
   usage: 'blkid [options] [<dev> ...]',
-  privilege: {
-    satisfiedBy: Satisfy.root,
-    deny: Deny.withMessage('blkid: error: Permission denied'),
-  },
   run(ctx: LinuxCommandContext, args: string[]): string {
-    return cmdBlkid(ctx, args, isPrivileged(ctx)).output;
+    return cmdBlkid(ctx, args).output;
   },
   runWithStatus(ctx: LinuxCommandContext, args: string[]): Promise<{ output: string; exitCode: number }> {
-    return Promise.resolve(cmdBlkid(ctx, args, isPrivileged(ctx)));
+    return Promise.resolve(cmdBlkid(ctx, args));
   },
 };

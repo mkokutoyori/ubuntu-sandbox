@@ -177,11 +177,11 @@ describe('Linux ping -6 — the IPv6 path streams in real time too, not just IPv
     expect(lines.some((t) => t.includes('Name or service not known'))).toBe(false);
   });
 
-  it('an unresolvable IPv6 hostname still reports "Name or service not known"', async () => {
+  it('an unresolvable IPv6 hostname reports a temporary failure when no server answers', async () => {
     session.setInput('ping -6 -c 1 not-a-real-host');
     session.handleKey(key('Enter'));
 
-    await waitFor(session, (l) => l.some((t) => t.includes('Name or service not known')), 3000);
-    expect(texts(session).some((t) => t.includes('not-a-real-host: Name or service not known'))).toBe(true);
+    await waitFor(session, (l) => l.some((t) => t.includes('Temporary failure in name resolution')), 3000);
+    expect(texts(session).some((t) => t.includes('not-a-real-host: Temporary failure in name resolution'))).toBe(true);
   });
 });

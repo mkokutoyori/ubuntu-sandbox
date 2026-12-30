@@ -1,0 +1,115 @@
+         8
+
+yo!
+
+        10
+
+yo!!
+
+         8
+
+call bind_p(5, 6, :s)
+     *
+ERROR at line 1:
+ORA-06577: output parameter not a bind variable
+
+
+call bind_p(zorg, :x, :s)
+            *
+ERROR at line 1:
+ORA-06576: not a valid function or procedure name
+
+
+         3
+
+         4
+
+yo!!
+
+         3 k
+3 4
+         5
+
+         1
+
+pos 1
+         1
+
+YO!!:x:s
+
+         4
+
+YO!!:x:s!
+
+begin :x := 'abc'; end;
+*
+ERROR at line 1:
+ORA-06502: PL/SQL: numeric or value error: character to number conversion error
+ORA-06512: at line 1
+
+
+begin
+*
+ERROR at line 1:
+ORA-20001: v=4
+ORA-06512: at line 3
+
+
+begin select n into :x from bind_v where n = -99; end;
+*
+ERROR at line 1:
+ORA-01403: no data found
+ORA-06512: at line 1
+
+
+begin select n, t into :x from bind_v; end;
+                            *
+ERROR at line 1:
+ORA-06550: line 1, column 29:
+PL/SQL: ORA-00947: not enough values
+ORA-06550: line 1, column 7:
+PL/SQL: SQL Statement ignored
+
+
+begin bind_p(1, 2, :s); end;
+                *
+ERROR at line 1:
+ORA-06550: line 1, column 17:
+PLS-00363: expression '2' cannot be used as an assignment target
+ORA-06550: line 1, column 7:
+PL/SQL: Statement ignored
+
+
+begin :x := :s + zorg(:x); end;
+                 *
+ERROR at line 1:
+ORA-06550: line 1, column 18:
+PLS-00201: identifier 'ZORG' must be declared
+ORA-06550: line 1, column 7:
+PL/SQL: Statement ignored
+
+
+begin select t into :s from bind_v where nope = :x; end;
+                                           *
+ERROR at line 1:
+ORA-06550: line 1, column 44:
+PL/SQL: ORA-00904: "NOPE": invalid identifier
+ORA-06550: line 1, column 7:
+PL/SQL: SQL Statement ignored
+
+
+         8
+
+         1
+
+1a
+BEGIN bind_p(:x); END;
+
+      *
+ERROR at line 1:
+ORA-06550: line 1, column 7:
+PLS-00306: wrong number or types of arguments in call to 'BIND_P'
+ORA-06550: line 1, column 7:
+PL/SQL: Statement ignored
+
+

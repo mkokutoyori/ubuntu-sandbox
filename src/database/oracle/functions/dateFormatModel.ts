@@ -1,3 +1,4 @@
+import { remembered } from '@/network/core/Remembered';
 import { OracleError } from '../../engine/types/DatabaseError';
 import { ORACLE_ERRORS, oracleErrorCode } from '../OracleConfig';
 import { DATE_NAMES, type DateNameTable } from '../nls/NlsData';
@@ -8,6 +9,7 @@ export const DAY_NAMES: readonly string[] = ['SUNDAY', 'MONDAY', 'TUESDAY', 'WED
 export const MONTH_ABBREVIATIONS: readonly string[] = MONTH_NAMES.map((name) => name.slice(0, 3));
 export const DAY_ABBREVIATIONS: readonly string[] = DAY_NAMES.map((name) => name.slice(0, 3));
 
+const DEFAULT_DECIMAL = '.';
 const ROMAN_MONTHS: readonly string[] = ['I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX', 'X', 'XI', 'XII'];
 const LONGEST_NAME = 9;
 const LONGEST_ROMAN_MONTH = 4;
@@ -55,6 +57,13 @@ function languageNames(language: string | undefined): LanguageNames {
     NAME_CACHE.set(key, found);
   }
   return found;
+}
+
+export function dayNumberNamed(written: string, language?: string): number {
+  const { du, au } = languageNames(language).table;
+  const text = written.toUpperCase();
+  const named = du.findIndex(name => text.startsWith(name));
+  return named >= 0 ? named : au.findIndex(name => text.startsWith(name));
 }
 
 function localized(capitalized: readonly string[], upper: readonly string[], index: number, textCase: TextCase): string {
@@ -224,7 +233,7 @@ const ELEMENTS: ReadonlyMap<string, ElementSpec> = new Map<string, ElementSpec>(
   ['W', numeric(1, 5, (d) => Math.floor((d.getUTCDate() - 1) / 7) + 1)],
   ['D', numeric(1, 5, (d) => d.getUTCDay() + 1)],
   ['J', numeric(7, 78, julianDay)],
-  ['X', text(1, false, () => '.')],
+  ['X', text(1, false, () => DEFAULT_DECIMAL)],
 ]);
 
 const MACROS: ReadonlyMap<string, string> = new Map([
@@ -248,8 +257,12 @@ export type DateFormatToken =
   | { readonly kind: 'exact' }
   | { readonly kind: 'literal'; readonly text: string };
 
-export interface DateValueDetail {
+export interface DateTextLocale {
   readonly language?: string;
+  readonly decimal?: string;
+}
+
+export interface DateValueDetail extends DateTextLocale {
   readonly fraction?: string;
   readonly zone?: string;
 }
@@ -288,7 +301,14 @@ function longestElementAt(upper: string): { name: string; suffix?: NumberSuffix;
   return best;
 }
 
-export function tokenizeDateFormat(format: string, subject: DateFormatSubject = 'timestamp', enforceLength = true): DateFormatToken[] {
+const TOKENIZED_FORMATS = new Map<string, readonly DateFormatToken[]>();
+
+export function tokenizeDateFormat(format: string, subject: DateFormatSubject = 'timestamp', enforceLength = true): readonly DateFormatToken[] {
+  const key = `${subject} ${enforceLength} ${format}`;
+  return TOKENIZED_FORMATS.get(key) ?? remembered(TOKENIZED_FORMATS, key, readDateFormat(format, subject, enforceLength));
+}
+
+function readDateFormat(format: string, subject: DateFormatSubject, enforceLength: boolean): DateFormatToken[] {
   const tokens: DateFormatToken[] = [];
   let pipeIsSeparator = true;
   let index = 0;
@@ -396,6 +416,7 @@ export function renderDateFormat(d: Date, format: string, subject: DateFormatSub
     else if (token.kind === 'literal') rendered += token.text;
     else if (token.kind === 'fraction') rendered += fractionDigits(d, token.digits, value.fraction);
     else if (token.kind === 'zone') rendered += renderZone(token.name, value.zone);
+    else if (token.name === 'X') rendered += value.decimal ?? DEFAULT_DECIMAL;
     else {
       const spec = ELEMENTS.get(token.name)!;
       rendered += spec.kind === 'numeric'
@@ -443,12 +464,12 @@ const LONGEST_YEAR_DIGITS = 4;
 const JULIAN_DAY_OF_EPOCH = 2_440_588;
 const DAY_MS = 86_400_000;
 
-export function tokenizeDateInputFormat(format: string, subject: DateFormatSubject = 'date'): DateFormatToken[] {
+export function tokenizeDateInputFormat(format: string, subject: DateFormatSubject = 'date', acceptsZone = false): readonly DateFormatToken[] {
   const tokens = tokenizeDateFormat(format, subject, false);
   const seen = new Set<string>();
   let dayOfWeekSeen = false;
   for (const token of tokens) {
-    if (token.kind === 'zone') throw formatNotRecognized();
+    if (token.kind === 'zone' && !acceptsZone) throw formatNotRecognized();
     if (token.kind !== 'element') continue;
     if (INPUT_REFUSED_ELEMENTS.has(token.name)) throw catalogued(ORACLE_ERRORS.ORA_01820);
     if (seen.has(token.name)) throw catalogued(ORACLE_ERRORS.ORA_01810);
@@ -471,9 +492,10 @@ export interface ParsedDate {
   readonly minute: number;
   readonly second: number;
   readonly fraction: string;
+  readonly zone: string;
 }
 
-export interface DateInputDefaults {
+export interface DateInputDefaults extends DateTextLocale {
   readonly year: number;
   readonly month: number;
   rrYear(twoDigits: number): number;
@@ -488,12 +510,15 @@ interface DateFields {
   dayOfWeek?: number;
   hour?: number;
   twelveHourClock: boolean;
-  afternoon: boolean;
+  afternoon?: boolean;
   minute?: number;
   second?: number;
   secondsOfDay?: number;
   beforeChrist: boolean;
   fraction: string;
+  zoneName: string;
+  zoneHours: string;
+  zoneMinutes: string;
 }
 
 const isDateElement = (token: DateFormatToken): boolean => token.kind === 'element' && !TIME_OF_DAY_ELEMENTS.has(token.name);
@@ -506,17 +531,29 @@ class DateTextReader {
   private at = 0;
   private exact = false;
   private fill = true;
-  private readonly fields: DateFields = { twelveHourClock: false, afternoon: false, beforeChrist: false, fraction: '' };
+  private readonly fields: DateFields = { twelveHourClock: false, beforeChrist: false, fraction: '', zoneName: '', zoneHours: '', zoneMinutes: '' };
 
-  constructor(private readonly text: string, private readonly tokens: readonly DateFormatToken[], private readonly defaults: DateInputDefaults) {}
+  private readonly monthWords: readonly string[];
+  private readonly dayNames: readonly string[];
+  private readonly dayAbbreviations: readonly string[];
+
+  constructor(private readonly text: string, private readonly tokens: readonly DateFormatToken[], private readonly defaults: DateInputDefaults, private readonly subject: DateFormatSubject) {
+    const { table } = languageNames(defaults.language);
+    this.monthWords = [...table.mu, ...table.bu];
+    this.dayNames = table.du;
+    this.dayAbbreviations = table.au;
+  }
 
   read(): ParsedDate {
     for (let index = 0; index < this.tokens.length; index++) {
       const token = this.tokens[index];
-      if (token.kind === 'exact') this.exact = !this.exact;
+      const next = this.tokens[index + 1];
+      if (next?.kind === 'fraction' && !this.exact && (token.kind === 'literal' ? /^[.,]$/.test(token.text) : token.kind === 'element' && token.name === 'X')) {
+        if (this.passesFractionPoint(token.kind === 'literal')) this.fields.fraction = this.requiredFraction(next.digits);
+        index += 1;
+      } else if (token.kind === 'exact') this.exact = !this.exact;
       else if (token.kind === 'fill') this.fill = !this.fill;
-      else if (token.kind === 'zone') throw formatNotRecognized();
-      else if (token.kind === 'literal') this.matchLiteral(token.text, isNumberedToken(this.tokens.slice(index + 1).find(isField)));
+      else if (token.kind === 'literal') this.matchLiteral(token.text, index + 1);
       else {
         this.skipSpaces();
         if (this.at >= this.text.length) {
@@ -524,6 +561,7 @@ class DateTextReader {
           break;
         }
         if (token.kind === 'fraction') this.fields.fraction = this.readDigits(token.digits);
+        else if (token.kind === 'zone') this.readZone(token.name);
         else this.readElement(token.name, isNumberedToken(this.tokens[index + 1]));
       }
     }
@@ -532,13 +570,43 @@ class DateTextReader {
     return this.resolve();
   }
 
+  private passesFractionPoint(written: boolean): boolean {
+    const point = this.text.charAt(this.at);
+    if (point !== (this.defaults.decimal ?? DEFAULT_DECIMAL) && !(written && /[.,]/.test(point))) return false;
+    this.at += 1;
+    return true;
+  }
+
+  private requiredFraction(width: number): string {
+    const digits = this.readDigits(width);
+    if (digits === '') throw catalogued(ORACLE_ERRORS.ORA_01858);
+    return digits;
+  }
+
   private skipSpaces(): boolean {
     const start = this.at;
     if (!this.exact) while (/\s/.test(this.text.charAt(this.at))) this.at += 1;
     return this.at > start;
   }
 
-  private matchLiteral(literal: string, beforeNumber: boolean): void {
+  private readZone(name: ZoneElement): void {
+    const pattern = { TZH: /[+-]?\d{1,2}/y, TZM: /\d{1,2}/y, TZR: /[+-]?\d{1,2}:\d{2}|[A-Za-z][\w/+-]*/y, TZD: /[A-Za-z]+/y }[name];
+    pattern.lastIndex = this.at;
+    const written = pattern.exec(this.text)?.[0];
+    if (written === undefined) throw catalogued(name === 'TZR' ? ORACLE_ERRORS.ORA_01882 : ORACLE_ERRORS.ORA_01858);
+    this.at += written.length;
+    if (name === 'TZH') this.fields.zoneHours = written;
+    else if (name === 'TZM') this.fields.zoneMinutes = written;
+    else if (name === 'TZR') this.fields.zoneName = written;
+  }
+
+  private writtenZone(): string {
+    const { zoneName, zoneHours, zoneMinutes } = this.fields;
+    if (zoneName !== '' || zoneHours === '') return /^\d/.test(zoneName) ? `+${zoneName}` : zoneName;
+    return `${zoneHours.startsWith('-') ? '-' : '+'}${zoneHours.replace(/^[+-]/, '').padStart(2, '0')}:${zoneMinutes.padStart(2, '0')}`;
+  }
+
+  private matchLiteral(literal: string, following: number): void {
     if (this.at >= this.text.length) {
       if (this.exact) throw catalogued(ORACLE_ERRORS.ORA_01840);
       return;
@@ -550,13 +618,36 @@ class DateTextReader {
     }
     if (/^[^A-Za-z0-9]$/.test(literal)) {
       const skipped = this.skipSpaces();
+      const followed = this.tokens.slice(following).find(isField);
       const next = this.text.charAt(this.at);
+      if (skipped && followed?.kind === 'zone' && /[+-]/.test(next)) return;
       if (next !== '' && !/[A-Za-z0-9]/.test(next)) this.at += 1;
-      else if (next !== '' && !skipped && !(beforeNumber && /[0-9]/.test(next))) throw catalogued(ORACLE_ERRORS.ORA_01861);
+      else if (next !== '' && !skipped) this.requireAdjacentField(followed);
       return;
     }
     if (this.text.slice(this.at, this.at + literal.length).toUpperCase() !== literal.toUpperCase()) throw catalogued(ORACLE_ERRORS.ORA_01861);
     this.at += literal.length;
+  }
+
+  private requireAdjacentField(followed: DateFormatToken | undefined): void {
+    if (followed?.kind !== 'element') throw catalogued(ORACLE_ERRORS.ORA_01861);
+    const start = this.at;
+    const { month } = this.fields;
+    try {
+      if (followed.name === 'MM' && this.readMonthName() !== null) {
+        if (this.subject === 'timestamp') throw catalogued(ORACLE_ERRORS.ORA_01862);
+        return;
+      }
+      if (followed.name === 'MM' && !/[0-9]/.test(this.text.charAt(this.at))) throw catalogued(ORACLE_ERRORS.ORA_01843);
+      this.exact = true;
+      this.readElement(followed.name, false);
+    } catch (error) {
+      throw this.subject === 'timestamp' ? error : catalogued(ORACLE_ERRORS.ORA_01861);
+    } finally {
+      this.exact = false;
+      this.at = start;
+      this.fields.month = month;
+    }
   }
 
   private readNumber(width: number, exactDigits = width, nonNumeric: string = ORACLE_ERRORS.ORA_01858): { value: number; digits: number; negative: boolean } {
@@ -587,6 +678,16 @@ class DateTextReader {
     return found;
   }
 
+  private readMonthName(): number | null {
+    if (this.exact) return null;
+    const letters = /^\p{L}+/u.exec(this.text.slice(this.at))?.[0].toUpperCase();
+    if (letters === undefined) return null;
+    const written = [`${letters}.`, letters].find(word => this.monthWords.includes(word) && this.text.slice(this.at, this.at + word.length).toUpperCase() === word);
+    if (written === undefined) return null;
+    this.at += written.length;
+    return this.monthWords.indexOf(written) % 12 + 1;
+  }
+
   private readRange(width: number, min: number, max: number, error: string): number {
     const { value } = this.readNumber(width);
     if (value < min || value > max) throw catalogued(error);
@@ -596,15 +697,15 @@ class DateTextReader {
   private readElement(name: string, followedByNumber: boolean): void {
     const fields = this.fields;
     switch (name) {
-      case 'MM': fields.month = this.readRange(2, 1, 12, ORACLE_ERRORS.ORA_01843); break;
-      case 'MONTH': case 'MON': fields.month = this.readName([...MONTH_NAMES, ...MONTH_ABBREVIATIONS], ORACLE_ERRORS.ORA_01843) % 12 + 1; break;
+      case 'MM': fields.month = this.readMonthName() ?? this.readRange(2, 1, 12, ORACLE_ERRORS.ORA_01843); break;
+      case 'MONTH': case 'MON': fields.month = this.readName(this.monthWords, ORACLE_ERRORS.ORA_01843) % 12 + 1; break;
       case 'RM': fields.month = this.readName(ROMAN_MONTHS, ORACLE_ERRORS.ORA_01843) + 1; break;
       case 'DD': fields.day = this.readRange(2, 1, 31, ORACLE_ERRORS.ORA_01847); break;
       case 'DDD': fields.dayOfYear = this.readNumber(3).value; break;
       case 'J': fields.julian = this.readNumber(7).value; break;
       case 'D': fields.dayOfWeek = this.readRange(1, 1, 7, ORACLE_ERRORS.ORA_01846) - 1; break;
-      case 'DAY': fields.dayOfWeek = this.readName(DAY_NAMES, ORACLE_ERRORS.ORA_01846); break;
-      case 'DY': fields.dayOfWeek = this.readName(DAY_ABBREVIATIONS, ORACLE_ERRORS.ORA_01846); break;
+      case 'DAY': fields.dayOfWeek = this.readName(this.dayNames, ORACLE_ERRORS.ORA_01846); break;
+      case 'DY': fields.dayOfWeek = this.readName(this.dayAbbreviations, ORACLE_ERRORS.ORA_01846); break;
       case 'HH24': fields.hour = this.readRange(2, 0, 23, ORACLE_ERRORS.ORA_01850); break;
       case 'HH': case 'HH12':
         fields.hour = this.readRange(2, 1, 12, ORACLE_ERRORS.ORA_01849);
@@ -651,7 +752,7 @@ class DateTextReader {
   private resolve(): ParsedDate {
     const fields = this.fields;
     let hour = fields.hour ?? 0;
-    if (fields.twelveHourClock) hour = (hour % 12) + (fields.afternoon ? 12 : 0);
+    if (fields.twelveHourClock && fields.afternoon !== undefined) hour = (hour % 12) + (fields.afternoon ? 12 : 0);
     let minute = fields.minute ?? 0;
     let second = fields.second ?? 0;
     if (fields.secondsOfDay !== undefined) {
@@ -683,10 +784,10 @@ class DateTextReader {
     if (fields.dayOfWeek !== undefined && utcMidnight(year, month - 1, day).getUTCDay() !== fields.dayOfWeek) {
       throw catalogued(ORACLE_ERRORS.ORA_01835);
     }
-    return { year, month, day, hour, minute, second, fraction: fields.fraction };
+    return { year, month, day, hour, minute, second, fraction: fields.fraction, zone: this.writtenZone() };
   }
 }
 
-export function readDateText(text: string, tokens: readonly DateFormatToken[], defaults: DateInputDefaults): ParsedDate {
-  return new DateTextReader(text, tokens, defaults).read();
+export function readDateText(text: string, tokens: readonly DateFormatToken[], defaults: DateInputDefaults, subject: DateFormatSubject = 'date'): ParsedDate {
+  return new DateTextReader(text, tokens, defaults, subject).read();
 }

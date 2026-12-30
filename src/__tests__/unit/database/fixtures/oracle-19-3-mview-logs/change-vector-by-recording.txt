@@ -1,0 +1,276 @@
+
+N D O CHANGE_VECTOR$$
+- - - ------------------------
+1 I N FE
+1 U U 04
+1 U U 08
+1 U U 10
+1 U U 04
+1 U U 14
+1 U U 04
+
+N D O CHANGE_VECTOR$$
+- - - ------------------------
+2 I N FE
+2 U U 04
+2 U U 08
+2 U U 10
+2 U U 00
+2 U U 14
+2 U U 04
+
+N D O CHANGE_VECTOR$$
+- - - ------------------------
+3 I N FE
+3 U U 04
+3 U N 04
+3 U U 08
+3 U N 08
+3 U U 10
+3 U N 10
+3 U U 00
+3 U N 00
+3 U U 14
+3 U N 14
+3 U U 04
+3 U N 04
+
+N D O CHANGE_VECTOR$$
+- - - ------------------------
+4 I N FE
+4 U U 04
+4 U N 04
+4 U U 08
+4 U N 08
+4 U U 10
+4 U N 10
+4 U U 00
+4 U N 00
+4 U U 14
+4 U N 14
+4 U U 04
+4 U N 04
+
+N D O CHANGE_VECTOR$$
+- - - ------------------------
+5 I N FE
+5 U O 04
+5 U O 08
+5 U U 10
+5 U U 00
+5 U O 14
+5 U O 04
+
+N D O CHANGE_VECTOR$$
+- - - ------------------------
+6 I N FE
+6 U O 04
+6 U N 04
+6 U O 08
+6 U N 08
+6 U U 10
+6 U N 10
+6 U U 00
+6 U N 00
+6 U O 14
+6 U N 14
+6 U O 04
+6 U N 04
+
+N D O CHANGE_VECTOR$$
+- - - ------------------------
+7 I N FE
+7 U O 04
+7 U N 04
+7 U O 08
+7 U N 08
+7 U U 10
+7 U N 10
+7 U U 00
+7 U N 00
+7 U O 14
+7 U N 14
+7 U O 04
+7 U N 04
+
+N D O CHANGE_VECTOR$$
+- - - ------------------------
+8 I N FE
+8 U U 04
+8 U N 04
+8 U U 08
+8 U N 08
+8 U U 10
+8 U N 10
+8 U U 04
+8 U N 04
+8 U U 14
+8 U N 14
+8 U U 04
+8 U N 04
+
+N D O CHANGE_VECTOR$$
+- - - ------------------------
+9 I N FE
+9 U U 04
+9 U N 04
+9 U U 08
+9 U N 08
+9 U U 10
+9 U N 10
+9 U U 04
+9 U N 04
+9 U U 14
+9 U N 14
+9 U U 04
+9 U N 04
+
+N  D O CHANGE_VECTOR$$
+-- - - ------------------------
+10 I N FE
+10 U O 04
+10 U N 04
+10 U O 08
+10 U N 08
+10 U U 10
+10 U N 10
+10 U U 00
+10 U N 00
+10 U O 14
+10 U N 14
+10 U O 04
+10 U N 04
+
+N  D O CHANGE_VECTOR$$
+-- - - ------------------------
+11 I N FE
+11 U O 04
+11 U O 08
+11 U U 10
+11 U U 00
+11 U O 14
+11 U O 04
+
+  COUNT(*)
+----------
+         2
+
+         A          S         CB          N
+---------- ---------- ---------- ----------
+         1          2          2          2
+
+  COUNT(*)
+----------
+         0
+
+Y      COUNT(*)
+---- ----------
+4000          1
+
+        ID Y    D
+---------- ---- -
+         4 2026 I
+
+        ID Y    D
+---------- ---- -
+         5 2026 I
+BEGIN dbms_mview.refresh('M2','F'); END;
+
+*
+ERROR at line 1:
+ORA-32321: REFRESH FAST of "ZML"."M2" unsupported after detail table TRUNCATE
+ORA-06512: at "SYS.DBMS_SNAPSHOT_KKXRCA", line 3012
+ORA-06512: at "SYS.DBMS_SNAPSHOT_KKXRCA", line 2424
+ORA-06512: at "SYS.DBMS_SNAPSHOT_KKXRCA", line 88
+ORA-06512: at "SYS.DBMS_SNAPSHOT_KKXRCA", line 253
+ORA-06512: at "SYS.DBMS_SNAPSHOT_KKXRCA", line 2405
+ORA-06512: at "SYS.DBMS_SNAPSHOT_KKXRCA", line 2968
+ORA-06512: at "SYS.DBMS_SNAPSHOT_KKXRCA", line 3255
+ORA-06512: at "SYS.DBMS_SNAPSHOT_KKXRCA", line 3287
+ORA-06512: at "SYS.DBMS_SNAPSHOT", line 16
+ORA-06512: at line 1
+
+
+
+  COUNT(*)
+----------
+         0
+
+  COUNT(*)
+----------
+         0
+BEGIN dbms_mview.refresh('M2','F'); END;
+
+*
+ERROR at line 1:
+ORA-12034: materialized view log on "ZML"."Z" younger than last refresh
+ORA-06512: at "SYS.DBMS_SNAPSHOT_KKXRCA", line 3012
+ORA-06512: at "SYS.DBMS_SNAPSHOT_KKXRCA", line 2424
+ORA-06512: at "SYS.DBMS_SNAPSHOT_KKXRCA", line 88
+ORA-06512: at "SYS.DBMS_SNAPSHOT_KKXRCA", line 253
+ORA-06512: at "SYS.DBMS_SNAPSHOT_KKXRCA", line 2405
+ORA-06512: at "SYS.DBMS_SNAPSHOT_KKXRCA", line 2968
+ORA-06512: at "SYS.DBMS_SNAPSHOT_KKXRCA", line 3255
+ORA-06512: at "SYS.DBMS_SNAPSHOT_KKXRCA", line 3287
+ORA-06512: at "SYS.DBMS_SNAPSHOT", line 16
+ORA-06512: at line 1
+
+
+
+MASTER
+--------------------------------------------------------------------------------------------------------------------------------
+LOG_TABLE                                                                                                                        CURRENT_S
+-------------------------------------------------------------------------------------------------------------------------------- ---------
+K1
+MLOG$_K1
+
+K10
+MLOG$_K10
+
+K11
+MLOG$_K11
+
+K2
+MLOG$_K2
+
+K3
+MLOG$_K3
+
+K4
+MLOG$_K4
+
+K5
+MLOG$_K5
+
+K6
+MLOG$_K6
+
+K7
+MLOG$_K7
+
+K8
+MLOG$_K8
+
+K9
+MLOG$_K9
+
+Z
+MLOG$_Z
+
+BEGIN dbms_mview.refresh('M2','F'); END;
+
+*
+ERROR at line 1:
+ORA-12034: materialized view log on "ZML"."Z" younger than last refresh
+ORA-06512: at "SYS.DBMS_SNAPSHOT_KKXRCA", line 3012
+ORA-06512: at "SYS.DBMS_SNAPSHOT_KKXRCA", line 2424
+ORA-06512: at "SYS.DBMS_SNAPSHOT_KKXRCA", line 88
+ORA-06512: at "SYS.DBMS_SNAPSHOT_KKXRCA", line 253
+ORA-06512: at "SYS.DBMS_SNAPSHOT_KKXRCA", line 2405
+ORA-06512: at "SYS.DBMS_SNAPSHOT_KKXRCA", line 2968
+ORA-06512: at "SYS.DBMS_SNAPSHOT_KKXRCA", line 3255
+ORA-06512: at "SYS.DBMS_SNAPSHOT_KKXRCA", line 3287
+ORA-06512: at "SYS.DBMS_SNAPSHOT", line 16
+ORA-06512: at line 1
+
+

@@ -4,6 +4,8 @@ import { ORACLE_ERRORS, oracleError, osAdditionalInformation } from '@/database/
 import type { RmanError } from './RmanError';
 import { ok, err, type Result } from './Result';
 import type { ChannelSessions } from './channelSessions';
+import type { IRmanOracleContext } from '../integration/IRmanOracleContext';
+import { channelConnectionRefusal } from './channelConnection';
 
 const ALLOCATION = /^ALLOCATE\s+CHANNEL\s+FOR\s+MAINTENANCE\s+DEVICE\s+TYPE\s+(DISK|SBT|SBT_TAPE)((?:\s+(?:MAXPIECESIZE\s+\d+\s*[KMG]?|FORMAT\s+'[^']*'|RATE\s+\d+\s*[KMG]?|PARMS\s+'[^']*'|CONNECT\s+(?:'[^']*'|"[^"]*")))*)$/i;
 
@@ -26,7 +28,7 @@ export class MaintenanceChannels {
 
   private attempts = 0;
 
-  allocate(statement: string, failureTime: string): Result<string[], RmanError> {
+  allocate(statement: string, failureTime: string, ctx: Pick<IRmanOracleContext, 'connectPeer'>): Result<string[], RmanError> {
     const parsed = ALLOCATION.exec(statement.trim());
     const deviceType = parsed?.[1].toUpperCase() === 'DISK' ? 'DISK' : 'SBT_TAPE';
     const attempt = ++this.attempts;
@@ -36,14 +38,9 @@ export class MaintenanceChannels {
         oracleError(ORACLE_ERRORS.ORA_19554, TAPE, ''), ORACLE_ERRORS.ORA_27211, osAdditionalInformation(2),
       ));
     }
-    const alias = /\bCONNECT\s+['"][^'"@]*@([^'"\s]+)['"]/i.exec(parsed?.[2] ?? '')?.[1];
-    if (alias !== undefined) {
-      return err(rmanStack(
-        rmanMessage(RMAN_ERRORS.RMAN_12001, `ORA_MAINT_DISK_${attempt}`), RMAN_ERRORS.RMAN_10008, RMAN_ERRORS.RMAN_10003,
-        ORACLE_ERRORS.ORA_12154,
-      ));
-    }
     const name = `ORA_MAINT_DISK_${attempt}`;
+    const refusal = channelConnectionRefusal(name, parsed?.[2], ctx);
+    if (refusal !== null) return err(refusal);
     this.open.push(name);
     return ok([`allocated channel: ${name}`, `channel ${name}: SID=${this.sessions.sidOf(name)} device type=DISK`]);
   }

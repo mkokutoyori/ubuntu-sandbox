@@ -1,5 +1,6 @@
 export interface SshClientPlacement {
   readonly ppid: number;
+  readonly forkedBy?: number;
   readonly tty: string;
   readonly user: string;
   readonly uid: number;

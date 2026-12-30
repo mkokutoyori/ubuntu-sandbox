@@ -1,0 +1,23 @@
+# L2
+Un hedge fund passe de 200 à 236 M€. Frais : 1 % de la valeur finale, 20 % de performance, calculés séparément. Quel est le rendement net ?
++ {{= (36-2.36-7.2)/2 ; 2}} % | Les frais de gestion sont de 1 % × 236 = 2,36 et la commission de 20 % × 36 = 7,20 : (36 − 2,36 − 7,20) ÷ 200.
+- {{= (36-2.36-(36-2.36)*0.2)/2 ; 2}} % | On a calculé la performance après les frais de gestion.
+- {{= 18 ; 2}} % | C'est le rendement brut.
+
+# L2
+Un fonds a 80 de capital et 40 de dette à 5 %. Ses actifs rapportent 9 %. Quel est le rendement du capital ?
++ 11,0 % | Chaque euro emprunté rapporte 9 − 5 = 4 %, et il y a 40 de dette pour 80 de capital : 9 + (40 ÷ 80) × 4.
+- 13,5 % | On a oublié le coût de la dette.
+- 9,0 % | C'est le rendement sans levier.
+
+# L2
+Un fonds d'immeubles évalués par expert affiche une volatilité de 4 %. Que faut-il en penser ?
++ Elle est probablement sous-estimée. | Des évaluations rares et lentes lissent les rendements.
+- Elle prouve que l'immobilier est peu risqué. | Elle prouve seulement que les prix sont rarement mis à jour.
+- Elle est probablement surestimée. | Le lissage réduit la volatilité mesurée, il ne l'augmente pas.
+
+# L2
+Un fonds valait 120 net de frais à son plus haut, puis 100, puis 115 cette année après frais de gestion. Le gérant a un *high-water mark* et 20 % de performance. Que touche-t-il cette année ?
++ 0 | Le fonds a progressé cette année, mais il n'a pas dépassé son ancien sommet de 120.
+- 3 | On a compté le gain depuis 100.
+- 1 | On a pris 20 % de l'écart entre 120 et 115, qui est un manque et non un gain.

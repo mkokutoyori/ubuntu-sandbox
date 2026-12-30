@@ -1,0 +1,339 @@
+
+
+
+
+User created.
+
+
+Grant succeeded.
+
+
+Directory created.
+
+
+Directory created.
+
+
+Grant succeeded.
+
+
+Grant succeeded.
+
+
+Table created.
+
+
+        ID NAME
+---------- ----------
+         1 alpha
+         2 beta
+
+
+Table altered.
+
+
+        ID NAME
+---------- ----------
+         1 alpha
+         2 beta
+
+         3
+
+
+
+Table altered.
+
+
+        ID NAME
+---------- ----------
+         1 alpha
+         2 beta
+         3
+
+
+Table altered.
+
+
+        ID NAME
+---------- ----------
+         1 alpha
+         2 beta
+
+         3
+
+
+
+Table altered.
+
+
+        ID NAME
+---------- ----------
+         2 beta
+         3
+
+
+Table altered.
+
+
+        ID NAME
+---------- ----------
+         1 alpha
+         2 beta
+
+
+Table altered.
+
+
+        ID NAME
+---------- ----------
+
+           3
+
+
+
+Table altered.
+
+select * from a1
+*
+ERROR at line 1:
+ORA-29913: error in executing ODCIEXTTABLEOPEN callout
+ORA-29400: data cartridge error
+KUP-04043: table column not found in external source: ID
+
+
+
+Table altered.
+
+select * from a1
+*
+ERROR at line 1:
+ORA-29913: error in executing ODCIEXTTABLEOPEN callout
+ORA-29400: data cartridge error
+KUP-00554: error encountered while parsing access parameters
+KUP-01005: syntax error: found "identifier": expecting one of: "badfile, byteordermark, characterset, compression, credential, data, delimited, discardfile, dnfs_enable,
+dnfs_disable, disable_directory_link_check, escape, field, fixed, io_options, ignore_blank_lines, ignore_header, load, logfile, language, nodiscardfile, nobadfile,
+nologfile, date_cache, dnfs_readbuffers, preprocessor, readsize, string, skip, territory, variable, validate_table_data, xmltag"
+KUP-01008: the bad identifier was: zorg
+KUP-01007: at line 1 column 9
+
+
+
+Table altered.
+
+select * from a1
+*
+ERROR at line 1:
+ORA-29913: error in executing ODCIEXTTABLEOPEN callout
+ORA-29400: data cartridge error
+KUP-00554: error encountered while parsing access parameters
+KUP-01005: syntax error: found "single-quoted-string": expecting one of: "by"
+KUP-01007: at line 1 column 19
+
+
+
+Table created.
+
+
+        ID NAME
+---------- ----------
+         1 alpha
+         2 beta
+
+
+Table created.
+
+
+        ID NAME   D
+---------- ------ ---------
+         1 alpha  02-JAN-24
+         2 beta   03-FEB-24
+         3 c
+
+
+Table created.
+
+select * from a4
+*
+ERROR at line 1:
+ORA-29913: error in executing ODCIEXTTABLEOPEN callout
+ORA-29400: data cartridge error
+KUP-04074: no write access to directory object ZR
+
+
+
+Table altered.
+
+select * from a4
+*
+ERROR at line 1:
+ORA-29913: error in executing ODCIEXTTABLEOPEN callout
+ORA-29400: data cartridge error
+KUP-04074: no write access to directory object ZR
+
+
+
+Table altered.
+
+
+  COUNT(*)
+----------
+         2
+
+
+Table created.
+
+select * from a5
+*
+ERROR at line 1:
+ORA-29913: error in executing ODCIEXTTABLEFETCH callout
+ORA-30653: reject limit reached
+
+
+create table a6 (id number constraint a6p primary key) organization external (type oracle_loader default directory zd location ('a.csv'))
+                           *
+ERROR at line 1:
+ORA-30657: operation not supported on external organized table
+
+
+
+Table created.
+
+create table a7 (id number) organization external (type oracle_loader default directory zd location ('a.csv')) reject limit -1
+                                                                                                                            *
+ERROR at line 1:
+ORA-30645: reject limit out of range
+
+
+create table a7 (id number) organization external (default directory zd location ('a.csv')) reject limit zorg
+                                                                                                         *
+ERROR at line 1:
+ORA-30645: reject limit out of range
+
+
+create table a7 (id number) organization external (default directory zd location ('a.csv')) tablespace users
+             *
+ERROR at line 1:
+ORA-30657: operation not supported on external organized table
+
+
+create table a7 (id number) organization external (zorg directory zd location ('a.csv'))
+                                                   *
+ERROR at line 1:
+ORA-00907: missing right parenthesis
+
+
+create table a7 (id number) organization external (type oracle_loader default directory zd location (a.csv))
+                                                                                                          *
+ERROR at line 1:
+ORA-00905: missing keyword
+
+
+
+Table created.
+
+alter table a7 zorg
+               *
+ERROR at line 1:
+ORA-01735: invalid ALTER TABLE option
+
+
+
+Table altered.
+
+alter table a7 drop column id
+*
+ERROR at line 1:
+ORA-12983: cannot drop all columns in a table
+
+
+analyze table a7 compute statistics
+              *
+ERROR at line 1:
+ORA-30657: operation not supported on external organized table
+
+
+BEGIN dbms_stats.gather_table_stats(user, 'A1'); END;
+
+*
+ERROR at line 1:
+ORA-20011: Approximate NDV failed: ORA-29913: error in executing ODCIEXTTABLEOPEN callout
+ORA-29400: data cartridge error
+KUP-00554: error encountered while parsing access parameters
+KUP-01005: syntax error: found "single-quoted-string": expecting one of: "by"
+KUP-01007: at line 1 column 19
+ORA-06512: at "SYS.DBMS_STATS", line 40751
+ORA-06512: at "SYS.DBMS_STATS", line 40035
+ORA-06512: at "SYS.DBMS_STATS", line 38912
+ORA-06512: at "SYS.DBMS_STATS", line 37089
+ORA-06512: at "SYS.DBMS_STATS", line 34971
+ORA-06512: at "SYS.DBMS_STATS", line 34951
+ORA-06512: at "SYS.DBMS_STATS", line 36653
+ORA-06512: at "SYS.DBMS_STATS", line 38738
+ORA-06512: at "SYS.DBMS_STATS", line 39738
+ORA-06512: at "SYS.DBMS_STATS", line 40183
+ORA-06512: at "SYS.DBMS_STATS", line 40732
+ORA-06512: at line 1
+
+
+create materialized view log on a7
+*
+ERROR at line 1:
+ORA-12014: table 'A7' does not contain a primary key constraint
+
+
+create table a8 as select * from a1 where id is not null
+*
+ERROR at line 1:
+ORA-29913: error in executing ODCIEXTTABLEOPEN callout
+ORA-29400: data cartridge error
+KUP-00554: error encountered while parsing access parameters
+KUP-01005: syntax error: found "single-quoted-string": expecting one of: "by"
+KUP-01007: at line 1 column 19
+
+
+select count(*) from a8
+                     *
+ERROR at line 1:
+ORA-00942: table or view does not exist
+
+
+alter table a8 reject limit 3
+*
+ERROR at line 1:
+ORA-00942: table or view does not exist
+
+
+alter table a8 location ('z')
+*
+ERROR at line 1:
+ORA-00942: table or view does not exist
+
+
+
+Grant succeeded.
+
+select count(*) from zcu.a1
+*
+ERROR at line 1:
+ORA-29913: error in executing ODCIEXTTABLEOPEN callout
+ORA-29400: data cartridge error
+KUP-00554: error encountered while parsing access parameters
+KUP-01005: syntax error: found "single-quoted-string": expecting one of: "by"
+KUP-01007: at line 1 column 19
+
+
+
+User dropped.
+
+
+Directory dropped.
+
+
+Directory dropped.
+
+A1_n.dsc
+A2_n.bad
+A2_n.log
+a.csv
+f.txt
+

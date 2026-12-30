@@ -1,3 +1,5 @@
+import { remembering } from '@/network/core/Remembered';
+
 export type DependencyKind =
   | 'requires'
   | 'wants'
@@ -24,15 +26,13 @@ export function unitName(reference: string): string {
   return reference.replace(/\.service$/, '');
 }
 
-export type UnitSuffix = 'service' | 'target' | 'socket' | 'timer';
+export type UnitSuffix = 'service' | 'target' | 'socket' | 'timer' | 'path' | 'scope';
 
-export function unitSuffix(name: string): UnitSuffix {
-  return (name.match(/\.(target|socket|timer)$/)?.[1] as Exclude<UnitSuffix, 'service'>) ?? 'service';
-}
+export const unitSuffix = remembering((name: string): UnitSuffix =>
+  (name.match(/\.(target|socket|timer|path|scope)$/)?.[1] as Exclude<UnitSuffix, 'service'>) ?? 'service');
 
-export function fullUnitName(name: string): string {
-  return unitSuffix(name) === 'service' ? `${unitName(name)}.service` : name;
-}
+export const fullUnitName = remembering((name: string): string =>
+  (unitSuffix(name) === 'service' ? `${unitName(name)}.service` : name));
 
 const JOB_FAILURE_EXPLANATIONS = {
   'exit-code': 'the control process exited with error code',

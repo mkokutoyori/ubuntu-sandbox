@@ -1,0 +1,27 @@
+# M13
+Une action sans dividende vaut 40. Un *put* européen à un an, de prix d'exercice 42, coûte 4,10. Le taux continu est de 5 %. Quel est le prix du *call* de mêmes caractéristiques ?
++ {{= 4.1+40-42*exp(-0.05) ; 2}} | c = p + S − K e^−rT^ = 4,10 + 40 − 42 e^−0,05^.
+- {{= 4.1+40-42 ; 2}} | Ce calcul oublie d'actualiser le prix d'exercice.
+- {{= 4.1-40+42*exp(-0.05) ; 2}} | Les signes de l'action et du prix d'exercice sont inversés.
+- {{= 4.1 ; 2}} | Le *call* et le *put* n'ont le même prix que si S = K e^−rT^.
+
+# M13
+Une action ne verse pas de dividende. Quand est-il optimal d'exercer un *call* américain avant l'échéance ?
++ Jamais. | Le vendre rapporte au moins S − K e^−rT^, plus que S − K.
+- Quand il est très largement dans la monnaie. | Même dans ce cas, l'option vaut plus que son exercice immédiat.
+- Quand on prévoit une baisse prochaine de l'action. | On vend alors l'option, ce qui rapporte davantage.
+- Quand la volatilité augmente fortement. | Cela augmente la valeur de l'option vivante.
+
+# M12
+Un investisseur vend à nu un *call* à 3,00. L'action vaut 90, le prix d'exercice est de 95. Selon la règle « prime + 20 % du cours − écart hors de la monnaie, au moins prime + 10 % du cours », quelle est la marge par action ?
++ {{= 3+18-5 ; 2}} | 3 + 18 − 5 = 16, plus que 3 + 9 = 12.
+- {{= 3+9 ; 2}} | C'est le minimum ; on garde le plus grand des deux montants.
+- {{= 3+18 ; 2}} | Ce calcul oublie que l'option est hors de la monnaie de 5.
+- {{= 18-5 ; 2}} | Ce calcul oublie la prime.
+
+# M13
+Quelle est la borne inférieure d'un *put* européen à six mois sur une action sans dividende à 37, avec un prix d'exercice de 42 et un taux continu de 6 % ?
++ {{= 42*exp(-0.03)-37 ; 2}} | K e^−rT^ − S.
+- {{= 5 ; 2}} | C'est la borne d'un *put* américain, que l'on peut exercer tout de suite.
+- {{= 0 ; 2}} | L'option est dans la monnaie : sa borne est positive.
+- {{= 42-37*exp(-0.03) ; 2}} | C'est le prix d'exercice que l'on actualise, pas l'action.

@@ -306,6 +306,17 @@ describe('remote connections honour the host firewall (iptables)', () => {
     ok.subShell.dispose();
   });
 
+  it('ufw lets the listed client in and leaves tnsping waiting on another one (TNS-12535, measured on 19.3 against a full backlog)', async () => {
+    const { client, dbhost } = lan();
+    await dbhost.executeCommand('ufw allow from 10.0.0.1 to any port 1521 proto tcp');
+    await dbhost.executeCommand('ufw --force enable');
+    const ok = SqlPlusSubShell.create(client, ['system/oracle@//10.0.0.2/ORCL']);
+    expect(ok.loginOutput.join('\n')).toContain('Connected to:');
+    ok.subShell.dispose();
+    await dbhost.executeCommand('ufw delete allow from 10.0.0.1 to any port 1521 proto tcp');
+    expect(await client.executeCommand('tnsping 10.0.0.2/ORCL')).toContain('TNS-12535: TNS:operation timed out');
+  });
+
   it('local bequest connections are exempt from the firewall', async () => {
     const { dbhost } = lan();
     await dbhost.executeCommand('iptables -A INPUT -p tcp --dport 1521 -j DROP');

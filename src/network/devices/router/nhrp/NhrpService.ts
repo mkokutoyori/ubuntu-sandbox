@@ -112,6 +112,14 @@ export class NhrpService {
     return this.cache.find(e => e.ifName === ifName && e.targetAddress === targetAddress);
   }
 
+  multicastNbmaAddresses(ifName: string): readonly string[] {
+    const targets = this.mappings.filter(m => m.ifName === ifName && m.multicast)
+      .flatMap(m => m.nbmaAddress === 'dynamic'
+        ? this.cache.filter(e => e.ifName === ifName && e.type === 'dynamic').map(e => e.nbmaAddress)
+        : [m.nbmaAddress]);
+    return [...new Set(targets)];
+  }
+
   removeInterface(ifName: string): void {
     this.perInterface.delete(ifName);
     for (let i = this.mappings.length - 1; i >= 0; i--) {

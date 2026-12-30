@@ -1,0 +1,34 @@
+# Q10
+Une série suit Y~t~ = 1,2 + 0,6 Y~t−1~ + ε~t~. Aujourd'hui, Y vaut 8. Quelle est la prévision à deux périodes ?
++ {{= 1.2+0.6*(1.2+0.6*8) ; 2}} | À une période : 1,2 + 0,6 × 8 = 6 ; à deux périodes : 1,2 + 0,6 × 6.
+- {{= 1.2+0.6*8 ; 2}} | C'est la prévision à une période.
+- {{= 1.2/0.4 ; 2}} | C'est la moyenne de long terme, atteinte bien plus tard.
+- {{= 0.36*8 ; 2}} | Ce calcul oublie la constante.
+
+# Q10
+L'autocorrélation d'une série décroît lentement, et son autocorrélation partielle devient nulle après le deuxième retard. Quel modèle essayer en premier ?
++ Un AR(2). | L'autocorrélation partielle d'un AR s'arrête après son ordre.
+- Un MA(2). | C'est l'autocorrélation simple qui s'arrêterait après deux retards.
+- Un ARMA(2, 2). | Les deux fonctions décroîtraient peu à peu.
+- Un bruit blanc. | Aucune autocorrélation ne serait significative.
+
+# Q10
+Un processus MA(1) a un coefficient θ de 0,4. Que valent ses deux premières autocorrélations ?
++ {{= 0.4/1.16 ; 3}} puis 0 | θ ÷ (1 + θ²), puis plus rien.
+- {{= 0.4 ; 3}} puis {{= 0.16 ; 3}} | Ce sont celles d'un AR(1) de coefficient 0,4.
+- {{= 0.4 ; 3}} puis 0 | Il faut diviser θ par 1 + θ².
+- {{= 0.4/1.16 ; 3}} puis {{= (0.4/1.16)**2 ; 3}} | Une MA(1) oublie tout après une période.
+
+# Q11
+Une marche aléatoire sans dérive a des chocs quotidiens d'écart type 2. Elle vaut 100 aujourd'hui. Quelles sont la prévision à 9 jours et son écart type ?
++ 100 et {{= 6 ; 0}} | La meilleure prévision est la valeur du jour ; 2 × √9.
+- 100 et {{= 18 ; 0}} | Les variances s'ajoutent, pas les écarts types.
+- 100 et {{= 2 ; 0}} | L'incertitude d'une marche aléatoire grandit avec l'horizon.
+- 0 et {{= 6 ; 0}} | Une marche aléatoire ne revient pas vers zéro.
+
+# Q10
+Un AR(1) stationnaire s'écrit (1 − 0,5L)Y~t~ = 3 + ε~t~, où L est l'opérateur retard. Quelle est sa moyenne de long terme ?
++ {{= 3/(1-0.5) ; 1}} | 3 ÷ (1 − 0,5) : L laisse une constante inchangée.
+- {{= 3*0.5 ; 1}} | On a multiplié par φ au lieu de diviser par 1 − φ.
+- {{= 3/(1+0.5) ; 1}} | Le signe de φ a été inversé.
+- {{= 3 ; 1}} | C'est la constante δ, pas la moyenne.

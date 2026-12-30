@@ -58,6 +58,8 @@ describe('AD CS observability (§5 P23)', () => {
     const events = collect<AdcsDomainEvent>(dc, 'adcs.certificate.issued');
 
     await run(ps(dc), 'Install-WindowsFeature AD-Certificate');
+    await run(ps(dc), 'Install-WindowsFeature AD-Domain-Services');
+    await run(ps(dc), 'Install-ADDSForest -DomainName lab.local -SafeModeAdministratorPassword (ConvertTo-SecureString "Recovery#2027" -AsPlainText -Force) -NoRebootOnCompletion -Force');
     await run(ps(dc), 'Install-AdcsCertificationAuthority -CACommonName "Lab Root CA"');
     await run(ps(dc), 'Get-Certificate -Template WebServer -DnsName www.lab.local');
 

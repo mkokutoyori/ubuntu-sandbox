@@ -1,7 +1,7 @@
 import type { LinuxCommand } from '../LinuxCommand';
 import type { LinuxCommandContext } from '../LinuxCommandContext';
 import { getoptDiagnostic, shortOptions, type LongOption } from '../Getopt';
-import { humanSizeWithUnit } from '../fs/Fallocate';
+import { sizeToHumanString } from '../UtilLinuxSize';
 import { permissionsText, SWAP_PAGE_BYTES, swapHeader } from './SwapSignature';
 
 const SHORT = 'cfL:p:U:vhV';
@@ -63,7 +63,7 @@ function runMkswap(ctx: LinuxCommandContext, args: string[]): Outcome {
   const given = operands[0];
   const abs = executor.vfs.normalizePath(given, executor.getCwd());
   const inode = executor.vfs.resolveInode(abs);
-  if (!inode) return { output: `mkswap: cannot open ${given}: No such file or directory`, exitCode: 1 };
+  if (!inode) return { output: `mkswap: cannot open ${given}: ${executor.vfs.absenceOf(abs)}`, exitCode: 1 };
   if (inode.type === 'directory') return { output: `mkswap: cannot determine size of ${given}: Block device required`, exitCode: 1 };
   const lines: string[] = [];
   const requestedKib = operands[1] === undefined ? undefined : Number(operands[1]);
@@ -79,7 +79,7 @@ function runMkswap(ctx: LinuxCommandContext, args: string[]): Outcome {
     executor.userMgr.currentUid, executor.userMgr.currentGid, executor.getUmask(), false, inode.size, false,
   );
   if (!written) return { output: [...lines, `mkswap: ${given}: unable to write signature page: No space left on device`].join('\n'), exitCode: 1 };
-  lines.push(`Setting up swapspace version 1, size = ${humanSizeWithUnit(usable)} (${usable} bytes)`);
+  lines.push(`Setting up swapspace version 1, size = ${sizeToHumanString(usable, { spaced: true, suffix: 'three-letter' })} (${usable} bytes)`);
   lines.push(label === '' ? `no label, UUID=${identifier}` : `LABEL=${label}, UUID=${identifier}`);
   return { output: lines.join('\n'), exitCode: 0 };
 }

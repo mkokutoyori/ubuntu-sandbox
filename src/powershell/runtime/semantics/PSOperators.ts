@@ -5,6 +5,7 @@ import {
 import {
   PSConversionError, castToNumeric, conversionFailure, parseNumericString,
 } from './PSConvert';
+import { describeScalarType } from './PSTypes';
 import { psValueToString } from '../PSExpansion';
 import type { PSValue } from '../PSEnvironment';
 
@@ -17,7 +18,7 @@ const OPERATOR_METHOD: Readonly<Record<ArithmeticOperator, string>> = {
 };
 
 function typeNameForMethod(value: unknown): string {
-  if (Array.isArray(value)) return 'System.Object[]';
+  if (Array.isArray(value)) return describeScalarType(value)!.fullName;
   if (typeof value === 'boolean') return 'System.Boolean';
   if (typeof value === 'string') return 'System.String';
   if (value instanceof Date) return 'System.DateTime';

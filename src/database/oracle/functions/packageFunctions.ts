@@ -4,16 +4,11 @@ import { composeExtendedRowid, composeRestrictedRowid, decodeRowid, restrictedRo
 import { ORACLE_ERRORS, oracleErrorCode } from '../OracleConfig';
 
 
-import type { SqlFunctionBundle } from './types';
+import type { SqlFunctionBundle, SqlFunctionImpl } from './types';
+import type { UtlNetworkEngine } from '../network/UtlNetworkEngine';
+import { PlsqlException } from '../plsql/PlsqlException';
 import { hostNowMs } from '../time/OracleHostClock';
 import { OracleError } from '../../engine/types/DatabaseError';
-
-const STATISTICS_PREFERENCES: Readonly<Record<string, string>> = {
-  CASCADE: 'DBMS_STATS.AUTO_CASCADE', DEGREE: 'NULL', ESTIMATE_PERCENT: 'DBMS_STATS.AUTO_SAMPLE_SIZE', GRANULARITY: 'AUTO', INCREMENTAL: 'FALSE',
-  METHOD_OPT: 'FOR ALL COLUMNS SIZE AUTO', NO_INVALIDATE: 'DBMS_STATS.AUTO_INVALIDATE', PUBLISH: 'TRUE', STALE_PERCENT: '10', AUTOSTATS_TARGET: 'AUTO',
-  APPROXIMATE_NDV_ALGORITHM: 'REPEAT OR HYPERLOGLOG', INCREMENTAL_STALENESS: 'ALLOW_MIXED_FORMAT', INCREMENTAL_LEVEL: 'PARTITION', TABLE_CACHED_BLOCKS: '1',
-  WAIT_TIME_TO_UPDATE_STATS: '0.0033',
-};
 
 function rowidPart(pick: (parts: RowidParts) => number): (args: CellValue[]) => CellValue {
   return ([value]) => {
@@ -21,6 +16,19 @@ function rowidPart(pick: (parts: RowidParts) => number): (args: CellValue[]) => 
     const parts = decodeRowid(String(value));
     if (parts === null) throw new OracleError(oracleErrorCode(ORACLE_ERRORS.ORA_01410), ORACLE_ERRORS.ORA_01410.replace(/^ORA-\d+: /, ''));
     return pick(parts);
+  };
+}
+
+function callingOut(run: (engine: UtlNetworkEngine, argument: string | null) => string): SqlFunctionImpl {
+  return ([value], ctx) => {
+    const engine = ctx.callOut?.();
+    if (engine === undefined) return null;
+    try {
+      return run(engine, value == null || value === '' ? null : String(value));
+    } catch (error) {
+      if (!(error instanceof PlsqlException)) throw error;
+      throw new OracleError(error.errorCode, error.anonymousText().replace(/^ORA-\d+: /, ''));
+    }
   };
 }
 
@@ -76,7 +84,9 @@ export const packageFunctions: SqlFunctionBundle = {
     return Math.sqrt(-2 * Math.log(u1)) * Math.cos(2 * Math.PI * u2);
   },
 
-  'DBMS_LOCK.SLEEP': () => null,
+  'UTL_HTTP.REQUEST': callingOut((engine, url) => engine.request(url)),
+  'UTL_INADDR.GET_HOST_ADDRESS': callingOut((engine, host) => engine.hostAddress(host)),
+  'UTL_INADDR.GET_HOST_NAME': callingOut((engine, address) => engine.nameOfAddress(address)),
 
   'DBMS_UTILITY.GET_TIME': () => hostNowMs() % 2147483647,
 
@@ -87,12 +97,6 @@ export const packageFunctions: SqlFunctionBundle = {
   'DBMS_METADATA.GET_DDL': (args, ctx) => ctx.metadataFunction('GET_DDL', args),
   'DBMS_METADATA.GET_DEPENDENT_DDL': (args, ctx) => ctx.metadataFunction('GET_DEPENDENT_DDL', args),
   'DBMS_METADATA.GET_GRANTED_DDL': (args, ctx) => ctx.metadataFunction('GET_GRANTED_DDL', args),
-
-  'DBMS_STATS.GET_PREFS': ([name]) => {
-    const preference = STATISTICS_PREFERENCES[String(name ?? '').toUpperCase()];
-    if (preference === undefined) throw new OracleError(20001, 'Invalid input values for pname');
-    return preference;
-  },
 
   'DBMS_STATS.GATHER_TABLE_STATS': () => null,
 

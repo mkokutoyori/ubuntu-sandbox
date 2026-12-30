@@ -5,7 +5,8 @@
 import { queryResult } from '../../engine/executor/ResultSet';
 import { oracleVarchar2 } from '../../engine/catalog/DataType';
 import { registerView } from './registry';
-import { classifyViewForDml, classifyJoinView, keyPreservedAliasesOf } from './UpdatableView';
+import { classifyViewForDml } from './UpdatableView';
+import { JoinView } from './JoinView';
 import type { SelectStatement } from '../../engine/parser/ASTNode';
 import { isAggregateFunction } from '../functions/aggregateFunctions';
 
@@ -32,10 +33,10 @@ registerView({
     }
     for (const view of storage.getAllViews()) {
       const classification = classifyViewForDml(view, hasAggregate);
-      const join = classifyJoinView(view, hasAggregate);
-      const preserved = join === null ? new Set<string>() : keyPreservedAliasesOf(join, view.schema, (owner, table) => storage.getTableMeta(owner, table));
+      const join = JoinView.of(view, storage, hasAggregate);
+      const joinWritable = join?.declaredWritable;
       (view.columns ?? []).forEach((column, index) => {
-        const allowed = join !== null ? (preserved.has(join.columns[index]?.alias ?? '') ? 'YES' : 'NO') : classification.kind === 'UPDATABLE' && classification.view.baseColumns[index] !== null ? 'YES' : 'NO';
+        const allowed = joinWritable !== undefined ? (joinWritable.has(column.toUpperCase()) ? 'YES' : 'NO') : classification.kind === 'UPDATABLE' && classification.view.baseColumns[index] !== null ? 'YES' : 'NO';
         rows.push([view.schema, view.name, column, allowed, allowed, allowed]);
       });
     }

@@ -13,6 +13,7 @@
  *   - ? help (prefix listing vs subcommand listing)
  */
 
+import { displayRoutingTable, switchRoutes } from './huawei/HuaweiRoutingTableViews';
 import { judgeUserInterfaceVty } from './huawei/vrpEntryJudges';
 import { simulationNowMs } from '@/network/core/SystemClock';
 
@@ -157,18 +158,6 @@ function vrpUserInterfaceHeader(label: string): string | null {
   const m = /^([a-z-]+)(\d+)(?:-(\d+))?$/.exec(label);
   if (!m) return null;
   return `user-interface ${m[1]} ${m[2]}${m[3] ? ` ${m[3]}` : ''}`;
-}
-
-/**
- * VRP compte les DESTINATIONS — les prefixes distincts — a part des
- * routes. Les deux nombres etaient le meme tant qu'un prefixe ne pouvait
- * porter qu'une route ; ils divergent des qu'on ecrit une route de
- * secours, et c'est justement ce que ce compteur existe pour montrer.
- */
-function destinationsDistinctes(
-  rows: ReadonlyArray<{ network: { toString(): string }; mask: { toCIDR(): number } }>,
-): number {
-  return new Set(rows.map(r => `${r.network}/${r.mask.toCIDR()}`)).size;
 }
 
 const VRP_HASH_ARITHMETIC: Readonly<Record<string, string>> = {
@@ -2727,22 +2716,10 @@ export class HuaweiSwitchShell implements ISwitchShell {
       return this.displayQos(this.swRef, args.length > 0 ? args.join(' ') : undefined);
     });
 
-    trie.register('display ip routing-table', 'Display IP routing table', () => {
+    trie.registerGreedy('display ip routing-table', 'Display IP routing table', (args) => {
       if (!this.swRef) return '';
-      const rows = this.swRef.getL3RoutingTable();
-      const header = 'Route Flags: R - relay, D - download to fib\n' +
-        '------------------------------------------------------------------------------\n' +
-        'Routing Tables: Public\n' +
-        `         Destinations : ${destinationsDistinctes(rows)}       Routes : ${rows.length}\n\n` +
-        'Destination/Mask    Proto   Pre  Cost      Flags NextHop         Interface\n';
-      const lines = rows.map(r => {
-        const dest = padToWidth(`${r.network}/${r.mask.toCIDR()}`, 20);
-        const proto = padToWidth(r.proto === 'connected' ? 'Direct' : 'Static', 8);
-        const pre = padToWidth(String(r.proto === 'connected' ? 0 : r.preference ?? 60), 5);
-        const nh = padToWidth(r.nextHop ? r.nextHop.toString() : r.network.toString(), 16);
-        return `${dest}${proto}${pre}0         D     ${nh}${r.iface}`;
-      });
-      return header + lines.join('\n');
+      return displayRoutingTable(switchRoutes(this.swRef.getL3RoutingTable()), args)
+        ?? HUAWEI_ERRORS.WRONG(`display ip routing-table ${args.join(' ')}`, 'display ip routing-table '.length);
     });
 
     trie.register('display mac-address aging-time', 'Display MAC aging time', () => {

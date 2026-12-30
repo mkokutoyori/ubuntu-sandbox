@@ -1,0 +1,27 @@
+# F3
+Un superviseur demande un matin à trois banques leur exposition totale à une compagnie d'assurance en difficulté. La première répond le soir même. La deuxième répond après dix jours. La troisième répond le soir même, mais a oublié deux filiales. Quel principe d'agrégation des données la **troisième** banque a-t-elle le moins bien respecté ?
++ L'exhaustivité (*completeness*). | Toutes les expositions importantes du groupe doivent être prises en compte ; deux filiales manquent.
+- La rapidité (*timeliness*). | Elle a répondu le soir même.
+- L'adaptabilité (*adaptability*). | Elle a su répondre à une demande imprévue, même si la réponse est partielle.
+- La clarté (*clarity*). | Rien n'indique que la réponse soit difficile à comprendre.
+
+# F3
+Dans le modèle des trois lignes de défense, où se place la direction des risques ?
++ En deuxième ligne. | Elle fixe le cadre, mesure et conteste, sans prendre les positions.
+- En première ligne. | C'est la place des métiers, qui prennent le risque et en répondent.
+- En troisième ligne. | C'est celle de l'audit interne, qui vérifie les deux autres.
+- Hors des trois lignes. | Le Conseil est au-dessus d'elles ; la direction des risques en fait partie.
+
+# F8
+Dans un groupe, la filiale d'assurance et la salle des marchés achètent chacune une couverture, l'une contre une hausse du dollar, l'autre contre sa baisse. Quel avantage de l'ERM fait défaut ici ?
++ La vue d'ensemble des compensations entre activités. | Une seule entité aurait vu que les deux risques s'annulaient en partie.
+- La conformité aux ratios de liquidité réglementaires. | Le cas ne parle pas de liquidité.
+- La séparation entre la négociation et le contrôle. | Rien n'indique que quelqu'un se contrôle lui-même.
+- L'indépendance de l'audit interne face à la direction. | L'audit n'intervient pas dans ce double achat.
+
+# F7
+Une banque produit un rapport de risques mensuel, exact et complet. Pendant une crise, elle garde le même rythme. Quel principe de l'agrégation et de la communication des données néglige-t-elle ?
++ La fréquence. | Elle doit s'adapter à la situation, et augmenter en temps de crise.
+- L'exactitude. | L'énoncé dit que le rapport est exact.
+- L'intégralité. | L'énoncé dit que rien n'y manque.
+- La clarté. | Rien ne dit que le rapport soit difficile à lire.

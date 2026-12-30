@@ -1,3 +1,4 @@
+import { withoutReservedInterfaces } from './runtime/reservedInterfaceBlocks';
 import { GET_INCOMPLETE_BRANCHES, GET_SILENT_BRANCHES } from './diag/diagnoseBranches';
 import { procCpuinfoLines, procMeminfoLines, VIRTUAL_CPU_NAME } from './diag/systemLoad';
 import { renderBfdNeighbors, renderIpsecCryptoStats, renderKernelRoutes } from './diag/kernelViews';
@@ -45,7 +46,10 @@ import { FortiValidator } from './runtime/FortiValidator';
 import { renderMultiVdomConfig, renderNestedConfig, renderNestedTable, renderPath, renderWholeConfig, type ShowOptions } from './render/showRenderer';
 import { seedPredefinedConfig } from './schema/seedPredefined';
 import { renderRevisionList } from './render/revisionRenderer';
-import { renderIpv6RoutingTable } from './diag/ipv6Renderers';
+import { renderIpv6RoutingTable, type Ipv6RoutingView } from './diag/ipv6Renderers';
+import {
+  renderOspf6Interfaces, renderOspf6NeighborDetail, renderOspf6Neighbors, renderOspf6Routes, renderOspf6Status, renderOspf6Topology,
+} from './diag/ospf6Renderers';
 import { renderGet, renderObjectFields, renderTableKeys } from './render/getRenderer';
 import { buildCommitDevice } from './runtime/commitDevice';
 import { vipAddress } from '../../model/AddressObject';
@@ -74,7 +78,7 @@ import {
   renderArpTable, renderInterfaceSummary, renderInterfacePhysical, renderPerformanceStatus,
   type InterfaceStatusFacts,
   renderBgpNeighbors, renderBgpPaths, renderBgpPrefix, renderBgpSummary, renderDhcpLeases, renderDhcp6Leases,
-  renderSslVpnLoginUsers, renderSslVpnSessions, sslVpnRowsOf, type SslVpnListRow,
+  renderSslVpnLoginUsers, renderSslVpnMonitor, renderSslVpnSessions, sslVpnRowsOf, type SslVpnListRow,
   renderOspfNeighbors, renderRoutingTable, renderRoutingDetails, renderSystemStatus, READ_ONLY_GET_LISTS,
   platformName, type SystemClusterFacts,
 } from './diag/getViews';
@@ -87,6 +91,7 @@ import {
 import { fortiLogStamp, fortiMinuteStamp } from './diag/timeCommands';
 import { renderIpsecTunnelStats } from './view/ipsecStats';
 import type { SslVpnSessionMode } from '../../vpn/SslVpnSessionTable';
+import { sslVpnInterface } from '../../vpn/SslVpnInterface';
 import { PkiKeyPair } from '../../../../pki/PkiKeyPair';
 import { buildCertificateRequest } from '../../../../pki/CertificateSigningRequest';
 import { certToPem, csrToPem, privateKeyToPem, pemToCert } from '../../../../pki/pem';
@@ -136,7 +141,7 @@ function outsideOspf(name: string, physical: boolean): OspfInterfaceFacts {
 
 export { FORTI_COMMAND_FAIL };
 
-const PER_MEMBER_LINE = /^set (priority|hostname)\b/;
+const PER_MEMBER_LINE = /^set (priority|hostname|ha-priority)\b/;
 
 const DEFAULT_ADMINISTRATIVE_INTERFACE = 'jsconsole';
 
@@ -245,7 +250,7 @@ const KEYED_SIGNATURE_BRANCHES: readonly string[] = ['ips decoder', 'ips rule', 
 
 const FACTORY_ENTRIES: readonly (readonly string[])[] = [
   ['system', 'automation-trigger'], ['system', 'automation-action'], ['system', 'automation-stitch'],
-  ['firewall', 'schedule', 'recurring'],
+  ['firewall', 'schedule', 'recurring'], ['firewall', 'address'], ['vpn', 'ssl', 'web', 'portal'],
 ];
 
 export class FortiShell {
@@ -525,7 +530,7 @@ export class FortiShell {
     let insideLocalCertificates = false;
     let entry: string[] | null = null;
 
-    for (const line of this.wholeConfiguration({ full: false })) {
+    for (const line of withoutReservedInterfaces(this.wholeConfiguration({ full: false }), (name) => this.fw.isHaManagementInterface(name))) {
       const trimmed = line.trim();
       if (trimmed === 'config system ha') { insideHa = true; continue; }
       if (insideHa) { if (trimmed === 'end') insideHa = false; continue; }
@@ -1075,6 +1080,7 @@ export class FortiShell {
       }
       if (target === 'system interface') {
         for (const name of this.fw.greTunnelNames()) push(name, 'GRE tunnel interface.');
+        push(sslVpnInterface(this.vdom), 'SSL VPN interface.');
       }
       if (target === 'system zone') {
         for (const zone of this.fw.getZoneTable().list()) push(zone.name, 'Security zone.');
@@ -1094,6 +1100,7 @@ export class FortiShell {
 
   private referenceExists(target: string, name: string): boolean {
     if (name === 'any') return true;
+    if (target === 'system vdom' && this.fw.vdomNames().includes(name)) return true;
     return this.candidatesFor([target]).some(c => c.keyword === name);
   }
 
@@ -1246,7 +1253,8 @@ export class FortiShell {
       });
     }
 
-    if (path === 'vpn ssl monitor' || path === 'vpn ike gateway' || path === 'vpn ike gateway list') return '';
+    if (path === 'vpn ssl monitor') return renderSslVpnMonitor(this.fw);
+    if (path === 'vpn ike gateway' || path === 'vpn ike gateway list') return '';
     if (path === 'system source-ip' || path === 'system auto-update') return FortiMessages.incompleteObject();
     if (path === 'vpn status' || path === 'log fortianalyzer') return FortiMessages.incompleteObject();
     if (path === 'router info vrrp') return '';
@@ -1266,7 +1274,7 @@ export class FortiShell {
       ].join('\n');
     }
     if (path === 'vpn ipsec tunnel summary') {
-      return renderVpnTunnelSummary(this.fw.getTunnelTable());
+      return renderVpnTunnelSummary(this.fw.getTunnelTable(), this.fw);
     }
     if (path.startsWith('vpn ipsec tunnel name ')) {
       const wanted = path.slice('vpn ipsec tunnel name '.length).trim();
@@ -1295,7 +1303,7 @@ export class FortiShell {
     if (path === 'system performance firewall packet-distribution') return renderPacketDistribution(this.fw.packetDistribution());
     if (path === 'router info bfd neighbor') return renderBfdNeighbors(this.fw);
     if (path === 'vpn ipsec stats tunnel') {
-      return renderIpsecTunnelStats(this.fw.getTunnelTable());
+      return renderIpsecTunnelStats(this.fw.getTunnelTable(), this.fw);
     }
     if (path === 'system admin list') {
       return renderAdminSessionList(this.fw.getAdminSessions().list(),
@@ -1366,8 +1374,10 @@ export class FortiShell {
     if (path === 'router info6 routing-table') {
       return this.ipv6RoutingTableView('all');
     }
-    if (path === 'router info6 routing-table static') {
-      return this.ipv6RoutingTableView('static');
+    const table6 = /^router info6 routing-table (static|connected|ospf)$/.exec(path);
+    if (table6) return this.ipv6RoutingTableView(table6[1] as Ipv6RoutingView);
+    if (path === 'router info6 ospf' || path.startsWith('router info6 ospf ')) {
+      return this.ospf6View(path.slice('router info6 ospf'.length).trim());
     }
     if (path === 'router info bgp summary') {
       const facts = this.fw.getRouting().getBgp().summaryFacts();
@@ -1390,13 +1400,39 @@ export class FortiShell {
     return null;
   }
 
-  private ipv6RoutingTableView(view: 'all' | 'static'): string {
+  private ospf6View(view: string): string | null {
+    const ospf6 = this.fw.getRouting().getOspf6();
+    const running = ospf6.getEngine() !== null;
+    const [name, selected] = view.split(' ');
+    switch (name) {
+      case '': case 'status': {
+        const facts = ospf6.status();
+        return facts === null ? '' : renderOspf6Status(facts, this.vdom);
+      }
+      case 'neighbor': {
+        if (!running) return '';
+        const neighbors = ospf6.neighbors();
+        return selected === undefined ? renderOspf6Neighbors(neighbors, this.vdom)
+          : renderOspf6NeighborDetail(neighbors.filter((entry) => entry.routerId === selected), this.vdom);
+      }
+      case 'interface': {
+        const interfaces = ospf6.interfaces().filter((entry) => selected === undefined || entry.name === unquote(selected));
+        return renderOspf6Interfaces(interfaces, this.vdom);
+      }
+      case 'topology': return running ? renderOspf6Topology(ospf6.topology(), this.vdom) : '';
+      case 'route': return running ? renderOspf6Routes(ospf6.routes(), this.vdom) : '';
+      default: return null;
+    }
+  }
+
+  private ipv6RoutingTableView(view: Ipv6RoutingView): string {
     const engine = this.fw.getIpv6().dataPlane();
     const vdom = this.vdom;
     const usable = engine.getRoutingTable().filter(route =>
       this.fw.getPort(route.iface)?.getIsUp() !== false && this.fw.getVdomRegistry().vdomOfInterface(route.iface) === vdom);
     const now = engine.neighborCacheNow();
-    return renderIpv6RoutingTable(usable, now, vdom, now - this.fw.getUptimeMs(), view);
+    const attached = view === 'ospf' ? this.fw.getRouting().getOspf6().attachedNetworks() : [];
+    return renderIpv6RoutingTable([...usable, ...attached], now, vdom, now - this.fw.getUptimeMs(), view);
   }
 
   private bgpNetworkView(network: string | undefined, prefixLength: number | undefined): string {
@@ -1998,6 +2034,16 @@ export class FortiShell {
     return '';
   }
 
+  private executeCrlImport(rest: readonly string[]): string {
+    const [verb, source, name] = rest;
+    if (verb !== 'import') return verb === undefined ? FortiMessages.incompleteSubcommand('`import`') : FortiMessages.parseError(verb);
+    if (source !== 'auto') return source === undefined ? FortiMessages.incompleteSubcommand('`auto`') : FortiMessages.parseError(source);
+    if (name === undefined) return FortiMessages.incomplete('a CRL name');
+    const known = this.fw.getCrlPolicy().source(unquote(name));
+    if (known === undefined) return FortiMessages.commandFail(`CRL "${unquote(name)}" does not exist.`);
+    return this.fw.updateCrl(known.name) ? '' : FortiMessages.commandFail(`no CRL could be read from "${known.httpUrl}".`);
+  }
+
   private executeCertificate(rest: readonly string[]): string {
     if (rest[0] === 'local' && rest[1] === 'generate') {
       return this.executeCertificateGenerate(rest.slice(2));
@@ -2005,6 +2051,7 @@ export class FortiShell {
     if (rest[1] === 'import' && (rest[0] === 'local' || rest[0] === 'ca')) {
       return this.executeCertificateImport(rest.slice(2), rest[0]);
     }
+    if (rest[0] === 'crl') return this.executeCrlImport(rest.slice(1));
     if ((rest[0] !== 'local' && rest[0] !== 'ca') || rest[1] !== 'export') {
       const offending = rest[0] === 'local' || rest[0] === 'ca' ? rest[1] : rest[0];
       return offending === undefined
@@ -2055,7 +2102,7 @@ export class FortiShell {
     if (words[0] !== 'diagnose' || words[1] !== 'sniffer') return null;
     if (!offeredIn(SNIFFER_SCOPE, this.cliScope())) return null;
     return parseSnifferPlan(
-      words.slice(2), (name) => this.fw.getPort(name) !== undefined);
+      words.slice(2), (name) => this.fw.capturesOn(name));
   }
 
   debugEnableRequested(commandLine: string): boolean {
@@ -2363,12 +2410,16 @@ export class FortiShell {
     if (rest.length === 0) return FortiMessages.incompleteSubcommand('a routing operation');
     if (rest[0] === 'restart') {
       this.fw.getRouting().getBgp().clearSessions({ kind: 'all' });
-      this.fw.getRouting().restartOspf();
+      this.fw.getRouting().restartRoutingSoftware();
       return '';
     }
     if (rest[0] !== 'clear') return FortiMessages.unknownAction(`router ${rest[0]}`);
     if (rest[1] === 'ospf' && rest[2] === 'process') {
-      return this.fw.getRouting().restartOspf()
+      return this.fw.getRouting().clearOspfProcess()
+        ? '' : FortiMessages.commandFail('OSPF is not running.');
+    }
+    if (rest[1] === 'ospf6' && rest[2] === 'process') {
+      return this.fw.getRouting().getOspf6().clearProcess()
         ? '' : FortiMessages.commandFail('OSPF is not running.');
     }
     if (rest[1] !== 'bgp') {
@@ -2442,12 +2493,7 @@ export class FortiShell {
       }
       if (which === 'web') return renderSslVpnLoginUsers(this.sslVpnRows('web'));
       if (which === 'tunnel') return renderSslVpnSessions(this.sslVpnRows('tunnel'));
-      if (this.sslVpnRows('web').length + this.sslVpnRows('tunnel').length === 0) return '';
-      return [
-        renderSslVpnLoginUsers(this.sslVpnRows('web')),
-        '',
-        renderSslVpnSessions(this.sslVpnRows('tunnel')),
-      ].join('\n');
+      return renderSslVpnMonitor(this.fw);
     }
 
     if (action === 'del-all') {
@@ -2466,11 +2512,11 @@ export class FortiShell {
         return FortiMessages.unknownKey(rest[1]);
       }
       const wanted: SslVpnSessionMode = action === 'del-web' ? 'web' : 'tunnel';
-      const session = table.byIndex(index);
-      if (!session || session.mode !== wanted) {
+      const session = table.byIndex(index, wanted);
+      if (!session) {
         return FortiMessages.commandFail(`no ${wanted} connection at index ${index}.`);
       }
-      table.close(index);
+      table.end(session);
       return '';
     }
 

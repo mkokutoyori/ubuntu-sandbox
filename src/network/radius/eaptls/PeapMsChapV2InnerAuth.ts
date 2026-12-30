@@ -1,5 +1,5 @@
 import { bytesToHex, bytesToUtf8, hexToBytes, utf8ToBytes } from '@/crypto/encoding';
-import { type EapPacket, encodeEapPacket, decodeEapPacket } from '../eap';
+import { EAP_TYPE, type EapPacket, encodeEapPacket, decodeEapPacket } from '../eap';
 import { randomOpaqueToken } from '../authenticators';
 import { generateNtResponse, generateAuthenticatorResponse } from '../mschapv2';
 import type { InnerAuthServer, InnerAuthPeer } from './InnerAuth';
@@ -10,6 +10,7 @@ const OP_RESPONSE = 2;
 export const OP_SUCCESS = 3;
 export const OP_FAILURE = 4;
 const SERVER_NAME = 'freeradius';
+const WANTED = [EAP_TYPE.mschapv2];
 
 function frame(opCode: number, mschapId: number, body: Uint8Array): string {
   const out = new Uint8Array(4 + body.length);
@@ -31,7 +32,7 @@ const request = (identifier: number, data: string): EapPacket => ({ type: 'eap',
 const response = (identifier: number, data: string): EapPacket => ({ type: 'eap', code: 'response', identifier, eapType: 'mschapv2', mschapv2Data: data });
 
 export class PeapMsChapV2InnerAuthServer implements InnerAuthServer {
-  private identifier = 1;
+  private identifier: number;
   private mschapId = 0;
   private username: string | null = null;
   private authChallenge: Uint8Array | null = null;
@@ -41,9 +42,14 @@ export class PeapMsChapV2InnerAuthServer implements InnerAuthServer {
     private readonly lookupUser: (username: string) => RadiusUser | undefined,
     private readonly serverName: string = SERVER_NAME,
     private readonly knownIdentity?: string,
-  ) {}
+    firstIdentifier = 1,
+  ) { this.identifier = firstIdentifier; }
 
   authenticatedUser(): string | null { return this.state === 'success' ? this.username : null; }
+
+  claimedUser(): string | null { return this.username; }
+
+  hasRefused(): boolean { return this.state === 'failure'; }
 
   start(): Uint8Array {
     if (this.knownIdentity !== undefined) return this.challenge(this.knownIdentity, this.identifier);
@@ -102,12 +108,12 @@ export class PeapMsChapV2InnerAuthPeer implements InnerAuthPeer {
 
   handle(incoming: Uint8Array): { next: Uint8Array; result: 'success' | 'failure' | null } {
     const eap = decodeEapPacket(incoming);
-    if (!eap) return { next: encodeEapPacket({ type: 'eap', code: 'response', identifier: 0, eapType: 'nak' }), result: 'failure' };
+    if (!eap) return { next: encodeEapPacket({ type: 'eap', code: 'response', identifier: 0, eapType: 'nak', nakTypes: WANTED }), result: 'failure' };
     if (eap.eapType === 'identity') {
       return { next: encodeEapPacket({ type: 'eap', code: 'response', identifier: eap.identifier, eapType: 'identity', payload: this.identity }), result: null };
     }
     const framed = eap.eapType === 'mschapv2' ? parseMschapv2Frame(eap.mschapv2Data ?? '') : null;
-    if (framed === null) return { next: encodeEapPacket({ type: 'eap', code: 'response', identifier: eap.identifier, eapType: 'nak' }), result: null };
+    if (framed === null) return { next: encodeEapPacket({ type: 'eap', code: 'response', identifier: eap.identifier, eapType: 'nak', nakTypes: WANTED }), result: null };
     if (framed.opCode === OP_CHALLENGE && framed.body.length >= 17) {
       this.authChallenge = framed.body.slice(1, 17);
       this.peerChallenge = hexToBytes(randomOpaqueToken(16));
@@ -127,6 +133,6 @@ export class PeapMsChapV2InnerAuthPeer implements InnerAuthPeer {
     if (framed.opCode === OP_FAILURE) {
       return { next: encodeEapPacket(response(eap.identifier, frame(OP_FAILURE, framed.mschapId, new Uint8Array(0)))), result: 'failure' };
     }
-    return { next: encodeEapPacket({ type: 'eap', code: 'response', identifier: eap.identifier, eapType: 'nak' }), result: null };
+    return { next: encodeEapPacket({ type: 'eap', code: 'response', identifier: eap.identifier, eapType: 'nak', nakTypes: WANTED }), result: null };
   }
 }

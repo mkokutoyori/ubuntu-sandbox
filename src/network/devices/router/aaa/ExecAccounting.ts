@@ -1,5 +1,6 @@
 import type { IScheduler, TimerHandle } from '@/events/Scheduler';
 import type { TacacsClientAgent } from '../../../tacacs/TacacsClientAgent';
+import { shellAccountingArguments } from '../../../tacacs/shellAccounting';
 import type { RadiusAccountingClient } from '../../../radius/RadiusAccountingClient';
 import {
   radiusAcctPort,
@@ -86,11 +87,7 @@ export class ExecAccounting {
   }
 
   private tacacsArguments(state: SessionState, kind: RecordKind): string[] {
-    const now = Math.floor(this.deps.now() / 1000);
-    const args = [`task_id=${state.taskId}`, 'timezone=UTC', 'service=shell'];
-    if (kind === 'start') return [`start_time=${Math.floor(state.startedMs / 1000)}`, ...args];
-    const elapsed = `elapsed_time=${Math.max(0, now - Math.floor(state.startedMs / 1000))}`;
-    return kind === 'stop' ? [`stop_time=${now}`, ...args, elapsed] : [...args, elapsed];
+    return shellAccountingArguments(state.taskId, state.startedMs, this.deps.now(), kind);
   }
 
   private async deliver(state: SessionState, entryState: EntryState, kind: RecordKind, user: string): Promise<boolean> {
@@ -114,7 +111,7 @@ export class ExecAccounting {
       if (!client) continue;
       client.start();
       client.setAttributePolicy(this.deps.radiusPolicy());
-      client.addServer(address, target.server.key ?? sec.radiusDefaults.key ?? '', {
+      client.addServer(address, sec.serverSecret(target.server, sec.radiusDefaults), {
         port: radiusAcctPort(target.server, sec.radiusDefaults),
         timeoutMs: (target.server.timeoutSec ?? sec.radiusDefaults.timeoutSec ?? 5) * 1000,
         retransmit: target.server.retransmit ?? sec.radiusDefaults.retransmit,

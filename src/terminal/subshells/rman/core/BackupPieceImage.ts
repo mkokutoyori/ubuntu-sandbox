@@ -1,5 +1,8 @@
 import { sha256Hex } from '@/crypto/hash/sha256';
-import { base64ToBytes, bytesToBase64 } from '@/crypto/encoding';
+import { base64ToBytes, bytesToBase64, fileTextByteLength } from '@/crypto/encoding';
+import type { DatafileText } from '@/database/oracle/storage/DatafileImage';
+import { redoStreamBytes, renderRedoStream, type RedoRecord } from '@/database/oracle/storage/RedoStream';
+import { textOnDemand, type TextOnDemand } from '@/network/core/DeferredContent';
 import { zlibCompress, zlibDecompress } from '@/network/rsyslog/Zlib';
 
 const PAYLOAD_MARKER = 'ORACLE-BACKUP-PIECE-IMAGE';
@@ -17,9 +20,12 @@ export interface ParsedBackupPiece {
   readonly checksumOk: boolean;
 }
 
+const CHECKSUM_DIGITS = 16;
+const UNKNOWN_CHECKSUM = '0'.repeat(CHECKSUM_DIGITS);
+
 function payloadChecksum(image: BackupPieceImage): string {
   const { datafiles, archivedLogs, scn } = image;
-  return sha256Hex(JSON.stringify({ datafiles, archivedLogs, scn })).slice(0, 16);
+  return sha256Hex(JSON.stringify({ datafiles, archivedLogs, scn })).slice(0, CHECKSUM_DIGITS);
 }
 
 export function renderBackupPieceImage(banner: string, image: BackupPieceImage | null, capacityBytes?: number): string {
@@ -27,11 +33,30 @@ export function renderBackupPieceImage(banner: string, image: BackupPieceImage |
   const empty = Object.keys(image.datafiles).length === 0
     && Object.keys(image.archivedLogs ?? {}).length === 0;
   if (empty) return banner;
-  const stamped = JSON.stringify({ ...image, checksum: payloadChecksum(image) });
+  const stamped = JSON.stringify({ ...image, checksum: image.checksum ?? payloadChecksum(image) });
   const plain = `${banner}\n${PAYLOAD_MARKER} ${stamped}\n`;
   const encoder = new TextEncoder();
   if (capacityBytes === undefined || encoder.encode(plain).length <= capacityBytes) return plain;
   return `${banner}\n${DEFLATED_PAYLOAD_MARKER} ${bytesToBase64(zlibCompress(encoder.encode(stamped), 9))}\n`;
+}
+
+export interface ArchivedLogText {
+  readonly text: TextOnDemand;
+  readonly bytes: number;
+}
+
+export function archivedLogOnDemand(banner: string, datafiles: Readonly<Record<string, DatafileText>>, scn: number, redo: readonly RedoRecord[]): ArchivedLogText {
+  let checksum: string | undefined;
+  const imageOf = (bodyOf: (body: DatafileText) => string): BackupPieceImage => ({ datafiles: Object.fromEntries(Object.entries(datafiles).map(([path, body]) => [path, bodyOf(body)])), scn });
+  const framed = fileTextByteLength(renderBackupPieceImage(banner, { ...imageOf(() => ''), checksum: UNKNOWN_CHECKSUM }));
+  return {
+    bytes: framed + Object.values(datafiles).reduce((sum, body) => sum + body.quotedBytes(), 0) + redoStreamBytes(redo),
+    text: textOnDemand(banner, () => {
+      const image = imageOf((body) => body.read());
+      checksum ??= payloadChecksum(image);
+      return renderBackupPieceImage(banner, { ...image, checksum }) + renderRedoStream(redo);
+    }),
+  };
 }
 
 function payloadOf(text: string): string | null | undefined {

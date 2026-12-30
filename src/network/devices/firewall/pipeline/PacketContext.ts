@@ -1,7 +1,10 @@
+import type { SteeredMark } from '../l3/PolicyRouteTable';
 import type { IPv4Packet, IPv6Address, IPv6Packet, MACAddress } from '../../../core/types';
 import type { FirewallSession } from '../session/SessionTable';
+import type { InspectionFault, LimitExceeded } from '../session/FlowTreatment';
 import type { FlowDirection } from '../session/TcpStateMachine';
 import type { SecurityRule } from '../model/SecurityRule';
+import type { TunnelArrival } from '../vpn/IpsecDataPlane';
 import type { UtmVerdict } from '../inspection/ContentInspector';
 
 export type FirewallPacket = IPv4Packet | IPv6Packet;
@@ -9,18 +12,22 @@ export type FirewallPacket = IPv4Packet | IPv6Packet;
 export type VerdictReason =
   | 'policy-deny'
   | 'implicit-deny'
+  | 'management-only-interface'
   | 'security-level'
   | 'no-route'
   | 'no-session-non-syn'
   | 'invalid-tcp-flags'
   | 'tcp-state-violation'
   | 'session-table-full'
+  | 'connection-limit'
+  | 'inspection-failed'
   | 'memory-conserve-extreme'
   | 'av-failopen-off'
   | 'ips-fail-closed'
   | 'oversize-blocked'
   | 'nat-port-exhausted'
   | 'nat-no-rule'
+  | 'nat-reverse-path'
   | 'profile-block'
   | 'utm-virus'
   | 'utm-url'
@@ -32,6 +39,8 @@ export type VerdictReason =
   | 'auth-required'
   | 'ha-subordinate'
   | 'zone-mismatch'
+  | 'same-security-intra-interface'
+  | 'vpn-filter-deny'
   | 'interface-down'
   | 'ttl-expired'
   | 'blackhole-route'
@@ -83,9 +92,11 @@ export interface PacketContext {
   matchedPolicy?: SecurityRule;
   destinationTranslated?: boolean;
   destinationNatRuleId?: string;
+  natEgressPort?: string;
   translatedToIpv6?: { readonly address: IPv6Address; readonly port: number };
   policyRouteId?: string;
   policyRouteGateway?: string;
+  steeredMark?: SteeredMark;
 
   utmVerdict?: UtmVerdict;
   inspectedSni?: string;
@@ -95,7 +106,12 @@ export interface PacketContext {
   identifiedUser?: string;
 
   verdict?: FirewallVerdict;
+  inspectionFault?: InspectionFault;
+  limitExceeded?: LimitExceeded;
+  installOnHandshake?: () => FirewallSession;
+  interceptMss?: number;
 
+  readonly arrival?: TunnelArrival;
   readonly simulated: boolean;
   readonly trace: PipelineTraceEntry[];
 }
@@ -107,6 +123,7 @@ export interface PacketContextInit {
   ingressZone?: string;
   isFirstPacket?: boolean;
   simulated?: boolean;
+  arrival?: TunnelArrival;
   ingressFrameDestination?: MACAddress;
   ingressFrameSource?: MACAddress;
 }
@@ -123,6 +140,7 @@ export function makePacketContext(init: PacketContextInit): PacketContext {
     originalPacket: init.packet,
     isFirstPacket: init.isFirstPacket ?? true,
     simulated: init.simulated ?? false,
+    arrival: init.arrival,
     ingressFrameDestination: init.ingressFrameDestination,
     ingressFrameSource: init.ingressFrameSource,
     trace: [],

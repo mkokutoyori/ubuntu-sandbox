@@ -151,7 +151,7 @@ describe('Unified Audit Policies', () => {
   it('CREATE / AUDIT / DROP AUDIT POLICY', () => {
     const sh = s('uap');
     expect(run(sh, 'CREATE AUDIT POLICY login_audit ACTIONS LOGON, LOGOFF;')).toMatch(/Audit policy created/i);
-    expect(run(sh, 'CREATE AUDIT POLICY hr_audit ACTIONS UPDATE, DELETE ON hr.employees;')).toMatch(/Audit policy created/i);
+    expect(run(sh, 'CREATE AUDIT POLICY hr_audit ACTIONS UPDATE ON hr.employees, DELETE ON hr.employees;')).toMatch(/Audit policy created/i);
     run(sh, 'CREATE USER alice IDENTIFIED BY a1;');
     run(sh, 'CREATE USER bob IDENTIFIED BY b1;');
     expect(run(sh, 'AUDIT POLICY hr_audit BY alice, bob;')).not.toMatch(/ORA-/);

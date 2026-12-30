@@ -1,7 +1,8 @@
 import type { StepKind, TutorialStep } from './engine';
 import type { StepExtra } from './oracleSteps';
 
-type DeviceStepBuilder = (id: string, device: string, input: string, expects: readonly RegExp[], extra?: StepExtra) => TutorialStep;
+type DeviceStepExtra = StepExtra & Pick<TutorialStep, 'dialogue'>;
+type DeviceStepBuilder = (id: string, device: string, input: string, expects: readonly RegExp[], extra?: DeviceStepExtra) => TutorialStep;
 
 export const WINDOWS_USER = 'User';
 

@@ -281,6 +281,10 @@ export class DHCPServer implements IProtocolEngine {
   disable(): void { this.enabled = false; }
   isEnabled(): boolean { return this.enabled; }
 
+  private allocationStart: ((poolName: string, clientMAC?: string) => string | null) | null = null;
+
+  setAllocationStart(start: ((poolName: string, clientMAC?: string) => string | null) | null): void { this.allocationStart = start; }
+
   /** Set the server's own IP (used as Option 54: Server Identifier) */
   setServerIdentifier(ip: string): void { this.serverIdentifier = ip; }
   getServerIdentifier(): string { return this.serverIdentifier; }
@@ -1540,10 +1544,6 @@ export class DHCPServer implements IProtocolEngine {
   }
 
   private formatSinglePool(pool: DHCPPoolConfig): string {
-    const cidr = pool.mask ? this.maskToCIDR(pool.mask) : '?';
-    const leaseDays = Math.floor(pool.leaseDuration / 86400);
-    const leaseStr = leaseDays >= 1 ? `${leaseDays} days` : this.formatLeaseTime(pool.leaseDuration);
-
     const total = this.countTotalAddresses(pool);
     const loues = this.countBindingsForPool(pool.name);
     const exclus = this.countExcludedForPool(pool);
@@ -1566,39 +1566,6 @@ export class DHCPServer implements IProtocolEngine {
       lines.push(' Current index        IP address range                    Leased/Excluded/Total');
       lines.push(` ${padToWidth(debut, 20)} ${padToWidth(debut, 16)} - ${padToWidth(fin, 16)} `
         + `${padToWidth(String(loues), 5)}/${padToWidth(String(exclus), 9)}/${total}`);
-    }
-    const details = [
-      `  Network          : ${pool.network || 'not configured'}/${cidr}`,
-      `  Default Router   : ${pool.defaultRouter || 'not configured'}`,
-      `  DNS Server(s)    : ${pool.dnsServers.length > 0 ? pool.dnsServers.join(', ') : 'not configured'}`,
-      `  Domain Name      : ${pool.domainName || 'not configured'}`,
-      `  Lease Time       : ${pool.leaseInfinite ? 'infinite' : leaseStr}`,
-      `  Current Bindings : ${loues}`,
-    ];
-    lines.push(...details);
-    if (pool.nextServer) lines.push(`  Next Server      : ${pool.nextServer}`);
-    if (pool.bootfile) lines.push(`  Bootfile         : ${pool.bootfile}`);
-    if (pool.netbiosServers?.length) {
-      lines.push(`  NetBIOS Server(s): ${pool.netbiosServers.join(', ')}`);
-    }
-    if (pool.netbiosNodeType) {
-      lines.push(`  NetBIOS Node Type: ${pool.netbiosNodeType}`);
-    }
-    for (const o of pool.options ?? []) {
-      lines.push(`  Option ${o.code} (${o.kind}) : ${o.value}`);
-    }
-    if (pool.manual?.host) {
-      lines.push(`  Manual Binding   : ${pool.manual.host}` +
-        (pool.manual.hostMask ? `/${this.maskToCIDR(pool.manual.hostMask)}` : ''));
-      if (pool.manual.hardwareAddress) {
-        lines.push(`  Hardware Address : ${pool.manual.hardwareAddress}`);
-      }
-      if (pool.manual.clientIdentifier) {
-        lines.push(`  Client Identifier: ${pool.manual.clientIdentifier}`);
-      }
-      if (pool.manual.clientName) {
-        lines.push(`  Client Name      : ${pool.manual.clientName}`);
-      }
     }
     return lines.join('\n');
   }
@@ -1733,9 +1700,12 @@ export class DHCPServer implements IProtocolEngine {
     const maskNum = this.ipToNumber(pool.mask);
     const broadcastNum = (networkNum | ~maskNum) >>> 0;
 
-    // Iterate through all host addresses in the subnet
-    for (let ip = networkNum + 1; ip < broadcastNum; ip++) {
-      const ipStr = this.numberToIP(ip);
+    const first = networkNum + 1;
+    const hosts = broadcastNum - first;
+    const seed = this.allocationStart?.(pool.name, clientMAC) ?? null;
+    const offset = seed === null ? 0 : this.ipToNumber(seed) - first;
+    for (let step = 0; step < hosts; step++) {
+      const ipStr = this.numberToIP(first + ((offset + step) % hosts));
 
       if (this.isAvailableFor(ipStr, pool, clientMAC)) return ipStr;
     }
@@ -1852,16 +1822,5 @@ export class DHCPServer implements IProtocolEngine {
       n >>>= 1;
     }
     return bits;
-  }
-
-  private formatLeaseTime(seconds: number): string {
-    const hours = Math.floor(seconds / 3600);
-    const mins = Math.floor((seconds % 3600) / 60);
-    const secs = seconds % 60;
-    const parts: string[] = [];
-    if (hours > 0) parts.push(`${hours} hours`);
-    if (mins > 0) parts.push(`${mins} minutes`);
-    if (secs > 0) parts.push(`${secs} seconds`);
-    return parts.join(' ') || '0 seconds';
   }
 }

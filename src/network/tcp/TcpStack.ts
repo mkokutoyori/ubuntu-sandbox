@@ -356,6 +356,7 @@ export interface TcpHost {
   sendIpv6FrameNdpAware?(outPortName: string, ipPkt: IPv6Packet, nextHopIP: IPv6Address): void;
   adviseNegative?(nextHopIp: string): void;
   neighbourResolved?(nextHopIp: string): boolean;
+  neighbourPatienceMs?(): number;
   originate?(packet: IPv4Packet | IPv6Packet, egress: TcpEgress | null): TcpOrigination;
   defaultTtl?(family: IpFamily): number | undefined;
   pathMtu?(remoteIp: string, linkMtu: number): number;
@@ -463,6 +464,7 @@ export interface TcpBindOptions {
   serialAccept?: boolean;
   reusePort?: boolean;
   reuseAddress?: boolean;
+  dualStack?: boolean;
 }
 
 export interface TcpListenOptions extends TcpBindOptions {
@@ -473,6 +475,7 @@ export class TcpSocket {
   readonly localIp: string;
   readonly remoteIp: string;
   readonly family: IpFamily;
+  viaIpv6 = false;
   localPort: number;
   remotePort: number;
   state: TcpState = 'closed';
@@ -504,6 +507,7 @@ export class TcpSocket {
   closeReason: TcpCloseReason | null = null;
   connectRefused = false;
   connectProhibited = false;
+  unreachableWhileOpening: 'unreachable' | 'host-unreachable' | null = null;
   prohibitedOutcome: 'prohibited' | 'unreachable' | 'host-unreachable' = 'prohibited';
   /**
    * The handshake completed at least once. A peer that accepts and then
@@ -661,6 +665,8 @@ export class TcpSocket {
   _fireUrgent(lastUrgentByte: string): void {
     for (const handler of [...this.urgentHandlers]) handler(lastUrgentByte);
   }
+  get peerName(): string { return this.viaIpv6 ? new IPv6Address(`::ffff:${this.remoteIp}`).toString() : this.remoteIp; }
+
   shutdownWrite(): TcpUserCallResult { return this.stack._initiateClose(this); }
 
   close(): TcpUserCallResult {
@@ -873,6 +879,7 @@ export class TcpListener {
   serialAccept = false;
   serving = false;
   reusePort = false;
+  dualStack: boolean | undefined = undefined;
   ownerUid: number | undefined;
   readonly awaiting: TcpSocket[] = [];
 
@@ -973,7 +980,7 @@ export class TcpStack {
    */
   attachSocketSink(sink: ListenerSocketSink): void {
     this.socketSink = sink;
-    for (const l of this.allListeners()) sink.announce(l.localIp, l.localPort, l.identity, undefined, !l.accepting);
+    for (const l of this.allListeners()) sink.announce(l.localIp, l.localPort, l.identity, undefined, !l.accepting, l.dualStack);
   }
 
   private socketSink: ListenerSocketSink | null = null;
@@ -1042,7 +1049,9 @@ export class TcpStack {
       opts.allowHalfOpen ?? false, opts.ttlFloor ?? TtlFloor.NONE, Math.min(opts.backlog ?? backlogLimit, backlogLimit),
       opts.boundDevice ?? null);
     listener.reusePort = opts.reusePort ?? false;
+    listener.dualStack = opts.dualStack === undefined ? undefined : opts.dualStack && localIp === '::';
     listener.ownerUid = opts.ownerUid;
+    if (this.otherFamilyHolds(listener)) throw new Error(`TCP listener already bound on ${localIp}:${boundPort} (EADDRINUSE)`);
     const holders = this.membersAt(listener.key());
     if (holders.length > 0) {
       const sharing = listener.reusePort && holders.every((holder) => holder.reusePort && holder.ownerUid === listener.ownerUid);
@@ -1054,9 +1063,15 @@ export class TcpStack {
       peers.push(listener);
       this.reusePortPeers.set(listener.key(), peers);
     } else this.listeners.set(listener.key(), listener);
-    this.socketSink?.announce(localIp, boundPort, listener.identity, listener.boundDevice ?? undefined, !listener.accepting);
+    this.socketSink?.announce(localIp, boundPort, listener.identity, listener.boundDevice ?? undefined, !listener.accepting, listener.dualStack);
     if (listener.accepting) this.announceListener(listener, true);
     return listener;
+  }
+
+  private otherFamilyHolds(candidate: TcpListener): boolean {
+    const family = ipFamilyOf(candidate.localIp);
+    return this.allListeners().some((held) => held.localPort === candidate.localPort && ipFamilyOf(held.localIp) !== family
+      && (family === 'ipv6' ? candidate.dualStack : held.dualStack) === true);
   }
 
   closeListener(localPort: number, localIp = '0.0.0.0', ownerPid?: number): void {
@@ -1373,6 +1388,13 @@ export class TcpStack {
     return false;
   }
 
+  connectNow(remoteIp: string, remotePort: number, opts: TcpConnectOptions = {}): TcpSocket | null {
+    const socket = this.connect(remoteIp, remotePort, opts);
+    if (socket === null || socket.state === 'established') return socket;
+    socket.close();
+    return null;
+  }
+
   connect(rawRemoteIp: string, remotePort: number, opts: TcpConnectOptions = {}): TcpSocket | null {
     if (!this.enabled) return null;
     const wantedIp = canonicalIpText(rawRemoteIp);
@@ -1472,12 +1494,21 @@ export class TcpStack {
     if (!socket) return { outcome: this.hasEgressTo(remoteIp) ? 'timeout' : 'unreachable', socket: null };
     if (!socket.everEstablished) {
       const outcome = socket.connectProhibited ? socket.prohibitedOutcome : socket.connectRefused ? 'refused' : 'timeout';
-      if (outcome === 'timeout' && opts.keepHalfOpen === true) return { outcome, socket: null, halfOpen: socket };
+      const lost = outcome === 'timeout' && opts.keepHalfOpen === true && opts.halfOpen !== undefined ? this.lostWhileOpening(socket) : null;
+      if (outcome === 'timeout' && opts.keepHalfOpen === true && lost === null) return { outcome, socket: null, halfOpen: socket };
       socket.close();
-      return { outcome, socket: null };
+      return { outcome: lost ?? outcome, socket: null };
     }
     if (opts.owner !== undefined) this.setSocketOwner(socket, opts.owner.pid, opts.owner.service);
     return { outcome: 'open', socket };
+  }
+
+  private lostWhileOpening(socket: TcpSocket): 'unreachable' | 'host-unreachable' | null {
+    if (socket.unreachableWhileOpening !== null) return socket.unreachableWhileOpening;
+    const askedAtMs = socket.unackedQueue[0]?.firstSentAtMs;
+    const patienceMs = this.host.neighbourPatienceMs?.();
+    if (askedAtMs === undefined || patienceMs === undefined || this.getScheduler().now() - askedAtMs < patienceMs) return null;
+    return this.awaitsUnresolvedNeighbour(socket.remoteIp) ? 'host-unreachable' : null;
   }
 
   private readonly heldConnections = new Map<string, TcpSocket>();
@@ -1485,6 +1516,7 @@ export class TcpStack {
   openForLaterDial(remoteIp: string, remotePort: number, opts: Pick<TcpExchangeOptions, 'halfOpen' | 'keepHalfOpen'> = {}): TcpOpenAttempt {
     const attempt = this.open(remoteIp, remotePort, opts);
     const { socket } = attempt;
+    if (socket !== null && socket.closed && !socket.hasUnreadData) return { outcome: 'refused', socket: null };
     if (socket !== null) {
       const key = `${remoteIp}|${remotePort}`;
       this.heldConnections.get(key)?.close();
@@ -1890,6 +1922,7 @@ export class TcpStack {
       }
       const socket = new TcpSocket(this, dstIp, seg.destinationPort, senderIp, seg.sourcePort);
       socket.passive = true;
+      socket.viaIpv6 = listener.dualStack === true && socket.family === 'ipv4';
       socket.pendingListener = listener;
       socket.windowSize = listener.receiveWindow;
       socket.ttl = listener.ttl;
@@ -3138,6 +3171,7 @@ export class TcpStack {
         localIp: socket.localIp, localPort: socket.localPort,
         remoteIp: socket.remoteIp, remotePort: socket.remotePort,
         oldState, newState,
+        ...(socket.viaIpv6 ? { viaIpv6: true } : {}),
       },
     });
   }
@@ -3474,6 +3508,10 @@ export class TcpStack {
   onIcmpSoftError(quote: QuotedSegment, icmpType: string, icmpCode: number, icmpFrom: string): void {
     const socket = this.socketQuotedByIcmp(quote);
     if (!socket || !this.admitsQuote(socket, quote)) return;
+    if (socket.state === 'syn-sent' && icmpType === 'destination-unreachable') {
+      const outcome = prohibitedConnectOutcome(ipFamilyOf(socket.remoteIp) === 'ipv6', icmpCode);
+      if (outcome !== 'prohibited') socket.unreachableWhileOpening = outcome;
+    }
     this.reportError(socket, { source: 'icmp', icmpType, code: icmpCode, from: icmpFrom });
   }
 
@@ -3638,9 +3676,10 @@ export class TcpStack {
   private findListener(
     dstIp: string, port: number, device: string | null = null, from?: { ip: string; port: number },
   ): import('./TcpStack').TcpListener | undefined {
-    const wildcard = wildcardAddressOf(ipFamilyOf(dstIp));
-    for (const address of [dstIp, wildcard, '0.0.0.0']) {
+    const family = ipFamilyOf(dstIp);
+    for (const address of [dstIp, ...(family === 'ipv4' ? ['0.0.0.0', '::'] : ['::', '0.0.0.0'])]) {
       const candidates = this.membersAt(makeListenerKey(address, port)).filter((listener) => listener.accepting
+        && (family === 'ipv6' ? address !== '0.0.0.0' || listener.dualStack !== false : address !== '::' || listener.dualStack === true)
         && (device === null || listener.boundDevice === null || listener.boundDevice === device));
       if (candidates.length === 0) continue;
       return candidates.length === 1 || from === undefined ? candidates[0] : candidates[reusePortHash(from.ip, from.port) % candidates.length];

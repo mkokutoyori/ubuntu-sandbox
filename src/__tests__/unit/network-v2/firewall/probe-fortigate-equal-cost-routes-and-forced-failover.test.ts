@@ -4,7 +4,7 @@
  * primary role after a confirmation. Authority: FortiOS 7.6.2 administration guide (static routing, SD-WAN, HA failover pages).
  *
  * Discriminated on e75895920 with this file copied: 10 of 13 fall. The 3 that pass either way: the WITNESS (a farther distance stays
- * out of the table), and two non-regressions (the distance an administrator chose is kept; without override the new primary stays).
+ * out of the table), and two non-regressions (the distance an administrator chose is kept; without override an older new primary stays).
  */
 import { describe, it, expect, beforeEach } from 'vitest';
 import { FortiGate } from '@/network/devices/firewall/vendors/fortios/FortiGate';
@@ -166,8 +166,9 @@ describe('execute ha failover', () => {
     expect(await type(a, ['execute ha failover status'])).toBe('failover status: unset');
   });
 
-  it('without override the new primary keeps its role after unset', async () => {
+  it('without override the new primary keeps its role after unset once it is much older', async () => {
     const { a, b, beat } = await cluster('disable');
+    b.getHa().advanceUptime(6 * 60 * 1000);
     await type(a, ['execute ha failover set 1', 'y']);
     beat();
     await type(a, ['execute ha failover unset 1', 'y']);

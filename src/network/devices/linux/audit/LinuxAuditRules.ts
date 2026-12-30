@@ -1,3 +1,4 @@
+import { ADM_GID } from '../iam/fs/SystemAccounts';
 import type { VirtualFileSystem } from '../VirtualFileSystem';
 import type { LinuxAuditLog, LinuxAuditRecord } from './LinuxAuditLog';
 import { AUDIT_PATHS } from './LinuxAuditLog';
@@ -10,7 +11,6 @@ import {
   type AuditEvent, type DecodedRule,
 } from './AuditRuleMatcher';
 import { compileRules } from './tools/AugenrulesTool';
-import { SHIPPED_STUB_CONTENT } from '../service/CriticalFiles';
 import { K } from './tools/AuditKernelConstants';
 import { msgTypeToName, nameToMsgType, type RuleData } from './tools/AuditctlLib';
 import { x86SyscallNumber } from './tools/AuditSyscallTables';
@@ -91,7 +91,7 @@ export const AUDIT_PACKAGE_FILES: readonly string[] = [
 ];
 
 export function provisionAuditPackageFiles(vfs: VirtualFileSystem): void {
-  vfs.mkdirp(AUDIT_PATHS.dir, 0o750, 0, 0);
+  vfs.mkdirp(AUDIT_PATHS.dir, 0o750, 0, ADM_GID);
   vfs.mkdirp('/etc/audit', 0o750, 0, 0);
   vfs.mkdirp('/etc/audit/rules.d', 0o750, 0, 0);
   vfs.mkdirp('/etc/audit/plugins.d', 0o750, 0, 0);
@@ -102,7 +102,7 @@ export function provisionAuditPackageFiles(vfs: VirtualFileSystem): void {
     vfs.writeFile('/etc/audit/plugins.d/af_unix.conf', SHIPPED_AUDISP_AF_UNIX_CONF, 0, 0, 0o137);
   }
   for (const program of ['audisp-syslog', 'audisp-af_unix']) {
-    if (!vfs.exists(`/usr/sbin/${program}`)) vfs.createFileAt(`/usr/sbin/${program}`, SHIPPED_STUB_CONTENT, 0o755, 0, 0);
+    if (!vfs.exists(`/usr/sbin/${program}`)) vfs.shipProgram(`/usr/sbin/${program}`);
   }
   if (!vfs.exists(AUDIT_PATHS.config)) {
     vfs.writeFile(AUDIT_PATHS.config, SHIPPED_AUDITD_CONF, 0, 0, 0o137);
@@ -140,6 +140,16 @@ export class LinuxAuditRules {
     this.auditLog.setAdmission((type) => this.admit(type));
     this.printkRatelimit = new KernelRatelimit(PRINTK_RATELIMIT_INTERVAL_MS, PRINTK_RATELIMIT_BURST, () => this.auditLog.currentTimeMs());
     this.auditLog.setUnclaimedSink((record) => this.printkUnclaimed(record));
+  }
+
+  limitPrintk(intervalSeconds: number, burst: number): void { this.printkRatelimit.configure(intervalSeconds * 1000, burst); }
+
+  bindReadLog(deliver: (type: number, name: string | null, message: string) => void): void {
+    this.auditLog.multicastTo((record) => {
+      const type = nameToMsgType(record.type);
+      const fromDaemon = type >= K.AUDIT_FIRST_DAEMON && type <= K.AUDIT_LAST_DAEMON;
+      if (type > 0 && !fromDaemon) deliver(type, msgTypeToName(type), record.renderPayload());
+    });
   }
 
   bindKernelLog(printk: KernelPrintk): void {
@@ -190,6 +200,18 @@ export class LinuxAuditRules {
       return action();
     } finally {
       this.daemonActive = previous;
+    }
+  }
+
+  private recording = true;
+
+  withoutRecording<T>(action: () => T): T {
+    const previous = this.recording;
+    this.recording = false;
+    try {
+      return action();
+    } finally {
+      this.recording = previous;
     }
   }
 
@@ -265,6 +287,7 @@ export class LinuxAuditRules {
   }
 
   private admit(typeName: string): boolean {
+    if (!this.recording) return false;
     const type = nameToMsgType(typeName);
     if (type > 0) {
       if (!this.passesFilter(K.AUDIT_FILTER_EXCLUDE, type)) return false;

@@ -1,36 +1,27 @@
+import { strerror } from '@/network/core/Errno';
 import type { VirtualFileSystem } from '../VirtualFileSystem';
 
 export type Existence = 'all' | 'parents' | 'none';
 
-export type Canonical = { readonly path: string } | { readonly error: 'No such file or directory' | 'Permission denied' | 'Not a directory' | 'Too many levels of symbolic links' };
+export type Canonical = { readonly path: string } | { readonly error: string };
+
+interface CanonicalOptions {
+  readonly logical: boolean;
+  readonly stripSymlinks: boolean;
+}
 
 const MAX_LINKS = 40;
 
-function lexical(path: string): string {
-  const parts: string[] = [];
-  for (const part of path.split('/')) {
-    if (part === '' || part === '.') continue;
-    if (part === '..') parts.pop();
-    else parts.push(part);
-  }
-  return `/${parts.join('/')}`;
+const componentsOf = (path: string): string[] => path.split('/').filter((part) => part !== '');
+
+function leadsThroughDirectory(remaining: readonly string[], trailingSlash: boolean): boolean {
+  const next = remaining.find((part) => part !== '.');
+  return next === undefined ? trailingSlash || remaining.length > 0 : next === '..';
 }
 
-export function canonicalize(
-  vfs: VirtualFileSystem, name: string, cwd: string, existence: Existence, options: { logical: boolean; stripSymlinks: boolean },
-): Canonical {
-  const absolute = name.startsWith('/') ? name : `${cwd.replace(/\/$/, '')}/${name}`;
-  if (options.stripSymlinks) {
-    const flat = lexical(absolute);
-    if (existence !== 'none' && (existence === 'all' || flat !== '/') && vfs.lstat(flat) === null) {
-      if (existence === 'all') return { error: 'No such file or directory' };
-      const parent = flat.slice(0, flat.lastIndexOf('/')) || '/';
-      if (vfs.lstat(parent) === null) return { error: 'No such file or directory' };
-    }
-    return { path: flat };
-  }
-  const absent = (path: string): Canonical => ({ error: vfs.absenceOf(path) === 'Permission denied' ? 'Permission denied' : 'No such file or directory' });
-  const queue = (options.logical ? lexical(absolute) : absolute).split('/').filter((part) => part !== '');
+function resolvedPath(vfs: VirtualFileSystem, absolute: string, existence: Existence, followsLinks: boolean): Canonical {
+  const queue = componentsOf(absolute);
+  const trailingSlash = absolute.endsWith('/');
   let resolved = '/';
   let links = 0;
   while (queue.length > 0) {
@@ -41,30 +32,34 @@ export function canonicalize(
       continue;
     }
     const candidate = `${resolved === '/' ? '' : resolved}/${part}`;
-    const node = vfs.lstat(candidate);
-    if (node === null) {
-      const isLast = queue.length === 0;
-      if (existence === 'none' || (existence === 'parents' && isLast && vfs.absenceOf(candidate) !== 'Permission denied')) {
-        resolved = candidate;
+    const entry = vfs.lstat(candidate);
+    if (followsLinks && entry?.type === 'symlink') {
+      links += 1;
+      if (links <= MAX_LINKS) {
+        const target = vfs.linkTarget(entry);
+        if (target.startsWith('/')) resolved = '/';
+        queue.unshift(...componentsOf(target));
         continue;
       }
-      return absent(candidate);
-    }
-    if (node.type === 'symlink') {
-      links += 1;
-      if (links > MAX_LINKS) return { error: 'Too many levels of symbolic links' };
-      const target = vfs.linkTarget(node);
-      if (target.startsWith('/')) resolved = '/';
-      queue.unshift(...target.split('/').filter((piece) => piece !== ''));
-      continue;
-    }
-    if (node.type !== 'directory' && queue.length > 0) {
-      if (existence === 'none') { resolved = candidate; continue; }
-      return { error: 'Not a directory' };
+      if (existence !== 'none') return { error: strerror('ELOOP') };
     }
     resolved = candidate;
+    if (existence === 'none') continue;
+    const reached = followsLinks ? entry : vfs.resolveInode(candidate);
+    const refusal = reached === null ? vfs.absenceOf(candidate)
+      : reached.type !== 'directory' && leadsThroughDirectory(queue, trailingSlash) ? strerror('ENOTDIR') : null;
+    if (refusal === null) continue;
+    const nothingFollows = queue.length === 0 || (!followsLinks && !leadsThroughDirectory(queue, false));
+    if (existence !== 'parents' || refusal !== strerror('ENOENT') || !nothingFollows) return { error: refusal };
   }
   return { path: resolved };
+}
+
+export function canonicalize(vfs: VirtualFileSystem, name: string, cwd: string, existence: Existence, options: CanonicalOptions): Canonical {
+  const absolute = name.startsWith('/') ? name : `${cwd.replace(/\/$/, '')}/${name}`;
+  if (!options.logical && !options.stripSymlinks) return resolvedPath(vfs, absolute, existence, true);
+  const flat = resolvedPath(vfs, absolute, existence, false);
+  return options.logical && 'path' in flat ? resolvedPath(vfs, flat.path, existence, true) : flat;
 }
 
 export function relativePath(path: string, from: string): string {

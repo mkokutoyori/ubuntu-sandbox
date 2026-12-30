@@ -1,5 +1,6 @@
 export interface Continuable<R> {
   continuation?: () => R;
+  waiting?: boolean;
 }
 
 export function through<R extends Continuable<R>>(

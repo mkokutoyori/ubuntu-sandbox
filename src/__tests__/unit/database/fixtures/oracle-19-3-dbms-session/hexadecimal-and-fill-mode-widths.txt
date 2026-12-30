@@ -1,0 +1,75 @@
+
+A       B       C       D       E
+------- ------- ------- ------- -------
+[0012]  [ 0012] [ 0012] [   12] [12]
+
+
+A     B     C     D    E     F
+----- ----- ----- ---- ----- -----
+[ ff] [ ff] [ ff] [##] [  0] [ 00]
+
+
+A
+-----
+[###]
+
+
+A     B
+----- -----
+[  B] [0c]
+
+select to_char(12,'9X') from dual
+                  *
+ERROR at line 1:
+ORA-01481: invalid number format model
+
+
+select to_char(12,'X9') from dual
+                  *
+ERROR at line 1:
+ORA-01481: invalid number format model
+
+
+select to_char(12,'X0') from dual
+                  *
+ERROR at line 1:
+ORA-01481: invalid number format model
+
+
+select to_char(12,'X.X') from dual
+                  *
+ERROR at line 1:
+ORA-01481: invalid number format model
+
+
+
+A    B
+---- ---------
+ 00C 0000000C
+
+
+A     B     C       E
+----- ----- ------- -----
+0012  18    [18]    12
+
+
+A
+-------
+[0001]
+[0002]
+
+
+C     D                            E                                    F     G
+----- ---------------------------- ------------------------------------ ----- -----
+18    8abc                         18                                   18    18
+
+
+H          I        J    K      L
+---------- -------- ---- ------ --
+[Saturday] Saturday [18] [18.5x 18
+
+
+A          B      C            D
+---------- ------ ------------ -----
+xx8        a18    *18          18
+

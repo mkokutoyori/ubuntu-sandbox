@@ -1,0 +1,23 @@
+# Q4
+Un gérant bat son indice une année sur deux, par pur hasard. Quelle est la probabilité qu'il le batte au moins 4 années sur 5 ?
++ {{= (binomialMass(5,4,0.5)+binomialMass(5,5,0.5))*100 ; 1}} % | Il y a 32 suites possibles de cinq années. Cinq d'entre elles contiennent quatre réussites et une en contient cinq : (5 + 1) ÷ 32.
+- {{= binomialMass(5,4,0.5)*100 ; 1}} % | On a oublié le cas des cinq années sur cinq.
+- {{= binomialMass(5,5,0.5)*100 ; 1}} % | C'est la probabilité de réussir les cinq années, et elle seule.
+
+# Q4
+Le rendement d'un fonds suit une loi normale de moyenne 10 % et d'écart type 15 %. Dans quel intervalle tombe-t-il environ 95 % du temps ?
++ {{= 10-1.96*15 ; 1}} % à {{= 10+1.96*15 ; 1}} % | Environ 95 % des valeurs se trouvent à moins de 1,96 écart type de la moyenne : 10 % ± 1,96 × 15 %.
+- {{= 10-15 ; 1}} % à {{= 25 ; 1}} % | Un seul écart type ne couvre que 68 % des cas environ.
+- {{= 10-2.58*15 ; 1}} % à {{= 10+2.58*15 ; 1}} % | Avec 2,58 écarts types, on couvre environ 99 % des cas.
+
+# Q4
+Un investisseur veut au moins 3 % par an. Quel portefeuille choisir selon le critère de Roy ?
++ Rendement 8 %, écart type 8 % | On divise la distance au seuil par l'écart type : (8 − 3) ÷ 8 = 0,625, le ratio le plus élevé des trois.
+- Rendement 12 %, écart type 16 % | Ratio de 9 ÷ 16 = 0,5625.
+- Rendement 5 %, écart type 4 % | Ratio de 2 ÷ 4 = 0,50.
+
+# Q4
+Pourquoi modélise-t-on souvent le prix d'une action par une loi lognormale ?
++ Elle n'admet aucune valeur négative. | Un prix ne descend pas sous zéro, alors que la loi normale l'autoriserait.
+- Elle est symétrique autour de sa moyenne. | Elle est au contraire étirée vers la droite.
+- Elle suppose des rendements continus lognormaux. | Ce sont les prix qui sont lognormaux ; les rendements continus sont normaux.

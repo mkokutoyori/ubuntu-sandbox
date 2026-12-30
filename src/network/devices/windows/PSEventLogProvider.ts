@@ -11,9 +11,13 @@
 import { DEFENDER_LOG } from './defender/DefenderEvents';
 import { simulationDate, simulationNowMs } from '@/network/core/SystemClock';
 import { FIREWALL_OPERATIONAL_LOG } from './firewallOperationalLog';
+import { BITLOCKER_LOG } from './bitlocker/BitLockerLog';
+import { LAPS_OPERATIONAL_LOG } from './laps/LapsEvents';
 import { WINRM_OPERATIONAL_LOG } from './server/winrm/WinRmEvents';
-import { bootSecurityEvents } from './eventlog/BootEvents';
+import { bootSecurityEvents, SYSTEM_LOGON_PRIVILEGES } from './eventlog/BootEvents';
 import { nanosecondStamp } from './eventlog/NanosecondStamp';
+import { EventWordings } from './eventlog/EventWordings';
+import { StoredEvent, type SavedEvent } from './eventlog/StoredEvent';
 import { channelGrants, type ChannelRight } from './eventlog/ChannelAccess';
 import { padToWidth } from '@/network/devices/shells/cli/TextTable';
 
@@ -52,15 +56,11 @@ export interface EventLogMetadata {
   keywordsFilter?: string;
   created: Date;
   sources?: string[];
+  nextRecordId?: number;
 }
 
 // ─── Seed helpers ─────────────────────────────────────────────────────────────
 
-/** Per-device RecordId counters. A shared module-level counter made the
- *  same logical event get different RecordIds on two devices (the second
- *  device's numbering was offset by the first device's entry count) —
- *  breaking pc/server transcript coherence. Each provider now numbers
- *  its own entries from a fixed base. */
 const RECORD_ID_BASE = 1000;
 
 export const MIN_LOG_BYTES = 1_048_576;
@@ -81,6 +81,21 @@ export function archiveStamp(date: Date): string {
   return `${date.getUTCFullYear()}-${two(date.getUTCMonth() + 1)}-${two(date.getUTCDate())}`
     + `-${two(date.getUTCHours())}-${two(date.getUTCMinutes())}-${two(date.getUTCSeconds())}`
     + `-${String(date.getUTCMilliseconds()).padStart(3, '0')}`;
+}
+
+function numbering(): () => number {
+  let next = RECORD_ID_BASE;
+  return () => next++;
+}
+
+function takeRecordId(meta: EventLogMetadata): number {
+  const taken = meta.nextRecordId ?? entriesEnd(meta.entries);
+  meta.nextRecordId = taken + 1;
+  return taken;
+}
+
+function entriesEnd(entries: readonly EventLogEntry[]): number {
+  return entries.reduce((end, { index }) => Math.max(end, index + 1), RECORD_ID_BASE);
 }
 
 function entry(
@@ -125,35 +140,12 @@ function buildSecurityLog(next: () => number): EventLogEntry[] {
   return [
     entry(next, 'SuccessAudit', 'Microsoft-Windows-Security-Auditing', 4624, 'An account was successfully logged on.'),
     entry(next, 'SuccessAudit', 'Microsoft-Windows-Security-Auditing', 4624, 'An account was successfully logged on.'),
-    entry(next, 'SuccessAudit', 'Microsoft-Windows-Security-Auditing', 4648, 'A logon was attempted using explicit credentials.'),
     entry(next, 'SuccessAudit', 'Microsoft-Windows-Security-Auditing', 4672,
       'Special privileges assigned to new logon.',
       { SubjectUserName: 'SYSTEM', SubjectDomainName: 'NT AUTHORITY',
-        PrivilegeList: BOOT_PRIVILEGE_LIST }),
-    // 4673 — un appel de service privilégié. Le noyau en émet au
-    // démarrage (l'ouverture de session du service local en fait un), et
-    // ce n'est pas une entrée de décor : c'est le même mécanisme que les
-    // 4624/4672 déjà présents ici.
-    entry(next, 'SuccessAudit', 'Microsoft-Windows-Security-Auditing', 4673,
-      'A privileged service was called.',
-      { SubjectUserName: 'SYSTEM', SubjectDomainName: 'NT AUTHORITY',
-        Service: 'Security', PrivilegeList: 'SeSecurityPrivilege',
-        ProcessName: 'C:\\Windows\\System32\\lsass.exe' }),
+        PrivilegeList: SYSTEM_LOGON_PRIVILEGES.join('\n\t\t\t') }),
   ];
 }
-
-/**
- * Les privilèges qu'un jeton d'administrateur reçoit à l'ouverture de
- * session, et que 4672 énumère. La liste est celle que Windows nomme —
- * `SeDebugPrivilege` et `SeImpersonatePrivilege` en sont les deux plus
- * surveillées, parce qu'elles suffisent à prendre la main sur un autre
- * processus.
- */
-export const BOOT_PRIVILEGE_LIST = [
-  'SeSecurityPrivilege', 'SeBackupPrivilege', 'SeRestorePrivilege',
-  'SeTakeOwnershipPrivilege', 'SeDebugPrivilege', 'SeSystemEnvironmentPrivilege',
-  'SeLoadDriverPrivilege', 'SeImpersonatePrivilege',
-].join('\n\t\t\t');
 
 /** Assumed average serialized size of one entry, used to derive a fillable entry-count cap from `maxSizeKB` (CrashOnAuditFail, PRD-Auditpol.md §2.1 P10). */
 const AVG_ENTRY_BYTES = 500;
@@ -179,9 +171,13 @@ const BOOT_LOGS = ['system', 'security'];
 export interface SavedEventLogs {
   readonly logs: ReadonlyArray<Omit<EventLogMetadata, 'created' | 'entries'> & {
     readonly created: Date | string;
-    readonly entries: ReadonlyArray<Omit<EventLogEntry, 'timeGenerated'> & { readonly timeGenerated: Date | string }>;
+    readonly entries: readonly SavedEvent[];
   }>;
-  readonly nextRecordId: number;
+  readonly nextRecordId?: number;
+}
+
+interface HeldLog extends EventLogMetadata {
+  entries: StoredEvent[];
 }
 
 export class PSEventLogProvider {
@@ -199,11 +195,9 @@ export class PSEventLogProvider {
   attachForwarder(fn: (logName: string, entry: EventLogEntry) => void): void {
     this.forwarder = fn;
   }
-  private logs: Map<string, EventLogMetadata>;
-  /** Per-instance RecordId counter (see RECORD_ID_BASE note above). */
-  private recordId = RECORD_ID_BASE;
-  private nextIndex = (): number => this.recordId++;
-  private readonly bootEntries: ReadonlySet<EventLogEntry>;
+  private readonly wordings = new EventWordings();
+  private logs: Map<string, HeldLog>;
+  private readonly bootEntries: ReadonlySet<StoredEvent>;
   /** Windows filesystem the `.evtx` files are written onto, when wired. */
   private fs: EvtxFilesystem | null = null;
 
@@ -211,15 +205,15 @@ export class PSEventLogProvider {
     this.logs = new Map();
     this.logs.set('system', {
       logName: 'System', created: simulationDate(), maxSizeKB: 20480, overflow: 'OverwriteOlder',
-      entries: buildSystemLog(this.nextIndex),
+      entries: this.held(buildSystemLog(numbering())),
     });
     this.logs.set('application', {
       logName: 'Application', created: simulationDate(), maxSizeKB: 20480, overflow: 'OverwriteOlder',
-      entries: buildApplicationLog(this.nextIndex),
+      entries: this.held(buildApplicationLog(numbering())),
     });
     this.logs.set('security', {
       logName: 'Security', created: simulationDate(), maxSizeKB: 131072, overflow: 'OverwriteOlder',
-      entries: buildSecurityLog(this.nextIndex),
+      entries: this.held(buildSecurityLog(numbering())),
     });
     this.logs.set('setup', {
       logName: 'Setup', created: simulationDate(), maxSizeKB: 1028, overflow: 'OverwriteAsNeeded',
@@ -244,6 +238,12 @@ export class PSEventLogProvider {
     this.logs.set(FIREWALL_OPERATIONAL_LOG.toLowerCase(), {
       logName: FIREWALL_OPERATIONAL_LOG, created: simulationDate(), maxSizeKB: 1028, overflow: 'OverwriteAsNeeded', entries: [],
     });
+    this.logs.set(BITLOCKER_LOG.toLowerCase(), {
+      logName: BITLOCKER_LOG, created: simulationDate(), maxSizeKB: 1028, overflow: 'OverwriteAsNeeded', entries: [],
+    });
+    this.logs.set(LAPS_OPERATIONAL_LOG.toLowerCase(), {
+      logName: LAPS_OPERATIONAL_LOG, created: simulationDate(), maxSizeKB: 1028, overflow: 'OverwriteAsNeeded', entries: [],
+    });
     this.logs.set(WINRM_OPERATIONAL_LOG.toLowerCase(), {
       logName: WINRM_OPERATIONAL_LOG, created: simulationDate(), maxSizeKB: 1028, overflow: 'OverwriteAsNeeded', entries: [],
     });
@@ -259,20 +259,36 @@ export class PSEventLogProvider {
     this.bootEntries = new Set(BOOT_LOGS.flatMap((name) => this.logs.get(name)?.entries ?? []));
   }
 
+  private held(entries: readonly SavedEvent[]): StoredEvent[] {
+    return entries.map((entry) => new StoredEvent(entry, this.wordings));
+  }
+
+  recordNumbering(): Record<string, number> {
+    return Object.fromEntries([...this.logs.values()].map((meta) => [meta.logName, meta.nextRecordId ?? entriesEnd(meta.entries)]));
+  }
+
+  resumeNumbering(numbering: Readonly<Record<string, number>>): void {
+    for (const [logName, next] of Object.entries(numbering)) {
+      const meta = this.logs.get(logName.toLowerCase());
+      if (meta !== undefined) meta.nextRecordId = Math.max(next, meta.nextRecordId ?? entriesEnd(meta.entries));
+    }
+  }
+
   savedLogs(): SavedEventLogs {
-    return { logs: [...this.logs.values()].map((meta) => ({ ...meta, entries: [...meta.entries] })), nextRecordId: this.recordId };
+    return { logs: [...this.logs.values()].map((meta) => ({ ...meta, nextRecordId: meta.nextRecordId ?? entriesEnd(meta.entries), entries: [...meta.entries] })) };
   }
 
   restoreLogs(saved: SavedEventLogs, startedAgain: boolean): void {
     const boot = startedAgain ? BOOT_LOGS.map((name) => ({ name, entries: (this.logs.get(name)?.entries ?? []).filter((entry) => this.bootEntries.has(entry)) })) : [];
     this.logs = new Map(saved.logs.map((meta) => [meta.logName.toLowerCase(), {
       ...meta,
+      nextRecordId: meta.nextRecordId ?? saved.nextRecordId,
       created: new Date(meta.created),
-      entries: meta.entries.map((entry) => ({ ...entry, timeGenerated: new Date(entry.timeGenerated) })),
+      entries: this.held(meta.entries),
     }]));
-    this.recordId = saved.nextRecordId;
     for (const { name, entries } of boot) {
-      this.logs.get(name)?.entries.push(...entries.map((entry) => ({ ...entry, index: this.nextIndex() })));
+      const meta = this.logs.get(name);
+      meta?.entries.push(...this.held(entries.map((entry) => ({ ...entry.toJSON(), index: takeRecordId(meta) }))));
     }
     this.materialize();
   }
@@ -558,8 +574,8 @@ export class PSEventLogProvider {
     if (meta.enabled === false) return '';
     const ts = new Date(this.now());
     if (!this.makeRoom(meta, ts)) return '';
-    const entry: EventLogEntry = {
-      index: this.nextIndex(),
+    const entry = new StoredEvent({
+      index: takeRecordId(meta),
       timeGenerated: ts,
       entryType,
       source,
@@ -567,8 +583,8 @@ export class PSEventLogProvider {
       category: '(0)',
       message,
       data,
-      ...(userSid === undefined ? {} : { userSid }),
-    };
+      userSid,
+    }, this.wordings);
     meta.entries.push(entry);
     this.resizeRecords(meta, renderRecord(entry).length);
     this.announceSource(meta.logName, source);
@@ -599,7 +615,7 @@ export class PSEventLogProvider {
   describeBootEvents(machine: string): void {
     for (const started of this.logs.get('system')?.entries ?? []) {
       if (started.source !== KERNEL_GENERAL || started.eventId !== OPERATING_SYSTEM_STARTED) continue;
-      started.message = `The operating system started at system time ${nanosecondStamp(started.timeGenerated.getTime())}.`;
+      started.describe(`The operating system started at system time ${nanosecondStamp(started.timeGenerated.getTime())}.`, started.data);
     }
     const meta = this.logs.get('security');
     if (meta === undefined) return;
@@ -608,8 +624,7 @@ export class PSEventLogProvider {
       const index = pending.findIndex((boot) => boot.eventId === entry.eventId);
       if (index < 0) continue;
       const [boot] = pending.splice(index, 1);
-      entry.message = boot.message;
-      entry.data = boot.data;
+      entry.describe(boot.message, boot.data);
     }
     this.materialize();
   }

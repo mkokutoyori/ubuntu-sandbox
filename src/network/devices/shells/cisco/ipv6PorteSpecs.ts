@@ -5,7 +5,9 @@ export interface Ipv6PorteHost {
   ouvrirListe(nom: string): string;
   ouvrirEigrp(asn: string): string;
   ouvrirOspf(processus: string): string;
+  fermerOspf(): string;
   poserRoute(mots: readonly string[]): string;
+  withdrawRoute(words: readonly string[]): string;
 }
 
 const CONFIG = Object.freeze(['config']);
@@ -80,6 +82,8 @@ export function ipv6PorteSpecs(ctx: () => Ipv6PorteHost): CommandSpec[] {
       description: 'Configure OSPFv3',
       modes: CONFIG, minPrivilege: 15,
       run: (_s, args) => ctx().ouvrirOspf(args.processus),
+      undoDescription: 'Disable OSPFv3',
+      undo: () => ctx().fermerOspf(),
     },
     {
       id: 'ipv6-route',
@@ -88,6 +92,10 @@ export function ipv6PorteSpecs(ctx: () => Ipv6PorteHost): CommandSpec[] {
       modes: CONFIG, minPrivilege: 15,
       run: (_s, args) =>
         ctx().poserRoute([args.prefixe, ...args.sortie.split(/\s+/).filter(Boolean)]),
+      undoDescription: 'Remove an IPv6 static route',
+      undoOmitsArguments: true,
+      undo: (_s, args) => (args.prefixe === undefined ? '% Incomplete command.'
+        : ctx().withdrawRoute([args.prefixe, ...(args.sortie ?? '').split(/\s+/).filter(Boolean)])),
     },
   ];
 }

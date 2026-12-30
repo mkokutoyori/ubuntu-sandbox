@@ -1,0 +1,241 @@
+
+Table created.
+
+
+Table created.
+
+
+Table created.
+
+
+Table created.
+
+
+1 row created.
+
+
+1 row created.
+
+
+1 row created.
+
+
+1 row created.
+
+
+1 row created.
+
+
+1 row created.
+
+
+1 row created.
+
+
+1 row created.
+
+
+1 row created.
+
+
+	ID	    Y	       Z
+---------- ---------- ----------
+	 1	  100	    1000
+	 2	  200
+	 3
+
+
+	ID	    Y	       Z
+---------- ---------- ----------
+	 1	  100	    1000
+	 2	  200
+	 3
+
+
+	ID	    Y	       W
+---------- ---------- ----------
+	 1	  100	       7
+	 2	  200
+	 3		       9
+
+
+	ID	    Y	       W
+---------- ---------- ----------
+	 1	  100	       7
+	 3		       9
+
+
+	ID	    Y	       W
+---------- ---------- ----------
+	 1	  100	       7
+	 3		       9
+
+
+	ID	    Y	       W
+---------- ---------- ----------
+	 1	  100	       7
+	 1		       9
+	 2		       7
+	 2		       9
+	 3		       7
+	 3		       9
+
+6 rows selected.
+
+
+	ID	    Y	       W
+---------- ---------- ----------
+	 1		       7
+	 2	  200
+	 3
+
+
+	ID	    Y	       W
+---------- ---------- ----------
+	 1	  100	       7
+
+
+	ID	    Y	       W
+---------- ---------- ----------
+	 1	  100	       7
+	 1	  100	       9
+	 2	  200	       7
+	 2	  200	       9
+	 3		       7
+	 3		       9
+
+6 rows selected.
+
+
+	ID	    Y	       W
+---------- ---------- ----------
+	 1	  100	       7
+	 1		       9
+	 2		       7
+	 2		       9
+	 3		       7
+	 3		       9
+
+6 rows selected.
+
+select a.id, b.y from ta a, tb b, td d where a.id(+) = b.id and b.id(+) = a.id
+                                                     *
+ERROR at line 1:
+ORA-01416: two tables cannot be outer-joined to each other
+
+
+select a.id, b.y from ta a, tb b, tc c where a.id(+) = b.id and b.id(+) = c.id and c.id(+) = a.id
+                                                     *
+ERROR at line 1:
+ORA-01416: two tables cannot be outer-joined to each other
+
+
+
+	ID	    Y
+---------- ----------
+	 1
+	 1
+	 2
+	 2
+	 3
+	 3
+
+6 rows selected.
+
+select a.id, b.y from ta a, tb b where a.id = b.id(+) or a.x = 10
+                                            *
+ERROR at line 1:
+ORA-01719: outer join operator (+) not allowed in operand of OR or IN
+
+
+select a.id, b.y from ta a, tb b where a.id = b.id(+) or b.y(+) = 10
+                                            *
+ERROR at line 1:
+ORA-01719: outer join operator (+) not allowed in operand of OR or IN
+
+
+
+	ID	    Y
+---------- ----------
+	 1	  100
+	 2	  100
+	 3	  100
+
+
+no rows selected
+
+
+	ID	    Y
+---------- ----------
+	 1	  100
+	 2	  200
+	 3
+
+select a.id, b.y from ta a, tb b where b.id(+) in (a.id, 2) order by 1, 2
+                                               *
+ERROR at line 1:
+ORA-01719: outer join operator (+) not allowed in operand of OR or IN
+
+
+select a.id, b.y from ta a, tb b where a.id = b.id(+) and b.y(+) in (select 100 from dual) order by 1
+                                                                                           *
+ERROR at line 1:
+ORA-01799: a column may not be outer-joined to a subquery
+
+
+
+	ID	    Y	       Z	  W
+---------- ---------- ---------- ----------
+	 1	  100	    1000	  7
+	 2	  200
+
+
+  COUNT(*)
+----------
+	 3
+
+
+	ID	    Y
+---------- ----------
+	 1	  100
+	 3
+
+
+	ID	    Y
+---------- ----------
+	 1	  100
+	 2	  200
+	 3
+
+
+	 X	    Y	       Z
+---------- ---------- ----------
+	10	  100	    1000
+	20	  200
+	30
+
+select a.id, b.y from ta a left join tb b on a.id = b.id, tc c where c.id = a.id(+)
+                                                                            *
+ERROR at line 1:
+ORA-25156: old style outer join (+) cannot be used with ANSI joins
+
+
+
+	ID	    W
+---------- ----------
+	 1	    7
+	 2	    7
+	 3	    7
+
+
+Table dropped.
+
+
+Table dropped.
+
+
+Table dropped.
+
+
+Table dropped.
+

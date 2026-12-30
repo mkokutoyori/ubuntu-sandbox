@@ -1,0 +1,134 @@
+## Les pannes, les fraudes et les tempêtes imaginaires
+
+Deux risques qui refusent de rentrer dans une cloche bien lisse.
+
+### Le risque opérationnel
+
+La définition de Bâle : le risque de pertes dues à des **processus, des personnes ou des systèmes** internes inadéquats ou défaillants, ou à des **événements extérieurs**. Elle inclut le risque **juridique**, mais **exclut** les risques stratégique et de réputation.
+
+Les sept catégories officielles, avec un exemple chacune :
+
+| Catégorie | À la Banque Tamarin |
+|-----------|---------------------|
+| fraude **interne** | un trader cache ses pertes |
+| fraude **externe** | un faux virement |
+| pratiques en matière d'**emploi** et de sécurité au travail | une condamnation pour discrimination |
+| **clients**, produits et pratiques commerciales | un produit vendu à qui n'aurait pas dû l'acheter |
+| dommages aux **actifs** physiques | une inondation |
+| interruption d'activité et **pannes** de systèmes | la plateforme en rade un lundi matin |
+| exécution, **livraison** et gestion des processus | un zéro de trop |
+
+Trois grands sujets reviennent : le **cyber**, la **conformité**, et le **trader indélicat** (*rogue trader*).
+
+### Mettre un chiffre : fréquence et gravité
+
+L'**approche par distribution des pertes** (*loss distribution approach*) sépare deux questions :
+
+- **combien** d'incidents par an ? La **fréquence**, en général une loi de **Poisson** ;
+- **quelle** taille, chacun ? La **gravité** (*severity*), en général une loi **lognormale**, à longue queue.
+
+On les combine par **Monte-Carlo** : tirer un nombre d'incidents, tirer une taille pour chacun, additionner, recommencer dix mille fois. Perte attendue : fréquence moyenne × gravité moyenne. Huit incidents par an à 25 000 euros en moyenne : **{{= 200000 ; 0}} euros**.
+
+Pour la fréquence, on utilise ses propres données. Pour la gravité, on n'a jamais assez de grosses pertes : on complète avec des données **externes** (consortiums, bases publiques), ajustées à la taille de la banque, et avec des **scénarios** d'experts.
+
+::: warning
+Les bases publiques contiennent surtout les pertes **énormes** et médiatisées : elles faussent la gravité si on les utilise brutes. Les données partagées entre banques sont plus équilibrées.
+:::
+
+Les pertes les plus grandes suivent souvent une **loi de puissance** (*power law*) : P(perte > x) = K x^−α^. Si α = 0,9 et que la probabilité de dépasser 20 millions est de 5 %, celle de dépasser 80 millions est de 5 % × 4^−0,9^ = **{{= 5*4**-0.9 ; 2}} %**.
+
+### Le capital réglementaire
+
+- **Approche de l'indicateur de base** (*basic indicator approach*) : 15 % du produit brut moyen des trois dernières années. Les années **négatives** sont exclues, au numérateur comme au dénominateur.
+- **Approche standardisée** (*standardized approach*) : un pourcentage différent par métier (12, 15 ou 18 %).
+- **Approche avancée** (*AMA*) : le modèle interne, à 99,9 % sur un an.
+- La réforme de Bâle III les remplace toutes par une nouvelle **approche standardisée** (*standardized measurement approach*, SMA), qui combine un indicateur d'activité et l'historique des pertes.
+
+Exemple : produits bruts de 120, −30 et 180. Capital : 15 % × (120 + 180) ÷ **2** = **{{= 0.15*150 ; 1}}**.
+
+Pour **réduire** ces pertes : l'auto-évaluation des risques et des contrôles (*risk control self-assessment*, **RCSA**), les **indicateurs clés** (*key risk indicators*, **KRI** : rotation du personnel, opérations en échec, postes vacants), la formation, et l'assurance. Celle-ci souffre, bien sûr, d'aléa moral.
+
+### Les tests de résistance
+
+La VaR décrit les jours **ordinaires**, même mauvais. Le **test de résistance** (*stress test*) demande : « et si le pire arrivait ? »
+
+| | VaR, ES | *Stress test* |
+|---|---|---|
+| Regarde | surtout le passé | l'avenir, imaginé |
+| Probabilité | oui | rarement |
+| Nombre de scénarios | des milliers | quelques-uns |
+| Horizon | court | souvent plusieurs années |
+
+D'où viennent les scénarios ?
+
+- **historiques** : rejouer 1987, 2008, mars 2020 ;
+- **hypothétiques** : une panne d'électricité de dix jours et une cyberattaque ;
+- **sur les variables clés** : tous les taux montent de 2 points ;
+- **inversés** (*reverse stress testing*) : on part de la **ruine**, et l'on cherche ce qui la provoquerait. C'est souvent là que l'on apprend le plus.
+
+Une fois le scénario choisi, on n'oublie pas les effets **en chaîne** : tout le monde vend en même temps, les contreparties tombent, la liquidité s'évapore.
+
+On peut aussi calculer une **VaR stressée** (*stressed VaR*) : la VaR ordinaire, mais sur l'historique d'une année de **crise**.
+
+### Qui s'en occupe ?
+
+Le Conseil et la direction **approuvent** les scénarios, en **discutent** les résultats, et surtout **agissent**. Un test dont personne ne change rien est une décoration. Il faut des règles écrites, une validation **indépendante**, une vue de **toute** l'entreprise, et une documentation des hypothèses. L'audit interne vérifie l'ensemble.
+
+Aux États-Unis, les grandes banques passent chaque année les tests de la Réserve fédérale (**DFAST**, et leur lien avec le plan de capital, **CCAR**). La première édition, le **SCAP** de 2009, a rassuré les marchés parce qu'elle publiait des résultats crédibles.
+
+::: question
+Si la banque choisit ses propres scénarios, ne va-t-elle pas les choisir gentils ?
+:::
+
+C'est bien pour cela que le superviseur fournit aussi les siens. Et c'est pour cela que le *reverse stress test* est si utile : on ne peut pas y répondre « tout va bien ».
+
+### Emprunter les catastrophes des autres
+
+Une banque voisine a perdu 8 millions dans une fraude. Elle a 10 milliards de produit brut ; Tamarin, 2. Quel montant retenir ? Pas 8 × 2/10 : les pertes grandissent avec la taille, mais **beaucoup moins vite**. Des études ont mesuré un exposant proche de 0,23 :
+
+$$ \text{perte ajustée} = \text{perte observée}\times\left(\frac{\text{produit de Tamarin}}{\text{produit de l'autre}}\right)^{0{,}23} $$
+
+Soit 8 × 0,2^0,23^ = **{{= 8*0.2**0.23 ; 2}} millions**. Une banque cinq fois plus petite peut presque perdre autant. Une fraude ne demande pas le bilan avant d'entrer.
+
+### Une année simulée à la main
+
+Voici **un** tirage de Monte-Carlo sur les dix mille :
+
+1. **Fréquence**. Loi de Poisson de moyenne 3. Nombre uniforme tiré : 0,40. Les probabilités cumulées sont de {{= poissonMass(3,0) ; 3}} pour 0 incident, {{= poissonMass(3,0)+poissonMass(3,1) ; 3}} pour 1 ou moins, {{= poissonMass(3,0)+poissonMass(3,1)+poissonMass(3,2) ; 3}} pour 2 ou moins. Donc **2 incidents** cette année-là.
+2. **Gravité**. Loi lognormale de paramètres μ = 10 et σ = 1,5. Deux nombres uniformes, 0,30 et 0,90 :
+   - e^10+1,5×(−0,524)^ = {{= exp(10+1.5*z(0.3)) ; 0}} euros ;
+   - e^10+1,5×1,282^ = {{= exp(10+1.5*z(0.9)) ; 0}} euros.
+3. **Total de l'année** : **{{= exp(10+1.5*z(0.3))+exp(10+1.5*z(0.9)) ; 0}} euros**.
+
+On recommence dix mille fois, on classe, et la dixième pire année donne le quantile à 99,9 %. Vous remarquerez que la seconde perte vaut quinze fois la première. Avec une lognormale, une seule mauvaise journée écrit le résultat de l'année.
+
+### Le stress test de Malik
+
+Solange Prévost pose la question que la VaR évite : « et si les taux montaient de deux points, comme en 1994, mais en une seule semaine ? »
+
+{{let xm = (y) => bond({face:100,coupon:0.0375,yield:y,years:10})}}
+| Effet | Calcul | Millions |
+|-------|--------|---------:|
+| baisse des obligations | prix à 5,75 % : {{= xm(0.0575) ; 2}} | {{= (xm(0.0575)-100)/100*50 ; 1}} |
+| liquidité : écart de prix élargi | 0,5 % de 50 millions | −{{= 0.25 ; 1}} |
+| appels de marge sur les autres positions | estimation des équipes | −{{= 2 ; 1}} |
+| **Total** | | **{{= (xm(0.0575)-100)/100*50-2.25 ; 1}}** |
+
+La VaR à 99 % était de 0,6 million. Le scénario en coûte plus de **quinze** fois plus. Les deux chiffres sont justes ; ils ne répondent pas à la même question. Et le second appelle une décision : réduire, se couvrir, ou prévoir les liquidités. Ne rien faire est aussi une décision, à condition de l'écrire.
+
+::: warning
+Un bon scénario est **cohérent**. Si les taux montent de deux points, que font les actions, le crédit, les dépôts ? Bouger une seule variable et laisser les autres immobiles donne un chiffre précis, pour un monde qui n'existe pas.
+:::
+
+### À l'examen
+
+{{drill:ch35}}
+
+::: summary
+- Opérationnel : processus, personnes, systèmes, extérieur. Juridique **inclus** ; stratégie et réputation **exclues**.
+- **Fréquence** (Poisson) × **gravité** (lognormale), combinées par **Monte-Carlo**.
+- Indicateur de base : **15 %** du produit brut moyen, années négatives exclues.
+- **RCSA**, **KRI**, assurance.
+- *Stress test* : historique, hypothétique, **inversé**. Il complète la VaR, il ne la remplace pas.
+- Perte externe : × (rapport des tailles)^0,23^. Un scénario doit être **cohérent**, et mener à une décision.
+:::

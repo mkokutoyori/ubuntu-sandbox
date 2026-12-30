@@ -94,9 +94,10 @@ export function omfDatafileCopyPath(
   dbUniqueName: string,
   tablespace: string,
   unique: string = omfUniqueString(),
+  extension: 'dbf' | 'tmp' = 'dbf',
 ): string {
   const root = recoveryFileDest.replace(/\/+$/, '');
-  return `${root}/${dbUniqueName.toUpperCase()}/${OMF_CATEGORY['datafile-copy']}/o1_mf_${tablespace.toLowerCase()}_${unique}_.dbf`;
+  return `${root}/${dbUniqueName.toUpperCase()}/${OMF_CATEGORY['datafile-copy']}/o1_mf_${tablespace.toLowerCase()}_${unique}_.${extension}`;
 }
 
 export function omfFlashbackLogPath(

@@ -164,8 +164,8 @@ Variable Size             205520896 bytes
 Database Buffers          314572800 bytes
 Redo Buffers                7876608 bytes
 ORA-00214: control file '/u01/app/oracle/oradata/ORCL/control01.ctl' version
-395 inconsistent with file '/u01/app/oracle/oradata/ORCL/control02.ctl' version
-393
+396 inconsistent with file '/u01/app/oracle/oradata/ORCL/control02.ctl' version
+394
 ```
 
 Les deux fichiers sont là, lisibles, et pourtant la base refuse de se monter. Chaque fichier de contrôle porte un **numéro de version**, qui augmente à chaque écriture. Oracle les compare au montage : s'ils diffèrent, les jumeaux n'en sont plus, et il ne sait pas à qui faire confiance. Regardez la phrase : le fichier nommé **en premier** est toujours le plus récent.
@@ -199,7 +199,7 @@ SQL> SELECT controlfile_sequence# FROM v$database;
 
 CONTROLFILE_SEQUENCE#
 ---------------------
-                  398
+                  399
 ```
 
 La colonne `CONTROLFILE_SEQUENCE#` de `V$DATABASE` donne ce fameux numéro de version.
@@ -333,7 +333,7 @@ AUTOBACKUP search with format "%F" not attempted because DBID was not set
 RMAN-00571: ===========================================================
 RMAN-00569: =============== ERROR MESSAGE STACK FOLLOWS ===============
 RMAN-00571: ===========================================================
-RMAN-03002: failure of restore command at 01/18/2027 14:17:53
+RMAN-03002: failure of restore command at 01/18/2027 14:17:42
 RMAN-06172: no AUTOBACKUP found or specified handle is not a valid copy or piece
 ```
 

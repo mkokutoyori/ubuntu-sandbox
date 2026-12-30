@@ -93,13 +93,13 @@ describe('Shell session isolation — multi-terminal correctness', () => {
     expect(t2.shell!.cwd).toBe('/etc');
   });
 
-  it('reports each terminal as a -bash entry in the process table', () => {
+  it('reports each terminal as a bash entry in the process table', () => {
     const t1 = openTerminal();
     const t2 = openTerminal();
     // The executor exposes its processMgr — let's count -bash with the
     // PIDs of the two open terminals.
     const exec = (pc as unknown as { executor: { processMgr: { list: (f?: object) => Array<{ pid: number; comm: string; command: string; tty: string }> } } }).executor;
-    const bashEntries = exec.processMgr.list({ comm: 'bash' }).filter(p => p.command === '-bash');
+    const bashEntries = exec.processMgr.list({ comm: 'bash' }).filter(p => p.command === 'bash');
     const pids = bashEntries.map(p => p.pid);
     expect(pids).toContain(t1.shell!.shellPid);
     expect(pids).toContain(t2.shell!.shellPid);

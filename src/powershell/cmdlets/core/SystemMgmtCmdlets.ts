@@ -6,6 +6,10 @@
  * classes the simulator actually supports.
  */
 
+import { taskLogonOf, type TaskLogon } from '@/network/devices/windows/ScheduledTaskLogon';
+import { newErrorRecord } from '@/powershell/runtime/semantics/PSStreams';
+import { cimNotFound, cimNotFoundByProperty } from '@/network/devices/windows/cimQuery';
+import { TASK_HAS_NOT_RUN } from '@/network/devices/windows/TaskResult';
 import { cimRowToObject, machineDate } from '@/powershell/runtime/dotnetDateTime';
 import { simulationDate } from '@/network/core/SystemClock';
 
@@ -21,7 +25,7 @@ import { psValueToString } from '@/powershell/runtime/PSExpansion';
 import { SubnetMask } from '@/network/core/types';
 import { commandNotFoundMessage } from '@/powershell/commandNotFound';
 import { missingParameter } from '../cimCommon';
-import { selectWhere, WqlInvalidQuery, WMI_INVALID_QUERY } from '@/network/devices/windows/WqlWhere';
+import { selectWhere, WqlInvalidQuery, WMI_INVALID_CLASS, WMI_INVALID_QUERY } from '@/network/devices/windows/WqlWhere';
 import { wmiServiceState, wmiStartMode, type ServiceStartType, type ServiceState } from '@/network/devices/windows/WindowsServiceManager';
 
 function requireTasks(ctx: CmdletContext): IScheduledTaskProvider {
@@ -110,7 +114,10 @@ export class GetScheduledTaskCmdlet implements ICmdlet {
     const filter = ctx.named['taskname']
       ? psValueToString(ctx.named['taskname'])
       : ctx.positional[0] ? psValueToString(ctx.positional[0]) : undefined;
-    return tasks.listTasks(filter).map(taskToPSObject) as PSValue;
+    const found = tasks.listTasks(filter);
+    const absent = found.length > 0 || filter === undefined ? null : cimNotFound('MSFT_ScheduledTask', [['TaskName', [filter]]]);
+    if (absent !== null) ctx.emitError(absent);
+    return found.map(taskToPSObject) as PSValue;
   }
 }
 
@@ -120,13 +127,13 @@ export class RegisterScheduledTaskCmdlet implements ICmdlet {
   readonly name = 'register-scheduledtask';
   readonly displayName = 'Register-ScheduledTask';
   readonly aliases = [] as const;
-  readonly parameters = ['Action', 'Principal', 'RunLevel', 'TaskName', 'TaskPath', 'Trigger', 'User'] as const;
+  readonly parameters = ['Action', 'Principal', 'RunLevel', 'TaskName', 'TaskPath', 'Trigger', 'User', 'Password'] as const;
 
   execute(ctx: CmdletContext): PSValue {
     const tasks = requireTasks(ctx);
-    const name = psValueToString(ctx.named['taskname'] ?? '');
+    const name = psValueToString(ctx.named['taskname'] ?? ctx.positional[0] ?? '');
     if (!name) { ctx.emitError('Register-ScheduledTask requires -TaskName'); return null; }
-    const taskPath = psValueToString(ctx.named['taskpath'] ?? '\\');
+    const taskPath = psValueToString(ctx.named['taskpath'] ?? ctx.positional[1] ?? '\\');
 
     const actionRaw = ctx.named['action'];
     const action = (Array.isArray(actionRaw) ? actionRaw[0] : actionRaw) as ScheduledTaskAction | undefined;
@@ -142,6 +149,9 @@ export class RegisterScheduledTaskCmdlet implements ICmdlet {
       : user !== undefined
         ? { userId: user, runLevel: psValueToString(ctx.named['runlevel'] ?? 'Limited') }
         : undefined;
+
+    const logon = requestedLogon(ctx, principalRaw);
+    if (refusesLogon(ctx, this.displayName, principal?.userId, logon)) return null;
 
     let runAt: Date | undefined;
     let intervalMs: number | undefined;
@@ -167,7 +177,7 @@ export class RegisterScheduledTaskCmdlet implements ICmdlet {
     }
 
     return taskToPSObject(tasks.registerTask({
-      taskName: name, taskPath, state: 'Ready', command, runAt, intervalMs, principal,
+      taskName: name, taskPath, state: 'Ready', command, runAt, intervalMs, principal, logon,
       runAsUser: principal?.userId,
       ...describeTrigger(trigger, runAt),
     }));
@@ -206,6 +216,17 @@ interface ScheduledTaskTrigger {
   At?: Date; RepetitionIntervalMs?: number; RepetitionDurationMs?: number;
   DaysInterval?: number; WeeksInterval?: number; DaysOfWeek?: string;
 }
+function requestedLogon(ctx: CmdletContext, principal: ScheduledTaskPrincipal | undefined): TaskLogon {
+  const password = ctx.named['password'] === undefined ? undefined : psValueToString(ctx.named['password']);
+  return taskLogonOf(principal?.LogonType ?? (password === undefined ? 'Interactive' : 'Password'), password);
+}
+
+function refusesLogon(ctx: CmdletContext, cmdlet: string, account: string | undefined, logon: TaskLogon): boolean {
+  const refused = requireTasks(ctx).taskLogonRefusal?.(account, logon) ?? null;
+  if (refused !== null) ctx.emitError(`${cmdlet}: ${refused}`);
+  return refused !== null;
+}
+
 interface ScheduledTaskPrincipal { UserId: string; LogonType: string; RunLevel: string }
 
 // ── Get-ScheduledTaskInfo / Start / Stop / Enable / Disable / Set ─────────
@@ -232,10 +253,11 @@ function pipedTaskNames(ctx: CmdletContext): string[] {
 function namedTasks(ctx: CmdletContext, verb: string): ScheduledTaskInfo[] {
   const typed = taskNameOf(ctx);
   const names = typed ? [typed] : pipedTaskNames(ctx);
+  if (names.length === 0 && ctx.pipeInput !== undefined) return [];
   if (names.length === 0) { missingParameter(ctx, verb, 'TaskName'); return []; }
   return names.flatMap(name => {
     const found = requireTasks(ctx).listTasks(name)[0];
-    if (!found) { ctx.emitError(`${verb} : No MSFT_ScheduledTask objects found with property 'TaskName' equal to '${name}'.`); return []; }
+    if (!found) { ctx.emitError(cimNotFoundByProperty('MSFT_ScheduledTask', 'TaskName', name)); return []; }
     return [found];
   });
 }
@@ -251,7 +273,7 @@ export class GetScheduledTaskInfoCmdlet implements ICmdlet {
       TaskName: t.taskName,
       TaskPath: t.taskPath,
       LastRunTime: (t.lastRunTime ?? null) as unknown as PSValue,
-      LastTaskResult: t.lastRunTime ? 0 : 267011,
+      LastTaskResult: t.lastResult ?? TASK_HAS_NOT_RUN,
       NextRunTime: (t.runAt ?? null) as unknown as PSValue,
       NumberOfMissedRuns: t.missedRuns ?? 0,
     } as Record<string, PSValue>)) as PSValue;
@@ -320,7 +342,7 @@ export class DisableScheduledTaskCmdlet extends ToggleScheduledTaskCmdlet {
 export class SetScheduledTaskCmdlet implements ICmdlet {
   readonly name = 'set-scheduledtask';
   readonly displayName = 'Set-ScheduledTask';
-  readonly parameters = ['TaskName', 'TaskPath', 'Action', 'Trigger', 'Principal'] as const;
+  readonly parameters = ['TaskName', 'TaskPath', 'Action', 'Trigger', 'Principal', 'User', 'Password'] as const;
   readonly aliases = [] as const;
 
   execute(ctx: CmdletContext): PSValue {
@@ -336,6 +358,15 @@ export class SetScheduledTaskCmdlet implements ICmdlet {
     const triggerRaw = ctx.named['trigger'];
     const trigger = (Array.isArray(triggerRaw) ? triggerRaw[0] : triggerRaw) as ScheduledTaskTrigger | undefined;
     if (trigger?.At instanceof Date) patch.runAt = trigger.At;
+    const principalRaw = ctx.named['principal'] as ScheduledTaskPrincipal | undefined;
+    const user = principalRaw?.UserId ?? (ctx.named['user'] === undefined ? undefined : psValueToString(ctx.named['user']));
+    if (user !== undefined || ctx.named['password'] !== undefined) {
+      const account = user ?? t.runAsUser;
+      patch.logon = requestedLogon(ctx, principalRaw);
+      if (refusesLogon(ctx, this.displayName, account, patch.logon)) return null;
+      patch.runAsUser = account;
+      patch.principal = { userId: account ?? '', runLevel: principalRaw?.RunLevel ?? t.principal?.runLevel ?? 'Limited' };
+    }
     const err = tasks.updateTask(t.taskName, patch);
     if (err) { ctx.emitError(err); return null; }
     return { TaskPath: t.taskPath, TaskName: t.taskName, State: t.state } as Record<string, PSValue>;
@@ -489,7 +520,7 @@ export class GetDiskCmdlet implements ICmdlet {
       const wanted = psValueToString(asked).replace(/^["']|["']$/g, '');
       kept = kept.filter(r => psValueToString(r[property]).toLowerCase() === wanted.toLowerCase());
       if (kept.length === 0) {
-        ctx.emitError(`Get-Disk : No MSFT_Disk objects found with ${property} = ${wanted}.`);
+        ctx.emitError(cimNotFoundByProperty('MSFT_Disk', property, wanted));
         return null;
       }
     }
@@ -535,7 +566,7 @@ export class GetPartitionCmdlet implements ICmdlet {
       const wanted = psValueToString(asked).replace(/^["']|["']$/g, '').replace(/:$/, '');
       kept = kept.filter(r => psValueToString(r[property]).toLowerCase() === wanted.toLowerCase());
       if (kept.length === 0) {
-        ctx.emitError(`Get-Partition : No MSFT_Partition objects found with ${property} = ${wanted}.`);
+        ctx.emitError(cimNotFoundByProperty('MSFT_Partition', property, wanted));
         return null;
       }
     }
@@ -570,7 +601,7 @@ export class GetVolumeCmdlet implements ICmdlet {
       const wanted = psValueToString(fileSystem).toUpperCase();
       const byFs = rows.filter(r => psValueToString(r['FileSystem']).toUpperCase() === wanted);
       if (byFs.length === 0) {
-        ctx.emitError(`Get-Volume : No MSFT_Volume objects found with FileSystemType = ${wanted}.`);
+        ctx.emitError(cimNotFoundByProperty('MSFT_Volume', 'FileSystemType', wanted));
         return null;
       }
       return byFs as PSValue;
@@ -580,7 +611,7 @@ export class GetVolumeCmdlet implements ICmdlet {
       const wanted = psValueToString(label).toUpperCase();
       const byLabel = rows.filter(r => psValueToString(r['FileSystemLabel']).toUpperCase() === wanted);
       if (byLabel.length === 0) {
-        ctx.emitError(`Get-Volume : No MSFT_Volume objects found with FileSystemLabel = ${psValueToString(label)}.`);
+        ctx.emitError(cimNotFoundByProperty('MSFT_Volume', 'FileSystemLabel', psValueToString(label)));
         return null;
       }
       return byLabel as PSValue;
@@ -590,7 +621,7 @@ export class GetVolumeCmdlet implements ICmdlet {
     if (!asked) return rows as PSValue;
     const kept = rows.filter(r => psValueToString(r['DriveLetter']).toUpperCase() === asked);
     if (kept.length === 0) {
-      ctx.emitError(`Get-Volume : No MSFT_Volume objects found with DriveLetter = ${asked}.`);
+      ctx.emitError(cimNotFoundByProperty('MSFT_Volume', 'DriveLetter', asked));
       return null;
     }
     return kept as PSValue;
@@ -636,6 +667,20 @@ export function cimInstancesOf(ctx: CmdletContext, className: string): PSValue {
   return cimInstances.instancesOf(ctx, className);
 }
 
+class CimInvalidClass extends PSRuntimeError {
+  constructor(readonly className: string) { super(WMI_INVALID_CLASS); }
+}
+
+function invalidClassRecord(className: PSValue): PSValue {
+  return newErrorRecord({
+    message: WMI_INVALID_CLASS,
+    exceptionType: 'Microsoft.Management.Infrastructure.CimException',
+    fullyQualifiedErrorId: 'HRESULT 0x80041010,Microsoft.Management.Infrastructure.CimCmdlets.GetCimInstanceCommand',
+    category: 'MetadataError',
+    targetObject: className,
+  }) as unknown as PSValue;
+}
+
 export class GetCimInstanceCmdlet implements ICmdlet {
   readonly name = 'get-ciminstance';
   readonly displayName = 'Get-CimInstance';
@@ -650,7 +695,14 @@ export class GetCimInstanceCmdlet implements ICmdlet {
       ctx.named['classname'] ?? ctx.positional[0] ?? '',
     ).toLowerCase();
     if (!className) { ctx.emitError('Get-CimInstance requires -ClassName'); return null; }
-    const instances = this.instancesOf(ctx, className);
+    let instances: PSValue;
+    try {
+      instances = this.instancesOf(ctx, className);
+    } catch (error) {
+      if (!(error instanceof CimInvalidClass)) throw error;
+      ctx.emitErrorRecord(invalidClassRecord(ctx.named['classname'] ?? ctx.positional[0]));
+      return null;
+    }
     const filter = ctx.named['filter'];
     if (filter === undefined || filter === null) return instances;
     const single = !Array.isArray(instances);
@@ -794,7 +846,7 @@ export class GetCimInstanceCmdlet implements ICmdlet {
     }
     if (className === 'win32_computersystem') {
       const hostname = ctx.providers.network?.getHostname?.() ?? '';
-      const membership = ctx.providers.computer?.getDomainInfo?.() ?? null;
+      const domain = ctx.providers.computer?.domainDnsName() ?? null;
       const registry = ctx.providers.registry;
       const values = registry?.getItemPropertyValues?.(CURRENT_VERSION_KEY) ?? {};
       // Constructeur, modele, type et memoire viennent de l'inventaire
@@ -807,10 +859,10 @@ export class GetCimInstanceCmdlet implements ICmdlet {
         ...chassis,
         Name:                hostname,
         DNSHostName:         hostname,
-        Domain:              membership?.dnsName ?? 'WORKGROUP',
-        PartOfDomain:        membership !== null,
-        Workgroup:           membership === null ? 'WORKGROUP' : null,
-        DomainRole:          membership === null ? 0 : 1,
+        Domain:              domain ?? 'WORKGROUP',
+        PartOfDomain:        domain !== null,
+        Workgroup:           domain === null ? 'WORKGROUP' : null,
+        DomainRole:          ctx.providers.computer?.domainRole() ?? 0,
         PrimaryOwnerName:    String(values['RegisteredOwner'] ?? 'User'),
       } as Record<string, PSValue>;
     }
@@ -838,7 +890,7 @@ export class GetCimInstanceCmdlet implements ICmdlet {
         SerialNumber:    String(values['ProductId'] ?? ''),
       } as Record<string, PSValue>;
     }
-    throw new PSRuntimeError(`Get-CimInstance : Invalid class "${className}"`);
+    throw new CimInvalidClass(className);
   }
 }
 

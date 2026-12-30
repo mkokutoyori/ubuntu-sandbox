@@ -1,5 +1,6 @@
 export type DebugCategory =
   | 'crypto.isakmp'
+  | 'crypto.ikev2'
   | 'crypto.ipsec'
   | 'ip.ospf.adj'
   | 'ip.ospf.events'
@@ -50,6 +51,7 @@ export type DebugCategory =
   | 'stp.events'
   | 'stp.bpdu';
 
+import type { OspfRouterRef } from '@/network/ospf/events';
 import { simulationNowMs } from '@/network/core/SystemClock';
 import { isMulticastIpv4 } from '@/network/core/ip';
 
@@ -109,7 +111,7 @@ export interface DebugPacketFacts {
 }
 
 const DEBUG_CATEGORIES: ReadonlySet<string> = new Set<string>([
-  'crypto.isakmp', 'crypto.ipsec',
+  'crypto.isakmp', 'crypto.ikev2', 'crypto.ipsec',
   'ip.ospf.adj', 'ip.ospf.events', 'ip.ospf.spf', 'ip.ospf.hello',
   'ip.ospf.packet', 'ip.ospf.lsa-generation',
   'ip.rip', 'ip.eigrp', 'ip.bgp', 'ip.bgp.updates', 'ip.routing', 'ip.icmp', 'ip.packet',
@@ -291,7 +293,7 @@ export class RouterDebugService implements TerminalDebugSource {
     'ip.sla.trace', 'ip.sla.error', 'track', 'interface', 'ipv6.packet',
     'ipv6.nd', 'ipv6.icmp',
     'cdp.packets', 'lldp.packets', 'ip.pim', 'vxlan',
-    'crypto.isakmp', 'crypto.ipsec',
+    'crypto.isakmp', 'crypto.ikev2', 'crypto.ipsec',
   ];
 
   enableAll(): string {
@@ -529,6 +531,8 @@ export class RouterDebugService implements TerminalDebugSource {
     }
   }
 
+  announce(line: string): void { this.broadcast.fan(line); }
+
   emitLine(category: DebugCategory, line: string): void {
     this.emit(category, line);
   }
@@ -536,45 +540,46 @@ export class RouterDebugService implements TerminalDebugSource {
   attachToBus(bus: IEventBus, deviceId: string, frames: FrameSource): void {
     if (!this.broadcast.beginAttach(bus, deviceId)) return;
     const mine = (p: { deviceId?: string }) => p.deviceId === undefined || p.deviceId === deviceId;
+    const mineOspfv2 = (p: OspfRouterRef) => p.version !== 3 && mine(p);
     this.broadcast.track(bus.subscribe('ospf.neighbor.state-changed', (e) => {
-      if (!mine(e.payload)) return;
+      if (!mineOspfv2(e.payload)) return;
       const p = e.payload;
       this.emit('ip.ospf.adj',
         `OSPF: ${p.iface} Nbr ${p.neighborId} state ${p.oldState} -> ${p.newState}, `
         + `event ${p.event}`);
     }));
     this.broadcast.track(bus.subscribe('ospf.interface.state-changed', (e) => {
-      if (!mine(e.payload)) return;
+      if (!mineOspfv2(e.payload)) return;
       const p = e.payload;
       this.emit('ip.ospf.events', `OSPF: Interface ${p.iface} state change from ${p.oldState} to ${p.newState}`);
     }));
     this.broadcast.track(bus.subscribe('ospf.spf.run', (e) => {
-      if (!mine(e.payload)) return;
+      if (!mineOspfv2(e.payload)) return;
       const p = e.payload;
       this.emit('ip.ospf.spf', `OSPF: Running ${p.kind} SPF (run ${p.runIndex}), ${p.routesCount} routes, runtime ${p.runtimeMs}ms`);
     }));
     this.broadcast.track(bus.subscribe('ospf.lsa.installed', (e) => {
-      if (!mine(e.payload)) return;
+      if (!mineOspfv2(e.payload)) return;
       const p = e.payload as { areaId?: string; lsa?: { lsType?: number; linkStateId?: string; advertisingRouter?: string; sequenceNumber?: number } };
       const h = p.lsa ?? {};
       this.emit('ip.ospf.lsa-generation',
         `OSPF: Generate LSA type ${h.lsType ?? '?'}, LSID ${h.linkStateId ?? '?'}, adv rtr ${h.advertisingRouter ?? '?'}, area ${p.areaId ?? '?'}, seq 0x${(h.sequenceNumber ?? 0).toString(16).toUpperCase()}`);
     }));
     this.broadcast.track(bus.subscribe('ospf.hello.mismatch', (e) => {
-      if (!mine(e.payload)) return;
+      if (!mineOspfv2(e.payload)) return;
       for (const ligne of ospfHelloMismatchLines(e.payload)) {
         this.emit('ip.ospf.hello', ligne);
       }
     }));
     this.broadcast.track(bus.subscribe('ospf.hello.send-requested', (e) => {
-      if (!mine(e.payload)) return;
+      if (!mineOspfv2(e.payload)) return;
       const p = e.payload as unknown as { iface?: string; areaId?: string; srcIp?: string };
       this.emit('ip.ospf.hello',
         `OSPF: Send hello to 224.0.0.5 area ${p.areaId ?? '0'} on ${p.iface ?? '?'}`
         + `${p.srcIp ? ` from ${p.srcIp}` : ''}`);
     }));
     this.broadcast.track(bus.subscribe('ospf.packet.received', (e) => {
-      if (!mine(e.payload)) return;
+      if (!mineOspfv2(e.payload)) return;
       const p = e.payload as unknown as { srcIp?: string; iface?: string; packet?: { packetType?: number } };
       const t = p.packet?.packetType;
       this.emit('ip.ospf.packet',
@@ -582,7 +587,7 @@ export class RouterDebugService implements TerminalDebugSource {
         + `from ${p.srcIp ?? '?'} on ${p.iface ?? '?'}`);
     }));
     this.broadcast.track(bus.subscribe('ospf.packet.outgoing', (e) => {
-      if (!mine(e.payload)) return;
+      if (!mineOspfv2(e.payload)) return;
       const p = e.payload as unknown as { destIp?: string; iface?: string; packet?: { packetType?: number } };
       const t = p.packet?.packetType;
       this.emit('ip.ospf.packet',
@@ -1038,6 +1043,7 @@ export class RouterDebugService implements TerminalDebugSource {
   static label(category: DebugCategory): string {
     switch (category) {
       case 'crypto.isakmp': return 'Crypto ISAKMP';
+      case 'crypto.ikev2': return 'IKEv2 default';
       case 'crypto.ipsec': return 'Crypto IPSEC';
       case 'ip.ospf.adj': return 'OSPF adjacency';
       case 'ip.ospf.events': return 'OSPF events';
@@ -1140,7 +1146,7 @@ export class RouterDebugService implements TerminalDebugSource {
     ['NTP', ['ntp.events', 'ntp.packets']],
     ['SNMP', ['snmp.packets']],
     ['Neighbour discovery', ['cdp.packets', 'lldp.packets']],
-    ['Crypto Subsystem', ['crypto.isakmp', 'crypto.ipsec']],
+    ['Crypto Subsystem', ['crypto.isakmp', 'crypto.ikev2', 'crypto.ipsec']],
     ['Spanning Tree', ['stp.events', 'stp.bpdu']],
     ['Switching', ['mac', 'link']],
     ['Interface', ['interface', 'port-security']],

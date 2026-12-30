@@ -12,11 +12,15 @@ export class HashedCommands {
   private searched = '';
 
   under(environment: { get(name: string): string | undefined; pathRevision(): number }): this {
-    const searched = environment.get('PATH') ?? '';
     const revision = environment.pathRevision();
-    if (this.searched !== searched || revision > this.revision) this.commands.clear();
-    this.searched = searched;
+    if (revision > this.revision) this.commands.clear();
     this.revision = revision;
+    return this.searching(environment.get('PATH') ?? '');
+  }
+
+  searching(path: string): this {
+    if (this.searched !== path) this.commands.clear();
+    this.searched = path;
     return this;
   }
 

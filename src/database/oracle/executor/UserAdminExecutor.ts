@@ -252,12 +252,15 @@ export class UserAdminExecutor {
         throw new OracleError(1918, `user '${proxyName}' does not exist`);
       }
       if (stmt.proxy.mode === 'GRANT') {
-        const proxyRole = stmt.proxy.role?.toUpperCase();
-        if (proxyRole && !catalog.getRoleGrants().some(g => g.grantee === username && g.role === proxyRole)) {
-          throw new OracleError(1924, `Role "${proxyRole}" not granted or does not exist.`);
+        const roles = (stmt.proxy.roles ?? []).map(({ name, offset }) => ({ role: name.toUpperCase(), offset }));
+        for (const { role, offset } of roles) {
+          if (catalog.getRoleGrants().some(g => g.grantee === username && g.role === role)) continue;
+          const refusal = oracleError(ORACLE_ERRORS.ORA_01924, role);
+          throw new OracleError(oracleErrorCode(refusal), refusal.replace(/^ORA-\d+: /, ''), catalog.roleExists(role) ? 0 : offset);
         }
-        catalog.grantProxy(username, proxyName, stmt.proxy.role, {
-          noRoles: stmt.proxy.noRoles, authenticationRequired: stmt.proxy.authenticationRequired,
+        catalog.grantProxy({
+          client: username, proxy: proxyName, roleMode: stmt.proxy.roleMode ?? 'ALL', roles: roles.map(({ role }) => role),
+          authenticationRequired: stmt.proxy.authenticationRequired === true,
         });
       } else if (!catalog.revokeProxy(username, proxyName)) {
         throw new OracleError(38470, 'A proxy connection cannot be revoked if it was not granted first.');
@@ -284,19 +287,24 @@ export class UserAdminExecutor {
     const sequences = storage.getAllSequences().filter(q => q.schema === username).map(q => q.sequence.name);
     const units = catalog.getStoredUnits().filter(u => u.schema === username);
     const indexes = storage.getIndexes(username).filter(index => index.tableSchema !== undefined);
-    const owned = indexes.length + tables.length + views.length + sequences.length + units.length;
+    const clusters = storage.getAllClusters().filter(cluster => cluster.schema === username).map(cluster => cluster.name);
+    const owned = clusters.length + indexes.length + tables.length + views.length + sequences.length + units.length;
     if (owned > 0 && !stmt.cascade) throw new OracleError(1922, oracleError(ORACLE_ERRORS.ORA_01922, username).replace(/^ORA-\d+: /, ''));
     for (const index of indexes) storage.dropIndex(username, index.name);
-    for (const name of tables) storage.dropTable(username, name);
+    for (const name of tables) if (storage.tableExists(username, name)) storage.dropTable(username, name);
+    for (const name of clusters) storage.dropCluster(username, name);
     for (const name of views) storage.dropView(username, name);
     for (const name of sequences) storage.dropSequence(username, name);
     for (const synonym of storage.getAllSynonyms().filter(s => !s.isPublic && s.owner === username)) storage.dropSynonym(synonym.owner, synonym.name);
+    catalog.forgetMaterializedViewsOf(username);
     catalog.dropStoredUnitsOf(username);
     catalog.forgetCompilationErrorsOf(username);
     const killedSids = catalog.getSecurityEngine()?.dropUserCleanup(username) ?? [];
     for (const sid of killedSids) this.deps.instance.releaseServerProcess(sid);
     catalog.dropUser(username);
     this.deps.instance.networkAcls.removePrincipal(username);
+    this.deps.instance.resourceManager.forgetPrincipal(username);
+    this.deps.instance.advisorTasks.dropOwnedBy(username);
     this.emitUserActivity(username, 'DROPPED', {});
     return emptyResult('User dropped.');
   }
@@ -369,6 +377,7 @@ export class UserAdminExecutor {
       throw new OracleError(28014, 'cannot drop administrative user or role');
     }
     catalog.dropRole(stmt.name);
+    this.deps.instance.resourceManager.forgetPrincipal(upperName);
     return emptyResult('Role dropped.');
   }
 

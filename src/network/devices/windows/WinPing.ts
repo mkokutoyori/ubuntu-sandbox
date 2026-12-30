@@ -1,14 +1,16 @@
 
+import type { StreamJobPlan } from '@/terminal/streams/LinuxStreamPlans';
 import { readIcmpUnreachable } from '@/network/core/icmpUnreachable';
 import type { WinCommandContext, PingResult } from './WinCommandExecutor';
-import { IPAddress, IP_OPTION_RECORD_ROUTE, IP_OPTION_TIMESTAMP, type IPv4Option } from '../../core/types';
+import { IPAddress, IPv6Address, IP_OPTION_RECORD_ROUTE, IP_OPTION_TIMESTAMP, type IPv4Option } from '../../core/types';
 import {
   buildRecordRouteOption, buildTimestampOption, readTimestamp, routeAddressesOf, TIMESTAMP_FLAG_WITH_ADDRESS,
 } from '../../layers/internet/Ipv4Options';
 import { requireWindowsService } from './WinFeatureGate';
 import { isValidIPv4 } from '@/network/core/ip';
 import { unquote } from '@/lib/format';
-import type { EndHost } from '../EndHost';
+import type { Echo6Options, EndHost } from '../EndHost';
+import type { WindowsPC } from '../WindowsPC';
 
 const WINDOWS_PING_INTERVAL_MS = 1000;
 
@@ -247,7 +249,7 @@ export function formatWinPingTransmitFailure(target: string, count: number, size
          `    Packets: Sent = ${count}, Received = 0, Lost = ${count} (100% loss),`;
 }
 
-export function formatWinPingHeader(targetIP: IPAddress, size: number, hostname?: string): string {
+export function formatWinPingHeader(targetIP: IPAddress | IPv6Address, size: number, hostname?: string): string {
   const dest = hostname ? `${hostname} [${targetIP}]` : `${targetIP}`;
   return `\nPinging ${dest} with ${size} bytes of data:`;
 }
@@ -260,14 +262,16 @@ export function winUnreachText(code: number | undefined): string {
   }
 }
 
+const tripTime = ({ rttMs }: PingResult): string => rttMs < 1 ? 'time<1ms' : `time=${Math.round(rttMs)}ms`;
+
 export function formatWinPingReplyLine(r: PingResult, size: number): string {
   if (r.success) {
-    const ms = r.rttMs < 1 ? '<1ms' : `${Math.round(r.rttMs)}ms`;
-    return `Reply from ${r.fromIP}: bytes=${size} time=${ms} TTL=${r.ttl}`;
+    return `Reply from ${r.fromIP}: bytes=${size} ${tripTime(r)} TTL=${r.ttl}`;
   }
   if (r.localError?.errno === 'EMSGSIZE') {
     return winUnreachText(4);
   }
+  if (r.sendError === 'EPERM') return 'General failure.';
   if (r.error?.includes('Time to live exceeded')) {
     const match = r.error.match(/from ([\d.]+)/);
     return `Reply from ${match ? match[1] : 'unknown'}: TTL expired in transit.`;
@@ -283,14 +287,49 @@ export function formatWinPingReplyLine(r: PingResult, size: number): string {
   return 'Request timed out.';
 }
 
-export function formatWinPingStats(targetIP: string, count: number, results: PingResult[]): string[] {
+export function formatWinPing6ReplyLine(result: PingResult | null): string {
+  if (result === null) return winUnreachText(undefined);
+  if (result.success) return `Reply from ${result.fromIP}: ${tripTime(result)}`;
+  if (result.icmp6?.type === 'time-exceeded') return `Reply from ${result.icmp6.from}: TTL expired in transit.`;
+  if (result.icmp6?.type === 'destination-unreachable') return `Reply from ${result.icmp6.from}: ${winUnreachText(result.icmp6.code)}`;
+  return result.error?.includes('unreachable') ? winUnreachText(undefined) : 'Request timed out.';
+}
+
+const echo6OptionsOf = (parsed: ParsedWinPing): Echo6Options => ({
+  dataSize: parsed.size, ...(parsed.ttl === undefined ? {} : { hopLimit: parsed.ttl }),
+});
+
+const requestedFamily = (parsed: ParsedWinPing): 4 | 6 | null => parsed.forceV6 ? 6 : parsed.forceV4 ? 4 : null;
+
+const calledByName = (typed: string, address: IPAddress | IPv6Address): string | undefined =>
+  typed === address.toString() || IPv6Address.tryParse(typed) !== null ? undefined : typed;
+
+async function pingIpv6(ctx: WinCommandContext, parsed: ParsedWinPing, target: IPv6Address): Promise<string> {
+  if (ctx.executePing6Sequence === undefined || ctx.canReach6?.(target) !== true) {
+    return formatWinPingTransmitFailure(target.toString(), parsed.count, parsed.size);
+  }
+  const results = await ctx.executePing6Sequence(target, parsed.count, parsed.timeoutMs, {
+    ...echo6OptionsOf(parsed), pauseAfterErrorReplyMs: WINDOWS_PING_INTERVAL_MS,
+  });
+  const replies = Array.from({ length: parsed.count }, (_, index) => formatWinPing6ReplyLine(results[index] ?? null));
+  return [
+    formatWinPingHeader(target, parsed.size, calledByName(parsed.targetStr, target)),
+    ...replies,
+    ...formatWinPingStats(target.toString(), parsed.count, results, replies),
+  ].join('\n');
+}
+
+const REPLY_LINE = 'Reply from ';
+
+export function formatWinPingStats(targetIP: string, count: number, results: readonly PingResult[], replyLines: readonly string[]): string[] {
   const received = results.filter(r => r.success);
-  const lost = count - received.length;
+  const answered = replyLines.filter((line) => line.startsWith(REPLY_LINE)).length;
+  const lost = count - answered;
   const lossPct = count === 0 ? 0 : Math.round((lost / count) * 100);
   const lines = [
     '',
     `Ping statistics for ${targetIP}:`,
-    `    Packets: Sent = ${count}, Received = ${received.length}, Lost = ${lost} (${lossPct}% loss),`,
+    `    Packets: Sent = ${count}, Received = ${answered}, Lost = ${lost} (${lossPct}% loss),`,
   ];
   if (received.length > 0) {
     const rtts = received.map(r => Math.round(r.rttMs));
@@ -345,16 +384,18 @@ export async function cmdPing(ctx: WinCommandContext, args: string[]): Promise<s
   }
 
   const isNumericIp = /^\d{1,3}(\.\d{1,3}){3}$/.test(parsed.targetStr);
-  if (!isNumericIp) {
+  if (!isNumericIp && IPv6Address.tryParse(parsed.targetStr) === null) {
     const gate = requireWindowsService(ctx, 'Dnscache');
     if (!gate.ok) {
       return `Ping request could not find host ${parsed.targetStr}. ${gate.error}`;
     }
   }
-  const targetIP = await ctx.resolveHostname(parsed.targetStr);
+  const targetIP = await (ctx.resolvePingTarget?.(parsed.targetStr, requestedFamily(parsed)) ?? ctx.resolveHostname(parsed.targetStr));
   if (!targetIP) {
     return `Ping request could not find host ${parsed.targetStr}. Please check the name and try again.`;
   }
+
+  if (targetIP instanceof IPv6Address) return pingIpv6(ctx, parsed, targetIP);
 
   // What the stack decides before anything reaches the wire. A send it
   // refuses is `transmit failed`, and no amount of waiting turns it into
@@ -396,7 +437,7 @@ function formatPingOutput(
   hostname: string | undefined,
   opts: ParsedWinPing & { selfSourceIP?: string },
 ): string {
-  const lines: string[] = [formatWinPingHeader(targetIP, size, hostname)];
+  const replies: string[] = [];
   if (results.length === 0) {
     // The path was usable — that was checked before sending — so an empty
     // run means the probes left and drew nothing back. On the local
@@ -406,11 +447,13 @@ function formatPingOutput(
     const line = opts.selfSourceIP
       ? `Reply from ${opts.selfSourceIP}: Destination host unreachable.`
       : 'Request timed out.';
-    for (let i = 0; i < count; i++) lines.push(line);
+    for (let i = 0; i < count; i++) replies.push(line);
   } else {
-    for (const r of results) lines.push(formatWinPingReplyLine(r, size));
+    for (const r of results) replies.push(formatWinPingReplyLine(r, size));
   }
-  lines.push(...formatWinPingStats(targetIP.toString(), count, results));
+  const lines: string[] = [
+    formatWinPingHeader(targetIP, size, hostname), ...replies, ...formatWinPingStats(targetIP.toString(), count, results, replies),
+  ];
 
   const answer = results.find(r => r.success && r.replyOptions !== undefined);
   const carried = (type: number): IPv4Option | undefined => answer?.replyOptions?.find(o => o.type === type);
@@ -464,24 +507,49 @@ export function parseWinPingCommand(commandLine: string): ParsedWinPing | null {
   return parsed.targetStr ? parsed : null;
 }
 
+const NO_ANSWER: PingResult = { success: false, rttMs: 0, ttl: 0, seq: 0, bytes: 0, fromIP: '' };
+
 export function createWinPingStream(
-  device: Pick<EndHost, 'pingStreamInSession'>,
+  device: Pick<EndHost, 'pingStreamInSession'> & Partial<Pick<WindowsPC, 'pingStream6' | 'resolvePingTarget' | 'canReach6'>>,
   parsed: ParsedWinPing,
   io: WinPingStreamIO,
 ): WinPingStream {
   const results: PingResult[] = [];
+  const replies: string[] = [];
+  const record = (result: PingResult, line: string): void => {
+    results.push(result);
+    replies.push(line);
+    io.line(line);
+  };
   let label = parsed.targetStr;
   const emitStats = (): void => {
-    for (const text of formatWinPingStats(label, results.length, results)) io.line(text);
+    for (const text of formatWinPingStats(label, results.length, results, replies)) io.line(text);
+  };
+  const runIpv6 = async (target: IPv6Address): Promise<void> => {
+    label = target.toString();
+    if (device.canReach6?.(target) !== true) {
+      for (const text of formatWinPingTransmitFailure(label, parsed.count, parsed.size).split('\n')) io.line(text);
+      return;
+    }
+    io.line(formatWinPingHeader(target, parsed.size, calledByName(parsed.targetStr, target)));
+    await device.pingStream6?.(target, {
+      count: parsed.continuous ? 0 : parsed.count, timeoutMs: parsed.timeoutMs, intervalMs: WINDOWS_PING_INTERVAL_MS, echo: echo6OptionsOf(parsed),
+      onResult: (result) => record(result ?? NO_ANSWER, formatWinPing6ReplyLine(result)),
+      shouldStop: () => io.cancelled(),
+      sleep: (ms) => io.delay(ms),
+    });
+    if (!io.cancelled()) emitStats();
   };
   const run = async (): Promise<void> => {
+    const target = await device.resolvePingTarget?.(parsed.targetStr, requestedFamily(parsed));
+    if (target instanceof IPv6Address) return runIpv6(target);
     const outcome = await device.pingStreamInSession(parsed.targetStr, {
       count: parsed.continuous ? 0 : parsed.count,
       ttl: parsed.ttl,
       timeoutMs: 2000,
       intervalMs: 1000,
       onResolved: (ip, hostname) => { label = ip.toString(); io.line(formatWinPingHeader(ip, parsed.size, hostname)); },
-      onResult: (r) => { results.push(r); io.line(formatWinPingReplyLine(r, parsed.size)); },
+      onResult: (r) => record(r, formatWinPingReplyLine(r, parsed.size)),
       shouldStop: () => io.cancelled(),
       sleep: (ms) => io.delay(ms),
     });
@@ -495,4 +563,25 @@ export function createWinPingStream(
     emitStats();
   };
   return { run, emitStats };
+}
+
+export function planWinPingStream(device: Parameters<typeof createWinPingStream>[0], line: string): StreamJobPlan | null {
+  const parsed = parseWinPingCommand(line);
+  if (parsed === null) return null;
+  let stream: WinPingStream | null = null;
+  return {
+    kind: 'job',
+    jobKind: 'streaming',
+    lineOriented: true,
+    run: async (ctx) => {
+      stream = createWinPingStream(device, parsed, {
+        line: (text) => ctx.sink.line(text),
+        error: (text) => ctx.sink.error(text),
+        cancelled: () => ctx.cancelled(),
+        delay: (ms) => ctx.delay(ms),
+      });
+      await stream.run();
+    },
+    onInterrupt: () => stream?.emitStats(),
+  };
 }

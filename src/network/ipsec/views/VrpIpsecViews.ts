@@ -1,9 +1,10 @@
 import { padToWidth } from '@/network/devices/shells/cli/TextTable';
 import { cipherShapeOf, dhGroupBits, dhGroupNumber, hashNameOf, isEllipticGroup, type HashName } from './IkeAlgorithms';
 import type {
-  IkeProposalView, IkeSaView, IpsecDefaultsView, IpsecPolicyEntryView, IpsecPolicyView, IpsecProposalView, IpsecSaView,
+  IkeProposalView, IkeSaView, NegotiationFailure, IpsecDefaultsView, IpsecPolicyEntryView, IpsecPolicyView, IpsecProposalView, IpsecSaView,
 } from './IpsecReadModel';
 import { localEnd, remoteEnd, type SelectorEnd } from './SelectorText';
+import type { DPDConfig } from '../IPSecTypes';
 import type { VrpIkePeer } from './VrpIkePeer';
 
 const SA_RULE = `  ${'-'.repeat(82)}`;
@@ -128,16 +129,14 @@ export function renderVrpIkeProposals(proposals: readonly IkeProposalView[]): st
       `  Encryption algorithm       : ${ikeCipherLabel(proposal.encryption)}`,
       `  DH group                   : ${dhLabel(proposal.group)}`,
       `  SA duration                : ${proposal.lifetime}`,
-      `  PRF                        : PRF-HMAC-${hashLabel(proposal.hash)}`,
+      `  PRF                        : PRF-HMAC-${hashLabel(proposal.prf ?? proposal.hash)}`,
       PROPOSAL_RULE,
     );
   }
   return lines.join('\n');
 }
 
-const DPD_IDLE_SECONDS = 30;
-const DPD_RETRANSMIT_SECONDS = 15;
-const DPD_RETRY_LIMIT = 3;
+export const VRP_DPD_DEFAULTS = { interval: 30, retryInterval: 15, retries: 3, mode: 'periodic' } as const satisfies DPDConfig;
 
 const VERSION_LABEL = { 1: 'Version one', 2: 'Version two', both: 'Version one and two' } as const;
 const VERSION_SHORT = { 1: 'v1', 2: 'v2', both: 'v1v2' } as const;
@@ -155,9 +154,9 @@ export function renderVrpIkePeers(peers: readonly VrpIkePeer[], defaults: IpsecD
       field('Local ID type', identityLabel(peer.localIdType)),
       field('DPD', defaults.liveness ? 'Enable' : 'Disable'),
       field('DPD mode', defaults.liveness?.onDemand ? 'On-demand' : 'Periodic'),
-      field('DPD idle time', String(defaults.liveness?.intervalSeconds ?? DPD_IDLE_SECONDS)),
-      field('DPD retransmit interval', String(DPD_RETRANSMIT_SECONDS)),
-      field('DPD retry limit', String(defaults.liveness?.retries ?? DPD_RETRY_LIMIT)),
+      field('DPD idle time', String(defaults.liveness?.intervalSeconds ?? VRP_DPD_DEFAULTS.interval)),
+      field('DPD retransmit interval', String(defaults.liveness?.retryIntervalSeconds ?? VRP_DPD_DEFAULTS.retryInterval)),
+      field('DPD retry limit', String(defaults.liveness?.retries ?? VRP_DPD_DEFAULTS.retries)),
       field('Peer ID type', peer.remoteIdType ? identityLabel(peer.remoteIdType) : ''),
       field('Host name', ''),
       field('Peer IP address', peer.remoteAddress ?? ''),
@@ -450,12 +449,14 @@ export function negotiationErrorOf(reason: string): string | null {
   return NEGOTIATION_ERRORS.find(([pattern]) => pattern.test(reason))?.[1] ?? null;
 }
 
-export function renderVrpIkeErrors(sas: readonly IkeSaView[], clock: VrpClock): string {
+export function renderVrpIkeErrors(sas: readonly IkeSaView[], phaseTwo: readonly NegotiationFailure[], clock: VrpClock): string {
   const rule = `  ${'-'.repeat(77)}`;
-  const rows = sas.flatMap((sa) => {
-    const error = sa.failureReason === undefined ? null : negotiationErrorOf(sa.failureReason);
-    return error === null ? [] : [`  ${padToWidth(sa.remoteAddress, 10)} ${padToWidth(String(sa.port), 9)} ${padToWidth(error, 26)} `
-      + `${padToWidth(`v${sa.version}`, 11)} ${clock.dateTime(sa.establishedAtMs)}`];
+  const phaseOne = sas.flatMap((sa): NegotiationFailure[] => (sa.failureReason === undefined ? []
+    : [{ remoteAddress: sa.remoteAddress, port: sa.port, version: sa.version, reason: sa.failureReason, atMs: sa.establishedAtMs }]));
+  const rows = [...phaseOne, ...phaseTwo].flatMap((failure) => {
+    const error = negotiationErrorOf(failure.reason);
+    return error === null ? [] : [`  ${padToWidth(failure.remoteAddress, 10)} ${padToWidth(String(failure.port), 9)} ${padToWidth(error, 26)} `
+      + `${padToWidth(`v${failure.version}`, 11)} ${clock.dateTime(failure.atMs)}`];
   });
   return [
     ` current info Num :${rows.length}`,

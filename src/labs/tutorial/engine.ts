@@ -1,3 +1,5 @@
+import { parseReadInvocation } from '@/shell/input/interactiveRead';
+import { shellQuote } from '@/network/devices/linux/interaction/ShellWords';
 import { simulationNowMs } from '@/network/core/SystemClock';
 import { analyzeBashInput } from '@/bash/incompleteInput';
 import { stripAnsi } from '@/terminal/core/OutputFormatter';
@@ -13,7 +15,9 @@ import { plainPrompt } from '@/bash/runtime/PromptString';
 import { bashPromptParts, formatBashPrompt } from '@/network/devices/linux/shell/BashPrompt';
 import { WindowsPC } from '@/network/devices/WindowsPC';
 import type { WindowsShellSession } from '@/network/devices/windows/shell/WindowsShellSession';
+import type { SubShellResult } from '@/terminal/subshells/ISubShell';
 import type { LoggingMonitorSource } from '@/network/devices/inspection/config/LoggingConfig';
+import { isInteractionPlanner } from '@/shell/interaction/CommandInteraction';
 import { InteractionPlanRunner } from '@/shell/interaction/InteractionPlanRunner';
 import type { IShell, PendingInputDirective } from '@/shell/IShell';
 import {
@@ -40,6 +44,7 @@ export interface TutorialStep {
   readonly device: string;
   readonly user?: string;
   readonly typed?: string;
+  readonly dialogue?: boolean;
   readonly logon?: string;
   readonly kind: StepKind;
   readonly input: string;
@@ -53,6 +58,14 @@ export interface TutorialStep {
   readonly untilUtcClock?: string;
   readonly powerSwitch?: { readonly device: string; readonly to: 'off' | 'on' };
   readonly keepBanner?: boolean;
+  readonly newHardware?: (devices: Map<string, Equipment>) => Promise<void>;
+  readonly window?: string;
+  readonly leavesWaiting?: boolean;
+}
+
+interface SqlWindow {
+  readonly subShell: SqlPlusSubShell;
+  waiting?: { readonly command: string; readonly prompt: string; readonly answer: Promise<SubShellResult> };
 }
 
 export interface TutorialPart {
@@ -96,9 +109,15 @@ function millisecondsUntil(clock: string, nowMs: number): number {
 
 async function playInteraction(machine: LinuxMachine, session: LinuxShellSession, command: string, typed: string): Promise<string | null> {
   const plan = machine.interactionPlanInSession(command, session);
-  if (plan === null) return null;
-  const answers = typed.split('\n');
-  const runner = new InteractionPlanRunner(plan, (line) => machine.executeCommandInSession(line, session));
+  if (plan === null) {
+    const read = parseReadInvocation(command);
+    if (read === null) return null;
+    return `${read.prompt ?? ''}${await machine.executeCommandInSession(`${command} <<< ${shellQuote(typed)}`, session)}`;
+  }
+  return answered(new InteractionPlanRunner(plan, (line) => machine.executeCommandInSession(line, session)), typed.split('\n'));
+}
+
+async function answered(runner: InteractionPlanRunner, answers: string[]): Promise<string> {
   const lines: string[] = [];
   let progress = await runner.start();
   for (;;) {
@@ -110,6 +129,15 @@ async function playInteraction(machine: LinuxMachine, session: LinuxShellSession
     progress = await runner.provide(answer);
   }
   return lines.join('\n');
+}
+
+async function playConsoleDialogue(device: Equipment, command: string, typed: string): Promise<string | null> {
+  const shell = (device as unknown as { getShell?(): { getMode?(): string } }).getShell?.();
+  const mode = shell?.getMode?.() ?? 'privileged';
+  const plan = isInteractionPlanner(shell) ? shell.interactionPlanFor(command, { mode, device }) : null;
+  if (plan === null) return null;
+  const runner = new InteractionPlanRunner(plan, (line) => (device as unknown as SessionCapableDevice).executeCommand(line));
+  return answered(runner, typed.split('\n'));
 }
 
 const RMAN_LAUNCH = ['rman', 'target', '/'] as const;
@@ -154,15 +182,15 @@ interface PlayedLine {
 
 interface PowerShellRunner {
   readonly prompt: () => string;
-  readonly run: (line: string, typed?: string) => Promise<string>;
+  readonly run: (line: string, typed?: string, firstLine?: boolean) => Promise<string>;
 }
 
 class TypedKeyboard implements InputHost {
   private answers: string[] | null = null;
   private shown: string[] = [];
 
-  type(typed: string | undefined): void {
-    this.answers = typed === undefined ? null : typed.split('\n');
+  type(typed: string | undefined, firstLine: boolean): void {
+    if (firstLine || !this.answers?.length) this.answers = typed === undefined ? null : typed.split('\n');
     this.shown = [];
   }
 
@@ -200,9 +228,9 @@ function powershellOf(runners: Map<string, PowerShellRunner>, name: string, devi
     const children: IShell[] = [];
     runner = {
       prompt: () => children[children.length - 1]?.getPrompt() ?? shell.getPrompt(),
-      run: async (line, typed) => {
+      run: async (line, typed, firstLine = true) => {
         const child = children[children.length - 1];
-        keyboard.type(typed);
+        keyboard.type(typed, firstLine);
         const output: string[] = [];
         let result: PlayedLine = child === undefined ? await shell.processLine(line) : await child.processLine(line);
         output.push(...keyboard.takeShown(), ...result.output);
@@ -263,14 +291,18 @@ function launchPromptOf(device: Equipment, user: string): string | undefined {
   return device instanceof LinuxMachine ? bashPromptOf(device, user, device.homeDirectoryOf(user)) : undefined;
 }
 
-export async function runTutorial(devices: ReadonlyMap<string, Equipment>, steps: readonly TutorialStep[]): Promise<TutorialRun> {
+export async function runTutorial(given: ReadonlyMap<string, Equipment>, steps: readonly TutorialStep[], afterStep?: (step: TutorialStep) => void): Promise<TutorialRun> {
+  const devices = new Map(given);
   const sessions = new Map<string, unknown>();
   const powershells = new Map<string, PowerShellRunner>();
   const loggedOn = new Map<string, string>();
+  const directoriesLeft = new Map<string, string>();
   const variables: Record<string, string> = {};
   const records: TutorialRecord[] = [];
+  const sqlWindows = new Map<string, SqlWindow>();
   const loginShells = new WeakMap<LinuxShellSession, number | null>();
   for (const step of steps) {
+    await step.newHardware?.(devices);
     const device = devices.get(step.device) as unknown as SessionCapableDevice | undefined;
     if (device === undefined) throw new Error(`tutorial step ${step.id}: no device named ${step.device}`);
     const scheduler = getDefaultScheduler() as { advance?: (ms: number) => void; advanceBy?: (ms: number) => Promise<void>; advanceUntilSettled?: <T>(work: Promise<T>) => Promise<T> };
@@ -291,15 +323,39 @@ export async function runTutorial(devices: ReadonlyMap<string, Equipment>, steps
     if (step.kind === 'sql') {
       const logon = substituteVariables(step.logon ?? SYSDBA_LOGON, variables);
       const launchPrompt = launchPromptOf(devices.get(step.device) as Equipment, user);
-      const { subShell, loginOutput, startupOutput, exited } = SqlPlusSubShell.create(devices.get(step.device) as Equipment, logon.split(' '), user);
-      if (step.logon !== undefined) parts.push({ command: `sqlplus ${logon}`, prompt: launchPrompt, output: [...loginOutput, ...startupOutput].join('\n') });
-      for (const line of exited ? [] : commands) {
-        const prompt = subShell.getPrompt();
-        const result = await settle(Promise.resolve(subShell.processLineCooperative(line)));
-        parts.push({ command: line, prompt, output: result.output.join('\n') });
-        if (result.exit) break;
+      const opened = step.window === undefined ? undefined : sqlWindows.get(step.window);
+      const launched = opened ?? SqlPlusSubShell.create(devices.get(step.device) as Equipment, logon.split(' '), user);
+      const window: SqlWindow = opened ?? { subShell: launched.subShell };
+      let closed = false;
+      if ('exited' in launched) {
+        closed = launched.exited;
+        if (step.logon !== undefined) parts.push({ command: `sqlplus ${logon}`, prompt: launchPrompt, output: [...launched.loginOutput, ...launched.startupOutput].join('\n') });
       }
-      subShell.dispose();
+      if (window.waiting !== undefined) {
+        const { command, prompt, answer } = window.waiting;
+        window.waiting = undefined;
+        parts.push({ command, prompt, output: (await settle(answer)).output.join('\n') });
+      }
+      const typedLines = closed || (opened !== undefined && step.input === '') ? [] : commands;
+      for (const [position, line] of typedLines.entries()) {
+        const prompt = window.subShell.getPrompt();
+        const answer = Promise.resolve(window.subShell.processLineCooperative(line));
+        if (step.leavesWaiting === true && position === typedLines.length - 1) {
+          window.waiting = { command: line, prompt, answer };
+          parts.push({ command: line, prompt, output: '' });
+          break;
+        }
+        const result = await settle(answer);
+        parts.push({ command: line, prompt, output: result.output.join('\n') });
+        closed = result.exit;
+        if (closed) break;
+      }
+      if (step.window !== undefined && !closed) {
+        sqlWindows.set(step.window, window);
+      } else {
+        if (step.window !== undefined) sqlWindows.delete(step.window);
+        window.subShell.dispose();
+      }
     } else if (step.kind === 'rman') {
       const { subShell, banner } = ReactiveRmanSubShell.create(devices.get(step.device) as Equipment, [...RMAN_LAUNCH.slice(1)], { user });
       const transcript = [...banner];
@@ -309,16 +365,21 @@ export async function runTutorial(devices: ReadonlyMap<string, Equipment>, steps
       parts.push(...promptedParts(RMAN_LAUNCH.join(' '), launchPromptOf(devices.get(step.device) as Equipment, user), transcript, RMAN_PROMPT));
     } else if (step.kind === 'powershell') {
       if (loggedOn.get(step.device) !== user) {
+        const machine = devices.get(step.device);
+        const previous = loggedOn.get(step.device);
+        if (machine instanceof WindowsPC && previous !== undefined) directoriesLeft.set(`${step.device}/${previous}`, machine.getCwd());
         (device as unknown as { setCurrentUser?(name: string): void }).setCurrentUser?.(user);
+        const returned = directoriesLeft.get(key);
+        if (machine instanceof WindowsPC && returned !== undefined) machine.setCwd(returned);
         loggedOn.set(step.device, user);
       }
-      const runner = powershellOf(powershells, step.device, devices.get(step.device) as Equipment);
+      const runner = powershellOf(powershells, key, devices.get(step.device) as Equipment);
       const keyboard = device as unknown as { setTypedInput?(text: string | undefined): void };
       for (const single of commands) {
         const prompt = runner.prompt();
         keyboard.setTypedInput?.(typed);
         try {
-          parts.push({ command: single, prompt, output: await settle(runner.run(single, typed)) });
+          parts.push({ command: single, prompt, output: await settle(runner.run(single, typed, parts.length === 0)) });
         } finally {
           keyboard.setTypedInput?.(undefined);
         }
@@ -344,7 +405,9 @@ export async function runTutorial(devices: ReadonlyMap<string, Equipment>, steps
         const shellSession = sessions.get(key);
         const played = machine instanceof LinuxMachine && shellSession !== undefined && typed !== undefined
           ? await settle(playInteraction(machine, shellSession as LinuxShellSession, single, typed))
-          : null;
+          : step.dialogue === true && typed !== undefined && machine !== undefined
+            ? await settle(playConsoleDialogue(machine, single, typed))
+            : null;
         const answer = played ?? await settle(device.executeCommandInSession !== undefined
           ? device.executeCommandInSession(single, shellSession, typed === undefined ? undefined : { typed: typed })
           : LOGGING_CONSOLES.has(step.kind) && typed !== undefined
@@ -368,6 +431,8 @@ export async function runTutorial(devices: ReadonlyMap<string, Equipment>, steps
       missing: step.expects.filter((pattern) => !pattern.test(shown)).map(String),
       forbidden: (step.forbids ?? []).filter((pattern) => pattern.test(shown)).map(String),
     });
+    afterStep?.(step);
   }
+  for (const { subShell } of sqlWindows.values()) subShell.dispose();
   return { records, variables };
 }

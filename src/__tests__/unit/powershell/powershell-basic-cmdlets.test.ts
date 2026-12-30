@@ -2989,7 +2989,7 @@ describe('25. Get-LocalUser', () => {
   });
   it('-SID filter', async () => {
     const pc = createPC(); const ps = createPS(pc);
-    const sid = (await ps.execute('(Get-LocalUser -Name Administrator).SID')).trim();
+    const sid = (await ps.execute('(Get-LocalUser -Name Administrator).SID.Value')).trim();
     expect(sid).toMatch(/^S-1-/);
     const out = await ps.execute(`Get-LocalUser -SID ${sid}`);
     expect(out).toContain('Administrator');

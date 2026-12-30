@@ -17,6 +17,8 @@
  *   config-crypto-map, config-ipsec-profile, config-ikev2-*
  */
 
+import { masterKeyNotice, sealAlert } from './cisco/masterKeySpecs';
+import type { Ospfv3InterfaceSettings } from '../router/RouterOSPFIntegration';
 import type { ExecScope } from './cisco/CiscoExecScope';
 import type { CommandSpec } from '@/cli/CommandTable';
 import type { SocleLegend } from './CiscoShellBase';
@@ -64,25 +66,37 @@ import { getSecurityConfig } from './cisco/CiscoSecurityCommands';
 import { zoneSpecs, type ZoneHost } from './cisco/zoneSpecs';
 import { inspectSpecs } from './cisco/inspectSpecs';
 import { tcpInterceptSpecs } from './cisco/tcpInterceptSpecs';
+import { simulationNowMs } from '@/network/core/SystemClock';
 import { pkiSpecs, type PkiHost } from './cisco/pkiSpecs';
+import { keyTransferSpecs, type KeyTransferCommands } from './cisco/cryptoKeySpecs';
+import { exportKeyPairPlan, exportKeyPairText, importKeyPairPastePlan, importKeyPairPlan, type KeyPairImport, type KeyTransferHost } from '../router/pki/KeyPairTransfer';
+import { importedFamilies, type KeyAlgorithm, type KeyFamily } from '../router/pki/KeyFamilies';
+import { runInteractionPlanHeadless } from '@/shell/interaction/HeadlessInteraction';
 import { ezvpnSpecs, type EzvpnEngine } from './cisco/ezvpnSpecs';
 import { ezvpnClientSpecs } from './cisco/ezvpnClientSpecs';
 import { mplsFamily } from '@/cli/commands/mpls/mplsFamily';
 import { l3vpnFamily } from '@/cli/commands/l3vpn/l3vpnFamily';
 import { l3vpnHostOf } from './cisco/l3vpnHost';
 import { mplsHostOf } from './cisco/mplsHost';
+import { certificateMapSpecs } from './cisco/certificateMapSpecs';
+import type { CertificateMap } from '../router/pki/CertificateMap';
+import { cryptoMapPeerSpecs, type CryptoMapPeerEngine } from './cisco/cryptoMapPeerSpecs';
 import { cryptoIdentitySpecs, type CryptoIdentityEngine } from './cisco/cryptoIdentitySpecs';
 import { resolveCiscoInterfaceName } from './cli-utils';
 import type { EzvpnClient } from '../../ipsec/ezvpn/EzvpnClient';
-import { authenticateTrustpoint, authenticateFromTerminal, importRouterCertificate, requestFromTerminal, enrollTrustpoint, requestCrl, clearCrls, renderCrls, type TrustpointEnrollmentHost } from '../router/pki/TrustpointEnrollment';
+import { acceptCaCertificate, authenticateTrustpoint, describeCaCertificate, fetchCaCertificate, importRouterCertificate, pastedCaCertificate, enrollTrustpoint, requestCrl, clearCrls, renderCrls, type OfferedCaCertificate, type TrustpointEnrollmentHost } from '../router/pki/TrustpointEnrollment';
 import { PkiEnrollmentClient, parseDocumentUrl } from '../router/pki/PkiEnrollmentClient';
-import { mapRevocationCheck } from './cisco/CiscoSecurityCommands';
+import { downloadPublishedCrl } from '../router/pki/PublishedCrl';
+import { installTrustpointIdentities, installTrustpointIdentity } from '../router/pki/TrustpointIdentity';
 import { parseBundle, mergeIntoTrustpool } from '../router/pki/TrustpoolBundle';
 import { renderCertificates, renderCertificatesPem, renderTrustpool } from '../router/pki/CertificateDisplay';
 import type { PkiTrustpoint } from '../router/security/CiscoSecurityConfig';
-import { exportTrustpointPem, exportTrustpointPkcs12, parseTrustpointPem, parseTrustpointPkcs12, installTrustpointPem, passphraseProblem, type PemImport } from '../router/pki/TrustpointPem';
-import { parseTftpUrl, tftpGet, tftpPut, TFTP_NO_HOST } from './cisco/CiscoTftpCopy';
-import type { CommandInteractionPlan } from '@/shell/interaction/CommandInteraction';
+import { enrollmentPlan } from '../router/pki/EnrollmentDialogue';
+import { exportTrustpointPem, exportTrustpointPkcs12, parseTrustpointPem, parseTrustpointPkcs12, installTrustpointPem, passphraseProblem, type PemCipher, type PemImport } from '../router/pki/TrustpointPem';
+import type { StoredFile } from '../router/pki/KeyPairTransfer';
+import { parseTftpUrl, tftpGet, tftpReport, tftpSend, TFTP_NO_HOST } from './cisco/CiscoTftpCopy';
+import type { CommandInteractionPlan, InteractionRuntime, InteractionStep } from '@/shell/interaction/CommandInteraction';
+import type { X509Certificate } from '@/network/pki/X509Certificate';
 import { bytesToFileText, fileTextByteLength, fileTextToBytes } from '@/crypto/encoding';
 import type { TftpEndpoint } from '@/network/tftp/types';
 import type { PromptMap } from './PromptBuilder';
@@ -93,6 +107,7 @@ import {
   refusSousInterfaceSansEncapsulation,
 } from './cisco/CiscoConfigCommands';
 import type { IpAddressHost } from './cisco/ipAddressInterfaceSpecs';
+import { overlapText } from '../router/InterfaceAddressing';
 import {
   hsrpShowSpecs, hsrpGroupRange,
 } from './cisco/CiscoHsrpCommands';
@@ -138,7 +153,7 @@ import {
 
 // Extracted command modules
 import * as Show from './cisco/CiscoShowCommands';
-import { showProcessesCpu, ciscoClockReading } from './cisco/CiscoCommonShow';
+import { chassisSerial, CISCO_HARDWARE_PROFILES, showProcessesCpu, ciscoClockReading } from './cisco/CiscoCommonShow';
 import { showNATTranslations, showNATStatistics, natHostOf, vfrHostOf } from './cisco/CiscoNATCommands';
 import { vfrShowFamily } from '@/cli/commands/vfr/vfrFamily';
 import {
@@ -184,10 +199,10 @@ import {
   ospfInterfaceSpecs,
   ospfIpv6ShowSpecs, routerOspfSpecs, routerOspfv3Specs,
   setOspfv3InterfaceParams, enableOspfv3OnInterface, disableOspfv3OnInterface,
-  setOspfv3InterfaceAuthentication,
+  ospfv3Association,
 } from './cisco/CiscoOspfCommands';
 import {
-  buildIPSecGlobalCommands, buildISAKMPPolicyCommands, buildISAKMPProfileCommands, buildISAKMPKeyringCommands,
+  buildIPSecGlobalCommands, buildISAKMPPolicyCommands, buildISAKMPProfileCommands,
   buildTransformSetCommands, buildCryptoMapEntryCommands,
   buildIPSecProfileCommands, buildIPSecIfCommands, ipsecInterfaceSpecs,
   ipsecGlobalSpecs,
@@ -197,10 +212,10 @@ import {
 } from './cisco/CiscoIPSecIKEv1Commands';
 import {
   buildIKEv2GlobalCommands, buildIKEv2ProposalCommands, ikev2GlobalSpecs,
-  buildIKEv2PolicyCommands, buildIKEv2KeyringCommands,
-  buildIKEv2KeyringPeerCommands, buildIKEv2ProfileCommands,
-  ikev2ProposalSpecs, ikev2PolicySpecs, ikev2KeyringSpecs,
-  ikev2KeyringPeerSpecs, ikev2ProfileSpecs,
+  buildIKEv2PolicyCommands,
+  buildIKEv2ProfileCommands,
+  ikev2ProposalSpecs, ikev2PolicySpecs, ikev2KeyringFamily, ikev2KeyringLegends,
+  ikev2ProfileSpecs,
 } from './cisco/CiscoIPSecIKEv2Commands';
 import {
   gdoiGroupSpecs, gdoiGlobalSpecs,
@@ -308,14 +323,32 @@ function pemIsComplete(lines: readonly string[]): boolean {
   return keyStarted ? keyEnded && certificates >= 2 : certificates >= 1;
 }
 
+const NULL_INTERFACE = 'Null0';
+
+interface Ipv6RouteStatement {
+  readonly prefix: IPv6Address;
+  readonly prefixLength: number;
+  readonly nextHop: IPv6Address | null;
+  readonly iface?: string;
+  readonly preference?: number;
+}
+
+const algorithmNamed = (typed: string): KeyAlgorithm => typed.toLowerCase() as KeyAlgorithm;
+
 export class CiscoIOSShell extends CiscoShellBase<Router> implements IRouterShell, CiscoShellContext, CiscoACLShellContext {
   versionText(): string {
     return Show.showVersion(this.d(), this.getChassisProfile(),
       this.fs().renderConfigRegisterLine());
   }
 
+  private selectedCryptoMapEntry(): { map: string; seq: number; dynamic: boolean } | null {
+    const map = this.getSelectedCryptoMap();
+    const seq = this.getSelectedCryptoMapSeq();
+    return map === null || seq === null ? null : { map, seq, dynamic: this.getSelectedCryptoMapIsDynamic() };
+  }
+
   runningConfigText(): string {
-    return this.filtrerConfigurationParNiveau(Show.showRunningConfig(this.d()));
+    return masterKeyNotice(this.d()) + this.filtrerConfigurationParNiveau(Show.showRunningConfig(this.d()));
   }
 
   runningConfigInterfaceText(argument: string): string {
@@ -498,19 +531,31 @@ export class CiscoIOSShell extends CiscoShellBase<Router> implements IRouterShel
       ...zoneSpecs(() => this.zoneHost()),
       ...tcpInterceptSpecs(() => ({ security: () => getSecurityConfig(this.d()) })),
       ...pkiSpecs(() => this.pkiHost()),
+      ...certificateMapSpecs(() => ({
+        maps: () => getSecurityConfig(this.d()).certificateMaps,
+        replace: (maps) => { getSecurityConfig(this.d()).certificateMaps = maps; },
+        select: (map) => { this.selectedCertificateMap = map; },
+        selected: () => this.selectedCertificateMap,
+        clockOffsetMinutes: () => ciscoClockReading(this.d()).offsetMin,
+      })),
+      ...keyTransferSpecs('ec', () => this.keyTransferCommands()),
+      ...keyTransferSpecs('rsa', () => this.keyTransferCommands()),
+      ...cryptoMapPeerSpecs(() => ({
+        engine: () => (this.d() as unknown as { _getOrCreateIPSecEngine: () => CryptoMapPeerEngine })._getOrCreateIPSecEngine(),
+        selectedCryptoMapEntry: () => this.selectedCryptoMapEntry(),
+        selectedIpsecProfile: () => this.getSelectedIPSecProfile(),
+        defer: (work) => { this._pendingAsync = work; },
+      })),
       ...cryptoIdentitySpecs(() => ({
         engine: () => (this.d() as unknown as { _getOrCreateIPSecEngine: () => CryptoIdentityEngine })._getOrCreateIPSecEngine(),
         selectIdentity: (name) => { this.selectedCryptoIdentity = name; },
         selectedIdentity: () => this.selectedCryptoIdentity,
-        selectedCryptoMapEntry: () => {
-          const map = this.getSelectedCryptoMap();
-          const seq = this.getSelectedCryptoMapSeq();
-          return map === null || seq === null ? null : { map, seq, dynamic: this.getSelectedCryptoMapIsDynamic() };
-        },
+        selectedCryptoMapEntry: () => this.selectedCryptoMapEntry(),
       })),
       ...ezvpnClientSpecs(() => ({
         client: () => (this.d() as unknown as { _getOrCreateIPSecEngine: () => { ezvpnClient: EzvpnClient } })._getOrCreateIPSecEngine().ezvpnClient,
         selectedInterfaces: () => this.selectedPortsForConfigIf(),
+        sealAlert: (secret) => sealAlert(this.d(), secret),
         selectTunnel: (name) => { this.selectedEzvpnTunnel = name; },
         selectedTunnel: () => this.selectedEzvpnTunnel,
         defer: (work) => { this._pendingAsync = work; },
@@ -518,6 +563,7 @@ export class CiscoIOSShell extends CiscoShellBase<Router> implements IRouterShel
       ...ezvpnSpecs(() => ({
         engine: () => (this.d() as unknown as { _getOrCreateIPSecEngine: () => EzvpnEngine })._getOrCreateIPSecEngine(),
         selectCryptoMap: (tag, seq) => { this.setSelectedCryptoMap(tag); this.setSelectedCryptoMapSeq(seq); this.setSelectedCryptoMapIsDynamic(false); },
+        sealAlert: (secret) => sealAlert(this.d(), secret),
         selectGroup: (name) => { this.selectedIsakmpGroup = name; },
         selectedGroup: () => this.selectedIsakmpGroup,
         selectBrowserProxy: (name) => { this.selectedBrowserProxy = name; },
@@ -575,8 +621,7 @@ export class CiscoIOSShell extends CiscoShellBase<Router> implements IRouterShel
       ...ipsecProfileSpecs(this),
       ...ikev2ProposalSpecs(this),
       ...ikev2PolicySpecs(this),
-      ...ikev2KeyringSpecs(this),
-      ...ikev2KeyringPeerSpecs(this),
+      ...ikev2KeyringFamily(this),
       ...ikev2ProfileSpecs(this),
       ...gdoiGroupSpecs(this),
       ...eemAppletSpecs(this),
@@ -608,7 +653,9 @@ export class CiscoIOSShell extends CiscoShellBase<Router> implements IRouterShel
           this.setMode('config-router-ospfv3' as CiscoShellMode);
           return '';
         },
+        fermerOspf: () => { this.r()._disableOSPFv3(); return ''; },
         poserRoute: (mots) => this.poserRouteIpv6([...mots]),
+        withdrawRoute: (words) => this.withdrawIpv6Route([...words]),
       })),
       ...securityGlobalSpecs(this),
       ...classMapSubmodeSpecs(this),
@@ -963,6 +1010,10 @@ export class CiscoIOSShell extends CiscoShellBase<Router> implements IRouterShel
       [['set'], 'Set clause', ['config-route-map']],
       [['match'], 'Match values',
         ['config-crypto-map', 'config-isakmp-profile', 'config-ikev2-profile']],
+      [['match'], 'Match values', ['config-ikev2-policy']],
+      [['match', 'address'], 'Match address', ['config-ikev2-policy', 'config-ikev2-profile']],
+      [['match', 'address', 'local'], 'Local address', ['config-ikev2-policy', 'config-ikev2-profile']],
+      [['match', 'fvrf'], 'fvrf of the peer', ['config-ikev2-policy', 'config-ikev2-profile']],
       [['match'], 'Field the record matches on', ['config-flow-record']],
       [['match', 'identity'], 'Match peer identity',
         ['config-isakmp-profile', 'config-ikev2-profile']],
@@ -981,6 +1032,10 @@ export class CiscoIOSShell extends CiscoShellBase<Router> implements IRouterShel
         ['config-ikev2-profile']],
       [['authentication'], 'Authentication method', ['config-ikev2-profile']],
       [['identity'], 'Local identity', ['config-ikev2-profile']],
+      ...ikev2KeyringLegends(),
+      [['pre-shared-key'], 'Specify the pre-shared key', ['config-keyring']],
+      [['pre-shared-key', 'address'], 'Identify the peer by address', ['config-keyring']],
+      [['pre-shared-key', 'hostname'], 'Identify the peer by host name', ['config-keyring']],
       [['keyring'], 'Associate a keyring with the profile',
         ['config-ikev2-profile']],
       [['identity'], 'Identity of the GDOI group', ['config-gdoi-group']],
@@ -1064,6 +1119,14 @@ export class CiscoIOSShell extends CiscoShellBase<Router> implements IRouterShel
         ],
       }, 'networkType'),
       {
+        id: 'ipv6-ospf-mtu-ignore',
+        path: ['ipv6', 'ospf', 'mtu-ignore'],
+        description: 'Ignores the MTU in DBD packets',
+        modes: ['config-if', 'config-subif'], minPrivilege: 15,
+        run: () => this.appliquerOspfv3({ mtuIgnore: true }),
+        undo: () => this.appliquerOspfv3({ mtuIgnore: false }),
+      },
+      {
         id: 'ipv6-ospf-authentication-ipsec',
         path: ['ipv6', 'ospf', 'authentication', 'ipsec', 'spi',
           {
@@ -1089,14 +1152,16 @@ export class CiscoIOSShell extends CiscoShellBase<Router> implements IRouterShel
         description: 'Enable authentication',
         undoDescription: 'Disable authentication',
         modes: ['config-if', 'config-subif'], minPrivilege: 15,
-        run: () => {
+        run: (_session, args) => {
           const iface = this.selectedInterfaceName();
-          if (iface) setOspfv3InterfaceAuthentication(this.d(), iface, true);
+          if (iface) {
+            setOspfv3InterfaceParams(this.d(), iface, { authentication: ospfv3Association(args.spi, args.algorithme, args.cle) });
+          }
           return '';
         },
         undo: () => {
           const iface = this.selectedInterfaceName();
-          if (iface) setOspfv3InterfaceAuthentication(this.d(), iface, false);
+          if (iface) setOspfv3InterfaceParams(this.d(), iface, { authentication: undefined });
           return '';
         },
       },
@@ -1107,7 +1172,7 @@ export class CiscoIOSShell extends CiscoShellBase<Router> implements IRouterShel
         modes: ['config-if', 'config-subif'], minPrivilege: 15,
         run: () => {
           const iface = this.selectedInterfaceName();
-          if (iface) setOspfv3InterfaceAuthentication(this.d(), iface, false);
+          if (iface) setOspfv3InterfaceParams(this.d(), iface, { authentication: undefined });
           return '';
         },
       },
@@ -1143,7 +1208,7 @@ export class CiscoIOSShell extends CiscoShellBase<Router> implements IRouterShel
     ];
   }
 
-  private appliquerOspfv3(patch: Record<string, unknown>): string {
+  private appliquerOspfv3(patch: Ospfv3InterfaceSettings): string {
     const iface = this.selectedInterfaceName();
     if (iface) setOspfv3InterfaceParams(this.d(), iface, patch);
     return '';
@@ -1294,6 +1359,16 @@ export class CiscoIOSShell extends CiscoShellBase<Router> implements IRouterShel
 
   clearSecurityAssociationsForPeer(peer: string): void {
     this.d()._getIPSecEngineInternal()?.clearSAsForPeer(peer);
+  }
+
+  tunnelSettingsChanged(iface: string): void {
+    this.d().tunnelSettingsChanged(iface);
+  }
+
+  canonicalInterfaceName(typed: string): string | null {
+    const [, family, number] = /^([a-z-]+?)([\d/.]+)$/i.exec(typed) ?? [];
+    const virtual = TYPES_VIRTUELS[family?.toLowerCase() ?? ''];
+    return this.resolveInterfaceName(typed) ?? (virtual === undefined ? null : `${virtual}${number}`);
   }
 
   setTunnelProtection(iface: string, profile: string, shared: boolean): void {
@@ -1554,6 +1629,8 @@ export class CiscoIOSShell extends CiscoShellBase<Router> implements IRouterShel
   private selectedIsakmpGroup: string | null = null;
   private selectedEzvpnTunnel: string | null = null;
   private selectedBrowserProxy: string | null = null;
+  private selectedCertificateMap: CertificateMap | null = null;
+  private configCertificateMapTrie = new CommandTrie();
   private selectedCryptoIdentity: string | null = null;
   private configCryptoIdentityTrie = new CommandTrie();
   private configBrowserProxyTrie = new CommandTrie();
@@ -1677,21 +1754,29 @@ export class CiscoIOSShell extends CiscoShellBase<Router> implements IRouterShel
       security: () => getSecurityConfig(router()),
       client: () => new PkiEnrollmentClient({
         tcp: () => router().getTcpStack(),
-        resolve: (name) => router().hostsTable.resolve(name),
+        resolve: (name) => router().resolveHostname(name),
       }),
+      downloadCrl: (tp) => (tp.localCert === undefined ? Promise.resolve(false) : downloadPublishedCrl(router(), tp, tp.localCert)),
       hostname: () => router()._getHostnameInternal(),
-      install: (tp) => {
-        if (!tp.caCert || !tp.localCert || !tp.localKey) return;
-        router().installIkeCertAuth({
-          localCert: tp.localCert, localKey: tp.localKey, trustAnchors: getSecurityConfig(router()).trustAnchorsFor(tp),
-          crls: tp.crl ? [tp.crl] : [],
-          revocationCheck: mapRevocationCheck(tp.revocationCheck),
-        });
+      fqdn: () => [router()._getHostnameInternal(), router()._getDnsConfig().domainName].filter(Boolean).join('.'),
+      serialNumber: () => chassisSerial(CISCO_HARDWARE_PROFILES[this.getChassisProfile()], device.id),
+      interfaceAddress: (name) => {
+        const port = resolveInterfaceName(router(), name);
+        return port === null ? null : router().getPort(port)?.getIPAddress() ?? null;
       },
+      install: (tp) => installTrustpointIdentity(router(), tp),
       now: () => router().getSystemClockMs(),
       after: (ms, fn) => router().scheduleAfter(ms, fn),
       cancel: (handle) => router().cancelScheduled(handle),
     };
+  }
+
+  trustpointChanged(trustpoint: PkiTrustpoint): void {
+    installTrustpointIdentity(this.d() as CiscoRouter, trustpoint);
+  }
+
+  trustpointInterface(typed: string): string | null {
+    return resolveInterfaceName(this.d() as CiscoRouter, typed);
   }
 
   private pkiHost(): PkiHost {
@@ -1701,11 +1786,7 @@ export class CiscoIOSShell extends CiscoShellBase<Router> implements IRouterShel
     return {
       security: () => getSecurityConfig(router()),
       authenticate: (name) => { this._pendingAsync = authenticateTrustpoint(enrollment, name); return ''; },
-      enroll: (name) => {
-        if (getSecurityConfig(router()).pkiTrustpoints.get(name)?.source === 'terminal') return requestFromTerminal(enrollment, name);
-        this._pendingAsync = enrollTrustpoint(enrollment, name);
-        return '';
-      },
+      enroll: (name) => { this._pendingAsync = enrollTrustpoint(enrollment, name); return ''; },
       requestCrl: (name) => { this._pendingAsync = requestCrl(enrollment, name); return ''; },
       clearCrls: () => clearCrls(enrollment),
       renderCertificates: (name, verbose) => {
@@ -1720,8 +1801,9 @@ export class CiscoIOSShell extends CiscoShellBase<Router> implements IRouterShel
       selectTrustpoint: (name) => { this.selectedPkiTrustpoint = name; },
       removeTrustpoint: (name) => {
         const security = getSecurityConfig(router());
-        if (security.pkiTrustpoints.get(name)?.localCert) router().clearIkeCertAuth();
         security.pkiTrustpoints.delete(name);
+        router().clearIkeCertAuth();
+        installTrustpointIdentities(router());
       },
       exportPem: (name, cipher, phrase, destination) => {
         const trustpoint = getSecurityConfig(router()).pkiTrustpoints.get(name);
@@ -1765,7 +1847,7 @@ export class CiscoIOSShell extends CiscoShellBase<Router> implements IRouterShel
         const target = router();
         if (source === null) {
           getSecurityConfig(target).trustpool.certificates = [];
-          this.reinstallIdentities(target);
+          installTrustpointIdentities(target);
           return '';
         }
         this._pendingAsync = this.readUrl(source).then((read) =>
@@ -1782,13 +1864,13 @@ export class CiscoIOSShell extends CiscoShellBase<Router> implements IRouterShel
       },
       setChainValidation: (enabled) => {
         getSecurityConfig(router()).trustpool.chainValidation = enabled;
-        this.reinstallIdentities(router());
+        installTrustpointIdentities(router());
       },
       resetTrustpoolPolicy: () => {
         const pool = getSecurityConfig(router()).trustpool;
         pool.cabundleUrl = undefined;
         pool.chainValidation = false;
-        this.reinstallIdentities(router());
+        installTrustpointIdentities(router());
       },
       renderTrustpool: (policy) => renderTrustpool(getSecurityConfig(router()).trustpool, policy),
       selectServer: (name) => { this.selectedPkiServer = name; },
@@ -1820,8 +1902,10 @@ export class CiscoIOSShell extends CiscoShellBase<Router> implements IRouterShel
     }
     const known = getSecurityConfig(device).pkiTrustpoints.get(trustpoint);
     if (!known) return null;
-    if (kind === 'ca' && known.source !== 'terminal') return null;
     const enrollment = this.enrollmentHostFor(device);
+    if (kind === 'ca' && known.source !== 'terminal') {
+      return { steps: this.caAcceptanceSteps(enrollment, known, () => fetchCaCertificate(enrollment, trustpoint)) };
+    }
     return {
       steps: [
         { kind: 'output', lines: [`Enter the base 64 encoded ${kind === 'ca' ? 'CA' : ''} certificate.`.replace('  ', ' '), 'End with a blank line or the word "quit" on a line by itself'] },
@@ -1832,15 +1916,47 @@ export class CiscoIOSShell extends CiscoShellBase<Router> implements IRouterShel
             return done ? { done: true, body: accumulated.join('\n') } : { done: false };
           },
         },
-        {
-          kind: 'run',
-          run: async (rt) => {
-            const text = rt.values.get('pasted_certificate') ?? '';
-            rt.output(kind === 'ca' ? authenticateFromTerminal(enrollment, trustpoint, text) : importRouterCertificate(enrollment, trustpoint, text));
-          },
-        },
+        ...(kind === 'ca'
+          ? this.caAcceptanceSteps(enrollment, known, async (pasted) => pastedCaCertificate(pasted))
+          : [{
+            kind: 'run' as const,
+            run: async (rt: InteractionRuntime) => { rt.output(importRouterCertificate(enrollment, trustpoint, rt.values.get('pasted_certificate') ?? '')); },
+          }]),
       ],
     };
+  }
+
+  private caAcceptanceSteps(
+    enrollment: TrustpointEnrollmentHost, trustpoint: PkiTrustpoint, obtain: (pasted: string) => Promise<OfferedCaCertificate>,
+  ): InteractionStep[] {
+    let offered: X509Certificate | null = null;
+    return [
+      {
+        kind: 'run',
+        run: async (rt) => {
+          const offer = await obtain(rt.values.get('pasted_certificate') ?? '');
+          if ('refusal' in offer) { rt.output(offer.refusal); rt.values.set('ca_verdict', 'mismatch'); return; }
+          const { text, verdict } = describeCaCertificate(trustpoint, offer.certificate);
+          rt.output(text);
+          rt.values.set('ca_verdict', verdict);
+          if (verdict !== 'mismatch') offered = offer.certificate;
+        },
+      },
+      { kind: 'branch', to: (values) => ({ matched: 'accepted', mismatch: 'finished' })[values.get('ca_verdict') ?? ''] ?? null },
+      {
+        kind: 'confirmation', prompt: '% Do you accept this certificate? [yes/no]: ', storeAs: 'ca_accepted', defaultAnswer: 'yes',
+        validate: (answer) => (/^\s*(?:y|yes|n|no)\s*$/i.test(answer) ? { valid: true } : { valid: false, errorMessage: "% Please answer 'yes' or 'no'." }),
+      },
+      { kind: 'label', name: 'accepted' },
+      {
+        kind: 'run',
+        run: async (rt) => {
+          const declined = /^\s*n/i.test(rt.values.get('ca_accepted') ?? '');
+          if (offered !== null && !declined) rt.output(acceptCaCertificate(enrollment, trustpoint, offered));
+        },
+      },
+      { kind: 'label', name: 'finished' },
+    ];
   }
 
   protected override pemImportPlan(
@@ -1874,15 +1990,8 @@ export class CiscoIOSShell extends CiscoShellBase<Router> implements IRouterShel
     const parsed = parseBundle(text);
     if ('error' in parsed) return parsed.error;
     mergeIntoTrustpool(getSecurityConfig(device).trustpool, parsed.certificates, clean);
-    this.reinstallIdentities(device);
+    installTrustpointIdentities(device);
     return '% PKI Trustpool import succeeded.';
-  }
-
-  private reinstallIdentities(device: CiscoRouter): void {
-    const enrollment = this.enrollmentHostFor(device);
-    for (const trustpoint of getSecurityConfig(device).pkiTrustpoints.values()) {
-      if (trustpoint.localCert && trustpoint.localKey && trustpoint.caCert) enrollment.install(trustpoint);
-    }
   }
 
   private trustpointsNamed(device: CiscoRouter, name: string | null): PkiTrustpoint[] | string {
@@ -1902,28 +2011,76 @@ export class CiscoIOSShell extends CiscoShellBase<Router> implements IRouterShel
     if (imported.error) return imported.error;
     installTrustpointPem(trustpoint, imported, exportable);
     if (trustpoint.caCert && trustpoint.localCert && trustpoint.localKey) {
-      device.installIkeCertAuth({
-        localCert: trustpoint.localCert, localKey: trustpoint.localKey, trustAnchors: getSecurityConfig(device).trustAnchorsFor(trustpoint),
-        crls: trustpoint.crl ? [trustpoint.crl] : [],
-        revocationCheck: mapRevocationCheck(trustpoint.revocationCheck),
-      });
+      this.enrollmentHostFor(device).install(trustpoint);
       return success;
     }
     return '% CA certificate imported.';
   }
 
   private async writeUrl(url: string, text: string): Promise<string> {
+    const stored = await this.storeUrl(url, text);
+    return 'error' in stored ? stored.error : stored.report ?? '% PEM files export succeeded.';
+  }
+
+  private async storeUrl(url: string, text: string): Promise<StoredFile> {
     if (/^tftp:/i.test(url)) {
       const target = parseTftpUrl(url);
       const endpoint = (this.d() as unknown as { getUdpEndpoint?: () => TftpEndpoint }).getUdpEndpoint?.() ?? null;
-      if (!target) return TFTP_NO_HOST;
-      if (!endpoint) return this.copieReseauIndisponible(url);
-      return tftpPut(endpoint, target, text);
+      if (!target) return { error: TFTP_NO_HOST };
+      if (!endpoint) return { error: this.copieReseauIndisponible(url) };
+      const sent = await tftpSend(endpoint, target, text);
+      return 'error' in sent ? sent : { report: tftpReport(target, sent.bytes) };
     }
-    if (/^[a-z]+:\/\//i.test(url) && !/^(flash|nvram|bootflash):/i.test(url)) return this.copieReseauIndisponible(url);
-    if (this.fs().freeBytes() < fileTextByteLength(text)) return `%Error writing ${url} (No space left on device)`;
+    if (/^[a-z]+:\/\//i.test(url) && !/^(flash|nvram|bootflash):/i.test(url)) return { error: this.copieReseauIndisponible(url) };
+    if (this.fs().freeBytes() < fileTextByteLength(text)) return { error: `%Error writing ${url} (No space left on device)` };
     this.fs().write(url, text);
-    return `% PEM files export succeeded.`;
+    return {};
+  }
+
+  private onDevice<T>(device: CiscoRouter, act: () => T): T {
+    const before = this.deviceRef;
+    this.deviceRef = device;
+    try { return act(); } finally { this.deviceRef = before; }
+  }
+
+  private keyTransferHost(device: CiscoRouter): KeyTransferHost {
+    return {
+      hostname: () => device.getHostname(),
+      security: () => getSecurityConfig(device),
+      now: () => simulationNowMs(),
+      write: (url, text) => this.onDevice(device, () => this.storeUrl(url, text)),
+      read: (url) => this.onDevice(device, () => this.readUrl(url)),
+    };
+  }
+
+  private keyTransferCommands(): KeyTransferCommands {
+    const host = this.keyTransferHost(this.d() as CiscoRouter);
+    const unattended = (plan: CommandInteractionPlan): string => {
+      this._pendingAsync = runInteractionPlanHeadless(plan, {}, async () => '');
+      return '';
+    };
+    return {
+      exportText: (algorithm, label, cipher, phrase) => exportKeyPairText(algorithm, host, label, cipher, phrase),
+      exportFiles: (algorithm, label, cipher, phrase, url) => unattended(exportKeyPairPlan(algorithm, host, label, cipher, phrase, url)),
+      importFiles: (algorithm, usage, label, exportable, phrase, url) => unattended(importKeyPairPlan(importedFamilies(algorithm, usage), host, { label, exportable, phrase }, url)),
+    };
+  }
+
+  protected override cryptoDialoguePlan(line: string, device: CiscoRouter | undefined): CommandInteractionPlan | null {
+    if (!device) return null;
+    const enrolled = /^crypto\s+(?:pki|ca)\s+enroll\s+(\S+)$/i.exec(line);
+    if (enrolled) return enrollmentPlan(this.enrollmentHostFor(device), enrolled[1]);
+    const host = this.keyTransferHost(device);
+    const saved = /^crypto\s+key\s+export\s+(ec|rsa)\s+(\S+)\s+pem\s+url\s+(\S+)\s+(3des|des)\s+(\S.*)$/i.exec(line);
+    if (saved) return exportKeyPairPlan(algorithmNamed(saved[1]), host, saved[2], saved[4].toLowerCase() as PemCipher, saved[5].trim(), saved[3]);
+    const elliptic = /^crypto\s+key\s+import\s+ec\s+(\S+)(\s+exportable)?\s+(?:(terminal)|url\s+(\S+))\s+(\S.*)$/i.exec(line);
+    if (elliptic) return this.keyImportPlan(importedFamilies('ec'), host, { label: elliptic[1], exportable: elliptic[2] !== undefined, phrase: elliptic[5].trim() }, elliptic[4]);
+    const rsa = /^crypto\s+key\s+import\s+rsa\s+(\S+)\s+pem(?:\s+(general-purpose|usage-keys|signature|encryption))?\s+(?:terminal|url\s+(\S+))(\s+exportable)?\s+(\S.*)$/i.exec(line);
+    return rsa && this.keyImportPlan(importedFamilies('rsa', rsa[2]?.toLowerCase()), host, { label: rsa[1], exportable: rsa[4] !== undefined, phrase: rsa[5].trim() }, rsa[3]);
+  }
+
+  private keyImportPlan(families: readonly KeyFamily[], host: KeyTransferHost, wanted: KeyPairImport, url: string | undefined): CommandInteractionPlan {
+    return url === undefined ? importKeyPairPastePlan(families, host, wanted) : importKeyPairPlan(families, host, wanted, url);
   }
 
   private async readUrl(url: string): Promise<{ text: string } | { error: string }> {
@@ -1939,7 +2096,7 @@ export class CiscoIOSShell extends CiscoShellBase<Router> implements IRouterShel
       const endpoint = parseDocumentUrl(url);
       if (!endpoint) return { error: `%Error opening ${url} (invalid URL)` };
       const device = this.d() as CiscoRouter;
-      const client = new PkiEnrollmentClient({ tcp: () => device.getTcpStack(), resolve: (name) => device.hostsTable.resolve(name) });
+      const client = new PkiEnrollmentClient({ tcp: () => device.getTcpStack(), resolve: (name) => device.resolveHostname(name) });
       const reply = await client.getDocument(endpoint);
       return reply.ok ? { text: reply.body } : { error: `%Error opening ${url} (${reply.error ?? 'no answer'})` };
     }
@@ -2255,7 +2412,7 @@ export class CiscoIOSShell extends CiscoShellBase<Router> implements IRouterShel
       ._noteNvramWrite?.(this.configSessionLabel);
     this.startupAliases = this.aliases.snapshot();
     this.archiveAfterSave();
-    return 'Building configuration...\n[OK]';
+    return `${masterKeyNotice(this.d())}Building configuration...\n[OK]`;
   }
 
   protected override onErase(): void {
@@ -2355,6 +2512,7 @@ export class CiscoIOSShell extends CiscoShellBase<Router> implements IRouterShel
       case 'config-isakmp-group': return this.configIsakmpGroupTrie;
       case 'config-crypto-ezvpn': return this.configCryptoEzvpnTrie;
       case 'config-browser-proxy': return this.configBrowserProxyTrie;
+      case 'config-ca-certificate-map': return this.configCertificateMapTrie;
       case 'config-crypto-identity': return this.configCryptoIdentityTrie;
       case 'config-applet': return this.configAppletTrie;
       case 'config-flow-exporter': return this.configFlowExporterTrie;
@@ -2431,6 +2589,7 @@ export class CiscoIOSShell extends CiscoShellBase<Router> implements IRouterShel
       if (f === 'selectedIsakmpGroup') this.selectedIsakmpGroup = null;
       if (f === 'selectedEzvpnTunnel') this.selectedEzvpnTunnel = null;
       if (f === 'selectedBrowserProxy') this.selectedBrowserProxy = null;
+      if (f === 'selectedCertificateMap') this.selectedCertificateMap = null;
       if (f === 'selectedCryptoIdentity') this.selectedCryptoIdentity = null;
       if (f === 'selectedApplet') this.selectedApplet = null;
       if (f === 'selectedFlowExporter') this.selectedFlowExporter = null;
@@ -2481,15 +2640,12 @@ export class CiscoIOSShell extends CiscoShellBase<Router> implements IRouterShel
     buildIPSecIfCommands(this.configIfTrie, this);
     buildISAKMPPolicyCommands(this.configIsakmpTrie, this);
     buildISAKMPProfileCommands(this.configIsakmpProfileTrie, this);
-    buildISAKMPKeyringCommands(this.configKeyringTrie, this);
     buildTransformSetCommands(this.configTfsetTrie, this);
     buildCryptoMapEntryCommands(this.configCryptoMapTrie, this);
     buildIPSecProfileCommands(this.configIpsecProfileTrie, this);
     buildIKEv2GlobalCommands(this.configTrie, this);
     buildIKEv2ProposalCommands(this.configIkev2ProposalTrie, this);
     buildIKEv2PolicyCommands(this.configIkev2PolicyTrie, this);
-    buildIKEv2KeyringCommands(this.configIkev2KeyringTrie, this);
-    buildIKEv2KeyringPeerCommands(this.configIkev2KeyringPeerTrie, this);
     buildIKEv2ProfileCommands(this.configIkev2ProfileTrie, this);
 
     buildSecurityConfigCommands(this.configTrie, this);
@@ -2618,10 +2774,13 @@ export class CiscoIOSShell extends CiscoShellBase<Router> implements IRouterShel
       const refus = refusSousInterfaceSansEncapsulation(this);
       if (refus) return refus;
       try {
+        const [address, mask] = [new IPAddress(adresse), new SubnetMask(masque)];
+        const overlap = this.d().addressOverlapOf(nom, address, mask);
+        const active = this.d().getPort(nom)?.isAdminDown() === false;
+        if (overlap && active) return overlapText(overlap);
         if (!secondaire) this.d().getDhcpClientAgent().disable(nom);
-        this.d().configureInterface(
-          nom, new IPAddress(adresse), new SubnetMask(masque), secondaire);
-        return '';
+        this.d().configureInterface(nom, address, mask, secondaire);
+        return overlap ? `${overlapText(overlap)}\n${overlapText(overlap)}` : '';
       } catch (e) {
         return `% Invalid input: ${e instanceof Error ? e.message : String(e)}`;
       }
@@ -2736,7 +2895,8 @@ export class CiscoIOSShell extends CiscoShellBase<Router> implements IRouterShel
           sourceIP ?? undefined, { sizeBytes: parsed.sizeBytes },
         )
         .then(results => formatCiscoPing(
-          parsed.target, parsed.count, parsed.timeoutMs, results, parsed.sizeBytes));
+          parsed.target, parsed.count, parsed.timeoutMs, results, parsed.sizeBytes,
+          { source: sourceIP ?? undefined }));
       return '';
     }
 
@@ -2748,9 +2908,10 @@ export class CiscoIOSShell extends CiscoShellBase<Router> implements IRouterShel
       return router
         .executePingSequence(
           new IPAddress(adresse), parsed.count, parsed.timeoutMs, sourceIP ?? undefined,
-          parsed.vrf === undefined ? undefined : { vrf: parsed.vrf })
+          { sizeBytes: parsed.sizeBytes, df: parsed.df, ...(parsed.vrf === undefined ? {} : { vrf: parsed.vrf }) })
         .then(results => formatCiscoPing(
-          adresse, parsed.count, parsed.timeoutMs, results, parsed.sizeBytes));
+          adresse, parsed.count, parsed.timeoutMs, results, parsed.sizeBytes,
+          { source: sourceIP ?? undefined, df: parsed.df }));
     });
 
     return '';
@@ -2840,52 +3001,44 @@ export class CiscoIOSShell extends CiscoShellBase<Router> implements IRouterShel
     return null;
   }
 
-  /** Le corps de `ipv6 route`, tel que le glouton le portait. */
-  private poserRouteIpv6(args: string[]): string {
-    const parseIpv6OrNull = (texte: string): IPv6Address | null => {
-      try { return new IPv6Address(texte); } catch { return null; }
+  private ipv6RouteOf(args: readonly string[]): Ipv6RouteStatement | string {
+    const parsed = (text: string): IPv6Address | null => {
+      try { return new IPv6Address(text); } catch { return null; }
     };
+    const [destination, ...words] = args;
+    const slash = destination.indexOf('/');
+    if (slash === -1) return '% Invalid prefix format';
+    const prefixLength = parseInt(destination.substring(slash + 1), 10);
+    if (isNaN(prefixLength) || prefixLength < 0 || prefixLength > 128) throw new CliInvalidInput();
+    const prefix = parsed(destination.substring(0, slash));
+    if (prefix === null) return '% Invalid prefix format';
+
+    const [first, ...rest] = /^[a-z-]+$/i.test(words[0] ?? '') && words[1] !== undefined ? [`${words[0]}${words[1]}`, ...words.slice(2)] : words;
+    const isNull = /^null0$/i.test(first ?? '');
+    const iface = isNull ? NULL_INTERFACE : (first === undefined ? null : resolveInterfaceName(this.r(), first)) ?? undefined;
+    const gateway = iface === undefined ? first : (!isNull && rest[0]?.includes(':') ? rest.shift() : undefined);
+    const nextHop = gateway === undefined ? null : parsed(gateway);
+    if (gateway !== undefined && nextHop === null) return '% Invalid next-hop address';
+    const [distance, extra] = rest;
+    if (extra !== undefined) throw new CliInvalidInput({ token: extra });
+    if (distance !== undefined && (!/^\d+$/.test(distance) || Number(distance) < 1 || Number(distance) > 254)) throw new CliInvalidInput({ token: distance });
+    return { prefix, prefixLength, nextHop, ...(iface === undefined ? {} : { iface }), ...(distance === undefined ? {} : { preference: Number(distance) }) };
+  }
+
+  private poserRouteIpv6(args: string[]): string {
     if (args.length < 2) return '% Incomplete command.';
-    // ipv6 route <prefix>/<len> <next-hop>
-    const prefixStr = args[0];
-    const nextHopStr = args[1];
-    const slashIdx = prefixStr.indexOf('/');
-    if (slashIdx === -1) return '% Invalid prefix format';
-    const prefix = prefixStr.substring(0, slashIdx);
-    const prefixLen = parseInt(prefixStr.substring(slashIdx + 1), 10);
-    if (isNaN(prefixLen) || prefixLen < 0 || prefixLen > 128) throw new CliInvalidInput();
-    let prefixAddr: IPv6Address;
-    try {
-      prefixAddr = new IPv6Address(prefix);
-    } catch {
-      return '% Invalid prefix format';
-    }
-
-    const egress = this.r().getPort(nextHopStr);
-    const tailStart = egress ? (args[2] !== undefined && /[:]/.test(args[2]) ? 3 : 2) : 2;
-    const distanceWord = args[tailStart];
-    if (args.length > tailStart + 1) throw new CliInvalidInput({ token: args[tailStart + 1] });
-    let preference: number | undefined;
-    if (distanceWord !== undefined) {
-      if (!/^\d+$/.test(distanceWord) || Number(distanceWord) < 1 || Number(distanceWord) > 254) {
-        throw new CliInvalidInput({ token: distanceWord });
-      }
-      preference = Number(distanceWord);
-    }
-
-    if (egress) {
-      const viaHop = tailStart === 3 ? parseIpv6OrNull(args[2]) : null;
-      if (tailStart === 3 && !viaHop) return '% Invalid next-hop address';
-      this.r().addIPv6StaticRoute(prefixAddr, prefixLen, viaHop, 0,
-        { iface: egress.getName(), ...(preference !== undefined ? { preference } : {}) });
-      return '';
-    }
-
-    const nextHop = parseIpv6OrNull(nextHopStr);
-    if (!nextHop) return '% Invalid next-hop address';
-    this.r().addIPv6StaticRoute(prefixAddr, prefixLen, nextHop, 0,
-      preference !== undefined ? { preference } : undefined);
+    const route = this.ipv6RouteOf(args);
+    if (typeof route === 'string') return route;
+    const { prefix, prefixLength, nextHop, iface, preference } = route;
+    this.r().addIPv6StaticRoute(prefix, prefixLength, nextHop, 0, { ...(iface === undefined ? {} : { iface }), ...(preference === undefined ? {} : { preference }) });
     return '';
   }
 
+  private withdrawIpv6Route(args: string[]): string {
+    const route = this.ipv6RouteOf(args);
+    if (typeof route === 'string') return route;
+    const { prefix, prefixLength, nextHop, iface } = route;
+    const exit = { ...(nextHop === null ? {} : { nextHop }), ...(iface === undefined ? {} : { iface }) };
+    return this.r().removeIPv6StaticRoute(prefix, prefixLength, exit) ? '' : '% Route not found';
+  }
 }

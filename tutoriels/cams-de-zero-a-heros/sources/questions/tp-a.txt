@@ -1,0 +1,139 @@
+# A1
+A launderer wires funds among six companies in four countries within two days, with no commercial reason. Which stage is this?
++ Layering | Des mouvements sans raison économique, pour couper la piste.
+- Placement | L'argent est déjà dans le système.
+- Integration | Il n'est pas encore revenu sous une forme légitime.
+- Predicate offence | C'est le crime qui a produit l'argent, pas son maquillage.
+
+# A1
+Which statement about predicate offences is correct?
++ Laundering can be prosecuted as an offence separate from the original crime. | Deux infractions, deux poursuites possibles.
+- Laundering charges require a prior conviction for the original crime. | Les normes n'exigent pas de condamnation préalable.
+- Only drug trafficking may serve as a predicate offence under FATF standards. | Le GAFI vise l'ensemble des infractions graves.
+- Tax crimes are excluded from the FATF's designated categories of offences. | Elles y figurent depuis 2012.
+
+# A2
+A student takes out a consumer loan, withdraws everything in cash, and buys a one-way ticket to a city near a conflict zone. What should the analyst focus on?
++ The combination of behaviors and the destination of the funds | Aucun signe ne suffit seul ; leur réunion compte.
+- The amount only, since small sums rarely matter in terrorism cases | C'est faux : les petits montants sont typiques.
+- The student's religion, as recorded in earlier correspondence | Ce n'est ni un indicateur valable ni une donnée à exploiter.
+- The bank's possible credit loss, because the loan may not be repaid | Le risque de crédit n'est pas l'enjeu ici.
+
+# A2
+Which UN Security Council resolution created a broad duty for all states to criminalize terrorist financing and freeze terrorist assets through their own designations?
++ Resolution 1373 | Adoptée après le 11 septembre, elle repose sur des désignations nationales.
+- Resolution 1267 | Elle repose sur une liste tenue par un comité de l'ONU.
+- Resolution 1540 | Elle porte sur la non-prolifération des armes auprès d'acteurs non étatiques.
+- Resolution 1718 | Elle vise la Corée du Nord.
+
+# A3
+A company with no employees receives an 8% "consulting fee" from a firm that has just won a public contract. Which predicate offence is most likely?
++ Bribery of a public official | La commission sans travail réel est le déguisement habituel du pot-de-vin.
+- Illegal wildlife trade | Aucun bien naturel ni document de transport.
+- Synthetic identity fraud | Aucune fausse identité n'apparaît.
+- Market manipulation | Aucun titre n'est échangé.
+
+# A3
+A customer aged 78 sends growing amounts to a person met online, then applies for a loan to send more. What is the most likely typology?
++ Romance scam | Lien affectif, montants croissants, emprunt pour continuer.
+- Structuring to avoid reporting | Les montants croissent, ils ne sont pas calés sous un seuil.
+- Funnel account activity | La cliente est la victime, son compte ne reçoit pas de dépôts dispersés.
+- Tax evasion through undisclosed gifts | Rien n'indique une volonté de cacher un revenu.
+
+# A3
+What is the key difference between human trafficking and human smuggling?
++ Trafficking is about exploitation; smuggling is about borders. | La traite peut exister sans aucune frontière.
+- Trafficking always requires crossing a border; smuggling never does. | C'est l'inverse qui est le plus proche de la vérité.
+- Trafficking concerns goods; smuggling concerns persons. | Les deux notions concernent ici des personnes.
+- Trafficking is a civil matter; smuggling is a criminal matter. | Les deux sont des infractions pénales.
+
+# A4
+Which TWO facts suggest an attempt to evade sanctions? (Choose two.)
++ A tanker switches off its transponder and changes its name. | Maquillage de navire classique.
++ A new trading company appears right after export restrictions and grows at once. | La date et la croissance suggèrent un détour.
+- A customer asks for a copy of last year's account statements. | Demande banale.
+- A long-standing exporter updates its registered address after moving offices. | Changement normal, facile à vérifier.
+
+# A5
+A new account receives transfers from five strangers and is emptied within an hour, leaving 5% behind. The holder says an online employer hired him to "process payments". He is most likely:
++ an unwitting or witting money mule. | La commission de 5 % et l'« emploi » sont typiques.
+- a hawaladar operating with a proper license. | Rien ne montre une activité de transfert autorisée.
+- the beneficial owner of the employer. | Il exécute, il ne contrôle pas.
+- a politically exposed person. | Aucune fonction publique n'est mentionnée.
+
+# A5
+A customer exchanges large quantities of small, worn banknotes for high-denomination notes. What is this called?
++ Refining | Grosses coupures : même valeur, dix fois moins de volume.
+- Smurfing | Il faudrait plusieurs déposants et des montants fractionnés.
+- Stripping | On efface des informations d'un paiement.
+- Peeling | La chaîne d'épluchage concerne les crypto-actifs.
+
+# A6
+Which institution may a bank never accept as a correspondent customer?
++ A shell bank with no physical presence or supervised affiliation | Interdiction absolue de la recommandation 13.
+- A small bank in a country on the FATF grey list | Vigilance renforcée si le risque le justifie, pas interdiction.
+- A foreign bank that itself has politically exposed customers | Presque toutes les banques en ont.
+- A bank that uses Swift messages for its payments | C'est le cas de la plupart.
+
+# A6
+A bank decides to close the accounts of all money transmitters, without reviewing any of them. What is this called?
++ Wholesale de-risking | On évite le risque en bloc au lieu de le gérer.
+- A risk-based approach | Elle suppose un examen au cas par cas.
+- Nested correspondent banking | Ce sont des banques cachées derrière la banque cliente.
+- Financial inclusion | C'est l'inverse : ouvrir l'accès aux services financiers.
+
+# A7
+Which feature of a prepaid card increases risk the most?
++ Anonymous, reloadable in cash, and usable abroad | L'anonymat, le rechargement et la portée se cumulent.
+- Limited to one gym chain and capped at EUR 50 | Usage et montant très restreints.
+- Issued to a verified payroll customer with a monthly cap | Titulaire connu et plafond.
+- Linked to an account at the same bank and used only at home | Traçable et limitée.
+
+# A7
+Under the FATF travel rule, what must an intermediary institution do with originator information?
++ Keep it with the payment as it moves along | Son rôle est de transmettre sans perte.
+- Verify it again directly with the original customer | Elle ne connaît pas ce client.
+- Delete it in order to protect the customer's privacy | C'est exactement ce qui est interdit.
+- Send it only to the financial intelligence unit | L'information doit suivre le paiement jusqu'à la dernière banque.
+
+# A8
+Which product is LEAST attractive to a money launderer?
++ Term life insurance with no cash value | Rien à racheter, donc rien à récupérer proprement.
+- A single-premium annuity with a free-look period | Remboursement intégral possible : idéal pour lui.
+- A brokerage account funded and emptied without trading | C'est un compte de transit.
+- Bearer shares, where the law still allows them | Le porteur est propriétaire, sans trace.
+
+# A9
+An importer pays USD 900,000 for goods worth USD 90,000. What is the effect?
++ Money leaves the importer's country as a trade payment. | Surfacturation : la différence est un transfert vers l'exportateur.
+- Value enters the importer's country hidden inside the goods. | Ce serait une sous-facturation.
+- The exporter suffers a loss and finances the importer's crime. | L'exportateur reçoit beaucoup trop, il ne perd rien.
+- Nothing moves, because customs duties cover the difference. | Les droits de douane ne compensent pas un prix faux.
+
+# A9
+Why does open-account trade limit what a bank can see?
++ The bank sees a payment, but rarely the trade documents. | Un virement et un libellé, rien d'autre.
+- The bank guarantees payment and keeps every document secret. | C'est plutôt la logique d'une lettre de crédit, et sans secret.
+- The goods are always inspected by the bank's own engineers. | Une banque n'inspecte pas les cargaisons.
+- The parties are forbidden to share their invoices with the bank. | La banque peut les demander ; simplement, elle ne les reçoit pas d'office.
+
+# A10
+A buyer pays extra for a company incorporated nine years ago that has never traded. Why?
++ Its age creates an appearance of credibility. | C'est l'intérêt d'une shelf company.
+- Its past profits can be distributed immediately. | Elle n'a jamais eu d'activité.
+- Its employees bring experience in the sector. | Elle n'a pas d'employés.
+- Its listing on an exchange makes it transparent. | Rien n'indique une cotation.
+
+# A11
+A shell company buys a luxury apartment without a mortgage and refuses to name its owner. Which TWO concerns arise? (Choose two.)
++ Integration of illicit funds into a stable asset | L'immobilier est un terrain classique d'intégration.
++ Concealment of the beneficial owner | La société cache la personne physique.
+- Structuring through small cash deposits | Aucun dépôt fractionné n'est décrit.
+- Manipulation of a listed share price | Aucun titre coté.
+
+# A12
+An exchange receives coins that passed through a mixer an hour earlier. What is the best first response?
++ Treat it as a red flag and review the customer and the source of funds. | Un signal d'alerte appelle une analyse, ni l'oubli ni la condamnation.
+- Conclude that the coins are stolen and transfer them to the police. | Rien ne le prouve, et la plateforme ne peut pas en disposer ainsi.
+- Ignore it, because blockchain transfers cannot be traced after a mixer. | L'analyse reste souvent possible, et le passage lui-même est une information.
+- Tell the customer that a suspicious activity report will be filed. | Prévenir le client est interdit.

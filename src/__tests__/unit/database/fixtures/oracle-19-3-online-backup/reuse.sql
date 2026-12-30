@@ -1,0 +1,14 @@
+create tablespace zt datafile '/opt/oracle/oradata/ORCL/zt1.dbf' size 5m;
+drop tablespace zt;
+create tablespace zt datafile '/opt/oracle/oradata/ORCL/zt1.dbf' size 5m;
+create tablespace zt datafile '/opt/oracle/oradata/ORCL/zt1.dbf' size 5m reuse;
+alter tablespace zt add datafile '/opt/oracle/oradata/ORCL/zt1.dbf' size 5m;
+alter tablespace zt add datafile '/opt/oracle/oradata/ORCL/zt1.dbf' size 5m reuse;
+drop tablespace zt;
+create tablespace zt datafile '/opt/oracle/oradata/ORCL/zt1.dbf' reuse;
+create tablespace zu datafile '/opt/oracle/oradata/ORCL/zu1.dbf' size 5m reuse autoextend on next 1m maxsize 10m;
+create tablespace zv datafile '/opt/oracle/oradata/ORCL/zv1.dbf' size 5m autoextend on reuse;
+alter tablespace zu add datafile '/opt/oracle/oradata/ORCL/users01.dbf' size 5m reuse;
+drop tablespace zu including contents and datafiles;
+drop tablespace zt including contents and datafiles;
+drop tablespace zv including contents and datafiles;

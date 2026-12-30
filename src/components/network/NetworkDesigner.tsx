@@ -19,31 +19,35 @@ import { Toolbar } from './Toolbar';
 import { HelpDialog } from './HelpDialog';
 import { SettingsDialog } from '@/components/settings';
 import { SaveTopologyDialog } from './SaveTopologyDialog';
-import { useIdlePlatformPreload } from './useIdlePlatformPreload';
+import { useWorkspacePreparation } from './useWorkspacePreparation';
+import { loadTerminalModal } from './loadTerminalModal';
 import { ExportImageDialog } from './ExportImageDialog';
 import { OpenTopologyDialog } from './OpenTopologyDialog';
 import { ConfirmDialog } from './ConfirmDialog';
 import { MessageDialog } from './MessageDialog';
+import { TopologyWorkNotice, type TopologyWork } from './TopologyWorkNotice';
 import { TerminalTaskbar } from './MinimizedTerminals';
 import { PanelLeftClose, PanelLeftOpen, PanelRightClose, PanelRightOpen } from 'lucide-react';
 import type { Equipment } from '@/network/equipment/Equipment';
+import { useCommitAgainOn } from '@/hooks/useCommitAgainOn';
 import { useNetworkStore } from '@/store/networkStore';
 import { getLocale, translate } from '@/i18n';
 import { useLocale } from '@/i18n/useLocale';
 import { saveTopologyToBrowser, loadTopologyFromBrowser } from '@/store/localStorageTopology';
 import { loadTopologySerializer } from '@/store/loadTopologySerializer';
+import type { TopologyExport } from '@/store/topologySerializer';
 import { cn } from '@/lib/utils';
 import { lazyTerminalManager } from '@/terminal/lazyTerminalManager';
 import { reportChunkFailure } from '@/deploymentSkewBrowser';
 
-const TerminalModal = lazy(() => import('./TerminalModal').then((module) => ({ default: module.TerminalModal })));
+const TerminalModal = lazy(() => loadTerminalModal().then((module) => ({ default: module.TerminalModal })));
 
 /** Available tiling layout modes */
 export type TileLayout = 'stack' | 'split-h' | 'split-v' | 'grid' | 'master-stack';
 
 export function NetworkDesigner() {
   const { t } = useLocale();
-  useIdlePlatformPreload();
+  useWorkspacePreparation();
   const [projectName, setProjectName] = useState('My Network');
   const [leftCollapsed, setLeftCollapsed] = useState(false);
   const [rightCollapsed, setRightCollapsed] = useState(false);
@@ -73,8 +77,11 @@ export function NetworkDesigner() {
   const [importConfirmOpen, setImportConfirmOpen] = useState(false);
   const [exportImageOpen, setExportImageOpen] = useState(false);
   const [message, setMessage] = useState<{ title: string; description: string } | null>(null);
+  const [topologyWork, setTopologyWork] = useState<TopologyWork | null>(null);
+  const endTopologyWork = useCallback((ended: TopologyWork) => setTopologyWork(current => (current === ended ? null : current)), []);
 
-  const { getDevices, clearAll, replaceTopology, deviceInstances, connections } = useNetworkStore();
+  const { getDevices, clearAll, replaceTopology, drawOpeningTopology, endOpening, deviceInstances, connections } = useNetworkStore();
+  useCommitAgainOn(deviceInstances);
   const devices = getDevices();
   const undo = useNetworkStore(s => s.undo);
   const redo = useNetworkStore(s => s.redo);
@@ -94,20 +101,31 @@ export function NetworkDesigner() {
   // Export/Import both hand back a file that only captures configurable
   // device state, not live sessions/protocol state — surfaced up front
   // via a confirm dialog rather than silently, per rapport 09 item #55.
+  const writeTopology = useCallback(async (name: string, deliver: (topology: TopologyExport) => void | Promise<void>, failure: 'designer.exportFailed' | 'designer.saveFailed') => {
+    setTopologyWork('writing');
+    try {
+      const { exportTopologyAside } = await loadTopologySerializer();
+      await deliver(await exportTopologyAside(name, deviceInstances, connections, { moment: 'timePasses' }));
+    } catch (err) {
+      setMessage({ title: translate(getLocale(), failure), description: err instanceof Error ? err.message : String(err) });
+    } finally {
+      endTopologyWork('writing');
+    }
+  }, [deviceInstances, connections, endTopologyWork]);
+
   const runExport = useCallback(async () => {
-    const { exportTopology, downloadTopologyJSON } = await loadTopologySerializer();
-    const topology = exportTopology(projectName, deviceInstances, connections, { moment: 'timePasses' });
-    downloadTopologyJSON(topology);
-  }, [projectName, deviceInstances, connections]);
+    const { downloadTopologyJSON } = await loadTopologySerializer();
+    await writeTopology(projectName, downloadTopologyJSON, 'designer.exportFailed');
+  }, [projectName, writeTopology]);
 
   const handleExport = useCallback(() => setExportConfirmOpen(true), []);
   const handleExportImage = useCallback(() => setExportImageOpen(true), []);
 
-  const runImport = useCallback(async () => {
+  const openTopology = useCallback(async (read: () => Promise<TopologyExport>, failure: 'designer.importFailed' | 'designer.openFailed') => {
     try {
-      const { openTopologyFile, importTopology } = await loadTopologySerializer();
-      const data = await openTopologyFile();
-      const result = await importTopology(data);
+      const topology = await read();
+      const { importTopology } = await loadTopologySerializer();
+      const result = await importTopology(topology, drawOpeningTopology);
       replaceTopology(result.deviceInstances, result.connections);
       setProjectName(result.projectName);
       setMinimizedSessions(new Set());
@@ -115,11 +133,18 @@ export function NetworkDesigner() {
         setMessage({ title: translate(getLocale(), 'designer.importWarnings'), description: result.warnings.slice(0, 12).join('\n') });
       }
     } catch (err) {
-      if (err instanceof Error && err.message !== 'No file selected') {
-        setMessage({ title: translate(getLocale(), 'designer.importFailed'), description: err.message });
-      }
+      const description = err instanceof Error ? err.message : String(err);
+      if (description !== 'No file selected') setMessage({ title: translate(getLocale(), failure), description });
+    } finally {
+      endOpening();
+      endTopologyWork('opening');
     }
-  }, [replaceTopology]);
+  }, [replaceTopology, drawOpeningTopology, endOpening, endTopologyWork]);
+
+  const runImport = useCallback(() => openTopology(async () => {
+    const { openTopologyFile } = await loadTopologySerializer();
+    return openTopologyFile(() => setTopologyWork('opening'));
+  }, 'designer.importFailed'), [openTopology]);
 
   const handleImport = useCallback(() => {
     if (deviceInstances.size > 0) {
@@ -132,38 +157,19 @@ export function NetworkDesigner() {
   // ── Save / Open via localStorage — dialogs, not window.prompt ──
   const handleSave = useCallback(() => setSaveDialogOpen(true), []);
 
-  const handleSaveTopology = useCallback(async (name: string) => {
-    try {
-      const { exportTopology } = await loadTopologySerializer();
-      const topology = exportTopology(name, deviceInstances, connections, { moment: 'timePasses' });
-      await saveTopologyToBrowser(name, topology);
-      setProjectName(name);
-    } catch (err) {
-      setMessage({ title: translate(getLocale(), 'designer.saveFailed'), description: err instanceof Error ? err.message : String(err) });
-    }
-  }, [deviceInstances, connections]);
+  const handleSaveTopology = useCallback((name: string) => writeTopology(name, async (topology) => {
+    await saveTopologyToBrowser(name, topology);
+    setProjectName(name);
+  }, 'designer.saveFailed'), [writeTopology]);
 
   const handleOpen = useCallback(() => setOpenDialogOpen(true), []);
 
-  const handleOpenTopology = useCallback(async (name: string) => {
+  const handleOpenTopology = useCallback((name: string) => openTopology(async () => {
+    setTopologyWork('opening');
     const topology = await loadTopologyFromBrowser(name);
-    if (!topology) {
-      setMessage({ title: translate(getLocale(), 'designer.openFailed'), description: translate(getLocale(), 'designer.openCorrupted') });
-      return;
-    }
-    try {
-      const { importTopology } = await loadTopologySerializer();
-      const result = await importTopology(topology);
-      replaceTopology(result.deviceInstances, result.connections);
-      setProjectName(result.projectName);
-      setMinimizedSessions(new Set());
-      if (result.warnings.length > 0) {
-        setMessage({ title: translate(getLocale(), 'designer.importWarnings'), description: result.warnings.slice(0, 12).join('\n') });
-      }
-    } catch (err) {
-      setMessage({ title: translate(getLocale(), 'designer.openFailed'), description: err instanceof Error ? err.message : String(err) });
-    }
-  }, [replaceTopology]);
+    if (!topology) throw new Error(translate(getLocale(), 'designer.openCorrupted'));
+    return topology;
+  }, 'designer.openFailed'), [openTopology]);
 
   // ── Clear All: destructive, so ask first (Reset already does) ──
   const handleClearAll = useCallback(() => {
@@ -520,6 +526,7 @@ export function NetworkDesigner() {
         confirmLabel={t('designer.reset')}
         onConfirm={handleResetConfirmed}
       />
+      {topologyWork !== null && <TopologyWorkNotice work={topologyWork} />}
       <MessageDialog
         open={message !== null}
         onOpenChange={(o) => { if (!o) setMessage(null); }}

@@ -29,6 +29,14 @@ export function splitFileSpec(fs: WindowsFileSystem, cwd: string, spec: string):
   return { directory: parent, pattern: absolute.slice(lastSeparator + 1) };
 }
 
+export function entriesMatching(fs: WindowsFileSystem, cwd: string, target: string): string[] {
+  const spec = splitFileSpec(fs, cwd, target);
+  if (spec === null) return [];
+  if (spec.pattern === null) return [fs.canonicalPath(spec.directory)];
+  const matches = nameMatcher(spec.pattern);
+  return fs.listDirectory(spec.directory).filter(({ name }) => matches(name)).map(({ name }) => joinPath(spec.directory, name));
+}
+
 export function joinPath(directory: string, name: string): string {
   return directory.endsWith('\\') ? `${directory}${name}` : `${directory}\\${name}`;
 }

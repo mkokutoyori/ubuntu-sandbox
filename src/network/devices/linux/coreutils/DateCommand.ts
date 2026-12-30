@@ -129,7 +129,7 @@ export function runDate(args: readonly string[], timezone: string | undefined, h
   let at = host.nowMs;
   if (reference !== null) {
     const mtime = host.fileMtimeMs(reference);
-    if (mtime === null) return fail(`date: ${reference}: No such file or directory`);
+    if (mtime === null) return fail(`date: ${reference}: ${host.readRefusal?.(reference) ?? 'No such file or directory'}`);
     at = mtime;
   } else if (dateSpec !== null) {
     const parsed = parseDateSpec(dateSpec, host.nowMs, zone);

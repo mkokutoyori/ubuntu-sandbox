@@ -1,0 +1,17 @@
+# F3
+Une entreprise élit 4 administrateurs. Un actionnaire possède 1 000 actions, avec vote cumulatif. Combien de voix peut-il donner à un seul candidat ?
++ 4 000 | Il concentre toutes ses voix, une par action et par siège.
+- 1 000 | C'est le maximum par siège avec un vote classique.
+- 250 | On ne divise pas les voix entre les sièges.
+
+# F3
+La famille fondatrice fait acheter à l'entreprise, à prix élevé, un immeuble qui lui appartient. Quel conflit est en jeu ?
++ Entre actionnaires majoritaires et minoritaires | La famille s'enrichit aux dépens des autres propriétaires.
+- Entre actionnaires et créanciers | Les créanciers peuvent en souffrir, mais le transfert se fait d'abord entre actionnaires.
+- Entre clients et fournisseurs | L'opération ne les concerne pas directement.
+
+# F3
+Quelle forme de rémunération pousse le plus un dirigeant à prendre des risques excessifs ?
++ Un gros lot d'options d'achat d'actions | Il profite des hausses sans supporter les baisses.
+- Un salaire fixe élevé | Il pousserait plutôt à la prudence, pour garder sa place.
+- Des actions à conserver dix ans | Elles l'exposent aux baisses comme aux hausses.

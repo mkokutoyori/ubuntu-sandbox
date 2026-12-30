@@ -31,8 +31,8 @@ Ce sont des fichiers bien réels, sur le disque de `srv-ora` :
 
 ```console
 oracle@srv-ora:~$ ls -l /u01/app/oracle/archivelog
-total 548
--rw-r----- 1 oracle oinstall 559104 Dec 21 17:08 1_2_1252283503.dbf
+total 560
+-rw-r----- 1 oracle oinstall 569856 Dec 21 17:08 1_2_1252283503.dbf
 ```
 
 Un seul journal pour l'instant, celui du chapitre 4, et il ne pèse pas bien lourd.
@@ -98,15 +98,15 @@ List of Backup Sets
 
 BS Key  Size       Device Type Elapsed Time Completion Time
 ------- ---------- ----------- ------------ ---------------
-23      821.34K    DISK        00:00:01     21-DEC-26
+23      837.37K    DISK        00:00:01     21-DEC-26
         BP Key: 23   Status: AVAILABLE  Compressed: NO  Tag: TAG20261221T171059
         Piece Name: /sauvegardes/ORCL_20261221_0n5aicp3_1_1.bkp
 
   List of Archived Logs in backup set 23
   Thrd Seq     Low SCN    Low Time  Next SCN   Next Time
   ---- ------- ---------- --------- ---------- ---------
-  1    2       1000727    21-DEC-26 1000730    21-DEC-26
-  1    3       1000730    21-DEC-26 1000743    21-DEC-26
+  1    2       1000728    21-DEC-26 1000731    21-DEC-26
+  1    3       1000731    21-DEC-26 1000744    21-DEC-26
 ```
 
 Pour chaque jeu, la liste des journaux qu'il contient, avec leur intervalle de SCN : `Low SCN`, le numéro du premier changement que contient le journal, et `Next SCN`, celui du premier changement du journal suivant. Chaque journal couvre ainsi une tranche de l'histoire de la base, et les tranches se suivent sans trou. C'est grâce à ces numéros que RMAN saura, le jour d'une restauration, quels journaux rejouer.
@@ -468,10 +468,10 @@ Le répertoire des archives se remplit :
 
 ```console
 oracle@srv-ora:~$ ls -l /u01/app/oracle/archivelog
-total 840
--rw-r----- 1 oracle oinstall 283648 Dec 21 17:11 1_12_1252283503.dbf
--rw-r----- 1 oracle oinstall 283648 Dec 21 17:11 1_13_1252283503.dbf
--rw-r----- 1 oracle oinstall 283648 Dec 21 17:11 1_14_1252283503.dbf
+total 852
+-rw-r----- 1 oracle oinstall 289280 Dec 21 17:11 1_12_1252283503.dbf
+-rw-r----- 1 oracle oinstall 289280 Dec 21 17:11 1_13_1252283503.dbf
+-rw-r----- 1 oracle oinstall 289280 Dec 21 17:11 1_14_1252283503.dbf
 ```
 
 La commande qui fait tout le travail est celle de ce chapitre, sans la base :
@@ -520,9 +520,9 @@ Le disque de `srv-ora` est libéré. Côté `srv-sauv`, le morceau est arrivé :
 
 ```console
 root@srv-sauv:~# ls -lt /srv/sauvegardes | head -3
-total 7056836
+total 7056952
 -rw-r----- 1 oracle oinstall    9650176 Dec 21 17:11 c-1603570525-20261221-0a
--rw-r----- 1 oracle oinstall    1130696 Dec 21 17:11 ORCL_20261221_155aicqb_1_1.bkp
+-rw-r----- 1 oracle oinstall    1154044 Dec 21 17:11 ORCL_20261221_155aicqb_1_1.bkp
 ```
 
 ::: summary

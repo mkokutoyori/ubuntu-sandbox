@@ -44,6 +44,8 @@ export interface ICmdlet {
   /** Optional one-line summary surfaced by `Get-Help <Name>` / `Get-Command`. */
   readonly description?: string;
 
+  readonly relaysBlockOutput?: boolean;
+
   /**
    * Declares that each pipeline item's properties bind to this cmdlet's
    * own parameters by name, the way a real cmdlet's
@@ -69,6 +71,7 @@ export interface ICmdlet {
    * means only the common parameters complete.
    */
   readonly parameters?: readonly string[];
+  readonly dynamicParameters?: readonly string[];
   readonly closedParameterSet?: true;
   readonly parameterAliases?: Readonly<Record<string, string>>;
   /**
@@ -89,6 +92,8 @@ export interface ICmdlet {
   readonly reportsExitCode?: boolean;
 
   readonly switchParameters?: readonly string[];
+
+  readonly booleanParameters?: readonly string[];
 
   readonly supportsShouldProcess?: true;
 

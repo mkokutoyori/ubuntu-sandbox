@@ -15,11 +15,19 @@
  * - Real packet filtering with counter updates
  */
 
+import { XtablesAddresses, type ResolvedHosts } from './iptables/XtablesAddresses';
+import { XtablesCommandLine, type ExtensionVocabulary, type OptionArity, type XtablesCommand, type XtablesRequest } from './iptables/XtablesCommandLine';
+import { XtablesExit, XtablesReporter, type XtablesResult } from './iptables/XtablesFailure';
+import { xtablesHelp } from './iptables/XtablesHelp';
+import { ETC_PROTOCOLS } from './nss/SystemFiles';
 import { simulationNowMs } from '@/network/core/SystemClock';
 import { formatCtime } from './time/ctime';
 import { parseStateList } from './netfilter/ConntrackStates';
 import { rtListing, rtProblem } from './netfilter/Ip6tRt';
 import { applyConnmarkTarget, applyMarkTarget, isMarkMatch, isMarkTarget, markMatchText, markTargetListing, markTargetSave } from './netfilter/XtMark';
+import {
+  TCPMSS_PMTU_CHAINS, TCPMSS_TARGET_OPTIONS, settledTcpmssOptions, tcpmssDemand, tcpmssListing, tcpmssTargetProblem, type TcpMssDemand,
+} from './netfilter/XtTcpmss';
 import { LOG_FLAG_OPTIONS, LOG_TARGET_OPTIONS, logTargetProblem, xtLogInfo, xtLogListing, xtLogSave, type XtLogInfo } from './netfilter/XtLog';
 import type { IpsetManager } from './ipset/IpsetManager';
 import { policyMatchProblem, policyMatches, policyMatchText, type PolicyPath } from './netfilter/XtPolicy';
@@ -339,6 +347,7 @@ const TARGET_OPTIONS: Readonly<Record<string, readonly string[]>> = {
   DNAT: ['--to-destination', '--random', '--persistent'],
   SNAT: ['--to-source', '--random', '--random-fully', '--persistent'],
   REDIRECT: ['--to-ports', '--random'],
+  TCPMSS: TCPMSS_TARGET_OPTIONS,
   SET: ['--add-set', '--del-set', '--exist', '--timeout'],
   MARK: ['--set-mark', '--set-xmark', '--and-mark', '--or-mark', '--xor-mark'],
   CONNMARK: ['--set-mark', '--set-xmark', '--and-mark', '--or-mark', '--xor-mark', '--save-mark', '--restore-mark', '--nfmask', '--ctmask', '--mask'],
@@ -496,7 +505,7 @@ export type NatHookOutcome =
   | { readonly kind: 'accept'; readonly translation: NatTranslation | null; readonly error: ErrorTranslation | null };
 
 const TARGET_FLAG_OPTIONS: ReadonlySet<string> = new Set([
-  '--exist', '--random', '--random-fully', '--persistent', '--save-mark', '--restore-mark', ...LOG_FLAG_OPTIONS,
+  '--exist', '--random', '--random-fully', '--persistent', '--save-mark', '--restore-mark', '--clamp-mss-to-pmtu', ...LOG_FLAG_OPTIONS,
 ]);
 
 const LOOPBACK_ADDRESS = '127.0.0.1';
@@ -506,18 +515,27 @@ const NAT_PORT_PROTOCOLS: ReadonlySet<number> = new Set([IP_PROTO_TCP, IP_PROTO_
 type ChainOutcome = FirewallVerdict | NatResult;
 
 const VALID_TABLES = new Set<string>(['filter', 'nat', 'mangle', 'raw']);
+const ANY_PROTOCOL = 0;
+const IP_PROTO_MOBILITY = 135;
+
 const PROTOCOL_NUMBERS: Readonly<Record<string, number>> = {
   tcp: IP_PROTO_TCP, udp: IP_PROTO_UDP, icmp: IP_PROTO_ICMP,
   icmpv6: IP_PROTO_ICMPV6, 'ipv6-icmp': IP_PROTO_ICMPV6, udplite: IP_PROTO_UDPLITE,
+  mh: IP_PROTO_MOBILITY, 'ipv6-mh': IP_PROTO_MOBILITY, all: ANY_PROTOCOL,
 };
+
+const DECLARED_PROTOCOLS: ReadonlyMap<string, number> = new Map(ETC_PROTOCOLS.split('\n').flatMap((line) => {
+  const [name, number, ...aliases] = line.replace(/#.*$/, '').trim().split(/\s+/);
+  return number === undefined ? [] : [name, ...aliases].map((word) => [word, Number(number)] as const);
+}));
 
 function protocolNumberOf(text: string): number | null {
   if (Object.prototype.hasOwnProperty.call(PROTOCOL_NUMBERS, text)) return PROTOCOL_NUMBERS[text];
   if (/^\d+$/.test(text) && Number(text) <= 255) return Number(text);
-  return null;
+  return DECLARED_PROTOCOLS.get(text) ?? null;
 }
 const VALID_BUILTIN_POLICIES = new Set<string>(['ACCEPT', 'DROP']);
-const VALID_TARGETS = new Set<string>(['ACCEPT', 'DROP', 'REJECT', 'LOG', 'MASQUERADE', 'DNAT', 'SNAT', 'REDIRECT', 'RETURN', 'MARK', 'CONNMARK', 'NOTRACK', 'SET']);
+const VALID_TARGETS = new Set<string>(['ACCEPT', 'DROP', 'REJECT', 'LOG', 'MASQUERADE', 'DNAT', 'SNAT', 'REDIRECT', 'RETURN', 'MARK', 'CONNMARK', 'NOTRACK', 'SET', 'TCPMSS']);
 
 // Real netfilter's xt_nat hook mask (verified against a real `iptables`
 // binary, not assumed): DNAT/REDIRECT only take effect before a routing
@@ -544,17 +562,57 @@ export type IptablesServicePortResolver = (name: string, proto: string) => numbe
 
 export const IPTABLES_VERSION = '1.8.7';
 
+export interface XtablesInvocation {
+  readonly privileged?: boolean;
+  readonly hosts?: ResolvedHosts;
+  readonly report?: XtablesReporter;
+}
+
+export interface XtablesRestoreOptions {
+  readonly noflush?: boolean;
+  readonly counters?: boolean;
+  readonly testing?: boolean;
+  readonly onlyTable?: string;
+  readonly privileged?: boolean;
+}
+
+const PROTOCOL_OPTIONS: Readonly<Record<string, OptionArity>> = {
+  '--sport': 1, '--source-port': 1, '--dport': 1, '--destination-port': 1, '--syn': 0, '--tcp-flags': 2, '--tcp-option': 1,
+  '--icmp-type': 1, '--icmpv6-type': 1,
+};
+const TWO_ARGUMENT_TARGET_OPTIONS: ReadonlySet<string> = new Set(['--add-set', '--del-set']);
+const MAXIMUM_XTABLES_NAME = 29;
+const ANY_ADDRESS_WORD = 'any';
+const ADDRESS_OPTIONS: ReadonlySet<string> = new Set(['-s', '-d']);
+const NO_SUCH_NAME = 'No chain/target/match by that name';
+
+function targetOptionNamed(target: string, typed: string): string | null {
+  const allowed = TARGET_OPTIONS[target] ?? [];
+  if (allowed.includes(typed)) return typed;
+  const candidates = allowed.filter((name) => name.startsWith(typed));
+  return candidates.length === 1 ? candidates[0] : null;
+}
+
+const EXTENSION_VOCABULARY: ExtensionVocabulary = {
+  protocolArguments: (option) => PROTOCOL_OPTIONS[option] ?? null,
+  matchArguments: (typedModule, option) => {
+    const module = typedModule.toLowerCase();
+    const flags = MODULE_OPTIONS[module]?.[MODULE_OPTION_ALIASES[module]?.[option] ?? option];
+    return flags === undefined ? null : flags.includes('F') ? 0 : flags.includes('2') ? 2 : 1;
+  },
+  targetArguments: (target, option) => {
+    const name = targetOptionNamed(target, option);
+    return name === null ? null : TARGET_FLAG_OPTIONS.has(name) ? 0 : TWO_ARGUMENT_TARGET_OPTIONS.has(name) ? 2 : 1;
+  },
+  isTarget: (name) => VALID_TARGETS.has(name),
+  isTable: (name) => VALID_TABLES.has(name),
+};
+
 export type IptablesLogCallback = (info: XtLogInfo, pkt: PacketInfo, subject: object | undefined, mark: number) => void;
 
 export interface IptablesSaveStamp {
   readonly nowMs: number;
   readonly zone?: string;
-}
-
-export interface IptablesSaveResult {
-  readonly output: string;
-  readonly exitCode: number;
-  readonly file?: string;
 }
 
 export class LinuxIptablesManager {
@@ -584,6 +642,8 @@ export class LinuxIptablesManager {
   private lastMark: string | null = null;
 
   readonly family: 4 | 6;
+  private readonly report: XtablesReporter;
+  private readonly addresses: XtablesAddresses;
 
   constructor(
     vfs?: VirtualFileSystem,
@@ -594,6 +654,8 @@ export class LinuxIptablesManager {
     this.servicePort = opts?.servicePort ?? null;
     if (resolveService) this.resolveService = resolveService;
     this.family = opts?.family ?? 4;
+    this.report = new XtablesReporter(this.family === 6 ? 'ip6tables' : 'iptables', this.family, IPTABLES_VERSION);
+    this.addresses = new XtablesAddresses(this.family);
     this.ownerNames = opts?.ownerNames ?? null;
     this.ipsets = opts?.ipsets ?? null;
     this.connections = new ConnectionTracker(this.family);
@@ -667,6 +729,7 @@ export class LinuxIptablesManager {
   filterPacket(pkt: PacketInfo, subject?: object): FirewallVerdict {
     this.lastRejectWith = null;
     this.lastMark = null;
+    this.mssDemands = [];
     this.packetMark = pkt.mark ?? 0;
     const entry = subject === undefined ? this.connections.enter(pkt) : this.track(pkt, subject);
     const filterTable = this.tables.get('filter')!;
@@ -686,6 +749,11 @@ export class LinuxIptablesManager {
   }
 
   private evaluatedEntry: TrackedEntry | null = null;
+  private mssDemands: TcpMssDemand[] = [];
+
+  demandedMss(): readonly TcpMssDemand[] {
+    return this.mssDemands;
+  }
 
   private traverse(hooks: readonly (readonly ['raw' | 'mangle', string])[], pkt: PacketInfo, entry: TrackedEntry): 'drop' | null {
     for (const [tableName, chainName] of hooks) {
@@ -873,6 +941,9 @@ export class LinuxIptablesManager {
           case 'SET':
             this.applySetTarget(rule.targetOptions, pkt);
             continue;
+          case 'TCPMSS':
+            this.mssDemands.push(tcpmssDemand(rule.targetOptions));
+            continue;
           case 'NOTRACK': continue; // NOTRACK doesn't terminate
           default: continue;
         }
@@ -888,8 +959,9 @@ export class LinuxIptablesManager {
 
   private ruleMatchesPacket(rule: IptablesRule, pkt: PacketInfo, state: ConnectionState): boolean {
     // Protocol check
-    if (rule.protocol && rule.protocol !== 'all') {
-      const matches = pkt.protocol === (protocolNumberOf(rule.protocol) ?? -1);
+    const wantedProtocol = protocolNumberOf(rule.protocol) ?? ANY_PROTOCOL;
+    if (wantedProtocol !== ANY_PROTOCOL) {
+      const matches = pkt.protocol === wantedProtocol;
       if (rule.negProtocol ? matches : !matches) return false;
     }
 
@@ -1409,85 +1481,146 @@ export class LinuxIptablesManager {
   // COMMAND-LINE INTERFACE — iptables [-t table] <command>
   // ═══════════════════════════════════════════════════════════════════
 
-  execute(args: string[]): { output: string; exitCode: number } {
-    if (args.length === 0) return { output: this.showUsage(), exitCode: 2 };
+  saveProgram(): string { return `${this.report.program}-save`; }
 
-    // Parse -t table
-    let tableName: TableName = 'filter';
-    const a = [...args];
-    const tIdx = a.indexOf('-t');
-    if (tIdx !== -1 && tIdx + 1 < a.length) {
-      const t = a[tIdx + 1];
-      if (!VALID_TABLES.has(t)) {
-        return { output: `iptables v1.8.7 (nf_tables): can't initialize iptables table \`${t}': Table does not exist`, exitCode: 1 };
-      }
-      tableName = t as TableName;
-      a.splice(tIdx, 2);
+  restoreProgram(): string { return `${this.report.program}-restore`; }
+
+  isTable(name: string): boolean { return VALID_TABLES.has(name); }
+
+  hostNamesIn(args: readonly string[]): string[] {
+    let names: string[] = [];
+    try {
+      new XtablesCommandLine(args, this.report, EXTENSION_VOCABULARY).parse((words) => {
+        names = words.flatMap((word, at) => (ADDRESS_OPTIONS.has(words[at - 1]) ? this.addresses.namesIn(word) : []));
+      });
+    } catch (error) {
+      if (!(error instanceof XtablesExit)) throw error;
     }
+    return names;
+  }
 
-    for (let k = a.length - 1; k >= 0; k--) {
-      if (!['-w', '--wait', '-W', '--wait-interval'].includes(a[k])) continue;
-      a.splice(k, k + 1 < a.length && /^\d+$/.test(a[k + 1]) ? 2 : 1);
-    }
-
-    const table = this.tables.get(tableName)!;
-    if (a.length === 0) return { output: this.showUsage(), exitCode: 2 };
-
-    const cmd = a[0];
-    const rest = a.slice(1);
-
-    switch (cmd) {
-      case '-L': case '--list':       return this.cmdList(table, rest);
-      case '-S': case '--list-rules': return this.cmdListRules(table, rest);
-      case '-F': case '--flush':      return this.cmdFlush(table, rest);
-      case '-P': case '--policy':     return this.cmdPolicy(table, rest);
-      case '-A': case '--append':     return this.cmdAppend(table, rest);
-      case '-D': case '--delete':     return this.cmdDelete(table, rest);
-      case '-I': case '--insert':     return this.cmdInsert(table, rest);
-      case '-R': case '--replace':    return this.cmdReplace(table, rest);
-      case '-C': case '--check':      return this.cmdCheck(table, rest);
-      case '-N': case '--new-chain':  return this.cmdNewChain(table, rest);
-      case '-X': case '--delete-chain': return this.cmdDeleteChain(table, rest);
-      case '-E': case '--rename-chain': return this.cmdRenameChain(table, rest);
-      case '-Z': case '--zero':       return this.cmdZero(table, rest);
-      case '-V': case '--version':    return { output: this.banner, exitCode: 0 };
-      default:
-        return { output: `iptables v1.8.7 (nf_tables): unknown option "${cmd}"`, exitCode: 2 };
+  execute(args: readonly string[], { privileged = true, hosts = new Map(), report = this.report }: XtablesInvocation = {}): XtablesResult {
+    try {
+      let rules: IptablesRule[] = [];
+      const request = new XtablesCommandLine(args, report, EXTENSION_VOCABULARY).parse((words) => { rules = this.rulesFrom(words, hosts, report); });
+      return this.answer(request, rules, privileged, report);
+    } catch (error) {
+      if (error instanceof XtablesExit) return error.result;
+      throw error;
     }
   }
 
-  // ─── -L ────────────────────────────────────────────────────────
+  private answer(request: XtablesRequest, rules: readonly IptablesRule[], privileged: boolean, report: XtablesReporter): XtablesResult {
+    if (request === 'help') return { output: xtablesHelp(this.report.program, IPTABLES_VERSION), exitCode: 0 };
+    if ('versionInverted' in request) {
+      return { output: request.versionInverted ? `Not ${IPTABLES_VERSION} ;-)` : report.banner, exitCode: 0 };
+    }
+    if (request.verb === 'replace' && rules.length !== 1) throw report.parameter('Replacement rule does not specify a unique address');
+    if (!privileged) return report.notRoot();
+    return this.perform(request, rules, this.tables.get(request.table as TableName)!, report);
+  }
 
-  private cmdList(table: IptablesTable, args: string[]): { output: string; exitCode: number } {
-    let chainName = '';
-    let numeric = false, verbose = false, lineNumbers = false, exact = false;
+  private rulesFrom(words: readonly string[], hosts: ResolvedHosts, report: XtablesReporter): IptablesRule[] {
+    const operands = words.map((word, at) => (ADDRESS_OPTIONS.has(words[at - 1]) ? word : null));
+    const parsed = this.parseRule(words.map((word, at) => (operands[at] === null ? word : ANY_ADDRESS_WORD)));
+    if (typeof parsed === 'string') throw report.parameter(parsed);
+    const listed = (option: string): readonly string[] | null => {
+      const at = words.findIndex((word, index) => word === option && operands[index + 1] !== null && index + 1 < words.length);
+      return at < 0 ? null : this.addresses.parse(words[at + 1], hosts, report);
+    };
+    const sources = listed('-s');
+    const destinations = listed('-d');
+    if ((parsed.negSource && (sources?.length ?? 0) > 1) || (parsed.negDestination && (destinations?.length ?? 0) > 1)) {
+      throw report.parameter('! not allowed with multiple source or destination IP addresses');
+    }
+    const everyone = this.family === 6 ? '::/0' : '0.0.0.0/0';
+    const stored = (address: string, negated: boolean): string => (address === everyone && !negated ? '' : address);
+    return (sources ?? ['']).flatMap((source) => (destinations ?? ['']).map((destination) => ({
+      ...parsed, matches: [...parsed.matches], targetOptions: { ...parsed.targetOptions },
+      source: stored(source, parsed.negSource), destination: stored(destination, parsed.negDestination),
+    })));
+  }
 
-    for (const arg of args) {
-      const flags = /^-[nvx]+$/.test(arg) ? [...arg.slice(1)].map((c) => `-${c}`) : [arg];
-      for (const flag of flags) {
-        switch (flag) {
-          case '-n': case '--numeric': numeric = true; break;
-          case '-v': case '--verbose': verbose = true; break;
-          case '-x': case '--exact': exact = true; break;
-          case '--line-numbers': lineNumbers = true; break;
-          default: if (!flag.startsWith('-')) chainName = flag; break;
+  private perform(command: XtablesCommand, rules: readonly IptablesRule[], table: IptablesTable, report: XtablesReporter): XtablesResult {
+    const chain = table.chains.get(command.chain);
+    const done: XtablesResult = { output: '', exitCode: 0 };
+    switch (command.verb) {
+      case 'append':
+      case 'insert':
+      case 'replace':
+        return chain === undefined ? report.refused(NO_SUCH_NAME) : this.place(command, table, chain, rules, report);
+      case 'delete':
+      case 'check': {
+        if (chain === undefined) return report.refused(NO_SUCH_NAME);
+        for (const rule of rules) {
+          const at = chain.rules.findIndex((candidate) => this.rulesEqual(candidate, rule));
+          if (at < 0) return report.refused('Bad rule (does a matching rule exist in that chain?)');
+          if (command.verb === 'delete') chain.rules.splice(at, 1);
         }
+        return done;
       }
+      case 'deleteNumber':
+        if (chain === undefined) return report.refused(NO_SUCH_NAME);
+        if (command.ruleNumber > chain.rules.length) return report.refused('Index of deletion too big');
+        chain.rules.splice(command.ruleNumber - 1, 1);
+        return done;
+      case 'list': return this.afterwards(this.cmdList(table, chain, command), command, table);
+      case 'listRules': return this.afterwards(this.cmdListRules(table, chain, command), command, table);
+      case 'flush':
+        if (command.chain !== '' && chain === undefined) return report.refused(NO_SUCH_NAME);
+        for (const flushed of chain === undefined ? table.chains.values() : [chain]) flushed.rules = [];
+        return done;
+      case 'zero': case 'zeroRule': return this.zero(command, command.verb, table);
+      case 'newChain':
+        return this.createChain(table.name, command.chain) ? done : report.refused('Chain already exists');
+      case 'deleteChain': return this.cmdDeleteChain(table, command.chain);
+      case 'renameChain': return this.renameChain(table, chain, command.newName);
+      case 'setPolicy':
+        if (!VALID_BUILTIN_POLICIES.has(command.policy)) return report.badPolicy();
+        if (chain === undefined || chain.policy === null) return report.refused('Bad built-in chain name');
+        chain.policy = command.policy as BuiltinPolicy;
+        return done;
     }
+  }
 
+  private place(command: XtablesCommand, table: IptablesTable, chain: IptablesChain, rules: readonly IptablesRule[], report: XtablesReporter): XtablesResult {
+    const operation = command.verb === 'append' ? 'RULE_APPEND' : command.verb === 'insert' ? 'RULE_INSERT' : 'RULE_REPLACE';
+    const beyond = command.verb === 'insert' ? chain.rules.length + 1 : chain.rules.length;
+    if (command.verb !== 'append' && command.ruleNumber > beyond) {
+      return report.refused(command.verb === 'insert' ? 'Index of insertion too big' : 'Index of replacement too big');
+    }
+    for (const rule of rules) {
+      const reason = this.kernelObjection(table, chain.name, rule);
+      if (reason !== null) return report.kernelFailure(operation, reason, `rule in chain ${chain.name}`);
+    }
+    if (command.verb === 'append') chain.rules.push(...rules);
+    else chain.rules.splice(command.ruleNumber - 1, command.verb === 'replace' ? 1 : 0, ...(command.verb === 'insert' ? [...rules].reverse() : rules));
+    return { output: '', exitCode: 0 };
+  }
+
+  private kernelObjection(table: IptablesTable, chainName: string, rule: IptablesRule): string | null {
+    const { target } = rule;
+    if (target !== '' && !VALID_TARGETS.has(target) && !table.chains.has(target)) return 'No such file or directory';
+    const misplaced = this.natTargetMisplaced(table, chainName, target) || this.tcpResetMisplaced(rule)
+      || this.tcpmssMisplaced(rule, chainName) || this.protocolMatchMisplaced(rule);
+    return misplaced ? 'Invalid argument' : null;
+  }
+
+  private afterwards(listing: XtablesResult, command: XtablesCommand, table: IptablesTable): XtablesResult {
+    if (listing.exitCode !== 0 || command.alsoZeroes === null) return listing;
+    const zeroed = this.zero(command, command.alsoZeroes, table);
+    return zeroed.exitCode === 0 ? listing : { output: [listing.output, zeroed.output].filter(Boolean).join('\n'), exitCode: zeroed.exitCode };
+  }
+
+  private cmdList(table: IptablesTable, chain: IptablesChain | undefined, command: XtablesCommand): XtablesResult {
+    const { verbose, numeric, lineNumbers, exact } = command;
     const opts: ListFormat = { verbose, numeric, lineNumbers, exact };
-    if (chainName) {
-      const chain = table.chains.get(chainName);
-      if (!chain) return { output: 'iptables: No chain/target/match by that name.', exitCode: 1 };
-      return { output: this.fmtChainList(chain, table, opts), exitCode: 0 };
-    }
-
-    const parts: string[] = [];
-    for (const chain of table.chains.values()) {
-      if (parts.length > 0) parts.push('');
-      parts.push(this.fmtChainList(chain, table, opts));
-    }
-    return { output: parts.join('\n'), exitCode: 0 };
+    if (command.chain === '') return { output: this.listTable(table.name, opts), exitCode: 0 };
+    if (chain === undefined) return this.report.refused(NO_SUCH_NAME);
+    const listing = this.fmtChainList(chain, table, opts);
+    if (command.ruleNumber === 0) return { output: listing, exitCode: 0 };
+    const headerLines = 2;
+    return { output: listing.split('\n')[headerLines + command.ruleNumber - 1] ?? '', exitCode: 0 };
   }
 
   listTable(tableName: TableName, opts: ListFormat, chains?: readonly string[]): string {
@@ -1572,6 +1705,7 @@ export class LinuxIptablesManager {
     }
     const t = r.target === 'LOG' ? xtLogListing(xtLogInfo(r.targetOptions), numeric)
       : isMarkTarget(r.target) ? markTargetListing(r.target, r.targetOptions)
+      : r.target === 'TCPMSS' ? tcpmssListing(r.targetOptions)
       : r.natRange === null ? this.fmtTargetExtras(r.targetOptions) : natListing(r.target as NatTargetName, r.natRange);
     if (t) parts.push(t);
     return parts.length > 0 ? ' ' + parts.join(' ') : '';
@@ -1752,36 +1886,32 @@ export class LinuxIptablesManager {
 
   // ─── -S ────────────────────────────────────────────────────────
 
-  private cmdListRules(table: IptablesTable, args: string[]): { output: string; exitCode: number } {
-    const chainName = args.find(a => !a.startsWith('-'));
-    if (chainName) {
-      const chain = table.chains.get(chainName);
-      if (!chain) return { output: 'iptables: No chain/target/match by that name.', exitCode: 1 };
-      return { output: this.fmtChainRules(chain), exitCode: 0 };
+  private cmdListRules(table: IptablesTable, chain: IptablesChain | undefined, command: XtablesCommand): XtablesResult {
+    const { verbose, ruleNumber } = command;
+    if (command.chain !== '') {
+      if (chain === undefined) return this.report.refused(NO_SUCH_NAME);
+      const lines = this.fmtChainRuleLines(chain, verbose);
+      return { output: ruleNumber === 0 ? [this.fmtChainDeclaration(chain, verbose), ...lines].join('\n') : lines[ruleNumber - 1] ?? '', exitCode: 0 };
     }
-    const lines: string[] = [];
-    for (const chain of table.chains.values()) lines.push(this.fmtChainDeclaration(chain));
-    for (const chain of table.chains.values()) lines.push(...this.fmtChainRuleLines(chain));
-    return { output: lines.join('\n'), exitCode: 0 };
+    const chains = [...table.chains.values()];
+    const declared = chains.map((each) => this.fmtChainDeclaration(each, verbose));
+    return { output: [...declared, ...chains.flatMap((each) => this.fmtChainRuleLines(each, verbose))].join('\n'), exitCode: 0 };
   }
 
-  private fmtChainDeclaration(chain: IptablesChain): string {
-    return chain.policy !== null ? `-P ${chain.name} ${chain.policy}` : `-N ${chain.name}`;
+  private fmtChainDeclaration(chain: IptablesChain, counters: boolean): string {
+    if (chain.policy === null) return `-N ${chain.name}`;
+    return `-P ${chain.name} ${chain.policy}${counters ? ` -c ${chain.pkts} ${chain.bytes}` : ''}`;
   }
 
-  private fmtChainRuleLines(chain: IptablesChain): string[] {
-    return chain.rules.map((rule) => this.fmtRuleCmd('A', chain.name, rule));
-  }
-
-  private fmtChainRules(chain: IptablesChain): string {
-    return [this.fmtChainDeclaration(chain), ...this.fmtChainRuleLines(chain)].join('\n');
+  private fmtChainRuleLines(chain: IptablesChain, counters: boolean): string[] {
+    return chain.rules.map((rule) => this.fmtRuleCmd('A', chain.name, rule, counters));
   }
 
   private hostMasked(address: string): string {
     return address.includes('/') ? address : `${address}/${this.family === 6 ? 128 : 32}`;
   }
 
-  fmtRuleCmd(action: string, chainName: string, rule: IptablesRule): string {
+  fmtRuleCmd(action: string, chainName: string, rule: IptablesRule, counters = false): string {
     const p: string[] = [`-${action} ${chainName}`];
     if (rule.source)       { if (rule.negSource) p.push('!'); p.push(`-s ${this.hostMasked(rule.source)}`); }
     if (rule.destination)  { if (rule.negDestination) p.push('!'); p.push(`-d ${this.hostMasked(rule.destination)}`); }
@@ -1789,6 +1919,7 @@ export class LinuxIptablesManager {
     if (rule.outInterface) { if (rule.negOutInterface) p.push('!'); p.push(`-o ${rule.outInterface}`); }
     if (rule.protocol && rule.protocol !== 'all') { if (rule.negProtocol) p.push('!'); p.push(`-p ${rule.protocol}`); }
     if (rule.fragment !== '') p.push(rule.fragment === 'not' ? '! -f' : '-f');
+    if (counters) p.push(`-c ${rule.pkts} ${rule.bytes}`);
     const carrier = this.protocolModule(rule);
     if (carrier !== '') p.push(`-m ${carrier}`);
     if (rule.sport) p.push(`${rule.negSport ? '! ' : ''}--sport ${rule.sport}`);
@@ -1837,57 +1968,6 @@ export class LinuxIptablesManager {
 
   private quote(v: string): string { return v.includes(' ') ? `"${v}"` : v; }
 
-  // ─── -F ────────────────────────────────────────────────────────
-
-  private cmdFlush(table: IptablesTable, args: string[]): { output: string; exitCode: number } {
-    const cn = args.find(a => !a.startsWith('-'));
-    if (cn) {
-      const ch = table.chains.get(cn);
-      if (!ch) return { output: 'iptables: No chain/target/match by that name.', exitCode: 1 };
-      ch.rules = [];
-    } else {
-      for (const ch of table.chains.values()) ch.rules = [];
-    }
-    return { output: '', exitCode: 0 };
-  }
-
-  // ─── -P ────────────────────────────────────────────────────────
-
-  private cmdPolicy(table: IptablesTable, args: string[]): { output: string; exitCode: number } {
-    if (args.length < 2) return { output: 'iptables v1.8.7 (nf_tables): -P requires a chain and a policy', exitCode: 2 };
-    const [cn, pol] = args;
-    const ch = table.chains.get(cn);
-    if (!ch) return { output: 'iptables: No chain/target/match by that name.', exitCode: 1 };
-    if (ch.policy === null) return { output: `iptables: Can't set policy on user-defined chain \`${cn}'`, exitCode: 1 };
-    if (!VALID_BUILTIN_POLICIES.has(pol)) return { output: 'iptables v1.8.7 (nf_tables): Bad policy name. Try ACCEPT or DROP.', exitCode: 2 };
-    ch.policy = pol as BuiltinPolicy;
-    return { output: '', exitCode: 0 };
-  }
-
-  // ─── -A ────────────────────────────────────────────────────────
-
-  private cmdAppend(table: IptablesTable, args: string[]): { output: string; exitCode: number } {
-    if (args.length === 0) return { output: 'iptables v1.8.7 (nf_tables): -A requires a chain name', exitCode: 2 };
-    const cn = args[0];
-    const ch = table.chains.get(cn);
-    if (!ch) return { output: 'iptables: No chain/target/match by that name.', exitCode: 1 };
-    const r = this.parseRuleFor(cn, args.slice(1));
-    if ('exitCode' in r) return r;
-    // Validate target exists if it's a chain jump
-    if (r.target && !VALID_TARGETS.has(r.target) && !table.chains.has(r.target)) {
-      return { output: 'iptables: No chain/target/match by that name.', exitCode: 1 };
-    }
-    const natErr = this.natTargetChainError(table, cn, r.target, 'RULE_APPEND')
-      ?? this.structureError(r, cn, 'RULE_APPEND');
-    if (natErr) return { output: natErr, exitCode: 4 };
-    ch.rules.push(r);
-    return { output: '', exitCode: 0 };
-  }
-
-  private get banner(): string {
-    return `${this.family === 6 ? 'ip6tables' : 'iptables'} v${IPTABLES_VERSION} (nf_tables)`;
-  }
-
   private rejectWithError(rule: IptablesRule): string | null {
     if (rule.target !== 'REJECT') return null;
     const argument = rule.targetOptions['--reject-with'];
@@ -1895,194 +1975,74 @@ export class LinuxIptablesManager {
       this.withRejectDefault(rule);
       return null;
     }
-    if (argument === '') return this.parameterProblem('option "--reject-with" requires an argument');
+    if (argument === '') return 'option "--reject-with" requires an argument';
     const type = rejectTypeOf(this.family, argument);
-    if (type === null) return this.parameterProblem(`unknown reject type "${argument}"`);
+    if (type === null) return `unknown reject type "${argument}"`;
     rule.targetOptions['--reject-with'] = type.name;
     return null;
   }
 
-  private structureError(
-    rule: IptablesRule, chainName: string, op: 'RULE_APPEND' | 'RULE_INSERT' | 'RULE_REPLACE',
-  ): string | null {
-    return this.tcpResetError(rule, chainName, op) ?? this.protocolMatchError(rule, chainName, op);
-  }
-
-  private protocolMatchError(
-    rule: IptablesRule, chainName: string, op: 'RULE_APPEND' | 'RULE_INSERT' | 'RULE_REPLACE',
-  ): string | null {
-    if (rule.protocolMatch === '') return null;
+  private protocolMatchMisplaced(rule: IptablesRule): boolean {
+    if (rule.protocolMatch === '') return false;
     const wanted = { tcp: IP_PROTO_TCP, udp: IP_PROTO_UDP, icmp: IP_PROTO_ICMP, icmp6: IP_PROTO_ICMPV6 }[rule.protocolMatch];
-    const protocol = rule.negProtocol ? null : protocolNumberOf(rule.protocol);
-    return protocol === wanted ? null : `${this.banner}:  ${op} failed (Invalid argument): rule in chain ${chainName}`;
+    return (rule.negProtocol ? null : protocolNumberOf(rule.protocol)) !== wanted;
   }
 
-  private tcpResetError(
-    rule: IptablesRule, chainName: string, op: 'RULE_APPEND' | 'RULE_INSERT' | 'RULE_REPLACE',
-  ): string | null {
-    const argument = rule.target === 'REJECT' ? rule.targetOptions['--reject-with'] : undefined;
-    if (argument === undefined || !answersWithTcpReset(this.family, argument)) return null;
+  private tcpmssMisplaced(rule: IptablesRule, chainName: string): boolean {
+    if (rule.target !== 'TCPMSS') return false;
     const onlyTcp = !rule.negProtocol && protocolNumberOf(rule.protocol) === IP_PROTO_TCP;
-    return onlyTcp ? null : `${this.banner}:  ${op} failed (Invalid argument): rule in chain ${chainName}`;
+    const pathKnown = tcpmssDemand(rule.targetOptions) !== 'path-mtu' || TCPMSS_PMTU_CHAINS.includes(chainName)
+      || !TABLE_BUILTIN_CHAINS.mangle.includes(chainName);
+    return !(onlyTcp && pathKnown);
   }
 
-  /**
-   * Reject a nat-table target in a built-in chain its real netfilter hook
-   * mask doesn't cover (see NAT_TARGET_HOOKS) — e.g. `-A INPUT -j DNAT`.
-   * A jump into a user-defined chain isn't traced back to which built-in
-   * chain(s) can reach it, so only direct rules on a built-in chain are
-   * checked here, matching the scope already accepted elsewhere in this
-   * manager for chain-reachability analysis.
-   */
-  private natTargetChainError(
-    table: IptablesTable, chainName: string, target: string,
-    op: 'RULE_APPEND' | 'RULE_INSERT' | 'RULE_REPLACE',
-  ): string | null {
-    const refusal = `${this.banner}:  ${op} failed (Invalid argument): rule in chain ${chainName}`;
+  private tcpResetMisplaced(rule: IptablesRule): boolean {
+    const argument = rule.target === 'REJECT' ? rule.targetOptions['--reject-with'] : undefined;
+    if (argument === undefined || !answersWithTcpReset(this.family, argument)) return false;
+    return rule.negProtocol || protocolNumberOf(rule.protocol) !== IP_PROTO_TCP;
+  }
+
+  private natTargetMisplaced(table: IptablesTable, chainName: string, target: string): boolean {
     const requiredTable = TARGET_TABLE[target];
-    if (requiredTable !== undefined && requiredTable !== table.name) return refusal;
+    if (requiredTable !== undefined && requiredTable !== table.name) return true;
     const allowedChains = NAT_TARGET_HOOKS[target];
-    if (!allowedChains) return null;
-    if (!TABLE_BUILTIN_CHAINS.nat.includes(chainName)) return null;
-    if (allowedChains.includes(chainName)) return null;
-    return refusal;
+    return allowedChains !== undefined && TABLE_BUILTIN_CHAINS.nat.includes(chainName) && !allowedChains.includes(chainName);
   }
 
-  // ─── -D ────────────────────────────────────────────────────────
+  private cmdDeleteChain(table: IptablesTable, name: string): XtablesResult {
+    const chain = table.chains.get(name);
+    if (name !== '' && chain === undefined) return this.report.refused(NO_SUCH_NAME);
+    if (chain !== undefined && chain.policy !== null) return this.report.invalid();
+    const doomed = chain === undefined ? [...table.chains.values()].filter((each) => each.policy === null) : [chain];
+    const busy = doomed.find((each) => each.rules.length > 0 || this.countRefs(each.name, table) > 0);
+    if (busy !== undefined) return this.report.kernelFailure('CHAIN_USER_DEL', 'Device or resource busy', `chain ${busy.name}`);
+    for (const each of doomed) table.chains.delete(each.name);
+    return { output: '', exitCode: 0 };
+  }
 
-  private cmdDelete(table: IptablesTable, args: string[]): { output: string; exitCode: number } {
-    if (args.length < 2) return { output: 'iptables v1.8.7 (nf_tables): -D requires a chain and rule specification or number', exitCode: 2 };
-    const cn = args[0];
-    const ch = table.chains.get(cn);
-    if (!ch) return { output: 'iptables: No chain/target/match by that name.', exitCode: 1 };
+  private renameChain(table: IptablesTable, chain: IptablesChain | undefined, newName: string): XtablesResult {
+    if (table.chains.has(newName)) return this.report.refused('File exists');
+    if (chain === undefined) return this.report.refused(NO_SUCH_NAME);
+    if (chain.policy !== null) return { output: `${this.report.program}: Can't rename built-in chain.`, exitCode: 1 };
+    const former = chain.name;
+    chain.name = newName;
+    table.chains = new Map([...table.chains.values()].map((each) => [each.name, each]));
+    for (const each of table.chains.values()) for (const rule of each.rules) if (rule.target === former) rule.target = newName;
+    return { output: '', exitCode: 0 };
+  }
 
-    // Delete by number
-    if (args.length === 2 && /^\d+$/.test(args[1])) {
-      const num = parseInt(args[1]);
-      if (num < 1 || num > ch.rules.length) return { output: 'iptables: Index of deletion too big.', exitCode: 1 };
-      ch.rules.splice(num - 1, 1);
+  private zero(command: XtablesCommand, scope: 'zero' | 'zeroRule', table: IptablesTable): XtablesResult {
+    const chain = table.chains.get(command.chain);
+    if (command.chain !== '' && chain === undefined) return this.report.refused(NO_SUCH_NAME);
+    if (scope === 'zeroRule') {
+      const rule = chain?.rules[command.ruleNumber - 1];
+      if (rule !== undefined) Object.assign(rule, { pkts: 0, bytes: 0 });
       return { output: '', exitCode: 0 };
     }
-
-    // Delete by specification
-    const spec = this.parseRuleFor(cn, args.slice(1));
-    if ('exitCode' in spec) return spec;
-    const idx = ch.rules.findIndex(r => this.rulesEqual(r, spec));
-    if (idx === -1) return { output: 'iptables: Bad rule (does a matching rule exist in that chain?).', exitCode: 1 };
-    ch.rules.splice(idx, 1);
-    return { output: '', exitCode: 0 };
-  }
-
-  // ─── -I ────────────────────────────────────────────────────────
-
-  private cmdInsert(table: IptablesTable, args: string[]): { output: string; exitCode: number } {
-    if (args.length === 0) return { output: 'iptables v1.8.7 (nf_tables): -I requires a chain name', exitCode: 2 };
-    const cn = args[0];
-    const ch = table.chains.get(cn);
-    if (!ch) return { output: 'iptables: No chain/target/match by that name.', exitCode: 1 };
-
-    let pos = 1;
-    let ruleArgs: string[];
-    if (args.length > 1 && /^\d+$/.test(args[1])) {
-      pos = parseInt(args[1]);
-      ruleArgs = args.slice(2);
-    } else {
-      ruleArgs = args.slice(1);
-    }
-
-    const r = this.parseRuleFor(cn, ruleArgs);
-    if ('exitCode' in r) return r;
-    const natErrI = this.natTargetChainError(table, cn, r.target, 'RULE_INSERT')
-      ?? this.structureError(r, cn, 'RULE_INSERT');
-    if (natErrI) return { output: natErrI, exitCode: 4 };
-    ch.rules.splice(Math.min(pos - 1, ch.rules.length), 0, r);
-    return { output: '', exitCode: 0 };
-  }
-
-  // ─── -R ────────────────────────────────────────────────────────
-
-  private cmdReplace(table: IptablesTable, args: string[]): { output: string; exitCode: number } {
-    if (args.length < 3) return { output: 'iptables v1.8.7 (nf_tables): -R requires a chain, rule number, and rule specification', exitCode: 2 };
-    const cn = args[0];
-    const ch = table.chains.get(cn);
-    if (!ch) return { output: 'iptables: No chain/target/match by that name.', exitCode: 1 };
-    const num = parseInt(args[1]);
-    if (isNaN(num) || num < 1 || num > ch.rules.length) return { output: 'iptables: Index of replacement too big.', exitCode: 1 };
-    const r = this.parseRuleFor(cn, args.slice(2));
-    if ('exitCode' in r) return r;
-    const natErrR = this.natTargetChainError(table, cn, r.target, 'RULE_REPLACE')
-      ?? this.structureError(r, cn, 'RULE_REPLACE');
-    if (natErrR) return { output: natErrR, exitCode: 4 };
-    ch.rules[num - 1] = r;
-    return { output: '', exitCode: 0 };
-  }
-
-  // ─── -C ────────────────────────────────────────────────────────
-
-  private cmdCheck(table: IptablesTable, args: string[]): { output: string; exitCode: number } {
-    if (args.length < 2) return { output: 'iptables v1.8.7 (nf_tables): -C requires a chain and rule specification', exitCode: 2 };
-    const cn = args[0];
-    const ch = table.chains.get(cn);
-    if (!ch) return { output: 'iptables: No chain/target/match by that name.', exitCode: 1 };
-    const spec = this.parseRuleFor(cn, args.slice(1));
-    if ('exitCode' in spec) return spec;
-    if (!ch.rules.some(r => this.rulesEqual(r, spec))) {
-      return { output: 'iptables: Bad rule (does a matching rule exist in that chain?).', exitCode: 1 };
-    }
-    return { output: '', exitCode: 0 };
-  }
-
-  // ─── -N ────────────────────────────────────────────────────────
-
-  private cmdNewChain(table: IptablesTable, args: string[]): { output: string; exitCode: number } {
-    if (args.length === 0) return { output: 'iptables v1.8.7 (nf_tables): -N requires a chain name', exitCode: 2 };
-    if (table.chains.has(args[0])) return { output: 'iptables: Chain already exists.', exitCode: 1 };
-    table.chains.set(args[0], { name: args[0], policy: null, rules: [], pkts: 0, bytes: 0 });
-    return { output: '', exitCode: 0 };
-  }
-
-  // ─── -X ────────────────────────────────────────────────────────
-
-  private cmdDeleteChain(table: IptablesTable, args: string[]): { output: string; exitCode: number } {
-    if (args.length === 0) {
-      const del: string[] = [];
-      for (const [n, c] of table.chains) if (c.policy === null && c.rules.length === 0) del.push(n);
-      for (const n of del) table.chains.delete(n);
-      return { output: '', exitCode: 0 };
-    }
-    const err = this.deleteChain(table.name, args[0]);
-    if (err) {
-      if (err.includes('built-in')) return { output: `iptables: ${err}`, exitCode: 1 };
-      return { output: `iptables: ${err}.`, exitCode: 1 };
-    }
-    return { output: '', exitCode: 0 };
-  }
-
-  // ─── -E ────────────────────────────────────────────────────────
-
-  private cmdRenameChain(table: IptablesTable, args: string[]): { output: string; exitCode: number } {
-    if (args.length < 2) return { output: 'iptables v1.8.7 (nf_tables): -E requires old and new chain names', exitCode: 2 };
-    const [oldN, newN] = args;
-    const ch = table.chains.get(oldN);
-    if (!ch) return { output: 'iptables: No chain/target/match by that name.', exitCode: 1 };
-    if (ch.policy !== null) return { output: "iptables: Can't rename built-in chain.", exitCode: 1 };
-    if (table.chains.has(newN)) return { output: 'iptables: File exists.', exitCode: 1 };
-    table.chains.delete(oldN);
-    ch.name = newN;
-    table.chains.set(newN, ch);
-    for (const c of table.chains.values()) for (const r of c.rules) if (r.target === oldN) r.target = newN;
-    return { output: '', exitCode: 0 };
-  }
-
-  // ─── -Z ────────────────────────────────────────────────────────
-
-  private cmdZero(table: IptablesTable, args: string[]): { output: string; exitCode: number } {
-    const cn = args.find(a => !a.startsWith('-'));
-    const chains = cn ? [table.chains.get(cn)].filter(Boolean) as IptablesChain[] : [...table.chains.values()];
-    if (cn && !table.chains.has(cn)) return { output: 'iptables: No chain/target/match by that name.', exitCode: 1 };
-    for (const ch of chains) {
-      ch.pkts = 0; ch.bytes = 0;
-      for (const r of ch.rules) { r.pkts = 0; r.bytes = 0; }
+    for (const each of chain === undefined ? table.chains.values() : [chain]) {
+      each.pkts = 0;
+      each.bytes = 0;
+      for (const rule of each.rules) Object.assign(rule, { pkts: 0, bytes: 0 });
     }
     return { output: '', exitCode: 0 };
   }
@@ -2091,7 +2051,7 @@ export class LinuxIptablesManager {
   // iptables-save / iptables-restore
   // ═══════════════════════════════════════════════════════════════════
 
-  executeSave(stamp?: IptablesSaveStamp, options: { table?: TableName; counters?: boolean } = {}): string {
+  executeSave(stamp?: IptablesSaveStamp, options: { table?: string; counters?: boolean } = {}): string {
     const program = this.saveProgram();
     const when = stamp === undefined ? null : formatCtime(new Date(stamp.nowMs), stamp.zone);
     const lines: string[] = [];
@@ -2117,101 +2077,64 @@ export class LinuxIptablesManager {
     return lines.join('\n');
   }
 
-  executeSaveCommand(args: readonly string[], stamp: IptablesSaveStamp): IptablesSaveResult {
-    const program = this.saveProgram();
-    const lookAtManual = `Look at manual page \`${program}.8' for more information.`;
-    let table: TableName | undefined;
-    let counters = false;
-    let file: string | undefined;
-    for (let i = 0; i < args.length; i++) {
-      const arg = args[i];
-      if (arg === '-c' || arg === '--counters') { counters = true; continue; }
-      if (arg === '-V' || arg === '--version') return { output: `${program} v${IPTABLES_VERSION} (nf_tables)`, exitCode: 0 };
-      if (arg === '-t' || arg === '--table' || arg === '-f' || arg === '--file') {
-        const value = args[i + 1];
-        if (value === undefined) {
-          const option = arg.startsWith('--') ? `'${arg}'` : `-- '${arg.slice(1)}'`;
-          return { output: `${program}: option requires an argument ${option}\n${lookAtManual}`, exitCode: 1 };
-        }
-        i += 1;
-        if (arg === '-t' || arg === '--table') {
-          if (!VALID_TABLES.has(value)) return { output: `Table \`${value}' does not exist`, exitCode: 1 };
-          table = value as TableName;
-        } else {
-          file = value;
-        }
-        continue;
-      }
-      if (arg.startsWith('--')) return { output: `${program}: unrecognized option '${arg}'\n${lookAtManual}`, exitCode: 1 };
-      if (arg.startsWith('-') && arg.length > 1) return { output: `${program}: invalid option -- '${arg[1]}'\n${lookAtManual}`, exitCode: 1 };
-      return { output: 'Unknown arguments found on commandline', exitCode: 1 };
-    }
-    return { output: this.executeSave(stamp, { table, counters }), exitCode: 0, file };
-  }
-
-  private saveProgram(): string {
-    return this.family === 6 ? 'ip6tables-save' : 'iptables-save';
-  }
-
-  private restoreProgram(): string {
-    return this.family === 6 ? 'ip6tables-restore' : 'iptables-restore';
-  }
-
-  private restoreCommand(table: TableName, line: string): { output: string; exitCode: number } {
-    return this.execute(['-t', table, ...this.tokenize(line)]);
-  }
-
-  private restoreFailure(problem: string, lineNumber: number): { output: string; exitCode: number } {
+  executeRestore(input: string, options: XtablesRestoreOptions = {}): XtablesResult {
+    const { noflush = false, counters = false, testing = false, onlyTable, privileged = true } = options;
     const program = this.restoreProgram();
-    const lead = `${this.banner}: `;
-    const tryAt = problem.lastIndexOf('\nTry `');
-    if (!problem.startsWith(lead) || tryAt < 0) return { output: `${program}: line ${lineNumber} failed`, exitCode: 1 };
-    const message = problem.slice(lead.length, tryAt);
-    return {
-      output: `${program} v${IPTABLES_VERSION} (nf_tables): ${message}\nError occurred at line: ${lineNumber}\n`
-        + `Try \`${program} -h' or '${program} --help' for more information.`,
-      exitCode: 2,
+    const lines = input.split('\n');
+    if (lines[lines.length - 1] === '') lines.pop();
+    let current: { readonly table: IptablesTable; readonly before: ReadonlyMap<string, IptablesChain> } | null = null;
+    const abandon = (result: XtablesResult): XtablesResult => {
+      if (current !== null) current.table.chains = new Map(current.before);
+      return result;
     };
+
+    for (const [index, line] of lines.entries()) {
+      const lineNumber = index + 1;
+      const report = new XtablesReporter(program, this.family, IPTABLES_VERSION, lineNumber);
+      const refused = (problem: string): XtablesResult => abandon(report.parameter(problem).result);
+      if (line === '' || line.startsWith('#')) continue;
+      if (current !== null && line === 'COMMIT') {
+        if (!privileged) return abandon(report.notRoot());
+        if (testing) abandon({ output: '', exitCode: 0 });
+        current = null;
+      } else if (current === null && line.startsWith('*')) {
+        const name = line.slice(1).trim().split(/[ \t]/)[0];
+        if (!VALID_TABLES.has(name)) return refused(`${program}: line ${lineNumber} table name '${name}' invalid\n`);
+        if (onlyTable !== undefined && name !== onlyTable) continue;
+        const table = this.tables.get(name as TableName)!;
+        current = { table, before: new Map([...table.chains].map(([key, chain]) => [key, { ...chain, rules: chain.rules.map((rule) => ({ ...rule })) }])) };
+        if (!noflush) table.chains = new Map([...table.chains].filter(([, chain]) => chain.policy !== null).map(([key, chain]) => [key, { ...chain, rules: [] }]));
+      } else if (current !== null && line.startsWith(':')) {
+        const problem = this.restoreChain(current.table, line.slice(1).split(/[ \t]+/), program, lineNumber);
+        if (problem !== null) return refused(problem);
+      } else if (current !== null) {
+        const counted = /^\[(\d+):(\d+)\]\s*(.*)$/.exec(line);
+        const words = this.tokenize(counted === null ? line : counted[3]);
+        const given = counters && counted !== null ? ['--set-counters', counted[1], counted[2]] : [];
+        const result = this.execute(['-t', current.table.name, ...given, ...words], { report });
+        if (result.exitCode === 1) return abandon({ output: `${program}: line ${lineNumber} failed`, exitCode: 1 });
+        if (result.exitCode !== 0) return abandon(result);
+      } else if (onlyTable === undefined) return { output: `${program}: line ${lineNumber} failed`, exitCode: 1 };
+    }
+    if (current !== null) return abandon({ output: `${program}: COMMIT expected at line ${lines.length + 1}`, exitCode: 1 });
+    return { output: '', exitCode: 0 };
   }
 
-  executeRestore(input: string, noflush = false): { output: string; exitCode: number } {
-    const lines = input.split('\n');
-    let curTable: IptablesTable | null = null;
-
-    for (const [index, raw] of lines.entries()) {
-      const lineNumber = index + 1;
-      const line = raw.trim();
-      if (!line || line.startsWith('#')) continue;
-
-      if (line.startsWith('*')) {
-        const tn = line.slice(1).split(/[ \t]/)[0];
-        if (!VALID_TABLES.has(tn)) {
-          return this.restoreFailure(this.parameterProblem(`${this.restoreProgram()}: line ${lineNumber} table name '${tn}' invalid\n`), lineNumber);
-        }
-        curTable = this.tables.get(tn as TableName)!;
-        if (!noflush) for (const ch of curTable.chains.values()) ch.rules = [];
-        continue;
-      }
-      if (line === 'COMMIT') { curTable = null; continue; }
-      if (!curTable) continue;
-
-      if (line.startsWith(':')) {
-        const m = line.match(/^:(\S+)\s+(\S+)\s+\[(\d+):(\d+)\]/);
-        if (m) {
-          let ch = curTable.chains.get(m[1]);
-          if (!ch) { ch = { name: m[1], policy: null, rules: [], pkts: 0, bytes: 0 }; curTable.chains.set(m[1], ch); }
-          else if (noflush && ch.policy === null) ch.rules = [];
-          if (m[2] !== '-') ch.policy = m[2] as BuiltinPolicy;
-          ch.pkts = parseInt(m[3]); ch.bytes = parseInt(m[4]);
-        }
-        continue;
-      }
-
-      const res = line.startsWith('-A ') ? this.cmdAppend(curTable, this.tokenize(line.slice(3))) : this.restoreCommand(curTable.name, line);
-      if (res.exitCode !== 0) return this.restoreFailure(res.output, lineNumber);
-    }
-    if (curTable !== null) return { output: `${this.restoreProgram()}: COMMIT expected at line ${lines.length + (input.endsWith('\n') ? 0 : 1)}`, exitCode: 1 };
-    return { output: '', exitCode: 0 };
+  private restoreChain(table: IptablesTable, words: readonly string[], program: string, lineNumber: number): string | null {
+    const [name, policy, counterText] = words;
+    if (name === undefined || name === '') return `${program}: line ${lineNumber} chain name invalid\n`;
+    if (name.length >= MAXIMUM_XTABLES_NAME) return `Invalid chain name \`${name}' (${MAXIMUM_XTABLES_NAME - 1} chars max)`;
+    if (policy === undefined || policy === '') return `${program}: line ${lineNumber} policy invalid\n`;
+    const counted = /^\[(\d+):(\d+)\]$/.exec(counterText ?? '');
+    const chain = table.chains.get(name);
+    const builtin = TABLE_BUILTIN_CHAINS[table.name].includes(name);
+    const next: IptablesChain = {
+      name, rules: builtin ? chain?.rules ?? [] : [], policy: builtin ? chain?.policy ?? 'ACCEPT' : null,
+      pkts: Number(counted?.[1] ?? 0), bytes: Number(counted?.[2] ?? 0),
+    };
+    if (builtin && VALID_BUILTIN_POLICIES.has(policy)) next.policy = policy as BuiltinPolicy;
+    table.chains.set(name, next);
+    return null;
   }
 
   // ═══════════════════════════════════════════════════════════════════
@@ -2219,14 +2142,23 @@ export class LinuxIptablesManager {
   // (Ubuntu's iptables-nft backend and nft share one netfilter state).
   // ═══════════════════════════════════════════════════════════════════
 
-  listRuleset(): string {
+  nftTableNames(): string[] {
+    return [...this.tables.values()]
+      .filter((table) => [...table.chains.values()].some((chain) => chain.rules.length > 0 || (chain.policy !== null && chain.policy !== 'ACCEPT')))
+      .map((table) => table.name);
+  }
+
+  forgetRuleset(): void {
+    this.tables.clear();
+    this.initializeTables();
+  }
+
+  listRuleset(only?: string): string {
     const fam = this.family === 6 ? 'ip6' : 'ip';
+    const listed = this.nftTableNames().filter((name) => only === undefined || name === only);
     const lines: string[] = [];
     for (const [tn, table] of this.tables) {
-      const hasContent = [...table.chains.values()].some(
-        (c) => c.rules.length > 0 || (c.policy !== null && c.policy !== 'ACCEPT'),
-      );
-      if (!hasContent) continue;
+      if (!listed.includes(tn)) continue;
 
       lines.push(`table ${fam} ${tn} {`);
       for (const [, ch] of table.chains) {
@@ -2328,37 +2260,12 @@ export class LinuxIptablesManager {
   // Rule parsing & validation
   // ═══════════════════════════════════════════════════════════════════
 
-  private get tool(): string {
-    return this.family === 6 ? 'ip6tables' : 'iptables';
-  }
-
-  private parameterProblem(message: string): string {
-    return `${this.banner}: ${message}\nTry \`${this.tool} -h' or '${this.tool} --help' for more information.`;
-  }
-
-  private parseRuleFor(chain: string, args: string[]): IptablesRule | { output: string; exitCode: number } {
-    const rule = this.parseRule(args);
-    if (typeof rule === 'string') return { output: rule, exitCode: 2 };
-    const misplaced = this.interfaceOptionProblem(chain, rule);
-    return misplaced === null ? rule : { output: misplaced, exitCode: 2 };
-  }
-
-  private interfaceOptionProblem(chain: string, rule: IptablesRule): string | null {
-    if ((chain === 'PREROUTING' || chain === 'INPUT') && rule.outInterface !== '') {
-      return this.parameterProblem(`Can't use -o with ${chain}\n`);
-    }
-    if ((chain === 'POSTROUTING' || chain === 'OUTPUT') && rule.inInterface !== '') {
-      return this.parameterProblem(`Can't use -i with ${chain}\n`);
-    }
-    return null;
-  }
-
   private multiportProtocolProblem(rule: IptablesRule): string | null {
     const protocol = rule.negProtocol ? null : protocolNumberOf(rule.protocol);
     if (protocol !== null && PORT_BEARING_PROTOCOLS.has(protocol)) return null;
-    return this.parameterProblem(rule.protocol === '' && !rule.negProtocol
+    return rule.protocol === '' && !rule.negProtocol
       ? "multiport needs `-p tcp', `-p udp', `-p udplite', `-p sctp' or `-p dccp'"
-      : 'multiport only works with TCP, UDP, UDPLITE, SCTP and DCCP');
+      : 'multiport only works with TCP, UDP, UDPLITE, SCTP and DCCP';
   }
 
   private static moduleProblem(module: string, options: ReadonlyMap<string, string>, negated: ReadonlySet<string>): string | null {
@@ -2427,110 +2334,85 @@ export class LinuxIptablesManager {
       const flag = args[i];
 
       switch (flag) {
-        case '-p': case '--protocol':
+        case '-p':
           i++;
-          if (i >= args.length) return 'iptables: option "-p" requires an argument';
-          if (isNeg) rule.negProtocol = true;
-          rule.protocol = args[i];
-          if (rule.protocol !== 'all' && protocolNumberOf(rule.protocol) === null) {
-            return `iptables v1.8.7 (nf_tables): unknown protocol "${rule.protocol}"`;
-          }
+          rule.negProtocol = isNeg;
+          rule.protocol = args[i].toLowerCase();
+          if (protocolNumberOf(rule.protocol) === null) return `unknown protocol "${rule.protocol}" specified`;
+          if (isNeg && protocolNumberOf(rule.protocol) === ANY_PROTOCOL) return 'rule would never match protocol';
           break;
 
-        case '-s': case '--source':
-          i++;
-          if (i >= args.length) return 'iptables: option "-s" requires an argument';
-          if (isNeg) rule.negSource = true;
-          rule.source = args[i];
-          if (!this.validateIPSpec(rule.source)) return `iptables: host/network \`${rule.source}' not found`;
-          break;
+        case '-s': i++; rule.negSource = isNeg; rule.source = args[i]; break;
 
-        case '-d': case '--destination':
-          i++;
-          if (i >= args.length) return 'iptables: option "-d" requires an argument';
-          if (isNeg) rule.negDestination = true;
-          rule.destination = args[i];
-          if (!this.validateIPSpec(rule.destination)) return `iptables: host/network \`${rule.destination}' not found`;
-          break;
+        case '-d': i++; rule.negDestination = isNeg; rule.destination = args[i]; break;
 
-        case '-i': case '--in-interface':
-          i++;
-          if (i >= args.length) return 'iptables: option "-i" requires an argument';
-          if (isNeg) rule.negInInterface = true;
-          rule.inInterface = args[i];
-          break;
+        case '-i': i++; rule.negInInterface = isNeg; rule.inInterface = args[i]; break;
 
-        case '-o': case '--out-interface':
-          i++;
-          if (i >= args.length) return 'iptables: option "-o" requires an argument';
-          if (isNeg) rule.negOutInterface = true;
-          rule.outInterface = args[i];
-          break;
+        case '-o': i++; rule.negOutInterface = isNeg; rule.outInterface = args[i]; break;
 
         case '--sport': case '--source-port': case '--dport': case '--destination-port': {
           const source = flag === '--sport' || flag === '--source-port';
-          if (!this.optionApplies(rule, 'port')) return this.parameterProblem(`unknown option "${flag}"`);
+          if (!this.optionApplies(rule, 'port')) return `unknown option "${flag}"`;
           i++;
-          if (i >= args.length) return this.parameterProblem(`option "${flag}" requires an argument`);
+          if (i >= args.length) return `option "${flag}" requires an argument`;
           if (source ? rule.sport : rule.dport) {
-            return this.parameterProblem(`Only one \`--${source ? 'source' : 'destination'}-port' allowed`);
+            return `Only one \`--${source ? 'source' : 'destination'}-port' allowed`;
           }
           const spec = this.numericPortSpec(args[i], rule.protocol);
-          if (spec === null || !this.validatePortSpec(spec)) return `iptables: invalid port/service \`${args[i]}' specified`;
+          if (spec === null || !this.validatePortSpec(spec)) return `invalid port/service \`${args[i]}' specified`;
           if (source) { rule.sport = spec; rule.negSport = isNeg; } else { rule.dport = spec; rule.negDport = isNeg; }
           break;
         }
 
         case '--syn': case '--tcp-flags': {
-          if (!this.optionApplies(rule, 'tcp')) return this.parameterProblem(`unknown option "${flag}"`);
-          if (rule.tcpFlags !== null) return this.parameterProblem('Only one of `--syn\' or `--tcp-flags\'  allowed');
+          if (!this.optionApplies(rule, 'tcp')) return `unknown option "${flag}"`;
+          if (rule.tcpFlags !== null) return 'Only one of `--syn\' or `--tcp-flags\'  allowed';
           if (flag === '--syn') {
             rule.tcpFlags = { mask: TCP_SYN_MASK, comp: TCP_SYN_FLAG, invert: isNeg };
             break;
           }
-          if (i + 1 >= args.length) return this.parameterProblem(`option "${flag}" requires an argument`);
+          if (i + 1 >= args.length) return `option "${flag}" requires an argument`;
           const comp = args[i + 2];
           if (comp === undefined || comp.startsWith('-') || comp.startsWith('!')) {
-            return this.parameterProblem('--tcp-flags requires two args.');
+            return '--tcp-flags requires two args.';
           }
           const mask = parseTcpFlagList(args[i + 1]);
-          if (typeof mask === 'string') return this.parameterProblem(`Unknown TCP flag \`${mask}'`);
+          if (typeof mask === 'string') return `Unknown TCP flag \`${mask}'`;
           const wanted = parseTcpFlagList(comp);
-          if (typeof wanted === 'string') return this.parameterProblem(`Unknown TCP flag \`${wanted}'`);
+          if (typeof wanted === 'string') return `Unknown TCP flag \`${wanted}'`;
           rule.tcpFlags = { mask, comp: wanted, invert: isNeg };
           i += 2;
           break;
         }
 
         case '--tcp-option': {
-          if (!this.optionApplies(rule, 'tcp')) return this.parameterProblem(`unknown option "${flag}"`);
+          if (!this.optionApplies(rule, 'tcp')) return `unknown option "${flag}"`;
           i++;
-          if (i >= args.length) return this.parameterProblem(`option "${flag}" requires an argument`);
-          if (rule.tcpOption !== null) return this.parameterProblem('Only one `--tcp-option\' allowed');
+          if (i >= args.length) return `option "${flag}" requires an argument`;
+          if (rule.tcpOption !== null) return 'Only one `--tcp-option\' allowed';
           const kind = parseUint8(args[i]);
-          if (kind === null || kind < 1) return this.parameterProblem(`Bad TCP option "${args[i]}"`);
+          if (kind === null || kind < 1) return `Bad TCP option "${args[i]}"`;
           rule.tcpOption = { kind, invert: isNeg };
           break;
         }
 
         case '--icmp-type': case '--icmpv6-type': {
           const expected = this.family === 6 ? '--icmpv6-type' : '--icmp-type';
-          if (flag !== expected || !this.optionApplies(rule, 'icmp')) return this.parameterProblem(`unknown option "${flag}"`);
+          if (flag !== expected || !this.optionApplies(rule, 'icmp')) return `unknown option "${flag}"`;
           i++;
-          if (i >= args.length) return this.parameterProblem(`option "${flag}" requires an argument`);
+          if (i >= args.length) return `option "${flag}" requires an argument`;
           const parsed = parseIcmpTypeSpec(args[i], this.family, isNeg);
-          if (typeof parsed === 'string') return this.parameterProblem(parsed);
+          if (typeof parsed === 'string') return parsed;
           rule.icmpType = parsed;
           break;
         }
 
-        case '-f': case '--fragment':
-          if (this.family === 6) return this.parameterProblem(`unknown option "${flag}"`);
+        case '-f':
           rule.fragment = isNeg ? 'not' : 'only';
           break;
 
-        case '-c': case '--set-counters': {
-          if (i + 1 >= args.length) return this.parameterProblem(`option "${flag}" requires an argument`);
+        case '-c': {
+          if (i + 1 >= args.length) return `option "${flag}" requires an argument`;
           const packetsText = args[i + 1];
           const comma = packetsText.indexOf(',', 1);
           let bytesText: string | undefined = comma >= 0 ? packetsText.slice(comma + 1) : undefined;
@@ -2539,33 +2421,27 @@ export class LinuxIptablesManager {
             bytesText = args[i + 2];
             consumed = 2;
           }
-          if (bytesText === undefined) return this.parameterProblem('-c requires packet and byte counter');
+          if (bytesText === undefined) return '-c requires packet and byte counter';
           const packets = leadingCounter(packetsText);
-          if (packets === null) return this.parameterProblem('-c packet counter not numeric');
+          if (packets === null) return '-c packet counter not numeric';
           const bytes = leadingCounter(bytesText);
-          if (bytes === null) return this.parameterProblem('-c byte counter not numeric');
+          if (bytes === null) return '-c byte counter not numeric';
           rule.pkts = packets;
           rule.bytes = bytes;
           i += consumed;
           break;
         }
 
-        case '-n': case '--numeric': case '-v': case '--verbose': case '-x': case '--exact': case '--line-numbers':
-          break;
-
-        case '-j': case '--jump': case '-g': case '--goto': {
+        case '-j': case '-g': {
           i++;
-          if (i >= args.length) return `iptables: option "${flag}" requires an argument`;
-          rule.goto = flag === '-g' || flag === '--goto';
+          rule.goto = flag === '-g';
           rule.target = args[i];
           i++;
-          const allowed = TARGET_OPTIONS[rule.target] ?? [];
           const optionCounts = new Map<string, number>();
           while (i < args.length && args[i].startsWith('--')) {
             const typed = args[i];
-            const candidates = allowed.includes(typed) ? [typed] : allowed.filter((name) => name.startsWith(typed));
-            if (candidates.length !== 1) break;
-            const optName = candidates[0];
+            const optName = targetOptionNamed(rule.target, typed);
+            if (optName === null) break;
             optionCounts.set(optName, (optionCounts.get(optName) ?? 0) + 1);
             i++;
             if (TARGET_FLAG_OPTIONS.has(optName)) {
@@ -2585,18 +2461,22 @@ export class LinuxIptablesManager {
           const rejectError = this.rejectWithError(rule);
           if (rejectError !== null) return rejectError;
           const logError = rule.target === 'LOG' ? logTargetProblem(rule.targetOptions) : null;
-          if (logError !== null) return this.parameterProblem(logError);
+          if (logError !== null) return logError;
+          if (rule.target === 'TCPMSS') {
+            const mssError = tcpmssTargetProblem(rule.targetOptions, optionCounts);
+            if (mssError !== null) return mssError;
+            rule.targetOptions = settledTcpmssOptions(rule.targetOptions);
+          }
           continue;
         }
 
-        case '-m': case '--match': {
+        case '-m': {
           i++;
-          if (i >= args.length) return 'iptables: option "-m" requires an argument';
           const mod = args[i];
           const module = mod.toLowerCase();
           const family = FAMILY_OF_MATCH_MODULE[module];
           if (!IPTABLES_MATCH_MODULES.has(module) || (family !== undefined && family !== this.family)) {
-            return this.parameterProblem(`Couldn't load match \`${mod}':No such file or directory\n`);
+            return `Couldn't load match \`${mod}':No such file or directory\n`;
           }
           if (PROTOCOL_MATCH_MODULES.has(module)) {
             rule.protocolMatch = module as IptablesRule['protocolMatch'];
@@ -2617,56 +2497,54 @@ export class LinuxIptablesManager {
               const problem = this.multiportProtocolProblem(rule);
               if (problem !== null) return problem;
             }
-            if (options.has(name)) return this.parameterProblem(`${module}: option "${name}" can only be used once.\n`);
-            if (inverted && !flags.includes('I')) return this.parameterProblem(`${module}: option "${name}" cannot be inverted.\n`);
+            if (options.has(name)) return `${module}: option "${name}" can only be used once.\n`;
+            if (inverted && !flags.includes('I')) return `${module}: option "${name}" cannot be inverted.\n`;
             i += inverted ? 2 : 1;
             let value = '';
             if (!flags.includes('F')) {
-              if (i >= args.length) return this.parameterProblem(`${module}: option "${name}" requires an argument.\n`);
+              if (i >= args.length) return `${module}: option "${name}" requires an argument.\n`;
               value = args[i];
               i++;
               if (flags.includes('2')) {
-                if (i >= args.length || args[i].startsWith('-') || args[i] === '!') return this.parameterProblem(`${name} requires two args.`);
+                if (i >= args.length || args[i].startsWith('-') || args[i] === '!') return `${name} requires two args.`;
                 value = `${value} ${args[i]}`;
                 i++;
               }
             }
             if (module === 'multiport') {
               const numeric = this.numericPortSpec(value, rule.protocol);
-              if (numeric === null) return `iptables: invalid port/service \`${value}' specified`;
+              if (numeric === null) return `invalid port/service \`${value}' specified`;
               value = numeric;
             }
             if ((module === 'state' && name === '--state') || (module === 'conntrack' && name === '--ctstate')) {
               const parsed = parseStateList(module, value);
-              if ('problem' in parsed) return this.parameterProblem(parsed.problem);
+              if ('problem' in parsed) return parsed.problem;
               value = parsed.states;
             }
             options.set(name, value);
             if (inverted) negated.add(name);
           }
           const missing = Object.entries(accepted).find(([name, flags]) => flags.includes('M') && !options.has(name));
-          if (missing !== undefined) return this.parameterProblem(`${module}: option "${missing[0]}" must be specified\n`);
+          if (missing !== undefined) return `${module}: option "${missing[0]}" must be specified\n`;
           if (module === 'set') {
-            if (!options.has('--match-set')) return this.parameterProblem("You must specify `--match-set' with proper arguments");
+            if (!options.has('--match-set')) return "You must specify `--match-set' with proper arguments";
             const [setName, directions] = (options.get('--match-set') ?? '').split(' ');
             const sets = this.ipsets?.lookup();
-            if (sets === undefined || !sets.hasSet(setName)) return this.parameterProblem(`Set ${setName} doesn't exist.`);
+            if (sets === undefined || !sets.hasSet(setName)) return `Set ${setName} doesn't exist.`;
             const dimension = sets.dimensionOf(setName) ?? 1;
             const parts = directions.split(',');
             if (parts.length !== dimension || parts.some((part) => part !== 'src' && part !== 'dst')) {
-              return this.parameterProblem(`Invalid flags for set ${setName}: ${directions}`);
+              return `Invalid flags for set ${setName}: ${directions}`;
             }
           }
           const incomplete = LinuxIptablesManager.moduleProblem(module, options, negated);
-          if (incomplete !== null) return this.parameterProblem(incomplete);
+          if (incomplete !== null) return incomplete;
           rule.matches.push({ module, options, negated });
           continue;
         }
 
         default:
-          return flag.startsWith('-')
-            ? this.parameterProblem(`unknown option "${flag}"`)
-            : `Bad argument \`${flag}'\nTry \`${this.tool} -h' or '${this.tool} --help' for more information.`;
+          return `unknown option "${flag}"`;
       }
       i++;
     }
@@ -2680,7 +2558,7 @@ export class LinuxIptablesManager {
     if (this.family === 6) {
       for (const opt of ['--to-source', '--to-destination']) {
         const v = rule.targetOptions[opt];
-        if (v !== undefined && v !== '' && !this.validateNatTarget(v)) return `iptables v1.8.7: Bad IP address "${v}"`;
+        if (v !== undefined && v !== '' && !this.validateNatTarget(v)) return `Bad IP address "${v}"`;
       }
       return null;
     }
@@ -2688,7 +2566,7 @@ export class LinuxIptablesManager {
     const option = NAT_ADDRESS_OPTION[target];
     const addressed = target === 'DNAT' || target === 'SNAT';
     const given = rule.targetOptions[option];
-    if (given === '') return this.parameterProblem(`option "${option}" requires an argument`);
+    if (given === '') return `option "${option}" requires an argument`;
     const protocol = protocolNumberOf(rule.protocol);
     const parsed = natRangeOfTarget(target, {
       toAddress: addressed ? given : undefined,
@@ -2698,7 +2576,7 @@ export class LinuxIptablesManager {
       persistent: '--persistent' in rule.targetOptions,
       toAddressCount: counts.get(option) ?? 0,
     }, protocol !== null && NAT_PORT_PROTOCOLS.has(protocol));
-    if (parsed.kind === 'problem') return this.parameterProblem(parsed.problem);
+    if (parsed.kind === 'problem') return parsed.problem;
     rule.natRange = parsed.range;
     return null;
   }
@@ -2711,27 +2589,6 @@ export class LinuxIptablesManager {
     const adresses = entre ? entre[1] : spec;
     const bornes = adresses.split('-').filter((b) => b.length > 0);
     return bornes.length > 0 && bornes.every((b) => this.tryParseV6(b) !== null);
-  }
-
-  private validateIPSpec(spec: string): boolean {
-    if (this.family === 6) return this.validateIPv6Spec(spec);
-    if (spec.includes('/')) {
-      const [ip, prefix] = spec.split('/');
-      const p = parseInt(prefix);
-      if (isNaN(p) || p < 0 || p > 32) return false;
-      return this.ipToNumber(ip) !== null;
-    }
-    return this.ipToNumber(spec) !== null;
-  }
-
-  private validateIPv6Spec(spec: string): boolean {
-    const slashIdx = spec.lastIndexOf('/');
-    const addr = slashIdx === -1 ? spec : spec.slice(0, slashIdx);
-    if (slashIdx !== -1) {
-      const p = parseInt(spec.slice(slashIdx + 1), 10);
-      if (isNaN(p) || p < 0 || p > 128) return false;
-    }
-    return this.tryParseV6(addr) !== null;
   }
 
   private numericPortSpec(spec: string, protocol: string | null | undefined): string | null {
@@ -2779,22 +2636,5 @@ export class LinuxIptablesManager {
     }
     if (cur) tokens.push(cur);
     return tokens;
-  }
-
-  private showUsage(): string {
-    return [
-      'iptables v1.8.7 (nf_tables)',
-      '',
-      'Usage: iptables [-t table] {-A|-C|-D} chain rule-specification',
-      '       iptables [-t table] -I chain [rulenum] rule-specification',
-      '       iptables [-t table] -R chain rulenum rule-specification',
-      '       iptables [-t table] -D chain rulenum',
-      '       iptables [-t table] -S [chain [rulenum]]',
-      '       iptables [-t table] {-F|-L|-Z} [chain [rulenum]] [options...]',
-      '       iptables [-t table] -N chain',
-      '       iptables [-t table] -X [chain]',
-      '       iptables [-t table] -P chain target',
-      '       iptables [-t table] -E old-chain-name new-chain-name',
-    ].join('\n');
   }
 }

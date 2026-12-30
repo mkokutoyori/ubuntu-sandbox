@@ -1,3 +1,5 @@
+import type { Severity } from '../../inspection/config/LoggingConfig';
+
 export type RuleAction =
   | 'allow'
   | 'deny'
@@ -7,6 +9,10 @@ export type RuleAction =
   | 'reset-both'
   | 'tunnel'
   | 'ipsec';
+
+export type PolicyLogSetting =
+  | { readonly mode: 'none' }
+  | { readonly mode: 'flow'; readonly severity: Severity; readonly intervalSec: number };
 
 export type TcpSessionWithoutSyn = 'all' | 'data-only' | 'disable';
 
@@ -58,6 +64,7 @@ export interface SecurityRule {
   fixedPort?: boolean;
   matchTranslatedDestination?: boolean;
 
+  logPolicy?: PolicyLogSetting;
   logStart: boolean;
   logEnd: boolean;
 
@@ -135,6 +142,7 @@ export interface SecurityRuleInit {
   natPool6?: readonly string[];
   fixedPort?: boolean;
   matchTranslatedDestination?: boolean;
+  logPolicy?: PolicyLogSetting;
   logStart?: boolean;
   logEnd?: boolean;
   securityProfileGroup?: string;
@@ -220,6 +228,7 @@ export function makeRule(init: SecurityRuleInit): SecurityRule {
     natPool6: init.natPool6,
     fixedPort: init.fixedPort,
     matchTranslatedDestination: init.matchTranslatedDestination,
+    logPolicy: init.logPolicy,
     logStart: init.logStart ?? false,
     logEnd: init.logEnd ?? false,
     securityProfileGroup: init.securityProfileGroup,

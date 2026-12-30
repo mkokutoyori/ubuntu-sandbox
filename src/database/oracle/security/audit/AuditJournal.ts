@@ -15,6 +15,7 @@
  * snapshot consistency obvious.
  */
 
+import { dropOldestBeyond } from '../../storage/BoundedHistory';
 import type {
   IAuditJournal,
   IConnectionTrace,
@@ -54,10 +55,6 @@ export const DEFAULT_AUDIT_JOURNAL_BUDGET: AuditJournalBudget = Object.freeze({
   privilegeUsage: 5000,
 });
 
-function capArray<T>(arr: T[], max: number): void {
-  if (arr.length > max) arr.splice(0, arr.length - max);
-}
-
 export class AuditJournal implements IAuditJournal {
   private readonly _connectionTraces: IConnectionTrace[] = [];
   private readonly _ddl: IDdlHistoryRecord[] = [];
@@ -94,27 +91,27 @@ export class AuditJournal implements IAuditJournal {
 
   recordConnection(trace: IConnectionTrace): void {
     this._connectionTraces.push(trace);
-    capArray(this._connectionTraces, this.budget.connectionTraces);
+    dropOldestBeyond(this._connectionTraces, this.budget.connectionTraces);
   }
 
   recordDdl(rec: IDdlHistoryRecord): void {
     this._ddl.push(rec);
-    capArray(this._ddl, this.budget.ddlHistory);
+    dropOldestBeyond(this._ddl, this.budget.ddlHistory);
   }
 
   recordDml(rec: IDmlHistoryRecord): void {
     this._dml.push(rec);
-    capArray(this._dml, this.budget.dmlHistory);
+    dropOldestBeyond(this._dml, this.budget.dmlHistory);
   }
 
   recordSensitiveAccess(rec: ISensitiveAccessRecord): void {
     this._sensitiveAccess.push(rec);
-    capArray(this._sensitiveAccess, this.budget.sensitiveAccess);
+    dropOldestBeyond(this._sensitiveAccess, this.budget.sensitiveAccess);
   }
 
   recordSodViolation(v: ISodViolation): void {
     this._sodViolations.push(v);
-    capArray(this._sodViolations, this.budget.sodViolations);
+    dropOldestBeyond(this._sodViolations, this.budget.sodViolations);
   }
 
   recordDormantAccount(rec: IDormantAccountRecord): void {
@@ -133,7 +130,7 @@ export class AuditJournal implements IAuditJournal {
 
   recordAnomaly(rec: ISecurityAnomalyRecord): void {
     this._anomalies.push(rec);
-    capArray(this._anomalies, this.budget.anomalies);
+    dropOldestBeyond(this._anomalies, this.budget.anomalies);
   }
 
   recordPrivilegeUsage(rec: {

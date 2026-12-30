@@ -1,0 +1,6 @@
+# A4 (Norme 2.2)
+Une auditrice interne a dirigé le service des achats jusqu'à il y a huit mois. Le directeur des achats souhaite un atelier de conseil sur la réorganisation du service et la demande nommément. Quelle est la meilleure réponse ?
++ Elle peut accepter, après avoir déclaré ses anciennes responsabilités au demandeur. | Pour une mission de conseil, l'ancienne responsabilité n'interdit pas d'intervenir, mais l'atteinte potentielle doit être déclarée avant d'accepter.
+- Elle doit refuser, car moins de douze mois se sont écoulés depuis son départ. | Cette présomption vise les missions d'assurance, pas le conseil.
+- Elle peut accepter sans formalité, puisque le conseil n'exige pas d'objectivité. | L'objectivité est exigée dans tous les services de l'audit interne.
+- Elle peut accepter si elle promet de réaliser l'audit d'assurance du service ensuite. | Ce serait pire : une assurance dans les douze mois est justement ce qui est exclu.

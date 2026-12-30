@@ -351,6 +351,8 @@ export class FirewallSnmp {
     for (const trap of this.host.identity().traps(fact, context)) this.notify(trap.event, trap.notification);
   }
 
+  send(notification: SnmpNotification): void { if (this.sysinfo.enabled) this.notify(null, notification); }
+
   watchesLoad(): boolean {
     const watched = [...this.users.values()].some((user) => user.enabled && user.traps.enabled
       && user.notifyHosts.length > 0 && user.events.some((event) => LOAD_EVENTS.includes(event)));

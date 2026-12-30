@@ -1,3 +1,5 @@
+import type { TwiceNatTerms } from './TwiceNatEngine';
+
 export type NatRuleType = 'static' | 'dynamic' | 'dynamic-pat' | 'no-nat' | 'nat64';
 
 export interface SourceTranslation {
@@ -47,7 +49,12 @@ export interface NatRule {
   bidirectional: boolean;
   noTranslation: boolean;
 
+  readonly twice?: TwiceNatTerms;
+  readonly precedence?: () => string;
+
   hitCount: number;
+  reverseHitCount: number;
+  lastUsedAt?: number;
   byteCount: number;
   comment?: string;
 }
@@ -69,6 +76,8 @@ export interface NatRuleDraft {
   destinationTranslation?: DestinationTranslation;
   bidirectional?: boolean;
   noTranslation?: boolean;
+  twice?: TwiceNatTerms;
+  precedence?: () => string;
   comment?: string;
 }
 
@@ -98,7 +107,10 @@ export class NatPolicyStore {
       destinationTranslation: draft.destinationTranslation,
       bidirectional: draft.bidirectional ?? false,
       noTranslation: draft.noTranslation ?? draft.type === 'no-nat',
+      twice: draft.twice,
+      precedence: draft.precedence,
       hitCount: 0,
+      reverseHitCount: 0,
       byteCount: 0,
       comment: draft.comment,
     });
@@ -116,6 +128,19 @@ export class NatPolicyStore {
     this.renumber();
   }
 
+  insert(draft: NatRuleDraft, line?: number): void {
+    this.append(draft);
+    const added = this.byId(draft.id)!;
+    if (line === undefined) return;
+    const others = this.rules.filter((rule) => rule !== added);
+    const first = others.findIndex((rule) => rule.section === added.section);
+    const size = others.filter((rule) => rule.section === added.section).length;
+    if (size === 0) return;
+    others.splice(first + Math.min(line - 1, size), 0, added);
+    this.rules = others;
+    this.renumber();
+  }
+
   remove(id: string): boolean {
     const index = this.rules.findIndex(rule => rule.id === id);
     if (index < 0) return false;
@@ -130,7 +155,9 @@ export class NatPolicyStore {
   }
 
   ordered(): readonly NatRule[] {
-    return Object.freeze([...this.rules]);
+    if (!this.rules.some((rule) => rule.precedence !== undefined)) return Object.freeze([...this.rules]);
+    const ranks = new Map(this.rules.map((rule) => [rule, rule.precedence?.() ?? '']));
+    return Object.freeze([...this.rules].sort((left, right) => left.section - right.section || compareRanks(ranks.get(left)!, ranks.get(right)!)));
   }
 
   sectionOf(id: string): number | undefined {
@@ -142,7 +169,7 @@ export class NatPolicyStore {
   }
 
   resetCounters(): void {
-    for (const rule of this.rules) { rule.hitCount = 0; rule.byteCount = 0; }
+    for (const rule of this.rules) { rule.hitCount = 0; rule.reverseHitCount = 0; rule.byteCount = 0; }
   }
 
   private renumber(): void {
@@ -150,3 +177,5 @@ export class NatPolicyStore {
     this.rules.forEach((rule, index) => { rule.seq = (index + 1) * SEQ_STEP; });
   }
 }
+
+function compareRanks(left: string, right: string): number { return left < right ? -1 : left > right ? 1 : 0; }

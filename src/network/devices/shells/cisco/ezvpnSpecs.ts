@@ -1,3 +1,4 @@
+import { parseSharedSecret, type SharedSecret } from '@/network/core/secrets/SharedSecret';
 import type { ArgumentSpec } from '@/cli/ArgumentTypes';
 import type { CommandSpec } from '@/cli/CommandTable';
 import { parseLocalPool, type EzvpnServer, type MapClientPolicy } from '../../../ipsec/ezvpn/EzvpnServer';
@@ -23,6 +24,7 @@ export interface EzvpnHost {
   selectBrowserProxy(name: string | null): void;
   selectedBrowserProxy(): string | null;
   resolveInterface(text: string): string | null;
+  sealAlert(secret: SharedSecret): string;
 }
 
 const CONFIG = Object.freeze(['config']);
@@ -127,10 +129,15 @@ export function ezvpnSpecs(host: () => EzvpnHost): CommandSpec[] {
     },
     {
       id: 'isakmp-group-key',
-      path: ['key', word('key', 'Pre-shared key of the group')],
+      path: ['key', { name: 'key', type: 'REST', literal: 'LINE', description: 'Pre-shared key of the group' }],
       description: 'Set the group pre-shared key', undoDescription: 'Remove the group key',
       modes: GROUP_MODE, minPrivilege: 15, undoOmitsArguments: true,
-      run: (_s, args) => { const g = group(); if (g) g.key = args.key; return ''; },
+      run: (_s, args) => {
+        const g = group();
+        if (!g) return '';
+        g.key = parseSharedSecret(args.key);
+        return host().sealAlert(g.key);
+      },
       undo: () => { const g = group(); if (g) g.key = undefined; return ''; },
     },
     {

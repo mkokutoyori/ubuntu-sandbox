@@ -8,6 +8,7 @@
  */
 
 import type { SourcePosition } from '../lexer/Token';
+import type { XPathExpression } from '../../oracle/xml/XPathSyntax';
 
 // ── Base ────────────────────────────────────────────────────────────
 
@@ -23,6 +24,18 @@ export interface LiteralExpr extends ASTNode {
   dataType: 'number' | 'string' | 'null' | 'boolean' | 'date' | 'timestamp' | 'interval';
   value: string | number | null | boolean | Date;
   binaryFloating?: 'BINARY_DOUBLE' | 'BINARY_FLOAT';
+  emptyString?: boolean;
+  aggregatedXml?: boolean;
+  settledAs?: import('../catalog/DataType').ColumnDataType;
+  written?: string;
+  intervalPrecision?: { readonly leading: number; readonly fraction: number };
+}
+
+export interface IntervalLiteralText {
+  readonly text: string;
+  readonly textOffset: number;
+  readonly fields: readonly string[];
+  readonly precisions: ReadonlyArray<{ readonly field: string; readonly value: number; readonly offset: number }>;
 }
 
 export interface IdentifierExpr extends ASTNode {
@@ -117,6 +130,33 @@ export interface FunctionCallExpr extends ASTNode {
   fromLast?: boolean;
   conversionDefault?: Expression;
   listaggOverflow?: { truncate: boolean; indicator: string; withCount: boolean };
+  xml?: XmlCallDetail;
+}
+
+export interface XmlCallDetail {
+  form?: 'DOCUMENT' | 'CONTENT';
+  attributes?: readonly string[];
+  names?: ReadonlyArray<string | null>;
+  targetType?: TypeSpec;
+  indent?: number;
+  encoding?: string;
+  version?: string;
+  standalone?: string;
+  query?: XPathExpression;
+}
+
+export interface XmlPassedValue { expr: Expression; name: string | null }
+
+export interface XmlTableColumn { name: string; type: TypeSpec | null; path: XPathExpression | null; defaultValue: Expression | null }
+
+export interface XmlTableRef extends ASTNode {
+  type: 'XmlTableRef';
+  query: XPathExpression;
+  passed: XmlPassedValue[];
+  namespaces?: Readonly<Record<string, string>>;
+  columns: XmlTableColumn[] | null;
+  optional?: true;
+  alias?: string;
 }
 
 export interface CaseExpr extends ASTNode {
@@ -137,6 +177,7 @@ export interface CastExpr extends ASTNode {
   type: 'CastExpr';
   expr: Expression;
   targetType: TypeSpec;
+  multiset?: true;
   conversionDefault?: Expression;
   validate?: { format?: Expression; nlsParams?: Expression };
 }
@@ -164,7 +205,22 @@ export type Expression =
   | BinaryExpr | UnaryExpr
   | BetweenExpr | InExpr | LikeExpr | IsNullExpr | IsFloatingClassExpr | QuantifiedExpr | TupleExpr
   | FunctionCallExpr | CaseExpr | SubqueryExpr
-  | CastExpr | SequenceExpr | BindVariableExpr | ParenExpr;
+  | CastExpr | SequenceExpr | BindVariableExpr | ParenExpr | AttributeExpr | AttributeAssignExpr;
+
+export interface AttributeAssignExpr extends ASTNode {
+  type: 'AttributeAssignExpr';
+  table: { schema: string; name: string; alias: string };
+  holder: Expression;
+  column: string;
+  path: string[];
+  value: Expression;
+}
+
+export interface AttributeExpr extends ASTNode {
+  type: 'AttributeExpr';
+  expr: Expression;
+  attribute: string;
+}
 
 // ── Type specifications ─────────────────────────────────────────────
 
@@ -174,6 +230,7 @@ export interface TypeSpec extends ASTNode {
   precision?: number;
   scale?: number;
   lengthUnit?: 'CHAR' | 'BYTE';
+  written?: string;
 }
 
 // ── Window / Analytic ───────────────────────────────────────────────
@@ -233,6 +290,8 @@ export interface TableRef extends ASTNode {
   sample?: { percent: number; block: boolean; seed?: number };
   pivot?: PivotClause;
   inlineQuery?: SelectStatement;
+  collection?: SelectStatement;
+  restriction?: ViewRestrictionClause;
 }
 
 export interface PivotAggregate { fn: string; column?: string; star?: boolean; alias?: string }
@@ -242,12 +301,15 @@ export type PivotClause =
   | { kind: 'PIVOT'; aggregates: PivotAggregate[]; forColumns: string[]; values: PivotValue[][] }
   | { kind: 'UNPIVOT'; includeNulls: boolean; valueColumns: string[]; keyColumns: string[]; entries: { columns: string[]; labels: Array<string | number | null> }[] };
 
+export type SetOperator = 'UNION' | 'UNION_ALL' | 'INTERSECT' | 'MINUS';
+
 export interface SubqueryTableRef extends ASTNode {
   type: 'SubqueryTableRef';
   query: SelectStatement;
   alias: string;
   pivot?: PivotClause;
   lateral?: boolean;
+  enclosed?: boolean;
 }
 
 export interface JoinClause extends ASTNode {
@@ -278,12 +340,15 @@ export interface JsonTableRef extends ASTNode {
 
 export interface TableFunctionRef extends ASTNode {
   type: 'TableFunctionRef';
+  optional?: true;
+  source: Expression;
   name: string[];
   args: Expression[];
+  argNames?: (string | null)[];
   alias?: string;
 }
 
-export type TableReference = TableRef | SubqueryTableRef | JsonTableRef | TableFunctionRef;
+export type TableReference = TableRef | SubqueryTableRef | JsonTableRef | XmlTableRef | TableFunctionRef;
 
 // ── WITH clause (CTE) ──────────────────────────────────────────────
 
@@ -321,7 +386,16 @@ export interface ReturningClause extends ASTNode {
 
 // ── Constraint definitions ──────────────────────────────────────────
 
+export type ViewRestrictionClause = 'CHECK OPTION' | 'READ ONLY';
+
+export interface SegmentSpaceChange {
+  space: 'ALLOCATE' | 'DEALLOCATE';
+  bytes?: number;
+  file?: string;
+}
+
 export interface ConstraintIndexClause {
+  local?: boolean;
   create?: CreateIndexStatement;
   name?: string;
   tablespace?: string;
@@ -337,6 +411,7 @@ export interface ColumnConstraint extends ASTNode {
   onDelete?: 'CASCADE' | 'SET_NULL';
   enabled?: boolean;
   validated?: boolean;
+  rely?: boolean;
   usingIndex?: ConstraintIndexClause;
   deferrable?: boolean;
   initiallyDeferred?: boolean;
@@ -353,12 +428,24 @@ export interface TableConstraint extends ASTNode {
   onDelete?: 'CASCADE' | 'SET_NULL';
   enabled?: boolean;
   validated?: boolean;
+  rely?: boolean;
   usingIndex?: ConstraintIndexClause;
   deferrable?: boolean;
   initiallyDeferred?: boolean;
 }
 
 // ── Column Definition ───────────────────────────────────────────────
+
+export interface EncryptionAlgorithmName {
+  readonly name: string;
+  readonly offset: number;
+}
+
+export interface ColumnEncryptionClause {
+  readonly algorithm?: EncryptionAlgorithmName;
+  readonly salt: boolean;
+  readonly integrity: string;
+}
 
 export interface ColumnDefinition extends ASTNode {
   type: 'ColumnDefinition';
@@ -375,6 +462,7 @@ export interface ColumnDefinition extends ASTNode {
   defaultOnNull?: boolean;
   invisible?: boolean;
   virtual?: { expr: Expression; text: string };
+  encryption?: ColumnEncryptionClause;
   dropIdentity?: boolean;
   constraints: ColumnConstraint[];
 }
@@ -414,7 +502,7 @@ export interface SelectStatement extends ASTNode {
   fetch?: { offset?: Expression; count?: Expression; percent?: boolean; withTies?: boolean };
   forUpdate?: { columns?: string[]; wait?: number | 'NOWAIT' | 'SKIP_LOCKED' };
   /** Set operations */
-  setOp?: { op: 'UNION' | 'UNION_ALL' | 'INTERSECT' | 'MINUS' | 'EXCEPT'; right: SelectStatement };
+  setOp?: { op: SetOperator; right: SelectStatement };
 }
 
 export interface MultiInsertTarget {
@@ -422,6 +510,7 @@ export interface MultiInsertTarget {
   columns?: string[];
   columnTargets?: ColumnTarget[];
   values?: Expression[];
+  errorLogging?: ErrorLoggingClause;
 }
 
 export interface MultiInsert {
@@ -432,6 +521,7 @@ export interface MultiInsert {
 }
 
 export interface InsertStatement extends ASTNode {
+  viewCheck?: Expression;
   type: 'InsertStatement';
   multi?: MultiInsert;
   table: TableRef;
@@ -456,6 +546,7 @@ export interface UpdateStatement extends ASTNode {
   assignments: Assignment[];
   where?: Expression;
   returning?: ReturningClause;
+  errorLogging?: ErrorLoggingClause;
 }
 
 export interface DeleteStatement extends ASTNode {
@@ -463,6 +554,7 @@ export interface DeleteStatement extends ASTNode {
   table: TableRef;
   where?: Expression;
   returning?: ReturningClause;
+  errorLogging?: ErrorLoggingClause;
 }
 
 export interface MergeStatement extends ASTNode {
@@ -472,6 +564,7 @@ export interface MergeStatement extends ASTNode {
   on: Expression;
   whenMatched?: { assignments: Assignment[]; where?: Expression; deleteWhere?: Expression };
   whenNotMatched?: { columns: string[]; columnTargets: ColumnTarget[]; values: Expression[]; where?: Expression };
+  errorLogging?: ErrorLoggingClause;
 }
 
 // ── DDL Statements ──────────────────────────────────────────────────
@@ -484,6 +577,7 @@ export interface PhysicalAttributes {
   logging?: boolean;
   cache?: boolean;
   parallel?: number;
+  parallelInstances?: number;
   initial?: string;
   next?: string;
 }
@@ -509,11 +603,60 @@ export interface IndexOrganizationOptions {
   overflow?: boolean;
 }
 
+export interface ClusterTarget {
+  schema?: string;
+  name: string;
+  nameOffset: number;
+}
+
+export interface ClusterPlacement extends ClusterTarget {
+  columns: { name: string; offset: number }[];
+}
+
+export interface ClusterColumnDefinition {
+  name: string;
+  position: import('../lexer/Token').SourcePosition;
+  dataType: TypeSpec;
+  sort?: boolean;
+}
+
+export interface CreateClusterStatement extends ASTNode, ClusterTarget {
+  type: 'CreateClusterStatement';
+  columns: ClusterColumnDefinition[];
+  size?: number;
+  hashKeys?: number;
+  hashExpression?: string;
+  singleTable?: boolean;
+  tablespace?: { name: string; offset: number };
+  physical?: PhysicalAttributes;
+}
+
+export interface AlterClusterStatement extends ASTNode, ClusterTarget {
+  type: 'AlterClusterStatement';
+  size?: number;
+  physical?: PhysicalAttributes;
+  space?: SegmentSpaceChange;
+}
+
+export interface DropClusterStatement extends ASTNode, ClusterTarget {
+  type: 'DropClusterStatement';
+  includingTables?: boolean;
+  cascadeConstraints?: boolean;
+}
+
+export interface TruncateClusterStatement extends ASTNode, ClusterTarget {
+  type: 'TruncateClusterStatement';
+  reuseStorage?: boolean;
+}
+
 export interface TableProperties {
+  privateDefinition?: 'DROP' | 'PRESERVE';
+  cluster?: ClusterPlacement;
   tablespace?: string;
   onCommit?: 'DELETE_ROWS' | 'PRESERVE_ROWS';
   organizationIndex?: boolean;
   indexOrganization?: IndexOrganizationOptions;
+  external?: ExternalTableClause;
   lobStorage?: { columns: string[]; options: LobStorageOptions }[];
   partitioning?: PartitioningClause;
   physical?: PhysicalAttributes;
@@ -521,6 +664,18 @@ export interface TableProperties {
   hybridColumnar?: boolean;
   rowMovement?: boolean;
   segmentCreation?: 'IMMEDIATE' | 'DEFERRED';
+  nestedTables?: NestedTableStorageClause[];
+}
+
+export interface NestedTableStorageClause extends ASTNode {
+  type: 'NestedTableStorageClause';
+  item: string[];
+  storageTable: string;
+  storageOffset: number;
+  locator: boolean;
+  constraints: TableConstraint[];
+  organizationIndex?: boolean;
+  tablespace?: string;
 }
 
 export interface CreateTableStatement extends ASTNode, TableProperties {
@@ -532,6 +687,20 @@ export interface CreateTableStatement extends ASTNode, TableProperties {
   columns: ColumnDefinition[];
   constraints: TableConstraint[];
   asSelect?: SelectStatement;
+}
+
+export interface NamedDirectory {
+  readonly name: string;
+  readonly offset: number;
+}
+
+export interface ExternalTableClause {
+  driver?: string;
+  defaultDirectory?: NamedDirectory;
+  accessParameters?: { readonly start: number; readonly end: number };
+  locations?: { readonly directory?: NamedDirectory; readonly file: string }[];
+  rejectLimit?: number | 'UNLIMITED';
+  unsupportedOption?: boolean;
 }
 
 export interface PartitioningClause {
@@ -580,11 +749,12 @@ export interface AlterTableStatement extends ASTNode {
   actions: AlterTableAction[];
 }
 
+export type IndexMaintenance = 'all' | 'global';
+
 export type AlterTableAction =
   | { action: 'PHYSICAL'; attributes: PhysicalAttributes }
-  | { action: 'ALLOCATE_EXTENT' }
-  | { action: 'DEALLOCATE_UNUSED' }
-  | { action: 'ADD_COLUMN'; column: ColumnDefinition }
+  | ({ action: 'ALLOCATE_EXTENT' | 'DEALLOCATE_UNUSED' } & SegmentSpaceChange)
+  | { action: 'ADD_COLUMN'; column: ColumnDefinition; nestedTables?: NestedTableStorageClause[] }
   | { action: 'MODIFY_COLUMN'; column: ColumnDefinition }
   | { action: 'DROP_COLUMN'; columnName: string; cascadeConstraints?: boolean }
   | { action: 'SET_UNUSED'; columnNames: string[] }
@@ -593,7 +763,7 @@ export type AlterTableAction =
   | { action: 'DROP_CONSTRAINT'; constraintName: string; cascade?: boolean; indexAction?: 'KEEP' | 'DROP' }
   | { action: 'DROP_KEY'; key: 'PRIMARY' | 'UNIQUE'; columns?: string[]; cascade?: boolean; indexAction?: 'KEEP' | 'DROP' }
   | { action: 'RENAME_CONSTRAINT'; oldName: string; newName: string }
-  | { action: 'SET_CONSTRAINT_STATE'; constraintName?: string; key?: { kind: 'PRIMARY_KEY' } | { kind: 'UNIQUE'; columns: string[] }; cascade?: boolean; enabled?: boolean; validate?: boolean; initiallyDeferred?: boolean }
+  | { action: 'SET_CONSTRAINT_STATE'; constraintName?: string; key?: { kind: 'PRIMARY_KEY' } | { kind: 'UNIQUE'; columns: string[] }; cascade?: boolean; enabled?: boolean; validate?: boolean; initiallyDeferred?: boolean; rely?: boolean }
   | { action: 'RENAME_COLUMN'; oldName: string; newName: string }
   | { action: 'RENAME_TABLE'; newName: string; qualified?: boolean }
   | { action: 'MOVE_TABLESPACE'; tablespace: string; online?: boolean }
@@ -602,25 +772,27 @@ export type AlterTableAction =
   | { action: 'SHRINK_SPACE'; compact?: boolean; cascade?: boolean; table?: boolean }
   | { action: 'ROW_MOVEMENT'; enabled: boolean }
   | { action: 'READ_ONLY'; readOnly: boolean }
+  | { action: 'EXTERNAL'; clause: ExternalTableClause }
   | { action: 'ADD_PARTITION'; name?: string; boundExprs?: Expression[]; tablespace?: string }
   | { action: 'COALESCE_PARTITION' }
-  | { action: 'DROP_PARTITION'; names: string[]; forExprs?: Expression[]; updateIndexes?: boolean }
-  | { action: 'TRUNCATE_PARTITION'; names: string[]; forExprs?: Expression[]; updateIndexes?: boolean }
+  | { action: 'DROP_PARTITION'; names: string[]; forExprs?: Expression[]; updateIndexes?: IndexMaintenance }
+  | { action: 'TRUNCATE_PARTITION'; names: string[]; forExprs?: Expression[]; updateIndexes?: IndexMaintenance }
   | { action: 'TRUNCATE_SUBPARTITION'; names: string[] }
   | { action: 'DROP_SUBPARTITION'; names: string[] }
   | { action: 'RENAME_SUBPARTITION'; oldName: string; newName: string }
   | { action: 'RENAME_PARTITION'; oldName?: string; forExprs?: Expression[]; newName: string }
-  | { action: 'MODIFY_PARTITION'; name?: string; forExprs?: Expression[] }
-  | { action: 'MOVE_PARTITION'; name?: string; forExprs?: Expression[]; tablespace?: string; updateIndexes?: boolean }
-  | { action: 'EXCHANGE_PARTITION'; name?: string; forExprs?: Expression[]; schema?: string; table: string; validation: boolean; updateIndexes: boolean }
-  | { action: 'SPLIT_PARTITION'; name?: string; forExprs?: Expression[]; boundExprs: Expression[]; into: { name?: string; tablespace?: string }[]; updateIndexes?: boolean }
-  | { action: 'MERGE_PARTITIONS'; names: string[]; into: { name?: string; tablespace?: string }; updateIndexes?: boolean }
+  | { action: 'MODIFY_PARTITION'; name?: string; forExprs?: Expression[]; localIndexes?: 'UNUSABLE' | 'REBUILD'; space?: SegmentSpaceChange }
+  | { action: 'MOVE_PARTITION'; name?: string; forExprs?: Expression[]; tablespace?: string; updateIndexes?: IndexMaintenance }
+  | { action: 'EXCHANGE_PARTITION'; subpartition: boolean; name?: string; forExprs?: Expression[]; schema?: string; table: string; validation: boolean; includingIndexes: boolean; updateIndexes?: IndexMaintenance }
+  | { action: 'SPLIT_PARTITION'; name?: string; forExprs?: Expression[]; boundExprs: Expression[]; into: { name?: string; tablespace?: string }[]; updateIndexes?: IndexMaintenance }
+  | { action: 'MERGE_PARTITIONS'; names: string[]; into: { name?: string; tablespace?: string }; updateIndexes?: IndexMaintenance }
   | { action: 'ALL_TRIGGERS'; enabled: boolean }
   | { action: 'ADD_SUPPLEMENTAL_LOG_GROUP'; logGroupName: string; columns: string[]; always: boolean }
   | { action: 'DROP_SUPPLEMENTAL_LOG_GROUP'; logGroupName: string }
   | { action: 'ADD_SUPPLEMENTAL_LOG_DATA'; mode: 'PRIMARY_KEY' | 'UNIQUE' | 'FOREIGN_KEY' | 'ALL' }
-  | { action: 'ENCRYPT_COLUMN'; columnName: string; algorithm?: string; salt?: boolean; integrity?: string }
-  | { action: 'DECRYPT_COLUMN'; columnName: string }
+  | { action: 'ENCRYPT_COLUMN'; columnName: string; offset: number; encryption: ColumnEncryptionClause }
+  | { action: 'DECRYPT_COLUMN'; columnName: string; offset: number }
+  | { action: 'REKEY'; algorithm?: EncryptionAlgorithmName }
   | { action: 'FLASHBACK_ARCHIVE'; archive?: string }
   | { action: 'NO_FLASHBACK_ARCHIVE' }
   | { action: 'INMEMORY' }
@@ -634,8 +806,11 @@ export interface DropTableStatement extends ASTNode {
   purge?: boolean;
 }
 
+export type TruncatedStorage = 'DROP' | 'DROP ALL' | 'REUSE';
+
 export interface TruncateTableStatement extends ASTNode {
   type: 'TruncateTableStatement';
+  storage?: TruncatedStorage;
   schema?: string;
   name: string;
   nameOffset?: number;
@@ -651,6 +826,8 @@ export interface CreateIndexStatement extends ASTNode {
   table: string;
   tableSchema?: string;
   columns: { name: string; expr?: Expression; direction?: 'ASC' | 'DESC'; expression?: string }[];
+  cluster?: ClusterTarget;
+  online?: boolean;
   tablespace?: string;
   local?: boolean;
   visible?: boolean;
@@ -692,6 +869,7 @@ export interface CreateViewStatement extends ASTNode {
   force?: boolean;
   schema?: string;
   name: string;
+  constraints?: TableConstraint[];
   columns?: string[];
   query: SelectStatement;
   withCheckOption?: boolean;
@@ -727,7 +905,6 @@ export interface GrantStatement extends ASTNode {
   withGrantOption?: boolean;
   withAdminOption?: boolean;
   codeGrantee?: { kind: 'PACKAGE' | 'FUNCTION' | 'PROCEDURE'; schema?: string; name: string };
-  onSchema?: string;
   passwords?: string[];
 }
 
@@ -746,7 +923,6 @@ export interface RevokeStatement extends ASTNode {
    * stripped from the dictionary row.
    */
   codeGrantee?: { kind: 'PACKAGE' | 'FUNCTION' | 'PROCEDURE'; schema?: string; name: string };
-  onSchema?: string;
   strippingOption?: 'ADMIN' | 'GRANT';
 }
 
@@ -810,7 +986,7 @@ export interface AlterUserStatement extends ASTNode {
    * authentication clause. The simulator persists it through the
    * catalog so `PROXY_USERS` reports the relationship.
    */
-  proxy?: { mode: 'GRANT' | 'REVOKE'; proxy: string; role?: string; noRoles?: boolean; authenticationRequired?: boolean };
+  proxy?: { mode: 'GRANT' | 'REVOKE'; proxy: string; roleMode?: 'ALL' | 'ONLY' | 'EXCEPT' | 'NONE'; roles?: { name: string; offset: number }[]; authenticationRequired?: boolean };
   proxyOnlyConnect?: boolean;
 }
 
@@ -924,6 +1100,8 @@ export interface AlterSystemStatement extends ASTNode {
   deferred?: boolean;
   comment?: string;
   scope?: 'MEMORY' | 'SPFILE' | 'BOTH';
+  instanceSid?: string;
+  misplacedSidOffset?: number;
   /** For KILL SESSION / DISCONNECT SESSION: 'sid,serial#' */
   sessionId?: string;
   immediate?: boolean;
@@ -932,23 +1110,41 @@ export interface AlterSystemStatement extends ASTNode {
   force?: boolean;
 }
 
+export interface DatafileMove {
+  file: string | number;
+  target?: string;
+  reuse: boolean;
+  keep: boolean;
+}
+
 export interface AlterDatabaseStatement extends ASTNode {
   type: 'AlterDatabaseStatement';
   action: string;
   details?: string;
+  datafileMove?: DatafileMove;
+  fileRenames?: Array<[string, string]>;
 }
 
 // ── Tablespace Statements ───────────────────────────────────────────
+
+export interface DatafileSpec {
+  readonly path: string;
+  readonly size: string;
+  readonly reuse?: boolean;
+  readonly autoextend?: { readonly on: boolean; readonly next?: string; readonly maxSize?: string };
+  readonly nameAt: number;
+}
 
 export interface CreateTablespaceStatement extends ASTNode {
   type: 'CreateTablespaceStatement';
   name: string;
   temporary?: boolean;
   undo?: boolean;
-  datafile: string;
-  size: string;
-  autoextend?: { on: boolean; next?: string; maxSize?: string };
-  moreDatafiles?: { path: string; size: string; autoextend?: { on: boolean; next?: string; maxSize?: string } }[];
+  datafiles: readonly DatafileSpec[];
+  endsAt: number;
+  forceLogging?: boolean;
+  offline?: boolean;
+  flashbackOn?: boolean;
   uniformSize?: string;
   /** Optional storage-attribute clauses — propagated to TablespaceMeta. */
   logging?: boolean;
@@ -956,6 +1152,7 @@ export interface CreateTablespaceStatement extends ASTNode {
   segmentSpaceManagement?: 'AUTO' | 'MANUAL';
   allocationType?: 'SYSTEM' | 'UNIFORM' | 'USER';
   encrypted?: boolean;
+  encryptionAlgorithm?: EncryptionAlgorithmName;
   bigfile?: boolean;
   blockSize?: string;
 }
@@ -968,14 +1165,16 @@ export interface DropTablespaceStatement extends ASTNode {
 }
 
 export type AlterTablespaceAction =
-  | { kind: 'ADD_DATAFILE'; path: string; size: string; autoextend?: boolean; maxSize?: string; nextSize?: string }
+  | { kind: 'ADD_DATAFILE'; file: DatafileSpec; temporary: boolean }
   | { kind: 'RESIZE'; size: string }
   | { kind: 'AUTOEXTEND'; on: boolean; nextSize?: string; maxSize?: string }
   | { kind: 'ONLINE' }
   | { kind: 'OFFLINE'; mode?: 'NORMAL' | 'TEMPORARY' | 'IMMEDIATE' }
+  | { kind: 'TEMPFILE_STATE'; online: boolean }
   | { kind: 'READ_ONLY' }
   | { kind: 'READ_WRITE' }
   | { kind: 'RENAME_TO'; newName: string }
+  | { kind: 'DROP_DATAFILE'; file: string | number; temporary: boolean }
   | { kind: 'BEGIN_BACKUP' }
   | { kind: 'END_BACKUP' }
   | { kind: 'LOGGING' }
@@ -986,8 +1185,10 @@ export type AlterTablespaceAction =
   | { kind: 'FLASHBACK_OFF' }
   | { kind: 'SHRINK_SPACE' }
   | { kind: 'COALESCE' }
+  | { kind: 'DEFAULT_ATTRIBUTES' }
+  | { kind: 'RETENTION'; guarantee: boolean }
   | { kind: 'RENAME_DATAFILE'; oldPath: string; newPath: string }
-  | { kind: 'ENCRYPT' };
+  | { kind: 'ENCRYPTION'; verb: 'ENCRYPT' | 'DECRYPT' | 'REKEY'; algorithm?: EncryptionAlgorithmName };
 
 export interface AlterTablespaceStatement extends ASTNode {
   type: 'AlterTablespaceStatement';
@@ -1028,8 +1229,10 @@ export interface AnalyzeStatement extends ASTNode {
   target: 'TABLE' | 'INDEX' | 'CLUSTER';
   schema?: string;
   name: string;
+  nameOffset: number;
   /** COMPUTE STATISTICS | ESTIMATE STATISTICS | VALIDATE STRUCTURE | DELETE STATISTICS. */
   action: 'COMPUTE_STATISTICS' | 'ESTIMATE_STATISTICS' | 'VALIDATE_STRUCTURE' | 'DELETE_STATISTICS' | 'LIST_CHAINED_ROWS';
+  readsIndexes?: boolean;
   chainedRowsTable?: string;
 }
 
@@ -1148,6 +1351,7 @@ export interface DropTriggerStatement extends ASTNode {
 export interface ExplainPlanStatement extends ASTNode {
   type: 'ExplainPlanStatement';
   statementId?: string;
+  targetSchema?: string;
   targetTable?: string;
   targetTableOffset?: number;
   statement: Statement;
@@ -1175,11 +1379,19 @@ export interface DropSynonymStatement extends ASTNode {
 
 // ── ALTER SEQUENCE ──────────────────────────────────────────────────
 
+export type ViewConstraintTarget = { readonly name: string } | { readonly key: 'PRIMARY' } | { readonly key: 'UNIQUE'; readonly columns: string[] };
+
+export type ViewConstraintChange =
+  | { readonly kind: 'ADD'; readonly constraint: TableConstraint }
+  | { readonly kind: 'MODIFY'; readonly target: ViewConstraintTarget; readonly rely: boolean }
+  | { readonly kind: 'DROP'; readonly target: ViewConstraintTarget };
+
 export interface AlterViewStatement extends ASTNode {
   type: 'AlterViewStatement';
   schema?: string;
   name: string;
   editioningOnly?: boolean;
+  constraintChange?: ViewConstraintChange;
 }
 
 export interface AlterSequenceStatement extends ASTNode {
@@ -1204,8 +1416,15 @@ export interface AlterIndexStatement extends ASTNode {
   type: 'AlterIndexStatement';
   schema?: string;
   name: string;
-  action: 'REBUILD' | 'RENAME' | 'UNUSABLE' | 'MONITORING_USAGE' | 'NOMONITORING_USAGE' | 'VISIBLE' | 'INVISIBLE' | 'COALESCE' | 'LOGGING' | 'NOLOGGING' | 'PHYSICAL' | 'INVALID_OPTION';
+  action: 'REBUILD' | 'RENAME' | 'UNUSABLE' | 'MONITORING_USAGE' | 'NOMONITORING_USAGE' | 'VISIBLE' | 'INVISIBLE' | 'COALESCE' | 'LOGGING' | 'NOLOGGING' | 'PHYSICAL' | 'INVALID_OPTION' | 'PARTITION_UNUSABLE' | 'RENAME_PARTITION' | 'SPACE';
+  space?: SegmentSpaceChange;
   newName?: string;
+  partition?: string;
+  partitionAt?: number;
+  subpartition?: boolean;
+  tablespace?: string;
+  tablespaceAt?: number;
+  online?: boolean;
   physical?: PhysicalAttributes;
   compress?: number | 'ALL' | 'NONE';
   reverse?: boolean;
@@ -1289,6 +1508,7 @@ export interface CommentStatement extends ASTNode {
   target: 'TABLE' | 'COLUMN' | 'MATERIALIZED_VIEW' | 'OPERATOR' | 'INDEXTYPE' | 'MINING_MODEL';
   schema?: string;
   tableName: string;
+  nameOffset: number;
   /** Set only when target === 'COLUMN'. */
   columnName?: string;
   text: string;
@@ -1308,6 +1528,7 @@ export interface AdministerKeyManagementStatement extends ASTNode {
     | 'SET_KEY'
     | 'CREATE_AUTO_LOGIN_KEYSTORE'
     | 'BACKUP_KEYSTORE'
+    | 'ALTER_PASSWORD'
     | 'MERGE_KEYSTORE'
     | 'EXPORT_KEYS'
     | 'IMPORT_KEYS';
@@ -1321,6 +1542,8 @@ export interface AdministerKeyManagementStatement extends ASTNode {
   tag?: string;
   /** Backup identifier when BACKUP KEYSTORE USING '<id>'. */
   backupId?: string;
+  newPassword?: string;
+  forceKeystore?: boolean;
   /** TRUE when the statement carries WITH BACKUP. */
   withBackup?: boolean;
 }
@@ -1435,6 +1658,35 @@ export interface TypeSize {
 export interface TypeAttribute extends TypeSize {
   name: string;
   typeName: string;
+  nameOffset?: number;
+  typeOffset?: number;
+  sizeOffset?: number;
+}
+
+export interface MalformedType {
+  readonly offset: number;
+  readonly symbol: string;
+  readonly expected: readonly string[];
+  readonly ignored?: boolean;
+}
+
+export type TypeAlteration =
+  | { readonly action: 'add' | 'modify'; readonly attributes: readonly TypeAttribute[] }
+  | { readonly action: 'drop'; readonly names: readonly string[] }
+  | { readonly action: 'limit'; readonly limit: number; readonly offset: number }
+  | { readonly action: 'element'; readonly element: TypeAttribute }
+  | { readonly action: 'final' | 'instantiable'; readonly holds: boolean }
+  | { readonly action: 'method' }
+  | { readonly action: 'replace'; readonly definition: CreateTypeStatement };
+
+export interface AlterTypeStatement extends ASTNode {
+  type: 'AlterTypeStatement';
+  schema?: string;
+  name: string;
+  alterations: readonly TypeAlteration[];
+  dependents?: 'cascade' | 'invalidate';
+  convertsToSubstitutable?: boolean;
+  malformed?: MalformedType;
 }
 
 /**
@@ -1442,6 +1694,14 @@ export interface TypeAttribute extends TypeSize {
  */
 export interface CreateTypeStatement extends ASTNode {
   type: 'CreateTypeStatement';
+  replace?: boolean;
+  force?: boolean;
+  nameOffset?: number;
+  sourceOffset?: number;
+  malformed?: MalformedType;
+  forward?: boolean;
+  elemOffset?: number;
+  elemSizeOffset?: number;
   schema?: string;
   name: string;
   form: 'object' | 'collection';
@@ -1456,18 +1716,27 @@ export interface CreateTypeStatement extends ASTNode {
 /** `ALTER {PROCEDURE|FUNCTION|PACKAGE} [schema.]name COMPILE [BODY]` — recompile (no-op message). */
 export interface AlterCompileStatement extends ASTNode {
   type: 'AlterCompileStatement';
-  objectKind: 'PROCEDURE' | 'FUNCTION' | 'PACKAGE' | 'SYNONYM';
+  objectKind: 'PROCEDURE' | 'FUNCTION' | 'PACKAGE' | 'TYPE' | 'SYNONYM';
   isPublic?: boolean;
   schema?: string;
   name: string;
   part?: 'SPECIFICATION' | 'BODY' | 'PACKAGE';
 }
 
-/** `ALTER SESSION SET param = value` (and other ALTER SESSION forms, captured loosely). */
+export interface SessionSetting {
+  name: string;
+  value?: string;
+  writtenAs?: ParameterValueForm;
+  equalSign?: boolean;
+  nameIsWord?: boolean;
+  nameIsQuoted?: boolean;
+  nameOffset?: number;
+  valueOffset?: number;
+}
+
 export interface AlterSessionStatement extends ASTNode {
   type: 'AlterSessionStatement';
-  param?: string;
-  value?: string;
+  settings?: SessionSetting[];
   closeDbLink?: string;
   invalidOption?: boolean;
 }
@@ -1534,17 +1803,45 @@ export interface CreateMaterializedViewStatement extends ASTNode {
   buildMode?: 'IMMEDIATE' | 'DEFERRED';
   refreshMethod?: 'COMPLETE' | 'FORCE' | 'FAST';
   refreshMode?: 'DEMAND' | 'COMMIT';
+  keyedByRowid?: boolean;
+}
+
+export interface MviewLogRecording {
+  rowid: boolean;
+  primaryKey: boolean;
+  sequence: boolean;
+  objectId: boolean;
+  commitScn: boolean;
+  filterColumns: { name: string; offset: number }[];
+}
+
+export interface MviewLogPurge {
+  mode: 'SYNCHRONOUS' | 'ASYNCHRONOUS' | 'DEFERRED';
+  start?: Expression;
+  next?: Expression;
+  nextText?: string;
 }
 
 export interface CreateMviewLogStatement extends ASTNode {
   type: 'CreateMviewLogStatement';
   schema?: string;
   table: string;
-  withRowid: boolean;
-  withPrimaryKey: boolean;
-  withSequence: boolean;
-  filterColumns?: string[];
+  recording: MviewLogRecording;
+  physical: PhysicalAttributes;
+  tablespace?: string;
+  includeNewValues: boolean;
+  purge?: MviewLogPurge;
+}
+
+export interface AlterMviewLogStatement extends ASTNode {
+  type: 'AlterMviewLogStatement';
+  schema?: string;
+  table: string;
+  force: boolean;
+  added?: MviewLogRecording;
+  physical: PhysicalAttributes;
   includeNewValues?: boolean;
+  purge?: MviewLogPurge;
 }
 
 export interface DropMviewLogStatement extends ASTNode {
@@ -1576,6 +1873,7 @@ export type Statement =
   | CreateTableStatement | AlterTableStatement | DropTableStatement | TruncateTableStatement
   | CreateIndexStatement | DropIndexStatement
   | CreateSequenceStatement | DropSequenceStatement
+  | CreateClusterStatement | AlterClusterStatement | DropClusterStatement | TruncateClusterStatement
   | CreateViewStatement | DropViewStatement
   // DCL
   | GrantStatement | RevokeStatement
@@ -1609,7 +1907,7 @@ export type Statement =
   | CreateFlashbackArchiveStatement | DropFlashbackArchiveStatement
   | CreateRestorePointStatement | DropRestorePointStatement
   | PluggableDatabaseStatement
-  | CreateTypeStatement
+  | CreateTypeStatement | AlterTypeStatement
   | AlterSessionStatement | AlterCompileStatement
   | CommentStatement
   // Directory objects
@@ -1618,6 +1916,6 @@ export type Statement =
   // Database links / materialized views (stubs)
   | CreateDbLinkStatement | DropDbLinkStatement
   | CreateMaterializedViewStatement | DropMaterializedViewStatement | AlterMaterializedViewStatement
-  | CreateMviewLogStatement | DropMviewLogStatement
+  | CreateMviewLogStatement | AlterMviewLogStatement | DropMviewLogStatement
   // PL/SQL
   | PLSQLBlock;

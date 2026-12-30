@@ -1,3 +1,4 @@
+import { parseSharedSecret, type SharedSecret } from '@/network/core/secrets/SharedSecret';
 import type { ArgumentSpec } from '@/cli/ArgumentTypes';
 import type { CommandSpec } from '@/cli/CommandTable';
 import type { EzvpnClient, ClientMode } from '../../../ipsec/ezvpn/EzvpnClient';
@@ -5,6 +6,7 @@ import type { EzvpnClient, ClientMode } from '../../../ipsec/ezvpn/EzvpnClient';
 export const EZVPN_CLIENT_MODE = 'config-crypto-ezvpn';
 
 export interface EzvpnClientShellHost {
+  sealAlert(secret: SharedSecret): string;
   client(): EzvpnClient;
   selectedInterfaces(): string[];
   selectTunnel(name: string | null): void;
@@ -75,10 +77,10 @@ export function ezvpnClientSpecs(host: () => EzvpnClientShellHost): CommandSpec[
     },
     {
       id: 'ezvpn-group-key',
-      path: ['group', word('group', 'Group name'), 'key', word('key', 'Group key')],
+      path: ['group', word('group', 'Group name'), 'key', { name: 'key', type: 'REST', literal: 'LINE', description: 'Group key' }],
       description: 'Group name and key of the VPN connection', undoDescription: 'Remove the group',
       modes: SUBMODE, minPrivilege: 15, undoOmitsArguments: true,
-      run: (_s, args) => { const c = config(); if (c) { c.group = args.group; c.key = args.key; } return ''; },
+      run: (_s, args) => { const c = config(); if (!c) return ''; c.group = args.group; c.key = parseSharedSecret(args.key); return host().sealAlert(c.key); },
       undo: () => { const c = config(); if (c) { c.group = undefined; c.key = undefined; } return ''; },
     },
     {
@@ -168,11 +170,12 @@ export function ezvpnClientSpecs(host: () => EzvpnClientShellHost): CommandSpec[
       path: ['username', word('user', 'Extended authentication user name'), 'password', {
         name: 'encoding', type: 'ENUM', values: [
           { keyword: '0', description: 'Unencrypted password follows' },
+          { keyword: '6', description: 'Encrypted password follows' },
         ],
       }, word('password', 'Password')],
       description: 'Save the extended authentication credentials', undoDescription: 'Forget the credentials',
       modes: SUBMODE, minPrivilege: 15, undoOmitsArguments: true,
-      run: (_s, args) => { const c = config(); if (c) { c.username = args.user; c.password = args.password; } return ''; },
+      run: (_s, args) => { const c = config(); if (!c) return ''; c.username = args.user; c.password = parseSharedSecret(`${args.encoding} ${args.password}`); return host().sealAlert(c.password); },
       undo: () => { const c = config(); if (c) { c.username = undefined; c.password = undefined; } return ''; },
     },
     {

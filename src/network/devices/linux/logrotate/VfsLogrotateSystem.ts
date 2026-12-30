@@ -67,14 +67,7 @@ export class VfsLogrotateSystem implements LogrotateSystem {
   }
 
   private missing(absolute: string): Failure {
-    const parts = absolute.split('/').filter(Boolean);
-    let current = '';
-    for (let i = 0; i < parts.length - 1; i++) {
-      current += `/${parts[i]}`;
-      const node = this.env.vfs.resolveInode(current);
-      if (node !== null && node.type !== 'directory') return { errno: 'ENOTDIR' };
-    }
-    return { errno: 'ENOENT' };
+    return { errno: this.env.vfs.path(absolute).absenceErrno() };
   }
 
   getuid(): number { return this.env.uid(); }

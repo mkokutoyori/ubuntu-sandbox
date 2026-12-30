@@ -80,7 +80,8 @@ async function buildDirectory(
   await bench.powershell(
     dc1,
     'Install-WindowsFeature -Name AD-Domain-Services -IncludeManagementTools',
-    `Install-ADDSForest -DomainName ${DOMAIN} -DomainNetBiosName ${NETBIOS} -SafeModeAdministratorPassword ${SECURE(DOMAIN_PASSWORD)} -Force:$true`,
+    `Set-LocalUser -Name Administrator -Password ${SECURE(DOMAIN_PASSWORD)}`,
+    `Install-ADDSForest -DomainName ${DOMAIN} -DomainNetBiosName ${NETBIOS} -SafeModeAdministratorPassword ${SECURE(DOMAIN_PASSWORD)} -NoRebootOnCompletion -Force:$true`,
     `New-ADReplicationSite -Name ${LYON.site}`,
     `New-ADReplicationSubnet -Name ${PARIS.network}/24 -Site ${PARIS.site}`,
     `New-ADReplicationSubnet -Name ${LYON.network}/24 -Site ${LYON.site}`,
@@ -89,7 +90,7 @@ async function buildDirectory(
   await bench.powershell(
     dc2,
     'Install-WindowsFeature -Name AD-Domain-Services -IncludeManagementTools',
-    `Install-ADDSDomainController -DomainName ${DOMAIN} -Credential ${CREDENTIAL} -Server ${PARIS.dc1} -InstallDns:$true -SiteName ${LYON.site} -SafeModeAdministratorPassword ${SECURE(DOMAIN_PASSWORD)} -Force:$true`,
+    `Install-ADDSDomainController -DomainName ${DOMAIN} -Credential ${CREDENTIAL} -Server ${PARIS.dc1} -InstallDns:$true -SiteName ${LYON.site} -SafeModeAdministratorPassword ${SECURE(DOMAIN_PASSWORD)} -NoRebootOnCompletion -Force:$true`,
   );
   await bench.powershell(
     dc1,

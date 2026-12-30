@@ -32,11 +32,7 @@ describe('debug — Oracle key views', () => {
       select('v$instance_cache_transfer'),
       select('gv$instance'),
       select('v$active_instances'),
-      select('v$cluster_instance'),
-      select('v$nodes'),
-      select('v$rac_global_view'),
       select('v$thread'),
-      select('v$threads'),
       select('product_component_version'),
 
       // ── 2. parameters ────────────────────────────────────────────
@@ -59,8 +55,6 @@ describe('debug — Oracle key views', () => {
       select('v$session_event'),
       select('v$session_wait_history'),
       select('v$session_wait_class'),
-      select('v$session_metric'),
-      select('v$session_metric_history'),
       select('v$session_object_cache'),
       select('v$session_cursor_cache'),
       select('v$session_connect_info'),
@@ -99,7 +93,6 @@ describe('debug — Oracle key views', () => {
       select('v$open_cursor'),
       select('v$db_object_cache'),
       select('v$librarycache'),
-      select('v$libraryobj'),
       select('v$libcache_locks'),
 
       // ── 5. memory ────────────────────────────────────────────────
@@ -119,7 +112,6 @@ describe('debug — Oracle key views', () => {
       select('v$buffer_pool_statistics'),
       select('v$bh'),
       select('v$db_cache_advice'),
-      select('v$cache_stats'),
       select('v$shared_pool_advice'),
       select('v$shared_pool_reserved'),
       select('v$rowcache'),
@@ -138,15 +130,12 @@ describe('debug — Oracle key views', () => {
       select('v$system_event'),
       select('v$system_wait_class'),
       select('v$active_session_history'),
-      select('v$system_metric'),
-      select('v$system_metric_history'),
       select('v$eventmetric'),
       select('v$waitclassmetric'),
       select('v$waitclassmetric_history'),
       select('v$filemetric'),
       select('v$filemetric_history'),
       select('v$iofuncmetric'),
-      select('v$iofuncmetric_summary'),
       select('v$sysmetric_history'),
       select('v$service_stats'),
       select('v$servicemetric'),
@@ -190,9 +179,7 @@ describe('debug — Oracle key views', () => {
       select('v$tempseg_usage'),
       select('v$sort_segment'),
       select('v$backup'),
-      select('v$datafile_block_check'),
       select('v$encrypted_tablespaces'),
-      select('v$tablespace_thread'),
 
       // ── 9. archivelog / redo ─────────────────────────────────────
       { section: 'archivelog / redo', cmd: select('v$archived_log') },

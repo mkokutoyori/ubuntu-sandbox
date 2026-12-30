@@ -4,6 +4,7 @@ import { mkdtempSync, readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { decodeCompleteRecords, encodeRecords } from '@/network/http/https/TlsRecordWire';
+import { alertToRecord } from '@/network/tls/alerts';
 import { encryptApplicationData, decryptApplicationData } from '@/network/http/https/ApplicationDataCipher';
 import { bytesToUtf8, utf8ToBytes } from '@/crypto/encoding';
 import type { TlsClientSession } from '@/network/tls/TlsClientSession';
@@ -19,11 +20,11 @@ export interface RealKeyMaterial {
   readonly certificate: X509Certificate;
 }
 
-export function realCertificate(subject: string, algorithm: 'rsa' | 'ec' = 'rsa'): RealKeyMaterial {
+export function realCertificate(subject: string, algorithm: 'rsa' | 'ec' | 'rsa-pss' = 'rsa'): RealKeyMaterial {
   const dir = mkdtempSync(join(tmpdir(), 'interop-'));
   const certificatePath = join(dir, 'cert.pem');
   const keyPath = join(dir, 'key.pem');
-  const keyArgs = algorithm === 'rsa' ? ['-newkey', 'rsa:2048'] : ['-newkey', 'ec', '-pkeyopt', 'ec_paramgen_curve:prime256v1'];
+  const keyArgs = algorithm === 'rsa' ? ['-newkey', 'rsa:2048'] : algorithm === 'rsa-pss' ? ['-newkey', 'rsa-pss', '-pkeyopt', 'rsa_keygen_bits:2048'] : ['-newkey', 'ec', '-pkeyopt', 'ec_paramgen_curve:prime256v1'];
   spawnSync('openssl', ['req', '-x509', ...keyArgs, '-nodes', '-keyout', keyPath, '-out', certificatePath, '-days', '5', '-subj', `/CN=${subject}`, '-addext', `subjectAltName=DNS:${subject}`]);
   return { dir, certificatePath, keyPath, certificate: pemToCert(readFileSync(certificatePath, 'utf8'))! };
 }
@@ -122,6 +123,11 @@ export async function runSimClient(
   });
   socket.write(encodeRecords(client.start()));
   await outcome;
+  if (client.result === 'success' && !socket.destroyed) {
+    const farewell = encryptApplicationData(client.clientTraffic(), clientSequence, alertToRecord({ level: 'warning', description: 'close_notify' }).fragment, 'alert');
+    socket.write(encodeRecords(farewell.records));
+    await new Promise((resolve) => setTimeout(resolve, 50));
+  }
   socket.destroy();
   return { steps, response };
 }

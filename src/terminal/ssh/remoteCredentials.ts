@@ -10,12 +10,14 @@ export interface RemoteLoginFacts {
 }
 
 type CredentialAuthority = {
-  checkPassword?: (u: string, p: string) => boolean;
-  userMgr?: { checkPassword?: (u: string, p: string) => boolean };
+  checkPassword?: (u: string, p: string, logonType?: number) => boolean;
+  userMgr?: { checkPassword?: (u: string, p: string, logonType?: number) => boolean };
   tryDomainAuth?: (u: string, p: string) => { ok: boolean } | null;
   authenticateAdmin?: (u: string, p: string, source?: string) => boolean;
   getSshHost?: () => { evaluate?: (req: unknown) => { outcome: string } } | undefined;
 };
+
+const NETWORK_CLEARTEXT_LOGON = 8;
 
 export function verifyRemoteCredentials(
   device: unknown, facts: RemoteLoginFacts,
@@ -27,10 +29,10 @@ export function verifyRemoteCredentials(
     if (domain !== null) return domain.ok;
   }
   if (typeof dev.checkPassword === 'function') {
-    return dev.checkPassword(facts.user, facts.password);
+    return dev.checkPassword(facts.user, facts.password, NETWORK_CLEARTEXT_LOGON);
   }
   if (typeof dev.userMgr?.checkPassword === 'function') {
-    return dev.userMgr.checkPassword(facts.user, facts.password);
+    return dev.userMgr.checkPassword(facts.user, facts.password, NETWORK_CLEARTEXT_LOGON);
   }
   if (typeof dev.authenticateAdmin === 'function') {
     return dev.authenticateAdmin(facts.user, facts.password, facts.sourceIp);

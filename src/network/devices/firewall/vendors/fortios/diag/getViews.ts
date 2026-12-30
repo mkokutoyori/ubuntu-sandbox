@@ -1,3 +1,4 @@
+import { bgpPathColumns, bgpPathTail, type BgpPathCells } from '../../../../shells/cli/bgpPathColumns';
 import { IPAddress } from '@/network/core/types';
 import { fortiFirmwareVersion } from '../FortiFirmware';
 import { ospfRouteCode } from '@/network/ospf/routeCodes';
@@ -12,7 +13,7 @@ import type { Firewall } from '../../../Firewall';
 import type { SslVpnSessionMode } from '../../../vpn/SslVpnSessionTable';
 import type { ArpService } from '../../../l3/ArpService';
 import type { SecurityRule } from '../../../model/SecurityRule';
-import type { BgpSummaryFacts, BgpAdvertisedRoutes } from '../../../routing/DynamicRoutingTypes';
+import type { BgpSummaryFacts, BgpAdvertisedRoutes, OspfNeighborFacts } from '../../../routing/DynamicRoutingTypes';
 
 function clusterLines(facts: SystemStatusFacts): string[] {
   if (facts.cluster === undefined) return [];
@@ -313,7 +314,7 @@ export function renderRoutingDetails(routes: RouteTable, address: string | undef
   if (IPAddress.tryParse(host) === null) return '% Invalid input';
   const wanted = length === undefined ? undefined : Number(length);
   const route = wanted === undefined
-    ? routes.lookup(host)
+    ? routes.lookupLearnedHere(host)
     : routes.selected().find(candidate => candidate.network === host && prefixLength(candidate.mask) === wanted);
   if (route === undefined) return '% Network not in table';
   const entry = routeEntryLines(routes, route).filter((line, index, all) => !(line === '' && index === all.length - 1));
@@ -383,32 +384,17 @@ function reachedBy(route: FirewallRoute, now: number): string {
   return `${metric} via ${route.nextHop}, ${route.iface}${age}, ${cost}`;
 }
 
-export function renderOspfNeighbors(
-  neighbours: ReadonlyArray<{
-    routerId: string; priority: number; state: string; address: string; iface: string;
-  }>,
-): string {
-  const header = 'OSPF process 1:\nNeighbor ID     Pri State           '
-    + 'Dead Time   Address         Interface';
-  if (neighbours.length === 0) return header;
+export function neighborDeadTime(entry: { readonly deadInMs: number; readonly inGracePeriod: boolean }): string {
+  return `${uptimeClock(entry.deadInMs / 1000)}${entry.inGracePeriod ? '*' : ''}`;
+}
 
-  const rows = neighbours.map(entry => ({
-    id: entry.routerId,
-    pri: String(entry.priority),
-    state: entry.state,
-    dead: '00:00:38',
-    address: entry.address,
-    iface: entry.iface,
-  }));
-
-  return [header, ...renderTable(rows, [
-    { header: '', width: 16, value: row => row.id },
-    { header: '', width: 4, value: row => row.pri },
-    { header: '', width: 16, value: row => row.state },
-    { header: '', width: 12, value: row => row.dead },
-    { header: '', width: 16, value: row => row.address },
-    { header: '', width: 0, value: row => row.iface },
-  ], FIXED_TABLE)].join('\n');
+export function renderOspfNeighbors(neighbours: readonly OspfNeighborFacts[]): string {
+  return [
+    'OSPF process 0, VRF 0:',
+    'Neighbor ID     Pri   State           Dead Time   Address         Interface',
+    ...neighbours.map((entry) => `${padToWidth(entry.routerId, 16)}${padToWidth(String(entry.priority), 3, 'right')}   `
+      + `${padToWidth(`${entry.state}/${entry.role}`, 16)}${padToWidth(neighborDeadTime(entry), 12)}${padToWidth(entry.address, 16)}${entry.iface}`),
+  ].join('\n');
 }
 
 
@@ -561,6 +547,7 @@ export interface SslVpnListRow {
   readonly timeout: number;
   readonly duration: number;
   readonly tunnelIp: string;
+  readonly traffic: string;
 }
 
 export function sslVpnRowsOf(fw: Firewall, mode?: SslVpnSessionMode): readonly SslVpnListRow[] {
@@ -574,33 +561,44 @@ export function sslVpnRowsOf(fw: Firewall, mode?: SslVpnSessionMode): readonly S
     timeout: table.remaining(session),
     duration: table.durationOf(session),
     tunnelIp: session.tunnelIp,
+    traffic: `${session.bytesReceived}/${session.bytesSent}`,
   }));
 }
+
+export function renderSslVpnMonitor(fw: Firewall): string {
+  const web = sslVpnRowsOf(fw, 'web');
+  const tunnel = sslVpnRowsOf(fw, 'tunnel');
+  return web.length + tunnel.length === 0 ? '' : [renderSslVpnLoginUsers(web), '', renderSslVpnSessions(tunnel)].join('\n');
+}
+
+const SSL_VPN_TABLE = { ...FIXED_TABLE, gap: 1 };
 
 export function renderSslVpnLoginUsers(rows: readonly SslVpnListRow[]): string {
   const lines = ['SSL VPN Login Users:'];
   lines.push(...renderTable(rows, [
-    { header: 'Index', width: 8, value: row => String(row.index) },
-    { header: 'User', width: 16, value: row => row.user },
-    { header: 'Auth Type', width: 16, value: row => row.authType },
-    { header: 'Timeout', width: 16, value: row => String(row.timeout) },
-    { header: 'From', width: 16, value: row => row.sourceIp },
-    { header: 'HTTP in/out', width: 16, value: () => '0/0' },
+    { header: 'Index', width: 7, value: row => String(row.index) },
+    { header: 'User', width: 15, value: row => row.user },
+    { header: 'Group', width: 15, value: row => row.group },
+    { header: 'Auth Type', width: 15, value: row => row.authType },
+    { header: 'Timeout', width: 15, value: row => String(row.timeout) },
+    { header: 'From', width: 15, value: row => row.sourceIp },
+    { header: 'HTTP in/out', width: 15, value: () => '0/0' },
     { header: 'HTTPS in/out', width: 0, value: () => '0/0' },
-  ], FIXED_TABLE).map(line => ` ${line}`));
+  ], SSL_VPN_TABLE).map(line => ` ${line}`));
   return lines.join('\n');
 }
 
 export function renderSslVpnSessions(rows: readonly SslVpnListRow[]): string {
   const lines = ['SSL VPN sessions:'];
   lines.push(...renderTable(rows, [
-    { header: 'Index', width: 8, value: row => String(row.index) },
-    { header: 'User', width: 16, value: row => row.user },
-    { header: 'Source IP', width: 16, value: row => row.sourceIp },
-    { header: 'Duration', width: 16, value: row => String(row.duration) },
-    { header: 'I/O Bytes', width: 16, value: () => '0/0' },
+    { header: 'Index', width: 7, value: row => String(row.index) },
+    { header: 'User', width: 15, value: row => row.user },
+    { header: 'Group', width: 15, value: row => row.group },
+    { header: 'Source IP', width: 15, value: row => row.sourceIp },
+    { header: 'Duration', width: 15, value: row => String(row.duration) },
+    { header: 'I/O Bytes', width: 15, value: row => row.traffic },
     { header: 'Tunnel/Dest IP', width: 0, value: row => row.tunnelIp },
-  ], FIXED_TABLE).map(line => ` ${line}`));
+  ], SSL_VPN_TABLE).map(line => ` ${line}`));
   return lines.join('\n');
 }
 
@@ -631,15 +629,6 @@ export function renderDhcp6Leases(
   return lines.join('\n');
 }
 
-const BGP_ORIGIN_LETTER: Readonly<Record<string, string>> = { igp: 'i', egp: 'e', incomplete: '?' };
-
-function naturalMask(network: string, prefixLength: number): boolean {
-  const first = Number(network.split('.')[0]);
-  return network === '0.0.0.0'
-    || (first < 128 && prefixLength === 8)
-    || (first >= 128 && first < 192 && prefixLength === 16)
-    || (first >= 192 && first < 224 && prefixLength === 24);
-}
 
 const BGP_LEGEND: readonly string[] = [
   'Status codes: s suppressed, d damped, h history, * valid, > best, i - internal,',
@@ -649,27 +638,15 @@ const BGP_LEGEND: readonly string[] = [
   '   Network          Next Hop            Metric LocPrf Weight RouteTag Path',
 ];
 
-interface BgpListedPath {
+interface BgpListedPath extends BgpPathCells {
   readonly network: string;
   readonly prefixLength: number;
-  readonly nextHop: string;
-  readonly med?: number;
-  readonly localPref?: number;
-  readonly weight: number;
-  readonly asPath: readonly number[];
-  readonly origin: string;
-  readonly best: boolean;
-  readonly internal: boolean;
 }
 
 function bgpPathLine(path: BgpListedPath, above: BgpListedPath | undefined): string {
   const samePrefixAbove = above?.network === path.network && above.prefixLength === path.prefixLength;
   const prefix = samePrefixAbove ? '' : `${path.network}/${path.prefixLength}`;
-  const lead = prefix.length > 16 ? `${prefix}\n${' '.repeat(20)}` : prefix.padEnd(17);
-  const right = (value: number | undefined, width: number): string => (value === undefined ? '' : String(value)).padStart(width);
-  const asPath = path.asPath.map(as => `${as} `).join('');
-  return `*${path.best ? '>' : ' '}${path.internal ? 'i' : ' '}${lead}${path.nextHop.padEnd(16)}${right(path.med, 10)}`
-    + `${right(path.localPref, 7)}${right(path.weight, 7)}${right(0, 9)} ${asPath}${BGP_ORIGIN_LETTER[path.origin] ?? '?'} <-/${path.best ? '1' : '-'}>`;
+  return `${bgpPathColumns(prefix, path)}${padToWidth('0', 9, 'right')} ${bgpPathTail(path)} <-/${path.best ? '1' : '-'}>`;
 }
 
 export function renderBgpPaths(routerId: string, tableVersion: number, paths: readonly BgpListedPath[]): string {

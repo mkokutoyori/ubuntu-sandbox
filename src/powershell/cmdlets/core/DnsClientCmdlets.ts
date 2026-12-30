@@ -1,3 +1,4 @@
+import { cimNotFoundByProperty } from '@/network/devices/windows/cimQuery';
 import type { ICmdlet } from '../ICmdlet';
 import type { CmdletContext } from '../CmdletContext';
 import { PSRuntimeError } from '@/powershell/runtime/PSRuntime';
@@ -9,7 +10,7 @@ import { parseDohTemplate } from '@/network/dns/transport/DnsHttpsTransport';
 import type { DnsClientInterfaceRow, IDnsClientProvider } from '@/powershell/providers/PSProviders';
 import type { DohServerAddress, NrptRule, NrptRuleDraft } from '@/network/devices/windows/dnsClientSettings';
 import {
-  remoteCimRefusal, fail, missingParameter, asList, asBoolean, isSwitch, choiceOf,
+  remoteCimRefusal, fail, missingParameter, asList, boundBoolean, isSwitch, choiceOf,
 } from '../cimCommon';
 import { mayProceed } from '../confirmation';
 import {
@@ -80,6 +81,7 @@ export class SetDnsClientCmdlet implements ICmdlet {
   readonly description = 'Sets the interface-specific DNS client configurations on the computer.';
   readonly parameters = [...INTERFACE_FILTERS, 'InputObject', 'ConnectionSpecificSuffix', 'RegisterThisConnectionsAddress',
     'UseSuffixWhenRegistering', 'ResetConnectionSpecificSuffix', 'PassThru', ...CHANGE_COMMON] as const;
+  readonly booleanParameters = ['RegisterThisConnectionsAddress', 'UseSuffixWhenRegistering'] as const;
   readonly parameterValues = { InterfaceAlias: 'interfaceAlias', InterfaceIndex: 'interfaceIndex' } as const;
   readonly switchParameters = ['ResetConnectionSpecificSuffix', 'PassThru'] as const;
   readonly pipelineByValue = 'InputObject';
@@ -98,8 +100,8 @@ export class SetDnsClientCmdlet implements ICmdlet {
     const changes = {
       connectionSuffix: isSwitch(ctx.named['resetconnectionspecificsuffix']) ? null
         : (ctx.named['connectionspecificsuffix'] === undefined ? undefined : psValueToString(ctx.named['connectionspecificsuffix'])),
-      registerThisConnectionsAddress: asBoolean(ctx.named['registerthisconnectionsaddress']),
-      useSuffixWhenRegistering: asBoolean(ctx.named['usesuffixwhenregistering']),
+      registerThisConnectionsAddress: boundBoolean(ctx.named['registerthisconnectionsaddress']),
+      useSuffixWhenRegistering: boundBoolean(ctx.named['usesuffixwhenregistering']),
     };
     if (!mayProceed(ctx, this.displayName, 'Medium')) return null;
     for (const target of targets) provider.changeInterface(target.interfaceGuid, changes);
@@ -181,6 +183,7 @@ export class SetDnsClientGlobalSettingCmdlet implements ICmdlet {
   readonly module = 'DnsClient';
   readonly description = 'Sets the DNS client global, non-interface specific, settings.';
   readonly parameters = ['InputObject', 'SuffixSearchList', 'UseDevolution', 'DevolutionLevel', 'PassThru', ...CHANGE_COMMON] as const;
+  readonly booleanParameters = ['UseDevolution'] as const;
   readonly switchParameters = ['PassThru'] as const;
   readonly supportsShouldProcess = true as const;
 
@@ -199,7 +202,7 @@ export class SetDnsClientGlobalSettingCmdlet implements ICmdlet {
     if (!mayProceed(ctx, this.displayName, 'Medium')) return null;
     provider.changeGlobalSettings({
       suffixSearchList: asList(ctx.named['suffixsearchlist'])?.flatMap(entry => entry.split(',')).map(entry => entry.trim()).filter(entry => entry !== ''),
-      useDevolution: asBoolean(ctx.named['usedevolution']),
+      useDevolution: boundBoolean(ctx.named['usedevolution']),
       devolutionLevel: level === undefined ? undefined : Number(psValueToString(level)),
     });
     return isSwitch(ctx.named['passthru']) ? globalToPSObject(provider.globalSettings()) : null;
@@ -255,7 +258,7 @@ function nrptChoices(ctx: CmdletContext, cmdlet: string): NrptChoices | null {
 function rulePartial(ctx: CmdletContext, choices: NrptChoices, asSwitch: boolean): Partial<NrptRuleDraft> {
   const flag = (key: string): boolean | undefined => (asSwitch
     ? (ctx.named[key] === undefined ? undefined : isSwitch(ctx.named[key]))
-    : asBoolean(ctx.named[key]));
+    : boundBoolean(ctx.named[key]));
   const text = (key: string): string | undefined => (ctx.named[key] === undefined ? undefined : psValueToString(ctx.named[key]));
   const draft: Record<string, unknown> = {
     namespaces: asList(ctx.named['namespace']),
@@ -329,7 +332,7 @@ export class GetDnsClientNrptRuleCmdlet implements ICmdlet {
     const rules = provider.nrptRules();
     const matched = wanted === undefined ? rules : rules.filter(rule => wanted.some(name => name.toLowerCase() === rule.name.toLowerCase()));
     if (wanted !== undefined && matched.length === 0) {
-      return fail(ctx, this.displayName, `No MSFT_DnsClientNrptRule objects found with property 'Name' equal to '${wanted[0]}'.  Verify the value of the property and retry.`);
+      return fail(ctx, this.displayName, cimNotFoundByProperty('MSFT_DnsClientNrptRule', 'Name', wanted[0]));
     }
     return matched.map(nrptToPSObject) as PSValue;
   }
@@ -343,6 +346,7 @@ export class SetDnsClientNrptRuleCmdlet implements ICmdlet {
   readonly description = 'Modifies a DNS client Name Resolution Policy Table (NRPT) rule for the specified namespace.';
   readonly parameters = ['Name', 'Namespace', 'DAEnable', 'DAIPsecRequired', 'DnsSecEnable', 'DnsSecIPsecRequired', 'DnsSecValidationRequired',
     ...NRPT_RULE_PARAMETERS, 'PassThru', ...CHANGE_COMMON] as const;
+  readonly booleanParameters = ['DAEnable', 'DAIPsecRequired', 'DnsSecEnable', 'DnsSecIPsecRequired', 'DnsSecValidationRequired'] as const;
   readonly switchParameters = ['PassThru'] as const;
   readonly pipelineByPropertyName = true as const;
   readonly supportsShouldProcess = true as const;
@@ -367,7 +371,7 @@ export class SetDnsClientNrptRuleCmdlet implements ICmdlet {
     const wanted = psValueToString(name);
     const known = provider.nrptRules().find(rule => rule.name.toLowerCase() === wanted.toLowerCase());
     if (known === undefined) {
-      return fail(ctx, this.displayName, `No MSFT_DnsClientNrptRule objects found with property 'Name' equal to '${wanted}'.  Verify the value of the property and retry.`);
+      return fail(ctx, this.displayName, cimNotFoundByProperty('MSFT_DnsClientNrptRule', 'Name', wanted));
     }
     const rule = provider.changeNrptRule(known.name, rulePartial(ctx, choices, false));
     return rule !== null && isSwitch(ctx.named['passthru']) ? nrptToPSObject(rule) : null;
@@ -400,7 +404,7 @@ export class RemoveDnsClientNrptRuleCmdlet implements ICmdlet {
     const wanted = psValueToString(name);
     const known = provider.nrptRules().find(rule => rule.name.toLowerCase() === wanted.toLowerCase());
     if (known === undefined) {
-      return fail(ctx, this.displayName, `No MSFT_DnsClientNrptRule objects found with property 'Name' equal to '${wanted}'.  Verify the value of the property and retry.`);
+      return fail(ctx, this.displayName, cimNotFoundByProperty('MSFT_DnsClientNrptRule', 'Name', wanted));
     }
     if (!isSwitch(ctx.named['force']) && !mayProceed(ctx, this.displayName, 'High')) return null;
     provider.removeNrptRule(known.name);
@@ -538,6 +542,7 @@ export class AddDnsClientDohServerAddressCmdlet implements ICmdlet {
   readonly module = 'DnsClient';
   readonly description = 'Adds a DoH server configuration to the supported DoH servers.';
   readonly parameters = ['ServerAddress', 'DohTemplate', 'AllowFallbackToUdp', 'AutoUpgrade', ...CHANGE_COMMON] as const;
+  readonly booleanParameters = ['AllowFallbackToUdp', 'AutoUpgrade'] as const;
   readonly supportsShouldProcess = true as const;
 
   whatIfTarget(ctx: CmdletContext): string {
@@ -561,8 +566,8 @@ export class AddDnsClientDohServerAddressCmdlet implements ICmdlet {
     provider.saveDohServer({
       serverAddress,
       dohTemplate: dohTemplate ?? '',
-      allowFallbackToUdp: asBoolean(ctx.named['allowfallbacktoudp'] ?? ctx.positional[2]) ?? false,
-      autoUpgrade: asBoolean(ctx.named['autoupgrade'] ?? ctx.positional[3]) ?? false,
+      allowFallbackToUdp: boundBoolean(ctx.named['allowfallbacktoudp']) ?? false,
+      autoUpgrade: boundBoolean(ctx.named['autoupgrade']) ?? false,
     });
     return null;
   }
@@ -585,7 +590,7 @@ export class GetDnsClientDohServerAddressCmdlet implements ICmdlet {
     const matched = wanted === undefined ? entries
       : entries.filter(entry => wanted.some(address => address.toLowerCase() === entry.serverAddress.toLowerCase()));
     if (wanted !== undefined && matched.length === 0) {
-      return fail(ctx, this.displayName, `No MSFT_DnsClientDohServerAddress objects found with property 'ServerAddress' equal to '${wanted[0]}'.  Verify the value of the property and retry.`);
+      return fail(ctx, this.displayName, cimNotFoundByProperty('MSFT_DnsClientDohServerAddress', 'ServerAddress', wanted[0]));
     }
     return matched.map(dohToPSObject) as PSValue;
   }
@@ -598,6 +603,7 @@ export class SetDnsClientDohServerAddressCmdlet implements ICmdlet {
   readonly module = 'DnsClient';
   readonly description = 'Modifies an existing DoH server configuration.';
   readonly parameters = ['ServerAddress', 'DohTemplate', 'AllowFallbackToUdp', 'AutoUpgrade', 'InputObject', 'PassThru', ...CHANGE_COMMON] as const;
+  readonly booleanParameters = ['AllowFallbackToUdp', 'AutoUpgrade'] as const;
   readonly switchParameters = ['PassThru'] as const;
   readonly pipelineByValue = 'InputObject';
   readonly supportsShouldProcess = true as const;
@@ -623,7 +629,7 @@ export class SetDnsClientDohServerAddressCmdlet implements ICmdlet {
     for (const address of addresses) {
       const entry = known.find(candidate => candidate.serverAddress.toLowerCase() === address.toLowerCase());
       if (entry === undefined) {
-        return fail(ctx, this.displayName, `No MSFT_DnsClientDohServerAddress objects found with property 'ServerAddress' equal to '${address}'.  Verify the value of the property and retry.`);
+        return fail(ctx, this.displayName, cimNotFoundByProperty('MSFT_DnsClientDohServerAddress', 'ServerAddress', address));
       }
       targets.push(entry);
     }
@@ -631,8 +637,8 @@ export class SetDnsClientDohServerAddressCmdlet implements ICmdlet {
     const saved = targets.map(entry => ({
       serverAddress: entry.serverAddress,
       dohTemplate: dohTemplate ?? entry.dohTemplate,
-      allowFallbackToUdp: asBoolean(ctx.named['allowfallbacktoudp'] ?? ctx.positional[2]) ?? false,
-      autoUpgrade: asBoolean(ctx.named['autoupgrade'] ?? ctx.positional[3]) ?? false,
+      allowFallbackToUdp: boundBoolean(ctx.named['allowfallbacktoudp']) ?? false,
+      autoUpgrade: boundBoolean(ctx.named['autoupgrade']) ?? false,
     }));
     for (const entry of saved) provider.saveDohServer(entry);
     return isSwitch(ctx.named['passthru']) ? saved.map(dohToPSObject) as PSValue : null;
@@ -665,7 +671,7 @@ export class RemoveDnsClientDohServerAddressCmdlet implements ICmdlet {
     const known = provider.dohServers();
     for (const address of addresses) {
       if (!known.some(entry => entry.serverAddress.toLowerCase() === address.toLowerCase())) {
-        return fail(ctx, this.displayName, `No MSFT_DnsClientDohServerAddress objects found with property 'ServerAddress' equal to '${address}'.  Verify the value of the property and retry.`);
+        return fail(ctx, this.displayName, cimNotFoundByProperty('MSFT_DnsClientDohServerAddress', 'ServerAddress', address));
       }
     }
     if (!mayProceed(ctx, this.displayName, 'High')) return null;

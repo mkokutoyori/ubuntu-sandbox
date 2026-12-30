@@ -1,5 +1,6 @@
 export interface SshdConfigSource {
   readFile(path: string): string | null;
+  absenceOf?(path: string): string;
   globExpand?(pattern: string, cwd: string): string[];
 }
 

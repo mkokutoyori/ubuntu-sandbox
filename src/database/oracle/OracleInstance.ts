@@ -6,19 +6,22 @@
  */
 
 
+import { replaceContents } from '@/lib/longLists';
 import { ORACLE_CREATED_FILE_MODE } from './storage/OracleFileModes';
 import type { UtlFileStatus } from './UtlFileEngine';
 import { fileTextByteLength } from '@/crypto/encoding';
 import { AlertLog } from './alert/AlertLog';
+import { DdlLog } from './alert/DdlLog';
 import { GlobalContextStore, type ContextValue } from './security/ApplicationContexts';
 import { flattenRowStrings } from '../engine/storage/flattenRowStrings';
 import { KNOWN_PARAMETER_NAMES } from './knownParameterNames';
 import { oracleStampAt } from './time/RedoTimestamp';
 import { archivedLogPath, defaultLogArchiveFormat, logArchiveFormatIsUnique } from './storage/ArchivedLogNaming';
 import { ChangeTrackingFile } from './storage/ChangeTrackingFile';
-import { omfChangeTrackingPath, omfFlashbackLogPath } from './storage/OracleManagedFiles';
+import { omfChangeTrackingPath, omfDatafileCopyPath, omfFlashbackLogPath } from './storage/OracleManagedFiles';
 import type { Errno } from '@/network/core/Errno';
 import { parameterDefinition } from './parameterDefinitions';
+import { AdvisorTasks } from './advisor/AdvisorTasks';
 import { hostZoneOf, DEFAULT_HOST_CLOCK, hostAuditStamp, hostOffsetSpec, hostWallDate, type OracleHostClock, hostNowDate, hostNowMs, withHostClock } from './time/OracleHostClock';
 import { wallTimestampOf } from './functions/dateSupport';
 import { SysGuidSequence } from './identity/SysGuidSequence';
@@ -35,6 +38,7 @@ import type { OracleDatabaseConfig } from '../engine/types/DatabaseConfig';
 import { corruptBlockLines, datafileFailure, lostDatafileLines, oracleFailure } from './OracleFailure';
 import type { DamagedBlock } from './storage/DamagedBlocks';
 import { blocksOfRows } from './storage/BlockModel';
+import { TdeKeystore, type KeystoreConfiguration } from './security/TdeKeystore';
 import { FailureRegistry, type FailureFinding } from './diagnostics/FailureRegistry';
 import { defaultOracleConfig } from '../engine/types/DatabaseConfig';
 import { BACKGROUND_PROCESS_DESCRIPTIONS, backgroundProcessCommand, oracleErrorCode, ORACLE_CONFIG, ORACLE_OS_USER, ORACLE_ERRORS, diagnosticHome, genericServerParameterFilePath, missingFileOsLines, oracleError, osErrorLines, parameterFilePath, sessionTraceFileName, TNS_ERRORS } from './OracleConfig';
@@ -43,8 +47,9 @@ import { DEFAULT_BUFFER_CACHE, JAVA_POOL, LARGE_POOL, SGA_COMPONENTS, SHARED_IO_
 import { MountedControlFile } from './storage/MountedControlFile';
 import { inconsistentControlFiles, latestControlFileVersion, type ControlFileCopy, type ControlFileRecords } from './storage/ControlFileImage';
 import type { SavedInstanceRecords } from './persistence/SavedInstanceRecords';
-import { parseRedoStream, renderRedoStream } from './storage/RedoStream';
-import { REDO_BLOCK_SIZE, redoBlocksHolding, redoBlocksOfFile } from './storage/OracleFileSize';
+import { parseRedoStream, redoStreamBytes, renderRedoStream } from './storage/RedoStream';
+import { declaredBytesOfImage, REDO_BLOCK_SIZE, redoBlocksHolding, redoBlocksOfFile } from './storage/OracleFileSize';
+import type { RecoveryRunner } from './commands/RecoveryRunner';
 import { derivedSessions } from './staticParameters';
 import { ALL_INSTANCES, PARAMETERS_THE_INSTANCE_WRITES_FROM_MEMORY, ServerParameterFile, databaseCreationParameterFile, isInstanceTunedParameter, parameterFileTimestamp, parameterItems, renderMemoryParameterFile, type MemoryParameterLine } from './ServerParameterFile';
 import { OracleError } from '../engine/types/DatabaseError';
@@ -71,7 +76,6 @@ import { NetworkAclManager } from './security/NetworkAclManager';
 import { DataRedactionManager } from './security/DataRedactionManager';
 import { IndexUsageMonitor } from './metadata/IndexUsageMonitor';
 import { TypeRegistry } from './metadata/TypeRegistry';
-import { ExternalTableRegistry } from './metadata/ExternalTableRegistry';
 import { UserActivityTracker } from './security/audit/UserActivityTracker';
 import { SystemTriggerRegistry } from './triggers/SystemTriggerRegistry';
 import type { IPAddress } from '@/network/core/types';
@@ -160,6 +164,7 @@ export interface OpenableDatafile {
   readonly path: string;
   readonly offline?: boolean;
   readonly needsRecovery?: boolean;
+  readonly inOnlineBackup?: boolean;
   readonly restoredCheckpointScn?: number;
   readonly readOnly?: boolean;
   readonly tablespace?: string;
@@ -222,6 +227,7 @@ export interface ServerProcess {
   username: string;
   osUser: string;
   local: boolean;
+  traceIdentifier?: string;
 }
 
 export interface RedoLogGroup {
@@ -299,6 +305,9 @@ const STARTUP_OPEN = 'ALTER DATABASE OPEN';
 const SHUTDOWN_CLOSE = 'ALTER DATABASE CLOSE NORMAL';
 const SHUTDOWN_DISMOUNT = 'ALTER DATABASE DISMOUNT';
 
+export type ServerProgramOutcome = { readonly stdout: string; readonly stderr: string } | { readonly errno: Errno };
+export type ServerProgramRunner = (argv: readonly [path: string, ...args: string[]], directory: string, environment: Readonly<Record<string, string>>) => ServerProgramOutcome;
+
 export class OracleInstance {
   readonly config: OracleDatabaseConfig;
   private _state: InstanceState = 'SHUTDOWN';
@@ -308,6 +317,7 @@ export class OracleInstance {
   private _currentRedoGroup: number = 1;
   private _redoSequence: number = 1;
   private readonly _alertLog = new AlertLog(() => this._hostClock);
+  private readonly ddlLog = new DdlLog(() => this._hostClock);
   private _parameters: Map<string, string> = new Map();
   private _archiveLogMode: boolean;
   private _osProcesses: OsProcessPort = new DetachedProcessPort();
@@ -523,6 +533,7 @@ export class OracleInstance {
   private _waitEngine: WaitEventEngine | null = null;
   /** Resource Manager — plans, consumer groups, mappings, directives. */
   readonly resourceManager = new ResourceManager();
+  readonly advisorTasks = new AdvisorTasks(() => hostWallDate(this._hostClock));
   /** AWR snapshot manager — DBA_HIST_SNAPSHOT and friends. */
   readonly awrManager = new AwrSnapshotManager(this);
   /** SQL plan cache — feeds V$SQL_PLAN. Populated by the executor.
@@ -562,7 +573,6 @@ export class OracleInstance {
   /** Oracle object-type catalogue (DBA_TYPES / DBA_TYPE_ATTRS / DBA_COLL_TYPES). */
   readonly types = new TypeRegistry();
   /** External-table catalogue (DBA_EXTERNAL_TABLES / DBA_EXTERNAL_LOCATIONS). */
-  readonly externalTables = new ExternalTableRegistry();
   /** Index usage monitor (ALTER INDEX … MONITORING USAGE) — attached
    *  to storage by OracleDatabase once it's available. The reference
    *  to storage is captured so we can rebuild the monitor whenever
@@ -613,6 +623,9 @@ export class OracleInstance {
     transport: 'beq' | 'tcp';
     authenticationType: string;
     clientCharacterSet: string;
+    networkServices: { readonly encryption: string | null; readonly integrity: string | null } | null;
+    networkProtocol: string | null;
+    sqlTrace: import('./session/SqlTrace').SqlTraceSettings | null;
     userenv(attribute: string): string | number | null;
   }>) | null = null;
   setLiveSessionProvider(fn: NonNullable<typeof this._liveSessionProvider>): void {
@@ -688,6 +701,17 @@ export class OracleInstance {
     return content === null ? { kind: 'absent', size: 0 } : { kind: 'regular', size: fileTextByteLength(content) };
   }
 
+  private _serverProgramRunner: ServerProgramRunner | null = null;
+  setServerProgramRunner(run: ServerProgramRunner): void {
+    this._serverProgramRunner = run;
+  }
+
+  runServerProgram(...argv: readonly [path: string, ...args: string[]]): ServerProgramOutcome {
+    const { SID, HOME, BASE } = ORACLE_CONFIG;
+    const environment = { HOME: '/home/oracle', LOGNAME: 'oracle', USER: 'oracle', ORACLE_BASE: BASE, ORACLE_HOME: HOME, ORACLE_SID: SID, PATH: '' };
+    return this._serverProgramRunner?.(argv, `${HOME}/dbs`, environment) ?? { errno: 'ENOENT' };
+  }
+
   private _osCommandRunner: ((cmd: string) => { output: string; exitCode: number } | null) | null = null;
   setOsCommandRunner(fn: (cmd: string) => { output: string; exitCode: number } | null): void {
     this._osCommandRunner = fn;
@@ -722,8 +746,31 @@ export class OracleInstance {
     this._hostIdentity = identity;
   }
 
+  private _hostResolver: (name: string) => IPAddress | null = () => null;
+
+  setHostResolver(resolver: (name: string) => IPAddress | null): void {
+    this._hostResolver = resolver;
+  }
+
   hostName(): string {
     return this._hostIdentity().hostName;
+  }
+
+  readonly keystore = new TdeKeystore({
+    read: (path) => this.readDeviceFile(path),
+    write: (path, content, mode) => this.createDeviceFile(path, content, mode) === null,
+    makeDirectory: (path) => this._deviceDirectoryMaker?.(path) ?? true,
+    now: () => hostNowDate(),
+    configuration: () => this.keystoreConfiguration(),
+  });
+
+  private keystoreConfiguration(): KeystoreConfiguration {
+    const root = String(this.getParameter('wallet_root') ?? '');
+    const managed = /KEYSTORE_CONFIGURATION\s*=\s*FILE/i.test(String(this.getParameter('tde_configuration') ?? ''));
+    if (root !== '') return { directory: `${root}/tde`, displayed: managed ? `${root}/tde/` : '', managed };
+    const written = /^\s*ENCRYPTION_WALLET_LOCATION\s*=[\s\S]*?DIRECTORY\s*=\s*([^)\s]+)\s*\)/im.exec(this.readDeviceFile(`${ORACLE_CONFIG.HOME}/network/admin/sqlnet.ora`) ?? '');
+    const directory = written?.[1] ?? `${ORACLE_CONFIG.BASE}/admin/${this.config.sid}/wallet`;
+    return { directory, displayed: directory, managed: false };
   }
 
   readonly osAuditTrail = new OsAuditTrail({
@@ -878,7 +925,7 @@ export class OracleInstance {
     const staleFiles = required.filter((file) => file.needsRecovery === true && !(this.flashedBack && file.restoredCheckpointScn === this._flashedBackToScn) && !(resetlogs && this.reachedTheEndOfRedo(file)));
     this._datafilesRefusedAtOpen = new Set(staleFiles.map((file) => file.fileNo));
     const stale = staleFiles[0];
-    return stale === undefined ? null : datafileFailure(ORACLE_ERRORS.ORA_01113, stale);
+    return stale === undefined ? null : datafileFailure(stale.inOnlineBackup === true ? ORACLE_ERRORS.ORA_10873 : ORACLE_ERRORS.ORA_01113, stale);
   }
 
   private _damagedBlockProbe: ((path: string) => readonly DamagedBlock[]) | null = null;
@@ -886,7 +933,14 @@ export class OracleInstance {
 
   damagedBlocksOf(path: string): readonly DamagedBlock[] { return this._damagedBlockProbe?.(path) ?? []; }
 
-  sessionTracePath(processId: number): string { return `${ORACLE_CONFIG.DIAG_TRACE}/${sessionTraceFileName(this.config.sid, processId)}`; }
+  sessionTracePath(processId: number): string {
+    return `${ORACLE_CONFIG.DIAG_TRACE}/${sessionTraceFileName(this.config.sid, processId, this.getServerProcessByPid(processId)?.traceIdentifier)}`;
+  }
+
+  identifyTraceFile(sessionSid: number, identifier: string): void {
+    const process = this._serverProcesses.get(sessionSid);
+    if (process !== undefined) process.traceIdentifier = identifier;
+  }
 
   reportCorruptBlock(read: CorruptBlockRead): void {
     const { file, damage, segment } = read;
@@ -913,6 +967,15 @@ export class OracleInstance {
     if (known) return;
     this.getBus().publish({ topic: 'oracle.block-corruption.found', payload: { ...this.ref(), fileNo: file.fileNo, block: damage.block, blocks: 1, type: damage.type } });
     this.logAlertEvent('Checker run found 1 new persistent data failures');
+  }
+
+  private _recoveryRunner: RecoveryRunner | null = null;
+  setRecoveryRunner(runner: RecoveryRunner | null): void { this._recoveryRunner = runner; }
+  runMediaRecovery(rmanStatement: string): string[] { return this._recoveryRunner?.recover(rmanStatement) ?? [ORACLE_ERRORS.ORA_01034]; }
+
+  hostFileBytes(path: string): number | null {
+    const content = this._deviceFileReader?.(path) ?? null;
+    return content === null ? null : (declaredBytesOfImage(content) ?? content.length);
   }
 
   hostFileIsMissing(path: string): boolean { return this._hostFileProbe?.(path) === false; }
@@ -1058,14 +1121,14 @@ export class OracleInstance {
     return Math.min(this._currentScn, this._lastChangeScn.get(`${schema}.${table}`) ?? this._changeBaselineScn);
   }
 
-  appendRedo(changes: readonly UndoRecord[], scn: number): void {
+  appendRedo(changes: readonly UndoRecord[], scn: number, written: readonly (UndoRecord | SegmentRedo)[] = changes): void {
     const atMs = this._hostClock.nowMs();
     this.noteScnMoment(scn, atMs);
     for (const change of changes) {
       this._lastChangeScn.set(`${change.schema}.${change.table}`, scn);
       for (const row of change.kind === 'update' ? [change.before, change.after] : [change.row]) flattenRowStrings(row);
-      this._redoBuffer.push({ ...change, scn, atMs });
     }
+    for (const change of written) this._redoBuffer.push({ ...change, scn, atMs });
   }
 
   private _loggedSegments: SegmentPlacements | null = null;
@@ -1379,6 +1442,8 @@ export class OracleInstance {
   redoFollowsOn(log: { readonly sequence: number; readonly firstScn?: number }): boolean {
     return this._standbyScn === null || log.firstScn === undefined || log.sequence === 1 || log.firstScn <= this._standbyScn;
   }
+
+  get createdAt(): Date { return new Date(this.getRuntimeState().startedAt); }
 
   get openReadOnly(): boolean { return this._openReadOnly && this._state === 'OPEN'; }
 
@@ -1794,6 +1859,8 @@ export class OracleInstance {
   setRestrictedSession(on: boolean): void { this._restrictedSession = on; }
   /** Monotonic counter feeding SYS_C00<n> auto-constraint / auto-index names. */
   private _sysConstraintCounter = 0;
+  private _planCounter = 1;
+  nextPlanId(): number { return this._planCounter++; }
   nextSysConstraintId(): number { return this._sysConstraintCounter++; }
   /** Whether a SHUTDOWN is in progress (no new logins). */
   private _shutdownPending = false;
@@ -1908,7 +1975,7 @@ export class OracleInstance {
     const current = this._redoLogGroups.find((group) => group.status === 'CURRENT') ?? this._redoLogGroups[0];
     const groups = this.redoGroupsAfter(this._checkpointScn);
     const first = groups[0] ?? current;
-    const bytes = pending.length === 0 ? 0 : renderRedoStream(pending).length;
+    const bytes = redoStreamBytes(pending);
     const segments = new Map<string, number>();
     for (const record of pending) if ('table' in record) {
       const name = `${record.schema}.${record.table}`;
@@ -1937,7 +2004,7 @@ export class OracleInstance {
 
   private redoBlockOf(group: RedoLogGroup, scn: number): number {
     const written = this._redoBuffer.filter((record) => record.scn > (group.firstScn ?? 0) && record.scn <= Math.min(scn, group.nextScn ?? Number.POSITIVE_INFINITY));
-    return 2 + (written.length === 0 ? 0 : Math.ceil(renderRedoStream(written).length / REDO_BLOCK_SIZE));
+    return 2 + Math.ceil(redoStreamBytes(written) / REDO_BLOCK_SIZE);
   }
 
   private onlineLogRecoveryEntry(group: RedoLogGroup): string {
@@ -1977,6 +2044,7 @@ export class OracleInstance {
 
   private followStateWithServices(oldState: InstanceState, newState: InstanceState): void {
     if (newState === 'SHUTDOWN') {
+      this.keystore.forgetKeys();
       this.databaseServices.instanceStopped();
       return;
     }
@@ -2237,18 +2305,17 @@ export class OracleInstance {
 
   adoptSavedRecords(saved: SavedInstanceRecords): void {
     const runtime = this.getRuntimeState();
-    const refill = <T>(target: T[], source: readonly T[]): void => { target.splice(0, target.length, ...source); };
     this._redoSequence = saved.redo.sequence;
     this._currentRedoGroup = saved.redo.currentGroup;
     this._redoLogGroups = saved.redo.groups.map((group) => ({ ...group, members: [...group.members] }));
     this._standbyLogs = saved.redo.standbyGroups.map((group) => ({ ...group }));
     this._archivedThroughScn = saved.redo.archivedThroughScn;
     this._redoBuffer = parseRedoStream(saved.redo.stream);
-    refill(runtime.archivedLogs, saved.archivedLogs);
-    refill(runtime.logHistory, saved.logHistory);
-    refill(runtime.backups, saved.backups);
-    refill(runtime.backupCorruptions, saved.backupCorruptions);
-    refill(runtime.rmanStatus, saved.rmanStatus);
+    replaceContents(runtime.archivedLogs, saved.archivedLogs);
+    replaceContents(runtime.logHistory, saved.logHistory);
+    replaceContents(runtime.backups, saved.backups);
+    replaceContents(runtime.backupCorruptions, saved.backupCorruptions);
+    replaceContents(runtime.rmanStatus, saved.rmanStatus);
     if (saved.failures !== undefined) this.failures.load(saved.failures);
   }
 
@@ -2393,6 +2460,8 @@ export class OracleInstance {
       if (lost !== undefined) return lostDatafileLines(lost);
       const controlFileFailure = effectiveMode === 'ABORT' ? null : this.controlFileLostWhileMounted();
       if (controlFileFailure !== null) return controlFileFailure;
+      const heldByBackup = effectiveMode === 'ABORT' || this._state !== 'OPEN' ? undefined : this._datafileLister?.().find(file => file.inOnlineBackup === true);
+      if (heldByBackup !== undefined) return [oracleError(ORACLE_ERRORS.ORA_01149, String(heldByBackup.fileNo)), oracleError(ORACLE_ERRORS.ORA_01110, String(heldByBackup.fileNo), heldByBackup.path)];
       if (this._state === 'OPEN' && effectiveMode !== 'ABORT') this._instanceEventListener?.('SHUTDOWN');
       this.logAlert(`Shutting down ORACLE instance (${effectiveMode.toLowerCase()})`);
 
@@ -2456,7 +2525,7 @@ export class OracleInstance {
   // ── Background processes ──────────────────────────────────────────
 
   private startBackgroundProcesses(): void {
-    const names = ['PMON', 'SMON', 'DBW0', 'LGWR', 'CKPT', 'RECO', 'SVCB', 'MMON', 'MMNL'];
+    const names = ['PMON', 'SMON', 'DBW0', 'LGWR', 'CKPT', 'RECO', 'DBRM', 'SVCB', 'MMON', 'MMNL'];
     if (this._archiveLogMode) names.push('ARC0');
     if (this._changeTracking !== null) names.push(CHANGE_TRACKING_WRITER);
     this._backgroundProcesses = [];
@@ -2568,6 +2637,7 @@ export class OracleInstance {
     const proc = this._serverProcesses.get(sessionSid);
     if (!proc) return;
     this._serverProcesses.delete(sessionSid);
+    this.ddlLog.forget(sessionSid);
     this._sysGuidSequences.delete(proc.pid);
     this.osAuditTrail.close(proc.pid);
     this._osProcesses.reap(proc.pid);
@@ -2698,7 +2768,7 @@ export class OracleInstance {
     const record = this.getRuntimeState().archivedLogs.find(log => log.name === path && log.blocks === undefined);
     if (record === undefined) return;
     const onDisk = this.deviceFileStatus(path);
-    record.blocks = onDisk.kind === 'regular' ? redoBlocksOfFile(onDisk.size) : redoBlocksHolding(renderRedoStream(redo).length);
+    record.blocks = onDisk.kind === 'regular' ? redoBlocksOfFile(onDisk.size) : redoBlocksHolding(redoStreamBytes(redo));
   }
 
   getRedoLogGroups(): RedoLogGroup[] {
@@ -2753,6 +2823,16 @@ export class OracleInstance {
       payload: { ...this.ref(), group, members: [member], sizeBytes: found.sizeBytes, dropped: false },
     });
     return 'Database altered.';
+  }
+
+  renameRedoMember(member: string, renamed: string): void {
+    const found = this._redoLogGroups.find((g) => g.members.includes(member));
+    if (found !== undefined) found.members = found.members.map((m) => (m === member ? renamed : m));
+  }
+
+  managedDatafilePath(tablespace: string, unique?: string, temporary = false): string {
+    const destination = this.getParameter('db_create_file_dest') || ORACLE_CONFIG.DBS_DIR;
+    return omfDatafileCopyPath(destination, this.getParameter('db_unique_name') ?? this.config.sid, tablespace, unique, temporary ? 'tmp' : 'dbf');
   }
 
   dropRedoMember(member: string): string {
@@ -2981,17 +3061,21 @@ export class OracleInstance {
     return this._parameters.has(key) || KNOWN_PARAMETER_NAMES.has(key) || key.startsWith('_') || /^log_archive_dest_(?:state_)?\d+$/.test(key);
   }
 
-  resetParameter(name: string, scope?: 'MEMORY' | 'SPFILE' | 'BOTH'): void {
+  resetParameter(name: string, scope?: 'MEMORY' | 'SPFILE' | 'BOTH', instanceSid: string = ALL_INSTANCES): void {
     this.atHostTime(() => {
       const key = name.toLowerCase();
       const effectiveScope = scope ?? 'SPFILE';
+      if (!this.isTargetedBy(instanceSid)) {
+        if (effectiveScope !== 'MEMORY' && this._spfile.reset(key, instanceSid)) this.writeServerParameterFile();
+        return;
+      }
       const oldValue = this._parameters.get(key);
       const baseline = this._defaultParams.get(key);
       if ((effectiveScope === 'MEMORY' || effectiveScope === 'BOTH') && baseline !== undefined) {
         this._parameters.set(key, baseline);
         this._updateComments.delete(key);
       }
-      if ((effectiveScope === 'SPFILE' || effectiveScope === 'BOTH') && this._spfile.reset(key)) this.writeServerParameterFile();
+      if ((effectiveScope === 'SPFILE' || effectiveScope === 'BOTH') && this._spfile.reset(key, instanceSid)) this.writeServerParameterFile();
       if (effectiveScope !== 'SPFILE') this._modifiedParams.delete(key);
       if (key === 'service_names' && effectiveScope !== 'SPFILE') this.followServiceNames(oldValue, this._parameters.get(key) ?? '');
       this.getBus().publish({
@@ -3005,10 +3089,25 @@ export class OracleInstance {
     return this._parameters.get(name.toLowerCase());
   }
 
-  setParameter(name: string, value: string, scope?: 'MEMORY' | 'SPFILE' | 'BOTH', comment?: string): void {
+  private isTargetedBy(instanceSid: string): boolean {
+    return instanceSid === ALL_INSTANCES || instanceSid === this.config.sid;
+  }
+
+  private writeSpfileParameter(key: string, value: string, comment: string | undefined, instanceSid: string): void {
+    const bigInteger = parameterDefinition(key)?.type === BIG_INTEGER_PARAMETER;
+    this._spfile.set(key, parameterItems(key, value).map((item) => (bigInteger ? parameterBytes(item) : item)), comment ?? null, instanceSid);
+    this.writeServerParameterFile();
+  }
+
+  setParameter(name: string, value: string, scope?: 'MEMORY' | 'SPFILE' | 'BOTH', comment?: string, instanceSid: string = ALL_INSTANCES): void {
     this.atHostTime(() => {
       const key = name.toLowerCase();
-      const effectiveScope = scope ?? this.defaultParameterScope();
+      const written = scope ?? this.defaultParameterScope();
+      if (!this.isTargetedBy(instanceSid)) {
+        if (written !== 'MEMORY') this.writeSpfileParameter(key, value, comment, instanceSid);
+        return;
+      }
+      const effectiveScope = written;
       const oldValue = this._parameters.get(key);
       if (effectiveScope === 'MEMORY' || effectiveScope === 'BOTH') {
         this._parameters.set(key, value);
@@ -3016,9 +3115,7 @@ export class OracleInstance {
         else this._updateComments.set(key, comment);
       }
       if (effectiveScope === 'SPFILE' || effectiveScope === 'BOTH') {
-        const bigInteger = parameterDefinition(key)?.type === BIG_INTEGER_PARAMETER;
-        this._spfile.set(key, parameterItems(key, value).map((item) => (bigInteger ? parameterBytes(item) : item)), comment ?? null);
-        this.writeServerParameterFile();
+        this.writeSpfileParameter(key, value, comment, instanceSid);
       }
       if (effectiveScope !== 'SPFILE') this._modifiedParams.add(key);
       if (key === 'service_names' && effectiveScope !== 'SPFILE') this.followServiceNames(oldValue, value);
@@ -3054,8 +3151,8 @@ export class OracleInstance {
     return this._state !== 'SHUTDOWN' && this._spfilePath === null ? 'MEMORY' : 'BOTH';
   }
 
-  spfileSpecifies(name: string): boolean {
-    return this._spfile.has(name.toLowerCase());
+  spfileSpecifies(name: string, instanceSid: string = ALL_INSTANCES): boolean {
+    return this._spfile.has(name.toLowerCase(), instanceSid);
   }
 
   adoptServerParameterFile(file: ServerParameterFile): void {
@@ -3139,8 +3236,8 @@ export class OracleInstance {
     ];
   }
 
-  parameterChangeRefusal(name: string, value: string): string | null {
-    if (name.toLowerCase() === 'resource_manager_plan') return this.resourceManager.planParameterRefusal(value);
+  parameterChangeRefusal(name: string, value: string, scope?: 'MEMORY' | 'SPFILE' | 'BOTH'): string | null {
+    if (name.toLowerCase() === 'resource_manager_plan') return this.resourceManager.planParameterRefusal(value, (scope ?? (this.spfileInUse === null ? 'MEMORY' : 'BOTH')) !== 'MEMORY');
     if (/^dg_broker_config_file[12]$/i.test(name) && this.brokerRunning) {
       this.logAlert(`Cannot change ${name.toLowerCase()} when dg_broker_start is set to TRUE`);
       return `${ORACLE_ERRORS.ORA_02097}\n${ORACLE_ERRORS.ORA_16573}`;
@@ -3192,6 +3289,15 @@ export class OracleInstance {
     this.atHostTime(() => {
       this.logAlert(message);
     });
+  }
+
+  logDdl(sessionSid: number, text: string): void {
+    const entry = this.ddlLog.entry(sessionSid, this._serverProcesses.get(sessionSid)?.pid ?? null, text);
+    this.getBus().publish({ topic: 'oracle.instance.ddl-logged', payload: { ...this.ref(), entry } });
+  }
+
+  noteDiagnosticMessageOf(sessionSid: number): void {
+    this.ddlLog.noteMessage(sessionSid);
   }
 
   getAlertLog(): string[] {
@@ -3544,11 +3650,17 @@ export class OracleInstance {
       writeFile: (path, content) => this.writeDeviceFile(path, content),
       hostClock: () => this._hostClock,
       hostName: () => this.hostName(),
+      readFile: (path) => this.readDeviceFile(path),
+      resolveHost: (name) => this._hostResolver(name),
     });
     listener.setLogSink(() => {
       this.getBus().publish({ topic: 'oracle.listener.connection-logged', payload: { ...this.ref(), listener: name } });
     });
     return listener;
+  }
+
+  registerServices(): void {
+    for (const listener of [this._listener, ...this._namedListeners.values()]) listener.requestRegistration();
   }
 
   private servicesRegisteredWith(name: string): string[] {
@@ -3587,7 +3699,7 @@ export class OracleInstance {
       const listener = this.listenerNamed(alias) ?? this.createListener(alias);
       if (listener.running) return oracleError(TNS_ERRORS.TNS_01106, listener.alias);
       if (listener !== this._listener) this._namedListeners.set(alias.toUpperCase(), listener);
-      listener.start(alias, file);
+      if (!listener.start(alias, file)) return listener.failedStartTranscript().join('\n');
       this.publishListenerState(listener, 'running');
       listener.announceStart();
       return listener.startTranscript().join('\n');

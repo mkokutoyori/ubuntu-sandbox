@@ -13,6 +13,7 @@
  */
 import type { TcpStack, TcpSocket } from '@/network/tcp/TcpStack';
 import type { DirectoryStore } from '../DirectoryStore';
+import { decodeRidPool, encodeRidPool, type RidPool, type RidPoolRequest } from '../RidAllocator';
 import type { EntryReplMeta } from '../ldap/DirectoryTree';
 import { formatDN } from '../ldap/LdapDN';
 import {
@@ -84,6 +85,41 @@ interface ReplicationTriggerPullAck {
   applied: number;
   error?: string;
 }
+interface RidAllocationRequest {
+  kind: 'ridAllocationRequest';
+  controller: string;
+  currentPool: string | null;
+}
+interface RidAllocationResponse {
+  kind: 'ridAllocationResponse';
+  pool: string | null;
+}
+type ReplicationRequest =
+  | ReplicationPullRequest | ReplicationSyncNotify | ReplicationStatusRequest | ReplicationTriggerPull | ReplicationSetOptionRequest
+  | RidAllocationRequest;
+
+interface ReplicationExchange<T> { readonly reached: boolean; readonly reply: T | null }
+
+function exchange<T extends { kind: string }>(tcpStack: TcpStack, address: string, request: ReplicationRequest, expected: T['kind']): ReplicationExchange<T> {
+  const socket = tcpStack.connectNow(address, AD_REPLICATION_PORT);
+  if (!socket) return { reached: false, reply: null };
+  const received: T[] = [];
+  const unsubscribe = socket.onData((data) => {
+    if (!(data instanceof Uint8Array)) return;
+    try { received.push(JSON.parse(new TextDecoder().decode(data)) as T); } catch { return; }
+  });
+  socket.send(new TextEncoder().encode(JSON.stringify(request)));
+  unsubscribe();
+  return { reached: true, reply: received.find((message) => message.kind === expected) ?? null };
+}
+
+export function requestRidPool(tcpStack: TcpStack, masterIp: string, request: RidPoolRequest): RidPool | null {
+  const { reply } = exchange<RidAllocationResponse>(tcpStack, masterIp, {
+    kind: 'ridAllocationRequest', controller: request.controller,
+    currentPool: request.currentPool === null ? null : encodeRidPool(request.currentPool),
+  }, 'ridAllocationResponse');
+  return decodeRidPool(reply?.pool ?? undefined);
+}
 
 export class ReplicationServerHandler {
   /**
@@ -118,10 +154,9 @@ export class ReplicationServerHandler {
   register(socket: TcpSocket): void {
     socket.onData((data) => {
       if (!(data instanceof Uint8Array)) return;
-      let msg: ReplicationPullRequest | ReplicationSyncNotify | ReplicationStatusRequest | ReplicationTriggerPull | ReplicationSetOptionRequest;
+      let msg: ReplicationRequest;
       try {
-        msg = JSON.parse(new TextDecoder().decode(data)) as
-          ReplicationPullRequest | ReplicationSyncNotify | ReplicationStatusRequest | ReplicationTriggerPull | ReplicationSetOptionRequest;
+        msg = JSON.parse(new TextDecoder().decode(data)) as ReplicationRequest;
       } catch { return; }
 
       if (msg.kind === 'syncNotify') {
@@ -156,6 +191,12 @@ export class ReplicationServerHandler {
         socket.send(new TextEncoder().encode(JSON.stringify(ack)));
         return;
       }
+      if (msg.kind === 'ridAllocationRequest') {
+        const pool = this.store.grantRidPool({ controller: msg.controller, currentPool: decodeRidPool(msg.currentPool ?? undefined) });
+        const response: RidAllocationResponse = { kind: 'ridAllocationResponse', pool: pool === null ? null : encodeRidPool(pool) };
+        socket.send(new TextEncoder().encode(JSON.stringify(response)));
+        return;
+      }
       if (msg.kind !== 'pullRequest') return;
 
       if (this.isOutboundReplDisabled?.()) {
@@ -170,7 +211,7 @@ export class ReplicationServerHandler {
       const requesterVector = decodeHighWatermarkVector(msg.requesterVector);
       const changes: ReplicatedObject[] = this.store.changesSince(requesterVector).map((entry) => ({
         dn: formatDN(entry.dn),
-        attributes: Object.fromEntries(entry.attributes),
+        attributes: this.store.replicatedAttributes(entry),
         stamp: entry.replMeta!,
       }));
       const response: ReplicationPullResponse = {
@@ -230,21 +271,11 @@ export function pullReplication(
   /** PRD-Repadmin.md P8: `DISABLE_INBOUND_REPL` posed locally — the dial and exchange still happen (a real network round trip), but the received changes are discarded rather than applied. */
   opts: { inboundReplDisabled?: boolean } = {},
 ): ReplicationPullResult {
-  const socket = tcpStack.connect(partnerIp, AD_REPLICATION_PORT);
-  if (!socket || socket.state !== 'established') {
-    return { ok: false, error: "A local error occurred (Can't contact the replication partner)", applied: 0 };
-  }
-
-  let response: ReplicationPullResponse | null = null;
-  const unsubscribe = socket.onData((data) => {
-    if (!(data instanceof Uint8Array)) return;
-    try { response = JSON.parse(new TextDecoder().decode(data)) as ReplicationPullResponse; } catch { /* ignore malformed */ }
-  });
-  const request: ReplicationPullRequest = { kind: 'pullRequest', requesterVector: encodeHighWatermarkVector(localStore.getOutboundHighWatermark()) };
-  socket.send(new TextEncoder().encode(JSON.stringify(request)));
-  unsubscribe();
-
-  if (!response || response.kind !== 'pullResponse') return { ok: false, error: 'no reply from replication partner', applied: 0 };
+  const { reached, reply: response } = exchange<ReplicationPullResponse>(tcpStack, partnerIp, {
+    kind: 'pullRequest', requesterVector: encodeHighWatermarkVector(localStore.getOutboundHighWatermark()),
+  }, 'pullResponse');
+  if (!reached) return { ok: false, error: "A local error occurred (Can't contact the replication partner)", applied: 0 };
+  if (!response) return { ok: false, error: 'no reply from replication partner', applied: 0 };
   if (response.error) return { ok: false, error: response.error, applied: 0 };
   if (opts.inboundReplDisabled) return { ok: false, error: 'Inbound replication is disabled', applied: 0 };
   for (const change of response.changes) localStore.applyReplicatedEntry(change.dn, change.attributes, change.stamp);
@@ -270,21 +301,10 @@ export interface RemoteReplicationStatus {
 export function queryRemoteReplicationStatus(
   tcpStack: TcpStack, targetIp: string, objectDn?: string,
 ): RemoteReplicationStatus | null {
-  const socket = tcpStack.connect(targetIp, AD_REPLICATION_PORT);
-  if (!socket || socket.state !== 'established') return null;
-
-  let response: ReplicationStatusResponse | null = null;
-  const unsubscribe = socket.onData((data) => {
-    if (!(data instanceof Uint8Array)) return;
-    try { response = JSON.parse(new TextDecoder().decode(data)) as ReplicationStatusResponse; } catch { /* ignore malformed */ }
-  });
-  const request: ReplicationStatusRequest = { kind: 'statusRequest', objectDn };
-  socket.send(new TextEncoder().encode(JSON.stringify(request)));
-  unsubscribe();
-
-  if (!response || (response as ReplicationStatusResponse).kind !== 'statusResponse') return null;
-  const ok = response as ReplicationStatusResponse;
-  return { fqdn: ok.fqdn, invocationId: ok.invocationId, log: ok.log, outboundVector: ok.outboundVector, objectMeta: ok.objectMeta, options: ok.options };
+  const { reply } = exchange<ReplicationStatusResponse>(tcpStack, targetIp, { kind: 'statusRequest', objectDn }, 'statusResponse');
+  return reply && {
+    fqdn: reply.fqdn, invocationId: reply.invocationId, log: reply.log, outboundVector: reply.outboundVector, objectMeta: reply.objectMeta, options: reply.options,
+  };
 }
 
 /**
@@ -292,17 +312,7 @@ export function queryRemoteReplicationStatus(
  * remote DC — dial its TCP/135 and set the option directly there.
  */
 export function setRemoteOption(tcpStack: TcpStack, targetIp: string, option: string, enabled: boolean): boolean {
-  const socket = tcpStack.connect(targetIp, AD_REPLICATION_PORT);
-  if (!socket || socket.state !== 'established') return false;
-  let ack: ReplicationSetOptionAck | null = null;
-  const unsubscribe = socket.onData((data) => {
-    if (!(data instanceof Uint8Array)) return;
-    try { ack = JSON.parse(new TextDecoder().decode(data)) as ReplicationSetOptionAck; } catch { /* ignore malformed */ }
-  });
-  const request: ReplicationSetOptionRequest = { kind: 'setOptionRequest', option, enabled };
-  socket.send(new TextEncoder().encode(JSON.stringify(request)));
-  unsubscribe();
-  return Boolean(ack && (ack as ReplicationSetOptionAck).kind === 'setOptionAck' && (ack as ReplicationSetOptionAck).ok);
+  return exchange<ReplicationSetOptionAck>(tcpStack, targetIp, { kind: 'setOptionRequest', option, enabled }, 'setOptionAck').reply?.ok ?? false;
 }
 
 /**
@@ -311,21 +321,10 @@ export function setRemoteOption(tcpStack: TcpStack, targetIp: string, option: st
  * when `<DestDC>` isn't the DC running the command.
  */
 export function triggerRemotePull(tcpStack: TcpStack, destIp: string, sourceIp: string): { ok: boolean; applied: number; error?: string } {
-  const socket = tcpStack.connect(destIp, AD_REPLICATION_PORT);
-  if (!socket || socket.state !== 'established') {
-    return { ok: false, error: "A local error occurred (Can't contact the replication partner)", applied: 0 };
-  }
-  let ack: ReplicationTriggerPullAck | null = null;
-  const unsubscribe = socket.onData((data) => {
-    if (!(data instanceof Uint8Array)) return;
-    try { ack = JSON.parse(new TextDecoder().decode(data)) as ReplicationTriggerPullAck; } catch { /* ignore malformed */ }
-  });
-  const request: ReplicationTriggerPull = { kind: 'triggerPull', sourceIp };
-  socket.send(new TextEncoder().encode(JSON.stringify(request)));
-  unsubscribe();
-  if (!ack || (ack as ReplicationTriggerPullAck).kind !== 'triggerPullAck') return { ok: false, error: 'no reply from replication partner', applied: 0 };
-  const result = ack as ReplicationTriggerPullAck;
-  return { ok: result.ok, applied: result.applied, error: result.error };
+  const { reached, reply } = exchange<ReplicationTriggerPullAck>(tcpStack, destIp, { kind: 'triggerPull', sourceIp }, 'triggerPullAck');
+  if (!reached) return { ok: false, error: "A local error occurred (Can't contact the replication partner)", applied: 0 };
+  if (!reply) return { ok: false, error: 'no reply from replication partner', applied: 0 };
+  return { ok: reply.ok, applied: reply.applied, error: reply.error };
 }
 
 /**
@@ -335,18 +334,7 @@ export function triggerRemotePull(tcpStack: TcpStack, destIp: string, sourceIp: 
  * actually performs that pull.
  */
 export function notifySyncNow(tcpStack: TcpStack, partnerIp: string): { ok: boolean; error?: string } {
-  const socket = tcpStack.connect(partnerIp, AD_REPLICATION_PORT);
-  if (!socket || socket.state !== 'established') {
-    return { ok: false, error: "A local error occurred (Can't contact the replication partner)" };
-  }
-  let ack: ReplicationSyncNotifyAck | null = null;
-  const unsubscribe = socket.onData((data) => {
-    if (!(data instanceof Uint8Array)) return;
-    try { ack = JSON.parse(new TextDecoder().decode(data)) as ReplicationSyncNotifyAck; } catch { /* ignore malformed */ }
-  });
-  const notify: ReplicationSyncNotify = { kind: 'syncNotify' };
-  socket.send(new TextEncoder().encode(JSON.stringify(notify)));
-  unsubscribe();
-  if (!ack || (ack as ReplicationSyncNotifyAck).kind !== 'syncNotifyAck') return { ok: false, error: 'no reply from replication partner' };
-  return { ok: true };
+  const { reached, reply } = exchange<ReplicationSyncNotifyAck>(tcpStack, partnerIp, { kind: 'syncNotify' }, 'syncNotifyAck');
+  if (!reached) return { ok: false, error: "A local error occurred (Can't contact the replication partner)" };
+  return reply ? { ok: true } : { ok: false, error: 'no reply from replication partner' };
 }

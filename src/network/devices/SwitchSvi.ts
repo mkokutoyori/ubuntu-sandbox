@@ -117,7 +117,7 @@ export interface SviHost {
   /** RFC 3046 Option 82 insertion on relay, shared with the box's DHCP server config. */
   isDhcpRelayInfoEnabled?(): boolean;
   /** Un datagramme UDP adresse a CETTE machine, remis au port ouvert par son plan de controle. */
-  deliverLocalUdp?(sourceIP: IPAddress, destinationPort: number, sourcePort: number, payload: unknown): boolean;
+  deliverLocalUdp?(sourceIP: IPAddress, destinationPort: number, sourcePort: number, payload: unknown, destinationIP: IPAddress): boolean;
   deliverLocalTcp?(inVlan: number, sourceIP: IPAddress, pkt: IPv4Packet): boolean;
   /**
    * The box's own DHCP server, when it is serving its VLANs rather than
@@ -267,13 +267,14 @@ export class SwitchSvi {
 
   getStaticRoutes(): readonly SwitchStaticRoute[] { return this.staticRoutes; }
 
-  getRoutingTable(vrf?: string): Array<{ network: IPAddress; mask: SubnetMask; nextHop?: IPAddress; preference?: number; iface: string; proto: 'connected' | 'static' }> {
-    const rows: Array<{ network: IPAddress; mask: SubnetMask; nextHop?: IPAddress; preference?: number; iface: string; proto: 'connected' | 'static' }> = [];
+  getRoutingTable(vrf?: string): Array<{ network: IPAddress; mask: SubnetMask; nextHop?: IPAddress; preference?: number; address?: IPAddress; iface: string; proto: 'connected' | 'static' }> {
+    const rows: Array<{ network: IPAddress; mask: SubnetMask; nextHop?: IPAddress; preference?: number; address?: IPAddress; iface: string; proto: 'connected' | 'static' }> = [];
     for (const svi of this.svis.values()) {
       if (!svi.adminUp || !svi.ip || !svi.mask || svi.vrf !== vrf) continue;
       rows.push({
         network: svi.ip.networkAddress(svi.mask),
         mask: svi.mask,
+        address: svi.ip,
         iface: sviLabel(svi),
         proto: 'connected',
       });
@@ -488,7 +489,7 @@ export class SwitchSvi {
             // Catalyst ne pouvait etre le client d'aucun protocole UDP :
             // il emettait la question et n'entendait jamais la reponse.
             const claimed = this.host.deliverLocalUdp?.(
-              workingIp.sourceIP, udp.destinationPort, udp.sourcePort, udp.payload,
+              workingIp.sourceIP, udp.destinationPort, udp.sourcePort, udp.payload, workingIp.destinationIP,
             ) ?? false;
             if (!claimed) {
               this.sendIcmpError(workingIp, 'destination-unreachable', ICMP_UNREACH_PORT, ingressVlan);
@@ -544,6 +545,7 @@ export class SwitchSvi {
   private serveDhcpOnVlan(svi: SviInterface, pkt: DHCPPacket): void {
     const server = this.host.getDhcpServer?.();
     if (!server || !server.isEnabled() || !svi.ip) return;
+    server.setServerOwnedAddresses([...this.svis.values()].flatMap(({ ip }) => (ip ? [ip.toString()] : [])));
     server.setServerIdentifier(svi.ip.toString());
     const reply = buildDhcpServerReply(pkt, {
       server,

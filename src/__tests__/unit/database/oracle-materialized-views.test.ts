@@ -25,7 +25,7 @@ beforeEach(() => {
   db.instance.startup();
   session = new SQLPlusSession(db);
   session.login('SYS', '', true);
-  run('CREATE TABLE hr.emp (id NUMBER, dept VARCHAR2(20), sal NUMBER);');
+  run('CREATE TABLE hr.emp (id NUMBER PRIMARY KEY, dept VARCHAR2(20), sal NUMBER);');
   run("INSERT INTO hr.emp VALUES (1, 'IT', 1000);");
   run("INSERT INTO hr.emp VALUES (2, 'IT', 2000);");
   run("INSERT INTO hr.emp VALUES (3, 'HR', 1500);");
@@ -140,9 +140,9 @@ describe('Materialized view logs and REFRESH FAST', () => {
     expect(out).toMatch(/HR\s+EMP\s+MLOG\$_EMP\s+YES/);
   });
 
-  it('duplicate log raises ORA-12006, drop of missing log ORA-12002', () => {
+  it('duplicate log raises ORA-12000, drop of missing log ORA-12002', () => {
     run('CREATE MATERIALIZED VIEW LOG ON hr.emp;');
-    expect(run('CREATE MATERIALIZED VIEW LOG ON hr.emp;')).toMatch(/ORA-12006/);
+    expect(run('CREATE MATERIALIZED VIEW LOG ON hr.emp;')).toMatch(/ORA-12000/);
     expect(run('DROP MATERIALIZED VIEW LOG ON hr.emp;')).toMatch(/Materialized view log dropped/);
     expect(run('DROP MATERIALIZED VIEW LOG ON hr.emp;')).toMatch(/ORA-12002/);
   });
@@ -153,7 +153,7 @@ describe('Materialized view logs and REFRESH FAST', () => {
   });
 
   it('REFRESH FAST with a log creates, goes stale on DML, refreshes', () => {
-    run('CREATE MATERIALIZED VIEW LOG ON hr.emp WITH PRIMARY KEY;');
+    run('CREATE MATERIALIZED VIEW LOG ON hr.emp WITH ROWID INCLUDING NEW VALUES;');
     expect(run('CREATE MATERIALIZED VIEW hr.fast_mv REFRESH FAST ON DEMAND AS SELECT COUNT(*) AS n FROM hr.emp;'))
       .toMatch(/Materialized view created/);
     expect(run("SELECT refresh_method FROM dba_mviews WHERE mview_name = 'FAST_MV';")).toMatch(/FAST/);

@@ -297,7 +297,7 @@ describe('Linux — `min_links` est une borne INFERIEURE inclusive', () => {
     await sw.executeCommand('end');
     await taper(srv, ['ip link add bond0 type bond',
       `ip link set bond0 type bond mode 802.3ad min_links ${minLinks}`,
-      'ip link set eth0 master bond0', 'ip link set eth1 master bond0']);
+      'ip link set eth0 down', 'ip link set eth0 master bond0', 'ip link set eth1 down', 'ip link set eth1 master bond0']);
     await vi.advanceTimersByTimeAsync(LACP_PERIODIC_MS);
     return { srv, cables };
   }
@@ -335,7 +335,7 @@ describe('Linux — `min_links` est une borne INFERIEURE inclusive', () => {
       'channel-group 1 mode active', 'end']);
     await taper(srv, ['ip link add bond0 type bond',
       'ip link set bond0 type bond mode 802.3ad min_links 2',
-      'ip link set eth0 master bond0', 'ip link set eth1 master bond0']);
+      'ip link set eth0 down', 'ip link set eth0 master bond0', 'ip link set eth1 down', 'ip link set eth1 master bond0']);
     await vi.advanceTimersByTimeAsync(LACP_PERIODIC_MS);
     const out = await srv.executeCommand('cat /proc/net/bonding/bond0');
     expect(out.split('\n').find(l => l.startsWith('MII Status:'))).toBe('MII Status: down');
@@ -350,7 +350,7 @@ describe('Linux — `min_links` est une borne INFERIEURE inclusive', () => {
     }
     await taper(srv, ['ip link add bond0 type bond',
       'ip link set bond0 type bond mode balance-rr',
-      'ip link set eth0 master bond0', 'ip link set eth1 master bond0']);
+      'ip link set eth0 down', 'ip link set eth0 master bond0', 'ip link set eth1 down', 'ip link set eth1 master bond0']);
     await vi.advanceTimersByTimeAsync(1_000);
     const out = await srv.executeCommand('cat /proc/net/bonding/bond0');
     expect(out.split('\n').find(l => l.startsWith('MII Status:'))).toBe('MII Status: up');

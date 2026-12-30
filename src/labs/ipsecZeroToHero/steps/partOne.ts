@@ -1,4 +1,5 @@
 import type { TutorialStep } from '@/labs/tutorial/engine';
+import { REPLIES } from '@/labs/tutorial/pingResults';
 import { dotted, fortios, ios, linux, powershell, vrp } from '@/labs/tutorial/deviceSteps';
 import { PRE_SHARED_KEYS } from '../keys';
 import { MILLS, RECIPE_FILE, SALES_ACCOUNT } from '../plan';
@@ -46,7 +47,7 @@ const LABORATORY: readonly TutorialStep[] = [
   linux('ch02-linux-adresses', 'GW-BREZAC', `hostnamectl set-hostname gw-brezac\ncat > /etc/netplan/01-netcfg.yaml <<'EOF'\nnetwork:\n  version: 2\n  ethernets:\n    eth0:\n      addresses: [${brezac.public}/30]\n      routes:\n        - to: default\n          via: ${brezac.gateway}\n    eth1:\n      addresses: [${brezac.lanGateway}/24]\nEOF\nnetplan apply\nip -br address\nip route`, [new RegExp(`^eth0 +UP +${dotted(brezac.public)}/30 `, 'm'), new RegExp(`^eth1 +UP +${dotted(brezac.lanGateway)}/24 `, 'm'), new RegExp(`^default via ${dotted(brezac.gateway)} dev eth0`, 'm')]),
   linux('ch02-linux-relais', 'GW-BREZAC', "sysctl net.ipv4.ip_forward\necho 'net.ipv4.ip_forward = 1' > /etc/sysctl.d/90-passerelle.conf\nsysctl -p /etc/sysctl.d/90-passerelle.conf", [/^net\.ipv4\.ip_forward = 0$/m, /^net\.ipv4\.ip_forward = 1$/m]),
   powershell('ch02-windows', 'PC-DIRECTION', 'ipconfig', [new RegExp(`IPv4 Address[ .]*: ${dotted(treval.desk)}$`, 'm'), new RegExp(`Default Gateway[ .]*: ${dotted(treval.lanGateway)}$`, 'm')], { head: 9, tail: 0 }),
-  powershell('ch02-windows-ping', 'PC-DIRECTION', `ping -n 2 ${treval.lanGateway}`, [/Received = 2, Lost = 0 \(0% loss\)/]),
+  powershell('ch02-windows-ping', 'PC-DIRECTION', `ping -n 2 ${treval.lanGateway}`, [REPLIES(2)]),
   linux('ch02-tour', 'GW-BREZAC', `for ip in ${treval.public} ${kermaric.public} ${ancelin.public} ${extranet.public}; do echo "$ip : $(ping -c 2 -q $ip | grep packets)"; done`, [/(?:^203\.0\.113\.\d+ : 2 packets transmitted, 2 received, 0% packet loss, time \d+ms\n?){4}/m]),
   linux('ch02-prive-refuse', 'PC-ANCELIN', `ping -c 2 ${ancelin.lanGateway}\nping -c 2 ${brezac.server}`, [NO_LOSS, ALL_LOST]),
   ios('ch02-pas-de-route', 'R-EST', `show ip route ${brezac.server}`, [/^% (?:Network|Subnet) not in table$/m]),
@@ -67,7 +68,7 @@ const TOOLBOX: readonly TutorialStep[] = [
   linux('ch03-cle', 'SRV-LABO', 'openssl rand -hex 32 > cle.txt\nopenssl rand -hex 16 > iv.txt\ncat cle.txt iv.txt', [HEX_KEY, /^[0-9a-f]{32}$/m]),
   linux('ch03-chiffrer', 'SRV-LABO', `${CBC} -in recette.txt -out recette.enc\nxxd recette.enc`, [DUMP_LINE], { forbids: [/Froment|padding/] }),
   linux('ch03-dechiffrer', 'SRV-LABO', `${CBC} -d -in recette.enc`, [/^Froment tendre de Kermaric : 70 %$/m]),
-  linux('ch03-mauvaise-cle', 'SRV-LABO', 'openssl enc -aes-256-cbc -K $(openssl rand -hex 32) -iv $(cat iv.txt) -d -in recette.enc -out /dev/null', [/./], { forbids: [/Froment/] }),
+  linux('ch03-mauvaise-cle', 'SRV-LABO', 'openssl enc -aes-256-cbc -K $(openssl rand -hex 32) -iv $(cat iv.txt) -d -in recette.enc -out /dev/null', [/bad decrypt|^\s*$/], { forbids: [/Froment/] }),
   linux('ch03-tailles', 'SRV-LABO', 'ls -l recette.txt recette.enc', [/ 110 .* recette\.txt$/m, / 112 .* recette\.enc$/m]),
   linux('ch03-ecb', 'SRV-LABO', "printf 'Froment : 40 t.\\n%.0s' 1 2 3 > semaine.txt\ncat semaine.txt\nopenssl enc -aes-256-ecb -K $(cat cle.txt) -in semaine.txt | xxd", [/^00000000: ((?:[0-9a-f]{4} ){8}).*\n00000010: \1.*\n00000020: \1/m]),
   linux('ch03-cbc', 'SRV-LABO', `${CBC} -in semaine.txt | xxd`, [DUMP_LINE], { forbids: [/^00000000: ((?:[0-9a-f]{4} ){8}).*\n00000010: \1/m] }),
@@ -145,7 +146,6 @@ const UNDER_THE_HOOD: readonly TutorialStep[] = [
 ];
 
 const LINK_LAN = '0.0.0.255';
-const REPLIES = (count: number): RegExp => new RegExp(`Received = ${count}, Lost = 0 \\(0% loss\\)`);
 const ESP = /IP 203\.0\.113\.10 > 203\.0\.113\.14: ESP\(spi=0x[0-9a-f]{8},seq=0x1\), length 104$/m;
 const PING_ANCELIN = `ping -n 4 ${ancelin.desk}`;
 
@@ -174,7 +174,7 @@ const FIRST_TUNNEL: readonly TutorialStep[] = [
   powershell('ch06-tp-telecharger', 'PC-KERMARIC', `curl.exe -s http://${ancelin.desk}/recette.txt`, [/^FARINE DE TREVAL$/m]),
   stopAndRead('ch06-tp-preuve', "strings preuve.pcap | grep -c -E 'FARINE|secret|HTTP'\ntcpdump -n -r preuve.pcap | cut -d ' ' -f 2-5 | sort | uniq -c", [/^0$/m, /^ +\d+ IP 203\.0\.113\.10 > 203\.0\.113\.14:$/m], [/10\.[23]0\./]),
   vrp('ch06-tp-coulisses', 'R-ANCELIN', `system-view\nacl number 3000\nundo rule 5\nrule 5 permit ip source 10.30.0.0 0.0.255.255 destination 10.20.0.0 ${LINK_LAN}\nquit\nquit`, [VRP_CONFIGURED], { forbids: [/^Error/m] }),
-  ios('ch06-tp-coulisses-reset', 'R-KERMARIC', 'clear crypto session', [/./]),
+  ios('ch06-tp-coulisses-reset', 'R-KERMARIC', 'clear crypto session', [/^\s*$/]),
   linux('ch06-tp-ancelin-appelle', 'PC-ANCELIN', `ping -c 3 ${kermaric.desk}`, [ALL_LOST]),
   ios('ch06-tp-constat', 'R-KERMARIC', 'show crypto isakmp sa\nshow crypto ipsec sa', [/QM_IDLE/, /^No IPSec SAs established\.$/m]),
   powershell('ch06-tp-kermaric-appelle', 'PC-KERMARIC', `ping -n 2 ${ancelin.desk}`, [REPLIES(2)]),
@@ -182,7 +182,7 @@ const FIRST_TUNNEL: readonly TutorialStep[] = [
   vrp('ch06-tp-acl-huawei', 'R-ANCELIN', 'display acl 3000', [/rule 5 permit ip source 10\.30\.0\.0 0\.0\.255\.255/]),
   ios('ch06-tp-acl-cisco', 'R-KERMARIC', 'show access-lists KERMARIC-ANCELIN', [/10 permit ip 10\.20\.0\.0 0\.0\.0\.255 10\.30\.0\.0 0\.0\.0\.255/]),
   vrp('ch06-tp-reparer', 'R-ANCELIN', `system-view\nacl number 3000\nundo rule 5\nrule 5 permit ip source 10.30.0.0 ${LINK_LAN} destination 10.20.0.0 ${LINK_LAN}\nquit\nquit\nsave`, [/Save the configuration successfully\./], { forbids: [/^Error/m] }),
-  ios('ch06-tp-repartir', 'R-KERMARIC', 'clear crypto session', [/./]),
+  ios('ch06-tp-repartir', 'R-KERMARIC', 'clear crypto session', [/^\s*$/]),
   linux('ch06-tp-verifier', 'PC-ANCELIN', `ping -c 3 ${kermaric.desk}`, [NO_LOSS]),
 ];
 

@@ -85,7 +85,7 @@ describe('each LSA has its own sequence and changes only with its contents', () 
   it('a lone router originates its router-LSA at 0x80000001', async () => {
     const r1 = new CiscoRouter('R1', 0, 0);
     await type(r1, R1_BASE);
-    expect(sequenceLine(await r1.executeCommand('show ip ospf database router'), '1.1.1.1'))
+    expect(sequenceLine(await r1.executeCommand('show ip ospf database'), '1.1.1.1'))
       .toContain('0x80000001');
   });
 
@@ -93,21 +93,21 @@ describe('each LSA has its own sequence and changes only with its contents', () 
     const r1 = new CiscoRouter('R1', 0, 0);
     await type(r1, R1_BASE);
     await type(r1, ['configure terminal', 'router ospf 1', 'network 10.0.12.0 0.0.0.255 area 0', 'end']);
-    expect(sequenceLine(await r1.executeCommand('show ip ospf database router'), '1.1.1.1'))
+    expect(sequenceLine(await r1.executeCommand('show ip ospf database'), '1.1.1.1'))
       .toContain('0x80000002');
   });
 
   it('an address on an interface OSPF does not cover leaves the router-LSA as it was', async () => {
     const r1 = new CiscoRouter('R1', 0, 0);
     await type(r1, R1_BASE);
-    const before = await r1.executeCommand('show ip ospf database router');
+    const before = await r1.executeCommand('show ip ospf database');
     await type(r1, ['configure terminal', 'interface Loopback5', 'ip address 5.5.5.5 255.255.255.255', 'end']);
-    expect(await r1.executeCommand('show ip ospf database router')).toBe(before);
+    expect(await r1.executeCommand('show ip ospf database')).toBe(before);
   });
 
   it('the network-LSA starts its own sequence at 0x80000001', async () => {
     const { r1 } = await pair();
-    expect(sequenceLine(await r1.executeCommand('show ip ospf database network'), '10.0.12.1'))
+    expect(sequenceLine(await r1.executeCommand('show ip ospf database'), '10.0.12.1'))
       .toContain('0x80000001');
   });
 });
@@ -121,10 +121,11 @@ describe('an LSA crosses the wire by copy', () => {
 
   it('a partition leaves the copy of R2 as R2 last received it', async () => {
     const { r2, link } = await pair();
-    const before = sequenceLine(await r2.executeCommand('show ip ospf database network'), '10.0.12.1');
+    const row = async () => sequenceLine(await r2.executeCommand('show ip ospf database'), '10.0.12.1')!.split(/\s+/);
+    const [id, origin, age, ...instance] = await row();
     link.setPacketLossRate(1);
     clock.advance(50_000);
-    expect(sequenceLine(await r2.executeCommand('show ip ospf database network'), '10.0.12.1')).toBe(before);
+    expect(await row()).toEqual([id, origin, String(Number(age) + 50), ...instance]);
   });
 });
 

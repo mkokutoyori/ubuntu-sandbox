@@ -20,10 +20,14 @@ export class SystemClock {
 
   set(epochMs: number): void {
     const before = this.now();
+    this.resumeAt(epochMs);
+    this.notifyStep(this.now() - before);
+  }
+
+  resumeAt(epochMs: number): void {
     this.overrideMs = epochMs;
     this.setAtMs = this.source();
     this.skewMs = 0;
-    this.notifyStep(this.now() - before);
   }
 
   step(deltaMs: number): void {
@@ -117,7 +121,7 @@ export function simulationNowMs(): number {
 }
 
 export function resumeSimulationClockAt(epochMs: number | null): void {
-  resumedOffsetMs = epochMs === null ? 0 : epochMs - rawEpochOf(unwrapped(getDefaultScheduler()));
+  resumedOffsetMs = epochMs === null ? 0 : epochMs - rawEpochOf(unwrapped(getDefaultScheduler())) - PathClock.horizon();
 }
 
 export function withSimulationClockHeldAt<T>(epochMs: number, run: () => T): T {

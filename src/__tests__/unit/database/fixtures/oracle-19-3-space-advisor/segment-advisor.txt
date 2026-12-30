@@ -1,0 +1,270 @@
+
+User created.
+
+
+Grant succeeded.
+
+
+Table created.
+
+
+Table created.
+
+
+Table created.
+
+
+Table created.
+
+
+Table created.
+
+
+Table created.
+
+
+20000 rows deleted.
+
+
+Table created.
+
+
+Table created.
+
+
+39000 rows deleted.
+
+
+Commit complete.
+
+1 Z001
+2 Z010
+3 Z100
+4 ZDEL
+5 ZEMPTY
+6 ZFULL
+7 ZMOVE
+8 ZWIDE
+
+PL/SQL procedure successfully completed.
+
+
+TASK_NAME            ADVISOR_NAME         STATUS      DESCRIPTION                    HOW_CREATED
+-------------------- -------------------- ----------- ------------------------------ ------------------------------
+SOURCE                                                                                                                           READ_
+-------------------------------------------------------------------------------------------------------------------------------- -----
+SEG                  Segment Advisor      INITIAL     which tables to shrink         CMD
+PRIMARY                                                                                                                          FALSE
+
+
+
+PARAMETER_NAME               PARAMETER_VALUE      PARAMETER_ I
+---------------------------- -------------------- ---------- -
+AUTOTASK_ID                  -1                   NUMBER     Y
+AUTO_TASK                    FALSE                STRING     Y
+CONSIDER_SHRINK              TRUE                 STRING     Y
+CON_DBID_MAPPING             UNUSED               STRING     Y
+DAYS_TO_EXPIRE               30                   NUMBER     Y
+DEFAULT_EXECUTION_TYPE       UNUSED               STRING     Y
+END_SNAPSHOT                 UNUSED               NUMBER     Y
+END_TIME                     UNUSED               UNKNOWN    Y
+EXECUTION_DAYS_TO_EXPIRE     UNLIMITED            NUMBER     Y
+HISTORY_LEVEL                ALL                  STRING     Y
+INSTANCE                     UNUSED               NUMBER     Y
+JOURNALING                   INFORMATION          STRING     Y
+MODE                         COMPREHENSIVE        STRING     Y
+ORA_EM_PARAM1                UNUSED               STRING     Y
+ORA_EM_PARAM10               UNUSED               STRING     Y
+ORA_EM_PARAM2                UNUSED               STRING     Y
+ORA_EM_PARAM3                UNUSED               STRING     Y
+ORA_EM_PARAM4                UNUSED               STRING     Y
+ORA_EM_PARAM5                UNUSED               STRING     Y
+ORA_EM_PARAM6                UNUSED               STRING     Y
+ORA_EM_PARAM7                UNUSED               STRING     Y
+ORA_EM_PARAM8                UNUSED               STRING     Y
+ORA_EM_PARAM9                UNUSED               STRING     Y
+RECOMMEND_ALL                FALSE                STRING     Y
+REMOTE_SOURCE                UNUSED               STRING     Y
+START_SNAPSHOT               UNUSED               NUMBER     Y
+START_TIME                   UNUSED               UNKNOWN    Y
+TARGET_OBJECTS               UNUSED               STRINGLIST Y
+TIME_LIMIT                   UNLIMITED            NUMBER     Y
+
+29 rows selected.
+
+
+PL/SQL procedure successfully completed.
+
+
+TASK_NAME            STATUS      RECOMMENDATION_COUNT
+-------------------- ----------- --------------------
+SEG                  COMPLETED                      0
+
+
+ OBJECT_ID TYPE           ATTR1                                                                            ATTR2
+---------- -------------- -------------------------------------------------------------------------------- --------------------------------------------------------------------------------
+ATTR3
+--------------------------------------------------
+         1 TABLE          ZMV                                                                              Z001
+
+
+         2 TABLE          ZMV                                                                              Z010
+
+
+         3 TABLE          ZMV                                                                              Z100
+
+
+         4 TABLE          ZMV                                                                              ZDEL
+
+
+         5 TABLE          ZMV                                                                              ZEMPTY
+
+
+         6 TABLE          ZMV                                                                              ZFULL
+
+
+         7 TABLE          ZMV                                                                              ZMOVE
+
+
+         8 TABLE          ZMV                                                                              ZWIDE
+
+
+
+8 rows selected.
+
+
+no rows selected
+
+
+PL/SQL procedure successfully completed.
+
+
+PL/SQL procedure successfully completed.
+
+
+PL/SQL procedure successfully completed.
+
+
+PARAMETER_VALUE      I
+-------------------- -
+TRUE                 N
+
+
+FINDING_ID TYPE           ATTR2
+---------- -------------- --------------------------------------------------------------------------------
+MESSAGE
+------------------------------------------------------------------------------------------------------------------------
+MORE_INFO
+------------------------------------------------------------------------------------------
+         1 PROBLEM        Z001
+The free space in the object is less than 10MB.
+Allocated Space:65536: Used Space:978: Reclaimable Space :64558:
+
+         2 PROBLEM        Z010
+The free space in the object is less than 10MB.
+Allocated Space:65536: Used Space:1077: Reclaimable Space :64459:
+
+         3 PROBLEM        Z100
+The free space in the object is less than 10MB.
+Allocated Space:65536: Used Space:2067: Reclaimable Space :63469:
+
+         4 INFORMATION    ZDEL
+Enable row movement of the table ZMV.ZDEL and perform shrink, estimated savings is 12574720 bytes.
+Allocated Space:12582912: Used Space:8192: Reclaimable Space :12574720:
+
+         5 PROBLEM        ZEMPTY
+The free space in the object is less than 10MB.
+Allocated Space:0: Used Space:0: Reclaimable Space :0:
+
+         6 PROBLEM        ZFULL
+The free space in the object is less than 10MB.
+Allocated Space:12582912: Used Space:11704939: Reclaimable Space :877973:
+
+         8 PROBLEM        ZWIDE
+The free space in the object is less than 10MB.
+Allocated Space:65536: Used Space:7004: Reclaimable Space :58532:
+
+
+7 rows selected.
+
+
+TYPE           MESSAGE
+-------------- ------------------------------------------------------------------------------------------------------------------------
+INFORMATION    Perform shrink, estimated savings is n bytes.
+
+
+    REC_ID       RANK TYPE              BENEFIT BENEFIT_TYPE                                                                                         FINDING_ID ANNOTATION_
+---------- ---------- -------------- ---------- ---------------------------------------------------------------------------------------------------- ---------- -----------
+         1                                      Enable row movement of the table ZMV.ZDEL and perform shrink, estimated savings is n bytes.                   4
+         2                                      Perform shrink, estimated savings is n bytes.                                                                 7
+
+
+    REC_ID  ACTION_ID COMMAND_ID COMMAND               OBJECT_ID ATTR1
+---------- ---------- ---------- -------------------- ---------- --------------------------------------------------------------------------------
+ATTR2                                                                            ATTR3
+-------------------------------------------------------------------------------- --------------------------------------------------
+         1          1         36 SHRINK SPACE                  4 alter table "ZMV"."ZDEL" shrink space
+alter table "ZMV"."ZDEL" shrink space COMPACT                                    alter table "ZMV"."ZDEL" enable row movement
+
+         2          2         36 SHRINK SPACE                  7 alter table "ZMV"."ZMOVE" shrink space
+alter table "ZMV"."ZMOVE" shrink space COMPACT
+
+
+
+PL/SQL procedure successfully completed.
+
+
+    REC_ID ANNOTATION_
+---------- -----------
+         1 ACCEPT
+         2
+
+
+Table altered.
+
+
+Table altered.
+
+BEGIN dbms_advisor.execute_task('SEG'); END;
+
+*
+ERROR at line 1:
+ORA-13630: The task SEG contains execution results and cannot be executed.
+ORA-06512: at "SYS.DBMS_ADVISOR", line 226
+ORA-06512: at "SYS.PRVT_ADVISOR", line 3546
+ORA-06512: at "SYS.DBMS_SYS_ERROR", line 86
+ORA-06512: at "SYS.PRVT_ADVISOR", line 3292
+ORA-06512: at "SYS.DBMS_ADVISOR", line 276
+ORA-06512: at "SYS.DBMS_ADVISOR", line 221
+ORA-06512: at line 1
+
+
+
+PL/SQL procedure successfully completed.
+
+
+PL/SQL procedure successfully completed.
+
+
+TYPE           ATTR2
+-------------- --------------------------------------------------------------------------------
+MESSAGE
+------------------------------------------------------------------------------------------------------------------------
+MORE_INFO
+------------------------------------------------------------------------------------------
+PROBLEM        ZDEL
+The free space in the object is less than 10MB.
+Allocated Space:65536: Used Space:8192: Reclaimable Space :57344:
+
+
+
+PL/SQL procedure successfully completed.
+
+
+  COUNT(*)
+----------
+         0
+
+
+User dropped.
+

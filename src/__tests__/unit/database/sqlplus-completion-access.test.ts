@@ -5,6 +5,10 @@
  * Discrimine par `git stash push -- src/terminal src/database` : les cas de masquage tombent (l'ancienne completion lisait tout le
  * stockage). Les cas TEMOINS (le proprietaire voit ses tables ; le DBA voit tout ; ALL_TABLES reste visible) passent avant et apres :
  * ils prouvent que le laboratoire est sain.
+ *
+ * Synonymes publics : ils appartiennent a PUBLIC, pas a chaque schema (`SELECT * FROM owner1.plan_table` repond ORA-00942). Mesure sur
+ * 67019a8a9 : quatre cas sur huit tombent, « a SELECT given to a role counts », « a schema the user can read nothing in is not proposed »,
+ * « a public synonym answers without a schema only » et « DROP SYNONYM offers the synonyms of the schema » ; les autres passent avant et apres.
  */
 import { describe, it, expect, beforeEach } from 'vitest';
 import { LinuxServer } from '@/network/devices/LinuxServer';
@@ -88,5 +92,24 @@ describe('completion follows the connected user access', () => {
     const refused = shell.processLine('SELECT * FROM owner1.secrets;');
     expect(refused.output.join('\n')).toContain('ORA-00942');
     expect(texts(shell, 'SELECT * FROM owner1.')).not.toContain('SECRETS');
+  });
+  it('a public synonym answers without a schema only', () => {
+    const shell = lab();
+    shell.processLine('CONNECT owner1/Owner1#pw');
+    expect(texts(shell, 'SELECT * FROM plan_t')).toContain('PLAN_TABLE');
+    expect(texts(shell, 'SELECT * FROM owner1.')).not.toContain('PLAN_TABLE');
+    expect(shell.processLine('SELECT * FROM owner1.plan_table;').output.join('\n')).toContain('ORA-00942');
+    expect(shell.processLine('SELECT COUNT(*) FROM plan_table;').output.join('\n')).not.toContain('ORA-');
+  });
+  it('DROP SYNONYM offers the synonyms of the schema, DROP PUBLIC SYNONYM those of PUBLIC', () => {
+    const shell = lab();
+    shell.processLine('CREATE SYNONYM owner1.pay FOR owner1.payroll;');
+    shell.processLine('CREATE PUBLIC SYNONYM phones FOR owner1.phonebook;');
+    shell.processLine('GRANT CREATE SYNONYM, DROP PUBLIC SYNONYM TO owner1;');
+    shell.processLine('CONNECT owner1/Owner1#pw');
+    expect(texts(shell, 'DROP SYNONYM ')).toEqual(['PAY']);
+    const shared = texts(shell, 'DROP PUBLIC SYNONYM ');
+    expect(shared).toEqual(expect.arrayContaining(['PHONES', 'PLAN_TABLE']));
+    expect(shared).not.toContain('PAY');
   });
 });

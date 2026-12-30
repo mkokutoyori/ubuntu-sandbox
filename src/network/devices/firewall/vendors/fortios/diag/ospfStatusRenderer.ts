@@ -51,7 +51,7 @@ export function renderOspfStatus(facts: OspfStatusFacts): string {
     ' Process bound to VRF default',
     ' Conforms to RFC2328, and RFC1583Compatibility flag is disabled',
     ' Supports only single TOS(TOS0) routes',
-    ' Do not support Restarting',
+    ...(facts.gracefulRestart ? [' Supports opaque LSA', ' Supports Graceful Restart'] : [' Do not support Restarting']),
     ` Number of external LSA ${facts.externalLsaCount}.`
       + ` Checksum ${checksumSum(facts.externalLsaChecksumSum)}`,
     ` Number of non-default external LSA ${facts.nonDefaultExternalLsaCount}`,

@@ -12,6 +12,7 @@ export interface SqlFunctionContext {
   schemaExists(name: string): boolean;
   objectVisible(qualifier: string | null, name: string): boolean;
   sysGuid(): CellValue;
+  callOut?(): import('../network/UtlNetworkEngine').UtlNetworkEngine | undefined;
 }
 
 export type SqlFunctionImpl = (args: CellValue[], ctx: SqlFunctionContext) => CellValue;

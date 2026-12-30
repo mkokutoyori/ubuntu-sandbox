@@ -1,3 +1,4 @@
+import { bytesToBase64, bytesToHex } from '@/crypto/encoding';
 import { simulationNowMs } from '@/network/core/SystemClock';
 
 export type SshHostKeyAlgorithm =
@@ -21,47 +22,22 @@ function djb2Hash(s: string): number {
   return h;
 }
 
-function base64Encode(bytes: number[]): string {
-  const map = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/';
-  let out = '';
-  for (let i = 0; i < bytes.length; i += 3) {
-    const a = bytes[i] ?? 0;
-    const b = bytes[i + 1] ?? 0;
-    const c = bytes[i + 2] ?? 0;
-    out += map[a >> 2];
-    out += map[((a & 3) << 4) | (b >> 4)];
-    out += i + 1 < bytes.length ? map[((b & 15) << 2) | (c >> 6)] : '=';
-    out += i + 2 < bytes.length ? map[c & 63] : '=';
-  }
-  return out;
-}
-
-function hexFromSeed(seed: string, count: number): string {
+function bytesFromSeed(seed: string, count: number): Uint8Array {
   let n = djb2Hash(seed);
-  const out: string[] = [];
+  const out = new Uint8Array(count);
   for (let i = 0; i < count; i++) {
     n = (n * 1664525 + 1013904223) >>> 0;
-    out.push((n & 0xff).toString(16).padStart(2, '0'));
-  }
-  return out.join('');
-}
-
-function bytesFromSeed(seed: string, count: number): number[] {
-  let n = djb2Hash(seed);
-  const out: number[] = [];
-  for (let i = 0; i < count; i++) {
-    n = (n * 1664525 + 1013904223) >>> 0;
-    out.push(n & 0xff);
+    out[i] = n & 0xff;
   }
   return out;
 }
 
 function fingerprintSha256(seed: string): string {
-  return 'SHA256:' + base64Encode(bytesFromSeed(`sha256:${seed}`, 32)).replace(/=+$/, '');
+  return 'SHA256:' + bytesToBase64(bytesFromSeed(`sha256:${seed}`, 32)).replace(/=+$/, '');
 }
 
 function fingerprintMd5(seed: string): string {
-  const hex = hexFromSeed(`md5:${seed}`, 16);
+  const hex = bytesToHex(bytesFromSeed(`md5:${seed}`, 16));
   const pairs: string[] = [];
   for (let i = 0; i < hex.length; i += 2) pairs.push(hex.slice(i, i + 2));
   return 'MD5:' + pairs.join(':');
@@ -81,7 +57,7 @@ function fingerprintBabble(seed: string): string {
 
 function publicKeyBlob(algo: SshHostKeyAlgorithm, seed: string): string {
   const length = algo === 'ssh-ed25519' ? 32 : algo === 'ssh-rsa' ? 256 : 64;
-  return base64Encode(bytesFromSeed(`pub:${algo}:${seed}`, length));
+  return bytesToBase64(bytesFromSeed(`pub:${algo}:${seed}`, length));
 }
 
 export class SshHostKeyMaterial {
@@ -133,7 +109,7 @@ export class SshHostKeyMaterial {
     const comment = init.comment ?? `host@${seed}`;
     const publicKey = `${algorithm} ${blob} ${comment}`;
     const privateKeyPem =
-      `-----BEGIN OPENSSH PRIVATE KEY-----\n${base64Encode(bytesFromSeed(`priv:${algorithm}:${seed}`, 192))}\n-----END OPENSSH PRIVATE KEY-----\n`;
+      `-----BEGIN OPENSSH PRIVATE KEY-----\n${bytesToBase64(bytesFromSeed(`priv:${algorithm}:${seed}`, 192))}\n-----END OPENSSH PRIVATE KEY-----\n`;
     return new SshHostKeyMaterial({
       algorithm,
       publicKey,

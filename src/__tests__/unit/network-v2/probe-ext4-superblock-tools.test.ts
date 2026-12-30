@@ -57,6 +57,6 @@ describe('the superblock of an ext4 volume', () => {
   it('is refused to an ordinary user, and to a disk that does not exist', async () => {
     const run = machine();
     expect(await run('su alice -c "dumpe2fs -h /dev/sda1" 2>&1 >/dev/null')).toBe('dumpe2fs 1.46.5 (30-Dec-2021)\ndumpe2fs: Permission denied while trying to open /dev/sda1');
-    expect(await run('dumpe2fs -h /dev/sdz 2>/dev/null; echo $?')).toBe("Couldn't find valid filesystem superblock.\n1");
+    expect(await run('dumpe2fs -h /dev/sdz 2>/dev/null; echo $?')).toBe("Couldn't find valid filesystem superblock.\n2");
   });
 });

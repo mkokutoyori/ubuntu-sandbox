@@ -1,0 +1,6 @@
+# B1 (Norme 12.3)
+Une fonction d'audit interne confie à un cabinet spécialisé l'audit de la sécurité de ses applications. Qui est responsable de la supervision de cette mission ?
++ Le responsable de l'audit interne, qui peut en déléguer l'exécution à une personne qualifiée. | La supervision s'exerce sur toutes les missions, quel que soit celui qui fait le travail ; la responsabilité ultime ne se délègue pas.
+- L'associé du cabinet, puisque le contrat lui confie l'exécution complète des travaux et la rédaction du rapport. | Il organise son équipe, mais la mission reste une mission de l'audit interne.
+- Le directeur des systèmes d'information, seul capable de juger la qualité technique des travaux. | Il est l'audité : lui confier la supervision ruinerait l'objectivité.
+- Le comité d'audit, qui a approuvé le recours à ce prestataire dans le plan. | Il surveille la fonction, pas l'exécution d'une mission.

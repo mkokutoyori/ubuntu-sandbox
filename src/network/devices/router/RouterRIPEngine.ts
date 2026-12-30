@@ -10,6 +10,7 @@
  * split horizon, triggered updates, timers).
  */
 
+import { ADMINISTRATIVE_DISTANCE } from '../../core/constants';
 import {
   IPAddress, SubnetMask, RIPPacket, EthernetFrame, MACAddress, IPv4Packet,
 } from '../../core/types';
@@ -38,6 +39,7 @@ export interface RIPRouterContext {
   getMonotonicClockMs(): number;
   sendFrame(iface: string, frame: EthernetFrame): void;
   getRipVersion?(): 1 | 2;
+  defaultPreference?(): number;
   getInterfaceRipAuth?(iface: string): { mode: 'md5' | 'text'; keyId: number; key: string } | null;
   getInterfaceRipAcceptAuth?(iface: string, keyId: number): { mode: 'md5' | 'text'; keyId: number; key: string } | null;
   /** Optional reactive overrides (multi-topology tests). */
@@ -62,6 +64,7 @@ export class RouterRIPEngine {
       updateRoute: (network, mask, route) =>
         this.updateInRib(network, mask, route),
       getRipVersion: () => ctx.getRipVersion?.() ?? 2,
+      defaultPreference: () => ctx.defaultPreference?.() ?? ADMINISTRATIVE_DISTANCE.RIP,
       sendIpv4ArpAware: ctx.sendIpv4ArpAware
         ? (iface, packet, nextHop) => ctx.sendIpv4ArpAware!(iface, packet, nextHop)
         : undefined,
@@ -150,6 +153,10 @@ export class RouterRIPEngine {
 
   removePassiveInterface(iface: string): void {
     this.engine.removePassiveInterface(iface);
+  }
+
+  setPreference(preference: number | undefined): void {
+    this.engine.setPreference(preference);
   }
 
   setRedistribution(source: RIPRedistSource, metric?: number, routePolicy?: string): void {

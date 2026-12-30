@@ -28,7 +28,7 @@ const ECHO_ORDER = [
   '/FP', '/BYTES', '/NS', '/NC', '/NFL', '/NDL', '/NP', '/ETA', '/TEE', '/LOG', '/R', '/W',
 ];
 
-const PASSIVE_SWITCHES: ReadonlySet<string> = new Set(['Z', 'B', 'ZB', 'J', 'DST', 'NOOFFLOAD', 'ETA', '256', 'COMPRESS', 'EFSRAW']);
+const PASSIVE_SWITCHES: ReadonlySet<string> = new Set(['Z', 'J', 'DST', 'NOOFFLOAD', 'ETA', '256', 'COMPRESS', 'EFSRAW']);
 
 const USAGE = [
   '             Simple Usage :: ROBOCOPY source destination /MIR',
@@ -152,7 +152,15 @@ interface RobocopyOptions {
   fatTimes: boolean;
   retries: number;
   wait: number;
+  backup: 'always' | 'when-denied' | null;
 }
+
+const BACKUP_RIGHTS_MISSING = [
+  'ERROR : You do not have the Backup and Restore Files user rights.',
+  '*****  You need these to perform Backup copies (/B or /ZB).',
+  '',
+  'ERROR : Robocopy ran out of memory, exiting.',
+];
 
 type Parsed =
   | { kind: 'run'; options: RobocopyOptions; source: string; destination: string; patterns: string[]; echo: string }
@@ -168,7 +176,7 @@ function newOptions(): RobocopyOptions {
     fullPath: false, bytes: false, noSize: false, noClass: false, noFileList: false, noDirList: false, noProgress: false,
     noHeader: false, noSummary: false, tee: false, log: null, copyFlags: 'DAT', maxSize: null, minSize: null,
     maxAge: null, minAge: null, archiveOnly: false, archiveReset: false, addAttributes: '', removeAttributes: '',
-    createOnly: false, fatTimes: false, retries: DEFAULT_RETRIES, wait: DEFAULT_WAIT,
+    createOnly: false, fatTimes: false, retries: DEFAULT_RETRIES, wait: DEFAULT_WAIT, backup: null,
   };
 }
 
@@ -285,6 +293,8 @@ function parseArguments(args: readonly string[]): Parsed {
         echo('/LOG', `/${name}:${value}`);
         break;
       }
+      case 'B': options.backup = 'always'; echo('/B'); break;
+      case 'ZB': options.backup = 'when-denied'; echo('/ZB'); break;
       case 'MT': echo('/MT', value === null ? '/MT' : `/MT:${value}`); break;
       default:
         if (PASSIVE_SWITCHES.has(name)) echo(`/${name}`);
@@ -426,6 +436,15 @@ function applyCopyFlags(run: Run, source: WinFSEntry, target: string): void {
   if (options.archiveReset) source.attributes.delete('archive');
 }
 
+function sourceIsReadable(run: Run, directory: string): boolean {
+  if (run.ctx.mayList?.(directory) !== false) return true;
+  reportFailure(run, 'Accessing Source Directory', withSeparator(directory));
+  run.dirs.total++;
+  run.dirs.failed++;
+  run.exit |= EXIT_FAILED;
+  return false;
+}
+
 function reportFailure(run: Run, verb: string, path: string): void {
   const { options } = run;
   const stamp = slashedTimestamp(run.ctx.timezone, run.now);
@@ -547,7 +566,7 @@ function handleExtraDirectory(run: Run, destinationDir: string, extra: WinDirEnt
 }
 
 function containsMatchingFile(run: Run, directory: string): boolean {
-  return run.ctx.fs.listDirectory(directory).some(({ name, entry }) => (
+  return run.ctx.mayList?.(directory) === false || run.ctx.fs.listDirectory(directory).some(({ name, entry }) => (
     entry.type === 'file' ? run.matches(name) : containsMatchingFile(run, joinPath(directory, name))));
 }
 
@@ -556,6 +575,7 @@ const byName = (first: WinDirEntry, second: WinDirEntry): number =>
 
 function scan(run: Run, sourceDir: string, destinationDir: string, level: number): void {
   const { ctx, options } = run;
+  if (!sourceIsReadable(run, sourceDir)) return;
   const sourceEntries = ctx.fs.listDirectory(sourceDir);
   const destinationExists = ctx.fs.isDirectory(destinationDir);
   const destinationEntries = destinationExists ? ctx.fs.listDirectory(destinationDir) : [];
@@ -680,8 +700,15 @@ export function cmdRobocopy(ctx: WinFileCommandContext, args: string[]): string 
     lines.push(`  Options : ${parsed.echo}`, '', SECTION_RULE, '');
   }
 
-  if (!ctx.fs.isDirectory(source)) {
-    const missing = ctx.fs.exists(source);
+  const backupFiles = options.backup === null ? null : ctx.openForBackup?.() ?? null;
+  if (options.backup !== null && backupFiles === null) {
+    lines.push(...BACKUP_RIGHTS_MISSING);
+    return finishWithLog(ctx, options, lines.join('\n'), EXIT_FATAL);
+  }
+
+  const files = backupFiles ?? ctx.fs;
+  if (!files.isDirectory(source)) {
+    const missing = files.exists(source);
     lines.push(
       `${slashedTimestamp(ctx.timezone, started)} ERROR ${missing ? '267 (0x0000010B)' : '3 (0x00000003)'} Accessing Source Directory ${withSeparator(source)}`,
       missing ? 'The directory name is invalid.' : 'The system cannot find the path specified.',
@@ -691,7 +718,7 @@ export function cmdRobocopy(ctx: WinFileCommandContext, args: string[]): string 
 
   const matchers = parsed.patterns.map(pattern => nameMatcher(pattern));
   const run: Run = {
-    ctx, options, matches: name => matchers.some(matches => matches(name)), destinationRoot: destination,
+    ctx: backupFiles === null ? ctx : { ...ctx, fs: backupFiles, mayList: () => true }, options, matches: name => matchers.some(matches => matches(name)), destinationRoot: destination,
     now: started, lines, dirs: newCounter(), files: newCounter(), bytes: newCounter(), exit: 0,
   };
   scan(run, source, destination, 0);

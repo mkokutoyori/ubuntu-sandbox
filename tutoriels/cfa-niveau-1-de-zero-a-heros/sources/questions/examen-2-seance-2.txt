@@ -1,0 +1,545 @@
+# A3
+The bid price in a dealer market is the price at which the dealer:
++ will buy from an investor. | L'investisseur vend au *bid* et achète au *ask*.
+- will sell to an investor. | C'est le *ask*.
+- bought the security originally. | Le prix d'origine ne figure pas dans l'offre.
+
+# A3
+An order-driven market matches buyers and sellers primarily by:
++ price priority, then time priority. | Le meilleur prix passe d'abord, puis le premier arrivé.
+- the size of the investor. | La taille du client ne donne aucune priorité.
+- the dealer's choice of the best customer. | Les règles sont automatiques.
+
+# A3
+An investor shorts 100 shares at 30 and buys them back at 24, after a dividend of 1 per share was paid. Ignoring interest, the profit is closest to:
++ {{= 500 ; 0}} | (30 − 24 − 1) × 100 : le vendeur à découvert rembourse le dividende.
+- {{= 600 ; 0}} | Le dividende dû au prêteur a été oublié.
+- {{= 700 ; 0}} | Le dividende a été ajouté au lieu d'être retranché.
+
+# A4
+A company carries out a three-for-one stock split. All else equal, a shareholder's:
++ ownership percentage is unchanged. | Trois fois plus d'actions, chacune valant trois fois moins.
+- wealth is multiplied by three. | Le prix de l'action est divisé par trois.
+- dividend yield is divided by three. | Le dividende par action et le prix baissent ensemble.
+
+# A1
+Compared with publicly listed shares, private equity securities typically have:
++ fewer disclosures and lower liquidity. | Il n'y a ni marché quotidien ni obligation de tout publier.
+- a price that is quoted continuously on an exchange. | C'est le propre d'une société cotée.
+- a larger number of shareholders. | Les propriétaires sont au contraire peu nombreux.
+
+# A3
+A market-capitalization-weighted index holds X (price 10, 1,000 shares) and Y (price 50, 100 shares). X rises 20% and Y falls 10%. The index return is closest to:
++ {{= (10000*0.2-5000*0.1)/15000*100 ; 1}}% | X vaut 10 000 et Y vaut 5 000. X gagne 2 000 et Y perd 500 : 1 500 ÷ 15 000.
+- {{= 5 ; 1}}% | C'est le rendement à poids égaux.
+- {{= (2-5)/60*100 ; 1}}% | C'est le rendement pondéré par les prix.
+
+# A3
+A total return index differs from a price return index by including:
++ reinvested dividends and interest. | L'écart est important sur une longue durée.
+- the fees of index funds. | Les frais n'y figurent pas.
+- only shares that rose in value. | Ce serait un biais.
+
+# A2
+Voting rights that let a minority shareholder give all votes to a single board candidate are:
++ cumulative. | Les voix peuvent être concentrées sur un candidat.
+- statutory. | Chaque action donne une voix par siège.
+- convertible. | Le mot décrit un titre échangeable.
+
+# A5
+A company's book value of equity is 400, and its market value is 900. The difference mainly reflects:
++ investors' expectations about future performance. | Le prix regarde l'avenir, les comptes le passé.
+- an accounting error. | Les deux valeurs ont rarement une raison de coïncider.
+- the company's unpaid taxes and other short-term debts. | Elles sont déjà au bilan.
+
+# A5
+Which model values a share from the market values of the company's assets and liabilities?
++ An asset-based model | Il additionne ce que l'entreprise possède, net des dettes.
+- A multiplier model | Il compare des ratios.
+- A present value model | Il actualise des flux futurs.
+
+# A6
+A preferred share pays an annual dividend of 4.50 forever. The required return is 7.5%. Its value is closest to:
++ {{= 60 ; 2}} | Un dividende fixe et sans fin est une rente perpétuelle : 4,50 ÷ 0,075.
+- {{= 33.75 ; 2}} | On a multiplié par 7,5.
+- {{= 64.5 ; 2}} | Un dividende immédiat a été ajouté.
+
+# A6
+The Gordon growth model is least appropriate for a company that:
++ pays no dividend and grows at 30% a year. | La croissance dépasse le rendement exigé et il n'y a pas de dividende.
+- is a mature electricity distributor. | Une croissance stable et des dividendes lui conviennent.
+- grows at the same pace as the economy. | C'est l'hypothèse du modèle.
+
+# A6
+A share will pay a dividend of 1.50 in one year and is expected to sell for 40 just after. The required return is 9%. Its value is closest to:
++ {{= 41.5/1.09 ; 2}} | Le dividende et le prix de revente arrivent tous les deux dans un an. On les actualise ensemble : (1,50 + 40) ÷ 1,09.
+- {{= 41.5 ; 2}} | Les flux n'ont pas été actualisés.
+- {{= 40/1.09+1.5 ; 2}} | Le dividende n'a pas été actualisé.
+
+# A7
+A peer group trades at 14 times forward earnings. A company is expected to earn 2.20 per share. Its value based on this multiple is closest to:
++ {{= 30.8 ; 2}} | On applique le multiple du groupe au bénéfice attendu : 14 × 2,20.
+- {{= 6.36 ; 2}} | On a divisé au lieu de multiplier.
+- {{= 16.2 ; 2}} | On a ajouté les deux nombres.
+
+# A7
+EV/EBITDA is preferred to P/E when comparing companies with different:
++ capital structures. | La valeur d'entreprise comprend la dette.
+- names and share codes. | Ils n'ont aucun effet sur la valeur.
+- reporting languages. | La langue ne change pas les ratios.
+
+# A8
+Free cash flow to equity valuation is preferred to dividend valuation when the company:
++ pays dividends unrelated to its capacity to pay. | Le flux disponible mesure cette capacité.
+- pays out exactly its free cash flow to equity each year. | Les deux méthodes donneraient le même résultat.
+- has no shareholders. | Le cas n'a pas de sens.
+
+# A9
+Companies in a cyclical industry most likely include:
++ car manufacturers. | On reporte l'achat d'une voiture en récession.
+- food retailers. | On mange aussi pendant une récession.
+- water utilities. | La consommation varie peu.
+
+# A9
+Which condition most likely leads to strong price competition?
++ High fixed costs and undifferentiated products | Quand les coûts fixes sont élevés, chacun baisse ses prix pour faire tourner son usine. Si les produits sont identiques, le client choisit le moins cher.
+- High barriers to entry and very loyal customers | Ils protègent les prix.
+- Scarce industry capacity | La rareté soutient les prix.
+
+# A10
+A company's operating margin rises although its gross margin falls. The most likely cause is:
++ lower selling and administrative costs relative to sales. | Elles sont situées entre les deux marges.
+- higher raw material prices that were passed on to customers. | Elles expliquent la baisse de la marge brute seulement.
+- a lower tax rate. | L'impôt se trouve plus bas que la marge opérationnelle.
+
+# A11
+An analyst's sum-of-the-parts comparison shows one division valued at zero by the market. The report should:
++ explain the assumptions behind this conclusion. | Le lecteur doit pouvoir juger la base de l'avis.
+- present the conclusion as a certainty to its readers. | C'est une opinion.
+- omit the division from the report. | L'information est importante.
+
+# A12
+In the bond yield plus risk premium approach, a company's cost of equity equals:
++ the yield on its long-term debt plus a premium. | L'actionnaire exige davantage que le prêteur.
+- the yield on government bonds minus a risk premium. | Le rendement serait trop faible.
+- its dividend yield only. | Il manque la croissance.
+
+# A12
+A share has an expected return of 9% and a required return of 10.5%. Its expected alpha is closest to:
++ {{= -1.5 ; 1}}% | L'alpha attendu est le rendement attendu moins le rendement exigé : 9 − 10,5. Il est négatif, l'action est donc surévaluée.
+- {{= 1.5 ; 1}}% | Le signe est inversé.
+- {{= 19.5 ; 1}}% | On a additionné les deux rendements.
+
+# O1
+Which feature most likely lowers the coupon that a bond issuer must pay?
++ A conversion option for investors | L'investisseur accepte un coupon plus faible contre ce droit.
+- A call option for the issuer | L'investisseur demande une compensation.
+- Subordination to other debt | Le risque plus grand augmente le coupon.
+
+# O2
+A bond whose principal is adjusted for changes in a consumer price index is:
++ a capital-indexed bond. | Le coupon s'applique à un capital qui augmente.
+- an interest-indexed bond. | Seul le coupon change.
+- a step-up bond. | Le coupon monte selon un calendrier fixé.
+
+# O3
+A bond issuance in which the bank buys the whole issue and resells it is:
++ an underwritten offering. | La banque porte le risque de ne pas tout vendre.
+- a best-efforts offering. | La banque ne garantit rien.
+- a private repo. | C'est un emprunt garanti par des titres.
+
+# O3
+Compared with government bonds from the same country, corporate bonds typically have:
++ wider bid–ask spreads. | Les obligations d'entreprises s'échangent moins souvent. Les teneurs de marché demandent donc un écart plus large entre achat et vente.
+- lower yields. | Le risque de crédit se paie.
+- no secondary market. | Il existe, mais il est moins actif.
+
+# O5
+A bond trades at a discount. If its yield does not change, its price will, over time:
++ rise toward par. | Elle remboursera le nominal à l'échéance.
+- fall toward zero. | Le capital reste dû.
+- remain unchanged. | Seule une obligation au pair reste au pair.
+
+# O5
+{{let zy = (100/82)**(1/5)-1}}
+A five-year zero-coupon bond trades at 82 per 100 of par. Its annual yield to maturity is closest to:
++ {{= zy*100 ; 2}}% | On cherche le taux qui transforme 82 en 100 en cinq ans : (100 ÷ 82)^1/5^ − 1.
+- {{= 18/5 ; 2}}% | On a divisé la décote par cinq.
+- {{= 18/82/5*100 ; 2}}% | On a ignoré la composition.
+
+# O6
+A callable bond's yield to worst is:
++ the lowest of its yields to call and to maturity. | C'est l'hypothèse la plus prudente pour l'investisseur.
+- the average of its yields. | On retient un minimum.
+- the yield the investor earns if the issuer defaults. | Le défaut n'entre pas dans ce calcul.
+
+# O6
+A corporate bond yields 5.40%, and a government bond of the same maturity yields 4.15%. The G-spread, in basis points, is closest to:
++ {{= 125 ; 0}} | Le G-spread compare au rendement de l'obligation d'État de même échéance : 5,40 − 4,15 = 1,25 point, soit 125 points de base.
+- {{= 12.5 ; 0}} | Un point de pourcentage vaut cent points de base.
+- {{= 955 ; 0}} | On a additionné les rendements.
+
+# O7
+A 90-day money market instrument is quoted at a discount rate of 4%, on a 360-day year. Its price per 100 of face value is closest to:
++ {{= 99 ; 2}} | Un taux d'escompte se calcule sur la valeur nominale : 100 × (1 − 0,04 × 90 ÷ 360).
+- {{= 96 ; 2}} | On a appliqué le taux annuel entier.
+- {{= 100/1.01 ; 2}} | On a traité la décote comme un taux de rendement.
+
+# O8
+{{let pr = 100*(1-1/1.05**3)/(1/1.03+1/1.04**2+1/1.05**3)}}
+Spot rates for one, two, and three years are 3%, 4%, and 5%. The three-year par rate is closest to:
++ {{= pr ; 2}}% | C'est le coupon qui met l'obligation au pair avec ces taux.
+- {{= 5 ; 2}}% | C'est le taux au comptant à trois ans.
+- {{= 4 ; 2}}% | C'est la moyenne des trois taux.
+
+# O8
+When the spot curve slopes upward, the forward curve is:
++ above the spot curve. | Pour tirer la moyenne vers le haut, le taux suivant doit être plus élevé.
+- below the spot curve. | C'est le cas d'une courbe descendante.
+- identical to the spot curve. | C'est le cas d'une courbe plate.
+
+# O9
+A bond is priced at 98.00. If its yield falls by 50 basis points the price becomes 100.50, and if it rises by 50 basis points, 95.60. Its approximate modified duration is closest to:
++ {{= (100.5-95.6)/(2*98*0.005) ; 2}} | On compare les deux prix, puis on divise par deux fois la variation du taux et par le prix de départ : (100,50 − 95,60) ÷ (2 × 98 × 0,005).
+- {{= (100.5-95.6)/(98*0.005) ; 2}} | On a oublié le facteur 2.
+- {{= (100.5-98)/(98*0.005) ; 2}} | On n'a regardé que la baisse des taux.
+
+# O9
+A bond position worth 5,000,000 has a modified duration of 6. Its price value of a basis point is closest to:
++ {{= 3000 ; 0}} | Pour un point de base, soit 0,0001, la valeur change de 5 000 000 × 6 × 0,0001.
+- {{= 30000 ; 0}} | On a calculé pour dix points de base.
+- {{= 300000 ; 0}} | On a calculé pour un point de pourcentage.
+
+# O9
+For a given change in yields, the price of an option-free bond:
++ rises more when yields fall than it falls when they rise. | La courbe qui relie le prix au rendement est convexe : une baisse des taux fait gagner plus que ne fait perdre une hausse de même taille.
+- falls more when yields rise than it rises when they fall. | La courbure joue dans l'autre sens.
+- changes by the same amount in both directions. | Ce serait vrai d'une droite.
+
+# O9
+A portfolio has equal market values of bonds with durations of 3, 5, and 10. Its duration is closest to:
++ {{= 6 ; 1}} | Moyenne pondérée par les valeurs de marché.
+- {{= 5 ; 1}} | C'est la médiane.
+- {{= 18 ; 1}} | On a additionné les durations.
+
+# O10
+A corporate bond's spread widens during a recession mainly because of:
++ higher expected losses and lower liquidity. | Les défauts augmentent et les acheteurs se font rares.
+- lower probabilities of default. | Elles montent en récession.
+- an increase in the coupon paid by the bond. | Le coupon d'une obligation à taux fixe ne change pas.
+
+# O10
+Credit ratings should be used with caution because they:
++ tend to lag market prices. | Les écarts de crédit réagissent souvent avant les notes.
+- change every trading day. | Elles changent rarement.
+- are set by the bond's investors. | Elles viennent d'agences spécialisées.
+
+# O11
+In a bankruptcy, which claim is paid first?
++ Senior secured debt | Elle est garantie par des actifs et passe en premier.
+- Senior unsecured debt | Elle vient ensuite.
+- Subordinated debt | Elle attend les créances de rang supérieur.
+
+# O12
+In an asset-backed security with a senior and a subordinated tranche, the first losses are absorbed by:
++ the subordinated tranche. | Elle protège la tranche de rang supérieur.
+- the senior tranche. | Elle est touchée en dernier.
+- both tranches equally. | Le partage en rangs l'évite justement.
+
+# O13
+A mortgage of 160,000 finances a house worth 200,000. The loan-to-value ratio is closest to:
++ {{= 80 ; 0}}% | Le ratio LTV est le prêt divisé par la valeur du logement : 160 ÷ 200.
+- {{= 125 ; 0}}% | Le rapport est inversé.
+- {{= 20 ; 0}}% | C'est l'apport de l'acheteur.
+
+# O13
+Commercial mortgage-backed securities usually offer better call protection than residential ones because:
++ their loans restrict early repayment. | Des pénalités ou des interdictions s'appliquent.
+- they contain no loans. | Ils contiennent des prêts immobiliers d'entreprise.
+- they are guaranteed by households. | Ce sont des prêts sur des immeubles commerciaux.
+
+# D1
+The clearinghouse of a futures exchange:
++ becomes the counterparty to each side of the trade. | Le risque de défaut est centralisé et couvert par des marges.
+- chooses which traders make a profit. | Elle n'influence pas les résultats.
+- sets the daily price of the underlying asset. | Le prix vient du marché.
+
+# D2
+Compared with trading the underlying directly, a derivative typically offers:
++ greater leverage. | Une petite mise contrôle une grosse exposition.
+- lower complexity. | Il est souvent plus difficile à comprendre.
+- ownership and voting rights. | Le contrat ne donne pas l'actif lui-même.
+
+# D2
+A company with dollar revenues and euro costs sells dollars forward. The main risk it accepts is:
++ missing the gain if the dollar strengthens. | La couverture supprime la perte, et aussi le gain.
+- suffering a larger loss if the dollar weakens. | La couverture l'en protège.
+- having no known exchange rate. | Le taux est fixé d'avance.
+
+# D3
+{{let vl = 105-100/1.02}}
+An investor entered a one-year forward to buy a share at 100. Six months later the share trades at 105, and the six-month discount factor is 1 ÷ 1.02. The value of the long position is closest to:
++ {{= vl ; 2}} | On compare le prix actuel de l'action à la valeur actuelle des 100 à payer dans six mois : 105 − 100 ÷ 1,02.
+- {{= 5 ; 2}} | Le prix à terme n'a pas été actualisé.
+- {{= 5/1.02 ; 2}} | On a actualisé la différence entière.
+
+# D3
+At initiation, the value of a fairly priced forward contract is:
++ zero. | Le prix à terme est choisi pour qu'aucune des deux parties ne soit avantagée le jour de la signature.
+- equal to the forward price. | Le prix et la valeur sont deux choses différentes.
+- equal to the spot price. | Rien n'est payé au départ.
+
+# D4
+A futures contract's margin balance is 4,000. The maintenance margin is 5,000 and the initial margin 6,500. The trader must deposit:
++ {{= 2500 ; 0}} | On revient à la marge initiale, pas à la marge de maintien.
+- {{= 1000 ; 0}} | On n'est revenu qu'à la marge de maintien.
+- {{= 6500 ; 0}} | Le solde existant est conservé.
+
+# D5
+An interest rate swap is economically equivalent to:
++ a series of forward rate agreements. | Chaque échange de flux ressemble à un FRA.
+- a single European call option on a bond. | Un swap oblige, il ne laisse pas le choix.
+- the purchase of a common share. | Aucun droit de propriété n'est acquis.
+
+# D5
+In a plain vanilla interest rate swap, the notional principal is:
++ used only to compute payments. | Les deux parties n'échangent pas cette somme. Elle sert seulement à calculer les intérêts.
+- exchanged at the start and at the end. | C'est le cas de certains swaps de devises.
+- paid by the fixed-rate payer. | Seule la différence d'intérêts circule.
+
+# D6
+An investor owns a share and buys a put on it. This position:
++ limits the downside while keeping the upside. | Le put fonctionne comme une assurance : il limite la perte si l'action baisse. La prime est le prix de cette protection.
+- limits both the downside and the upside of the share. | Il faudrait aussi vendre un call.
+- creates unlimited losses. | La perte est bornée par le put.
+
+# D6
+A put has an exercise price of 45 and a premium of 3. The underlying's price at which its buyer breaks even at expiration is:
++ {{= 42 ; 0}} | L'acheteur gagne 45 moins le prix de l'actif. Il doit récupérer sa prime de 3, donc le seuil est 45 − 3.
+- {{= 48 ; 0}} | C'est le point mort d'un call.
+- {{= 45 ; 0}} | La prime n'a pas été prise en compte.
+
+# D7
+According to put–call parity, a synthetic long call can be created with a long put, a long underlying, and:
++ a short risk-free bond. | On isole le call dans la parité : c = p + S − X ÷ (1 + r). Le signe moins indique que l'on emprunte.
+- a long risk-free bond. | Le signe de l'obligation est inversé.
+- a short put. | Il annulerait le put acheté.
+
+# D7
+All else equal, a higher exercise price means that:
++ a call is worth less and a put more. | L'acheteur du call paierait plus, celui du put recevrait plus.
+- a call is worth more and a put less. | Les effets sont inversés.
+- both options are worth more. | Le prix d'exercice agit en sens opposé.
+
+# D8
+{{let ph = (1.03-0.8)/(1.25-0.8)}}
+{{let ch = ph*10/1.03}}
+A share at 40 will be worth 50 or 32 in one year. The risk-free rate is 3%. A one-year call with an exercise price of 40 is worth closest to:
++ {{= ch ; 2}} | Probabilité neutre de 0,51, gain de 10, actualisé à 3 %.
+- {{= 5/1.03 ; 2}} | On a pris une chance sur deux au lieu de la probabilité neutre.
+- {{= ph*10 ; 2}} | On a oublié d'actualiser.
+
+# L1
+A fund of funds offers small investors access and diversification, but its main drawback is:
++ an additional layer of fees. | L'investisseur paie les frais du fonds de fonds et ceux des fonds choisis.
+- the absence of any manager. | Il y en a deux niveaux.
+- daily disclosure of all positions. | Ce serait un avantage.
+
+# L2
+An investor's contract with a private fund includes a clawback provision. It allows investors to:
++ recover incentive fees paid too early. | Les pertes suivantes peuvent effacer les premiers gains.
+- withdraw their money from the fund at any time. | C'est une question de liquidité.
+- vote on each investment. | Le gérant décide.
+
+# L2
+A private fund returns 12%. The hard hurdle rate is 8% and the incentive fee is 20%. Ignoring management fees, the incentive fee is closest to:
++ {{= 0.8 ; 1}}% | Avec un seuil dur, la commission porte seulement sur la partie au-dessus de 8 % : 20 % × (12 − 8).
+- {{= 2.4 ; 1}}% | C'est la commission avec un seuil souple et rattrapage complet.
+- {{= 1.6 ; 1}}% | On a pris 20 % du seuil.
+
+# L3
+Financing provided to a start-up that is about to begin commercial sales is most likely:
++ early-stage venture capital. | L'entreprise a un produit, pas encore de vraies ventes.
+- a leveraged buyout. | Il demande des flux de trésorerie stables.
+- mezzanine debt for a mature company. | Elle vise des entreprises établies.
+
+# L3
+Private debt that combines a subordinated loan with warrants is:
++ mezzanine debt. | Elle se place entre la dette senior et les actions.
+- senior secured debt. | Elle passe en premier, sans bon de souscription.
+- commercial paper. | C'est une dette courte de grandes entreprises.
+
+# L4
+A property has a net operating income of 600,000. Similar properties sell at a capitalization rate of 5%. Its value is closest to:
++ {{= 12000000 ; 0}} | Le taux de capitalisation relie le revenu net à la valeur : 600 000 ÷ 0,05.
+- {{= 3000000 ; 0}} | On a multiplié par cinq.
+- {{= 30000 ; 0}} | On a multiplié par le taux au lieu de diviser.
+
+# L4
+Which infrastructure investment most likely has the lowest risk?
++ A regulated water network already in service | Les revenus sont stables et réglementés.
+- A new toll road without any history of its traffic | La demande est inconnue.
+- A power plant still to be built | Le risque de construction est entier.
+
+# L5
+Unlike other commodities, farmland and timberland can:
++ produce income as well as price gains. | Ils donnent des récoltes ou du bois chaque année.
+- be stored at no cost. | Ils ne se stockent pas.
+- be traded instantly on any exchange. | Ils sont peu liquides.
+
+# L6
+A hedge fund's lockup period is the time during which:
++ investors cannot redeem their capital. | Il protège les stratégies peu liquides.
+- the manager cannot trade. | Le gérant agit librement.
+- no fees are charged. | Les frais courent dès le départ.
+
+# L6
+An equity long/short fund has long positions of 130% and short positions of 50% of capital. Its net exposure is closest to:
++ {{= 80 ; 0}}% | L'exposition nette est la différence entre les positions acheteuses et vendeuses : 130 − 50. Leur somme, 180 %, est l'exposition brute.
+- {{= 180 ; 0}}% | C'est l'exposition brute.
+- {{= 65 ; 0}}% | On a divisé la position longue par deux.
+
+# L7
+Compared with a permissionless network, a permissioned distributed ledger:
++ restricts who may validate transactions. | Les participants sont choisis et connus.
+- has no participants. | Il en a, mais autorisés.
+- must use proof of work to add a block. | Il peut s'en passer.
+
+# L7
+A main argument against holding bitcoin as an investment is that it:
++ produces no cash flows to value. | Il ne verse ni dividende ni intérêt. On ne peut donc pas l'évaluer en actualisant des flux.
+- pays too high a dividend. | Il n'en paie aucun.
+- is backed by a central bank. | Aucune banque centrale ne le garantit.
+
+# P1
+Which investor has indifference curves that slope upward most steeply?
++ The most risk-averse investor | Il exige beaucoup de rendement pour chaque unité de risque.
+- A risk-neutral investor | Ses courbes sont horizontales.
+- A risk-seeking investor | Ses courbes descendent.
+
+# P1
+A portfolio is 70% invested in a risky fund with an expected return of 10% and a standard deviation of 16%, and 30% in a risk-free asset yielding 4%. Its standard deviation is closest to:
++ {{= 11.2 ; 1}}% | L'actif sans risque ne varie pas. Seule la part risquée compte : 0,70 × 16.
+- {{= 16 ; 1}}% | On a ignoré la part sans risque.
+- {{= 8.2 ; 1}}% | C'est le rendement attendu.
+
+# P1
+Historically, across broad asset classes, higher average returns have been associated with:
++ higher standard deviations. | Le risque a été payé sur de longues périodes.
+- lower standard deviations. | Les bons du Trésor ont eu le plus faible des deux.
+- no measurable risk. | Aucun actif risqué n'en est dépourvu.
+
+# P2
+A portfolio is 60% in the market portfolio, 30% in a share with a beta of 1.5, and 10% in the risk-free asset. Its beta is closest to:
++ {{= 1.05 ; 2}} | On pondère les bêtas. Celui du marché est 1 et celui de l'actif sans risque est 0 : 0,6 × 1 + 0,3 × 1,5 + 0,1 × 0.
+- {{= 1.15 ; 2}} | On a donné un bêta de 1 à l'actif sans risque.
+- {{= 1.25 ; 2}} | On a pris la moyenne simple des deux actifs risqués.
+
+# P2
+{{let er = 3+0.7*5}}
+A share has a beta of 0.7. The risk-free rate is 3% and the market's expected return 8%. An analyst forecasts a return of 6%. The share is:
++ overvalued. | Le CAPM exige 6,5 %, davantage que la prévision.
+- undervalued. | La prévision devrait dépasser 6,5 %.
+- fairly valued. | La prévision est inférieure d'un demi-point au rendement exigé.
+
+# P2
+Which is an assumption of the CAPM?
++ All investors have the same expectations. | Ils voient tous la même frontière efficiente.
+- Investors pay different transaction costs. | Il n'y a pas de frais dans le modèle.
+- A few investors can move prices. | Chacun est trop petit pour cela.
+
+# P3
+A manager's fund is one small part of a widely diversified pension plan. The most appropriate measure of the manager's performance is:
++ the Treynor ratio. | Seul le risque systématique reste dans l'ensemble.
+- the standard deviation. | C'est une mesure de risque, non de performance.
+- the Sharpe ratio. | Il compte un risque spécifique qui sera diversifié.
+
+# P3
+M-squared ranks portfolios in the same order as:
++ the Sharpe ratio. | C'est une transformation du même calcul, en pour cent.
+- Jensen's alpha. | Il repose sur le bêta.
+- the Treynor ratio. | Il repose aussi sur le bêta.
+
+# P4
+Rebalancing a portfolio takes place during which step of the portfolio management process?
++ Feedback | On surveille le portefeuille et on corrige les écarts : c'est l'étape de vérification.
+- Planning | On y rédige la politique d'investissement.
+- Security selection | Elle appartient à l'exécution.
+
+# P4
+A separately managed account differs from a mutual fund because the investor:
++ owns the individual securities directly. | Les titres sont à son nom, avec un choix personnalisé.
+- shares ownership of a common pool. | C'est le principe du fonds.
+- needs only a very small investment. | Le minimum est au contraire élevé.
+
+# P5
+A long-term policy mix of 60% equities and 40% bonds, written in the policy statement, is:
++ the strategic asset allocation. | Il traduit les objectifs de long terme.
+- a tactical asset allocation. | C'est un écart temporaire.
+- a security selection decision. | Elle choisit les titres dans chaque classe.
+
+# P5
+An investor excludes all tobacco companies from the portfolio. This ESG approach is called:
++ negative screening. | On écarte tout un secteur : c'est l'exclusion.
+- impact investing. | On cherche un effet mesurable.
+- best-in-class selection. | On garde les meilleurs de chaque secteur.
+
+# P5
+An asset class is best defined as a group of assets that:
++ have similar characteristics and low correlation with other classes. | Homogène en elle-même, différente des autres.
+- are all issued in the same country and quoted in the same currency. | Le pays ne suffit pas.
+- have the same market price. | Le prix unitaire n'a pas de sens ici.
+
+# P6
+"I knew the market would crash," says an investor who had predicted nothing. This is:
++ hindsight bias. | Sa mémoire a réécrit le passé. C'est le biais de rétrospection.
+- anchoring. | On resterait attaché à un nombre.
+- status quo bias. | On ne changerait rien par confort.
+
+# P6
+Excessive trading and concentrated portfolios are most often linked to:
++ overconfidence. | On surestime la qualité de ses propres idées.
+- regret aversion. | Elle pousse plutôt à l'inaction ou à suivre les autres.
+- the endowment bias. | Elle pousse à garder ce que l'on possède.
+
+# P7
+A risk management process should primarily aim to:
++ align actual risk with the desired level of risk. | Certains risques sont voulus parce qu'ils rapportent.
+- eliminate every risk. | Le rendement disparaîtrait aussi.
+- predict the date and the size of the next market crisis. | On s'y prépare sans la prévoir.
+
+# P7
+The risk that a wrong valuation formula leads to losses is:
++ model risk. | La formule elle-même est en cause. Ce risque fait partie des risques non financiers.
+- market risk. | Il vient des prix.
+- settlement risk. | Il apparaît au moment d'échanger titres et argent.
+
+# D6
+The maximum gain for the buyer of a put option on a share is:
++ the exercise price minus the premium. | Le cours ne peut pas descendre sous zéro.
+- unlimited. | C'est le cas de l'acheteur d'un call.
+- the premium received from the option's writer. | La prime est payée par l'acheteur, et c'est sa perte maximale.
+
+# L5
+A commodity investor's return from rolling futures contracts is most likely positive when the market is in:
++ backwardation. | On revend un contrat plus cher que le suivant.
+- contango. | Le contrat suivant coûte plus cher, le roulement coûte.
+- a state of zero volatility. | La forme de la courbe est décisive.
+
+# O11
+An analyst assessing a sovereign issuer's external strength should focus on:
++ foreign exchange reserves and the current account. | Ils montrent la capacité de payer en devises.
+- the number of listed companies on its stock exchange. | Ce n'est pas une mesure de la capacité de paiement.
+- the coupon of its latest bond. | C'est un résultat du risque, pas sa cause.
+
+# P2
+A company-specific event that surprises investors affects:
++ nonsystematic risk. | Elle disparaît dans un portefeuille diversifié.
+- the risk-free rate. | Il ne dépend pas d'une entreprise.
+- the market risk premium. | Elle concerne l'ensemble des actifs risqués.
+
+# P7
+Which measure describes the sensitivity of an option's price to a small change in its underlying?
++ Delta | Il indique aussi le nombre de titres pour se couvrir.
+- Vega | C'est la sensibilité à la volatilité.
+- Rho | C'est la sensibilité au taux d'intérêt.

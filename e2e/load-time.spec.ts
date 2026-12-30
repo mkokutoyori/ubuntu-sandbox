@@ -16,10 +16,25 @@
  *     platform before the store handle appears, which is what the other
  *     specs rely on to call `addDevice` synchronously.
  *
+ * In the page as a visitor opens it nothing is lazy any more once the first
+ * screen is up: every platform, every terminal and Oracle are prepared in the
+ * background, because the first click paid for the whole load (3,4 s on a
+ * processor four times slower at 20 Mb/s, 5,5 s on a cold dev server) after
+ * that preparation had been taken away to save memory. The visitor's tests
+ * demand that a click then asks for no script, draws the device at once, and
+ * that the device and its terminal follow within a second (measured: 0,3 s and
+ * 0,14 s), and that a saved topology is drawn at the click that opens it, its
+ * machines following (measured: six machines in 2,5 s, nothing drawn before,
+ * then drawn in 0,04 s and built in 0,7 to 1 s). An export says in the next
+ * frame that it writes the file, and the file of a lab of nine machines that
+ * carries 40 MB of logs follows (measured: 2,2 to 2,5 s with a frozen page,
+ * then 1,0 to 1,2 s).
+ *
  * The thresholds sit far above what was measured (158 requests, 1.5 s cold)
  * and far below what the monolithic entry cost (3 788 requests, 29 s), so
  * they catch a regression of the old shape without tracking machine noise.
  */
+import { readFileSync } from 'node:fs';
 import { test, expect, type Page, type Request } from '@playwright/test';
 import { DEVICE_CATEGORIES } from '../src/network/core/deviceCatalog';
 import { LAZY_PLATFORMS_FLAG } from '../src/lazyPlatforms';
@@ -53,7 +68,45 @@ interface StoreHandle {
 }
 
 const MAX_SCRIPT_REQUESTS_FIRST_SCREEN = 400;
+const MAX_DRAWN_MS = 200;
+const MAX_GESTURE_MS = 1_000;
+const MAX_OPENING_MS = 3_000;
+const MAX_EXPORT_MS = 5_000;
+const LARGE_LAB = 'tutoriels/securiser-windows-server-de-zero-a-heros/labs/34-fin-de-la-partie-8.json';
 const MAX_FIRST_SCREEN_MS = 15_000;
+
+async function lastRequestAnswered(page: Page, log: RequestLog): Promise<void> {
+  let before = -1;
+  await expect.poll(async () => {
+    const asked = log.paths.length;
+    const quiet = asked === before;
+    before = asked;
+    if (!quiet) await page.waitForTimeout(1_500);
+    return quiet;
+  }, { timeout: 60_000 }).toBe(true);
+}
+
+interface Gestures { drawn: number; built: number; terminal: number }
+
+async function watchGestures(page: Page): Promise<void> {
+  await page.evaluate(() => {
+    const seen: Record<string, number> = {};
+    (window as unknown as { __gestures: Record<string, number> }).__gestures = seen;
+    const note = (name: string): void => { seen[name] ??= performance.now(); };
+    addEventListener('click', () => note('click'), true);
+    addEventListener('dblclick', () => note('dblclick'), true);
+    new MutationObserver(() => {
+      if (document.querySelector('[data-arriving-device], [data-device-id]')) note('drawn');
+      if (document.querySelector('[data-device-id]')) note('built');
+      if (document.querySelector('[data-testid="terminal-modal"] input')) note('terminal');
+    }).observe(document.body, { childList: true, subtree: true });
+  });
+}
+
+async function readGestures(page: Page): Promise<Gestures> {
+  const seen = await page.evaluate(() => (window as unknown as { __gestures: Record<string, number> }).__gestures);
+  return { drawn: seen.drawn - seen.click, built: seen.built - seen.click, terminal: seen.terminal - seen.dblclick };
+}
 
 interface RequestLog {
   readonly paths: string[];
@@ -269,23 +322,114 @@ test.describe('lazy mode', () => {
   });
 });
 
-test.describe('lazy mode with idle preload', () => {
-  test('once the first screen is up, only the Linux platform is fetched in the background', async ({ page }) => {
-    test.setTimeout(90_000);
+async function openPreparedPage(page: Page): Promise<RequestLog> {
+  const log = recordScriptRequests(page);
+  await page.goto('/');
+  await expect(addButton(page, 'Linux PC')).toBeVisible({ timeout: MAX_FIRST_SCREEN_MS });
+  await expect.poll(() => log.matching('/adapters/oracle/oracleEngine').length, { timeout: 90_000 }).toBeGreaterThan(0);
+  await lastRequestAnswered(page, log);
+  return log;
+}
+
+test.describe('the page as a visitor opens it', () => {
+  test('everything a first gesture needs is there before it, and the gestures answer at once', async ({ page }) => {
+    test.setTimeout(120_000);
     await enterLazyMode(page, 'idle');
-    const log = recordScriptRequests(page);
-    await page.goto('/');
-    await expect(addButton(page, 'Linux PC')).toBeVisible({ timeout: MAX_FIRST_SCREEN_MS });
-    await waitForStore(page);
-
-    await expect.poll(() => log.matching('/platforms/linuxPlatform').length, { timeout: 30_000 }).toBeGreaterThan(0);
-    for (const other of ['windows', 'cisco', 'huawei', 'generic', 'asa', 'fortigate']) {
-      expect(log.matching(`/platforms/${other}Platform`)).toEqual([]);
+    const log = await openPreparedPage(page);
+    for (const platform of ['linux', 'windows', 'cisco', 'huawei', 'generic', 'asa', 'fortigate']) {
+      expect(log.matching(`/platforms/${platform}Platform`).length).toBeGreaterThan(0);
     }
-    expect(log.matching('/components/network/TerminalModal')).toEqual([]);
+    for (const session of ['Linux', 'Windows', 'Cisco', 'Huawei', 'Asa', 'Forti']) {
+      expect(log.matching(`/terminal/sessions/${session}TerminalSession`).length).toBeGreaterThan(0);
+    }
+    const askedBefore = log.paths.length;
 
+    await watchGestures(page);
     await addButton(page, 'Linux PC').click();
-    await expect(page.locator('[data-device-id]')).toHaveCount(1, { timeout: 60_000 });
+    const device = page.locator('[data-device-id]').first();
+    await expect(device).toBeVisible();
+    await device.dblclick();
+    await expect(page.locator('[data-testid="terminal-modal"] input').first()).toBeAttached();
+
+    const gestures = await readGestures(page);
+    expect(log.paths.slice(askedBefore)).toEqual([]);
+    expect(gestures.drawn).toBeLessThan(MAX_DRAWN_MS);
+    expect(gestures.built).toBeLessThan(MAX_GESTURE_MS);
+    expect(gestures.terminal).toBeLessThan(MAX_GESTURE_MS);
+  });
+
+  test('a saved topology is drawn at the click that opens it, and its machines follow', async ({ page }) => {
+    test.setTimeout(180_000);
+    await enterLazyMode(page, 'idle');
+    await openPreparedPage(page);
+    for (const count of [1, 2]) {
+      await addButton(page, 'Linux PC').click();
+      await expect(page.locator('[data-device-id]')).toHaveCount(count);
+    }
+    const topologyName = `e2e-opening-${Date.now()}`;
+    await page.locator('button[title="Save"]').click();
+    const saveDialog = page.getByRole('dialog');
+    await saveDialog.getByPlaceholder('Topology name').fill(topologyName);
+    await saveDialog.getByRole('button', { name: 'Save', exact: true }).click();
+    await expect(saveDialog).toBeHidden({ timeout: 20_000 });
+
+    const log = await openPreparedPage(page);
+    await expect(page.locator('[data-device-id]')).toHaveCount(0);
+    const askedBefore = log.paths.length;
+    await page.locator('button[title="Open"]').click();
+    await watchGestures(page);
+    await page.getByRole('dialog', { name: 'Open topology' }).getByText(topologyName).click();
+    await expect(page.locator('[data-device-id]')).toHaveCount(2);
+    await expect(page.locator('[data-arriving-device]')).toHaveCount(0);
+
+    const gestures = await readGestures(page);
+    expect(log.paths.slice(askedBefore)).toEqual([]);
+    expect(gestures.drawn).toBeLessThan(MAX_DRAWN_MS);
+    expect(gestures.built).toBeGreaterThan(gestures.drawn);
+    expect(gestures.built).toBeLessThan(MAX_OPENING_MS);
+  });
+
+  test('an export says at once that it writes the file, which follows and opens again', async ({ page }) => {
+    test.setTimeout(180_000);
+    await enterLazyMode(page, 'idle');
+    await openPreparedPage(page);
+    const lab = JSON.parse(readFileSync(LARGE_LAB, 'utf8')) as { devices: unknown[] };
+    const open = async (file: string | { name: string; mimeType: string; buffer: Buffer }, confirmed: boolean): Promise<void> => {
+      const chooser = page.waitForEvent('filechooser');
+      await page.locator('button[title="Import"]').click();
+      if (confirmed) await page.getByRole('alertdialog').getByRole('button', { name: 'Replace', exact: true }).click();
+      await (await chooser).setFiles(file);
+      await expect(page.locator('[data-device-id]')).toHaveCount(lab.devices.length, { timeout: 60_000 });
+      await expect(page.locator('[data-arriving-device]')).toHaveCount(0);
+    };
+    await open(LARGE_LAB, false);
+
+    let helpers = 0;
+    page.on('worker', () => { helpers++; });
+    await page.locator('button[title="Export"]').click();
+    const confirm = page.getByRole('alertdialog').getByRole('button', { name: 'Export', exact: true });
+    await expect(confirm).toBeVisible();
+    await page.evaluate(() => {
+      const seen: { click?: number; notice?: number } = {};
+      (window as unknown as { __export: typeof seen }).__export = seen;
+      addEventListener('click', () => { seen.click ??= performance.now(); }, true);
+      new MutationObserver(() => {
+        if (document.body.textContent?.includes('Writing the topology')) seen.notice ??= performance.now();
+      }).observe(document.body, { childList: true, subtree: true });
+    });
+    const downloading = page.waitForEvent('download');
+    const clickedAt = Date.now();
+    await confirm.click();
+    const written = readFileSync(await (await downloading).path());
+    const elapsed = Date.now() - clickedAt;
+    const seen = await page.evaluate(() => (window as unknown as { __export: { click: number; notice: number } }).__export);
+
+    expect(seen.notice - seen.click).toBeLessThan(MAX_DRAWN_MS);
+    expect(elapsed).toBeLessThan(MAX_EXPORT_MS);
+    expect(helpers).toBeGreaterThan(0);
+    await expect(page.getByText('Writing the topology')).toHaveCount(0);
+    await open({ name: 'again.json', mimeType: 'application/json', buffer: written }, true);
+    await expect(page.getByRole('dialog')).toHaveCount(0);
   });
 });
 

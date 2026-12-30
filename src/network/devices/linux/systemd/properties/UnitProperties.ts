@@ -1,10 +1,13 @@
+import { isTransientUnit } from '../UnitLookupPaths';
+import { unitScheduling } from '../UnitScheduling';
 import { signalNumber } from '@/bash/runtime/Signals';
 import type { FinishedCommand, LinuxService } from '../../service/LinuxService';
 import { CAPABILITY_NAMES } from '../../pam/PamLinuxHost';
-import { defaultRlimits } from '../../pam/PamRlimitDefaults';
+import { unitLimit } from '../UnitLimits';
 import { normalizeCalendar } from '../CalendarSpec';
 import type { ExecCommand } from '../ExecCommand';
 import { timerSettingsOf, type TimerValueView, type TimerView } from '../TimerUnits';
+import { isPathFailure, pathSettingsOf } from '../PathUnits';
 import { formatTimespan, parseSec, type SystemdClock, type TimestampStyle } from '../SystemdTime';
 import type { UnitTimestamps } from '../UnitTimestamps';
 import type { ExecPhase, ExitStatusSet } from '../ServiceSettings';
@@ -15,7 +18,7 @@ import { timestampOrNotAvailable, UNPRINTABLE_STRUCTURE, yesNo, type PropertyVal
 import type { MachineLimits, ResourceControl } from './ResourceControl';
 import type { FilterList, UnitSettingReader } from './UnitSettingReader';
 
-export type UnitType = 'service' | 'timer' | 'socket' | 'target';
+export type UnitType = 'service' | 'timer' | 'path' | 'scope' | 'socket' | 'target';
 export type UnitLoadState = 'loaded' | 'not-found' | 'masked' | 'bad-setting';
 export type UnitRelation =
   | 'Requires' | 'Requisite' | 'Wants' | 'BindsTo' | 'PartOf' | 'RequiredBy' | 'RequisiteOf' | 'WantedBy' | 'BoundBy' | 'ConsistsOf'
@@ -59,7 +62,6 @@ const CODE_EXITED = 1;
 const CODE_KILLED = 2;
 const DEFAULT_DIRECTORY_MODE = 0o755;
 const SOMAXCONN = 4096;
-const SERVICE_NOFILE_HARD_LIMIT = 524_288;
 const SECCOMP_ERROR_NUMBER_KILL = 2 ** 31 - 2;
 const DEFAULT_TIMER_SLACK_NSEC = 50_000;
 const DAEMON_FACILITY = 3;
@@ -83,7 +85,7 @@ const NAMESPACES = ['cgroup', 'ipc', 'net', 'mnt', 'pid', 'user', 'uts'];
 const LOG_LEVELS = ['emerg', 'alert', 'crit', 'err', 'warning', 'notice', 'info', 'debug'];
 const LOG_FACILITIES = ['kern', 'user', 'mail', 'daemon', 'auth', 'syslog', 'lpr', 'news', 'uucp', 'cron', 'authpriv', 'ftp'];
 
-const CHOICES: Readonly<Record<string, readonly [fallback: string, choices: readonly string[]]>> = {
+export const UNIT_PROPERTY_CHOICES: Readonly<Record<string, readonly [fallback: string, choices: readonly string[]]>> = {
   TimeoutStartFailureMode: ['terminate', FAILURE_MODES],
   TimeoutStopFailureMode: ['terminate', FAILURE_MODES],
   DevicePolicy: ['auto', ['auto', 'closed', 'strict']],
@@ -152,25 +154,27 @@ function mainExit({ unit }: UnitFacts): { code: number; status: number } {
   return exit.signal === undefined ? { code: CODE_EXITED, status: exit.code ?? 0 } : { code: CODE_KILLED, status: signalNumber(exit.signal.replace(/^SIG/, '')) };
 }
 
-function commandFlags(command: ExecCommand): string {
+export function commandFlags(command: ExecCommand): string {
   return [
     command.ignoreFailure ? 'ignore-failure' : '', command.keepsPrivileges ? 'privileged' : '', command.expandsEnvironment ? '' : 'no-env-expand',
   ].filter(Boolean).join(' ');
 }
 
-interface CommandRun {
+export interface CommandRun {
   readonly pid: number;
+  readonly code: number;
+  readonly status: number;
   readonly startUsec: number;
   readonly exitUsec: number;
   readonly end: string;
 }
 
-const NOT_RUN: CommandRun = { pid: 0, startUsec: 0, exitUsec: 0, end: 'code=(null) ; status=0/0' };
+const NOT_RUN: CommandRun = { pid: 0, code: 0, status: 0, startUsec: 0, exitUsec: 0, end: 'code=(null) ; status=0/0' };
 
 function finishedRun(finished: FinishedCommand): CommandRun {
   const name = finished.signal?.replace(/^SIG/, '');
   return {
-    pid: finished.pid, startUsec: finished.startUsec ?? 0, exitUsec: finished.exitUsec ?? 0,
+    pid: finished.pid, code: name === undefined ? CODE_EXITED : CODE_KILLED, status: name === undefined ? finished.code ?? 0 : signalNumber(name), startUsec: finished.startUsec ?? 0, exitUsec: finished.exitUsec ?? 0,
     end: name === undefined ? `code=exited ; status=${finished.code ?? 0}` : `code=killed ; status=${signalNumber(name)}/${name}`,
   };
 }
@@ -187,13 +191,16 @@ function runOf({ unit }: UnitFacts, key: string, index: number): CommandRun {
 const mainStartOf = (unit: LinuxService | null): number | undefined => unit?.mainStartUsec;
 const mainExitOf = (unit: LinuxService | null): number | undefined => (unit?.mainPid === undefined ? unit?.mainExitUsec : undefined);
 
+export function commandRunsOf(facts: UnitFacts, name: string): ReadonlyArray<{ readonly command: ExecCommand; readonly run: CommandRun }> {
+  const key = name.replace(/Ex$/, '');
+  const commands = facts.type === 'service' ? facts.unit?.settings?.commands[EXEC_PHASES[key]] ?? [] : [];
+  return commands.map((command, index) => ({ command, run: runOf(facts, key, index) }));
+}
+
 const execRows: Reading = (facts, name) => {
   const extended = name.endsWith('Ex');
-  const key = extended ? name.slice(0, -2) : name;
-  const commands = facts.type === 'service' ? facts.unit?.settings?.commands[EXEC_PHASES[key]] ?? [] : [];
   return {
-    rows: commands.map((command, index) => {
-      const run = runOf(facts, key, index);
+    rows: commandRunsOf(facts, name).map(({ command, run }) => {
       const manner = extended ? `flags=${commandFlags(command)}` : `ignore_errors=${yesNo(command.ignoreFailure)}`;
       return `{ path=${command.path} ; argv[]=${command.argv.join(' ')} ; ${manner} ; start_time=[${timestampOrNotAvailable(run.startUsec, facts)}] ; `
         + `stop_time=[${timestampOrNotAvailable(run.exitUsec, facts)}] ; pid=${run.pid} ; ${run.end} }`;
@@ -293,12 +300,12 @@ const accountName = (key: 'User' | 'Group'): Reading => (facts) => (
 
 function resultOf({ unit }: UnitFacts): string {
   const reason = unit?.failedReason;
-  return reason !== undefined && FAILURE_RESULTS.has(reason) ? reason : 'success';
+  return reason !== undefined && (FAILURE_RESULTS.has(reason) || isPathFailure(reason)) ? reason : 'success';
 }
 
 function cleanableResources({ settings, type }: UnitFacts): string[] {
   if (type === 'timer') return settings.boolean('Persistent', false) ? ['state'] : [];
-  return type === 'target' ? [] : EXEC_DIRECTORIES.filter(([key]) => settings.words(key).length > 0).map(([, resource]) => resource);
+  return type === 'target' || type === 'path' || type === 'scope' ? [] : EXEC_DIRECTORIES.filter(([key]) => settings.words(key).length > 0).map(([, resource]) => resource);
 }
 
 const timerValues = ({ timer, settings }: UnitFacts): readonly TimerValueView[] => timer?.values ?? timerSettingsOf(settings).values.map((value) => ({ ...value, nextElapse: 0 }));
@@ -346,6 +353,7 @@ const lastStateChange = ({ unit }: UnitFacts): number | undefined => {
 const timestampOf = (key: 'inactiveExitUsec' | 'activeEnterUsec' | 'activeExitUsec' | 'inactiveEnterUsec') => ({ unit }: UnitFacts): number | undefined => unit?.timestamps[key];
 
 export function requiredMounts(settings: UnitSettingReader, type: UnitType): string[] {
+  if (type === 'path') return [...settings.words('RequiresMountsFor'), ...pathSettingsOf(settings).specs.map(({ path }) => path)];
   if (type !== 'service' && type !== 'socket') return settings.words('RequiresMountsFor');
   const working = settings.text('WorkingDirectory');
   const prefixes: Readonly<Record<string, string>> = { RuntimeDirectory: '/run', StateDirectory: '/var/lib', CacheDirectory: '/var/cache', LogsDirectory: '/var/log', ConfigurationDirectory: '/etc' };
@@ -392,7 +400,11 @@ const READINGS: Readonly<Record<string, Reading>> = {
   ExecMainCode: (facts) => mainExit(facts).code,
   ExecMainStatus: (facts) => mainExit(facts).status,
 
-  Unit: ({ unit }) => (unit?.activates === undefined ? '' : unit.activates.includes('.') ? unit.activates : `${unit.activates}.service`),
+  Unit: ({ relations }) => relations('Triggers')[0] ?? '',
+  Controller: always(''),
+  Paths: ({ settings }) => ({ rows: pathSettingsOf(settings).specs.map(({ type, path }) => `${path} (${type})`) }),
+  MakeDirectory: ({ settings }) => settings.boolean('MakeDirectory', false),
+  DirectoryMode: ({ settings }) => settings.mode('DirectoryMode', 0o755),
   TimersMonotonic: monotonicTimers,
   TimersCalendar: calendarTimers,
   NextElapseUSecRealtime: ({ timer }) => timer?.nextRealtime ?? Infinity,
@@ -467,12 +479,12 @@ const READINGS: Readonly<Record<string, Reading>> = {
   ExtensionImages: ({ settings }) => text(settings.words('ExtensionImages').join(' ')),
   MountImages: ({ settings }) => text(settings.words('MountImages').join(' ')),
   CoredumpFilter: ({ settings }) => text(`0x${(settings.has('CoredumpFilter') ? parseInt(settings.text('CoredumpFilter'), 16) || DEFAULT_COREDUMP_FILTER : DEFAULT_COREDUMP_FILTER).toString(16)}`),
-  IOSchedulingClass: ({ settings }) => {
-    const named = settings.text('IOSchedulingClass');
-    const index = /^[0-3]$/.test(named) ? Number(named) : ['none', 'realtime', 'best-effort', 'idle'].indexOf(named);
-    return index >= 0 ? index : settings.has('IOSchedulingPriority') ? 2 : 0;
-  },
-  CPUSchedulingPolicy: ({ settings }) => Math.max(0, ['other', 'fifo', 'rr', 'batch', '', 'idle'].indexOf(settings.text('CPUSchedulingPolicy', 'other'))),
+  Nice: ({ settings }) => unitScheduling(settings).nice ?? 0,
+  OOMScoreAdjust: ({ settings }) => unitScheduling(settings).oomScoreAdjust ?? 0,
+  IOSchedulingClass: ({ settings }) => unitScheduling(settings).io?.ioClass ?? 0,
+  IOSchedulingPriority: ({ settings }) => unitScheduling(settings).io?.data ?? 0,
+  CPUSchedulingPolicy: ({ settings }) => unitScheduling(settings).cpu?.policy ?? 0,
+  CPUSchedulingPriority: ({ settings }) => unitScheduling(settings).cpu?.priority ?? 0,
   CPUAffinity: ({ settings }) => text(settings.text('CPUAffinity') === 'numa' ? '' : settings.cpuSet('CPUAffinity')),
   CPUAffinityFromNUMA: ({ settings }) => settings.text('CPUAffinity') === 'numa',
   NUMAPolicy: ({ settings }) => text(settings.text('NUMAPolicy', 'n/a')),
@@ -551,16 +563,17 @@ const READINGS: Readonly<Record<string, Reading>> = {
   FreezerState: always('running'),
   SubState: ({ unit }) => unit?.subState() ?? 'dead',
   FragmentPath: ({ unit, loadState }) => (loadState === 'masked' ? '/dev/null' : unit?.loadedFrom ?? ''),
+  SourcePath: ({ unit }) => unit?.sourcePath ?? '',
   DropInPaths: ({ dropInPaths }) => dropInPaths,
-  UnitFileState: ({ unit }) => unit?.enabled ?? '',
-  UnitFilePreset: ({ unit }) => (unit === null ? '' : vendorPresetOf(unit.enabled) ?? 'enabled'),
+  UnitFileState: ({ unit }) => (unit === null || unit.loadedFrom === '' ? '' : unit.enabled),
+  UnitFilePreset: ({ unit }) => (unit === null || unit.loadedFrom === '' ? '' : vendorPresetOf(unit.enabled) ?? 'enabled'),
   ...dual('StateChangeTimestamp', lastStateChange),
   ...dual('InactiveExitTimestamp', timestampOf('inactiveExitUsec')),
   ...dual('ActiveEnterTimestamp', timestampOf('activeEnterUsec')),
   ...dual('ActiveExitTimestamp', timestampOf('activeExitUsec')),
   ...dual('InactiveEnterTimestamp', timestampOf('inactiveEnterUsec')),
   CanStart: ({ loadState, settings }) => loadState === 'loaded' && !settings.boolean('RefuseManualStart', false),
-  CanStop: ({ settings }) => !settings.boolean('RefuseManualStop', false),
+  CanStop: ({ id, settings }) => id !== 'init.scope' && !settings.boolean('RefuseManualStop', false),
   CanReload: ({ unit, type }) => type === 'service' && (unit?.settings?.commands.reload.length ?? 0) > 0,
   CanIsolate: ({ loadState, settings }) => loadState === 'loaded' && settings.boolean('AllowIsolate', false) && !settings.boolean('RefuseManualStart', false),
   CanClean: cleanableResources,
@@ -576,36 +589,17 @@ const READINGS: Readonly<Record<string, Reading>> = {
   Conditions: always(UNPRINTABLE_STRUCTURE),
   Asserts: always(UNPRINTABLE_STRUCTURE),
   LoadError: loadError,
-  Transient: always(false),
+  Transient: ({ unit }) => unit !== null && isTransientUnit(unit),
   Perpetual: always(false),
   InvocationID: ({ invocationId }) => text(invocationId),
   Refs: always([]),
 };
 
-const RLIMITS = defaultRlimits(new Map([['nofile', { soft: 1024, hard: SERVICE_NOFILE_HARD_LIMIT }]]));
-
-function resourceLimit(settings: UnitSettingReader, name: string): number {
-  const soft = name.endsWith('Soft');
-  const key = soft ? name.slice(0, -4) : name;
-  const fallback = [...RLIMITS].find(([resource]) => resource === key.slice('Limit'.length).toLowerCase())?.[1] ?? { soft: Infinity, hard: Infinity };
-  if (!settings.has(key)) return soft ? fallback.soft : fallback.hard;
-  const [first, second = first] = settings.text(key).split(':');
-  const value = soft ? first : second;
-  return value === 'infinity' ? Infinity : parseSize(value, 1024) ?? (soft ? fallback.soft : fallback.hard);
-}
-
-export const defaultLimit = (name: string): number => {
-  const soft = name.endsWith('Soft');
-  const resource = (soft ? name.slice(0, -4) : name).slice('DefaultLimit'.length).toLowerCase();
-  const limit = [...RLIMITS].find(([known]) => known === resource)?.[1];
-  return (soft ? limit?.soft : limit?.hard) ?? Infinity;
-};
-
 function genericValue({ name, signature }: PropertyDeclaration, { settings }: UnitFacts): PropertyValue {
-  if (name.startsWith('Limit')) return resourceLimit(settings, name);
+  if (name.startsWith('Limit')) return unitLimit(settings, name);
   switch (signature) {
     case 'b': return settings.boolean(name, TRUE_BY_DEFAULT.has(name));
-    case 's': return CHOICES[name] === undefined ? settings.text(name) : settings.choice(name, ...CHOICES[name]);
+    case 's': return UNIT_PROPERTY_CHOICES[name] === undefined ? settings.text(name) : settings.choice(name, ...UNIT_PROPERTY_CHOICES[name]);
     case 'as': return settings.words(name);
     case 'u': return name.endsWith('Mode') ? settings.mode(name, DEFAULT_DIRECTORY_MODE) : settings.integer(name, NUMBERS[name] ?? 0);
     case 'i': case 'x': return settings.integer(name, NUMBERS[name] ?? 0);

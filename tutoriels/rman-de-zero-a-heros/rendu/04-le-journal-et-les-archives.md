@@ -211,8 +211,8 @@ Dans ce modèle, `%t` est remplacé par le numéro du *thread* (toujours 1 pour 
 
 ```console
 oracle@srv-ora:~$ ls -l /u01/app/oracle/archivelog
-total 548
--rw-r----- 1 oracle oinstall 559104 Dec 21 17:08 1_2_1252283503.dbf
+total 560
+-rw-r----- 1 oracle oinstall 569856 Dec 21 17:08 1_2_1252283503.dbf
 ```
 
 ::: question

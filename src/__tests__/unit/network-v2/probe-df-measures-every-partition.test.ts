@@ -17,8 +17,11 @@ const df = async (mount: string, flags = '-k') => {
 beforeEach(() => { server = new LinuxServer('linux-server', 'SRV'); });
 
 describe('a partition is measured, not illustrated', () => {
-  it('is empty when nothing was written, and its mount point exists', async () => {
-    expect(await df('/u01')).toEqual({ size: 104857600, used: 0, free: 104857600, mount: '/u01' });
+  it('holds nothing but the listener program the image ships, and its mount point exists', async () => {
+    const { size, used, free, mount } = await df('/u01');
+    expect({ size, mount, held: used + free }).toEqual({ size: 104857600, mount: '/u01', held: 104857600 });
+    expect(used).toBeLessThan(64);
+    expect((await run('find /u01 -type f')).trim()).toBe('/u01/app/oracle/product/19c/dbhome_1/bin/lsnrctl');
     expect((await run('ls -ld /u01')).split(/\s+/)[0]).toBe('drwxr-xr-x');
   });
 
@@ -30,13 +33,13 @@ describe('a partition is measured, not illustrated', () => {
   });
 
   it('charges a file to the partition that holds it, not to the root', async () => {
-    const root = await df('/');
+    const [root, shipped, inodes] = [await df('/'), (await df('/u01')).used, (await df('/u01', '-i')).used];
     await run('truncate -s 10M /u01/a.img; mkdir /u01/d; touch /u01/d/b');
-    expect((await df('/u01')).used).toBe(10240);
-    expect((await df('/u01', '-i')).used).toBe(4);
+    expect((await df('/u01')).used - shipped).toBe(10240);
+    expect((await df('/u01', '-i')).used - inodes).toBe(3);
     expect((await df('/')).used - root.used).toBeLessThan(1024);
     await run('rm /u01/a.img');
-    expect((await df('/u01')).used).toBe(0);
+    expect((await df('/u01')).used).toBe(shipped);
   });
 
   it('charges a file of the root to the root (witness)', async () => {

@@ -10,15 +10,17 @@ import type { ClientProcess } from '@/network/equipment/HostCapabilities';
 import type { KeyEvent } from '@/terminal/sessions/TerminalSession';
 import type { ISubShell, SubShellResult } from './ISubShell';
 import type { SQLPlusSession, SQLPlusResult } from '@/database/oracle/commands/SQLPlusSession';
-import { yieldToEventLoop } from '@/events/CooperativeYield';
+import { pauseBeforeRetry, yieldToEventLoop } from '@/events/CooperativeYield';
 import type { OsSecurityContext } from '@/database/oracle/security/types';
-import { createSQLPlusSession, initOracleFilesystem, isSilentSqlPlus, parseSqlPlusInvocation, withSplitLogon, type SqlPlusRun, type SqlPlusSessionOptions } from '@/terminal/commands/database';
+import { createSQLPlusSession, initOracleFilesystem, type SqlPlusSessionOptions } from '@/terminal/commands/database';
+import { isSilentSqlPlus, parseSqlPlusInvocation, withSplitLogon, type SqlPlusRun } from '@/terminal/commands/sqlPlusInvocation';
 import { ORACLE_ERRORS, oracleError, oracleErrorCode } from '@/database/oracle/OracleConfig';
 import { clientNlsOf, type ClientNlsOutcome } from '@/database/oracle/nls/ClientNls';
 import type { CompletionItem } from '@/terminal/completion/sql/types';
 import { beforeCaret, wordEndAt } from '@/terminal/completion/caret';
 import { INVALID_LOGON, SqlPlusLoginDialog } from '@/database/oracle/commands/SqlPlusLoginDialog';
 import { parseRestrictLevel } from '@/database/oracle/commands/SqlPlusRestriction';
+import { launchMarkup } from '@/database/oracle/commands/SqlPlusMarkup';
 import { asksForUsage, asksForVersion, SQLPLUS_USAGE, SQLPLUS_VERSION_BANNER } from '@/database/oracle/commands/SqlPlusUsage';
 import { SqlPlusCompleter } from './sqlplus/SqlPlusCompleter';
 import { sqlPlusCompletionSources, sqlPlusMetadata } from './sqlplus/SqlPlusSources';
@@ -139,16 +141,19 @@ export class SqlPlusSubShell implements ISubShell {
 
   private static launchClient(
     device: Equipment,
-    launchArgs: string[],
+    typedArgs: string[],
     paths: (prefix: string) => readonly string[],
     bind: (session: SQLPlusSession) => void,
     osCtx: OsSecurityContext | undefined,
-    launchOptions: SqlPlusSessionOptions,
+    typedOptions: SqlPlusSessionOptions,
   ): SqlPlusLaunch {
     const deviceId = device.getId();
+    const markup = launchMarkup(typedArgs);
+    const launchArgs = [...markup.args];
+    const launchOptions: SqlPlusSessionOptions = markup.csv === null ? typedOptions : { ...typedOptions, markup: markup.csv };
     const restrictAt = launchArgs.findIndex((arg) => /^-R(?:ESTRICT)?$/i.test(arg));
     const restrictLevel = restrictAt === -1 ? 0 : parseRestrictLevel(launchArgs[restrictAt + 1]);
-    const informative = asksForVersion(launchArgs) ? SQLPLUS_VERSION_BANNER : restrictLevel === null || asksForUsage(launchArgs) ? SQLPLUS_USAGE : null;
+    const informative = asksForVersion(launchArgs) ? SQLPLUS_VERSION_BANNER : markup.refusal !== null ? [...markup.refusal, ...SQLPLUS_USAGE] : restrictLevel === null || asksForUsage(launchArgs) ? SQLPLUS_USAGE : null;
     if (informative !== null) {
       const { session } = createSQLPlusSession(deviceId, [], osCtx, launchOptions);
       return { subShell: new SqlPlusSubShell(session, '', paths), banner: [], loginOutput: [], startupOutput: [...informative], exited: true, exitCode: SQLPLUS_USAGE_STATUS };
@@ -342,7 +347,7 @@ export class SqlPlusSubShell implements ISubShell {
   private async settleAcrossTurns(line: string, pending: SQLPlusResult): Promise<SubShellResult> {
     let current = pending;
     while (current.continuation !== undefined) {
-      await yieldToEventLoop();
+      await (current.waiting === true ? pauseBeforeRetry() : yieldToEventLoop());
       current = current.continuation();
     }
     return this.settled(this.subShellResult(line, current));

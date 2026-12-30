@@ -8,7 +8,9 @@
  * (ESP layout: IV, padding to the block, two trailer bytes, ICV), tcpdump 4.99.1 print-isakmp.c for the text, and the IOS troubleshooting
  * guide for MM_KEY_EXCH, IKMP_BAD_MESSAGE and "proxy identities not supported".
  *
- * Discriminated on the previous commit: 9 of the 10 cases fall; the witness (the tunnel carries a ping) passes either way.
+ * Discriminated on the previous commit: 9 of the first 10 cases fall, the witness (the tunnel carries a ping) passes
+ * either way; the 4 cases of the third block fall on the commit that introduced the staged exchange, the last two on the commits that follow them.
+ * The IKEv2 debug lines follow the captures of Cisco tech note 115934 and of the Cisco community, not a command reference.
  */
 import { describe, it, expect, beforeEach } from 'vitest';
 import { resetCounters, MACAddress, type EthernetFrame, type IPv4Packet, type UDPPacket } from '@/network/core/types';
@@ -163,11 +165,78 @@ describe('IKEv2', () => {
   });
 });
 
+describe('what the first version of the exchange left behind', () => {
+  it('IKEv2 with AES-GCM agrees on a pseudo-random function instead of an integrity algorithm (RFC 5282)', async () => {
+    const lab = await ipsecLab();
+    const combined = ['crypto ikev2 proposal PROP', 'no integrity', 'encryption aes-gcm-256', 'prf sha384', 'group 19'];
+    await configure(lab.r1, ...IKEV2('10.0.12.2'), ...combined);
+    await configure(lab.r2, ...IKEV2('10.0.12.1'), ...combined);
+    expect(await ping(lab)).toContain('2 received');
+    expect(await lab.r1.executeCommand('show crypto ikev2 sa')).toMatch(/PRF: SHA384, Hash: None/);
+    expect(await lab.r1.executeCommand('show running-config')).toContain(' prf sha384');
+  });
+
+  it('crypto isakmp aggressive-mode disable refuses the Aggressive Mode of a peer', async () => {
+    const lab = await ipsecLab();
+    await configure(lab.r2, 'crypto isakmp aggressive-mode disable');
+    (lab.r1 as unknown as { _getIPSecEngineInternal(): { setAggressiveMode(on: boolean): void } })._getIPSecEngineInternal().setAggressiveMode(true);
+    const seen = watchIke(lab.r1);
+    expect(await ping(lab)).toContain('0 received');
+    expect(seen.map(({ message }) => message.kind)).toContain('aggressive');
+    expect(await lab.r2.executeCommand('show running-config')).toContain('crypto isakmp aggressive-mode disable');
+  });
+
+  it('fragments cut by the sender are encrypted one by one and the datagram arrives', async () => {
+    const lab = await ipsecLab();
+    await ping(lab);
+    expect(await pingOnSimulatedClock(lab.pc1, 'ping -c 2 -s 3000 -M dont 192.168.2.10')).toContain('2 received');
+  });
+
+  it('an IKEv2 SA lives a day by default', async () => {
+    const lab = await ipsecLab();
+    await configure(lab.r1, ...IKEV2('10.0.12.2'));
+    await configure(lab.r2, ...IKEV2('10.0.12.1'));
+    await ping(lab);
+    expect(await lab.r1.executeCommand('show crypto ikev2 sa')).toContain('Life/Active Time: 86400/');
+  });
+});
+
 describe('ESP (RFC 4303)', () => {
   it('AES-CBC-256 with HMAC-SHA2-256-128 turns 84 bytes into 156, and 1438 is the largest packet under an MTU of 1500', async () => {
     const lab = await ipsecLab();
     await ping(lab);
     expect(lab.wire[0].totalLength).toBe(20 + 8 + 16 + 96 + 16);
     expect(await lab.r1.executeCommand('show crypto ipsec sa')).toContain('plaintext mtu 1438');
+  });
+});
+
+describe('show crypto isakmp sa names the responder first', () => {
+  it('prints the same row on both routers, and an address in both columns when the keys differ', async () => {
+    const lab = await ipsecLab();
+    await ping(lab);
+    const row = /^10\.0\.12\.2 {7}10\.0\.12\.1 {7}QM_IDLE/m;
+    expect(await lab.r1.executeCommand('show crypto isakmp sa')).toMatch(row);
+    expect(await lab.r2.executeCommand('show crypto isakmp sa')).toMatch(row);
+    await configure(lab.r2, 'no crypto isakmp key VpnSecret!1 address 10.0.12.1', 'crypto isakmp key AutreCle!9 address 10.0.12.1');
+    await lab.r1.executeCommand('clear crypto session');
+    await ping(lab);
+    expect(await lab.r2.executeCommand('show crypto isakmp sa')).toMatch(/^10\.0\.12\.2 {7}10\.0\.12\.1 {7}MM_KEY_EXCH/m);
+  });
+});
+
+describe('debug crypto ikev2', () => {
+  it('prints each message with its two SPIs, its number and its payloads, and leaves ISAKMP silent', async () => {
+    const lab = await ipsecLab();
+    await configure(lab.r1, ...IKEV2('10.0.12.2'));
+    await configure(lab.r2, ...IKEV2('10.0.12.1'));
+    await lab.r1.executeCommand('debug crypto ikev2');
+    await lab.r1.executeCommand('debug crypto isakmp');
+    await ping(lab);
+    const log = await lab.r1.executeCommand('show logging');
+    expect(log).toMatch(/IKEv2:Sending Packet \[To 10\.0\.12\.2:500\/From 10\.0\.12\.1:500\/VRF i0:f0\]/);
+    expect(log).toMatch(/Initiator SPI : [0-9A-F]{16} - Responder SPI : 0{16} Message id: 0\s[^]*?IKEv2 IKE_SA_INIT Exchange REQUEST/);
+    expect(log).toMatch(/SA KE N .*NOTIFY\(NAT_DETECTION_SOURCE_IP\)/);
+    expect(log).toMatch(/IKEv2 IKE_AUTH Exchange RESPONSE\s[^]*?ENCR/);
+    expect(log).not.toMatch(/ISAKMP:?\s?\(0\): (sending|received) packet/);
   });
 });

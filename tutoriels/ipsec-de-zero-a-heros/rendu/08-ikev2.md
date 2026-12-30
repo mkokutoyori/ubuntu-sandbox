@@ -170,7 +170,7 @@ R-KERMARIC(config-crypto-map)#set transform-set AES256-SHA256
 R-KERMARIC(config-crypto-map)#set ikev2-profile PROFIL-TREVAL
 R-KERMARIC(config-crypto-map)#match address KERMARIC-TREVAL
 R-KERMARIC(config-crypto-map)#end
-*Dec 28 08:24:15.907: %SYS-5-CONFIG_I: Configured from console by console
+*Dec 28 08:32:05.107: %SYS-5-CONFIG_I: Configured from console by console
 R-KERMARIC#write memory
 Building configuration...
 [OK]
@@ -182,7 +182,7 @@ Une seule carte par interface, mais autant de **lignes** que de correspondants :
 
 ```console
 root@ecoute:~# tcpdump -i eth0 -n -w ikev2.pcap ip &
-[1] 60
+[1] 76
 tcpdump: listening on eth0, link-type EN10MB (Ethernet), snapshot length 262144 bytes
 ```
 
@@ -195,19 +195,19 @@ PS C:\Users\User> curl.exe -s http://10.10.0.20/
 
 ```console
 root@ecoute:~# kill %1
-root@ecoute:~# 17 packets captured
-17 packets received by filter
+root@ecoute:~# 15 packets captured
+15 packets received by filter
 0 packets dropped by kernel
 tcpdump -n -r ikev2.pcap -c 8
 reading from file ikev2.pcap, link-type EN10MB (Ethernet), snapshot length 262144
-08:24:37.907477 IP 203.0.113.10.500 > 203.0.113.2.500: isakmp: parent_sa ikev2_init[I]
-08:24:37.907494 IP 203.0.113.2.500 > 203.0.113.10.500: isakmp: parent_sa ikev2_init[R]
-08:24:37.907505 IP 203.0.113.10.500 > 203.0.113.2.500: isakmp: child_sa  ikev2_auth[I]
-08:24:37.907514 IP 203.0.113.2.500 > 203.0.113.10.500: isakmp: child_sa  ikev2_auth[R]
-08:24:37.907519 IP 203.0.113.10 > 203.0.113.2: ESP(spi=0x760c7d7e,seq=0x1), length 104
-08:24:37.907527 IP 203.0.113.2 > 203.0.113.10: ESP(spi=0xe8469d5b,seq=0x1), length 104
-08:24:37.907533 IP 203.0.113.10 > 203.0.113.2: ESP(spi=0x760c7d7e,seq=0x2), length 104
-08:24:37.907542 IP 203.0.113.10 > 203.0.113.2: ESP(spi=0x760c7d7e,seq=0x3), length 168
+08:32:27.107019 IP 203.0.113.10.500 > 203.0.113.2.500: isakmp: parent_sa ikev2_init[I]
+08:32:27.107036 IP 203.0.113.2.500 > 203.0.113.10.500: isakmp: parent_sa ikev2_init[R]
+08:32:27.107047 IP 203.0.113.10.500 > 203.0.113.2.500: isakmp: child_sa  ikev2_auth[I]
+08:32:27.107056 IP 203.0.113.2.500 > 203.0.113.10.500: isakmp: child_sa  ikev2_auth[R]
+08:32:27.107061 IP 203.0.113.10 > 203.0.113.2: ESP(spi=0xc9f07cb0,seq=0x1), length 104
+08:32:27.107069 IP 203.0.113.2 > 203.0.113.10: ESP(spi=0x649f0811,seq=0x1), length 104
+08:32:27.107075 IP 203.0.113.10 > 203.0.113.2: ESP(spi=0xc9f07cb0,seq=0x2), length 104
+08:32:27.107084 IP 203.0.113.10 > 203.0.113.2: ESP(spi=0xc9f07cb0,seq=0x3), length 168
 [1]+  Done                    tcpdump -i eth0 -n -w ikev2.pcap ip
 ```
 
@@ -216,7 +216,7 @@ Comptez : `ikev2_init`, deux messages ; `ikev2_auth`, deux messages ; et ESP dé
 ```console
 root@ecoute:~# tcpdump -n -v -c 4 -r ikev2.pcap udp port 500
 reading from file ikev2.pcap, link-type EN10MB (Ethernet), snapshot length 262144
-08:24:37.907477 IP (tos 0x0, ttl 63, id 43115, offset 0, flags [DF], proto UDP (17), length 460)
+08:32:27.107019 IP (tos 0x0, ttl 63, id 43123, offset 0, flags [DF], proto UDP (17), length 460)
     203.0.113.10.500 > 203.0.113.2.500: isakmp 2.0 msgid 00000000: parent_sa ikev2_init[I]:
     (sa: len=44
         (p: #1 protoid=isakmp transform=4 len=44
@@ -225,10 +225,10 @@ reading from file ikev2.pcap, link-type EN10MB (Ethernet), snapshot length 26214
             (t: #3 type=integ id=#12 )
             (t: #4 type=dh id=modp2048 )))
     (v2ke: len=256 group=modp2048)
-    (nonce: len=32 data=(a70e624dadcaafac46a2...1664cc0478ec59160e4fad546725db5cfe77eb69))
+    (nonce: len=32 data=(0e73d72e748357e5d4ca...e2f68c5650892953b4ed2256cd035e96e60bcf94))
     (n: prot_id=#0 type=16388(nat_detection_source_ip))
     (n: prot_id=#0 type=16389(nat_detection_destination_ip))
-08:24:37.907494 IP (tos 0x0, ttl 63, id 30912, offset 0, flags [DF], proto UDP (17), length 460)
+08:32:27.107036 IP (tos 0x0, ttl 63, id 30912, offset 0, flags [DF], proto UDP (17), length 460)
     203.0.113.2.500 > 203.0.113.10.500: isakmp 2.0 msgid 00000000: parent_sa ikev2_init[R]:
     (sa: len=44
         (p: #1 protoid=isakmp transform=4 len=44
@@ -237,13 +237,13 @@ reading from file ikev2.pcap, link-type EN10MB (Ethernet), snapshot length 26214
             (t: #3 type=integ id=#12 )
             (t: #4 type=dh id=modp2048 )))
     (v2ke: len=256 group=modp2048)
-    (nonce: len=32 data=(5805016e7a83ea904af7...61518c42b00efdba99f80a1d0eedb95007a2538d))
+    (nonce: len=32 data=(a61fd0a8e426be97e088...f6e24ac5bec0291a5bff0ade546da617287fd7f6))
     (n: prot_id=#0 type=16388(nat_detection_source_ip))
     (n: prot_id=#0 type=16389(nat_detection_destination_ip))
-08:24:37.907505 IP (tos 0x0, ttl 63, id 43116, offset 0, flags [DF], proto UDP (17), length 252)
+08:32:27.107047 IP (tos 0x0, ttl 63, id 43124, offset 0, flags [DF], proto UDP (17), length 252)
     203.0.113.10.500 > 203.0.113.2.500: isakmp 2.0 msgid 00000001: child_sa  ikev2_auth[I]:
     (v2e: len=192)
-08:24:37.907514 IP (tos 0x0, ttl 63, id 30913, offset 0, flags [DF], proto UDP (17), length 252)
+08:32:27.107056 IP (tos 0x0, ttl 63, id 30913, offset 0, flags [DF], proto UDP (17), length 252)
     203.0.113.2.500 > 203.0.113.10.500: isakmp 2.0 msgid 00000001: child_sa  ikev2_auth[R]:
     (v2e: len=192)
 ```
@@ -252,11 +252,28 @@ reading from file ikev2.pcap, link-type EN10MB (Ethernet), snapshot length 26214
 
 **`IKE_AUTH`** est un bloc scellé (`v2e`, chiffré, 192 octets) qui contient les identités, les preuves… et la négociation du premier tunnel. Oui, la phase 2 est dedans !
 
+L'en-tête, lui, n'a presque pas bougé. Reprenons nos lunettes du chapitre 7 et regardons les premières lignes du premier message :
+
+```console
+root@ecoute:~# tcpdump -n -X -c 1 -r ikev2.pcap udp port 500 | head -n 6
+reading from file ikev2.pcap, link-type EN10MB (Ethernet), snapshot length 262144
+08:32:27.107019 IP 203.0.113.10.500 > 203.0.113.2.500: isakmp: parent_sa ikev2_init[I]
+	0x0000:  4500 01cc a873 4000 3f11 19a0 cb00 710a  E....s@.?.....q.
+	0x0010:  cb00 7102 01f4 01f4 01b8 0000 3357 5fda  ..q.........3W_.
+	0x0020:  daf6 5dfd 0000 0000 0000 0000 2120 2208  ..].........!.".
+	0x0030:  0000 0000 0000 01b0 2200 0030 0000 002c  ........"..0...,
+	0x0040:  0101 0004 0300 000c 0100 000c 800e 0100  ................
+```
+
+Toujours 28 octets, à partir de `0x001c` : deux numéros de huit octets, le second à zéro, puis `21`, `20`, `22`, `08`. Le type de la première charge utile (`21`, soit 33, une SA), la version (**2**.0), le type d'échange (`22`, soit 34, `IKE_SA_INIT`), et un drapeau, `08`, qui dit « je suis l'initiateur ». Après quoi viennent le numéro de message, zéro, et la longueur, `01b0` : 432 octets. Les auteurs d'IKEv2 ont changé tout l'intérieur, mais gardé l'enveloppe, pour qu'un vieil équipement sache au moins lire « version 2 » et répondre poliment qu'il ne connaît pas.
+
 ::: question
 Donc, plus de phase 1 et de phase 2 ?
 :::
 
 Elles existent toujours, mais elles ont changé de nom. L'ancienne phase 1 s'appelle l'**IKE SA**, l'ancienne phase 2 une **Child SA** (« SA enfant »). La première naît avec un enfant ; si l'on a besoin d'un second tunnel entre les deux mêmes passerelles, un échange de deux messages, `CREATE_CHILD_SA`, suffit. Dans les couloirs, tout le monde continue de dire « phase 1 » et « phase 2 ». Faites de même.
+
+<figure><img src="figures/ikev1-ikev2.svg" alt="Neuf messages d'un côté, quatre de l'autre. Le bleu est chiffré."/><figcaption>Neuf messages d'un côté, quatre de l'autre. Le bleu est chiffré.</figcaption></figure>
 
 ### Les vues
 
@@ -267,7 +284,7 @@ R-KERMARIC#show crypto ikev2 sa
 Tunnel-id Local                 Remote                fvrf/ivrf            Status
 1         203.0.113.10/500      203.0.113.2/500       none/none            READY
       Encr: AES-CBC, keysize: 256, PRF: SHA256, Hash: SHA256, DH Grp:14, Auth sign: PSK, Auth verify: PSK
-      Life/Active Time: 3600/60 sec
+      Life/Active Time: 86400/80 sec
 
  IPv6 Crypto IKEv2  SA
 R-KERMARIC#show crypto ikev2 session
@@ -278,10 +295,10 @@ Session-id:1, Status:UP-ACTIVE, IKE count:1, CHILD count:1
 Tunnel-id Local                 Remote                fvrf/ivrf            Status
 1         203.0.113.10/500      203.0.113.2/500       none/none            READY
       Encr: AES-CBC, keysize: 256, PRF: SHA256, Hash: SHA256, DH Grp:14, Auth sign: PSK, Auth verify: PSK
-      Life/Active Time: 3600/60 sec
+      Life/Active Time: 86400/80 sec
 Child sa: local selector  10.20.0.0/0 - 10.20.0.255/65535
           remote selector 10.10.0.0/0 - 10.10.0.255/65535
-          ESP spi in/out: 0xE8469D5B/0x760C7D7E
+          ESP spi in/out: 0x649F0811/0xC9F07CB0
 
  IPv6 Crypto IKEv2 Session
 ```
@@ -295,7 +312,7 @@ Cherchez ce tunnel dans `show crypto isakmp sa` : il n'y est pas.
 R-KERMARIC#show crypto isakmp sa
 IPv4 Crypto ISAKMP SA
 dst             src             state          conn-id status
-203.0.113.14    203.0.113.10    QM_IDLE        1005    ACTIVE
+203.0.113.14    203.0.113.10    QM_IDLE        1008    ACTIVE
 
 IPv6 Crypto ISAKMP SA
 ```
@@ -314,7 +331,7 @@ name: VPN-KERMARIC
 version: 2
 interface: wan1 8
 addr: 203.0.113.2:500 -> 203.0.113.10:500
-created: 100s ago
+created: 120s ago
 IKE SA: created 1/1
 IPsec SA: created 1/1
 ```
@@ -324,8 +341,8 @@ IPsec SA: created 1/1
 ```powershell
 PS C:\Users\User> ping -n 2 10.20.0.10
 Pinging 10.20.0.10 with 32 bytes of data:
-Reply from 10.20.0.10: bytes=32 time=<1ms TTL=126
-Reply from 10.20.0.10: bytes=32 time=<1ms TTL=126
+Reply from 10.20.0.10: bytes=32 time<1ms TTL=126
+Reply from 10.20.0.10: bytes=32 time<1ms TTL=126
 
 Ping statistics for 10.20.0.10:
     Packets: Sent = 2, Received = 2, Lost = 0 (0% loss),
@@ -333,13 +350,103 @@ Approximate round trip times in milli-seconds:
     Minimum = 0ms, Maximum = 0ms, Average = 0ms
 ```
 
+### Le routeur raconte
+
+IKEv2 a son propre débogage. Mêmes précautions qu'au chapitre 7 : on allume, on provoque **une** négociation, on éteint.
+
+```ios
+R-KERMARIC#clear logging
+R-KERMARIC#debug crypto ikev2
+IKEv2 default debugging is on
+R-KERMARIC#clear crypto session
+```
+
+```powershell
+PS C:\Users\User> ping -n 1 10.10.0.10
+Pinging 10.10.0.10 with 32 bytes of data:
+Reply from 10.10.0.10: bytes=32 time<1ms TTL=126
+
+Ping statistics for 10.10.0.10:
+    Packets: Sent = 1, Received = 1, Lost = 0 (0% loss),
+Approximate round trip times in milli-seconds:
+    Minimum = 0ms, Maximum = 0ms, Average = 0ms
+```
+
+```ios
+R-KERMARIC#undebug all
+All possible debugging has been turned off
+R-KERMARIC#show logging | begin IKEv2:
+*Dec 28 08:35:27.107: IKEv2:Sending Packet [To 203.0.113.2:500/From 203.0.113.10:500/VRF i0:f0]
+*Dec 28 08:35:27.107: Initiator SPI : 3819CFF5B6CB23FB - Responder SPI : 0000000000000000 Message id: 0
+*Dec 28 08:35:27.107: IKEv2 IKE_SA_INIT Exchange REQUEST
+*Dec 28 08:35:27.107: Payload contents:
+*Dec 28 08:35:27.107:  SA KE N NOTIFY(NAT_DETECTION_SOURCE_IP) NOTIFY(NAT_DETECTION_DESTINATION_IP)
+*Dec 28 08:35:27.107: IKEv2:Received Packet [From 203.0.113.2:500/To 203.0.113.10:500/VRF i0:f0]
+*Dec 28 08:35:27.107: Initiator SPI : 3819CFF5B6CB23FB - Responder SPI : 85BA11F6DFBB5665 Message id: 0
+*Dec 28 08:35:27.107: IKEv2 IKE_SA_INIT Exchange RESPONSE
+*Dec 28 08:35:27.107: Payload contents:
+*Dec 28 08:35:27.107:  SA KE N NOTIFY(NAT_DETECTION_SOURCE_IP) NOTIFY(NAT_DETECTION_DESTINATION_IP)
+*Dec 28 08:35:27.107: IKEv2:Sending Packet [To 203.0.113.2:500/From 203.0.113.10:500/VRF i0:f0]
+*Dec 28 08:35:27.107: Initiator SPI : 3819CFF5B6CB23FB - Responder SPI : 85BA11F6DFBB5665 Message id: 1
+*Dec 28 08:35:27.107: IKEv2 IKE_AUTH Exchange REQUEST
+*Dec 28 08:35:27.107: Payload contents:
+*Dec 28 08:35:27.107:  ENCR
+*Dec 28 08:35:27.107: IKEv2:Received Packet [From 203.0.113.2:500/To 203.0.113.10:500/VRF i0:f0]
+*Dec 28 08:35:27.107: Initiator SPI : 3819CFF5B6CB23FB - Responder SPI : 85BA11F6DFBB5665 Message id: 1
+*Dec 28 08:35:27.107: IKEv2 IKE_AUTH Exchange RESPONSE
+*Dec 28 08:35:27.107: Payload contents:
+*Dec 28 08:35:27.107:  ENCR
+```
+
+C'est beaucoup plus sobre qu'en IKEv1, et beaucoup plus régulier. Chaque message donne quatre renseignements, toujours dans le même ordre.
+
+**Dans quel sens.** `Sending` ou `Received`, avec les deux adresses et les deux ports.
+
+**De qui l'on parle.** Les cookies d'IKEv1 ont changé de nom : ce sont les **SPI** de l'IKE SA, `Initiator SPI` et `Responder SPI`. Ne les confondez pas avec les SPI d'ESP, qui sont deux fois plus courts et vivent leur vie de leur côté. Dans le premier message, celui du répondeur est tout à zéro ; dès le deuxième, le couple est complet, et il ne changera plus. Pour isoler une négociation dans un journal bavard, filtrez sur ce nombre.
+
+**Quel numéro.** `Message id: 0` pour la question d'`IKE_SA_INIT`, et 0 aussi pour sa réponse. Puis 1 et 1 pour `IKE_AUTH`. C'est la grande simplification d'IKEv2 : **toute question a une réponse, et la réponse porte le même numéro que la question**. Si la réponse manque, on répète la question. Plus jamais de « troisième message » dont personne ne sait s'il est bien arrivé.
+
+**Quoi dedans.** `Payload contents` énumère les wagons : `SA KE N` et les deux notifications de NAT. Ensuite, un seul mot, `ENCR` : un wagon fermé à clé.
+
+La même association, vue à froid, avec tous ses détails :
+
+```ios
+R-KERMARIC#show crypto ikev2 sa detailed
+ IPv4 Crypto IKEv2  SA
+
+Tunnel-id Local                 Remote                fvrf/ivrf            Status
+1         203.0.113.10/500      203.0.113.2/500       none/none            READY
+      Encr: AES-CBC, keysize: 256, PRF: SHA256, Hash: SHA256, DH Grp:14, Auth sign: PSK, Auth verify: PSK
+      Life/Active Time: 86400/40 sec
+      CE id: 1009, Session-id: 1
+      Status Description: Negotiation done
+      Local spi: 3819CFF5B6CB23FB       Remote spi: 85BA11F6DFBB5665
+      Local id: 203.0.113.10
+      Remote id: 203.0.113.2
+      Local req msg id:  2              Remote req msg id:  0
+      Local next msg id: 2              Remote next msg id: 0
+      Local req queued:  2              Remote req queued:  0
+      Local window:      5              Remote window:      5
+      DPD configured for 0 seconds, retry 0
+      Fragmentation not  configured.
+      Dynamic Route Update: enabled
+      Extended Authentication not configured.
+      NAT-T is not detected
+      Cisco Trust Security SGT is disabled
+      Initiator of SA : Yes
+
+ IPv6 Crypto IKEv2  SA
+```
+
+Prenez l'habitude de lire trois lignes. `Initiator of SA : Yes` : c'est nous qui avons appelé. `Local id` et `Remote id` : les **identités** présentées, qui sont ici de simples adresses, et qui deviendront intéressantes avec les certificats. `Local req msg id: 2` : le numéro de notre prochaine question. S'il grimpe pendant que celui d'en face ne bouge pas, nous posons des questions à un sourd.
+
 ### Quand les groupes ne sont pas d'accord
 
 Un détail vous a peut-être gratté. Dans `IKE_SA_INIT`, on envoie sa valeur Diffie-Hellman **avant** de savoir quel groupe l'autre accepte. Et si l'on se trompe ? Faisons préférer le groupe 19 à Tréval, en gardant le 14 en second choix :
 
 ```console
 root@ecoute:~# tcpdump -i eth0 -n -w groupes.pcap udp port 500 &
-[1] 61
+[1] 87
 tcpdump: listening on eth0, link-type EN10MB (Ethernet), snapshot length 262144 bytes
 ```
 
@@ -355,7 +462,7 @@ FGT-TREVAL # diagnose vpn ike gateway clear name VPN-KERMARIC
 ```powershell
 PS C:\Users\User> ping -n 1 10.20.0.10
 Pinging 10.20.0.10 with 32 bytes of data:
-Reply from 10.20.0.10: bytes=32 time=<1ms TTL=126
+Reply from 10.20.0.10: bytes=32 time<1ms TTL=126
 
 Ping statistics for 10.20.0.10:
     Packets: Sent = 1, Received = 1, Lost = 0 (0% loss),
@@ -367,8 +474,8 @@ Aucune coupure. Pourtant, il s'est passé quelque chose :
 
 ```console
 root@ecoute:~# kill %1
-root@ecoute:~# 10 packets captured
-10 packets received by filter
+root@ecoute:~# 8 packets captured
+8 packets received by filter
 0 packets dropped by kernel
 tcpdump -n -v -r groupes.pcap | grep -E 'ikev2_|v2ke|type=17'
 reading from file groupes.pcap, link-type EN10MB (Ethernet), snapshot length 262144
@@ -395,7 +502,7 @@ Mais retirons le second choix :
 
 ```console
 root@ecoute:~# tcpdump -i eth0 -n -w refus.pcap udp port 500 &
-[1] 63
+[1] 88
 tcpdump: listening on eth0, link-type EN10MB (Ethernet), snapshot length 262144 bytes
 ```
 
@@ -456,15 +563,14 @@ R-KERMARIC(config)#ip access-list extended KERMARIC-TREVAL
 R-KERMARIC(config-ext-nacl)#no permit ip 10.20.0.0 0.0.0.255 10.10.0.0 0.0.0.255
 R-KERMARIC(config-ext-nacl)#permit ip 10.20.0.0 0.0.0.255 host 10.10.0.20
 R-KERMARIC(config-ext-nacl)#end
-*Dec 28 08:28:45.907: %SYS-5-CONFIG_I: Configured from console by console
+*Dec 28 08:38:15.107: %SYS-5-CONFIG_I: Configured from console by console
 R-KERMARIC#clear crypto session
-*Dec 28 08:28:45.907: %CRYPTO-5-IKMP_SA_NOT_AUTH: IKE SA deleted with peer 203.0.113.14 (manual)
 ```
 
 ```powershell
 PS C:\Users\User> ping -n 1 10.10.0.20
 Pinging 10.10.0.20 with 32 bytes of data:
-Reply from 10.10.0.20: bytes=32 time=<1ms TTL=62
+Reply from 10.10.0.20: bytes=32 time<1ms TTL=62
 
 Ping statistics for 10.10.0.20:
     Packets: Sent = 1, Received = 1, Lost = 0 (0% loss),
@@ -499,9 +605,8 @@ R-KERMARIC(config)#ip access-list extended KERMARIC-TREVAL
 R-KERMARIC(config-ext-nacl)#no permit ip 10.20.0.0 0.0.0.255 host 10.10.0.20
 R-KERMARIC(config-ext-nacl)#permit ip 10.20.0.0 0.0.0.255 10.10.0.0 0.0.0.255
 R-KERMARIC(config-ext-nacl)#end
-*Dec 28 08:29:49.908: %SYS-5-CONFIG_I: Configured from console by console
+*Dec 28 08:39:19.107: %SYS-5-CONFIG_I: Configured from console by console
 R-KERMARIC#clear crypto session
-*Dec 28 08:29:49.908: %CRYPTO-5-IKMP_SA_NOT_AUTH: IKE SA deleted with peer 203.0.113.2 (manual)
 R-KERMARIC#write memory
 Building configuration...
 [OK]
@@ -511,11 +616,137 @@ Building configuration...
 FGT-TREVAL # diagnose vpn ike gateway clear name VPN-KERMARIC
 ```
 
+### Le bureau ouvert, la salle vide
+
+Au chapitre 7, un transform-set différent laissait la phase 1 debout et la phase 2 par terre. Et ici, où la première phase 2 voyage *dans* `IKE_AUTH` ? Essayons, avec une vieille recette :
+
+```ios
+R-KERMARIC#configure terminal
+Enter configuration commands, one per line.  End with CNTL/Z.
+R-KERMARIC(config)#crypto ipsec transform-set VIEUX esp-aes 128 esp-sha-hmac
+R-KERMARIC(cfg-crypto-trans)#crypto map MOULINS 20 ipsec-isakmp
+R-KERMARIC(config-crypto-map)#set transform-set VIEUX
+R-KERMARIC(config-crypto-map)#end
+*Dec 28 08:40:19.107: %SYS-5-CONFIG_I: Configured from console by console
+R-KERMARIC#clear crypto session
+```
+
+```console
+root@ecoute:~# tcpdump -i eth0 -n -w enfant.pcap udp port 500 &
+[1] 89
+tcpdump: listening on eth0, link-type EN10MB (Ethernet), snapshot length 262144 bytes
+```
+
+```powershell
+PS C:\Users\User> ping -n 2 10.10.0.10
+Pinging 10.10.0.10 with 32 bytes of data:
+Request timed out.
+Request timed out.
+
+Ping statistics for 10.10.0.10:
+    Packets: Sent = 2, Received = 0, Lost = 2 (100% loss),
+```
+
+```ios
+R-KERMARIC#show crypto ikev2 sa
+ IPv4 Crypto IKEv2  SA
+
+Tunnel-id Local                 Remote                fvrf/ivrf            Status
+1         203.0.113.10/500      203.0.113.2/500       none/none            READY
+      Encr: AES-CBC, keysize: 256, PRF: SHA256, Hash: SHA256, DH Grp:14, Auth sign: PSK, Auth verify: PSK
+      Life/Active Time: 86400/28 sec
+
+ IPv6 Crypto IKEv2  SA
+R-KERMARIC#show crypto session
+Crypto session current status
+
+Interface: GigabitEthernet0/0
+Session status: UP-IDLE
+Peer: 203.0.113.2 port 500
+  IKE SA: local 203.0.113.10/500 remote 203.0.113.2/500 Active
+  IPSEC FLOW: permit ip 10.20.0.0/255.255.255.0 10.10.0.0/255.255.255.0
+        Active SAs: 0, origin: crypto map
+
+Interface: GigabitEthernet0/0
+Session status: DOWN
+Peer: 203.0.113.14 port 500
+  IPSEC FLOW: permit ip 10.20.0.0/255.255.255.0 10.30.0.0/255.255.255.0
+        Active SAs: 0, origin: crypto map
+```
+
+`READY` en haut, et pourtant rien ne passe. Le mot important est dans la seconde commande : **`UP-IDLE`**. La session est debout (*up*), mais désœuvrée (*idle*) : une IKE SA sans aucun enfant. Quand tout va bien, on lit `UP-ACTIVE`, et des lignes `IPSEC FLOW` en dessous.
+
+Le FortiGate dit exactement la même chose avec des chiffres :
+
+```fortios
+FGT-TREVAL # diagnose vpn ike gateway list name VPN-KERMARIC
+vd: root/0
+name: VPN-KERMARIC
+version: 2
+interface: wan1 8
+addr: 203.0.113.2:500 -> 203.0.113.10:500
+created: 0s ago
+IKE SA: created 1/1
+IPsec SA: created 0/1
+```
+
+`IKE SA: created 1/1`, `IPsec SA: created 0/1`. Un bureau, zéro contrat.
+
+```console
+root@ecoute:~# kill %1
+root@ecoute:~# 6 packets captured
+6 packets received by filter
+0 packets dropped by kernel
+tcpdump -n -r enfant.pcap
+reading from file enfant.pcap, link-type EN10MB (Ethernet), snapshot length 262144
+08:40:59.107720 IP 203.0.113.10.500 > 203.0.113.2.500: isakmp: parent_sa ikev2_init[I]
+08:40:59.107735 IP 203.0.113.2.500 > 203.0.113.10.500: isakmp: parent_sa ikev2_init[R]
+08:40:59.107746 IP 203.0.113.10.500 > 203.0.113.2.500: isakmp: child_sa  ikev2_auth[I]
+08:40:59.107754 IP 203.0.113.2.500 > 203.0.113.10.500: isakmp: child_sa  ikev2_auth[R]
+08:41:03.107763 IP 203.0.113.10.500 > 203.0.113.2.500: isakmp: child_sa  child_sa[I]
+08:41:03.107768 IP 203.0.113.2.500 > 203.0.113.10.500: isakmp: child_sa  child_sa[R]
+[1]+  Done                    tcpdump -i eth0 -n -w enfant.pcap udp port 500
+```
+
+Et voici comment le lire sur le fil. Les quatre messages habituels, puis, au `ping` suivant, un échange nouveau : `child_sa`. Kermaric n'a pas refait toute la cérémonie. Il a gardé l'IKE SA, qui est bonne, et n'a redemandé que l'enfant, avec un `CREATE_CHILD_SA`. Deux messages. Refusés à nouveau, puisque rien n'a changé.
+
+::: remember
+En IKEv2, un désaccord sur la **phase 2** ne détruit pas la phase 1. `READY` et `UP-IDLE`, ou `created 1/1` et `0/1` : ne touchez ni à la clé, ni au groupe. Relisez le transform-set et les sélecteurs.
+:::
+
+```ios
+R-KERMARIC#configure terminal
+Enter configuration commands, one per line.  End with CNTL/Z.
+R-KERMARIC(config)#crypto map MOULINS 20 ipsec-isakmp
+R-KERMARIC(config-crypto-map)#set transform-set AES256-SHA256
+R-KERMARIC(config-crypto-map)#exit
+R-KERMARIC(config)#no crypto ipsec transform-set VIEUX
+R-KERMARIC(config)#end
+*Dec 28 08:42:27.107: %SYS-5-CONFIG_I: Configured from console by console
+R-KERMARIC#clear crypto session
+R-KERMARIC#write memory
+Building configuration...
+[OK]
+```
+
 ### IKEv1 ou IKEv2 ?
+
+Avant de juger, mesurons. `ECOUTE` a gardé la capture du chapitre 7 et celle de ce matin. Un petit calcul fait le total des paquets IKE de chacune :
+
+```console
+root@ecoute:~# for f in ikev1 ikev2; do tcpdump -n -v -r $f.pcap udp port 500 2>/dev/null | awk -v f=$f '/length [0-9]+\)$/ { gsub(/\)/, ""); n++; o += $NF } END { print f " : " n " messages, " o " octets" }'; done
+ikev1 : 9 messages, 1848 octets
+ikev2 : 4 messages, 1424 octets
+```
+
+Moins de la moitié des messages, et près d'un quart d'octets en moins. Sur une ligne terrestre, la différence ne se sent pas. Mais ce qui coûte, dans une négociation, ce n'est pas la taille : c'est l'**attente**. IKEv1 demande quatre allers-retours et demi avant de laisser partir le premier paquet utile, IKEv2 en demande deux. Sur une liaison satellite, où un aller-retour prend six dixièmes de seconde, cela fait près de trois secondes contre un peu plus d'une. Et sur un réseau mobile qui perd un paquet sur vingt, neuf occasions de trébucher au lieu de quatre.
 
 | | IKEv1 | IKEv2 |
 |---|---|---|
 | Messages avant le premier paquet | 9 | 4 |
+| Octets sur le fil, mesurés chez nous | 1 848 | 1 424 |
+| Allers-retours | 4 et demi | 2 |
+| Un tunnel de plus entre les mêmes passerelles | 3 messages | 2 messages |
 | Mode agressif | possible, dangereux | n'existe pas |
 | Refus expliqués | rarement | oui |
 | Sélecteurs différents | échec ou demi-panne | rétrécissement |
@@ -535,16 +766,15 @@ R-KERMARIC(config)#crypto ikev2 keyring CLES
 R-KERMARIC(config-ikev2-keyring)#peer TREVAL
 R-KERMARIC(config-ikev2-keyring-peer)#pre-shared-key Froment-Dore-2460
 R-KERMARIC(config-ikev2-keyring-peer)#end
-*Dec 28 08:30:29.908: %SYS-5-CONFIG_I: Configured from console by console
+*Dec 28 08:42:47.107: %SYS-5-CONFIG_I: Configured from console by console
 R-KERMARIC#clear crypto session
-*Dec 28 08:30:29.908: %CRYPTO-5-IKMP_SA_NOT_AUTH: IKE SA deleted with peer 203.0.113.2 (manual)
 ```
 
 ### Exercice : une clé retapée de mémoire
 
-1. Prévoyez, sans rien taper : combien de messages `isakmp` verra-t-on dans la capture ?
+1. Prévoyez, sans rien taper : combien de messages `isakmp` verra-t-on dans la capture ? Et que dira `show crypto session` : `UP-IDLE`, ou rien du tout ?
 2. Vérifiez avec `ECOUTE` et un `ping` depuis `PC-KERMARIC` vers `10.10.0.10`.
-3. Que dit `show crypto ikev2 sa` ? Réparez.
+3. Que dit `show crypto ikev2 sa` ? Comparez avec ce que disait IKEv1 dans la même situation, au chapitre 7. Réparez.
 
 #### Correction
 
@@ -552,7 +782,7 @@ R-KERMARIC#clear crypto session
 
 ```console
 root@ecoute:~# tcpdump -i eth0 -n -w exercice.pcap udp port 500 &
-[1] 67
+[1] 90
 tcpdump: listening on eth0, link-type EN10MB (Ethernet), snapshot length 262144 bytes
 ```
 
@@ -572,10 +802,10 @@ root@ecoute:~# 4 packets captured
 0 packets dropped by kernel
 tcpdump -n -r exercice.pcap
 reading from file exercice.pcap, link-type EN10MB (Ethernet), snapshot length 262144
-08:31:09.908180 IP 203.0.113.10.500 > 203.0.113.2.500: isakmp: parent_sa ikev2_init[I]
-08:31:09.908196 IP 203.0.113.2.500 > 203.0.113.10.500: isakmp: parent_sa ikev2_init[R]
-08:31:09.908206 IP 203.0.113.10.500 > 203.0.113.2.500: isakmp: child_sa  ikev2_auth[I]
-08:31:09.908212 IP 203.0.113.2.500 > 203.0.113.10.500: isakmp: child_sa  ikev2_auth[R]
+08:43:27.107828 IP 203.0.113.10.500 > 203.0.113.2.500: isakmp: parent_sa ikev2_init[I]
+08:43:27.107844 IP 203.0.113.2.500 > 203.0.113.10.500: isakmp: parent_sa ikev2_init[R]
+08:43:27.107854 IP 203.0.113.10.500 > 203.0.113.2.500: isakmp: child_sa  ikev2_auth[I]
+08:43:27.107860 IP 203.0.113.2.500 > 203.0.113.10.500: isakmp: child_sa  ikev2_auth[R]
 [1]+  Done                    tcpdump -i eth0 -n -w exercice.pcap udp port 500
 ```
 
@@ -588,6 +818,10 @@ R-KERMARIC#show crypto ikev2 sa
 There are no IKEv2 SAs.
 ```
 
+En IKEv1, la même faute laissait derrière elle un `MM_KEY_EXCH` fort éloquent. Ici, l'absence est le symptôme. Ne la confondez pas avec l'`UP-IDLE` de tout à l'heure : là, les deux passerelles s'étaient reconnues ; ici, non. Retenez l'ordre des questions : *y a-t-il une IKE SA ?* Si non, regardez les algorithmes et la clé. *A-t-elle un enfant ?* Si non, regardez la phase 2.
+
+Pour trancher entre les algorithmes et la clé, la capture suffit. Deux messages : on a échoué sur les algorithmes. Quatre : sur la clé.
+
 ```ios
 R-KERMARIC#configure terminal
 Enter configuration commands, one per line.  End with CNTL/Z.
@@ -595,9 +829,8 @@ R-KERMARIC(config)#crypto ikev2 keyring CLES
 R-KERMARIC(config-ikev2-keyring)#peer TREVAL
 R-KERMARIC(config-ikev2-keyring-peer)#pre-shared-key Froment-Dore-2406
 R-KERMARIC(config-ikev2-keyring-peer)#end
-*Dec 28 08:32:13.908: %SYS-5-CONFIG_I: Configured from console by console
+*Dec 28 08:44:31.107: %SYS-5-CONFIG_I: Configured from console by console
 R-KERMARIC#clear crypto session
-*Dec 28 08:32:13.908: %CRYPTO-5-IKMP_SA_NOT_AUTH: IKE SA deleted with peer 203.0.113.2 (manual)
 R-KERMARIC#write memory
 Building configuration...
 [OK]
@@ -606,8 +839,8 @@ Building configuration...
 ```powershell
 PS C:\Users\User> ping -n 2 10.10.0.10
 Pinging 10.10.0.10 with 32 bytes of data:
-Reply from 10.10.0.10: bytes=32 time=<1ms TTL=126
-Reply from 10.10.0.10: bytes=32 time=<1ms TTL=126
+Reply from 10.10.0.10: bytes=32 time<1ms TTL=126
+Reply from 10.10.0.10: bytes=32 time<1ms TTL=126
 
 Ping statistics for 10.10.0.10:
     Packets: Sent = 2, Received = 2, Lost = 0 (0% loss),
@@ -621,6 +854,8 @@ Approximate round trip times in milli-seconds:
 - **FortiGate** : phase1-interface, phase2-interface, route, politiques (deux).
 - **Cisco** : proposal et policy pour les algorithmes, keyring et profile pour le correspondant, `set ikev2-profile` dans la crypto map.
 - `show crypto ikev2 sa` pour IKEv2 ; `show crypto isakmp sa` ne montre qu'IKEv1.
+- `debug crypto ikev2` donne pour chaque message son sens, ses deux **SPI**, son **numéro** et ses charges utiles. Une réponse porte le numéro de sa question.
+- `UP-IDLE`, ou `IPsec SA: created 0/1` : la phase 1 est bonne, la phase 2 est refusée.
 - `INVALID_KE_PAYLOAD` : « reprends avec ce groupe-là ». `NO_PROPOSAL_CHOSEN` : « rien ne me va ».
 - **Rétrécissement** : le tunnel couvre l'intersection des sélecteurs. Lisez ceux qui sont négociés.
 - Une clé pré-partagée par tunnel, et IKEv2 pour tout ce qui est neuf.

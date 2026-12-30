@@ -348,7 +348,7 @@ describe('WAN-level Ping and Traceroute Command Suite', () => {
     it('32. should reject resolving nonexistent hostnames', async () => {
       const pc = new LinuxPC('PC', 0, 0);
       const output = await pc.executeCommand('ping -c 1 nonexistenthost');
-      expect(output.toLowerCase()).toMatch(/name or service not known/);
+      expect(output.toLowerCase()).toMatch(/temporary failure in name resolution/);
     });
 
     it('33. should support pinging Class A addresses dynamically', async () => {
@@ -390,7 +390,7 @@ describe('WAN-level Ping and Traceroute Command Suite', () => {
     it('38. should reject pinging invalid IP formats (such as 256.0.0.1)', async () => {
       const pc = new LinuxPC('PC', 0, 0);
       const output = await pc.executeCommand('ping -c 1 256.0.0.1');
-      expect(output).toBe('ping: 256.0.0.1: Name or service not known');
+      expect(output).toBe('ping: 256.0.0.1: Temporary failure in name resolution');
     });
 
     it('39. should reject pinging if destination IP parameter is missing', async () => {
@@ -508,10 +508,8 @@ describe('WAN-level Ping and Traceroute Command Suite', () => {
       const topo = setupWANTopology();
       await configureWANIPs(topo);
       const output = await topo.clock.advanceUntilSettled(topo.pc2.executeCommand('ping -n 1 -w 1000 10.0.99.99'));
-      // An unreachable host yields 100% loss; the per-request line is either
-      // "Request timed out." or "PING: transmit failed." depending on whether
-      // a route/ARP exists — both are valid Windows failure indications.
-      expect(output).toMatch(/Request timed out|transmit failed|100% loss/);
+      expect(output).toMatch(/Request timed out|transmit failed|Reply from \S+: Destination (?:host|net) unreachable/);
+      expect(output).not.toContain('TTL=');
     });
 
     it('56. should bind source IP explicitly during pings via -S', async () => {
@@ -1064,7 +1062,7 @@ describe('WAN-level Ping and Traceroute Command Suite', () => {
     it('132. should reject resolving nonexistent hostnames inside traceroute', async () => {
       const pc = new LinuxPC('PC', 0, 0);
       const output = await pc.executeCommand('traceroute nonexistenthost');
-      expect(output).toBe('nonexistenthost: Name or service not known\n'
+      expect(output).toBe('nonexistenthost: Temporary failure in name resolution\n'
         + 'Cannot handle "host" cmdline arg `nonexistenthost\' on position 1 (argc 1)');
     });
 
@@ -1715,7 +1713,7 @@ describe('WAN-level Ping and Traceroute Command Suite', () => {
       await topo.r1.executeCommand('end');
 
       const output = await topo.clock.advanceUntilSettled(topo.pc1.executeCommand('traceroute 10.0.2.10'));
-      expect(output).toMatch(/^ 1 {2}10\.0\.1\.1 \(10\.0\.1\.1\) {2}\d+\.\d+ ms !X \* \*$/m);
+      expect(output).toMatch(/^ 1 {2}_gateway \(10\.0\.1\.1\) {2}\d+\.\d+ ms !X \* \*$/m);
     });
 
     it('219. should resolve and trace path successfully if ICMP method is forced (-I) even when UDP is blocked', async () => {
@@ -1888,7 +1886,7 @@ describe('WAN-level Ping and Traceroute Command Suite', () => {
       const topo = setupWANTopology();
       await configureWANIPs(topo);
       const output = await topo.clock.advanceUntilSettled(topo.pc1.executeCommand('traceroute 10.0.2.10'));
-      expect(output).toMatch(/\s+1\s+10.0.1.1/);
+      expect(output).toMatch(/^ 1 {2}_gateway \(10\.0\.1\.1\)/m);
     });
 
     it('242. should support Linux traceroute with specific IP protocol types (IPv4 only forced by -4)', async () => {
@@ -1974,7 +1972,7 @@ describe('WAN-level Ping and Traceroute Command Suite', () => {
       expect(output).toContain('ping: cannot flood; minimal interval allowed for user is 2ms');
     });
 
-    it('252. lets a user go down to -i 0.1: iputils 20221126 only refuses under 2 ms', async () => {
+    it('252. lets a user go down to -i 0.1: iputils 20211215 only refuses under 2 ms', async () => {
       const pc = new LinuxPC('PC', 0, 0);
       const output = await pc.executeCommand('ping -c 2 -i 0.1 127.0.0.1');
       expect(output).toMatch(/2 packets transmitted, 2 received, 0% packet loss/);
@@ -2203,7 +2201,7 @@ describe('WAN-level Ping and Traceroute Command Suite', () => {
     it('279. should reject pinging if target is not a valid address format (ping -c 1 255.255.255.256)', async () => {
       const pc = new LinuxPC('PC', 0, 0);
       const output = await pc.executeCommand('ping -c 1 255.255.255.256');
-      expect(output).toBe('ping: 255.255.255.256: Name or service not known');
+      expect(output).toBe('ping: 255.255.255.256: Temporary failure in name resolution');
     });
 
     it('280. should reject Windows ping if target is not a valid address format (ping 255.255.255.256)', async () => {

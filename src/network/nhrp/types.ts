@@ -6,16 +6,9 @@ import type { NetworkPdu } from '@/network/core/NetworkPdu';
  * Scope: Resolution Request/Reply and Registration Request/Reply — the
  * exchange a hub-and-spoke DMVPN lab needs to demonstrate real dynamic
  * NBMA-address learning. Purge and Error Indication are not modelled.
- *
- * On real Cisco DMVPN (mGRE), NHRP travels as a GRE payload (protocol
- * type 0x2001) inside the tunnel rather than as a standalone IP
- * protocol, and this simulator's GreAgent only tunnels IP-in-GRE
- * payloads. So — like OSPF/EIGRP/GRE/VXLAN elsewhere in this codebase —
- * NHRP here is sent as its own direct IP protocol between the tunnel
- * endpoints' real underlay (NBMA) addresses, the way NHRP runs over
- * non-GRE NBMA media (Frame Relay, ATM, X.25) per RFC 2332 §5.2.
  */
-export const IP_PROTO_NHRP = 54;
+export const NHRP_PACKET_BYTES = 64;
+export const DEFAULT_NHRP_HOLDTIME_SECONDS = 7200;
 
 export type NhrpOpcode =
   | 'resolution-request'

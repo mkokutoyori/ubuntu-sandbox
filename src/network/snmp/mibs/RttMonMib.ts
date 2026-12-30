@@ -1,6 +1,6 @@
 import type { IpSlaEngine, SlaOperationRuntime } from '../../ipsla/IpSlaEngine';
 import { SENSE_OF_RETURN_CODE, type SlaOperationType } from '../../ipsla/types';
-import { averageRtt } from '../../ipsla/statistics';
+import { averageRtt, createRttAggregate } from '../../ipsla/statistics';
 import { v, type SnmpValue } from '../types';
 
 export const RTT_MON_CTRL_ADMIN = '1.3.6.1.4.1.9.9.42.1.2.1.1';
@@ -83,7 +83,7 @@ export function registerRttMonOperation(
 
   register(at(RTT_MON_JITTER_STATS, 5), () =>
     v('gauge32', Math.round(averageRtt(runtime()?.aggregate
-      ?? { numRtts: 0, sumRtt: 0, minRtt: null, maxRtt: null }))));
+      ?? createRttAggregate()))));
   register(at(RTT_MON_JITTER_STATS, 26), () =>
     v('counter32', runtime()?.jitter.packetLossSD ?? 0));
   register(at(RTT_MON_JITTER_STATS, 27), () =>

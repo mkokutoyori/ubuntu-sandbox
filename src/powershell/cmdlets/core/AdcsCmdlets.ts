@@ -11,7 +11,7 @@ import type { ICmdlet } from '../ICmdlet';
 import type { CmdletContext } from '../CmdletContext';
 import { PSRuntimeError } from '@/powershell/runtime/PSRuntime';
 import type { PSValue } from '@/powershell/runtime/PSEnvironment';
-import type { IAdcsProvider, CaTemplateInfo, IssuedCertInfo } from '@/powershell/providers/PSProviders';
+import type { IAdcsProvider, CaInstallationInfo, CaTemplateInfo, IssuedCertInfo } from '@/powershell/providers/PSProviders';
 import { psValueToString } from '@/powershell/runtime/PSExpansion';
 import { commandNotFoundMessage } from '@/powershell/commandNotFound';
 
@@ -35,21 +35,57 @@ function certToPSObject(c: IssuedCertInfo): Record<string, PSValue> {
 
 // ── Install-AdcsCertificationAuthority ──────────────────────────────────
 
+const CA_TYPES: readonly CaInstallationInfo['caType'][] = ['EnterpriseRootCa', 'EnterpriseSubordinateCa', 'StandaloneRootCa', 'StandaloneSubordinateCa'];
+const INSTALL_CA = 'Install-AdcsCertificationAuthority';
+
+function providerKey(ctx: CmdletContext): Pick<CaInstallationInfo, 'algorithm' | 'keyLength'> | null {
+  const provider = psValueToString(ctx.named['cryptoprovidername'] ?? 'RSA#Microsoft Software Key Storage Provider');
+  const [, name, curve] = /^(RSA|ECDSA_P(256|384|521))#Microsoft Software Key Storage Provider$/i.exec(provider) ?? [];
+  if (name === undefined) return null;
+  if (curve !== undefined) return { algorithm: 'ecdsa', keyLength: Number(curve) };
+  const keyLength = Number(psValueToString(ctx.named['keylength'] ?? 2048));
+  return Number.isInteger(keyLength) && keyLength >= 512 && keyLength <= 4096 ? { algorithm: 'rsa', keyLength } : null;
+}
+
 export class InstallAdcsCertificationAuthorityCmdlet implements ICmdlet {
   readonly name = 'install-adcscertificationauthority';
+  readonly displayName = INSTALL_CA;
   readonly aliases = [] as const;
-  readonly parameters = ['CACommonName', 'CAType', 'Force'] as const;
+  readonly parameters = ['CACommonName', 'CADistinguishedNameSuffix', 'CAType', 'CryptoProviderName', 'KeyLength', 'HashAlgorithmName', 'OutputCertRequestFile', 'Force'] as const;
+  readonly switchParameters = ['Force'] as const;
+  readonly parameterValues = { OutputCertRequestFile: 'path' } as const;
 
   execute(ctx: CmdletContext): PSValue {
-    const adcs = requireAdcs(ctx, 'Install-AdcsCertificationAuthority');
+    const adcs = requireAdcs(ctx, INSTALL_CA);
     const caCommonName = psValueToString(ctx.named['cacommonname'] ?? ctx.positional[0] ?? '');
     if (!caCommonName) {
-      ctx.emitError('Install-AdcsCertificationAuthority : Cannot process command because of one or more missing mandatory parameters: CACommonName.');
+      ctx.emitError(`${INSTALL_CA} : Cannot process command because of one or more missing mandatory parameters: CACommonName.`);
       return null;
     }
-    const res = adcs.installCA(caCommonName);
+    const askedType = psValueToString(ctx.named['catype'] ?? 'EnterpriseRootCa');
+    const caType = CA_TYPES.find((known) => known.toLowerCase() === askedType.toLowerCase());
+    if (caType === undefined) {
+      throw new PSRuntimeError(`Cannot bind parameter 'CAType'. Cannot convert value "${askedType}" to type "Microsoft.CertificateServices.Deployment.Common.CA.CAType".`);
+    }
+    const key = providerKey(ctx);
+    if (key === null) throw new PSRuntimeError('The parameter is incorrect. 0x80070057 (WIN32: 87 ERROR_INVALID_PARAMETER)');
+    if (!/^sha256$/i.test(psValueToString(ctx.named['hashalgorithmname'] ?? 'SHA256'))) {
+      throw new PSRuntimeError('Only -HashAlgorithmName SHA256 is evaluated by this simulator.');
+    }
+    const res = adcs.installCA({ caCommonName, nameSuffix: psValueToString(ctx.named['cadistinguishednamesuffix'] ?? ''), caType, ...key });
     if (!res.ok) { ctx.emitError(res.message); return null; }
-    return { Message: res.message, RebootRequired: false } as Record<string, PSValue>;
+    if (res.request === undefined) return { Message: res.message, RebootRequired: false } as Record<string, PSValue>;
+    return this.awaitParent(ctx, caCommonName, adcs.hostName(), res.request);
+  }
+
+  private awaitParent(ctx: CmdletContext, caCommonName: string, host: string, request: string): PSValue {
+    const fs = ctx.providers.filesystem;
+    const typed = psValueToString(ctx.named['outputcertrequestfile'] ?? `C:\\${host}_${caCommonName}.req`);
+    const path = fs.normalizePath(ctx.runtime.locations.resolve(typed) ?? typed, fs.getCwd());
+    fs.writeFile(path, request.replace(/CERTIFICATE REQUEST/g, 'NEW CERTIFICATE REQUEST'));
+    const text = `The Active Directory Certificate Services installation is incomplete. To complete the installation, use the request file "${path}" to obtain a certificate from the parent CA. Then, use the Certification Authority snap-in to install the certificate. To complete this procedure, right-click the node with the name of the CA, and then click Install CA Certificate. The operation completed successfully. 0x0 (WIN32: 0)`;
+    ctx.emitWarning(text);
+    return { ErrorId: 398, ErrorString: text } as Record<string, PSValue>;
   }
 }
 

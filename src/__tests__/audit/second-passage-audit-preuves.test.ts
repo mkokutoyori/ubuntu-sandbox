@@ -251,13 +251,14 @@ describe('S-05 — la colonne `Vlan` de `show ip arp inspection statistics`', ()
     await victime.executeCommand('sudo ip link set eth0 up');
     await pirate.executeCommand('sudo ip addr add 10.0.0.66/24 dev eth0');
     await pirate.executeCommand('sudo ip link set eth0 up');
+    await pirate.executeCommand('sudo sysctl -w net.ipv4.ip_nonlocal_bind=1');
     await cli(sw, ['enable', 'configure terminal', 'ip arp inspection vlan 1', 'end']);
     return { sw, pirate };
   }
 
   it('les compteurs se rangent par VLAN, et non sous un `(all)` qui n`est pas un VLAN', async () => {
     const { sw, pirate } = await labDai();
-    await pirate.executeCommand('arping -c 2 -U -s 10.0.0.10 -I eth0 10.0.0.10');
+    await pirate.executeCommand('sudo arping -c 2 -U -s 10.0.0.10 -I eth0 10.0.0.10');
     const sortie = await sw.executeCommand('show ip arp inspection statistics');
     expect(sortie).not.toMatch(/\(all\)/);
     expect(sortie).toMatch(/^\s*1\s+\d+\s+[1-9]\d*\s/m);
@@ -265,7 +266,7 @@ describe('S-05 — la colonne `Vlan` de `show ip arp inspection statistics`', ()
 
   it('TEMOIN — l`ARP gratuit a liaison fausse est bien REJETE, pas seulement compte', async () => {
     const { sw, pirate } = await labDai();
-    await pirate.executeCommand('arping -c 2 -U -s 10.0.0.10 -I eth0 10.0.0.10');
+    await pirate.executeCommand('sudo arping -c 2 -U -s 10.0.0.10 -I eth0 10.0.0.10');
     expect(await sw.executeCommand('show ip arp inspection log'))
       .toMatch(/10\.0\.0\.10\s+2\s+DHCP Deny/);
   }, 30000);

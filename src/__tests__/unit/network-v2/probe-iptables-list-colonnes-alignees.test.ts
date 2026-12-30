@@ -13,6 +13,7 @@
 
 import { describe, it, expect, beforeEach } from 'vitest';
 import { LinuxServer } from '@/network/devices/LinuxServer';
+import { stopTimeDaemon } from '../../support/quietClock';
 
 let srv: LinuxServer;
 
@@ -80,6 +81,7 @@ describe('-v', () => {
   });
 
   it('la politique porte les compteurs de la chaine', async () => {
+    stopTimeDaemon(srv);
     expect((await list('-v'))[0]).toBe('Chain INPUT (policy ACCEPT 0 packets, 0 bytes)');
   });
 });

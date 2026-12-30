@@ -146,7 +146,7 @@ describe('FortiGate : execute router clear', () => {
     expect(sh.execute('execute router clear bgp dampening')).toContain('unknown action');
     expect(sh.execute('execute router clear bfd session 1.1.1.1 2.2.2.2 port2'))
       .toContain('unknown action');
-    expect(sh.execute('execute router clear ospf6 process')).toContain('unknown action');
+    expect(sh.execute('execute router clear ospf6 process')).toContain('OSPF is not running');
   });
 
   it('l aide nomme les deux operations ouvertes', async () => {

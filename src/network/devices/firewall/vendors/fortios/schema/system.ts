@@ -277,6 +277,7 @@ const GLOBAL_SETTINGS: FortiTableSpec = {
     count('tcp-timewait-timer', 'Length of the TCP TIME-WAIT state in seconds.', 1, 300, 1),
     count('tcp-rst-timer', 'Length of the TCP CLOSE state in seconds.', 5, 300, 5),
     count('udp-idle-timer', 'UDP connection session timeout.', 1, 86400, 180),
+    count('block-session-timer', 'Duration in seconds for blocked sessions (1 - 300 sec (5 minutes), default = 30).', 1, 300, 30),
     enable('auto-asic-offload', 'Enable/disable ASIC offloading.'),
   ],
   onCommit(object, context) {
@@ -334,6 +335,7 @@ const GLOBAL_SETTINGS: FortiTableSpec = {
         tcpTimeWaitSec: number('tcp-timewait-timer', 1),
         tcpResetSec: number('tcp-rst-timer', 5),
         udpIdleSec: number('udp-idle-timer', 180),
+        blockedSec: number('block-session-timer', 30),
       },
     });
   },
@@ -559,6 +561,7 @@ export const SYSTEM_SETTINGS: FortiTableSpec = {
       ], 'global'),
     enable('tcp-session-without-syn',
       'Enable/disable allowing TCP session without SYN flags.'),
+    enable('ses-denied-traffic', 'Enable/disable including denied session in the session table.'),
     enable('strict-src-check', 'Enable/disable strict source verification.'),
     enable('asymroute', 'Enable/disable IPv4 asymmetric routing.'),
     enable('asymroute-icmp', 'Enable/disable ICMP asymmetric routing.'),
@@ -572,6 +575,7 @@ export const SYSTEM_SETTINGS: FortiTableSpec = {
       object.effective('firewall-session-dirty')[0] ?? 'check-all');
     context.device.applyVdomSettings({
       tcpSessionWithoutSyn: object.effective('tcp-session-without-syn')[0] === 'enable',
+      recordsDeniedSessions: object.effective('ses-denied-traffic')[0] === 'enable',
       strictSourceCheck: object.effective('strict-src-check')[0] === 'enable',
       asymmetricRouting: {
         tcp: object.effective('asymroute')[0] === 'enable',
@@ -907,6 +911,7 @@ export const SYSTEM_INTERFACE: FortiTableSpec = {
       ip: ip[0],
       mask: ip[1],
       remoteIp: object.effective('remote-ip')[0] ?? '',
+      loopback: interfaceType(object) === 'loopback',
       netflowSampler: (object.effective('netflow-sampler')[0] ?? 'disable') as 'disable' | 'tx' | 'rx' | 'both',
       up: object.effective('status')[0] !== 'down',
       allowAccess: object.effective('allowaccess'),
@@ -2122,6 +2127,7 @@ export const SYSTEM_LINK_MONITOR: FortiTableSpec = {
       diffservcode: object.effective('diffservcode')[0] ?? '000000',
       classId: Number.parseInt(object.effective('class-id')[0] ?? '0', 10) || 0,
       status: object.effective('status')[0] !== 'disable',
+      haPriority: Number(object.effective('ha-priority')[0] ?? 1),
     });
   },
   onDelete(key, context) {

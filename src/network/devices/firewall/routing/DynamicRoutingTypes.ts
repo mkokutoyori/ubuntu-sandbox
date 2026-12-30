@@ -1,17 +1,25 @@
-export interface DynamicNetwork {
-  readonly id: string;
+import type { RIPVersions } from '../../../rip/RIPEngine';
+import type { RedistributedSource } from './redistribution';
+import { EIGRP_EXTERNAL_AD, EIGRP_INTERNAL_AD, type EigrpDefaultRouteExchange, type EigrpSeedMetric } from '../../../eigrp/EIGRPEngine';
+
+export interface RoutedPrefix {
   readonly prefix: string;
   readonly mask: string;
+}
+
+export interface DynamicNetwork extends RoutedPrefix {
+  readonly id: string;
   readonly area: string;
 }
 
 export interface RipInterfaceSettings {
   readonly name: string;
-  readonly sendVersion: 1 | 2;
-  readonly receiveVersion: 1 | 2;
+  readonly sendVersion: RIPVersions;
+  readonly receiveVersion: RIPVersions;
   readonly authMode?: 'text' | 'md5';
   readonly authString?: string;
   readonly authKeychain?: string;
+  readonly authKey?: { readonly id: number; readonly key: string };
 }
 
 export interface KeyChainPatch {
@@ -36,11 +44,48 @@ export interface RipDatabaseRow {
 export interface RipConfiguration {
   readonly enabled: boolean;
   readonly version: 1 | 2;
-  readonly networks: readonly DynamicNetwork[];
+  readonly networks: readonly RoutedPrefix[];
   readonly passiveInterfaces: readonly string[];
   readonly defaultInformationOriginate: boolean;
   readonly interfaces: readonly RipInterfaceSettings[];
-  readonly redistribute: readonly { readonly source: string; readonly metric: number; readonly routeMap?: string }[];
+  readonly redistribute: readonly RipRedistribution[];
+  readonly autoSummary?: boolean;
+  readonly addsHopOnReceipt?: boolean;
+}
+
+export interface RipRedistribution extends RedistributedSource {
+  readonly metric: number;
+  readonly keepsMetric?: boolean;
+}
+
+export interface EigrpRedistribution {
+  readonly source: string;
+  readonly processId?: number;
+  readonly match?: readonly string[];
+  readonly metric?: EigrpSeedMetric;
+  readonly routeMap?: string;
+}
+
+export interface EigrpInterfaceSettings {
+  readonly name: string;
+  readonly helloSec?: number;
+  readonly holdSec?: number;
+  readonly splitHorizon: boolean;
+  readonly authentication?: { readonly key?: { readonly id: number; readonly key: string } };
+}
+
+export interface EigrpConfiguration {
+  readonly enabled: boolean;
+  readonly asn: number;
+  readonly routerId?: string;
+  readonly networks: ReadonlyArray<Pick<DynamicNetwork, 'prefix' | 'mask'>>;
+  readonly passiveInterfaces: readonly string[];
+  readonly autoSummary: boolean;
+  readonly distance: { readonly internal: number; readonly external: number };
+  readonly defaultInformation: EigrpDefaultRouteExchange;
+  readonly defaultMetric?: EigrpSeedMetric;
+  readonly redistribute: readonly EigrpRedistribution[];
+  readonly interfaces: readonly EigrpInterfaceSettings[];
 }
 
 export interface OspfInterfaceSettings {
@@ -54,16 +99,34 @@ export interface OspfInterfaceSettings {
   readonly authentication: string;
   readonly md5Keys: readonly { readonly id: number; readonly key: string }[];
   readonly bfd: 'global' | 'enable' | 'disable';
+  readonly costExplicit?: boolean;
+  readonly authenticationKey?: string;
+  readonly retransmitIntervalSec?: number;
+  readonly transmitDelaySec?: number;
 }
 
 export interface OspfArea {
   readonly id: string;
   readonly type: string;
+  readonly defaultCost?: number;
+}
+
+export interface OspfRedistribution {
+  readonly source: string;
+  readonly processId?: number;
+  readonly match?: readonly string[];
+  readonly metric: number;
+  readonly metricType: 1 | 2;
+  readonly routeMap?: string;
+  readonly tag?: number;
+  readonly classfulOnly?: boolean;
 }
 
 export interface OspfConfiguration {
   readonly enabled: boolean;
   readonly routerId: string;
+  readonly abrType: string;
+  readonly referenceBandwidthMbit: number;
   readonly areas: readonly OspfArea[];
   readonly networks: readonly DynamicNetwork[];
   readonly interfaces: readonly OspfInterfaceSettings[];
@@ -71,10 +134,172 @@ export interface OspfConfiguration {
   readonly passiveInterfaces: readonly string[];
   readonly defaultInformation: 'enable' | 'always' | 'disable';
   readonly defaultMetric: number;
-  readonly redistribute: readonly {
-    readonly source: string; readonly metric: number; readonly metricType: 1 | 2; readonly routeMap?: string;
-  }[];
+  readonly defaultRoute?: { readonly metric: number; readonly metricType: 1 | 2 };
+  readonly redistribute: readonly OspfRedistribution[];
+  readonly distance?: { readonly intraArea?: number; readonly interArea?: number; readonly external?: number };
+  readonly routerIdWaitsForRestart?: boolean;
+  readonly electsAmongNetworks?: boolean;
+  readonly spfThrottle?: { readonly delaySec: number; readonly holdSec: number };
   readonly distributeListIn?: string;
+  readonly restart?: OspfRestartSettings;
+}
+
+export interface OspfRestartSettings {
+  readonly mode: string;
+  readonly periodSec: number;
+  readonly onTopologyChange: boolean;
+}
+
+export type Ospf6Protection = import('../../../ospf/Ospfv3Authentication').Ospfv3Authentication;
+
+export interface Ospf6Timers {
+  readonly helloIntervalSec: number;
+  readonly deadIntervalSec: number;
+  readonly retransmitIntervalSec: number;
+  readonly transmitDelaySec: number;
+}
+
+export interface Ospf6InterfaceSettings extends Ospf6Timers {
+  readonly name: string;
+  readonly iface: string;
+  readonly area: string;
+  readonly enabled: boolean;
+  readonly cost: number;
+  readonly priority: number;
+  readonly networkType: string;
+  readonly mtu: number;
+  readonly mtuIgnore: boolean;
+  readonly bfd: 'global' | 'enable' | 'disable';
+  readonly protection?: Ospf6Protection;
+  readonly neighbors: readonly {
+    readonly address: string; readonly pollIntervalSec: number; readonly cost: number; readonly priority: number;
+  }[];
+}
+
+export interface Ospf6VirtualLink extends Ospf6Timers {
+  readonly name: string;
+  readonly peer: string;
+  readonly protection?: Ospf6Protection;
+}
+
+export interface Ospf6Prefix {
+  readonly network: string;
+  readonly prefixLength: number;
+}
+
+export interface Ospf6Area {
+  readonly id: string;
+  readonly type: string;
+  readonly summary: boolean;
+  readonly defaultCost: number;
+  readonly nssaDefault?: { readonly metric: number; readonly metricType: 1 | 2 };
+  readonly nssaRedistributes: boolean;
+  readonly ranges: readonly (Ospf6Prefix & { readonly advertise: boolean })[];
+  readonly virtualLinks: readonly Ospf6VirtualLink[];
+}
+
+export interface Ospf6Configuration {
+  readonly routerId: string;
+  readonly abrType: string;
+  readonly referenceBandwidthMbit: number;
+  readonly spfDelaySec: number;
+  readonly spfHoldSec: number;
+  readonly bfd: boolean;
+  readonly logNeighbourChanges: boolean;
+  readonly areas: readonly Ospf6Area[];
+  readonly interfaces: readonly Ospf6InterfaceSettings[];
+  readonly passiveInterfaces: readonly string[];
+  readonly defaultInformation: {
+    readonly mode: 'enable' | 'always' | 'disable'; readonly metric: number; readonly metricType: 1 | 2; readonly routeMap?: string;
+  };
+  readonly defaultMetric: number;
+  readonly redistribute: OspfConfiguration['redistribute'];
+  readonly restart?: OspfRestartSettings;
+  readonly summaries: readonly (Ospf6Prefix & { readonly advertise: boolean; readonly tag: number })[];
+}
+
+export interface Ospf6InterfaceFacts {
+  readonly name: string;
+  readonly up: boolean;
+  readonly interfaceId: number;
+  readonly prefixes: readonly { readonly address: string; readonly prefixLength: number; readonly linkLocal: boolean }[];
+  readonly areaId: string;
+  readonly instanceId: number;
+  readonly routerId: string;
+  readonly networkType: string;
+  readonly cost: number;
+  readonly transmitDelay: number;
+  readonly state: string;
+  readonly priority: number;
+  readonly designated?: { readonly routerId: string; readonly address: string };
+  readonly backup?: { readonly routerId: string; readonly address: string };
+  readonly helloInterval: number;
+  readonly deadInterval: number;
+  readonly retransmitInterval: number;
+  readonly helloDueMs?: number;
+  readonly neighbourCount: number;
+  readonly adjacentCount: number;
+}
+
+export interface OspfNeighborFacts {
+  readonly routerId: string;
+  readonly priority: number;
+  readonly state: string;
+  readonly role: string;
+  readonly deadInMs: number;
+  readonly inGracePeriod: boolean;
+  readonly address: string;
+  readonly iface: string;
+}
+
+export interface Ospf6NeighborFacts {
+  readonly routerId: string;
+  readonly priority: number;
+  readonly state: string;
+  readonly role: string;
+  readonly deadInMs: number;
+  readonly inGracePeriod: boolean;
+  readonly iface: string;
+  readonly instanceId: number;
+  readonly address: string;
+  readonly areaId: string;
+  readonly designatedRouter: string;
+  readonly backupDesignatedRouter: string;
+  readonly options: number;
+  readonly summaryCount: number;
+  readonly requestCount: number;
+  readonly retransmissionCount: number;
+}
+
+export interface Ospf6StatusFacts {
+  readonly routerId: string;
+  readonly uptimeMs: number;
+  readonly isAbr: boolean;
+  readonly isAsbr: boolean;
+  readonly spfDelaySec: number;
+  readonly spfHoldSec: number;
+  readonly externalLsaCount: number;
+  readonly externalLsaChecksumSum: number;
+  readonly lsaOriginated: number;
+  readonly lsaReceived: number;
+  readonly areas: readonly OspfStatusAreaFacts[];
+}
+
+export interface Ospf6TopologyRow {
+  readonly routerId: string;
+  readonly bits: string;
+  readonly metric?: number;
+  readonly nextHop?: string;
+  readonly iface?: string;
+}
+
+export interface Ospf6RouteFacts {
+  readonly prefix: string;
+  readonly kind: 'connected' | import('../../../ospf/types').OSPFRouteType | 'discard';
+  readonly metric: number;
+  readonly externalMetric?: number;
+  readonly areaId: string;
+  readonly hops: readonly { readonly nextHop: string; readonly iface: string }[];
 }
 
 export interface BgpNeighbour {
@@ -91,6 +316,8 @@ export interface BgpNeighbour {
   readonly prefixListOut?: string;
   readonly routeMapIn?: string;
   readonly routeMapOut?: string;
+  readonly activated?: boolean;
+  readonly minHoldTimeSec?: number;
 }
 
 export interface AsPathListPatch {
@@ -108,6 +335,7 @@ export interface RouteMapRulePatch {
   readonly id: number;
   readonly action: 'permit' | 'deny';
   readonly matchPrefixList?: string;
+  readonly matchPrefixList6?: string;
   readonly matchAsPath?: string;
   readonly matchCommunity?: string;
   readonly setCommunity?: readonly string[];
@@ -143,8 +371,14 @@ export interface BgpConfiguration {
   readonly routerId: string;
   readonly neighbours: readonly BgpNeighbour[];
   readonly fastExternalFailover: boolean;
-  readonly networks: readonly BgpNetwork[];
-  readonly redistribute: readonly { readonly source: string; readonly routeMap?: string }[];
+  readonly networks: readonly (RoutedPrefix & Partial<Pick<BgpNetwork, 'importCheck'>>)[];
+  readonly redistribute: readonly BgpSourceRedistribution[];
+  readonly originatesDefault?: boolean;
+  readonly distance?: { readonly external: number; readonly internal: number };
+}
+
+export interface BgpSourceRedistribution extends RedistributedSource {
+  readonly metric?: number;
 }
 
 export const BGP_DEFAULTS: BgpConfiguration = Object.freeze({
@@ -155,6 +389,18 @@ export const BGP_DEFAULTS: BgpConfiguration = Object.freeze({
   fastExternalFailover: true,
   networks: Object.freeze([]),
   redistribute: Object.freeze([]),
+});
+
+export const EIGRP_DEFAULTS: EigrpConfiguration = Object.freeze({
+  enabled: false,
+  asn: 0,
+  networks: Object.freeze([]),
+  passiveInterfaces: Object.freeze([]),
+  autoSummary: false,
+  distance: Object.freeze({ internal: EIGRP_INTERNAL_AD, external: EIGRP_EXTERNAL_AD }),
+  defaultInformation: Object.freeze({ accepts: true, advertises: true }),
+  redistribute: Object.freeze([]),
+  interfaces: Object.freeze([]),
 });
 
 export const RIP_DEFAULTS: RipConfiguration = Object.freeze({
@@ -170,6 +416,8 @@ export const RIP_DEFAULTS: RipConfiguration = Object.freeze({
 export const OSPF_DEFAULTS: OspfConfiguration = Object.freeze({
   enabled: false,
   routerId: '',
+  abrType: 'standard',
+  referenceBandwidthMbit: 1000,
   areas: Object.freeze([]),
   networks: Object.freeze([]),
   interfaces: Object.freeze([]),
@@ -257,6 +505,7 @@ export interface OspfStatusFacts {
   readonly lsaOriginated: number;
   readonly lsaReceived: number;
   readonly msSinceLastSpf: number | null;
+  readonly gracefulRestart: boolean;
   readonly areas: readonly OspfStatusAreaFacts[];
 }
 

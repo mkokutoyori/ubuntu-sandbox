@@ -67,31 +67,31 @@ describe('exec refusals follow binfmt_script and bash 5.1', () => {
   it('a missing interpreter is a bad interpreter, status 126', async () => {
     await script('/tmp/missing', '#!/nonexistent\\necho ran\\n');
     expect(await host.executeCommand('/tmp/missing; echo "rc=$?"'))
-      .toBe('bash: /tmp/missing: /nonexistent: bad interpreter: No such file or directory\nrc=126');
+      .toBe('-bash: /tmp/missing: /nonexistent: bad interpreter: No such file or directory\nrc=126');
   });
 
   it('a CRLF script names /bin/bash^M', async () => {
     await script('/tmp/crlf', '#!/bin/bash\\r\\necho crlf\\r\\n');
     expect(await host.executeCommand('/tmp/crlf; echo "rc=$?"'))
-      .toBe('bash: /tmp/crlf: /bin/bash^M: bad interpreter: No such file or directory\nrc=126');
+      .toBe('-bash: /tmp/crlf: /bin/bash^M: bad interpreter: No such file or directory\nrc=126');
   });
 
   it('an interpreter without an execute bit is refused with EACCES, even for root', async () => {
     await script('/tmp/passwd', '#!/etc/passwd\\necho ran\\n');
     expect(await host.executeCommand('whoami; /tmp/passwd; echo "rc=$?"'))
-      .toBe('root\nbash: /tmp/passwd: /etc/passwd: bad interpreter: Permission denied\nrc=126');
+      .toBe('root\n-bash: /tmp/passwd: /etc/passwd: bad interpreter: Permission denied\nrc=126');
   });
 
   it('an interpreter reached through a file is ENOTDIR', async () => {
     await script('/tmp/notdir', '#!/etc/passwd/sh\\necho ran\\n');
     expect(await host.executeCommand('/tmp/notdir; echo "rc=$?"'))
-      .toBe('bash: /tmp/notdir: /etc/passwd/sh: bad interpreter: Not a directory\nrc=126');
+      .toBe('-bash: /tmp/notdir: /etc/passwd/sh: bad interpreter: Not a directory\nrc=126');
   });
 
   it('a file of NUL bytes cannot be executed as a binary', async () => {
     await host.executeCommand(NULS);
     expect(await host.executeCommand('/tmp/nuls; echo "rc=$?"'))
-      .toBe('bash: /tmp/nuls: cannot execute binary file: Exec format error\nrc=126');
+      .toBe('-bash: /tmp/nuls: cannot execute binary file: Exec format error\nrc=126');
   });
 
   it('in a script, the bad interpreter has no line number and the binary file has one', async () => {

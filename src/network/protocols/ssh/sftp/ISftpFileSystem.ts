@@ -5,6 +5,8 @@
  * Reference: DESIGN-SSH-SFTP.md section 9.1.
  */
 
+import type { Errno } from '@/network/core/Errno';
+import type { Acl } from '@/network/devices/linux/acl/PosixAcl';
 import type { Result } from '../Result';
 
 export type EntryType = 'file' | 'directory' | 'symlink';
@@ -61,6 +63,16 @@ export interface ISftpWritable {
   setOwner(path: string, uid: number, gid: number): Result<void>;
 }
 
+export interface InodeFacts {
+  readonly inode: number;
+  readonly links: number;
+  readonly device: number;
+  readonly accessedAt: number;
+  readonly accessAcl: Acl;
+  readonly defaultAcl: Acl;
+  readonly attributes: ReadonlyMap<string, string>;
+}
+
 export interface ISftpFileSystem
   extends ISftpNavigable,
     ISftpReadable,
@@ -76,4 +88,8 @@ export interface ISftpFileSystem
   setTimes?(path: string, times: { readonly atime: number; readonly mtime: number }): Result<void>;
   /** Optional: where the remote places a fresh session, as a real sftp asks by REALPATH "." on connect. */
   initialCwd?(): string | null;
+  inodeFacts?(path: string): InodeFacts | null;
+  absenceErrno?(path: string): Errno;
+  setAcl?(path: string, kind: 'access' | 'default', acl: Acl): Result<void>;
+  setAttributes?(path: string, attributes: ReadonlyMap<string, string>): Result<void>;
 }

@@ -146,6 +146,6 @@ describe('la configuration passee par une session SSH est celle de la machine', 
       await console_.type(line);
     }
     expect(await asa.executeCommand('show running-config | include access-list'))
-      .toContain('access-list OUT extended permit tcp any any eq 80');
+      .toContain('access-list OUT extended permit tcp any any eq www');
   });
 });

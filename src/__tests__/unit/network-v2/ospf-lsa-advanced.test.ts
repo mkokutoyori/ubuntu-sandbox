@@ -579,6 +579,7 @@ describe('OSPFv3 Link-LSA (0x0008)', () => {
       ipAddress: 'fe80::2',
     });
 
+    engine.setBatchConvergence(true);
     const lsa = engine.originateLinkLSA('eth0', 'fe80::2:1', [
       { prefix: '2001:db8:1::', prefixLen: 48, metric: 1, prefixOptions: 0 },
     ]);

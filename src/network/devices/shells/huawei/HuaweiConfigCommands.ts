@@ -13,6 +13,7 @@
 
 import { IPAddress, SubnetMask, MACAddress, IPv6Address } from '../../../core/types';
 import type { Router } from '../../Router';
+import { DEFAULT_KEEPALIVE_RETRIES, type StoredTunnelConfig } from '../../router/tunnel/storedTunnelSettings';
 import type { CommandTrie } from '../CommandTrie';
 import { resolveHuaweiInterfaceName } from './HuaweiDisplayCommands';
 import { refuseUnknownUndo, huaweiTypeInterface, refuseMotInattenduVrp, HUAWEI_ERRORS } from '../cli-utils';
@@ -47,6 +48,10 @@ export type HuaweiShellMode =
 
 export const VRP_ARP_EXPIRE_TIME_DEFAULT_SEC = 1_200;
 const VRP_ARP_EXPIRE_TIME_RANGE: readonly [number, number] = [60, 86_400];
+const MAX_GRE_KEY = 4294967295;
+const VRP_KEEPALIVE_PERIOD_SEC = 5;
+const MAX_KEEPALIVE_PERIOD_SEC = 32767;
+const MAX_KEEPALIVE_RETRIES = 255;
 export const VRP_WRONG_PARAMETER = `Error: Wrong parameter found at '^' position.`;
 
 export function parseVrpArpExpireTime(args: readonly string[]): number | null {
@@ -795,66 +800,71 @@ export function buildInterfaceCommands(trie: CommandTrie, ctx: HuaweiShellContex
   };
 
   // Tunnel interface commands
+  const changeTunnel = (change: (stored: StoredTunnelConfig) => void): string => {
+    const ifName = ctx.getSelectedInterface();
+    if (!ifName) return 'Error: Incomplete command.';
+    ctx.r().changeTunnelConfig(ifName, change);
+    return '';
+  };
   trie.registerGreedy('source', 'Set tunnel source address', (args) => {
-    if (args.length < 1 || !ctx.getSelectedInterface()) return 'Error: Incomplete command.';
-    const ifName = ctx.getSelectedInterface()!;
-    const extra = ctx.r()._getOSPFExtraConfig();
-    const pending = extra.pendingIfConfig.get(ifName) || {};
+    if (args.length < 1) return 'Error: Incomplete command.';
     // VRP admet que le numero soit separe du type — `source LoopBack 0`
     // fait deux mots. Ne lire que le premier gardait `LoopBack` sans son
     // numero, donc la configuration rendue designait une interface qui
     // n'existe pas, et une topologie relue la rejouait telle quelle.
-    (pending as any).tunnelSource = sourceTunnelVrp(ctx.r(), args);
-    extra.pendingIfConfig.set(ifName, pending);
-    return '';
+    return changeTunnel(stored => { stored.tunnelSource = sourceTunnelVrp(ctx.r(), args); });
   });
+  trie.register('undo source', 'Remove tunnel source address',
+    () => changeTunnel(stored => { delete stored.tunnelSource; }));
 
   trie.registerGreedy('destination', 'Set tunnel destination address', (args) => {
-    if (args.length < 1 || !ctx.getSelectedInterface()) return 'Error: Incomplete command.';
-    const ifName = ctx.getSelectedInterface()!;
-    const extra = ctx.r()._getOSPFExtraConfig();
-    const pending = extra.pendingIfConfig.get(ifName) || {};
-    (pending as any).tunnelDest = args[0];
-    extra.pendingIfConfig.set(ifName, pending);
-    return '';
+    if (args.length < 1) return 'Error: Incomplete command.';
+    if (!IPAddress.isValid(args[0])) return VRP_WRONG_PARAMETER;
+    return changeTunnel(stored => { stored.tunnelDest = args[0]; });
   });
+  trie.register('undo destination', 'Remove tunnel destination address',
+    () => changeTunnel(stored => { delete stored.tunnelDest; }));
 
   trie.registerGreedy('tunnel-protocol', 'Set tunnel protocol', (args) => {
-    const ifName = ctx.getSelectedInterface();
-    if (!ifName || !args[0]) return '';
-    const extra = ctx.r()._getOSPFExtraConfig();
-    const pending = extra.pendingIfConfig.get(ifName) || {};
-    (pending as any).tunnelProtocol = args.join(' ').toLowerCase();
-    extra.pendingIfConfig.set(ifName, pending);
-    return '';
+    if (args.length < 1) return 'Error: Incomplete command.';
+    return changeTunnel(stored => { stored.tunnelProtocol = args.join(' ').toLowerCase(); });
   });
+  trie.register('undo tunnel-protocol', 'Restore the default tunnel protocol',
+    () => changeTunnel(stored => { delete stored.tunnelProtocol; }));
 
   trie.registerGreedy('gre key', 'Set GRE tunnel key', (args) => {
-    const ifName = ctx.getSelectedInterface();
-    if (!ifName || !args[0]) return '';
-    const extra = ctx.r()._getOSPFExtraConfig();
-    const pending = extra.pendingIfConfig.get(ifName) || {};
-    (pending as any).greKey = parseInt(args[0], 10);
-    extra.pendingIfConfig.set(ifName, pending);
-    return '';
+    if (args.length < 1) return 'Error: Incomplete command.';
+    const key = Number(args[args[0] === 'plain' ? 1 : 0]);
+    if (!Number.isInteger(key) || key < 0 || key > MAX_GRE_KEY) return VRP_WRONG_PARAMETER;
+    return changeTunnel(stored => { stored.greKey = key; });
   });
+  trie.register('undo gre key', 'Remove the GRE tunnel key',
+    () => changeTunnel(stored => { delete stored.greKey; }));
 
-  trie.registerGreedy('keepalive period', 'Set tunnel keepalive', (args) => {
-    const ifName = ctx.getSelectedInterface();
-    if (!ifName) return '';
-    const period = parseInt(args[0] ?? '', 10);
-    let retry: number | undefined;
-    const ridx = args.indexOf('retry-times');
-    if (ridx >= 0 && args[ridx + 1]) retry = parseInt(args[ridx + 1], 10);
-    const extra = ctx.r()._getOSPFExtraConfig();
-    const pending = extra.pendingIfConfig.get(ifName) || {};
-    if (!isNaN(period)) (pending as any).tunnelKeepalivePeriod = period;
-    if (retry !== undefined && !isNaN(retry)) (pending as any).tunnelKeepaliveRetry = retry;
-    extra.pendingIfConfig.set(ifName, pending);
-    const port = ctx.r().getPort(ifName);
-    if (port && !isNaN(period)) port.setKeepalive(period);
-    return '';
+  trie.register('gre checksum', 'Enable end-to-end checksum verification',
+    () => changeTunnel(stored => { stored.tunnelChecksum = true; }));
+  trie.register('undo gre checksum', 'Disable end-to-end checksum verification',
+    () => changeTunnel(stored => { delete stored.tunnelChecksum; }));
+
+  trie.registerGreedy('keepalive', 'Set tunnel keepalive', (args) => {
+    const valueAfter = (keyword: string, fallback: number, most: number): number | null => {
+      const at = args.indexOf(keyword);
+      if (at < 0) return fallback;
+      const value = Number(args[at + 1]);
+      return Number.isInteger(value) && value >= 1 && value <= most ? value : null;
+    };
+    const period = valueAfter('period', VRP_KEEPALIVE_PERIOD_SEC, MAX_KEEPALIVE_PERIOD_SEC);
+    const retries = valueAfter('retry-times', DEFAULT_KEEPALIVE_RETRIES, MAX_KEEPALIVE_RETRIES);
+    if (period === null || retries === null) return VRP_WRONG_PARAMETER;
+    return changeTunnel(stored => {
+      stored.tunnelKeepalivePeriod = period;
+      stored.tunnelKeepaliveRetry = args.includes('retry-times') ? retries : undefined;
+    });
   });
+  trie.register('undo keepalive', 'Disable tunnel keepalive', () => changeTunnel(stored => {
+    delete stored.tunnelKeepalivePeriod;
+    delete stored.tunnelKeepaliveRetry;
+  }));
 
   trie.registerGreedy('ipsec profile', 'Apply IPSec profile to tunnel', (args) => {
     const ifName = ctx.getSelectedInterface();

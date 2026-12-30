@@ -5,6 +5,7 @@ export type IkeAuthentication = 'pre-share' | 'rsa-sig' | 'rsa-encr';
 
 export interface LivenessView {
   readonly intervalSeconds: number;
+  readonly retryIntervalSeconds: number | null;
   readonly retries: number;
   readonly onDemand: boolean;
 }
@@ -13,6 +14,7 @@ export interface IkeSaView {
   readonly version: IkeVersion;
   readonly connId: number;
   readonly localAddress: string;
+  readonly fvrf?: string;
   readonly remoteAddress: string;
   readonly port: number;
   readonly state: string;
@@ -20,8 +22,10 @@ export interface IkeSaView {
   readonly initiator: boolean;
   readonly encryption: string;
   readonly integrity: string;
+  readonly prf?: string;
   readonly dhGroup: number;
   readonly authentication: IkeAuthentication;
+  readonly eap?: { readonly proves: 'local' | 'remote'; readonly identity?: string; readonly serverSigns: boolean };
   readonly lifetimeSeconds: number;
   readonly ageSeconds: number;
   readonly establishedAtMs: number;
@@ -34,6 +38,14 @@ export interface IkeSaView {
   readonly remoteIdentity: string;
   readonly peerName: string | null;
   readonly failureReason?: string;
+}
+
+export interface NegotiationFailure {
+  readonly remoteAddress: string;
+  readonly port: number;
+  readonly version: IkeVersion;
+  readonly reason: string;
+  readonly atMs: number;
 }
 
 export interface IpsecSaView {

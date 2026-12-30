@@ -16,17 +16,22 @@
  * paquets qu'`apt install` ne saurait pas installer.
  */
 
+import { BIND_PACKAGE_FILES, DNS_ROOT_DATA_FILES } from './BindPackageFiles';
 import { AIDE_CONFIGURATION_FILES, AIDE_PROGRAM_FILES } from '../aide/AidePackageFiles';
 import { PAM_GOOGLE_AUTHENTICATOR_FILE } from '../pam/modules/PamGoogleAuthenticatorModule';
 import { NGINX_VERSION } from '../http/nginx/NginxFiles';
 import { commandsOfPackage } from '../commands/LinuxCommandPackages';
+import { OPENFORTIVPN_PACKAGE_FILES } from '../openfortivpn/OpenFortiVpnPackageFiles';
 import { STRONGSWAN_PACKAGE_FILES } from '../ipsec/StrongswanPackageFiles';
 import { FAIL2BAN_PACKAGE_FILES } from '../../../protocols/ssh/security/Fail2banPackageFiles';
 import { LIBSASL2_MODULES_GSSAPI_PLUGINS, pluginFilePaths } from '../../../ldap/openldap/sasl/saslFiles';
 import { SYSTEMD_GIT_VERSION } from '../systemd/SystemdVersion';
 import { OPENSSH_PACKAGE_VERSION } from '../../../protocols/ssh/serverIdentification';
+import { APPARMOR_UTILS_PACKAGE_FILES } from '../apparmor/utils/UtilsPackageFiles';
 import { AUDIT_PACKAGE_FILES } from '../audit/LinuxAuditRules';
+import { RELEASE_UPGRADER_FILES } from '../system/ReleaseUpgraderFiles';
 import { UNATTENDED_UPGRADES_MESSAGE_FILES, UPDATE_NOTIFIER_FILES } from '../system/DynamicMotdFiles';
+import { MYSQL_SERVER_FILES, POSTGRESQL_COMMON_FILES } from './DatabaseServerFiles';
 import { UNATTENDED_UPGRADES_PACKAGE_FILES } from './UnattendedUpgradesFiles';
 import { IPSET_PERSISTENT_FILES, IPTABLES_PERSISTENT_FILES, NETFILTER_PERSISTENT_FILES } from '../netfilter/NetfilterPersistentPackageFiles';
 
@@ -38,6 +43,7 @@ export interface PackageEntry {
   readonly summary: string;
   /** Les unités systemd que ce paquet livre, s'il en a. */
   readonly units?: readonly string[];
+  readonly dormantUnits?: readonly string[];
   readonly files?: readonly string[];
   /** Les fichiers de programme que `remove` retire (contrairement à `files`, qui sont de la configuration et ne partent qu'à `purge`). */
   readonly programFiles?: readonly string[];
@@ -62,7 +68,14 @@ const CATALOGUE: readonly PackageEntry[] = [
     summary: 'cron-like program that does not go by time', units: ['anacron'] },
   { name: 'apache2', version: '2.4.52-1ubuntu4', arch: 'amd64',
     summary: 'Apache HTTP Server',
-    units: ['apache2'] },
+    units: ['apache2'], dormantUnits: ['apache-htcacheclean'] },
+  { name: 'apparmor', version: '3.0.4-2ubuntu2', arch: 'amd64',
+    summary: 'user-space parser utility for AppArmor', units: ['apparmor'], programFiles: ['/lib/apparmor/apparmor.systemd'] },
+  { name: 'apparmor-utils', version: '3.0.4-2ubuntu2', arch: 'amd64',
+    summary: 'utilities for controlling AppArmor', absentFromImage: true, depends: ['python3-apparmor', 'python3-libapparmor'],
+    files: APPARMOR_UTILS_PACKAGE_FILES.map((file) => file.path) },
+  { name: 'apport', version: '2.20.11-0ubuntu82.10', arch: 'all',
+    summary: 'automatically generate crash reports for debugging', files: ['/usr/share/apport/whoopsie-upload-all'] },
   { name: 'apt', version: '2.4.5', arch: 'amd64',
     summary: 'commandline package manager', },
   { name: 'at', version: '3.2.5-1ubuntu1', arch: 'amd64',
@@ -78,7 +91,7 @@ const CATALOGUE: readonly PackageEntry[] = [
   { name: 'bc', version: '1.07.1-3build1', arch: 'amd64',
     summary: 'GNU bc arbitrary precision calculator language', },
   { name: 'bind9', version: '1:9.18.12-0ubuntu0.22.04.1', arch: 'amd64',
-    summary: 'Internet Domain Name Server', units: ['named'], files: ['/etc/bind/named.conf'], depends: ['bind9-utils'] },
+    summary: 'Internet Domain Name Server', units: ['named'], files: BIND_PACKAGE_FILES.map((file) => file.path), depends: ['dns-root-data', 'bind9-utils'] },
   { name: 'bind9-dnsutils', version: '1:9.18.12-0ubuntu0.22.04.1', arch: 'amd64',
     summary: 'Clients provided with BIND 9', },
   { name: 'bind9-host', version: '1:9.18.12-0ubuntu0.22.04.1', arch: 'amd64',
@@ -109,15 +122,19 @@ const CATALOGUE: readonly PackageEntry[] = [
     summary: 'command line tool for transferring data with URL syntax', },
   { name: 'dash', version: '0.5.11+git20210903+057cd650a4ed-3build1', arch: 'amd64',
     summary: 'POSIX-compliant shell', },
+  { name: 'dbus', version: '1.12.20-2ubuntu4', arch: 'amd64',
+    summary: 'simple interprocess messaging system (daemon and utilities)', units: ['dbus'], programFiles: ['/usr/bin/dbus-daemon'] },
   { name: 'debianutils', version: '5.5-1ubuntu2', arch: 'amd64',
     summary: 'Miscellaneous utilities specific to Debian', },
   { name: 'diffutils', version: '1:3.8-0ubuntu2', arch: 'amd64',
     summary: 'File comparison utilities', },
   { name: 'dmidecode', version: '3.3-3', arch: 'amd64',
     summary: 'SMBIOS/DMI table decoder', },
+  { name: 'dns-root-data', version: '2021011101', arch: 'all', absentFromImage: true,
+    summary: 'DNS root hints and DNSSEC trust anchor', files: DNS_ROOT_DATA_FILES.map((file) => file.path) },
   { name: 'dnsmasq', version: '2.86-1.1', arch: 'all',
     summary: 'Small caching DNS proxy and DHCP/TFTP server', },
-  { name: 'dnsutils', version: '1:9.18.12-0ubuntu0.22.04.1', arch: 'all',
+  { name: 'dnsutils', version: '1:9.18.12-0ubuntu0.22.04.1', arch: 'all', absentFromImage: true,
     summary: 'Transitional package for bind9-dnsutils', depends: ['bind9-host', 'bind9-dnsutils'] },
   { name: 'dpkg', version: '1.21.1ubuntu2', arch: 'amd64',
     summary: 'Debian package management system', },
@@ -171,13 +188,13 @@ const CATALOGUE: readonly PackageEntry[] = [
     summary: 'networking and traffic control tools', },
   { name: 'ipset', version: '7.15-1build1', arch: 'amd64',
     summary: 'administration tool for kernel IP sets', },
-  { name: 'ipset-persistent', version: '1.0.16', arch: 'all',
+  { name: 'ipset-persistent', version: '1.0.16', arch: 'all', absentFromImage: true,
     summary: 'boot-time loader for netfilter rules, ipset plugin',
     depends: ['ipset', 'netfilter-persistent'],
     programFiles: IPSET_PERSISTENT_FILES.map((file) => file.path) },
   { name: 'iptables', version: '1.8.7-1ubuntu5', arch: 'amd64',
     summary: 'administration tools for packet filtering and NAT', },
-  { name: 'iptables-persistent', version: '1.0.16', arch: 'all',
+  { name: 'iptables-persistent', version: '1.0.16', arch: 'all', absentFromImage: true,
     summary: 'boot-time loader for netfilter rules, iptables plugin',
     depends: ['netfilter-persistent'],
     programFiles: IPTABLES_PERSISTENT_FILES.map((file) => file.path),
@@ -247,6 +264,9 @@ const CATALOGUE: readonly PackageEntry[] = [
     summary: 'system login tools', },
   { name: 'logrotate', version: '3.19.0-1ubuntu1.1', arch: 'amd64',
     summary: 'Log rotation utility', },
+  { name: 'lsb-base', version: '11.1.0ubuntu4', arch: 'all',
+    summary: 'Linux Standard Base init script functionality',
+    programFiles: ['/lib/lsb/init-functions', '/lib/lsb/init-functions.d/00-verbose', '/lib/lsb/init-functions.d/50-ubuntu-logging'] },
   { name: 'lsb-release', version: '11.1.0ubuntu4', arch: 'all',
     summary: 'Linux Standard Base version reporting utility', },
   { name: 'lshw', version: '02.19.git.2021.06.19.996aaad9c7-2build1', arch: 'amd64',
@@ -254,7 +274,7 @@ const CATALOGUE: readonly PackageEntry[] = [
   { name: 'lsof', version: '4.93.2+dfsg-1.1build2', arch: 'amd64',
     summary: 'Utility to list open files', },
   { name: 'lvm2', version: '2.03.11-2.1ubuntu4', arch: 'amd64',
-    summary: 'Linux Logical Volume Manager', },
+    summary: 'Linux Logical Volume Manager', dormantUnits: ['lvm2-lvmpolld'] },
   { name: 'macchanger', version: '1.7.0-5.4build1', arch: 'amd64',
     summary: 'utility for manipulating the MAC address of network interfaces', files: ['/usr/share/macchanger/OUI.list', '/usr/share/macchanger/wireless.list'] },
   { name: 'mailutils', version: '1:3.14-1', arch: 'amd64',
@@ -267,6 +287,13 @@ const CATALOGUE: readonly PackageEntry[] = [
     summary: 'tools for mounting and manipulating filesystems', },
   { name: 'mtr-tiny', version: '0.95-1', arch: 'amd64',
     summary: 'Full screen ncurses traceroute tool', },
+  { name: 'mysql-server', version: '8.0.28-0ubuntu4', arch: 'all', absentFromImage: true,
+    summary: 'MySQL database server (metapackage depending on the latest version)', depends: ['mysql-server-8.0'] },
+  { name: 'mysql-server-8.0', version: '8.0.28-0ubuntu4', arch: 'amd64', absentFromImage: true,
+    summary: 'MySQL database server binaries and system database setup', units: ['mysql'], depends: ['mysql-server-core-8.0'],
+    files: MYSQL_SERVER_FILES.map((file) => file.path), postrmPurgeRemoves: ['/var/lib/mysql', '/var/lib/mysql-files', '/var/lib/mysql-keyring', '/var/log/mysql'] },
+  { name: 'mysql-server-core-8.0', version: '8.0.28-0ubuntu4', arch: 'amd64', absentFromImage: true,
+    summary: 'MySQL database server binaries', programFiles: ['/usr/sbin/mysqld'] },
   { name: 'nano', version: '6.2-1', arch: 'amd64',
     summary: 'small, friendly text editor inspired by Pico', },
   { name: 'ncal', version: '12.1.7+nmu3ubuntu2', arch: 'amd64',
@@ -281,7 +308,7 @@ const CATALOGUE: readonly PackageEntry[] = [
     summary: 'Basic TCP/IP networking system', files: ['/etc/services'] },
   { name: 'netcat-openbsd', version: '1.218-4ubuntu1', arch: 'amd64',
     summary: 'TCP/IP swiss army knife', },
-  { name: 'netfilter-persistent', version: '1.0.16', arch: 'all',
+  { name: 'netfilter-persistent', version: '1.0.16', arch: 'all', absentFromImage: true,
     summary: 'boot-time loader for netfilter configuration', units: ['netfilter-persistent'],
     files: NETFILTER_PERSISTENT_FILES.filter((file) => file.path.startsWith('/etc/')).map((file) => file.path),
     programFiles: NETFILTER_PERSISTENT_FILES.filter((file) => !file.path.startsWith('/etc/')).map((file) => file.path) },
@@ -303,6 +330,8 @@ const CATALOGUE: readonly PackageEntry[] = [
     summary: 'Network Time Protocol daemon and utility programs', },
   { name: 'oathtool', version: '2.6.7-3build1', arch: 'amd64',
     summary: 'OATH Toolkit oathtool command line tool', absentFromImage: true, depends: ['liboath0'] },
+  { name: 'openfortivpn', version: '1.17.1-1build1', arch: 'amd64', absentFromImage: true, depends: ['ppp'],
+    summary: 'Fortinet client for PPP+SSL VPN tunnel services', files: OPENFORTIVPN_PACKAGE_FILES.map((file) => file.path) },
   { name: 'openssh-client', version: OPENSSH_PACKAGE_VERSION, arch: 'amd64',
     summary: 'secure shell (SSH) client, for secure access to remote machines', },
   { name: 'openssh-server', version: OPENSSH_PACKAGE_VERSION, arch: 'amd64',
@@ -318,20 +347,39 @@ const CATALOGUE: readonly PackageEntry[] = [
   { name: 'pciutils', version: '1:3.7.0-6', arch: 'amd64',
     summary: 'PCI utilities', },
   { name: 'postfix', version: '3.6.4-1ubuntu1.3', arch: 'amd64',
-    summary: 'High-performance mail transport agent', units: ['postfix'], programFiles: ['/usr/sbin/postfix'], files: ['/etc/postfix/main.cf'] },
+    summary: 'High-performance mail transport agent', units: ['postfix'], programFiles: ['/usr/sbin/postfix'],
+    postrmPurgeRemoves: ['/var/spool/postfix', '/var/lib/postfix', '/etc/postfix', '/etc/systemd/system/postfix.service.d'] },
+  { name: 'postgresql', version: '14+238', arch: 'all', absentFromImage: true,
+    summary: 'object-relational SQL database (supported version)', depends: ['postgresql-14'] },
+  { name: 'postgresql-14', version: '14.2-1ubuntu1', arch: 'amd64', absentFromImage: true,
+    summary: "The World's Most Advanced Open Source Relational Database", depends: ['postgresql-common'],
+    programFiles: ['/usr/lib/postgresql/14/bin/postgres'] },
+  { name: 'postgresql-common', version: '238', arch: 'all', absentFromImage: true,
+    summary: 'PostgreSQL database-cluster manager', units: ['postgresql'],
+    files: POSTGRESQL_COMMON_FILES.map((file) => file.path) },
+  { name: 'ppp', version: '2.4.9-1+1ubuntu3', arch: 'amd64', absentFromImage: true,
+    summary: 'Point-to-Point Protocol (PPP) - daemon', programFiles: ['/usr/sbin/pppd'] },
   { name: 'procps', version: '2:3.3.17-6ubuntu2', arch: 'amd64',
     summary: '/proc file system utilities', },
   { name: 'psmisc', version: '23.7-1build1', arch: 'amd64',
     summary: 'utilities that use the proc file system', },
   { name: 'radvd', version: '1:2.19-1ubuntu1', arch: 'amd64',
     summary: 'IPv6 Router Advertisement Daemon', units: ['radvd'], programFiles: ['/usr/sbin/radvd'] },
+  { name: 'rpcbind', version: '1.2.6-2build1', arch: 'amd64',
+    summary: 'converts RPC program numbers into universal addresses', units: ['rpcbind'], programFiles: ['/sbin/rpcbind'] },
   { name: 'rsync', version: '3.2.3-8ubuntu3', arch: 'amd64',
-    summary: 'fast, versatile, remote (and local) file-copying tool', },
+    summary: 'fast, versatile, remote (and local) file-copying tool', dormantUnits: ['rsync'] },
+  { name: 'python3-apparmor', version: '3.0.4-2ubuntu2', arch: 'amd64',
+    summary: 'AppArmor Python3 utility library', absentFromImage: true, programFiles: ['/usr/lib/python3/dist-packages/apparmor/aa.py', '/usr/lib/python3/dist-packages/apparmor/logparser.py'] },
+  { name: 'python3-libapparmor', version: '3.0.4-2ubuntu2', arch: 'amd64',
+    summary: 'AppArmor library Python3 bindings', absentFromImage: true, programFiles: ['/usr/lib/python3/dist-packages/LibAppArmor/LibAppArmor.py'] },
   { name: 'rsyslog', version: '8.2610.0-1ubuntu1', arch: 'amd64',
     summary: 'reliable system and kernel logging daemon', units: ['rsyslog'] },
   { name: 'rsyslog-relp', version: '8.2610.0-1ubuntu1', arch: 'amd64',
     summary: 'RELP protocol support for rsyslog', absentFromImage: true, depends: ['librelp0'],
     programFiles: ['/usr/lib/x86_64-linux-gnu/rsyslog/imrelp.so', '/usr/lib/x86_64-linux-gnu/rsyslog/omrelp.so'] },
+  { name: 'samba', version: '2:4.15.5~dfsg-0ubuntu5', arch: 'amd64',
+    summary: 'SMB/CIFS file, print, and login server for Unix', units: ['smbd'], programFiles: ['/usr/sbin/smbd'] },
   { name: 'sed', version: '4.8-1ubuntu2', arch: 'amd64',
     summary: 'GNU stream editor for filtering/transforming text', },
   { name: 'smbclient', version: '2:4.15.5~dfsg-0ubuntu5', arch: 'amd64',
@@ -357,23 +405,31 @@ const CATALOGUE: readonly PackageEntry[] = [
   { name: 'systemd-sysv', version: SYSTEMD_GIT_VERSION, arch: 'amd64',
     summary: 'system and service manager - SysV links', },
   { name: 'sysvinit-utils', version: '3.01-1ubuntu1', arch: 'amd64',
-    summary: 'System-V-like utilities', },
+    summary: 'System-V-like utilities', programFiles: ['/lib/init/init-d-script', '/lib/init/vars.sh'] },
   { name: 'tar', version: '1.34+dfsg-1ubuntu0.1.22.04.2', arch: 'amd64',
     summary: 'GNU version of the tar archiving utility', },
   { name: 'tcpdump', version: '4.99.1-3build2', arch: 'amd64',
     summary: 'command-line network traffic analyzer', },
   { name: 'tcpreplay', version: '4.4.4-1', arch: 'amd64',
     summary: 'Tool to replay saved tcpdump files at arbitrary speeds', programFiles: ['/usr/bin/tcpreplay'] },
-  { name: 'tftpd-hpa', version: '5.2+20150808-1ubuntu7', arch: 'amd64',
+  { name: 'tftpd-hpa', version: '5.2+20150808-1ubuntu7', arch: 'amd64', absentFromImage: true,
     summary: 'HPA\'s tftp server', units: ['tftpd-hpa'], programFiles: ['/usr/sbin/in.tftpd'], files: ['/etc/default/tftpd-hpa'] },
   { name: 'traceroute', version: '1:2.1.0-2', arch: 'amd64',
     summary: 'Traces the route taken by packets over an IPv4/IPv6 network', },
   { name: 'tree', version: '2.0.2-1', arch: 'amd64',
     summary: 'displays an indented directory tree, in color', },
+  { name: 'ubuntu-advantage-tools', version: '38ubuntu0~22.04', arch: 'all',
+    summary: 'transitional dummy package for ubuntu-pro-client', depends: ['ubuntu-pro-client'] },
+  { name: 'ubuntu-pro-client', version: '38ubuntu0~22.04', arch: 'amd64',
+    summary: 'Management tools for Ubuntu Pro', files: ['/usr/lib/ubuntu-advantage/timer.py'] },
+  { name: 'ubuntu-release-upgrader-core', version: '1:22.04.21', arch: 'all',
+    summary: 'manage release upgrades', files: RELEASE_UPGRADER_FILES.map(({ path }) => path) },
   { name: 'ufw', version: '0.36.1-4ubuntu0.1', arch: 'all',
     summary: 'program for managing a Netfilter firewall', units: ['ufw'] },
+  { name: 'uidmap', version: '1:4.8.1-2ubuntu2.3', arch: 'amd64',
+    summary: 'programs to help use subuids', absentFromImage: true },
   { name: 'unattended-upgrades', version: '2.8ubuntu1', arch: 'all',
-    summary: 'automatic installation of security upgrades',
+    summary: 'automatic installation of security upgrades', units: ['unattended-upgrades'],
     files: [...UNATTENDED_UPGRADES_PACKAGE_FILES.map(([path]) => path), ...UNATTENDED_UPGRADES_MESSAGE_FILES.map(({ path }) => path)] },
   { name: 'unzip', version: '6.0-26ubuntu3', arch: 'amd64',
     summary: 'De-archiver for .zip files', },
@@ -390,13 +446,13 @@ const CATALOGUE: readonly PackageEntry[] = [
     summary: 'Vi IMproved - enhanced vi editor - compact version', },
   { name: 'vsftpd', version: '3.0.5-0ubuntu1', arch: 'amd64',
     summary: 'lightweight, efficient FTP server written for security', units: ['vsftpd'],
-    files: ['/etc/vsftpd.conf'] },
+    files: ['/etc/vsftpd.conf', '/etc/logrotate.d/vsftpd'] },
   { name: 'wamerican', version: '2020.12.07-2', arch: 'all',
     summary: 'American English dictionary words for /usr/share/dict', absentFromImage: true,
     programFiles: ['/usr/share/doc/wamerican/changelog.Debian.gz'] },
   { name: 'wget', version: '1.21.2-2ubuntu1', arch: 'amd64',
     summary: 'retrieves files from the web', },
-  { name: 'wireguard', version: '1.0.20210914-1ubuntu2', arch: 'all',
+  { name: 'wireguard', version: '1.0.20210914-1ubuntu2', arch: 'all', absentFromImage: true,
     summary: 'fast, modern, secure kernel VPN tunnel (metapackage)',
     depends: ['wireguard-tools'], },
   { name: 'wireguard-tools', version: '1.0.20210914-1ubuntu2', arch: 'amd64',
@@ -409,16 +465,10 @@ const CATALOGUE: readonly PackageEntry[] = [
     summary: 'Archiver for .zip files', },
 ];
 
-/**
- * `installed` n'est pas stocké : il est LU sur la machine. Un paquet est
- * présent quand cette image livre au moins une des commandes qu'il
- * fournit — c'est-à-dire quand quelque chose répond derrière son nom.
- * Deux écritures d'un même fait finiraient par se contredire, et c'est
- * exactement le défaut que cette table a déjà fermé une fois entre
- * `apt`, `dpkg` et `apt-cache`.
- */
+export const unitsOf = ({ units = [], dormantUnits = [] }: Pick<PackageEntry, 'units' | 'dormantUnits'>): readonly string[] => [...units, ...dormantUnits];
+
 export function packageIsInstalled(entry: PackageEntry): boolean {
-  return entry.absentFromImage !== true && packageProvides(entry.name).length > 0;
+  return entry.absentFromImage !== true;
 }
 
 /** Les commandes que ce paquet livre, LUES sur les commandes elles-mêmes. */

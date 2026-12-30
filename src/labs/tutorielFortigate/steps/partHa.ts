@@ -32,4 +32,5 @@ export const HA_STEPS: readonly TutorialStep[] = [
   host('ch19-ping-apres', 'PC-HA', 'ping -c 2 192.168.20.10', [/received, 0% packet loss/]),
   fortios('ch19-forcee', 'execute ha failover status', [/^failover status: set$/m], {}, 'FGT-A'),
   fortios('ch19-annulation', 'execute ha failover unset 1\ny\nexecute ha failover status', [/failover status: unset/], { advanceMs: HEARTBEAT_MS }, 'FGT-A'),
+  fortios('ch19-retour', 'get system ha status | grep Primary', [/Primary {5}: FGT-A/], { advanceMs: HEARTBEAT_MS }, 'FGT-A'),
 ];

@@ -19,18 +19,6 @@
   "command": "declare -A",
   "reason": "not reproduced yet, see TODO.md"
  },
- "91": {
-  "command": "fg",
-  "reason": "not reproduced yet, see TODO.md"
- },
- "92": {
-  "command": "bg",
-  "reason": "not reproduced yet, see TODO.md"
- },
- "93": {
-  "command": "fg %9",
-  "reason": "not reproduced yet, see TODO.md"
- },
  "136": {
   "command": "export -n",
   "reason": "not reproduced yet, see TODO.md"
@@ -49,14 +37,6 @@
  },
  "170": {
   "command": "tar tzf /tmp/w/a.txt",
-  "reason": "not reproduced yet, see TODO.md"
- },
- "184": {
-  "command": "split /tmp/w/nothere",
-  "reason": "quoting style: 13 older probes pin the opposite wording for the same message, see TODO.md"
- },
- "216": {
-  "command": "column /tmp/w/nothere",
   "reason": "not reproduced yet, see TODO.md"
  },
  "218": {
@@ -111,17 +91,9 @@
   "command": "mktemp /tmp/w/noX",
   "reason": "quoting style: 13 older probes pin the opposite wording for the same message, see TODO.md"
  },
- "263": {
-  "command": "mktemp /tmp/w/nodir/XXXX",
-  "reason": "quoting style: 13 older probes pin the opposite wording for the same message, see TODO.md"
- },
  "273": {
   "command": "nohup nosuchcommand",
   "reason": "not reproduced yet, see TODO.md"
- },
- "279": {
-  "command": "nice -n abc ls",
-  "reason": "quoting style: 13 older probes pin the opposite wording for the same message, see TODO.md"
  },
  "283": {
   "command": "env =x",
@@ -131,16 +103,8 @@
   "command": "users extra",
   "reason": "not reproduced yet, see TODO.md"
  },
- "291": {
-  "command": "who -z",
-  "reason": "not reproduced yet, see TODO.md"
- },
  "292": {
   "command": "w -z",
-  "reason": "not reproduced yet, see TODO.md"
- },
- "294": {
-  "command": "free -z",
   "reason": "not reproduced yet, see TODO.md"
  },
  "295": {
@@ -153,14 +117,6 @@
  },
  "307": {
   "command": "mount /dev/nosuch /mnt",
-  "reason": "not reproduced yet, see TODO.md"
- },
- "308": {
-  "command": "umount /nosuch",
-  "reason": "not reproduced yet, see TODO.md"
- },
- "309": {
-  "command": "umount",
   "reason": "not reproduced yet, see TODO.md"
  },
  "310": {
@@ -197,14 +153,6 @@
  },
  "338": {
   "command": "chattr",
-  "reason": "not reproduced yet, see TODO.md"
- },
- "340": {
-  "command": "getfacl /tmp/w/nothere",
-  "reason": "not reproduced yet, see TODO.md"
- },
- "341": {
-  "command": "setfacl",
   "reason": "not reproduced yet, see TODO.md"
  },
  "343": {

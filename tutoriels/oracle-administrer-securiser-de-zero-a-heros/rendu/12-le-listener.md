@@ -15,15 +15,15 @@ Son outil s'appelle `lsnrctl`, pour *listener control*. Demandons-lui comment il
 
 ```console
 oracle@srv-ora:~$ lsnrctl status
-LSNRCTL for Linux: Version 19.0.0.0.0 - Production on 28-DEC-2026 08:17:05
+LSNRCTL for Linux: Version 19.0.0.0.0 - Production on 28-DEC-2026 08:17:03
 
 Connecting to (DESCRIPTION=(ADDRESS=(PROTOCOL=TCP)(HOST=0.0.0.0)(PORT=1521)))
 STATUS of the LISTENER
 ------------------------
 Alias                     LISTENER
 Version                   TNSLSNR for Linux: Version 19.0.0.0.0 - Production
-Start Date                28-DEC-2026 08:05:00
-Uptime                    0 days 0 hr. 12 min. 5 sec
+Start Date                28-DEC-2026 08:17:03
+Uptime                    0 days 0 hr. 0 min. 0 sec
 Trace Level               off
 Security                  ON: Local OS Authentication
 SNMP                      OFF
@@ -118,7 +118,7 @@ Regardez l'adresse, après le `@` : `srv-ora/ORCL`. C'est la forme la plus simpl
 
 > utilisateur/mot_de_passe@**machine**:**port**/**service**
 
-Le port est facultatif quand c'est 1521. Et `SYS_CONTEXT` nous confirme que la base sait à qui elle parle : le nom de la machine, son adresse, et le service demandé. Nous nous en servirons beaucoup pour l'audit, au chapitre 27.
+Le port est facultatif quand c'est 1521. Et `SYS_CONTEXT` nous confirme que la base sait à qui elle parle : le nom de la machine, son adresse, et le service demandé. Nous nous en servirons beaucoup pour l'audit, au chapitre 41.
 
 ::: warning
 Taper le mot de passe dans la commande est pratique pour apprendre, et dangereux dans la vraie vie : il peut se lire dans l'historique du terminal et dans la liste des processus. Tapez plutôt `sqlplus karim@srv-ora/ORCL` et attendez qu'on vous le demande.
@@ -163,7 +163,7 @@ HOTEL =
   )
 EOF
 oracle@srv-ora:~$ tnsping hotel
-TNS Ping Utility for Linux: Version 19.0.0.0.0 - Production on 28-DEC-2026 08:17:05
+TNS Ping Utility for Linux: Version 19.0.0.0.0 - Production on 28-DEC-2026 08:17:03
 
 Used parameter files:
 /u01/app/oracle/product/19c/dbhome_1/network/admin/sqlnet.ora
@@ -183,7 +183,7 @@ L'alias s'utilise à la place de l'adresse :
 
 ```sqlplus
 oracle@srv-ora:~$ sqlplus karim/karim@hotel
-Last Successful login time: Mon Dec 28 2026 08:17:05 +00:00
+Last Successful login time: Mon Dec 28 2026 08:17:03 +00:00
 
 Connected to:
 Oracle Database 19c Enterprise Edition Release 19.0.0.0.0 - Production
@@ -252,7 +252,7 @@ Arrêtons le standard :
 
 ```console
 oracle@srv-ora:~$ lsnrctl stop
-LSNRCTL for Linux: Version 19.0.0.0.0 - Production on 28-DEC-2026 08:17:05
+LSNRCTL for Linux: Version 19.0.0.0.0 - Production on 28-DEC-2026 08:17:03
 
 Connecting to (DESCRIPTION=(ADDRESS=(PROTOCOL=TCP)(HOST=0.0.0.0)(PORT=1521)))
 The command completed successfully
@@ -279,7 +279,7 @@ C'est donc un diagnostic en deux coups de cuillère à pot : si ça marche sur l
 
 ```console
 oracle@srv-ora:~$ lsnrctl start
-LSNRCTL for Linux: Version 19.0.0.0.0 - Production on 28-DEC-2026 08:17:05
+LSNRCTL for Linux: Version 19.0.0.0.0 - Production on 28-DEC-2026 08:17:03
 
 Starting /u01/app/oracle/product/19c/dbhome_1/bin/tnslsnr: please wait...
 
@@ -293,7 +293,7 @@ STATUS of the LISTENER
 ------------------------
 Alias                     LISTENER
 Version                   TNSLSNR for Linux: Version 19.0.0.0.0 - Production
-Start Date                28-DEC-2026 08:17:05
+Start Date                28-DEC-2026 08:17:03
 Uptime                    0 days 0 hr. 0 min. 0 sec
 Trace Level               off
 Security                  ON: Local OS Authentication
@@ -359,7 +359,7 @@ PL/SQL procedure successfully completed.
 
 ```sqlplus
 user@pc-admin:~$ sqlplus karim/karim@srv-ora/reception
-Last Successful login time: Mon Dec 28 2026 08:17:05 +00:00
+Last Successful login time: Mon Dec 28 2026 08:17:03 +00:00
 
 Connected to:
 Oracle Database 19c Enterprise Edition Release 19.0.0.0.0 - Production
@@ -380,9 +380,9 @@ Le listener note tout ce qui passe. Son journal est rangé à côté de celui de
 
 ```console
 oracle@srv-ora:~$ grep establish /u01/app/oracle/diag/tnslsnr/srv-ora/listener/trace/listener.log | tail -n 3
-28-DEC-2026 08:17:05 * (CONNECT_DATA=(SERVICE_NAME=ORCL)(CID=(PROGRAM=sqlplus)(HOST=srv-ora)(USER=oracle))) * (ADDRESS=(PROTOCOL=tcp)(HOST=127.0.0.1)(PORT=41684)) * establish * ORCL * 0
-28-DEC-2026 08:17:05 * (CONNECT_DATA=(SERVICE_NAME=hotell)(CID=(PROGRAM=sqlplus)(HOST=srv-ora)(USER=oracle))) * (ADDRESS=(PROTOCOL=tcp)(HOST=127.0.0.1)(PORT=41686)) * establish * hotell * 12514
-28-DEC-2026 08:17:05 * (CONNECT_DATA=(SERVICE_NAME=reception)(CID=(PROGRAM=sqlplus)(HOST=pc-admin)(USER=user))) * (ADDRESS=(PROTOCOL=tcp)(HOST=192.168.60.100)(PORT=55860)) * establish * reception * 0
+28-DEC-2026 08:17:03 * (CONNECT_DATA=(SERVICE_NAME=ORCL)(CID=(PROGRAM=sqlplus)(HOST=srv-ora)(USER=oracle))) * (ADDRESS=(PROTOCOL=tcp)(HOST=127.0.1.1)(PORT=38108)) * establish * ORCL * 0
+28-DEC-2026 08:17:03 * (CONNECT_DATA=(SERVICE_NAME=hotell)(CID=(PROGRAM=sqlplus)(HOST=srv-ora)(USER=oracle))) * (ADDRESS=(PROTOCOL=tcp)(HOST=127.0.1.1)(PORT=38124)) * establish * hotell * 12514
+28-DEC-2026 08:17:03 * (CONNECT_DATA=(SERVICE_NAME=reception)(CID=(PROGRAM=sqlplus)(HOST=pc-admin)(USER=user))) * (ADDRESS=(PROTOCOL=tcp)(HOST=192.168.60.100)(PORT=51870)) * establish * reception * 0
 ```
 
 Pour chaque appel : la date, le service demandé, le programme et l'utilisateur, l'adresse d'origine, puis un code. `0` veut dire que tout s'est bien passé. Au milieu, vous reconnaissez notre faute de frappe : le service `hotell`, et le code `12514` au bout de la ligne. Un appel refusé laisse donc une trace, avec le nom de celui qui a essayé. Pour retrouver le vieux poste du bar qui cherche encore une base disparue depuis trois ans, il n'y a pas mieux.
@@ -416,7 +416,7 @@ COMPTA =
   )
 EOF
 oracle@srv-ora:~$ tnsping compta
-TNS Ping Utility for Linux: Version 19.0.0.0.0 - Production on 28-DEC-2026 08:17:05
+TNS Ping Utility for Linux: Version 19.0.0.0.0 - Production on 28-DEC-2026 08:17:03
 
 Used parameter files:
 /u01/app/oracle/product/19c/dbhome_1/network/admin/sqlnet.ora

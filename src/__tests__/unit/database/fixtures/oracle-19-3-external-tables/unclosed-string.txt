@@ -1,0 +1,80 @@
+ERROR:
+ORA-01756: quoted string not properly terminated
+
+
+ERROR:
+ORA-01756: quoted string not properly terminated
+
+
+ERROR:
+ORA-01756: quoted string not properly terminated
+
+
+ERROR:
+ORA-01756: quoted string not properly terminated
+
+
+ERROR:
+ORA-01756: quoted string not properly terminated
+
+
+create table zq (a number default 'x)
+                                  *
+ERROR at line 1:
+ORA-01756: quoted string not properly terminated
+
+
+alter session set nls_date_format = 'x
+                                    *
+ERROR at line 1:
+ORA-01756: quoted string not properly terminated
+
+
+ERROR:
+ORA-01756: quoted string not properly terminated
+
+
+drop table 'x
+           *
+ERROR at line 1:
+ORA-01756: quoted string not properly terminated
+
+
+explain plan for select 'x from dual
+                        *
+ERROR at line 1:
+ORA-01756: quoted string not properly terminated
+
+
+ERROR:
+ORA-01756: quoted string not properly terminated
+
+
+ERROR:
+ORA-01756: quoted string not properly terminated
+
+
+ERROR:
+ORA-01756: quoted string not properly terminated
+
+
+alter user system identified by 'x
+                                *
+ERROR at line 1:
+ORA-01756: quoted string not properly terminated
+
+
+alter system set open_cursors = 'x
+                                *
+ERROR at line 1:
+ORA-01756: quoted string not properly terminated
+
+
+ERROR:
+ORA-01756: quoted string not properly terminated
+
+
+ERROR:
+ORA-01756: quoted string not properly terminated
+
+

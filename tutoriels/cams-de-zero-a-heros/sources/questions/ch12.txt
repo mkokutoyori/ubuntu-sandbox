@@ -1,0 +1,13 @@
+# A10
+A restaurant serves real customers, but its owner mixes drug proceeds with the daily takings. What kind of entity is it?
++ A front company | Une activité réelle, qui sert de couverture à l'argent sale.
+- A shell company | Une société écran n'a pas d'activité réelle.
+- A shelf company | C'est une société inactive, créée d'avance et vendue pour son ancienneté.
+- A trust managed for a beneficiary | Un trust est une relation entre plusieurs rôles, pas un restaurant.
+
+# A10
+A customer is owned by a holding company, which is owned by another holding company. Who is the beneficial owner?
++ The natural person who ultimately owns or controls the chain | On remonte jusqu'à un être humain.
+- The first holding company that appears in the share register | Une personne morale n'est jamais bénéficiaire effectif.
+- The lawyer who incorporated both of the holding companies | L'avocat a rendu un service ; il ne possède pas la société pour autant.
+- The employee who has authority to sign payment orders | Un pouvoir de signature n'est pas un contrôle ultime.

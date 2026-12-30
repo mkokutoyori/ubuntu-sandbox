@@ -6,6 +6,8 @@
  * reglage du livre IPsec manquaient : `no set security-association lifetime seconds`, `no proposal` d'une police IKEv2,
  * `undo sa duration time-based`, et `dpd idle-time` / `dpd retry-limit`, les mots que `display ike peer verbose` affiche deja, dont la
  * configuration ne gardait rien.
+ * `set security-association lifetime kilobytes` d'une crypto map etait refuse d'un caret (Cisco, IOS Security Command Reference, crypto
+ * ipsec security-association lifetime : la forme de l'entree prime sur la globale) ; cas ajoute, il tombe sur ses sources d'avant.
  * Avant correctif (git stash), 7 des 8 cas tombent ; passe dans les deux etats : le TEMOIN sans plafond.
  */
 import { beforeEach, describe, expect, it } from 'vitest';
@@ -94,6 +96,14 @@ describe('what a crypto setting takes, its undo form gives back', () => {
     await type(cisco, 'enable', 'configure terminal', 'crypto map M 10 ipsec-isakmp', 'set security-association lifetime seconds 600',
       'no set security-association lifetime seconds', 'end');
     expect(await type(cisco, 'show running-config | section crypto map')).not.toMatch(/lifetime/);
+  });
+
+  it('set security-association lifetime kilobytes holds in the crypto map, and its no form restores the default', async () => {
+    await type(cisco, 'enable', 'configure terminal', 'crypto map M 10 ipsec-isakmp', 'set security-association lifetime kilobytes 2560', 'end');
+    expect(await type(cisco, 'show running-config | section crypto map')).toMatch(/^ set security-association lifetime kilobytes 2560$/m);
+    expect(await type(cisco, 'show crypto map')).toContain('Security association lifetime: 2560 kilobytes/3600 seconds');
+    await type(cisco, 'configure terminal', 'crypto map M 10 ipsec-isakmp', 'no set security-association lifetime kilobytes', 'end');
+    expect(await type(cisco, 'show crypto map')).toContain('Security association lifetime: 4608000 kilobytes/3600 seconds');
   });
 
   it('no proposal in an IKEv2 policy', async () => {

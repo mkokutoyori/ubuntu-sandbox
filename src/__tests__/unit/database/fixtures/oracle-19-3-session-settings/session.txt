@@ -1,0 +1,480 @@
+
+Session modifiee.
+
+select sysdate>date '2000-01-01' x from dual
+              *
+ERREUR a la ligne 1 :
+ORA-00923: mot-cle FROM absent a l'emplacement prevu
+
+
+
+SYSD M
+---- ------------------------------------
+2026 Decembre
+
+alter session set nls_language=american zorg=1
+                                        *
+ERREUR a la ligne 1 :
+ORA-02248: option selectionnee pour ALTER SESSION non valide
+
+
+alter session set nls_language=american zorg
+                                        *
+ERREUR a la ligne 1 :
+ORA-02248: option selectionnee pour ALTER SESSION non valide
+
+
+alter session set nls_language=american 5
+                                        *
+ERREUR a la ligne 1 :
+ORA-00922: option erronee ou absente
+
+
+alter session set nls_date_format='DD-MON-RR' , nls_language=american
+                                              *
+ERREUR a la ligne 1 :
+ORA-00922: option erronee ou absente
+
+
+
+Session altered.
+
+ERROR:
+ORA-00068: invalid value 300 for parameter optimizer_index_caching, must be between 0 and 100
+
+
+
+NAME					 VALUE
+---------------------------------------- --------------------
+optimizer_index_cost_adj		 50
+optimizer_index_caching 		 0
+
+alter session set optimizer_index_cost_adj
+                                         *
+ERROR at line 1:
+ORA-00927: missing equal sign
+
+
+alter session set optimizer_index_cost_adj=
+                                          *
+ERROR at line 1:
+ORA-02017: integer value required
+
+
+alter session set optimizer_index_cost_adj 5
+                                           *
+ERROR at line 1:
+ORA-00927: missing equal sign
+
+
+alter session set zorg=5
+                  *
+ERROR at line 1:
+ORA-02248: invalid option for ALTER SESSION
+
+
+alter session set skip_unusable_indexes=true hash_area_size=-3
+                                                            *
+ERROR at line 1:
+ORA-02017: integer value required
+
+
+
+Session altered.
+
+
+Session altered.
+
+
+Session altered.
+
+
+SESSIONTIMEZONE
+--------------------
++02:00
+
+
+Session altered.
+
+
+Session altered.
+
+ERROR:
+ORA-02097: parameter cannot be modified because specified value is invalid
+ORA-04017: invalid value ZORG (length = 4) for parameter MAX_DUMP_FILE_SIZE
+
+
+
+Session altered.
+
+
+Session altered.
+
+
+Session altered.
+
+ERROR:
+ORA-00096: invalid value zorg for parameter optimizer_mode, must be from among first_rows_1000, first_rows_100, first_rows_10, first_rows_1, first_rows, all_rows, choose, rule
+
+
+
+Session altered.
+
+
+Session altered.
+
+alter session set db_file_multiblock_read_count=99999999999
+                                                *
+ERROR at line 1:
+ORA-02017: integer value required
+
+
+
+Session altered.
+
+
+Session altered.
+
+
+Session altered.
+
+
+Session altered.
+
+alter session set sql_trace=maybe
+                            *
+ERROR at line 1:
+ORA-00922: missing or invalid option
+
+
+alter session set processes=100
+                  *
+ERROR at line 1:
+ORA-02095: specified initialization parameter cannot be modified
+
+
+alter session set shared_pool_size=100
+                  *
+ERROR at line 1:
+ORA-02096: specified initialization parameter is not modifiable with this option
+
+
+alter session set optimizer_index_cost_adj = 100 comment='x'
+                                                 *
+ERROR at line 1:
+ORA-00922: missing or invalid option
+
+
+alter session set optimizer_index_cost_adj = 100 scope=memory
+                                                 *
+ERROR at line 1:
+ORA-02248: invalid option for ALTER SESSION
+
+
+ERROR:
+ORA-00068: invalid value 101 for parameter parallel_min_percent, must be between 0 and 100
+
+
+ERROR:
+ORA-00068: invalid value 4 for parameter plsql_optimize_level, must be between 0 and 3
+
+
+ERROR:
+ORA-00068: invalid value 1000001 for parameter ddl_lock_timeout, must be between 0 and 1000000
+
+
+
+Session altered.
+
+alter session set optimizer_mode=
+                                *
+ERROR at line 1:
+ORA-00921: unexpected end of SQL command
+
+
+alter session set nls_language=
+                              *
+ERROR at line 1:
+ORA-00921: unexpected end of SQL command
+
+
+ERROR:
+ORA-12705: Cannot access NLS data files or invalid environment specified
+
+
+ERROR:
+ORA-12705: Cannot access NLS data files or invalid environment specified
+
+
+ERROR:
+ORA-12705: Cannot access NLS data files or invalid environment specified
+
+
+alter session set current_schema=
+                                *
+ERROR at line 1:
+ORA-02421: missing or invalid schema authorization identifier
+
+
+ERROR:
+ORA-01435: user does not exist
+
+
+alter session set current_schema='SYSTEM'
+                                 *
+ERROR at line 1:
+ORA-02421: missing or invalid schema authorization identifier
+
+
+alter session set time_zone=
+                           *
+ERROR at line 1:
+ORA-02248: invalid option for ALTER SESSION
+
+
+alter session set time_zone=5
+                            *
+ERROR at line 1:
+ORA-02248: invalid option for ALTER SESSION
+
+
+
+Session altered.
+
+
+Session altered.
+
+alter session set time_zone
+                          *
+ERROR at line 1:
+ORA-00927: missing equal sign
+
+
+alter session set events
+                       *
+ERROR at line 1:
+ORA-02246: missing EVENTS text
+
+
+alter session set events 5
+                         *
+ERROR at line 1:
+ORA-02246: missing EVENTS text
+
+
+
+Session altered.
+
+alter session set isolation_level=zorg
+                                  *
+ERROR at line 1:
+ORA-02183: valid options: ISOLATION_LEVEL { SERIALIZABLE | READ COMMITTED }
+
+
+alter session set isolation_level
+                                *
+ERROR at line 1:
+ORA-00927: missing equal sign
+
+
+ERROR:
+ORA-08178: illegal SERIALIZABLE clause specified for user INTERNAL
+
+
+alter session set nls_zorg=5
+*
+ERROR at line 1:
+ORA-00922: missing or invalid option
+
+
+
+Session altered.
+
+alter session set constraints=zorg
+                              *
+ERROR at line 1:
+ORA-00905: missing keyword
+
+
+alter session set constraints deferred
+                              *
+ERROR at line 1:
+ORA-00927: missing equal sign
+
+
+
+Session altered.
+
+alter session set nls_date_format='YYYY' processes=5
+                                         *
+ERROR at line 1:
+ORA-02095: specified initialization parameter cannot be modified
+
+
+ERROR:
+ORA-00096: invalid value ZORG for parameter optimizer_mode, must be from among first_rows_1000, first_rows_100, first_rows_10, first_rows_1, first_rows, all_rows, choose, rule
+
+
+
+SYSDATE
+---------
+25-DEC-26
+
+
+Session altered.
+
+alter session set nls_date_format='YYYY' select
+                                         *
+ERROR at line 1:
+ORA-00922: missing or invalid option
+
+
+alter session set select=5
+                  *
+ERROR at line 1:
+ORA-00922: missing or invalid option
+
+
+alter session set 5=5
+                  *
+ERROR at line 1:
+ORA-00922: missing or invalid option
+
+
+alter session set optimizer_mode=all_rows, statistics_level=all
+                                         *
+ERROR at line 1:
+ORA-00922: missing or invalid option
+
+
+alter session set open_cursors=5
+                  *
+ERROR at line 1:
+ORA-02096: specified initialization parameter is not modifiable with this option
+
+
+alter session set undo_tablespace=zorg
+                  *
+ERROR at line 1:
+ORA-02096: specified initialization parameter is not modifiable with this option
+
+
+alter session set skip_unusable_indexes=
+                                       *
+ERROR at line 1:
+ORA-00922: missing or invalid option
+
+
+alter session set sql_trace
+                          *
+ERROR at line 1:
+ORA-00922: missing or invalid option
+
+
+alter session set max_dump_file_size=
+                                    *
+ERROR at line 1:
+ORA-00921: unexpected end of SQL command
+
+
+
+Session altered.
+
+ERROR:
+ORA-02097: parameter cannot be modified because specified value is invalid
+ORA-04017: invalid value 5Z (length = 2) for parameter MAX_DUMP_FILE_SIZE
+
+
+
+Session altered.
+
+alter session set max_dump_file_size=5M
+                                      *
+ERROR at line 1:
+ORA-02248: invalid option for ALTER SESSION
+
+
+ERROR:
+ORA-02097: parameter cannot be modified because specified value is invalid
+ORA-04017: invalid value -5 (length = 2) for parameter MAX_DUMP_FILE_SIZE
+
+
+alter session set tracefile_identifier=
+                                      *
+ERROR at line 1:
+ORA-00921: unexpected end of SQL command
+
+
+
+Session altered.
+
+ERROR:
+ORA-00096: invalid value 5 for parameter workarea_size_policy, must be from among AUTO, MANUAL
+
+
+
+Session altered.
+
+ERROR:
+ORA-00096: invalid value ZORG for parameter optimizer_features_enable, must be from among 19.1.0.1, 19.1.0, 18.1.0, 12.2.0.1, 12.1.0.2, 12.1.0.1, 11.2.0.4, 11.2.0.3, 11.2.0.2, 11.2.0.1, 11.1.0.7, 11.1.0.6, 10.2.0.5, 10.2.0.4, 10.2.0.3, 10.2.0.2,
+10.2.0.1, 10.1.0.5, 10.1.0.4, 10.1.0.3, 10.1.0, 9.2.0.8, 9.2.0, 9.0.1, 9.0.0, 8.1.7, 8.1.6, 8.1.5, 8.1.4, 8.1.3, 8.1.0, 8.0.7, 8.0.6, 8.0.5, 8.0.4, 8.0.3, 8.0.0
+
+
+
+Session altered.
+
+
+Session altered.
+
+ERROR:
+ORA-00096: invalid value ZORG for parameter plsql_code_type, must be from among NATIVE, INTERPRETED
+
+
+ERROR:
+ORA-02097: parameter cannot be modified because specified value is invalid
+ORA-43751: invalid  value for parameter commit_logging
+
+
+ERROR:
+ORA-00096: invalid value ZORG for parameter result_cache_mode, must be from among FORCE, MANUAL, AUTO
+
+
+
+Session altered.
+
+
+NAME				     TYPE	 VALUE
+------------------------------------ ----------- ------------------------------
+ddl_lock_timeout		     integer	 6
+
+Session altered.
+
+
+Session altered.
+
+alter session set optimizer_index_cost_adj=+5
+                                           *
+ERROR at line 1:
+ORA-02017: integer value required
+
+
+ERROR:
+ORA-01882: timezone region not found
+
+
+ERROR:
+ORA-01874: time zone hour must be between -15 and 15
+
+
+
+SYSDATE
+---------
+25-DEC-26
+
+ERROR:
+ORA-00096: invalid value ZORG for parameter recyclebin, must be from among off, on
+
+
+
+Session altered.
+

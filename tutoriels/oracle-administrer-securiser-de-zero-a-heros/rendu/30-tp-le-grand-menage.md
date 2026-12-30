@@ -169,4 +169,4 @@ Paul Roche                  104 05-MAR-27          2
 Le ménage des droits n'est pas un grand soir, c'est une habitude. Les droits s'accumulent d'eux-mêmes, un par un, toujours pour une bonne raison.
 :::
 
-Le lab `labs/04-comptes-en-ordre.json` contient la base dans l'état où nous la laissons. Les portes sont bien gardées. Mais que se passe-t-il si quelqu'un, qui a le droit d'entrer, regarde ce qu'il ne devrait pas voir ? Karim voit toujours les numéros de carte… C'est le sujet de la partie suivante.
+Le lab `labs/chapitre-31.json` contient la base dans l'état où nous la laissons. Les portes sont bien gardées. Mais que se passe-t-il si quelqu'un, qui a le droit d'entrer, regarde ce qu'il ne devrait pas voir ? Karim voit toujours les numéros de carte… C'est le sujet de la partie suivante.

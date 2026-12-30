@@ -13,6 +13,7 @@ export interface LegacyServerHello {
     readonly alpn?: string;
     readonly ecPointFormats?: readonly string[];
     readonly extendedMasterSecret?: boolean;
+    readonly encryptThenMac?: boolean;
     readonly renegotiationInfo?: string;
     readonly sessionTicket?: boolean;
     readonly statusRequest?: boolean;
@@ -27,19 +28,22 @@ export interface LegacyCertificate {
 
 export type KeyExchangeParams =
   | { readonly type: 'ecdh'; readonly group: string; readonly publicKey: string }
-  | { readonly type: 'dh'; readonly p: string; readonly g: string; readonly ys: string };
+  | { readonly type: 'dh'; readonly p: string; readonly g: string; readonly ys: string }
+  | { readonly type: 'none' };
 
 export interface ServerKeyExchange {
   readonly kind: 'server_key_exchange';
+  readonly pskHint?: string;
   readonly params: KeyExchangeParams;
-  readonly signatureAlgorithm: string;
-  readonly signature: string;
+  readonly signatureAlgorithm?: string;
+  readonly signature?: string;
 }
 
 export interface LegacyCertificateRequest {
   readonly kind: 'legacy_certificate_request';
   readonly certificateTypes: readonly string[];
   readonly signatureAlgorithms: readonly string[];
+  readonly certificateAuthorities?: readonly string[];
 }
 
 export interface ServerHelloDone {
@@ -48,10 +52,12 @@ export interface ServerHelloDone {
 
 export interface ClientKeyExchange {
   readonly kind: 'client_key_exchange';
+  readonly pskIdentity?: string;
   readonly exchange:
     | { readonly type: 'ecdh'; readonly publicKey: string }
     | { readonly type: 'dh'; readonly yc: string }
-    | { readonly type: 'rsa'; readonly encryptedPreMasterSecret: string };
+    | { readonly type: 'rsa'; readonly encryptedPreMasterSecret: string }
+    | { readonly type: 'none' };
 }
 
 export interface LegacyCertificateVerify {

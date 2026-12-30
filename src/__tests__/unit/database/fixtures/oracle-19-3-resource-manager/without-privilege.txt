@@ -1,0 +1,277 @@
+
+User created.
+
+
+Grant succeeded.
+
+BEGIN dbms_resource_manager.create_pending_area; END;
+
+*
+ERROR at line 1:
+ORA-56713: insufficient Resource Manager privileges
+ORA-06512: at "SYS.DBMS_RMIN", line 6
+ORA-06512: at "SYS.DBMS_RESOURCE_MANAGER", line 642
+ORA-06512: at line 1
+
+
+BEGIN dbms_resource_manager.clear_pending_area; END;
+
+*
+ERROR at line 1:
+ORA-56713: insufficient Resource Manager privileges
+ORA-06512: at "SYS.DBMS_RMIN", line 6
+ORA-06512: at "SYS.DBMS_RESOURCE_MANAGER", line 652
+ORA-06512: at line 1
+
+
+BEGIN dbms_resource_manager.validate_pending_area; END;
+
+*
+ERROR at line 1:
+ORA-56713: insufficient Resource Manager privileges
+ORA-06512: at "SYS.DBMS_RMIN", line 6
+ORA-06512: at "SYS.DBMS_RESOURCE_MANAGER", line 662
+ORA-06512: at line 1
+
+
+BEGIN dbms_resource_manager.submit_pending_area; END;
+
+*
+ERROR at line 1:
+ORA-56713: insufficient Resource Manager privileges
+ORA-06512: at "SYS.DBMS_RMIN", line 6
+ORA-06512: at "SYS.DBMS_RESOURCE_MANAGER", line 672
+ORA-06512: at line 1
+
+
+BEGIN dbms_resource_manager.create_consumer_group('A','B'); END;
+
+*
+ERROR at line 1:
+ORA-56713: insufficient Resource Manager privileges
+ORA-06512: at "SYS.DBMS_RMIN", line 6
+ORA-06512: at "SYS.DBMS_RESOURCE_MANAGER", line 154
+ORA-06512: at line 1
+
+
+BEGIN dbms_resource_manager.update_consumer_group('A','B'); END;
+
+*
+ERROR at line 1:
+ORA-56713: insufficient Resource Manager privileges
+ORA-06512: at "SYS.DBMS_RMIN", line 6
+ORA-06512: at "SYS.DBMS_RESOURCE_MANAGER", line 193
+ORA-06512: at line 1
+
+
+BEGIN dbms_resource_manager.delete_consumer_group('A'); END;
+
+*
+ERROR at line 1:
+ORA-56713: insufficient Resource Manager privileges
+ORA-06512: at "SYS.DBMS_RMIN", line 6
+ORA-06512: at "SYS.DBMS_RESOURCE_MANAGER", line 219
+ORA-06512: at line 1
+
+
+BEGIN dbms_resource_manager.create_plan('A','B'); END;
+
+*
+ERROR at line 1:
+ORA-56713: insufficient Resource Manager privileges
+ORA-06512: at "SYS.DBMS_RMIN", line 6
+ORA-06512: at "SYS.DBMS_RESOURCE_MANAGER", line 23
+ORA-06512: at line 1
+
+
+BEGIN dbms_resource_manager.update_plan('A','B'); END;
+
+*
+ERROR at line 1:
+ORA-56713: insufficient Resource Manager privileges
+ORA-06512: at "SYS.DBMS_RMIN", line 6
+ORA-06512: at "SYS.DBMS_RESOURCE_MANAGER", line 82
+ORA-06512: at line 1
+
+
+BEGIN dbms_resource_manager.delete_plan('A'); END;
+
+*
+ERROR at line 1:
+ORA-56713: insufficient Resource Manager privileges
+ORA-06512: at "SYS.DBMS_RMIN", line 6
+ORA-06512: at "SYS.DBMS_RESOURCE_MANAGER", line 119
+ORA-06512: at line 1
+
+
+BEGIN dbms_resource_manager.delete_plan_cascade('A'); END;
+
+*
+ERROR at line 1:
+ORA-56713: insufficient Resource Manager privileges
+ORA-06512: at "SYS.DBMS_RMIN", line 6
+ORA-06512: at "SYS.DBMS_RESOURCE_MANAGER", line 135
+ORA-06512: at line 1
+
+
+BEGIN dbms_resource_manager.create_simple_plan('A','B',10); END;
+
+*
+ERROR at line 1:
+ORA-56713: insufficient Resource Manager privileges
+ORA-06512: at "SYS.DBMS_RMIN", line 6
+ORA-06512: at "SYS.DBMS_RESOURCE_MANAGER", line 652
+ORA-06512: at "SYS.DBMS_RESOURCE_MANAGER", line 1174
+ORA-56713: insufficient Resource Manager privileges
+ORA-06512: at "SYS.DBMS_RMIN", line 6
+ORA-06512: at "SYS.DBMS_RESOURCE_MANAGER", line 862
+ORA-06512: at line 1
+
+
+BEGIN dbms_resource_manager.create_plan_directive('A','B','C'); END;
+
+*
+ERROR at line 1:
+ORA-56713: insufficient Resource Manager privileges
+ORA-06512: at "SYS.DBMS_RMIN", line 6
+ORA-06512: at "SYS.DBMS_RESOURCE_MANAGER", line 335
+ORA-06512: at line 1
+
+
+BEGIN dbms_resource_manager.update_plan_directive('A','B','C'); END;
+
+*
+ERROR at line 1:
+ORA-56713: insufficient Resource Manager privileges
+ORA-06512: at "SYS.DBMS_RMIN", line 6
+ORA-06512: at "SYS.DBMS_RESOURCE_MANAGER", line 451
+ORA-06512: at line 1
+
+
+BEGIN dbms_resource_manager.delete_plan_directive('A','B'); END;
+
+*
+ERROR at line 1:
+ORA-56713: insufficient Resource Manager privileges
+ORA-06512: at "SYS.DBMS_RMIN", line 6
+ORA-06512: at "SYS.DBMS_RESOURCE_MANAGER", line 514
+ORA-06512: at line 1
+
+
+BEGIN dbms_resource_manager.set_consumer_group_mapping('ORACLE_USER','ZMV','A'); END;
+
+*
+ERROR at line 1:
+ORA-56713: insufficient Resource Manager privileges
+ORA-06512: at "SYS.DBMS_RMIN", line 6
+ORA-06512: at "SYS.DBMS_RESOURCE_MANAGER", line 537
+ORA-06512: at line 1
+
+
+BEGIN dbms_resource_manager.set_consumer_group_mapping_pri(1,2,3,4,5,6,7,8); END;
+
+      *
+ERROR at line 1:
+ORA-06550: line 1, column 7:
+PLS-00306: wrong number or types of arguments in call to 'SET_CONSUMER_GROUP_MAPPING_PRI'
+ORA-06550: line 1, column 7:
+PL/SQL: Statement ignored
+
+
+BEGIN dbms_resource_manager.set_initial_consumer_group('ZMV','A'); END;
+
+*
+ERROR at line 1:
+ORA-56713: insufficient Resource Manager privileges
+ORA-06512: at "SYS.DBMS_RMIN", line 6
+ORA-06512: at "SYS.DBMS_RESOURCE_MANAGER", line 686
+ORA-06512: at line 1
+
+
+BEGIN dbms_resource_manager.switch_consumer_group_for_sess(1,1,'A'); END;
+
+*
+ERROR at line 1:
+ORA-56713: insufficient Resource Manager privileges
+ORA-06512: at "SYS.DBMS_RMIN", line 6
+ORA-06512: at "SYS.DBMS_RESOURCE_MANAGER", line 754
+ORA-06512: at line 1
+
+
+BEGIN dbms_resource_manager.switch_consumer_group_for_user('ZMV','A'); END;
+
+*
+ERROR at line 1:
+ORA-56713: insufficient Resource Manager privileges
+ORA-06512: at "SYS.DBMS_RMIN", line 6
+ORA-06512: at "SYS.DBMS_RESOURCE_MANAGER", line 734
+ORA-06512: at line 1
+
+
+BEGIN dbms_resource_manager.switch_plan('A'); END;
+
+*
+ERROR at line 1:
+ORA-01031: insufficient privileges
+ORA-06512: at "SYS.DBMS_RESOURCE_MANAGER", line 789
+ORA-06512: at "SYS.DBMS_SQL", line 1721
+ORA-06512: at "SYS.DBMS_RESOURCE_MANAGER", line 783
+ORA-06512: at line 1
+
+
+BEGIN dbms_resource_manager.calibrate_io(1,1); END;
+
+      *
+ERROR at line 1:
+ORA-06550: line 1, column 7:
+PLS-00306: wrong number or types of arguments in call to 'CALIBRATE_IO'
+ORA-06550: line 1, column 7:
+PL/SQL: Statement ignored
+
+
+BEGIN dbms_resource_manager_privs.grant_switch_consumer_group('ZMV','A',false); END;
+
+*
+ERROR at line 1:
+ORA-29368: consumer group A does not exist
+ORA-06512: at "SYS.DBMS_RMIN", line 36
+ORA-06512: at "SYS.DBMS_RMIN", line 85
+ORA-06512: at "SYS.DBMS_RESOURCE_MANAGER_PRIVS", line 96
+ORA-06512: at line 1
+
+
+BEGIN dbms_resource_manager_privs.revoke_switch_consumer_group('ZMV','A'); END;
+
+*
+ERROR at line 1:
+ORA-29368: consumer group A does not exist
+ORA-06512: at "SYS.DBMS_RMIN", line 36
+ORA-06512: at "SYS.DBMS_RMIN", line 85
+ORA-06512: at "SYS.DBMS_RESOURCE_MANAGER_PRIVS", line 114
+ORA-06512: at line 1
+
+
+BEGIN dbms_resource_manager_privs.grant_system_privilege('ZMV'); END;
+
+      *
+ERROR at line 1:
+ORA-06550: line 1, column 7:
+PLS-00306: wrong number or types of arguments in call to 'GRANT_SYSTEM_PRIVILEGE'
+ORA-06550: line 1, column 7:
+PL/SQL: Statement ignored
+
+
+BEGIN dbms_resource_manager_privs.revoke_system_privilege('ZMV'); END;
+
+*
+ERROR at line 1:
+ORA-01031: insufficient privileges
+ORA-06512: at "SYS.DBMS_RMIN", line 36
+ORA-06512: at "SYS.DBMS_RMIN", line 85
+ORA-06512: at "SYS.DBMS_RESOURCE_MANAGER_PRIVS", line 67
+ORA-06512: at line 1
+
+
+
+User dropped.
+

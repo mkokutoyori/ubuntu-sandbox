@@ -11,6 +11,7 @@
  *   - Boot: Cisco IOS C3560 format
  */
 
+import { errDisabledMessage, errRecoverMessage } from '@/network/errdisable/errdisableMessages';
 import { ciscoSshIdentification } from '@/network/protocols/ssh/serverIdentification';
 import { DeviceType, EthernetFrame, ETHERTYPE_IPV4, ETHERTYPE_ARP, IPv4Packet, IPAddress, MACAddress, SubnetMask } from '../core/types';
 import type { ARPPacket } from '../core/types';
@@ -25,7 +26,9 @@ import type { ISwitchShell } from './shells/ISwitchShell';
 import { C3560_SOFTWARE, CISCO_COPYRIGHT, ciscoSoftwareDescriptor, type CiscoSoftwareIdentity } from './shells/cisco/CiscoPlatform';
 import { effectiveIosSshAlgorithms, iosSshClientProfile, iosSshTransportPolicy } from './router/security/CiscoSshAlgorithms';
 import type { SshClientProfile } from '../protocols/ssh/SshClientProfile';
-import type { SshHostKey, SshKeyAlgorithm } from '../protocols/ssh/SshHostKey';
+import type { SshHostKey } from '../protocols/ssh/SshHostKey';
+import type { DeviceHostKeySpec } from '../protocols/ssh/server/DeviceHostKey';
+import { rsaHostKeySpecOf } from './router/pki/KeyFamilies';
 import type { SshTransportPolicy } from '../protocols/ssh/server/ISshServerContext';
 import { CiscoSwitchShell } from './shells/CiscoSwitchShell';
 import { CdpAgent } from '../cdp/CdpAgent';
@@ -61,8 +64,9 @@ import { simulationNowMs } from '../core/SystemClock';
 import { getSecurityConfig } from './shells/cisco/CiscoSecurityCommands';
 import type { RouterSftpSource } from '../protocols/ssh/sftp/RouterSftpFileSystem';
 import { ciscoSftpSource } from './shells/cisco/CiscoSftpSource';
+import { ciscoShortInterfaceName } from './shells/cisco/CiscoCommonShow';
 import type { SshServerConfig } from '../protocols/ssh/server/ISshServerContext';
-import { RouterDebugService } from './router/diag/RouterDebugService';
+import { RouterDebugService, toCiscoMac } from './router/diag/RouterDebugService';
 import { ArchiveService } from './router/archive/ArchiveService';
 
 const EVPN_DUPLICATE_MAX_MOVES = 5;
@@ -450,13 +454,14 @@ export class CiscoSwitch extends Switch {
       resolveIngressVlan: (p: string) => this.resolveSnoopingVlan(p),
       isTrunkPort: (p: string) => this._vtpIsTrunkPort(p),
     }, () => this.getBus(), () => this.getScheduler());
-    this.syslogAgent = new SyslogAgent(hostBase, () => this.getBus());
+    this.syslogAgent = new SyslogAgent({ ...hostBase, getPort: (n: string) => this.layerThreePort(n) }, () => this.getBus());
     this.dot1xAgent = new Dot1xAgent({
       ...hostBase,
       onDot1xPortAuthorized: (p, authorized) => this.applyDot1xAuth(p, authorized),
     }, () => this.getBus(), () => this.getScheduler());
     this.errdisableAgent = new ErrdisableAgent({
       id: this.id, name: this.name, getPort: (n: string) => this.getPort(n),
+      isPortErrDisabled: (n: string) => this.isPortErrDisabled(n),
     }, () => this.getBus(), () => this.getScheduler());
     this.agents.registerAll(
       this.errdisableAgent, this.cdpAgent, this.lldpAgent, this.dtpAgent, this.stpAgent,
@@ -523,6 +528,21 @@ export class CiscoSwitch extends Switch {
     return selectBundleMember(membres, frame, methode);
   }
 
+  protected override shareAggregate(first: string, second: string): boolean {
+    const aggregate = this.bundledInto(first);
+    return aggregate !== undefined && aggregate === this.bundledInto(second);
+  }
+
+  protected override macMoveMessage(mac: string, vlan: number, from: string, to: string): string {
+    return `Host ${toCiscoMac(mac)} in vlan ${vlan} is flapping between port ${ciscoShortInterfaceName(from)} and port ${ciscoShortInterfaceName(to)}`;
+  }
+
+  protected override logicalPortOf(portName: string): string { return this.bundledInto(portName) ?? portName; }
+
+  bundledInto(portName: string): string | undefined {
+    return this.getStpBundleGroup(portName)?.groupKey;
+  }
+
   private getStpBundleGroup(portName: string): { groupKey: string; members: string[] } | undefined {
     const info = this.lacpAgent.getPortInfo(portName);
     if (!info || !info.bundled) return undefined;
@@ -549,8 +569,8 @@ export class CiscoSwitch extends Switch {
     if (p) p.setUp(false);
     this.setSTPState(portName, 'disabled');
     this.bpduGuardErrDisabled.set(portName, this.stpAgent.nowMs());
-    Logger.warn(this.id, 'stp:bpduguard',
-      `${this.name}: bpduguard error detected on ${portName}, putting ${portName} in err-disable state`);
+    Logger.warn(this.id, 'pm:bpduguard',
+      errDisabledMessage('bpduguard', portName));
     this.getBus().publish({
       topic: 'stp.errdisable.changed',
       payload: {
@@ -600,7 +620,7 @@ export class CiscoSwitch extends Switch {
     const p = this.getPort(portName);
     if (p) p.setUp(true);
     Logger.warn(this.id, 'pm:err-recover',
-      `Attempting to recover from bpduguard err-disable state on ${portName}`);
+      errRecoverMessage('bpduguard', portName));
     this.getBus().publish({
       topic: 'stp.errdisable.changed',
       payload: {
@@ -749,6 +769,8 @@ export class CiscoSwitch extends Switch {
   getIgmpSnoopingAgent(): IgmpSnoopingAgent { return this.igmpSnoopingAgent; }
   getPimSnoopingAgent(): PimSnoopingAgent { return this.pimSnoopingAgent; }
   getSyslogAgent(): SyslogAgent { return this.syslogAgent; }
+
+  protected override accessVlanChanged(portName: string): void { this.stpAgent?.onAccessVlanChanged(portName); }
   getDot1xAgent(): Dot1xAgent { return this.dot1xAgent; }
 
   override setSwitchportMode(portName: string, mode: SwitchportMode): boolean {
@@ -855,8 +877,8 @@ export class CiscoSwitch extends Switch {
     return { chiffrement: effective.encryption[0], hmac: effective.mac[0] };
   }
 
-  protected override sshHostKeySpec(): { algorithm: SshKeyAlgorithm; bits?: number } {
-    return { algorithm: 'ssh-rsa', bits: getSecurityConfig(this).cryptoKeys[0]?.modulus };
+  protected override sshHostKeySpec(): DeviceHostKeySpec {
+    return rsaHostKeySpecOf(this.getHostname(), getSecurityConfig(this).sshKeyPair());
   }
 
   getBootSequence(): string {

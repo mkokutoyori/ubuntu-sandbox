@@ -24,7 +24,7 @@ function* fatal(message: string): KeygenDialogue {
 
 function loadKrl(host: SshKeygenHost, path: string): { krl: KeyRevocationList } | { error: string } {
   const text = host.store.read(path);
-  if (text === null) return { error: `Unable to load KRL ${path}: ${NO_SUCH_FILE}` };
+  if (text === null) return { error: `Unable to load KRL ${path}: ${host.store.readFailure(path)}` };
   const parsed = KeyRevocationList.parse(fileTextToBytes(text));
   if (parsed.ok === false) return { error: `${parsed.logs.map((line) => `${line}\n`).join('')}Invalid KRL file ${path}: ${LOAD_FAILURES[parsed.failure]}` };
   return { krl: parsed.krl };
@@ -125,7 +125,7 @@ export function* generateRevocationListDialogue(request: KeygenRequest, host: Ss
   if (request.comment !== undefined) krl.comment = request.comment;
   for (const specification of request.operands) {
     const text = specification === '-' ? host.stdin ?? '' : host.store.read(specification);
-    if (text === null) return yield* fatal(`fopen ${specification}: ${NO_SUCH_FILE}`);
+    if (text === null) return yield* fatal(`fopen ${specification}: ${host.store.readFailure(specification)}`);
     const displayed = specification === '-' ? '(standard input)' : specification;
     if (!request.quiet) yield print(`Revoking from ${displayed}`);
     const lines = text.split('\n');

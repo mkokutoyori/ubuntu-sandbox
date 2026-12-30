@@ -13,11 +13,60 @@ const HEX_ALPHABET = '0123456789abcdef';
 const BASE64_ALPHABET =
   'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/';
 
+const codesOf = (text: string): readonly number[] => Array.from(text, (character) => character.charCodeAt(0));
+const HEX_CODES = codesOf(HEX_ALPHABET);
+const BASE64_CODES = codesOf(BASE64_ALPHABET);
+const PADDING_CODE = '='.charCodeAt(0);
+const NOT_BASE64 = -1;
+const BASE64_VALUES = Int8Array.from({ length: 128 }, (_, code) => BASE64_CODES.indexOf(code));
+const HEX_PIECE = 2_048;
+const BASE64_PIECE = 3_072;
+const BASE64_GROUP = 4;
+
+type NativeBase64Reader = Uint8ArrayConstructor & { fromBase64?(text: string): Uint8Array };
+type NativeBase64Writer = Uint8Array & { toBase64?(): string };
+
+function natively(decode: () => Uint8Array | undefined, length: number): Uint8Array | null {
+  try {
+    const bytes = decode();
+    return bytes?.length === length ? bytes : null;
+  } catch {
+    return null;
+  }
+}
+
+function base64Value(b64: string, at: number): number {
+  const code = b64.charCodeAt(at);
+  return code < BASE64_VALUES.length ? BASE64_VALUES[code] : NOT_BASE64;
+}
+
+function asciiInPieces(length: number, piece: number, codesBetween: (from: number, to: number) => number[]): string {
+  if (length <= piece) return String.fromCharCode.apply(null, codesBetween(0, length));
+  const parts: string[] = [];
+  for (let from = 0; from < length; from += piece) parts.push(String.fromCharCode.apply(null, codesBetween(from, Math.min(from + piece, length))));
+  return parts.join('');
+}
+
+const SHORT_TEXT = 64;
+const BEYOND_ASCII = /[\u0080-\uffff]/;
+
 const textEncoder = new TextEncoder();
 const textDecoder = new TextDecoder();
+const strictDecoder = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true });
+const LONE_SURROGATE = /\p{Surrogate}/u;
 
 /** Encode a JavaScript string into its UTF-8 byte sequence. */
 export function utf8ToBytes(text: string): Uint8Array {
+  if (text.length <= SHORT_TEXT) {
+    const bytes = new Uint8Array(text.length);
+    let index = 0;
+    while (index < text.length) {
+      const unit = text.charCodeAt(index);
+      if (unit >= 0x80) break;
+      bytes[index++] = unit;
+    }
+    if (index === text.length) return bytes;
+  }
   return textEncoder.encode(text);
 }
 
@@ -38,7 +87,19 @@ function stringOfCodeUnits(units: Uint16Array): string {
   return parts.join('');
 }
 
+function wellFormedText(bytes: Uint8Array): string | null {
+  try {
+    return strictDecoder.decode(bytes);
+  } catch {
+    return null;
+  }
+}
+
 export function bytesToFileText(bytes: Uint8Array): string {
+  return (bytes.length > SHORT_TEXT ? wellFormedText(bytes) : null) ?? fileTextWithEscapes(bytes);
+}
+
+function fileTextWithEscapes(bytes: Uint8Array): string {
   const units = new Uint16Array(bytes.length);
   let written = 0;
   let i = 0;
@@ -71,6 +132,7 @@ export function bytesToFileText(bytes: Uint8Array): string {
 }
 
 export function fileTextToBytes(text: string): Uint8Array {
+  if (text.length > SHORT_TEXT && !LONE_SURROGATE.test(text)) return textEncoder.encode(text);
   const out = new Uint8Array(fileTextByteLength(text));
   let at = 0;
   for (let i = 0; i < text.length; i++) {
@@ -116,6 +178,7 @@ export function joinFileText(head: string, tail: string): string {
 }
 
 export function fileTextByteLength(text: string): number {
+  if (!BEYOND_ASCII.test(text)) return text.length;
   let length = 0;
   for (let i = 0; i < text.length; i++) {
     const unit = text.charCodeAt(i);
@@ -137,6 +200,21 @@ export function concatBytes(parts: readonly Uint8Array[]): Uint8Array {
 }
 
 const BINARY_STRING_CHUNK = 0x2000;
+
+export function utf8ByteLength(text: string): number {
+  if (!BEYOND_ASCII.test(text)) return text.length;
+  let length = 0;
+  for (let index = 0; index < text.length; index++) {
+    const unit = text.charCodeAt(index);
+    if (unit < 0x80) length += 1;
+    else if (unit < 0x800) length += 2;
+    else if (unit >= 0xd800 && unit < 0xdc00 && (text.charCodeAt(index + 1) & 0xfc00) === 0xdc00) {
+      length += 4;
+      index++;
+    } else length += 3;
+  }
+  return length;
+}
 
 export function bytesToBinaryString(bytes: Uint8Array): string {
   const parts: string[] = [];
@@ -162,12 +240,14 @@ export function fileTextOfWireString(wireString: string): string {
 
 /** Render bytes as a lowercase, zero-padded hexadecimal string. */
 export function bytesToHex(bytes: Uint8Array): string {
-  let out = '';
-  for (let i = 0; i < bytes.length; i++) {
-    const b = bytes[i];
-    out += HEX_ALPHABET[b >> 4] + HEX_ALPHABET[b & 0x0f];
-  }
-  return out;
+  return asciiInPieces(bytes.length, HEX_PIECE, (from, to) => {
+    const codes = new Array<number>((to - from) * 2);
+    for (let i = from, at = 0; i < to; i++) {
+      codes[at++] = HEX_CODES[bytes[i] >> 4];
+      codes[at++] = HEX_CODES[bytes[i] & 0x0f];
+    }
+    return codes;
+  });
 }
 
 /**
@@ -197,40 +277,67 @@ export function hexToBytes(hex: string): Uint8Array {
  * corrupt token fails fast rather than decoding to silent garbage.
  */
 export function base64ToBytes(b64: string): Uint8Array {
-  const clean = b64.replace(/=+$/, '');
-  const out: number[] = [];
+  const length = unpaddedLength(b64);
+  const isWhole = length % BASE64_GROUP !== 1;
+  return (isWhole ? natively(() => (Uint8Array as NativeBase64Reader).fromBase64?.(b64), Math.floor((length * 3) / BASE64_GROUP)) : null) ?? decodedBase64(b64);
+}
+
+function unpaddedLength(b64: string): number {
+  let length = b64.length;
+  while (length > 0 && b64.charCodeAt(length - 1) === PADDING_CODE) length--;
+  return length;
+}
+
+function decodedBase64(b64: string): Uint8Array {
+  const length = unpaddedLength(b64);
+  const out = new Uint8Array(Math.floor((length * 3) / 4));
+  let written = 0;
   let buffer = 0;
   let bits = 0;
-  for (let i = 0; i < clean.length; i++) {
-    const idx = BASE64_ALPHABET.indexOf(clean[i]);
-    if (idx === -1) {
-      throw new Error(`base64ToBytes: invalid base64 character "${clean[i]}"`);
+  let i = 0;
+  for (; i + 4 <= length; i += 4) {
+    const group = (base64Value(b64, i) << 18) | (base64Value(b64, i + 1) << 12) | (base64Value(b64, i + 2) << 6) | base64Value(b64, i + 3);
+    if (group < 0) break;
+    out[written++] = group >> 16;
+    out[written++] = group >> 8;
+    out[written++] = group;
+  }
+  for (; i < length; i++) {
+    const value = base64Value(b64, i);
+    if (value === NOT_BASE64) {
+      throw new Error(`base64ToBytes: invalid base64 character "${b64[i]}"`);
     }
-    buffer = (buffer << 6) | idx;
+    buffer = (buffer << 6) | value;
     bits += 6;
     if (bits >= 8) {
       bits -= 8;
-      out.push((buffer >> bits) & 0xff);
+      out[written++] = buffer >> bits;
     }
   }
-  return Uint8Array.from(out);
+  return out;
 }
 
 /** Standard RFC 4648 base64 encoding (with `=` padding). */
 export function bytesToBase64(bytes: Uint8Array): string {
-  let out = '';
-  for (let i = 0; i < bytes.length; i += 3) {
-    const b1 = bytes[i];
-    const b2 = bytes[i + 1];
-    const b3 = bytes[i + 2];
-    const hasB2 = i + 1 < bytes.length;
-    const hasB3 = i + 2 < bytes.length;
-    out += BASE64_ALPHABET[b1 >> 2];
-    out += BASE64_ALPHABET[((b1 & 0x03) << 4) | (hasB2 ? b2 >> 4 : 0)];
-    out += hasB2 ? BASE64_ALPHABET[((b2 & 0x0f) << 2) | (hasB3 ? b3 >> 6 : 0)] : '=';
-    out += hasB3 ? BASE64_ALPHABET[b3 & 0x3f] : '=';
-  }
-  return out;
+  return (bytes as NativeBase64Writer).toBase64?.() ?? encodedBase64(bytes);
+}
+
+function encodedBase64(bytes: Uint8Array): string {
+  return asciiInPieces(bytes.length, BASE64_PIECE, (from, to) => {
+    const codes = new Array<number>(Math.ceil((to - from) / 3) * 4);
+    for (let i = from, at = 0; i < to; i += 3) {
+      const b1 = bytes[i];
+      const b2 = bytes[i + 1];
+      const b3 = bytes[i + 2];
+      const hasB2 = i + 1 < bytes.length;
+      const hasB3 = i + 2 < bytes.length;
+      codes[at++] = BASE64_CODES[b1 >> 2];
+      codes[at++] = BASE64_CODES[((b1 & 0x03) << 4) | (hasB2 ? b2 >> 4 : 0)];
+      codes[at++] = hasB2 ? BASE64_CODES[((b2 & 0x0f) << 2) | (hasB3 ? b3 >> 6 : 0)] : PADDING_CODE;
+      codes[at++] = hasB3 ? BASE64_CODES[b3 & 0x3f] : PADDING_CODE;
+    }
+    return codes;
+  });
 }
 
 export function equalBytes(a: Uint8Array, b: Uint8Array): boolean {

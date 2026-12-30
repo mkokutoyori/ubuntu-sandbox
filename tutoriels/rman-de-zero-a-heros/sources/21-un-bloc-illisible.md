@@ -10,7 +10,7 @@ Rappelez-vous le chapitre 3 : Oracle ne lit jamais un fichier de données ligne 
 
 {{step:ch21-adresse}}
 
-`ROWID` est l'adresse exacte d'une ligne : le fichier, le bloc, la place dans le bloc. Le paquet `DBMS_ROWID` sait la décortiquer. Voici les onze premiers blocs de la table : moins de deux cents dons dans chacun, soit une vingtaine de blocs pour les 3309 dons.
+`ROWID` est l'adresse exacte d'une ligne : le fichier, le bloc, la place dans le bloc. Le paquet `DBMS_ROWID` sait la décortiquer. Voici les onze premiers blocs de la table : environ deux cents dons dans chacun, un peu plus dans le premier, où les noms sont courts, soit une vingtaine de blocs pour les 3309 dons.
 
 ::: question
 Comment un bloc peut-il s'abîmer tout seul ? Bernard y est pour quelque chose ?
@@ -66,7 +66,7 @@ Trois requêtes, trois résultats :
 
 - compter les dons fonctionne : Oracle les compte dans l'**index** de la clé primaire, sans ouvrir la table ;
 - le don 9004 fonctionne : il habite un autre bloc ;
-- le don 2000 échoue : lui, il habite le bloc 205.
+- le don 2100 échoue : lui, il habite le bloc 205.
 
 ::: remember
 Un bloc corrompu ne rend pas la base inutilisable, ni même la table. Il rend inutilisables les requêtes qui **passent par lui**.

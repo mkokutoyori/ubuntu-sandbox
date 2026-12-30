@@ -21,6 +21,7 @@ export interface DeclaredInterfaceConfig {
   macAddress?: string;
   match?: { name?: string; macAddress?: string; driver?: string };
   setName?: string;
+  optional?: boolean;
 }
 
 export type NetplanRenderer = 'networkd' | 'NetworkManager';

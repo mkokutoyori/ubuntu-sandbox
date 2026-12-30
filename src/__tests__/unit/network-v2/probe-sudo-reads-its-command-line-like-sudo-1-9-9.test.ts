@@ -2,7 +2,7 @@
  * Probe: sudo read its command line with a regular expression of eight flag letters and a hand-made `-u USER`, then translated
  * `-i`/`-s` into `su - USER -c …` run AFTER it had already switched to the target user. Measured on a production-defaults Ubuntu
  * server, as root: `sudo -u alice -i whoami` answered `su: Authentication failure` (su asked alice's password), `sudo -iu alice
- * pwd` answered `bash: -iu: command not found`, `sudo --user=alice whoami` ran a command named `--user=alice`, a bare `sudo`
+ * pwd` answered `-bash: -iu: command not found`, `sudo --user=alice whoami` ran a command named `--user=alice`, a bare `sudo`
  * printed an invented two-line usage, `sudo -l -U zoe` (zoe outside sudoers) answered "zoe is not in the sudoers file", the
  * refusal carried one space where sudo writes two, an unknown runas user read `sudo: unknown user: x`, and auth.log logged
  * `COMMAND=/usr/bin/useradd` for a binary sudo finds in /usr/sbin.
@@ -96,7 +96,7 @@ describe('sudo reads its options like sudo 1.9.9', () => {
   it('sudo -i logs the target shell under the sudo-i PAM service, with no su in between', async () => {
     await run('sudo -u alice -i whoami');
     const log = await run('grep -E "sudo|su\\[" /var/log/auth.log');
-    expect(log).toMatch(/sudo: {5}root : TTY=pts\/0 ; PWD=\/root ; USER=alice ; COMMAND=\/bin\/bash -c whoami$/m);
+    expect(log).toMatch(/sudo: {5}root : TTY=tty1 ; PWD=\/root ; USER=alice ; COMMAND=\/bin\/bash -c whoami$/m);
     expect(log).toMatch(/sudo: pam_unix\(sudo-i:session\): session opened for user alice\(uid=\d+\) by root\(uid=0\)/);
     expect(log).not.toMatch(/su\[\d+\]/);
   });

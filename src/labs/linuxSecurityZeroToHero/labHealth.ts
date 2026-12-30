@@ -74,9 +74,9 @@ const lockedClinic = (lab: string, siteStatus = 200): readonly TutorialStep[] =>
 const reducedSurface = (lab: string, siteStatus = 200): readonly TutorialStep[] => health(lab, [
   ...lockedClinic(lab, siteStatus),
   linux('tmp-en-memoire', 'SRV-TILLEULS', 'findmnt -n -o FSTYPE,OPTIONS /tmp', [/^tmpfs +rw,nosuid,nodev,noexec,relatime,size=524288k,inode64$/m]),
-  linux('tmp-sans-execution', 'SRV-TILLEULS', "printf '#!/bin/sh\\necho lance\\n' > /tmp/essai.sh\nchmod +x /tmp/essai.sh\n/tmp/essai.sh", [/^bash: \/tmp\/essai\.sh: Permission denied$/m], { forbids: [/^lance$/m] }),
+  linux('tmp-sans-execution', 'SRV-TILLEULS', "printf '#!/bin/sh\\necho lance\\n' > /tmp/essai.sh\nchmod +x /tmp/essai.sh\n/tmp/essai.sh", [/^-bash: \/tmp\/essai\.sh: Permission denied$/m], { forbids: [/^lance$/m] }),
   linux('journal-en-ajout', 'SRV-TILLEULS', 'lsattr /srv/dossiers/acces.log\necho efface > /srv/dossiers/acces.log', [
-    /^-----a--------e------- \/srv\/dossiers\/acces\.log\nbash: \/srv\/dossiers\/acces\.log: Operation not permitted$/m,
+    /^-----a--------e------- \/srv\/dossiers\/acces\.log\n-bash: \/srv\/dossiers\/acces\.log: Operation not permitted$/m,
   ]),
   linux('reglages-du-noyau', 'SRV-TILLEULS', 'sysctl net.ipv4.conf.all.send_redirects net.ipv4.conf.all.log_martians', [
     /^net\.ipv4\.conf\.all\.send_redirects = 0\nnet\.ipv4\.conf\.all\.log_martians = 1$/m,
@@ -131,6 +131,7 @@ const beforeTheTheft = (lab: string): readonly TutorialStep[] => health(lab, [
   linux('coffre-ferme-au-salon', 'PORTABLE-CAMILLE', `nc -zv -w 2 ${s.backup} 22`, [/failed: No route to host$/m]),
   linux('minuterie', 'SRV-TILLEULS', 'systemctl list-timers --no-pager | grep -c rappels', [/^1$/m]),
   linux('fichiers-intacts', 'SRV-TILLEULS', "aide --check --config=/etc/aide/aide.conf | grep -c '^f.*: /etc'", [/^0$/m]),
+  linux('cloture-de-la-fiche', 'SRV-TILLEULS', 'aa-status --enforced\nfiche moka\nfiche "root: /etc/shadow"', [/^12$/m, /^1;Moka;/m], { forbids: [/shadow:root/] }),
   linux('empreinte-au-coffre', 'SRV-SAUVEGARDE', 'cut -c1-64 /home/camille/empreinte-aide.txt', [/^[0-9a-f]{64}$/m]),
   linux('site', 'PC-ADMIN', 'curl -so /dev/null -w "%{http_code}\\n" https://srv-tilleuls', [/^200$/m]),
 ]);
@@ -145,5 +146,5 @@ export const LAB_HEALTH: Readonly<Record<string, readonly TutorialStep[]>> = {
   '28-coffre-et-boite-noire.json': watchedClinic('28'),
   '29-vendredi-soir.json': crimeScene('29'),
   '30-teletravail.json': telework('30'),
-  '35-portable-vole.json': beforeTheTheft('35'),
+  '36-portable-vole.json': beforeTheTheft('36'),
 };

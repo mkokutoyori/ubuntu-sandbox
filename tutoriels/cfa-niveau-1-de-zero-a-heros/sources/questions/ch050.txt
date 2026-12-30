@@ -1,0 +1,17 @@
+# A5
+Une entreprise a 50 millions d'actions à 12 euros, 200 M€ de dette, 30 M€ d'intérêts minoritaires et 80 M€ de trésorerie. Quelle est sa valeur d'entreprise ?
++ 750 M€ | On ajoute aux actions tout ce qui revient à d'autres, puis on retire la trésorerie : 600 + 200 + 30 − 80.
+- 720 M€ | On a oublié les intérêts minoritaires.
+- 910 M€ | La trésorerie se retranche, elle ne s'ajoute pas.
+
+# A5
+Pour quelle entreprise l'approche par les actifs convient-elle le mieux ?
++ Une société qui possède des immeubles et que l'on ferme pour les vendre | Ses actifs ont des prix de marché observables.
+- Un éditeur de logiciels en forte croissance | Sa valeur tient à des incorporels absents du bilan.
+- Une agence de conseil | Son principal actif, ses équipes, n'est pas au bilan.
+
+# A5
+Un analyste estime une action à 52 euros, elle cote 50. Ses estimations varient de 40 à 65 selon les hypothèses. Quelle conclusion est la plus raisonnable ?
++ L'action est à peu près à son prix. | L'écart est petit par rapport à l'incertitude du modèle.
+- L'action est nettement sous-évaluée. | Un écart de 4 % est noyé dans une fourchette aussi large.
+- L'action est surévaluée. | L'estimation centrale est au-dessus du prix.

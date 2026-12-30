@@ -206,7 +206,7 @@ export interface ISshServerContext {
   execIdleTimeoutMs?(username?: string): number | null;
   getMotd(session?: { readonly user: string; readonly ip: string; readonly port?: number }): string;
   getLastLogin(user: string): string | null;
-  recordLogin(user: string, fromIp: string): void;
+  recordLogin(user: string, fromIp: string, algorithms?: NegotiatedAlgorithms | null): void;
   attachTerminal?(user: string, fromIp: string): void;
   /**
    * Optional logout hook fired by SshServerHandler when an authenticated
@@ -260,6 +260,7 @@ export interface ISshServerContext {
   openDirectTcpip?(request: DirectTcpipRequest): Promise<DirectTcpipOutcome>;
   openRemoteForward?(request: RemoteForwardRequest): RemoteForwardOutcome;
   accountNames?(): SftpAccountNames;
+  rsyncAccounts?(): RsyncAccounts | null;
   rootMayLogIn?(method: 'password' | 'publickey', keyForcesCommand?: boolean): boolean;
   admittedKey?(user: string, publicKey: string, source: KeySource): AuthorizedKey | null;
   readonly shellReadsScripts?: boolean;
@@ -285,6 +286,7 @@ export interface DirectTcpipRequest {
 }
 
 import type { SftpAccountNames } from '../sftp/SftpWireSession';
+import type { RsyncAccounts } from '@/network/protocols/rsync/RsyncEntry';
 import type { SftpLaunch, SftpServicePlan } from './SftpServicePlan';
 import type { EditorRelay } from '@/shell/SubShellStack';
 

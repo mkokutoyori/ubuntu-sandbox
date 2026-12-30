@@ -1,0 +1,153 @@
+
+User created.
+
+
+Grant succeeded.
+
+
+Table created.
+
+
+no rows selected
+
+declare n varchar2(100); begin n := dbms_sqltune.create_tuning_task(sql_id=>'0000000000000', task_name=>'ZT2'); end;
+*
+ERROR at line 1:
+ORA-13616: The current user ZRU has not been granted the ADVISOR privilege.
+ORA-06512: at "SYS.DBMS_SYS_ERROR", line 86
+ORA-06512: at "SYS.DBMS_ADVISOR", line 1055
+ORA-06512: at "SYS.DBMS_SQLTUNE", line 762
+ORA-06512: at line 1
+
+
+
+Grant succeeded.
+
+declare n varchar2(100); i varchar2(13); begin select sql_id into i from v$sql where sql_text like 'select /* zidc */%' and rownum=1; n := dbms_sqltune.create_tuning_task(sql_id=>i, task_name=>'ZT3',scope=>'ZORG'); end;
+*
+ERROR at line 1:
+ORA-13783: invalid tuning scope
+ORA-06512: at "SYS.PRVT_SQLADV_INFRA", line 264
+ORA-06512: at "SYS.DBMS_SQLTUNE_INTERNAL", line 9233
+ORA-06512: at "SYS.DBMS_SYS_ERROR", line 79
+ORA-06512: at "SYS.DBMS_SQLTUNE_INTERNAL", line 37
+ORA-06512: at "SYS.DBMS_SQLTUNE_INTERNAL", line 9167
+ORA-06512: at "SYS.PRVT_SQLADV_INFRA", line 245
+ORA-06512: at "SYS.DBMS_SQLTUNE", line 771
+ORA-06512: at line 1
+
+
+declare n varchar2(100); i varchar2(13); begin select sql_id into i from v$sql where sql_text like 'select /* zidc */%' and rownum=1; n := dbms_sqltune.create_tuning_task(sql_id=>i, task_name=>'ZT3',time_limit=>-1); end;
+*
+ERROR at line 1:
+ORA-13790: invalid value for time limit
+ORA-06512: at "SYS.PRVT_SQLADV_INFRA", line 264
+ORA-06512: at "SYS.DBMS_SQLTUNE_INTERNAL", line 9233
+ORA-06512: at "SYS.DBMS_SYS_ERROR", line 79
+ORA-06512: at "SYS.DBMS_SQLTUNE_INTERNAL", line 68
+ORA-06512: at "SYS.DBMS_SQLTUNE_INTERNAL", line 9172
+ORA-06512: at "SYS.PRVT_SQLADV_INFRA", line 245
+ORA-06512: at "SYS.DBMS_SQLTUNE", line 771
+ORA-06512: at line 1
+
+
+
+PL/SQL procedure successfully completed.
+
+declare n varchar2(100); i varchar2(13); begin select sql_id into i from v$sql where sql_text like 'select /* zidc */%' and rownum=1; n := dbms_sqltune.create_tuning_task(sql_id=>i, task_name=>'ZT3'); end;
+*
+ERROR at line 1:
+ORA-13607: The specified task or object ZT3 already exists
+ORA-06512: at "SYS.PRVT_SQLADV_INFRA", line 264
+ORA-06512: at "SYS.DBMS_SQLTUNE_INTERNAL", line 9233
+ORA-06512: at "SYS.PRVT_ADVISOR", line 6086
+ORA-06512: at "SYS.PRVT_ADVISOR", line 1843
+ORA-06512: at "SYS.DBMS_SYS_ERROR", line 86
+ORA-06512: at "SYS.PRVT_ADVISOR", line 7135
+ORA-06512: at "SYS.PRVT_ADVISOR", line 1616
+ORA-06512: at "SYS.PRVT_ADVISOR", line 6048
+ORA-06512: at "SYS.DBMS_SQLTUNE_INTERNAL", line 9041
+ORA-06512: at "SYS.PRVT_SQLADV_INFRA", line 245
+ORA-06512: at "SYS.DBMS_SQLTUNE", line 771
+ORA-06512: at line 1
+
+
+
+PL/SQL procedure successfully completed.
+
+ERROR:
+ORA-13618: The specified value is not a valid value for procedure argument SECTION.
+ORA-06512: at "SYS.DBMS_SQLTUNE_INTERNAL", line 10017
+ORA-06512: at "SYS.DBMS_SYS_ERROR", line 86
+ORA-06512: at "SYS.DBMS_SQLTUNE_INTERNAL", line 2875
+ORA-06512: at "SYS.DBMS_SQLTUNE_INTERNAL", line 9781
+ORA-06512: at "SYS.DBMS_SQLTUNE", line 1374
+ORA-06512: at line 1
+
+
+
+no rows selected
+
+ERROR:
+ORA-13618: The specified value is not a valid value for procedure argument TYPE.
+ORA-06512: at "SYS.DBMS_SQLTUNE_INTERNAL", line 10017
+ORA-06512: at "SYS.DBMS_SYS_ERROR", line 86
+ORA-06512: at "SYS.DBMS_SQLTUNE_INTERNAL", line 9773
+ORA-06512: at "SYS.DBMS_SQLTUNE", line 1374
+ORA-06512: at line 1
+
+
+
+no rows selected
+
+ERROR:
+ORA-13788: invalid recommendation type
+ORA-06512: at "SYS.DBMS_SQLTUNE_INTERNAL", line 14102
+ORA-06512: at "SYS.DBMS_SYS_ERROR", line 79
+ORA-06512: at "SYS.DBMS_SQLTUNE_INTERNAL", line 13901
+ORA-06512: at "SYS.DBMS_SQLTUNE_INTERNAL", line 14001
+ORA-06512: at "SYS.DBMS_SQLTUNE", line 1821
+ORA-06512: at line 1
+
+
+
+no rows selected
+
+ERROR:
+ORA-13645: The specified execution ZORG does not exist for this task.
+ORA-06512: at "SYS.DBMS_SYS_ERROR", line 86
+ORA-06512: at "SYS.PRVT_ADVISOR", line 6896
+ORA-06512: at "SYS.DBMS_SQLTUNE", line 1362
+ORA-06512: at line 1
+
+
+
+no rows selected
+
+ERROR:
+ORA-13605: The specified task or object ZT3 does not exist for the current user.
+ORA-06512: at "SYS.DBMS_SYS_ERROR", line 86
+ORA-06512: at "SYS.PRVT_ADVISOR", line 7277
+ORA-06512: at "SYS.DBMS_SQLTUNE", line 1359
+ORA-06512: at line 1
+
+
+
+no rows selected
+
+BEGIN dbms_advisor.resume_task('NOPE'); END;
+
+*
+ERROR at line 1:
+ORA-13605: The specified task or object NOPE does not exist for the current user.
+ORA-06512: at "SYS.PRVT_ADVISOR", line 3546
+ORA-06512: at "SYS.DBMS_SYS_ERROR", line 86
+ORA-06512: at "SYS.PRVT_ADVISOR", line 7277
+ORA-06512: at "SYS.PRVT_ADVISOR", line 3190
+ORA-06512: at "SYS.DBMS_ADVISOR", line 367
+ORA-06512: at line 1
+
+
+
+User dropped.
+

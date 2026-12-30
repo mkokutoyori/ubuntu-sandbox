@@ -17,8 +17,11 @@ Jusqu'ici, nous avons donné à la main une adresse à chaque machine. Pour troi
 Souvenez-vous : la salle de réunion est branchée sur `port3`, avec le poste `PC-SALLE`. Ce poste n'a encore aucune adresse :
 
 ```console
-root@PC-SALLE:~# ip -4 addr show eth0
+root@PC-SALLE:~# ip addr show eth0
 2: eth0: <BROADCAST,UP,MULTICAST,LOWER_UP> mtu 1500 qdisc fq_codel state UP group default qlen 1000
+    link/ether 02:00:00:00:00:36 brd ff:ff:ff:ff:ff:ff
+    inet6 fe80::ff:fe00:36/64 scope link
+       valid_lft forever preferred_lft forever
 ```
 
 La ligne `inet` manque : l'interface est en marche, sans adresse. Réglons cela.
@@ -96,10 +99,10 @@ For info, please visit https://www.isc.org/software/dhcp/
 Listening on LPF/eth0/02:00:00:00:00:36
 Sending on   LPF/eth0/02:00:00:00:00:36
 Sending on   Socket/fallback
-DHCPDISCOVER on eth0 to 255.255.255.255 port 67 interval 3 (xid=0xf4685113)
+DHCPDISCOVER on eth0 to 255.255.255.255 port 67 interval 3 (xid=0xd7002548)
 DHCPOFFER of 192.168.30.100 from 192.168.30.1
-DHCPREQUEST for 192.168.30.100 on eth0 to 255.255.255.255 port 67 (xid=0xf4685113)
-DHCPACK of 192.168.30.100 from 192.168.30.1 (xid=0xf4685113)
+DHCPREQUEST for 192.168.30.100 on eth0 to 255.255.255.255 port 67 (xid=0xd7002548)
+DHCPACK of 192.168.30.100 from 192.168.30.1 (xid=0xd7002548)
 bound to 192.168.30.100 -- renewal in 43200 seconds.
 root@PC-SALLE:~# ip -4 addr show eth0
 2: eth0: <BROADCAST,UP,MULTICAST,LOWER_UP> mtu 1500 qdisc fq_codel state UP group default qlen 1000
@@ -154,12 +157,12 @@ For info, please visit https://www.isc.org/software/dhcp/
 Listening on LPF/eth0/02:00:00:00:00:36
 Sending on   LPF/eth0/02:00:00:00:00:36
 Sending on   Socket/fallback
-DHCPREQUEST for 192.168.30.100 on eth0 to 255.255.255.255 port 67 (xid=0xce5acef3)
-DHCPNAK from 192.168.30.1 (xid=0xce5acef3)
-DHCPDISCOVER on eth0 to 255.255.255.255 port 67 interval 3 (xid=0xbfa3b90a)
+DHCPREQUEST for 192.168.30.100 on eth0 to 255.255.255.255 port 67 (xid=0x49f0423f)
+DHCPNAK from 192.168.30.1 (xid=0x49f0423f)
+DHCPDISCOVER on eth0 to 255.255.255.255 port 67 interval 3 (xid=0xd1c12731)
 DHCPOFFER of 192.168.30.50 from 192.168.30.1
-DHCPREQUEST for 192.168.30.50 on eth0 to 255.255.255.255 port 67 (xid=0xbfa3b90a)
-DHCPACK of 192.168.30.50 from 192.168.30.1 (xid=0xbfa3b90a)
+DHCPREQUEST for 192.168.30.50 on eth0 to 255.255.255.255 port 67 (xid=0xd1c12731)
+DHCPACK of 192.168.30.50 from 192.168.30.1 (xid=0xd1c12731)
 bound to 192.168.30.50 -- renewal in 43200 seconds.
 root@PC-SALLE:~# ip -4 addr show eth0
 2: eth0: <BROADCAST,UP,MULTICAST,LOWER_UP> mtu 1500 qdisc fq_codel state UP group default qlen 1000
@@ -249,7 +252,7 @@ root@PC-SALLE:~# dig @192.168.30.1 srv-web.brumevent.local
 ; (1 server found)
 ;; global options: +cmd
 ;; Got answer:
-;; ->>HEADER<<- opcode: QUERY, status: NOERROR, id: 296
+;; ->>HEADER<<- opcode: QUERY, status: NOERROR, id: 256
 ;; flags: qr rd ra; QUERY: 1, ANSWER: 1, AUTHORITY: 0, ADDITIONAL: 1
 
 ;; OPT PSEUDOSECTION:

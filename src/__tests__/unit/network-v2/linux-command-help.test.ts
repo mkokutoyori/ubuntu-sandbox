@@ -135,7 +135,7 @@ describe('LinuxCommand — help & usage', () => {
     it('ping with invalid IP should show clear error', async () => {
       const out = await pc.executeCommand('ping not-an-ip');
       expect(out).toContain('ping:');
-      expect(out).toMatch(/Name or service not known|unknown host/i);
+      expect(out).toMatch(/Temporary failure in name resolution|unknown host/i);
     });
 
     it('traceroute without target should show usage', async () => {

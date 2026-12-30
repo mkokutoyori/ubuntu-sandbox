@@ -1,6 +1,6 @@
 import { AbstractShell, type AbstractShellOptions } from '../AbstractShell';
 import type { ShellLineResult } from '../IShell';
-import { Router } from '@/network/devices/Router';
+import { isRouter } from './vtyRouter';
 import type { CliShellSession } from '@/network/devices/shells/vty/CliShellSession';
 import { isInteractionPlanner } from '../interaction/CommandInteraction';
 import { InteractionPlanRunner, type PlanAdvanceResult } from '../interaction/InteractionPlanRunner';
@@ -55,14 +55,14 @@ export class HuaweiVRPShellAdapter extends AbstractShell {
 
   getPrompt(): string {
     const dev = this.device as unknown as HuaweiTarget;
-    if (this.vty && this.device instanceof Router && dev.getPromptForVty) {
+    if (this.vty && isRouter(this.device) && dev.getPromptForVty) {
       return dev.getPromptForVty(this.vty);
     }
     // Without a dedicated VTY, defer to the device's live prompt so that
     // mode changes (system-view → [HW], interface gi0/0/0 → [HW-Gi0/0/0])
     // are reflected immediately. Falling back to the host-name decoration
     // would freeze the prompt on the user-mode `<HW>` form.
-    if (this.device instanceof Router && typeof dev.getPrompt === 'function') {
+    if (isRouter(this.device) && typeof dev.getPrompt === 'function') {
       return dev.getPrompt();
     }
     return `<${dev.getHostname() || 'Huawei'}>`;
@@ -83,7 +83,7 @@ export class HuaweiVRPShellAdapter extends AbstractShell {
 
   private async execOnDevice(line: string): Promise<string> {
     const dev = this.device as unknown as HuaweiTarget;
-    return (this.vty && this.device instanceof Router && dev.executeCommandInVty)
+    return (this.vty && isRouter(this.device) && dev.executeCommandInVty)
       ? await dev.executeCommandInVty(line, this.vty)
       : await dev.executeCommand(line);
   }

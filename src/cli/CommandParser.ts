@@ -187,7 +187,7 @@ export function parseCommand(
     // La place d'argument appartient au MODE qui l'a declaree : sans ce
     // filtre, le glouton d'un sous-mode avalait le mot d'un autre mode
     // et rendait « incomplete » une frappe que celui-ci refuse.
-    const argument = table.argumentAt(node, session);
+    const argument = table.argumentAt(node, session, undefined, token);
     const porteur = table.specAt(node, session);
     if (argument?.argument?.type === 'REST') {
       if (outsideEveryAnnouncedRange(token, argument.argument.alternatives ?? [])) {
@@ -241,8 +241,7 @@ export function parseCommand(
   // Une commande d'un AUTRE mode n'est pas la commande de celui-ci : la
   // traiter comme telle faisait repondre `% Invalid input` la ou le
   // noeud porte, dans ce mode, des continuations parfaitement valides.
-  const spec = table.specAt(node, session)
-    ?? (negated ? table.undoOnlySpecAt(node, session) : undefined);
+  const spec = table.specToRun(node, session, negated);
   if (!spec) {
     if (negated && !undoableUnder(node, table, session)) {
       return { status: 'invalid', token: 'no', position: 0 };
@@ -270,17 +269,22 @@ export function parseCommand(
 export function keywordMatches(
   node: TreeNode, token: string, table: CommandTable, session: CliSession,
 ): TreeNode[] {
-  const lowered = token.toLowerCase();
-  const children = [...node.children.values()];
-  const commencent = children
-    .filter(child => child.keyword?.toLowerCase().startsWith(lowered))
-    .filter(child => subtreeReachable(child, table, session));
+  const lowered = (node === table.rootNode() ? table.settledKeywordFor(token) : undefined) ?? token.toLowerCase();
+  const abbreviated: TreeNode[] = [];
+  let spelledOut = false;
+  for (const child of node.children.values()) {
+    const keyword = child.keyword?.toLowerCase();
+    if (keyword === undefined || !keyword.startsWith(lowered)) continue;
+    if (keyword !== lowered) {
+      abbreviated.push(child);
+      continue;
+    }
+    if (subtreeReachable(child, table, session)) return [child];
+    spelledOut = true;
+  }
+  if (spelledOut) return [];
 
-  const exact = commencent.find(child => child.keyword?.toLowerCase() === lowered);
-  if (exact) return [exact];
-
-  if (children.some(child => child.keyword?.toLowerCase() === lowered)) return [];
-
+  const commencent = abbreviated.filter(child => subtreeReachable(child, table, session));
   if (commencent.length <= 1) return commencent;
 
   const duMode = commencent.filter(
