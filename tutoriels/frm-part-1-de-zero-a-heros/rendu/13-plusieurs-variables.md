@@ -24,7 +24,7 @@ X et Y sont **indépendants** seulement si **chaque** case est le produit de ses
 
 $$ \text{Cov}(X,Y) = E(XY) - E(X)E(Y) \qquad \rho = \frac{\text{Cov}(X,Y)}{\sigma_X\,\sigma_Y} $$
 
-La **covariance** dit si les deux variables bougent dans le même sens. Son défaut : son unité est incompréhensible. La **corrélation** la ramène entre −1 et +1.
+Ce sont les deux mesures du chapitre 6, avec le glacier et la vendeuse de parapluies. La première formule donne exactement le même résultat que « la moyenne des produits des écarts », en moins de calculs : on fait la moyenne des produits, E(XY), puis on retire le produit des moyennes. Le glacier et sa voisine : E(XY) = (20 × (−4) + (−4) × 20) ÷ 2 = −80, moins 8 × 8 = 64, soit **−144**. Le même nombre.
 
 Pour une somme pondérée :
 
@@ -84,8 +84,8 @@ Vous venez de faire une régression sans le savoir. Le mot viendra au chapitre 1
 
 La covariance décrit les jours ordinaires. Pour les extrêmes, il existe des moments **croisés** d'ordre supérieur :
 
-- la **coasymétrie** (*coskewness*) : quand l'un est très agité, l'autre a-t-il tendance à baisser ?
-- la **cokurtosis** : ont-ils leurs journées folles **le même jour** ?
+- **Quand le marché s'affole, mon fonds a-t-il tendance à baisser ?** Un fonds peut monter et descendre tranquillement les jours calmes, et perdre à chaque grande secousse. C'est ce que voit la **coasymétrie** (*coskewness*).
+- **Les journées folles tombent-elles en même temps ?** Deux actions peuvent faire chacune un saut de 8 % par an. Le même jour, c'est un désastre pour qui possède les deux ; à six mois d'écart, c'est supportable. C'est ce que voit la **cokurtosis** (*cokurtosis*).
 
 Deux actifs peuvent avoir une corrélation modeste et s'effondrer ensemble. Demandez à LTCM.
 
@@ -128,7 +128,7 @@ Deux actifs peuvent avoir une corrélation modeste et s'effondrer ensemble. Dema
 :::
 
 ::: exam-answer
-**Question 1, réponse D** *(Q4)*. √(16 + 25 − 2 × 0,6 × 4 × 5).
+**Question 1, réponse D** *(Q4)*. Pour une différence, le terme de covariance se retranche : √(16 + 25 − 2 × 0,6 × 4 × 5).
 
 **A** : Les écarts types ne se soustraient que si la corrélation vaut 1.\
 **B** : Ce calcul suppose les rendements non corrélés.\
@@ -144,7 +144,7 @@ Deux actifs peuvent avoir une corrélation modeste et s'effondrer ensemble. Dema
 :::
 
 ::: exam-answer
-**Question 3, réponse C** *(Q4)*. (3 × 0,09 + 6 × 0,03) ÷ 9.
+**Question 3, réponse C** *(Q4)*. Chaque actif pèse un tiers, donc chaque terme pèse un neuvième. Il y a trois variances et six covariances : (3 × 0,09 + 6 × 0,03) ÷ 9.
 
 **A** : Ce calcul oublie toutes les covariances : 3 × 0,09 ÷ 9.\
 **B** : Ce serait vrai avec des actifs parfaitement corrélés.\
@@ -152,10 +152,10 @@ Deux actifs peuvent avoir une corrélation modeste et s'effondrer ensemble. Dema
 :::
 
 ::: exam-answer
-**Question 4, réponse B** *(Q4)*. 10 × √(1 − 0,36).
+**Question 4, réponse B** *(Q4)*. Connaître X retire une part ρ² = 0,36 de la variance de Y. Il reste donc un écart type de 10 × √(1 − 0,36).
 
 **A** : 10 × (1 − 0,6) n'a pas de justification : la corrélation s'élève au carré.\
-**C** : Il manque la racine : 10 × (1 − 0,36).\
+**C** : 10 × (1 − 0,36) mélange un écart type et une part de variance : il manque la racine.\
 **D** : C'est ρ × σ, la part expliquée par X.
 :::
 

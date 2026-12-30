@@ -31,6 +31,17 @@ La prime se décompose en **valeur intrinsèque** (ce que rapporterait l'exercic
 
 ### Six facteurs
 
+Reprenons la réservation de l'appartement, à 200 000 euros pendant trois mois, et changeons une seule chose à la fois.
+
+- L'appartement prend de la valeur : votre droit de l'acheter à 200 000 vaut **plus**.
+- Le prix réservé était de 220 000, et non de 200 000 : votre droit vaut **moins**.
+- Le quartier est imprévisible, les prix y bougent beaucoup : il vaut **plus**. Une forte hausse vous enrichit, une forte baisse ne vous coûte rien de plus.
+- La réservation dure six mois au lieu de trois : **plus** de temps pour une bonne surprise.
+- Les taux montent : vous paierez les 200 000 euros plus tard, et entre-temps cet argent vous rapporte davantage. Votre droit vaut **plus**.
+- L'appartement verse un loyer… au propriétaire, pas à vous. C'est le rôle du **dividende** : il profite à celui qui a l'action, et fait baisser son prix. Votre droit vaut **moins**.
+
+Pour un *put*, le droit de vendre, le prix, le prix d'exercice, les taux et le dividende jouent dans l'autre sens.
+
 Que se passe-t-il si **un seul** facteur augmente ?
 
 | Facteur en hausse | *Call* européen | *Put* européen | *Call* américain | *Put* américain |
@@ -52,7 +63,7 @@ Et les points d'interrogation ? Une option **américaine** plus longue donne tou
 
 ### Des bornes que l'on ne franchit pas
 
-Sans aucun modèle, seulement par arbitrage (sans dividende) :
+Un *call* peut-il coûter plus cher que l'action ? Non : autant acheter l'action. Peut-il être gratuit quand l'action vaut 52 et le prix d'exercice 50 ? Non plus : tout le monde se jetterait dessus. Entre ces deux évidences, on trouve des limites précises, sans aucun modèle (ici, sans dividende) :
 
 | | Minimum | Maximum |
 |---|---|---|

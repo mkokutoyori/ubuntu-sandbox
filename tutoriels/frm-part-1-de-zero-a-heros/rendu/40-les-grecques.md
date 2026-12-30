@@ -1,6 +1,14 @@
 ## Les grecques : piloter une option
 
-Vous avez vendu un *call*, et encaissé la prime. Bravo. Et maintenant ? L'action bouge, le temps passe, la volatilité frémit. Les **grecques** (*the Greeks*) mesurent l'effet de chacun de ces mouvements. Ce sont les cadrans du tableau de bord.
+Vous avez vendu un *call*, et encaissé la prime. Bravo. Et maintenant ? Son prix bouge tout le temps, et pour plusieurs raisons à la fois. Prenons un *call* qui vaut 5,00, et changeons une seule chose à la fois.
+
+- L'action monte de 1 : le *call* passe à 5,60. Son **delta** est de 0,60.
+- L'action monte encore de 1 : cette fois, le *call* gagne 0,65. Le delta a lui-même grandi de 0,05 : c'est le **gamma**.
+- Rien ne bouge, mais une journée passe : le *call* perd 0,02. C'est le **thêta**, une petite usure quotidienne.
+- La volatilité monte d'un point : le *call* gagne 0,15. C'est le ***vega***.
+- Les taux montent d'un point : il gagne 0,10. C'est le **rhô**.
+
+Ces nombres s'appellent les **grecques** (*the Greeks*). Ce sont les cadrans du tableau de bord.
 
 | Lettre | Mesure l'effet… | Option **achetée** |
 |--------|-----------------|--------------------|
@@ -38,9 +46,11 @@ Avec un gamma **négatif** (options vendues), tout grand mouvement fait mal, dan
 
 ### Le thêta, le loyer du gamma
 
-Une option achetée perd un peu de valeur chaque jour. En échange, son gamma positif profite des mouvements. Ces deux-là sont liés, pour un portefeuille **delta neutre**, par l'équation de Black-Scholes-Merton :
+Une option achetée perd un peu de valeur chaque jour, comme un loyer. En échange, son gamma positif profite des grands mouvements. Celui qui l'a vendue touche le loyer, et craint les grands mouvements. Ces deux-là sont liés, pour un portefeuille **delta neutre**, par l'équation de Black-Scholes-Merton :
 
 $$ \Theta + \tfrac{1}{2}\,\sigma^2 S^2\,\Gamma = r\,\Pi $$
+
+Qui gagne, alors, du vendeur ou de l'acheteur ? Le prix de l'option contient une volatilité, disons 25 %. Si l'action s'agite moins que cela, le vendeur couvert encaisse plus de loyer qu'il ne perd dans les mouvements : il gagne. Si elle s'agite davantage, il perd.
 
 Gamma grand et positif ⇒ thêta grand et négatif. On ne peut pas avoir l'argent du temps **et** l'argent des mouvements.
 
@@ -167,7 +177,7 @@ Vendre un *call* sans posséder l'action, c'est une position **nue** (*naked*) :
 :::
 
 ::: exam-answer
-**Question 3, réponse A** *(V16)*. 1 500 × (−3) + ½ × (−60) × 9 + 400.
+**Question 3, réponse A** *(V16)*. Le delta fait perdre 1 500 × 3, le gamma négatif ½ × 60 × 9, et une journée de thêta rapporte 400.
 
 **B** : Ce calcul oublie le thêta de la journée.\
 **C** : Un gamma négatif fait perdre, même quand l'action baisse.\

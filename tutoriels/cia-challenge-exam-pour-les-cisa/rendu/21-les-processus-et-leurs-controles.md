@@ -18,6 +18,15 @@ Un indicateur mal choisi est un **risque**. On obtient toujours ce que l'on mesu
 
 ### Les familles de contrôles
 
+Comment la banque peut-elle se protéger d'une facture payée deux fois ? Il y a quatre moments pour agir :
+
+- **Avant.** Le logiciel refuse d'enregistrer une facture dont le numéro existe déjà. L'erreur n'a pas lieu : c'est un contrôle **préventif**.
+- **Après.** Chaque mois, une comptable compare la liste des paiements avec le relevé de la banque, ligne par ligne. C'est un **rapprochement bancaire** (*bank reconciliation*). Elle voit le même montant partir deux fois : le contrôle est **détectif**. L'erreur a eu lieu, mais on le sait.
+- **Pour réparer.** On demande au fournisseur de rembourser et l'on corrige l'écriture : c'est un contrôle **correctif**.
+- **Pour guider.** La politique d'achat explique à chacun ce qu'il doit faire : c'est un contrôle **directif**.
+
+Un contrôle préventif coûte en général moins cher que la réparation. Mais aucun n'est parfait, et l'on en combine donc plusieurs. Le tableau ajoute trois autres façons de les classer :
+
 | Classement | Types | Exemple |
 |------------|-------|---------|
 | selon le moment | **préventif** (*preventive*) : avant | approbation, séparation des tâches |
@@ -36,15 +45,19 @@ La **séparation des tâches** (*segregation of duties*) : personne ne doit cumu
 
 ### Le référentiel COSO
 
-Le cadre de contrôle interne le plus connu s'appelle **COSO**. Ses cinq composantes sont à savoir :
+Une liste de bons contrôles suffit-elle à protéger une entreprise ? Non. Encore faut-il que les chefs les respectent, que l'on ait pensé aux bons risques, que l'information circule et que quelqu'un vérifie de temps en temps. Le cadre de contrôle interne le plus connu, **COSO**, range tout cela en cinq composantes. Pour chacune, voici ce qui pourrait clocher à Port-Sable :
 
-1. l'**environnement de contrôle** : l'intégrité, le ton donné par la direction, la structure ;
-2. l'**évaluation des risques** ;
-3. les **activités de contrôle** : c'est là que les informaticiens s'arrêtent d'habitude ;
-4. l'**information et la communication** ;
-5. le **pilotage** (*monitoring*).
+| Composante | Ce qu'elle recouvre | Une faiblesse à Port-Sable |
+|---|---|---|
+| 1. **environnement de contrôle** (*control environment*) | l'intégrité, l'exemple donné par la direction, la structure | le chef d'agence félicite celui qui a contourné la règle pour aller plus vite |
+| 2. **évaluation des risques** (*risk assessment*) | chercher ce qui pourrait empêcher de réussir | personne ne s'est demandé ce que change un nouveau fournisseur |
+| 3. **activités de contrôle** (*control activities*) | approbations, rapprochements, séparation des tâches | personne ne rapproche la facture de la commande |
+| 4. **information et communication** | la bonne information, à la bonne personne, à temps | la comptable a vu le doublon, mais ne sait pas à qui le dire |
+| 5. **pilotage** (*monitoring*) | vérifier que l'ensemble fonctionne encore | le blocage des doublons n'a pas été revu depuis son installation |
 
-Il vise trois sortes d'objectifs : les **opérations**, le **reporting** et la **conformité**. Et la première composante porte toutes les autres. Dans un mauvais environnement, un excellent contrôle est contourné dès que le chef a le dos tourné.
+Les informaticiens pensent spontanément à la troisième ligne. L'examen, lui, vous décrit une situation et vous demande **de quelle composante** il s'agit. Demandez-vous alors : est-ce l'état d'esprit, la recherche des risques, le contrôle lui-même, la circulation de l'information, ou la vérification d'ensemble ?
+
+COSO vise trois sortes d'objectifs : les **opérations**, le **reporting** et la **conformité**. Et la première composante porte toutes les autres. Dans un mauvais environnement, un excellent contrôle est contourné dès que le chef a le dos tourné.
 
 ### De l'achat au paiement
 
@@ -97,6 +110,17 @@ Vous attendiez ce moment. Je serai bref, car le danger ici est d'en faire **trop
 | **analyse d'impact** (*BIA*) | elle vient **en premier** : quelles activités sont critiques, combien de temps peuvent-elles attendre ? |
 | **RTO / RPO** | durée d'arrêt acceptable / quantité de données qu'on accepte de perdre |
 | **test des sauvegardes** | une sauvegarde jamais restaurée est une hypothèse |
+
+Deux lignes de ce tableau méritent un exemple.
+
+**Pourquoi des contrôles généraux faibles fragilisent-ils tout le reste ?** Le logiciel de la banque bloque chaque paiement de plus de 10 millions tant qu'un second directeur ne l'a pas validé. C'est un contrôle applicatif, et il fonctionne très bien aujourd'hui. Mais dix développeurs peuvent modifier ce seuil sans demander l'accord de personne. Était-il encore à 10 millions en mars ? Rien ne le prouve. Tester le blocage aujourd'hui ne dit donc rien du reste de l'année. Le contrôle général manquant (approuver chaque changement) a rendu douteux un contrôle automatique pourtant bien écrit.
+
+**Comment lire RTO et RPO ?** La dernière sauvegarde a été faite mardi à 2 heures. Le serveur tombe à 10 heures, et le service revient à 16 heures.
+
+- Entre 2 heures et 10 heures, **8 heures de données** sont perdues. La limite acceptée pour cette perte est le **RPO** (*recovery point objective*). Il regarde en arrière, vers la dernière sauvegarde.
+- Entre 10 heures et 16 heures, le service a été **arrêté 6 heures**. La limite acceptée pour cet arrêt est le **RTO** (*recovery time objective*). Il regarde en avant, vers la reprise.
+
+Si l'analyse d'impact a fixé un RPO de 1 heure et un RTO de 4 heures, les deux sont dépassés. Il faudra sauvegarder plus souvent, et peut-être prévoir un **site de secours**, un second lieu prêt à prendre le relais. Vous voyez pourquoi l'analyse d'impact vient en premier : sans elle, on ne sait pas de quel site ni de quelles sauvegardes on a besoin.
 
 Le dernier point de la gestion des incidents est le plus oublié. Le service est rétabli, tout le monde souffle, et personne ne demande **pourquoi** c'est arrivé. Le mois suivant, on recommence.
 
@@ -176,6 +200,7 @@ Une question sur la continuité dont les réponses sont « acheter un second cen
 - Préventif, détectif, correctif, directif ; manuel ou automatisé ; clé ; compensatoire.
 - Séparer **autoriser, enregistrer, garder**.
 - **COSO** : environnement de contrôle, évaluation des risques, activités de contrôle, information et communication, pilotage.
+- **RPO** : données que l'on accepte de perdre. **RTO** : durée d'arrêt que l'on accepte.
 - Achats : rapprochement à trois, création des fournisseurs séparée, revue des seuils.
 - Des contrôles généraux informatiques faibles **fragilisent** les contrôles automatisés. L'**analyse d'impact** ouvre toute démarche de continuité.
 - Un incident se détecte, se classe, se contient, se répare, puis **s'analyse**. La **résilience** englobe continuité et reprise.

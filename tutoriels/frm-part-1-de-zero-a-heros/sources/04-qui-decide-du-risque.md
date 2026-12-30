@@ -25,14 +25,18 @@ Et les primes ? Un trader payé sur le gain de l'année gagne tout si le pari r�
 
 ### L'appétence pour le risque
 
+Une banque peut perdre 900 millions sans être en danger. Va-t-elle risquer 900 millions pour autant ? Son Conseil décide que non : jamais plus de 400. Les 900 sont ce qu'elle **peut** supporter ; les 400, ce qu'elle **veut** risquer.
+
 L'**appétence pour le risque** (*risk appetite*) dit combien, et quels risques, l'entreprise **veut** prendre. Elle s'écrit dans une déclaration (*risk appetite statement*), avec des mots et des chiffres. Elle se tient toujours en dessous de la **capacité** (*risk capacity*), c'est-à-dire du maximum que l'entreprise peut supporter sans se briser.
+
+Notre banque a donc une capacité de 900, et une appétence de 400.
 
 Pour qu'elle descende jusqu'au bureau de Malik, on la traduit en **limites** :
 
-- limites de **stop-loss** : on ferme la position après telle perte ;
-- limites de **notionnel** ou de taille ;
-- limites sur une **sensibilité** : « pas plus de 50 000 euros de perte par centième de point de taux » ;
-- limites de **valeur en risque**.
+- limite de **perte**, ou *stop-loss* : « si tu as perdu 1,5 million ce mois-ci, tu fermes la position » ;
+- limite de **taille**, ou de **notionnel** (*notional*), c'est-à-dire du montant sur lequel portent les contrats : « pas plus de 50 millions d'obligations » ;
+- limite sur une **sensibilité** : « si les taux montent d'un centième de point, tu ne dois pas perdre plus de 50 000 euros » ;
+- limite de **valeur en risque** (*value at risk*, **VaR**) : « ta perte d'une journée ne doit dépasser 700 000 euros qu'un jour sur cent ». Le chapitre 31 montre comment calculer ce montant.
 
 Aucune ne suffit seule. La taille ignore la volatilité, la perte regarde le passé, la valeur en risque ignore les catastrophes. On les empile, comme les ingrédients d'un club sandwich.
 
@@ -49,7 +53,14 @@ Le Comité de Bâle a publié en 2013 des **principes** sur l'agrégation des do
 | **communication** des risques | exacte, globale, claire, à la bonne fréquence, aux bonnes personnes | *accuracy, comprehensiveness, clarity, frequency, distribution* |
 | **superviseurs** | ils vérifient, exigent des corrections, coopèrent | *review, remedial actions, cooperation* |
 
-Deux nuances valent des points. L'**adaptabilité** (*adaptability*) : pouvoir répondre à une question **imprévue**, comme « et les banques islandaises ? ». Et la fréquence des rapports, qui doit **augmenter** en période de crise.
+Reprenons la question : « combien nous doit Lehman ? » Quatre banques répondent.
+
+- La première annonce 80 millions. C'était 60 : une ligne a été comptée deux fois. Il lui manque l'**exactitude** (*accuracy*).
+- La deuxième annonce un chiffre juste, mais oublie sa filiale de Londres. Il lui manque l'**exhaustivité** (*completeness*).
+- La troisième répond parfaitement… huit jours plus tard. Il lui manque la **rapidité** (*timeliness*).
+- La quatrième répond le soir même. Mais quand on lui demande « et les banques islandaises ? », elle en est incapable : son programme ne sait traiter que Lehman. Il lui manque l'**adaptabilité** (*adaptability*), la capacité de répondre à une question **imprévue**.
+
+Et la fréquence des rapports doit **augmenter** en période de crise.
 
 ::: warning
 *Accuracy* signifie peu d'erreurs, *completeness* signifie que rien ne manque. Un rapport peut être exact et incomplet. C'est même le plus dangereux, car tout ce qu'on y lit est vrai.
@@ -73,7 +84,16 @@ L'ERM n'est pas un logiciel ni un super-rapport. Les auteurs du programme insist
 
 ### Ce que la crise a changé
 
-Retenez le fil, sans les détails : après 2008, les régulateurs ont exigé des banques **plus de capital, et de meilleure qualité**, un **ratio de levier** (*leverage ratio*) qui ignore les modèles, des réserves de **liquidité**, et des **tests de résistance** (*stress tests*) réguliers. Aux États-Unis, la loi **Dodd-Frank** (2010) a aussi poussé les dérivés vers les chambres de compensation et limité le négoce pour compte propre (règle Volcker). En Europe, c'est l'**EMIR** qui encadre les dérivés.
+En 2008, des banques jugées solides sont tombées. Les régulateurs ont corrigé une faiblesse après l'autre :
+
+- **Trop peu de coussin.** On exige plus de capital, et de meilleure qualité.
+- **Des modèles trop optimistes.** Une banque pouvait déclarer ses actifs presque sans risque, et garder presque rien en réserve. Le **ratio de levier** (*leverage ratio*) divise simplement le capital par la taille du bilan, sans demander l'avis d'aucun modèle.
+- **Plus d'argent disponible.** Les banques doivent garder des réserves de **liquidité**, pour tenir plusieurs semaines si plus personne ne leur prête.
+- **Des mauvaises surprises.** Chaque année, des **tests de résistance** (*stress tests*) posent la question : « et si le chômage doublait, et que l'immobilier perdait un tiers ? »
+- **Des contrats signés entre deux banques, invisibles aux autres.** On fait passer beaucoup de dérivés par une **chambre de compensation** (*clearing house*). Elle se place entre l'acheteur et le vendeur, et les paie si l'autre fait défaut.
+- **Des banques qui jouaient avec leur propre argent.** La règle **Volcker** limite aux États-Unis ce négoce pour compte propre.
+
+Les deux derniers points viennent, aux États-Unis, de la loi **Dodd-Frank** (2010). En Europe, c'est le règlement **EMIR** qui encadre les dérivés.
 
 ### Les trois lignes de défense
 
@@ -106,15 +126,15 @@ Non, et ce n'est pas de la mesquinerie. Un dépassement se **signale** tout de s
 
 ### L'ERM en cinq dimensions
 
-Quand une question demande ce qui « manque » dans un dispositif ERM, passez-la au crible de ces cinq dimensions :
+Hugo présente fièrement son dispositif à Solange Prévost. Elle pose cinq questions, et chacune vise une **dimension** de l'ERM :
 
-- des **objectifs** (*targets*) : l'appétence, reliée à la stratégie ;
-- une **organisation** (*structure*) : qui décide, qui surveille ;
-- des **mesures** (*metrics*) : les mêmes pour tous, de la VaR aux scénarios ;
-- des **stratégies** : éviter, réduire, transférer, au niveau du groupe ;
-- une **culture** : ce que l'on fait quand le règlement n'a rien prévu.
+- « Quel risque voulons-nous prendre ? » Ce sont les **objectifs** (*targets*) : l'appétence, reliée à la stratégie.
+- « Qui décide, et qui surveille ? » C'est l'**organisation** (*structure*).
+- « Comment le mesurez-vous ? » Ce sont les **mesures** (*metrics*), les mêmes pour tous les services.
+- « Que faites-vous quand le risque est trop grand ? » Ce sont les **stratégies** : éviter, réduire, transférer, au niveau du groupe.
+- « Et le soir, quand le règlement n'a rien prévu et que personne ne regarde ? » C'est la **culture** (*culture*).
 
-Les quatre premières s'achètent. La cinquième, non. C'est donc souvent la bonne réponse.
+Quand une question demande ce qui « manque » dans un dispositif, posez ces cinq questions. Les quatre premières réponses s'achètent. La cinquième, non. C'est donc souvent la bonne réponse.
 
 ### À l'examen
 

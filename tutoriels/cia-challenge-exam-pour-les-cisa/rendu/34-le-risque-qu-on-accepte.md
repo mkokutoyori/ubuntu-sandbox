@@ -44,7 +44,14 @@ Voilà la vraie question. On la règle avec une règle graduée, pas avec une im
 - que disent la loi et la réglementation ?
 - celui qui accepte a-t-il le **pouvoir** de le faire ?
 
-La Banque Tamarin tolère 0,1 % de paiements erronés. Sans le contrôle automatique, on en attend 0,2 %. Le risque accepté par Bastien Roux **dépasse** la tolérance. Et la tolérance n'a pas été fixée par lui, mais par la direction générale, sous la surveillance du Conseil.
+Faisons le calcul pour nos factures :
+
+1. La Banque Tamarin tolère **0,02 %** de factures payées en double, soit environ huit par an.
+2. Cette année, l'audit en a trouvé 37 sur 41 318 paiements : 37 ÷ 41 318 = **0,09 %**.
+3. Le circuit en deux jours, que Bastien Roux accepte, en évitera une partie. Irène et lui estiment qu'il en resterait environ 25 par an, soit **0,06 %**.
+4. Sans le contrôle automatique, on reste donc à trois fois la limite.
+
+Le risque accepté par Bastien Roux **dépasse** la tolérance. Et la tolérance n'a pas été fixée par lui, mais par la direction générale, sous la surveillance du Conseil.
 
 ### La marche à suivre
 
@@ -81,7 +88,7 @@ L'examen propose souvent, parmi les quatre choix :
 | « Prévenir le régulateur » | pas sans obligation légale, et pas en premier |
 | « Refaire les tests pour convaincre » | les faits ne sont pas contestés ; c'est l'acceptation qui l'est |
 
-Chez Tamarin, Irène a parlé à Adrien Castel un mardi. Il a relevé les yeux au chiffre de 0,2 %. Le mercredi, le contrôle automatique était au budget. L'escalade s'est arrêtée à la marche 3. C'est ce qui arrive presque toujours, quand la discussion est bien préparée.
+Chez Tamarin, Irène a parlé à Adrien Castel un mardi. Il a relevé les yeux en entendant « trois fois la limite ». Le mercredi, le contrôle automatique était au budget. L'escalade s'est arrêtée à la marche 3. C'est ce qui arrive presque toujours, quand la discussion est bien préparée.
 
 ### À l'examen
 

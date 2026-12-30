@@ -2,7 +2,7 @@
 
 ### Les agences de notation
 
-Trois grands noms : **S&P**, **Moody's**, **Fitch**. Elles résument le risque de crédit par des lettres :
+Vous voulez prêter à une entreprise dont vous ignorez tout. Vous n'allez pas éplucher ses comptes pendant trois mois : vous regardez sa note. Des sociétés en ont fait leur métier. Les trois grands noms sont **S&P**, **Moody's** et **Fitch**. Elles résument le risque de crédit par des lettres, du meilleur au pire :
 
 | | S&P et Fitch | Moody's |
 |---|---|---|
@@ -11,7 +11,9 @@ Trois grands noms : **S&P**, **Moody's**, **Fitch**. Elles résument le risque d
 
 La frontière est sous **BBB−** / **Baa3**. Beaucoup d'investisseurs n'ont pas le droit de la franchir : une dégradation à cet endroit provoque des ventes forcées.
 
-Une note peut viser un **émetteur** (*issuer*) ou une **émission** précise (*issue*), selon ses garanties. Elle s'accompagne d'une **perspective** (*outlook*) à moyen terme, et parfois d'une **mise sous surveillance** (*watchlist*) à court terme.
+Une note peut viser l'entreprise entière, l'**émetteur** (*issuer*), ou un seul de ses emprunts, l'**émission** (*issue*). Verrières peut être notée BB, et son obligation garantie par un entrepôt BBB : si tout va mal, l'entrepôt remboursera.
+
+La note s'accompagne souvent d'un avis sur la suite. « Dans un an ou deux, nous la baisserons peut-être » : c'est une **perspective** négative (*outlook*). « Elle vient d'annoncer un rachat, nous trancherons dans quelques semaines » : c'est une **mise sous surveillance** (*watchlist*).
 
 ### Lire une table de défauts
 
@@ -24,17 +26,22 @@ Voici des taux de défaut **cumulés**, inventés mais réalistes :
 - Probabilité **inconditionnelle** (*unconditional*) de faire défaut **pendant** la 3^e^ année : 4,9 − 2,9 = **2,0 %** ;
 - probabilité **conditionnelle** (*conditional*), sachant qu'on a survécu deux ans : 2,0 ÷ (100 − 2,9) = **2,06 %**.
 
-La seconde, prise sur un temps très court, s'appelle le **taux de hasard** (*hazard rate*, *default intensity*) λ. La probabilité de survivre jusqu'à *t* est alors e^−λt^. Avec λ = 1,5 % : défaut avant 5 ans = 1 − e^−0,075^ = **7,23 %**.
+La différence tient au groupe que l'on regarde. Sur 1 000 entreprises, 29 tombent dans les deux premières années, et 20 pendant la troisième. Vingt sur les 1 000 du départ font 2 %. Vingt sur les 971 encore debout font un peu plus.
+
+Prise sur un temps très court, la probabilité conditionnelle s'appelle le **taux de hasard** (*hazard rate*, *default intensity*), noté λ. Un λ de 1,5 % veut dire : à chaque instant, les survivantes disparaissent au rythme de 1,5 % par an. La probabilité de survivre jusqu'à *t* est alors e^−λt^. Défaut avant 5 ans : 1 − e^−0,075^ = **7,23 %**.
 
 Un détail amusant : pour les **bonnes** notes, la probabilité conditionnelle **augmente** avec le temps (il ne peut leur arriver que du mal). Pour les **mauvaises**, elle **diminue** : si l'on a survécu aux deux premières années, le plus dur est passé.
 
 ### Faut-il les croire ?
 
-Les agences veulent des notes **stables**. Elles notent *through-the-cycle*, en lissant le cycle économique. Une banque préférera peut-être une note *point-in-time*, qui dit la situation d'aujourd'hui. La première ne change pas à chaque bourrasque ; la seconde réagit vite, mais demande plus de capital justement quand tout va mal (**procyclicité**).
+Une récession commence. Verrières vend moins, comme tout le monde, mais elle s'en remettra. Faut-il baisser sa note ?
+
+- L'agence répond : « Non, je juge sa solidité sur tout un cycle, bonnes et mauvaises années comprises. » Sa note est ***through-the-cycle***. Elle est stable, et lente.
+- La banque répond : « Moi, je veux savoir si elle me paiera **cette année**. » Sa note est ***point-in-time***. Elle réagit vite. Mais toutes ses notes baissent en même temps pendant la récession, et la banque doit alors trouver plus de capital, justement quand tout va mal. C'est la **procyclicité**.
 
 Les critiques sont connues : l'agence est payée par celui qu'elle note (*issuer-pays*), et l'agence s'est lourdement trompée sur les produits structurés avant 2008.
 
-Une **matrice de transition** (*transition matrix*) donne la probabilité de passer d'une note à une autre en un an. Pour deux ans, on multiplie la matrice par elle-même… en supposant que le passé n'a pas d'influence. Or on observe une **inertie** (*ratings momentum*) : une entreprise dégradée a plus de chances de l'être encore.
+Une note peut aussi changer. Sur 100 entreprises notées A, 92 le sont encore un an plus tard, 7 sont passées à B, une a fait défaut. Le tableau qui donne ces chiffres pour chaque note de départ est une **matrice de transition** (*transition matrix*). Un exemple complet sur deux ans vous attend plus bas. Il suppose que le passé n'a pas d'influence. Or on observe une **inertie** (*ratings momentum*) : une entreprise que l'on vient de dégrader a plus de chances de l'être encore.
 
 Le prix des obligations réagit surtout aux **mauvaises** nouvelles : une dégradation surprend, une amélioration beaucoup moins.
 
@@ -152,7 +159,7 @@ Les agences sont stables et lentes ; le marché est rapide et nerveux. On regard
 :::
 
 ::: exam-answer
-**Question 1, réponse D** *(V4)*. (6,5 − 4,6) ÷ (100 − 4,6).
+**Question 1, réponse D** *(V4)*. 1,9 % des entreprises tombent la cinquième année, mais seulement parmi les 95,4 % encore debout : (6,5 − 4,6) ÷ (100 − 4,6).
 
 **A** : On divise par la survie à quatre ans, pas à cinq.\
 **B** : C'est la probabilité inconditionnelle, vue d'aujourd'hui.\
@@ -168,7 +175,7 @@ Les agences sont stables et lentes ; le marché est rapide et nerveux. On regard
 :::
 
 ::: exam-answer
-**Question 3, réponse C** *(V4)*. 2 % + 0,90 × 2 % + 0,08 × 10 %.
+**Question 3, réponse C** *(V4)*. Trois chemins mènent au défaut : tout de suite (2 %), en restant A (0,90 × 2 %) ou en passant par B (0,08 × 10 %).
 
 **A** : Ce calcul oublie le chemin qui passe par B.\
 **B** : Doubler la première année oublie la dégradation, et la survie.\
@@ -176,7 +183,7 @@ Les agences sont stables et lentes ; le marché est rapide et nerveux. On regard
 :::
 
 ::: exam-answer
-**Question 4, réponse B** *(V4)*. −ln(0,94) ÷ 3.
+**Question 4, réponse B** *(V4)*. La survie vaut e^−3λ^ = 0,94. On isole λ avec le logarithme : −ln(0,94) ÷ 3.
 
 **A** : On prend le logarithme de la survie, pas celui du défaut.\
 **C** : Il faut diviser par la durée.\

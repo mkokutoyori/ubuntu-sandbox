@@ -1,6 +1,6 @@
 # V9
 Les facteurs d'actualisation à 6 mois et 1 an sont de 0,9800 et 0,9590. Quel est le prix d'une obligation à un an, de coupon annuel 7 % payé en deux fois, pour un nominal de 100 ?
-+ {{= 3.5*0.98+103.5*0.959 ; 2}} | 3,5 × 0,9800 + 103,5 × 0,9590.
++ {{= 3.5*0.98+103.5*0.959 ; 2}} | Chaque flux est multiplié par le facteur de sa date : 3,5 × 0,9800 + 103,5 × 0,9590.
 - {{= 107*0.959 ; 2}} | Ce calcul place les deux coupons à la fin de l'année.
 - {{= 7*0.98+107*0.959 ; 2}} | Le coupon semestriel est de 3,5, pas de 7.
 - {{= 3.5+103.5*0.959 ; 2}} | Le premier coupon doit aussi être actualisé.
@@ -14,7 +14,7 @@ Une obligation a un coupon de 5 % et un rendement à l'échéance de 3,8 %. Que 
 
 # V9
 Une obligation à un an paie 2 dans six mois et 102 dans un an. Une zéro-coupon à six mois cote 98,5 pour 100, une zéro-coupon à un an 96,5 pour 100. L'obligation cote 101. Que faire ?
-+ L'acheter, et vendre les zéro-coupons qui la reproduisent. | Le panier vaut 2 × 0,985 + 102 × 0,965 = {{= 2*0.985+102*0.965 ; 2}}.
++ L'acheter, et vendre les zéro-coupons qui la reproduisent. | Les mêmes flux, achetés en zéro-coupons, coûtent 2 × 0,985 + 102 × 0,965 = {{= 2*0.985+102*0.965 ; 2}}. L'obligation, à 101, est donc trop bon marché.
 - La vendre, et acheter les zéro-coupons qui la reproduisent. | L'obligation est moins chère que le panier, pas plus chère.
 - Ne rien faire, car son prix est proche de 100. | Le nominal n'a rien à voir avec l'absence d'arbitrage.
 - Vendre à la fois l'obligation et les zéro-coupons. | On prendrait deux fois le même risque de taux.

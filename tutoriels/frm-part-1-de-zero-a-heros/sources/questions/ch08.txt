@@ -21,7 +21,7 @@ Un contrôleur remarque qu'un trader enregistre puis annule chaque mois des cent
 
 # F9
 Un fonds a un capital de 40 millions et des actifs de 800 millions. Quelle baisse de la valeur de ses actifs efface tout son capital ?
-+ {{= 5 ; 0}} % | 40 ÷ 800 : l'inverse d'un levier de 20.
++ {{= 5 ; 0}} % | Le capital vaut 40 pour 800 d'actifs, soit 5 %. Une baisse de cette taille l'efface : c'est l'inverse d'un levier de 20.
 - {{= 20 ; 0}} % | C'est le levier, 800 ÷ 40, et non la baisse cherchée.
 - {{= 40 ; 0}} % | C'est le montant du capital en millions, pas un pourcentage.
 - {{= 95 ; 0}} % | C'est la part des actifs financée par la dette.

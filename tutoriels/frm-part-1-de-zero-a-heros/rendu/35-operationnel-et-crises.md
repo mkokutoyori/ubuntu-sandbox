@@ -35,7 +35,9 @@ Pour la fréquence, on utilise ses propres données. Pour la gravité, on n'a ja
 Les bases publiques contiennent surtout les pertes **énormes** et médiatisées : elles faussent la gravité si on les utilise brutes. Les données partagées entre banques sont plus équilibrées.
 :::
 
-Les pertes les plus grandes suivent souvent une **loi de puissance** (*power law*) : P(perte > x) = K x^−α^. Si α = 0,9 et que la probabilité de dépasser 20 millions est de 5 %, celle de dépasser 80 millions est de 5 % × 4^−0,9^ = **1,44 %**.
+Et les catastrophes ? Avec une cloche, une perte quatre fois plus grande serait pratiquement impossible. Dans la réalité, elle est seulement un peu plus rare. Les pertes les plus grandes suivent souvent une **loi de puissance** (*power law*) : P(perte > x) = K x^−α^. Chaque fois que l'on multiplie la perte par 4, la probabilité est divisée par 4^α^, toujours le même nombre.
+
+Si α = 0,9 et que la probabilité de dépasser 20 millions est de 5 %, celle de dépasser 80 millions est de 5 % × 4^−0,9^ = **1,44 %**. Nul besoin de connaître K : il se simplifie.
 
 ### Le capital réglementaire
 
@@ -46,7 +48,12 @@ Les pertes les plus grandes suivent souvent une **loi de puissance** (*power law
 
 Exemple : produits bruts de 120, −30 et 180. Capital : 15 % × (120 + 180) ÷ **2** = **22,5**.
 
-Pour **réduire** ces pertes : l'auto-évaluation des risques et des contrôles (*risk control self-assessment*, **RCSA**), les **indicateurs clés** (*key risk indicators*, **KRI** : rotation du personnel, opérations en échec, postes vacants), la formation, et l'assurance. Celle-ci souffre, bien sûr, d'aléa moral.
+Comment **réduire** ces pertes ? À la Banque Tamarin, quatre personnes s'y emploient.
+
+- Une fois par an, chaque responsable répond à deux questions : « Qu'est-ce qui pourrait mal tourner chez vous ? Et qu'est-ce qui l'empêche ? » C'est l'**auto-évaluation des risques et des contrôles** (*risk control self-assessment*, **RCSA**).
+- Inès suit chaque mois trois nombres : les départs de personnel, les opérations en échec, les postes vacants. Quand ils montent, rien n'est encore arrivé, mais cela se prépare. Ce sont des **indicateurs clés de risque** (*key risk indicators*, **KRI**).
+- Une collègue forme les nouveaux à reconnaître un faux courriel.
+- Le service juridique **assure** la banque contre certaines pertes. Une banque assurée fait parfois moins attention : c'est l'aléa moral du chapitre 20.
 
 ### Les tests de résistance
 
@@ -174,7 +181,7 @@ Un bon scénario est **cohérent**. Si les taux montent de deux points, que font
 :::
 
 ::: exam-answer
-**Question 3, réponse A** *(V7)*. 10 × (4 ÷ 16)^0,23^.
+**Question 3, réponse A** *(V7)*. La banque est quatre fois plus petite, mais les pertes varient beaucoup moins vite que la taille : 10 × (4 ÷ 16)^0,23^.
 
 **B** : Le rapport est inversé : la banque est plus petite.\
 **C** : Il faut tout de même tenir compte de la taille.\

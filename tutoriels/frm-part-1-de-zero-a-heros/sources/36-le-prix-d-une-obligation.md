@@ -28,7 +28,7 @@ Dans la réalité, de petits écarts subsistent : certaines obligations, les plu
 
 ### Le rendement à l'échéance
 
-Au lieu d'un taux différent par date, on peut chercher **un seul** taux qui redonne le prix : c'est le **rendement à l'échéance** (*yield to maturity*, YTM).
+On vous propose une obligation à 95,50 qui versera 4 par an pendant cinq ans, puis 100. Est-ce un bon placement ? Difficile à dire en regardant onze nombres. On aimerait **un seul** taux, comparable à celui d'un livret. On cherche donc le taux unique qui, appliqué à tous les flux, redonne le prix de 95,50. C'est le **rendement à l'échéance** (*yield to maturity*, **YTM**).
 
 $$ P = \sum_{k=1}^{2T} \frac{c/2}{(1+y/2)^k} + \frac{100}{(1+y/2)^{2T}} $$
 
@@ -46,7 +46,7 @@ Et si le rendement ne change pas, le prix se rapproche de 100 à mesure que l'é
 Le rendement à l'échéance n'est **pas** ce que vous gagnerez. Il suppose que vous gardez le titre jusqu'au bout, et que vous replacez chaque coupon à **ce même taux**. C'est le risque de **réinvestissement** (*reinvestment risk*).
 :::
 
-Deux obligations de même échéance mais de coupons différents peuvent avoir des rendements différents sans qu'aucune soit mal évaluée. C'est l'**effet coupon** (*coupon effect*).
+Deux obligations de même échéance peuvent avoir des rendements différents sans qu'aucune soit mal évaluée. Supposons les taux à 2 % pour un an et 5 % pour deux ans. L'obligation à gros coupon touche une bonne part de son argent dès la première année, au taux de 2 % ; l'autre attend presque tout pour la seconde. Le rendement de la première, qui mélange les deux taux, sera donc un peu plus bas. C'est l'**effet coupon** (*coupon effect*).
 
 ### Les formules raccourcies
 

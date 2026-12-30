@@ -14,21 +14,24 @@ Pourquoi n − 1, et pas n ?
 
 Parce que l'on mesure les écarts par rapport à x̄, qui a été calculé **avec les mêmes données** : il est un peu trop proche d'elles. En divisant par *n*, on trouverait une variance trop petite, en moyenne. On dit que l'estimateur serait **biaisé** (*biased*). Avec *n* − 1, il est **sans biais** (*unbiased*).
 
-Trois qualités, trois mots d'examen :
+Comment juger un estimateur ? Imaginez quatre balances sur lesquelles vous montez plusieurs fois. Vous pesez 70 kilos.
 
-- **sans biais** (*unbiased*) : juste en moyenne ;
-- **convergent** (*consistent*) : de plus en plus proche de la vérité quand l'échantillon grandit ;
-- **efficace** (*efficient*) : la plus petite variance possible. L'estimateur **BLUE** (*best linear unbiased estimator*) est le meilleur des estimateurs linéaires sans biais.
+- La première affiche 69, 71, 70, 68, 72. Elle se trompe, mais **en moyenne** elle dit 70 : elle est **sans biais** (*unbiased*).
+- La deuxième affiche toujours 73. Très régulière, et toujours fausse : elle est biaisée.
+- La troisième devient de plus en plus juste à mesure que l'on répète les pesées et qu'on en fait la moyenne : elle est **convergente** (*consistent*).
+- La quatrième est sans biais, comme la première, mais ses résultats restent entre 69,9 et 70,1. De toutes les balances sans biais, c'est la plus précise : elle est **efficace** (*efficient*).
 
-La loi des grands nombres (*law of large numbers*) garantit la convergence de la moyenne.
+L'estimateur **BLUE** (*best linear unbiased estimator*) est le plus précis de ceux qui sont sans biais **et** qui se calculent par une simple somme pondérée des données. Et la **loi des grands nombres** (*law of large numbers*) garantit que la moyenne d'un échantillon converge vers la vraie.
 
 ### Le miracle de la limite centrale
 
-Le **théorème central limite** (*central limit theorem*, CLT) dit ceci : prenez des variables i.i.d. de variance finie, de **n'importe quelle** loi. Leur moyenne, quand *n* est grand, suit à peu près une loi **normale** :
+Lancez un dé. Les six faces ont la même chance : la courbe est toute plate, rien d'une cloche. Lancez-en maintenant trente, et notez leur **moyenne**. Une moyenne de 1 ? Il faudrait trente fois un as. Une moyenne proche de 3,5 ? Des milliards de combinaisons y mènent. Recommencez mille fois : les moyennes dessinent une **cloche** autour de 3,5.
+
+C'est le **théorème central limite** (*central limit theorem*, **CLT**). Prenez des variables i.i.d. de variance finie, de **n'importe quelle** loi. Quand *n* est grand, leur moyenne suit à peu près une loi **normale** :
 
 $$ \bar{x} \sim N\left(\mu,\ \frac{\sigma^2}{n}\right) $$
 
-L'écart type de la moyenne s'appelle l'**erreur type** (*standard error*) : s ÷ √n. Pour être **deux** fois plus précis, il faut **quatre** fois plus de données. La précision coûte cher.
+L'écart type de cette moyenne s'appelle l'**erreur type** (*standard error*) : s ÷ √n. Elle répond à : « de combien ma moyenne risque-t-elle de se tromper ? » Si les données ont un écart type de 10 et que vous en avez 100, l'erreur type est de 10 ÷ 10 = 1. Avec 400 données, elle tombe à 0,5. Pour être **deux** fois plus précis, il faut **quatre** fois plus de données. La précision coûte cher.
 
 ### Tester, en cinq temps
 
@@ -65,11 +68,13 @@ Si l'alternative ne regarde qu'un côté (« la moyenne est **supérieure** à 0
 | **On rejette** | erreur de **type I** (probabilité α) | bravo : c'est la **puissance** (1 − β) |
 | **On ne rejette pas** | bravo | erreur de **type II** (probabilité β) |
 
-- **Type I** : fausse alerte. On licencie un innocent. Sa probabilité est le seuil que **vous** avez choisi.
-- **Type II** : on laisse filer un coupable.
-- **Puissance** (*power*) : la probabilité de détecter un effet réel. Elle grandit avec *n*.
+Imaginez cent algorithmes sans aucun talent, et cent qui en ont vraiment.
 
-Baisser α sans rien changer d'autre **augmente** β. Le seul moyen d'améliorer les deux : plus de données.
+- Parmi les cent mauvais, le test au seuil de 5 % en déclare bons environ 5. Ce sont les erreurs de **type I**, les fausses alertes. Leur probabilité est le seuil que **vous** avez choisi.
+- Parmi les cent bons, supposons qu'il en reconnaisse 70. Sa **puissance** (*power*) est de 70 % : la probabilité de détecter un effet réel.
+- Il en a laissé passer 30. Ce sont les erreurs de **type II**, de probabilité 30 %.
+
+Devenez plus sévère, avec un seuil de 1 % : vous n'admirez plus qu'un mauvais algorithme sur cent, mais vous ratez aussi davantage de bons. Baisser α sans rien changer d'autre **augmente** β. Le seul moyen d'améliorer les deux : plus de données.
 
 ### Quel test, pour quoi ?
 
@@ -157,7 +162,7 @@ Une valeur aberrante suffit à déplacer une moyenne. La **médiane** (*median*)
 :::
 
 ::: exam-answer
-**Question 1, réponse C** *(Q6)*. 0,9 ÷ (4,8 ÷ √144) = 0,9 ÷ 0,4, supérieur à 1,96.
+**Question 1, réponse C** *(Q6)*. L'erreur type vaut 4,8 ÷ √144 = 0,4. La moyenne est à 0,9 ÷ 0,4 = 2,25 erreurs types de zéro, au-delà du seuil de 1,96.
 
 **A** : Ce calcul divise par le nombre de mois et non par sa racine.\
 **B** : La statistique dépasse le seuil bilatéral de 1,96.\
@@ -173,7 +178,7 @@ Une valeur aberrante suffit à déplacer une moyenne. La **médiane** (*median*)
 :::
 
 ::: exam-answer
-**Question 3, réponse A** *(Q6)*. (25 − 1) × 2,6² ÷ 2².
+**Question 3, réponse A** *(Q6)*. La statistique du khi-deux compare les deux variances : (25 − 1) × 2,6² ÷ 2².
 
 **B** : Le test compare des variances : il faut les carrés.\
 **C** : On utilise n − 1, soit 24.\

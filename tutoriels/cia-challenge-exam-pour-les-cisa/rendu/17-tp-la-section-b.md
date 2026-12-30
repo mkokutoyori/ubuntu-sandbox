@@ -174,7 +174,7 @@ Un conseil pour cette section : avant chaque question, demandez-vous **qui parle
 **A.** Une baisse de la vitesse de traitement par rapport au comptable.\
 **B.** Une erreur de paramétrage répétée sur un grand volume d'opérations.\
 **C.** L'impossibilité pour l'audit interne de tester un processus automatisé.\
-**D.** La disparition de toute piste d'audit pour les factures traitées.
+**D.** La disparition de toute trace des factures traitées.
 :::
 
 ::: exam-question
@@ -297,7 +297,7 @@ Un conseil pour cette section : avant chaque question, demandez-vous **qui parle
 ::: exam-answer
 **Question 12, réponse D** *(B3, Norme 9.2)*. Elle décrit ce que la fonction veut devenir.
 
-**A** : Il n'y a ni mesure ni cible.\
+**A** : Un indicateur se mesure ; cette phrase ne contient ni mesure ni cible chiffrée.\
 **B** : Un mandat fixe l'autorité, le rôle et les responsabilités, et il vient du Conseil.\
 **C** : Une mission décrit la raison d'être actuelle.
 :::
@@ -315,7 +315,7 @@ Un conseil pour cette section : avant chaque question, demandez-vous **qui parle
 
 **A** : L'obstacle doit être connu quand il peut encore être levé.\
 **B** : Ce n'est pas le rôle de l'audit interne.\
-**C** : Ce serait mensonger.
+**C** : Écrire que la mission a été réalisée en entier serait mensonger, puisque le désaccord l'a empêchée.
 :::
 
 ::: exam-answer
@@ -355,7 +355,7 @@ Un conseil pour cette section : avant chaque question, demandez-vous **qui parle
 
 **A** : Le robot va en général plus vite.\
 **C** : Un processus automatisé se teste très bien.\
-**D** : Elle dépend du paramétrage ; ce n'est pas une conséquence automatique.
+**D** : Un robot peut enregistrer chacune de ses actions ; cela dépend de son paramétrage, et ce n'est pas une conséquence automatique.
 :::
 
 ::: exam-answer

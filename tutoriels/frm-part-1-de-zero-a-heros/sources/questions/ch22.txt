@@ -7,7 +7,7 @@ Un investisseur vend 3 contrats de 1 000 barils à 80 dollars. La marge initiale
 
 # M8
 Un gérant a un portefeuille de 45 millions d'euros de bêta 0,8 et veut porter ce bêta à 1,2. Un contrat futures sur indice vaut 150 000 euros. Que doit-il faire ?
-+ Acheter {{= 0.4*300 ; 0}} contrats | (1,2 − 0,8) × 45 000 000 ÷ 150 000.
++ Acheter {{= 0.4*300 ; 0}} contrats | Il manque 1,2 − 0,8 = 0,4 de bêta, sur un portefeuille qui vaut 45 000 000 ÷ 150 000 = 300 contrats.
 - Vendre {{= 0.4*300 ; 0}} contrats | Il veut augmenter son exposition au marché, donc acheter.
 - Acheter {{= 1.2*300 ; 0}} contrats | Ce calcul oublie le bêta déjà présent.
 - Vendre {{= 0.8*300 ; 0}} contrats | Cette opération ramènerait le bêta à zéro.

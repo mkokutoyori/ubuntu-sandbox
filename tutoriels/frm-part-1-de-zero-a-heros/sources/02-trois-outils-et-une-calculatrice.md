@@ -79,7 +79,18 @@ Le second a une qualité rare : il **s'additionne** dans le temps. Lundi +2 %, m
 
 ### Le temps et la racine
 
-Une dernière idée, un peu en avance, mais vous la reverrez sans cesse. Si un prix bouge chaque jour au hasard, sans mémoire, de combien s'écarte-t-il en quatre jours ? Pas quatre fois plus : **deux** fois plus. Certaines hausses compensent certaines baisses.
+Une action gagne 1 % lundi, perd 1 % mardi, regagne 1 % mercredi. En moyenne, elle ne va nulle part. Pourtant elle **bouge**, d'environ 1 % par jour. Cette ampleur habituelle des mouvements s'appelle la **volatilité** (*volatility*), notée σ, « sigma ». Nous la calculerons au chapitre 6 ; l'idée suffit pour l'instant.
+
+De combien cette action s'écarte-t-elle de son point de départ en **deux** jours ? Il y a quatre histoires possibles, aussi probables l'une que l'autre :
+
+| Jour 1 | Jour 2 | Total |
+|:------:|:------:|:-----:|
+| +1 % | +1 % | +2 % |
+| +1 % | −1 % | 0 |
+| −1 % | +1 % | 0 |
+| −1 % | −1 % | −2 % |
+
+Une fois sur deux, les jours se compensent. L'écart habituel est donc plus grand que 1 %, mais plus petit que 2 % : il vaut √2, soit environ 1,4 %. En quatre jours, on trouve √4 : **deux** fois l'écart d'un jour, et non quatre. C'est vrai si chaque jour est tiré au hasard, sans se souvenir de la veille.
 
 $$ \sigma_{T} = \sigma_{1}\,\sqrt{T} $$
 

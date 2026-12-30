@@ -1,6 +1,6 @@
 # Q8
 Un modèle à quatre variables explicatives, estimé sur 45 observations, a un R² de 0,55. Quel est son R² ajusté ?
-+ {{= 1-44/40*0.45 ; 3}} | 1 − (44/40) × 0,45.
++ {{= 1-44/40*0.45 ; 3}} | On fait payer les variables ajoutées, en multipliant la part inexpliquée par 44/40 : 1 − (44/40) × 0,45.
 - {{= 1-40/44*0.45 ; 3}} | Le rapport est inversé : l'ajustement doit faire baisser le R².
 - {{= 1-44/41*0.45 ; 3}} | Le dénominateur est n − k − 1 = 40, et non n − k.
 - {{= 0.55*40/44 ; 3}} | La correction porte sur la part inexpliquée, 1 − R².
@@ -14,7 +14,7 @@ Dans une régression multiple, le test F est très significatif et le R² vaut 0
 
 # Q8
 Une régression à 2 variables sur 53 observations donne ESS = 90 et RSS = 150. Quelle est la statistique F du modèle ?
-+ {{= 45/3 ; 1}} | (90 ÷ 2) ÷ (150 ÷ 50).
++ {{= 45/3 ; 1}} | On compare ce qu'explique chaque variable, 90 ÷ 2, à l'erreur moyenne restante, 150 ÷ 50.
 - {{= 90/150 ; 1}} | Il manque les degrés de liberté.
 - {{= 90/3 ; 1}} | L'ESS doit être divisée par le nombre de variables.
 - {{= 75/1.8 ; 1}} | Les deux sommes de carrés sont inversées.

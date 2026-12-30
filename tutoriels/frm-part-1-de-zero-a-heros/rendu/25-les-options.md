@@ -31,6 +31,17 @@ La prime se décompose en **valeur intrinsèque** (ce que rapporterait l'exercic
 
 ### Six facteurs
 
+Reprenons la réservation de l'appartement, à 200 000 euros pendant trois mois, et changeons une seule chose à la fois.
+
+- L'appartement prend de la valeur : votre droit de l'acheter à 200 000 vaut **plus**.
+- Le prix réservé était de 220 000, et non de 200 000 : votre droit vaut **moins**.
+- Le quartier est imprévisible, les prix y bougent beaucoup : il vaut **plus**. Une forte hausse vous enrichit, une forte baisse ne vous coûte rien de plus.
+- La réservation dure six mois au lieu de trois : **plus** de temps pour une bonne surprise.
+- Les taux montent : vous paierez les 200 000 euros plus tard, et entre-temps cet argent vous rapporte davantage. Votre droit vaut **plus**.
+- L'appartement verse un loyer… au propriétaire, pas à vous. C'est le rôle du **dividende** : il profite à celui qui a l'action, et fait baisser son prix. Votre droit vaut **moins**.
+
+Pour un *put*, le droit de vendre, le prix, le prix d'exercice, les taux et le dividende jouent dans l'autre sens.
+
 Que se passe-t-il si **un seul** facteur augmente ?
 
 | Facteur en hausse | *Call* européen | *Put* européen | *Call* américain | *Put* américain |
@@ -52,7 +63,7 @@ Et les points d'interrogation ? Une option **américaine** plus longue donne tou
 
 ### Des bornes que l'on ne franchit pas
 
-Sans aucun modèle, seulement par arbitrage (sans dividende) :
+Un *call* peut-il coûter plus cher que l'action ? Non : autant acheter l'action. Peut-il être gratuit quand l'action vaut 52 et le prix d'exercice 50 ? Non plus : tout le monde se jetterait dessus. Entre ces deux évidences, on trouve des limites précises, sans aucun modèle (ici, sans dividende) :
 
 | | Minimum | Maximum |
 |---|---|---|
@@ -176,7 +187,7 @@ Les bourses, elles, plafonnent le nombre de contrats qu'une même personne peut 
 :::
 
 ::: exam-answer
-**Question 1, réponse D** *(M13)*. c = p + S − K e^−rT^ = 4,10 + 40 − 42 e^−0,05^.
+**Question 1, réponse D** *(M13)*. La parité donne c = p + S − K e^−rT^, soit 4,10 + 40 − 42 e^−0,05^.
 
 **A** : Le *call* et le *put* n'ont le même prix que si S = K e^−rT^.\
 **B** : Les signes de l'action et du prix d'exercice sont inversés.\
@@ -192,7 +203,7 @@ Les bourses, elles, plafonnent le nombre de contrats qu'une même personne peut 
 :::
 
 ::: exam-answer
-**Question 3, réponse B** *(M12)*. 3 + 18 − 5 = 16, plus que 3 + 9 = 12.
+**Question 3, réponse B** *(M12)*. Premier calcul : 3 + 18 − 5 = 16. Second : 3 + 9 = 12. On retient le plus grand des deux.
 
 **A** : C'est le minimum ; on garde le plus grand des deux montants.\
 **C** : Ce calcul oublie que l'option est hors de la monnaie de 5.\
@@ -200,7 +211,7 @@ Les bourses, elles, plafonnent le nombre de contrats qu'une même personne peut 
 :::
 
 ::: exam-answer
-**Question 4, réponse A** *(M13)*. K e^−rT^ − S.
+**Question 4, réponse A** *(M13)*. On compare le prix d'exercice actualisé au cours : 42 e^−0,03^ − 37.
 
 **B** : L'option est dans la monnaie : sa borne est positive.\
 **C** : C'est la borne d'un *put* américain, que l'on peut exercer tout de suite.\
