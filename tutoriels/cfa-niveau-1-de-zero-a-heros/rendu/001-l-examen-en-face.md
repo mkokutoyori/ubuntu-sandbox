@@ -29,7 +29,7 @@ Le titre lui-même demande en plus **4 000 heures** d'expérience professionnell
 | Mauvaise réponse | **aucune pénalité** |
 | Formulaire | aucun : les formules sont à connaître |
 | Calculatrice | deux familles de modèles autorisées, et rien d'autre |
-| Résultat | réussi ou échoué, en 5 à 7 semaines |
+| Résultat | réussi ou échoué, en 5 à 9 semaines |
 
 Faisons la division. 135 minutes pour 90 questions : **90 secondes** par question.
 
@@ -54,7 +54,7 @@ Aucune matière ne dépasse 15 %. On ne réussit donc pas grâce à **une** spé
 Quelle note faut-il obtenir ?
 :::
 
-Le seuil (*minimum passing score*) est fixé après chaque session, et il change. Sur dix ans, le taux moyen de réussite au niveau I est de **41 %**. À l'entraînement, beaucoup de candidats visent 70 % pour avoir de la marge. C'est un repère de bon sens, pas une règle officielle.
+Le CFA Institute ne la donne pas. Le seuil (*minimum passing score*, MPS) est fixé par ses responsables, puis **ajusté** à la difficulté de chaque épreuve, pour qu'une session difficile ne pénalise personne. Avec votre résultat, vous recevez un score global à comparer à ce seuil, et votre niveau dans chaque matière. Sur dix ans, le taux moyen de réussite au niveau I est de **41 %**. À l'entraînement, beaucoup de candidats visent 70 % pour avoir de la marge. C'est un repère de bon sens, pas une règle officielle.
 
 ### S'inscrire
 

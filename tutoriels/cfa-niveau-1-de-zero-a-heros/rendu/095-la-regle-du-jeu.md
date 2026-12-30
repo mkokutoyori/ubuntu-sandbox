@@ -51,7 +51,7 @@ Le **programme de conduite professionnelle** (*Professional Conduct Program*, PC
 
 L'enquêteur demande une explication, interroge, réunit des documents. Trois issues : **classement** sans suite, **lettre d'avertissement**, ou **sanction**.
 
-Sanctions : blâme public, **suspension** de l'adhésion ou du droit au titre, **révocation**. Pour un candidat : suspension ou exclusion du programme. On peut accepter la sanction, ou la **contester** : un panel de membres, issus du comité disciplinaire (*Disciplinary Review Committee*), examine alors le dossier.
+Sanctions possibles : la **suspension** de l'adhésion ou du droit au titre, et leur **révocation**. Pour un candidat : suspension ou exclusion du programme. On peut accepter la sanction, ou la **contester** : un panel de membres, issus du comité disciplinaire (*Disciplinary Review Committee*), examine alors le dossier.
 
 Notez ce que CFA Institute ne fait **pas** : ni amende, ni prison. Ce n'est pas un tribunal ; c'est une communauté qui choisit ses membres.
 

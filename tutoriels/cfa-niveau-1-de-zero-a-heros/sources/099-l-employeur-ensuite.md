@@ -31,7 +31,7 @@ Pour nous : le code écrit pour l'employeur appartient à l'employeur. Le pousse
 
 **La règle.** Ne pas accepter de cadeau, avantage ou paiement qui entre en concurrence avec l'intérêt de l'employeur, ou pourrait créer un conflit, sans le **consentement écrit de toutes les parties**.
 
-Une cliente promet à Octave un séjour à Bali si son portefeuille dépasse 15 %. Le danger : il soignera ce portefeuille aux dépens des autres. Il demande un accord **écrit** à Cormorant, avant. Un courriel suffit.
+Une cliente promet à Octave un séjour à Bali si son portefeuille dépasse 15 %. Le danger : il soignera ce portefeuille aux dépens des autres. Il demande un accord **écrit** à Cormoran, avant. Un courriel suffit.
 
 Ne confondez pas : **I(B)**, un cadeau de quelqu'un qui veut **influencer** l'analyse ; **IV(B)**, un paiement **lié au travail** fait pour l'employeur.
 

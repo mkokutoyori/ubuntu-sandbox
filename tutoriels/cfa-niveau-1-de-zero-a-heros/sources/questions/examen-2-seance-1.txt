@@ -1,0 +1,546 @@
+# E1
+A profession is most clearly distinguished from other occupations by:
++ a commitment to serve others under an enforced code. | Le savoir ne suffit pas : il faut un code et des sanctions.
+- higher average pay and longer initial studies. | Le revenu ne définit pas une profession.
+- the absence of any regulation from outside the group. | Une profession peut être réglementée, et l'est souvent.
+
+# E1
+In an ethical decision-making framework, seeking guidance from a neutral colleague belongs to the phase called:
++ consider. | On y pèse les influences, les avis et les autres solutions.
+- identify. | On y relève les faits, les devoirs et les conflits.
+- reflect. | Elle vient après l'action.
+
+# E2
+An inquiry by the Professional Conduct Program may begin after:
++ a report by an exam proctor. | C'est l'une des sources possibles d'une enquête.
+- a low exam score. | Un mauvais résultat n'est pas une faute.
+- a drop in a fund's value. | Une perte seule n'est pas un manquement.
+
+# E3
+An analyst discovers that a co-worker is backdating client orders. The analyst's first step should be to:
++ report the activity to a supervisor or compliance. | Il faut agir à l'intérieur, puis se dissocier si rien ne change.
+- ignore it, since the analyst did not take part. | Le silence peut devenir une participation.
+- tell the affected clients on social media. | Ce serait une atteinte à la confidentialité.
+
+# E3
+An independent analyst writes a report paid for by the company covered. Which form of payment is most appropriate?
++ A flat fee agreed before the work begins | Il ne dépend pas de la conclusion.
+- Warrants on the shares of the company covered | Ils prennent de la valeur si le rapport est favorable.
+- A bonus for each new investor | Il pousse à un rapport positif.
+
+# E3
+A new employee uses, without citing it, a report written last year by the firm's own research team. This is:
++ generally acceptable. | Le travail fait pour l'employeur lui appartient.
+- plagiarism in every case. | La norme vise surtout la reprise du travail d'autrui hors de la firme.
+- a breach of client confidentiality. | Aucun client n'est concerné.
+
+# E3
+A manager submits false expense claims to the employer. This most likely violates the Standard on:
++ misconduct. | C'est un acte malhonnête lié à l'activité professionnelle.
+- suitability. | Aucun conseil à un client n'est en jeu.
+- referral fees. | Aucune commission d'apport n'est versée.
+
+# E4
+A chief financial officer discloses lower guidance during a call open only to ten invited analysts. An analyst on the call should:
++ encourage public disclosure and refrain from trading. | Une diffusion sélective n'est pas publique.
+- trade at once, since ten people already know the news. | L'information reste importante et non publique.
+- sell only for clients. | Faire agir d'autres personnes est aussi interdit.
+
+# E4
+A fund manager places a very large order because the fund received new money. The price rises. This is most likely:
++ not a violation. | L'intention n'est pas de tromper le marché.
+- market manipulation. | Il manque la volonté de fausser le prix.
+- insider trading. | Aucune information privilégiée n'est utilisée.
+
+# E4
+A firm has both an investment banking unit and an asset management unit. The best safeguard for nonpublic information is:
++ an information barrier between the two units. | La cloison empêche la circulation du secret.
+- a shared document folder open to both units. | Elle ferait exactement l'inverse.
+- a monthly joint lunch. | Il favoriserait les fuites.
+
+# E5
+Client brokerage may be used to pay for:
++ research that benefits clients. | Ces commissions appartiennent aux clients.
+- the firm's office furniture. | Cet achat ne profite pas aux clients.
+- a manager's holiday. | C'est un avantage personnel.
+
+# E5
+A manager combines orders from several clients. The order is only partly filled. The fairest allocation is:
++ pro rata, at the same average price. | Chacun reçoit une part proportionnelle, au même prix.
+- the largest client first. | Il serait favorisé.
+- clients with the worst past returns first. | La répartition servirait à maquiller les résultats.
+
+# E5
+A performance presentation shows only the firm's best account, described as "representative." This violates the Standard on:
++ performance presentation. | L'information n'est ni juste ni complète.
+- independence and objectivity. | Aucune influence extérieure n'est décrite.
+- duties of supervisors. | Aucun rapport d'autorité n'est en cause.
+
+# E5
+A client's situation changed greatly after a divorce. The adviser should:
++ update the investment policy statement. | On la revoit à chaque changement important.
+- wait for the next annual report. | Le portefeuille pourrait ne plus convenir.
+- sell all of the client's risky assets immediately. | On n'agit pas avant d'avoir compris la nouvelle situation.
+
+# E6
+After leaving a firm, and with no noncompete agreement, a member may:
++ use skills and general knowledge gained there. | L'expérience appartient à la personne.
+- use the former firm's client lists. | Ce document appartient à l'ancien employeur.
+- publish the former firm's quantitative trading models. | Ce sont des secrets de l'entreprise.
+
+# E6
+A client offers a manager a free trip each year that the portfolio beats its benchmark. The manager must:
++ obtain written consent from the employer before accepting. | Un tel avantage peut pousser à favoriser ce client.
+- accept and tell nobody. | Le conflit serait caché.
+- refuse, because every gift from a client is prohibited. | L'avantage est possible avec l'accord de toutes les parties.
+
+# E7
+An analyst recommends a fund managed by an outside firm after reading only its brochure. The analyst has violated the Standard on:
++ diligence and reasonable basis. | Il fallait examiner la méthode, les contrôles et l'équipe.
+- confidentiality. | Aucune donnée de client n'est révélée.
+- priority of transactions over clients. | Aucune opération n'est décrite.
+
+# E7
+A manager who changes from a fundamental to a purely quantitative process should:
++ promptly inform clients of the change. | Le processus d'investissement fait partie de ce que le client doit savoir.
+- inform clients only if returns fall. | L'obligation ne dépend pas du résultat.
+- keep the change secret to protect the model. | On peut décrire la méthode sans donner le code.
+
+# E8
+A member receives a fee for sending clients to a tax adviser. The member must disclose the fee to:
++ clients, prospects, and the employer. | Chacun doit pouvoir juger l'intérêt en jeu.
+- the tax authority only. | Cela ne renseigne pas le client.
+- no one, if it is below 100 euros. | La norme ne prévoit pas de seuil.
+
+# E8
+An analyst's spouse owns a large stake in a company the analyst is asked to cover. The analyst should first:
++ inform the employer and try to be reassigned. | On évite le conflit si possible, sinon on le révèle.
+- cover the company and say nothing. | Le conflit serait caché aux lecteurs.
+- issue a sell rating in order to appear fully neutral. | L'avis doit être sincère, pas prudent.
+
+# E9
+Which action by a candidate violates the Standard on conduct in CFA Institute programs?
++ Telling a friend which formulas appeared on the exam | Le contenu de l'examen est confidentiel.
+- Saying publicly that the exam was harder than expected | C'est une opinion générale, sans contenu.
+- Criticizing the exam fee | La critique est permise.
+
+# Q1
+Which component of an interest rate compensates investors for the risk of selling quickly at a loss?
++ The liquidity premium | Il paie la difficulté de revendre.
+- The maturity premium | Elle paie la sensibilité plus grande des titres longs.
+- The default risk premium | Elle paie le risque de non-paiement.
+
+# Q1
+An asset is worth 200 at the start of a year and 212 at the end. The continuously compounded return is closest to:
++ {{= ln(212/200)*100 ; 2}}% | ln(212 ÷ 200).
+- {{= 6 ; 2}}% | C'est le rendement simple.
+- {{= (exp(0.06)-1)*100 ; 2}}% | On a pris l'exponentielle au lieu du logarithme.
+
+# Q1
+A fund earns a nominal after-tax return of 7% while inflation is 3%. The real after-tax return is closest to:
++ {{= (1.07/1.03-1)*100 ; 2}}% | 1,07 ÷ 1,03 − 1.
+- {{= 4.12 ; 2}}% | On a calculé 4 % × 1,03 au lieu de diviser.
+- {{= (1.07*1.03-1)*100 ; 2}}% | On a ajouté l'inflation au lieu de l'enlever.
+
+# Q1
+A portfolio earns 5% on assets, half of which are financed with debt costing 3%. The leveraged return on equity is closest to:
++ {{= 7 ; 1}}% | 5 + (1 ÷ 1) × (5 − 3).
+- {{= 10 ; 1}}% | On a oublié les intérêts.
+- {{= 4 ; 1}}% | On a fait la moyenne des deux taux.
+
+# Q1
+An investor buys the same amount of money's worth of a share each month at prices of 10, 20, and 25. The average cost per share is closest to:
++ {{= 3/(1/10+1/20+1/25) ; 2}} | C'est la moyenne harmonique.
+- {{= 55/3 ; 2}} | C'est la moyenne arithmétique des prix.
+- {{= (10*20*25)**(1/3) ; 2}} | C'est la moyenne géométrique.
+
+# Q2
+{{let pay = 200000/annuity(0.05, 20)}}
+A loan of 200,000 at 5% is repaid in 20 equal annual payments, the first in one year. Each payment is closest to:
++ {{= pay ; 0}} | 200 000 divisé par le facteur d'annuité.
+- {{= 10000 ; 0}} | On n'a divisé que le capital.
+- {{= 20000 ; 0}} | On a ajouté l'intérêt de la première année à un vingtième du capital.
+
+# Q2
+{{let zc = 100/1.045**8}}
+An eight-year zero-coupon bond with a face value of 100 yields 4.5% annually. Its price is closest to:
++ {{= zc ; 2}} | 100 ÷ 1,045^8^.
+- {{= 100-36 ; 2}} | On a retiré huit fois 4,5 sans composer.
+- {{= 100/1.045 ; 2}} | On a actualisé sur un an seulement.
+
+# Q3
+A return series has fatter tails than the normal distribution. It is described as:
++ leptokurtic. | L'excès de kurtosis est positif.
+- platykurtic. | Ses queues seraient plus minces.
+- mesokurtic. | Ses queues seraient celles d'une loi normale.
+
+# Q3
+Fund A has a mean return of 8% and a standard deviation of 12%. Fund B has 5% and 6%. Based on the coefficient of variation, per unit of return:
++ Fund A is riskier. | 12 ÷ 8 = 1,5 contre 6 ÷ 5 = 1,2.
+- Fund B is riskier. | Son coefficient est plus faible.
+- both funds are equally risky. | Les deux coefficients diffèrent.
+
+# Q3
+Which chart best shows the median, the quartiles, and possible outliers of a data set?
++ A box and whisker plot | La boîte montre les quartiles et la médiane.
+- A scatter plot | Il montre la relation entre deux variables.
+- A pie chart | Il montre les parts d'un tout.
+
+# Q4
+{{let ex = 0.25*20+0.5*10-0.25*10}}
+{{let sd4 = sqrt(0.25*(20-ex)**2+0.5*(10-ex)**2+0.25*(-10-ex)**2)}}
+Returns of 20%, 10%, and −10% have probabilities of 25%, 50%, and 25%. The standard deviation of returns is closest to:
++ {{= sd4 ; 1}}% | Racine de la moyenne pondérée des carrés des écarts à 7,5 %.
+- {{= sd4**2 ; 1}}% | C'est la variance.
+- {{= ex ; 1}}% | C'est l'espérance.
+
+# Q4
+In a probability tree, an analyst revises the probability of recession after new data arrive. The revised probability is a:
++ posterior probability. | C'est la probabilité mise à jour par la formule de Bayes.
+- prior probability. | C'est celle d'avant l'information.
+- joint probability. | C'est celle de deux événements ensemble.
+
+# Q4
+Asset prices are often modeled with the lognormal distribution because it:
++ cannot take negative values. | Un prix ne descend pas sous zéro.
+- is symmetrical. | Elle est étirée vers la droite.
+- has thinner tails than any other. | Ce n'est pas une de ses propriétés.
+
+# Q5
+According to the central limit theorem, for a large sample, the distribution of the sample mean is approximately:
++ normal, whatever the population's distribution. | Il suffit d'une variance finie et d'un grand échantillon.
+- identical to the population's distribution. | C'est la moyenne qui devient normale, pas les données.
+- uniform. | Le théorème donne une loi normale.
+
+# Q5
+A researcher divides the bond market by rating and maturity, then draws at random from each cell. This is:
++ stratified random sampling. | Chaque sous-groupe est représenté.
+- cluster sampling. | On tirerait des groupes entiers.
+- convenience sampling by the dealer. | On prendrait les données les plus faciles d'accès.
+
+# Q5
+{{let ts = (6-5)/(4/6)}}
+A sample of 36 observations has a mean of 6 and a standard deviation of 4. The test statistic for the null hypothesis that the mean equals 5 is closest to:
++ {{= ts ; 2}} | (6 − 5) ÷ (4 ÷ √36).
+- {{= 0.25 ; 2}} | On a oublié de diviser par la racine de n.
+- {{= 9 ; 2}} | On a divisé par l'écart type sur n.
+
+# Q5
+Reducing the significance level from 5% to 1%, with the same sample size, will most likely:
++ increase the probability of a Type II error. | On rejette moins souvent, y compris à tort.
+- increase the probability of a Type I error. | Elle diminue avec le seuil.
+- increase the power of the test. | La puissance baisse.
+
+# Q6
+The covariance of two assets is 0.012, and their standard deviations are 15% and 20%. Their correlation is closest to:
++ {{= 0.4 ; 2}} | 0,012 ÷ (0,15 × 0,20).
+- {{= 0.6 ; 2}} | On a divisé par un autre produit.
+- {{= 0.08 ; 2}} | On a divisé par le seul écart type du premier actif.
+
+# Q7
+Bootstrapping generates new samples by:
++ drawing repeatedly, with replacement, from the observed sample. | On ne suppose aucune loi.
+- drawing from a normal distribution with the same mean and variance. | C'est plutôt la simulation de Monte-Carlo.
+- removing one observation at a time. | C'est la méthode du *jackknife*.
+
+# Q8
+A regression gives: Return = 1.2 + 0.8 × (Market return). If the market returns 5%, the predicted return is closest to:
++ {{= 5.2 ; 1}}% | 1,2 + 0,8 × 5.
+- {{= 4 ; 1}}% | L'ordonnée à l'origine a été oubliée.
+- {{= 6.8 ; 1}}% | On a interverti la pente et la constante.
+
+# Q8
+{{let tb = 0.9/0.3}}
+A slope coefficient is 0.90 with a standard error of 0.30. The critical t-value is 2.05. An analyst should conclude that the slope is:
++ statistically different from zero. | 0,90 ÷ 0,30 = 3, supérieur à 2,05.
+- not statistically different from zero. | La statistique dépasse le seuil critique.
+- equal to one. | Ce test compare la pente à zéro.
+
+# Q9
+Extracting investor sentiment from thousands of news articles is an application of:
++ natural language processing. | On fait lire du texte à la machine.
+- robo-advice. | Il s'agit de gestion automatisée de portefeuilles.
+- distributed ledger technology. | C'est un registre partagé.
+
+# M1
+A firm produces where marginal revenue equals marginal cost, and its price exceeds average total cost. In the short run, the firm:
++ earns an economic profit. | Chaque unité rapporte plus que son coût total moyen.
+- should shut down. | On ne ferme que sous le coût variable moyen.
+- just breaks even. | Il faudrait un prix égal au coût total moyen.
+
+# M1
+In long-run equilibrium under monopolistic competition, firms earn:
++ zero economic profit. | L'entrée de concurrents l'a fait disparaître.
+- a large economic profit. | Il faudrait des barrières à l'entrée.
+- a permanent loss. | Les entreprises en perte sortent du marché.
+
+# M2
+An economic expansion is most likely to end with:
++ rising inflation and tight labor markets. | La surchauffe pousse la banque centrale à freiner.
+- falling interest rates and high unemployment. | C'est plutôt le creux du cycle.
+- low capacity utilization. | L'expansion remplit les usines.
+
+# M2
+Credit cycles compared with business cycles are typically:
++ longer and deeper. | Le crédit amplifie les hausses et les baisses.
+- shorter and milder. | L'observation montre le contraire.
+- unrelated. | Ils s'influencent fortement.
+
+# M3
+The marginal propensity to consume is 0.80 and the tax rate is 25%. The fiscal multiplier is closest to:
++ {{= 1/(1-0.8*0.75) ; 2}} | 1 ÷ (1 − 0,80 × (1 − 0,25)).
+- {{= 5 ; 2}} | On a oublié l'impôt.
+- {{= 1/(1-0.8*0.25) ; 2}} | On a utilisé le taux d'impôt au lieu de son complément.
+
+# M3
+Which is an automatic stabilizer?
++ Unemployment benefits | Elles augmentent d'elles-mêmes en récession.
+- A new bridge program voted by parliament | C'est une mesure discrétionnaire.
+- A one-off tax rebate | Elle demande une décision.
+
+# M4
+Which quality makes an inflation-targeting central bank most effective?
++ Independence from the government | Elle peut être impopulaire sans être révoquée.
+- A secret inflation target | La transparence ancre les anticipations.
+- Control of the budget deficit | C'est l'affaire de l'État.
+
+# M4
+When policy rates are near zero, a central bank buys long-term bonds in large amounts. This is:
++ quantitative easing. | Elle agit sur les taux longs et sur les réserves.
+- fiscal stimulus. | La dépense publique vient de l'État.
+- currency pegging. | Il s'agit de fixer un taux de change.
+
+# M5
+A country has a comparative advantage in a good if it produces the good at a:
++ lower opportunity cost than its trading partner. | Ce qui compte, c'est ce à quoi l'on renonce.
+- lower absolute cost than all of its trading partners. | C'est l'avantage absolu.
+- higher price than its trading partner. | Un prix élevé n'est pas un avantage.
+
+# M5
+A sudden sanction that blocks a country's exports is best classified as:
++ an event or exogenous geopolitical risk. | Il est ponctuel ou imprévu, et vient de la politique.
+- a thematic risk evolving over decades. | L'exemple est soudain.
+- a credit spread risk. | C'est un effet possible, pas la cause.
+
+# M7
+A country fixes its currency to the dollar and allows free capital movements. It gives up:
++ an independent monetary policy. | On ne peut pas avoir les trois à la fois.
+- foreign trade. | Le change fixe la facilite plutôt.
+- the right to collect taxes. | Le budget reste national.
+
+# M7
+Under the elasticities approach, a currency depreciation is most likely to improve the trade balance when demand for imports and exports is:
++ elastic. | Les volumes doivent réagir au changement de prix.
+- perfectly inelastic. | Les volumes ne changeraient pas, la facture monterait.
+- unrelated to prices. | L'effet passe justement par les prix.
+
+# C1
+Under an accrual system, an expense is recognized when:
++ it is incurred to generate revenue. | On rattache la charge au produit correspondant.
+- the supplier's invoice is paid. | C'est la comptabilité de caisse.
+- the annual report is printed. | La publication n'a aucun rôle.
+
+# C1
+The first source an analyst should use for quarterly figures of a listed company is:
++ its interim report filed with the regulator. | C'est la source officielle et comparable.
+- a social media post that summarizes the results. | Elle n'est ni complète ni contrôlée.
+- a competitor's press release. | Il ne porte pas sur l'entreprise.
+
+# C2
+A builder uses a performance obligation satisfied over time. The contract price is 500, expected costs 400, and costs to date 100. Revenue to date is closest to:
++ {{= 125 ; 0}} | 100 ÷ 400 × 500.
+- {{= 100 ; 0}} | C'est le montant des coûts.
+- {{= 500 ; 0}} | Le contrat n'est pas terminé.
+
+# C2
+A company has net income of 12 million and 6 million shares. Convertible bonds of 20 million, with a 5% coupon, convert into 1 million shares. The tax rate is 40%. Diluted EPS is closest to:
++ {{= 12.6/7 ; 2}} | (12 + 20 × 5 % × 0,60) ÷ (6 + 1).
+- {{= 2 ; 2}} | C'est le bénéfice de base.
+- {{= 12/7 ; 2}} | Les intérêts économisés n'ont pas été rajoutés.
+
+# C2
+A company sells its cardboard box division. In the income statement, the division's results should be shown:
++ separately, as discontinued operations. | Le lecteur doit pouvoir isoler ce qui continuera.
+- within gross profit, like other product lines. | On mélangerait ce qui s'arrête avec ce qui reste.
+- directly in equity. | Les activités abandonnées passent par le résultat.
+
+# C3
+Goodwill recorded in an acquisition is:
++ tested for impairment at least once a year. | Il n'est pas amorti pour une société cotée.
+- amortized over five years under IFRS. | Les IFRS ne le permettent pas.
+- revalued upward when the business improves. | Une hausse n'est jamais inscrite.
+
+# C3
+Which ratio is based only on the most liquid assets?
++ The cash ratio | Trésorerie et titres de placement ÷ dettes courantes.
+- The current ratio | Il inclut les stocks.
+- The quick ratio | Il inclut aussi les créances clients.
+
+# C4
+A company's revenue is 500, and its receivables rose by 20. Cash collected from customers is closest to:
++ {{= 480 ; 0}} | Une partie des ventes n'est pas encore payée.
+- {{= 520 ; 0}} | Le signe est inversé.
+- {{= 500 ; 0}} | On a oublié la variation des créances.
+
+# C4
+Equipment with a book value of 30 was sold at a gain of 8. The cash received from the sale is closest to:
++ {{= 38 ; 0}} | 30 + 8.
+- {{= 22 ; 0}} | On a retranché le gain.
+- {{= 8 ; 0}} | C'est le gain seul.
+
+# C5
+Free cash flow to equity can be calculated as cash flow from operations:
++ minus fixed capital investment plus net borrowing. | C'est ce qui reste pour les actionnaires.
+- plus fixed capital investment minus net borrowing. | Les deux signes sont inversés.
+- minus dividends paid. | Le dividende est l'usage de ce flux, pas une déduction.
+
+# C6
+A company using LIFO reports inventory of 80 and a LIFO reserve of 15. Its inventory on a FIFO basis is closest to:
++ {{= 95 ; 0}} | 80 + 15.
+- {{= 65 ; 0}} | La réserve a été retranchée.
+- {{= 80 ; 0}} | C'est la valeur en LIFO.
+
+# C6
+Under US GAAP, once inventory has been written down, a later recovery in value is:
++ not reversed. | Les IFRS le permettent, pas les US GAAP.
+- reversed up to original cost. | C'est la règle des IFRS.
+- added to revenue. | Aucun référentiel ne le prévoit.
+
+# C7
+Under the revaluation model in IFRS, an increase in the value of a building above its historical cost is recorded in:
++ other comprehensive income. | Elle forme un écart de réévaluation en capitaux propres.
+- revenue. | L'entreprise n'a rien vendu.
+- the statement of cash flows only. | Aucun argent n'a circulé.
+
+# C7
+Under IFRS, an asset has a carrying amount of 100, a fair value less costs to sell of 85, and a value in use of 90. The impairment loss is closest to:
++ {{= 10 ; 0}} | On garde le plus élevé des deux montants récupérables : 90.
+- {{= 15 ; 0}} | On a pris la juste valeur nette, plus faible.
+- {{= 0 ; 0}} | La valeur comptable dépasse le montant récupérable.
+
+# C8
+In a defined contribution pension plan, the company's annual expense is:
++ the contribution it must make. | Elle n'a pas d'autre obligation.
+- the change in the net pension obligation. | C'est le plan à prestations définies.
+- the return on plan assets. | Il profite aux salariés.
+
+# C9
+A company's warranty costs are deductible for tax only when paid. When it accrues the expense, it records:
++ a deferred tax asset. | Elle paie l'impôt maintenant, et déduira plus tard.
+- a deferred tax liability. | La déduction viendrait alors d'abord.
+- no tax effect. | Le décalage est temporaire et produit un effet.
+
+# C9
+If the tax rate falls, a company with a net deferred tax liability will most likely report:
++ a gain in the income statement. | Sa dette fiscale future diminue.
+- a loss in the income statement. | Ce serait le cas avec un actif d'impôt différé.
+- no change until taxes are paid. | L'impôt différé est réévalué au nouveau taux.
+
+# C10
+Which condition is part of the "fraud triangle"?
++ Opportunity | Avec la motivation et la justification.
+- Diversification | Elle concerne les portefeuilles.
+- Materiality | C'est une notion d'audit et d'information.
+
+# C11
+Compared with an industry peer, a company has higher receivables turnover. This most likely suggests:
++ faster collection from customers. | Les clients paient plus vite.
+- weaker sales. | Le ratio monte quand les ventes montent.
+- higher bad debts among customers. | Un encaissement rapide indique plutôt le contraire.
+
+# C11
+A company has EBIT of 90, interest of 30, and taxes of 15. Its interest coverage is closest to:
++ {{= 3 ; 1}} | 90 ÷ 30.
+- {{= 1.5 ; 1}} | On a pris le bénéfice net.
+- {{= 2 ; 1}} | On a pris le bénéfice avant impôt.
+
+# C12
+An analyst raises a forecast only slightly after strong new evidence, staying close to the old number. This behavior is:
++ conservatism bias. | L'opinion d'origine pèse trop.
+- an illusion of control. | Rien n'indique que l'analyste croit contrôler l'événement.
+- a base-rate calculation. | Elle partirait de statistiques générales.
+
+# F1
+In a limited partnership, limited partners:
++ risk only the amount they invested. | Le commandité, lui, répond de toutes les dettes.
+- manage daily operations. | C'est le rôle du commandité.
+- have unlimited liability for debts. | C'est encore le commandité.
+
+# F2
+A lender compared with a shareholder of the same company generally prefers:
++ less risky projects. | Il ne profite pas des gros gains.
+- higher leverage. | Il rend sa créance moins sûre.
+- larger share buybacks. | Ils font sortir l'argent qui le protège.
+
+# F3
+Which committee of the board oversees the external auditor?
++ The audit committee | Il choisit l'auditeur et suit son travail.
+- The compensation committee | Il fixe la rémunération des dirigeants.
+- The nominating committee | Il propose les administrateurs.
+
+# F4
+A company with an aggressive approach to working capital:
++ holds little inventory and relies on short-term funding. | Elle réduit le coût, mais augmente le risque.
+- finances all of its current assets with long-term funds. | C'est l'approche prudente.
+- holds large cash reserves. | C'est aussi le signe de la prudence.
+
+# F4
+Which event is most likely a "drag" on liquidity?
++ Customers paying more slowly | L'argent entre plus tard.
+- A supplier demanding immediate payment | C'est une traction : l'argent sort plus vite.
+- A bank cancelling a credit line | L'argent sort ou manque plus tôt : c'est une traction.
+
+# F5
+{{let r5 = irr([-100, 60, 60])}}
+A project costs 100 and returns 60 at the end of each of two years. Its IRR is closest to:
++ {{= r5*100 ; 1}}% | C'est le taux qui annule la VAN.
+- {{= 20 ; 1}}% | C'est le gain total rapporté à la mise.
+- {{= 10 ; 1}}% | On a divisé ce gain par deux ans.
+
+# F5
+In a capital budgeting analysis, which item should be excluded?
++ Money already spent on a market study | C'est un coût irrécupérable.
+- Lost rent on a building used by the project | C'est un coût d'opportunité, à inclure.
+- Lower sales of an existing product | C'est un effet de cannibalisation, à inclure.
+
+# F5
+A company has after-tax operating profit of 30 and average invested capital of 250. Its cost of capital is 9%. The company is most likely:
++ creating value. | Son ROIC de 12 % dépasse le coût du capital.
+- destroying value. | Il faudrait un ROIC inférieur à 9 %.
+- breaking even in economic terms. | L'écart de trois points est positif.
+
+# F6
+Under Modigliani and Miller, without taxes, an increase in leverage will:
++ raise the cost of equity and leave the WACC unchanged. | Le risque supplémentaire annule l'avantage de la dette.
+- lower the WACC. | Cela demande un avantage fiscal.
+- lower the cost of equity and leave the cost of debt unchanged. | Les actionnaires portent plus de risque.
+
+# F6
+According to the pecking order theory, managers prefer to finance new projects first with:
++ retained earnings. | L'argent interne n'envoie aucun signal au marché.
+- new common equity. | C'est le dernier choix.
+- convertible bonds. | Elles viennent après la dette ordinaire.
+
+# F7
+A company gives away a basic app and charges for advanced features. This pricing model is:
++ freemium. | Le gratuit attire, le payant rapporte.
+- dynamic pricing. | Le prix changerait selon la demande.
+- razor and blades. | On vend un appareil peu cher et des recharges chères.
+
+# M8
+The USD/CHF rate (dollars per franc) moves from 1.10 to 1.21. The franc has:
++ appreciated by {{= 10 ; 1}}%. | Il faut plus de dollars pour un franc : 1,21 ÷ 1,10 − 1.
+- depreciated by {{= (1-1.1/1.21)*100 ; 1}}%. | C'est le mouvement du dollar face au franc.
+- depreciated by {{= 10 ; 1}}%. | La monnaie de base, le franc, vaut davantage.
+
+# C5
+A mature company has a cash flow to revenue ratio that falls each year while its net margin is stable. An analyst should most likely:
++ investigate the quality of earnings. | Le bénéfice se transforme de moins en moins en argent.
+- raise the target price. | La tendance est plutôt inquiétante.
+- conclude that the company is growing efficiently. | Une croissance efficace produirait de l'argent.
+
+# F7
+A company with high fixed costs and low variable costs has:
++ high operating leverage. | Une petite variation des ventes change beaucoup le résultat.
+- high financial leverage. | Il dépend de la dette, pas de la structure des coûts.
+- low business risk. | Son résultat est au contraire très sensible.
