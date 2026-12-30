@@ -23,6 +23,7 @@ import type { IEventBus } from '../../../../events/EventBus';
 import type { TcpSocket, TcpStack } from '../../../tcp/TcpStack';
 import {
   RIP_DEFAULTS,
+  type RipRedistribution,
   type BgpConfiguration, type EigrpConfiguration, type OspfConfiguration, type Ospf6Configuration, type RipConfiguration, type RouteMapPatch, type AsPathListPatch, type CommunityListPatch, type KeyChainPatch,
 } from './DynamicRoutingTypes';
 import { FirewallBgp } from './FirewallBgp';
@@ -31,6 +32,7 @@ import type { EigrpPacket } from '../../../eigrp/packets';
 import { FirewallOspf, highestAddress } from './FirewallOspf';
 import { FirewallOspf6, type FirewallOspf6Deps } from './FirewallOspf6';
 import type { FirewallRoute } from '../l3/RouteTable';
+import { redistributableRoutes } from './redistribution';
 
 export interface RoutingPortFacts {
   readonly name: string;
@@ -187,7 +189,7 @@ export class FirewallRouting {
 
     if (!this.rip) {
       this.rip = new RIPEngine(this.deps.deviceId, this.deps.hostname(), this.ripCallbacks(),
-        { addsHopOnReceipt: true });
+        { addsHopOnReceipt: config.addsHopOnReceipt !== false });
       this.rip.setEventBus?.(this.deps.bus());
       this.rip.start();
     }
@@ -204,13 +206,25 @@ export class FirewallRouting {
     }
     for (const iface of config.passiveInterfaces) engine.setPassiveInterface(iface);
     engine.setDefaultInformationOriginate(config.defaultInformationOriginate);
-    const sources = ['connected', 'static', 'ospf', 'bgp'] as const;
+    engine.setAutoSummary(config.autoSummary === true);
+    const sources = ['connected', 'static', 'ospf', 'eigrp', 'bgp'] as const;
     for (const source of sources) engine.removeRedistribution(source);
     for (const entry of config.redistribute) {
       const source = sources.find(candidate => candidate === entry.source);
-      if (source !== undefined) engine.setRedistribution(source, entry.metric === 0 ? undefined : entry.metric, entry.routeMap);
+      if (source === undefined) continue;
+      if (entry.processId === undefined && entry.keepsMetric !== true) engine.setRedistribution(source, entry.metric === 0 ? undefined : entry.metric, entry.routeMap);
+      else engine.setRedistributionSeed(source, ({ network, mask }) => this.ripMetricOf(entry, network.toString(), mask.toString()));
     }
+    this.redistributeAfterChangeOf('rip');
     return undefined;
+  }
+
+  private ripMetricOf(entry: RipRedistribution, network: string, mask: string): number | null {
+    const route = redistributableRoutes(entry, { selectedRoutes: this.deps.selectedRoutes, routesOfProcess: (processId) => this.ospfRoutesOf(processId) })
+      .find((candidate) => candidate.network === network && candidate.mask === mask);
+    if (route === undefined) return null;
+    const metric = entry.keepsMetric === true ? route.metric ?? 0 : entry.metric;
+    return Math.min(Math.max(metric, 1), RIP_METRIC_INFINITY);
   }
 
   applyOspf(config: OspfConfiguration, processId = SINGLE_OSPF_PROCESS): string | undefined {
@@ -406,6 +420,7 @@ export class FirewallRouting {
     this.rip?.stop();
     this.rip = null;
     this.deps.removeRoutes('rip');
+    this.redistributeAfterChangeOf('rip');
   }
 
   receiveRip(iface: string, source: IPAddress, packet: RIPPacket): void {
@@ -437,7 +452,15 @@ export class FirewallRouting {
     this.ospf6Service.refreshInterfaces();
     for (const process of this.ospfProcesses.values()) process.linkChanged(iface, up);
     this.eigrpService.linkChanged(iface, up);
+    if (!up) this.ripLinkLost(iface);
     this.refreshOspfRedistribution();
+  }
+
+  private ripLinkLost(iface: string): void {
+    const port = this.portOf(iface);
+    if (port === undefined) return;
+    const mask = new SubnetMask(port.mask);
+    this.rip?.onInterfaceDown(iface, new IPAddress(port.ip).networkAddress(mask), mask);
   }
 
   refreshInterfaces(): void {
@@ -483,6 +506,7 @@ export class FirewallRouting {
       },
       getInterfaceAuth: (name: string) => {
         const declared = this.ripConfig.interfaces.find(entry => entry.name === name);
+        if (declared?.authKey !== undefined) return { mode: declared.authMode ?? 'text', keyId: declared.authKey.id, key: declared.authKey.key };
         if (declared?.authMode === 'text') return { mode: 'text' as const, keyId: 0, key: declared.authString ?? '' };
         if (declared?.authMode !== 'md5') return null;
         const now = this.deps.now();
@@ -493,6 +517,7 @@ export class FirewallRouting {
       getInterfaceAcceptAuth: (name: string, keyId: number) => {
         const declared = this.ripConfig.interfaces.find(entry => entry.name === name);
         if (declared?.authMode !== 'md5') return null;
+        if (declared.authKey !== undefined) return { mode: 'md5' as const, keyId, key: declared.authKey.id === keyId ? declared.authKey.key : '' };
         const held = this.keyChains.get(declared.authKeychain ?? '')?.keys.find(key => key.id === keyId && withinLifetime(key.accept, this.deps.now()));
         return { mode: 'md5' as const, keyId, key: held?.key ?? '' };
       },
@@ -518,6 +543,7 @@ export class FirewallRouting {
       installRoute: (route: RipRibRoute) => { this.holdRipRoute(route); },
       removeRoute: (network: IPAddress, mask: SubnetMask) => {
         this.deps.withdrawRoute('rip', network.toString(), mask.toString());
+        this.redistributeAfterChangeOf('rip');
       },
       updateRoute: (_network: IPAddress, _mask: SubnetMask, route: RipRibRoute) => { this.holdRipRoute(route); },
       getRipVersion: () => this.ripConfig.version,
@@ -528,6 +554,11 @@ export class FirewallRouting {
   }
 
   private holdRipRoute(route: RipRibRoute): void {
+    this.placeRipRoute(route);
+    this.redistributeAfterChangeOf('rip');
+  }
+
+  private placeRipRoute(route: RipRibRoute): void {
     const network = route.network.toString();
     const mask = route.mask.toString();
     if (route.metric >= RIP_METRIC_INFINITY) {

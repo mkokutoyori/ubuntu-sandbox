@@ -1,3 +1,5 @@
+import type { RIPVersions } from '../../../rip/RIPEngine';
+import type { RedistributedSource } from './redistribution';
 import { EIGRP_EXTERNAL_AD, EIGRP_INTERNAL_AD, type EigrpDefaultRouteExchange, type EigrpSeedMetric } from '../../../eigrp/EIGRPEngine';
 
 export interface DynamicNetwork {
@@ -9,11 +11,12 @@ export interface DynamicNetwork {
 
 export interface RipInterfaceSettings {
   readonly name: string;
-  readonly sendVersion: 1 | 2;
-  readonly receiveVersion: 1 | 2;
+  readonly sendVersion: RIPVersions;
+  readonly receiveVersion: RIPVersions;
   readonly authMode?: 'text' | 'md5';
   readonly authString?: string;
   readonly authKeychain?: string;
+  readonly authKey?: { readonly id: number; readonly key: string };
 }
 
 export interface KeyChainPatch {
@@ -42,7 +45,14 @@ export interface RipConfiguration {
   readonly passiveInterfaces: readonly string[];
   readonly defaultInformationOriginate: boolean;
   readonly interfaces: readonly RipInterfaceSettings[];
-  readonly redistribute: readonly { readonly source: string; readonly metric: number; readonly routeMap?: string }[];
+  readonly redistribute: readonly RipRedistribution[];
+  readonly autoSummary?: boolean;
+  readonly addsHopOnReceipt?: boolean;
+}
+
+export interface RipRedistribution extends RedistributedSource {
+  readonly metric: number;
+  readonly keepsMetric?: boolean;
 }
 
 export interface EigrpRedistribution {

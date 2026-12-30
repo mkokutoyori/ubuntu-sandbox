@@ -17,6 +17,7 @@ export const ASA_MODES: ModeHierarchy = Object.freeze({
   'config-time-range': { parent: 'config', clearOnExit: ['selectedTimeRange'] },
   'config-router-ospf': { parent: 'config' },
   'config-router-eigrp': { parent: 'config' },
+  'config-router-rip': { parent: 'config' },
 });
 
 export const ASA_PROMPTS: PromptMap = Object.freeze({
@@ -35,6 +36,7 @@ export const ASA_PROMPTS: PromptMap = Object.freeze({
   'config-time-range': '{host}(config-time-range)#',
   'config-router-ospf': '{host}(config-router)#',
   'config-router-eigrp': '{host}(config-router)#',
+  'config-router-rip': '{host}(config-router)#',
 });
 
 export const ASA_TOP_LEVEL = 'exec';

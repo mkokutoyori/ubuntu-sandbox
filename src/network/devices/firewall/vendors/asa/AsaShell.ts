@@ -50,7 +50,8 @@ import { padToWidth } from '@/network/devices/shells/cli/TextTable';
 export type AsaMode = 'exec' | 'privileged' | 'config' | 'config-if' | 'config-subif' | 'config-object' | 'config-group' | 'config-dns-server-group'
   | 'config-service-object' | 'config-service-group' | 'config-protocol-group' | 'config-icmp-group' | 'config-time-range'
   | 'config-router-ospf'
-  | 'config-router-eigrp';
+  | 'config-router-eigrp'
+  | 'config-router-rip';
 
 function parseTracerFlow(args: string[]): SimulatedFlow | undefined {
   const protocol = args[0];
