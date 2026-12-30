@@ -1,0 +1,23 @@
+# P6
+Un analyste refuse de réviser sa prévision après trois mauvais trimestres, car il accorde trop de poids à son opinion d'origine. Quel biais est-ce ?
++ Le conservatisme | Il intègre trop lentement l'information nouvelle.
+- La comptabilité mentale | Elle consiste à classer l'argent dans des compartiments.
+- Le cadrage | Il vient de la façon dont une question est posée.
+
+# P6
+Quel biais est de nature émotionnelle ?
++ L'aversion aux pertes | Elle vient d'une émotion, difficile à corriger par l'information.
+- L'ancrage | C'est une erreur de traitement de l'information.
+- La disponibilité | C'est une erreur cognitive liée à la mémoire.
+
+# P6
+Une investisseuse hérite d'actions qu'elle n'achèterait jamais à ce prix, mais refuse de les vendre parce qu'elles sont à elle. Quel biais est-ce ?
++ L'effet de dotation | Elle donne plus de valeur à ce qu'elle possède.
+- La représentativité | Elle juge un cas par sa ressemblance avec un modèle.
+- L'excès de confiance | Rien n'indique qu'elle surestime son jugement.
+
+# P6
+Un épargnant choisit un fonds qui a brillé trois ans, sans regarder combien de fonds brillent trois ans par hasard. Quelle erreur commet-il ?
++ La représentativité | Il néglige les taux de base et la taille de l'échantillon.
+- Le statu quo | Il change au contraire de placement.
+- L'aversion au regret | Son choix ne vient pas de la peur de se tromper.

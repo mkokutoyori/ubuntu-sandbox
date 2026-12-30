@@ -147,6 +147,14 @@ const figures = {
     ],
     marks: [{ x: 25, label: 'prix d’exercice' }],
   }),
+  'diversification': curves({
+    width: 620, height: 240, x: [0, 52], y: [0, 45], xLabel: 'nombre d’actions', yLabel: 'risque (%)',
+    lines: [
+      { points: line(1, 50, 98, (count) => Math.sqrt(16 ** 2 + (40 ** 2 - 16 ** 2) / count)), color: INK.blue, label: { x: 9, y: 24, text: 'risque total' } },
+      { points: line(1, 50, 1, () => 16), color: INK.orange, dashed: true, label: { x: 36, y: 11, text: 'risque systématique' } },
+    ],
+    marks: [],
+  }),
 };
 
 for (const [name, svg] of Object.entries(figures)) writeFileSync(join(here, `${name}.svg`), svg);

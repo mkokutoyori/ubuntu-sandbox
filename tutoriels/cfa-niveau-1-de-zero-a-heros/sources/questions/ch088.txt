@@ -1,0 +1,17 @@
+# P3
+Un fonds a rapporté 14 %, avec un écart type de 20 %. Le taux sans risque est de 4 %, l'écart type du marché de 16 %. Quel est son M² ?
++ 12,0 % | (14 − 4) ÷ 20 × 16 + 4.
+- 8,0 % | On a oublié d'ajouter le taux sans risque.
+- 16,5 % | On a inversé les deux écarts types.
+
+# P3
+Un fonds a rapporté 9 % avec un bêta de 0,8. Le marché a fait 10 %, le taux sans risque est de 2 %. Quel est l'alpha de Jensen ?
++ 0,6 % | 9 − (2 + 0,8 × 8).
+- −1,0 % | On a comparé au marché sans tenir compte du bêta.
+- 7,0 % | C'est le rendement excédentaire, sans retirer la part due au bêta.
+
+# P3
+Un investisseur confie toute son épargne à un seul fonds. Quelle mesure lui convient le mieux ?
++ Le ratio de Sharpe | Il supporte tout le risque du fonds, spécifique compris.
+- Le ratio de Treynor | Il suppose que le risque spécifique est diversifié ailleurs.
+- Le bêta | C'est une mesure de risque, pas de performance.

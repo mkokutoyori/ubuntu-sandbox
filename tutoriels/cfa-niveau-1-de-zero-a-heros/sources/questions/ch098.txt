@@ -1,0 +1,23 @@
+# E5
+Un gérant utilise les commissions de courtage de ses clients pour acheter un logiciel de comptabilité destiné à sa propre société. Que dire ?
++ C'est une violation. | Cet achat ne sert pas la gestion des clients, à qui ces commissions appartiennent.
+- C'est conforme si le courtier est le moins cher. | Le prix du courtier ne change pas l'usage de l'argent.
+- C'est conforme s'il l'annonce sur son site. | L'information ne rend pas légitime un usage qui ne profite pas aux clients.
+
+# E5
+Le frère d'une gérante est client de sa société, aux conditions normales. Une introduction très demandée est répartie. Que doit-elle faire de son compte ?
++ Le traiter comme n'importe quel autre client | L'exclure à cause du lien de parenté serait aussi inéquitable.
+- L'exclure de la répartition | Un client payant normal ne doit pas être désavantagé.
+- Le servir en premier | Aucun client ne doit être favorisé.
+
+# E5
+Un client au profil très prudent veut placer 60 % de son portefeuille dans une seule cryptomonnaie. Que doit faire le conseiller d'abord ?
++ En discuter et revoir avec lui la politique d'investissement | L'opération changerait complètement le risque de l'ensemble.
+- Exécuter l'ordre, car le client est roi | La demande contredit l'IPS et porte sur une grosse part.
+- Dénoncer le client au régulateur | Rien n'est illégal dans cette demande.
+
+# E5
+Une gérante apprend qu'un ancien client a été condamné… mais surtout qu'il est gravement malade. Un journaliste l'interroge sur sa santé. Que peut-elle répondre ?
++ Rien, sans l'autorisation du client | La confidentialité dure après la fin de la relation.
+- Ce qu'elle sait, puisque la relation est terminée | Les anciens clients sont protégés aussi.
+- Ce qu'elle sait, puisqu'il a été condamné | L'exception porte sur les activités illégales, pas sur sa santé.

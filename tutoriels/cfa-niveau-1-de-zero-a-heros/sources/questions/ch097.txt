@@ -1,0 +1,23 @@
+# E4
+Lors d'une réunion avec quinze analystes, un directeur financier révèle que le bénéfice sera divisé par deux. Rien n'est encore publié. Un analyste peut-il vendre ?
++ Non, l'information est importante et non publique. | Quinze personnes ne sont pas le marché.
+- Oui, car plusieurs analystes la connaissent. | Une diffusion sélective n'est pas une publication.
+- Oui, s'il prévient d'abord ses propres clients. | Il ferait alors agir d'autres personnes, ce qui est aussi interdit.
+
+# E4
+Une analyste combine des statistiques publiques, des visites de magasins et des remarques sans importance d'un fournisseur. Elle conclut que les résultats seront mauvais. Peut-elle recommander la vente ?
++ Oui, c'est la théorie de la mosaïque. | Aucune de ses pièces n'est à la fois importante et non publique.
+- Non, car sa conclusion est importante et non publique. | Une conclusion tirée de son propre travail est permise.
+- Non, sauf si l'entreprise confirme sa conclusion. | Une confirmation privée lui donnerait, elle, une information interdite.
+
+# E4
+Un gérant possède un titre peu liquide. Il achète un petit nombre d'actions juste avant la clôture du trimestre, dans le seul but de faire monter le cours de son fonds. Que dire ?
++ Il viole la norme sur la manipulation de marché. | Il fausse un prix avec l'intention de tromper ses clients.
+- C'est conforme, car le montant est faible. | L'intention compte, pas la taille.
+- C'est conforme, car il croit à ce titre. | Son but n'est pas d'investir mais de gonfler une valeur.
+
+# E4
+Un expert payé par un fonds explique comment fonctionne un marché de composants, sans rien dire de son employeur. Le fonds peut-il utiliser ces connaissances ?
++ Oui | Un savoir général de spécialiste n'est pas une information privilégiée.
+- Non, car tout contact avec un expert est interdit | Seul l'usage d'un secret important l'est.
+- Seulement après publication par l'expert | Aucune règle ne l'exige pour des connaissances générales.
