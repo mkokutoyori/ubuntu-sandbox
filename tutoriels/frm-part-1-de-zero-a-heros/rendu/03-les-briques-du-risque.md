@@ -208,7 +208,7 @@ On **mesure** les deux premiers. Contre le troisième, un modèle ne peut rien. 
 :::
 
 ::: exam-answer
-**Question 1, réponse B** *(F1)*. 5 000 000 × 1,5 % × (1 − 35 %).
+**Question 1, réponse B** *(F1)*. Exposition × probabilité de défaut × part perdue : 5 000 000 × 1,5 % × (1 − 35 %).
 
 **A** : Ce calcul oublie que l'on récupère une partie de la somme.\
 **C** : C'est la perte si le défaut se produit, sans sa probabilité.\
@@ -216,7 +216,7 @@ On **mesure** les deux premiers. Contre le troisième, un modèle ne peut rien. 
 :::
 
 ::: exam-answer
-**Question 2, réponse C** *(F2)*. (1,2 − 0,3 − 0,25) ÷ 4.
+**Question 2, réponse C** *(F2)*. On retire du revenu les coûts et la perte attendue, puis on divise par le capital : (1,2 − 0,3 − 0,25) ÷ 4.
 
 **A** : Ce calcul oublie à la fois les frais et la perte attendue.\
 **B** : Ce calcul oublie la perte attendue.\

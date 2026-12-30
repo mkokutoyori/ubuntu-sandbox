@@ -18,7 +18,7 @@ Les rendements financiers ont trois habitudes que la loi normale ignore :
 
 Un krach de 8 écarts types ne devrait pas arriver une fois depuis la naissance de l'univers. Il arrive.
 
-Pour **tester** la normalité, on utilise **Jarque-Bera**, qui combine l'asymétrie et l'excès de kurtosis :
+Comment **tester** la normalité ? Une loi normale a une asymétrie de 0 et une kurtosis de 3. Le test de **Jarque-Bera** mesure à quel point les données s'écartent de ces deux nombres, et additionne les deux écarts :
 
 $$ JB = \frac{n}{6}\left(S^2 + \frac{(K-3)^2}{4}\right) $$
 
@@ -74,7 +74,7 @@ Le bootstrap n'invente rien. Si l'historique ne contient aucune crise, les 10 00
 
 ### Une simulation avec un crayon
 
-Évaluons un *call* par Monte-Carlo, avec quatre tirages seulement. Ridicule ? Oui. Mais l'ordinateur fait exactement cela, en plus grand.
+Un ***call*** donne le droit d'acheter une action à un prix fixé d'avance, ici 100. Si elle finit à 115, on gagne 15 ; si elle finit à 90, on n'exerce pas, et l'on gagne 0. La partie 4 y reviendra longuement. Combien vaut ce droit ? Évaluons-le par Monte-Carlo, avec quatre tirages seulement. Ridicule ? Oui. Mais l'ordinateur fait exactement cela, en plus grand.
 
 Action à 100, prix d'exercice de 100, taux de 3 %, volatilité de 20 %, un an. Pour chaque nombre uniforme *u*, on cherche le quantile Z, puis S~T~ = 100 × e^0,01+0,2Z^ :
 
@@ -156,7 +156,7 @@ Si α = 4, doubler le seuil divise la probabilité par 2^4^ = **16**. Dépasser 
 :::
 
 ::: exam-answer
-**Question 2, réponse C** *(Q12)*. 240/6 × (0,09 + 0,36/4), supérieur à 5,99.
+**Question 2, réponse C** *(Q12)*. 240 ÷ 6 × (0,3² + 0,6² ÷ 4) : l'asymétrie et l'excès de kurtosis s'ajoutent. Le résultat dépasse largement le seuil de 5,99.
 
 **A** : Ce calcul utilise la kurtosis au lieu de son excès par rapport à 3.\
 **B** : Ce calcul oublie le terme de kurtosis.\
@@ -164,9 +164,9 @@ Si α = 4, doubler le seuil divise la probabilité par 2^4^ = **16**. Dépasser 
 :::
 
 ::: exam-answer
-**Question 3, réponse A** *(Q13)*. 0,8 × 0,5 + √(1 − 0,64) × (−1).
+**Question 3, réponse A** *(Q13)*. On mélange le premier tirage et un tirage neuf : 0,8 × 0,5 + √(1 − 0,8²) × (−1).
 
-**B** : Il manque la racine : 1 − 0,64 = 0,36.\
+**B** : 1 − 0,8² = 0,36 est une part de variance : il faut en prendre la racine, 0,6.\
 **C** : On ne fait pas la simple somme des deux tirages.\
 **D** : Le second poids est √(1 − ρ²) = 0,6, et non 1 − ρ.
 :::

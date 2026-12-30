@@ -68,11 +68,13 @@ Si l'alternative ne regarde qu'un côté (« la moyenne est **supérieure** à 0
 | **On rejette** | erreur de **type I** (probabilité α) | bravo : c'est la **puissance** (1 − β) |
 | **On ne rejette pas** | bravo | erreur de **type II** (probabilité β) |
 
-- **Type I** : fausse alerte. On licencie un innocent. Sa probabilité est le seuil que **vous** avez choisi.
-- **Type II** : on laisse filer un coupable.
-- **Puissance** (*power*) : la probabilité de détecter un effet réel. Elle grandit avec *n*.
+Imaginez cent algorithmes sans aucun talent, et cent qui en ont vraiment.
 
-Baisser α sans rien changer d'autre **augmente** β. Le seul moyen d'améliorer les deux : plus de données.
+- Parmi les cent mauvais, le test au seuil de 5 % en déclare bons environ 5. Ce sont les erreurs de **type I**, les fausses alertes. Leur probabilité est le seuil que **vous** avez choisi.
+- Parmi les cent bons, supposons qu'il en reconnaisse 70. Sa **puissance** (*power*) est de 70 % : la probabilité de détecter un effet réel.
+- Il en a laissé passer 30. Ce sont les erreurs de **type II**, de probabilité 30 %.
+
+Devenez plus sévère, avec un seuil de 1 % : vous n'admirez plus qu'un mauvais algorithme sur cent, mais vous ratez aussi davantage de bons. Baisser α sans rien changer d'autre **augmente** β. Le seul moyen d'améliorer les deux : plus de données.
 
 ### Quel test, pour quoi ?
 
@@ -160,7 +162,7 @@ Une valeur aberrante suffit à déplacer une moyenne. La **médiane** (*median*)
 :::
 
 ::: exam-answer
-**Question 1, réponse C** *(Q6)*. 0,9 ÷ (4,8 ÷ √144) = 0,9 ÷ 0,4, supérieur à 1,96.
+**Question 1, réponse C** *(Q6)*. L'erreur type vaut 4,8 ÷ √144 = 0,4. La moyenne est à 0,9 ÷ 0,4 = 2,25 erreurs types de zéro, au-delà du seuil de 1,96.
 
 **A** : Ce calcul divise par le nombre de mois et non par sa racine.\
 **B** : La statistique dépasse le seuil bilatéral de 1,96.\
@@ -176,7 +178,7 @@ Une valeur aberrante suffit à déplacer une moyenne. La **médiane** (*median*)
 :::
 
 ::: exam-answer
-**Question 3, réponse A** *(Q6)*. (25 − 1) × 2,6² ÷ 2².
+**Question 3, réponse A** *(Q6)*. La statistique du khi-deux compare les deux variances : (25 − 1) × 2,6² ÷ 2².
 
 **B** : Le test compare des variances : il faut les carrés.\
 **C** : On utilise n − 1, soit 24.\

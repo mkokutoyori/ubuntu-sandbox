@@ -215,7 +215,7 @@ Contrairement au risque total, le bêta se moyenne tout simplement : la moitié 
 :::
 
 ::: exam-answer
-**Question 2, réponse A** *(F5)*. 0,3 × 1,6 + 0,5 × 0,9 + 0,2 × 0.
+**Question 2, réponse A** *(F5)*. Le bêta d'un portefeuille est la moyenne pondérée des bêtas, et celui des liquidités est nul : 0,3 × 1,6 + 0,5 × 0,9 + 0,2 × 0.
 
 **B** : Des liquidités n'ont pas un bêta de 1.\
 **C** : Il faut pondérer par les montants.\

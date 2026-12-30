@@ -176,7 +176,7 @@ Un seul mauvais jour partagé, et la corrélation a déjà grimpé. Imaginez tre
 :::
 
 ::: exam-answer
-**Question 2, réponse C** *(V3)*. √(0,000004 ÷ 0,05).
+**Question 2, réponse C** *(V3)*. La variance de long terme est ω ÷ (1 − α − β) = 0,000004 ÷ 0,05. On en prend la racine pour obtenir une volatilité.
 
 **A** : Le dénominateur est 1 − α − β, et non α + β.\
 **B** : C'est la variance : il manque la racine carrée.\
@@ -184,15 +184,15 @@ Un seul mauvais jour partagé, et la corrélation a déjà grimpé. Imaginez tre
 :::
 
 ::: exam-answer
-**Question 3, réponse D** *(V3)*. (1 − 0,9) × 0,9².
+**Question 3, réponse D** *(V3)*. Le poids part de 1 − λ = 0,1 pour hier, puis perd 10 % par jour : 0,1 × 0,9².
 
 **A** : C'est le poids du dernier rendement.\
-**B** : Il manque le facteur 1 − λ.\
+**B** : 0,9² est la partie qui décroît ; il manque le poids de départ, 1 − λ.\
 **C** : L'exposant est i − 1 = 2, et non 3.
 :::
 
 ::: exam-answer
-**Question 4, réponse A** *(V3)*. ln 0,5 ÷ ln 0,96.
+**Question 4, réponse A** *(V3)*. Chaque jour, il reste 0,06 + 0,90 = 96 % du choc. On cherche t tel que 0,96^t^ = 0,5, soit ln 0,5 ÷ ln 0,96.
 
 **B** : Avec une persistance de 0,96, l'oubli est bien plus lent.\
 **C** : La persistance est α + β, pas β seul.\

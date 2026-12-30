@@ -25,6 +25,10 @@ $$ F = \frac{R_2T_2 - R_1T_1}{T_2 - T_1} $$
 
 Taux zéro à 1 an : 3 %. À 2 ans : 4 %. Le taux à terme de la deuxième année : (4 × 2 − 3 × 1) ÷ 1 = **{{= 5 ; 0}} %**. Logique : pour que la moyenne soit 4, la seconde année doit rattraper la première.
 
+Si les taux sont composés **une fois par an**, l'idée est la même, mais on multiplie au lieu d'additionner. Placer 100 pendant deux ans à 4 % donne 100 × 1,04² = 108,16. Placer 100 pendant un an à 3 % donne 103. Pour passer de 103 à 108,16, il faut gagner 1,04² ÷ 1,03 − 1 = **{{= (1.04**2/1.03-1)*100 ; 2}} %** la seconde année.
+
+Et si l'énoncé donne des **facteurs d'actualisation**, la valeur aujourd'hui d'un euro futur ? On divise le premier par le second. Avec 0,98 à six mois et 0,96 à un an, le second semestre rapporte 0,98 ÷ 0,96 − 1 = {{= (0.98/0.96-1)*100 ; 2}} %. C'est un taux **par semestre** : on le double pour l'exprimer en taux annuel.
+
 ::: remember
 Quand la courbe des taux **monte**, le taux à terme est **au-dessus** du taux zéro, lui-même au-dessus du taux au pair. Quand elle descend, tout s'inverse.
 :::

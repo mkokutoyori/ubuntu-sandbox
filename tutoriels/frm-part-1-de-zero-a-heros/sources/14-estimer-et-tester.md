@@ -68,11 +68,13 @@ Si l'alternative ne regarde qu'un côté (« la moyenne est **supérieure** à 0
 | **On rejette** | erreur de **type I** (probabilité α) | bravo : c'est la **puissance** (1 − β) |
 | **On ne rejette pas** | bravo | erreur de **type II** (probabilité β) |
 
-- **Type I** : fausse alerte. On licencie un innocent. Sa probabilité est le seuil que **vous** avez choisi.
-- **Type II** : on laisse filer un coupable.
-- **Puissance** (*power*) : la probabilité de détecter un effet réel. Elle grandit avec *n*.
+Imaginez cent algorithmes sans aucun talent, et cent qui en ont vraiment.
 
-Baisser α sans rien changer d'autre **augmente** β. Le seul moyen d'améliorer les deux : plus de données.
+- Parmi les cent mauvais, le test au seuil de 5 % en déclare bons environ 5. Ce sont les erreurs de **type I**, les fausses alertes. Leur probabilité est le seuil que **vous** avez choisi.
+- Parmi les cent bons, supposons qu'il en reconnaisse 70. Sa **puissance** (*power*) est de 70 % : la probabilité de détecter un effet réel.
+- Il en a laissé passer 30. Ce sont les erreurs de **type II**, de probabilité 30 %.
+
+Devenez plus sévère, avec un seuil de 1 % : vous n'admirez plus qu'un mauvais algorithme sur cent, mais vous ratez aussi davantage de bons. Baisser α sans rien changer d'autre **augmente** β. Le seul moyen d'améliorer les deux : plus de données.
 
 ### Quel test, pour quoi ?
 

@@ -279,15 +279,15 @@ Taux continus sauf indication contraire. Seuils utiles : 1,645 (95 %), 1,96 (97,
 ### Correction !
 
 ::: exam-answer
-**Question 1, réponse D** *(V1)*. 2,326 × 10 − 4.
+**Question 1, réponse D** *(V1)*. On compte 2,326 écarts types de perte, puis on retire le gain moyen : 2,326 × 10 − 4.
 
 **A** : Un gain moyen réduit la perte possible.\
 **B** : Ce calcul oublie le gain moyen, important sur un an.\
-**C** : C'est la VaR à 95 %.
+**C** : 1,645 est le seuil de la VaR à 95 %, et l'on demande 99 %.
 :::
 
 ::: exam-answer
-**Question 2, réponse C** *(V1)*. 2 × (2,326 ÷ 1,645) × √5.
+**Question 2, réponse C** *(V1)*. On change le niveau par le rapport des seuils, puis l'horizon par la racine du temps : 2 × (2,326 ÷ 1,645) × √5.
 
 **A** : L'horizon intervient par sa racine carrée.\
 **B** : Ce calcul oublie de changer le niveau de confiance.\
@@ -311,7 +311,7 @@ Taux continus sauf indication contraire. Seuils utiles : 1,645 (95 %), 1,96 (97,
 :::
 
 ::: exam-answer
-**Question 5, réponse C** *(V3)*. √(0,000002 + 0,06 × 0,0009 + 0,92 × 0,0004).
+**Question 5, réponse C** *(V3)*. La constante, plus α fois le rendement au carré, plus β fois la variance d'hier : √(0,000002 + 0,06 × 0,0009 + 0,92 × 0,0004).
 
 **A** : Ce calcul oublie le rendement d'hier et la constante.\
 **B** : C'est la volatilité de long terme.\
@@ -327,7 +327,7 @@ Taux continus sauf indication contraire. Seuils utiles : 1,645 (95 %), 1,96 (97,
 :::
 
 ::: exam-answer
-**Question 7, réponse D** *(V4)*. e^−0,025×4^.
+**Question 7, réponse D** *(V4)*. La probabilité de survie est e^−λt^, ici e^−0,025×4^.
 
 **A** : C'est la probabilité de défaut avant quatre ans.\
 **B** : C'est à peu près la survie à un an.\
@@ -351,7 +351,7 @@ Taux continus sauf indication contraire. Seuils utiles : 1,645 (95 %), 1,96 (97,
 :::
 
 ::: exam-answer
-**Question 10, réponse C** *(V6)*. 80 000 × √(100 + 100 × 99 × 0,04).
+**Question 10, réponse C** *(V6)*. On compte les 100 variances et les 100 × 99 covariances : 80 000 × √(100 + 100 × 99 × 0,04).
 
 **A** : Ce calcul oublie les variances individuelles et le nombre de paires.\
 **B** : Ce calcul suppose une corrélation de 1.\
@@ -359,7 +359,7 @@ Taux continus sauf indication contraire. Seuils utiles : 1,645 (95 %), 1,96 (97,
 :::
 
 ::: exam-answer
-**Question 11, réponse B** *(V6)*. (14 % − 1,5 %) × 40 % × 500.
+**Question 11, réponse B** *(V6)*. Le capital couvre ce qui dépasse la perte attendue : (14 % − 1,5 %) × 40 % × 500.
 
 **A** : C'est la perte attendue.\
 **C** : Ce calcul oublie la perte en cas de défaut.\
@@ -399,15 +399,15 @@ Taux continus sauf indication contraire. Seuils utiles : 1,645 (95 %), 1,96 (97,
 :::
 
 ::: exam-answer
-**Question 16, réponse A** *(V9)*. d(1) = 100,5 ÷ 104 = 0,9663, puis (102 − 5 × d(1)) ÷ 105.
+**Question 16, réponse A** *(V9)*. La première obligation donne d(1) = 100,5 ÷ 104 = 0,9663. On retire alors la valeur du premier coupon de la seconde : (102 − 5 × d(1)) ÷ 105.
 
 **B** : Ce calcul oublie le coupon de la première année.\
-**C** : C'est le facteur à un an.\
+**C** : C'est le facteur à un an, tiré de la première obligation.\
 **D** : Ce calcul place tous les flux à la deuxième année.
 :::
 
 ::: exam-answer
-**Question 17, réponse C** *(V10)*. (1 + 0,07/2)² − 1.
+**Question 17, réponse C** *(V10)*. Deux semestres à 3,5 %, le second calculé sur le premier : 1,035² − 1.
 
 **A** : Ce calcul suppose que les 7 % sont continus.\
 **B** : La capitalisation intermédiaire rapporte un peu plus.\
@@ -431,7 +431,7 @@ Taux continus sauf indication contraire. Seuils utiles : 1,645 (95 %), 1,96 (97,
 :::
 
 ::: exam-answer
-**Question 20, réponse B** *(V12)*. 6,3 ÷ (1 + 0,05/2).
+**Question 20, réponse B** *(V12)*. On divise la duration de Macaulay par 1 plus le taux d'une période : 6,3 ÷ (1 + 0,05/2).
 
 **A** : Le taux par période est de 2,5 %.\
 **C** : On divise, on ne multiplie pas.\
@@ -463,7 +463,7 @@ Taux continus sauf indication contraire. Seuils utiles : 1,645 (95 %), 1,96 (97,
 :::
 
 ::: exam-answer
-**Question 24, réponse B** *(V14)*. u = 1,2214, d = 0,8187 ; p = (e^0,05^ − d) ÷ (u − d).
+**Question 24, réponse B** *(V14)*. La volatilité donne u = 1,2214 et d = 0,8187. Puis p = (e^0,05^ − d) ÷ (u − d).
 
 **A** : La probabilité risque-neutre dépend du taux et de la volatilité.\
 **C** : Ce calcul suppose un taux nul, comme pour un futures.\
@@ -471,7 +471,7 @@ Taux continus sauf indication contraire. Seuils utiles : 1,645 (95 %), 1,96 (97,
 :::
 
 ::: exam-answer
-**Question 25, réponse B** *(V14)*. (12 − 0) ÷ (112 − 92).
+**Question 25, réponse B** *(V14)*. Le delta compare l'écart des gains de l'option à celui des prix de l'action : (12 − 0) ÷ (112 − 92).
 
 **A** : Une action entière dépasserait la sensibilité de l'option.\
 **C** : Le rapport est inversé.\
@@ -479,7 +479,7 @@ Taux continus sauf indication contraire. Seuils utiles : 1,645 (95 %), 1,96 (97,
 :::
 
 ::: exam-answer
-**Question 26, réponse B** *(V15)*. d~1~ = 0,35 et d~2~ = 0,15 : 100 N(d~1~) − 100 e^−0,05^ N(d~2~).
+**Question 26, réponse B** *(V15)*. Avec d~1~ = 0,35 et d~2~ = 0,15 : ce que l'on reçoit, 100 N(d~1~), moins ce que l'on paie, 100 e^−0,05^ N(d~2~).
 
 **A** : Ce calcul oublie d'actualiser le prix d'exercice.\
 **C** : C'est le prix du *put*.\

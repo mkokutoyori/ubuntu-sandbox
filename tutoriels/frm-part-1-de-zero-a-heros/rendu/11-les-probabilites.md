@@ -149,7 +149,7 @@ Le vrai chiffre est presque **trois fois** plus grand. Personne n'a pourtant cop
 :::
 
 ::: exam-answer
-**Question 2, réponse A** *(Q1)*. P(A et B) = 0,4 + 0,3 − 0,58 = 0,12, soit exactement 0,4 × 0,3.
+**Question 2, réponse A** *(Q1)*. P(A et B) = 0,4 + 0,3 − 0,58 = 0,12, et le produit 0,4 × 0,3 donne aussi 0,12 : c'est la définition de l'indépendance.
 
 **B** : La probabilité conjointe égale le produit : l'un n'apprend rien sur l'autre.\
 **C** : Les trois probabilités suffisent à calculer P(A et B).\
@@ -157,7 +157,7 @@ Le vrai chiffre est presque **trois fois** plus grand. Personne n'a pourtant cop
 :::
 
 ::: exam-answer
-**Question 3, réponse D** *(Q1)*. ½ × ¼ ÷ (½ × ¼ + ½ × 1/36).
+**Question 3, réponse D** *(Q1)*. Deux chemins mènent à deux six : ½ × ¼ avec le dé truqué, ½ × 1/36 avec le dé normal. La part du truqué est ½ × ¼ ÷ (½ × ¼ + ½ × 1/36).
 
 **A** : C'est la probabilité avant d'avoir lancé le dé.\
 **B** : C'est la réponse après un seul six.\

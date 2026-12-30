@@ -1,6 +1,6 @@
 # M11
 Une marchandise vaut 50. Le taux est de 4 %, le stockage de 3 % et le rendement d'opportunité de 1 % par an, tous continus. Quel est le prix à terme à neuf mois ?
-+ {{= 50*exp(0.06*0.75) ; 2}} | 50 × e^(0,04+0,03−0,01)×0,75^.
++ {{= 50*exp(0.06*0.75) ; 2}} | Le taux et le stockage s'ajoutent, le confort de détenir se retranche, le tout sur neuf mois : 50 × e^(0,04+0,03−0,01)×0,75^.
 - {{= 50*exp(0.08*0.75) ; 2}} | Le rendement d'opportunité se retranche.
 - {{= 50*exp(0*0.75) ; 2}} | Le stockage est un coût : il augmente le prix à terme.
 - {{= 50*exp(0.03*0.75) ; 2}} | Ce calcul oublie le coût du stockage.

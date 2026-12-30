@@ -170,7 +170,7 @@ Un swap de devises, lui aussi, **transforme** une dette. Verrières emprunte en 
 :::
 
 ::: exam-answer
-**Question 1, réponse A** *(M19)*. 98,90 − 104 × 0,9450 ; A coûte 1,00 et C 1,24.
+**Question 1, réponse A** *(M19)*. Le vendeur livre le moindre coût, prix − futures × facteur : ici 98,90 − 104 × 0,9450. A coûterait 1,00 et C 1,24.
 
 **B** : Une autre obligation coûte moins.\
 **C** : Les deux coûts diffèrent : on livre le plus faible.\
@@ -186,7 +186,7 @@ Un swap de devises, lui aussi, **transforme** une dette. Verrières emprunte en 
 :::
 
 ::: exam-answer
-**Question 3, réponse D** *(M19)*. 98,50 + 2 × 91 ÷ 182.
+**Question 3, réponse D** *(M19)*. La moitié du semestre est passée : on ajoute au prix affiché la moitié du coupon semestriel de 2, soit 2 × 91 ÷ 182.
 
 **A** : C'est un coupon semestriel entier ; la moitié seulement a couru.\
 **B** : C'est le prix pied de coupon.\
@@ -194,7 +194,7 @@ Un swap de devises, lui aussi, **transforme** une dette. Verrières emprunte en 
 :::
 
 ::: exam-answer
-**Question 4, réponse C** *(M20)*. (1 − 0,93) ÷ (0,97 + 0,93).
+**Question 4, réponse C** *(M20)*. C'est le taux au pair, celui qui donne à la jambe fixe une valeur de 100 : (1 − 0,93) ÷ (0,97 + 0,93).
 
 **A** : C'est le taux à terme de la deuxième année.\
 **B** : C'est le taux zéro à un an.\

@@ -187,7 +187,7 @@ Les bourses, elles, plafonnent le nombre de contrats qu'une même personne peut 
 :::
 
 ::: exam-answer
-**Question 1, réponse D** *(M13)*. c = p + S − K e^−rT^ = 4,10 + 40 − 42 e^−0,05^.
+**Question 1, réponse D** *(M13)*. La parité donne c = p + S − K e^−rT^, soit 4,10 + 40 − 42 e^−0,05^.
 
 **A** : Le *call* et le *put* n'ont le même prix que si S = K e^−rT^.\
 **B** : Les signes de l'action et du prix d'exercice sont inversés.\
@@ -203,7 +203,7 @@ Les bourses, elles, plafonnent le nombre de contrats qu'une même personne peut 
 :::
 
 ::: exam-answer
-**Question 3, réponse B** *(M12)*. 3 + 18 − 5 = 16, plus que 3 + 9 = 12.
+**Question 3, réponse B** *(M12)*. Premier calcul : 3 + 18 − 5 = 16. Second : 3 + 9 = 12. On retient le plus grand des deux.
 
 **A** : C'est le minimum ; on garde le plus grand des deux montants.\
 **C** : Ce calcul oublie que l'option est hors de la monnaie de 5.\
@@ -211,7 +211,7 @@ Les bourses, elles, plafonnent le nombre de contrats qu'une même personne peut 
 :::
 
 ::: exam-answer
-**Question 4, réponse A** *(M13)*. K e^−rT^ − S.
+**Question 4, réponse A** *(M13)*. On compare le prix d'exercice actualisé au cours : 42 e^−0,03^ − 37.
 
 **B** : L'option est dans la monnaie : sa borne est positive.\
 **C** : C'est la borne d'un *put* américain, que l'on peut exercer tout de suite.\

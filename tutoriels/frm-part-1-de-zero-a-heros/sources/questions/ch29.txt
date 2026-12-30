@@ -1,6 +1,6 @@
 # M19
 Un futures sur obligations cote 104,00. Trois obligations sont livrables : A (prix 110,20, facteur 1,0500), B (prix 98,90, facteur 0,9450) et C (prix 125,00, facteur 1,1900). Laquelle est la moins chère à livrer ?
-+ B, avec un coût de {{= 98.9-104*0.945 ; 2}} | 98,90 − 104 × 0,9450 ; A coûte {{= 110.2-104*1.05 ; 2}} et C {{= 125-104*1.19 ; 2}}.
++ B, avec un coût de {{= 98.9-104*0.945 ; 2}} | Le vendeur livre le moindre coût, prix − futures × facteur : ici 98,90 − 104 × 0,9450. A coûterait {{= 110.2-104*1.05 ; 2}} et C {{= 125-104*1.19 ; 2}}.
 - A ou B, car leurs coûts sont égaux. | Les deux coûts diffèrent : on livre le plus faible.
 - A, avec un coût de {{= 110.2-104*1.05 ; 2}} | Une autre obligation coûte moins.
 - C, car son facteur est le plus élevé. | Son prix est aussi plus élevé : son coût est de {{= 125-104*1.19 ; 2}}.
@@ -14,14 +14,14 @@ Une entreprise paie un taux fixe de 5 % et reçoit un taux variable, sur 20 mill
 
 # M19
 Une obligation du Trésor américain verse un coupon annuel de 4 % en deux fois. Il s'est écoulé 91 jours depuis le dernier coupon, sur une période de 182. Le prix affiché est de 98,50. Quel est le prix payé ?
-+ {{= 98.5+1 ; 2}} | 98,50 + 2 × 91 ÷ 182.
++ {{= 98.5+1 ; 2}} | La moitié du semestre est passée : on ajoute au prix affiché la moitié du coupon semestriel de 2, soit 2 × 91 ÷ 182.
 - {{= 98.5+2 ; 2}} | C'est un coupon semestriel entier ; la moitié seulement a couru.
 - {{= 98.5-1 ; 2}} | Le couru s'ajoute : l'acheteur dédommage le vendeur.
 - {{= 98.5 ; 2}} | C'est le prix pied de coupon.
 
 # M20
 Les facteurs d'actualisation à 1 et 2 ans sont de 0,97 et 0,93. Quel est le taux fixe d'un swap annuel de 2 ans qui vaut zéro à la signature ?
-+ {{= 0.07/1.9*100 ; 2}} % | (1 − 0,93) ÷ (0,97 + 0,93).
++ {{= 0.07/1.9*100 ; 2}} % | C'est le taux au pair, celui qui donne à la jambe fixe une valeur de 100 : (1 − 0,93) ÷ (0,97 + 0,93).
 - {{= 3.5 ; 2}} % | On divise par la somme des facteurs, 1,90, et non par 2.
 - {{= (0.97/0.93-1)*100 ; 2}} % | C'est le taux à terme de la deuxième année.
 - {{= (1/0.97-1)*100 ; 2}} % | C'est le taux zéro à un an.

@@ -70,9 +70,11 @@ Pour douze mois, **onze** variables muettes et une constante. Avec douze, elles 
 
 $$ Y_t = Y_{t-1} + \varepsilon_t $$
 
-La meilleure prévision de demain est… aujourd'hui. Les chocs ne s'effacent jamais, et la variance grandit avec le temps. Le remède est de **différencier** : étudier Y~t~ − Y~t−1~, qui est stationnaire.
+Un promeneur ivre fait à chaque seconde un pas à gauche ou à droite, au hasard. Où sera-t-il dans une minute ? La meilleure prévision est… là où il se trouve. S'il a été poussé de trois mètres, rien ne le ramène : les chocs ne s'effacent jamais. Et plus on attend, plus il peut être loin : la variance grandit avec le temps.
 
-Pour détecter une racine unitaire, on utilise le test **ADF** (*augmented Dickey-Fuller*). Son hypothèse nulle est : « **il y a** une racine unitaire ». Rejeter est donc la bonne nouvelle.
+Sa **position** est imprévisible, mais ses **pas** se ressemblent tous. Le remède est donc d'étudier les pas, Y~t~ − Y~t−1~, qui sont stationnaires. Cela s'appelle **différencier**.
+
+Comment savoir si une série se promène ainsi ? On cherche une force de rappel : après un niveau très haut, redescend-elle en général ? C'est l'idée du test **ADF** (*augmented Dickey-Fuller*). Son hypothèse nulle est : « **il y a** une racine unitaire », donc aucun rappel. Rejeter est la bonne nouvelle.
 
 ::: error
 Régresser le cours d'une action sur le nombre de naissances de cigognes : R² de 0,9 ! Deux marches aléatoires sans aucun rapport semblent souvent liées. C'est la **régression fallacieuse** (*spurious regression*). On travaille donc sur les différences.

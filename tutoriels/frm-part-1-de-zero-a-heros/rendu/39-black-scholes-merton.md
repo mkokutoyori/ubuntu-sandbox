@@ -144,7 +144,7 @@ Pour l'historique, on utilise les rendements logarithmiques, on **retire** le jo
 :::
 
 ::: exam-answer
-**Question 1, réponse A** *(V15)*. 45 × 0,62 − 44 e^−0,04^ × 0,54.
+**Question 1, réponse A** *(V15)*. Ce que l'on reçoit moins ce que l'on paie, actualisé : 45 × 0,62 − 44 e^−0,04^ × 0,54.
 
 **B** : Ce calcul oublie d'actualiser le prix d'exercice.\
 **C** : C'est le prix du *put*.\
@@ -160,10 +160,10 @@ Pour l'historique, on utilise les rendements logarithmiques, on **retire** le jo
 :::
 
 ::: exam-answer
-**Question 3, réponse D** *(V15)*. 0,4 × 200 × 0,30 × √0,25.
+**Question 3, réponse D** *(V15)*. Le raccourci à la monnaie est 0,4 × S × σ × √T, et trois mois font un quart d'année : 0,4 × 200 × 0,30 × √0,25.
 
 **A** : Il manque la racine de la durée.\
-**B** : Il manque le facteur 0,4.\
+**B** : Il manque le facteur 0,4, la hauteur de la cloche en son centre.\
 **C** : On prend la racine de la durée, pas la durée.
 :::
 

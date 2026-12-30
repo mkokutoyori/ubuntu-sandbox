@@ -148,7 +148,7 @@ La différence compte. Un C-STRIPS peut servir à reconstituer n'importe quelle 
 :::
 
 ::: exam-answer
-**Question 1, réponse B** *(V9)*. 3,5 × 0,9800 + 103,5 × 0,9590.
+**Question 1, réponse B** *(V9)*. Chaque flux est multiplié par le facteur de sa date : 3,5 × 0,9800 + 103,5 × 0,9590.
 
 **A** : Le premier coupon doit aussi être actualisé.\
 **C** : Le coupon semestriel est de 3,5, pas de 7.\
@@ -164,7 +164,7 @@ La différence compte. Un C-STRIPS peut servir à reconstituer n'importe quelle 
 :::
 
 ::: exam-answer
-**Question 3, réponse A** *(V9)*. Le panier vaut 2 × 0,985 + 102 × 0,965 = 100,40.
+**Question 3, réponse A** *(V9)*. Les mêmes flux, achetés en zéro-coupons, coûtent 2 × 0,985 + 102 × 0,965 = 100,40. L'obligation, à 101, est donc trop bon marché.
 
 **B** : On prendrait deux fois le même risque de taux.\
 **C** : L'obligation est moins chère que le panier, pas plus chère.\

@@ -141,7 +141,7 @@ Pour un prêt, l'EAD est connue. Pour une **ligne de crédit**, le client en dif
 :::
 
 ::: exam-answer
-**Question 1, réponse C** *(V6)*. 3 000 000 × 45 % × √(0,04 × 0,96).
+**Question 1, réponse C** *(V6)*. La perte possible, 3 000 000 × 45 %, multipliée par l'écart type d'un défaut, √(0,04 × 0,96).
 
 **A** : Ce calcul oublie la perte en cas de défaut.\
 **B** : Il manque la racine carrée.\
@@ -149,7 +149,7 @@ Pour un prêt, l'EAD est connue. Pour une **ligne de crédit**, le client en dif
 :::
 
 ::: exam-answer
-**Question 2, réponse B** *(V6)*. 2,4 % ÷ (1 − 0,60).
+**Question 2, réponse B** *(V6)*. Le supplément de taux paie les pertes : on le divise par la part perdue à chaque défaut, 2,4 % ÷ (1 − 0,60).
 
 **A** : Ce calcul suppose un recouvrement nul.\
 **C** : Ce calcul divise par le recouvrement au lieu de la perte.\
@@ -157,7 +157,7 @@ Pour un prêt, l'EAD est connue. Pour une **ligne de crédit**, le client en dif
 :::
 
 ::: exam-answer
-**Question 3, réponse D** *(V6)*. 8² ÷ √(36 + 64).
+**Question 3, réponse D** *(V6)*. La contribution est la covariance avec le total, ici 8² puisque la corrélation est nulle, divisée par le risque total √(36 + 64) = 10.
 
 **A** : C'est ce qu'elle ajoute à un portefeuille qui contient déjà la première : 10 − 6.\
 **B** : C'est son risque pris seul, avant diversification.\
@@ -165,7 +165,7 @@ Pour un prêt, l'EAD est connue. Pour une **ligne de crédit**, le client en dif
 :::
 
 ::: exam-answer
-**Question 4, réponse A** *(V6)*. EAD de 16,8 millions × 2 % × 50 %.
+**Question 4, réponse A** *(V6)*. On compte d'abord ce qui sera tiré : 12 + 0,6 × 8 = 16,8 millions. Puis 16,8 × 2 % × 50 %.
 
 **B** : Il manque la perte en cas de défaut.\
 **C** : Ce calcul oublie ce que le client tirera avant le défaut.\

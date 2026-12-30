@@ -147,7 +147,7 @@ Verrières couvre en octobre une vente de mars. Au 31 décembre, le futures affi
 :::
 
 ::: exam-answer
-**Question 2, réponse C** *(M8)*. (1,2 − 0,8) × 45 000 000 ÷ 150 000.
+**Question 2, réponse C** *(M8)*. Il manque 1,2 − 0,8 = 0,4 de bêta, sur un portefeuille qui vaut 45 000 000 ÷ 150 000 = 300 contrats.
 
 **A** : Ce calcul oublie le bêta déjà présent.\
 **B** : Cette opération ramènerait le bêta à zéro.\

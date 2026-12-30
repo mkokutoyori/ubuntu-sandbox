@@ -47,8 +47,8 @@ Les explications sont en français. Lisez aussi celles des questions **réussies
 **Question 1, answer A** *(V15)*. C'est la probabilité que S~T~ dépasse K dans le monde risque-neutre.
 
 **B** : Elle dépendrait du rendement attendu de l'action.\
-**C** : C'est N(d~1~).\
-**D** : C'est le *vega*.
+**C** : Le nombre d'actions de la couverture est le delta, N(d~1~).\
+**D** : La sensibilité à la volatilité s'appelle le *vega*.
 :::
 
 ::: exam-answer
@@ -60,7 +60,7 @@ Les explications sont en français. Lisez aussi celles des questions **réussies
 :::
 
 ::: exam-answer
-**Question 3, answer D** *(M19)*. 112,50 × 0,92 + 1,35.
+**Question 3, answer D** *(M19)*. Le vendeur reçoit le prix du futures corrigé par le facteur, plus l'intérêt couru : 112,50 × 0,92 + 1,35.
 
 **A** : Il manque l'intérêt couru.\
 **B** : On multiplie par le facteur de conversion.\
@@ -84,7 +84,7 @@ Les explications sont en français. Lisez aussi celles des questions **réussies
 :::
 
 ::: exam-answer
-**Question 6, answer B** *(Q1)*. 0,3 + 0,5 − 0,15.
+**Question 6, answer B** *(Q1)*. On additionne, puis on retire le cas compté deux fois, 0,3 × 0,5 : 0,3 + 0,5 − 0,15.
 
 **A** : C'est la probabilité que les deux se produisent.\
 **C** : C'est la probabilité qu'aucun ne se produise.\
@@ -100,7 +100,7 @@ Les explications sont en français. Lisez aussi celles des questions **réussies
 :::
 
 ::: exam-answer
-**Question 8, answer D** *(V7)*. 15 % × (200 + 260) ÷ 2.
+**Question 8, answer D** *(V7)*. L'année négative disparaît du total et du nombre d'années : 15 % × (200 + 260) ÷ 2.
 
 **A** : Il faut une moyenne, pas une somme.\
 **B** : L'année négative doit être exclue.\
@@ -108,7 +108,7 @@ Les explications sont en français. Lisez aussi celles des questions **réussies
 :::
 
 ::: exam-answer
-**Question 9, answer B** *(F1)*. 8 000 000 × 1,2 % × (1 − 45 %).
+**Question 9, answer B** *(F1)*. Exposition × probabilité de défaut × part perdue : 8 000 000 × 1,2 % × (1 − 45 %).
 
 **A** : C'est la perte si le défaut se produit, sans sa probabilité.\
 **C** : Le recouvrement a pris la place de la perte en cas de défaut.\
@@ -140,7 +140,7 @@ Les explications sont en français. Lisez aussi celles des questions **réussies
 :::
 
 ::: exam-answer
-**Question 13, answer D** *(M2)*. 74 + 29 + 2 − 6.
+**Question 13, answer D** *(M2)*. Sinistres, frais et dividendes s'ajoutent, les revenus de placement se retranchent : 74 + 29 + 2 − 6.
 
 **A** : Les revenus de placement se retranchent.\
 **B** : C'est le ratio combiné.\
@@ -148,10 +148,10 @@ Les explications sont en français. Lisez aussi celles des questions **réussies
 :::
 
 ::: exam-answer
-**Question 14, answer B** *(V2)*. 20 × 1,1 % × 2,326 × √10.
+**Question 14, answer B** *(V2)*. Montant × volatilité × seuil, puis la racine du temps pour passer à 10 jours : 20 × 1,1 % × 2,326 × √10.
 
 **A** : C'est la VaR à un jour.\
-**C** : 1,645 correspond à 95 %.\
+**C** : 1,645 est le seuil à 95 %, et l'on demande 99 %.\
 **D** : L'horizon intervient par sa racine.
 :::
 
@@ -160,7 +160,7 @@ Les explications sont en français. Lisez aussi celles des questions **réussies
 
 **B** : Cela doublerait son exposition à la hausse.\
 **C** : Ce calcul suppose un delta de 1.\
-**D** : Ce calcul utilise 1 − 0,44.
+**D** : 1 − 0,44 est le delta d'un *put*, au signe près ; ici, on a vendu des *calls*.
 :::
 
 ::: exam-answer
@@ -172,7 +172,7 @@ Les explications sont en français. Lisez aussi celles des questions **réussies
 :::
 
 ::: exam-answer
-**Question 17, answer B** *(V10)*. 2 × [(1 ÷ 0,955)^1/2^ − 1].
+**Question 17, answer B** *(V10)*. On cherche le taux d'un semestre, appliqué deux fois, puis on le double : 2 × [(1 ÷ 0,955)^1/2^ − 1].
 
 **A** : C'est un taux d'escompte.\
 **C** : C'est le taux en composition annuelle.\
@@ -180,7 +180,7 @@ Les explications sont en français. Lisez aussi celles des questions **réussies
 :::
 
 ::: exam-answer
-**Question 18, answer D** *(M10)*. (50 − e^−0,01^) e^0,02^.
+**Question 18, answer D** *(M10)*. On retire la valeur présente du dividende, puis on capitalise six mois : (50 − e^−0,01^) e^0,02^.
 
 **A** : Il manque la capitalisation sur six mois.\
 **B** : Ce calcul oublie le dividende.\
@@ -204,7 +204,7 @@ Les explications sont en français. Lisez aussi celles des questions **réussies
 :::
 
 ::: exam-answer
-**Question 21, answer C** *(F4)*. 40 × (1 − 35 %).
+**Question 21, answer C** *(F4)*. Le vendeur de protection paie la part perdue, 65 % : 40 × (1 − 35 %).
 
 **A** : C'est la valeur récupérée.\
 **B** : L'obligation conserve encore une valeur.\
@@ -284,7 +284,7 @@ Les explications sont en français. Lisez aussi celles des questions **réussies
 :::
 
 ::: exam-answer
-**Question 31, answer C** *(M8)*. (0,75 − 1,25) × 36 000 000 ÷ 180 000.
+**Question 31, answer C** *(M8)*. On multiplie l'écart de bêta par la taille du portefeuille en contrats : (0,75 − 1,25) × 36 000 000 ÷ 180 000. Le signe négatif veut dire vendre.
 
 **A** : Ce calcul utilise le bêta visé au lieu de l'écart.\
 **B** : Cela ramènerait le bêta à zéro.\
@@ -308,7 +308,7 @@ Les explications sont en français. Lisez aussi celles des questions **réussies
 :::
 
 ::: exam-answer
-**Question 34, answer A** *(V4)*. (2,3 − 0,9) ÷ (100 − 0,9).
+**Question 34, answer A** *(V4)*. 1,4 % tombent la deuxième année, parmi les 99,1 % encore debout : (2,3 − 0,9) ÷ (100 − 0,9).
 
 **B** : C'est la probabilité inconditionnelle.\
 **C** : C'est le cumul sur deux ans.\
@@ -316,7 +316,7 @@ Les explications sont en français. Lisez aussi celles des questions **réussies
 :::
 
 ::: exam-answer
-**Question 35, answer B** *(Q6)*. 0,12 ÷ (0,45 ÷ 9).
+**Question 35, answer B** *(Q6)*. L'erreur type vaut 0,45 ÷ √81 = 0,05. La moyenne en est éloignée de 0,12 ÷ 0,05 fois.
 
 **A** : On divise par la racine de n, pas par n.\
 **C** : L'écart type doit être divisé par la racine de 81.\
@@ -324,7 +324,7 @@ Les explications sont en français. Lisez aussi celles des questions **réussies
 :::
 
 ::: exam-answer
-**Question 36, answer C** *(M13)*. p = c + K e^−rT^ − S.
+**Question 36, answer C** *(M13)*. La parité donne p = c + K e^−rT^ − S, soit 9,50 + 60 e^−0,05^ − 64.
 
 **A** : Les signes de l'action et du prix d'exercice sont inversés.\
 **B** : Il manque l'actualisation du prix d'exercice.\
@@ -340,7 +340,7 @@ Les explications sont en français. Lisez aussi celles des questions **réussies
 :::
 
 ::: exam-answer
-**Question 38, answer D** *(M8)*. 0,8 × 0,42 ÷ 0,56.
+**Question 38, answer D** *(M8)*. La corrélation multipliée par le rapport des écarts types, comptant sur futures : 0,8 × 0,42 ÷ 0,56.
 
 **A** : Ce calcul oublie le rapport des écarts types.\
 **B** : C'est l'efficacité de la couverture, le carré de la corrélation.\
@@ -356,7 +356,7 @@ Les explications sont en français. Lisez aussi celles des questions **réussies
 :::
 
 ::: exam-answer
-**Question 40, answer A** *(V12)*. (99,70 − 97,15) ÷ (2 × 98,40 × 0,002).
+**Question 40, answer A** *(V12)*. On divise l'écart entre les deux prix par deux fois le mouvement et par le prix : (99,70 − 97,15) ÷ (2 × 98,40 × 0,002).
 
 **B** : Il manque la division par deux.\
 **C** : On utilise les deux prix extrêmes.\
@@ -364,7 +364,7 @@ Les explications sont en français. Lisez aussi celles des questions **réussies
 :::
 
 ::: exam-answer
-**Question 41, answer C** *(V9)*. 6 × 0,9750 + 106 × 0,9430.
+**Question 41, answer C** *(V9)*. Chaque flux est multiplié par le facteur de sa date : 6 × 0,9750 + 106 × 0,9430.
 
 **A** : Ce calcul oublie le premier coupon.\
 **B** : Ce calcul reporte le premier coupon à la deuxième année.\
@@ -372,7 +372,7 @@ Les explications sont en français. Lisez aussi celles des questions **réussies
 :::
 
 ::: exam-answer
-**Question 42, answer D** *(V6)*. (11 % − 1 %) × 45 % × 2 000.
+**Question 42, answer D** *(V6)*. Le capital couvre ce qui dépasse la perte attendue : (11 % − 1 %) × 45 % × 2 000.
 
 **A** : Il manque la perte en cas de défaut.\
 **B** : La perte attendue doit être retirée.\
@@ -380,7 +380,7 @@ Les explications sont en français. Lisez aussi celles des questions **réussies
 :::
 
 ::: exam-answer
-**Question 43, answer A** *(M16)*. (3,4 × 3 − 2,8 × 1) ÷ 2.
+**Question 43, answer A** *(M16)*. Trois ans à 3,4 % moins un an à 2,8 %, répartis sur les deux années restantes : (3,4 × 3 − 2,8 × 1) ÷ 2.
 
 **B** : Ce calcul ajoute simplement l'écart des taux.\
 **C** : La période dure deux ans.\
@@ -404,7 +404,7 @@ Les explications sont en français. Lisez aussi celles des questions **réussies
 :::
 
 ::: exam-answer
-**Question 46, answer C** *(Q9)*. 1 − 1 ÷ 12,5.
+**Question 46, answer C** *(Q9)*. Le VIF est 1 ÷ (1 − R²). On le retourne : R² = 1 − 1 ÷ 12,5.
 
 **A** : C'est 1 ÷ 12,5, la part non expliquée.\
 **B** : Le VIF n'est pas un pourcentage.\
@@ -420,7 +420,7 @@ Les explications sont en français. Lisez aussi celles des questions **réussies
 :::
 
 ::: exam-answer
-**Question 48, answer B** *(F10)*. Le financement passe de 98 à 88.
+**Question 48, answer B** *(F10)*. Le prêteur avançait 98 pour 100 de titres, il n'en avance plus que 88. Le négociateur doit trouver la différence.
 
 **A** : L'augmentation est de 10 points, elle n'est pas divisée.\
 **C** : C'est le montant qui reste financé par le prêteur.\
@@ -428,7 +428,7 @@ Les explications sont en français. Lisez aussi celles des questions **réussies
 :::
 
 ::: exam-answer
-**Question 49, answer C** *(V11)*. (100,20 + 4,00) ÷ 101,50 − 1.
+**Question 49, answer C** *(V11)*. Ce que l'on a en fin d'année, coupon compris, rapporté au prix d'achat : (100,20 + 4,00) ÷ 101,50 − 1.
 
 **A** : On divise par le prix d'achat.\
 **B** : Ce calcul oublie le coupon.\
@@ -456,7 +456,7 @@ Les explications sont en français. Lisez aussi celles des questions **réussies
 
 **B** : 0,88 ÷ 0,05 = 17,6, très loin de zéro.\
 **C** : L'erreur type suffit.\
-**D** : La statistique vaut −2,4.
+**D** : La statistique vaut (0,88 − 1) ÷ 0,05 = −2,4, au-delà du seuil de 2,00 en valeur absolue.
 :::
 
 ::: exam-answer
@@ -470,7 +470,7 @@ Les explications sont en français. Lisez aussi celles des questions **réussies
 ::: exam-answer
 **Question 54, answer D** *(Q10)*. La mémoire du passé doit s'éteindre.
 
-**A** : Le processus explose.\
+**A** : Chaque choc serait amplifié au lieu de s'éteindre : le processus explose.\
 **B** : Seuls les MA sont toujours stationnaires.\
 **C** : C'est une marche aléatoire, non stationnaire.
 :::
@@ -484,7 +484,7 @@ Les explications sont en français. Lisez aussi celles des questions **réussies
 :::
 
 ::: exam-answer
-**Question 56, answer A** *(F5)*. Bêta : 0,45 × 32 ÷ 18 = 0,80 ; 3 % + 0,80 × 6 %.
+**Question 56, answer A** *(F5)*. Le bêta vaut 0,45 × 32 ÷ 18 = 0,80. On ajoute au taux sans risque 0,80 fois la prime de marché : 3 % + 0,80 × 6 %.
 
 **B** : Il faut multiplier le bêta par la prime, 9 % − 3 %.\
 **C** : La corrélation n'est pas le bêta.\
@@ -500,7 +500,7 @@ Les explications sont en français. Lisez aussi celles des questions **réussies
 :::
 
 ::: exam-answer
-**Question 58, answer C** *(M18)*. 0,6 % × (50 000 000 − 60 000).
+**Question 58, answer C** *(M18)*. Le SMM s'applique au solde après le paiement prévu : 0,6 % × (50 000 000 − 60 000).
 
 **A** : On retire d'abord le capital prévu.\
 **B** : Le SMM est déjà mensuel.\
@@ -516,7 +516,7 @@ Les explications sont en français. Lisez aussi celles des questions **réussies
 :::
 
 ::: exam-answer
-**Question 60, answer D** *(V2)*. ½ × (−800) × 5².
+**Question 60, answer D** *(V2)*. Le delta est nul, il ne reste que l'effet du gamma : ½ × (−800) × 5².
 
 **A** : Un gamma négatif donne une perte.\
 **B** : Il manque le facteur un demi.\
@@ -540,7 +540,7 @@ Les explications sont en français. Lisez aussi celles des questions **réussies
 :::
 
 ::: exam-answer
-**Question 63, answer B** *(F5)*. 11 − (2 + 1,2 × 6).
+**Question 63, answer B** *(F5)*. L'alpha compare le rendement obtenu à celui qu'exige le MEDAF : 11 − (2 + 1,2 × 6).
 
 **A** : Ce calcul oublie le taux sans risque.\
 **C** : C'est l'écart avec le marché, sans correction du risque.\
@@ -548,7 +548,7 @@ Les explications sont en français. Lisez aussi celles des questions **réussies
 :::
 
 ::: exam-answer
-**Question 64, answer B** *(V12)*. 150 × (5,4 × 0,005 + ½ × 38 × 0,005²).
+**Question 64, answer B** *(V12)*. Les taux baissent : la duration et la convexité font toutes deux gagner. 150 × (5,4 × 0,005 + ½ × 38 × 0,005²).
 
 **A** : Cinquante points de base font 0,005.\
 **C** : Une baisse des taux fait monter le prix.\
@@ -572,7 +572,7 @@ Les explications sont en français. Lisez aussi celles des questions **réussies
 :::
 
 ::: exam-answer
-**Question 67, answer C** *(Q12)*. 1,4 × √252.
+**Question 67, answer C** *(Q12)*. La volatilité grandit avec la racine du temps : 1,4 × √252.
 
 **A** : Ce calcul mélange jours et mois.\
 **B** : L'énoncé donne 252 jours.\
@@ -588,7 +588,7 @@ Les explications sont en français. Lisez aussi celles des questions **réussies
 :::
 
 ::: exam-answer
-**Question 69, answer A** *(M10)*. (72 − 68) e^−0,05×0,75^ : le vendeur gagne.
+**Question 69, answer A** *(M10)*. Le vendeur a promis de céder à 72 ce qui se cède maintenant à 68 : il gagne 4, à actualiser sur neuf mois.
 
 **B** : C'est la valeur pour l'acheteur.\
 **C** : On actualise, on ne capitalise pas.\
@@ -596,7 +596,7 @@ Les explications sont en français. Lisez aussi celles des questions **réussies
 :::
 
 ::: exam-answer
-**Question 70, answer A** *(Q4)*. 0,3 × 0,15 × 0,20.
+**Question 70, answer A** *(Q4)*. Les écarts types sont les racines des variances, 0,15 et 0,20 : 0,3 × 0,15 × 0,20.
 
 **B** : Ce calcul oublie la corrélation.\
 **C** : Les variances ne s'additionnent pas ici.\
@@ -612,7 +612,7 @@ Les explications sont en français. Lisez aussi celles des questions **réussies
 :::
 
 ::: exam-answer
-**Question 72, answer C** *(Q15)*. 60 ÷ 80 et 60 ÷ 100.
+**Question 72, answer C** *(Q15)*. Précision : 60 alertes justes sur 80. Rappel : 60 défauts trouvés sur 100.
 
 **A** : 98 % est la part des entreprises saines bien classées.\
 **B** : 94 % est l'exactitude globale.\
@@ -636,7 +636,7 @@ Les explications sont en français. Lisez aussi celles des questions **réussies
 :::
 
 ::: exam-answer
-**Question 75, answer D** *(M6)*. A doit 40 et reçoit 25.
+**Question 75, answer D** *(M6)*. A doit 40 à B et attend 25 de C : la chambre ne lui réclame que la différence.
 
 **A** : Ce calcul oublie ce que C lui doit.\
 **B** : Ce calcul oublie ce que A doit à B.\
@@ -646,13 +646,13 @@ Les explications sont en français. Lisez aussi celles des questions **réussies
 ::: exam-answer
 **Question 76, answer B** *(V13)*. On déplace un seul taux clé, et l'effet s'estompe jusqu'au suivant.
 
-**A** : C'est la DV01 ordinaire.\
+**A** : Quand toute la courbe bouge ensemble, on mesure la DV01 ordinaire.\
 **C** : C'est un effet de portage, ou le thêta d'une option.\
-**D** : C'est le *vega*.
+**D** : L'effet de la volatilité sur une option s'appelle le *vega*.
 :::
 
 ::: exam-answer
-**Question 77, answer B** *(V3)*. √(0,94 × 0,012² + 0,06 × 0,025²).
+**Question 77, answer B** *(V3)*. On mélange les deux variances, 94 % pour l'ancienne et 6 % pour la nouvelle, puis on prend la racine : √(0,94 × 0,012² + 0,06 × 0,025²).
 
 **A** : Un choc de cette taille fait monter l'estimation.\
 **C** : Les poids sont inversés.\
@@ -660,7 +660,7 @@ Les explications sont en français. Lisez aussi celles des questions **réussies
 :::
 
 ::: exam-answer
-**Question 78, answer D** *(Q2)*. 3 × 5 − 4 ; 3² × 2².
+**Question 78, answer D** *(Q2)*. La moyenne suit la formule, 3 × 5 − 4. La variance ignore le −4 et prend le carré du 3 : 3² × 2².
 
 **A** : La constante soustraite ne change pas la variance.\
 **B** : La constante multiplicative doit être élevée au carré.\
@@ -695,7 +695,7 @@ Les explications sont en français. Lisez aussi celles des questions **réussies
 **Question 82, answer D** *(F5)*. Il ne pénalise que les rendements inférieurs à la cible.
 
 **A** : Il utilise l'erreur de suivi.\
-**B** : Il utilise le bêta.\
+**B** : Il divise par le bêta, qui compte les hausses comme les baisses.\
 **C** : Il utilise l'écart type total.
 :::
 
@@ -708,7 +708,7 @@ Les explications sont en français. Lisez aussi celles des questions **réussies
 :::
 
 ::: exam-answer
-**Question 84, answer D** *(M20)*. (6,4 − 5,0) − (0,8 − 0,2).
+**Question 84, answer D** *(M20)*. X est meilleure de 1,4 en fixe et de 0,6 en variable. Le gain à partager est la différence des deux.
 
 **A** : C'est l'écart sur le seul taux fixe.\
 **B** : Les deux écarts se soustraient.\
@@ -724,7 +724,7 @@ Les explications sont en français. Lisez aussi celles des questions **réussies
 :::
 
 ::: exam-answer
-**Question 86, answer D** *(V6)*. 5 000 000 × 50 % × √(0,03 × 0,97).
+**Question 86, answer D** *(V6)*. La perte possible multipliée par l'écart type d'un défaut : 5 000 000 × 50 % × √(0,03 × 0,97).
 
 **A** : C'est la perte attendue.\
 **B** : Il manque la racine carrée.\
@@ -732,7 +732,7 @@ Les explications sont en français. Lisez aussi celles des questions **réussies
 :::
 
 ::: exam-answer
-**Question 87, answer C** *(F6)*. 8 + 1,4 × (−1) − 0,5 × 2 + 0,5.
+**Question 87, answer C** *(F6)*. Au rendement attendu, on ajoute chaque surprise multipliée par sa sensibilité, puis la part propre : 8 + 1,4 × (−1) − 0,5 × 2 + 0,5.
 
 **A** : Une hausse surprise des taux fait baisser ce titre.\
 **B** : Les signes des deux surprises sont inversés.\
@@ -768,7 +768,7 @@ Les explications sont en français. Lisez aussi celles des questions **réussies
 
 **B** : Doubler la position double la VaR.\
 **C** : Ajouter des liquidités réduit la VaR d'autant.\
-**D** : La VaR la respecte.
+**D** : Un portefeuille qui rapporte toujours plus a une VaR plus basse : la VaR respecte cette règle.
 :::
 
 ::: exam-answer
@@ -780,7 +780,7 @@ Les explications sont en français. Lisez aussi celles des questions **réussies
 :::
 
 ::: exam-answer
-**Question 93, answer C** *(Q3)*. 1 − 0,97²⁰.
+**Question 93, answer C** *(Q3)*. Le contraire est « aucun défaut », qui vaut 0,97²⁰. On le retire de 1.
 
 **A** : Les probabilités ne s'additionnent pas ainsi.\
 **B** : C'est la probabilité d'exactement un défaut.\
@@ -804,7 +804,7 @@ Les explications sont en français. Lisez aussi celles des questions **réussies
 :::
 
 ::: exam-answer
-**Question 96, answer B** *(V15)*. 80 N(d~1~) − 85 e^−0,03^ N(d~2~).
+**Question 96, answer B** *(V15)*. Ce que l'on reçoit moins ce que l'on paie, actualisé : 80 N(d~1~) − 85 e^−0,03^ N(d~2~).
 
 **A** : Le second terme utilise le prix d'exercice actualisé, pas le cours.\
 **C** : C'est le prix du *put*.\
@@ -814,13 +814,13 @@ Les explications sont en français. Lisez aussi celles des questions **réussies
 ::: exam-answer
 **Question 97, answer B** *(V14)*. p = (e^0,02^ − 0,90) ÷ 0,22 = 0,5464 ; le *put* rapporte 41 − 36 = 5 en cas de baisse.
 
-**A** : Il manque l'actualisation.\
+**A** : Le gain n'arrive que dans six mois : il manque l'actualisation, e^−0,02^.\
 **C** : La probabilité risque-neutre n'est pas de 50 %.\
 **D** : On a utilisé la probabilité de hausse.
 :::
 
 ::: exam-answer
-**Question 98, answer D** *(Q3)*. 4² e^−4^ ÷ 2.
+**Question 98, answer D** *(Q3)*. C'est la formule de Poisson avec λ = 4 et k = 2 : 4² × e^−4^ ÷ 2.
 
 **A** : C'est la probabilité de n'en avoir aucun.\
 **B** : Deux est la moitié de la moyenne, ce qui ne donne pas une probabilité.\
@@ -828,7 +828,7 @@ Les explications sont en français. Lisez aussi celles des questions **réussies
 :::
 
 ::: exam-answer
-**Question 99, answer B** *(M11)*. 4,5 % + 1,5 % − ln(81 ÷ 84).
+**Question 99, answer B** *(M11)*. Taux et stockage devraient faire monter le prix de 6 %, et pourtant il baisse. Le confort de détenir le pétrole explique tout l'écart : 6 % − ln(81 ÷ 84).
 
 **A** : Ce calcul oublie le stockage.\
 **C** : La baisse du prix à terme augmente le rendement d'opportunité.\

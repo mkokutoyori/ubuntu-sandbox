@@ -64,6 +64,14 @@ Deux autres « parités » circulent, et elles n'ont pas la même force.
 
 **La parité de pouvoir d'achat** (*purchasing power parity*) part d'un panier de courses. Il coûte 100 euros en France et 110 dollars aux États-Unis : un euro devrait valoir environ 1,10 dollar. L'an prochain, l'inflation américaine porte le panier à 121 dollars, et rien ne bouge en France : l'euro devrait valoir 1,21. À long terme, la monnaie du pays le plus inflationniste se déprécie.
 
+### Combien ai-je d'euros, tout compris ?
+
+Une banque américaine a prêté 80 millions d'euros et en a emprunté 65. Elle possède donc 15 millions d'euros de plus qu'elle n'en doit. Mais ce n'est pas tout : elle a aussi promis, à terme, d'en acheter 10 et d'en vendre 40. Son **exposition nette** (*net exposure*) compte les quatre :
+
+$$ 80 - 65 + 10 - 40 = -15 $$
+
+Actifs moins dettes, plus les achats à terme, moins les ventes à terme. Le résultat est négatif : cette banque **perd** si l'euro monte, alors que son bilan seul disait le contraire.
+
 ### Trois risques de change
 
 - **De transaction** (*transaction*) : une facture en dollars à payer dans trois mois. On la couvre.

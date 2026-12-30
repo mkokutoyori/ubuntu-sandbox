@@ -181,7 +181,7 @@ Un bon scénario est **cohérent**. Si les taux montent de deux points, que font
 :::
 
 ::: exam-answer
-**Question 3, réponse A** *(V7)*. 10 × (4 ÷ 16)^0,23^.
+**Question 3, réponse A** *(V7)*. La banque est quatre fois plus petite, mais les pertes varient beaucoup moins vite que la taille : 10 × (4 ÷ 16)^0,23^.
 
 **B** : Le rapport est inversé : la banque est plus petite.\
 **C** : Il faut tout de même tenir compte de la taille.\

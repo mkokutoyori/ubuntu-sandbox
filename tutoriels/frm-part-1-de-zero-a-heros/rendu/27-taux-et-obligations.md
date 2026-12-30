@@ -25,6 +25,10 @@ $$ F = \frac{R_2T_2 - R_1T_1}{T_2 - T_1} $$
 
 Taux zéro à 1 an : 3 %. À 2 ans : 4 %. Le taux à terme de la deuxième année : (4 × 2 − 3 × 1) ÷ 1 = **5 %**. Logique : pour que la moyenne soit 4, la seconde année doit rattraper la première.
 
+Si les taux sont composés **une fois par an**, l'idée est la même, mais on multiplie au lieu d'additionner. Placer 100 pendant deux ans à 4 % donne 100 × 1,04² = 108,16. Placer 100 pendant un an à 3 % donne 103. Pour passer de 103 à 108,16, il faut gagner 1,04² ÷ 1,03 − 1 = **5,01 %** la seconde année.
+
+Et si l'énoncé donne des **facteurs d'actualisation**, la valeur aujourd'hui d'un euro futur ? On divise le premier par le second. Avec 0,98 à six mois et 0,96 à un an, le second semestre rapporte 0,98 ÷ 0,96 − 1 = 2,08 %. C'est un taux **par semestre** : on le double pour l'exprimer en taux annuel.
+
 ::: remember
 Quand la courbe des taux **monte**, le taux à terme est **au-dessus** du taux zéro, lui-même au-dessus du taux au pair. Quand elle descend, tout s'inverse.
 :::
@@ -148,7 +152,7 @@ Le défaut n'est pas toujours une porte qui claque. Elle peut proposer un **éch
 :::
 
 ::: exam-answer
-**Question 1, réponse C** *(M16)*. (3,9 × 5 − 3,0 × 2) ÷ 3.
+**Question 1, réponse C** *(M16)*. Cinq ans à 3,9 % moins deux ans à 3,0 %, répartis sur les trois années restantes : (3,9 × 5 − 3,0 × 2) ÷ 3.
 
 **A** : Une moyenne ne respecte pas l'arbitrage, et le taux à terme doit dépasser 3,9 %.\
 **B** : Ce calcul ajoute l'écart des taux sans tenir compte des durées.\
@@ -164,7 +168,7 @@ Le défaut n'est pas toujours une porte qui claque. Elle peut proposer un **éch
 :::
 
 ::: exam-answer
-**Question 3, réponse A** *(M16)*. (1 − 0,915) ÷ (0,96 + 0,915).
+**Question 3, réponse A** *(M16)*. Le coupon doit apporter ce qui manque au capital actualisé pour atteindre 1 : (1 − 0,915) ÷ (0,96 + 0,915).
 
 **B** : C'est le taux à terme de la deuxième année.\
 **C** : Il faut diviser par la somme des facteurs, pas par 2.\

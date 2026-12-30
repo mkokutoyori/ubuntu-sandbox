@@ -7,7 +7,7 @@ Hugo demande à une analyste, certifiée FRM, de retirer d'un rapport destiné a
 
 # F10
 Un courtier finance ses titres en *repo*, avec 12 millions de capital. La décote passe de 4 % à 8 %. Quel montant de titres doit-il vendre, au minimum ?
-+ {{= 150 ; 0}} millions | Il passe de 12 ÷ 0,04 = 300 à 12 ÷ 0,08 = 150.
++ {{= 150 ; 0}} millions | Avec 12 de capital, on finance 12 ÷ 0,04 = 300 de titres, puis 12 ÷ 0,08 = 150 seulement. Il faut vendre la différence.
 - {{= 12 ; 0}} millions | C'est son capital ; le levier multiplie l'effet.
 - {{= 48 ; 0}} millions | Appliquer la décote au capital n'a pas de sens ici.
 - {{= 300 ; 0}} millions | C'est ce qu'il pouvait détenir avant la hausse de la décote.

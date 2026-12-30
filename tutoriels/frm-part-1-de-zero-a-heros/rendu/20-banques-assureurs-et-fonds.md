@@ -31,7 +31,7 @@ Entre ces métiers, les **conflits d'intérêts** abondent : l'analyste qui reco
 
 **Le capital.** Nous avons vu au chapitre 3 qu'il absorbe les pertes. Combien en faut-il ? Deux personnes répondent. Le superviseur impose un minimum, calculé avec ses règles : le **capital réglementaire** (*regulatory capital*). La banque fait aussi son propre calcul, avec ses propres risques : le **capital économique** (*economic capital*).
 
-Les règles de Bâle rangent d'abord les positions dans deux tiroirs. Un prêt immobilier, que l'on gardera vingt ans, va dans le **portefeuille bancaire** (*banking book*). Une action achetée le matin pour être revendue le soir va dans le **portefeuille de négociation** (*trading book*). Le capital exigé couvre trois risques, de crédit, de marché et opérationnel. S'y ajoutent une limite au levier et des réserves de liquidité.
+Les règles de Bâle rangent d'abord les positions dans deux tiroirs. Un prêt immobilier, que l'on gardera vingt ans, va dans le **portefeuille bancaire** (*banking book*). Une action achetée le matin pour être revendue le soir va dans le **portefeuille de négociation** (*trading book*). Le capital exigé couvre trois risques, de crédit, de marché et opérationnel. S'y ajoute une limite au levier. Et comme une banque solide peut manquer d'argent un lundi matin, elle doit aussi garder assez d'actifs **très faciles à vendre** pour tenir **30 jours** de retraits massifs. C'est le **ratio de liquidité à court terme** (*liquidity coverage ratio*, **LCR**), et ces actifs sont des *high-quality liquid assets*.
 
 **L'assurance des dépôts** évite les paniques. Son défaut est l'**aléa moral** : puisque le déposant ne risque rien, il ne surveille plus sa banque, qui peut être tentée de jouer.
 

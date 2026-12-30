@@ -50,6 +50,8 @@ Une option achetée perd un peu de valeur chaque jour, comme un loyer. En échan
 
 $$ \Theta + \tfrac{1}{2}\,\sigma^2 S^2\,\Gamma = r\,\Pi $$
 
+Qui gagne, alors, du vendeur ou de l'acheteur ? Le prix de l'option contient une volatilité, disons 25 %. Si l'action s'agite moins que cela, le vendeur couvert encaisse plus de loyer qu'il ne perd dans les mouvements : il gagne. Si elle s'agite davantage, il perd.
+
 Gamma grand et positif ⇒ thêta grand et négatif. On ne peut pas avoir l'argent du temps **et** l'argent des mouvements.
 
 ### Le vega

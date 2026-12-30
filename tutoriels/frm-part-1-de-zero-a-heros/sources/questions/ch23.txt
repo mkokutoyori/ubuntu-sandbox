@@ -22,7 +22,7 @@ Un indice vaut 4 200, le taux continu est de 5 %, le rendement des dividendes de
 
 # M9
 Le taux nominal d'un pays est de 9 % et son inflation de 5 %. Quel est le taux réel exact ?
-+ {{= (1.09/1.05-1)*100 ; 2}} % | 1,09 ÷ 1,05 − 1.
++ {{= (1.09/1.05-1)*100 ; 2}} % | L'argent grossit de 9 %, mais les prix de 5 % : 1,09 ÷ 1,05 − 1.
 - {{= 4 ; 2}} % | C'est l'approximation par soustraction.
 - {{= (1.09*1.05-1)*100 ; 2}} % | On divise par 1 plus l'inflation, on ne multiplie pas.
 - {{= 9/5 ; 2}} % | Le rapport des deux taux n'a pas de sens.

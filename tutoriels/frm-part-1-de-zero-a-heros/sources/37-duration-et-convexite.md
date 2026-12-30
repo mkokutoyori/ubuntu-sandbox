@@ -69,6 +69,8 @@ $$ N = \frac{DV01_{\text{position}}}{DV01_{\text{instrument}}} $$
 
 La position de Malik a une DV01 de {{= 5000*Dm ; 0}} euros. Un futures a une DV01 de 90 euros : il faut en **vendre** {{= 5000*Dm/90 ; 0}}. Le même calcul qu'au chapitre 29, raconté autrement.
 
+Quand l'instrument est une obligation, sa DV01 est souvent donnée **pour 100 de nominal**. Avec une DV01 de 0,08 pour 100, couvrir 8 000 euros demande 8 000 ÷ 0,08 = 100 000 paquets de 100, soit **10 millions** de nominal.
+
 Pour couvrir **aussi** la convexité, il faut un second instrument, et résoudre deux équations. Les traders d'options appellent cela le gamma ; nous y viendrons.
 
 ### Et si les taux ne bougent pas tous ensemble ?

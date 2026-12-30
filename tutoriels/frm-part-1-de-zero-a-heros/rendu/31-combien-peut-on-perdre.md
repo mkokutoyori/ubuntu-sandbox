@@ -158,10 +158,10 @@ Et **zéro** dépassement en deux ans ? Lucas applaudit. Inès fronce les sourci
 :::
 
 ::: exam-answer
-**Question 1, réponse C** *(V1)*. 12 000 000 × 20 % × √(10/252) × 1,645.
+**Question 1, réponse C** *(V1)*. On ramène la volatilité annuelle à 10 jours par la racine du temps, puis on compte 1,645 écart type : 12 000 000 × 20 % × √(10/252) × 1,645.
 
 **A** : 1,96 est le seuil d'un test bilatéral ; la VaR n'a qu'un côté.\
-**B** : C'est la VaR à un an.\
+**B** : C'est la VaR à un an : l'horizon demandé n'est que de 10 jours.\
 **D** : La volatilité varie avec la racine du temps.
 :::
 
@@ -174,7 +174,7 @@ Et **zéro** dépassement en deux ans ? Lucas applaudit. Inès fronce les sourci
 :::
 
 ::: exam-answer
-**Question 3, réponse D** *(V1)*. (2 % × 20 + 3 % × 8) ÷ 5 %.
+**Question 3, réponse D** *(V1)*. Les 5 % pires comprennent 2 % de cas à 20 et 3 % de cas à 8. On en fait la moyenne : (2 % × 20 + 3 % × 8) ÷ 5 %.
 
 **A** : C'est la VaR, pas l'ES.\
 **B** : On ne garde que les 5 % pires, pas les 8 % de cas perdants.\

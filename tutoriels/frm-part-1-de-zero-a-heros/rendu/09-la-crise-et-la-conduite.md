@@ -161,7 +161,7 @@ Devant un cas de conduite, cherchez la réponse qui **dit** la vérité entière
 :::
 
 ::: exam-answer
-**Question 2, réponse A** *(F10)*. Il passe de 12 ÷ 0,04 = 300 à 12 ÷ 0,08 = 150.
+**Question 2, réponse A** *(F10)*. Avec 12 de capital, on finance 12 ÷ 0,04 = 300 de titres, puis 12 ÷ 0,08 = 150 seulement. Il faut vendre la différence.
 
 **B** : Appliquer la décote au capital n'a pas de sens ici.\
 **C** : C'est ce qu'il pouvait détenir avant la hausse de la décote.\

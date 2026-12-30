@@ -206,7 +206,7 @@ Cinq sur cinq ? Vous possédez déjà la moitié des gestes de l'examen. Une err
 :::
 
 ::: exam-answer
-**Question 2, réponse C** *(V10)*. (1,20 × 0,90 × 1,05)^1/3^ − 1.
+**Question 2, réponse C** *(V10)*. On multiplie les trois facteurs, 1,20 × 0,90 × 1,05, puis on prend la racine cubique, puisqu'il y a trois ans, et l'on retire 1.
 
 **A** : C'est le gain total sur trois ans.\
 **B** : C'est la moyenne arithmétique, qui surestime la croissance réelle.\
@@ -214,7 +214,7 @@ Cinq sur cinq ? Vous possédez déjà la moitié des gestes de l'examen. Une err
 :::
 
 ::: exam-answer
-**Question 3, réponse B** *(V10)*. 1,02⁴ − 1.
+**Question 3, réponse B** *(V10)*. Quatre trimestres à 2 %, chacun calculé sur le précédent : 1,02⁴ − 1.
 
 **A** : C'est le résultat d'une composition continue.\
 **C** : C'est le résultat d'une composition semestrielle.\

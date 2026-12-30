@@ -62,7 +62,7 @@ Dix prêts, chacun avec 5 % de risque de défaut. Quelle est la probabilité d'*
 
 La parenthèse de la formule, « k parmi n », compte ces histoires. Pour un défaut parmi dix, il y en a 10 ; pour deux défauts, 10 × 9 ÷ 2 = 45.
 
-Et **au moins** un défaut ? Le contraire est « aucun », qui vaut 0,95¹⁰. Il reste 1 − 0,95¹⁰ = **40,1 %**. D'**au moins** un défaut : 1 − 0,95¹⁰ = **40,1 %**.
+Et **au moins** un défaut ? Le contraire est « aucun », qui vaut 0,95¹⁰. Il reste 1 − 0,95¹⁰ = **40,1 %**.
 
 ::: remember
 **« Au moins un »** se calcule toujours par le contraire : 1 − P(aucun).

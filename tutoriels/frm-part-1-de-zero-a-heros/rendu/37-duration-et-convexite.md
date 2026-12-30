@@ -65,6 +65,8 @@ $$ N = \frac{DV01_{\text{position}}}{DV01_{\text{instrument}}} $$
 
 La position de Malik a une DV01 de 41 064 euros. Un futures a une DV01 de 90 euros : il faut en **vendre** 456. Le même calcul qu'au chapitre 29, raconté autrement.
 
+Quand l'instrument est une obligation, sa DV01 est souvent donnée **pour 100 de nominal**. Avec une DV01 de 0,08 pour 100, couvrir 8 000 euros demande 8 000 ÷ 0,08 = 100 000 paquets de 100, soit **10 millions** de nominal.
+
 Pour couvrir **aussi** la convexité, il faut un second instrument, et résoudre deux équations. Les traders d'options appellent cela le gamma ; nous y viendrons.
 
 ### Et si les taux ne bougent pas tous ensemble ?
@@ -210,7 +212,7 @@ Reprenons le portefeuille de Malik, 50 millions, et son KR01 à 10 ans de 36 200
 :::
 
 ::: exam-answer
-**Question 1, réponse D** *(V12)*. (105,95 − 102,10) ÷ (2 × 104 × 0,0025).
+**Question 1, réponse D** *(V12)*. On divise l'écart entre les deux prix par deux fois le mouvement et par le prix : (105,95 − 102,10) ÷ (2 × 104 × 0,0025).
 
 **A** : Il faut diviser par 2 : les taux ont bougé dans les deux sens.\
 **B** : On utilise l'écart total entre les deux prix.\
@@ -218,7 +220,7 @@ Reprenons le portefeuille de Malik, 50 millions, et son KR01 à 10 ans de 36 200
 :::
 
 ::: exam-answer
-**Question 2, réponse A** *(V12)*. 80 × (−7,2 × 0,0075 + ½ × 68 × 0,0075²).
+**Question 2, réponse A** *(V12)*. La duration fait perdre, la convexité rend une petite partie : 80 × (−7,2 × 0,0075 + ½ × 68 × 0,0075²).
 
 **B** : La convexité positive réduit la perte.\
 **C** : Ce calcul oublie la convexité.\
@@ -226,7 +228,7 @@ Reprenons le portefeuille de Malik, 50 millions, et son KR01 à 10 ans de 36 200
 :::
 
 ::: exam-answer
-**Question 3, réponse A** *(V13)*. −20 000 × 10 + 20 000 × 4.
+**Question 3, réponse A** *(V13)*. Le 2 ans fait perdre 20 000 × 10, le 10 ans fait gagner 20 000 × 4. La différence reste perdue.
 
 **B** : La DV01 totale est nulle, mais les deux taux n'ont pas bougé autant.\
 **C** : Le signe est inversé : la hausse du 2 ans fait perdre.\
@@ -234,7 +236,7 @@ Reprenons le portefeuille de Malik, 50 millions, et son KR01 à 10 ans de 36 200
 :::
 
 ::: exam-answer
-**Question 4, réponse C** *(V12)*. (27 000 − 9 000) ÷ 75.
+**Question 4, réponse C** *(V12)*. Il faut retirer 27 000 − 9 000 = 18 000 euros de sensibilité, à raison de 75 par contrat.
 
 **A** : C'est ce qu'il faudrait pour les 9 000 que l'on veut garder.\
 **B** : Acheter des futures augmenterait la sensibilité.\
@@ -242,7 +244,7 @@ Reprenons le portefeuille de Malik, 50 millions, et son KR01 à 10 ans de 36 200
 :::
 
 ::: exam-answer
-**Question 5, réponse B** *(V13)*. 10 000 × 6 000 ÷ 25 000 000.
+**Question 5, réponse B** *(V13)*. Une duration est un pourcentage, un KR01 un montant : 10 000 × 6 000 ÷ 25 000 000 fait le passage.
 
 **A** : Un point de base vaut un dix-millième, pas un millième.\
 **C** : L'échéance du taux clé n'entre pas dans le calcul.\

@@ -18,7 +18,7 @@ Les rendements financiers ont trois habitudes que la loi normale ignore :
 
 Un krach de 8 écarts types ne devrait pas arriver une fois depuis la naissance de l'univers. Il arrive.
 
-Pour **tester** la normalité, on utilise **Jarque-Bera**, qui combine l'asymétrie et l'excès de kurtosis :
+Comment **tester** la normalité ? Une loi normale a une asymétrie de 0 et une kurtosis de 3. Le test de **Jarque-Bera** mesure à quel point les données s'écartent de ces deux nombres, et additionne les deux écarts :
 
 $$ JB = \frac{n}{6}\left(S^2 + \frac{(K-3)^2}{4}\right) $$
 
@@ -74,7 +74,7 @@ Le bootstrap n'invente rien. Si l'historique ne contient aucune crise, les 10 00
 
 ### Une simulation avec un crayon
 
-Évaluons un *call* par Monte-Carlo, avec quatre tirages seulement. Ridicule ? Oui. Mais l'ordinateur fait exactement cela, en plus grand.
+Un ***call*** donne le droit d'acheter une action à un prix fixé d'avance, ici 100. Si elle finit à 115, on gagne 15 ; si elle finit à 90, on n'exerce pas, et l'on gagne 0. La partie 4 y reviendra longuement. Combien vaut ce droit ? Évaluons-le par Monte-Carlo, avec quatre tirages seulement. Ridicule ? Oui. Mais l'ordinateur fait exactement cela, en plus grand.
 
 {{let xu = [0.10,0.40,0.70,0.95]}}
 {{let xST = (i) => 100*exp(0.03-0.02+0.2*z(xu[i]))}}

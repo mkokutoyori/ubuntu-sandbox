@@ -1,6 +1,6 @@
 # V15
 Une option européenne sur une action sans dividende a N(d~1~) = 0,62 et N(d~2~) = 0,54. S = 45, K = 44, le taux est de 4 % et l'échéance d'un an. Quel est le prix du *call* ?
-+ {{= 45*0.62-44*exp(-0.04)*0.54 ; 2}} | 45 × 0,62 − 44 e^−0,04^ × 0,54.
++ {{= 45*0.62-44*exp(-0.04)*0.54 ; 2}} | Ce que l'on reçoit moins ce que l'on paie, actualisé : 45 × 0,62 − 44 e^−0,04^ × 0,54.
 - {{= 45*0.62-44*0.54 ; 2}} | Ce calcul oublie d'actualiser le prix d'exercice.
 - {{= 45*0.54-44*exp(-0.04)*0.62 ; 2}} | N(d~1~) et N(d~2~) sont inversés ; un prix négatif doit alerter.
 - {{= 44*exp(-0.04)*0.46-45*0.38 ; 2}} | C'est le prix du *put*.
@@ -14,10 +14,10 @@ Deux investisseurs sont d'accord sur tout, sauf sur le rendement attendu d'une a
 
 # V15
 Une option européenne à la monnaie, à trois mois, porte sur une action à 200 de volatilité 30 %. Le taux est proche de zéro. Quel est son prix approximatif ?
-+ {{= 0.4*200*0.3*0.5 ; 0}} | 0,4 × 200 × 0,30 × √0,25.
++ {{= 0.4*200*0.3*0.5 ; 0}} | Le raccourci à la monnaie est 0,4 × S × σ × √T, et trois mois font un quart d'année : 0,4 × 200 × 0,30 × √0,25.
 - {{= 0.4*200*0.3 ; 0}} | Il manque la racine de la durée.
 - {{= 0.4*200*0.3*0.25 ; 0}} | On prend la racine de la durée, pas la durée.
-- {{= 200*0.3*0.5 ; 0}} | Il manque le facteur 0,4.
+- {{= 200*0.3*0.5 ; 0}} | Il manque le facteur 0,4, la hauteur de la cloche en son centre.
 
 # V15
 Que révèle, sur le marché des actions, une volatilité implicite plus élevée pour les prix d'exercice bas ?

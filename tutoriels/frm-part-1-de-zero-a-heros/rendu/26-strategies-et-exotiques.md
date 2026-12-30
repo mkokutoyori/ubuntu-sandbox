@@ -55,7 +55,7 @@ Trois demandes de clients, pour se faire une idée.
 
 - Verrières achète du cuivre chaque semaine. Le prix d'un jour précis ne l'intéresse pas : c'est la **moyenne** de l'année qui compte. On lui vend une option **asiatique**. Comme une moyenne bouge moins qu'un prix, elle coûte moins cher.
 - Un importateur veut un *call* moins cher. « D'accord, dit la banque, mais si le prix touche 80, même un instant, votre option disparaît. » C'est une option **à barrière**. Elle est moins chère, car elle peut mourir en route.
-- Un investisseur est furieux : il vend toujours trop tôt. On lui vend le droit de recevoir le **meilleur** prix de l'année, choisi après coup. C'est un ***lookback***. Un tel cadeau coûte très cher.
+- Un investisseur est furieux : il vend toujours trop tôt. On lui vend le droit de recevoir le **meilleur** prix de l'année, choisi après coup. C'est un ***lookback***. La version la plus courante du *call* rapporte le prix final moins le prix le plus **bas** de la période : comme si l'on avait acheté au meilleur moment. Un tel cadeau coûte très cher.
 
 | Option | Particularité | Effet sur le prix |
 |--------|---------------|-------------------|
@@ -190,7 +190,7 @@ Les commerciaux aiment aussi vendre un produit « gratuit ». N'importe quel dé
 :::
 
 ::: exam-answer
-**Question 4, réponse B** *(M14)*. Le *strangle* coûte 5 : 45 − 5 et 55 + 5.
+**Question 4, réponse B** *(M14)*. Les deux options (un *strangle*) coûtent 5 en tout. Il faut donc finir sous 45 − 5 ou au-dessus de 55 + 5 pour rentrer dans ses frais.
 
 **A** : Dans cet intervalle, il perd tout ; il perd encore un peu au-delà.\
 **C** : La baisse aussi lui rapporte, grâce au *put*.\

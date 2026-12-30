@@ -128,7 +128,7 @@ Deux actifs peuvent avoir une corrélation modeste et s'effondrer ensemble. Dema
 :::
 
 ::: exam-answer
-**Question 1, réponse D** *(Q4)*. √(16 + 25 − 2 × 0,6 × 4 × 5).
+**Question 1, réponse D** *(Q4)*. Pour une différence, le terme de covariance se retranche : √(16 + 25 − 2 × 0,6 × 4 × 5).
 
 **A** : Les écarts types ne se soustraient que si la corrélation vaut 1.\
 **B** : Ce calcul suppose les rendements non corrélés.\
@@ -144,7 +144,7 @@ Deux actifs peuvent avoir une corrélation modeste et s'effondrer ensemble. Dema
 :::
 
 ::: exam-answer
-**Question 3, réponse C** *(Q4)*. (3 × 0,09 + 6 × 0,03) ÷ 9.
+**Question 3, réponse C** *(Q4)*. Chaque actif pèse un tiers, donc chaque terme pèse un neuvième. Il y a trois variances et six covariances : (3 × 0,09 + 6 × 0,03) ÷ 9.
 
 **A** : Ce calcul oublie toutes les covariances : 3 × 0,09 ÷ 9.\
 **B** : Ce serait vrai avec des actifs parfaitement corrélés.\
@@ -152,10 +152,10 @@ Deux actifs peuvent avoir une corrélation modeste et s'effondrer ensemble. Dema
 :::
 
 ::: exam-answer
-**Question 4, réponse B** *(Q4)*. 10 × √(1 − 0,36).
+**Question 4, réponse B** *(Q4)*. Connaître X retire une part ρ² = 0,36 de la variance de Y. Il reste donc un écart type de 10 × √(1 − 0,36).
 
 **A** : 10 × (1 − 0,6) n'a pas de justification : la corrélation s'élève au carré.\
-**C** : Il manque la racine : 10 × (1 − 0,36).\
+**C** : 10 × (1 − 0,36) mélange un écart type et une part de variance : il manque la racine.\
 **D** : C'est ρ × σ, la part expliquée par X.
 :::
 

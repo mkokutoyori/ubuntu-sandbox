@@ -203,7 +203,7 @@ L'**obligation sécurisée** (*covered bond*) ressemble à une titrisation, et e
 :::
 
 ::: exam-answer
-**Question 3, réponse A** *(F4)*. L'exposition passe de 9 + 6 = 15 à 9 − 4 + 6 − 8 = 3.
+**Question 3, réponse A** *(F4)*. Sans compensation, on additionne les contrats gagnants : 9 + 6 = 15. Avec elle, tout se mélange : 9 − 4 + 6 − 8 = 3. L'exposition baisse de 12.
 
 **B** : On n'additionne pas les valeurs sans tenir compte de leur signe.\
 **C** : C'est l'exposition avant compensation.\

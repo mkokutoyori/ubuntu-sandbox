@@ -159,7 +159,7 @@ Les agences sont stables et lentes ; le marché est rapide et nerveux. On regard
 :::
 
 ::: exam-answer
-**Question 1, réponse D** *(V4)*. (6,5 − 4,6) ÷ (100 − 4,6).
+**Question 1, réponse D** *(V4)*. 1,9 % des entreprises tombent la cinquième année, mais seulement parmi les 95,4 % encore debout : (6,5 − 4,6) ÷ (100 − 4,6).
 
 **A** : On divise par la survie à quatre ans, pas à cinq.\
 **B** : C'est la probabilité inconditionnelle, vue d'aujourd'hui.\
@@ -175,7 +175,7 @@ Les agences sont stables et lentes ; le marché est rapide et nerveux. On regard
 :::
 
 ::: exam-answer
-**Question 3, réponse C** *(V4)*. 2 % + 0,90 × 2 % + 0,08 × 10 %.
+**Question 3, réponse C** *(V4)*. Trois chemins mènent au défaut : tout de suite (2 %), en restant A (0,90 × 2 %) ou en passant par B (0,08 × 10 %).
 
 **A** : Ce calcul oublie le chemin qui passe par B.\
 **B** : Doubler la première année oublie la dégradation, et la survie.\
@@ -183,7 +183,7 @@ Les agences sont stables et lentes ; le marché est rapide et nerveux. On regard
 :::
 
 ::: exam-answer
-**Question 4, réponse B** *(V4)*. −ln(0,94) ÷ 3.
+**Question 4, réponse B** *(V4)*. La survie vaut e^−3λ^ = 0,94. On isole λ avec le logarithme : −ln(0,94) ÷ 3.
 
 **A** : On prend le logarithme de la survie, pas celui du défaut.\
 **C** : Il faut diviser par la durée.\

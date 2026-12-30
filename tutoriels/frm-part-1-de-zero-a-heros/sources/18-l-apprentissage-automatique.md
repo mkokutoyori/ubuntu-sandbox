@@ -20,7 +20,7 @@ Un élève qui apprend les corrigés par cœur a 20 à l'entraînement et 4 à l
 
 <figure><img src="figures/surapprentissage.svg" alt="Erreur d'entraînement et erreur de validation"/><figcaption>L'erreur d'entraînement baisse toujours ; l'erreur sur des données nouvelles finit par remonter</figcaption></figure>
 
-D'où trois lots de données :
+Reprenons l'élève. Il apprend avec les exercices du livre. Il choisit sa méthode de révision grâce à des examens blancs. Puis vient le véritable examen, une seule fois. S'il avait vu le sujet avant, sa note ne voudrait plus rien dire. D'où trois lots de données :
 
 - **entraînement** (*training*) : pour estimer le modèle ;
 - **validation** : pour **choisir** entre plusieurs modèles et régler leurs paramètres ;
@@ -44,6 +44,10 @@ L'**elastic net** applique un peu des deux tarifs.
 **Voter : la forêt aléatoire.** Un seul arbre de décision se trompe facilement. On en fait pousser cinq cents, chacun sur une partie différente des données et des variables. Un client arrive : 410 arbres disent « il paiera », 90 disent « non ». On suit la majorité. C'est la **forêt aléatoire** (*random forest*).
 
 **Corriger : le *boosting*.** On fait pousser un petit arbre. Puis un deuxième, qui s'occupe surtout des clients que le premier a mal jugés. Puis un troisième, qui s'occupe des erreurs restantes… Les arbres ne votent pas côte à côte : ils travaillent à la chaîne.
+
+**Demander aux voisins : les *k* plus proches voisins.** Un nouveau client arrive, 30 ans, 40 % d'endettement. On cherche les cinq anciens clients qui lui ressemblent le plus. Quatre ont remboursé, un a fait défaut : on prédit qu'il remboursera. C'est la méthode **KNN** (*K-nearest neighbours*).
+
+**Tracer une route : la machine à vecteurs de support.** Sur une feuille, les bons payeurs sont en haut, les mauvais en bas. Cent traits différents les séparent. Lequel choisir ? Celui qui passe au milieu, le plus loin possible des deux camps, comme une route dont on voudrait les bas-côtés les plus larges. C'est la **SVM** (*support vector machine*).
 
 ### La galerie des modèles
 
@@ -89,13 +93,15 @@ Un modèle a examiné 1 000 prêts, dont 100 ont fait défaut :
 Un modèle qui dirait « tout va bien » à tout le monde aurait **90 %** d'exactitude, donc mieux que le nôtre ! Et il ne servirait à rien. Quand l'événement est rare, l'exactitude trompe.
 :::
 
-En déplaçant le seuil d'alerte, on échange du rappel contre de la précision. La courbe **ROC** trace le taux de vrais positifs contre le taux de **faux** positifs, pour tous les seuils. La surface en dessous, l'**AUC**, vaut 1 pour un devin et **0,5** pour une pièce de monnaie.
+Notre modèle donne en fait à chaque prêt une probabilité, et l'on alerte à partir d'un seuil. Avec un seuil bas, on attrape presque tous les défauts, mais on dérange beaucoup de bons clients. Avec un seuil haut, c'est l'inverse. On échange donc du rappel contre de la précision.
+
+La courbe **ROC** montre tous ces réglages d'un coup : pour chaque seuil, la part des défauts attrapés contre la part des clients sains dérangés à tort. On la résume par la surface en dessous, l'**AUC**. Prenez au hasard un prêt en défaut et un prêt sain : l'AUC est la probabilité que le modèle donne la note la plus inquiétante au premier. Elle vaut 1 pour un devin, et **0,5** pour une pièce de monnaie.
 
 Dernier point, souvent oublié : un modèle qui a appris de décisions passées **injustes** les répétera avec application. Et un modèle que personne ne sait **expliquer** est difficile à défendre devant un client, ou un superviseur.
 
 ### Faire pousser un arbre
 
-Un arbre de décision cherche la question qui sépare le mieux. « Le mieux » se mesure par l'**indice de Gini** : 1 moins la somme des carrés des proportions. Il vaut 0 quand le groupe est pur.
+Un arbre de décision cherche la question qui sépare le mieux. « Le mieux » se mesure par l'**indice de Gini** : 1 moins la somme des carrés des proportions. Il vaut 0 quand le groupe est pur. L'**entropie** (*entropy*) mesure le même désordre avec une autre formule, à base de logarithmes, et mène presque toujours aux mêmes questions.
 
 {{let xG0 = 1-0.6**2-0.4**2}}
 {{let xG1 = 1-(5/6)**2-(1/6)**2}}

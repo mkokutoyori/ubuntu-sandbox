@@ -142,7 +142,7 @@ Sur le marché **TBA**, le vendeur livre le panier qu'il veut parmi ceux qui con
 :::
 
 ::: exam-answer
-**Question 1, réponse D** *(M18)*. 1 − (1 − 0,09)^1/12^.
+**Question 1, réponse D** *(M18)*. En un an, il reste 91 % du solde. Chaque mois, il en reste donc 0,91^1/12^, et le SMM est ce qui disparaît : 1 − 0,91^1/12^.
 
 **A** : L'exposant est inversé : on passe ici de l'année au mois.\
 **B** : On raisonne sur la part qui reste, 1 − 0,09, et non sur 1,09.\

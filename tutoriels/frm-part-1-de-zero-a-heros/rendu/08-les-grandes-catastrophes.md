@@ -199,7 +199,7 @@ Pour Metallgesellschaft, la mauvaise réponse préférée est « elle spéculait
 :::
 
 ::: exam-answer
-**Question 4, réponse B** *(F9)*. 40 ÷ 800 : l'inverse d'un levier de 20.
+**Question 4, réponse B** *(F9)*. Le capital vaut 40 pour 800 d'actifs, soit 5 %. Une baisse de cette taille l'efface : c'est l'inverse d'un levier de 20.
 
 **A** : C'est le montant du capital en millions, pas un pourcentage.\
 **C** : C'est le levier, 800 ÷ 40, et non la baisse cherchée.\
