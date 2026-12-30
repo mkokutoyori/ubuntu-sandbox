@@ -838,7 +838,7 @@ export class LoggingConfig {
     return () => { this.monitorListeners.delete(listener); };
   }
 
-  private fanMonitor(line: string): void {
+  protected fanMonitor(line: string): void {
     for (const listener of this.monitorListeners) listener(line);
   }
 
@@ -847,7 +847,7 @@ export class LoggingConfig {
     return () => { this.consoleListeners.delete(listener); };
   }
 
-  private fanConsole(line: string): void {
+  protected fanConsole(line: string): void {
     for (const listener of this.consoleListeners) listener(line);
   }
 

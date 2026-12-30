@@ -580,7 +580,10 @@ export class AsaFailover {
     } else {
       const key = body.opened[0]?.key ?? body.closed[0] ?? '';
       this.counts[key.startsWith('6|') ? 'TCP conn' : 'UDP conn'].received += body.opened.length + body.closed.length;
-      for (const { translation } of importSessions(this.sessionTables(), body.opened)) if (translation?.slotKey !== undefined) this.fw.holdSlot(translation.slotKey);
+      for (const session of importSessions(this.sessionTables(), body.opened)) {
+        if (session.translation?.slotKey !== undefined) this.fw.holdSlot(session.translation.slotKey);
+        this.fw.trafficLog.onSessionOpened(session);
+      }
       withdrawSessions(this.sessionTables(), body.closed);
     }
   }

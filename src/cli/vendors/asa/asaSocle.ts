@@ -16,6 +16,7 @@ import { asaConnectionFamily, type AsaConnectionHost } from './asaConnectionFami
 import { asaTroubleshootingFamily, type AsaTroubleshootingHost } from './asaTroubleshootingFamily';
 import { asaDhcpFamily, type AsaDhcpHost } from './asaDhcpFamily';
 import { asaFailoverFamily, type AsaFailoverHost } from './asaFailoverFamily';
+import { asaLoggingFamily, type AsaLoggingHostCommands, type AsaTerminalHost } from './asaLoggingFamily';
 import { asaVpnFamily, type AsaVpnHost } from './asaVpnFamily';
 import { asaShowFamily, type AsaShowHost } from './asaShowFamily';
 import { asaNetworkFamily, type AsaNetworkHost } from './asaNetworkFamily';
@@ -50,6 +51,8 @@ export interface AsaSocleHosts {
   readonly troubleshooting: () => AsaTroubleshootingHost;
   readonly dhcp: () => AsaDhcpHost;
   readonly failover: () => AsaFailoverHost;
+  readonly logging: () => AsaLoggingHostCommands;
+  readonly terminal: () => AsaTerminalHost;
   readonly siteToSite: () => AsaVpnHost;
 }
 
@@ -83,6 +86,7 @@ export class AsaSocle {
     for (const spec of asaTroubleshootingFamily(hosts.troubleshooting)) this.table.declare(spec);
     for (const spec of asaDhcpFamily(hosts.dhcp)) this.table.declare(spec);
     for (const spec of asaFailoverFamily(hosts.failover)) this.table.declare(spec);
+    for (const spec of asaLoggingFamily(hosts.logging, hosts.terminal)) this.table.declare(spec);
     for (const spec of asaVpnFamily(hosts.siteToSite)) this.table.declare(spec);
     for (const spec of asaConfigurationFamily(hosts.configuration)) this.table.declare(spec);
     for (const spec of asaRoutingFamily(hosts.routing)) this.table.declare(spec);

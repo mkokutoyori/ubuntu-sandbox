@@ -10,6 +10,7 @@ import type { AsaAccessCommands } from './AsaAccessCommands';
 import type { AsaNatCommands } from './AsaNatCommands';
 import type { AsaServicePolicyCommands } from './AsaServicePolicyCommands';
 import type { AsaFailoverCommands } from './AsaFailoverCommands';
+import type { AsaLoggingCommands } from './AsaLoggingCommands';
 import type { AsaVpnCommands } from './AsaVpnCommands';
 import { maskAsaSecrets } from '../vpn/AsaVpnConfiguration';
 
@@ -27,6 +28,7 @@ export class AsaConfiguration implements AsaConfigurationHost {
     private readonly servicePolicies: AsaServicePolicyCommands, private readonly translations: AsaNatCommands,
     private readonly siteToSite: AsaVpnCommands,
     private readonly failover: AsaFailoverCommands,
+    private readonly logging: AsaLoggingCommands,
     private readonly replay: (lines: readonly string[]) => void,
   ) {}
 
@@ -77,7 +79,7 @@ export class AsaConfiguration implements AsaConfigurationHost {
       ...policy.catalog.groupLines(),
       ...policy.lists.configurationLines(),
       ...this.denyFlowLines(),
-      ...this.loggingLines(),
+      ...fw.getLoggingConfig().asRunningConfigLines(),
       ...this.namedInterfaceLines(),
       ...fw.failover().settings.lines(),
       ...fw.failover().settings.monitoringLines(),
@@ -160,17 +162,6 @@ export class AsaConfiguration implements AsaConfigurationHost {
     const { denyFlow } = this.fw.runningState();
     return (['alert-interval', 'deny-flow-max'] as const)
       .flatMap((key) => (denyFlow[key] === undefined ? [] : [`access-list ${key} ${denyFlow[key]}`]));
-  }
-
-  private loggingLines(): string[] {
-    const logging = this.fw.getLoggingConfig();
-    const hosts = this.fw.runningState().loggingHostInterfaces;
-    const configured = logging.asRunningConfigLines().filter((line) => line.startsWith('logging ')).map((line) => {
-      const host = /^logging host (\S+)(.*)$/.exec(line);
-      const nameif = host ? hosts.get(host[1]) : undefined;
-      return host && nameif !== undefined ? `logging host ${nameif} ${host[1]}${host[2]}` : line;
-    });
-    return [...(logging.enabled ? ['logging enable'] : []), ...configured];
   }
 
   private managementLines(): string[] {
@@ -259,6 +250,7 @@ export class AsaConfiguration implements AsaConfigurationHost {
     if (section === 'dhcprelay') { this.fw.dhcpService().clearRelay(); return; }
     if (section === 'nat') { this.translations.clearConfiguration(); return; }
     if (section === 'dns') { state.dnsGroups.clear(); state.dnsLookupInterfaces.clear(); this.fw.applyDnsConfiguration(); return; }
+    if (section === 'logging') { this.logging.clearConfiguration(); return; }
     if (section === 'interface') { this.clearInterfaces(); return; }
     this.replay(this.section([section]).map((line) => `no ${line.trim()}`));
   }

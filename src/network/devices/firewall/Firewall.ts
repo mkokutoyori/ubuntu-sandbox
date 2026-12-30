@@ -536,7 +536,7 @@ export class Firewall extends Equipment {
   private readonly pipelines: PipelineCache;
   private readonly services: FirewallServices;
   protected readonly profile: FirewallProfile;
-  private readonly logging = new LoggingConfig();
+  private readonly logging = this.createLogging();
   private readonly syslog: SyslogAgent;
   private readonly syslogCollectors: SyslogCollectorTable;
   private readonly boundPolicyInterfaces = new Set<string>();
@@ -815,7 +815,7 @@ export class Firewall extends Equipment {
       sessionTimeouts: this.sessionTimers,
       discardTimeoutSec: profile.deniedSessionSec,
       sessionHelperFor: (protocol, port) => this.sessionHelpers.helperFor(protocol, port),
-      refusesNewSessions: () => this.load.refusesNewSessions(),
+      refusesNewSessions: () => this.refusesNewConnections(),
       proxyInspectionPosture: () => this.observePosture('proxy', this.load.proxyInspectionPosture()),
       flowInspectionPosture: () => this.observePosture('flow', this.load.flowInspectionPosture()),
       assembleStream: (key, chunk, limitMb) =>
@@ -2732,6 +2732,8 @@ export class Firewall extends Equipment {
       ?? peerProtecting(this.ipsec, egressPort, packet);
   }
 
+  protected refusesNewConnections(): boolean { return this.load.refusesNewSessions(); }
+
   protected treatFlowsWith(reader: FlowTreatmentReader): void { this.services.treatmentFor = reader; }
 
   setSessionTimers(timers: Partial<SessionTimeoutProfile>): void {
@@ -2770,6 +2772,8 @@ export class Firewall extends Equipment {
 
   protected managementSshHostKeyAlgorithm(): SshKeyAlgorithm { return 'ssh-ed25519'; }
 
+  protected createLogging(): LoggingConfig { return new LoggingConfig(); }
+
   getLoggingConfig(): LoggingConfig { return this.logging; }
 
   managementSockets(): readonly TcpSocket[] {
@@ -2806,7 +2810,7 @@ export class Firewall extends Equipment {
   private eventSink(): FirewallEventSink {
     return {
       catalog: this.profile.syslogCatalog, osName: this.profile.osName, logging: this.logging, syslog: this.syslog,
-      relayToSyslog: this.profile.structuredRemoteSyslog !== true,
+      relayToSyslog: this.profile.composesRemoteSyslog !== true,
     };
   }
 

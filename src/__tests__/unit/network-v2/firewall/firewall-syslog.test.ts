@@ -117,7 +117,7 @@ describe('une connexion qui s\'ouvre est JOURNALISEE', () => {
 
     await pingOnSimulatedClock(inside, 'ping -c 1 203.0.113.10');
 
-    expect(run(shell, 'show logging')).toMatch(/%ASA-6-30201\d/);
+    expect(run(shell, 'show logging')).toMatch(/%ASA-6-302020/);
   });
 
   it('il nomme les deux interfaces et les deux adresses', async () => {
@@ -182,7 +182,7 @@ describe('un refus est JOURNALISE, et c\'est le message qu\'on cherche', () => {
 
     const out = run(shell, 'show logging');
     const refus = /%ASA-(\d)-106023/.exec(out);
-    const ouverture = /%ASA-(\d)-30201\d/.exec(out);
+    const ouverture = /%ASA-(\d)-302020/.exec(out);
 
     expect(refus).not.toBeNull();
     expect(ouverture).not.toBeNull();

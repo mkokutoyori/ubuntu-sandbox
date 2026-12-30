@@ -1,3 +1,4 @@
+import { logFactsOf } from '../../logging/logFacts';
 import type { PacketContext } from '../../pipeline/PacketContext';
 import { AsaDropCounters } from './asp/AsaDropCounters';
 import { AsaCaptures } from './capture/AsaCaptures';
@@ -19,6 +20,13 @@ import { matchesAsaPassword } from './commands/AsaAdministration';
 import type { ManagementDialect } from '../../mgmt/FirewallCliServer';
 import { AsaShell } from './AsaShell';
 import type { FirewallLogEvent, FirewallLogFacts } from '../../logging/SyslogCatalog';
+import { AsaLogging, SYSLOG_FACILITIES } from './logging/AsaLogging';
+import type { AsaLogHost } from './logging/AsaLoggingSettings';
+import { AsaTrafficLog } from './logging/AsaTrafficLog';
+import { defaultLevelOf } from './logging/AsaSyslogMessages';
+import { LOGGING_SEVERITIES, type Severity } from '../../../inspection/config/LoggingConfig';
+import type { SyslogFacilityName } from '../../../../syslog/types';
+import { syslogSeverityOf } from '../../../../syslog/loggingProjection';
 import { AsaDhcp } from './dhcp/AsaDhcp';
 import { AsaFailover } from './failover/AsaFailover';
 import { serialNumberOf } from '../../ha/FirewallHa';
@@ -34,6 +42,8 @@ const portsLeftUp = (lines: readonly string[]): readonly string[] => lines.flatM
 
 const asaVirtualSerial = (name: string): string => `9A${serialNumberOf(name).slice(-9)}`;
 
+const DEFAULT_MESSAGE_LEVEL = 6;
+const BY_ACCESS_RULES: ReadonlySet<string> = new Set(['policy-deny', 'implicit-deny', 'security-level']);
 const UNPROTECTED_SERVICES = ['ping'];
 const TUNNEL = /^tu(?:n(?:n(?:e(?:l)?)?)?)?\s*(\d{1,5})$/i;
 const LAST_TUNNEL = 1024;
@@ -99,7 +109,13 @@ export class AsaFirewall extends Firewall {
     options: Omit<FirewallOptions, 'profile'> = {},
   ) {
     super(deviceType, name, x, y, { ...options, profile: ASA_PROFILE });
-    this.getLoggingConfig().enabled = false;
+    this.getLoggingConfig().attachTo({
+      utcMs: () => this.getSystemClockMs(), localMs: () => this.localNow(), hostname: () => this.getName(),
+      addressOf: (nameif) => { const port = this.portNamed(nameif); return port === undefined ? undefined : this.getInterfaceTable().get(port)?.ip; },
+      isStandby: () => !this.failover().isActive(),
+      send: (host, severity, line) => this.sendSyslog(host, severity, line),
+    });
+    this.setTrafficLogger(this.trafficLog);
     this.applySshAlgorithms();
     this.setAdminSecretMatcher(matchesAsaPassword);
     this.setAdminLockout(0, 0);
@@ -156,7 +172,7 @@ export class AsaFirewall extends Firewall {
 
   logFailover(id: string, text: string): void {
     const { unit } = this.failover().settings;
-    this.logMessage(id, 'alerts', `(${unit === 'primary' ? 'Primary' : 'Secondary'}) ${text}`);
+    this.logNumbered(id, `(${unit === 'primary' ? 'Primary' : 'Secondary'}) ${text}`);
   }
 
   private replicaShell(): AsaShell {
@@ -209,8 +225,69 @@ export class AsaFirewall extends Firewall {
 
   servicePolicies(): AsaServicePolicies { return this.policies; }
 
+  readonly trafficLog = new AsaTrafficLog(this);
+
+  protected override createLogging(): AsaLogging { return new AsaLogging(); }
+
+  override getLoggingConfig(): AsaLogging { return super.getLoggingConfig() as AsaLogging; }
+
+  logNumbered(id: string, text: string): void { this.logMessage(id, LOGGING_SEVERITIES[defaultLevelOf(id) ?? DEFAULT_MESSAGE_LEVEL], text); }
+
+  override syncSyslogAgent(): void {
+    const { enabled, settings } = this.getLoggingConfig();
+    const agent = this.getSyslogAgent();
+    agent.setEnabled(enabled);
+    const facility = `local${settings.facility - SYSLOG_FACILITIES.lowest}` as SyslogFacilityName;
+    for (const { ip } of agent.listServers()) if (!settings.hosts.some(({ address }) => address === ip)) agent.removeServer(ip);
+    for (const { address, port, transport } of settings.hosts) agent.addServer(address, { port, transport, facility, severityThreshold: 'debugging', delimiter: true });
+    this.syslogOverTcp().forEach((address) => { agent.openConnection(address); });
+  }
+
+  private syslogOverTcp(): readonly string[] {
+    const { enabled, settings } = this.getLoggingConfig();
+    if (!enabled || !settings.destinations.has('trap') || !this.failover().isActive()) return [];
+    return settings.hosts.filter(({ transport }) => transport === 'tcp').map(({ address }) => address);
+  }
+
+  blockedBySyslog(): boolean {
+    if (this.getLoggingConfig().settings.permitHostdown) return false;
+    return this.syslogOverTcp().some((address) => {
+      this.getSyslogAgent().openConnection(address);
+      return !this.getSyslogAgent().isConnected(address);
+    });
+  }
+
+  protected override refusesNewConnections(): boolean {
+    if (super.refusesNewConnections()) return true;
+    if (!this.blockedBySyslog()) return false;
+    this.logNumbered('201008', 'Disallowing new connections.');
+    return true;
+  }
+
+  private sendSyslog(host: AsaLogHost, severity: Severity, line: string): boolean {
+    if (this.egressInterfaceOf(host.address) !== this.portNamed(host.nameif)) return false;
+    if (host.transport === 'tcp' && !this.failover().isActive()) return false;
+    const agent = this.getSyslogAgent();
+    const sent = (): number => agent.listServers().find(({ ip }) => ip === host.address)?.count ?? 0;
+    const before = sent();
+    agent.sendVerbatim(host.address, syslogSeverityOf(severity), line);
+    return sent() > before && !agent.isCut(host.address);
+  }
+
   override logFirewallEvent(event: FirewallLogEvent, facts: FirewallLogFacts): void {
-    if (this.failover().isActive()) super.logFirewallEvent(event === 'policy-deny' && this.refusedByLevels(facts) ? 'inbound-connection-denied' : event, facts);
+    if (!this.failover().isActive()) return;
+    if (event !== 'policy-deny') { super.logFirewallEvent(event, facts); return; }
+    if (facts.reason === 'no-session-non-syn') {
+      this.logNumbered('106015', `Deny TCP (no connection) from ${facts.sourceIP}/${facts.sourcePort} to ${facts.destinationIP}/${facts.destinationPort} flags ${facts.tcpFlags ?? ''}  on interface ${facts.ingressZone}`);
+    } else if (BY_ACCESS_RULES.has(facts.reason ?? '')) super.logFirewallEvent(this.refusedByLevels(facts) ? 'inbound-connection-denied' : event, facts);
+  }
+
+  private limitReached(context: PacketContext): void {
+    if (context.limitExceeded === undefined) return;
+    const { count, limit } = context.limitExceeded;
+    const { sourceIP, sourcePort, destinationIP, destinationPort, ingressZone, egressZone } = logFactsOf(context, this.getZoneTable());
+    const level = (zone: string): number => this.getZoneTable().getZone(zone)?.securityLevel ?? 0;
+    this.logNumbered('201011', `Connection limit exceeded ${count}/${limit} for ${level(ingressZone) < level(egressZone) ? 'inbound' : 'outbound'} packet from ${sourceIP}/${sourcePort} to ${destinationIP}/${destinationPort} on interface ${ingressZone}`);
   }
 
   private refusedByLevels({ protocol, reason, ingressZone }: FirewallLogFacts): boolean {
@@ -223,6 +300,7 @@ export class AsaFirewall extends Firewall {
   captures(): AsaCaptures { return this.packetCaptures; }
 
   protected override packetRefused(context: PacketContext, frame: EthernetFrame | undefined): void {
+    this.limitReached(context);
     const reason = this.drops.count(context);
     if (reason !== undefined && frame !== undefined) this.packetCaptures.dropped(context.ingressPort, frame, reason);
   }
@@ -230,6 +308,11 @@ export class AsaFirewall extends Firewall {
   protected override createNatEngine(deps: FirewallNatEngineDeps): FirewallNatEngine {
     return new TwiceNatEngine({
       ...deps, now: () => this.now(), portOf: (nameif) => this.portNamed(nameif),
+      watcher: {
+        created: (slot) => { this.trafficLog.translationBuilt(slot); },
+        dropped: (slot) => { this.trafficLog.translationTornDown(slot); },
+        idle: ({ idleSec }) => { if (this.getLoggingConfig().enabled && Number.isFinite(idleSec)) this.getScheduler().setTimeout(() => { this.translationSlots(); }, idleSec * 1000); },
+      },
       timers: { addressIdleSec: () => this.policies.timeouts.get('xlate'), portIdleSec: () => this.policies.timeouts.get('pat-xlate') },
     });
   }

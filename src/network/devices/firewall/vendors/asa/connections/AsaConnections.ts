@@ -13,10 +13,12 @@ export interface AsaConnectionEnd {
   readonly address: string;
   readonly port: number;
   readonly mapped?: string;
+  readonly mappedPort?: number;
 }
 
 export interface AsaConnection {
   readonly protocol: number;
+  readonly inbound: boolean;
   readonly outer: AsaConnectionEnd;
   readonly inner: AsaConnectionEnd;
   readonly initiator: AsaConnectionEnd;
@@ -86,24 +88,24 @@ export class AsaConnections {
   constructor(private readonly fw: AsaFirewall) {}
 
   through(): readonly AsaConnection[] {
-    return this.fw.getSessionTable().view().all().filter((session) => session.state !== 'discard').map((session) => this.transit(session));
+    return this.fw.getSessionTable().view().all().filter((session) => session.state !== 'discard').map((session) => this.of(session));
   }
 
   toTheBox(): readonly AsaConnection[] {
     return this.fw.managementSockets().map((socket) => this.box(socket));
   }
 
-  private transit(session: FirewallSession): AsaConnection {
+  of(session: FirewallSession): AsaConnection {
     const { c2s, translation } = session;
-    const end = (port: string, address: string, l4: number, seen: string): AsaConnectionEnd => ({
-      nameif: this.fw.getZoneTable().zoneOf(port) ?? port, address, port: l4, ...(seen === address ? {} : { mapped: seen }),
+    const end = (port: string, address: string, l4: number, seen: string, seenPort: number): AsaConnectionEnd => ({
+      nameif: this.fw.getZoneTable().zoneOf(port) ?? port, address, port: l4, mappedPort: seenPort, ...(seen === address ? {} : { mapped: seen }),
     });
-    const initiator = end(session.ingressInterface, c2s.sourceIP, c2s.sourcePort, translation?.translatedSource ?? c2s.sourceIP);
-    const responder = end(session.egressInterface, translation?.translatedDest ?? c2s.destIP, c2s.protocol === IP_PROTO_ICMP ? 0 : translation?.translatedDestPort ?? c2s.destPort, c2s.destIP);
+    const initiator = end(session.ingressInterface, c2s.sourceIP, c2s.sourcePort, translation?.translatedSource ?? c2s.sourceIP, translation?.translatedSourcePort ?? c2s.sourcePort);
+    const responder = end(session.egressInterface, translation?.translatedDest ?? c2s.destIP, c2s.protocol === IP_PROTO_ICMP ? 0 : translation?.translatedDestPort ?? c2s.destPort, c2s.destIP, c2s.protocol === IP_PROTO_ICMP ? 0 : c2s.destPort);
     const fromOutside = this.level(session.ingressInterface) < this.level(session.egressInterface);
     const now = this.fw.now();
     return {
-      protocol: c2s.protocol, initiator, responder,
+      protocol: c2s.protocol, inbound: fromOutside, initiator, responder,
       outer: fromOutside ? initiator : responder, inner: fromOutside ? responder : initiator,
       flags: c2s.protocol === IP_PROTO_TCP ? tcpFlags(session, fromOutside, fromOutside ? 'c2s' : 's2c') : datagramFlags(session),
       inspections: new Set(session.treatment?.inspections.keys() ?? []),
@@ -119,7 +121,7 @@ export class AsaConnections {
     const inner = { nameif: IDENTITY_INTERFACE, address: socket.localIp, port: socket.localPort };
     const data = `${info.bytesReceived > 0 ? 'I' : ''}${info.bytesSent > 0 ? 'O' : ''}`;
     return {
-      protocol: IP_PROTO_TCP, outer, inner, initiator: socket.passive ? outer : inner, responder: socket.passive ? inner : outer,
+      protocol: IP_PROTO_TCP, inbound: socket.passive, outer, inner, initiator: socket.passive ? outer : inner, responder: socket.passive ? inner : outer,
       flags: `${socket.state === 'syn-sent' ? 'saA' : 'U'}${data}${socket.passive ? 'B' : ''}`, inspections: new Set(),
       idleMs: Math.min(info.lastDataSentMs, info.lastDataReceivedMs), upMs: this.fw.now() - socket.establishedAtMs,
       timeoutSec: this.fw.servicePolicies().timeouts.idle('conn'), bytes: info.bytesReceived + info.bytesSent,

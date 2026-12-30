@@ -73,7 +73,4 @@ export function logPipelineOutcome(
 
   traffic?.onSessionOpened(context.session, context.matchedPolicy);
   emit('session-built', { ...facts, sessionId: context.session.id });
-  if (context.session.translation) {
-    emit('translation-created', { ...facts, sessionId: context.session.id });
-  }
 }

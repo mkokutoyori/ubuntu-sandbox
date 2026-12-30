@@ -16,7 +16,7 @@ export interface AsaShowHost {
 }
 
 export type AsaShowView =
-  | 'nameif' | 'version' | 'logging';
+  | 'nameif' | 'version';
 
 interface Row {
   readonly path: readonly string[];
@@ -27,7 +27,6 @@ interface Row {
 const ROWS: readonly Row[] = [
   { path: ['show', 'nameif'], view: 'nameif', description: 'Display interface names and security levels' },
   { path: ['show', 'version'], view: 'version', description: 'Display software version' },
-  { path: ['show', 'logging'], view: 'logging', description: 'Display the syslog buffer and settings' },
 ];
 
 

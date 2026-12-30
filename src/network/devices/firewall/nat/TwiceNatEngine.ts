@@ -4,7 +4,7 @@ import type { SessionTranslation } from '../session/SessionTable';
 import { AddressSet } from './AddressSpan';
 import { FirewallNatEngine, type FirewallNatEngineDeps, type NatContext, type NatOutcome, type PortRange } from './FirewallNatEngine';
 import type { NatRule } from './NatPolicyStore';
-import { TranslationSlots, type SlotRequest, type TranslationSlot } from './TranslationSlots';
+import { TranslationSlots, type SlotRequest, type SlotWatcher, type TranslationSlot } from './TranslationSlots';
 
 export type AddressTerm = () => AddressSet;
 
@@ -36,6 +36,7 @@ export interface TwiceNatDeps extends FirewallNatEngineDeps {
   readonly portOf: (zone: string) => string | undefined;
   readonly now: () => number;
   readonly timers: TwiceNatTimers;
+  readonly watcher?: SlotWatcher;
 }
 
 interface Tuple { readonly source: string; readonly destination: string; readonly sourcePort: number; readonly destinationPort: number; readonly protocol: number }
@@ -74,7 +75,7 @@ export class TwiceNatEngine extends FirewallNatEngine {
 
   constructor(private readonly twice: TwiceNatDeps) {
     super(twice);
-    this.slots = new TranslationSlots(twice.now);
+    this.slots = new TranslationSlots(twice.now, twice.watcher);
   }
 
   private candidates(): readonly Candidate[] {

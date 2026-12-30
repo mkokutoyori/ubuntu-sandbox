@@ -60,7 +60,6 @@ export class AsaRunningState {
   readonly natInstalledAt = new Map<string, number>();
   mostXlates = 0;
   promptWords: readonly string[] = [];
-  readonly loggingHostInterfaces = new Map<string, string>();
   manualRuleCounter = 0;
   readonly managementSources: AsaManagementSource[] = [];
   sshTimeoutMinutes = ASA_SSH_DEFAULT_TIMEOUT_MINUTES;

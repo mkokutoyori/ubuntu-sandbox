@@ -847,6 +847,7 @@ function sessionLookupStage(services: FirewallServices): PipelineStage {
           carryRewrittenPayload(context, found.session, found.direction, undefined);
           const expiredOnClose = transitTtl(services, context, 'session-lookup');
           if (expiredOnClose) return expiredOnClose;
+          found.session.progress.observe(found.direction, datagramOfIpv4(packet));
           vdom(services, context).sessions.close(found.session, flags.rst ? 'tcp-rst' : 'tcp-fin');
           context.trace.push({ stage: 'session-lookup', verdict: 'closed' });
           context.verdict = Object.freeze({
@@ -1537,7 +1538,6 @@ function sessionInstallStage(services: FirewallServices): PipelineStage {
 
       const treatment = services.treatmentFor?.(treatedFlowOf(context, services, packet));
       const admission = admitConnection(vdom(services, context).sessions, treatment?.limits, flowKeyFromPacket(originalIpv4(context) ?? packet));
-      if (admission === 'refuse') return deny(context, 'session-install', 'connection-limit');
       if (admission === 'intercept') {
         context.interceptMss = treatment?.limits?.interceptMss;
         context.installOnHandshake = () => {
@@ -1548,6 +1548,10 @@ function sessionInstallStage(services: FirewallServices): PipelineStage {
           return completed;
         };
         return proceed(context, 'session-install', 'intercept');
+      }
+      if (admission !== 'admit') {
+        context.limitExceeded = admission;
+        return deny(context, 'session-install', 'connection-limit');
       }
       const session = installSession(services, context, packet, treatment);
       context.inspectionFault = faultFoundByInspection(session, 'c2s', packet);

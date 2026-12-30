@@ -11,7 +11,7 @@ const IPV4_WORD_BYTES = 4;
 
 export interface ObservedDatagram { readonly protocol: number; readonly payload: unknown; readonly bytes: number }
 
-interface Way { carried: number; finEnd?: number; finAcknowledged: boolean }
+interface Way { carried: number; reset?: boolean; finEnd?: number; finAcknowledged: boolean }
 
 export class FlowProgress {
   private readonly ways: Record<FlowDirection, Way> = {
@@ -24,6 +24,7 @@ export class FlowProgress {
     const segment = datagram.payload as TcpSegment | undefined;
     if (datagram.protocol !== IP_PROTO_TCP || segment?.type !== 'tcp') return;
     if (segment.flags.fin) way.finEnd = (segment.sequence + segmentPayloadSize(segment) + 1) >>> 0;
+    if (segment.flags.rst) way.reset = true;
     const opposite = this.ways[direction === 'c2s' ? 's2c' : 'c2s'];
     if (segment.flags.ack && opposite.finEnd !== undefined && ((segment.acknowledgement - opposite.finEnd) | 0) >= 0) opposite.finAcknowledged = true;
   }
@@ -31,6 +32,8 @@ export class FlowProgress {
   carried(direction: FlowDirection): number { return this.ways[direction].carried; }
 
   get total(): number { return this.ways.c2s.carried + this.ways.s2c.carried; }
+
+  get resetBy(): FlowDirection | undefined { return this.ways.c2s.reset ? 'c2s' : this.ways.s2c.reset ? 's2c' : undefined; }
 
   finished(direction: FlowDirection): boolean { return this.ways[direction].finEnd !== undefined; }
 

@@ -42,7 +42,9 @@ export interface FlowTreatment {
 
 export type FlowTreatmentReader = (flow: TreatedFlow) => FlowTreatment;
 
-export type ConnectionAdmission = 'admit' | 'intercept' | 'refuse';
+export interface LimitExceeded { readonly count: number; readonly limit: number }
+
+export type ConnectionAdmission = 'admit' | 'intercept' | LimitExceeded;
 
 export function inspects(session: Pick<FirewallSession, 'treatment'>, engine: string): boolean {
   return session.treatment?.inspections.has(engine) === true;
@@ -66,9 +68,12 @@ export function admitConnection(
   const mine = sessions.view().find((session) => session.treatment?.limits?.owner === limits.owner);
   const ofClient = (session: FirewallSession): boolean => session.c2s.sourceIP === flow.sourceIP;
   const complete = (session: FirewallSession): boolean => session.c2s.protocol !== IP_PROTO_TCP || session.tcpState === 'established';
-  if (reached(limits.sessions, () => mine.filter(complete).length) || reached(limits.sessionsPerClient, () => mine.filter(ofClient).length)) {
+  const exceeded = [
+    { limit: limits.sessions, count: () => mine.filter(complete).length }, { limit: limits.sessionsPerClient, count: () => mine.filter(ofClient).length },
+  ].find(({ limit, count }) => reached(limit, count));
+  if (exceeded !== undefined) {
     limits.counters.drops++;
-    return 'refuse';
+    return { count: exceeded.count(), limit: exceeded.limit };
   }
   if (flow.protocol !== IP_PROTO_TCP) return 'admit';
   const embryonic = mine.filter(isEmbryonic);

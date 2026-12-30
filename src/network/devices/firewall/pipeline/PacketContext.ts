@@ -1,6 +1,6 @@
 import type { IPv4Packet, IPv6Address, IPv6Packet, MACAddress } from '../../../core/types';
 import type { FirewallSession } from '../session/SessionTable';
-import type { InspectionFault } from '../session/FlowTreatment';
+import type { InspectionFault, LimitExceeded } from '../session/FlowTreatment';
 import type { FlowDirection } from '../session/TcpStateMachine';
 import type { SecurityRule } from '../model/SecurityRule';
 import type { TunnelArrival } from '../vpn/IpsecDataPlane';
@@ -105,6 +105,7 @@ export interface PacketContext {
 
   verdict?: FirewallVerdict;
   inspectionFault?: InspectionFault;
+  limitExceeded?: LimitExceeded;
   installOnHandshake?: () => FirewallSession;
   interceptMss?: number;
 

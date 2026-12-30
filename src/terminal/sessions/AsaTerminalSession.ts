@@ -55,6 +55,7 @@ export class AsaTerminalSession extends CLITerminalSession {
 
   override async init(): Promise<void> {
     await super.init();
+    this.startConsoleLogging();
     this.askForSerialLogin();
   }
 

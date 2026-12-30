@@ -5,10 +5,10 @@ export const ASA_VOCABULARY: Readonly<Record<AsaMode, readonly string[]>> = Obje
   privileged: Object.freeze([
     'clear', 'configure terminal', 'disable', 'enable', 'exit', 'login', 'logout', 'quit',
     'show nameif',
-    'show logging', 'show version',
+    'show version',
   ]),
   config: Object.freeze([
-    'crypto key generate', 'end', 'exit', 'logout', 'quit', 'hostname', 'logging',
+    'crypto key generate', 'end', 'exit', 'logout', 'quit', 'hostname',
     'same-security-traffic', 'ssh', 'telnet',
   ]),
   'config-if': Object.freeze(['end', 'exit', 'logout', 'quit']),
@@ -41,8 +41,6 @@ export const ASA_VOCABULARY: Readonly<Record<AsaMode, readonly string[]>> = Obje
 
 export const ASA_COMMAND_HELP: Readonly<Record<string, string>> = Object.freeze({
   clear: 'Reset connection, translation or counter tables',
-  logging: 'Configure syslog',
-  'show logging': 'Display the syslog buffer and settings',
   'configure terminal': 'Enter configuration mode',
   disable: 'Return to user EXEC mode',
   enable: 'Enter privileged EXEC mode',
