@@ -1,0 +1,17 @@
+# L5
+Un investisseur roule des contrats sur le gaz dans un marché en *contango*, et le prix comptant ne change pas. Quel est l'effet du *roll yield* ?
++ Négatif | Chaque contrat acheté plus cher que le comptant converge vers lui.
+- Positif | Ce serait le cas en *backwardation*.
+- Nul | Il faudrait que le prix à terme égale le prix comptant.
+
+# L5
+Quelle souplesse distingue une forêt d'un champ de blé ?
++ On peut retarder la coupe si le prix du bois est bas. | Les arbres continuent de grandir en attendant.
+- On peut replanter chaque année une essence différente. | C'est au contraire le propre des cultures annuelles.
+- Elle ne dépend d'aucun risque naturel. | Feux, tempêtes et maladies la menacent aussi.
+
+# L5
+Pourquoi ajoute-t-on des matières premières à un portefeuille ?
++ Pour leur faible corrélation et leur protection contre l'inflation | Leurs prix entrent directement dans l'indice des prix.
+- Pour leurs revenus réguliers | Elles ne versent ni dividende ni coupon.
+- Pour leur faible volatilité | Elle est en général élevée.

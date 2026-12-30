@@ -1,0 +1,23 @@
+# O2
+Quand un émetteur rachète-t-il ses obligations *callable* ?
++ Quand les taux ont baissé | Il peut alors réemprunter moins cher.
+- Quand les taux ont monté | Son ancien emprunt est alors avantageux : il le garde.
+- Quand son action a fortement monté | Cela concerne les porteurs d'obligations convertibles.
+
+# O2
+Une obligation à capital indexé a un nominal de 1 000 et un coupon annuel de 3 %. L'inflation de l'année est de 4 %. Quel coupon verse-t-elle ?
++ 31,20 | 1 000 × 1,04 × 3 %.
+- 30,00 | Le principal n'aurait pas été ajusté.
+- 70,00 | On ajoute l'inflation au principal, pas au taux.
+
+# O2
+Une convertible de 1 000 euros a un prix de conversion de 50 euros. L'action cote 58. Quelle est sa valeur de conversion ?
++ 1 160 | 1 000 ÷ 50 = 20 actions, × 58.
+- 862 | Le rapport entre les deux prix est inversé.
+- 1 000 | C'est la valeur nominale, pas la valeur des actions reçues.
+
+# O2
+Par rapport à une obligation *bullet* identique, une obligation totalement amortie présente…
++ moins de risque de crédit et plus de risque de réinvestissement | Le principal revient plus tôt.
+- plus de risque de crédit et moins de risque de réinvestissement | Le capital exposé diminue avec le temps.
+- plus de risque de crédit et plus de risque de réinvestissement | Seul le second augmente.

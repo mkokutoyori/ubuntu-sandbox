@@ -1,0 +1,84 @@
+## Et si l'on ne me rend rien ?
+
+Jusqu'ici, l'emprunteur payait toujours. Voici Rouvière, le fabricant de freins. Ses ventes chutent, son échéance approche. Salomé a deux questions : **quelle probabilité** qu'il ne paie pas ? Et **combien** récupérerait-on ?
+
+### Les pièces du risque
+
+- **Probabilité de défaut** (*probability of default*, POD), par an ;
+- **exposition** (*exposure at default*, EAD) : ce qui est dû ce jour-là ;
+- **taux de recouvrement** (*recovery rate*, RR) ;
+- **perte en cas de défaut** (*loss given default*, LGD) = 1 − RR, en pourcentage.
+
+$$ \text{perte attendue} = POD \times LGD $$
+
+Rouvière : POD de 3 %, recouvrement de 40 %. Perte attendue : 3 % × 60 % = **{{= 1.8 ; 1}} %** par an. Si la marge de crédit offerte est de 2,5 %, elle fait plus que compenser la perte attendue. De quoi payer aussi l'incertitude et le manque de liquidité.
+
+Le risque de crédit ne se limite pas au défaut. L'émetteur peut être **dégradé** (*downgrade risk*, *credit migration*), et sa **marge** peut s'écarter. Vous perdez de l'argent sans qu'il ait manqué un seul paiement.
+
+{{let sp = -7*0.8+0.5*70*0.008**2*100}}
+Une obligation de duration 7 et convexité 70 voit sa marge monter de 80 points de base : −7 × 0,8 + ½ × 70 × 0,008² × 100 = **{{= sp ; 2}} %**. Mêmes formules, avec la marge à la place du taux.
+
+### D'où vient le danger ?
+
+**De l'emprunteur.** On regardait autrefois les « quatre C » (parfois cinq) : **capacité** à payer, **capital**, **garanties** (*collateral*), **clauses** (*covenants*), et **caractère** de la direction. **Du dehors** : le cycle, le secteur, le pays, la monnaie.
+
+Et deux origines à ne pas confondre : ne pas **pouvoir** payer (capacité), ou ne pas **vouloir** (volonté), un cas plutôt réservé aux États.
+
+### Les notes
+
+Trois grandes **agences de notation** (*credit rating agencies*) : Moody's, S&P, Fitch.
+
+| | S&P, Fitch | Moody's |
+|---|---|---|
+| La meilleure | AAA | Aaa |
+| Très bonne | AA | Aa |
+| Bonne | A | A |
+| Correcte | **BBB** | **Baa** |
+| *— limite de l'investment grade —* | | |
+| Spéculative | BB, B | Ba, B |
+| Très risquée | CCC, CC, C | Caa, Ca, C |
+| Défaut | D | C |
+
+On note l'**émetteur** (*issuer rating*), puis chaque **émission** (*issue rating*), qui peut différer d'un ou deux crans selon son rang et ses garanties : c'est l'**échelonnement** (*notching*).
+
+**À quoi servent-elles ?** Comparer vite des milliers de titres, respecter une règle de placement, déclencher une clause.
+
+**Leurs limites** :
+
+- elles **traînent** : le marché dégrade une entreprise avant l'agence ;
+- elles se **trompent** : en 2008, des titres AAA adossés à des crédits immobiliers se sont effondrés ;
+- certains risques leur échappent : procès, catastrophe, rachat à crédit ;
+- l'émetteur **paie** pour être noté ;
+- elles sont peu prédictives d'un titre à l'autre au sein d'une même note.
+
+::: remember
+Une note est une opinion, pas une garantie. Un analyste s'en sert comme point de départ, jamais comme point d'arrivée.
+:::
+
+### Pourquoi les marges bougent
+
+| Niveau | La marge s'élargit quand… |
+|--------|---------------------------|
+| **Économie** | la croissance faiblit : plus de défauts attendus |
+| **Marché** | les négociants réduisent leur activité, les émissions affluent, la liquidité disparaît |
+| **Émetteur** | sa dette monte, ses profits baissent, sa note est menacée |
+
+Trois régularités :
+
+- la marge est plus forte pour une moins bonne note ;
+- elle est aussi plus **agitée** ;
+- dans une crise, le *high yield* bondit, et sa courbe de crédit peut même **s'inverser** : le danger est maintenant.
+
+Rendement = taux sans risque + marge de crédit + **marge de liquidité** + effet fiscal. Un écart achat-vente large augmente la troisième, même pour un excellent débiteur.
+
+### À l'examen
+
+{{drill:ch067}}
+
+::: summary
+- Perte attendue = POD × LGD, avec LGD = 1 − recouvrement.
+- Une hausse de marge fait perdre : ≈ −duration × Δmarge + ½ × convexité × Δmarge².
+- *Investment grade* : jusqu'à BBB−/Baa3.
+- Notes : utiles pour comparer, mais **lentes** et faillibles.
+- Marges : elles montent en récession, quand la liquidité manque, ou quand l'émetteur s'affaiblit.
+:::

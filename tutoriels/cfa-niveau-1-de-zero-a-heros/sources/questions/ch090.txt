@@ -1,0 +1,17 @@
+# P5
+Un retraité vit de son seul portefeuille, tout juste suffisant, mais adore la spéculation. Quelle tolérance au risque retenir ?
++ Faible | Sa capacité est faible, et elle l'emporte sur son goût.
+- Élevée | Sa volonté est forte, mais ses finances ne la supportent pas.
+- Moyenne, en faisant la moyenne des deux | On retient la plus prudente, on ne fait pas de moyenne.
+
+# P5
+Dans une IPS, où range-t-on le refus d'investir dans l'armement ?
++ Dans les circonstances particulières | C'est une préférence propre au client.
+- Dans l'horizon de placement | Il concerne la durée.
+- Dans les besoins de liquidité | Ils concernent les retraits.
+
+# P5
+Un gérant réduit pour trois mois la part d'actions sous son objectif de long terme, car il craint une baisse. Que fait-il ?
++ Une allocation tactique | C'est un écart temporaire et volontaire.
+- Une allocation stratégique | Elle fixe l'objectif de long terme.
+- Un rééquilibrage | Il ramènerait au contraire à l'objectif.

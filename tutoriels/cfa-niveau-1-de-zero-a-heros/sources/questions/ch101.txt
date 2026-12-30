@@ -1,0 +1,23 @@
+# E8
+Un analyste possède des actions d'une société qu'il recommande. Il ne peut pas les vendre avant un an. Que doit-il faire ?
++ Révéler clairement sa position à son employeur et aux lecteurs | Le conflit ne peut pas être évité : il faut le révéler.
+- Rien, puisqu'il ne peut pas vendre | Il profite toujours d'une hausse du cours.
+- L'indiquer dans une note de bas de page codée | La révélation doit être visible et en langage clair.
+
+# E8
+Une gérante achète un titre pour son compte à 10 h, puis pour ses clients à 11 h. Le prix n'a pas bougé. Que dire ?
++ C'est une violation de la priorité des transactions. | Les clients devaient passer en premier, quel que soit le résultat.
+- C'est conforme, car les clients n'ont rien perdu. | L'ordre des opérations est en cause.
+- C'est conforme si elle en a acheté peu. | La taille n'entre pas en compte.
+
+# E9
+Après l'examen, un candidat écrit sur un forum : « Pas une seule question sur les swaps cette fois ! » Que dire ?
++ C'est une violation. | Il révèle une information sur le contenu de l'examen.
+- C'est conforme, car il parle d'un sujet absent. | Dire ce qui n'est pas tombé est aussi une information confidentielle.
+- C'est conforme, car le forum est anonyme. | L'anonymat ne change rien à l'obligation.
+
+# E9
+Quelle mention est correcte sur un curriculum vitae ?
++ « A réussi l'examen de niveau I du programme CFA en 2027 » | C'est un fait, sans titre partiel.
+- « CFA niveau I » | Elle laisse croire à un titre partiel.
+- « CFA (attendu en 2029) » | Une date espérée ne doit pas être annoncée.

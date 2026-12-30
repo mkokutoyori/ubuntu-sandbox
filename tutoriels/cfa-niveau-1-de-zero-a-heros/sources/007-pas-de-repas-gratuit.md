@@ -79,7 +79,7 @@ h est le **ratio de couverture** (*hedge ratio*). Avec {{= hr ; 2}} action, le p
 
 Or ce portefeuille a coûté {{= hr ; 2}} × 40 − c. Donc c = {{= hr*40 ; 2}} − {{= v1/1.05 ; 2}} = **{{= hr*40-v1/1.05 ; 2}} euros**.
 
-Relisez : à aucun moment nous n'avons parlé de la **probabilité** que l'action monte. Octave y voit 80 % de chances, Nadia 30 %. L'option vaut le même prix pour les deux. C'est l'un des résultats les plus surprenants de la finance, et nous le reprendrons au chapitre 76.
+Relisez : à aucun moment nous n'avons parlé de la **probabilité** que l'action monte. Octave y voit 80 % de chances, Nadia 30 %. L'option vaut le même prix pour les deux. C'est l'un des résultats les plus surprenants de la finance, et nous le reprendrons au chapitre 77.
 
 ```python
 hausse, baisse, prix, exercice, taux = 56, 32, 40, 50, 0.05

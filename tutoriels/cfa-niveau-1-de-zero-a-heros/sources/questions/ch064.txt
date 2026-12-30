@@ -1,0 +1,17 @@
+# O9
+Un investisseur a un horizon de 10 ans et achète une obligation dont la duration de Macaulay est de 6 ans. Que craint-il le plus ?
++ Une baisse des taux | L'écart est de −4 : le risque de réinvestissement domine.
+- Une hausse des taux | Elle l'avantagerait : il replacerait ses coupons plus cher.
+- Aucun mouvement de taux | Ce serait le cas si l'horizon égalait la duration.
+
+# O9
+Quelle est la duration de Macaulay d'un zéro-coupon à 7 ans, dont le rendement est de 5 % ?
++ 7,00 ans | Il n'y a qu'un flux, à l'échéance.
+- {{= 7/1.05 ; 2}} ans | C'est la duration modifiée.
+- {{= 1.05/0.05 ; 2}} ans | C'est la duration d'une obligation perpétuelle.
+
+# O9
+Une obligation de 2 ans au coupon annuel de 5 % se traite au pair. Quelle est sa duration de Macaulay ?
++ {{= macaulayDuration({face:100,coupon:0.05,yield:0.05,years:2}) ; 3}} ans | (1 × 5 ÷ 1,05 + 2 × 105 ÷ 1,05²) ÷ 100.
+- 2,000 ans | Le premier coupon ramène la moyenne sous l'échéance.
+- {{= macaulayDuration({face:100,coupon:0.05,yield:0.05,years:2})/1.05 ; 3}} ans | C'est la duration modifiée.

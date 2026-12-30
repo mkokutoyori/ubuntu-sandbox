@@ -1,0 +1,23 @@
+# O5
+Une obligation de 8 ans verse un coupon annuel de 4 %. Son rendement est de 5 %. Quel est son prix pour 100 de nominal ?
++ {{= bond({face:100,coupon:0.04,yield:0.05,years:8}) ; 2}} | N = 8, I/Y = 5, PMT = 4, FV = 100.
+- {{= bond({face:100,coupon:0.05,yield:0.04,years:8}) ; 2}} | On a inversé le coupon et le rendement.
+- {{= 100/1.05**8 ; 2}} | On a oublié les coupons.
+
+# O5
+Une obligation à 10 ans, au coupon annuel de 8 %, cote 110. Quel est son rendement à l'échéance ?
++ {{= irr([-110,8,8,8,8,8,8,8,8,8,108])*100 ; 2}} % | PV = −110, PMT = 8, FV = 100, N = 10, puis I/Y.
+- {{= 800/110 ; 2}} % | C'est le rendement courant : il oublie la perte de 10 à l'échéance.
+- {{= 8 ; 2}} % | C'est le taux du coupon.
+
+# O5
+Laquelle de ces obligations verra son prix bouger le plus pour une même variation de rendement ?
++ 20 ans, coupon de 2 % | La plus longue et le plus petit coupon.
+- 20 ans, coupon de 8 % | Un gros coupon rend une partie de l'argent plus tôt.
+- 5 ans, coupon de 2 % | Une échéance courte réduit la sensibilité.
+
+# O5
+Une obligation au coupon annuel de 9 % a versé son dernier coupon il y a 60 jours (base 360). Son prix plein est de 104,20. Quel prix est affiché ?
++ 102,70 | 104,20 − 9 × 60/360.
+- 105,70 | On a ajouté les intérêts courus au lieu de les retirer.
+- 104,20 | C'est le montant réellement payé.

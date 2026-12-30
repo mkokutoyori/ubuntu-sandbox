@@ -1,0 +1,23 @@
+# E7
+Une analyste recommande un titre à partir d'un modèle acheté à un fournisseur, dont elle ignore les hypothèses. Le titre monte de 30 %. Que dire ?
++ Elle a violé la norme sur la base raisonnable. | Elle devait comprendre et vérifier le modèle, quel que soit le résultat.
+- Elle est en règle, puisque la recommandation était bonne. | Un résultat heureux ne prouve pas la qualité de la méthode.
+- Elle est en règle, puisque le fournisseur est responsable. | Celui qui recommande doit avoir vérifié sa source.
+
+# E7
+Quelle phrase, dans un rapport, viole la distinction entre fait et opinion ?
++ « Le bénéfice sera de 1,65 euro l'an prochain. » | Une prévision est présentée comme une certitude.
+- « Nous estimons le bénéfice à 1,65 euro l'an prochain. » | Le mot « estimons » signale une opinion.
+- « Le bénéfice a été de 1,50 euro l'an dernier. » | C'est un fait vérifiable.
+
+# E7
+Ni la loi ni l'employeur ne fixent de durée de conservation. Que recommande CFA Institute ?
++ Au moins sept ans | C'est la durée recommandée en l'absence d'autre règle.
+- Un an | La durée serait bien trop courte pour justifier un avis ancien.
+- Aucune conservation | Des archives appropriées sont exigées par la norme V(C).
+
+# E7
+Un membre d'un comité désapprouve la conclusion finale, mais la juge fondée sur un travail sérieux. Que peut-il faire ?
++ Laisser son nom sur le rapport | Une base raisonnable suffit, même sans unanimité.
+- Retirer obligatoirement son nom | Il le peut, mais rien ne l'y oblige.
+- Publier un rapport contraire sans prévenir | Il agirait contre son employeur.
