@@ -10,7 +10,13 @@ const RATE_WINDOWS = [{ label: '1 minute', sec: 60 }, { label: '5 minute', sec: 
 const capitalised = (word: string): string => `${word[0].toUpperCase()}${word.slice(1)}`;
 
 export function asaInterfaceStatus(fw: AsaFirewall, name: string): { status: string; protocol: string } {
-  return iosInterfaceStatus(fw.getPort(name)!, name, new Map(fw.getPorts().map((each) => [each.getName(), each])));
+  const port = fw.getPort(name);
+  if (port === undefined) {
+    const up = fw.siteToSite().tunnelIsUp(name);
+    const refused = fw.siteToSite().configuration.tunnels.get(name)?.shutdown === true;
+    return { status: up ? 'up' : refused ? 'administratively down' : 'down', protocol: up ? 'up' : 'down' };
+  }
+  return iosInterfaceStatus(port, name, new Map(fw.getPorts().map((each) => [each.getName(), each])));
 }
 
 export class AsaInterfaceViews {
@@ -46,7 +52,8 @@ export class AsaInterfaceViews {
   }
 
   detail(name: string): string {
-    const port = this.fw.getPort(name)!;
+    const port = this.fw.getPort(name);
+    if (port === undefined) return this.tunnel(name);
     const { status, protocol } = asaInterfaceStatus(this.fw, name);
     const nameif = this.fw.getZoneTable().zoneOf(name);
     const sub = this.fw.getVlanInterface(name);
@@ -64,6 +71,25 @@ export class AsaInterfaceViews {
       ] : []),
       ...(sub === undefined ? this.hardwareCounters(port) : []),
       ...(usable ? this.traffic(nameif!, port) : []),
+    ].join('\n');
+  }
+
+  private tunnel(name: string): string {
+    const { status, protocol } = asaInterfaceStatus(this.fw, name);
+    const nameif = this.fw.getZoneTable().zoneOf(name);
+    const info = this.fw.getInterfaceTable().get(name);
+    const tunnel = this.fw.siteToSite().configuration.tunnels.get(name);
+    const source = tunnel?.source === undefined ? undefined : this.fw.portNamed(tunnel.source);
+    return [
+      `Interface ${name} "${nameif ?? ''}", is ${status}, line protocol is ${protocol}`,
+      ...(nameif === undefined ? ['  Hardware is Virtual Tunnel\tAvailable but not configured via nameif', '\tMAC address N/A, MTU not set']
+        : [`  Hardware is Virtual Tunnel\tMAC address N/A, MTU ${info?.mtu ?? 1500}`]),
+      ...(info?.description ? [`\tDescription: ${info.description}`] : []),
+      info?.ip && info.mask ? `\tIP address ${info.ip}, subnet mask ${info.mask}` : '\tIP address unassigned',
+      '  Tunnel Interface Information:',
+      `\tSource interface: ${tunnel?.source ?? 'Not defined'}\tIP address: ${(source === undefined ? undefined : this.fw.getInterfaceTable().get(source)?.ip) ?? '0.0.0.0'}`,
+      `\tDestination IP address: ${tunnel?.destination ?? '0.0.0.0'}`,
+      `\tMode: ${tunnel?.modeSet ? 'ipsec ipv4' : 'Not defined'}\tIPsec profile: ${tunnel?.profile ?? 'Not defined'}`,
     ].join('\n');
   }
 

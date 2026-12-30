@@ -14,6 +14,7 @@ import { AsaServicePolicyCommands } from './commands/AsaServicePolicyCommands';
 import { AsaNatCommands } from './commands/AsaNatCommands';
 import { AsaConnectionCommands } from './commands/AsaConnectionCommands';
 import { AsaTroubleshootingCommands } from './commands/AsaTroubleshootingCommands';
+import { AsaVpnCommands } from './commands/AsaVpnCommands';
 import { AsaAdministration } from './commands/AsaAdministration';
 import { AsaSession } from './commands/AsaSession';
 import { AsaConfiguration } from './commands/AsaConfiguration';
@@ -55,7 +56,8 @@ export type AsaMode = 'exec' | 'privileged' | 'config' | 'config-if' | 'config-s
   | 'config-router-rip'
   | 'config-router-bgp'
   | 'config-router-bgp-af'
-  | 'config-cmap' | 'config-pmap' | 'config-pmap-c' | 'config-pmap-p';
+  | 'config-cmap' | 'config-pmap' | 'config-pmap-c' | 'config-pmap-p'
+  | 'config-ikev1-policy' | 'config-ikev2-policy' | 'config-ipsec-proposal' | 'config-ipsec-profile' | 'config-tunnel-general' | 'config-tunnel-ipsec' | 'config-group-policy';
 
 function isContiguousMask(mask: string): boolean {
   const parsed = IPAddress.tryParse(mask);
@@ -85,6 +87,7 @@ export class AsaShell implements AsaShowHost, AsaNetworkHost {
   private readonly translations: AsaNatCommands;
   private readonly connections: AsaConnectionCommands;
   private readonly troubleshooting: AsaTroubleshootingCommands;
+  private readonly siteToSite: AsaVpnCommands;
 
   constructor(private readonly fw: AsaFirewall) {
     this.state = fw.runningState();
@@ -103,13 +106,14 @@ export class AsaShell implements AsaShowHost, AsaNetworkHost {
       whenResolved: (names, run) => this.afterResolving(names, run),
       username: () => this.session.username,
     });
-    this.configuration = new AsaConfiguration(fw, this.access, this.administration, this.servicePolicies, this.translations, replay);
+    this.siteToSite = new AsaVpnCommands(fw, { enter: (mode) => { this.mode = mode as AsaMode; } });
+    this.configuration = new AsaConfiguration(fw, this.access, this.administration, this.servicePolicies, this.translations, this.siteToSite, replay);
     this.interfaces = new AsaInterfaceCommands(fw, {
       enter: (mode) => { this.mode = mode; },
       configurationLines: () => this.configuration.lines(),
       replay,
-    });
-    this.routing = new AsaRoutingCommands(fw, { enter: (mode) => { this.mode = mode as AsaMode; }, selectedPort: () => this.interfaces.selectedPort() });
+    }, this.siteToSite);
+    this.routing = new AsaRoutingCommands(fw, { enter: (mode) => { this.mode = mode as AsaMode; }, selectedPort: () => this.interfaces.selectedRoutedPort() });
   }
 
   private get mode(): AsaMode { return this.fsm.mode; }
@@ -138,7 +142,7 @@ export class AsaShell implements AsaShowHost, AsaNetworkHost {
     if (!this.socleInstance) {
       this.socleInstance = new AsaSocle(() => this.fw.getName(), this.device, {
         show: () => this, access: () => this.access, interfaces: () => this.interfaces, administration: () => this.administration, configuration: () => this.configuration,
-        routing: () => this.routing,
+        routing: () => this.routing, siteToSite: () => this.siteToSite,
         servicePolicies: () => this.servicePolicies, translations: () => this.translations,
         connections: () => this.connections, troubleshooting: () => this.troubleshooting,
       }, (mode) => { this.mode = mode as AsaMode; });
@@ -272,10 +276,9 @@ export class AsaShell implements AsaShowHost, AsaNetworkHost {
   }
 
   private configFamilyCommand(tokens: string[], negated: boolean): string {
-    switch (this.mode) {
-      case 'config': return this.configCommand(tokens, negated);
-      default: return ASA_INVALID_INPUT;
-    }
+    const answer = this.configCommand(tokens, negated);
+    if (answer !== ASA_INVALID_INPUT) this.mode = 'config';
+    return answer;
   }
 
   private unimplementedMatch(line: string): string | undefined {
@@ -333,6 +336,7 @@ export class AsaShell implements AsaShowHost, AsaNetworkHost {
     this.interfaces.forgetSelection();
     this.access.forgetSelection();
     this.routing.forgetSelection();
+    this.siteToSite.forgetSelection();
     if (!this.mode.startsWith('config-pmap')) this.servicePolicies.forgetSelection();
     this.currentDnsGroup = undefined;
   }

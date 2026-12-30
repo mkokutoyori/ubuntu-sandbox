@@ -96,7 +96,10 @@ import {
 } from './nat/RealServerPool';
 import { TimeZone } from '../../core/time/TimeZone';
 import { localMsAt, offsetMinutesAt, utcMsForLocal } from '../../core/time/TimeZoneRegistry';
-import { decryptFromTunnel, sealedLegs } from './vpn/IpsecDataPlane';
+import { decryptFromTunnel, sealedLegs, type SealedLeg, type TunnelArrival } from './vpn/IpsecDataPlane';
+import {
+  cryptoMapHostPorts, peerProtecting, reverseRouteRecords, sealByCryptoMap, seenFromPeer, REVERSE_ROUTE_SOURCE, type CryptoMapPolicy,
+} from './vpn/CryptoMapDataPlane';
 import { ikeDatagram, ipsecHostFacts } from './vpn/FirewallIpsecHost';
 import { InterfaceTable, type InterfaceConfig } from './l3/InterfaceTable';
 import { RouteTable, type DeclaredStaticRoute, type VrfLeak } from './l3/RouteTable';
@@ -807,6 +810,7 @@ export class Firewall extends Equipment {
       ha: () => ({ forwardsTransit: () => this.forwardsTransit() }),
       policyKeyedBy: profile.policyKeyedBy,
       isManagementOnly: (iface) => this.managementOnlyInterfaces.has(iface),
+      refusesHairpin: () => profile.implicitPolicy === 'security-level' && !this.sameSecurityIntra,
       hasEgressPolicy: (iface) => this.egressPolicyInterfaces.has(iface),
       sessionTimeouts: this.sessionTimers,
       discardTimeoutSec: profile.deniedSessionSec,
@@ -881,6 +885,9 @@ export class Firewall extends Equipment {
       },
       isLocalAddress: (ip) => this.interfaces.owningInterface(ip.toString()) !== undefined,
       sendUdp: (destIp, port, payload, destinationPort) => this.sendUdpToPeer(destIp, port, payload, destinationPort),
+      cryptoMaps: cryptoMapHostPorts(() => this.cryptoMapPolicy, (routes) => {
+        this.getVdom().routes.replaceSourceRoutes(REVERSE_ROUTE_SOURCE, reverseRouteRecords(routes, (peer) => this.localEgress(peer, {})?.iface));
+      }),
       ...ipsecHostFacts({
         interfaces: this.interfaces,
         egressFor: (peer) => this.tunnelInterfaceTowards(peer) ?? this.localEgress(peer, {})?.iface,
@@ -2696,6 +2703,24 @@ export class Firewall extends Equipment {
   getIpTranslations(): Map<string, { id: string; start: number; end: number; mapStart: number }> { return this.ipTranslations; }
   getSniffers(): PacketSniffers { return this.sniffers; }
 
+  private cryptoMapPolicy?: CryptoMapPolicy;
+
+  protected protectTrafficWith(policy: CryptoMapPolicy): void {
+    this.cryptoMapPolicy = policy;
+    this.services.bypassesInterfaceRules = (arrival) => arrival.byCryptoMap && policy.bypassesInterfaceRules();
+    this.services.tunnelFilterRefuses = (context, flow) => {
+      if (context.arrival !== undefined) return !policy.admitsTunnelled(context.arrival.peer, flow);
+      const peer = this.tunnelPeerTowards(context.egressPort, context.packet);
+      return peer !== undefined && !policy.admitsTunnelled(peer, seenFromPeer(flow));
+    };
+  }
+
+  private tunnelPeerTowards(egressPort: string | undefined, packet: PacketContext['packet']): string | undefined {
+    if (egressPort === undefined || packet.type !== 'ipv4') return undefined;
+    return this.vdoms.contextOfInterface(egressPort).tunnels.getPhase1(egressPort)?.remoteGateway
+      ?? peerProtecting(this.ipsec, egressPort, packet);
+  }
+
   protected treatFlowsWith(reader: FlowTreatmentReader): void { this.services.treatmentFor = reader; }
 
   setSessionTimers(timers: Partial<SessionTimeoutProfile>): void {
@@ -4357,7 +4382,7 @@ export class Firewall extends Equipment {
   }
 
   private handleIpv4Frame(
-    portName: string, packet: IPv4Packet, frame?: EthernetFrame,
+    portName: string, packet: IPv4Packet, frame?: EthernetFrame, arrival?: TunnelArrival,
   ): void {
     if (!packet || packet.type !== 'ipv4') return;
     if (ipv4HeaderProblem(packet)) return;
@@ -4379,9 +4404,10 @@ export class Firewall extends Equipment {
     const decision = classifyIpv4(this.ingressHost(), portName, vdom, packet, frame);
     if (decision.kind === 'consumed') return;
     if (decision.kind === 'decapsulated') {
-      this.handleIpv4Frame(decision.tunnel, decision.inner);
+      this.handleIpv4Frame(decision.tunnel, decision.inner, undefined, decision.arrival);
       return;
     }
+    if (arrival === undefined && this.ipsec.rejectsClearText(portName, packet)) return;
     if (frame !== undefined) {
       const scope = decision.kind === 'local' ? 'to' : 'through';
       if (!this.ipMacBindings.permits(packet.sourceIP, frame.srcMAC, scope)) return;
@@ -4420,6 +4446,7 @@ export class Firewall extends Equipment {
       ingressPort: portName, packet, arrivedAt: this.services.now(),
       ingressFrameDestination: frame?.dstMAC,
       ingressFrameSource: frame?.srcMAC,
+      arrival,
     });
     const outcome = this.processPipeline(context);
     this.traces.remember(context);
@@ -4918,6 +4945,13 @@ export class Firewall extends Equipment {
       return;
     }
 
+    const sealed = sealByCryptoMap(this.ipsec, this.vdoms.contextOfInterface(egressPort).routes,
+      (address) => this.interfaces.owningInterface(address) !== undefined, egressPort, packet);
+    if (sealed !== null) {
+      this.transmitSealed(egressPort, packet, sealed);
+      return;
+    }
+
     for (const piece of this.fittingPieces(egressPort, packet)) {
       const frame = buildEgressFrame(
         this.egressDeps(), egressPort, piece, gateway, bridged);
@@ -4953,7 +4987,12 @@ export class Firewall extends Equipment {
 
   private forwardThroughTunnel(tunnelName: string, packet: IPv4Packet): void {
     const vdom = this.vdoms.contextOfInterface(tunnelName);
-    const legs = sealedLegs(this.ipsec, vdom.tunnels, vdom.routes, tunnelName, packet, (tunnel, address) => this.modeCfg.peerHolding(tunnel, address));
+    this.transmitSealed(tunnelName, packet,
+      sealedLegs(this.ipsec, vdom.tunnels, vdom.routes, tunnelName, packet, (tunnel, address) => this.modeCfg.peerHolding(tunnel, address)));
+  }
+
+  private transmitSealed(egressPort: string, packet: IPv4Packet, legs: readonly SealedLeg[]): void {
+    const vdom = this.vdoms.contextOfInterface(egressPort);
     const tooBig = this.ipsec.lastEncapICMP;
     if (legs.length === 0 && tooBig !== null) {
       this.ipsec.lastEncapICMP = null;

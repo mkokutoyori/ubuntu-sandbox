@@ -18,6 +18,7 @@ const LEGEND = [
 const CODE_WIDTH = 9;
 const LONGEST_INLINE_PREFIX = 24;
 const CONTINUATION = ' '.repeat(11);
+const THROUGH_VPN = 'connected by VPN (advertised)';
 const HOST_MASK = '255.255.255.255';
 
 const PROTOCOLS = ['bgp', 'connected', 'eigrp', 'ospf', 'rip', 'static'] as const;
@@ -44,7 +45,7 @@ interface Line {
 
 function codeOf(route: FirewallRoute): string {
   if (route.protocol === 'ospf') return asaOspfRouteCode(route.routeType, route.mask === '0.0.0.0');
-  const letter = { bgp: 'B', eigrp: 'D', rip: 'R' }[route.protocol ?? ''] ?? 'S';
+  const letter = { bgp: 'B', eigrp: 'D', rip: 'R', vpn: 'V' }[route.protocol ?? ''] ?? 'S';
   const marked = route.mask === '0.0.0.0' ? `${letter}*` : letter;
   return route.protocol === 'eigrp' && route.routeType === 'external' ? `${marked === letter ? `${letter} ` : marked}EX` : marked;
 }
@@ -75,14 +76,15 @@ function learnedLines(fw: AsaFirewall): Line[] {
   }
   return [...grouped.values()].map((routes) => ({
     protocol: routes[0].protocol ?? 'static', code: codeOf(routes[0]), network: routes[0].network, mask: routes[0].mask, iface: routes[0].iface,
-    paths: routes.map((route) => `[${route.distance}/${route.metric ?? 0}] via ${route.nextHop ?? '0.0.0.0'}, ${ageOf(fw, route)}${fw.getZoneTable().zoneOf(route.iface)}`),
+    paths: routes.map((route) => (route.protocol === 'vpn' ? `${THROUGH_VPN}, ${fw.getZoneTable().zoneOf(route.iface)}`
+      : `[${route.distance}/${route.metric ?? 0}] via ${route.nextHop ?? '0.0.0.0'}, ${ageOf(fw, route)}${fw.getZoneTable().zoneOf(route.iface)}`)),
   }));
 }
 
 function render(line: Line): string[] {
   const prefix = `${line.network} ${line.mask}`;
   const head = `${padToWidth(line.code, CODE_WIDTH)}${prefix} `;
-  const wraps = line.paths[0].startsWith('[') && prefix.length > LONGEST_INLINE_PREFIX;
+  const wraps = (line.paths[0].startsWith('[') || line.paths[0].startsWith(THROUGH_VPN)) && prefix.length > LONGEST_INLINE_PREFIX;
   if (wraps) return [head, ...line.paths.map((path) => `${CONTINUATION}${path}`)];
   return [`${head}${line.paths[0]}`, ...line.paths.slice(1).map((path) => `${CONTINUATION}${path}`)];
 }

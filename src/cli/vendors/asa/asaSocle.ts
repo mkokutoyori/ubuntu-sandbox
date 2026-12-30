@@ -14,6 +14,7 @@ import { asaServicePolicyFamily, type AsaServicePolicyHost } from './asaServiceP
 import { asaNatFamily, type AsaNatHost } from './asaNatFamily';
 import { asaConnectionFamily, type AsaConnectionHost } from './asaConnectionFamily';
 import { asaTroubleshootingFamily, type AsaTroubleshootingHost } from './asaTroubleshootingFamily';
+import { asaVpnFamily, type AsaVpnHost } from './asaVpnFamily';
 import { asaShowFamily, type AsaShowHost } from './asaShowFamily';
 import { asaNetworkFamily, type AsaNetworkHost } from './asaNetworkFamily';
 import { padToWidth } from '@/network/devices/shells/cli/TextTable';
@@ -45,6 +46,7 @@ export interface AsaSocleHosts {
   readonly translations: () => AsaNatHost;
   readonly connections: () => AsaConnectionHost;
   readonly troubleshooting: () => AsaTroubleshootingHost;
+  readonly siteToSite: () => AsaVpnHost;
 }
 
 export type AsaRunResult =
@@ -75,6 +77,7 @@ export class AsaSocle {
     for (const spec of asaNatFamily(hosts.translations)) this.table.declare(spec);
     for (const spec of asaConnectionFamily(hosts.connections)) this.table.declare(spec);
     for (const spec of asaTroubleshootingFamily(hosts.troubleshooting)) this.table.declare(spec);
+    for (const spec of asaVpnFamily(hosts.siteToSite)) this.table.declare(spec);
     for (const spec of asaConfigurationFamily(hosts.configuration)) this.table.declare(spec);
     for (const spec of asaRoutingFamily(hosts.routing)) this.table.declare(spec);
   }

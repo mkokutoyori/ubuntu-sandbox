@@ -30,6 +30,13 @@ export const ASA_VOCABULARY: Readonly<Record<AsaMode, readonly string[]>> = Obje
   'config-pmap': Object.freeze(['end', 'exit', 'logout', 'quit']),
   'config-pmap-c': Object.freeze(['end', 'exit', 'logout', 'quit']),
   'config-pmap-p': Object.freeze(['end', 'exit', 'logout', 'quit']),
+  'config-ikev1-policy': Object.freeze(['end', 'exit', 'logout', 'quit']),
+  'config-ikev2-policy': Object.freeze(['end', 'exit', 'logout', 'quit']),
+  'config-ipsec-proposal': Object.freeze(['end', 'exit', 'logout', 'quit']),
+  'config-ipsec-profile': Object.freeze(['end', 'exit', 'logout', 'quit']),
+  'config-tunnel-general': Object.freeze(['end', 'exit', 'logout', 'quit']),
+  'config-tunnel-ipsec': Object.freeze(['end', 'exit', 'logout', 'quit']),
+  'config-group-policy': Object.freeze(['end', 'exit', 'logout', 'quit']),
 });
 
 export const ASA_COMMAND_HELP: Readonly<Record<string, string>> = Object.freeze({

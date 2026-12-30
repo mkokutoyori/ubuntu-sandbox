@@ -12,6 +12,8 @@ const NAME_POSITION: Readonly<Record<string, (words: readonly string[]) => numbe
   ssh: (words) => (words.length === 4 ? 3 : -1),
   telnet: (words) => (words.length === 4 ? 3 : -1),
   dns: (words) => (words[1] === 'domain-lookup' ? 2 : -1),
+  crypto: (words) => (words[1] === 'map' && words[3] === 'interface' ? 4 : words[1].startsWith('ikev') && words[2] === 'enable' ? 3 : -1),
+  '': (words) => (words[1] === 'tunnel' && words[2] === 'source' && words[3] === 'interface' ? 4 : -1),
   logging: (words) => (words[1] === 'host' ? 2 : -1),
   'passive-interface': () => 1,
   no: (words) => (words[1] === 'passive-interface' ? 2 : -1),

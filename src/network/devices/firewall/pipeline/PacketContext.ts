@@ -3,6 +3,7 @@ import type { FirewallSession } from '../session/SessionTable';
 import type { InspectionFault } from '../session/FlowTreatment';
 import type { FlowDirection } from '../session/TcpStateMachine';
 import type { SecurityRule } from '../model/SecurityRule';
+import type { TunnelArrival } from '../vpn/IpsecDataPlane';
 import type { UtmVerdict } from '../inspection/ContentInspector';
 
 export type FirewallPacket = IPv4Packet | IPv6Packet;
@@ -37,6 +38,8 @@ export type VerdictReason =
   | 'auth-required'
   | 'ha-subordinate'
   | 'zone-mismatch'
+  | 'same-security-intra-interface'
+  | 'vpn-filter-deny'
   | 'interface-down'
   | 'ttl-expired'
   | 'blackhole-route'
@@ -105,6 +108,7 @@ export interface PacketContext {
   installOnHandshake?: () => FirewallSession;
   interceptMss?: number;
 
+  readonly arrival?: TunnelArrival;
   readonly simulated: boolean;
   readonly trace: PipelineTraceEntry[];
 }
@@ -116,6 +120,7 @@ export interface PacketContextInit {
   ingressZone?: string;
   isFirstPacket?: boolean;
   simulated?: boolean;
+  arrival?: TunnelArrival;
   ingressFrameDestination?: MACAddress;
   ingressFrameSource?: MACAddress;
 }
@@ -132,6 +137,7 @@ export function makePacketContext(init: PacketContextInit): PacketContext {
     originalPacket: init.packet,
     isFirstPacket: init.isFirstPacket ?? true,
     simulated: init.simulated ?? false,
+    arrival: init.arrival,
     ingressFrameDestination: init.ingressFrameDestination,
     ingressFrameSource: init.ingressFrameSource,
     trace: [],
