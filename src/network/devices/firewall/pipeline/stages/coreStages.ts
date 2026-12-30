@@ -47,8 +47,9 @@ import { translateDnsAddresses } from '../../inspection/DnsInspection';
 import { tftpExpectedTransfer } from '../../session/TftpSessionHelper';
 import type { ExpectedFlow, ExpectedFlowTable } from '../../session/ExpectedFlowTable';
 import {
-  admitConnection, dnsBytes, inspectionRefuses, inspects, needsReturnPermission, settleExchange, type FlowTreatment, type FlowTreatmentReader,
+  admitConnection, dnsBytes, inspectionRefuses, inspects, needsReturnPermission, settleExchange, type FlowTreatment, type FlowTreatmentReader, type TreatedFlow,
 } from '../../session/FlowTreatment';
+import type { TunnelArrival } from '../../vpn/IpsecDataPlane';
 import {
   TcpStateMachine,
   type ObservedTcpFlags, type TcpTimeouts,
@@ -110,6 +111,9 @@ export interface FirewallServices {
   policyKeyedBy?: 'zone' | 'interface';
   hasEgressPolicy?: (iface: string) => boolean;
   isManagementOnly?(iface: string): boolean;
+  refusesHairpin?(iface: string): boolean;
+  bypassesInterfaceRules?(arrival: TunnelArrival): boolean;
+  tunnelFilterRefuses?(context: PacketContext, flow: TreatedFlow): boolean;
   bridgedWith?: (ingress: string, egress: string) => boolean;
   intraSwitchPolicy?: (ingress: string) => IntraSwitchPolicy | undefined;
   macLookup?: (destination: MACAddress, ingress: string) => string | undefined;
@@ -276,6 +280,7 @@ export function createCoreStages(services: FirewallServices): PipelineStage[] {
     tcpMssStage(),
     diffservStage(),
     shaperStage(services),
+    vpnFilterStage(services),
     sessionInstallStage(services),
   ];
 }
@@ -729,6 +734,10 @@ function returnRefusal(
   return deny(context, 'session-lookup', implicit ? 'implicit-deny' : 'policy-deny', implicit ? undefined : refused.rule.id);
 }
 
+function bypassesRules(services: FirewallServices, context: PacketContext): boolean {
+  return context.arrival !== undefined && services.bypassesInterfaceRules?.(context.arrival) === true;
+}
+
 function treatedFlowOf(context: PacketContext, services: FirewallServices, packet: IPv4Packet) {
   const source = policySource(context, packet, services);
   const destination = policyDestination(context, packet, services);
@@ -810,7 +819,7 @@ function sessionLookupStage(services: FirewallServices): PipelineStage {
           ruling.implicit === true ? undefined : ruling.id);
       }
 
-      if (needsReturnPermission(found.session, found.direction)) {
+      if (needsReturnPermission(found.session, found.direction) && !bypassesRules(services, context)) {
         const refused = returnRefusal(services, context, found.session, packet);
         if (refused) return refused;
       }
@@ -1281,6 +1290,14 @@ function policyLookupStage(services: FirewallServices): PipelineStage {
         return Continue();
       }
 
+      if (context.ingressPort === context.egressPort && services.refusesHairpin?.(context.ingressPort) === true) {
+        return deny(context, 'policy-lookup', 'same-security-intra-interface');
+      }
+      if (bypassesRules(services, context)) {
+        context.matchedPolicy = vdom(services, context).evaluator.implicitRule();
+        return proceed(context, 'policy-lookup', 'vpn-bypass');
+      }
+
       const decision = vdom(services, context).evaluator.evaluate(
         vdom(services, context).policy.ordered(),
         policyProbe(services, context, packet),
@@ -1331,6 +1348,7 @@ function egressPolicyStage(services: FirewallServices): PipelineStage {
       if (!packet || !store || context.egressPort === undefined || services.hasEgressPolicy?.(context.egressPort) !== true) {
         return proceed(context, 'egress-policy', 'unbound');
       }
+      if (bypassesRules(services, context)) return proceed(context, 'egress-policy', 'vpn-bypass');
       const decision = vdom(services, context).evaluator.evaluateExplicit(
         store.ordered(), policyProbe(services, context, packet), packet.totalLength);
       if (decision === null) return deny(context, 'egress-policy', 'implicit-deny');
@@ -1475,6 +1493,18 @@ function tcpMssStage(): PipelineStage {
     name: 'tcp-mss',
     apply(context) {
       return proceed(context, 'tcp-mss', clampMss(context, context.matchedPolicy));
+    },
+  };
+}
+
+function vpnFilterStage(services: FirewallServices): PipelineStage {
+  return {
+    name: 'vpn-filter',
+    apply(context) {
+      const packet = ipv4(context);
+      if (!packet || !context.isFirstPacket) return proceed(context, 'vpn-filter', 'unfiltered');
+      return services.tunnelFilterRefuses?.(context, treatedFlowOf(context, services, packet)) === true
+        ? deny(context, 'vpn-filter', 'vpn-filter-deny') : proceed(context, 'vpn-filter', 'through');
     },
   };
 }

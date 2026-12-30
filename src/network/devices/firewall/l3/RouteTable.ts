@@ -420,6 +420,7 @@ function protocolOf(route: StaticRecord): string | undefined {
   if (route.id?.startsWith('rip:')) return 'rip';
   if (route.id?.startsWith('ospf:')) return 'ospf';
   if (route.id?.startsWith('bgp:')) return 'bgp';
+  if (route.id?.startsWith('vpn:')) return 'vpn';
   return undefined;
 }
 
