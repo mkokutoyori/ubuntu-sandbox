@@ -90,6 +90,19 @@ Pour les certificats, on avance plus lentement : il faut que les autorités, les
 
 Notre laboratoire, avec OpenSSL 3.0, ne connaît pas ces algorithmes. Votre prochain serveur, si.
 
+### Y a-t-il une date ?
+
+Oui, et elle est récente. Fin octobre 2026, le NIST américain a publié la version définitive de son calendrier (*NIST IR 8547*) :
+
+| Échéance | RSA, Diffie-Hellman et courbes elliptiques, **quelle que soit la taille** |
+|---|---|
+| après 2030 | déconseillés : ce qui les emploie encore doit savoir pourquoi |
+| après 2035 | interdits |
+
+Ce calendrier s'impose aux administrations américaines. Personne n'ira contrôler une fruitière du Jura. Mais il décide de ce que les fabricants vendront, de ce que les navigateurs accepteront, et donc, un jour, de ce que vous pourrez utiliser.
+
+Faites le calcul avec nos dates. Notre racine R1 vit jusqu'en décembre 2046, sur une courbe P-384 : **elle ne finira pas sa vie**. Ce n'est pas une erreur, personne ne pouvait la faire autrement avec les outils de ce laboratoire. Mais sa remplaçante est désormais une ligne du calendrier, et vous savez déjà comment on s'y prend : c'est le chapitre 29.
+
 ### Que fait la Fruitière ?
 
 Pas grand-chose, mais **aujourd'hui** :

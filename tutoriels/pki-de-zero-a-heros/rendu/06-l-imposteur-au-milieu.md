@@ -28,7 +28,7 @@ Verified OK
 
 `Verified OK`. Le client est rassuré, Blanche sourit, Inès propose de rentrer tôt.
 
-### Le faussaire se met au travail
+### Le Faussaire se met au travail
 
 De l'autre côté d'Internet, sur `PC-FAUSSAIRE`, quelqu'un a lu les mêmes chapitres que vous :
 
@@ -60,7 +60,7 @@ Meule 1187, Combelune, 36 mois, affineur Anselme
 
 **`Verified OK`.** Relisez cette ligne. La signature est mathématiquement parfaite. Le contenu est faux. Le client a suivi la procédure à la lettre, et il vient d'acheter du caoutchouc.
 
-<figure><img src="figures/imposteur.svg" alt="Le client croit parler à la boutique, il parle au faussaire, qui lui donne sa propre clé publique sous le nom d'Anselme"/><figcaption>La signature est bonne. C'est le nom sur la clé qui est faux.</figcaption></figure>
+<figure><img src="figures/imposteur.svg" alt="Le client croit parler à la boutique, il parle au Faussaire, qui lui donne sa propre clé publique sous le nom d'Anselme"/><figcaption>La signature est bonne. C'est le nom sur la clé qui est faux.</figcaption></figure>
 
 ### Où est le trou ?
 
@@ -86,7 +86,7 @@ Et si quelqu'un que le client connaît **déjà** signait un petit papier disant
 
 > Moi, l'interprofession, je déclare que la clé publique `04:5c:a6…` appartient bien à Combelune.
 
-Ce papier peut voyager par n'importe quel chemin, même le pire. Le faussaire peut le lire, le copier, le retarder. Mais il ne peut pas en écrire un à **sa** clé, parce qu'il n'a pas la clé privée de l'interprofession. Et s'il change une lettre au vrai, la signature tombe.
+Ce papier peut voyager par n'importe quel chemin, même le pire. Le Faussaire peut le lire, le copier, le retarder. Mais il ne peut pas en écrire un à **sa** clé, parce qu'il n'a pas la clé privée de l'interprofession. Et s'il change une lettre au vrai, la signature tombe.
 
 Un nom, une clé publique, et la signature d'un tiers qui les lie. Vous venez d'inventer le **certificat**. L'idée a été publiée en 1978, dans le mémoire d'un étudiant du MIT, Loren Kohnfelder. Il cherchait à éviter d'interroger un annuaire à chaque message.
 
@@ -99,6 +99,35 @@ Meule 1187, Combelune, 12 mois, affineur Anselme
 ```
 
 Douze mois. Les vrais.
+
+### À vous de jouer
+
+La première partie se termine : tous les outils sont sur la table. Anselme veut écrire à Blanche un mot que **personne d'autre** ne puisse lire, et dont Blanche soit **certaine** qu'il vient de lui. Anselme possède `anselme.key`. Blanche possède `boite.key`, la clé RSA du chapitre 4. On suppose, pour une fois, que chacun connaît la vraie clé publique de l'autre.
+
+Quelles clés faut-il, dans quel ordre, et qui utilise laquelle ? Écrivez les quatre gestes sur un papier avant de lire la suite.
+
+Le corrigé, sur `PC-ADMIN` :
+
+```console
+root@pc-admin:~/atelier# echo 'Blanche, la cave 3 chauffe. Anselme' > mot.txt
+root@pc-admin:~/atelier# openssl dgst -sha256 -sign anselme.key -out mot.sig mot.txt
+root@pc-admin:~/atelier# openssl pkeyutl -encrypt -pubin -inkey boite.pub -in mot.txt -out mot.enc
+root@pc-admin:~/atelier# openssl pkeyutl -decrypt -inkey boite.key -in mot.enc | tee recu.txt
+Blanche, la cave 3 chauffe. Anselme
+root@pc-admin:~/atelier# openssl dgst -sha256 -verify anselme.pub -signature mot.sig recu.txt
+Verified OK
+```
+
+Quatre gestes, quatre clés, aucune ne sert deux fois :
+
+| Geste | Qui | Avec quelle clé |
+| --- | --- | --- |
+| signer | Anselme | **sa** privée |
+| chiffrer | Anselme | la publique de **Blanche** |
+| déchiffrer | Blanche | **sa** privée |
+| vérifier | Blanche | la publique d'**Anselme** |
+
+Si vous avez hésité entre deux lignes, relisez le tableau du chapitre 5. Il resservira jusqu'à la dernière page. Et gardez en tête le « on suppose » de l'énoncé : c'est lui que tout le reste du livre va remplacer par une preuve.
 
 ::: summary
 - Une signature valide prouve qu'une clé a signé. Elle ne dit pas **à qui est la clé**.

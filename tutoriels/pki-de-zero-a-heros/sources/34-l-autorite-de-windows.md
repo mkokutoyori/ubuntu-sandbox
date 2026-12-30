@@ -47,7 +47,7 @@ Lisez cet avertissement jusqu'au bout. L'installation est *incomplète*, et c'es
 
 {{step:ch34-demande}}
 
-La suite, vous l'avez déjà faite trois fois. Clé USB, chalet, phrase de passe, profil d'une émettrice :
+La suite, vous l'avez déjà faite trois fois. Clé USB, cave, phrase de passe, profil d'une émettrice :
 
 {{step:ch34-signer}}
 

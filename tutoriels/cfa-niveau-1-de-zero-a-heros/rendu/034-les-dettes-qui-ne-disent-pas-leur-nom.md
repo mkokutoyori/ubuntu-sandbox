@@ -1,6 +1,6 @@
 ## Les dettes qui ne disent pas leur nom
 
-Salomé pose une question simple : « combien doit Merisier ? » Théo répond 80 millions, les deux lignes « dette » du bilan. « Et l'atelier qu'ils louent pour dix ans ? Et la retraite promise aux salariés ? » Une promesse de payer reste une dette, même quand elle porte un autre nom.
+Salomé pose une question simple : « combien doit Merisier ? » Théo répond 80 millions, les deux lignes « dette » du bilan. « Et les machines qu'ils louent ? Et la retraite promise aux salariés ? » Une promesse de payer reste une dette, même quand elle porte un autre nom.
 
 ### Louer, c'est emprunter
 
@@ -73,7 +73,7 @@ Comparez les hypothèses données dans les notes : durée des options, **volatil
 
 ### Recompter la dette
 
-Idriss reprend la calculette. Dettes financières : 80. Les notes révèlent aussi une dette de retraite de 4 et des locations courtes non inscrites. « Je compte 84 », dit-il. Salomé note. Elle appelle cela « la dette ajustée », et c'est la seule qu'elle regarde.
+Idriss reprend la calculette. Dettes financières : 80. Les notes révèlent aussi un déficit de retraite de 4. (Des comptes complets l'afficheraient au bilan ; notre version simplifiée ne lui a pas donné de ligne.) Elles citent enfin quelques locations de moins d'un an, que les normes dispensent d'inscrire et dont le montant est négligeable. « 80 plus 4, je compte 84 », dit-il. Salomé note. Elle appelle cela « la dette ajustée », et c'est la seule qu'elle regarde.
 
 ### À l'examen
 

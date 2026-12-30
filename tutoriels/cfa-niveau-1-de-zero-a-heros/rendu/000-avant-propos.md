@@ -14,7 +14,7 @@ Deux scénarios sont possibles à partir de là.
 
 Dans le premier, vous bredouillez que vous, vous faites « juste le logiciel ». Vous rebranchez le câble, et vous sortez.
 
-Dans le second, vous posez des questions. Le bénéfice a pris 18 %, mais l'entreprise a-t-elle encaissé cet argent ? De combien s'est-elle endettée pour cela ? 24 euros l'action, c'est 16 fois le bénéfice : est-ce beaucoup, pour cette croissance et pour ce risque ? Et que se passe-t-il pour nos clients si vous avez tort ? Le silence se fait. Octave rassied lentement.
+Dans le second, vous posez des questions. Le bénéfice a pris 18 %, mais l'entreprise a-t-elle encaissé cet argent ? De combien s'est-elle endettée pour cela ? 24 euros l'action, c'est 16 fois le bénéfice : est-ce beaucoup, pour cette croissance et pour ce risque ? Et que se passe-t-il pour nos clients si vous avez tort ? Le silence se fait. Octave se rassied lentement.
 
 **Ce livre a un seul objectif : faire de vous la personne du second scénario, et le prouver le jour de l'examen.**
 

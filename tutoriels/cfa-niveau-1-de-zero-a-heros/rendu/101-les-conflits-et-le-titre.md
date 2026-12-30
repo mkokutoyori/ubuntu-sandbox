@@ -31,7 +31,7 @@ Le conflit d'intérêts n'est pas un crime. Tout le monde en a. Le crime, c'est 
 
 **La règle.** Révéler toute rémunération **reçue ou versée** pour avoir recommandé un produit ou un service. À l'**employeur**, aux clients et aux prospects.
 
-Un comptable envoie des clients à Cormorant, qui lui donne 10 % des frais. Le client doit le savoir **avant** de signer : sinon, comment juger la sincérité du conseil ? Révéler la nature **et** la valeur.
+Un comptable envoie des clients à Cormoran, qui lui donne 10 % des frais. Le client doit le savoir **avant** de signer : sinon, comment juger la sincérité du conseil ? Révéler la nature **et** la valeur.
 
 ### VII(A) Conduite dans les programmes
 

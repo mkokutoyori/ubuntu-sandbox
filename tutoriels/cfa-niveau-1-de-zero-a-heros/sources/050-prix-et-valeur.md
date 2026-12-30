@@ -45,9 +45,23 @@ La **valeur d'entreprise** répond à : « combien pour **toute** la maison, cr�
 
 **4. Le bénéfice résiduel** (*residual income*) : la valeur comptable, plus tout ce que l'entreprise gagnera **au-delà** de ce qu'exigent ses actionnaires.
 
+Un petit calcul rend la quatrième idée concrète. Merisier a {{= b.equity ; 0}} M€ de capitaux propres et gagne 15. Supposons que ses actionnaires exigent 10 %. Ils attendent donc 6,9 par an, simplement pour être payés de leur patience. Le bénéfice **résiduel** est ce qui dépasse : 15 − 6,9 = **{{= 15-6.9 ; 1}} M€**. Une entreprise qui gagnerait exactement 6,9 ferait un bénéfice comptable, mais ne créerait aucune valeur : elle ne vaudrait que ses capitaux propres.
+
 ::: remember
 Aucun modèle n'est « le bon ». On en prend **plusieurs**, choisis selon l'entreprise et les données disponibles, et l'on cherche à comprendre pourquoi ils diffèrent. Trois capteurs différents valent mieux qu'un seul très précis.
 :::
+
+### Quel modèle pour quelle entreprise ?
+
+| Situation | On commence par… | Parce que… |
+|-----------|------------------|------------|
+| Dividendes réguliers, activité stable | les dividendes actualisés | le flux est visible et prévisible |
+| Pas de dividende, mais des flux positifs | les flux disponibles | ils mesurent ce que l'on **pourrait** verser |
+| Beaucoup de voisins cotés semblables | les multiples | le marché donne un repère |
+| Actifs liquides, ou fermeture | les actifs | chaque pièce a un prix |
+| Jeune pousse en perte | un multiple des ventes, avec méfiance | il n'y a encore ni bénéfice ni flux |
+
+Merisier verse un petit dividende, investit beaucoup et a des voisins cotés. Les trois prochains chapitres lui appliqueront donc trois modèles, et ils ne tomberont pas d'accord.
 
 ### L'approche par les actifs, sur Merisier
 

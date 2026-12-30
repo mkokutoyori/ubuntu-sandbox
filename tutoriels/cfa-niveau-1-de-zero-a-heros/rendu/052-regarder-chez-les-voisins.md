@@ -42,7 +42,7 @@ Le groupe de comparables (*peer group*) doit partager :
 |------------|:---:|:---:|:---:|:---:|
 | Lucane | 13,0 | 7,5 | 6 % | 14 % |
 | Vélocité | 15,0 | 8,5 | 9 % | 18 % |
-| Rouvière | 14,0 | 8,0 | 8 % | 16 % |
+| Cyclamen | 14,0 | 8,0 | 8 % | 16 % |
 | **Médiane** | **14,0** | **8,0** | 8 % | 16 % |
 | **Merisier** | 14,5 | 8,9 | 10 % | 23 % |
 

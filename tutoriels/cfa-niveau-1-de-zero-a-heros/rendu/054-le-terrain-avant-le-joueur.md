@@ -21,7 +21,7 @@ Autres façons de regrouper :
 3. **La rentabilité.** ROIC du secteur, comparé au coût du capital. S'il est toujours supérieur, quelque chose protège ses membres. Quoi ?
 4. **Les parts de marché.** Stables ou agitées ? Une part stable depuis dix ans signale des barrières solides.
 
-Exemple. Le marché du vélo cargo pèse 40 M€ dans la région, et croît de 25 % par an. Merisier en vise 16 %, soit 6,4 M€ l'an prochain. Le marché grandit de 10 M€ ; si Merisier vend 6 M€ de plus, elle prend 60 % de la **croissance** du marché. Le voyez-vous venir ? L'hypothèse semblait modeste, elle ne l'est pas.
+Exemple. Le marché du vélo cargo pèse 40 M€ dans la région, et croît de 25 % par an. Il pèsera donc 50 M€ l'an prochain. Merisier y vend aujourd'hui 2 M€, soit 5 %, et vise 16 % : 8 M€. Il lui faut vendre 6 M€ de plus, alors que le marché entier ne grandit que de 10. Elle devrait donc capter 60 % de la **croissance** du marché. Le voyez-vous venir ? « 16 % » semblait modeste, l'hypothèse ne l'est pas.
 
 ### Les cinq forces, en détail
 

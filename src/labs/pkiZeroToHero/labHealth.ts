@@ -75,7 +75,7 @@ const renewedByItself: readonly TutorialStep[] = [
   ...windowsAuthorityInForce,
   linux('robot', 'SRV-WEB', 'renouveler boutique', [/^boutique : notAfter=/m]),
   linux('defi-refuse', 'SRV-WEB', 'ssh -o BatchMode=yes root@srv-ac.combelune.example defi www.ailleurs.example; echo "code $?"', [/code [1-9]/]),
-  linux('minuterie', 'SRV-WEB', 'cat /etc/cron.d/renouveler', [/renouveler boutique/]),
+  linux('minuterie', 'SRV-WEB', 'cat /etc/cron.d/renouveler', [/renouveler \$s/]),
 ];
 
 const authorityReplaced: readonly TutorialStep[] = [

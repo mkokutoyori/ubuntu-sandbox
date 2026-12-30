@@ -19,6 +19,7 @@ export const PART_ONE_STEPS: readonly TutorialStep[] = [
 
   linux('ch04-recette', 'PC-ADMIN', `echo '${RECIPE}' > recette.txt\nopenssl enc -aes-256-cbc -pbkdf2 -k 'Trois-vaches-rousses' -in recette.txt -out recette.enc\nhead -c 48 recette.enc | xxd`, [/Salted__/]),
   linux('ch04-dechiffrer', 'PC-ADMIN', "openssl enc -d -aes-256-cbc -pbkdf2 -k 'Trois-vaches-rousses' -in recette.enc\nopenssl enc -d -aes-256-cbc -pbkdf2 -k 'Trois-vaches-noires' -in recette.enc -out rate.txt", [/33 degres/, /bad decrypt/]),
+  linux('ch04-abimer', 'PC-ADMIN', "{ head -c 40 recette.enc; printf XXXX; tail -c +45 recette.enc; } > abimee.enc\nopenssl enc -d -aes-256-cbc -pbkdf2 -k 'Trois-vaches-rousses' -in abimee.enc -out abimee.txt; echo \"code $?\"\ntr -c '[:print:]\\n' '?' < abimee.txt", [/^code 0$/m, /12 mois de cave/]),
   linux('ch04-paire', 'PC-ADMIN', 'openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:3072 -out boite.key\nopenssl pkey -in boite.key -pubout -out boite.pub\nls -l boite.*\ncat boite.pub', [/-rw------- .*boite\.key$/m, /BEGIN PUBLIC KEY/]),
   linux('ch04-boite-aux-lettres', 'PC-ADMIN', "echo 'Code de la cave : 7731' > code.txt\nopenssl pkeyutl -encrypt -pubin -inkey boite.pub -in code.txt -out code.enc\nls -l code.txt code.enc | awk '{print $5, $9}'\nopenssl pkeyutl -decrypt -inkey boite.key -in code.enc", [/^384 code\.enc$/m, /^Code de la cave : 7731$/m]),
   linux('ch04-trop-gros', 'PC-ADMIN', 'openssl pkeyutl -encrypt -pubin -inkey boite.pub -in /etc/services -out services.enc', [/data too large for key size/]),
@@ -30,9 +31,12 @@ export const PART_ONE_STEPS: readonly TutorialStep[] = [
   linux('ch05-falsifier', 'PC-ADMIN', 'openssl dgst -sha256 -verify anselme.pub -signature etiquette.sig falsifiee.txt', [/^Verification failure$/m]),
   linux('ch05-autre-cle', 'PC-ADMIN', 'openssl dgst -sha256 -verify ines.pub -signature etiquette.sig etiquette.txt', [/^Verification failure$/m]),
 
+  linux('ch05-deux-fois', 'PC-ADMIN', 'openssl dgst -sha256 -sign anselme.key -out seconde.sig etiquette.txt\ncmp -s etiquette.sig seconde.sig || echo differentes\nopenssl dgst -sha256 -verify anselme.pub -signature seconde.sig etiquette.txt', [/^differentes$/m, /^Verified OK$/m]),
+
   linux('ch06-publier', 'PC-ADMIN', 'scp anselme.pub etiquette.txt etiquette.sig root@srv-web:/var/www/site/\nssh root@srv-web ls /var/www/site', [/etiquette\.sig/]),
   linux('ch06-client', 'PC-CLIENT', 'mkdir -p /root/achats && cd /root/achats\ncurl -s -O http://boutique.combelune.example/anselme.pub\ncurl -s -O http://boutique.combelune.example/etiquette.txt\ncurl -s -O http://boutique.combelune.example/etiquette.sig\nopenssl dgst -sha256 -verify anselme.pub -signature etiquette.sig etiquette.txt', [/^Verified OK$/m]),
   linux('ch06-faussaire', 'PC-FAUSSAIRE', "apt install -y nginx > /dev/null 2>&1\ncd /var/www/html\necho 'Meule 1187, Combelune, 36 mois, affineur Anselme' > etiquette.txt\nopenssl genpkey -algorithm EC -pkeyopt ec_paramgen_curve:P-256 -out /root/moi.key\nopenssl pkey -in /root/moi.key -pubout -out anselme.pub\nopenssl dgst -sha256 -sign /root/moi.key -out etiquette.sig etiquette.txt\nls", [/etiquette\.sig/]),
   linux('ch06-detourne', 'PC-CLIENT', "echo '203.0.113.66 boutique.combelune.example' >> /etc/hosts\ncurl -s -O http://boutique.combelune.example/anselme.pub\ncurl -s -O http://boutique.combelune.example/etiquette.txt\ncurl -s -O http://boutique.combelune.example/etiquette.sig\nopenssl dgst -sha256 -verify anselme.pub -signature etiquette.sig etiquette.txt\ncat etiquette.txt", [/^Verified OK$/m, /36 mois/]),
   linux('ch06-ranger', 'PC-CLIENT', "sed -i '/203.0.113.66/d' /etc/hosts\ncurl -s http://boutique.combelune.example/etiquette.txt", [/12 mois/]),
+  linux('ch06-exercice', 'PC-ADMIN', "echo 'Blanche, la cave 3 chauffe. Anselme' > mot.txt\nopenssl dgst -sha256 -sign anselme.key -out mot.sig mot.txt\nopenssl pkeyutl -encrypt -pubin -inkey boite.pub -in mot.txt -out mot.enc\nopenssl pkeyutl -decrypt -inkey boite.key -in mot.enc | tee recu.txt\nopenssl dgst -sha256 -verify anselme.pub -signature mot.sig recu.txt", [/^Blanche, la cave 3 chauffe\. Anselme$/m, /^Verified OK$/m]),
 ];

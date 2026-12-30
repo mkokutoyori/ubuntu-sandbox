@@ -70,7 +70,7 @@ print("objectif raté:", round(sum(f < 400_000 for f in fins) / 20000, 3))
 
 {{output}}
 
-Le calcul « sans hasard » dit : tout va bien. La simulation répond : attention, l'échec est plus probable que le succès. La médiane est **sous** le calcul certain, car la volatilité ronge la croissance composée. Vous reconnaissez l'écart entre moyennes arithmétique et géométrique, vu au chapitre 4.
+Le calcul « sans hasard » dit : tout va bien. La simulation répond : attention, l'objectif est manqué dans près de quatre cas sur dix. La médiane est **sous** le calcul certain, car la volatilité ronge la croissance composée. Vous reconnaissez l'écart entre moyennes arithmétique et géométrique, vu au chapitre 4.
 
 ### Quand utiliser quoi ?
 

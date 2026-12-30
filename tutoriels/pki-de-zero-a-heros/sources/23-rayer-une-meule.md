@@ -136,9 +136,19 @@ Personne ne tapera une phrase secrète tous les matins à six heures. Il faut un
 Quelques détails qui comptent :
 
 - `set -e` : à la première erreur, on s'arrête. Plutôt garder la liste d'hier que publier un fichier vide ;
-- on **vérifie** la signature de la nouvelle liste avant de la montrer ;
+- on **vérifie** la signature de la nouvelle liste avant de la montrer, en cherchant les mots `verify OK` ;
 - on écrit à côté, puis `mv` : le remplacement est instantané, personne ne télécharge une moitié de liste ;
 - `logger` laisse une trace dans le journal, que quelqu'un devrait lire.
+
+::: question
+Pourquoi ce `grep` ? `openssl` ne rend-il pas un code d'erreur, comme tout le monde ?
+:::
+
+Essayons avec une autorité qui porte le même nom, mais pas la même clé :
+
+{{step:ch23-piege}}
+
+`verify failure`… et **code 0**, « tout va bien ». Un script qui se fierait au code de retour publierait n'importe quoi, la conscience tranquille. C'est un trait de caractère de cette commande, et j'y suis tombé moi-même : la première version de ce livre ne lisait que le code. Avant de confier une vérification à un script, faites-la **échouer** une fois, et regardez ce qu'il en fait.
 
 ::: warning
 Et la phrase secrète est maintenant dans un fichier, à côté de la clé qu'elle protège. Autant accrocher la clé du coffre à la poignée. Ne nous racontons pas d'histoires : ce fichier n'arrête plus un voleur devenu `root` sur `SRV-AC`. Il protège encore les sauvegardes, à condition de ne pas les sauvegarder ensemble. C'est le prix de l'automatisme pour une autorité en ligne, et la vraie réponse est un matériel dédié (chapitre 38). La racine, elle, n'a pas ce problème : elle ne fait rien toute seule.

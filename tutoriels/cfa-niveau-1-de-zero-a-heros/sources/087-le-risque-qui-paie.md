@@ -21,7 +21,7 @@ print(f"le meilleur : {meilleur:.1%} d'actions")
 
 {{output}}
 
-Si tout le monde a les mêmes prévisions, tout le monde veut **ce** portefeuille-là. Il contient donc forcément **tous** les actifs risqués, à leur poids dans le marché : c'est le **portefeuille de marché** (*market portfolio*). Sa droite s'appelle la **droite de marché du capital** (*capital market line*, CML) :
+Si tout le monde a les mêmes prévisions, tout le monde veut **ce** portefeuille-là. Il contient donc forcément **tous** les actifs risqués, à leur poids dans le marché : c'est le **portefeuille de marché** (*market portfolio*). Sa droite s'appelle la **droite de marché des capitaux** (*capital market line*, CML) :
 
 $$ E(r_p) = r_f + \frac{E(r_m) - r_f}{\sigma_m}\,\sigma_p $$
 
@@ -73,7 +73,7 @@ $$ E(R_i) = R_f + \beta_i\,[E(R_m) - R_f] $$
 
 Tout actif à son juste prix est **sur** la SML. Au-dessus : il rapporte **plus** que nécessaire, il est **sous-évalué**, on achète. En dessous : surévalué.
 
-Rouvière : β = 0,9. Vous attendez 9 %. Exigé, avec R~f~ = 3 et une prime de 5 : 3 + 4,5 = 7,5. Votre prévision est au-dessus : **acheter**, si vous y croyez.
+Lucane : β = 0,9. Vous attendez 9 %. Exigé, avec R~f~ = 3 et une prime de 5 : 3 + 4,5 = 7,5. Votre prévision est au-dessus : **acheter**, si vous y croyez.
 
 ::: warning
 « Au-dessus de la droite » = **sous**-évalué. Rendement haut = prix bas. L'examen adore ce croisement.

@@ -11,7 +11,11 @@ Jusqu'ici, l'emprunteur payait toujours. Voici Rouvière, le fabricant de freins
 
 $$ \text{perte attendue} = POD \times LGD $$
 
-Rouvière : POD de 3 %, recouvrement de 40 %. Perte attendue : 3 % × 60 % = **1,8 %** par an. Si la marge de crédit offerte est de 2,5 %, elle fait plus que compenser la perte attendue. De quoi payer aussi l'incertitude et le manque de liquidité.
+Rouvière : POD de 3 %, recouvrement de 40 %. Perte attendue : 3 % × 60 % = **1,8 %** par an.
+
+Traduisons en obligations. Vous en détenez 1 000 du même genre, de 1 000 euros chacune, soit un million. En un an, 30 ne paient pas. Sur chacune, vous récupérez 400 euros et vous en perdez 600. Perte totale : 30 × 600 = 18 000 euros, soit bien 1,8 % du million. Aucune obligation n'a perdu 1,8 % : 970 n'ont rien perdu, 30 ont perdu 60 %. La perte **attendue** est une moyenne, pas un événement.
+
+Il faut donc que les 970 autres paient assez pour couvrir les 30. C'est le rôle de la **marge de crédit**. Si celle qui est offerte est de 2,5 %, elle fait plus que compenser la perte attendue. De quoi payer aussi l'incertitude et le manque de liquidité.
 
 Le risque de crédit ne se limite pas au défaut. L'émetteur peut être **dégradé** (*downgrade risk*, *credit migration*), et sa **marge** peut s'écarter. Vous perdez de l'argent sans qu'il ait manqué un seul paiement.
 
@@ -22,6 +26,8 @@ Une obligation de duration 7 et convexité 70 voit sa marge monter de 80 points 
 **De l'emprunteur.** On regardait autrefois les « quatre C » (parfois cinq) : **capacité** à payer, **capital**, **garanties** (*collateral*), **clauses** (*covenants*), et **caractère** de la direction. **Du dehors** : le cycle, le secteur, le pays, la monnaie.
 
 Et deux origines à ne pas confondre : ne pas **pouvoir** payer (capacité), ou ne pas **vouloir** (volonté), un cas plutôt réservé aux États.
+
+Un ordre de grandeur suffit souvent pour juger. Divisez la marge par la perte en cas de défaut : 2,5 % ÷ 60 % = **4,2 %**. C'est, à peu près, la probabilité de défaut annuelle qui rendrait le prêt tout juste neutre. Salomé estime celle de Rouvière à 3 %. Il lui reste donc un coussin d'un point environ. Si ses doutes la font monter à 5 %, la marge ne paie plus le risque, et elle vend. La question n'est jamais « va-t-il faire défaut ? », mais « suis-je assez payée pour ce doute ? ».
 
 ### Les notes
 

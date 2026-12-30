@@ -35,6 +35,10 @@ Les machines ont des noms, et le routeur sait les traduire en adresses :
 `.example` est un domaine réservé pour la documentation : personne ne peut l'acheter, donc aucun exemple de ce livre ne tombera par accident sur un vrai site. Même chose pour les adresses en `203.0.113.x`, qui jouent ici le rôle d'Internet.
 :::
 
+::: info
+Dans les sorties imprimées ici, l'horloge du laboratoire marque le début de janvier 2027. Elle n'avance que lorsque l'on travaille, alors que l'histoire de la Fruitière, elle, court sur des mois. Ne vous étonnez donc pas de lire « lundi, 7 h 10 » dans le récit et « 5 janvier, 17 heures » dans le terminal.
+:::
+
 ### La boutique, telle que la voit un client
 
 Ouvrez maintenant le terminal de `PC-CLIENT` :

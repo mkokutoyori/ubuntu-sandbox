@@ -34,6 +34,19 @@ En vrai, l'aller et le retour passent par HTTP, en une fraction de seconde. Nous
 
 L'empreinte de la question, une heure, un numéro, et la signature du témoin. `Accuracy` est honnête : « à une seconde près ». Tout repose sur l'horloge du serveur : une TSA qui se trompe d'heure ment avec une signature valable.
 
+### Que signe-t-on, au juste ?
+
+Lisez bien ce que dit le jeton, et ce qu'il ne dit pas :
+
+| Le jeton affirme | Le jeton n'affirme pas |
+| --- | --- |
+| cette empreinte m'a été présentée | que j'ai vu le document |
+| à cette heure, à la précision près | qu'il n'existait pas **avant** |
+| avec ce numéro, que je n'ai donné qu'une fois | que son contenu est vrai |
+| selon cette politique | qui en est l'auteur |
+
+La deuxième ligne compte pour Anselme. Le jeton prouve que la recette existait **au plus tard** ce jour-là. Il ne prouve pas que le concurrent ne l'avait pas la veille. Pour gagner, il faut avoir daté tôt. C'est une habitude à prendre, pas un remède d'urgence.
+
 ### Devant le juge
 
 {{step:ch31-verifier}}
@@ -45,6 +58,18 @@ Mais ce témoin, c'est nous ! Le concurrent va rire.
 :::
 
 Il aura raison. Un témoin ne vaut que s'il est **indépendant**. Notre TSA convient pour nos propres archives. Pour convaincre un tribunal, il faut un tiers reconnu. En Europe, le règlement eIDAS définit un horodatage « qualifié », fourni par un prestataire contrôlé, et présumé exact : c'est à celui qui le conteste de prouver l'erreur.
+
+### Dater une signature
+
+Reprenons la lettre d'Inès, et mettons les deux idées ensemble. L'ordre des gestes est toujours le même :
+
+1. Inès **signe** le document ;
+2. on envoie au témoin l'empreinte **de la signature**, pas celle du document ;
+3. on range le jeton avec la signature.
+
+Trois ans plus tard, on vérifie à rebours. Le jeton est-il bon ? Alors la signature existait à cette date. Le certificat d'Inès était-il valide **ce jour-là**, et pas encore révoqué ? Alors la signature compte. On ne demande plus « est-il valide aujourd'hui ? », mais « l'était-il à ce moment ? ». Voilà pourquoi il faut aussi garder les listes de révocation de l'époque.
+
+C'est ainsi que l'on signe les logiciels. Un éditeur qui oublie l'horodatage ne s'aperçoit de rien le jour même. Il s'en aperçoit le matin où son certificat expire, quand tous les programmes d'installation qu'il a livrés deviennent suspects d'un seul coup.
 
 ::: info
 Le certificat du témoin finit par expirer, lui aussi. Les archives de longue durée se font donc **re-dater** tous les quelques années, avant la fin, avec des algorithmes récents : un jeton qui protège le document *et* le jeton précédent. Comme un vernis que l'on repasse.

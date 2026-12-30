@@ -56,14 +56,14 @@ Regardez la dernière ligne. Il suffit de supposer que Merisier grandira en inve
 
 ### Interroger le résultat
 
-**1. La valeur terminale est-elle raisonnable ?** Elle représente l'essentiel. Vérifions-la autrement : divisée par l'EBITDA de l'année 5, quel multiple donne-t-elle ? S'il est de 20 alors que les voisins sont à 8, il y a un bogue.
+**1. La valeur terminale est-elle raisonnable ?** Elle représente l'essentiel. Vérifions-la autrement : divisée par l'EBITDA de l'année 5, quel multiple donne-t-elle ? S'il est de 20 alors que les voisins sont à 8, il y a un bogue. Ici, l'EBITDA de l'année 5 est d'environ 53, et la valeur terminale, avant actualisation, d'environ 339 : un multiple de 6,4. C'est un peu moins que les voisins, donc plutôt prudent.
 
 **2. Que croit le marché ?** On garde le modèle, on cherche la croissance qui redonne 24 euros. C'est le **modèle inversé** (*reverse DCF*). Si le prix exige 10 % de croissance pendant quinze ans, la discussion devient concrète : « qui y croit ? ».
 
 **3. À quoi le résultat est-il sensible ?** Un point de marge en moins, toutes les années, retire près de 8 % à l'EBIT. Et le WACC ? On fait bouger **une** hypothèse à la fois (analyse de **sensibilité**), puis plusieurs ensemble (analyse de **scénarios**).
 
 ::: remember
-Une valorisation se présente avec une **fourchette** et ses hypothèses clés. « Entre 16 et 25 euros, selon la marge du vélo cargo » informe. « 20,37 euros » fait semblant.
+Une valorisation se présente avec une **fourchette** et ses hypothèses clés. « Entre 16 et 25 euros, selon la marge du vélo cargo » informe. « 20,83 euros » fait semblant.
 :::
 
 ### Le contrôle qualité

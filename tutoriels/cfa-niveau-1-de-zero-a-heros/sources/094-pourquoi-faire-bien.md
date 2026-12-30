@@ -1,7 +1,7 @@
 # Partie 11 : L'éthique {.part}
 
 ::: part-intro
-Voici la matière la plus lourde de l'examen, avec 15 à 20 % des points, et celle que les candidats négligent le plus : « c'est du bon sens ». Non. C'est un **règlement**, avec ses définitions, ses exceptions et ses pièges. Jeanne Albarède en est la gardienne chez Cormorant. Elle ne fait jamais la morale. Elle pose une question, toujours la même : « Et si cela paraissait demain dans le journal ? »
+Voici 10 à 15 % des points de l'examen, et la matière que les candidats négligent le plus : « c'est du bon sens ». Non. C'est un **règlement**, avec ses définitions, ses exceptions et ses pièges. Jeanne Albarède en est la gardienne chez Cormoran. Elle ne fait jamais la morale. Elle pose une question, toujours la même : « Et si cela paraissait demain dans le journal ? »
 :::
 
 ## Pourquoi faire bien quand personne ne regarde ?

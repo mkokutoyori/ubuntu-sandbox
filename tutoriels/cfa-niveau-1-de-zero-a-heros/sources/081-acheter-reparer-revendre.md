@@ -11,6 +11,10 @@ Exemple. Achat à 7 fois un EBITDA de 25 : 175, dont 120 de dette et 55 de capit
 
 D'où vient le gain ? De l'amélioration (EBITDA +5, donc +35) et du remboursement de dette (+30). L'entreprise n'a gagné que 20 % de valeur ; le capital, plus du double. Magie du levier, dans le bon sens.
 
+Et si l'histoire tourne mal ? L'EBITDA recule à 20, la dette n'a baissé qu'à 110, et les acheteurs, inquiets, ne paient plus que 6 fois. L'entreprise vaut 120, et il reste 120 − 110 = **10** pour un capital de 55. MOIC : {{= 10/55 ; 2}}. L'entreprise a perdu {{= (1-120/175)*100 ; 0}} % de sa valeur, les propriétaires {{= (1-10/55)*100 ; 0}} %. Le levier est un amplificateur : il ne choisit pas le morceau que l'on joue.
+
+Voilà pourquoi la cible idéale est **ennuyeuse** : des emballages, des ascenseurs, des laboratoires d'analyses. On ne cherche pas la croissance spectaculaire, on cherche des flux assez réguliers pour payer la banque chaque trimestre, même en année moyenne.
+
 **Le capital-risque** (*venture capital*). On finance des entreprises jeunes, par étapes :
 
 | Étape | L'entreprise a… |
@@ -22,6 +26,8 @@ D'où vient le gain ? De l'amélioration (EBITDA +5, donc +35) et du rembourseme
 | ***Mezzanine*** | la bourse en vue |
 
 La plupart échouent ; une paie pour toutes. La loi de puissance que vous connaissez par les dépôts GitHub.
+
+Faisons le compte d'un fonds qui place 10 millions dans dix jeunes pousses, un million chacune. Six ferment : 0. Trois rendent leur mise ou un peu plus : 4 en tout. La dixième multiplie par 30. Total : 34, soit un MOIC de 3,4. Retirez la dixième : 4 pour 10 investis, un désastre. Manquer la bonne entreprise coûte donc bien plus cher que d'en financer six mauvaises.
 
 **Le capital de croissance** (*growth equity*, *minority equity*) : une part minoritaire d'une entreprise déjà rentable, pour l'aider à grandir.
 

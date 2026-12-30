@@ -48,6 +48,10 @@ Le **contrat d'émission** (*bond indenture*) est la loi entre les parties. Un *
 
 Elles prennent deux formes : de **maintien** (*maintenance* : dette ÷ EBITDA toujours inférieure à 4, testé chaque trimestre) ou d'**exercice** (*incurrence* : interdit seulement au moment d'une action, par exemple emprunter encore).
 
+Voyons la première à l'œuvre. Merisier a 80 de dettes et un EBITDA de 35 : son ratio est de 2,3. La limite est de 4. Tant que l'EBITDA reste au-dessus de 80 ÷ 4 = **20**, tout va bien. Il peut donc chuter de 43 % avant l'alarme. S'il tombe à 18, le ratio passe à 4,4 : l'entreprise paie toujours ses coupons, à l'heure, et pourtant elle a rompu son contrat. Le prêteur peut alors exiger une renégociation : un taux plus haut, une garantie, une vente d'actifs. Voilà l'utilité de la clause. Elle fait sonner l'alerte **avant** l'incendie, quand il reste quelque chose à sauver.
+
+Avec une clause d'exercice, le même EBITDA de 18 ne déclencherait rien. L'entreprise n'aurait simplement plus le droit d'emprunter davantage. La première surveille un état en continu, la seconde contrôle une opération au moment où on la lance.
+
 ::: question
 Pourquoi le prêteur ne met-il pas cinquante interdictions ?
 :::

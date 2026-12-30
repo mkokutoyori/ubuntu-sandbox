@@ -1,8 +1,8 @@
 ## Un robot au guichet
 
-Au chapitre 14, un certificat demandait trois humains : Inès qui prépare la demande, vous qui décrochez le téléphone pour vérifier, Blanche qui valide. Une demi-heure, deux fois par an. Supportable.
+Au chapitre 14, un certificat demandait deux humains : Inès, qui prépare la demande, et vous, qui la relisez, décrochez le téléphone pour vérifier, puis signez. Une demi-heure, six fois par an pour un certificat de quatre-vingt-dix jours renouvelé à temps. Supportable.
 
-Maintenant, comptez avec des certificats de trente jours, sur vingt serveurs. Deux cent quarante fois par an. Vous allez bâcler la vérification au bout de la troisième semaine, et c'est humain.
+Maintenant, comptez avec des certificats de trente jours, sur vingt serveurs. Au moins deux cent quarante fois par an. Vous allez bâcler la vérification au bout de la troisième semaine, et c'est humain.
 
 Il faut donc un robot. Fabriquer une clé, envoyer une demande, installer le résultat : facile. Mais une question résiste.
 
@@ -49,11 +49,11 @@ root@srv-web:~/robot# url64() { basenc --base64url -w 0 | tr -d =; }
 root@srv-web:~/robot# X=$(openssl pkey -in compte.key -pubout -outform DER | tail -c 64 | head -c 32 | url64)
 root@srv-web:~/robot# Y=$(openssl pkey -in compte.key -pubout -outform DER | tail -c 32 | url64)
 root@srv-web:~/robot# echo "{\"crv\":\"P-256\",\"kty\":\"EC\",\"x\":\"$X\",\"y\":\"$Y\"}" | tr -d '\n' | tee jwk
-{"crv":"P-256","kty":"EC","x":"uSX1fyhUgd_DG9iyD8VgKpJD7EQrBzMSYEHxi5r6wTQ","y":"zQZGeObhjBhpmONgFdMQJ2w0BPSakJo02HquvseYVPY"}
+{"crv":"P-256","kty":"EC","x":"xiU_HXOpM3lZCXM8o8ZFYcWsO0GA5vQasV09NBY_MFQ","y":"jKd6DE85R_rGWepnRFmTwwKlpgoTkIQB3e-xPM5jgcs"}
 root@srv-web:~/robot# echo
 root@srv-web:~/robot# openssl dgst -sha256 -binary jwk | url64 > empreinte
 root@srv-web:~/robot# cat empreinte
-fyMu17rChopL3-Z-Cs0YxBpJT80MxfKc7l9Kr14OGEM
+gUONtBJb41eHKkdRLUOWEYXsRVgwFlgBEC0L9Nb-38Y
 ```
 
 Pourquoi tant de manies ? Parce que deux programmes doivent obtenir **la même** empreinte. Un espace de trop, et tout change : vous vous souvenez du chapitre 3.
@@ -63,7 +63,7 @@ Le robot aura aussi une clé SSH, à lui seul :
 ```console
 root@srv-web:~/robot# ssh-keygen -q -t ed25519 -N '' -C robot -f /root/.ssh/robot
 root@srv-web:~/robot# cat /root/.ssh/robot.pub
-ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIE/+0u59WH9HohhWgseaGvRKrWJMDMuvYIdMG0zk/skv robot
+ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIEed9OAS0dqzn3vXksPceQgJ+cuJfyzFEdTwnzmZl5+Z robot
 ```
 
 ### Le guichet automatique
@@ -110,9 +110,9 @@ root@srv-ac:~/emettrice# chmod 755 /usr/local/sbin/guichet
 Ce script appartient à `root`, sur le serveur le plus précieux de la maison. Il serait fou d'y ouvrir une session au robot. SSH sait enchaîner une clé à **un seul** programme :
 
 ```console
-root@srv-ac:~/emettrice# echo 'restrict,command="/usr/local/sbin/guichet fyMu17rChopL3-Z-Cs0YxBpJT80MxfKc7l9Kr14OGEM" ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIE/+0u59WH9HohhWgseaGvRKrWJMDMuvYIdMG0zk/skv robot' >> /root/.ssh/authorized_keys
+root@srv-ac:~/emettrice# echo 'restrict,command="/usr/local/sbin/guichet gUONtBJb41eHKkdRLUOWEYXsRVgwFlgBEC0L9Nb-38Y" ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIEed9OAS0dqzn3vXksPceQgJ+cuJfyzFEdTwnzmZl5+Z robot' >> /root/.ssh/authorized_keys
 root@srv-ac:~/emettrice# tail -n 1 /root/.ssh/authorized_keys | cut -c 1-90
-restrict,command="/usr/local/sbin/guichet fyMu17rChopL3-Z-Cs0YxBpJT80MxfKc7l9Kr14OGEM" ssh
+restrict,command="/usr/local/sbin/guichet gUONtBJb41eHKkdRLUOWEYXsRVgwFlgBEC0L9Nb-38Y" ssh
 ```
 
 `restrict` retire tout (terminal, tunnels, transferts), et `command=` impose le programme : quoi que le robot demande, c'est le guichet qui démarre, et il lit la demande dans `SSH_ORIGINAL_COMMAND`. Essayons d'abuser :
@@ -162,7 +162,7 @@ Demandons un défi, et sautons l'étape de la vitrine :
 root@srv-web:~/robot# guichet() { ssh -i /root/.ssh/robot root@srv-ac.combelune.example "$@"; }
 root@srv-web:~/robot# JETON=$(guichet defi boutique.combelune.example)
 root@srv-web:~/robot# echo $JETON
-a8f1db0c8c5409cf05319bb67318051a
+c84241da99b7f007cea9216c0048dca3
 root@srv-web:~/robot# openssl req -new -key /etc/nginx/tls/boutique.key -subj '/C=FR/O=Fruitiere de Combelune/CN=boutique.combelune.example' -addext subjectAltName=DNS:boutique.combelune.example -out demande.csr
 root@srv-web:~/robot# guichet signer boutique.combelune.example < demande.csr
 refus : defi non releve
@@ -177,13 +177,13 @@ root@srv-web:~/robot# umask 022
 root@srv-web:~/robot# JETON=$(guichet defi boutique.combelune.example)
 root@srv-web:~/robot# printf %s "$JETON.$(cat empreinte)" > /var/www/defis/.well-known/acme-challenge/$JETON
 root@srv-web:~/robot# curl -s http://boutique.combelune.example/.well-known/acme-challenge/$JETON; echo
-ec830f157af0fa29868dcc079f99f43e.fyMu17rChopL3-Z-Cs0YxBpJT80MxfKc7l9Kr14OGEM
+b06b4e63d934368a9c87c3eb57aeaea1.gUONtBJb41eHKkdRLUOWEYXsRVgwFlgBEC0L9Nb-38Y
 root@srv-web:~/robot# guichet signer boutique.combelune.example < demande.csr > essai.crt
 root@srv-web:~/robot# rm /var/www/defis/.well-known/acme-challenge/$JETON
 root@srv-web:~/robot# openssl x509 -in essai.crt -noout -subject -startdate -enddate
 subject=C = FR, O = Fruitiere de Combelune, CN = boutique.combelune.example
-notBefore=Jan  5 17:07:25 2027 GMT
-notAfter=Feb  4 17:07:25 2027 GMT
+notBefore=Jan  5 17:07:26 2027 GMT
+notAfter=Feb  4 17:07:26 2027 GMT
 root@srv-web:~/robot# umask 077
 ```
 

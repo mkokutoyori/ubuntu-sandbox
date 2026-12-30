@@ -40,11 +40,12 @@ Remplacez les noms de fichiers par les vôtres. Le numéro renvoie au chapitre o
 | Je veux… | Commande | Ch. |
 |---|---|---|
 | vérifier une chaîne | `openssl verify -CAfile racine.crt -untrusted e.crt c.crt` | 27 |
-| avec le nom | ajouter `-verify_hostname boutique.exemple` | 17 |
+| avec le nom | ajouter `-verify_hostname boutique.combelune.example` | 17 |
 | avec les listes | ajouter `-crl_check_all -CRLfile listes.pem` | 23 |
-| la clé va-t-elle avec le certificat ? | comparer `openssl pkey -in c.key -pubout` et `openssl x509 -in c.crt -noout -pubkey` | 22 |
+| la clé va-t-elle avec le certificat ? | comparer `openssl pkey -in c.key -pubout` et `openssl x509 -in c.crt -noout -pubkey` | 10 |
 | révoquer | `openssl ca -config ac.cnf -revoke c.crt -crl_reason keyCompromise` | 23 |
 | publier la liste | `openssl ca -config ac.cnf -gencrl -out l.crl` | 23 |
+| la liste est-elle bien signée ? | `openssl crl -in l.crl -noout -CAfile e.crt`, et **lire** `verify OK` : le code de retour vaut 0 même en cas d'échec | 23 |
 | demander à OCSP | `openssl ocsp -issuer e.crt -cert c.crt -url http://…` | 24 |
 
 ### Sous Windows
@@ -52,7 +53,8 @@ Remplacez les noms de fichiers par les vôtres. Le numéro renvoie au chapitre o
 | Je veux… | Commande | Ch. |
 |---|---|---|
 | lister un magasin | `Get-ChildItem Cert:\LocalMachine\Root` | 16 |
-| ajouter une racine | `certutil -addstore Root racine.crt` | 16 |
+| ajouter une racine | `Import-Certificate -FilePath racine.crt -CertStoreLocation Cert:\LocalMachine\Root` | 16 |
+| la même chose, sans PowerShell | `certutil -addstore Root racine.crt` | 34 |
 | bannir une autorité | `certutil -addstore Disallowed e.crt` | 43 |
 | demander, soumettre, ranger | `certreq -new`, `-submit`, `-accept` | 34 |
 

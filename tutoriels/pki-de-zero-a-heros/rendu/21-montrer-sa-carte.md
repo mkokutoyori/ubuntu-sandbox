@@ -34,10 +34,10 @@ Le métier est `TLS Web Client Authentication`. Cette carte ouvre des portes, el
 
 ```console
 root@pc-admin:~/atelier# scp root@srv-ac:/root/emettrice/anselme-tls.crt root@srv-ac:/root/emettrice/chaine.pem .
-anselme-tls.crt                              100% 1123     1.1KB/s   00:00
-chaine.pem                                   100% 1811     1.8KB/s   00:00
+anselme-tls.crt                              100% 1119     1.1KB/s   00:00
+chaine.pem                                   100% 1807     1.8KB/s   00:00
 root@pc-admin:~/atelier# scp chaine.pem root@srv-web:/etc/nginx/tls/chaine-clients.pem
-chaine.pem                                   100% 1811     1.8KB/s   00:00
+chaine.pem                                   100% 1807     1.8KB/s   00:00
 ```
 
 La carte revient chez vous, et la **chaîne des autorités** part vers `SRV-WEB` : le portier doit savoir quelles cartes il accepte.

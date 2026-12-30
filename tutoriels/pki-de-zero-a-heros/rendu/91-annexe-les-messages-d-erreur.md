@@ -18,6 +18,13 @@ Le message exact est à gauche. Commencez toujours par la colonne du milieu : la
 | `invalid CA certificate` | `basicConstraints` | un certificat ordinaire a essayé de signer | 27 |
 | `path length constraint exceeded` | `pathlen` | trop d'autorités dans la chaîne | 28 |
 | `permitted subtree violation` | `nameConstraints` | l'autorité a signé hors de son domaine | 28 |
+| `excluded subtree violation` | `nameConstraints` | le nom ou l'adresse est dans la liste interdite | 28 |
+| `unhandled critical extension` | la liste des extensions, le mot `critical` | une règle obligatoire que ce logiciel ne connaît pas : il refuse, et il a raison | 8 |
+| `certificate signature failure` | a-t-on le bon émetteur ? le fichier est-il intact ? | même nom d'émetteur, mais pas la même clé, ou certificat modifié | 27 |
+| `authority and subject key identifier mismatch` | les deux identifiants de clé | l'émetteur proposé a le bon nom et une autre clé | 27 |
+| `verify failure` | la clé de l'autorité qui a signé la liste | liste ou demande mal signée. Attention, `openssl crl` rend quand même le code 0 | 23 |
+| `bad decrypt` | le mot de passe | mauvaise phrase, ou fichier abîmé | 4 |
+| `data too large for key size` | la taille du fichier | RSA ne chiffre que de petits morceaux : passez par une clé de session | 4 |
 | `key values mismatch` | clé et certificat du même couple ? | mauvais fichier après un renouvellement | 22 |
 | `No required SSL certificate was sent` | l'option `--cert` | le serveur attendait une carte | 21 |
 | `The SSL certificate error` | la chaîne et la liste côté serveur | carte présentée, mais refusée | 21, 26 |

@@ -18,7 +18,7 @@ const REFRESH = [
   'cd /etc/nginx/tls',
   'for nom in emettrice-e2 racine-r1; do',
   '  curl -sf http://pki.combelune.example/$nom.crl | openssl crl -inform DER -out $nom.crl',
-  '  openssl crl -in $nom.crl -noout -CAfile chaine-clients.pem 2> /dev/null',
+  '  openssl crl -in $nom.crl -noout -CAfile chaine-clients.pem 2>&1 | grep -q "verify OK"',
   'done',
   'cat emettrice-e2.crl racine-r1.crl > revoques.pem',
   'nginx -t 2> /dev/null',

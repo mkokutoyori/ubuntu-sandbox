@@ -26,7 +26,7 @@ Quel comité du conseil surveille la qualité des comptes et les relations avec 
 Un détaillant a 20 jours de stock, 5 jours de délai client et 45 jours de délai fournisseur. Que vaut son cycle de conversion ?
 + −20 jours | 20 + 5 − 45 : ses fournisseurs le financent.
 - 70 jours | Le délai fournisseur se retranche.
-- 30 jours | On a oublié d'ajouter les stocks et inversé le délai client.
+- 30 jours | Les signes des stocks et des fournisseurs sont inversés : 45 − 20 + 5.
 
 # F4
 Des clients se mettent à payer en retard. Comment s'appelle cet effet sur la liquidité ?

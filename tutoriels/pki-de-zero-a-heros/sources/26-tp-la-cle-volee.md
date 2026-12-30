@@ -69,7 +69,7 @@ Une révocation que personne ne vérifie n'existe pas. Testez-la **avant** d'en 
 
 ### Troisième geste : que le portier lise la liste
 
-Il faut un script qui va chercher les deux listes, les vérifie, les met bout à bout, et recharge Nginx. Et une ligne dans la configuration :
+Il faut un script qui va chercher les deux listes, les vérifie (en lisant `verify OK`, comme au chapitre 23), les met bout à bout, et recharge Nginx. Et une ligne dans la configuration :
 
 {{step:ch26-prevenir}}
 

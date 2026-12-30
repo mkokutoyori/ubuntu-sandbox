@@ -75,6 +75,8 @@ $$ \pi = \frac{1 + r - R^d}{R^u - R^d} \qquad c_0 = \frac{\pi\,c^u + (1-\pi)\,c^
 
 Un seul pas, c'est grossier. Coupons l'année en n petits pas, et répétons.
 
+Une différence avec l'exemple précédent : on ne choisit plus les cours futurs à la main. On part de la **volatilité**, ici 25 %, et le programme en déduit la taille des sauts. Avec un seul pas, l'action ira à 24 × e^0,25^ = 30,82 ou à 18,69, et non plus à 30 ou 20. L'écart est plus large, le call vaut donc davantage que 2,29 : ne cherchez pas d'erreur.
+
 ```python
 from math import exp, sqrt
 

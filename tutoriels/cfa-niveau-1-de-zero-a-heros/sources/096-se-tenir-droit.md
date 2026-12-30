@@ -39,7 +39,7 @@ Dénoncer à l'extérieur n'est pas exigé par le Code, sauf si la **loi** le de
 
 Vous connaissez la règle : on respecte la licence, on cite la source. Y compris pour un modèle trouvé en ligne, ou un texte produit par une machine : vous en répondez.
 
-> **Cas.** Théo trouve un excellent graphique dans le rapport d'un concurrent, le redessine aux couleurs de Cormorant, et n'en dit rien. **Violation.** Redessiner n'est pas citer.
+> **Cas.** Théo trouve un excellent graphique dans le rapport d'un concurrent, le redessine aux couleurs de Cormoran, et n'en dit rien. **Violation.** Redessiner n'est pas citer.
 
 ### I(D) Inconduite
 
