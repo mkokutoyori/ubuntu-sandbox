@@ -104,7 +104,10 @@ Un modèle de risque se **documente** (pourquoi ces poids ?), se **teste** (les 
 :::
 
 ::: exam-answer
-**Question 2, answers A and D** *(C1)*. Nouveaux clients, nouveaux produits, nouvelle géographie. Le canal de distribution change.
+**Question 2, answers A and D** *(C1)*.
+
+**A** : Nouveaux clients, nouveaux produits, nouvelle géographie.\
+**D** : Le canal de distribution change.
 
 **B** : Sans effet sur le risque.\
 **C** : Cela n'affecte pas l'exposition générale.

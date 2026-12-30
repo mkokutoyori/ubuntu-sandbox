@@ -232,7 +232,10 @@ Lisez aussi celles des questions réussies, surtout quand vous aviez hésité.
 :::
 
 ::: exam-answer
-**Question 24, answers A and C** *(D3)*. On cherche ce qui échappe. On juge leur utilité.
+**Question 24, answers A and C** *(D3)*.
+
+**A** : On cherche ce qui échappe.\
+**C** : On juge leur utilité.
 
 **B** : Tout changement se documente.\
 **D** : C'est le raisonnement que les superviseurs sanctionnent.
@@ -263,7 +266,10 @@ Lisez aussi celles des questions réussies, surtout quand vous aviez hésité.
 :::
 
 ::: exam-answer
-**Question 28, answers C and D** *(A6)*. Le lien et la rémunération émoussent le jugement. L'opacité y est plus fréquente.
+**Question 28, answers C and D** *(A6)*.
+
+**C** : Le lien et la rémunération émoussent le jugement.\
+**D** : L'opacité y est plus fréquente.
 
 **A** : Les espèces y sont rares.\
 **B** : C'est l'inverse.
@@ -534,7 +540,10 @@ Lisez aussi celles des questions réussies, surtout quand vous aviez hésité.
 :::
 
 ::: exam-answer
-**Question 62, answers C and D** *(B5)*. C'est tout l'intérêt de la règle. FAQ 399 de l'OFAC.
+**Question 62, answers C and D** *(B5)*.
+
+**C** : C'est tout l'intérêt de la règle.\
+**D** : FAQ 399 de l'OFAC.
 
 **A** : L'OFAC parle de propriété seulement.\
 **B** : Les participations indirectes comptent.
@@ -549,7 +558,10 @@ Lisez aussi celles des questions réussies, surtout quand vous aviez hésité.
 :::
 
 ::: exam-answer
-**Question 64, answers A and D** *(B3)*. Un État peut choisir un plafond plus bas. « Ou plus » : la nuance compte.
+**Question 64, answers A and D** *(B3)*.
+
+**A** : Un État peut choisir un plafond plus bas.\
+**D** : « Ou plus » : la nuance compte.
 
 **B** : Aucune obligation de ce genre.\
 **C** : Elles sont encadrées, pas interdites.
@@ -612,7 +624,10 @@ Lisez aussi celles des questions réussies, surtout quand vous aviez hésité.
 :::
 
 ::: exam-answer
-**Question 72, answers B and D** *(C8)*. Le cas type. Prévenir par un proche revient au même.
+**Question 72, answers B and D** *(C8)*.
+
+**B** : Le cas type.\
+**D** : Prévenir par un proche revient au même.
 
 **A** : C'est la suite normale de la déclaration.\
 **C** : C'est le canal prévu.
@@ -755,21 +770,30 @@ Lisez aussi celles des questions réussies, surtout quand vous aviez hésité.
 :::
 
 ::: exam-answer
-**Question 90, answers B and D** *(A1)*. L'argent sale cherche un abri, pas un logement. La façade n'a pas besoin de gagner d'argent.
+**Question 90, answers B and D** *(A1)*.
+
+**B** : L'argent sale cherche un abri, pas un logement.\
+**D** : La façade n'a pas besoin de gagner d'argent.
 
 **A** : Les recettes fiscales tendent à baisser.\
 **C** : Ces dépôts peuvent partir du jour au lendemain.
 :::
 
 ::: exam-answer
-**Question 91, answers A and B** *(C3)*. Une base officielle est une source indépendante. Source fiable et indépendante.
+**Question 91, answers A and B** *(C3)*.
+
+**A** : Une base officielle est une source indépendante.\
+**B** : Source fiable et indépendante.
 
 **C** : On ne recueille que la même déclaration.\
 **D** : La source n'est pas indépendante.
 :::
 
 ::: exam-answer
-**Question 92, answers A and D** *(C2)*. Le pilier de la vérification. L'un des piliers.
+**Question 92, answers A and D** *(C2)*.
+
+**A** : Le pilier de la vérification.\
+**D** : L'un des piliers.
 
 **B** : C'est du marketing.\
 **C** : C'est une offre commerciale.
@@ -800,7 +824,10 @@ Lisez aussi celles des questions réussies, surtout quand vous aviez hésité.
 :::
 
 ::: exam-answer
-**Question 96, answers C and D** *(B1)*. Conséquence indirecte, bien réelle. La liste grise, avec un plan d'action.
+**Question 96, answers C and D** *(B1)*.
+
+**C** : Conséquence indirecte, bien réelle.\
+**D** : La liste grise, avec un plan d'action.
 
 **A** : Le GAFI n'inflige pas d'amende.\
 **B** : Le GAFI ne légifère pas.
@@ -943,7 +970,10 @@ Lisez aussi celles des questions réussies, surtout quand vous aviez hésité.
 :::
 
 ::: exam-answer
-**Question 114, answers A and C** *(D4)*. Une page peut disparaître demain. Une seule source peut se tromper.
+**Question 114, answers A and C** *(D4)*.
+
+**A** : Une page peut disparaître demain.\
+**C** : Une seule source peut se tromper.
 
 **B** : On n'altère pas une pièce.\
 **D** : L'anonymat affaiblit la fiabilité.

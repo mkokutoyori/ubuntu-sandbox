@@ -29,9 +29,9 @@ Des propositions de loi veulent tripler le seuil du CTR, à 30 000 dollars. Fin 
 
 ### Le USA PATRIOT Act
 
-Voté quarante-cinq jours après le 11 septembre 2001, son titre III renforce le BSA. Les numéros d'articles sont du pain bénit pour un examinateur :
+Voté quarante-cinq jours après le 11 septembre 2001, son titre III renforce le BSA.
 
-Après les attentats, une question a hanté Washington : comment l'argent avait-il pu circuler sous les yeux de tout le monde ? On a découvert des banques étrangères dont on ne savait rien, des services qui possédaient chacun un morceau de l'histoire et n'avaient pas le droit de se parler. Chaque article répond à l'un de ces trous :
+Après les attentats, une question a hanté Washington : comment l'argent avait-il pu circuler sous les yeux de tout le monde ? On a découvert des banques étrangères dont on ne savait rien, des services qui possédaient chacun un morceau de l'histoire et n'avaient pas le droit de se parler. Chaque article répond à l'un de ces trous. Retenez les numéros : l'examinateur les adore.
 
 | Article | Contenu |
 |:-:|---|

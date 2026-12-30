@@ -23,12 +23,15 @@ function renderQuestion(question: ExamQuestion, number: string, labels: ExamLabe
 
 function renderAnswer(question: ExamQuestion, number: string, labels: ExamLabels): string {
   const reference = question.reference === '' ? question.topic : `${question.topic}, ${question.reference}`;
-  const right = question.options.filter((option) => option.correct).map((option) => option.rationale).join(' ');
-  const wrong = question.options
-    .map((option, index) => ({ option, letter: OPTION_LETTERS[index] }))
-    .filter(({ option }) => !option.correct)
-    .map(({ option, letter }) => `**${letter}** : ${option.rationale}`);
-  return `::: exam-answer\n**${labels.question}${number}, ${hasSeveralAnswers(question) ? labels.answers : labels.answer} ${correctLetters(question).join(` ${labels.and} `)}** *(${reference})*. ${right}\n\n${wrong.join('\\\n')}\n:::`;
+  const several = hasSeveralAnswers(question);
+  const lettered = question.options.map((option, index) => ({ option, letter: OPTION_LETTERS[index] }));
+  const explained = (correct: boolean): string => lettered
+    .filter(({ option }) => option.correct === correct)
+    .map(({ option, letter }) => `**${letter}** : ${option.rationale}`)
+    .join('\\\n');
+  const right = several ? `\n\n${explained(true)}` : ` ${question.options.find((option) => option.correct)?.rationale}`;
+  const letters = correctLetters(question).join(` ${labels.and} `);
+  return `::: exam-answer\n**${labels.question}${number}, ${several ? labels.answers : labels.answer} ${letters}** *(${reference})*.${right}\n\n${explained(false)}\n:::`;
 }
 
 const KEY_COLUMNS = 10;

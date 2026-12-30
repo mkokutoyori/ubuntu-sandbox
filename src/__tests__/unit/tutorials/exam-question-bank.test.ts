@@ -27,7 +27,8 @@ describe('the question bank of the exam books', () => {
   it('prints every right letter with its reason', () => {
     const rendered = renderExamDirectives('{{drill-en:bank}}\n\n{{key-en:bank}}', () => TWO_ANSWERS);
     expect(rendered).toMatch(/answers [A-D] and [A-D]\*\*/);
-    expect(rendered).toMatch(/\*\(A1\)\*\. (first reason\. second reason\.|second reason\. first reason\.)/);
+    expect(rendered).toMatch(/\*\*[A-D]\*\* : first reason\./);
+    expect(rendered).toMatch(/\*\*[A-D]\*\* : second reason\./);
     expect(rendered).toMatch(/1 \*\*[A-D], [A-D]\*\*/);
   });
 });

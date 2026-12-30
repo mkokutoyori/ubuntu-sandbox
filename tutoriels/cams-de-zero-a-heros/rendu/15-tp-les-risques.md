@@ -260,7 +260,10 @@ Quatre chapitres en un seul dossier. En vrai aussi, c'est ainsi que cela se pré
 :::
 
 ::: exam-answer
-**Question 8, answers C and D** *(A4)*. Maquillage de navire classique. La date et la croissance suggèrent un détour.
+**Question 8, answers C and D** *(A4)*.
+
+**C** : Maquillage de navire classique.\
+**D** : La date et la croissance suggèrent un détour.
 
 **A** : Changement normal, facile à vérifier.\
 **B** : Demande banale.
@@ -347,7 +350,10 @@ Quatre chapitres en un seul dossier. En vrai aussi, c'est ainsi que cela se pré
 :::
 
 ::: exam-answer
-**Question 19, answers B and C** *(A11)*. La société cache la personne physique. L'immobilier est un terrain classique d'intégration.
+**Question 19, answers B and C** *(A11)*.
+
+**B** : La société cache la personne physique.\
+**C** : L'immobilier est un terrain classique d'intégration.
 
 **A** : Aucun titre coté.\
 **D** : Aucun dépôt fractionné n'est décrit.

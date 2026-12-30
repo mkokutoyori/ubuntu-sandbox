@@ -96,7 +96,10 @@ Sani Abacha a dirigé le Nigeria de 1993 à 1998. Des milliards de dollars publi
 :::
 
 ::: exam-answer
-**Question 2, answers A and C** *(A6)*. L'accord de la direction est explicitement demandé. La qualité des contrôles de la cliente est au cœur de la décision.
+**Question 2, answers A and C** *(A6)*.
+
+**A** : L'accord de la direction est explicitement demandé.\
+**C** : La qualité des contrôles de la cliente est au cœur de la décision.
 
 **B** : Le GAFI a précisé que ce n'est pas exigé de façon générale.\
 **D** : Aucune garantie de ce type n'est prévue.

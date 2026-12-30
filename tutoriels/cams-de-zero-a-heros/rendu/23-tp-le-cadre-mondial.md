@@ -153,7 +153,10 @@ Vous en avez huit sur huit ? Allez-y.
 ### Correction !
 
 ::: exam-answer
-**Question 1, answers A and D** *(B1)*. C'est sa mission première. Les pays sont évalués par leurs pairs.
+**Question 1, answers A and D** *(B1)*.
+
+**A** : C'est sa mission première.\
+**D** : Les pays sont évalués par leurs pairs.
 
 **B** : Les amendes viennent des autorités nationales.\
 **C** : C'est le rôle des CRF et de la police.

@@ -8,9 +8,7 @@ Un silence. Samir ferme la porte.
 
 La lutte contre le blanchiment demande de **collecter et partager**. La protection des données demande de **limiter et protéger**. Les deux ont raison.
 
-Le **RGPD** européen (*GDPR*), et ses cousins, posent quelques principes :
-
-Mettez-vous une minute à la place du client. La banque connaît son salaire, ses achats, ses médecins, ses dons. Il a accepté cela pour avoir un compte, pas pour que tout circule. La loi pose donc des limites, y compris à ceux qui agissent pour une bonne cause.
+Mettez-vous une minute à la place du client. La banque connaît son salaire, ses achats, ses médecins, ses dons. Il a accepté cela pour avoir un compte, pas pour que tout circule. La loi pose donc des limites, y compris à ceux qui agissent pour une bonne cause. En Europe, c'est le **RGPD** (*GDPR*), et beaucoup de pays ont adopté un texte cousin. Ses principes :
 
 | Principe | En pratique |
 |---|---|

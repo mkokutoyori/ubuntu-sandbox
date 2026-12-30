@@ -127,7 +127,10 @@ Lucas range deux surligneurs sur trois. C'est un début.
 :::
 
 ::: exam-answer
-**Question 2, answers A and D** *(C8)*. Un soupçon n'est pas une preuve. « First » porte sur l'ordre, « best » sur la qualité.
+**Question 2, answers A and D** *(C8)*.
+
+**A** : Un soupçon n'est pas une preuve.\
+**D** : « First » porte sur l'ordre, « best » sur la qualité.
 
 **B** : L'indépendance prime sur le chiffre d'affaires.\
 **C** : La longueur ne prouve rien.

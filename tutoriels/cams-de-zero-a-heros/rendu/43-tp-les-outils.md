@@ -175,7 +175,10 @@ Seize questions, **28 minutes**. Le piège de ce domaine, surtout si vous êtes 
 :::
 
 ::: exam-answer
-**Question 4, answers B and D** *(D2)*. Une liste ancienne ne protège pas. On vérifie qu'il voit à travers les déguisements.
+**Question 4, answers B and D** *(D2)*.
+
+**B** : Une liste ancienne ne protège pas.\
+**D** : On vérifie qu'il voit à travers les déguisements.
 
 **A** : La moindre variante passerait.\
 **C** : Une désignation peut survenir demain.

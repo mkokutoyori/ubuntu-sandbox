@@ -189,7 +189,10 @@ Un conseil avant de partir. Pour chaque question, cherchez d'abord **où l'on en
 ### Correction !
 
 ::: exam-answer
-**Question 1, answers B and C** *(C1)*. Ce que le client peut faire avec l'outil. Pays de résidence, d'activité, de contrepartie.
+**Question 1, answers B and C** *(C1)*.
+
+**B** : Ce que le client peut faire avec l'outil.\
+**C** : Pays de résidence, d'activité, de contrepartie.
 
 **A** : Un coût interne ne dit rien du client.\
 **D** : Aucun rapport avec le risque.
@@ -324,7 +327,10 @@ Un conseil avant de partir. Pour chaque question, cherchez d'abord **où l'on en
 :::
 
 ::: exam-answer
-**Question 18, answers B and C** *(C9)*. C'est le cœur de la déclaration. Des faits exacts et exploitables.
+**Question 18, answers B and C** *(C9)*.
+
+**B** : C'est le cœur de la déclaration.\
+**C** : Des faits exacts et exploitables.
 
 **A** : C'est au tribunal de le dire.\
 **D** : Un jugement moral n'aide personne.

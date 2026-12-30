@@ -91,7 +91,10 @@ L'argent volé peut aussi revenir : c'est le **recouvrement des avoirs** (*asset
 :::
 
 ::: exam-answer
-**Question 2, answers B and D** *(C10)*. On répond exactement à la demande. L'assignation est une information utile.
+**Question 2, answers B and D** *(C10)*.
+
+**B** : On répond exactement à la demande.\
+**D** : L'assignation est une information utile.
 
 **A** : Une assignation ne prouve rien.\
 **C** : La démarche est confidentielle.

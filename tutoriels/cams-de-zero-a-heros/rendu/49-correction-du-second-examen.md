@@ -55,7 +55,10 @@ Comparez avec le premier, domaine par domaine. Un total identique peut cacher un
 :::
 
 ::: exam-answer
-**Question 4, answers C and D** *(A9)*. Des changements répétés cachent souvent un ajustement de façade. Aucun lien avec l'activité.
+**Question 4, answers C and D** *(A9)*.
+
+**C** : Des changements répétés cachent souvent un ajustement de façade.\
+**D** : Aucun lien avec l'activité.
 
 **A** : Itinéraire logique.\
 **B** : C'est ce qu'on attend.
@@ -86,7 +89,10 @@ Comparez avec le premier, domaine par domaine. Un total identique peut cacher un
 :::
 
 ::: exam-answer
-**Question 8, answers A and C** *(C1)*. On réduit l'exposition. On réduit ce qui reste.
+**Question 8, answers A and C** *(C1)*.
+
+**A** : On réduit l'exposition.\
+**C** : On réduit ce qui reste.
 
 **B** : On cesserait de le voir, pas de le subir.\
 **D** : Changer le mot ne change pas la chose.
@@ -133,7 +139,10 @@ Comparez avec le premier, domaine par domaine. Un total identique peut cacher un
 :::
 
 ::: exam-answer
-**Question 14, answers C and D** *(A7)*. Fausses identités en série. L'entrée des espèces échappe au contrôle.
+**Question 14, answers C and D** *(A7)*.
+
+**C** : Fausses identités en série.\
+**D** : L'entrée des espèces échappe au contrôle.
 
 **A** : La trace aide l'enquête.\
 **B** : C'est une mesure d'atténuation.
@@ -180,7 +189,10 @@ Comparez avec le premier, domaine par domaine. Un total identique peut cacher un
 :::
 
 ::: exam-answer
-**Question 20, answers B and C** *(B5)*. La citoyenneté suit la personne. Une succursale étrangère d'une société américaine en fait partie.
+**Question 20, answers B and C** *(B5)*.
+
+**B** : La citoyenneté suit la personne.\
+**C** : Une succursale étrangère d'une société américaine en fait partie.
 
 **A** : Une visite passée ne suffit pas.\
 **D** : Aucun rattachement.
@@ -203,7 +215,10 @@ Comparez avec le premier, domaine par domaine. Un total identique peut cacher un
 :::
 
 ::: exam-answer
-**Question 23, answers B and D** *(C3)*. On vérifie de nouveau. Le cas de base.
+**Question 23, answers B and D** *(C3)*.
+
+**B** : On vérifie de nouveau.\
+**D** : Le cas de base.
 
 **A** : Aucun client en cause.\
 **C** : Service courant.
@@ -290,7 +305,10 @@ Comparez avec le premier, domaine par domaine. Un total identique peut cacher un
 :::
 
 ::: exam-answer
-**Question 34, answers A and C** *(C8)*. On déclare un soupçon, pas une certitude. La bonne foi est la condition.
+**Question 34, answers A and C** *(C8)*.
+
+**A** : On déclare un soupçon, pas une certitude.\
+**C** : La bonne foi est la condition.
 
 **B** : Ce n'est pas le bon canal.\
 **D** : Prévenir le client reste une infraction.
@@ -305,7 +323,10 @@ Comparez avec le premier, domaine par domaine. Un total identique peut cacher un
 :::
 
 ::: exam-answer
-**Question 36, answers A and D** *(C9)*. La décision n'est pas défendable. Signe d'un traitement sans analyse.
+**Question 36, answers A and D** *(C9)*.
+
+**A** : La décision n'est pas défendable.\
+**D** : Signe d'un traitement sans analyse.
 
 **B** : Un second regard est une bonne pratique.\
 **C** : C'est une bonne pratique.
@@ -392,7 +413,10 @@ Comparez avec le premier, domaine par domaine. Un total identique peut cacher un
 :::
 
 ::: exam-answer
-**Question 47, answers A and C** *(C12)*. Qualité attendue et sécurité. Vérifier suppose un droit.
+**Question 47, answers A and C** *(C12)*.
+
+**A** : Qualité attendue et sécurité.\
+**C** : Vérifier suppose un droit.
 
 **B** : Impossible.\
 **D** : Absurde.
@@ -431,7 +455,10 @@ Comparez avec le premier, domaine par domaine. Un total identique peut cacher un
 :::
 
 ::: exam-answer
-**Question 52, answers B and C** *(A1)*. Le blanchiment s'ajoute au premier crime. C'est la définition.
+**Question 52, answers B and C** *(A1)*.
+
+**B** : Le blanchiment s'ajoute au premier crime.\
+**C** : C'est la définition.
 
 **A** : N'importe quel auteur est concerné.\
 **D** : Il faut toujours une infraction d'origine.
@@ -502,7 +529,10 @@ Comparez avec le premier, domaine par domaine. Un total identique peut cacher un
 :::
 
 ::: exam-answer
-**Question 61, answers B and D** *(A10)*. Des prête-noms. La complexité inutile sert à cacher.
+**Question 61, answers B and D** *(A10)*.
+
+**B** : Des prête-noms.\
+**D** : La complexité inutile sert à cacher.
 
 **A** : Transparence ordinaire.\
 **C** : Conduite normale.
@@ -557,7 +587,10 @@ Comparez avec le premier, domaine par domaine. Un total identique peut cacher un
 :::
 
 ::: exam-answer
-**Question 68, answers B and C** *(B4)*. Avec protection, sous conditions. Obligatoire.
+**Question 68, answers B and C** *(B4)*.
+
+**B** : Avec protection, sous conditions.\
+**C** : Obligatoire.
 
 **A** : Rien à voir.\
 **D** : Ce serait l'alerter.
@@ -572,7 +605,10 @@ Comparez avec le premier, domaine par domaine. Un total identique peut cacher un
 :::
 
 ::: exam-answer
-**Question 70, answers A and C** *(D5)*. L'identité ne dit pas pourquoi. La vigilance continue.
+**Question 70, answers A and C** *(D5)*.
+
+**A** : L'identité ne dit pas pourquoi.\
+**C** : La vigilance continue.
 
 **B** : Inutile.\
 **D** : Sans objet ici.
@@ -587,21 +623,30 @@ Comparez avec le premier, domaine par domaine. Un total identique peut cacher un
 :::
 
 ::: exam-answer
-**Question 72, answers A and B** *(B1)*. Le cœur de la vigilance. La vigilance se poursuit pendant toute la relation.
+**Question 72, answers A and B** *(B1)*.
+
+**A** : Le cœur de la vigilance.\
+**B** : La vigilance se poursuit pendant toute la relation.
 
 **C** : C'est la loi nationale.\
 **D** : C'est Bâle.
 :::
 
 ::: exam-answer
-**Question 73, answers A and D** *(C2)*. L'arriéré est le meilleur indicateur. Un poste clé reste vide.
+**Question 73, answers A and D** *(C2)*.
+
+**A** : L'arriéré est le meilleur indicateur.\
+**D** : Un poste clé reste vide.
 
 **B** : Signe de bonne gouvernance.\
 **C** : Signe de moyens suffisants.
 :::
 
 ::: exam-answer
-**Question 74, answers A and D** *(B2)*. Organisme intergouvernemental. Banques centrales et superviseurs.
+**Question 74, answers A and D** *(B2)*.
+
+**A** : Organisme intergouvernemental.\
+**D** : Banques centrales et superviseurs.
 
 **B** : Une association professionnelle.\
 **C** : Des banques privées.
@@ -648,7 +693,10 @@ Comparez avec le premier, domaine par domaine. Un total identique peut cacher un
 :::
 
 ::: exam-answer
-**Question 80, answers A and C** *(A5)*. Un même opérateur derrière plusieurs mules. L'argent ne fait que passer.
+**Question 80, answers A and C** *(A5)*.
+
+**A** : Un même opérateur derrière plusieurs mules.\
+**C** : L'argent ne fait que passer.
 
 **B** : Une vie normale.\
 **D** : Rien de suspect.
@@ -695,14 +743,20 @@ Comparez avec le premier, domaine par domaine. Un total identique peut cacher un
 :::
 
 ::: exam-answer
-**Question 86, answers B and C** *(C4)*. Une preuve, pas une affirmation. Un suivi plus serré.
+**Question 86, answers B and C** *(C4)*.
+
+**B** : Une preuve, pas une affirmation.\
+**C** : Un suivi plus serré.
 
 **A** : La direction doit approuver.\
 **D** : C'est l'inverse.
 :::
 
 ::: exam-answer
-**Question 87, answers C and D** *(B3)*. Visés depuis longtemps. Pleinement visés par le règlement de 2024.
+**Question 87, answers C and D** *(B3)*.
+
+**C** : Visés depuis longtemps.\
+**D** : Pleinement visés par le règlement de 2024.
 
 **A** : Un particulier n'est pas assujetti.\
 **B** : Hors du champ.
@@ -773,7 +827,10 @@ Comparez avec le premier, domaine par domaine. Un total identique peut cacher un
 :::
 
 ::: exam-answer
-**Question 96, answers C and D** *(A3)*. Rupture nette avec ses habitudes. L'escroc dirige l'opération à distance.
+**Question 96, answers C and D** *(A3)*.
+
+**C** : Rupture nette avec ses habitudes.\
+**D** : L'escroc dirige l'opération à distance.
 
 **A** : Habitude stable.\
 **B** : Demande bien compréhensible.
@@ -812,7 +869,10 @@ Comparez avec le premier, domaine par domaine. Un total identique peut cacher un
 :::
 
 ::: exam-answer
-**Question 101, answers A and D** *(D4)*. Un numéro personnel se partage peu. Lien rare et technique.
+**Question 101, answers A and D** *(D4)*.
+
+**A** : Un numéro personnel se partage peu.\
+**D** : Lien rare et technique.
 
 **B** : Des millions de personnes.\
 **C** : Tous les clients du pays la partagent.
@@ -851,7 +911,10 @@ Comparez avec le premier, domaine par domaine. Un total identique peut cacher un
 :::
 
 ::: exam-answer
-**Question 106, answers C and D** *(D1)*. Quelqu'un en répond. Prévenir coûte moins que nettoyer.
+**Question 106, answers C and D** *(D1)*.
+
+**C** : Quelqu'un en répond.\
+**D** : Prévenir coûte moins que nettoyer.
 
 **A** : L'incohérence garantie.\
 **B** : Elles ne corrigeraient rien.
@@ -890,7 +953,10 @@ Comparez avec le premier, domaine par domaine. Un total identique peut cacher un
 :::
 
 ::: exam-answer
-**Question 111, answers C and D** *(D3)*. Les scénarios doivent couvrir ses risques. On traduit en règle ce que font les criminels.
+**Question 111, answers C and D** *(D3)*.
+
+**C** : Les scénarios doivent couvrir ses risques.\
+**D** : On traduit en règle ce que font les criminels.
 
 **A** : Aucun pouvoir prédictif.\
 **B** : Sans rapport.
@@ -937,7 +1003,10 @@ Comparez avec le premier, domaine par domaine. Un total identique peut cacher un
 :::
 
 ::: exam-answer
-**Question 117, answers B and D** *(D2)*. Une société non listée peut appartenir à une personne listée. Ils agissent en son nom.
+**Question 117, answers B and D** *(D2)*.
+
+**B** : Une société non listée peut appartenir à une personne listée.\
+**D** : Ils agissent en son nom.
 
 **A** : Sans rapport.\
 **C** : Sans intérêt en l'absence d'autre élément.
