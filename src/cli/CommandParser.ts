@@ -270,16 +270,21 @@ export function keywordMatches(
   node: TreeNode, token: string, table: CommandTable, session: CliSession,
 ): TreeNode[] {
   const lowered = token.toLowerCase();
-  const children = [...node.children.values()];
-  const commencent = children
-    .filter(child => child.keyword?.toLowerCase().startsWith(lowered))
-    .filter(child => subtreeReachable(child, table, session));
+  const abbreviated: TreeNode[] = [];
+  let spelledOut = false;
+  for (const child of node.children.values()) {
+    const keyword = child.keyword?.toLowerCase();
+    if (keyword === undefined || !keyword.startsWith(lowered)) continue;
+    if (keyword !== lowered) {
+      abbreviated.push(child);
+      continue;
+    }
+    if (subtreeReachable(child, table, session)) return [child];
+    spelledOut = true;
+  }
+  if (spelledOut) return [];
 
-  const exact = commencent.find(child => child.keyword?.toLowerCase() === lowered);
-  if (exact) return [exact];
-
-  if (children.some(child => child.keyword?.toLowerCase() === lowered)) return [];
-
+  const commencent = abbreviated.filter(child => subtreeReachable(child, table, session));
   if (commencent.length <= 1) return commencent;
 
   const duMode = commencent.filter(

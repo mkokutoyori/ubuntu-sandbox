@@ -19,6 +19,7 @@
 import { descriptionForKeyword } from './CliKeywordDescriptions';
 import { outsideEveryAnnouncedRange } from '@/cli/ArgumentTypes';
 import { sharedEmptyMap } from '@/lib/sharedEmptyMap';
+import { REMEMBERED_TEXTS, remembering } from '@/network/core/Remembered';
 import {
   type CommandSpec, validateCommandSpec, specIsGreedy, specAppliesTo,
 } from './cli/CommandSpec';
@@ -196,6 +197,7 @@ export type CommandAction = (args: string[], rawLine: string) => string;
 
 const NO_CHILDREN = sharedEmptyMap<string, CommandNode>('a node owns its table before it holds a word');
 const NO_PARAMS: readonly ParamSpec[] = Object.freeze([]);
+const wordsOfPath = remembering((path: string): readonly string[] => path.toLowerCase().split(/\s+/).filter(Boolean), REMEMBERED_TEXTS);
 
 type OptionalField = 'action' | 'greedy' | 'minArgs' | 'hintSuggestions' | '_continuations' | '_autoKeywords';
 const PRUNED_WITH_THE_COMMAND: readonly OptionalField[] = ['action', 'greedy', 'minArgs', 'hintSuggestions'];
@@ -395,19 +397,13 @@ export class CommandTrie {
     // l'elagage, donc un chemin migre reapparaitrait dans le trie.
     this.viderDeclarationsEnAttente();
     for (const path of paths) {
-      const words = path.toLowerCase().split(/\s+/).filter(Boolean);
+      const words = wordsOfPath(path);
       if (words.length === 0) continue;
-      let node = this.root;
-      let missing = false;
-      for (const word of words.slice(0, -1)) {
-        const next = node.children.get(word) ?? this.marqueurSousGlouton(node, word);
-        if (!next) { missing = true; break; }
-        node = next;
+      let target: CommandNode | null | undefined = this.root;
+      for (const word of words) {
+        target = target.children.get(word) ?? this.marqueurSousGlouton(target, word);
+        if (!target) break;
       }
-      if (missing) continue;
-
-      const last = words[words.length - 1];
-      const target = node.children.get(last) ?? this.marqueurSousGlouton(node, last);
       if (!target) continue;
 
       // Elaguer un chemin retire CE chemin, pas ce qui pend dessous.
@@ -1187,6 +1183,24 @@ export class CommandTrie {
       if (child.keyword.toLowerCase().startsWith(firstWordPrefix)) walk(child, [child.keyword]);
     }
     return out;
+  }
+
+  someCommandPath(firstWordPrefix: string, matches: (words: readonly string[]) => boolean): boolean {
+    this.viderDeclarationsEnAttente();
+    const words: string[] = [];
+    const walk = (node: CommandNode): boolean => {
+      words.push(node.keyword.toLowerCase());
+      if (matches(words)) return true;
+      for (const child of node.children.values()) {
+        if (walk(child)) return true;
+      }
+      words.pop();
+      return false;
+    };
+    for (const child of this.root.children.values()) {
+      if (child.keyword.toLowerCase().startsWith(firstWordPrefix) && walk(child)) return true;
+    }
+    return false;
   }
 
   getCompletions(inputBeforeQuestion: string): Array<{ keyword: string; description: string }> {

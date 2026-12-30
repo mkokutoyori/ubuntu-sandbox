@@ -250,16 +250,16 @@ export class CommandTable {
         : this.descendKeyword(node, step);
     }
 
-    this.poser(node, spec, pathText(spec.path));
+    this.poser(node, spec, () => pathText(spec.path));
     this.declarees.push(spec);
   }
 
-  private poser(node: TreeNode, spec: CommandSpec, chemin?: string): void {
+  private poser(node: TreeNode, spec: CommandSpec, chemin?: () => string): void {
     const rival = node.specs.find(
       autre => autre.modes.some(mode => spec.modes.includes(mode)));
     if (rival) {
       if (chemin === undefined) return;
-      throw new DuplicateCommandError(chemin);
+      throw new DuplicateCommandError(chemin());
     }
     if (node.specs === NO_SPECS) node.specs = [spec];
     else node.specs.push(spec);
