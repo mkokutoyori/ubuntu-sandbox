@@ -1,80 +1,85 @@
-## Et si l'on ne me rend rien ?
+## Le risque de crédit
 
-Jusqu'ici, l'emprunteur payait toujours. Voici Rouvière, le fabricant de freins. Ses ventes chutent, son échéance approche. Salomé a deux questions : **quelle probabilité** qu'il ne paie pas ? Et **combien** récupérerait-on ?
+Un fournisseur de freins de Merisier a émis des obligations. Ses ventes baissent, et il doit rembourser l'an prochain. Ses obligations rapportent 2,5 points de plus que celles de l'État. Est-ce assez pour accepter le risque ?
 
-### Les pièces du risque
+Pour répondre, il ne suffit pas de se demander s'il va faire faillite. Il faut aussi se demander combien on récupérerait dans ce cas. Ce chapitre met ces deux questions en chiffres, puis présente les agences qui y répondent pour nous, avec leurs qualités et leurs défauts.
 
-- **Probabilité de défaut** (*probability of default*, POD), par an ;
-- **exposition** (*exposure at default*, EAD) : ce qui est dû ce jour-là ;
-- **taux de recouvrement** (*recovery rate*, RR) ;
-- **perte en cas de défaut** (*loss given default*, LGD) = 1 − RR, en pourcentage.
+### Combien vais-je perdre, en moyenne ?
+
+Supposons que vous possédiez non pas une, mais 1 000 obligations de ce genre, à 1 000 euros chacune. Cela fait un million d'euros. L'expérience passée montre qu'en un an, 3 % des emprunteurs de cette catégorie ne paient pas. Trente obligations feront donc défaut. Sur chacune, on récupère en général 40 % de la somme due, en vendant ce que l'entreprise possède encore. Vous perdez donc 600 euros sur chacune des trente, soit 18 000 euros. Rapporté à votre million, c'est 1,8 %.
+
+Mettons des noms sur ces nombres.
+
+- 3 % est la **probabilité de défaut** (*probability of default*, POD).
+- 40 % est le **taux de recouvrement** (*recovery rate*, RR).
+- 60 %, le reste, est la **perte en cas de défaut** (*loss given default*, LGD) : LGD = 1 − RR.
+- La somme due le jour du défaut est l'**exposition** (*exposure at default*, EAD).
 
 $$ \text{perte attendue} = POD \times LGD $$
 
-Rouvière : POD de 3 %, recouvrement de 40 %. Perte attendue : 3 % × 60 % = **1,8 %** par an.
+3 % × 60 % = **1,8 %** par an. Attention à ce que cela signifie : aucune obligation ne perd 1,8 %. La plupart ne perdent rien, quelques-unes perdent 60 %. La perte **attendue** est une moyenne.
 
-Traduisons en obligations. Vous en détenez 1 000 du même genre, de 1 000 euros chacune, soit un million. En un an, 30 ne paient pas. Sur chacune, vous récupérez 400 euros et vous en perdez 600. Perte totale : 30 × 600 = 18 000 euros, soit bien 1,8 % du million. Aucune obligation n'a perdu 1,8 % : 970 n'ont rien perdu, 30 ont perdu 60 %. La perte **attendue** est une moyenne, pas un événement.
+### Suis-je assez payé ?
 
-Il faut donc que les 970 autres paient assez pour couvrir les 30. C'est le rôle de la **marge de crédit**. Si celle qui est offerte est de 2,5 %, elle fait plus que compenser la perte attendue. De quoi payer aussi l'incertitude et le manque de liquidité.
+La marge offerte est de 2,5 %, la perte attendue de 1,8 %. La différence, 0,7 %, rémunère l'incertitude et la difficulté de revendre. C'est positif, mais pas énorme.
 
-Le risque de crédit ne se limite pas au défaut. L'émetteur peut être **dégradé** (*downgrade risk*, *credit migration*), et sa **marge** peut s'écarter. Vous perdez de l'argent sans qu'il ait manqué un seul paiement.
+On peut poser la question autrement. Quelle probabilité de défaut rendrait la marge tout juste suffisante ? On divise : 2,5 % ÷ 60 % = **4,2 %**. Si vous estimez que le risque est de 3 % par an, vous êtes à peu près payé. Si de mauvaises nouvelles vous font penser à 5 %, vous ne l'êtes plus, et il faut vendre. On ne cherche donc pas à savoir si l'entreprise fera défaut, ce que personne ne peut prédire. On cherche à savoir si l'on est **assez payé pour ce doute**.
 
-Une obligation de duration 7 et convexité 70 voit sa marge monter de 80 points de base : −7 × 0,8 + ½ × 70 × 0,008² × 100 = **−5,38 %**. Mêmes formules, avec la marge à la place du taux.
+### Perdre sans défaut
 
-### D'où vient le danger ?
+On peut perdre de l'argent alors que l'emprunteur paie tout à l'heure. Il suffit que les autres investisseurs s'inquiètent. Ils exigent une marge plus élevée, donc un rendement plus élevé, donc le prix baisse. Cela arrive souvent quand la note de l'emprunteur est abaissée : c'est le **risque de dégradation** (*downgrade risk*, ou *credit migration*).
 
-**De l'emprunteur.** On regardait autrefois les « quatre C » (parfois cinq) : **capacité** à payer, **capital**, **garanties** (*collateral*), **clauses** (*covenants*), et **caractère** de la direction. **Du dehors** : le cycle, le secteur, le pays, la monnaie.
+La perte se calcule avec les outils du chapitre 65 : la marge fait partie du rendement.
 
-Et deux origines à ne pas confondre : ne pas **pouvoir** payer (capacité), ou ne pas **vouloir** (volonté), un cas plutôt réservé aux États.
+Une obligation a une duration de 7 et une convexité de 70. Sa marge augmente de 0,8 point : −7 × 0,8 + ½ × 70 × 0,008² × 100 = **−5,38 %**.
 
-Un ordre de grandeur suffit souvent pour juger. Divisez la marge par la perte en cas de défaut : 2,5 % ÷ 60 % = **4,2 %**. C'est, à peu près, la probabilité de défaut annuelle qui rendrait le prêt tout juste neutre. Salomé estime celle de Rouvière à 3 %. Il lui reste donc un coussin d'un point environ. Si ses doutes la font monter à 5 %, la marge ne paie plus le risque, et elle vend. La question n'est jamais « va-t-il faire défaut ? », mais « suis-je assez payée pour ce doute ? ».
+### D'où peut venir le danger ?
 
-### Les notes
+Un prêteur examine traditionnellement cinq points, connus sous le nom des « cinq C ». La **capacité** : l'emprunteur gagne-t-il assez pour payer ? Le **capital** : a-t-il des réserves ? Les **garanties** (*collateral*) : que peut-on saisir ? Les **clauses** (*covenants*) : que lui interdit le contrat ? Le **caractère** : la direction est-elle honnête et prudente ?
 
-Trois grandes **agences de notation** (*credit rating agencies*) : Moody's, S&P, Fitch.
+Le danger peut aussi venir de l'extérieur : une récession, un secteur en déclin, un pays instable.
 
-| | S&P, Fitch | Moody's |
+Enfin, distinguons celui qui ne **peut** pas payer et celui qui ne **veut** pas. Le second cas concerne surtout les États, que l'on ne peut pas facilement traîner devant un tribunal.
+
+### Les agences de notation
+
+Vous ne pouvez pas analyser vous-même des milliers d'emprunteurs. Des **agences de notation** (*credit rating agencies*) le font et résument leur avis par une note. Les trois plus grandes sont Moody's, S&P et Fitch.
+
+| | S&P et Fitch | Moody's |
 |---|---|---|
-| La meilleure | AAA | Aaa |
+| Qualité exceptionnelle | AAA | Aaa |
 | Très bonne | AA | Aa |
 | Bonne | A | A |
-| Correcte | **BBB** | **Baa** |
-| *— limite de l'investment grade —* | | |
+| Correcte | BBB | Baa |
+| *limite de la catégorie investissement* | | |
 | Spéculative | BB, B | Ba, B |
 | Très risquée | CCC, CC, C | Caa, Ca, C |
-| Défaut | D | C |
+| En défaut | D | C |
 
-On note l'**émetteur** (*issuer rating*), puis chaque **émission** (*issue rating*), qui peut différer d'un ou deux crans selon son rang et ses garanties : c'est l'**échelonnement** (*notching*).
+Des signes affinent la note : BBB+, BBB, BBB− chez les unes ; Baa1, Baa2, Baa3 chez l'autre.
 
-**À quoi servent-elles ?** Comparer vite des milliers de titres, respecter une règle de placement, déclencher une clause.
+Une agence note d'abord l'**émetteur** dans son ensemble (*issuer rating*). Puis elle note chacune de ses obligations (*issue rating*). Pourquoi deux notes ? Parce que, si une obligation est garantie par une usine et l'autre par rien du tout, on ne récupérera pas la même chose. L'agence ajoute ou retire donc un ou deux crans : c'est l'**ajustement par cran** (*notching*).
 
-**Leurs limites** :
+Ces notes sont très utiles pour comparer rapidement. Beaucoup de règlements et de contrats s'y réfèrent. Mais elles ont des limites qu'il faut connaître.
 
-- elles **traînent** : le marché dégrade une entreprise avant l'agence ;
-- elles se **trompent** : en 2008, des titres AAA adossés à des crédits immobiliers se sont effondrés ;
-- certains risques leur échappent : procès, catastrophe, rachat à crédit ;
-- l'émetteur **paie** pour être noté ;
-- elles sont peu prédictives d'un titre à l'autre au sein d'une même note.
+- Elles arrivent **tard**. Le prix de l'obligation a souvent baissé avant la dégradation officielle.
+- Elles se **trompent** parfois. En 2008, des titres notés AAA, adossés à des crédits immobiliers, se sont effondrés.
+- Elles prévoient mal certains événements, comme un procès ou un rachat financé par la dette.
+- C'est en général l'**émetteur** qui paie l'agence, ce qui pose un problème d'indépendance.
 
-::: remember
-Une note est une opinion, pas une garantie. Un analyste s'en sert comme point de départ, jamais comme point d'arrivée.
-:::
+Une note est donc une opinion informée. Elle aide à commencer une analyse, elle ne la remplace pas.
 
 ### Pourquoi les marges bougent
 
-| Niveau | La marge s'élargit quand… |
-|--------|---------------------------|
-| **Économie** | la croissance faiblit : plus de défauts attendus |
-| **Marché** | les négociants réduisent leur activité, les émissions affluent, la liquidité disparaît |
-| **Émetteur** | sa dette monte, ses profits baissent, sa note est menacée |
+La marge d'une obligation change pour trois sortes de raisons.
 
-Trois régularités :
+L'**économie** : en période de récession, on attend plus de défauts, et toutes les marges s'élargissent. Celles des emprunteurs fragiles augmentent beaucoup plus que les autres.
 
-- la marge est plus forte pour une moins bonne note ;
-- elle est aussi plus **agitée** ;
-- dans une crise, le *high yield* bondit, et sa courbe de crédit peut même **s'inverser** : le danger est maintenant.
+Le **marché** : si les négociants ont moins envie d'acheter, ou si beaucoup d'obligations nouvelles arrivent en même temps, il devient plus difficile de vendre. La part de la marge qui rémunère la liquidité augmente, même pour un excellent emprunteur.
 
-Rendement = taux sans risque + marge de crédit + **marge de liquidité** + effet fiscal. Un écart achat-vente large augmente la troisième, même pour un excellent débiteur.
+L'**émetteur** : sa dette grossit, ses profits baissent, sa note est menacée.
+
+Un phénomène étrange peut se produire dans une crise grave. D'ordinaire, on demande une marge plus forte pour prêter plus longtemps. Mais pour une entreprise au bord du gouffre, le danger est **maintenant**. Si elle passe l'année, elle ira mieux. La marge à un an devient alors plus élevée que la marge à dix ans : la courbe de crédit s'**inverse**.
 
 ### À l'examen
 
@@ -123,10 +128,13 @@ Rendement = taux sans risque + marge de crédit + **marge de liquidité** + effe
 **C** : Elles couvrent aussi les entreprises et les titrisations.
 :::
 
+Nous avons supposé que l'emprunteur avait une probabilité de défaut de 3 %. Encore faut-il l'estimer. Le chapitre suivant ouvre les comptes d'un emprunteur avec les yeux d'un prêteur.
+
 ::: summary
-- Perte attendue = POD × LGD, avec LGD = 1 − recouvrement.
-- Une hausse de marge fait perdre : ≈ −duration × Δmarge + ½ × convexité × Δmarge².
-- *Investment grade* : jusqu'à BBB−/Baa3.
-- Notes : utiles pour comparer, mais **lentes** et faillibles.
-- Marges : elles montent en récession, quand la liquidité manque, ou quand l'émetteur s'affaiblit.
+- Perte attendue = probabilité de défaut × perte en cas de défaut ; perte en cas de défaut = 1 − taux de recouvrement.
+- On compare cette perte à la **marge** offerte.
+- Hausse de la marge : %ΔP ≈ −duration × Δmarge + ½ × convexité × (Δmarge)².
+- Catégorie investissement : jusqu'à BBB−/Baa3.
+- Note de l'émetteur, puis note de l'émission (*notching*). Les notes sont utiles mais lentes et faillibles.
+- Les marges s'élargissent en récession, quand la liquidité diminue ou quand l'emprunteur s'affaiblit.
 :::

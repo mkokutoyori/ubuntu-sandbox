@@ -1,85 +1,82 @@
-## Passer l'emprunteur aux rayons X
+## Analyser un emprunteur
 
-Un analyste actions demande : « jusqu'où cela peut-il monter ? » Un analyste crédit demande : « comment cela peut-il **finir** ? » Il est payé pour être pessimiste.
+Un analyste d'actions et un analyste de crédit étudient Merisier le même jour. Le premier pose des questions sur le vélo cargo et sur ce qu'il pourrait rapporter. Le second demande ce qui se passerait si le vélo cargo était un échec.
 
-### Un État
+C'est normal. Si tout va très bien, l'actionnaire peut doubler sa mise, alors que le prêteur recevra ses 6 %, pas davantage. Si tout va mal, tous deux perdent. Le prêteur n'a donc aucune raison de rêver, et toutes les raisons d'être prudent. Voyons comment il travaille, d'abord avec un État, puis avec une entreprise, et enfin ce qu'il récupère si le pire arrive.
 
-Un État n'a pas de clients : il a des contribuables. On ne saisit pas un palais présidentiel. L'**immunité souveraine** limite les recours. On évalue donc sa **capacité** et sa **volonté** de payer.
+### Prêter à un État
 
-**Qualitatif** :
+Un État n'a ni clients ni bénéfices. Il a des contribuables. Et s'il décide de ne pas payer, on ne peut pas saisir son palais présidentiel : la loi le protège. Il faut donc juger à la fois sa **capacité** et sa **volonté** de payer.
 
-- **institutions et politique** : justice, stabilité, historique de paiement. Celui qui a déjà fait défaut recommence plus volontiers ;
-- **flexibilité économique** : population, croissance, diversité ;
-- **flexibilité budgétaire** (*fiscal flexibility*) : capacité à lever l'impôt et à couper des dépenses ;
-- **efficacité monétaire** : banque centrale indépendante, changes ;
-- **position extérieure** : **monnaie de réserve** ou non, dette en devises, accès au marché.
+On s'intéresse à cinq domaines.
 
-**Quantitatif** : dette ÷ PIB, intérêts ÷ recettes, déficit ÷ PIB, réserves de change ÷ dette à court terme, balance courante.
+- **Les institutions** : la justice fonctionne-t-elle, le gouvernement est-il stable ? A-t-il déjà fait défaut ? Un pays qui l'a fait recommence plus facilement.
+- **L'économie** : est-elle en croissance et diversifiée, ou dépend-elle d'un seul produit ?
+- **Le budget** (*fiscal flexibility*) : l'État peut-il augmenter les impôts ou réduire ses dépenses ?
+- **La monnaie** : la banque centrale est-elle indépendante et crédible ?
+- **L'extérieur** : le pays emprunte-t-il dans sa monnaie ? A-t-il des réserves en devises ?
 
-Une monnaie de réserve est un super-pouvoir : on emprunte dans sa propre monnaie, et le monde en redemande.
+Le dernier point est décisif. Certains pays ont une **monnaie de réserve**, comme le dollar ou l'euro, que les banques centrales du monde entier veulent détenir. Ils empruntent facilement dans leur propre monnaie.
 
-**Les collectivités** : *general obligation* → économie locale, revenus, dette par habitant, pensions promises. *Revenue bond* → comme un projet : le **ratio de couverture du service de la dette** (*debt service coverage ratio*, DSCR), revenu net du projet ÷ (intérêts + principal de l'année). Il doit dépasser 1, avec de la marge.
+On complète avec des chiffres : la dette et le déficit comparés au PIB, les intérêts comparés aux recettes, les réserves de change comparées à la dette à court terme.
 
-### Une entreprise : les qualités
+Pour une **ville** qui rembourse avec ses impôts, on regarde l'économie locale, la dette par habitant et les retraites promises aux employés. Pour un **projet**, comme un pont à péage, on calcule le **ratio de couverture du service de la dette** (*debt service coverage ratio*, DSCR) : le revenu net du projet divisé par ce qu'il doit payer dans l'année, intérêts et capital. S'il est de 1, le moindre imprévu empêche de payer. On veut donc une marge confortable au-dessus de 1.
 
-- le **modèle économique** : stabilité des flux ;
-- le **secteur** et la concurrence : Porter, encore ;
-- le **risque d'affaires** (*business risk*) : marges, coûts fixes ;
-- la **gouvernance** : clauses honorées ? comptes francs ? prêteurs déjà maltraités pour favoriser les actionnaires ?
+### Prêter à une entreprise
 
-### Une entreprise : les chiffres
+On commence par des questions générales. L'activité est-elle régulière ou cyclique ? La concurrence est-elle rude (chapitre 54) ? Les coûts fixes sont-ils élevés ? Ces éléments déterminent le **risque d'affaires** (*business risk*). Et la direction a-t-elle toujours respecté ses prêteurs, ou a-t-elle déjà vidé la caisse au profit des actionnaires ?
 
-| Question | Ratio | Merisier | Meilleur si… |
-|----------|-------|:---:|:---:|
-| Rentable ? | EBITDA ÷ ventes | {{= 17.5 ; 1}} % | haut |
-| Couvre ses intérêts ? | EBIT ÷ intérêts | {{= 5 ; 1}} | haut |
-| | EBITDA ÷ intérêts | {{= 7 ; 1}} | haut |
-| Trop endettée ? | dette ÷ EBITDA | {{= 80/35 ; 1}} | **bas** |
-| | dette ÷ capital total | {{= 80/149*100 ; 0}} % | **bas** |
-| Rembourse avec ses flux ? | CFO avant variation du BFR ÷ dette (*FFO to debt*) | {{= 25/80*100 ; 0}} % | haut |
-| | le même, dividendes déduits ÷ dette (*RCF to debt*) | {{= 19/80*100 ; 0}} % | haut |
-| | FCF après dividendes ÷ dette | négatif | haut |
+Puis on ouvre les comptes. Le prêteur veut savoir quatre choses. Reprenons-les avec les chiffres de Merisier en 2026.
 
-(Résultat net 15 + amortissement 10 = 25 de flux avant variation du fonds de roulement ; moins 6 de dividendes, il reste 19.)
+**Est-elle rentable ?** EBITDA ÷ ventes = 35 ÷ 200 = {{= 17.5 ; 1}} %. Plus c'est élevé, plus elle peut absorber un coup dur.
 
-{{let fcfd = 21-21-6}}
-Le dernier : 21 − 21 − 6 = **−6**. Merisier verse des dividendes qu'elle ne gagne pas en argent liquide. Pour un prêteur, c'est une alarme jaune. Une fois l'usine terminée, il faudra que cela change.
+**Paie-t-elle facilement ses intérêts ?** EBIT ÷ intérêts = 25 ÷ 5 = {{= 5 ; 1}} fois. EBITDA ÷ intérêts = {{= 7 ; 1}} fois. Le résultat pourrait donc être divisé par cinq avant qu'elle ne puisse plus payer.
 
-À ajouter : la dette cachée. Locations, déficit de pension (4 millions, chapitre 34), garanties.
+**Est-elle trop endettée ?** Dette ÷ EBITDA = 80 ÷ 35 = {{= 80/35 ; 1}}. Dette ÷ (dette + capitaux propres) = 80 ÷ 149 = {{= 80/149*100 ; 0}} %. Ici, plus c'est **bas**, mieux c'est.
 
-### L'ordre de la file
+**Pourrait-elle rembourser avec ce qu'elle gagne ?** On compare un flux d'argent à la dette. Le résultat net plus l'amortissement donne 15 + 10 = 25 millions : 25 ÷ 80 = {{= 25/80*100 ; 0}} %. C'est le rapport appelé *FFO to debt* (*funds from operations*, les fonds tirés de l'activité). Si l'on retire les 6 millions de dividendes, il reste 19 : {{= 19/80*100 ; 0}} % (*RCF to debt*, avec *retained cash flow*).
 
-En cas de faillite, tout le monde ne passe pas en même temps.
+Et si l'on retire aussi les machines ? Il faut partir du flux d'exploitation, 21, retirer 21 d'investissements et 6 de dividendes : **−6 millions**. Merisier distribue plus d'argent qu'il ne lui en reste. Nous l'avions déjà remarqué au chapitre 31. Pour un actionnaire, c'est une phase de croissance. Pour un prêteur, c'est un point à surveiller : une fois l'usine terminée, ce nombre devra redevenir positif.
 
-1. garantie de **premier** rang (*first lien*) ;
-2. garantie de **second** rang (*second lien*) ;
-3. **senior non garantie** (*senior unsecured*) ;
-4. **senior subordonnée** ;
-5. **subordonnée** (*subordinated*) ;
-6. **junior subordonnée** ;
-7. actions de préférence, puis ordinaires.
+Le prêteur ajoute enfin ce qui se cache hors de la ligne « emprunts » : les loyers engagés, les retraites promises (4 millions, chapitre 34), les garanties données à d'autres.
 
-Au sein d'un même rang, on partage au **prorata** (*pari passu*). La règle selon laquelle chaque rang doit être payé en entier avant le suivant s'appelle la **priorité absolue** (*absolute priority*). En pratique, on négocie, et les juniors obtiennent parfois quelques miettes.
+### Qui est payé en premier ?
 
-Exemple. Une société liquidée vaut 100. Dettes : 60 garanties (le gage vaut 45), 80 senior non garanties, 40 subordonnées.
+L'entreprise a fait faillite. On vend ce qu'elle possède et l'on forme une file d'attente. Voici l'ordre, du premier au dernier.
+
+1. La dette garantie de **premier rang** (*first lien*) : elle a la première priorité sur un bien précis, comme l'usine.
+2. La dette garantie de **second rang** (*second lien*) : elle passe après, sur le même bien.
+3. La dette **senior non garantie** (*senior unsecured*).
+4. Les dettes **subordonnées** (*subordinated*), qui ont accepté de passer après les autres. Il peut y en avoir plusieurs niveaux.
+5. Les actions de préférence, puis les actions ordinaires.
+
+À l'intérieur d'un même rang, on partage en proportion (*pari passu*). En théorie, un rang n'est payé que si le précédent l'a été entièrement : c'est la règle de **priorité absolue** (*absolute priority*). En pratique, on négocie, et les derniers obtiennent parfois un peu d'argent pour accepter un accord plus rapide.
+
+Un exemple. Une société est vendue 100 millions au total. Elle doit 60 à des prêteurs garantis par un entrepôt, qui vaut 45. Elle doit 80 à des prêteurs non garantis, et 40 à des prêteurs subordonnés.
 
 {{let un = 55/95}}
-- Les garantis prennent le gage : 45. Il leur manque 15, qui rejoignent les senior non garantis.
-- Restent 55 pour 80 + 15 = 95 de créances : **{{= un*100 ; 1}} %**.
-- Garantis : (45 + 15 × {{= un*100 ; 1}} %) ÷ 60 = **{{= (45+15*un)/60*100 ; 1}} %**. Subordonnés : **0**.
+- Les prêteurs garantis reçoivent l'entrepôt : 45. Il leur manque 15. Pour ces 15, ils deviennent des prêteurs non garantis comme les autres.
+- Il reste 100 − 45 = 55 millions. Les prêteurs non garantis réclament 80 + 15 = 95. Chacun reçoit 55 ÷ 95 = **{{= un*100 ; 1}} %** de ce qu'il réclame.
+- Au total, les prêteurs garantis récupèrent 45 + 15 × {{= un*100 ; 1}} % = {{= 45+15*un ; 1}} sur 60, soit **{{= (45+15*un)/60*100 ; 1}} %**.
+- Les prêteurs subordonnés ne reçoivent **rien**.
 
-Même entreprise, même défaut : 89 % pour les uns, zéro pour les autres. D'où des notes différentes par émission. L'écart est petit chez les très bien notés (le défaut est improbable), et large chez les fragiles.
+La même entreprise, le même jour : {{= (45+15*un)/60*100 ; 0}} % pour les uns, zéro pour les autres. On comprend pourquoi les agences notent chaque obligation séparément. L'écart entre ces notes est plus grand quand l'entreprise est fragile, car c'est là que la file d'attente a une chance de servir.
 
-Une filiale peut poser un piège : la **subordination structurelle** (*structural subordination*). La dette de la société **mère** passe après celle de la **filiale** qui possède les usines.
+::: warning
+Vérifiez **quelle société** a emprunté. Une société mère possède souvent des filiales, qui possèdent les usines. Si une filiale fait faillite, ses propres prêteurs se servent d'abord ; la mère ne reçoit que le reste. Celui qui a prêté à la mère passe donc après ceux qui ont prêté à la filiale, même si son contrat dit « senior ». C'est la **subordination structurelle** (*structural subordination*).
+:::
 
 ### À l'examen
 
 {{drill:ch068}}
 
+Un emprunteur, une analyse : c'est faisable. Mais une banque qui a prêté à dix mille automobilistes ne peut pas procéder ainsi. Elle a trouvé une autre solution.
+
 ::: summary
-- État : capacité **et volonté**. Institutions, économie, budget, monnaie, extérieur. Monnaie de réserve = force.
-- *Revenue bond* : DSCR > 1.
-- Entreprise : couverture (haut), levier (bas), flux ÷ dette (haut).
-- Ordre : *first lien*, *second lien*, senior, subordonnée, actions.
-- *Notching* : plus marqué pour les emprunteurs fragiles. Dette de la mère : **structurellement** subordonnée.
+- État : **capacité et volonté**. Institutions, économie, budget, monnaie, extérieur. Une monnaie de réserve est un grand avantage.
+- Projet : DSCR nettement supérieur à 1.
+- Entreprise : couverture des intérêts et flux ÷ dette (à souhaiter **élevés**), dette ÷ EBITDA et dette ÷ capital (à souhaiter **bas**).
+- Ordre de paiement : garantis (premier puis second rang), senior non garantis, subordonnés, actionnaires.
+- La part de dette non couverte par la garantie rejoint les créances non garanties.
+- La dette d'une société mère est **structurellement** subordonnée à celle de ses filiales.
 :::

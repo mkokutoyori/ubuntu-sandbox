@@ -126,7 +126,7 @@ Vous achetez une obligation 90 et la revendez 94. Avez-vous fait un gain en capi
 **B** : Le premier coupon ramène la moyenne sous l'échéance.
 :::
 
-La duration nous dit **quel** risque nous menace. Il reste à savoir **combien** nous pouvons perdre. C'est à deux divisions d'ici.
+La duration nous dit **quel** risque nous menace. Il reste à savoir **combien** nous pouvons perdre, et la duration va encore nous y aider.
 
 ::: summary
 - Gain = coupons + intérêts sur les coupons replacés + gain ou perte à la vente.

@@ -1,6 +1,6 @@
 ## Les différentes mesures du rendement
 
-Une même obligation, au même prix. Le premier négociant annonce « 6,71 % ». Le deuxième, « 6,19 % ». Le troisième, « 6,8 % ». Aucun ne ment. Ils n'ont simplement pas calculé la même chose.
+Une même obligation, au même prix. Le premier négociant annonce « 6,72 % ». Le deuxième, « 6,19 % ». Le troisième, « 6,8 % ». Aucun ne ment. Ils n'ont simplement pas calculé la même chose.
 
 Quand on compare des vitesses, on vérifie d'abord si elles sont en kilomètres ou en miles par heure. Avec les rendements, c'est pareil. Ce chapitre passe en revue les différentes unités, puis montre comment décomposer un rendement pour savoir ce qu'il rémunère.
 
