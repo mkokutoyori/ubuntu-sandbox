@@ -51,6 +51,7 @@
  */
 import { describe, it, expect, beforeEach } from 'vitest';
 import { createDevice, Logger, MACAddress, IPAddress, SubnetMask, type Equipment } from '@/network';
+import type { Firewall } from '@/network/devices/firewall/Firewall';
 import { LinuxPC } from '@/network/devices/LinuxPC';
 import { WindowsPC } from '@/network/devices/WindowsPC';
 import { CiscoRouter } from '@/network/devices/CiscoRouter';
@@ -94,6 +95,14 @@ describe('a machine nobody touched writes nothing it was provisioned with', () =
       expect(JSON.stringify(entry).length).toBeLessThan(2_500);
     });
   }
+
+  it('an ASA whose hostname changed reopens with the serial number of its hardware', async () => {
+    const fw = createDevice('firewall-cisco', 10, 20) as Firewall;
+    const serial = fw.serialNumber();
+    for (const line of ['enable', 'configure terminal', 'hostname EDGE']) await fw.executeCommand(line);
+    const { byName } = await roundTrip([fw]);
+    expect((byName('EDGE') as Firewall).serialNumber()).toBe(serial);
+  });
 
   it('witness: a fresh machine exported then reopened still has its whole image', async () => {
     const pc = new LinuxPC('linux-pc', 'PC1');

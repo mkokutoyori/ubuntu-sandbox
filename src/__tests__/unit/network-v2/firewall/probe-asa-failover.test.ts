@@ -300,7 +300,7 @@ describe('the standby follows', () => {
 
   it('routes with OSPF from the active unit, and the unit that takes over becomes the neighbour', async () => {
     const { one, two, wan } = await pair({ data: [...DATA, 'router ospf 1', 'network 203.0.113.0 255.255.255.0 area 0', 'network 10.0.1.0 255.255.255.0 area 0', 'exit'] });
-    const router = new CiscoRouter('router-cisco', 'R1');
+    const router = new CiscoRouter('R1');
     new Cable('r1').connect(router.getPort('GigabitEthernet0/0')!, wan.getPort('eth3')!);
     await type(router, 'enable', 'configure terminal', 'interface GigabitEthernet0/0', 'ip address 203.0.113.20 255.255.255.0', 'no shutdown',
       'interface Loopback0', 'ip address 172.16.0.1 255.255.255.0', 'router ospf 1', 'network 0.0.0.0 255.255.255.255 area 0', 'end');

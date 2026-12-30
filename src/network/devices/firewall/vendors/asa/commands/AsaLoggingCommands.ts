@@ -25,7 +25,7 @@ const COUNTERS: Readonly<Record<string, readonly LogDestination[]>> = Object.fre
 const integer = (least: number, most: number) => (word: string): number | undefined => (
   /^\d{1,10}$/.test(word) && Number(word) >= least && Number(word) <= most ? Number(word) : undefined);
 const messageId = (word: string): string | undefined => (/^[1-9]\d{5}$/.test(word) ? word : undefined);
-const oneOf = <T extends string>(values: readonly T[]) => (word: string): T | undefined => values.find((value) => value === word);
+const oneOf = <const T extends string>(values: readonly T[]) => (word: string): T | undefined => values.find((value) => value === word);
 
 function socketTyped(word: string): Pick<AsaLogHost, 'transport' | 'port'> | undefined {
   const typed = /^(tcp|udp|6|17)(?:\/(\d{1,5}))?$/i.exec(word);

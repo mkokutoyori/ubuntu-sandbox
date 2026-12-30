@@ -153,7 +153,7 @@ export class AsaFirewall extends Firewall {
 
   override proxyArpAnswers(address: string, iface: string): boolean { return this.failover().isActive() && super.proxyArpAnswers(address, iface); }
 
-  override serialNumber(): string { return asaVirtualSerial(this.factoryName); }
+  override factorySerialOf(name: string): string { return asaVirtualSerial(name); }
 
   every(milliseconds: number, run: () => void): () => void {
     const scheduler = this.getScheduler();

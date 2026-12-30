@@ -398,7 +398,7 @@ export function deviceClockSource(device: unknown): LoggingClockSource {
   };
 }
 
-interface SavedLogLine {
+export interface SavedLogLine {
   readonly ts: number;
   readonly severity: Severity;
   readonly tag: string;

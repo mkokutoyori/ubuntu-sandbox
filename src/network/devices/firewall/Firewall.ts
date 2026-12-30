@@ -1812,7 +1812,9 @@ export class Firewall extends Equipment {
     });
   }
 
-  private serial: string = serialNumberOf(this.name);
+  private serial: string = this.factorySerialOf(this.name);
+
+  factorySerialOf(name: string): string { return serialNumberOf(name); }
 
   serialNumber(): string { return this.serial; }
 
