@@ -92,6 +92,17 @@ const figures = {
     ],
     xTicks: [[5, '5'], [10, '10'], [15, '15']], yTicks: [[3, '3'], [6, '6'], [9, '9']],
   }),
+  'cycle-economique': curves({
+    width: 620, height: 240, x: [0, 10], y: [0, 10], xLabel: 'temps', yLabel: 'activité (PIB réel)',
+    lines: [
+      { points: line(0, 10, 1, (t) => 2.6 + 0.48 * t), color: INK.grey, dashed: true, label: { x: 7.2, y: 7.1, text: 'tendance' } },
+      { points: line(0, 10, 160, (t) => 2.6 + 0.48 * t - 1.7 * Math.cos(Math.PI * t / 4)), color: INK.blue },
+    ],
+    dots: [
+      { x: 1, y: 1.88, label: 'reprise', dx: 8, dy: 6 }, { x: 3, y: 5.24, label: 'expansion', dx: -64, dy: 0 },
+      { x: 5, y: 6.2, label: 'ralentissement', dx: 6, dy: -7 }, { x: 7, y: 4.76, label: 'contraction', dx: -30, dy: 20 },
+    ],
+  }),
 };
 
 for (const [name, svg] of Object.entries(figures)) writeFileSync(join(here, `${name}.svg`), svg);

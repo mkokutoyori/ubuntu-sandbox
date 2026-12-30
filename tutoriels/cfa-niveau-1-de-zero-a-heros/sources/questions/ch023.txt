@@ -1,0 +1,17 @@
+# M7
+Le cours CHF/GBP passe de 1,10 à 1,20. De combien le franc suisse (CHF) a-t-il varié par rapport à la livre ?
++ {{= (1.1/1.2-1)*100 ; 2}} % | On inverse : (1 ÷ 1,20) ÷ (1 ÷ 1,10) − 1.
+- {{= (1.2/1.1-1)*100 ; 2}} % | C'est la hausse de la livre, la devise de base.
+- {{= -(1.2/1.1-1)*100 ; 2}} % | On ne peut pas simplement changer le signe : la base du calcul change aussi.
+
+# M7
+Le cours nominal, en devise nationale par devise étrangère, monte de 5 %. L'inflation est de 8 % dans le pays, de 3 % à l'étranger. Que devient le cours réel ?
++ Il varie de {{= (1.05*1.03/1.08-1)*100 ; 2}} %. | 1,05 × 1,03 ÷ 1,08 − 1 : l'inflation nationale a tout absorbé.
+- Il varie de {{= (1.05*1.08/1.03-1)*100 ; 2}} %. | Les deux indices de prix sont inversés.
+- Il varie de {{= 5 ; 2}} %. | C'est la variation nominale, sans tenir compte des prix.
+
+# M7
+Un pays dévalue sa monnaie, et son déficit commercial s'aggrave pendant quelques mois avant de se réduire. Comment l'expliquer ?
++ Par des contrats déjà signés, qui figent les quantités | C'est la courbe en J : les prix s'ajustent avant les quantités.
+- Par une élasticité de la demande devenue infinie | Des quantités très sensibles amélioreraient le solde tout de suite.
+- Par une hausse immédiate de l'épargne nationale | Une épargne plus forte réduirait le déficit, elle ne l'aggraverait pas.
