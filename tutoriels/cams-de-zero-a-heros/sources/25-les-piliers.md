@@ -36,7 +36,7 @@ Trois mots que le langage courant mélange. Prenons une cuisine de restaurant.
 
 La politique dit **quoi** et **pourquoi**, et le Conseil l'approuve. La procédure dit **comment**. Le contrôle s'assure que c'est **fait**.
 
-Un contrôle peut être **préventif** (il empêche : le champ obligatoire) ou **détectif** (il repère après coup : l'alerte du lendemain). Il faut les deux : aucune porte n'est parfaite, aucune alarme non plus.
+Un contrôle peut être **préventif** (il empêche : le champ obligatoire) ou **détectif** (il repère après coup : l'alerte du lendemain). Quand il répare ce qui a été trouvé, on le dit **correctif** (*corrective*). Il faut au moins les deux premiers : aucune porte n'est parfaite, aucune alarme non plus.
 
 ### Ce que contient le manuel
 

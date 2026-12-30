@@ -30,7 +30,7 @@ Le **blanchiment de transactions** (*transaction laundering*) en profite : un si
 
 Signaux d'alerte :
 
-- taux de **rétrofacturation** (*chargebacks*) élevé ;
+- taux de **rétrofacturation** (*chargebacks*) élevé : beaucoup de clients contestent leur achat, et la banque les rembourse. Certains le font de mauvaise foi, après avoir bien reçu l'objet ; c'est la *friendly fraud* ;
 - prix ronds, identiques, pour un catalogue varié ;
 - un trafic web ridicule, des ventes énormes ;
 - un prestataire qui change souvent de banque, ou en utilise plusieurs sans le dire.

@@ -136,7 +136,7 @@ A respondent bank's customers can write checks directly on its account at a US b
 + a payable-through account. | Les clients de la cliente utilisent le compte directement.
 - a nested account for undisclosed banks. | Il s'agirait d'autres banques en aval.
 - a shell bank account. | La banque existe bel et bien.
-- a sweep account for excess cash. | C'est un produit de placement de trésorerie.
+- an internal concentration account. | Il sert à la banque elle-même, jamais directement aux clients.
 
 # A6
 What makes private banking particularly vulnerable? (Choose two.)
@@ -239,9 +239,9 @@ Which feature makes gold attractive for laundering?
 # A12
 A customer sends bitcoin through a bridge to another blockchain, swaps it for a privacy coin, then for a stablecoin. This is known as:
 + chain hopping. | On saute d'une chaîne et d'un actif à l'autre pour brouiller la piste.
-- cold storage. | C'est la conservation hors ligne des clés.
-- proof of stake. | C'est un mécanisme de validation.
-- a token airdrop. | C'est une distribution gratuite de jetons.
+- a peel chain. | On détacherait un petit morceau à chaque saut, sur la même chaîne.
+- the sunrise issue. | C'est le décalage entre pays dans l'application de la règle de voyage.
+- wash trading. | Ce serait vendre à soi-même pour gonfler un prix.
 
 # A12
 What does an unhosted wallet mean for a financial crime investigator?

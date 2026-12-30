@@ -241,9 +241,9 @@ Prêt ? Minuteur.
 **Question 26.** A customer sends bitcoin through a bridge to another blockchain, swaps it for a privacy coin, then for a stablecoin. This is known as:
 
 **A.** chain hopping.\
-**B.** cold storage.\
-**C.** a token airdrop.\
-**D.** proof of stake.
+**B.** a peel chain.\
+**C.** wash trading.\
+**D.** the sunrise issue.
 :::
 
 ::: exam-question
@@ -357,7 +357,7 @@ Prêt ? Minuteur.
 ::: exam-question
 **Question 39.** A respondent bank's customers can write checks directly on its account at a US bank. This arrangement is called:
 
-**A.** a sweep account for excess cash.\
+**A.** an internal concentration account.\
 **B.** a payable-through account.\
 **C.** a nested account for undisclosed banks.\
 **D.** a shell bank account.

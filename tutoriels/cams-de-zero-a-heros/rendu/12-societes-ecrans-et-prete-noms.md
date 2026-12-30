@@ -79,7 +79,7 @@ Un registre est un point de départ, jamais une preuve suffisante : il contient 
 **A.** A shelf company\
 **B.** A front company\
 **C.** A shell company\
-**D.** A special purpose vehicle for securitization
+**D.** A trust managed for a beneficiary
 :::
 
 ::: exam-question
@@ -96,7 +96,7 @@ Un registre est un point de départ, jamais une preuve suffisante : il contient 
 
 **A** : C'est une société inactive, créée d'avance et vendue pour son ancienneté.\
 **C** : Une société écran n'a pas d'activité réelle.\
-**D** : Ce véhicule isole des actifs financiers dans une opération structurée.
+**D** : Un trust est une relation entre plusieurs rôles, pas un restaurant.
 :::
 
 ::: exam-answer

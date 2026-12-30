@@ -252,9 +252,9 @@ Lisez aussi celles des questions réussies, surtout quand vous aviez hésité.
 ::: exam-answer
 **Question 26, answer A** *(A12)*. On saute d'une chaîne et d'un actif à l'autre pour brouiller la piste.
 
-**B** : C'est la conservation hors ligne des clés.\
-**C** : C'est une distribution gratuite de jetons.\
-**D** : C'est un mécanisme de validation.
+**B** : On détacherait un petit morceau à chaque saut, sur la même chaîne.\
+**C** : Ce serait vendre à soi-même pour gonfler un prix.\
+**D** : C'est le décalage entre pays dans l'application de la règle de voyage.
 :::
 
 ::: exam-answer
@@ -358,7 +358,7 @@ Lisez aussi celles des questions réussies, surtout quand vous aviez hésité.
 ::: exam-answer
 **Question 39, answer B** *(A6)*. Les clients de la cliente utilisent le compte directement.
 
-**A** : C'est un produit de placement de trésorerie.\
+**A** : Il sert à la banque elle-même, jamais directement aux clients.\
 **C** : Il s'agirait d'autres banques en aval.\
 **D** : La banque existe bel et bien.
 :::
