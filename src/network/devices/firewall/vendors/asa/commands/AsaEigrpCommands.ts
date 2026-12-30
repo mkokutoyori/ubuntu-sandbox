@@ -27,18 +27,19 @@ export function changeRoutedNetwork(networks: AsaRoutedNetwork[], network: strin
 }
 
 export function changeRedistribution<Metric>(
-  held: Map<string, { match?: readonly AsaOspfRouteMatch[]; metric?: Metric }>, key: string, present: boolean,
-  { match, metric }: { readonly match: readonly AsaOspfRouteMatch[] | undefined; readonly metric: Metric | undefined },
+  held: Map<string, { match?: readonly AsaOspfRouteMatch[]; metric?: Metric; routeMap?: string }>, key: string, present: boolean,
+  { match, metric, routeMap }: { readonly match: readonly AsaOspfRouteMatch[] | undefined; readonly metric: Metric | undefined; readonly routeMap: string | undefined },
 ): boolean {
   const known = held.get(key);
   if (!present && known === undefined) return false;
-  if (!present && match === undefined && metric === undefined) {
+  if (!present && match === undefined && metric === undefined && routeMap === undefined) {
     held.delete(key);
     return true;
   }
   held.set(key, {
     match: match === undefined ? known?.match : present ? match : undefined,
     metric: metric === undefined ? known?.metric : present ? metric : undefined,
+    routeMap: routeMap === undefined ? known?.routeMap : present ? routeMap : undefined,
   });
   return true;
 }
@@ -123,7 +124,7 @@ export class AsaEigrpCommands implements AsaEigrpHost {
     const { redistribute } = this.process();
     const instance = args['source-pid'];
     if (NUMBERED_SOURCES.includes(source) && instance === undefined) return ASA_INCOMPLETE;
-    return changeRedistribution(redistribute, instance === undefined ? source : `${source} ${instance}`, present, { match: matchesTyped(args), metric: metricTyped(args) })
+    return changeRedistribution(redistribute, instance === undefined ? source : `${source} ${instance}`, present, { match: matchesTyped(args), metric: metricTyped(args), routeMap: args['route-map'] })
       ? this.settle() : ASA_INVALID_INPUT;
   }
 

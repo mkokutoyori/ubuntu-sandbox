@@ -54,9 +54,11 @@ Une autre peut financer même son besoin permanent avec des crédits de trois mo
 
 Voici ce qu'une entreprise peut demander, du moins sûr au plus solide pour les crédits bancaires.
 
-- Une ligne de crédit **non confirmée** (*uncommitted*). La banque dit « nous vous prêterons probablement ». Elle peut refuser le jour où vous en avez vraiment besoin.
-- Une ligne **confirmée** (*committed*). La banque s'engage, et fait payer cet engagement même si vous n'utilisez pas l'argent.
-- Un **crédit renouvelable** (*revolver*). L'engagement dure plusieurs années : on emprunte, on rembourse, on emprunte à nouveau.
+- Une ligne de crédit **non confirmée** (*uncommitted*). La banque dit « nous vous prêterons probablement ». C'est gratuit ou presque, mais elle peut refuser le jour où vous en avez vraiment besoin.
+- Une ligne **confirmée** (*committed*). La banque s'engage à prêter jusqu'à une certaine somme pendant un an, par exemple. Elle fait payer cet engagement, même si vous n'utilisez pas l'argent. C'est le prix de la tranquillité.
+- Un **crédit renouvelable** (*revolver*). L'engagement dure plusieurs années : on emprunte avant la saison des vélos, on rembourse après, et l'on recommence l'année suivante.
+
+Une entreprise très solide peut se contenter de la première. Celle dont l'activité varie beaucoup a intérêt à payer pour l'une des deux autres.
 
 Une entreprise plus fragile peut donner ses stocks ou ses créances en garantie. Elle peut aussi vendre ses créances à une société spécialisée, qui lui verse l'argent tout de suite moins une commission : c'est l'**affacturage** (*factoring*). Les très grandes entreprises, elles, empruntent directement aux investisseurs pour quelques semaines ou quelques mois en émettant des **billets de trésorerie** (*commercial paper*).
 
@@ -89,7 +91,7 @@ Il vaut mieux ne pas dépendre d'un seul prêteur : s'il a lui-même des difficu
 :::
 
 ::: exam-answer
-**Question 1, réponse B** *(F4)*. (1 + 1/99)^365/30^ − 1 : on emprunte 99 pendant 30 jours.
+**Question 1, réponse B** *(F4)*. Renoncer à la remise revient à emprunter 99 pendant 30 jours en payant 1. On annualise : (1 + 1/99)^365/30^ − 1.
 
 **A** : La durée du crédit est de 30 jours, pas de 40, et il faut composer.\
 **C** : C'est le coût pour 30 jours seulement.

@@ -8,19 +8,21 @@ C'est normal. Si tout va très bien, l'actionnaire peut doubler sa mise, alors q
 
 Un État n'a ni clients ni bénéfices. Il a des contribuables. Et s'il décide de ne pas payer, on ne peut pas saisir son palais présidentiel : la loi le protège. Il faut donc juger à la fois sa **capacité** et sa **volonté** de payer.
 
-On s'intéresse à cinq domaines.
+Comparons deux pays imaginaires, qui ont tous deux une dette égale à 80 % de leur PIB. Le premier emprunte à 3 %, le second à 11 %. Pourquoi une telle différence ? Il faut regarder cinq domaines.
 
-- **Les institutions** : la justice fonctionne-t-elle, le gouvernement est-il stable ? A-t-il déjà fait défaut ? Un pays qui l'a fait recommence plus facilement.
-- **L'économie** : est-elle en croissance et diversifiée, ou dépend-elle d'un seul produit ?
-- **Le budget** (*fiscal flexibility*) : l'État peut-il augmenter les impôts ou réduire ses dépenses ?
-- **La monnaie** : la banque centrale est-elle indépendante et crédible ?
-- **L'extérieur** : le pays emprunte-t-il dans sa monnaie ? A-t-il des réserves en devises ?
+- **Les institutions.** Le premier a une justice indépendante et a toujours payé. Le second a fait défaut il y a douze ans. Un pays qui l'a déjà fait recommence plus facilement.
+- **L'économie.** Le premier vend des machines, des vins et des services. Le second tire presque tous ses revenus du cuivre. Si le cuivre baisse, il n'a rien d'autre.
+- **Le budget.** Le premier peut encore augmenter un peu ses impôts en cas de besoin. Le second a des impôts déjà élevés, et la moitié de ses dépenses paient des salaires. Il lui reste peu de marge (*fiscal flexibility*).
+- **La monnaie.** La banque centrale du premier a gardé une inflation faible. Celle du second obéit au gouvernement, qui lui demande de créer de l'argent.
+- **L'extérieur.** Le premier emprunte dans sa propre monnaie. Le second doit rembourser en dollars, et il en a peu en réserve.
 
-Le dernier point est décisif. Certains pays ont une **monnaie de réserve**, comme le dollar ou l'euro, que les banques centrales du monde entier veulent détenir. Ils empruntent facilement dans leur propre monnaie.
+Le dernier point est décisif. Certains pays ont une **monnaie de réserve**, comme le dollar ou l'euro, que les banques centrales du monde entier veulent détenir. Ils empruntent facilement dans leur propre monnaie. Le second pays peut, lui, manquer de dollars même si son budget est en ordre.
 
 On complète avec des chiffres : la dette et le déficit comparés au PIB, les intérêts comparés aux recettes, les réserves de change comparées à la dette à court terme.
 
-Pour une **ville** qui rembourse avec ses impôts, on regarde l'économie locale, la dette par habitant et les retraites promises aux employés. Pour un **projet**, comme un pont à péage, on calcule le **ratio de couverture du service de la dette** (*debt service coverage ratio*, DSCR) : le revenu net du projet divisé par ce qu'il doit payer dans l'année, intérêts et capital. S'il est de 1, le moindre imprévu empêche de payer. On veut donc une marge confortable au-dessus de 1.
+Pour une **ville** qui rembourse avec ses impôts, on regarde l'économie locale, la dette par habitant et les retraites promises aux employés.
+
+Pour un **projet**, la question est plus simple : ce qu'il rapporte suffit-il à payer sa dette ? Un pont à péage garde 13 millions par an après ses dépenses. Il doit payer 10 millions, intérêts et capital compris. Le rapport est de 13 ÷ 10 = 1,3. C'est le **ratio de couverture du service de la dette** (*debt service coverage ratio*, DSCR). Le pont peut donc perdre 3 millions de revenus, soit 23 %, avant d'avoir un problème. Avec un ratio de 1, le moindre imprévu empêcherait de payer.
 
 ### Prêter à une entreprise
 
@@ -99,14 +101,14 @@ Vérifiez **quelle société** a emprunté. Une société mère possède souvent
 :::
 
 ::: exam-answer
-**Question 2, réponse A** *(O11)*. 200 − 120 = 80 pour 160 de créances.
+**Question 2, réponse A** *(O11)*. Les créanciers garantis sont payés entièrement. Il reste 200 − 120 = 80, pour 160 de créances.
 
 **B** : Les 30 de surplus du gage reviennent aussi aux autres créanciers.\
 **C** : La dette garantie est payée en entier et il reste 80.
 :::
 
 ::: exam-answer
-**Question 3, réponse B** *(O11)*. Plus de levier et moins de couverture.
+**Question 3, réponse B** *(O11)*. L'entreprise doit plus par rapport à ce qu'elle gagne, et ses bénéfices couvrent moins bien les intérêts.
 
 **A** : Ils disent la même chose : la dette pèse davantage.\
 **C** : Il faudrait un levier en baisse et une couverture en hausse.

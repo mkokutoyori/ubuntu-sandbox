@@ -14,9 +14,13 @@ $$ \text{prix de l'option} = \text{valeur d'exercice} + \text{valeur temps} $$
 
 La valeur d'exercice est nulle quand l'option ne sert à rien pour l'instant. Trois expressions décrivent cette situation.
 
-- **Dans la monnaie** (*in the money*) : l'exercice rapporterait quelque chose. Pour un *call*, S > X ; pour un *put*, S < X.
-- **À la monnaie** (*at the money*) : S = X.
-- **Hors de la monnaie** (*out of the money*) : l'exercice n'aurait aucun intérêt.
+Prenons un *call* de prix d'exercice 50, qui donne le droit d'acheter à 50.
+
+- L'action vaut 56. Exercer permet de payer 50 une chose qui en vaut 56. L'option est **dans la monnaie** (*in the money*).
+- L'action vaut 50. Exercer ne fait ni gagner ni perdre. L'option est **à la monnaie** (*at the money*).
+- L'action vaut 44. Personne n'exercerait un droit d'acheter à 50. L'option est **hors de la monnaie** (*out of the money*).
+
+Pour un *put*, qui donne le droit de vendre, tout s'inverse : il est dans la monnaie quand l'action vaut **moins** que le prix d'exercice. Dans tous les cas, ces mots ne tiennent pas compte de la prime payée. Une option dans la monnaie peut donc laisser une perte.
 
 La valeur temps est la plus grande **à la monnaie**. C'est là que l'on sait le moins si l'option servira.
 

@@ -78,7 +78,7 @@ export class AsaRipCommands implements AsaRipHost {
     if (NUMBERED_SOURCES.includes(source) && instance === undefined) return ASA_INCOMPLETE;
     const metric = args.metric === undefined ? undefined : metricTyped(args.metric);
     if (metric === null) return ASA_INVALID_INPUT;
-    return changeRedistribution(redistribute, instance === undefined ? source : `${source} ${instance}`, present, { match: matchesTyped(args), metric })
+    return changeRedistribution(redistribute, instance === undefined ? source : `${source} ${instance}`, present, { match: matchesTyped(args), metric, routeMap: args['route-map'] })
       ? this.settle() : ASA_INVALID_INPUT;
   }
 

@@ -1804,7 +1804,7 @@ export function showIpv6Neighbors(router: Router, ifFilter?: string): string {
  * than shown as a zero nothing backs. A zero that IS counted stays: no
  * hop-limit expiry having happened is a measurement.
  */
-export function showIpv6Traffic(router: Router): string {
+export function showIpv6Traffic(router: Pick<Router, 'getIpv6Counters'>): string {
   const c = router.getIpv6Counters();
   const icmpIn = c.icmpInEchoRequests + c.icmpInEchoReplies + c.ndInSolicits
     + c.ndInAdverts + c.ndInRouterSolicits;

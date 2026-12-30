@@ -113,7 +113,15 @@ Pourquoi ne se mettent-ils pas d'accord pour garder un prix haut ?
 
 Ils en ont très envie. Un tel accord s'appelle une **entente** (*collusion*). Mais il est interdit dans la plupart des pays, puisqu'il se fait aux dépens des clients. Et même sans interdiction, il est fragile : chacun est tenté de tricher pour passer de 50 à 70. Il tient mieux quand les entreprises sont peu nombreuses, vendent des produits semblables et peuvent se surveiller facilement.
 
-Les économistes décrivent d'autres comportements possibles, qu'il faut savoir reconnaître à leur nom. Avec la **demande coudée** (*kinked demand*), une entreprise pense que si elle baisse son prix, les autres la suivront, et que si elle l'augmente, personne ne la suivra ; elle n'y touche donc pas, et les prix restent stables. Dans le modèle de **Cournot**, tous choisissent leur quantité en même temps. Dans celui de **Stackelberg**, une entreprise dominante choisit la première, et les autres s'adaptent.
+Tout dépend donc de ce que chacun imagine que l'autre va faire. Les économistes ont étudié trois autres façons de l'imaginer.
+
+**« Si je bouge, comment réagiront-ils ? »** Vous vendez 1 000 vélos à 500 euros et encaissez 500 000 euros. Si vous montez seul à 550 euros, personne ne vous suit : vos clients partent en face, vous n'en vendez plus que 700 et encaissez 385 000 euros. Si vous descendez à 450 euros, tous vos concurrents vous suivent aussitôt : vous ne gagnez que 50 ventes et encaissez 472 500 euros. Dans les deux sens, vous y perdez. Vous ne touchez donc plus à votre prix. C'est la **demande coudée** (*kinked demand*), qui explique pourquoi les prix bougent peu sur certains marchés.
+
+**« Combien va-t-il produire ? »** Deux sources d'eau minérale se partagent un marché, et leur production ne coûte rien. Le prix est de 120 moins la quantité totale mise en vente. Si chacune choisit sa quantité **en même temps**, sans connaître celle de l'autre, elles arrivent à 40 chacune. Le prix est de 120 − 80 = 40, et chacune gagne 1 600. Aucune n'a intérêt à changer seule : c'est encore un équilibre de Nash. Ce modèle est celui de **Cournot**.
+
+**« Et si je décide la première ? »** L'une des deux, plus puissante, annonce qu'elle produira 60. L'autre ne peut plus que s'adapter : le mieux pour elle est de produire 30. Le prix tombe à 120 − 90 = 30. La première gagne 60 × 30 = 1 800, la seconde 30 × 30 = 900. Parler en premier rapporte. C'est le modèle de **Stackelberg**.
+
+À l'examen, on ne vous demandera pas de refaire ces calculs, mais de reconnaître la situation : un prix que personne n'ose bouger, des décisions simultanées, ou une entreprise dominante qui décide avant les autres.
 
 ### Mesurer la concentration d'un marché
 
@@ -169,14 +177,14 @@ Mais supposons que les deux premières fusionnent. Les trois plus grosses ont ma
 :::
 
 ::: exam-answer
-**Question 2, réponse A** *(M1)*. MR = 100 − 2Q = 20 donne Q = 40, puis P = 100 − 40.
+**Question 2, réponse A** *(M1)*. Le monopole produit jusqu'à ce que le revenu marginal égale le coût marginal : 100 − 2Q = 20, donc Q = 40. La demande donne alors P = 100 − 40.
 
 **B** : C'est la quantité, pas le prix.\
 **C** : C'est le coût marginal, donc le prix d'une concurrence parfaite.
 :::
 
 ::: exam-answer
-**Question 3, réponse A** *(M1)*. 5 × 0,20².
+**Question 3, réponse A** *(M1)*. On additionne les carrés des parts de marché : 5 × 0,20².
 
 **B** : C'est la somme des parts, sans les mettre au carré ; un monopole aurait cette valeur.\
 **C** : C'est la contribution d'une seule entreprise.

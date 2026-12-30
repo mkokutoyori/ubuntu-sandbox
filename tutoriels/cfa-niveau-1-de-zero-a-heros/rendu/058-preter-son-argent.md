@@ -23,9 +23,9 @@ Chaque morceau de cette phrase porte un nom.
 
 Beaucoup d'obligations, surtout américaines et britanniques, versent leur coupon **deux fois par an**. Avec un taux de 6 %, Camille recevrait alors 30 euros tous les six mois, et non 60. L'examen utilise très souvent cette convention : lisez toujours l'énoncé.
 
-Le coupon n'est pas forcément fixe. Il peut être **variable** (*floating*), et suivre les taux du marché. Il peut aussi ne pas y en avoir du tout : l'investisseur paie alors moins que le nominal au départ, et le reçoit en entier à la fin. C'est l'obligation **zéro-coupon**.
+Le coupon n'est pas forcément fixe. Merisier pourrait promettre « le taux du marché, plus 1 point ». Camille recevrait alors 40 euros une année où le marché est à 3 %, et 60 euros une année où il est à 5 %. Ce coupon est **variable** (*floating*). Merisier pourrait aussi ne verser aucun coupon. Personne ne donnerait 1 000 euros pour recevoir 1 000 euros cinq ans plus tard. Elle vendrait donc son obligation moins cher, par exemple 750 euros, et rembourserait 1 000 à la fin. L'intérêt est dans la différence. C'est l'obligation **zéro-coupon**.
 
-Selon la durée, on parle de deux marchés. Les emprunts d'un an au plus se négocient sur le **marché monétaire** (*money market*). Les plus longs relèvent du **marché des capitaux** (*capital market*). Quelques obligations n'ont même pas d'échéance : elles versent un coupon sans fin et sont dites **perpétuelles**.
+La durée change aussi beaucoup de choses. Un emprunt de trois mois ressemble à un dépôt à la banque : on y place l'argent dont on aura bientôt besoin. Les emprunts d'un an au plus se négocient sur le **marché monétaire** (*money market*). Les plus longs, comme celui de Merisier, relèvent du **marché des capitaux** (*capital market*). Leurs prix varient davantage, et ce sont eux qui nous occuperont le plus. Quelques obligations n'ont même pas d'échéance : elles versent un coupon sans fin et sont dites **perpétuelles**.
 
 ### Coupon et rendement : à ne pas confondre
 
@@ -55,8 +55,9 @@ Un prêteur professionnel le fait. Ces règles s'appellent des **clauses** (*cov
 
 Les clauses **affirmatives** (*affirmative covenants*) disent ce que l'emprunteur **doit faire** : payer à temps, publier ses comptes, assurer l'usine, respecter la loi. Elles ne le gênent guère. Deux d'entre elles sont à connaître.
 
-- Le **défaut croisé** (*cross-default*) : si l'emprunteur manque un paiement sur **une** de ses dettes, il est considéré en défaut sur **toutes**. Vous n'attendez pas votre tour.
-- L'égalité de rang (*pari passu*, « d'un pas égal » en latin) : votre dette sera traitée comme toutes les autres de même rang.
+Voici la première. Merisier a deux emprunts, l'un auprès de sa banque, l'autre auprès de Camille et des autres porteurs. Elle ne paie pas la banque en mars, et le coupon de Camille n'est dû qu'en décembre. Sans règle particulière, la banque se servirait la première, et Camille attendrait neuf mois en regardant l'argent disparaître. Le **défaut croisé** (*cross-default*) l'évite : un paiement manqué sur **une** dette met l'emprunteur en défaut sur **toutes**. Camille peut réclamer son dû dès mars.
+
+La seconde empêche Merisier de favoriser un autre prêteur du même rang. S'il ne reste que la moitié de l'argent, chacun recevra la moitié de ce qui lui est dû. On parle de dettes *pari passu*, « d'un pas égal » en latin.
 
 Les clauses **négatives** (*negative covenants*) disent ce que l'emprunteur **ne doit pas faire** : trop emprunter, verser trop de dividendes, vendre l'usine, donner des garanties à d'autres prêteurs (cette dernière interdiction s'appelle *negative pledge*). Elles le gênent davantage, et protègent mieux le prêteur.
 
@@ -108,7 +109,7 @@ Parce qu'une entreprise ligotée travaille mal. Si elle ne peut plus ni investir
 :::
 
 ::: exam-answer
-**Question 2, réponse B** *(O1)*. 1 000 × 7 % ÷ 2.
+**Question 2, réponse B** *(O1)*. Le coupon annuel est de 70 euros, versé en deux fois : 1 000 × 7 % ÷ 2.
 
 **A** : C'est le total d'une année.\
 **C** : On a multiplié par deux au lieu de diviser.

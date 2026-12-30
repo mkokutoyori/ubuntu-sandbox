@@ -775,7 +775,7 @@ export class SshServerHandler {
             transport.markAuthenticated();
             connection = new SshConnection(transport);
             serveConnection(connection, result.userCtx, result.keyOptions);
-            this.ctx.recordLogin(result.userCtx.username, clientIp);
+            this.ctx.recordLogin(result.userCtx.username, clientIp, transport.negotiatedAlgorithms());
             timers.clear(graceTimer);
             graceTimer = null;
             decPreauth();

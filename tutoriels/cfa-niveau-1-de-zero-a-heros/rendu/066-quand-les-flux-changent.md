@@ -40,7 +40,13 @@ On perd 9,02 dans un sens et l'on ne gagne que 6,17 dans l'autre. Une obligation
 
 ### Quand la courbe se déforme
 
-Passons au second problème. Les taux ne bougent pas toujours tous ensemble. La courbe peut se **redresser** (*steepen*) : les taux longs montent plus que les courts. Elle peut s'**aplatir** (*flatten*). Elle peut aussi se **bomber** ou se creuser au milieu ; on parle de *butterfly*, « papillon ».
+Passons au second problème. Supposons que l'État paie aujourd'hui 3 % à 2 ans, 4 % à 10 ans et 4,5 % à 30 ans. Demain, chacun de ces taux peut suivre son propre chemin.
+
+- Le taux à 2 ans reste à 3 %, celui à 30 ans passe à 5 %. L'écart entre les deux grandit : la courbe se **redresse** (*steepen*).
+- Le taux à 2 ans passe à 4 %, celui à 30 ans ne bouge pas. L'écart diminue : la courbe s'**aplatit** (*flatten*).
+- Les taux à 2 et à 30 ans ne bougent pas, celui à 10 ans passe à 4,4 %. La courbe se **bombe** au milieu. Elle peut aussi se creuser. On parle de *butterfly*, « papillon », à cause de ses deux ailes et de son corps.
+
+Une perte annoncée « pour un point de hausse » ne dit donc rien de ces trois cas.
 
 Comparons deux portefeuilles qui ont la même duration, 6,5. Le premier est **concentré** (*bullet*) : presque tout est placé autour de 10 ans. Le second ressemble à une **haltère** (*barbell*) : un peu de très court, beaucoup de très long, rien au milieu.
 
@@ -110,14 +116,14 @@ Pour une obligation d'État, les deux se ressemblent. Pour une obligation très 
 :::
 
 ::: exam-answer
-**Question 2, réponse A** *(O9)*. Son prix bute sur le prix de rachat.
+**Question 2, réponse A** *(O9)*. Le prix monte de moins en moins vite, car l'émetteur peut racheter l'obligation au prix fixé.
 
 **B** : Elle ne profite justement pas de la hausse des prix.\
 **C** : Le plafonnement crée une vraie courbure vers le bas.
 :::
 
 ::: exam-answer
-**Question 3, réponse C** *(O9)*. −0,8 × 0,50 + 4,0 × 0,20.
+**Question 3, réponse C** *(O9)*. On multiplie chaque duration par la variation de son taux, avec le signe moins : −0,8 × 0,50 + 4,0 × 0,20. Le taux à 5 ans n'a pas bougé.
 
 **A** : Une baisse du taux à 10 ans fait gagner, elle ne fait pas perdre.\
 **B** : On a appliqué la somme des deux chocs, 0,30 %, à la duration totale de 6,3.

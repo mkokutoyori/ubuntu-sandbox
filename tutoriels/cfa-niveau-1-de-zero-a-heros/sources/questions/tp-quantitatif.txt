@@ -1,12 +1,12 @@
 # Q1
 Un titre passe de 80 à 76 euros en un an, et verse 5 euros de dividende. Quel est son rendement sur la période ?
-+ {{= 1/80*100 ; 2}} % | (76 − 80 + 5) ÷ 80.
++ {{= 1/80*100 ; 2}} % | On ajoute le dividende à la variation du prix, puis on divise par le prix de départ : (76 − 80 + 5) ÷ 80.
 - {{= -4/80*100 ; 2}} % | On a oublié le dividende.
 - {{= 1/76*100 ; 2}} % | On divise par le prix de départ, pas par le prix de fin.
 
 # Q1
 Un placement a rapporté 1,5 % en 60 jours. Quel est son rendement annualisé, sur 365 jours ?
-+ {{= (1.015**(365/60)-1)*100 ; 2}} % | 1,015^365/60^ − 1.
++ {{= (1.015**(365/60)-1)*100 ; 2}} % | On compose ce gain autant de fois qu'il y a de périodes de 60 jours dans l'année : 1,015^365/60^ − 1.
 - {{= 1.5*365/60 ; 2}} % | On a multiplié au lieu de composer.
 - {{= (1.015**(60/365)-1)*100 ; 2}} % | L'exposant est inversé : on a réduit la durée au lieu de l'allonger.
 
@@ -18,25 +18,25 @@ Un investisseur verse 100 au début de l'année 1 et 100 au début de l'année 2
 
 # Q2
 Combien faut-il placer aujourd'hui à 4 % pour retirer 10 000 euros à la fin de chacune des 12 prochaines années ?
-+ {{= 10000*annuity(0.04,12) ; 0}} | N = 12, I/Y = 4, PMT = 10 000, FV = 0, puis PV.
++ {{= 10000*annuity(0.04,12) ; 0}} | On cherche la valeur actuelle de 12 versements égaux : N = 12, I/Y = 4, PMT = 10 000, FV = 0, puis PV.
 - {{= 10000*annuity(0.04,12)*1.04 ; 0}} | Ce montant correspond à des retraits en **début** d'année.
 - {{= 10000*(1.04**12-1)/0.04 ; 0}} | C'est la valeur finale des versements, pas leur valeur actuelle.
 
 # Q2
 Une action versera 2 euros l'an prochain, puis 2,50 dans deux ans, date à laquelle elle vaudra 60 euros. Le rendement exigé est de 10 %. Que vaut-elle ?
-+ {{= 2/1.1+62.5/1.21 ; 2}} | 2 ÷ 1,10 + 62,50 ÷ 1,10².
++ {{= 2/1.1+62.5/1.21 ; 2}} | La seconde année apporte le dividende et le prix, soit 62,50. On actualise chaque somme selon sa date : 2 ÷ 1,10 + 62,50 ÷ 1,10².
 - {{= 64.5/1.21 ; 2}} | On a actualisé le premier dividende sur deux ans.
 - {{= 60/1.21 ; 2}} | On a oublié les deux dividendes.
 
 # Q2
 Une entreprise distribue 50 % de son bénéfice. Le rendement exigé est de 10 %, la croissance de 6 %. Quel est le PER justifié, sur le bénéfice attendu ?
-+ {{= 0.5/0.04 ; 1}} | 0,50 ÷ (0,10 − 0,06).
++ {{= 0.5/0.04 ; 1}} | On divise la part distribuée par l'écart entre le rendement exigé et la croissance : 0,50 ÷ (0,10 − 0,06).
 - {{= 0.5*1.06/0.04 ; 1}} | Ce serait le PER sur le bénéfice déjà réalisé.
 - {{= 0.5/0.1 ; 1}} | On a oublié la croissance.
 
 # Q3
 Un échantillon contient 3, 5, 8, 9 et 15. Quel est son écart type ?
-+ {{= deviation([3,5,8,9,15]) ; 2}} | On divise la somme des carrés, 84, par n − 1 = 4.
++ {{= deviation([3,5,8,9,15]) ; 2}} | La moyenne est 8 et la somme des carrés des écarts, 84. Pour un échantillon, on divise par n − 1 = 4, puis on prend la racine.
 - {{= sqrt(84/5) ; 2}} | On a divisé par n, comme pour une population entière.
 - {{= 84/4 ; 2}} | C'est la variance : il reste à prendre la racine.
 
@@ -48,19 +48,19 @@ Une distribution présente un excès de kurtosis de +2. Par rapport à une loi n
 
 # Q4
 La probabilité de hausse des taux est de 30 %. Une obligation perdra 6 % si les taux montent, et gagnera 4 % sinon. Quel rendement attendre ?
-+ {{= -1.8+2.8 ; 1}} % | 0,30 × (−6) + 0,70 × 4.
++ {{= -1.8+2.8 ; 1}} % | On pondère chaque rendement par sa probabilité : 0,30 × (−6) + 0,70 × 4.
 - {{= -1 ; 1}} % | C'est la moyenne simple des deux scénarios.
 - {{= -3 ; 1}} % | Les probabilités sont inversées.
 
 # Q4
 Un rendement annuel suit une loi normale de moyenne 7 % et d'écart type 14 %. Quelle est la probabilité d'une perte ? (N(−0,50) = 0,3085)
-+ 30,85 % | z = (0 − 7) ÷ 14 = −0,50.
++ 30,85 % | Perdre, c'est tomber sous 0, soit un demi-écart type sous la moyenne : z = (0 − 7) ÷ 14 = −0,50. La table donne la probabilité.
 - 69,15 % | C'est la probabilité d'un gain.
 - 19,15 % | C'est la probabilité de tomber entre 0 % et la moyenne.
 
 # Q5
 Un échantillon de 100 observations a une moyenne de 12 et un écart type de 20. Quelle est l'erreur standard de la moyenne ?
-+ {{= 2 ; 2}} | 20 ÷ √100.
++ {{= 2 ; 2}} | On divise l'écart type par la racine du nombre d'observations : 20 ÷ √100.
 - {{= 0.2 ; 2}} | On a divisé par n au lieu de sa racine.
 - {{= 20 ; 2}} | C'est l'écart type des observations, pas celui de leur moyenne.
 
@@ -72,7 +72,7 @@ On rejette une hypothèse nulle qui était vraie. De quelle erreur s'agit-il ?
 
 # Q6
 Deux actifs ont le même écart type de 20 % et une corrélation de 0. Quel est l'écart type d'un portefeuille réparti à parts égales ?
-+ {{= sqrt(200) ; 2}} % | Racine de 10² + 10².
++ {{= sqrt(200) ; 2}} % | Sans corrélation, seuls les termes de chaque actif restent. Chacun vaut (0,5 × 20)² = 10² : √(10² + 10²).
 - {{= 20 ; 2}} % | Il faudrait une corrélation de 1.
 - {{= 10 ; 2}} % | On ne peut pas simplement diviser le risque par deux : ce sont les variances qui s'additionnent.
 
@@ -84,7 +84,7 @@ Quel est le principal avantage d'une simulation historique sur une simulation de
 
 # Q8
 Une régression d'un titre sur le marché donne un bêta de 0,85 avec une erreur standard de 0,10. Le bêta diffère-t-il de 1 au seuil de 5 % (valeur critique : 2,00) ?
-+ Non, car t vaut {{= -1.5 ; 2}}. | (0,85 − 1) ÷ 0,10 ; la valeur absolue est inférieure à 2.
++ Non, car t vaut {{= -1.5 ; 2}}. | On teste l'écart avec 1, et non avec 0 : (0,85 − 1) ÷ 0,10. Sa valeur absolue est inférieure à 2.
 - Oui, car t vaut {{= 8.5 ; 2}}. | Ce calcul teste un bêta nul, ce qui n'est pas la question.
 - Oui, car 0,85 est inférieur à 1. | Une estimation différente de 1 peut l'être par simple hasard.
 

@@ -920,6 +920,8 @@ function buildRouterSubmodeOn(
         const resolved = ctx.resolveInterfaceName(a[2] ?? '');
         if (resolved) bn.updateSource = resolved;
         bgpEng().neighborTransportChanged(a[0]);
+      } else if (a[1] === 'fall-over') {
+        bn.fallsOverWithBfd = true;
       } else if (OFF_LINK_ATTRIBUTES.includes(a[1])) {
         bn.mayBeOffLink = true;
         bgpEng().neighborTransportChanged(a[0]);
@@ -1174,6 +1176,11 @@ function buildRouterSubmodeOn(
           if (n) n.updateSource = undefined;
           engineNeighbour.updateSource = undefined;
           bgpEng().neighborTransportChanged(a[0]);
+        }
+        if (engineNeighbour && a[1] === 'fall-over') {
+          if (n) n.attrs = n.attrs.filter((line) => !line.includes('fall-over'));
+          engineNeighbour.fallsOverWithBfd = false;
+          bgpEng().forwardingLost(a[0], false);
         }
         if (engineNeighbour && OFF_LINK_ATTRIBUTES.includes(a[1])) {
           if (n) n.attrs = n.attrs.filter((line) => !line.includes(a[1]));

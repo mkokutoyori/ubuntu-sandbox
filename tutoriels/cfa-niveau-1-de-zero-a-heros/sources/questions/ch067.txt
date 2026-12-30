@@ -1,12 +1,12 @@
 # O10
 Un prêt a une probabilité annuelle de défaut de 2 % et un taux de recouvrement de 35 %. Quelle est la perte attendue par an ?
-+ 1,30 % | 2 % × (1 − 0,35).
++ 1,30 % | On multiplie la probabilité de défaut par la part que l'on ne récupère pas : 2 % × (1 − 0,35).
 - 0,70 % | On a multiplié par le recouvrement au lieu de la perte.
 - 2,00 % | Ce serait le cas si l'on ne récupérait rien.
 
 # O10
 Une obligation de duration 5 et de convexité 30 voit sa marge de crédit augmenter de 1 %. Que devient son prix ?
-+ {{= -5+0.15 ; 2}} % | −5 × 0,01 + ½ × 30 × 0,01².
++ {{= -5+0.15 ; 2}} % | Une hausse de la marge agit sur le prix comme une hausse du taux : −5 × 0,01 + ½ × 30 × 0,01².
 - {{= 5+0.15 ; 2}} % | Une hausse de la marge fait baisser le prix.
 - {{= -5-0.15 ; 2}} % | Le terme de convexité est positif.
 

@@ -35,9 +35,17 @@ Une obligation a une duration de 7 et une convexité de 70. Sa marge augmente de
 
 ### D'où peut venir le danger ?
 
-Un prêteur examine traditionnellement cinq points, connus sous le nom des « cinq C ». La **capacité** : l'emprunteur gagne-t-il assez pour payer ? Le **capital** : a-t-il des réserves ? Les **garanties** (*collateral*) : que peut-on saisir ? Les **clauses** (*covenants*) : que lui interdit le contrat ? Le **caractère** : la direction est-elle honnête et prudente ?
+Revenons à notre fournisseur de freins, et faisons le travail d'un banquier.
 
-Le danger peut aussi venir de l'extérieur : une récession, un secteur en déclin, un pays instable.
+1. L'entreprise gagne-t-elle assez ? Elle encaisse 5 millions par an et doit en rembourser 12 l'an prochain. C'est sa **capacité** à payer, et elle inquiète.
+2. A-t-elle des réserves ? Ses actionnaires ont laissé 20 millions dans l'entreprise, qui absorberont les premières pertes. C'est son **capital**.
+3. Que peut-on saisir ? L'atelier est déjà promis à une banque. Il ne reste pas de **garantie** (*collateral*) pour nous.
+4. Que lui interdit le contrat ? Elle ne peut pas verser de dividende tant que sa dette est élevée. C'est l'effet des **clauses** (*covenants*).
+5. Ses dirigeants sont-ils honnêtes et prudents ? Ils ont toujours payé à l'heure et publié leurs mauvais résultats sans attendre. C'est le **caractère**.
+
+Ces cinq points s'appellent les « cinq C » : *capacity*, *capital*, *collateral*, *covenants*, *character*. Ici, le refinancement de l'an prochain est le vrai danger : c'est donc là qu'il faut chercher davantage.
+
+Le danger peut aussi venir de l'extérieur. Une récession réduit les ventes de vélos, donc celles de freins. Un pays peut aussi bloquer les paiements vers l'étranger.
 
 Enfin, distinguons celui qui ne **peut** pas payer et celui qui ne **veut** pas. Le second cas concerne surtout les États, que l'on ne peut pas facilement traîner devant un tribunal.
 
@@ -108,14 +116,14 @@ Un phénomène étrange peut se produire dans une crise grave. D'ordinaire, on d
 :::
 
 ::: exam-answer
-**Question 1, réponse B** *(O10)*. 2 % × (1 − 0,35).
+**Question 1, réponse B** *(O10)*. On multiplie la probabilité de défaut par la part que l'on ne récupère pas : 2 % × (1 − 0,35).
 
 **A** : Ce serait le cas si l'on ne récupérait rien.\
 **C** : On a multiplié par le recouvrement au lieu de la perte.
 :::
 
 ::: exam-answer
-**Question 2, réponse C** *(O10)*. −5 × 0,01 + ½ × 30 × 0,01².
+**Question 2, réponse C** *(O10)*. Une hausse de la marge agit sur le prix comme une hausse du taux : −5 × 0,01 + ½ × 30 × 0,01².
 
 **A** : Le terme de convexité est positif.\
 **B** : Une hausse de la marge fait baisser le prix.

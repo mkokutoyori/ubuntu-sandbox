@@ -1,3 +1,4 @@
+import type { AsaFlowEvent } from '../netflow/AsaNetflow';
 import type { DnsInspectionSettings } from '../../../inspection/DnsInspection';
 import type { PortRange } from '../../../model/ServiceObject';
 import { embryonicAndComplete, type FlowCounters, type FlowTreatment, type TreatedFlow } from '../../../session/FlowTreatment';
@@ -31,12 +32,15 @@ export type ConnectionCount = typeof CONNECTION_COUNTS[number];
 
 export interface AsaConnectionTimeouts { embryonic?: number; idle?: number; resets?: boolean; halfClosed?: number; deadDetection?: { readonly interval: number; readonly retries: number } }
 
+export type AsaFlowSelection = AsaFlowEvent | 'all';
+
 export interface AsaClassActions {
   readonly inspections: { readonly inspection: AsaInspection; readonly map?: string }[];
   readonly counts: Map<ConnectionCount, number>;
   randomizesSequence?: boolean;
   timeouts: AsaConnectionTimeouts;
   bypassesTcpState: boolean;
+  readonly flowExports: Map<AsaFlowSelection, string[]>;
   readonly counters: Map<string, FlowCounters>;
 }
 
@@ -51,7 +55,7 @@ export interface PolicyAttachment { readonly nameif?: string; readonly policy: s
 const UNTUNED_DNS: DnsInspectionSettings = Object.freeze({ guard: true, enforcesProtocol: true, rewritesNat: true });
 
 function newActions(): AsaClassActions {
-  return { inspections: [], counts: new Map(), timeouts: {}, bypassesTcpState: false, counters: new Map() };
+  return { inspections: [], counts: new Map(), timeouts: {}, bypassesTcpState: false, flowExports: new Map(), counters: new Map() };
 }
 
 function limitsConnections(actions: AsaClassActions): boolean {
@@ -200,6 +204,16 @@ export class AsaServicePolicies {
     return everywhere.length > 0 ? everywhere : undefined;
   }
 
+  flowExportsFor(flow: TreatedFlow, event: AsaFlowEvent): readonly string[] {
+    for (const { policy, nameif } of this.attachments) {
+      if (nameif !== undefined) continue;
+      for (const [name, actions] of this.orderedClasses(this.policyMaps.get(policy) ?? { name: policy, classes: new Map() })) {
+        if (actions.flowExports.size > 0 && this.classMatches(name, flow)) return [...(actions.flowExports.get('all') ?? []), ...(actions.flowExports.get(event) ?? [])];
+      }
+    }
+    return [];
+  }
+
   private firstClass(
     policies: readonly AsaPolicyMap[], concerned: (actions: AsaClassActions) => boolean, matches: (actions: AsaClassActions, name: string) => boolean,
   ): AsaClassActions | undefined {
@@ -313,6 +327,7 @@ export class AsaServicePolicies {
       ...actions.inspections.map(({ inspection, map }) => `inspect ${inspection.name}${map === undefined ? '' : ` ${map}`} `),
       ...(counts === '' ? [] : [`set connection ${counts}`]),
       ...(timeouts === '' ? [] : [`set connection timeout ${timeouts}`]),
+      ...[...actions.flowExports].map(([event, destinations]) => `flow-export event-type ${event} destination ${destinations.join(' ')}`),
       ...(actions.bypassesTcpState ? ['set connection advanced-options tcp-state-bypass'] : []),
     ].map((line) => line.trimEnd());
   }

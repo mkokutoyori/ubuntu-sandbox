@@ -150,21 +150,21 @@ Le prix se stabilise quand on augmente le nombre d'étapes. Il se rapproche de c
 :::
 
 ::: exam-answer
-**Question 1, réponse A** *(D7)*. p = c + X ÷ (1 + r) − S = 4 + 50 − 53.
+**Question 1, réponse A** *(D7)*. On isole le put dans la parité : p = c + X ÷ (1 + r) − S = 4 + 50 − 53.
 
 **B** : On a oublié d'actualiser le prix d'exercice.\
 **C** : Les signes de l'action et du placement sont inversés.
 :::
 
 ::: exam-answer
-**Question 2, réponse A** *(D7)*. c = S + p − PV(X).
+**Question 2, réponse A** *(D7)*. On isole le call dans la parité : c = S + p − PV(X). Le signe moins correspond à un emprunt.
 
 **B** : Le signe du put et celui du placement sont faux.\
 **C** : Ce sont exactement les signes opposés.
 :::
 
 ::: exam-answer
-**Question 3, réponse C** *(D8)*. π = (1,05 − 0,90) ÷ (1,20 − 0,90) = 0,5 ; 0,5 × 15 ÷ 1,05.
+**Question 3, réponse C** *(D8)*. La probabilité neutre au risque est (1,05 − 0,90) ÷ (1,20 − 0,90) = 0,5. Le call vaudra 15 ou 0, puis on actualise : 0,5 × 15 ÷ 1,05.
 
 **A** : On a oublié d'actualiser.\
 **B** : On a supposé que la hausse était certaine.

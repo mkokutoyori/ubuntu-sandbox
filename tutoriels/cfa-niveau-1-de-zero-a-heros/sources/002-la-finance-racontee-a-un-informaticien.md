@@ -95,7 +95,7 @@ Vous voulez maintenant acheter. Vous pouvez donner deux sortes d'instructions.
 
 La première dit : « j'achète tout de suite, au meilleur prix disponible ». C'est un **ordre au marché** (*market order*). Vous êtes sûr d'acheter, mais vous ne savez pas exactement à quel prix.
 
-La seconde dit : « j'achète, mais pas au-dessus de 24 euros ». C'est un **ordre à cours limité** (*limit order*). Vous êtes sûr du prix, mais pas d'acheter : si personne n'accepte de vendre à 24 euros, votre ordre attend dans la liste.
+La seconde dit : « j'achète, mais pas au-dessus de 24 euros ». C'est un **ordre à cours limité** (*limit order*). Vous êtes sûr du prix, mais pas d'acheter : si personne n'accepte de vendre à 24 euros, votre ordre attend dans la liste. La bourse sert d'abord ceux qui proposent le meilleur prix ; à prix égal, elle sert le premier arrivé.
 
 Pourquoi le prix d'un ordre au marché est-il incertain ? Prenons un achat de 400 actions avec le carnet ci-dessus. Le premier vendeur n'en a que 150, à 24,02. On les prend. Le deuxième en a 300 à 24,05 : il en fournit 250 et le compte est bon. Vous avez payé 150 × 24,02 + 250 × 24,05 = {{= 150*24.02+250*24.05 ; 2}} euros, soit {{= (150*24.02+250*24.05)/400 ; 4}} euros par action en moyenne. Voici le même calcul sous forme de programme.
 
@@ -116,20 +116,22 @@ print("prix moyen :", round(total / 400, 4))
 En achetant beaucoup d'un coup, vous avez vidé la première ligne et fait monter le prix contre vous. Cet effet s'appelle l'**impact sur le marché** (*market impact*). Pour un particulier, il est négligeable. Pour un fonds qui achète des millions d'actions, il coûte souvent plus cher que les commissions, et l'on étale les achats sur plusieurs jours pour le limiter.
 
 ::: info
-Celui qui achète une action espère que son prix montera. On dit qu'il est **long**. On peut aussi parier sur une baisse : on emprunte une action à quelqu'un, on la vend aussitôt 24 euros, on attend, puis on la rachète pour la rendre. Si le prix est tombé à 20 euros, on a gagné 4 euros. C'est la **vente à découvert** (*short selling*), et l'on dit alors qu'on est **short**. Elle est dangereuse : si le prix monte à 60 euros, il faut racheter à 60. La perte n'a pas de limite, puisqu'un prix peut monter sans limite.
+Celui qui achète une action espère que son prix montera. On dit qu'il est **long**. On peut aussi parier sur une baisse : on emprunte une action à quelqu'un, on la vend aussitôt 24 euros, on attend, puis on la rachète pour la rendre. Si le prix est tombé à 20 euros, on a gagné 4 euros. C'est la **vente à découvert** (*short selling*), et l'on dit alors qu'on est **short**. Elle est dangereuse : si le prix monte à 60 euros, il faut racheter à 60. La perte n'a pas de limite, puisqu'un prix peut monter sans limite. Et si l'entreprise verse un dividende entre-temps, vous devez le payer à celui qui vous a prêté l'action.
 :::
 
 ### Ce que l'on peut acheter d'autre
 
-Les actions et les obligations sont les deux grandes familles. Quatre autres catégories complètent le tableau. Une phrase suffit pour l'instant, car chacune aura ses chapitres.
+Actions et obligations sont les deux grandes familles, mais elles ne répondent pas à tous les besoins. En voici quatre auxquels elles répondent mal, et ce que l'on a inventé pour chacun.
 
-L'**argent liquide** (*cash*) et les prêts de très courte durée, de quelques jours à un an, forment le **marché monétaire** (*money market*). On y place l'argent dont on aura besoin bientôt : il rapporte peu, mais on le retrouve vite.
+**« J'aurai besoin de cet argent dans trois mois. »** Une entreprise doit payer un impôt en juin et a déjà l'argent en mars. L'action est trop risquée, l'obligation à cinq ans trop longue. Elle prête donc pour trois mois. Les prêts de quelques jours à un an forment le **marché monétaire** (*money market*). Avec l'argent disponible sur un compte, on les appelle souvent le *cash*. Ils rapportent peu, mais on retrouve son argent vite.
 
-Les **fonds** (*funds*) sont des paniers. Avec 10 000 euros, Camille ne peut pas acheter elle-même des morceaux de deux cents entreprises. Elle peut en revanche acheter une part d'un fonds, qui réunit l'argent de milliers de clients et achète ces deux cents entreprises pour eux. C'est la réponse la plus courante à la difficulté du risque.
+**« Je n'ai pas assez d'argent pour répartir le risque. »** Camille a 10 000 euros et ne veut pas tout miser sur Merisier. Acheter elle-même des morceaux de deux cents entreprises serait long et coûteux. Elle peut acheter une part d'un **fonds** (*fund*) : il réunit l'argent de milliers de clients et achète les deux cents entreprises pour eux. Si l'une d'elles fait faillite, Camille perd une petite fraction de sa mise.
 
-Les **produits dérivés** (*derivatives*) sont des contrats dont la valeur dépend du prix d'autre chose. Exemple : un agriculteur et un boulanger fixent aujourd'hui le prix du blé qui sera livré dans six mois. Si le prix du blé monte entre-temps, ce contrat devient précieux pour le boulanger. La valeur du contrat dérive de celle du blé, d'où son nom.
+**« J'ai peur qu'un prix change. »** Un boulanger aura besoin de 10 tonnes de blé dans six mois. La tonne vaut aujourd'hui 200 euros. Il signe avec un agriculteur un contrat qui fixe ce prix dès maintenant. Six mois plus tard, le blé vaut 250 euros. Grâce au contrat, le boulanger paie 2 000 euros ce qui en vaut 2 500 : son contrat vaut donc 500 euros. Si le blé était descendu à 150 euros, il aurait regretté d'avoir signé. La valeur de ce contrat dérive de celle du blé, d'où le nom de **produit dérivé** (*derivative*).
 
-Les **investissements alternatifs** (*alternative investments*) rassemblent tout le reste : l'immobilier, les entreprises qui ne sont pas cotées en Bourse, les forêts, les matières premières, les cryptoactifs.
+**« Je voudrais autre chose que des entreprises cotées. »** On peut acheter un immeuble, une forêt, de l'or, une part d'une entreprise absente de la Bourse ou des cryptoactifs. On regroupe tout cela sous le nom d'**investissements alternatifs** (*alternative investments*). Ils ont souvent un point commun : on ne peut pas les revendre en une seconde.
+
+Il n'y a rien à apprendre par cœur ici, car chacune de ces familles aura ses chapitres. Retenez seulement la question qui permet de s'y retrouver : à quel besoin ce placement répond-il ?
 
 ### Qui fait quoi
 
@@ -139,7 +141,7 @@ Nous pouvons maintenant placer les personnages. Suivons l'argent, de l'épargnan
 
 À gauche se trouvent ceux à qui l'argent appartient : des particuliers comme Camille, mais aussi des caisses de retraite, des assureurs ou des fondations.
 
-La plupart n'ont ni le temps ni les connaissances pour choisir eux-mêmes. Ils confient donc leur argent à des **gérants d'actifs** (*asset managers*), comme Cormoran Gestion, qui achètent des titres pour leur compte. Comme ces sociétés achètent, on les appelle le *buy side*, le côté acheteur.
+La plupart n'ont ni le temps ni les connaissances pour choisir eux-mêmes. Ils confient donc leur argent à des **gérants d'actifs** (*asset managers*) qui achètent des titres pour leur compte. Comme ces sociétés achètent, on les appelle le *buy side*, le côté acheteur.
 
 En face, d'autres métiers fabriquent et font circuler les titres. Les **banques d'investissement** aident Merisier à créer et à vendre ses actions. Les **courtiers** (*brokers*) transmettent les ordres de leurs clients à la bourse. On appelle cet ensemble le *sell side*, le côté vendeur. Ces sociétés publient aussi des études qui recommandent d'acheter ou de vendre telle action ; gardez en tête qu'elles vivent des ventes.
 
@@ -149,29 +151,63 @@ Enfin, certains observent et encadrent. Les **agences de notation** (*rating age
 
 ### Le prix a-t-il toujours raison ?
 
-Revenons à la réunion du lundi matin. Octave, le gérant, affirme que l'action Merisier est « bon marché ». Il suppose donc que le prix de 24 euros est faux, et qu'il est l'un des rares à s'en apercevoir. Est-ce plausible ?
+Revenons à la réunion du lundi matin. Le gérant affirme que l'action Merisier est « bon marché ». Autrement dit, elle coûte 24 euros mais, selon lui, elle en vaut davantage. Camille s'interroge : si c'est vrai, pourquoi les autres investisseurs ne l'ont-ils pas déjà achetée ?
 
-Imaginez que l'entreprise annonce ce matin un excellent contrat. Si le prix restait à 24 euros, quiconque lit la nouvelle voudrait acheter. Tout le monde achèterait en même temps, et le prix monterait en quelques secondes jusqu'à ce que l'affaire ne soit plus si intéressante. La nouvelle se retrouve donc très vite « dans le prix ». Quand des milliers de personnes compétentes cherchent des erreurs, il en reste peu.
+Sa question est excellente. Pour y répondre, regardons comment un prix réagit à une nouvelle.
 
-L'idée que les prix contiennent déjà l'information disponible s'appelle l'**efficience des marchés** (*market efficiency*). La question est de savoir **quelle** information ils contiennent, et l'on distingue trois degrés.
+#### Une nouvelle, minute par minute
 
-- Forme **faible** : le prix contient tout ce que l'on peut tirer des prix passés. Dans ce cas, étudier la courbe des derniers mois ne permet pas de deviner la suite.
-- Forme **semi-forte** : le prix contient en plus toutes les informations publiques, comme les comptes publiés et les articles de presse. Lire le rapport annuel, que tout le monde peut lire, ne suffit donc plus à gagner davantage que les autres.
-- Forme **forte** : le prix contient même les informations secrètes que seuls les dirigeants connaissent.
+Il est 10 heures. L'action cote 24 euros. Merisier annonce un gros contrat avec une chaîne de magasins. Supposons que, grâce à ce contrat, chaque action vaille maintenant 27 euros.
 
-La forme forte est peu crédible : un dirigeant qui utilise un secret peut gagner beaucoup, et c'est d'ailleurs interdit pour cette raison. Pour les deux autres, la réalité se trouve entre les extrêmes. Les grands marchés laissent peu d'erreurs, mais ils en laissent parfois. Octave a donc peut-être raison ; seulement, c'est à lui de le démontrer. Nous reviendrons en détail sur ce sujet.
+Un premier investisseur lit l'annonce. On lui propose pour 24 euros une chose qui en vaut 27 : il achète. Un deuxième fait de même, puis un troisième. Les vendeurs les moins chers du carnet d'ordres sont vite servis, et il faut payer 25 euros, puis 26. À 26 euros, l'affaire reste bonne, donc on achète encore. À 27 euros, il n'y a plus rien à gagner, et les achats s'arrêtent.
 
-### Quelques mots de plus
+Il est 10 h 01. Camille lit à son tour l'annonce. La nouvelle est toujours bonne, mais l'action coûte déjà 27 euros. Camille paierait 27 euros une chose qui vaut 27 euros : elle arrive trop tard.
 
-Vous lirez les mots suivants partout. Chacun désigne une chose simple.
+On dit alors que la nouvelle est « dans le prix ». Personne ne l'a décidé. Ce sont les achats de ceux qui voulaient en profiter qui ont fait monter le prix.
 
-Le **rendement** (*return*) est ce que l'on gagne, exprimé en pourcentage de ce que l'on a investi. Gagner 5 euros sur 100 investis, c'est un rendement de 5 %.
+::: remember
+Une bonne nouvelle que tout le monde connaît n'est plus une raison d'acheter : le prix a déjà monté à cause d'elle.
+:::
 
-L'**échéance** (*maturity*) est la date à laquelle un prêt se termine et doit être remboursé. La somme à rembourser ce jour-là est la **valeur nominale** (*par value* ou *face value*).
+Un marché où les prix intègrent ainsi très vite les informations est dit **efficient**. L'idée elle-même s'appelle l'**efficience des marchés** (*market efficiency*). Le mot ne signifie pas que le prix devine l'avenir. Si le contrat est annulé dans six mois, le prix de 27 euros se révélera trop élevé. Il était simplement la meilleure estimation avec ce que l'on savait à 10 h 01.
 
-La **capitalisation boursière** (*market capitalization*) est le prix de l'entreprise entière selon la Bourse : le prix d'une action multiplié par leur nombre. Merisier a {{= shares ; 0}} millions d'actions à {{= price ; 0}} euros, sa capitalisation est donc de {{= marketValue ; 0}} millions d'euros.
+#### Que faut-il savoir pour battre les autres ?
 
-Le **point de base** (*basis point*, abrégé bp) vaut un centième de pour cent, soit 0,01 %. Pourquoi une unité aussi petite ? D'abord parce que, sur des milliards, un centième de pour cent représente beaucoup d'argent. Ensuite pour éviter un malentendu. Si un taux de 3 % « augmente de 1 % », est-il à 4 % ou à 3,03 % ? La phrase est ambiguë. S'il augmente de 100 points de base, il est à 4 %, sans discussion.
+Tout dépend donc de l'information que vous possédez. Est-elle déjà dans le prix ? Prenons trois personnes qui espèrent gagner plus que les autres avec l'action Merisier.
+
+**Paul regarde la courbe des prix.** L'action a monté trois jours de suite, et il en conclut qu'elle montera demain. Mais tout le monde voit la même courbe. Si trois hausses annonçaient vraiment une quatrième, chacun achèterait dès ce soir et la hausse aurait lieu avant demain. Si les prix passés ne donnent aucun avantage, on dit que le marché est efficient sous sa forme **faible** (*weak form*).
+
+**Inès lit les comptes de l'entreprise et la presse.** Elle travaille plus sérieusement que Paul. Mais ces documents sont publics, et des centaines de professionnels les ont lus aussi. Si les informations publiques ne donnent aucun avantage non plus, le marché est efficient sous sa forme **semi-forte** (*semi-strong form*).
+
+**Marc est directeur chez Merisier.** Il connaissait le contrat une semaine avant l'annonce. S'il ne pouvait rien gagner, même avec ce secret, le marché serait efficient sous sa forme **forte** (*strong form*).
+
+Le mot « forte » qualifie donc l'affirmation, et non le marché : plus elle est forte, plus il y a d'informations déjà contenues dans le prix. Chaque forme comprend la précédente.
+
+| Forme | Ce que le prix contient déjà | Qui n'a pas d'avantage |
+| :--- | :--- | :--- |
+| faible | les prix passés | Paul |
+| semi-forte | les prix passés et toute l'information publique | Paul et Inès |
+| forte | tout, même les secrets | Paul, Inès et Marc |
+
+#### Et dans la réalité ?
+
+La forme forte ne tient pas. Marc aurait pu acheter à 24 euros une semaine avant l'annonce, puis revendre à 27. Il aurait gagné 3 euros par action aux dépens de ceux qui ignoraient le secret. C'est d'ailleurs pour cela que la loi le lui interdit.
+
+Pour les deux autres formes, la réponse est « presque, mais pas toujours ». Les grandes entreprises sont suivies par tant de monde que les erreurs y sont rares et vite corrigées. Une petite société que personne n'étudie peut rester mal évaluée plus longtemps.
+
+Que répondre au gérant ? Il a peut-être raison. Mais « les comptes sont bons » ne suffit pas, puisque tout le monde les a lus. Il doit expliquer **ce qu'il a compris et que les autres n'ont pas vu**. C'est la question à poser chaque fois que quelqu'un vous dit qu'une action est bon marché. Nous verrons au chapitre 91 pourquoi des milliers de personnes peuvent parfois se tromper en même temps.
+
+### Le vocabulaire d'un prêt et d'une action
+
+Reprenons deux situations que nous connaissons, et regardons quelles questions elles posent.
+
+Camille a prêté 1 000 euros à Merisier et reçoit 40 euros par an. Son voisin a prêté 200 euros à une autre entreprise et reçoit 12 euros par an. Lequel des deux a fait le meilleur placement ? Camille touche davantage, mais elle a aussi prêté bien plus. Pour comparer, on ramène tout à 100 euros prêtés : Camille reçoit 4 euros, son voisin 6. Ce gain exprimé en pourcentage de la somme placée s'appelle le **rendement** (*return*) : 4 % pour elle, 6 % pour lui. C'est presque toujours lui que l'on compare, et non les euros.
+
+Quand Camille retrouvera-t-elle son argent ? Le contrat le dit : dans cinq ans. Cette date est l'**échéance** (*maturity*) du prêt. La somme rendue ce jour-là, 1 000 euros, est sa **valeur nominale** (*par value* ou *face value*). Il faut lui donner un nom à elle, car si Camille revend son obligation avant l'échéance, elle en obtiendra peut-être 980 ou 1 020 euros. Le prix de vente change chaque jour ; la valeur nominale, elle, reste écrite dans le contrat.
+
+Passons à l'action. Celle de Merisier coûte {{= price ; 0}} euros. Celle d'un concurrent coûte 100 euros. Le concurrent est-il quatre fois plus gros ? On ne peut pas le savoir sans compter les actions. Merisier en a {{= shares ; 0}} millions : pour l'acheter tout entière, il faudrait {{= shares ; 0}} millions × {{= price ; 0}} = {{= marketValue ; 0}} millions d'euros. Le concurrent n'en a que 1 million, donc il coûterait 100 millions. C'est Merisier la plus grosse. Le prix de l'entreprise entière selon la Bourse s'appelle la **capitalisation boursière** (*market capitalization*).
+
+Un dernier mot évite un malentendu. Un journal écrit : « le taux de 3 % augmente de 1 % ». Est-il maintenant à 4 %, ou à 3,03 % ? La phrase permet les deux lectures. Les professionnels comptent donc en **points de base** (*basis points*, abrégé bp) : un point de base vaut un centième de pour cent, soit 0,01 %. « Le taux augmente de 100 points de base » veut dire qu'il passe à 4 %, sans discussion. L'unité est petite parce que les sommes sont grandes : pour une entreprise qui doit 80 millions d'euros, 25 points de base de plus coûtent 200 000 euros par an.
 
 ### À vous de jouer
 
@@ -186,6 +222,6 @@ Vous avez la carte en main : des épargnants, des entreprises, deux sortes de co
 - Dans le carnet d'ordres, le prix d'achat (*bid*) est inférieur au prix de vente (*ask*) ; l'écart est la fourchette.
 - **Ordre au marché** : exécution sûre, prix incertain. **Ordre à cours limité** : prix sûr, exécution incertaine.
 - Le *buy side* investit pour des clients ; le *sell side* crée, vend et négocie les titres.
-- Efficience **faible** : le prix contient les prix passés ; **semi-forte** : toute l'information publique ; **forte** : même les secrets.
+- Dans un marché **efficient**, une information connue est déjà dans le prix et ne donne plus d'avantage. Forme **faible** : les prix passés ; **semi-forte** : toute l'information publique ; **forte** : même les secrets.
 - Un point de base vaut 0,01 %.
 :::

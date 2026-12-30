@@ -108,7 +108,7 @@ Est-ce inquiétant ? L'analyste ouvre les notes. La hausse vient surtout des mat
 
 **A.** un flux d'exploitation plus faible.\
 **B.** un stock plus faible.\
-**C.** une rotation des stocks plus élevée.
+**C.** un coût des ventes plus élevé.
 :::
 
 ::: exam-question
@@ -120,7 +120,7 @@ Est-ce inquiétant ? L'analyste ouvre les notes. La hausse vient surtout des mat
 :::
 
 ::: exam-answer
-**Question 1, réponse C** *(C6)*. 10 × 5 + 15 × 6.
+**Question 1, réponse C** *(C6)*. En FIFO, les unités les plus anciennes sortent en premier : 10 à 5, puis 15 à 6.
 
 **A** : C'est le coût en LIFO : 10 × 8 + 15 × 6.\
 **B** : C'est le coût moyen pondéré : 25 × 250 ÷ 40.
@@ -130,7 +130,7 @@ Est-ce inquiétant ? L'analyste ouvre les notes. La hausse vient surtout des mat
 **Question 2, réponse A** *(C6)*. Son bénéfice plus élevé entraîne plus d'impôt, seule différence d'argent.
 
 **B** : Le stock FIFO contient les coûts les plus récents, donc les plus élevés.\
-**C** : Un coût des ventes plus bas et un stock plus haut donnent une rotation plus faible.
+**C** : Les unités vendues sont les plus anciennes, donc les moins chères : le coût des ventes est plus faible.
 :::
 
 ::: exam-answer

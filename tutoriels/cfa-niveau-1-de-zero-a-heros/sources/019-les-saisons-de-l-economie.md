@@ -50,6 +50,8 @@ Quand tout va bien, une banque prête facilement. Beaucoup de gens empruntent po
 
 Un jour, il s'inverse. Quelques emprunteurs ne remboursent plus, les banques deviennent prudentes, moins de gens peuvent acheter, les prix baissent, les garanties valent moins, et les banques prêtent encore moins.
 
+Ce mouvement s'appelle le **cycle du crédit** (*credit cycle*). Il dure en général plus longtemps que celui de l'activité, et ses hausses comme ses baisses sont plus fortes.
+
 ::: warning
 Les récessions qui suivent un excès de crédit, surtout dans l'immobilier, sont en général plus **profondes** et plus **longues** que les autres. Celle de 2008 en est l'exemple le plus connu. Surveiller le crédit est donc aussi important que surveiller la production.
 :::

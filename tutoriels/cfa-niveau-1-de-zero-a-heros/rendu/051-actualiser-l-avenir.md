@@ -140,14 +140,14 @@ Il faut ensuite tenir compte des clauses du chapitre 47. Un droit qui **vous** a
 :::
 
 ::: exam-answer
-**Question 1, réponse A** *(A6)*. g = 0,60 × 15 % = 9 % ; 2,18 ÷ (0,12 − 0,09).
+**Question 1, réponse A** *(A6)*. La croissance vient des bénéfices conservés : 0,60 × 15 % = 9 %. Le prochain dividende sera de 2 × 1,09 = 2,18 : 2,18 ÷ (0,12 − 0,09).
 
 **B** : On a calculé g avec le taux de distribution au lieu du taux de rétention.\
 **C** : On a oublié de faire croître le dividende d'une année.
 :::
 
 ::: exam-answer
-**Question 2, réponse B** *(A6)*. 30 ÷ 0,06 = 500, moins 180.
+**Question 2, réponse B** *(A6)*. Le FCFF s'actualise au WACC et donne la valeur de toute l'entreprise : 30 ÷ (0,09 − 0,03) = 500. On retire ensuite la dette nette de 180.
 
 **A** : C'est la valeur de l'entreprise, dette comprise.\
 **C** : On a actualisé le FCFF au coût des fonds propres.

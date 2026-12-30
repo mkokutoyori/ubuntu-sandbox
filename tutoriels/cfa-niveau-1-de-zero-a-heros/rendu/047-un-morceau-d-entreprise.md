@@ -28,10 +28,12 @@ Que se passe-t-il si l'entreprise ne peut pas verser le dividende une année ? C
 
 D'autres clauses peuvent s'ajouter. Pour chacune, demandez-vous **qui a le droit de choisir**.
 
-- **Rachetable par l'entreprise** (*callable*) : l'entreprise peut la racheter à un prix fixé. Elle le fera quand cela l'arrange. C'est mauvais pour vous.
-- **Revendable à l'entreprise** (*putable*) : vous pouvez l'obliger à la racheter à un prix fixé. C'est bon pour vous.
-- **Convertible** : vous pouvez l'échanger contre des actions ordinaires. C'est bon pour vous.
-- **Participative** (*participating*) : vous touchez un supplément si les bénéfices sont élevés. C'est bon pour vous.
+Prenons une action de préférence achetée 100 euros, qui verse 6 euros par an.
+
+- L'entreprise peut vous la racheter à 100. Si les taux baissent, elle le fera, car elle pourra trouver de l'argent à 4 %. Vous perdrez un placement à 6 % au moment où il devenait intéressant. L'action est **rachetable** (*callable*), et ce droit est contre vous.
+- Vous pouvez obliger l'entreprise à la reprendre à 100. Si les taux montent, vous replacerez votre argent ailleurs à 8 %. L'action est **revendable** (*putable*), et ce droit est pour vous.
+- Vous pouvez l'échanger contre trois actions ordinaires. Si l'entreprise réussit, vous profitez de la hausse. L'action est **convertible**, et ce droit est pour vous.
+- Vous touchez un supplément les années où les bénéfices sont élevés. L'action est **participative** (*participating*), et c'est encore bon pour vous.
 
 Une clause qui vous avantage se paie : l'action coûte plus cher, donc son rendement est plus faible. Une clause qui vous désavantage est compensée par un rendement plus élevé. L'action de préférence la plus risquée est donc celle que l'entreprise peut racheter et qui n'est pas cumulative. Les actions ordinaires peuvent aussi comporter ces droits de rachat ou de revente, mais c'est rare.
 
@@ -51,7 +53,7 @@ En pratique, l'entreprise fixe une **date d'enregistrement**. Ceux qui sont acti
 
 ### Des actions que l'on ne trouve pas en Bourse
 
-Toutes les entreprises ne sont pas cotées. On peut aussi investir dans celles qui ne le sont pas : c'est le **capital-investissement** (*private equity*). On y distingue le **capital-risque** (*venture capital*), qui finance de jeunes entreprises ; les **rachats** d'entreprises établies (*buyouts*) ; et les achats négociés directement avec une société cotée (*private investment in public equity*, PIPE). Le chapitre 81 leur est consacré.
+La plupart des entreprises ne sont pas cotées. On peut quand même investir dans certaines d'entre elles, en général par l'intermédiaire d'un fonds : c'est le **capital-investissement** (*private equity*). Il s'adresse à des entreprises d'âges différents. Une jeune société qui n'a pas encore de clients reçoit du **capital-risque** (*venture capital*). Une entreprise établie peut être achetée en entier, puis transformée : c'est un **rachat** (*buyout*). Une société cotée peut aussi vendre des actions directement à un fonds, sans passer par le public : c'est un **PIPE** (*private investment in public equity*). Le chapitre 81 leur est consacré ; il suffit pour l'instant de savoir que ces actions existent.
 
 La différence est surtout pratique. Une action cotée a un prix affiché à chaque seconde et se vend en un instant. Une part d'entreprise non cotée est évaluée quelques fois par an et peut rester invendable pendant des années. En contrepartie, l'investisseur possède souvent une grande part de l'entreprise, connaît mieux ses comptes et peut influencer ses décisions, sans subir la pression des résultats trimestriels.
 
@@ -90,7 +92,7 @@ Le gain dépend donc à la fois de l'action et de la monnaie. Une action étrang
 
 **A.** L'entreprise émettrice\
 **B.** L'investisseur\
-**C.** La banque dépositaire
+**C.** La banque qui a émis les certificats
 :::
 
 ::: exam-answer
@@ -101,7 +103,7 @@ Le gain dépend donc à la fois de l'action et de la monnaie. Une action étrang
 :::
 
 ::: exam-answer
-**Question 2, réponse A** *(A1)*. Les deux années d'arriérés, plus l'année en cours.
+**Question 2, réponse A** *(A1)*. On verse les deux années en retard, plus l'année en cours.
 
 **B** : Ce serait le cas d'une action non cumulative.\
 **C** : On a oublié le dividende de l'année en cours.

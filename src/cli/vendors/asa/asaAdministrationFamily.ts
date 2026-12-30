@@ -7,7 +7,8 @@ export interface AsaAdministrationHost {
   enablePassword(text: string): string;
   loginPassword(text: string | undefined): string;
   authentication(service: string, method: string, present: boolean): string;
-  commandAuthorization(present: boolean): string;
+  commandAuthorization(text: string | undefined): string;
+  serviceType(type: string | undefined): string;
   execAuthorization(text: string | undefined): string;
   maxFailedLogins(count: string | undefined): string;
   privilege(text: string, present: boolean): string;
@@ -48,6 +49,14 @@ const EXEC_SOURCES: readonly EnumValue[] = [
   { keyword: 'authentication-server', description: 'Retrieve authorization attributes from the server that authenticated the user' },
 ];
 
+const LOCAL_METHOD: readonly EnumValue[] = [{ keyword: 'LOCAL', description: 'The local user database' }];
+
+const SERVICE_TYPES: readonly EnumValue[] = [
+  { keyword: 'admin', description: 'Allow the CLI and privileged EXEC mode' },
+  { keyword: 'nas-prompt', description: 'Allow the CLI without the enable command' },
+  { keyword: 'remote-access', description: 'Refuse management access' },
+];
+
 export function asaAdministrationFamily(host: () => AsaAdministrationHost): CommandSpec[] {
   const spec = (
     id: string, path: readonly CommandStep[], description: string, modes: readonly string[],
@@ -65,11 +74,13 @@ export function asaAdministrationFamily(host: () => AsaAdministrationHost): Comm
       (args) => host().enablePassword(args.password ?? '')),
     ...(['passwd', 'password'] as const).map((keyword) => spec(keyword, [keyword, rest('password', 'Up to 80 character password')], 'Change Telnet console access password', ['config'],
       (args) => host().loginPassword(args.password), () => host().loginPassword(undefined), true)),
-    spec('aaa-authentication', ['aaa', 'authentication', choice('service', 'Access to authenticate', CONSOLES), 'console', word('method', 'LOCAL, the local user database')],
+    spec('aaa-authentication', ['aaa', 'authentication', choice('service', 'Access to authenticate', CONSOLES), 'console', rest('method', 'Name of the AAA server group, or LOCAL', LOCAL_METHOD)],
       'Configure user authentication', ['config'],
       (args) => host().authentication(args.service ?? '', args.method ?? '', true), (args) => host().authentication(args.service ?? '', args.method ?? '', false)),
-    spec('aaa-authorization-command', ['aaa', 'authorization', 'command', choice('method', 'Where the privileges come from', [{ keyword: 'LOCAL', description: 'Use the local command privilege levels' }])],
-      'Authorize the commands entered at the CLI', ['config'], () => host().commandAuthorization(true), () => host().commandAuthorization(false), true),
+    spec('aaa-authorization-command', ['aaa', 'authorization', 'command', rest('method', 'Name of the TACACS+ server group, or LOCAL', LOCAL_METHOD)],
+      'Authorize the commands entered at the CLI', ['config'], (args) => host().commandAuthorization(args.method ?? ''), () => host().commandAuthorization(undefined), true),
+    spec('username-service-type', ['service-type', choice('type', 'Access allowed to the user', SERVICE_TYPES)], 'Restrict the access of the user', ['config-username'],
+      (args) => host().serviceType(args.type), () => host().serviceType(undefined), true),
     spec('aaa-authorization-exec', ['aaa', 'authorization', 'exec', rest('source', 'Where the authorization attributes come from', EXEC_SOURCES)],
       'Perform administrative authorization for console connections', ['config'],
       (args) => host().execAuthorization(args.source), () => host().execAuthorization(undefined), true),

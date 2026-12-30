@@ -130,7 +130,7 @@ Que faut-il décider ? Le projet crée de la valeur, mais il est fragile : 10 % 
 :::
 
 ::: exam-answer
-**Question 2, réponse B** *(F1)*. Aucune action nouvelle n'est vendue.
+**Question 2, réponse B** *(F1)*. Les actionnaires actuels vendent directement en Bourse. Aucune action nouvelle n'est créée.
 
 **A** : Il fait sortir une entreprise de la bourse.\
 **C** : Elle sert justement à lever des fonds.
@@ -151,28 +151,28 @@ Que faut-il décider ? Le projet crée de la valeur, mais il est fragile : 10 % 
 :::
 
 ::: exam-answer
-**Question 5, réponse B** *(F4)*. 20 + 5 − 45 : ses fournisseurs le financent.
+**Question 5, réponse B** *(F4)*. On additionne les jours de stock et de crédit aux clients, puis on retire le délai des fournisseurs : 20 + 5 − 45. Ses fournisseurs financent donc son activité.
 
 **A** : Les signes des stocks et des fournisseurs sont inversés : 45 − 20 + 5.\
 **C** : Le délai fournisseur se retranche.
 :::
 
 ::: exam-answer
-**Question 6, réponse C** *(F4)*. Les entrées d'argent ralentissent.
+**Question 6, réponse C** *(F4)*. Un frein ralentit les entrées d'argent. Une ponction (*pull*) accélère les sorties.
 
 **A** : Les sorties d'argent s'accélèrent.\
 **B** : C'est un moyen exceptionnel de trouver de l'argent.
 :::
 
 ::: exam-answer
-**Question 7, réponse B** *(F5)*. N = 3, PV = −1 000, PMT = 400, FV = 0, puis I/Y.
+**Question 7, réponse B** *(F5)*. L'IRR est le taux qui rend la NPV nulle. À la calculatrice : N = 3, PV = −1 000, PMT = 400, FV = 0, puis I/Y.
 
 **A** : C'est le premier flux divisé par la mise.\
 **C** : C'est le gain total rapporté à la mise, sans tenir compte du temps.
 :::
 
 ::: exam-answer
-**Question 8, réponse C** *(F5)*. 90 × 0,70 ÷ 700, sous le coût du capital.
+**Question 8, réponse C** *(F5)*. Le ROIC divise le résultat d'exploitation après impôt par le capital : 90 × 0,70 ÷ 700. Il est inférieur au coût de 10 %.
 
 **A** : Un bénéfice peut être insuffisant pour rémunérer le capital.\
 **B** : On a oublié l'impôt.
@@ -186,21 +186,21 @@ Que faut-il décider ? Le projet crée de la valeur, mais il est fragile : 10 % 
 :::
 
 ::: exam-answer
-**Question 10, réponse C** *(F6)*. 800 + 0,25 × 300.
+**Question 10, réponse C** *(F6)*. Les intérêts réduisent l'impôt. L'économie vaut le taux d'impôt multiplié par la dette : 800 + 0,25 × 300.
 
 **A** : La dette remplace des actions, elle ne s'ajoute pas à la valeur.\
 **B** : C'est le résultat sans impôt.
 :::
 
 ::: exam-answer
-**Question 11, réponse A** *(F6)*. 10 + (10 − 6) × 0,5.
+**Question 11, réponse A** *(F6)*. Avec la dette, les actionnaires portent plus de risque et demandent davantage : 10 + (10 − 6) × 0,5.
 
 **B** : Ce serait le cas sans dette.\
 **C** : Le risque des actionnaires augmente avec la dette : la prime s'ajoute.
 :::
 
 ::: exam-answer
-**Question 12, réponse B** *(F7)*. Le prix suit la demande en temps réel.
+**Question 12, réponse B** *(F7)*. Le prix suit la demande en temps réel, à la hausse comme à la baisse.
 
 **A** : Il dépendrait du volume acheté ou de la version choisie.\
 **C** : Il est bas au lancement, pour gagner des parts de marché.

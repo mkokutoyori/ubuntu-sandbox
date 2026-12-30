@@ -1,6 +1,6 @@
 # O3
 Une banque met en pension des titres de 50 millions, avec une décote de 4 % et un taux de 5 %, pendant 30 jours (base 360). Combien paie-t-elle au rachat ?
-+ {{= 48*(1+0.05*30/360) ; 3}} millions | 50 × 0,96 = 48, puis × (1 + 5 % × 30/360).
++ {{= 48*(1+0.05*30/360) ; 3}} millions | La décote réduit la somme prêtée à 50 × 0,96 = 48. On ajoute les intérêts de 30 jours : 48 × (1 + 5 % × 30/360).
 - {{= 50*(1+0.05*30/360) ; 3}} millions | On a oublié la décote.
 - {{= 48*(1+0.05) ; 3}} millions | On a compté une année entière d'intérêts.
 

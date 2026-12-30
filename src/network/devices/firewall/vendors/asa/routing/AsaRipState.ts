@@ -1,7 +1,7 @@
 import type { RIPVersion } from '../../../../../rip/RIPEngine';
 import type { RipConfiguration } from '../../../routing/DynamicRoutingTypes';
 import { routedNetworkLine, type AsaRoutedNetwork } from './AsaEigrpState';
-import { matchWords, passiveLines, passivePorts, type AsaNamedPort, type AsaOspfMatchable } from './AsaOspfState';
+import { matchWords, routeMapWords, passiveLines, passivePorts, type AsaNamedPort, type AsaOspfMatchable } from './AsaOspfState';
 import { redistributedSource, type AsaRunningRouters } from './redistributedSource';
 
 const LEAST_METRIC = 1;
@@ -70,7 +70,7 @@ export function ripRouterLines(process: AsaRipProcess): string[] {
     'router rip',
     ...process.networks.map(routedNetworkLine),
     ...passiveLines(process),
-    ...[...process.redistribute].map(([from, entry]) => [` redistribute ${from}`, ...matchWords(entry), ...metricWords(entry.metric)].join(' ')),
+    ...[...process.redistribute].map(([from, entry]) => [` redistribute ${from}`, ...matchWords(entry), ...metricWords(entry.metric), ...routeMapWords(entry)].join(' ')),
     ...(process.originatesDefault ? [' default-information originate'] : []),
     ...(process.version === undefined ? [] : [` version ${process.version}`]),
     ...(process.autoSummary ? [] : [' no auto-summary']),

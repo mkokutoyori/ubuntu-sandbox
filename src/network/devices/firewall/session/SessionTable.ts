@@ -1,3 +1,4 @@
+import type { SteeredMark } from '../l3/PolicyRouteTable';
 import type { AdvertisedDnsLengths } from '../inspection/DnsInspection';
 import type { FlowTreatment } from './FlowTreatment';
 import { simulationNowMs } from '@/network/core/SystemClock';
@@ -55,6 +56,7 @@ export interface FirewallSession {
   ingressInterface: string;
   egressInterface: string;
   steeredGateway?: string;
+  steeredMark?: SteeredMark;
   state: SessionState;
   tcpState?: ObservedTcpState;
   tcpMachine?: TcpStateMachine;
@@ -90,6 +92,7 @@ export interface SessionInstallOptions {
   ingressInterface: string;
   egressInterface: string;
   steeredGateway?: string;
+  steeredMark?: SteeredMark;
   timeoutSec: number;
   policyId?: string;
   tcpState?: ObservedTcpState;
@@ -374,6 +377,7 @@ export class SessionTable {
       ingressInterface: options.ingressInterface,
       egressInterface: options.egressInterface,
       steeredGateway: options.steeredGateway,
+      steeredMark: options.steeredMark,
       state,
       tcpState: options.tcpState,
       policyId: options.policyId,

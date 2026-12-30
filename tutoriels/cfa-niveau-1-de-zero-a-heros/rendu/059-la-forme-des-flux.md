@@ -36,17 +36,23 @@ La première année, on doit 1 000 euros, donc 50 euros d'intérêts ; le reste 
 
 Est-ce mieux pour le prêteur ? D'un côté, oui : il récupère son argent peu à peu, donc il perd moins si l'emprunteur fait faillite en cours de route. C'est moins de **risque de crédit**. D'un autre côté, il doit replacer ces sommes plus tôt, peut-être à un taux plus faible. C'est plus de **risque de réinvestissement**.
 
-Entre ces deux extrêmes, on trouve d'autres possibilités. Un prêt **partiellement amorti** rembourse une partie en route et garde un gros paiement pour la fin, appelé *balloon*. Avec un **fonds d'amortissement** (*sinking fund*), l'emprunteur rachète chaque année une partie des obligations selon un calendrier, souvent par tirage au sort. Enfin, avec une **cascade** (*waterfall*), l'argent remboursé va d'abord à un groupe de prêteurs, puis au suivant ; nous la verrons au chapitre 69.
+Entre ces deux extrêmes, on trouve d'autres possibilités. Reprenons les 50 millions de Merisier.
+
+Elle peut rendre 4 millions par an pendant quatre ans, puis les 34 millions restants la cinquième année. Le prêt est **partiellement amorti**, et le gros paiement final s'appelle *balloon*. Le problème de la dernière année est réduit, mais pas supprimé.
+
+Elle peut aussi rembourser chaque année 10 000 des 50 000 obligations, tirées au sort. C'est un **fonds d'amortissement** (*sinking fund*). Si celle de Camille est tirée la deuxième année, elle récupère ses 1 000 euros plus tôt que prévu, et devra leur trouver un autre placement.
+
+Une dernière solution consiste à servir les prêteurs l'un après l'autre : tout l'argent remboursé va au premier groupe, puis, quand celui-ci est payé, au suivant. C'est la **cascade** (*waterfall*), que nous verrons en détail au chapitre 69.
 
 ### Des coupons qui s'adaptent
 
 **Et si les taux montent ?** Le coupon de 6 % de Camille paraîtra faible. Pour l'éviter, le coupon peut suivre le marché. Une **obligation à taux variable** (*floating-rate note*, FRN) verse un **taux de référence du marché** (*market reference rate*, MRR), augmenté d'une marge fixe. Si le MRR est de 3 % et la marge de 1,5 %, le coupon annuel est de 4,5 %. Il est recalculé à chaque période, par exemple tous les trimestres.
 
-**Et si l'inflation s'envole ?** Une obligation **indexée** (*index-linked bond*, ou *linker*) suit les prix. Dans la forme la plus répandue, c'est le **nominal** qui augmente. Nominal de 1 000, coupon de 2 %, inflation de 5 % : le nominal passe à 1 050 et le coupon à 2 % × 1 050 = **21 euros**. L'inflation est donc compensée sur les coupons et sur le remboursement final. Il existe une autre forme où seul le coupon augmente.
+**Et si l'inflation s'envole ?** Une obligation **indexée** (*index-linked bond*, ou *linker*) suit les prix. Dans la forme la plus répandue, c'est le **nominal** qui augmente. Nominal de 1 000, coupon de 2 %, inflation de 5 % : le nominal passe à 1 050 et le coupon à 2 % × 1 050 = **21 euros**. L'inflation est donc compensée sur les coupons et sur le remboursement final. C'est l'obligation **à capital indexé** (*capital-indexed bond*). Il existe une autre forme où seul le coupon augmente : l'obligation **à intérêts indexés** (*interest-indexed bond*).
 
 **Et si l'emprunteur devient plus fragile ?** Le contrat peut prévoir une hausse du coupon si sa note de crédit baisse (*credit-linked*). Plus simplement, un coupon **progressif** (*step-up*) augmente à des dates fixées d'avance.
 
-**Et si l'emprunteur n'a pas encore d'argent ?** Avec un coupon **différé** (*deferred coupon*), il ne paie rien les premières années, puis davantage ensuite. Avec un coupon **en nature** (*payment-in-kind*, PIK), il paie avec des obligations supplémentaires au lieu d'argent. Méfiance dans ce cas : un emprunteur qui n'a pas de quoi payer ses intérêts n'est pas rassurant.
+**Et si l'emprunteur n'a pas encore d'argent ?** Une société construit un pont. Pendant trois ans, aucune voiture ne passe, donc aucun péage ne rentre. Elle peut ne rien verser pendant ces trois ans, puis payer davantage : c'est un coupon **différé** (*deferred coupon*). Elle peut aussi payer ses 60 euros d'intérêts en remettant 60 euros d'obligations supplémentaires : c'est un coupon **en nature** (*payment-in-kind*, PIK). Dans ce cas, la dette grossit chaque année. Demandez-vous toujours pourquoi l'emprunteur n'a pas de quoi payer.
 
 **Et si l'on veut encourager un comportement ?** Une obligation **verte** (*green bond*) finance des projets utiles à l'environnement. D'autres sont liées à un objectif de développement durable : si l'emprunteur ne l'atteint pas, son coupon augmente.
 
@@ -73,17 +79,31 @@ Faut-il convertir ? On compare. Si l'action vaut 24 euros, on obtiendrait 31,25 
 
 Le porteur a donc la sécurité d'un prêt et une chance de profiter d'une hausse. Il le paie par un coupon plus faible.
 
-Deux cousins existent. Le **bon de souscription** (*warrant*) est le droit d'acheter des actions, donné avec l'obligation mais que l'on peut vendre séparément. La **convertible contingente** (*contingent convertible*, ou *CoCo*) est émise surtout par des banques. Elle se transforme en actions **automatiquement**, quand la banque va mal. Personne ne demande l'avis du porteur, et c'est lui qui absorbe la perte.
+Deux autres titres ressemblent à celui-ci, avec une différence importante.
+
+Merisier vend une obligation ordinaire et offre, en plus, le droit d'acheter 10 actions à 32 euros. Ce droit est un **bon de souscription** (*warrant*). Si l'action monte à 40 euros, il permet de gagner 10 × 8 = 80 euros. Surtout, il est détachable : on peut le vendre et garder l'obligation. Avec une convertible, il faut au contraire abandonner l'obligation pour obtenir les actions.
+
+Une banque vend une obligation dont le contrat prévoit : « si nos réserves descendent sous tel niveau, elle devient une action ». C'est une **convertible contingente** (*contingent convertible*, ou *CoCo*). La conversion est **automatique**, et elle a lieu au pire moment, quand la banque va mal et que ses actions valent peu. Le porteur ne choisit rien et supporte la perte. Il demande donc un coupon élevé, et non un coupon faible.
 
 ### Dans quel pays, avec quels impôts ?
 
-Une obligation **nationale** (*domestic*) est émise par un emprunteur du pays, dans la monnaie du pays. Une obligation **étrangère** (*foreign*) est émise par un emprunteur d'un autre pays, mais sur le marché local et selon ses règles. Une **euro-obligation** (*eurobond*) est émise en dehors du pays dont elle utilise la monnaie, par exemple des dollars vendus à Londres.
+Merisier, une entreprise française, cherche des prêteurs. Elle peut emprunter en euros auprès d'investisseurs français : c'est une obligation **nationale** (*domestic*).
+
+Elle peut aussi aller chercher les épargnants américains chez eux. Elle emprunte alors en dollars, aux États-Unis, et suit les règles américaines. Pour ces épargnants, c'est une obligation **étrangère** (*foreign*).
+
+Elle peut enfin emprunter des dollars à Londres, à des investisseurs du monde entier. L'opération échappe en grande partie aux règles américaines, puisqu'elle n'a pas lieu aux États-Unis. C'est une **euro-obligation** (*eurobond*) : une obligation émise en dehors du pays dont elle utilise la monnaie. Elle demande en général moins de formalités.
+
+Pour les distinguer, comparez toujours trois pays : celui de l'emprunteur, celui de la monnaie et celui de la vente.
 
 ::: warning
 Le mot *eurobond* n'a aucun rapport avec l'euro. Il est plus ancien que la monnaie européenne.
 :::
 
-Du côté des impôts, les coupons sont en général imposés comme un revenu, et les gains à la revente parfois moins. Un zéro-coupon pose une question amusante : on n'encaisse rien pendant des années, mais certains États imposent quand même chaque année les intérêts qui s'accumulent. C'est la règle de la **décote d'émission** (*original issue discount*). À l'inverse, certaines obligations de villes américaines ne sont pas imposées.
+Il reste une question : que garde-t-on après impôt ? Les coupons sont en général imposés comme un revenu, et les gains à la revente parfois moins.
+
+Le zéro-coupon pose un problème curieux. Vous en achetez un 80 euros, qui sera remboursé 100 dans cinq ans. La première année, vous ne recevez rien. Pourtant, votre titre a gagné environ 3,65 euros d'intérêts, puisque la valeur grandit peu à peu de 80 vers 100. Certains États vous demandent un impôt sur cette somme, que vous n'avez pas encaissée. C'est la règle de la **décote d'émission** (*original issue discount*).
+
+À l'inverse, les coupons de certaines obligations de villes américaines ne sont pas imposés. Elles peuvent donc offrir un taux plus faible et rapporter autant, une fois l'impôt payé.
 
 ### À l'examen
 
@@ -120,28 +140,28 @@ Du côté des impôts, les coupons sont en général imposés comme un revenu, e
 :::
 
 ::: exam-answer
-**Question 1, réponse A** *(O2)*. Il peut alors réemprunter moins cher.
+**Question 1, réponse A** *(O2)*. L'émetteur peut alors emprunter à nouveau, à un taux plus bas.
 
 **B** : Cela concerne les porteurs d'obligations convertibles.\
 **C** : Son ancien emprunt est alors avantageux : il le garde.
 :::
 
 ::: exam-answer
-**Question 2, réponse A** *(O2)*. 1 000 × 1,04 × 3 %.
+**Question 2, réponse A** *(O2)*. L'inflation augmente le nominal, et le coupon se calcule sur ce nouveau montant : 1 000 × 1,04 × 3 %.
 
 **B** : On ajoute l'inflation au principal, pas au taux.\
 **C** : Le principal n'aurait pas été ajusté.
 :::
 
 ::: exam-answer
-**Question 3, réponse B** *(O2)*. 1 000 ÷ 50 = 20 actions, × 58.
+**Question 3, réponse B** *(O2)*. L'obligation donne droit à 1 000 ÷ 50 = 20 actions, qui valent chacune 58.
 
 **A** : C'est la valeur nominale, pas la valeur des actions reçues.\
 **C** : Le rapport entre les deux prix est inversé.
 :::
 
 ::: exam-answer
-**Question 4, réponse C** *(O2)*. Le principal revient plus tôt.
+**Question 4, réponse C** *(O2)*. Le capital revient plus tôt. On risque donc moins de ne pas être remboursé, mais il faut replacer l'argent plus souvent.
 
 **A** : Seul le second augmente.\
 **B** : Le capital exposé diminue avec le temps.

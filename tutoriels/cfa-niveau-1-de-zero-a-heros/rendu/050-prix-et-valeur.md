@@ -82,7 +82,7 @@ On est loin de 24 euros. Est-ce que cela prouve que l'action est trop chère ? N
 **Question 2.** Pour quelle entreprise l'approche par les actifs convient-elle le mieux ?
 
 **A.** Un éditeur de logiciels en forte croissance\
-**B.** Une société foncière en cours de liquidation\
+**B.** Une société qui possède des immeubles et que l'on ferme pour les vendre\
 **C.** Une agence de conseil
 :::
 
@@ -95,7 +95,7 @@ On est loin de 24 euros. Est-ce que cela prouve que l'action est trop chère ? N
 :::
 
 ::: exam-answer
-**Question 1, réponse C** *(A5)*. 600 + 200 + 30 − 80.
+**Question 1, réponse C** *(A5)*. On ajoute aux actions tout ce qui revient à d'autres, puis on retire la trésorerie : 600 + 200 + 30 − 80.
 
 **A** : On a oublié les intérêts minoritaires.\
 **B** : La trésorerie se retranche, elle ne s'ajoute pas.

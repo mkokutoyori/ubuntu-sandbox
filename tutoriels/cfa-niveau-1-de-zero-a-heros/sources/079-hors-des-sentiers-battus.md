@@ -41,7 +41,7 @@ Le fonds est le plus souvent une **société en commandite** (chapitre 40). Le g
 
 La caisse promet 10 millions. Elle ne les verse pas tout de suite, car le gérant n'a encore rien à acheter. Sa promesse s'appelle le **capital engagé** (*committed capital*). Quand il trouve une entreprise, il lui demande par exemple 2 millions : c'est un **appel de capital** (*capital call*, ou *drawdown*). L'argent promis mais pas encore appelé porte un surnom, la « poudre sèche » (*dry powder*).
 
-Le contrat signé par tous est le *limited partnership agreement*. Un gros investisseur obtient parfois des conditions particulières, dans une lettre séparée (*side letter*). Il peut y demander la clause de la **nation la plus favorisée** (*most-favored nation*) : si un autre obtient de meilleures conditions, il les aura aussi.
+Le contrat signé par tous est le *limited partnership agreement*. Tout le monde n'obtient pourtant pas les mêmes conditions. Une grande caisse qui promet 200 millions demande des frais de 1,5 % au lieu de 2, et le gérant accepte dans une lettre séparée (*side letter*). La caisse de Nadia peut s'en protéger. Elle fait ajouter la clause de la **nation la plus favorisée** (*most-favored nation*) : si un autre investisseur obtient de meilleures conditions, elle peut les demander aussi.
 
 ### Que veut dire « 2 et 20 » ?
 

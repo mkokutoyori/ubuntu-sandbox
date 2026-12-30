@@ -25,6 +25,7 @@ const ROUTE_TYPES: Readonly<Record<AsaOspfRouteMatch, readonly string[]>> = {
 const MATCHED_BY_DEFAULT: readonly AsaOspfRouteMatch[] = ['internal', 'external 1', 'external 2'];
 
 export interface AsaOspfMatchable {
+  routeMap?: string;
   match?: readonly AsaOspfRouteMatch[];
 }
 
@@ -188,7 +189,7 @@ export function ospfRouterLines(process: AsaOspfProcess): string[] {
       ...(entry.metric === undefined ? [] : [`metric ${entry.metric}`]),
       ...(entry.metricType === undefined ? [] : [`metric-type ${entry.metricType}`]),
       ...(entry.tag === undefined ? [] : [`tag ${entry.tag}`]),
-      ...(entry.subnets === true ? ['subnets'] : []),
+      ...(entry.subnets === true ? ['subnets'] : []), ...routeMapWords(entry),
     ].join(' ')),
     ...(defaultRoute === null ? [] : [[
       ' default-information originate', ...(defaultRoute.always === true ? ['always'] : []),
@@ -198,6 +199,8 @@ export function ospfRouterLines(process: AsaOspfProcess): string[] {
     '!',
   ];
 }
+
+export function routeMapWords(entry: AsaOspfMatchable): string[] { return entry.routeMap === undefined ? [] : [`route-map ${entry.routeMap}`]; }
 
 export function matchWords(entry: AsaOspfMatchable): string[] {
   return entry.match === undefined ? [] : ['match', ...entry.match];

@@ -1,6 +1,6 @@
 import type { CommandSpec, CommandStep } from '../../CommandTable';
 import type { OptionSpec } from '../../OptionBag';
-import { address, asaSpec, choice, mask, number, word, type AsaArgs } from './asaCommandSpec';
+import { ROUTE_MAP, address, asaSpec, choice, mask, number, word, type AsaArgs } from './asaCommandSpec';
 import { INTERFACE_MODES } from './asaInterfaceFamily';
 import { ASA_ENABLED_MODES } from './asaModes';
 import { OSPF_ROUTE_MATCH } from './asaOspfFamily';
@@ -27,6 +27,7 @@ const VERSION_TWO = ['2', 'RIP version 2'] as const;
 
 const METRICS: readonly OptionSpec[] = [
   { keyword: 'metric', description: 'Metric for redistributed routes', argument: word('metric', 'Metric from 0 to 16, or transparent') },
+  ROUTE_MAP,
 ];
 
 export function asaRipFamily(host: () => AsaRipHost): CommandSpec[] {

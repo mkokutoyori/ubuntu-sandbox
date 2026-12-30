@@ -46,6 +46,8 @@ const groupTyped = (word: string): number | undefined => {
   return IKE_GROUPS.includes(group) ? group : undefined;
 };
 
+const blankEntry = (): AsaCryptoMapEntry => ({ ikev1Sets: [], ikev2Proposals: [], peers: [], connectionType: 'bidirectional' });
+
 export class AsaVpnCommands implements AsaVpnHost {
   readonly views: AsaVpnViews;
   private ikev1Policy?: AsaIkev1Policy;
@@ -240,7 +242,7 @@ export class AsaVpnCommands implements AsaVpnHost {
   }
 
   cryptoMap(text: string, present: boolean): string {
-    const { maps, applied } = this.configuration;
+    const { maps, applied, dynamicMaps } = this.configuration;
     const words = WordCursor.of(text);
     const name = words.require((word) => (word.length <= NAME_CEILING ? word : undefined));
     const map = maps.get(name);
@@ -258,15 +260,51 @@ export class AsaVpnCommands implements AsaVpnHost {
     const held = map?.get(sequence);
     if (!present) {
       if (held === undefined) return ASA_INVALID_INPUT;
-      if (words.done()) map!.delete(sequence);
+      if (words.done() || (held.dynamicMap !== undefined && words.accept('ipsec-isakmp'))) map!.delete(sequence);
       else this.entrySetting(words, held, false);
       if (map!.size === 0) return this.withdrawMap(name);
       return this.settled();
     }
-    const entry: AsaCryptoMapEntry = held ?? { ikev1Sets: [], ikev2Proposals: [], peers: [], connectionType: 'bidirectional' };
+    if (words.accept('ipsec-isakmp')) {
+      words.expect('dynamic');
+      const dynamicMap = words.require((word) => (dynamicMaps.has(word) ? word : undefined));
+      words.finish();
+      maps.set(name, (map ?? new Map<number, AsaCryptoMapEntry>()).set(sequence, { ...blankEntry(), dynamicMap }));
+      return this.settled();
+    }
+    if (held?.dynamicMap !== undefined) return ASA_INVALID_INPUT;
+    const entry = held ?? blankEntry();
     this.entrySetting(words, entry, true);
     words.finish();
     maps.set(name, (map ?? new Map<number, AsaCryptoMapEntry>()).set(sequence, entry));
+    return this.settled();
+  }
+
+  dynamicMap(text: string, present: boolean): string {
+    const { dynamicMaps } = this.configuration;
+    const words = WordCursor.of(text);
+    const name = words.require((word) => (word.length <= NAME_CEILING ? word : undefined));
+    const map = dynamicMaps.get(name);
+    if (!present && words.done()) return this.withdrawDynamicMap(name);
+    const sequence = words.require(wholeWithin(1, POLICY_CEILING));
+    const held = map?.get(sequence);
+    if (!present && held === undefined) return ASA_INVALID_INPUT;
+    if (!present && words.done()) map!.delete(sequence);
+    else {
+      if (words.peek() === 'set' && (words.after(1) === 'connection-type' || words.after(1) === 'trustpoint' || (words.after(1) === 'ikev1' && words.after(2) === 'phase1-mode'))) return ASA_INVALID_INPUT;
+      const entry = held ?? blankEntry();
+      this.entrySetting(words, entry, present);
+      words.finish();
+      if (entry.peers.length > 1) return ASA_INVALID_INPUT;
+      dynamicMaps.set(name, (map ?? new Map<number, AsaCryptoMapEntry>()).set(sequence, entry));
+    }
+    return map?.size === 0 ? this.withdrawDynamicMap(name) : this.settled();
+  }
+
+  private withdrawDynamicMap(name: string): string {
+    const { dynamicMaps, maps } = this.configuration;
+    const referred = [...maps.values()].some((entries) => [...entries.values()].some(({ dynamicMap }) => dynamicMap === name));
+    if (referred || !dynamicMaps.delete(name)) return ASA_INVALID_INPUT;
     return this.settled();
   }
 
@@ -285,7 +323,10 @@ export class AsaVpnCommands implements AsaVpnHost {
     }
     words.expect('set');
     if (words.accept('peer')) this.peers(words, entry, present);
-    else if (words.accept('connection-type')) {
+    else if (words.accept('trustpoint')) {
+      const name = !present && words.done() ? undefined : words.require((word) => (this.fw.pki().pkiTrustpoints.has(word) ? word : undefined));
+      entry.trustpoint = present ? name : undefined;
+    } else if (words.accept('connection-type')) {
       const type = !present && words.done() ? undefined
         : words.require((word) => (word === 'answer-only' || word === 'bidirectional' || word === 'originate-only' ? word : undefined));
       entry.connectionType = present && type !== undefined ? type : 'bidirectional';
@@ -317,7 +358,7 @@ export class AsaVpnCommands implements AsaVpnHost {
       if (known === undefined || (name in BUILT_IN_TUNNEL_GROUPS && words.done())) return ASA_INVALID_INPUT;
       if (words.done() || words.accept('type')) tunnelGroups.delete(name);
       else if (words.accept('general-attributes')) known.policy = undefined;
-      else { words.expect('ipsec-attributes'); known.ikev1Key = known.localKey = known.remoteKey = known.keepalive = undefined; }
+      else { words.expect('ipsec-attributes'); known.ikev1Key = known.localKey = known.remoteKey = known.keepalive = known.trustpoint = known.localTrustpoint = known.remoteCertificate = undefined; }
       return this.settled();
     }
     if (words.accept('type')) {
@@ -344,8 +385,18 @@ export class AsaVpnCommands implements AsaVpnHost {
   preSharedKey(side: 'ikev1Key' | 'localKey' | 'remoteKey', key: string | undefined): string {
     if (key !== undefined && key.length > KEY_CEILING) return ASA_INVALID_INPUT;
     this.tunnelGroup![side] = key;
+    if (side === 'localKey' && key !== undefined) this.tunnelGroup!.localTrustpoint = undefined;
     return this.settled();
   }
+
+  groupTrustpoint(side: 'trustpoint' | 'localTrustpoint', name: string | undefined): string {
+    if (name !== undefined && !this.fw.pki().pkiTrustpoints.has(name)) return ASA_INVALID_INPUT;
+    this.tunnelGroup![side] = name;
+    if (side === 'localTrustpoint' && name !== undefined) this.tunnelGroup!.localKey = undefined;
+    return this.settled();
+  }
+
+  acceptsCertificates(on: boolean): string { this.tunnelGroup!.remoteCertificate = on || undefined; return this.settled(); }
 
   keepalive(text: string | undefined): string {
     if (text === undefined) { this.tunnelGroup!.keepalive = undefined; return this.settled(); }
@@ -472,6 +523,10 @@ export class AsaVpnCommands implements AsaVpnHost {
     if (section === 'sysopt') { configuration.permitsTunnelled = true; return this.settled(); }
     const emptied: Readonly<Record<string, () => void>> = {
       map: () => { configuration.maps.clear(); configuration.applied.clear(); },
+      'dynamic-map': () => {
+        for (const entries of configuration.maps.values()) for (const [sequence, { dynamicMap }] of entries) if (dynamicMap !== undefined) entries.delete(sequence);
+        configuration.dynamicMaps.clear();
+      },
       ikev1: () => { configuration.ikev1Policies.clear(); configuration.enabled[1].clear(); configuration.aggressiveRefused = false; },
       ikev2: () => { configuration.ikev2Policies.clear(); configuration.enabled[2].clear(); },
       isakmp: () => { emptied.ikev1(); emptied.ikev2(); configuration.identity = { kind: 'auto' }; },
@@ -483,7 +538,7 @@ export class AsaVpnCommands implements AsaVpnHost {
       },
     };
     if (name !== undefined && !(name in emptied)) return ASA_INVALID_INPUT;
-    for (const each of name === undefined ? ['map', 'isakmp', 'ipsec'] : [name]) emptied[each]();
+    for (const each of name === undefined ? ['map', 'dynamic-map', 'isakmp', 'ipsec'] : [name]) emptied[each]();
     return this.settled();
   }
 

@@ -22,11 +22,15 @@ On comprend quelle entreprise convient à un LBO : une entreprise **mûre**, ave
 
 Le **capital-risque** (*venture capital*) fait l'inverse. Il finance de jeunes entreprises, souvent sans bénéfice, donc sans dette possible. L'argent arrive par étapes, à mesure que l'entreprise fait ses preuves.
 
-- **Pré-amorçage** (*pre-seed*) : elle n'a qu'une idée. L'argent vient souvent de proches ou de particuliers fortunés.
-- **Amorçage** (*seed*) : elle met au point un produit.
-- **Début** (*early stage*) : elle réalise ses premières ventes.
-- **Expansion** (*later stage*) : elle grandit vite.
-- **Mezzanine** : elle prépare son entrée en Bourse.
+Suivons une jeune société qui veut fabriquer des batteries pour vélos.
+
+1. Elle n'a qu'une idée et un dessin. Sa fondatrice emprunte à ses proches et convainc un particulier fortuné. C'est le **pré-amorçage** (*pre-seed*).
+2. Elle construit une première batterie qui fonctionne. C'est l'**amorçage** (*seed*).
+3. Elle vend ses cent premières batteries. C'est le **début d'activité** (*early stage*).
+4. Les commandes affluent, il lui faut une usine. C'est l'**expansion** (*later stage*).
+5. Elle prépare son entrée en Bourse et a besoin d'un dernier financement. C'est l'étape **mezzanine**.
+
+Plus l'investisseur arrive tôt, plus le risque d'échec est grand, et plus la part de l'entreprise qu'il obtient pour son argent est importante.
 
 La plupart de ces entreprises échouent. Comment peut-on gagner de l'argent ? Imaginons un fonds qui place 1 million dans dix entreprises. Six ferment. Trois rendent 4 millions à elles trois. La dixième multiplie sa valeur par trente. Au total : 0 + 4 + 30 = 34 millions pour 10 investis.
 
@@ -38,7 +42,7 @@ Entre les deux, le **capital de croissance** (*growth equity*, ou *minority equi
 
 Un fonds ne garde pas ses entreprises. Il doit rendre l'argent au bout d'une dizaine d'années. Il a plusieurs sorties possibles.
 
-- **La vente à un industriel** (*trade sale*). Un fabricant de carton rachète la fabrique d'emballages. Il supprimera des services en double et peut donc payer un prix élevé.
+- **La vente à un industriel** (*trade sale*). Un fabricant de carton rachète la fabrique d'emballages. Il supprimera des services en double et peut donc payer un prix élevé. Ces économies dues au rapprochement s'appellent des **synergies** (*synergies*).
 - **L'introduction en Bourse.** Le prix peut être bon, mais l'opération est longue, chère et dépend de l'humeur du marché. On peut aussi fusionner avec une SPAC (chapitre 40).
 - **La vente à un autre fonds** (*secondary sale*).
 - **La recapitalisation** (*recapitalization*). L'entreprise emprunte et verse un gros dividende au fonds. Celui-ci récupère une partie de son argent, mais reste propriétaire.
@@ -48,11 +52,13 @@ Un fonds ne garde pas ses entreprises. Il doit rendre l'argent au bout d'une diz
 
 Une entreprise moyenne n'est pas toujours bien servie par les banques, et elle est trop petite pour émettre des obligations. Des fonds lui prêtent directement. C'est la **dette privée** (*private debt*).
 
-- Le **prêt direct** (*direct lending*) est le plus courant : un prêt garanti, souvent à taux variable.
-- La dette **mezzanine** est remboursée après les autres. Elle rapporte plus, et comprend souvent un droit d'acheter des actions.
-- L'*unitranche* réunit en un seul contrat une partie prioritaire et une partie subordonnée.
-- La *venture debt* s'adresse à de jeunes entreprises encore en perte.
-- La **dette en détresse** (*distressed debt*) consiste à racheter à bas prix la dette d'une entreprise en grande difficulté, par exemple 40 pour 100 de nominal, en espérant que la restructuration permettra d'en récupérer 70.
+Reprenons la fabrique d'emballages. Le fonds qui la rachète cherche 120 millions.
+
+- Un fonds de dette lui en prête 90, garantis par l'usine, à taux variable. Il sera remboursé en premier. C'est le **prêt direct** (*direct lending*), le cas le plus courant.
+- Un autre accepte d'en prêter 30 et de passer après. Il demande un taux plus élevé et, souvent, le droit d'acheter quelques actions. C'est la dette **mezzanine**.
+- Un troisième propose de tout prêter, 120, par un seul contrat et à un taux intermédiaire. C'est plus simple à négocier. On parle d'*unitranche*.
+
+Deux cas demandent des spécialistes. Une jeune société déjà soutenue par du capital-risque emprunte pour tenir jusqu'à son prochain financement, alors qu'elle perd encore de l'argent : c'est la *venture debt*. Et si la fabrique fait de mauvaises affaires, certains fonds rachètent sa dette 40 euros pour 100 de nominal, en espérant en récupérer 70 après la restructuration : c'est la **dette en détresse** (*distressed debt*).
 
 ### Que penser des promesses ?
 
@@ -96,7 +102,7 @@ Une entreprise moyenne n'est pas toujours bien servie par les banques, et elle e
 :::
 
 ::: exam-answer
-**Question 2, réponse C** *(L3)*. (380 − 140) ÷ 100.
+**Question 2, réponse C** *(L3)*. On compare ce que vaut la part du fonds à ce qu'il a apporté, soit 300 − 200 = 100 : (380 − 140) ÷ 100.
 
 **A** : C'est la hausse de l'entreprise, sans le levier.\
 **B** : On a oublié la dette restante.

@@ -1,12 +1,12 @@
 # C12
 Une entreprise vend pour 400, avec un coût des ventes de 240. Ses coûts montent de 5 %, et elle augmente ses prix de 2 %, à volume égal. Quelle est sa nouvelle marge brute, en % des ventes ?
-+ {{= (408-252)/408*100 ; 1}} % | (408 − 252) ÷ 408.
++ {{= (408-252)/408*100 ; 1}} % | Les ventes passent à 400 × 1,02 = 408 et les coûts à 240 × 1,05 = 252 : (408 − 252) ÷ 408.
 - {{= 40 ; 1}} % | C'est la marge de départ.
 - {{= (408-240)/408*100 ; 1}} % | On a oublié la hausse des coûts.
 
 # C12
 Un analyste prévoit les ventes d'une chaîne à partir du nombre de magasins et des ventes par magasin. Quelle approche suit-il ?
-+ Ascendante (*bottom-up*) | Il part de l'entreprise elle-même.
++ Ascendante (*bottom-up*) | Il part des éléments de l'entreprise pour remonter vers le total.
 - Descendante (*top-down*) | Il partirait de l'économie ou du marché dans son ensemble.
 - Hybride | Il combinerait les deux points de vue.
 

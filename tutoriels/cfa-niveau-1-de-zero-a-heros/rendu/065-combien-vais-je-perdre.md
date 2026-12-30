@@ -129,21 +129,21 @@ L'analyste peut donc répondre à Nadia en quelques secondes. Mais il doit ajout
 :::
 
 ::: exam-answer
-**Question 1, réponse A** *(O9)*. 8,0 × 0,01 + ½ × 90 × 0,01² = 0,08 + 0,0045.
+**Question 1, réponse A** *(O9)*. La duration donne l'essentiel de la hausse et la convexité ajoute une correction : 8,0 × 0,01 + ½ × 90 × 0,01² = 0,08 + 0,0045.
 
 **B** : On a oublié le facteur ½.\
 **C** : Le terme de convexité s'ajoute toujours.
 :::
 
 ::: exam-answer
-**Question 2, réponse A** *(O9)*. (99,44 − 96,60) ÷ (2 × 0,0025 × 98).
+**Question 2, réponse A** *(O9)*. On compare les deux prix, puis on divise par deux fois la variation du taux et par le prix de départ : (99,44 − 96,60) ÷ (2 × 0,0025 × 98).
 
 **B** : On a oublié de diviser par 2.\
 **C** : On a divisé par le nominal au lieu du prix.
 :::
 
 ::: exam-answer
-**Question 3, réponse B** *(O9)*. 25 000 000 × 6,4 × 0,0001.
+**Question 3, réponse B** *(O9)*. C'est la variation de valeur pour un point de base, soit 0,0001 : 25 000 000 × 6,4 × 0,0001.
 
 **A** : C'est l'effet d'un choc de 1 %.\
 **C** : On a pris un choc de dix points de base.

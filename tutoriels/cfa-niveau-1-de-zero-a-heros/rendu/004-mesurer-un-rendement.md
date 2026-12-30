@@ -75,7 +75,14 @@ Chaque 1/X~i~ représente le nombre d'actions achetées avec un euro au prix X~i
 **Harmonique ≤ géométrique ≤ arithmétique**, toujours dans cet ordre. Pour un rendement attendu sur une seule période, on prend l'arithmétique. Pour décrire la croissance réelle de l'argent sur plusieurs périodes, la géométrique. Pour un coût moyen à somme fixe, l'harmonique.
 :::
 
-Un dernier souci peut se présenter. Si, sur trente ans, une seule année a rapporté 300 % à cause d'un événement exceptionnel, elle fausse la moyenne arithmétique. On peut alors écarter les valeurs les plus extrêmes avant de calculer : c'est la **moyenne tronquée** (*trimmed mean*). On peut aussi les remplacer par la valeur limite que l'on accepte, par exemple « tout ce qui dépasse 40 % est compté comme 40 % » : c'est la **moyenne winsorisée** (*winsorized mean*).
+Il reste un cas où la moyenne arithmétique trompe. Un fonds a gagné 5 % par an pendant neuf ans et 300 % la dixième année, parce qu'une petite entreprise de son portefeuille a été rachetée à prix d'or. Sa moyenne est (9 × 5 + 300) ÷ 10 = 34,5 %. Aucune de ses années ne ressemble à ce nombre. Une seule valeur extrême a emporté le calcul.
+
+On peut réagir de deux façons.
+
+- **Écarter les extrêmes.** On retire la plus haute et la plus basse des dix valeurs, et l'on fait la moyenne des huit autres : 5 %. C'est la **moyenne tronquée** (*trimmed mean*).
+- **Les ramener à une limite.** On garde les dix années, mais on remplace la valeur extrême par la plus grande que l'on juge normale, disons 15 %. La moyenne devient (9 × 5 + 15) ÷ 10 = 6 %. C'est la **moyenne winsorisée** (*winsorized mean*).
+
+Ces deux moyennes décrivent mieux une année ordinaire. Elles ne disent pas ce que l'investisseur a réellement gagné : les 300 % étaient bien réels. Si un vendeur vous montre l'une d'elles, demandez toujours ce qui a été retiré.
 
 ### Comparer des durées différentes
 
@@ -184,7 +191,7 @@ Il ne faut pas confondre ce que l'on exige et ce que l'on pense obtenir, le rend
 :::
 
 ::: exam-answer
-**Question 1, réponse B** *(Q1)*. (1,15 × 0,90 × 1,08)^1/3^ − 1.
+**Question 1, réponse B** *(Q1)*. On multiplie les facteurs de croissance, puis on prend la racine cubique : (1,15 × 0,90 × 1,08)^1/3^ − 1.
 
 **A** : C'est la moyenne arithmétique, toujours un peu plus élevée.\
 **C** : C'est le rendement total sur trois ans, sans la racine cubique.
@@ -198,14 +205,14 @@ Il ne faut pas confondre ce que l'on exige et ce que l'on pense obtenir, le rend
 :::
 
 ::: exam-answer
-**Question 3, réponse C** *(Q1)*. 7 % + (4 ÷ 6) × (7 % − 3 %).
+**Question 3, réponse C** *(Q1)*. Le fonds a 4 de dette pour 6 de fonds propres. Chaque euro emprunté rapporte 7 % − 3 % : 7 % + (4 ÷ 6) × (7 % − 3 %).
 
 **A** : Ce calcul oublie de payer les intérêts de l'emprunt.\
 **B** : La dette se rapporte aux fonds propres, 6 millions, et non au total.
 :::
 
 ::: exam-answer
-**Question 4, réponse A** *(Q1)*. 1,09 ÷ 1,04 − 1.
+**Question 4, réponse A** *(Q1)*. On divise le facteur du placement par celui des prix : 1,09 ÷ 1,04 − 1.
 
 **B** : La soustraction n'est qu'une approximation, un peu trop optimiste.\
 **C** : On ajoute l'inflation au lieu de la retirer.

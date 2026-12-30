@@ -49,9 +49,11 @@ On décompose donc tout rendement en deux morceaux : un **taux de référence** 
 
 Il existe plusieurs façons de mesurer la marge, selon la référence choisie.
 
-- Le **G-spread** compare au titre d'**État** de même durée. S'il n'en existe pas exactement à cette durée, on interpole.
-- Le **I-spread** compare au taux des **swaps**, des contrats d'échange de taux que nous étudierons au chapitre 75.
-- Le **Z-spread** (*zero-volatility spread*) est plus fin. Les deux premiers comparent à **un seul** taux, alors que chaque flux arrive à une date différente et que l'État paie un taux différent pour chaque date. Le Z-spread est la marge **unique** que l'on ajoute à **tous** ces taux pour retrouver le prix.
+La plus simple compare à l'**État** : 6 − 3,5 = 2,5 points. C'est le **G-spread**, G pour *government*. S'il n'existe pas de titre d'État de la même durée, on interpole entre les deux plus proches.
+
+Les banques, elles, se comparent plutôt au taux des **swaps**, des contrats d'échange de taux que nous étudierons au chapitre 75. Si le swap de même durée est à 3,8 %, la marge est de 6 − 3,8 = 2,2 points. C'est le **I-spread**, I pour *interpolated*.
+
+Ces deux mesures ont un défaut commun. Elles comparent à **un seul** taux, alors que l'obligation verse des sommes à plusieurs dates et que l'État paie un taux différent pour chaque date : 2 % pour un an, 3 % pour deux ans, 4 % pour trois ans, par exemple. Le **Z-spread** (*zero-volatility spread*) en tient compte. C'est la marge **unique** que l'on ajoute à **tous** ces taux pour retrouver le prix de l'obligation.
 
 Il n'y a pas de formule pour le trouver : on tâtonne. Le programme essaie une marge, compare le prix obtenu au vrai prix, et corrige.
 
@@ -141,14 +143,14 @@ Pour comparer des titres présentés différemment, on les ramène tous à la se
 :::
 
 ::: exam-answer
-**Question 1, réponse C** *(O6)*. 4 × (1,04^1/2^ − 1).
+**Question 1, réponse C** *(O6)*. Le taux semestriel est de 4 %. On cherche le taux trimestriel équivalent, puis on le multiplie par quatre : 4 × (1,04^1/2^ − 1).
 
 **A** : Le taux annoncé change avec la fréquence de composition.\
 **B** : C'est l'équivalent annuel.
 :::
 
 ::: exam-answer
-**Question 2, réponse A** *(O6)*. 1 000 × (1 − 0,04 × 180/360).
+**Question 2, réponse A** *(O6)*. Le taux d'escompte se calcule sur le nominal, pour la moitié de l'année : 1 000 × (1 − 0,04 × 180/360).
 
 **B** : C'est la formule de l'intérêt ajouté.\
 **C** : On a compté une année entière.

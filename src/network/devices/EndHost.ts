@@ -2987,6 +2987,10 @@ export abstract class EndHost extends Equipment {
     return null;
   }
 
+  private ownsElsewhere6(ip: IPv6Address): boolean {
+    return this.hostModel === 'weak' && !ip.isLinkLocal() && this.getPortOwningIPv6(ip) !== null;
+  }
+
   isLocalAddress(ip: IPAddress): boolean {
     return ip.isLoopback() || this.getPortOwningIP(ip) !== null;
   }
@@ -6887,7 +6891,7 @@ export abstract class EndHost extends Equipment {
     }
 
     // Check if packet is for us
-    const isForUs = port.hasIPv6Address(ipv6.destinationIP);
+    const isForUs = port.hasIPv6Address(ipv6.destinationIP) || this.ownsElsewhere6(ipv6.destinationIP);
     const isMulticast = ipv6.destinationIP.isMulticast();
     const isLoopback = ipv6.destinationIP.isLoopback();
 
@@ -7121,7 +7125,7 @@ export abstract class EndHost extends Equipment {
     // RFC 4443 §4.2: the source of an Echo Reply to a unicast request MUST
     // be the destination the request was addressed to.
     let srcIP: IPv6Address | null =
-      port.hasIPv6Address(ipv6.destinationIP) ? ipv6.destinationIP : null;
+      port.hasIPv6Address(ipv6.destinationIP) || this.ownsElsewhere6(ipv6.destinationIP) ? ipv6.destinationIP : null;
     if (!srcIP) {
       srcIP = ipv6.destinationIP.isLinkLocal()
         ? port.getLinkLocalIPv6()

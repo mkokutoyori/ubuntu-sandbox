@@ -1,6 +1,6 @@
 ## Chance ou talent ? Les tests d'hypothèse
 
-Octave, le gérant, a une nouvelle stratégie. Pendant 36 mois, elle a rapporté en moyenne 0,4 % de plus par mois que l'indice. Il est convaincu d'avoir trouvé quelque chose. Mais une pièce de monnaie bien équilibrée peut donner sept fois pile sur dix lancers, sans que personne n'ait de talent particulier. Et si l'avantage d'Octave n'était que de la chance ?
+Un gérant a une nouvelle stratégie. Pendant 36 mois, elle a rapporté en moyenne 0,4 % de plus par mois que l'indice. Il est convaincu d'avoir trouvé quelque chose. Mais une pièce de monnaie bien équilibrée peut donner sept fois pile sur dix lancers, sans que personne n'ait de talent particulier. Et si son avantage n'était que de la chance ?
 
 Au chapitre précédent, nous avons appris à mesurer l'incertitude d'une moyenne. Nous allons maintenant nous en servir pour **décider**. La méthode s'appelle un **test d'hypothèse** (*hypothesis test*). Elle est la même pour toutes les questions de ce genre, et vous la rencontrerez jusque dans les essais de médicaments.
 
@@ -8,14 +8,14 @@ Au chapitre précédent, nous avons appris à mesurer l'incertitude d'une moyenn
 
 Au tribunal, on suppose l'accusé innocent, puis on examine les preuves. Si elles rendent l'innocence vraiment difficile à croire, on le condamne. Sinon, on le relâche.
 
-Un test fait la même chose. On suppose d'abord qu'**il ne se passe rien** : la stratégie d'Octave ne vaut rien, et son avantage véritable est de 0 %. Puis on se demande : si c'était vrai, serait-il étonnant d'observer une moyenne de 0,4 % sur 36 mois ? Si c'est très étonnant, on abandonne la supposition. Si ce n'est pas étonnant, on ne peut rien reprocher au hasard.
+Un test fait la même chose. On suppose d'abord qu'**il ne se passe rien** : la stratégie du gérant ne vaut rien, et son avantage véritable est de 0 %. Puis on se demande : si c'était vrai, serait-il étonnant d'observer une moyenne de 0,4 % sur 36 mois ? Si c'est très étonnant, on abandonne la supposition. Si ce n'est pas étonnant, on ne peut rien reprocher au hasard.
 
 La supposition de départ s'appelle l'**hypothèse nulle** (*null hypothesis*), notée H~0~. Ici, H~0~ : « le véritable avantage est nul ». Ce que l'on conclut si on la rejette s'appelle l'**hypothèse alternative** (*alternative hypothesis*), notée H~a~ : « l'avantage n'est pas nul ». Le signe « égal » est toujours du côté de H~0~.
 
 ### Est-ce étonnant ? La statistique t
 
 {{let tst = 0.4/(1.8/6)}}
-Les 36 rendements d'Octave ont un écart type de 1,8 %. L'erreur standard est donc 1,8 ÷ √36 = 0,3 %. Autrement dit, même si la stratégie ne valait rien, sa moyenne sur 36 mois s'écarterait typiquement de zéro d'environ 0,3 %, par le seul jeu du hasard.
+Les 36 rendements du gérant ont un écart type de 1,8 %. L'erreur standard est donc 1,8 ÷ √36 = 0,3 %. Autrement dit, même si la stratégie ne valait rien, sa moyenne sur 36 mois s'écarterait typiquement de zéro d'environ 0,3 %, par le seul jeu du hasard.
 
 Elle s'en écarte de 0,4 %. À combien d'erreurs standards est-ce ? 0,4 ÷ 0,3 = **{{= tst ; 2}}**.
 
@@ -25,10 +25,10 @@ X̄ est la moyenne observée, μ~0~ la valeur supposée par H~0~, et le dénomin
 
 À partir de quand est-ce trop loin ? Il faut fixer une limite. L'usage est de considérer comme étonnant ce qui n'arriverait que 5 fois sur 100. Ce pourcentage s'appelle le **seuil de signification** (*level of significance*), noté α. Avec 35 degrés de liberté, la table de Student indique que 95 % des valeurs de t se trouvent entre −{{= studentQuantile(0.975,35) ; 2}} et +{{= studentQuantile(0.975,35) ; 2}} quand H~0~ est vraie. Ces bornes sont les **valeurs critiques**.
 
-Notre t de {{= tst ; 2}} est entre les deux. Un tel résultat n'a donc rien d'exceptionnel sous l'effet du hasard. On **ne rejette pas** H~0~ : les données d'Octave ne prouvent pas que sa stratégie fonctionne.
+Notre t de {{= tst ; 2}} est entre les deux. Un tel résultat n'a donc rien d'exceptionnel sous l'effet du hasard. On **ne rejette pas** H~0~ : les données du gérant ne prouvent pas que sa stratégie fonctionne.
 
 ::: warning
-On ne dit jamais « on accepte H~0~ ». Un accusé relâché faute de preuves n'est pas forcément innocent. De même, la stratégie d'Octave vaut peut-être quelque chose ; 36 mois ne suffisent pas à le montrer. On dit « on ne rejette pas H~0~ ».
+On ne dit jamais « on accepte H~0~ ». Un accusé relâché faute de preuves n'est pas forcément innocent. De même, la stratégie du gérant vaut peut-être quelque chose ; 36 mois ne suffisent pas à le montrer. On dit « on ne rejette pas H~0~ ».
 :::
 
 Récapitulons les étapes, car l'examen peut vous demander leur ordre : formuler les hypothèses, choisir la statistique, fixer le seuil, écrire la règle de décision, faire le calcul, décider.
@@ -58,7 +58,7 @@ Peut-on réduire les deux ? Si l'on devient plus exigeant, avec un seuil de 1 % 
 
 Plutôt que de dire « rejeté » ou « non rejeté », on publie souvent un nombre plus précis. Si H~0~ était vraie, quelle serait la probabilité d'obtenir un résultat au moins aussi éloigné que celui que l'on a observé ? Cette probabilité est la **valeur p** (*p-value*).
 
-Pour Octave, elle vaut **{{= 2*(1-studentCdf(tst,35))*100 ; 0}} %**. Même sans aucun talent, il aurait eu presque une chance sur cinq de faire aussi bien ou aussi mal. La règle est simple : on rejette H~0~ si la valeur p est **inférieure** au seuil. Ici, 19 % dépasse 5 %, donc on ne rejette pas. On arrive évidemment à la même conclusion qu'avec t.
+Pour notre gérant, elle vaut **{{= 2*(1-studentCdf(tst,35))*100 ; 0}} %**. Même sans aucun talent, il aurait eu presque une chance sur cinq de faire aussi bien ou aussi mal. La règle est simple : on rejette H~0~ si la valeur p est **inférieure** au seuil. Ici, 19 % dépasse 5 %, donc on ne rejette pas. On arrive évidemment à la même conclusion qu'avec t.
 
 ::: error
 « La valeur p est de 19 %, donc il y a 19 % de chances que la stratégie ne vaille rien. » C'est faux. La valeur p se calcule **en supposant** que la stratégie ne vaut rien. Elle donne la probabilité des données sachant H~0~, et non la probabilité de H~0~ sachant les données. C'est la confusion que nous avons rencontrée avec Bayes au chapitre 9.
@@ -70,11 +70,32 @@ Gardez aussi une question en réserve : « combien d'argent cela représente-t-i
 
 Le raisonnement ne change jamais : une hypothèse, une distance, une limite. Seule la formule de la distance change selon ce que l'on teste.
 
-**Deux moyennes.** Le fonds A bat-il le fonds B ? Si les deux séries sont indépendantes, on compare les moyennes avec un test t. Si les deux fonds sont observés pendant les **mêmes mois**, il y a mieux à faire. Un mauvais mois de Bourse fait baisser les deux à la fois ; cette agitation commune brouille la comparaison. On calcule donc, mois par mois, la **différence** entre A et B, et l'on teste si la moyenne de ces différences est nulle. L'agitation commune disparaît dans la soustraction. C'est le test sur **observations appariées** (*paired comparison*).
+**Deux moyennes.** Le fonds A bat-il le fonds B ? Voici quatre mois de rendements.
 
-**Une variance.** Un gérant promet une volatilité de 10 %. La tient-il ? On utilise la loi du khi-deux : χ² = (n − 1)s² ÷ σ~0~², où s² est la variance observée et σ~0~² celle qui est promise.
+| Mois | 1 | 2 | 3 | 4 | Moyenne |
+|---|:---:|:---:|:---:|:---:|:---:|
+| Fonds A (%) | −6 | 5 | 1 | 4 | 1,00 |
+| Fonds B (%) | −7 | 3 | 0 | 3 | −0,25 |
+| Différence | 1 | 2 | 1 | 1 | 1,25 |
 
-**Deux variances.** Le fonds A est-il plus risqué que B ? On divise une variance par l'autre, la plus grande en haut : F = s~1~² ÷ s~2~². Si elles sont égales, le rapport est proche de 1.
+{{let fa = [-6,5,1,4]}}
+{{let fb = [-7,3,0,3]}}
+{{let fd = [1,2,1,1]}}
+{{let tind = 1.25/sqrt((sampleVariance(fa)+sampleVariance(fb))/2*(1/4+1/4))}}
+{{let tapp = 1.25/(deviation(fd)/2)}}
+Si l'on compare simplement les deux moyennes, on trouve t = {{= tind ; 2}}. C'est très peu : les rendements sautent de −7 à +5, et un écart de 1,25 se perd dans cette agitation. Pourtant, regardez la dernière ligne : A a fait mieux que B **tous les mois**. L'agitation vient de la Bourse, et elle frappe les deux fonds en même temps. En soustrayant mois par mois, on la fait disparaître. On teste alors si la moyenne des différences est nulle : t = 1,25 ÷ ({{= deviation(fd) ; 2}} ÷ √4) = **{{= tapp ; 2}}**, au-delà de la limite de {{= studentQuantile(0.975,3) ; 2}} (trois degrés de liberté). Cette fois, on conclut que A est meilleur.
+
+Ce second calcul est le test sur **observations appariées** (*paired comparison*). On l'utilise dès que les deux séries concernent les mêmes mois ou les mêmes entreprises. Si les deux groupes n'ont aucun lien, il ne reste que le premier calcul.
+
+Si les deux séries n'ont aucun lien, par exemple deux groupes d'entreprises différentes, on reste au premier calcul. Quand on pense que les deux groupes ont la même variance sans la connaître, on l'estime en réunissant leurs données. Cela s'appelle une **variance commune** (*pooled variance*).
+
+**Une variance.** Un gérant promet un écart type de 3 % par mois au plus. Sur 25 mois, on observe 4 %. A-t-il pris trop de risque, ou a-t-il manqué de chance ? La distance se mesure avec la loi du khi-deux :
+
+$$ \chi^2 = \frac{(n-1)\,s^2}{\sigma_0^2} $$
+
+s² est la variance observée et σ~0~² celle qui est promise. S'il tient parole, le résultat est proche de n − 1, soit 24. Ici, 24 × 16 ÷ 9 = **{{= 24*16/9 ; 1}}**. La table du khi-deux donne une limite de 36,4 pour 24 degrés de liberté et un risque d'erreur de 5 %. On la dépasse : il ne tient pas sa promesse.
+
+**Deux variances.** Sur 31 mois, le fonds A a un écart type de 5 % et le fonds B de 4 %. A est-il vraiment plus risqué ? On divise les variances, la plus grande en haut : F = s~1~² ÷ s~2~² = 25 ÷ 16 = **{{= 25/16 ; 2}}**. S'ils étaient aussi risqués l'un que l'autre, le rapport serait proche de 1. La table F donne une limite de 1,84 pour 30 et 30 degrés de liberté. On reste en dessous : sur une période aussi courte, l'écart peut venir du hasard.
 
 **Une corrélation.** Deux actions ont une corrélation de 0,35 sur 30 mois. Est-ce un vrai lien ou un hasard ?
 
@@ -83,7 +104,15 @@ $$ t = \frac{r\sqrt{n-2}}{\sqrt{1-r^2}} $$
 {{let tc = 0.35*sqrt(28)/sqrt(1-0.1225)}}
 r est la corrélation observée. On trouve t = 0,35 × √28 ÷ √(1 − 0,1225) = **{{= tc ; 2}}**, sous la limite de {{= studentQuantile(0.975,28) ; 2}} : pas de preuve. Avec 60 mois et la même corrélation, t vaudrait {{= 0.35*sqrt(58)/sqrt(1-0.1225) ; 2}}, et la conclusion s'inverserait. Le même lien devient convaincant quand on l'observe plus longtemps.
 
-**Deux classements en catégories.** La taille d'une entreprise (petite, moyenne, grande) est-elle liée au fait de verser un dividende (oui, non) ? On compare les effectifs observés à ceux que l'on aurait sans aucun lien, avec un khi-deux.
+**Deux classements en catégories.** Les grandes entreprises versent-elles plus souvent un dividende que les petites ? On en examine 100.
+
+| | Verse un dividende | N'en verse pas | Total |
+|---|:---:|:---:|:---:|
+| Petites | 20 | 30 | 50 |
+| Grandes | 40 | 10 | 50 |
+| Total | 60 | 40 | 100 |
+
+Au total, 60 % des entreprises versent un dividende. Si la taille ne jouait aucun rôle, on en trouverait 60 % dans chaque ligne, donc 30 petites et 30 grandes. On en observe 20 et 40. Pour mesurer l'écart de tout le tableau, on prend dans chaque case (observé − attendu)² ÷ attendu, et l'on additionne : 100/30 + 100/20 + 100/30 + 100/20 = **{{= 200/30+200/20 ; 1}}**. La table du khi-deux donne ici une limite de 3,84. On est bien au-delà : la taille et le dividende sont liés.
 
 Voici le récapitulatif. Les degrés de liberté disent quelle ligne de la table utiliser.
 

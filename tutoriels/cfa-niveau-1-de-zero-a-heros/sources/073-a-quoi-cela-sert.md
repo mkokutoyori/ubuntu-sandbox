@@ -30,9 +30,11 @@ La protection de Merisier crée une bizarrerie. En mars, l'aluminium baisse. Le 
 
 La **comptabilité de couverture** (*hedge accounting*) règle ce problème : elle permet d'enregistrer les deux effets en même temps. On distingue trois cas, selon ce que l'on protège.
 
-- La **valeur** d'une chose que l'on possède ou d'une dette : couverture de **juste valeur** (*fair value hedge*). Exemple : transformer un emprunt à taux fixe en taux variable.
-- Des **paiements futurs incertains** : couverture de **flux de trésorerie** (*cash flow hedge*). Exemple : transformer un emprunt à taux variable en taux fixe, ou fixer le prix de l'aluminium.
-- La valeur d'une **filiale étrangère** : couverture d'**investissement net** (*net investment hedge*).
+- **On protège une valeur.** Merisier a emprunté à taux fixe. Si les taux bougent, la valeur de sa dette change. Elle transforme donc son taux fixe en taux variable. C'est une couverture de **juste valeur** (*fair value hedge*).
+- **On protège des paiements futurs.** Merisier a emprunté à taux variable et ne sait pas combien elle paiera l'an prochain. Elle transforme ce taux en taux fixe. Fixer d'avance le prix de l'aluminium répond au même besoin. C'est une couverture de **flux de trésorerie** (*cash flow hedge*).
+- **On protège une filiale étrangère.** Merisier possède une société au Japon, dont la valeur en euros varie avec le yen. C'est une couverture d'**investissement net** (*net investment hedge*).
+
+Demandez-vous donc ce qui est incertain : la valeur de ce que l'on a déjà, ou la somme que l'on paiera ?
 
 ### D'où vient le prix à terme ?
 

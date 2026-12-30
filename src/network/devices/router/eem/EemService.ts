@@ -3,6 +3,8 @@ import { simulationNowMs } from '@/network/core/SystemClock';
 export type EemTrigger =
   | { kind: 'none' }
   | { kind: 'syslog'; pattern: string }
+  | { kind: 'syslog.id'; from: number; to: number; occurs: number; periodSec: number }
+  | { kind: 'timer.absolute'; secondOfDay: number }
   | { kind: 'timer.cron'; cronEntry: string }
   | { kind: 'timer.watchdog'; intervalSec: number }
   | { kind: 'timer.countdown'; intervalSec: number }
@@ -47,6 +49,8 @@ export class EemService {
     }
     return a;
   }
+
+  clear(): void { this.applets.clear(); }
 
   removeApplet(name: string): boolean { return this.applets.delete(name); }
   getApplet(name: string): EemApplet | undefined { return this.applets.get(name); }

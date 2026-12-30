@@ -154,7 +154,7 @@ Ce calcul exige que les avis soient **indépendants**. Si le deuxième analyste 
 :::
 
 ::: exam-answer
-**Question 2, réponse A** *(Q4)*. 0,20 × 1 + 0,80 × 3.
+**Question 2, réponse A** *(Q4)*. On pondère chaque bénéfice par sa probabilité : 0,20 × 1 + 0,80 × 3.
 
 **B** : C'est la moyenne simple, qui donne le même poids aux deux scénarios.\
 **C** : Les deux probabilités sont inversées.

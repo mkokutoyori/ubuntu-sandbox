@@ -107,6 +107,14 @@ export class IgmpAgent {
     return this.config.groups.has(makeGroupKey(iface, group));
   }
 
+  forgetLearned(matches: (record: IgmpGroupRecord) => boolean): void {
+    for (const [key, record] of this.config.groups) {
+      if (isConfiguredGroup(record) || !matches(record)) continue;
+      this.config.groups.delete(key);
+      this.publishGroupLeft(record, 'leave');
+    }
+  }
+
   injectReport(iface: string, group: string, reporterIp: string): void {
     if (!isMulticastIpv4(group) || isReservedMulticast(group)) return;
     const rt = this.ensureIface(iface);
@@ -240,11 +248,13 @@ export class IgmpAgent {
       if (origin !== 'dynamic') existing.origin = origin;
       return;
     }
+    if (origin === 'dynamic' && this.refusesNewGroup(rt, group)) return;
     const rec: IgmpGroupRecord = {
       groupAddress: group, iface: rt.iface,
       reporters: new Set([reporterIp]),
       lastReporterIp: reporterIp,
       lastReportMs: now,
+      joinedMs: now,
       v1CompatUntilMs: v1Until,
       origin,
     };
@@ -258,6 +268,11 @@ export class IgmpAgent {
     });
     Logger.info(this.host.id, 'igmp:join',
       `${this.host.name}: ${rt.iface} joined ${group} (reporter ${reporterIp})`);
+  }
+
+  private refusesNewGroup(rt: IgmpInterfaceRuntime, group: string): boolean {
+    if (rt.admitsGroup?.(group) === false) return true;
+    return rt.groupLimit !== undefined && this.groupsFor(rt.iface).filter((held) => !isConfiguredGroup(held)).length >= rt.groupLimit;
   }
 
   private onLeave(rt: IgmpInterfaceRuntime, group: string): void {

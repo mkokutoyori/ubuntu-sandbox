@@ -75,6 +75,12 @@ export const NVRAM_PRIVATE_CONFIG_BYTES = 5;
 
 const NVRAM_RESERVE_BYTES = 8;
 
+export interface FlashHardware {
+  readonly flashTotalBytes: number;
+  readonly nvramKB: number;
+  readonly files: ReadonlyArray<{ readonly name: string; readonly size: number; readonly directory?: boolean }>;
+}
+
 export class CiscoFileSystem {
   private readonly flash = new Map<string, CiscoFile>();
   private readonly totalBytes: number;
@@ -84,17 +90,18 @@ export class CiscoFileSystem {
   private readonly bootSystem: string[] = [];
 
   constructor(
-    private readonly profile: CiscoChassisProfile,
+    private readonly profile: CiscoChassisProfile | FlashHardware,
     private readonly now: () => Date = () => simulationDate(),
     private readonly offsetMin: () => number = () => 0,
   ) {
-    const hw = CISCO_HARDWARE_PROFILES[profile];
+    const chassis = typeof profile === 'string' ? CISCO_HARDWARE_PROFILES[profile] : undefined;
+    const hw = chassis ?? (profile as FlashHardware);
+    const factoryFiles = chassis === undefined ? (profile as FlashHardware).files : [{ name: chassis.flashImage, size: chassis.flashImageSize }, ...chassis.extraFlashFiles];
     const naissance = new Date(Date.UTC(2024, 2, 1));
     this.totalBytes = hw.flashTotalBytes;
     this.nvramBytes = hw.nvramKB * 1024 - NVRAM_RESERVE_BYTES;
-    this.flash.set(hw.flashImage, { name: hw.flashImage, size: hw.flashImageSize, modified: naissance });
-    for (const f of hw.extraFlashFiles) {
-      this.flash.set(f.name, { name: f.name, size: f.size, modified: naissance });
+    for (const f of factoryFiles) {
+      this.flash.set(f.name, { name: f.name, size: f.size, directory: 'directory' in f && f.directory === true ? true : undefined, modified: naissance });
     }
   }
 
@@ -118,6 +125,18 @@ export class CiscoFileSystem {
    * existait donc sur `flash:` sans qu'aucune vue puisse en lire le
    * texte, ce qui rendait un diff impossible à calculer.
    */
+  restore(files: readonly CiscoFile[]): void {
+    for (const file of files) this.flash.set(file.name, { ...file });
+  }
+
+  rename(from: string, to: string): boolean {
+    const held = this.flash.get(stripFs(from));
+    if (held === undefined || held.directory === true || this.flash.has(stripFs(to))) return false;
+    this.flash.delete(held.name);
+    this.flash.set(stripFs(to), { ...held, name: stripFs(to) });
+    return true;
+  }
+
   read(name: string): string | null {
     return this.flash.get(stripFs(name))?.content ?? null;
   }

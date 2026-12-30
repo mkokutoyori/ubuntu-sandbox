@@ -6,13 +6,13 @@ Quelle mesure convient le mieux au risque de taux d'une obligation *callable* ?
 
 # O9
 Les taux baissent fortement. Quelle convexité une obligation *callable* présente-t-elle alors ?
-+ Négative | Son prix bute sur le prix de rachat.
++ Négative | Le prix monte de moins en moins vite, car l'émetteur peut racheter l'obligation au prix fixé.
 - Positive et plus forte que celle d'une obligation simple | Elle ne profite justement pas de la hausse des prix.
 - Nulle, comme une obligation à taux variable | Le plafonnement crée une vraie courbure vers le bas.
 
 # O9
 Un portefeuille a des durations par taux clé de 0,8 à 2 ans, 1,5 à 5 ans et 4,0 à 10 ans. Le taux à 2 ans monte de 0,50 %, celui à 10 ans baisse de 0,20 %. Quelle est la variation approximative ?
-+ +0,40 % | −0,8 × 0,50 + 4,0 × 0,20.
++ +0,40 % | On multiplie chaque duration par la variation de son taux, avec le signe moins : −0,8 × 0,50 + 4,0 × 0,20. Le taux à 5 ans n'a pas bougé.
 - −1,20 % | Une baisse du taux à 10 ans fait gagner, elle ne fait pas perdre.
 - −1,89 % | On a appliqué la somme des deux chocs, 0,30 %, à la duration totale de 6,3.
 

@@ -40,7 +40,6 @@ export function asaNotImplemented(command: string, missing: string): string {
 export const ASA_UNIMPLEMENTED_REASONS: Readonly<Record<string, string>> = Object.freeze({
   'show module': 'the simulated chassis is fixed-configuration',
   'verify /md5': 'no image content exists to hash',
-  'threat-detection scanning-threat': 'no scanning-threat engine exists yet',
   'packet-capture': 'no capture buffer model exists yet',
 });
 

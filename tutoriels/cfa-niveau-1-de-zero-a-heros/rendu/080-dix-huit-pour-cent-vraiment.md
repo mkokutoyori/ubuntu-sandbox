@@ -86,9 +86,11 @@ Votre plus haut historique à vous est la valeur à laquelle vous êtes entré. 
 
 Un fonds qui possède des biens difficiles à vendre ne peut pas rembourser tout le monde du jour au lendemain. Le contrat prévoit donc plusieurs freins.
 
-- La **période de blocage** (*lockup*) : pas de sortie la première année, par exemple. Elle peut être souple (*soft lockup*) : on sort, mais avec une pénalité.
-- Le **préavis** (*notice period*) : il faut prévenir 30 à 90 jours à l'avance.
-- Le **plafonnement** (*gate*) : pas plus de 10 % du fonds, au total, par trimestre.
+Camille a placé de l'argent dans un tel fonds en janvier et voudrait le récupérer.
+
+- Le contrat interdit toute sortie la première année. C'est la **période de blocage** (*lockup*). Certains contrats l'autorisent quand même, avec une pénalité : le blocage est alors souple (*soft lockup*).
+- L'année suivante, elle peut sortir, mais elle doit prévenir 90 jours à l'avance, pour laisser au gérant le temps de vendre. C'est le **préavis** (*notice period*).
+- Beaucoup d'autres clients demandent à sortir en même temps. Or le contrat limite les remboursements à 10 % du fonds par trimestre. Camille ne reçoit qu'une partie de son argent et attend la suite. C'est le **plafonnement** (*gate*).
 
 Ces règles protègent les investisseurs qui restent, puisqu'elles évitent de brader les actifs. Elles peuvent en revanche être très gênantes pour celui qui a besoin de son argent.
 
@@ -127,14 +129,14 @@ Ces règles protègent les investisseurs qui restent, puisqu'elles évitent de b
 :::
 
 ::: exam-answer
-**Question 1, réponse A** *(L2)*. (36 − 2,36 − 7,20) ÷ 200.
+**Question 1, réponse A** *(L2)*. Les frais de gestion sont de 1 % × 236 = 2,36 et la commission de 20 % × 36 = 7,20 : (36 − 2,36 − 7,20) ÷ 200.
 
 **B** : C'est le rendement brut.\
 **C** : On a calculé la performance après les frais de gestion.
 :::
 
 ::: exam-answer
-**Question 2, réponse A** *(L2)*. 9 + (40 ÷ 80) × (9 − 5).
+**Question 2, réponse A** *(L2)*. Chaque euro emprunté rapporte 9 − 5 = 4 %, et il y a 40 de dette pour 80 de capital : 9 + (40 ÷ 80) × 4.
 
 **B** : C'est le rendement sans levier.\
 **C** : On a oublié le coût de la dette.
@@ -148,7 +150,7 @@ Ces règles protègent les investisseurs qui restent, puisqu'elles évitent de b
 :::
 
 ::: exam-answer
-**Question 4, réponse C** *(L2)*. Le fonds n'a pas dépassé 120.
+**Question 4, réponse C** *(L2)*. Le fonds a progressé cette année, mais il n'a pas dépassé son ancien sommet de 120.
 
 **A** : On a compté le gain depuis 100.\
 **B** : On a pris 20 % de l'écart entre 120 et 115, qui est un manque et non un gain.

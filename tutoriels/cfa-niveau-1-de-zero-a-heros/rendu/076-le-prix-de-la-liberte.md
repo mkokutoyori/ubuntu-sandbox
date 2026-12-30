@@ -14,9 +14,13 @@ $$ \text{prix de l'option} = \text{valeur d'exercice} + \text{valeur temps} $$
 
 La valeur d'exercice est nulle quand l'option ne sert à rien pour l'instant. Trois expressions décrivent cette situation.
 
-- **Dans la monnaie** (*in the money*) : l'exercice rapporterait quelque chose. Pour un *call*, S > X ; pour un *put*, S < X.
-- **À la monnaie** (*at the money*) : S = X.
-- **Hors de la monnaie** (*out of the money*) : l'exercice n'aurait aucun intérêt.
+Prenons un *call* de prix d'exercice 50, qui donne le droit d'acheter à 50.
+
+- L'action vaut 56. Exercer permet de payer 50 une chose qui en vaut 56. L'option est **dans la monnaie** (*in the money*).
+- L'action vaut 50. Exercer ne fait ni gagner ni perdre. L'option est **à la monnaie** (*at the money*).
+- L'action vaut 44. Personne n'exercerait un droit d'acheter à 50. L'option est **hors de la monnaie** (*out of the money*).
+
+Pour un *put*, qui donne le droit de vendre, tout s'inverse : il est dans la monnaie quand l'action vaut **moins** que le prix d'exercice. Dans tous les cas, ces mots ne tiennent pas compte de la prime payée. Une option dans la monnaie peut donc laisser une perte.
 
 La valeur temps est la plus grande **à la monnaie**. C'est là que l'on sait le moins si l'option servira.
 
@@ -122,7 +126,7 @@ Copier un *call* est plus difficile. On achète seulement une **fraction** de l'
 :::
 
 ::: exam-answer
-**Question 1, réponse B** *(D6)*. 4,30 − (52 − 50).
+**Question 1, réponse B** *(D6)*. Exercer tout de suite rapporterait 52 − 50 = 2. Le reste du prix est la valeur temps : 4,30 − 2.
 
 **A** : On a ajouté les deux au lieu de soustraire.\
 **C** : C'est la valeur d'exercice.
@@ -136,7 +140,7 @@ Copier un *call* est plus difficile. On achète seulement une **fraction** de l'
 :::
 
 ::: exam-answer
-**Question 3, réponse A** *(D6)*. 100 ÷ 1,05 − 90.
+**Question 3, réponse A** *(D6)*. Le put vaut au moins la valeur actuelle du prix d'exercice, moins celle de l'action : 100 ÷ 1,05 − 90.
 
 **B** : On a oublié d'actualiser le prix d'exercice.\
 **C** : L'option est dans la monnaie, même après actualisation.

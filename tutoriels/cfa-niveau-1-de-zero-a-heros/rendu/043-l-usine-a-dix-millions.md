@@ -108,16 +108,26 @@ Les erreurs les plus fréquentes sont faciles à reconnaître : reconduire le bu
 
 Le calcul suppose que l'on décide aujourd'hui et que l'on n'y touche plus pendant cinq ans. En réalité, on s'adapte. Si le vélo cargo est un triomphe, Merisier ajoutera une ligne de production. S'il est un échec, elle vendra l'usine. Cette liberté limite les pertes et augmente les gains. Elle a donc une valeur, et on l'appelle une **option réelle** (*real option*, au pluriel *real options*), par ressemblance avec l'option financière du chapitre 7 : le droit, sans l'obligation, de faire quelque chose.
 
-- L'option de **calendrier** (*timing*) : attendre d'en savoir plus.
-- L'option de **taille** (*sizing*) : agrandir, réduire ou abandonner.
-- L'option de **flexibilité** : changer les prix, les horaires ou les matières utilisées.
-- L'option **fondamentale** : tout le projet ne vaut quelque chose que si un prix monte. Un gisement peu rentable au prix actuel en est l'exemple.
+Merisier peut disposer de quatre libertés de ce genre :
 
-On n'est jamais obligé de se servir d'une option, donc elle ne peut pas avoir une valeur négative. D'où :
+- **attendre.** Si elle peut acheter le terrain et construire l'an prochain, elle saura d'ici là si les clients aiment son prototype. C'est l'option de **calendrier** (*timing*) ;
+- **changer la taille.** Elle ajoute une ligne en cas de succès : c'est une option de **croissance** (*growth option*). Elle ferme ou revend l'usine en cas d'échec : c'est une option d'**abandon** (*abandonment option*). Toutes deux sont des options de **taille** (*sizing*) ;
+- **changer la façon de faire.** Elle peut augmenter ses prix ou faire travailler une seconde équipe quand la demande est forte. C'est l'option de **flexibilité** ;
+- **ne lancer le projet que si un prix monte.** Ce cas concerne surtout les mines : un gisement ne vaut rien au cours actuel du métal, mais il deviendra rentable si le cours double. Tout le projet est une option. On parle d'option **fondamentale** (*fundamental*).
+
+Combien vaut une telle liberté ? Prenons un exemple, avec des montants déjà ramenés à aujourd'hui. Merisier peut ouvrir un petit atelier d'essai à Lyon. Pris seul, il fait perdre 1 million : sa NPV est de −1. Le calcul ordinaire dit donc non.
+
+Mais l'atelier apprend quelque chose. Il y a une chance sur deux que le vélo plaise. Dans ce cas, Merisier construira une grande usine dont la NPV est de +6. Il y a une chance sur deux qu'il ne plaise pas. Construire l'usine ferait alors perdre 5, mais elle n'y est pas obligée : elle s'arrête, et cette suite lui rapporte 0.
+
+La liberté de choisir vaut donc 0,5 × 6 + 0,5 × 0 = **3 millions**. L'ensemble vaut −1 + 3 = **+2 millions**. Il faut ouvrir l'atelier.
+
+Si Merisier avait dû s'engager dès le départ à construire l'usine, le calcul serait −1 + 0,5 × 6 − 0,5 × 5 = −0,5 million. Ce n'est donc pas l'usine qui rend le projet intéressant : c'est le droit de **ne pas** la construire.
+
+On écrit en général :
 
 $$ NPV_{\text{totale}} = NPV + \text{valeur des options} - \text{coût des options} $$
 
-Un projet dont la NPV est légèrement négative peut donc devenir intéressant s'il ouvre la porte à quelque chose de plus grand. Un informaticien reconnaîtra le prototype : on accepte de perdre un peu pour acheter le droit de faire grand ensuite.
+Comme on n'est jamais obligé de se servir d'une option, sa valeur ne peut pas être négative. Un informaticien reconnaîtra le prototype : on accepte de perdre un peu pour acheter le droit de faire grand ensuite.
 
 ### À l'examen
 
@@ -154,7 +164,7 @@ Un projet dont la NPV est légèrement négative peut donc devenir intéressant 
 :::
 
 ::: exam-answer
-**Question 1, réponse C** *(F5)*. −500 + 150 ÷ 1,10 + 200 ÷ 1,10² + 280 ÷ 1,10³.
+**Question 1, réponse C** *(F5)*. On actualise chaque flux selon sa date, puis on retire la dépense : −500 + 150 ÷ 1,10 + 200 ÷ 1,10² + 280 ÷ 1,10³.
 
 **A** : C'est la somme des flux, sans actualisation.\
 **B** : La dépense initiale a lieu aujourd'hui : on ne l'actualise pas.

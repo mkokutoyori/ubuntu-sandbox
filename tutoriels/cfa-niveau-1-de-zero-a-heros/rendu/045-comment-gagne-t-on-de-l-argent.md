@@ -24,9 +24,15 @@ Derrière ces réponses se trouve la question décisive : pourquoi un client cho
 
 La méthode la plus simple est de partir de ce que coûte le vélo et d'ajouter une marge : le prix est **fondé sur les coûts** (*cost-based*). Mais un client ne se soucie pas de vos coûts. On peut donc partir de ce que le vélo **vaut pour lui** (*value-based*). Un livreur qui gagne 2 000 euros par mois grâce à son vélo cargo acceptera de le payer cher.
 
-Or tous les clients ne lui donnent pas la même valeur. Faire payer des prix différents selon les clients s'appelle la **discrimination par les prix** (*price discrimination*). Elle prend plusieurs formes : des versions simple, moyenne et haut de gamme (*tiered*, par paliers) ; un prix qui varie avec le moment et la demande, comme les billets d'avion (prix **dynamique**) ; des **enchères** (*auction*).
+Or tous les clients ne lui donnent pas la même valeur. Le livreur paierait 5 000 euros, une famille seulement 3 000. À 5 000, Merisier perd la famille. À 3 000, elle laisse 2 000 euros au livreur. L'idéal serait de demander un prix différent à chacun : c'est la **discrimination par les prix** (*price discrimination*). Mais on ne peut pas lire dans les pensées des clients. Il faut les amener à se classer eux-mêmes. Il existe trois moyens courants :
 
-Quand on vend plusieurs produits, on peut les combiner. Le menu du restaurant regroupe entrée, plat et dessert : c'est une **offre groupée** (*bundling*). L'imprimante vendue presque à perte pour vendre ensuite les cartouches est la stratégie du **rasoir et des lames** (*razors-and-blades*). La compagnie aérienne qui fait payer en plus le bagage et le choix du siège vend des **options** (*add-on*).
+- proposer une version simple, une moyenne et une haut de gamme. Le livreur choisira de lui-même la plus robuste. C'est un prix **par paliers** (*tiered*) ;
+- faire varier le prix avec le moment et la demande, comme les billets d'avion. Celui qui réserve la veille est souvent celui qui en a le plus besoin. C'est le prix **dynamique** (*dynamic pricing*) ;
+- laisser les acheteurs annoncer leur prix, dans une **enchère** (*auction*).
+
+Quand on vend plusieurs produits, une autre question se pose : faut-il les vendre ensemble ? Le menu du restaurant réunit entrée, plat et dessert, et pousse le client à prendre un dessert qu'il n'aurait pas commandé seul. C'est une **offre groupée** (*bundling*). La compagnie aérienne fait l'inverse : elle affiche un billet bon marché, puis fait payer le bagage et le choix du siège. Ce sont des **options** (*add-on*). Le fabricant d'imprimantes vend sa machine presque à perte, parce qu'il gagnera ensuite sur les cartouches pendant des années. C'est la stratégie du **rasoir et des lames** (*razors-and-blades*).
+
+Pour l'analyste, l'intérêt est de savoir d'où vient réellement le bénéfice : ici des desserts, des bagages et des cartouches.
 
 Quand on veut grandir vite, on peut commencer très bas pour attirer du monde (**prix de pénétration**, *penetration*), offrir une version gratuite en espérant que quelques-uns passeront à la version payante (*freemium*), ou offrir le service et se faire payer par la publicité (**revenu caché**, *hidden revenue*). À l'inverse, un fabricant de téléphones très attendus peut commencer très haut, vendre aux plus pressés, puis baisser : c'est l'**écrémage** (*skimming*).
 
@@ -102,14 +108,14 @@ Terminez toujours par cette question : **qu'est-ce qui pourrait casser ce modèl
 :::
 
 ::: exam-answer
-**Question 2, réponse A** *(F7)*. 15 × 20 − 360.
+**Question 2, réponse A** *(F7)*. On compare ce que le client rapporte pendant toute la relation à ce qu'il coûte au départ : 15 × 20 − 360.
 
 **B** : On a oublié le coût d'acquisition.\
 **C** : Une perte sur chaque client grandit avec le nombre de clients.
 :::
 
 ::: exam-answer
-**Question 3, réponse C** *(F7)*. Chaque côté rend l'autre plus utile.
+**Question 3, réponse C** *(F7)*. Les restaurants rendent la plateforme plus utile aux clients, et les clients la rendent plus utile aux restaurants.
 
 **A** : Elle décrit un coût moyen qui baisse avec la quantité produite.\
 **B** : Elle consiste à vendre plusieurs produits ensemble.

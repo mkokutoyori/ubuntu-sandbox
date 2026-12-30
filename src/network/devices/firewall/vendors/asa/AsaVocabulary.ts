@@ -5,10 +5,9 @@ export const ASA_VOCABULARY: Readonly<Record<AsaMode, readonly string[]>> = Obje
   privileged: Object.freeze([
     'clear', 'configure terminal', 'disable', 'enable', 'exit', 'login', 'logout', 'quit',
     'show nameif',
-    'show version',
   ]),
   config: Object.freeze([
-    'crypto key generate', 'end', 'exit', 'logout', 'quit', 'hostname',
+    'end', 'exit', 'logout', 'quit', 'hostname',
     'same-security-traffic', 'ssh', 'telnet',
   ]),
   'config-if': Object.freeze(['end', 'exit', 'logout', 'quit']),
@@ -35,8 +34,17 @@ export const ASA_VOCABULARY: Readonly<Record<AsaMode, readonly string[]>> = Obje
   'config-ipsec-proposal': Object.freeze(['end', 'exit', 'logout', 'quit']),
   'config-ipsec-profile': Object.freeze(['end', 'exit', 'logout', 'quit']),
   'config-tunnel-general': Object.freeze(['end', 'exit', 'logout', 'quit']),
+  'config-ca-trustpoint': Object.freeze(['end', 'exit', 'logout', 'quit']),
   'config-tunnel-ipsec': Object.freeze(['end', 'exit', 'logout', 'quit']),
   'config-group-policy': Object.freeze(['end', 'exit', 'logout', 'quit']),
+  'config-aaa-server-group': Object.freeze(['end', 'exit', 'logout', 'quit']),
+  'config-aaa-server-host': Object.freeze(['end', 'exit', 'logout', 'quit']),
+  'config-username': Object.freeze(['end', 'exit', 'logout', 'quit']),
+  'config-sla-monitor': Object.freeze(['end', 'exit', 'logout', 'quit']),
+  'config-sla-monitor-echo': Object.freeze(['end', 'exit', 'logout', 'quit']),
+  'config-route-map': Object.freeze(['end', 'exit', 'logout', 'quit']),
+  'config-applet': Object.freeze(['end', 'exit', 'logout', 'quit']),
+  'config-router-ospf6': Object.freeze(['end', 'exit', 'logout', 'quit']),
 });
 
 export const ASA_COMMAND_HELP: Readonly<Record<string, string>> = Object.freeze({
@@ -51,9 +59,7 @@ export const ASA_COMMAND_HELP: Readonly<Record<string, string>> = Object.freeze(
   quit: 'Exit from the current mode',
   hostname: 'Set the device name',
   'same-security-traffic': 'Permit traffic between same-security interfaces',
-  'crypto key generate': 'Generate the RSA key pair used by the SSH server',
   ssh: 'Permit SSH from a network on an interface, or set its options',
   telnet: 'Permit Telnet from a network on an interface, or set its timeout',
   'show nameif': 'Display interface names and security levels',
-  'show version': 'Display software version',
 });

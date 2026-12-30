@@ -1022,19 +1022,20 @@ function formatNtpReferenceTime(ms: number): string {
   return `${ntpHex}.${fracHex} (${hh}:${mm}:${ss}.${msStr} UTC ${wd} ${mo} ${day} ${yr})`;
 }
 
-export function showNtpAssociations(dev?: ShowStateDevice): string {
+const IOS_NTP_LEGEND = ' * sys.peer, # selected, + candidate, - outlyer, x falseticker, ~ configured';
+
+export function showNtpAssociations(dev?: ShowStateDevice, legend = IOS_NTP_LEGEND): string {
   const ntp = (dev as unknown as { getNtpAgent?: () => import('@/network/ntp/NtpAgent').NtpAgent } | undefined)?.getNtpAgent?.();
   const header = '  address         ref clock     st  when poll reach delay offset disp';
   // IOS met sa légende APRÈS le tableau, et le marqueur tient sur DEUX
   // caractères : l'état de sélection puis `~` pour « configurée ». Les
   // coller (`*~`, ` ~`) décalait la colonne d'adresse d'un cran.
-  const legende = ' * sys.peer, # selected, + candidate, - outlyer, x falseticker, ~ configured';
   // Sans association, IOS rend l'en-tête et la légende — et rien entre
   // les deux. La phrase « No NTP associations configured. » n'existe
   // dans aucune version d'IOS : elle était inventée, et elle plaçait la
   // légende après un texte plutôt qu'après un tableau vide.
   if (!ntp || ntp.getConfig().associations.size === 0) {
-    return [header, legende].join('\n');
+    return [header, legend].join('\n');
   }
   const rows: string[] = [];
   for (const [, a] of ntp.getConfig().associations) {
@@ -1049,7 +1050,7 @@ export function showNtpAssociations(dev?: ShowStateDevice): string {
       `${padToWidth(a.delayMs.toFixed(1), 5, 'right')} ${padToWidth(a.offsetMs.toFixed(1), 6, 'right')} ${padToWidth(a.dispersionMs.toFixed(1), 5, 'right')}`,
     );
   }
-  return [header, ...rows, legende].join('\n');
+  return [header, ...rows, legend].join('\n');
 }
 
 /**

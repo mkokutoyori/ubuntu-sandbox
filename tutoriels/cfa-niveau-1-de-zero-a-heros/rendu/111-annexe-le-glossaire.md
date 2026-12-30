@@ -1,6 +1,8 @@
 ## Annexe B : le glossaire anglais-français
 
-L'examen est en anglais. Chaque ligne renvoie au **premier** chapitre où la notion apparaît. Cachez le français, et testez-vous : dix lignes par jour, au café.
+L'examen est en anglais. Ce glossaire donne la traduction des termes anglais du livre, dans l'ordre alphabétique. Le nombre renvoie au **premier** chapitre où la notion apparaît : c'est là que vous trouverez son explication.
+
+Vous pouvez l'utiliser de deux façons. Pendant la lecture d'une question, cherchez-y un mot inconnu. Pendant vos révisions, cachez la colonne française et essayez d'expliquer chaque terme avec une phrase, et pas seulement de le traduire. Une dizaine de lignes par jour suffisent.
 
 ### A
 

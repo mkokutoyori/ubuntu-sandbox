@@ -5,9 +5,12 @@ import { belongsToClass, classOf, levelOf } from './AsaSyslogMessages';
 export interface AsaLoggingHost {
   utcMs(): number;
   localMs(): number;
+  zoneName(): string;
+  trap(level: number, id: string, text: string): void;
   hostname(): string;
   addressOf(nameif: string): string | undefined;
   isStandby(): boolean;
+  saveBuffer(): void;
   send(host: AsaLogHost, severity: Severity, line: string): boolean;
 }
 
@@ -66,7 +69,7 @@ export class AsaLogging extends LoggingConfig {
     if (reaches('monitor')) this.fanMonitor(local);
     if (reaches('buffered')) this.keep({ ts: this.machine!.utcMs(), severity, tag: 'asa', text, mnemonic: id, rendu: local });
     if (reaches('asdm')) this.keepForAsdm(local);
-    reaches('history');
+    if (reaches('history')) this.machine!.trap(level, id, text);
     reaches('mail');
     if (this.settings.hosts.length > 0 && reaches('trap')) for (const host of this.settings.hosts) this.transmit(host, id, level, text);
   }
@@ -89,8 +92,8 @@ export class AsaLogging extends LoggingConfig {
   }
 
   private emblemLine(id: string, level: number, text: string, stamp: TimestampFormat | undefined): string {
-    const { month, day, time } = dateParts(this.machine!.utcMs());
-    const when = stamp === undefined ? '' : `${stamp === 'rfc5424' ? this.stamped(stamp) : `${month} ${day} ${time} UTC`}: `;
+    const { month, day, time } = dateParts(this.machine!.localMs());
+    const when = stamp === undefined ? '' : `${stamp === 'rfc5424' ? this.stamped(stamp) : `${month} ${day} ${time} ${this.machine!.zoneName()}`}: `;
     const family = classOf(id);
     return `:${when}%ASA-${family === undefined ? '' : `${family}-`}${level}-${id}: ${text}`;
   }
@@ -125,12 +128,20 @@ export class AsaLogging extends LoggingConfig {
 
   private keep(line: SavedLogLine): void {
     this.sequence++;
+    const full = this.settings.wrapsToFlash && this.size() + line.rendu.length + 1 > this.settings.bufferBytes;
+    if (full && this.sequence - this.lines.length > this.savedThrough) this.machine?.saveBuffer();
     this.lines.push(line);
     this.fitBuffer();
   }
 
+  private savedThrough = 0;
+
+  markSaved(): void { this.savedThrough = this.sequence; }
+
+  private size(): number { return this.lines.reduce((total, { rendu }) => total + rendu.length + 1, 0); }
+
   fitBuffer(): void {
-    let size = this.lines.reduce((total, { rendu }) => total + rendu.length + 1, 0);
+    let size = this.size();
     while (size > this.settings.bufferBytes && this.lines.length > 0) size -= this.lines.shift()!.rendu.length + 1;
   }
 

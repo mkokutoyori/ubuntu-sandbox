@@ -63,6 +63,7 @@ export interface EigrpRedistribution {
   readonly processId?: number;
   readonly match?: readonly string[];
   readonly metric?: EigrpSeedMetric;
+  readonly routeMap?: string;
 }
 
 export interface EigrpInterfaceSettings {

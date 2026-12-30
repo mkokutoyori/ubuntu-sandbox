@@ -1,5 +1,5 @@
 import { EIGRP_DEFAULTS, type EigrpConfiguration } from '../../../routing/DynamicRoutingTypes';
-import { matchWords, passiveLines, passivePorts, type AsaNamedPort, type AsaOspfMatchable } from './AsaOspfState';
+import { matchWords, routeMapWords, passiveLines, passivePorts, type AsaNamedPort, type AsaOspfMatchable } from './AsaOspfState';
 import { redistributedSource, type AsaRunningRouters } from './redistributedSource';
 
 export const MICROSECONDS_PER_DELAY_UNIT = 10;
@@ -92,7 +92,7 @@ export function eigrpRouterLines(process: AsaEigrpProcess): string[] {
     ...(process.distance === undefined ? [] : [` distance eigrp ${process.distance.internal} ${process.distance.external}`]),
     ...[...process.refusedDefaults].map((direction) => ` no default-information ${direction}`),
     ...[...process.redistribute].map(([from, entry]) => [
-      ` redistribute ${from}`, ...matchWords(entry), ...(entry.metric === undefined ? [] : [`metric ${metricWords(entry.metric)}`]),
+      ` redistribute ${from}`, ...matchWords(entry), ...(entry.metric === undefined ? [] : [`metric ${metricWords(entry.metric)}`]), ...routeMapWords(entry),
     ].join(' ')),
     '!',
   ];

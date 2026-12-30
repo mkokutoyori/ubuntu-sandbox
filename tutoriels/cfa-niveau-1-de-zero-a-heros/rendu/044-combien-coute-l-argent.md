@@ -132,7 +132,7 @@ Trois erreurs fréquentes à l'examen : utiliser les valeurs du bilan au lieu de
 :::
 
 ::: exam-answer
-**Question 1, réponse C** *(F6)*. 0,3 × 5 × 0,8 + 0,7 × 11.
+**Question 1, réponse C** *(F6)*. On pondère les deux coûts par les valeurs de marché. La dette bénéficie de l'économie d'impôt : 0,3 × 5 × 0,8 + 0,7 × 11.
 
 **A** : C'est la moyenne simple des deux taux, sans pondération ni impôt.\
 **B** : On a oublié l'économie d'impôt sur les intérêts.
@@ -146,7 +146,7 @@ Trois erreurs fréquentes à l'examen : utiliser les valeurs du bilan au lieu de
 :::
 
 ::: exam-answer
-**Question 3, réponse B** *(F6)*. 500 + 0,25 × 200 − 15.
+**Question 3, réponse B** *(F6)*. On ajoute l'économie d'impôt, 0,25 × 200, et l'on retire le coût des difficultés possibles : 500 + 50 − 15.
 
 **A** : On a oublié l'avantage fiscal.\
 **C** : On a oublié les coûts de détresse.

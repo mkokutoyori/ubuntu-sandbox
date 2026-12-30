@@ -24,13 +24,13 @@ Deux fonds affichent un MOIC de 1,8. Le premier l'a atteint en 4 ans, le second 
 
 # L2
 Pourquoi le rendement d'un jeune fonds de capital privé est-il souvent négatif ?
-+ Les frais courent avant que les premières ventes aient lieu. | C'est le début de la courbe en J.
++ Les frais courent avant que les premières ventes aient lieu. | Le fonds paie des frais et investit dès le début, mais il ne vend ses entreprises que plusieurs années après. C'est le début de la courbe en J.
 - Les entreprises achetées font toujours faillite d'abord. | Les bons fonds passent aussi par cette phase.
 - Il verse d'abord la commission de performance. | Elle ne vient qu'avec les gains.
 
 # L2
 Un hedge fund passe de 50 à 58 M€. Frais : 2 % de la valeur finale ; 20 % de performance, après frais de gestion et au-delà d'un seuil dur de 5 %. Quel est le rendement net ?
-+ {{= (8-1.16-(8-1.16-2.5)*0.2)/50*100 ; 2}} % | Gestion 1,16 ; performance 20 % × (8 − 1,16 − 2,5) = 0,87.
++ {{= (8-1.16-(8-1.16-2.5)*0.2)/50*100 ; 2}} % | Le gain est de 8. Les frais de gestion valent 2 % × 58 = 1,16. La commission porte sur ce qui dépasse 5 % de 50 : 20 % × (8 − 1,16 − 2,5) = 0,87. On divise ce qui reste par 50.
 - {{= (8-1.16-(8-1.16)*0.2)/50*100 ; 2}} % | On a oublié le seuil.
 - {{= (8-1.16-1.6)/50*100 ; 2}} % | On a oublié le seuil et calculé la performance avant les frais de gestion.
 
@@ -48,7 +48,7 @@ Un fonds achète à 35 % de leur valeur les obligations d'une entreprise en fail
 
 # L4
 Quelle stratégie immobilière tire l'essentiel de son rendement des loyers ?
-+ *Core* | Des immeubles bien placés, déjà loués.
++ *Core* | Cette stratégie achète des immeubles bien placés et déjà loués, sans gros travaux.
 - *Opportunistic* | Elle vise surtout une forte plus-value à la revente.
 - *Value-add* | Elle combine loyers et valorisation après travaux.
 
@@ -72,7 +72,7 @@ Un hedge fund demande 90 jours de préavis et limite les retraits à 15 % du fon
 
 # L6
 Une analyse montre que le rendement d'un hedge fund s'explique à 95 % par celui d'un indice d'actions. Que conclure ?
-+ L'investisseur paie surtout du bêta, disponible à bas prix. | La part de talent est faible.
++ L'investisseur paie surtout du bêta, disponible à bas prix. | Presque tout vient des mouvements du marché, que l'on obtient pour bien moins cher avec un fonds indiciel.
 - Le gérant a produit un alpha important. | L'alpha est ce qui reste une fois le marché retiré.
 - Le fonds diversifie très bien un portefeuille d'actions. | Il en suit presque les mouvements.
 

@@ -110,14 +110,14 @@ Dans la pratique, les contrats de gré à gré passent de plus en plus par une c
 :::
 
 ::: exam-answer
-**Question 1, réponse C** *(D3)*. 110 − 105 ÷ 1,04^0,5^.
+**Question 1, réponse C** *(D3)*. On compare la valeur actuelle de l'action à celle de la somme à payer dans six mois : 110 − 105 ÷ 1,04^0,5^.
 
 **A** : On a oublié d'actualiser le prix à terme.\
 **B** : C'est la valeur pour le vendeur.
 :::
 
 ::: exam-answer
-**Question 2, réponse B** *(D4)*. On remonte à la marge initiale : 3 000 − 1 900.
+**Question 2, réponse B** *(D4)*. Après un appel de marge, on remonte à la marge initiale, et non à la marge de maintien : 3 000 − 1 900.
 
 **A** : On remonterait seulement à la marge de maintien.\
 **C** : Le solde est passé sous la marge de maintien.

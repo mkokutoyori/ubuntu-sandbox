@@ -27,6 +27,7 @@ export interface PimHost {
   getPorts(): import('../hardware/Port').Port[];
   sendFrame(portName: string, frame: EthernetFrame): void;
   sendIpv4Packet(request: Ipv4SendRequest): boolean;
+  nextHopTowards?(address: string): { readonly iface: string; readonly nextHop: string } | undefined;
 }
 
 function bootstrapListsRp(body: PimBootstrapBody, rpAddress: string): boolean {
@@ -119,18 +120,18 @@ export class PimAgent {
       a.iface === b.iface ? a.neighborIp.localeCompare(b.neighborIp) : a.iface.localeCompare(b.iface));
   }
 
-  addStaticRp(rpAddress: string, groupRangeAddress = '224.0.0.0', groupRangeMaskBits = 4): void {
+  addStaticRp(rpAddress: string, groupRangeAddress = '224.0.0.0', groupRangeMaskBits = 4, admitsGroup?: (group: string) => boolean): void {
     const existing = this.config.rps.find((r) =>
       r.rpAddress === rpAddress &&
       r.groupRangeAddress === groupRangeAddress &&
       r.groupRangeMaskBits === groupRangeMaskBits);
     if (existing) return;
     this.config.rps.push({
-      rpAddress, groupRangeAddress, groupRangeMaskBits, isStatic: true,
+      rpAddress, groupRangeAddress, groupRangeMaskBits, isStatic: true, admitsGroup,
     });
     for (const m of this.config.mroutes.values()) {
       if (m.entryType !== 'star-g') continue;
-      if (!matchesGroupRange(m.groupAddress, groupRangeAddress, groupRangeMaskBits)) continue;
+      if (!matchesGroupRange(m.groupAddress, groupRangeAddress, groupRangeMaskBits) || admitsGroup?.(m.groupAddress) === false) continue;
       m.rpAddress = rpAddress;
       this.maybeRefreshUpstream(m);
     }
@@ -166,7 +167,7 @@ export class PimAgent {
   resolveRpEntryForGroup(group: string): PimRpEntry | null {
     let best: PimRpEntry | null = null;
     for (const r of [...this.config.rps, ...this.config.learnedRps]) {
-      if (!matchesGroupRange(group, r.groupRangeAddress, r.groupRangeMaskBits)) continue;
+      if (!matchesGroupRange(group, r.groupRangeAddress, r.groupRangeMaskBits) || r.admitsGroup?.(group) === false) continue;
       if (!best) { best = r; continue; }
       if (r.groupRangeMaskBits > best.groupRangeMaskBits) { best = r; continue; }
       if (r.groupRangeMaskBits === best.groupRangeMaskBits && r.isStatic && !best.isStatic) {
@@ -475,6 +476,7 @@ export class PimAgent {
     const rt = this.config.interfaces.get(inPort);
     if (!rt || !rt.enabled) return;
     const senderIp = srcIp.toString();
+    if (rt.admitsNeighbor?.(senderIp) === false) return;
 
     this.getBus().publish({
       topic: 'pim.packet.received',
@@ -490,7 +492,7 @@ export class PimAgent {
     }
 
     if (payload.messageType === 'bootstrap') {
-      if (payload.bootstrap) this.onBootstrap(inPort, senderIp, payload.bootstrap);
+      if (payload.bootstrap && rt.bsrBorder !== true) this.onBootstrap(inPort, senderIp, payload.bootstrap);
       return;
     }
 
@@ -575,6 +577,8 @@ export class PimAgent {
   }
 
   private findUpstreamForRp(rpIp: string): { iface: string; neighborIp: string } | null {
+    const towards = this.host.nextHopTowards?.(rpIp);
+    if (towards !== undefined && this.config.neighbors.has(makeNeighborKey(towards.iface, towards.nextHop))) return { iface: towards.iface, neighborIp: towards.nextHop };
     const rpu = ipToUint32(rpIp);
     let best: { iface: string; neighborIp: string; pfxlen: number } | null = null;
     for (const port of this.host.getPorts()) {
@@ -645,6 +649,7 @@ export class PimAgent {
   }
 
   private transmitBootstrap(iface: string, body: PimBootstrapBody): void {
+    if (this.config.interfaces.get(iface)?.bsrBorder === true) return;
     this.transmit(iface, 'bootstrap', (p) => { p.bootstrap = body; });
   }
 
@@ -845,7 +850,7 @@ export class PimAgent {
         const now = this.nowMs();
         for (const m of this.config.mroutes.values()) {
           if (m.outgoingInterfaces.size === 0) continue;
-          if (now - m.lastJoinSentMs >= this.config.joinPruneIntervalSec * 1000) {
+          if (now - m.lastJoinSentMs >= (this.config.interfaces.get(m.incomingInterface ?? '')?.joinPruneIntervalSec ?? this.config.joinPruneIntervalSec) * 1000) {
             this.maybeRefreshUpstream(m);
           }
         }

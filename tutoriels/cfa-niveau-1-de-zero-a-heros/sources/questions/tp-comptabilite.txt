@@ -6,7 +6,7 @@ Une entreprise reçoit en décembre une facture d'électricité de décembre, qu
 
 # C2
 Une entreprise vend un logiciel et deux ans de support pour 900. Séparément, ils valent 800 et 200. Quel revenu constate-t-elle à la livraison du logiciel ?
-+ 720 | 900 × 800 ÷ 1 000 ; le reste s'étale sur le support.
++ 720 | On partage le prix de 900 en proportion des valeurs séparées. Le logiciel en représente 800 ÷ 1 000 : 900 × 0,80. Le reste s'étale sur les deux ans de support.
 - 900 | L'obligation de support n'est pas encore remplie.
 - 800 | La remise se répartit entre les deux obligations.
 
@@ -18,7 +18,7 @@ Le résultat net est de 24 M€, les dividendes de préférence de 4 M€, le no
 
 # C3
 Une entreprise en rachète une autre 300. L'actif net comptable est de 180, mais un brevet absent du bilan vaut 50. Quel est le goodwill ?
-+ 70 | 300 − (180 + 50).
++ 70 | On ajoute d'abord le brevet à l'actif net, puis on compare au prix payé : 300 − (180 + 50).
 - 120 | On a oublié la juste valeur du brevet identifiable.
 - 0 | Le prix payé dépasse la juste valeur de l'actif net.
 
@@ -30,7 +30,7 @@ Où figurent les variations de juste valeur d'un produit dérivé qui ne sert pa
 
 # C4
 Les ventes sont de 500. Les créances passent de 60 à 75, et les acomptes reçus des clients de 10 à 18. Combien a-t-on encaissé des clients ?
-+ 493 | 500 − 15 + 8.
++ 493 | Les créances ont augmenté de 15, que les clients n'ont pas encore payés. Les acomptes ont augmenté de 8, déjà reçus : 500 − 15 + 8.
 - 477 | Une hausse des acomptes est de l'argent reçu en plus : elle s'ajoute.
 - 523 | Une hausse des créances est de l'argent non reçu : elle se retranche.
 
@@ -42,7 +42,7 @@ Une entreprise vend une machine 90, avec un gain de 15. Quel est l'effet sur le 
 
 # C5
 Le résultat net est de 100, l'amortissement de 30, l'investissement en fonds de roulement de 20, les intérêts de 10, le taux d'impôt de 20 %, le capex de 60. Quel est le FCFF ?
-+ 58 | 100 + 30 − 20 + 8 − 60.
++ 58 | On rajoute l'amortissement et les intérêts après impôt, 10 × 0,80 = 8, puis on retire les investissements : 100 + 30 − 20 + 8 − 60.
 - 50 | On a oublié de remettre les intérêts nets d'impôt.
 - 60 | On a remis les intérêts sans tenir compte de l'impôt.
 
@@ -72,7 +72,7 @@ Deux entreprises louent la même machine. L'une suit les IFRS, l'autre les US GA
 
 # C9
 Le taux légal passe de 30 % à 20 %. L'entreprise a un DTL de 60 et un DTA de 15. Quel est l'effet sur le résultat net ?
-+ +15 | Le DTL tombe à 40 (+20) et le DTA à 10 (−5).
++ +15 | Les impôts différés se recalculent au nouveau taux, soit aux deux tiers. La dette tombe à 40, un gain de 20. L'actif tombe à 10, une perte de 5.
 - −15 | La baisse d'une dette d'impôt est un gain, pas une perte.
 - +25 | La baisse du DTA est une perte : elle se retranche.
 
@@ -84,7 +84,7 @@ Quelle décision est la plus « agressive » ?
 
 # C11
 L'EBIT est de 60, les intérêts de 12, l'impôt de 25 %, les ventes de 600, les actifs moyens de 400, les capitaux propres moyens de 200. Quel est le ROE ?
-+ 18,0 % | Résultat net de (60 − 12) × 0,75 = 36, divisé par 200.
++ 18,0 % | On calcule d'abord le résultat net, (60 − 12) × 0,75 = 36, puis on le divise par les capitaux propres de 200.
 - 22,5 % | On a oublié les intérêts.
 - 9,0 % | C'est le ROA : 36 ÷ 400.
 

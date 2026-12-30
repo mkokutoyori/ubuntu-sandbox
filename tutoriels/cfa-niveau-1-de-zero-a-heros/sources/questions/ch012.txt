@@ -1,6 +1,6 @@
 # Q5
 Un échantillon de 25 mois donne un rendement moyen de 1,2 % et un écart type de 2,5 %. On teste une moyenne nulle, en bilatéral à 5 % (valeur critique : 2,064). Que conclut-on ?
-+ On rejette H~0~, car t vaut {{= 1.2/0.5 ; 2}}. | L'erreur standard est de 2,5 ÷ 5 = 0,5 ; 1,2 ÷ 0,5 dépasse 2,064.
++ On rejette H~0~, car t vaut {{= 1.2/0.5 ; 2}}. | L'erreur standard est de 2,5 ÷ √25 = 0,5. La statistique, 1,2 ÷ 0,5, dépasse la valeur critique de 2,064.
 - On ne rejette pas H~0~, car t vaut {{= 1.2/2.5 ; 2}}. | On a divisé par l'écart type, sans la racine de n.
 - On accepte H~0~, car t vaut {{= 1.2/0.5 ; 2}}. | La valeur dépasse le seuil, et l'on n'« accepte » jamais une hypothèse nulle.
 

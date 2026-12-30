@@ -145,14 +145,14 @@ Certaines valeurs de table sont données dans les énoncés, comme à l'examen. 
 Lisez aussi l'explication des questions que vous avez réussies. Il arrive que l'on trouve la bonne réponse avec un mauvais raisonnement.
 
 ::: exam-answer
-**Question 1, réponse A** *(Q1)*. (76 − 80 + 5) ÷ 80.
+**Question 1, réponse A** *(Q1)*. On ajoute le dividende à la variation du prix, puis on divise par le prix de départ : (76 − 80 + 5) ÷ 80.
 
 **B** : On divise par le prix de départ, pas par le prix de fin.\
 **C** : On a oublié le dividende.
 :::
 
 ::: exam-answer
-**Question 2, réponse C** *(Q1)*. 1,015^365/60^ − 1.
+**Question 2, réponse C** *(Q1)*. On compose ce gain autant de fois qu'il y a de périodes de 60 jours dans l'année : 1,015^365/60^ − 1.
 
 **A** : L'exposant est inversé : on a réduit la durée au lieu de l'allonger.\
 **B** : On a multiplié au lieu de composer.
@@ -166,28 +166,28 @@ Lisez aussi l'explication des questions que vous avez réussies. Il arrive que l
 :::
 
 ::: exam-answer
-**Question 4, réponse B** *(Q2)*. N = 12, I/Y = 4, PMT = 10 000, FV = 0, puis PV.
+**Question 4, réponse B** *(Q2)*. On cherche la valeur actuelle de 12 versements égaux : N = 12, I/Y = 4, PMT = 10 000, FV = 0, puis PV.
 
 **A** : C'est la valeur finale des versements, pas leur valeur actuelle.\
 **C** : Ce montant correspond à des retraits en **début** d'année.
 :::
 
 ::: exam-answer
-**Question 5, réponse C** *(Q2)*. 2 ÷ 1,10 + 62,50 ÷ 1,10².
+**Question 5, réponse C** *(Q2)*. La seconde année apporte le dividende et le prix, soit 62,50. On actualise chaque somme selon sa date : 2 ÷ 1,10 + 62,50 ÷ 1,10².
 
 **A** : On a oublié les deux dividendes.\
 **B** : On a actualisé le premier dividende sur deux ans.
 :::
 
 ::: exam-answer
-**Question 6, réponse B** *(Q2)*. 0,50 ÷ (0,10 − 0,06).
+**Question 6, réponse B** *(Q2)*. On divise la part distribuée par l'écart entre le rendement exigé et la croissance : 0,50 ÷ (0,10 − 0,06).
 
 **A** : On a oublié la croissance.\
 **C** : Ce serait le PER sur le bénéfice déjà réalisé.
 :::
 
 ::: exam-answer
-**Question 7, réponse A** *(Q3)*. On divise la somme des carrés, 84, par n − 1 = 4.
+**Question 7, réponse A** *(Q3)*. La moyenne est 8 et la somme des carrés des écarts, 84. Pour un échantillon, on divise par n − 1 = 4, puis on prend la racine.
 
 **B** : C'est la variance : il reste à prendre la racine.\
 **C** : On a divisé par n, comme pour une population entière.
@@ -201,21 +201,21 @@ Lisez aussi l'explication des questions que vous avez réussies. Il arrive que l
 :::
 
 ::: exam-answer
-**Question 9, réponse A** *(Q4)*. 0,30 × (−6) + 0,70 × 4.
+**Question 9, réponse A** *(Q4)*. On pondère chaque rendement par sa probabilité : 0,30 × (−6) + 0,70 × 4.
 
 **B** : Les probabilités sont inversées.\
 **C** : C'est la moyenne simple des deux scénarios.
 :::
 
 ::: exam-answer
-**Question 10, réponse A** *(Q4)*. z = (0 − 7) ÷ 14 = −0,50.
+**Question 10, réponse A** *(Q4)*. Perdre, c'est tomber sous 0, soit un demi-écart type sous la moyenne : z = (0 − 7) ÷ 14 = −0,50. La table donne la probabilité.
 
 **B** : C'est la probabilité de tomber entre 0 % et la moyenne.\
 **C** : C'est la probabilité d'un gain.
 :::
 
 ::: exam-answer
-**Question 11, réponse C** *(Q5)*. 20 ÷ √100.
+**Question 11, réponse C** *(Q5)*. On divise l'écart type par la racine du nombre d'observations : 20 ÷ √100.
 
 **A** : On a divisé par n au lieu de sa racine.\
 **B** : C'est l'écart type des observations, pas celui de leur moyenne.
@@ -229,7 +229,7 @@ Lisez aussi l'explication des questions que vous avez réussies. Il arrive que l
 :::
 
 ::: exam-answer
-**Question 13, réponse A** *(Q6)*. Racine de 10² + 10².
+**Question 13, réponse A** *(Q6)*. Sans corrélation, seuls les termes de chaque actif restent. Chacun vaut (0,5 × 20)² = 10² : √(10² + 10²).
 
 **B** : On ne peut pas simplement diviser le risque par deux : ce sont les variances qui s'additionnent.\
 **C** : Il faudrait une corrélation de 1.
@@ -243,7 +243,7 @@ Lisez aussi l'explication des questions que vous avez réussies. Il arrive que l
 :::
 
 ::: exam-answer
-**Question 15, réponse B** *(Q8)*. (0,85 − 1) ÷ 0,10 ; la valeur absolue est inférieure à 2.
+**Question 15, réponse B** *(Q8)*. On teste l'écart avec 1, et non avec 0 : (0,85 − 1) ÷ 0,10. Sa valeur absolue est inférieure à 2.
 
 **A** : Une estimation différente de 1 peut l'être par simple hasard.\
 **C** : Ce calcul teste un bêta nul, ce qui n'est pas la question.

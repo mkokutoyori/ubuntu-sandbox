@@ -1,6 +1,6 @@
 ## Second examen blanc, seconde séance
 
-Dernière séance. **90 questions, 135 minutes.** Question 30 à 45 minutes, 60 à 90 minutes. Et une réponse partout.
+C'est votre dernière séance d'entraînement complète : **90 questions en 135 minutes**. Utilisez les repères du chapitre 103, soit la question 30 au bout de 45 minutes et la question 60 au bout de 90 minutes. Ne laissez aucune question sans réponse.
 
 ### The questions
 

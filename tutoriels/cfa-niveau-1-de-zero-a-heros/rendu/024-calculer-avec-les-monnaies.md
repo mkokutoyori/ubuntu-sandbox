@@ -114,14 +114,14 @@ Pour Merisier, le cours à terme a une utilité bien plus simple. L'entreprise d
 :::
 
 ::: exam-answer
-**Question 1, réponse C** *(M8)*. Les dollars se simplifient : 0,90 × 1,08.
+**Question 1, réponse C** *(M8)*. Un euro vaut 1,08 dollar et un dollar vaut 0,90 franc. On multiplie, et les dollars se simplifient : 1,08 × 0,90.
 
 **A** : Il faudrait diviser par des dollars par euro inversés : les unités ne correspondent pas.\
 **B** : La division ne simplifie pas les dollars.
 :::
 
 ::: exam-answer
-**Question 2, réponse A** *(M8)*. 1,3500 − 45 ÷ 10 000.
+**Question 2, réponse A** *(M8)*. Un point de terme vaut un dix-millième. On l'ajoute avec son signe : 1,3500 − 45 ÷ 10 000.
 
 **B** : Les points sont négatifs : ils se retranchent.\
 **C** : On a divisé les points par 100, comme pour le yen.

@@ -1,12 +1,12 @@
 # D2
 Une action sans dividende cote 80. Le taux sans risque est de 4 %. Un forward à 6 mois se négocie à 83. Que fait un arbitragiste ?
-+ Il achète l'action à crédit et vend le forward. | Le prix sans arbitrage est de 80 × 1,04^0,5^, soit 81,58.
++ Il achète l'action à crédit et vend le forward. | Le prix sans arbitrage est de 80 × 1,04^0,5^, soit 81,58. Le forward à 83 est trop cher : on le vend, et on achète l'action.
 - Il vend l'action à découvert et achète le forward. | Ce serait la bonne opération si le forward était trop bas.
 - Il ne fait rien : le forward est à son prix. | Il est trop cher de plus d'un euro.
 
 # D2
 Le pétrole coûte 70 au comptant. Le stockage coûte 3 en valeur actuelle, le taux est de 5 % et l'échéance d'un an. Sans autre avantage, quel est le prix à terme ?
-+ {{= 73*1.05 ; 2}} | (70 + 3) × 1,05.
++ {{= 73*1.05 ; 2}} | Il faut financer l'achat et le stockage pendant un an : (70 + 3) × 1,05.
 - {{= 67*1.05 ; 2}} | Les coûts s'ajoutent, ce sont les avantages qui se retranchent.
 - {{= 70*1.05 ; 2}} | On a oublié le stockage.
 

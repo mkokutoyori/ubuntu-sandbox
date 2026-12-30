@@ -50,13 +50,15 @@ Une théorie en découle. Si les prix montent plus vite dans un pays, sa monnaie
 
 Certains pays laissent le marché décider de la valeur de leur monnaie. D'autres veulent la fixer, pour que leurs entreprises sachent à quoi s'attendre. Entre les deux, il existe toute une échelle. La voici du plus rigide au plus souple.
 
-1. Le pays n'a pas de monnaie à lui : il utilise celle d'un autre ou une monnaie partagée.
-2. La **caisse d'émission** (*currency board*) : pour chaque billet émis, le pays détient la quantité correspondante de monnaie étrangère. Il peut donc toujours tenir sa promesse d'échange.
-3. La **parité fixe** (*fixed peg*) : le pays annonce un cours et intervient pour le maintenir.
-4. La **bande de fluctuation** (*target zone*) : un cours, avec une marge autorisée autour.
-5. La **parité glissante** (*crawling peg*) : un cours que l'on ajuste régulièrement par petits pas.
-6. Le **flottement géré** (*managed float*) : le marché décide, mais la banque centrale intervient parfois.
-7. Le **flottement libre** (*independently floating*) : le marché décide seul.
+- **Renoncer à sa monnaie.** Le pays utilise celle d'un autre, comme le dollar, ou une monnaie partagée, comme l'euro. Il n'y a plus de cours à défendre.
+- **Garantir chaque billet.** Le pays garde sa monnaie, mais n'émet un billet que s'il possède en réserve la quantité de dollars correspondante. Tout le monde peut donc échanger, et la promesse est crédible. C'est la **caisse d'émission** (*currency board*).
+- **Promettre un cours.** Le pays annonce : « un dollar vaudra 10 ». Il intervient pour tenir parole, sans avoir de quoi échanger tous les billets. C'est la **parité fixe** (*fixed peg*).
+- **Promettre un intervalle.** Le cours peut varier entre 9,8 et 10,2, par exemple. C'est la **bande de fluctuation** (*target zone*).
+- **Promettre un cours qui bouge.** Si les prix montent plus vite que dans les autres pays, le cours est ajusté un peu chaque mois. C'est la **parité glissante** (*crawling peg*).
+- **Ne rien promettre, mais intervenir parfois.** Le marché décide, et la banque centrale agit quand les mouvements sont trop brusques. C'est le **flottement géré** (*managed float*).
+- **Ne rien promettre et ne pas intervenir.** C'est le **flottement libre** (*independently floating*).
+
+Pour vous repérer, demandez ce que le pays **promet**. Plus la promesse est forte, plus le système est rigide.
 
 Pourquoi ne pas tous choisir un cours fixe, si rassurant ? Nous l'avons vu au chapitre 21 : il oblige à copier les taux d'intérêt de l'autre pays. Plus généralement, trois choses sont désirables : un change **fixe**, des capitaux qui circulent **librement**, et une politique monétaire **indépendante**. Un pays ne peut en avoir que **deux** à la fois. S'il fixe son change et choisit ses taux librement, les capitaux partiront vers les taux plus élevés, sauf s'il ferme ses frontières aux mouvements de capitaux.
 
@@ -64,11 +66,17 @@ Pourquoi ne pas tous choisir un cours fixe, si rassurant ? Nous l'avons vu au ch
 
 Un pays importe plus qu'il n'exporte : il a un **déficit commercial**. Son gouvernement a une idée : faire baisser la valeur de la monnaie. Les vélos du pays deviendront moins chers pour les étrangers, qui en achèteront plus, et les produits importés deviendront plus chers, donc on en achètera moins. Le déficit devrait se réduire.
 
-Cela fonctionne seulement si les quantités réagissent assez. Prenons le pétrole importé. Même s'il devient 20 % plus cher, il faut continuer à en acheter, et la facture augmente. Pour un sac de luxe, au contraire, la quantité change beaucoup. La sensibilité des quantités au prix s'appelle l'**élasticité**. La condition précise, dite de **Marshall-Lerner**, est la suivante :
+Est-ce certain ? Faisons le compte. Le pays exporte pour 100 et importe pour 100. Sa monnaie perd 10 %. Deux effets se produisent en même temps : on vend un peu plus et on achète un peu moins, mais chaque produit importé coûte 10 % de plus.
+
+**Premier cas : les gens changent peu leurs habitudes.** Les étrangers achètent 3 % de plus : les exportations passent à 103. Les importations sont surtout du pétrole, dont on ne peut pas se passer. On en achète seulement 4 % de moins, mais 10 % plus cher : 100 × 0,96 × 1,10 = 105,6. Le solde était nul ; il est maintenant de 103 − 105,6 = **−2,6**. La baisse de la monnaie a **aggravé** la situation.
+
+**Second cas : les gens réagissent fortement.** Les importations sont des sacs de luxe, dont on se passe facilement. Les exportations augmentent de 8 %, donc 108. Les importations diminuent de 9 % : 100 × 0,91 × 1,10 = 100,1. Le solde devient **+7,9**. Le but est atteint.
+
+Tout dépend donc de la réaction des quantités au prix, que l'on appelle l'**élasticité** : le pourcentage de variation des quantités pour 1 % de variation du prix. Pour une monnaie qui baisse de 10 %, elle était de 0,3 et 0,4 dans le premier cas, de 0,8 et 0,9 dans le second. La limite entre les deux situations s'appelle la **condition de Marshall-Lerner** :
 
 $$ \omega_X \varepsilon_X + \omega_M(\varepsilon_M - 1) > 0 $$
 
-ω~X~ et ω~M~ sont les parts des exportations et des importations dans le commerce total. ε~X~ et ε~M~ sont leurs élasticités, c'est-à-dire le pourcentage de variation des quantités pour 1 % de variation du prix. Quand les importations et les exportations sont à peu près égales, la condition devient simplement ε~X~ + ε~M~ > 1 : au total, les quantités doivent réagir suffisamment.
+ω~X~ et ω~M~ sont les parts des exportations et des importations dans le commerce total, ε~X~ et ε~M~ leurs élasticités. Le −1 représente le renchérissement des importations, qu'il faut d'abord compenser. Quand exportations et importations sont égales, comme ici, la condition devient simplement ε~X~ + ε~M~ > 1. Dans le premier cas, 0,3 + 0,4 = 0,7 : le déficit se creuse. Dans le second, 0,8 + 0,9 = 1,7 : il se réduit.
 
 Il faut aussi de la patience. Au moment où la monnaie baisse, les contrats sont déjà signés : on importe les mêmes quantités, mais plus cher. Le déficit commence donc par **s'aggraver**. Quelques mois plus tard, les acheteurs s'adaptent et il se réduit. La courbe descend d'abord, puis remonte, en dessinant un J : c'est la **courbe en J** (*J-curve*).
 
@@ -76,11 +84,15 @@ Il faut aussi de la patience. Au moment où la monnaie baisse, les contrats sont
 
 Il y a une autre façon de regarder le problème, dite de l'**absorption**. Un pays qui importe plus qu'il n'exporte consomme, au total, plus qu'il ne produit. Pour réduire le déficit, il faut qu'il produise plus ou qu'il dépense moins. Si toutes les usines tournent déjà à plein, une monnaie plus faible ne peut pas faire augmenter la production : elle ne fera que monter les prix.
 
-Cette idée se résume par une égalité toujours vraie :
+Vérifions avec des nombres. Au cours de l'année, les ménages et les entreprises épargnent 150, et les entreprises investissent 200 en machines : il leur manque 50. L'État reçoit 300 d'impôts et dépense 330 : il lui manque 30. Au total, le pays a dépensé 80 de plus qu'il n'a gagné. Ces biens en plus, il a bien fallu les acheter ailleurs : son déficit commercial est de 80. Et comme il ne les a pas payés avec ses revenus, c'est l'étranger qui lui a prêté 80.
+
+On résume cela par une égalité toujours vraie :
 
 $$ X - M = (S - I) + (T - G) $$
 
-À gauche, le solde commercial. À droite, S − I est l'épargne privée moins l'investissement, et T − G les impôts moins les dépenses de l'État. Autrement dit, si les ménages, les entreprises et l'État dépensent ensemble plus que leurs revenus, le pays achète forcément à l'étranger plus qu'il n'y vend, et la différence est financée par de l'argent étranger. Un déficit commercial et une entrée de capitaux sont les deux faces de la même chose.
+À gauche, le solde commercial : exportations moins importations. À droite, S − I est l'épargne privée moins l'investissement, ici 150 − 200 = −50. T − G est ce que l'État prélève moins ce qu'il dépense, ici 300 − 330 = −30. Un déficit commercial et une entrée de capitaux sont donc les deux faces de la même chose.
+
+On voit aussi pourquoi un pays ne règle pas son déficit seulement en agissant sur sa monnaie : il faut que quelqu'un, ménages, entreprises ou État, épargne davantage ou dépense moins.
 
 ### Empêcher l'argent de sortir
 
@@ -113,14 +125,14 @@ Lors d'une crise, tout le monde veut quitter une monnaie en même temps, ce qui 
 :::
 
 ::: exam-answer
-**Question 1, réponse A** *(M7)*. On inverse : (1 ÷ 1,20) ÷ (1 ÷ 1,10) − 1.
+**Question 1, réponse A** *(M7)*. Le cours donne le prix d'une livre en francs. On l'inverse pour obtenir le prix du franc : (1 ÷ 1,20) ÷ (1 ÷ 1,10) − 1.
 
 **B** : On ne peut pas simplement changer le signe : la base du calcul change aussi.\
 **C** : C'est la hausse de la livre, la devise de base.
 :::
 
 ::: exam-answer
-**Question 2, réponse C** *(M7)*. 1,05 × 1,03 ÷ 1,08 − 1 : l'inflation nationale a tout absorbé.
+**Question 2, réponse C** *(M7)*. On corrige le cours par les prix des deux pays : 1,05 × 1,03 ÷ 1,08 − 1. L'inflation nationale a presque tout absorbé.
 
 **A** : Les deux indices de prix sont inversés.\
 **B** : C'est la variation nominale, sans tenir compte des prix.

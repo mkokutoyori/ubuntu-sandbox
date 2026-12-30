@@ -6,12 +6,12 @@ Une console de jeu est vendue sous son coût de fabrication, et les jeux avec un
 
 # F7
 Un client rapporte 15 euros de marge par mois et reste 20 mois en moyenne. L'acquérir coûte 360 euros. Que conclure ?
-+ L'entreprise perd 60 euros par client. | 15 × 20 − 360.
++ L'entreprise perd 60 euros par client. | On compare ce que le client rapporte pendant toute la relation à ce qu'il coûte au départ : 15 × 20 − 360.
 - L'entreprise gagne 300 euros par client. | On a oublié le coût d'acquisition.
 - Le modèle deviendra rentable avec le volume. | Une perte sur chaque client grandit avec le nombre de clients.
 
 # F7
 Plus une plateforme de livraison a de restaurants, plus elle attire de clients, et inversement. Comment appelle-t-on ce phénomène ?
-+ Un effet de réseau croisé | Chaque côté rend l'autre plus utile.
++ Un effet de réseau croisé | Les restaurants rendent la plateforme plus utile aux clients, et les clients la rendent plus utile aux restaurants.
 - Une économie d'échelle | Elle décrit un coût moyen qui baisse avec la quantité produite.
 - Une offre groupée | Elle consiste à vendre plusieurs produits ensemble.

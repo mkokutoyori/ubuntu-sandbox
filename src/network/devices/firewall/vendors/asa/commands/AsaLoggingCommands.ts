@@ -5,7 +5,7 @@ import { ASA_INVALID_INPUT } from '../AsaMessages';
 import { WordCursor } from '../acl/WordCursor';
 import { SYSLOG_FACILITIES } from '../logging/AsaLogging';
 import {
-  DEFAULT_ASDM_ENTRIES, DEFAULT_BUFFER_BYTES, DEFAULT_FACILITY, DEFAULT_QUEUE, everything, LOG_DESTINATIONS, SYSLOG_PORTS,
+  DEFAULT_ASDM_ENTRIES, DEFAULT_BUFFER_BYTES, DEFAULT_FACILITY, DEFAULT_FLASH_ALLOCATION_KB, DEFAULT_FLASH_RESERVE_KB, DEFAULT_QUEUE, everything, LOG_DESTINATIONS, SYSLOG_PORTS,
   type AsaLogHost, type DeviceIdSource, type LogDestination, type LogFilter, type MessageList, type MessageOverride, type MessageRange, type MessageRateLimit, type TimestampFormat,
 } from '../logging/AsaLoggingSettings';
 import { AsaLoggingViews } from '../logging/AsaLoggingViews';
@@ -15,6 +15,7 @@ type Commit = () => void;
 type Setting = (words: WordCursor, present: boolean) => Commit;
 
 const BUFFER_SIZE = [4096, 1048576] as const;
+const FLASH_KB = [4, 2147483647] as const;
 const ASDM_SIZE = [100, 512] as const;
 const LONGEST_COUNT = 2147483647;
 const DEVICE_NAME = /^[^\s&'"<>?]{1,32}$/;
@@ -64,6 +65,12 @@ export class AsaLoggingCommands implements AsaLoggingHostCommands {
     return '';
   }
 
+  saveLog(file: string | undefined): string {
+    const path = file === undefined ? undefined : this.fw.flash().resolve(file, '');
+    if (file !== undefined && !path) return ASA_INVALID_INPUT;
+    return this.fw.saveLogBuffer(path) ? '' : '%Error writing the log file (No space left on device)';
+  }
+
   private flag(store: (on: boolean) => void): Setting { return (_words, present) => () => { store(present); }; }
 
   private bounded(range: readonly [number, number], fallback: number, store: (value: number) => void): Setting {
@@ -90,6 +97,9 @@ export class AsaLoggingCommands implements AsaLoggingHostCommands {
     ['facility', this.bounded([SYSLOG_FACILITIES.lowest, SYSLOG_FACILITIES.highest], DEFAULT_FACILITY, (value) => { this.settings.facility = value; })],
     ['queue', this.bounded([0, 8192], DEFAULT_QUEUE, (value) => { this.settings.queue = value; })],
     ['buffer-size', this.bounded(BUFFER_SIZE, DEFAULT_BUFFER_BYTES, (value) => { this.settings.bufferBytes = value; this.log.fitBuffer(); })],
+    ['flash-bufferwrap', this.flag((on) => { this.settings.wrapsToFlash = on; })],
+    ['flash-maximum-allocation', this.bounded(FLASH_KB, DEFAULT_FLASH_ALLOCATION_KB, (value) => { this.settings.flashAllocationKb = value; })],
+    ['flash-minimum-free', this.bounded(FLASH_KB, DEFAULT_FLASH_RESERVE_KB, (value) => { this.settings.flashReserveKb = value; })],
     ['asdm-buffer-size', this.bounded(ASDM_SIZE, DEFAULT_ASDM_ENTRIES, (value) => { this.settings.asdmEntries = value; this.log.fitAsdm(); })],
     ...LOG_DESTINATIONS.map((name): [string, Setting] => [name, (words, present) => this.destination(name, words, present)]),
     ['class', (words, present) => this.classLevels(words, present)],

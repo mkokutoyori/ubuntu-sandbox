@@ -174,21 +174,21 @@ Non. Pour l'instant, considérez ces touches comme un outil qui fait un long cal
 :::
 
 ::: exam-answer
-**Question 1, réponse A** *(Q1)*. (400 ÷ 250)^1/6^ − 1.
+**Question 1, réponse A** *(Q1)*. On cherche le taux qui, appliqué six fois, multiplie 250 par 1,6 : (400 ÷ 250)^1/6^ − 1.
 
 **B** : C'est le taux en composition continue, ln(1,6) ÷ 6.\
 **C** : C'est la hausse totale divisée par six : les intérêts composés sont oubliés.
 :::
 
 ::: exam-answer
-**Question 2, réponse B** *(Q1)*. N = 15, I/Y = 5, PV = 0, PMT = −2 000, puis FV.
+**Question 2, réponse B** *(Q1)*. On cherche la valeur future de versements réguliers : N = 15, I/Y = 5, PV = 0, PMT = −2 000, puis FV.
 
 **A** : C'est la valeur **aujourd'hui** de ces versements, pas leur valeur finale.\
 **C** : Les versements ne sont pas tous placés un an.
 :::
 
 ::: exam-answer
-**Question 3, réponse C** *(Q1)*. 1,20 × 0,80 = 0,96.
+**Question 3, réponse C** *(Q1)*. On multiplie les facteurs : 1,20 × 0,80 = 0,96. La baisse de 20 % porte sur une somme plus grande que la hausse.
 
 **A** : Cela correspond à deux hausses de 20 %.\
 **B** : Les rendements ordinaires se multiplient, ils ne s'additionnent pas.

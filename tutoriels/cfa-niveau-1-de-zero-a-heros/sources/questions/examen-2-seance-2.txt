@@ -30,7 +30,7 @@ Compared with publicly listed shares, private equity securities typically have:
 
 # A3
 A market-capitalization-weighted index holds X (price 10, 1,000 shares) and Y (price 50, 100 shares). X rises 20% and Y falls 10%. The index return is closest to:
-+ {{= (10000*0.2-5000*0.1)/15000*100 ; 1}}% | (2 000 − 500) ÷ 15 000.
++ {{= (10000*0.2-5000*0.1)/15000*100 ; 1}}% | X vaut 10 000 et Y vaut 5 000. X gagne 2 000 et Y perd 500 : 1 500 ÷ 15 000.
 - {{= 5 ; 1}}% | C'est le rendement à poids égaux.
 - {{= (2-5)/60*100 ; 1}}% | C'est le rendement pondéré par les prix.
 
@@ -60,7 +60,7 @@ Which model values a share from the market values of the company's assets and li
 
 # A6
 A preferred share pays an annual dividend of 4.50 forever. The required return is 7.5%. Its value is closest to:
-+ {{= 60 ; 2}} | 4,50 ÷ 0,075.
++ {{= 60 ; 2}} | Un dividende fixe et sans fin est une rente perpétuelle : 4,50 ÷ 0,075.
 - {{= 33.75 ; 2}} | On a multiplié par 7,5.
 - {{= 64.5 ; 2}} | Un dividende immédiat a été ajouté.
 
@@ -72,13 +72,13 @@ The Gordon growth model is least appropriate for a company that:
 
 # A6
 A share will pay a dividend of 1.50 in one year and is expected to sell for 40 just after. The required return is 9%. Its value is closest to:
-+ {{= 41.5/1.09 ; 2}} | (1,50 + 40) ÷ 1,09.
++ {{= 41.5/1.09 ; 2}} | Le dividende et le prix de revente arrivent tous les deux dans un an. On les actualise ensemble : (1,50 + 40) ÷ 1,09.
 - {{= 41.5 ; 2}} | Les flux n'ont pas été actualisés.
 - {{= 40/1.09+1.5 ; 2}} | Le dividende n'a pas été actualisé.
 
 # A7
 A peer group trades at 14 times forward earnings. A company is expected to earn 2.20 per share. Its value based on this multiple is closest to:
-+ {{= 30.8 ; 2}} | 14 × 2,20.
++ {{= 30.8 ; 2}} | On applique le multiple du groupe au bénéfice attendu : 14 × 2,20.
 - {{= 6.36 ; 2}} | On a divisé au lieu de multiplier.
 - {{= 16.2 ; 2}} | On a ajouté les deux nombres.
 
@@ -102,7 +102,7 @@ Companies in a cyclical industry most likely include:
 
 # A9
 Which condition most likely leads to strong price competition?
-+ High fixed costs and undifferentiated products | On baisse le prix pour remplir l'usine.
++ High fixed costs and undifferentiated products | Quand les coûts fixes sont élevés, chacun baisse ses prix pour faire tourner son usine. Si les produits sont identiques, le client choisit le moins cher.
 - High barriers to entry and very loyal customers | Ils protègent les prix.
 - Scarce industry capacity | La rareté soutient les prix.
 
@@ -126,7 +126,7 @@ In the bond yield plus risk premium approach, a company's cost of equity equals:
 
 # A12
 A share has an expected return of 9% and a required return of 10.5%. Its expected alpha is closest to:
-+ {{= -1.5 ; 1}}% | Attendu moins exigé.
++ {{= -1.5 ; 1}}% | L'alpha attendu est le rendement attendu moins le rendement exigé : 9 − 10,5. Il est négatif, l'action est donc surévaluée.
 - {{= 1.5 ; 1}}% | Le signe est inversé.
 - {{= 19.5 ; 1}}% | On a additionné les deux rendements.
 
@@ -150,7 +150,7 @@ A bond issuance in which the bank buys the whole issue and resells it is:
 
 # O3
 Compared with government bonds from the same country, corporate bonds typically have:
-+ wider bid–ask spreads. | Ils s'échangent moins souvent.
++ wider bid–ask spreads. | Les obligations d'entreprises s'échangent moins souvent. Les teneurs de marché demandent donc un écart plus large entre achat et vente.
 - lower yields. | Le risque de crédit se paie.
 - no secondary market. | Il existe, mais il est moins actif.
 
@@ -163,7 +163,7 @@ A bond trades at a discount. If its yield does not change, its price will, over 
 # O5
 {{let zy = (100/82)**(1/5)-1}}
 A five-year zero-coupon bond trades at 82 per 100 of par. Its annual yield to maturity is closest to:
-+ {{= zy*100 ; 2}}% | (100 ÷ 82)^1/5^ − 1.
++ {{= zy*100 ; 2}}% | On cherche le taux qui transforme 82 en 100 en cinq ans : (100 ÷ 82)^1/5^ − 1.
 - {{= 18/5 ; 2}}% | On a divisé la décote par cinq.
 - {{= 18/82/5*100 ; 2}}% | On a ignoré la composition.
 
@@ -175,13 +175,13 @@ A callable bond's yield to worst is:
 
 # O6
 A corporate bond yields 5.40%, and a government bond of the same maturity yields 4.15%. The G-spread, in basis points, is closest to:
-+ {{= 125 ; 0}} | 5,40 − 4,15 = 1,25 point.
++ {{= 125 ; 0}} | Le G-spread compare au rendement de l'obligation d'État de même échéance : 5,40 − 4,15 = 1,25 point, soit 125 points de base.
 - {{= 12.5 ; 0}} | Un point de pourcentage vaut cent points de base.
 - {{= 955 ; 0}} | On a additionné les rendements.
 
 # O7
 A 90-day money market instrument is quoted at a discount rate of 4%, on a 360-day year. Its price per 100 of face value is closest to:
-+ {{= 99 ; 2}} | 100 × (1 − 0,04 × 90 ÷ 360).
++ {{= 99 ; 2}} | Un taux d'escompte se calcule sur la valeur nominale : 100 × (1 − 0,04 × 90 ÷ 360).
 - {{= 96 ; 2}} | On a appliqué le taux annuel entier.
 - {{= 100/1.01 ; 2}} | On a traité la décote comme un taux de rendement.
 
@@ -200,19 +200,19 @@ When the spot curve slopes upward, the forward curve is:
 
 # O9
 A bond is priced at 98.00. If its yield falls by 50 basis points the price becomes 100.50, and if it rises by 50 basis points, 95.60. Its approximate modified duration is closest to:
-+ {{= (100.5-95.6)/(2*98*0.005) ; 2}} | (100,50 − 95,60) ÷ (2 × 98 × 0,005).
++ {{= (100.5-95.6)/(2*98*0.005) ; 2}} | On compare les deux prix, puis on divise par deux fois la variation du taux et par le prix de départ : (100,50 − 95,60) ÷ (2 × 98 × 0,005).
 - {{= (100.5-95.6)/(98*0.005) ; 2}} | On a oublié le facteur 2.
 - {{= (100.5-98)/(98*0.005) ; 2}} | On n'a regardé que la baisse des taux.
 
 # O9
 A bond position worth 5,000,000 has a modified duration of 6. Its price value of a basis point is closest to:
-+ {{= 3000 ; 0}} | 5 000 000 × 6 × 0,0001.
++ {{= 3000 ; 0}} | Pour un point de base, soit 0,0001, la valeur change de 5 000 000 × 6 × 0,0001.
 - {{= 30000 ; 0}} | On a calculé pour dix points de base.
 - {{= 300000 ; 0}} | On a calculé pour un point de pourcentage.
 
 # O9
 For a given change in yields, the price of an option-free bond:
-+ rises more when yields fall than it falls when they rise. | C'est l'effet de la convexité.
++ rises more when yields fall than it falls when they rise. | La courbe qui relie le prix au rendement est convexe : une baisse des taux fait gagner plus que ne fait perdre une hausse de même taille.
 - falls more when yields rise than it rises when they fall. | La courbure joue dans l'autre sens.
 - changes by the same amount in both directions. | Ce serait vrai d'une droite.
 
@@ -248,7 +248,7 @@ In an asset-backed security with a senior and a subordinated tranche, the first 
 
 # O13
 A mortgage of 160,000 finances a house worth 200,000. The loan-to-value ratio is closest to:
-+ {{= 80 ; 0}}% | 160 ÷ 200.
++ {{= 80 ; 0}}% | Le ratio LTV est le prêt divisé par la valeur du logement : 160 ÷ 200.
 - {{= 125 ; 0}}% | Le rapport est inversé.
 - {{= 20 ; 0}}% | C'est l'apport de l'acheteur.
 
@@ -279,13 +279,13 @@ A company with dollar revenues and euro costs sells dollars forward. The main ri
 # D3
 {{let vl = 105-100/1.02}}
 An investor entered a one-year forward to buy a share at 100. Six months later the share trades at 105, and the six-month discount factor is 1 ÷ 1.02. The value of the long position is closest to:
-+ {{= vl ; 2}} | 105 − 100 ÷ 1,02.
++ {{= vl ; 2}} | On compare le prix actuel de l'action à la valeur actuelle des 100 à payer dans six mois : 105 − 100 ÷ 1,02.
 - {{= 5 ; 2}} | Le prix à terme n'a pas été actualisé.
 - {{= 5/1.02 ; 2}} | On a actualisé la différence entière.
 
 # D3
 At initiation, the value of a fairly priced forward contract is:
-+ zero. | Le prix à terme est choisi pour cela.
++ zero. | Le prix à terme est choisi pour qu'aucune des deux parties ne soit avantagée le jour de la signature.
 - equal to the forward price. | Le prix et la valeur sont deux choses différentes.
 - equal to the spot price. | Rien n'est payé au départ.
 
@@ -303,25 +303,25 @@ An interest rate swap is economically equivalent to:
 
 # D5
 In a plain vanilla interest rate swap, the notional principal is:
-+ used only to compute payments. | Il n'est pas échangé.
++ used only to compute payments. | Les deux parties n'échangent pas cette somme. Elle sert seulement à calculer les intérêts.
 - exchanged at the start and at the end. | C'est le cas de certains swaps de devises.
 - paid by the fixed-rate payer. | Seule la différence d'intérêts circule.
 
 # D6
 An investor owns a share and buys a put on it. This position:
-+ limits the downside while keeping the upside. | C'est une assurance, qui coûte une prime.
++ limits the downside while keeping the upside. | Le put fonctionne comme une assurance : il limite la perte si l'action baisse. La prime est le prix de cette protection.
 - limits both the downside and the upside of the share. | Il faudrait aussi vendre un call.
 - creates unlimited losses. | La perte est bornée par le put.
 
 # D6
 A put has an exercise price of 45 and a premium of 3. The underlying's price at which its buyer breaks even at expiration is:
-+ {{= 42 ; 0}} | 45 − 3.
++ {{= 42 ; 0}} | L'acheteur gagne 45 moins le prix de l'actif. Il doit récupérer sa prime de 3, donc le seuil est 45 − 3.
 - {{= 48 ; 0}} | C'est le point mort d'un call.
 - {{= 45 ; 0}} | La prime n'a pas été prise en compte.
 
 # D7
 According to put–call parity, a synthetic long call can be created with a long put, a long underlying, and:
-+ a short risk-free bond. | c = p + S − X ÷ (1 + r) : on emprunte.
++ a short risk-free bond. | On isole le call dans la parité : c = p + S − X ÷ (1 + r). Le signe moins indique que l'on emprunte.
 - a long risk-free bond. | Le signe de l'obligation est inversé.
 - a short put. | Il annulerait le put acheté.
 
@@ -341,7 +341,7 @@ A share at 40 will be worth 50 or 32 in one year. The risk-free rate is 3%. A on
 
 # L1
 A fund of funds offers small investors access and diversification, but its main drawback is:
-+ an additional layer of fees. | On paie deux niveaux de gérants.
++ an additional layer of fees. | L'investisseur paie les frais du fonds de fonds et ceux des fonds choisis.
 - the absence of any manager. | Il y en a deux niveaux.
 - daily disclosure of all positions. | Ce serait un avantage.
 
@@ -353,7 +353,7 @@ An investor's contract with a private fund includes a clawback provision. It all
 
 # L2
 A private fund returns 12%. The hard hurdle rate is 8% and the incentive fee is 20%. Ignoring management fees, the incentive fee is closest to:
-+ {{= 0.8 ; 1}}% | 20 % de la part au-dessus de 8 %.
++ {{= 0.8 ; 1}}% | Avec un seuil dur, la commission porte seulement sur la partie au-dessus de 8 % : 20 % × (12 − 8).
 - {{= 2.4 ; 1}}% | C'est la commission avec un seuil souple et rattrapage complet.
 - {{= 1.6 ; 1}}% | On a pris 20 % du seuil.
 
@@ -371,7 +371,7 @@ Private debt that combines a subordinated loan with warrants is:
 
 # L4
 A property has a net operating income of 600,000. Similar properties sell at a capitalization rate of 5%. Its value is closest to:
-+ {{= 12000000 ; 0}} | 600 000 ÷ 0,05.
++ {{= 12000000 ; 0}} | Le taux de capitalisation relie le revenu net à la valeur : 600 000 ÷ 0,05.
 - {{= 3000000 ; 0}} | On a multiplié par cinq.
 - {{= 30000 ; 0}} | On a multiplié par le taux au lieu de diviser.
 
@@ -395,7 +395,7 @@ A hedge fund's lockup period is the time during which:
 
 # L6
 An equity long/short fund has long positions of 130% and short positions of 50% of capital. Its net exposure is closest to:
-+ {{= 80 ; 0}}% | 130 − 50.
++ {{= 80 ; 0}}% | L'exposition nette est la différence entre les positions acheteuses et vendeuses : 130 − 50. Leur somme, 180 %, est l'exposition brute.
 - {{= 180 ; 0}}% | C'est l'exposition brute.
 - {{= 65 ; 0}}% | On a divisé la position longue par deux.
 
@@ -407,7 +407,7 @@ Compared with a permissionless network, a permissioned distributed ledger:
 
 # L7
 A main argument against holding bitcoin as an investment is that it:
-+ produces no cash flows to value. | Son prix dépend surtout de la demande.
++ produces no cash flows to value. | Il ne verse ni dividende ni intérêt. On ne peut donc pas l'évaluer en actualisant des flux.
 - pays too high a dividend. | Il n'en paie aucun.
 - is backed by a central bank. | Aucune banque centrale ne le garantit.
 
@@ -419,7 +419,7 @@ Which investor has indifference curves that slope upward most steeply?
 
 # P1
 A portfolio is 70% invested in a risky fund with an expected return of 10% and a standard deviation of 16%, and 30% in a risk-free asset yielding 4%. Its standard deviation is closest to:
-+ {{= 11.2 ; 1}}% | 0,70 × 16 ; l'actif sans risque ne varie pas.
++ {{= 11.2 ; 1}}% | L'actif sans risque ne varie pas. Seule la part risquée compte : 0,70 × 16.
 - {{= 16 ; 1}}% | On a ignoré la part sans risque.
 - {{= 8.2 ; 1}}% | C'est le rendement attendu.
 
@@ -431,7 +431,7 @@ Historically, across broad asset classes, higher average returns have been assoc
 
 # P2
 A portfolio is 60% in the market portfolio, 30% in a share with a beta of 1.5, and 10% in the risk-free asset. Its beta is closest to:
-+ {{= 1.05 ; 2}} | 0,6 × 1 + 0,3 × 1,5 + 0,1 × 0.
++ {{= 1.05 ; 2}} | On pondère les bêtas. Celui du marché est 1 et celui de l'actif sans risque est 0 : 0,6 × 1 + 0,3 × 1,5 + 0,1 × 0.
 - {{= 1.15 ; 2}} | On a donné un bêta de 1 à l'actif sans risque.
 - {{= 1.25 ; 2}} | On a pris la moyenne simple des deux actifs risqués.
 
@@ -462,7 +462,7 @@ M-squared ranks portfolios in the same order as:
 
 # P4
 Rebalancing a portfolio takes place during which step of the portfolio management process?
-+ Feedback | On surveille et l'on corrige.
++ Feedback | On surveille le portefeuille et on corrige les écarts : c'est l'étape de vérification.
 - Planning | On y rédige la politique d'investissement.
 - Security selection | Elle appartient à l'exécution.
 
@@ -480,7 +480,7 @@ A long-term policy mix of 60% equities and 40% bonds, written in the policy stat
 
 # P5
 An investor excludes all tobacco companies from the portfolio. This ESG approach is called:
-+ negative screening. | On écarte un secteur.
++ negative screening. | On écarte tout un secteur : c'est l'exclusion.
 - impact investing. | On cherche un effet mesurable.
 - best-in-class selection. | On garde les meilleurs de chaque secteur.
 
@@ -492,7 +492,7 @@ An asset class is best defined as a group of assets that:
 
 # P6
 "I knew the market would crash," says an investor who had predicted nothing. This is:
-+ hindsight bias. | On réécrit ses souvenirs après coup.
++ hindsight bias. | Sa mémoire a réécrit le passé. C'est le biais de rétrospection.
 - anchoring. | On resterait attaché à un nombre.
 - status quo bias. | On ne changerait rien par confort.
 
@@ -510,7 +510,7 @@ A risk management process should primarily aim to:
 
 # P7
 The risk that a wrong valuation formula leads to losses is:
-+ model risk. | C'est un risque non financier.
++ model risk. | La formule elle-même est en cause. Ce risque fait partie des risques non financiers.
 - market risk. | Il vient des prix.
 - settlement risk. | Il apparaît au moment d'échanger titres et argent.
 

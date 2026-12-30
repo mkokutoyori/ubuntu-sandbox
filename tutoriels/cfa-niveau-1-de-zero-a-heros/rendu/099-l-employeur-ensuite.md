@@ -1,52 +1,79 @@
-## Norme IV : l'employeur ensuite
+## Norme IV : les devoirs envers l'employeur
 
-Octave a une idée : ouvrir sa propre maison de gestion. Le soir, il cherche un nom. Le week-end, il visite des bureaux. A-t-il le droit ? Oui. Jusqu'à un certain point, très précis.
+Un gérant voudrait créer sa propre société. Le soir, il cherche un nom. Le week-end, il visite des bureaux. Il hésite à en parler à ses clients. A-t-il le droit de faire tout cela alors qu'il est encore salarié ?
+
+En partie seulement. La norme IV trace la limite, puis traite deux autres sujets : l'argent reçu de quelqu'un d'autre que son employeur, et les devoirs de ceux qui dirigent une équipe.
 
 ### IV(A) Loyauté
 
-**La règle.** Pour tout ce qui touche à son emploi, agir dans l'intérêt de l'employeur ; ne pas le priver de ses compétences, ne pas divulguer ses secrets, ne pas lui nuire.
+Pendant ses heures de travail, le gérant utilise le temps, le bureau et les données de son employeur. En échange de son salaire, il lui doit son travail et sa discrétion. La règle IV(A) demande donc, pour tout ce qui concerne l'emploi, d'agir dans l'intérêt de l'employeur, de ne pas le priver de ses compétences, de ne pas révéler ses secrets et de ne pas lui nuire.
 
-Elle n'exige **pas** de sacrifier sa famille à son travail. Et l'employeur a, lui aussi, des devoirs.
+Elle n'oblige pas à sacrifier sa famille à son travail. L'employeur a, lui aussi, des devoirs envers ses salariés.
 
-**Une activité à côté.** Permise, si elle ne concurrence pas l'employeur. Si elle est payée et peut lui faire concurrence : l'informer (nature, durée, rémunération) et obtenir son **accord**, avant.
+#### Travailler à côté
 
-**Partir.** Tant que l'on est employé :
+Donner des cours de piano le soir ne gêne personne. Conseiller des clients le soir, contre rémunération, fait concurrence à l'employeur. Dans ce second cas, il faut l'informer **avant** : quel travail, pendant combien de temps, pour quelle rémunération. Puis il faut obtenir son accord.
 
-| Permis | Interdit |
-|--------|----------|
-| chercher un local, un nom, un avocat | démarcher les clients |
-| passer des entretiens | copier les fichiers clients, les modèles, le code |
-| faire des démarches d'agrément, chez soi | débaucher en masse des collègues |
-| | préparer son affaire **au bureau** |
+#### Préparer son départ
 
-**Après le départ** : votre **expérience** est à vous. Les documents, non, même ceux que vous avez **écrits**. On peut contacter d'anciens clients, si aucun contrat ne l'interdit et si l'on n'utilise pas les listes de l'employeur. Les connaître **de mémoire**, ou retrouver leur nom dans l'annuaire, n'est pas un vol.
+Revenons à notre gérant. Il peut **préparer** sa future activité, mais il ne peut pas encore faire **concurrence** à celui qui l'emploie.
 
-Pour nous : le code écrit pour l'employeur appartient à l'employeur. Le pousser sur son dépôt personnel, « pour m'en souvenir », est une violation.
+| Il peut, sur son temps libre | Il ne peut pas |
+|------------------------------|----------------|
+| chercher un nom et un bureau | proposer à ses clients de le suivre |
+| consulter un avocat | copier les fichiers de clients, les modèles ou le code |
+| demander les autorisations officielles | convaincre toute l'équipe de partir avec lui |
+| passer des entretiens d'embauche | faire tout cela pendant ses heures de travail |
 
-**Lancer l'alerte** (*whistleblowing*). Si l'employeur fait quelque chose d'illégal ou de contraire à l'éthique, l'intégrité des marchés et les clients passent **avant** la loyauté. À condition d'agir pour **eux**, et non pour se venger ou gagner de l'argent.
+Il devra donc attendre son départ pour parler à ses clients.
 
-> **Cas.** Idriss démissionne et emporte sur une clé USB le modèle qu'il a construit seul, la nuit, sur l'ordinateur du bureau. **Violation.** Il peut le reconstruire de mémoire chez le suivant, avec de nouvelles données et de nouvelles sources.
+#### Après le départ
+
+Qu'emporte-t-on ? Son **expérience** et ce que l'on a appris, oui. Les **documents**, non, même ceux que l'on a rédigés soi-même. Ils appartiennent à celui qui a payé le travail.
+
+Une analyste a construit seule, sur l'ordinateur du bureau, un excellent modèle de prévision. Elle le copie sur une clé et l'emporte : c'est une violation. Elle peut en revanche en reconstruire un chez son nouvel employeur, avec ce qu'elle sait faire et des données récoltées à nouveau. Pour un développeur, la règle est la même : le code écrit pour son employeur ne va pas sur son dépôt personnel.
+
+Peut-elle contacter ses anciens clients ? Oui, si aucun contrat ne l'interdit et si elle n'utilise pas les listes de son ancien employeur. Se souvenir d'un nom et chercher son numéro dans l'annuaire est permis.
+
+#### Révéler une faute de son employeur
+
+Un salarié découvre que sa société trompe ses clients. La loyauté l'oblige-t-elle au silence ?
+
+Non. Rappelez-vous l'ordre du chapitre 95 : les marchés et les clients passent avant l'employeur. Il peut donc révéler les faits, et même conserver les preuves nécessaires. On appelle cela **lancer l'alerte** (*whistleblowing*). Il doit agir pour protéger les clients ou le marché, et non pour se venger ou gagner de l'argent.
 
 ### IV(B) Rémunérations supplémentaires
 
-**La règle.** Ne pas accepter de cadeau, avantage ou paiement qui entre en concurrence avec l'intérêt de l'employeur, ou pourrait créer un conflit, sans le **consentement écrit de toutes les parties**.
+Une cliente promet à son gérant une semaine à Bali si son portefeuille rapporte plus de 15 %. Où est le problème, puisque les bons résultats profitent à la cliente ?
 
-Une cliente promet à Octave un séjour à Bali si son portefeuille dépasse 15 %. Le danger : il soignera ce portefeuille aux dépens des autres. Il demande un accord **écrit** à Cormoran, avant. Un courriel suffit.
+Le gérant a trente autres clients, et l'un d'eux seulement offre un voyage. Il sera tenté de lui réserver ses meilleures idées et de prendre trop de risque pour atteindre 15 %. Son employeur, qui l'ignore, ne peut rien surveiller.
 
-Ne confondez pas : **I(B)**, un cadeau de quelqu'un qui veut **influencer** l'analyse ; **IV(B)**, un paiement **lié au travail** fait pour l'employeur.
+La règle IV(B) interdit donc d'accepter un cadeau, un avantage ou un paiement qui pourrait créer un conflit avec l'intérêt de l'employeur, **sauf** avec le consentement **écrit de toutes les parties**. Un courriel suffit. L'accord doit venir avant l'avantage.
+
+::: question
+**Quelle différence avec les cadeaux de la règle I(B) ?**
+
+Regardez ce que l'avantage cherche à obtenir. Dans I(B), une société étudiée offre un voyage à un analyste : elle pourrait fausser son **opinion**. Dans IV(B), un client paie en plus pour un travail que l'on fait déjà **au nom de son employeur** : il pourrait détourner la **loyauté**.
+:::
 
 ### IV(C) Responsabilités du superviseur
 
-**La règle.** Faire des efforts **raisonnables** pour que les personnes placées sous son autorité respectent la loi et le Code.
+Une directrice dirige une équipe de traders. L'un d'eux dépasse ses limites. Elle l'apprend, lui parle, et il jure que cela ne se reproduira pas. Elle le croit et passe à autre chose. A-t-elle fait son travail ?
 
-- on peut **déléguer** la surveillance, pas la **responsabilité** ;
-- il faut un **vrai** système : procédures écrites, formation, contrôle, sanctions, incitations saines. Un code dans un tiroir ne suffit pas ;
-- le système est insuffisant ? On le signale par écrit. Si rien ne change, on **refuse** la fonction de superviseur ;
-- face à une violation : **enquêter tout de suite**, limiter les activités de la personne en attendant, empêcher que cela recommence. Lui parler et la croire sur parole ne suffit pas.
+Non. La règle IV(C) demande à ceux qui dirigent d'autres personnes des efforts **raisonnables** pour qu'elles respectent la loi et les normes. Elle a deux aspects.
 
-Si le système était bon et qu'un employé l'a contourné avec ruse, le superviseur n'est **pas** en faute.
+**Avant une faute, prévenir.** Le superviseur s'assure qu'il existe un véritable système : des procédures écrites, des formations, des contrôles, des sanctions, et des primes qui n'encouragent pas la triche. Un code oublié dans un tiroir ne compte pas. Si le système est insuffisant, il le signale par écrit. Si rien ne change, il refuse la fonction de superviseur.
 
-> **Cas.** Nadia signe la mise à jour d'un algorithme de passage d'ordres, sans exiger de tests. Il s'emballe et coûte une fortune à des clients. **Violation** de IV(C), et de V(A) pour l'équipe. Superviser, c'est aussi exiger une recette avant la mise en production.
+**Après une faute, réagir.** Il enquête tout de suite, limite les activités de la personne pendant l'enquête, puis corrige le système pour que cela ne recommence pas. La directrice s'est contentée d'une promesse : c'est une violation.
+
+On peut confier la surveillance à un adjoint. On ne peut pas lui confier la **responsabilité**, qui reste celle du superviseur.
+
+::: question
+**Le superviseur est-il coupable de toute faute commise dans son équipe ?**
+
+Non. Si le système était solide, si un employé très habile l'a contourné et si le superviseur a réagi dès la découverte, il a fait des efforts raisonnables. La norme ne demande pas l'impossible.
+:::
+
+Un dernier exemple vous parlera. Une équipe modifie le programme qui envoie automatiquement les ordres. Sa responsable signe la mise en service sans demander de tests. Le programme s'emballe et coûte très cher aux clients. La responsable a violé IV(C), car superviser comprend aussi les outils informatiques. L'équipe a, de son côté, manqué au sérieux exigé par la norme suivante.
 
 ### À l'examen
 
@@ -110,9 +137,11 @@ Si le système était bon et qu'un employé l'a contourné avec ruse, le supervi
 **C** : L'employeur doit donner son consentement par écrit.
 :::
 
+Nous venons d'évoquer un programme mis en service sans être testé. Que veut dire, plus généralement, faire une analyse sérieuse ? Et comment le prouver ? C'est le sujet de la norme V.
+
 ::: summary
-- **IV(A)** : se **préparer** à partir, oui ; démarcher ou copier, non. L'expérience est à vous, les documents non.
-- Alerte : permise pour protéger clients et marchés, pas par intérêt.
-- **IV(B)** : consentement **écrit** de **toutes** les parties, avant.
-- **IV(C)** : système réel. Déléguer la tâche, pas la responsabilité. Enquêter tout de suite.
+- **IV(A)** : on peut **préparer** son départ sur son temps libre, pas démarcher les clients ni emporter des documents. L'expérience appartient au salarié, les documents à l'employeur.
+- On peut révéler une faute de l'employeur pour protéger les clients ou le marché, pas par intérêt personnel.
+- **IV(B)** : un avantage lié à son travail exige l'accord **écrit** de **toutes** les parties, avant.
+- **IV(C)** : le superviseur met en place un vrai système et enquête immédiatement. Il peut déléguer la tâche, jamais la responsabilité.
 :::
