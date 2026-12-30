@@ -407,9 +407,18 @@ export interface SavedLogLine {
   readonly rendu: string;
 }
 
+interface LoggedCounts {
+  console: number;
+  monitor: number;
+  buffer: number;
+  trap: number;
+}
+
 export interface SavedLogBuffer {
   readonly lines: readonly SavedLogLine[];
   readonly sequence: number;
+  readonly logged?: Readonly<LoggedCounts>;
+  readonly loggedTo?: Readonly<Record<string, number>>;
 }
 
 const INTERFACE_WENT_DOWN = /changed state to (?:administratively )?down$/;
@@ -533,7 +542,7 @@ export class LoggingConfig {
    * Ce que `show logging` lit en premier : une destination qui reçoit,
    * et une qui ne reçoit rien, ne se distinguent que par ce compteur.
    */
-  private readonly logged = { console: 0, monitor: 0, buffer: 0, trap: 0 };
+  private readonly logged: LoggedCounts = { console: 0, monitor: 0, buffer: 0, trap: 0 };
   private rateLimitedTotal = 0;
   private droppedTotal = 0;
   /** Les filtres définis, actifs ou non. */
@@ -576,6 +585,15 @@ export class LoggingConfig {
   private enRedemarrage = false;
   private messagesDuRedemarrage = 0;
   private heldUntilBoot: Array<Parameters<LoggingConfig['append']>> | null = null;
+  private savedLinesToCome = false;
+
+  awaitSavedLines(): void {
+    this.savedLinesToCome = true;
+  }
+
+  goOnFromSavedLines(): void {
+    this.savedLinesToCome = false;
+  }
 
   /**
    * Le début d'un redémarrage.
@@ -707,14 +725,30 @@ export class LoggingConfig {
 
   savedBuffer(): SavedLogBuffer | undefined {
     if (this.messages.length === 0) return undefined;
-    return { lines: this.messages.map((line) => ({ ...line })), sequence: this.seqCounter };
+    return {
+      lines: this.messages.map((line) => ({ ...line })),
+      sequence: this.seqCounter,
+      logged: { ...this.logged },
+      loggedTo: Object.fromEntries(this.hostConfigs.map(({ ip, logged }) => [ip, logged])),
+    };
   }
 
   restoreBuffer(saved: SavedLogBuffer): void {
     this.messages.unshift(...saved.lines);
-    this.logged.buffer += saved.lines.length;
     this.seqCounter += saved.sequence;
+    if (this.savedLinesToCome) this.goOnCounting(saved);
+    else this.logged.buffer += saved.lines.length;
     this.trimBuffer();
+  }
+
+  private goOnCounting({ lines, logged, loggedTo = {} }: SavedLogBuffer): void {
+    const reaching = (severity: Severity): number =>
+      lines.filter((line) => this.SEVERITY_ORDER[line.severity] <= this.SEVERITY_ORDER[severity]).length;
+    Object.assign(this.logged, logged ?? {
+      console: this.consoleEnabled ? reaching(this.consoleSeverity) : 0,
+      monitor: 0, buffer: lines.length, trap: reaching(this.trapSeverity),
+    });
+    for (const host of this.hostConfigs) host.logged = loggedTo[host.ip] ?? 0;
   }
 
   private trimBuffer(): void {
@@ -1029,6 +1063,7 @@ export class LoggingConfig {
     severity: Severity, tag: string, text: string,
     republish: boolean, mnemonic: string,
   ): void {
+    if (this.savedLinesToCome) return;
     if (this.heldUntilBoot) {
       this.heldUntilBoot.push([severity, tag, text, republish, mnemonic]);
       return;

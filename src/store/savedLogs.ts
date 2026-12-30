@@ -35,6 +35,16 @@ export function captureDeviceLogs(device: Equipment): SavedDeviceLogs | undefine
   return Object.values(logs).every((part) => part === undefined) ? undefined : logs;
 }
 
+export function awaitSavedLogs(device: Equipment): void {
+  loggingOf(device)?.awaitSavedLines();
+  if (belongsTo('Firewall', device)) device.getVdomRegistry().awaitSavedLogs();
+}
+
+export function goOnFromSavedLogs(device: Equipment): void {
+  loggingOf(device)?.goOnFromSavedLines();
+  if (belongsTo('Firewall', device)) device.getVdomRegistry().goOnFromSavedLogs();
+}
+
 export function restoreDeviceLogs(device: Equipment, packed: string, startedAgain: boolean): void {
   const logs = withRepeatedTextsShared(unpackedJson<SavedDeviceLogs>(packed));
   if (logs.buffer !== undefined) loggingOf(device)?.restoreBuffer(logs.buffer);
