@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 200" role="img" aria-label="Une loupe posée sur un billet">
+  <circle cx="100" cy="100" r="92" fill="none" stroke="#1f4e79" stroke-width="8"/>
+  <circle cx="100" cy="100" r="80" fill="none" stroke="#1f4e79" stroke-width="2" stroke-dasharray="6 6"/>
+  <g transform="rotate(-8 100 96)">
+    <rect x="40" y="66" width="116" height="60" rx="6" fill="#eef7e8" stroke="#3f7d20" stroke-width="4"/>
+    <circle cx="98" cy="96" r="17" fill="none" stroke="#3f7d20" stroke-width="4"/>
+    <path d="M105 88 a10 10 0 1 0 0 16 M90 93 h11 M90 99 h11" fill="none" stroke="#3f7d20" stroke-width="3" stroke-linecap="round"/>
+    <path d="M50 76 h14 M132 116 h14" stroke="#3f7d20" stroke-width="4" stroke-linecap="round"/>
+  </g>
+  <path d="M134 134 L156 156" stroke="#c0504d" stroke-width="11" stroke-linecap="round"/>
+  <circle cx="117" cy="117" r="25" fill="#ffffff" fill-opacity="0.75" stroke="#c0504d" stroke-width="6"/>
+  <path d="M106 118 l8 8 l14 -16" fill="none" stroke="#1f4e79" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>

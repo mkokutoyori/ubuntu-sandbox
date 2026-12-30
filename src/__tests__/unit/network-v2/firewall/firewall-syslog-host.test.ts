@@ -56,6 +56,8 @@ async function buildLab() {
     'ip address 192.168.1.1 255.255.255.0', 'exit',
     'interface GigabitEthernet0/1', 'nameif outside',
     'ip address 203.0.113.1 255.255.255.0', 'exit',
+    'route outside 0.0.0.0 0.0.0.0 203.0.113.10',
+    'access-list REFUS extended deny icmp any any', 'access-group REFUS in interface inside',
     'logging enable', 'logging buffered debugging', 'end');
 
   await runOn(inside, ['sudo ip link set eth0 up', 'sudo ip addr add 192.168.1.10/24 dev eth0',

@@ -1,0 +1,11 @@
+# E1
+Il vous reste deux minutes et cinq questions sans réponse dans la première séance. Que faire ?
++ Cocher une réponse à chacune des cinq. | Une mauvaise réponse ne coûte rien : l'espérance est de 5 × 1/3, soit presque deux points.
+- Traiter une seule question à fond et laisser les autres vides. | On renonce à des points gratuits : une case vide vaut toujours zéro.
+- Les laisser pour la seconde séance. | Les deux séances sont séparées : on ne revient pas sur la première.
+
+# E1
+Un candidat réussit l'examen du niveau I, mais n'a pas terminé son module pratique quand les résultats sont publiés. Que se passe-t-il ?
++ Son résultat est annulé. | La règle officielle est sans détour : il faudra se réinscrire, payer et repasser le même niveau.
+- Il reçoit son résultat, et termine le module au niveau II. | Chaque niveau exige son propre module, terminé avant la publication.
+- Il est déclaré admis sous réserve pendant un an. | Aucune admission sous réserve n'est prévue.

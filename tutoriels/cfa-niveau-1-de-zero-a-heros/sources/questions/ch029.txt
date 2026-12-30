@@ -1,0 +1,23 @@
+# C3
+Une entreprise en rachète une autre pour 120. Les actifs identifiables valent 150 à leur juste valeur, les dettes 60. Quel goodwill comptabilise-t-elle ?
++ 30 | 120 − (150 − 60).
+- 90 | C'est la juste valeur de l'actif net, pas l'excédent payé.
+- 0 | Le prix dépasse l'actif net : l'écart est bien un goodwill.
+
+# C3
+Une obligation classée en juste valeur par OCI perd 4 de valeur. Quel est l'effet ?
++ Les capitaux propres baissent de 4, pas le résultat net. | La perte passe par les autres éléments du résultat global.
+- Le résultat net baisse de 4. | Ce serait le cas en juste valeur par résultat.
+- Rien ne change dans les comptes. | Ce serait le cas au coût amorti, sans dépréciation.
+
+# C3
+Sous IFRS, une entreprise dépense 5 en recherche, puis 8 en développement d'un produit dont la faisabilité et le marché sont démontrés. Combien peut-elle inscrire à l'actif ?
++ 8 | Le développement est immobilisé quand les conditions sont réunies, la recherche jamais.
+- 13 | La phase de recherche passe toujours en charge.
+- 0 | Ce serait en général le traitement américain, sauf pour des logiciels.
+
+# C3
+Les capitaux propres passent de 200 à 230. Le résultat net est de 50, l'OCI de −5, et aucune action n'a été émise ou rachetée. Quels dividendes ont été versés ?
++ 15 | 200 + 50 − 5 − D = 230.
+- 20 | On a oublié la perte passée en OCI.
+- 25 | On a ajouté la perte d'OCI au lieu de la retrancher.

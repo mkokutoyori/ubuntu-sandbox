@@ -1,6 +1,6 @@
 # Conclusion {.frontmatter}
 
-Le samedi suivant, au marché de Lons-le-Saunier, la vieille dame est revenue. Elle a sorti son téléphone, a ouvert l'adresse imprimée sur l'étiquette, sans protester contre aucun avertissement, puisqu'il n'y en avait pas. « C'est bien le vôtre », a-t-elle dit à Anselme. Puis elle a acheté une demi-meule.
+Le samedi suivant, au marché de Lons-le-Saunier, la vieille dame est revenue. Elle a sorti son téléphone, a ouvert l'adresse imprimée sur l'étiquette, sans protester contre aucun avertissement, puisqu'il n'y en avait pas. « C'est bien le vôtre », a-t-elle dit à Anselme. Puis elle a acheté un très beau morceau.
 
 Elle ne sait pas ce qu'est une émettrice. Elle ne sait pas qu'il y a une cave, un ordinateur sans câble, une phrase à propos de sonnailles et une liste de numéros rayés que l'on republie à heure fixe. Elle n'a pas à le savoir. **Une bonne PKI est une chose à laquelle personne ne pense.**
 

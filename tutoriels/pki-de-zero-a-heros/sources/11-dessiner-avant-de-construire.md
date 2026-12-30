@@ -53,7 +53,7 @@ Quatre-vingt-dix jours, cela paraît court ? C'est exprès. Un certificat court 
 `http` sans `s` ? Dans un livre sur la sécurité ?
 :::
 
-Oui, et volontairement. Pour vérifier un certificat HTTPS, il faudrait télécharger la liste de révocation ; si elle était elle-même en HTTPS, il faudrait vérifier *son* certificat, donc télécharger sa liste… le serpent se mord la queue. Et ce n'est pas grave : tout ce qui est publié là est **déjà signé**. Le faussaire peut le lire, pas le modifier.
+Oui, et volontairement. Pour vérifier un certificat HTTPS, il faudrait télécharger la liste de révocation ; si elle était elle-même en HTTPS, il faudrait vérifier *son* certificat, donc télécharger sa liste… le serpent se mord la queue. Et ce n'est pas grave : tout ce qui est publié là est **déjà signé**. Le Faussaire peut le lire, pas le modifier.
 
 **5. Qui a le droit de quoi.** La racine est protégée par une phrase secrète coupée en deux. Blanche en connaît la première moitié, Anselme la seconde. Il faut les deux personnes dans la même pièce pour signer quoi que ce soit. On appelle cela le **contrôle à deux personnes**, et c'est aussi vieux que les coffres de banque.
 

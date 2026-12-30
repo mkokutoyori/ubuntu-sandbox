@@ -1,0 +1,13 @@
+# A9
+An exporter invoices goods worth USD 1 million at USD 300,000. The buyer resells them at market price. What has happened?
++ Value moved from the exporter to the importer. | Sous-facturation : la marchandise emporte plus de valeur que l'argent n'en rapporte.
+- Value moved from the importer to the exporter. | Ce serait le cas d'une surfacturation.
+- No value moved, because the goods were really shipped. | La livraison est réelle, mais le prix est faux.
+- The parties created a phantom shipment to obtain bank financing. | La marchandise existe et a été revendue.
+
+# A9
+A US appliance exporter regularly receives payment for one Colombian customer's orders in the form of money orders and cash from unrelated third parties. Which scheme does this suggest?
++ Black Market Peso Exchange | Les dollars du trafic paient les achats d'un importateur, par l'intermédiaire d'un courtier.
+- A Ponzi scheme involving the exporter's own investors | Aucun investisseur ne reçoit de rendement.
+- Payable-through access granted to foreign customers | Il s'agit d'un compte de correspondance, absent ici.
+- Mirror trading between two related securities customers | Aucun titre n'est échangé.

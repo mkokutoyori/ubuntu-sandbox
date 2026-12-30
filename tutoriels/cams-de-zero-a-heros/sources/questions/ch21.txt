@@ -1,0 +1,13 @@
+# B6
+Who holds ultimate responsibility for a bank's AML compliance program?
++ The board of directors | Il approuve et surveille ; il peut déléguer des tâches, pas cette responsabilité.
+- The AML officer who designs and runs it every day | Ce responsable pilote, sous la surveillance du Conseil.
+- The internal audit function that tests its controls each year | L'audit évalue ; il ne doit pas en être responsable.
+- The external consultant who drafted the policies and procedures | Le conseil extérieur ne porte pas la responsabilité.
+
+# B6
+An AML officer is about to file a report about a transaction involving the bank's own CEO. What is the best course?
++ File, and inform only non-implicated directors as policy allows. | La personne visée ne doit pas être prévenue ; la gouvernance reste informée par un autre canal.
+- Ask the CEO to explain the transaction before deciding whether to file. | C'est prévenir l'intéressé.
+- Brief the full board, including the CEO, for reasons of transparency. | Même problème, avec un auditoire plus large.
+- Drop the matter, since an officer cannot report on a superior. | Le rang ne dispense de rien.

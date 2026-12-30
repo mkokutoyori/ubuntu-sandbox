@@ -79,7 +79,7 @@ Inès **recopie cette ligne à la main** dans le procès-verbal. Blanche la reli
 Pourquoi à la main, à l'heure du presse-papiers ?
 :::
 
-Souvenez-vous du chapitre 6. Le certificat racine va voyager par le réseau, par des chemins où un faussaire peut le remplacer. L'empreinte écrite sur du papier est l'**autre chemin**. Quand quelqu'un installera la racine, il comparera avec le papier. Le faussaire peut fabriquer un certificat au même nom ; il ne peut pas lui donner la même empreinte.
+Souvenez-vous du chapitre 6. Le certificat racine va voyager par le réseau, par des chemins où un faussaire peut le remplacer. L'empreinte écrite sur du papier est l'**autre chemin**. Quand quelqu'un installera la racine, il comparera avec le papier. Le Faussaire peut fabriquer un certificat au même nom ; il ne peut pas lui donner la même empreinte.
 
 Cette ligne vaut toute la suite du livre.
 

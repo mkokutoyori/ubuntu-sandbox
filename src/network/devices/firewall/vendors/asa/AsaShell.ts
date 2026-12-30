@@ -1,19 +1,23 @@
 import { parsePipeFilter, applyPipeFilter } from '../../../shells/cli-utils';
 import { IMPLEMENTED_CIPHERS, IMPLEMENTED_MACS } from '../../../../protocols/ssh/transport/SshAlgorithms';
 import {
-  ASA_KEY_EXCHANGE_GROUPS, ASA_SSH_DEFAULT_TIMEOUT_MINUTES,
+  ASA_DEFAULT_DNS_GROUP, ASA_KEY_EXCHANGE_GROUPS, ASA_SSH_DEFAULT_TIMEOUT_MINUTES,
   type AsaManagementService, type AsaManagementSource, type AsaRunningState,
 } from './AsaRunningState';
 import type { AsaFirewall } from './AsaFirewall';
-import type { SimulatedFlow, SimulatedProtocol } from '../../pipeline/SimulatedPacket';
-import type { FirewallSession } from '../../session/SessionTable';
-import { IP_PROTO_ICMP, IP_PROTO_TCP, IP_PROTO_UDP, IPAddress } from '../../../../core/types';
+import { IPAddress } from '../../../../core/types';
 import { isValidIPv4 } from '@/network/core/ip';
 import { AsaAccessCommands } from './commands/AsaAccessCommands';
 import { AsaInterfaceCommands } from './commands/AsaInterfaceCommands';
+import { AsaRoutingCommands } from './commands/AsaRoutingCommands';
 import { AsaServicePolicyCommands } from './commands/AsaServicePolicyCommands';
 import { AsaNatCommands } from './commands/AsaNatCommands';
-import { asaClock } from './AsaClock';
+import { AsaConnectionCommands } from './commands/AsaConnectionCommands';
+import { AsaTroubleshootingCommands } from './commands/AsaTroubleshootingCommands';
+import { AsaDhcpCommands } from './commands/AsaDhcpCommands';
+import { AsaFailoverCommands } from './commands/AsaFailoverCommands';
+import { AsaLoggingCommands } from './commands/AsaLoggingCommands';
+import { AsaVpnCommands } from './commands/AsaVpnCommands';
 import { AsaAdministration } from './commands/AsaAdministration';
 import { AsaSession } from './commands/AsaSession';
 import { AsaConfiguration } from './commands/AsaConfiguration';
@@ -21,12 +25,12 @@ import { ASA_PROFILE } from './AsaProfile';
 
 const UNKNOWN_HOST_MESSAGE = '% Unrecognized host or address, or protocol not running.';
 const ASA_MANAGEMENT_SERVICES = ['ping', 'ssh', 'telnet', 'http', 'https', 'snmp'] as const;
-import { renderPacketTracer } from './AsaPacketTracer';
 import { ASA_COMMAND_HELP, ASA_VOCABULARY } from './AsaVocabulary';
 import {
   ASA_INCOMPLETE,
   ASA_INVALID_INPUT,
   ASA_LOGIN_NEEDS_DIALOGUE,
+  ASA_STANDBY_WARNING,
   ASA_UNAUTHORIZED,
   ASA_UNIMPLEMENTED_REASONS,
   asaNotImplemented,
@@ -45,79 +49,26 @@ import {
   ASA_MODES, ASA_PROMPTS, ASA_TOP_LEVEL, ASA_EXEC_LEVEL,
 } from '@/cli/vendors/asa/asaModes';
 import type { AsaShowHost, AsaShowView } from '@/cli/vendors/asa/asaShowFamily';
+import type { AsaTerminalHost } from '@/cli/vendors/asa/asaLoggingFamily';
 import type { AsaNetworkHost } from '@/cli/vendors/asa/asaNetworkFamily';
 import { formatCiscoPingSummary, type CiscoPingRow } from '@/network/devices/shells/cisco/ciscoPing';
 import { padToWidth } from '@/network/devices/shells/cli/TextTable';
 
 export type AsaMode = 'exec' | 'privileged' | 'config' | 'config-if' | 'config-subif' | 'config-object' | 'config-group' | 'config-dns-server-group'
   | 'config-service-object' | 'config-service-group' | 'config-protocol-group' | 'config-icmp-group' | 'config-time-range'
-  | 'config-cmap' | 'config-pmap' | 'config-pmap-c' | 'config-pmap-p';
+  | 'config-router-ospf'
+  | 'config-router-eigrp'
+  | 'config-router-rip'
+  | 'config-router-bgp'
+  | 'config-router-bgp-af'
+  | 'config-cmap' | 'config-pmap' | 'config-pmap-c' | 'config-pmap-p'
+  | 'config-ikev1-policy' | 'config-ikev2-policy' | 'config-ipsec-proposal' | 'config-ipsec-profile' | 'config-tunnel-general' | 'config-tunnel-ipsec' | 'config-group-policy';
 
-function parseTracerFlow(args: string[]): SimulatedFlow | undefined {
-  const protocol = args[0];
-  if (protocol === 'icmp') {
-    if (args.length < 5) return undefined;
-    return numericFlow('icmp', args[1], args[4], 0, args[2], args[3]);
-  }
-  if (protocol !== 'tcp' && protocol !== 'udp') return undefined;
-  if (args.length < 5) return undefined;
-
-  return numericFlow(protocol, args[1], args[3], undefined, args[2], undefined, args[4]);
-}
-
-function numericFlow(
-  protocol: SimulatedProtocol, sourceIP: string, destinationIP: string,
-  sourcePort: number | undefined, sourceField: string,
-  icmpCode?: string, destinationField?: string,
-): SimulatedFlow | undefined {
-  const first = Number(sourceField);
-  const second = destinationField === undefined ? 0 : Number(destinationField);
-  if (!Number.isInteger(first) || !Number.isInteger(second)) return undefined;
-
-  if (protocol === 'icmp') {
-    const code = Number(icmpCode);
-    if (!Number.isInteger(code)) return undefined;
-    return {
-      protocol, sourceIP, destinationIP,
-      sourcePort: sourcePort ?? 0, destinationPort: first, icmpCode: code,
-    };
-  }
-  return { protocol, sourceIP, destinationIP, sourcePort: first, destinationPort: second };
-}
-
-function protocolName(protocol: number): string {
-  if (protocol === IP_PROTO_TCP) return 'TCP';
-  if (protocol === IP_PROTO_UDP) return 'UDP';
-  if (protocol === IP_PROTO_ICMP) return 'ICMP';
-  return String(protocol);
-}
-
-function idleClock(sinceMs: number): string {
-  return asaClock(sinceMs / 1000);
-}
-
-function connFlags(session: FirewallSession): string {
-  const flags: string[] = [];
-  if (session.tcpState === 'established' || session.tcpState === undefined) flags.push('U');
-  if (session.counters.bytesS2C > 0) flags.push('I');
-  if (session.counters.bytesC2S > 0) flags.push('O');
-  return flags.join('');
-}
-
-function connLine(
-  session: FirewallSession, now: number, zoneName: (iface: string) => string,
-): string {
-  const bytes = session.counters.bytesC2S + session.counters.bytesS2C;
-  return `${protocolName(session.c2s.protocol)}`
-    + ` ${zoneName(session.egressInterface)} ${session.c2s.destIP}:${session.c2s.destPort}`
-    + ` ${zoneName(session.ingressInterface)} ${session.c2s.sourceIP}:${session.c2s.sourcePort},`
-    + ` idle ${idleClock(now - session.lastSeenAt)}, bytes ${bytes},`
-    + ` flags ${connFlags(session)}`;
-}
-
-const ASA_PROTOCOL_NUMBERS: Readonly<Record<string, number>> = {
-  tcp: IP_PROTO_TCP, udp: IP_PROTO_UDP, icmp: IP_PROTO_ICMP,
-};
+const TYPED_SECRET = /\b(password|passwd|pre-shared-key|(?:failover|authentication) key|authentication-key|md5)(?: [078])? \S+/;
+const REFUSED = /^(ERROR|%)/;
+const OWN_COMMAND = /^(no )?fail\w* lan u/;
+const REPLICATED_EXEC = ['write memory', 'copy running-config startup-config'];
+const FAMILY_WORDS = ['same-security-traffic', 'hostname', 'ssh', 'telnet', 'crypto'];
 
 function isContiguousMask(mask: string): boolean {
   const parsed = IPAddress.tryParse(mask);
@@ -127,7 +78,7 @@ function isContiguousMask(mask: string): boolean {
   return ((inverted + 1) & inverted) === 0;
 }
 
-export class AsaShell implements AsaShowHost, AsaNetworkHost {
+export class AsaShell implements AsaShowHost, AsaNetworkHost, AsaTerminalHost {
   private readonly fsm = new CLIStateMachine<AsaMode>(
     'exec', ASA_MODES, ASA_TOP_LEVEL as AsaMode, ASA_EXEC_LEVEL as AsaMode,
   );
@@ -142,8 +93,19 @@ export class AsaShell implements AsaShowHost, AsaNetworkHost {
   private readonly administration: AsaAdministration;
   private readonly configuration: AsaConfiguration;
   private readonly interfaces: AsaInterfaceCommands;
+  private readonly routing: AsaRoutingCommands;
   private readonly servicePolicies: AsaServicePolicyCommands;
   private readonly translations: AsaNatCommands;
+  private readonly connections: AsaConnectionCommands;
+  private readonly troubleshooting: AsaTroubleshootingCommands;
+  private readonly siteToSite: AsaVpnCommands;
+  private readonly dhcp: AsaDhcpCommands;
+  private readonly failover: AsaFailoverCommands;
+  private readonly logging: AsaLoggingCommands;
+  private monitoring = false;
+  private readonly enteredBy = new Map<AsaMode, string>();
+  private currentLine = '';
+  private silent = false;
 
   constructor(private readonly fw: AsaFirewall) {
     this.state = fw.runningState();
@@ -153,24 +115,53 @@ export class AsaShell implements AsaShowHost, AsaNetworkHost {
     const replay = (lines: readonly string[]): void => {
       const shell = new AsaShell(fw);
       shell.openAtConfiguration();
+      shell.silent = true;
       for (const line of lines) shell.execute(line);
     };
     this.servicePolicies = new AsaServicePolicyCommands(fw, { enter: (mode) => { this.mode = mode as AsaMode; } });
     this.translations = new AsaNatCommands(fw, () => this.access.selectedNetworkObject());
-    this.configuration = new AsaConfiguration(fw, this.access, this.administration, this.servicePolicies, this.translations, replay);
+    this.connections = new AsaConnectionCommands(fw);
+    this.troubleshooting = new AsaTroubleshootingCommands(fw, {
+      whenResolved: (names, run) => this.afterResolving(names, run),
+      username: () => this.session.username,
+    });
+    this.dhcp = new AsaDhcpCommands(fw);
+    this.failover = new AsaFailoverCommands(fw);
+    this.logging = new AsaLoggingCommands(fw);
+    this.siteToSite = new AsaVpnCommands(fw, { enter: (mode) => { this.mode = mode as AsaMode; } });
+    this.configuration = new AsaConfiguration(fw, this.access, this.administration, this.servicePolicies, this.translations, this.siteToSite, this.failover, this.logging, replay);
     this.interfaces = new AsaInterfaceCommands(fw, {
       enter: (mode) => { this.mode = mode; },
       configurationLines: () => this.configuration.lines(),
       replay,
-    });
+    }, this.siteToSite, this.dhcp);
+    this.routing = new AsaRoutingCommands(fw, { enter: (mode) => { this.mode = mode as AsaMode; }, selectedPort: () => this.interfaces.selectedRoutedPort() });
   }
 
   private get mode(): AsaMode { return this.fsm.mode; }
-  private set mode(value: AsaMode) { this.fsm.mode = value; }
+  private set mode(value: AsaMode) {
+    this.fsm.mode = value;
+    if (value.startsWith('config-')) this.enteredBy.set(value, this.currentLine);
+  }
 
   getPrompt(): string {
-    return buildPrompt(this.mode, this.fw.getName(), ASA_PROMPTS);
+    return buildPrompt(this.mode, this.promptHead(), ASA_PROMPTS);
   }
+
+  private promptHead(): string {
+    const { settings } = this.fw.failover();
+    const state = `${this.fw.failover().isActive() ? 'act' : 'stby'}${settings.enabled ? '' : 'NoFailover'}`;
+    const shown: Record<string, string | undefined> = {
+      hostname: this.fw.getName(), domain: this.state.dnsGroups.get(ASA_DEFAULT_DNS_GROUP)?.domain, state, priority: settings.isPrimary() ? 'pri' : 'sec',
+    };
+    return this.state.promptWords.map((word) => shown[word]).filter(Boolean).join('/') || this.fw.getName();
+  }
+
+  replicatedLines(): readonly string[] { return this.configuration.replicatedLines(); }
+
+  clearForReplication(): void { this.configuration.clearForReplication(); }
+
+  modeWords(): string { return this.mode === 'config-if' || this.mode === 'config-subif' ? 'interface sub-command' : this.mode; }
 
   getMode(): AsaMode {
     return this.mode;
@@ -191,7 +182,9 @@ export class AsaShell implements AsaShowHost, AsaNetworkHost {
     if (!this.socleInstance) {
       this.socleInstance = new AsaSocle(() => this.fw.getName(), this.device, {
         show: () => this, access: () => this.access, interfaces: () => this.interfaces, administration: () => this.administration, configuration: () => this.configuration,
+        routing: () => this.routing, siteToSite: () => this.siteToSite, dhcp: () => this.dhcp, failover: () => this.failover, logging: () => this.logging, terminal: () => this,
         servicePolicies: () => this.servicePolicies, translations: () => this.translations,
+        connections: () => this.connections, troubleshooting: () => this.troubleshooting,
       }, (mode) => { this.mode = mode as AsaMode; });
     }
     return this.socleInstance;
@@ -207,10 +200,7 @@ export class AsaShell implements AsaShowHost, AsaNetworkHost {
   showView(view: AsaShowView): string {
     const vues: Record<AsaShowView, () => string> = {
       nameif: () => this.showNameif(),
-      conn: () => this.showConn(true),
-      'conn-count': () => this.showConn(false),
       version: () => this.showVersion(),
-      logging: () => this.fw.getLoggingConfig().render(),
     };
     return vues[view]();
   }
@@ -266,9 +256,60 @@ export class AsaShell implements AsaShowHost, AsaNetworkHost {
     const unimplemented = this.unimplementedMatch(line);
     if (unimplemented) return asaNotImplemented(unimplemented, ASA_UNIMPLEMENTED_REASONS[unimplemented]);
 
+    return this.replicated(line, () => this.perform(line));
+  }
+
+  private replicated(line: string, run: () => string): string {
+    const failover = this.fw.failover();
+    const announces = !this.silent && failover.replicatesCommands();
+    const context = this.contextOf(this.mode);
+    const configures = !this.silent && failover.settings.enabled && this.configures(line);
+    this.currentLine = line;
+    const user = this.session.username;
+    const output = run();
+    if (!this.silent && !failover.isReceiving() && !this.fw.isReplaying() && !REFUSED.test(output)) this.recordCommand(user, line);
+    if (!configures || REFUSED.test(output)) return output;
+    if (announces) failover.replicateCommand(context, line);
+    else if (!failover.isActive() && !failover.isReceiving() && !this.fw.isReplaying() && !OWN_COMMAND.test(line)) return [ASA_STANDBY_WARNING, output].filter(Boolean).join('\n');
+    return output;
+  }
+
+  private recordCommand(user: string, line: string): void {
+    const shown = line.replace(TYPED_SECRET, '$1 *****');
+    const head = resolveAbbreviation(line.split(/\s+/)[0], ['show', ...this.navigationVocabulary()]);
+    if (head.kind === 'unique' && head.keyword === 'show') this.fw.logNumbered('111009', `User '${user}' executed cmd: ${shown}`);
+    else this.fw.logNumbered('111008', `User '${user}' executed the '${shown}' command.`);
+  }
+
+  showMessagesHere(on: boolean): string {
+    this.monitoring = on;
+    return '';
+  }
+
+  subscribeOutput(sink: (line: string) => void): () => void {
+    return this.fw.getLoggingConfig().subscribeMonitor((line) => { if (this.monitoring) sink(line); });
+  }
+
+  private contextOf(mode: AsaMode): readonly string[] {
+    const chain: string[] = [];
+    for (let at: string | null | undefined = mode; at !== null && at !== undefined && at.startsWith('config-'); at = ASA_MODES[at].parent) {
+      const entered = this.enteredBy.get(at as AsaMode);
+      if (entered !== undefined) chain.unshift(entered);
+    }
+    return chain;
+  }
+
+  private configures(line: string): boolean {
+    if (OWN_COMMAND.test(line)) return false;
+    if (REPLICATED_EXEC.includes((this.socle().keywordsOf(line, this.mode) ?? []).join(' '))) return this.fw.failover().isActive();
+    if (!this.mode.startsWith('config')) return false;
+    return this.socle().configures(line, this.mode) ?? FAMILY_WORDS.includes(line.replace(/^no /, '').split(/\s+/)[0]);
+  }
+
+  private perform(line: string): string {
     const typedIn = this.mode;
     const attempt = this.socle().run(line, this.mode);
-    if (attempt.status !== 'ok' || attempt.output === ASA_INVALID_INPUT) this.mode = typedIn;
+    if (attempt.status !== 'ok' || attempt.output === ASA_INVALID_INPUT) this.fsm.mode = typedIn;
     if (attempt.status === 'ok') return attempt.output;
 
     const negated = line.startsWith('no ');
@@ -316,19 +357,15 @@ export class AsaShell implements AsaShowHost, AsaNetworkHost {
   }
 
   private dispatch(tokens: string[], negated: boolean): string {
-    if (this.mode === 'exec' || this.mode === 'privileged') return this.execCommand(tokens);
+    if (this.mode === 'exec' || this.mode === 'privileged') return ASA_INVALID_INPUT;
 
-    const answer = this.configFamilyCommand(tokens, negated);
-    if (answer !== ASA_INVALID_INPUT) return answer;
-
-    return this.execCommand(tokens);
+    return this.configFamilyCommand(tokens, negated);
   }
 
   private configFamilyCommand(tokens: string[], negated: boolean): string {
-    switch (this.mode) {
-      case 'config': return this.configCommand(tokens, negated);
-      default: return ASA_INVALID_INPUT;
-    }
+    const answer = this.configCommand(tokens, negated);
+    if (answer !== ASA_INVALID_INPUT) this.mode = 'config';
+    return answer;
   }
 
   private unimplementedMatch(line: string): string | undefined {
@@ -385,6 +422,8 @@ export class AsaShell implements AsaShowHost, AsaNetworkHost {
   private clearSubMode(): void {
     this.interfaces.forgetSelection();
     this.access.forgetSelection();
+    this.routing.forgetSelection();
+    this.siteToSite.forgetSelection();
     if (!this.mode.startsWith('config-pmap')) this.servicePolicies.forgetSelection();
     this.currentDnsGroup = undefined;
   }
@@ -399,10 +438,11 @@ export class AsaShell implements AsaShowHost, AsaNetworkHost {
     return this.fw.getInterfaceTable().names().map((name) => this.fw.getZoneTable().zoneOf(name)).filter((zone): zone is string => zone !== undefined);
   }
 
-  private afterResolving(target: string, run: () => string): string {
+  private afterResolving(targets: readonly string[], run: () => string): string {
     this.fw.applyDnsConfiguration();
-    if (!this.fw.settlesLater(target)) return run();
-    this.pendingAsync = this.fw.awaitHostName(target).then(() => { this.fw.applyDnsConfiguration(); return run(); });
+    const awaited = targets.filter((target) => this.fw.settlesLater(target));
+    if (awaited.length === 0) return run();
+    this.pendingAsync = Promise.all(awaited.map((target) => this.fw.awaitHostName(target))).then(() => { this.fw.applyDnsConfiguration(); return run(); });
     return '';
   }
 
@@ -425,7 +465,7 @@ export class AsaShell implements AsaShowHost, AsaNetworkHost {
       else if (keyword === 'timeout') timeout = value;
       else return ASA_INVALID_INPUT;
     }
-    return this.afterResolving(target, () => (tcp ? this.tcpPing(target, port as string, repeat, timeout) : this.icmpPing(target, repeat, timeout)));
+    return this.afterResolving([target], () => (tcp ? this.tcpPing(target, port as string, repeat, timeout) : this.icmpPing(target, repeat, timeout)));
   }
 
   private pingReport(header: string[], rows: CiscoPingRow[], count: number): string {
@@ -466,7 +506,7 @@ export class AsaShell implements AsaShowHost, AsaNetworkHost {
     const target = words[0];
     if (target === undefined) return '% Incomplete command.';
     if (words.length > 1) return ASA_INVALID_INPUT;
-    return this.afterResolving(target, () => {
+    return this.afterResolving([target], () => {
       const route = this.fw.traceRoute(target);
       if (route === null) return UNKNOWN_HOST_MESSAGE;
       return [`Tracing the route to ${route.address}`, ...route.hops.map((hop) => {
@@ -529,17 +569,9 @@ export class AsaShell implements AsaShowHost, AsaNetworkHost {
     return '';
   }
 
-  private execCommand(tokens: string[]): string {
-    const [head, ...rest] = tokens;
-    if (head === 'packet-tracer') return this.packetTracer(rest);
-    if (head === 'clear') return this.clearCommand(rest);
-    return ASA_INVALID_INPUT;
-  }
-
   private configCommand(tokens: string[], negated: boolean): string {
     const [head, ...rest] = tokens;
 
-    if (head === 'logging') return this.loggingCommand(tokens.slice(1), negated);
     if (head === 'same-security-traffic') return this.sameSecurityTraffic(rest, negated);
     if (head === 'hostname') { this.fw.setName(rest[0]); return ''; }
     if (head === 'ssh' || head === 'telnet') return this.managementAccess(head, rest, negated);
@@ -655,20 +687,6 @@ export class AsaShell implements AsaShowHost, AsaNetworkHost {
     return this.fw.getZoneTable().interfacesOf(zoneName)[0];
   }
 
-  private packetTracer(rest: string[]): string {
-    if (this.mode === 'exec') return ASA_INVALID_INPUT;
-    if (rest[0] !== 'input') return ASA_INVALID_INPUT;
-
-    const ingressPort = this.interfaceNamed(rest[1]);
-    if (!ingressPort) return ASA_INVALID_INPUT;
-
-    const flow = parseTracerFlow(rest.slice(2));
-    if (!flow) return ASA_INVALID_INPUT;
-
-    const result = this.fw.simulate({ ingressPort, ...flow });
-    return renderPacketTracer(result, iface => this.fw.getZoneTable().zoneOf(iface));
-  }
-
   private showNameif(): string {
     const lines = ['Interface                Name                     Security'];
     for (const iface of this.fw.getInterfaceTable().names()) {
@@ -678,77 +696,6 @@ export class AsaShell implements AsaShowHost, AsaNetworkHost {
       lines.push(`${padToWidth(iface, 25)}${padToWidth(zone, 25)}${level}`);
     }
     return lines.join('\n');
-  }
-
-  private showConn(withLines: boolean): string {
-    const sessions = this.fw.getSessionTable().view().all();
-    const header = `${sessions.length} in use, ${sessions.length} most used`;
-    if (!withLines || sessions.length === 0) return header;
-
-    const now = this.fw.now();
-    return [header, ...sessions.map(session => connLine(session, now, this.zoneName.bind(this)))]
-      .join('\n');
-  }
-
-  private connectionFilter(words: readonly string[]): ((session: FirewallSession) => boolean) | null {
-    const tests: Array<(session: FirewallSession) => boolean> = [];
-    for (let at = 0; at < words.length; at++) {
-      const keyword = words[at].toLowerCase();
-      const value = words[at + 1];
-      if (keyword === 'all') continue;
-      if (value === undefined) return null;
-      at++;
-      if (keyword === 'address' && isValidIPv4(value)) {
-        tests.push(session => [session.c2s.sourceIP, session.c2s.destIP].includes(value));
-      } else if (keyword === 'port' && /^\d{1,5}$/.test(value) && Number(value) <= 65535) {
-        tests.push(session => [session.c2s.sourcePort, session.c2s.destPort].includes(Number(value)));
-      } else if (keyword === 'protocol' && value.toLowerCase() in ASA_PROTOCOL_NUMBERS) {
-        tests.push(session => session.c2s.protocol === ASA_PROTOCOL_NUMBERS[value.toLowerCase()]);
-      } else {
-        return null;
-      }
-    }
-    return session => tests.every(test => test(session));
-  }
-
-  private clearCommand(rest: string[]): string {
-    if (rest[0] === 'conn') {
-      const matches = this.connectionFilter(rest.slice(1));
-      if (matches === null) return ASA_INVALID_INPUT;
-      this.fw.getSessionTable().clearMatching(matches);
-      return '';
-    }
-    if (rest[0] === 'logging' && rest[1] === 'buffer') {
-      if (rest.length > 2) return ASA_INVALID_INPUT;
-      this.fw.getLoggingConfig().clearBuffer();
-      return '';
-    }
-    return ASA_INVALID_INPUT;
-  }
-
-  private loggingCommand(args: string[], negated: boolean): string {
-    let translated = args;
-    if (args[0] === 'enable') translated = ['on', ...args.slice(1)];
-
-    if (args[0] === 'host') {
-      const iface = args[1];
-      const address = args[2];
-      if (iface === undefined || address === undefined) return ASA_INVALID_INPUT;
-      if (!this.interfaceNamed(iface)) return ASA_INVALID_INPUT;
-
-      if (negated) this.state.loggingHostInterfaces.delete(address);
-      else this.state.loggingHostInterfaces.set(address, iface);
-      translated = ['host', address, ...args.slice(3)];
-    }
-    const error = this.fw.getLoggingConfig().applyLogging(translated, negated);
-    if (error !== null) return ASA_INVALID_INPUT;
-
-    this.fw.syncSyslogAgent();
-    return '';
-  }
-
-  private zoneName(iface: string): string {
-    return this.fw.getZoneTable().zoneOf(iface) ?? iface;
   }
 
   private showVersion(): string {

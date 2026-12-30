@@ -1,0 +1,13 @@
+# B7
+A customer files a data access request with an EU bank that has recently filed a suspicion report about him. How should the bank respond?
++ Provide the data allowed, without revealing that a report exists. | L'interdiction de prévenir le client limite le droit d'accès.
+- Provide the full report, because privacy law always prevails. | Le droit d'accès connaît des exceptions légales.
+- Refuse to answer the request and give no reason to anyone. | Il faut répondre pour ce qui est communicable.
+- Tell the customer that a report exists but that its content is secret. | Révéler l'existence, c'est déjà prévenir.
+
+# B7
+A prosecutor needs foreign bank records that can be used as evidence at trial. Which channel is most appropriate?
++ A mutual legal assistance request | Voie judiciaire : les pièces sont recevables.
+- An informal call between compliance officers of the two banks | Ni légal, ni recevable.
+- An exchange of intelligence between the two countries' FIUs | Rapide, mais destinée au renseignement plus qu'à la preuve.
+- A question sent to the secretariat of the Wolfsberg Group | C'est une association de banques, sans pouvoir d'enquête.

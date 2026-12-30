@@ -129,6 +129,13 @@ export interface CryptoMapEntry {
   managedBy?: 'ezvpn';
   presharedKey?: string;
   matcher?: (packet: IPv4Packet) => boolean;
+  initiatedExchangeMode?: 'main' | 'aggressive';
+  versionTransformSets?: Readonly<Partial<Record<1 | 2, readonly string[]>>>;
+  connectionType?: 'bidirectional' | 'answer-only' | 'originate-only';
+  liveness?: DPDConfig | null;
+  idleTimeSeconds?: number;
+  sessionTimeSeconds?: number;
+  routeBased?: boolean;
 }
 
 export interface CryptoIdentityList {
@@ -192,6 +199,7 @@ export interface IKEv2Proposal {
   integrity: string[];   // e.g. ['sha256', 'sha384', 'sha512']
   dhGroup: number[];     // e.g. [14, 19, 20]
   prf?: string[];
+  lifetime?: number;
 }
 
 export interface IKEv2Policy extends Ikev2LocalCriteria {
@@ -261,6 +269,7 @@ export interface IKE_SA {
   role: 'initiator' | 'responder';
   natT: boolean;         // NAT-T detected
   dpdEnabled: boolean;
+  dpd?: DPDConfig;
   /** Timestamp of last DPD activity (sent or received) */
   lastDPDActivity?: number;
   /** Number of consecutive DPD timeouts */

@@ -6,6 +6,7 @@ import type { IEventBus } from '../../../events/EventBus';
 import type { IScheduler } from '../../../events/Scheduler';
 import { TcpStack } from '../../tcp/TcpStack';
 import { IPSecEngine } from '../../ipsec/IPSecEngine';
+import type { CryptoMapHostPorts } from './vpn/CryptoMapDataPlane';
 import { RadiusClientAgent } from '../../radius/RadiusClientAgent';
 import { TacacsClientAgent } from '../../tacacs/TacacsClientAgent';
 import type { RouterHostsTable } from '../router/dns/RouterHostsTable';
@@ -32,6 +33,7 @@ export interface FirewallAgentDeps {
   readonly resolveRoute?: (targetIp: string, localIp?: string) => { iface: string; nextHopIp: string } | null;
   readonly virtualInterface?: (name: string) => { ip: string; mtu: number; up: boolean } | undefined;
   readonly isLocalAddress?: (ip: IPAddress) => boolean;
+  readonly cryptoMaps?: CryptoMapHostPorts;
 }
 
 export interface FirewallAgents {
@@ -71,6 +73,7 @@ export function buildFirewallAgents(deps: FirewallAgentDeps): FirewallAgents {
     resolveRoute: deps.resolveRoute,
     virtualInterface: deps.virtualInterface,
     isLocalAddress: deps.isLocalAddress,
+    ...deps.cryptoMaps,
   };
 
   const tcp = new TcpStack(host, deps.bus, deps.scheduler);

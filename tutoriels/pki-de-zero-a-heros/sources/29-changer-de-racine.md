@@ -83,6 +83,26 @@ La leçon : deux chemins ne valent mieux qu'un que si le client sait en essayer 
 
 Dans la suite, nos serveurs gardent la chaîne de R1. R2 attend au coffre, déjà distribuable. C'est la bonne position : en cas de malheur, la moitié du chemin est faite.
 
+### À vous de jouer
+
+Une machine neuve ne connaît que **R2**. Un collègue distrait a laissé la vieille chaîne sur un serveur : il n'envoie que `emettrice.crt`, l'émettrice signée par R1. Avant de taper quoi que ce soit, répondez :
+
+1. la machine neuve accepte-t-elle la boutique ?
+2. on ajoute `r2-par-r1.crt` à la chaîne. Et maintenant ?
+3. on met plutôt `e1-par-r2.crt`, **après** l'ancien certificat. Puis **avant**. Même résultat ?
+
+Prenez la figure, suivez les flèches avec le doigt, puis vérifiez :
+
+{{step:ch29-exercice}}
+
+Le premier essai échoue : le chemin monte vers R1, inconnue. Le deuxième aussi, et c'est le piège. `r2-par-r1` dit « R1 garantit R2 ». Il aide ceux qui connaissent R1 à croire R2, jamais l'inverse. **Une garantie ne se lit que dans un sens.** Il faut `e1-par-r2`, qui relie la clé de E1 à ce que la machine connaît.
+
+Et pourtant le troisième essai échoue encore ! Le bon fichier est là, mais **en second**. Deux certificats portent le nom et la clé de E1 : OpenSSL prend le premier de la pile qui convient, suit son chemin jusqu'à R1, ne la connaît pas, et s'arrête sans redescendre essayer l'autre. Changez l'ordre, et tout s'ouvre. Voilà la panne de 2021, en miniature, sous vos yeux.
+
+::: warning
+Ne laissez jamais deux certificats de la même émettrice dans le fichier envoyé par un serveur. S'il le faut pendant une relève, le bon passe **en premier**, et l'on essaie avec les clients les plus anciens, pas avec son propre navigateur.
+:::
+
 ::: summary
 - Une chaîne relie des **clés** : une même clé peut avoir plusieurs certificats, donc plusieurs chemins.
 - Un **certificat croisé** fait garantir la nouvelle racine par l'ancienne, le temps de la distribution.

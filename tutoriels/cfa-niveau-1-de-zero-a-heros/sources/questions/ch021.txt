@@ -1,0 +1,17 @@
+# M4
+La croissance tendancielle réelle est de 1,5 %, l'inflation visée de 2 %, le taux directeur de 3 %. Que dire de la politique monétaire ?
++ Elle est expansionniste. | Le taux neutre est de 3,5 % ; le taux directeur est en dessous.
+- Elle est restrictive. | Il faudrait un taux directeur supérieur à 3,5 %.
+- Elle est neutre. | Il faudrait un taux directeur égal à 3,5 %.
+
+# M4
+La banque centrale vend des titres publics aux banques. Quel est l'effet attendu ?
++ Moins de réserves, donc moins de crédit | Les banques paient ces titres avec leurs réserves.
+- Plus de réserves, donc plus de crédit | Ce serait l'effet d'un **achat** de titres par la banque centrale.
+- Une dépréciation de la monnaie | Des taux plus élevés tendent au contraire à attirer les capitaux.
+
+# M4
+Un petit pays fixe le cours de sa monnaie par rapport au dollar. À quoi renonce-t-il ?
++ À une politique monétaire indépendante | Ses taux doivent suivre ceux des États-Unis pour défendre le cours.
+- À une politique budgétaire | Il garde la main sur ses impôts et ses dépenses.
+- À toute stabilité des prix | Il cherche au contraire à importer celle du pays d'ancrage.

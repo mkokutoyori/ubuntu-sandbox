@@ -23,6 +23,7 @@ export interface BufferLimits {
 export interface StoredFrame {
   readonly frame: CaptureFrame;
   readonly point: string;
+  readonly note?: string;
 }
 
 export interface CaptureBuffer {
@@ -48,6 +49,8 @@ export interface CapturePoint {
   startedAt: Date | null;
   stopReason: string | null;
 }
+
+export const OFFERED_FRAMES = 'offered';
 
 export const DEFAULT_BUFFER_BYTES = 524288;
 export const DEFAULT_ELEMENT_BYTES = 68;
@@ -163,6 +166,7 @@ export class EmbeddedCaptureService {
     point.startedAt = this.now();
     point.stopReason = null;
     this.windowStart.delete(pointName);
+    if (point.kind === OFFERED_FRAMES) return OK;
     this.taps.set(pointName, attachOrderedCapture(this.source, (tapped) => this.accept(point, tapped), point.iface));
     return OK;
   }
@@ -184,7 +188,12 @@ export class EmbeddedCaptureService {
     return serializeCaptureFile(buffer.frames.map((stored) => stored.frame));
   }
 
-  private accept(point: CapturePoint, tapped: TappedFrame): void {
+  offer(pointName: string, tapped: TappedFrame, note: string): void {
+    const point = this.points.get(pointName);
+    if (point !== undefined) this.accept(point, tapped, note);
+  }
+
+  private accept(point: CapturePoint, tapped: TappedFrame, note?: string): void {
     if (!point.active || point.buffer === null) return;
     if (point.way !== 'both' && point.way !== tapped.direction) return;
     const buffer = this.buffers.get(point.buffer);
@@ -194,7 +203,7 @@ export class EmbeddedCaptureService {
     buffer.matched++;
     if (this.limitReached(point, buffer, tapped.at)) return;
     if (!this.withinRate(point, buffer, tapped.at)) { buffer.dropped++; return; }
-    this.store(point, buffer, truncated(decoded, buffer.maxElementBytes));
+    this.store(point, buffer, truncated(decoded, buffer.maxElementBytes), note);
   }
 
   private limitReached(point: CapturePoint, buffer: CaptureBuffer, at: Date): boolean {
@@ -223,7 +232,7 @@ export class EmbeddedCaptureService {
     return window.count <= limit;
   }
 
-  private store(point: CapturePoint, buffer: CaptureBuffer, frame: CaptureFrame): void {
+  private store(point: CapturePoint, buffer: CaptureBuffer, frame: CaptureFrame, note: string | undefined): void {
     const need = frame.raw.length + ELEMENT_OVERHEAD_BYTES;
     if (buffer.circular) {
       while (buffer.frames.length > 0 && buffer.usedBytes + need > buffer.sizeBytes) {
@@ -233,7 +242,7 @@ export class EmbeddedCaptureService {
       this.stop(point.name, 'buffer full');
       return;
     }
-    buffer.frames.push({ frame, point: point.name });
+    buffer.frames.push({ frame, point: point.name, note });
     buffer.usedBytes += need;
   }
 }

@@ -16,7 +16,7 @@ export interface AsaShowHost {
 }
 
 export type AsaShowView =
-  | 'nameif' | 'conn' | 'conn-count' | 'version' | 'logging';
+  | 'nameif' | 'version';
 
 interface Row {
   readonly path: readonly string[];
@@ -26,10 +26,7 @@ interface Row {
 
 const ROWS: readonly Row[] = [
   { path: ['show', 'nameif'], view: 'nameif', description: 'Display interface names and security levels' },
-  { path: ['show', 'conn'], view: 'conn', description: 'Display the connection table' },
-  { path: ['show', 'conn', 'count'], view: 'conn-count', description: 'Display the number of connections in use' },
   { path: ['show', 'version'], view: 'version', description: 'Display software version' },
-  { path: ['show', 'logging'], view: 'logging', description: 'Display the syslog buffer and settings' },
 ];
 
 

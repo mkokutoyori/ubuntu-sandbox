@@ -52,8 +52,8 @@ root@pc-admin:~/atelier# for r in oui non; do
   openssl dgst -sha256 -r secret-$r | cut -c 1-64 > public-$r
 done
 root@pc-admin:~/atelier# echo "oui : $(cat public-oui)"; echo "non : $(cat public-non)"
-oui : 2b0e793c60a96842a5f2f2270bff679f036df1f0d6a4bf0ccc9b12c71936a850
-non : d1b7e92ffd05909e6779d8008e2ff5f74c6afbfa57b39c3730f63464a3a8b908
+oui : 1a85fa345dd805338caea7c56931ae7f6f70c29f9f734ec1394158e73aed96a4
+non : 32e1c31ac1a47fe821acd826c81a3d12fa38b8ad15f11c4c172d1a9eb52e6465
 ```
 
 Ces deux lignes sont sa **clé publique**. Elles ne révèlent rien : une empreinte ne se remonte pas.
@@ -62,16 +62,16 @@ Le lendemain, elle répond « oui ». Pour signer, elle **dévoile** le secret d
 
 ```console
 root@pc-admin:~/atelier# cat secret-oui
-f96c96b6a42ccafa32ca8a72d6575bcd8008eb8979c7cbf73122b965583605e0
+ec8f1a4346ef51c9fbeae45c1108ed89a189fa7b0e5a97cc5bfe940b4f1ec8db
 ```
 
 Sa cliente vérifie :
 
 ```console
-root@pc-client:~/achats# echo f96c96b6a42ccafa32ca8a72d6575bcd8008eb8979c7cbf73122b965583605e0 | openssl dgst -sha256 -r | cut -c 1-64
-2b0e793c60a96842a5f2f2270bff679f036df1f0d6a4bf0ccc9b12c71936a850
-root@pc-client:~/achats# echo 2b0e793c60a96842a5f2f2270bff679f036df1f0d6a4bf0ccc9b12c71936a850
-2b0e793c60a96842a5f2f2270bff679f036df1f0d6a4bf0ccc9b12c71936a850
+root@pc-client:~/achats# echo ec8f1a4346ef51c9fbeae45c1108ed89a189fa7b0e5a97cc5bfe940b4f1ec8db | openssl dgst -sha256 -r | cut -c 1-64
+1a85fa345dd805338caea7c56931ae7f6f70c29f9f734ec1394158e73aed96a4
+root@pc-client:~/achats# echo 1a85fa345dd805338caea7c56931ae7f6f70c29f9f734ec1394158e73aed96a4
+1a85fa345dd805338caea7c56931ae7f6f70c29f9f734ec1394158e73aed96a4
 ```
 
 Les deux lignes sont identiques. Seule Blanche pouvait connaître ce secret, donc c'est elle qui a parlé. Et le Faussaire, qui voudrait transformer ce oui en non, devrait trouver l'autre secret. Il n'a que son empreinte.
@@ -91,7 +91,7 @@ root@srv-ac:~/emettrice# echo essai > /tmp/essai
 root@srv-ac:~/emettrice# echo "cle publique : $(openssl pkey -in private/ocsp.key -pubout -outform DER | tail -c 65 | wc -c) octets"
 cle publique : 65 octets
 root@srv-ac:~/emettrice# echo "signature    : $(openssl dgst -sha256 -sign private/ocsp.key /tmp/essai | wc -c) octets"
-signature    : 70 octets
+signature    : 71 octets
 root@srv-ac:~/emettrice# echo "certificat   : $(openssl x509 -in boutique.crt -outform DER | wc -c) octets"
 certificat   : 826 octets
 root@srv-ac:~/emettrice# rm /tmp/essai
@@ -114,6 +114,19 @@ L'échange de clés a déjà basculé, sans bruit. Les navigateurs récents et O
 Pour les certificats, on avance plus lentement : il faut que les autorités, les magasins d'ancres, les coffres matériels et les vieux clients suivent tous.
 
 Notre laboratoire, avec OpenSSL 3.0, ne connaît pas ces algorithmes. Votre prochain serveur, si.
+
+### Y a-t-il une date ?
+
+Oui, et elle est récente. Fin octobre 2026, le NIST américain a publié la version définitive de son calendrier (*NIST IR 8547*) :
+
+| Échéance | RSA, Diffie-Hellman et courbes elliptiques, **quelle que soit la taille** |
+|---|---|
+| après 2030 | déconseillés : ce qui les emploie encore doit savoir pourquoi |
+| après 2035 | interdits |
+
+Ce calendrier s'impose aux administrations américaines. Personne n'ira contrôler une fruitière du Jura. Mais il décide de ce que les fabricants vendront, de ce que les navigateurs accepteront, et donc, un jour, de ce que vous pourrez utiliser.
+
+Faites le calcul avec nos dates. Notre racine R1 vit jusqu'en décembre 2046, sur une courbe P-384 : **elle ne finira pas sa vie**. Ce n'est pas une erreur, personne ne pouvait la faire autrement avec les outils de ce laboratoire. Mais sa remplaçante est désormais une ligne du calendrier, et vous savez déjà comment on s'y prend : c'est le chapitre 29.
 
 ### Que fait la Fruitière ?
 

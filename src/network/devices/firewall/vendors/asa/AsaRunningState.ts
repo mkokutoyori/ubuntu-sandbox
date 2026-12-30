@@ -59,7 +59,7 @@ export class AsaRunningState {
   readonly natRules = new Map<string, AsaNatRule>();
   readonly natInstalledAt = new Map<string, number>();
   mostXlates = 0;
-  readonly loggingHostInterfaces = new Map<string, string>();
+  promptWords: readonly string[] = [];
   manualRuleCounter = 0;
   readonly managementSources: AsaManagementSource[] = [];
   sshTimeoutMinutes = ASA_SSH_DEFAULT_TIMEOUT_MINUTES;
@@ -79,7 +79,7 @@ export class AsaRunningState {
   startupConfiguration: string | null = null;
   readonly denyFlow: { 'alert-interval'?: number; 'deny-flow-max'?: number } = {};
   readonly names = new Map<string, string>();
-  readonly addressMethods = new Map<string, 'manual' | 'CONFIG'>();
+  readonly addressMethods = new Map<string, 'manual' | 'CONFIG' | 'DHCP'>();
   readonly forcedSpeeds = new Map<string, number>();
   readonly forcedDuplexes = new Map<string, 'full' | 'half'>();
   readonly staticArps = new Map<string, string>();

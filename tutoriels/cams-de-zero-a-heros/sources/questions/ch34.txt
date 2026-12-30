@@ -1,0 +1,13 @@
+# C11
+Which person is best placed to perform the independent test of an AML program?
++ An internal auditor who had no role in designing it | L'indépendance tient à l'absence de participation.
+- The AML officer, who knows every detail of the program | On n'audite pas son propre travail.
+- The consultant who wrote the current monitoring rules | Il jugerait sa propre œuvre.
+- The head of retail banking, who depends on its results | Il a un intérêt dans la conclusion.
+
+# C11
+A look-back finds 300 customer files without identification documents. After collecting them, what matters most?
++ Fixing the weakness that allowed the files to be opened | Sans cela, les trois cents suivants arrivent déjà.
+- Removing the files from the sample shown to examiners | Dissimuler aggraverait tout.
+- Celebrating completion and ending the remediation project | Il manque la cause et la validation.
+- Reducing the number of customers rated as high risk | Aucun rapport avec les pièces manquantes.

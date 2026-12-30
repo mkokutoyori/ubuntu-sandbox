@@ -34,10 +34,10 @@ root@pc-client:~/achats# curl -v -o /dev/null -s https://boutique.combelune.exam
 
 <figure><img src="figures/poignee.svg" alt="Les messages de TLS 1.3 : Client Hello, Server Hello, puis certificat, preuve et Finished chiffrés"/><figcaption>TLS 1.3 : un aller-retour, et tout est chiffré à partir du deuxième message</figcaption></figure>
 
-Le message 5 est le plus important, et le moins connu. Le certificat, à l'étape 4, est **public** : le faussaire peut télécharger le nôtre et le présenter. Ce qu'il ne peut pas faire, c'est le message 5, une signature calculée sur *cette* conversation, avec la clé privée de la boutique. Un certificat sans sa clé, c'est une carte d'identité trouvée par terre.
+Le message 5 est le plus important, et le moins connu. Le certificat, à l'étape 4, est **public** : le Faussaire peut télécharger le nôtre et le présenter. Ce qu'il ne peut pas faire, c'est le message 5, une signature calculée sur *cette* conversation, avec la clé privée de la boutique. Un certificat sans sa clé, c'est une carte d'identité trouvée par terre.
 
 ::: question
-Et si le faussaire enregistrait une ancienne conversation, pour rejouer la preuve ?
+Et si le Faussaire enregistrait une ancienne conversation, pour rejouer la preuve ?
 :::
 
 Le Client Hello et le Server Hello contiennent chacun un nombre tiré au hasard. La signature porte sur eux aussi. La preuve d'hier ne vaut rien pour la conversation d'aujourd'hui.
@@ -93,7 +93,7 @@ Mettons un espion sur le chemin. Sur `SRV-WEB`, on enregistre tout ce qui passe 
 
 ```console
 root@srv-web:~/tls# tcpdump -i eth0 -w /tmp/visite.pcap port 443 > /dev/null 2>&1 &
-[1] 464
+[1] 438
 ```
 
 Le client fait deux visites, une en TLS 1.3, une en TLS 1.2 :
@@ -110,7 +110,7 @@ Et cherchons, dans l'enregistrement, tout ce qui se lit à l'œil nu :
 ```console
 root@srv-web:~/tls# kill %1
 root@srv-web:~/tls# strings -n 12 /tmp/visite.pcap | sort | uniq -c | grep -i combelune
-      1 *http://pki.combelune.example/raci
+      1 *http://pki.combelune.example/racin
       1 *http://pki.combelune.example/racine-r1.crl0
       1 -http://pki.combelune.example/emettrice-e1.crl0@
       1 -http://pki.combelune.example/emettrice-e1.crt0>

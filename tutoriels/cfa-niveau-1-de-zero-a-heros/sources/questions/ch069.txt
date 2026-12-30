@@ -1,0 +1,17 @@
+# O12
+Pourquoi les crédits titrisés sont-ils vendus à un véhicule distinct ?
++ Pour les protéger d'une faillite de la banque initiatrice | Ses créanciers n'y ont pas accès.
+- Pour échapper au suivi des paiements | Un *servicer* continue d'encaisser et de relancer.
+- Pour garantir qu'aucun emprunteur ne fera défaut | Le véhicule isole le risque, il ne le supprime pas.
+
+# O12
+Un ensemble de 200 M€ de crédits est financé par 160 de senior, 25 de mezzanine et 15 de première perte. Les pertes atteignent 22 M€. Quelle part la tranche mezzanine perd-elle ?
++ 28 % | 22 − 15 = 7, sur 25.
+- 88 % | On a imputé toute la perte à la mezzanine.
+- 0 % | La première perte n'absorbe que 15.
+
+# O12
+Qu'est-ce qui distingue une obligation sécurisée (*covered bond*) d'un ABS classique ?
++ L'investisseur a aussi un recours contre la banque. | Il a un double recours : le gage et l'émetteur.
+- Les crédits sont sortis du bilan de la banque. | Ils y restent, c'est l'ABS qui les en sort.
+- Elle comporte de nombreuses tranches de risque. | Elle n'en a en général qu'une.

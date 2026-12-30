@@ -5,6 +5,8 @@
  * Used by CiscoIOSShell for "show" commands in user and privileged modes.
  */
 
+import { inSameSubnet } from '../../../core/ip';
+import { ripDatabaseText } from './CiscoRipDatabaseView';
 import { ospfv3InterfaceConfigLines, ospfv3ProcessConfigLines } from './CiscoOspfv3Views';
 import { mplsGlobalRunningConfig, mplsInterfaceRunningConfig } from '@/cli/commands/mpls/mplsFamily';
 import { mplsHostOf } from './mplsHost';
@@ -36,7 +38,7 @@ import { privilegeConfigLines } from '../cli/CliAuthorization';
 import { getPrivilegeRules } from '../../router/security/CiscoPrivilegeStore';
 import type { Port } from '../../../hardware/Port';
 import type { TunnelDownReason, TunnelEncapsulation } from '../../router/tunnel/TunnelInterfaces';
-import { IPAddress, SubnetMask, RIP_METRIC_INFINITY } from '../../../core/types';
+import { RIP_METRIC_INFINITY } from '../../../core/types';
 import { runningConfigACL, runningConfigInterfaceACL,
   runningConfigIPv6ACL,
 } from './CiscoAclCommands';
@@ -213,6 +215,10 @@ function renderedLines(entry: RenderedRoute, codeWidth: number, withLength: bool
   return [`${head} ${first}`, ...alternates.map((reach) => `${indent}${reach}`)];
 }
 
+function externalEigrpCode(route: { readonly type: string; readonly routeType?: string }, candidateDefault: boolean): string | undefined {
+  return route.type === 'eigrp' && route.routeType === 'external' ? `D${candidateDefault ? '*' : ' '}EX` : undefined;
+}
+
 function routeCode(type: string): string {
   switch (type) {
     case 'connected': return 'C';
@@ -336,7 +342,7 @@ export function renderIpRouteTable(
       ? `is possibly down,\n         routing via ${r.nextHop}, ${r.iface}`
       : reachOf(r, host.nowMs?.());
     const candidateDefault = r.type === 'default' || (networkInt === 0 && prefixLength === 0);
-    const code = codeOverride?.(r)
+    const code = codeOverride?.(r) ?? externalEigrpCode(r, candidateDefault)
       ?? (candidateDefault ? `${routeCode(r.type === 'default' ? 'static' : r.type)}*` : routeCode(r.type));
     const key = `${networkInt}/${prefixLength}`;
     const held = byPrefix.get(key);
@@ -1586,7 +1592,7 @@ function ripProtocolsBlock(router: Router): string {
   for (const [nom, port] of router._getPortsInternal()) {
     const ip = port.getIPAddress();
     if (!ip) continue;
-    if (!ripCoversAddress(cfg.networks, ip)) continue;
+    if (!cfg.networks.some((entry) => inSameSubnet(ip.toString(), entry.network.toString(), entry.mask.toString()))) continue;
     if (passivesTable.has(nom)) continue;
     const envoiIf = router.ripSendVersionOn?.(nom) ?? envoi;
     const receptionIf = router.ripReceiveVersionOn?.(nom) ?? reception;
@@ -2113,55 +2119,17 @@ export function showIpInterfaceOne(router: Router, ifName: string): string {
 /** `show ip rip database` — real RIP RIB (configured + learned). */
 export function showIpRipDatabase(router: Router, autoSummary = true): string {
   if (!router.isRIPEnabled()) return '';
-  const cfg = router.getRIPConfig();
-  const learned = router.getRIPRoutes();
-  const lines: string[] = [];
-  const summarized = new Set<string>();
-
-  const summaryLine = (addr: IPAddress) => {
-    if (!autoSummary) return;
-    const mask = classfulMaskOf(addr);
-    const key = `${addr.networkAddress(mask).toString()}/${mask.toCIDR()}`;
-    if (summarized.has(key)) return;
-    summarized.add(key);
-    lines.push(`${key}    auto-summary`);
-  };
-
-  for (const [name, port] of router._getPortsInternal()) {
-    const ip = port.getIPAddress();
-    const mask = port.getSubnetMask();
-    if (!ip || !mask) continue;
-    if (!router.isRouteInterfaceUsable(name)) continue;
-    if (!ripCoversAddress(cfg.networks, ip)) continue;
-    summaryLine(ip);
-    lines.push(`${ip.networkAddress(mask).toString()}/${mask.toCIDR()}    directly connected, ${name}`);
-  }
-
-  for (const [key, info] of learned) {
-    const [netPart] = key.split('/');
-    try { summaryLine(new IPAddress(netPart)); } catch { /* keep the entry */ }
-    lines.push(`${key}`);
-    lines.push(`    [${info.metric}] via ${info.learnedFrom}, ` +
-      `${formatIosElapsed(info.age * 1_000)}${info.garbageCollect ? ', possibly down' : ''}`);
-  }
-  return lines.join('\n');
+  return ripDatabaseText({
+    networks: router.getRIPConfig().networks,
+    interfaces: [...router._getPortsInternal()].flatMap(([name, port]) => {
+      const ip = port.getIPAddress();
+      const mask = port.getSubnetMask();
+      return ip && mask && router.isRouteInterfaceUsable(name) ? [{ name, ip, mask }] : [];
+    }),
+    learned: router.getRIPRoutes(),
+    summarizes: autoSummary,
+  });
 }
-
-function classfulMaskOf(addr: IPAddress): SubnetMask {
-  const first = parseInt(addr.toString().split('.')[0], 10);
-  if (first < 128) return new SubnetMask('255.0.0.0');
-  if (first < 192) return new SubnetMask('255.255.0.0');
-  return new SubnetMask('255.255.255.0');
-}
-
-function ripCoversAddress(
-  networks: ReadonlyArray<{ network: IPAddress; mask: SubnetMask }>,
-  addr: IPAddress,
-): boolean {
-  return networks.some((n) =>
-    addr.networkAddress(n.mask).toString() === n.network.networkAddress(n.mask).toString());
-}
-
 
 /** `show ip bgp …` — honest state: no BGP process configured. */
 export function showBgpNotActive(): string {

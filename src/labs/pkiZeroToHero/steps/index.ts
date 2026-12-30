@@ -24,6 +24,6 @@ export const CHECKPOINT_LABS: readonly CheckpointLab[] = [
   { file: '26-cle-volee.json', through: 'ch26-retour' },
   { file: '33-routeurs.json', through: 'ch33-journal' },
   { file: '34-autorite-windows.json', through: 'ch34-verifier' },
-  { file: '37-renouvellement.json', through: 'ch37-ocsp' },
+  { file: '37-renouvellement.json', through: 'ch37-seuil' },
   { file: '43-nouvelle-emettrice.json', through: 'ch43-blanche-apres' },
 ];

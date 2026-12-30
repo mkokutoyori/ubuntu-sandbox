@@ -1,0 +1,17 @@
+# F1
+Dans une société en commandite, qui répond des dettes sur l'ensemble de ses biens ?
++ Le *general partner* | Il gère, et sa responsabilité est illimitée.
+- Les *limited partners* | Ils ne risquent que leur mise, en échange de quoi ils ne gèrent pas.
+- Personne, comme dans une société de capitaux | La commandite garde au moins un associé pleinement responsable.
+
+# F1
+Une entreprise gagne 200 avant impôt. L'impôt sur les sociétés est de 30 %, celui sur les dividendes de 20 %. Elle distribue tout. Quel est le taux d'imposition total ?
++ 44 % | 1 − 0,70 × 0,80.
+- 50 % | Les deux taux ne s'additionnent pas : le second porte sur ce qui reste.
+- 30 % | On a oublié l'impôt de l'actionnaire.
+
+# F2
+Pourquoi les actionnaires d'une entreprise très endettée peuvent-ils apprécier un projet très risqué ?
++ Leur gain est sans plafond, et leur perte limitée à leur mise. | Une grande partie de l'échec retombe sur les prêteurs.
+- Ils sont remboursés avant les prêteurs en cas d'échec. | C'est l'inverse : ils passent en dernier.
+- Ils reçoivent un intérêt fixe quel que soit le résultat. | C'est la situation du prêteur.

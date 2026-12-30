@@ -155,7 +155,7 @@ export class NistCurve {
     return excess > 0 ? value >> BigInt(excess) : value;
   }
 
-  nonce(privateScalar: bigint, messageHash: Uint8Array): bigint {
+  nonce(privateScalar: bigint, messageHash: Uint8Array, additionalData: Uint8Array = new Uint8Array(0)): bigint {
     const drbgHash = this.hash;
     const hm = (key: Uint8Array, ...parts: Uint8Array[]): Uint8Array => {
       const message = concatBytes(parts);
@@ -165,8 +165,8 @@ export class NistCurve {
     const h1 = bigToBytes(mod(this.bitsToInt(messageHash), this.order), this.fieldBytes);
     let v = new Uint8Array(drbgHash.digestSize).fill(1);
     let k = new Uint8Array(drbgHash.digestSize).fill(0);
-    k = hm(k, v, Uint8Array.from([0]), x, h1); v = hm(k, v);
-    k = hm(k, v, Uint8Array.from([1]), x, h1); v = hm(k, v);
+    k = hm(k, v, Uint8Array.from([0]), x, h1, additionalData); v = hm(k, v);
+    k = hm(k, v, Uint8Array.from([1]), x, h1, additionalData); v = hm(k, v);
     for (;;) {
       let stream = new Uint8Array(0);
       while (stream.length * 8 < this.orderBits) {
@@ -183,11 +183,11 @@ export class NistCurve {
     }
   }
 
-  signDigest(privateScalar: bigint, digest: Uint8Array): CurveSignature {
+  signDigest(privateScalar: bigint, digest: Uint8Array, additionalData?: Uint8Array): CurveSignature {
     const d = mod(privateScalar, this.order);
     const z = mod(this.bitsToInt(digest), this.order);
     for (;;) {
-      const k = this.nonce(d, digest);
+      const k = this.nonce(d, digest, additionalData);
       const point = this.toAffine(this.multiply(k, this.base));
       if (point === null) continue;
       const r = mod(point.x, this.order);

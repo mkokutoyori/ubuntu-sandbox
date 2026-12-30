@@ -1,0 +1,83 @@
+## Les titres adossés à des crédits immobiliers
+
+Vous avez acheté un titre remboursé par les crédits immobiliers de mille familles, à 5 %. Tout le monde paie. Un an plus tard, les banques prêtent à 3 %. En quelques mois, la moitié des familles renégocie : elles empruntent à 3 % et remboursent leur ancien crédit d'un coup. Vous récupérez votre argent, en entier. Et vous êtes mécontent, car vous ne pouvez plus le placer qu'à 3 %.
+
+Aucun défaut, aucune perte, et pourtant une mauvaise affaire. Ce risque est la particularité des titres immobiliers. Commençons par les crédits eux-mêmes.
+
+### Lire un crédit immobilier
+
+Une famille achète une maison de 300 000 euros en empruntant 240 000. Le prêteur calcule deux rapports.
+
+Le premier compare le prêt à la valeur du bien : 240 ÷ 300 = **{{= 80 ; 0}} %**. C'est le ***loan-to-value*** (LTV). S'il faut vendre la maison, il restera donc une marge de 20 %. Plus la LTV est basse, plus le prêteur est tranquille.
+
+Le second compare les mensualités de **toutes** les dettes au revenu mensuel de la famille. C'est le ***debt-to-income*** (DTI). Plus il est bas, plus la famille paiera facilement.
+
+Un bon dossier donne un crédit dit *prime*. Un dossier fragile, avec des rapports élevés, donne un crédit *subprime*. Dans certains pays, des organismes publics garantissent une partie de ces crédits ; aux États-Unis, on les appelle *agency*. Les autres sont *non-agency*.
+
+Enfin, que se passe-t-il si la vente de la maison ne suffit pas ? Si le prêt est **avec recours** (*recourse*), le prêteur peut réclamer le reste à la famille. S'il est sans recours, non. Dans ce cas, une famille dont la maison ne vaut plus que 180 000 euros pour une dette de 230 000 peut être tentée de rendre les clés.
+
+### Le titre le plus simple
+
+Un **titre hypothécaire** (*mortgage-backed security*, MBS) rassemble de nombreux crédits de ce genre. Dans sa forme la plus simple, le ***pass-through***, tout ce que paient les familles est transmis aux porteurs, chacun selon sa part : les intérêts, le capital, et les remboursements anticipés. On retire seulement des frais de gestion.
+
+Pour savoir à quelle vitesse l'argent revient, on mesure la part du capital remboursée **par anticipation** en un mois. C'est le ***single monthly mortality*** (SMM). Exprimée sur un an, elle s'appelle le ***conditional prepayment rate*** (CPR).
+
+Comment passer de l'une à l'autre ? Si 0,5 % disparaît chaque mois, il reste 99,5 % après un mois, 0,995² après deux, et 0,995¹² après un an. La part disparue est donc :
+
+$$ CPR = 1 - (1 - SMM)^{12} $$
+
+1 − 0,995¹² = **{{= (1-0.995**12)*100 ; 1}} %**.
+
+Une convention américaine décrit une évolution type. Une famille qui vient d'emménager ne déménage pas tout de suite. On suppose donc un CPR de 0,2 % le premier mois, 0,4 % le deuxième, et ainsi de suite jusqu'à **6 %** le trentième mois, puis stable. Ce rythme s'appelle **100 PSA**. Deux fois plus vite, c'est 200 PSA.
+
+Deux moyennes décrivent enfin l'ensemble des crédits : le taux moyen (**WAC**, *weighted average coupon*) et la durée restante moyenne (**WAM**, *weighted average maturity*).
+
+### Perdre dans les deux sens
+
+**Les taux baissent.** Les familles remboursent plus tôt. Votre titre se raccourcit, et vous devez replacer votre argent à un taux faible. C'est le risque de **contraction**.
+
+**Les taux montent.** Les familles gardent précieusement leur ancien crédit. Votre titre s'allonge. Vous êtes coincé avec un vieux taux, alors que vous aimeriez profiter des nouveaux. C'est le risque d'**extension**.
+
+Dans les deux cas, la situation tourne à votre désavantage. Vous reconnaissez l'obligation rachetable du chapitre 66 : les familles ont, comme l'émetteur, le droit de rembourser quand cela les arrange. La convexité est donc **négative** quand les taux sont bas. En échange, le rendement est plus élevé.
+
+### Répartir le risque de calendrier
+
+Peut-on en débarrasser au moins une partie des investisseurs ? Au chapitre précédent, on répartissait les **pertes** entre des tranches. On peut répartir le **calendrier** de la même façon. Le titre ainsi obtenu s'appelle une **CMO** (*collateralized mortgage obligation*).
+
+**Les tranches séquentielles** (*sequential pay*). Tout le capital remboursé va d'abord à la tranche A. Quand A est entièrement payée, on passe à B, puis à C. Un investisseur qui craint d'attendre trop longtemps choisit A : elle est protégée de l'**extension**. Un investisseur qui craint d'être remboursé trop tôt choisit C : elle est protégée de la **contraction**.
+
+**Les tranches à calendrier garanti.** Certains investisseurs veulent des dates presque sûres. On leur propose une tranche **PAC** (*planned amortization class*), qui suit un calendrier annoncé tant que les remboursements restent dans une certaine fourchette, par exemple entre 100 et 250 PSA. Mais les remboursements réels ne suivent aucun calendrier. Quelqu'un doit donc encaisser les écarts. C'est le rôle de la tranche **support** (*companion*). Si les familles remboursent beaucoup, elle reçoit le surplus. Si elles remboursent peu, elle attend. La première est calme parce que la seconde ne l'est pas, et la seconde demande un rendement bien plus élevé.
+
+D'autres découpages existent.
+
+- Une **Z-tranche** ne reçoit rien pendant longtemps ; ses intérêts s'ajoutent à son capital.
+- On peut séparer les intérêts (*interest-only*, IO) du capital (*principal-only*, PO). La PO, achetée à prix réduit, profite des remboursements rapides. L'IO en souffre : un crédit remboursé ne verse plus d'intérêts. Quand les taux montent, les familles gardent leur crédit et l'IO continue de recevoir des intérêts : c'est l'un des rares titres à taux fixe dont le prix peut monter avec les taux.
+- Un taux fixe peut être divisé en deux taux variables opposés, *floater* et *inverse floater* : quand l'un monte, l'autre baisse.
+
+::: remember
+Aucun de ces découpages ne fait disparaître le risque. Ils le donnent à celui qui accepte de le porter, contre un meilleur rendement.
+:::
+
+### Les bureaux et les centres commerciaux
+
+Un **CMBS** (*commercial mortgage-backed security*) rassemble des prêts qui financent des immeubles d'entreprise. Il n'y a plus mille familles, mais une vingtaine de gros prêts. Le départ d'un seul locataire important peut donc tout déséquilibrer.
+
+On ne regarde pas le salaire d'une personne, mais ce que rapporte **l'immeuble**. Prenons-en un qui encaisse 5,0 millions de loyers et paie 1,4 million de charges d'exploitation. Son revenu net est de 3,6 millions. Il doit 2,7 millions par an à la banque. Son ratio de couverture, le DSCR du chapitre 68, est de 3,6 ÷ 2,7 = **{{= 3.6/2.7 ; 2}}**. On calcule aussi sa LTV.
+
+Le remboursement anticipé y est beaucoup plus rare, car le contrat en protège l'investisseur (*call protection*). Il peut l'**interdire** pendant quelques années (*lockout*), prévoir une **pénalité** (*prepayment penalty*), dont une version compense exactement les intérêts perdus (*yield maintenance*), ou obliger l'emprunteur à **remplacer** l'immeuble par des titres d'État qui verseront les mêmes sommes (*defeasance*).
+
+En revanche, un autre risque apparaît. Ces prêts ne remboursent qu'une petite partie du capital en chemin. Le reste, énorme, est dû à la fin. Pour le payer, l'emprunteur compte réemprunter. Si les banques refusent, il ne peut pas rembourser à la date prévue, et l'on prolonge le prêt. C'est le **risque de ballon** (*balloon risk*), une autre forme du risque d'extension.
+
+### À l'examen
+
+{{drill:ch070}}
+
+::: summary
+- LTV = prêt ÷ valeur du bien. DTI = mensualités ÷ revenu. DSCR = revenu net ÷ service de la dette.
+- *Pass-through* : chacun reçoit sa part de tout ce que paient les emprunteurs.
+- Taux en baisse → remboursements anticipés → **contraction**. Taux en hausse → **extension**.
+- CPR = 1 − (1 − SMM)^12^. 100 PSA : hausse régulière jusqu'à 6 % au trentième mois.
+- **Séquentielles** : A protégée de l'extension, la dernière protégée de la contraction.
+- **PAC** : calendrier stable grâce à la tranche **support**, qui absorbe les écarts.
+- CMBS : peu de prêts, protection contre le remboursement anticipé, risque de ballon.
+:::

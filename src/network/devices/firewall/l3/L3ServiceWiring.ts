@@ -34,6 +34,8 @@ export interface L3ServiceHost {
   port(iface: string): Port | undefined;
   resolvedMac(ip: string, iface: string): MACAddress | undefined;
   runsRoutingDaemons(): boolean;
+  routesInterface(iface: string): boolean;
+  interfaceForwards(iface: string): boolean;
   emitFrame(iface: string, frame: EthernetFrame): void;
   emitArpAware(iface: string, packet: IPv4Packet, nextHop: IPAddress): void;
   ensureBfdSession(iface: string, neighborIp: string): void;
@@ -87,8 +89,10 @@ export function buildL3Services(host: L3ServiceHost): L3Services {
       bus: () => host.bus(),
       routes: () => host.vdomRoutes(vdom),
       connectedRoutes: () => host.interfaces().connectedRoutes().filter((route) => inVdom(route.iface)),
-      interfaceAddresses: () => routingPortFacts(host.interfaces(), (n) => host.port(n))
-        .filter((port) => inVdom(port.name)),
+      interfaceAddresses: () => routingPortFacts(host.interfaces(), (n) => host.port(n), (n) => host.interfaceForwards(n))
+        .filter((port) => inVdom(port.name) && host.routesInterface(port.name)),
+      routesInterface: (iface) => host.routesInterface(iface),
+      interfaceForwards: (iface) => host.interfaceForwards(iface),
       resolvedMac: (ip, iface) => host.resolvedMac(ip, iface),
       tcp: () => host.tcp(),
       egressToward: (ip) => {

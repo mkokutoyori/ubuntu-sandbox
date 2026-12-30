@@ -130,3 +130,32 @@ export function sampleCovariance(x: readonly number[], y: readonly number[]): nu
   const [mx, my] = [mean(x), mean(y)];
   return x.reduce((sum, value, index) => sum + (value - mx) * (y[index] - my), 0) / (x.length - 1);
 }
+
+export const npv = (rate: number, flows: readonly number[]): number => flows.reduce((sum, flow, period) => sum + flow / (1 + rate) ** period, 0);
+
+export const irr = (flows: readonly number[]): number => solve((rate) => npv(rate, flows), -0.99, 10);
+
+export const annuity = (rate: number, periods: number): number => (1 - (1 + rate) ** -periods) / rate;
+
+function studentDensity(x: number, degrees: number): number {
+  let ratio = degrees % 2 === 0 ? Math.SQRT1_2 / 2 : 1 / Math.PI;
+  for (let k = degrees % 2 === 0 ? 2 : 1; k < degrees; k += 2) ratio *= (k + 1) / Math.sqrt(k * (k + 2));
+  return ratio * (1 + x * x / degrees) ** (-(degrees + 1) / 2);
+}
+
+const INTEGRATION_STEPS = 2000;
+
+export function studentCdf(x: number, degrees: number): number {
+  const step = Math.abs(x) / INTEGRATION_STEPS;
+  let area = studentDensity(0, degrees) + studentDensity(x, degrees);
+  for (let i = 1; i < INTEGRATION_STEPS; i += 1) area += (i % 2 === 1 ? 4 : 2) * studentDensity(i * step, degrees);
+  return 0.5 + Math.sign(x) * area * step / 3;
+}
+
+export const studentQuantile = (probability: number, degrees: number): number => solve((x) => studentCdf(x, degrees) - probability, 0, 80);
+
+export const deviation = (values: readonly number[]): number => Math.sqrt(sampleVariance(values));
+
+export const correlation = (x: readonly number[], y: readonly number[]): number => sampleCovariance(x, y) / (deviation(x) * deviation(y));
+
+export const geometricMean = (returns: readonly number[]): number => returns.reduce((product, rate) => product * (1 + rate), 1) ** (1 / returns.length) - 1;

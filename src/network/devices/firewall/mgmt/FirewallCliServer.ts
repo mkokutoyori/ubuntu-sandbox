@@ -57,6 +57,7 @@ export interface ManagementCli {
   completions?(input: string): readonly string[];
   interactionPlanFor?(line: string, context?: InteractionPlanContext): CommandInteractionPlan | null;
   closesSession?(line: string): boolean;
+  subscribeOutput?(sink: (line: string) => void): () => void;
 }
 
 export interface ManagementDialect {
@@ -234,7 +235,7 @@ class FirewallSshServerContext implements ISshServerContext {
       getCompletions: cli.completions ? (line: string) => [...cli.completions!(line)] : undefined,
       subscribeAsyncOutput: (sink) => {
         if (disclaimer.awaiting()) queueMicrotask(() => sink(disclaimer.message()));
-        return () => undefined;
+        return cli.subscribeOutput?.(sink) ?? (() => undefined);
       },
       supportsInlineHelp: true,
       posixShell: false,
@@ -357,6 +358,7 @@ class FirewallTelnetServerContext implements ITelnetServerContext {
       },
       getPrompt: () => (disclaimer.awaiting() ? BANNER_ACCEPT_PROMPT : cli.getPrompt()),
       lastEndedSession: () => ended,
+      subscribeAsyncOutput: (sink) => cli.subscribeOutput?.(sink) ?? (() => undefined),
     };
   }
 

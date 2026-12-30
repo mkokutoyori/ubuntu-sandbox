@@ -1,0 +1,17 @@
+# Q9
+Un modèle prédit très bien les données qui ont servi à le construire, et très mal les nouvelles. De quoi souffre-t-il ?
++ De surapprentissage | Il a appris le bruit de l'échantillon comme s'il était un signal.
+- De sous-apprentissage | Un modèle trop simple serait mauvais partout, même sur ses données d'origine.
+- D'un manque de vitesse des données | La vitesse décrit le débit des données, pas la qualité de la généralisation.
+
+# Q9
+Un analyste regroupe 3 000 entreprises en familles, sans fournir aucune étiquette de départ. Quelle technique emploie-t-il ?
++ Un apprentissage non supervisé | Le regroupement (*clustering*) cherche une structure sans réponse connue.
+- Un apprentissage supervisé | Il demanderait des exemples déjà étiquetés.
+- Un apprentissage par renforcement | Il suppose un agent qui reçoit des récompenses.
+
+# Q9
+Laquelle de ces données est produite par les processus d'une entreprise (*exhaust data*) ?
++ Les tickets de caisse d'une chaîne de magasins | Ils sont un sous-produit de l'activité normale.
+- Les commentaires sur un réseau social | Ils viennent des personnes.
+- Les images d'un satellite | Elles viennent de capteurs.

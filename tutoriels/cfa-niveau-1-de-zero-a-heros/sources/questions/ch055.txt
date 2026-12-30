@@ -1,0 +1,17 @@
+# A10
+Les ventes d'une entreprise baissent de 5 %, et son EBIT de 20 %. Quel est son degré de levier opérationnel ?
++ 4,0 | 20 ÷ 5 : une forte part de coûts fixes.
+- 0,25 | Le rapport est inversé.
+- 15,0 | On a soustrait au lieu de diviser.
+
+# A10
+Malgré une hausse des matières premières, une entreprise garde sa marge brute et ses volumes. Que faut-il en conclure ?
++ Elle dispose d'un pouvoir de fixation des prix. | Elle a répercuté la hausse sans perdre de clients.
+- Elle a un fort levier opérationnel. | Le levier concerne les coûts fixes, pas la répercussion des prix.
+- Elle suit une stratégie de coûts bas. | Rien ne l'indique : une telle entreprise a souvent peu de marge pour augmenter ses prix.
+
+# A11
+Quel élément distingue le mieux un rapport *buy side* d'un rapport *sell side* ?
++ Il sert à une décision interne de portefeuille. | Il n'est pas diffusé, et dit aussi quelle taille de position prendre.
+- Il évite toute estimation de valeur. | Il en contient une, comme tout rapport d'analyse.
+- Il est distribué à tous les clients d'un courtier. | C'est la définition du rapport *sell side*.

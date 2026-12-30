@@ -24,40 +24,41 @@ root@srv-ac:~# tar czf - emettrice/emettrice.crt emettrice/private | base64 -w 6
 H4sIAAAAAAAAA1O0Kc7MLUkssuOqVipTsjLUUcpNzU1KLSpWsoquVsrNT0lVsjK2
 MNFRKs1MUbIy0FFKh9K5JZm5QDlDc0tLQ2MzAwNjIyNjHaWCxJIMJSul1NzUkpKi
 zORUfThLL7moRElHqaSyAKhLKS0zJxXIS87PK0nNKwEK6IKAk6u7p5+Cs2tQiKeb
-p7NjiCtYNCbP19PTuSLE2dkxuzDdsdzTyTHdM8jRLyCltMI8LMq70qAgtELfpCwi
-OS84udw5PdLTOz/KsyrLwNWx3Lc8xMXVB2iCY7a7o2Goq1OGr3NQjmeFR5VjilO6
-X5iTY76vW3ZUZUp4jkFieFhlVLBTNhC7JBkZZkaFVxgm5YZWeLg4JsbkQVT7+roa
-+JUlhXvlJHmElQJVBkeG+xUAVaWHZrmWe2Qk+/lmJZf7hjga+rqkl/u6OFaFg8Sq
-PMuBbghxNICLZjkF+AYWlzsHRrqEBQa6u5Z7uQNNSPN1MgC70zm9PDwoz8swMSKo
-ICrCK8fTPSgnJs/TFcnuEIRqx/Ly8EAjy5LI3LDilHDTHE/XsJKoiCCD5NycLKAb
-3XxDnIx8nRzdgb6oLHQP9jWxdEx3dXcKLnVycnTMdDTydHRyKXU088tOinAp9jYM
-LXd1CXassDTwrCrNzYyIMsjP8DB2zK0KTEyLySsuSMypKnbxzE4Lc0orjqgKzyvN
-KfAtC3TT9i8pK8nwMNEvdjJI9HbOzAlOLa8Ms/SM9AlP9E+qMrYMCA0JM8yKyUv3
-883JjEoKM/IqtUwMK690TvfydI4yzKsy83cyd3F2MgtxDAaFtkcQ0M1pFq7OLo7u
-joEe+kA3O/o6mgB9AfRziku5q5N+eSDQ755OGVmQ2PQINHF1Sw8MrTIq9PEuNg4p
-DzbM9ksr96vQTymNLCg3KPHzLPcoj3SJyQsLMshyckovd8t3DC1z8QtLqYhK9c8K
-SCkOcg2qsgzJcfEoMY9Iyi8PAqWm8kgnp8BQD8dAV1f/LEcTX5dIoBucnYuBrgp1
-c6pydM7ILMhP8Qgq98+0KEt2LynwyUVOI6Y5qe5uJcnuFTk+xl4ZkUY5QDHDSmB6
-CDbNSs4LLPcHugjonjQnl8By3yzH8nxns3Qfz8jCRA9gDLrkl/kYOxUlAtUipcnS
-qIiMjJi8pAin4qhgy0poGixJznItjTT2KvZ1zHd3dobENDDNujgaZTv6ukc6+wY6
-Oyf5ZVuk5BWZJAVkAWPT2CMrMDjVxNQ8OzQ70iczOMk02ChF38TUsyLDItnfzTIr
-1CAoJNEnSN/ZLDvDJL0s28IAZEpgUVBxRomhW2ZMXqBbRGlxkIVPYXJVdq5FYb5T
-YZqpfkZkWZF2mqO3WXmpC1CwNFjfws8sK80lvTIxMzCxrCA80DYmD5y5Xf1csGR4
-pVodWOFjYmJBqPAxNDIzMDTFUvgUFGWWJZak6iPKnZTMIiSziSvYDLEWbDCzEQVc
-dmolcQWcq59zUGRAiKuLQkCQZxjQ1wrerpGIos7Jw8Upwik9uzAjO9PdstwAmPgM
-yoOzHAtQxcrLgSnSM7+8wCDHI8fJJ9PV2TE93RFU1JVDIt8zydgl0NPLKdCx3CMw
-0ivSM8rTMTzUxcnRtdDJycm7xCPK3y0tr6rSzS/LMNIgqCIss9zJ0wNoQnliVUah
-vpNpuXZAZHpZZG5EkU+wcVaWkX5SoEtgioGZo2WgV26Er2NkgZtXsqNBuoeXYZm2
-QZCXa5lBgGVoQTbQDaahmQbOLsmF3iaZoWaV/pmOlk65LtmpQSaeSbkuFab5liH5
-kWn55ukhFqlVGdrJrmUVziEZ2fplga5OhRlmRTF5lYFeYfnaycVhplWF6bk+puH6
-OXn63hl5xgV+xmb6eVWmlmFp/olpBn4uIaZOoZFV4UnZTk5epelhKSkhlskmljF5
-OVXBGa76aZ6FVd65Xk7leRbGJc6pPo6B/gGF+b5h3lnueUVepmFZURZZ6eYBUUFF
-RqGBvtr56aahlcaV7trl6UgJFF+EkZacCCbVgoyixGJQysGVjkLzFIpTcxTSizKL
-FQryS4sUkjMSC0tTFXJTS3NSFVJKFXJK81KA+ZLK7spPLi4gPoVjS9fuHuAC3MnX
-HbkSghVTjuWuHk7uBuWJoOo9MDC9pCiwtLysPDnT0zvKMTC8ABifmWaJzqXpucHG
-yYVuhe5GQQGFzukR/h6hnu4ZwNaAs6NjUIBlWWKQeXhKsrZlkrNTaXm6d5hjbrKB
-uX9BYnlZTF5hqXZpgYe+pX+qe2ZSjouhSZm7pVO5voFBWZpxSoS7RbiFYahHVHh2
-eWVxskdBZFJIYKZjqqF3PlJKwBb/sbUAlowcJkUJAAA=
+p7NjiCtYNCbP19PTucLF2dkxOzfdsdzTyTHdM9DRwNvXpbTIINXbPbE0MjnCwiCi
+PCjL0dspPb0wIzvLPyAw0MWxysnXN7C4PCbPOTDSJSww0N213Ms9NMs1zdfJwN3R
+MNTVOb08PCjPyzAxIqggKsIrx9M9KMfT1a8sKdwrJ8kjrDQqxDXZ1ynfPSYPpNqx
+vDwk0MiyJDI3rDgl3DTH080rI9IopzQq2CnYN8Qx1a3coNKvyrHC1yW03N/FsdzX
+xS8RKFblm+VYAfSFSyBc1NfVosK5ytHLKd0vzMkxMsQxOyrYN8ii3APiTm8Xpyj3
+5LywghT3nJzk3ND0KPfQ9Jg8ZLuRVLsAVbskGRlmRoVXGCYBVQeFG+akeARVJob7
+AX0TWuHrEVnu6hjpEZPnnR/lWZVl4OwYGOnmbeLq6ujs6RKZ7uga6usdru2VamoS
+WmCWYZGc5OsRkWjmZ5Tjnmpe6OWfr+2XXmSUmZLhDQzJiJyqMpeMDB83I6/kQMu0
+4uSS8sqKAr/UykDLVFMzy5TC1Ihyv0y3sJTwMLPc4HAfryr/zGLtsMRyxxCjAOPA
+mDyfqtIgM/NQQ6PsIGcXU33vVEOLwLLiiJR8E49iX0+PAl8nT1DcpLiWuzrplwd6
++jpGOjmmWQDd7Fjukh7pEpMXFmQQ4Bjooe/kCIzjdHd3aGymuKQHhjs5BbpaZrgn
+lVSEhBjlOuWaFmU6+QQl6vsVG3pUhjimgUI8Js8j2NfV3cUxPN0p2DXNpMQgLaQ0
+wMnSLN3TvyjH2CfMwC07OzTZxckdmJqKnNJd3ZwCk4GWBZr5uqSX+6VHegJDsjwS
+aFWoh6+jt7t3boZBioejmU+lZXmiUXZpJFI8+eSGmUSGG5YnuYeWJee6ZSWCxCI8
+genBJ9evMsXF0RzkIo8gC1c/F8dKXxfndJ9Cx+KMzIJ8YAyW+2dalCW7lxQA1SLS
+ZLBpTqq7W0lMXrJ7RY6PMSwNGlb6BptmJeeWlzsDXQiNaWCa9XVJBIZcVLpnhaNv
+cWplSlF4RVams7tJlFFMnrZ3VHqYV1Jufq5/SIBxSnmAU75PuGeZSWFevnOgW45j
+QKmBu0FosX5gZGRKaGlYmQXIFH/XDLOAQAO/guCQmLzU0owir3CfkuCAkhLPyohk
+v8QiN/+iknRD/YxQt5BKs6q07Con91SvUE/XpAiLghDPnMpM13Rb25g8cOYG+hpL
+hleq1YEVPiYmFoQKH0MjMwNDUyyFT0FRZlliSao+otxJySxCMpu4gs0Qa8EGMxtR
+wGWnVhJXwLn6OQdFBoS4uigEBHmGAX2t4O0aiSjqnDxcnCKc0rOBxVimu2W5ATCZ
+GZQHZzkWoIqVl3s4Bnp6+qVF5vqXuPqEBTo7pqc7Ak1wLHd3di50D/ZMMnYJ9PRy
+AkY+sKDwivSM8nQMD3VxcnQtdAKCYvPcquCyjPKI1NyMNJ/izDDzPEMnTw+gCUnB
+xpHe+u4GJsluxgaRHgba3gX6kWk5rs5hJgbabrl++c7+vhE5Rl6WKckVuZWZFfn+
+LsFhyVGRhqWhRuGOScExeaFeFSaFISmJoYVuxvrZTt6hocB04O1qWRRh5lvp4ebq
+7OeR5hISnBiR4lMYkZbm5BMVXpps7m1ikuJWqh/sAkzajsa5Jr5OwZY+Kdk52rmJ
+2SZJAcBiJ9jN1bXI0knbLaggudigNLAirTzDpCrS39ckU1s7ybzC3cQo0tvIP9gX
+VORXehhEhZuHpHqGAzOfd0qIj4lrapqLd2RlTpWvp1NklX+qd3Ked4Fvprd2YFBS
+eHGAdo6Pmam+obZhhLO3hz9SAsUXYaQlJ0MjU0szfEm1IKMosRiUcnClo9A8heLU
+HIX0osxihYL80iKF5IzEwtJUhdzU0pxUhZRShZzSvJRM0t1FIAvlJxcXEJ/CsaVr
+dw/HdFdHXydfd6dKYOr0NbEE8iEpFcQud/VwcjcoTwRV74GB6aXFmdnm3mGegen6
+ZYaJkcBU6ZRZHJDikWxaYOhsoW/iYxDoGFIQlZziE5YSnBHk6Ofs6BicHlxcFR5k
+4BIWlVLgVR6ca5hlWhEeYFZmUO6TlBSTV+Zd4eTiVZwWGegc5Bwc5pgRme+f7Bvq
+ph9ZlWdgUeockOHr6RIV5JFkGhSsre9fWOns5JFeZAzUCU8J2OI/thYAwXmUv0UJ
+AAA=
 ```
 
 Elle est partie sur un disque partagé, que tout le monde pouvait lire. Que contient-elle ? La clé de l'émettrice E1, chiffrée. Et `phrase`, le fichier d'à côté.
@@ -70,40 +71,41 @@ root@pc-faussaire:~/butin# base64 -d <<'FIN' | tar xzf -
 H4sIAAAAAAAAA1O0Kc7MLUkssuOqVipTsjLUUcpNzU1KLSpWsoquVsrNT0lVsjK2
 MNFRKs1MUbIy0FFKh9K5JZm5QDlDc0tLQ2MzAwNjIyNjHaWCxJIMJSul1NzUkpKi
 zORUfThLL7moRElHqaSyAKhLKS0zJxXIS87PK0nNKwEK6IKAk6u7p5+Cs2tQiKeb
-p7NjiCtYNCbP19PTuSLE2dkxuzDdsdzTyTHdM8jRLyCltMI8LMq70qAgtELfpCwi
-OS84udw5PdLTOz/KsyrLwNWx3Lc8xMXVB2iCY7a7o2Goq1OGr3NQjmeFR5VjilO6
-X5iTY76vW3ZUZUp4jkFieFhlVLBTNhC7JBkZZkaFVxgm5YZWeLg4JsbkQVT7+roa
-+JUlhXvlJHmElQJVBkeG+xUAVaWHZrmWe2Qk+/lmJZf7hjga+rqkl/u6OFaFg8Sq
-PMuBbghxNICLZjkF+AYWlzsHRrqEBQa6u5Z7uQNNSPN1MgC70zm9PDwoz8swMSKo
-ICrCK8fTPSgnJs/TFcnuEIRqx/Ly8EAjy5LI3LDilHDTHE/XsJKoiCCD5NycLKAb
-3XxDnIx8nRzdgb6oLHQP9jWxdEx3dXcKLnVycnTMdDTydHRyKXU088tOinAp9jYM
-LXd1CXassDTwrCrNzYyIMsjP8DB2zK0KTEyLySsuSMypKnbxzE4Lc0orjqgKzyvN
-KfAtC3TT9i8pK8nwMNEvdjJI9HbOzAlOLa8Ms/SM9AlP9E+qMrYMCA0JM8yKyUv3
-883JjEoKM/IqtUwMK690TvfydI4yzKsy83cyd3F2MgtxDAaFtkcQ0M1pFq7OLo7u
-joEe+kA3O/o6mgB9AfRziku5q5N+eSDQ755OGVmQ2PQINHF1Sw8MrTIq9PEuNg4p
-DzbM9ksr96vQTymNLCg3KPHzLPcoj3SJyQsLMshyckovd8t3DC1z8QtLqYhK9c8K
-SCkOcg2qsgzJcfEoMY9Iyi8PAqWm8kgnp8BQD8dAV1f/LEcTX5dIoBucnYuBrgp1
-c6pydM7ILMhP8Qgq98+0KEt2LynwyUVOI6Y5qe5uJcnuFTk+xl4ZkUY5QDHDSmB6
-CDbNSs4LLPcHugjonjQnl8By3yzH8nxns3Qfz8jCRA9gDLrkl/kYOxUlAtUipcnS
-qIiMjJi8pAin4qhgy0poGixJznItjTT2KvZ1zHd3dobENDDNujgaZTv6ukc6+wY6
-Oyf5ZVuk5BWZJAVkAWPT2CMrMDjVxNQ8OzQ70iczOMk02ChF38TUsyLDItnfzTIr
-1CAoJNEnSN/ZLDvDJL0s28IAZEpgUVBxRomhW2ZMXqBbRGlxkIVPYXJVdq5FYb5T
-YZqpfkZkWZF2mqO3WXmpC1CwNFjfws8sK80lvTIxMzCxrCA80DYmD5y5Xf1csGR4
-pVodWOFjYmJBqPAxNDIzMDTFUvgUFGWWJZak6iPKnZTMIiSziSvYDLEWbDCzEQVc
-dmolcQWcq59zUGRAiKuLQkCQZxjQ1wrerpGIos7Jw8Upwik9uzAjO9PdstwAmPgM
-yoOzHAtQxcrLgSnSM7+8wCDHI8fJJ9PV2TE93RFU1JVDIt8zydgl0NPLKdCx3CMw
-0ivSM8rTMTzUxcnRtdDJycm7xCPK3y0tr6rSzS/LMNIgqCIss9zJ0wNoQnliVUah
-vpNpuXZAZHpZZG5EkU+wcVaWkX5SoEtgioGZo2WgV26Er2NkgZtXsqNBuoeXYZm2
-QZCXa5lBgGVoQTbQDaahmQbOLsmF3iaZoWaV/pmOlk65LtmpQSaeSbkuFab5liH5
-kWn55ukhFqlVGdrJrmUVziEZ2fplga5OhRlmRTF5lYFeYfnaycVhplWF6bk+puH6
-OXn63hl5xgV+xmb6eVWmlmFp/olpBn4uIaZOoZFV4UnZTk5epelhKSkhlskmljF5
-OVXBGa76aZ6FVd65Xk7leRbGJc6pPo6B/gGF+b5h3lnueUVepmFZURZZ6eYBUUFF
-RqGBvtr56aahlcaV7trl6UgJFF+EkZacCCbVgoyixGJQysGVjkLzFIpTcxTSizKL
-FQryS4sUkjMSC0tTFXJTS3NSFVJKFXJK81KA+ZLK7spPLi4gPoVjS9fuHuAC3MnX
-HbkSghVTjuWuHk7uBuWJoOo9MDC9pCiwtLysPDnT0zvKMTC8ABifmWaJzqXpucHG
-yYVuhe5GQQGFzukR/h6hnu4ZwNaAs6NjUIBlWWKQeXhKsrZlkrNTaXm6d5hjbrKB
-uX9BYnlZTF5hqXZpgYe+pX+qe2ZSjouhSZm7pVO5voFBWZpxSoS7RbiFYahHVHh2
-eWVxskdBZFJIYKZjqqF3PlJKwBb/sbUAlowcJkUJAAA=
+p7NjiCtYNCbP19PTucLF2dkxOzfdsdzTyTHdM9DRwNvXpbTIINXbPbE0MjnCwiCi
+PCjL0dspPb0wIzvLPyAw0MWxysnXN7C4PCbPOTDSJSww0N213Ms9NMs1zdfJwN3R
+MNTVOb08PCjPyzAxIqggKsIrx9M9KMfT1a8sKdwrJ8kjrDQqxDXZ1ynfPSYPpNqx
+vDwk0MiyJDI3rDgl3DTH080rI9IopzQq2CnYN8Qx1a3coNKvyrHC1yW03N/FsdzX
+xS8RKFblm+VYAfSFSyBc1NfVosK5ytHLKd0vzMkxMsQxOyrYN8ii3APiTm8Xpyj3
+5LywghT3nJzk3ND0KPfQ9Jg8ZLuRVLsAVbskGRlmRoVXGCYBVQeFG+akeARVJob7
+AX0TWuHrEVnu6hjpEZPnnR/lWZVl4OwYGOnmbeLq6ujs6RKZ7uga6usdru2VamoS
+WmCWYZGc5OsRkWjmZ5Tjnmpe6OWfr+2XXmSUmZLhDQzJiJyqMpeMDB83I6/kQMu0
+4uSS8sqKAr/UykDLVFMzy5TC1Ihyv0y3sJTwMLPc4HAfryr/zGLtsMRyxxCjAOPA
+mDyfqtIgM/NQQ6PsIGcXU33vVEOLwLLiiJR8E49iX0+PAl8nT1DcpLiWuzrplwd6
++jpGOjmmWQDd7Fjukh7pEpMXFmQQ4Bjooe/kCIzjdHd3aGymuKQHhjs5BbpaZrgn
+lVSEhBjlOuWaFmU6+QQl6vsVG3pUhjimgUI8Js8j2NfV3cUxPN0p2DXNpMQgLaQ0
+wMnSLN3TvyjH2CfMwC07OzTZxckdmJqKnNJd3ZwCk4GWBZr5uqSX+6VHegJDsjwS
+aFWoh6+jt7t3boZBioejmU+lZXmiUXZpJFI8+eSGmUSGG5YnuYeWJee6ZSWCxCI8
+genBJ9evMsXF0RzkIo8gC1c/F8dKXxfndJ9Cx+KMzIJ8YAyW+2dalCW7lxQA1SLS
+ZLBpTqq7W0lMXrJ7RY6PMSwNGlb6BptmJeeWlzsDXQiNaWCa9XVJBIZcVLpnhaNv
+cWplSlF4RVams7tJlFFMnrZ3VHqYV1Jufq5/SIBxSnmAU75PuGeZSWFevnOgW45j
+QKmBu0FosX5gZGRKaGlYmQXIFH/XDLOAQAO/guCQmLzU0owir3CfkuCAkhLPyohk
+v8QiN/+iknRD/YxQt5BKs6q07Con91SvUE/XpAiLghDPnMpM13Rb25g8cOYG+hpL
+hleq1YEVPiYmFoQKH0MjMwNDUyyFT0FRZlliSao+otxJySxCMpu4gs0Qa8EGMxtR
+wGWnVhJXwLn6OQdFBoS4uigEBHmGAX2t4O0aiSjqnDxcnCKc0rOBxVimu2W5ATCZ
+GZQHZzkWoIqVl3s4Bnp6+qVF5vqXuPqEBTo7pqc7Ak1wLHd3di50D/ZMMnYJ9PRy
+AkY+sKDwivSM8nQMD3VxcnQtdAKCYvPcquCyjPKI1NyMNJ/izDDzPEMnTw+gCUnB
+xpHe+u4GJsluxgaRHgba3gX6kWk5rs5hJgbabrl++c7+vhE5Rl6WKckVuZWZFfn+
+LsFhyVGRhqWhRuGOScExeaFeFSaFISmJoYVuxvrZTt6hocB04O1qWRRh5lvp4ebq
+7OeR5hISnBiR4lMYkZbm5BMVXpps7m1ikuJWqh/sAkzajsa5Jr5OwZY+Kdk52rmJ
+2SZJAcBiJ9jN1bXI0knbLaggudigNLAirTzDpCrS39ckU1s7ybzC3cQo0tvIP9gX
+VORXehhEhZuHpHqGAzOfd0qIj4lrapqLd2RlTpWvp1NklX+qd3Ked4Fvprd2YFBS
+eHGAdo6Pmam+obZhhLO3hz9SAsUXYaQlJ0MjU0szfEm1IKMosRiUcnClo9A8heLU
+HIX0osxihYL80iKF5IzEwtJUhdzU0pxUhZRShZzSvJRM0t1FIAvlJxcXEJ/CsaVr
+dw/HdFdHXydfd6dKYOr0NbEE8iEpFcQud/VwcjcoTwRV74GB6aXFmdnm3mGegen6
+ZYaJkcBU6ZRZHJDikWxaYOhsoW/iYxDoGFIQlZziE5YSnBHk6Ofs6BicHlxcFR5k
+4BIWlVLgVR6ca5hlWhEeYFZmUO6TlBSTV+Zd4eTiVZwWGegc5Bwc5pgRme+f7Bvq
+ph9ZlWdgUeockOHr6RIV5JFkGhSsre9fWOns5JFeZAzUCU8J2OI/thYAwXmUv0UJ
+AAA=
 FIN
 root@pc-faussaire:~/butin# ls emettrice/private
 emettrice.key  ocsp.key  phrase
@@ -134,25 +136,25 @@ Demandez à la cliente le certificat qu'elle a reçu :
 
 ```console
 root@pc-client:~/achats# openssl s_client -connect 203.0.113.66:443 -servername boutique.combelune.example < /dev/null 2> /dev/null | openssl x509 -noout -serial -issuer -startdate | tee /root/suspect.txt
-serial=2422F7C2CC0538391D2AA494C4BDB2A2613AC68E
+serial=1F8DE8FC46F7F436B150B4F24F25C4580319BF52
 issuer=C = FR, O = Fruitiere de Combelune, CN = Combelune Emettrice E1
-notBefore=Jan  5 17:07:27 2027 GMT
+notBefore=Jan  5 17:07:29 2027 GMT
 ```
 
 Émis par **notre** E1. Regardons si nous l'avons signé :
 
 ```console
 root@srv-ac:~# cd /root/emettrice
-root@srv-ac:~/emettrice# grep -c 2422F7C2CC0538391D2AA494C4BDB2A2613AC68E index.txt
+root@srv-ac:~/emettrice# grep -c 1F8DE8FC46F7F436B150B4F24F25C4580319BF52 index.txt
 0
-root@srv-ac:~/emettrice# openssl ocsp -issuer emettrice.crt -CAfile chaine.pem -serial 0x2422F7C2CC0538391D2AA494C4BDB2A2613AC68E -url http://ocsp.combelune.example/ 2> /dev/null | head -n 1
-0x2422F7C2CC0538391D2AA494C4BDB2A2613AC68E: unknown
+root@srv-ac:~/emettrice# openssl ocsp -issuer emettrice.crt -CAfile chaine.pem -serial 0x1F8DE8FC46F7F436B150B4F24F25C4580319BF52 -url http://ocsp.combelune.example/ 2> /dev/null | head -n 1
+0x1F8DE8FC46F7F436B150B4F24F25C4580319BF52: unknown
 ```
 
 Zéro ligne dans le registre. Et le répondeur OCSP dit `unknown` : il ne connaît pas ce numéro.
 
 ::: remember
-Un certificat signé par votre clé et **absent de votre registre** : une seule explication, quelqu'un d'autre a la clé. Ce n'est pas un incident sur un certificat. C'est la fin d'une autorité.
+Un certificat signé par votre clé et **absent de votre registre** : deux explications seulement. Ou bien l'un de vous a signé en contournant le registre, avec `openssl x509 -req`, comme nous l'avons fait au chapitre 28 : une question posée à voix haute suffit à le savoir. Ou bien quelqu'un d'autre a la clé. Ici, le site vend du faux fromage, et personne n'a rien signé. Ce n'est plus un incident sur un certificat. C'est la fin d'une autorité.
 :::
 
 ::: question
@@ -214,11 +216,11 @@ root@srv-ac:~/emettrice2# cat emettrice.csr
 -----BEGIN CERTIFICATE REQUEST-----
 MIIBRjCBzgIBADBPMQswCQYDVQQGEwJGUjEfMB0GA1UECgwWRnJ1aXRpZXJlIGRl
 IENvbWJlbHVuZTEfMB0GA1UEAwwWQ29tYmVsdW5lIEVtZXR0cmljZSBFMjB2MBAG
-ByqGSM49AgEGBSuBBAAiA2IABJAF8nOXiIsy+mKspn/Go0b5vKni0QMquS5Or+dv
-xXnep+q4YVhhPVJjhPg732YMd/R1KlrUyMbMvSojkhL+p/m1j2QS/mPS01CPk751
-v9u230cy3o1jM1O/+o46cXOoVqAAMAoGCCqGSM49BAMDA2cAMGQCMDXBlCMMfQTD
-5l+g9jJF/a3CKI6ZF1U6um6keB028buao555kRa5EBuIhWCYLmMT9QIwdbvLSQFU
-0zVIXkCPK2hUSgMgZBf/+41noA/74o+HGgCiChQ5AcQbUrldoLRyu1Vg
+ByqGSM49AgEGBSuBBAAiA2IABP9QLDywTvY7Rw7Ihcz1e63xMcA+L2t8pdnk7BSb
+5M4TpD5D4qFMrDjfIbiOLiIP3gNgidFEOmgfrCEuMfQuAZ7TlV5R1VYJHoOZaXDO
+oWp9CL0rzk0GgOshWBu4nJHY76AAMAoGCCqGSM49BAMDA2cAMGQCMGVrBCKe/U/t
+fbUKeUPUhnIkJlbDO2ieI7tdPmkF57VBH0g4EKp6pEmwWv5L1ePlLAIwZDDtgGPm
+IUm7KagLuSIFqyEXWkV8qt9+UaS6/BdyGGISTFthVrByyMpmb3WtyuIJ
 -----END CERTIFICATE REQUEST-----
 ```
 
@@ -234,15 +236,15 @@ root@ac-racine:~/racine# cat > e2.csr <<'FIN'
 -----BEGIN CERTIFICATE REQUEST-----
 MIIBRjCBzgIBADBPMQswCQYDVQQGEwJGUjEfMB0GA1UECgwWRnJ1aXRpZXJlIGRl
 IENvbWJlbHVuZTEfMB0GA1UEAwwWQ29tYmVsdW5lIEVtZXR0cmljZSBFMjB2MBAG
-ByqGSM49AgEGBSuBBAAiA2IABJAF8nOXiIsy+mKspn/Go0b5vKni0QMquS5Or+dv
-xXnep+q4YVhhPVJjhPg732YMd/R1KlrUyMbMvSojkhL+p/m1j2QS/mPS01CPk751
-v9u230cy3o1jM1O/+o46cXOoVqAAMAoGCCqGSM49BAMDA2cAMGQCMDXBlCMMfQTD
-5l+g9jJF/a3CKI6ZF1U6um6keB028buao555kRa5EBuIhWCYLmMT9QIwdbvLSQFU
-0zVIXkCPK2hUSgMgZBf/+41noA/74o+HGgCiChQ5AcQbUrldoLRyu1Vg
+ByqGSM49AgEGBSuBBAAiA2IABP9QLDywTvY7Rw7Ihcz1e63xMcA+L2t8pdnk7BSb
+5M4TpD5D4qFMrDjfIbiOLiIP3gNgidFEOmgfrCEuMfQuAZ7TlV5R1VYJHoOZaXDO
+oWp9CL0rzk0GgOshWBu4nJHY76AAMAoGCCqGSM49BAMDA2cAMGQCMGVrBCKe/U/t
+fbUKeUPUhnIkJlbDO2ieI7tdPmkF57VBH0g4EKp6pEmwWv5L1ePlLAIwZDDtgGPm
+IUm7KagLuSIFqyEXWkV8qt9+UaS6/BdyGGISTFthVrByyMpmb3WtyuIJ
 -----END CERTIFICATE REQUEST-----
 FIN
 root@ac-racine:~/racine# openssl req -in e2.csr -noout -pubkey | openssl dgst -sha256
-SHA2-256(stdin)= db7196483fcfafd87d537efaef5ab800a3b005712ecf25abb78d8e55f1ba1e74
+SHA2-256(stdin)= 6478c8ca528640f0c2292d38985451495920b76ec16d2b5e2460e8c7f4df2c47
 root@ac-racine:~/racine# openssl ca -config racine.cnf -extensions v3_emettrice -days 1825 -in e2.csr -out e2.crt -notext -batch
 Using configuration from racine.cnf
 Enter pass phrase for /root/racine/private/racine.key:
@@ -252,7 +254,7 @@ The Subject's Distinguished Name is as follows
 countryName           :PRINTABLE:'FR'
 organizationName      :ASN.1 12:'Fruitiere de Combelune'
 commonName            :ASN.1 12:'Combelune Emettrice E2'
-Certificate is to be certified until Jan  4 17:07:27 2032 GMT (1825 days)
+Certificate is to be certified until Jan  4 17:07:29 2032 GMT (1825 days)
 
 Write out database with 1 new entries
 Database updated
@@ -264,7 +266,7 @@ Et maintenant le geste que l'on espère ne jamais faire :
 root@ac-racine:~/racine# openssl ca -config racine.cnf -revoke emettrice.crt -crl_reason CACompromise
 Using configuration from racine.cnf
 Enter pass phrase for /root/racine/private/racine.key:
-Revoking Certificate D3DDBB1ED564ACB4A54C7FE2F5DC9D27.
+Revoking Certificate 03428C0EEAF478A19AB98717F345F046.
 Database updated
 ```
 
@@ -274,8 +276,8 @@ Using configuration from racine.cnf
 Enter pass phrase for /root/racine/private/racine.key:
 root@ac-racine:~/racine# openssl crl -in racine.crl -noout -text | grep -A 5 "Revoked Certificates"
 Revoked Certificates:
-    Serial Number: 00D3DDBB1ED564ACB4A54C7FE2F5DC9D27
-        Revocation Date: Jan  5 17:07:27 2027 GMT
+    Serial Number: 03428C0EEAF478A19AB98717F345F046
+        Revocation Date: Jan  5 17:07:29 2027 GMT
         CRL entry extensions:
             X509v3 CRL Reason Code:
                 CA Compromise
@@ -294,7 +296,7 @@ root@ac-racine:~/racine# cd /root/racine2
 root@ac-racine:~/racine2# openssl ca -config racine.cnf -revoke e1-par-r2.crt -crl_reason CACompromise
 Using configuration from racine.cnf
 Enter pass phrase for /root/racine2/private/racine.key:
-Revoking Certificate C0C2A62EB6302FFB763F749AECD77E5E.
+Revoking Certificate B0CA344BDE3D85DCA52FC07692614415.
 Database updated
 ```
 
@@ -313,39 +315,39 @@ On remonte de la cave avec trois fichiers, tous publics :
 ```console
 root@ac-racine:~/racine2# cat /root/racine/e2.crt /root/racine/racine.crl racine.crl
 -----BEGIN CERTIFICATE-----
-MIICwzCCAkqgAwIBAgIRANPdux7VZKy0pUx/4vXcnSowCgYIKoZIzj0EAwMwTDEL
-MAkGA1UEBhMCRlIxHzAdBgNVBAoMFkZydWl0aWVyZSBkZSBDb21iZWx1bmUxHDAa
-BgNVBAMME0NvbWJlbHVuZSBSYWNpbmUgUjEwHhcNMjcwMTA1MTcwNzI3WhcNMzIw
-MTA0MTcwNzI3WjBPMQswCQYDVQQGEwJGUjEfMB0GA1UECgwWRnJ1aXRpZXJlIGRl
-IENvbWJlbHVuZTEfMB0GA1UEAwwWQ29tYmVsdW5lIEVtZXR0cmljZSBFMjB2MBAG
-ByqGSM49AgEGBSuBBAAiA2IABJAF8nOXiIsy+mKspn/Go0b5vKni0QMquS5Or+dv
-xXnep+q4YVhhPVJjhPg732YMd/R1KlrUyMbMvSojkhL+p/m1j2QS/mPS01CPk751
-v9u230cy3o1jM1O/+o46cXOoVqOB7DCB6TASBgNVHRMBAf8ECDAGAQH/AgEAMA4G
-A1UdDwEB/wQEAwIBhjAdBgNVHQ4EFgQUhYC1zME2VE3j5dLLVPTJb8mJ9/0wHwYD
-VR0jBBgwFoAUvDNVdxZeOjPdsRERz9TlDHt7XbowRgYIKwYBBQUHAQEEOjA4MDYG
-CCsGAQUFBzAChipodHRwOi8vcGtpLmNvbWJlbHVuZS5leGFtcGxlL3JhY2luZS1y
-MS5jcnQwOwYDVR0fBDQwMjAwoC6gLIYqaHR0cDovL3BraS5jb21iZWx1bmUuZXhh
-bXBsZS9yYWNpbmUtcjEuY3JsMAoGCCqGSM49BAMDA2cAMGQCMHqvU1ITP0yyUeh9
-xrF68VrUi49vQHQV+WaxGzNJrPm/JDcA3P3itvoAe5xFbkvd8AIwNe9oTglD3coM
-0CH3dBplVw2kTWFXCChyiECRaaEfXYsD/g0NboynYQOU0rFm8uQO
+MIICwjCCAkmgAwIBAgIQA0KMDur0eKGauYcX80XwSTAKBggqhkjOPQQDAzBMMQsw
+CQYDVQQGEwJGUjEfMB0GA1UECgwWRnJ1aXRpZXJlIGRlIENvbWJlbHVuZTEcMBoG
+A1UEAwwTQ29tYmVsdW5lIFJhY2luZSBSMTAeFw0yNzAxMDUxNzA3MjlaFw0zMjAx
+MDQxNzA3MjlaME8xCzAJBgNVBAYTAkZSMR8wHQYDVQQKDBZGcnVpdGllcmUgZGUg
+Q29tYmVsdW5lMR8wHQYDVQQDDBZDb21iZWx1bmUgRW1ldHRyaWNlIEUyMHYwEAYH
+KoZIzj0CAQYFK4EEACIDYgAE/1AsPLBO9jtHDsiFzPV7rfExwD4va3yl2eTsFJvk
+zhOkPkPioUysON8huI4uIg/eA2CJ0UQ6aB+sIS4x9C4BntOVXlHVVgkeg5lpcM6h
+an0IvSvOTQaA6yFYG7ickdjvo4HsMIHpMBIGA1UdEwEB/wQIMAYBAf8CAQAwDgYD
+VR0PAQH/BAQDAgGGMB0GA1UdDgQWBBQC70qGdGiwWbm8jb+DrAqsnWXFODAfBgNV
+HSMEGDAWgBSEf4t0fTuPB96gIOrl3LV0FkkUcDBGBggrBgEFBQcBAQQ6MDgwNgYI
+KwYBBQUHMAKGKmh0dHA6Ly9wa2kuY29tYmVsdW5lLmV4YW1wbGUvcmFjaW5lLXIx
+LmNydDA7BgNVHR8ENDAyMDCgLqAshipodHRwOi8vcGtpLmNvbWJlbHVuZS5leGFt
+cGxlL3JhY2luZS1yMS5jcmwwCgYIKoZIzj0EAwMDZwAwZAIwRfsdmTrmeDvo1HOj
+qvMoBJT5JafvyHRpNHvQl5hjyDIc80QD31AHg+1PkYJh1iTyAjAk6XHYUAGtXLqn
+/nb/LWRBsYA/uikL5ulazDLUS8IzokjRjW1cFFHgsa3Ri6E9BdE=
 -----END CERTIFICATE-----
 -----BEGIN X509 CRL-----
-MIIBNzCBvwIBATAKBggqhkjOPQQDAzBMMQswCQYDVQQGEwJGUjEfMB0GA1UECgwW
+MIIBNzCBvgIBATAKBggqhkjOPQQDAzBMMQswCQYDVQQGEwJGUjEfMB0GA1UECgwW
 RnJ1aXRpZXJlIGRlIENvbWJlbHVuZTEcMBoGA1UEAwwTQ29tYmVsdW5lIFJhY2lu
-ZSBSMRcNMjcwMTA1MTcwNzI3WhcNMjcwNzA0MTcwNzI3WjAyMDACEQDT3bse1WSs
-tKVMf+L13J0nFw0yNzAxMDUxNzA3MjdaMAwwCgYDVR0VBAMKAQKgDjAMMAoGA1Ud
-FAQDAgECMAoGCCqGSM49BAMDA2cAMGQCMCBBIWot0Cx7jUufXGHxTMEOVz9BU2OR
-AKjheGb8biotLj8H+pR8TEkcpmXhUwLL7gIwMQYkTWdkBmL4DFW4/YGHdRyrYiEH
-8fQbaOSs3FHXoFFAChkmIzne7nfXwDJH6e8l
+ZSBSMRcNMjcwMTA1MTcwNzI5WhcNMjcwNzA0MTcwNzI5WjAxMC8CEANCjA7q9Hih
+mrmHF/NF8EYXDTI3MDEwNTE3MDcyOVowDDAKBgNVHRUEAwoBAqAOMAwwCgYDVR0U
+BAMCAQIwCgYIKoZIzj0EAwMDaAAwZQIxAOwYJmvxZxeAGw1Vk+mqzhyeh47beDev
+EoOq6U4tx35cBcBSJgPLTFgXWAZ4XOoorwIwUWBK86XJNIw1nBjAmHu5GwFmqRa8
+FNSCXbNDg6W8Ipe/ktI6R7wawOkH9tvgxkgA
 -----END X509 CRL-----
 -----BEGIN X509 CRL-----
-MIIBODCBvwIBATAKBggqhkjOPQQDAzBMMQswCQYDVQQGEwJGUjEfMB0GA1UECgwW
+MIIBOTCBvwIBATAKBggqhkjOPQQDAzBMMQswCQYDVQQGEwJGUjEfMB0GA1UECgwW
 RnJ1aXRpZXJlIGRlIENvbWJlbHVuZTEcMBoGA1UEAwwTQ29tYmVsdW5lIFJhY2lu
-ZSBSMhcNMjcwMTA1MTcwNzI3WhcNMjcwNzA0MTcwNzI3WjAyMDACEQDAwqYutjAv
-+3Y/dJrs135eFw0yNzAxMDUxNzA3MjdaMAwwCgYDVR0VBAMKAQKgDjAMMAoGA1Ud
-FAQDAgEBMAoGCCqGSM49BAMDA2gAMGUCMQChm/gG5gViLfqd7StIeBEuVrryTHkR
-mugTSoVUv30pbomcNG3OAlOsmepBcRu8rakCMC2B8b296KDQEqXi67QZ3Rf9xqe3
-hYjrt0k2muUyv3ag5ux4AgKkXWdPnjPNkBFZ/w==
+ZSBSMhcNMjcwMTA1MTcwNzI5WhcNMjcwNzA0MTcwNzI5WjAyMDACEQCwyjRL3j2F
+3KUvwHaSYUQVFw0yNzAxMDUxNzA3MjlaMAwwCgYDVR0VBAMKAQKgDjAMMAoGA1Ud
+FAQDAgEBMAoGCCqGSM49BAMDA2kAMGYCMQD+IpSwPrMeGritLsPM6dKBC0U/d9uM
+aFm8wfRr2Fa3WAMrghRl65yVVyief06jdb4CMQDIghlgMtcueeMr1eN3ykqDJI09
+Zl5zZQZt413nzQiHZU+B0RWAdhFSe1wJ6D4sWCI=
 -----END X509 CRL-----
 ```
 
@@ -353,43 +355,43 @@ hYjrt0k2muUyv3ag5ux4AgKkXWdPnjPNkBFZ/w==
 root@srv-ac:~/emettrice2# cd /root/emettrice2
 root@srv-ac:~/emettrice2# cat > emettrice.crt <<'FIN'
 -----BEGIN CERTIFICATE-----
-MIICwzCCAkqgAwIBAgIRANPdux7VZKy0pUx/4vXcnSowCgYIKoZIzj0EAwMwTDEL
-MAkGA1UEBhMCRlIxHzAdBgNVBAoMFkZydWl0aWVyZSBkZSBDb21iZWx1bmUxHDAa
-BgNVBAMME0NvbWJlbHVuZSBSYWNpbmUgUjEwHhcNMjcwMTA1MTcwNzI3WhcNMzIw
-MTA0MTcwNzI3WjBPMQswCQYDVQQGEwJGUjEfMB0GA1UECgwWRnJ1aXRpZXJlIGRl
-IENvbWJlbHVuZTEfMB0GA1UEAwwWQ29tYmVsdW5lIEVtZXR0cmljZSBFMjB2MBAG
-ByqGSM49AgEGBSuBBAAiA2IABJAF8nOXiIsy+mKspn/Go0b5vKni0QMquS5Or+dv
-xXnep+q4YVhhPVJjhPg732YMd/R1KlrUyMbMvSojkhL+p/m1j2QS/mPS01CPk751
-v9u230cy3o1jM1O/+o46cXOoVqOB7DCB6TASBgNVHRMBAf8ECDAGAQH/AgEAMA4G
-A1UdDwEB/wQEAwIBhjAdBgNVHQ4EFgQUhYC1zME2VE3j5dLLVPTJb8mJ9/0wHwYD
-VR0jBBgwFoAUvDNVdxZeOjPdsRERz9TlDHt7XbowRgYIKwYBBQUHAQEEOjA4MDYG
-CCsGAQUFBzAChipodHRwOi8vcGtpLmNvbWJlbHVuZS5leGFtcGxlL3JhY2luZS1y
-MS5jcnQwOwYDVR0fBDQwMjAwoC6gLIYqaHR0cDovL3BraS5jb21iZWx1bmUuZXhh
-bXBsZS9yYWNpbmUtcjEuY3JsMAoGCCqGSM49BAMDA2cAMGQCMHqvU1ITP0yyUeh9
-xrF68VrUi49vQHQV+WaxGzNJrPm/JDcA3P3itvoAe5xFbkvd8AIwNe9oTglD3coM
-0CH3dBplVw2kTWFXCChyiECRaaEfXYsD/g0NboynYQOU0rFm8uQO
+MIICwjCCAkmgAwIBAgIQA0KMDur0eKGauYcX80XwSTAKBggqhkjOPQQDAzBMMQsw
+CQYDVQQGEwJGUjEfMB0GA1UECgwWRnJ1aXRpZXJlIGRlIENvbWJlbHVuZTEcMBoG
+A1UEAwwTQ29tYmVsdW5lIFJhY2luZSBSMTAeFw0yNzAxMDUxNzA3MjlaFw0zMjAx
+MDQxNzA3MjlaME8xCzAJBgNVBAYTAkZSMR8wHQYDVQQKDBZGcnVpdGllcmUgZGUg
+Q29tYmVsdW5lMR8wHQYDVQQDDBZDb21iZWx1bmUgRW1ldHRyaWNlIEUyMHYwEAYH
+KoZIzj0CAQYFK4EEACIDYgAE/1AsPLBO9jtHDsiFzPV7rfExwD4va3yl2eTsFJvk
+zhOkPkPioUysON8huI4uIg/eA2CJ0UQ6aB+sIS4x9C4BntOVXlHVVgkeg5lpcM6h
+an0IvSvOTQaA6yFYG7ickdjvo4HsMIHpMBIGA1UdEwEB/wQIMAYBAf8CAQAwDgYD
+VR0PAQH/BAQDAgGGMB0GA1UdDgQWBBQC70qGdGiwWbm8jb+DrAqsnWXFODAfBgNV
+HSMEGDAWgBSEf4t0fTuPB96gIOrl3LV0FkkUcDBGBggrBgEFBQcBAQQ6MDgwNgYI
+KwYBBQUHMAKGKmh0dHA6Ly9wa2kuY29tYmVsdW5lLmV4YW1wbGUvcmFjaW5lLXIx
+LmNydDA7BgNVHR8ENDAyMDCgLqAshipodHRwOi8vcGtpLmNvbWJlbHVuZS5leGFt
+cGxlL3JhY2luZS1yMS5jcmwwCgYIKoZIzj0EAwMDZwAwZAIwRfsdmTrmeDvo1HOj
+qvMoBJT5JafvyHRpNHvQl5hjyDIc80QD31AHg+1PkYJh1iTyAjAk6XHYUAGtXLqn
+/nb/LWRBsYA/uikL5ulazDLUS8IzokjRjW1cFFHgsa3Ri6E9BdE=
 -----END CERTIFICATE-----
 FIN
 root@srv-ac:~/emettrice2# cat > racine.crl <<'FIN'
 -----BEGIN X509 CRL-----
-MIIBNzCBvwIBATAKBggqhkjOPQQDAzBMMQswCQYDVQQGEwJGUjEfMB0GA1UECgwW
+MIIBNzCBvgIBATAKBggqhkjOPQQDAzBMMQswCQYDVQQGEwJGUjEfMB0GA1UECgwW
 RnJ1aXRpZXJlIGRlIENvbWJlbHVuZTEcMBoGA1UEAwwTQ29tYmVsdW5lIFJhY2lu
-ZSBSMRcNMjcwMTA1MTcwNzI3WhcNMjcwNzA0MTcwNzI3WjAyMDACEQDT3bse1WSs
-tKVMf+L13J0nFw0yNzAxMDUxNzA3MjdaMAwwCgYDVR0VBAMKAQKgDjAMMAoGA1Ud
-FAQDAgECMAoGCCqGSM49BAMDA2cAMGQCMCBBIWot0Cx7jUufXGHxTMEOVz9BU2OR
-AKjheGb8biotLj8H+pR8TEkcpmXhUwLL7gIwMQYkTWdkBmL4DFW4/YGHdRyrYiEH
-8fQbaOSs3FHXoFFAChkmIzne7nfXwDJH6e8l
+ZSBSMRcNMjcwMTA1MTcwNzI5WhcNMjcwNzA0MTcwNzI5WjAxMC8CEANCjA7q9Hih
+mrmHF/NF8EYXDTI3MDEwNTE3MDcyOVowDDAKBgNVHRUEAwoBAqAOMAwwCgYDVR0U
+BAMCAQIwCgYIKoZIzj0EAwMDaAAwZQIxAOwYJmvxZxeAGw1Vk+mqzhyeh47beDev
+EoOq6U4tx35cBcBSJgPLTFgXWAZ4XOoorwIwUWBK86XJNIw1nBjAmHu5GwFmqRa8
+FNSCXbNDg6W8Ipe/ktI6R7wawOkH9tvgxkgA
 -----END X509 CRL-----
 FIN
 root@srv-ac:~/emettrice2# cat > racine-r2.crl <<'FIN'
 -----BEGIN X509 CRL-----
-MIIBODCBvwIBATAKBggqhkjOPQQDAzBMMQswCQYDVQQGEwJGUjEfMB0GA1UECgwW
+MIIBOTCBvwIBATAKBggqhkjOPQQDAzBMMQswCQYDVQQGEwJGUjEfMB0GA1UECgwW
 RnJ1aXRpZXJlIGRlIENvbWJlbHVuZTEcMBoGA1UEAwwTQ29tYmVsdW5lIFJhY2lu
-ZSBSMhcNMjcwMTA1MTcwNzI3WhcNMjcwNzA0MTcwNzI3WjAyMDACEQDAwqYutjAv
-+3Y/dJrs135eFw0yNzAxMDUxNzA3MjdaMAwwCgYDVR0VBAMKAQKgDjAMMAoGA1Ud
-FAQDAgEBMAoGCCqGSM49BAMDA2gAMGUCMQChm/gG5gViLfqd7StIeBEuVrryTHkR
-mugTSoVUv30pbomcNG3OAlOsmepBcRu8rakCMC2B8b296KDQEqXi67QZ3Rf9xqe3
-hYjrt0k2muUyv3ag5ux4AgKkXWdPnjPNkBFZ/w==
+ZSBSMhcNMjcwMTA1MTcwNzI5WhcNMjcwNzA0MTcwNzI5WjAyMDACEQCwyjRL3j2F
+3KUvwHaSYUQVFw0yNzAxMDUxNzA3MjlaMAwwCgYDVR0VBAMKAQKgDjAMMAoGA1Ud
+FAQDAgEBMAoGCCqGSM49BAMDA2kAMGYCMQD+IpSwPrMeGritLsPM6dKBC0U/d9uM
+aFm8wfRr2Fa3WAMrghRl65yVVyief06jdb4CMQDIghlgMtcueeMr1eN3ykqDJI09
+Zl5zZQZt413nzQiHZU+B0RWAdhFSe1wJ6D4sWCI=
 -----END X509 CRL-----
 FIN
 root@srv-ac:~/emettrice2# cp ../emettrice/racine.crt .
@@ -417,6 +419,10 @@ emettrice-e1.crl  emettrice-e2.crt  racine-r1.crl  racine-r2.crl
 
 En regardant bien, une surprise : `racine-r2.crl` n'avait **jamais été publiée**. Son adresse est écrite dans des certificats depuis le chapitre 29, et le fichier n'existait pas. Personne ne s'en était aperçu, parce que personne n'avait eu besoin de lire cette liste. On découvre ses oublis le jour où ils comptent. Notez-le pour la suite.
 
+::: info
+Dans la vraie vie, quelqu'un aurait crié bien plus tôt : l'autorité Windows du chapitre 34. Au démarrage, AD CS vérifie si son propre certificat a été révoqué. Il cherche donc la liste de R2, ne la trouve pas, et le service refuse de démarrer, avec l'erreur `0x80092013`, « le serveur de révocation est hors connexion ». Notre simulateur ne fait pas ce contrôle. Si vous montez cette hiérarchie pour de bon, publiez la liste de la racine **avant** d'installer l'autorité Windows.
+:::
+
 ### 8 h 40 : remettre l'émettrice au travail
 
 Le règlement ne change pas, seuls les noms changent :
@@ -441,7 +447,7 @@ Phrase de E2 :
 root@srv-ac:~/emettrice2# echo "$PHRASE" > private/phrase; unset PHRASE
 root@srv-ac:~/emettrice2# publier-crl
 crlNumber=0x01
-nextUpdate=Jan 12 17:07:27 2027 GMT
+nextUpdate=Jan 12 17:07:29 2027 GMT
 ```
 
 ```console
@@ -467,9 +473,9 @@ Le robot du chapitre 36 va nous sauver la matinée. Il suffit de donner la nouve
 ```console
 root@pc-admin:~/atelier# cd /root/atelier
 root@pc-admin:~/atelier# scp root@srv-ac:/root/emettrice2/chaine.pem chaine.pem
-chaine.pem                                   100% 1807     1.8KB/s   00:00
+chaine.pem                                   100% 1803     1.8KB/s   00:00
 root@pc-admin:~/atelier# scp chaine.pem root@srv-web:/etc/nginx/tls/chaine-clients.pem
-chaine.pem                                   100% 1807     1.8KB/s   00:00
+chaine.pem                                   100% 1803     1.8KB/s   00:00
 ```
 
 ```console
@@ -479,15 +485,15 @@ set -e
 cd /etc/nginx/tls
 for nom in emettrice-e2 racine-r1; do
   curl -sf http://pki.combelune.example/$nom.crl | openssl crl -inform DER -out $nom.crl
-  openssl crl -in $nom.crl -noout -CAfile chaine-clients.pem 2> /dev/null
+  openssl crl -in $nom.crl -noout -CAfile chaine-clients.pem 2>&1 | grep -q "verify OK"
 done
 cat emettrice-e2.crl racine-r1.crl > revoques.pem
 nginx -t 2> /dev/null
 systemctl reload nginx
 FIN
 root@srv-web:~/robot# rafraichir-crl && renouveler boutique && renouveler artisans
-boutique : notAfter=Feb  4 17:07:27 2027 GMT
-artisans : notAfter=Feb  4 17:07:27 2027 GMT
+boutique : notAfter=Feb  4 17:07:29 2027 GMT
+artisans : notAfter=Feb  4 17:07:30 2027 GMT
 ```
 
 Deux sites, deux nouvelles clés, zéro coupure. Sans lui, il aurait fallu refaire à la main, sous pression, tout le chapitre 18.
@@ -604,7 +610,7 @@ On se réunit, on ne cherche pas un coupable, et l'on remplit ce tableau :
 |---|---|---|
 | La sauvegarde contenait la clé et sa phrase | exclure `private/` ; sauvegarde de la clé séparée, chiffrée, au coffre | ce soir |
 | Le partage était lisible par tous | droits revus ; une revue par trimestre | vendredi |
-| Personne n'a vu les faux certificats | comparer les certificats croisés sur le réseau au registre | fin du mois |
+| Personne n'a vu les faux certificats | comparer au registre les certificats rencontrés sur le réseau | fin du mois |
 | La liste de R2 n'était pas publiée | le veilleur surveille aussi les listes des racines | demain |
 | La phrase de E2 est encore sur le disque | un coffre matériel, chapitre 38 | à fixer par Blanche |
 
@@ -623,7 +629,7 @@ De 7 h 10 à 11 h. DigiNotar a mis plus d'un mois à parler, et en est morte. Vo
 :::
 
 ::: summary
-- Un certificat valide absent du registre signifie que **la clé de l'autorité a fui**.
+- Un certificat valide absent du registre, que personne chez vous n'a signé, signifie que **la clé de l'autorité a fui**.
 - On remplace l'émettrice, on la révoque avec `CACompromise`, on réémet. La racine hors ligne rend cela possible en une matinée.
 - On révoque **chaque** certificat qui porte la clé, y compris les croisés.
 - Beaucoup de clients ignorent les listes : il faut aller les chercher, avec `Disallowed` sous Windows, avec les éditeurs pour les navigateurs.

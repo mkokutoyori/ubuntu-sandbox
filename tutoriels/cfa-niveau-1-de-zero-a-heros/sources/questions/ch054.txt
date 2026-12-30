@@ -1,0 +1,17 @@
+# A9
+Des usines très spécialisées, impossibles à revendre, continuent de produire à perte. Quel facteur entretient la rivalité ?
++ Des barrières à la sortie | Les perdants restent, et la surcapacité tire les prix vers le bas.
+- Des barrières à l'entrée | Elles réduiraient plutôt la concurrence.
+- Un fort pouvoir des fournisseurs | Il augmente les coûts, mais n'explique pas la présence de producteurs en perte.
+
+# A9
+Une loi interdit les véhicules polluants en centre-ville. Dans quel cadre d'analyse ce fait trouve-t-il naturellement sa place ?
++ PESTLE | C'est une influence extérieure, politique, légale et environnementale.
+- La décomposition de DuPont | Elle analyse le rendement des capitaux propres d'une entreprise.
+- Le modèle de Modigliani et Miller | Il traite de la structure du capital.
+
+# A9
+Un secteur a depuis quinze ans un ROIC bien supérieur à son coût du capital, et des parts de marché très stables. Que peut-on en déduire ?
++ Des barrières à l'entrée protègent les acteurs. | Sans elles, de nouveaux concurrents auraient érodé ces profits.
+- La rivalité par les prix y est intense. | Elle aurait réduit la rentabilité.
+- Le secteur est en phase de décantation. | Cette phase se reconnaît à des parts de marché qui bougent beaucoup.

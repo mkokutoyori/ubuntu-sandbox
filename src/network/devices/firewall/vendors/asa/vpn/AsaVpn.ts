@@ -1,0 +1,300 @@
+import { subnetsOfRange } from '../../../../../core/ip';
+import { IPAddress, type IPv4Packet } from '../../../../../core/types';
+import type { IPSecEngine } from '../../../../../ipsec/IPSecEngine';
+import type { CryptoMapEntry } from '../../../../../ipsec/IPSecTypes';
+import type { TreatedFlow } from '../../../session/FlowTreatment';
+import type { CryptoAccessEntry, CryptoAccessList, CryptoMapPolicy } from '../../../vpn/CryptoMapDataPlane';
+import { bringUpTunnel, cryptoMapName } from '../../../vpn/IpsecProgramming';
+import type { IpsecTunnelTable } from '../../../vpn/IpsecTunnelTable';
+import type { AsaAccessPolicy } from '../acl/AsaAccessPolicy';
+import type { AsaAddress } from '../acl/AsaAddress';
+import { asaProtocolNumber } from '../acl/AsaLiterals';
+import {
+  AsaVpnConfiguration, DEFAULT_IPSEC_LIMITS, DEFAULT_KEEPALIVE, DEFAULT_L2L_GROUP,
+  type AsaCryptoMapEntry, type AsaIpsecChoices, type AsaIpsecProfile, type AsaMinutes, type AsaTunnelInterface, type IkeVersion,
+} from './AsaVpnConfiguration';
+
+const KEEPALIVE_ATTEMPTS = 3;
+const TUNNEL_RETRY_MS = 10_000;
+const FIRST_ENTRY = 1;
+const ANY = { network: '0.0.0.0', mask: '0.0.0.0' };
+
+const ISAKMP_CIPHERS: Readonly<Record<string, string>> = { aes: 'aes', 'aes-192': 'aes 192', 'aes-256': 'aes 256' };
+const IKEV2_CIPHERS: Readonly<Record<string, string>> = {
+  aes: 'aes-cbc-128', 'aes-192': 'aes-cbc-192', 'aes-256': 'aes-cbc-256',
+  'aes-gcm': 'aes-gcm-128', 'aes-gcm-192': 'aes-gcm-192', 'aes-gcm-256': 'aes-gcm-256',
+};
+const IKEV2_HASHES: Readonly<Record<string, string>> = { sha: 'sha1', sha256: 'sha256', sha384: 'sha384', sha512: 'sha512' };
+const ESP_CIPHERS: Readonly<Record<string, string>> = {
+  aes: 'esp-aes', 'aes-192': 'esp-aes-192', 'aes-256': 'esp-aes-256',
+  'aes-gcm': 'esp-gcm', 'aes-gcm-192': 'esp-gcm-192', 'aes-gcm-256': 'esp-gcm-256', null: 'esp-null',
+};
+const ESP_HASHES: Readonly<Record<string, string>> = {
+  'sha-1': 'esp-sha-hmac', 'sha-256': 'esp-sha256-hmac', 'sha-384': 'esp-sha384-hmac', 'sha-512': 'esp-sha512-hmac',
+};
+
+const secondsOf = (minutes: AsaMinutes): number | undefined => (minutes === 'none' ? undefined : minutes * 60);
+
+const wildcardOf = (mask: string): string => mask.split('.').map((octet) => 255 - Number(octet)).join('.');
+
+function networksOf(address: AsaAddress): readonly { readonly network: string; readonly mask: string }[] {
+  switch (address.kind) {
+    case 'any': case 'any4': return [ANY];
+    case 'host': return IPAddress.tryParse(address.address) === null ? [] : [{ network: address.address, mask: '255.255.255.255' }];
+    case 'subnet': return [address];
+    case 'range': return IPAddress.tryParse(address.first) === null ? [] : subnetsOfRange(address.first, address.last);
+    default: return [];
+  }
+}
+
+export interface AsaVpnHost {
+  engine(): IPSecEngine;
+  tunnelTable(): IpsecTunnelTable;
+  accessPolicy(): AsaAccessPolicy;
+  portNamed(nameif: string): string | undefined;
+  nameOf(port: string): string;
+  resolvePeer(name: string, retry: () => void): string | null;
+  announcedName(): string;
+  flowOf(packet: IPv4Packet): TreatedFlow;
+  mayInitiate(): boolean;
+  setTunnelState(name: string, up: boolean): void;
+  every(milliseconds: number, run: () => void): () => void;
+}
+
+export class AsaVpn implements CryptoMapPolicy {
+  readonly configuration = new AsaVpnConfiguration();
+  private stopKeepingUp?: () => void;
+  private readonly keyedIdentities: string[] = [];
+
+  constructor(private readonly host: AsaVpnHost) {}
+
+  protects(accessList: string, packet: IPv4Packet): boolean {
+    return this.host.accessPolicy().classifies(accessList, this.host.flowOf(packet), false);
+  }
+
+  accessLists(): readonly CryptoAccessList[] {
+    return this.configuration.cryptoAccessLists().map((name) => ({ name, entries: this.selectorsOf(name) }));
+  }
+
+  private selectorsOf(name: string): CryptoAccessEntry[] {
+    const { lists } = this.host.accessPolicy();
+    return (lists.get(name)?.entries ?? []).flatMap(({ entry }) => (entry.kind !== 'extended' || entry.inactive ? [] : lists.elementsOf(entry)
+      .flatMap(({ service, source, destination }) => {
+        const only = (match: typeof service.source): number => (match?.operator === 'eq' ? match.port : 0);
+        return networksOf(source.address).flatMap((from) => networksOf(destination.address).map((to) => ({
+          action: entry.action, srcIP: from.network, srcWildcard: wildcardOf(from.mask), dstIP: to.network, dstWildcard: wildcardOf(to.mask),
+          protocol: service.protocol === 'ip' ? 0 : asaProtocolNumber(service.protocol) ?? 0,
+          srcPort: only(service.source), dstPort: only(service.destination),
+        })));
+      })));
+  }
+
+  negotiatesOn(iface: string, version: IkeVersion): boolean {
+    return this.configuration.enabled[version].has(this.host.nameOf(iface));
+  }
+
+  bypassesInterfaceRules(): boolean { return this.configuration.permitsTunnelled; }
+
+  admitsTunnelled(peer: string, flowFromPeer: TreatedFlow): boolean {
+    const { filter } = this.configuration.policyServing(peer);
+    return filter === null || this.host.accessPolicy().classifies(filter, flowFromPeer, false);
+  }
+
+  apply(): void {
+    this.host.accessPolicy().refresh();
+    this.programPhaseOne();
+    this.programTransforms();
+    this.programKeys();
+    this.programMaps();
+    this.programTunnels();
+    this.forgetStrangers();
+    this.host.engine().refreshReverseRoutes();
+  }
+
+  addressChanged(): void {
+    if (this.configuration.tunnels.size > 0) this.programTunnels();
+    this.host.engine().refreshReverseRoutes();
+  }
+
+  private programPhaseOne(): void {
+    const engine = this.host.engine();
+    const { ikev1Policies, ikev2Policies, aggressiveRefused, limits } = this.configuration;
+    engine.setDefaultIkePolicyEnabled(false);
+    engine.setDefaultTransformSetEnabled(false);
+    engine.setAggressiveModeRefused(aggressiveRefused);
+    engine.setGlobalSALifetime(limits.seconds ?? DEFAULT_IPSEC_LIMITS.seconds);
+    engine.setGlobalSALifetimeKB(limits.kilobytes === 'unlimited' ? 0 : limits.kilobytes ?? DEFAULT_IPSEC_LIMITS.kilobytes);
+    for (const { priority } of engine.getISAKMPPolicies()) engine.removeISAKMPPolicy(priority);
+    for (const [priority, policy] of ikev1Policies) {
+      if (policy.authentication !== 'pre-share') continue;
+      Object.assign(engine.getOrCreateISAKMPPolicy(priority), {
+        encryption: ISAKMP_CIPHERS[policy.encryption], hash: policy.hash, group: policy.group, auth: policy.authentication, lifetime: policy.lifetime,
+      });
+    }
+    engine.forgetIkev2Objects('');
+    for (const [index, policy] of [...ikev2Policies].sort(([left], [right]) => left - right)) {
+      Object.assign(engine.getOrCreateIKEv2Proposal(`policy ${index}`), {
+        encryption: policy.encryption.map((word) => IKEV2_CIPHERS[word]), integrity: policy.integrity.flatMap((word) => IKEV2_HASHES[word] ?? []),
+        prf: policy.prf.map((word) => IKEV2_HASHES[word]), dhGroup: [...policy.group], lifetime: policy.lifetime,
+      });
+    }
+  }
+
+  private programTransforms(): void {
+    const engine = this.host.engine();
+    for (const [name, set] of this.configuration.transformSets) {
+      engine.addTransformSet(`ikev1 ${name}`, [set.encryption, set.authentication].filter((word) => word !== 'esp-none'), set.transport ? 'transport' : 'tunnel');
+    }
+    for (const [name] of this.configuration.proposals) {
+      this.transformsOfProposal(name).forEach((transforms, at) => engine.addTransformSet(`ikev2 ${name} ${at}`, transforms));
+    }
+  }
+
+  private transformsOfProposal(name: string): string[][] {
+    const proposal = this.configuration.proposals.get(name);
+    return (proposal?.encryption ?? []).flatMap((cipher) => (cipher.startsWith('aes-gcm') ? [[ESP_CIPHERS[cipher]]]
+      : proposal!.integrity.flatMap((hash) => (hash === 'null' ? [] : [[ESP_CIPHERS[cipher], ESP_HASHES[hash]]]))));
+  }
+
+  private programKeys(): void {
+    const engine = this.host.engine();
+    for (const identity of this.keyedIdentities.splice(0)) engine.removePreSharedKey(identity);
+    const keyring = engine.getOrCreateIKEv2Keyring('tunnel-groups');
+    keyring.peers.clear();
+    for (const [name, group] of this.configuration.tunnelGroups) {
+      if (group.type !== 'ipsec-l2l') continue;
+      const address = name === DEFAULT_L2L_GROUP ? ANY.network : name;
+      engine.addPreSharedKey(address, group.ikev1Key ?? '');
+      this.keyedIdentities.push(address);
+      keyring.peers.set(name, {
+        name, address, preSharedKey: '',
+        localKey: { text: group.localKey ?? '', hex: false }, remoteKey: { text: group.remoteKey ?? '', hex: false },
+      });
+    }
+  }
+
+  private programMaps(): void {
+    const engine = this.host.engine();
+    const { applied, maps } = this.configuration;
+    const wanted = new Map([...applied].flatMap(([nameif, map]) => {
+      const port = this.host.portNamed(nameif);
+      return port === undefined || !maps.has(map) ? [] : [[port, map] as const];
+    }));
+    const names = new Set(wanted.values());
+    for (const { name, interfaces } of engine.ipsecPolicies()) {
+      for (const iface of interfaces) if (wanted.get(iface) !== name) engine.removeCryptoMapFromInterface(iface);
+      if (!names.has(name) && !this.configuration.tunnels.has(name.slice(cryptoMapName('').length))) engine.removeCryptoMap(name);
+    }
+    for (const name of names) {
+      const declared = maps.get(name)!;
+      for (const sequence of [...engine.getCryptoMap(name)?.staticEntries.keys() ?? []]) if (!declared.has(sequence)) engine.removeCryptoMapEntry(name, sequence);
+      for (const [sequence, entry] of declared) this.programEntry(engine.getOrCreateCryptoMapEntry(name, sequence), entry);
+    }
+    for (const [port, name] of wanted) if (engine.cryptoMapOn(port) !== name) engine.applyCryptoMapToInterface(port, name);
+  }
+
+  private programEntry(target: CryptoMapEntry, entry: AsaCryptoMapEntry): void {
+    const engine = this.host.engine();
+    const peers = entry.peers.flatMap((peer) => this.host.resolvePeer(peer, () => this.apply()) ?? []);
+    if (String(target.peerList?.addresses() ?? []) !== String(peers)) {
+      engine.removeCryptoPeer(target);
+      for (const peer of peers) engine.addCryptoPeer(target, new IPAddress(peer), false);
+    }
+    this.programChoices(target, entry, peers[0] ?? '');
+    target.aclName = entry.acl ?? '';
+    target.connectionType = entry.connectionType;
+    target.initiatedExchangeMode = entry.aggressiveGroup === undefined ? 'main' : 'aggressive';
+    target.reverseRoute = entry.reverseRoute === undefined ? undefined : { enabled: true, permanent: entry.reverseRoute === 'static' };
+  }
+
+  private programChoices(target: CryptoMapEntry, choices: AsaIpsecChoices, peer: string): void {
+    const { configuration } = this;
+    const policy = configuration.policyServing(peer);
+    const keepalive = configuration.groupServing(peer).keepalive ?? DEFAULT_KEEPALIVE;
+    const serving = (protocol: string, names: () => string[]): string[] => (policy.protocols.includes(protocol) ? names() : []);
+    target.versionTransformSets = {
+      1: serving('ikev1', () => choices.ikev1Sets.map((name) => `ikev1 ${name}`)),
+      2: serving('ikev2', () => choices.ikev2Proposals.flatMap((name) => this.transformsOfProposal(name).map((_transforms, at) => `ikev2 ${name} ${at}`))),
+    };
+    target.transformSets = Object.values(target.versionTransformSets).flat();
+    target.pfsGroup = choices.pfsGroup === undefined ? undefined : `group${choices.pfsGroup}`;
+    target.saLifetimeSeconds = choices.seconds;
+    target.saLifetimeKilobytes = choices.kilobytes === 'unlimited' ? 0 : choices.kilobytes;
+    target.idleTimeSeconds = secondsOf(policy.idleMinutes);
+    target.sessionTimeSeconds = secondsOf(policy.sessionMinutes);
+    target.localIdentity = this.identityAnnounced();
+    target.liveness = keepalive.disabled || keepalive.threshold === 'infinite' ? null
+      : { interval: keepalive.threshold, retries: KEEPALIVE_ATTEMPTS, mode: 'periodic', retryInterval: keepalive.retry };
+  }
+
+  private identityAnnounced(): string | undefined {
+    const { identity } = this.configuration;
+    if (identity.kind === 'key-id') return identity.value;
+    return identity.kind === 'hostname' ? this.host.announcedName() : undefined;
+  }
+
+  private completeTunnel(tunnel: AsaTunnelInterface): { boundInterface: string; destination: string; profile: AsaIpsecProfile } | undefined {
+    const boundInterface = tunnel.source === undefined ? undefined : this.host.portNamed(tunnel.source);
+    const destination = tunnel.destination === undefined ? null : this.host.resolvePeer(tunnel.destination, () => this.apply());
+    const profile = this.configuration.profiles.get(tunnel.profile ?? '');
+    return boundInterface === undefined || destination === null || profile === undefined || !tunnel.modeSet || tunnel.shutdown ? undefined : { boundInterface, destination, profile };
+  }
+
+  private programTunnels(): void {
+    const engine = this.host.engine();
+    const table = this.host.tunnelTable();
+    for (const name of table.phase1Names()) if (!this.configuration.tunnels.has(name)) this.withdrawTunnel(name);
+    for (const [name, tunnel] of this.configuration.tunnels) {
+      const complete = this.completeTunnel(tunnel);
+      table.setPhase1({
+        name, boundInterface: complete?.boundInterface ?? '', ikeVersion: 2, type: 'static', remoteGateway: complete?.destination ?? '',
+        proposals: [], dhGroups: [], presharedKey: '', keyLifeSeconds: complete?.profile.seconds ?? DEFAULT_IPSEC_LIMITS.seconds, authMethod: 'psk', certificate: '',
+        dpd: 'on-idle', dpdRetryIntervalSeconds: DEFAULT_KEEPALIVE.retry, dpdRetryCount: KEEPALIVE_ATTEMPTS, natTraversal: 'enable', policyBased: false,
+      });
+      if (complete === undefined) { engine.removeCryptoMap(cryptoMapName(name)); this.host.setTunnelState(name, false); continue; }
+      const entry = engine.getOrCreateCryptoMapEntry(cryptoMapName(name), FIRST_ENTRY);
+      entry.peers = [complete.destination];
+      entry.routeBased = true;
+      entry.connectionType = complete.profile.responderOnly ? 'answer-only' : 'bidirectional';
+      this.programChoices(entry, complete.profile, complete.destination);
+    }
+    this.keepTunnelsUp();
+  }
+
+  private withdrawTunnel(name: string): void {
+    const peer = this.host.tunnelTable().getPhase1(name)?.remoteGateway ?? '';
+    this.host.engine().removeCryptoMap(cryptoMapName(name));
+    if (peer !== '') this.host.engine().clearSAsForPeer(peer);
+    this.host.tunnelTable().removePhase1(name);
+  }
+
+  private keepTunnelsUp(): void {
+    this.stopKeepingUp?.();
+    this.stopKeepingUp = this.configuration.tunnels.size === 0 ? undefined : this.host.every(TUNNEL_RETRY_MS, () => this.initiateTunnels());
+    this.initiateTunnels();
+  }
+
+  private initiateTunnels(): void {
+    if (this.host.mayInitiate()) for (const [name, tunnel] of this.configuration.tunnels) {
+      const complete = this.completeTunnel(tunnel);
+      if (complete === undefined || complete.profile.responderOnly || this.tunnelIsUp(name)) continue;
+      bringUpTunnel(this.host.engine(), this.host.tunnelTable(), name);
+    }
+    this.followSecurityAssociations();
+  }
+
+  tunnelIsUp(name: string): boolean {
+    const peer = this.host.tunnelTable().getPhase1(name)?.remoteGateway ?? '';
+    return peer !== '' && this.host.engine().getIPSecSAs(peer).length > 0;
+  }
+
+  followSecurityAssociations(): void {
+    for (const name of this.configuration.tunnels.keys()) this.host.setTunnelState(name, this.tunnelIsUp(name));
+  }
+
+  private forgetStrangers(): void {
+    const engine = this.host.engine();
+    const known = new Set(engine.configuredCryptoMapEntries().flatMap(({ peers }) => peers));
+    for (const { remoteAddress } of engine.ikeSecurityAssociations()) if (!known.has(remoteAddress)) engine.clearSAsForPeer(remoteAddress);
+  }
+}

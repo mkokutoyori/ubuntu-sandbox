@@ -1,0 +1,23 @@
+# D3
+Un forward à 105 sur une action sans dividende a encore 6 mois à courir. L'action vaut 110, le taux est de 4 %. Que vaut le contrat pour l'acheteur ?
++ {{= 110-105/sqrt(1.04) ; 2}} | 110 − 105 ÷ 1,04^0,5^.
+- {{= 5 ; 2}} | On a oublié d'actualiser le prix à terme.
+- {{= -(110-105/sqrt(1.04)) ; 2}} | C'est la valeur pour le vendeur.
+
+# D4
+Un contrat a une marge initiale de 3 000 et une marge de maintien de 2 200. Le solde tombe à 1 900. Combien faut-il verser ?
++ 1 100 | On remonte à la marge initiale : 3 000 − 1 900.
+- 300 | On remonterait seulement à la marge de maintien.
+- 0 | Le solde est passé sous la marge de maintien.
+
+# D4
+Le prix d'un sous-jacent est positivement corrélé aux taux d'intérêt. Que vaut son contrat *future*, comparé au forward de même échéance ?
++ Un peu plus | Les gains quotidiens se replacent à des taux élevés.
+- Un peu moins | Ce serait le cas avec une corrélation négative.
+- Exactement autant | Il faudrait des taux constants ou sans corrélation.
+
+# D3
+Une entreprise empruntera dans six mois et craint une hausse des taux. Que doit-elle faire ?
++ Acheter un FRA | Elle paie le taux fixe et gagne si les taux montent.
+- Vendre un FRA | Elle perdrait davantage en cas de hausse.
+- Acheter un *future* coté 100 − taux | Son prix baisse quand les taux montent.

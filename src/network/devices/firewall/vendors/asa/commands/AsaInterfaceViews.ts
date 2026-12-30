@@ -9,14 +9,20 @@ const RATE_WINDOWS = [{ label: '1 minute', sec: 60 }, { label: '5 minute', sec: 
 
 const capitalised = (word: string): string => `${word[0].toUpperCase()}${word.slice(1)}`;
 
+export function asaInterfaceStatus(fw: AsaFirewall, name: string): { status: string; protocol: string } {
+  const port = fw.getPort(name);
+  if (port === undefined) {
+    const up = fw.siteToSite().tunnelIsUp(name);
+    const refused = fw.siteToSite().configuration.tunnels.get(name)?.shutdown === true;
+    return { status: up ? 'up' : refused ? 'administratively down' : 'down', protocol: up ? 'up' : 'down' };
+  }
+  return iosInterfaceStatus(port, name, new Map(fw.getPorts().map((each) => [each.getName(), each])));
+}
+
 export class AsaInterfaceViews {
   private readonly loads = new Map<string, PortLoad>();
 
   constructor(private readonly fw: AsaFirewall) {}
-
-  private status(name: string, port: Port): { status: string; protocol: string } {
-    return iosInterfaceStatus(port, name, new Map(this.fw.getPorts().map((each) => [each.getName(), each])));
-  }
 
   brief(names: readonly string[]): string {
     const row = (cells: readonly string[]): string => [
@@ -25,7 +31,7 @@ export class AsaInterfaceViews {
     return [
       row(['Interface', 'IP-Address', 'OK?', 'Method', 'Status', 'Protocol']),
       ...names.map((name) => {
-        const { status, protocol } = this.status(name, this.fw.getPort(name)!);
+        const { status, protocol } = asaInterfaceStatus(this.fw, name);
         const ip = this.fw.getInterfaceTable().get(name)?.ip;
         return row([name, ip ?? 'unassigned', 'YES', this.methodOf(name), status, padToWidth(protocol, 4)]);
       }),
@@ -37,24 +43,27 @@ export class AsaInterfaceViews {
   addresses(names: readonly string[]): string {
     const row = (cells: readonly string[]): string => `${padToWidth(cells[0], 25)}${padToWidth(cells[1], 23)}${padToWidth(cells[2], 16)}${padToWidth(cells[3], 16)}${cells[4]}`;
     const header = row(['Interface', 'Name', 'IP address', 'Subnet mask', 'Method']);
-    const rows = names.flatMap((name) => {
+    const rows = (shared: boolean) => names.flatMap((name) => {
       const info = this.fw.getInterfaceTable().get(name);
       const nameif = this.fw.getZoneTable().zoneOf(name);
-      return info?.ip && info.mask && nameif ? [row([name, nameif, info.ip, info.mask, this.methodOf(name)])] : [];
+      const configured = this.fw.failover().addressOf(name);
+      const { ip, mask } = shared && configured !== undefined ? { ip: configured.active, mask: configured.mask } : { ip: info?.ip, mask: info?.mask };
+      return ip && mask && nameif ? [row([name, nameif, ip, mask, this.methodOf(name)])] : [];
     });
-    return ['System IP Addresses:', header, ...rows, 'Current IP Addresses:', header, ...rows].join('\n');
+    return ['System IP Addresses:', header, ...rows(true), 'Current IP Addresses:', header, ...rows(false)].join('\n');
   }
 
   detail(name: string): string {
-    const port = this.fw.getPort(name)!;
-    const { status, protocol } = this.status(name, port);
+    const port = this.fw.getPort(name);
+    if (port === undefined) return this.tunnel(name);
+    const { status, protocol } = asaInterfaceStatus(this.fw, name);
     const nameif = this.fw.getZoneTable().zoneOf(name);
     const sub = this.fw.getVlanInterface(name);
     const info = this.fw.getInterfaceTable().get(name);
     const usable = nameif !== undefined && sub?.vid !== null;
     return [
       `Interface ${name} "${nameif ?? ''}", is ${status}, line protocol is ${protocol}`,
-      `  Hardware is net_virtio, BW ${port.getSpeed()} Mbps, DLY 10 usec`,
+      `  Hardware is net_virtio, BW ${port.getSpeed()} Mbps, DLY ${port.getDelayUs()} usec`,
       ...(sub === undefined ? this.negotiation(port) : [`\tVLAN identifier ${sub.vid ?? 'none'}`]),
       ...(info?.description ? [`\tDescription: ${info.description}`] : []),
       ...(usable ? [] : [sub === undefined ? '\tAvailable but not configured via nameif' : '\tAvailable but not configured with VLAN or via nameif']),
@@ -64,6 +73,25 @@ export class AsaInterfaceViews {
       ] : []),
       ...(sub === undefined ? this.hardwareCounters(port) : []),
       ...(usable ? this.traffic(nameif!, port) : []),
+    ].join('\n');
+  }
+
+  private tunnel(name: string): string {
+    const { status, protocol } = asaInterfaceStatus(this.fw, name);
+    const nameif = this.fw.getZoneTable().zoneOf(name);
+    const info = this.fw.getInterfaceTable().get(name);
+    const tunnel = this.fw.siteToSite().configuration.tunnels.get(name);
+    const source = tunnel?.source === undefined ? undefined : this.fw.portNamed(tunnel.source);
+    return [
+      `Interface ${name} "${nameif ?? ''}", is ${status}, line protocol is ${protocol}`,
+      ...(nameif === undefined ? ['  Hardware is Virtual Tunnel\tAvailable but not configured via nameif', '\tMAC address N/A, MTU not set']
+        : [`  Hardware is Virtual Tunnel\tMAC address N/A, MTU ${info?.mtu ?? 1500}`]),
+      ...(info?.description ? [`\tDescription: ${info.description}`] : []),
+      info?.ip && info.mask ? `\tIP address ${info.ip}, subnet mask ${info.mask}` : '\tIP address unassigned',
+      '  Tunnel Interface Information:',
+      `\tSource interface: ${tunnel?.source ?? 'Not defined'}\tIP address: ${(source === undefined ? undefined : this.fw.getInterfaceTable().get(source)?.ip) ?? '0.0.0.0'}`,
+      `\tDestination IP address: ${tunnel?.destination ?? '0.0.0.0'}`,
+      `\tMode: ${tunnel?.modeSet ? 'ipsec ipv4' : 'Not defined'}\tIPsec profile: ${tunnel?.profile ?? 'Not defined'}`,
     ].join('\n');
   }
 

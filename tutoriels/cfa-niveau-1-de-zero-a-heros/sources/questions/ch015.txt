@@ -1,0 +1,23 @@
+# Q8
+La covariance entre une action et le marché est de 0,024, et la variance du marché de 0,020. L'action rapporte 11 % en moyenne, le marché 8 %. Quelle est l'ordonnée à l'origine de la régression ?
++ {{= 11-1.2*8 ; 1}} % | La pente vaut 1,2 ; 11 − 1,2 × 8.
+- {{= 1.2 ; 1}} % | C'est la valeur de la pente, pas celle de l'ordonnée.
+- {{= 11-8/1.2 ; 1}} % | On a divisé par la pente au lieu de multiplier.
+
+# Q8
+Une régression sur 32 observations a une somme totale des carrés de 500 et une somme résiduelle de 120. Que valent R² et l'erreur type de l'estimation ?
++ {{= 76 ; 0}} % et {{= sqrt(120/30) ; 2}} | 380 ÷ 500, et la racine de 120 ÷ 30.
+- {{= 24 ; 0}} % et {{= sqrt(120/30) ; 2}} | 24 % est la part **non** expliquée.
+- {{= 76 ; 0}} % et {{= sqrt(120/31) ; 2}} | Les degrés de liberté de l'erreur sont n − 2 = 30, pas n − 1.
+
+# Q8
+Les résidus d'une régression s'écartent de plus en plus de zéro quand X augmente. Quelle hypothèse est violée ?
++ L'homoscédasticité | La variance des erreurs devrait être constante.
+- L'indépendance des erreurs | Elle est violée quand une erreur aide à prévoir la suivante.
+- La linéarité | Elle se trahit par une courbe dans les résidus, pas par un entonnoir.
+
+# Q8
+Dans un modèle log-log, la pente estimée est de 0,8. Comment la lire ?
++ Une hausse de 1 % de X accompagne une hausse de 0,8 % de Y. | Avec deux logarithmes, la pente est une élasticité.
+- Une hausse d'une unité de X accompagne une hausse de 0,8 % de Y. | C'est à peu près la lecture d'un modèle log-lin, à un facteur 100 près.
+- Une hausse d'une unité de X accompagne une hausse de 0,8 unité de Y. | C'est la lecture d'un modèle linéaire simple.

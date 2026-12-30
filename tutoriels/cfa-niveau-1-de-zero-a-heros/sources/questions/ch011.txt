@@ -1,0 +1,17 @@
+# Q5
+Un échantillon de 64 fonds a un rendement moyen de 6 % et un écart type de 16 %. Quel est l'intervalle de confiance à 95 % de la moyenne, avec la loi normale ?
++ {{= 6-1.96*2 ; 2}} % à {{= 6+1.96*2 ; 2}} % | L'erreur standard est de 16 ÷ 8 = 2 % ; 6 ± 1,96 × 2.
+- {{= 6-1.96*16 ; 2}} % à {{= 6+1.96*16 ; 2}} % | On a utilisé l'écart type des fonds, sans le diviser par √64.
+- {{= 6-1.65*2 ; 2}} % à {{= 6+1.65*2 ; 2}} % | Le facteur 1,65 donne un intervalle à 90 %.
+
+# Q5
+On veut diviser par trois l'erreur standard d'une moyenne. Par combien faut-il multiplier la taille de l'échantillon ?
++ 9 | L'erreur standard varie comme l'inverse de la racine de n.
+- 3 | Cela ne diviserait l'erreur que par √3, soit 1,73.
+- 6 | La relation n'est pas proportionnelle : c'est une racine carrée.
+
+# Q5
+Une étude mesure la performance de tous les fonds spéculatifs existant aujourd'hui, sur les dix dernières années. Quel biais est le plus certain ?
++ Le biais du survivant | Les fonds fermés entre-temps, souvent les plus mauvais, manquent à l'appel.
+- L'anticipation | Rien n'indique que l'on utilise des données indisponibles à l'époque.
+- Le biais de convenance | On étudie tous les fonds de la liste, pas ceux que l'on a sous la main.

@@ -1,6 +1,6 @@
 import type { TutorialStep } from '@/labs/tutorial/engine';
 import { ISSUING_CONFIG, ISSUING_PASS_PHRASE, ROOT_CONFIG, ROOT_PASS_PHRASE, signWithIssuing } from './authorities';
-import { linux, pasted, pem, powershell } from './builders';
+import { administrator, linux, pasted, pem } from './builders';
 
 const ISSUING_REQUEST_SECTIONS = '/C=FR/O=Fruitiere de Combelune/CN=Combelune Emettrice E1';
 
@@ -58,8 +58,8 @@ export const PART_THREE_STEPS: readonly TutorialStep[] = [
   linux('ch16-tester', 'PC-ADMIN', 'cd /root/atelier\nscp root@srv-ac:/root/emettrice/boutique.crt root@srv-ac:/root/emettrice/emettrice.crt .\nopenssl verify -untrusted emettrice.crt boutique.crt', [/^boutique\.crt: OK$/m]),
   linux('ch16-partout', 'PC-ADMIN', 'for serveur in srv-ac srv-web; do\n  scp /usr/local/share/ca-certificates/combelune-r1.crt root@$serveur:/usr/local/share/ca-certificates/\n  ssh root@$serveur update-ca-certificates\ndone', [/1 added[\s\S]*1 added/]),
   linux('ch16-client', 'PC-CLIENT', 'openssl x509 -inform DER -in racine-r1.crt -out /usr/local/share/ca-certificates/combelune-r1.crt\nopenssl x509 -in /usr/local/share/ca-certificates/combelune-r1.crt -noout -fingerprint -sha256\nupdate-ca-certificates', [/1 added/]),
-  powershell('ch16-windows', 'PC-BLANCHE', 'Invoke-WebRequest http://pki.combelune.example/racine-r1.crt -OutFile racine-r1.crt\n(Get-FileHash racine-r1.crt).Hash\nImport-Certificate -FilePath racine-r1.crt -CertStoreLocation Cert:\\LocalMachine\\Root', [/^[0-9A-F]{64}$/m, /CN=Combelune Racine/]),
-  powershell('ch16-magasin', 'PC-BLANCHE', "Get-ChildItem Cert:\\LocalMachine\\Root | Where-Object Subject -match 'Combelune' | Format-List Subject, NotAfter, Thumbprint", [/Combelune Racine R1/, /Thumbprint/]),
+  administrator('ch16-windows', 'PC-BLANCHE', 'Invoke-WebRequest http://pki.combelune.example/racine-r1.crt -OutFile racine-r1.crt\n(Get-FileHash racine-r1.crt).Hash\nImport-Certificate -FilePath racine-r1.crt -CertStoreLocation Cert:\\LocalMachine\\Root', [/^[0-9A-F]{64}$/m, /CN=Combelune Racine/]),
+  administrator('ch16-magasin', 'PC-BLANCHE', "Get-ChildItem Cert:\\LocalMachine\\Root | Where-Object Subject -match 'Combelune' | Format-List Subject, NotAfter, Thumbprint", [/Combelune Racine R1/, /Thumbprint/]),
 
   linux('ch17-demande', 'SRV-WEB', "openssl req -new -newkey ec -pkeyopt ec_paramgen_curve:P-256 -noenc -keyout artisans.key -out artisans.csr -subj '/C=FR/O=Fruitiere de Combelune/CN=artisans.combelune.example' -addext 'subjectAltName=DNS:artisans.combelune.example'\nls artisans.*", [/artisans\.csr/]),
   linux('ch17-porter', 'PC-ADMIN', 'scp root@srv-web:/root/tls/artisans.csr .\nscp artisans.csr root@srv-ac:/root/emettrice/', [/100%/]),

@@ -1,6 +1,6 @@
 ## Mettre les clés à l'abri
 
-Voilà vingt chapitres que ce livre vous promet celui-ci. « La clé est sur le disque, nous y reviendrons. » Nous y revenons.
+Voilà longtemps que ce livre vous promet ce chapitre. « La clé est sur le disque, nous y reviendrons. » Nous y revenons.
 
 ### Faisons les comptes
 
@@ -46,14 +46,14 @@ Vous en avez déjà un exemple sous la main, l'agent SSH. C'est un petit program
 
 ```console
 root@srv-web:~/robot# eval $(ssh-agent)
-Agent pid 1825
+Agent pid 1909
 root@srv-web:~/robot# ssh-add /root/.ssh/robot
 Identity added: /root/.ssh/robot (robot)
 root@srv-web:~/robot# mv /root/.ssh/robot /root/.ssh/robot.absente
 root@srv-web:~/robot# ssh root@srv-ac.combelune.example defi boutique.combelune.example
-3277469357d1c303226ba14841703ce2
+f0da881bbb7f421dc9d6433cd8ffc86d
 root@srv-web:~/robot# ssh-add -L
-ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIE/+0u59WH9HohhWgseaGvRKrWJMDMuvYIdMG0zk/skv robot
+ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIEed9OAS0dqzn3vXksPceQgJ+cuJfyzFEdTwnzmZl5+Z robot
 ```
 
 La connexion a réussi, et le fichier n'est plus là ! `ssh` a envoyé à l'agent les octets à signer, l'agent a rendu une signature. À la question « montre-moi tes clés », il ne donne que la partie publique. Il n'existe **aucune commande** pour lui demander la clé privée.
@@ -65,7 +65,7 @@ root@srv-web:~/robot# ssh -o BatchMode=yes root@srv-ac.combelune.example defi bo
 root@srv-ac.combelune.example: Permission denied (publickey,password).
 root@srv-web:~/robot# mv /root/.ssh/robot.absente /root/.ssh/robot
 root@srv-web:~/robot# eval $(ssh-agent -k)
-Agent pid 1825 killed
+Agent pid 1909 killed
 ```
 
 Agent vidé, plus de clé, plus d'accès.
@@ -98,7 +98,7 @@ Attention, c'est le piège. Il ne peut plus **emporter** la clé. Mais tant qu'i
 
 ### Aucun de vous n'a la clé
 
-Reste la question de la cave. La phrase de la racine, qui la connaît ? Si c'est une personne, elle peut tomber malade, ou se fâcher. Si c'est cinq, il y a cinq fuites possibles.
+Reste la question de la cave. Au chapitre 12, nous avons coupé la phrase de la racine en deux : une moitié pour Blanche, l'autre pour Anselme. Personne ne peut agir seul, c'est bien. Mais il faut **les deux**. Le jour où Anselme est à l'hôpital, la racine est muette, et ce sera ce jour-là que l'on aura besoin d'elle. Ajouter des copies ? Chacune est une fuite possible. Et une moitié de phrase aide déjà beaucoup à deviner l'autre.
 
 Il faudrait un secret tel que **deux personnes sur trois** suffisent à l'ouvrir, et qu'une seule n'apprenne **rien**. Impossible ? Un cryptographe nommé Adi Shamir a trouvé en 1979 une solution qui tient sur une nappe en papier.
 
@@ -153,7 +153,7 @@ Notre exemple sert à comprendre. Avec 9973 codes possibles, un voleur les essai
 
 La Fruitière ne va pas acheter un boîtier à vingt mille euros. Voici un ordre raisonnable, du moins cher au plus cher :
 
-1. **Effacer** les clés qui ne servent plus. `/root/alpage` et `/root/essais` traînent pour rien sur `SRV-AC`. Gratuit.
+1. **Effacer** les clés qui ne servent plus. `/root/essais` traîne pour rien sur `SRV-AC`. Et `/root/alpage`, l'autorité du chalet, n'a rien à faire ici : qu'on la porte au chalet, puis qu'on l'efface. Gratuit.
 2. **Sortir la phrase des sauvegardes.** Une sauvegarde qui contient la clé *et* sa phrase est une clé en clair. Gratuit, et nous ne l'avons pas fait. Retenez-le, cela va compter.
 3. **Une clé USB de sécurité** par personne qui a du pouvoir. Le prix d'un bon fromage.
 4. **La racine sur deux clés matérielles**, dans deux coffres.

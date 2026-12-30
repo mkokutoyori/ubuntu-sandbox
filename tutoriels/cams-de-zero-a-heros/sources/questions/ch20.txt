@@ -1,0 +1,13 @@
+# B5
+Blocked person X owns 25% of a company and blocked person Y owns another 25%. Neither controls it, and the company is not on the SDN List. Under OFAC rules, the company is:
++ blocked, because the stakes are aggregated to 50 percent. | C'est l'exemple même donné par l'OFAC dans sa FAQ 399.
+- not blocked, because no single blocked person holds 50 percent. | Les participations s'additionnent.
+- not blocked, because its name does not appear on the SDN List. | La règle s'applique justement aux sociétés absentes de la liste.
+- blocked only if X and Y were designated under the same program. | Les programmes différents se cumulent aussi.
+
+# B5
+A US bank stops a wire in which a blocked person has an interest. What must it do?
++ Place the funds in a blocked account and report to OFAC. | On gèle et on déclare sous dix jours ouvrés.
+- Return the funds to the originator and close the case. | Ce serait libérer des fonds qui doivent être gelés.
+- Transfer the funds to the US Treasury as state property. | Ils restent la propriété de la personne.
+- Hold the wire until the customer supplies a new beneficiary. | Ce serait aider à contourner la mesure.

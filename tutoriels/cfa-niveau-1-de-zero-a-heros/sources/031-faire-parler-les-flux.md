@@ -1,0 +1,105 @@
+## Analyser les flux de trésorerie
+
+Deux entreprises ont toutes les deux un flux d'exploitation de 21 millions d'euros. La première a bien vendu, et ses clients ont payé. La seconde a cessé de payer ses fournisseurs. Le même nombre annonce un bel avenir pour l'une, de gros ennuis pour l'autre.
+
+Au chapitre précédent, nous avons appris à construire le tableau des flux. Nous allons maintenant l'interpréter. Nous y chercherons trois choses : l'argent vient-il d'une source durable ? combien en reste-t-il réellement pour ceux qui ont financé l'entreprise ? et le bénéfice affiché est-il crédible ?
+
+### D'où vient l'argent, et où va-t-il ?
+
+Un particulier peut trouver de l'argent de trois façons : en travaillant, en vendant ses meubles ou en empruntant. Seule la première peut durer toute la vie. Pour une entreprise, c'est pareil : à long terme, l'argent doit venir de l'**exploitation**.
+
+Le signe des trois flux donne donc déjà un portrait.
+
+- Une jeune entreprise dépense plus qu'elle n'encaisse, achète des machines et vit de l'argent des investisseurs : exploitation négative, investissement négatif, financement positif.
+- Une entreprise en **croissance** gagne de l'argent, en investit beaucoup et emprunte le complément : positif, négatif, positif. C'est le cas de Merisier.
+- Une entreprise **installée** gagne assez pour investir et pour rendre de l'argent à ses prêteurs et actionnaires : positif, négatif, négatif.
+- Une entreprise **en difficulté** perd de l'argent, vend ses biens et rembourse des banques inquiètes : négatif, positif, négatif.
+
+On peut aussi rapporter chaque flux aux ventes. Pour Merisier, le flux d'exploitation représente {{= cf.operating/b.sales*100 ; 1}} % des ventes, et les achats de machines tout autant. Autrement dit, tout l'argent produit par l'activité est réinvesti.
+
+### Ce qui reste vraiment : le flux disponible
+
+Un chauffeur de taxi encaisse 3 000 euros par mois. Peut-il tout dépenser ? Non : il doit mettre de côté de quoi remplacer sa voiture, sans quoi il ne travaillera plus. Ce qui reste après cela est réellement disponible.
+
+Pour une entreprise, on fait le même calcul : on part du flux d'exploitation et on retire les achats de machines. Le résultat s'appelle le **flux de trésorerie disponible** (*free cash flow*). C'est l'un des nombres les plus utilisés de la finance, car c'est de lui que dépend la valeur de l'entreprise, comme nous le verrons au chapitre 51.
+
+Il faut encore préciser : disponible **pour qui** ? Deux groupes ont apporté de l'argent, les prêteurs et les actionnaires. Il y a donc deux versions.
+
+**Pour tout le monde.** On cherche ce que l'activité peut verser à l'ensemble des prêteurs et des actionnaires. Il s'appelle le *free cash flow to the firm*, **FCFF**.
+
+$$ FCFF = CFO + \text{intérêts} \times (1 - t) - \text{capex} $$
+
+Pourquoi ajouter les intérêts ? Parce qu'ils ont été retirés du flux d'exploitation alors qu'ils sont justement versés à l'un des deux groupes. Pourquoi multiplier par (1 − t), où t est le taux d'impôt ? Parce qu'ils font économiser de l'impôt, comme nous l'avons vu avec les obligations convertibles au chapitre 28.
+
+Pour Merisier : {{= cf.operating ; 0}} + {{= b.interest ; 0}} × (1 − 0,25) − {{= cf.capex ; 0}} = **{{= cf.toFirm ; 2}} millions d'euros**.
+
+**Pour les seuls actionnaires.** Les intérêts sont déjà payés, on n'y touche pas. En revanche, l'argent des nouveaux emprunts est à leur disposition, et celui des remboursements ne l'est plus. C'est le *free cash flow to equity*, **FCFE**.
+
+$$ FCFE = CFO - \text{capex} + \text{emprunts nets} $$
+
+Les emprunts nets sont les nouveaux emprunts moins les remboursements. Pour Merisier : {{= cf.operating ; 0}} − {{= cf.capex ; 0}} + {{= cf.borrowed ; 0}} = **{{= cf.toEquity ; 0}} millions d'euros**.
+
+Que nous apprennent ces nombres ? Merisier a versé 6 millions de dividendes, et elle avait 8 millions de disponibles : tout semble aller. Mais regardez d'où viennent ces 8 millions : 21 − 21 = 0, plus 8 d'emprunt. Sans la banque, il ne serait rien resté. Les dividendes de cette année ont donc été financés par la dette. Ce n'est pas forcément grave pour une entreprise qui s'agrandit, mais cela ne peut pas durer toujours.
+
+::: info
+On peut aussi calculer le FCFF en partant du résultat net, si l'énoncé ne donne pas le CFO. On ajoute les charges qui ne sont pas de l'argent et les intérêts après impôt, on retire le capex et l'argent absorbé par les stocks et les créances, net des fournisseurs : 15 + 10 + 3,75 − 21 − 4 = {{= 15+10+3.75-21-4 ; 2}}. Le résultat est identique.
+:::
+
+::: warning
+Si une entreprise IFRS a classé ses intérêts payés en **financement**, ils n'ont jamais été retirés du CFO. Il ne faut donc pas les ajouter. Vérifiez ce point avant de calculer.
+:::
+
+### Le bénéfice est-il suivi d'argent ?
+
+{{let cti = cf.operating/b.ebit}}
+Une entreprise dont le bénéfice augmente chaque année alors que son flux d'exploitation stagne a un problème : elle compte des ventes que personne ne paie, ou elle remplit ses entrepôts. On compare donc les deux. Pour Merisier, le flux d'exploitation divisé par le résultat opérationnel donne {{= cf.operating ; 0}} ÷ {{= b.ebit ; 0}} = **{{= cti ; 2}}** (*cash-to-income*). Et le flux d'exploitation (21) dépasse le résultat net (15) : c'est bon signe.
+
+D'autres rapports répondent à d'autres questions. Ceux-ci mesurent la **performance**, c'est-à-dire l'argent produit par rapport aux moyens employés.
+
+| On rapporte le CFO… | Merisier | Lecture |
+|-------|:---:|--------|
+| aux ventes | {{= cf.operating/b.sales*100 ; 1}} % | encaissé pour 100 euros vendus |
+| aux actifs moyens | {{= cf.operating/((a.assets+b.assets)/2)*100 ; 1}} % | produit par 100 euros d'actifs |
+| aux capitaux propres moyens | {{= cf.operating/((a.equity+b.equity)/2)*100 ; 1}} % | produit pour 100 euros des actionnaires |
+| au nombre d'actions | {{= cf.operating/shares ; 2}} € | après retrait des dividendes de préférence |
+
+Et ceux-ci mesurent la **solidité** : l'argent produit suffit-il à faire face aux engagements ?
+
+| Rapport | Merisier | Lecture |
+|-------|:---:|--------|
+| CFO ÷ dette totale (*debt coverage*) | {{= cf.operating/b.debt*100 ; 1}} % | part de la dette remboursable en un an |
+| (CFO + intérêts + impôts payés) ÷ intérêts | {{= (cf.operating+b.interest+b.tax)/b.interest ; 1}} | combien de fois on peut payer les intérêts |
+| CFO ÷ capex | {{= cf.operating/cf.capex ; 2}} | l'activité paie-t-elle les machines ? |
+| CFO ÷ dividendes | {{= cf.operating/b.dividends ; 1}} | l'activité paie-t-elle les dividendes ? |
+
+Il faudrait presque quatre ans de flux d'exploitation, sans acheter aucune machine, pour rembourser toute la dette. Les intérêts, en revanche, sont largement couverts.
+
+### Comment embellir un flux d'exploitation
+
+On entend souvent que « le bénéfice s'arrange, mais l'argent ne ment pas ». C'est en partie faux. Plusieurs moyens permettent de gonfler le flux d'exploitation d'une année.
+
+- **Payer les fournisseurs plus tard.** L'argent reste sur le compte au 31 décembre. Mais il faudra bien les payer en janvier.
+- **Vendre ses créances à une banque.** Elle verse tout de suite ce que les clients auraient payé l'an prochain. L'argent de l'année suivante est donc déjà consommé.
+- **Immobiliser des dépenses courantes**, comme au chapitre 27 : la dépense passe de l'exploitation à l'investissement.
+- **Classer les intérêts en financement**, quand les normes le permettent.
+
+Les deux premiers moyens ne fonctionnent qu'une fois. On les repère en regardant plusieurs années et en observant si les fournisseurs, les créances ou les stocks ont bougé de façon inhabituelle.
+
+::: error
+« Le flux disponible est négatif, donc l'entreprise va mal. » Pas forcément. Un opérateur qui installe la fibre dans tout un pays dépense énormément avant d'encaisser ses premiers abonnements. La vraie question est de savoir si ce qu'il investit rapportera assez. Nous y répondrons au chapitre 43.
+:::
+
+### À l'examen
+
+{{drill:ch031}}
+
+Nous avons fait le tour des grands documents. Il est temps d'entrer dans les détails. Certaines lignes des comptes dépendent d'un **choix** de l'entreprise, et la première est celle des stocks.
+
+::: summary
+- À long terme, l'argent doit venir de l'**exploitation**. Le signe des trois flux esquisse le portrait de l'entreprise.
+- **FCFF** = CFO + intérêts × (1 − t) − capex : disponible pour les prêteurs et les actionnaires.
+- **FCFE** = CFO − capex + emprunts nets : disponible pour les actionnaires.
+- Intérêts classés en financement : ne pas les ajouter.
+- Un CFO durablement inférieur au bénéfice est un signe inquiétant.
+- On peut embellir un CFO en payant plus tard, en vendant ses créances, en immobilisant des frais ou en reclassant.
+:::

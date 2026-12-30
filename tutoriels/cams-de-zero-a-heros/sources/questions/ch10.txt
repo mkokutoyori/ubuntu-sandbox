@@ -1,0 +1,13 @@
+# A8
+A customer buys a large single-premium annuity, asks only about early withdrawal, and cancels after two weeks despite a penalty. What is the strongest red flag?
++ Indifference to the loss caused by early cancellation | Payer une pénalité sans sourciller suggère que le but est d'obtenir un paiement propre.
+- The purchase of a retirement product by an adult with savings | C'est la clientèle normale du produit.
+- The decision to ask a question before signing the contract | Se renseigner est sain ; c'est le sujet de la question qui intéresse.
+- The insurer's use of a broker to distribute its products | C'est une pratique courante de distribution.
+
+# A8
+Related customers buy a stock in one country in local currency while selling the same quantity in another country for dollars, with no economic purpose. What is this?
++ Mirror trading | Les deux jambes s'annulent ; seul reste le transfert de valeur hors du pays.
+- Portfolio diversification across two markets | Les positions s'annulent, il n'y a aucune diversification.
+- A pump-and-dump scheme on a thinly traded stock | Il faudrait gonfler le cours, puis vendre.
+- Arbitrage that exploits a temporary price gap | L'arbitrage cherche un profit ; ici, il n'y a pas de but économique.

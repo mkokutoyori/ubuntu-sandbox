@@ -1,0 +1,13 @@
+# D1
+A bank discovers that mobile payments were never sent to its monitoring system. Which control would have revealed this earliest?
++ A reconciliation between source systems and the monitoring tool | On compte au départ et à l'arrivée.
+- A lower alert threshold for all the payments already monitored | Un seuil ne voit pas ce qui n'arrive jamais.
+- A larger team of analysts assigned to closing existing alerts | Ils traitent des alertes, pas des absences.
+- A more advanced machine learning model on the current data | Le meilleur modèle ne sait rien des données manquantes.
+
+# D1
+Who should normally own the accuracy of customer data such as occupation and country?
++ The business unit that collects the data from the customer | Elle seule peut poser la question au client.
+- The IT department that stores the data on the bank's servers | Elle garantit la conservation, pas la vérité.
+- The vendor that supplies the transaction monitoring software | Il ne connaît pas vos clients.
+- The internal audit team that samples the data once a year | Elle contrôle ; elle ne possède pas.

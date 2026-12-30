@@ -102,7 +102,13 @@ Strict-Transport-Security: max-age=31536000
 Pourquoi garder le port 80 ouvert, alors ? Fermons-le !
 :::
 
-Parce que des gens tapent `boutique.combelune.example` sans rien devant, et que de vieux liens traînent partout. Ils tomberaient sur une porte murée. Le panneau ne vend rien et ne dit rien de confidentiel. Il reste un petit risque, la **toute première** visite d'un client, que le faussaire pourrait intercepter avant que HSTS ne soit connu. C'est pour ce cas-là que les navigateurs tiennent une liste de sites « HTTPS d'office », où l'on peut s'inscrire.
+Parce que des gens tapent `boutique.combelune.example` sans rien devant, et que de vieux liens traînent partout. Ils tomberaient sur une porte murée. Le panneau ne vend rien et ne dit rien de confidentiel. Il reste un petit risque, la **toute première** visite d'un client, que le Faussaire pourrait intercepter avant que HSTS ne soit connu. C'est pour ce cas-là que les navigateurs tiennent une liste de sites « HTTPS d'office », où l'on peut s'inscrire.
+
+### Et la note ?
+
+Vous rencontrerez des outils qui donnent une note à un serveur TLS, de A à F. Pour un site public, le service en ligne *SSL Labs* fait ce travail. Pour un serveur interne, le script libre `testssl.sh` s'exécute chez vous. Ils font exactement ce que nous venons de faire, mille fois plus vite : proposer chaque version et chaque algorithme, un par un, et noter ce qui passe.
+
+Servez-vous-en, et lisez **pourquoi** la note baisse. Un B parce qu'un vieil algorithme reste ouvert pour un automate connu est une décision. Un A sur un site dont personne ne sait qui renouvelle le certificat est un hasard. Refaites l'examen après chaque mise à jour du système : c'est là que les réglages changent dans votre dos.
 
 ### Ce que l'on ne règle pas ici
 

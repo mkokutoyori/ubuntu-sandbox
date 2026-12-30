@@ -1,0 +1,17 @@
+# Q2
+Le taux à un an est de 2,0 %, le taux à deux ans de 3,0 % par an. Quel est le taux à un an, dans un an ?
++ {{= (1.03**2/1.02-1)*100 ; 2}} % | 1,03² ÷ 1,02 − 1.
+- {{= 2.5 ; 2}} % | C'est la moyenne des deux taux, qui ne répond pas à la question.
+- {{= (1.03/1.02-1)*100 ; 2}} % | Il faut le carré : le placement direct dure deux ans.
+
+# Q2
+Une livre vaut 1,25 dollar. Les taux à un an sont de 4 % en livres et de 6 % en dollars. Quel est le cours à terme à un an, en dollars par livre ?
++ {{= 1.25*1.06/1.04 ; 4}} | 1,25 × 1,06 ÷ 1,04 : le taux de la devise de prix va au numérateur.
+- {{= 1.25*1.04/1.06 ; 4}} | Les deux taux sont inversés.
+- {{= 1.25*1.02 ; 4}} | On ajoute l'écart de taux de 2 points, ce qui n'est qu'une approximation.
+
+# Q2
+Une action à 60 euros vaudra 75 ou 50 dans un an. Le taux sans risque est de 4 %. Que vaut un call de prix d'exercice 65 ?
++ {{= 0.4*60-20/1.04 ; 2}} | h = 10 ÷ 25 = 0,4 ; le portefeuille vaut 20 dans tous les cas ; 24 − 20 ÷ 1,04.
+- {{= 5/1.04 ; 2}} | On a supposé une chance sur deux de hausse, que l'énoncé ne donne pas et dont on n'a pas besoin.
+- {{= 0.4*60-20 ; 2}} | On a oublié d'actualiser la valeur certaine.

@@ -1,0 +1,23 @@
+# F5
+Un projet coûte 500 et rapporte 150, 200 et 280. Le coût du capital est de 10 %. Quelle est sa NPV ?
++ {{= npv(0.1,[-500,150,200,280]) ; 1}} | −500 + 150 ÷ 1,10 + 200 ÷ 1,10² + 280 ÷ 1,10³.
+- {{= 130 ; 1}} | C'est la somme des flux, sans actualisation.
+- {{= npv(0.1,[0,-500,150,200,280]) ; 1}} | La dépense initiale a lieu aujourd'hui : on ne l'actualise pas.
+
+# F5
+Deux projets s'excluent. A : NPV de 12, IRR de 18 %. B : NPV de 9, IRR de 25 %. Le coût du capital est de 10 %. Lequel choisir ?
++ A | Il crée plus de valeur ; la NPV l'emporte en cas de conflit.
+- B | Un meilleur taux sur une plus petite somme enrichit moins.
+- Les deux | Ils s'excluent : il faut en choisir un seul.
+
+# F5
+Avant de lancer un produit, une entreprise a payé une étude de marché 80 000 euros. Elle utilisera un entrepôt qu'elle loue aujourd'hui 40 000 euros par an à un tiers. Que faut-il compter dans l'analyse ?
++ Le loyer perdu, mais pas l'étude | Le loyer est un coût d'opportunité ; l'étude est irrécupérable.
+- L'étude, mais pas le loyer | L'étude est payée quoi qu'on décide.
+- Les deux | Seuls comptent les flux qui dépendent de la décision.
+
+# F5
+Une entreprise peut revendre une usine à bon prix si la demande déçoit. Quelle option réelle possède-t-elle ?
++ Une option d'abandon | Elle limite la perte, donc elle augmente la valeur du projet.
+- Une option de calendrier | Elle permettrait de retarder l'investissement.
+- Une option fondamentale | Elle existe quand le projet lui-même ne vaut que si un prix sous-jacent monte.

@@ -80,10 +80,10 @@ root@srv-ac:~/emettrice# systemctl status ocsp-e1 --no-pager | head -n 5
 ● ocsp-e1.service - Repondeur OCSP de Combelune Emettrice E1
      Loaded: loaded (/etc/systemd/system/ocsp-e1.service; enabled; vendor preset: enabled)
      Active: active (running) since Tue 2027-01-05 08:02:06 UTC; now
-   Main PID: 566 (openssl)
+   Main PID: 545 (openssl)
       Tasks: 1 (limit: 4665)
 root@srv-ac:~/emettrice# ss -tlnp | grep 2560
-LISTEN 0      4096         0.0.0.0:2560      0.0.0.0:*    users:(("openssl",pid=566,fd=3))
+LISTEN 0      4096         0.0.0.0:2560      0.0.0.0:*    users:(("openssl",pid=545,fd=3))
 ```
 
 Il lit le même `index.txt` que le guichet. Une révocation y est donc visible **tout de suite**, sans attendre de fabriquer une liste.
@@ -160,8 +160,8 @@ OCSP Response Data:
     Certificate ID:
       Hash Algorithm: sha1
       Issuer Name Hash: F05EFA1FDCD193CD26D5401F257DEFF9C9DA11D0
-      Issuer Key Hash: CF6A8B2ACDD3C12D6435FC0DC7F76E629C34B4D2
-      Serial Number: 482674344FB83DBE299C1334DAAC9B852424BB69
+      Issuer Key Hash: 04F6119BB714D3DA6066E6B8812D16BF36CD47C9
+      Serial Number: 716AFC8321A187285EBEE99FAA82304E04C06468
     Cert Status: good
     This Update: Jan  5 08:02:06 2027 GMT
     Next Update: Jan  5 09:02:06 2027 GMT

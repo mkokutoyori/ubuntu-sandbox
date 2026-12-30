@@ -22,7 +22,9 @@ const WATCHMAN = [
   '  openssl x509 -in $c -noout -checkend $LIMITE > /dev/null ||',
   '    echo "ALERTE $c : $(openssl x509 -in $c -noout -enddate)"',
   'done',
-  'openssl crl -in emettrice.crl -noout -nextupdate',
+  'liste=$(curl -sf http://pki.combelune.example/emettrice-e1.crl | openssl crl -inform DER -noout -nextupdate)',
+  '[ "$(date -d "${liste#*=}" +%s)" -gt $(( $(date +%s) + 2 * 86400 )) ] || echo "ALERTE liste de revocation"',
+  'echo "$liste"',
 ].join('\n');
 
 const COUNTER = [
@@ -120,6 +122,7 @@ export const PART_EIGHT_STEPS: readonly TutorialStep[] = [
   linux('ch37-panne', 'SRV-AC', 'systemctl stop ssh.socket ssh.service 2> /dev/null; systemctl is-active ssh', [/inactive/]),
   linux('ch37-garde', 'SRV-WEB', 'renouveler boutique; echo "code $?"\nopenssl x509 -in /etc/nginx/tls/boutique-complet.crt -noout -enddate', [/code [1-9]/, /^notAfter=/m]),
   linux('ch37-retour', 'SRV-AC', 'systemctl start ssh; systemctl is-active ssh', [/^active/m]),
-  linux('ch37-minuterie', 'SRV-WEB', "cat > /etc/cron.d/renouveler <<'FIN'\n17 3 1,11,21 * * root (renouveler boutique; renouveler artisans) 2>&1 | logger -t renouveler\nFIN\nsed -i '1i PATH=/usr/local/sbin:/usr/sbin:/usr/bin:/sbin:/bin' /etc/cron.d/renouveler\nchmod 644 /etc/cron.d/renouveler\ncat /etc/cron.d/renouveler", [/17 3 1,11,21/]),
+  linux('ch37-minuterie', 'SRV-WEB', "cat > /etc/cron.d/renouveler <<'FIN'\n17 3 * * * root for s in boutique artisans; do openssl x509 -in /etc/nginx/tls/$s-complet.crt -noout -checkend 864000 > /dev/null || renouveler $s; done 2>&1 | logger -t renouveler\nFIN\nsed -i '1i PATH=/usr/local/sbin:/usr/sbin:/usr/bin:/sbin:/bin' /etc/cron.d/renouveler\nchmod 644 /etc/cron.d/renouveler\ncat /etc/cron.d/renouveler", [/17 3 \* \* \*/]),
   linux('ch37-ocsp', 'SRV-AC', "openssl req -new -key private/ocsp.key -subj '/C=FR/O=Fruitiere de Combelune/CN=Combelune OCSP E1' -out ocsp.csr\nopenssl ca -config emettrice.cnf -extensions repondeur -days 90 -passin file:private/phrase -in ocsp.csr -out ocsp.crt -notext -batch 2>&1 | tail -n 1\nsystemctl restart ocsp-e1\nveilleur 25", [/Database updated/i, /nextUpdate=/], { forbids: [/ALERTE/] }),
+  linux('ch37-seuil', 'SRV-AC', "sed -i 's/veilleur 45/veilleur 5/' /etc/cron.d/veilleur\ncat /etc/cron.d/veilleur\nveilleur 5", [/veilleur 5 \|/, /nextUpdate=/], { forbids: [/ALERTE/] }),
 ];

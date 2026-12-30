@@ -11,7 +11,13 @@ export interface TunnelEncryption {
   readonly packets: readonly IPv4Packet[];
 }
 
+export interface TunnelArrival {
+  readonly peer: string;
+  readonly byCryptoMap: boolean;
+}
+
 export interface TunnelDecryption {
+  readonly arrival: TunnelArrival;
   readonly tunnel: string;
   readonly inner: IPv4Packet;
 }
@@ -82,11 +88,14 @@ export function decryptFromTunnel(
   const tunnel = candidates.find(entry => entry.remoteGateway === peer)
     ?? (negotiated === undefined ? undefined : candidates.find(entry => cryptoEntriesFor(engine, entry.name).includes(negotiated)))
     ?? candidates.find(entry => entry.type === 'dynamic');
-  if (!tunnel) return null;
+  if (!tunnel) {
+    const iface = negotiated === undefined || negotiated.aclName === '' ? undefined : engine.interfaceApplying(negotiated);
+    return iface === undefined ? null : { tunnel: iface, inner, arrival: { peer, byCryptoMap: true } };
+  }
 
   tunnels.markUp(tunnel.name, engine.getIPSecSAs(peer)[0]?.natT === true);
   tunnels.recordTraffic(tunnel.name, 'in', inner.totalLength);
-  return { tunnel: tunnel.name, inner };
+  return { tunnel: tunnel.name, inner, arrival: { peer, byCryptoMap: false } };
 }
 
 function selectorAdmits(selector: Phase2Tunnel, packet: IPv4Packet): boolean {
