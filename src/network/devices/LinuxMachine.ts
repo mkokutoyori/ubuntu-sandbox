@@ -53,6 +53,7 @@ import { CRONTAB_BINARY, CRONTAB_GROUP, CRONTABS_DIRECTORY, NEW_CRONTAB_HELP } f
 import { addStatOverride } from './linux/packages/StatOverrideDatabase';
 import { ORACLE_CREATED_DIRECTORY_MODE } from '@/database/oracle/storage/OracleFileModes';
 import { DPKG_STATUS_PATH } from './linux/packages/PackageState';
+import { haveFirstBootFiles } from './linux/tmpfiles/FirstBootFiles';
 import { openFactoryPackageDatabase } from './linux/packages/FactoryPackageDatabase';
 import { aptConfirmationPrompt, aptHostOf } from './linux/packages/AptUpgrade';
 import { provisionUpdateNotifierState } from './linux/packages/UpdateNotifierState';
@@ -1382,7 +1383,16 @@ export abstract class LinuxMachine extends EndHost
     });
     this.executor.captureBootImage();
     this.executor.recordShippedFiles();
+    this.passFirstBoot();
     this.publishNetworkdState();
+  }
+
+  private passFirstBoot(): void {
+    const { executor } = this;
+    haveFirstBootFiles(executor.shippedFiles, executor.vfs, () => executor.duringImageBuild(() => {
+      for (const unit of ['systemd-tmpfiles-setup', 'systemd-user-sessions']) executor.execute(executor.serviceMgr.status(unit)?.execStart ?? '');
+      this.sessionTable.relistInUtmp();
+    }));
   }
 
   private startCharon(): void {

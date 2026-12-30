@@ -3,7 +3,7 @@
  * descended into. /proc/<pid>/root, /proc/<pid>/cwd and /proc/<pid>/exe are links, so a find that followed them re-entered / through every
  * process and never came back (two workers of a wide regression sweep ran for over an hour inside _findRecursive).
  *
- *   find /tmp -maxdepth 4            with /tmp/loop -> /  lists /tmp and /tmp/loop only (it listed /tmp/loop/bin, /tmp/loop/etc, ...)
+ *   find /tmp/walk -maxdepth 4       with walk/loop -> /  lists the directory and the link only (it listed walk/loop/bin, walk/loop/etc, ...)
  *   find /tmp -maxdepth 3 -type l    reports the links (the walk resolved every link, so -type l never matched one)
  *   find /proc/$$ -maxdepth 2        stops at /proc/<pid>/root instead of listing the children of /
  *   find /proc/$$/fd -type l         the descriptor entries are links
@@ -36,8 +36,8 @@ beforeEach(async () => {
 
 describe('find and symbolic links', () => {
   it('lists a link to / as one entry without entering it', async () => {
-    await root('ln -s / /tmp/loop');
-    expect(await root('find /tmp -maxdepth 4')).toBe('/tmp\n/tmp/loop');
+    await root('mkdir /tmp/walk; ln -s / /tmp/walk/loop');
+    expect(await root('find /tmp/walk -maxdepth 4')).toBe('/tmp/walk\n/tmp/walk/loop');
   });
 
   it('reports links with -type l', async () => {

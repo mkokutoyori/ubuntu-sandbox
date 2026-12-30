@@ -23,9 +23,11 @@ beforeEach(() => {
 
 describe('open descriptors have names', () => {
   it('a process substitution is /dev/fd/63 and leaves nothing on the disk', async () => {
+    const before = await run('ls -A /tmp');
     expect(await run('echo <(true) <(true)')).toBe('/dev/fd/63 /dev/fd/62');
     expect(await run('cat <(cat <(echo un) <(echo deux))')).toBe('un\ndeux');
-    expect(await run('ls -A /tmp; ls /dev/fd')).toBe('0  1  2');
+    expect(await run('ls -A /tmp')).toBe(before);
+    expect(await run('ls /dev/fd')).toBe('0  1  2');
   });
 
   it('WITNESS: the text of a substitution reaches the command, both ways', async () => {
