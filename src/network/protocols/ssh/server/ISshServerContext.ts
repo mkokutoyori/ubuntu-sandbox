@@ -1,4 +1,3 @@
-import type { NegotiatedAlgorithms } from '../transport/SshKexInit';
 import type { WrittenChunk } from '@/bash/runtime/OutputLog';
 import type { RequiredAuthentication } from './RequiredAuthentication';
 import type { CompletionItem } from '@/terminal/completion/sql/types';

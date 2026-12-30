@@ -6,6 +6,7 @@ import { eigrpConfigurationOf, eigrpInterfaceLines, eigrpRouterLines, MICROSECON
 import { ripConfigurationOf, ripInterfaceLines, ripRouterLines } from './AsaRipState';
 import { bgpConfigurationOf, bgpRouterLines } from './AsaBgpState';
 import type { AsaRunningRouters } from './redistributedSource';
+import { ospf6ConfigurationOf, type AsaOspf6Interface, type AsaOspf6Process } from './AsaOspf6State';
 import { AsaRouteMaps } from './AsaRouteMaps';
 import { AsaRoutingState } from './AsaRoutingState';
 
@@ -16,6 +17,9 @@ export class AsaRouting {
   readonly state = new AsaRoutingState();
 
   readonly prefixDescriptions = new Map<string, string>();
+  ospf6?: AsaOspf6Process;
+  readonly ospf6Interfaces = new Map<string, AsaOspf6Interface>();
+  private appliedOspf6 = '';
   readonly routeMaps: AsaRouteMaps;
 
   constructor(private readonly fw: AsaFirewall) {
@@ -59,6 +63,17 @@ export class AsaRouting {
     this.fw.getRouting().applyEigrp(process === undefined ? EIGRP_DEFAULTS : eigrpConfigurationOf(process, this.ports(), this.state.eigrpInterfaces, this.running()));
   }
 
+  applyOspf6(): void {
+    const ports = this.ports().map((named) => ({ ...named, mtu: this.fw.getPort(named.port)?.getIPv6MTU() ?? 1500 }));
+    const wanted = this.ospf6 === undefined ? undefined : ospf6ConfigurationOf(this.ospf6, this.ospf6Interfaces, ports);
+    const text = JSON.stringify(wanted ?? null);
+    if (text === this.appliedOspf6) return;
+    this.appliedOspf6 = text;
+    const service = this.fw.getRouting().getOspf6();
+    if (wanted === undefined) service.stop();
+    else this.fw.getRouting().applyOspf6(wanted);
+  }
+
   applyRip(): void {
     const process = this.state.rip;
     this.fw.getRouting().applyRip(process === undefined ? RIP_DEFAULTS
@@ -83,6 +98,7 @@ export class AsaRouting {
 
   refresh(): void {
     for (const process of this.state.ospf.values()) this.applyOspf(process);
+    if (this.ospf6 !== undefined) this.applyOspf6();
     if (this.state.eigrp !== undefined) this.applyEigrp();
     if (this.state.rip !== undefined) this.applyRip();
     if (this.state.bgp !== undefined) this.applyBgp();
@@ -118,6 +134,7 @@ export class AsaRouting {
     this.state.ospfInterfaces.clear();
     this.state.eigrpInterfaces.clear();
     this.state.ripInterfaces.clear();
+    this.ospf6Interfaces.clear();
     for (const port of [...this.state.delays.keys()]) this.setDelay(port, undefined);
     this.refresh();
   }

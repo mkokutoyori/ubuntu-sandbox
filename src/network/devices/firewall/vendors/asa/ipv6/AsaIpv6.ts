@@ -13,7 +13,7 @@ export interface AsaAdvertisedPrefix {
   readonly noAdvertise: boolean;
 }
 
-export const IPV6_ND_DEFAULTS = Object.freeze({ dadAttempts: 1, nsIntervalMs: 1000, reachableMs: 0, raIntervalMs: 200_000, raLifetimeSec: 1800, validSec: 2_592_000, preferredSec: 604_800 });
+export const IPV6_ND_DEFAULTS: Readonly<Record<'dadAttempts' | 'nsIntervalMs' | 'reachableMs' | 'raIntervalMs' | 'raLifetimeSec' | 'validSec' | 'preferredSec', number>> = Object.freeze({ dadAttempts: 1, nsIntervalMs: 1000, reachableMs: 0, raIntervalMs: 200_000, raLifetimeSec: 1800, validSec: 2_592_000, preferredSec: 604_800 });
 
 export class AsaIpv6Interface {
   enabled = false;

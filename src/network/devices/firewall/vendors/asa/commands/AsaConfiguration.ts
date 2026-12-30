@@ -13,6 +13,7 @@ import type { AsaNatCommands } from './AsaNatCommands';
 import type { AsaServicePolicyCommands } from './AsaServicePolicyCommands';
 import type { AsaFailoverCommands } from './AsaFailoverCommands';
 import type { AsaFlowExportCommands } from './AsaFlowExportCommands';
+import type { AsaOspf6Commands } from './AsaOspf6Commands';
 import type { AsaIpv6Commands } from './AsaIpv6Commands';
 import type { AsaEventCommands } from './AsaEventCommands';
 import type { AsaRouteMapCommands } from './AsaRouteMapCommands';
@@ -47,6 +48,7 @@ export class AsaConfiguration implements AsaConfigurationHost {
     private readonly events: () => AsaEventCommands,
     private readonly flowExport: () => AsaFlowExportCommands,
     private readonly ipv6: () => AsaIpv6Commands,
+    private readonly ospf6: () => AsaOspf6Commands,
     private readonly replay: (lines: readonly string[]) => void,
   ) {}
 
@@ -118,6 +120,7 @@ export class AsaConfiguration implements AsaConfigurationHost {
       ...this.routeMaps().routeMapLines(),
       ...fw.dynamicRouting().routerLines(),
       ...state.routeLines.map((route) => `route ${route.nameif} ${route.network} ${route.mask} ${route.gateway} ${route.metric}${route.track === undefined ? '' : ` track ${route.track}`}`),
+      ...this.ospf6().routerLines(),
       ...this.ipv6().lines(),
       ...fw.servicePolicies().timeouts.lines(),
       ...this.aaa.lines(),
@@ -170,6 +173,7 @@ export class AsaConfiguration implements AsaConfigurationHost {
         ...this.fw.dynamicRouting().interfaceLines(name),
         ...this.routeMaps().interfaceLines(name),
         ...this.ipv6().interfaceLines(name),
+        ...this.ospf6().interfaceLines(name),
         ...this.fw.siteToSite().configuration.tunnelLines(name),
         '!',
       ];
@@ -269,6 +273,8 @@ export class AsaConfiguration implements AsaConfigurationHost {
     this.failover.clearConfiguration('prompt');
     this.fw.dynamicRouting().clear();
     this.events().clear();
+    this.fw.dynamicRouting().ospf6 = undefined;
+    this.fw.dynamicRouting().applyOspf6();
     this.fw.ipv6Settings().clear();
     this.flowExport().clear();
     this.fw.policyRoutes().bindings.clear();

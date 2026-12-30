@@ -110,7 +110,7 @@ export class AsaIpv6Commands implements AsaIpv6Host {
   ndPrefix(text: string, present: boolean): string {
     const words = WordCursor.of(text);
     const { prefix, length } = words.require(prefixTyped);
-    const held = { prefix: networkOf(prefix, length), length, validSec: IPV6_ND_DEFAULTS.validSec as number, preferredSec: IPV6_ND_DEFAULTS.preferredSec as number, offLink: false, noAutoconfig: false, noAdvertise: false };
+    const held = { prefix: networkOf(prefix, length), length, validSec: IPV6_ND_DEFAULTS.validSec, preferredSec: IPV6_ND_DEFAULTS.preferredSec, offLink: false, noAutoconfig: false, noAdvertise: false };
     if (words.accept('no-advertise')) held.noAdvertise = true;
     else if (!words.done() && /^(\d+|infinite)$/.test(words.peek()!)) {
       const lifetime = (word: string): number | undefined => (word === 'infinite' ? LARGEST : whole(0, LARGEST)(word));
