@@ -1,5 +1,5 @@
 import type { AsaInterfaceHost } from '@/cli/vendors/asa/asaInterfaceFamily';
-import { classfulMask, isValidIPv4, isValidSubnetMask, networkAddress } from '@/network/core/ip';
+import { classfulMask, inSameSubnet, isValidIPv4, isValidSubnetMask, networkAddress } from '@/network/core/ip';
 import { MACAddress } from '../../../../../core/types';
 import { CliInvalidInput } from '../../../../shells/cli/CliDiagnostic';
 import type { AsaDhcpCommands } from './AsaDhcpCommands';
@@ -69,6 +69,7 @@ export class AsaInterfaceCommands implements AsaInterfaceHost {
     if (name !== undefined && this.fw.tunnelInterface(name)) return this.removeTunnel(name);
     if (name === undefined || this.fw.getVlanInterface(name) === undefined) return ASA_INVALID_INPUT;
     this.withdrawName(name);
+    this.fw.failover().forgetAddress(name);
     this.fw.removeVlanInterface(name);
     if (this.selected === name) this.selected = undefined;
     return '';
@@ -78,6 +79,7 @@ export class AsaInterfaceCommands implements AsaInterfaceHost {
     if (this.fw.getInterfaceTable().get(name) === undefined) return ASA_INVALID_INPUT;
     this.withdrawName(name);
     this.siteToSite.removeTunnel(name);
+    this.fw.failover().forgetAddress(name);
     this.fw.getInterfaceTable().remove(name);
     this.fw.runningState().addressMethods.delete(name);
     if (this.selected === name) this.selected = undefined;
@@ -127,16 +129,17 @@ export class AsaInterfaceCommands implements AsaInterfaceHost {
     if (text !== undefined && /^\s*dhcp\b/.test(text)) return this.addressFromDhcp(iface, WordCursor.of(text));
     this.fw.dhcpService().stopClient(iface);
     if (text === undefined) {
-      this.fw.configureInterface(iface, { ip: '0.0.0.0', mask: '0.0.0.0' });
+      this.fw.failover().setAddress(iface, undefined);
       this.fw.runningState().addressMethods.delete(iface);
       return '';
     }
     const words = WordCursor.of(text);
     const address = words.require((word) => (isValidIPv4(word) ? word : undefined));
     const mask = words.done() ? classfulMask(address) : words.require((word) => (isValidSubnetMask(word) ? word : undefined));
+    const standby = words.accept('standby') ? words.require((word) => (isValidIPv4(word) && word !== address && inSameSubnet(word, address, mask) ? word : undefined)) : undefined;
     words.finish();
     if (networkAddress(address, mask) === address && mask !== '255.255.255.255' && mask !== '255.255.255.254') return ASA_INVALID_INPUT;
-    this.fw.configureInterface(iface, { ip: address, mask });
+    this.fw.failover().setAddress(iface, { active: address, mask, standby });
     this.fw.runningState().addressMethods.set(iface, this.fw.isReplaying() ? 'CONFIG' : 'manual');
     return '';
   }
@@ -147,6 +150,7 @@ export class AsaInterfaceCommands implements AsaInterfaceHost {
     words.finish();
     const nameif = this.fw.getZoneTable().zoneOf(iface);
     if (this.fw.tunnelInterface(iface) || (nameif !== undefined && this.fw.dhcpService().isRelayServerSide(nameif))) return ASA_INVALID_INPUT;
+    this.fw.failover().forgetAddress(iface);
     this.fw.runningState().addressMethods.set(iface, 'DHCP');
     this.fw.dhcpService().startClient(iface, takesRoute);
     return '';

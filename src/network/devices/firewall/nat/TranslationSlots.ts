@@ -113,6 +113,10 @@ export class TranslationSlots {
     return slot;
   }
 
+  adopt(slot: TranslationSlot): void {
+    if (!this.byReal.has(slot.key)) this.keep({ ...slot, holders: 0, lastUsedAt: this.now() }, false);
+  }
+
   hold(key: string): void {
     const slot = this.byReal.get(key);
     if (slot === undefined) return;

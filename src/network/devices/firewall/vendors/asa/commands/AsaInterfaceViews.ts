@@ -43,12 +43,14 @@ export class AsaInterfaceViews {
   addresses(names: readonly string[]): string {
     const row = (cells: readonly string[]): string => `${padToWidth(cells[0], 25)}${padToWidth(cells[1], 23)}${padToWidth(cells[2], 16)}${padToWidth(cells[3], 16)}${cells[4]}`;
     const header = row(['Interface', 'Name', 'IP address', 'Subnet mask', 'Method']);
-    const rows = names.flatMap((name) => {
+    const rows = (shared: boolean) => names.flatMap((name) => {
       const info = this.fw.getInterfaceTable().get(name);
       const nameif = this.fw.getZoneTable().zoneOf(name);
-      return info?.ip && info.mask && nameif ? [row([name, nameif, info.ip, info.mask, this.methodOf(name)])] : [];
+      const configured = this.fw.failover().addressOf(name);
+      const { ip, mask } = shared && configured !== undefined ? { ip: configured.active, mask: configured.mask } : { ip: info?.ip, mask: info?.mask };
+      return ip && mask && nameif ? [row([name, nameif, ip, mask, this.methodOf(name)])] : [];
     });
-    return ['System IP Addresses:', header, ...rows, 'Current IP Addresses:', header, ...rows].join('\n');
+    return ['System IP Addresses:', header, ...rows(true), 'Current IP Addresses:', header, ...rows(false)].join('\n');
   }
 
   detail(name: string): string {

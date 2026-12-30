@@ -1,7 +1,7 @@
 import { parsePipeFilter, applyPipeFilter } from '../../../shells/cli-utils';
 import { IMPLEMENTED_CIPHERS, IMPLEMENTED_MACS } from '../../../../protocols/ssh/transport/SshAlgorithms';
 import {
-  ASA_KEY_EXCHANGE_GROUPS, ASA_SSH_DEFAULT_TIMEOUT_MINUTES,
+  ASA_DEFAULT_DNS_GROUP, ASA_KEY_EXCHANGE_GROUPS, ASA_SSH_DEFAULT_TIMEOUT_MINUTES,
   type AsaManagementService, type AsaManagementSource, type AsaRunningState,
 } from './AsaRunningState';
 import type { AsaFirewall } from './AsaFirewall';
@@ -15,6 +15,7 @@ import { AsaNatCommands } from './commands/AsaNatCommands';
 import { AsaConnectionCommands } from './commands/AsaConnectionCommands';
 import { AsaTroubleshootingCommands } from './commands/AsaTroubleshootingCommands';
 import { AsaDhcpCommands } from './commands/AsaDhcpCommands';
+import { AsaFailoverCommands } from './commands/AsaFailoverCommands';
 import { AsaVpnCommands } from './commands/AsaVpnCommands';
 import { AsaAdministration } from './commands/AsaAdministration';
 import { AsaSession } from './commands/AsaSession';
@@ -28,6 +29,7 @@ import {
   ASA_INCOMPLETE,
   ASA_INVALID_INPUT,
   ASA_LOGIN_NEEDS_DIALOGUE,
+  ASA_STANDBY_WARNING,
   ASA_UNAUTHORIZED,
   ASA_UNIMPLEMENTED_REASONS,
   asaNotImplemented,
@@ -60,6 +62,11 @@ export type AsaMode = 'exec' | 'privileged' | 'config' | 'config-if' | 'config-s
   | 'config-cmap' | 'config-pmap' | 'config-pmap-c' | 'config-pmap-p'
   | 'config-ikev1-policy' | 'config-ikev2-policy' | 'config-ipsec-proposal' | 'config-ipsec-profile' | 'config-tunnel-general' | 'config-tunnel-ipsec' | 'config-group-policy';
 
+const REFUSED = /^(ERROR|%)/;
+const OWN_COMMAND = /^(no )?fail\w* lan u/;
+const REPLICATED_EXEC = ['write memory', 'copy running-config startup-config'];
+const FAMILY_WORDS = ['logging', 'same-security-traffic', 'hostname', 'ssh', 'telnet', 'crypto'];
+
 function isContiguousMask(mask: string): boolean {
   const parsed = IPAddress.tryParse(mask);
   if (parsed === null) return false;
@@ -90,6 +97,10 @@ export class AsaShell implements AsaShowHost, AsaNetworkHost {
   private readonly troubleshooting: AsaTroubleshootingCommands;
   private readonly siteToSite: AsaVpnCommands;
   private readonly dhcp: AsaDhcpCommands;
+  private readonly failover: AsaFailoverCommands;
+  private readonly enteredBy = new Map<AsaMode, string>();
+  private currentLine = '';
+  private silent = false;
 
   constructor(private readonly fw: AsaFirewall) {
     this.state = fw.runningState();
@@ -99,6 +110,7 @@ export class AsaShell implements AsaShowHost, AsaNetworkHost {
     const replay = (lines: readonly string[]): void => {
       const shell = new AsaShell(fw);
       shell.openAtConfiguration();
+      shell.silent = true;
       for (const line of lines) shell.execute(line);
     };
     this.servicePolicies = new AsaServicePolicyCommands(fw, { enter: (mode) => { this.mode = mode as AsaMode; } });
@@ -109,8 +121,9 @@ export class AsaShell implements AsaShowHost, AsaNetworkHost {
       username: () => this.session.username,
     });
     this.dhcp = new AsaDhcpCommands(fw);
+    this.failover = new AsaFailoverCommands(fw);
     this.siteToSite = new AsaVpnCommands(fw, { enter: (mode) => { this.mode = mode as AsaMode; } });
-    this.configuration = new AsaConfiguration(fw, this.access, this.administration, this.servicePolicies, this.translations, this.siteToSite, replay);
+    this.configuration = new AsaConfiguration(fw, this.access, this.administration, this.servicePolicies, this.translations, this.siteToSite, this.failover, replay);
     this.interfaces = new AsaInterfaceCommands(fw, {
       enter: (mode) => { this.mode = mode; },
       configurationLines: () => this.configuration.lines(),
@@ -120,11 +133,29 @@ export class AsaShell implements AsaShowHost, AsaNetworkHost {
   }
 
   private get mode(): AsaMode { return this.fsm.mode; }
-  private set mode(value: AsaMode) { this.fsm.mode = value; }
+  private set mode(value: AsaMode) {
+    this.fsm.mode = value;
+    if (value.startsWith('config-')) this.enteredBy.set(value, this.currentLine);
+  }
 
   getPrompt(): string {
-    return buildPrompt(this.mode, this.fw.getName(), ASA_PROMPTS);
+    return buildPrompt(this.mode, this.promptHead(), ASA_PROMPTS);
   }
+
+  private promptHead(): string {
+    const { settings } = this.fw.failover();
+    const state = `${this.fw.failover().isActive() ? 'act' : 'stby'}${settings.enabled ? '' : 'NoFailover'}`;
+    const shown: Record<string, string | undefined> = {
+      hostname: this.fw.getName(), domain: this.state.dnsGroups.get(ASA_DEFAULT_DNS_GROUP)?.domain, state, priority: settings.isPrimary() ? 'pri' : 'sec',
+    };
+    return this.state.promptWords.map((word) => shown[word]).filter(Boolean).join('/') || this.fw.getName();
+  }
+
+  replicatedLines(): readonly string[] { return this.configuration.replicatedLines(); }
+
+  clearForReplication(): void { this.configuration.clearForReplication(); }
+
+  modeWords(): string { return this.mode === 'config-if' || this.mode === 'config-subif' ? 'interface sub-command' : this.mode; }
 
   getMode(): AsaMode {
     return this.mode;
@@ -145,7 +176,7 @@ export class AsaShell implements AsaShowHost, AsaNetworkHost {
     if (!this.socleInstance) {
       this.socleInstance = new AsaSocle(() => this.fw.getName(), this.device, {
         show: () => this, access: () => this.access, interfaces: () => this.interfaces, administration: () => this.administration, configuration: () => this.configuration,
-        routing: () => this.routing, siteToSite: () => this.siteToSite, dhcp: () => this.dhcp,
+        routing: () => this.routing, siteToSite: () => this.siteToSite, dhcp: () => this.dhcp, failover: () => this.failover,
         servicePolicies: () => this.servicePolicies, translations: () => this.translations,
         connections: () => this.connections, troubleshooting: () => this.troubleshooting,
       }, (mode) => { this.mode = mode as AsaMode; });
@@ -220,9 +251,42 @@ export class AsaShell implements AsaShowHost, AsaNetworkHost {
     const unimplemented = this.unimplementedMatch(line);
     if (unimplemented) return asaNotImplemented(unimplemented, ASA_UNIMPLEMENTED_REASONS[unimplemented]);
 
+    return this.replicated(line, () => this.perform(line));
+  }
+
+  private replicated(line: string, run: () => string): string {
+    const failover = this.fw.failover();
+    const announces = !this.silent && failover.replicatesCommands();
+    const context = this.contextOf(this.mode);
+    const configures = !this.silent && failover.settings.enabled && this.configures(line);
+    this.currentLine = line;
+    const output = run();
+    if (!configures || REFUSED.test(output)) return output;
+    if (announces) failover.replicateCommand(context, line);
+    else if (!failover.isActive() && !failover.isReceiving() && !this.fw.isReplaying() && !OWN_COMMAND.test(line)) return [ASA_STANDBY_WARNING, output].filter(Boolean).join('\n');
+    return output;
+  }
+
+  private contextOf(mode: AsaMode): readonly string[] {
+    const chain: string[] = [];
+    for (let at: string | null | undefined = mode; at !== null && at !== undefined && at.startsWith('config-'); at = ASA_MODES[at].parent) {
+      const entered = this.enteredBy.get(at as AsaMode);
+      if (entered !== undefined) chain.unshift(entered);
+    }
+    return chain;
+  }
+
+  private configures(line: string): boolean {
+    if (OWN_COMMAND.test(line)) return false;
+    if (REPLICATED_EXEC.includes((this.socle().keywordsOf(line, this.mode) ?? []).join(' '))) return this.fw.failover().isActive();
+    if (!this.mode.startsWith('config')) return false;
+    return this.socle().configures(line, this.mode) ?? FAMILY_WORDS.includes(line.replace(/^no /, '').split(/\s+/)[0]);
+  }
+
+  private perform(line: string): string {
     const typedIn = this.mode;
     const attempt = this.socle().run(line, this.mode);
-    if (attempt.status !== 'ok' || attempt.output === ASA_INVALID_INPUT) this.mode = typedIn;
+    if (attempt.status !== 'ok' || attempt.output === ASA_INVALID_INPUT) this.fsm.mode = typedIn;
     if (attempt.status === 'ok') return attempt.output;
 
     const negated = line.startsWith('no ');

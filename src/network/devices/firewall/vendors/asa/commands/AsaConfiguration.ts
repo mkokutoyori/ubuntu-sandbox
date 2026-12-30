@@ -9,12 +9,15 @@ import { interfacesBootShutdown } from '@/network/devices/inspection/InterfaceSt
 import type { AsaAccessCommands } from './AsaAccessCommands';
 import type { AsaNatCommands } from './AsaNatCommands';
 import type { AsaServicePolicyCommands } from './AsaServicePolicyCommands';
+import type { AsaFailoverCommands } from './AsaFailoverCommands';
 import type { AsaVpnCommands } from './AsaVpnCommands';
-import { maskAsaVpnSecrets } from '../vpn/AsaVpnConfiguration';
+import { maskAsaSecrets } from '../vpn/AsaVpnConfiguration';
 
 const NAMED_SECTIONS = ['access-group', 'access-list', 'object', 'object-group', 'time-range'];
 const SERVICE_POLICY_SECTIONS = ['class-map', 'policy-map', 'service-policy', 'timeout'];
 const VPN_SECTIONS = ['crypto', 'tunnel-group', 'group-policy', 'sysopt'];
+const FAILOVER_SECTIONS = ['failover', 'monitor-interface', 'prompt'];
+const OWN_LINE = /^failover lan unit /;
 const NO_STARTUP = 'No Configuration';
 
 export class AsaConfiguration implements AsaConfigurationHost {
@@ -23,13 +26,14 @@ export class AsaConfiguration implements AsaConfigurationHost {
     private readonly administration: AsaAdministration,
     private readonly servicePolicies: AsaServicePolicyCommands, private readonly translations: AsaNatCommands,
     private readonly siteToSite: AsaVpnCommands,
+    private readonly failover: AsaFailoverCommands,
     private readonly replay: (lines: readonly string[]) => void,
   ) {}
 
   showConfiguration(which: 'running' | 'startup' | 'running-in-clear', section: readonly string[]): string {
     const { startupConfiguration } = this.fw.runningState();
     if (which === 'running-in-clear') return this.inClear();
-    return maskAsaVpnSecrets(which === 'startup' ? startupConfiguration ?? NO_STARTUP : this.inClear(section));
+    return maskAsaSecrets(which === 'startup' ? startupConfiguration ?? NO_STARTUP : this.inClear(section));
   }
 
   private inClear(section: readonly string[] = []): string {
@@ -75,6 +79,8 @@ export class AsaConfiguration implements AsaConfigurationHost {
       ...this.denyFlowLines(),
       ...this.loggingLines(),
       ...this.namedInterfaceLines(),
+      ...fw.failover().settings.lines(),
+      ...fw.failover().settings.monitoringLines(),
       ...[...state.staticArps].map(([where, mac]) => `arp ${where} ${mac}`),
       ...this.translations.configurationLines(ASA_NAT_SECTIONS.manual),
       '!',
@@ -96,6 +102,7 @@ export class AsaConfiguration implements AsaConfigurationHost {
       ...vpn.tunnelGroupLines(),
       '!',
       ...fw.servicePolicies().configurationLines(),
+      ...(state.promptWords.length === 0 ? [] : [`prompt ${state.promptWords.join(' ')}`]),
     ];
     return lines;
   }
@@ -105,6 +112,7 @@ export class AsaConfiguration implements AsaConfigurationHost {
     const { forcedSpeeds, forcedDuplexes } = this.fw.runningState();
     return this.fw.interfaceNames().flatMap((name) => {
       const info = this.fw.getInterfaceTable().get(name);
+      const shared = this.fw.failover().addressOf(name);
       const zone = this.fw.getZoneTable().zoneOf(name);
       const vlan = this.fw.getVlanInterface(name);
       const { tunnels } = this.fw.siteToSite().configuration;
@@ -120,6 +128,7 @@ export class AsaConfiguration implements AsaConfigurationHost {
         zone === undefined ? ' no nameif' : ` nameif ${zone}`,
         zone === undefined ? ' no security-level' : ` security-level ${this.fw.securityLevelOf(name) ?? 0}`,
         dhcp.clientTakesRoute(name) !== undefined ? ` ip address dhcp${dhcp.clientTakesRoute(name) ? ' setroute' : ''}`
+          : shared !== undefined ? ` ip address ${shared.active} ${shared.mask}${shared.standby === undefined ? '' : ` standby ${shared.standby}`}`
           : info?.ip && info.mask ? ` ip address ${info.ip} ${info.mask}` : ' no ip address',
         ...this.fw.dynamicRouting().interfaceLines(name),
         ...this.fw.siteToSite().configuration.tunnelLines(name),
@@ -207,6 +216,7 @@ export class AsaConfiguration implements AsaConfigurationHost {
     if (section === undefined) return ASA_INCOMPLETE;
     if (section === 'router') return rest.length < 2 && this.fw.dynamicRouting().clear(name, rest[0]) ? '' : ASA_INVALID_INPUT;
     if (rest.length > 0) return ASA_INVALID_INPUT;
+    if (FAILOVER_SECTIONS.includes(section)) return name === undefined ? this.failover.clearConfiguration(section) : ASA_INVALID_INPUT;
     if (section === 'all') { this.clearEverything(); return ''; }
     if (NAMED_SECTIONS.includes(section)) return this.access.clearConfiguration(section, name) ? '' : ASA_INVALID_INPUT;
     if (SERVICE_POLICY_SECTIONS.includes(section)) return this.servicePolicies.clearConfiguration(section, name);
@@ -216,7 +226,14 @@ export class AsaConfiguration implements AsaConfigurationHost {
     return '';
   }
 
-  private clearEverything(): void {
+  replicatedLines(): string[] { return this.lines().filter((line) => !OWN_LINE.test(line)); }
+
+  clearForReplication(): void { this.clearEverything(true); }
+
+  private clearEverything(replicated = false): void {
+    if (!replicated) this.failover.clearConfiguration('failover');
+    this.failover.clearConfiguration('monitor-interface');
+    this.failover.clearConfiguration('prompt');
     this.fw.dynamicRouting().clear();
     this.siteToSite.clearAll();
     this.fw.servicePolicies().restoreDefaults();
@@ -224,7 +241,9 @@ export class AsaConfiguration implements AsaConfigurationHost {
       if (NAMED_SECTIONS.includes(section)) this.access.clearConfiguration(section, undefined);
       else this.clearSection(section);
     }
-    for (const section of ['dhcprelay', 'dhcpd', 'ssh', 'telnet', 'dns', 'logging', 'mtu', 'arp', 'aaa', 'username', 'passwd', 'privilege', 'same-security-traffic', 'interface', 'name']) this.clearSection(section);
+    for (const section of ['dhcprelay', 'dhcpd', 'ssh', 'telnet', 'dns', 'logging', 'mtu', 'arp', 'aaa', 'username', 'passwd', 'privilege', 'same-security-traffic']) this.clearSection(section);
+    this.clearInterfaces(replicated);
+    this.clearSection('name');
     this.fw.runningState().enablePasswords.clear();
     this.fw.runningState().denyFlow['alert-interval'] = undefined;
     this.fw.runningState().denyFlow['deny-flow-max'] = undefined;
@@ -244,11 +263,11 @@ export class AsaConfiguration implements AsaConfigurationHost {
     this.replay(this.section([section]).map((line) => `no ${line.trim()}`));
   }
 
-  private clearInterfaces(): void {
+  private clearInterfaces(keepsLinks = false): void {
     this.fw.dynamicRouting().forgetInterfaces();
-    this.replay(this.fw.interfaceNames().flatMap((name) => (this.fw.getVlanInterface(name) !== undefined || this.fw.getPort(name) === undefined ? [`no interface ${name}`] : [
+    this.replay(this.fw.interfaceNames().filter((name) => !this.fw.failover().settings.reserves(name)).flatMap((name) => (this.fw.getVlanInterface(name) !== undefined || this.fw.getPort(name) === undefined ? [`no interface ${name}`] : [
       `interface ${name}`, 'no nameif', 'no ip address', 'no description', 'no speed', 'no duplex', 'no management-only',
-      interfacesBootShutdown() ? 'shutdown' : 'no shutdown',
+      ...(keepsLinks ? [] : [interfacesBootShutdown() ? 'shutdown' : 'no shutdown']),
     ])));
   }
 }

@@ -24,26 +24,39 @@ export function exportSessions(tables: readonly VdomSessions[], pickup: SessionP
     egressInterface: session.egressInterface,
     timeoutSec: session.timeoutSec,
     policyId: session.policyId,
+    ...(session.translation === undefined ? {} : { replyKey: keyText(session.s2c), translation: session.translation }),
   })));
 }
 
 export function importSessions(
   tables: readonly VdomSessions[], sessions: readonly HaSyncedSession[],
-): void {
+): readonly FirewallSession[] {
+  const installed: FirewallSession[] = [];
   for (const synced of sessions) {
     const table = tables.find(({ vdom }) => vdom === synced.vdom)?.table;
     const key = parseKey(synced.key);
-    if (!table || !key || table.lookup(key)) continue;
+    if (!table || !key) continue;
+    const known = table.lookup(key);
+    if (known !== undefined) { table.refresh(known.session); continue; }
 
-    table.install(key, {
+    const session = table.install(key, {
       ingressZone: synced.ingressZone,
       egressZone: synced.egressZone,
       ingressInterface: synced.ingressInterface,
       egressInterface: synced.egressInterface,
       timeoutSec: synced.timeoutSec,
       policyId: synced.policyId,
+      replyKey: synced.replyKey === undefined ? undefined : parseKey(synced.replyKey) ?? undefined,
     });
+    session.translation = synced.translation;
+    installed.push(session);
   }
+  return installed;
+}
+
+export function withdrawSessions(tables: readonly VdomSessions[], keys: readonly string[]): void {
+  const gone = new Set(keys);
+  for (const { table } of tables) table.clearMatching((session) => gone.has(keyText(session.c2s)));
 }
 
 function keyText(key: FlowKey): string {

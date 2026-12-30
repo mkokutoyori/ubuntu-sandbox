@@ -42,12 +42,19 @@ export const ASA_UNIMPLEMENTED_REASONS: Readonly<Record<string, string>> = Objec
   'verify /md5': 'no image content exists to hash',
   'threat-detection scanning-threat': 'no scanning-threat engine exists yet',
   'packet-capture': 'no capture buffer model exists yet',
-  'failover': 'high availability is not implemented yet',
 });
 
 export function asaAmbiguous(typed: string): string {
   return `ERROR: % Ambiguous command:  "${typed}"`;
 }
+
+export const ASA_FAILOVER_DISABLED = 'ERROR: Cannot execute command on mate because failover is disabled';
+
+export const ASA_STANDBY_WARNING = [
+  '  **** WARNING ****',
+  '        Configuration Replication is NOT performed from Standby unit to Active unit.',
+  '        Configurations are no longer synchronized.',
+].join('\n');
 
 export const ASA_NO_RELAY_SERVER = [
   'DHCPRA: Warning - There are no DHCP servers configured!',

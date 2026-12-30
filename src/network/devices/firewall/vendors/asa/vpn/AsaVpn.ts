@@ -56,6 +56,7 @@ export interface AsaVpnHost {
   resolvePeer(name: string, retry: () => void): string | null;
   announcedName(): string;
   flowOf(packet: IPv4Packet): TreatedFlow;
+  mayInitiate(): boolean;
   setTunnelState(name: string, up: boolean): void;
   every(milliseconds: number, run: () => void): () => void;
 }
@@ -274,7 +275,7 @@ export class AsaVpn implements CryptoMapPolicy {
   }
 
   private initiateTunnels(): void {
-    for (const [name, tunnel] of this.configuration.tunnels) {
+    if (this.host.mayInitiate()) for (const [name, tunnel] of this.configuration.tunnels) {
       const complete = this.completeTunnel(tunnel);
       if (complete === undefined || complete.profile.responderOnly || this.tunnelIsUp(name)) continue;
       bringUpTunnel(this.host.engine(), this.host.tunnelTable(), name);

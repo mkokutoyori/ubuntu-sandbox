@@ -59,6 +59,7 @@ export class AsaRunningState {
   readonly natRules = new Map<string, AsaNatRule>();
   readonly natInstalledAt = new Map<string, number>();
   mostXlates = 0;
+  promptWords: readonly string[] = [];
   readonly loggingHostInterfaces = new Map<string, string>();
   manualRuleCounter = 0;
   readonly managementSources: AsaManagementSource[] = [];

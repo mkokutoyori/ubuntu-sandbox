@@ -20,9 +20,19 @@ import type { ManagementDialect } from '../../mgmt/FirewallCliServer';
 import { AsaShell } from './AsaShell';
 import type { FirewallLogEvent, FirewallLogFacts } from '../../logging/SyslogCatalog';
 import { AsaDhcp } from './dhcp/AsaDhcp';
+import { AsaFailover } from './failover/AsaFailover';
+import { serialNumberOf } from '../../ha/FirewallHa';
 import { AsaRouting } from './routing/AsaRouting';
 import { AsaRunningState, ASA_KEY_EXCHANGE_GROUPS, ASA_DEFAULT_DNS_GROUP } from './AsaRunningState';
 import { ciscoSshIdentification } from '../../../../protocols/ssh/serverIdentification';
+
+const portsLeftUp = (lines: readonly string[]): readonly string[] => lines.flatMap((line, at) => {
+  const name = /^interface (\S+)$/.exec(line)?.[1];
+  const end = lines.indexOf('!', at);
+  return name === undefined || lines.slice(at, end).includes(' shutdown') ? [] : [name];
+});
+
+const asaVirtualSerial = (name: string): string => `9A${serialNumberOf(name).slice(-9)}`;
 
 const UNPROTECTED_SERVICES = ['ping'];
 const TUNNEL = /^tu(?:n(?:n(?:e(?:l)?)?)?)?\s*(\d{1,5})$/i;
@@ -75,12 +85,9 @@ export class AsaFirewall extends Firewall {
         sourcePort, destPort, icmpType, icmpCode,
       };
     },
+    mayInitiate: () => this.failover().isActive(),
     setTunnelState: (name, up) => { this.getInterfaceTable().setUp(name, up); },
-    every: (milliseconds, run) => {
-      const scheduler = this.getScheduler();
-      const timer = scheduler.setInterval(run, milliseconds);
-      return () => { scheduler.clear(timer); };
-    },
+    every: (milliseconds, run) => this.every(milliseconds, run),
   });
 
   private readonly tunnelSessions = new AsaVpnSessions({
@@ -114,8 +121,78 @@ export class AsaFirewall extends Firewall {
   }
 
   private readonly dhcpConfiguration = new AsaDhcp(this);
+  private failoverUnit?: AsaFailover;
 
   dhcpService(): AsaDhcp { return this.dhcpConfiguration; }
+
+  failover(): AsaFailover { return (this.failoverUnit ??= new AsaFailover(this)); }
+
+  override forwardsTransit(): boolean { return this.failover().isActive(); }
+
+  protected override runsRoutingDaemons(): boolean { return this.failover().isActive(); }
+
+  protected override subordinateIsSilentOn(): boolean { return false; }
+
+  protected override claimedByPeering(portName: string, frame: EthernetFrame): boolean { return this.failover().takes(portName, frame); }
+
+  override proxyArpAnswers(address: string, iface: string): boolean { return this.failover().isActive() && super.proxyArpAnswers(address, iface); }
+
+  override serialNumber(): string { return asaVirtualSerial(this.factoryName); }
+
+  every(milliseconds: number, run: () => void): () => void {
+    const scheduler = this.getScheduler();
+    const timer = scheduler.setInterval(run, milliseconds);
+    return () => { scheduler.clear(timer); };
+  }
+
+  roleChanged(active: boolean): void {
+    if (active) this.resumeRouting();
+    else {
+      this.suspendRouting();
+      this.getIpsecEngine().clearAllSAs();
+    }
+    this.dhcpConfiguration.apply();
+  }
+
+  logFailover(id: string, text: string): void {
+    const { unit } = this.failover().settings;
+    this.logMessage(id, 'alerts', `(${unit === 'primary' ? 'Primary' : 'Secondary'}) ${text}`);
+  }
+
+  private replicaShell(): AsaShell {
+    const shell = new AsaShell(this);
+    shell.openAtConfiguration();
+    return shell;
+  }
+
+  replicatedConfiguration(): readonly string[] {
+    return this.replicaShell().replicatedLines();
+  }
+
+  replaceConfiguration(lines: readonly string[]): void {
+    this.replayShell = this.replicaShell();
+    try {
+      this.replayShell.clearForReplication();
+      for (const name of portsLeftUp(lines)) this.setInterfaceUp(name, true);
+      this.yieldDefaultPolicies(lines.join('\n'));
+      for (const line of this.configurationLines(lines.join('\n'))) this.replayShell.execute(line);
+    } finally {
+      this.replayShell = undefined;
+    }
+  }
+
+  repeatCommands(lines: readonly string[]): void {
+    const shell = this.replicaShell();
+    for (const line of lines) shell.execute(line);
+  }
+
+  private mateShell?: AsaShell;
+
+  shellForMate(): AsaShell { return (this.mateShell ??= this.replicaShell()); }
+
+  adoptSlots(slots: readonly TranslationSlot[]): void { for (const slot of slots) this.translator().slots.adopt(slot); }
+
+  holdSlot(key: string): void { this.translator().slots.hold(key); }
 
   siteToSite(): AsaVpn { return this.vpn; }
 
@@ -133,7 +210,7 @@ export class AsaFirewall extends Firewall {
   servicePolicies(): AsaServicePolicies { return this.policies; }
 
   override logFirewallEvent(event: FirewallLogEvent, facts: FirewallLogFacts): void {
-    super.logFirewallEvent(event === 'policy-deny' && this.refusedByLevels(facts) ? 'inbound-connection-denied' : event, facts);
+    if (this.failover().isActive()) super.logFirewallEvent(event === 'policy-deny' && this.refusedByLevels(facts) ? 'inbound-connection-denied' : event, facts);
   }
 
   private refusedByLevels({ protocol, reason, ingressZone }: FirewallLogFacts): boolean {
@@ -261,10 +338,12 @@ export class AsaFirewall extends Firewall {
     this.replayShell.openAtConfiguration();
     for (const name of this.interfaceNames()) this.setInterfaceUp(name, true);
     this.yieldDefaultPolicies(text);
+    this.failover().hold();
     try {
       return await super.replayConfig(text);
     } finally {
       this.replayShell = undefined;
+      this.failover().release();
     }
   }
 
@@ -293,6 +372,18 @@ export class AsaFirewall extends Firewall {
     const booting = !this.getIsPoweredOn();
     super.powerOn();
     if (!booting) return;
+    this.failover().hold();
+    this.failover().settings.reset();
+    this.restoreStartup();
+    this.failover().release();
+  }
+
+  override powerOff(): void {
+    super.powerOff();
+    this.failover().powerLost();
+  }
+
+  private restoreStartup(): void {
     const shell = new AsaShell(this);
     shell.openAtConfiguration();
     shell.execute('clear configure all');

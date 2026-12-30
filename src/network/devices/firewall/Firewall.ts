@@ -149,7 +149,7 @@ import {
   type SwitchGroup, type SwitchGroupPatch,
 } from './l3/SwitchGroupTable';
 import { logFactsOf } from './logging/logFacts';
-import { emitFirewallEvent, logPipelineOutcome } from './logging/emitFirewallEvent';
+import { emitFirewallEvent, emitNumberedMessage, logPipelineOutcome, type FirewallEventSink } from './logging/emitFirewallEvent';
 import {
   arpFrame, buildEgressFrame, egressDepsOf, udpDatagram,
   type BridgedFrame, type EgressDeps,
@@ -292,7 +292,7 @@ import { anomalyDefaultThresholds, anomalyIndex } from './dos/AnomalyCatalog';
 import type { DosPolicyStore } from './dos/DosPolicyStore';
 import { DOS_DETECTION_WINDOW_MS, type AnomalyAction, type DosFinding } from './dos/DosSensor';
 import { dosFinding, dosTrafficOfIpv4, type DosTraffic } from './dos/DosGate';
-import { LoggingConfig } from '../inspection/config/LoggingConfig';
+import { LoggingConfig, type Severity } from '../inspection/config/LoggingConfig';
 import { localOriginatedSessions } from './session/LocalOriginatedSessions';
 import { SyslogAgent } from '../../syslog/SyslogAgent';
 import { DeferredLogRelay } from './logging/DeferredLogRelay';
@@ -1009,8 +1009,8 @@ export class Firewall extends Equipment {
     this.haService.agent.onTransition((transition) => {
       this.raiseHaTrap(transition);
       this.announceTakeover(transition);
-      if (transition.kind === 'takeover') for (const routing of this.l3.routings()) routing.resumeOspfAfterTakeover();
-      if (transition.kind === 'demoted') for (const routing of this.l3.routings()) routing.clearOspfProcesses();
+      if (transition.kind === 'takeover') this.resumeRouting();
+      if (transition.kind === 'demoted') this.suspendRouting();
       if (transition.kind === 'takeover') this.linkMonitors.restart();
       if (transition.kind === 'demoted') this.signalFailedLinks();
       if (transition.kind === 'takeover') this.automation.engine.raise('ha-failover');
@@ -1597,18 +1597,29 @@ export class Firewall extends Equipment {
     }, LINK_FAILED_SIGNAL_MS);
   }
 
+  protected resumeRouting(): void { for (const routing of this.l3.routings()) routing.resumeOspfAfterTakeover(); }
+
+  protected suspendRouting(): void { for (const routing of this.l3.routings()) routing.clearOspfProcesses(); }
+
+  announceAddresses(): void {
+    for (const { name, ip } of this.interfaces.all()) {
+      if (ip === undefined || this.belongsToTheMember(name) || this.getPort(name)?.isOperationallyUp() !== true) continue;
+      const packet = this.arp.buildGratuitous(name);
+      if (packet !== undefined) this.emitArp(packet, name);
+    }
+  }
+
+  askWhoHas(address: string, iface: string): void {
+    const request = this.arp.buildRequest(address, iface);
+    if (request !== undefined) this.emitArp(request, iface);
+  }
+
   private announceTakeover(transition: HaTransition): void {
     if (transition.kind !== 'takeover' && transition.kind !== 'elected') return;
 
     const { gratuitousArps, gratuitousArpIntervalSec } = this.haConfiguration;
     if (gratuitousArps === 0) return;
-    const announce = (): void => {
-      for (const { name, ip } of this.interfaces.all()) {
-        if (ip === undefined || this.belongsToTheMember(name) || this.getPort(name)?.isOperationallyUp() !== true) continue;
-        const packet = this.arp.buildGratuitous(name);
-        if (packet !== undefined) this.emitArp(packet, name);
-      }
-    };
+    const announce = (): void => { this.announceAddresses(); };
     announce();
     for (let sent = 1; sent < gratuitousArps; sent++) {
       this.getScheduler().setTimeout(announce, sent * gratuitousArpIntervalSec * 1000);
@@ -1714,7 +1725,7 @@ export class Firewall extends Equipment {
     return ha.getConfiguration().mode !== 'a-p' || ha.role() !== 'slave';
   }
 
-  private runsRoutingDaemons(): boolean { return this.haService.agent.role() !== 'slave'; }
+  protected runsRoutingDaemons(): boolean { return this.haService.agent.role() !== 'slave'; }
 
   leaveCluster(iface: string, ip: string, mask: string): string {
     const configuration = this.haService.agent.getConfiguration();
@@ -2787,13 +2798,16 @@ export class Firewall extends Equipment {
   syncSyslogAgent(): void { projectLoggingOntoSyslogAgent(this.logging, this.syslog); }
 
   logFirewallEvent(event: FirewallLogEvent, facts: FirewallLogFacts): void {
-    emitFirewallEvent({
-      catalog: this.profile.syslogCatalog,
-      osName: this.profile.osName,
-      logging: this.logging,
-      syslog: this.syslog,
+    emitFirewallEvent(this.eventSink(), event, facts);
+  }
+
+  protected logMessage(id: string, severity: Severity, text: string): void { emitNumberedMessage(this.eventSink(), id, severity, text); }
+
+  private eventSink(): FirewallEventSink {
+    return {
+      catalog: this.profile.syslogCatalog, osName: this.profile.osName, logging: this.logging, syslog: this.syslog,
       relayToSyslog: this.profile.structuredRemoteSyslog !== true,
-    }, event, facts);
+    };
   }
 
   clearTranslations(matches?: (session: FirewallSession) => boolean): number {
@@ -3956,6 +3970,7 @@ export class Firewall extends Equipment {
     if (sniffing.length > 0) { this.sniffFrame(portName, frame, sniffing); return; }
     if (this.bridgeSoftSwitch(portName, frame) === 'consumed') return;
     if (!this.acceptsAtLinkLayer(portName, frame)) return;
+    if (this.claimedByPeering(portName, frame)) return;
 
     if (frame.etherType === ETHERTYPE_FGCP) {
       this.haService.agent.receive(frame);
@@ -3991,6 +4006,8 @@ export class Firewall extends Equipment {
     }
   }
 
+  protected claimedByPeering(_portName: string, _frame: EthernetFrame): boolean { return false; }
+
   sendFrame(portName: string, frame: EthernetFrame): boolean {
     const tagged = this.vlanInterfaces.egress(portName, frame);
     if (tagged !== undefined) {
@@ -4025,7 +4042,7 @@ export class Firewall extends Equipment {
     return owner !== null && this.aggregates.get(owner)?.lacpHaSecondary === true;
   }
 
-  private subordinateIsSilentOn(portName: string): boolean {
+  protected subordinateIsSilentOn(portName: string): boolean {
     return !this.forwardsTransit() && !this.belongsToTheMember(portName);
   }
 
@@ -5011,9 +5028,7 @@ export class Firewall extends Equipment {
 
   private probeAddressOnLink(iface: string, address: string): boolean {
     this.arp.forget(address, iface);
-    const request = this.arp.buildRequest(address, iface);
-    if (request === undefined) return false;
-    this.emitArp(request, iface);
+    this.askWhoHas(address, iface);
     return this.arp.resolved(address, iface) !== undefined;
   }
 

@@ -160,7 +160,7 @@ export class AsaDhcp {
     server.setPingTimeoutMs(this.everywhere.pingTimeout ?? DEFAULT_PING_TIMEOUT_MS);
     for (const port of this.fw.interfaceNames()) {
       const nameif = this.fw.getZoneTable().zoneOf(port);
-      const relaying = nameif !== undefined && this.relayed.has(nameif);
+      const relaying = nameif !== undefined && this.relayed.has(nameif) && this.fw.failover().isActive();
       dhcp.setRelay(port, relaying ? this.relayServers.map(({ address }) => address) : null);
       dhcp.setRelayGateway(port, relaying && this.relayGateways.has(nameif));
       const pool = nameif === undefined ? undefined : this.pools.get(nameif);
@@ -175,7 +175,7 @@ export class AsaDhcp {
     const learned = this.learnedFrom(own?.autoConfig ?? this.everywhere.autoConfig);
     const local = this.localAddress(nameif);
     this.fw.getDhcp().upsertScope({
-      id: port, enabled: pool.enabled, iface: port, defaultGateway: local?.ip ?? '0.0.0.0', netmask: local?.mask ?? '0.0.0.0',
+      id: port, enabled: pool.enabled && this.fw.failover().isActive(), iface: port, defaultGateway: local?.ip ?? '0.0.0.0', netmask: local?.mask ?? '0.0.0.0',
       dnsServers: pick('dns') ?? learned?.dnsServers ?? [], winsServers: pick('wins') ?? learned?.netbiosServers ?? [],
       domain: pick('domain') ?? learned?.domainName ?? '', leaseTimeSec: pick('lease') ?? DEFAULT_LEASE_SECONDS,
       ranges: [{ startIp: range.first, endIp: range.last }],
@@ -193,6 +193,8 @@ export class AsaDhcp {
 
   private localAddress(nameif: string): { ip: string; mask: string } | undefined {
     const port = this.fw.nameifHolder(nameif);
+    const shared = port === undefined ? undefined : this.fw.failover().addressOf(port);
+    if (shared !== undefined) return { ip: shared.active, mask: shared.mask };
     const info = port === undefined ? undefined : this.fw.getInterfaceTable().get(port);
     return info?.ip === undefined || info.mask === undefined || info.ip === '0.0.0.0' ? undefined : { ip: info.ip, mask: info.mask };
   }

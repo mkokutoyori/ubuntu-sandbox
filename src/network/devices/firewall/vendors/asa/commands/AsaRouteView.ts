@@ -69,7 +69,7 @@ function ageOf(fw: AsaFirewall, route: FirewallRoute): string {
 
 function learnedLines(fw: AsaFirewall): Line[] {
   const grouped = new Map<string, FirewallRoute[]>();
-  for (const route of fw.getVdom().routes.selected()) {
+  for (const route of fw.getVdom().routes.kernel()) {
     if (route.kind === 'connected' || fw.getZoneTable().zoneOf(route.iface) === undefined) continue;
     const key = `${route.network} ${route.mask}`;
     grouped.set(key, [...(grouped.get(key) ?? []), route]);
