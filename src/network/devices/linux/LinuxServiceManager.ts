@@ -862,6 +862,11 @@ function processUserOf(u: { readonly name: string; readonly user: string }): str
   return DROPS_PRIVILEGES_TO[u.name] ?? (u.user || 'root');
 }
 
+const KILL_RECIPIENTS: ReadonlyMap<string, { readonly kind: 'main' | 'control' | 'all'; readonly needsOne: boolean }> = new Map([
+  ['main', { kind: 'main', needsOne: false }], ['control', { kind: 'control', needsOne: false }], ['all', { kind: 'all', needsOne: false }],
+  ['main-fail', { kind: 'main', needsOne: true }], ['control-fail', { kind: 'control', needsOne: true }], ['all-fail', { kind: 'all', needsOne: true }],
+]);
+
 export class LinuxServiceManager {
   private readonly mirroredUnits = new Set<string>();
   private nowMs: () => number = simulationNowMs;
@@ -2009,14 +2014,30 @@ export class LinuxServiceManager {
     return unit.unit.state === 'active' ? this.reloadOrRestart(name) : { ok: true };
   }
 
-  kill(name: string, signal: Signal): OperationResult {
-    const unit = this.requireUnit(name);
-    if (!unit.ok) return unit;
-    const u = unit.unit;
-    if (u.state !== 'active' || u.mainPid === undefined || !this.processMgr.kill(u.mainPid, signal)) {
-      return { ok: false, error: `Failed to kill unit ${fullUnitName(u.name)}: No such process`, verbatim: true };
+  kill(name: string, signal: Signal, whom = 'all'): OperationResult {
+    const u = this.unitNamed(name);
+    if (!u) return this.notLoaded(name);
+    const recipients = KILL_RECIPIENTS.get(whom);
+    if (recipients === undefined) return { ok: false, error: `Invalid who argument ${whom}` };
+    const members = this.processesOf(u.name);
+    const main = u.state === 'active' ? members.find(({ pid }) => pid === u.mainPid) : undefined;
+    if (recipients.kind === 'main' && main === undefined) return { ok: false, error: 'No main process to kill' };
+    if (recipients.kind === 'control') return { ok: false, error: 'No control process to kill' };
+    const others = recipients.kind === 'all' ? members.filter((process) => process !== main) : [];
+    if (recipients.needsOne && main === undefined && others.length === 0) return { ok: false, error: 'No matching processes to kill' };
+    if (main !== undefined) {
+      this.journalUnitMessage(u.name, `Sent signal ${signal} to main process ${main.pid} (${main.comm}) on client request.`, 'info');
+      this.processMgr.kill(main.pid, signal);
+    }
+    for (const { pid, comm } of others) {
+      this.journalUnitMessage(u.name, `Sending signal ${signal} to process ${pid} (${comm}) on client request.`, 'info');
+      this.processMgr.kill(pid, signal);
     }
     return { ok: true };
+  }
+
+  private notLoaded(name: string): OperationResult {
+    return { ok: false, error: `Unit ${fullUnitName(name)} not loaded.`, noSuchUnit: true };
   }
 
   /** Mark service as enabled and create the Wants symlink. */
@@ -2111,9 +2132,10 @@ export class LinuxServiceManager {
   }
 
   /** Clear the `failed` state so the unit can be started again. */
-  resetFailed(name?: string): void {
-    const units = name ? [this.unitNamed(name)].filter(Boolean) as LinuxService[]
-      : [...this.units.values()];
+  resetFailed(name?: string): OperationResult {
+    const named = name === undefined ? undefined : this.unitNamed(name);
+    if (name !== undefined && !named) return this.notLoaded(name);
+    const units = named ? [named] : [...this.units.values()];
     for (const u of units) {
       u.startLimitHit = false;
       u.restartEpochs = [];
@@ -2127,6 +2149,7 @@ export class LinuxServiceManager {
         this.collectTransient(u.name);
       }
     }
+    return { ok: true };
   }
 
   noteMainExited(

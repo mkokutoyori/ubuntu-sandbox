@@ -4,6 +4,7 @@ import { printProperties, type PropertyRequest } from '../properties/PropertyPri
 import { MANAGER_PROPERTIES, UNIT_TYPE_PROPERTIES } from '../properties/PropertyTables';
 import type { UnitInspector } from '../properties/UnitInspector';
 import { unitPropertyValue } from '../properties/UnitProperties';
+import { systemctlWords } from '../SystemctlArguments';
 import { systemdClock, type TimestampStyle } from '../SystemdTime';
 
 export interface ShowRequest {
@@ -30,28 +31,16 @@ export function parseShowArguments(args: readonly string[]): ShowRequest | { rea
     filter = [...(filter ?? []), ...list.split(',').filter((name) => name !== '')];
     showEmpty = true;
   };
-  for (let at = 0; at < args.length; at++) {
-    const arg = args[at];
-    const long = /^--([a-z-]+)(?:=(.*))?$/.exec(arg);
-    if (arg === '--') {
-      units.push(...args.slice(at + 1));
-      break;
-    }
-    if (long !== null) {
-      const value = (): string => long[2] ?? args[++at] ?? '';
-      if (long[1] === 'property') select(value());
-      else if (long[1] === 'value') valueOnly = true;
-      else if (long[1] === 'all') showEmpty = true;
-      else if (long[1] === 'timestamp') {
-        const wanted = value();
-        if (TIMESTAMP_STYLES[wanted] === undefined) return { refusal: `Invalid value: ${wanted}.` };
-        timestampStyle = TIMESTAMP_STYLES[wanted];
-      }
-    } else if (/^-[pP]/.test(arg)) {
-      valueOnly ||= arg[1] === 'P';
-      select(arg.length > 2 ? arg.slice(2) : args[++at] ?? '');
-    } else if (arg.startsWith('-')) showEmpty ||= arg.includes('a');
-    else units.push(arg);
+  const { operands, options } = systemctlWords(args);
+  units.push(...operands.map(({ value }) => value));
+  for (const { letter, long, argument = '' } of options) {
+    if (letter === 'P') valueOnly = true;
+    if (letter === 'p' || letter === 'P') select(argument);
+    if (long === 'value') valueOnly = true;
+    if (letter === 'a') showEmpty = true;
+    if (long !== 'timestamp') continue;
+    if (TIMESTAMP_STYLES[argument] === undefined) return { refusal: `Invalid value: ${argument}.` };
+    timestampStyle = TIMESTAMP_STYLES[argument];
   }
   return { units, filter, showEmpty, valueOnly, timestampStyle };
 }
