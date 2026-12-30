@@ -576,6 +576,15 @@ export class LoggingConfig {
   private enRedemarrage = false;
   private messagesDuRedemarrage = 0;
   private heldUntilBoot: Array<Parameters<LoggingConfig['append']>> | null = null;
+  private savedLinesToCome = false;
+
+  awaitSavedLines(): void {
+    this.savedLinesToCome = true;
+  }
+
+  goOnFromSavedLines(): void {
+    this.savedLinesToCome = false;
+  }
 
   /**
    * Le début d'un redémarrage.
@@ -1029,6 +1038,7 @@ export class LoggingConfig {
     severity: Severity, tag: string, text: string,
     republish: boolean, mnemonic: string,
   ): void {
+    if (this.savedLinesToCome) return;
     if (this.heldUntilBoot) {
       this.heldUntilBoot.push([severity, tag, text, republish, mnemonic]);
       return;

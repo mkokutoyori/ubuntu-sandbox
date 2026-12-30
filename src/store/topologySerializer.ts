@@ -65,7 +65,7 @@ import { saveAtOnce, SavingAside, type Save } from './saving';
 import type { ContentToSave, SavedContent } from './savedContent';
 import { bytesWithoutNulRuns, withNulRuns, withoutNulRuns } from '@/network/core/nulRuns';
 import type { SavedShadowCopies } from '@/network/devices/windows/backup/ShadowCopyStore';
-import { captureDeviceLogs, restoreDeviceLogs } from './savedLogs';
+import { awaitSavedLogs, captureDeviceLogs, goOnFromSavedLogs, restoreDeviceLogs } from './savedLogs';
 import {
   captureHardLinks, captureInodeTable, extendedAttributesOf, factoryTimesOf, restoreExtendedAttributes, restoreHardLinks, restoreInodeTable,
   sameExtendedAttributes, type InodeAt, type SavedExtendedAttributes, type SavedInode,
@@ -2038,6 +2038,7 @@ async function rebuiltTopology(json: TopologyExport): Promise<ImportResult> {
   resumeSimulationClockAt(null);
   const clock = saved === null || !startsAgain ? saved : Math.max(saved + USERSPACE_READY_MS, simulationNowMs());
   resumeSimulationClockAt(clock);
+  const comesBackAsItWas = clock !== null && !startsAgain;
   resetDeviceCounters();
   resetCounters();
   resetForestRegistry();
@@ -2080,6 +2081,7 @@ async function rebuiltTopology(json: TopologyExport): Promise<ImportResult> {
     idMap.set(devData.id, device);
     deviceInstances.set(device.getId(), device);
     if (belongsTo('Router', device) || belongsTo('Switch', device)) device.beginStartup();
+    if (comesBackAsItWas) awaitSavedLogs(device);
     if (devData.clockOffsetMs !== undefined) device._resumeSystemClock(device.getSystemClockMs() + devData.clockOffsetMs);
     if (belongsTo('Firewall', device) && devData.serialNumber !== undefined) device.keepSerialNumber(devData.serialNumber);
     if (devData.oracleIdentity) oraclePlatform().expectOracleIdentity(device.getId(), devData.oracleIdentity);
@@ -2262,6 +2264,7 @@ async function rebuiltTopology(json: TopologyExport): Promise<ImportResult> {
       device.getFileSystem().withoutInspection(() => device.shadowCopies.restore(saved));
     }
     if (device !== undefined && devData.logs !== undefined) restoreDeviceLogs(device, devData.logs, startsAgain && devData.isPoweredOn);
+    if (device !== undefined && comesBackAsItWas) goOnFromSavedLogs(device);
   }
 
   return {
