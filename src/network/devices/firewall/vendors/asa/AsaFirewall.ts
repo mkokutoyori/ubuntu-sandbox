@@ -27,6 +27,8 @@ import { fileTextByteLength } from '@/crypto/encoding';
 import type { FirewallFile } from '../../Firewall';
 import { AsaFlash, DIRECTORY_BYTES } from './files/AsaFlash';
 import { authenticateOverLdap } from '../../identity/LdapAuthentication';
+import type { HttpMessage } from '@/network/http/semantics/types';
+import { TrafficAccess } from './aaa/TrafficAccess';
 import { AsaPki } from './pki/AsaPki';
 import { AsaMulticast, type AsaRegisterFilter } from './multicast/AsaMulticast';
 import { isDenyAction } from '../../model/SecurityRule';
@@ -97,7 +99,7 @@ export class AsaFirewall extends Firewall {
       return port === undefined ? undefined : this.getInterfaceTable().get(port)?.ip;
     },
     classLists: () => [
-      ...(this.policies?.accessListsUsed() ?? []), ...(this.packetCaptures?.accessListsUsed() ?? []), ...(this.vpn?.configuration.accessListsUsed() ?? []), ...(this.routing?.routeMaps.accessListsUsed() ?? []), ...(this.multicastState?.accessListsUsed() ?? []),
+      ...(this.policies?.accessListsUsed() ?? []), ...(this.packetCaptures?.accessListsUsed() ?? []), ...(this.vpn?.configuration.accessListsUsed() ?? []), ...(this.routing?.routeMaps.accessListsUsed() ?? []), ...(this.multicastState?.accessListsUsed() ?? []), ...(this.traffic?.accessListsUsed() ?? []),
     ],
     firstMatch: (rules, flow) => this.getVdom().evaluator.evaluateExplicit(rules, { ingressZone: '', egressZone: '', ...flow })?.rule,
     applyBindings: ({ ingress, egress, everywhere }) => {
@@ -519,8 +521,14 @@ export class AsaFirewall extends Firewall {
 
   threats(): AsaThreatDetection { return (this.threatDetection ??= new AsaThreatDetection(this)); }
 
+  private traffic?: TrafficAccess;
+
+  trafficAccess(): TrafficAccess { return (this.traffic ??= new TrafficAccess(this)); }
+
+  protected override capturedAnswer(client: { ip: string; port: number }, request: HttpMessage): Promise<HttpMessage> | null { return this.traffic?.answers(client, request) ?? null; }
+
   protected override refusesSource(iface: string, packet: IPv4Packet): boolean {
-    if (this.threatDetection?.refuses(iface, packet) !== true) return false;
+    if (this.threatDetection?.refuses(iface, packet) !== true) return this.traffic?.refuses(iface, packet) === true;
     this.drops.add(ASA_SHUNNED);
     this.logNumbered('401004', `Shunned packet: ${packet.sourceIP} ==> ${packet.destinationIP} on interface ${this.getZoneTable().zoneOf(iface) ?? iface}`);
     return true;

@@ -72,6 +72,7 @@ import { SessionHelperTable, type SessionHelperEntry } from './session/SessionHe
 import { IpMacBindings } from './session/IpMacBindings';
 import type { CryptoRsaKey, PkiTrustpoint } from '../router/security/CiscoSecurityConfig';
 import type { CryptoEcKey } from '../router/pki/EcKeyPairs';
+import type { HttpMessage } from '../../http/semantics/types';
 import { MulticastPolicies } from './session/MulticastPolicies';
 import { DnsObservations } from './inspection/DnsObservations';
 import { InterfacePolicies, type InterfacePolicy } from './inspection/InterfacePolicies';
@@ -1018,6 +1019,7 @@ export class Firewall extends Equipment {
       adminServerCertificate: () => this.adminServerCertificate(),
       managementServedAnywhere: (service) => this.management.servedAnywhere(service),
       adminHttpApp: () => this.adminHttpApp(),
+      capturedAnswer: (client, request) => this.capturedAnswer(client, request),
     });
     this.portals = mgmt.portals;
     this.portal = mgmt.portals.auth;
@@ -4049,6 +4051,10 @@ export class Firewall extends Equipment {
       this.handleIpv4Frame(iface, frame.payload as IPv4Packet, frame);
     }
   }
+
+  protected capturedAnswer(_client: { ip: string; port: number }, _request: HttpMessage): Promise<HttpMessage> | null { return null; }
+
+  reinject(iface: string, packet: IPv4Packet): void { this.handleIpv4Frame(iface, packet); }
 
   protected refusesSource(_iface: string, _packet: IPv4Packet): boolean { return false; }
 

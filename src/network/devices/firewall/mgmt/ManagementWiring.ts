@@ -1,3 +1,4 @@
+import type { HttpMessage } from '@/network/http/semantics/types';
 import type { VdomRoutes } from '../ha/HaRouteSync';
 import type { IPv6DataPlane } from '../../router/IPv6DataPlane';
 import type { EthernetFrame, IPv4Packet } from '../../../core/types';
@@ -94,6 +95,7 @@ export interface ManagementHost {
   adminHttpApp(): AdminHttpApp | null;
   resolveName(name: string): string | null;
   routingVrfs?(): readonly number[];
+  capturedAnswer?(client: { ip: string; port: number }, request: HttpMessage): Promise<HttpMessage> | null;
 }
 
 export interface ManagementServices {
@@ -185,7 +187,7 @@ export function buildManagementServices(host: ManagementHost): ManagementService
     serverCertificate: () => host.adminServerCertificate(),
     app: () => host.adminHttpApp(),
     capturePort: () => (captivePortal.isArmed() ? CAPTURED_HTTP_PORT : null),
-    capturedResponse: (client) => captivePortal.responseFor(client),
+    capturedResponse: (client, request) => host.capturedAnswer?.(client, request) ?? captivePortal.responseFor(client),
     servedAnywhere: (service) => host.managementServedAnywhere(service),
   });
 

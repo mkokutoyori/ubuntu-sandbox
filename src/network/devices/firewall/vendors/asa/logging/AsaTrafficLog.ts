@@ -27,6 +27,7 @@ export class AsaTrafficLog implements TrafficLogger {
 
   onSessionOpened(session: FirewallSession): void {
     this.fw.netflow().created(session);
+    this.fw.trafficAccess().opened(session);
     const connection = this.connections.of(session);
     const way = connection.inbound ? 'inbound' : 'outbound';
     const icmp = this.icmpWords(session, connection);
@@ -42,6 +43,7 @@ export class AsaTrafficLog implements TrafficLogger {
     const connection = this.connections.of(session);
     this.fw.netflow().torn(session, reason, connection.inbound);
     this.fw.threats().closed(session, reason);
+    this.fw.trafficAccess().closed(session);
     const icmp = this.icmpWords(session, connection);
     if (icmp !== undefined) { this.fw.logNumbered(ICMP_MESSAGES.torn, `Teardown ICMP connection for ${icmp}`); return; }
     const messages = PORTED_MESSAGES[session.c2s.protocol];
