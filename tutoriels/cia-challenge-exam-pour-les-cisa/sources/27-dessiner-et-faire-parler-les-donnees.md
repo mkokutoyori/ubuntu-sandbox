@@ -13,6 +13,8 @@ Une **cartographie de processus** (*process map*) montre qui fait quoi, dans que
 | **récit** (*narrative*) | un processus simple, en quelques phrases |
 | **matrice RACI** | qui réalise, qui répond, qui est consulté, qui est informé |
 
+Dans un logigramme, un rectangle est une action et un losange est une question : « la facture a-t-elle un bon de commande ? ». De chaque losange doivent partir au moins deux flèches, une pour « oui », une pour « non ». Si vous n'en voyez qu'une, demandez ce qui se passe dans l'autre cas. À Port-Sable, personne n'avait de réponse.
+
 Regardez les **passages de main en main** : c'est là que les choses tombent. Et cherchez aussi les boucles, les doubles saisies, et les étapes que personne ne sait expliquer (« on a toujours fait comme ça »).
 
 ### RACI, ou la chasse aux trous
@@ -67,7 +69,7 @@ Et l'étape 2 cache un piège : comment savez-vous que l'extraction est **compl�
 
 Appliquons. *Question : combien de factures ont été payées plus d'une fois ?* Lucas extrait les 41 318 paiements de l'année, vérifie que leur total correspond au grand livre, puis **normalise** les numéros : il retire les tirets, les espaces et les lettres. `F-2214`, `F2214` et `2214` deviennent la même chose. Il compare ensuite fournisseur, montant et numéro.
 
-Résultat : **37 factures** payées plusieurs fois, dans **onze** agences, pour 84 millions de francs. Port-Sable n'était pas un accident. Sans la normalisation, il en aurait trouvé quatre.
+Résultat : **37 factures** payées plusieurs fois, dans **onze** agences, pour 84 millions de francs. Port-Sable n'était pas un accident. Et sans la normalisation ? Il n'aurait rien trouvé. Quand deux numéros sont strictement identiques, le système bloque déjà la seconde facture. Toutes celles qui sont passées avaient donc un numéro écrit autrement, et une comparaison brute les aurait déclarées différentes.
 
 ### Cinq sortes d'analyse
 

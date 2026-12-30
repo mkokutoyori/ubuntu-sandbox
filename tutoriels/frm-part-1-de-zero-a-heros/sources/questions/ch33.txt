@@ -1,6 +1,6 @@
 # V4
 Les taux de défaut cumulés d'une catégorie sont de 3,0 % à 3 ans, 4,6 % à 4 ans et 6,5 % à 5 ans. Quelle est la probabilité de faire défaut pendant la cinquième année, sachant que l'entreprise a survécu quatre ans ?
-+ {{= 1.9/95.4*100 ; 2}} % | (6,5 − 4,6) ÷ (100 − 4,6).
++ {{= 1.9/95.4*100 ; 2}} % | 1,9 % des entreprises tombent la cinquième année, mais seulement parmi les 95,4 % encore debout : (6,5 − 4,6) ÷ (100 − 4,6).
 - {{= 1.9 ; 2}} % | C'est la probabilité inconditionnelle, vue d'aujourd'hui.
 - {{= 1.9/93.5*100 ; 2}} % | On divise par la survie à quatre ans, pas à cinq.
 - {{= 6.5/5 ; 2}} % | Une moyenne annuelle ignore la forme de la courbe.
@@ -14,14 +14,14 @@ Pourquoi un État fait-il parfois défaut sur une dette libellée dans sa propre
 
 # V4
 En un an, une entreprise notée A a 90 % de chances de le rester, 8 % de passer à B et 2 % de faire défaut. Une entreprise notée B a 10 % de chances de faire défaut. Quelle est la probabilité que l'entreprise A fasse défaut en deux ans ?
-+ {{= 2+1.8+0.8 ; 2}} % | 2 % + 0,90 × 2 % + 0,08 × 10 %.
++ {{= 2+1.8+0.8 ; 2}} % | Trois chemins mènent au défaut : tout de suite (2 %), en restant A (0,90 × 2 %) ou en passant par B (0,08 × 10 %).
 - {{= 4 ; 2}} % | Doubler la première année oublie la dégradation, et la survie.
 - {{= 3.8 ; 2}} % | Ce calcul oublie le chemin qui passe par B.
 - {{= 2.6 ; 2}} % | C'est la seule deuxième année : 1,8 % + 0,8 %.
 
 # V4
 La probabilité de survie à 3 ans est de 94 %. Quelle est l'intensité de défaut constante ?
-+ {{= -ln(0.94)/3*100 ; 2}} % | −ln(0,94) ÷ 3.
++ {{= -ln(0.94)/3*100 ; 2}} % | La survie vaut e^−3λ^ = 0,94. On isole λ avec le logarithme : −ln(0,94) ÷ 3.
 - {{= -ln(0.94)*100 ; 2}} % | Il faut diviser par la durée.
 - {{= -ln(0.06)/3*100 ; 2}} % | On prend le logarithme de la survie, pas celui du défaut.
 - {{= 6 ; 2}} % | C'est la probabilité de défaut cumulée sur trois ans.

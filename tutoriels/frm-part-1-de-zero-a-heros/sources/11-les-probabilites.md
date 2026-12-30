@@ -21,15 +21,21 @@ Incompatible n'est pas indépendant ! Si A et B ne peuvent pas arriver ensemble,
 
 ### Trois règles
 
-**« Ou »** : on additionne, puis on retire ce qu'on a compté deux fois.
+La Banque Tamarin a 100 clients. Parmi eux, 30 ont déjà payé en retard, 20 sont à découvert, et 12 sont dans les deux cas.
+
+**« Ou ».** Combien sont en retard **ou** à découvert ? 30 + 20 = 50 ? Non : les 12 qui sont dans les deux cas ont été comptés deux fois. Il y en a 30 + 20 − 12 = **38**, soit 38 %. On additionne, puis on retire ce qu'on a compté deux fois :
 
 $$ P(A \cup B) = P(A) + P(B) - P(A \cap B) $$
 
-**« Sachant »** : la **probabilité conditionnelle** (*conditional probability*). On se place dans le monde où B est arrivé.
+Le signe ∪ se lit « ou », le signe ∩ se lit « et ».
+
+**« Sachant ».** Vous regardez seulement les 20 clients à découvert. Parmi eux, 12 ont déjà payé en retard : 12 ÷ 20 = **60 %**. Dans toute la banque, c'était 30 %. Savoir qu'un client est à découvert change donc votre avis. C'est la **probabilité conditionnelle** (*conditional probability*). Elle se place dans le petit monde où B est vrai :
 
 $$ P(A \mid B) = \frac{P(A \cap B)}{P(B)} $$
 
-**« Au total »** : on découpe selon les cas possibles, et l'on additionne.
+La barre verticale se lit « sachant ».
+
+**« Au total ».** On découpe selon les cas possibles, on calcule dans chacun, et l'on additionne. La barre au-dessus de B veut dire « B n'arrive pas » :
 
 $$ P(A) = P(A \mid B)\,P(B) + P(A \mid \bar{B})\,P(\bar{B}) $$
 

@@ -10,9 +10,11 @@ Une série est **stationnaire** (*covariance stationary*) quand ses propriétés
 2. une **variance** constante et finie ;
 3. une covariance entre deux dates qui ne dépend que de l'**écart** entre elles, pas de la date.
 
-Le **cours** d'une action n'est pas stationnaire : il erre. Son **rendement** l'est à peu près. C'est pour cela que l'on étudie toujours les rendements.
+La température de votre ville est à peu près stationnaire d'un siècle à l'autre : on sait dire ce qu'est un mois de mars normal. Le **cours** d'une action ne l'est pas : il erre, et une valeur « normale » de 1990 n'a plus aucun sens aujourd'hui. Son **rendement** l'est à peu près. C'est pour cela que l'on étudie toujours les rendements.
 
-L'**autocorrélation** (*autocorrelation function*, **ACF**) d'ordre *h* est la corrélation entre la série et elle-même, *h* périodes plus tôt. L'autocorrélation **partielle** (**PACF**) mesure la même chose, une fois retiré l'effet des dates intermédiaires.
+La température d'aujourd'hui ressemble à celle d'hier. Et à celle d'avant-hier ? Aussi, un peu moins. La corrélation entre la série et elle-même, *h* périodes plus tôt, s'appelle l'**autocorrélation** d'ordre *h* (*autocorrelation function*, **ACF**).
+
+Mais avant-hier compte-t-il vraiment **par lui-même** ? Peut-être ne ressemble-t-il à aujourd'hui que parce qu'il ressemble à hier. Si l'on retire ce qui passe par les jours intermédiaires, il reste l'effet direct : c'est l'autocorrélation **partielle** (*partial autocorrelation function*, **PACF**).
 
 La série la plus ennuyeuse du monde est le **bruit blanc** (*white noise*) : moyenne nulle, variance constante, aucune autocorrélation. C'est aussi le but de tout modèle : si les **résidus** sont un bruit blanc, il n'y a plus rien à apprendre.
 
@@ -30,13 +32,13 @@ Avec δ = 0,6 et φ = 0,7, la moyenne vaut 0,6 ÷ 0,3 = **2**. Si Y vaut 5 aujou
 
 ### MA : la mémoire des surprises
 
-Un modèle **à moyenne mobile** (*moving average*), MA(1) :
+Une grève surprise ferme une usine lundi. Mardi, on rattrape une partie du retard. Mercredi, tout est oublié. Ce n'est plus le **niveau** d'hier qui compte, mais sa **surprise**. C'est un modèle **à moyenne mobile** (*moving average*), ici d'ordre 1, noté MA(1) :
 
 $$ Y_t = \mu + \varepsilon_t + \theta\,\varepsilon_{t-1} $$
 
 Cette fois, on se souvient de la **surprise** d'hier, et on l'oublie tout à fait après-demain. Un MA est **toujours** stationnaire.
 
-Pour reconnaître le modèle, on regarde les deux fonctions :
+Pour reconnaître le modèle, on regarde les deux fonctions. Un MA(1) oublie tout après une période : son autocorrélation tombe donc à zéro d'un coup. Dans un AR(1), seul hier agit directement ; avant-hier n'agit qu'à travers hier. C'est donc la **partielle** qui tombe à zéro après un retard.
 
 | Modèle | ACF | PACF |
 |--------|-----|------|
@@ -48,7 +50,7 @@ Pour reconnaître le modèle, on regarde les deux fonctions :
 **AR : la partielle coupe. MA : l'autocorrélation coupe.**
 :::
 
-On mélange les deux dans un **ARMA**. Pour choisir le nombre de termes, deux **critères d'information** : l'**AIC** et le **BIC**. On prend le modèle au critère le plus **petit**. Le BIC punit plus durement la complexité.
+Un modèle peut avoir les deux mémoires à la fois : c'est un **ARMA**. Mais combien de termes faut-il ? Un de plus colle toujours un peu mieux aux données, même s'il est inutile. On fait donc payer une amende par terme ajouté. Deux barèmes existent, les **critères d'information** **AIC** et **BIC**. On garde le modèle au total le plus **petit**. L'amende du BIC est la plus lourde.
 
 Et pour vérifier que les résidus sont bien un bruit blanc, un test sur plusieurs autocorrélations à la fois : **Box-Pierce** ou **Ljung-Box** (préféré quand l'échantillon est petit). Leur statistique suit un khi-deux.
 
@@ -68,9 +70,11 @@ Pour douze mois, **onze** variables muettes et une constante. Avec douze, elles 
 
 $$ Y_t = Y_{t-1} + \varepsilon_t $$
 
-La meilleure prévision de demain est… aujourd'hui. Les chocs ne s'effacent jamais, et la variance grandit avec le temps. Le remède est de **différencier** : étudier Y~t~ − Y~t−1~, qui est stationnaire.
+Un promeneur ivre fait à chaque seconde un pas à gauche ou à droite, au hasard. Où sera-t-il dans une minute ? La meilleure prévision est… là où il se trouve. S'il a été poussé de trois mètres, rien ne le ramène : les chocs ne s'effacent jamais. Et plus on attend, plus il peut être loin : la variance grandit avec le temps.
 
-Pour détecter une racine unitaire, on utilise le test **ADF** (*augmented Dickey-Fuller*). Son hypothèse nulle est : « **il y a** une racine unitaire ». Rejeter est donc la bonne nouvelle.
+Sa **position** est imprévisible, mais ses **pas** se ressemblent tous. Le remède est donc d'étudier les pas, Y~t~ − Y~t−1~, qui sont stationnaires. Cela s'appelle **différencier**.
+
+Comment savoir si une série se promène ainsi ? On cherche une force de rappel : après un niveau très haut, redescend-elle en général ? C'est l'idée du test **ADF** (*augmented Dickey-Fuller*). Son hypothèse nulle est : « **il y a** une racine unitaire », donc aucun rappel. Rejeter est la bonne nouvelle.
 
 ::: error
 Régresser le cours d'une action sur le nombre de naissances de cigognes : R² de 0,9 ! Deux marches aléatoires sans aucun rapport semblent souvent liées. C'est la **régression fallacieuse** (*spurious regression*). On travaille donc sur les différences.

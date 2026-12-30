@@ -10,25 +10,28 @@ Trois métiers, trois façons de porter le risque des autres.
 
 ### Les banques
 
-Il en existe deux sortes, souvent sous le même toit :
+Une boulangère dépose 5 000 euros, un voisin emprunte 5 000 euros pour une voiture. La banque qui se tient entre les deux est une **banque commerciale** (*commercial bank*) : elle reçoit des dépôts et prête.
 
-- la **banque commerciale** (*commercial bank*) reçoit des dépôts et prête ;
-- la **banque d'investissement** (*investment bank*) aide les entreprises à émettre des titres, conseille les fusions, négocie sur les marchés.
+Une entreprise veut vendre 200 millions d'actions au public. Elle ne va pas frapper aux portes : elle s'adresse à une **banque d'investissement** (*investment bank*). Celle-ci place les titres, conseille les fusions et négocie sur les marchés. Les deux métiers vivent souvent sous le même toit.
 
-Une émission de titres peut se faire de deux façons, et l'examen adore la nuance :
+Vendre ces titres s'appelle une **émission**. Mettons que l'entreprise en espère 10 euros pièce, et que les acheteurs n'en veuillent que la moitié. Qui garde le reste ?
+
+Cela dépend du contrat signé, et l'examen adore la nuance :
 
 | | **Prise ferme** (*firm commitment*) | **Au mieux** (*best efforts*) |
 |---|---|---|
 | La banque… | achète tous les titres et les revend | essaie de les vendre |
 | Le risque de l'invendu est pour… | **la banque** | **l'entreprise** |
 
-Pour une première entrée en bourse (*initial public offering*, **IPO**), il existe aussi l'**enchère hollandaise** (*Dutch auction*) : chacun propose un prix et une quantité, et tous les gagnants paient le **même** prix, le plus bas qui permet de tout vendre.
+Pour une première entrée en bourse (*initial public offering*, **IPO**), il existe aussi l'**enchère hollandaise** (*Dutch auction*) : chacun propose un prix et une quantité, et tous les gagnants paient le **même** prix, le plus bas qui permet de tout vendre. Il y a 100 actions à placer. Anne en demande 40 à 12 euros, Bruno 50 à 11, Chloé 30 à 10. On sert Anne, puis Bruno : 90 actions. Les 10 dernières vont à Chloé, qui en voulait 30. Le prix est donc de **10 euros**, pour les trois, même pour Anne.
 
 On peut enfin éviter le grand public : dans un **placement privé** (*private placement*), les titres sont vendus à quelques investisseurs institutionnels. Moins de formalités, moins de frais, mais des titres plus difficiles à revendre.
 
 Entre ces métiers, les **conflits d'intérêts** abondent : l'analyste qui recommande les actions que la maison vend, le banquier qui connaît un projet de fusion et le trader d'à côté. D'où les **murailles de Chine** (*Chinese walls*), qui interdisent à l'information de circuler.
 
-**Le capital.** Une banque a deux raisons de garder du capital : le régulateur l'exige (**capital réglementaire**), et elle-même estime en avoir besoin (**capital économique**). Les règles de Bâle distinguent le portefeuille **bancaire** (*banking book*, ce qu'on garde) et le portefeuille **de négociation** (*trading book*, ce qu'on revend), et couvrent le risque de crédit, de marché et opérationnel, avec des exigences de levier et de liquidité.
+**Le capital.** Nous avons vu au chapitre 3 qu'il absorbe les pertes. Combien en faut-il ? Deux personnes répondent. Le superviseur impose un minimum, calculé avec ses règles : le **capital réglementaire** (*regulatory capital*). La banque fait aussi son propre calcul, avec ses propres risques : le **capital économique** (*economic capital*).
+
+Les règles de Bâle rangent d'abord les positions dans deux tiroirs. Un prêt immobilier, que l'on gardera vingt ans, va dans le **portefeuille bancaire** (*banking book*). Une action achetée le matin pour être revendue le soir va dans le **portefeuille de négociation** (*trading book*). Le capital exigé couvre trois risques, de crédit, de marché et opérationnel. S'y ajoute une limite au levier. Et comme une banque solide peut manquer d'argent un lundi matin, elle doit aussi garder assez d'actifs **très faciles à vendre** pour tenir **30 jours** de retraits massifs. C'est le **ratio de liquidité à court terme** (*liquidity coverage ratio*, **LCR**), et ces actifs sont des *high-quality liquid assets*.
 
 **L'assurance des dépôts** évite les paniques. Son défaut est l'**aléa moral** : puisque le déposant ne risque rien, il ne surveille plus sa banque, qui peut être tentée de jouer.
 
@@ -42,6 +45,16 @@ Une compagnie d'assurance vit de la loi des grands nombres : elle ignore **qui**
 | pertes prévisibles | catastrophes, procès |
 
 **Calculer une prime.** Une assurance d'un an verse 100 000 euros en cas de décès, dont la probabilité est de 0,2 %. On suppose que le décès survient en milieu d'année, avec un taux de 4 % composé deux fois par an : la perte attendue vaut 100 000 × 0,002 ÷ 1,02 = **196,1 euros**. C'est la prime d'**équilibre**, avant frais et bénéfice.
+
+Tous les contrats ne se ressemblent pas. Voici cinq clientes.
+
+- **Jeanne** a un prêt de quinze ans et deux enfants. Elle veut une protection **pendant ces quinze ans**. Si elle est vivante à la fin, l'assureur ne verse rien.
+- **Rose** veut laisser 50 000 euros à ses enfants, qu'elle meure à 60 ou à 95 ans. L'assureur paiera **à coup sûr** ; reste à savoir quand.
+- **Fatou** veut la même chose, mais elle choisit elle-même comment l'épargne contenue dans son contrat est placée.
+- **Claire** a des revenus irréguliers : elle veut verser beaucoup une année, et peu la suivante.
+- **Lucie** veut toucher 30 000 euros dans vingt ans si elle est là, et que ses enfants les touchent si elle n'y est plus.
+
+Dans le tableau, elles apparaissent dans le même ordre :
 
 Quelques contrats à reconnaître :
 
@@ -60,13 +73,19 @@ Les assureurs vie portent deux risques opposés :
 
 Un assureur qui vend les deux se couvre en partie tout seul. Élégant, non ?
 
-Pour l'assurance dommages, trois ratios :
+L'assurance dommages se juge avec une addition. Une compagnie encaisse 100 de primes. Elle paie 72 de sinistres et 30 de frais.
 
-- **ratio de sinistres** (*loss ratio*) : sinistres ÷ primes ;
-- **ratio de frais** (*expense ratio*) : frais ÷ primes ;
-- **ratio combiné** (*combined ratio*) : la somme des deux. Au-dessus de 100 %, l'assurance elle-même perd de l'argent.
+- 72 ÷ 100 = 72 % : le **ratio de sinistres** (*loss ratio*).
+- 30 ÷ 100 = 30 % : le **ratio de frais** (*expense ratio*).
+- 72 + 30 = 102 % : le **ratio combiné** (*combined ratio*). Au-dessus de 100 %, l'assurance elle-même perd de l'argent.
 
-Le **ratio opérationnel** (*operating ratio*) ajoute les dividendes versés aux assurés, puis retire les revenus des placements. Sinistres 72 %, frais 30 %, dividendes 1 %, placements 5 % : ratio combiné de 102 %, et ratio opérationnel de **98 %**. Les placements sauvent l'année.
+Est-elle ruinée ? Pas forcément. Les primes arrivent avant les sinistres : entre-temps, elle les a placées, et ces placements ont rapporté 5. Elle a aussi rendu 1 à ses assurés, sous forme de dividendes. Le **ratio opérationnel** (*operating ratio*) tient compte des deux : 102 + 1 − 5 = **98 %**. Les placements sauvent l'année.
+
+Deux ennemis menacent toutes les assurances.
+
+Depuis que Paul a assuré son vélo contre le vol, il ne l'attache plus. L'assurance a changé son **comportement**.
+
+Une assureuse propose un contrat santé au même prix pour tous. Les gens bien portants le trouvent cher ; les malades accourent. L'assurance n'a changé personne : elle a **attiré** les plus risqués.
 
 Deux ennemis que l'on confond souvent :
 
@@ -76,6 +95,8 @@ Deux ennemis que l'on confond souvent :
 :::
 
 ### Les fonds de pension
+
+Une entreprise prépare la retraite de ses salariés. Elle peut dire à Inès : « Tu recevras 1 500 euros par mois, quoi qu'il arrive. » Si la bourse s'effondre, c'est à elle de compléter. Elle peut aussi dire : « Je verse 200 euros par mois sur ton compte. » Si la bourse s'effondre, la pension d'Inès sera plus petite.
 
 | | **À prestations définies** (*defined benefit*) | **À cotisations définies** (*defined contribution*) |
 |---|---|---|
@@ -91,7 +112,11 @@ Deux ennemis que l'on confond souvent :
 
 Le tarif classique est « **2 et 20** » : 2 % des actifs, plus 20 % des gains. Calculons-le. Un fonds de 100 millions gagne 15 % avant frais, les 20 % s'appliquant après les frais de gestion : 2 + 20 % × (15 − 2) = **4,6 millions** de frais. L'investisseur gagne 10,4 %.
 
-Trois clauses protègent l'investisseur : le **taux minimal** (*hurdle rate*), sous lequel la prime n'est pas due ; la **ligne des hautes eaux** (*high-water mark*), qui oblige à effacer les pertes passées avant de toucher une nouvelle prime ; et la **reprise** (*clawback*).
+Trois clauses protègent l'investisseur.
+
+- « Si vous me faites gagner 4 %, je pouvais les obtenir sans vous : pas de prime en dessous de 5 %. » C'est le **taux minimal** (*hurdle rate*).
+- « Vous m'avez fait tomber de 100 à 90. Quand vous me ramenez à 100, vous n'avez rien gagné, vous avez réparé. » C'est la **ligne des hautes eaux** (*high-water mark*) : aucune prime tant que le plus haut niveau passé n'est pas dépassé.
+- « Je vous ai payé une prime l'an dernier, et vous avez tout reperdu cette année : rendez-m'en une partie. » C'est la **reprise** (*clawback*).
 
 ::: question
 Pourquoi se méfier des belles moyennes publiées sur les hedge funds ?
@@ -99,7 +124,7 @@ Pourquoi se méfier des belles moyennes publiées sur les hedge funds ?
 
 Parce que les fonds déclarent leurs résultats **volontairement**, et que ceux qui ont coulé disparaissent des tableaux. C'est le **biais du survivant** (*survivorship bias*). Sans oublier le **biais de remplissage** (*backfill bias*) : un fonds n'entre dans la base qu'après de bonnes années, et y ajoute son glorieux passé.
 
-Leurs stratégies, à reconnaître en une ligne :
+Que font-ils de cet argent ? Prenons un exemple. L'entreprise A annonce qu'elle rachète B, à 50 euros l'action. Le lendemain, B ne cote que 47 : la fusion peut encore échouer. Un fonds achète B à 47. Si tout se passe bien, il gagne 3 ; sinon, il perd beaucoup. Comme l'acheteur paie souvent trop cher, il vend aussi A à découvert. C'est le *merger arbitrage*. Les autres stratégies se reconnaissent en une ligne :
 
 | Stratégie | L'idée |
 |-----------|--------|

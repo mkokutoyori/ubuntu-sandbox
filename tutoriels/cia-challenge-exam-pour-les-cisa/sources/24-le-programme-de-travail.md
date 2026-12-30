@@ -29,7 +29,7 @@ On teste la conception **d'abord**. Tester l'efficacité d'un contrôle mal con�
 
 Notre blocage des doublons est **appliqué** à chaque facture : efficace, donc ? Non : il compare un numéro que chacun tape à sa façon. Il est **mal conçu**. Inutile de le tester sur mille factures.
 
-L'efficience est la grande oubliée. Trois personnes signent la même demande de 40 euros : contrôle inefficient. Recommander de **supprimer** un contrôle inutile est un excellent service à rendre, et surprend toujours agréablement l'audité.
+L'efficience est la grande oubliée. Trois personnes signent la même demande de 25 000 francs : contrôle inefficient. Recommander de **supprimer** un contrôle inutile est un excellent service à rendre, et surprend toujours agréablement l'audité.
 
 ### Quelle procédure pour quel objectif ?
 

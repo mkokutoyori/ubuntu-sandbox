@@ -122,7 +122,7 @@ Ce que l'on a payé aujourd'hui, 76,10, est donc la valeur présente d'une livra
 :::
 
 ::: exam-answer
-**Question 1, réponse B** *(M11)*. 50 × e^(0,04+0,03−0,01)×0,75^.
+**Question 1, réponse B** *(M11)*. Le taux et le stockage s'ajoutent, le confort de détenir se retranche, le tout sur neuf mois : 50 × e^(0,04+0,03−0,01)×0,75^.
 
 **A** : Le rendement d'opportunité se retranche.\
 **C** : Le stockage est un coût : il augmente le prix à terme.\

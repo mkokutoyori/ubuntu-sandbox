@@ -1,6 +1,6 @@
 # Q15
 Un modèle détecte 45 des 60 fraudes d'un échantillon, et signale à tort 105 opérations honnêtes. Quelles sont sa précision et son rappel ?
-+ {{= 45/150*100 ; 0}} % et {{= 75 ; 0}} % | Précision : 45 ÷ (45 + 105). Rappel : 45 ÷ 60.
++ {{= 45/150*100 ; 0}} % et {{= 75 ; 0}} % | Précision : parmi les 150 alertes, 45 sont justes. Rappel : parmi les 60 fraudes, 45 ont été trouvées.
 - {{= 75 ; 0}} % et {{= 30 ; 0}} % | Les deux mesures sont inversées.
 - {{= 45/105*100 ; 0}} % et {{= 75 ; 0}} % | La précision se rapporte à toutes les alertes, vraies et fausses.
 - {{= 30 ; 0}} % et {{= 25 ; 0}} % | 25 % est la part des fraudes manquées, le complément du rappel.
@@ -14,7 +14,7 @@ Un analyste dispose de 200 variables et pense que seule une dizaine compte vraim
 
 # Q14
 Un groupe de 20 prêts contient 5 défauts. Quel est son indice de Gini ?
-+ {{= 1-0.75**2-0.25**2 ; 3}} | 1 − 0,75² − 0,25².
++ {{= 1-0.75**2-0.25**2 ; 3}} | On retire de 1 le carré de chaque proportion : 1 − 0,75² − 0,25². Un groupe parfaitement pur donnerait zéro.
 - {{= 0.75*0.25 ; 3}} | Il manque le facteur 2 : 1 − p² − q² vaut 2pq.
 - {{= 0.75**2+0.25**2 ; 3}} | C'est la somme des carrés, qu'il faut retrancher à 1.
 - {{= 0.25 ; 3}} | C'est la proportion de défauts.

@@ -21,7 +21,7 @@ Un assureur ne vend que des rentes viagères. Un progrès médical allonge la du
 
 # M3
 Un fonds ouvert détient 480 millions d'actifs et 30 millions de dettes, pour 9 millions de parts. Quelle est sa valeur liquidative par part ?
-+ {{= 450/9 ; 2}} | (480 − 30) ÷ 9.
++ {{= 450/9 ; 2}} | Les actifs moins les dettes, partagés entre les parts : (480 − 30) ÷ 9.
 - {{= 480/9 ; 2}} | Ce calcul oublie les dettes.
 - {{= 510/9 ; 2}} | Les dettes se retranchent.
 - {{= 9/450*100 ; 2}} | Le rapport est inversé.
@@ -57,14 +57,14 @@ Un agriculteur vendra son maïs dans deux mois et vend un futures à 5,20. Dans 
 # M8
 {{let h = 0.75*0.05/0.06}}
 La volatilité du comptant est de 5 %, celle du futures de 6 %, leur corrélation de 0,75. Il faut couvrir 600 000 unités avec des contrats de 15 000. Combien de contrats ?
-+ {{= h*40 ; 0}} | 0,75 × 5 ÷ 6 = {{= h ; 3}}, multiplié par 40.
++ {{= h*40 ; 0}} | Le ratio de couverture est de 0,75 × 5 ÷ 6 = {{= h ; 3}}. Il s'applique aux 600 000 ÷ 15 000 = 40 contrats.
 - {{= 40 ; 0}} | Ce calcul suppose un ratio de couverture de 1.
 - {{= 30 ; 0}} | Ce calcul oublie le rapport des volatilités.
 - {{= 0.75*6/5*40 ; 0}} | Le rapport des volatilités est inversé.
 
 # M9
 Le cours EURUSD est de 1,0800. Les taux continus sont de 4,5 % en dollars et 2,5 % en euros. Quel est le cours à terme à six mois ?
-+ {{= 1.08*exp(0.01) ; 4}} | 1,08 × e^(0,045−0,025)×0,5^.
++ {{= 1.08*exp(0.01) ; 4}} | Le dollar, devise de cotation, joue le rôle du taux domestique, et l'on compte une demi-année : 1,08 × e^(0,045−0,025)×0,5^.
 - {{= 1.08*exp(-0.01) ; 4}} | L'euro, au taux le plus bas, doit valoir plus cher à terme.
 - {{= 1.08*exp(0.02) ; 4}} | Ce calcul oublie que l'échéance est de six mois.
 - {{= 1.08*exp(0.0225) ; 4}} | Ce calcul oublie le taux de l'euro.
@@ -78,21 +78,21 @@ Une entreprise française n'exporte rien, mais un concurrent américain envahit 
 
 # M10
 Une action de 80 versera un dividende de 2 dans quatre mois. Le taux est de 6 %. Quel est le prix à terme à un an ?
-+ {{= (80-2*exp(-0.02))*exp(0.06) ; 2}} | (80 − 2 e^−0,02^) e^0,06^.
++ {{= (80-2*exp(-0.02))*exp(0.06) ; 2}} | On retire du cours la valeur présente du dividende, puis on capitalise un an : (80 − 2 e^−0,02^) e^0,06^.
 - {{= 80*exp(0.06) ; 2}} | Ce calcul oublie le dividende.
 - {{= (80+2*exp(-0.02))*exp(0.06) ; 2}} | Le dividende diminue le prix à terme.
 - {{= 80*exp(-0.06) ; 2}} | On capitalise le prix, on ne l'actualise pas.
 
 # M10
 Vous avez acheté à terme un actif à 150. Il reste trois mois, le prix à terme actuel est de 142 et le taux de 4 %. Quelle est la valeur de votre contrat ?
-+ {{= -8*exp(-0.01) ; 2}} | (142 − 150) e^−0,04×0,25^.
++ {{= -8*exp(-0.01) ; 2}} | Votre achat à 150 vaut moins que le prix actuel de 142. L'écart se règle dans trois mois, donc on l'actualise : (142 − 150) e^−0,04×0,25^.
 - {{= 8*exp(-0.01) ; 2}} | Un acheteur à 150 perd quand le prix à terme est de 142.
 - {{= -8 ; 2}} | L'écart ne sera réglé que dans trois mois : on l'actualise.
 - {{= 0 ; 2}} | La valeur n'est nulle qu'à la signature.
 
 # M11
 Le cuivre vaut 9 000 au comptant et 9 100 à un an. Le taux est de 5 % et le stockage de 1 %. Quel est le rendement d'opportunité implicite ?
-+ {{= (0.06-ln(91/90))*100 ; 2}} % | 5 % + 1 % − ln(9 100 ÷ 9 000).
++ {{= (0.06-ln(91/90))*100 ; 2}} % | Le taux et le stockage devraient faire monter le prix de 6 %. Il ne monte que de ln(9 100 ÷ 9 000) ; la différence est le confort de détenir le cuivre.
 - {{= (0.05-ln(91/90))*100 ; 2}} % | Ce calcul oublie le coût du stockage.
 - {{= ln(91/90)*100 ; 2}} % | C'est la hausse du prix à terme, pas le rendement cherché.
 - {{= (0.06+ln(91/90))*100 ; 2}} % | L'écart entre terme et comptant se retranche.
@@ -177,7 +177,7 @@ Quelle clause avantage le porteur d'une obligation ?
 # M18
 {{let i = 0.048/12}}
 Un prêt de 240 000 euros à 4,8 % (mensuel : 0,4 %) sur 25 ans : quelle est la mensualité ?
-+ {{= 240000*i/(1-(1+i)**-300) ; 2}} euros | 240 000 × 0,004 ÷ (1 − 1,004^−300^).
++ {{= 240000*i/(1-(1+i)**-300) ; 2}} euros | Le taux mensuel est de 0,4 % et il y a 300 mensualités : 240 000 × 0,004 ÷ (1 − 1,004^−300^).
 - {{= 240000*i ; 2}} euros | C'est l'intérêt du premier mois seulement.
 - {{= 240000/300 ; 2}} euros | C'est le capital divisé par 300, sans intérêt.
 - {{= 240000/300+240000*i ; 2}} euros | C'est la première échéance d'un prêt à capital constant.
@@ -198,7 +198,7 @@ Un trésorier empruntera 100 millions de dollars dans six mois pour trois mois. 
 
 # M19
 Un portefeuille d'obligations de 30 millions a une duration de 6. Un futures vaut 100 000, avec une duration de 9. Quelle opération annule son risque de taux ?
-+ Vendre {{= 200 ; 0}} contrats | 30 000 000 × 6 ÷ (100 000 × 9).
++ Vendre {{= 200 ; 0}} contrats | On compare les deux sensibilités : 30 000 000 × 6 pour le portefeuille, 100 000 × 9 pour un contrat.
 - Acheter {{= 200 ; 0}} contrats | Le portefeuille perd quand les taux montent ; il faut une position qui gagne alors.
 - Vendre {{= 300 ; 0}} contrats | Ce calcul oublie les durations.
 - Vendre {{= 450 ; 0}} contrats | Le rapport des durations est inversé.

@@ -189,7 +189,7 @@ Quelques valeurs utiles, comme l'énoncé vous les donnerait : N(−0,5) = 0,308
 ### Correction !
 
 ::: exam-answer
-**Question 1, réponse A** *(Q1)*. 0,25 × 0,08 ÷ (0,25 × 0,08 + 0,75 × 0,02).
+**Question 1, réponse A** *(Q1)*. On rapporte un seul chemin au total des chemins : 0,25 × 0,08 ÷ (0,25 × 0,08 + 0,75 × 0,02).
 
 **B** : Ce calcul compare 8 % et 2 % sans tenir compte de la probabilité de récession.\
 **C** : C'est la probabilité totale de défaut.\
@@ -197,7 +197,7 @@ Quelques valeurs utiles, comme l'énoncé vous les donnerait : N(−0,5) = 0,308
 :::
 
 ::: exam-answer
-**Question 2, réponse A** *(Q3)*. 1 − P(0) − P(1), avec P(0) = 0,96¹⁵ et P(1) = 15 × 0,04 × 0,96¹⁴.
+**Question 2, réponse A** *(Q3)*. « Au moins deux » est le contraire de « zéro ou un » : 1 − P(0) − P(1), avec P(0) = 0,96¹⁵ et P(1) = 15 × 0,04 × 0,96¹⁴.
 
 **B** : C'est la probabilité d'exactement deux défauts.\
 **C** : C'est la probabilité d'exactement un défaut.\
@@ -205,7 +205,7 @@ Quelques valeurs utiles, comme l'énoncé vous les donnerait : N(−0,5) = 0,308
 :::
 
 ::: exam-answer
-**Question 3, réponse D** *(Q3)*. Z = (0 − 5) ÷ 4 = −1,25.
+**Question 3, réponse D** *(Q3)*. Zéro se trouve à (0 − 5) ÷ 4 = −1,25 écart type de la moyenne. La table donne la part située en dessous.
 
 **A** : Le rapport entre moyenne et écart type est inversé.\
 **B** : C'est la surface comprise entre 0 et la moyenne.\
@@ -221,7 +221,7 @@ Quelques valeurs utiles, comme l'énoncé vous les donnerait : N(−0,5) = 0,308
 :::
 
 ::: exam-answer
-**Question 5, réponse D** *(Q4)*. 30 000 × √16.
+**Question 5, réponse D** *(Q4)*. Quand les gains sont indépendants, leurs variances s'additionnent : l'écart type est multiplié par √16, pas par 16.
 
 **A** : Ce calcul multiplie par le nombre de jours : c'est la règle des moyennes et des variances.\
 **B** : Le cumul est plus dispersé qu'une seule journée.\
@@ -229,7 +229,7 @@ Quelques valeurs utiles, comme l'énoncé vous les donnerait : N(−0,5) = 0,308
 :::
 
 ::: exam-answer
-**Question 6, réponse A** *(Q4)*. 0,03 ÷ (0,2 × 0,3).
+**Question 6, réponse A** *(Q4)*. La corrélation est la covariance divisée par les deux écarts types : 0,03 ÷ (0,2 × 0,3).
 
 **B** : Ce calcul divise par le produit des variances ; une corrélation ne dépasse jamais 1.\
 **C** : C'est la pente d'une régression sur le premier actif.\
@@ -253,7 +253,7 @@ Quelques valeurs utiles, comme l'énoncé vous les donnerait : N(−0,5) = 0,308
 :::
 
 ::: exam-answer
-**Question 9, réponse B** *(Q6)*. 2,1 ± 1,96 × 1,6 ÷ √64.
+**Question 9, réponse B** *(Q6)*. L'erreur type vaut 1,6 ÷ √64 = 0,2. On s'écarte de 1,96 fois ce nombre, de chaque côté de 2,1.
 
 **A** : Le seuil 1,645 donne un intervalle à 90 %.\
 **C** : Ce calcul divise par n et non par sa racine.\
@@ -277,7 +277,7 @@ Quelques valeurs utiles, comme l'énoncé vous les donnerait : N(−0,5) = 0,308
 :::
 
 ::: exam-answer
-**Question 12, réponse D** *(Q7)*. Pente : 0,8 × 18 ÷ 12. R² : 0,8².
+**Question 12, réponse D** *(Q7)*. La pente est la corrélation multipliée par le rapport des écarts types, 0,8 × 18 ÷ 12. Le R² est le carré de la corrélation, 0,8².
 
 **A** : Le R² est le carré de la corrélation.\
 **B** : La pente oublie la corrélation.\
@@ -285,7 +285,7 @@ Quelques valeurs utiles, comme l'énoncé vous les donnerait : N(−0,5) = 0,308
 :::
 
 ::: exam-answer
-**Question 13, réponse A** *(Q7)*. (1,30 − 1) ÷ 0,12, supérieur à 1,96.
+**Question 13, réponse A** *(Q7)*. On teste l'écart avec 1, et non avec 0 : (1,30 − 1) ÷ 0,12, au-delà du seuil de 1,96.
 
 **B** : Cette statistique teste une pente nulle, pas une pente de 1.\
 **C** : On divise par l'erreur type, on ne multiplie pas.\
@@ -301,7 +301,7 @@ Quelques valeurs utiles, comme l'énoncé vous les donnerait : N(−0,5) = 0,308
 :::
 
 ::: exam-answer
-**Question 15, réponse D** *(Q10)*. 0,9 ÷ (1 − 0,85).
+**Question 15, réponse D** *(Q10)*. La moyenne d'un AR(1) est la constante divisée par 1 − φ : 0,9 ÷ (1 − 0,85).
 
 **A** : Ce produit n'a pas de sens ici.\
 **B** : La division par 1 − φ² concerne la variance.\
@@ -325,7 +325,7 @@ Quelques valeurs utiles, comme l'énoncé vous les donnerait : N(−0,5) = 0,308
 :::
 
 ::: exam-answer
-**Question 18, réponse C** *(Q12)*. 1,5 × √252.
+**Question 18, réponse C** *(Q12)*. La volatilité grandit avec la racine du temps : 1,5 × √252.
 
 **A** : C'est le passage du mois à l'année.\
 **B** : L'énoncé demande des jours ouvrés.\

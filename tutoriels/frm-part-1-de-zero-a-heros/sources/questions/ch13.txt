@@ -1,7 +1,7 @@
 # Q4
 {{let v = 16+25-2*0.6*4*5}}
 Deux rendements ont des écarts types de 4 % et 5 %, et une corrélation de 0,6. Quel est l'écart type de leur différence ?
-+ {{= sqrt(v) ; 2}} % | √(16 + 25 − 2 × 0,6 × 4 × 5).
++ {{= sqrt(v) ; 2}} % | Pour une différence, le terme de covariance se retranche : √(16 + 25 − 2 × 0,6 × 4 × 5).
 - {{= sqrt(41+24) ; 2}} % | C'est l'écart type de la somme : la covariance doit être soustraite.
 - {{= sqrt(41) ; 2}} % | Ce calcul suppose les rendements non corrélés.
 - {{= 1 ; 2}} % | Les écarts types ne se soustraient que si la corrélation vaut 1.
@@ -15,14 +15,14 @@ X suit une loi normale centrée réduite et Y = X². Que vaut la corrélation en
 
 # Q4
 Trois actifs de même poids ont chacun une variance de 0,09 et des covariances deux à deux de 0,03. Quelle est la variance du portefeuille ?
-+ {{= (3*0.09+6*0.03)/9 ; 3}} | (3 × 0,09 + 6 × 0,03) ÷ 9.
++ {{= (3*0.09+6*0.03)/9 ; 3}} | Chaque actif pèse un tiers, donc chaque terme pèse un neuvième. Il y a trois variances et six covariances : (3 × 0,09 + 6 × 0,03) ÷ 9.
 - {{= (3*0.09+3*0.03)/9 ; 3}} | Chaque covariance se compte deux fois.
 - {{= 0.03 ; 3}} | Ce calcul oublie toutes les covariances : 3 × 0,09 ÷ 9.
 - {{= 0.09 ; 3}} | Ce serait vrai avec des actifs parfaitement corrélés.
 
 # Q4
 X et Y suivent ensemble une loi normale, avec une corrélation de 0,6. L'écart type de Y est de 10. Quel est l'écart type de Y une fois X connu ?
-+ {{= 10*0.8 ; 1}} | 10 × √(1 − 0,36).
-- {{= 6.4 ; 1}} | Il manque la racine : 10 × (1 − 0,36).
++ {{= 10*0.8 ; 1}} | Connaître X retire une part ρ² = 0,36 de la variance de Y. Il reste donc un écart type de 10 × √(1 − 0,36).
+- {{= 6.4 ; 1}} | 10 × (1 − 0,36) mélange un écart type et une part de variance : il manque la racine.
 - {{= 6 ; 1}} | C'est ρ × σ, la part expliquée par X.
 - {{= 4 ; 1}} | 10 × (1 − 0,6) n'a pas de justification : la corrélation s'élève au carré.

@@ -138,6 +138,7 @@ async function enterLazyMode(page: Page, value: 'strict' | 'idle' = 'strict'): P
 async function waitForStore(page: Page): Promise<void> {
   await page.waitForFunction(
     () => !!(window as unknown as Record<string, unknown>).__networkStore,
+    null,
     { timeout: 20_000 },
   );
 }

@@ -14,7 +14,7 @@ Une banque part de l'hypothèse qu'elle fait faillite, puis cherche quels évén
 
 # V7
 Une banque dont le produit brut est de 4 milliards veut utiliser une perte de 10 millions subie par une banque dont le produit brut est de 16 milliards. Avec un exposant de 0,23, quelle perte retenir ?
-+ {{= 10*0.25**0.23 ; 1}} millions | 10 × (4 ÷ 16)^0,23^.
++ {{= 10*0.25**0.23 ; 1}} millions | La banque est quatre fois plus petite, mais les pertes varient beaucoup moins vite que la taille : 10 × (4 ÷ 16)^0,23^.
 - {{= 2.5 ; 1}} millions | Les pertes ne sont pas proportionnelles à la taille.
 - {{= 10*4**0.23 ; 1}} millions | Le rapport est inversé : la banque est plus petite.
 - {{= 10 ; 1}} millions | Il faut tout de même tenir compte de la taille.

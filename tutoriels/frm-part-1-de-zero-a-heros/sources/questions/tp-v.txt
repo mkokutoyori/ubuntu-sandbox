@@ -1,13 +1,13 @@
 # V1
 Un portefeuille a un gain annuel normal, de moyenne 4 millions et d'écart type 10 millions. Quelle est sa VaR 99 % à un an ?
-+ {{= 23.26-4 ; 2}} millions | 2,326 × 10 − 4.
++ {{= 23.26-4 ; 2}} millions | On compte 2,326 écarts types de perte, puis on retire le gain moyen : 2,326 × 10 − 4.
 - {{= 23.26 ; 2}} millions | Ce calcul oublie le gain moyen, important sur un an.
 - {{= 27.26 ; 2}} millions | Un gain moyen réduit la perte possible.
-- {{= 16.45-4 ; 2}} millions | C'est la VaR à 95 %.
+- {{= 16.45-4 ; 2}} millions | 1,645 est le seuil de la VaR à 95 %, et l'on demande 99 %.
 
 # V1
 La VaR 95 % à un jour est de 2 millions, sous l'hypothèse de rendements normaux de moyenne nulle. Quelle est la VaR 99 % à 5 jours ?
-+ {{= 2*2.326/1.645*sqrt(5) ; 2}} millions | 2 × (2,326 ÷ 1,645) × √5.
++ {{= 2*2.326/1.645*sqrt(5) ; 2}} millions | On change le niveau par le rapport des seuils, puis l'horizon par la racine du temps : 2 × (2,326 ÷ 1,645) × √5.
 - {{= 2*sqrt(5) ; 2}} millions | Ce calcul oublie de changer le niveau de confiance.
 - {{= 2*2.326/1.645*5 ; 2}} millions | L'horizon intervient par sa racine carrée.
 - {{= 2*1.645/2.326*sqrt(5) ; 2}} millions | Le rapport des seuils est inversé.
@@ -29,7 +29,7 @@ Un portefeuille contient beaucoup d'options proches de la monnaie. Quelle métho
 # V3
 {{let v = 0.000002+0.06*0.0009+0.92*0.0004}}
 Un modèle GARCH(1,1) a pour paramètres ω = 0,000002, α = 0,06, β = 0,92. Hier, la volatilité était de 2 % et le rendement de −3 %. Quelle est la nouvelle volatilité ?
-+ {{= sqrt(v)*100 ; 2}} % | √(0,000002 + 0,06 × 0,0009 + 0,92 × 0,0004).
++ {{= sqrt(v)*100 ; 2}} % | La constante, plus α fois le rendement au carré, plus β fois la variance d'hier : √(0,000002 + 0,06 × 0,0009 + 0,92 × 0,0004).
 - {{= sqrt(0.000002+0.92*0.0009+0.06*0.0004)*100 ; 2}} % | Les poids α et β sont inversés.
 - {{= sqrt(0.000002/0.02)*100 ; 2}} % | C'est la volatilité de long terme.
 - {{= sqrt(0.92*0.0004)*100 ; 2}} % | Ce calcul oublie le rendement d'hier et la constante.
@@ -43,7 +43,7 @@ Quelle est la différence essentielle entre un modèle EWMA et un GARCH(1,1) ?
 
 # V4
 Une entreprise a une intensité de défaut constante de 2,5 % par an. Quelle est la probabilité qu'elle survive quatre ans ?
-+ {{= exp(-0.1)*100 ; 1}} % | e^−0,025×4^.
++ {{= exp(-0.1)*100 ; 1}} % | La probabilité de survie est e^−λt^, ici e^−0,025×4^.
 - {{= (1-exp(-0.1))*100 ; 1}} % | C'est la probabilité de défaut avant quatre ans.
 - {{= 97.5 ; 1}} % | C'est à peu près la survie à un an.
 - {{= 90 ; 1}} % | Une soustraction simple ignore la composition.
@@ -64,14 +64,14 @@ Deux États émettent des obligations à dix ans, l'un en dollars, l'autre dans 
 
 # V6
 Un portefeuille de 100 prêts identiques a un écart type individuel de 80 000 euros et une corrélation des pertes de 0,04. Quel est l'écart type du portefeuille ?
-+ {{= 80000*sqrt(100+9900*0.04) ; 0}} euros | 80 000 × √(100 + 100 × 99 × 0,04).
++ {{= 80000*sqrt(100+9900*0.04) ; 0}} euros | On compte les 100 variances et les 100 × 99 covariances : 80 000 × √(100 + 100 × 99 × 0,04).
 - {{= 80000*10 ; 0}} euros | Ce calcul suppose des pertes indépendantes.
 - {{= 80000*100 ; 0}} euros | Ce calcul suppose une corrélation de 1.
 - {{= 80000*sqrt(100*0.04) ; 0}} euros | Ce calcul oublie les variances individuelles et le nombre de paires.
 
 # V6
 Dans le modèle à un facteur, le pire taux de défaut à 99,9 % est de 14 %, la PD de 1,5 %, la LGD de 40 % et l'exposition de 500 millions. Quel est le capital requis ?
-+ {{= 0.125*0.4*500 ; 1}} millions | (14 % − 1,5 %) × 40 % × 500.
++ {{= 0.125*0.4*500 ; 1}} millions | Le capital couvre ce qui dépasse la perte attendue : (14 % − 1,5 %) × 40 % × 500.
 - {{= 0.14*0.4*500 ; 1}} millions | Le capital ne couvre que ce qui dépasse la perte attendue.
 - {{= 0.015*0.4*500 ; 1}} millions | C'est la perte attendue.
 - {{= 0.125*500 ; 1}} millions | Ce calcul oublie la perte en cas de défaut.
@@ -107,14 +107,14 @@ Quelle affirmation sur les tests de résistance est exacte ?
 # V9
 Une obligation à un an verse 104 à l'échéance et vaut 100,50. Une autre, à deux ans, verse 5 puis 105 et vaut 102. Quel est le facteur d'actualisation à deux ans ?
 {{let e1 = 100.5/104}}
-+ {{= (102-5*e1)/105 ; 4}} | d(1) = 100,5 ÷ 104 = {{= e1 ; 4}}, puis (102 − 5 × d(1)) ÷ 105.
++ {{= (102-5*e1)/105 ; 4}} | La première obligation donne d(1) = 100,5 ÷ 104 = {{= e1 ; 4}}. On retire alors la valeur du premier coupon de la seconde : (102 − 5 × d(1)) ÷ 105.
 - {{= 102/110 ; 4}} | Ce calcul place tous les flux à la deuxième année.
 - {{= 102/105 ; 4}} | Ce calcul oublie le coupon de la première année.
-- {{= e1 ; 4}} | C'est le facteur à un an.
+- {{= e1 ; 4}} | C'est le facteur à un an, tiré de la première obligation.
 
 # V10
 Un taux de 7 % composé deux fois par an équivaut à quel taux annuel effectif ?
-+ {{= (1.035**2-1)*100 ; 3}} % | (1 + 0,07/2)² − 1.
++ {{= (1.035**2-1)*100 ; 3}} % | Deux semestres à 3,5 %, le second calculé sur le premier : 1,035² − 1.
 - {{= 7 ; 3}} % | La capitalisation intermédiaire rapporte un peu plus.
 - {{= 2*ln(1.035)*100 ; 3}} % | C'est le taux continu équivalent.
 - {{= (exp(0.07)-1)*100 ; 3}} % | Ce calcul suppose que les 7 % sont continus.
@@ -136,7 +136,7 @@ Quelle hypothèse est nécessaire pour gagner exactement le rendement à l'éch�
 
 # V12
 Une obligation a une duration de Macaulay de 6,3 ans et un rendement de 5 %, composé deux fois par an. Quelle est sa duration modifiée ?
-+ {{= 6.3/1.025 ; 2}} | 6,3 ÷ (1 + 0,05/2).
++ {{= 6.3/1.025 ; 2}} | On divise la duration de Macaulay par 1 plus le taux d'une période : 6,3 ÷ (1 + 0,05/2).
 - {{= 6.3/1.05 ; 2}} | Le taux par période est de 2,5 %.
 - {{= 6.3*1.025 ; 2}} | On divise, on ne multiplie pas.
 - {{= 6.3 ; 2}} | Les deux ne sont égales qu'en composition continue.
@@ -146,7 +146,7 @@ Une position a une DV01 de 24 000 euros. Un contrat à terme a une DV01 de 75 eu
 + Vendre {{= 320 ; 0}} contrats. | 24 000 ÷ 75 ; le vendeur d'un futures sur obligation gagne quand les taux montent.
 - Acheter {{= 320 ; 0}} contrats. | Cela doublerait l'exposition aux taux.
 - Vendre {{= 32 ; 0}} contrats. | Une erreur de facteur dix : 32 contrats ne couvrent que 2 400 euros.
-- Acheter {{= 1800 ; 0}} contrats. | On divise les deux DV01, on ne les multiplie pas.
+- Acheter {{= 1800000 ; 0}} contrats. | On divise les deux DV01, on ne les multiplie pas.
 
 # V12
 Un gérant peut choisir entre un *bullet* à 10 ans et un *barbell* de 2 et 30 ans, de même valeur et de même duration. Les taux font un grand mouvement parallèle. Quel portefeuille s'en sort le mieux ?
@@ -166,14 +166,14 @@ Une analyse en composantes principales des taux donne trois facteurs. Lequel exp
 {{let u = exp(0.2)}}
 {{let p = (exp(0.05)-1/u)/(u-1/u)}}
 Un arbre à une étape d'un an, avec une volatilité de 20 % et un taux de 5 %, utilise u = e^σ√Δt^ et d = 1/u. Quelle est la probabilité risque-neutre de hausse ?
-+ {{= p ; 4}} | u = {{= u ; 4}}, d = {{= 1/u ; 4}} ; p = (e^0,05^ − d) ÷ (u − d).
++ {{= p ; 4}} | La volatilité donne u = {{= u ; 4}} et d = {{= 1/u ; 4}}. Puis p = (e^0,05^ − d) ÷ (u − d).
 - {{= 1-p ; 4}} | C'est la probabilité de baisse.
 - {{= 0.5 ; 4}} | La probabilité risque-neutre dépend du taux et de la volatilité.
 - {{= (1-1/u)/(u-1/u) ; 4}} | Ce calcul suppose un taux nul, comme pour un futures.
 
 # V14
 Dans un arbre à une étape, un *call* vaudra 12 si l'action monte à 112 et 0 si elle baisse à 92. Combien d'actions faut-il acheter pour couvrir un *call* vendu ?
-+ {{= 0.6 ; 2}} | (12 − 0) ÷ (112 − 92).
++ {{= 0.6 ; 2}} | Le delta compare l'écart des gains de l'option à celui des prix de l'action : (12 − 0) ÷ (112 − 92).
 - {{= 20/12 ; 2}} | Le rapport est inversé.
 - {{= 12/112 ; 2}} | On divise par l'écart entre les deux prix.
 - {{= 1 ; 2}} | Une action entière dépasserait la sensibilité de l'option.
@@ -181,7 +181,7 @@ Dans un arbre à une étape, un *call* vaudra 12 si l'action monte à 112 et 0 s
 # V15
 {{let b = BS({S:100,K:100,r:0.05,sigma:0.2,T:1})}}
 S = 100, K = 100, taux 5 %, volatilité 20 %, un an, sans dividende. On donne N(0,35) = {{= N(0.35) ; 4}} et N(0,15) = {{= N(0.15) ; 4}}. Quel est le prix du *call* européen ?
-+ {{= b.call ; 2}} | d~1~ = 0,35 et d~2~ = 0,15 : 100 N(d~1~) − 100 e^−0,05^ N(d~2~).
++ {{= b.call ; 2}} | Avec d~1~ = 0,35 et d~2~ = 0,15 : ce que l'on reçoit, 100 N(d~1~), moins ce que l'on paie, 100 e^−0,05^ N(d~2~).
 - {{= b.put ; 2}} | C'est le prix du *put*.
 - {{= 100*N(0.35)-100*N(0.15) ; 2}} | Ce calcul oublie d'actualiser le prix d'exercice.
 - {{= 100*N(0.35)-100*exp(-0.05)*N(0.35) ; 2}} | Ce calcul utilise N(d~1~) deux fois.

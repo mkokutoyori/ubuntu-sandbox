@@ -98,10 +98,17 @@ Ces chiffres ne sont pas une vérité scientifique. Ils servent à **raisonner d
 
 <figure><img src="figures/du-risque-brut-au-risque-residuel.svg" alt="Du risque inhérent au risque résiduel"/><figcaption>Deux façons de regarder le même risque</figcaption></figure>
 
-- Le **risque inhérent** (*inherent risk*) existe en l'**absence** de toute action de la direction.
-- Le **risque résiduel** (*residual risk*) est ce qui **reste** après ces actions.
+Combien la filiale de paiement peut-elle perdre à cause des fraudeurs ? Tout dépend du moment où l'on pose la question. Suivons un exemple, avec des chiffres simples.
 
-Lequel utiliser pour le plan ? Les deux ont un sens. Si on ne regarde que le résiduel, on fait confiance aux contrôles… que personne n'a vérifiés. Un risque inhérent énorme, soi-disant très bien maîtrisé, est un excellent sujet d'audit : si le contrôle est moins bon qu'on ne le croit, le réveil sera brutal.
+1. Si personne ne faisait rien, les fraudeurs prendraient environ 100 millions de francs par an. C'est le **risque inhérent** (*inherent risk*) : celui qui existe en l'**absence** de toute action de la direction.
+2. La filiale a un logiciel qui bloque les paiements suspects. Il en arrête, dit-on, 90 %. Il reste 10 millions.
+3. Une assurance rembourse la moitié de ce qui passe. Il reste 5 millions à la charge de la filiale. C'est le **risque résiduel** (*residual risk*) : ce qui **reste** après les actions de la direction.
+
+Remarquez l'étape 3. S'assurer, c'est **transférer** une partie de la perte à quelqu'un d'autre. Le risque résiduel diminue ; le risque inhérent, lui, n'a pas bougé, puisque les fraudeurs sont toujours là.
+
+Lequel utiliser pour le plan ? Les deux ont un sens. Si l'on ne regarde que les 5 millions, la filiale paraît tranquille. Mais ce chiffre repose sur les « 90 % » du logiciel, que personne n'a vérifiés. Supposons qu'il n'arrête en réalité que 40 % des fraudes : il en passe 60 millions, l'assurance en rembourse la moitié, et il reste **30 millions**, six fois plus que prévu.
+
+Voilà pourquoi un risque inhérent énorme, soi-disant très bien maîtrisé, est un excellent sujet d'audit : tout dépend d'un contrôle, et c'est ce contrôle qu'il faut aller voir.
 
 ### Un plan vivant
 
@@ -127,6 +134,6 @@ On ne cache jamais au Conseil un risque élevé absent du plan. On lui dit : « 
 - Les missions viennent de l'univers, des demandes, des obligations légales, des tendances et des cycles. Toute demande s'évalue ; aucune n'est automatique.
 - L'évaluation des risques est **documentée** et refaite **au moins une fois par an**, avec l'avis du Conseil et de la direction générale.
 - Le plan est **dynamique**, précise les ressources, couvre la fraude, l'informatique, la conformité et l'éthique. Le **Conseil** l'approuve, comme ses changements significatifs.
-- **Inhérent** : sans action de la direction. **Résiduel** : après.
+- **Inhérent** : sans action de la direction. **Résiduel** : après. Une assurance transfère une partie de la perte : elle réduit le résiduel, pas l'inhérent.
 - Un risque élevé **non couvert** se signale et s'explique.
 :::

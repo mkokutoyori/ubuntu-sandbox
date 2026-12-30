@@ -53,6 +53,13 @@ Un prêt de 200 000 euros, 2 % de probabilité de défaut, 40 % de recouvrement 
 
 La **perte inattendue** (*unexpected loss*), c'est ce qui dépasse. L'année où une usine ferme et où trois cents familles cessent de payer en même temps. Aucun taux d'intérêt raisonnable ne la couvre. Il faut un coussin : le **capital**.
 
+Qu'est-ce que ce coussin ? Imaginez une toute petite banque qui prête 100. Elle a reçu 92 de ses déposants, et 8 de ses propriétaires, les actionnaires. Ces 8 sont son **capital**.
+
+- Les prêts perdent 5. La banque n'a plus que 95, elle doit toujours 92 aux déposants : ils seront remboursés. Les propriétaires ont absorbé la perte.
+- Les prêts perdent 10. Il reste 90 pour rembourser 92. La banque est en faillite.
+
+Retenez aussi le rapport 100 ÷ 8 = 12,5. C'est le **levier** (*leverage*) : 12,5 d'actifs pour 1 de capital. Plus il est grand, plus une petite perte suffit à tout effacer.
+
 <figure><img src="figures/pertes-attendues-et-inattendues.svg" alt="Perte attendue et perte inattendue"/><figcaption>Le prix du crédit paie la perte attendue ; le capital absorbe la perte inattendue</figcaption></figure>
 
 ::: remember
@@ -90,7 +97,9 @@ Surtout pas ! Une banque sans risque est une banque sans revenu. Son travail est
 
 Malik annonce fièrement 10 millions de gain. Sa collègue des crédits, 6. Qui a le mieux travaillé ? Impossible à dire, sans savoir combien chacun a **mis en danger**.
 
-Le **RAROC** (*risk-adjusted return on capital*) rapporte le gain, corrigé des pertes attendues, au **capital économique** (*economic capital*) :
+Chacun a obligé la banque à garder un coussin en réserve, au cas où tout irait mal. La banque calcule elle-même la taille de ce coussin, d'après les pires pertes qu'elle veut pouvoir encaisser : c'est le **capital économique** (*economic capital*). Disons 100 millions pour Malik, 40 pour sa collègue.
+
+Le **RAROC** (*risk-adjusted return on capital*) divise le gain, dont on a retiré les pertes attendues, par ce capital économique :
 
 $$ RAROC = \frac{\text{gain après impôt, corrigé du risque}}{\text{capital économique}} $$
 
@@ -100,7 +109,14 @@ Le seuil exigé s'appelle le **taux critique** (*hurdle rate*). On compare toujo
 
 ### Se couvrir, ou pas ?
 
-**Se couvrir** (*hedge*), c'est prendre une position qui gagne quand la nôtre perd. Est-ce toujours une bonne idée ? L'examen vous demandera les deux colonnes :
+Verrières SA, un fabricant de bocaux, recevra 1 million de dollars dans trois mois. Aujourd'hui, un dollar vaut 0,90 euro. Et dans trois mois ? Elle signe avec la banque un **contrat à terme** (*forward*) : quoi qu'il arrive, elle vendra ses dollars à 0,90.
+
+- Le dollar tombe à 0,85. Sans contrat, elle recevait 850 000 euros. Avec lui, elle en reçoit 900 000.
+- Le dollar monte à 0,95. Elle reçoit toujours 900 000 euros, et regarde passer les 50 000 qu'elle aurait pu gagner.
+
+Elle s'est **couverte** (*hedge*) : elle a pris une position qui gagne quand la sienne perd. Un contrat de ce genre, dont la valeur dépend d'un autre prix, ici celui du dollar, s'appelle un **dérivé** (*derivative*). Nous les étudierons un par un à partir du chapitre 21.
+
+Est-ce toujours une bonne idée ? L'examen vous demandera les deux colonnes :
 
 | Pour | Contre |
 |------|--------|
@@ -115,7 +131,7 @@ Avant de se couvrir, l'entreprise doit surtout savoir **quel risque elle veut ga
 
 ### Un RAROC de bout en bout
 
-Le calcul de Malik était trop facile. Voici celui qui vous attend. La Banque Tamarin envisage un prêt de 100 millions. Il rapporte une marge de 2,4 % une fois le financement payé, coûte 0,6 million de frais, a une PD de 1,2 % et une LGD de 40 %. Le capital économique est de 7,5 millions, placé sans risque à 3 %. L'impôt est de 25 %.
+Le calcul de Malik était trop facile. Voici celui qui vous attend. La Banque Tamarin envisage un prêt de 100 millions. Il rapporte une marge de 2,4 % une fois le financement payé, coûte 0,6 million de frais, a une PD de 1,2 % et une LGD de 40 %. Le capital économique est de 7,5 millions. Ce coussin ne dort pas dans un coffre : il est placé sans risque, à 3 %, et ce revenu compte aussi. L'impôt est de 25 %.
 
 | Étape | Calcul | Millions |
 |-------|--------|---------:|
@@ -192,7 +208,7 @@ On **mesure** les deux premiers. Contre le troisième, un modèle ne peut rien. 
 :::
 
 ::: exam-answer
-**Question 1, réponse B** *(F1)*. 5 000 000 × 1,5 % × (1 − 35 %).
+**Question 1, réponse B** *(F1)*. Exposition × probabilité de défaut × part perdue : 5 000 000 × 1,5 % × (1 − 35 %).
 
 **A** : Ce calcul oublie que l'on récupère une partie de la somme.\
 **C** : C'est la perte si le défaut se produit, sans sa probabilité.\
@@ -200,7 +216,7 @@ On **mesure** les deux premiers. Contre le troisième, un modèle ne peut rien. 
 :::
 
 ::: exam-answer
-**Question 2, réponse C** *(F2)*. (1,2 − 0,3 − 0,25) ÷ 4.
+**Question 2, réponse C** *(F2)*. On retire du revenu les coûts et la perte attendue, puis on divise par le capital : (1,2 − 0,3 − 0,25) ÷ 4.
 
 **A** : Ce calcul oublie à la fois les frais et la perte attendue.\
 **B** : Ce calcul oublie la perte attendue.\

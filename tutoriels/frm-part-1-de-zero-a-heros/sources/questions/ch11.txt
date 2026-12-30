@@ -7,14 +7,14 @@ Un modèle signale 80 % des entreprises qui feront défaut dans l'année, et 10 
 
 # Q1
 P(A) = 0,4, P(B) = 0,3, et la probabilité que l'un des deux au moins se produise est de 0,58. Que peut-on dire de A et B ?
-+ Ils sont indépendants. | P(A et B) = 0,4 + 0,3 − 0,58 = 0,12, soit exactement 0,4 × 0,3.
++ Ils sont indépendants. | P(A et B) = 0,4 + 0,3 − 0,58 = 0,12, et le produit 0,4 × 0,3 donne aussi 0,12 : c'est la définition de l'indépendance.
 - Ils sont incompatibles. | Il faudrait P(A et B) = 0, donc une réunion à 0,70.
 - Ils sont dépendants. | La probabilité conjointe égale le produit : l'un n'apprend rien sur l'autre.
 - On ne peut pas conclure. | Les trois probabilités suffisent à calculer P(A et B).
 
 # Q1
 Une urne contient deux dés. L'un est normal, l'autre porte un six sur trois faces. On tire un dé au hasard, on le lance deux fois : deux six. Quelle est la probabilité que ce soit le dé truqué ?
-+ {{= 0.25/(0.25+1/36)*100 ; 1}} % | ½ × ¼ ÷ (½ × ¼ + ½ × 1/36).
++ {{= 0.25/(0.25+1/36)*100 ; 1}} % | Deux chemins mènent à deux six : ½ × ¼ avec le dé truqué, ½ × 1/36 avec le dé normal. La part du truqué est ½ × ¼ ÷ (½ × ¼ + ½ × 1/36).
 - {{= 75 ; 1}} % | C'est la réponse après un seul six.
 - {{= 50 ; 1}} % | C'est la probabilité avant d'avoir lancé le dé.
 - {{= 25 ; 1}} % | C'est la probabilité de deux six avec le dé truqué.

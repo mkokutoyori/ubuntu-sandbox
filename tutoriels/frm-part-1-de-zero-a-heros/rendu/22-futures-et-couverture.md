@@ -21,7 +21,13 @@ Le piège d'examen est là : l'appel est de 6 000 − 4 200 = **1 800**, et non 
 
 À l'échéance, le prix du futures **converge** vers le prix comptant. S'il en était autrement, il suffirait d'acheter l'un et de vendre l'autre.
 
-Vocabulaire à reconnaître : **volume** (contrats échangés dans la journée), **positions ouvertes** (*open interest*, contrats encore en vie), ordre **au marché** (*market*, tout de suite), **à cours limité** (*limit*, à ce prix ou mieux), **stop** (devient un ordre au marché quand un prix est atteint).
+Deux nombres décrivent l'animation d'un marché. Lundi, Anne achète 10 contrats à Bruno : 10 contrats ont été échangés, et 10 sont désormais en vie. Mardi, Anne revend les siens à Chloé : 10 contrats de nouveau échangés, mais toujours 10 en vie, car Chloé a pris la place d'Anne. Ce que l'on échange dans la journée est le **volume**. Ce qui reste en vie, ce sont les **positions ouvertes** (*open interest*).
+
+Et il existe trois façons de passer un ordre :
+
+- « Achetez tout de suite, au prix qui se présente. » C'est un ordre **au marché** (*market order*).
+- « Achetez, mais pas au-dessus de 5,90. » C'est un ordre **à cours limité** (*limit order*). Il ne sera peut-être jamais servi.
+- « J'en possède. Si le prix tombe à 5,50, vendez tout de suite. » C'est un ordre **stop** (*stop order*). Il dort, puis devient un ordre au marché.
 
 ### Se couvrir : vendre ou acheter ?
 
@@ -32,7 +38,9 @@ Vocabulaire à reconnaître : **volume** (contrats échangés dans la journée),
 
 $$ \text{base} = \text{prix comptant} - \text{prix futures} $$
 
-Une couverture remplace le risque de **prix** par le risque de **base** (*basis risk*). Il apparaît quand l'actif couvert n'est pas exactement celui du contrat (du kérosène couvert par du pétrole), ou quand les dates ne coïncident pas.
+Une compagnie aérienne craint la hausse du kérosène. Il n'existe pas de futures sur le kérosène là où elle se trouve : elle achète des futures sur le pétrole. Le kérosène monte de 10, le pétrole de 8 seulement. Son gain ne couvre pas tout : il lui manque 2.
+
+Elle ne craint plus le prix entier, seulement ce petit écart entre les deux. La couverture a remplacé le risque de **prix** par le risque de **base** (*basis risk*). Il apparaît quand l'actif couvert n'est pas exactement celui du contrat, ou quand les dates ne coïncident pas.
 
 Verrières vend du cuivre dans trois mois et vend aujourd'hui un futures à 76. Trois mois plus tard, le comptant vaut 71,5 et le futures 72,4. Le prix obtenu : 71,5 + (76 − 72,4) = **75,1**. Autre façon de le voir : F~1~ + base finale = 76 − 0,9.
 
@@ -40,7 +48,7 @@ Quand la base **monte** (*strengthening*), le vendeur couvert est content. Quand
 
 ### Combien de contrats ?
 
-Si l'actif et le futures ne bougent pas exactement pareil, le nombre de contrats n'est pas évident. Le **ratio de couverture à variance minimale** (*minimum variance hedge ratio*) est :
+Quand le pétrole bouge de 1, le kérosène bouge en moyenne de 0,8. Pour couvrir 100 litres de kérosène, 80 litres de pétrole à terme suffisent donc. Ce **0,8** est le nombre à trouver. Il dépend de deux choses : lequel des deux bouge le plus fort (le rapport des écarts types), et à quel point ils bougent ensemble (la corrélation). Le **ratio de couverture à variance minimale** (*minimum variance hedge ratio*) est :
 
 $$ h^* = \rho\,\frac{\sigma_S}{\sigma_F} \qquad N^* = h^*\,\frac{Q_A}{Q_F} $$
 
@@ -139,7 +147,7 @@ Verrières couvre en octobre une vente de mars. Au 31 décembre, le futures affi
 :::
 
 ::: exam-answer
-**Question 2, réponse C** *(M8)*. (1,2 − 0,8) × 45 000 000 ÷ 150 000.
+**Question 2, réponse C** *(M8)*. Il manque 1,2 − 0,8 = 0,4 de bêta, sur un portefeuille qui vaut 45 000 000 ÷ 150 000 = 300 contrats.
 
 **A** : Ce calcul oublie le bêta déjà présent.\
 **B** : Cette opération ramènerait le bêta à zéro.\

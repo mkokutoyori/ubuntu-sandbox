@@ -97,7 +97,7 @@ Regardez aussi vos **croix**, c'est-à-dire vos hésitations. Une question juste
 :::
 
 ::: exam-answer
-**Question 7, réponse D** *(D5)*. 60 000 ÷ 400 000.
+**Question 7, réponse D** *(D5)*. On divise le bénéfice net par les capitaux propres : 60 000 ÷ 400 000 = 0,15, soit 15 %.
 
 **A** : C'est la marge nette : 60 000 ÷ 800 000.\
 **B** : C'est le rapport des capitaux propres aux ventes.\
@@ -147,7 +147,7 @@ Regardez aussi vos **croix**, c'est-à-dire vos hésitations. Une question juste
 ::: exam-answer
 **Question 13, réponse C** *(D4)*. Une boucle peut révéler une reprise inutile, ou un contrôle voulu : la carte pose la question.
 
-**A** : Rien ne le permet.\
+**A** : Un retour peut avoir une raison normale, comme une pièce manquante : rien ne permet de parler de fraude.\
 **B** : Il doit montrer la réalité.\
 **D** : L'étape est peut-être utile.
 :::
@@ -164,7 +164,7 @@ Regardez aussi vos **croix**, c'est-à-dire vos hésitations. Une question juste
 **Question 15, réponse B** *(E1, Norme 11.2)*. « 37 sur 41 318 » ou « le double de la tolérance » parle davantage qu'un chiffre isolé.
 
 **A** : Une précision illusoire, moins lisible.\
-**C** : On perdrait l'information.\
+**C** : « Important » ou « faible » ne permet pas de juger : le lecteur perdrait l'information utile.\
 **D** : Le chiffre important doit être vu.
 :::
 
@@ -188,7 +188,7 @@ Regardez aussi vos **croix**, c'est-à-dire vos hésitations. Une question juste
 **Question 18, réponse D** *(D3)*. Une conclusion d'audit doit pouvoir être comprise, justifiée et refaite.
 
 **A** : Ce serait plutôt un avantage : aucun risque d'échantillonnage.\
-**B** : Aucun lien avec le modèle.\
+**B** : Utiliser un modèle n'empêche pas de rencontrer l'audité.\
 **C** : Ce serait plutôt un avantage.
 :::
 
@@ -253,7 +253,7 @@ Regardez aussi vos **croix**, c'est-à-dire vos hésitations. Une question juste
 
 **B** : Ils sont bien le sujet.\
 **C** : Le problème est la solidité de la preuve.\
-**D** : Rien ne l'indique.
+**D** : L'énoncé ne dit rien de la date de l'examen ; le défaut est dans le nombre et le choix des cas.
 :::
 
 ::: exam-answer
@@ -267,7 +267,7 @@ Regardez aussi vos **croix**, c'est-à-dire vos hésitations. Une question juste
 ::: exam-answer
 **Question 28, réponse D** *(A8, Norme 12.2)*. Elle consomme peu de moyens, sans atteindre son but.
 
-**A** : C'est l'inverse.\
+**A** : C'est le contraire : elle utilise peu de moyens (efficiente), mais n'atteint pas son but, être utile (peu efficace).\
 **B** : Les moyens sont bien utilisés : l'efficience est là.\
 **C** : L'utilité, donc l'efficacité, fait défaut.
 :::
@@ -277,7 +277,7 @@ Regardez aussi vos **croix**, c'est-à-dire vos hésitations. Une question juste
 
 **A** : C'est plutôt un motif d'allègement, avec prudence.\
 **B** : Le budget seul ne dit rien.\
-**C** : Sans rapport.
+**C** : L'amabilité de l'audité ne dit rien de la difficulté du travail ni de l'expérience de l'équipe.
 :::
 
 ::: exam-answer
@@ -299,13 +299,13 @@ Regardez aussi vos **croix**, c'est-à-dire vos hésitations. Une question juste
 ::: exam-answer
 **Question 32, réponse B** *(D10, Norme 13.1)*. La communication continue évite les surprises et permet de corriger les malentendus.
 
-**A** : Rien ne l'indique.\
+**A** : L'énoncé ne dit pas que le constat sort du périmètre ; il dit que personne n'en avait parlé au directeur.\
 **C** : La note n'est pas en cause.\
 **D** : Le directeur devait le recevoir.
 :::
 
 ::: exam-answer
-**Question 33, réponse A** *(D5)*. 150 000 ÷ 1 095 000 × 365.
+**Question 33, réponse A** *(D5)*. Les clients doivent 150 000 sur 1 095 000 de ventes, soit une part de 0,137 de l'année ; 0,137 × 365 jours = 50 jours.
 
 **B** : C'est le nombre de rotations des créances : 7,3 fois par an.\
 **C** : C'est une condition de paiement courante, pas le résultat.\
@@ -332,8 +332,8 @@ Regardez aussi vos **croix**, c'est-à-dire vos hésitations. Une question juste
 **Question 36, réponse B** *(E8, Norme 15.2)*. Le risque est maîtrisé en attendant, et l'explication est valable.
 
 **A** : L'action convenue n'est pas terminée.\
-**C** : Sans raison.\
-**D** : Rien ne permet de l'affirmer.
+**C** : Le retard est expliqué et le risque est couvert par le contrôle provisoire : rien ne justifie de tout refaire.\
+**D** : Le risque est couvert par le contrôle provisoire, et la direction avance : elle n'a rien accepté d'excessif.
 :::
 
 ::: exam-answer
@@ -355,7 +355,7 @@ Regardez aussi vos **croix**, c'est-à-dire vos hésitations. Une question juste
 ::: exam-answer
 **Question 39, réponse D** *(C5, Norme 13.2)*. Elle permet de fixer objectifs, périmètre et tests selon l'importance des risques.
 
-**A** : Ce n'est pas son objet.\
+**A** : L'évaluation des risques porte sur l'activité, pas sur la valeur des personnes.\
 **B** : Une estimation suffit.\
 **C** : Elle la prolonge, au niveau de l'activité.
 :::
@@ -405,14 +405,14 @@ Regardez aussi vos **croix**, c'est-à-dire vos hésitations. Une question juste
 
 **A** : C'est normal : le plan choisit.\
 **B** : C'est un choix légitime.\
-**D** : Un défaut de forme.
+**D** : Deux noms proches peuvent prêter à confusion, mais les deux entités figurent bien dans la liste.
 :::
 
 ::: exam-answer
 **Question 46, réponse C** *(B2, Norme 10.2)*. Des tâches de même niveau s'ajoutent.
 
 **A** : Il ne reçoit pas de pouvoir de décision.\
-**B** : Il ajouterait de la responsabilité.\
+**B** : L'enrichissement ajoute des responsabilités de niveau plus élevé ; ici, la tâche ajoutée est de même niveau.\
 **D** : Il viserait une compétence à développer.
 :::
 
@@ -443,7 +443,7 @@ Regardez aussi vos **croix**, c'est-à-dire vos hésitations. Une question juste
 ::: exam-answer
 **Question 50, réponse B** *(E3, Norme 13.1)*. Il existe alors une raison valable de modifier les résultats.
 
-**A** : L'exactitude l'emporte.\
+**A** : Un constat inexact ne peut pas être publié, même si les travaux sont terminés.\
 **C** : Le rapport resterait inexact.\
 **D** : Le retard ne rend pas le constat exact.
 :::
@@ -492,7 +492,7 @@ Regardez aussi vos **croix**, c'est-à-dire vos hésitations. Une question juste
 **Question 56, réponse D** *(C3)*. La dépendance à une source unique menace la continuité.
 
 **A** : Un sujet réel, mais secondaire.\
-**B** : Rien ne l'indique.\
+**B** : Dépendre d'un seul fournisseur fait plutôt craindre le manque de pièces que l'excès.\
 **C** : Il est plutôt plus faible.
 :::
 
@@ -540,7 +540,7 @@ Regardez aussi vos **croix**, c'est-à-dire vos hésitations. Une question juste
 **Question 62, réponse C** *(E7, Norme 15.2)*. La Norme 15.2 demande de suivre l'état des actions dans un système.
 
 **A** : Ils ne donnent pas l'état des actions.\
-**B** : Fragile et incomplète.\
+**B** : Une mémoire oublie, et part avec la personne ; elle ne donne au Conseil aucun état vérifiable.\
 **D** : Ils ne montrent pas les retards.
 :::
 
@@ -556,7 +556,7 @@ Regardez aussi vos **croix**, c'est-à-dire vos hésitations. Une question juste
 **Question 64, réponse A** *(C3)*. C'est le principe de minimisation, qui réduit le risque dès la collecte.
 
 **B** : Les personnes doivent être informées.\
-**C** : C'est l'inverse du principe.\
+**C** : La minimisation demande le contraire : ne collecter que ce dont on a besoin aujourd'hui.\
 **D** : La durée dépend du besoin et de la loi.
 :::
 
@@ -580,7 +580,7 @@ Regardez aussi vos **croix**, c'est-à-dire vos hésitations. Une question juste
 **Question 67, réponse A** *(C7, Norme 13.5)*. La Norme 13.5 demande d'examiner ces éléments.
 
 **B** : Un indice parmi d'autres.\
-**C** : Sans commentaire.\
+**C** : Ni le grade du directeur ni la taille de son bureau ne disent combien de travail demande la mission.\
 **D** : Elle peut jouer dans l'affectation, pas dans le besoin.
 :::
 
@@ -589,7 +589,7 @@ Regardez aussi vos **croix**, c'est-à-dire vos hésitations. Une question juste
 
 **A** : C'est une fraude bancaire.\
 **B** : Elle décrit une structure, pas ce comportement.\
-**D** : Rien ne l'indique dans l'énoncé.
+**D** : L'énoncé montre plutôt un manque de discussion : personne n'ose critiquer une décision.
 :::
 
 ::: exam-answer
@@ -597,7 +597,7 @@ Regardez aussi vos **croix**, c'est-à-dire vos hésitations. Une question juste
 
 **B** : La menace ferme la discussion.\
 **C** : L'auditeur obtiendrait sa propre réponse.\
-**D** : Ce serait inexact.
+**D** : La réponse était vague : la noter comme satisfaisante serait inexact.
 :::
 
 ::: exam-answer
@@ -637,7 +637,7 @@ Regardez aussi vos **croix**, c'est-à-dire vos hésitations. Une question juste
 
 **A** : Il s'adapte aux risques de l'organisation.\
 **B** : Aucun référentiel ne donne cette garantie.\
-**D** : Ce n'est pas son objet.
+**D** : Un référentiel aide à choisir les contrôles ; il peut très bien en recommander des manuels.
 :::
 
 ::: exam-answer
@@ -660,22 +660,22 @@ Regardez aussi vos **croix**, c'est-à-dire vos hésitations. Une question juste
 **Question 77, réponse C** *(E6, Norme 11.5)*. La direction générale n'ayant pas résolu la question, le Conseil doit en être saisi.
 
 **A** : Il dépend du directeur général.\
-**B** : Ils n'ont pas à trancher.\
+**B** : Les salariés n'ont pas le pouvoir de décider si l'organisation accepte ce risque.\
 **D** : Ce n'est pas l'étape prévue.
 :::
 
 ::: exam-answer
 **Question 78, réponse C** *(D6, Norme 14.3)*. C'est la conséquence de l'écart.
 
-**A** : C'est la cause.\
-**B** : C'est le critère.\
-**D** : C'est la condition.
+**A** : Cette phrase explique pourquoi le contrôle n'a pas été fait : c'est la cause.\
+**B** : Cette phrase dit ce qui devrait être : c'est le critère.\
+**D** : Cette phrase dit ce qui a été constaté : c'est la condition.
 :::
 
 ::: exam-answer
 **Question 79, réponse D** *(E7, Norme 15.2)*. C'est l'objet de la Norme 15.2.
 
-**A** : Sans rapport avec le suivi.\
+**A** : Le suivi s'intéresse aux risques corrigés, pas au nombre d'auditeurs.\
 **B** : Le hasard peut en apporter, mais ce n'est pas le but.\
 **C** : Ce n'est pas le rôle de l'audit interne.
 :::
@@ -684,7 +684,7 @@ Regardez aussi vos **croix**, c'est-à-dire vos hésitations. Une question juste
 **Question 80, réponse D** *(C7, Norme 13.5)*. La limitation est décidée au bon niveau, et le lecteur en est informé.
 
 **A** : La compétence ferait défaut, et la conclusion serait trompeuse.\
-**B** : La situation a pu changer.\
+**B** : La situation a pu changer depuis ; une conclusion exige des preuves actuelles.\
 **C** : L'objectivité ne serait pas assurée.
 :::
 
@@ -716,8 +716,8 @@ Regardez aussi vos **croix**, c'est-à-dire vos hésitations. Une question juste
 **Question 84, réponse B** *(B3, Norme 9.2)*. La mission répond à la question : pourquoi existons-nous ?
 
 **A** : Ce sont les objectifs de performance.\
-**C** : C'est le plan.\
-**D** : C'est la vision.
+**C** : La liste des missions de l'année se trouve dans le plan d'audit.\
+**D** : Ce que la fonction veut devenir s'exprime dans la vision, pas dans la mission.
 :::
 
 ::: exam-answer
@@ -740,7 +740,7 @@ Regardez aussi vos **croix**, c'est-à-dire vos hésitations. Une question juste
 **Question 87, réponse D** *(A4, Norme 2.2)*. La rotation apporte un regard neuf.
 
 **A** : C'est ainsi que la familiarité s'installe.\
-**B** : La proximité augmenterait.\
+**B** : Passer plus de temps avec les mêmes équipes augmenterait la familiarité au lieu de la réduire.\
 **C** : Cela pourrait encourager la complaisance.
 :::
 
@@ -756,8 +756,8 @@ Regardez aussi vos **croix**, c'est-à-dire vos hésitations. Une question juste
 **Question 89, réponse D** *(E5)*. L'agrégation fait apparaître un risque de fraude.
 
 **A** : Une moyenne n'a pas de sens ici.\
-**B** : La combinaison disparaîtrait.\
-**C** : On manquerait l'essentiel.
+**B** : Le danger vient de la réunion des deux constats : en retirer un le ferait disparaître du rapport, pas de la réalité.\
+**C** : Pris un par un, ils semblent modérés ; on ne verrait pas la fraude que leur combinaison permet.
 :::
 
 ::: exam-answer
@@ -828,7 +828,7 @@ Regardez aussi vos **croix**, c'est-à-dire vos hésitations. Une question juste
 **Question 98, réponse B** *(E3, Norme 14.4)*. L'analyse coût-bénéfice porte sur la manière, pas sur l'obligation.
 
 **A** : L'audit interne ne recommande pas d'enfreindre la loi.\
-**C** : Il n'en a pas le pouvoir.\
+**C** : Le Conseil ne peut pas dispenser l'organisation de respecter une loi.\
 **D** : L'obligation existe aujourd'hui.
 :::
 
@@ -857,9 +857,9 @@ Regardez aussi vos **croix**, c'est-à-dire vos hésitations. Une question juste
 :::
 
 ::: exam-answer
-**Question 102, réponse D** *(C3)*. (50 000 − 10 000) ÷ 8.
+**Question 102, réponse D** *(C3)*. La machine perd 50 000 − 10 000 = 40 000 de valeur en huit ans, soit 40 000 ÷ 8 = 5 000 par an.
 
-**A** : Ce calcul oublie la valeur finale.\
+**A** : Ce calcul oublie de retirer la valeur résiduelle de 10 000.\
 **B** : C'est le montant total à amortir.\
 **C** : Ce calcul ajoute la valeur finale au lieu de la retirer.
 :::
@@ -917,7 +917,7 @@ Regardez aussi vos **croix**, c'est-à-dire vos hésitations. Une question juste
 
 **A** : Il faut d'abord en discuter avec elle.\
 **B** : On confondrait l'activité et le résultat.\
-**D** : Rien ne permet de l'affirmer.
+**D** : L'énoncé dit que l'action a manqué son but, pas que l'auditeur a mal travaillé.
 :::
 
 ::: exam-answer
@@ -1019,7 +1019,7 @@ Regardez aussi vos **croix**, c'est-à-dire vos hésitations. Une question juste
 ::: exam-answer
 **Question 122, réponse B** *(C3)*. Elle sépare les tâches incompatibles.
 
-**A** : Utile, mais bien insuffisant.\
+**A** : Une signature rappelle les règles, mais il garderait seul le pouvoir de choisir, recevoir et payer.\
 **C** : Il rendrait compte de lui-même.\
 **D** : Le cumul des tâches demeure.
 :::
@@ -1061,7 +1061,7 @@ Regardez aussi vos **croix**, c'est-à-dire vos hésitations. Une question juste
 
 **A** : Ce n'est pas le but.\
 **C** : C'est l'objet du plan.\
-**D** : Aucun rapport.
+**D** : Le budget de la mission n'intéresse pas le lecteur, qui veut savoir ce que la conclusion couvre.
 :::
 
 ::: exam-answer
@@ -1131,7 +1131,7 @@ Regardez aussi vos **croix**, c'est-à-dire vos hésitations. Une question juste
 ::: exam-answer
 **Question 136, réponse D** *(E3, Norme 14.4)*. La collaboration améliore la qualité et l'application des actions.
 
-**A** : Le constat demeure.\
+**A** : S'accorder sur l'action n'efface pas le problème constaté : il reste dans la communication finale.\
 **B** : La direction reste seule responsable de l'exécution.\
 **C** : Le suivi reste nécessaire.
 :::
@@ -1148,7 +1148,7 @@ Regardez aussi vos **croix**, c'est-à-dire vos hésitations. Une question juste
 **Question 138, réponse B** *(B1, Norme 9.3)*. Un changement significatif qui touche la fonction est un motif de révision des méthodes.
 
 **A** : Ils étaient justes avec l'échelle en vigueur.\
-**C** : Rien ne le justifie.\
+**C** : Un nouveau référentiel demande plutôt de la formation et du travail en plus ; il ne justifie pas une baisse.\
 **D** : L'échelle de notation ne change pas l'autorité de l'audit interne.
 :::
 
@@ -1164,8 +1164,8 @@ Regardez aussi vos **croix**, c'est-à-dire vos hésitations. Une question juste
 **Question 140, réponse A** *(D4)*. Elle exploite des données non structurées.
 
 **B** : Elle compare des chiffres.\
-**C** : Il estime un montant.\
-**D** : Il représente un calendrier.
+**C** : Cette méthode estime un montant à partir d'un échantillon ; elle ne lit pas des textes.\
+**D** : Ce diagramme représente les tâches d'un projet sur un calendrier.
 :::
 
 ::: exam-answer
@@ -1179,7 +1179,7 @@ Regardez aussi vos **croix**, c'est-à-dire vos hésitations. Une question juste
 ::: exam-answer
 **Question 142, réponse C** *(B5, Norme 9.4)*. Une activité que personne ne regarde peut changer sans bruit.
 
-**A** : Le cycle la complète.\
+**A** : Le cycle complète l'évaluation annuelle, que les Normes exigent dans tous les cas.\
 **B** : L'équité n'est pas un critère de risque.\
 **D** : Ce n'est pas un motif d'audit.
 :::
@@ -1212,14 +1212,14 @@ Regardez aussi vos **croix**, c'est-à-dire vos hésitations. Une question juste
 **Question 146, réponse C** *(D2, Norme 14.1)*. La corroboration par plusieurs sources est un facteur cité par les Normes.
 
 **A** : Ce n'est pas une qualité de la preuve.\
-**B** : Il a plutôt augmenté.\
+**B** : Interroger trois sources a plutôt augmenté le coût de la preuve, et le coût n'est pas une qualité.\
 **D** : Elle dépend du lien avec l'objectif de la mission.
 :::
 
 ::: exam-answer
 **Question 147, réponse D** *(E7, Norme 15.2)*. L'effort suit l'importance du constat.
 
-**A** : Disproportionné.\
+**A** : Une mission complète coûterait bien plus que le faible risque à vérifier.\
 **B** : Toutes les actions sont suivies, à des degrés divers.\
 **C** : Le Conseil n'a pas besoin de ce détail.
 :::
@@ -1244,6 +1244,6 @@ Regardez aussi vos **croix**, c'est-à-dire vos hésitations. Une question juste
 **Question 150, réponse C** *(B4, Norme 11.3)*. Le Conseil a besoin d'une lecture d'ensemble pour exercer sa surveillance.
 
 **A** : Un ordre sans signification pour le Conseil.\
-**B** : L'essentiel se perdrait.\
-**D** : Un choix trompeur.
+**B** : Douze pages en vingt minutes : le Conseil recevrait des détails, sans voir ce qui les relie.\
+**D** : Choisir selon la satisfaction de la direction donnerait au Conseil une image trompeuse.
 :::

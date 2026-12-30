@@ -1,6 +1,6 @@
 # Q6
 Sur 144 mois, un fonds a rapporté en moyenne 0,9 % par mois, avec un écart type de 4,8 %. On teste, au seuil de 5 %, l'hypothèse nulle d'un rendement moyen nul contre l'alternative d'un rendement non nul. Que conclure ?
-+ t = {{= 0.9/(4.8/12) ; 2}} : on rejette l'hypothèse nulle. | 0,9 ÷ (4,8 ÷ √144) = 0,9 ÷ 0,4, supérieur à 1,96.
++ t = {{= 0.9/(4.8/12) ; 2}} : on rejette l'hypothèse nulle. | L'erreur type vaut 4,8 ÷ √144 = 0,4. La moyenne est à 0,9 ÷ 0,4 = 2,25 erreurs types de zéro, au-delà du seuil de 1,96.
 - t = {{= 0.9/(4.8/12) ; 2}} : on ne rejette pas l'hypothèse nulle. | La statistique dépasse le seuil bilatéral de 1,96.
 - t = {{= 0.9/4.8 ; 2}} : on ne rejette pas l'hypothèse nulle. | Ce calcul oublie de diviser l'écart type par la racine du nombre de mois.
 - t = {{= 0.9/(4.8/144) ; 2}} : on rejette l'hypothèse nulle. | Ce calcul divise par le nombre de mois et non par sa racine.
@@ -14,7 +14,7 @@ Un analyste passe d'un seuil de 5 % à un seuil de 1 %, avec les mêmes données
 
 # Q6
 Une volatilité cible est de 2 %. Sur 25 observations, l'écart type mesuré est de 2,6 %. Quelle est la statistique du test de variance ?
-+ {{= 24*6.76/4 ; 2}} | (25 − 1) × 2,6² ÷ 2².
++ {{= 24*6.76/4 ; 2}} | La statistique du khi-deux compare les deux variances : (25 − 1) × 2,6² ÷ 2².
 - {{= 25*6.76/4 ; 2}} | On utilise n − 1, soit 24.
 - {{= 24*2.6/2 ; 2}} | Le test compare des variances : il faut les carrés.
 - {{= 0.6/(2.6/5) ; 2}} | C'est la forme d'un test sur une moyenne.

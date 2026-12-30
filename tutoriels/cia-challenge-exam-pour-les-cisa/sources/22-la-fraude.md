@@ -30,17 +30,33 @@ La troisième est commise en haut de l'échelle, par ceux qui peuvent **contourn
 
 ### Les stratagèmes à reconnaître
 
-L'examen les décrit volontiers sans les nommer :
+L'examen les décrit volontiers sans les nommer. Prenons d'abord les quatre que l'on confond le plus.
 
-- **écrémage** (*skimming*) : voler l'argent **avant** son enregistrement. Le plus difficile à détecter, puisqu'il ne laisse pas de trace ;
-- **vol de caisse** (*larceny*) : voler **après** l'enregistrement ;
-- **report de paiements** (*lapping*) : détourner le paiement du client A, le combler avec celui de B, puis B avec C… Le voleur ne peut jamais prendre de vacances ;
-- **cavalerie** (*check kiting*) : jouer sur le délai entre deux comptes bancaires pour faire apparaître un argent qui n'existe pas ;
+**Voler avant ou après l'enregistrement.** Un client paie 50 en espèces.
+
+- Le caissier empoche le billet **sans enregistrer** la vente. La caisse tombe juste le soir, puisque la vente n'existe nulle part. C'est l'**écrémage** (*skimming*), le plus difficile à détecter. On le devine de biais : moins de recettes que dans les magasins semblables, ou plus de marchandise sortie que de ventes.
+- Le caissier enregistre la vente, **puis** prend 50 dans le tiroir. Le soir, il manque 50 par rapport au total enregistré. C'est le **vol de caisse** (*larceny*), qu'un simple comptage révèle.
+
+**Boucher un trou avec un autre.** Trois clients doivent chacun 300 à l'entreprise.
+
+| Jour | Ce qui se passe | Ce que disent les comptes |
+|---|---|---|
+| lundi | A paie 300 ; l'employée les garde | A semble n'avoir pas payé |
+| mardi | B paie 300 ; elle les inscrit au nom de A | A est à jour, B semble n'avoir pas payé |
+| mercredi | C paie 300 ; elle les inscrit au nom de B | B est à jour, C semble n'avoir pas payé |
+
+Il manque toujours 300, mais jamais chez le même client. C'est le **report de paiements** (*lapping*). L'employée doit recommencer chaque jour : si elle s'absente, son remplaçant découvre le trou. D'où les deux signes typiques : elle ne prend jamais de vacances, et des clients reçoivent des relances alors qu'ils ont payé.
+
+**Compter le même argent deux fois.** Une société a un compte vide dans la banque X et un autre, vide aussi, dans la banque Y. Le 30 décembre, elle tire un chèque de 10 000 sur X et le dépose sur Y. Y ajoute les 10 000 tout de suite ; X ne les retirera que le 3 janvier. Le 31 décembre, la société affiche donc 10 000 en banque, alors qu'elle n'a rien. C'est la **cavalerie** (*check kiting*). On la trouve en comparant, à la même date, les virements entre tous les comptes.
+
+Les autres se reconnaissent plus vite :
+
+- **ventes fictives** (*fictitious sales*) : on facture et on livre en décembre des clients qui n'ont rien demandé, pour gonfler l'année. Les produits reviennent en janvier : regardez toujours les **retours** après la clôture ;
 - **fournisseur fictif** : une société-écran, une boîte postale, des factures rondes pour des « prestations de conseil » ;
 - **salarié fantôme** (*ghost employee*) : quelqu'un figure sur la paie, mais pas dans les murs ;
 - **pot-de-vin** (*kickback*) : le fournisseur remercie l'acheteur ;
 - **entente sur les appels d'offres** (*bid rigging*) : toujours le même gagnant, ou des offres étrangement symétriques ;
-- **fractionnement** : dix commandes de 4 900 quand le seuil d'approbation est à 5 000.
+- **fractionnement** (*order splitting*) : dix commandes de 4,9 millions de francs, quand le seuil d'approbation est à 5 millions.
 
 ### Les signaux d'alerte
 
@@ -95,7 +111,7 @@ Les **signalements** sont, d'après les études menées sur le sujet, le premier
 - Fraude = **intention** + tromperie + avantage. L'erreur n'est pas intentionnelle.
 - Triangle : **pression, occasion, rationalisation**. Les contrôles agissent surtout sur l'occasion.
 - Détournement : fréquent. États mensongers : rares et **coûteux**, souvent par contournement de la direction.
-- Écrémage : **avant** l'enregistrement. Report de paiements : jamais de vacances.
+- Écrémage : **avant** l'enregistrement ; vol de caisse : **après**. Report de paiements : jamais de vacances. Cavalerie : le même argent compté dans deux banques. Ventes fictives : des retours en janvier.
 - Un signal d'alerte n'est pas une preuve. On **ne confronte pas** : on préserve et on informe le responsable de l'audit.
 - La direction prévient et détecte ; l'audit interne **évalue**, et envisage la fraude à chaque mission.
 :::

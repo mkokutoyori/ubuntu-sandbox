@@ -1,9 +1,9 @@
 # V1
 Un portefeuille de 12 millions d'euros a une volatilité annuelle de 20 % et un rendement moyen négligeable. Quelle est sa VaR 95 % à 10 jours, avec 252 jours par an ?
-+ {{= 12e6*0.2*sqrt(10/252)*1.645 ; 0}} euros | 12 000 000 × 20 % × √(10/252) × 1,645.
++ {{= 12e6*0.2*sqrt(10/252)*1.645 ; 0}} euros | On ramène la volatilité annuelle à 10 jours par la racine du temps, puis on compte 1,645 écart type : 12 000 000 × 20 % × √(10/252) × 1,645.
 - {{= 12e6*0.2*sqrt(10/252)*1.96 ; 0}} euros | 1,96 est le seuil d'un test bilatéral ; la VaR n'a qu'un côté.
 - {{= 12e6*0.2*10/252*1.645 ; 0}} euros | La volatilité varie avec la racine du temps.
-- {{= 12e6*0.2*1.645 ; 0}} euros | C'est la VaR à un an.
+- {{= 12e6*0.2*1.645 ; 0}} euros | C'est la VaR à un an : l'horizon demandé n'est que de 10 jours.
 
 # V1
 Quelle propriété d'une mesure cohérente l'*expected shortfall* respecte-t-il toujours, contrairement à la VaR ?
@@ -14,7 +14,7 @@ Quelle propriété d'une mesure cohérente l'*expected shortfall* respecte-t-il 
 
 # V1
 Une position perd 20 avec une probabilité de 2 %, 8 avec une probabilité de 6 %, et 0 sinon. Quelle est son *expected shortfall* à 95 % ?
-+ {{= (0.02*20+0.03*8)/0.05 ; 1}} | (2 % × 20 + 3 % × 8) ÷ 5 %.
++ {{= (0.02*20+0.03*8)/0.05 ; 1}} | Les 5 % pires comprennent 2 % de cas à 20 et 3 % de cas à 8. On en fait la moyenne : (2 % × 20 + 3 % × 8) ÷ 5 %.
 - {{= 20 ; 1}} | La queue de 5 % contient aussi 3 % de cas à 8.
 - {{= 8 ; 1}} | C'est la VaR, pas l'ES.
 - {{= (0.02*20+0.06*8)/0.08 ; 1}} | On ne garde que les 5 % pires, pas les 8 % de cas perdants.

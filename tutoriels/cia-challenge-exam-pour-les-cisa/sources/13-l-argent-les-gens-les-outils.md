@@ -108,7 +108,7 @@ Avant d'acheter un outil d'audit, on se pose les questions que vous posez d'habi
 - s'entend-il avec nos systèmes, et protège-t-il nos données ?
 - qui saura s'en servir ?
 
-Un logiciel de cent mille euros que personne n'a appris à utiliser est un très beau presse-papiers.
+Un logiciel de soixante millions de francs que personne n'a appris à utiliser est un très beau presse-papiers.
 
 ### À l'examen
 
