@@ -8,6 +8,9 @@ import { AsaNatCompiler, namesUsedBy, type AsaNatRule } from './nat/AsaNatRules'
 import type { InterfaceConfig } from '../../l3/InterfaceTable';
 import { AsaAccessPolicy } from './acl/AsaAccessPolicy';
 import { AsaServicePolicies } from './mpf/AsaServicePolicies';
+import { transportPorts } from '../../policy/probeFields';
+import { AsaVpn } from './vpn/AsaVpn';
+import { AsaVpnSessions } from './vpn/AsaVpnSessions';
 import { ASA_PROFILE } from './AsaProfile';
 import { matchesAsaPassword } from './commands/AsaAdministration';
 import type { ManagementDialect } from '../../mgmt/FirewallCliServer';
@@ -15,6 +18,8 @@ import { AsaShell } from './AsaShell';
 import { AsaRunningState, ASA_KEY_EXCHANGE_GROUPS, ASA_DEFAULT_DNS_GROUP } from './AsaRunningState';
 import { ciscoSshIdentification } from '../../../../protocols/ssh/serverIdentification';
 
+const TUNNEL = /^tu(?:n(?:n(?:e(?:l)?)?)?)?\s*(\d{1,5})$/i;
+const LAST_TUNNEL = 1024;
 const ASA_HOST_KEY_ALGORITHMS = ['rsa-sha2-512', 'rsa-sha2-256', 'ssh-rsa'];
 
 export class AsaFirewall extends Firewall {
@@ -31,7 +36,7 @@ export class AsaFirewall extends Firewall {
       const port = this.portNamed(nameif);
       return port === undefined ? undefined : this.getInterfaceTable().get(port)?.ip;
     },
-    classLists: () => this.policies?.accessListsUsed() ?? [],
+    classLists: () => [...this.policies?.accessListsUsed() ?? [], ...this.vpn?.configuration.accessListsUsed() ?? []],
     firstMatch: (rules, flow) => this.getVdom().evaluator.evaluateExplicit(rules, { ingressZone: '', egressZone: '', ...flow })?.rule,
     applyBindings: ({ ingress, egress, everywhere }) => {
       this.setPolicyBindings(everywhere ? this.getInterfaceTable().names() : ingress, egress);
@@ -45,6 +50,33 @@ export class AsaFirewall extends Firewall {
     (port) => this.getZoneTable().zoneOf(port),
   );
 
+  private readonly vpn = new AsaVpn({
+    engine: () => this.getIpsecEngine(),
+    tunnelTable: () => this.getVdom().tunnels,
+    accessPolicy: () => this.accessRules,
+    portNamed: (nameif) => this.portNamed(nameif),
+    nameOf: (port) => this.getZoneTable().zoneOf(port) ?? '',
+    resolvePeer: (name, retry) => this.resolvedPeer(name, retry),
+    announcedName: () => [this.getName(), this.state.dnsGroups.get(ASA_DEFAULT_DNS_GROUP)?.domain ?? ''].filter(Boolean).join('.'),
+    flowOf: (packet) => {
+      const { sourcePort = 0, destPort = 0, icmpType, icmpCode } = transportPorts(packet);
+      return {
+        ingressInterface: '', egressInterface: '', protocol: packet.protocol, tos: packet.tos, sourceIP: packet.sourceIP.toString(), destIP: packet.destinationIP.toString(),
+        sourcePort, destPort, icmpType, icmpCode,
+      };
+    },
+    setTunnelState: (name, up) => { this.getInterfaceTable().setUp(name, up); },
+    every: (milliseconds, run) => {
+      const scheduler = this.getScheduler();
+      const timer = scheduler.setInterval(run, milliseconds);
+      return () => { scheduler.clear(timer); };
+    },
+  });
+
+  private readonly tunnelSessions = new AsaVpnSessions({
+    engine: () => this.getIpsecEngine(), now: () => this.now(), configuration: () => this.vpn.configuration,
+  });
+
   constructor(
     deviceType: DeviceType = 'firewall-cisco', name = 'ASA', x = 0, y = 0,
     options: Omit<FirewallOptions, 'profile'> = {},
@@ -56,6 +88,26 @@ export class AsaFirewall extends Firewall {
     this.setAdminLockout(0, 0);
     this.factoryName = name;
     this.treatFlowsWith((flow) => this.policies.treat(flow));
+    this.protectTrafficWith(this.vpn);
+    const mine = (event: { payload: { deviceId: string } }): boolean => event.payload.deviceId === this.id;
+    this.getBus().subscribe('ipsec.ike.sa-installed', (event) => { if (mine(event)) this.tunnelSessions.opened(event.payload.peerIp, event.payload.version); });
+    this.getBus().subscribe('ipsec.ike.sa-deleted', (event) => { if (mine(event)) this.tunnelSessions.closed(event.payload.peerIp, event.payload.reason); });
+    this.getBus().subscribe('ipsec.sa.installed', (event) => {
+      if (!mine(event)) return;
+      this.tunnelSessions.protects(event.payload.peerIp);
+      this.vpn.followSecurityAssociations();
+    });
+    this.getBus().subscribe('ipsec.sa.deleted', (event) => { if (mine(event)) this.vpn.followSecurityAssociations(); });
+  }
+
+  siteToSite(): AsaVpn { return this.vpn; }
+
+  vpnSessions(): AsaVpnSessions { return this.tunnelSessions; }
+
+  private resolvedPeer(name: string, retry: () => void): string | null {
+    const address = this.state.names.get(name) ?? this.resolvedAddressOf(name);
+    if (address === null && this.settlesLater(name)) void this.awaitHostName(name).then(() => { if (this.resolvedAddressOf(name) !== null) retry(); });
+    return address;
   }
 
   servicePolicies(): AsaServicePolicies { return this.policies; }
@@ -113,6 +165,8 @@ export class AsaFirewall extends Firewall {
   }
 
   interfaceTyped(text: string): string | undefined {
+    const tunnel = TUNNEL.exec(text.trim());
+    if (tunnel !== null && Number(tunnel[1]) <= LAST_TUNNEL) return `Tunnel${Number(tunnel[1])}`;
     const typed = /^([a-z-]+?)\s*(\d+(?:\/\d+)*)(\.\d+)?$/i.exec(text.trim());
     if (typed === null) return undefined;
     const [, family, position, sub = ''] = typed;
@@ -122,6 +176,8 @@ export class AsaFirewall extends Firewall {
     return parents.length === 1 ? `${parents[0]}${sub}` : undefined;
   }
 
+  tunnelInterface(name: string): boolean { return TUNNEL.test(name); }
+
   interfaceNames(): readonly string[] {
     const subs = this.vlanInterfaceNames();
     const position = (name: string): number => Number(name.slice(name.lastIndexOf('.') + 1));
@@ -129,7 +185,7 @@ export class AsaFirewall extends Firewall {
       .flatMap((name) => [name, ...subs.filter((sub) => this.getVlanInterface(sub)?.parent === name).sort((a, b) => position(a) - position(b))]);
   }
 
-  interfaceForwards(name: string): boolean { return this.getPort(name)?.isOperationallyUp() ?? false; }
+  interfaceForwards(name: string): boolean { return this.getPort(name)?.isOperationallyUp() ?? this.vpn.tunnelIsUp(name); }
 
   isReplaying(): boolean { return this.replayShell !== undefined; }
 
@@ -142,6 +198,7 @@ export class AsaFirewall extends Firewall {
   override configureInterface(name: string, config: InterfaceConfig): void {
     super.configureInterface(name, config);
     this.accessRules?.refresh();
+    this.vpn?.addressChanged();
   }
 
   protected override configurationLines(text: string): readonly string[] {
@@ -249,7 +306,7 @@ export class AsaFirewall extends Firewall {
   protected override managementRunningConfig(): string {
     const shell = new AsaShell(this);
     shell.openAtPrivilegedExec();
-    return shell.execute('show running-config');
+    return shell.execute('more system:running-config');
   }
 
   executeCommand(command: string): Promise<string> {
@@ -314,7 +371,7 @@ export class AsaFirewall extends Firewall {
 
     if (!zones.has(zoneName)) zones.createZone(zoneName, { securityLevel });
     zones.assignInterface(zoneName, iface);
-    this.accessRules.refresh();
+    this.vpn.apply();
   }
 
   withdrawNameif(iface: string): void {
@@ -322,7 +379,7 @@ export class AsaFirewall extends Firewall {
     const zone = zones.zoneOf(iface);
     zones.removeInterface(iface);
     if (zone !== undefined) zones.deleteZone(zone);
-    this.accessRules.refresh();
+    this.vpn.apply();
   }
 
   setSecurityLevel(iface: string, level: number): boolean {

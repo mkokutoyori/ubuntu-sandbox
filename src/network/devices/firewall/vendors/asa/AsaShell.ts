@@ -13,6 +13,7 @@ import { AsaAccessCommands } from './commands/AsaAccessCommands';
 import { AsaInterfaceCommands } from './commands/AsaInterfaceCommands';
 import { AsaServicePolicyCommands } from './commands/AsaServicePolicyCommands';
 import { AsaNatCommands } from './commands/AsaNatCommands';
+import { AsaVpnCommands } from './commands/AsaVpnCommands';
 import { asaClock } from './AsaClock';
 import { AsaAdministration } from './commands/AsaAdministration';
 import { AsaSession } from './commands/AsaSession';
@@ -51,7 +52,8 @@ import { padToWidth } from '@/network/devices/shells/cli/TextTable';
 
 export type AsaMode = 'exec' | 'privileged' | 'config' | 'config-if' | 'config-subif' | 'config-object' | 'config-group' | 'config-dns-server-group'
   | 'config-service-object' | 'config-service-group' | 'config-protocol-group' | 'config-icmp-group' | 'config-time-range'
-  | 'config-cmap' | 'config-pmap' | 'config-pmap-c' | 'config-pmap-p';
+  | 'config-cmap' | 'config-pmap' | 'config-pmap-c' | 'config-pmap-p'
+  | 'config-ikev1-policy' | 'config-ikev2-policy' | 'config-ipsec-proposal' | 'config-ipsec-profile' | 'config-tunnel-general' | 'config-tunnel-ipsec' | 'config-group-policy';
 
 function parseTracerFlow(args: string[]): SimulatedFlow | undefined {
   const protocol = args[0];
@@ -144,6 +146,7 @@ export class AsaShell implements AsaShowHost, AsaNetworkHost {
   private readonly interfaces: AsaInterfaceCommands;
   private readonly servicePolicies: AsaServicePolicyCommands;
   private readonly translations: AsaNatCommands;
+  private readonly siteToSite: AsaVpnCommands;
 
   constructor(private readonly fw: AsaFirewall) {
     this.state = fw.runningState();
@@ -157,12 +160,13 @@ export class AsaShell implements AsaShowHost, AsaNetworkHost {
     };
     this.servicePolicies = new AsaServicePolicyCommands(fw, { enter: (mode) => { this.mode = mode as AsaMode; } });
     this.translations = new AsaNatCommands(fw, () => this.access.selectedNetworkObject());
-    this.configuration = new AsaConfiguration(fw, this.access, this.administration, this.servicePolicies, this.translations, replay);
+    this.siteToSite = new AsaVpnCommands(fw, { enter: (mode) => { this.mode = mode as AsaMode; } });
+    this.configuration = new AsaConfiguration(fw, this.access, this.administration, this.servicePolicies, this.translations, this.siteToSite, replay);
     this.interfaces = new AsaInterfaceCommands(fw, {
       enter: (mode) => { this.mode = mode; },
       configurationLines: () => this.configuration.lines(),
       replay,
-    });
+    }, this.siteToSite);
   }
 
   private get mode(): AsaMode { return this.fsm.mode; }
@@ -191,7 +195,7 @@ export class AsaShell implements AsaShowHost, AsaNetworkHost {
     if (!this.socleInstance) {
       this.socleInstance = new AsaSocle(() => this.fw.getName(), this.device, {
         show: () => this, access: () => this.access, interfaces: () => this.interfaces, administration: () => this.administration, configuration: () => this.configuration,
-        servicePolicies: () => this.servicePolicies, translations: () => this.translations,
+        servicePolicies: () => this.servicePolicies, translations: () => this.translations, siteToSite: () => this.siteToSite,
       }, (mode) => { this.mode = mode as AsaMode; });
     }
     return this.socleInstance;
@@ -325,10 +329,9 @@ export class AsaShell implements AsaShowHost, AsaNetworkHost {
   }
 
   private configFamilyCommand(tokens: string[], negated: boolean): string {
-    switch (this.mode) {
-      case 'config': return this.configCommand(tokens, negated);
-      default: return ASA_INVALID_INPUT;
-    }
+    const answer = this.configCommand(tokens, negated);
+    if (answer !== ASA_INVALID_INPUT) this.mode = 'config';
+    return answer;
   }
 
   private unimplementedMatch(line: string): string | undefined {
@@ -385,6 +388,7 @@ export class AsaShell implements AsaShowHost, AsaNetworkHost {
   private clearSubMode(): void {
     this.interfaces.forgetSelection();
     this.access.forgetSelection();
+    this.siteToSite.forgetSelection();
     if (!this.mode.startsWith('config-pmap')) this.servicePolicies.forgetSelection();
     this.currentDnsGroup = undefined;
   }

@@ -14,7 +14,12 @@ export class AsaInterfaceViews {
 
   constructor(private readonly fw: AsaFirewall) {}
 
-  private status(name: string, port: Port): { status: string; protocol: string } {
+  private status(name: string, port: Port | undefined): { status: string; protocol: string } {
+    if (port === undefined) {
+      const up = this.fw.siteToSite().tunnelIsUp(name);
+      const refused = this.fw.siteToSite().configuration.tunnels.get(name)?.shutdown === true;
+      return { status: up ? 'up' : refused ? 'administratively down' : 'down', protocol: up ? 'up' : 'down' };
+    }
     return iosInterfaceStatus(port, name, new Map(this.fw.getPorts().map((each) => [each.getName(), each])));
   }
 
@@ -25,7 +30,7 @@ export class AsaInterfaceViews {
     return [
       row(['Interface', 'IP-Address', 'OK?', 'Method', 'Status', 'Protocol']),
       ...names.map((name) => {
-        const { status, protocol } = this.status(name, this.fw.getPort(name)!);
+        const { status, protocol } = this.status(name, this.fw.getPort(name));
         const ip = this.fw.getInterfaceTable().get(name)?.ip;
         return row([name, ip ?? 'unassigned', 'YES', this.methodOf(name), status, padToWidth(protocol, 4)]);
       }),
@@ -46,7 +51,8 @@ export class AsaInterfaceViews {
   }
 
   detail(name: string): string {
-    const port = this.fw.getPort(name)!;
+    const port = this.fw.getPort(name);
+    if (port === undefined) return this.tunnel(name);
     const { status, protocol } = this.status(name, port);
     const nameif = this.fw.getZoneTable().zoneOf(name);
     const sub = this.fw.getVlanInterface(name);
@@ -64,6 +70,25 @@ export class AsaInterfaceViews {
       ] : []),
       ...(sub === undefined ? this.hardwareCounters(port) : []),
       ...(usable ? this.traffic(nameif!, port) : []),
+    ].join('\n');
+  }
+
+  private tunnel(name: string): string {
+    const { status, protocol } = this.status(name, undefined);
+    const nameif = this.fw.getZoneTable().zoneOf(name);
+    const info = this.fw.getInterfaceTable().get(name);
+    const tunnel = this.fw.siteToSite().configuration.tunnels.get(name);
+    const source = tunnel?.source === undefined ? undefined : this.fw.portNamed(tunnel.source);
+    return [
+      `Interface ${name} "${nameif ?? ''}", is ${status}, line protocol is ${protocol}`,
+      ...(nameif === undefined ? ['  Hardware is Virtual Tunnel\tAvailable but not configured via nameif', '\tMAC address N/A, MTU not set']
+        : [`  Hardware is Virtual Tunnel\tMAC address N/A, MTU ${info?.mtu ?? 1500}`]),
+      ...(info?.description ? [`\tDescription: ${info.description}`] : []),
+      info?.ip && info.mask ? `\tIP address ${info.ip}, subnet mask ${info.mask}` : '\tIP address unassigned',
+      '  Tunnel Interface Information:',
+      `\tSource interface: ${tunnel?.source ?? 'Not defined'}\tIP address: ${(source === undefined ? undefined : this.fw.getInterfaceTable().get(source)?.ip) ?? '0.0.0.0'}`,
+      `\tDestination IP address: ${tunnel?.destination ?? '0.0.0.0'}`,
+      `\tMode: ${tunnel?.modeSet ? 'ipsec ipv4' : 'Not defined'}\tIPsec profile: ${tunnel?.profile ?? 'Not defined'}`,
     ].join('\n');
   }
 

@@ -12,6 +12,8 @@ const NAME_POSITION: Readonly<Record<string, (words: readonly string[]) => numbe
   ssh: (words) => (words.length === 4 ? 3 : -1),
   telnet: (words) => (words.length === 4 ? 3 : -1),
   dns: (words) => (words[1] === 'domain-lookup' ? 2 : -1),
+  crypto: (words) => (words[1] === 'map' && words[3] === 'interface' ? 4 : words[1].startsWith('ikev') && words[2] === 'enable' ? 3 : -1),
+  '': (words) => (words[1] === 'tunnel' && words[2] === 'source' && words[3] === 'interface' ? 4 : -1),
   logging: (words) => (words[1] === 'host' ? 2 : -1),
 };
 
@@ -41,7 +43,7 @@ function names(line: string, name: string): boolean {
 export function linesNaming(name: string, configuration: readonly string[]): readonly InterfaceNameReference[] {
   return configuration.flatMap((line, at) => {
     if (!names(line, name)) return [];
-    const header = line.startsWith(' ') ? [configuration[at - 1]] : [];
+    const header = line.startsWith(' ') ? [configuration.slice(0, at).filter((each) => !each.startsWith(' ')).at(-1)!] : [];
     return [{
       removal: () => [...header, `no ${line.trim()}`],
       renamed: (to: string) => [...header, renamedLine(line, name, to).trim()],

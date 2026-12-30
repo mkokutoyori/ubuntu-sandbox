@@ -1,6 +1,7 @@
 import type { AsaInterfaceHost } from '@/cli/vendors/asa/asaInterfaceFamily';
 import { classfulMask, isValidIPv4, isValidSubnetMask, networkAddress } from '@/network/core/ip';
 import { MACAddress } from '../../../../../core/types';
+import type { AsaVpnCommands } from './AsaVpnCommands';
 import type { AsaFirewall } from '../AsaFirewall';
 import { asaDefaultSecurityLevel } from '../AsaProfile';
 import { ASA_INCOMPLETE, ASA_INVALID_INPUT, asaSecurityLevelNotice } from '../AsaMessages';
@@ -24,14 +25,14 @@ export class AsaInterfaceCommands implements AsaInterfaceHost {
   private selected?: string;
   readonly views: AsaInterfaceViews;
 
-  constructor(private readonly fw: AsaFirewall, private readonly shell: AsaInterfaceSelection) {
+  constructor(private readonly fw: AsaFirewall, private readonly shell: AsaInterfaceSelection, private readonly siteToSite: AsaVpnCommands) {
     this.views = new AsaInterfaceViews(fw);
   }
 
   forgetSelection(): void { this.selected = undefined; }
 
   private current(): string {
-    if (this.selected === undefined || this.fw.getPort(this.selected) === undefined) throw new Error('no interface selected');
+    if (this.selected === undefined || this.fw.getInterfaceTable().get(this.selected) === undefined) throw new Error('no interface selected');
     return this.selected;
   }
 
@@ -39,6 +40,11 @@ export class AsaInterfaceCommands implements AsaInterfaceHost {
     const name = this.fw.interfaceTyped(text);
     if (name === undefined) return ASA_INVALID_INPUT;
     const sub = SUBINTERFACE.exec(name);
+    if (sub === null) this.siteToSite.forgetSelection();
+    if (this.fw.tunnelInterface(name)) {
+      if (this.fw.getInterfaceTable().get(name) === undefined) this.fw.configureInterface(name, { up: false });
+      this.siteToSite.openTunnel(name);
+    }
     if (sub !== null && this.fw.getPort(name) === undefined) {
       if (Number(sub[2]) < 1 || Number(sub[2]) > MAX_SUBINTERFACE) return ASA_INVALID_INPUT;
       this.fw.declareVlanInterface(name, sub[1], null);
@@ -51,9 +57,20 @@ export class AsaInterfaceCommands implements AsaInterfaceHost {
 
   removeInterface(text: string): string {
     const name = this.fw.interfaceTyped(text);
+    if (name !== undefined && this.fw.tunnelInterface(name)) return this.removeTunnel(name);
     if (name === undefined || this.fw.getVlanInterface(name) === undefined) return ASA_INVALID_INPUT;
     this.withdrawName(name);
     this.fw.removeVlanInterface(name);
+    if (this.selected === name) this.selected = undefined;
+    return '';
+  }
+
+  private removeTunnel(name: string): string {
+    if (this.fw.getInterfaceTable().get(name) === undefined) return ASA_INVALID_INPUT;
+    this.withdrawName(name);
+    this.siteToSite.removeTunnel(name);
+    this.fw.getInterfaceTable().remove(name);
+    this.fw.runningState().addressMethods.delete(name);
     if (this.selected === name) this.selected = undefined;
     return '';
   }
@@ -132,12 +149,15 @@ export class AsaInterfaceCommands implements AsaInterfaceHost {
   }
 
   shutdown(down: boolean): string {
-    this.fw.setInterfaceUp(this.current(), !down);
+    const iface = this.current();
+    if (this.fw.tunnelInterface(iface)) return this.siteToSite.shutdownTunnel(down);
+    this.fw.setInterfaceUp(iface, !down);
     return '';
   }
 
   speed(value: string | undefined): string {
-    const port = this.fw.getPort(this.current())!;
+    const port = this.fw.getPort(this.current());
+    if (port === undefined) return ASA_INVALID_INPUT;
     const speed = Number(value);
     if (value === undefined || value === 'auto') { port.setAutoNegotiation(true); this.fw.runningState().forcedSpeeds.delete(port.getName()); return ''; }
     if (!SPEED_CHOICES.includes(speed)) return ASA_INVALID_INPUT;
@@ -148,7 +168,8 @@ export class AsaInterfaceCommands implements AsaInterfaceHost {
   }
 
   duplex(value: string | undefined): string {
-    const port = this.fw.getPort(this.current())!;
+    const port = this.fw.getPort(this.current());
+    if (port === undefined) return ASA_INVALID_INPUT;
     if (value !== 'full' && value !== 'half') {
       this.fw.runningState().forcedDuplexes.delete(port.getName());
       if (!this.fw.runningState().forcedSpeeds.has(port.getName())) port.setAutoNegotiation(true);
@@ -161,6 +182,7 @@ export class AsaInterfaceCommands implements AsaInterfaceHost {
   }
 
   managementOnly(reserved: boolean): string {
+    if (this.fw.tunnelInterface(this.current())) return ASA_INVALID_INPUT;
     this.fw.setManagementOnly(this.current(), reserved);
     return '';
   }
@@ -197,7 +219,7 @@ export class AsaInterfaceCommands implements AsaInterfaceHost {
   private portsAsked(text: string | undefined): readonly string[] | undefined {
     if (text === undefined || text.trim() === '') return this.fw.interfaceNames();
     const name = this.fw.nameifHolder(text.trim()) ?? this.fw.interfaceTyped(text);
-    return name === undefined || this.fw.getPort(name) === undefined ? undefined : [name];
+    return name === undefined || this.fw.getInterfaceTable().get(name) === undefined ? undefined : [name];
   }
 
   showInterface(text: string | undefined): string {

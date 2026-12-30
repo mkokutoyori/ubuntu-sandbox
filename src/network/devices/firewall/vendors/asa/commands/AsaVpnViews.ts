@@ -1,0 +1,295 @@
+import { encapsulationOverhead } from '@/network/ipsec/EncapsulatedSize';
+import type { IPSec_SA } from '@/network/ipsec/IPSecTypes';
+import { cipherShapeOf, hashNameOf } from '@/network/ipsec/views/IkeAlgorithms';
+import type { IkeSaView, IpsecSaView } from '@/network/ipsec/views/IpsecReadModel';
+import { lastAddressOf, localEnd, remoteEnd, type SelectorEnd } from '@/network/ipsec/views/SelectorText';
+import { padToWidth } from '@/network/devices/shells/cli/TextTable';
+import type { AsaFirewall } from '../AsaFirewall';
+import { renderEntry } from '../acl/AsaAccessEntry';
+import type { AsaVpnSession } from '../vpn/AsaVpnSessions';
+import type { IkeVersion } from '../vpn/AsaVpnConfiguration';
+
+const NO_IPSEC_SA = 'There are no ipsec sas';
+const RULE = '-'.repeat(75);
+const PADDED = 39;
+const DAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+
+const hex = (value: number): string => (value >>> 0).toString(16).toUpperCase().padStart(8, '0');
+
+const identity = (end: SelectorEnd, protocol: number): string => `(${end.address}/${end.mask}/${protocol}/${end.port})`;
+
+const range = (end: SelectorEnd): string => `${end.address}/${end.port} - ${lastAddressOf(end)}/${end.port === 0 ? 65535 : end.port}`;
+
+function cipherLabel(word: string): string {
+  const { family, keyBits } = cipherShapeOf(word);
+  if (family === 'AES-CBC') return `AES${keyBits}`;
+  if (family === 'AES-GCM') return `AES-GCM-${keyBits}`;
+  return word.includes('null') ? 'none' : family;
+}
+
+const hashLabel = (word: string): string => hashNameOf(word)?.toUpperCase() ?? 'none';
+
+const ikev1State = ({ state }: IkeSaView): string => (state === 'AM_ACTIVE' ? 'AM_Active' : 'MM_Active');
+
+const espCipher = (sa: Readonly<IPSec_SA>): string => sa.cryptoKeys.espEncAlgorithm;
+const espHash = (sa: Readonly<IPSec_SA>): string => sa.cryptoKeys.espAuthAlgorithm;
+
+const pair = (left: readonly [string, string | number], right?: readonly [string, string | number]): string => {
+  const cell = ([label, value]: readonly [string, string | number]): string => `${padToWidth(label, 13)}: ${value}`;
+  return right === undefined ? cell(left) : `${padToWidth(cell(left), PADDED)}${cell(right)}`;
+};
+
+export interface IpsecScope {
+  readonly what?: 'entry' | 'identity' | 'map' | 'peer';
+  readonly subject?: string;
+  readonly detail: boolean;
+}
+
+export class AsaVpnViews {
+  constructor(private readonly fw: AsaFirewall) {}
+
+  ike(version: IkeVersion | undefined, detail: boolean): string {
+    const associations = this.fw.getIpsecEngine().ikeSecurityAssociations(version).filter(({ established }) => established);
+    const first = associations.filter((each) => each.version === 1);
+    const second = associations.filter((each) => each.version === 2);
+    return [
+      ...(detail ? first.flatMap((each, at) => this.ikev1Detail(each, at)) : this.ikev1Rows(first)),
+      ...(second.length === 0 ? [] : ['IKEv2 SAs:', ...second.flatMap((each) => this.ikev2Rows(each, detail))]),
+    ].join('\n');
+  }
+
+  private ikev1Rows(associations: readonly IkeSaView[]): string[] {
+    if (associations.length === 0) return [];
+    return ['IKE Peer            Type Dir Rky State', ...associations.map((each) => (
+      `${padToWidth(each.remoteAddress, 20)}L2L  ${each.initiator ? 'Init' : 'Resp'} No ${ikev1State(each)}`))];
+  }
+
+  private ikev1Detail(association: IkeSaView, at: number): string[] {
+    const { family, keyBits } = cipherShapeOf(association.encryption);
+    const cipher = family === 'AES-CBC' && keyBits !== 128 ? `aes-${keyBits}` : family === 'AES-CBC' ? 'aes' : family.toLowerCase();
+    const row = `${at + 1} ${association.remoteAddress} L2L   ${association.initiator ? 'Init' : 'Resp'}  No   ${ikev1State(association)}`;
+    return [
+      `IKE Peer      Type  Dir   Rky  State      Encrypt Hash  Auth    Lifetime`,
+      `${padToWidth(row, row.length + 2)}${padToWidth(cipher, 8)}${padToWidth(hashNameOf(association.integrity) === 'sha1' ? 'SHA' : hashLabel(association.integrity), 6)}`
+        + `${association.authentication === 'pre-share' ? 'preshrd' : 'rsa'} ${association.lifetimeSeconds}`,
+    ];
+  }
+
+  private ikev2Rows(association: IkeSaView, detail: boolean): string[] {
+    const engine = this.fw.getIpsecEngine();
+    const children = engine.ipsecSecurityAssociations(association.remoteAddress);
+    const session = this.fw.vpnSessions().all().find(({ peer }) => peer === association.remoteAddress)?.index ?? 0;
+    const { family, keyBits } = cipherShapeOf(association.encryption);
+    const at = (address: string): string => `${address}/${association.port}`;
+    const combined = family === 'AES-GCM';
+    const { liveness } = association;
+    const auth = association.authentication === 'pre-share' ? 'PSK' : 'RSA';
+    return [
+      `Session-id:${session}, Status:UP-ACTIVE, IKE count:1, CHILD count:${children.length}`,
+      'Tunnel-id                 Local                Remote     Status         Role',
+      `${padToWidth(String(association.connId), 10)}${at(association.localAddress).padStart(21)} ${at(association.remoteAddress).padStart(21)}      READY    ${association.initiator ? 'INITIATOR' : 'RESPONDER'}`,
+      `      Encr: ${family}, keysize: ${keyBits}, Hash: ${combined ? 'N/A' : hashLabel(association.integrity)}, DH Grp:${association.dhGroup}, Auth sign: ${auth}, Auth verify: ${auth}`,
+      `      Life/Active Time: ${association.lifetimeSeconds}/${association.ageSeconds} sec`,
+      ...(detail ? [
+        `      Session-id: ${session}`, '      Status Description: Negotiation done',
+        `      Local spi: ${association.localSpi.toUpperCase()}       Remote spi: ${(association.remoteSpi ?? '').toUpperCase()}`,
+        `      Local id: ${association.localIdentity}`, `      Remote id: ${association.remoteIdentity}`,
+        ...(liveness === null ? [] : [`      DPD configured for ${liveness.intervalSeconds} seconds, retry ${liveness.retryIntervalSeconds ?? liveness.intervalSeconds}`]),
+        `      NAT-T is ${association.natTraversal ? '' : 'not '}detected`,
+      ] : []),
+      ...children.flatMap(({ sa }) => this.childRows(sa, detail)),
+    ];
+  }
+
+  private childRows(sa: Readonly<IPSec_SA>, detail: boolean): string[] {
+    const { family, keyBits } = cipherShapeOf(espCipher(sa));
+    return [
+      `Child sa: local selector  ${range(localEnd(sa.trafficSelectors))}`,
+      `          remote selector ${range(remoteEnd(sa.trafficSelectors))}`,
+      `          ESP spi in/out: 0x${sa.spiIn.toString(16)}/0x${sa.spiOut.toString(16)}`,
+      ...(detail ? [
+        '          AH spi in/out: 0x0/0x0', '          CPI in/out: 0x0/0x0',
+        `          Encr: ${family}, keysize: ${keyBits}, esp_hmac: ${family === 'AES-GCM' ? 'N/A' : hashLabel(espHash(sa))}`,
+        `          ah_hmac: None, comp: IPCOMP_NONE, mode ${sa.mode.toLowerCase()}`,
+      ] : []),
+    ];
+  }
+
+  ipsec(scope: IpsecScope): string {
+    const views = this.fw.getIpsecEngine().ipsecSecurityAssociations().map((view) => ({ view, ...this.placeOf(view) }))
+      .filter(({ view, map }) => (scope.what === 'peer' ? view.sa.peerIP === scope.subject : scope.what !== 'map' || map === scope.subject));
+    if (views.length === 0) return NO_IPSEC_SA;
+    const heading = ({ view, nameif, map }: typeof views[number]): string => {
+      if (scope.what === 'entry' || scope.what === 'peer') return `peer address: ${view.sa.peerIP}`;
+      return scope.what === 'map' ? `cryptomap: ${map}` : `interface: ${nameif}`;
+    };
+    const headings = [...new Set(views.map(heading))];
+    return headings.flatMap((title) => [title, ...views.filter((each) => heading(each) === title).flatMap(({ view, map }) => this.association(view, map, scope))]).join('\n');
+  }
+
+  private placeOf(view: IpsecSaView): { nameif: string; map: string; entry?: number } {
+    const tunnel = this.fw.getVdom().tunnels.all().find(({ remoteGateway }) => remoteGateway === view.sa.peerIP)?.name;
+    const port = tunnel ?? view.interfaceName;
+    return { nameif: this.fw.getZoneTable().zoneOf(port) ?? port, map: tunnel ?? view.policyName };
+  }
+
+  private association(view: IpsecSaView, map: string, scope: IpsecScope): string[] {
+    const { sa } = view;
+    const { protocol } = sa.trafficSelectors;
+    const overhead = encapsulationOverhead({ keys: sa.cryptoKeys, hasESP: sa.hasESP, hasAH: sa.hasAH, natT: sa.natT, transport: sa.mode === 'Transport' });
+    const port = sa.natT ? 4500 : 500;
+    const sent = sa.pktsEncaps;
+    const received = sa.pktsDecaps;
+    const flow = this.protectingLine(sa);
+    const half = (direction: 'inbound' | 'outbound'): string[] => {
+      const spi = direction === 'inbound' ? sa.spiIn : sa.spiOut;
+      const kilobytes = direction === 'inbound' ? view.inboundRemainingKilobytes : view.outboundRemainingKilobytes;
+      return [
+        `    ${direction} esp sas:`, `      spi: 0x${hex(spi)} (${spi >>> 0})`, '         SA State: active',
+        `         transform: ${sa.transforms.join(' ')} no compression `,
+        `         in use settings ={L2L, ${sa.mode},  ${sa.natT ? 'NAT-T-Encaps, ' : ''}${sa.pfsGroup === undefined ? '' : `PFS Group ${sa.pfsGroup.replace('group', '')}, `}IKEv${view.ikeVersion}, }`,
+        `         slot: 0, conn_id: ${view.inboundConnId}, crypto-map: ${map}`,
+        kilobytes === null ? `         sa timing: remaining key lifetime (sec): ${view.remainingSeconds}`
+          : `         sa timing: remaining key lifetime (kB/sec): (${kilobytes}/${view.remainingSeconds})`,
+        `         IV size: ${cipherShapeOf(espCipher(sa)).family === 'AES-GCM' ? 8 : espCipher(sa) === 'null' ? 0 : 16} bytes`,
+        `         replay detection support: ${sa.replayWindowSize > 0 ? 'Y' : 'N'}`,
+        '         Anti replay bitmap: ',
+        `          0x${hex(direction === 'inbound' ? sa.replayBitmap[1] ?? 0 : 0)} 0x${hex(direction === 'inbound' ? sa.replayBitmap[0] ?? 0 : 1)}`,
+      ];
+    };
+    return [
+      `    Crypto map tag: ${map}, seq num: ${view.policySequence}, local addr: ${sa.localIP}`, '',
+      ...(flow === undefined ? [] : [`      ${flow}`]),
+      `      local ident (addr/mask/prot/port): ${identity(localEnd(sa.trafficSelectors), protocol)}`,
+      `      remote ident (addr/mask/prot/port): ${identity(remoteEnd(sa.trafficSelectors), protocol)}`,
+      `      current_peer: ${sa.peerIP}`, '', '',
+      `      #pkts encaps: ${sent}, #pkts encrypt: ${sent}, #pkts digest: ${sent}`,
+      `      #pkts decaps: ${received}, #pkts decrypt: ${received}, #pkts verify: ${received}`,
+      '      #pkts compressed: 0, #pkts decompressed: 0',
+      `      #pkts not compressed: ${sent}, #pkts comp failed: 0, #pkts decomp failed: 0`,
+      ...(scope.detail ? [`      #pkts encaps failed (send): ${sa.sendErrors}, #pkts decaps failed (rcv): ${sa.recvErrors}`, `      #pkts replay failed (rcv): ${sa.pktsReplay}`] : []),
+      `      #send errors: ${sa.sendErrors}, #recv errors: ${sa.recvErrors}`, '',
+      ...(scope.what === 'identity' ? [] : [
+        `      local crypto endpt.: ${sa.localIP}/${port}, remote crypto endpt.: ${sa.peerIP}/${port}`,
+        `      path mtu ${sa.pathMTU}, ipsec overhead ${overhead.largest}(${overhead.headers}), media mtu ${this.fw.getPort(view.interfaceName)?.getMTU() ?? 1500}`,
+        '      PMTU time remaining (sec): 0, DF policy: copy-df', '      ICMP error validation: disabled, TFC packets: disabled',
+        `      current outbound spi: ${hex(sa.spiOut)}`, `      current inbound spi : ${hex(sa.spiIn)}`, '',
+        ...half('inbound'), ...half('outbound'), '',
+      ]),
+    ];
+  }
+
+  private protectingLine(sa: Readonly<IPSec_SA>): string | undefined {
+    if (sa.aclName === '') return undefined;
+    const from = localEnd(sa.trafficSelectors);
+    const to = remoteEnd(sa.trafficSelectors);
+    const held = this.fw.accessPolicy().lists.get(sa.aclName)?.entries.find(({ entry }) => entry.kind === 'extended' && entry.action === 'permit'
+      && this.fw.accessPolicy().lists.elementsOf(entry).some(({ source, destination }) => covers(source.address, from) && covers(destination.address, to)));
+    return held === undefined ? undefined : `access-list ${sa.aclName} ${renderEntry(held.entry)}`;
+  }
+
+  summary(): string {
+    const sessions = this.fw.vpnSessions();
+    const all = sessions.all();
+    if (sessions.sessionTally[1].cumulative + sessions.sessionTally[2].cumulative === 0) return '';
+    const total = sessions.sessionTally[1].cumulative + sessions.sessionTally[2].cumulative;
+    const row = (label: string, active: number, cumulative: number, peak?: number, width = 11): string => (
+      `${padToWidth(label, 29)}:${String(active).padStart(7)} :${String(cumulative).padStart(11)}${peak === undefined ? '' : ` :${String(peak).padStart(width)}`}`);
+    const kinds = ([1, 2] as const).filter((version) => sessions.sessionTally[version].cumulative > 0).reverse();
+    const tunnels = Object.entries(sessions.tunnelTally).filter(([, { cumulative }]) => cumulative > 0);
+    const active = tunnels.reduce((sum, [kind]) => sum + sessions.activeTunnels(kind as 'IPsec'), 0);
+    return [
+      RULE, 'VPN Session Summary', RULE,
+      `${' '.repeat(31)}Active : Cumulative : Peak Concur : Inactive`, `${' '.repeat(29)}${'-'.repeat(46)}`,
+      row('Site-to-Site VPN', all.length, total, sessions.overallPeak, 12),
+      ...kinds.map((version) => row(`  IKEv${version} IPsec`, sessions.active(version), sessions.sessionTally[version].cumulative, sessions.sessionTally[version].peak, 12)),
+      RULE, `${row('Total Active and Inactive', all.length, 0).split(':').slice(0, 2).join(':').trimEnd()}             Total Cumulative : ${String(total).padStart(7)}`, RULE, '',
+      RULE, 'Tunnels Summary', RULE,
+      `${' '.repeat(31)}Active : Cumulative : Peak Concurrent`, `${' '.repeat(29)}${'-'.repeat(46)}`,
+      ...tunnels.map(([kind, tally]) => row(kind, sessions.activeTunnels(kind as 'IPsec'), tally.cumulative, tally.peak, 16)),
+      RULE, row('Totals', active, tunnels.reduce((sum, [, { cumulative }]) => sum + cumulative, 0)), RULE,
+    ].join('\n');
+  }
+
+  sessions(wanted: { readonly detail: boolean; readonly index?: string; readonly filter?: { readonly by: string; readonly value: string } }): string {
+    const { filter } = wanted;
+    const shown = this.fw.vpnSessions().all().filter((session) => (wanted.index === undefined || String(session.index) === wanted.index)
+      && (filter === undefined || (filter.by === 'ipaddress' ? session.peer : session.group) === filter.value));
+    if (shown.length === 0) return '';
+    return [`Session Type: LAN-to-LAN${wanted.detail ? ' Detailed' : ''}`, ...shown.flatMap((session) => ['', ...this.session(session, wanted.detail)])].join('\n');
+  }
+
+  private session(session: AsaVpnSession, detail: boolean): string[] {
+    const { ike, children, index } = session;
+    const ikeKind = `IKEv${ike.version}`;
+    const childKind = children.some(({ sa }) => sa.natT) ? 'IPsecOverNatT' : 'IPsec';
+    const summed = (ikeLabel: string, labels: readonly string[]): string => [
+      `${ikeKind}: (1)${ikeLabel}`, ...[...new Set(labels)].map((label) => `${childKind}: (${labels.filter((each) => each === label).length})${label}`),
+    ].join('  ');
+    const total = (read: (sa: Readonly<IPSec_SA>) => number): number => children.reduce((sum, { sa }) => sum + read(sa), 0);
+    const now = this.fw.now();
+    return [
+      `Connection   : ${session.group}`, pair(['Index', index], ['IP Addr', session.peer]), pair(['Protocol', children.length === 0 ? ikeKind : `${ikeKind} ${childKind}`]),
+      pair(['Encryption', summed(cipherLabel(ike.encryption), children.map(({ sa }) => cipherLabel(espCipher(sa))))]),
+      pair(['Hashing', summed(hashLabel(ike.integrity), children.map(({ sa }) => hashLabel(espHash(sa))))]),
+      pair(['Bytes Tx', total((sa) => sa.bytesEncaps)], ['Bytes Rx', total((sa) => sa.bytesDecaps)]),
+      pair(['Login Time', loginTime(session.startedMs)]), pair(['Duration', duration(now - session.startedMs)]),
+      ...(detail ? ['', `${ikeKind} Tunnels: 1`, ...(children.length === 0 ? [] : [`${childKind} Tunnels: ${children.length}`]), '', ...this.ikeTunnel(session), ...this.childTunnels(session, childKind)] : []),
+    ];
+  }
+
+  private ikeTunnel({ ike, index, peer }: AsaVpnSession): string[] {
+    const { filter } = this.fw.siteToSite().configuration.policyServing(peer);
+    const auth = ike.authentication === 'pre-share' ? 'preSharedKeys' : 'rsaCertificate';
+    return [
+      `IKEv${ike.version}:`, `  ${pair(['Tunnel ID', `${index}.1`])}`, `  ${pair(['UDP Src Port', ike.port], ['UDP Dst Port', ike.port])}`,
+      ...(ike.version === 1 ? [`  ${pair(['IKE Neg Mode', ike.state === 'AM_ACTIVE' ? 'Aggressive' : 'Main'], ['Auth Mode', auth])}`]
+        : [`  ${pair(['Rem Auth Mode', auth])}`, `  ${pair(['Loc Auth Mode', auth])}`]),
+      `  ${pair(['Encryption', cipherLabel(ike.encryption)], ['Hashing', hashLabel(ike.integrity)])}`,
+      `  ${pair(['Rekey Int (T)', `${ike.lifetimeSeconds} Seconds`], ['Rekey Left(T)', `${ike.lifetimeSeconds - ike.ageSeconds} Seconds`])}`,
+      ...(ike.version === 1 ? [`  ${pair(['D/H Group', ike.dhGroup])}`] : [`  ${pair(['PRF', hashLabel(ike.prf ?? ike.integrity)], ['D/H Group', ike.dhGroup])}`]),
+      `  Filter Name  : ${filter ?? ''}`.trimEnd(),
+    ];
+  }
+
+  private childTunnels({ children, index }: AsaVpnSession, kind: string): string[] {
+    const end = (selector: SelectorEnd, protocol: number): string => `${selector.address}/${selector.mask}/${protocol}/${selector.port}`;
+    const now = this.fw.now();
+    return children.flatMap((view, at) => {
+      const { sa } = view;
+      const idle = Math.floor((sa.idleTimeSec ?? 0) / 60);
+      const left = Math.max(0, Math.floor(((sa.idleTimeSec ?? 0) - (now - sa.lastActivityMs) / 1000) / 60));
+      const kilobytes = view.outboundRemainingKilobytes;
+      return [
+        '', `${kind}:`, `  ${pair(['Tunnel ID', `${index}.${at + 2}`])}`,
+        `  ${pair(['Local Addr', end(localEnd(sa.trafficSelectors), sa.trafficSelectors.protocol)])}`,
+        `  ${pair(['Remote Addr', end(remoteEnd(sa.trafficSelectors), sa.trafficSelectors.protocol)])}`,
+        `  ${pair(['Encryption', cipherLabel(espCipher(sa))], ['Hashing', hashLabel(espHash(sa))])}`,
+        `  ${sa.pfsGroup === undefined ? pair(['Encapsulation', sa.mode]) : pair(['Encapsulation', sa.mode], ['PFS Group', sa.pfsGroup.replace('group', '')])}`,
+        `  ${pair(['Rekey Int (T)', `${sa.lifetime} Seconds`], ['Rekey Left(T)', `${view.remainingSeconds} Seconds`])}`,
+        ...(kilobytes === null ? [] : [`  ${pair(['Rekey Int (D)', `${sa.lifetimeKB} K-Bytes`], ['Rekey Left(D)', `${kilobytes} K-Bytes`])}`]),
+        `  ${pair(['Idle Time Out', `${idle} Minutes`], ['Idle TO Left', `${left} Minutes`])}`,
+        `  ${pair(['Bytes Tx', sa.bytesEncaps], ['Bytes Rx', sa.bytesDecaps])}`, `  ${pair(['Pkts Tx', sa.pktsEncaps], ['Pkts Rx', sa.pktsDecaps])}`,
+      ];
+    });
+  }
+}
+
+function covers(address: { readonly kind: string; readonly address?: string; readonly network?: string; readonly mask?: string }, end: SelectorEnd): boolean {
+  if (address.kind === 'host') return address.address === end.address;
+  if (address.kind === 'subnet') return address.network === end.address && address.mask === end.mask;
+  return address.kind === 'range' || end.mask === '0.0.0.0';
+}
+
+function loginTime(startedMs: number): string {
+  const at = new Date(startedMs);
+  return `${at.toISOString().slice(11, 19)} UTC ${DAYS[at.getUTCDay()]} ${MONTHS[at.getUTCMonth()]} ${at.getUTCDate()} ${at.getUTCFullYear()}`;
+}
+
+function duration(milliseconds: number): string {
+  const total = Math.max(0, Math.floor(milliseconds / 1000));
+  const padded = (value: number): string => String(value).padStart(2, '0');
+  const days = Math.floor(total / 86400);
+  return `${days > 0 ? `${days}d ` : ''}${Math.floor((total % 86400) / 3600)}h:${padded(Math.floor((total % 3600) / 60))}m:${padded(total % 60)}s`;
+}
