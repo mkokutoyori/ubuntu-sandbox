@@ -3,7 +3,7 @@ Three separate alerts concern customers who share a phone number and an address.
 + Network or link analysis | Il montre les relations entre des dossiers traités isolément.
 - Above-the-line threshold testing | Il mesure la qualité des alertes d'une règle.
 - Simplified due diligence | Elle allège, elle ne relie rien.
-- Straight-through processing | C'est l'exécution automatique d'un paiement.
+- Fuzzy name matching | Elle rapproche des orthographes ; ici, les noms sont différents.
 
 # D4
 A blockchain analytics tool reports that a deposit has "indirect exposure" to a darknet market. How should the analyst treat this?

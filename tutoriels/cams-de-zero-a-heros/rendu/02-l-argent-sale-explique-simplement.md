@@ -113,8 +113,8 @@ Revenez à la station *Lagon Bleu*. Savez-vous qu'il y a eu un crime ? Non. Avez
 
 **A.** Willful blindness\
 **B.** Plausible deniability, a recognized legal defense\
-**C.** Safe harbor protection\
-**D.** Simplified due diligence
+**C.** Suspicion properly reported to the authorities\
+**D.** Actual knowledge
 :::
 
 ::: exam-question
@@ -130,8 +130,8 @@ Revenez à la station *Lagon Bleu*. Savez-vous qu'il y a eu un crime ? Non. Avez
 **Question 1, answer A** *(A1)*. Éviter volontairement de savoir est traité, dans beaucoup de droits, comme une forme de connaissance.
 
 **B** : Ce n'est pas une défense : c'est précisément le reproche.\
-**C** : La protection couvre ceux qui déclarent de bonne foi, pas ceux qui se taisent.\
-**D** : La vigilance simplifiée s'applique à un risque faible, évalué et documenté.
+**C** : Elle a des raisons de s'inquiéter, mais elle n'a rien signalé.\
+**D** : Elle ne sait pas avec certitude : elle a choisi de ne pas savoir.
 :::
 
 ::: exam-answer

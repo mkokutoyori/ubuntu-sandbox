@@ -64,6 +64,7 @@ Jusqu'en 2001, beaucoup de pays n'avaient aucune loi contre celui qui *paie* un 
 - La **convention des Nations unies de 1999** pour la répression du financement du terrorisme.
 - La **résolution 1267** du Conseil de sécurité (1999) et ses suites : des listes de personnes dont il faut **geler** les avoirs.
 - La **résolution 1373** (2001), votée dix-sept jours après le 11 septembre : chaque État doit incriminer le financement du terrorisme et geler les fonds, avec ses **propres** listes.
+- Deux autres visent la prolifération, dont nous allons parler : la **1540** (2004) demande à chaque État d'empêcher des groupes privés d'obtenir des armes de destruction massive ; la **1718** (2006) sanctionne la Corée du Nord.
 - Les **recommandations 5 à 8** du GAFI. La recommandation 5 précise que l'infraction existe **même sans attentat**, et même sans lien avec un acte précis.
 
 ### La prolifération
@@ -96,7 +97,7 @@ Pour une personne désignée par les Nations unies, le GAFI exige un gel **sans 
 **A.** Terrorist financing through crowdfunding campaigns\
 **B.** Tax evasion through undeclared employee salaries\
 **C.** Proliferation financing\
-**D.** Insider trading in the shares of the pump manufacturer
+**D.** Self-laundering of the importer's own criminal proceeds
 :::
 
 ::: exam-question
@@ -113,7 +114,7 @@ Pour une personne désignée par les Nations unies, le GAFI exige un gel **sans 
 
 **A** : Il s'agit de matériel, pas de collecte de dons.\
 **B** : Aucun élément ne parle de salaires.\
-**D** : Rien n'évoque une information boursière.
+**D** : Rien n'évoque un crime déjà commis, dont l'argent reviendrait.
 :::
 
 ::: exam-answer

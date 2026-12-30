@@ -71,7 +71,7 @@ Les **jetons non fongibles** (NFT) se vendent parfois à soi-même, pour gonfler
 
 ### Signaux d'alerte
 
-- fonds venant d'une adresse liée à un mélangeur, un marché clandestin, un rançongiciel ;
+- fonds venant d'une adresse liée à un mélangeur, un marché clandestin en ligne (*darknet market*), un rançongiciel ;
 - conversion immédiate, sans regarder le cours ni les frais ;
 - plusieurs comptes, un seul appareil ;
 - une personne âgée qui ouvre un compte sous la dictée de quelqu'un au téléphone ;

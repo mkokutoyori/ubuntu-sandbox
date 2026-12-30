@@ -63,7 +63,7 @@ C'est sans doute le crime le plus grave de cette liste, et l'un de ceux que les 
 
 Deux notions à ne pas confondre :
 
-- la **traite** (*human trafficking*) est l'**exploitation** d'une personne, par la force, la contrainte ou la tromperie. Elle peut avoir lieu sans passer aucune frontière ;
+- la **traite** (*human trafficking*) est l'**exploitation** d'une personne, par la force, la contrainte ou la tromperie : travail forcé (*forced labor*), prostitution, mendicité. Elle peut avoir lieu sans passer aucune frontière ;
 - le **trafic de migrants** (*human smuggling*) est le **passage illégal** d'une frontière, contre paiement. C'est d'abord une infraction contre un État, mais elle peut devenir de la traite.
 
 L'empreinte de l'exploitation :

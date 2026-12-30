@@ -82,7 +82,7 @@ Nous ne saurons pas la suite avant longtemps. C'est l'une des frustrations du m�
 
 **A.** Simplified due diligence\
 **B.** Network or link analysis\
-**C.** Straight-through processing\
+**C.** Fuzzy name matching\
 **D.** Above-the-line threshold testing
 :::
 
@@ -99,7 +99,7 @@ Nous ne saurons pas la suite avant longtemps. C'est l'une des frustrations du m�
 **Question 1, answer B** *(D4)*. Il montre les relations entre des dossiers traités isolément.
 
 **A** : Elle allège, elle ne relie rien.\
-**C** : C'est l'exécution automatique d'un paiement.\
+**C** : Elle rapproche des orthographes ; ici, les noms sont différents.\
 **D** : Il mesure la qualité des alertes d'une règle.
 :::
 

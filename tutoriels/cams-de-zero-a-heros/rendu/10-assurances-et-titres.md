@@ -8,7 +8,7 @@ Justement.
 
 Une assurance vie ne sert pas seulement à protéger une famille. Beaucoup de contrats sont en réalité un placement : vous versez une somme, elle est investie, et vous pouvez la reprendre plus tard. Autrement dit, c'est une boîte où l'on dépose de l'argent, et d'où il ressort avec la signature d'un assureur. Vous voyez où cela mène.
 
-Seuls les contrats qui contiennent une **épargne** intéressent le blanchisseur : assurance vie avec valeur de rachat, rente, prime unique. Une assurance habitation, beaucoup moins, même si l'incendie volontaire existe.
+Seuls les contrats qui contiennent une **épargne** intéressent le blanchisseur : assurance vie avec valeur de rachat (*cash value*), rente (*annuity*), contrat à prime unique (*single premium*). Une assurance qui ne paie qu'en cas de décès avant une date (*term life insurance*) ne contient aucune épargne : il n'y a rien à reprendre. Elle l'intéresse beaucoup moins, tout comme une assurance habitation, même si l'incendie volontaire existe.
 
 La recette :
 
@@ -39,6 +39,8 @@ Les marchés financiers intéressent surtout l'**empilement** : beaucoup d'argen
 | **gonfler et larguer** (*pump and dump*) | acheter une action minuscule, répandre de fausses nouvelles, vendre au sommet |
 | **délit d'initié** (*insider trading*) | utiliser une information non publique |
 | **titres au porteur** (*bearer shares*) | le papier appartient à celui qui le tient. Presque partout interdits ou immobilisés |
+
+Ne confondez pas l'opération en miroir avec l'**arbitrage** (*arbitrage*), parfaitement légal : on achète un titre là où il est un peu moins cher, on le revend là où il est un peu plus cher, et l'on garde la différence. L'arbitrage cherche un gain. L'opération en miroir accepte de perdre, pourvu que l'argent passe la frontière.
 
 L'opération en miroir la plus célèbre a fait passer environ 10 milliards de dollars de Russie vers l'étranger, entre 2011 et 2015, par la Deutsche Bank. Amendes en 2017 : plus de 600 millions de dollars, à New York et à Londres.
 
