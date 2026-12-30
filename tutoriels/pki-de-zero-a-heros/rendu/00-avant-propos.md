@@ -51,7 +51,7 @@ Une autorité de certification, cela se construit avec plusieurs machines : une 
 
 Tout ce cours se pratique dans **Ubuntu Sandbox**, un simulateur de réseau et de machines qui fonctionne entièrement dans votre navigateur. Vous y casserez des certificats, vous usurperez des identités et vous perdrez des clés sans réveiller personne : un clic, et le laboratoire repart de zéro.
 
-Toutes les commandes de ce cours ont été tapées dans ce laboratoire, et **toutes les sorties que vous lirez ont été produites par le simulateur**, dans l'ordre où vous allez les taper. Vous obtiendrez la même chose, à une exception près : les clés, les signatures, les empreintes et les numéros de série sont tirés au hasard. S'ils étaient identiques chez vous et chez moi, il faudrait refermer ce livre et courir.
+Toutes les commandes de ce cours ont été tapées dans ce laboratoire, et **toutes les sorties que vous lirez ont été produites par le simulateur**, dans l'ordre où vous allez les taper. Vous obtiendrez la même chose, à deux exceptions près. Les dates seront les vôtres. Et les clés, les signatures, les empreintes et les numéros de série sont tirés au hasard : s'ils étaient identiques chez vous et chez moi, il faudrait refermer ce livre et courir.
 
 ::: info
 Les certificats que fabrique le simulateur sont de vrais certificats : même format, mêmes algorithmes. Copiez-en un sur votre propre machine, votre `openssl` le lira. En revanche, un simulateur reste un simulateur : je vous signalerai, le moment venu, ce qui diffère de la réalité et ce qui n'existe pas ici.
@@ -70,7 +70,7 @@ Le cours est découpé en huit parties, qu'il vaut mieux lire dans l'ordre :
 7. **Au-delà du Web.** Le courrier signé, l'horodatage, SSH, les routeurs, Windows.
 8. **Faire vivre une PKI.** Inventorier, renouveler, automatiser, protéger, gouverner, et survivre à la catastrophe.
 
-Chaque partie, ou presque, se termine par un travail pratique. Cherchez avant de lire le corrigé : on apprend très peu en regardant quelqu'un d'autre manger du fromage.
+Quatre parties se terminent par un vrai travail pratique, les autres par un exercice plus court, annoncé par « À vous de jouer ». Cherchez avant de lire le corrigé : on apprend très peu en regardant quelqu'un d'autre manger du fromage.
 
 Le dossier `labs/` contient le laboratoire de départ et des **points de reprise** : si vous vous perdez, importez celui du chapitre où vous en êtes, et continuez.
 

@@ -56,6 +56,8 @@ Une extension non critique que l'on ne comprend pas peut être ignorée. Vérifi
 
 C'est une très belle idée. Elle permet d'ajouter des règles **vingt ans après** l'invention du format, en garantissant que les vieux logiciels ne feront pas semblant de les respecter.
 
+Dans nos propres certificats, `basicConstraints` et `keyUsage` seront critiques. `subjectAltName` et `extendedKeyUsage`, d'ordinaire, ne le sont pas : tous les logiciels sérieux les connaissent, et l'habitude est ainsi. Un seul métier fait exception, l'horodatage, et nous le verrons au chapitre 31.
+
 ### Les autres petites lignes
 
 Vous en rencontrerez quatre autres dans nos certificats. Je vous les présente, elles serviront plus tard :

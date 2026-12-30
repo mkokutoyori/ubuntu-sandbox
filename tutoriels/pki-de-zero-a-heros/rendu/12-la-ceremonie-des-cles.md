@@ -160,7 +160,7 @@ Titulaire et émetteur identiques, `CA:TRUE`, `Certificate Sign, CRL Sign`. Et u
 
 ```console
 root@ac-racine:~/racine# openssl x509 -in racine.crt -noout -fingerprint -sha256
-sha256 Fingerprint=0B:D9:E2:65:B1:62:CC:A3:D3:E9:60:F9:23:E0:7C:5E:B4:C0:45:E7:D4:35:43:9E:27:8A:12:F1:C0:EC:34:24
+sha256 Fingerprint=BA:11:B0:5B:F9:E9:47:40:3D:53:7D:CF:F9:A8:B1:39:60:74:94:5A:EE:24:A9:2B:09:13:FC:F3:14:D7:3D:85
 ```
 
 Inès **recopie cette ligne à la main** dans le procès-verbal. Blanche la relit à voix haute, Anselme suit du doigt. Tout le monde signe.
@@ -169,7 +169,7 @@ Inès **recopie cette ligne à la main** dans le procès-verbal. Blanche la reli
 Pourquoi à la main, à l'heure du presse-papiers ?
 :::
 
-Souvenez-vous du chapitre 6. Le certificat racine va voyager par le réseau, par des chemins où un faussaire peut le remplacer. L'empreinte écrite sur du papier est l'**autre chemin**. Quand quelqu'un installera la racine, il comparera avec le papier. Le faussaire peut fabriquer un certificat au même nom ; il ne peut pas lui donner la même empreinte.
+Souvenez-vous du chapitre 6. Le certificat racine va voyager par le réseau, par des chemins où un faussaire peut le remplacer. L'empreinte écrite sur du papier est l'**autre chemin**. Quand quelqu'un installera la racine, il comparera avec le papier. Le Faussaire peut fabriquer un certificat au même nom ; il ne peut pas lui donner la même empreinte.
 
 Cette ligne vaut toute la suite du livre.
 

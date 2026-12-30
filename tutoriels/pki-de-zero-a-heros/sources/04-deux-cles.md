@@ -21,6 +21,20 @@ Pour déchiffrer, on ajoute `-d`, et il faut **le même** mot de passe :
 
 C'est rapide, c'est solide, et cela porte le nom de chiffrement **symétrique** : la même clé ferme et ouvre. Son défaut saute aux yeux. Comment le chalet connaît-il `Trois-vaches-rousses` ? Il a fallu le lui dire. Et si l'on dispose d'un moyen sûr de lui dire le mot de passe, autant lui dire la recette.
 
+### Chiffrer ne protège pas des coups de tournevis
+
+Le facteur ne peut pas lire la recette. Peut-il l'**abîmer** ? Remplaçons quatre octets au milieu du fichier chiffré, sans connaître le mot de passe, et déchiffrons :
+
+{{step:ch04-abimer}}
+
+Regardez le code de retour : `0`. Pour `openssl`, tout va bien. Pourtant, un morceau de la recette est devenu du bruit, et quelques lettres un peu plus loin ont changé. Le bon mot de passe ouvre la porte, mais **personne ne dit que l'on a fouillé dans l'enveloppe**.
+
+`cbc` est le nom de la manière dont AES enchaîne les blocs de 16 octets. Elle date d'une époque où l'on pensait surtout au secret. Les manières modernes, comme **GCM**, ajoutent une empreinte secrète, cousine du HMAC du chapitre 3 : un seul bit modifié, et le déchiffrement refuse. Vous les retrouverez dans TLS au chapitre 20. La commande `openssl enc`, elle, ne sait pas s'en servir : pour des fichiers importants, on ajoute une signature. C'est le chapitre suivant.
+
+::: warning
+Une seconde remarque sur nos commandes : un mot de passe écrit derrière `-k` est visible. Il reste dans l'historique du terminal, et les autres comptes de la machine peuvent le lire, pendant l'exécution, dans la liste des processus. Pour de vrai, on laisse `openssl` le demander, ou on le lit dans un fichier protégé, avec `-pass file:`.
+:::
+
 ### Une boîte aux lettres
 
 Imaginez une boîte aux lettres. Tout le monde peut y glisser une enveloppe : la fente est publique, elle donne sur la rue. Une seule personne peut l'ouvrir : celle qui a la petite clé.
@@ -51,6 +65,10 @@ Essayons avec un fichier un peu plus long :
 {{step:ch04-trop-gros}}
 
 `data too large for key size`. RSA travaille sur de petits morceaux, et lentement. On ne met pas un piano dans une boîte aux lettres.
+
+::: info
+Combien, au juste ? La clé fait 384 octets, et il faut en réserver onze au minimum pour le **remplissage** (*padding*), du hasard glissé autour du message. Sans lui, chiffrer deux fois « oui » donnerait deux fois le même résultat, et le facteur devinerait vite. L'ancien remplissage, celui qu'`openssl` emploie ici par défaut (PKCS#1 v1.5), a causé vingt ans d'ennuis. Le moderne s'appelle **OAEP**, et se demande avec `-pkeyopt rsa_padding_mode:oaep`. Si on vous laisse le choix, prenez-le.
+:::
 
 ### Le meilleur des deux mondes
 

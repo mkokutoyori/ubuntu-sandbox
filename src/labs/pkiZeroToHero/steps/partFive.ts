@@ -17,7 +17,7 @@ const PUBLISH = [
   'set -e',
   'cd /root/emettrice',
   'openssl ca -config emettrice.cnf -gencrl -out emettrice.crl -passin file:private/phrase 2> /dev/null',
-  'openssl crl -in emettrice.crl -noout -CAfile emettrice.crt 2> /dev/null',
+  'openssl crl -in emettrice.crl -noout -CAfile emettrice.crt 2>&1 | grep -q "verify OK"',
   'openssl crl -in emettrice.crl -outform DER -out /var/www/pki/.nouvelle',
   'chmod 644 /var/www/pki/.nouvelle',
   'mv /var/www/pki/.nouvelle /var/www/pki/emettrice-e1.crl',
@@ -65,7 +65,7 @@ const REFRESH = [
   'cd /etc/nginx/tls',
   'for nom in emettrice-e1 racine-r1; do',
   `  curl -sf ${PKI_URL}/$nom.crl | openssl crl -inform DER -out $nom.crl`,
-  '  openssl crl -in $nom.crl -noout -CAfile chaine-clients.pem 2> /dev/null',
+  '  openssl crl -in $nom.crl -noout -CAfile chaine-clients.pem 2>&1 | grep -q "verify OK"',
   'done',
   'cat emettrice-e1.crl racine-r1.crl > revoques.pem',
   'nginx -t 2> /dev/null',
@@ -92,6 +92,8 @@ export const PART_FIVE_STEPS: readonly TutorialStep[] = [
   linux('ch23-phrase-encore', 'SRV-AC', 'read -rsp "Phrase de E1 : " PHRASE', [/^Phrase de E1 :/], { typed: ISSUING_PASS_PHRASE }),
   linux('ch23-fichier', 'SRV-AC', 'echo "$PHRASE" > private/phrase\nunset PHRASE\nls -l private', [/-rw------- .* phrase$/m]),
   linux('ch23-cron', 'SRV-AC', 'publier-crl\necho "0 6 * * * root /usr/local/sbin/publier-crl | logger -t crl" > /etc/cron.d/crl\nchmod 644 /etc/cron.d/crl\ncat /etc/cron.d/crl', [/^crlNumber=0x0?4/m, /publier-crl \| logger/]),
+
+  linux('ch23-piege', 'SRV-AC', "openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:P-384 -noenc -keyout /tmp/faux.key -out /tmp/faux.crt -subj '/C=FR/O=Fruitiere de Combelune/CN=Combelune Emettrice E1' 2> /dev/null\nopenssl crl -in emettrice.crl -noout -CAfile /tmp/faux.crt; echo \"code $?\"\nrm /tmp/faux.key /tmp/faux.crt", [/verify failure/, /^code 0$/m]),
 
   linux('ch24-certificat', 'SRV-AC', `cat >> emettrice.cnf <<'FIN'\n${RESPONDER_PROFILE}\nFIN\nopenssl req -new -newkey ec -pkeyopt ec_paramgen_curve:P-256 -noenc -keyout private/ocsp.key -out ocsp.csr -subj '/C=FR/O=Fruitiere de Combelune/CN=Combelune OCSP E1' 2> /dev/null\n${signWithIssuing('ocsp.csr', 'ocsp.crt', 'repondeur', ' -days 30 -passin file:private/phrase')} 2> /dev/null\nopenssl x509 -in ocsp.crt -noout -subject -enddate -ext extendedKeyUsage,noCheck`, [/OCSP Signing/, /OCSP No Check/]),
   linux('ch24-service', 'SRV-AC', `${write('/etc/systemd/system/ocsp-e1.service', RESPONDER_UNIT)}\nsystemctl daemon-reload\nsystemctl enable --now ocsp-e1\nsystemctl status ocsp-e1 --no-pager | head -n 5\nss -tlnp | grep 2560`, [/Active: active \(running\)/, /:2560 .*openssl/]),

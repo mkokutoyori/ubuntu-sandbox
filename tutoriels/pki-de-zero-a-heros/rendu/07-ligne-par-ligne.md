@@ -14,16 +14,16 @@ root@pc-admin:~/atelier# openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve
 -----
 root@pc-admin:~/atelier# cat premier.crt
 -----BEGIN CERTIFICATE-----
-MIIB1jCCAXugAwIBAgIUOTsIPI41LQi4PgqMOGWIHDVQNP4wCgYIKoZIzj0EAwIw
+MIIB1DCCAXugAwIBAgIUd005dn6/YawR+t50jNwk21BiHiAwCgYIKoZIzj0EAwIw
 QDELMAkGA1UEBhMCRlIxHzAdBgNVBAoMFkZydWl0aWVyZSBkZSBDb21iZWx1bmUx
 EDAOBgNVBAMMB0Fuc2VsbWUwHhcNMjcwMTA0MDgwMDAwWhcNMjcwMjAzMDgwMDAw
 WjBAMQswCQYDVQQGEwJGUjEfMB0GA1UECgwWRnJ1aXRpZXJlIGRlIENvbWJlbHVu
-ZTEQMA4GA1UEAwwHQW5zZWxtZTBZMBMGByqGSM49AgEGCCqGSM49AwEHA0IABOWN
-HRtDpDukShPO4XgIoyL0KcWNceAqEpK9RKPBk0imxk9C5QPTbR6bVp3CkggeulQp
-rFqzpwQo+Dt6+6cOHrejUzBRMB0GA1UdDgQWBBTq23fH+nB+jV48F8kRFM4/a7EE
-czAfBgNVHSMEGDAWgBTq23fH+nB+jV48F8kRFM4/a7EEczAPBgNVHRMBAf8EBTAD
-AQH/MAoGCCqGSM49BAMCA0kAMEYCIQCr/P6Ea6qbmEo2caUuEGDsKCCrQNHOigE1
-4A7h8cQDRwIhAKxN7+s5tXRrKgtSErTj7hs44d6eT14rf+4o3yWi5JVa
+ZTEQMA4GA1UEAwwHQW5zZWxtZTBZMBMGByqGSM49AgEGCCqGSM49AwEHA0IABNuE
+9LdCUV1blf/94mZGC06tYCyLukEUv6CQOWyReJMgGG0y2E43PrJRjG5vPt0xAksA
+9ADVmgPweNULUGLjKTCjUzBRMB0GA1UdDgQWBBT2EdkiWagl069QqCOdwL7L+YDw
+VjAfBgNVHSMEGDAWgBT2EdkiWagl069QqCOdwL7L+YDwVjAPBgNVHRMBAf8EBTAD
+AQH/MAoGCCqGSM49BAMCA0cAMEQCIEle5hmrqtw5xdXrkN3xLyIelLOAE085DYKn
+YE95HoEPAiBU5PS6tm35YOAj4quQj05vHbmrQQRk9KYyGhkQo5SeoA==
 -----END CERTIFICATE-----
 ```
 
@@ -44,7 +44,7 @@ Certificate:
     Data:
         Version: 3 (0x2)
         Serial Number:
-            39:3b:08:3c:8e:35:2d:08:b8:3e:0a:8c:38:65:88:1c:35:50:34:fe
+            77:4d:39:76:7e:bf:61:ac:11:fa:de:74:8c:dc:24:db:50:62:1e:20
         Signature Algorithm: ecdsa-with-SHA256
         Issuer: C = FR, O = Fruitiere de Combelune, CN = Anselme
         Validity
@@ -55,26 +55,26 @@ Certificate:
             Public Key Algorithm: id-ecPublicKey
                 Public-Key: (256 bit)
                 pub:
-                    04:e5:8d:1d:1b:43:a4:3b:a4:4a:13:ce:e1:78:08:
-                    a3:22:f4:29:c5:8d:71:e0:2a:12:92:bd:44:a3:c1:
-                    93:48:a6:c6:4f:42:e5:03:d3:6d:1e:9b:56:9d:c2:
-                    92:08:1e:ba:54:29:ac:5a:b3:a7:04:28:f8:3b:7a:
-                    fb:a7:0e:1e:b7
+                    04:db:84:f4:b7:42:51:5d:5b:95:ff:fd:e2:66:46:
+                    0b:4e:ad:60:2c:8b:ba:41:14:bf:a0:90:39:6c:91:
+                    78:93:20:18:6d:32:d8:4e:37:3e:b2:51:8c:6e:6f:
+                    3e:dd:31:02:4b:00:f4:00:d5:9a:03:f0:78:d5:0b:
+                    50:62:e3:29:30
                 ASN1 OID: prime256v1
                 NIST CURVE: P-256
         X509v3 extensions:
             X509v3 Subject Key Identifier:
-                EA:DB:77:C7:FA:70:7E:8D:5E:3C:17:C9:11:14:CE:3F:6B:B1:04:73
+                F6:11:D9:22:59:A8:25:D3:AF:50:A8:23:9D:C0:BE:CB:F9:80:F0:56
             X509v3 Authority Key Identifier:
-                EA:DB:77:C7:FA:70:7E:8D:5E:3C:17:C9:11:14:CE:3F:6B:B1:04:73
+                F6:11:D9:22:59:A8:25:D3:AF:50:A8:23:9D:C0:BE:CB:F9:80:F0:56
             X509v3 Basic Constraints: critical
                 CA:TRUE
     Signature Algorithm: ecdsa-with-SHA256
     Signature Value:
-        30:46:02:21:00:ab:fc:fe:84:6b:aa:9b:98:4a:36:71:a5:2e:
-        10:60:ec:28:20:ab:40:d1:ce:8a:01:35:e0:0e:e1:f1:c4:03:
-        47:02:21:00:ac:4d:ef:eb:39:b5:74:6b:2a:0b:52:12:b4:e3:
-        ee:1b:38:e1:de:9e:4f:5e:2b:7f:ee:28:df:25:a2:e4:95:5a
+        30:44:02:20:49:5e:e6:19:ab:aa:dc:39:c5:d5:eb:90:dd:f1:
+        2f:22:1e:94:b3:80:13:4f:39:0d:82:a7:60:4f:79:1e:81:0f:
+        02:20:54:e4:f4:ba:b6:6d:f9:60:e0:23:e2:ab:90:8f:4e:6f:
+        1d:b9:ab:41:04:64:f4:a6:32:1a:19:10:a3:94:9e:a0
 ```
 
 Prenons les lignes dans l'ordre.
@@ -134,11 +134,11 @@ Quand on n'a pas besoin de tout le roman, on demande les lignes une par une :
 root@pc-admin:~/atelier# openssl x509 -in premier.crt -noout -subject -issuer -serial -dates
 subject=C = FR, O = Fruitiere de Combelune, CN = Anselme
 issuer=C = FR, O = Fruitiere de Combelune, CN = Anselme
-serial=393B083C8E352D08B83E0A8C3865881C355034FE
+serial=774D39767EBF61AC11FADE748CDC24DB50621E20
 notBefore=Jan  4 08:00:00 2027 GMT
 notAfter=Feb  3 08:00:00 2027 GMT
 root@pc-admin:~/atelier# openssl x509 -in premier.crt -noout -fingerprint -sha256
-sha256 Fingerprint=95:B1:C0:86:00:28:03:90:56:1B:0C:B6:EE:A4:71:31:75:7E:75:2E:BA:39:5F:D4:8E:5C:4B:4C:B5:0A:1B:17
+sha256 Fingerprint=68:DA:39:8C:54:06:8C:C4:D3:7A:18:95:E1:B9:DD:B6:4E:57:DC:A5:D0:51:39:68:E8:F5:A0:94:AA:77:9A:C8
 ```
 
 Cette commande-là, vous finirez par la taper les yeux fermés. La dernière ligne, `Fingerprint`, n'est **pas** dans le certificat : c'est l'empreinte du fichier entier, calculée par vous. Elle servira à comparer deux certificats au téléphone.
@@ -149,11 +149,11 @@ On vous a dit que l'émetteur signe « tout ce qui précède ». Et si l'on ne s
 
 ```console
 root@pc-admin:~/atelier# openssl asn1parse -in premier.crt | head -n 14
-    0:d=0  hl=4 l= 470 cons: SEQUENCE
+    0:d=0  hl=4 l= 468 cons: SEQUENCE
     4:d=1  hl=4 l= 379 cons: SEQUENCE
     8:d=2  hl=2 l=   3 cons: cont [ 0 ]
    10:d=3  hl=2 l=   1 prim: INTEGER           :02
-   13:d=2  hl=2 l=  20 prim: INTEGER           :393B083C8E352D08B83E0A8C3865881C355034FE
+   13:d=2  hl=2 l=  20 prim: INTEGER           :774D39767EBF61AC11FADE748CDC24DB50621E20
    35:d=2  hl=2 l=  10 cons: SEQUENCE
    37:d=3  hl=2 l=   8 prim: OBJECT            :ecdsa-with-SHA256
    47:d=2  hl=2 l=  64 cons: SEQUENCE
@@ -169,10 +169,10 @@ La première colonne est la position dans le fichier, `d=` est la profondeur, `l
 
 ```console
 root@pc-admin:~/atelier# openssl asn1parse -in premier.crt | grep -E "d=[01] "
-    0:d=0  hl=4 l= 470 cons: SEQUENCE
+    0:d=0  hl=4 l= 468 cons: SEQUENCE
     4:d=1  hl=4 l= 379 cons: SEQUENCE
   387:d=1  hl=2 l=  10 cons: SEQUENCE
-  399:d=1  hl=2 l=  73 prim: BIT STRING
+  399:d=1  hl=2 l=  71 prim: BIT STRING
 ```
 
 Tout le certificat (profondeur 0) tient en **trois morceaux** (profondeur 1) :

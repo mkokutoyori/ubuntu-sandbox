@@ -191,7 +191,7 @@ nginx: configuration file /etc/nginx/nginx.conf test is successful
 ```
 
 ::: warning
-Notre registre, lui, garde la trace de quatre certificats de plus, faits pour cet exercice, dont les clés ont traîné sur trois machines. Ils sont valides, signés par notre autorité, et l'un d'eux est au nom de la boutique. Que fait-on d'un certificat dont on ne veut plus ? C'est exactement le sujet de la partie suivante.
+Notre registre, lui, garde la trace de quatre certificats de plus, faits pour cet exercice, dont les clés ont traîné sur trois machines. L'un est déjà périmé. Les trois autres sont valides, signés par notre autorité, et deux d'entre eux portent le nom de la boutique. Que fait-on d'un certificat dont on ne veut plus ? C'est exactement le sujet de la partie suivante.
 :::
 
 ::: summary

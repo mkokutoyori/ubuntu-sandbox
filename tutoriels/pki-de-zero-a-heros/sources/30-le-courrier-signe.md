@@ -66,9 +66,19 @@ L'objet, lui, reste en clair ! C'est un défaut connu du format : ne mettez rien
 
 Blanche ouvre, puis vérifie la signature à l'intérieur. Inès, elle, ne peut plus relire son propre message. Les logiciels de courrier chiffrent donc aussi pour l'expéditeur.
 
+::: info
+Chiffrer sans signer est imprudent, et l'on en a eu la preuve en 2018. Des chercheurs ont montré, sous le nom d'**EFAIL**, que l'on pouvait modifier un message chiffré intercepté, sans le lire, pour que le logiciel de la victime le déchiffre *et* en envoie le contenu à l'attaquant, en chargeant une image par exemple. La faiblesse exploitée est celle du chapitre 4 : en `cbc`, personne ne remarque les coups de tournevis. Trois défenses : un logiciel à jour, pas de chargement automatique des images distantes, et un chiffrement qui protège aussi l'intégrité.
+:::
+
 ::: warning
 Une clé de **signature** perdue n'est pas un drame : on en refait une. Une clé de **chiffrement** perdue emporte tous les anciens messages avec elle. Dans une entreprise, on sépare les deux, et l'on garde une copie protégée de la seconde. Jamais de la première : une copie de votre clé de signature, c'est quelqu'un d'autre qui peut signer à votre place.
 :::
+
+### Avant de se lancer
+
+S/MIME fonctionne, et peu de gens s'en servent. La raison n'est pas la cryptographie. Pour chiffrer, il faut **d'abord** avoir le certificat du destinataire : dans une entreprise, l'annuaire le fournit, ailleurs on se le procure en recevant une lettre signée. Il faut une carte par personne, sur chaque appareil, téléphone compris. Et l'antivirus du serveur de courrier ne peut plus examiner ce qu'il ne sait pas lire.
+
+Un projet raisonnable commence donc par **signer seulement**, et par les quelques personnes dont la parole vaut de l'argent : la comptable, la présidente, celle qui annonce les prix.
 
 ### Signer autre chose que du courrier
 

@@ -57,12 +57,12 @@ Message data:
     0000 - b8 81 fc 05 4f 27 b2 6b-99 cf 25 12 4f ec d6 bf   ....O'.k..%.O...
     0010 - 5e ef 75 95 14 c6 35 b2-39 e9 ca dc 52 f7 f6 ac   ^.u...5.9...R...
 Policy OID: unspecified
-Nonce: 0x6FB3EC892A2BD382
+Nonce: 0x70443F2F3726AC5F
 Certificate required: yes
 Extensions:
 root@pc-admin:~/atelier# openssl base64 -in recette.tsq
 MEMCAQEwMTANBglghkgBZQMEAgEFAAQguIH8BU8nsmuZzyUST+zWv17vdZUUxjWy
-OenK3FL39qwCCG+z7IkqK9OCAQH/
+OenK3FL39qwCCHBEPy83JqxfAQH/
 ```
 
 Une empreinte, un nombre au hasard pour ne pas recevoir une vieille réponse, et une demande : « joins ton certificat ». Le témoin ne saura jamais ce qu'il a daté.
@@ -73,52 +73,52 @@ Une empreinte, un nombre au hasard pour ne pas recevoir une vieille réponse, et
 root@srv-ac:~/emettrice# cd /root/horodatage
 root@srv-ac:~/horodatage# openssl base64 -d > recette.tsq <<'FIN'
 MEMCAQEwMTANBglghkgBZQMEAgEFAAQguIH8BU8nsmuZzyUST+zWv17vdZUUxjWy
-OenK3FL39qwCCG+z7IkqK9OCAQH/
+OenK3FL39qwCCHBEPy83JqxfAQH/
 FIN
 root@srv-ac:~/horodatage# openssl ts -reply -config tsa.cnf -queryfile recette.tsq -out recette.tsr 2> /dev/null
 root@srv-ac:~/horodatage# openssl base64 -in recette.tsr
-MIIHzDADAgEAMIIHwwYJKoZIhvcNAQcCoIIHtDCCB7ACAQMxDzANBglghkgBZQME
+MIIHyzADAgEAMIIHwgYJKoZIhvcNAQcCoIIHszCCB68CAQMxDzANBglghkgBZQME
 AgEFADCB0QYLKoZIhvcNAQkQAQSggcEEgb4wgbsCAQEGCisGAQQBho0fAQEwMTAN
 BglghkgBZQMEAgEFAAQguIH8BU8nsmuZzyUST+zWv17vdZUUxjWyOenK3FL39qwC
-AQIYDzIwMjcwMTA1MDgwMjA2WjADAgEBAQH/Aghvs+yJKivTgqBRpE8wTTELMAkG
+AQIYDzIwMjcwMTA1MDgwMjA3WjADAgEBAQH/AghwRD8vNyasX6BRpE8wTTELMAkG
 A1UEBhMCRlIxHzAdBgNVBAoMFkZydWl0aWVyZSBkZSBDb21iZWx1bmUxHTAbBgNV
-BAMMFENvbWJlbHVuZSBIb3JvZGF0YWdloIIFRDCCAncwggH+oAMCAQICFGznaGPn
-y0Y4knyfHHSaVdpkmikDMAoGCCqGSM49BAMCME8xCzAJBgNVBAYTAkZSMR8wHQYD
+BAMMFENvbWJlbHVuZSBIb3JvZGF0YWdloIIFRDCCAngwggH+oAMCAQICFExH8TGi
+74Pa27Mm97AFg9yidS6HMAoGCCqGSM49BAMCME8xCzAJBgNVBAYTAkZSMR8wHQYD
 VQQKDBZGcnVpdGllcmUgZGUgQ29tYmVsdW5lMR8wHQYDVQQDDBZDb21iZWx1bmUg
-RW1ldHRyaWNlIEUxMB4XDTI3MDEwNTA4MDIwNloXDTI4MDEwNTA4MDIwNlowTTEL
+RW1ldHRyaWNlIEUxMB4XDTI3MDEwNTA4MDIwN1oXDTI4MDEwNTA4MDIwN1owTTEL
 MAkGA1UEBhMCRlIxHzAdBgNVBAoMFkZydWl0aWVyZSBkZSBDb21iZWx1bmUxHTAb
 BgNVBAMMFENvbWJlbHVuZSBIb3JvZGF0YWdlMFkwEwYHKoZIzj0CAQYIKoZIzj0D
-AQcDQgAEz9pN6GsRijtzijgAuuaV+lLo2+q45gFY+BDcRZOWo5LpVCOt9brtTiug
-uV6ri4PRxho9d1E9oTahCI8WbmsTqaOBuTCBtjAMBgNVHRMBAf8EAjAAMA4GA1Ud
-DwEB/wQEAwIHgDAWBgNVHSUBAf8EDDAKBggrBgEFBQcDCDAdBgNVHQ4EFgQUTOGe
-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
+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
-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
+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
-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
+bmUtcjEuY3JsMAoGCCqGSM49BAMDA2kAMGYCMQDLHsna1sY4ghuGdvimYFSW5qJj
+kz93cDwaC1iL+Kp6AkBZQD7tBtFLP0GGHVLlb/ICMQDhIej0NDaUk3roayVi7Uj7
+bSMl3DWqxTq7YNf4VBU8us35MwRniVCBG1/KUyJcohIxggF7MIIBdwIBATBnME8x
 CzAJBgNVBAYTAkZSMR8wHQYDVQQKDBZGcnVpdGllcmUgZGUgQ29tYmVsdW5lMR8w
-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
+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
 root@srv-ac:~/horodatage# cd /root/emettrice
 ```
 
@@ -126,48 +126,48 @@ En vrai, l'aller et le retour passent par HTTP, en une fraction de seconde. Nous
 
 ```console
 root@pc-admin:~/atelier# openssl base64 -d > recette.tsr <<'FIN'
-MIIHzDADAgEAMIIHwwYJKoZIhvcNAQcCoIIHtDCCB7ACAQMxDzANBglghkgBZQME
+MIIHyzADAgEAMIIHwgYJKoZIhvcNAQcCoIIHszCCB68CAQMxDzANBglghkgBZQME
 AgEFADCB0QYLKoZIhvcNAQkQAQSggcEEgb4wgbsCAQEGCisGAQQBho0fAQEwMTAN
 BglghkgBZQMEAgEFAAQguIH8BU8nsmuZzyUST+zWv17vdZUUxjWyOenK3FL39qwC
-AQIYDzIwMjcwMTA1MDgwMjA2WjADAgEBAQH/Aghvs+yJKivTgqBRpE8wTTELMAkG
+AQIYDzIwMjcwMTA1MDgwMjA3WjADAgEBAQH/AghwRD8vNyasX6BRpE8wTTELMAkG
 A1UEBhMCRlIxHzAdBgNVBAoMFkZydWl0aWVyZSBkZSBDb21iZWx1bmUxHTAbBgNV
-BAMMFENvbWJlbHVuZSBIb3JvZGF0YWdloIIFRDCCAncwggH+oAMCAQICFGznaGPn
-y0Y4knyfHHSaVdpkmikDMAoGCCqGSM49BAMCME8xCzAJBgNVBAYTAkZSMR8wHQYD
+BAMMFENvbWJlbHVuZSBIb3JvZGF0YWdloIIFRDCCAngwggH+oAMCAQICFExH8TGi
+74Pa27Mm97AFg9yidS6HMAoGCCqGSM49BAMCME8xCzAJBgNVBAYTAkZSMR8wHQYD
 VQQKDBZGcnVpdGllcmUgZGUgQ29tYmVsdW5lMR8wHQYDVQQDDBZDb21iZWx1bmUg
-RW1ldHRyaWNlIEUxMB4XDTI3MDEwNTA4MDIwNloXDTI4MDEwNTA4MDIwNlowTTEL
+RW1ldHRyaWNlIEUxMB4XDTI3MDEwNTA4MDIwN1oXDTI4MDEwNTA4MDIwN1owTTEL
 MAkGA1UEBhMCRlIxHzAdBgNVBAoMFkZydWl0aWVyZSBkZSBDb21iZWx1bmUxHTAb
 BgNVBAMMFENvbWJlbHVuZSBIb3JvZGF0YWdlMFkwEwYHKoZIzj0CAQYIKoZIzj0D
-AQcDQgAEz9pN6GsRijtzijgAuuaV+lLo2+q45gFY+BDcRZOWo5LpVCOt9brtTiug
-uV6ri4PRxho9d1E9oTahCI8WbmsTqaOBuTCBtjAMBgNVHRMBAf8EAjAAMA4GA1Ud
-DwEB/wQEAwIHgDAWBgNVHSUBAf8EDDAKBggrBgEFBQcDCDAdBgNVHQ4EFgQUTOGe
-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
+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
-BSuBBAAiA2IABDuA6NkbXDsK1UwEDSAx90IzumiXZ0ohH3AmzQafspalzsDIkfVB
-fsXzWnulpMvQF+OtvthH4/sB0aKCilSewyV9IYLWaObz39PUTV1jgNMliZbV2Ju9
-aVwyCgJICZ1nz6OB7DCB6TASBgNVHRMBAf8ECDAGAQH/AgEAMA4GA1UdDwEB/wQE
-AwIBhjAdBgNVHQ4EFgQUz2qLKs3TwS1kNfwNx/duYpw0tNIwHwYDVR0jBBgwFoAU
-vDNVdxZeOjPdsRERz9TlDHt7XbowRgYIKwYBBQUHAQEEOjA4MDYGCCsGAQUFBzAC
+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
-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
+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
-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
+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
 FIN
 root@pc-admin:~/atelier# openssl ts -reply -in recette.tsr -text 2> /dev/null
 Status info:
@@ -183,15 +183,28 @@ Message data:
     0000 - b8 81 fc 05 4f 27 b2 6b-99 cf 25 12 4f ec d6 bf   ....O'.k..%.O...
     0010 - 5e ef 75 95 14 c6 35 b2-39 e9 ca dc 52 f7 f6 ac   ^.u...5.9...R...
 Serial number: 0x02
-Time stamp: Jan  5 08:02:06 2027 GMT
+Time stamp: Jan  5 08:02:07 2027 GMT
 Accuracy: 0x01 seconds, unspecified millis, unspecified micros
 Ordering: yes
-Nonce: 0x6FB3EC892A2BD382
+Nonce: 0x70443F2F3726AC5F
 TSA: DirName:/C=FR/O=Fruitiere de Combelune/CN=Combelune Horodatage
 Extensions:
 ```
 
 L'empreinte de la question, une heure, un numéro, et la signature du témoin. `Accuracy` est honnête : « à une seconde près ». Tout repose sur l'horloge du serveur : une TSA qui se trompe d'heure ment avec une signature valable.
+
+### Que signe-t-on, au juste ?
+
+Lisez bien ce que dit le jeton, et ce qu'il ne dit pas :
+
+| Le jeton affirme | Le jeton n'affirme pas |
+| --- | --- |
+| cette empreinte m'a été présentée | que j'ai vu le document |
+| à cette heure, à la précision près | qu'il n'existait pas **avant** |
+| avec ce numéro, que je n'ai donné qu'une fois | que son contenu est vrai |
+| selon cette politique | qui en est l'auteur |
+
+La deuxième ligne compte pour Anselme. Le jeton prouve que la recette existait **au plus tard** ce jour-là. Il ne prouve pas que le concurrent ne l'avait pas la veille. Pour gagner, il faut avoir daté tôt. C'est une habitude à prendre, pas un remède d'urgence.
 
 ### Devant le juge
 
@@ -201,7 +214,7 @@ Verification: OK
 root@pc-admin:~/atelier# cp recette.txt recette-bis.txt; echo "Ajouter du cumin." >> recette-bis.txt
 root@pc-admin:~/atelier# openssl ts -verify -data recette-bis.txt -in recette.tsr -CApath /etc/ssl/certs -untrusted emettrice.crt 2>&1 | grep -v configuration
 Verification: FAILED
-40E7F7ACA87F0000:error:17800067:time stamp routines:ts_check_imprints:message imprint mismatch:../crypto/ts/ts_rsp_verify.c:512:
+40E729A2137F0000:error:17800067:time stamp routines:ts_check_imprints:message imprint mismatch:../crypto/ts/ts_rsp_verify.c:512:
 ```
 
 La recette d'origine : `OK`. La même avec du cumin : l'empreinte ne correspond plus.
@@ -211,6 +224,18 @@ Mais ce témoin, c'est nous ! Le concurrent va rire.
 :::
 
 Il aura raison. Un témoin ne vaut que s'il est **indépendant**. Notre TSA convient pour nos propres archives. Pour convaincre un tribunal, il faut un tiers reconnu. En Europe, le règlement eIDAS définit un horodatage « qualifié », fourni par un prestataire contrôlé, et présumé exact : c'est à celui qui le conteste de prouver l'erreur.
+
+### Dater une signature
+
+Reprenons la lettre d'Inès, et mettons les deux idées ensemble. L'ordre des gestes est toujours le même :
+
+1. Inès **signe** le document ;
+2. on envoie au témoin l'empreinte **de la signature**, pas celle du document ;
+3. on range le jeton avec la signature.
+
+Trois ans plus tard, on vérifie à rebours. Le jeton est-il bon ? Alors la signature existait à cette date. Le certificat d'Inès était-il valide **ce jour-là**, et pas encore révoqué ? Alors la signature compte. On ne demande plus « est-il valide aujourd'hui ? », mais « l'était-il à ce moment ? ». Voilà pourquoi il faut aussi garder les listes de révocation de l'époque.
+
+C'est ainsi que l'on signe les logiciels. Un éditeur qui oublie l'horodatage ne s'aperçoit de rien le jour même. Il s'en aperçoit le matin où son certificat expire, quand tous les programmes d'installation qu'il a livrés deviennent suspects d'un seul coup.
 
 ::: info
 Le certificat du témoin finit par expirer, lui aussi. Les archives de longue durée se font donc **re-dater** tous les quelques années, avant la fin, avec des algorithmes récents : un jeton qui protège le document *et* le jeton précédent. Comme un vernis que l'on repasse.

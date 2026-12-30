@@ -19,10 +19,10 @@ Sur `PC-CLIENT`, `curl -v` raconte ce qu'il fait :
 
 <figure><img src="figures/poignee.svg" alt="Les messages de TLS 1.3 : Client Hello, Server Hello, puis certificat, preuve et Finished chiffrés"/><figcaption>TLS 1.3 : un aller-retour, et tout est chiffré à partir du deuxième message</figcaption></figure>
 
-Le message 5 est le plus important, et le moins connu. Le certificat, à l'étape 4, est **public** : le faussaire peut télécharger le nôtre et le présenter. Ce qu'il ne peut pas faire, c'est le message 5, une signature calculée sur *cette* conversation, avec la clé privée de la boutique. Un certificat sans sa clé, c'est une carte d'identité trouvée par terre.
+Le message 5 est le plus important, et le moins connu. Le certificat, à l'étape 4, est **public** : le Faussaire peut télécharger le nôtre et le présenter. Ce qu'il ne peut pas faire, c'est le message 5, une signature calculée sur *cette* conversation, avec la clé privée de la boutique. Un certificat sans sa clé, c'est une carte d'identité trouvée par terre.
 
 ::: question
-Et si le faussaire enregistrait une ancienne conversation, pour rejouer la preuve ?
+Et si le Faussaire enregistrait une ancienne conversation, pour rejouer la preuve ?
 :::
 
 Le Client Hello et le Server Hello contiennent chacun un nombre tiré au hasard. La signature porte sur eux aussi. La preuve d'hier ne vaut rien pour la conversation d'aujourd'hui.

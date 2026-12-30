@@ -47,7 +47,7 @@ Demandez à la cliente le certificat qu'elle a reçu :
 Zéro ligne dans le registre. Et le répondeur OCSP dit `unknown` : il ne connaît pas ce numéro.
 
 ::: remember
-Un certificat signé par votre clé et **absent de votre registre** : une seule explication, quelqu'un d'autre a la clé. Ce n'est pas un incident sur un certificat. C'est la fin d'une autorité.
+Un certificat signé par votre clé et **absent de votre registre** : deux explications seulement. Ou bien l'un de vous a signé en contournant le registre, avec `openssl x509 -req`, comme nous l'avons fait au chapitre 28 : une question posée à voix haute suffit à le savoir. Ou bien quelqu'un d'autre a la clé. Ici, le site vend du faux fromage, et personne n'a rien signé. Ce n'est plus un incident sur un certificat. C'est la fin d'une autorité.
 :::
 
 ::: question
@@ -127,6 +127,10 @@ Le verdict tient en deux lignes : E2 est acceptée, E1 est refusée.
 {{step:ch43-publier-racines}}
 
 En regardant bien, une surprise : `racine-r2.crl` n'avait **jamais été publiée**. Son adresse est écrite dans des certificats depuis le chapitre 29, et le fichier n'existait pas. Personne ne s'en était aperçu, parce que personne n'avait eu besoin de lire cette liste. On découvre ses oublis le jour où ils comptent. Notez-le pour la suite.
+
+::: info
+Dans la vraie vie, quelqu'un aurait crié bien plus tôt : l'autorité Windows du chapitre 34. Au démarrage, AD CS vérifie si son propre certificat a été révoqué. Il cherche donc la liste de R2, ne la trouve pas, et le service refuse de démarrer, avec l'erreur `0x80092013`, « le serveur de révocation est hors connexion ». Notre simulateur ne fait pas ce contrôle. Si vous montez cette hiérarchie pour de bon, publiez la liste de la racine **avant** d'installer l'autorité Windows.
+:::
 
 ### 8 h 40 : remettre l'émettrice au travail
 
@@ -210,7 +214,7 @@ On se réunit, on ne cherche pas un coupable, et l'on remplit ce tableau :
 |---|---|---|
 | La sauvegarde contenait la clé et sa phrase | exclure `private/` ; sauvegarde de la clé séparée, chiffrée, au coffre | ce soir |
 | Le partage était lisible par tous | droits revus ; une revue par trimestre | vendredi |
-| Personne n'a vu les faux certificats | comparer les certificats croisés sur le réseau au registre | fin du mois |
+| Personne n'a vu les faux certificats | comparer au registre les certificats rencontrés sur le réseau | fin du mois |
 | La liste de R2 n'était pas publiée | le veilleur surveille aussi les listes des racines | demain |
 | La phrase de E2 est encore sur le disque | un coffre matériel, chapitre 38 | à fixer par Blanche |
 
@@ -229,7 +233,7 @@ De 7 h 10 à 11 h. DigiNotar a mis plus d'un mois à parler, et en est morte. Vo
 :::
 
 ::: summary
-- Un certificat valide absent du registre signifie que **la clé de l'autorité a fui**.
+- Un certificat valide absent du registre, que personne chez vous n'a signé, signifie que **la clé de l'autorité a fui**.
 - On remplace l'émettrice, on la révoque avec `CACompromise`, on réémet. La racine hors ligne rend cela possible en une matinée.
 - On révoque **chaque** certificat qui porte la clé, y compris les croisés.
 - Beaucoup de clients ignorent les listes : il faut aller les chercher, avec `Disallowed` sous Windows, avec les éditeurs pour les navigateurs.

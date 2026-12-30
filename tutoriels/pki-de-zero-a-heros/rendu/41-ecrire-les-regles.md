@@ -78,7 +78,7 @@ Voici ce qu'il demandera chez nous. Essayez de répondre avant de lire la colonn
 | Il demande | Vous montrez |
 |---|---|
 | la preuve de la cérémonie | le procès-verbal signé, avec l'empreinte de la racine |
-| tous les certificats émis en décembre | `index.txt` |
+| tous les certificats émis en décembre | les copies rangées dans `emis/`, qui portent la date de début ; `index.txt` seul ne connaît que la date de **fin** |
 | la vérification faite pour **celui-ci**, qu'il choisit au hasard | le registre des appels |
 | une révocation, de l'appel à l'effet | les heures du chapitre 26 |
 | que la liste publiée est à jour, **maintenant** | `openssl crl -nextupdate` |

@@ -46,7 +46,7 @@ Il ne le ferait pas. Et vous venez de toucher la limite des autorités **privée
 
 ### Sur Windows
 
-Le poste de Blanche a son propre magasin, et PowerShell sait y entrer. Sur `PC-BLANCHE` :
+Le poste de Blanche a son propre magasin, et PowerShell sait y entrer. Sur `PC-BLANCHE`, ouvrez-le **en administrateur**, car ce magasin concerne toute la machine :
 
 {{step:ch16-windows}}
 

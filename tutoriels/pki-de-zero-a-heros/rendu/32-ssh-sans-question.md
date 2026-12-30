@@ -39,8 +39,8 @@ root@srv-ac:~/emettrice# mkdir -m 700 /root/ssh && cd /root/ssh
 root@srv-ac:~/ssh# ssh-keygen -q -t ed25519 -N '' -C 'Combelune SSH machines' -f ac_machines
 root@srv-ac:~/ssh# ssh-keygen -q -t ed25519 -N '' -C 'Combelune SSH personnes' -f ac_personnes
 root@srv-ac:~/ssh# cat *.pub
-ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIHC7n00PFIhaDk1yfsFVuH4bBiZjbPnZelVwM8cVeH4C Combelune SSH machines
-ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIIS8dFrSsTVMt/f6RuNklfj3kwNTEBK35MkzQ6YQBkzs Combelune SSH personnes
+ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIF10G6MHvHvXvsYoVjuNXFePjXHKj2/bTVH4E2CmK6Yn Combelune SSH machines
+ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAII66n6TdOyf+iEjp98i9U+efZlgDolENU3OxJmKhnXSk Combelune SSH personnes
 ```
 
 Une pour les **machines**, une pour les **personnes**. Une « autorité » SSH n'est rien d'autre qu'une paire de clés ordinaire. Pas de certificat racine, pas de registre fourni : la tenue des comptes est à votre charge.
@@ -50,16 +50,16 @@ Une pour les **machines**, une pour les **personnes**. Une « autorité » SSH n
 Le serveur a déjà sa clé. On la porte au guichet :
 
 ```console
-root@srv-web:~/tls# cat /etc/ssh/ssh_host_ed25519_key.pub
-ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIJHg2kw3iLl7c5YncpyDUjyitN7LFGK+7eewD8TkKgEJ root@Server2
+root@srv-web:~/tls# cut -d ' ' -f 1,2 /etc/ssh/ssh_host_ed25519_key.pub
+ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIJHg2kw3iLl7c5YncpyDUjyitN7LFGK+7eewD8TkKgEJ
 ```
 
 ```console
-root@srv-ac:~/ssh# echo 'ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIJHg2kw3iLl7c5YncpyDUjyitN7LFGK+7eewD8TkKgEJ root@Server2' > srv-web.pub
+root@srv-ac:~/ssh# echo 'ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIJHg2kw3iLl7c5YncpyDUjyitN7LFGK+7eewD8TkKgEJ' > srv-web.pub
 root@srv-ac:~/ssh# ssh-keygen -s ac_machines -I srv-web -h -n srv-web.combelune.example -V +52w -z 1 srv-web.pub
-Signed host key srv-web-cert.pub: id "srv-web" serial 1 for srv-web.combelune.example valid from 2027-01-05T08:01:00 to 2028-01-04T08:02:06
+Signed host key srv-web-cert.pub: id "srv-web" serial 1 for srv-web.combelune.example valid from 2027-01-05T08:01:00 to 2028-01-04T08:02:07
 root@srv-ac:~/ssh# cat srv-web-cert.pub
-ssh-ed25519-cert-v01@openssh.com AAAAIHNzaC1lZDI1NTE5LWNlcnQtdjAxQG9wZW5zc2guY29tAAAAIDpXSDWGejHdYl+BGB2hFUbq0V4IC31ELsr165M4ybV7AAAAIJHg2kw3iLl7c5YncpyDUjyitN7LFGK+7eewD8TkKgEJAAAAAAAAAAEAAAACAAAAB3Nydi13ZWIAAAAdAAAAGXNydi13ZWIuY29tYmVsdW5lLmV4YW1wbGUAAAAAazyjPAAAAABtHIV+AAAAAAAAAAAAAAAAAAAAMwAAAAtzc2gtZWQyNTUxOQAAACBwu59NDxSIWg5Ncn7BVbh+GwYmY2z52XpVcDPHFXh+AgAAAFMAAAALc3NoLWVkMjU1MTkAAABA+lLPzCSE8qA1L9+BhwDTDmND/xZhuKbYdxrv6nrqr+MWoq5jkEZvoOyHuc1Q4vKiBLFvwld1fBkeO9CwRxnMAg== root@Server2
+ssh-ed25519-cert-v01@openssh.com AAAAIHNzaC1lZDI1NTE5LWNlcnQtdjAxQG9wZW5zc2guY29tAAAAIBSIaSmMg7g1HcGEEhcL9AoFfVTZfnMjXxDr5zbD23CVAAAAIJHg2kw3iLl7c5YncpyDUjyitN7LFGK+7eewD8TkKgEJAAAAAAAAAAEAAAACAAAAB3Nydi13ZWIAAAAdAAAAGXNydi13ZWIuY29tYmVsdW5lLmV4YW1wbGUAAAAAazyjPAAAAABtHIV/AAAAAAAAAAAAAAAAAAAAMwAAAAtzc2gtZWQyNTUxOQAAACBddBujB7x7177GKFY7jVxXj41xyo9v201R+BNgpiumJwAAAFMAAAALc3NoLWVkMjU1MTkAAABAUgmHo6S5CQ32mglAJFZBdagzD00wSJOUp0vdf8eiU2wi3bxnZu+cufPnaX784E5CbCbtLcdIeISkdL5GqHSsAg==
 ```
 
 Décodons : `-s` la clé qui signe, `-I` un nom pour les journaux, `-h` c'est une machine (*host*), `-n` les noms couverts, `-V` la durée, `-z` le numéro de série. Tous nos vieux amis du chapitre 7 sont là.
@@ -67,8 +67,8 @@ Décodons : `-s` la clé qui signe, `-I` un nom pour les journaux, `-h` c'est un
 Retour sur le serveur, avec deux consignes : « présente ce certificat », et « crois les cartes signées par l'autorité des personnes » :
 
 ```console
-root@srv-web:~/tls# echo 'ssh-ed25519-cert-v01@openssh.com AAAAIHNzaC1lZDI1NTE5LWNlcnQtdjAxQG9wZW5zc2guY29tAAAAIDpXSDWGejHdYl+BGB2hFUbq0V4IC31ELsr165M4ybV7AAAAIJHg2kw3iLl7c5YncpyDUjyitN7LFGK+7eewD8TkKgEJAAAAAAAAAAEAAAACAAAAB3Nydi13ZWIAAAAdAAAAGXNydi13ZWIuY29tYmVsdW5lLmV4YW1wbGUAAAAAazyjPAAAAABtHIV+AAAAAAAAAAAAAAAAAAAAMwAAAAtzc2gtZWQyNTUxOQAAACBwu59NDxSIWg5Ncn7BVbh+GwYmY2z52XpVcDPHFXh+AgAAAFMAAAALc3NoLWVkMjU1MTkAAABA+lLPzCSE8qA1L9+BhwDTDmND/xZhuKbYdxrv6nrqr+MWoq5jkEZvoOyHuc1Q4vKiBLFvwld1fBkeO9CwRxnMAg== root@Server2' > /etc/ssh/ssh_host_ed25519_key-cert.pub
-root@srv-web:~/tls# echo 'ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIIS8dFrSsTVMt/f6RuNklfj3kwNTEBK35MkzQ6YQBkzs Combelune SSH personnes' > /etc/ssh/ac_personnes.pub
+root@srv-web:~/tls# echo 'ssh-ed25519-cert-v01@openssh.com AAAAIHNzaC1lZDI1NTE5LWNlcnQtdjAxQG9wZW5zc2guY29tAAAAIBSIaSmMg7g1HcGEEhcL9AoFfVTZfnMjXxDr5zbD23CVAAAAIJHg2kw3iLl7c5YncpyDUjyitN7LFGK+7eewD8TkKgEJAAAAAAAAAAEAAAACAAAAB3Nydi13ZWIAAAAdAAAAGXNydi13ZWIuY29tYmVsdW5lLmV4YW1wbGUAAAAAazyjPAAAAABtHIV/AAAAAAAAAAAAAAAAAAAAMwAAAAtzc2gtZWQyNTUxOQAAACBddBujB7x7177GKFY7jVxXj41xyo9v201R+BNgpiumJwAAAFMAAAALc3NoLWVkMjU1MTkAAABAUgmHo6S5CQ32mglAJFZBdagzD00wSJOUp0vdf8eiU2wi3bxnZu+cufPnaX784E5CbCbtLcdIeISkdL5GqHSsAg==' > /etc/ssh/ssh_host_ed25519_key-cert.pub
+root@srv-web:~/tls# echo 'ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAII66n6TdOyf+iEjp98i9U+efZlgDolENU3OxJmKhnXSk Combelune SSH personnes' > /etc/ssh/ac_personnes.pub
 root@srv-web:~/tls# cat > /etc/ssh/sshd_config.d/combelune.conf <<'FIN'
 HostCertificate /etc/ssh/ssh_host_ed25519_key-cert.pub
 TrustedUserCAKeys /etc/ssh/ac_personnes.pub
@@ -89,7 +89,7 @@ Avant de recharger `sshd`, on teste avec `sshd -t`, et l'on garde **une session 
 Sur le poste, on installe non pas la clé du serveur, mais celle de l'autorité :
 
 ```console
-root@pc-admin:~/atelier# echo '@cert-authority *.combelune.example ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIHC7n00PFIhaDk1yfsFVuH4bBiZjbPnZelVwM8cVeH4C Combelune SSH machines' > /etc/ssh/ssh_known_hosts
+root@pc-admin:~/atelier# echo '@cert-authority *.combelune.example ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIF10G6MHvHvXvsYoVjuNXFePjXHKj2/bTVH4E2CmK6Yn Combelune SSH machines' > /etc/ssh/ssh_known_hosts
 root@pc-admin:~/atelier# chmod 644 /etc/ssh/ssh_known_hosts
 root@pc-admin:~/atelier# ls -l /etc/ssh/ssh_known_hosts
 -rw-r--r-- 1 root root 140 Jan  5 08:02 /etc/ssh/ssh_known_hosts
@@ -109,21 +109,21 @@ Plus de question, même en mode strict ! Le serveur est reconnu. Reste `Permissi
 ```console
 ines@pc-admin:~$ ssh-keygen -q -t ed25519 -N '' -C ines -f ~/.ssh/id_ed25519
 ines@pc-admin:~$ cat ~/.ssh/id_ed25519.pub
-ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIKqrjPYEkRlDp8en2lwDJ+sab0a4yaOUYPL2zPr29yGt ines
+ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIBaZLAXgDkN28XQ/VLuwerb/SEs/bnq4ohbHqn/aZxTv ines
 ```
 
 ```console
-root@srv-ac:~/ssh# echo 'ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIKqrjPYEkRlDp8en2lwDJ+sab0a4yaOUYPL2zPr29yGt ines' > ines.pub
+root@srv-ac:~/ssh# echo 'ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIBaZLAXgDkN28XQ/VLuwerb/SEs/bnq4ohbHqn/aZxTv ines' > ines.pub
 root@srv-ac:~/ssh# ssh-keygen -s ac_personnes -I ines -n ines -V +8h -z 1 ines.pub
-Signed user key ines-cert.pub: id "ines" serial 1 for ines valid from 2027-01-05T08:01:00 to 2027-01-05T16:02:06
+Signed user key ines-cert.pub: id "ines" serial 1 for ines valid from 2027-01-05T08:01:00 to 2027-01-05T16:02:07
 root@srv-ac:~/ssh# ssh-keygen -L -f ines-cert.pub
 ines-cert.pub:
         Type: ssh-ed25519-cert-v01@openssh.com user certificate
-        Public key: ED25519-CERT SHA256:IT3/AIIeg6K7gkwZIdiBqCvKL0BdPGK97/C4e8SAGHY
-        Signing CA: ED25519 SHA256:ba+LDd3IzJg1cTYV4rgx3ugjjDfipc2tQxwfWOLiVPU (using ssh-ed25519)
+        Public key: ED25519-CERT SHA256:H0mFDcRreHKfoErGsA45d1hMCqaNXzCHffCoZEYTO0I
+        Signing CA: ED25519 SHA256:7lE+xeEj2hKx29H3lMBHZ6ck+4w54BzpNgsK8LP5OZk (using ssh-ed25519)
         Key ID: "ines"
         Serial: 1
-        Valid: from 2027-01-05T08:01:00 to 2027-01-05T16:02:06
+        Valid: from 2027-01-05T08:01:00 to 2027-01-05T16:02:07
         Principals:
                 ines
         Critical Options: (none)
@@ -134,13 +134,13 @@ ines-cert.pub:
                 permit-pty
                 permit-user-rc
 root@srv-ac:~/ssh# cat ines-cert.pub
-ssh-ed25519-cert-v01@openssh.com AAAAIHNzaC1lZDI1NTE5LWNlcnQtdjAxQG9wZW5zc2guY29tAAAAIA8DFv7ZUNJtmUloN+aUY4Nqjt4DABnDW8EDMwGxusX8AAAAIKqrjPYEkRlDp8en2lwDJ+sab0a4yaOUYPL2zPr29yGtAAAAAAAAAAEAAAABAAAABGluZXMAAAAIAAAABGluZXMAAAAAazyjPAAAAABrPRP+AAAAAAAAAIIAAAAVcGVybWl0LVgxMS1mb3J3YXJkaW5nAAAAAAAAABdwZXJtaXQtYWdlbnQtZm9yd2FyZGluZwAAAAAAAAAWcGVybWl0LXBvcnQtZm9yd2FyZGluZwAAAAAAAAAKcGVybWl0LXB0eQAAAAAAAAAOcGVybWl0LXVzZXItcmMAAAAAAAAAAAAAADMAAAALc3NoLWVkMjU1MTkAAAAghLx0WtKxNUy39/pG42SV+PeTA1MQErfkyTNDphAGTOwAAABTAAAAC3NzaC1lZDI1NTE5AAAAQOjk5NbXW+K+dvmHSUVpMTSM0sUrwNexTNRj0DWhu9K2C5XB2PLs2EjqhjwbBnk3XOfrMXhjh5WGsYbXVjWUTQ4= ines
+ssh-ed25519-cert-v01@openssh.com AAAAIHNzaC1lZDI1NTE5LWNlcnQtdjAxQG9wZW5zc2guY29tAAAAIDbOMkMBAsksHgIy7XEr/FiBgV93kC4dPMsdzSbcwmhCAAAAIBaZLAXgDkN28XQ/VLuwerb/SEs/bnq4ohbHqn/aZxTvAAAAAAAAAAEAAAABAAAABGluZXMAAAAIAAAABGluZXMAAAAAazyjPAAAAABrPRP/AAAAAAAAAIIAAAAVcGVybWl0LVgxMS1mb3J3YXJkaW5nAAAAAAAAABdwZXJtaXQtYWdlbnQtZm9yd2FyZGluZwAAAAAAAAAWcGVybWl0LXBvcnQtZm9yd2FyZGluZwAAAAAAAAAKcGVybWl0LXB0eQAAAAAAAAAOcGVybWl0LXVzZXItcmMAAAAAAAAAAAAAADMAAAALc3NoLWVkMjU1MTkAAAAgjrqfpN07J/6ISOn3yL1T559mWAOiUQ1Tc7EmYqGddKQAAABTAAAAC3NzaC1lZDI1NTE5AAAAQHOrLaJ2CrSpJoD5w1/bHqitRnqch8XaI54AY0ul9Gedj9pjOTYDLUQGzuSIwhsYBjKsHDlrzGsrUKkkIyR0Gws= ines
 ```
 
 Huit heures. Une journée de travail. `Principals` est la liste des comptes où elle peut entrer : `ines`, et rien d'autre.
 
 ```console
-ines@pc-admin:~$ echo 'ssh-ed25519-cert-v01@openssh.com AAAAIHNzaC1lZDI1NTE5LWNlcnQtdjAxQG9wZW5zc2guY29tAAAAIA8DFv7ZUNJtmUloN+aUY4Nqjt4DABnDW8EDMwGxusX8AAAAIKqrjPYEkRlDp8en2lwDJ+sab0a4yaOUYPL2zPr29yGtAAAAAAAAAAEAAAABAAAABGluZXMAAAAIAAAABGluZXMAAAAAazyjPAAAAABrPRP+AAAAAAAAAIIAAAAVcGVybWl0LVgxMS1mb3J3YXJkaW5nAAAAAAAAABdwZXJtaXQtYWdlbnQtZm9yd2FyZGluZwAAAAAAAAAWcGVybWl0LXBvcnQtZm9yd2FyZGluZwAAAAAAAAAKcGVybWl0LXB0eQAAAAAAAAAOcGVybWl0LXVzZXItcmMAAAAAAAAAAAAAADMAAAALc3NoLWVkMjU1MTkAAAAghLx0WtKxNUy39/pG42SV+PeTA1MQErfkyTNDphAGTOwAAABTAAAAC3NzaC1lZDI1NTE5AAAAQOjk5NbXW+K+dvmHSUVpMTSM0sUrwNexTNRj0DWhu9K2C5XB2PLs2EjqhjwbBnk3XOfrMXhjh5WGsYbXVjWUTQ4= ines' > ~/.ssh/id_ed25519-cert.pub
+ines@pc-admin:~$ echo 'ssh-ed25519-cert-v01@openssh.com AAAAIHNzaC1lZDI1NTE5LWNlcnQtdjAxQG9wZW5zc2guY29tAAAAIDbOMkMBAsksHgIy7XEr/FiBgV93kC4dPMsdzSbcwmhCAAAAIBaZLAXgDkN28XQ/VLuwerb/SEs/bnq4ohbHqn/aZxTvAAAAAAAAAAEAAAABAAAABGluZXMAAAAIAAAABGluZXMAAAAAazyjPAAAAABrPRP/AAAAAAAAAIIAAAAVcGVybWl0LVgxMS1mb3J3YXJkaW5nAAAAAAAAABdwZXJtaXQtYWdlbnQtZm9yd2FyZGluZwAAAAAAAAAWcGVybWl0LXBvcnQtZm9yd2FyZGluZwAAAAAAAAAKcGVybWl0LXB0eQAAAAAAAAAOcGVybWl0LXVzZXItcmMAAAAAAAAAAAAAADMAAAALc3NoLWVkMjU1MTkAAAAgjrqfpN07J/6ISOn3yL1T559mWAOiUQ1Tc7EmYqGddKQAAABTAAAAC3NzaC1lZDI1NTE5AAAAQHOrLaJ2CrSpJoD5w1/bHqitRnqch8XaI54AY0ul9Gedj9pjOTYDLUQGzuSIwhsYBjKsHDlrzGsrUKkkIyR0Gws= ines' > ~/.ssh/id_ed25519-cert.pub
 ines@pc-admin:~$ ssh -o BatchMode=yes ines@srv-web.combelune.example whoami
 ines
 ines@pc-admin:~$ ssh -o BatchMode=yes root@srv-web.combelune.example whoami
@@ -151,7 +151,7 @@ Elle entre comme `ines`, et pas comme `root`. Et nous n'avons **rien** déposé 
 
 ```console
 root@srv-web:~/tls# grep "Accepted publickey for ines" /var/log/auth.log | tail -n 1
-Jan  5 08:02:06 srv-web sshd[714]: Accepted publickey for ines from 192.168.50.10 port 44264 ssh2: ED25519-CERT SHA256:IT3/AIIeg6K7gkwZIdiBqCvKL0BdPGK97/C4e8SAGHY ID ines (serial 1) CA ED25519 SHA256:ba+LDd3IzJg1cTYV4rgx3ugjjDfipc2tQxwfWOLiVPU
+Jan  5 08:02:07 srv-web sshd[690]: Accepted publickey for ines from 192.168.50.10 port 45176 ssh2: ED25519-CERT SHA256:H0mFDcRreHKfoErGsA45d1hMCqaNXzCHffCoZEYTO0I ID ines (serial 1) CA ED25519 SHA256:7lE+xeEj2hKx29H3lMBHZ6ck+4w54BzpNgsK8LP5OZk
 ```
 
 Le journal dit **qui** (`ID ines`), avec quel numéro, et sous quelle autorité.

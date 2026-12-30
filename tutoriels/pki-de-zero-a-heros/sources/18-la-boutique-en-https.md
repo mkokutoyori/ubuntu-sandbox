@@ -6,7 +6,7 @@ Un certificat dans un tiroir ne protège personne. Dans cette partie, la boutiqu
 
 ## La boutique en HTTPS
 
-**TLS** (*Transport Layer Security*) est le protocole qui se glisse entre le réseau et l'application, et qui apporte trois choses : on sait **à qui** on parle, personne ne **lit**, personne ne **modifie**. HTTPS, c'est HTTP posé dessus. Vous entendrez aussi « SSL » : c'est le nom de ses ancêtres, tous interdits aujourd'hui. Le nom est resté, comme on dit « ferrer un train ».
+**TLS** (*Transport Layer Security*) est le protocole qui se glisse entre le réseau et l'application, et qui apporte trois choses : on sait **à qui** on parle, personne ne **lit**, personne ne **modifie**. HTTPS, c'est HTTP posé dessus. Vous entendrez aussi « SSL » : c'est le nom de ses ancêtres, tous interdits aujourd'hui. Le nom est resté, comme on « raccroche » encore un téléphone qui n'a plus de crochet.
 
 Le certificat s'occupe du « à qui ». C'est la seule des trois que la cryptographie ne pouvait pas résoudre seule, vous vous souvenez ?
 
@@ -56,7 +56,7 @@ Deux maillons à présent. L'émetteur du `0` est le titulaire du `1`, et l'éme
 `s_client` est votre stéthoscope. `-connect` dit **où** se connecter, `-servername` dit **quel nom** demander : un même serveur peut héberger dix sites, et il choisit le certificat d'après ce nom (cela s'appelle le **SNI**). Oubliez `-servername`, et vous ausculterez le mauvais patient.
 :::
 
-### Et le faussaire ?
+### Et le Faussaire ?
 
 Il ne s'avoue pas vaincu. Sur `PC-FAUSSAIRE`, il se fabrique un certificat au nom de la boutique :
 
@@ -68,10 +68,10 @@ Le nom est parfait. L'organisation aussi. Il détourne de nouveau un client vers
 
 `self-signed certificate`. Terminé. Au chapitre 6, ce même détournement avait fonctionné, avec un message `Verified OK` en prime. Aujourd'hui le client n'a pas eu à réfléchir, à comparer, ni à se méfier. **La machine l'a fait pour lui.**
 
-Pour gagner, il faudrait au faussaire une signature de l'émettrice. Elle est sur `SRV-AC`, derrière une phrase secrète, et il y a quelqu'un qui lit les demandes.
+Pour gagner, il faudrait au Faussaire une signature de l'émettrice. Elle est sur `SRV-AC`, derrière une phrase secrète, et il y a quelqu'un qui lit les demandes.
 
 ::: warning
-Notez l'option `-k` de `curl`, ou le bouton « Accepter le risque ». Ils font une chose très simple : ils ramènent au chapitre 6. La connexion est chiffrée, oui. Avec le faussaire.
+Notez l'option `-k` de `curl`, ou le bouton « Accepter le risque ». Ils font une chose très simple : ils ramènent au chapitre 6. La connexion est chiffrée, oui. Avec le Faussaire.
 :::
 
 ::: summary
@@ -79,5 +79,5 @@ Notez l'option `-k` de `curl`, ou le bouton « Accepter le risque ». Ils font u
 - Nginx : `ssl_certificate` reçoit la **chaîne** (serveur puis émettrice), `ssl_certificate_key` la clé.
 - `unable to get local issuer certificate` chez le client : le serveur a oublié l'intermédiaire. Certains navigateurs masquent la panne, les programmes non.
 - `openssl s_client -connect … -servername …` montre ce que le serveur présente vraiment.
-- Ignorer l'erreur de certificat, c'est accepter de parler au faussaire en toute confidentialité.
+- Ignorer l'erreur de certificat, c'est accepter de parler au Faussaire en toute confidentialité.
 :::
