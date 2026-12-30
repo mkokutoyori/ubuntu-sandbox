@@ -80,7 +80,7 @@ Que doit contenir, au minimum, la stratégie de l'audit interne ?
 + Une vision. | Elle décrit ce que la fonction veut devenir.
 - Une mission. | Une mission décrit la raison d'être actuelle.
 - Un mandat. | Un mandat fixe l'autorité, le rôle et les responsabilités, et il vient du Conseil.
-- Un indicateur de performance. | Il n'y a ni mesure ni cible.
+- Un indicateur de performance. | Un indicateur se mesure ; cette phrase ne contient ni mesure ni cible chiffrée.
 
 # B3 (Norme 9.2)
 L'organisation abandonne la vente en magasin pour ne plus vendre qu'en ligne. Quelle est la première conséquence pour la stratégie d'audit interne ?
@@ -94,7 +94,7 @@ Le responsable de l'audit interne et le directeur général sont en profond dés
 + Les faits et les circonstances, pour décider s'il doit intervenir. | La Norme 8.1 le demande : le Conseil exerce sa surveillance en connaissance de cause.
 - Une demande de révocation du directeur général pour entrave. | Ce n'est pas le rôle de l'audit interne.
 - Rien, tant que la mission n'est pas terminée. | L'obstacle doit être connu quand il peut encore être levé.
-- Un rapport final présentant la mission comme réalisée intégralement. | Ce serait mensonger.
+- Un rapport final présentant la mission comme réalisée intégralement. | Écrire que la mission a été réalisée en entier serait mensonger, puisque le désaccord l'a empêchée.
 
 # B4 (Norme 11.1)
 Quel est le principal intérêt de la communication informelle avec les parties prenantes ?
@@ -128,7 +128,7 @@ Le président du comité d'audit et le directeur commercial demandent chacun une
 Un groupe déploie un robot logiciel qui saisit les factures avec le compte d'un comptable. Quel risque nouveau l'audit interne doit-il surtout considérer ?
 + Une erreur de paramétrage répétée sur un grand volume d'opérations. | Le robot applique la même erreur très vite, avec des droits réels et sans se poser de questions.
 - Une baisse de la vitesse de traitement par rapport au comptable. | Le robot va en général plus vite.
-- La disparition de toute piste d'audit pour les factures traitées. | Elle dépend du paramétrage ; ce n'est pas une conséquence automatique.
+- La disparition de toute trace des factures traitées. | Un robot peut enregistrer chacune de ses actions ; cela dépend de son paramétrage, et ce n'est pas une conséquence automatique.
 - L'impossibilité pour l'audit interne de tester un processus automatisé. | Un processus automatisé se teste très bien.
 
 # B6 (Norme 9.4)

@@ -8,11 +8,13 @@ Les termes français sont ceux de ce livre. Le programme officiel en français e
 |----------|---------|--------------|
 | activité auditée | *activity under review* | ce que l'on audite |
 | appétence pour le risque | *risk appetite* | le risque accepté pour réussir |
+| assertions | *assertions* | ce qu'un chiffre des comptes affirme |
 | assurance (services d') | *assurance services* | évaluer, puis conclure |
 | atteinte | *impairment* | menace sur l'indépendance ou l'objectivité |
 | autorité, rôle, responsabilités | *authority, role, responsibilities* | le contenu du mandat |
 | auto-évaluation des contrôles | *control self-assessment (CSA)* | par les équipes elles-mêmes |
 | carte d'assurance | *assurance map* | qui couvre quel risque |
+| cavalerie | *check kiting* | le même argent dans deux banques |
 | cause racine | *root cause* | la raison profonde d'un écart |
 | charte d'audit interne | *internal audit charter* | le mandat, par écrit |
 | communication de clôture | *closing communication, exit conference* | avant la communication finale |
@@ -36,19 +38,22 @@ Les termes français sont ceux de ce livre. Le programme officiel en français e
 | direction générale | *senior management* | les plus hauts dirigeants |
 | dossiers de travail | *workpapers* | la mémoire de la mission |
 | effet | *effect, consequence* | et alors ? |
+| écrémage | *skimming* | voler avant l'enregistrement |
 | esprit critique | *professional skepticism* | vérifier avant de croire |
 | Exigence Thématique | *Topical Requirement* | un minimum obligatoire par sujet |
 | importance | *significance* | le poids d'un constat |
+| limite supérieure | *upper limit* | le pire taux plausible, comparé au taux tolérable |
 | indicateur clé de performance | *key performance indicator (KPI)* | avec une cible |
 | limitation de périmètre | *scope limitation* | ce qui empêche de tout voir |
 | mandat d'audit interne | *internal audit mandate* | confié par le Conseil |
 | mesures de protection | *safeguards* | elles réduisent une atteinte |
 | méthodologies | *methodologies* | politiques, processus, procédures |
 | mission | *engagement* | un travail d'audit précis |
+| niveau de confiance | *confidence level* | la certitude voulue d'un échantillon |
 | non-conformité | *nonconformance* | une exigence non respectée |
 | objectifs de la mission | *engagement objectives* | ce qu'elle doit accomplir |
 
-### De P à U
+### De P à V
 
 | Français | Anglais | En deux mots |
 |----------|---------|--------------|
@@ -58,19 +63,23 @@ Les termes français sont ceux de ce livre. Le programme officiel en français e
 | preuve | *evidence* | pertinente, fiable, suffisante |
 | programme d'assurance et d'amélioration qualité | *quality assurance and improvement program (QAIP)* | l'audit de l'audit |
 | programme de travail | *engagement work program* | la recette de la mission |
+| rapprochement bancaire | *bank reconciliation* | les comptes face au relevé de la banque |
 | rapprochement à trois | *three-way match* | commande, réception, facture |
+| report de paiements | *lapping* | boucher un trou avec le client suivant |
 | réexécution | *reperformance* | refaire le contrôle |
 | responsable de l'audit interne | *chief audit executive (CAE)* | il répond de la fonction |
 | risque inhérent | *inherent risk* | sans action de la direction |
 | risque résiduel | *residual risk* | ce qui reste |
 | séparation des tâches | *segregation of duties* | autoriser, enregistrer, garder |
 | superviseur de mission | *engagement supervisor* | il guide et relit |
+| taux tolérable | *tolerable rate* | la part d'écarts que l'on accepte |
 | test de cheminement | *walk-through* | suivre une opération |
 | thème | *theme* | commun à plusieurs missions |
 | tierce partie | *third party* | un partenaire extérieur |
 | tolérance au risque | *risk tolerance* | l'écart acceptable |
 | ton donné par la direction | *tone at the top* | l'exemple vient d'en haut |
 | univers d'audit | *audit universe* | tout ce qui est auditable |
+| valeur actuelle nette (VAN) | *net present value (NPV)* | ce qu'un projet crée, en argent d'aujourd'hui |
 
 ### Les mots du programme français
 

@@ -29,7 +29,7 @@ L'outil de travail est la **matrice des risques et des contrôles** (*risk and c
 | Objectif de l'activité | Risque | Inhérent | Contrôle prévu | Bien conçu ? | Que faire ? |
 |---|---|---|---|---|---|
 | ne payer que ce qui est dû | facture payée deux fois | élevé | blocage sur le numéro exact | **non** | constat probable ; mesurer l'étendue |
-| acheter au juste prix | favoritisme | élevé | mise en concurrence au-dessus de 5 000 | oui | tester l'application, chercher les fractionnements |
+| acheter au juste prix | favoritisme | élevé | mise en concurrence au-dessus de 5 millions | oui | tester l'application, chercher les fractionnements |
 | recevoir ce qu'on a commandé | livraison incomplète | moyen | comptage à la réception | oui | tester un échantillon |
 
 ### Les risques qui traversent les murs
