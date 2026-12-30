@@ -141,16 +141,25 @@ export class VdomAssignedInterfacesError extends Error {
 export class VdomRegistry {
   private readonly contexts = new Map<string, VdomContext>();
   private readonly interfaceOwner = new Map<string, string>();
+  private savedLogsToCome = false;
 
   constructor(private readonly deps: VdomRegistryDeps) {
     this.create(ROOT_VDOM);
   }
 
   private logStoreOf(name: string): FirewallLogStore {
-    const store = new FirewallLogStore(name);
+    const store = new FirewallLogStore(name, () => this.savedLogsToCome);
     const relay = this.deps.onLogRecord;
     if (relay) store.addSink(relay);
     return store;
+  }
+
+  awaitSavedLogs(): void {
+    this.savedLogsToCome = true;
+  }
+
+  goOnFromSavedLogs(): void {
+    this.savedLogsToCome = false;
   }
 
   create(name: string): VdomContext {
