@@ -59,7 +59,7 @@ const instantText = (side: string, args: Record<string, string>): string =>
   [`${side}-time`, `${side}-first`, `${side}-second`, `${side}-year`]
     .map((key) => args[key]).join(' ');
 
-function renderChains(repo: KeyChainRepository, name: string | undefined): string {
+export function renderChains(repo: KeyChainRepository, name: string | undefined): string {
   const list = name ? [repo.getChain(name)].filter(Boolean) : repo.list();
   if (list.length === 0) return name ? '% Key chain not found' : 'No key chains configured.';
   const lines: string[] = [];

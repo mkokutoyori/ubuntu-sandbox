@@ -1,5 +1,7 @@
 import type { RIPVersions } from '../../../rip/RIPEngine';
 import type { RedistributedSource } from './redistribution';
+import type { ExternalSummary } from '../../../ospf/ExternalSummary';
+import type { OspfKeyRing } from '../../../ospf/types';
 import { EIGRP_EXTERNAL_AD, EIGRP_INTERNAL_AD, type EigrpDefaultRouteExchange, type EigrpSeedMetric } from '../../../eigrp/EIGRPEngine';
 
 export interface RoutedPrefix {
@@ -103,12 +105,36 @@ export interface OspfInterfaceSettings {
   readonly authenticationKey?: string;
   readonly retransmitIntervalSec?: number;
   readonly transmitDelaySec?: number;
+  readonly mtu?: number;
+  readonly mtuIgnore?: boolean;
+  readonly helloMultiplier?: number;
+  readonly withholdsLsas?: boolean;
+  readonly keyRing?: OspfKeyRing;
+  readonly staticNeighbors?: readonly string[];
+}
+
+export interface OspfVirtualLinkSettings {
+  readonly peer: string;
+  readonly helloIntervalSec?: number;
+  readonly deadIntervalSec?: number;
+  readonly retransmitIntervalSec?: number;
+  readonly transmitDelaySec?: number;
+  readonly authentication: string;
+  readonly authenticationKey?: string;
+  readonly md5Keys: OspfInterfaceSettings['md5Keys'];
+  readonly keyRing?: OspfKeyRing;
 }
 
 export interface OspfArea {
   readonly id: string;
   readonly type: string;
   readonly defaultCost?: number;
+  readonly nssa?: {
+    readonly noSummary: boolean; readonly redistributes: boolean; readonly originatesDefault?: { readonly metric?: number; readonly metricType?: 1 | 2 };
+  };
+  readonly ranges?: readonly (RoutedPrefix & { readonly advertise: boolean })[];
+  readonly virtualLinks?: readonly OspfVirtualLinkSettings[];
+  readonly prefixFilters?: { readonly in?: string; readonly out?: string };
 }
 
 export interface OspfRedistribution {
@@ -134,7 +160,8 @@ export interface OspfConfiguration {
   readonly passiveInterfaces: readonly string[];
   readonly defaultInformation: 'enable' | 'always' | 'disable';
   readonly defaultMetric: number;
-  readonly defaultRoute?: { readonly metric: number; readonly metricType: 1 | 2 };
+  readonly defaultRoute?: { readonly metric: number; readonly metricType: 1 | 2; readonly routeMap?: string };
+  readonly summaries?: readonly ExternalSummary[];
   readonly redistribute: readonly OspfRedistribution[];
   readonly distance?: { readonly intraArea?: number; readonly interArea?: number; readonly external?: number };
   readonly routerIdWaitsForRestart?: boolean;

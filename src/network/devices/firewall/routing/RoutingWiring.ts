@@ -70,6 +70,7 @@ export function createFirewallRouting(host: RoutingWiringHost): FirewallRouting 
     withdrawRoute: (source, network, mask) => { host.routes().withdrawLearned(source, network, mask); },
     removeRoutes: (source) => { host.routes().removeStaticsBySource(source); },
     resolvedMac: (ip, iface) => host.resolvedMac(ip, iface),
+    nextHopTowards: (ip) => host.routes().resolveNextHop(ip),
     tcp: () => host.tcp(),
     egressToward: host.egressToward === undefined ? undefined : (ip) => host.egressToward!(ip),
     listenBgp: (accept) => { host.listenBgp(accept); },
@@ -82,6 +83,7 @@ export function deliverToRoutingProtocol(
   routing: FirewallRouting, portName: string, packet: IPv4Packet,
 ): boolean {
   if (packet.protocol === IP_PROTO_OSPF) {
+    if (!routing.hears(packet)) return false;
     routing.receiveOspf(portName, packet.sourceIP.toString(), packet.payload as never);
     return true;
   }
