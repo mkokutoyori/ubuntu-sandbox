@@ -36,7 +36,7 @@ import { MESSAGES } from '@/i18n/messages';
 import type { EndHost, Router, Switch, SwitchportMode } from '@/network';
 import { Logger } from '@/network/core/Logger';
 import {
-  IPAddress, IPv6Address, MACAddress, resetCounters, SubnetMask, type ConnectionType, type DeviceType, type PortDuplex,
+  IPAddress, IPv6Address, MACAddress, resetWireCounters, SubnetMask, type ConnectionType, type DeviceType, type PortDuplex,
 } from '@/network/core/types';
 import { isDevicePlatformLoaded } from '@/network/devices/deviceBuilders';
 import { factoryUnitsOf, withUnitsLeftToTheRestoredDisk } from '@/network/devices/linux/systemd/RestoredBoot';
@@ -2039,7 +2039,7 @@ async function rebuiltTopology(json: TopologyExport): Promise<ImportResult> {
   const clock = saved === null || !startsAgain ? saved : Math.max(saved + USERSPACE_READY_MS, simulationNowMs());
   resumeSimulationClockAt(clock);
   resetDeviceCounters();
-  resetCounters();
+  resetWireCounters();
   resetForestRegistry();
   Logger.clear();
 
