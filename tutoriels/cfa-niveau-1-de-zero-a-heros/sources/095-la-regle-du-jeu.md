@@ -1,82 +1,122 @@
-## La règle du jeu
+## Le Code et les sept normes
 
-Théo ouvre le document et le referme aussitôt. « C'est court ! » Deux pages, en effet. Jeanne sourit : « La constitution aussi. Ce sont les commentaires qui sont longs. »
+Quand vous vous inscrivez à l'examen, vous acceptez de respecter un règlement. Vous le faites peut-être en cochant une case, comme pour les conditions d'utilisation d'un logiciel. Cette fois, il vaut la peine de lire : ce texte vous engage dès maintenant, et il rapporte des points.
 
-### Six engagements : le Code
+Nous allons en voir le plan. Les six chapitres suivants reprendront chaque règle avec des exemples. Ne cherchez donc pas à tout retenir à la première lecture.
 
-Le **Code d'éthique** (*Code of Ethics*) de CFA Institute compte six composantes. En substance, et avec mes mots, un membre ou un candidat doit :
+### Un texte en deux étages
 
-1. agir avec **intégrité**, compétence, sérieux et respect envers tous ;
-2. faire passer la **profession** et les **clients** avant lui-même ;
-3. juger avec **soin** et **indépendance** ;
-4. se conduire en professionnel, et **encourager les autres** à le faire ;
-5. défendre l'intégrité et la solidité des **marchés**, au bénéfice de la société ;
+Le chapitre précédent distinguait les principes et les règles de conduite. CFA Institute a suivi la même organisation :
+
+- le **Code d'éthique** (*Code of Ethics*) énonce six principes généraux ;
+- les **normes de conduite professionnelle** (*Standards of Professional Conduct*) donnent sept groupes de règles plus précises.
+
+### Les six principes du Code
+
+Voici le sens de chaque principe, avec mes propres mots. Un membre ou un candidat s'engage à :
+
+1. agir avec **intégrité**, compétence, sérieux et respect envers toutes les personnes qu'il rencontre dans son métier ;
+2. faire passer l'intégrité de la **profession** et l'intérêt des **clients** avant le sien ;
+3. exercer un jugement **soigneux et indépendant** ;
+4. se conduire en professionnel, et **encourager les autres** à faire de même ;
+5. défendre l'intégrité et la solidité des **marchés**, dans l'intérêt de la société ;
 6. entretenir sa **compétence**, et aider les autres à entretenir la leur.
 
-### Sept normes : les Standards
+Vous remarquerez que ces phrases ne permettent pas encore de trancher un cas. Peut-on accepter un stylo offert par un client ? Le Code ne le dit pas. C'est le rôle des normes.
 
-| | Norme | Sous-parties |
-|---|-------|--------------|
-| **I** | **Professionnalisme** | A loi ; B indépendance ; C présentation trompeuse ; D inconduite ; E compétence |
-| **II** | **Intégrité des marchés** | A information privilégiée ; B manipulation |
-| **III** | **Devoirs envers les clients** | A loyauté, prudence, soin ; B équité ; C adéquation ; D performances ; E confidentialité |
-| **IV** | **Devoirs envers l'employeur** | A loyauté ; B rémunérations supplémentaires ; C responsabilités du superviseur |
-| **V** | **Analyse et recommandations** | A diligence et base raisonnable ; B communication ; C archives |
-| **VI** | **Conflits d'intérêts** | A éviter ou révéler ; B priorité des transactions ; C commissions d'apport |
-| **VII** | **Membre ou candidat** | A conduite dans les programmes ; B usage du titre |
+### Les sept normes
 
-::: remember
-Ordre des loyautés : l'**intégrité des marchés**, puis les **clients**, puis l'**employeur**, puis **moi**. La plupart des questions se résolvent en se demandant qui est passé devant qui.
-:::
+Chacune répond à une question simple. Elle est désignée par un chiffre romain, et ses règles par une lettre. L'examen cite ces numéros.
 
-Ce tableau est à savoir **par cœur**, numéros compris. Une moyenne de deux par jour, et c'est fini en douze jours.
+| Norme | La question à laquelle elle répond | Les règles |
+|-------|------------------------------------|------------|
+| **I. Professionnalisme** | Suis-je honnête et compétent ? | A : connaître la loi ; B : indépendance et objectivité ; C : présentation trompeuse ; D : inconduite ; E : compétence |
+| **II. Intégrité des marchés** | Est-ce que je fausse le jeu pour les autres investisseurs ? | A : information privilégiée ; B : manipulation du marché |
+| **III. Devoirs envers les clients** | Est-ce que je sers bien ceux dont je gère l'argent ? | A : loyauté, prudence et soin ; B : équité ; C : adéquation ; D : présentation des performances ; E : confidentialité |
+| **IV. Devoirs envers l'employeur** | Suis-je loyal envers celui qui me paie ? | A : loyauté ; B : rémunérations supplémentaires ; C : responsabilités du superviseur |
+| **V. Analyse, recommandations et décisions** | Mon travail est-il sérieux et bien expliqué ? | A : diligence et base raisonnable ; B : communication ; C : conservation des documents |
+| **VI. Conflits d'intérêts** | Mon intérêt peut-il fausser mon jugement ? | A : éviter ou révéler les conflits ; B : priorité des transactions ; C : commissions d'apport |
+| **VII. Responsabilités de membre ou de candidat** | Est-ce que je respecte l'examen et le titre ? | A : conduite dans les programmes ; B : usage du titre |
+
+Vous devrez connaître ce tableau, mais inutile de l'apprendre aujourd'hui. Revenez-y après chaque chapitre : chaque ligne vous rappellera alors des situations concrètes.
 
 ::: info
-L'édition de 2024 a ajouté la norme **I(E) Compétence**, et renommé la **VI(A)** : on n'y demande plus seulement de *révéler* les conflits, mais d'abord de les **éviter**. Si vous révisez avec un vieux livre, vous ne verrez ni l'un ni l'autre.
+**Attention aux anciens livres.** L'édition entrée en vigueur en 2024 a ajouté la norme I(E) sur la compétence. Elle a aussi modifié la VI(A) : il fallait auparavant révéler ses conflits d'intérêts, il faut désormais d'abord chercher à les éviter.
 :::
 
-### Qui est concerné ?
+### Quand deux devoirs s'opposent
 
-Tous les **membres** de CFA Institute, titulaires du titre ou non, et tous les **candidats**. Donc **vous**, dès l'inscription. Même si vous êtes développeur dans une entreprise de jeux vidéo.
+Votre employeur vous demande de recommander un produit que vous savez mauvais pour vos clients. À qui devez-vous obéir ?
 
-### Et si l'on triche ?
+Les normes donnent un ordre de priorité :
 
-Le **programme de conduite professionnelle** (*Professional Conduct Program*, PCP) enquête. Une enquête peut naître :
+1. l'intégrité des marchés ;
+2. les clients ;
+3. l'employeur ;
+4. vous-même.
 
-- d'une **déclaration** du membre lui-même, dans le questionnaire annuel ;
-- d'une **plainte** écrite ;
-- de la **presse**, d'une décision de justice ou d'un régulateur ;
-- d'un **surveillant d'examen** ;
-- de l'**analyse** des copies ou de la surveillance des réseaux sociaux.
+Ici, les clients passent avant l'employeur : vous devez refuser. Cet ordre permet de résoudre beaucoup de questions. Demandez-vous qui est passé devant qui.
 
-L'enquêteur demande une explication, interroge, réunit des documents. Trois issues : **classement** sans suite, **lettre d'avertissement**, ou **sanction**.
+### Qui doit suivre ces règles ?
 
-Sanctions possibles : la **suspension** de l'adhésion ou du droit au titre, et leur **révocation**. Pour un candidat : suspension ou exclusion du programme. On peut accepter la sanction, ou la **contester** : un panel de membres, issus du comité disciplinaire (*Disciplinary Review Committee*), examine alors le dossier.
+Tous les **membres** de CFA Institute, et tous les **candidats** à l'examen. Le métier et l'employeur n'y changent rien. Un développeur de jeux vidéo inscrit au niveau I est tenu de les respecter, vous aussi.
 
-Notez ce que CFA Institute ne fait **pas** : ni amende, ni prison. Ce n'est pas un tribunal ; c'est une communauté qui choisit ses membres.
+Une société peut également décider de les adopter pour tous ses salariés. Mais ce sont les personnes, et non les entreprises, qui sont membres.
 
-### Comment lire une question d'éthique
+### Que se passe-t-il en cas de faute ?
 
-1. **Qui** est membre ou candidat ?
-2. Quel **acte** précis est décrit ?
-3. Quelle **norme** le vise ?
-4. A-t-il fait ce qu'il **fallait** (révéler, demander, vérifier) ?
-5. Le reste est du décor.
+CFA Institute fait respecter ses règles par son **programme de conduite professionnelle** (*Professional Conduct Program*, PCP). Suivons un dossier du début à la fin.
 
-Trois réflexes :
+**Une enquête s'ouvre.** L'information peut venir de cinq sources :
 
-- la bonne réponse n'est pas toujours la plus **sévère** : beaucoup de situations sont **conformes** ;
-- « tout le monde le fait » et « le chef l'a dit » n'excusent **rien** ;
-- l'**intention** ne suffit pas à excuser, sauf quand la norme contient un mot comme « sciemment » (*knowingly*).
+- le membre lui-même, qui remplit chaque année une déclaration sur sa conduite (il doit y signaler, par exemple, un procès ou une plainte d'un client) ;
+- une plainte écrite d'une autre personne ;
+- la presse ou une décision d'un tribunal ou d'un régulateur ;
+- le rapport d'un surveillant d'examen ;
+- l'analyse des copies ou des messages publiés sur les réseaux sociaux.
+
+**L'enquêteur demande des explications.** Il interroge la personne, celle qui s'est plainte, et réunit des documents.
+
+**Il conclut.** Trois issues sont possibles : le dossier est classé, la personne reçoit une lettre d'avertissement, ou une sanction lui est proposée.
+
+**La personne accepte ou conteste.** Si elle conteste la sanction, un groupe de membres, issu du comité disciplinaire (*Disciplinary Review Committee*), examine l'affaire et décide.
+
+Les sanctions possibles sont la **suspension** ou la **révocation** de l'adhésion et du droit d'utiliser le titre. Un candidat peut être suspendu ou exclu du programme.
+
+::: question
+**CFA Institute peut-il infliger une amende ou envoyer quelqu'un en prison ?**
+
+Non. C'est une association professionnelle, pas un tribunal. Elle peut seulement retirer ce qu'elle a donné : l'adhésion, le titre, l'accès à l'examen. Les amendes et la prison relèvent de la justice. Un même acte peut évidemment avoir les deux conséquences.
+:::
+
+### Lire une question d'éthique
+
+Les énoncés racontent une petite histoire, avec beaucoup de détails inutiles. Voici une façon de s'y retrouver :
+
+1. qui est membre ou candidat ?
+2. quel acte précis a-t-il fait ou oublié ?
+3. quelle norme parle de cet acte ?
+4. a-t-il fait ce qu'elle demandait : révéler, demander l'accord, vérifier ?
+
+Méfiez-vous de trois réflexes.
+
+**« La réponse la plus sévère doit être la bonne. »** C'est faux. Beaucoup de situations décrites sont parfaitement conformes.
+
+**« Tout le monde le fait » ou « son chef le lui a demandé ».** Ces phrases n'excusent rien. Elles sont placées là pour vous attirer.
+
+**« Il ne l'a pas fait exprès. »** Cela n'excuse pas en général. Il y a pourtant des exceptions : quelques normes contiennent le mot « sciemment » (*knowingly*), et la manipulation du marché suppose l'intention de tromper. Nous les signalerons.
 
 ### À l'examen
 
 {{drill:ch095}}
 
+Vous avez la carte du règlement. Entrons dans la première norme, la plus générale : elle demande d'être honnête et compétent. Vous verrez que ces deux mots cachent des cas moins évidents qu'on ne le croit.
+
 ::: summary
-- **Six** composantes du Code, **sept** normes.
-- Marchés > clients > employeur > soi.
-- Nouveautés de 2024 : I(E) **Compétence**, VI(A) **éviter** ou révéler.
-- PCP : déclaration, plainte, presse, surveillants, analyses. Issues : classement, avertissement, sanction.
-- Sanctions : jusqu'à la révocation du titre ou l'exclusion. Pas d'amende.
+- Le **Code** contient **six** principes ; les **normes** forment **sept** groupes de règles.
+- Ordre de priorité : intégrité des marchés, clients, employeur, soi-même.
+- Les règles s'appliquent à tous les membres et à tous les candidats, quel que soit leur métier.
+- Depuis 2024 : norme I(E) sur la **compétence**, et VI(A) demande d'**éviter** ou de révéler les conflits.
+- Une enquête peut venir d'une déclaration, d'une plainte, de la presse, d'un surveillant ou d'une analyse. Elle finit par un classement, un avertissement ou une sanction.
+- Sanctions : suspension ou révocation de l'adhésion, du titre ou de la candidature. Jamais d'amende.
 :::
