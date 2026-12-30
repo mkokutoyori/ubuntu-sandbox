@@ -1,0 +1,71 @@
+# F1
+Quel est le principal avantage d'une société de capitaux sur une entreprise individuelle ?
++ La responsabilité limitée des propriétaires | Chacun ne risque que sa mise, ce qui permet de lever beaucoup de capitaux.
+- L'absence d'impôt au niveau de l'entreprise | Elle paie au contraire son propre impôt, d'où une double imposition possible.
+- La confidentialité totale des comptes | Les obligations d'information y sont souvent plus fortes.
+
+# F1
+Une entreprise veut que ses actions existantes s'échangent en bourse, sans lever d'argent. Quelle voie lui convient ?
++ Une cotation directe | Aucune action nouvelle n'est vendue.
+- Une introduction avec émission d'actions | Elle sert justement à lever des fonds.
+- Un rachat à effet de levier | Il fait sortir une entreprise de la bourse.
+
+# F2
+Laquelle de ces parties prenantes préfère en général la politique la plus prudente ?
++ Les créanciers | Leur gain est plafonné : un succès éclatant ne leur rapporte rien de plus.
+- Les actionnaires | Ils profitent sans limite des succès.
+- Les dirigeants payés en options | Ils sont encouragés à prendre des risques.
+
+# F3
+Quel comité du conseil surveille la qualité des comptes et les relations avec le commissaire aux comptes ?
++ Le comité d'audit | Il est composé surtout d'administrateurs indépendants.
+- Le comité des nominations | Il cherche et propose les administrateurs.
+- Le comité des rémunérations | Il fixe la paie des dirigeants.
+
+# F4
+Un détaillant a 20 jours de stock, 5 jours de délai client et 45 jours de délai fournisseur. Que vaut son cycle de conversion ?
++ −20 jours | 20 + 5 − 45 : ses fournisseurs le financent.
+- 70 jours | Le délai fournisseur se retranche.
+- 30 jours | On a oublié d'ajouter les stocks et inversé le délai client.
+
+# F4
+Des clients se mettent à payer en retard. Comment s'appelle cet effet sur la liquidité ?
++ Un frein (*drag*) | Les entrées d'argent ralentissent.
+- Une ponction (*pull*) | Les sorties d'argent s'accélèrent.
+- Une source secondaire | C'est un moyen exceptionnel de trouver de l'argent.
+
+# F5
+Un projet coûte 1 000 et rapporte 400 par an pendant 3 ans. Quel est son IRR ?
++ {{= irr([-1000,400,400,400])*100 ; 1}} % | N = 3, PV = −1 000, PMT = 400, FV = 0, puis I/Y.
+- {{= 20 ; 1}} % | C'est le gain total rapporté à la mise, sans tenir compte du temps.
+- {{= 40 ; 1}} % | C'est le premier flux divisé par la mise.
+
+# F5
+Une entreprise a un EBIT de 90, un taux d'impôt de 30 % et un capital investi moyen de 700. Son WACC est de 10 %. Que dire ?
++ Elle détruit de la valeur, avec un ROIC de 9,0 %. | 90 × 0,70 ÷ 700, sous le coût du capital.
+- Elle crée de la valeur, avec un ROIC de 12,9 %. | On a oublié l'impôt.
+- Elle crée de la valeur, puisque son EBIT est positif. | Un bénéfice peut être insuffisant pour rémunérer le capital.
+
+# F5
+Le changement de signe multiple des flux d'un projet pose un problème à quelle méthode ?
++ L'IRR | Il peut alors avoir plusieurs valeurs, ou aucune.
+- La NPV | Elle se calcule sans difficulté pour toute suite de flux.
+- Le ROIC | Il se calcule sur les comptes de l'entreprise, pas sur un projet.
+
+# F6
+Une entreprise vaut 800 sans dette. Dans le monde de Modigliani et Miller avec un impôt de 25 %, elle emprunte 300 pour racheter ses actions. Que vaut-elle ?
++ 875 | 800 + 0,25 × 300.
+- 800 | C'est le résultat sans impôt.
+- 1 100 | La dette remplace des actions, elle ne s'ajoute pas à la valeur.
+
+# F6
+Le coût d'une entreprise sans dette est de 10 %, la dette coûte 6 %, et D/E vaut 0,5. Sans impôt, quel rendement exigent les actionnaires ?
++ {{= 12 ; 0}} % | 10 + (10 − 6) × 0,5.
+- {{= 10 ; 0}} % | Ce serait le cas sans dette.
+- {{= 8 ; 0}} % | Le risque des actionnaires augmente avec la dette : la prime s'ajoute.
+
+# F7
+Une compagnie aérienne change ses prix chaque heure selon le remplissage. Quelle stratégie est-ce ?
++ Un prix dynamique | Le prix suit la demande en temps réel.
+- Un prix par paliers | Il dépendrait du volume acheté ou de la version choisie.
+- Un prix de pénétration | Il est bas au lancement, pour gagner des parts de marché.

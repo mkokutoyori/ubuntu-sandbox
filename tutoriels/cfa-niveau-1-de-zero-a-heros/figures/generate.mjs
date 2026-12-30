@@ -103,6 +103,15 @@ const figures = {
       { x: 5, y: 6.2, label: 'ralentissement', dx: 6, dy: -7 }, { x: 7, y: 4.76, label: 'contraction', dx: -30, dy: 20 },
     ],
   }),
+  'structure-du-capital': curves({
+    width: 620, height: 240, x: [0, 10], y: [0, 10], xLabel: 'part de la dette', yLabel: 'valeur de l’entreprise',
+    lines: [
+      { points: line(0, 9.4, 1, () => 3.4), color: INK.grey, dashed: true, label: { x: 6.3, y: 2.6, text: 'MM sans impôt' } },
+      { points: line(0, 9.4, 1, (debt) => 3.4 + 0.6 * debt), color: INK.green, dashed: true, label: { x: 6.2, y: 8.6, text: 'MM avec impôt' } },
+      { points: line(0, 9.4, 120, (debt) => 3.4 + 0.6 * debt - 0.0085 * debt ** 3), color: INK.blue, label: { x: 7.6, y: 5.4, text: 'compromis' } },
+    ],
+    marks: [{ x: Math.sqrt(0.6 / 0.0255), label: 'structure optimale' }],
+  }),
 };
 
 for (const [name, svg] of Object.entries(figures)) writeFileSync(join(here, `${name}.svg`), svg);
