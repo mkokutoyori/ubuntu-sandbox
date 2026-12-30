@@ -234,6 +234,13 @@ export class CommandTable {
   private readonly privilegeOverrides = new Map<string, number>();
   private authorization: AuthorizationPort | null = null;
   private liveValues: LiveValuesPort | null = null;
+  private readonly settledAbbreviations = new Map<string, string>();
+
+  settleAbbreviations(settled: ReadonlyMap<string, string>): void {
+    for (const [typed, keyword] of settled) this.settledAbbreviations.set(typed, keyword);
+  }
+
+  settledKeywordFor(typed: string): string | undefined { return this.settledAbbreviations.get(typed.toLowerCase()); }
 
   declare(spec: CommandSpec): void {
     if (spec.path.length === 0) throw new EmptyCommandPathError(spec.id);
