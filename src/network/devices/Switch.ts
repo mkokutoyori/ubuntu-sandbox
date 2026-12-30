@@ -94,7 +94,7 @@ import { GlbpAgent } from '../glbp/GlbpAgent';
 import { FhrpRepository } from './inspection/config/FhrpRepository';
 import { UDP_PORT_GLBP } from '../glbp/types';
 import { IP_PROTO_UDP } from '../core/types';
-import type { UDPPacket, Dot1QTag } from '../core/types';
+import type { ARPEntry, UDPPacket, Dot1QTag } from '../core/types';
 import { makeVlanTag, TPID_S_TAG } from '../layers/link/vlan/VlanTag';
 import { VID_WILDCARD, VlanId } from '../layers/link/vlan/VlanId';
 import { isReservedBridgeAddress } from '../layers/link/vlan/ReservedAddresses';
@@ -612,8 +612,10 @@ export abstract class Switch extends Equipment {
       this.dhcpClientAgent.deliver(iface, pkt);
       return true;
     },
-    lookupArp: (ip) => this.arpTable.get(ip)?.mac ?? null,
-    forgetArp: (ip: string) => { this.arpTable.forgetDynamic(ip); },
+    lookupArp: (ip, vlan) => {
+      const entry = this.arpTable.get(ip);
+      return entry !== undefined && this.arpEntryServesSvi(entry, vlan) ? entry.mac : null;
+    },
     learnArp: (ip, mac, iface, vlan) => {
       const viaRoutedPort = this.svi.getSvi(vlan)?.routedPort !== undefined;
       this.arpTable.learn(ip, mac, iface, viaRoutedPort ? undefined : vlan);
@@ -1643,6 +1645,11 @@ export abstract class Switch extends Equipment {
     const pvlanTarget = this.resolvePvlanSviTarget(vlan);
     if (pvlanTarget !== vlan) return pvlanTarget;
     return this.subVlanToSuperVlan.get(vlan) ?? vlan;
+  }
+
+  private arpEntryServesSvi({ vlan: learnedOn }: ARPEntry, vlan: number): boolean {
+    return learnedOn === undefined || learnedOn === vlan
+      || this.resolvePvlanPrimary(learnedOn) === vlan || this.superVlanReaches(vlan, learnedOn);
   }
 
   private superVlanReaches(vlan: number, candidateAccessVlan: number): boolean {
