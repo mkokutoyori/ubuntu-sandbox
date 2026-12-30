@@ -1,14 +1,14 @@
-## L'équilibre de la balançoire
+## La duration : quand la hausse des taux m'arrange-t-elle ?
 
-Vous achetez une obligation. Le lendemain, les taux montent. Mauvaise nouvelle : son prix baisse. Bonne nouvelle : vos coupons seront replacés plus cher. Laquelle des deux l'emporte ? Cela dépend de **quand vous aurez besoin de l'argent**.
+Vous achetez une obligation. Le lendemain, les taux montent. Votre obligation perd de la valeur : mauvaise nouvelle. Mais vous pourrez replacer vos coupons à un taux plus élevé : bonne nouvelle.
 
-### Trois sources de gain
+Laquelle des deux l'emporte ? Tout dépend du moment où vous aurez besoin de l'argent. Si c'est l'an prochain, vous vendrez à perte. Si c'est dans longtemps, vous profiterez des nouveaux taux. Il doit donc exister, entre les deux, une durée pour laquelle les deux effets s'annulent. Cette durée porte un nom, et c'est l'outil le plus important du métier.
 
-1. les **coupons** et le principal ;
-2. les **intérêts sur les coupons** replacés ;
-3. un **gain ou une perte** si l'on vend avant la fin.
+### Faire l'expérience
 
-Obligation : 5 ans, coupon annuel de 6 %, achetée 100, donc rendement de 6 %. Juste après l'achat, les taux passent à 7 %, et y restent. Essayons trois horizons.
+Achetons 100 une obligation de 5 ans au coupon de 6 %. Son rendement est de 6 %. Juste après, les taux changent une fois et restent à leur nouveau niveau. Nous la gardons pendant un certain temps, notre **horizon**, en replaçant les coupons, puis nous vendons.
+
+Notre gain vient de trois sources : les coupons, les intérêts gagnés sur les coupons replacés, et la différence entre le prix de vente et le prix prévu. Le programme calcule notre rendement annuel pour plusieurs horizons.
 
 ```python
 def rendement(horizon, nouveau, coupon=6.0, annees=5, achat=100.0):
@@ -30,17 +30,19 @@ horizon   taux à 5 %   taux à 6 %   taux à 7 %
 5 an(s)       5.89%       6.00%       6.11%
 ```
 
-- **Horizon court** : la hausse des taux fait **mal**. On vend à perte. C'est le **risque de prix**.
-- **Horizon long** : la hausse fait **du bien**. On replace mieux. C'est la **baisse** qui fait mal : le **risque de réinvestissement**.
-- Entre les deux, un horizon où les effets **se compensent** à peu près : un peu plus de quatre ans.
+Lisez la première ligne. Avec un horizon d'un an, si les taux montent à 7 %, on gagne beaucoup moins que 6 % : on a vendu à perte. C'est le **risque de prix**.
 
-Ce point d'équilibre a un nom : la **duration de Macaulay** (*Macaulay duration*).
+Lisez la dernière. Avec un horizon de cinq ans, on ne vend pas, on est remboursé 100. La hausse des taux ne fait que du bien, puisque les coupons sont mieux replacés. C'est la **baisse** des taux qui fait mal. C'est le **risque de réinvestissement**.
 
-### La calculer
+Regardez enfin la ligne de quatre ans. Quel que soit le taux, on gagne presque 6 %. Les deux effets se compensent à peu près. L'équilibre exact se trouve un peu après quatre ans.
 
-C'est la date moyenne des flux, pondérée par leur **valeur actuelle**. Imaginez une balançoire : chaque flux est un enfant posé à sa date, avec son poids. Où mettre le pivot ?
+### Calculer le point d'équilibre
 
-| Date | Flux | Valeur à 6 % | Poids | Date × poids |
+Cette durée d'équilibre s'appelle la **duration de Macaulay** (*Macaulay duration*), du nom de l'économiste qui l'a proposée. On la calcule directement, sans passer par l'expérience.
+
+L'idée : l'obligation rend de l'argent à plusieurs dates, un peu chaque année et beaucoup la cinquième. En **moyenne**, au bout de combien de temps récupère-t-on son argent ? On fait la moyenne des dates, en donnant à chacune un poids : la part de la valeur totale qui arrive ce jour-là.
+
+| Date | On reçoit | Valeur actuelle à 6 % | Poids | Date × poids |
 |:---:|:---:|:---:|:---:|:---:|
 | 1 | 6 | 5,660 | 0,0566 | 0,0566 |
 | 2 | 6 | 5,340 | 0,0534 | 0,1068 |
@@ -49,33 +51,33 @@ C'est la date moyenne des flux, pondérée par leur **valeur actuelle**. Imagine
 | 5 | 106 | 79,209 | 0,7921 | 3,9605 |
 | | | **100** | **1** | **4,465** |
 
-4,47 ans. Le gros enfant est à cinq ans, les petits tirent un peu vers la gauche.
+Le résultat est de 4,47 ans, un peu plus de quatre ans, comme l'expérience le laissait prévoir.
 
-Cas à connaître :
+On peut se représenter une balançoire. Chaque paiement est un enfant assis à sa date. Le remboursement de la cinquième année est un gros enfant, les coupons sont de petits enfants. La duration est l'endroit où placer le pivot : tout près du gros, légèrement tiré vers les petits.
 
-- **zéro-coupon** : un seul enfant. Duration = échéance ;
-- **perpétuelle** : (1 + r) ÷ r. À 5 % : 21 ans, pour une obligation qui ne finit jamais ;
-- **taux variable** : le temps jusqu'à la prochaine révision, donc presque rien.
+Trois cas se retrouvent sans calcul.
 
-### L'écart de duration
+- Un **zéro-coupon** n'a qu'un seul enfant sur la balançoire. Sa duration est égale à son échéance.
+- Une obligation **perpétuelle** a une duration de (1 + r) ÷ r. Pour un taux de 5 % : 1,05 ÷ 0,05 = 21 ans. Elle ne finit jamais, mais les paiements très lointains ne pèsent presque rien.
+- Une obligation à **taux variable** a une duration égale au temps qui reste jusqu'au prochain changement de coupon, donc très courte.
+
+### Se servir de la duration
+
+On compare la duration à l'horizon de l'investisseur. La différence s'appelle l'**écart de duration** (*duration gap*) :
 
 $$ \text{écart} = \text{duration de Macaulay} - \text{horizon} $$
 
-| Écart | Risque dominant | On craint… |
-|:---:|-----------------|------------|
-| **positif** | prix | la **hausse** des taux |
-| **nul** | aucun, au premier ordre | rien |
-| **négatif** | réinvestissement | la **baisse** des taux |
+- **Écart positif** : l'obligation est trop longue pour vous. Vous devrez la vendre avant l'équilibre. Vous craignez une **hausse** des taux.
+- **Écart négatif** : elle est trop courte. Vous devrez replacer votre argent. Vous craignez une **baisse** des taux.
+- **Écart nul** : les deux risques se compensent.
 
-Un fonds de pension qui doit payer dans 15 ans, avec des obligations de duration 6, a un écart de −9. Il redoute la **baisse** des taux. Contre-intuitif, et souvent demandé.
+Une caisse de retraite doit verser une grosse somme dans 15 ans et possède des obligations de duration 6. Son écart est de 6 − 15 = −9. Elle redoute donc une **baisse** des taux. Cela surprend, puisque la baisse fait monter le prix de ses obligations. Mais elle devra replacer son argent pendant de longues années à un taux plus faible.
 
-::: remember
-Choisir des obligations dont la duration égale l'horizon s'appelle **immuniser** (*immunization*). Le résultat final ne dépend presque plus des taux.
-:::
+Choisir des obligations dont la duration est égale à l'horizon s'appelle **immuniser** son portefeuille (*immunization*). Le résultat ne dépend presque plus des taux, du moins pour un petit changement.
 
-::: warning
-Le gain en **capital** se mesure contre la trajectoire à rendement constant (*carrying value*), pas contre le prix d'achat. Une obligation achetée 90 et revendue 94, quand la trajectoire disait 95, a fait une **perte** en capital de 1 ; le reste est de l'intérêt.
-:::
+### Un piège de vocabulaire : gain ou intérêt ?
+
+Vous achetez une obligation 90 et la revendez 94. Avez-vous fait un gain en capital de 4 ? Pas forcément. Nous avons vu au chapitre 61 que le prix d'une obligation achetée sous le pair remonte naturellement vers 100. Cette hausse est une forme d'**intérêt**. Supposons que, sans changement de taux, elle aurait dû valoir 95 ce jour-là. Cette valeur prévue s'appelle la **valeur comptable** du titre (*carrying value*). Vous avez vendu 94 : vous avez donc subi une **perte** en capital de 1, et gagné 5 d'intérêt.
 
 ### À l'examen
 
@@ -124,10 +126,13 @@ Le gain en **capital** se mesure contre la trajectoire à rendement constant (*c
 **B** : Le premier coupon ramène la moyenne sous l'échéance.
 :::
 
+La duration nous dit **quel** risque nous menace. Il reste à savoir **combien** nous pouvons perdre. C'est à deux divisions d'ici.
+
 ::: summary
-- Gain = coupons + intérêts sur coupons + plus ou moins-value.
-- **Duration de Macaulay** : date moyenne pondérée par les valeurs actuelles.
-- Zéro-coupon : = échéance. Perpétuelle : (1 + r) ÷ r.
-- Écart = duration − horizon. Positif : la hausse fait mal. Négatif : la baisse fait mal.
-- Horizon = duration : immunisé contre un petit choc.
+- Gain = coupons + intérêts sur les coupons replacés + gain ou perte à la vente.
+- Horizon court : risque de **prix**. Horizon long : risque de **réinvestissement**.
+- **Duration de Macaulay** : date moyenne des flux, pondérée par leur valeur actuelle ; horizon où les deux effets se compensent.
+- Zéro-coupon : égale à l'échéance. Perpétuelle : (1 + r) ÷ r.
+- Écart = duration − horizon. Positif : on craint la hausse des taux. Négatif : la baisse. Nul : portefeuille immunisé.
+- Un gain en capital se mesure par rapport à la valeur prévue (*carrying value*).
 :::
