@@ -1,73 +1,72 @@
-## Comment gagne-t-on de l'argent, au juste ?
+## Le modèle économique : comment l'entreprise gagne-t-elle de l'argent ?
 
-Un café à 3 euros, un moteur de recherche gratuit, une imprimante à 40 euros dont l'encre coûte 60. Trois manières de gagner sa vie. Un **modèle économique** (*business model*) répond à une question simple, à laquelle les plans de cent pages oublient parfois de répondre : **qui paie, pour quoi, et pourquoi en reste-t-il ?**
+Un café coûte 3 euros. Un moteur de recherche est gratuit. Une imprimante coûte 40 euros, mais ses cartouches en coûtent 60. Dans le premier cas, vous voyez tout de suite comment le vendeur gagne sa vie. Dans le deuxième, vous n'êtes pas le client : ce sont les annonceurs qui paient. Dans le troisième, l'argent vient plus tard.
 
-### Les cinq questions
+La façon dont une entreprise gagne de l'argent s'appelle son **modèle économique** (*business model*). Un analyste qui ne la comprend pas peut calculer tous les ratios du monde sans rien voir venir. Ce chapitre donne les questions à poser et le vocabulaire correspondant.
 
-1. **Qui** ? Les clients visés, leurs segments. À des **entreprises** (*B2B*) ou à des **particuliers** (*B2C*) ?
-2. **Quoi** ? L'offre : produit ou service.
-3. **Où** ? Par quel **canal** (*channel*) : magasin, site, revendeur, vendeur ? En direct, ou par des intermédiaires ? Les deux à la fois, c'est l'**omnicanal**.
-4. **Combien** ? Le prix.
-5. **Comment** ? Les ressources, les partenaires, la chaîne de production.
+### Cinq questions simples
 
-La réponse à « pourquoi nous plutôt qu'un autre ? » est la **proposition de valeur** (*value proposition*). La façon dont l'entreprise s'organise pour la tenir est sa **chaîne de valeur** (*value chain*).
+Posons-les à Merisier.
 
-### Fixer un prix, un art
+**À qui vend-elle ?** À des particuliers, et depuis peu à des villes et à des sociétés de livraison. On distingue les ventes aux particuliers (*B2C*, *business to consumer*) et les ventes aux entreprises (*B2B*, *business to business*). Les seconds achètent plus à la fois, négocient davantage et changent moins souvent de fournisseur.
 
-- **Prix fondé sur la valeur** (*value-based*) : combien cela vaut-il pour le client ? Ou **fondé sur les coûts** (*cost-based*).
-- **Discrimination par les prix** (*price discrimination*) : des prix différents selon les clients.
-  - **par paliers** (*tiered*) : selon le volume ou la version ;
-  - **dynamique** (*dynamic*) : selon l'heure et la demande, comme les avions ;
-  - **aux enchères** (*auction*).
-- Pour des produits multiples :
-  - **offre groupée** (*bundling*) : le menu ;
-  - **rasoir et lames** (*razors-and-blades*) : le premier achat presque donné, les recharges chères ;
-  - **options en plus** (*add-on*) : le siège avec de la place pour les jambes.
-- Pour grandir vite :
-  - **prix de pénétration** (*penetration*) : bas au début, pour prendre le marché ;
-  - ***freemium*** : gratuit pour la plupart, payant pour quelques-uns ;
-  - **revenu caché** (*hidden revenue*) : gratuit pour vous, payé par la publicité.
-- Au lieu de vendre : **abonnement**, location, **licence**, **franchise**.
+**Que vend-elle ?** Des vélos, et de l'entretien. Un produit et un service.
 
-L'abonnement change tout pour l'analyste : le revenu devient prévisible, donc le risque plus faible, donc la dette supportable plus élevée.
+**Où le vend-elle ?** Dans ses magasins et sur son site. Le chemin entre l'entreprise et le client s'appelle le **canal** (*channel*). On peut vendre en direct ou passer par des revendeurs.
 
-### L'économie d'une unité
+**À quel prix ?** C'est un vaste sujet, auquel nous consacrons la section suivante.
 
-Les **unit economics** : que rapporte **un** client, **un** magasin, **un** vélo ?
+**Comment s'organise-t-elle ?** Elle dessine et assemble elle-même, mais achète les freins et les moteurs. L'ensemble des étapes qui mènent de l'acier au vélo livré s'appelle la **chaîne de valeur** (*value chain*).
 
-Merisier teste un abonnement d'entretien à 20 euros par mois. Il coûte 8 euros par mois à servir. Attirer un abonné coûte 150 euros en publicité. Chaque mois, 4 % des abonnés partent.
+Derrière ces réponses se trouve la question décisive : pourquoi un client choisirait-il Merisier plutôt qu'un autre ? La réponse est sa **proposition de valeur** (*value proposition*). Pour Merisier : un vélo solide, élégant, et que l'on peut faire réparer près de chez soi.
 
-- marge par mois : 20 − 8 = 12 euros ;
-- durée moyenne : 1 ÷ 0,04 = 25 mois ;
-- valeur d'un client (*lifetime value*) : 12 × 25 = **300 euros** ;
-- valeur ÷ coût d'acquisition : 300 ÷ 150 = **2** ;
-- récupération : 150 ÷ 12 = 12,5 mois.
+### Fixer un prix
 
-Rentable, mais fragile : si le départ passe à 8 %, la valeur tombe à 150, et l'on travaille pour rien. Un modèle qui perd de l'argent sur chaque client ne se rattrape **pas** sur le volume.
+La méthode la plus simple est de partir de ce que coûte le vélo et d'ajouter une marge : le prix est **fondé sur les coûts** (*cost-based*). Mais un client ne se soucie pas de vos coûts. On peut donc partir de ce que le vélo **vaut pour lui** (*value-based*). Un livreur qui gagne 2 000 euros par mois grâce à son vélo cargo acceptera de le payer cher.
 
-### Quelques familles
+Or tous les clients ne lui donnent pas la même valeur. Faire payer des prix différents selon les clients s'appelle la **discrimination par les prix** (*price discrimination*). Elle prend plusieurs formes : des versions simple, moyenne et haut de gamme (*tiered*, par paliers) ; un prix qui varie avec le moment et la demande, comme les billets d'avion (prix **dynamique**) ; des **enchères** (*auction*).
 
-- **Fabricant**, **distributeur**, **prestataire de services** : les classiques.
-- **Marque de distributeur** (*private label*) : fabriquer pour la marque d'un autre.
-- **Franchise** : prêter sa marque et sa méthode contre un pourcentage.
-- **Revendeur à valeur ajoutée** (*value added reseller*) : revendre, avec l'installation et le conseil.
-- **Place de marché** (*marketplace*) et **plateforme** : relier deux groupes, prendre une commission.
-- **Externalisation ouverte** (*crowdsourcing*) : les utilisateurs produisent eux-mêmes le contenu.
+Quand on vend plusieurs produits, on peut les combiner. Le menu du restaurant regroupe entrée, plat et dessert : c'est une **offre groupée** (*bundling*). L'imprimante vendue presque à perte pour vendre ensuite les cartouches est la stratégie du **rasoir et des lames** (*razors-and-blades*). La compagnie aérienne qui fait payer en plus le bagage et le choix du siège vend des **options** (*add-on*).
 
-L'**effet de réseau** (*network effect*) : chaque utilisateur nouveau rend le service plus utile aux autres. Une messagerie sans vos amis ne sert à rien. Il peut être **direct** (messagerie) ou **croisé** (*two-sided* : plus de chauffeurs attirent plus de passagers, et réciproquement). Il crée des positions très solides, et des guerres très coûteuses pour y arriver.
+Quand on veut grandir vite, on peut commencer très bas pour attirer du monde (**prix de pénétration**, *penetration*), offrir une version gratuite en espérant que quelques-uns passeront à la version payante (*freemium*), ou offrir le service et se faire payer par la publicité (**revenu caché**, *hidden revenue*). À l'inverse, un fabricant de téléphones très attendus peut commencer très haut, vendre aux plus pressés, puis baisser : c'est l'**écrémage** (*skimming*).
 
-### Modèle économique et financement
+On peut enfin ne pas vendre du tout, mais louer, proposer un **abonnement** ou accorder une **licence**. Pour un investisseur, l'abonnement est précieux : on connaît une grande partie des revenus de l'année prochaine.
 
-Un analyste relie toujours les deux :
+### Compter pour un seul client
 
-| Le modèle est… | Capital nécessaire | Dette supportable |
-|---|:---:|:---:|
-| jeune, incertain | grandit vite | presque aucune |
-| lourd en actifs (*capital-intensive*) | énorme | bonne, si les flux sont stables |
-| léger, par abonnement | faible | bonne |
-| cyclique | variable | prudence |
+Merisier teste un abonnement d'entretien à 20 euros par mois. Mille personnes s'inscrivent. Est-ce un succès ? Pour le savoir, oublions les mille et regardons **un seul** abonné.
 
-Et il cherche où le modèle peut casser : dépendance à un client, à un fournisseur, à une loi, à une technologie.
+Chaque mois, il paie 20 euros. Le mécanicien et les pièces coûtent 8 euros. Il rapporte donc 12 euros par mois. Combien de temps reste-t-il ? Chaque mois, 4 % des abonnés partent. En moyenne, un abonné reste donc 1 ÷ 0,04 = 25 mois. Au total, il rapportera 12 × 25 = **300 euros**. C'est la **valeur d'un client** sur toute la durée de la relation (*lifetime value*).
+
+Mais il a fallu le convaincre. En divisant le budget publicitaire par le nombre de nouveaux abonnés, on trouve 150 euros par abonné : c'est le **coût d'acquisition**. Chaque client rapporte donc deux fois ce qu'il a coûté, et il faut 150 ÷ 12 = 12,5 mois pour récupérer la mise.
+
+C'est rentable, mais fragile. Si 8 % des abonnés partaient chaque mois au lieu de 4, ils ne resteraient que 12,5 mois et ne rapporteraient que 150 euros. L'entreprise travaillerait pour rien.
+
+::: error
+« Nous perdons un peu sur chaque client, mais nous nous rattraperons sur le volume. » Si chaque client fait perdre 10 euros, mille clients en font perdre 10 000. Grandir ne règle le problème que si le coût par client baisse avec la taille.
+:::
+
+Ces calculs faits pour un client, un magasin ou un produit s'appellent les *unit economics*. Ils révèlent souvent ce que le total cache.
+
+### Quelques modèles que l'on rencontre souvent
+
+À côté des fabricants, distributeurs et prestataires de services, l'examen attend que vous reconnaissiez quelques modèles.
+
+- La **marque de distributeur** (*private label*) : fabriquer des vélos vendus sous le nom d'un supermarché.
+- La **franchise** : laisser un commerçant utiliser sa marque et ses méthodes contre un pourcentage de ses ventes.
+- Le **revendeur à valeur ajoutée** (*value added reseller*) : revendre du matériel en y ajoutant l'installation et le conseil.
+- La **place de marché** (*marketplace*) : mettre en relation des acheteurs et des vendeurs, et prendre une commission.
+- Le *crowdsourcing* : laisser les utilisateurs produire le contenu, comme dans une encyclopédie en ligne.
+
+Les places de marché et les réseaux ont une propriété particulière. Une messagerie que vous êtes seul à utiliser ne sert à rien. Chaque nouvel utilisateur la rend plus utile aux autres. On parle d'**effet de réseau** (*network effect*). Il peut être **croisé** : sur une application de transport, plus il y a de chauffeurs, plus les passagers viennent, et plus il y a de passagers, plus les chauffeurs viennent. Une entreprise qui y parvient devient très difficile à déloger. Beaucoup dépensent des fortunes pour y arriver et échouent.
+
+### Du modèle au financement
+
+Le modèle économique permet aussi de deviner comment l'entreprise peut se financer.
+
+Une jeune entreprise au modèle incertain ne peut presque pas emprunter : aucun banquier ne sait si elle existera encore dans trois ans. Elle vit de l'argent d'actionnaires. Une entreprise d'électricité a besoin de sommes énormes pour ses centrales, mais ses revenus sont stables : elle peut emprunter beaucoup. Un éditeur vendant des abonnements a peu de besoins et des revenus réguliers : il pourrait emprunter facilement. Un fabricant de vélos, dont les ventes suivent le cycle économique, doit rester prudent.
+
+Terminez toujours par cette question : **qu'est-ce qui pourrait casser ce modèle ?** Un seul client qui représente la moitié des ventes, un fournisseur irremplaçable, une loi en préparation, une technologie nouvelle. Pour Merisier, le point faible est l'approvisionnement en moteurs électriques, dans les mains de quelques fabricants.
 
 ### À l'examen
 
@@ -116,10 +115,12 @@ Et il cherche où le modèle peut casser : dépendance à un client, à un fourn
 **B** : Elle consiste à vendre plusieurs produits ensemble.
 :::
 
+Il est temps de réunir le comité et de décider du sort de l'usine.
+
 ::: summary
-- Modèle : qui, quoi, où (canal), combien, comment. **Proposition de valeur** + chaîne de valeur.
-- Prix : valeur ou coûts ; paliers, dynamique, enchères ; groupé, rasoir et lames, options ; pénétration, *freemium*, revenu caché.
-- *Unit economics* : marge par unité, valeur d'un client contre coût d'acquisition.
-- **Effet de réseau** : direct ou croisé.
-- Revenus récurrents → risque plus faible → plus de dette possible.
+- Modèle économique : à qui, quoi, où (canal), à quel prix, comment. **Proposition de valeur** : pourquoi nous.
+- Prix fondé sur les coûts ou sur la valeur. Paliers, dynamique, enchères ; offre groupée, rasoir et lames, options ; pénétration, écrémage, *freemium*, revenu caché.
+- Valeur d'un client = marge mensuelle ÷ taux de départ mensuel, à comparer au coût d'acquisition.
+- **Effet de réseau** : le service devient plus utile avec chaque utilisateur ; il peut être croisé.
+- Des revenus réguliers permettent davantage de dette.
 :::

@@ -1,84 +1,82 @@
-## Surveiller ceux qui commandent
+## La gouvernance : surveiller ceux qui dirigent
 
-Le nouveau directeur général de Merisier propose d'acheter un jet « pour visiter les fournisseurs ». L'argent est celui des actionnaires, le confort est le sien. Voilà tout le problème de la **gouvernance** en une phrase.
+Le nouveau directeur général de Merisier propose d'acheter un avion privé, « pour visiter les fournisseurs plus facilement ». L'avion sera payé avec l'argent des actionnaires. C'est lui qui voyagera dedans. Que faire ?
 
-### Le mandant et l'agent
+Le plus gênant, c'est que les actionnaires n'en sauront peut-être jamais rien. Ils ne sont pas dans les bureaux. L'ensemble des règles qui permettent de surveiller ceux qui dirigent s'appelle la **gouvernance**. Ce chapitre explique d'où vient le problème, puis quelles protections existent, et enfin ce qu'un investisseur doit regarder avant d'acheter.
 
-Quand une personne, le **mandant** (*principal*), confie une décision à une autre, l'**agent**, leurs intérêts ne coïncident jamais tout à fait. S'y ajoute une **asymétrie d'information** : l'agent en sait plus. Vous connaissez cela : l'utilisateur, et le script qui tourne avec ses droits.
+### Confier une décision à quelqu'un d'autre
 
-Les conflits classiques :
+Vous vendez votre appartement par une agence, payée à la commission. Un acheteur propose 5 000 euros de moins que le prix demandé. Pour vous, 5 000 euros comptent. Pour l'agent, cela ne change presque rien à sa commission, et il préfère conclure ce soir. Il vous conseille d'accepter. Il en sait plus que vous sur le marché, donc vous ne pouvez pas vraiment savoir s'il a raison.
 
-| Entre… | Le conflit |
-|--------|-----------|
-| **Actionnaires et dirigeants** | le confort, la taille pour la taille (*empire building*), la prudence excessive pour garder son poste |
-| **Actionnaires majoritaires et minoritaires** | la famille fait des affaires avec elle-même (*related-party transactions*), des actions à votes multiples lui donnent le contrôle |
-| **Actionnaires et créanciers** | trop de risque, trop de dividendes, trop de dettes nouvelles |
-| **Actionnaires et autres** | fermer une usine rentable parce qu'une autre l'est davantage |
+Tout y est. Une personne, le **mandant** (*principal*), confie une décision à une autre, l'**agent**. Leurs intérêts ne sont pas identiques, et l'agent est **mieux informé**. On parle de relation d'agence, et les difficultés qu'elle crée s'appellent les **conflits d'agence**.
 
-### Les garde-fous
+Dans une entreprise, on en rencontre plusieurs.
 
-**L'assemblée générale** (*annual general meeting*, AGM). Les actionnaires y élisent le conseil, approuvent les comptes. Les grandes décisions (fusion, statuts) demandent souvent une majorité renforcée, dans une assemblée **extraordinaire**.
+**Entre les actionnaires et les dirigeants.** Les dirigeants peuvent s'offrir du confort, racheter d'autres entreprises pour le plaisir d'en diriger une plus grande, ou au contraire refuser tout projet risqué pour ne pas perdre leur place.
 
-- Vote **par procuration** (*proxy voting*) : on donne sa voix à quelqu'un.
-- Vote **cumulatif** (*cumulative voting*) : pour élire 5 administrateurs, 100 actions donnent 500 voix, que l'on peut toutes mettre sur **un seul** nom. Les minoritaires peuvent ainsi obtenir un siège.
+**Entre gros et petits actionnaires.** Une famille qui contrôle l'entreprise peut lui faire acheter, trop cher, un terrain qui lui appartient. Les autres actionnaires en paient le prix. De telles affaires s'appellent des **transactions avec des parties liées** (*related-party transactions*).
 
-**Le conseil d'administration** (*board of directors*). Il choisit le directeur général, fixe sa paie, valide la stratégie, surveille. Une structure **moniste** (*one-tier*) réunit internes et externes. Une structure **dualiste** (*two-tier*) sépare un conseil de surveillance et un directoire.
+**Entre actionnaires et prêteurs.** Nous l'avons vu au chapitre précédent : les premiers peuvent souhaiter plus de risque, plus de dividendes ou plus de dettes que les seconds ne le voudraient.
 
-Les **administrateurs indépendants** n'ont aucun lien important avec l'entreprise. On les met en majorité dans les comités :
+### Les actionnaires votent
 
-- **audit** (*audit committee*) : comptes, auditeur, contrôle interne ;
-- **nominations** (*nominating*) ;
-- **rémunérations** (*compensation*).
+La première protection est le vote. Une fois par an, les actionnaires se réunissent en **assemblée générale** (*annual general meeting*, AGM). Ils approuvent les comptes et élisent leurs représentants. Pour une décision grave, comme une fusion, une assemblée **extraordinaire** peut être convoquée, avec souvent une majorité plus forte que la moitié des voix. Un actionnaire qui ne peut pas venir donne sa voix à quelqu'un : c'est le vote **par procuration** (*proxy voting*).
 
-Élire les administrateurs par tiers, chaque année (*staggered board*), donne de la stabilité… et rend un changement de direction très lent.
+Une action donne en général une voix. Dans ce cas, un petit actionnaire a-t-il la moindre influence ? Prenons une société de 1 000 actions, qui doit élire cinq représentants. Un groupe minoritaire possède 200 actions.
 
-**La rémunération.** Des actions alignent les intérêts. Des **options**, beaucoup moins : elles paient les hausses sans punir les baisses, donc elles poussent au risque. D'où des objectifs sur plusieurs années, et des clauses de **restitution** (*clawback*).
+*Avec le vote habituel*, on vote pour chaque siège séparément. À chaque fois, le groupe a 200 voix contre 800. Il perd cinq fois.
 
-**Les actionnaires activistes** (*activist shareholders*) : ils achètent quelques pour cent, puis écrivent des lettres publiques et demandent un vote. Et si l'entreprise va vraiment mal, une **offre publique hostile** (*hostile takeover*) menace la direction : elle est la meilleure des motivations.
+*Avec le vote cumulatif* (*cumulative voting*), chaque action donne autant de voix qu'il y a de sièges, et l'on peut toutes les mettre sur la même personne. Le groupe dispose de 200 × 5 = 1 000 voix pour sa candidate. La majorité en a 800 × 5 = 4 000. Pour l'empêcher d'être élue, elle devrait donner plus de 1 000 voix à chacun de ses cinq candidats, donc plus de 5 000 en tout. Elle ne les a pas. La minorité obtient un siège, et quelqu'un peut désormais poser des questions de l'intérieur.
 
-**Côté créanciers** : le contrat (*indenture*), les clauses, les garanties, et un comité de créanciers en cas de faillite.
+### Le conseil d'administration
 
-**Côté salariés, clients, État** : le droit du travail, les syndicats, les contrats, la réglementation, la presse et les réseaux sociaux.
+Les personnes élues forment le **conseil d'administration** (*board of directors*). Il nomme le directeur général, fixe sa rémunération, approuve les grandes décisions et surveille l'ensemble. C'est lui qui aurait à se prononcer sur l'avion. Dans certains pays, il est coupé en deux : un conseil de surveillance qui contrôle, et un directoire qui dirige.
 
-### Le vote cumulatif, calcul en main
+Un conseil composé des amis du directeur ne surveille personne. On demande donc que beaucoup de membres soient **indépendants**, c'est-à-dire sans lien important avec l'entreprise ou ses dirigeants. Ils travaillent en petits groupes sur les sujets les plus sensibles :
 
-Une société a 1 000 actions et 5 sièges à pourvoir. Un groupe minoritaire en possède 200.
+- le comité d'**audit** (*audit committee*), pour les comptes et les relations avec l'auditeur ;
+- le comité des **nominations** (*nominating* committee), pour choisir les dirigeants et les membres du conseil ;
+- le comité des **rémunérations** (*compensation* committee), pour décider combien ils sont payés.
 
-- **Vote classique** : chaque siège se joue séparément. Le groupe a 200 voix contre 800, cinq fois de suite. Il perd cinq fois.
-- **Vote cumulatif** : il dispose de 200 × 5 = 1 000 voix, et les pose toutes sur **une** candidate. La majorité a 800 × 5 = 4 000 voix. Pour remporter les cinq sièges, elle devrait donner plus de 1 000 voix à chacun de ses cinq candidats, donc plus de 5 000 en tout. Elle ne les a pas.
+Dans certaines entreprises, on ne remplace qu'un tiers du conseil chaque année (*staggered board*, conseil échelonné). Cela assure une continuité. Mais des actionnaires mécontents mettront au moins deux ans pour obtenir la majorité.
 
-La minorité obtient un siège. Un seul, mais quelqu'un lit désormais les dossiers du conseil et pose des questions.
+### Payer les dirigeants pour qu'ils pensent comme les actionnaires
 
-### Quand personne ne surveille
+Une autre idée consiste à rapprocher les intérêts. Si le directeur possède beaucoup d'actions de Merisier, un gaspillage lui coûte aussi.
 
-Risques d'une mauvaise gouvernance :
+Faut-il lui donner des actions ou des options ? La différence est importante. Celui qui détient une **action** gagne quand le cours monte et perd quand il baisse. Celui qui détient une **option** gagne quand le cours monte, mais ne perd rien quand il baisse : il ne l'utilise pas, c'est tout. Trop d'options encouragent donc les paris dangereux. C'est la situation de l'actionnaire endetté du chapitre précédent.
 
-- **opérationnels** : contrôle faible, fraude, mauvaises décisions ;
-- **juridiques et de réputation** : procès, amendes, boycott ;
-- **financiers** : dette plus chère, défaut, faillite.
+Les entreprises prudentes fixent donc des objectifs sur plusieurs années. Elles prévoient aussi une clause de **restitution** (*clawback*), qui permet de reprendre une prime si l'on découvre plus tard que les résultats étaient faux.
 
-Bénéfices d'une bonne : moins de pertes, des décisions meilleures, un **coût du capital plus bas** et une valeur plus haute. Une bonne gouvernance est une bonne journalisation : personne ne la remarque, jusqu'au jour où elle manque.
+### La pression de l'extérieur
+
+Si le conseil ne fait pas son travail, d'autres peuvent s'en charger. Des **actionnaires activistes** (*activist shareholders*) achètent quelques pour cent du capital, critiquent publiquement la direction et demandent un vote. Un concurrent peut aussi proposer directement aux actionnaires de racheter leurs actions, contre l'avis des dirigeants : c'est une **offre publique hostile** (*hostile takeover*). Les dirigeants savent qu'ils perdraient leur poste, ce qui les incite à bien gérer.
+
+Les autres parties prenantes ont leurs propres protections. Les prêteurs ont leur contrat, avec ses clauses et ses garanties, et forment un comité en cas de faillite. Les salariés ont le droit du travail et les syndicats. Les clients et l'État ont la loi, et la presse joue aussi son rôle.
+
+### Pourquoi un investisseur s'y intéresse
+
+Une mauvaise gouvernance coûte cher : fraudes, décisions absurdes, procès, amendes, et finalement des prêteurs plus méfiants qui exigent un taux plus élevé. À l'inverse, une entreprise bien surveillée inspire confiance. Elle se finance à meilleur compte, ce qui augmente sa valeur.
 
 ::: question
-Que regarde un analyste, concrètement ?
+Concrètement, que faut-il regarder ?
 :::
 
-- La **structure du capital** : qui possède quoi, et combien de **votes** par action ?
-- Le **conseil** : combien d'indépendants, quelles compétences, quelle ancienneté ?
-- La **paie** : liée à quoi, et visible ?
-- Les **transactions** avec des proches.
-- La composition de l'actionnariat : investisseurs de long terme, ou de passage ?
+Cinq choses, que l'on trouve dans le rapport annuel : qui possède l'entreprise, et combien de voix donne chaque action ; combien de membres du conseil sont réellement indépendants, et s'ils connaissent le métier ; de quoi dépend la rémunération des dirigeants ; s'il existe des affaires avec leurs proches ; et si les actionnaires sont là pour longtemps.
 
-Chez Merisier, les sœurs détiennent 35 % des actions, mais les leurs portent deux voix. Sur 10 millions d'actions, cela fait 3,5 × 2 = 7 millions de voix pour elles et 6,5 pour tous les autres : elles ont 7 ÷ 13,5 = **{{= 7/13.5*100 ; 0}} %** des votes. Un tiers du risque, tout le pouvoir. Le conseil a deux indépendants sur sept. Jeanne Albarède entoure ce chiffre en rouge.
+Faisons l'exercice pour Merisier. Les sœurs possèdent 35 % des actions, soit 3,5 millions. Mais leurs actions donnent **deux voix** chacune, donc 7 millions de voix. Les autres actionnaires ont 6,5 millions d'actions à une voix. Les sœurs détiennent donc 7 ÷ (7 + 6,5) = **{{= 7/13.5*100 ; 0}} % des votes** avec à peine plus d'un tiers du capital. Personne ne peut s'opposer à elles. Et deux membres du conseil sur sept seulement sont indépendants. Ce n'est pas une raison pour fuir, mais c'est un risque à garder en tête : tout dépend de leur honnêteté et de leur compétence.
 
 ### À l'examen
 
 {{drill:ch041}}
 
+Supposons que la direction soit honnête et compétente. Elle a encore trois problèmes d'argent à régler. Le premier est le plus urgent : avoir de quoi payer les factures de ce mois-ci.
+
 ::: summary
-- **Mandant** : actionnaire. **Agent** : dirigeant. Problème : intérêts différents et information inégale.
-- Majoritaires contre minoritaires : votes multiples, transactions avec des proches.
-- Garde-fous : assemblée, conseil et ses comités (audit, nominations, rémunérations), paie, activistes, offre hostile.
-- Vote **cumulatif** : il aide les minoritaires. Conseil **échelonné** : il freine le changement.
-- Bonne gouvernance → coût du capital plus bas.
+- **Mandant** (actionnaire) et **agent** (dirigeant) : des intérêts différents, une information inégale.
+- Conflits : actionnaires et dirigeants, majoritaires et minoritaires, actionnaires et prêteurs.
+- Protections : assemblée générale, conseil et ses comités (audit, nominations, rémunérations), rémunération bien conçue, activistes, menace d'une offre hostile.
+- Vote **cumulatif** : favorable aux minoritaires. Conseil **échelonné** : ralentit les changements.
+- Trop d'**options** poussent à prendre trop de risques.
+- Une bonne gouvernance réduit le coût du capital.
 :::

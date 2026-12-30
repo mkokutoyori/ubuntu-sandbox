@@ -351,7 +351,7 @@ L'examen est en anglais. Chaque ligne renvoie au **premier** chapitre où la not
 | *open-end* | fonds ouvert | 89 | *out of the money* | hors de la monnaie | 76 |
 | *operating income* | résultat opérationnel | 27 | *over-the-counter* | de gré à gré | 48 |
 | *operating lease* | location simple | 34 | *over time* | revenu reconnu à l'avancement | 27 |
-| *operating leverage* | levier opérationnel | 55 | *overcollateralization* | surdimensionnement des garanties | 69 |
+| *operating leverage* | levier opérationnel | 44 | *overcollateralization* | surdimensionnement des garanties | 69 |
 | *operating margin* | marge opérationnelle | 27 | *overconfidence* | excès de confiance | 38 |
 | *opportunity cost* | coût d'opportunité | 4 | *overfitting* | surapprentissage | 16 |
 | *option-adjusted spread* | écart ajusté de l'option (OAS) | 62 | | | |

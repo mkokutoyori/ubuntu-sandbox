@@ -1,59 +1,57 @@
-## Combien coûte l'argent ?
+## Le coût du capital : combien coûte l'argent de l'entreprise ?
 
-« 9 % », disait le dossier de l'usine. D'où sort ce nombre ? Merisier paie sa banque 6 %. Mais ses actionnaires ? Ils ne réclament rien par écrit. Leur argent n'est pas gratuit pour autant : s'ils n'espèrent pas assez, ils vendent.
+Merisier paie 6 % d'intérêts à sa banque. À ses actionnaires, elle ne promet rien. Leur argent est-il donc gratuit ? Certains dirigeants raisonnent ainsi, et ils ont tort. Un actionnaire a acheté ses actions en espérant un certain rendement. S'il pense qu'il ne l'obtiendra pas, il vend, le cours baisse, et plus personne ne voudra financer l'entreprise.
 
-### Une moyenne pondérée, encore
+L'argent des actionnaires a donc un prix, même s'il n'est écrit nulle part. Ce chapitre montre comment combiner le prix de la dette et celui des actions pour obtenir le taux dont nous avions besoin au chapitre précédent. Il pose ensuite une question naturelle : si la dette est moins chère, pourquoi ne pas tout emprunter ?
 
-Le **coût moyen pondéré du capital** (*weighted average cost of capital*, WACC) :
+### Faire la moyenne des deux
 
-$$ WACC = w_d\,r_d(1-t) + w_p\,r_p + w_e\,r_e $$
-
-- w : les poids de la dette, des actions de préférence et des actions, en valeur de **marché** ;
-- r~d~ : le coût de la dette, **après impôt** ;
-- r~e~ : le rendement exigé par les actionnaires.
+Une entreprise est financée à moitié par de l'argent qui coûte 4 % et à moitié par de l'argent qui coûte 10 %. En moyenne, il lui coûte 7 %. Le **coût moyen pondéré du capital** (*weighted average cost of capital*, WACC) est cette moyenne, qui tient compte de la part de chaque source. Calculons celui de Merisier.
 
 {{let we = 240/320}}
 {{let wd = 80/320}}
 {{let wacc = wd*0.06*0.75+we*0.095}}
-Pour Merisier :
+**Étape 1 : les parts.** Combien vaut l'argent de chacun ? Les actions valent 10 millions × 24 = 240 millions d'euros. La dette est de 80 millions. Total : 320. Les actions représentent **{{= we*100 ; 0}} %** et la dette **{{= wd*100 ; 0}} %**. On prend bien la valeur **de marché** des actions, 240, et non les 69 millions du bilan : ce que les actionnaires ont en jeu aujourd'hui, c'est ce qu'ils obtiendraient en vendant.
 
-- capitalisation : 10 millions × 24 = 240. Dette : 80. Total : 320. Poids : **{{= we*100 ; 0}} %** et **{{= wd*100 ; 0}} %** ;
-- dette à 6 %, soit 6 × 0,75 = **{{= 4.5 ; 1}} %** après impôt ;
-- actions : le CAPM du chapitre 15 donnait **{{= 9.5 ; 1}} %**.
+**Étape 2 : le coût de la dette.** La banque demande 6 %. Mais les intérêts réduisent le bénéfice imposable. Pour 100 euros d'intérêts versés, Merisier paie 25 euros d'impôt en moins. La dette ne lui coûte donc réellement que 6 × (1 − 0,25) = **{{= 4.5 ; 1}} %**.
 
-WACC = 0,25 × 4,5 + 0,75 × 9,5 = **{{= wacc*100 ; 2}} %**.
+**Étape 3 : le coût des actions.** Au chapitre 15, le modèle CAPM nous a donné le rendement que l'on doit exiger pour le risque de Merisier : 3 % sans risque, plus 1,3 fois la prime de 5 %, soit **{{= 9.5 ; 1}} %**.
+
+**Étape 4 : la moyenne.** 0,25 × 4,5 + 0,75 × 9,5 = **{{= wacc*100 ; 2}} %**.
+
+En général, on écrit :
+
+$$ WACC = w_d\,r_d(1-t) + w_p\,r_p + w_e\,r_e $$
+
+Les w (*weights*) sont les parts : d pour la dette, p pour les éventuelles actions de préférence, e pour les actions ordinaires (*equity*). Les r sont leurs coûts, et t le taux d'impôt. Notez que les actions de préférence n'ont pas de facteur (1 − t) : leurs dividendes ne réduisent pas l'impôt.
+
+Nous pouvons répondre à la question laissée en suspens. Le ROIC de Merisier était de {{= b.ebit*0.75/140.5*100 ; 1}} %. Son argent lui coûte {{= wacc*100 ; 1}} %. Elle rapporte donc nettement plus qu'il ne coûte : elle **crée de la valeur**.
 
 ::: question
-Pourquoi le dossier disait-il 9 %, alors ?
+Le dossier de l'usine utilisait 9 %. Pourquoi pas {{= wacc*100 ; 2}} % ?
 :::
 
-Parce que le vélo cargo est un marché neuf, plus risqué que le reste de l'entreprise. Le WACC de l'entreprise ne convient qu'à un projet **aussi risqué qu'elle**. On ajoute ou l'on retire une prime selon le projet.
+Parce que ce taux correspond au risque **moyen** de Merisier. Le vélo cargo est un produit nouveau, plus incertain que ses vélos habituels. On ajoute donc une petite prime. À l'inverse, pour remplacer une vieille machine, un taux plus bas conviendrait. Chaque projet doit être jugé selon **son propre** risque.
 
-Et la question du chapitre 43 ? ROIC de {{= b.ebit*0.75/140.5*100 ; 1}} %, WACC de {{= wacc*100 ; 1}} %. Avec cinq points d'écart, Merisier **crée** de la valeur.
+### Pourquoi certaines entreprises paient-elles plus cher ?
 
-::: warning
-Trois pièges : prendre les valeurs **comptables** au lieu des valeurs de marché ; oublier l'économie d'impôt sur la dette ; l'appliquer aux dividendes de préférence, qui n'en ont **pas**.
-:::
+Une partie de l'explication est la même pour toutes : le niveau général des taux, l'humeur des marchés, les impôts. Le reste dépend de l'entreprise. Un éditeur dont les clients paient un abonnement chaque mois a des revenus réguliers. Un studio de jeux vidéo qui vit d'un succès tous les trois ans, non. Le premier peut emprunter beaucoup et à bon prix.
 
-### Qu'est-ce qui fait monter le coût ?
+Il faut aussi regarder les **coûts fixes**, dont nous avons vu l'effet au chapitre 38. Une entreprise vend pour 100, avec 30 de coûts variables et 60 de coûts fixes. Elle gagne 10. Si ses ventes baissent de 10 %, elles tombent à 90, les coûts variables à 27, et les coûts fixes restent à 60 : elle ne gagne plus que 3. Une baisse de 10 % des ventes a réduit le bénéfice de 70 %. On parle de **levier opérationnel** (*operating leverage*). Les intérêts de la dette sont eux aussi une charge fixe et ajoutent un second effet, le **levier financier**. Une entreprise qui cumule les deux est très risquée. Les prêteurs regardent enfin la qualité des biens que l'on peut leur donner en garantie.
 
-- **Le monde extérieur** : le niveau des taux, les primes de risque, l'état des marchés, la réglementation, l'impôt.
-- **L'entreprise** : la stabilité de ses ventes, le poids de ses **coûts fixes** (levier opérationnel), le poids de sa **dette** (levier financier), la qualité de ses **garanties**, sa taille.
+### Et si l'on empruntait presque tout ?
 
-Un logiciel par abonnement, aux revenus réguliers, supporte beaucoup de dette. Un studio de jeux vidéo qui vit d'un succès tous les trois ans, non.
+La dette coûte 4,5 %, les actions 9,5 %. En remplaçant des actions par de la dette, on devrait faire baisser la moyenne. En 1958, les économistes Franco Modigliani et Merton Miller ont montré que ce raisonnement oublie quelque chose.
 
-### Modigliani et Miller, ou la pizza
+Commençons, comme eux, par un monde simplifié : ni impôt, ni faillite, ni frais, et tout le monde emprunte au même taux.
 
-La dette coûte 4,5 %, les actions 9,5 %. Empruntons donc 90 % ! Non ? En 1958, deux économistes ont répondu par une démonstration d'une grande élégance.
+Dans ce monde, l'usine produit la même quantité de vélos, qu'elle soit financée par des actions ou par de la dette. Le financement décide seulement comment **partager** le bénéfice entre prêteurs et actionnaires. Couper une pizza autrement ne donne pas plus de pizza. C'est leur **première proposition** : la valeur de l'entreprise ne dépend pas de la façon dont elle est financée. On l'écrit V~L~ = V~U~, où L signifie « avec dette » (*levered*) et U « sans dette » (*unlevered*).
 
-**Monde sans impôt, sans faillite, sans frais, où tout le monde emprunte au même taux :**
-
-- **Proposition I** : la valeur de l'entreprise **ne dépend pas** de son financement. V~L~ = V~U~. (*L* : avec dette, *U* : sans.) Couper une pizza en six ou en huit ne change pas la quantité de pizza.
-- **Proposition II** : plus on s'endette, plus les actionnaires prennent de risque, et plus ils exigent :
+Mais alors, où passe l'avantage de la dette bon marché ? Quand l'entreprise s'endette, elle doit payer les intérêts quoi qu'il arrive. Le bénéfice des actionnaires devient plus incertain, donc ils **exigent davantage**. C'est leur **seconde proposition** :
 
 $$ r_e = r_0 + (r_0 - r_d)\frac{D}{E} $$
 
-r~0~ est le coût d'une entreprise sans dette. La dette bon marché est **exactement** compensée par des actions plus chères. Le WACC ne bouge pas.
+r~e~ est ce qu'exigent les actionnaires, r~0~ ce qu'ils exigeraient sans dette, r~d~ le taux de la dette, D la dette et E la valeur des actions. Plus D augmente par rapport à E, plus r~e~ monte. Vérifions que cela compense exactement.
 
 ```python
 r0, rd = 0.10, 0.05
@@ -66,38 +64,48 @@ for dette in (0, 20, 40, 60, 80):
 
 {{output}}
 
-**Avec l'impôt**, l'État subventionne la dette, car les intérêts sont déductibles :
+On utilise de plus en plus de dette à 5 %, mais les actionnaires réclament de plus en plus. La moyenne reste à 10 %.
+
+### Revenir au monde réel, en deux étapes
+
+**Ajoutons l'impôt.** Les intérêts réduisent l'impôt, les dividendes non. En s'endettant, l'entreprise laisse donc moins d'argent à l'État et davantage à ses financeurs. La pizza est toujours la même, mais la part de l'État rétrécit. La valeur devient :
 
 $$ V_L = V_U + t\,D $$
 
-La valeur monte avec chaque euro de dette. Merisier : 0,25 × 80 = **{{= 20 ; 0}} M€** d'avantage fiscal. À ce compte, l'optimum serait 100 % de dette. Absurde, donc il manque quelque chose.
+Pour Merisier, 0,25 × 80 = **{{= 20 ; 0}} millions d'euros** de valeur en plus grâce à la dette. À ce compte, il faudrait emprunter le plus possible. Personne ne le fait. Il manque donc encore un élément.
 
-**Avec la faillite.** Trop de dettes, et des coûts apparaissent : avocats, clients qui fuient, fournisseurs qui exigent du comptant, bons ingénieurs qui partent. Ce sont les **coûts de détresse financière** (*costs of financial distress*).
+**Ajoutons le risque de faillite.** Une entreprise très endettée inquiète. Les fournisseurs exigent d'être payés comptant, les clients craignent pour leur garantie, les meilleurs ingénieurs partent, les avocats coûtent cher. Ces **coûts de détresse financière** (*costs of financial distress*) apparaissent bien avant la faillite. Il faut les retirer :
 
 $$ V_L = V_U + tD - PV(\text{coûts de détresse}) $$
 
-C'est la théorie du **compromis statique** (*static trade-off*). La valeur monte, atteint un sommet, puis redescend. Le sommet est la structure **optimale** : WACC le plus bas, valeur la plus haute.
+PV (*present value*) désigne leur valeur actuelle. Avec un peu de dette, l'avantage fiscal domine et la valeur monte. Avec trop de dette, les coûts de détresse l'emportent et elle redescend. Il existe un niveau d'endettement **optimal**, là où la valeur est la plus haute et le WACC le plus bas. C'est la théorie du **compromis statique** (*static trade-off*).
 
-<figure><img src="figures/structure-du-capital.svg" alt="La valeur de l'entreprise selon son endettement"/><figcaption>L'avantage fiscal pousse vers le haut, le risque de faillite tire vers le bas</figcaption></figure>
+<figure><img src="figures/structure-du-capital.svg" alt="La valeur de l'entreprise selon son endettement"/><figcaption>L'avantage fiscal fait d'abord monter la valeur. Au-delà d'un certain endettement, le risque de faillite la fait redescendre.</figcaption></figure>
 
-### Dans la vraie vie
+### Ce que font vraiment les entreprises
 
-Personne ne connaît le sommet au pourcent près. Les entreprises se donnent une **cible** (*target capital structure*), souvent exprimée en dette ÷ EBITDA ou en note de crédit, et s'en écartent quand une occasion se présente.
+Personne ne sait calculer précisément ce sommet. Les entreprises se fixent donc un objectif approximatif, leur **structure cible** (*target capital structure*), par exemple « une dette d'environ deux fois l'EBITDA », et s'en écartent quand une bonne occasion se présente.
 
-Deux autres forces :
+On observe aussi une habitude. Quand il leur faut de l'argent, elles utilisent d'abord leurs bénéfices, puis elles empruntent, et elles n'émettent des actions qu'en **dernier recours**. Pourquoi ? Les dirigeants connaissent mieux l'entreprise que les investisseurs. S'ils vendent des actions, le marché se demande s'ils ne les jugent pas trop chères, et le cours baisse. Cet ordre de préférence s'appelle la **hiérarchie des financements** (*pecking order*).
 
-- l'**asymétrie d'information** et la **hiérarchie des financements** (*pecking order*) : on utilise d'abord ses bénéfices, puis la dette, et les actions **en dernier**. Émettre des actions envoie un mauvais signal : « la direction pense-t-elle que le cours est trop haut ? » ;
-- les **coûts d'agence** : un peu de dette **discipline** la direction, en l'empêchant de gaspiller le surplus d'argent.
+Enfin, la dette a un effet sur la gouvernance. Des dirigeants qui doivent payer des intérêts chaque année ont moins d'argent à gaspiller.
+
+::: warning
+Trois erreurs fréquentes à l'examen : utiliser les valeurs du bilan au lieu des valeurs de marché ; oublier de multiplier le coût de la dette par (1 − t) ; appliquer aussi ce facteur aux actions de préférence.
+:::
 
 ### À l'examen
 
 {{drill:ch044}}
 
+Nous savons décider d'un projet et le financer. Reste une question que l'on oublie facilement au milieu de tous ces calculs : pourquoi des clients donneraient-ils leur argent à cette entreprise ?
+
 ::: summary
-- **WACC** : poids de **marché**, dette **après impôt**, dividendes de préférence sans avantage fiscal.
-- Un projet plus risqué que l'entreprise mérite un taux plus élevé.
-- **MM sans impôt** : la valeur ne dépend pas de la dette ; r~e~ monte juste assez.
-- **MM avec impôt** : V~L~ = V~U~ + tD.
-- **Compromis** : avantage fiscal contre coûts de détresse. L'optimum minimise le WACC.
-- *Pecking order* : autofinancement, puis dette, puis actions.
+- **WACC** = part de la dette × r~d~(1 − t) + part des actions de préférence × r~p~ + part des actions × r~e~, avec des parts en valeur de **marché**.
+- ROIC > WACC : l'entreprise crée de la valeur.
+- Un projet plus risqué que l'entreprise demande un taux plus élevé.
+- **Modigliani et Miller**, sans impôt : la valeur ne dépend pas de la dette ; r~e~ augmente juste assez pour compenser. Avec impôt : V~L~ = V~U~ + tD.
+- **Compromis statique** : avantage fiscal contre coûts de détresse.
+- **Hiérarchie des financements** : bénéfices, puis dette, puis actions.
+- Levier opérationnel : effet des coûts fixes. Levier financier : effet des intérêts.
 :::
