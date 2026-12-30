@@ -331,7 +331,7 @@ describe('the test command and the views', () => {
   it('a group in use stays, and what nothing evaluates is refused', async () => {
     const { fw } = await lab(...RADIUS, 'aaa authentication ssh console RAD');
     for (const line of [
-      'no aaa-server RAD protocol radius', 'aaa-server L protocol ldap', 'aaa-server RAD protocol tacacs+', 'aaa-server RAD (dmz) host 10.0.1.9', 'aaa-server NONE (inside) host 10.0.1.9',
+      'no aaa-server RAD protocol radius', 'aaa-server L protocol kerberos', 'aaa-server RAD protocol tacacs+', 'aaa-server RAD (dmz) host 10.0.1.9', 'aaa-server NONE (inside) host 10.0.1.9',
       'aaa authentication telnet console NONE', 'aaa authorization command RAD', 'aaa accounting command RAD', 'aaa accounting ssh console NONE',
     ]) expect(await type(fw, line), line).toMatch(REFUSED);
     await type(fw, 'clear configure aaa', 'clear configure aaa-server');

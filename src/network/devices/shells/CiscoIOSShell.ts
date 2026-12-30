@@ -1404,7 +1404,12 @@ export class CiscoIOSShell extends CiscoShellBase<Router> implements IRouterShel
   }
 
   getKeyChains(): KeyChainRepository { return this.keyChains; }
-  private readonly policy = new PolicyRepository();
+  private readonly policy = new PolicyRepository((name, entries, v6) => {
+    this.r().getIpPrefixListStore().replace(name, v6 ? 'ipv6' : 'ipv4', entries.map(({ seq, action, prefix, ge, le }) => {
+      const [network, length] = prefix.split('/');
+      return { index: seq, action, network, prefixLength: Number(length), greaterEqual: ge, lessEqual: le };
+    }));
+  });
   private readonly routingCfg = new RoutingConfigRepository();
   /** Lu par le sérialiseur de configuration (`showRunningConfig`). */
   getRoutingConfig(): RoutingConfigRepository { return this.routingCfg; }
