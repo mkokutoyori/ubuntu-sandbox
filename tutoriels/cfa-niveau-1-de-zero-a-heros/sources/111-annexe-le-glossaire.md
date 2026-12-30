@@ -104,7 +104,7 @@ L'examen est en anglais. Chaque ligne renvoie au **premier** chapitre où la not
 | *conditional expectation* | espérance conditionnelle | 9 | *conversion price* | prix de conversion | 59 |
 | *conditional prepayment rate* | taux de remboursement anticipé (CPR) | 70 | *convexity* | convexité | 65 |
 | *confidence interval* | intervalle de confiance | 11 | *convexity bias* | biais de convexité | 74 |
-| *conservatism* | conservatisme | 91 | *core-satellite* | cœur-satellites | 90 |
+| *conservatism* | conservatisme | 38 | *core-satellite* | cœur-satellites | 90 |
 | *conservative* | approche prudente | 36 | *corporation* | société de capitaux | 40 |
 | *constant growth* | croissance constante (Gordon) | 5 | *cost-based* | prix fondé sur les coûts | 45 |
 | *constant-yield price trajectory* | trajectoire à rendement constant | 61 | *cost leadership* | domination par les coûts | 55 |

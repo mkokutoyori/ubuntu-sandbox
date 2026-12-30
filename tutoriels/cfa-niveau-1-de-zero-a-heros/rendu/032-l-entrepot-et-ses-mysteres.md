@@ -1,77 +1,97 @@
-## L'entrepôt et ses mystères
+## Les stocks : combien a coûté ce que l'on vient de vendre ?
 
-L'entrepôt de Merisier contient trois lots du **même** moyeu, achetés à des prix différents. Un client en achète. Lequel avez-vous vendu ? La question paraît idiote. La réponse change pourtant le bénéfice.
+L'entrepôt de Merisier contient des moyeux de roue, tous identiques. Certains ont été achetés en janvier à 10 euros, d'autres en mai à 12, les derniers en septembre à 15. Un client en achète un à 20 euros. Quel bénéfice a-t-on fait : 10 euros, 8 ou 5 ?
 
-### Trois réponses
+Les moyeux sont mélangés, et personne ne sait lequel est parti. Il faut donc une **règle**. Plusieurs sont admises, et le bénéfice de l'entreprise change selon celle qu'elle choisit. Ce chapitre explique ces règles, ce qu'elles changent, et comment repérer un stock qui se porte mal.
 
-| Achats | Quantité | Coût unitaire |
-|--------|:---:|:---:|
-| Janvier | 100 | 10 |
-| Mai | 100 | 12 |
-| Septembre | 100 | 15 |
+### Trois règles possibles
 
-200 moyeux sont vendus, 100 restent. Coût total des achats : 3 700.
+Faisons les comptes sur l'année. Merisier a acheté 300 moyeux.
 
-- **FIFO** (*first in, first out*, premier entré, premier sorti) : on vend les plus **anciens**. Coût des ventes : 1 000 + 1 200 = **2 200**. Stock final : **1 500**.
-- **LIFO** (*last in, first out*) : on vend les plus **récents**. Coût des ventes : 1 500 + 1 200 = **2 700**. Stock final : **1 000**.
-- **Coût moyen pondéré** (*weighted average cost*) : 3 700 ÷ 300 = 12,33 l'unité. Coût des ventes : **2 467**. Stock : **1 233**.
+| Achats | Quantité | Prix unitaire | Coût |
+|--------|:---:|:---:|:---:|
+| Janvier | 100 | 10 | 1 000 |
+| Mai | 100 | 12 | 1 200 |
+| Septembre | 100 | 15 | 1 500 |
 
-FIFO est une file, LIFO est une pile. Vous le saviez déjà.
-
-::: warning
-Le **LIFO est interdit en IFRS**, permis en US GAAP. Et ces méthodes ne décrivent pas les cartons, seulement les **coûts** : on peut vendre physiquement les plus vieux et compter en LIFO.
-:::
-
-La **contrainte** qui sert à tout vérifier :
+Cela fait 3 700 euros. Elle en vend 200, il en reste 100. Il faut partager les 3 700 euros entre ce qui est vendu, qui va dans le compte de résultat sous le nom de coût des ventes, et ce qui reste, qui figure au bilan.
 
 $$ \text{stock initial} + \text{achats} = \text{coût des ventes} + \text{stock final} $$
 
-### L'inflation change tout
+**Première règle : on suppose que les plus anciens partent d'abord.** On l'appelle « premier entré, premier sorti » (*first in, first out*), abrégé **FIFO**. Les 200 vendus sont ceux de janvier et de mai : coût des ventes = 1 000 + 1 200 = **2 200**. Il reste ceux de septembre : **1 500**.
+
+**Deuxième règle : on suppose que les plus récents partent d'abord.** C'est « dernier entré, premier sorti » (*last in, first out*), abrégé **LIFO**. Les 200 vendus sont ceux de septembre et de mai : 1 500 + 1 200 = **2 700**. Il reste ceux de janvier : **1 000**.
+
+**Troisième règle : on fait la moyenne.** C'est le **coût moyen pondéré** (*weighted average cost*). Chaque moyeu coûte 3 700 ÷ 300 = 12,33 euros. Coût des ventes : **2 467**. Stock : **1 233**.
+
+Si vous programmez, FIFO est une file d'attente et LIFO une pile.
+
+::: warning
+Ces règles portent sur les **coûts**, pas sur les cartons. Un magasin peut vendre en premier ses plus vieux moyeux et compter en LIFO. Et surtout : le **LIFO est interdit par les IFRS**. On ne le rencontre que dans les entreprises qui suivent les US GAAP.
+:::
+
+### Ce que cela change quand les prix montent
+
+Dans notre exemple, les prix ont augmenté d'un achat à l'autre, ce qui est courant. Avec FIFO, on compte les vieux coûts, plus bas, donc le bénéfice est plus élevé. Avec LIFO, on compte les coûts récents, donc le bénéfice est plus faible.
+
+::: question
+Pourquoi une entreprise américaine choisirait-elle d'afficher un bénéfice plus faible ?
+:::
+
+Pour payer moins d'**impôt**. Les moyeux achetés, l'argent dépensé et l'argent encaissé sont les mêmes dans les deux cas. La seule différence d'argent réel est l'impôt. Avec LIFO, l'entreprise garde donc plus de trésorerie, tout en affichant moins de bénéfice.
+
+Les autres effets s'en déduisent. Prenez le temps de vérifier chaque ligne à partir de l'exemple.
 
 | Quand les prix **montent** | FIFO | LIFO |
 |---|:---:|:---:|
 | Coût des ventes | plus bas | plus haut |
-| Bénéfice, impôt | plus haut | plus bas |
-| Stock au bilan | plus haut, **proche du prix actuel** | plus bas, vieilli |
-| Flux d'exploitation | plus bas (plus d'impôt) | **plus haut** |
-| Liquidité générale | plus haute | plus basse |
-| Rotation des stocks | plus basse | plus haute |
+| Bénéfice et impôt | plus hauts | plus bas |
+| Flux d'exploitation | plus bas | plus haut |
+| Stock au bilan | plus haut | plus bas |
+| Liquidité générale (actifs courants ÷ dettes courantes) | plus haute | plus basse |
 
-Quand les prix **baissent**, tout s'inverse. Quand ils ne bougent pas, les méthodes sont égales. Le coût moyen est toujours entre les deux.
+Quand les prix baissent, tout s'inverse. Le coût moyen donne toujours un résultat intermédiaire.
 
-::: remember
-FIFO : le **bilan** dit vrai (stock récent). LIFO : le **résultat** dit vrai (coût récent). On ne peut pas avoir les deux avec une seule méthode.
+Laquelle de ces règles décrit le mieux la réalité ? Aucune ne gagne partout. Avec FIFO, le stock au bilan est évalué aux prix récents : le **bilan** est réaliste. Avec LIFO, ce sont les coûts récents qui sont comparés aux ventes : le **résultat** est réaliste, mais le stock est évalué à des prix parfois très anciens.
+
+### Rendre comparables deux entreprises
+
+Vous comparez une entreprise européenne au FIFO et une américaine au LIFO. Il faut les ramener à la même règle. Heureusement, celles qui utilisent le LIFO publient l'écart avec le FIFO, appelé **réserve LIFO**. On corrige ainsi :
+
+- stock FIFO = stock LIFO + réserve ;
+- coût des ventes FIFO = coût des ventes LIFO − **augmentation** de la réserve pendant l'année.
+
+Il y a un cas à surveiller. Une entreprise au LIFO dont l'entrepôt se vide finit par vendre, dans les comptes, des pièces achetées il y a vingt ans à un prix dérisoire. Son bénéfice bondit, une seule fois, sans que rien ne se soit amélioré. C'est la **liquidation LIFO** (*LIFO liquidation*).
+
+### Quand un stock perd de sa valeur
+
+Merisier a encore un vélo d'un modèle rappelé l'an dernier. Il a coûté 400 euros à fabriquer. On ne pourra le vendre que 380 euros, après 30 euros de réparation. On en tirera donc 350 euros. Peut-on continuer à écrire 400 au bilan ? Non : l'actif serait surévalué.
+
+La règle est de retenir le **plus bas** de deux montants : le coût, et ce que l'on tirera réellement de la vente, appelé la **valeur nette de réalisation** (*net realisable value*, NRV).
+
+$$ NRV = \text{prix de vente estimé} - \text{coûts pour terminer et vendre} $$
+
+Ici, 380 − 30 = **350**. Le stock est ramené à 350, et la perte de **50** passe dans le résultat dès maintenant, avant la vente.
+
+Si le prix du marché remonte ensuite, les IFRS permettent de revenir en arrière, sans dépasser le coût d'origine. Les US GAAP ne le permettent pas.
+
+::: warning
+Suivons ce vélo l'année suivante. Il est vendu, et son coût n'est plus que de 350. La marge paraît meilleure. Une entreprise qui déprécie **trop** ses stocks pendant une mauvaise année se prépare donc de beaux bénéfices pour la suite. On parle parfois de « grand bain » : tant qu'à annoncer une mauvaise année, on y met toutes les pertes possibles.
 :::
 
-Pourquoi une entreprise choisirait-elle d'afficher moins de bénéfice ? Pour payer moins d'**impôt**. Le seul argent réel dans toute cette histoire, c'est l'impôt.
+### Ce que les stocks révèlent
 
-Les entreprises au LIFO publient une **réserve LIFO** : l'écart avec le FIFO. L'analyste corrige alors : stock FIFO = stock LIFO + réserve ; coût des ventes FIFO = coût LIFO − **variation** de la réserve. Et si une entreprise au LIFO laisse fondre ses stocks, elle ressort des coûts d'il y a vingt ans, et affiche un bénéfice magnifique, une seule fois (*LIFO liquidation*).
+Quand les vélos finis s'accumulent plus vite que les ventes, c'est souvent que l'on n'arrive plus à les vendre. Quand ce sont les matières premières qui augmentent, c'est plutôt que l'entreprise se prépare à produire davantage. Les notes donnent la répartition entre **matières premières**, **en-cours** de fabrication et **produits finis**. Il faut aller la voir.
 
-### Quand le stock vieillit mal
+Regardons Merisier. Ses ventes ont augmenté de 11,1 % et ses stocks de 15,4 %. L'écart mérite une question.
 
-L'an dernier, un modèle de vélo a été rappelé. Son coût est de 400, on ne le vendra plus que 380, après 30 de réparation.
-
-En IFRS, un stock s'évalue au plus **bas** du coût et de la **valeur nette de réalisation** (*net realisable value*, NRV) :
-
-$$ NRV = \text{prix de vente estimé} - \text{coûts pour finir et vendre} $$
-
-NRV = 380 − 30 = **350**. On déprécie de **50**, en charge. Si le marché remonte, les IFRS permettent de **reprendre** la dépréciation, dans la limite du coût d'origine. Les US GAAP ne le permettent **pas**.
-
-Effet sur les ratios : marge plus faible, liquidité plus faible, dette relative plus lourde. Mais l'année suivante, ces vélos bradés auront un coût plus bas, et la marge paraîtra meilleure. Déprécier **trop**, une mauvaise année, prépare une belle surprise l'année d'après. Les analystes appellent cela un « grand bain ».
-
-### Enquêter avec les notes
-
-Les notes donnent la répartition : **matières premières**, **en-cours**, **produits finis**. Suivez leurs variations :
-
-- **produits finis qui montent plus vite que les ventes** : on n'arrive plus à vendre ;
-- **matières premières qui montent** : la direction prépare une hausse de production ;
-- **ventes** qui bondissent en décembre avec des créances : on a peut-être « poussé » des vélos chez les revendeurs.
-
-Merisier : ventes +11,1 %, stocks +15,4 %. Combien de jours de vente dans l'entrepôt ?
+On peut aussi calculer combien de jours de ventes attendent dans l'entrepôt. Le stock moyen est de (26 + 30) ÷ 2 = 28 millions. Merisier vend des vélos qui lui coûtent 118 millions par an, soit 118 ÷ 365 par jour. Le stock représente donc :
 
 $$ DOH = \frac{\text{stock moyen}}{\text{coût des ventes}} \times 365 $$
 
-soit 28 ÷ 118 × 365 = **87 jours** (*days of inventory on hand*). Presque trois mois de vélos. Les stocks grandissent plus vite que les ventes : Idriss veut voir le détail. Il découvre que la hausse vient surtout des pièces du futur vélo cargo. L'explication est bonne ; la question l'était aussi.
+28 ÷ 118 × 365 = **87 jours** (*days of inventory on hand*, jours de stock disponibles). Presque trois mois.
+
+Est-ce inquiétant ? L'analyste ouvre les notes. La hausse vient surtout des matières premières : des pièces commandées pour le futur vélo cargo. L'explication tient. Elle répond aussi à la question laissée en suspens au chapitre 27 : la marge brute n'a pas été gonflée par des vélos invendus que l'on aurait oublié de déprécier.
 
 ### À l'examen
 
@@ -120,10 +140,13 @@ soit 28 ÷ 118 × 365 = **87 jours** (*days of inventory on hand*). Presque troi
 **C** : On retient le plus bas des deux montants, pas le coût.
 :::
 
+Un stock reste quelques mois dans l'entreprise. Une machine y reste dix ans. Comment compter quelque chose qui s'use aussi lentement ? C'est l'objet du chapitre suivant.
+
 ::: summary
 - Stock initial + achats = coût des ventes + stock final.
-- Prix en hausse : **FIFO** → bénéfice et stock plus hauts. **LIFO** → impôt plus bas, CFO plus haut. LIFO interdit en IFRS.
-- FIFO : bilan à jour. LIFO : résultat à jour.
-- Évaluation au plus bas du coût et de la **NRV**. Reprise possible en IFRS, pas en US GAAP.
-- Stocks qui montent plus vite que les ventes : poser la question.
+- **FIFO** : les plus anciens d'abord. **LIFO** : les plus récents d'abord, interdit en IFRS. **Coût moyen** : entre les deux.
+- Prix en hausse : FIFO donne plus de bénéfice et un stock plus haut ; LIFO donne moins d'impôt et plus de trésorerie.
+- Stock au bilan : le plus bas du coût et de la **NRV** (prix de vente − frais). Reprise possible en IFRS, pas en US GAAP.
+- Jours de stock = stock moyen ÷ coût des ventes × 365.
+- Des produits finis qui augmentent plus vite que les ventes : poser la question.
 :::
