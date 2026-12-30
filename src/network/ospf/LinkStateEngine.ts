@@ -1207,6 +1207,8 @@ export abstract class LinkStateEngine implements IProtocolEngine {
     iface.priority = options?.priority ?? iface.priority;
     iface.helloInterval = options?.helloInterval ?? iface.helloInterval;
     iface.deadInterval = options?.deadInterval ?? iface.deadInterval;
+    iface.retransmitInterval = options?.retransmitInterval ?? iface.retransmitInterval;
+    iface.transmitDelay = options?.transmitDelay ?? iface.transmitDelay;
     iface.mtu = options?.mtu ?? iface.mtu;
     iface.mtuIgnore = options?.mtuIgnore ?? iface.mtuIgnore;
     iface.propagationDelayMs = options?.propagationDelayMs ?? iface.propagationDelayMs;
@@ -1544,6 +1546,11 @@ export abstract class LinkStateEngine implements IProtocolEngine {
         payload: { ...this.routerRef(), iface: iface.name, oldState, newState: iface.state },
       });
     }
+  }
+
+  rearmHello(name: string): void {
+    const iface = this.interfaces.get(name);
+    if (iface?.helloTimer) this.startHelloTimer(iface);
   }
 
   protected startHelloTimer(iface: OSPFInterface): void {

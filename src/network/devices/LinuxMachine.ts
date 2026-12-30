@@ -22,6 +22,7 @@
  * ──────────────────────────────────────────────────────────────────────
  */
 
+import { INTERFACE_CONFIGURING_UNIT } from './linux/systemd/RestoredBoot';
 import { registerDeviceFamily } from './deviceFamilies';
 import '@/shell/linuxShells';
 import { ikePayloadLength } from '../ipsec/exchange/IkeWire';
@@ -1134,7 +1135,7 @@ export abstract class LinuxMachine extends EndHost
     this.executor.iptables.setLogCallback((info, pkt, subject, mark) => this.logIptablesLog(info, pkt, subject, mark));
     this.executor.ip6tables.setLogCallback((info, pkt, subject, mark) => this.logIptablesLog(info, pkt, subject, mark));
 
-    this.attachSshTcpListeners();
+    if (this.executor.serviceMgr.isActive('ssh')) this.attachSshTcpListeners();
     this.wireTelnetLifecycle();
     this.attachProcessSocketReaper();
 
@@ -2682,8 +2683,6 @@ export abstract class LinuxMachine extends EndHost
   /** Le démon chrony — `null` avant l'amorçage. */
   chronyService: LinuxChronyService | null = null;
 
-  private static readonly INTERFACE_CONFIGURING_UNIT = 'systemd-networkd';
-
   hasPackageDatabase(): boolean {
     return this.executor.vfs.exists(DPKG_STATUS_PATH);
   }
@@ -2692,9 +2691,13 @@ export abstract class LinuxMachine extends EndHost
     packageRecords(aptHostOf(this.executor));
   }
 
+  runningUnits(): string[] {
+    return this.executor.serviceMgr.runningUnits();
+  }
+
   bootFromRestoredDisk(restoreLogs?: () => void): void {
     this.executor.netConfig.declareConfiguredResolvers(this.net);
-    this.executor.bootFromRestoredDisk(new Set([LinuxMachine.INTERFACE_CONFIGURING_UNIT]), restoreLogs);
+    this.executor.bootFromRestoredDisk(new Set([INTERFACE_CONFIGURING_UNIT]), restoreLogs);
     if (restoreLogs === undefined) return;
     this.ensureLocalConsoleSession();
     for (const session of this.shellSessions.values()) this.logInAgain(session);
@@ -3259,13 +3262,13 @@ export abstract class LinuxMachine extends EndHost
     this.executor.serviceMgr.onLifecycle((event, name) => {
       if (event === 'start' && name === 'systemd-tmpfiles-setup') this.sessionTable.relistInUtmp();
       if (event === 'start' && name === 'systemd-user-sessions') this.ensureLocalConsoleSession();
-      if (event === 'stop' && name === LinuxMachine.INTERFACE_CONFIGURING_UNIT) retireNetworkdState(this.executor.vfs, this.networkdAccount());
+      if (event === 'stop' && name === INTERFACE_CONFIGURING_UNIT) retireNetworkdState(this.executor.vfs, this.networkdAccount());
       if (event !== 'start' && event !== 'restart' && event !== 'reload') return;
       if (name === 'systemd-journald' && event !== 'restart') {
         this.executor.logMgr.reloadJournaldConfig(this.executor.processMgr.pidof('systemd-journald')[0] ?? 0);
         this.executor.openAuditSocketOfJournald();
       }
-      if (name === LinuxMachine.INTERFACE_CONFIGURING_UNIT) {
+      if (name === INTERFACE_CONFIGURING_UNIT) {
         if (event === 'start') this.executor.netConfig.forgetLinkProgress();
         if (event !== 'restart') this.applyNetworkConfiguration();
         this.publishNetworkdState();

@@ -7,6 +7,7 @@ export interface ExpectedFlow {
   readonly policyId: string | undefined;
   readonly helper: string;
   readonly deliverTo?: { readonly address: string; readonly port: number };
+  readonly seenAs?: string;
 }
 
 function keyOf(protocol: number, sourceIP: string, destIP: string, destPort: number): string {

@@ -2,6 +2,8 @@ import type { Router } from '../../Router';
 import type {
   ASBRSummaryLSA, ExternalLSA, LSA, LSAHeader, NSSAExternalLSA, NetworkLSA, RouterLSA, RouterLSALink, SummaryLSA,
 } from '../../../ospf/types';
+import { areasEqual } from '../../../ospf/types';
+import type { OSPFEngine } from '../../../ospf/OSPFEngine';
 import { SubnetMask } from '../../../core/types';
 import { isValidIPv4 } from '../../../core/ip';
 import { CliInvalidInput } from '../cli/CliDiagnostic';
@@ -152,26 +154,49 @@ const selects = ({ linkStateId, advertisingRouter }: Selection) => (lsa: LSA): b
   (linkStateId === undefined || lsa.linkStateId === linkStateId)
   && (advertisingRouter === undefined || lsa.advertisingRouter === advertisingRouter);
 
+export interface OspfDatabaseHeadings {
+  readonly process: (routerId: string, processId: number) => string;
+  readonly area: (title: string, areaId: string) => string;
+}
+
+const IOS_HEADINGS: OspfDatabaseHeadings = {
+  process: (routerId, processId) => `            OSPF Router with ID (${routerId}) (Process ID ${processId})`,
+  area: (title, areaId) => `                ${title} (Area ${areaId})`,
+};
+
 export function showIpOspfDatabase(router: Router, section: OspfDatabaseSection | null, words: readonly string[] = []): string {
   const engine = router._getOSPFEngineInternal();
   const selection = selectionOf(words, engine?.getRouterId() ?? '');
-  if (!engine) return '';
+  return engine ? renderDatabase(engine, section, selection, IOS_HEADINGS) : '';
+}
+
+export function renderOspfDatabase(
+  engine: OSPFEngine, section: OspfDatabaseSection | null, words: readonly string[], headings: OspfDatabaseHeadings, onlyArea?: string,
+): string {
+  return renderDatabase(engine, section, selectionOf(words, engine.getRouterId()), headings, onlyArea);
+}
+
+function renderDatabase(
+  engine: OSPFEngine, section: OspfDatabaseSection | null, selection: Selection, headings: OspfDatabaseHeadings, onlyArea?: string,
+): string {
   const { areas, external } = engine.getLSDB();
   const wanted = selects(selection);
-  const lines = ['', `            OSPF Router with ID (${engine.getRouterId()}) (Process ID ${engine.getProcessId()})`, ''];
+  const lines = ['', headings.process(engine.getRouterId(), engine.getProcessId()), ''];
 
-  const print = (spec: SectionSpec, scope: string, lsas: readonly LSA[]): void => {
+  const print = (spec: SectionSpec, heading: string, lsas: readonly LSA[]): void => {
     if (lsas.length === 0) return;
-    lines.push(`                ${spec.title}${scope}`, '');
+    lines.push(heading, '');
     if (section === null) lines.push(`Link ID         ADV Router      Age         Seq#       Checksum${spec.column}`, ...lsas.map(listRow), '');
     else lines.push(...lsas.flatMap((lsa) => [...spec.detail(lsa), '']));
   };
 
   const shown = SECTIONS.filter((spec) => section === null || spec.section === section);
   for (const [areaId, database] of areas) {
+    if (onlyArea !== undefined && !areasEqual(onlyArea, areaId)) continue;
     const lsas = [...database.values()].filter(wanted);
-    for (const spec of shown) print(spec, ` (Area ${areaId})`, lsas.filter((lsa) => lsa.lsType === spec.lsType));
+    for (const spec of shown) print(spec, headings.area(spec.title, areaId), lsas.filter((lsa) => lsa.lsType === spec.lsType));
   }
-  for (const spec of shown) if (spec.section === 'external') print(spec, '', [...external.values()].filter(wanted));
+  if (onlyArea !== undefined) return lines.join('\n').trimEnd();
+  for (const spec of shown) if (spec.section === 'external') print(spec, `                ${spec.title}`, [...external.values()].filter(wanted));
   return lines.join('\n').trimEnd();
 }

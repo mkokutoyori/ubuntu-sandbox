@@ -1,17 +1,25 @@
-export interface DynamicNetwork {
-  readonly id: string;
+import type { RIPVersions } from '../../../rip/RIPEngine';
+import type { RedistributedSource } from './redistribution';
+import { EIGRP_EXTERNAL_AD, EIGRP_INTERNAL_AD, type EigrpDefaultRouteExchange, type EigrpSeedMetric } from '../../../eigrp/EIGRPEngine';
+
+export interface RoutedPrefix {
   readonly prefix: string;
   readonly mask: string;
+}
+
+export interface DynamicNetwork extends RoutedPrefix {
+  readonly id: string;
   readonly area: string;
 }
 
 export interface RipInterfaceSettings {
   readonly name: string;
-  readonly sendVersion: 1 | 2;
-  readonly receiveVersion: 1 | 2;
+  readonly sendVersion: RIPVersions;
+  readonly receiveVersion: RIPVersions;
   readonly authMode?: 'text' | 'md5';
   readonly authString?: string;
   readonly authKeychain?: string;
+  readonly authKey?: { readonly id: number; readonly key: string };
 }
 
 export interface KeyChainPatch {
@@ -36,11 +44,47 @@ export interface RipDatabaseRow {
 export interface RipConfiguration {
   readonly enabled: boolean;
   readonly version: 1 | 2;
-  readonly networks: readonly DynamicNetwork[];
+  readonly networks: readonly RoutedPrefix[];
   readonly passiveInterfaces: readonly string[];
   readonly defaultInformationOriginate: boolean;
   readonly interfaces: readonly RipInterfaceSettings[];
-  readonly redistribute: readonly { readonly source: string; readonly metric: number; readonly routeMap?: string }[];
+  readonly redistribute: readonly RipRedistribution[];
+  readonly autoSummary?: boolean;
+  readonly addsHopOnReceipt?: boolean;
+}
+
+export interface RipRedistribution extends RedistributedSource {
+  readonly metric: number;
+  readonly keepsMetric?: boolean;
+}
+
+export interface EigrpRedistribution {
+  readonly source: string;
+  readonly processId?: number;
+  readonly match?: readonly string[];
+  readonly metric?: EigrpSeedMetric;
+}
+
+export interface EigrpInterfaceSettings {
+  readonly name: string;
+  readonly helloSec?: number;
+  readonly holdSec?: number;
+  readonly splitHorizon: boolean;
+  readonly authentication?: { readonly key?: { readonly id: number; readonly key: string } };
+}
+
+export interface EigrpConfiguration {
+  readonly enabled: boolean;
+  readonly asn: number;
+  readonly routerId?: string;
+  readonly networks: ReadonlyArray<Pick<DynamicNetwork, 'prefix' | 'mask'>>;
+  readonly passiveInterfaces: readonly string[];
+  readonly autoSummary: boolean;
+  readonly distance: { readonly internal: number; readonly external: number };
+  readonly defaultInformation: EigrpDefaultRouteExchange;
+  readonly defaultMetric?: EigrpSeedMetric;
+  readonly redistribute: readonly EigrpRedistribution[];
+  readonly interfaces: readonly EigrpInterfaceSettings[];
 }
 
 export interface OspfInterfaceSettings {
@@ -54,11 +98,27 @@ export interface OspfInterfaceSettings {
   readonly authentication: string;
   readonly md5Keys: readonly { readonly id: number; readonly key: string }[];
   readonly bfd: 'global' | 'enable' | 'disable';
+  readonly costExplicit?: boolean;
+  readonly authenticationKey?: string;
+  readonly retransmitIntervalSec?: number;
+  readonly transmitDelaySec?: number;
 }
 
 export interface OspfArea {
   readonly id: string;
   readonly type: string;
+  readonly defaultCost?: number;
+}
+
+export interface OspfRedistribution {
+  readonly source: string;
+  readonly processId?: number;
+  readonly match?: readonly string[];
+  readonly metric: number;
+  readonly metricType: 1 | 2;
+  readonly routeMap?: string;
+  readonly tag?: number;
+  readonly classfulOnly?: boolean;
 }
 
 export interface OspfConfiguration {
@@ -73,9 +133,12 @@ export interface OspfConfiguration {
   readonly passiveInterfaces: readonly string[];
   readonly defaultInformation: 'enable' | 'always' | 'disable';
   readonly defaultMetric: number;
-  readonly redistribute: readonly {
-    readonly source: string; readonly metric: number; readonly metricType: 1 | 2; readonly routeMap?: string;
-  }[];
+  readonly defaultRoute?: { readonly metric: number; readonly metricType: 1 | 2 };
+  readonly redistribute: readonly OspfRedistribution[];
+  readonly distance?: { readonly intraArea?: number; readonly interArea?: number; readonly external?: number };
+  readonly routerIdWaitsForRestart?: boolean;
+  readonly electsAmongNetworks?: boolean;
+  readonly spfThrottle?: { readonly delaySec: number; readonly holdSec: number };
   readonly distributeListIn?: string;
   readonly restart?: OspfRestartSettings;
 }
@@ -252,6 +315,8 @@ export interface BgpNeighbour {
   readonly prefixListOut?: string;
   readonly routeMapIn?: string;
   readonly routeMapOut?: string;
+  readonly activated?: boolean;
+  readonly minHoldTimeSec?: number;
 }
 
 export interface AsPathListPatch {
@@ -305,8 +370,14 @@ export interface BgpConfiguration {
   readonly routerId: string;
   readonly neighbours: readonly BgpNeighbour[];
   readonly fastExternalFailover: boolean;
-  readonly networks: readonly BgpNetwork[];
-  readonly redistribute: readonly { readonly source: string; readonly routeMap?: string }[];
+  readonly networks: readonly (RoutedPrefix & Partial<Pick<BgpNetwork, 'importCheck'>>)[];
+  readonly redistribute: readonly BgpSourceRedistribution[];
+  readonly originatesDefault?: boolean;
+  readonly distance?: { readonly external: number; readonly internal: number };
+}
+
+export interface BgpSourceRedistribution extends RedistributedSource {
+  readonly metric?: number;
 }
 
 export const BGP_DEFAULTS: BgpConfiguration = Object.freeze({
@@ -317,6 +388,18 @@ export const BGP_DEFAULTS: BgpConfiguration = Object.freeze({
   fastExternalFailover: true,
   networks: Object.freeze([]),
   redistribute: Object.freeze([]),
+});
+
+export const EIGRP_DEFAULTS: EigrpConfiguration = Object.freeze({
+  enabled: false,
+  asn: 0,
+  networks: Object.freeze([]),
+  passiveInterfaces: Object.freeze([]),
+  autoSummary: false,
+  distance: Object.freeze({ internal: EIGRP_INTERNAL_AD, external: EIGRP_EXTERNAL_AD }),
+  defaultInformation: Object.freeze({ accepts: true, advertises: true }),
+  redistribute: Object.freeze([]),
+  interfaces: Object.freeze([]),
 });
 
 export const RIP_DEFAULTS: RipConfiguration = Object.freeze({

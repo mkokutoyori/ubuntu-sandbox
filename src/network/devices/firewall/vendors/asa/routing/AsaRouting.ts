@@ -1,0 +1,135 @@
+import { inSameSubnet } from '@/network/core/ip';
+import type { AsaFirewall } from '../AsaFirewall';
+import { areaKey, ospfConfigurationOf, ospfInterfaceLines, ospfRouterLines, type AsaNamedPort, type AsaOspfProcess } from './AsaOspfState';
+import { BGP_DEFAULTS, EIGRP_DEFAULTS, RIP_DEFAULTS } from '../../../routing/DynamicRoutingTypes';
+import { eigrpConfigurationOf, eigrpInterfaceLines, eigrpRouterLines, MICROSECONDS_PER_DELAY_UNIT } from './AsaEigrpState';
+import { ripConfigurationOf, ripInterfaceLines, ripRouterLines } from './AsaRipState';
+import { bgpConfigurationOf, bgpRouterLines } from './AsaBgpState';
+import type { AsaRunningRouters } from './redistributedSource';
+import { AsaRoutingState } from './AsaRoutingState';
+
+const ROUTER_PROTOCOLS = ['ospf', 'eigrp', 'rip', 'bgp'] as const;
+type AsaRouterProtocol = typeof ROUTER_PROTOCOLS[number];
+
+export class AsaRouting {
+  readonly state = new AsaRoutingState();
+
+  constructor(private readonly fw: AsaFirewall) {}
+
+  ports(): readonly AsaNamedPort[] {
+    return this.fw.interfaceNames().flatMap((port) => {
+      const nameif = this.fw.getZoneTable().zoneOf(port);
+      return nameif === undefined ? [] : [{ port, nameif }];
+    });
+  }
+
+  applyOspf(process: AsaOspfProcess): string {
+    const ports = this.ports().map((named) => ({ ...named, area: this.areaOf(process, named.port) }));
+    return this.fw.getRouting().applyOspf(ospfConfigurationOf(process, ports, this.state.ospfInterfaces, this.running()), process.pid) ?? '';
+  }
+
+  private areaOf(process: AsaOspfProcess, port: string): string | undefined {
+    const ip = this.fw.getInterfaceTable().get(port)?.ip;
+    const typed = ip === undefined ? undefined : process.networks.find((entry) => inSameSubnet(ip, entry.network, entry.mask))?.area;
+    return typed === undefined ? undefined : areaKey(process, typed);
+  }
+
+  removeOspf(pid: number): void {
+    this.state.ospf.delete(pid);
+    this.fw.getRouting().removeOspf(pid);
+  }
+
+  applyEigrp(): void {
+    const process = this.state.eigrp;
+    this.fw.getRouting().applyEigrp(process === undefined ? EIGRP_DEFAULTS : eigrpConfigurationOf(process, this.ports(), this.state.eigrpInterfaces, this.running()));
+  }
+
+  applyRip(): void {
+    const process = this.state.rip;
+    this.fw.getRouting().applyRip(process === undefined ? RIP_DEFAULTS
+      : ripConfigurationOf(process, this.ports(), this.state.ripInterfaces, this.running()));
+  }
+
+  applyBgp(): void {
+    const process = this.state.bgp;
+    this.fw.getRouting().applyBgp(process === undefined ? BGP_DEFAULTS : bgpConfigurationOf(process, this.running()));
+  }
+
+  private running(): AsaRunningRouters {
+    const { eigrp, bgp } = this.state;
+    return { eigrp: eigrp?.asn, bgp: bgp?.asn, keepsInternalBgp: bgp?.redistributesInternal === false };
+  }
+
+  setDelay(port: string, tensOfMicroseconds: number | undefined): void {
+    if (tensOfMicroseconds === undefined) this.state.delays.delete(port);
+    else this.state.delays.set(port, tensOfMicroseconds);
+    this.fw.getPort(port)?.setDelayUs(tensOfMicroseconds === undefined ? null : tensOfMicroseconds * MICROSECONDS_PER_DELAY_UNIT);
+  }
+
+  refresh(): void {
+    for (const process of this.state.ospf.values()) this.applyOspf(process);
+    if (this.state.eigrp !== undefined) this.applyEigrp();
+    if (this.state.rip !== undefined) this.applyRip();
+    if (this.state.bgp !== undefined) this.applyBgp();
+  }
+
+  owns(protocol: string, instance: number | undefined, route: { readonly network: string; readonly mask: string }): boolean {
+    if (instance === undefined) return true;
+    if (protocol !== 'ospf') return (protocol === 'eigrp' || protocol === 'bgp') && this.runs(protocol, instance);
+    return this.state.ospf.has(instance) && this.fw.getRouting().ospfProcess(instance).learnedRoutes()
+      .some((learned) => learned.network === route.network && learned.mask === route.mask);
+  }
+
+  routerLines(): string[] {
+    return [
+      ...[...this.state.ospf.values()].flatMap(ospfRouterLines),
+      ...(this.state.eigrp === undefined ? [] : eigrpRouterLines(this.state.eigrp)),
+      ...(this.state.rip === undefined ? [] : ripRouterLines(this.state.rip)),
+      ...(this.state.bgp === undefined ? [] : bgpRouterLines(this.state.bgp)),
+    ];
+  }
+
+  interfaceLines(port: string): string[] {
+    const delay = this.state.delays.get(port);
+    return [
+      ...(delay === undefined ? [] : [` delay ${delay}`]),
+      ...ospfInterfaceLines(this.state.ospfInterfaces.get(port)),
+      ...eigrpInterfaceLines(this.state.eigrpInterfaces.get(port)),
+      ...ripInterfaceLines(this.state.ripInterfaces.get(port)),
+    ];
+  }
+
+  forgetInterfaces(): void {
+    this.state.ospfInterfaces.clear();
+    this.state.eigrpInterfaces.clear();
+    this.state.ripInterfaces.clear();
+    for (const port of [...this.state.delays.keys()]) this.setDelay(port, undefined);
+    this.refresh();
+  }
+
+  clear(protocol?: string, instance?: string): boolean {
+    if (protocol === undefined) return ROUTER_PROTOCOLS.every((each) => this.clearProtocol(each));
+    const known = ROUTER_PROTOCOLS.find((each) => each === protocol);
+    if (known === undefined) return false;
+    if (instance === undefined) return this.clearProtocol(known);
+    return this.runs(known, Number(instance)) && this.clearProtocol(known, Number(instance));
+  }
+
+  private runs(protocol: AsaRouterProtocol, instance: number): boolean {
+    if (protocol === 'rip') return false;
+    return protocol === 'ospf' ? this.state.ospf.has(instance) : this.state[protocol]?.asn === instance;
+  }
+
+  private clearProtocol(protocol: AsaRouterProtocol, instance?: number): boolean {
+    if (protocol === 'ospf') {
+      for (const pid of instance === undefined ? [...this.state.ospf.keys()] : [instance]) this.removeOspf(pid);
+      return true;
+    }
+    this.state[protocol] = undefined;
+    if (protocol === 'eigrp') this.applyEigrp();
+    else if (protocol === 'rip') this.applyRip();
+    else this.applyBgp();
+    this.refresh();
+    return true;
+  }
+}

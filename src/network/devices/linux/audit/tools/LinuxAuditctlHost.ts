@@ -67,5 +67,5 @@ export function restoreKernelAudit(executor: LinuxCommandExecutor, saved: string
     fileKind: (path) => (path === RESTORED_RULES ? 'file' : host.fileKind(path)),
     readFile: (path) => (path === RESTORED_RULES ? saved : host.readFile(path)),
   };
-  executor.auditRules.runAsDaemon(() => runAuditctl(fromSaved, ['-R', RESTORED_RULES]));
+  executor.auditRules.withoutRecording(() => runAuditctl(fromSaved, ['-R', RESTORED_RULES]));
 }

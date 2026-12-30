@@ -1,0 +1,13 @@
+# D2
+A bank raises its name-matching threshold from 80% to 95%. What is the most likely effect?
++ Fewer false positives, but a higher chance of missing a true match | Un filtre plus strict arrête moins, y compris parfois à tort.
+- More alerts and fewer missed matches in the same period | Ce serait l'effet d'un seuil abaissé.
+- No change, because the sanctions lists remain the same | Le seuil décide de ce qui remonte.
+- A guarantee that every remaining alert is a true match | Un score élevé reste une probabilité.
+
+# D2
+A customer's name matches a sanctioned person's name exactly, but the customer was born 33 years later. What should the analyst do?
++ Clear the alert and document the discriminating factor | L'identifiant secondaire écarte l'homonyme ; la trace explique la décision.
+- Freeze the account immediately, because the names are identical | Un nom seul ne suffit pas.
+- Delete the alert so that it does not clutter the queue | Aucune trace : la décision serait injustifiable.
+- Ask the customer to change his name before the next screening | Absurde, et cela ne règle rien.

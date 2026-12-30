@@ -1,0 +1,111 @@
+# D1
+A field labeled "country" contains FR, FRA, France, and "to be completed". Which data quality dimension fails first when systems try to group customers?
++ Consistency | La même réalité est écrite de plusieurs façons.
+- Confidentiality | Personne n'a accédé indûment aux données.
+- Availability | Le champ est bien accessible.
+- Scalability | C'est une propriété du système, pas de la donnée.
+
+# D1
+What does data lineage show?
++ Where data come from and how they change along the way | La carte du trajet, de la source à l'outil.
+- How many generations of customers a family bank has served | Le mot « lignée » trompe : il s'agit des données.
+- Which employees have the longest experience in the data team | Sans rapport.
+- How fast the monitoring software displays each alert | C'est une mesure de performance.
+
+# D1
+Three duplicate profiles exist for one customer. What is the main monitoring risk?
++ Activity is split, so unusual totals may go unnoticed. | Trois petites courbes au lieu d'une grande.
+- The customer will receive three birthday messages. | Gênant, mais ce n'est pas le risque.
+- The bank will have to pay deposit insurance three times. | Ce n'est pas la question posée.
+- The sanctions lists will need to be published again. | Les listes ne dépendent pas de vos doublons.
+
+# D2
+Which TWO measures improve the reliability of sanctions screening? (Choose two.)
++ Testing the tool with deliberately altered names | On vérifie qu'il voit à travers les déguisements.
++ Loading list updates promptly and rescreening the customer base | Une liste ancienne ne protège pas.
+- Screening customers only once, at account opening | Une désignation peut survenir demain.
+- Requiring an exact match on every character of the name | La moindre variante passerait.
+
+# D2
+Why is payment screening done in real time?
++ Once executed, a payment is hard to recover. | Il faut arrêter avant, pas constater après.
+- Customers enjoy watching the progress of their payments. | Ce n'est pas le motif.
+- Sanctions lists are valid for only a few seconds. | Elles durent jusqu'à leur modification.
+- Monitoring systems cannot store historical transactions. | Elles le font très bien.
+
+# D2
+What is the main danger of a "good guy" list of cleared customers?
++ It may become outdated and hide a new true match. | Le client ou la liste officielle peut changer.
+- It increases the number of alerts for each customer. | Elle les réduit.
+- It is prohibited by the FATF in all circumstances. | Aucune interdiction générale.
+- It makes the bank's customers feel unfairly favored. | Ils n'en savent rien.
+
+# D3
+Which is an example of a behavioral monitoring approach?
++ Alerting on a break in the customer's pattern | On compare le client à lui-même.
+- Alerting on every cash deposit above EUR 10,000 | C'est une règle à seuil fixe.
+- Comparing the customer's name with a sanctions list | C'est du filtrage.
+- Refusing to open an account without a passport | C'est un contrôle à l'entrée.
+
+# D3
+A below-the-line test finds several suspicious cases just under a threshold. What does this indicate?
++ The threshold is probably too high. | Des cas utiles échappent à la règle.
+- The threshold is probably too low. | On trouverait alors surtout du bruit au-dessus.
+- The scenario generates too many alerts. | Le test montre ce qu'on manque, pas ce qu'on produit.
+- The analysts should stop testing the scenario. | Le test vient de prouver son utilité.
+
+# D3
+Why segment customers before setting thresholds?
++ Normal activity differs between customer types. | Une compagnie aérienne n'est pas un étudiant.
+- Regulators require exactly twelve segments in every bank. | Aucun nombre n'est imposé.
+- Segments allow the bank to stop monitoring individuals. | Tous les segments restent surveillés.
+- Segmentation removes the need for any human analyst. | Les alertes sont toujours examinées.
+
+# D4
+Which use of open-source research is most appropriate?
++ Saving a public registry extract with its source and date | Public, traçable, vérifiable.
+- Creating a false profile to befriend the customer online | Tromperie, souvent illégale, et risque d'alerter.
+- Guessing the customer's e-mail password to read messages | C'est un délit.
+- Copying a rumor from a forum as an established fact | Une rumeur se recoupe.
+
+# D4
+An analysis shows that 60 companies share one address. What should be checked first?
++ Whether it is a business center or a company service provider | Une explication banale existe peut-être ; elle change le poids du lien.
+- Whether all 60 companies can be closed on the same day | On n'agit pas avant de comprendre.
+- Whether the street has enough parking for 60 directors | Amusant, sans intérêt.
+- Whether the address should be deleted from the database | Il s'agit d'une information utile.
+
+# D5
+Which attack is liveness detection designed to stop?
++ Presentation of a replayed video or a synthetic face | Elle vérifie qu'une vraie personne est présente.
+- Theft of the bank's encryption keys by an insider | C'est la sécurité informatique interne qui s'en charge.
+- Structuring of cash deposits across several branches | Affaire de surveillance.
+- Registration of a shell company with a nominee director | Affaire de bénéficiaire effectif.
+
+# D5
+Which pair represents two different authentication factors?
++ A password and a fingerprint | Ce que je sais, ce que je suis.
+- A password and a secret question | Deux choses que je sais.
+- A fingerprint and a face scan | Deux choses que je suis.
+- A phone and a smart card | Deux choses que j'ai.
+
+# D6
+What is model drift?
++ Loss of performance as behavior changes | Le modèle reste le même, pas le monde.
+- Illegal export of a model to a sanctioned country | Le terme n'a pas ce sens.
+- Deliberate falsification of results by the vendor | Ce serait une fraude.
+- Transfer of the model from one server to another | Une opération technique sans effet statistique.
+
+# D6
+An analyst pastes a suspicious activity report into a public AI chatbot to improve its style. What is the main problem?
++ Confidential information has left the bank's control. | L'existence et le contenu d'une déclaration sont confidentiels.
+- The chatbot may use a more elegant style than the analyst. | Ce n'est pas un risque.
+- The report will be too short for the FIU's standards. | La longueur n'est pas le sujet.
+- The chatbot becomes an obliged entity under FATF rules. | Aucune règle ne prévoit cela.
+
+# D6
+What is the difference between robotic process automation and machine learning?
++ RPA follows fixed instructions; machine learning derives patterns from data. | L'un répète, l'autre apprend.
+- RPA requires physical robots; machine learning requires a laboratory. | Ce sont des logiciels dans les deux cas.
+- RPA is always supervised; machine learning is never supervised. | L'apprentissage peut être supervisé ou non.
+- RPA explains its decisions; machine learning is prohibited in banking. | Aucune interdiction générale de l'apprentissage automatique.

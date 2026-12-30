@@ -2,6 +2,8 @@ import type { AdvertisedDnsLengths } from '../inspection/DnsInspection';
 import type { FlowTreatment } from './FlowTreatment';
 import { simulationNowMs } from '@/network/core/SystemClock';
 
+import type { StreamShift } from '../../../nat/StreamShift';
+import { FlowProgress } from './FlowProgress';
 import { flowKeyToString, reverseFlowKey, type FlowKey } from './FlowKey';
 import type { FlowDirection, ObservedTcpState, TcpStateMachine } from './TcpStateMachine';
 import { sessionFamily, type SessionFamily } from './SessionFamily';
@@ -23,6 +25,7 @@ export interface SessionCounters {
 
 export interface SessionTranslation {
   readonly natRuleId: string;
+  readonly slotKey?: string;
   readonly pool?: string;
   readonly originalSource: string;
   readonly originalSourcePort: number;
@@ -61,6 +64,7 @@ export interface FirewallSession {
   application?: string;
   user?: string;
   readonly counters: SessionCounters;
+  readonly progress: FlowProgress;
   timeoutSec: number;
   expiresAt: number;
   endsAt?: number;
@@ -77,6 +81,7 @@ export interface FirewallSession {
   treatment?: FlowTreatment;
   pendingExchanges?: Set<number>;
   dnsAdvertised?: AdvertisedDnsLengths;
+  streamShift?: StreamShift;
 }
 
 export interface SessionInstallOptions {
@@ -156,6 +161,7 @@ export class SessionTable {
   private createdCount = 0;
   private closedCount = 0;
   private discardedCount = 0;
+  private peakCount = 0;
   private expiryDueAt: number | null = null;
   private expiryTimer: symbol | null = null;
   private readonly timers: TimerSet | null;
@@ -211,6 +217,10 @@ export class SessionTable {
   count(): number {
     return this.sessions.size;
   }
+
+  get nextSessionId(): number { return this.nextId; }
+
+  get mostUsed(): number { return this.peakCount; }
 
   setMaxSessions(max: number | undefined): void {
     this.limits.maxSessions = max;
@@ -368,6 +378,7 @@ export class SessionTable {
       tcpState: options.tcpState,
       policyId: options.policyId,
       counters: { packetsC2S: 0, bytesC2S: 0, packetsS2C: 0, bytesS2C: 0 },
+      progress: new FlowProgress(),
       timeoutSec: options.timeoutSec,
       expiresAt: createdAt + options.timeoutSec * 1000,
       isPinhole: false,
@@ -378,6 +389,7 @@ export class SessionTable {
     this.index.set(flowKeyToString(session.c2s), { session, direction: 'c2s' });
     this.index.set(flowKeyToString(session.s2c), { session, direction: 's2c' });
     this.createdCount++;
+    this.peakCount = Math.max(this.peakCount, this.sessions.size);
     this.familyCounts[sessionFamily(session)].created++;
     this.deps.onCreated?.(session);
     this.armExpiry(session.expiresAt);

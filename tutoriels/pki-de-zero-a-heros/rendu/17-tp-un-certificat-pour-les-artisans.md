@@ -38,9 +38,9 @@ Le nom est dans le `CN` pour les humains, et surtout dans `subjectAltName` pour 
 
 ```console
 root@pc-admin:~/atelier# scp root@srv-web:/root/tls/artisans.csr .
-artisans.csr                                 100%  517     0.5KB/s   00:00
+artisans.csr                                 100%  521     0.5KB/s   00:00
 root@pc-admin:~/atelier# scp artisans.csr root@srv-ac:/root/emettrice/
-artisans.csr                                 100%  517     0.5KB/s   00:00
+artisans.csr                                 100%  521     0.5KB/s   00:00
 ```
 
 **Le guichet**, sur `SRV-AC` :
@@ -77,11 +77,11 @@ Les deux `cat` fabriquent les fichiers à présenter, titulaire d'abord, émettr
 ```console
 root@pc-admin:~/atelier# scp root@srv-ac:/root/emettrice/boutique-complet.crt root@srv-ac:/root/emettrice/artisans-complet.crt root@srv-ac:/root/emettrice/boutique.crt .
 boutique-complet.crt                         100% 2197     2.2KB/s   00:00
-artisans-complet.crt                         100% 2160     2.1KB/s   00:00
+artisans-complet.crt                         100% 2156     2.1KB/s   00:00
 boutique.crt                                 100% 1176     1.2KB/s   00:00
 root@pc-admin:~/atelier# scp boutique-complet.crt artisans-complet.crt boutique.crt root@srv-web:/root/tls/
 boutique-complet.crt                         100% 2197     2.2KB/s   00:00
-artisans-complet.crt                         100% 2160     2.1KB/s   00:00
+artisans-complet.crt                         100% 2156     2.1KB/s   00:00
 boutique.crt                                 100% 1176     1.2KB/s   00:00
 ```
 
@@ -94,10 +94,10 @@ root@srv-web:~/tls# for nom in boutique artisans; do
   openssl x509 -in $nom-complet.crt -noout -pubkey | sha256sum
   openssl pkey -in $nom.key -pubout | sha256sum
 done
-e32065e35aa266218cc80891de53805bd497159e3309273e1a3f344ac6898739  -
-e32065e35aa266218cc80891de53805bd497159e3309273e1a3f344ac6898739  -
-e05ce514cf8a85eeec13fae1b5b4397c47c60fd63342919d84c2190ea65b5f06  -
-e05ce514cf8a85eeec13fae1b5b4397c47c60fd63342919d84c2190ea65b5f06  -
+adb92439251b6a8dc93bd74f9e8cb51972859d278012c080c0d2d9306682b26f  -
+adb92439251b6a8dc93bd74f9e8cb51972859d278012c080c0d2d9306682b26f  -
+39285d3ed72306f5613d3cd1158a355f64310e5869ce9bf8715f900e7630d230  -
+39285d3ed72306f5613d3cd1158a355f64310e5869ce9bf8715f900e7630d230  -
 root@srv-web:~/tls# grep -c BEGIN boutique-complet.crt artisans-complet.crt
 boutique-complet.crt:2
 artisans-complet.crt:2
@@ -111,9 +111,9 @@ Les empreintes vont deux par deux, et chaque fichier contient deux certificats.
 root@srv-ac:~/emettrice# grep -c ^V index.txt
 3
 root@srv-ac:~/emettrice# cut -f 2,4,6 index.txt
-270405080003Z	482674344FB83DBE299C1334DAAC9B852424BB69	/C=FR/O=Fruitiere de Combelune/CN=boutique.combelune.example
-270405080003Z	108817D09D71E09D1080EDB28D2ADF759DCA8CB8	/C=FR/O=Fruitiere de Combelune/CN=Petit chef
-270405080003Z	74ACAA677C6E630B1BDEA6931ECEE07078892427	/C=FR/O=Fruitiere de Combelune/CN=artisans.combelune.example
+270405080003Z	716AFC8321A187285EBEE99FAA82304E04C06468	/C=FR/O=Fruitiere de Combelune/CN=boutique.combelune.example
+270405080003Z	7E27D2D921769210CE346B816368C8F421E190A4	/C=FR/O=Fruitiere de Combelune/CN=Petit chef
+270405080003Z	1E617B46E62091EB07D8B020B5DC00B0F4795615	/C=FR/O=Fruitiere de Combelune/CN=artisans.combelune.example
 ```
 
 Trois certificats valides. Et oui, il y en a un de trop : *Petit chef* est toujours là, avec son `CA:FALSE` et ses ambitions déçues. Il est inoffensif, mais il n'a rien à faire dans le registre. Vous le recroiserez.

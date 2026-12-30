@@ -29,12 +29,12 @@ Using configuration from racine.cnf
 Enter pass phrase for /root/racine/private/racine.key:
 root@ac-racine:~/racine# cat racine.crl
 -----BEGIN X509 CRL-----
-MIIBBDCBiwIBATAKBggqhkjOPQQDAzBMMQswCQYDVQQGEwJGUjEfMB0GA1UECgwW
+MIIBBTCBiwIBATAKBggqhkjOPQQDAzBMMQswCQYDVQQGEwJGUjEfMB0GA1UECgwW
 RnJ1aXRpZXJlIGRlIENvbWJlbHVuZTEcMBoGA1UEAwwTQ29tYmVsdW5lIFJhY2lu
 ZSBSMRcNMjcwMTA1MDgwMDAzWhcNMjcwNzA0MDgwMDAzWqAOMAwwCgYDVR0UBAMC
-AQEwCgYIKoZIzj0EAwMDaAAwZQIxANC/rgOLw8i1EAGx1J0MZnaFlzj4aFPazqlX
-BY4S9Flq06xu4/TJQHvVqCGszuTnIQIwIhR5Ng9jTHSsWttnJ6x1mBSimZQ/DC34
-NtAIwpqtUkUjpE8EOumQEa+jGry62+ZP
+AQEwCgYIKoZIzj0EAwMDaQAwZgIxAIOQZMq/sHf0RENUx7W8VmDsJGNZcrrRoNMQ
+j+DAEgNZ2tlwzn3HAikPJmk58TNm3AIxAMyfyCEhYSsqEOdKb1v0BuVMWDqeD8vL
+4O0PX0PZd/g8jVDTJlkmmm3sbbxNsphdKg==
 -----END X509 CRL-----
 ```
 
@@ -43,12 +43,12 @@ Le presse-papiers remonte, et l'on fabrique la seconde sur `SRV-AC` :
 ```console
 root@srv-ac:~/emettrice# cat > racine.crl <<'FIN'
 -----BEGIN X509 CRL-----
-MIIBBDCBiwIBATAKBggqhkjOPQQDAzBMMQswCQYDVQQGEwJGUjEfMB0GA1UECgwW
+MIIBBTCBiwIBATAKBggqhkjOPQQDAzBMMQswCQYDVQQGEwJGUjEfMB0GA1UECgwW
 RnJ1aXRpZXJlIGRlIENvbWJlbHVuZTEcMBoGA1UEAwwTQ29tYmVsdW5lIFJhY2lu
 ZSBSMRcNMjcwMTA1MDgwMDAzWhcNMjcwNzA0MDgwMDAzWqAOMAwwCgYDVR0UBAMC
-AQEwCgYIKoZIzj0EAwMDaAAwZQIxANC/rgOLw8i1EAGx1J0MZnaFlzj4aFPazqlX
-BY4S9Flq06xu4/TJQHvVqCGszuTnIQIwIhR5Ng9jTHSsWttnJ6x1mBSimZQ/DC34
-NtAIwpqtUkUjpE8EOumQEa+jGry62+ZP
+AQEwCgYIKoZIzj0EAwMDaQAwZgIxAIOQZMq/sHf0RENUx7W8VmDsJGNZcrrRoNMQ
+j+DAEgNZ2tlwzn3HAikPJmk58TNm3AIxAMyfyCEhYSsqEOdKb1v0BuVMWDqeD8vL
+4O0PX0PZd/g8jVDTJlkmmm3sbbxNsphdKg==
 -----END X509 CRL-----
 FIN
 root@srv-ac:~/emettrice# openssl ca -config emettrice.cnf -gencrl -out emettrice.crl
@@ -78,9 +78,9 @@ root@srv-ac:~/emettrice# chmod 644 /var/www/pki/*
 root@srv-ac:~/emettrice# ls -l /var/www/pki
 total 16
 -rw-r--r-- 1 root root 267 Jan  5 08:00 emettrice-e1.crl
--rw-r--r-- 1 root root 713 Jan  5 08:00 emettrice-e1.crt
--rw-r--r-- 1 root root 264 Jan  5 08:00 racine-r1.crl
--rw-r--r-- 1 root root 542 Jan  5 08:00 racine-r1.crt
+-rw-r--r-- 1 root root 712 Jan  5 08:00 emettrice-e1.crt
+-rw-r--r-- 1 root root 265 Jan  5 08:00 racine-r1.crl
+-rw-r--r-- 1 root root 540 Jan  5 08:00 racine-r1.crt
 ```
 
 Quelques centaines d'octets chacun. Aucun secret : des certificats et des listes signées. Remarquez le `chmod 644` : notre `umask 077` avait rendu ces fichiers illisibles pour le serveur Web, ce qui est la panne numéro un de cet exercice.
@@ -111,6 +111,12 @@ root@srv-ac:~/emettrice# systemctl reload nginx
 ```
 
 La section `types` indique au serveur ce qu'il doit annoncer pour chaque extension. Ce n'est pas une coquetterie : certains clients refusent une CRL présentée comme une page Web.
+
+::: question
+En HTTP, sans `s` ? Dans un livre sur les certificats ?
+:::
+
+Oui, et tout le monde fait ainsi. D'abord, ces fichiers sont **déjà signés** : celui qui en modifierait un octet en chemin serait démasqué. Ensuite, imaginez l'inverse. Pour lire la liste, il faudrait ouvrir une connexion HTTPS, donc vérifier le certificat du serveur de listes, donc… lire la liste. Le serpent se mord la queue. Ce que l'on perd, c'est la discrétion, et le Faussaire garde un pouvoir : **bloquer** le téléchargement, ou resservir la liste d'hier. C'est à cela que sert `nextUpdate`.
 
 ### Vu de l'extérieur
 

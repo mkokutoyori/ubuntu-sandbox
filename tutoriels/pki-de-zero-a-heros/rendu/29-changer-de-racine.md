@@ -56,7 +56,7 @@ The Subject's Distinguished Name is as follows
 countryName           :PRINTABLE:'FR'
 organizationName      :ASN.1 12:'Fruitiere de Combelune'
 commonName            :ASN.1 12:'Combelune Racine R2'
-Certificate is to be certified until Jan  4 08:02:06 2032 GMT (1825 days)
+Certificate is to be certified until Jan  4 08:02:07 2032 GMT (1825 days)
 
 Write out database with 1 new entries
 Database updated
@@ -77,7 +77,7 @@ The Subject's Distinguished Name is as follows
 countryName           :PRINTABLE:'FR'
 organizationName      :ASN.1 12:'Fruitiere de Combelune'
 commonName            :ASN.1 12:'Combelune Emettrice E1'
-Certificate is to be certified until Jan  4 08:02:06 2032 GMT (1825 days)
+Certificate is to be certified until Jan  4 08:02:07 2032 GMT (1825 days)
 
 Write out database with 1 new entries
 Database updated
@@ -94,22 +94,22 @@ done
 subject=C = FR, O = Fruitiere de Combelune, CN = Combelune Racine R2
 issuer=C = FR, O = Fruitiere de Combelune, CN = Combelune Racine R2
 X509v3 Subject Key Identifier:
-    7A:80:B4:AC:66:CF:A0:CE:C9:F1:7C:A0:AC:47:FF:F1:F1:24:3B:58
+    BA:A7:2C:47:29:D8:7D:BA:D6:DD:68:20:9D:AA:AC:5D:26:1F:75:1B
 == r2-par-r1.crt
 subject=C = FR, O = Fruitiere de Combelune, CN = Combelune Racine R2
 issuer=C = FR, O = Fruitiere de Combelune, CN = Combelune Racine R1
 X509v3 Subject Key Identifier:
-    7A:80:B4:AC:66:CF:A0:CE:C9:F1:7C:A0:AC:47:FF:F1:F1:24:3B:58
+    BA:A7:2C:47:29:D8:7D:BA:D6:DD:68:20:9D:AA:AC:5D:26:1F:75:1B
 == ../racine/emettrice.crt
 subject=C = FR, O = Fruitiere de Combelune, CN = Combelune Emettrice E1
 issuer=C = FR, O = Fruitiere de Combelune, CN = Combelune Racine R1
 X509v3 Subject Key Identifier:
-    CF:6A:8B:2A:CD:D3:C1:2D:64:35:FC:0D:C7:F7:6E:62:9C:34:B4:D2
+    04:F6:11:9B:B7:14:D3:DA:60:66:E6:B8:81:2D:16:BF:36:CD:47:C9
 == e1-par-r2.crt
 subject=C = FR, O = Fruitiere de Combelune, CN = Combelune Emettrice E1
 issuer=C = FR, O = Fruitiere de Combelune, CN = Combelune Racine R2
 X509v3 Subject Key Identifier:
-    CF:6A:8B:2A:CD:D3:C1:2D:64:35:FC:0D:C7:F7:6E:62:9C:34:B4:D2
+    04:F6:11:9B:B7:14:D3:DA:60:66:E6:B8:81:2D:16:BF:36:CD:47:C9
 ```
 
 Comparez les empreintes de clés. Quatre certificats, mais **deux clés** seulement, celle de R2 et celle de E1, vues deux fois chacune.
@@ -127,51 +127,51 @@ On remonte les fichiers au guichet :
 ```console
 root@ac-racine:~/racine2# cat racine.crt r2-par-r1.crt e1-par-r2.crt
 -----BEGIN CERTIFICATE-----
-MIICGjCCAZ+gAwIBAgIUWC/esjURN5IcgysFuPjfLhdYA6wwCgYIKoZIzj0EAwMw
+MIICGjCCAZ+gAwIBAgIUBOBJM+gwJ2LEKDGAGkgLkMPLFbYwCgYIKoZIzj0EAwMw
 TDELMAkGA1UEBhMCRlIxHzAdBgNVBAoMFkZydWl0aWVyZSBkZSBDb21iZWx1bmUx
-HDAaBgNVBAMME0NvbWJlbHVuZSBSYWNpbmUgUjIwHhcNMjcwMTA1MDgwMjA2WhcN
-NDYxMjMxMDgwMjA2WjBMMQswCQYDVQQGEwJGUjEfMB0GA1UECgwWRnJ1aXRpZXJl
+HDAaBgNVBAMME0NvbWJlbHVuZSBSYWNpbmUgUjIwHhcNMjcwMTA1MDgwMjA3WhcN
+NDYxMjMxMDgwMjA3WjBMMQswCQYDVQQGEwJGUjEfMB0GA1UECgwWRnJ1aXRpZXJl
 IGRlIENvbWJlbHVuZTEcMBoGA1UEAwwTQ29tYmVsdW5lIFJhY2luZSBSMjB2MBAG
-ByqGSM49AgEGBSuBBAAiA2IABPyfaPhdfqf+5eF3khfug8/byOFrcXARzfO78fel
-ZGAaKWXMQiydo1ITEGBisLcN1bc6kHXSN9OciEs7f/Xc0v5Nz/lSOuwWUrbLbX9j
-cGCu9Fkyc8mBFGGwkzzLoJ1F56NCMEAwDwYDVR0TAQH/BAUwAwEB/zAOBgNVHQ8B
-Af8EBAMCAQYwHQYDVR0OBBYEFHqAtKxmz6DOyfF8oKxH//HxJDtYMAoGCCqGSM49
-BAMDA2kAMGYCMQD1AXyMhfCKEjDrIUlnIgd+WzIII5SGnp7kcdfO6IYDoqKgBCGD
-CoHEqsgvZexgdogCMQDwxKUcp3YdyhkDdUUGvkZoERTaoUf7qJUBWnFolqQIaoOe
-50i/yBQsrtVOqyR3sr8=
+ByqGSM49AgEGBSuBBAAiA2IABExJbqHr9Xl+cAg+TD122lCreCD7oGG7RgyA2r5o
+SgUjEH9xfz7zCiOc8rgFlz1jS5zSTIsc92m7Nw7OuhDwClFd06pcuivJHBt65pi+
+X0sHneFooKYwSvG0nWezEdDqbqNCMEAwDwYDVR0TAQH/BAUwAwEB/zAOBgNVHQ8B
+Af8EBAMCAQYwHQYDVR0OBBYEFLqnLEcp2H261t1oIJ2qrF0mH3UbMAoGCCqGSM49
+BAMDA2kAMGYCMQD7yTgEwudUKhaC/DwSH8jkhdFppnMboT1ovoQYRFZQ95ExQags
+0oSu25qufLavHqYCMQDSM/QvY4eiwe474OBqbPFc8Qw9TwhV4LwjYyhC6B8p7rhf
+QkSWyunVJjebMwhvtXM=
 -----END CERTIFICATE-----
 -----BEGIN CERTIFICATE-----
-MIICdjCCAfygAwIBAgIRANPdux7VZKy0pUx/4vXcnSkwCgYIKoZIzj0EAwMwTDEL
-MAkGA1UEBhMCRlIxHzAdBgNVBAoMFkZydWl0aWVyZSBkZSBDb21iZWx1bmUxHDAa
-BgNVBAMME0NvbWJlbHVuZSBSYWNpbmUgUjEwHhcNMjcwMTA1MDgwMjA2WhcNMzIw
-MTA0MDgwMjA2WjBMMQswCQYDVQQGEwJGUjEfMB0GA1UECgwWRnJ1aXRpZXJlIGRl
-IENvbWJlbHVuZTEcMBoGA1UEAwwTQ29tYmVsdW5lIFJhY2luZSBSMjB2MBAGByqG
-SM49AgEGBSuBBAAiA2IABPyfaPhdfqf+5eF3khfug8/byOFrcXARzfO78felZGAa
-KWXMQiydo1ITEGBisLcN1bc6kHXSN9OciEs7f/Xc0v5Nz/lSOuwWUrbLbX9jcGCu
-9Fkyc8mBFGGwkzzLoJ1F56OBoTCBnjAPBgNVHRMBAf8EBTADAQH/MA4GA1UdDwEB
-/wQEAwIBBjAdBgNVHQ4EFgQUeoC0rGbPoM7J8XygrEf/8fEkO1gwHwYDVR0jBBgw
-FoAUvDNVdxZeOjPdsRERz9TlDHt7XbowOwYDVR0fBDQwMjAwoC6gLIYqaHR0cDov
-L3BraS5jb21iZWx1bmUuZXhhbXBsZS9yYWNpbmUtcjEuY3JsMAoGCCqGSM49BAMD
-A2gAMGUCMQDjZIQQT4H6X2k6/KmJIFlMYRV4pN0QUoRHVMc8zZbMrgvIoflgNnAG
-jWkTv5MBmMkCMBTf/sFL4N8A52YYqSu0XAmjUPLYjWofKMOxAs6lADit2UzNnn80
-AfvK+mjML9dRUQ==
+MIICdTCCAfugAwIBAgIQA0KMDur0eKGauYcX80XwSDAKBggqhkjOPQQDAzBMMQsw
+CQYDVQQGEwJGUjEfMB0GA1UECgwWRnJ1aXRpZXJlIGRlIENvbWJlbHVuZTEcMBoG
+A1UEAwwTQ29tYmVsdW5lIFJhY2luZSBSMTAeFw0yNzAxMDUwODAyMDdaFw0zMjAx
+MDQwODAyMDdaMEwxCzAJBgNVBAYTAkZSMR8wHQYDVQQKDBZGcnVpdGllcmUgZGUg
+Q29tYmVsdW5lMRwwGgYDVQQDDBNDb21iZWx1bmUgUmFjaW5lIFIyMHYwEAYHKoZI
+zj0CAQYFK4EEACIDYgAETEluoev1eX5wCD5MPXbaUKt4IPugYbtGDIDavmhKBSMQ
+f3F/PvMKI5zyuAWXPWNLnNJMixz3abs3Ds66EPAKUV3Tqly6K8kcG3rmmL5fSwed
+4WigpjBK8bSdZ7MR0Opuo4GhMIGeMA8GA1UdEwEB/wQFMAMBAf8wDgYDVR0PAQH/
+BAQDAgEGMB0GA1UdDgQWBBS6pyxHKdh9utbdaCCdqqxdJh91GzAfBgNVHSMEGDAW
+gBSEf4t0fTuPB96gIOrl3LV0FkkUcDA7BgNVHR8ENDAyMDCgLqAshipodHRwOi8v
+cGtpLmNvbWJlbHVuZS5leGFtcGxlL3JhY2luZS1yMS5jcmwwCgYIKoZIzj0EAwMD
+aAAwZQIwSp8tZocJqZiCnbaz7UGzFj+3YxxJ0/St1/OIRIQSdkRFPvmWMuA1BzTB
+kqlj3gVoAjEA7OFwZqZi5RAEb/GK6rvYmfIxAKv0vMRYevGvlgXJZqpNTXDRPdib
+9X+TBHrJiT+a
 -----END CERTIFICATE-----
 -----BEGIN CERTIFICATE-----
-MIICxTCCAkqgAwIBAgIRAMDCpi62MC/7dj90muzXfl4wCgYIKoZIzj0EAwMwTDEL
+MIICxDCCAkqgAwIBAgIRALDKNEvePYXcpS/AdpJhRBUwCgYIKoZIzj0EAwMwTDEL
 MAkGA1UEBhMCRlIxHzAdBgNVBAoMFkZydWl0aWVyZSBkZSBDb21iZWx1bmUxHDAa
-BgNVBAMME0NvbWJlbHVuZSBSYWNpbmUgUjIwHhcNMjcwMTA1MDgwMjA2WhcNMzIw
-MTA0MDgwMjA2WjBPMQswCQYDVQQGEwJGUjEfMB0GA1UECgwWRnJ1aXRpZXJlIGRl
+BgNVBAMME0NvbWJlbHVuZSBSYWNpbmUgUjIwHhcNMjcwMTA1MDgwMjA3WhcNMzIw
+MTA0MDgwMjA3WjBPMQswCQYDVQQGEwJGUjEfMB0GA1UECgwWRnJ1aXRpZXJlIGRl
 IENvbWJlbHVuZTEfMB0GA1UEAwwWQ29tYmVsdW5lIEVtZXR0cmljZSBFMTB2MBAG
-ByqGSM49AgEGBSuBBAAiA2IABDuA6NkbXDsK1UwEDSAx90IzumiXZ0ohH3AmzQaf
-spalzsDIkfVBfsXzWnulpMvQF+OtvthH4/sB0aKCilSewyV9IYLWaObz39PUTV1j
-gNMliZbV2Ju9aVwyCgJICZ1nz6OB7DCB6TASBgNVHRMBAf8ECDAGAQH/AgEAMA4G
-A1UdDwEB/wQEAwIBhjAdBgNVHQ4EFgQUz2qLKs3TwS1kNfwNx/duYpw0tNIwHwYD
-VR0jBBgwFoAUeoC0rGbPoM7J8XygrEf/8fEkO1gwRgYIKwYBBQUHAQEEOjA4MDYG
+ByqGSM49AgEGBSuBBAAiA2IABFDClviXueFKeofHGzB12ujdpRnu6iTqPjYK9onY
+Sgl5c7w4YSxdiXEPX7HLcMsaTXskPXuevXanl8DYhVXVlepkliyczorPlWsAE9j9
+0C87keu1NdpEQg+fyntfEL7F3aOB7DCB6TASBgNVHRMBAf8ECDAGAQH/AgEAMA4G
+A1UdDwEB/wQEAwIBhjAdBgNVHQ4EFgQUBPYRm7cU09pgZua4gS0WvzbNR8kwHwYD
+VR0jBBgwFoAUuqcsRynYfbrW3WggnaqsXSYfdRswRgYIKwYBBQUHAQEEOjA4MDYG
 CCsGAQUFBzAChipodHRwOi8vcGtpLmNvbWJlbHVuZS5leGFtcGxlL3JhY2luZS1y
 Mi5jcnQwOwYDVR0fBDQwMjAwoC6gLIYqaHR0cDovL3BraS5jb21iZWx1bmUuZXhh
-bXBsZS9yYWNpbmUtcjIuY3JsMAoGCCqGSM49BAMDA2kAMGYCMQDleY42vmx9Qvrw
-DQ53GKOy1LUT9GcQyEfuxu8dux3KhdBlAC+wJiMtN/yqTZxCHeACMQCQB/TJgqxr
-cae9EJAE9I25IjPpO7wihS+kRt9GcGBo9xyTE2bUDbgDFHPowoqKL44=
+bXBsZS9yYWNpbmUtcjIuY3JsMAoGCCqGSM49BAMDA2gAMGUCMQCQ2SzmXLHlOsU7
+GxrR6nezxu1vbejTtC4hpFF8Ix6ee+4jL18DjthBKllrssC4me8CMAe87UcKC5OJ
+ge1ZhZcL7F1GdHEQMkaR16jzijnqpOtbr+SoXk/THHC9wf2Q4BpEDA==
 -----END CERTIFICATE-----
 ```
 
@@ -179,51 +179,51 @@ cae9EJAE9I25IjPpO7wihS+kRt9GcGBo9xyTE2bUDbgDFHPowoqKL44=
 root@srv-ac:~/alpage# mkdir -p /root/releve && cd /root/releve
 root@srv-ac:~/releve# cat > trois.pem <<'FIN'
 -----BEGIN CERTIFICATE-----
-MIICGjCCAZ+gAwIBAgIUWC/esjURN5IcgysFuPjfLhdYA6wwCgYIKoZIzj0EAwMw
+MIICGjCCAZ+gAwIBAgIUBOBJM+gwJ2LEKDGAGkgLkMPLFbYwCgYIKoZIzj0EAwMw
 TDELMAkGA1UEBhMCRlIxHzAdBgNVBAoMFkZydWl0aWVyZSBkZSBDb21iZWx1bmUx
-HDAaBgNVBAMME0NvbWJlbHVuZSBSYWNpbmUgUjIwHhcNMjcwMTA1MDgwMjA2WhcN
-NDYxMjMxMDgwMjA2WjBMMQswCQYDVQQGEwJGUjEfMB0GA1UECgwWRnJ1aXRpZXJl
+HDAaBgNVBAMME0NvbWJlbHVuZSBSYWNpbmUgUjIwHhcNMjcwMTA1MDgwMjA3WhcN
+NDYxMjMxMDgwMjA3WjBMMQswCQYDVQQGEwJGUjEfMB0GA1UECgwWRnJ1aXRpZXJl
 IGRlIENvbWJlbHVuZTEcMBoGA1UEAwwTQ29tYmVsdW5lIFJhY2luZSBSMjB2MBAG
-ByqGSM49AgEGBSuBBAAiA2IABPyfaPhdfqf+5eF3khfug8/byOFrcXARzfO78fel
-ZGAaKWXMQiydo1ITEGBisLcN1bc6kHXSN9OciEs7f/Xc0v5Nz/lSOuwWUrbLbX9j
-cGCu9Fkyc8mBFGGwkzzLoJ1F56NCMEAwDwYDVR0TAQH/BAUwAwEB/zAOBgNVHQ8B
-Af8EBAMCAQYwHQYDVR0OBBYEFHqAtKxmz6DOyfF8oKxH//HxJDtYMAoGCCqGSM49
-BAMDA2kAMGYCMQD1AXyMhfCKEjDrIUlnIgd+WzIII5SGnp7kcdfO6IYDoqKgBCGD
-CoHEqsgvZexgdogCMQDwxKUcp3YdyhkDdUUGvkZoERTaoUf7qJUBWnFolqQIaoOe
-50i/yBQsrtVOqyR3sr8=
+ByqGSM49AgEGBSuBBAAiA2IABExJbqHr9Xl+cAg+TD122lCreCD7oGG7RgyA2r5o
+SgUjEH9xfz7zCiOc8rgFlz1jS5zSTIsc92m7Nw7OuhDwClFd06pcuivJHBt65pi+
+X0sHneFooKYwSvG0nWezEdDqbqNCMEAwDwYDVR0TAQH/BAUwAwEB/zAOBgNVHQ8B
+Af8EBAMCAQYwHQYDVR0OBBYEFLqnLEcp2H261t1oIJ2qrF0mH3UbMAoGCCqGSM49
+BAMDA2kAMGYCMQD7yTgEwudUKhaC/DwSH8jkhdFppnMboT1ovoQYRFZQ95ExQags
+0oSu25qufLavHqYCMQDSM/QvY4eiwe474OBqbPFc8Qw9TwhV4LwjYyhC6B8p7rhf
+QkSWyunVJjebMwhvtXM=
 -----END CERTIFICATE-----
 -----BEGIN CERTIFICATE-----
-MIICdjCCAfygAwIBAgIRANPdux7VZKy0pUx/4vXcnSkwCgYIKoZIzj0EAwMwTDEL
-MAkGA1UEBhMCRlIxHzAdBgNVBAoMFkZydWl0aWVyZSBkZSBDb21iZWx1bmUxHDAa
-BgNVBAMME0NvbWJlbHVuZSBSYWNpbmUgUjEwHhcNMjcwMTA1MDgwMjA2WhcNMzIw
-MTA0MDgwMjA2WjBMMQswCQYDVQQGEwJGUjEfMB0GA1UECgwWRnJ1aXRpZXJlIGRl
-IENvbWJlbHVuZTEcMBoGA1UEAwwTQ29tYmVsdW5lIFJhY2luZSBSMjB2MBAGByqG
-SM49AgEGBSuBBAAiA2IABPyfaPhdfqf+5eF3khfug8/byOFrcXARzfO78felZGAa
-KWXMQiydo1ITEGBisLcN1bc6kHXSN9OciEs7f/Xc0v5Nz/lSOuwWUrbLbX9jcGCu
-9Fkyc8mBFGGwkzzLoJ1F56OBoTCBnjAPBgNVHRMBAf8EBTADAQH/MA4GA1UdDwEB
-/wQEAwIBBjAdBgNVHQ4EFgQUeoC0rGbPoM7J8XygrEf/8fEkO1gwHwYDVR0jBBgw
-FoAUvDNVdxZeOjPdsRERz9TlDHt7XbowOwYDVR0fBDQwMjAwoC6gLIYqaHR0cDov
-L3BraS5jb21iZWx1bmUuZXhhbXBsZS9yYWNpbmUtcjEuY3JsMAoGCCqGSM49BAMD
-A2gAMGUCMQDjZIQQT4H6X2k6/KmJIFlMYRV4pN0QUoRHVMc8zZbMrgvIoflgNnAG
-jWkTv5MBmMkCMBTf/sFL4N8A52YYqSu0XAmjUPLYjWofKMOxAs6lADit2UzNnn80
-AfvK+mjML9dRUQ==
+MIICdTCCAfugAwIBAgIQA0KMDur0eKGauYcX80XwSDAKBggqhkjOPQQDAzBMMQsw
+CQYDVQQGEwJGUjEfMB0GA1UECgwWRnJ1aXRpZXJlIGRlIENvbWJlbHVuZTEcMBoG
+A1UEAwwTQ29tYmVsdW5lIFJhY2luZSBSMTAeFw0yNzAxMDUwODAyMDdaFw0zMjAx
+MDQwODAyMDdaMEwxCzAJBgNVBAYTAkZSMR8wHQYDVQQKDBZGcnVpdGllcmUgZGUg
+Q29tYmVsdW5lMRwwGgYDVQQDDBNDb21iZWx1bmUgUmFjaW5lIFIyMHYwEAYHKoZI
+zj0CAQYFK4EEACIDYgAETEluoev1eX5wCD5MPXbaUKt4IPugYbtGDIDavmhKBSMQ
+f3F/PvMKI5zyuAWXPWNLnNJMixz3abs3Ds66EPAKUV3Tqly6K8kcG3rmmL5fSwed
+4WigpjBK8bSdZ7MR0Opuo4GhMIGeMA8GA1UdEwEB/wQFMAMBAf8wDgYDVR0PAQH/
+BAQDAgEGMB0GA1UdDgQWBBS6pyxHKdh9utbdaCCdqqxdJh91GzAfBgNVHSMEGDAW
+gBSEf4t0fTuPB96gIOrl3LV0FkkUcDA7BgNVHR8ENDAyMDCgLqAshipodHRwOi8v
+cGtpLmNvbWJlbHVuZS5leGFtcGxlL3JhY2luZS1yMS5jcmwwCgYIKoZIzj0EAwMD
+aAAwZQIwSp8tZocJqZiCnbaz7UGzFj+3YxxJ0/St1/OIRIQSdkRFPvmWMuA1BzTB
+kqlj3gVoAjEA7OFwZqZi5RAEb/GK6rvYmfIxAKv0vMRYevGvlgXJZqpNTXDRPdib
+9X+TBHrJiT+a
 -----END CERTIFICATE-----
 -----BEGIN CERTIFICATE-----
-MIICxTCCAkqgAwIBAgIRAMDCpi62MC/7dj90muzXfl4wCgYIKoZIzj0EAwMwTDEL
+MIICxDCCAkqgAwIBAgIRALDKNEvePYXcpS/AdpJhRBUwCgYIKoZIzj0EAwMwTDEL
 MAkGA1UEBhMCRlIxHzAdBgNVBAoMFkZydWl0aWVyZSBkZSBDb21iZWx1bmUxHDAa
-BgNVBAMME0NvbWJlbHVuZSBSYWNpbmUgUjIwHhcNMjcwMTA1MDgwMjA2WhcNMzIw
-MTA0MDgwMjA2WjBPMQswCQYDVQQGEwJGUjEfMB0GA1UECgwWRnJ1aXRpZXJlIGRl
+BgNVBAMME0NvbWJlbHVuZSBSYWNpbmUgUjIwHhcNMjcwMTA1MDgwMjA3WhcNMzIw
+MTA0MDgwMjA3WjBPMQswCQYDVQQGEwJGUjEfMB0GA1UECgwWRnJ1aXRpZXJlIGRl
 IENvbWJlbHVuZTEfMB0GA1UEAwwWQ29tYmVsdW5lIEVtZXR0cmljZSBFMTB2MBAG
-ByqGSM49AgEGBSuBBAAiA2IABDuA6NkbXDsK1UwEDSAx90IzumiXZ0ohH3AmzQaf
-spalzsDIkfVBfsXzWnulpMvQF+OtvthH4/sB0aKCilSewyV9IYLWaObz39PUTV1j
-gNMliZbV2Ju9aVwyCgJICZ1nz6OB7DCB6TASBgNVHRMBAf8ECDAGAQH/AgEAMA4G
-A1UdDwEB/wQEAwIBhjAdBgNVHQ4EFgQUz2qLKs3TwS1kNfwNx/duYpw0tNIwHwYD
-VR0jBBgwFoAUeoC0rGbPoM7J8XygrEf/8fEkO1gwRgYIKwYBBQUHAQEEOjA4MDYG
+ByqGSM49AgEGBSuBBAAiA2IABFDClviXueFKeofHGzB12ujdpRnu6iTqPjYK9onY
+Sgl5c7w4YSxdiXEPX7HLcMsaTXskPXuevXanl8DYhVXVlepkliyczorPlWsAE9j9
+0C87keu1NdpEQg+fyntfEL7F3aOB7DCB6TASBgNVHRMBAf8ECDAGAQH/AgEAMA4G
+A1UdDwEB/wQEAwIBhjAdBgNVHQ4EFgQUBPYRm7cU09pgZua4gS0WvzbNR8kwHwYD
+VR0jBBgwFoAUuqcsRynYfbrW3WggnaqsXSYfdRswRgYIKwYBBQUHAQEEOjA4MDYG
 CCsGAQUFBzAChipodHRwOi8vcGtpLmNvbWJlbHVuZS5leGFtcGxlL3JhY2luZS1y
 Mi5jcnQwOwYDVR0fBDQwMjAwoC6gLIYqaHR0cDovL3BraS5jb21iZWx1bmUuZXhh
-bXBsZS9yYWNpbmUtcjIuY3JsMAoGCCqGSM49BAMDA2kAMGYCMQDleY42vmx9Qvrw
-DQ53GKOy1LUT9GcQyEfuxu8dux3KhdBlAC+wJiMtN/yqTZxCHeACMQCQB/TJgqxr
-cae9EJAE9I25IjPpO7wihS+kRt9GcGBo9xyTE2bUDbgDFHPowoqKL44=
+bXBsZS9yYWNpbmUtcjIuY3JsMAoGCCqGSM49BAMDA2gAMGUCMQCQ2SzmXLHlOsU7
+GxrR6nezxu1vbejTtC4hpFF8Ix6ee+4jL18DjthBKllrssC4me8CMAe87UcKC5OJ
+ge1ZhZcL7F1GdHEQMkaR16jzijnqpOtbr+SoXk/THHC9wf2Q4BpEDA==
 -----END CERTIFICATE-----
 FIN
 root@srv-ac:~/releve# awk '/BEGIN/ { n++ } NF { print > ("c" n ".crt") }' trois.pem
@@ -299,6 +299,45 @@ emettrice-e1.crl  r2-par-r1.crt     racine-r1.crt
 ```
 
 Dans la suite, nos serveurs gardent la chaîne de R1. R2 attend au coffre, déjà distribuable. C'est la bonne position : en cas de malheur, la moitié du chemin est faite.
+
+### À vous de jouer
+
+Une machine neuve ne connaît que **R2**. Un collègue distrait a laissé la vieille chaîne sur un serveur : il n'envoie que `emettrice.crt`, l'émettrice signée par R1. Avant de taper quoi que ce soit, répondez :
+
+1. la machine neuve accepte-t-elle la boutique ?
+2. on ajoute `r2-par-r1.crt` à la chaîne. Et maintenant ?
+3. on met plutôt `e1-par-r2.crt`, **après** l'ancien certificat. Puis **avant**. Même résultat ?
+
+Prenez la figure, suivez les flèches avec le doigt, puis vérifiez :
+
+```console
+root@srv-ac:~/releve# openssl verify -no-CApath -CAfile racine-r2.crt -untrusted ../emettrice/emettrice.crt ../emettrice/boutique.crt
+C = FR, O = Fruitiere de Combelune, CN = Combelune Emettrice E1
+error 20 at 1 depth lookup: unable to get local issuer certificate
+error ../emettrice/boutique.crt: verification failed
+root@srv-ac:~/releve# cat ../emettrice/emettrice.crt r2-par-r1.crt > essai.pem
+root@srv-ac:~/releve# openssl verify -no-CApath -CAfile racine-r2.crt -untrusted essai.pem ../emettrice/boutique.crt
+C = FR, O = Fruitiere de Combelune, CN = Combelune Emettrice E1
+error 20 at 1 depth lookup: unable to get local issuer certificate
+error ../emettrice/boutique.crt: verification failed
+root@srv-ac:~/releve# cat ../emettrice/emettrice.crt e1-par-r2.crt > essai.pem
+root@srv-ac:~/releve# openssl verify -no-CApath -CAfile racine-r2.crt -untrusted essai.pem ../emettrice/boutique.crt
+C = FR, O = Fruitiere de Combelune, CN = Combelune Emettrice E1
+error 20 at 1 depth lookup: unable to get local issuer certificate
+error ../emettrice/boutique.crt: verification failed
+root@srv-ac:~/releve# cat e1-par-r2.crt ../emettrice/emettrice.crt > essai.pem
+root@srv-ac:~/releve# openssl verify -no-CApath -CAfile racine-r2.crt -untrusted essai.pem ../emettrice/boutique.crt
+../emettrice/boutique.crt: OK
+root@srv-ac:~/releve# rm essai.pem
+```
+
+Le premier essai échoue : le chemin monte vers R1, inconnue. Le deuxième aussi, et c'est le piège. `r2-par-r1` dit « R1 garantit R2 ». Il aide ceux qui connaissent R1 à croire R2, jamais l'inverse. **Une garantie ne se lit que dans un sens.** Il faut `e1-par-r2`, qui relie la clé de E1 à ce que la machine connaît.
+
+Et pourtant le troisième essai échoue encore ! Le bon fichier est là, mais **en second**. Deux certificats portent le nom et la clé de E1 : OpenSSL prend le premier de la pile qui convient, suit son chemin jusqu'à R1, ne la connaît pas, et s'arrête sans redescendre essayer l'autre. Changez l'ordre, et tout s'ouvre. Voilà la panne de 2021, en miniature, sous vos yeux.
+
+::: warning
+Ne laissez jamais deux certificats de la même émettrice dans le fichier envoyé par un serveur. S'il le faut pendant une relève, le bon passe **en premier**, et l'on essaie avec les clients les plus anciens, pas avec son propre navigateur.
+:::
 
 ::: summary
 - Une chaîne relie des **clés** : une même clé peut avoir plusieurs certificats, donc plusieurs chemins.

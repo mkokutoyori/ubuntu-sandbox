@@ -2,7 +2,8 @@ import { WindowsServer } from '@/network/devices/WindowsServer';
 import type { ReceiveConnectorDef, SendConnectorDef } from '@/network/devices/windows/server/exchange/TransportConnector';
 import type { TransportRule } from '@/network/devices/windows/server/exchange/TransportRuleEngine';
 import type { DhcpKeptLease } from '@/network/devices/windows/server/dhcp/WindowsDhcpServerRole';
-import { certToPem, csrToPem, pemToCert, pemToCsr, pemToPrivateKey, privateKeyToPem } from '@/network/pki/pem';
+import { certToPem, csrToPem, pemToCert, pemToCsr } from '@/network/pki/pem';
+import { readKey, writtenKey } from './savedPrivateKeys';
 import { reserveCertificateSerial } from '@/network/pki/serialReservation';
 import type { WsusState } from '@/network/devices/windows/server/wsus/WsusRole';
 import type { NpsState } from '@/network/devices/windows/server/nps/WindowsNpsRole';
@@ -274,14 +275,14 @@ const iisSites: RolePersister = {
 const adcsAuthority: RolePersister = {
   capture(server) {
     const pending = server.getAdcsRole()?.pendingAuthority();
-    if (pending) return { adcs: { caCommonName: pending.caCommonName, issued: [], pending: { caCommonName: pending.caCommonName, privateKey: privateKeyToPem(pending.privateKey), standalone: pending.standalone } } };
+    if (pending) return { adcs: { caCommonName: pending.caCommonName, issued: [], pending: { caCommonName: pending.caCommonName, privateKey: writtenKey(pending.privateKey), standalone: pending.standalone } } };
     const state = server.getAdcsRole()?.exportState();
     if (!state) return {};
     return {
       adcs: {
         caCommonName: state.caCommonName,
-        ca: { certificate: certToPem(state.caCertificate), privateKey: privateKeyToPem(state.caPrivateKey) },
-        issued: state.issued.map((i) => ({ certificate: certToPem(i.cert), ...(i.privateKey ? { privateKey: privateKeyToPem(i.privateKey) } : {}), ...(i.requestId === undefined ? {} : { requestId: i.requestId }) })),
+        ca: { certificate: certToPem(state.caCertificate), privateKey: writtenKey(state.caPrivateKey) },
+        issued: state.issued.map((i) => ({ certificate: certToPem(i.cert), ...(i.privateKey ? { privateKey: writtenKey(i.privateKey) } : {}), ...(i.requestId === undefined ? {} : { requestId: i.requestId }) })),
         requestCount: state.requestCount,
         ...(state.standalone ? { standalone: true } : {}),
         ...(state.held?.length ? { held: state.held.map(({ requestId, request }) => ({ requestId, request: csrToPem(request) })) } : {}),
@@ -292,15 +293,15 @@ const adcsAuthority: RolePersister = {
     const role = server.getAdcsRole();
     const saved = state.adcs;
     if (!role || !saved) return;
-    const pendingKey = saved.pending ? pemToPrivateKey(saved.pending.privateKey) : null;
+    const pendingKey = saved.pending ? readKey(saved.pending.privateKey) : null;
     if (saved.pending && pendingKey) role.restorePendingAuthority({ caCommonName: saved.pending.caCommonName, privateKey: pendingKey, standalone: saved.pending.standalone === true });
     if (!saved.ca) return;
     const caCertificate = pemToCert(saved.ca.certificate);
-    const caPrivateKey = pemToPrivateKey(saved.ca.privateKey);
+    const caPrivateKey = readKey(saved.ca.privateKey);
     if (!caCertificate || !caPrivateKey) return;
     const issued = saved.issued.flatMap((i) => {
       const cert = pemToCert(i.certificate);
-      const privateKey = i.privateKey ? pemToPrivateKey(i.privateKey) : null;
+      const privateKey = i.privateKey ? readKey(i.privateKey) : null;
       return cert ? [{ cert, ...(privateKey ? { privateKey } : {}), ...(i.requestId === undefined ? {} : { requestId: i.requestId }) }] : [];
     });
     for (const certificate of [caCertificate, ...issued.map((i) => i.cert)]) reserveCertificateSerial(certificate.serialNumber);

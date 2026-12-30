@@ -105,7 +105,7 @@ Fin de saison. Le routeur du chalet a disparu de son armoire. Vous connaissez la
 
 {{step:ch33-revoquer}}
 
-Cette fois, le serveur vérifie les révocations depuis le premier jour. On coupe la session en cours, et l'on essaie :
+Cette fois, le routeur vérifie les révocations depuis le premier jour. On coupe la session en cours, et l'on essaie :
 
 {{step:ch33-encore-la}}
 

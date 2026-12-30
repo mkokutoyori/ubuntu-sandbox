@@ -1007,6 +1007,10 @@ export class VirtualFileSystem {
     return null;
   }
 
+  everyInode(): IterableIterator<INode> {
+    return this.inodes.values();
+  }
+
   renumberInodes(wanted: ReadonlyMap<INode, number>): void {
     const taken = new Set(wanted.values());
     const numbers = new Map<number, number>();

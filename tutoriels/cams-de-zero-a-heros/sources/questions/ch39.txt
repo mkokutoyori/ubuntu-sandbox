@@ -1,0 +1,13 @@
+# D3
+Management proposes to double a monitoring threshold because analysts are overwhelmed. What is the best response?
++ Test samples below the new line and decide on documented results | La question est ce que l'on manquerait, et seul un test y répond.
+- Accept, since fewer alerts will mean better morale and faster work | L'effectif ne doit pas fixer le seuil.
+- Refuse any change, because thresholds may never be raised | Ils peuvent l'être, avec une preuve.
+- Turn off the scenario until more analysts have been hired | Le risque ne prend pas de pause.
+
+# D3
+A business has mixed illicit cash with its takings since the day it opened. Which approach is most likely to detect it?
++ Peer group comparison | Son propre passé paraît normal ; celui de ses concurrents révèle l'écart.
+- Comparison with its own history | Il a toujours triché : aucune rupture à voir.
+- Screening against sanctions lists | Le filtrage regarde les noms, pas les montants.
+- Review of its credit repayment record | Il peut rembourser très ponctuellement.

@@ -57,6 +57,16 @@ Et si je mets le mauvais nom dans le CN, sans SAN ?
 
 `openssl` y pense : sans SAN, il soumet aussi un CN qui ressemble à un nom de machine à ces règles. Et les navigateurs, eux, ne lisent plus le CN depuis longtemps (chapitre 9).
 
+### Ce que la laisse ne tient pas
+
+Soyons précis sur ce que nous avons gagné. Le voleur du portable du chalet peut encore signer un certificat pour `vaches.alpage.combelune.example`, ou pour n'importe quel nom sous `alpage`. La laisse n'empêche pas l'accident, elle **en dessine le périmètre** : les caves et la pesée du lait, pas la boutique, pas la banque.
+
+Trois questions suffisent pour tailler une laisse, et il faut y répondre avant de signer, car un certificat ne se retouche pas :
+
+1. quels **noms**, au plus juste, cette autorité doit-elle servir ?
+2. quels **métiers** ? Des serveurs, des personnes, les deux ?
+3. pour **combien de temps** ? Une autorité confiée à d'autres mérite une vie plus courte que la vôtre.
+
 ### Le petit certificat de l'hôtel
 
 Au chapitre 16, je vous mettais en garde contre « le petit certificat à installer ». Vous avez maintenant de quoi regarder ce qu'on vous tend. Une racine sans contrainte vous demande un pouvoir **total**. Une racine contrainte à `hotel.example` ne pourrait se faire passer que pour l'hôtel. Demandez la seconde. Vous ne l'obtiendrez probablement pas, et c'est aussi une réponse.

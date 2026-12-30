@@ -18,7 +18,7 @@ root@pc-admin:~/atelier# cd /usr/local/share/ca-certificates
 root@pc-admin:/usr/local/share/ca-certificates# openssl x509 -inform DER -in combelune-r1.der -out combelune-r1.crt
 root@pc-admin:/usr/local/share/ca-certificates# rm combelune-r1.der
 root@pc-admin:/usr/local/share/ca-certificates# openssl x509 -in combelune-r1.crt -noout -fingerprint -sha256
-sha256 Fingerprint=0B:D9:E2:65:B1:62:CC:A3:D3:E9:60:F9:23:E0:7C:5E:B4:C0:45:E7:D4:35:43:9E:27:8A:12:F1:C0:EC:34:24
+sha256 Fingerprint=BA:11:B0:5B:F9:E9:47:40:3D:53:7D:CF:F9:A8:B1:39:60:74:94:5A:EE:24:A9:2B:09:13:FC:F3:14:D7:3D:85
 ```
 
 Et maintenant, le geste que presque personne ne fait : **sortez le procès-verbal**, et comparez l'empreinte. Celle-ci vient d'arriver par le réseau, en HTTP, sans aucune protection. L'autre est sur du papier, écrite dans la cave. Elles sont égales, on peut installer.
@@ -59,13 +59,13 @@ root@pc-admin:~/atelier# for serveur in srv-ac srv-web; do
   scp /usr/local/share/ca-certificates/combelune-r1.crt root@$serveur:/usr/local/share/ca-certificates/
   ssh root@$serveur update-ca-certificates
 done
-combelune-r1.crt                             100%  790     0.8KB/s   00:00
+combelune-r1.crt                             100%  786     0.8KB/s   00:00
 Updating certificates in /etc/ssl/certs...
 1 added, 0 removed; done.
 Running hooks in /etc/ca-certificates/update.d...
 done.
 rehash: warning: skipping ca-certificates.crt,it does not contain exactly one certificate or CRL
-combelune-r1.crt                             100%  790     0.8KB/s   00:00
+combelune-r1.crt                             100%  786     0.8KB/s   00:00
 Updating certificates in /etc/ssl/certs...
 1 added, 0 removed; done.
 Running hooks in /etc/ca-certificates/update.d...
@@ -80,7 +80,7 @@ Le client d'Internet, lui, a téléchargé la racine tout seul au chapitre préc
 ```console
 root@pc-client:~/achats# openssl x509 -inform DER -in racine-r1.crt -out /usr/local/share/ca-certificates/combelune-r1.crt
 root@pc-client:~/achats# openssl x509 -in /usr/local/share/ca-certificates/combelune-r1.crt -noout -fingerprint -sha256
-sha256 Fingerprint=0B:D9:E2:65:B1:62:CC:A3:D3:E9:60:F9:23:E0:7C:5E:B4:C0:45:E7:D4:35:43:9E:27:8A:12:F1:C0:EC:34:24
+sha256 Fingerprint=BA:11:B0:5B:F9:E9:47:40:3D:53:7D:CF:F9:A8:B1:39:60:74:94:5A:EE:24:A9:2B:09:13:FC:F3:14:D7:3D:85
 root@pc-client:~/achats# update-ca-certificates
 Updating certificates in /etc/ssl/certs...
 1 added, 0 removed; done.
@@ -97,27 +97,27 @@ Il ne le ferait pas. Et vous venez de toucher la limite des autorités **privée
 
 ### Sur Windows
 
-Le poste de Blanche a son propre magasin, et PowerShell sait y entrer. Sur `PC-BLANCHE` :
+Le poste de Blanche a son propre magasin, et PowerShell sait y entrer. Sur `PC-BLANCHE`, ouvrez-le **en administrateur**, car ce magasin concerne toute la machine :
 
 ```powershell
-PS C:\Users\User> Invoke-WebRequest http://pki.combelune.example/racine-r1.crt -OutFile racine-r1.crt
-PS C:\Users\User> (Get-FileHash racine-r1.crt).Hash
-0BD9E265B162CCA3D3E960F923E07C5EB4C045E7D435439E278A12F1C0EC3424
-PS C:\Users\User> Import-Certificate -FilePath racine-r1.crt -CertStoreLocation Cert:\LocalMachine\Root
+PS C:\Users\Administrator> Invoke-WebRequest http://pki.combelune.example/racine-r1.crt -OutFile racine-r1.crt
+PS C:\Users\Administrator> (Get-FileHash racine-r1.crt).Hash
+BA11B05BF9E947403D537DCFF9A8B1396074945AEE24A92B0913FCF314D73D85
+PS C:\Users\Administrator> Import-Certificate -FilePath racine-r1.crt -CertStoreLocation Cert:\LocalMachine\Root
    PSParentPath: Microsoft.PowerShell.Security\Certificate::LocalMachine\Root
 
 Thumbprint                                Subject              EnhancedKeyUsageList
 ----------                                -------              --------------------
-C6D2E511C6391C7A1E4CF18177A37C64241E3776  CN=Combelune Racine…
+887CF7FD7A2F73C173CC4A2BFDBD63AF6A55634D  CN=Combelune Racine…
 ```
 
 `Cert:\LocalMachine\Root` : le magasin des racines, **pour toute la machine**. Il existe aussi `Cert:\CurrentUser\Root`, qui ne vaut que pour la personne connectée, source de très longues soirées quand un service ne croit pas un certificat que « pourtant, chez moi, ça marche ».
 
 ```powershell
-PS C:\Users\User> Get-ChildItem Cert:\LocalMachine\Root | Where-Object Subject -match 'Combelune' | Format-List Subject, NotAfter, Thumbprint
+PS C:\Users\Administrator> Get-ChildItem Cert:\LocalMachine\Root | Where-Object Subject -match 'Combelune' | Format-List Subject, NotAfter, Thumbprint
 Subject    : CN=Combelune Racine R1, O=Fruitiere de Combelune, C=FR
 NotAfter   : 12/31/2046 8:00:03 AM
-Thumbprint : C6D2E511C6391C7A1E4CF18177A37C64241E3776
+Thumbprint : 887CF7FD7A2F73C173CC4A2BFDBD63AF6A55634D
 ```
 
 ::: warning

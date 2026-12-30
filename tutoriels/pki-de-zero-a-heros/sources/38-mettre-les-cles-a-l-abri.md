@@ -1,6 +1,6 @@
 ## Mettre les clés à l'abri
 
-Voilà vingt chapitres que ce livre vous promet celui-ci. « La clé est sur le disque, nous y reviendrons. » Nous y revenons.
+Voilà longtemps que ce livre vous promet ce chapitre. « La clé est sur le disque, nous y reviendrons. » Nous y revenons.
 
 ### Faisons les comptes
 
@@ -61,7 +61,7 @@ Attention, c'est le piège. Il ne peut plus **emporter** la clé. Mais tant qu'i
 
 ### Aucun de vous n'a la clé
 
-Reste la question de la cave. La phrase de la racine, qui la connaît ? Si c'est une personne, elle peut tomber malade, ou se fâcher. Si c'est cinq, il y a cinq fuites possibles.
+Reste la question de la cave. Au chapitre 12, nous avons coupé la phrase de la racine en deux : une moitié pour Blanche, l'autre pour Anselme. Personne ne peut agir seul, c'est bien. Mais il faut **les deux**. Le jour où Anselme est à l'hôpital, la racine est muette, et ce sera ce jour-là que l'on aura besoin d'elle. Ajouter des copies ? Chacune est une fuite possible. Et une moitié de phrase aide déjà beaucoup à deviner l'autre.
 
 Il faudrait un secret tel que **deux personnes sur trois** suffisent à l'ouvrir, et qu'une seule n'apprenne **rien**. Impossible ? Un cryptographe nommé Adi Shamir a trouvé en 1979 une solution qui tient sur une nappe en papier.
 
@@ -95,7 +95,7 @@ Notre exemple sert à comprendre. Avec 9973 codes possibles, un voleur les essai
 
 La Fruitière ne va pas acheter un boîtier à vingt mille euros. Voici un ordre raisonnable, du moins cher au plus cher :
 
-1. **Effacer** les clés qui ne servent plus. `/root/alpage` et `/root/essais` traînent pour rien sur `SRV-AC`. Gratuit.
+1. **Effacer** les clés qui ne servent plus. `/root/essais` traîne pour rien sur `SRV-AC`. Et `/root/alpage`, l'autorité du chalet, n'a rien à faire ici : qu'on la porte au chalet, puis qu'on l'efface. Gratuit.
 2. **Sortir la phrase des sauvegardes.** Une sauvegarde qui contient la clé *et* sa phrase est une clé en clair. Gratuit, et nous ne l'avons pas fait. Retenez-le, cela va compter.
 3. **Une clé USB de sécurité** par personne qui a du pouvoir. Le prix d'un bon fromage.
 4. **La racine sur deux clés matérielles**, dans deux coffres.

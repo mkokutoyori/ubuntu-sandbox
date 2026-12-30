@@ -7,7 +7,7 @@ export { OracleDatabase } from '@/database/oracle/OracleDatabase';
 export { runOerr } from '@/database/oracle/messages/oerr';
 export {
   captureOracleControlFile, captureOracleIdentity, captureOracleState, expectOracleIdentity, getOracleDatabase, getRegisteredOracleDatabase,
-  initOracleFilesystem, restoreOracleControlFile, restoreOracleState, serveOracleNetConnection,
+  initOracleFilesystem, rehearseFactoryDatabase, restoreOracleControlFile, restoreOracleState, serveOracleNetConnection,
 } from '@/terminal/commands/database';
 export { runTnsping } from '@/terminal/commands/tnsping';
 export { SqlPlusSubShell } from '@/terminal/subshells/SqlPlusSubShell';

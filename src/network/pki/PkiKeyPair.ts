@@ -136,7 +136,7 @@ export class PkiKeyPair {
 
     const elliptic = materialToEcPrivate(privateKey.material);
     if (elliptic !== null) {
-      return `ecdsa:${curveSignatureToHex(elliptic.curve, elliptic.curve.signDigest(elliptic.scalar, hashOf(scheme).digest(message)))}`;
+      return `ecdsa:${curveSignatureToHex(elliptic.curve, elliptic.curve.signDigest(elliptic.scalar, hashOf(scheme).digest(message), octetsAleatoires(elliptic.curve.fieldBytes)))}`;
     }
 
     const raw = rawKeyOf(privateKey.material);

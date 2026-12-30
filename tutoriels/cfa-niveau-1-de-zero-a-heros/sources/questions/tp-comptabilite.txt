@@ -1,0 +1,95 @@
+# C1
+Une entreprise reçoit en décembre une facture d'électricité de décembre, qu'elle paiera en janvier. Que faire en décembre ?
++ Constater une charge et une dette | La consommation a eu lieu : c'est une charge à payer.
+- Constater une charge constatée d'avance | Elle naît d'un paiement effectué avant la consommation.
+- Attendre janvier pour constater la charge | Ce serait une comptabilité de caisse.
+
+# C2
+Une entreprise vend un logiciel et deux ans de support pour 900. Séparément, ils valent 800 et 200. Quel revenu constate-t-elle à la livraison du logiciel ?
++ 720 | 900 × 800 ÷ 1 000 ; le reste s'étale sur le support.
+- 900 | L'obligation de support n'est pas encore remplie.
+- 800 | La remise se répartit entre les deux obligations.
+
+# C2
+Le résultat net est de 24 M€, les dividendes de préférence de 4 M€, le nombre moyen d'actions ordinaires de 8 millions. Les actions de préférence sont convertibles en 2 millions d'actions. Quel est l'EPS dilué ?
++ {{= 2.4 ; 2}} | Après conversion, 24 ÷ 10, soit moins que l'EPS de base de 2,50.
+- {{= 2.5 ; 2}} | C'est l'EPS de base ; la conversion est bien dilutive.
+- {{= 2 ; 2}} | On a retiré le dividende de préférence, qui disparaît avec la conversion.
+
+# C3
+Une entreprise en rachète une autre 300. L'actif net comptable est de 180, mais un brevet absent du bilan vaut 50. Quel est le goodwill ?
++ 70 | 300 − (180 + 50).
+- 120 | On a oublié la juste valeur du brevet identifiable.
+- 0 | Le prix payé dépasse la juste valeur de l'actif net.
+
+# C3
+Où figurent les variations de juste valeur d'un produit dérivé qui ne sert pas de couverture ?
++ Dans le résultat net | Les dérivés sont évalués à la juste valeur par résultat.
+- Dans l'OCI | Cette catégorie concerne certaines dettes que l'on encaisse et peut revendre.
+- Nulle part, il reste à son coût | Le coût amorti ne s'applique pas aux dérivés.
+
+# C4
+Les ventes sont de 500. Les créances passent de 60 à 75, et les acomptes reçus des clients de 10 à 18. Combien a-t-on encaissé des clients ?
++ 493 | 500 − 15 + 8.
+- 477 | Une hausse des acomptes est de l'argent reçu en plus : elle s'ajoute.
+- 523 | Une hausse des créances est de l'argent non reçu : elle se retranche.
+
+# C4
+Une entreprise vend une machine 90, avec un gain de 15. Quel est l'effet sur le tableau des flux en méthode indirecte ?
++ −15 en exploitation, +90 en investissement | Le gain est retiré du résultat net, et tout le prix va en investissement.
+- +15 en exploitation, +75 en investissement | Le prix entier doit figurer en investissement.
+- 0 en exploitation, +90 en investissement | Sans retirer le gain, on le compterait deux fois.
+
+# C5
+Le résultat net est de 100, l'amortissement de 30, l'investissement en fonds de roulement de 20, les intérêts de 10, le taux d'impôt de 20 %, le capex de 60. Quel est le FCFF ?
++ 58 | 100 + 30 − 20 + 8 − 60.
+- 50 | On a oublié de remettre les intérêts nets d'impôt.
+- 60 | On a remis les intérêts sans tenir compte de l'impôt.
+
+# C6
+En période d'inflation, quelle méthode donne le stock le plus proche des prix actuels ?
++ FIFO | Il reste en stock les achats les plus récents.
+- LIFO | Il reste en stock les achats les plus anciens.
+- Coût moyen pondéré | Il se situe toujours entre les deux.
+
+# C7
+Une entreprise allonge de 10 à 15 ans la durée de vie de ses équipements. Quel est l'effet immédiat ?
++ Un résultat net plus élevé, un flux d'exploitation inchangé hors impôt | La charge baisse, mais l'argent ne bouge pas.
+- Un résultat net plus faible | Une durée plus longue réduit la charge annuelle.
+- Un flux d'exploitation plus élevé | L'amortissement est ajouté en moins grande quantité : l'effet s'annule.
+
+# C7
+Sous US GAAP, un actif a une valeur comptable de 200, des flux futurs non actualisés de 210 et une juste valeur de 170. Quelle perte constate-t-on ?
++ 0 | Les flux non actualisés dépassent la valeur comptable : le test s'arrête là.
+- 30 | On ne descend à la juste valeur que si le premier test échoue.
+- 40 | On a comparé les flux non actualisés à la juste valeur.
+
+# C8
+Deux entreprises louent la même machine. L'une suit les IFRS, l'autre les US GAAP en location simple. Laquelle affiche l'EBITDA le plus élevé ?
++ Celle qui suit les IFRS | Son loyer devient de l'amortissement et des intérêts, sous l'EBITDA.
+- Celle qui suit les US GAAP | Son loyer entier est une charge d'exploitation, qui réduit l'EBITDA.
+- Aucune, l'EBITDA est identique | Le total payé est le même, mais pas son emplacement.
+
+# C9
+Le taux légal passe de 30 % à 20 %. L'entreprise a un DTL de 60 et un DTA de 15. Quel est l'effet sur le résultat net ?
++ +15 | Le DTL tombe à 40 (+20) et le DTA à 10 (−5).
+- −15 | La baisse d'une dette d'impôt est un gain, pas une perte.
+- +25 | La baisse du DTA est une perte : elle se retranche.
+
+# C10
+Quelle décision est la plus « agressive » ?
++ Réduire la provision pour garantie sans données nouvelles | Elle augmente le bénéfice actuel au détriment des années suivantes.
+- Raccourcir la durée d'amortissement | Elle augmente la charge actuelle : c'est un choix prudent.
+- Passer en charge tous les frais de développement | Elle réduit le bénéfice actuel.
+
+# C11
+L'EBIT est de 60, les intérêts de 12, l'impôt de 25 %, les ventes de 600, les actifs moyens de 400, les capitaux propres moyens de 200. Quel est le ROE ?
++ 18,0 % | Résultat net de (60 − 12) × 0,75 = 36, divisé par 200.
+- 22,5 % | On a oublié les intérêts.
+- 9,0 % | C'est le ROA : 36 ÷ 400.
+
+# C12
+Une hausse du prix des matières premières frappe un secteur où les clients changent facilement de marque et où les concurrents se battent sur les prix. Que prévoir ?
++ Des marges en baisse | Les entreprises auront du mal à répercuter la hausse.
+- Des marges stables, car toutes subissent la même hausse | La rivalité empêche justement de l'ajouter au prix.
+- Des marges en hausse | Il faudrait pouvoir augmenter les prix plus que les coûts.

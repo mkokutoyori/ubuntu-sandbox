@@ -41,6 +41,7 @@ import { SshInteractiveSubShell } from '@/terminal/subshells/SshInteractiveSubSh
 import { parseSshCommandLine } from '@/terminal/sessions/sshArgs';
 import { parseBashPrompt } from '@/network/devices/linux/shell/BashPrompt';
 import { establishedSessionLiveness } from '@/network/protocols/ssh/sessionLiveness';
+import type { LoggingMonitorSource } from '@/network/devices/inspection/config/LoggingConfig';
 import type { CliLineKind } from '@/network/devices/shells/vty/CliShellSession';
 
 interface LineRegistryPort {
@@ -922,5 +923,22 @@ export abstract class CLITerminalSession extends TerminalSession {
     this.pagerOffset = 0;
     this.inputMode = { type: 'normal' };
     this.notify();
+  }
+
+  private offConsoleLogging: (() => void) | null = null;
+
+  protected startConsoleLogging(): void {
+    this.offConsoleLogging?.();
+    this.offConsoleLogging = null;
+    const src = (this.device as unknown as {
+      getLoggingConfig?: () => LoggingMonitorSource | null;
+    }).getLoggingConfig?.();
+    if (!src?.subscribeConsole) return;
+    const unsubscribe = src.subscribeConsole((line) => this.addLine(line));
+    this.offConsoleLogging = unsubscribe;
+    this.registerTearDown(() => {
+      this.offConsoleLogging?.();
+      this.offConsoleLogging = null;
+    });
   }
 }

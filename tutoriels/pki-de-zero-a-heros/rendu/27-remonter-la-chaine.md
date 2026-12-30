@@ -19,17 +19,17 @@ root@srv-ac:~/emettrice# for nom in boutique emettrice racine; do
 done
 == boutique
 X509v3 Subject Key Identifier:
-    31:02:50:AE:CB:93:AA:97:EC:56:BA:D4:3B:74:00:7B:93:48:4A:63
+    CA:BC:F4:4B:B7:E3:5E:3B:6D:C5:79:42:07:61:57:77:E0:F3:D4:87
 X509v3 Authority Key Identifier:
-    CF:6A:8B:2A:CD:D3:C1:2D:64:35:FC:0D:C7:F7:6E:62:9C:34:B4:D2
+    04:F6:11:9B:B7:14:D3:DA:60:66:E6:B8:81:2D:16:BF:36:CD:47:C9
 == emettrice
 X509v3 Subject Key Identifier:
-    CF:6A:8B:2A:CD:D3:C1:2D:64:35:FC:0D:C7:F7:6E:62:9C:34:B4:D2
+    04:F6:11:9B:B7:14:D3:DA:60:66:E6:B8:81:2D:16:BF:36:CD:47:C9
 X509v3 Authority Key Identifier:
-    BC:33:55:77:16:5E:3A:33:DD:B1:11:11:CF:D4:E5:0C:7B:7B:5D:BA
+    84:7F:8B:74:7D:3B:8F:07:DE:A0:20:EA:E5:DC:B5:74:16:49:14:70
 == racine
 X509v3 Subject Key Identifier:
-    BC:33:55:77:16:5E:3A:33:DD:B1:11:11:CF:D4:E5:0C:7B:7B:5D:BA
+    84:7F:8B:74:7D:3B:8F:07:DE:A0:20:EA:E5:DC:B5:74:16:49:14:70
 ```
 
 Lisez en escalier. L'identifiant d'**autorité** de la boutique est l'identifiant de **sujet** de l'émettrice. Celui de l'autorité de l'émettrice est celui de la racine. Des pièces de puzzle. La racine n'a pas de parent : elle n'en montre pas.
@@ -84,7 +84,7 @@ root@srv-ac:~/emettrice# openssl verify -no-CApath -CAfile racine.crt -untrusted
 C = FR, O = Fruitiere de Combelune, CN = boutique.combelune.example
 error 7 at 0 depth lookup: certificate signature failure
 error /root/essais/abime.crt: verification failed
-4077FF9F3D7F0000:error:06880006:asn1 encoding routines:ASN1_item_verify_ctx:EVP lib:../crypto/asn1/a_verify.c:217:
+4077B66B007F0000:error:06880006:asn1 encoding routines:ASN1_item_verify_ctx:EVP lib:../crypto/asn1/a_verify.c:217:
 ```
 
 **Sommes-nous dans les dates ?** Projetons-nous en 2028 :

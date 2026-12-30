@@ -1,0 +1,23 @@
+# L6
+Un hedge fund achète les actions d'une société visée par une offre et vend celles de l'acheteur. Quelle est sa stratégie ?
++ L'arbitrage de fusion | Il gagne si l'opération se conclut.
+- L'arbitrage de convertibles | Il joue une obligation convertible contre l'action du même émetteur.
+- Le *global macro* | Il parie sur les taux, les monnaies et les économies.
+
+# L6
+Quel est le principal inconvénient d'un fonds de fonds ?
++ Deux niveaux de frais | On paie les gérants choisis et celui qui les choisit.
+- Un manque de diversification | C'est au contraire son point fort.
+- L'absence de contrôle préalable des gérants | La sélection des gérants est le service qu'il vend.
+
+# L7
+Quel mécanisme de consensus demande aux validateurs d'engager leurs propres jetons ?
++ La preuve d'enjeu | Un validateur malhonnête perd sa mise.
+- La preuve de travail | Elle demande une dépense de calcul.
+- Le registre avec permission | C'est un mode d'accès, pas un mécanisme de consensus.
+
+# L7
+Pourquoi les modèles de flux actualisés s'appliquent-ils mal à une cryptomonnaie ?
++ Elle ne produit aucun flux de trésorerie. | Son prix repose sur l'offre et la demande.
+- Son offre est toujours illimitée. | Celle de Bitcoin est au contraire plafonnée.
+- Son prix est fixé par une banque centrale. | C'est la situation d'une monnaie numérique publique.

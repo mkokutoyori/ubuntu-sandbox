@@ -9,6 +9,8 @@ export const ASA_LOGIN_NEEDS_DIALOGUE = 'Username: ';
 export const ASA_INCOMPLETE = 'ERROR: % Incomplete command';
 export const ASA_ACCESS_LIST_ABSENT = 'Specified access-list does not exist';
 
+export function asaRouterIdInUse(id: string, pid: number): string { return `ERROR: router-id ${id} in use by ospf process ${pid}`; }
+
 export function asaAccessListMissing(name: string): string { return `ERROR: access-list <${name}> does not exist`; }
 
 export function asaObjectMissing(name: string): string { return `ERROR: Specified object (${name}) does not exist`; }
@@ -40,9 +42,22 @@ export const ASA_UNIMPLEMENTED_REASONS: Readonly<Record<string, string>> = Objec
   'verify /md5': 'no image content exists to hash',
   'threat-detection scanning-threat': 'no scanning-threat engine exists yet',
   'packet-capture': 'no capture buffer model exists yet',
-  'failover': 'high availability is not implemented yet',
 });
 
 export function asaAmbiguous(typed: string): string {
   return `ERROR: % Ambiguous command:  "${typed}"`;
 }
+
+export const ASA_FAILOVER_DISABLED = 'ERROR: Cannot execute command on mate because failover is disabled';
+
+export const ASA_STANDBY_WARNING = [
+  '  **** WARNING ****',
+  '        Configuration Replication is NOT performed from Standby unit to Active unit.',
+  '        Configurations are no longer synchronized.',
+].join('\n');
+
+export const ASA_NO_RELAY_SERVER = [
+  'DHCPRA: Warning - There are no DHCP servers configured!',
+  'No relaying can be done without a server!',
+  "Use the 'dhcprelay server <server_ip> <server_interface>' command",
+].join('\n');

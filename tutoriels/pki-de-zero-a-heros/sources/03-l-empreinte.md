@@ -33,7 +33,7 @@ Près d'un mégaoctet, et toujours 64 caractères.
 Si les empreintes ont une taille fixe et que les fichiers sont en nombre infini, il y a forcément deux fichiers qui ont la même, non ?
 :::
 
-Bien vu ! Il en existe même une infinité. Mais « il en existe » et « on sait en trouver une » sont deux choses très différentes. Pour trouver par hasard une collision de SHA-256, il faudrait essayer de l'ordre de 2¹²⁸ fichiers. Toutes les machines de la planète, travaillant depuis le Big Bang, n'y seraient pas.
+Bien vu ! Il en existe même une infinité. Mais « il en existe » et « on sait en trouver une » sont deux choses très différentes. Pour trouver par hasard une collision de SHA-256, il faudrait essayer de l'ordre de 2¹²⁸ fichiers. Pour donner une idée : toutes les machines qui fabriquent des bitcoins, les plus rapides du monde à ce petit jeu, y passeraient un temps comparable à **l'âge de l'univers**. Et il faudrait encore ranger quelque part toutes les empreintes déjà vues.
 
 ### Monter la garde
 
@@ -48,7 +48,7 @@ La deuxième vérification, faite après avoir glissé la fausse étiquette à l
 `OK` de nouveau. L'empreinte ne garde aucune trace du passé : elle juge le contenu, et rien d'autre.
 
 ::: warning
-Une empreinte prouve que le fichier n'a pas changé **depuis qu'on a noté l'empreinte**. Si le faussaire peut remplacer le fichier *et* la note, il a gagné. Un site qui publie un logiciel et son empreinte sur la même page vous protège d'un téléchargement abîmé, pas d'un pirate installé sur le site.
+Une empreinte prouve que le fichier n'a pas changé **depuis qu'on a noté l'empreinte**. Si le Faussaire peut remplacer le fichier *et* la note, il a gagné. Un site qui publie un logiciel et son empreinte sur la même page vous protège d'un téléchargement abîmé, pas d'un pirate installé sur le site.
 :::
 
 ### Les anciennes gloires
@@ -72,7 +72,7 @@ Une empreinte ordinaire peut être recalculée par tout le monde, faussaire comp
 
 {{step:ch03-hmac}}
 
-Même fichier, deux secrets, deux résultats. Celui qui ne connaît pas `cave-numero-3` ne peut pas calculer le premier. Voilà qui protège contre le faussaire… à condition que les deux côtés connaissent le secret.
+Même fichier, deux secrets, deux résultats. Celui qui ne connaît pas `cave-numero-3` ne peut pas calculer le premier. Voilà qui protège contre le Faussaire… à condition que les deux côtés connaissent le secret.
 
 ::: question
 Et donc le client doit avoir le secret pour vérifier ?

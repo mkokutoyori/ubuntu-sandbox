@@ -7,9 +7,10 @@
  */
 import { describeExamBook } from '@/__tests__/support/examBook';
 
+const WEIGHTS = { F: 20, Q: 20, M: 30, V: 30 };
+
 describeExamBook({
   title: 'the FRM Part I book',
   folder: 'frm-part-1-de-zero-a-heros',
-  mockExams: ['examen-blanc', 'second-examen-blanc'],
-  weights: { F: 20, Q: 20, M: 30, V: 30 },
+  mockExams: { 'examen-blanc': WEIGHTS, 'second-examen-blanc': WEIGHTS },
 });

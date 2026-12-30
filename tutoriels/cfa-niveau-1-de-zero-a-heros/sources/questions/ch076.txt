@@ -1,0 +1,17 @@
+# D6
+Une action vaut 52. Un call de prix d'exercice 50 coûte 4,30. Quelle est sa valeur temps ?
++ 2,30 | 4,30 − (52 − 50).
+- 2,00 | C'est la valeur d'exercice.
+- 6,30 | On a ajouté les deux au lieu de soustraire.
+
+# D6
+La volatilité d'une action augmente, tout le reste étant constant. Que deviennent les prix du call et du put ?
++ Ils augmentent tous les deux. | L'acheteur profite des grands mouvements favorables sans subir les autres.
+- Le call augmente, le put diminue. | C'est l'effet d'une hausse du cours.
+- Ils diminuent tous les deux. | L'incertitude donne au contraire de la valeur à un droit.
+
+# D6
+Quel est le prix minimal d'un put européen de prix d'exercice 100, à un an, sur une action à 90 sans dividende, au taux de 5 % ?
++ {{= 100/1.05-90 ; 2}} | 100 ÷ 1,05 − 90.
+- 10,00 | On a oublié d'actualiser le prix d'exercice.
+- 0,00 | L'option est dans la monnaie, même après actualisation.

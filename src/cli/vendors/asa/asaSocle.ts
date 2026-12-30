@@ -9,7 +9,15 @@ import { asaConfigurationFamily, type AsaConfigurationHost } from './asaConfigur
 import { asaAdministrationFamily, type AsaAdministrationHost } from './asaAdministrationFamily';
 import { isArgumentSpec } from '../../ArgumentTypes';
 import { asaInterfaceFamily, type AsaInterfaceHost } from './asaInterfaceFamily';
+import { asaRoutingFamily, type AsaRoutingHosts } from './asaRoutingFamily';
 import { asaServicePolicyFamily, type AsaServicePolicyHost } from './asaServicePolicyFamily';
+import { asaNatFamily, type AsaNatHost } from './asaNatFamily';
+import { asaConnectionFamily, type AsaConnectionHost } from './asaConnectionFamily';
+import { asaTroubleshootingFamily, type AsaTroubleshootingHost } from './asaTroubleshootingFamily';
+import { asaDhcpFamily, type AsaDhcpHost } from './asaDhcpFamily';
+import { asaFailoverFamily, type AsaFailoverHost } from './asaFailoverFamily';
+import { asaLoggingFamily, type AsaLoggingHostCommands, type AsaTerminalHost } from './asaLoggingFamily';
+import { asaVpnFamily, type AsaVpnHost } from './asaVpnFamily';
 import { asaShowFamily, type AsaShowHost } from './asaShowFamily';
 import { asaNetworkFamily, type AsaNetworkHost } from './asaNetworkFamily';
 import { padToWidth } from '@/network/devices/shells/cli/TextTable';
@@ -36,7 +44,16 @@ export interface AsaSocleHosts {
   readonly interfaces: () => AsaInterfaceHost;
   readonly administration: () => AsaAdministrationHost;
   readonly configuration: () => AsaConfigurationHost;
+  readonly routing: () => AsaRoutingHosts;
   readonly servicePolicies: () => AsaServicePolicyHost;
+  readonly translations: () => AsaNatHost;
+  readonly connections: () => AsaConnectionHost;
+  readonly troubleshooting: () => AsaTroubleshootingHost;
+  readonly dhcp: () => AsaDhcpHost;
+  readonly failover: () => AsaFailoverHost;
+  readonly logging: () => AsaLoggingHostCommands;
+  readonly terminal: () => AsaTerminalHost;
+  readonly siteToSite: () => AsaVpnHost;
 }
 
 export type AsaRunResult =
@@ -64,7 +81,15 @@ export class AsaSocle {
     for (const spec of asaAdministrationFamily(hosts.administration)) this.table.declare(spec);
     for (const spec of asaInterfaceFamily(hosts.interfaces)) this.table.declare(spec);
     for (const spec of asaServicePolicyFamily(hosts.servicePolicies)) this.table.declare(spec);
+    for (const spec of asaNatFamily(hosts.translations)) this.table.declare(spec);
+    for (const spec of asaConnectionFamily(hosts.connections)) this.table.declare(spec);
+    for (const spec of asaTroubleshootingFamily(hosts.troubleshooting)) this.table.declare(spec);
+    for (const spec of asaDhcpFamily(hosts.dhcp)) this.table.declare(spec);
+    for (const spec of asaFailoverFamily(hosts.failover)) this.table.declare(spec);
+    for (const spec of asaLoggingFamily(hosts.logging, hosts.terminal)) this.table.declare(spec);
+    for (const spec of asaVpnFamily(hosts.siteToSite)) this.table.declare(spec);
     for (const spec of asaConfigurationFamily(hosts.configuration)) this.table.declare(spec);
+    for (const spec of asaRoutingFamily(hosts.routing)) this.table.declare(spec);
   }
 
   private session(mode: string): CliSession {
@@ -82,6 +107,11 @@ export class AsaSocle {
     if (parsed.status !== 'ok') return undefined;
     const section = parsed.args.section;
     return [...parsed.spec.path.filter((step): step is string => !isArgumentSpec(step)), ...(section === undefined ? [] : [section.split(/\s+/)[0]])];
+  }
+
+  configures(line: string, mode: string): boolean | undefined {
+    const parsed = parseCommand(this.table, line, this.session(mode));
+    return parsed.status === 'ok' ? !parsed.spec.modes.includes(ASA_EXEC_LEVEL) : undefined;
   }
 
   run(line: string, mode: string): AsaRunResult {

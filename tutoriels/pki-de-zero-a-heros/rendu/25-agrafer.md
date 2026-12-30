@@ -56,6 +56,12 @@ Le client n'a parlé qu'à la boutique. Une seule connexion, une preuve fraîche
 Sur un vrai Nginx, le tout premier visiteur après un redémarrage peut ne rien recevoir : la question part à ce moment-là, et la réponse sert aux suivants. Si votre premier essai échoue, recommencez avant de tout démonter. Le simulateur, lui, attend la réponse.
 :::
 
+### Que contient l'agrafe ?
+
+Exactement la réponse du chapitre 24 : le numéro de série, l'état, l'heure, et la signature du répondeur. Regardez-la avec `openssl s_client … -status`. Le client y vérifie quatre choses : la signature remonte à la bonne autorité, le numéro est celui du certificat qu'il vient de recevoir, l'état est `good`, et l'heure du jour tombe entre `This Update` et `Next Update`.
+
+La dernière est celle que l'on oublie. Si le répondeur se tait pendant plusieurs jours, le serveur continue de tendre une agrafe qui vieillit, puis plus d'agrafe du tout. Surveillez donc l'agrafe **depuis l'extérieur**, comme le reste.
+
 ### L'agrafe obligatoire
 
 ::: question

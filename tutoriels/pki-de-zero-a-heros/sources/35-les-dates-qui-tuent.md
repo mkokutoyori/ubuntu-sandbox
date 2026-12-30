@@ -21,7 +21,7 @@ L'expiration est une panne curieuse : on en connaît la date et l'heure à la se
 La troisième est la pire. On ne renouvelle que ce que l'on connaît.
 
 ::: info
-En 2017, l'entreprise américaine Equifax s'est fait voler les données de plus de cent quarante millions de personnes. Elle possédait pourtant un appareil chargé d'inspecter le trafic chiffré. Le certificat de cet appareil avait expiré depuis des mois : il laissait tout passer sans regarder. Le jour où quelqu'un l'a enfin remplacé, l'intrusion est apparue à l'écran.
+En 2017, l'entreprise américaine Equifax s'est fait voler les données de plus de cent quarante millions de personnes. Elle possédait pourtant un appareil chargé d'inspecter le trafic chiffré. Le certificat de cet appareil avait expiré depuis longtemps : il laissait tout passer sans regarder. Dix-neuf mois, selon l'enquête du Congrès américain. Le 29 juillet, quelqu'un l'a enfin remplacé, et un trafic suspect est apparu à l'écran aussitôt. Plus de trois cents autres certificats de la maison étaient périmés, eux aussi.
 :::
 
 ### Le premier inventaire : le registre
@@ -72,7 +72,7 @@ Trois choses méritent qu'on s'y arrête.
 
 **Un serveur muet est une alerte.** Un veilleur qui ne dit rien quand il ne peut pas vérifier est pire que pas de veilleur du tout.
 
-**Il surveille aussi la liste de révocation.** Souvenez-vous du chapitre 26 : une liste périmée chez un portier sévère, et plus personne n'entre.
+**Il surveille aussi la liste de révocation**, et de la même façon : il va la chercher à son adresse publique, comme un client. Une liste toute fraîche dans `/root/emettrice` ne sert à rien si la vitrine montre encore celle de la semaine dernière. À moins de deux jours de sa fin, il crie. Souvenez-vous du chapitre 26 : une liste périmée chez un portier sévère, et plus personne n'entre.
 
 Il ne reste qu'à le réveiller tous les matins :
 
@@ -92,6 +92,8 @@ Avec un seul seuil, on s'habitue. « Oui, il dit ça depuis trois semaines. » P
 | un sixième de la vie | le robot aurait déjà dû le faire | **un humain, aujourd'hui** |
 
 On compte en fraction de vie, pas en jours. « Trente jours » a du sens pour un certificat d'un an. Pour un certificat de trente jours, c'est une alarme qui sonne sans arrêt.
+
+Notre `45` est généreux, et c'est voulu : aujourd'hui, nos certificats de quatre-vingt-dix jours sont renouvelés à la main, et un humain a besoin de temps. Dès que le robot s'en chargera, avec des certificats plus courts, il faudra le baisser. Nous le ferons au chapitre 37, et je vous conseille de l'écrire quelque part : c'est typiquement ce que l'on oublie.
 
 ::: audit
 - Existe-t-il **une** liste de tous les certificats, avec pour chacun : où il est, qui en répond, qui l'a signé, quand il meurt ?

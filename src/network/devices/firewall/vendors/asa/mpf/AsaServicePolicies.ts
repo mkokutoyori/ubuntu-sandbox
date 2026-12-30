@@ -213,6 +213,24 @@ export class AsaServicePolicies {
     return [...policy.classes].sort(([left], [right]) => Number(left === CLASS_DEFAULT) - Number(right === CLASS_DEFAULT));
   }
 
+  inspectionsApplied(flow: TreatedFlow): readonly { readonly engine: string; readonly lines: readonly string[] }[] {
+    const policies = this.governing(flow, (actions) => actions.inspections.length > 0) ?? [];
+    return ASA_INSPECTIONS.flatMap((inspection) => policies.flatMap((policy) => {
+      const held = this.orderedClasses(policy).find(([name, actions]) =>
+        actions.inspections.some((each) => each.inspection === inspection) && this.inspectionCovers(name, inspection, flow));
+      if (held === undefined) return [];
+      const [className, actions] = held;
+      const map = actions.inspections.find((each) => each.inspection === inspection)?.map;
+      const match = this.classMaps.get(className)?.match;
+      const attachment = this.attachments.find((each) => each.policy === policy.name);
+      return [{ engine: inspection.name, lines: [
+        ...(className === CLASS_DEFAULT || match === undefined ? [] : [`class-map ${className}`, ...renderClassMatch(match).map((line) => ` ${line}`)]),
+        `policy-map ${policy.name}`, ` class ${className}`, `  inspect ${inspection.name} ${map ?? ''}`.trimEnd(),
+        `service-policy ${policy.name} ${attachment?.nameif === undefined ? 'global' : `interface ${attachment.nameif}`}`,
+      ] }];
+    }).slice(0, 1));
+  }
+
   private inspectionsOf(flow: TreatedFlow): readonly { readonly inspection: AsaInspection; readonly map?: string; readonly counters: FlowCounters }[] {
     const policies = this.governing(flow, (actions) => actions.inspections.length > 0) ?? [];
     return ASA_INSPECTIONS.flatMap((inspection) => {

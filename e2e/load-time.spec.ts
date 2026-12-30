@@ -25,12 +25,16 @@
  * that the device and its terminal follow within a second (measured: 0,3 s and
  * 0,14 s), and that a saved topology is drawn at the click that opens it, its
  * machines following (measured: six machines in 2,5 s, nothing drawn before,
- * then drawn in 0,04 s and built in 0,7 to 1 s).
+ * then drawn in 0,04 s and built in 0,7 to 1 s). An export says in the next
+ * frame that it writes the file, and the file of a lab of nine machines that
+ * carries 40 MB of logs follows (measured: 2,2 to 2,5 s with a frozen page,
+ * then 1,0 to 1,2 s).
  *
  * The thresholds sit far above what was measured (158 requests, 1.5 s cold)
  * and far below what the monolithic entry cost (3 788 requests, 29 s), so
  * they catch a regression of the old shape without tracking machine noise.
  */
+import { readFileSync } from 'node:fs';
 import { test, expect, type Page, type Request } from '@playwright/test';
 import { DEVICE_CATEGORIES } from '../src/network/core/deviceCatalog';
 import { LAZY_PLATFORMS_FLAG } from '../src/lazyPlatforms';
@@ -67,6 +71,8 @@ const MAX_SCRIPT_REQUESTS_FIRST_SCREEN = 400;
 const MAX_DRAWN_MS = 200;
 const MAX_GESTURE_MS = 1_000;
 const MAX_OPENING_MS = 3_000;
+const MAX_EXPORT_MS = 5_000;
+const LARGE_LAB = 'tutoriels/securiser-windows-server-de-zero-a-heros/labs/34-fin-de-la-partie-8.json';
 const MAX_FIRST_SCREEN_MS = 15_000;
 
 async function lastRequestAnswered(page: Page, log: RequestLog): Promise<void> {
@@ -381,6 +387,49 @@ test.describe('the page as a visitor opens it', () => {
     expect(gestures.drawn).toBeLessThan(MAX_DRAWN_MS);
     expect(gestures.built).toBeGreaterThan(gestures.drawn);
     expect(gestures.built).toBeLessThan(MAX_OPENING_MS);
+  });
+
+  test('an export says at once that it writes the file, which follows and opens again', async ({ page }) => {
+    test.setTimeout(180_000);
+    await enterLazyMode(page, 'idle');
+    await openPreparedPage(page);
+    const lab = JSON.parse(readFileSync(LARGE_LAB, 'utf8')) as { devices: unknown[] };
+    const open = async (file: string | { name: string; mimeType: string; buffer: Buffer }, confirmed: boolean): Promise<void> => {
+      const chooser = page.waitForEvent('filechooser');
+      await page.locator('button[title="Import"]').click();
+      if (confirmed) await page.getByRole('alertdialog').getByRole('button', { name: 'Replace', exact: true }).click();
+      await (await chooser).setFiles(file);
+      await expect(page.locator('[data-device-id]')).toHaveCount(lab.devices.length, { timeout: 60_000 });
+      await expect(page.locator('[data-arriving-device]')).toHaveCount(0);
+    };
+    await open(LARGE_LAB, false);
+
+    let helpers = 0;
+    page.on('worker', () => { helpers++; });
+    await page.locator('button[title="Export"]').click();
+    const confirm = page.getByRole('alertdialog').getByRole('button', { name: 'Export', exact: true });
+    await expect(confirm).toBeVisible();
+    await page.evaluate(() => {
+      const seen: { click?: number; notice?: number } = {};
+      (window as unknown as { __export: typeof seen }).__export = seen;
+      addEventListener('click', () => { seen.click ??= performance.now(); }, true);
+      new MutationObserver(() => {
+        if (document.body.textContent?.includes('Writing the topology')) seen.notice ??= performance.now();
+      }).observe(document.body, { childList: true, subtree: true });
+    });
+    const downloading = page.waitForEvent('download');
+    const clickedAt = Date.now();
+    await confirm.click();
+    const written = readFileSync(await (await downloading).path());
+    const elapsed = Date.now() - clickedAt;
+    const seen = await page.evaluate(() => (window as unknown as { __export: { click: number; notice: number } }).__export);
+
+    expect(seen.notice - seen.click).toBeLessThan(MAX_DRAWN_MS);
+    expect(elapsed).toBeLessThan(MAX_EXPORT_MS);
+    expect(helpers).toBeGreaterThan(0);
+    await expect(page.getByText('Writing the topology')).toHaveCount(0);
+    await open({ name: 'again.json', mimeType: 'application/json', buffer: written }, true);
+    await expect(page.getByRole('dialog')).toHaveCount(0);
   });
 });
 

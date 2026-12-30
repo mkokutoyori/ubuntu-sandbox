@@ -1,5 +1,5 @@
 import { IP_PROTO_ICMP, IP_PROTO_TCP, IP_PROTO_UDP, type ICMPPacket, type IPv4Packet, type UDPPacket } from '../../../core/types';
-import { dnsMessageId, refusesDnsMessage, type DnsInspectionSettings } from '../inspection/DnsInspection';
+import { dnsMessageFault, dnsMessageId, type DnsInspectionSettings } from '../inspection/DnsInspection';
 import type { FirewallSession, SessionTable } from './SessionTable';
 import type { FlowDirection } from './TcpStateMachine';
 
@@ -42,7 +42,9 @@ export interface FlowTreatment {
 
 export type FlowTreatmentReader = (flow: TreatedFlow) => FlowTreatment;
 
-export type ConnectionAdmission = 'admit' | 'intercept' | 'refuse';
+export interface LimitExceeded { readonly count: number; readonly limit: number }
+
+export type ConnectionAdmission = 'admit' | 'intercept' | LimitExceeded;
 
 export function inspects(session: Pick<FirewallSession, 'treatment'>, engine: string): boolean {
   return session.treatment?.inspections.has(engine) === true;
@@ -66,9 +68,12 @@ export function admitConnection(
   const mine = sessions.view().find((session) => session.treatment?.limits?.owner === limits.owner);
   const ofClient = (session: FirewallSession): boolean => session.c2s.sourceIP === flow.sourceIP;
   const complete = (session: FirewallSession): boolean => session.c2s.protocol !== IP_PROTO_TCP || session.tcpState === 'established';
-  if (reached(limits.sessions, () => mine.filter(complete).length) || reached(limits.sessionsPerClient, () => mine.filter(ofClient).length)) {
+  const exceeded = [
+    { limit: limits.sessions, count: () => mine.filter(complete).length }, { limit: limits.sessionsPerClient, count: () => mine.filter(ofClient).length },
+  ].find(({ limit, count }) => reached(limit, count));
+  if (exceeded !== undefined) {
     limits.counters.drops++;
-    return 'refuse';
+    return { count: exceeded.count(), limit: exceeded.limit };
   }
   if (flow.protocol !== IP_PROTO_TCP) return 'admit';
   const embryonic = mine.filter(isEmbryonic);
@@ -87,7 +92,7 @@ function echoSequence(packet: IPv4Packet): number | undefined {
   return icmp?.type === 'icmp' && (icmp.icmpType === 'echo-request' || icmp.icmpType === 'echo-reply') ? icmp.sequence : undefined;
 }
 
-function dnsBytes(packet: IPv4Packet): Uint8Array | undefined {
+export function dnsBytes(packet: IPv4Packet): Uint8Array | undefined {
   const udp = packet.payload as UDPPacket | null | undefined;
   return packet.protocol === IP_PROTO_UDP && udp?.type === 'udp' && udp.payload instanceof Uint8Array ? udp.payload : undefined;
 }
@@ -98,23 +103,28 @@ function exchangeId(session: FirewallSession, packet: IPv4Packet): number | unde
   return message === undefined ? undefined : dnsMessageId(message);
 }
 
-function breaksInspection(session: FirewallSession, direction: FlowDirection, packet: IPv4Packet): boolean {
+export type InspectionFault = 'dns-malformed' | 'dns-too-long' | 'dns-unmatched' | 'icmp-unmatched';
+
+function inspectionFault(session: FirewallSession, direction: FlowDirection, packet: IPv4Packet): InspectionFault | undefined {
   const dns = session.treatment?.dns;
   const message = dns === undefined ? undefined : dnsBytes(packet);
-  if (dns !== undefined && message !== undefined && refusesDnsMessage(dns, message, session.dnsAdvertised ??= { client: undefined, server: undefined }, direction)) return true;
+  const refused = dns === undefined || message === undefined ? undefined
+    : dnsMessageFault(dns, message, session.dnsAdvertised ??= { client: undefined, server: undefined }, direction);
+  if (refused !== undefined) return refused;
   const id = direction === 's2c' ? exchangeId(session, packet) : undefined;
-  return id !== undefined && session.pendingExchanges?.has(id) !== true;
+  if (id === undefined || session.pendingExchanges?.has(id) === true) return undefined;
+  return session.c2s.protocol === IP_PROTO_ICMP ? 'icmp-unmatched' : 'dns-unmatched';
 }
 
-export function inspectionRefuses(session: FirewallSession, direction: FlowDirection, packet: IPv4Packet): boolean {
+export function faultFoundByInspection(session: FirewallSession, direction: FlowDirection, packet: IPv4Packet): InspectionFault | undefined {
   const treatment = session.treatment;
-  if (treatment === undefined || treatment.inspections.size === 0) return false;
-  const refused = breaksInspection(session, direction, packet);
+  if (treatment === undefined || treatment.inspections.size === 0) return undefined;
+  const fault = inspectionFault(session, direction, packet);
   for (const counters of treatment.inspections.values()) {
     counters.packets++;
-    if (refused) counters.drops++;
+    if (fault !== undefined) counters.drops++;
   }
-  return refused;
+  return fault;
 }
 
 export function settleExchange(sessions: SessionTable, session: FirewallSession, direction: FlowDirection, packet: IPv4Packet): void {

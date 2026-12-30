@@ -1,0 +1,13 @@
+# C8
+A candidate reads: "An employee notices unusual cash activity on a customer's account. What should the employee do first?" Which answer best fits the logic of the exam?
++ Report the concern through the bank's internal channel. | Première étape dans l'ordre : l'employé fait remonter, la conformité analyse ensuite.
+- Ask the customer to explain in writing why the deposits look suspicious. | Demander un justificatif courant est possible ; dire que l'opération paraît suspecte alerte le client.
+- Close the account at once in order to protect the bank from further risk. | Trop vite : une fermeture se décide après analyse, et peut gêner une enquête.
+- Wait several months to see whether the pattern happens again on its own. | Trop tard : le délai de déclaration court.
+
+# C8
+Which TWO habits help most when an exam scenario offers several plausible answers? (Choose two.)
++ Eliminating answers that accuse the customer before any analysis. | Un soupçon n'est pas une preuve.
++ Checking whether the question asks for the first step or the best one. | « First » porte sur l'ordre, « best » sur la qualité.
+- Choosing the answer that protects the revenue of the business line. | L'indépendance prime sur le chiffre d'affaires.
+- Preferring the longest answer because it is the most complete. | La longueur ne prouve rien.

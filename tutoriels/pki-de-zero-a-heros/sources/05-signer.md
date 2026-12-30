@@ -38,6 +38,20 @@ Une conséquence importante porte un nom d'avocat, la **non-répudiation** : si 
 
 Exactement. Sauf si. Nous y consacrerons une partie entière.
 
+### Signer deux fois la même chose
+
+Une curiosité, qui surprend toujours. Demandons à Anselme de signer une seconde fois la même étiquette :
+
+{{step:ch05-deux-fois}}
+
+Deux signatures **différentes**, toutes deux valables. C'est normal : l'algorithme des courbes elliptiques, ECDSA, tire un nombre au hasard à chaque signature. N'essayez donc jamais de vérifier une signature en la comparant à une autre. On la vérifie avec la clé publique, un point c'est tout. Sa taille aussi varie d'un octet ou deux, selon le tirage.
+
+Ce nombre a l'air d'un détail. Il doit pourtant rester secret, et ne servir **qu'une fois**. Sony employait toujours le même pour signer les logiciels de sa console PlayStation 3. En décembre 2010, un groupe de passionnés compara deux signatures, posa une petite équation, et en sortit la clé privée. Aucun mur percé, aucun mot de passe deviné : seulement un hasard qui n'en était pas un.
+
+::: remember
+La cryptographie tombe rarement par ses mathématiques. Elle tombe par ce qu'il y a autour : un hasard trop pauvre, une clé mal rangée, une vérification oubliée.
+:::
+
 ### Ce qu'une signature ne fait pas
 
 Une signature **ne cache rien**. L'étiquette circule en clair, à côté de sa signature. Signer et chiffrer sont deux gestes différents, que l'on combine quand on a besoin des deux :

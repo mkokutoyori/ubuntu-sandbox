@@ -51,7 +51,7 @@ Lisez-le comme une suite de promesses :
 
 1. **Une clé neuve à chaque fois.** Si l'ancienne avait fui sans qu'on le sache, la fuite s'arrête aujourd'hui.
 2. **Tout se passe à l'écart**, dans un dossier temporaire. Pendant ce temps, Nginx sert l'ancien certificat.
-3. **On vérifie avant d'installer** : la chaîne remonte-t-elle bien à une racine connue ? La clé et le certificat vont-ils ensemble ? C'est la quatrième panne du chapitre 22, attrapée avant d'exister.
+3. **On vérifie avant d'installer** : la chaîne remonte-t-elle bien à une racine connue ? La clé et le certificat vont-ils ensemble ? C'est la sixième panne du chapitre 22, attrapée avant d'exister.
 4. **On garde l'ancien** sous le nom `.avant`.
 5. **`nginx -t` a le dernier mot.** S'il refuse, on remet l'ancien et on sort en erreur.
 6. **`reload`, pas `restart`.** Les clientes en train de payer ne sont pas coupées.
@@ -65,7 +65,7 @@ Depuis le poste de la cliente :
 ```console
 root@pc-client:~/achats# vu() { openssl s_client -connect boutique.combelune.example:443 -servername boutique.combelune.example < /dev/null 2> /dev/null | openssl x509 -noout "$@"; }
 root@pc-client:~/achats# vu -serial -enddate
-serial=482674344FB83DBE299C1334DAAC9B852424BB69
+serial=716AFC8321A187285EBEE99FAA82304E04C06468
 notAfter=Apr  5 08:00:03 2027 GMT
 ```
 
@@ -73,16 +73,16 @@ notAfter=Apr  5 08:00:03 2027 GMT
 
 ```console
 root@srv-web:~/robot# renouveler boutique && renouveler artisans
-boutique : notAfter=Feb  4 17:07:26 2027 GMT
-artisans : notAfter=Feb  4 17:07:26 2027 GMT
+boutique : notAfter=Feb  4 17:07:27 2027 GMT
+artisans : notAfter=Feb  4 17:07:28 2027 GMT
 ```
 
 ### Après
 
 ```console
 root@pc-client:~/achats# vu -serial -enddate
-serial=50CBD6A7E6C63C715A1CBE5FDA066B304285395A
-notAfter=Feb  4 17:07:26 2027 GMT
+serial=60FE7E4E9D80086E9EBE8E32A77FE8E2C13DBA72
+notAfter=Feb  4 17:07:27 2027 GMT
 root@pc-client:~/achats# curl -s https://boutique.combelune.example/ | head -n 3
 <html><body><h1>Fruitiere de Combelune - la boutique</h1></body></html>
 ```
@@ -103,7 +103,7 @@ root@srv-web:~/robot# renouveler boutique; echo "code $?"
 ssh: connect to host srv-ac.combelune.example port 22: Connection refused
 code 255
 root@srv-web:~/robot# openssl x509 -in /etc/nginx/tls/boutique-complet.crt -noout -enddate
-notAfter=Feb  4 17:07:26 2027 GMT
+notAfter=Feb  4 17:07:27 2027 GMT
 ```
 
 Le script s'arrête, dit pourquoi, rend un code d'erreur, et n'a **touché à rien** : le certificat en place est toujours le bon. Rouvrons :
@@ -117,16 +117,16 @@ active
 
 ```console
 root@srv-web:~/robot# cat > /etc/cron.d/renouveler <<'FIN'
-17 3 1,11,21 * * root (renouveler boutique; renouveler artisans) 2>&1 | logger -t renouveler
+17 3 * * * root for s in boutique artisans; do openssl x509 -in /etc/nginx/tls/$s-complet.crt -noout -checkend 864000 > /dev/null || renouveler $s; done 2>&1 | logger -t renouveler
 FIN
 root@srv-web:~/robot# sed -i '1i PATH=/usr/local/sbin:/usr/sbin:/usr/bin:/sbin:/bin' /etc/cron.d/renouveler
 root@srv-web:~/robot# chmod 644 /etc/cron.d/renouveler
 root@srv-web:~/robot# cat /etc/cron.d/renouveler
 PATH=/usr/local/sbin:/usr/sbin:/usr/bin:/sbin:/bin
-17 3 1,11,21 * * root (renouveler boutique; renouveler artisans) 2>&1 | logger -t renouveler
+17 3 * * * root for s in boutique artisans; do openssl x509 -in /etc/nginx/tls/$s-complet.crt -noout -checkend 864000 > /dev/null || renouveler $s; done 2>&1 | logger -t renouveler
 ```
 
-Trois fois par mois, pour des certificats de trente jours : deux échecs de suite restent sans conséquence. Trois heures dix-sept, plutôt que trois heures pile : si tous les robots du monde sonnaient à l'heure ronde, les guichets s'effondreraient. Tout part au journal, et le veilleur du chapitre 35 regarde le résultat **de l'extérieur**. Le robot et son contrôleur ne sont pas la même personne.
+Le robot se lève **toutes les nuits**, mais ne travaille que s'il reste moins de dix jours (864 000 secondes) : c'est notre tiers de vie, vérifié par le `-checkend` du chapitre 35. Le guichet est en panne cette nuit-là ? Il recommence la nuit suivante, et il a dix essais devant lui. Trois heures dix-sept, plutôt que trois heures pile : si tous les robots du monde sonnaient à l'heure ronde, les guichets s'effondreraient. Tout part au journal, et le veilleur du chapitre 35 regarde le résultat **de l'extérieur**. Le robot et son contrôleur ne sont pas la même personne.
 
 ### N'oublions pas le répondeur
 
@@ -138,10 +138,22 @@ root@srv-ac:~/emettrice# openssl ca -config emettrice.cnf -extensions repondeur 
 Database updated
 root@srv-ac:~/emettrice# systemctl restart ocsp-e1
 root@srv-ac:~/emettrice# veilleur 25
-nextUpdate=Jan 12 17:02:09 2027 GMT
+nextUpdate=Jan 12 17:02:10 2027 GMT
 ```
 
 Le veilleur, réglé à vingt-cinq jours, n'a plus rien à dire.
+
+Reste le rendez-vous de sept heures, toujours réglé à quarante-cinq jours. Avec des certificats qui en vivent trente, il sonnerait **tous les matins**, et au bout d'une semaine personne ne le lirait plus. Appliquons la règle du sixième, soit cinq jours :
+
+```console
+root@srv-ac:~/emettrice# sed -i 's/veilleur 45/veilleur 5/' /etc/cron.d/veilleur
+root@srv-ac:~/emettrice# cat /etc/cron.d/veilleur
+0 7 * * * root /usr/local/sbin/veilleur 5 | logger -t certificats
+root@srv-ac:~/emettrice# veilleur 5
+nextUpdate=Jan 12 17:02:10 2027 GMT
+```
+
+Silence, donc, tant que le robot fait son travail. Si le veilleur parle, c'est que cinq nuits de suite ont échoué, et qu'un humain doit s'en mêler aujourd'hui. (Un seuil unique reste grossier : le répondeur, qui vit quatre-vingt-dix jours, mériterait quinze jours d'avance. Un vrai outil de supervision donne à chacun le sien.)
 
 ::: question
 « La même clé » ? Vous venez d'écrire qu'il en fallait une neuve à chaque fois !

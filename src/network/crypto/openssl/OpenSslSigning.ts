@@ -196,7 +196,7 @@ export function signDigestValue(
   random: (n: number) => Uint8Array,
 ): Signed {
   const elliptic = materialToEcPrivate(key.material);
-  if (elliptic !== null) return { ok: true, signature: ecdsaSignatureDer(elliptic.curve, elliptic.curve.signDigest(elliptic.scalar, digest)) };
+  if (elliptic !== null) return { ok: true, signature: ecdsaSignatureDer(elliptic.curve, elliptic.curve.signDigest(elliptic.scalar, digest, random(elliptic.curve.fieldBytes))) };
   const discrete = materialToDsaPrivate(key.material);
   if (discrete !== null) return { ok: true, signature: dsaSignatureDer(dsaSign(discrete, digest, random)) };
   const rsa = materialToPrivateKey(key.material);

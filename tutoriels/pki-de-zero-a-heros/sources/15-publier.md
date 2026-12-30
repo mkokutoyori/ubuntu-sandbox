@@ -43,6 +43,12 @@ Quelques centaines d'octets chacun. Aucun secret : des certificats et des listes
 
 La section `types` indique au serveur ce qu'il doit annoncer pour chaque extension. Ce n'est pas une coquetterie : certains clients refusent une CRL présentée comme une page Web.
 
+::: question
+En HTTP, sans `s` ? Dans un livre sur les certificats ?
+:::
+
+Oui, et tout le monde fait ainsi. D'abord, ces fichiers sont **déjà signés** : celui qui en modifierait un octet en chemin serait démasqué. Ensuite, imaginez l'inverse. Pour lire la liste, il faudrait ouvrir une connexion HTTPS, donc vérifier le certificat du serveur de listes, donc… lire la liste. Le serpent se mord la queue. Ce que l'on perd, c'est la discrétion, et le Faussaire garde un pouvoir : **bloquer** le téléchargement, ou resservir la liste d'hier. C'est à cela que sert `nextUpdate`.
+
 ### Vu de l'extérieur
 
 Un client, à l'autre bout d'Internet, sur `PC-CLIENT` :

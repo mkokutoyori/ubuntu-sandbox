@@ -1,0 +1,13 @@
+# A5
+Cash is deposited into one account at branches in five different cities, and withdrawn within hours in a sixth city near the border. What is this account called?
++ A funnel account | Des dépôts dispersés et une sortie concentrée, sans transport de billets.
+- A concentration account | C'est un compte interne de la banque, pas un compte de client.
+- A payable-through account | C'est un compte de correspondance ouvert aux clients d'une autre banque.
+- A numbered account with an undisclosed holder | Rien n'indique que le titulaire soit masqué.
+
+# A5
+Which comparison would best help an analyst decide whether a car wash's cash deposits are plausible?
++ Deposits against the number of cars it can physically wash | La capacité réelle fixe un plafond que la recette ne peut pas dépasser.
+- Deposits against the owner's personal popularity with branch staff | La sympathie n'explique pas les montants.
+- Deposits against the total balance sheet of the bank itself | La taille de la banque ne dit rien du client.
+- Deposits against the number of complaints received by the call center | Aucun rapport avec l'activité déclarée.

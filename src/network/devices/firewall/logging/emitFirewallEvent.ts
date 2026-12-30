@@ -1,4 +1,4 @@
-import type { LoggingConfig } from '../../inspection/config/LoggingConfig';
+import type { LoggingConfig, Severity } from '../../inspection/config/LoggingConfig';
 import type { SyslogAgent } from '../../../syslog/SyslogAgent';
 import { syslogSeverityOf } from '../../../syslog/loggingProjection';
 import type { PacketContext } from '../pipeline/PacketContext';
@@ -24,13 +24,15 @@ export function emitFirewallEvent(
   const message = sink.catalog?.[event];
   if (!message) return;
 
-  const text = firewallLogText(event, facts);
-  const severity = facts.severity ?? message.severity;
-  sink.logging.append(severity, sink.osName, text, false, message.id);
+  emitNumberedMessage(sink, message.id, facts.severity ?? message.severity, firewallLogText(event, facts));
+}
+
+export function emitNumberedMessage(sink: FirewallEventSink, id: string, severity: Severity, text: string): void {
+  sink.logging.append(severity, sink.osName, text, false, id);
   if (sink.relayToSyslog === false) return;
   sink.syslog.sendImmediate(
     syslogSeverityOf(severity), sink.osName,
-    `%${sink.osName.toUpperCase()}-${message.id}: ${text}`);
+    `%${sink.osName.toUpperCase()}-${id}: ${text}`);
 }
 
 const flowHits = new FlowHitWindow();
@@ -71,7 +73,4 @@ export function logPipelineOutcome(
 
   traffic?.onSessionOpened(context.session, context.matchedPolicy);
   emit('session-built', { ...facts, sessionId: context.session.id });
-  if (context.session.translation) {
-    emit('translation-created', { ...facts, sessionId: context.session.id });
-  }
 }

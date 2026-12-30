@@ -217,8 +217,8 @@ Vous avez raison, et c'est de votre faute : vous avez signé en `-batch`, sans l
 
 ```console
 root@srv-ac:~/emettrice# cat index.txt
-V	270405080003Z		482674344FB83DBE299C1334DAAC9B852424BB69	unknown	/C=FR/O=Fruitiere de Combelune/CN=boutique.combelune.example
-V	270405080003Z		108817D09D71E09D1080EDB28D2ADF759DCA8CB8	unknown	/C=FR/O=Fruitiere de Combelune/CN=Petit chef
+V	270405080003Z		716AFC8321A187285EBEE99FAA82304E04C06468	unknown	/C=FR/O=Fruitiere de Combelune/CN=boutique.combelune.example
+V	270405080003Z		7E27D2D921769210CE346B816368C8F421E190A4	unknown	/C=FR/O=Fruitiere de Combelune/CN=Petit chef
 ```
 
 Deux lignes. Le voisin n'y figure pas : ce qui est refusé n'est pas inscrit. Tout ce que cette autorité a signé, et tout ce qu'elle signera, est dans ce fichier. S'il est perdu, on ne sait plus rien révoquer. **Sauvegardez-le avec autant de soin que la clé.**

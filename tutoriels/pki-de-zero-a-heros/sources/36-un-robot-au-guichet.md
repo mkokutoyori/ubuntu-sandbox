@@ -1,8 +1,8 @@
 ## Un robot au guichet
 
-Au chapitre 14, un certificat demandait trois humains : Inès qui prépare la demande, vous qui décrochez le téléphone pour vérifier, Blanche qui valide. Une demi-heure, deux fois par an. Supportable.
+Au chapitre 14, un certificat demandait deux humains : Inès, qui prépare la demande, et vous, qui la relisez, décrochez le téléphone pour vérifier, puis signez. Une demi-heure, six fois par an pour un certificat de quatre-vingt-dix jours renouvelé à temps. Supportable.
 
-Maintenant, comptez avec des certificats de trente jours, sur vingt serveurs. Deux cent quarante fois par an. Vous allez bâcler la vérification au bout de la troisième semaine, et c'est humain.
+Maintenant, comptez avec des certificats de trente jours, sur vingt serveurs. Au moins deux cent quarante fois par an. Vous allez bâcler la vérification au bout de la troisième semaine, et c'est humain.
 
 Il faut donc un robot. Fabriquer une clé, envoyer une demande, installer le résultat : facile. Mais une question résiste.
 

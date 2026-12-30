@@ -1,0 +1,17 @@
+# D1
+Un investisseur achète un put de prix d'exercice 60 pour une prime de 4. À l'échéance, l'action vaut 52. Quel est son profit ?
++ 4 | max(0, 60 − 52) − 4.
+- 8 | C'est la valeur de l'option, sans retirer la prime.
+- −4 | Ce serait le résultat si l'action valait plus de 60.
+
+# D1
+Quelle position expose à une perte théoriquement illimitée ?
++ La vente d'un call sans posséder l'action | Le cours peut monter sans limite.
+- L'achat d'un put | La perte se limite à la prime.
+- La vente d'un put | La perte est grande mais bornée : l'action ne peut pas descendre sous zéro.
+
+# D1
+Lequel est un droit conditionnel (*contingent claim*) ?
++ Un *credit default swap* | Le paiement n'a lieu que si un défaut survient.
+- Un *swap* de taux d'intérêt | C'est une série d'engagements fermes.
+- Un contrat à terme sur le blé | Les deux parties sont engagées.

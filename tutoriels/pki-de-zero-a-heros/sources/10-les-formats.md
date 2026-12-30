@@ -10,7 +10,7 @@ Il n'y a pourtant que **deux écritures** et **trois sortes de boîtes**.
 
 Le même certificat, écrit de deux façons :
 
-- **DER**, l'écriture binaire. Compacte, 560 octets. Illisible dans un terminal.
+- **DER**, l'écriture binaire. Compacte, un peu plus de cinq cents octets. Illisible dans un terminal.
 - **PEM**, l'écriture en texte. Le même contenu, traduit en lettres (*base64*) et encadré par `-----BEGIN…-----` et `-----END…-----`. On peut le coller dans un courriel, ou dans un terminal, comme nous le ferons sans cesse.
 
 Prouvons que c'est bien la même chose. Enlevons les deux lignes de décor et décodons :
@@ -20,7 +20,7 @@ Prouvons que c'est bien la même chose. Enlevons les deux lignes de décor et d�
 `identiques`, octet pour octet.
 
 ::: info
-Le DER est une suite de « type, longueur, valeur ». Relisez le début du vidage : `30` annonce une séquence, `82 022c` annonce que sa longueur tient sur deux octets et vaut 0x22c, soit 556. Avec les 4 octets d'en-tête, on retrouve bien les 560. Le langage qui décrit ces structures s'appelle **ASN.1** ; `openssl asn1parse` les déplie, si un jour vous avez de l'insomnie.
+Le DER est une suite de « type, longueur, valeur ». Relisez le début du vidage : `30` annonce une séquence, `82` annonce que sa longueur tient sur les deux octets suivants, et ces deux octets la donnent en hexadécimal. Faites le calcul avec `echo $((0x…))` : ajoutez les 4 octets d'en-tête, et vous retrouvez la taille exacte du fichier affichée plus haut. (La vôtre diffère peut-être d'un octet ou deux : la signature, souvenez-vous, n'a pas toujours la même longueur.) Le langage qui décrit ces structures s'appelle **ASN.1** ; `openssl asn1parse` les déplie, si un jour vous avez de l'insomnie.
 :::
 
 ::: warning
@@ -75,6 +75,24 @@ On retrouve toujours, un jour, un dossier avec `serveur.key`, `serveur-new.key`,
 La première empreinte vient du certificat, les deux autres des clés privées. Les deux premières sont égales : `etal.key` est la bonne. La troisième est une étrangère.
 
 Notez cette astuce sur un papier. Vous vous en servirez dans l'année, et ce jour-là vous passerez pour un magicien.
+
+### À vous de jouer
+
+Un prestataire est parti en laissant un dossier. Cinq fichiers, aucun nom parlant :
+
+{{step:ch10-mystere}}
+
+Dites ce que contient chacun, lequel il faut mettre sous clé tout de suite, et s'il y a dans le tas une clé qui va avec un certificat. Le mot de passe du prestataire était `Reblochon-non-merci`.
+
+Premier regard, sans rien ouvrir :
+
+{{step:ch10-regarder}}
+
+Trois fichiers se présentent d'eux-mêmes. Les deux autres commencent par `3082`, donc par une séquence DER. La suite les sépare : dans `un`, une seconde séquence s'ouvre aussitôt, comme dans tout certificat. Dans `deux`, on trouve `0201`, un petit nombre entier : c'est le numéro de version par lequel commence un `.p12`. Vérifions :
+
+{{step:ch10-ouvrir}}
+
+`un` est le certificat de l'étal, `cinq` est sa clé, puisque les deux empreintes sont égales. `deux` est le coffre de voyage, clé comprise. `trois` et `quatre` n'ont rien de secret. Il faut donc protéger `deux` et `cinq`, et changer leur mot de passe : le prestataire le connaît.
 
 ::: summary
 - Deux écritures : **DER** (binaire) et **PEM** (texte encadré). Même contenu.

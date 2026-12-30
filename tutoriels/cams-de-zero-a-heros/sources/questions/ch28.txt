@@ -1,0 +1,13 @@
+# C5
+Ana owns 80% of Company A. Company A owns 40% of Company B, the customer. She has no other link to B. What is Ana's indirect ownership of B?
++ 32% | 80 % de 40 % : on multiplie le long de la chaîne.
+- 40% | C'est la part de la société A, pas celle d'Ana.
+- 80% | C'est sa part dans A.
+- 120% | Additionner le long d'une chaîne n'a pas de sens.
+
+# C5
+Four relatives each own 24% of a company, and an unrelated employee owns 4%. The threshold is 25%. What should the analyst do?
++ Examine whether the relatives act together and control the company. | La recherche continue par le contrôle, et la répartition mérite une explication.
+- Record that there is no beneficial owner and approve the account. | Un client a toujours une personne derrière lui.
+- List the unrelated employee, because he is the only independent holder. | Avec 4 % et sans contrôle, il n'est rien de tel.
+- Name the chief executive immediately, without any further inquiry. | Le dirigeant n'est inscrit qu'après avoir cherché.

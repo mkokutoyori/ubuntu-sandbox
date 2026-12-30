@@ -1,0 +1,17 @@
+# C5
+Une entreprise a un flux d'exploitation de 90, des intérêts payés de 20 (classés en exploitation), un taux d'impôt de 30 %, un capex de 50 et un remboursement net de dette de 10. Quel est son FCFF ?
++ 54 | 90 + 20 × 0,70 − 50.
+- 60 | On a remis les intérêts sans retirer l'économie d'impôt.
+- 30 | C'est le FCFE : 90 − 50 − 10.
+
+# C5
+Une entreprise a un CFO positif, un CFI négatif et un CFF négatif depuis cinq ans. Quel portrait est le plus probable ?
++ Une entreprise mature qui s'autofinance | Elle investit et rend de l'argent à ses financeurs grâce à son activité.
+- Une jeune pousse en forte croissance | Elle aurait en général besoin de financements extérieurs, donc un CFF positif.
+- Une entreprise en détresse | Elle aurait un CFO négatif et vendrait ses actifs.
+
+# C5
+Le résultat net augmente depuis quatre ans, pendant que le flux d'exploitation stagne. Quelle explication faut-il examiner d'abord ?
++ Des créances et des stocks qui gonflent | Le bénéfice est alors constaté sans que l'argent rentre.
+- Des amortissements en hausse | Ils réduisent le résultat sans toucher au flux : l'écart irait dans l'autre sens.
+- Des délais fournisseurs plus longs | Ils augmenteraient le flux d'exploitation.

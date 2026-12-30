@@ -1,7 +1,6 @@
-import type { FirewallRoute } from '../l3/RouteTable';
 import { IPAddress, SubnetMask } from '../../../core/types';
 import { ipToUint32, tryIpToUint32, prefixLengthToMaskUint32 } from '../../../core/ip';
-import { BGPEngine, type BgpPeerLink, type BgpNeighborCfg, type BgpNetworkStmt, type BgpPathRow, type BgpRouteDecision, type BgpRedistribution } from '../../../bgp/BGPEngine';
+import { BGPEngine, BGP_REDISTRIBUTED_SOURCES, type BgpPeerLink, type BgpNeighborCfg, type BgpNetworkStmt, type BgpPathRow, type BgpTableActivity, type BgpRouteDecision, type BgpRedistribution } from '../../../bgp/BGPEngine';
 import { BGP_DEFAULT_HOLD_SEC, BGP_DEFAULT_KEEPALIVE_SEC } from '../../../bgp/messages';
 import { BGP_PORT, CEASE_SUBCODE } from '../../../bgp/messages';
 import { BGP_DEFAULT_LOCAL_PREF } from '../../../bgp/bestPath';
@@ -18,8 +17,10 @@ import {
   BGP_DEFAULTS, type BgpConfiguration, type BgpSummaryFacts, type BgpAdvertisedRoutes,
 } from './DynamicRoutingTypes';
 import type { RoutingPortFacts } from './FirewallRouting';
+import { maskPrefixLength } from './AccessList';
+import { redistributableRoutes, type RedistributionDeps } from './redistribution';
 
-export interface FirewallBgpDeps {
+export interface FirewallBgpDeps extends RedistributionDeps {
   readonly deviceId: string;
   readonly bus: () => IEventBus;
   readonly tcp: () => TcpStack;
@@ -28,10 +29,9 @@ export interface FirewallBgpDeps {
   readonly connectedRoutes: () => ReadonlyArray<{
     network: string; mask: string; iface: string;
   }>;
-  readonly selectedRoutes: () => readonly FirewallRoute[];
   readonly replaceRoutes: (routes: ReadonlyArray<{
     network: string; mask: string; nextHop?: string; iface: string;
-    distance: number; metric: number;
+    distance: number; metric: number; routeType?: string;
   }>) => void;
   readonly removeRoutes: () => void;
   readonly listen: (accept: (socket: TcpSocket) => void) => void;
@@ -40,6 +40,8 @@ export interface FirewallBgpDeps {
   readonly asPathLists: () => AsPathListStore;
   readonly communityLists: () => CommunityListStore;
 }
+
+const UNTRUSTED_DISTANCE = 255;
 
 export const AS_NUMBER_MAX = 4294967295;
 
@@ -57,6 +59,8 @@ function sameRouterIdentity(
 const NO_TABLE_COUNTS = Object.freeze({
   version: 0, asPathEntries: 0, communityEntries: 0,
 });
+
+const NO_ACTIVITY: BgpTableActivity = Object.freeze({ prefixesAdded: 0, prefixesRemoved: 0, pathsAdded: 0, pathsRemoved: 0 });
 
 const NO_MESSAGES = Object.freeze({
   received: 0, sent: 0, notificationsReceived: 0, notificationsSent: 0,
@@ -162,8 +166,8 @@ export class FirewallBgp {
       })),
       neighbors: new Map(config.neighbours.map(peer => [peer.ip, {
         ip: peer.ip, remoteAs: peer.remoteAs, activated: true, weight: peer.weight,
-        shutdown: peer.shutdown === true || this.heldDown.has(peer.ip),
-        holdTimeSec: peer.holdTimeSec, keepaliveSec: peer.keepaliveSec, keepsReceived: peer.softReconfiguration,
+        shutdown: peer.shutdown === true || peer.activated === false || this.heldDown.has(peer.ip),
+        holdTimeSec: peer.holdTimeSec, keepaliveSec: peer.keepaliveSec, minHoldTimeSec: peer.minHoldTimeSec, keepsReceived: peer.softReconfiguration,
         ...this.filtersOf(peer),
       }])),
       defaultLocalPref: config.defaultLocalPreference ?? BGP_DEFAULT_LOCAL_PREF,
@@ -245,6 +249,8 @@ export class FirewallBgp {
   routerId(): string { return this.config.routerId.length > 0 ? this.config.routerId : this.derivedRouterId(); }
 
   tableVersion(): number { return this.engine?.bgpTableCounts().version ?? 0; }
+
+  tableActivity(): BgpTableActivity { return this.engine?.tableActivity() ?? NO_ACTIVITY; }
 
   pathTable(): readonly BgpPathRow[] { return this.engine?.pathTable() ?? []; }
 
@@ -334,18 +340,21 @@ export class FirewallBgp {
   }
 
   private redistributions(config: BgpConfiguration): BgpRedistribution[] {
-    const sources = ['connected', 'static'] as const;
     return config.redistribute.flatMap(entry => {
-      const source = sources.find(candidate => candidate === entry.source);
+      const source = BGP_REDISTRIBUTED_SOURCES.find(candidate => candidate === entry.source);
       if (source === undefined) return [];
       const name = entry.routeMap;
-      const accepts = name === undefined ? undefined : (network: string, prefixLength: number): boolean => {
+      const accepts = (network: string, prefixLength: number): boolean => {
+        if (prefixLength === 0 && config.originatesDefault === false) return false;
+        if (entry.processId !== undefined && !redistributableRoutes(entry, this.deps)
+          .some((route) => route.network === network && maskPrefixLength(route.mask) === prefixLength)) return false;
+        if (name === undefined) return true;
         const policy = this.deps.routePolicies().get(name);
         if (policy === undefined) return true;
         const verdict = policy.evaluate({ network, prefixLength, asPath: [], communities: [] }, this.deps.prefixLists(), this.deps.asPathLists(), this.deps.communityLists());
         return verdict.action !== 'deny';
       };
-      return [{ source, accepts }];
+      return [{ source, accepts, med: entry.metric }];
     });
   }
 
@@ -384,13 +393,14 @@ export class FirewallBgp {
 
   private installRoutes(): void {
     this.deps.replaceRoutes((this.engine?.getContributedRoutes() ?? []).map((route) => ({
+      routeType: route.learnedBy,
       network: route.network.toString(),
       mask: route.mask.toString(),
       nextHop: route.nextHop?.toString(),
       iface: route.iface,
-      distance: route.adminDistance,
+      distance: this.config.distance?.[route.learnedBy === 'ibgp' ? 'internal' : 'external'] ?? route.adminDistance,
       metric: route.metric,
-    })));
+    })).filter((route) => route.distance < UNTRUSTED_DISTANCE));
   }
 
   private derivedRouterId(): string {

@@ -1,0 +1,23 @@
+# Q5
+Un échantillon de 25 mois donne un rendement moyen de 1,2 % et un écart type de 2,5 %. On teste une moyenne nulle, en bilatéral à 5 % (valeur critique : 2,064). Que conclut-on ?
++ On rejette H~0~, car t vaut {{= 1.2/0.5 ; 2}}. | L'erreur standard est de 2,5 ÷ 5 = 0,5 ; 1,2 ÷ 0,5 dépasse 2,064.
+- On ne rejette pas H~0~, car t vaut {{= 1.2/2.5 ; 2}}. | On a divisé par l'écart type, sans la racine de n.
+- On accepte H~0~, car t vaut {{= 1.2/0.5 ; 2}}. | La valeur dépasse le seuil, et l'on n'« accepte » jamais une hypothèse nulle.
+
+# Q5
+Un analyste passe son seuil de 5 % à 1 %, sans changer l'échantillon. Quel est l'effet ?
++ L'erreur de type II devient plus probable. | Le test est plus prudent, donc il laisse passer davantage de vrais effets.
+- La puissance du test augmente. | Elle diminue, puisque la puissance vaut 1 − β et que β augmente.
+- L'erreur de type I devient plus probable. | Sa probabilité est le seuil lui-même : elle baisse de 5 % à 1 %.
+
+# Q5
+La valeur p d'un test est de 0,03. Quelle décision est correcte ?
++ Rejeter H~0~ au seuil de 5 %, pas à celui de 1 %. | On rejette quand p est inférieure au seuil : 0,03 < 0,05, mais 0,03 > 0,01.
+- Rejeter H~0~ au seuil de 1 %, pas à celui de 5 %. | C'est l'inverse : un seuil plus bas exige une preuve plus forte.
+- Conclure que H~0~ a 3 % de chances d'être vraie. | La valeur p est calculée en supposant H~0~ vraie ; elle ne mesure pas sa probabilité.
+
+# Q5
+Quelle statistique teste l'égalité des variances de deux populations normales ?
++ F | C'est le rapport des deux variances d'échantillon.
+- Khi-deux | Il teste une seule variance contre une valeur donnée.
+- t de Student | Il porte sur des moyennes ou sur une corrélation.
