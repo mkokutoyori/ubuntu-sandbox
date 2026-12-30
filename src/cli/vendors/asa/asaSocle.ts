@@ -9,6 +9,7 @@ import { asaConfigurationFamily, type AsaConfigurationHost } from './asaConfigur
 import { asaAdministrationFamily, type AsaAdministrationHost } from './asaAdministrationFamily';
 import { isArgumentSpec } from '../../ArgumentTypes';
 import { asaInterfaceFamily, type AsaInterfaceHost } from './asaInterfaceFamily';
+import { asaRoutingFamily, type AsaRoutingHosts } from './asaRoutingFamily';
 import { asaServicePolicyFamily, type AsaServicePolicyHost } from './asaServicePolicyFamily';
 import { asaNatFamily, type AsaNatHost } from './asaNatFamily';
 import { asaConnectionFamily, type AsaConnectionHost } from './asaConnectionFamily';
@@ -39,6 +40,7 @@ export interface AsaSocleHosts {
   readonly interfaces: () => AsaInterfaceHost;
   readonly administration: () => AsaAdministrationHost;
   readonly configuration: () => AsaConfigurationHost;
+  readonly routing: () => AsaRoutingHosts;
   readonly servicePolicies: () => AsaServicePolicyHost;
   readonly translations: () => AsaNatHost;
   readonly connections: () => AsaConnectionHost;
@@ -74,6 +76,7 @@ export class AsaSocle {
     for (const spec of asaConnectionFamily(hosts.connections)) this.table.declare(spec);
     for (const spec of asaTroubleshootingFamily(hosts.troubleshooting)) this.table.declare(spec);
     for (const spec of asaConfigurationFamily(hosts.configuration)) this.table.declare(spec);
+    for (const spec of asaRoutingFamily(hosts.routing)) this.table.declare(spec);
   }
 
   private session(mode: string): CliSession {

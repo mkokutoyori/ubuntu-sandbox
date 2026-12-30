@@ -73,6 +73,7 @@ export class AsaConfiguration implements AsaConfigurationHost {
       ...(objectNat.length > 0 ? ['!'] : []),
       ...this.translations.configurationLines(ASA_NAT_SECTIONS.autoAfter),
       ...policy.lists.bindingLines(),
+      ...fw.dynamicRouting().routerLines(),
       ...state.routeLines.map((route) => `route ${route.nameif} ${route.network} ${route.mask} ${route.gateway} ${route.metric}`),
       ...fw.servicePolicies().timeouts.lines(),
       ...administration.late,
@@ -101,6 +102,7 @@ export class AsaConfiguration implements AsaConfigurationHost {
         zone === undefined ? ' no nameif' : ` nameif ${zone}`,
         zone === undefined ? ' no security-level' : ` security-level ${this.fw.securityLevelOf(name) ?? 0}`,
         info?.ip && info.mask ? ` ip address ${info.ip} ${info.mask}` : ' no ip address',
+        ...this.fw.dynamicRouting().interfaceLines(name),
         '!',
       ];
     });
@@ -183,6 +185,7 @@ export class AsaConfiguration implements AsaConfigurationHost {
   clearConfigure(words: readonly string[]): string {
     const [section, name, ...rest] = words;
     if (section === undefined) return ASA_INCOMPLETE;
+    if (section === 'router') return rest.length < 2 && this.fw.dynamicRouting().clear(name, rest[0]) ? '' : ASA_INVALID_INPUT;
     if (rest.length > 0) return ASA_INVALID_INPUT;
     if (section === 'all') { this.clearEverything(); return ''; }
     if (NAMED_SECTIONS.includes(section)) return this.access.clearConfiguration(section, name) ? '' : ASA_INVALID_INPUT;
@@ -193,6 +196,7 @@ export class AsaConfiguration implements AsaConfigurationHost {
   }
 
   private clearEverything(): void {
+    this.fw.dynamicRouting().clear();
     this.fw.servicePolicies().restoreDefaults();
     for (const section of ['access-group', 'access-list', 'nat', 'route', 'object-group', 'object', 'time-range']) {
       if (NAMED_SECTIONS.includes(section)) this.access.clearConfiguration(section, undefined);
@@ -217,6 +221,7 @@ export class AsaConfiguration implements AsaConfigurationHost {
   }
 
   private clearInterfaces(): void {
+    this.fw.dynamicRouting().forgetInterfaces();
     this.replay(this.fw.interfaceNames().flatMap((name) => (this.fw.getVlanInterface(name) !== undefined ? [`no interface ${name}`] : [
       `interface ${name}`, 'no nameif', 'no ip address', 'no description', 'no speed', 'no duplex', 'no management-only',
       interfacesBootShutdown() ? 'shutdown' : 'no shutdown',

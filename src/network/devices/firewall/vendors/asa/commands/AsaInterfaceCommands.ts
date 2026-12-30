@@ -6,7 +6,7 @@ import { asaDefaultSecurityLevel } from '../AsaProfile';
 import { ASA_INCOMPLETE, ASA_INVALID_INPUT, asaSecurityLevelNotice } from '../AsaMessages';
 import { WordCursor } from '../acl/WordCursor';
 import { AsaInterfaceViews } from './AsaInterfaceViews';
-import { renderAsaRoutes } from './AsaRouteView';
+import { isAsaRouteProtocol, NUMBERED_ROUTE_PROTOCOLS, renderAsaRoutes } from './AsaRouteView';
 import { linesNaming } from './InterfaceNameReferences';
 
 const MAX_NAME = 48;
@@ -30,7 +30,7 @@ export class AsaInterfaceCommands implements AsaInterfaceHost {
 
   forgetSelection(): void { this.selected = undefined; }
 
-  private current(): string {
+  selectedPort(): string {
     if (this.selected === undefined || this.fw.getPort(this.selected) === undefined) throw new Error('no interface selected');
     return this.selected;
   }
@@ -59,7 +59,7 @@ export class AsaInterfaceCommands implements AsaInterfaceHost {
   }
 
   nameif(name: string | undefined): string {
-    const iface = this.current();
+    const iface = this.selectedPort();
     if (name === undefined) { this.withdrawName(iface); return ''; }
     if (name.length > MAX_NAME || this.fw.getVlanInterface(iface)?.vid === null) return ASA_INVALID_INPUT;
     const holder = this.fw.nameifHolder(name);
@@ -88,7 +88,7 @@ export class AsaInterfaceCommands implements AsaInterfaceHost {
   }
 
   securityLevel(level: string | undefined): string {
-    const iface = this.current();
+    const iface = this.selectedPort();
     const name = this.fw.getZoneTable().zoneOf(iface);
     if (name === undefined) return level === undefined ? '' : ASA_INVALID_INPUT;
     if (level === undefined) { this.fw.setSecurityLevel(iface, asaDefaultSecurityLevel(name.toLowerCase())); return ''; }
@@ -97,7 +97,7 @@ export class AsaInterfaceCommands implements AsaInterfaceHost {
   }
 
   ipAddress(text: string | undefined): string {
-    const iface = this.current();
+    const iface = this.selectedPort();
     if (text === undefined) {
       this.fw.configureInterface(iface, { ip: '0.0.0.0', mask: '0.0.0.0' });
       this.fw.runningState().addressMethods.delete(iface);
@@ -114,7 +114,7 @@ export class AsaInterfaceCommands implements AsaInterfaceHost {
   }
 
   vlan(id: string | undefined): string {
-    const iface = this.current();
+    const iface = this.selectedPort();
     const { parent } = this.fw.getVlanInterface(iface)!;
     if (id === undefined) { this.fw.declareVlanInterface(iface, parent, null); return ''; }
     const vid = Number(id);
@@ -127,17 +127,17 @@ export class AsaInterfaceCommands implements AsaInterfaceHost {
 
   describe(text: string | undefined): string {
     if (text !== undefined && text.length > 200) return ASA_INVALID_INPUT;
-    this.fw.configureInterface(this.current(), { description: text ?? '' });
+    this.fw.configureInterface(this.selectedPort(), { description: text ?? '' });
     return '';
   }
 
   shutdown(down: boolean): string {
-    this.fw.setInterfaceUp(this.current(), !down);
+    this.fw.setInterfaceUp(this.selectedPort(), !down);
     return '';
   }
 
   speed(value: string | undefined): string {
-    const port = this.fw.getPort(this.current())!;
+    const port = this.fw.getPort(this.selectedPort())!;
     const speed = Number(value);
     if (value === undefined || value === 'auto') { port.setAutoNegotiation(true); this.fw.runningState().forcedSpeeds.delete(port.getName()); return ''; }
     if (!SPEED_CHOICES.includes(speed)) return ASA_INVALID_INPUT;
@@ -148,7 +148,7 @@ export class AsaInterfaceCommands implements AsaInterfaceHost {
   }
 
   duplex(value: string | undefined): string {
-    const port = this.fw.getPort(this.current())!;
+    const port = this.fw.getPort(this.selectedPort())!;
     if (value !== 'full' && value !== 'half') {
       this.fw.runningState().forcedDuplexes.delete(port.getName());
       if (!this.fw.runningState().forcedSpeeds.has(port.getName())) port.setAutoNegotiation(true);
@@ -161,7 +161,7 @@ export class AsaInterfaceCommands implements AsaInterfaceHost {
   }
 
   managementOnly(reserved: boolean): string {
-    this.fw.setManagementOnly(this.current(), reserved);
+    this.fw.setManagementOnly(this.selectedPort(), reserved);
     return '';
   }
 
@@ -217,6 +217,11 @@ export class AsaInterfaceCommands implements AsaInterfaceHost {
 
   showRoute(text: string | undefined): string {
     const asked = text?.trim();
+    const [protocol, instance, ...extra] = (asked ?? '').split(/\s+/);
+    if (isAsaRouteProtocol(protocol) && this.fw.nameifHolder(protocol) === undefined) {
+      if (extra.length > 0 || (instance !== undefined && (!/^\d+$/.test(instance) || !NUMBERED_ROUTE_PROTOCOLS.includes(protocol)))) return ASA_INVALID_INPUT;
+      return renderAsaRoutes(this.fw, { protocol, instance: instance === undefined ? undefined : Number(instance) });
+    }
     const iface = asked === undefined || asked === '' ? undefined : this.fw.nameifHolder(asked);
     if (asked && iface === undefined && !isValidIPv4(asked.split(/\s+/)[0])) return ASA_INVALID_INPUT;
     return renderAsaRoutes(this.fw, iface === undefined ? { destination: asked || undefined } : { iface });

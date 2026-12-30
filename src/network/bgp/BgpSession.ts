@@ -46,6 +46,7 @@ export interface BgpSessionConfig {
   readonly localRouterId: string;
   readonly holdTimeSec?: number;
   readonly keepaliveSec?: number;
+  readonly minHoldTimeSec?: number;
   /** Expected peer AS (`neighbor <ip> remote-as`); a mismatch is rejected. */
   readonly expectedPeerAsn?: number;
   readonly capabilities?: readonly BgpAddressFamily[];
@@ -187,6 +188,10 @@ export class BgpSession {
     if (this.cfg.expectedPeerAsn !== undefined
       && open.asn !== this.cfg.expectedPeerAsn) {
       this.reject(BGP_ERROR.OPEN_MESSAGE, BGP_OPEN_ERROR.BAD_PEER_AS);
+      return;
+    }
+    if (open.holdTimeSec < (this.cfg.minHoldTimeSec ?? 0)) {
+      this.reject(BGP_ERROR.OPEN_MESSAGE, BGP_OPEN_ERROR.UNACCEPTABLE_HOLD_TIME);
       return;
     }
     this.peerAsn = open.asn;

@@ -1,5 +1,6 @@
-import type { ArgumentSpec, EnumValue } from '../../ArgumentTypes';
-import type { CommandSpec, CommandStep } from '../../CommandTable';
+import type { EnumValue } from '../../ArgumentTypes';
+import type { CommandSpec } from '../../CommandTable';
+import { asaSpec as spec, choice, rest, word } from './asaCommandSpec';
 import { ASA_ENABLED_MODES } from './asaModes';
 
 export interface AsaInterfaceHost {
@@ -25,15 +26,7 @@ export interface AsaInterfaceHost {
   showNames(): string;
 }
 
-type Args = Readonly<Record<string, string | undefined>>;
-
-const INTERFACE_MODES = ['config-if', 'config-subif'] as const;
-
-const rest = (name: string, description: string, alternatives: readonly EnumValue[] = [], optional = false): ArgumentSpec => ({
-  name, type: 'REST', description, ...(alternatives.length > 0 ? { alternatives, leadingOnly: true } : {}), ...(optional ? { optional: true } : {}),
-});
-
-const word = (name: string, description: string, optional = false): ArgumentSpec => ({ name, type: 'WORD', description, ...(optional ? { optional: true } : {}) });
+export const INTERFACE_MODES = ['config-if', 'config-subif'] as const;
 
 const PHYSICAL: EnumValue = { keyword: 'GigabitEthernet', description: 'GigabitEthernet IEEE 802.3z' };
 
@@ -42,23 +35,10 @@ const SHOW_FORMS: readonly EnumValue[] = [
   { keyword: 'ip', description: 'Display interface IP addresses and status' },
 ];
 
-const choice = (values: readonly (readonly [string, string])[]): ArgumentSpec => ({
-  name: 'value', type: 'ENUM', description: 'Value', values: values.map(([keyword, description]) => ({ keyword, description })),
-});
-
 const SPEEDS = [['10', 'Force 10 Mbps operation'], ['100', 'Force 100 Mbps operation'], ['1000', 'Force 1000 Mbps operation'], ['auto', 'Enable AUTO speed configuration']] as const;
 const DUPLEXES = [['auto', 'Enable AUTO duplex configuration'], ['full', 'Force full duplex operation'], ['half', 'Force half-duplex operation']] as const;
 
 export function asaInterfaceFamily(host: () => AsaInterfaceHost): CommandSpec[] {
-  const spec = (
-    id: string, path: readonly CommandStep[], description: string, modes: readonly string[],
-    run: (args: Args) => string, undo?: (args: Args) => string,
-  ): CommandSpec => ({
-    id, path, description, modes, minPrivilege: 15,
-    run: (_session: unknown, args: Args) => run(args),
-    ...(undo ? { undo: (_session: unknown, args: Args) => undo(args), undoOmitsArguments: true } : {}),
-  } as unknown as CommandSpec);
-
   return [
     { ...spec('interface', ['interface', rest('interface', 'Interface identifier', [PHYSICAL])], 'Select an interface to configure', ['config'],
       (args) => host().selectInterface(args.interface ?? ''), (args) => host().removeInterface(args.interface ?? '')), undoOmitsArguments: false } as CommandSpec,

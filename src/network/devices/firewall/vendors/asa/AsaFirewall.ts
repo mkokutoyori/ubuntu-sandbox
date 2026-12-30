@@ -15,6 +15,7 @@ import { ASA_PROFILE } from './AsaProfile';
 import { matchesAsaPassword } from './commands/AsaAdministration';
 import type { ManagementDialect } from '../../mgmt/FirewallCliServer';
 import { AsaShell } from './AsaShell';
+import { AsaRouting } from './routing/AsaRouting';
 import { AsaRunningState, ASA_KEY_EXCHANGE_GROUPS, ASA_DEFAULT_DNS_GROUP } from './AsaRunningState';
 import { ciscoSshIdentification } from '../../../../protocols/ssh/serverIdentification';
 
@@ -24,6 +25,7 @@ const ASA_HOST_KEY_ALGORITHMS = ['rsa-sha2-512', 'rsa-sha2-256', 'ssh-rsa'];
 export class AsaFirewall extends Firewall {
   private shellInstance?: AsaShell;
   private readonly state = new AsaRunningState();
+  private readonly routing = new AsaRouting(this);
   private replayShell?: AsaShell;
   private readonly factoryName: string;
   private readonly accessRules = new AsaAccessPolicy({
@@ -147,7 +149,11 @@ export class AsaFirewall extends Firewall {
       .flatMap((name) => [name, ...subs.filter((sub) => this.getVlanInterface(sub)?.parent === name).sort((a, b) => position(a) - position(b))]);
   }
 
-  interfaceForwards(name: string): boolean { return this.getPort(name)?.isOperationallyUp() ?? false; }
+  override interfaceForwards(name: string): boolean { return this.getPort(name)?.isOperationallyUp() ?? false; }
+
+  dynamicRouting(): AsaRouting { return this.routing; }
+
+  protected override routesInterface(name: string): boolean { return this.getZoneTable().zoneOf(name) !== undefined; }
 
   isReplaying(): boolean { return this.replayShell !== undefined; }
 
@@ -161,6 +167,7 @@ export class AsaFirewall extends Firewall {
     super.configureInterface(name, config);
     if (this.managementClosed) this.closeManagement(name);
     this.accessRules?.refresh();
+    this.routing?.refresh();
   }
 
   private readonly managementClosed = true;
@@ -326,10 +333,12 @@ export class AsaFirewall extends Firewall {
   addRoute(nameif: string, network: string, mask: string, gateway: string, metric: number): void {
     const port = this.getZoneTable().interfacesOf(nameif)[0];
     this.getVdom().routes.addStatic(network, mask, gateway, { iface: port, distance: metric });
+    this.routing.refresh();
   }
 
   removeRoute(network: string, mask: string, gateway: string): void {
     this.getVdom().routes.removeStatic(network, mask, gateway);
+    this.routing.refresh();
   }
 
   nameif(iface: string, zoneName: string, securityLevel: number): void {
@@ -340,6 +349,7 @@ export class AsaFirewall extends Firewall {
     if (!zones.has(zoneName)) zones.createZone(zoneName, { securityLevel });
     zones.assignInterface(zoneName, iface);
     this.accessRules.refresh();
+    this.settleRouting();
   }
 
   withdrawNameif(iface: string): void {
@@ -348,6 +358,12 @@ export class AsaFirewall extends Firewall {
     zones.removeInterface(iface);
     if (zone !== undefined) zones.deleteZone(zone);
     this.accessRules.refresh();
+    this.settleRouting();
+  }
+
+  private settleRouting(): void {
+    this.getRouting().refreshInterfaces();
+    this.routing.refresh();
   }
 
   setSecurityLevel(iface: string, level: number): boolean {

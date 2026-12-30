@@ -9,6 +9,7 @@ import { IPAddress } from '../../../../core/types';
 import { isValidIPv4 } from '@/network/core/ip';
 import { AsaAccessCommands } from './commands/AsaAccessCommands';
 import { AsaInterfaceCommands } from './commands/AsaInterfaceCommands';
+import { AsaRoutingCommands } from './commands/AsaRoutingCommands';
 import { AsaServicePolicyCommands } from './commands/AsaServicePolicyCommands';
 import { AsaNatCommands } from './commands/AsaNatCommands';
 import { AsaConnectionCommands } from './commands/AsaConnectionCommands';
@@ -49,6 +50,11 @@ import { padToWidth } from '@/network/devices/shells/cli/TextTable';
 
 export type AsaMode = 'exec' | 'privileged' | 'config' | 'config-if' | 'config-subif' | 'config-object' | 'config-group' | 'config-dns-server-group'
   | 'config-service-object' | 'config-service-group' | 'config-protocol-group' | 'config-icmp-group' | 'config-time-range'
+  | 'config-router-ospf'
+  | 'config-router-eigrp'
+  | 'config-router-rip'
+  | 'config-router-bgp'
+  | 'config-router-bgp-af'
   | 'config-cmap' | 'config-pmap' | 'config-pmap-c' | 'config-pmap-p';
 
 function isContiguousMask(mask: string): boolean {
@@ -74,6 +80,7 @@ export class AsaShell implements AsaShowHost, AsaNetworkHost {
   private readonly administration: AsaAdministration;
   private readonly configuration: AsaConfiguration;
   private readonly interfaces: AsaInterfaceCommands;
+  private readonly routing: AsaRoutingCommands;
   private readonly servicePolicies: AsaServicePolicyCommands;
   private readonly translations: AsaNatCommands;
   private readonly connections: AsaConnectionCommands;
@@ -102,6 +109,7 @@ export class AsaShell implements AsaShowHost, AsaNetworkHost {
       configurationLines: () => this.configuration.lines(),
       replay,
     });
+    this.routing = new AsaRoutingCommands(fw, { enter: (mode) => { this.mode = mode as AsaMode; }, selectedPort: () => this.interfaces.selectedPort() });
   }
 
   private get mode(): AsaMode { return this.fsm.mode; }
@@ -130,6 +138,7 @@ export class AsaShell implements AsaShowHost, AsaNetworkHost {
     if (!this.socleInstance) {
       this.socleInstance = new AsaSocle(() => this.fw.getName(), this.device, {
         show: () => this, access: () => this.access, interfaces: () => this.interfaces, administration: () => this.administration, configuration: () => this.configuration,
+        routing: () => this.routing,
         servicePolicies: () => this.servicePolicies, translations: () => this.translations,
         connections: () => this.connections, troubleshooting: () => this.troubleshooting,
       }, (mode) => { this.mode = mode as AsaMode; });
@@ -323,6 +332,7 @@ export class AsaShell implements AsaShowHost, AsaNetworkHost {
   private clearSubMode(): void {
     this.interfaces.forgetSelection();
     this.access.forgetSelection();
+    this.routing.forgetSelection();
     if (!this.mode.startsWith('config-pmap')) this.servicePolicies.forgetSelection();
     this.currentDnsGroup = undefined;
   }
