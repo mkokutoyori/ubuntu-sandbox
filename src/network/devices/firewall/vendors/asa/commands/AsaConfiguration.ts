@@ -14,6 +14,7 @@ import type { AsaServicePolicyCommands } from './AsaServicePolicyCommands';
 import type { AsaFailoverCommands } from './AsaFailoverCommands';
 import type { AsaFlowExportCommands } from './AsaFlowExportCommands';
 import type { AsaMulticastCommands } from './AsaMulticastCommands';
+import type { AsaPkiCommands } from './AsaPkiCommands';
 import type { AsaThreatCommands } from './AsaThreatCommands';
 import type { AsaBfdCommands } from './AsaBfdCommands';
 import type { AsaOspf6Commands } from './AsaOspf6Commands';
@@ -55,6 +56,7 @@ export class AsaConfiguration implements AsaConfigurationHost {
     private readonly bfd: () => AsaBfdCommands,
     private readonly threat: () => AsaThreatCommands,
     private readonly multicast: () => AsaMulticastCommands,
+    private readonly pki: () => AsaPkiCommands,
     private readonly replay: (lines: readonly string[]) => void,
   ) {}
 
@@ -138,6 +140,7 @@ export class AsaConfiguration implements AsaConfigurationHost {
       ...this.snmp.lines(),
       ...vpn.sysoptLines(),
       ...this.reachability.slaLines(),
+      ...this.pki().lines(),
       ...vpn.cryptoLines(),
       ...this.reachability.trackLines(),
       ...this.managementLines(),
@@ -287,6 +290,7 @@ export class AsaConfiguration implements AsaConfigurationHost {
     this.events().clear();
     this.threat().clear();
     this.multicast().clear();
+    this.pki().clear();
     this.fw.dynamicRouting().ospf6 = undefined;
     this.fw.dynamicRouting().applyOspf6();
     this.fw.ipv6Settings().clear();

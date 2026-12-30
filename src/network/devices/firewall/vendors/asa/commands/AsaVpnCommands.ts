@@ -291,7 +291,7 @@ export class AsaVpnCommands implements AsaVpnHost {
     if (!present && held === undefined) return ASA_INVALID_INPUT;
     if (!present && words.done()) map!.delete(sequence);
     else {
-      if (words.peek() === 'set' && (words.after(1) === 'connection-type' || (words.after(1) === 'ikev1' && words.after(2) === 'phase1-mode'))) return ASA_INVALID_INPUT;
+      if (words.peek() === 'set' && (words.after(1) === 'connection-type' || words.after(1) === 'trustpoint' || (words.after(1) === 'ikev1' && words.after(2) === 'phase1-mode'))) return ASA_INVALID_INPUT;
       const entry = held ?? blankEntry();
       this.entrySetting(words, entry, present);
       words.finish();
@@ -323,7 +323,10 @@ export class AsaVpnCommands implements AsaVpnHost {
     }
     words.expect('set');
     if (words.accept('peer')) this.peers(words, entry, present);
-    else if (words.accept('connection-type')) {
+    else if (words.accept('trustpoint')) {
+      const name = !present && words.done() ? undefined : words.require((word) => (this.fw.pki().pkiTrustpoints.has(word) ? word : undefined));
+      entry.trustpoint = present ? name : undefined;
+    } else if (words.accept('connection-type')) {
       const type = !present && words.done() ? undefined
         : words.require((word) => (word === 'answer-only' || word === 'bidirectional' || word === 'originate-only' ? word : undefined));
       entry.connectionType = present && type !== undefined ? type : 'bidirectional';
@@ -355,7 +358,7 @@ export class AsaVpnCommands implements AsaVpnHost {
       if (known === undefined || (name in BUILT_IN_TUNNEL_GROUPS && words.done())) return ASA_INVALID_INPUT;
       if (words.done() || words.accept('type')) tunnelGroups.delete(name);
       else if (words.accept('general-attributes')) known.policy = undefined;
-      else { words.expect('ipsec-attributes'); known.ikev1Key = known.localKey = known.remoteKey = known.keepalive = undefined; }
+      else { words.expect('ipsec-attributes'); known.ikev1Key = known.localKey = known.remoteKey = known.keepalive = known.trustpoint = known.localTrustpoint = known.remoteCertificate = undefined; }
       return this.settled();
     }
     if (words.accept('type')) {
@@ -382,8 +385,18 @@ export class AsaVpnCommands implements AsaVpnHost {
   preSharedKey(side: 'ikev1Key' | 'localKey' | 'remoteKey', key: string | undefined): string {
     if (key !== undefined && key.length > KEY_CEILING) return ASA_INVALID_INPUT;
     this.tunnelGroup![side] = key;
+    if (side === 'localKey' && key !== undefined) this.tunnelGroup!.localTrustpoint = undefined;
     return this.settled();
   }
+
+  groupTrustpoint(side: 'trustpoint' | 'localTrustpoint', name: string | undefined): string {
+    if (name !== undefined && !this.fw.pki().pkiTrustpoints.has(name)) return ASA_INVALID_INPUT;
+    this.tunnelGroup![side] = name;
+    if (side === 'localTrustpoint' && name !== undefined) this.tunnelGroup!.localKey = undefined;
+    return this.settled();
+  }
+
+  acceptsCertificates(on: boolean): string { this.tunnelGroup!.remoteCertificate = on || undefined; return this.settled(); }
 
   keepalive(text: string | undefined): string {
     if (text === undefined) { this.tunnelGroup!.keepalive = undefined; return this.settled(); }

@@ -3,7 +3,8 @@ import { buildCertificateRequest } from '@/network/pki/CertificateSigningRequest
 import { tbsPayload, type X509Certificate } from '@/network/pki/X509Certificate';
 import { csrToPem, pemToCert, pemToCrl } from '@/network/pki/pem';
 import { certificateFingerprints, iosDate } from './CertificateDisplay';
-import type { CiscoSecurityConfig, PkiTrustpoint } from '../security/CiscoSecurityConfig';
+import type { CryptoRsaKey, PkiTrustpoint } from '../security/CiscoSecurityConfig';
+import type { CryptoEcKey } from './EcKeyPairs';
 import type { RsaPrivateKey } from '@/crypto/rsa';
 import { privateKeyToMaterial } from '@/crypto/rsa';
 import { generateSelfSignedCertificate } from '@/network/pki/SelfSignedCertificate';
@@ -11,8 +12,14 @@ import { rsaKeyOf } from './KeyFamilies';
 import { requestContent, serialAnnouncement, subjectAnnouncements, type EnrollmentAnswers, type RouterIdentityHost } from './EnrollmentRequest';
 import { parseEnrollmentUrl, type PkiEnrollmentClient } from './PkiEnrollmentClient';
 
+export interface PkiStore {
+  readonly pkiTrustpoints: ReadonlyMap<string, PkiTrustpoint>;
+  readonly ecKeys: readonly CryptoEcKey[];
+  rsaKeyFor(purpose: 'signature', label?: string): CryptoRsaKey | undefined;
+}
+
 export interface TrustpointEnrollmentHost extends RouterIdentityHost {
-  security(): CiscoSecurityConfig;
+  security(): PkiStore;
   client(): PkiEnrollmentClient;
   downloadCrl(trustpoint: PkiTrustpoint): Promise<boolean>;
   hostname(): string;
@@ -154,6 +161,10 @@ export function issueSelfSigned(host: TrustpointEnrollmentHost, trustpoint: PkiT
 }
 
 export function importRouterCertificate(host: TrustpointEnrollmentHost, name: string, text: string): string {
+  return installSignedCertificate(host, name, text) ?? '% Router Certificate successfully imported';
+}
+
+export function installSignedCertificate(host: TrustpointEnrollmentHost, name: string, text: string): string | null {
   const trustpoint = host.security().pkiTrustpoints.get(name);
   if (!trustpoint) return `% Trustpoint ${name} not configured`;
   if (!trustpoint.caCert) return `% Trustpoint ${name} is not authenticated — run 'crypto pki authenticate ${name}' first`;
@@ -170,7 +181,7 @@ export function importRouterCertificate(host: TrustpointEnrollmentHost, name: st
   trustpoint.localCert = certificate;
   trustpoint.localKey = waiting.key;
   host.install(trustpoint);
-  return '% Router Certificate successfully imported';
+  return null;
 }
 
 export async function enrollTrustpoint(host: TrustpointEnrollmentHost, name: string): Promise<string> {
@@ -183,7 +194,11 @@ export async function enrollTrustpoint(host: TrustpointEnrollmentHost, name: str
   return [...lines, await submitEnrollment(host, trustpoint, {})].join('\n');
 }
 
-export async function submitEnrollment(host: TrustpointEnrollmentHost, trustpoint: PkiTrustpoint, answers: EnrollmentAnswers): Promise<string> {
+export type EnrollmentOutcome =
+  | { readonly kind: 'granted' | 'pending' | 'rejected' | 'unreadable' }
+  | { readonly kind: 'unreachable'; readonly error: string };
+
+export async function exchangeEnrollment(host: TrustpointEnrollmentHost, trustpoint: PkiTrustpoint, answers: EnrollmentAnswers): Promise<EnrollmentOutcome> {
   const { name } = trustpoint;
   const endpoint = endpointOf(trustpoint)!;
   const client = host.client();
@@ -197,23 +212,33 @@ export async function submitEnrollment(host: TrustpointEnrollmentHost, trustpoin
     key = enrollmentKeyFor(host, trustpoint);
     reply = await client.submit(endpoint, buildRequest(host, trustpoint, key, answers));
   }
-  if (!reply.ok) return `% Failed to reach the Certificate Authority: ${reply.error ?? 'no answer'}`;
-  const sent = `% Certificate request sent to Certificate Authority\n% The 'show crypto pki certificate verbose ${name}' commandwill show the fingerprint.`;
+  if (!reply.ok) return { kind: 'unreachable', error: reply.error ?? 'no answer' };
   if (reply.status === 'PENDING') {
     if (reply.transaction !== null) pending.set(trustpoint, { transaction: reply.transaction, key: key.privateKey, publicKey: key.publicKey });
-    return `${sent}\n% The certificate request is pending, re-enter "crypto pki enroll ${name}" to collect it.`;
+    return { kind: 'pending' };
   }
   if (reply.status !== 'SUCCESS') {
     pending.delete(trustpoint);
-    return '% Certificate request rejected by the Certificate Authority';
+    return { kind: 'rejected' };
   }
   const certificate = pemToCert(reply.body);
-  if (!certificate) return '% Certificate received from the Certificate Authority could not be read';
+  if (!certificate) return { kind: 'unreadable' };
   pending.delete(trustpoint);
   trustpoint.localCert = certificate;
   trustpoint.localKey = key.privateKey;
   host.install(trustpoint);
   if (usesCrl(trustpoint)) await requestCrl(host, name);
+  return { kind: 'granted' };
+}
+
+export async function submitEnrollment(host: TrustpointEnrollmentHost, trustpoint: PkiTrustpoint, answers: EnrollmentAnswers): Promise<string> {
+  const { name } = trustpoint;
+  const outcome = await exchangeEnrollment(host, trustpoint, answers);
+  const sent = `% Certificate request sent to Certificate Authority\n% The 'show crypto pki certificate verbose ${name}' commandwill show the fingerprint.`;
+  if (outcome.kind === 'unreachable') return `% Failed to reach the Certificate Authority: ${outcome.error}`;
+  if (outcome.kind === 'pending') return `${sent}\n% The certificate request is pending, re-enter "crypto pki enroll ${name}" to collect it.`;
+  if (outcome.kind === 'rejected') return '% Certificate request rejected by the Certificate Authority';
+  if (outcome.kind === 'unreadable') return '% Certificate received from the Certificate Authority could not be read';
   return `${sent}\n% The certificate has been granted by CA!\n% Router Certificate successfully imported`;
 }
 

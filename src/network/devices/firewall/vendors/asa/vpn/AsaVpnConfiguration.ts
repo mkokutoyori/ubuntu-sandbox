@@ -29,6 +29,7 @@ export interface AsaIpsecChoices extends SecurityAssociationLimits {
   ikev1Sets: string[];
   ikev2Proposals: string[];
   pfsGroup?: number;
+  trustpoint?: string;
 }
 
 export interface AsaIpsecProfile extends AsaIpsecChoices { responderOnly: boolean }
@@ -52,6 +53,9 @@ export interface AsaTunnelGroup {
   ikev1Key?: string;
   localKey?: string;
   remoteKey?: string;
+  trustpoint?: string;
+  localTrustpoint?: string;
+  remoteCertificate?: boolean;
   keepalive?: AsaKeepalive;
 }
 
@@ -231,6 +235,7 @@ export class AsaVpnConfiguration {
       ...(entry.peers.length === 0 ? [] : [`set peer ${entry.peers.join(' ')} `]),
       ...(aggressiveGroup === undefined ? [] : [`set ikev1 phase1-mode aggressive${aggressiveGroup === 'default' ? '' : ` group${aggressiveGroup}`}`]),
       ...protectionWords(entry),
+      ...(entry.trustpoint === undefined ? [] : [`set trustpoint ${entry.trustpoint}`]),
       ...limitWords(entry).map((words) => `set security-association ${words}`),
       ...(entry.reverseRoute === undefined ? [] : [`set reverse-route${entry.reverseRoute === 'dynamic' ? ' dynamic' : ''}`]),
     ];
@@ -261,8 +266,11 @@ export class AsaVpnConfiguration {
       const { keepalive } = group;
       const ipsec = [
         ...(group.ikev1Key === undefined ? [] : [` ikev1 pre-shared-key ${group.ikev1Key}`]),
+        ...(group.trustpoint === undefined ? [] : [` ikev1 trust-point ${group.trustpoint}`]),
         ...(keepalive === undefined ? [] : [` isakmp keepalive ${keepalive.disabled ? 'disable' : `threshold ${keepalive.threshold} retry ${keepalive.retry}`}`]),
         ...(group.remoteKey === undefined ? [] : [` ikev2 remote-authentication pre-shared-key ${group.remoteKey}`]),
+        ...(group.remoteCertificate ? [' ikev2 remote-authentication certificate'] : []),
+        ...(group.localTrustpoint === undefined ? [] : [` ikev2 local-authentication certificate ${group.localTrustpoint}`]),
         ...(group.localKey === undefined ? [] : [` ikev2 local-authentication pre-shared-key ${group.localKey}`]),
       ];
       return [

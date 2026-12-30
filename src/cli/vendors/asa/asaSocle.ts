@@ -21,6 +21,7 @@ import { asaTimeFamily, type AsaBannerHost, type AsaTimeHost } from './asaTimeFa
 import { asaSnmpFamily, type AsaSnmpHostCommands } from './asaSnmpFamily';
 import { asaFlowExportFamily, type AsaFlowExportHost } from './asaFlowExportFamily';
 import { asaMulticastFamily, type AsaMulticastHost } from './asaMulticastFamily';
+import { asaPkiFamily, type AsaPkiHost } from './asaPkiFamily';
 import { asaThreatFamily, type AsaThreatHost } from './asaThreatFamily';
 import { asaBfdFamily, type AsaBfdHost } from './asaBfdFamily';
 import { asaOspf6Family, type AsaOspf6Host } from './asaOspf6Family';
@@ -77,6 +78,7 @@ export interface AsaSocleHosts {
   readonly ospf6: () => AsaOspf6Host;
   readonly bfd: () => AsaBfdHost;
   readonly threat: () => AsaThreatHost;
+  readonly pki: () => AsaPkiHost;
   readonly multicast: () => AsaMulticastHost;
   readonly flowExport: () => AsaFlowExportHost;
   readonly events: () => AsaEventHost;
@@ -121,6 +123,7 @@ export class AsaSocle {
     for (const spec of asaSnmpFamily(hosts.snmp)) this.table.declare(spec);
     for (const spec of asaFlowExportFamily(hosts.flowExport)) this.table.declare(spec);
     for (const spec of asaMulticastFamily(hosts.multicast)) this.table.declare(spec);
+    for (const spec of asaPkiFamily(hosts.pki)) this.table.declare(spec);
     for (const spec of asaThreatFamily(hosts.threat)) this.table.declare(spec);
     for (const spec of asaBfdFamily(hosts.bfd)) this.table.declare(spec);
     for (const spec of asaOspf6Family(hosts.ospf6)) this.table.declare(spec);

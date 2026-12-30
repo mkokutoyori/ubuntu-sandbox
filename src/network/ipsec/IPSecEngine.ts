@@ -2053,6 +2053,7 @@ export class IPSecEngine implements IProtocolEngine {
       saLifetimeSeconds: declared.saLifetimeSeconds, saLifetimeKilobytes: declared.saLifetimeKilobytes,
       ikev2ProfileName: declared.ikev2ProfileName, isakmpProfileName: declared.isakmpProfileName, reverseRoute: declared.reverseRoute,
       versionTransformSets: declared.versionTransformSets, localIdentity: declared.localIdentity, liveness: declared.liveness,
+      ikeAuthentication: declared.ikeAuthentication, ikeCertAuth: declared.ikeCertAuth,
       idleTimeSeconds: declared.idleTimeSeconds, sessionTimeSeconds: declared.sessionTimeSeconds,
     });
   }

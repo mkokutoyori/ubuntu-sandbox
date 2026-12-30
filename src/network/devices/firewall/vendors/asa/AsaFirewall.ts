@@ -5,7 +5,7 @@ import { logFactsOf } from '../../logging/logFacts';
 import type { PacketContext } from '../../pipeline/PacketContext';
 import { AsaDropCounters } from './asp/AsaDropCounters';
 import { AsaCaptures } from './capture/AsaCaptures';
-import { IP_PROTO_ICMP, IP_PROTO_UDP, type DeviceType, type EthernetFrame, type ICMPPacket, type IPv4Packet } from '../../../../core/types';
+import { IPAddress, IP_PROTO_ICMP, IP_PROTO_UDP, type DeviceType, type EthernetFrame, type ICMPPacket, type IPv4Packet } from '../../../../core/types';
 import type { SshKeyAlgorithm } from '../../../../protocols/ssh/SshHostKey';
 import { Firewall, type FirewallOptions, type ReplayRejection } from '../../Firewall';
 import type { FirewallNatEngine, FirewallNatEngineDeps } from '../../nat/FirewallNatEngine';
@@ -26,6 +26,7 @@ import { AsaPolicyRoutes } from './routing/AsaPolicyRoutes';
 import { fileTextByteLength } from '@/crypto/encoding';
 import type { FirewallFile } from '../../Firewall';
 import { AsaFlash, DIRECTORY_BYTES } from './files/AsaFlash';
+import { AsaPki } from './pki/AsaPki';
 import { AsaMulticast } from './multicast/AsaMulticast';
 import { isDenyAction } from '../../model/SecurityRule';
 import type { Ipv4SendRequest } from '@/network/layers/internet/Ipv4Egress';
@@ -117,7 +118,8 @@ export class AsaFirewall extends Firewall {
     portNamed: (nameif) => this.portNamed(nameif),
     nameOf: (port) => this.getZoneTable().zoneOf(port) ?? '',
     resolvePeer: (name, retry) => this.resolvedPeer(name, retry),
-    announcedName: () => [this.getName(), this.state.dnsGroups.get(ASA_DEFAULT_DNS_GROUP)?.domain ?? ''].filter(Boolean).join('.'),
+    announcedName: () => this.announcedName(),
+    certificateFrom: (trustpoint) => this.pki().authenticationWith(trustpoint),
     flowOf: (packet) => {
       const { sourcePort = 0, destPort = 0, icmpType, icmpCode } = transportPorts(packet);
       return {
@@ -461,6 +463,19 @@ export class AsaFirewall extends Firewall {
     this.threats().refused(context, reason?.code);
     if (reason !== undefined && frame !== undefined) this.packetCaptures.dropped(context.ingressPort, frame, reason);
   }
+
+  private certificates?: AsaPki;
+
+  pki(): AsaPki { return (this.certificates ??= new AsaPki(this)); }
+
+  async addressBehind(name: string): Promise<IPAddress | null> {
+    const address = await this.addressOfHost(name);
+    return address === null ? null : IPAddress.tryParse(address);
+  }
+
+  override certificateStore(): AsaPki { return this.pki(); }
+
+  announcedName(): string { return [this.getName(), this.state.dnsGroups.get(ASA_DEFAULT_DNS_GROUP)?.domain ?? ''].filter(Boolean).join('.'); }
 
   private multicastState?: AsaMulticast;
 

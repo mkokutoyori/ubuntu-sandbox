@@ -70,6 +70,8 @@ import {
 import { isIPv4Fragment } from '../../core/Ipv4Fragmentation';
 import { SessionHelperTable, type SessionHelperEntry } from './session/SessionHelperTable';
 import { IpMacBindings } from './session/IpMacBindings';
+import type { CryptoRsaKey, PkiTrustpoint } from '../router/security/CiscoSecurityConfig';
+import type { CryptoEcKey } from '../router/pki/EcKeyPairs';
 import { MulticastPolicies } from './session/MulticastPolicies';
 import { DnsObservations } from './inspection/DnsObservations';
 import { InterfacePolicies, type InterfacePolicy } from './inspection/InterfacePolicies';
@@ -384,6 +386,14 @@ const ZERO_MAC = new MACAddress([0, 0, 0, 0, 0, 0]);
 const UNLIMITED_LOGIN_SECONDS = 2 ** 31;
 
 export interface FirewallFile { readonly name: string; readonly content?: string; readonly modifiedMs: number; readonly directory?: boolean }
+
+export interface FirewallCertificateStore {
+  readonly pkiTrustpoints: ReadonlyMap<string, PkiTrustpoint>;
+  cryptoKeys: CryptoRsaKey[];
+  ecKeys: CryptoEcKey[];
+  ensurePkiTrustpoint(name: string): PkiTrustpoint;
+  restored(): void;
+}
 
 export class Firewall extends Equipment {
   private readonly packetSizes = new Map<number, number>();
@@ -2907,6 +2917,8 @@ export class Firewall extends Equipment {
   protected managementRunningConfig(): string { return ''; }
 
   savedConfiguration(): string | null { return null; }
+
+  certificateStore(): FirewallCertificateStore | undefined { return undefined; }
 
   flashFiles(): readonly FirewallFile[] { return []; }
 

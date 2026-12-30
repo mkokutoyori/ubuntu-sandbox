@@ -1,3 +1,4 @@
+import type { IkeCertAuthConfig } from '@/network/ipsec/IkeCertAuthConfig';
 import { subnetsOfRange } from '../../../../../core/ip';
 import { IPAddress, type IPv4Packet } from '../../../../../core/types';
 import type { IPSecEngine } from '../../../../../ipsec/IPSecEngine';
@@ -59,6 +60,7 @@ export interface AsaVpnHost {
   mayInitiate(): boolean;
   setTunnelState(name: string, up: boolean): void;
   every(milliseconds: number, run: () => void): () => void;
+  certificateFrom(trustpoint: string | undefined): IkeCertAuthConfig | undefined;
 }
 
 export class AsaVpn implements CryptoMapPolicy {
@@ -126,7 +128,6 @@ export class AsaVpn implements CryptoMapPolicy {
     engine.setGlobalSALifetimeKB(limits.kilobytes === 'unlimited' ? 0 : limits.kilobytes ?? DEFAULT_IPSEC_LIMITS.kilobytes);
     for (const { priority } of engine.getISAKMPPolicies()) engine.removeISAKMPPolicy(priority);
     for (const [priority, policy] of ikev1Policies) {
-      if (policy.authentication !== 'pre-share') continue;
       Object.assign(engine.getOrCreateISAKMPPolicy(priority), {
         encryption: ISAKMP_CIPHERS[policy.encryption], hash: policy.hash, group: policy.group, auth: policy.authentication, lifetime: policy.lifetime,
       });
@@ -249,6 +250,10 @@ export class AsaVpn implements CryptoMapPolicy {
     target.idleTimeSeconds = secondsOf(policy.idleMinutes);
     target.sessionTimeSeconds = secondsOf(policy.sessionMinutes);
     target.localIdentity = this.identityAnnounced();
+    const group = configuration.groupServing(peer);
+    const trustpoint = choices.ikev2Proposals.length > 0 && group.localTrustpoint !== undefined ? group.localTrustpoint : choices.ikev1Sets.length > 0 ? choices.trustpoint ?? group.trustpoint : undefined;
+    target.ikeAuthentication = trustpoint === undefined ? 'pre-share' : 'signature';
+    target.ikeCertAuth = this.host.certificateFrom(trustpoint);
     target.liveness = keepalive.disabled || keepalive.threshold === 'infinite' ? null
       : { interval: keepalive.threshold, retries: KEEPALIVE_ATTEMPTS, mode: 'periodic', retryInterval: keepalive.retry };
   }

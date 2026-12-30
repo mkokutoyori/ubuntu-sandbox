@@ -322,8 +322,8 @@ export class CiscoRouter extends Router {
       sendFrame: (p: string, f: EthernetFrame) => { this.sendFrame(p, f); },
       resolveRoute: (ip: string) => this.resolveRouteForHost(ip),
       nextHopTowards: (address: string) => {
-        const route = this.lookupRoute(new IPAddress(address));
-        return route === null ? undefined : { iface: route.iface, nextHop: route.nextHop?.toString() ?? address };
+        const route = this.resolveRouteForHost(address);
+        return route === null ? undefined : { iface: route.iface, nextHop: route.nextHopIp };
       },
       sendIpv4FrameArpAware: (p: string, ipPkt: IPv4Packet, nextHopIP: IPAddress) =>
         this.sendIpv4FrameArpAware(p, ipPkt, nextHopIP),

@@ -165,7 +165,7 @@ export interface ISAKMPProfile {
 }
 
 export interface DynamicCryptoMapEntry extends Partial<Pick<CryptoMapEntry,
-  'versionTransformSets' | 'localIdentity' | 'liveness' | 'idleTimeSeconds' | 'sessionTimeSeconds' | 'peers'>> {
+  'versionTransformSets' | 'localIdentity' | 'liveness' | 'idleTimeSeconds' | 'sessionTimeSeconds' | 'peers' | 'ikeAuthentication' | 'ikeCertAuth'>> {
   seq: number;
   identityName?: string;
   transformSets: string[];
