@@ -110,11 +110,19 @@ Merisier peut disposer de quatre libertés de ce genre :
 - **changer la façon de faire.** Elle peut augmenter ses prix ou faire travailler une seconde équipe quand la demande est forte. C'est l'option de **flexibilité** ;
 - **ne lancer le projet que si un prix monte.** Ce cas concerne surtout les mines : un gisement ne vaut rien au cours actuel du métal, mais il deviendra rentable si le cours double. Tout le projet est une option. On parle d'option **fondamentale** (*fundamental*).
 
-On n'est jamais obligé de se servir d'une option, donc elle ne peut pas avoir une valeur négative. D'où :
+Combien vaut une telle liberté ? Prenons un exemple, avec des montants déjà ramenés à aujourd'hui. Merisier peut ouvrir un petit atelier d'essai à Lyon. Pris seul, il fait perdre 1 million : sa NPV est de −1. Le calcul ordinaire dit donc non.
+
+Mais l'atelier apprend quelque chose. Il y a une chance sur deux que le vélo plaise. Dans ce cas, Merisier construira une grande usine dont la NPV est de +6. Il y a une chance sur deux qu'il ne plaise pas. Construire l'usine ferait alors perdre 5, mais elle n'y est pas obligée : elle s'arrête, et cette suite lui rapporte 0.
+
+La liberté de choisir vaut donc 0,5 × 6 + 0,5 × 0 = **{{= 3 ; 0}} millions**. L'ensemble vaut −1 + 3 = **+{{= 2 ; 0}} millions**. Il faut ouvrir l'atelier.
+
+Si Merisier avait dû s'engager dès le départ à construire l'usine, le calcul serait −1 + 0,5 × 6 − 0,5 × 5 = {{= -0.5 ; 1}} million. Ce n'est donc pas l'usine qui rend le projet intéressant : c'est le droit de **ne pas** la construire.
+
+On écrit en général :
 
 $$ NPV_{\text{totale}} = NPV + \text{valeur des options} - \text{coût des options} $$
 
-Un projet dont la NPV est légèrement négative peut donc devenir intéressant s'il ouvre la porte à quelque chose de plus grand. Un informaticien reconnaîtra le prototype : on accepte de perdre un peu pour acheter le droit de faire grand ensuite.
+Comme on n'est jamais obligé de se servir d'une option, sa valeur ne peut pas être négative. Un informaticien reconnaîtra le prototype : on accepte de perdre un peu pour acheter le droit de faire grand ensuite.
 
 ### À l'examen
 

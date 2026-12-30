@@ -121,15 +121,17 @@ Celui qui achète une action espère que son prix montera. On dit qu'il est **lo
 
 ### Ce que l'on peut acheter d'autre
 
-Les actions et les obligations sont les deux grandes familles. Quatre autres catégories complètent le tableau. Une phrase suffit pour l'instant, car chacune aura ses chapitres.
+Actions et obligations sont les deux grandes familles, mais elles ne répondent pas à tous les besoins. En voici quatre auxquels elles répondent mal, et ce que l'on a inventé pour chacun.
 
-L'**argent liquide** (*cash*) et les prêts de très courte durée, de quelques jours à un an, forment le **marché monétaire** (*money market*). On y place l'argent dont on aura besoin bientôt : il rapporte peu, mais on le retrouve vite.
+**« J'aurai besoin de cet argent dans trois mois. »** Une entreprise doit payer un impôt en juin et a déjà l'argent en mars. L'action est trop risquée, l'obligation à cinq ans trop longue. Elle prête donc pour trois mois. Les prêts de quelques jours à un an forment le **marché monétaire** (*money market*). Avec l'argent disponible sur un compte, on les appelle souvent le *cash*. Ils rapportent peu, mais on retrouve son argent vite.
 
-Les **fonds** (*funds*) sont des paniers. Avec 10 000 euros, Camille ne peut pas acheter elle-même des morceaux de deux cents entreprises. Elle peut en revanche acheter une part d'un fonds, qui réunit l'argent de milliers de clients et achète ces deux cents entreprises pour eux. C'est la réponse la plus courante à la difficulté du risque.
+**« Je n'ai pas assez d'argent pour répartir le risque. »** Camille a 10 000 euros et ne veut pas tout miser sur Merisier. Acheter elle-même des morceaux de deux cents entreprises serait long et coûteux. Elle peut acheter une part d'un **fonds** (*fund*) : il réunit l'argent de milliers de clients et achète les deux cents entreprises pour eux. Si l'une d'elles fait faillite, Camille perd une petite fraction de sa mise.
 
-Les **produits dérivés** (*derivatives*) sont des contrats dont la valeur dépend du prix d'autre chose. Exemple : un agriculteur et un boulanger fixent aujourd'hui le prix du blé qui sera livré dans six mois. Si le prix du blé monte entre-temps, ce contrat devient précieux pour le boulanger. La valeur du contrat dérive de celle du blé, d'où son nom.
+**« J'ai peur qu'un prix change. »** Un boulanger aura besoin de 10 tonnes de blé dans six mois. La tonne vaut aujourd'hui 200 euros. Il signe avec un agriculteur un contrat qui fixe ce prix dès maintenant. Six mois plus tard, le blé vaut 250 euros. Grâce au contrat, le boulanger paie 2 000 euros ce qui en vaut 2 500 : son contrat vaut donc 500 euros. Si le blé était descendu à 150 euros, il aurait regretté d'avoir signé. La valeur de ce contrat dérive de celle du blé, d'où le nom de **produit dérivé** (*derivative*).
 
-Les **investissements alternatifs** (*alternative investments*) rassemblent tout le reste : l'immobilier, les entreprises qui ne sont pas cotées en Bourse, les forêts, les matières premières, les cryptoactifs.
+**« Je voudrais autre chose que des entreprises cotées. »** On peut acheter un immeuble, une forêt, de l'or, une part d'une entreprise absente de la Bourse ou des cryptoactifs. On regroupe tout cela sous le nom d'**investissements alternatifs** (*alternative investments*). Ils ont souvent un point commun : on ne peut pas les revendre en une seconde.
+
+Il n'y a rien à apprendre par cœur ici, car chacune de ces familles aura ses chapitres. Retenez seulement la question qui permet de s'y retrouver : à quel besoin ce placement répond-il ?
 
 ### Qui fait quoi
 
@@ -195,17 +197,17 @@ Pour les deux autres formes, la réponse est « presque, mais pas toujours ». L
 
 Que répondre au gérant ? Il a peut-être raison. Mais « les comptes sont bons » ne suffit pas, puisque tout le monde les a lus. Il doit expliquer **ce qu'il a compris et que les autres n'ont pas vu**. C'est la question à poser chaque fois que quelqu'un vous dit qu'une action est bon marché. Nous verrons au chapitre 91 pourquoi des milliers de personnes peuvent parfois se tromper en même temps.
 
-### Quelques mots de plus
+### Le vocabulaire d'un prêt et d'une action
 
-Vous lirez les mots suivants partout. Chacun désigne une chose simple.
+Reprenons deux situations que nous connaissons, et regardons quelles questions elles posent.
 
-Le **rendement** (*return*) est ce que l'on gagne, exprimé en pourcentage de ce que l'on a investi. Gagner 5 euros sur 100 investis, c'est un rendement de 5 %.
+Camille a prêté 1 000 euros à Merisier et reçoit 40 euros par an. Son voisin a prêté 200 euros à une autre entreprise et reçoit 12 euros par an. Lequel des deux a fait le meilleur placement ? Camille touche davantage, mais elle a aussi prêté bien plus. Pour comparer, on ramène tout à 100 euros prêtés : Camille reçoit 4 euros, son voisin 6. Ce gain exprimé en pourcentage de la somme placée s'appelle le **rendement** (*return*) : 4 % pour elle, 6 % pour lui. C'est presque toujours lui que l'on compare, et non les euros.
 
-L'**échéance** (*maturity*) est la date à laquelle un prêt se termine et doit être remboursé. La somme à rembourser ce jour-là est la **valeur nominale** (*par value* ou *face value*).
+Quand Camille retrouvera-t-elle son argent ? Le contrat le dit : dans cinq ans. Cette date est l'**échéance** (*maturity*) du prêt. La somme rendue ce jour-là, 1 000 euros, est sa **valeur nominale** (*par value* ou *face value*). Il faut lui donner un nom à elle, car si Camille revend son obligation avant l'échéance, elle en obtiendra peut-être 980 ou 1 020 euros. Le prix de vente change chaque jour ; la valeur nominale, elle, reste écrite dans le contrat.
 
-La **capitalisation boursière** (*market capitalization*) est le prix de l'entreprise entière selon la Bourse : le prix d'une action multiplié par leur nombre. Merisier a {{= shares ; 0}} millions d'actions à {{= price ; 0}} euros, sa capitalisation est donc de {{= marketValue ; 0}} millions d'euros.
+Passons à l'action. Celle de Merisier coûte {{= price ; 0}} euros. Celle d'un concurrent coûte 100 euros. Le concurrent est-il quatre fois plus gros ? On ne peut pas le savoir sans compter les actions. Merisier en a {{= shares ; 0}} millions : pour l'acheter tout entière, il faudrait {{= shares ; 0}} millions × {{= price ; 0}} = {{= marketValue ; 0}} millions d'euros. Le concurrent n'en a que 1 million, donc il coûterait 100 millions. C'est Merisier la plus grosse. Le prix de l'entreprise entière selon la Bourse s'appelle la **capitalisation boursière** (*market capitalization*).
 
-Le **point de base** (*basis point*, abrégé bp) vaut un centième de pour cent, soit 0,01 %. Pourquoi une unité aussi petite ? D'abord parce que, sur des milliards, un centième de pour cent représente beaucoup d'argent. Ensuite pour éviter un malentendu. Si un taux de 3 % « augmente de 1 % », est-il à 4 % ou à 3,03 % ? La phrase est ambiguë. S'il augmente de 100 points de base, il est à 4 %, sans discussion.
+Un dernier mot évite un malentendu. Un journal écrit : « le taux de 3 % augmente de 1 % ». Est-il maintenant à 4 %, ou à 3,03 % ? La phrase permet les deux lectures. Les professionnels comptent donc en **points de base** (*basis points*, abrégé bp) : un point de base vaut un centième de pour cent, soit 0,01 %. « Le taux augmente de 100 points de base » veut dire qu'il passe à 4 %, sans discussion. L'unité est petite parce que les sommes sont grandes : pour une entreprise qui doit 80 millions d'euros, 25 points de base de plus coûtent 200 000 euros par an.
 
 ### À vous de jouer
 

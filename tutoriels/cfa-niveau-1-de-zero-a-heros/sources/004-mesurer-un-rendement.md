@@ -73,7 +73,14 @@ Chaque 1/X~i~ représente le nombre d'actions achetées avec un euro au prix X~i
 **Harmonique ≤ géométrique ≤ arithmétique**, toujours dans cet ordre. Pour un rendement attendu sur une seule période, on prend l'arithmétique. Pour décrire la croissance réelle de l'argent sur plusieurs périodes, la géométrique. Pour un coût moyen à somme fixe, l'harmonique.
 :::
 
-Un dernier souci peut se présenter. Si, sur trente ans, une seule année a rapporté 300 % à cause d'un événement exceptionnel, elle fausse la moyenne arithmétique. On peut alors écarter les valeurs les plus extrêmes avant de calculer : c'est la **moyenne tronquée** (*trimmed mean*). On peut aussi les remplacer par la valeur limite que l'on accepte, par exemple « tout ce qui dépasse 40 % est compté comme 40 % » : c'est la **moyenne winsorisée** (*winsorized mean*).
+Il reste un cas où la moyenne arithmétique trompe. Un fonds a gagné 5 % par an pendant neuf ans et 300 % la dixième année, parce qu'une petite entreprise de son portefeuille a été rachetée à prix d'or. Sa moyenne est (9 × 5 + 300) ÷ 10 = {{= 34.5 ; 1}} %. Aucune de ses années ne ressemble à ce nombre. Une seule valeur extrême a emporté le calcul.
+
+On peut réagir de deux façons.
+
+- **Écarter les extrêmes.** On retire la plus haute et la plus basse des dix valeurs, et l'on fait la moyenne des huit autres : 5 %. C'est la **moyenne tronquée** (*trimmed mean*).
+- **Les ramener à une limite.** On garde les dix années, mais on remplace la valeur extrême par la plus grande que l'on juge normale, disons 15 %. La moyenne devient (9 × 5 + 15) ÷ 10 = {{= 6 ; 0}} %. C'est la **moyenne winsorisée** (*winsorized mean*).
+
+Ces deux moyennes décrivent mieux une année ordinaire. Elles ne disent pas ce que l'investisseur a réellement gagné : les 300 % étaient bien réels. Si un vendeur vous montre l'une d'elles, demandez toujours ce qui a été retiré.
 
 ### Comparer des durées différentes
 

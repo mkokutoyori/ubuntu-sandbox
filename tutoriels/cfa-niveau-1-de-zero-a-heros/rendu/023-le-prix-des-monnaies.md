@@ -66,11 +66,17 @@ Pourquoi ne pas tous choisir un cours fixe, si rassurant ? Nous l'avons vu au ch
 
 Un pays importe plus qu'il n'exporte : il a un **déficit commercial**. Son gouvernement a une idée : faire baisser la valeur de la monnaie. Les vélos du pays deviendront moins chers pour les étrangers, qui en achèteront plus, et les produits importés deviendront plus chers, donc on en achètera moins. Le déficit devrait se réduire.
 
-Cela fonctionne seulement si les quantités réagissent assez. Prenons le pétrole importé. Même s'il devient 20 % plus cher, il faut continuer à en acheter, et la facture augmente. Pour un sac de luxe, au contraire, la quantité change beaucoup. La sensibilité des quantités au prix s'appelle l'**élasticité**. La condition précise, dite de **Marshall-Lerner**, est la suivante :
+Est-ce certain ? Faisons le compte. Le pays exporte pour 100 et importe pour 100. Sa monnaie perd 10 %. Deux effets se produisent en même temps : on vend un peu plus et on achète un peu moins, mais chaque produit importé coûte 10 % de plus.
+
+**Premier cas : les gens changent peu leurs habitudes.** Les étrangers achètent 3 % de plus : les exportations passent à 103. Les importations sont surtout du pétrole, dont on ne peut pas se passer. On en achète seulement 4 % de moins, mais 10 % plus cher : 100 × 0,96 × 1,10 = 105,6. Le solde était nul ; il est maintenant de 103 − 105,6 = **−2,6**. La baisse de la monnaie a **aggravé** la situation.
+
+**Second cas : les gens réagissent fortement.** Les importations sont des sacs de luxe, dont on se passe facilement. Les exportations augmentent de 8 %, donc 108. Les importations diminuent de 9 % : 100 × 0,91 × 1,10 = 100,1. Le solde devient **+7,9**. Le but est atteint.
+
+Tout dépend donc de la réaction des quantités au prix, que l'on appelle l'**élasticité** : le pourcentage de variation des quantités pour 1 % de variation du prix. Pour une monnaie qui baisse de 10 %, elle était de 0,3 et 0,4 dans le premier cas, de 0,8 et 0,9 dans le second. La limite entre les deux situations s'appelle la **condition de Marshall-Lerner** :
 
 $$ \omega_X \varepsilon_X + \omega_M(\varepsilon_M - 1) > 0 $$
 
-ω~X~ et ω~M~ sont les parts des exportations et des importations dans le commerce total. ε~X~ et ε~M~ sont leurs élasticités, c'est-à-dire le pourcentage de variation des quantités pour 1 % de variation du prix. Quand les importations et les exportations sont à peu près égales, la condition devient simplement ε~X~ + ε~M~ > 1 : au total, les quantités doivent réagir suffisamment.
+ω~X~ et ω~M~ sont les parts des exportations et des importations dans le commerce total, ε~X~ et ε~M~ leurs élasticités. Le −1 représente le renchérissement des importations, qu'il faut d'abord compenser. Quand exportations et importations sont égales, comme ici, la condition devient simplement ε~X~ + ε~M~ > 1. Dans le premier cas, 0,3 + 0,4 = 0,7 : le déficit se creuse. Dans le second, 0,8 + 0,9 = 1,7 : il se réduit.
 
 Il faut aussi de la patience. Au moment où la monnaie baisse, les contrats sont déjà signés : on importe les mêmes quantités, mais plus cher. Le déficit commence donc par **s'aggraver**. Quelques mois plus tard, les acheteurs s'adaptent et il se réduit. La courbe descend d'abord, puis remonte, en dessinant un J : c'est la **courbe en J** (*J-curve*).
 
@@ -78,11 +84,15 @@ Il faut aussi de la patience. Au moment où la monnaie baisse, les contrats sont
 
 Il y a une autre façon de regarder le problème, dite de l'**absorption**. Un pays qui importe plus qu'il n'exporte consomme, au total, plus qu'il ne produit. Pour réduire le déficit, il faut qu'il produise plus ou qu'il dépense moins. Si toutes les usines tournent déjà à plein, une monnaie plus faible ne peut pas faire augmenter la production : elle ne fera que monter les prix.
 
-Cette idée se résume par une égalité toujours vraie :
+Vérifions avec des nombres. Au cours de l'année, les ménages et les entreprises épargnent 150, et les entreprises investissent 200 en machines : il leur manque 50. L'État reçoit 300 d'impôts et dépense 330 : il lui manque 30. Au total, le pays a dépensé 80 de plus qu'il n'a gagné. Ces biens en plus, il a bien fallu les acheter ailleurs : son déficit commercial est de 80. Et comme il ne les a pas payés avec ses revenus, c'est l'étranger qui lui a prêté 80.
+
+On résume cela par une égalité toujours vraie :
 
 $$ X - M = (S - I) + (T - G) $$
 
-À gauche, le solde commercial. À droite, S − I est l'épargne privée moins l'investissement, et T − G les impôts moins les dépenses de l'État. Autrement dit, si les ménages, les entreprises et l'État dépensent ensemble plus que leurs revenus, le pays achète forcément à l'étranger plus qu'il n'y vend, et la différence est financée par de l'argent étranger. Un déficit commercial et une entrée de capitaux sont les deux faces de la même chose.
+À gauche, le solde commercial : exportations moins importations. À droite, S − I est l'épargne privée moins l'investissement, ici 150 − 200 = −50. T − G est ce que l'État prélève moins ce qu'il dépense, ici 300 − 330 = −30. Un déficit commercial et une entrée de capitaux sont donc les deux faces de la même chose.
+
+On voit aussi pourquoi un pays ne règle pas son déficit seulement en agissant sur sa monnaie : il faut que quelqu'un, ménages, entreprises ou État, épargne davantage ou dépense moins.
 
 ### Empêcher l'argent de sortir
 

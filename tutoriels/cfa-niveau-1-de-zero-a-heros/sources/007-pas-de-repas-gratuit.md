@@ -85,7 +85,15 @@ h est l'écart entre les deux valeurs de l'option, divisé par l'écart entre le
 
 Vérifions. Avec un quart d'action, il possède 0,25 × 56 − 6 = {{= v1 ; 0}} euros si l'action monte, et 0,25 × 32 = {{= v1 ; 0}} euros si elle baisse. Le résultat est certain. Or une somme certaine dans un an s'actualise au taux sans risque : elle vaut aujourd'hui 8 ÷ 1,05 = {{= v1/1.05 ; 2}} euros.
 
-Combien ce montage lui a-t-il coûté ? Un quart d'action, soit 0,25 × 40 = {{= hr*40 ; 0}} euros, moins le prix c qu'il a reçu en vendant l'option. Puisque ce coût doit être égal à la valeur du montage, 10 − c = {{= v1/1.05 ; 2}}, donc c = **{{= hr*40-v1/1.05 ; 2}} euros**. Voilà le prix du droit.
+Il reste à trouver le prix de l'option, que nous appelons c. Avançons en trois temps.
+
+1. **Ce qu'il débourse aujourd'hui.** Il achète un quart d'action : 0,25 × 40 = {{= hr*40 ; 0}} euros. Mais il a vendu l'option et reçu c. Il sort donc de sa poche 10 − c.
+2. **Ce que cela lui donne.** Dans un an, 8 euros, de façon certaine.
+3. **Ce que cela devrait coûter.** Quelqu'un d'autre peut obtenir ces mêmes 8 euros certains d'une façon bien plus simple : placer {{= v1/1.05 ; 2}} euros à 5 %.
+
+Deux façons d'obtenir exactement la même chose doivent coûter le même prix. Donc 10 − c = {{= v1/1.05 ; 2}}, et c = **{{= hr*40-v1/1.05 ; 2}} euros**. Voilà le prix du droit.
+
+Pour vous en convaincre, imaginez que l'option se vende 3 euros. Le montage ne coûterait plus que 10 − 3 = 7 euros et rapporterait toujours 8 euros certains, soit plus de 14 % sans aucun risque. Tout le monde voudrait vendre des options à ce prix, et il baisserait. À 2 euros, ce serait l'inverse : tout le monde voudrait en acheter, et le prix monterait. Il ne se stabilise qu'à {{= hr*40-v1/1.05 ; 2}} euros.
 
 ```python
 hausse, baisse, prix, exercice, taux = 56, 32, 40, 50, 0.05

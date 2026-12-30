@@ -41,15 +41,15 @@ Mais personne ne croira que ce sera exactement cela. Il faut donc mesurer la qua
 
 ### La droite explique-t-elle bien ?
 
-Les rendements de Merisier varient d'un mois à l'autre. Une partie de cette variation vient du marché, et la droite la capture. Le reste vient d'autre chose. Séparons les deux.
+Imaginez que l'on vous demande de deviner le rendement de Merisier pour chacun des huit mois. Vous allez jouer deux fois.
 
-La variation totale est la somme des carrés des écarts entre les rendements de Merisier et leur moyenne. On la note **SST** (*total sum of squares*). Elle vaut 148,00.
+**Première partie : vous ne savez rien du marché.** Le mieux est d'annoncer chaque fois la moyenne de Merisier, 2,0 %. Vous vous trompez souvent de beaucoup. On met chaque erreur au carré et on additionne : 148,00. Ce total mesure la variation qu'il y avait à expliquer. On le note **SST** (*total sum of squares*).
 
-La partie que la droite n'explique pas est la somme des carrés des écarts entre les points et la droite. On la note **SSE** (*sum of squared errors*). Elle vaut 6,65.
+**Seconde partie : on vous donne le rendement du marché.** Vous utilisez alors la droite. Vous vous trompez encore, mais beaucoup moins. La somme des carrés de vos erreurs tombe à 6,65. On la note **SSE** (*sum of squared errors*).
 
-La différence est la partie expliquée, **SSR** (*regression sum of squares*) : 141,35. On a donc toujours SST = SSR + SSE.
+La droite a donc fait disparaître 148,00 − 6,65 = 141,35 d'erreurs. C'est la partie expliquée, notée **SSR** (*regression sum of squares*). On a toujours SST = SSR + SSE.
 
-Quelle part est expliquée ? 141,35 ÷ 148,00 = **95,5 %**. Ce rapport s'appelle le **coefficient de détermination**, noté R². À 100 %, tous les points seraient sur la droite. À 0 %, la droite n'expliquerait rien. Avec une seule variable X, c'est aussi le carré de la corrélation. (Notre exemple est exceptionnellement bon ; pour une action réelle, on trouve plus souvent entre 20 et 60 %.)
+En proportion, elle en a supprimé 141,35 ÷ 148,00 = **95,5 %**. Ce rapport s'appelle le **coefficient de détermination**, noté R². À 100 %, tous les points seraient sur la droite et vous ne vous tromperiez plus jamais. À 0 %, connaître le marché ne vous aiderait en rien. Avec une seule variable X, c'est aussi le carré de la corrélation. (Notre exemple est exceptionnellement bon ; pour une action réelle, on trouve plus souvent entre 20 et 60 %.)
 
 On aimerait aussi connaître la taille typique d'une erreur. On divise SSE par n − 2 et on prend la racine. On retire 2 parce que l'on a estimé deux nombres, la pente et l'ordonnée. Résultat : √(6,65 ÷ 6) = **1,05 %**. C'est l'**erreur type de l'estimation** (*standard error of the estimate*, SEE).
 
@@ -85,26 +85,34 @@ X~f~ est la valeur de X pour laquelle on prévoit. Le dernier terme grandit quan
 
 ### Les conditions à vérifier
 
-Tous ces calculs supposent quatre choses. Pour les vérifier, on examine les écarts entre les points et la droite, que l'on appelle les **résidus** (*residuals*). S'il ne reste que du hasard, les résidus n'ont aucune forme particulière. S'ils dessinent quelque chose, c'est que la droite a manqué un phénomène.
+Un R² élevé ne suffit pas pour faire confiance à une droite. Il faut encore regarder ses erreurs une par une. L'écart entre un point et la droite s'appelle un **résidu** (*residual*). Si la droite a tout compris, il ne reste que du hasard, et les résidus partent dans tous les sens. S'ils dessinent une forme, c'est que quelque chose lui a échappé. Quatre formes sont à connaître.
 
-1. **La relation est bien une droite** (linéarité). Si les résidus forment un U, la vraie relation est courbe.
-2. **Les erreurs ont partout la même ampleur.** On parle d'**homoscédasticité**. Si les résidus s'écartent de plus en plus, comme un entonnoir, la condition n'est pas remplie : c'est l'**hétéroscédasticité**.
-3. **Les erreurs sont indépendantes les unes des autres.** Si un résidu positif est presque toujours suivi d'un autre positif, il y a **autocorrélation**.
-4. **Les erreurs suivent une loi normale.** Trop de valeurs extrêmes indiquent un problème.
+1. **Un U.** La droite se trompe toujours dans le même sens au milieu, et dans l'autre aux extrémités. C'est qu'elle essaie de résumer une courbe. La première condition est donc la **linéarité** : la relation doit être une droite.
+2. **Un entonnoir.** Les erreurs sont petites les mois calmes et énormes les mois agités. La marge d'erreur annoncée par le calcul est alors fausse. Il faut que les erreurs aient partout la même ampleur, ce que l'on appelle l'**homoscédasticité**. Le défaut contraire s'appelle l'**hétéroscédasticité**.
+3. **Des vagues.** Après une erreur vers le haut vient presque toujours une autre erreur vers le haut. C'est fréquent avec des ventes mensuelles, si l'on a oublié les saisons. Les erreurs doivent être **indépendantes** ; sinon, il y a **autocorrélation**.
+4. **Quelques points très éloignés.** Les intervalles que nous calculerons supposent que les erreurs suivent une **loi normale**. Trop de valeurs extrêmes, et ils seront trop étroits.
+
+Que faire quand une condition n'est pas remplie ? La droite n'est pas forcément inutile, mais on ne peut plus se fier aux tests ni aux intervalles. Il faut chercher ce qui manque : une autre variable, une saison, ou une autre forme de courbe.
 
 ### Quand la relation n'est pas une droite
 
 Le bénéfice d'une entreprise en croissance ne monte pas en ligne droite : il augmente de 10 % par an, donc de plus en plus vite. Sa courbe s'envole. Mais son **logarithme**, lui, augmente chaque année de la même quantité, puisque le logarithme transforme les multiplications en additions (chapitre 3). On peut donc faire la régression sur ln Y.
 
-Selon que l'on prend le logarithme de Y, de X ou des deux, la pente se lit autrement.
+Selon ce que l'on met sous le logarithme, la pente se lit autrement. Prenons une question pour chaque cas.
+
+**« De combien le bénéfice augmente-t-il chaque année ? »** On relie le logarithme du bénéfice à l'année. La pente trouvée est de 0,095. Elle se lit presque directement en pourcentage : environ 9,5 % par an. (Le calcul exact est e^0,095^ − 1 = 10,0 %.) C'est le modèle **log-lin**.
+
+**« Que rapporte un budget de publicité plus gros ? »** Passer de 1 à 2 millions change beaucoup de choses ; passer de 20 à 21 presque rien. C'est l'augmentation en **pourcentage** du budget qui compte. On relie donc les ventes au logarithme du budget. Avec une pente de 5, un budget de 1 % plus élevé apporte environ 0,05 million de ventes. C'est le modèle **lin-log**.
+
+**« Si le prix monte de 1 %, combien de clients perd-on ? »** Ici, les deux côtés s'expriment en pourcentage. On relie le logarithme des quantités à celui du prix. Une pente de −2 signifie qu'une hausse de prix de 1 % fait perdre environ 2 % des ventes. Cette mesure s'appelle une **élasticité**, et le modèle est dit **log-log**.
 
 | Modèle | Ce que l'on relie | Lecture de la pente |
 |--------|-------|-----------------|
 | **log-lin** | ln Y et X | variation de Y en pour cent, pour 1 unité de X en plus |
-| **lin-log** | Y et ln X | variation de Y, quand X varie d'un certain pourcentage |
+| **lin-log** | Y et ln X | pente ÷ 100 = variation de Y, pour 1 % de X en plus |
 | **log-log** | ln Y et ln X | variation de Y en pour cent, pour 1 % de X en plus |
 
-La dernière mesure, « tant de pour cent de Y pour 1 % de X », s'appelle une **élasticité**. On garde le modèle dont les résidus ressemblent le plus à du hasard.
+Pour choisir, on garde le modèle dont les résidus ressemblent le plus à du hasard.
 
 Il arrive aussi que X ne soit pas un nombre, mais une réponse par oui ou non : le mois est-il un mois de publication des résultats ? On code 1 pour oui et 0 pour non. C'est une **variable indicatrice** (*indicator* ou *dummy variable*). La pente est alors la différence moyenne entre les deux situations.
 
