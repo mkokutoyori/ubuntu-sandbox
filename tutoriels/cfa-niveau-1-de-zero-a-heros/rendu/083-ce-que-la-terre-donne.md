@@ -1,63 +1,56 @@
-## Ce que la terre donne
+## Les terres et les matières premières
 
-Une forêt a un avantage qu'aucune action ne possède : si les prix sont bas, on attend, et elle grandit.
+Le prix du bois vient de chuter. Un marchand de meubles qui a un entrepôt plein doit vendre à perte ou payer le stockage. Le propriétaire d'une forêt, lui, ne fait rien. Il attend. Et pendant qu'il attend, ses arbres grandissent.
 
-### La terre
+Voilà un placement qui ne ressemble à aucun autre. Ce chapitre étudie ce que produit la terre, puis ce que l'on en extrait. Il se termine par une surprise : on peut perdre de l'argent sur le pétrole alors que son prix n'a pas bougé.
 
-| | Revenus | Particularité |
-|---|---------|---------------|
-| **Terre nue** (*raw land*) | aucun, sauf bail | espoir de construction, d'eau, de minerai |
-| **Forêt** (*timberland*) | coupe et vente du bois | **option** : on choisit **quand** couper. À la fois **usine et entrepôt** |
-| **Ferme** (*farmland*) | récolte ou fermage | *row crops* (blé) : à replanter chaque année ; *permanent crops* (vigne) : à planter une fois |
+### La terre, la forêt, la ferme
 
-Trois sources de rendement pour une forêt : la **croissance** des arbres, le **prix** du bois, le prix de la **terre**.
+**Un terrain nu** ne rapporte rien, sauf si on le loue. On espère qu'il deviendra constructible, ou qu'il contient de l'eau ou des minerais.
 
-Le deuxième mot du tableau, « entrepôt », est plus profond qu'il n'en a l'air. Un industriel qui ne vend pas son stock paie un hangar et regarde sa marchandise vieillir. Le forestier qui ne vend pas laisse ses arbres debout, et ils grossissent de quelques pour cent par an. En vieillissant, ils changent même de catégorie : un tronc fin fait de la pâte à papier, un gros fait des poutres, qui se vendent plus cher. Attendre rapporte. C'est une **option réelle**, comme au chapitre 43.
+**Une forêt** (*timberland*) rapporte de trois façons : les arbres poussent, le prix du bois peut monter, et la terre elle-même peut prendre de la valeur. Son grand atout est la liberté de choisir **quand** couper. Un arbre jeune sert à faire du papier ; un arbre plus gros donne des poutres, qui se vendent plus cher. Attendre peut donc rapporter. C'est une **option réelle**, comme au chapitre 43. La forêt est à la fois l'usine et l'entrepôt.
 
-Une récolte, elle, n'attend pas : quand c'est mûr, c'est mûr. Le blé a donc moins de souplesse que le chêne.
+**Une ferme** (*farmland*) rapporte sa récolte, ou un loyer si on la confie à un agriculteur. Ici, pas question d'attendre : le blé mûr doit être coupé. On distingue les cultures à replanter chaque année, comme le blé, et les plantations qui durent, comme la vigne.
 
-**Pour** : revenu peu lié aux actions, protection contre l'inflation, stockage de carbone. **Contre** : météo, maladies, illiquidité, réglementation, prix mondiaux.
+Ces placements dépendent peu de la Bourse et protègent assez bien contre l'inflation, puisque la nourriture et le bois en font partie. Mais ils craignent la sécheresse, les maladies et les changements de loi, et se vendent lentement.
 
-### Les matières premières
+### Investir dans le pétrole sans en stocker
 
-Pétrole, cuivre, blé, or, bétail. Particularité : elles ne versent **rien**. Ni dividende, ni coupon. On ne gagne que si le prix monte. Et les garder coûte.
+Une **matière première** (*commodity*) est particulière : elle ne verse rien. Pas de dividende, pas de coupon, pas de loyer. On ne gagne que si son prix monte. Et la garder coûte de l'argent.
 
-On n'achète donc pas des barils pour son salon. On passe par des **futures**, des fonds cotés, ou des actions de producteurs (qui ajoutent les erreurs du patron).
+Personne ne va remplir son garage de barils. On passe par des contrats *future* (chapitre 74). Mais un contrat a une date de fin. Pour rester investi sans se faire livrer, il faut, chaque mois, vendre celui qui se termine et acheter le suivant. On dit que l'on **fait rouler** sa position. Cette opération banale a des conséquences importantes.
 
-Le rendement d'un *future* roulé de mois en mois a trois morceaux :
+**Premier cas.** Le pétrole vaut 70 dollars aujourd'hui. Le contrat à un mois vaut 72 : le prix à terme est au-dessus, c'est le *contango* du chapitre 73. Vous l'achetez 72. Un mois plus tard, le pétrole vaut toujours 70. Votre contrat arrive à échéance, donc il vaut 70, lui aussi. Vous avez perdu 2 dollars, soit −2,8 %, alors que **le pétrole n'a pas bougé**. Le mois suivant, vous recommencez.
 
-1. la variation du prix **comptant** (*spot return*) ;
-2. le **rendement de roulement** (*roll yield*) : positif en **déport** (*backwardation*), négatif en **report** (*contango*) ;
-3. les intérêts sur la **garantie** (*collateral yield*).
+**Second cas.** Le pétrole manque, tout le monde en veut tout de suite. Le contrat à un mois ne vaut que 68 : c'est la *backwardation*. Vous l'achetez 68. Un mois plus tard, le pétrole vaut toujours 70, votre contrat aussi. Vous avez gagné 2 dollars, soit +2,9 %.
 
-Le deuxième, pas à pas. Pétrole comptant à 70. En *contango*, le contrat d'un mois vaut 72. Un mois plus tard, comptant toujours à 70 : votre contrat acheté 72 converge vers 70. Perte de 2, soit −2,8 %, alors que le pétrole n'a **pas bougé**. Répétez douze fois.
+Ce gain ou cette perte s'appelle le **rendement de roulement** (*roll yield*).
 
-L'inverse existe. En *backwardation*, le contrat d'un mois ne vaut que 68, car tout le monde veut du pétrole **maintenant**. Un mois plus tard, comptant toujours à 70, votre contrat acheté 68 converge vers 70 : gain de 2, soit +2,9 %. Là encore, le pétrole n'a pas bougé.
+Il faut encore ajouter un élément. Pour prendre des contrats de 100 millions, un fonds ne dépose qu'une petite garantie. Il place le reste en titres d'État, qui lui versent des intérêts : c'est le **rendement de la garantie** (*collateral yield*).
 
-Pourquoi « rouler » ? Parce qu'un *future* expire. Pour rester exposé sans recevoir mille barils devant sa porte, on vend le contrat qui se termine et l'on achète le suivant, chaque mois. C'est ce remplacement qui coûte ou qui rapporte, selon la pente de la courbe.
+Le rendement total a donc trois morceaux :
 
-Et le troisième morceau ? Un *future* ne demande qu'un dépôt de garantie. Un fonds de 100 millions prend donc des contrats pour 100 millions, et garde presque tout son argent en bons du Trésor. À 3 %, ils rapportent 3 millions. Si le comptant gagne 4 % et que le roulement coûte 5 %, le fonds finit à 4 − 5 + 3 = **+2 %** : il n'a pas gagné ce que le pétrole a gagné.
+rendement = variation du prix au comptant + roulement + intérêts de la garantie.
 
-::: warning
-« Le pétrole a pris 20 % et mon fonds de pétrole a perdu de l'argent ! » Le gérant n'a rien volé. C'est le *roll yield* négatif d'un marché en *contango*.
+Exemple : le pétrole monte de 4 % dans l'année, le roulement coûte 5 %, les intérêts rapportent 3 %. Le fonds gagne 4 − 5 + 3 = **2 %**.
+
+::: question
+« Le pétrole a pris 20 % et mon fonds pétrole n'a presque rien gagné. On m'a volé ? »
 :::
 
-Le **prix** dépend de l'offre et de la demande, avec de longs retards. Ouvrir une mine prend dix ans ; un veau ne devient pas un bœuf en une semaine. D'où de grands cycles : prix hauts, investissements, surproduction, prix bas.
+Probablement pas. Le marché était en *contango*, et chaque roulement a coûté un peu. C'est écrit dans la documentation du fonds, mais peu de gens la lisent.
 
-Rappel du chapitre 73 :
+On peut aussi investir en achetant des actions de producteurs. On ajoute alors tous les risques d'une entreprise : ses dettes, ses dirigeants, ses accidents.
 
-$$ F_0(T) = S_0 (1+r)^T + \text{coûts de stockage} - \text{rendement de commodité} $$
+### Pourquoi leurs prix font de si grands bonds
 
-(coûts et rendement comptés ici en valeur **future**).
+Quand le cuivre devient cher, les mines voudraient en produire plus. Mais ouvrir une mine prend dix ans. En attendant, le prix continue de monter. Tout le monde investit. Dix ans plus tard, toutes les nouvelles mines ouvrent en même temps, il y a trop de cuivre, et le prix s'effondre. On ferme alors des mines, et le cycle recommence.
 
-### Que font-elles dans un portefeuille ?
+### Leur place dans un portefeuille
 
-- **Corrélation** faible avec actions et obligations sur longue période ;
-- **protection contre l'inflation** surprise : elles **sont** l'inflation, pour une part ;
-- **volatilité** élevée, souvent supérieure à celle des actions ;
-- aucun revenu, rendement réel de long terme discuté.
+Les matières premières évoluent souvent différemment des actions et des obligations. Elles protègent contre une hausse **inattendue** de l'inflation, puisqu'elles y participent. C'est leur principal intérêt. En revanche, leurs prix varient fortement, elles ne versent aucun revenu, et l'on discute encore de ce qu'elles rapportent à long terme. On en met donc un peu, rarement beaucoup.
 
-Un ingrédient, pas un plat. L'or se comporte à part : peu d'usage industriel, un refuge quand on doute de la monnaie, et aucun loyer.
+L'or est un cas à part. Il sert peu à l'industrie. On l'achète surtout quand on doute de la monnaie.
 
 ### À l'examen
 
@@ -106,10 +99,12 @@ Un ingrédient, pas un plat. L'or se comporte à part : peu d'usage industriel, 
 **C** : Elle est en général élevée.
 :::
 
+Il reste deux familles, qui n'ont presque rien en commun, sinon leur réputation sulfureuse : les *hedge funds* et les actifs numériques.
+
 ::: summary
-- Forêt : croissance + bois + terre ; **choix de la date** de coupe. Ferme : récolte à date imposée.
-- Matières premières : aucun revenu ; rendement = prix + *roll* + garantie.
-- *Contango* → *roll yield* **négatif**. *Backwardation* → positif.
-- Bonne protection contre l'inflation, forte volatilité.
-- Offre lente à réagir → cycles de prix.
+- Forêt : croissance, prix du bois, prix de la terre, et choix de la **date** de coupe. Ferme : récolte à date imposée, ou loyer.
+- Matières premières : aucun revenu. Rendement = prix au comptant + **roulement** + intérêts de la garantie.
+- *Contango* : roulement **négatif**. *Backwardation* : positif.
+- L'offre réagit lentement, d'où de grands cycles de prix.
+- Intérêt principal : protection contre l'inflation inattendue et faible corrélation. Défaut : forte volatilité.
 :::

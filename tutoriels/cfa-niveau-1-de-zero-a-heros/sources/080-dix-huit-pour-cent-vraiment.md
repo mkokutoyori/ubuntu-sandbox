@@ -72,13 +72,13 @@ print(f"sans frais : {100 * brut_total:.2f}")
 
 {{output}}
 
-Regardez la troisième année : le fonds gagne 15 % et le gérant touche très peu de prime, parce qu'il doit d'abord dépasser son ancien record. Comparez ensuite la valeur finale à celle que l'on aurait eue sans frais. Le client a pris tous les risques et abandonné près de la moitié des gains.
+Regardez la troisième année : le fonds gagne 15 % et le gérant ne touche aucune prime, parce qu'il n'a pas encore dépassé son ancien record. Comparez ensuite la valeur finale à celle que l'on aurait eue sans frais. Le client a pris tous les risques et abandonné près de la moitié des gains.
 
 ::: question
 Et si j'entre dans le fonds la troisième année, au plus bas ?
 :::
 
-Votre plus haut historique à vous est la valeur à laquelle vous êtes entré. Vous paierez donc une prime dès cette année-là, alors que votre voisin entré au début n'en paiera pas ou presque. Le rendement annoncé par le fonds n'est pas nécessairement le vôtre.
+Votre plus haut historique à vous est la valeur à laquelle vous êtes entré. Vous paierez donc une prime dès cette année-là, alors que votre voisin, entré au début, n'en paiera pas. Le rendement annoncé par le fonds n'est pas nécessairement le vôtre.
 
 ### Et si je veux sortir ?
 

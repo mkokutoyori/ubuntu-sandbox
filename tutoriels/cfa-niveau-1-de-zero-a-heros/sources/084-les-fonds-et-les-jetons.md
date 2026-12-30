@@ -1,76 +1,84 @@
-## Les fonds secrets et les jetons
+## Les hedge funds et les actifs numériques
 
-Deux mondes qui font rêver et peur. Le premier, les **hedge funds**, est né pour réduire le risque. Le second, les **actifs numériques**, est né d'un problème d'informatique. Pour une fois, vous partez avec de l'avance.
+Vous pensez que Merisier va mieux se porter que son concurrent Lucane. Vous achetez donc des actions Merisier. Mais une récession arrive et tout baisse, y compris Merisier. Vous aviez pourtant raison : Lucane a baissé davantage.
 
-### Un hedge fund, c'est quoi ?
+Comment gagner de l'argent dans ce cas ? En achetant Merisier **et** en vendant Lucane à découvert (chapitre 2). Si Merisier perd 10 % et Lucane 25 %, vous gagnez 15. C'est, à l'origine, l'idée des *hedge funds* : *to hedge* veut dire « se couvrir ». La plupart ont bien évolué depuis.
 
-Moins une classe d'actifs qu'une **liberté** : vendre à découvert, emprunter, utiliser des dérivés, tout concentrer. Réservé à des investisseurs avertis. Frais « 2 et 20 », ou un peu moins. Il vise souvent un rendement **absolu** : gagner quel que soit le marché.
+### Ce qu'est un hedge fund
 
-| Famille | Exemples | Le pari |
-|---------|----------|---------|
-| **Actions** (*equity hedge*) | *long/short*, *market neutral*, *short bias* | acheter les bonnes, vendre les mauvaises |
-| **Événements** (*event-driven*) | arbitrage de fusion, entreprises en détresse, activisme | l'opération se fera-t-elle ? |
-| **Valeur relative** (*relative value*) | arbitrage de convertibles, de taux | deux prix trop éloignés se rejoindront |
-| **Opportunistes** | *global macro*, *managed futures* (CTA) | taux, monnaies, tendances |
-| **Multi-stratégies** | un peu de tout, vite réalloué | |
+Un *hedge fund* se définit surtout par la **liberté** de son gérant. Il peut vendre à découvert, emprunter, utiliser des dérivés, concentrer son argent sur quelques positions. Un fonds ordinaire n'en a pas le droit. En contrepartie, il est réservé à des investisseurs avertis. Ses frais ressemblent au « 2 et 20 » du chapitre 79. Il cherche souvent un rendement **absolu**, c'est-à-dire positif quel que soit le marché, plutôt que de battre un indice.
 
-**Arbitrage de fusion** : A achète B à 50 ; B cote 47. On achète B, on vend A si l'on est payé en actions. On gagne 3 si l'affaire se conclut, on perd beaucoup sinon. Vendre une assurance contre l'échec des fusions, en somme.
+On les range en familles, selon ce sur quoi ils parient.
 
-**Structures** : un fonds commun ; un fonds **maître-nourriciers** (*master-feeder*), qui regroupe des investisseurs de différents pays ; un **compte séparé** (*separately managed account*) : sur mesure, transparent, moins de frais, mais plus cher à opérer, et le gérant y met rarement son propre argent ; un **fonds de fonds** : diversifié… avec une **deuxième** couche de frais.
+**Les actions** (*equity hedge*). C'est notre exemple : acheter celles que l'on croit bonnes, vendre celles que l'on croit mauvaises (*long/short*). Certains équilibrent parfaitement les deux côtés pour ne plus dépendre du marché (*market neutral*).
 
-**Leur rendement** se décompose : **bêta de marché** (que l'on aurait pour presque rien), **bêta de stratégie** (petites entreprises, tendances…), et **alpha**, le talent. Payer 2 et 20 pour du bêta est une mauvaise affaire. Et quand tout tombe ensemble, leurs corrélations **montent**, justement ce jour-là.
+**Les événements** (*event-driven*). Une société A annonce qu'elle rachètera les actions de B à 50 euros. L'action B monte aussitôt, mais à 47 seulement. Pourquoi pas 50 ? Parce que l'opération pourrait échouer. Le fonds achète B à 47. Si tout se passe bien, il gagne 3. Si elle échoue, B retombe à 35. Quand le paiement se fait en actions de A, il vend aussi A à découvert. C'est l'**arbitrage de fusion** (*merger arbitrage*). D'autres rachètent des entreprises en détresse, ou deviennent des actionnaires activistes (chapitre 41).
 
-### Le registre distribué
+**La valeur relative** (*relative value*). Deux titres très proches ont des prix trop différents. Le fonds achète le moins cher, vend l'autre et attend qu'ils se rapprochent. Il le fait par exemple avec des obligations convertibles et les actions correspondantes.
 
-Un **registre distribué** (*distributed ledger technology*, DLT) : une base de données partagée entre des nœuds, avec un **consensus** pour savoir quelle version est la bonne. Vous connaissez déjà. La *blockchain* en est une forme : des blocs chaînés par leur empreinte cryptographique, donc **impossibles à modifier** sans tout refaire.
+**Les opportunistes**. Ils parient sur l'économie de pays entiers, les taux ou les monnaies (*global macro*), ou suivent les tendances des prix avec des contrats *future* (*managed futures*).
 
-Vocabulaire vu par un financier :
+Certains fonds combinent plusieurs de ces approches (*multi-strategy*).
 
-- **preuve de travail** (*proof of work*, PoW) : on prouve que l'on a brûlé du calcul. Énergivore ; attaque possible avec 51 % de la puissance ;
-- **preuve d'enjeu** (*proof of stake*, PoS) : on met en jeu ses jetons. Bien moins gourmand ;
-- **sans permission** (*permissionless*) : tout le monde peut valider. **Avec permission** (*permissioned*) : des membres connus ;
-- **contrat intelligent** (*smart contract*) : un programme exécuté par le registre ;
-- **tokenisation** : représenter un immeuble ou une œuvre par des jetons.
+### Comment y accéder
 
-Usages financiers : règlement plus rapide, suivi de propriété, conformité, paiements entre pays.
+Le plus simple est le fonds commun à plusieurs investisseurs. Quand ils viennent de pays aux règles fiscales différentes, on crée un fonds d'entrée par groupe, et tous versent l'argent dans un fonds principal : c'est la structure **maître-nourricier** (*master-feeder*).
 
-::: info
-Le « problème d'informatique » du début : empêcher qu'un même fichier-argent soit dépensé deux fois, **sans** arbitre central. C'est le problème de la double dépense, et Bitcoin en est, depuis janvier 2009, la première solution à grande échelle.
-:::
+Un très gros investisseur peut demander un **compte séparé** (*separately managed account*). Il y voit chaque position et négocie les frais. Mais il doit s'occuper de l'administration, et le gérant y place rarement son propre argent.
 
-### Les actifs
+Un **fonds de fonds** répartit l'argent entre plusieurs *hedge funds*. On obtient de la diversification et l'accès à des gérants fermés au public. Mais on paie **deux fois** des frais.
 
-| | Exemple | D'où viendrait la valeur ? |
-|---|---------|----------------------------|
-| **Cryptomonnaie** | Bitcoin | rareté programmée (21 millions d'unités au plus), réseau d'utilisateurs |
-| ***Altcoin***, plateforme | Ether | usage des *smart contracts* |
-| **Jeton stable** (*stablecoin*) | adossé au dollar | la **réserve**, si elle existe |
-| **Monnaie numérique de banque centrale** (CBDC) | projets publics | la banque centrale |
-| **Jeton unique** (NFT) | une image, un billet | ce qu'un autre paiera |
-| **Jeton de titre** (*security token*) | une part d'immeuble | l'actif représenté |
-| **Jeton de service, de gouvernance** | accès, vote | l'usage |
+### Pour quoi paie-t-on ?
 
-**Ce qui les distingue des actifs classiques** :
+Le rendement d'un *hedge fund* se décompose en trois parties. La première vient simplement de la hausse du marché. On peut l'obtenir presque gratuitement avec un fonds indiciel. La deuxième vient de facteurs connus, comme les petites entreprises (chapitre 56) ; elle s'obtient aussi à bas prix. Seule la troisième, l'**alpha**, est due au talent. Payer « 2 et 20 » pour les deux premières est une mauvaise affaire.
 
-- **pas de flux** pour la plupart : ni bénéfice, ni coupon. Aucune formule de ce livre ne donne leur valeur. On ne **valorise** pas, on **estime** une demande ;
-- enregistrement dans un registre distribué, pas chez un dépositaire ;
-- réglementation différente d'un pays à l'autre, et changeante ;
-- volatilité très supérieure à celle des actions.
+Autre déception : ces fonds promettent souvent de ne pas suivre le marché. Pendant les grandes crises, beaucoup vendent les mêmes choses en même temps, et leurs corrélations augmentent au moment précis où l'on comptait sur eux.
 
-**Comment s'y exposer ?** En direct (avec un portefeuille : *hot*, connecté, ou *cold*, hors ligne), par des fonds et produits cotés, des *futures*, des actions d'entreprises du secteur, des hedge funds spécialisés. Les plateformes **centralisées** ressemblent à des courtiers ; les **décentralisées** (DEX) fonctionnent par *smart contracts*. La **finance décentralisée** (*DeFi*) veut faire prêts et échanges sans banque.
+### Un problème d'informatique
 
-**Risques** : prix, perte de clé (personne ne la réinitialisera !), piratage, faillite de la plateforme, manipulation, fraude, loi. Et un *smart contract* contient… des bogues, publics, avec une prime pour qui les trouve.
+Changeons de monde. Vous êtes informaticien, donc vous connaissez ce problème : un fichier se copie. Si l'argent est un fichier, qu'est-ce qui m'empêche de dépenser deux fois le même euro ? Aujourd'hui, c'est ma banque : elle tient le registre et refuse la seconde dépense.
 
-**Corrélation** : faible avec les actions au début, elle a fortement augmenté lors des chutes récentes. La promesse de diversification a tenu tant que l'on n'en avait pas besoin.
+Peut-on s'en passer ? Il faudrait que des milliers d'ordinateurs tiennent ensemble le même registre, sans chef, et se mettent d'accord même si certains trichent. C'est ce que permet un **registre distribué** (*distributed ledger technology*, DLT). La plus connue de ses formes est la **chaîne de blocs** (*blockchain*) : les opérations sont groupées en blocs, et chaque bloc contient l'empreinte du précédent. Modifier une vieille opération obligerait à refaire tous les blocs suivants. Bitcoin, lancé en janvier 2009, fut la première application à grande échelle.
+
+La façon de se mettre d'accord s'appelle le **mécanisme de consensus**. Il y en a deux principaux.
+
+- La **preuve de travail** (*proof of work*, PoW) : pour ajouter un bloc, il faut résoudre un calcul très coûteux. Tricher demanderait plus de la moitié de la puissance de calcul du réseau. C'est solide, mais très gourmand en électricité.
+- La **preuve d'enjeu** (*proof of stake*, PoS) : pour valider un bloc, il faut mettre ses propres jetons en garantie. Le tricheur les perd. Cela consomme bien moins d'énergie.
+
+Certains réseaux sont ouverts à tous (*permissionless*), d'autres réservés à des membres connus (*permissioned*), par exemple des banques.
+
+On peut y enregistrer autre chose que de l'argent. Un **contrat intelligent** (*smart contract*) est un programme exécuté par le réseau : « si telle condition est remplie, transfère ceci ». Et la **tokenisation** consiste à représenter un bien réel, comme un immeuble, par des **jetons** qui s'échangent sur le registre. Pour la finance, l'espoir est de transférer des titres plus vite, avec moins d'intermédiaires.
+
+### Les différentes sortes de jetons
+
+Tous ne se ressemblent pas. Pour chacun, demandez-vous d'où pourrait venir sa valeur.
+
+- Une **cryptomonnaie** comme le bitcoin : du nombre limité d'unités (21 millions au plus) et de la confiance de ses utilisateurs.
+- Une plateforme comme Ethereum, avec son jeton l'ether : de l'usage que l'on en fait pour exécuter des programmes.
+- Un **jeton stable** (*stablecoin*) : des réserves, par exemple en dollars, que son émetteur dit posséder. Il faut pouvoir le vérifier.
+- Une **monnaie numérique de banque centrale** : de la banque centrale elle-même.
+- Un **jeton de titre** (*security token*) : du bien qu'il représente.
+- Un **jeton non fongible** (NFT), qui désigne un objet unique, comme une image : de ce que quelqu'un d'autre voudra bien payer.
+
+### Peut-on leur donner une valeur ?
+
+Essayons nos méthodes. Quels flux de trésorerie verse un bitcoin ? Aucun. Pas de bénéfice, pas de coupon, pas de loyer. La méthode des flux actualisés ne s'applique donc pas. Son prix dépend seulement de l'offre et de la demande. Cela ne prouve pas qu'il ne vaut rien ; cela signifie que personne ne peut **calculer** ce qu'il vaut.
+
+Les autres différences avec un placement classique sont pratiques. Les règles changent d'un pays à l'autre. La volatilité est bien plus forte que celle des actions. Et l'on en devient propriétaire grâce à une clé secrète : si vous la perdez, aucun service client ne vous la rendra. On la garde dans un portefeuille connecté à Internet (*hot wallet*) ou hors ligne (*cold wallet*).
+
+On peut aussi s'y exposer indirectement, par des fonds cotés, des contrats *future* ou des actions d'entreprises du secteur. Les échanges ont lieu sur des plateformes **centralisées**, qui ressemblent à des courtiers et peuvent faire faillite, ou **décentralisées**, qui fonctionnent avec des contrats intelligents. L'ensemble des services financiers bâtis ainsi, sans banque, s'appelle la **finance décentralisée** (*DeFi*). Un contrat intelligent étant un programme, il peut contenir des bogues, et des voleurs les cherchent activement.
+
+Diversifient-ils un portefeuille ? Leur lien avec les actions était très faible au début. Il a nettement augmenté pendant les fortes baisses récentes. Il vaut donc mieux ne pas trop y compter.
 
 ### À l'examen
 
 {{drill:ch084}}
 
 ::: summary
-- Hedge fund : levier, vente à découvert, dérivés. Actions, événements, valeur relative, opportunistes.
-- Arbitrage de fusion : acheter la cible, vendre l'acheteur.
-- Fonds de fonds : deux couches de frais. Compte séparé : sur mesure, transparent.
-- DLT : registre partagé + consensus. **PoW** : calcul. **PoS** : mise.
-- Actifs numériques : pas de flux, donc pas de valeur intrinsèque calculable ; volatilité énorme.
+- *Hedge fund* : vente à découvert, levier, dérivés ; rendement absolu. Familles : actions, événements, valeur relative, opportunistes.
+- Arbitrage de fusion : acheter la cible, vendre l'acheteur si le paiement est en actions.
+- Compte séparé : transparent et sur mesure. Fonds de fonds : deux niveaux de frais.
+- Rendement = marché + facteurs + alpha. Seul l'alpha justifie des frais élevés.
+- Registre distribué + consensus. **Preuve de travail** : calcul. **Preuve d'enjeu** : jetons en garantie.
+- Actifs numériques : pas de flux, donc pas de valeur calculable par actualisation ; forte volatilité.
 :::
