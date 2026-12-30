@@ -1,19 +1,26 @@
-## Jouer le film mille fois
+## Simuler l'avenir pour mesurer un risque
 
-Camille prendra sa retraite dans vingt ans. Aura-t-elle assez ? Une formule donne une réponse moyenne. Elle veut savoir autre chose : « quelle est la probabilité que ça **rate** ? » Quand la formule manque, l'informaticien simule.
+Camille possède maintenant 100 000 euros, prévoit d'ajouter 5 000 euros par an, et voudrait disposer de 400 000 euros dans vingt ans. Avec un rendement moyen de 6 % par an, y arrivera-t-elle ?
 
-### Rejouer le passé : la simulation historique
+Avec les touches de la calculatrice (chapitre 3), on trouve 504 642 euros : largement assez. Mais ce calcul suppose que chaque année rapporte exactement 6 %. En réalité, il y aura de bonnes et de mauvaises années, dans un ordre inconnu. La vraie question de Camille est donc : « quelle est la **probabilité** que je n'y arrive pas ? » Il n'y a pas de formule simple pour cela.
 
-L'idée la plus simple. On prend les rendements réels des 250 derniers jours, et l'on demande : que serait-il arrivé à mon portefeuille **d'aujourd'hui**, chacun de ces jours-là ?
+L'idée de ce chapitre est de remplacer la formule par une expérience. Si l'on pouvait vivre vingt ans mille fois, on compterait simplement le nombre de fois où l'objectif est manqué. On ne peut pas le vivre, mais on peut le faire calculer. C'est ce que l'on appelle une **simulation**. Il y a trois façons de fabriquer ces avenirs, de la plus proche du passé à la plus libre.
 
-On obtient 250 résultats. Triez-les, regardez le cinquième percentile : « dans 5 % des cas, je perds plus que cela en un jour ».
+### Première façon : rejouer le passé tel quel
 
-- **Pour** : aucune loi à supposer. Les queues épaisses et les corrélations du passé sont dedans, gratuitement.
-- **Contre** : le passé ne contient que ce qui est **déjà arrivé**. Une fenêtre sans crise promet un monde sans crise. Et chaque jour y a le même poids, qu'il soit d'hier ou d'il y a un an.
+Prenons une question plus courte. Combien mon portefeuille pourrait-il perdre en une journée ?
 
-### Battre les cartes : le bootstrap
+On reprend les rendements réels des 250 derniers jours. Pour chacun d'eux, on calcule ce que le portefeuille **d'aujourd'hui** aurait gagné ou perdu si cette journée se reproduisait. On obtient 250 résultats, que l'on range du pire au meilleur. Le treizième en partant du bas se situe à peu près à la limite des 5 % les plus mauvais. S'il vaut −2,1 %, on peut dire : « environ un jour sur vingt, je perds 2,1 % ou davantage ».
 
-Une seule histoire de 250 jours, c'est peu. Le **bootstrap** en fabrique d'autres : on tire au hasard, **avec remise**, des jours dans cette histoire, et l'on construit des années qui n'ont jamais existé.
+C'est la **simulation historique**. Son grand avantage est de ne rien supposer. Nous n'avons choisi ni loi normale, ni corrélation : tout est déjà dans les données, y compris les journées extrêmes et la façon dont les titres baissent ensemble.
+
+Son défaut est la contrepartie : elle ne connaît que ce qui est **déjà arrivé**. Si les 250 derniers jours ont été calmes, elle conclura que le monde est calme.
+
+### Deuxième façon : mélanger le passé
+
+On peut tirer davantage d'un petit historique. Écrivons chaque rendement mensuel observé sur une carte. On tire une carte au hasard, on note sa valeur, **on la remet dans le paquet**, et l'on recommence douze fois. On obtient une année qui n'a jamais eu lieu, mais qui aurait pu, puisque chacun de ses mois a réellement existé. On peut en fabriquer autant que l'on veut.
+
+C'est le **bootstrap**, déjà utilisé au chapitre 11 pour mesurer l'erreur d'une médiane.
 
 ```python
 import random
@@ -34,24 +41,26 @@ print("médiane :", round(annees[5000], 3), "| pire 5 % :", round(annees[500], 3
 médiane : 0.058 | pire 5 % : -0.115 | années perdantes : 0.2891
 ```
 
-Douze mois observés, dix mille années possibles. Mais aucune ne contient un mois pire que −6,1 %, le pire de l'histoire. Le bootstrap mélange les cartes ; il n'en invente pas.
+Lisons le résultat. Avec seulement douze mois observés, on a construit dix mille années. L'année médiane est positive, mais presque une année sur trois est perdante.
+
+Il y a une limite. Le pire mois de l'historique est −6,1 %. Aucune des dix mille années ne contient donc un mois pire que celui-là. Le bootstrap invente de nouvelles **combinaisons**, jamais de nouvelles valeurs.
 
 ::: warning
-Tirer les jours un par un détruit leur **ordre**. Or les jours agités arrivent en grappes. On tire alors des **blocs** de jours consécutifs, pour garder un peu de mémoire.
+En tirant les mois un par un, on détruit leur ordre. Or, sur les marchés, les périodes agitées durent : un jour mouvementé est souvent suivi d'un autre. Pour conserver cet effet, on tire des **blocs** de jours consécutifs plutôt que des jours isolés.
 :::
 
-### Écrire le scénario : Monte-Carlo
+### Troisième façon : inventer à partir d'un modèle
 
-La simulation de **Monte-Carlo** n'a plus besoin du passé, mais d'un **modèle**.
+Revenons à Camille. Nous n'avons pas des siècles de données sur son portefeuille. Mais nous pouvons faire une hypothèse : chaque année, le rendement suit une loi normale de moyenne 6 % et d'écart type 12 %. L'ordinateur tire vingt rendements au hasard selon cette loi, fait évoluer le capital année par année en ajoutant les versements, et note la somme finale. Puis il recommence, vingt mille fois.
 
-1. **Définir la quantité cherchée** : la valeur du portefeuille de Camille dans vingt ans.
-2. **Choisir les facteurs de risque** et leur loi : rendement annuel normal, moyenne de 6 %, écart type de 12 %.
-3. **Tirer** des valeurs au hasard.
-4. **Calculer** le résultat de cette histoire.
-5. **Recommencer** des milliers de fois.
-6. **Résumer** : moyenne, percentiles, probabilité d'échec.
+Cette méthode s'appelle la simulation de **Monte-Carlo**, du nom du casino. Elle suit toujours les mêmes étapes :
 
-Camille a 100 000 euros, et en verse 5 000 par an. Il lui faut 400 000.
+1. définir ce que l'on cherche (ici, le capital final) ;
+2. choisir ce qui est incertain, et la loi que cela suit (le rendement annuel) ;
+3. tirer des valeurs au hasard selon cette loi ;
+4. calculer le résultat de cette histoire ;
+5. recommencer un grand nombre de fois ;
+6. résumer tous les résultats.
 
 ```python
 import random
@@ -77,28 +86,38 @@ pire 5 %     : 228327
 objectif raté: 0.381
 ```
 
-Le calcul « sans hasard » dit : tout va bien. La simulation répond : attention, l'objectif est manqué dans près de quatre cas sur dix. La médiane est **sous** le calcul certain, car la volatilité ronge la croissance composée. Vous reconnaissez l'écart entre moyennes arithmétique et géométrique, vu au chapitre 4.
+La première ligne est le calcul rassurant du début. La dernière dit tout autre chose : dans près de quatre cas sur dix, Camille n'atteint pas 400 000 euros. Et si les choses tournent vraiment mal (les 5 % pires cas), elle n'aura guère plus de la moitié de la somme visée. Elle sait maintenant qu'elle doit épargner davantage, travailler plus longtemps ou réduire son objectif.
 
-### Quand utiliser quoi ?
+::: question
+Pourquoi la médiane est-elle plus basse que le calcul « sans hasard », alors que le rendement moyen est de 6 % dans les deux cas ?
+:::
+
+C'est l'effet du chapitre 4. Quand les rendements varient, l'argent grandit au rythme de la moyenne géométrique, plus faible que la moyenne arithmétique. Le calcul sans hasard utilise 6 % tous les ans, alors que la moitié des histoires simulées grandissent moins vite.
+
+### Que vaut une simulation ?
+
+Un résultat calculé avec vingt mille tirages paraît solide. Il faut distinguer deux erreurs.
+
+La première vient du nombre de tirages. Avec 100 tirages, le résultat change d'un essai à l'autre. Avec 20 000, il est stable. Cette erreur diminue comme l'erreur standard du chapitre 11 : quatre fois plus de tirages, deux fois moins d'erreur. Il suffit donc d'attendre un peu.
+
+La seconde vient du **modèle**, et aucun nombre de tirages ne la réduit. Nous avons supposé un écart type de 12 %. S'il est en réalité de 20 %, les vingt mille histoires décrivent un monde qui n'existe pas.
+
+::: error
+« J'ai fait dix millions de tirages, mon résultat est donc exact à cinq décimales. » Il est exact **pour le modèle choisi**. Avant d'augmenter le nombre de tirages, interrogez-vous sur les hypothèses.
+:::
+
+Pour choisir entre les trois méthodes, demandez-vous ce que vous êtes prêt à supposer.
 
 | | Historique | Bootstrap | Monte-Carlo |
 |---|---|---|---|
-| Source | le passé tel quel | le passé mélangé | un modèle |
-| Hypothèse de loi | aucune | aucune | **oui**, choisie par vous |
-| Scénarios inédits | non | combinaisons inédites | oui |
-| Faiblesse | une seule histoire | bornée par les données | vaut ce que vaut le modèle |
+| D'où viennent les valeurs ? | du passé, dans l'ordre | du passé, mélangé | d'une loi choisie |
+| Faut-il supposer une loi ? | non | non | **oui** |
+| Peut-on voir de l'inédit ? | non | de nouvelles combinaisons | oui, même des valeurs jamais vues |
+| Principale faiblesse | une seule histoire | limitée aux valeurs observées | ne vaut que ce que vaut le modèle |
 
-Monte-Carlo sert à évaluer un produit complexe dont la valeur dépend de tout le **trajet** d'un prix, à mesurer un risque, à tester un plan de retraite, ou à demander « et si ? ».
+Monte-Carlo est donc la seule méthode qui permette d'envisager un effondrement plus grave que tous ceux que l'on a connus. On l'utilise aussi pour estimer des contrats dont la valeur dépend de tout le parcours d'un prix, et pour tester des plans de retraite.
 
-::: error
-« J'ai lancé dix millions de tirages, mon résultat est donc précis à cinq décimales. » Votre résultat est précis **pour le modèle**. Si l'écart type réel est de 20 % et non de 12 %, vous avez calculé une erreur avec beaucoup de soin.
-:::
-
-::: question
-Une formule exacte existe. Faut-il simuler quand même ?
-:::
-
-Non. Monte-Carlo donne une **estimation**, avec son erreur standard qui décroît en 1/√n, et n'explique pas les causes. Quand la formule existe, elle est plus rapide et elle montre **pourquoi**. La simulation complète l'analyse ; elle ne la remplace pas.
+Il ne faut pas en abuser pour autant. Quand une formule exacte existe, elle est plus rapide, et elle montre **pourquoi** le résultat est ce qu'il est, alors qu'une simulation donne seulement un nombre approché. Les deux se complètent.
 
 ### À l'examen
 
@@ -147,9 +166,12 @@ Non. Monte-Carlo donne une **estimation**, avec son erreur standard qui décroî
 **B** : Ce serait vrai sans la racine carrée.
 :::
 
+Dans ce chapitre, nous avons supposé des chiffres comme « 6 % de moyenne ». Une autre question reste ouverte : comment mesurer l'influence d'une chose sur une autre, par exemple celle du marché sur l'action Merisier ? C'est l'objet de la régression.
+
 ::: summary
-- **Historique** : on rejoue le passé. Pas de loi à supposer, mais rien de nouveau.
-- **Bootstrap** : tirage **avec remise** dans l'échantillon. Des combinaisons nouvelles, pas de valeurs nouvelles.
-- **Monte-Carlo** : tirage dans une loi **choisie**. Souple, mais le résultat dépend du modèle.
-- L'erreur de simulation décroît comme 1 ÷ √(nombre de tirages) ; l'erreur de modèle, non.
+- Une **simulation** remplace une formule absente par un grand nombre d'expériences calculées.
+- **Historique** : le passé rejoué, sans hypothèse de loi, mais sans rien de nouveau.
+- **Bootstrap** : tirages **avec remise** dans le passé. Nouvelles combinaisons, pas de nouvelles valeurs.
+- **Monte-Carlo** : tirages dans une loi **choisie**. Très souple, mais dépendante du modèle.
+- L'erreur due au nombre de tirages diminue comme 1 ÷ √n. L'erreur due au modèle ne diminue pas.
 :::

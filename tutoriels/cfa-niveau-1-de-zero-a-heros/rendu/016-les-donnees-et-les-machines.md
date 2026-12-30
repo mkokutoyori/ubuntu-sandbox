@@ -1,82 +1,83 @@
-## Les données et les machines
+## Données massives et apprentissage automatique
 
-Pour une fois, c'est vous qui expliquez. Théo entre dans votre bureau : « J'ai trouvé un réseau de neurones qui prédit la bourse à 97 % ! » Vous soupirez. Ce chapitre vous semblera facile. Lisez-le quand même : l'examen emploie **ses** mots, pas les vôtres.
+Un stagiaire entre dans votre bureau, très excité : « J'ai trouvé un réseau de neurones qui prédit la Bourse à 97 % ! » Pour une fois, le sujet est de votre côté. Vous flairez sans doute déjà le problème.
 
-### Les trois V, plus un
+Ce chapitre explique comment la finance utilise les grandes quantités de données et les programmes qui apprennent. Vous connaissez peut-être une partie des idées, mais l'examen les nomme à sa façon, et il s'intéresse surtout à leurs usages et à leurs limites. Il n'y a presque pas de calcul.
 
-La **donnée massive** (*big data*) se reconnaît à :
+### De nouvelles données
 
-- son **volume** (*volume*) ;
-- sa **vitesse** (*velocity*) : du temps réel au lot nocturne ;
-- sa **variété** (*variety*) : données **structurées** (tables), **semi-structurées** (HTML, JSON), **non structurées** (textes, images, voix).
+Pendant longtemps, un analyste travaillait avec deux sources : les comptes publiés par les entreprises et les prix de la Bourse. Tout tenait dans un tableur. Aujourd'hui, il peut aussi consulter des millions de tickets de caisse, d'avis de clients ou d'images prises par satellite. On parle de **donnée massive** (*big data*), et l'on résume ce qui la distingue par des mots en V.
 
-Et, dès qu'on s'en sert pour décider, sa **véracité** (*veracity*) : peut-on s'y fier ?
+Le **volume** (*volume*), d'abord : la quantité dépasse ce que les outils ordinaires peuvent traiter. La **vitesse** (*velocity*) ensuite : les données arrivent parfois en continu, à la seconde. La **variété** (*variety*) enfin : à côté des données **structurées**, bien rangées dans des tables, on trouve des données **semi-structurées**, comme une page web, et des données **non structurées**, comme un texte, une photo ou un enregistrement de voix.
 
-À côté des comptes et des cours, on trouve les **données alternatives** (*alternative data*), selon leur origine :
+Dès que l'on veut décider à partir de ces données, un quatrième V compte plus que les autres : la **véracité** (*veracity*), c'est-à-dire la confiance qu'on peut leur accorder. Un million d'avis de clients ne valent rien si la moitié sont faux.
 
-- les **personnes** : réseaux sociaux, avis, recherches ;
-- les **entreprises** (*exhaust data*) : tickets de caisse, relevés de cartes, factures ;
-- les **capteurs** : images satellites, géolocalisation, objets connectés.
+Les données qui ne viennent pas des sources habituelles s'appellent des **données alternatives** (*alternative data*). On les classe selon ce qui les produit :
 
-Compter les voitures sur les parkings de Merisier avant la publication du chiffre d'affaires : voilà l'idée.
+- des **personnes**, quand elles écrivent sur un réseau social ou cherchent un produit sur internet ;
+- des **entreprises**, dont l'activité laisse des traces, comme les tickets de caisse ou les paiements par carte (on parle d'*exhaust data*, « données d'échappement », comme les gaz d'une voiture) ;
+- des **capteurs**, comme les satellites ou les objets connectés.
+
+Un exemple concret : un fonds achète des photos satellites des parkings d'une chaîne de magasins. En comptant les voitures, il estime les ventes du trimestre plusieurs semaines avant leur publication.
 
 ::: warning
-Une donnée alternative peut être illégale à collecter, contenir des informations personnelles, ou constituer une **information privilégiée**. Techniquement accessible ne veut pas dire permis. Jeanne passera vous voir (chapitre 97).
+Qu'une donnée soit accessible ne signifie pas qu'on ait le droit de l'utiliser. Elle peut contenir des informations personnelles, avoir été collectée illégalement, ou révéler un secret d'entreprise. Utiliser un tel secret pour acheter ou vendre des actions est interdit, comme nous le verrons au chapitre 97.
 :::
 
-### Apprendre : supervisé, non supervisé, profond
+### Des programmes qui apprennent
 
-**L'apprentissage automatique** (*machine learning*) cherche des motifs dans des données, sans qu'on lui dicte la règle.
+Dans un programme classique, vous écrivez les règles : « si le client a plus de trois retards de paiement, refuser le prêt ». Dans un programme d'**apprentissage automatique** (*machine learning*), vous fournissez des exemples, et le programme cherche les règles lui-même. On distingue plusieurs situations, selon ce que contiennent les exemples.
 
-| Type | On fournit | Exemple en finance |
-|------|-----------|--------------------|
-| **supervisé** | des exemples **avec** la réponse | prévoir un défaut de paiement |
-| **non supervisé** | des données **sans** réponse | regrouper des entreprises semblables |
-| **par renforcement** | une récompense | exécuter un ordre au meilleur prix |
-| **profond** (*deep learning*) | des couches de neurones, supervisées ou non | lire une image, un texte |
+Une banque possède les dossiers de 100 000 anciens clients et sait, pour chacun, s'il a remboursé ou non. Le programme cherche ce qui distingue les deux groupes, puis donne un avis sur un nouveau client. Les exemples contenaient la réponse : c'est l'apprentissage **supervisé**. Vous en avez déjà fait un, puisque la régression du chapitre 15 en est la forme la plus simple.
 
-On découpe les données en trois : **entraînement**, **validation** (réglages), **test** (jugement final). Le jeu de test ne sert qu'une fois.
+Un analyste a les données de 3 000 entreprises et voudrait les ranger en familles qui se ressemblent, sans savoir d'avance lesquelles. Personne ne donne la réponse au programme ; il cherche une structure. C'est l'apprentissage **non supervisé**.
 
-- **Surapprentissage** (*overfitting*) : le modèle a appris le bruit par cœur. Excellent à l'entraînement, mauvais au test.
-- **Sous-apprentissage** (*underfitting*) : le modèle est trop simple, mauvais partout.
+Un programme doit vendre un million d'actions sans faire baisser le prix. Il essaie, reçoit une bonne note quand le résultat est bon, une mauvaise sinon, et s'améliore. C'est l'apprentissage **par renforcement**.
+
+Enfin, l'apprentissage **profond** (*deep learning*) désigne une technique, celle des réseaux de neurones à nombreuses couches. Elle est particulièrement efficace sur les images et les textes, et peut être utilisée avec ou sans réponses fournies.
+
+### Pourquoi un modèle peut échouer après avoir réussi
+
+Revenons au stagiaire et à ses 97 %. Imaginez un élève qui apprend par cœur les réponses des examens des années passées. Si on lui redonne les mêmes sujets, il obtient 20 sur 20. Devant un sujet nouveau, il est perdu. Il n'a pas appris la matière, il a appris les réponses.
+
+Un modèle peut faire la même chose. S'il est assez compliqué, il retient les moindres détails de ses exemples, y compris ceux qui sont dus au hasard. Il est excellent sur eux et mauvais sur tout le reste. C'est le **surapprentissage** (*overfitting*). L'erreur inverse est le **sous-apprentissage** (*underfitting*) : le modèle est trop simple pour saisir la relation, et il est mauvais partout.
+
+Pour s'en apercevoir, on partage les données en trois paquets. Le premier sert à l'**entraînement**. Le deuxième, la **validation**, sert à comparer plusieurs réglages. Le troisième, le **test**, n'est ouvert qu'une seule fois, à la fin, pour connaître la performance réelle.
 
 ::: question
-Et le modèle de Théo, à 97 % ?
+Alors, que faut-il penser des 97 % ?
 :::
 
-Trois soupçons, dans l'ordre : a-t-il testé sur ses données d'entraînement ? A-t-il utilisé, sans le vouloir, une donnée **future** ? Combien de modèles a-t-il essayés ? En finance, le signal est faible, le bruit énorme, et le monde change dès qu'on l'exploite. Un modèle à 97 % est presque toujours un bogue.
+Posez trois questions. Le modèle a-t-il été évalué sur des données qu'il n'avait jamais vues ? Une information du futur s'est-elle glissée dans ses données (c'est le biais d'anticipation du chapitre 11) ? Combien de modèles a-t-il essayés avant celui-ci (c'est la fouille de données) ? En finance, la part de hasard est énorme, et une régularité que tout le monde peut exploiter disparaît vite. Un résultat aussi beau est presque toujours une erreur de méthode.
 
-### Lire des milliers de pages
+### Faire lire des textes à une machine
 
-Le **traitement du langage naturel** (*natural language processing*, NLP) permet de :
+Un rapport annuel compte 300 pages, et il y a des milliers d'entreprises. Aucune équipe ne peut tout lire. Le **traitement du langage naturel** (*natural language processing*, NLP) regroupe les techniques qui font travailler des programmes sur du texte ou de la parole.
 
-- mesurer le **ton** d'un rapport annuel ou d'une conférence de résultats (*sentiment analysis*) ;
-- repérer ce qui a **changé** d'une année sur l'autre dans une note de bas de page ;
-- transcrire, traduire, résumer.
+On peut leur demander si le ton d'un discours est optimiste ou inquiet : c'est l'**analyse de sentiment** (*sentiment analysis*). On peut leur demander ce qui a changé dans un rapport par rapport à celui de l'an dernier, ce qui est souvent révélateur, car les entreprises signalent rarement leurs mauvaises nouvelles en gras. On peut aussi transcrire, traduire et résumer.
 
-L'**IA générative**, et ses grands modèles de langage, produit du texte et du code. Elle accélère la recherche documentaire. Elle invente aussi, avec aplomb. Règle de Nadia : une source vérifiée par un humain, ou rien.
+L'**intelligence artificielle générative**, qui produit du texte ou du code, accélère ce travail. Elle peut aussi affirmer des choses fausses avec beaucoup d'assurance. Toute information qu'elle fournit doit donc être vérifiée à la source par une personne avant de servir à une décision.
 
-### Ce que la *fintech* change
+### Où ces techniques sont-elles utilisées ?
 
-- Le **conseil automatisé** (*robo-advisor*) : un questionnaire, une allocation, un rééquilibrage automatique, à faible coût. Certains sont entièrement automatiques, d'autres assistés par un humain.
-- Le **négoce algorithmique** (*algorithmic trading*) : découper un gros ordre pour ne pas bousculer le carnet, arbitrer, tenir un marché.
-- L'**analyse de risque** : des milliers de scénarios, en continu.
-- Les **registres distribués** (*distributed ledger*) : nous y reviendrons au chapitre 84.
+On appelle **fintech** l'application de ces technologies aux services financiers. Quatre usages reviennent à l'examen.
 
-### La chaîne de traitement
+Le **conseiller automatisé** (*robo-advisor*) pose quelques questions à un client sur son âge, ses projets et son goût du risque. Il propose ensuite un portefeuille et l'entretient tout seul, pour un coût faible. Certains sont entièrement automatiques, d'autres gardent un conseiller humain disponible.
 
-Votre métier, vu par l'examen, tient en cinq mots anglais :
+Le **négoce algorithmique** (*algorithmic trading*) confie à un programme l'exécution des ordres. Nous avons vu au chapitre 2 qu'un gros achat fait monter le prix : le programme le découpe donc en petits morceaux étalés dans la journée.
 
-1. ***capture*** : collecter, avec une latence faible si l'on négocie, moins critique si l'on analyse ;
-2. ***curation*** : nettoyer, corriger, compléter ;
-3. ***storage*** : stocker ;
-4. ***search*** : retrouver ;
-5. ***transfer*** : acheminer vers l'outil d'analyse.
+L'**analyse de risque** profite de la puissance de calcul pour simuler en continu des milliers de scénarios, comme au chapitre 14.
 
-Puis viennent l'analyse et la **visualisation** : une carte de chaleur (*heat map*) pour des corrélations, un nuage de mots (*word cloud*) pour un texte, un graphique en ligne pour une évolution.
+Enfin, un **registre distribué** (*distributed ledger*) est une base de données partagée entre de nombreux participants, sans autorité centrale. C'est la technique des cryptoactifs, que nous étudierons au chapitre 84.
+
+### Le trajet d'une donnée
+
+L'examen nomme les étapes du travail, de la collecte à l'analyse. On commence par la collecte (*capture*). On nettoie ensuite les erreurs et les valeurs manquantes (*curation*). On stocke (*storage*), on se donne les moyens de retrouver ce que l'on cherche (*search*), et l'on achemine les données jusqu'à l'outil d'analyse (*transfer*).
+
+Il reste à montrer le résultat. Le bon dessin dépend de la question : une courbe pour une évolution, une grille colorée (*heat map*) pour un tableau de corrélations, un nuage de mots (*word cloud*) pour voir de quoi parle un texte.
 
 ::: info
-Le dernier maillon est humain. Un résultat que l'on ne sait pas expliquer à un client est un problème, même s'il est juste. On parle de modèle **boîte noire** (*black box*).
+Certains modèles donnent de bonnes réponses sans que l'on puisse dire pourquoi. On les appelle des **boîtes noires**. C'est un vrai problème dans ce métier : un client à qui l'on refuse un prêt, ou dont on vend les actions, est en droit de demander une explication.
 :::
 
 ### À l'examen
@@ -126,10 +127,13 @@ Le dernier maillon est humain. Un résultat que l'on ne sait pas expliquer à un
 **C** : Elles viennent de capteurs.
 :::
 
+Vous avez terminé le programme de méthodes quantitatives. Avant de passer à l'économie, un entraînement en conditions réelles vous attend.
+
 ::: summary
-- Données massives : **volume, vitesse, variété**, et véracité.
-- Données alternatives : des personnes, des entreprises, des capteurs.
-- **Supervisé** : avec réponses. **Non supervisé** : sans. **Profond** : réseaux de neurones, les deux possibles.
-- **Surapprentissage** : bon à l'entraînement, mauvais ailleurs.
-- Traitement : capture, nettoyage, stockage, recherche, transfert.
+- Données massives : **volume**, **vitesse**, **variété**, et la **véracité** dès que l'on décide.
+- Données alternatives : produites par des personnes, des entreprises ou des capteurs.
+- **Supervisé** : exemples avec la réponse. **Non supervisé** : sans réponse. **Par renforcement** : récompenses. **Profond** : réseaux de neurones.
+- **Surapprentissage** : excellent sur les exemples, mauvais sur le reste. **Sous-apprentissage** : mauvais partout.
+- Le jeu de **test** ne sert qu'une fois, à la fin.
+- Étapes d'une donnée : collecte, nettoyage, stockage, recherche, transfert.
 :::

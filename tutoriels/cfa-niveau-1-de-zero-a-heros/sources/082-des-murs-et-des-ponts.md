@@ -34,7 +34,7 @@ Un **REIT** (*real estate investment trust*) est une société cotée qui possè
 
 $$ \text{valeur} = \frac{NOI}{\text{taux de capitalisation}} $$
 
-NOI : loyers moins charges, avant intérêts, impôts et amortissement. Un immeuble au NOI de 1,2 M€, avec un *cap rate* de 6 % : **{{= 20 ; 1}} M€**. Si le marché exige 7 % : **{{= 1.2/0.07 ; 1}} M€**. Un point de plus, 14 % de moins. Vous retrouvez la perpétuité du chapitre 6.
+NOI : loyers moins charges, avant intérêts, impôts et amortissement. Un immeuble au NOI de 1,2 M€, avec un *cap rate* de 6 % : **{{= 20 ; 1}} M€**. Si le marché exige 7 % : **{{= 1.2/0.07 ; 1}} M€**. Un point de plus, 14 % de moins. Vous retrouvez la perpétuité du chapitre 5.
 
 Ajoutons un crédit, comme presque tout le monde. L'immeuble de 20 M€ est payé avec 12 de dette à 5 % et 8 de capital.
 
