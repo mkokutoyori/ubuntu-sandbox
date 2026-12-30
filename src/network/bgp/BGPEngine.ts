@@ -68,6 +68,7 @@ export interface BgpNeighborCfg {
   /** Cisco `neighbor <ip> weight <n>` — local preference knob. */
   weight?: number;
   shutdown?: boolean;
+  fallsOverWithBfd?: boolean;
   inboundPolicy?: (network: string, prefixLength: number, asPath: readonly number[], communities: readonly string[]) => BgpRouteDecision | null;
   outboundPolicy?: (network: string, prefixLength: number, asPath: readonly number[], communities: readonly string[]) => BgpRouteDecision | null;
   updateSource?: string;
@@ -445,6 +446,22 @@ export class BGPEngine extends AbstractRoutingProtocolEngine<BGPConfig> {
    * actually torn down, so a caller can tell "no such peering" from "one
    * was reset".
    */
+  private readonly unreachablePeers = new Set<string>();
+
+  private stands(ip: string): boolean { return this.config.neighbors.get(ip)?.shutdown === true || this.unreachablePeers.has(ip); }
+
+  forwardingLost(ip: string, lost: boolean): void {
+    if (lost === this.unreachablePeers.has(ip)) return;
+    if (lost) {
+      this.unreachablePeers.add(ip);
+      this.losePeers((peer) => peer === ip);
+    } else this.unreachablePeers.delete(ip);
+  }
+
+  peersWatchedByBfd(): readonly string[] {
+    return [...this.config.neighbors].filter(([, cfg]) => cfg.fallsOverWithBfd === true && cfg.shutdown !== true).map(([ip]) => ip);
+  }
+
   resetPeers(matches: (ip: string, cfg: BgpNeighborCfg) => boolean): readonly string[] {
     const reset: string[] = [];
     for (const [ip, ps] of [...this.peers]) {
@@ -495,7 +512,7 @@ export class BGPEngine extends AbstractRoutingProtocolEngine<BGPConfig> {
    */
   acceptInbound(link: BgpPeerLink): void {
     if (!this.isEnabled() || !this.config.neighbors.has(link.neighborIp)
-      || this.config.neighbors.get(link.neighborIp)?.shutdown === true) {
+      || this.stands(link.neighborIp)) {
       link.transport.close();
       return;
     }
@@ -535,8 +552,8 @@ export class BGPEngine extends AbstractRoutingProtocolEngine<BGPConfig> {
       }
       this.clearConnectRetry(ip);
     }
-    for (const [ip, cfg] of this.config.neighbors) {
-      if (this.peers.has(ip) || cfg.shutdown === true) continue;
+    for (const ip of this.config.neighbors.keys()) {
+      if (this.peers.has(ip) || this.stands(ip)) continue;
       // RFC 4271 §8.2.2: while the ConnectRetryTimer runs, the FSM sits in
       // Active and does NOT re-dial — the timer is what paces attempts.
       // Dialling here on every convergence was the whole problem: with
@@ -555,7 +572,7 @@ export class BGPEngine extends AbstractRoutingProtocolEngine<BGPConfig> {
    */
   private tryConnect(ip: string): boolean {
     if (!this.isEnabled() || !this.config.neighbors.has(ip)
-      || this.config.neighbors.get(ip)?.shutdown === true) return false;
+      || this.stands(ip)) return false;
     const link = this.wire?.connect(ip) ?? null;
     if (!link) {
       // Not a reachable cabled peer: the FSM never leaves Idle, but it

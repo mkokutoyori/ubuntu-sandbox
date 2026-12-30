@@ -76,7 +76,8 @@ import { VxlanAgent } from '../vxlan/VxlanAgent';
 import { UDP_PORT_VXLAN } from '../vxlan/types';
 import { TcpStack } from '../tcp/TcpStack';
 import { IPv6Address, type EthernetFrame, type IPv4Packet, type IPv6Packet, type UDPPacket } from '../core/types';
-import type { IPAddress } from '../core/types';
+import { IPAddress } from '../core/types';
+
 import { IP_PROTO_TCP } from '../core/types';
 import type { Port } from '../hardware/Port';
 import type { TunnelEncapsulation } from './router/tunnel/TunnelInterfaces';
@@ -123,6 +124,40 @@ interface IkeVerifierConfig {
 }
 
 export class CiscoRouter extends Router {
+  private readonly bgpBfdSessions = new Map<string, string>();
+
+  override convergeDynamicRouting(): void {
+    super.convergeDynamicRouting();
+    this.watchBgpNeighbours();
+  }
+
+  private watchBgpNeighbours(): void {
+    const watched = this.getBGPEngine().peersWatchedByBfd();
+    for (const [ip, iface] of [...this.bgpBfdSessions]) {
+      if (watched.includes(ip) && this.bfdAgent.getInterfaceTimers(iface) !== undefined) continue;
+      this.bgpBfdSessions.delete(ip);
+      this.bfdAgent.removeSession(iface, ip);
+      this.getBGPEngine().forwardingLost(ip, false);
+    }
+    for (const ip of watched) {
+      if (this.bgpBfdSessions.has(ip)) continue;
+      const peer = IPAddress.tryParse(ip);
+      const port = peer === null ? undefined : [...this.getPorts()].find((each) => {
+        const [address, mask] = [each.getIPAddress(), each.getSubnetMask()];
+        return address !== null && mask !== null && peer.isInSameSubnet(address, mask) && this.bfdAgent.getInterfaceTimers(each.getName()) !== undefined;
+      });
+      if (port === undefined) continue;
+      this.bgpBfdSessions.set(ip, port.getName());
+      this.bfdAgent.ensureSession(port.getName(), ip);
+    }
+  }
+
+  private bgpNeighbourSeenByBfd(ip: string, up: boolean): void {
+    if (!this.bgpBfdSessions.has(ip)) return;
+    this.getBGPEngine().forwardingLost(ip, !up);
+    this.convergeDynamicRouting();
+  }
+
   protected override unreachableRateLimitDefaultMs(): number | null {
     return IOS_UNREACHABLE_INTERVAL_MS;
   }
@@ -330,6 +365,7 @@ export class CiscoRouter extends Router {
     }, () => this.getBus(), () => this.getScheduler());
     this.getBus().subscribe('bfd.session.changed', (e) => {
       if (e.payload.deviceId !== this.id) return;
+      this.bgpNeighbourSeenByBfd(e.payload.neighborIp, e.payload.newState === 'up');
       if (e.payload.newState !== 'down' && e.payload.newState !== 'admin-down') return;
       this.ospfIntegration.onBfdSessionDown(e.payload.iface, e.payload.neighborIp);
     });

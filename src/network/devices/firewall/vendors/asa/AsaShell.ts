@@ -19,6 +19,7 @@ import { AsaFailoverCommands } from './commands/AsaFailoverCommands';
 import { AsaAaaCommands } from './commands/AsaAaaCommands';
 import { AsaSystemCommands } from './commands/AsaSystemCommands';
 import { AsaFlowExportCommands } from './commands/AsaFlowExportCommands';
+import { AsaBfdCommands } from './commands/AsaBfdCommands';
 import { AsaOspf6Commands } from './commands/AsaOspf6Commands';
 import { AsaIpv6Commands } from './commands/AsaIpv6Commands';
 import { AsaFileCommands } from './commands/AsaFileCommands';
@@ -132,6 +133,7 @@ export class AsaShell implements AsaShowHost, AsaNetworkHost, AsaTerminalHost, A
   private readonly files: AsaFileCommands;
   private readonly ipv6: AsaIpv6Commands;
   private readonly ospf6: AsaOspf6Commands;
+  private readonly bfd: AsaBfdCommands;
   private readonly flowExport: AsaFlowExportCommands;
   private readonly events: AsaEventCommands;
   private readonly typed: string[] = [];
@@ -169,12 +171,13 @@ export class AsaShell implements AsaShowHost, AsaNetworkHost, AsaTerminalHost, A
     this.system = new AsaSystemCommands(fw, () => this.typed);
     this.reachability = new AsaReachabilityCommands(fw, (mode) => { this.mode = mode as AsaMode; });
     this.siteToSite = new AsaVpnCommands(fw, { enter: (mode) => { this.mode = mode as AsaMode; } });
-    this.configuration = new AsaConfiguration(fw, this.access, this.administration, this.servicePolicies, this.translations, this.siteToSite, this.failover, this.logging, this.aaa, this.time, this.snmp, this.reachability, () => this.routeMaps, () => this.events, () => this.flowExport, () => this.ipv6, () => this.ospf6, replay);
+    this.configuration = new AsaConfiguration(fw, this.access, this.administration, this.servicePolicies, this.translations, this.siteToSite, this.failover, this.logging, this.aaa, this.time, this.snmp, this.reachability, () => this.routeMaps, () => this.events, () => this.flowExport, () => this.ipv6, () => this.ospf6, () => this.bfd, replay);
     this.interfaces = new AsaInterfaceCommands(fw, {
       enter: (mode) => { this.mode = mode; },
       configurationLines: () => this.configuration.lines(),
       replay,
     }, this.siteToSite, this.dhcp);
+    this.bfd = new AsaBfdCommands(fw, () => this.interfaces.selectedRoutedPort());
     this.ospf6 = new AsaOspf6Commands(fw, { enter: (mode) => { this.mode = mode as AsaMode; }, selectedPort: () => this.interfaces.selectedRoutedPort() });
     this.ipv6 = new AsaIpv6Commands(fw, () => this.interfaces.selectedRoutedPort());
     this.files = new AsaFileCommands(fw, {
@@ -233,7 +236,7 @@ export class AsaShell implements AsaShowHost, AsaNetworkHost, AsaTerminalHost, A
     if (!this.socleInstance) {
       this.socleInstance = new AsaSocle(() => this.fw.getName(), this.device, {
         show: () => this, access: () => this.access, interfaces: () => this.interfaces, administration: () => this.administration, configuration: () => this.configuration,
-        routing: () => this.routing, siteToSite: () => this.siteToSite, dhcp: () => this.dhcp, failover: () => this.failover, aaa: () => this.aaa, time: () => this.time, banners: () => this, snmp: () => this.snmp, system: () => this.system, reachability: () => this.reachability, routeMaps: () => this.routeMaps, files: () => this.files, ipv6: () => this.ipv6, ospf6: () => this.ospf6, flowExport: () => this.flowExport, events: () => this.events, pager: () => this, logging: () => this.logging, terminal: () => this,
+        routing: () => this.routing, siteToSite: () => this.siteToSite, dhcp: () => this.dhcp, failover: () => this.failover, aaa: () => this.aaa, time: () => this.time, banners: () => this, snmp: () => this.snmp, system: () => this.system, reachability: () => this.reachability, routeMaps: () => this.routeMaps, files: () => this.files, ipv6: () => this.ipv6, ospf6: () => this.ospf6, bfd: () => this.bfd, flowExport: () => this.flowExport, events: () => this.events, pager: () => this, logging: () => this.logging, terminal: () => this,
         servicePolicies: () => this.servicePolicies, translations: () => this.translations,
         connections: () => this.connections, troubleshooting: () => this.troubleshooting,
       }, (mode) => { this.mode = mode as AsaMode; });

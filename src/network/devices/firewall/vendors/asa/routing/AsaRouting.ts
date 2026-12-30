@@ -18,6 +18,7 @@ export class AsaRouting {
 
   readonly prefixDescriptions = new Map<string, string>();
   ospf6?: AsaOspf6Process;
+  readonly bfdTimers = new Map<string, { readonly txMs: number; readonly rxMs: number; readonly multiplier: number }>();
   readonly ospf6Interfaces = new Map<string, AsaOspf6Interface>();
   private appliedOspf6 = '';
   readonly routeMaps: AsaRouteMaps;
@@ -82,7 +83,13 @@ export class AsaRouting {
 
   applyBgp(): void {
     const process = this.state.bgp;
-    this.fw.getRouting().applyBgp(process === undefined ? BGP_DEFAULTS : bgpConfigurationOf(process, this.running()));
+    const configuration = process === undefined ? BGP_DEFAULTS : bgpConfigurationOf(process, this.running());
+    const watched = (ip: string): boolean => this.bfdTimers.has(this.fw.egressInterfaceOf(ip) ?? '');
+    this.fw.applyBgpWithBfd({ ...configuration, neighbours: configuration.neighbours.map((peer) => ({ ...peer, bfd: peer.bfd === true && watched(peer.ip) })) });
+    if (this.bfdTimers.size === 0) return;
+    const wanted = this.fw.getRouting().getBgp().bfdNeighbours();
+    const agent = this.fw.getBfdAgent();
+    for (const session of [...agent.listSessions()]) if (!wanted.includes(session.neighborIp)) agent.removeSession(session.iface, session.neighborIp);
   }
 
   private running(): AsaRunningRouters {
@@ -135,6 +142,7 @@ export class AsaRouting {
     this.state.eigrpInterfaces.clear();
     this.state.ripInterfaces.clear();
     this.ospf6Interfaces.clear();
+    this.bfdTimers.clear();
     for (const port of [...this.state.delays.keys()]) this.setDelay(port, undefined);
     this.refresh();
   }

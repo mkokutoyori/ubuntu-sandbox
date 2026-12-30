@@ -13,6 +13,7 @@ import type { AsaNatCommands } from './AsaNatCommands';
 import type { AsaServicePolicyCommands } from './AsaServicePolicyCommands';
 import type { AsaFailoverCommands } from './AsaFailoverCommands';
 import type { AsaFlowExportCommands } from './AsaFlowExportCommands';
+import type { AsaBfdCommands } from './AsaBfdCommands';
 import type { AsaOspf6Commands } from './AsaOspf6Commands';
 import type { AsaIpv6Commands } from './AsaIpv6Commands';
 import type { AsaEventCommands } from './AsaEventCommands';
@@ -49,6 +50,7 @@ export class AsaConfiguration implements AsaConfigurationHost {
     private readonly flowExport: () => AsaFlowExportCommands,
     private readonly ipv6: () => AsaIpv6Commands,
     private readonly ospf6: () => AsaOspf6Commands,
+    private readonly bfd: () => AsaBfdCommands,
     private readonly replay: (lines: readonly string[]) => void,
   ) {}
 
@@ -174,6 +176,7 @@ export class AsaConfiguration implements AsaConfigurationHost {
         ...this.routeMaps().interfaceLines(name),
         ...this.ipv6().interfaceLines(name),
         ...this.ospf6().interfaceLines(name),
+        ...this.bfd().interfaceLines(name),
         ...this.fw.siteToSite().configuration.tunnelLines(name),
         '!',
       ];

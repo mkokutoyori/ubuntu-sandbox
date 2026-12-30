@@ -131,6 +131,7 @@ export class AsaBgpCommands implements AsaBgpHost {
   private change(neighbor: AsaBgpNeighbor, setting: AsaBgpNeighborSetting, args: AsaArgs, present: boolean, timers: AsaBgpTimers | undefined): void {
     switch (setting) {
       case 'activate': neighbor.activated = present; return;
+      case 'fall-over': neighbor.fallsOver = present ? true : undefined; return;
       case 'shutdown': neighbor.shutdown = present ? true : undefined; return;
       case 'description': neighbor.description = present ? args.text : undefined; return;
       case 'weight': neighbor.weight = present ? Number(args.weight) : undefined; return;

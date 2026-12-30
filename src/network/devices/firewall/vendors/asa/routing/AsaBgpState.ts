@@ -16,6 +16,7 @@ export interface AsaBgpNeighbor {
   activated: boolean;
   description?: string;
   shutdown?: true;
+  fallsOver?: true;
   weight?: number;
   timers?: AsaBgpTimers;
   readonly filters: Partial<Record<`${AsaBgpFilter} ${'in' | 'out'}`, string>>;
@@ -62,7 +63,7 @@ export function bgpConfigurationOf(process: AsaBgpProcess, running: AsaRunningRo
     neighbours: [...process.neighbors].map(([ip, neighbor]) => {
       const timers = neighbor.timers ?? process.timers;
       return {
-        ip, remoteAs: neighbor.remoteAs, activated: neighbor.activated, weight: neighbor.weight, shutdown: neighbor.shutdown === true, description: neighbor.description,
+        ip, remoteAs: neighbor.remoteAs, activated: neighbor.activated, weight: neighbor.weight, shutdown: neighbor.shutdown === true, bfd: neighbor.fallsOver === true, description: neighbor.description,
         keepaliveSec: timers?.keepaliveSec, holdTimeSec: timers?.holdSec, minHoldTimeSec: timers?.minHoldSec,
         prefixListIn: neighbor.filters['prefix-list in'], prefixListOut: neighbor.filters['prefix-list out'],
         routeMapIn: neighbor.filters['route-map in'], routeMapOut: neighbor.filters['route-map out'],
@@ -84,6 +85,7 @@ function neighborLines([ip, neighbor]: readonly [string, AsaBgpNeighbor]): strin
     ...(neighbor.timers === undefined ? [] : [`${lead} timers ${timerWords(neighbor.timers)}`]),
     neighbor.activated ? `${lead} activate` : `  no neighbor ${ip} activate`,
     ...(neighbor.weight === undefined ? [] : [`${lead} weight ${neighbor.weight}`]),
+    ...(neighbor.fallsOver === undefined ? [] : [`${lead} fall-over bfd`]),
     ...Object.entries(neighbor.filters).map(([key, name]) => `${lead} ${key.split(' ')[0]} ${name} ${key.split(' ')[1]}`),
   ];
 }

@@ -24,7 +24,7 @@ export interface AsaBgpHost {
 }
 
 export type AsaBgpSwitch = 'logsNeighbors' | 'fastFallover' | 'originatesDefault' | 'redistributesInternal';
-export type AsaBgpNeighborSetting = 'activate' | 'description' | 'shutdown' | 'weight' | 'timers' | 'prefix-list' | 'route-map';
+export type AsaBgpNeighborSetting = 'activate' | 'description' | 'shutdown' | 'weight' | 'timers' | 'prefix-list' | 'route-map' | 'fall-over';
 
 const PROCESS = ['config-router-bgp'] as const;
 const FAMILY = ['config-router-bgp-af'] as const;
@@ -74,6 +74,7 @@ export function asaBgpFamily(host: () => AsaBgpHost): CommandSpec[] {
     neighbor('shutdown', [], 'Administratively shut down this neighbor'),
     neighbor('weight', [number('weight', 'Default weight', [0, 65535])], 'Set default weight for routes from this neighbor'),
     neighbor('timers', TIMERS, 'BGP per neighbor timers'),
+    neighbor('fall-over', [choice([['bfd', 'Use BFD to detect the failure']], 'bfd')], 'Session fall on peer route lost'),
     neighbor('prefix-list', FILTER, 'Filter updates to/from this neighbor'),
     neighbor('route-map', FILTER, 'Apply route map to neighbor'),
     family('network', ['network', address('network', 'Network number')], 'Specify a network to announce via BGP',
