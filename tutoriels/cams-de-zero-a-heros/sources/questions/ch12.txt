@@ -3,7 +3,7 @@ A restaurant serves real customers, but its owner mixes drug proceeds with the d
 + A front company | Une activité réelle, qui sert de couverture à l'argent sale.
 - A shell company | Une société écran n'a pas d'activité réelle.
 - A shelf company | C'est une société inactive, créée d'avance et vendue pour son ancienneté.
-- A special purpose vehicle for securitization | Ce véhicule isole des actifs financiers dans une opération structurée.
+- A trust managed for a beneficiary | Un trust est une relation entre plusieurs rôles, pas un restaurant.
 
 # A10
 A customer is owned by a holding company, which is owned by another holding company. Who is the beneficial owner?

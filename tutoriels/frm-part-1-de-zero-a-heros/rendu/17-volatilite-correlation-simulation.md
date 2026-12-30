@@ -16,9 +16,9 @@ Les rendements financiers ont trois habitudes que la loi normale ignore :
 - une **asymétrie négative** : les krachs sont plus brutaux que les hausses ;
 - des **grappes de volatilité** (*volatility clustering*) : les jours agités se suivent.
 
-Un krach de 7 écarts types ne devrait pas arriver une fois depuis la naissance de l'univers. Il arrive.
+Un krach de 8 écarts types ne devrait pas arriver une fois depuis la naissance de l'univers. Il arrive.
 
-Pour **tester** la normalité, on utilise **Jarque-Bera**, qui combine l'asymétrie et l'excès de kurtosis :
+Comment **tester** la normalité ? Une loi normale a une asymétrie de 0 et une kurtosis de 3. Le test de **Jarque-Bera** mesure à quel point les données s'écartent de ces deux nombres, et additionne les deux écarts :
 
 $$ JB = \frac{n}{6}\left(S^2 + \frac{(K-3)^2}{4}\right) $$
 
@@ -54,8 +54,8 @@ Comment tirer selon une loi quelconque ? On tire un nombre **uniforme** entre 0 
 
 L'erreur de simulation est s ÷ √b, où *b* est le nombre de tirages. Dix fois plus précis ? **Cent** fois plus de tirages. Pour tricher honnêtement, on utilise des techniques de **réduction de variance** :
 
-- **variables antithétiques** (*antithetic variates*) : pour chaque tirage Z, on utilise aussi −Z. Les erreurs se compensent en partie ;
-- **variables de contrôle** (*control variates*) : on simule en même temps un problème **voisin** dont on connaît la réponse exacte, et l'on corrige de l'erreur constatée.
+- **Tirer par paires opposées.** Le hasard vient de donner Z = +1,3, un scénario optimiste. On utilise aussitôt −1,3 pour un second scénario, pessimiste. La moyenne des deux est bien plus proche du centre. Ce sont les **variables antithétiques** (*antithetic variates*).
+- **S'aider d'un problème dont on connaît la réponse.** Vous voulez le prix d'une option compliquée. Avec les mêmes tirages, vous évaluez aussi une option simple, dont la formule donne exactement 9,40. La simulation, elle, trouve 9,60 : ces tirages étaient trop optimistes de 0,20. On baisse donc aussi, à peu près d'autant, le prix de l'option compliquée. C'est une **variable de contrôle** (*control variate*).
 
 Dans les deux cas, on n'y gagne que si la corrélation est bien exploitée : **négative** entre les deux tirages antithétiques, **forte** entre le problème et son contrôle.
 
@@ -63,8 +63,10 @@ Dans les deux cas, on n'y gagne que si la corrélation est bien exploitée : **n
 
 Et si l'on ne sait pas quel modèle choisir ? On laisse les données se simuler elles-mêmes. Le **bootstrap** retire au hasard, **avec remise**, des observations dans l'historique.
 
-- **i.i.d. bootstrap** : on tire des jours isolés. Simple, mais on détruit les grappes de volatilité ;
-- **block bootstrap** (*circular block bootstrap*) : on tire des **blocs** de jours consécutifs, pour conserver la dépendance.
+Imaginez mille jours d'historique, écrits sur mille papiers dans un chapeau. On en tire un, on le note, on le **remet**, et l'on recommence deux cent cinquante fois : voilà une année imaginaire.
+
+- Si l'on tire un jour à la fois, c'est le **bootstrap i.i.d.** (*i.i.d. bootstrap*). Mais une semaine de panique se retrouve éparpillée dans l'année : on a détruit les grappes de volatilité.
+- On peut tirer dix jours **consécutifs** à la fois. La semaine de panique reste entière. C'est le **bootstrap par blocs** (*circular block bootstrap*).
 
 ::: warning
 Le bootstrap n'invente rien. Si l'historique ne contient aucune crise, les 10 000 scénarios n'en contiendront aucune. Monte-Carlo, lui, peut imaginer le pire… si le modèle le permet. Chacun ses faiblesses : le **modèle** pour l'un, l'**historique** pour l'autre.
@@ -72,7 +74,7 @@ Le bootstrap n'invente rien. Si l'historique ne contient aucune crise, les 10 00
 
 ### Une simulation avec un crayon
 
-Évaluons un *call* par Monte-Carlo, avec quatre tirages seulement. Ridicule ? Oui. Mais l'ordinateur fait exactement cela, en plus grand.
+Un ***call*** donne le droit d'acheter une action à un prix fixé d'avance, ici 100. Si elle finit à 115, on gagne 15 ; si elle finit à 90, on n'exerce pas, et l'on gagne 0. La partie 4 y reviendra longuement. Combien vaut ce droit ? Évaluons-le par Monte-Carlo, avec quatre tirages seulement. Ridicule ? Oui. Mais l'ordinateur fait exactement cela, en plus grand.
 
 Action à 100, prix d'exercice de 100, taux de 3 %, volatilité de 20 %, un an. Pour chaque nombre uniforme *u*, on cherche le quantile Z, puis S~T~ = 100 × e^0,01+0,2Z^ :
 
@@ -154,7 +156,7 @@ Si α = 4, doubler le seuil divise la probabilité par 2^4^ = **16**. Dépasser 
 :::
 
 ::: exam-answer
-**Question 2, réponse C** *(Q12)*. 240/6 × (0,09 + 0,36/4), supérieur à 5,99.
+**Question 2, réponse C** *(Q12)*. 240 ÷ 6 × (0,3² + 0,6² ÷ 4) : l'asymétrie et l'excès de kurtosis s'ajoutent. Le résultat dépasse largement le seuil de 5,99.
 
 **A** : Ce calcul utilise la kurtosis au lieu de son excès par rapport à 3.\
 **B** : Ce calcul oublie le terme de kurtosis.\
@@ -162,9 +164,9 @@ Si α = 4, doubler le seuil divise la probabilité par 2^4^ = **16**. Dépasser 
 :::
 
 ::: exam-answer
-**Question 3, réponse A** *(Q13)*. 0,8 × 0,5 + √(1 − 0,64) × (−1).
+**Question 3, réponse A** *(Q13)*. On mélange le premier tirage et un tirage neuf : 0,8 × 0,5 + √(1 − 0,8²) × (−1).
 
-**B** : Il manque la racine : 1 − 0,64 = 0,36.\
+**B** : 1 − 0,8² = 0,36 est une part de variance : il faut en prendre la racine, 0,6.\
 **C** : On ne fait pas la simple somme des deux tirages.\
 **D** : Le second poids est √(1 − ρ²) = 0,6, et non 1 − ρ.
 :::

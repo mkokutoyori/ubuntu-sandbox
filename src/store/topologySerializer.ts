@@ -614,6 +614,10 @@ function underLogRoot(path: string): boolean {
   return path.startsWith(`${LOG_ROOT}/`);
 }
 
+function isJournal(path: string): boolean {
+  return underLogRoot(path) && path.endsWith(JOURNAL_SUFFIX);
+}
+
 function savedMetadata(vfs: VirtualFileSystem, inode: INode, moment: boolean): Omit<TopologyFileExport, 'path' | 'content'> {
   return {
     uid: inode.uid, gid: inode.gid, mode: inode.permissions, ...(moment ? { mtime: inode.mtime } : {}),
@@ -643,7 +647,8 @@ function captureLinuxFiles(device: LinuxMachine, twin: LinuxMachine, entries: re
   const out: TopologyFileExport[] = [];
   for (const { path, inode } of entries) {
     if (inode.type !== 'file' || inode.generator) continue;
-    if (isContentDeferred(inode) && sameMetadata(pristine.resolveInode(path), inode)) continue;
+    const ofTheMoment = moment && underLogRoot(path);
+    if (!ofTheMoment && isContentDeferred(inode) && sameMetadata(pristine.resolveInode(path), inode)) continue;
     const packed = packedTextOf(inode);
     if (packed !== null) {
       out.push({ path, ...(inode.size === packed.bytes ? {} : { size: inode.size }), content: packed.packed, encoding: 'deflate', ...savedMetadata(vfs, inode, moment) });
@@ -654,7 +659,7 @@ function captureLinuxFiles(device: LinuxMachine, twin: LinuxMachine, entries: re
     if (content === null) continue;
     const baseline = pristine.resolveInode(path);
     const attributes = vfs.inodeFlags(inode);
-    const unchanged = baseline !== null && sameMetadata(baseline, inode)
+    const unchanged = !ofTheMoment && baseline !== null && sameMetadata(baseline, inode)
       && (typeof content === 'string' ? pristine.readFile(path) === content : equalBytes(pristine.readBytesAt(path, 0, Infinity) ?? new Uint8Array(0), content))
       && pristine.inodeFlags(baseline) === attributes;
     if (unchanged) continue; // unmodified from a fresh boot — nothing to persist
@@ -678,9 +683,10 @@ function collapseUnderRemoved(paths: string[], separator: string): string[] {
   return removed;
 }
 
-function captureLinuxRemovals(device: LinuxMachine, pristine: readonly DiskEntry[]): string[] {
+function captureLinuxRemovals(device: LinuxMachine, pristine: readonly DiskEntry[], moment: boolean): string[] {
   const vfs = linuxVfs(device);
-  const missing = pristine.filter(({ path, inode, configured }) => (configured || inode.type === 'directory') && !vfs.existsNoFollow(path));
+  const saved = ({ path, inode, configured }: DiskEntry): boolean => configured || inode.type === 'directory' || (moment && !isJournal(path));
+  const missing = pristine.filter((entry) => saved(entry) && !vfs.existsNoFollow(entry.path));
   return collapseUnderRemoved(missing.map(({ path }) => path), '/');
 }
 
@@ -1528,7 +1534,7 @@ function captureDevice(device: Equipment, twin: Equipment, capture: Capture): To
         files: captureLinuxFiles(device, twin, kept, capture),
         directories: captureLinuxDirectories(device, twin, kept),
         symlinks: captureLinuxSymlinks(twin, kept),
-        removed: captureLinuxRemovals(device, shipped),
+        removed: captureLinuxRemovals(device, shipped, moment),
         hardLinks: captureHardLinks(kept, shipped),
         inodes: installedAt === undefined ? undefined : captureInodeTable(kept, installedAt),
       };
@@ -1770,7 +1776,7 @@ function restoreLinuxFiles(
     if (current !== null) vfs.rmrf(link.path);
     vfs.createSymlink(link.path, link.target, link.uid, link.gid);
   }
-  restoreFileContents(vfs, files.filter((file) => !holdsFormerResolverState(file) && !vfs.isBackedFile(file.path)));
+  restoreFileContents(vfs, files.filter((file) => !holdsFormerResolverState(file) && !vfs.isBackedFile(file.path) && !isJournal(file.path)));
   for (const d of directories) if (d.attributes !== undefined) vfs.setInodeFlags(d.path, d.attributes);
 }
 
@@ -1957,7 +1963,8 @@ function restoreLinuxMachine(device: LinuxMachine, devData: TopologyDeviceExport
   // before the manager can be asked to enable or start it.
   if (devData.linuxServices) restoreLinuxServices(device, devData.linuxServices);
   if (devData.linuxBonds) restoreLinuxBonds(device, devData.linuxBonds);
-  device.bootFromRestoredDisk(startsAgain ? () => restoreLinuxLogs(device, devData) : undefined);
+  if (startsAgain) device.bootFromRestoredDisk(() => restoreLinuxLogs(device, devData));
+  else device.bootFromRestoredDisk(undefined, [...(devData.files ?? []).map(({ path }) => path), ...(devData.removedPaths ?? [])].filter(underLogRoot));
   restoreIptables(device, devData.iptablesRules, devData.ip6tablesRules);
   return restoreInodes;
 }

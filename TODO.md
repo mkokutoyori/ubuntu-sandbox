@@ -7636,3 +7636,11 @@ Kept without a source: the values an IKEv1 or IKEv2 policy and an IPsec proposal
 what `show crypto ikev1 sa`, `show crypto ikev2 sa` and `show vpn-sessiondb` print when there is nothing to show (nothing here), the confirmation asked by `vpn-sessiondb logoff` without `noconfirm` (it is not asked), and the texts of the refusals that name a missing or used object (`crypto map` onto a missing transform set, `no group-policy` in use): the generic refusal answers. Blocked by: neither the command reference nor the ntc-templates captures give them; a real ASA output settles each.
 OSPF, EIGRP and RIP interface commands are refused on a `Tunnel` interface: a virtual tunnel interface of this firewall is not a `Port`, which the three engines send through; BGP over the tunnel is a TCP session and does not need it. Not closed: the tunnel must become a port with an encapsulating medium, as on the routers (`Port.attachMedium`).
 `packet-tracer` does not print the VPN phase (its layout for an encrypted flow is not in the reference).
+
+### [linux] Une machine neuve n'a pas encore passe `systemd-tmpfiles` de son premier boot
+
+**Mesure** : sur un `linux-pc` ou un `linux-server` pose sur le canevas, `systemd-tmpfiles --create --remove --boot` cree encore une vingtaine de chemins qu'un vrai Ubuntu 22.04 demarre a deja : `/tmp/.X11-unix` et ses quatre voisins,
+`/var/{lib,log,cache}/private`, `/var/lib/dbus/machine-id`, `/var/lib/systemd/{pstore,coredump}`, `/run/{shm,lvm,sudo,log,sendsigs.omit.d}`, `/run/systemd/{ask-password,seats,machines,shutdown}`, `/run/utmp` en 0664. Une machine redemarree
+ou rouverte les a : `ls /var/log` y montre `private` en plus.
+**Pourquoi ce n'est pas ferme** : le passage doit etre fait une fois dans l'image partagee, pas a chaque pose de machine (regle 15), et il change ce que listent `ls`, `find` et `aide` sur toute machine neuve : un lot a part, avec sa propre
+recherche de tests. Attention a `/run/nologin`, que `systemd-user-sessions` retire a la fin du boot.

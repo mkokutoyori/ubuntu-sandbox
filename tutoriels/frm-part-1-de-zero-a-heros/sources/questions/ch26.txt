@@ -21,7 +21,7 @@ Une banque veut vendre une note à capital protégé de 5 ans. Quelle situation 
 
 # M14
 Un investisseur achète un *put* 45 à 2,80 et un *call* 55 à 2,20, de même échéance. Entre quels prix perd-il de l'argent ?
-+ Entre {{= 40 ; 0}} et {{= 60 ; 0}} | Le *strangle* coûte 5 : 45 − 5 et 55 + 5.
++ Entre {{= 40 ; 0}} et {{= 60 ; 0}} | Les deux options (un *strangle*) coûtent 5 en tout. Il faut donc finir sous 45 − 5 ou au-dessus de 55 + 5 pour rentrer dans ses frais.
 - Entre {{= 45 ; 0}} et {{= 55 ; 0}} | Dans cet intervalle, il perd tout ; il perd encore un peu au-delà.
 - Entre {{= 42 ; 0}} et {{= 57 ; 0}} | Il faut récupérer les deux primes, quel que soit le côté.
 - Entre {{= 50 ; 0}} et {{= 60 ; 0}} | La baisse aussi lui rapporte, grâce au *put*.

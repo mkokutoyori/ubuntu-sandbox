@@ -86,7 +86,7 @@ Regardez le vendeur du *call*. Si l'action monte à 100, il perd 73,50 euros. À
 
 On peut les négocier directement, **de gré à gré** (*over-the-counter*, OTC). L'avantage est la souplesse : Merisier obtient exactement 100 tonnes, exactement en juin. L'inconvénient : que se passe-t-il si le négociant fait faillite en mai ? C'est le **risque de contrepartie**.
 
-On peut aussi passer par une **Bourse** (*exchange-traded*). Les contrats sont tous semblables, donc faciles à revendre. Et une **chambre de compensation** (*clearinghouse*) se place entre l'acheteur et le vendeur. Chacun traite avec elle, et non avec l'autre. Pour se protéger, elle exige un dépôt de garantie.
+On peut aussi passer par une **Bourse** (*exchange-traded*). Les contrats sont tous semblables, donc faciles à revendre. Et une **chambre de compensation** (*clearinghouse*, ou *central counterparty*, « contrepartie centrale ») se place entre l'acheteur et le vendeur. Chacun traite avec elle, et non avec l'autre. Pour se protéger, elle exige un dépôt de garantie.
 
 Depuis la crise de 2008, beaucoup de *swaps* négociés de gré à gré doivent eux aussi passer par une telle institution : c'est la **compensation centrale** (*central clearing*). Le risque de voir son voisin disparaître diminue beaucoup. Mais tout repose désormais sur un seul acteur. Un informaticien parlerait de point unique de défaillance.
 

@@ -12,6 +12,9 @@
  * the peak of the resident size) - the object carried the current resident size as maxrss and 0 in every other field.  The 4 that
  * pass either way are the WITNESS (the object exists with the open files), the restart case (inblock 0 is also what the old zero
  * said: non-regression), the reset case and the by-construction zeros.
+ * The sectors case reads every report exactly once, halfway between two of them: read every 60 s plus the time of the commands, a window held
+ * one report or two depending on the second the test started at, and the case fell from time to time; the scheduled
+ * jobs of the machine, which log at the hour, the half hour or 17 minutes past, are stopped for the same reason.
  */
 import { beforeEach, describe, expect, it } from 'vitest';
 import { LinuxServer } from '@/network/devices/LinuxServer';
@@ -50,11 +53,24 @@ async function lab(): Promise<{ server: LinuxServer; client: LinuxPC; executor: 
 
 type Usage = Record<'utime' | 'stime' | 'maxrss' | 'minflt' | 'majflt' | 'inblock' | 'oublock' | 'nvcsw' | 'nivcsw' | 'openfiles', number>;
 
-async function usage(server: LinuxServer): Promise<Usage> {
-  server.advanceTime(60_000);
+async function usage(server: LinuxServer, waitMs = 60_000): Promise<Usage> {
+  server.advanceTime(waitMs);
   const text = await server.executeCommand('grep "resource-usage" /var/log/stats.log | tail -1');
   const fields = Object.fromEntries([...text.matchAll(/(\w+)=(\d+)/g)].map((match) => [match[1], Number(match[2])]));
   return fields as unknown as Usage;
+}
+
+async function readerOfEachReport(server: LinuxServer): Promise<() => Promise<Usage>> {
+  const reports = (): Promise<string> => server.executeCommand('grep -c "resource-usage" /var/log/stats.log');
+  const clock = server.hostWallClock();
+  const before = await reports();
+  while (await reports() === before) server.advanceTime(1_000);
+  server.advanceTime(30_000);
+  let readAt = clock.nowMs();
+  return () => {
+    readAt += 60_000;
+    return usage(server, readAt - clock.nowMs());
+  };
 }
 
 const datagram = (client: LinuxPC, text: string): Promise<string> => client.executeCommand(`echo "${text}" | nc -u -w1 192.168.50.1 514`);
@@ -74,15 +90,17 @@ describe('resource-usage of impstats', () => {
 
   it('counts a page of sectors once however many lines go to it in an interval, and again in the next interval', async () => {
     const { server, client } = await lab();
-    await usage(server);
-    const quiet = await usage(server);
-    const afterQuiet = await usage(server);
+    await server.executeCommand("systemctl stop cron '*.timer'");
+    const nextReport = await readerOfEachReport(server);
+    await nextReport();
+    const quiet = await nextReport();
+    const afterQuiet = await nextReport();
     for (let count = 0; count < 5; count++) await datagram(client, `<13>Oct 19 12:00:0${count} client1 probe: line ${count}`);
-    const burst = await usage(server);
+    const burst = await nextReport();
     await datagram(client, '<13>Oct 19 12:01:00 client1 probe: single');
-    const single = await usage(server);
+    const single = await nextReport();
     await datagram(client, '<13>Oct 19 12:02:00 client1 probe: again');
-    const again = await usage(server);
+    const again = await nextReport();
     const quietDelta = afterQuiet.oublock - quiet.oublock;
     expect(quietDelta % 8).toBe(0);
     expect(quietDelta).toBeGreaterThanOrEqual(8);

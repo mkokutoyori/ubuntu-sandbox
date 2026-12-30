@@ -303,7 +303,7 @@ Astuce : avant chaque calcul, demandez-vous si le résultat doit être plus gran
 :::
 
 ::: exam-answer
-**Question 4, réponse C** *(M3)*. (480 − 30) ÷ 9.
+**Question 4, réponse C** *(M3)*. Les actifs moins les dettes, partagés entre les parts : (480 − 30) ÷ 9.
 
 **A** : Les dettes se retranchent.\
 **B** : Ce calcul oublie les dettes.\
@@ -343,7 +343,7 @@ Astuce : avant chaque calcul, demandez-vous si le résultat doit être plus gran
 :::
 
 ::: exam-answer
-**Question 9, réponse D** *(M8)*. 0,75 × 5 ÷ 6 = 0,625, multiplié par 40.
+**Question 9, réponse D** *(M8)*. Le ratio de couverture est de 0,75 × 5 ÷ 6 = 0,625. Il s'applique aux 600 000 ÷ 15 000 = 40 contrats.
 
 **A** : Ce calcul suppose un ratio de couverture de 1.\
 **B** : Le rapport des volatilités est inversé.\
@@ -351,7 +351,7 @@ Astuce : avant chaque calcul, demandez-vous si le résultat doit être plus gran
 :::
 
 ::: exam-answer
-**Question 10, réponse B** *(M9)*. 1,08 × e^(0,045−0,025)×0,5^.
+**Question 10, réponse B** *(M9)*. Le dollar, devise de cotation, joue le rôle du taux domestique, et l'on compte une demi-année : 1,08 × e^(0,045−0,025)×0,5^.
 
 **A** : Ce calcul oublie le taux de l'euro.\
 **C** : L'euro, au taux le plus bas, doit valoir plus cher à terme.\
@@ -367,7 +367,7 @@ Astuce : avant chaque calcul, demandez-vous si le résultat doit être plus gran
 :::
 
 ::: exam-answer
-**Question 12, réponse D** *(M10)*. (80 − 2 e^−0,02^) e^0,06^.
+**Question 12, réponse D** *(M10)*. On retire du cours la valeur présente du dividende, puis on capitalise un an : (80 − 2 e^−0,02^) e^0,06^.
 
 **A** : On capitalise le prix, on ne l'actualise pas.\
 **B** : Ce calcul oublie le dividende.\
@@ -375,7 +375,7 @@ Astuce : avant chaque calcul, demandez-vous si le résultat doit être plus gran
 :::
 
 ::: exam-answer
-**Question 13, réponse D** *(M10)*. (142 − 150) e^−0,04×0,25^.
+**Question 13, réponse D** *(M10)*. Votre achat à 150 vaut moins que le prix actuel de 142. L'écart se règle dans trois mois, donc on l'actualise : (142 − 150) e^−0,04×0,25^.
 
 **A** : L'écart ne sera réglé que dans trois mois : on l'actualise.\
 **B** : La valeur n'est nulle qu'à la signature.\
@@ -383,7 +383,7 @@ Astuce : avant chaque calcul, demandez-vous si le résultat doit être plus gran
 :::
 
 ::: exam-answer
-**Question 14, réponse A** *(M11)*. 5 % + 1 % − ln(9 100 ÷ 9 000).
+**Question 14, réponse A** *(M11)*. Le taux et le stockage devraient faire monter le prix de 6 %. Il ne monte que de ln(9 100 ÷ 9 000) ; la différence est le confort de détenir le cuivre.
 
 **B** : L'écart entre terme et comptant se retranche.\
 **C** : C'est la hausse du prix à terme, pas le rendement cherché.\
@@ -479,7 +479,7 @@ Astuce : avant chaque calcul, demandez-vous si le résultat doit être plus gran
 :::
 
 ::: exam-answer
-**Question 26, réponse C** *(M18)*. 240 000 × 0,004 ÷ (1 − 1,004^−300^).
+**Question 26, réponse C** *(M18)*. Le taux mensuel est de 0,4 % et il y a 300 mensualités : 240 000 × 0,004 ÷ (1 − 1,004^−300^).
 
 **A** : C'est le capital divisé par 300, sans intérêt.\
 **B** : C'est l'intérêt du premier mois seulement.\
@@ -503,7 +503,7 @@ Astuce : avant chaque calcul, demandez-vous si le résultat doit être plus gran
 :::
 
 ::: exam-answer
-**Question 29, réponse C** *(M19)*. 30 000 000 × 6 ÷ (100 000 × 9).
+**Question 29, réponse C** *(M19)*. On compare les deux sensibilités : 30 000 000 × 6 pour le portefeuille, 100 000 × 9 pour un contrat.
 
 **A** : Le portefeuille perd quand les taux montent ; il faut une position qui gagne alors.\
 **B** : Le rapport des durations est inversé.\

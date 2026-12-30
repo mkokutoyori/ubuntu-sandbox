@@ -79,8 +79,8 @@ Which institution may a bank never accept as a correspondent customer?
 A bank decides to close the accounts of all money transmitters, without reviewing any of them. What is this called?
 + Wholesale de-risking | On évite le risque en bloc au lieu de le gérer.
 - A risk-based approach | Elle suppose un examen au cas par cas.
-- Enhanced due diligence | On regarderait mieux, on ne fermerait pas les yeux.
-- Simplified due diligence | Il s'agirait d'alléger, pas d'exclure.
+- Nested correspondent banking | Ce sont des banques cachées derrière la banque cliente.
+- Financial inclusion | C'est l'inverse : ouvrir l'accès aux services financiers.
 
 # A7
 Which feature of a prepaid card increases risk the most?

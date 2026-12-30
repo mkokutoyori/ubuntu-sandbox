@@ -21,7 +21,7 @@ Avant de commencer, écrivez sur votre brouillon les deux formules dont presque 
 :::
 
 ::: exam-question
-**Question 3.** Quel est l'effet principal d'une contrepartie centrale ?
+**Question 3.** Quel est l'effet principal d'une chambre de compensation ?
 
 **A.** Elle permet des contrats entièrement sur mesure.\
 **B.** Elle remplace le risque de contrepartie bilatéral, mais concentre le risque sur elle-même.\

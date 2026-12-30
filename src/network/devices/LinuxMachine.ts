@@ -52,7 +52,8 @@ import type { OsSecurityContext } from '@/database/oracle/security/types';
 import { CRONTAB_BINARY, CRONTAB_GROUP, CRONTABS_DIRECTORY, NEW_CRONTAB_HELP } from './linux/cron/CronSpool';
 import { addStatOverride } from './linux/packages/StatOverrideDatabase';
 import { ORACLE_CREATED_DIRECTORY_MODE } from '@/database/oracle/storage/OracleFileModes';
-import { DPKG_STATUS_PATH, packageRecords } from './linux/packages/PackageState';
+import { DPKG_STATUS_PATH } from './linux/packages/PackageState';
+import { openFactoryPackageDatabase } from './linux/packages/FactoryPackageDatabase';
 import { aptConfirmationPrompt, aptHostOf } from './linux/packages/AptUpgrade';
 import { provisionUpdateNotifierState } from './linux/packages/UpdateNotifierState';
 import { LinuxSambaService } from './linux/samba/LinuxSambaService';
@@ -2688,16 +2689,17 @@ export abstract class LinuxMachine extends EndHost
   }
 
   openPackageDatabase(): void {
-    packageRecords(aptHostOf(this.executor));
+    const additions = this.executor.vfs.exists(ORACLE_CONFIG.HOME) ? ORACLE_CONFIG.HOME : '';
+    openFactoryPackageDatabase({ shipped: this.executor.shippedFiles, additions }, aptHostOf(this.executor));
   }
 
   runningUnits(): string[] {
     return this.executor.serviceMgr.runningUnits();
   }
 
-  bootFromRestoredDisk(restoreLogs?: () => void): void {
+  bootFromRestoredDisk(restoreLogs?: () => void, settledLogs: readonly string[] = []): void {
     this.executor.netConfig.declareConfiguredResolvers(this.net);
-    this.executor.bootFromRestoredDisk(new Set([INTERFACE_CONFIGURING_UNIT]), restoreLogs);
+    this.executor.bootFromRestoredDisk(new Set([INTERFACE_CONFIGURING_UNIT]), restoreLogs, settledLogs);
     if (restoreLogs === undefined) return;
     this.ensureLocalConsoleSession();
     for (const session of this.shellSessions.values()) this.logInAgain(session);

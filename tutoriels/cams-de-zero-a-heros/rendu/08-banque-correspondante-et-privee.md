@@ -72,7 +72,7 @@ Sani Abacha a dirigé le Nigeria de 1993 à 1998. Des milliards de dollars publi
 ::: exam-question
 **Question 1.** A correspondent bank discovers that three small foreign banks have been sending payments through its respondent's account without having been disclosed. What is this called?
 
-**A.** Reliance on third parties for customer due diligence\
+**A.** A relationship with a shell bank\
 **B.** Nested correspondent banking\
 **C.** A payable-through account opened for retail customers\
 **D.** A concentration account used for internal settlement
@@ -90,7 +90,7 @@ Sani Abacha a dirigé le Nigeria de 1993 à 1998. Des milliards de dollars publi
 ::: exam-answer
 **Question 1, answer B** *(A6)*. Des banques en aval utilisent l'accès de la cliente, à l'insu de la correspondante.
 
-**A** : Il s'agit de déléguer la vigilance, pas de partager un accès.\
+**A** : Rien ne dit que ces petites banques soient fictives, sans bureaux ni surveillance.\
 **C** : Là, ce sont les clients de la banque cliente qui utilisent directement le compte.\
 **D** : C'est un compte interne de regroupement.
 :::

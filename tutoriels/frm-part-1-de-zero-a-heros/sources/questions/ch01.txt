@@ -1,12 +1,12 @@
 # F1
 Un importateur doit payer 2 millions de dollars dans trois mois. Il vend en euros. Sans rien faire, à quel risque est-il principalement exposé ?
-+ Au risque de marché, par le taux de change. | La valeur de sa dette en euros varie avec le cours du dollar : c'est un prix de marché.
-- Au risque de crédit, car il doit de l'argent. | Le risque de crédit est celui de ne pas être payé ; ici, c'est lui qui paie.
-- Au risque opérationnel, car un virement est à faire. | Une erreur de virement est possible, mais ce n'est pas le risque principal.
-- À aucun risque, puisque le montant est connu. | Le montant est connu en dollars, pas en euros.
++ À une hausse du dollar, qui coûterait des euros en plus. | La valeur de sa dette en euros varie avec le cours du dollar : on appelle cela un risque de marché.
+- À la faillite de son fournisseur, à qui il doit cet argent. | C'est lui qui paie. Le risque de ne pas être payé, le risque de crédit, est pour le fournisseur.
+- À une erreur de saisie au moment d'envoyer le virement. | C'est possible, et cela s'appelle un risque opérationnel, mais ce n'est pas le principal.
+- À aucun risque, puisque le montant à payer est connu. | Le montant est connu en dollars, pas en euros.
 
 # F1
-À l'examen, une question vous donne un taux de 6 % « *semiannually compounded* » et une durée de 18 mois. Combien de périodes faut-il compter, et à quel taux ?
+À l'examen, une question vous donne un taux de 6 % « *semiannually compounded* » et une durée de 18 mois. Ces mots signifient que les intérêts sont ajoutés deux fois par an. Combien de périodes faut-il compter, et à quel taux ?
 + 3 périodes à 3 % | Dix-huit mois font trois semestres, et le taux annuel se partage en deux.
 - 1,5 période à 6 % | Ce serait une composition annuelle.
 - 18 périodes à 0,5 % | Ce serait une composition mensuelle.

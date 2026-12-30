@@ -99,7 +99,7 @@ L'informatique transforme aussi le métier. Des programmes proposent et gèrent 
 
 **A.** Un fonds de pension aux salariés jeunes\
 **B.** Une assurance dommages\
-**C.** La dotation d'une université
+**C.** Une université qui place son capital
 :::
 
 ::: exam-question

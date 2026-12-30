@@ -148,6 +148,8 @@ export interface ServiceUnit {
   portOverride?: { port: number; source: 'cli' | 'env' | 'config-reload'; cliArg?: string };
 }
 
+const SPECIFIER_MARK = '%';
+
 export interface UnitFileFragment {
   readonly path: string;
   readonly content: string;
@@ -1160,7 +1162,9 @@ export class LinuxServiceManager {
   }
 
   private startsBeforeTheDisk(name: string): boolean {
-    return name === INTERFACE_CONFIGURING_UNIT || this.socketsTriggering(INTERFACE_CONFIGURING_UNIT).includes(name);
+    if (name === INTERFACE_CONFIGURING_UNIT) return true;
+    const unit = unitSuffix(name) === 'socket' ? this.units.get(name) : undefined;
+    return unit !== undefined && this.triggeredUnit(unit) === fullUnitName(INTERFACE_CONFIGURING_UNIT);
   }
 
   runsOnceBooted(name: string): boolean {
@@ -2532,8 +2536,7 @@ export class LinuxServiceManager {
   }
 
   private loadUnit(name: string, src: UnitFileFragment, previous = this.units.get(name)): LinuxService {
-    const loaded = this.readUnit(name, src, previous);
-    const unit = previous?.reloadedAs(loaded) ?? loaded;
+    const unit = previous !== undefined && this.readsAsItWasLoaded(previous, src) ? this.reviewed(previous, src) : this.freshlyRead(name, src, previous);
     this.units.set(name, unit);
     if (unitSuffix(name) === 'socket') unit.observeTriggeredUnit(() => this.unitNamed(this.activatedUnit(unit))?.state === 'active');
     this.reportSettings(unit);
@@ -2541,6 +2544,27 @@ export class LinuxServiceManager {
     if (unitSuffix(name) === 'timer') this.timers.reload(name, this.activatedUnit(unit), this.timerSettings(unit));
     if (this.runs === null || this.isModelled(name) || this.listenerSpecFor(name) !== undefined) this.seedUnitBinaries([unit]);
     return unit;
+  }
+
+  private freshlyRead(name: string, src: UnitFileFragment, previous: LinuxService | undefined): LinuxService {
+    const loaded = this.readUnit(name, src, previous);
+    return previous?.reloadedAs(loaded) ?? loaded;
+  }
+
+  private readsAsItWasLoaded(unit: LinuxService, { path, content, mtime }: UnitFileFragment): boolean {
+    if (this.reloadView?.dropInDirectories.size !== 0 || unit.loadedFrom !== path || unit.fragments.length !== 1) return false;
+    const [loaded] = unit.fragments;
+    return loaded.path === path && loaded.mtime === mtime && loaded.content === content && !content.includes(SPECIFIER_MARK);
+  }
+
+  private reviewed(unit: LinuxService, { content }: UnitFileFragment): LinuxService {
+    unit.enabled = this.computeEnabledState(unit.name, content);
+    unit.listenSockets = this.listenSocketsOf(unit.name);
+    return unit;
+  }
+
+  private listenSocketsOf(name: string): ServiceListenerSpec['sockets'] {
+    return (this.listenerSpecFor(name)?.sockets ?? []).map((socket) => ({ ...socket }));
   }
 
   private readUnit(name: string, src: UnitFileFragment, previous: LinuxService | undefined, directories = UNIT_SEARCH_PATH): LinuxService {
@@ -2597,7 +2621,7 @@ export class LinuxServiceManager {
     });
     // Stamp the daemon's well-known listening sockets onto the unit so the
     // model carries them and the port projection can keep them coherent.
-    unit.listenSockets = (this.listenerSpecFor(name)?.sockets ?? []).map((s) => ({ ...s }));
+    unit.listenSockets = this.listenSocketsOf(name);
     const problems = unitFileProblems(unitSuffix(name), fragments);
     unit.conditions = conditionsOf(assignments, fullUnitName(name), this.specifierHost(), (problem) => problems.push(problem));
     unit.settingProblems = problems;
@@ -2646,7 +2670,7 @@ export class LinuxServiceManager {
 
   private unitFragments(name: string, loadedFrom: string, searched = UNIT_SEARCH_PATH): UnitFileFragment[] {
     const fragment = name === INIT_SCOPE ? { path: '', content: INIT_SCOPE_TEXT, mtime: 0 } : this.readUnitFile(loadedFrom);
-    const directories = [name, templateOf(name)].flatMap((unit) => (unit === null ? [] : searched.map((dir) => `${dir}/${fullUnitName(unit)}.d`)))
+    const directories = this.reloadView?.dropInDirectories.size === 0 ? [] : [name, templateOf(name)].flatMap((unit) => (unit === null ? [] : searched.map((dir) => `${dir}/${fullUnitName(unit)}.d`)))
       .filter((dir) => this.reloadView === null || this.reloadView.dropInDirectories.has(dir));
     return [
       ...(fragment === null ? [] : [fragment]),

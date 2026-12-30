@@ -44,7 +44,7 @@ Trois lectures possibles :
 ### Les explications
 
 ::: exam-answer
-**Question 1, answer C** *(Q13)*. 14,20 ± 1,96 × 20 ÷ √2 500.
+**Question 1, answer C** *(Q13)*. L'erreur type vaut 20 ÷ √2 500 = 0,4. On s'écarte de 1,96 fois ce nombre, de chaque côté de 14,20.
 
 **A** : On divise par la racine du nombre de tirages, pas par le nombre.\
 **B** : C'est la dispersion d'un tirage, pas celle de la moyenne.\
@@ -68,7 +68,7 @@ Trois lectures possibles :
 :::
 
 ::: exam-answer
-**Question 4, answer C** *(V11)*. (5 + 97,50 − 98) ÷ 98 − 3 %.
+**Question 4, answer C** *(V11)*. Le coupon et la baisse du prix, rapportés au prix d'achat, moins le coût du financement : (5 + 97,50 − 98) ÷ 98 − 3 %.
 
 **A** : C'est le rendement brut, avant le financement.\
 **B** : La baisse du prix a été oubliée.\
@@ -76,7 +76,7 @@ Trois lectures possibles :
 :::
 
 ::: exam-answer
-**Question 5, answer C** *(Q3)*. (−3,19 − 0,1) ÷ 2 = −1,645.
+**Question 5, answer C** *(Q3)*. Ce rendement est à (−3,19 − 0,1) ÷ 2 = −1,645 écart type de la moyenne, le seuil des 5 % les plus bas.
 
 **A** : Il faudrait un écart de 2,326 écarts types.\
 **B** : Il faudrait un écart de 1,28 écart type.\
@@ -84,7 +84,7 @@ Trois lectures possibles :
 :::
 
 ::: exam-answer
-**Question 6, answer B** *(V15)*. 70 × 0,60 − 72 e^−0,05^ × 0,52.
+**Question 6, answer B** *(V15)*. Ce que l'on reçoit moins ce que l'on paie, actualisé : 70 × 0,60 − 72 e^−0,05^ × 0,52.
 
 **A** : Le prix d'exercice n'a pas été actualisé.\
 **C** : C'est la formule du *put*.\
@@ -140,7 +140,7 @@ Trois lectures possibles :
 :::
 
 ::: exam-answer
-**Question 13, answer C** *(F5)*. 1,8 ÷ 4,5.
+**Question 13, answer C** *(F5)*. L'avance sur l'indice, divisée par l'irrégularité de cette avance : 1,8 ÷ 4,5.
 
 **A** : Le rapport est inversé.\
 **B** : Erreur d'un facteur dix.\
@@ -180,7 +180,7 @@ Trois lectures possibles :
 :::
 
 ::: exam-answer
-**Question 18, answer C** *(V6)*. 20 + 0,4 × 30.
+**Question 18, answer C** *(V6)*. Aux 20 déjà tirés s'ajoutent 40 % des 30 encore disponibles : 20 + 0,4 × 30.
 
 **A** : Tout le disponible n'est pas supposé tiré.\
 **B** : Le client tirera encore avant de tomber.\
@@ -196,7 +196,7 @@ Trois lectures possibles :
 :::
 
 ::: exam-answer
-**Question 20, answer C** *(V3)*. 0,00012 + 0,98¹⁰ × (0,00020 − 0,00012).
+**Question 20, answer C** *(V3)*. La variance de long terme est de 0,00012. L'écart qui nous en sépare fond de 2 % par jour : 0,00012 + 0,98¹⁰ × (0,00020 − 0,00012).
 
 **A** : La persistance est α + β, pas β seul.\
 **B** : L'écart au long terme se réduit chaque jour.\
@@ -244,15 +244,15 @@ Trois lectures possibles :
 :::
 
 ::: exam-answer
-**Question 26, answer A** *(Q10)*. 5,1 ÷ (1 − 0,49).
+**Question 26, answer A** *(Q10)*. La variance d'un AR(1) est celle du choc divisée par 1 − φ² : 5,1 ÷ (1 − 0,49).
 
 **B** : C'est la variance du choc, pas celle de la série.\
 **C** : Le coefficient doit être élevé au carré.\
-**D** : C'est la moyenne, 1,5 ÷ 0,3.
+**D** : C'est la moyenne de la série, 1,5 ÷ (1 − 0,7), et non sa variance.
 :::
 
 ::: exam-answer
-**Question 27, answer D** *(V14)*. p = (102,02 − 90) ÷ 25 = 0,481 ; e^−0,02^ × 0,519 × 8.
+**Question 27, answer D** *(V14)*. p = (102,02 − 90) ÷ 25 = 0,481. Le *put* rapporte 8 en cas de baisse, avec une probabilité de 0,519, à actualiser sur six mois.
 
 **A** : Les probabilités ne sont pas d'une chance sur deux.\
 **B** : Ce calcul suppose une baisse certaine.\
@@ -284,7 +284,7 @@ Trois lectures possibles :
 :::
 
 ::: exam-answer
-**Question 31, answer B** *(M16)*. 10 000 000 × (4,0 % − 4,8 %) × 0,25.
+**Question 31, answer B** *(M16)*. L'entreprise reçoit 4,0 % quand le marché donne 4,8 %, pendant un quart d'année : 10 000 000 × (4,0 % − 4,8 %) × 0,25.
 
 **A** : La période dure trois mois, pas six.\
 **C** : La période ne dure que trois mois.\
@@ -292,7 +292,7 @@ Trois lectures possibles :
 :::
 
 ::: exam-answer
-**Question 32, answer C** *(M13)*. c + K e^−rT^ = 55,04, moins que p + S = 56.
+**Question 32, answer C** *(M13)*. *Call* et espèces valent 7 + 50 e^−0,04^ = 55,04 ; *put* et action valent 56. On achète le panier le moins cher et l'on vend l'autre.
 
 **A** : On achèterait alors le panier le plus cher.\
 **B** : L'écart entre les deux paniers est de 0,96.\
@@ -300,7 +300,7 @@ Trois lectures possibles :
 :::
 
 ::: exam-answer
-**Question 33, answer D** *(V10)*. 6 ÷ 0,048.
+**Question 33, answer D** *(V10)*. Le prix d'une perpétuité est le versement divisé par le taux : 6 ÷ 0,048.
 
 **A** : On divise par le taux, on ne multiplie pas.\
 **B** : Le rendement est de 4,8 %, pas de 6 %.\
@@ -308,7 +308,7 @@ Trois lectures possibles :
 :::
 
 ::: exam-answer
-**Question 34, answer B** *(V3)*. √(0,95 × 0,0004).
+**Question 34, answer B** *(V3)*. Un rendement nul n'ajoute rien : il reste 95 % de l'ancienne variance, dont on prend la racine, √(0,95 × 0,0004).
 
 **A** : Un jour calme fait baisser l'estimation.\
 **C** : La décroissance porte sur la variance, pas sur la volatilité.\
@@ -324,7 +324,7 @@ Trois lectures possibles :
 :::
 
 ::: exam-answer
-**Question 36, answer D** *(M17)*. 2,5 % − 1,2 % × (1 − 40 %).
+**Question 36, answer D** *(M17)*. On retire du supplément promis la perte attendue, probabilité × part perdue : 2,5 % − 1,2 % × (1 − 40 %).
 
 **A** : Ce calcul oublie le recouvrement.\
 **B** : L'écart promis suppose que l'émetteur ne fait jamais défaut.\
@@ -332,7 +332,7 @@ Trois lectures possibles :
 :::
 
 ::: exam-answer
-**Question 37, answer C** *(Q1)*. P(A et B) = 0,40 + 0,50 − 0,75 = 0,15 ; puis 0,15 ÷ 0,50.
+**Question 37, answer C** *(Q1)*. P(A et B) = 0,40 + 0,50 − 0,75 = 0,15. On se place ensuite dans le monde où B est vrai : 0,15 ÷ 0,50.
 
 **A** : Ce serait vrai si A et B étaient indépendants.\
 **B** : C'est la probabilité que les deux se produisent.\
@@ -340,10 +340,10 @@ Trois lectures possibles :
 :::
 
 ::: exam-answer
-**Question 38, answer B** *(Q2)*. E(X) = 4 et E(X²) = 140 ; √(140 − 16).
+**Question 38, answer B** *(Q2)*. La moyenne est de 4 et la moyenne des carrés de 140. La variance est leur écart, 140 − 4², dont on prend la racine.
 
-**A** : C'est la variance.\
-**C** : C'est la moyenne.\
+**A** : C'est la variance, 140 − 16 ; l'écart type en est la racine.\
+**C** : C'est la moyenne : 0,2 × (−10) + 0,3 × 20.\
 **D** : Il manque le carré de la moyenne à retrancher.
 :::
 
@@ -372,7 +372,7 @@ Trois lectures possibles :
 :::
 
 ::: exam-answer
-**Question 42, answer A** *(Q7)*. ρ = 1,2 × 4 ÷ 8 = 0,6, puis 0,6².
+**Question 42, answer A** *(Q7)*. La corrélation se tire de la pente : 1,2 × 4 ÷ 8 = 0,6. Le R² en est le carré.
 
 **B** : Il faut d'abord calculer la corrélation, puis l'élever au carré.\
 **C** : C'est la corrélation, avant le carré.\
@@ -380,7 +380,7 @@ Trois lectures possibles :
 :::
 
 ::: exam-answer
-**Question 43, answer D** *(M3)*. (510 − 10) ÷ 25.
+**Question 43, answer D** *(M3)*. Les actifs moins les dettes, partagés entre les parts : (510 − 10) ÷ 25.
 
 **A** : La division par 25 millions de parts est fausse.\
 **B** : Les dettes se retranchent, elles ne s'ajoutent pas.\
@@ -396,7 +396,7 @@ Trois lectures possibles :
 :::
 
 ::: exam-answer
-**Question 45, answer A** *(Q8)*. (200 ÷ 4) ÷ (300 ÷ 100).
+**Question 45, answer A** *(Q8)*. On compare ce qu'explique chaque variable, 200 ÷ 4, à l'erreur moyenne restante, 300 ÷ 100.
 
 **B** : Les sommes expliquée et résiduelle sont échangées.\
 **C** : Le numérateur utilise la somme expliquée, pas la somme totale.\
@@ -452,7 +452,7 @@ Trois lectures possibles :
 :::
 
 ::: exam-answer
-**Question 52, answer C** *(M16)*. 1,04² ÷ 1,03 − 1.
+**Question 52, answer C** *(M16)*. Placer deux ans à 4 % doit égaler un an à 3 %, puis un an au taux cherché : 1,04² ÷ 1,03 − 1.
 
 **A** : La moyenne des deux taux ne donne pas le taux à terme.\
 **B** : Il manque le carré : le taux à deux ans s'applique deux fois.\
@@ -468,7 +468,7 @@ Trois lectures possibles :
 :::
 
 ::: exam-answer
-**Question 54, answer C** *(V4)*. 0,6 × 0,5 % + 0,4 × 5 %.
+**Question 54, answer C** *(V4)*. On pondère chaque probabilité par la part du portefeuille : 0,6 × 0,5 % + 0,4 × 5 %.
 
 **A** : On ne peut pas additionner les deux probabilités.\
 **B** : Les poids des deux classes sont inversés.\
@@ -476,7 +476,7 @@ Trois lectures possibles :
 :::
 
 ::: exam-answer
-**Question 55, answer A** *(V6)*. (25 + 0,25 × 5 × 12) ÷ √199.
+**Question 55, answer A** *(V6)*. Sa covariance avec le total, 25 + 0,25 × 5 × 12, divisée par le risque total, √199.
 
 **B** : C'est la contribution du second prêt.\
 **C** : C'est son risque pris seul.\
@@ -500,7 +500,7 @@ Trois lectures possibles :
 :::
 
 ::: exam-answer
-**Question 58, answer A** *(Q1)*. 0,3 × 4 % ÷ (0,3 × 4 % + 0,7 × 1 %).
+**Question 58, answer A** *(Q1)*. On rapporte les défauts des particuliers à tous les défauts : 0,3 × 4 % ÷ (0,3 × 4 % + 0,7 × 1 %).
 
 **B** : C'est la probabilité de défaut d'un emprunteur quelconque.\
 **C** : On ne peut pas comparer les taux sans tenir compte des proportions.\
@@ -508,7 +508,7 @@ Trois lectures possibles :
 :::
 
 ::: exam-answer
-**Question 59, answer D** *(M9)*. 80 − 65 + 10 − 40.
+**Question 59, answer D** *(M9)*. Actifs moins dettes, plus les achats à terme, moins les ventes à terme : 80 − 65 + 10 − 40.
 
 **A** : Ce calcul ne compte que les opérations à terme.\
 **B** : Les signes des opérations à terme sont inversés.\
@@ -516,7 +516,7 @@ Trois lectures possibles :
 :::
 
 ::: exam-answer
-**Question 60, answer B** *(V13)*. 4 000 × 5 + 9 000 × 3 + 7 000 × 2.
+**Question 60, answer B** *(V13)*. Chaque sensibilité est multipliée par la baisse de son propre taux : 4 000 × 5 + 9 000 × 3 + 7 000 × 2.
 
 **A** : On ne multiplie pas la sensibilité totale par la somme des baisses.\
 **C** : C'est la somme des sensibilités, pour un seul point de base.\
@@ -532,7 +532,7 @@ Trois lectures possibles :
 :::
 
 ::: exam-answer
-**Question 62, answer B** *(M10)*. 3 000 e^0,03×4/12^.
+**Question 62, answer B** *(M10)*. L'indice croît au taux sans risque moins son dividende, pendant un tiers d'année : 3 000 e^0,03×4/12^.
 
 **A** : Le dividende a été oublié.\
 **C** : Le dividende se retranche du taux.\
@@ -540,7 +540,7 @@ Trois lectures possibles :
 :::
 
 ::: exam-answer
-**Question 63, answer D** *(M11)*. (25 + 0,30) e^0,05^.
+**Question 63, answer D** *(M11)*. Il faut financer pendant un an l'achat du métal et son stockage : (25 + 0,30) e^0,05^.
 
 **A** : Il manque le coût du financement.\
 **B** : Les frais de stockage ont été oubliés.\
@@ -580,7 +580,7 @@ Trois lectures possibles :
 :::
 
 ::: exam-answer
-**Question 68, answer A** *(M18)*. 0,2 % × 20 mois × 1,5.
+**Question 68, answer A** *(M18)*. La vitesse de référence monte de 0,2 % par mois, et ce panier va une fois et demie plus vite : 0,2 % × 20 × 1,5.
 
 **B** : C'est la hausse mensuelle, avant de la multiplier par 20.\
 **C** : C'est la vitesse à 100 PSA.\
@@ -596,7 +596,7 @@ Trois lectures possibles :
 :::
 
 ::: exam-answer
-**Question 70, answer D** *(V12)*. 12 000 ÷ 0,080 × 100.
+**Question 70, answer D** *(V12)*. Il faut 12 000 ÷ 0,080 = 150 000 paquets de 100 de nominal.
 
 **A** : La DV01 est donnée pour 100 de nominal : il faut multiplier par 100.\
 **B** : On divise par la DV01, on ne multiplie pas.\
@@ -636,7 +636,7 @@ Trois lectures possibles :
 :::
 
 ::: exam-answer
-**Question 75, answer A** *(V16)*. 0,55 × 2 + ½ × 0,03 × 4 − 0,04.
+**Question 75, answer A** *(V16)*. Le delta et le gamma font gagner, le passage d'une journée fait perdre : 0,55 × 2 + ½ × 0,03 × 4 − 0,04.
 
 **B** : Il manque le facteur ½ devant le gamma.\
 **C** : Le thêta est négatif : un jour qui passe fait perdre.\
@@ -644,7 +644,7 @@ Trois lectures possibles :
 :::
 
 ::: exam-answer
-**Question 76, answer A** *(F5)*. Risque de 0,6 × 15 = 9 %, puis 2 + 0,5 × 9.
+**Question 76, answer A** *(F5)*. Le risque du portefeuille est de 0,6 × 15 = 9 %. Chaque point de risque rapporte 0,5 au-dessus du taux sans risque : 2 + 0,5 × 9.
 
 **B** : C'est le rendement du fonds seul.\
 **C** : Les 40 % placés sans risque rapportent aussi 2 %.\
@@ -660,7 +660,7 @@ Trois lectures possibles :
 :::
 
 ::: exam-answer
-**Question 78, answer B** *(V10)*. 2 × (0,9800 ÷ 0,9560 − 1).
+**Question 78, answer B** *(V10)*. Le rapport des deux facteurs donne le taux du semestre, que l'on double pour l'annualiser : 2 × (0,9800 ÷ 0,9560 − 1).
 
 **A** : Il faut annualiser le taux semestriel.\
 **C** : C'est le taux au comptant à un an, en composition annuelle.\
@@ -700,7 +700,7 @@ Trois lectures possibles :
 :::
 
 ::: exam-answer
-**Question 83, answer D** *(Q6)*. 30 × 15² ÷ 12².
+**Question 83, answer D** *(Q6)*. On rapporte la variance observée à la variance annoncée, multipliée par n − 1 : 30 × 15² ÷ 12².
 
 **A** : Le test porte sur les variances, pas sur les écarts types.\
 **B** : On utilise n − 1 = 30 degrés de liberté.\
@@ -734,8 +734,8 @@ Trois lectures possibles :
 ::: exam-answer
 **Question 87, answer C** *(Q15)*. (30 + 905) ÷ 1 000 : tous les bons classements.
 
-**A** : C'est le rappel, 30 ÷ 50.\
-**B** : C'est la précision, 30 ÷ 75.\
+**A** : C'est le rappel : 30 fraudes trouvées sur 50.\
+**B** : C'est la précision : 30 alertes justes sur 75.\
 **D** : C'est ce qu'obtiendrait un modèle qui ne signale jamais rien.
 :::
 
@@ -756,7 +756,7 @@ Trois lectures possibles :
 :::
 
 ::: exam-answer
-**Question 90, answer B** *(M4)*. 2 000 options à 6 − 3 = 6 000 ; 100 actions à 6 = 600.
+**Question 90, answer B** *(M4)*. Avec 6 000 dollars, on achète 2 000 options, qui gagnent chacune 6 − 3 : 6 000. Ou bien 100 actions, qui gagnent chacune 6 : 600.
 
 **A** : C'est le gain avec les actions.\
 **C** : C'est le gain des options seules.\
@@ -764,7 +764,7 @@ Trois lectures possibles :
 :::
 
 ::: exam-answer
-**Question 91, answer C** *(V2)*. √(25 + 144).
+**Question 91, answer C** *(V2)*. Avec une corrélation nulle, on additionne les carrés, puis on prend la racine : √(25 + 144).
 
 **A** : L'addition suppose une corrélation de 1.\
 **B** : On ne prend pas la moyenne des deux.\
@@ -796,7 +796,7 @@ Trois lectures possibles :
 :::
 
 ::: exam-answer
-**Question 95, answer D** *(Q4)*. 4 × 9 + 25 + 2 × 2 × (−6).
+**Question 95, answer D** *(Q4)*. Var(aX + bY) = a² Var(X) + b² Var(Y) + 2ab Cov : 4 × 9 + 25 + 2 × 2 × (−6).
 
 **A** : Le terme croisé est 2ab Cov, avec a = 2.\
 **B** : Ce serait le résultat pour une covariance nulle.\
@@ -804,7 +804,7 @@ Trois lectures possibles :
 :::
 
 ::: exam-answer
-**Question 96, answer A** *(M19)*. 2,5 × 72 ÷ 180.
+**Question 96, answer A** *(M19)*. Le coupon d'un semestre est de 2,5, et 72 jours sur 180 sont passés : 2,5 × 72 ÷ 180.
 
 **B** : Le coupon du semestre est de 2,5, pas de 5.\
 **C** : C'est le coupon entier du semestre.\
@@ -812,7 +812,7 @@ Trois lectures possibles :
 :::
 
 ::: exam-answer
-**Question 97, answer B** *(F2)*. (3,0 − 0,8 − 0,7) × 0,8 ÷ 10.
+**Question 97, answer B** *(F2)*. Le revenu, moins les coûts et la perte attendue, après 20 % d'impôt, rapporté au capital : (3,0 − 0,8 − 0,7) × 0,8 ÷ 10.
 
 **A** : Ce calcul oublie l'impôt.\
 **C** : C'est la marge brute divisée par le capital.\
@@ -820,7 +820,7 @@ Trois lectures possibles :
 :::
 
 ::: exam-answer
-**Question 98, answer A** *(M9)*. 1,0815 ÷ 1,05 − 1.
+**Question 98, answer A** *(M9)*. L'argent grossit de 8,15 %, les prix de 5 % : 1,0815 ÷ 1,05 − 1.
 
 **B** : On divise par l'inflation, on ne multiplie pas.\
 **C** : La soustraction n'est qu'une approximation.\

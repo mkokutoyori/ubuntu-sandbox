@@ -103,7 +103,7 @@ Voici vos premières questions. Elles ont trois propositions, comme le jour de l
 :::
 
 ::: exam-answer
-**Question 1, réponse C** *(E1)*. Une mauvaise réponse ne coûte rien : l'espérance est de 5 × 1/3, soit presque deux points.
+**Question 1, réponse C** *(E1)*. Une mauvaise réponse ne coûte rien : avec une chance sur trois à chaque fois, on gagne en moyenne 5 × 1/3, soit presque deux points.
 
 **A** : Les deux séances sont séparées : on ne revient pas sur la première.\
 **B** : On renonce à des points gratuits : une case vide vaut toujours zéro.

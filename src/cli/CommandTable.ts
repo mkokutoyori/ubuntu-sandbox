@@ -234,6 +234,13 @@ export class CommandTable {
   private readonly privilegeOverrides = new Map<string, number>();
   private authorization: AuthorizationPort | null = null;
   private liveValues: LiveValuesPort | null = null;
+  private readonly settledAbbreviations = new Map<string, string>();
+
+  settleAbbreviations(settled: ReadonlyMap<string, string>): void {
+    for (const [typed, keyword] of settled) this.settledAbbreviations.set(typed, keyword);
+  }
+
+  settledKeywordFor(typed: string): string | undefined { return this.settledAbbreviations.get(typed.toLowerCase()); }
 
   declare(spec: CommandSpec): void {
     if (spec.path.length === 0) throw new EmptyCommandPathError(spec.id);
@@ -250,16 +257,16 @@ export class CommandTable {
         : this.descendKeyword(node, step);
     }
 
-    this.poser(node, spec, pathText(spec.path));
+    this.poser(node, spec, () => pathText(spec.path));
     this.declarees.push(spec);
   }
 
-  private poser(node: TreeNode, spec: CommandSpec, chemin?: string): void {
+  private poser(node: TreeNode, spec: CommandSpec, chemin?: () => string): void {
     const rival = node.specs.find(
       autre => autre.modes.some(mode => spec.modes.includes(mode)));
     if (rival) {
       if (chemin === undefined) return;
-      throw new DuplicateCommandError(chemin);
+      throw new DuplicateCommandError(chemin());
     }
     if (node.specs === NO_SPECS) node.specs = [spec];
     else node.specs.push(spec);

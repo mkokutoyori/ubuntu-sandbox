@@ -87,7 +87,7 @@ Qui est responsable de choisir et de mettre en œuvre les actions qui répondent
 + La direction de l'activité concernée. | Elle est propriétaire du risque et de sa réponse.
 - L'auditeur qui a formulé le constat. | Il évalue si l'action répond au risque.
 - Le responsable de l'audit interne. | Il répond de la qualité de la mission, pas des actions.
-- Le comité d'audit du Conseil. | Il surveille l'avancement.
+- Le comité d'audit du Conseil. | Le comité d'audit surveille l'avancement des actions ; il ne les choisit pas et ne les réalise pas.
 
 # E4 (Norme 13.1)
 Quel est le but principal de la réunion de clôture ?
@@ -115,7 +115,7 @@ Un partenaire commercial demande une copie d'un rapport d'audit interne. Que doi
 + Consulter le service juridique ou la direction générale. | Avant toute diffusion à l'extérieur, il prend conseil, sauf si la loi en dispose autrement.
 - Transmettre une version dont il a lui-même retiré les constats les plus sensibles. | La décision de diffuser n'est pas encore prise.
 - Refuser, car les rapports d'audit interne sont interdits à toute personne extérieure. | Une diffusion externe est possible, dans un cadre précis.
-- Demander l'accord de l'auditeur qui a rédigé le rapport avant de le transmettre. | Il n'a pas ce pouvoir.
+- Demander l'accord de l'auditeur qui a rédigé le rapport avant de le transmettre. | La diffusion d'un rapport à l'extérieur ne dépend pas de l'auditeur qui l'a écrit.
 
 # E4 (Norme 11.4)
 Quels critères permettent de décider si une erreur dans un rapport déjà émis doit être corrigée auprès des destinataires ?

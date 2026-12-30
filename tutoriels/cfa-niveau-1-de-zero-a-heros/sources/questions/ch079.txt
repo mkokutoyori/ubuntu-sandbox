@@ -14,4 +14,4 @@ Un fonds gagne 30 sur 200. Le seuil dur est de 10 %, la commission de performanc
 Un investisseur institutionnel participe directement à une acquisition, aux côtés d'un fonds dont il est déjà client. Comment s'appelle cette méthode ?
 + Un co-investissement | Il réduit les frais et apprend le métier.
 - Un investissement direct pur | Il se ferait sans le fonds.
-- Un fonds de fonds | Il regroupe des parts de plusieurs fonds.
+- Un simple engagement dans le fonds | Il laisserait le gérant choisir seul, et ne porterait pas sur une opération précise.

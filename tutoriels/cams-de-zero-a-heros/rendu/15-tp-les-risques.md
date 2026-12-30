@@ -124,8 +124,8 @@ Quatre chapitres en un seul dossier. En vrai aussi, c'est ainsi que cela se pré
 **Question 12.** A bank decides to close the accounts of all money transmitters, without reviewing any of them. What is this called?
 
 **A.** Wholesale de-risking\
-**B.** Enhanced due diligence\
-**C.** Simplified due diligence\
+**B.** Nested correspondent banking\
+**C.** Financial inclusion\
 **D.** A risk-based approach
 :::
 
@@ -296,8 +296,8 @@ Quatre chapitres en un seul dossier. En vrai aussi, c'est ainsi que cela se pré
 ::: exam-answer
 **Question 12, answer A** *(A6)*. On évite le risque en bloc au lieu de le gérer.
 
-**B** : On regarderait mieux, on ne fermerait pas les yeux.\
-**C** : Il s'agirait d'alléger, pas d'exclure.\
+**B** : Ce sont des banques cachées derrière la banque cliente.\
+**C** : C'est l'inverse : ouvrir l'accès aux services financiers.\
 **D** : Elle suppose un examen au cas par cas.
 :::
 

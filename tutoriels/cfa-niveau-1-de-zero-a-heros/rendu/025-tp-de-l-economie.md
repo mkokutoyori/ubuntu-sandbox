@@ -166,7 +166,7 @@ En attendant, voici **douze questions**, à faire en **18 minutes**. Les règles
 :::
 
 ::: exam-answer
-**Question 10, réponse A** *(M6)*. La rente du quota part à l'étranger au lieu d'aller à l'État.
+**Question 10, réponse A** *(M6)*. Le gain dû à la hausse du prix part à l'étranger au lieu d'aller à l'État.
 
 **B** : Le prix est le même, mais la recette ne va pas au même endroit.\
 **C** : La perte sèche existe dans les deux cas.

@@ -151,7 +151,7 @@ Vous cherchez le prix d'une obligation notée BBB, de 4 ans, au coupon de 5 %. V
 **Question 2, réponse C** *(O5)*. On cherche le taux qui égalise le prix et les flux : PV = −110, PMT = 8, FV = 100, N = 10, puis I/Y. Le prix dépasse 100, donc le rendement est sous le coupon.
 
 **A** : C'est le taux du coupon.\
-**B** : C'est le rendement courant : il oublie la perte de 10 à l'échéance.
+**B** : On a seulement divisé le coupon par le prix, en oubliant la perte de 10 à l'échéance.
 :::
 
 ::: exam-answer

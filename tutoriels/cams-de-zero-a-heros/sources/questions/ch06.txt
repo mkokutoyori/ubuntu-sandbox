@@ -1,8 +1,8 @@
 # A4
 A corporate customer asks the bank to resend a rejected payment after replacing the name of a shipping company with "our logistics partner". What is this practice called?
 + Stripping | On efface de l'instruction ce qui aurait déclenché le filtre des sanctions.
-- Straight-through processing | C'est le traitement automatique normal d'un paiement complet.
-- Netting between corporate affiliates | La compensation solde des dettes réciproques.
+- Diversion through a third country | Le détournement fait passer la marchandise par un pays tiers ; ici, on modifie le message.
+- Voluntary self-disclosure | C'est avouer soi-même une violation à l'autorité, donc l'inverse.
 - Ship-to-ship transfer | C'est le transbordement d'une cargaison en mer.
 
 # A4

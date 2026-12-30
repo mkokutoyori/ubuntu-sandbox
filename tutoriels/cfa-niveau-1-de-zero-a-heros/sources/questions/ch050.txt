@@ -6,7 +6,7 @@ Une entreprise a 50 millions d'actions à 12 euros, 200 M€ de dette, 30 M€ d
 
 # A5
 Pour quelle entreprise l'approche par les actifs convient-elle le mieux ?
-+ Une société foncière en cours de liquidation | Ses actifs ont des prix de marché observables.
++ Une société qui possède des immeubles et que l'on ferme pour les vendre | Ses actifs ont des prix de marché observables.
 - Un éditeur de logiciels en forte croissance | Sa valeur tient à des incorporels absents du bilan.
 - Une agence de conseil | Son principal actif, ses équipes, n'est pas au bilan.
 

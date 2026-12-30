@@ -1,6 +1,6 @@
 # E1
 Il vous reste deux minutes et cinq questions sans réponse dans la première séance. Que faire ?
-+ Cocher une réponse à chacune des cinq. | Une mauvaise réponse ne coûte rien : l'espérance est de 5 × 1/3, soit presque deux points.
++ Cocher une réponse à chacune des cinq. | Une mauvaise réponse ne coûte rien : avec une chance sur trois à chaque fois, on gagne en moyenne 5 × 1/3, soit presque deux points.
 - Traiter une seule question à fond et laisser les autres vides. | On renonce à des points gratuits : une case vide vaut toujours zéro.
 - Les laisser pour la seconde séance. | Les deux séances sont séparées : on ne revient pas sur la première.
 

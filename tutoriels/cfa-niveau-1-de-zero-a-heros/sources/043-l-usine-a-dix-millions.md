@@ -106,7 +106,7 @@ Le calcul suppose que l'on décide aujourd'hui et que l'on n'y touche plus penda
 Merisier peut disposer de quatre libertés de ce genre :
 
 - **attendre.** Si elle peut acheter le terrain et construire l'an prochain, elle saura d'ici là si les clients aiment son prototype. C'est l'option de **calendrier** (*timing*) ;
-- **changer la taille.** Elle ajoute une ligne en cas de succès, ferme l'usine en cas d'échec. C'est l'option de **taille** (*sizing*) ;
+- **changer la taille.** Elle ajoute une ligne en cas de succès : c'est une option de **croissance** (*growth option*). Elle ferme ou revend l'usine en cas d'échec : c'est une option d'**abandon** (*abandonment option*). Toutes deux sont des options de **taille** (*sizing*) ;
 - **changer la façon de faire.** Elle peut augmenter ses prix ou faire travailler une seconde équipe quand la demande est forte. C'est l'option de **flexibilité** ;
 - **ne lancer le projet que si un prix monte.** Ce cas concerne surtout les mines : un gisement ne vaut rien au cours actuel du métal, mais il deviendra rentable si le cours double. Tout le projet est une option. On parle d'option **fondamentale** (*fundamental*).
 

@@ -89,7 +89,7 @@ Au-dessus, il existe deux versions. Prenons 100 millions investis, qui deviennen
 **Question 3.** Un investisseur institutionnel participe directement à une acquisition, aux côtés d'un fonds dont il est déjà client. Comment s'appelle cette méthode ?
 
 **A.** Un co-investissement\
-**B.** Un fonds de fonds\
+**B.** Un simple engagement dans le fonds\
 **C.** Un investissement direct pur
 :::
 
@@ -110,7 +110,7 @@ Au-dessus, il existe deux versions. Prenons 100 millions investis, qui deviennen
 ::: exam-answer
 **Question 3, réponse A** *(L1)*. Il réduit les frais et apprend le métier.
 
-**B** : Il regroupe des parts de plusieurs fonds.\
+**B** : Il laisserait le gérant choisir seul, et ne porterait pas sur une opération précise.\
 **C** : Il se ferait sans le fonds.
 :::
 

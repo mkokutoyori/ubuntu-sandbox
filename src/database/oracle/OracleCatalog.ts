@@ -112,6 +112,14 @@ export interface EnumeratedObject {
   namespace: number; oracleMaintained: 'Y' | 'N'; editionable?: boolean;
 }
 
+interface SuppliedObjects {
+  readonly created: number;
+  readonly described: ReadonlyMap<string, CatalogViewEntry>;
+  readonly names: object;
+  readonly objects: readonly EnumeratedObject[];
+  readonly ids: ReadonlySet<number>;
+}
+
 /** Audit trail entry shape */
 /**
  * One materialized view. The container table (rows) lives in storage
@@ -2194,38 +2202,48 @@ export class OracleCatalog extends BaseCatalog {
     else if (verb === 'ALTER' || verb === 'TRUNCATE') this.objectTimesOf(type, owner, name).lastDdl = now;
   }
 
-  enumerateObjects(): EnumeratedObject[] {
-    const SYS_SCHEMAS = new Set(['SYS', 'SYSTEM', 'XDB', 'OUTLN', 'WMSYS', 'CTXSYS', 'MDSYS', 'ORDSYS', 'DBSNMP']);
-    const ts = (d: Date) => d.toISOString().replace('T', ':').slice(0, 19);
-    const seenIds = new Set<number>();
-    const allocId = (seed: number) => { let v = seed; while (seenIds.has(v)) v++; seenIds.add(v); return v; };
-    const out: ReturnType<typeof this.enumerateObjects> = [];
-    let nextId = 1000;
-    let nextPlanTableId = PLAN_TABLE_OBJECT_ID;
+  private suppliedObjectsCache: SuppliedObjects | null = null;
 
-    // Built-in catalog views — SYS-owned, marked ORACLE_MAINTAINED.
-    // Use the instance's runtime startedAt as the creation timestamp so
-    // it matches V$INSTANCE.STARTUP_TIME on a real database.
-    const builtinCreated = this.instance.createdAt;
-    const builtinTimestamp = ts(builtinCreated);
-    const described = [...this.mergedCatalogViews().keys()];
-    let nextSuppliedId = FIRST_SUPPLIED_ID;
-    const firstIds = new Map(described.map((name, index) => [name, FIRST_DESCRIBED_VIEW_ID + index]));
-    const supply = (owner: string, name: string, type: string, objectId: number): void => {
-      out.push({
-        owner, name, subobject: null,
-        objectId: allocId(objectId), dataObjectId: null,
-        type, created: builtinCreated, lastDdl: builtinCreated,
-        timestamp: builtinTimestamp, status: 'VALID',
+  private suppliedObjects(): SuppliedObjects {
+    const created = this.instance.createdAt;
+    const described = this.mergedCatalogViews();
+    const names = this.suppliedNames();
+    const known = this.suppliedObjectsCache;
+    if (known !== null && known.created === created.getTime() && known.described === described && known.names === names) return known;
+    const timestamp = created.toISOString().replace('T', ':').slice(0, 19);
+    const objects: EnumeratedObject[] = [];
+    const ids = new Set<number>();
+    const supply = (owner: string, name: string, type: string, wantedId: number): void => {
+      let objectId = wantedId;
+      while (ids.has(objectId)) objectId++;
+      ids.add(objectId);
+      objects.push({
+        owner, name, subobject: null, objectId, dataObjectId: null,
+        type, created, lastDdl: created, timestamp, status: 'VALID',
         temporary: 'N', generated: 'N', secondary: 'N',
         namespace: 1, oracleMaintained: 'Y', editionable: false,
       });
     };
-    for (const queried of this.suppliedViewNames()) {
+    const firstIds = new Map([...described.keys()].map((name, index) => [name, FIRST_DESCRIBED_VIEW_ID + index]));
+    let nextSuppliedId = FIRST_SUPPLIED_ID;
+    for (const queried of names.views) {
       const object = suppliedObject(queried);
       if (object !== null) supply(object.owner, object.name, object.type, firstIds.get(queried) ?? nextSuppliedId++);
     }
-    for (const synonym of this.suppliedSynonyms()) supply('PUBLIC', synonym.name, 'SYNONYM', nextSuppliedId++);
+    for (const synonym of names.synonyms) supply('PUBLIC', synonym.name, 'SYNONYM', nextSuppliedId++);
+    this.suppliedObjectsCache = { created: created.getTime(), described, names, objects, ids };
+    return this.suppliedObjectsCache;
+  }
+
+  enumerateObjects(): EnumeratedObject[] {
+    const SYS_SCHEMAS = new Set(['SYS', 'SYSTEM', 'XDB', 'OUTLN', 'WMSYS', 'CTXSYS', 'MDSYS', 'ORDSYS', 'DBSNMP']);
+    const ts = (d: Date) => d.toISOString().replace('T', ':').slice(0, 19);
+    const supplied = this.suppliedObjects();
+    const seenIds = new Set<number>();
+    const allocId = (seed: number) => { let v = seed; while (seenIds.has(v) || supplied.ids.has(v)) v++; seenIds.add(v); return v; };
+    const out: EnumeratedObject[] = [...supplied.objects];
+    let nextId = 1000;
+    let nextPlanTableId = PLAN_TABLE_OBJECT_ID;
 
     // Tables.
     for (const t of this.storage.getAllTables()) {

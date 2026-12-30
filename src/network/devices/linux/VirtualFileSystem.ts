@@ -15,6 +15,7 @@ import type { FileCapabilitySet } from './security/FileCapabilities';
 import { UFW_PACKAGE_FILES } from './netfilter/UfwPackageFiles';
 import { UFW_RULES_FILES, UFW_SHARED_RULES_DIRECTORY } from './netfilter/UfwInit';
 import { compactBytes } from '@/network/core/nulRuns';
+import { inPages, type PagedBytes } from '@/network/core/PagedBytes';
 import { appendContent, bytesHeldBy, bytesOnDemand, holdsBytes, deferContent, firstLineOf, forgetDeferral, holdBytes, holdPackedText, holdText, readPackedAhead, type BytesOnDemand, type ContentHolder, type PackedText, type TextOnDemand } from '@/network/core/DeferredContent';
 import { UBUNTU_2204_SSH_CONFIG } from '@/network/protocols/ssh/client/UbuntuSshClientConfigFile';
 import { bytesToFileText, concatBytes, fileTextByteLength, fileTextToBytes, joinFileText } from '@/crypto/encoding';
@@ -298,6 +299,7 @@ const STANDARD_DESCRIPTORS = ['stdin', 'stdout', 'stderr'] as const;
 const NO_ENTRIES = sharedEmptyMap<string, number>('only a directory holds entries');
 
 const PROCESS_TREE = '/proc';
+const KERNEL_PARAMETERS = '/proc/sys/';
 
 const PATH_COMPONENTS = new PathMemory<readonly string[]>((path) => Object.freeze(path.split('/').filter(Boolean)));
 
@@ -324,6 +326,8 @@ const PLACES = new PathMemory<PlaceOfPath | null>((path) => {
   const parts = pathComponents(path);
   return parts.length === 0 ? null : { directory: `/${parts.slice(0, -1).join('/')}`, name: parts[parts.length - 1] };
 });
+
+const namesAKernelParameter = (path: string): boolean => path.startsWith(KERNEL_PARAMETERS) && !path.includes('/..');
 
 export const namesADirectory = (path: string): boolean => /\/\.?$/.test(path);
 
@@ -1356,7 +1360,7 @@ export class VirtualFileSystem {
     const remote = this.remoteFor(path);
     if (remote) return this.remoteInode(remote, path);
 
-    if (path.startsWith(PROCESS_TREE)) this.refreshProcesses?.();
+    if (path.startsWith(PROCESS_TREE) && !namesAKernelParameter(path)) this.refreshProcesses?.();
     if (maxDepth === FULL_LINK_DEPTH && this.hasNoRemoteMount()) {
       const place = PLACES.of(path);
       const directory = place === null ? undefined : this.reachedDirectories.get(place.directory);
@@ -1422,6 +1426,7 @@ export class VirtualFileSystem {
   }
 
   private readonly reachedDirectories = new Map<string, INode>();
+  private readonly directoriesWithoutSymlink = new Map<string, INode>();
 
   private hasNoRemoteMount(): boolean {
     return this.remoteMountPort === null || this.remoteMountPort.mountCount === 0;
@@ -1437,7 +1442,9 @@ export class VirtualFileSystem {
   }
 
   private treeRearranged(inode?: INode): void {
-    if (inode === undefined || inode.type === 'directory' || inode.type === 'symlink') this.reachedDirectories.clear();
+    if (inode !== undefined && inode.type !== 'directory' && inode.type !== 'symlink') return;
+    this.reachedDirectories.clear();
+    this.directoriesWithoutSymlink.clear();
   }
 
   /**
@@ -1769,10 +1776,18 @@ export class VirtualFileSystem {
     if (inode?.type === 'blockdev') return fileTextToBytes(inode.content).slice(offset, offset + count);
     if (inode?.type !== 'file') return null;
     if (inode.generator) return fileTextToBytes(inode.generator()).slice(offset, offset + count);
-    const held = bytesHeldBy(inode) ?? this.backedInBytes.get(inode)?.read();
+    const held = (bytesHeldBy(inode) ?? this.backedInBytes.get(inode))?.read();
     if (held !== undefined) return held.slice(offset, offset + count);
     if (inode.content.length === inode.size) return fileTextToBytes(inode.content.slice(offset, offset + count));
     return this.withOverwrites(path, offset, fileTextToBytes(inode.content).slice(offset, offset + count));
+  }
+
+  readPages(path: string): PagedBytes | null {
+    const inode = this.remoteFor(path) ? null : this.resolveInode(path);
+    const held = inode?.type === 'file' && inode.generator === undefined ? bytesHeldBy(inode) : undefined;
+    if (held !== undefined) return held.pages();
+    const bytes = this.readBytesAt(path, 0, Infinity);
+    return bytes === null ? null : inPages(bytes);
   }
 
   writeBytesAt(path: string, offset: number, bytes: Uint8Array, uid: number, gid: number, umask: number): boolean {
@@ -1838,8 +1853,29 @@ export class VirtualFileSystem {
   }
 
   protectedSymlinkRefuses(path: string, uid: number, followFinal = true): boolean {
+    if (this.crossesNoSymlink(path)) return false;
     if (this.readFile('/proc/sys/fs/protected_symlinks')?.trim() !== '1') return false;
     return this.symlinkWalkRefuses(path, uid, followFinal, 20);
+  }
+
+  private crossesNoSymlink(path: string): boolean {
+    const place = this.hasNoRemoteMount() ? PLACES.of(path) : null;
+    if (place === null) return false;
+    const directory = this.directoriesWithoutSymlink.get(place.directory) ?? this.directoryWithoutSymlink(place.directory);
+    if (directory === null) return false;
+    const child = this.inodes.get(directory.children.get(place.name) ?? 0);
+    return child?.type !== 'symlink';
+  }
+
+  private directoryWithoutSymlink(path: string): INode | null {
+    let reached = this.inodes.get(1)!;
+    for (const part of pathComponents(path)) {
+      const child = this.inodes.get(reached.children.get(part) ?? 0);
+      if (child?.type !== 'directory') return null;
+      reached = child;
+    }
+    this.directoriesWithoutSymlink.set(path, reached);
+    return reached;
   }
 
   private symlinkWalkRefuses(path: string, uid: number, followFinal: boolean, depth: number): boolean {
@@ -2284,7 +2320,7 @@ export class VirtualFileSystem {
 
   /** Stable lookup key for the listener map; collapses `/a//b` → `/a/b`. */
   private canonicalKey(path: string): string {
-    return path.replace(/\/+/g, '/').replace(/\/$/, '') || '/';
+    return path.includes('//') || path.endsWith('/') ? path.replace(/\/+/g, '/').replace(/\/$/, '') || '/' : path || '/';
   }
 
   deleteFile(path: string): boolean {

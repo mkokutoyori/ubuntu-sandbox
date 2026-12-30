@@ -145,7 +145,7 @@ Vous en avez huit sur huit ? Allez-y.
 **Question 16.** A bank uses information gathered for AML purposes to target customers with investment offers. Which principle is breached?
 
 **A.** Purpose limitation\
-**B.** Dual control\
+**B.** Storage limitation\
 **C.** Safe harbor\
 **D.** Tipping off
 :::
@@ -277,7 +277,7 @@ Vous en avez huit sur huit ? Allez-y.
 ::: exam-answer
 **Question 16, answer A** *(B7)*. Des données collectées pour une finalité ne servent pas à une autre, incompatible.
 
-**B** : C'est la validation par deux personnes.\
+**B** : Elle porte sur la durée de conservation, pas sur l'usage.\
 **C** : C'est la protection de celui qui déclare de bonne foi.\
 **D** : Personne n'a été prévenu d'un soupçon.
 :::

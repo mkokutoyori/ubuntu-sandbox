@@ -1,5 +1,6 @@
 import { JournalFile, JournalFileSet, JournalFull, type FileIdentity, type SeqnumCounter } from './JournalFileSet';
 import { REGULAR_FORMAT, type JournalFormat } from './format/JournalLayout';
+import type { PagedBytes } from '@/network/core/PagedBytes';
 import type { SealKey } from './seal/SealChain';
 import { resolveJournalMetrics, type ResolvedMetrics } from './JournalMetrics';
 import { planVacuum, type VacuumCandidate, type VacuumLimits } from './JournalVacuum';
@@ -57,7 +58,7 @@ const JOURNAL_NAME = /^(system|user-(\d+))(?:@[^.]*)?\.journal$/;
 
 export interface JournalOnDisk {
   readonly path: string;
-  readonly bytes: Uint8Array;
+  readonly bytes: PagedBytes;
 }
 
 const baseName = (path: string): string => path.slice(path.lastIndexOf('/') + 1);
@@ -76,6 +77,7 @@ export class JournalStorage {
   private cancelRetention: (() => void) | null = null;
   private checkingRetention = false;
   private sizeSignature = '';
+  private awaitsSavedFiles = false;
   oldestFileUsec = 0;
 
   constructor(private readonly host: StorageHost, private readonly settings: () => JournaldSettings, firstSeqnum = 1) {
@@ -129,7 +131,16 @@ export class JournalStorage {
     }
   }
 
+  awaitSavedFiles(): void {
+    this.awaitsSavedFiles = true;
+  }
+
+  get savedFilesAwaited(): boolean {
+    return this.awaitsSavedFiles;
+  }
+
   adopt(onDisk: readonly JournalOnDisk[]): void {
+    this.awaitsSavedFiles = false;
     this.retired = [];
     const byUser = new Map<number, JournalFile[]>();
     for (const { path, bytes } of onDisk) {

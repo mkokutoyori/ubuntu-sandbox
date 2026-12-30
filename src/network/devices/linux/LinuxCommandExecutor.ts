@@ -2261,14 +2261,14 @@ export class LinuxCommandExecutor {
     this.utmpSync?.beginBoot(bootedAt);
   }
 
-  bootFromRestoredDisk(keptRunning: ReadonlySet<string>, restoreLogs?: () => void): void {
+  bootFromRestoredDisk(keptRunning: ReadonlySet<string>, restoreLogs?: () => void, settledLogs: readonly string[] = []): void {
     this.setUpMachineId();
     this.serviceJournal?.dispose();
     this.serviceJournal = null;
     this.serviceMgr.bootUnitsThatWereRunning(keptRunning, () => {
       if (restoreLogs === undefined) {
         this.lifecycle.startedEarlier(USERSPACE_READY_MS);
-        this.logMgr.recordNewBoot();
+        this.logMgr.recordNewBoot(undefined, settledLogs);
       }
       else this.recordBootAfterSavedOnes(restoreLogs);
       this.portActivityLog?.announceLinksAtBoot(this.hardware.adapters.map((adapter) => adapter.name).filter((name) => this.linkState(name)?.carrier === true));
@@ -6985,7 +6985,7 @@ export class LinuxCommandExecutor {
     };
   }
 
-  private shippedFiles: ReadonlyMap<string, ShippedFile> = new Map();
+  shippedFiles: ReadonlyMap<string, ShippedFile> = new Map();
 
   recordShippedFiles(): void {
     this.shippedFiles = captureShippedFiles(this.vfs);
@@ -8089,7 +8089,6 @@ export class LinuxCommandExecutor {
 
   withProcessIdentity<T>(pid: number, fn: () => T): T {
     this.bashPids.push(pid);
-    if (!this.materializedProcPids.has(pid)) this.syncProcPids();
     try {
       return fn();
     } finally {
@@ -13834,7 +13833,7 @@ export class LinuxCommandExecutor {
       return { name, section: '1', synopsis: name, summary: name, body: manualBodyFromHelp(documented.help) };
     },
     commandNames: () => this.registeredCommandNames(),
-    linkedManuals: () => manualsBehindLinks(this.vfs),
+    linkedManuals: (isAsked) => manualsBehindLinks(this.vfs, isAsked),
   });
 
   hasManualPage(page: string): boolean {

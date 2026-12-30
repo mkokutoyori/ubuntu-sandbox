@@ -66,8 +66,8 @@ Clémence demande le contrat de revente et l'identité de l'utilisateur final. L
 ::: exam-question
 **Question 1.** A corporate customer asks the bank to resend a rejected payment after replacing the name of a shipping company with "our logistics partner". What is this practice called?
 
-**A.** Netting between corporate affiliates\
-**B.** Straight-through processing\
+**A.** Voluntary self-disclosure\
+**B.** Diversion through a third country\
 **C.** Stripping\
 **D.** Ship-to-ship transfer
 :::
@@ -84,8 +84,8 @@ Clémence demande le contrat de revente et l'identité de l'utilisateur final. L
 ::: exam-answer
 **Question 1, answer C** *(A4)*. On efface de l'instruction ce qui aurait déclenché le filtre des sanctions.
 
-**A** : La compensation solde des dettes réciproques.\
-**B** : C'est le traitement automatique normal d'un paiement complet.\
+**A** : C'est avouer soi-même une violation à l'autorité, donc l'inverse.\
+**B** : Le détournement fait passer la marchandise par un pays tiers ; ici, on modifie le message.\
 **D** : C'est le transbordement d'une cargaison en mer.
 :::
 

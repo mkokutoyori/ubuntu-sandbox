@@ -46,14 +46,16 @@ Où trouve-t-on ses objectifs ? Le syllabus donne une liste que je vous conseill
 - la nature de la mission : **assurance** ou **conseil** ?
 
 ::: remember
-**Appétence** (*risk appetite*) : la quantité et le type de risque que l'organisation **accepte de prendre** pour atteindre ses objectifs. **Tolérance** (*risk tolerance*) : l'**écart acceptable** autour d'un objectif précis. « Nous acceptons un risque modéré sur nos fournisseurs » est une appétence. « Pas plus de 0,1 % de factures payées en double » est une tolérance.
+**Appétence** (*risk appetite*) : la quantité et le type de risque que l'organisation **accepte de prendre** pour atteindre ses objectifs. **Tolérance** (*risk tolerance*) : l'**écart acceptable** autour d'un objectif précis. « Nous acceptons un risque modéré sur nos fournisseurs » est une appétence. « Pas plus de 0,02 % de factures payées en double » est une tolérance.
 :::
+
+La première phrase donne une direction ; la seconde donne une limite que l'on peut mesurer. La banque règle environ 41 000 factures par an. À 0,02 %, elle tolère donc à peu près huit doublons dans l'année. Le neuvième dépasse la limite, et quelqu'un doit s'en occuper. Gardez ce chiffre en tête : il reviendra au chapitre 34.
 
 ### Le périmètre
 
 Le **périmètre** (*scope*) trace la frontière. La Norme 13.3 cite les activités, les lieux, les processus, les systèmes, la **période** couverte. Il doit être **suffisant** pour atteindre les objectifs.
 
-Le nôtre : *le processus d'achat, de la demande au paiement, au siège et dans six agences, du 1ᵉʳ janvier au 31 décembre ; sont exclus les achats immobiliers.*
+Le nôtre : *le processus d'achat, de la demande au paiement, du 1ᵉʳ janvier au 31 décembre ; les paiements du siège et des vingt-quatre agences seront analysés à partir des données, et six agences seront visitées ; sont exclus les achats immobiliers.*
 
 Une bonne phrase de périmètre dit aussi ce qui est **exclu**. Sinon, quelqu'un croira que vous l'avez regardé.
 

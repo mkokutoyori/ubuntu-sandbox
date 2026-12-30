@@ -5,6 +5,7 @@ import type { NvList } from '../config/Ast';
 import { arrayParam, getParams, numberParam, reportUnused, stringParam, type ParamDescriptor } from '../config/Params';
 import type { ChildExit, StreamConnection } from '../engine/Host';
 import { RS_RET } from '../engine/Log';
+import { StreamOpening } from '../engine/StreamOpening';
 import type {
   ActionArguments, ActionModuleInstance, ActionProgress, ActionWorker, DirectiveRegistration, ImmediateActionWorker, ModuleContext, OutputModule, SelectorParse,
   TemplateRequest,
@@ -98,13 +99,17 @@ class MailActionWorker implements ImmediateActionWorker {
   private dialogue: SmtpDialogue | null = null;
   private connection: StreamConnection | null = null;
   private readonly abandoned: StreamConnection[] = [];
+  private readonly dial: StreamOpening;
 
-  constructor(private readonly settings: MailActionSettings, private readonly context: ModuleContext) {}
+  constructor(private readonly settings: MailActionSettings, private readonly context: ModuleContext) {
+    this.dial = new StreamOpening(() => context.host.clock.monotonicMs());
+  }
 
   tryResume(): ActionProgress {
     const { transport } = this.settings;
     if (transport.mode === 'sendmail') return sendmailUsable(transport.binary, this.context) ? 'ok' : 'suspended';
     const probe = this.connect(transport);
+    if (probe === 'wait') return 'wait';
     if (probe === null) return 'suspended';
     probe.close();
     return 'ok';
@@ -115,13 +120,14 @@ class MailActionWorker implements ImmediateActionWorker {
     return transport.mode === 'smtp' ? this.sendSmtp(transport, args) : this.sendThroughBinary(transport.binary, args);
   }
 
-  private connect(transport: { readonly server: string; readonly port: string }): StreamConnection | null {
+  private connect(transport: { readonly server: string; readonly port: string }): StreamConnection | null | 'wait' {
     const { network } = this.context.host;
     const resolution = network.resolve(transport.server);
     const port = /^\d+$/.test(transport.port) ? Number(transport.port) : network.service(transport.port, 'tcp');
     if ('error' in resolution || resolution.addresses.length === 0 || port === null || port > 65535) return null;
-    const attempt = network.connectStream(resolution.addresses[0], port, { readsReplies: true });
-    return 'errno' in attempt ? null : attempt;
+    const [address] = resolution.addresses;
+    const attempt = this.dial.advance(() => network.connectStream(address, port, { readsReplies: true }));
+    return attempt !== 'wait' && 'errno' in attempt ? null : attempt;
   }
 
   private rendered(args: ActionArguments, escapeDots: boolean): string {
@@ -135,9 +141,11 @@ class MailActionWorker implements ImmediateActionWorker {
 
   private sendSmtp(transport: { readonly server: string; readonly port: string }, args: ActionArguments): ActionProgress {
     if (this.dialogue === null) {
-      this.connection = this.connect(transport);
-      if (this.connection === null) return 'suspended';
-      this.dialogue = new SmtpDialogue(this.connection, this.steps(args));
+      const connection = this.connect(transport);
+      if (connection === 'wait') return 'wait';
+      this.connection = connection;
+      if (connection === null) return 'suspended';
+      this.dialogue = new SmtpDialogue(connection, this.steps(args));
     }
     const progress = this.dialogue.advance();
     if (progress === 'wait') return 'wait';
@@ -177,6 +185,7 @@ class MailActionWorker implements ImmediateActionWorker {
   }
 
   close(): void {
+    this.dial.abandon();
     this.connection?.close();
     for (const connection of this.abandoned) connection.close();
   }

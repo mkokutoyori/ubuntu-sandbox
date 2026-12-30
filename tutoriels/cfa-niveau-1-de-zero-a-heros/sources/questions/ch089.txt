@@ -7,7 +7,7 @@ Dans un plan de retraite à prestations définies, qui supporte le risque d'inve
 # P4
 Lequel de ces investisseurs a normalement le plus fort besoin de liquidité ?
 + Une assurance dommages | Un sinistre peut exiger de gros paiements sans prévenir.
-- La dotation d'une université | Son horizon est très long, et ses dépenses sont régulières.
+- Une université qui place son capital | Son horizon est très long, et ses dépenses sont régulières.
 - Un fonds de pension aux salariés jeunes | Les pensions à verser sont lointaines.
 
 # P4

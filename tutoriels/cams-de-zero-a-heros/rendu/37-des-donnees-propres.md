@@ -32,7 +32,7 @@ La **traçabilité des données** (*data lineage*) est la carte de ce voyage : d
 
 Ce n'est pas une question théorique. En 2024, FinCEN a reproché à TD Bank d'avoir laissé des **milliers de milliards** de dollars d'opérations par an sans surveillance adéquate : des types entiers d'opérations n'entraient pas dans l'outil. Personne n'avait menti. Personne n'avait vérifié la carte.
 
-Le contrôle le plus rentable du métier tient donc en une ligne : compter les opérations au départ, compter à l'arrivée, et **comparer**.
+Le contrôle le plus rentable du métier tient donc en une ligne : compter les opérations au départ, compter à l'arrivée, et **comparer**. C'est un **rapprochement** (*reconciliation*).
 
 ```python
 source = {"virements": 48210, "espèces": 6120, "cartes": 190334, "mobile": 71508}

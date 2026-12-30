@@ -127,7 +127,7 @@ Terminons par un calcul que l'examen demande volontiers. On fixe en général la
 ::: exam-question
 **Question 3.** Quel type d'indice exige le plus de rééquilibrages ?
 
-**A.** Équipondéré\
+**A.** À pondération égale\
 **B.** Pondéré par la capitalisation\
 **C.** Pondéré par les prix
 :::
@@ -142,7 +142,7 @@ Terminons par un calcul que l'examen demande volontiers. On fixe en général la
 ::: exam-answer
 **Question 2, réponse B** *(Q1)*. On compare la somme des prix avant et après : (60 + 8) ÷ (50 + 10) − 1. Le nombre de titres n'intervient pas.
 
-**A** : C'est la moyenne de +20 % et de −20 %, donc l'indice équipondéré.\
+**A** : C'est la moyenne de +20 % et de −20 %, donc l'indice à pondération égale.\
 **C** : C'est le rendement pondéré par la capitalisation.
 :::
 

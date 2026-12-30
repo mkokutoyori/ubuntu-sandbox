@@ -122,7 +122,7 @@ Au-dessus de **112 bonnes réponses** aux deux examens, arrêtez d'accumuler. Re
 
 **B** : L'ancienneté éclaire l'importance, pas l'origine.\
 **C** : On cherche une personne, pas une cause.\
-**D** : On mesure l'effet.
+**D** : Cette question mesure l'effet du problème, pas son origine.
 :::
 
 ::: exam-answer
@@ -200,7 +200,7 @@ Au-dessus de **112 bonnes réponses** aux deux examens, arrêtez d'accumuler. Re
 ::: exam-answer
 **Question 18, réponse D** *(A6, Norme 8.4)*. Les relations passées, présentes ou futures peuvent atteindre l'indépendance de l'évaluateur.
 
-**A** : Il n'y a aucun lien.\
+**A** : Le titre dépend de l'examen réussi et de la formation continue, pas des missions acceptées.\
 **B** : L'atteinte ne dépend pas du prix.\
 **C** : Cette connaissance vient d'une relation qui l'engage.
 :::
@@ -246,7 +246,7 @@ Au-dessus de **112 bonnes réponses** aux deux examens, arrêtez d'accumuler. Re
 :::
 
 ::: exam-answer
-**Question 24, réponse C** *(C3)*. (90 000 + 30 000) ÷ (40 − 25).
+**Question 24, réponse C** *(C3)*. Les ventes doivent couvrir les coûts fixes et le bénéfice visé, soit 90 000 + 30 000 = 120 000. Chaque unité y contribue pour 40 − 25 = 15, et 120 000 ÷ 15 = 8 000.
 
 **A** : Ce calcul divise par le prix de vente entier.\
 **B** : Ce calcul ne couvre que le bénéfice visé.\
@@ -336,7 +336,7 @@ Au-dessus de **112 bonnes réponses** aux deux examens, arrêtez d'accumuler. Re
 ::: exam-answer
 **Question 35, réponse A** *(C3)*. Un volume anormal de retours en janvier trahit les ventes fictives de décembre.
 
-**B** : Aucun lien avec les ventes.\
+**B** : Les immobilisations sont les biens que l'entreprise garde ; les ventes n'y apparaissent pas.\
 **C** : Il pourrait révéler la motivation, pas les ventes fictives.\
 **D** : Elles sont arithmétiquement exactes.
 :::
@@ -473,7 +473,7 @@ Au-dessus de **112 bonnes réponses** aux deux examens, arrêtez d'accumuler. Re
 **Question 52, réponse C** *(D3)*. L'automatisation doit être revue quand les critères changent ; ses résultats sont devenus trompeurs.
 
 **A** : L'énoncé ne le suggère pas.\
-**B** : Un point secondaire.\
+**B** : Le coût de fonctionnement est secondaire : le problème est que le résultat du test n'a plus de sens.\
 **D** : Il exécute un test, sans rien décider.
 :::
 
@@ -482,7 +482,7 @@ Au-dessus de **112 bonnes réponses** aux deux examens, arrêtez d'accumuler. Re
 
 **A** : C'est une partie de la définition seulement.\
 **B** : Ses attentes comptent dans l'évaluation de la performance.\
-**D** : Rien ne permet de l'affirmer.
+**D** : Une conformité parfaite montre au contraire que les Normes s'appliquent ici ; c'est le choix des sujets qui est en cause.
 :::
 
 ::: exam-answer
@@ -528,7 +528,7 @@ Au-dessus de **112 bonnes réponses** aux deux examens, arrêtez d'accumuler. Re
 ::: exam-answer
 **Question 59, réponse C** *(B2, Norme 10.2)*. L'enrichissement et la variété répondent au manque d'intérêt et de perspectives.
 
-**A** : On traite la conséquence.\
+**A** : Un préavis plus long laisse du temps pour la remplacer, mais il ne change rien à l'ennui qui la fait partir.\
 **B** : Le confort ne répond pas à la cause.\
 **D** : Elle encouragerait exactement ce qui la lasse.
 :::
@@ -610,7 +610,7 @@ Au-dessus de **112 bonnes réponses** aux deux examens, arrêtez d'accumuler. Re
 
 **B** : Une communication finale est due, avec la limitation.\
 **C** : On affirmerait plus que ce que l'on sait.\
-**D** : Rien ne la soutient.
+**D** : Aucun écart important n'a été trouvé : une conclusion défavorable ne reposerait sur aucune preuve.
 :::
 
 ::: exam-answer
@@ -664,7 +664,7 @@ Au-dessus de **112 bonnes réponses** aux deux examens, arrêtez d'accumuler. Re
 ::: exam-answer
 **Question 76, réponse A** *(D9, Norme 12.3)*. Les Normes demandent que la supervision laisse une trace conservée.
 
-**B** : Aucun lien.\
+**B** : Un service audité peut être satisfait d'une mission que personne n'a relue.\
 **C** : Une déclaration, sans trace.\
 **D** : Un nom ne prouve pas une action.
 :::
@@ -778,7 +778,7 @@ Au-dessus de **112 bonnes réponses** aux deux examens, arrêtez d'accumuler. Re
 
 **A** : Il sélectionne des opérations ; quelqu'un doit les examiner.\
 **C** : Elle les détecte après coup.\
-**D** : Elle ne l'est pas.
+**D** : Les Normes n'imposent ni n'interdisent aucune technique d'extraction.
 :::
 
 ::: exam-answer
@@ -834,7 +834,7 @@ Au-dessus de **112 bonnes réponses** aux deux examens, arrêtez d'accumuler. Re
 
 **B** : On adapterait les faits au calendrier.\
 **C** : Six semaines perdues pour un sujet urgent.\
-**D** : Il serait incomplet.
+**D** : Un rapport sans conclusion ni autres constats serait incomplet, et pourrait induire le lecteur en erreur.
 :::
 
 ::: exam-answer
@@ -864,7 +864,7 @@ Au-dessus de **112 bonnes réponses** aux deux examens, arrêtez d'accumuler. Re
 ::: exam-answer
 **Question 101, réponse C** *(B3, Norme 9.2)*. La stratégie comprend une vision, des objectifs stratégiques et des initiatives qui les servent.
 
-**A** : On aggraverait le défaut.\
+**A** : Le Conseil reproche l'absence de fil conducteur : allonger la liste aggraverait ce défaut.\
 **B** : Utile, sans créer un fil conducteur.\
 **D** : Le détail n'apporte pas de sens.
 :::
@@ -1000,7 +1000,7 @@ Au-dessus de **112 bonnes réponses** aux deux examens, arrêtez d'accumuler. Re
 ::: exam-answer
 **Question 118, réponse D** *(E4, Norme 11.3)*. La diffusion vise ceux qui peuvent agir ou surveiller, en protégeant la confidentialité.
 
-**A** : Ce n'est pas exact.\
+**A** : La valeur d'un rapport ne dépend pas du nombre de copies ; la diffusion est limitée pour protéger l'information.\
 **B** : Ce n'est pas un motif de restriction.\
 **C** : Aucun nombre n'est fixé.
 :::
@@ -1048,7 +1048,7 @@ Au-dessus de **112 bonnes réponses** aux deux examens, arrêtez d'accumuler. Re
 ::: exam-answer
 **Question 124, réponse B** *(D5)*. Des groupes homogènes réduisent la dispersion, donc la taille requise.
 
-**A** : L'échantillon grossirait.\
+**A** : Vouloir plus de certitude demande d'examiner plus d'articles : l'échantillon grossirait.\
 **C** : Ce n'est pas une estimation.\
 **D** : Cet ordre n'a pas de lien avec la valeur.
 :::
@@ -1066,15 +1066,15 @@ Au-dessus de **112 bonnes réponses** aux deux examens, arrêtez d'accumuler. Re
 
 **A** : Il arriverait toujours trop tard.\
 **C** : Il deviendrait partie à la décision.\
-**D** : Il n'a pas ce pouvoir.
+**D** : L'audit interne n'a pas le pouvoir d'arrêter une activité : c'est une décision de gestion.
 :::
 
 ::: exam-answer
 **Question 127, réponse A** *(D5)*. Être meilleur que la moyenne ne dit pas si l'on respecte sa propre tolérance.
 
-**B** : Aucun lien.\
+**B** : Un taux d'erreur bas peut venir d'un bon contrôle ou d'erreurs non détectées ; il ne prouve aucune intention de tromper.\
 **C** : Elle est utile, si elle est bien interprétée.\
-**D** : Cela n'a pas de sens.
+**D** : L'entreprise ne peut pas modifier le taux des autres : une comparaison sert à se situer.
 :::
 
 ::: exam-answer
@@ -1137,7 +1137,7 @@ Au-dessus de **112 bonnes réponses** aux deux examens, arrêtez d'accumuler. Re
 **Question 135, réponse B** *(D9, Norme 12.3)*. La qualité est assurée et la compétence se construit.
 
 **A** : La qualité n'est pas assurée.\
-**C** : Ni soutien ni transmission.\
+**C** : La débutante serait seule face à sa moitié, sans aide et sans rien apprendre de l'expert.\
 **D** : L'équipe ne progresse pas, et le délai souffre.
 :::
 
@@ -1152,7 +1152,7 @@ Au-dessus de **112 bonnes réponses** aux deux examens, arrêtez d'accumuler. Re
 ::: exam-answer
 **Question 137, réponse B** *(E5)*. Il a joué son rôle, mais tout repose désormais sur lui.
 
-**A** : C'en est un.\
+**A** : Un contrôle compensatoire est un vrai contrôle : on évalue son effet comme celui des autres.\
 **C** : Un risque subsiste toujours.\
 **D** : On ignorerait l'effet du second contrôle.
 :::
@@ -1194,7 +1194,7 @@ Au-dessus de **112 bonnes réponses** aux deux examens, arrêtez d'accumuler. Re
 
 **A** : Elles ne l'interdisent pas.\
 **B** : Une réunion à distance reste possible.\
-**D** : Il disparaît.
+**D** : C'est le contraire : une mission à distance supprime les déplacements.
 :::
 
 ::: exam-answer
@@ -1226,7 +1226,7 @@ Au-dessus de **112 bonnes réponses** aux deux examens, arrêtez d'accumuler. Re
 
 **B** : La mission ne dépend pas de cette réunion.\
 **C** : Une personne pourrait bloquer la communication.\
-**D** : Ce serait inexact.
+**D** : Elle n'a pas donné son avis : écrire qu'elle est d'accord serait inexact.
 :::
 
 ::: exam-answer
@@ -1249,7 +1249,7 @@ Au-dessus de **112 bonnes réponses** aux deux examens, arrêtez d'accumuler. Re
 **Question 149, réponse D** *(D6, Norme 14.3)*. Il faut chercher pourquoi personne n'avait prévu ce contrôle.
 
 **A** : Ce n'est pas le défaut du raisonnement.\
-**B** : On traite un processus.\
+**B** : Un constat décrit un processus. Nommer une personne n'expliquerait pas pourquoi le contrôle n'existait pas.\
 **C** : L'effet serait la conséquence pour l'organisation.
 :::
 

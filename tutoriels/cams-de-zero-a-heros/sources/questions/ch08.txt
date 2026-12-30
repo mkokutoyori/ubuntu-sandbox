@@ -3,7 +3,7 @@ A correspondent bank discovers that three small foreign banks have been sending 
 + Nested correspondent banking | Des banques en aval utilisent l'accès de la cliente, à l'insu de la correspondante.
 - A payable-through account opened for retail customers | Là, ce sont les clients de la banque cliente qui utilisent directement le compte.
 - A concentration account used for internal settlement | C'est un compte interne de regroupement.
-- Reliance on third parties for customer due diligence | Il s'agit de déléguer la vigilance, pas de partager un accès.
+- A relationship with a shell bank | Rien ne dit que ces petites banques soient fictives, sans bureaux ni surveillance.
 
 # A6
 Which TWO steps does FATF Recommendation 13 require before a cross-border correspondent relationship starts? (Choose two.)

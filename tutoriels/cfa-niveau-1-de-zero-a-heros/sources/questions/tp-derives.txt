@@ -11,7 +11,7 @@ Un investisseur vend un put de prix d'exercice 40 pour 3. À l'échéance, l'act
 - 4 | C'est le profit de l'acheteur.
 
 # D1
-Quel est l'effet principal d'une contrepartie centrale ?
+Quel est l'effet principal d'une chambre de compensation ?
 + Elle remplace le risque de contrepartie bilatéral, mais concentre le risque sur elle-même. | Elle devient un point névralgique du système.
 - Elle supprime tout risque de marché. | Les gains et les pertes sur le prix demeurent.
 - Elle permet des contrats entièrement sur mesure. | La compensation demande au contraire de la standardisation.

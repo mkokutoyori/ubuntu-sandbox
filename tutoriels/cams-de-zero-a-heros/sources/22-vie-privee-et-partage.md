@@ -22,7 +22,7 @@ Mettez-vous une minute à la place du client. La banque connaît son salaire, se
 Un client demande la copie de toutes ses données. Dois-je lui donner la déclaration de soupçon ?
 :::
 
-**Non.** Le droit d'accès s'arrête là où commence l'interdiction de prévenir le client. On répond sans révéler l'existence du dossier, avec l'aide du délégué à la protection des données.
+**Non.** Le droit d'accès s'arrête là où commence l'interdiction de prévenir le client (*tipping off*, chapitre 31). On répond sans révéler l'existence du dossier, avec l'aide du délégué à la protection des données.
 
 ### Ce qui est protégé par-dessus tout
 

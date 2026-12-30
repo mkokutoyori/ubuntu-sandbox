@@ -94,7 +94,7 @@ Laquelle de ces sources contient des données non structurées ?
 + Les enregistrements des appels au service client. | Un son n'a ni lignes ni colonnes : il faut le transformer avant de l'analyser.
 - La table des ventes du progiciel de gestion. | Des lignes et des colonnes : données structurées.
 - Le journal des connexions au réseau. | Des champs définis, donc structurés.
-- Le fichier des soldes de comptes clients. | Structuré également.
+- Le fichier des soldes de comptes clients. | Un fichier de soldes est fait de lignes et de colonnes : ses données sont structurées.
 
 # D4
 Dans quel ordre se déroule une analyse de données ?
@@ -133,14 +133,14 @@ Quelle est la première étape d'une procédure analytique ?
 
 # D5
 Une entreprise a un actif à court terme de 900 000, dont 500 000 de stocks, et des dettes à court terme de 400 000. Quel est son ratio de liquidité réduite ?
-+ 1,00 | (900 000 − 500 000) ÷ 400 000.
++ 1,00 | On retire les stocks : 900 000 − 500 000 = 400 000. Puis on divise par les dettes à court terme : 400 000 ÷ 400 000 = 1.
 - 2,25 | C'est le ratio de liquidité générale, stocks compris.
 - 1,25 | C'est le rapport des stocks aux dettes.
 - 0,44 | C'est le rapport inversé des dettes à l'actif.
 
 # D5
 Le coût des ventes est de 720 000 et le stock moyen de 90 000. Combien de fois le stock tourne-t-il par an ?
-+ 8 fois | 720 000 ÷ 90 000.
++ 8 fois | On divise le coût des ventes par le stock moyen : 720 000 ÷ 90 000 = 8. Le stock est renouvelé huit fois dans l'année.
 - 0,125 fois | Le rapport est inversé.
 - 45 fois | C'est à peu près le nombre de jours de stock : 365 ÷ 8.
 - 4 fois | Ce calcul double à tort le stock moyen.
@@ -162,16 +162,16 @@ Un auditeur estime la masse salariale en multipliant l'effectif moyen par le sal
 # D5
 L'auditeur veut estimer le pourcentage de dossiers de prêt sans pièce d'identité. Quelle méthode d'échantillonnage convient ?
 + L'échantillonnage par attributs. | La question porte sur un taux : la pièce est présente, ou non.
-- L'échantillonnage par variables. | Il estime un montant.
+- L'échantillonnage par variables. | Cette méthode estime un montant ; ici, on cherche la part des dossiers incomplets.
 - L'échantillonnage par unités monétaires. | Il favorise les gros montants, sans lien avec la question.
 - L'échantillonnage au jugement. | Il ne permet pas d'estimer un pourcentage avec une précision mesurée.
 
 # D5
 Toutes choses égales par ailleurs, qu'est-ce qui permet de réduire la taille d'un échantillon par attributs ?
 + Accepter un taux d'erreur tolérable plus élevé. | Plus on tolère d'erreurs, moins il faut d'éléments pour conclure.
-- Exiger un niveau de confiance plus élevé. | La taille augmente.
-- S'attendre à un taux d'erreur plus élevé. | La taille augmente également.
-- Rechercher une plus grande précision. | La taille augmente aussi.
+- Exiger un niveau de confiance plus élevé. | Vouloir plus de certitude oblige à examiner plus d'éléments : la taille augmente.
+- S'attendre à un taux d'erreur plus élevé. | Si l'on s'attend à trouver des écarts, il faut plus d'éléments pour pouvoir conclure malgré eux.
+- Rechercher une plus grande précision. | Une estimation plus précise demande plus d'observations : la taille augmente.
 
 # D6 (Norme 14.2)
 Un auditeur compare le critère et la condition, et ne trouve aucune différence. Que doit-il faire ?
@@ -184,8 +184,8 @@ Un auditeur compare le critère et la condition, et ne trouve aucune différence
 Des employés oublient souvent de verrouiller la réserve. Quelle affirmation décrit le mieux une cause racine ?
 + La serrure automatique est en panne et personne n'est chargé de la réparer. | Elle explique pourquoi l'écart se produit et indique ce qu'il faut corriger.
 - Des employés ne respectent pas la consigne affichée sur la porte de la réserve. | C'est une autre façon de décrire l'écart.
-- La réserve est restée ouverte onze fois pendant les trois derniers mois. | C'est la condition.
-- Des marchandises pourraient être volées dans la réserve pendant la nuit. | C'est l'effet.
+- La réserve est restée ouverte onze fois pendant les trois derniers mois. | C'est la condition : elle dit ce qui s'est passé, pas pourquoi.
+- Des marchandises pourraient être volées dans la réserve pendant la nuit. | C'est l'effet : elle dit ce qui pourrait arriver, pas pourquoi la réserve reste ouverte.
 
 # D6 (Norme 14.3)
 Un écart de faible montant a été commis volontairement par un cadre dirigeant. Comment apprécier son importance ?

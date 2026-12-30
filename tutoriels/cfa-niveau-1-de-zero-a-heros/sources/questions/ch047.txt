@@ -6,12 +6,12 @@ Quelle action de préférence offre le rendement attendu le plus élevé, toutes
 
 # A1
 Une action de préférence cumulative, au dividende de 4 euros, n'a rien reçu pendant deux ans. Combien faut-il lui verser cette année avant tout dividende ordinaire ?
-+ 12 euros | Les deux années d'arriérés, plus l'année en cours.
++ 12 euros | On verse les deux années en retard, plus l'année en cours.
 - 4 euros | Ce serait le cas d'une action non cumulative.
 - 8 euros | On a oublié le dividende de l'année en cours.
 
 # A2
 Un investisseur détient des certificats de dépôt non parrainés. Qui exerce le droit de vote ?
-+ La banque dépositaire | L'entreprise ne participe pas au programme.
++ La banque qui a émis les certificats | L'entreprise ne participe pas au programme.
 - L'investisseur | C'est en général le cas d'un certificat parrainé.
 - L'entreprise émettrice | Une entreprise ne vote pas à sa propre assemblée.

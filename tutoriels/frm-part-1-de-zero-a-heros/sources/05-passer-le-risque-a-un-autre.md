@@ -26,10 +26,14 @@ La compensation mérite un exemple. Avec la banque Alcyon, Tamarin a trois contr
 
 Le **contrat d'échange sur risque de défaut** (*credit default swap*, **CDS**) est le plus célèbre des dérivés de crédit.
 
-- L'**acheteur de protection** (*protection buyer*) verse une prime régulière, le **spread** du CDS ;
-- le **vendeur de protection** (*protection seller*) paie si l'**entité de référence** (*reference entity*) subit un **événement de crédit** : faillite, défaut de paiement, restructuration.
+Tamarin craint que Verrières ne rembourse pas. Elle va voir un assureur et lui propose un marché : « Chaque année, je vous verse une prime. En échange, si Verrières fait défaut, vous me remboursez ma perte. »
 
-Tamarin achète une protection sur 20 millions de Verrières SA, à 150 **points de base** par an.
+- Tamarin est l'**acheteur de protection** (*protection buyer*). Sa prime s'appelle le **spread** du CDS.
+- L'assureur est le **vendeur de protection** (*protection seller*).
+- Verrières, dont on parle sans lui demander son avis, est l'**entité de référence** (*reference entity*).
+- Le vendeur paie en cas d'**événement de crédit** (*credit event*) : faillite, défaut de paiement, restructuration de la dette.
+
+La protection porte sur 20 millions, et la prime est de 150 **points de base** par an.
 
 ::: info
 Un **point de base** (*basis point*, bp) est un centième de pour cent : 0,01 %. Cent points de base font 1 %. Toute la finance compte ainsi, parce que « le taux a monté de 1 % » est ambigu, et « de 100 points de base » ne l'est pas.
@@ -49,9 +53,16 @@ Un CDS **remplace** le risque de Verrières par le risque que **le vendeur** ne 
 
 ### Les cousins du CDS
 
-- Le **swap de rendement total** (*total return swap*, TRS). On échange **tout** le rendement d'un actif (intérêts **et** variation de prix) contre un taux variable augmenté d'une marge. Le risque de marché et le risque de crédit changent tous deux de mains, sans que l'actif bouge.
-- Le **titre lié au crédit** (*credit-linked note*, CLN). Une obligation dont le remboursement diminue si une entreprise tierce fait défaut. L'investisseur **paie d'avance** : l'acheteur de protection n'a donc plus à craindre qu'il ne paie pas.
-- Le **CDS sur panier** (*basket CDS*). Une protection sur plusieurs entreprises, par exemple sur la **première** qui tombe (*first-to-default*).
+**Tout échanger.** Tamarin possède une obligation de 10 millions. Elle signe avec un fonds : « Je te donne **tout** ce qu'elle rapporte ; tu me donnes un taux de 4 %. » Cette année, l'obligation verse 5 % d'intérêts, mais son prix baisse de 3 %.
+
+- Tamarin doit au fonds les 5 % d'intérêts ; le fonds lui doit les 3 % de baisse, plus ses 4 %.
+- Au total, Tamarin gagne 5 − 3 (son obligation), donne 5, reçoit 3 et 4 : il lui reste **4 %**, comme si l'obligation n'existait plus.
+
+C'est le **swap de rendement total** (*total return swap*, **TRS**). Le risque de crédit **et** le risque de marché ont changé de mains, sans que l'obligation bouge.
+
+**Se faire payer d'avance.** Un CDS a un défaut : si le vendeur fait faillite, adieu la protection. Alors Tamarin emprunte 10 millions à une investisseuse, avec un bon intérêt et une condition : « Si Verrières fait défaut, je te rembourse seulement ce que valent ses obligations. » Verrières tombe, ses obligations valent 40 % : l'investisseuse récupère 4 millions, et Tamarin garde les 6 autres. Elle les avait **déjà** en main. C'est le **titre lié au crédit** (*credit-linked note*, **CLN**).
+
+**Assurer un groupe.** Une protection peut porter sur cinq entreprises et payer pour la **première** qui tombe, une seule fois. C'est un **CDS sur panier** (*basket CDS*), de type *first-to-default*.
 
 ### La titrisation
 
@@ -74,8 +85,24 @@ Les titres sont découpés en **tranches**, comme un gâteau que l'on servirait 
 
 Exemple : 100 millions de prêts, une tranche equity de 5, une mezzanine de 15, une senior de 80. Les prêts perdent 12 millions. L'equity est rasée (5), la mezzanine perd 7 sur 15, soit **{{= 7/15*100 ; 1}} %**. La senior ne perd rien.
 
+::: question
+Et si tous les emprunteurs tombaient en même temps ?
+:::
+
+Prenons un panier minuscule : deux prêts de 50. Chacun a une chance sur dix de faire défaut, et l'on perd alors tout. L'equity absorbe les 50 premiers de perte, la senior les 50 suivants.
+
+| | Les deux prêts n'ont aucun lien | Les deux tombent toujours ensemble |
+|---|:---:|:---:|
+| aucun défaut | 90 % × 90 % = 81 % | 90 % |
+| un seul défaut | 18 % | 0 % |
+| deux défauts | 10 % × 10 % = 1 % | 10 % |
+| **l'equity est touchée** | 19 % du temps | **10 %** du temps |
+| **la senior est touchée** | 1 % du temps | **10 %** du temps |
+
+Chaque prêt reste exactement aussi risqué qu'avant. Seul leur **lien** a changé, et la senior est dix fois plus exposée.
+
 ::: warning
-La tranche senior est protégée… tant que les défauts ne sont pas **corrélés**. Si tous les emprunteurs tombent ensemble, elle est atteinte. Une hausse de la corrélation **nuit à la senior** et **profite à l'equity**, qui n'a plus grand-chose à perdre et peut espérer que rien ne se passe.
+Quand la **corrélation** entre les défauts monte, la **senior** souffre, car les désastres deviennent plus fréquents. L'**equity** en profite, car les années sans aucun défaut le deviennent aussi.
 :::
 
 Quand le panier contient des obligations ou des prêts d'entreprises, on parle de **CDO** (*collateralized debt obligation*). Quand il contient des tranches d'autres CDO, de **CDO-au-carré**. Et là, plus personne ne sait ce qu'il y a dans le gâteau.

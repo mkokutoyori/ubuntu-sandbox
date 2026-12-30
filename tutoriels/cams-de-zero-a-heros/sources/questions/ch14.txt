@@ -2,7 +2,7 @@
 Funds enter a wallet, and at each hop a small amount is sent to an exchange while the remainder moves on to a new address. What is this pattern called?
 + A peel chain | On épluche la somme, morceau par morceau.
 - A sunrise issue | C'est le décalage entre pays dans l'application de la règle de voyage.
-- A smart contract audit | C'est la revue de sécurité d'un programme.
+- A mixer that pools funds | Un mélangeur met en commun les fonds de nombreux utilisateurs.
 - A stablecoin redemption by the token issuer | L'émetteur rembourse un jeton contre de la monnaie, sans chaîne de sauts.
 
 # A12

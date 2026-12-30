@@ -6,7 +6,7 @@ Une entreprise en concurrence parfaite vend à 18 euros. Son coût total moyen e
 
 # M1
 Un monopole fait face à la demande P = 100 − Q, avec un coût marginal constant de 20. Quel prix choisit-il ?
-+ 60 | Le monopole produit jusqu'à ce que la recette marginale égale le coût marginal : 100 − 2Q = 20, donc Q = 40. La demande donne alors P = 100 − 40.
++ 60 | Le monopole produit jusqu'à ce que le revenu marginal égale le coût marginal : 100 − 2Q = 20, donc Q = 40. La demande donne alors P = 100 − 40.
 - 20 | C'est le coût marginal, donc le prix d'une concurrence parfaite.
 - 40 | C'est la quantité, pas le prix.
 

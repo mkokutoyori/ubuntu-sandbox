@@ -57,7 +57,7 @@ Le *put* ? Inutile de recommencer : la parité donne {{= b.call ; 2}} + 58 e^−
 - Montants connus : remplacer S par **S − valeur présente des dividendes**.
 - Rendement continu *q* : remplacer S par **S e^−qT^**, et r par r − q dans d~1~. Pour une devise, *q* est le taux étranger (c'est le modèle de **Garman-Kohlhagen**). Pour un futures, le modèle de **Black** remplace S par F e^−rT^.
 
-Pour un *call* américain sur une action à dividende, l'approximation de **Black** compare deux européennes : celle qui va jusqu'au bout, et celle qui s'arrête juste avant le dernier dividende. On prend la plus chère.
+Pour un *call* américain sur une action à dividende, le bon moment pour exercer est juste avant le détachement, ou jamais avant la fin (chapitre 25). L'approximation de **Black** calcule donc deux options européennes : celle qui va jusqu'au bout, à 4,10 par exemple, et celle qui s'arrête juste avant le dernier dividende, à 4,35. L'investisseur choisira la meilleure : l'option vaut environ **4,35**.
 
 ### Les warrants
 

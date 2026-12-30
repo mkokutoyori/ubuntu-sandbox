@@ -21,7 +21,7 @@ La banque peut **externaliser** (*outsource*) : un prestataire vérifie les iden
 Il faut donc :
 
 - évaluer le prestataire **avant** : compétence, solidité, sécurité, réputation ;
-- un **contrat** : qualité attendue, délais, protection des données, droit d'**audit**, sous-traitants, sortie ;
+- un **contrat** : qualité attendue et délais (*service levels*), protection des données, droit d'**audit**, sous-traitants, sortie ;
 - **surveiller** ensuite : échantillons, indicateurs, visites ;
 - un plan pour le jour où il disparaît.
 

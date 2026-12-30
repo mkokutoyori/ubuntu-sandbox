@@ -150,7 +150,7 @@ Le dividende ne change que *p*. On continue d'**actualiser au taux sans risque**
 :::
 
 ::: exam-answer
-**Question 3, réponse A** *(V14)*. On utilise e^(0,06−0,02)×0,25^.
+**Question 3, réponse A** *(V14)*. L'indice croît au taux sans risque moins son dividende : on place e^(0,06−0,02)×0,25^ dans la formule de p.
 
 **B** : Ce serait la probabilité pour un futures.\
 **C** : Ce calcul oublie le dividende de l'indice.\
@@ -158,7 +158,7 @@ Le dividende ne change que *p*. On continue d'**actualiser au taux sans risque**
 :::
 
 ::: exam-answer
-**Question 4, réponse D** *(V14)*. (8 − 0) ÷ (92 − 72).
+**Question 4, réponse D** *(V14)*. Le delta compare l'écart entre les deux gains de l'option à l'écart entre les deux prix de l'action : (8 − 0) ÷ (92 − 72).
 
 **A** : Une action entière dépasse ce qu'exige la couverture.\
 **B** : C'est 1 moins le delta.\

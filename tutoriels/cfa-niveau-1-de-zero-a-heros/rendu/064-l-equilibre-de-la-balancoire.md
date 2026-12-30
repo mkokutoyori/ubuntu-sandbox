@@ -115,14 +115,14 @@ Vous achetez une obligation 90 et la revendez 94. Avez-vous fait un gain en capi
 ::: exam-answer
 **Question 2, réponse B** *(O9)*. Il n'y a qu'un flux, à l'échéance. Le délai moyen d'attente est donc de sept ans.
 
-**A** : C'est la duration modifiée.\
+**A** : On a divisé par 1,05 : l'attente est bien de sept ans, quel que soit le rendement.\
 **C** : C'est la duration d'une obligation perpétuelle.
 :::
 
 ::: exam-answer
 **Question 3, réponse C** *(O9)*. On pondère chaque date par la valeur actuelle de son flux, puis on divise par le prix de 100 : (1 × 5 ÷ 1,05 + 2 × 105 ÷ 1,05²) ÷ 100.
 
-**A** : C'est la duration modifiée.\
+**A** : On a divisé une fois de trop par 1,05.\
 **B** : Le premier coupon ramène la moyenne sous l'échéance.
 :::
 

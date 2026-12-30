@@ -12,7 +12,7 @@ Sous IFRS, un actif a une valeur comptable de 900, une juste valeur nette des co
 
 # C7
 L'année qui **suit** une grosse dépréciation, toutes choses égales par ailleurs, on observe :
-+ une rotation des actifs plus élevée. | Les ventes sont inchangées, et la base d'actifs est plus petite.
++ plus de ventes par euro d'actifs. | Les ventes sont inchangées, et l'entreprise a moins d'actifs à son bilan : elle paraît plus efficace.
 - un bénéfice net plus faible. | L'amortissement étant plus petit, le bénéfice est plus élevé.
 - un flux d'exploitation plus faible. | Une dépréciation ne change pas l'argent encaissé.
 

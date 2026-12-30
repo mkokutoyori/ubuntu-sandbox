@@ -24,8 +24,24 @@ export interface OsAuditTrailHost {
 export class OsAuditTrail {
   private readonly files = new Map<string, string>();
   private readonly unifiedFacility = new Map<number, SyslogLevel>();
+  private gathered: Map<string, string[]> | null = null;
 
   constructor(private readonly host: OsAuditTrailHost, private readonly random: () => number = Math.random) {}
+
+  gatheringRecords(work: () => void): void {
+    if (this.gathered !== null) {
+      work();
+      return;
+    }
+    this.gathered = new Map();
+    try {
+      work();
+    } finally {
+      const gathered = this.gathered;
+      this.gathered = null;
+      for (const [path, records] of gathered) this.host.append(path, records.join(''), false);
+    }
+  }
 
   append(process: OsAuditProcess, record: OsAuditRecord): void {
     const level = this.levelOf('audit_syslog_level');
@@ -54,7 +70,8 @@ export class OsAuditTrail {
     const key = `${process.spid}:${process.orapid}`;
     const existing = this.files.get(key);
     if (existing !== undefined) {
-      this.host.append(existing, record, false);
+      if (this.gathered === null) this.host.append(existing, record, false);
+      else if (!this.gathered.get(existing)?.push(record)) this.gathered.set(existing, [record]);
       return;
     }
     const identity = this.host.identity(process);

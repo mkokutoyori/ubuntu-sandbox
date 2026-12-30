@@ -1402,6 +1402,10 @@ export abstract class EndHost extends Equipment {
         this.sendIpv6FrameNdpAware(outPortName, ipPkt, nextHopIP),
       adviseNegative: (nextHopIp: string) => this.reprobeNeighbour(nextHopIp),
       neighbourResolved: (nextHopIp: string) => this.resolvedNeighbour(nextHopIp) !== undefined,
+      neighbourPatienceMs: () => {
+        const { attempts, spacingMs } = this.arpSolicitPolicy(NEIGHBOR_QUEUE_TIMEOUT_MS);
+        return attempts * spacingMs;
+      },
       originate: (packet: IPv4Packet | IPv6Packet, egress: TcpEgress | null) => this.originateSegment(packet, egress),
       defaultTtl: (family: string) => family === 'ipv6' ? this.defaultHopLimit : this.defaultTTL,
       pathMtu: (remoteIp: string, linkMtu: number) => {

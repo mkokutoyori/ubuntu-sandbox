@@ -162,7 +162,7 @@ Une question fréquente décrit un client en quelques lignes et demande sa tolé
 **Question 2.** Dans une IPS, où range-t-on le refus d'investir dans l'armement ?
 
 **A.** Dans les besoins de liquidité\
-**B.** Dans les circonstances particulières\
+**B.** Dans la situation particulière du client (*unique*)\
 **C.** Dans l'horizon de placement
 :::
 

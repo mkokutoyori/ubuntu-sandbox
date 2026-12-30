@@ -356,6 +356,7 @@ export interface TcpHost {
   sendIpv6FrameNdpAware?(outPortName: string, ipPkt: IPv6Packet, nextHopIP: IPv6Address): void;
   adviseNegative?(nextHopIp: string): void;
   neighbourResolved?(nextHopIp: string): boolean;
+  neighbourPatienceMs?(): number;
   originate?(packet: IPv4Packet | IPv6Packet, egress: TcpEgress | null): TcpOrigination;
   defaultTtl?(family: IpFamily): number | undefined;
   pathMtu?(remoteIp: string, linkMtu: number): number;
@@ -506,6 +507,7 @@ export class TcpSocket {
   closeReason: TcpCloseReason | null = null;
   connectRefused = false;
   connectProhibited = false;
+  unreachableWhileOpening: 'unreachable' | 'host-unreachable' | null = null;
   prohibitedOutcome: 'prohibited' | 'unreachable' | 'host-unreachable' = 'prohibited';
   /**
    * The handshake completed at least once. A peer that accepts and then
@@ -1492,12 +1494,21 @@ export class TcpStack {
     if (!socket) return { outcome: this.hasEgressTo(remoteIp) ? 'timeout' : 'unreachable', socket: null };
     if (!socket.everEstablished) {
       const outcome = socket.connectProhibited ? socket.prohibitedOutcome : socket.connectRefused ? 'refused' : 'timeout';
-      if (outcome === 'timeout' && opts.keepHalfOpen === true) return { outcome, socket: null, halfOpen: socket };
+      const lost = outcome === 'timeout' && opts.keepHalfOpen === true && opts.halfOpen !== undefined ? this.lostWhileOpening(socket) : null;
+      if (outcome === 'timeout' && opts.keepHalfOpen === true && lost === null) return { outcome, socket: null, halfOpen: socket };
       socket.close();
-      return { outcome, socket: null };
+      return { outcome: lost ?? outcome, socket: null };
     }
     if (opts.owner !== undefined) this.setSocketOwner(socket, opts.owner.pid, opts.owner.service);
     return { outcome: 'open', socket };
+  }
+
+  private lostWhileOpening(socket: TcpSocket): 'unreachable' | 'host-unreachable' | null {
+    if (socket.unreachableWhileOpening !== null) return socket.unreachableWhileOpening;
+    const askedAtMs = socket.unackedQueue[0]?.firstSentAtMs;
+    const patienceMs = this.host.neighbourPatienceMs?.();
+    if (askedAtMs === undefined || patienceMs === undefined || this.getScheduler().now() - askedAtMs < patienceMs) return null;
+    return this.awaitsUnresolvedNeighbour(socket.remoteIp) ? 'host-unreachable' : null;
   }
 
   private readonly heldConnections = new Map<string, TcpSocket>();
@@ -3497,6 +3508,10 @@ export class TcpStack {
   onIcmpSoftError(quote: QuotedSegment, icmpType: string, icmpCode: number, icmpFrom: string): void {
     const socket = this.socketQuotedByIcmp(quote);
     if (!socket || !this.admitsQuote(socket, quote)) return;
+    if (socket.state === 'syn-sent' && icmpType === 'destination-unreachable') {
+      const outcome = prohibitedConnectOutcome(ipFamilyOf(socket.remoteIp) === 'ipv6', icmpCode);
+      if (outcome !== 'prohibited') socket.unreachableWhileOpening = outcome;
+    }
     this.reportError(socket, { source: 'icmp', icmpType, code: icmpCode, from: icmpFrom });
   }
 

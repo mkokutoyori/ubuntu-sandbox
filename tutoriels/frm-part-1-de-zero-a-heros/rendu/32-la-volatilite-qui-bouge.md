@@ -10,7 +10,7 @@ Il vaut mieux que le passé s'efface **doucement**.
 
 ### EWMA : le souvenir qui s'estompe
 
-La **moyenne mobile à pondération exponentielle** (*exponentially weighted moving average*, **EWMA**) :
+Chaque soir, Inès corrige un peu son estimation de la veille. Elle garde 94 % de ce qu'elle croyait hier, et accorde 6 % à ce qu'elle vient de voir. Demain, ces 6 % n'en pèseront plus que 94 %, et ainsi de suite : une vieille journée s'efface sans jamais disparaître d'un coup. C'est la **moyenne mobile à pondération exponentielle** (*exponentially weighted moving average*, **EWMA**). La part gardée se note λ :
 
 $$ \sigma_n^2 = \lambda\,\sigma_{n-1}^2 + (1-\lambda)\,r_{n-1}^2 $$
 
@@ -27,9 +27,17 @@ Le signe du rendement ne compte pas : il est au carré. +3 % aurait donné la m�
 
 ### GARCH(1,1) : le retour à la normale
 
+L'EWMA a un défaut. Après un krach, elle dit que la volatilité restera haute, pour toujours, sauf bonne nouvelle. Or les orages finissent. Pensez à un élastique : on peut tirer dessus, il ramène vers sa position de repos. Le modèle **GARCH(1,1)** ajoute cet élastique.
+
 $$ \sigma_n^2 = \omega + \alpha\,r_{n-1}^2 + \beta\,\sigma_{n-1}^2 $$
 
-C'est EWMA, plus une **attraction** vers une variance de long terme :
+On y lit trois morceaux :
+
+- **β** × la variance d'hier : la **mémoire** ;
+- **α** × le rendement d'hier au carré : la **réaction** à la dernière nouvelle ;
+- **ω**, une petite constante ajoutée chaque jour : l'**élastique**.
+
+La position de repos est la variance de long terme :
 
 $$ V_L = \frac{\omega}{1-\alpha-\beta} $$
 
@@ -51,8 +59,8 @@ Conséquence sur la règle de la racine : si la volatilité est **supérieure** 
 
 On peut injecter ces idées dans la simulation historique :
 
-- **pondération par l'âge** (*age-weighted*) : les jours récents comptent plus ;
-- **pondération par la volatilité** (*volatility-weighted*) : un rendement de −2 % un jour calme (volatilité 1 %) devient −4 % si la volatilité est de 2 % aujourd'hui.
+- **Pondération par l'âge** (*age-weighted*). La perte d'hier compte plus que celle d'il y a deux ans. Chaque jour reçoit un poids, un peu plus petit que celui du lendemain.
+- **Pondération par la volatilité** (*volatility-weighted*). Il y a un an, l'action a perdu 2 % pendant une période calme, où la volatilité était de 1 %. C'était un choc de deux écarts types. Aujourd'hui, la volatilité est de 2 % : le même choc coûterait 4 %. On rejoue donc −4 %, et non −2 %.
 
 Et les **changements de régime** (*regime switching*) expliquent les queues épaisses : le marché passe d'un monde calme à un monde agité. Dans chacun, tout est presque normal. C'est le mélange de lois du chapitre 12.
 
@@ -168,7 +176,7 @@ Un seul mauvais jour partagé, et la corrélation a déjà grimpé. Imaginez tre
 :::
 
 ::: exam-answer
-**Question 2, réponse C** *(V3)*. √(0,000004 ÷ 0,05).
+**Question 2, réponse C** *(V3)*. La variance de long terme est ω ÷ (1 − α − β) = 0,000004 ÷ 0,05. On en prend la racine pour obtenir une volatilité.
 
 **A** : Le dénominateur est 1 − α − β, et non α + β.\
 **B** : C'est la variance : il manque la racine carrée.\
@@ -176,15 +184,15 @@ Un seul mauvais jour partagé, et la corrélation a déjà grimpé. Imaginez tre
 :::
 
 ::: exam-answer
-**Question 3, réponse D** *(V3)*. (1 − 0,9) × 0,9².
+**Question 3, réponse D** *(V3)*. Le poids part de 1 − λ = 0,1 pour hier, puis perd 10 % par jour : 0,1 × 0,9².
 
 **A** : C'est le poids du dernier rendement.\
-**B** : Il manque le facteur 1 − λ.\
+**B** : 0,9² est la partie qui décroît ; il manque le poids de départ, 1 − λ.\
 **C** : L'exposant est i − 1 = 2, et non 3.
 :::
 
 ::: exam-answer
-**Question 4, réponse A** *(V3)*. ln 0,5 ÷ ln 0,96.
+**Question 4, réponse A** *(V3)*. Chaque jour, il reste 0,06 + 0,90 = 96 % du choc. On cherche t tel que 0,96^t^ = 0,5, soit ln 0,5 ÷ ln 0,96.
 
 **B** : Avec une persistance de 0,96, l'oubli est bien plus lent.\
 **C** : La persistance est α + β, pas β seul.\

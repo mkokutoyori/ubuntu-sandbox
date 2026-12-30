@@ -24,7 +24,12 @@ Presque tout le monde les confond, et c'est donc un bon sujet de question :
 | Temps | le présent | l'avenir |
 | Exemple chez Tamarin | « Donner au Conseil et à la direction une assurance et des conseils auxquels ils peuvent se fier. » | « Dans trois ans, être consultés avant chaque grand projet, et pas seulement après. » |
 
-À quoi servent-elles ? À **choisir**. Entre deux dépenses, entre deux missions, on prend celle qui rapproche de la vision.
+Restent les deux autres étages. Partons de la vision d'Irène : être consultés avant chaque grand projet. Aujourd'hui, l'audit découvre la plupart des projets quand ils sont finis.
+
+- Comment saura-t-elle qu'elle avance ? Elle se fixe un résultat à atteindre : « d'ici à deux ans, au moins huit grands projets sur dix nous sont présentés avant leur lancement ». C'est un **objectif stratégique**. Il se vérifie en comptant.
+- Que fait-elle lundi matin pour s'en approcher ? Elle forme deux auditeurs à l'audit de projets, et elle demande à Adrien Castel que la liste des projets lui soit envoyée chaque trimestre. Ce sont des **initiatives** : des actions, avec quelqu'un pour les mener.
+
+À quoi sert tout cela ? À **choisir**. Entre deux dépenses, entre deux missions, on prend celle qui rapproche de la vision. Si le budget ne permet qu'une formation, ce sera celle sur les projets.
 
 ### En ligne avec l'organisation
 

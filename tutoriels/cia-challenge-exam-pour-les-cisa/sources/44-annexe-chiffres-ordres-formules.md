@@ -38,6 +38,7 @@ Et les chiffres qui **n'existent pas** dans les Normes : durée de conservation 
 |---------|--------|
 | équation du bilan | actif = dettes + capitaux propres |
 | fonds de roulement | actif à court terme − dettes à court terme |
+| valeur actuelle nette (VAN) | recettes futures ramenées à aujourd'hui − investissement |
 | liquidité générale | actif à court terme ÷ dettes à court terme |
 | liquidité réduite | (actif à court terme − stocks) ÷ dettes à court terme |
 | rotation des stocks | coût des ventes ÷ stock moyen |
@@ -48,7 +49,8 @@ Et les chiffres qui **n'existent pas** dans les Normes : durée de conservation 
 | marge nette | bénéfice net ÷ ventes |
 | rentabilité des capitaux propres | bénéfice net ÷ capitaux propres |
 | seuil de rentabilité (unités) | coûts fixes ÷ (prix − coût variable unitaire) |
-| amortissement linéaire | (coût − valeur finale) ÷ durée |
+| volume pour un bénéfice visé | (coûts fixes + bénéfice visé) ÷ (prix − coût variable unitaire) |
+| amortissement linéaire | (coût − valeur résiduelle) ÷ durée |
 | coût des ventes | stock initial + achats − stock final |
 
 ### Les paires que l'on confond
@@ -65,6 +67,9 @@ Et les chiffres qui **n'existent pas** dans les Normes : durée de conservation 
 | **condition** : ce qui est | **critère** : ce qui devrait être |
 | **cause** : pourquoi | **effet** : et alors |
 | **attributs** : un taux | **variables** : un montant |
+| **taux observé** : dans l'échantillon | **limite supérieure** : comparée au taux tolérable |
+| **RPO** : données perdues | **RTO** : durée d'arrêt |
+| **écrémage** : avant l'enregistrement | **vol de caisse** : après |
 | **surveillance continue** : la direction | **audit continu** : l'audit interne |
 | **surveillance continue** du programme qualité : chaque mission | **auto-évaluation périodique** : la fonction |
 | **mentor** : la carrière | **coach** : une compétence |

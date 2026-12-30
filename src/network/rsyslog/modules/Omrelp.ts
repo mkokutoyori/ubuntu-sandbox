@@ -1,12 +1,13 @@
 import { strerror } from '@/network/core/Errno';
 import type { NvList } from '../config/Ast';
 import { getParams, numberParam, reportUnused, stringParam, type ParamDescriptor } from '../config/Params';
-import type { KeepAliveOptions, StreamConnection } from '../engine/Host';
+import type { KeepAliveOptions, PendingStream, StreamAttempt, StreamConnection } from '../engine/Host';
 import { ANONYMOUS_TLS_FAQ, PLAIN_TRANSPORT_FAQ, warnInsecureDefault } from '../engine/InsecureDefault';
 import { RS_RET } from '../engine/Log';
 import type {
   ActionArguments, ActionModuleInstance, ActionProgress, ActionWorker, MessageByMessageActionWorker, ModuleContext, OutputModule, SelectorParse, TemplateRequest,
 } from '../engine/Modules';
+import { StreamOpening } from '../engine/StreamOpening';
 import { RELP_DEFAULT_WINDOW, RelpClientSession } from '../relp/RelpClientSession';
 import { RELP_RET, type RelpCode } from '../relp/RelpCode';
 import { checkTlsLibrary, NO_RELP_TLS, parseRelpAuthMode, readRelpTls, RELP_TLS_PARAMS, relpTlsOptions, type RelpTlsSettings } from '../relp/RelpTls';
@@ -15,6 +16,7 @@ import { parseSelectorTemplate } from './SelectorTemplate';
 const DEFAULT_PORT = '514';
 const DEFAULT_TEMPLATE = 'RSYSLOG_ForwardFormat';
 const DEFAULT_TIMEOUT_SECONDS = 90;
+const DEFAULT_CONNECT_TIMEOUT_SECONDS = 10;
 const SELECTOR_PREFIX = ':omrelp:';
 
 const ACTION_PARAMS: readonly ParamDescriptor[] = [
@@ -32,6 +34,7 @@ interface RelpActionSettings {
   readonly rebindInterval: number;
   readonly windowSize: number;
   readonly timeoutSeconds: number;
+  readonly connectTimeoutSeconds: number;
   readonly keepAlive: KeepAliveOptions | null;
   readonly localClientIp: string | null;
   readonly template: string;
@@ -48,12 +51,14 @@ function reportGeneric(context: ModuleContext, message: string): void {
 }
 
 class RelpActionWorker implements MessageByMessageActionWorker {
+  private readonly dial: StreamOpening;
   private client: RelpClientSession;
   private connected = false;
   private suspended = false;
   private sentSinceBind = 0;
 
   constructor(private readonly settings: RelpActionSettings, private readonly context: ModuleContext, private readonly auth: AuthState) {
+    this.dial = new StreamOpening(() => context.host.clock.monotonicMs(), settings.connectTimeoutSeconds * 1000);
     this.client = this.createClient();
   }
 
@@ -80,15 +85,15 @@ class RelpActionWorker implements MessageByMessageActionWorker {
     this.context.runtime.error(`${this.label}: error '${message}', object  '${object}' - action may not work as intended`, RS_RET.RELP_ERR);
   }
 
-  private openConnection(): StreamConnection | { readonly code: RelpCode } {
+  private startDial(): StreamAttempt | PendingStream {
     const { settings, context } = this;
     const network = context.host.network;
     const resolution = network.resolve(settings.target);
     const port = /^\d+$/.test(settings.port) ? Number(settings.port) : network.service(settings.port, 'tcp');
-    if ('error' in resolution || port === null || port > 65535) return { code: RELP_RET.IO_ERR };
+    if ('error' in resolution || port === null || port > 65535) return { errno: 'EINVAL' };
     const family = context.settings.ipProtocol;
     const address = resolution.addresses.find((candidate) => family === 'unspecified' || candidate.includes(':') === (family === 'ipv6-only'));
-    if (address === undefined) return { code: RELP_RET.IO_ERR };
+    if (address === undefined) return { errno: 'EINVAL' };
     const tls = relpTlsOptions(settings.tls, parseRelpAuthMode(settings.tls.authMode) ?? 'none', 'client', context, {
       onError: (message) => this.reportError(this.peerObject(), message),
       onAuthError: (peer, message) => {
@@ -96,13 +101,17 @@ class RelpActionWorker implements MessageByMessageActionWorker {
         this.auth.failed = true;
       },
     });
-    const attempt = network.connectStream(address, port, {
+    return network.connectStream(address, port, {
       readsReplies: true,
       ...(tls === undefined ? {} : { tls }),
       ...(settings.localClientIp === null ? {} : { sourceAddress: settings.localClientIp }),
       ...(settings.keepAlive === null ? {} : { keepAlive: settings.keepAlive }),
     });
-    if (!('errno' in attempt)) return attempt;
+  }
+
+  private openConnection(): StreamConnection | { readonly code: RelpCode } | 'wait' {
+    const attempt = this.dial.advance(() => this.startDial());
+    if (attempt === 'wait' || !('errno' in attempt)) return attempt;
     switch (attempt.errno) {
       case 'EPROTO': return { code: RELP_RET.ERR_TLS_SETUP };
       case 'ETIMEDOUT': return { code: RELP_RET.TIMED_OUT };
@@ -163,13 +172,14 @@ class RelpActionWorker implements MessageByMessageActionWorker {
   }
 
   private rebind(): void {
-    this.client.close();
+    this.close();
     this.client = this.createClient();
     this.connected = false;
     this.sentSinceBind = 0;
   }
 
   close(): void {
+    this.dial.abandon();
     this.client.close();
   }
 }
@@ -204,9 +214,11 @@ function newActionInstance(params: NvList, context: ModuleContext): ActionModule
     context.runtime.error(`omrelp: invalid auth mode '${tls.authMode}'\n`, RS_RET.RELP_ERR);
     return null;
   }
+  if ((numberParam(values, 'conn.timeout') ?? 0) < 0) return null;
   return new RelpActionInstance({
     target: stringParam(values, 'target') ?? '', port: stringParam(values, 'port') ?? DEFAULT_PORT, rebindInterval: numberParam(values, 'rebindinterval') ?? 0,
     windowSize: numberParam(values, 'windowsize') ?? 0, timeoutSeconds: numberParam(values, 'timeout') ?? DEFAULT_TIMEOUT_SECONDS,
+    connectTimeoutSeconds: numberParam(values, 'conn.timeout') || DEFAULT_CONNECT_TIMEOUT_SECONDS,
     keepAlive: (numberParam(values, 'keepalive') ?? 0) === 0 ? null : {
       probes: numberParam(values, 'keepalive.probes') ?? 0, timeSeconds: numberParam(values, 'keepalive.time') ?? 0, intervalSeconds: numberParam(values, 'keepalive.interval') ?? 0,
     },
@@ -225,7 +237,8 @@ function parseSelector(line: string, context: ModuleContext): SelectorParse {
   const template = parseSelectorTemplate(end < 0 ? '' : remainder.slice(end), DEFAULT_TEMPLATE, context.runtime);
   if (template === null) return { status: 'error' };
   const instance = new RelpActionInstance({
-    target: bracketed ?? plain ?? '', port: port ?? DEFAULT_PORT, rebindInterval: 0, windowSize: 0, timeoutSeconds: DEFAULT_TIMEOUT_SECONDS, keepAlive: null,
+    target: bracketed ?? plain ?? '', port: port ?? DEFAULT_PORT, rebindInterval: 0, windowSize: 0, timeoutSeconds: DEFAULT_TIMEOUT_SECONDS,
+    connectTimeoutSeconds: DEFAULT_CONNECT_TIMEOUT_SECONDS, keepAlive: null,
     localClientIp: null, template, permanentFailureDisables: true, tls: NO_RELP_TLS,
   }, context);
   return { status: 'ok', instance, rest: '' };

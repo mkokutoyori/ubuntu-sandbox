@@ -457,7 +457,7 @@ Méfiez-vous des sujets que vous connaissez bien. Sur les preuves et les donnée
 ::: exam-answer
 **Question 14, réponse C** *(D4)*. Un son n'a ni lignes ni colonnes : il faut le transformer avant de l'analyser.
 
-**A** : Structuré également.\
+**A** : Un fichier de soldes est fait de lignes et de colonnes : ses données sont structurées.\
 **B** : Des lignes et des colonnes : données structurées.\
 **D** : Des champs définis, donc structurés.
 :::
@@ -503,7 +503,7 @@ Méfiez-vous des sujets que vous connaissez bien. Sur les preuves et les donnée
 :::
 
 ::: exam-answer
-**Question 20, réponse B** *(D5)*. (900 000 − 500 000) ÷ 400 000.
+**Question 20, réponse B** *(D5)*. On retire les stocks : 900 000 − 500 000 = 400 000. Puis on divise par les dettes à court terme : 400 000 ÷ 400 000 = 1.
 
 **A** : C'est le ratio de liquidité générale, stocks compris.\
 **C** : C'est le rapport inversé des dettes à l'actif.\
@@ -511,7 +511,7 @@ Méfiez-vous des sujets que vous connaissez bien. Sur les preuves et les donnée
 :::
 
 ::: exam-answer
-**Question 21, réponse B** *(D5)*. 720 000 ÷ 90 000.
+**Question 21, réponse B** *(D5)*. On divise le coût des ventes par le stock moyen : 720 000 ÷ 90 000 = 8. Le stock est renouvelé huit fois dans l'année.
 
 **A** : C'est à peu près le nombre de jours de stock : 365 ÷ 8.\
 **C** : Le rapport est inversé.\
@@ -538,16 +538,16 @@ Méfiez-vous des sujets que vous connaissez bien. Sur les preuves et les donnée
 **Question 24, réponse B** *(D5)*. La question porte sur un taux : la pièce est présente, ou non.
 
 **A** : Il favorise les gros montants, sans lien avec la question.\
-**C** : Il estime un montant.\
+**C** : Cette méthode estime un montant ; ici, on cherche la part des dossiers incomplets.\
 **D** : Il ne permet pas d'estimer un pourcentage avec une précision mesurée.
 :::
 
 ::: exam-answer
 **Question 25, réponse C** *(D5)*. Plus on tolère d'erreurs, moins il faut d'éléments pour conclure.
 
-**A** : La taille augmente aussi.\
-**B** : La taille augmente également.\
-**D** : La taille augmente.
+**A** : Une estimation plus précise demande plus d'observations : la taille augmente.\
+**B** : Si l'on s'attend à trouver des écarts, il faut plus d'éléments pour pouvoir conclure malgré eux.\
+**D** : Vouloir plus de certitude oblige à examiner plus d'éléments : la taille augmente.
 :::
 
 ::: exam-answer
@@ -562,8 +562,8 @@ Méfiez-vous des sujets que vous connaissez bien. Sur les preuves et les donnée
 **Question 27, réponse B** *(D6, Norme 14.3)*. Elle explique pourquoi l'écart se produit et indique ce qu'il faut corriger.
 
 **A** : C'est une autre façon de décrire l'écart.\
-**C** : C'est la condition.\
-**D** : C'est l'effet.
+**C** : C'est la condition : elle dit ce qui s'est passé, pas pourquoi.\
+**D** : C'est l'effet : elle dit ce qui pourrait arriver, pas pourquoi la réserve reste ouverte.
 :::
 
 ::: exam-answer

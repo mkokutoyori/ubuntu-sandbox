@@ -1,7 +1,7 @@
 import { analyseCursor, type RelationRef, type SqlCursorContext } from './scope';
 import { matchScore } from './fuzzy';
 import { diagnoseStatement, type Diagnostic } from './diagnose';
-import type { ColumnInfo, CompletionItem, SqlMetadata } from './types';
+import type { ColumnInfo, CompletionItem, RelationInfo, SqlMetadata } from './types';
 
 export interface SqlCompletion {
   readonly start: number;
@@ -86,14 +86,18 @@ export class SqlCompletionEngine {
     return diagnoseStatement(text, {
       columnsOf: (schema, name) => this.columnNames(schema, name),
       relationKnown: (schema, name) => this.relationKnown(schema, name),
-      relationNames: () => this.metadata.relations(this.metadata.currentSchema()).map((relation) => relation.name),
+      relationNames: () => this.unqualifiedRelations().map((relation) => relation.name),
     });
+  }
+
+  private unqualifiedRelations(): readonly RelationInfo[] {
+    return [...this.metadata.relations(this.metadata.currentSchema()), ...(this.metadata.publicRelations?.() ?? [])];
   }
 
   private relationKnown(schema: string | null, name: string): boolean {
     if (name === 'DUAL' || this.columnsOf(schema, name) !== null) return true;
-    const owner = schema ?? this.metadata.currentSchema();
-    return this.metadata.relations(owner).some((relation) => relation.name === name) || this.metadata.dictionaryViews().includes(name) || this.metadata.synonymTarget(owner, name) !== null;
+    const relations = schema === null ? this.unqualifiedRelations() : this.metadata.relations(schema);
+    return relations.some((relation) => relation.name === name) || this.metadata.dictionaryViews().includes(name) || this.metadata.synonymTarget(schema, name) !== null;
   }
 
   private columnNames(schema: string | null, name: string): readonly string[] | null {
@@ -105,7 +109,7 @@ export class SqlCompletionEngine {
     const owner = schema ?? this.metadata.currentSchema();
     const direct = this.metadata.columns(owner, name);
     if (direct.length > 0) return direct;
-    const target = this.metadata.synonymTarget(owner, name);
+    const target = this.metadata.synonymTarget(schema, name);
     if (target !== null) {
       const viaSynonym = this.metadata.columns(target.schema, target.name);
       if (viaSynonym.length > 0) return viaSynonym;
@@ -307,7 +311,7 @@ export class SqlCompletionEngine {
   private fillRelations(ctx: SqlCursorContext, out: Collector): void {
     const current = this.metadata.currentSchema();
     if (this.clauseOf(ctx) === 'JOIN') this.fillLinkedRelations(ctx, out, current);
-    this.metadata.relations(current).forEach((relation) => out.add({ text: relation.name, kind: relation.kind === 'VIEW' ? 'view' : relation.kind === 'SYNONYM' ? 'synonym' : 'table', detail: `${relation.scope === 'PUBLIC' ? 'PUBLIC ' : ''}${relation.kind}${relation.rows === undefined ? '' : ` · ${relation.rows} rows`} — ${current}`, tier: 1 }));
+    this.unqualifiedRelations().forEach((relation) => out.add({ text: relation.name, kind: relation.kind === 'VIEW' ? 'view' : relation.kind === 'SYNONYM' ? 'synonym' : 'table', detail: `${relation.scope === 'PUBLIC' ? 'PUBLIC ' : ''}${relation.kind}${relation.rows === undefined ? '' : ` · ${relation.rows} rows`} — ${current}`, tier: 1 }));
     this.metadata.schemas().forEach((schema) => out.add({ text: schema, kind: 'schema', tier: 3 }));
     if (ctx.typing !== '' && !this.writesRelation(ctx)) this.metadata.dictionaryViews().forEach((name) => out.add({ text: name, kind: 'view', tier: 4, detail: 'data dictionary view', documentation: this.metadata.dictionaryViewComment?.(name) || 'data dictionary view' }));
   }
