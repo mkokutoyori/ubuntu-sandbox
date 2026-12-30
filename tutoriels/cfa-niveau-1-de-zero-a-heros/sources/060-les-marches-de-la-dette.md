@@ -67,7 +67,16 @@ Une entreprise vend ses obligations par l'intermédiaire de banques, comme une i
 
 Certains participants disent : « j'en prends, au taux qui sortira ». Leur offre est **non compétitive**. D'autres précisent : « j'en prends pour 50 millions, mais je veux au moins 3,02 % ». Leur offre est **compétitive**.
 
-L'État sert d'abord les premiers. Puis il prend les autres, en commençant par ceux qui demandent le rendement le plus **faible**, puisque cela lui coûte moins cher. Il s'arrête quand il a tout vendu. Si l'adjudication est à **prix unique**, tous obtiennent le rendement de la dernière offre acceptée. Si elle est à **prix multiple**, chacun obtient ce qu'il a demandé.
+Suivons une vente de 1 000 millions. Les offres non compétitives atteignent 200 millions, et l'État les sert en premier. Il reste 800 millions à vendre. Voici les autres offres, en commençant par le rendement le plus **faible**, celui qui coûte le moins cher à l'État.
+
+| Offre | Montant demandé | Rendement demandé | Montant obtenu |
+|---|:---:|:---:|:---:|
+| A | 300 | 3,00 % | 300 |
+| B | 400 | 3,02 % | 400 |
+| C | 300 | 3,04 % | 100 |
+| D | 200 | 3,06 % | 0 |
+
+Après A et B, il ne reste que 100 millions : C n'est servi qu'en partie, et D n'obtient rien. Quel rendement chacun reçoit-il ? Si l'adjudication est à **prix unique** (*single-price*), tous reçoivent 3,04 %, le rendement de la dernière offre acceptée, y compris A qui se contentait de 3,00 %. Si elle est à **prix multiple** (*multiple-price*), A reçoit 3,00 %, B 3,02 % et C 3,04 %. Dans ce second cas, on hésite davantage à demander trop peu.
 
 ### À l'examen
 

@@ -92,9 +92,11 @@ Un seul contrat, une seule négociation : c'est ce qui a rendu les swaps si popu
 
 ### Échanger autre chose que des taux
 
-- Un **swap de devises** (*currency swap*) échange des intérêts dans deux monnaies. Ici, les montants de base sont souvent échangés aussi.
-- Un **swap d'actions** (*equity swap*) échange le rendement d'un indice boursier contre un taux d'intérêt. Attention : si l'indice **baisse**, celui qui devait recevoir son rendement doit payer la baisse, en plus du taux.
-- Un *total return swap* échange tout ce que rapporte un actif, revenus et variation de prix, contre un taux.
+**Deux monnaies.** Merisier a emprunté 20 millions d'euros, mais c'est sa filiale japonaise qui a besoin d'argent, en yens. Elle remet les euros à une banque, qui lui donne la somme équivalente en yens. Pendant cinq ans, Merisier paie des intérêts en yens et reçoit des intérêts en euros, qui lui servent à payer ses propres prêteurs. À la fin, chacun rend la somme de départ. C'est un **swap de devises** (*currency swap*). Contrairement au swap de taux, les montants de base sont ici souvent échangés.
+
+**Un indice.** Un gérant voudrait gagner ce que gagne la Bourse, sans acheter mille actions. Il signe un **swap d'actions** (*equity swap*) : il recevra le rendement de l'indice et paiera 3 %. Si l'indice monte de 8 %, il reçoit 8 − 3 = 5 %. Si l'indice **baisse** de 6 %, il doit payer cette baisse **et** le taux : 6 + 3 = 9 %. Cette seconde situation surprend beaucoup de candidats.
+
+**Tout ce que rapporte un titre.** Une obligation valait 100. En un an, elle verse un coupon de 5 et son prix tombe à 97. Elle a donc rapporté 5 − 3 = 2 en tout. Dans un *total return swap*, l'un reçoit ce 2 %, revenus et variation de prix compris, et paie un taux convenu. Il a le résultat du titre sans en être propriétaire.
 
 ### À l'examen
 

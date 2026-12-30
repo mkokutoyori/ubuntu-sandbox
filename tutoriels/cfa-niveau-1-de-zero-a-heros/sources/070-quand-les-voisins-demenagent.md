@@ -30,7 +30,12 @@ $$ CPR = 1 - (1 - SMM)^{12} $$
 
 Une convention américaine décrit une évolution type. Une famille qui vient d'emménager ne déménage pas tout de suite. On suppose donc un CPR de 0,2 % le premier mois, 0,4 % le deuxième, et ainsi de suite jusqu'à **6 %** le trentième mois, puis stable. Ce rythme s'appelle **100 PSA**. Deux fois plus vite, c'est 200 PSA.
 
-Deux moyennes décrivent enfin l'ensemble des crédits : le taux moyen (**WAC**, *weighted average coupon*) et la durée restante moyenne (**WAM**, *weighted average maturity*).
+Un titre rassemble mille crédits différents. Comment le décrire en deux nombres ? On fait des moyennes, en donnant plus de poids aux gros crédits. Prenons seulement deux crédits : 200 000 euros à 4 %, sur 240 mois encore, et 100 000 euros à 7 %, sur 330 mois.
+
+- Taux moyen : (200 × 4 + 100 × 7) ÷ 300 = **{{= (200*4+100*7)/300 ; 0}} %**. C'est le **WAC** (*weighted average coupon*).
+- Durée restante moyenne : (200 × 240 + 100 × 330) ÷ 300 = **{{= (200*240+100*330)/300 ; 0}} mois**. C'est la **WAM** (*weighted average maturity*).
+
+Le premier vous dit si les familles auront envie de renégocier : si le WAC est de 5 % et que les banques prêtent à 3 %, attendez-vous à des remboursements rapides.
 
 ### Perdre dans les deux sens
 
@@ -48,11 +53,15 @@ Peut-on en débarrasser au moins une partie des investisseurs ? Au chapitre pré
 
 **Les tranches à calendrier garanti.** Certains investisseurs veulent des dates presque sûres. On leur propose une tranche **PAC** (*planned amortization class*), qui suit un calendrier annoncé tant que les remboursements restent dans une certaine fourchette, par exemple entre 100 et 250 PSA. Mais les remboursements réels ne suivent aucun calendrier. Quelqu'un doit donc encaisser les écarts. C'est le rôle de la tranche **support** (*companion*). Si les familles remboursent beaucoup, elle reçoit le surplus. Si elles remboursent peu, elle attend. La première est calme parce que la seconde ne l'est pas, et la seconde demande un rendement bien plus élevé.
 
-D'autres découpages existent.
+D'autres découpages existent. Chacun répond au besoin d'un investisseur particulier.
 
-- Une **Z-tranche** ne reçoit rien pendant longtemps ; ses intérêts s'ajoutent à son capital.
-- On peut séparer les intérêts (*interest-only*, IO) du capital (*principal-only*, PO). La PO, achetée à prix réduit, profite des remboursements rapides. L'IO en souffre : un crédit remboursé ne verse plus d'intérêts. Quand les taux montent, les familles gardent leur crédit et l'IO continue de recevoir des intérêts : c'est l'un des rares titres à taux fixe dont le prix peut monter avec les taux.
-- Un taux fixe peut être divisé en deux taux variables opposés, *floater* et *inverse floater* : quand l'un monte, l'autre baisse.
+**« Je n'ai besoin de rien avant dix ans. »** On lui propose une **Z-tranche**. Elle ne verse rien pendant longtemps ; ses intérêts s'ajoutent à son capital, et tout arrive à la fin.
+
+**« Je crois que les familles vont rembourser très vite. »** On peut séparer ce que paient les familles en deux titres. L'un reçoit tout le capital (*principal-only*, PO), l'autre tous les intérêts (*interest-only*, IO). Prenons 100 euros de crédits. Le PO, acheté 70 euros, en rendra 100. Plus il les rend tôt, mieux c'est : son porteur aime les remboursements rapides. L'IO reçoit des intérêts tant que les crédits existent. Une famille qui rembourse ne lui verse plus rien : son porteur redoute les remboursements rapides.
+
+L'IO a donc un comportement étonnant. Quand les taux montent, les familles gardent leur crédit et l'IO reçoit des intérêts plus longtemps. C'est l'un des rares titres à taux fixe dont le prix peut monter avec les taux.
+
+**« Je veux un taux variable. »** Mais les familles paient un taux fixe, 5 % par exemple. On crée alors deux titres de même taille. Le premier verse le MRR + 1 %, le second 9 % − MRR. Si le MRR est de 3 %, ils versent 4 % et 6 % ; s'il est de 5 %, ils versent 6 % et 4 %. La moyenne est toujours de 5 %. Le premier est un *floater*, le second un *inverse floater* : il baisse quand les taux montent.
 
 ::: remember
 Aucun de ces découpages ne fait disparaître le risque. Ils le donnent à celui qui accepte de le porter, contre un meilleur rendement.

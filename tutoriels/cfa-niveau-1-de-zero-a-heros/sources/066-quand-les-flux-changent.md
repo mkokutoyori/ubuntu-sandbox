@@ -42,7 +42,13 @@ On perd {{= ed-0.5*ec*0.0001*100 ; 2}} dans un sens et l'on ne gagne que {{= ed+
 
 ### Quand la courbe se déforme
 
-Passons au second problème. Les taux ne bougent pas toujours tous ensemble. La courbe peut se **redresser** (*steepen*) : les taux longs montent plus que les courts. Elle peut s'**aplatir** (*flatten*). Elle peut aussi se **bomber** ou se creuser au milieu ; on parle de *butterfly*, « papillon ».
+Passons au second problème. Supposons que l'État paie aujourd'hui 3 % à 2 ans, 4 % à 10 ans et 4,5 % à 30 ans. Demain, chacun de ces taux peut suivre son propre chemin.
+
+- Le taux à 2 ans reste à 3 %, celui à 30 ans passe à 5 %. L'écart entre les deux grandit : la courbe se **redresse** (*steepen*).
+- Le taux à 2 ans passe à 4 %, celui à 30 ans ne bouge pas. L'écart diminue : la courbe s'**aplatit** (*flatten*).
+- Les taux à 2 et à 30 ans ne bougent pas, celui à 10 ans passe à 4,4 %. La courbe se **bombe** au milieu. Elle peut aussi se creuser. On parle de *butterfly*, « papillon », à cause de ses deux ailes et de son corps.
+
+Une perte annoncée « pour un point de hausse » ne dit donc rien de ces trois cas.
 
 Comparons deux portefeuilles qui ont la même duration, 6,5. Le premier est **concentré** (*bullet*) : presque tout est placé autour de 10 ans. Le second ressemble à une **haltère** (*barbell*) : un peu de très court, beaucoup de très long, rien au milieu.
 

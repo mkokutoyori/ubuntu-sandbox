@@ -14,15 +14,15 @@ On les range en familles, selon ce sur quoi ils parient.
 
 **Les événements** (*event-driven*). Une société A annonce qu'elle rachètera les actions de B à 50 euros. L'action B monte aussitôt, mais à 47 seulement. Pourquoi pas 50 ? Parce que l'opération pourrait échouer. Le fonds achète B à 47. Si tout se passe bien, il gagne 3. Si elle échoue, B retombe à 35. Quand le paiement se fait en actions de A, il vend aussi A à découvert. C'est l'**arbitrage de fusion** (*merger arbitrage*). D'autres rachètent des entreprises en détresse, ou deviennent des actionnaires activistes (chapitre 41).
 
-**La valeur relative** (*relative value*). Deux titres très proches ont des prix trop différents. Le fonds achète le moins cher, vend l'autre et attend qu'ils se rapprochent. Il le fait par exemple avec des obligations convertibles et les actions correspondantes.
+**La valeur relative** (*relative value*). Deux obligations du même État, presque de même durée, rapportent l'une 3,00 % et l'autre 3,10 %. Rien n'explique l'écart. Le fonds achète la seconde, moins chère, vend la première à découvert et attend que les deux taux se rapprochent. Peu lui importe que les taux montent ou baissent. Le gain est minuscule, donc le fonds emprunte beaucoup pour le multiplier. Le danger est là : si l'écart s'agrandit avant de disparaître, il peut être obligé de tout vendre. On applique la même idée aux obligations convertibles et aux actions correspondantes.
 
-**Les opportunistes**. Ils parient sur l'économie de pays entiers, les taux ou les monnaies (*global macro*), ou suivent les tendances des prix avec des contrats *future* (*managed futures*).
+**Les opportunistes** (*opportunistic*). Ils ne comparent pas deux titres, ils parient sur un grand mouvement. L'un pense que la banque centrale d'un pays va augmenter ses taux : il vend à découvert les obligations de ce pays. C'est la stratégie *global macro*. L'autre ne cherche pas à comprendre pourquoi les prix bougent : un programme achète ce qui monte et vend ce qui baisse, avec des contrats *future*. On parle de *managed futures*.
 
 Certains fonds combinent plusieurs de ces approches (*multi-strategy*).
 
 ### Comment y accéder
 
-Le plus simple est le fonds commun à plusieurs investisseurs. Quand ils viennent de pays aux règles fiscales différentes, on crée un fonds d'entrée par groupe, et tous versent l'argent dans un fonds principal : c'est la structure **maître-nourricier** (*master-feeder*).
+Le plus simple est d'entrer dans le même fonds que tous les autres. Mais un investisseur américain et une caisse européenne ne sont pas imposés de la même manière. On crée donc un fonds d'entrée pour chaque groupe. Les deux versent leur argent dans un seul fonds principal, où le gérant travaille. C'est la structure **maître-nourricier** (*master-feeder*).
 
 Un très gros investisseur peut demander un **compte séparé** (*separately managed account*). Il y voit chaque position et négocie les frais. Mais il doit s'occuper de l'administration, et le gérant y place rarement son propre argent.
 

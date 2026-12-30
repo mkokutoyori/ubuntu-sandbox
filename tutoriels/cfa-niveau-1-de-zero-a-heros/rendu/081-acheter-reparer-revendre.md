@@ -52,11 +52,13 @@ Un fonds ne garde pas ses entreprises. Il doit rendre l'argent au bout d'une diz
 
 Une entreprise moyenne n'est pas toujours bien servie par les banques, et elle est trop petite pour émettre des obligations. Des fonds lui prêtent directement. C'est la **dette privée** (*private debt*).
 
-- Le **prêt direct** (*direct lending*) est le plus courant : un prêt garanti, souvent à taux variable.
-- La dette **mezzanine** est remboursée après les autres. Elle rapporte plus, et comprend souvent un droit d'acheter des actions.
-- L'*unitranche* réunit en un seul contrat une partie prioritaire et une partie subordonnée.
-- La *venture debt* s'adresse à de jeunes entreprises encore en perte.
-- La **dette en détresse** (*distressed debt*) consiste à racheter à bas prix la dette d'une entreprise en grande difficulté, par exemple 40 pour 100 de nominal, en espérant que la restructuration permettra d'en récupérer 70.
+Reprenons la fabrique d'emballages. Le fonds qui la rachète cherche 120 millions.
+
+- Un fonds de dette lui en prête 90, garantis par l'usine, à taux variable. Il sera remboursé en premier. C'est le **prêt direct** (*direct lending*), le cas le plus courant.
+- Un autre accepte d'en prêter 30 et de passer après. Il demande un taux plus élevé et, souvent, le droit d'acheter quelques actions. C'est la dette **mezzanine**.
+- Un troisième propose de tout prêter, 120, par un seul contrat et à un taux intermédiaire. C'est plus simple à négocier. On parle d'*unitranche*.
+
+Deux cas demandent des spécialistes. Une jeune société déjà soutenue par du capital-risque emprunte pour tenir jusqu'à son prochain financement, alors qu'elle perd encore de l'argent : c'est la *venture debt*. Et si la fabrique fait de mauvaises affaires, certains fonds rachètent sa dette 40 euros pour 100 de nominal, en espérant en récupérer 70 après la restructuration : c'est la **dette en détresse** (*distressed debt*).
 
 ### Que penser des promesses ?
 
