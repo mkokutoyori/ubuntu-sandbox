@@ -16,15 +16,16 @@ export interface LinkedManual {
   readonly file: string;
 }
 
-export function manualsBehindLinks(vfs: VirtualFileSystem): ReadonlyMap<string, LinkedManual> {
+export function manualsBehindLinks(vfs: VirtualFileSystem, isAsked: (name: string) => boolean = () => true): ReadonlyMap<string, LinkedManual> {
   const manuals = new Map<string, LinkedManual>();
   for (const directory of ['/usr/share/man/man1', '/usr/share/man/man8']) {
     for (const { name, inode } of vfs.listDirectory(directory) ?? []) {
       if (inode.type !== 'symlink') continue;
       const asked = MANUAL_DIRECTORY.exec(`${directory}/${name}`)?.[1];
+      if (asked === undefined || !isAsked(asked)) continue;
       const file = vfs.realpath(`${directory}/${name}`);
       const page = file === null ? undefined : MANUAL_DIRECTORY.exec(file)?.[1];
-      if (asked !== undefined && file !== null && page !== undefined) manuals.set(asked, { page: MANUAL_OF_PROGRAM[page] ?? page, file });
+      if (file !== null && page !== undefined) manuals.set(asked, { page: MANUAL_OF_PROGRAM[page] ?? page, file });
     }
   }
   return manuals;
