@@ -1,0 +1,13 @@
+# A1
+A relationship manager notices that a client's explanation makes no sense and decides not to ask further questions, "so that nobody can say I knew". Which concept applies?
++ Willful blindness | Éviter volontairement de savoir est traité, dans beaucoup de droits, comme une forme de connaissance.
+- Plausible deniability, a recognized legal defense | Ce n'est pas une défense : c'est précisément le reproche.
+- Simplified due diligence | La vigilance simplifiée s'applique à un risque faible, évalué et documenté.
+- Safe harbor protection | La protection couvre ceux qui déclarent de bonne foi, pas ceux qui se taisent.
+
+# A2
+Which feature most clearly separates terrorist financing from money laundering?
++ The funds may come from a legitimate source. | Un salaire ou un don honnête peut financer un attentat ; c'est la destination qui est criminelle.
+- The transactions always involve much larger amounts of money. | C'est souvent l'inverse : les montants sont petits.
+- The perpetrators are always motivated by personal profit. | Le profit est le moteur du blanchiment ; ici, c'est une cause.
+- The banking system is never used to move the funds. | Virements, cartes et comptes servent régulièrement.

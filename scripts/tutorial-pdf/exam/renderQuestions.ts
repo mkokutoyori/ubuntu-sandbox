@@ -1,15 +1,17 @@
 import { renderFormulas, takeDefinitions, type Scope } from './calculations';
-import { OPTION_LETTERS, correctLetter, inMixedOrder, parseQuestionBank, withBalancedLetters, type ExamQuestion } from './QuestionBank';
+import { OPTION_LETTERS, correctLetters, hasSeveralAnswers, inMixedOrder, parseQuestionBank, withBalancedLetters, type ExamQuestion } from './QuestionBank';
 import { withSnippetOutputs } from './snippets';
 
 export interface ExamLabels {
   readonly question: string;
   readonly answer: string;
+  readonly answers: string;
+  readonly and: string;
 }
 
 export const LABELS = {
-  fr: { question: 'Question', answer: 'réponse' },
-  en: { question: 'Question', answer: 'answer' },
+  fr: { question: 'Question', answer: 'réponse', answers: 'réponses', and: 'et' },
+  en: { question: 'Question', answer: 'answer', answers: 'answers', and: 'and' },
 } as const satisfies Record<string, ExamLabels>;
 
 const DIRECTIVE = /^\{\{(questions|answers|drill|key|sections)((?:-(?:en|mixed))*):([a-z0-9-]+)\}\}$/gm;
@@ -21,18 +23,18 @@ function renderQuestion(question: ExamQuestion, number: string, labels: ExamLabe
 
 function renderAnswer(question: ExamQuestion, number: string, labels: ExamLabels): string {
   const reference = question.reference === '' ? question.topic : `${question.topic}, ${question.reference}`;
-  const right = question.options.find((option) => option.correct)!;
+  const right = question.options.filter((option) => option.correct).map((option) => option.rationale).join(' ');
   const wrong = question.options
     .map((option, index) => ({ option, letter: OPTION_LETTERS[index] }))
     .filter(({ option }) => !option.correct)
     .map(({ option, letter }) => `**${letter}** : ${option.rationale}`);
-  return `::: exam-answer\n**${labels.question}${number}, ${labels.answer} ${correctLetter(question)}** *(${reference})*. ${right.rationale}\n\n${wrong.join('\\\n')}\n:::`;
+  return `::: exam-answer\n**${labels.question}${number}, ${hasSeveralAnswers(question) ? labels.answers : labels.answer} ${correctLetters(question).join(` ${labels.and} `)}** *(${reference})*. ${right}\n\n${wrong.join('\\\n')}\n:::`;
 }
 
 const KEY_COLUMNS = 10;
 
 function renderKey(questions: readonly ExamQuestion[]): string {
-  const cells = questions.map((question, index) => `${index + 1} **${correctLetter(question)}**`);
+  const cells = questions.map((question, index) => `${index + 1} **${correctLetters(question).join(', ')}**`);
   const rows: string[] = [];
   for (let start = 0; start < cells.length; start += KEY_COLUMNS) rows.push(`| ${cells.slice(start, start + KEY_COLUMNS).join(' | ')} |`);
   const header = `|${'   |'.repeat(KEY_COLUMNS)}\n|${':-:|'.repeat(KEY_COLUMNS)}`;

@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest';
 import { existsSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { Scope } from '../../../scripts/tutorial-pdf/exam/calculations';
-import { OPTION_LETTERS, correctLetter, parseQuestionBank, withBalancedLetters } from '../../../scripts/tutorial-pdf/exam/QuestionBank';
+import { OPTION_LETTERS, correctLetters, hasSeveralAnswers, parseQuestionBank, withBalancedLetters } from '../../../scripts/tutorial-pdf/exam/QuestionBank';
 import { renderExamDirectives } from '../../../scripts/tutorial-pdf/exam/renderQuestions';
 
 export interface ExamBook {
@@ -75,14 +75,16 @@ export function describeExamBook({ title, folder, mockExams, optionsPerQuestion 
     it('does not give the right answer away by its letter or by its length', () => {
       for (const name of bankNames) {
         const questions = withBalancedLetters(questionsOf(name), name);
-        const counts = letters.map((letter) => questions.filter((question) => correctLetter(question) === letter).length);
+        const single = questions.filter((question) => !hasSeveralAnswers(question)).flatMap(correctLetters);
+        const counts = letters.map((letter) => single.filter((drawn) => drawn === letter).length);
         expect(Math.max(...counts) - Math.min(...counts), name).toBeLessThanOrEqual(1);
       }
       const drills = bankNames.filter((name) => questionsOf(name).length < optionsPerQuestion);
-      const drillLetters = drills.flatMap((name) => withBalancedLetters(questionsOf(name), name).map(correctLetter));
+      const drillLetters = drills.flatMap((name) => withBalancedLetters(questionsOf(name), name)
+        .filter((question) => !hasSeveralAnswers(question)).flatMap(correctLetters));
       const mostFrequent = Math.max(...letters.map((letter) => drillLetters.filter((drawn) => drawn === letter).length));
       expect(mostFrequent / Math.max(1, drillLetters.length)).toBeLessThanOrEqual(2 / optionsPerQuestion);
-      const inWords = allQuestions.filter((question) => question.options.some((option) => option.text.length > 25));
+      const inWords = allQuestions.filter((question) => !hasSeveralAnswers(question) && question.options.some((option) => option.text.length > 25));
       const longestIsRight = inWords.filter((question) => {
         const longest = Math.max(...question.options.map((option) => option.text.length));
         return question.options.find((option) => option.correct)!.text.length === longest;

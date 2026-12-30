@@ -1,0 +1,13 @@
+# C7
+Which indicator best shows that AML training is effective?
++ Better-quality internal referrals after the sessions | On mesure un comportement, pas une présence.
+- A 100% completion rate shown on the training platform | Un clic prouve l'achèvement, pas la compréhension.
+- A larger training budget than that of competing banks | La dépense n'est pas un résultat.
+- A longer course that covers every topic for every employee | Un contenu non ciblé dilue l'essentiel.
+
+# C7
+A teller tells her branch manager about a suspicious customer. The manager, a friend of the customer, says to forget it. What should the teller do?
++ Use the bank's internal channel to reach compliance directly | Le canal existe précisément pour contourner ce filtre.
+- Follow the manager's instruction, since he is responsible for the branch | La hiérarchie ne peut pas éteindre un soupçon.
+- Warn the customer that his transactions look suspicious | C'est interdit.
+- Investigate the customer's private life after working hours | Ce n'est ni son rôle ni légal.

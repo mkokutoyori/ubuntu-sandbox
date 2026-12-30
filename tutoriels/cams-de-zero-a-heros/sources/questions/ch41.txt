@@ -1,0 +1,13 @@
+# D5
+According to FATF guidance, how should a bank rate remote onboarding that relies on a trustworthy digital ID system?
++ It may present standard or even lower risk, depending on assurance. | Le niveau de confiance du système décide.
+- It must always be rated as high risk, whatever the system. | C'est l'idée que le guide de 2020 a corrigée.
+- It is always low risk, because machines do not make mistakes. | Les attaques par faux visages montrent le contraire.
+- It is prohibited unless the customer later visits a branch. | Aucune interdiction de ce type.
+
+# D5
+What is the main idea behind perpetual KYC?
++ Reviews are triggered by relevant changes as they occur. | On passe du calendrier à l'événement, en continu.
+- Customers must submit their passport again every single month. | Ce serait un calendrier, et un calvaire.
+- All customer information is kept forever without any limit. | « Permanent » qualifie la mise à jour, pas la conservation.
+- Due diligence ends once the customer has been verified once. | C'est l'inverse.

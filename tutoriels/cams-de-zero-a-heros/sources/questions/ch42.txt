@@ -1,0 +1,13 @@
+# D6
+A vendor's model cuts false positives by 70%. What should the bank examine before adopting it?
++ Whether it also misses activity that the current system detects | Réduire le bruit ne vaut rien si le signal part avec.
+- Whether the vendor's logo appears on the bank's website | Sans intérêt pour le risque.
+- Whether analysts can be dismissed before the model is tested | On décide des effectifs après la preuve, pas avant.
+- Whether competitors have already issued a press release about it | L'enthousiasme des autres n'est pas une validation.
+
+# D6
+A supervised model was trained on past analysts' decisions, some of which wrongly dismissed a certain type of case. What is the likely result?
++ The model repeats the same mistake systematically. | Il apprend les étiquettes telles qu'elles sont.
+- The model corrects the mistake without any help. | Il ignore qu'il s'agit d'une erreur.
+- The model refuses to run on the training data. | Il apprend sans protester.
+- The model becomes unsupervised after some time. | La méthode ne change pas toute seule.

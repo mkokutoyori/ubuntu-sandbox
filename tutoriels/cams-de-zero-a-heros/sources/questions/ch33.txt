@@ -1,0 +1,13 @@
+# C10
+Officers arrive with a search warrant while the general counsel is away. What should staff do?
++ Cooperate, contact counsel, and record what is taken | On ne s'oppose pas à un mandat ; on trace et on prévient.
+- Refuse entry until the general counsel returns to the office | S'opposer à un mandat est illégal.
+- Delete sensitive e-mails before the officers reach the server | Destruction de preuves : un crime de plus.
+- Offer the officers a full explanation of the bank's strategy | On n'improvise pas de déclaration.
+
+# C10
+A bank receives a grand jury subpoena for a customer's records. Which TWO actions are appropriate? (Choose two.)
++ Produce the requested records after legal review | On répond exactement à la demande.
++ Review the customer's activity for possible suspicion | L'assignation est une information utile.
+- Tell the customer so that he can prepare his defense | La démarche est confidentielle.
+- Close the account at once, because the customer is guilty | Une assignation ne prouve rien.

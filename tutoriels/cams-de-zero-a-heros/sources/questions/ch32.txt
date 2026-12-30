@@ -1,0 +1,13 @@
+# C9
+Which sentence belongs in a well-written SAR narrative?
++ "Between March 3 and May 30, the customer made 33 cash deposits of EUR 9,100 to EUR 9,800." | Des dates, un nombre, des montants : des faits vérifiables.
+- "The customer is obviously a drug dealer who thinks that he can fool the bank." | Accusation sans fait à l'appui.
+- "Everyone at the branch has a bad feeling about this man and about his friends." | Une impression n'aide pas la CRF.
+- "See the attached spreadsheet of 1,400 lines, which speaks for itself." | Une pièce jointe ne remplace pas une explication.
+
+# C9
+An analyst quickly finds two facts that support her suspicion. What should she do next?
++ Look for facts that could explain the activity legitimately | Chercher la contradiction évite le biais de confirmation.
+- Stop the review, because two facts are enough in any case | Le nombre ne garantit pas la solidité.
+- Call the customer and present the evidence collected so far | Ce serait le prévenir.
+- Ask colleagues on social media whether they know the customer | Violation du secret.

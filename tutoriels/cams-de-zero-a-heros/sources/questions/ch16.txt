@@ -1,0 +1,13 @@
+# B1
+A country has passed excellent AML laws, but almost no laundering case has ever been prosecuted. How would a FATF mutual evaluation most likely describe it?
++ Strong technical compliance with low effectiveness | Les textes existent, mais les résultats manquent : deux notes séparées.
+- Weak technical compliance with high effectiveness overall | C'est l'inverse de la situation décrite.
+- Automatic placement on the list of countries subject to countermeasures | La liste noire répond à d'autres critères, et rien n'est automatique.
+- Full compliance, because the evaluation only reviews written laws | L'efficacité est évaluée depuis 2013.
+
+# B1
+A jurisdiction is added to the FATF list of "Jurisdictions under Increased Monitoring". What should a bank do?
++ Take the listing into account in its country risk assessment. | La liste grise informe l'analyse ; elle n'impose pas de mesures renforcées automatiques.
+- Freeze the assets of all customers who are nationals of that country. | Aucune base légale, et une exclusion en bloc.
+- Apply countermeasures as required for listed high-risk jurisdictions. | Les contre-mesures concernent la liste noire, quand le GAFI les demande.
+- Ignore it, since only domestic law can influence risk assessment. | Le risque pays fait partie de toute évaluation sérieuse.

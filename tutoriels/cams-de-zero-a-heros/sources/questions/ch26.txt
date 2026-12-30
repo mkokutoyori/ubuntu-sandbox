@@ -1,0 +1,13 @@
+# C3
+Why does a bank ask a new business customer about expected monthly turnover and trading partners?
++ To build a baseline against which later activity can be compared | Sans attente, rien ne peut paraître anormal.
+- To calculate the taxes that the customer owes to the government | Ce n'est pas le rôle de la banque.
+- To decide which marketing messages the customer should receive | Détourner ces données serait contraire à leur finalité.
+- To satisfy a formality that has no effect once the account is open | C'est l'inverse : tout le suivi s'y réfère.
+
+# C3
+A prospective customer repeatedly fails to provide identification and then withdraws the application. What should the bank do?
++ Decline the relationship and consider filing a report | Le refus ne dispense pas de réfléchir à la déclaration.
+- Open a limited account while waiting for the documents | On n'ouvre pas sans identification.
+- Close the file, because no transaction ever took place | Une tentative peut aussi être déclarée.
+- Rely on the customer's word, since he seemed sincere | La vérification exige une source indépendante.
