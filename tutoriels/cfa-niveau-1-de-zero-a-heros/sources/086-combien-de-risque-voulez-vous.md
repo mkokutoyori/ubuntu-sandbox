@@ -1,77 +1,91 @@
 # Partie 10 : Construire un portefeuille {.part}
 
 ::: part-intro
-Jusqu'ici, nous avons examiné des pièces : une action, une obligation, une option, un immeuble. Il est temps de monter le meuble. La bonne question n'est plus « ce placement est-il bon ? », mais « est-il bon **avec les autres**, et **pour cette personne** ? ». Camille est assise en face de vous. Elle a 100 000 euros, vingt ans devant elle, et un sommeil fragile.
+Nous avons étudié les placements un par un. Mais personne ne possède une seule action ou une seule obligation. On possède un ensemble, et c'est l'ensemble qui compte. Cette partie change donc de question. Nous ne demandons plus « ce placement est-il bon ? », mais « va-t-il bien avec les autres, et convient-il à cette personne ? ». Camille est de retour, avec 100 000 euros, vingt ans devant elle et l'envie de bien dormir. Cette matière représente 8 à 12 % de l'examen.
 :::
 
-## Combien de risque voulez-vous ?
+## Combien de risque accepter ?
 
-Je vous propose un jeu. Pile, vous gagnez 100 euros. Face, rien. Ou bien je vous donne 50 euros tout de suite. Vous prenez ?
+Je vous propose un jeu. On lance une pièce. Pile, vous gagnez 100 euros ; face, rien. Ou alors, sans lancer la pièce, je vous donne 50 euros tout de suite. Que choisissez-vous ?
 
-### Trois tempéraments
+En moyenne, les deux se valent. Pourtant, la plupart des gens prennent les 50 euros. Beaucoup les prendraient même si je n'en offrais que 40. Ils préfèrent la certitude, et acceptent de la payer.
 
-- **Averse au risque** (*risk averse*) : vous prenez les 50, et peut-être même si je n'en propose que 40.
-- **Neutre** (*risk neutral*) : cela vous est égal.
-- **Amateur de risque** (*risk seeking*) : vous jouez, pour l'émotion. Tous les acheteurs de loterie.
+Au chapitre 13, nous avions terminé par une phrase un peu vague : chacun choisit sa dose de risque. Comment faire ce choix autrement qu'au hasard ? Il faut un moyen de mesurer ce qu'une personne pense du risque. C'est l'objet de ce chapitre.
 
-La finance suppose les investisseurs **averses au risque** : ils veulent être **payés** pour en prendre. Les données confirment : sur un siècle, les petites actions ont rapporté plus que les grandes, elles-mêmes plus que les obligations d'entreprise, puis d'État, puis les bons du Trésor. Et le risque suit exactement le même ordre.
+### Trois attitudes
 
-Attention : ces moyennes cachent des queues épaisses et des asymétries (chapitre 8). Et le rendement **réel**, une fois l'inflation retirée, est beaucoup plus modeste.
+Celui qui prend les 50 euros est **averse au risque** (*risk averse*). Celui à qui c'est égal est **neutre au risque** (*risk neutral*). Celui qui préfère lancer la pièce, parce que cela l'amuse, est **amateur de risque** (*risk seeking*). Les acheteurs de billets de loterie en sont un exemple.
 
-### Une note de satisfaction
+La finance suppose que les investisseurs sont averses au risque. Cela ne veut pas dire qu'ils le refusent. Cela veut dire qu'ils veulent être **payés** pour en prendre. Et c'est bien ce que l'on observe sur de longues périodes : les actions ont rapporté plus que les obligations d'entreprise, qui ont rapporté plus que celles d'État, elles-mêmes plus que les prêts à très court terme. Le risque suit le même ordre.
 
-Pour choisir entre deux portefeuilles, on calcule une **utilité** (*utility*) :
+### Donner une note à un portefeuille
+
+On propose à Camille trois portefeuilles.
+
+| Portefeuille | Rendement attendu | Écart type |
+|--------------|:---:|:---:|
+| Prudent | 4 % | 6 % |
+| Équilibré | 7 % | 12 % |
+| Offensif | 9 % | 18 % |
+
+Lequel lui plaira le plus ? Le troisième rapporte davantage mais inquiète. Pour comparer, on donne à chacun une **note de satisfaction**. On part du rendement, et l'on retire des points à cause du risque. On retire peu à quelqu'un d'audacieux, beaucoup à quelqu'un de craintif. Cette note s'appelle l'**utilité** (*utility*) :
 
 $$ U = E(r) - \frac{1}{2}\,A\,\sigma^2 $$
 
-A est l'**aversion au risque**. A = 0 : neutre. A > 0 : averse. A < 0 : amateur. Les nombres sont en **décimales** (0,18 et non 18).
+E(r) est le rendement attendu, σ l'écart type, et A l'**aversion au risque** de la personne. Plus A est grand, plus elle est craintive. A = 0 correspond à quelqu'un de neutre, et un nombre négatif à un amateur de risque.
 
-| Portefeuille | E(r) | σ | U, A = 2 | U, A = 4 | U, A = 6 |
-|--------------|:---:|:---:|:---:|:---:|:---:|
-| Prudent | 4 % | 6 % | {{= 0.04-0.0036 ; 4}} | {{= 0.04-2*0.0036 ; 4}} | **{{= 0.04-3*0.0036 ; 4}}** |
-| Équilibré | 7 % | 12 % | {{= 0.07-0.0144 ; 4}} | **{{= 0.07-2*0.0144 ; 4}}** | {{= 0.07-3*0.0144 ; 4}} |
-| Offensif | 9 % | 18 % | **{{= 0.09-0.0324 ; 4}}** | {{= 0.09-2*0.0324 ; 4}} | {{= 0.09-3*0.0324 ; 4}} |
+Prenons A = 4 et le portefeuille équilibré. On écrit les pourcentages en nombres décimaux : 0,07 − ½ × 4 × 0,12² = 0,07 − 0,0288 = **{{= 0.07-2*0.0144 ; 4}}**. Faisons de même pour tous.
 
-Le même menu, trois clients, trois plats. Avec A = 6, l'offensif a une utilité **négative** : ce client préfère son matelas. L'utilité sert à **classer**, pour une personne ; on ne compare pas celle de deux personnes.
+| Portefeuille | Audacieux (A = 2) | Moyen (A = 4) | Craintif (A = 6) |
+|--------------|:---:|:---:|:---:|
+| Prudent | {{= 0.04-0.0036 ; 4}} | {{= 0.04-2*0.0036 ; 4}} | **{{= 0.04-3*0.0036 ; 4}}** |
+| Équilibré | {{= 0.07-0.0144 ; 4}} | **{{= 0.07-2*0.0144 ; 4}}** | {{= 0.07-3*0.0144 ; 4}} |
+| Offensif | **{{= 0.09-0.0324 ; 4}}** | {{= 0.09-2*0.0324 ; 4}} | {{= 0.09-3*0.0324 ; 4}} |
 
-La valeur U s'interprète aussi comme un **équivalent certain** : le client A = 4 échangerait l'équilibré contre {{= (0.07-2*0.0144)*100 ; 2}} % garantis.
+Dans chaque colonne, la meilleure note est en gras. Les mêmes portefeuilles, trois personnes, trois choix différents. Aucun n'est faux.
 
-### Des courbes sur une carte
+Que signifie une note de 0,0412 ? C'est le rendement **garanti** qui plairait autant à cette personne que le portefeuille risqué. Le client moyen échangerait volontiers son portefeuille équilibré contre {{= (0.07-2*0.0144)*100 ; 2}} % sans aucun risque. Remarquez que l'offensif donne une note négative au client craintif : il préférerait laisser son argent sous le matelas.
 
-Toutes les combinaisons risque-rendement de **même utilité** forment une **courbe d'indifférence** (*indifference curve*). Elle monte : plus de risque exige plus de rendement. Elle est d'autant plus **raide** que l'on est peureux. Deux courbes d'une même personne ne se coupent jamais. Et l'on veut la plus haute.
+::: warning
+Une note permet de classer des portefeuilles pour **une** personne. On ne compare pas les notes de deux personnes différentes. Et dans la formule, il faut écrire 0,12, pas 12.
+:::
 
-### Mélanger avec du sans-risque
+### Représenter ces goûts sur un dessin
 
-Mélangeons un portefeuille risqué (rendement 6,5 %, écart type 10 %) et un placement sans risque à 3 %. Avec une part y dans le risqué :
+Sur un graphique, plaçons le risque vers la droite et le rendement vers le haut. Un portefeuille donne une note de 0,04 à Camille. Un autre, plus risqué mais plus rentable, lui donne aussi 0,04. Un troisième également. Relions ces points : nous obtenons une **courbe d'indifférence** (*indifference curve*). Entre deux points de cette courbe, Camille n'a pas de préférence.
 
-- rendement : 3 + y × 3,5 ;
-- risque : y × 10. L'autre ne tremble pas.
+La courbe monte, puisqu'il faut plus de rendement pour compenser plus de risque. Elle est **plus raide** chez une personne craintive, qui réclame beaucoup de rendement pour un peu de risque supplémentaire. Et chacun cherche à atteindre la courbe la plus **haute** possible, celle des meilleures notes.
 
-Donc une **droite**, la **droite d'allocation du capital** (*capital allocation line*, CAL) :
+### Doser
+
+Reprenons la droite du chapitre 13. On mélange un portefeuille risqué, qui rapporte 6,5 % avec un écart type de 10 %, et un placement sans risque à 3 %. Si l'on met la moitié dans chacun, le rendement est de 4,75 % et le risque de 5 %. Toutes les doses possibles se trouvent sur une droite, la **droite d'allocation du capital** (*capital allocation line*, CAL) :
 
 $$ E(r_p) = r_f + \frac{E(r_i) - r_f}{\sigma_i}\,\sigma_p $$
 
-Sa pente est le **ratio de Sharpe** : ici 0,35. Au-delà de y = 100 %, on **emprunte** pour investir.
+Sa pente est le ratio de Sharpe : (6,5 − 3) ÷ 10 = 0,35.
 
-Où s'arrêter sur la droite ? Là où elle **touche** la courbe d'indifférence la plus haute. Ce point est le **portefeuille optimal** de l'investisseur. La formule :
+Quel point de la droite choisir ? Celui qui donne la meilleure note, c'est-à-dire l'endroit où la droite **touche** la plus haute courbe d'indifférence. C'est le **portefeuille optimal** de cette personne. Un petit calcul de maximum donne la part y à placer dans le portefeuille risqué :
 
 $$ y^* = \frac{E(r_i) - r_f}{A\,\sigma_i^2} $$
 
 {{let yc = 0.035/(4*0.01)}}
-Camille a une aversion de 4 : 0,035 ÷ (4 × 0,01) = **{{= yc*100 ; 0}} %** dans le risqué, le reste à l'abri. Octave, avec A = 2, irait à {{= 0.035/0.02*100 ; 0}} % : il emprunterait.
+Pour Camille, dont l'aversion est de 4 : 0,035 ÷ (4 × 0,10²) = **{{= yc*100 ; 1}} %**. Elle garde le reste à l'abri. Quelqu'un de plus audacieux, avec A = 2, irait à {{= 0.035/0.02*100 ; 0}} % : il emprunterait pour investir davantage.
 
 ::: remember
-Deux décisions distinctes. **Quel** portefeuille risqué ? Une question de calcul, la même réponse pour tous. **Combien** en prendre ? Une question de personne. C'est le **théorème de séparation** (*two-fund separation*).
+Nous avons répondu à deux questions séparées. **Quel** portefeuille risqué ? C'est un calcul, et tout le monde devrait trouver la même réponse. **Combien** en prendre ? C'est une affaire personnelle. Cette séparation est un résultat célèbre, le **théorème de séparation** (*two-fund separation theorem*).
 :::
 
 ### À l'examen
 
 {{drill:ch086}}
 
+« Tout le monde devrait trouver la même réponse » : de quel portefeuille s'agit-il donc ?
+
 ::: summary
-- Averse au risque : A > 0. **U = E(r) − ½Aσ²**, en décimales.
-- Courbe d'indifférence : même utilité ; plus raide = plus peureux.
-- **CAL** : droite entre le sans-risque et un portefeuille risqué ; pente = Sharpe.
-- Portefeuille optimal : point de contact entre CAL et courbe d'indifférence.
-- Séparation : le « quoi » est commun, le « combien » est personnel.
+- Averse au risque : veut être payé pour en prendre (A > 0). Neutre : A = 0. Amateur : A < 0.
+- **Utilité** : U = E(r) − ½ × A × σ², en décimales. Elle sert à classer pour une même personne.
+- Courbe d'indifférence : même utilité partout ; plus raide = plus craintif.
+- **CAL** : mélanges d'un placement sans risque et d'un portefeuille risqué ; pente = ratio de Sharpe.
+- Portefeuille optimal : contact entre la CAL et la plus haute courbe d'indifférence. y = (E(r) − r~f~) ÷ (A × σ²).
+- Séparation : le portefeuille risqué est commun, la dose est personnelle.
 :::

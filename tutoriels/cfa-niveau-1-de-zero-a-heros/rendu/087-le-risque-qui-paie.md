@@ -1,10 +1,12 @@
-## Le risque qui paie, et l'autre
+## Le risque récompensé et celui qui ne l'est pas
 
-Le mois dernier, Merisier a rappelé trois mille vélos. L'action a perdu 9 % en un jour. Octave en possédait beaucoup, Camille un tout petit peu, au milieu de cinq cents autres. Octave a mal dormi, Camille n'a rien vu. Même risque. Pourquoi le marché **paierait**-il Octave pour l'avoir pris, alors que Camille s'en débarrasse gratuitement ?
+Le mois dernier, Merisier a dû rappeler trois mille vélos à cause d'un frein défectueux. Son action a perdu 9 % en un jour. Un collègue de Camille avait placé la moitié de son épargne sur cette action. Il a mal dormi. Camille en possédait aussi, au milieu de cinq cents autres. Elle ne s'en est même pas aperçue.
 
-### La meilleure droite
+Tous deux possédaient la même action. Le collègue a couru un plus grand risque. Mérite-t-il un rendement plus élevé ? Le chapitre 56 a déjà donné la réponse : non. Ce chapitre explique pourquoi avec les outils du portefeuille, et en tire un dessin qui permet de repérer les titres trop chers.
 
-Chaque portefeuille risqué donne une droite. La meilleure est la plus **pentue** : celle qui **touche** la frontière efficiente. Reprenons les actions et obligations du chapitre 13, avec un taux sans risque de 3 %.
+### Le portefeuille que tout le monde voudrait
+
+Commençons par la question laissée en suspens : quel est le meilleur portefeuille risqué ? D'après le chapitre 13, c'est celui dont le ratio de Sharpe est le plus élevé, puisqu'il donne le plus de rendement pour chaque point de risque. Cherchons-le pour nos actions (9 % de rendement, 18 % d'écart type) et nos obligations (4 % et 6 %), avec un taux sans risque de 3 %.
 
 ```python
 def portefeuille(w):
@@ -28,67 +30,69 @@ print(f"le meilleur : {meilleur:.1%} d'actions")
 le meilleur : 50.0% d'actions
 ```
 
-Si tout le monde a les mêmes prévisions, tout le monde veut **ce** portefeuille-là. Il contient donc forcément **tous** les actifs risqués, à leur poids dans le marché : c'est le **portefeuille de marché** (*market portfolio*). Sa droite s'appelle la **droite de marché des capitaux** (*capital market line*, CML) :
+Supposons maintenant que tous les investisseurs aient les mêmes prévisions. Ils font tous ce calcul, avec tous les titres du monde, et trouvent tous le même portefeuille. Que contient-il ? Forcément **tous** les titres. Si une action n'y figurait pas, personne n'en voudrait, son prix baisserait, et elle deviendrait assez intéressante pour y entrer. C'est donc le **portefeuille de marché** (*market portfolio*), où chaque titre pèse selon sa valeur totale.
+
+La droite qui le relie au placement sans risque s'appelle la **droite de marché des capitaux** (*capital market line*, CML) :
 
 $$ E(r_p) = r_f + \frac{E(r_m) - r_f}{\sigma_m}\,\sigma_p $$
 
-- entre le sans-risque et M : on **prête** ;
-- à droite de M : on **emprunte**. Si le taux d'emprunt est plus élevé que celui du placement, la droite **se casse** en M et devient moins pentue.
+r~m~ et σ~m~ sont le rendement et l'écart type du marché. À gauche de ce portefeuille, on garde une partie de son argent en sécurité. À droite, on emprunte pour en acheter davantage. Comme les particuliers empruntent à un taux plus élevé que celui auquel ils placent, la droite devient en réalité moins pentue après ce point.
 
-En pratique, un fonds indiciel mondial fait office de M. D'où la gestion **passive** : si le marché est efficient, imitez-le. La gestion **active** parie que non.
+Dans la pratique, on s'en approche avec un fonds indiciel mondial. C'est l'argument de la gestion **passive** : si personne ne fait mieux que le marché, autant l'acheter en entier. La gestion **active** fait le pari contraire.
 
-### Couper le risque en deux
+### Deux sortes de risque
 
-$$ \text{risque total} = \underbrace{\text{systématique}}_{\text{commun à tous}} + \underbrace{\text{spécifique}}_{\text{propre à chacun}} $$
+Revenons au rappel des freins. Il ne concerne que Merisier. Parmi cinq cents actions, une autre aura gagné un procès le même jour. Ces surprises se compensent. On les appelle le risque **spécifique**, ou diversifiable (*nonsystematic*, *unique* ou *diversifiable risk*).
 
-- **Systématique** (*systematic*, *non-diversifiable*, *market risk*) : récession, taux, guerre.
-- **Spécifique** (*nonsystematic*, *unique*, *diversifiable*) : un rappel de freins, un incendie, un génie qui démissionne.
+Une récession, elle, touche tout le monde. Même avec cinq cents actions, on y est exposé. C'est le risque **systématique**, ou de marché (*systematic*, *market* ou *non-diversifiable risk*).
 
-<figure><img src="figures/diversification.svg" alt="Le risque d'un portefeuille selon le nombre d'actions"/><figcaption>Une trentaine de titres efface l'essentiel du risque spécifique ; le plancher, lui, ne bouge pas</figcaption></figure>
+<figure><img src="figures/diversification.svg" alt="Le risque d'un portefeuille selon le nombre d'actions"/><figcaption>Le risque spécifique s'efface en quelques dizaines de titres ; le risque systématique demeure</figcaption></figure>
 
-Le risque spécifique s'efface **gratuitement**. Le marché ne paie donc **que** le systématique. Octave prend un risque pour lequel personne ne le remercie.
+Regardez la figure. En passant d'une à trente actions, le risque chute. Ensuite, il ne diminue presque plus : il reste le risque systématique.
+
+Pourquoi le premier n'est-il pas récompensé ? Imaginons qu'une action rapporte un supplément à cause de son risque spécifique. Tous ceux qui possèdent un grand portefeuille, et pour qui ce risque ne compte pas, se précipiteraient dessus. Son prix monterait, et le supplément disparaîtrait.
 
 ::: remember
-Un investisseur ne doit pas espérer de rendement supplémentaire pour un risque qu'il aurait pu diversifier.
+On ne doit attendre aucun rendement supplémentaire pour un risque que l'on aurait pu supprimer en diversifiant.
 :::
 
-### Bêta, encore
+### Le bêta, vu depuis le portefeuille
 
-$$ \beta_i = \frac{\text{Cov}(R_i, R_m)}{\sigma_m^2} = \rho_{i,m}\,\frac{\sigma_i}{\sigma_m} $$
+Le **bêta** mesure la part de risque systématique d'un titre. Nous l'avons calculé par régression au chapitre 15. On peut l'écrire de deux façons :
 
-Merisier : écart type de 28 %, marché de 14 %, corrélation de 0,65 : β = 0,65 × 2 = **1,30**. Son risque **total** est double de celui du marché ; son risque **payé**, seulement 1,3 fois.
+$$ \beta_i = \frac{\text{Cov}(R_i, R_m)}{\sigma_m^2} = \rho_{i,m} \times \frac{\sigma_i}{\sigma_m} $$
 
-Part systématique de la variance : 0,65² = 42 %. Le reste, 58 %, est à Octave.
+ρ~i,m~ est la corrélation entre l'action et le marché. Merisier a un écart type de 28 %, le marché de 14 %, et leur corrélation est de 0,65. β = 0,65 × 28 ÷ 14 = **1,30**.
 
-Le bêta d'un portefeuille est la moyenne pondérée des bêtas.
+Interprétons. L'action est **deux fois** plus agitée que le marché. Mais une partie de cette agitation lui est propre. Seul un bêta de 1,3 est récompensé. Quelle proportion de ses variations le marché explique-t-il ? Le carré de la corrélation, le R² du chapitre 15 : 0,65² = 42 %. Les 58 % restants sont le risque inutile du collègue de Camille.
 
-### Les modèles générateurs de rendement
+Le bêta d'un portefeuille est la moyenne pondérée des bêtas de ses titres.
 
-Un **modèle générateur** (*return-generating model*) explique les rendements par des facteurs. Un seul facteur, le marché : **modèle à indice unique**. Sa version empirique est le **modèle de marché** du chapitre 56. Plusieurs facteurs : macroéconomiques, fondamentaux, statistiques.
+Tout modèle qui explique un rendement par un ou plusieurs facteurs est un **modèle générateur de rendement** (*return-generating model*). Avec le marché pour seul facteur, on parle de modèle à indice unique ; le modèle de marché du chapitre 56 en est la version utilisée pour les calculs.
 
-### La droite des titres
+### Repérer les titres mal évalués
 
-Le CAPM, en dessin : la **droite de marché des titres** (*security market line*, SML). En abscisse, non plus σ, mais **β**.
+Le CAPM donne le rendement que l'on doit exiger selon le bêta : R~f~ + β × (prime de marché). Traçons-le, avec le **bêta** vers la droite et le rendement vers le haut. Nous obtenons une droite, la **droite de marché des titres** (*security market line*, SML).
 
-$$ E(R_i) = R_f + \beta_i\,[E(R_m) - R_f] $$
+Un titre correctement évalué se trouve sur cette droite. Que se passe-t-il pour les autres ?
+
+Lucane a un bêta de 0,9. Le taux sans risque est de 3 % et la prime de marché de 5 %. On doit exiger 3 + 0,9 × 5 = 7,5 %. Votre analyse vous fait prévoir 9 %. Le point « Lucane » est donc **au-dessus** de la droite : l'action rapporterait plus que ce que mérite son risque. Elle est trop bon marché, donc **sous-évaluée**. Vous achetez, si vous avez confiance en votre prévision.
+
+::: warning
+« Au-dessus » de la droite signifie **sous**-évalué. L'axe vertical représente le rendement, pas le prix. Un prix bas donne un rendement élevé.
+:::
+
+Il ne faut pas confondre les deux droites.
 
 | | CML | SML |
 |---|---|---|
-| Abscisse | σ, risque **total** | β, risque **systématique** |
-| Y placer | seulement les portefeuilles **efficients** | **tout** actif |
-| Pente | Sharpe du marché | prime de marché |
+| Axe horizontal | écart type (risque **total**) | bêta (risque **systématique**) |
+| Ce que l'on peut y placer | les mélanges du marché et du sans-risque | tout titre ou portefeuille |
+| Pente | ratio de Sharpe du marché | prime de risque du marché |
 
-Tout actif à son juste prix est **sur** la SML. Au-dessus : il rapporte **plus** que nécessaire, il est **sous-évalué**, on achète. En dessous : surévalué.
+Une action isolée à son juste prix est sur la SML. Elle est en dessous de la CML, car une partie de son risque total ne sert à rien.
 
-Lucane : β = 0,9. Vous attendez 9 %. Exigé, avec R~f~ = 3 et une prime de 5 : 3 + 4,5 = 7,5. Votre prévision est au-dessus : **acheter**, si vous y croyez.
-
-::: warning
-« Au-dessus de la droite » = **sous**-évalué. Rendement haut = prix bas. L'examen adore ce croisement.
-:::
-
-**Hypothèses du CAPM** : investisseurs averses au risque et rationnels ; pas de frais ni d'impôts ; un seul horizon ; mêmes prévisions ; tout est divisible ; personne ne fait bouger les prix. Fausses, toutes. Mais elles donnent un repère.
-
-**À quoi sert la SML ?** Coût du capital, choix de titres, évaluation de la performance. C'est le prochain chapitre.
+Tout cela suppose, rappelons-le, des investisseurs rationnels, d'accord entre eux, sans impôts ni frais, et trop petits pour influencer les prix. La réalité est différente, mais la droite reste un repère utile : pour fixer un rendement exigé, pour choisir des titres, et pour juger un gérant.
 
 ### À l'examen
 
@@ -152,10 +156,12 @@ Lucane : β = 0,9. Vous attendez 9 %. Exigé, avec R~f~ = 3 et une prime de 5 : 
 **B** : Il est sur les deux droites.
 :::
 
+Juger un gérant : c'est exactement ce que Nadia doit faire cette semaine.
+
 ::: summary
-- **CML** : sans-risque + portefeuille de marché ; σ en abscisse. **SML** : β en abscisse, tout actif.
-- Risque **spécifique** : diversifiable, **non payé**. Systématique : payé.
-- β = Cov ÷ Var~m~ = ρ × σ~i~ ÷ σ~m~.
-- Au-dessus de la SML : sous-évalué.
-- Emprunter plus cher que l'on prête : la droite se casse après M.
+- **Portefeuille de marché** : tous les titres risqués, pondérés par leur valeur. **CML** : droite entre lui et le placement sans risque.
+- Risque **spécifique** : diversifiable, non récompensé. Risque **systématique** : récompensé.
+- β = covariance avec le marché ÷ variance du marché = ρ × σ~i~ ÷ σ~m~. Bêta d'un portefeuille : moyenne pondérée.
+- **SML** : rendement exigé selon le bêta. Au-dessus : **sous-évalué**. En dessous : surévalué.
+- CML : risque total, portefeuilles efficients. SML : bêta, tous les titres.
 :::

@@ -1,85 +1,96 @@
 ## Le métier de la gestion
 
-Camille demande : « Au fond, vous faites quoi, toute la journée ? » Bonne question.
+« Au fond, vous faites quoi toute la journée ? » demande Camille au conseiller qui la reçoit.
 
-### L'approche par le portefeuille
+La question est moins naïve qu'il n'y paraît. Les mêmes 100 000 euros ne se gèrent pas de la même façon selon qu'ils appartiennent à une épargnante, à une banque ou à une caisse de retraite. Ce chapitre décrit les étapes du travail, les différents clients, puis les produits qui permettent à Camille d'investir sans acheter elle-même cinq cents actions.
 
-Regarder l'**ensemble**, jamais les titres un par un. La diversification **réduit le risque** sans nécessairement réduire le rendement. Une mesure simple, le **ratio de diversification** : risque du portefeuille à poids égaux ÷ risque moyen d'un titre. Plus il est bas, mieux la diversification travaille.
+### Penser à l'ensemble
 
-Elle a des limites : en crise, les corrélations montent. Elle réduit les pertes, elle ne les interdit pas.
+L'idée de départ est celle du chapitre 13 : on ne juge jamais un titre seul, mais son effet sur l'ensemble. On peut mesurer le bénéfice de la diversification avec un rapport simple, le **ratio de diversification** : le risque d'un portefeuille à parts égales, divisé par le risque moyen de ses titres. S'il est de 0,6, le mélange a supprimé 40 % du risque. Plus il est bas, mieux c'est.
 
-### Trois étapes, en boucle
+N'oublions pas la limite : pendant les crises, tout tend à baisser ensemble. La diversification réduit les pertes, elle ne les empêche pas.
 
-1. **Planifier** (*planning*) : comprendre le client, écrire la **politique d'investissement** (IPS).
-2. **Exécuter** (*execution*) : répartir entre classes d'actifs, analyser les titres, construire.
-3. **Vérifier** (*feedback*) : surveiller, **rééquilibrer**, mesurer la performance, rendre compte.
+### Un travail en trois étapes
 
-Puis recommencer. Vous appelez cela une boucle de rétroaction ; eux aussi.
+1. **Planifier** (*planning*). On écoute le client et l'on écrit ce qu'il veut et ce qu'il peut supporter. Le document s'appelle la politique d'investissement ; le prochain chapitre lui est consacré.
+2. **Exécuter** (*execution*). On répartit l'argent entre actions, obligations et autres placements, on choisit les titres, on achète.
+3. **Vérifier** (*feedback*). On surveille, on remet les proportions à leur place, on mesure les résultats et l'on en rend compte.
 
-### Les clients
+Puis on recommence, car la vie du client et les marchés changent.
 
-| Client | Horizon | Tolérance au risque | Besoin de revenus | Besoin de liquidité |
-|--------|---------|---------------------|-------------------|---------------------|
-| **Particulier** | variable | variable | variable | variable |
-| **Fonds de pension à prestations définies** | long | assez forte | fort si beaucoup de retraités | faible, selon l'âge |
-| **Fondation, dotation** (*endowment*, *foundation*) | infini | forte | la règle de dépense | assez faible |
-| **Banque** | court | faible | payer les dépôts | **forte** |
-| **Assurance vie** | long | faible | faible à moyen | moyenne |
-| **Assurance dommages** | court | faible | faible | **forte** |
-| **Fonds commun** | selon le fonds | selon le fonds | selon le fonds | forte (rachats) |
-| **Fonds souverain** | long | selon son but | faible | variable |
+### À qui est cet argent, et quand le voudra-t-il ?
 
-La logique : à quoi **sert** l'argent, et quand faudra-t-il le rendre ?
+Pour savoir comment investir l'argent de quelqu'un, demandez-vous à quoi il servira.
 
-### La retraite : qui prend le risque ?
+**Une banque** doit rendre leurs dépôts à ses clients à tout moment. Elle a donc besoin de placements sûrs, courts et faciles à vendre.
 
-| | **Cotisations définies** (*defined contribution*, DC) | **Prestations définies** (*defined benefit*, DB) |
-|---|---|---|
-| Ce qui est fixé | ce que l'on **verse** | ce que l'on **recevra** |
-| Qui choisit les placements | le salarié | l'employeur |
-| Qui supporte le risque | **le salarié** | **l'employeur** |
+**Une assurance contre les dommages** encaisse des primes et peut devoir payer des milliers de sinistres après une tempête. Elle aussi a besoin de liquidité et de sécurité, à court terme. Une **assurance vie** paie en général bien plus tard : son horizon est long, même si elle reste prudente.
 
-Beaucoup d'entreprises sont passées du second au premier. Ce n'est pas par bonté.
+**Une caisse de retraite** paiera des pensions pendant des décennies. Son horizon est long et elle peut accepter plus de risque, sauf si presque tous ses membres sont déjà retraités.
 
-### L'industrie
+**Une université ou une fondation** (*endowment*, *foundation*) dispose d'un capital qui doit durer pour toujours et dont elle dépense une petite partie chaque année. Son horizon est infini, et sa tolérance au risque élevée.
 
-- gestion **active** (battre un indice) ou **passive** (le suivre). La passive ne cesse de grandir : moins de frais, et la plupart des actifs ne battent pas l'indice **après frais** ;
-- maisons **traditionnelles** ou **alternatives** ;
-- structures : indépendantes, filiales de banques ou d'assurances, « multi-boutiques » ;
-- tendances : passif, usage des données et de l'apprentissage automatique, **conseillers automatisés** (*robo-advisers*).
+**Un fonds souverain** place l'argent d'un État, par exemple les revenus du pétrole, pour les générations futures.
 
-Votre profil d'informaticien n'est pas un détour. C'est une des portes d'entrée principales, aujourd'hui.
+**Un particulier** ne ressemble à aucun autre. Il faut lui poser des questions.
 
-### Mettre son argent en commun
+| Client | Horizon | Tolérance au risque | Besoin de liquidité |
+|--------|---------|---------------------|---------------------|
+| Banque | court | faible | élevé |
+| Assurance dommages | court | faible | élevé |
+| Assurance vie | long | faible | moyen |
+| Caisse de retraite | long | assez élevée | faible, sauf si elle paie déjà beaucoup de pensions |
+| Fondation, université | très long | élevée | assez faible |
+| Particulier | variable | variable | variable |
 
-**Le fonds commun de placement** (*mutual fund*). Beaucoup d'investisseurs, un portefeuille, des parts.
+### La retraite : qui porte le risque ?
 
-- **Valeur liquidative** (*net asset value*, NAV) = (actifs − dettes) ÷ parts.
-- **Ouvert** (*open-end*) : on crée et rachète des parts à la NAV, une fois par jour. Il grossit ou maigrit.
-- **Fermé** (*closed-end*) : nombre de parts fixe, échangées en bourse, au-dessus ou **en dessous** de la NAV.
-- Avec ou sans **droits d'entrée** (*load*, *no-load*).
-- Selon le contenu : monétaire, obligataire, actions, équilibré.
+L'employeur de Camille peut organiser la retraite de deux façons, déjà rencontrées au chapitre 34.
 
-**Les autres véhicules** :
+Il peut promettre une **pension** précise, par exemple 60 % du dernier salaire. C'est un régime à **prestations définies** (*defined benefit*, DB). Si les placements déçoivent, c'est à l'employeur de compléter. **Il porte le risque.**
 
-| | Fonds ouvert | **ETF** | Compte séparé (**SMA**) | Hedge fund |
-|---|---|---|---|---|
-| On échange | une fois par jour, à la NAV | **toute la journée**, en bourse | directement les titres | rarement |
-| Frais | moyens | **bas** | moyens | élevés |
-| Mise minimale | petite | une part | grande | grande |
-| Transparence | trimestrielle | quotidienne, souvent | totale | faible |
-| Propriété | parts du fonds | parts du fonds | **les titres eux-mêmes** | parts |
+Il peut promettre seulement un **versement** régulier, par exemple 5 % du salaire, sur un compte au nom de Camille. C'est un régime à **cotisations définies** (*defined contribution*, DC). Elle choisit ses placements, et si le résultat est mauvais, tant pis pour elle. **Elle porte le risque.**
 
-Un **ETF** colle à sa NAV grâce à un arbitrage : de gros intermédiaires échangent des paquets de titres contre des parts, et l'inverse, dès qu'un écart apparaît. Le chapitre 7, encore.
+Dans beaucoup de pays, les entreprises sont passées du premier au second. On comprend pourquoi.
+
+### Investir à plusieurs
+
+Avec 100 000 euros, Camille ne peut pas acheter elle-même cinq cents actions dans de bonnes conditions. Mais mille personnes comme elle le peuvent ensemble. C'est le principe du **fonds commun de placement** (*mutual fund*). Chacun reçoit des parts.
+
+Combien vaut une part ? On additionne ce que possède le fonds, on retire ses dettes, on divise par le nombre de parts. C'est la **valeur liquidative** (*net asset value*, NAV).
+
+Dans un fonds **ouvert** (*open-end*), on peut entrer ou sortir chaque jour à cette valeur. Le fonds crée ou supprime des parts. Il doit donc garder un peu d'argent disponible pour les départs.
+
+Dans un fonds **fermé** (*closed-end*), le nombre de parts est fixe. Pour en acheter, il faut trouver un vendeur en Bourse. Le prix dépend de l'offre et de la demande : il peut être au-dessus ou **en dessous** de la valeur liquidative.
+
+Certains fonds prennent des **droits d'entrée** (*load*), d'autres non (*no-load*).
+
+Il existe une forme plus récente, le **fonds négocié en Bourse** (*exchange-traded fund*, ETF). On l'achète comme une action, à tout moment de la journée. La plupart suivent un indice et coûtent peu cher. Pourquoi son prix reste-t-il proche de la valeur de ce qu'il contient ? Grâce à l'arbitrage. Si l'ETF devient trop cher, de gros intermédiaires achètent les titres qu'il contient, les échangent contre des parts neuves, et les revendent. Le prix redescend.
+
+Enfin, un client fortuné peut demander un **compte séparé** (*separately managed account*). Les titres lui appartiennent alors directement, et l'on peut tenir compte de ses impôts et de ses souhaits. Il faut en général une somme importante.
+
+| | Fonds ouvert | ETF | Compte séparé |
+|---|---|---|---|
+| Quand échanger ? | une fois par jour | toute la journée | on négocie les titres eux-mêmes |
+| Coût | moyen | souvent faible | moyen à élevé |
+| Somme minimale | petite | une part | grande |
+| Ce que l'on possède | des parts | des parts | les titres |
+
+### Une industrie qui change
+
+Nous avons distingué la gestion **active**, qui essaie de battre un indice, et la gestion **passive**, qui le suit. La seconde progresse sans cesse. Elle coûte moins cher, et la majorité des gérants actifs font moins bien que leur indice une fois les frais déduits.
+
+L'informatique transforme aussi le métier. Des programmes proposent et gèrent des portefeuilles pour les particuliers (*robo-advisers*), et l'analyse de grandes quantités de données est devenue courante. Votre métier d'origine y est donc très demandé.
 
 ### À l'examen
 
 {{drill:ch089}}
 
 ::: summary
-- Planifier (**IPS**), exécuter, vérifier. En boucle.
-- Banque et assurance dommages : court terme, liquidité. Dotation : horizon infini. Pension : long.
-- **DC** : le salarié porte le risque. **DB** : l'employeur.
-- Fonds ouvert : à la NAV. Fermé : prix de bourse, décote ou prime. **ETF** : en continu, bon marché.
-- Compte séparé : on possède les titres.
+- Trois étapes en boucle : **planifier**, **exécuter**, **vérifier**.
+- Banque, assurance dommages : court terme, liquidité. Retraite, fondation : long terme, plus de risque possible.
+- **Prestations définies** : risque pour l'employeur. **Cotisations définies** : pour le salarié.
+- Valeur liquidative = (actifs − dettes) ÷ nombre de parts.
+- Fonds **ouvert** : entrée et sortie à cette valeur. **Fermé** : prix de Bourse, avec prime ou décote. **ETF** : échangé en continu, proche de la valeur grâce à l'arbitrage.
+- Compte séparé : le client possède les titres.
 :::
