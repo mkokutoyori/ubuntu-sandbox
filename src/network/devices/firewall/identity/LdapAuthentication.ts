@@ -26,6 +26,8 @@ export interface LdapServerProfile {
   readonly groupSearchBase: string;
   readonly groupObjectFilter: string;
   readonly recursive: boolean;
+  readonly oneLevel?: boolean;
+  readonly alsoRead?: readonly string[];
 }
 
 export interface LdapAuthenticationDeps {
@@ -36,6 +38,7 @@ export interface LdapAuthenticationDeps {
 export interface LdapAuthenticationResult {
   readonly kind: 'accept' | 'reject' | 'unreachable';
   readonly groups: readonly string[];
+  readonly attributes?: ReadonlyMap<string, readonly string[]>;
 }
 
 const REJECTED: LdapAuthenticationResult = { kind: 'reject', groups: [] };
@@ -105,12 +108,12 @@ function authenticateOn(
   if (entry === undefined) return REJECTED;
   if (!client.bind(entry.dn, password).ok) return REJECTED;
   if (!bindAsReader()) return REJECTED;
-  return { kind: 'accept', groups: groupsOf(client, profile, entry, user) };
+  return { kind: 'accept', groups: groupsOf(client, profile, entry, user), attributes: new Map((profile.alsoRead ?? []).map((name) => [name, valuesOf(entry, name)])) };
 }
 
 function findUser(client: LdapClient, profile: LdapServerProfile, user: string): LdapSearchResultItem | undefined {
   const filter: LdapFilter = { kind: 'equalityMatch', attr: profile.cnid, value: user };
-  return client.search(profile.baseDn, 'sub', filter, [profile.memberAttribute]).entries[0];
+  return client.search(profile.baseDn, profile.oneLevel ? 'one' : 'sub', filter, [profile.memberAttribute, ...profile.alsoRead ?? []]).entries[0];
 }
 
 function readEntry(client: LdapClient, dn: string, attribute: string): LdapSearchResultItem | undefined {
