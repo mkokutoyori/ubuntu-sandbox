@@ -1,35 +1,49 @@
-## Calculer avec les monnaies
+## Calculer avec les monnaies : cours croisé et cours à terme
 
-Deux calculs seulement, mais ils tombent presque à chaque fois : le **cours croisé** et le **cours à terme**. Écrivez toujours les unités. Vous avez appris à le faire en physique, et vous savez ce que coûte un oubli de conversion.
+Merisier vend un vélo à un client japonais. Le comptable connaît le prix de l'euro en dollars et le prix du dollar en yens, mais personne ne lui donne le prix de l'euro en yens. Par ailleurs, il voudrait connaître dès aujourd'hui le montant en euros d'une facture en dollars à payer dans six mois.
 
-### Le cours croisé
+Ce sont deux petits problèmes de calcul. Ils ne demandent aucune notion nouvelle, seulement de la rigueur dans l'écriture des unités. Comme ils reviennent très souvent à l'examen, nous allons les faire lentement.
 
-On connaît USD/EUR = 1,10 (dollars par euro) et JPY/USD = 150 (yens par dollar). Combien de yens pour un euro ?
+### Passer par une troisième monnaie
+
+On sait que USD/EUR = 1,10, c'est-à-dire 1,10 dollar par euro, et que JPY/USD = 150, c'est-à-dire 150 yens par dollar. Combien de yens pour un euro ?
+
+Faisons le trajet. Avec un euro, j'obtiens 1,10 dollar. Avec chaque dollar, j'obtiens 150 yens. J'ai donc 1,10 × 150 = **{{= 165 ; 0}} yens**.
+
+Écrivons-le avec les unités, comme en physique :
 
 $$ \frac{JPY}{EUR} = \frac{JPY}{USD} \times \frac{USD}{EUR} = 150 \times 1{,}10 $$
 
-Les dollars se simplifient : **{{= 165 ; 0}} yens par euro**. C'est le **cours croisé** (*cross-rate*).
+Le dollar apparaît une fois en haut et une fois en bas : il se simplifie, et il reste bien des yens par euro. Un cours obtenu ainsi s'appelle un **cours croisé** (*cross-rate*).
 
-Autre cas. USD/EUR = 1,10 et USD/GBP = 1,25. Combien de livres pour un euro ? Il faut GBP/EUR. On **retourne** le second : GBP/USD = 1 ÷ 1,25 = 0,80. Puis 0,80 × 1,10 = **{{= 0.88 ; 2}} livre par euro**.
+Parfois, les fractions ne se présentent pas dans le bon sens. On connaît USD/EUR = 1,10 et USD/GBP = 1,25. Combien de livres pour un euro ? Le dollar est en haut dans les deux cours, donc il ne se simplifie pas. On **retourne** le second : si une livre vaut 1,25 dollar, un dollar vaut 1 ÷ 1,25 = 0,80 livre. On peut alors multiplier : 0,80 livre par dollar × 1,10 dollar par euro = **{{= 0.88 ; 2}} livre par euro**.
 
 ::: remember
-Écrivez les fractions, et multipliez de façon que la devise intermédiaire **se simplifie**. Si elle ne se simplifie pas, retournez l'un des deux cours.
+Écrivez les cours sous forme de fractions. Multipliez-les de façon que la monnaie intermédiaire se simplifie. Si elle ne se simplifie pas, retournez l'un des deux.
 :::
 
-Si une banque affiche un cours croisé différent, on fait le tour : euros → dollars → livres → euros. C'est l'**arbitrage triangulaire**. Avec GBP/EUR affiché à 0,90, partons de 1 000 euros : 900 livres, puis 900 × 1,25 = 1 125 dollars, puis 1 125 ÷ 1,10 = **{{= 1125/1.1 ; 2}} euros**. Un cycle dans un graphe dont le produit des poids dépasse 1 : vous pourriez l'écrire ce soir. Des machines l'ont fait avant vous.
+### Si un cours ne colle pas avec les autres
 
-### Le cours à terme
+Une banque affiche 0,90 livre par euro, alors que nous venons de calculer 0,88. Nous savons depuis le chapitre 7 ce que cela permet. Partons de 1 000 euros.
 
-Rappel du chapitre 7 : l'absence d'arbitrage impose
+1. Chez cette banque, ils donnent 900 livres.
+2. Les 900 livres donnent 900 × 1,25 = 1 125 dollars.
+3. Les 1 125 dollars donnent 1 125 ÷ 1,10 = **{{= 1125/1.1 ; 2}} euros**.
+
+On a fait le tour et gagné plus de 22 euros sans risque. C'est un **arbitrage triangulaire**. Des programmes surveillent ces écarts en permanence, si bien qu'ils ne durent pas.
+
+### Fixer aujourd'hui le cours d'un échange futur
+
+Venons-en au second problème. Au chapitre 7, nous avons calculé un cours à terme en comparant deux chemins : garder ses euros et les placer, ou les changer en dollars et placer les dollars. Les deux doivent mener au même endroit. La formule était pour un an. Pour une autre durée, on adapte les taux :
 
 $$ F_{A/B} = S_{A/B} \times \frac{1 + r_A\,\tau}{1 + r_B\,\tau} $$
 
-où τ est la durée en années (souvent jours ÷ 360). C'est la **parité couverte des taux d'intérêt** (*covered interest rate parity*).
+S est le cours au comptant, F le cours à terme, r~A~ et r~B~ les taux annuels des deux monnaies, et τ (« tau ») la durée en fraction d'année : 0,5 pour six mois. Pour trouver les taux à appliquer, il suffit de respecter les places : la monnaie écrite en haut du cours a son taux en haut de la fraction. Cette relation s'appelle la **parité couverte des taux d'intérêt** (*covered interest rate parity*). « Couverte » signifie que l'on s'est protégé, puisque le cours de retour est fixé d'avance.
 
 {{let fw = 1.1*(1+0.05*0.5)/(1+0.03*0.5)}}
-USD/EUR = 1,1000. Taux à 6 mois : 5 % en dollars, 3 % en euros, par an. F = 1,10 × (1 + 0,025) ÷ (1 + 0,015) = **{{= fw ; 4}}**.
+Appliquons. USD/EUR = 1,1000. Les taux à six mois sont de 5 % par an en dollars et de 3 % par an en euros. Sur six mois, cela fait 2,5 % et 1,5 %. Donc F = 1,10 × 1,025 ÷ 1,015 = **{{= fw ; 4}} dollar par euro**.
 
-Vérifions par les deux chemins, avec 1 000 000 d'euros :
+Vérifions en suivant réellement les deux chemins avec un million d'euros.
 
 ```python
 spot, r_usd, r_eur, duree = 1.10, 0.05, 0.03, 0.5
@@ -41,40 +55,46 @@ print("terme :", round(terme, 5), "|", round(chemin_euro, 2), "euros contre", ro
 
 {{output}}
 
-Égaux. L'euro, dont le taux est plus bas, vaut **plus cher** à terme : il cote avec une **prime** (*forward premium*). Le dollar cote avec une **décote** (*forward discount*).
+Les deux chemins donnent exactement la même somme. Il n'y a pas d'argent gratuit, donc le cours est le bon.
+
+Observez que l'euro vaut un peu plus cher à terme (1,1108) qu'au comptant (1,1000). On dit qu'il a une **prime** (*forward premium*). Le dollar, à l'inverse, a une **décote** (*forward discount*).
 
 ::: remember
-La devise au taux **élevé** décote. La devise au taux **bas** a une prime. Moyen de vérifier : si F > S, le taux de la devise de **prix** (au numérateur) est le plus grand.
+La monnaie dont le taux d'intérêt est le plus **élevé** a une décote à terme ; celle dont le taux est le plus **bas** a une prime. Servez-vous-en pour vérifier que vous n'avez pas inversé la fraction.
 :::
 
 ### Les points de terme
 
-Les professionnels ne citent pas F, mais l'écart F − S, en **points**. Un point vaut 0,0001 pour la plupart des devises, et **0,01** pour le yen.
+La différence entre 1,1108 et 1,1000 est petite. Les professionnels l'expriment donc dans une unité à elle, le **point** : un point vaut 0,0001 pour la plupart des monnaies. Ici : {{= fw-1.1 ; 4}} ÷ 0,0001 = **+{{= (fw-1.1)*10000 ; 0}} points**. Le yen fait exception, car un dollar vaut plus de cent yens : son point vaut 0,01.
 
-Ici : {{= fw ; 4}} − 1,1000 = {{= fw-1.1 ; 4}}, soit **+{{= (fw-1.1)*10000 ; 0}} points**.
+À l'examen, on donne souvent le cours au comptant et les points. Il suffit d'ajouter ou de retirer.
 
-Dans l'autre sens : spot de 1,2500, points à trois mois de −32,5. Le terme est 1,2500 − 0,00325 = **{{= 1.24675 ; 5}}**. Pour le yen : spot de 150,20, points de −85 : 150,20 − 0,85 = **{{= 149.35 ; 2}}**.
+- Comptant 1,2500, points −32,5 : 1,2500 − 0,00325 = **{{= 1.24675 ; 5}}**.
+- Comptant 150,20 yens par dollar, points −85 : 150,20 − 0,85 = **{{= 149.35 ; 2}}**.
 
-**En pourcentage** : la prime est F ÷ S − 1 = **{{= (fw/1.1-1)*100 ; 2}} %** sur six mois. Remarquez : c'est à peu près l'écart de taux, (5 % − 3 %) ÷ 2 = 1 %. Une excellente façon de vérifier un ordre de grandeur en trois secondes.
+On peut aussi exprimer l'écart en pourcentage : {{= fw ; 4}} ÷ 1,1000 − 1 = **{{= (fw/1.1-1)*100 ; 2}} %** pour six mois. C'est à peu près la moitié de l'écart entre les deux taux, (5 % − 3 %) × 0,5 = 1 %. Voilà un moyen de contrôler un résultat en quelques secondes.
 
-### Le terme prédit-il l'avenir ?
+### Le cours à terme prédit-il l'avenir ?
 
-Non. Le cours à terme est un **calcul**, tiré de quatre nombres connus aujourd'hui. Il ne contient aucune opinion. Dans la réalité, emprunter la devise au taux bas pour placer dans celle au taux élevé, **sans** se couvrir, gagne souvent un peu, et parfois perd beaucoup d'un seul coup. On appelle cela le *carry trade*. Asymétrie négative, vous vous souvenez ?
+On pourrait croire que le marché s'attend à voir l'euro monter à 1,1108. Ce n'est pas ce que dit le calcul. Regardez les ingrédients : le cours d'aujourd'hui et deux taux d'aujourd'hui. Personne n'a donné son avis sur l'avenir. Le cours à terme est le seul prix qui ne permet pas d'arbitrage, rien de plus.
 
 ::: question
-À quoi sert alors le cours à terme pour Merisier ?
+Que se passe-t-il si j'emprunte dans la monnaie au taux bas pour placer dans celle au taux élevé, sans me couvrir ?
 :::
 
-À dormir. L'entreprise doit payer 2 millions de dollars dans six mois. Elle les achète aujourd'hui à terme, à {{= fw ; 4}} dollar par euro : la facture sera de 2 000 000 ÷ {{= fw ; 4}} = **{{= 2000000/fw ; 0}} euros** (sans arrondir le cours), quoi qu'il arrive. Elle renonce à une bonne surprise pour en éviter une mauvaise.
+Vous gagnez la différence de taux tant que le cours ne bouge pas trop. Cette stratégie s'appelle le *carry trade*. Elle rapporte souvent un peu et, de temps en temps, perd beaucoup d'un coup, quand la monnaie au taux élevé s'effondre. C'est le profil d'asymétrie négative du chapitre 8, celui de l'assureur.
+
+Pour Merisier, le cours à terme a une utilité bien plus simple. L'entreprise devra payer 2 millions de dollars dans six mois. En les achetant à terme aujourd'hui, elle sait que la facture sera de 2 000 000 ÷ {{= fw ; 4}}, soit environ **{{= 2000000/fw ; 0}} euros**, quoi qu'il arrive. Si le dollar baisse, elle regrettera de ne pas avoir attendu. S'il monte, elle sera protégée. Elle abandonne la possibilité d'une bonne surprise pour éviter une mauvaise.
 
 ### À l'examen
 
 {{drill:ch024}}
 
 ::: summary
-- Cours croisé : multiplier les fractions pour que la devise commune **se simplifie**, au besoin en retourner une.
-- Terme : F~A/B~ = S × (1 + r~A~τ) ÷ (1 + r~B~τ). Le taux du numérateur va au numérateur.
-- Taux élevé → **décote** à terme. Taux bas → **prime**.
-- Points : ÷ 10 000, sauf le yen, ÷ 100.
-- Prime en % ≈ écart de taux × durée. Le terme n'est **pas** une prévision.
+- **Cours croisé** : on multiplie des fractions pour que la monnaie commune se simplifie ; au besoin, on en retourne une.
+- **Cours à terme** : F~A/B~ = S × (1 + r~A~τ) ÷ (1 + r~B~τ). Le taux de la monnaie du haut va en haut.
+- Taux élevé : **décote** à terme. Taux bas : **prime**.
+- Un point vaut 0,0001, sauf pour le yen (0,01).
+- L'écart en pourcentage est proche de l'écart de taux × la durée.
+- Le cours à terme est un calcul d'arbitrage, pas une prévision.
 :::
