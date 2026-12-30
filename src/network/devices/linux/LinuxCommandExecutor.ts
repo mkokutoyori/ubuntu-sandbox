@@ -2261,14 +2261,14 @@ export class LinuxCommandExecutor {
     this.utmpSync?.beginBoot(bootedAt);
   }
 
-  bootFromRestoredDisk(keptRunning: ReadonlySet<string>, restoreLogs?: () => void): void {
+  bootFromRestoredDisk(keptRunning: ReadonlySet<string>, restoreLogs?: () => void, settledLogs: readonly string[] = []): void {
     this.setUpMachineId();
     this.serviceJournal?.dispose();
     this.serviceJournal = null;
     this.serviceMgr.bootUnitsThatWereRunning(keptRunning, () => {
       if (restoreLogs === undefined) {
         this.lifecycle.startedEarlier(USERSPACE_READY_MS);
-        this.logMgr.recordNewBoot();
+        this.logMgr.recordNewBoot(undefined, settledLogs);
       }
       else this.recordBootAfterSavedOnes(restoreLogs);
       this.portActivityLog?.announceLinksAtBoot(this.hardware.adapters.map((adapter) => adapter.name).filter((name) => this.linkState(name)?.carrier === true));

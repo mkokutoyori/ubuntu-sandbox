@@ -1,4 +1,5 @@
-import { bytesOnDemand, type BytesOnDemand } from './DeferredContent';
+import { pagesOnDemand, type BytesOnDemand } from './DeferredContent';
+import { PAGE_BYTES, PAGE_SHIFT, type PagedBytes } from './PagedBytes';
 import { fileTextByteLength } from '@/crypto/encoding/index';
 
 const WORD = 4;
@@ -78,29 +79,34 @@ export function withoutNulRuns(written: string): NulRuns {
 }
 
 export function bytesWithoutNulRuns(written: Uint8Array): BytesOnDemand {
-  const length = expandInto(written, null);
-  return bytesOnDemand(length, () => {
-    const bytes = new Uint8Array(length);
-    expandInto(written, bytes);
-    return bytes;
-  });
+  return pagesOnDemand(expandedPages(written), () => expandedPages(written));
 }
 
 export function compactBytes(bytes: Uint8Array): BytesOnDemand {
   return bytesWithoutNulRuns(bytesWithNulRuns(bytes));
 }
 
-function expandInto(compact: Uint8Array, out: Uint8Array | null): number {
+function expandedPages(compact: Uint8Array): PagedBytes {
+  const pages = new Map<number, Uint8Array>();
+  const end = compact.length;
+  let held = new Uint8Array(0);
+  let page = -1;
   let at = 0;
-  for (let i = 0; i < compact.length; i++) {
-    if (compact[i] !== 0) {
-      if (out !== null) out[at] = compact[i];
-      at++;
+  for (let i = 0; i < end;) {
+    let value = compact[i++];
+    if (value === 0) {
+      let run = 0;
+      while (i < end && (value = compact[i++]) !== RUN_END) run = (run * 10 + value - DIGIT_ZERO) | 0;
+      at = (at + run) | 0;
       continue;
     }
-    let run = 0;
-    while (++i < compact.length && compact[i] !== RUN_END) run = run * 10 + compact[i] - DIGIT_ZERO;
-    at += run;
+    if (at >> PAGE_SHIFT !== page) {
+      page = at >> PAGE_SHIFT;
+      held = new Uint8Array(PAGE_BYTES);
+      pages.set(page, held);
+    }
+    held[at & (PAGE_BYTES - 1)] = value;
+    at = (at + 1) | 0;
   }
-  return at;
+  return { length: at, pages };
 }

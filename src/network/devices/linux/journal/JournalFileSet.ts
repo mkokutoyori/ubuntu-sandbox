@@ -2,6 +2,7 @@ import { journalFieldOf, type JournalRecord } from './JournalRecord';
 import { type JournalFileInfo } from './JournalctlTool';
 import { utf8 } from './JournalText';
 import { bytesToBinaryString, bytesToHex, concatBytes, equalBytes, hexToBytes } from '@/crypto/encoding';
+import { inPages, type PagedBytes } from '@/network/core/PagedBytes';
 import { SealChain, type SealKey } from './seal/SealChain';
 import { JournalImage } from './format/JournalImage';
 import { StoredRecord } from './StoredRecord';
@@ -142,9 +143,11 @@ export class JournalFile {
     this.image.setState(STATE_ONLINE);
   }
 
-  static opened(identity: FileIdentity, bytes: Uint8Array): JournalFile {
-    const idAt = (offset: number): string => bytesToHex(bytes.subarray(offset, offset + 16));
-    const header = new DataView(bytes.buffer, bytes.byteOffset, bytes.length);
+  static opened(identity: FileIdentity, content: Uint8Array | PagedBytes): JournalFile {
+    const bytes = inPages(content);
+    const start = bytes.pages.get(0) ?? new Uint8Array(REGULAR_FORMAT.headerSize);
+    const idAt = (offset: number): string => bytesToHex(start.subarray(offset, offset + 16));
+    const header = new DataView(start.buffer, start.byteOffset, start.length);
     const file = new JournalFile({
       ...identity, seal: null, fileId: idAt(HEADER.fileId), machineId: idAt(HEADER.machineId), seqnumId: idAt(HEADER.seqnumId),
       format: formatOf(header.getUint32(HEADER.incompatibleFlags, true)), dataTableItems: Number(header.getBigUint64(HEADER.dataHashTableSize, true)) / HASH_ITEM_BYTES,
@@ -188,7 +191,7 @@ export class JournalFile {
     return this.image.snapshot();
   }
 
-  loadBytes(bytes: Uint8Array): void {
+  loadBytes(bytes: Uint8Array | PagedBytes): void {
     this.image.load(bytes);
     this.allocated = bytes.length;
     this.records.length = 0;

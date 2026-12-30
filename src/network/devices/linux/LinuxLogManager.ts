@@ -11,6 +11,7 @@ import { VirtualFileSystem } from './VirtualFileSystem';
 import type { IEventBus, Unsubscribe } from '@/events/EventBus';
 import { LinuxJournald } from './journal/LinuxJournald';
 import type { JournalOnDisk } from './journal/JournalStorage';
+import { inPages } from '@/network/core/PagedBytes';
 import type { JournaldStorage, ProcessFacts } from './journal/JournaldServer';
 import { readJournaldConfig } from './journal/JournaldConfig';
 import { consoleLine, kmsgLine, wallText, type ForwardedMessage } from './journal/JournalForwarders';
@@ -29,10 +30,14 @@ import type { JournalFile } from './journal/JournalFileSet';
 import { bytesToFileText, fileTextToBytes } from '@/crypto/encoding';
 import { controlGroupOfUnit } from './systemd/ControlGroups';
 import { systemdBootBanner } from './systemd/SystemdVersion';
+import { unitsLeftToTheRestoredDisk } from './systemd/RestoredBoot';
+import { IAM_PATHS } from './iam/fs/IamPaths';
 import { BTMP_PATH, WTMP_PATH } from './network/UtmpSync';
 import { LASTLOG_FILE } from './login/LastlogTool';
 import type { Acl } from './acl/PosixAcl';
 
+const BOOT_LOG = '/var/log/boot.log';
+const TEXT_LOGS_OF_A_BOOT: readonly string[] = ['/var/log/syslog', IAM_PATHS.authLog, '/var/log/kern.log', BOOT_LOG];
 const LOGIN_ACCOUNTING_FILES: ReadonlySet<string> = new Set([WTMP_PATH, BTMP_PATH, LASTLOG_FILE]);
 
 const SYSTEMD_JOURNAL_GID = 101;
@@ -157,6 +162,7 @@ export class LinuxLogManager {
   private seeding = true;
   private dmesgBuffer: DmesgEntry[] = [];
   private kernelRing: KernelRingEntry[] = [];
+  private savedJournalsToCome = false;
   private nextKernelSerial = 0;
   private kmsgReader: ((chunk: string) => void) | null = null;
   private kmsgReadSerial = 0;
@@ -219,6 +225,7 @@ export class LinuxLogManager {
     this.dmesgBuffer = [];
     this.kmsgReadSerial = this.nextKernelSerial;
     this.populateBootMessages();
+    this.writeInitialLogFiles();
     this.seeding = false;
     this.syncJournalFiles();
   }
@@ -334,6 +341,7 @@ export class LinuxLogManager {
     const unread = this.kernelRing.filter((entry) => entry.serial >= this.kmsgReadSerial);
     if (unread.length === 0) return;
     this.kmsgReadSerial = unread[unread.length - 1].serial + 1;
+    if (this.journald.savedFilesAwaited) return;
     reader(unread.map((entry) => procKmsgRecord(entry)).join(''));
   }
 
@@ -348,16 +356,18 @@ export class LinuxLogManager {
     this.kernelRelease = this.bootFacts.kernelRelease;
     this.provisionJournalDirectory('/var/log/journal');
     this.currentJournald = this.openJournald();
+    if (unitsLeftToTheRestoredDisk() !== null) this.journald.awaitSavedFiles();
     this.seedJournaldConfiguration();
     this.reloadJournaldConfig();
     this.journald.onRecord((record) => this.onJournalRecord(record));
     this.populateBootMessages();
+    this.writeInitialLogFiles();
     this.seeding = false;
     this.syncJournalFiles();
     this.vfs.registerWritableGeneratedFile('/dev/kmsg', () => this.kernelRingRecords(), (content) => this.writeKernelRing(content), 0o644, 0, 0);
   }
 
-  recordNewBoot(past?: BootOnKeptLogs): void {
+  recordNewBoot(past?: BootOnKeptLogs, settledLogs: readonly string[] = []): void {
     const previous = this.journald;
     this.seeding = true;
     for (const file of previous.files()) if (this.vfs.lstat(file.path) !== null) this.vfs.deleteFile(file.path);
@@ -365,18 +375,28 @@ export class LinuxLogManager {
     this.dmesgBuffer = [];
     this.kmsgReadSerial = this.nextKernelSerial;
     this.syslogSocket.reopen();
-    this.emptyTextLogs();
-    past?.restoreLogs();
+    if (past !== undefined) {
+      this.emptyTextLogs();
+      past.restoreLogs();
+    }
     this.currentJournald = this.openJournald();
     if (past !== undefined) this.journald.adopt(this.journalsOnDisk());
     this.reloadJournaldConfig();
+    this.savedJournalsToCome = settledLogs.some((path) => path.startsWith(`${this.journald.directory}/`));
+    if (this.savedJournalsToCome && TEXT_LOGS_OF_A_BOOT.every((path) => settledLogs.includes(path))) this.journald.awaitSavedFiles();
+    else if (past === undefined) this.emptyTextLogs();
     this.journald.onRecord((record) => this.onJournalRecord(record));
     this.populateBootMessages();
+    if (!this.journald.savedFilesAwaited) this.writeInitialLogFiles();
     this.seeding = false;
     this.syncJournalFiles();
   }
 
   resumeSavedLogs(restoreLogs: () => void): void {
+    if (!this.savedJournalsToCome) {
+      restoreLogs();
+      return;
+    }
     for (const file of this.journald.files()) this.vfs.releaseBackedFile(file.path);
     restoreLogs();
     this.journald.adopt(this.journalsOnDisk());
@@ -387,7 +407,7 @@ export class LinuxLogManager {
     const directory = this.journald.directory;
     return (this.vfs.listDirectory(directory) ?? []).filter(({ inode }) => inode.type === 'file').map(({ name }) => {
       const path = `${directory}/${name}`;
-      return { path, bytes: this.vfs.readBytesAt(path, 0, Infinity) ?? new Uint8Array(0) };
+      return { path, bytes: this.vfs.readPages(path) ?? inPages(new Uint8Array(0)) };
     });
   }
 
@@ -749,7 +769,7 @@ export class LinuxLogManager {
     tag: string; message: string; pid: number; hostname: string;
     displayPid?: boolean; nativeFields?: readonly string[];
   }, atMs: number = this.nowMs()): void {
-    if (this.silent) return;
+    if (this.silent || (this.journald.savedFilesAwaited && opts.facility !== FACILITY_NAMES.kern)) return;
     const run = (): void => {
       if (opts.facility === FACILITY_NAMES.kern) {
         this.appendToKernelRing((opts.facility << 3) | opts.priority, opts.message, atMs);
@@ -937,15 +957,12 @@ export class LinuxLogManager {
     this.journald.withStamp(bootedAtMs * 1000 + 2_000_000, () => this.journald.bind());
 
     this.addEntry({ priority: 6, facility: 3, unit: 'systemd', tag: 'systemd', message: systemdBootBanner(), pid: 1, hostname: this.currentHostname() }, bootedAtMs + 2_100);
-
-    // Write initial log files
-    this.writeInitialLogFiles();
   }
 
   private writeInitialLogFiles(): void {
     const bootLines = this.journalEntries()
       .filter(e => e.tag === 'systemd' || e.tag === 'kernel')
       .map(e => this.formatSyslogLine(e));
-    this.vfs.createFileAt('/var/log/boot.log', bootLines.join('\n') + '\n', 0o640, 0, 4);
+    this.vfs.createFileAt(BOOT_LOG, bootLines.join('\n') + '\n', 0o640, 0, 4);
   }
 }

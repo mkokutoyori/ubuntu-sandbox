@@ -21,6 +21,19 @@ const NOT_BASE64 = -1;
 const BASE64_VALUES = Int8Array.from({ length: 128 }, (_, code) => BASE64_CODES.indexOf(code));
 const HEX_PIECE = 2_048;
 const BASE64_PIECE = 3_072;
+const BASE64_GROUP = 4;
+
+type NativeBase64Reader = Uint8ArrayConstructor & { fromBase64?(text: string): Uint8Array };
+type NativeBase64Writer = Uint8Array & { toBase64?(): string };
+
+function natively(decode: () => Uint8Array | undefined, length: number): Uint8Array | null {
+  try {
+    const bytes = decode();
+    return bytes?.length === length ? bytes : null;
+  } catch {
+    return null;
+  }
+}
 
 function base64Value(b64: string, at: number): number {
   const code = b64.charCodeAt(at);
@@ -264,8 +277,19 @@ export function hexToBytes(hex: string): Uint8Array {
  * corrupt token fails fast rather than decoding to silent garbage.
  */
 export function base64ToBytes(b64: string): Uint8Array {
+  const length = unpaddedLength(b64);
+  const isWhole = length % BASE64_GROUP !== 1;
+  return (isWhole ? natively(() => (Uint8Array as NativeBase64Reader).fromBase64?.(b64), Math.floor((length * 3) / BASE64_GROUP)) : null) ?? decodedBase64(b64);
+}
+
+function unpaddedLength(b64: string): number {
   let length = b64.length;
   while (length > 0 && b64.charCodeAt(length - 1) === PADDING_CODE) length--;
+  return length;
+}
+
+function decodedBase64(b64: string): Uint8Array {
+  const length = unpaddedLength(b64);
   const out = new Uint8Array(Math.floor((length * 3) / 4));
   let written = 0;
   let buffer = 0;
@@ -295,6 +319,10 @@ export function base64ToBytes(b64: string): Uint8Array {
 
 /** Standard RFC 4648 base64 encoding (with `=` padding). */
 export function bytesToBase64(bytes: Uint8Array): string {
+  return (bytes as NativeBase64Writer).toBase64?.() ?? encodedBase64(bytes);
+}
+
+function encodedBase64(bytes: Uint8Array): string {
   return asciiInPieces(bytes.length, BASE64_PIECE, (from, to) => {
     const codes = new Array<number>(Math.ceil((to - from) / 3) * 4);
     for (let i = from, at = 0; i < to; i += 3) {

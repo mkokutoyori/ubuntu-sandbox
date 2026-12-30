@@ -15,6 +15,7 @@ import type { FileCapabilitySet } from './security/FileCapabilities';
 import { UFW_PACKAGE_FILES } from './netfilter/UfwPackageFiles';
 import { UFW_RULES_FILES, UFW_SHARED_RULES_DIRECTORY } from './netfilter/UfwInit';
 import { compactBytes } from '@/network/core/nulRuns';
+import { inPages, type PagedBytes } from '@/network/core/PagedBytes';
 import { appendContent, bytesHeldBy, bytesOnDemand, holdsBytes, deferContent, firstLineOf, forgetDeferral, holdBytes, holdPackedText, holdText, readPackedAhead, type BytesOnDemand, type ContentHolder, type PackedText, type TextOnDemand } from '@/network/core/DeferredContent';
 import { UBUNTU_2204_SSH_CONFIG } from '@/network/protocols/ssh/client/UbuntuSshClientConfigFile';
 import { bytesToFileText, concatBytes, fileTextByteLength, fileTextToBytes, joinFileText } from '@/crypto/encoding';
@@ -1769,7 +1770,7 @@ export class VirtualFileSystem {
     if (inode?.type === 'blockdev') return fileTextToBytes(inode.content).slice(offset, offset + count);
     if (inode?.type !== 'file') return null;
     if (inode.generator) return fileTextToBytes(inode.generator()).slice(offset, offset + count);
-    const held = bytesHeldBy(inode) ?? this.backedInBytes.get(inode)?.read();
+    const held = (bytesHeldBy(inode) ?? this.backedInBytes.get(inode))?.read();
     if (held !== undefined) return held.slice(offset, offset + count);
     if (inode.content.length === inode.size) return fileTextToBytes(inode.content.slice(offset, offset + count));
     return this.withOverwrites(path, offset, fileTextToBytes(inode.content).slice(offset, offset + count));
@@ -1781,6 +1782,14 @@ export class VirtualFileSystem {
     next.set(current);
     next.set(bytes, offset);
     return this.writeFileBytes(path, compactBytes(next), uid, gid, umask);
+  readPages(path: string): PagedBytes | null {
+    const inode = this.remoteFor(path) ? null : this.resolveInode(path);
+    const held = inode?.type === 'file' && inode.generator === undefined ? bytesHeldBy(inode) : undefined;
+    if (held !== undefined) return held.pages();
+    const bytes = this.readBytesAt(path, 0, Infinity);
+    return bytes === null ? null : inPages(bytes);
+  }
+
   }
 
   /** POSIX-ish write check on an existing file: root bypass, owner→

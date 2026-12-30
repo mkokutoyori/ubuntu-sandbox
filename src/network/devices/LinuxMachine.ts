@@ -2695,9 +2695,9 @@ export abstract class LinuxMachine extends EndHost
     return this.executor.serviceMgr.runningUnits();
   }
 
-  bootFromRestoredDisk(restoreLogs?: () => void): void {
+  bootFromRestoredDisk(restoreLogs?: () => void, settledLogs: readonly string[] = []): void {
     this.executor.netConfig.declareConfiguredResolvers(this.net);
-    this.executor.bootFromRestoredDisk(new Set([INTERFACE_CONFIGURING_UNIT]), restoreLogs);
+    this.executor.bootFromRestoredDisk(new Set([INTERFACE_CONFIGURING_UNIT]), restoreLogs, settledLogs);
     if (restoreLogs === undefined) return;
     this.ensureLocalConsoleSession();
     for (const session of this.shellSessions.values()) this.logInAgain(session);
