@@ -1,74 +1,76 @@
-## Acheter, réparer, revendre
+## Le capital privé
 
-Le capital privé, c'est l'entreprise vue de l'intérieur. Pas d'écran, pas de cours. On achète, on retrousse ses manches, et l'on revend cinq ans plus tard.
+Un fonds achète une fabrique d'emballages 175 millions d'euros. Cinq ans plus tard, elle vaut 210 millions. La hausse est de 20 % en cinq ans, moins de 4 % par an : rien d'extraordinaire. Pourtant, le fonds a plus que doublé sa mise. Comment est-ce possible ?
 
-### Trois métiers
+La réponse tient dans la façon de payer. Ce chapitre présente les différents métiers du capital privé, en commençant par celui-là.
 
-**Le rachat avec levier** (*leveraged buyout*, LBO). On achète une entreprise mûre, aux flux réguliers, en empruntant l'essentiel. Les flux remboursent la dette.
+### Racheter une entreprise avec de l'argent emprunté
+
+Sur les 175 millions, le fonds n'a apporté que 55. Les 120 autres ont été empruntés. C'est un **rachat avec effet de levier** (*leveraged buyout*, LBO).
+
+Pendant cinq ans, l'entreprise utilise l'argent qu'elle gagne pour rembourser une partie de la dette, qui tombe à 90. Pendant ce temps, le fonds améliore la gestion, et l'EBITDA passe de 25 à 30. L'entreprise se vend toujours 7 fois son EBITDA, donc 7 × 30 = 210.
 
 {{let lbo = 30*7-90}}
-Exemple. Achat à 7 fois un EBITDA de 25 : 175, dont 120 de dette et 55 de capital. Cinq ans plus tard, l'EBITDA est de 30, la dette de 90, et l'on revend au même multiple : 210 − 90 = **{{= lbo ; 0}}**. MOIC : {{= lbo/55 ; 2}}. IRR : **{{= ((lbo/55)**0.2-1)*100 ; 1}} %**.
+Le fonds rembourse les 90 qui restent et garde 210 − 90 = **{{= lbo ; 0}} millions**, pour 55 investis. MOIC : {{= lbo/55 ; 2}}. IRR : **{{= ((lbo/55)**0.2-1)*100 ; 1}} % par an**.
 
-D'où vient le gain ? De l'amélioration (EBITDA +5, donc +35) et du remboursement de dette (+30). L'entreprise n'a gagné que 20 % de valeur ; le capital, plus du double. Magie du levier, dans le bon sens.
+Le gain de 65 millions vient de deux endroits : la hausse de valeur de l'entreprise (35) et la dette remboursée (30).
 
-Et si l'histoire tourne mal ? L'EBITDA recule à 20, la dette n'a baissé qu'à 110, et les acheteurs, inquiets, ne paient plus que 6 fois. L'entreprise vaut 120, et il reste 120 − 110 = **10** pour un capital de 55. MOIC : {{= 10/55 ; 2}}. L'entreprise a perdu {{= (1-120/175)*100 ; 0}} % de sa valeur, les propriétaires {{= (1-10/55)*100 ; 0}} %. Le levier est un amplificateur : il ne choisit pas le morceau que l'on joue.
+Voyons maintenant le mauvais scénario. L'EBITDA tombe à 20. La dette n'a baissé que jusqu'à 110. Les acheteurs, inquiets, ne paient plus que 6 fois l'EBITDA : l'entreprise vaut 120. Il reste 120 − 110 = **10 millions** sur 55. L'entreprise a perdu {{= (1-120/175)*100 ; 0}} % de sa valeur, le fonds {{= (1-10/55)*100 ; 0}} % de son argent. Le levier amplifie dans les deux sens.
 
-Voilà pourquoi la cible idéale est **ennuyeuse** : des emballages, des ascenseurs, des laboratoires d'analyses. On ne cherche pas la croissance spectaculaire, on cherche des flux assez réguliers pour payer la banque chaque trimestre, même en année moyenne.
+On comprend quelle entreprise convient à un LBO : une entreprise **mûre**, avec des revenus **réguliers**, capable de payer ses intérêts même dans une année moyenne. Des emballages, des ascenseurs, des laboratoires d'analyses.
 
-**Le capital-risque** (*venture capital*). On finance des entreprises jeunes, par étapes :
+### Financer des entreprises qui débutent
 
-| Étape | L'entreprise a… |
-|-------|-----------------|
-| **Pré-amorçage** (*pre-seed*, *angel*) | une idée |
-| **Amorçage** (*seed*) | un produit en test |
-| **Début** (*early stage*, série A) | des premières ventes |
-| **Expansion** (*later stage*) | une croissance rapide |
-| ***Mezzanine*** | la bourse en vue |
+Le **capital-risque** (*venture capital*) fait l'inverse. Il finance de jeunes entreprises, souvent sans bénéfice, donc sans dette possible. L'argent arrive par étapes, à mesure que l'entreprise fait ses preuves.
 
-La plupart échouent ; une paie pour toutes. La loi de puissance que vous connaissez par les dépôts GitHub.
+- **Pré-amorçage** (*pre-seed*) : elle n'a qu'une idée. L'argent vient souvent de proches ou de particuliers fortunés.
+- **Amorçage** (*seed*) : elle met au point un produit.
+- **Début** (*early stage*) : elle réalise ses premières ventes.
+- **Expansion** (*later stage*) : elle grandit vite.
+- **Mezzanine** : elle prépare son entrée en Bourse.
 
-Faisons le compte d'un fonds qui place 10 millions dans dix jeunes pousses, un million chacune. Six ferment : 0. Trois rendent leur mise ou un peu plus : 4 en tout. La dixième multiplie par 30. Total : 34, soit un MOIC de 3,4. Retirez la dixième : 4 pour 10 investis, un désastre. Manquer la bonne entreprise coûte donc bien plus cher que d'en financer six mauvaises.
+La plupart de ces entreprises échouent. Comment peut-on gagner de l'argent ? Imaginons un fonds qui place 1 million dans dix entreprises. Six ferment. Trois rendent 4 millions à elles trois. La dixième multiplie sa valeur par trente. Au total : 0 + 4 + 30 = 34 millions pour 10 investis.
 
-**Le capital de croissance** (*growth equity*, *minority equity*) : une part minoritaire d'une entreprise déjà rentable, pour l'aider à grandir.
+Retirez la dixième : il reste 4 pour 10. Le résultat dépend donc presque entièrement d'**une** réussite. Dans ce métier, manquer la bonne entreprise coûte bien plus cher que d'en financer six mauvaises.
 
-### La sortie
+Entre les deux, le **capital de croissance** (*growth equity*, ou *minority equity*) prend une part minoritaire dans une entreprise déjà solide, pour l'aider à grandir.
 
-- **vente à un industriel** (*trade sale*) : rapide, prix souvent élevé, car il y a des synergies ;
-- **introduction en bourse** (IPO) : bon prix, mais cher, incertain et public ; ou fusion avec un **SPAC** ;
-- **vente à un autre fonds** (*secondary sale*) ;
-- **recapitalisation** (*recapitalization*) : l'entreprise s'endette pour verser un gros dividende. Pas une vraie sortie, un acompte ;
-- **radiation** (*write-off*) : c'est fini.
+### Revendre
 
-### Prêter en privé
+Un fonds ne garde pas ses entreprises. Il doit rendre l'argent au bout d'une dizaine d'années. Il a plusieurs sorties possibles.
 
-La **dette privée** (*private debt*) remplace la banque :
+- **La vente à un industriel** (*trade sale*). Un fabricant de carton rachète la fabrique d'emballages. Il supprimera des services en double et peut donc payer un prix élevé.
+- **L'introduction en Bourse.** Le prix peut être bon, mais l'opération est longue, chère et dépend de l'humeur du marché. On peut aussi fusionner avec une SPAC (chapitre 40).
+- **La vente à un autre fonds** (*secondary sale*).
+- **La recapitalisation** (*recapitalization*). L'entreprise emprunte et verse un gros dividende au fonds. Celui-ci récupère une partie de son argent, mais reste propriétaire.
+- **La radiation** (*write-off*). L'entreprise ne vaut plus rien. On constate la perte.
 
-- **prêt direct** (*direct lending*) : le fonds prête à une entreprise moyenne, sans intermédiaire. Souvent à taux variable, garanti. Avec un peu de levier, on parle de *leveraged loan* ;
-- **mezzanine** : subordonnée, souvent avec des bons de souscription. Un étage entre dette et capital ;
-- ***venture debt*** : prêt à une jeune pousse sans bénéfice ;
-- **dette en détresse** (*distressed debt*) : on achète à 40 ce qui vaudra 70 après restructuration. Il faut autant de juristes que d'analystes ;
-- **unitranche** : senior et junior mélangées en un seul prêt.
+### Prêter sans passer par une banque
 
-Dans l'ordre du risque et du rendement : infrastructure et senior en bas, puis unitranche, mezzanine, et tout en haut les actions.
+Une entreprise moyenne n'est pas toujours bien servie par les banques, et elle est trop petite pour émettre des obligations. Des fonds lui prêtent directement. C'est la **dette privée** (*private debt*).
 
-### Que promet-il à un portefeuille ?
+- Le **prêt direct** (*direct lending*) est le plus courant : un prêt garanti, souvent à taux variable.
+- La dette **mezzanine** est remboursée après les autres. Elle rapporte plus, et comprend souvent un droit d'acheter des actions.
+- L'*unitranche* réunit en un seul contrat une partie prioritaire et une partie subordonnée.
+- La *venture debt* s'adresse à de jeunes entreprises encore en perte.
+- La **dette en détresse** (*distressed debt*) consiste à racheter à bas prix la dette d'une entreprise en grande difficulté, par exemple 40 pour 100 de nominal, en espérant que la restructuration permettra d'en récupérer 70.
 
-**Un rendement supérieur ?** Historiquement souvent, avant ajustement. Une partie vient du **levier**, une autre de l'**illiquidité**. La dispersion entre gérants est énorme : le bon quart fait des merveilles, le mauvais ruine.
+### Que penser des promesses ?
 
-**De la diversification ?** Une corrélation annoncée de 0,6 à 0,8 avec les actions cotées : bonne, pas miraculeuse, et probablement sous-estimée à cause des prix lissés. Investir **chaque année** dans un nouveau millésime (*vintage diversification*) évite de tout miser sur une seule époque.
+**Le rendement est-il plus élevé qu'en Bourse ?** Il l'a souvent été. Mais une partie vient de la dette, et une autre du fait que l'on accepte de bloquer son argent. De plus, l'écart entre les bons et les mauvais gérants est énorme. La moyenne ne renseigne donc pas beaucoup sur le fonds que **vous** choisirez.
 
-::: warning
-Une entreprise rachetée avec beaucoup de dettes reste une **action**. Qu'elle ne soit pas cotée ne la protège pas de la récession. Cela évite seulement de la voir baisser tous les jours.
-:::
+**Est-ce que cela diversifie ?** En partie. Une fabrique d'emballages rachetée avec beaucoup de dette reste une entreprise, exposée à la récession comme les autres. Le fait que son prix ne soit pas affiché chaque jour évite de la **voir** baisser ; cela ne l'empêche pas de baisser. La corrélation annoncée avec les actions est donc probablement sous-estimée.
+
+**Quand faut-il investir ?** Personne ne sait quelle année sera la bonne. Les investisseurs prudents engagent donc un peu d'argent **chaque année**, dans des fonds successifs. C'est la **diversification par millésime** (*vintage diversification*).
 
 ### À l'examen
 
 {{drill:ch081}}
 
 ::: summary
-- **LBO** : entreprise mûre, flux stables, beaucoup de dette. **VC** : jeune, beaucoup d'échecs. **Croissance** : minoritaire.
-- Gain d'un LBO : EBITDA + multiple + remboursement de dette.
-- Sorties : industriel, IPO, SPAC, autre fonds, recapitalisation, radiation.
-- Dette privée : directe, mezzanine, *venture*, en détresse, unitranche.
-- Diversifier par **millésime**. Attention aux prix lissés.
+- **LBO** : entreprise mûre, flux réguliers, beaucoup de dette. Le gain vient de l'EBITDA, du multiple et du remboursement de la dette.
+- **Capital-risque** : étapes successives, beaucoup d'échecs, quelques très grandes réussites. **Capital de croissance** : part minoritaire.
+- Sorties : industriel, Bourse ou SPAC, autre fonds, recapitalisation, radiation.
+- Dette privée : prêt direct, mezzanine, *unitranche*, *venture debt*, dette en détresse.
+- Rendement en partie dû au levier et à l'illiquidité ; corrélation sous-estimée ; diversifier par millésime.
 :::

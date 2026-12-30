@@ -1,83 +1,79 @@
-## Des murs et des ponts
+## L'immobilier et les infrastructures
 
-Le grand-père de Camille disait : « La pierre, au moins, on la touche. » C'est vrai. On touche aussi la facture du toit.
+« Avec la pierre, au moins, on sait ce que l'on possède », disait le grand-père de Camille. Il possédait deux appartements. Il en connaissait aussi les fuites, les locataires partis sans payer et la réfection du toit. Il n'avait jamais calculé ce qu'ils rapportaient vraiment.
 
-### L'immobilier
+Nous allons le faire pour lui, à l'échelle d'un immeuble de bureaux. Puis nous passerons à des constructions encore plus grosses : des ponts, des aéroports, des centres de données.
 
-Le plus vaste des actifs du monde, et le plus bizarre :
+### Un bien pas comme les autres
 
-- chaque bien est **unique**, et ne bouge pas ;
-- grosses sommes, **indivisibles** ;
-- il faut le **gérer** : locataires, fuites, notaires ;
-- transactions lentes et coûteuses ;
-- pas de prix quotidien : on **expertise** (*appraisal*).
+Deux actions Merisier sont identiques. Deux immeubles ne le sont jamais : chacun a son adresse, son état, ses locataires. On ne peut pas en acheter un centième. Il faut s'en occuper. La vente prend des mois et coûte cher. Et il n'y a pas de prix quotidien : on fait venir un expert, qui l'estime (*appraisal*).
 
-Deux types : **résidentiel** et **commercial** (bureaux, commerces, entrepôts, hôtels). Deux façons de le tenir : en **capital** (propriétaire) ou en **dette** (crédit). Deux canaux : **privé** ou **coté**.
+On distingue l'immobilier **résidentiel** et l'immobilier **commercial** : bureaux, magasins, entrepôts, hôtels. On peut y investir comme propriétaire ou comme prêteur. Et l'on peut le faire directement ou par la Bourse.
 
-| | Privé | Coté |
-|---|---|---|
-| **Capital** | achat direct, coentreprise, fonds | **REIT** d'immeubles, sociétés foncières |
-| **Dette** | prêt hypothécaire | MBS, CMBS, REIT hypothécaire |
+Pour ce dernier cas, il existe une forme de société particulière, le ***real estate investment trust*** (REIT). Elle est souvent cotée, possède des immeubles et distribue presque tous ses revenus. En échange, elle ne paie généralement pas d'impôt sur ses bénéfices : seuls ses actionnaires sont imposés. Avec quelques dizaines d'euros, on devient propriétaire d'un morceau de cent immeubles, que l'on peut revendre dans la seconde. L'inconvénient est que son cours suit davantage celui des autres actions.
 
-Un **REIT** (*real estate investment trust*) est une société cotée qui possède des immeubles et distribue presque tous ses revenus. En échange, elle échappe en général à l'impôt sur les sociétés : pas de **double imposition**. Liquide, divisible, transparent… et **plus corrélé** aux actions.
+Tous les immeubles ne présentent pas le même risque. On distingue quatre stratégies, de la plus calme à la plus risquée.
 
-**Stratégies**, de la plus calme à la plus risquée :
+- ***Core*** : un immeuble bien placé, déjà loué. On vit des loyers.
+- ***Core-plus*** : le même, avec quelques améliorations à faire.
+- ***Value-add*** : un immeuble à rénover et à relouer.
+- ***Opportunistic*** : une construction neuve ou une transformation complète. On gagne à la revente, ou pas.
 
-| | Description | Rendement vient… |
-|---|---|---|
-| ***Core*** | immeuble loué, bien placé | des **loyers** |
-| ***Core-plus*** | un petit rafraîchissement | surtout des loyers |
-| ***Value-add*** | rénovation, relocation | des deux |
-| ***Opportunistic*** | construction, reconversion | de la **revente** |
+### Combien vaut un immeuble ?
 
-**Évaluer** : par comparaison (le prix des voisins), par le **coût** de reconstruction, ou par le **revenu** :
+On retrouve trois des méthodes du chapitre 50. On peut regarder les prix des immeubles voisins, calculer ce que coûterait sa reconstruction, ou partir de ce qu'il rapporte. Suivons la troisième.
 
-$$ \text{valeur} = \frac{NOI}{\text{taux de capitalisation}} $$
+L'immeuble encaisse 1,7 million de loyers par an et coûte 0,5 million en charges, assurances et entretien. Il reste 1,2 million. C'est le **revenu net d'exploitation** (*net operating income*, NOI). On ne retire ni les intérêts, ni l'impôt, ni l'amortissement, car ils dépendent du propriétaire, pas de l'immeuble.
 
-NOI : loyers moins charges, avant intérêts, impôts et amortissement. Un immeuble au NOI de 1,2 M€, avec un *cap rate* de 6 % : **{{= 20 ; 1}} M€**. Si le marché exige 7 % : **{{= 1.2/0.07 ; 1}} M€**. Un point de plus, 14 % de moins. Vous retrouvez la perpétuité du chapitre 5.
+Si les immeubles semblables rapportent 6 % par an, combien vaut celui-ci ? La somme dont 1,2 représente 6 % :
 
-Ajoutons un crédit, comme presque tout le monde. L'immeuble de 20 M€ est payé avec 12 de dette à 5 % et 8 de capital.
+$$ \text{valeur} = \frac{NOI}{\text{taux de capitalisation}} = \frac{1{,}2}{0{,}06} = 20 \text{ millions} $$
 
-- **Revenu** : 1,2 − 12 × 5 % = 0,6. Rapporté à 8, cela fait {{= 0.6/8*100 ; 1}} %, mieux que les 6 % de l'immeuble. Le levier aide, car l'immeuble rapporte plus que la dette ne coûte.
-- **Chute** : le *cap rate* passe à 7 %, l'immeuble vaut {{= 1.2/0.07 ; 2}}. La dette, elle, vaut toujours 12. Il reste {{= 1.2/0.07-12 ; 2}} de capital : **−{{= (1-(1.2/0.07-12)/8)*100 ; 0}} %**.
+Ce taux s'appelle le **taux de capitalisation** (*capitalization rate*, ou *cap rate*). Vous reconnaissez la rente perpétuelle du chapitre 5.
 
-Les loyers n'ont pas changé, aucun locataire n'est parti, et plus d'un tiers de la mise a disparu. Une hausse des taux suffit.
+Si les investisseurs se mettent à exiger 7 %, l'immeuble ne vaut plus que 1,2 ÷ 0,07 = **{{= 1.2/0.07 ; 1}} millions**. Il a perdu 14 % sans qu'un seul locataire soit parti.
 
-**Pourquoi en acheter ?** Un revenu régulier (surtout pour le *core*), une protection partielle contre l'**inflation** (les loyers suivent), une diversification. **Contre** : dette importante, illiquidité, entretien, réglementation, et la réalité des crises.
+Ajoutons un crédit, comme le font presque tous les propriétaires. Sur les 20 millions, 12 sont empruntés à 5 % et 8 sont apportés.
 
-### Les infrastructures
+*Chaque année* : 1,2 − 0,6 d'intérêts = 0,6 million, pour 8 investis, soit {{= 0.6/8*100 ; 1}} %. C'est mieux que 6 %.
 
-Ponts, réseaux d'eau, aéroports, câbles, écoles. Longues vies, coûts énormes au départ, **monopole** local, demande peu sensible aux prix.
+*Le jour où le taux passe à 7 %* : l'immeuble vaut {{= 1.2/0.07 ; 1}}, la dette toujours 12. Il reste {{= 1.2/0.07-12 ; 1}} au propriétaire. Il a perdu {{= (1-(1.2/0.07-12)/8)*100 ; 0}} % de sa mise.
 
-- **Économiques** : transport, énergie, **télécommunications et données** (vos centres de données en font partie !).
-- **Sociales** : écoles, hôpitaux, prisons, souvent louées à l'État.
+::: remember
+L'immobilier apporte un revenu assez régulier, une certaine protection contre l'inflation (les loyers augmentent avec les prix) et un peu de diversification. Mais il est peu liquide, demande des soins, et souffre quand les taux montent, surtout avec de la dette.
+:::
 
-Un **partenariat public-privé** (*public-private partnership*, PPP) confie construction et exploitation à une entreprise, qui se paie :
+### Investir dans un pont
 
-- par la **disponibilité** (*availability payment*) : l'État paie si le pont est ouvert, même vide ;
-- par l'**usage** : péages. Le risque de trafic est pour vous ;
-- par un contrat d'achat garanti (*take-or-pay*).
+Un pont coûte 400 millions d'euros et servira cinquante ans. Les habitants n'ont pas d'autre chemin. Ces trois caractéristiques, un coût de départ énorme, une très longue vie et peu de concurrence, définissent les **infrastructures**.
 
-**Vert** ou **brun** :
+On distingue les infrastructures **économiques** (routes, aéroports, réseaux d'électricité, télécommunications, centres de données) et **sociales** (écoles, hôpitaux, prisons).
 
-| Stade | Risque | Rendement |
-|-------|:---:|:---:|
-| **Neuf** (*greenfield*) : à construire | fort | fort, sur la revente |
-| **Existant** (*brownfield*) : à agrandir, à privatiser | moyen | moyen |
-| **En régime** (*secondary stage*) : fonctionne déjà | **faible** | revenus immédiats |
+L'État n'a pas toujours les 400 millions. Il peut confier la construction et l'exploitation à une entreprise privée, pour trente ans par exemple. C'est un **partenariat public-privé** (*public-private partnership*, PPP). Comment l'entreprise sera-t-elle payée ? C'est le point le plus important du contrat.
 
-La différence entre les modes de paiement mérite un exemple. Un pont est prévu pour 20 000 voitures par jour ; il n'en passe que 12 000. Avec un contrat de **disponibilité**, l'exploitant touche la somme convenue, et l'État regrette son étude de trafic. Avec un **péage**, l'exploitant perd 40 % de ses recettes, alors que ses coûts et sa dette ne bougent pas. Le béton est le même, le placement n'a rien à voir. Avant de regarder un pont, lisez donc son contrat.
+Supposons que l'on ait prévu 20 000 voitures par jour, et qu'il n'en passe que 12 000.
 
-Une fois en service, l'infrastructure ressemble à une obligation longue, indexée sur l'inflation. Fonds de pension et assureurs l'adorent : ils ont, eux aussi, des promesses à trente ans. Principaux dangers : dépassement de budget, dette, changement de loi. Un gouvernement qui gèle les péages, et le calcul s'effondre.
+- Si elle vit des **péages**, elle perd 40 % de ses recettes. Sa dette, elle, n'a pas diminué. Le risque de trafic est pour elle.
+- Si l'État lui verse une somme fixe tant que le pont est ouvert, elle ne perd rien. C'est le **paiement de disponibilité** (*availability payment*). Le risque est pour l'État.
+
+Pour une centrale ou un gazoduc, le client peut s'engager à payer une quantité minimale, qu'il l'utilise ou non (*take-or-pay*).
+
+Le risque dépend aussi de l'âge du projet.
+
+- **À construire** (*greenfield*) : on ne sait ni combien cela coûtera vraiment, ni combien d'usagers viendront. C'est le plus risqué, et potentiellement le plus rentable.
+- **Existant, à agrandir ou à transformer** (*brownfield*) : on connaît déjà l'usage.
+- **En fonctionnement, sans travaux** (*secondary stage*) : l'argent rentre dès le premier jour. C'est le plus calme.
+
+Un pont en service ressemble à une obligation très longue, dont les revenus suivent souvent l'inflation. Les caisses de retraite et les assureurs l'apprécient, puisqu'ils doivent eux-mêmes payer des sommes dans trente ans. Leur principale crainte est politique : un nouveau gouvernement peut geler les péages.
 
 ### À l'examen
 
 {{drill:ch082}}
 
 ::: summary
-- Immobilier : unique, indivisible, illiquide, expertisé. **REIT** : liquide, sans double imposition, plus corrélé aux actions.
-- *Core* → *core-plus* → *value-add* → *opportunistic*. Loyers → revente.
-- Valeur = NOI ÷ *cap rate*.
-- Infrastructures : longue vie, monopole. *Greenfield* (risqué) → *brownfield* → *secondary* (calme).
-- Paiement par **disponibilité** : risque de trafic pour l'État.
+- Immobilier : biens uniques, indivisibles, peu liquides, expertisés. **REIT** : liquide, en général sans impôt au niveau de la société, plus lié aux actions.
+- *Core* → *core-plus* → *value-add* → *opportunistic* : de plus en plus risqué, de moins en moins de loyers et de plus en plus de revente.
+- Valeur = NOI ÷ taux de capitalisation. Le NOI exclut intérêts, impôt et amortissement.
+- Infrastructures : longue vie, coût initial énorme, peu de concurrence. Péage : risque de trafic pour l'exploitant. **Disponibilité** : pour l'État.
+- *Greenfield* : le plus risqué. *Secondary stage* : le plus calme.
 :::

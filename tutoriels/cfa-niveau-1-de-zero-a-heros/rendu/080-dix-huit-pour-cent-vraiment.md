@@ -1,50 +1,54 @@
-## Dix-huit pour cent, vraiment ?
+## Mesurer la performance d'un fonds alternatif
 
-L'homme en bleu a dit « 18 % ». Basile demande : « Avant ou après les frais ? Calculé comment ? Sur quels fonds ? Et avec combien de dette ? » Le bleu du costume pâlit un peu.
+« Notre dernier fonds a rapporté 18 % par an. » Pour une action, on vérifierait en deux minutes : cours de départ, cours d'arrivée, dividendes. Ici, l'argent est entré et sorti à dix dates différentes, une partie des entreprises n'est pas encore vendue, et c'est le gérant lui-même qui estime leur valeur.
 
-### Pourquoi c'est difficile
+Il ne ment pas forcément. Mais ce chiffre peut vouloir dire beaucoup de choses. Ce chapitre apprend à poser les bonnes questions : comment a-t-il été calculé, avec quelle dette, sur quels fonds, et combien en reste-t-il après les frais ?
 
-Dans le capital privé, l'argent entre et sort à des dates **choisies par le gérant**. On utilise donc l'**IRR**, avec ses défauts, et le **MOIC** (*multiple of invested capital*) :
+### Deux mesures qui se complètent
 
-$$ MOIC = \frac{\text{argent reçu} + \text{valeur restante}}{\text{argent versé}} $$
+Pour le capital privé, on utilise en général l'**IRR** (le TRI du chapitre 5), parce que le gérant choisit lui-même les dates d'entrée et de sortie. On le complète par une mesure plus simple, le **multiple du capital investi** (*multiple of invested capital*, MOIC) :
 
-Il est simple, mais il **ignore le temps**. Doubler en 3 ans ou en 12 donne « 2× » dans les deux cas : 26,0 % contre 5,9 % par an.
+$$ MOIC = \frac{\text{argent déjà reçu} + \text{valeur de ce qui reste}}{\text{argent versé}} $$
 
-**La courbe en J** (*J-curve*). Les premières années, on paie des frais et l'on n'a rien vendu : rendement **négatif**. Puis viennent les ventes. Juger un fonds de trois ans d'âge est aussi injuste que de noter un gâteau à mi-cuisson.
+Vous avez versé 10, reçu 14, et il reste des parts estimées à 6 : (14 + 6) ÷ 10 = 2. Vous avez doublé votre mise.
 
-D'où les **millésimes** (*vintage year*) : on ne compare que des fonds nés la **même année**. Comme le vin, et pour la même raison : le climat du départ compte.
+En combien de temps ? Le MOIC ne le dit pas, et c'est son défaut. Doubler en 3 ans représente 26,0 % par an. En 12 ans, seulement 5,9 %. Il faut donc toujours demander les deux mesures.
 
-### Trois effets qui embellissent
+### Ne pas juger trop tôt
 
-**Le levier.** Un hedge fund a 100 de capital, emprunte 50 à 4 %, et gagne 8 % sur le tout.
+Les premières années, un fonds paie des frais, achète des entreprises et n'a encore rien vendu. Son rendement est négatif. Puis les ventes arrivent et il remonte. Sur un graphique, la courbe descend puis monte : c'est la **courbe en J** (*J-curve*). Nous avions rencontré cette forme au chapitre 23, pour la balance commerciale.
+
+Comparer un fonds de deux ans à un fonds de neuf ans n'a donc aucun sens. De plus, un fonds né juste avant une crise n'a pas eu la même chance qu'un autre né juste après. On compare donc toujours des fonds lancés la **même année**, comme on compare des vins du même **millésime** (*vintage year*).
+
+### Trois raisons de se méfier d'un beau chiffre
+
+**La dette.** Un *hedge fund* a 100 de capital et emprunte 50 à 4 %. Ses placements rapportent 8 %. Il gagne 150 × 8 % = 12, paie 50 × 4 % = 2 d'intérêts, et garde 10. Son rendement est de **10 %**, et non 8. En formule :
 
 $$ r_L = r + \frac{V_B}{V_C}(r - r_B) $$
 
-8 + 0,5 × (8 − 4) = **10,0 %**. Et si les actifs font −6 % ? −6 + 0,5 × (−6 − 4) = **−11,0 %**. Le levier n'est pas du talent.
+r est le rendement des placements, r~B~ le coût de la dette, V~B~ la dette et V~C~ le capital. Si les placements perdent 6 % : −6 + 0,5 × (−6 − 4) = **−11,0 %**. C'est l'effet de levier que nous connaissons bien. Un bon rendement obtenu ainsi ne prouve aucun talent.
 
-**L'évaluation.** La comptabilité classe les actifs en trois niveaux (chapitre 34) : 1, un prix de marché ; 2, un prix observable proche ; 3, un **modèle**. Beaucoup d'actifs alternatifs sont au niveau 3. Des estimations lentes donnent des rendements **lisses** (*stale pricing*) : la volatilité paraît faible, le Sharpe superbe, la corrélation minuscule. C'est un thermomètre que l'on ne relève qu'une fois par trimestre.
+**Les estimations.** Au chapitre 34, nous avons vu que la comptabilité distingue trois niveaux de juste valeur : un vrai prix de marché, un prix proche que l'on peut observer, ou l'estimation d'un modèle. Beaucoup d'actifs alternatifs relèvent du troisième. Un expert réévalue l'immeuble deux fois par an, et il s'écarte rarement beaucoup de sa valeur précédente. Résultat : la valeur du fonds paraît monter doucement, sans secousse. Sa volatilité semble faible, son ratio de Sharpe excellent, son lien avec la Bourse presque nul. Mais un thermomètre que l'on ne regarde que deux fois par an ne prouve pas que la température est stable. On parle de prix périmés (*stale pricing*).
 
-**Les bases de données.** Biais du **survivant** (les morts ont disparu) et de **remplissage** (*backfill* : on n'entre dans la base qu'après de bonnes années, en y ajoutant son beau passé).
+**Les comparaisons.** Les bases de données ne contiennent souvent que les fonds qui existent encore : les échecs ont disparu. C'est le **biais du survivant** (chapitre 11). De plus, un gérant attend souvent d'avoir eu deux bonnes années avant de s'y inscrire, puis y ajoute son passé flatteur. C'est le **biais de remplissage** (*backfill bias*).
 
 ::: remember
-Volatilité faible + prix estimés = méfiance. Le risque n'a pas disparu, il n'est pas mesuré.
+Une faible volatilité avec des prix estimés n'indique pas un faible risque. Elle indique un risque mal mesuré.
 :::
 
-### Compter les frais, ligne à ligne
+### Du rendement brut au rendement net
 
-Le fonds de l'homme en bleu : 100 millions au départ. « 2 et 20 », frais de gestion sur la valeur de **fin** d'année. Il passe à 118.
+Le gérant annonce 18 %. Est-ce avant ou après les frais ? Calculons ce qui reste au client. Le fonds passe de 100 à 118 millions en un an, avec 2 % de frais de gestion calculés sur la valeur finale et 20 % de performance.
 
-**Cas 1. Frais indépendants.**
+Frais de gestion : 118 × 2 % = 2,36. Il faut ensuite savoir comment se calcule la performance. L'énoncé le précise toujours ; lisez-le bien.
 
-- gestion : 118 × 2 % = 2,36 ;
-- performance : 18 × 20 % = 3,60 ;
-- total 5,96. Rendement **net** : (118 − 5,96 − 100) ÷ 100 = **12,04 %**.
+**Cas 1. Les deux frais sont indépendants.** Performance : 18 × 20 % = 3,60. Il reste 18 − 2,36 − 3,60 = **12,04 %**.
 
-**Cas 2. Performance après les frais de gestion** (*net of management fees*) : (18 − 2,36) × 20 % = 3,13. Net : **12,51 %**.
+**Cas 2. On calcule la performance après avoir retiré les frais de gestion.** Performance : (18 − 2,36) × 20 % = 3,13. Il reste **12,51 %**.
 
-**Cas 3. Le même, avec un seuil dur de 6 %** : (18 − 2,36 − 6) × 20 % = 1,93. Net : **13,71 %**.
+**Cas 3. Comme le cas 2, avec un seuil dur de 6 %.** Performance : (18 − 2,36 − 6) × 20 % = 1,93. Il reste **13,71 %**.
 
-**Le plus haut historique.** L'année suivante, le fonds tombe à 100. L'année d'après, il remonte à 112. Le gérant réclame 20 % de 12. Non : le plus haut (net de frais) était d'environ 112,5. Il n'a encore rien **regagné**.
+Les 18 % sont devenus 12 ou 13. Voyons ce que cela donne sur quatre ans, avec une mauvaise année au milieu et un plus haut historique.
 
 ```python
 def annee(debut, fin, plus_haut, gestion=0.02, perf=0.20):
@@ -70,21 +74,23 @@ an 4 : brut +12%  frais 2.45  prime 1.50  net +8.39%  valeur 118.52
 sans frais : 133.75
 ```
 
-Le client a pris tous les risques. Regardez combien il en garde.
+Regardez la troisième année : le fonds gagne 15 % et le gérant touche très peu de prime, parce qu'il doit d'abord dépasser son ancien record. Comparez ensuite la valeur finale à celle que l'on aurait eue sans frais. Le client a pris tous les risques et abandonné près de la moitié des gains.
 
 ::: question
-Et les investisseurs qui entrent au milieu ?
+Et si j'entre dans le fonds la troisième année, au plus bas ?
 :::
 
-Chacun a **son** plus haut. Votre voisin entré au creux paie une prime, vous non. Le rendement **du fonds** n'est pas **le vôtre**.
+Votre plus haut historique à vous est la valeur à laquelle vous êtes entré. Vous paierez donc une prime dès cette année-là, alors que votre voisin entré au début n'en paiera pas ou presque. Le rendement annoncé par le fonds n'est pas nécessairement le vôtre.
 
-### Et pour en sortir ?
+### Et si je veux sortir ?
 
-- **période de blocage** (*lockup*) : on ne sort pas la première année, sauf pénalité (*soft lockup*) ;
-- **préavis** (*notice period*) : 30 à 90 jours ;
-- **plafond** (*gate*) : pas plus de 10 % du fonds par trimestre.
+Un fonds qui possède des biens difficiles à vendre ne peut pas rembourser tout le monde du jour au lendemain. Le contrat prévoit donc plusieurs freins.
 
-Ces règles protègent ceux qui restent : elles évitent de vendre un immeuble en trois jours. Elles vous protègent moins, vous, si vous avez besoin d'argent.
+- La **période de blocage** (*lockup*) : pas de sortie la première année, par exemple. Elle peut être souple (*soft lockup*) : on sort, mais avec une pénalité.
+- Le **préavis** (*notice period*) : il faut prévenir 30 à 90 jours à l'avance.
+- Le **plafonnement** (*gate*) : pas plus de 10 % du fonds, au total, par trimestre.
+
+Ces règles protègent les investisseurs qui restent, puisqu'elles évitent de brader les actifs. Elles peuvent en revanche être très gênantes pour celui qui a besoin de son argent.
 
 ### À l'examen
 
@@ -148,10 +154,13 @@ Ces règles protègent ceux qui restent : elles évitent de vendre un immeuble e
 **B** : On a pris 20 % de l'écart entre 120 et 115, qui est un manque et non un gain.
 :::
 
+Nous avons les règles du jeu. Entrons maintenant dans la première famille : le capital privé.
+
 ::: summary
-- MOIC : simple, ignore le temps. IRR : tient compte du temps. **Courbe en J**. On compare par **millésime**.
-- Levier : r + (dette ÷ capital) × (r − coût).
-- Prix de niveau 3 : volatilité et corrélation **sous-estimées**. Biais du survivant, de remplissage.
-- Frais : lire l'énoncé : indépendants ou nets ? seuil dur ? plus haut ?
-- Sortie : *lockup*, préavis, *gate*.
+- **MOIC** : (reçu + valeur restante) ÷ versé ; il ignore le temps. **IRR** : il en tient compte.
+- **Courbe en J** ; on compare des fonds du même **millésime**.
+- Rendement avec levier : r + (dette ÷ capital) × (r − coût de la dette).
+- Prix estimés : volatilité et corrélation **sous-estimées**. Biais du survivant, biais de remplissage.
+- Frais : lire l'énoncé. Indépendants, ou performance après gestion ? Seuil ? Plus haut historique, propre à chaque investisseur ?
+- Sortie : blocage (*lockup*), préavis, plafonnement (*gate*).
 :::
