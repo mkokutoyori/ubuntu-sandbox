@@ -4031,9 +4031,12 @@ export class Firewall extends Equipment {
       return;
     }
     if (frame.etherType === ETHERTYPE_IPV4) {
+      if (this.refusesSource(iface, frame.payload as IPv4Packet)) return;
       this.handleIpv4Frame(iface, frame.payload as IPv4Packet, frame);
     }
   }
+
+  protected refusesSource(_iface: string, _packet: IPv4Packet): boolean { return false; }
 
   protected claimedByPeering(_portName: string, _frame: EthernetFrame): boolean { return false; }
 

@@ -1,3 +1,4 @@
+import type { FirewallSession } from '../../session/SessionTable';
 import type { TreatedFlow } from '../../session/FlowTreatment';
 import type { IScheduler } from '@/events/Scheduler';
 import { logFactsOf } from '../../logging/logFacts';
@@ -25,6 +26,8 @@ import { AsaPolicyRoutes } from './routing/AsaPolicyRoutes';
 import { fileTextByteLength } from '@/crypto/encoding';
 import type { FirewallFile } from '../../Firewall';
 import { AsaFlash, DIRECTORY_BYTES } from './files/AsaFlash';
+import { AsaThreatDetection } from './threat/AsaThreatDetection';
+import { ASA_SHUNNED } from './asp/AsaDropReasons';
 import { AsaNetflow, type AsaFlowEvent } from './netflow/AsaNetflow';
 import { AsaEventManager } from './commands/AsaEventCommands';
 import { AsaIpv6 } from './ipv6/AsaIpv6';
@@ -450,7 +453,28 @@ export class AsaFirewall extends Firewall {
   protected override packetRefused(context: PacketContext, frame: EthernetFrame | undefined): void {
     this.limitReached(context);
     const reason = this.drops.count(context);
+    this.threats().refused(context, reason?.code);
     if (reason !== undefined && frame !== undefined) this.packetCaptures.dropped(context.ingressPort, frame, reason);
+  }
+
+  private threatDetection?: AsaThreatDetection;
+
+  threats(): AsaThreatDetection { return (this.threatDetection ??= new AsaThreatDetection(this)); }
+
+  protected override refusesSource(iface: string, packet: IPv4Packet): boolean {
+    if (this.threatDetection?.refuses(iface, packet) !== true) return false;
+    this.drops.add(ASA_SHUNNED);
+    this.logNumbered('401004', `Shunned packet: ${packet.sourceIP} ==> ${packet.destinationIP} on interface ${this.getZoneTable().zoneOf(iface) ?? iface}`);
+    return true;
+  }
+
+  hostShunned(host: string, added: boolean): void {
+    this.logNumbered(added ? '733102' : '733103', `Threat-detection ${added ? 'adds' : 'removes'} host ${host} ${added ? 'to' : 'from'} shun list`);
+  }
+
+  dropConnections(matches: (flow: FirewallSession['c2s']) => boolean): void {
+    const sessions = this.getSessionTable();
+    for (const session of sessions.view().all().filter(({ c2s }) => matches(c2s))) sessions.close(session, 'clear');
   }
 
   protected override createPolicyRoutes(): PolicyRouteTable { return new AsaPolicyRoutes(this); }
@@ -673,7 +697,11 @@ export class AsaFirewall extends Firewall {
   override setLocalClock(localMs: number): void { this._setSystemClock(this.clock.utcMs(localMs)); }
 
   override localInVerdict(iface: string, packet: IPv4Packet): LocalInVerdict {
-    return this.state.icmp.admits(this.getZoneTable().zoneOf(iface), packet) ? super.localInVerdict(iface, packet) : 'deny';
+    const nameif = this.getZoneTable().zoneOf(iface);
+    if (this.state.icmp.admits(nameif, packet)) return super.localInVerdict(iface, packet);
+    const { icmpType, icmpCode } = transportPorts(packet);
+    this.logNumbered('313001', `Denied ICMP type=${icmpType ?? 0}, code=${icmpCode ?? 0} from ${packet.sourceIP} on interface ${nameif ?? iface}`);
+    return 'deny';
   }
 
   override localInVerdict6(iface: string, traffic: LocalInTraffic): LocalInVerdict {

@@ -41,6 +41,7 @@ export class AsaTrafficLog implements TrafficLogger {
   onSessionClosed(session: FirewallSession, reason: SessionCloseReason): void {
     const connection = this.connections.of(session);
     this.fw.netflow().torn(session, reason, connection.inbound);
+    this.fw.threats().closed(session, reason);
     const icmp = this.icmpWords(session, connection);
     if (icmp !== undefined) { this.fw.logNumbered(ICMP_MESSAGES.torn, `Teardown ICMP connection for ${icmp}`); return; }
     const messages = PORTED_MESSAGES[session.c2s.protocol];

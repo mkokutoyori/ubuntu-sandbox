@@ -13,6 +13,7 @@ import type { AsaNatCommands } from './AsaNatCommands';
 import type { AsaServicePolicyCommands } from './AsaServicePolicyCommands';
 import type { AsaFailoverCommands } from './AsaFailoverCommands';
 import type { AsaFlowExportCommands } from './AsaFlowExportCommands';
+import type { AsaThreatCommands } from './AsaThreatCommands';
 import type { AsaBfdCommands } from './AsaBfdCommands';
 import type { AsaOspf6Commands } from './AsaOspf6Commands';
 import type { AsaIpv6Commands } from './AsaIpv6Commands';
@@ -51,6 +52,7 @@ export class AsaConfiguration implements AsaConfigurationHost {
     private readonly ipv6: () => AsaIpv6Commands,
     private readonly ospf6: () => AsaOspf6Commands,
     private readonly bfd: () => AsaBfdCommands,
+    private readonly threat: () => AsaThreatCommands,
     private readonly replay: (lines: readonly string[]) => void,
   ) {}
 
@@ -137,6 +139,7 @@ export class AsaConfiguration implements AsaConfigurationHost {
       ...(state.managementAccess === null ? [] : [`management-access ${state.managementAccess}`]),
       ...fw.dhcpService().serverLines(),
       ...fw.dhcpService().relayLines(),
+      ...this.threat().lines(),
       ...this.time.ntpLines(),
       ...vpn.groupPolicyLines(),
       ...this.administration.accountLines(),
@@ -276,6 +279,7 @@ export class AsaConfiguration implements AsaConfigurationHost {
     this.failover.clearConfiguration('prompt');
     this.fw.dynamicRouting().clear();
     this.events().clear();
+    this.threat().clear();
     this.fw.dynamicRouting().ospf6 = undefined;
     this.fw.dynamicRouting().applyOspf6();
     this.fw.ipv6Settings().clear();
@@ -311,6 +315,7 @@ export class AsaConfiguration implements AsaConfigurationHost {
     if (section === 'dns') { state.dnsGroups.clear(); state.dnsLookupInterfaces.clear(); this.fw.applyDnsConfiguration(); return; }
     if (section === 'logging') { this.logging.clearConfiguration(); return; }
     if (section === 'snmp-server') { this.snmp.clearConfiguration(); return; }
+    if (section === 'threat-detection') { this.threat().clear(); return; }
     if (section === 'flow-export') { this.flowExport().clear(); return; }
     if (section === 'track' || section === 'sla') { this.reachability.clear(section); return; }
     if (section === 'icmp') { state.icmp.clear(); return; }
