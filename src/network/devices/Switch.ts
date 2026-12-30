@@ -613,7 +613,6 @@ export abstract class Switch extends Equipment {
       return true;
     },
     lookupArp: (ip) => this.arpTable.get(ip)?.mac ?? null,
-    forgetArp: (ip: string) => { this.arpTable.forgetDynamic(ip); },
     learnArp: (ip, mac, iface, vlan) => {
       const viaRoutedPort = this.svi.getSvi(vlan)?.routedPort !== undefined;
       this.arpTable.learn(ip, mac, iface, viaRoutedPort ? undefined : vlan);
