@@ -49,7 +49,7 @@ Si l'on ne peut s'en servir que le dernier jour, l'option est dite **européenne
 
 Le vendeur de l'option, lui, n'a aucun choix : il a reçu la prime, et il doit s'exécuter si l'acheteur le demande.
 
-Une option est un **droit conditionnel** (*contingent claim*). Un autre contrat appartient à cette famille : le ***credit default swap*** (CDS). C'est une assurance contre le défaut d'un emprunteur. L'acheteur verse une prime régulière ; si l'emprunteur ne paie plus, le vendeur lui rembourse la perte.
+Une option est un **droit conditionnel** (*contingent claim*) : elle ne sert que si une condition est remplie. Un autre contrat appartient à cette famille. Une banque a prêté 10 millions à un fabricant de freins et craint qu'il ne rembourse pas. Elle signe avec un assureur : elle lui verse 1,5 % par an, soit 150 000 euros. Si le fabricant fait défaut et que l'on ne récupère que 40 %, l'assureur lui verse les 6 millions perdus. Ce contrat est un ***credit default swap*** (CDS). Malgré son nom, il fonctionne comme une assurance.
 
 ### Ce que rapporte une option
 

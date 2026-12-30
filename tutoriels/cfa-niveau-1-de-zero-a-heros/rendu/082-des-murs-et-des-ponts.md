@@ -58,11 +58,13 @@ Supposons que l'on ait prévu 20 000 voitures par jour, et qu'il n'en passe que 
 
 Pour une centrale ou un gazoduc, le client peut s'engager à payer une quantité minimale, qu'il l'utilise ou non (*take-or-pay*).
 
-Le risque dépend aussi de l'âge du projet.
+Le risque dépend aussi du moment où l'on entre.
 
-- **À construire** (*greenfield*) : on ne sait ni combien cela coûtera vraiment, ni combien d'usagers viendront. C'est le plus risqué, et potentiellement le plus rentable.
-- **Existant, à agrandir ou à transformer** (*brownfield*) : on connaît déjà l'usage.
-- **En fonctionnement, sans travaux** (*secondary stage*) : l'argent rentre dès le premier jour. C'est le plus calme.
+Si l'on investit avant le premier coup de pelle, on ne sait ni combien le pont coûtera vraiment, ni combien de voitures passeront. C'est un projet **à construire** (*greenfield*), le plus risqué, et potentiellement le plus rentable.
+
+Si le pont existe et qu'il faut lui ajouter deux voies, on connaît déjà le trafic. Il reste le risque des travaux. C'est un projet **existant à agrandir ou à transformer** (*brownfield*).
+
+Si le pont fonctionne et ne demande aucun travail, l'argent rentre dès le premier jour. On parle d'investissement **en phase secondaire** (*secondary stage*). C'est le plus calme, donc aussi celui qui promet le moins.
 
 Un pont en service ressemble à une obligation très longue, dont les revenus suivent souvent l'inflation. Les caisses de retraite et les assureurs l'apprécient, puisqu'ils doivent eux-mêmes payer des sommes dans trente ans. Leur principale crainte est politique : un nouveau gouvernement peut geler les péages.
 
