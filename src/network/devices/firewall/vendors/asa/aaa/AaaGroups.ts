@@ -1,4 +1,4 @@
-export const AAA_PROTOCOLS = ['radius', 'tacacs+'] as const;
+export const AAA_PROTOCOLS = ['radius', 'tacacs+', 'ldap'] as const;
 export type AaaProtocol = typeof AAA_PROTOCOLS[number];
 
 export const MOST_GROUPS = 200;
@@ -9,6 +9,44 @@ export const DEFAULT_DEADTIME_MINUTES = 10;
 export const RADIUS_AUTHENTICATION_PORT = 1645;
 export const RADIUS_ACCOUNTING_PORT = 1646;
 export const TACACS_PORT = 49;
+export const LDAP_PORT = 389;
+export const LDAP_SSL_PORT = 636;
+export const LDAP_SERVER_TYPES = ['auto-detect', 'microsoft', 'sun', 'generic', 'openldap', 'novell'] as const;
+
+export class LdapSettings {
+  baseDn = '';
+  groupBaseDn?: string;
+  subtree = false;
+  namingAttribute?: string;
+  loginDn?: string;
+  loginPassword?: string;
+  overSsl = false;
+  serverType: typeof LDAP_SERVER_TYPES[number] = 'auto-detect';
+  attributeMap?: string;
+
+  lines(): string[] {
+    return [
+      ...(this.baseDn === '' ? [] : [` ldap-base-dn ${this.baseDn}`]), ...(this.groupBaseDn === undefined ? [] : [` ldap-group-base-dn ${this.groupBaseDn}`]), ...(this.subtree ? [' ldap-scope subtree'] : []),
+      ...(this.namingAttribute === undefined ? [] : [` ldap-naming-attribute ${this.namingAttribute}`]), ...(this.loginPassword === undefined ? [] : [` ldap-login-password ${this.loginPassword}`]),
+      ...(this.loginDn === undefined ? [] : [` ldap-login-dn ${this.loginDn}`]), ...(this.overSsl ? [' ldap-over-ssl enable'] : []), ...(this.serverType === 'auto-detect' ? [] : [` server-type ${this.serverType}`]),
+      ...(this.attributeMap === undefined ? [] : [` ldap-attribute-map ${this.attributeMap}`]),
+    ];
+  }
+}
+
+export class LdapAttributeMap {
+  readonly names = new Map<string, string>();
+  readonly values: { readonly attribute: string; readonly from: string; readonly to: string }[] = [];
+
+  translate(read: ReadonlyMap<string, readonly string[]>): ReadonlyMap<string, string> {
+    return new Map([...this.names].flatMap(([attribute, cisco]) => {
+      const held = read.get(attribute)?.[0];
+      if (held === undefined) return [];
+      const mapped = this.values.find((each) => each.attribute.toLowerCase() === attribute.toLowerCase() && each.from === held);
+      return [[cisco.toLowerCase(), mapped?.to ?? held] as const];
+    }));
+  }
+}
 
 export interface AaaServerStatistics {
   pending: number;
@@ -38,7 +76,8 @@ export class AaaServer {
   retrySec = DEFAULT_WAIT_SEC;
   authenticationPort = RADIUS_AUTHENTICATION_PORT;
   accountingPort = RADIUS_ACCOUNTING_PORT;
-  serverPort = TACACS_PORT;
+  serverPort?: number;
+  readonly ldap = new LdapSettings();
   requiresMessageAuthenticator = false;
   mschapv2 = true;
   failures = 0;
@@ -48,6 +87,11 @@ export class AaaServer {
   statistics = emptyStatistics();
 
   constructor(readonly nameif: string, readonly host: string) {}
+
+  portFor(protocol: AaaProtocol): number {
+    if (protocol === 'radius') return this.authenticationPort;
+    return this.serverPort ?? (protocol === 'tacacs+' ? TACACS_PORT : this.ldap.overSsl ? LDAP_SSL_PORT : LDAP_PORT);
+  }
 
   get active(): boolean { return this.failedAt === undefined; }
 
@@ -67,7 +111,8 @@ export class AaaServer {
       ...(this.timeoutSec === DEFAULT_WAIT_SEC ? [] : [` timeout ${this.timeoutSec}`]),
       ...(this.retrySec === DEFAULT_WAIT_SEC ? [] : [` retry-interval ${this.retrySec}`]),
       ...(this.key === undefined ? [] : [` key ${this.key}`]),
-      ...(protocol === 'radius' ? this.radiusLines() : this.serverPort === TACACS_PORT ? [] : [` server-port ${this.serverPort}`]),
+      ...(protocol === 'radius' ? this.radiusLines() : this.serverPort === undefined ? [] : [` server-port ${this.serverPort}`]),
+      ...(protocol === 'ldap' ? this.ldap.lines() : []),
     ];
   }
 

@@ -1,4 +1,4 @@
-import type { AsaAaaHost } from '@/cli/vendors/asa/asaAaaFamily';
+import type { AsaAaaHost, AsaLdapSetting } from '@/cli/vendors/asa/asaAaaFamily';
 import { isValidIPv4 } from '@/network/core/ip';
 import { padToWidth } from '@/network/devices/shells/cli/TextTable';
 import type { CommandInteractionPlan, InteractionStep } from '@/shell/interaction/CommandInteraction';
@@ -7,7 +7,7 @@ import { ASA_INCOMPLETE, ASA_INVALID_INPUT } from '../AsaMessages';
 import { WordCursor } from '../acl/WordCursor';
 import {
   AAA_PROTOCOLS, AaaGroup, AaaServer, DEFAULT_DEADTIME_MINUTES, DEFAULT_MAX_FAILURES, DEFAULT_WAIT_SEC, MOST_GROUPS, MOST_SERVERS,
-  RADIUS_ACCOUNTING_PORT, RADIUS_AUTHENTICATION_PORT, TACACS_PORT, type AaaProtocol,
+  RADIUS_ACCOUNTING_PORT, RADIUS_AUTHENTICATION_PORT, LDAP_SERVER_TYPES, LdapAttributeMap, type AaaProtocol,
 } from '../aaa/AaaGroups';
 import type { AccountedConsole } from '../aaa/AdministratorAccess';
 
@@ -24,6 +24,7 @@ interface Chosen { readonly group: AaaGroup; readonly server?: AaaServer }
 
 export class AsaAaaCommands implements AsaAaaHost {
   private selected?: Chosen;
+  private selectedMap?: LdapAttributeMap;
 
   constructor(
     private readonly fw: AsaFirewall,
@@ -34,7 +35,7 @@ export class AsaAaaCommands implements AsaAaaHost {
 
   private get state() { return this.fw.runningState(); }
 
-  forgetSelection(): void { this.selected = undefined; }
+  forgetSelection(): void { this.selected = undefined; this.selectedMap = undefined; }
 
   aaaServer(text: string, present: boolean): string {
     const words = WordCursor.of(text);
@@ -138,11 +139,60 @@ export class AsaAaaCommands implements AsaAaaHost {
 
   serverPort(which: 'authentication-port' | 'accounting-port' | 'server-port', typed: string | undefined): string {
     const port = typed === undefined ? undefined : Number(typed);
-    if (which === 'server-port') return this.onServer('tacacs+', (server) => { server.serverPort = port ?? TACACS_PORT; });
+    if (which === 'server-port') return this.selected?.group.protocol === 'radius' ? ASA_INVALID_INPUT : this.onServer(undefined, (server) => { server.serverPort = port; });
     return this.onServer('radius', (server) => {
       if (which === 'authentication-port') server.authenticationPort = port ?? RADIUS_AUTHENTICATION_PORT;
       else server.accountingPort = port ?? RADIUS_ACCOUNTING_PORT;
     });
+  }
+
+  ldapSetting(which: AsaLdapSetting, text: string | undefined): string {
+    if (which === 'attributeMap' && text !== undefined && !this.servers.attributeMaps.has(text)) return ASA_INVALID_INPUT;
+    if (which === 'serverType') {
+      const type = LDAP_SERVER_TYPES.find((each) => each === text);
+      return type === undefined && text !== undefined ? ASA_INVALID_INPUT : this.onServer('ldap', ({ ldap }) => { ldap.serverType = type ?? 'auto-detect'; });
+    }
+    return this.onServer('ldap', ({ ldap }) => {
+      if (which === 'baseDn') ldap.baseDn = text ?? '';
+      else if (which === 'subtree') ldap.subtree = text === 'subtree';
+      else if (which === 'overSsl') ldap.overSsl = text !== undefined;
+      else ldap[which] = text;
+    });
+  }
+
+  attributeMap(name: string, present: boolean): string {
+    const { attributeMaps, groups } = this.servers;
+    if (!present) {
+      const used = [...groups.values()].some(({ servers }) => servers.some(({ ldap }) => ldap.attributeMap === name));
+      return !used && attributeMaps.delete(name) ? '' : ASA_INVALID_INPUT;
+    }
+    if (!attributeMaps.has(name)) attributeMaps.set(name, new LdapAttributeMap());
+    this.selectedMap = attributeMaps.get(name);
+    this.shell.enter('config-ldap-attribute-map');
+    return '';
+  }
+
+  mapName(attribute: string, cisco: string, present: boolean): string {
+    const { names } = this.selectedMap!;
+    if (present) names.set(attribute, cisco);
+    else if (names.get(attribute) !== cisco || !names.delete(attribute)) return ASA_INVALID_INPUT;
+    return '';
+  }
+
+  mapValue(attribute: string, typedFrom: string, typedTo: string, present: boolean): string {
+    const { values } = this.selectedMap!;
+    const [from, to] = [typedFrom, typedTo].map((text) => text.replace(/^"(.*)"$/, '$1'));
+    const at = values.findIndex((each) => each.attribute === attribute && each.from === from);
+    if (!present && (at < 0 || values[at].to !== to)) return ASA_INVALID_INPUT;
+    if (at >= 0) values.splice(at, 1);
+    if (present) values.push({ attribute, from, to });
+    return '';
+  }
+
+  attributeMapLines(): string[] {
+    const quoted = (text: string): string => (text.includes(' ') ? `"${text}"` : text);
+    return [...this.servers.attributeMaps].flatMap(([name, { names, values }]) => [`ldap attribute-map ${name}`, ...[...names].map(([attribute, cisco]) => `  map-name  ${attribute} ${cisco}`),
+      ...values.map(({ attribute, from, to }) => `  map-value ${attribute} ${quoted(from)} ${quoted(to)}`)]);
   }
 
   requireMessageAuthenticator(required: boolean): string { return this.onServer('radius', (server) => { server.requiresMessageAuthenticator = required; }); }
@@ -162,7 +212,7 @@ export class AsaAaaCommands implements AsaAaaHost {
 
   accounting(console: string, tag: string | undefined): string {
     const target = ACCOUNTED.find((each) => each === console);
-    if (target === undefined || (tag !== undefined && !this.servers.groups.has(tag))) return ASA_INVALID_INPUT;
+    if (target === undefined || (tag !== undefined && ['ldap', undefined].includes(this.servers.groups.get(tag)?.protocol))) return ASA_INVALID_INPUT;
     if (tag === undefined) return this.state.accounting.delete(target) ? '' : ASA_INVALID_INPUT;
     this.state.accounting.set(target, tag);
     return '';
@@ -181,10 +231,11 @@ export class AsaAaaCommands implements AsaAaaHost {
   clearConfiguration(tag: string | undefined): string {
     if (tag !== undefined) return this.removeGroup(tag) ? '' : ASA_INVALID_INPUT;
     for (const each of [...this.servers.groups.keys()]) this.removeGroup(each);
+    this.servers.attributeMaps.clear();
     return '';
   }
 
-  lines(): string[] { return [...this.servers.groups.values()].flatMap((group) => group.lines()); }
+  lines(): string[] { return [...this.attributeMapLines(), ...[...this.servers.groups.values()].flatMap((group) => group.lines())]; }
 
   accountingLines(): string[] {
     const { accounting, commandAccounting } = this.state;
@@ -267,7 +318,7 @@ export class AsaAaaCommands implements AsaAaaHost {
       `Server Group: ${tag}`,
       `Server Protocol: ${protocol.toUpperCase()}`,
       `Server Address: ${isValidIPv4(server.host) ? server.host : this.fw.resolvedAddressOf(server.host) ?? server.host}`,
-      `Server port: ${protocol === 'radius' ? server.authenticationPort : server.serverPort}`,
+      `Server port: ${server.portFor(protocol)}`,
       `Server status: ${this.status(server)}`,
       count('Number of pending requests', statistics.pending),
       `${padToWidth('Average round trip time', 34)}${statistics.roundTrips === 0 ? 0 : Math.round(statistics.roundTripMs / statistics.roundTrips)}ms`,

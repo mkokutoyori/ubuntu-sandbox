@@ -1,3 +1,4 @@
+import type { IPv4Packet } from '@/network/core/types';
 import type { NetworkPdu } from '@/network/core/NetworkPdu';
 import { ipToUint32, prefixLengthToMaskUint32 } from '../core/ip';
 export const IP_PROTO_PIM = 103;
@@ -6,6 +7,8 @@ export const PIM_ALL_ROUTERS_MAC = '01:00:5e:00:00:0d';
 
 export type PimMessageType =
   | 'hello'
+  | 'register'
+  | 'register-stop'
   | 'join-prune'
   | 'bootstrap'
   | 'candidate-rp-advertisement';
@@ -21,6 +24,7 @@ export interface PimJoinPruneGroup {
   groupAddress: string;
   joinedSources: string[];
   prunedSources: string[];
+  prunedOnSharedTree?: string[];
   joinStarG: boolean;
   pruneStarG: boolean;
   rpAddress?: string;
@@ -32,6 +36,13 @@ export interface PimJoinPruneBody {
   groups: PimJoinPruneGroup[];
 }
 
+export interface PimRegisterBody {
+  readonly isNull: boolean;
+  readonly source: string;
+  readonly group: string;
+  readonly packet?: IPv4Packet;
+}
+
 export interface PimPacket extends NetworkPdu {
   type: 'pim';
   version: 2;
@@ -41,11 +52,13 @@ export interface PimPacket extends NetworkPdu {
   options: PimHelloOption[];
   senderIp: string;
   joinPrune?: PimJoinPruneBody;
+  register?: PimRegisterBody;
+  registerStop?: { readonly group: string; readonly source: string };
   bootstrap?: PimBootstrapBody;
   candidateRp?: PimCandidateRpBody;
 }
 
-export type PimMroutEntryType = 'star-g';
+export type PimMroutEntryType = 'star-g' | 's-g';
 
 export interface PimMroutEntry {
   groupAddress: string;
@@ -55,6 +68,17 @@ export interface PimMroutEntry {
   upstreamNeighborIp: string | null;
   rpAddress: string | null;
   outgoingInterfaces: Set<string>;
+  downstream: Map<string, number>;
+  prunedSources: Map<string, Map<string, number>>;
+  lastDataMs: number;
+  packets: number;
+  bytes: number;
+  onSourceTree: boolean;
+  joined: boolean;
+  switched?: boolean;
+  registering?: boolean;
+  registerSuppressedUntilMs?: number;
+  probed?: boolean;
   joinExpiryMs: number;
   uptimeMs: number;
   lastJoinSentMs: number;
