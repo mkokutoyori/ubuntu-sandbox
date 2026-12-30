@@ -269,7 +269,7 @@ export function parseCommand(
 export function keywordMatches(
   node: TreeNode, token: string, table: CommandTable, session: CliSession,
 ): TreeNode[] {
-  const lowered = token.toLowerCase();
+  const lowered = (node === table.rootNode() ? table.settledKeywordFor(token) : undefined) ?? token.toLowerCase();
   const abbreviated: TreeNode[] = [];
   let spelledOut = false;
   for (const child of node.children.values()) {

@@ -97,6 +97,11 @@ const REFUSED: Readonly<Record<'invalid' | 'incomplete' | 'unknown', AsaRunResul
   invalid: { status: 'invalid' }, incomplete: { status: 'incomplete' }, unknown: { status: 'unknown' },
 };
 
+const SETTLED_ABBREVIATIONS: ReadonlyMap<string, string> = new Map([['sh', 'show']]);
+
+const typedWords = (input: string): string[] => input.trimStart().split(/\s+/).filter(Boolean)
+  .map((word, index) => (index === 0 ? SETTLED_ABBREVIATIONS.get(word.toLowerCase()) ?? word : word));
+
 export class AsaSocle {
   private readonly table = new CommandTable();
   private readonly fields: Record<string, string | undefined> = {};
@@ -107,6 +112,7 @@ export class AsaSocle {
     hosts: AsaSocleHosts,
     private readonly enter: (mode: string) => void = () => undefined,
   ) {
+    this.table.settleAbbreviations(SETTLED_ABBREVIATIONS);
     for (const spec of asaShowFamily(hosts.show)) this.table.declare(spec);
     for (const spec of asaNetworkFamily(hosts.show)) this.table.declare(spec);
     for (const spec of asaAccessFamily(hosts.access)) this.table.declare(spec);
@@ -225,9 +231,8 @@ export function continuationOf(line: string, input: string): string | null {
  * un mot-cle arriverait seul dans une liste de lignes.
  */
 export function stemOf(input: string): string {
-  const trimmed = input.trimStart();
-  if (input.endsWith(' ') || trimmed === '') return trimmed.trim();
-  return trimmed.slice(0, trimmed.lastIndexOf(' ') + 1).trim();
+  const words = typedWords(input);
+  return (input.endsWith(' ') ? words : words.slice(0, -1)).join(' ');
 }
 
 export function mergeHelpLines(
@@ -257,7 +262,7 @@ export function mergeHelpLines(
 export function wordwiseMatches(
   input: string, lines: readonly string[],
 ): string[] {
-  const typed = input.trimStart().split(/\s+/).filter(Boolean);
+  const typed = typedWords(input);
   const surMotPartiel = !input.endsWith(' ') && typed.length > 0;
   const complets = surMotPartiel ? typed.slice(0, -1) : typed;
   const partiel = surMotPartiel ? typed[typed.length - 1].toLowerCase() : '';
@@ -276,7 +281,7 @@ export function wordwiseMatches(
 export function uniqueWordCompletion(
   input: string, lines: readonly string[],
 ): string | null {
-  const typed = input.trimStart().split(/\s+/).filter(Boolean);
+  const typed = typedWords(input);
   const surMotPartiel = !input.endsWith(' ') && typed.length > 0;
   const rang = surMotPartiel ? typed.length - 1 : typed.length;
 
@@ -309,7 +314,7 @@ export function uniqueWordCompletion(
 export function wordwiseCandidates(
   input: string, lines: readonly string[],
 ): string[] {
-  const typed = input.trimStart().split(/\s+/).filter(Boolean);
+  const typed = typedWords(input);
   const surMotPartiel = !input.endsWith(' ') && typed.length > 0;
   const rang = surMotPartiel ? typed.length - 1 : typed.length;
 
