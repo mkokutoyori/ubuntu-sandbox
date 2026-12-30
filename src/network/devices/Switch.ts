@@ -3038,7 +3038,8 @@ export abstract class Switch extends Equipment {
   // ─── Forward to Specific Port ─────────────────────────────────────
 
   private forwardToPort(nominalPort: string, frame: EthernetFrame, vlan: number, ingressPort?: string, cos: number = 0, isQinQ: boolean = false): void {
-    const portName = this.aggregationEgressPort(nominalPort, frame, ingressPort) ?? nominalPort;
+    const portName = this.aggregationEgressPort(nominalPort, frame, ingressPort);
+    if (portName === null) return;
     const cfg = this.switchportConfigs.get(portName);
     if (!cfg) return;
 
