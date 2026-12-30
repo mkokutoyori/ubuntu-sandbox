@@ -220,9 +220,17 @@ function legendsOf(option: FortiExecuteOption, parents: readonly string[]): Arra
   return [[path, option.description], ...option.options.flatMap(child => legendsOf(child, path))];
 }
 
-export function executeLegends(where: CliScope): ReadonlyArray<readonly [readonly string[], string]> {
-  return executeCommandsIn(where).flatMap(command => (command.options ?? [])
+type ExecuteLegends = ReadonlyArray<readonly [readonly string[], string]>;
+
+const legendsByScope = new Map<CliScope, ExecuteLegends>();
+
+export function executeLegends(where: CliScope): ExecuteLegends {
+  const known = legendsByScope.get(where);
+  if (known !== undefined) return known;
+  const legends = executeCommandsIn(where).flatMap(command => (command.options ?? [])
     .flatMap(option => legendsOf(option, ['execute', command.name])));
+  legendsByScope.set(where, legends);
+  return legends;
 }
 
 export function missingKeywords(command: FortiExecuteCommand, words: readonly string[]): readonly string[] | null {
