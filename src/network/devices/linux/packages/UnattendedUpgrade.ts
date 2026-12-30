@@ -1,3 +1,4 @@
+import { ADM_GID } from '../iam/fs/SystemAccounts';
 import type { PackageHost } from './PackageInstaller';
 import { upgradePackage } from './PackageInstaller';
 import { packageRecords, type DpkgRecord } from './PackageState';
@@ -36,7 +37,6 @@ const DPKG_LOG = `${UNATTENDED_UPGRADES_LOG_DIRECTORY}/unattended-upgrades-dpkg.
 const MAIN_LOG_NAME = 'unattended-upgrades.log';
 const KEPT_PACKAGES_FILE = `${UNATTENDED_UPGRADES_STATE_DIRECTORY}/kept-back`;
 const STAMP_FILE = '/var/lib/apt/periodic/unattended-upgrades-stamp';
-const ADM_GID = 4;
 
 const BATTERY_CHECK_SKIPPED = 'Checking if system is running on battery is skipped. Please install powermgmt-base package to check '
   + 'power status and skip installing updates when the system is running on battery.';

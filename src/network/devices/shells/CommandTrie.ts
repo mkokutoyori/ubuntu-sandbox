@@ -297,6 +297,7 @@ export class CommandTrie {
    * (same keyword) are preserved.
    */
   importMissingFrom(other: CommandTrie): void {
+    this.shape += 1;
     for (const [kw, node] of other.root.children) {
       if (!this.root.children.has(kw)) {
         CommandTrie.adopt(this.root, kw, CommandTrie.cloneNode(node));
@@ -322,6 +323,7 @@ export class CommandTrie {
     const src = this.root.children.get(keyword.toLowerCase());
     const dst = target.root.children.get(keyword.toLowerCase());
     if (!src || !dst) return;
+    target.shape += 1;
     for (const [k, node] of src.children) {
       if (deny.has(k)) continue;
       const existing = dst.children.get(k);
@@ -451,6 +453,7 @@ export class CommandTrie {
     const cree = this.createNode(mot, '');
     cree._hintOnly = true;
     cree._migre = true;
+    this.shape += 1;
     CommandTrie.adopt(node, mot, cree);
     return cree;
   }
@@ -549,6 +552,7 @@ export class CommandTrie {
   }
 
   register(path: string, description: string, action: CommandAction, params?: ParamSpec[]): void {
+    this.shape += 1;
     const keywords = path.split(/\s+/);
     let node = this.root;
 
@@ -602,6 +606,7 @@ export class CommandTrie {
     suggestions: ReadonlyArray<{ keyword: string; description: string; leadingOnly?: boolean }>,
   ): void {
     if (this.estElague(path)) return;
+    this.shape += 1;
     const keywords = path.split(/\s+/).map(k => k.toLowerCase());
     let node: CommandNode = this.root;
     for (const kw of keywords) {
@@ -632,6 +637,7 @@ export class CommandTrie {
     action: CommandAction,
     continuations?: ReadonlyArray<string | { keyword: string; description: string }>,
   ): void {
+    this.shape += 1;
     const keywords = path.split(/\s+/);
     let node = this.root;
 
@@ -1168,16 +1174,18 @@ export class CommandTrie {
     return out;
   }
 
-  enumerateCommandPaths(): string[] {
+  enumerateCommandPaths(firstWordPrefix = ''): string[] {
     this.viderDeclarationsEnAttente();
     const out: string[] = [''];
     const walk = (node: CommandNode, path: string[]): void => {
-      if (path.length > 0) out.push(path.join(' '));
+      out.push(path.join(' '));
       for (const child of node.children.values()) {
         walk(child, [...path, child.keyword]);
       }
     };
-    walk(this.root, []);
+    for (const child of this.root.children.values()) {
+      if (child.keyword.toLowerCase().startsWith(firstWordPrefix)) walk(child, [child.keyword]);
+    }
     return out;
   }
 
@@ -1609,6 +1617,8 @@ export class CommandTrie {
   private declarationsEnAttente: Array<{
     path: string; appliquer: (node: CommandNode) => void;
   }> = [];
+  private shape = 0;
+  private shapePendingWasReadOn = -1;
 
   private declarerSurNoeud(path: string, appliquer: (node: CommandNode) => void): void {
     if (this.estElague(path)) return;
@@ -1618,7 +1628,8 @@ export class CommandTrie {
   }
 
   private viderDeclarationsEnAttente(): void {
-    if (this.declarationsEnAttente.length === 0) return;
+    if (this.declarationsEnAttente.length === 0 || this.shapePendingWasReadOn === this.shape) return;
+    this.shapePendingWasReadOn = this.shape;
     const restantes = this.declarationsEnAttente;
     this.declarationsEnAttente = [];
     for (const declaration of restantes) {
@@ -1646,6 +1657,7 @@ export class CommandTrie {
         child._passthrough = true;
         child._porteAction = !!node.action || !!node._porteAction;
         child._porteGreedy = !!node.greedy || !!node._porteGreedy;
+        this.shape += 1;
         CommandTrie.adopt(node, key, child);
       }
       node = child;

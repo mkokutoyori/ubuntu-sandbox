@@ -1,3 +1,4 @@
+import { ADM_GID } from '../iam/fs/SystemAccounts';
 import type { VirtualFileSystem } from '../VirtualFileSystem';
 import type { LinuxAuditLog, LinuxAuditRecord } from './LinuxAuditLog';
 import { AUDIT_PATHS } from './LinuxAuditLog';
@@ -90,7 +91,7 @@ export const AUDIT_PACKAGE_FILES: readonly string[] = [
 ];
 
 export function provisionAuditPackageFiles(vfs: VirtualFileSystem): void {
-  vfs.mkdirp(AUDIT_PATHS.dir, 0o750, 0, 0);
+  vfs.mkdirp(AUDIT_PATHS.dir, 0o750, 0, ADM_GID);
   vfs.mkdirp('/etc/audit', 0o750, 0, 0);
   vfs.mkdirp('/etc/audit/rules.d', 0o750, 0, 0);
   vfs.mkdirp('/etc/audit/plugins.d', 0o750, 0, 0);
@@ -202,6 +203,18 @@ export class LinuxAuditRules {
     }
   }
 
+  private recording = true;
+
+  withoutRecording<T>(action: () => T): T {
+    const previous = this.recording;
+    this.recording = false;
+    try {
+      return action();
+    } finally {
+      this.recording = previous;
+    }
+  }
+
   private actor(): AuditActorContext {
     if (this.daemonActive) return { ...DEFAULT_ACTOR, auid: AUDIT_UNSET, ses: AUDIT_UNSET, comm: 'auditd', exe: '/usr/sbin/auditd' };
     return this.actorContextProvider?.() ?? DEFAULT_ACTOR;
@@ -274,6 +287,7 @@ export class LinuxAuditRules {
   }
 
   private admit(typeName: string): boolean {
+    if (!this.recording) return false;
     const type = nameToMsgType(typeName);
     if (type > 0) {
       if (!this.passesFilter(K.AUDIT_FILTER_EXCLUDE, type)) return false;

@@ -28,8 +28,6 @@
  * (a date, a limit, a drop-in, a template, a shipped file, a package, a
  * hostname) and reads it back on that machine AND on its twin.
  */
-import { setFlagsFromString } from 'node:v8';
-import { runInNewContext } from 'node:vm';
 import { beforeEach, describe, expect, it } from 'vitest';
 import '@/network/devices/platforms/linuxPlatform';
 import '@/network/devices/platforms/ciscoPlatform';
@@ -39,34 +37,13 @@ import { createDevice } from '@/network/devices/deviceFactoryCore';
 import type { Equipment } from '@/network/equipment/Equipment';
 import { ClockTimers } from '@/network/devices/linux/syslog/ClockTimers';
 import { VirtualTimeScheduler } from '@/events/Scheduler';
-import { GappedBytes } from '@/network/devices/linux/journal/format/GappedBytes';
+import { SparseBytes } from '@/network/devices/linux/journal/format/SparseBytes';
 import { CommandTrie } from '@/network/devices/shells/CommandTrie';
+import { buffersHeld, collectGarbage, heldBy } from '../../support/heldMemory';
 import { restoreProductionDefaults } from '../../support/productionDefaults';
-
-setFlagsFromString('--expose-gc');
-const collectGarbage = runInNewContext('gc') as () => void;
 
 const KB = 1_024;
 type DeviceName = Parameters<typeof createDevice>[0];
-
-const settled = async (): Promise<number> => {
-  for (let round = 0; round < 2; round++) {
-    await new Promise((resolve) => setTimeout(resolve, 0));
-    collectGarbage();
-  }
-  return process.memoryUsage().heapUsed;
-};
-
-const heldBy = async <T>(make: () => T | Promise<T>): Promise<{ readonly bytes: number; readonly value: T }> => {
-  const before = await settled();
-  const value = await make();
-  return { bytes: await settled() - before, value };
-};
-
-const buffersHeld = async (): Promise<number> => {
-  await settled();
-  return process.memoryUsage().arrayBuffers;
-};
 
 const typed = async (device: Equipment, line: string): Promise<string> =>
   String(await (device as unknown as { executeCommand(line: string): Promise<string> }).executeCommand(line)).trimEnd();
@@ -102,7 +79,7 @@ describe('what every machine of a kind has is held once', () => {
   it('holds a large journal in about the room it takes', async () => {
     const megabytes = 12;
     const before = await buffersHeld();
-    const journal = new GappedBytes(64 * KB);
+    const journal = new SparseBytes(64 * KB);
     journal.load(new Uint8Array(megabytes * KB * KB).fill(7));
     journal.ensure(megabytes * KB * KB + KB);
     journal.setU32(megabytes * KB * KB + 512, 0xfeedbeef);
@@ -119,7 +96,7 @@ describe('what every machine of a kind has is held once', () => {
       return new WeakRef(engine);
     };
     const [stopped, running] = [waiting(true), waiting(false)];
-    await settled();
+    await collectGarbage();
     expect([stopped.deref(), running.deref()]).toEqual([undefined, { runs: 0 }]);
   });
 

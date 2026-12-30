@@ -27,6 +27,12 @@ export function asaSecurityLevelNotice(zoneName: string, level: number): string 
   return `INFO: Security level for "${zoneName}" set to ${level} by default.`;
 }
 
+export function asaClassMapInUse(name: string): string { return `ERROR: % class-map ${name} is being used`; }
+
+export function asaPolicyAlreadyApplied(name: string): string { return `ERROR: Policy map ${name} is already configured as a service policy`; }
+
+export function asaSingleInspection(): string { return ASA_INVALID_INPUT; }
+
 export function asaNotImplemented(command: string, missing: string): string {
   return `% Feature '${command}' is not implemented in this simulator (${missing})`;
 }
@@ -36,8 +42,6 @@ export const ASA_UNIMPLEMENTED_REASONS: Readonly<Record<string, string>> = Objec
   'verify /md5': 'no image content exists to hash',
   'threat-detection scanning-threat': 'no scanning-threat engine exists yet',
   'packet-capture': 'no capture buffer model exists yet',
-  'inspect sip': 'no SIP protocol engine exists',
-  'inspect h323': 'no H.323 protocol engine exists',
   'failover': 'high availability is not implemented yet',
 });
 

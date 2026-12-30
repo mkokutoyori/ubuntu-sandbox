@@ -490,7 +490,7 @@ export class StpAgent extends ReactiveAgentBase implements StpInstanceAgent {
     this.mstInstancePriority.set(instanceId, Math.floor(priority / 4096) * 4096);
     if (this.config.mode !== 'mstp') return;
     this.instanceForKey(instanceId).runElection();
-    this.emitBpduOnAllPorts();
+    this.emitBpduOnAllPorts(instanceId);
   }
   getConfiguredMstInstancePriorities(): [number, number][] {
     return [...this.mstInstancePriority].sort((a, b) => a[0] - b[0]);
@@ -499,7 +499,7 @@ export class StpAgent extends ReactiveAgentBase implements StpInstanceAgent {
     this.mstInstancePriority.delete(instanceId);
     if (this.config.mode !== 'mstp') return;
     this.instanceForKey(instanceId).runElection();
-    this.emitBpduOnAllPorts();
+    this.emitBpduOnAllPorts(instanceId);
   }
 
   setCistPriority(priority: number): void {
@@ -636,8 +636,9 @@ export class StpAgent extends ReactiveAgentBase implements StpInstanceAgent {
     if (priority < 0 || priority > 61440) return;
     this.vlanPriority.set(vlan, Math.floor(priority / 4096) * 4096);
     if (vlan === 1) { this.setBridgePriority(priority); return; }
-    this.instanceForVlan(vlan).runElection();
-    this.emitBpduOnAllPorts();
+    const instance = this.instanceForVlan(vlan);
+    instance.runElection();
+    this.emitBpduOnAllPorts(instance.vlanId);
   }
   getVlanPriority(vlan: number): number {
     return this.vlanPriority.get(vlan) ?? this.config.bridgePriority;
@@ -1045,7 +1046,7 @@ export class StpAgent extends ReactiveAgentBase implements StpInstanceAgent {
       this.sendBpdu(portName, key);
     } else if (!bridgeEquals(rootAvant, inst.getRootBridge())
       || coutAvant !== inst.getRootPathCost()) {
-      this.emitBpduOnAllPorts();
+      this.emitBpduOnAllPorts(key);
     }
   }
 
@@ -1185,7 +1186,7 @@ export class StpAgent extends ReactiveAgentBase implements StpInstanceAgent {
       `${this.host.name}: MAC fast aging ${on ? `ON (${this.config.forwardDelaySec}s)` : 'off'}`);
   }
 
-  emitBpduOnAllPorts(): void {
+  emitBpduOnAllPorts(onlyKey?: number): void {
     if (!this.config.enabled) return;
     this.ensurePortInstances();
     // One BPDU per logical port: a bundle speaks once, through whichever
@@ -1195,6 +1196,7 @@ export class StpAgent extends ReactiveAgentBase implements StpInstanceAgent {
       if (!port?.getIsUp() || !port.isConnected()) continue;
       const keys = new Set(this.portVlans(name).map(v => this.instanceKeyForVlan(v)));
       for (const key of keys) {
+        if (onlyKey !== undefined && key !== onlyKey) continue;
         const inst = this.instanceForKey(key);
         const role = inst.getPortRole(name);
         if (role !== 'designated' && !inst.isRoot()) {

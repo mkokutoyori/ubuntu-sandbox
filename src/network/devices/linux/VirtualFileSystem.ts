@@ -15,7 +15,7 @@ import type { FileCapabilitySet } from './security/FileCapabilities';
 import { UFW_PACKAGE_FILES } from './netfilter/UfwPackageFiles';
 import { UFW_RULES_FILES, UFW_SHARED_RULES_DIRECTORY } from './netfilter/UfwInit';
 import { compactBytes } from '@/network/core/nulRuns';
-import { bytesHeldBy, bytesOnDemand, holdsBytes, deferContent, firstLineOf, forgetDeferral, holdBytes, holdText, type BytesOnDemand, type TextOnDemand } from '@/network/core/DeferredContent';
+import { appendContent, bytesHeldBy, bytesOnDemand, holdsBytes, deferContent, firstLineOf, forgetDeferral, holdBytes, holdPackedText, holdText, readPackedAhead, type BytesOnDemand, type ContentHolder, type PackedText, type TextOnDemand } from '@/network/core/DeferredContent';
 import { UBUNTU_2204_SSH_CONFIG } from '@/network/protocols/ssh/client/UbuntuSshClientConfigFile';
 import { bytesToFileText, concatBytes, fileTextByteLength, fileTextToBytes, joinFileText } from '@/crypto/encoding';
 /**
@@ -1007,6 +1007,10 @@ export class VirtualFileSystem {
     return null;
   }
 
+  everyInode(): IterableIterator<INode> {
+    return this.inodes.values();
+  }
+
   renumberInodes(wanted: ReadonlyMap<INode, number>): void {
     const taken = new Set(wanted.values());
     const numbers = new Map<number, number>();
@@ -1922,16 +1926,17 @@ export class VirtualFileSystem {
       const nextSize = declaredSizeBytes
         ?? (append ? inode.size + fileTextByteLength(content) : fileTextByteLength(content));
       if (!this.fitsBytes(nextSize - inode.size, path)) return false; // ENOSPC
-      const previous = this.isWatched(path) ? inode.content : '';
+      const watched = this.isWatched(path);
+      const previous = watched ? inode.content : '';
       if (append) {
-        inode.content = joinFileText(inode.content, content);
+        appendContent(inode, content);
       } else {
         inode.content = content;
         delete inode.overwrittenRanges;
       }
       this.resize(inode, nextSize);
       this.stampContent(inode);
-      const current = append ? inode.content : content;
+      const current = append && watched ? inode.content : content;
       this.emitWrite({
         path: this.canonicalKey(path),
         previous,
@@ -1976,12 +1981,27 @@ export class VirtualFileSystem {
   }
 
   writeTextOnDemand(path: string, text: TextOnDemand, uid: number, gid: number, umask: number, declaredSizeBytes: number | undefined): boolean {
+    return this.writeHeldText(path, text, (inode, size) => holdText(inode, text, size), uid, gid, umask, declaredSizeBytes);
+  }
+
+  writePackedText(path: string, text: PackedText, uid: number, gid: number, umask: number, declaredSizeBytes = text.bytes): boolean {
+    return this.writeHeldText(path, text, (inode, size) => holdPackedText(inode, text, size), uid, gid, umask, declaredSizeBytes);
+  }
+
+  readPackedTextsAhead(): Promise<void> {
+    return readPackedAhead(this.inodes.values());
+  }
+
+  private writeHeldText(
+    path: string, text: TextOnDemand, hold: (inode: ContentHolder, size: number) => void,
+    uid: number, gid: number, umask: number, declaredSizeBytes: number | undefined,
+  ): boolean {
     const plainly = declaredSizeBytes !== undefined && this.sizeCeiling === null && !this.remoteFor(path) && !this.isWatched(path);
     const existing = plainly ? this.resolveInode(path) : null;
     if (!plainly || (existing !== null && (existing.type !== 'file' || existing.generator !== undefined))) return this.writeFile(path, text.read(), uid, gid, umask, false, declaredSizeBytes);
     if (!this.writeFile(path, text.firstLine, uid, gid, umask, false, declaredSizeBytes)) return false;
     const written = existing ?? this.resolveInode(path);
-    if (written !== null) holdText(written, text, declaredSizeBytes);
+    if (written !== null) hold(written, declaredSizeBytes);
     return true;
   }
 
@@ -2100,11 +2120,13 @@ export class VirtualFileSystem {
         const bytes = fileTextByteLength(text);
         if (!this.fitsBytes(bytes, canonical)) return 'No space left on device';
         if (this.isReadOnly(canonical)) return 'Read-only file system';
-        const previous = held.content;
-        held.content = joinFileText(held.content, text);
+        const name = open.description.currentName();
+        const watched = this.isWatched(name);
+        const previous = watched ? held.content : '';
+        appendContent(held, text);
         this.resize(held, held.size + bytes);
         this.stampContent(held);
-        if (held.linkCount > 0) this.emitWrite({ path: open.description.currentName(), previous, current: held.content, created: false, truncated: false }, held.id);
+        if (held.linkCount > 0) this.emitWrite({ path: name, previous, current: watched ? held.content : text, created: false, truncated: false }, held.id);
         return null;
       },
     };

@@ -3,6 +3,7 @@
  * and /var/log/ files for the Linux simulator.
  */
 
+import { ADM_GID } from './iam/fs/SystemAccounts';
 import { formatLocalTime } from './system/SystemInfo';
 import { simulationNowMs } from '../../core/SystemClock';
 import { kernelHostname } from './KernelHostname';
@@ -34,7 +35,6 @@ import type { Acl } from './acl/PosixAcl';
 
 const LOGIN_ACCOUNTING_FILES: ReadonlySet<string> = new Set([WTMP_PATH, BTMP_PATH, LASTLOG_FILE]);
 
-const ADM_GID = 4;
 const SYSTEMD_JOURNAL_GID = 101;
 const READ_AND_ENTER = 5;
 const JOURNAL_DIRECTORY_ACL: Acl = [

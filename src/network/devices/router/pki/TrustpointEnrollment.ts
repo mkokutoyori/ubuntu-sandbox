@@ -95,9 +95,9 @@ interface EnrollmentKey { readonly privateKey: PkiPrivateKey; readonly publicKey
 const ofRsa = (key: RsaPrivateKey): PkiPrivateKey => ({ algorithm: 'rsa', material: privateKeyToMaterial(key) });
 
 function enrollmentKeyFor(host: TrustpointEnrollmentHost, trustpoint: PkiTrustpoint): EnrollmentKey {
-  const { cryptoKeys, ecKeys } = host.security();
+  const { ecKeys } = host.security();
   const elliptic = ecKeys.find((candidate) => candidate.label === trustpoint.ecKeypair);
-  const labelled = cryptoKeys.find((candidate) => candidate.label === trustpoint.rsaKeypair);
+  const labelled = trustpoint.rsaKeypair === undefined ? undefined : host.security().rsaKeyFor('signature', trustpoint.rsaKeypair);
   trustpoint.keyExportable = (elliptic ?? labelled)?.exportable === true;
   if (elliptic) return { privateKey: elliptic.privateKey, publicKey: publicKeyOf(elliptic.privateKey) };
   const shown = labelled ? rsaKeyOf(host.hostname(), labelled) : null;

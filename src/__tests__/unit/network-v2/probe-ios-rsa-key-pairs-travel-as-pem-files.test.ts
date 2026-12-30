@@ -13,10 +13,9 @@ import { CiscoRouter } from '@/network/devices/CiscoRouter';
 import { pemToCsr, certToPem } from '@/network/pki/pem';
 import { CertificateAuthority } from '@/network/pki/CertificateAuthority';
 import { simulationNowMs } from '@/network/core/SystemClock';
-import { isInteractionPlanner } from '@/shell/interaction/CommandInteraction';
-import { InteractionPlanRunner } from '@/shell/interaction/InteractionPlanRunner';
 import { exportTopology, importTopology, type TopologyExport } from '@/store/topologySerializer';
 import { restoreProductionDefaults } from '../../support/productionDefaults';
+import { iosDialogue } from './_helpers/iosDialogue';
 import { paste } from './_helpers/manualPki';
 
 const PHRASE = 'phrase de passe';
@@ -29,23 +28,7 @@ const type = async (...lines: string[]): Promise<string> => {
   return last;
 };
 
-async function dialogue(line: string, ...answers: string[]): Promise<string> {
-  const shell = router.getShell() as unknown;
-  const plan = isInteractionPlanner(shell) ? shell.interactionPlanFor(line, { mode: 'config', device: router }) : null;
-  if (!plan) return 'NO-PLAN';
-  const runner = new InteractionPlanRunner(plan, (command) => router.executeCommand(command));
-  let progress = await runner.start();
-  const screen = [...progress.lines];
-  while (progress.pending !== undefined) {
-    const answer = answers.shift();
-    if (answer === undefined) throw new Error(`no answer left for "${progress.pending.promptText}"\n${screen.join('\n')}`);
-    screen.push(`${progress.pending.promptText}${progress.pending.kind === 'password' ? '' : answer}`);
-    progress = await runner.provide(answer);
-    screen.push(...progress.lines);
-  }
-  expect(answers).toEqual([]);
-  return screen.join('\n');
-}
+const dialogue = (line: string, ...answers: string[]): Promise<string> => iosDialogue(router, line, answers);
 
 const keyData = async (label: string): Promise<string> => {
   const shown = await type('end', 'show crypto key mypubkey rsa');

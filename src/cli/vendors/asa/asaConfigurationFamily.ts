@@ -34,6 +34,10 @@ export const ASA_CONFIGURATION_SECTIONS: readonly EnumValue[] = Object.freeze([
   { keyword: 'ssh', description: 'Show ssh configuration' },
   { keyword: 'telnet', description: 'Show telnet configuration' },
   { keyword: 'time-range', description: 'Show time range entries' },
+  { keyword: 'class-map', description: 'Show class-map information' },
+  { keyword: 'policy-map', description: 'Show policy-map information' },
+  { keyword: 'service-policy', description: 'Show service-policy configuration' },
+  { keyword: 'timeout', description: 'Show timeout configuration' },
   { keyword: 'username', description: 'Show user information' },
 ]);
 
@@ -58,6 +62,10 @@ const CLEARABLE: readonly EnumValue[] = Object.freeze([
   { keyword: 'ssh', description: 'Clear ssh configuration' },
   { keyword: 'telnet', description: 'Clear telnet configuration' },
   { keyword: 'time-range', description: 'Clear time range entries' },
+  { keyword: 'class-map', description: 'Clear class map configuration' },
+  { keyword: 'policy-map', description: 'Clear policy map configuration' },
+  { keyword: 'service-policy', description: 'Clear service policy configuration' },
+  { keyword: 'timeout', description: 'Reset the idle timeouts to their defaults' },
   { keyword: 'username', description: 'Clear user information' },
 ]);
 

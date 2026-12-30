@@ -14,6 +14,7 @@ export interface IkeSaView {
   readonly version: IkeVersion;
   readonly connId: number;
   readonly localAddress: string;
+  readonly fvrf?: string;
   readonly remoteAddress: string;
   readonly port: number;
   readonly state: string;
@@ -24,6 +25,7 @@ export interface IkeSaView {
   readonly prf?: string;
   readonly dhGroup: number;
   readonly authentication: IkeAuthentication;
+  readonly eap?: { readonly proves: 'local' | 'remote'; readonly identity?: string; readonly serverSigns: boolean };
   readonly lifetimeSeconds: number;
   readonly ageSeconds: number;
   readonly establishedAtMs: number;

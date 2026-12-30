@@ -1053,7 +1053,7 @@ export function buildHuaweiIKEv2ProfileCommands(
     const name = ctx.getSelectedIPSecProposal();
     if (!name) return 'Error: No IKEv2 profile selected.';
     const profile = eng(ctx).getOrCreateIKEv2Profile(name);
-    profile.authRemote = args[0].toLowerCase();
+    profile.authRemote = [args[0].toLowerCase()];
     return '';
   });
 
@@ -1246,7 +1246,7 @@ export function registerHuaweiIPSecDisplayCommands(
       lines.push(`IKEv2 profile: ${name}`);
       for (const match of p.remoteIdentities ?? []) lines.push(`  Match remote: ${match.kind === 'address' ? match.address : 'any'}`);
       if (p.authLocal) lines.push(`  Auth local  : ${p.authLocal}`);
-      if (p.authRemote) lines.push(`  Auth remote : ${p.authRemote}`);
+      if (p.authRemote.length > 0) lines.push(`  Auth remote : ${p.authRemote.join(', ')}`);
       if (p.keyringName) lines.push(`  Keychain    : ${p.keyringName}`);
     }
     return lines.join('\n');

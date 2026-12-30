@@ -8,6 +8,7 @@
  * Uses CiscoShellContext to interact with shell state (mode, selected interface, etc.)
  */
 
+import { overlapText } from '../../router/InterfaceAddressing';
 import { IPAddress, SubnetMask, IPv6Address } from '../../../core/types';
 import { isValidIPv4, isValidSubnetMask } from '../../../core/ip';
 import type { Router } from '../../Router';
@@ -1177,8 +1178,14 @@ export function buildConfigIfCommands(trie: CommandTrie, ctx: CiscoShellContext)
 
   trie.register('no shutdown', 'Enable interface', () => {
     if (!ctx.getSelectedInterface()) return '% No interface selected';
-    const port = ctx.r().getPort(ctx.getSelectedInterface()!);
-    if (port) port.setAdminShutdown(false);
+    const name = ctx.getSelectedInterface()!;
+    const port = ctx.r().getPort(name);
+    if (!port) return '';
+    if (port.isAdminDown()) {
+      const overlap = ctx.r().storedAddressOverlapOf(name);
+      if (overlap) return `${overlapText(overlap)}\n${name}: incorrect IP address assignment`;
+    }
+    port.setAdminShutdown(false);
     return '';
   });
 

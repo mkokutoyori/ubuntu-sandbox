@@ -1,5 +1,7 @@
 import type { DeviceType } from '@/network/core/types';
 import type { Equipment } from '@/network/equipment/Equipment';
+import { isPackedTextsHost } from '@/network/equipment/HostCapabilities';
+import { IdleQueue } from '@/lib/IdleQueue';
 import type { LigneTerminal, TerminalManager } from './sessions/TerminalManager';
 import type { TerminalSession } from './sessions/TerminalSession';
 
@@ -34,7 +36,9 @@ class LazyTerminalManager {
   async openTerminal(device: Equipment, line?: LigneTerminal, runAsAdministrator = false): Promise<string | null> {
     const [manager, { loadSessionForDevice }] = await Promise.all([this.load(), loadSessionFactory()]);
     await loadSessionForDevice(device);
-    return manager.openTerminal(device, line, runAsAdministrator);
+    const sessionId = manager.openTerminal(device, line, runAsAdministrator);
+    if (sessionId !== null && isPackedTextsHost(device)) void new IdleQueue().turn().then(() => device.readPackedTextsAhead());
+    return sessionId;
   }
 
   async prepareFor(type: DeviceType): Promise<void> {

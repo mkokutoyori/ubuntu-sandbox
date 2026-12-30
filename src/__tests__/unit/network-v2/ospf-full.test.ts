@@ -386,7 +386,7 @@ describe('OSPFv2 – Multi‑Area', () => {
 
     // R3 (Area 0)
     await r3.executeCommand('enable'); await r3.executeCommand('configure terminal');
-    await r3.executeCommand('interface GigabitEthernet0/0'); await r3.executeCommand('ip address 10.0.23.3 255.255.255.252'); await r3.executeCommand('no shutdown'); await r3.executeCommand('exit');
+    await r3.executeCommand('interface GigabitEthernet0/0'); await r3.executeCommand('ip address 10.0.23.1 255.255.255.252'); await r3.executeCommand('no shutdown'); await r3.executeCommand('exit');
     await r3.executeCommand('router ospf 1'); await r3.executeCommand('router-id 3.3.3.3'); await r3.executeCommand('network 10.0.23.0 0.0.0.3 area 0'); await r3.executeCommand('end');
 
     // Cables
@@ -422,7 +422,7 @@ describe('OSPFv2 – Multi‑Area', () => {
 
     // R3 (area 0)
     await r3.executeCommand('enable'); await r3.executeCommand('configure terminal');
-    await r3.executeCommand('interface GigabitEthernet0/0'); await r3.executeCommand('ip address 10.0.23.3 255.255.255.252'); await r3.executeCommand('no shutdown'); await r3.executeCommand('exit');
+    await r3.executeCommand('interface GigabitEthernet0/0'); await r3.executeCommand('ip address 10.0.23.1 255.255.255.252'); await r3.executeCommand('no shutdown'); await r3.executeCommand('exit');
     await r3.executeCommand('router ospf 1'); await r3.executeCommand('network 10.0.23.0 0.0.0.3 area 0'); await r3.executeCommand('end');
 
     const c12 = new Cable('c12'); c12.connect(r1.getPort('GigabitEthernet0/0')!, r2.getPort('GigabitEthernet0/0')!);
@@ -477,7 +477,7 @@ describe('OSPFv2 – Multi‑Area', () => {
     await r2.executeCommand('router ospf 1'); await r2.executeCommand('network 10.0.12.0 0.0.0.3 area 0'); await r2.executeCommand('network 10.0.23.0 0.0.0.3 area 0'); await r2.executeCommand('end');
 
     await r3.executeCommand('enable'); await r3.executeCommand('configure terminal');
-    await r3.executeCommand('interface G0/0'); await r3.executeCommand('ip address 10.0.23.3 255.255.255.252'); await r3.executeCommand('no shutdown'); await r3.executeCommand('exit');
+    await r3.executeCommand('interface G0/0'); await r3.executeCommand('ip address 10.0.23.1 255.255.255.252'); await r3.executeCommand('no shutdown'); await r3.executeCommand('exit');
     await r3.executeCommand('router ospf 1'); await r3.executeCommand('network 10.0.23.0 0.0.0.3 area 0'); await r3.executeCommand('end');
 
     const c12 = new Cable('c12'); c12.connect(r1.getPort('GigabitEthernet0/0')!, r2.getPort('GigabitEthernet0/0')!);
@@ -557,7 +557,7 @@ describe('OSPFv2 – Multi‑Area', () => {
 
     // R3 backbone
     await r3.executeCommand('enable'); await r3.executeCommand('configure terminal');
-    await r3.executeCommand('interface G0/0'); await r3.executeCommand('ip address 10.0.23.3 255.255.255.252'); await r3.executeCommand('no shutdown'); await r3.executeCommand('exit');
+    await r3.executeCommand('interface G0/0'); await r3.executeCommand('ip address 10.0.23.1 255.255.255.252'); await r3.executeCommand('no shutdown'); await r3.executeCommand('exit');
     await r3.executeCommand('router ospf 1'); await r3.executeCommand('network 10.0.23.0 0.0.0.3 area 0'); await r3.executeCommand('end');
 
     const c12 = new Cable('c12'); c12.connect(r1.getPort('GigabitEthernet0/0')!, r2.getPort('GigabitEthernet0/0')!);
@@ -591,7 +591,7 @@ describe('OSPFv2 – Multi‑Area', () => {
 
     // R3 (area 1 and area 0)
     await r3.executeCommand('enable'); await r3.executeCommand('configure terminal');
-    await r3.executeCommand('interface G0/0'); await r3.executeCommand('ip address 10.0.23.3 255.255.255.252'); await r3.executeCommand('no shutdown'); await r3.executeCommand('exit');
+    await r3.executeCommand('interface G0/0'); await r3.executeCommand('ip address 10.0.23.1 255.255.255.252'); await r3.executeCommand('no shutdown'); await r3.executeCommand('exit');
     await r3.executeCommand('interface G0/1'); await r3.executeCommand('ip address 10.0.34.1 255.255.255.252'); await r3.executeCommand('no shutdown'); await r3.executeCommand('exit');
     await r3.executeCommand('router ospf 1'); await r3.executeCommand('router-id 3.3.3.3'); await r3.executeCommand('network 10.0.23.0 0.0.0.3 area 1'); await r3.executeCommand('network 10.0.34.0 0.0.0.3 area 0'); await r3.executeCommand('end');
 

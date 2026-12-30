@@ -20,6 +20,10 @@ export const ASA_MODES: ModeHierarchy = Object.freeze({
   'config-router-rip': { parent: 'config' },
   'config-router-bgp': { parent: 'config' },
   'config-router-bgp-af': { parent: 'config-router-bgp' },
+  'config-cmap': { parent: 'config' },
+  'config-pmap': { parent: 'config' },
+  'config-pmap-c': { parent: 'config-pmap' },
+  'config-pmap-p': { parent: 'config-pmap' },
 });
 
 export const ASA_PROMPTS: PromptMap = Object.freeze({
@@ -41,6 +45,10 @@ export const ASA_PROMPTS: PromptMap = Object.freeze({
   'config-router-rip': '{host}(config-router)#',
   'config-router-bgp': '{host}(config-router)#',
   'config-router-bgp-af': '{host}(config-router-af)#',
+  'config-cmap': '{host}(config-cmap)#',
+  'config-pmap': '{host}(config-pmap)#',
+  'config-pmap-c': '{host}(config-pmap-c)#',
+  'config-pmap-p': '{host}(config-pmap-p)#',
 });
 
 export const ASA_TOP_LEVEL = 'exec';

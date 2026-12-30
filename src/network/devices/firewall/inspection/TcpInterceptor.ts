@@ -53,6 +53,7 @@ function destinationPort(packet: IPv4Packet): number | null {
 
 interface InterceptedFlow {
   readonly ports: readonly number[];
+  readonly maxSegmentSize?: number;
   readonly onReleased?: () => void;
 }
 
@@ -82,7 +83,7 @@ export abstract class TcpInterceptor<Config extends InterceptedFlow> {
     const port = destinationPort(packet);
     if (port === null || !config.ports.includes(port)) return false;
 
-    this.arm(port);
+    this.arm(port, config.maxSegmentSize);
     const key = flowKey(packet);
     if (key === null) return false;
     this.captured.add(key);
@@ -102,12 +103,13 @@ export abstract class TcpInterceptor<Config extends InterceptedFlow> {
     this.pending.clear();
   }
 
-  private arm(port: number): void {
+  private arm(port: number, maxSegmentSize: number | undefined): void {
     if (this.listeners.has(port)) return;
     this.hooks.claimPort?.(port);
     const listener = this.hooks.tcp().listen(port, {
       onAccept: (socket) => { this.admit(socket); },
       identity: { processName: this.processName },
+      ...(maxSegmentSize === undefined ? {} : { maxSegmentSize }),
     });
     if (listener) this.listeners.set(port, listener);
   }

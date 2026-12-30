@@ -1,3 +1,4 @@
+import { isSealed, secretField, type SharedSecret } from '../../core/secrets/SharedSecret';
 import type { IPv4Packet } from '../../core/types';
 import type { CryptoMapEntry, IkeConfigReply, IkeConfigRequest, SATrafficSelector } from '../IPSecTypes';
 
@@ -12,12 +13,12 @@ export interface EzvpnPeer { readonly address: string; readonly primary: boolean
 export interface EzvpnClientConfig {
   readonly name: string;
   group?: string;
-  key?: string;
+  key?: SharedSecret;
   peers: EzvpnPeer[];
   mode: ClientMode;
   connect: ConnectMode;
   username?: string;
-  password?: string;
+  password?: SharedSecret;
   xauthMode?: XauthMode;
   acl?: string;
   connectAcl?: string;
@@ -39,6 +40,7 @@ export interface EzvpnClientEngine {
   configReplyFor(peer: string): IkeConfigReply | undefined;
   hasIkeSA(peer: string): boolean;
   ikeFailureReason(peer: string): string | undefined;
+  openSecret(secret: SharedSecret | undefined): string;
 }
 
 export interface EzvpnClientHost {
@@ -119,6 +121,10 @@ export class EzvpnClient {
       this.configs.set(name, config);
     }
     return config;
+  }
+
+  private savedPassword(config: EzvpnClientConfig): string | undefined {
+    return config.password === undefined ? undefined : this.host?.engine().openSecret(config.password);
   }
 
   runtimeOf(name: string): ClientRuntime {
@@ -224,7 +230,7 @@ export class EzvpnClient {
     if (!config.group || !config.key) return `% Easy VPN configuration ${name} has no group and key`;
     if (config.peers.length === 0) return `% Easy VPN configuration ${name} has no peer`;
     const user = credentials?.user ?? config.username;
-    const password = credentials?.password ?? config.password;
+    const password = credentials?.password ?? this.savedPassword(config);
     this.teardown(name);
     const attempts = [...config.peers].sort((a, b) => Number(b.primary) - Number(a.primary));
     for (const gateway of runtime.pushedBackups ?? []) {
@@ -288,7 +294,7 @@ export class EzvpnClient {
     const splitOf = (): { network: string; mask: string }[] => (runtime.reply?.splitInclude ?? []).map(parseCidrMask);
     const entries: CryptoMapEntry[] = (clientMode ? [null] : protectedNets).map((net, index) => ({
       seq: 10 + index, type: 'ipsec-isakmp' as const, peers: [peer], transformSets, aclName: '',
-      managedBy: 'ezvpn' as const, presharedKey: config.key, localIdentity: config.group,
+      managedBy: 'ezvpn' as const, presharedKey: engine.openSecret(config.key), localIdentity: config.group,
       trafficSelectors: net ? selectorOf(net) : undefined,
       matcher: (packet: IPv4Packet) => {
         const source = packet.sourceIP.toString();
@@ -456,10 +462,10 @@ export class EzvpnClient {
   ): void | Promise<void> {
     const second = (outcome: 'ok' | 'authentication' | 'failed'): void | Promise<void> => {
       if (outcome === 'ok') return;
-      const again = this.tryPeer(name, config, runtime, previous, config.username, config.password);
+      const again = this.tryPeer(name, config, runtime, previous, config.username, this.savedPassword(config));
       return again instanceof Promise ? again.then(() => undefined) : undefined;
     };
-    const first = this.tryPeer(name, config, runtime, primary, config.username, config.password);
+    const first = this.tryPeer(name, config, runtime, primary, config.username, this.savedPassword(config));
     return first instanceof Promise ? first.then(second) : second(first);
   }
 
@@ -562,11 +568,11 @@ export class EzvpnClient {
     for (const config of this.configs.values()) {
       lines.push(`crypto ipsec client ezvpn ${config.name}`);
       if (config.connect === 'manual') lines.push(' connect manual');
-      if (config.group && config.key) lines.push(` group ${config.group} key ${config.key}`);
+      if (config.group && config.key) lines.push(` group ${config.group} key ${secretField(config.key)}`);
       if (config.mode !== 'client') lines.push(` mode ${config.mode === 'network-extension' ? 'network-extension' : 'network extension plus'}`);
       for (const peer of config.peers) lines.push(` peer ${peer.address}${peer.primary ? ' default' : ''}`);
       if (config.acl) lines.push(` acl ${config.acl}`);
-      if (config.username !== undefined) lines.push(` username ${config.username} password 0 ${config.password ?? ''}`);
+      if (config.username !== undefined) lines.push(` username ${config.username} password ${isSealed(config.password ?? '') ? '' : '0 '}${secretField(config.password ?? '')}`);
       if (config.xauthMode && config.xauthMode !== 'interactive') lines.push(` xauth userid mode ${config.xauthMode}`);
       if (config.connectAcl) lines.push(` connect acl ${config.connectAcl}`);
       if (config.flowRestrict) lines.push(' flow restrict');

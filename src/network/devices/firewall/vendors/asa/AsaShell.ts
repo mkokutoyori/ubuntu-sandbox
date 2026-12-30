@@ -12,6 +12,8 @@ import { isValidIPv4 } from '@/network/core/ip';
 import { AsaAccessCommands } from './commands/AsaAccessCommands';
 import { AsaInterfaceCommands } from './commands/AsaInterfaceCommands';
 import { AsaRoutingCommands } from './commands/AsaRoutingCommands';
+import { AsaServicePolicyCommands } from './commands/AsaServicePolicyCommands';
+import { asaClock } from './AsaClock';
 import { AsaAdministration } from './commands/AsaAdministration';
 import { AsaSession } from './commands/AsaSession';
 import { AsaConfiguration } from './commands/AsaConfiguration';
@@ -53,7 +55,8 @@ export type AsaMode = 'exec' | 'privileged' | 'config' | 'config-if' | 'config-s
   | 'config-router-eigrp'
   | 'config-router-rip'
   | 'config-router-bgp'
-  | 'config-router-bgp-af';
+  | 'config-router-bgp-af'
+  | 'config-cmap' | 'config-pmap' | 'config-pmap-c' | 'config-pmap-p';
 
 function parseTracerFlow(args: string[]): SimulatedFlow | undefined {
   const protocol = args[0];
@@ -97,11 +100,7 @@ function protocolName(protocol: number): string {
 }
 
 function idleClock(sinceMs: number): string {
-  const total = Math.max(0, Math.floor(sinceMs / 1000));
-  const hours = Math.floor(total / 3600);
-  const minutes = Math.floor((total % 3600) / 60);
-  const seconds = total % 60;
-  return `${hours}:${String(minutes).padStart(2, '0')}:${String(seconds).padStart(2, '0')}`;
+  return asaClock(sinceMs / 1000);
 }
 
 function connFlags(session: FirewallSession): string {
@@ -246,6 +245,7 @@ export class AsaShell implements AsaShowHost, AsaNetworkHost {
   private readonly configuration: AsaConfiguration;
   private readonly interfaces: AsaInterfaceCommands;
   private readonly routing: AsaRoutingCommands;
+  private readonly servicePolicies: AsaServicePolicyCommands;
 
   constructor(private readonly fw: AsaFirewall) {
     this.state = fw.runningState();
@@ -257,7 +257,8 @@ export class AsaShell implements AsaShowHost, AsaNetworkHost {
       shell.openAtConfiguration();
       for (const line of lines) shell.execute(line);
     };
-    this.configuration = new AsaConfiguration(fw, this.access, this.administration, replay);
+    this.servicePolicies = new AsaServicePolicyCommands(fw, { enter: (mode) => { this.mode = mode as AsaMode; } });
+    this.configuration = new AsaConfiguration(fw, this.access, this.administration, this.servicePolicies, replay);
     this.interfaces = new AsaInterfaceCommands(fw, {
       enter: (mode) => { this.mode = mode; },
       configurationLines: () => this.configuration.lines(),
@@ -293,6 +294,7 @@ export class AsaShell implements AsaShowHost, AsaNetworkHost {
       this.socleInstance = new AsaSocle(() => this.fw.getName(), this.device, {
         show: () => this, access: () => this.access, interfaces: () => this.interfaces, administration: () => this.administration, configuration: () => this.configuration,
         routing: () => this.routing,
+        servicePolicies: () => this.servicePolicies,
       }, (mode) => { this.mode = mode as AsaMode; });
     }
     return this.socleInstance;
@@ -490,6 +492,7 @@ export class AsaShell implements AsaShowHost, AsaNetworkHost {
     this.interfaces.forgetSelection();
     this.access.forgetSelection();
     this.routing.forgetSelection();
+    if (!this.mode.startsWith('config-pmap')) this.servicePolicies.forgetSelection();
     this.currentDnsGroup = undefined;
   }
 

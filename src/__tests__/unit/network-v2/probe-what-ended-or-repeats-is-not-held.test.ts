@@ -11,14 +11,13 @@
  * a function that did not exist (the paths, the shared texts). Two pass on both sides, the witnesses: a shell that lives still receives its trap, and AppArmor
  * still says that a reloaded profile is the current one, although its fingerprint is only computed when two profiles are compared.
  */
-import { setFlagsFromString } from 'node:v8';
-import { runInNewContext } from 'node:vm';
 import { beforeEach, describe, expect, it } from 'vitest';
 import '@/network/devices/platforms/linuxPlatform';
 import { createDevice } from '@/network/devices/deviceFactoryCore';
 import type { LinuxServer } from '@/network/devices/LinuxServer';
 import type { VirtualFileSystem } from '@/network/devices/linux/VirtualFileSystem';
 import * as packed from '@/store/packedJson';
+import { collectNow } from '../../support/heldMemory';
 import { restoreProductionDefaults } from '../../support/productionDefaults';
 
 interface Machine {
@@ -31,8 +30,6 @@ const machineOf = (device: LinuxServer): Machine => (device as unknown as { exec
 
 const typed = async (device: LinuxServer, line: string): Promise<string> => String(await device.executeCommand(line)).trimEnd();
 
-setFlagsFromString('--expose-gc');
-const collectGarbage = runInNewContext('gc') as () => void;
 
 describe('what ended, or repeats, is not held', () => {
   let server: LinuxServer;
@@ -87,10 +84,10 @@ describe('what ended, or repeats, is not held', () => {
     const text = 'The Windows Event Log service entered the running state. '.repeat(20);
     const written = JSON.stringify({ records: Array.from({ length: 5_000 }, (_, index) => ({ index, text, data: [text, null, true] })) });
     const held = (read: () => unknown): { readonly bytes: number; readonly value: unknown } => {
-      collectGarbage();
+      collectNow();
       const before = process.memoryUsage().heapUsed;
       const value = read();
-      collectGarbage();
+      collectNow();
       return { bytes: process.memoryUsage().heapUsed - before, value };
     };
     const shared = held(() => packed.withRepeatedTextsShared(JSON.parse(written) as object));

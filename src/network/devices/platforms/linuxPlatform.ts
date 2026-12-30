@@ -1,9 +1,19 @@
+import type { DeviceType } from '../../core/types';
 import { registerDeviceBuilder } from '../deviceBuilders';
 import { LinuxPC } from '../LinuxPC';
 import { LinuxServer } from '../LinuxServer';
+import { rememberFactoryUnits } from '../linux/systemd/RestoredBoot';
 
-registerDeviceBuilder('linux-pc', (name, x, y) => new LinuxPC('linux-pc', name, x, y));
-registerDeviceBuilder('mac-pc', (name, x, y) => new LinuxPC('mac-pc', name, x, y));
-registerDeviceBuilder('linux-server', (name, x, y) => new LinuxServer('linux-server', name, x, y));
-registerDeviceBuilder('firewall-paloalto', (name, x, y) => new LinuxPC('firewall-paloalto', name, x, y));
-registerDeviceBuilder('cloud', (name, x, y) => new LinuxPC('cloud', name, x, y));
+function registerLinuxMachine(type: DeviceType, Machine: typeof LinuxPC | typeof LinuxServer): void {
+  registerDeviceBuilder(type, (name, x, y) => {
+    const machine = new Machine(type, name, x, y);
+    rememberFactoryUnits(type, () => machine.runningUnits());
+    return machine;
+  });
+}
+
+registerLinuxMachine('linux-pc', LinuxPC);
+registerLinuxMachine('mac-pc', LinuxPC);
+registerLinuxMachine('linux-server', LinuxServer);
+registerLinuxMachine('firewall-paloalto', LinuxPC);
+registerLinuxMachine('cloud', LinuxPC);

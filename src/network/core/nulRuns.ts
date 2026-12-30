@@ -1,9 +1,10 @@
 import { bytesOnDemand, type BytesOnDemand } from './DeferredContent';
-import { bytesToFileText, fileTextByteLength, fileTextToBytes } from '@/crypto/encoding/index';
+import { fileTextByteLength } from '@/crypto/encoding/index';
 
 const WORD = 4;
 const RUN_END = 0x3b;
 const DIGIT_ZERO = 0x30;
+const LONGEST_RUN_TOKEN = 18;
 
 export interface NulRuns {
   readonly text: string;
@@ -26,33 +27,45 @@ export function withNulRuns(content: string): NulRuns {
   return { text, bytes: bytes + fileTextByteLength(text) };
 }
 
-function withNulRunsWritten(content: Uint8Array): Uint8Array {
-  const compact = new Uint8Array(compactInto(content, null));
-  compactInto(content, compact);
-  return compact;
+function endOfNulRun(content: Uint8Array, words: Uint32Array | null, start: number): number {
+  let end = start + 1;
+  while (end < content.length && content[end] === 0 && (words === null || end % WORD !== 0)) end++;
+  if (words === null || end % WORD !== 0) return end;
+  while (words[end / WORD] === 0) end += WORD;
+  while (end < content.length && content[end] === 0) end++;
+  return end;
 }
 
-export function nulRunsOf(content: Uint8Array): NulRuns {
-  return { text: bytesToFileText(withNulRunsWritten(content)), bytes: content.length };
+function writeNulRun(out: Uint8Array, at: number, length: number): number {
+  let digits = 1;
+  for (let rest = length; rest >= 10; rest = Math.floor(rest / 10)) digits++;
+  out[at] = 0;
+  for (let digit = digits, rest = length; digit > 0; digit--, rest = Math.floor(rest / 10)) out[at + digit] = DIGIT_ZERO + (rest % 10);
+  out[at + digits + 1] = RUN_END;
+  return at + digits + 2;
 }
 
-function compactInto(content: Uint8Array, out: Uint8Array | null): number {
+export function bytesWithNulRuns(content: Uint8Array): Uint8Array {
   const words = content.byteOffset % WORD === 0 ? new Uint32Array(content.buffer, content.byteOffset, Math.floor(content.length / WORD)) : null;
+  let out = new Uint8Array(content.length / 2 + LONGEST_RUN_TOKEN);
   let at = 0;
   for (let i = 0; i < content.length;) {
-    if (content[i] !== 0) {
-      if (out !== null) out[at] = content[i];
-      at++;
+    if (at + LONGEST_RUN_TOKEN > out.length) {
+      const wider = new Uint8Array(out.length * 2);
+      wider.set(out);
+      out = wider;
+    }
+    const value = content[i];
+    if (value !== 0) {
+      out[at++] = value;
       i++;
       continue;
     }
-    const start = i;
-    while (i < content.length && content[i] === 0) i += i % WORD === 0 && words?.[i / WORD] === 0 ? WORD : 1;
-    const token = fileTextToBytes(`\0${i - start};`);
-    out?.set(token, at);
-    at += token.length;
+    const end = endOfNulRun(content, words, i);
+    at = writeNulRun(out, at, end - i);
+    i = end;
   }
-  return at;
+  return out.slice(0, at);
 }
 
 export function withoutNulRuns(written: string): NulRuns {
@@ -74,7 +87,7 @@ export function bytesWithoutNulRuns(written: Uint8Array): BytesOnDemand {
 }
 
 export function compactBytes(bytes: Uint8Array): BytesOnDemand {
-  return bytesWithoutNulRuns(withNulRunsWritten(bytes));
+  return bytesWithoutNulRuns(bytesWithNulRuns(bytes));
 }
 
 function expandInto(compact: Uint8Array, out: Uint8Array | null): number {

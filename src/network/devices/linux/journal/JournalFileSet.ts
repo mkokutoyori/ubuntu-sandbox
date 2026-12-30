@@ -1,7 +1,7 @@
 import { journalFieldOf, type JournalRecord } from './JournalRecord';
 import { type JournalFileInfo } from './JournalctlTool';
 import { utf8 } from './JournalText';
-import { bytesToBinaryString, concatBytes } from '@/crypto/encoding';
+import { bytesToBinaryString, bytesToHex, concatBytes, equalBytes, hexToBytes } from '@/crypto/encoding';
 import { SealChain, type SealKey } from './seal/SealChain';
 import { JournalImage } from './format/JournalImage';
 import { StoredRecord } from './StoredRecord';
@@ -39,13 +39,7 @@ export interface SeqnumCounter {
   next: number;
 }
 
-const hexOf = (id: Uint8Array): string => Array.from(id, (byte) => byte.toString(16).padStart(2, '0')).join('');
-
 const key = (bytes: Uint8Array): string => bytesToBinaryString(bytes);
-
-function hexBytes(hex: string): Uint8Array {
-  return Uint8Array.from((hex.match(/../g) ?? []).map((pair) => parseInt(pair, 16)));
-}
 
 export function storedPayloadSize(bytes: Uint8Array, compress: { enabled: boolean; thresholdBytes: number }): number {
   if (!compress.enabled || bytes.length < compress.thresholdBytes) return bytes.length;
@@ -112,21 +106,22 @@ export class JournalFile {
   private allocated: number;
   private readonly format: JournalFormat;
   private dirty = true;
+  private boot = { id: new Uint8Array(0), text: '' };
   version = 0;
 
   constructor(public identity: FileIdentity) {
     this.format = identity.format ?? REGULAR_FORMAT;
     this.allocated = this.format.headerSize;
     this.compress = identity.compress ?? DEFAULT_COMPRESS;
-    const fileId = hexBytes(identity.fileId);
-    const seqnumId = hexBytes(identity.seqnumId);
+    const fileId = hexToBytes(identity.fileId);
+    const seqnumId = hexToBytes(identity.seqnumId);
     this.dataTableItems = identity.dataTableItems ?? Math.max(Math.floor(Math.floor(Math.floor(this.limits.maxSize * 4 / 768) / 3)), DATA_HASH_TABLE_FLOOR_ITEMS);
     const sealed = identity.seal !== undefined && identity.seal !== null;
     this.image = new JournalImage({
       format: this.format,
       identity: {
-        fileId, machineId: hexBytes(identity.machineId), seqnumId: sealed && identity.hasTemplate !== true ? fileId : seqnumId,
-        ...(identity.bootId === undefined ? {} : { bootId: hexBytes(identity.bootId) }),
+        fileId, machineId: hexToBytes(identity.machineId), seqnumId: sealed && identity.hasTemplate !== true ? fileId : seqnumId,
+        ...(identity.bootId === undefined ? {} : { bootId: hexToBytes(identity.bootId) }),
       },
       dataTableItems: this.dataTableItems,
       compressEnabled: this.compress.enabled,
@@ -148,7 +143,7 @@ export class JournalFile {
   }
 
   static opened(identity: FileIdentity, bytes: Uint8Array): JournalFile {
-    const idAt = (offset: number): string => hexOf(bytes.subarray(offset, offset + 16));
+    const idAt = (offset: number): string => bytesToHex(bytes.subarray(offset, offset + 16));
     const header = new DataView(bytes.buffer, bytes.byteOffset, bytes.length);
     const file = new JournalFile({
       ...identity, seal: null, fileId: idAt(HEADER.fileId), machineId: idAt(HEADER.machineId), seqnumId: idAt(HEADER.seqnumId),
@@ -197,7 +192,11 @@ export class JournalFile {
     this.image.load(bytes);
     this.allocated = bytes.length;
     this.records.length = 0;
-    for (const entry of this.image.entryOffsets()) this.record(entry, hexOf(this.image.bootIdOf(entry)));
+    for (const entry of this.image.entryOffsets()) {
+      const id = this.image.bootIdOf(entry);
+      if (!equalBytes(id, this.boot.id)) this.boot = { id, text: bytesToHex(id) };
+      this.record(entry, this.boot.text);
+    }
     this.version++;
   }
 
@@ -247,7 +246,8 @@ export class JournalFile {
   }
 
   append(items: readonly Uint8Array[], realtimeUsec: number, monotonicUsec: number, seqnum: number, bootId: string): JournalRecord {
-    const entry = this.image.appendEntry(items, realtimeUsec, monotonicUsec, seqnum, hexBytes(bootId));
+    if (bootId !== this.boot.text) this.boot = { id: hexToBytes(bootId), text: bootId };
+    const entry = this.image.appendEntry(items, realtimeUsec, monotonicUsec, seqnum, this.boot.id);
     const record = this.record(entry.offset, bootId);
     this.dirty = true;
     this.version++;
@@ -274,7 +274,7 @@ export class JournalFile {
       path: this.identity.path,
       fileId: this.identity.fileId,
       machineId: this.identity.machineId,
-      bootId: hexOf(this.image.slice(HEADER.tailEntryBootId, 16)),
+      bootId: bytesToHex(this.image.slice(HEADER.tailEntryBootId, 16)),
       seqnumId: this.identity.seqnumId,
       state: this.state,
       compatibleFlags: named(HEADER.compatibleFlags, COMPATIBLE_NAMES),

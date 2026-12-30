@@ -8,6 +8,7 @@ const NAME_POSITION: Readonly<Record<string, (words: readonly string[]) => numbe
   mtu: () => 1,
   arp: () => 1,
   'access-group': (words) => words.indexOf('interface') + 1,
+  'service-policy': (words) => (words[2] === 'interface' ? 3 : -1),
   ssh: (words) => (words.length === 4 ? 3 : -1),
   telnet: (words) => (words.length === 4 ? 3 : -1),
   dns: (words) => (words[1] === 'domain-lookup' ? 2 : -1),

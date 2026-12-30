@@ -3,6 +3,7 @@ import type { SshKeyAlgorithm } from '../../../../protocols/ssh/SshHostKey';
 import { Firewall, type FirewallOptions, type ReplayRejection } from '../../Firewall';
 import type { InterfaceConfig } from '../../l3/InterfaceTable';
 import { AsaAccessPolicy } from './acl/AsaAccessPolicy';
+import { AsaServicePolicies } from './mpf/AsaServicePolicies';
 import { ASA_PROFILE } from './AsaProfile';
 import { matchesAsaPassword } from './commands/AsaAdministration';
 import type { ManagementDialect } from '../../mgmt/FirewallCliServer';
@@ -28,10 +29,17 @@ export class AsaFirewall extends Firewall {
       const port = this.portNamed(nameif);
       return port === undefined ? undefined : this.getInterfaceTable().get(port)?.ip;
     },
+    classLists: () => this.policies?.accessListsUsed() ?? [],
+    firstMatch: (rules, flow) => this.getVdom().evaluator.evaluateExplicit(rules, { ingressZone: '', egressZone: '', ...flow })?.rule,
     applyBindings: ({ ingress, egress, everywhere }) => {
       this.setPolicyBindings(everywhere ? this.getInterfaceTable().names() : ingress, egress);
     },
   });
+
+  private readonly policies = new AsaServicePolicies(
+    (acl, flow, addressesOnly) => this.accessRules.classifies(acl, flow, addressesOnly),
+    (port) => this.getZoneTable().zoneOf(port),
+  );
 
   constructor(
     deviceType: DeviceType = 'firewall-cisco', name = 'ASA', x = 0, y = 0,
@@ -43,7 +51,10 @@ export class AsaFirewall extends Firewall {
     this.setAdminSecretMatcher(matchesAsaPassword);
     this.setAdminLockout(0, 0);
     this.factoryName = name;
+    this.treatFlowsWith((flow) => this.policies.treat(flow));
   }
+
+  servicePolicies(): AsaServicePolicies { return this.policies; }
 
   accessPolicy(): AsaAccessPolicy { return this.accessRules; }
 
@@ -101,6 +112,7 @@ export class AsaFirewall extends Firewall {
     this.replayShell = new AsaShell(this);
     this.replayShell.openAtConfiguration();
     for (const name of this.interfaceNames()) this.setInterfaceUp(name, true);
+    this.yieldDefaultPolicies(text);
     try {
       return await super.replayConfig(text);
     } finally {
@@ -113,6 +125,10 @@ export class AsaFirewall extends Firewall {
     if (shell === undefined) return super.replayLine(line);
     const output = shell.execute(line);
     return shell.takePendingAsync() ?? Promise.resolve(output);
+  }
+
+  private yieldDefaultPolicies(text: string): void {
+    if (/^(class-map|policy-map) /m.test(text)) this.policies.forgetEverything();
   }
 
   mergeConfiguration(text: string): void {
@@ -137,6 +153,7 @@ export class AsaFirewall extends Firewall {
     const saved = this.state.startupConfiguration;
     if (saved === null) return;
     for (const name of this.interfaceNames()) this.setInterfaceUp(name, true);
+    this.yieldDefaultPolicies(saved);
     this.mergeConfiguration(saved);
   }
 

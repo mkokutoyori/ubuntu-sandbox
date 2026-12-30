@@ -7,80 +7,108 @@
  * top of 1.9 MB of heap. The owner is JournalImage: systemd sizes the data
  * hash table from SystemMaxFileSize, about 3.5 MB of 16-byte buckets, and the
  * image kept the whole file as one contiguous buffer. After the change the
- * buckets live in a sparse map (GappedBytes) and the same machine holds
- * 0.06 MB of ArrayBuffer.
+ * buckets are held apart (SparseBytes keeps, page by page, the words that are
+ * not zero) and the same machine holds 0.06 MB of ArrayBuffer.
  *
  * Discrimination (git stash push -- src/network): 1 of 5 cases falls on the
  * base, "five machines stay under one megabyte of buffers each".
  * Pass either way:
- *  - the three GappedBytes cases exercise a module that is new, so the base
+ *  - the three SparseBytes cases exercise a module that is new, so the base
  *    has nothing for them to contradict;
  *    they are structural, comparing every accessor against a plain buffer;
  *  - "the journal file read through the VFS keeps its allocated size" is the
  *    WITNESS: the lab writes a real journal and the file is still complete.
+ *
+ * Second change, measured on the two journals of 12 000 entries of
+ * tutoriels/securiser-windows-server-de-zero-a-heros (last lab of part 8):
+ * 13 MB each once reopened, because the entry objects are half zeros (a 64-bit
+ * offset and a 64-bit hash per field) and the buffer held them; 7.9 MB now.
+ * Case "a reopened journal does not hold the zeros of its entries", which
+ * falls on the parent commit with GappedBytes in place of SparseBytes.
  */
 import { describe, it, expect } from 'vitest';
+import { equalBytes } from '@/crypto/encoding';
 import { createDevice } from '@/network';
-import { GappedBytes } from '@/network/devices/linux/journal/format/GappedBytes';
+import { SparseBytes } from '@/network/devices/linux/journal/format/SparseBytes';
+import { JournalFile, itemOf } from '@/network/devices/linux/journal/JournalFileSet';
+import { buffersHeld } from '../../support/heldMemory';
 
 const MEGABYTE = 1024 * 1024;
 
-function mirrored(gapStart: number, gapLength: number, capacity: number): { gapped: GappedBytes; plain: Uint8Array; view: DataView } {
-  const gapped = new GappedBytes(64);
-  gapped.ensure(gapStart);
-  gapped.openGap(gapStart, gapLength);
-  gapped.ensure(capacity);
+function mirrored(capacity: number): { held: SparseBytes; plain: Uint8Array; view: DataView } {
+  const held = new SparseBytes(64);
+  held.ensure(capacity);
   let size = 64;
   while (size < capacity) size *= 2;
   const plain = new Uint8Array(size);
-  return { gapped, plain, view: new DataView(plain.buffer) };
+  return { held, plain, view: new DataView(plain.buffer) };
 }
 
-describe('GappedBytes answers like a contiguous buffer', () => {
-  it('reads back words written before, inside and after the gap', () => {
-    const { gapped, plain, view } = mirrored(64, 4096, 8192);
+describe('SparseBytes answers like a contiguous buffer', () => {
+  it('reads back words written here and there', () => {
+    const { held, plain, view } = mirrored(8192);
     for (const offset of [0, 56, 64, 72, 2048, 4152, 4160, 4168, 8000]) {
       const value = 0x1234567 + offset * 977;
-      gapped.setU64(offset, value);
+      held.setU64(offset, value);
       view.setUint32(offset, value % 0x100000000, true);
       view.setUint32(offset + 4, Math.floor(value / 0x100000000), true);
     }
     for (let offset = 0; offset + 8 <= 8192; offset += 8) {
-      expect(gapped.u64(offset)).toBe(view.getUint32(offset + 4, true) * 0x100000000 + view.getUint32(offset, true));
-      expect(gapped.bigU64(offset)).toBe(view.getBigUint64(offset, true));
+      expect(held.u64(offset)).toBe(view.getUint32(offset + 4, true) * 0x100000000 + view.getUint32(offset, true));
+      expect(held.bigU64(offset)).toBe(view.getBigUint64(offset, true));
     }
-    expect(Array.from(gapped.slice(0, 8192))).toEqual(Array.from(plain.subarray(0, 8192)));
-    expect(gapped.capacity).toBe(plain.length);
+    expect(Array.from(held.slice(0, 8192))).toEqual(Array.from(plain.subarray(0, 8192)));
+    expect(held.capacity).toBe(plain.length);
   });
 
-  it('copies byte runs that straddle either edge of the gap', () => {
-    const { gapped, plain } = mirrored(64, 256, 1024);
+  it('copies byte runs that start and end anywhere', () => {
+    const { held, plain } = mirrored(1024);
     const run = Uint8Array.from({ length: 40 }, (_, index) => index + 1);
     for (const offset of [50, 100, 300, 600]) {
-      gapped.set(run, offset);
+      held.set(run, offset);
       plain.set(run, offset);
     }
-    gapped.setU8(65, 0xab);
+    held.setU8(65, 0xab);
     plain[65] = 0xab;
     for (const [offset, length] of [[0, 1024], [40, 60], [60, 300], [310, 20], [500, 524], [1000, 400]] as const) {
-      expect(Array.from(gapped.slice(offset, length))).toEqual(Array.from(plain.slice(offset, offset + length)));
+      expect(Array.from(held.slice(offset, length))).toEqual(Array.from(plain.slice(offset, offset + length)));
     }
-    for (let offset = 0; offset < 1024; offset++) expect(gapped.u8(offset)).toBe(plain[offset]);
+    for (let offset = 0; offset < 1024; offset++) expect(held.u8(offset)).toBe(plain[offset]);
     for (const offset of [61, 62, 63, 66, 318, 319]) {
-      expect(gapped.u32(offset)).toBe(new DataView(plain.buffer).getUint32(offset, true));
+      expect(held.u32(offset)).toBe(new DataView(plain.buffer).getUint32(offset, true));
     }
   });
 
   it('reloads a file image, truncated or whole, byte for byte', () => {
-    const { gapped } = mirrored(64, 256, 1024);
+    const { held } = mirrored(1024);
     const whole = Uint8Array.from({ length: 900 }, (_, index) => (index * 31 + 7) & 0xff);
-    gapped.load(whole);
-    expect(Array.from(gapped.slice(0, 900))).toEqual(Array.from(whole));
+    held.load(whole);
+    expect(Array.from(held.slice(0, 900))).toEqual(Array.from(whole));
     const short = whole.subarray(0, 150);
-    gapped.load(short);
-    expect(Array.from(gapped.slice(0, 150))).toEqual(Array.from(short));
-    expect(gapped.slice(150, 400)).toHaveLength(0);
-    expect(gapped.capacity).toBe(150);
+    held.load(short);
+    expect(Array.from(held.slice(0, 150))).toEqual(Array.from(short));
+    expect(held.slice(150, 400)).toHaveLength(0);
+    expect(held.capacity).toBe(150);
+  });
+});
+
+describe('a journal of many entries', () => {
+  it('a reopened journal does not hold the zeros of its entries', async () => {
+    const id = '0123456789abcdef0123456789abcdef';
+    const identity = { path: '/var/log/journal/x/system.journal', fileId: id, seqnumId: id, machineId: id };
+    const written = new JournalFile(identity);
+    const fields = (index: number): Uint8Array[] => [
+      ...Array.from({ length: 20 }, (_, field) => itemOf(`FIELD_${field}`, 'same')), itemOf('MESSAGE', `line ${index}`),
+    ];
+    for (let index = 0; index < 6_000; index++) written.append(fields(index), 1_000 + index, index, index, id);
+    const bytes = written.usedBytes();
+    const before = await buffersHeld();
+    const reopened = JournalFile.opened(identity, bytes);
+    const held = await buffersHeld() - before;
+    expect(reopened.records).toHaveLength(6_000);
+    expect(new TextDecoder().decode(reopened.records[5_999].fields.find(([name]) => name === 'MESSAGE')![1])).toBe('line 5999');
+    expect(held).toBeLessThan(3.6 * MEGABYTE);
+    expect(equalBytes(reopened.usedBytes(), bytes)).toBe(true);
   });
 });
 

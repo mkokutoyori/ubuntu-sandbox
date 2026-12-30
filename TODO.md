@@ -104,12 +104,8 @@ ne le signale. Retire avec la refutation ci-dessus.
 La plage ouvre celles qui existent et refuse une borne inexistante (`% Invalid interface range.`). Les sous-interfaces, elles, sont creees, ce que
 l'exemple `interface range fastethernet0/0.11 - fastethernet0/0.60` de la reference MPLS dit en toutes lettres.
 **Bloque** : la reference du depot (Catalyst 9600) dit seulement « configure a range of loopback interfaces », sans dire si elle cree ;
-`www.cisco.com` repond 403 a un acces automatise. Il faut une capture, ou le PDF « Interface and Hardware Component Command Reference » dans `official_docs/`.
-
-### [ios] deux interfaces acceptent la meme adresse sans un mot
-**Mesure** : `ip address 10.0.0.1 255.255.255.0` sur Gi0/0 puis Gi0/1 : les deux la portent. Un vrai IOS refuse un reseau deja porte par une autre interface.
-**Bloque** : le texte exact, et surtout la regle quand l'autre interface est `shutdown` (refus a la frappe, ou au `no shutdown`), ne sont dans aucun
-document de `official_docs/` ; meme blocage 403 que ci-dessus.
+la page `interface range` de la « Interface and Hardware Component Command Reference » (lue sur cisco.com) ne le dit que pour les SVI, qu'elle ne cree pas ;
+et les captures publiques ouvrent toutes des loopbacks deja creees. Il faut une capture d'une plage dont une loopback manque.
 
 ## Diagnostic reseau
 
@@ -7605,3 +7601,7 @@ answer (kept from IOS), and the lines `no auto-summary` and `no synchronization`
 `bgp log-neighbor-changes` is stored and rendered, the text of its syslog message was not found. The third value of `distance bgp` (local routes) is stored and rendered: no local route is installed in the table.
 Refused because nothing evaluates them yet: `neighbor` with `password`, `next-hop-self`, `ebgp-multihop`, `update-source`, `route-map`, `prefix-list`, `filter-list`, `distribute-list`, `default-originate`, `maximum-prefix`, `send-community`, `aggregate-address`, `route-map` in `network`,
 `redistribute`, `bgp scan-time`, `bgp nexthop`, `bgp bestpath`, `clear bgp ... soft|in|out`, `show bgp` with a prefix, `show bgp neighbors`, IPv6. A session refused or cut is tried again after 120 seconds only, as on every platform of the simulator.
+Modular Policy Framework: `inspect dns|ftp|tftp|icmp|icmp error` decide; the other inspections (`sip`, `h323`, `esmtp`, `skinny`, `rtsp`, `sqlnet`, `sunrpc`, `netbios`, `rsh`, `xdmcp`, `ip-options`, `http`) are configured, matched and counted, but no engine reads their messages
+(no voice, RTSP or Sun RPC client exists in the simulator to open a pinhole for). Stored and rendered without effect: `random-sequence-number`, `set connection timeout dcd`, and the `timeout` values of `sctp`, `sunrpc`, `h323`, `h225`, `mgcp`, `mgcp-pat`, `sip*`, `uauth`, `tcp-proxy-reassembly`, `floating-conn`, `conn-holddown` and `igp stale-route`.
+Refused: `police`, `priority`, `shape`, `flow-export`, `match flow ip destination-address`, `match tunnel-group`, inspection policy maps other than `type inspect dns`, `match` inside a DNS inspection map. Not closed: each asks for an engine of its own (QoS on the firewall, NetFlow Secure Event Logging, one parser per protocol).
+Texts kept without an official capture: `ERROR: % class-map X is being used`, `ERROR: Policy map X is already configured as a service policy` (read in search summaries of forum threads that answer 403), the `Set connection timeout policy:` and `Set connection advanced-options:` lines of `show service-policy`; the removal of a policy map still in use answers the generic refusal.
