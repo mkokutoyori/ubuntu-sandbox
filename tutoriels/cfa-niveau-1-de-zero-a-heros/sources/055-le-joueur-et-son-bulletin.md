@@ -1,106 +1,95 @@
-## Le joueur, et son bulletin
+## Étudier l'entreprise et rédiger un avis
 
-Le terrain est moyen : le vélo est un métier de rivaux. Merisier peut-elle y gagner sa vie mieux que les autres ? Et comment l'écrire pour être compris en deux minutes ?
+Le comité vous attend jeudi. Vous avez des comptes, des ratios, trois estimations de valeur et une étude de secteur. Il veut une réponse : acheter, ou non ? Et il lira une page.
 
-### Comment se défend-elle ?
+Ce chapitre termine le travail commencé au premier. Nous examinons d'abord ce qui distingue Merisier de ses concurrents, puis nous écrivons cet avis.
 
-Trois stratégies génériques :
+### Pourquoi des clients la choisissent
 
-- **coûts bas** (*cost leadership*) : fabriquer moins cher que tout le monde. Signes : gros volumes, efficacité, faible marge unitaire ;
-- **différenciation** (*differentiation*) : être si désirable que l'on peut demander plus. Signes : marque, design, recherche, marge brute élevée ;
-- **niche** (*focus*) : l'une des deux, sur un petit segment.
+Pour gagner durablement plus d'argent que les autres, une entreprise a deux grandes voies. Elle peut produire **moins cher** que tout le monde (*cost leadership*, domination par les coûts) : grandes usines, organisation rigoureuse, petits prix. Ou elle peut proposer quelque chose de **différent**, que les clients acceptent de payer plus cher (*differentiation*) : une marque, un style, une qualité. Dans les deux cas, elle peut viser tout le marché ou se limiter à une **niche** (*focus*), comme les vélos de course.
 
-Vouloir les deux à la fois mène souvent à n'être ni l'un ni l'autre. Merisier : différenciation, avec 41 % de marge brute quand ses rivaux font 35.
+Suivre les deux voies à la fois réussit rarement : une entreprise qui veut être à la fois la moins chère et la plus raffinée finit souvent par n'être ni l'une ni l'autre.
 
-La question suivante : son avantage **durera**-t-il ? Brevet, marque, habitudes, réseau, échelle… Une avance de six mois n'est pas un fossé.
+Merisier a choisi la différence. On le voit dans ses comptes : sa marge brute est de 41 %, contre 35 % chez ses concurrents. Reste à savoir si cet avantage durera. Un brevet, une marque aimée, des clients habitués à son réseau de réparation protègent longtemps. Une nouveauté que tout le monde copiera dans six mois, non.
 
-### D'où viennent les ventes ?
+### D'où vient la hausse des ventes ?
 
-On décompose :
+Les ventes ont augmenté de 11,1 %. Est-ce parce que l'on a vendu plus de vélos, ou des vélos plus chers ? L'analyste a retrouvé les chiffres : 6 % de vélos en plus, et un prix moyen en hausse de 4,8 %. On multiplie : 1,06 × 1,048 = {{= 1.06*1.048 ; 3}}.
 
-- par **produit**, **région**, **client**, **canal** ;
-- en **volume** × **prix** × **mix** ;
-- en **récurrent** et **ponctuel**.
+Augmenter ses prix de presque 5 % **et** vendre plus de vélos est un excellent signe. L'entreprise a ce que l'on appelle un **pouvoir de fixation des prix** (*pricing power*). Voici comment le reconnaître : quand l'acier devient plus cher, sa marge baisse-t-elle, ou arrive-t-elle à répercuter la hausse sans perdre de clients ?
 
-Merisier 2026 : +11,1 %. Idriss reconstitue : volume +6 %, prix et mix +4,8 % : 1,06 × 1,048 = {{= 1.06*1.048 ; 3}}. La hausse des prix est passée sans perte de clients. C'est le signe d'un **pouvoir de fixation des prix** (*pricing power*), l'une des qualités les plus précieuses. Test simple : quand les coûts montent, la **marge** tient-elle ?
+On décompose aussi les ventes par produit, par région, par type de client, et l'on sépare celles qui reviennent chaque année de celles qui n'arrivent qu'une fois.
 
-### Où vont les coûts ?
+### Que se passe-t-il si les ventes baissent ?
 
-**Levier opérationnel** (*operating leverage*) : la part des coûts fixes.
+Au chapitre 44, nous avons vu que les coûts fixes amplifient les variations du bénéfice. On peut mesurer cette amplification avec le **degré de levier opérationnel** (*degree of operating leverage*, DOL) :
 
-$$ DOL = \frac{\%\Delta EBIT}{\%\Delta \text{ventes}} $$
+$$ DOL = \frac{\text{variation de l'EBIT en \%}}{\text{variation des ventes en \%}} $$
 
-En 2026 : +{{= (25/21-1)*100 ; 1}} % d'EBIT pour +{{= (200/180-1)*100 ; 1}} % de ventes, soit **{{= (25/21-1)/(200/180-1) ; 1}}**. Un choc de −10 % sur les ventes en ferait un de {{= -(25/21-1)/(200/180-1)*10 ; 0}} % environ sur l'EBIT. Le levier est neutre comme une loupe : il agrandit tout.
+{{let dol = (25/21-1)/(200/180-1)}}
+Entre 2025 et 2026, le résultat opérationnel de Merisier est passé de 21 à 25 millions (+{{= (25/21-1)*100 ; 1}} %), pour des ventes en hausse de {{= (200/180-1)*100 ; 1}} %. Le rapport est de **{{= dol ; 1}}**. Si les ventes baissaient de 10 %, on peut donc s'attendre à une baisse d'environ {{= dol*10 ; 0}} % du résultat opérationnel. C'est un ordre de grandeur : ce degré change avec le niveau d'activité.
 
-**Levier financier** : la dette ajoute son propre effet, entre l'EBIT et le résultat net. **Levier total** = opérationnel × financier. Une entreprise à coûts fixes élevés **et** très endettée joue à la roulette.
+La dette ajoute un second étage d'amplification, entre le résultat opérationnel et le résultat net. L'effet total est le produit des deux. Une entreprise qui a beaucoup de coûts fixes **et** beaucoup de dettes peut passer du bénéfice à la perte pour une petite baisse des ventes.
 
-### Le capital : bien employé ?
+### L'argent est-il bien employé ?
 
-- **Fonds de roulement** : cycle de 71 jours, un peu long, tiré par les stocks de cargo.
-- **Investissements** : ROIC de {{= 18.75/140.5*100 ; 1}} %, au-dessus du WACC. Bon. À surveiller : le rendement de l'usine.
-- **Structure du capital** : dette nette ÷ EBITDA = 70 ÷ 35 = **{{= 2 ; 1}}**. Acceptable, pour une entreprise cyclique, à condition de ne pas monter.
+Rassemblons ce que nous savons déjà. L'argent reste bloqué 71 jours dans le cycle d'exploitation : c'est un peu long, à cause des pièces du vélo cargo. Le capital investi rapporte {{= 18.75/140.5*100 ; 1}} % et coûte 8,25 % : c'est bien. La dette nette représente 70 ÷ 35 = **{{= 2 ; 0}} fois** l'EBITDA : c'est acceptable pour une entreprise cyclique, à condition que cela n'augmente pas.
 
-Trois questions pour finir : que fait la direction de l'argent **en trop** ? A-t-elle tenu ses promesses passées ? Est-elle payée pour créer de la valeur, ou pour grossir ?
+Il faut aussi juger la direction. A-t-elle tenu ses promesses passées ? Que fait-elle de l'argent en trop ? Est-elle payée pour créer de la valeur ou pour agrandir l'entreprise à tout prix ?
 
-### Écrire un rapport d'analyse
+### Rédiger un rapport d'analyse
 
-Un rapport complet (*company research report*) contient :
+Un lecteur pressé doit trouver la réponse en haut de la première page. Un rapport complet suit donc à peu près cet ordre :
 
-1. la **recommandation**, le prix, la valeur estimée, l'horizon : tout en haut ;
-2. la **thèse** en trois phrases ;
-3. la description de l'entreprise et de son modèle ;
-4. le secteur et la position concurrentielle ;
-5. les finances et le modèle ;
-6. la **valorisation**, avec plusieurs méthodes et une fourchette ;
-7. les **risques**, y compris ce qui prouverait que l'on a tort ;
-8. les facteurs **ESG** significatifs ;
-9. les sources, et les conflits d'intérêts.
+1. la recommandation, le prix, la valeur estimée ;
+2. la **thèse** en quelques phrases : pourquoi ;
+3. l'entreprise et son modèle économique ;
+4. le secteur et la concurrence ;
+5. les comptes et les prévisions ;
+6. la valorisation, avec plusieurs méthodes ;
+7. les **risques**, et ce qui prouverait que l'on s'est trompé ;
+8. les facteurs ESG significatifs ;
+9. les sources et les éventuels conflits d'intérêts.
 
-Après la première couverture (*initiation*), on publie des mises à jour plus courtes.
+Le premier rapport sur une entreprise s'appelle une **initiation** (*initiation*). Il est suivi de mises à jour plus courtes.
 
-### *Sell side* contre *buy side*
-
-| | Analyste *sell side* | Analyste *buy side* |
-|---|---|---|
-| Employeur | banque, courtier | gérant, fonds |
-| Lecteur | tous les clients | ses collègues, en interne |
-| Conclusion | acheter / conserver / vendre | acheter **combien**, dans **quel** portefeuille |
-| Couverture | peu de sociétés, très suivies | beaucoup, moins en détail |
-| Biais possible | optimisme, car la banque veut plaire aux entreprises | attachement à ses positions |
+Tous les analystes n'écrivent pas pour le même lecteur. L'analyste *sell side* travaille pour une banque ou un courtier. Il publie ses rapports pour de nombreux clients et conclut par « acheter », « conserver » ou « vendre ». Il connaît très bien quelques entreprises. Il est parfois trop optimiste, car sa banque aimerait les avoir pour clientes. L'analyste *buy side* travaille pour un fonds. Son rapport reste interne et doit dire combien acheter, et pour quel portefeuille. Il suit plus d'entreprises, moins en détail. Son danger est de s'attacher à ce qu'il a déjà fait acheter.
 
 ::: question
-Deux analystes, le même modèle, les mêmes comptes : l'un trouve 19, l'autre 31. Qui s'est trompé ?
+Deux analystes utilisent les mêmes comptes et la même méthode. L'un trouve 19 euros, l'autre 31. Lequel s'est trompé ?
 :::
 
-Peut-être personne. Le premier suppose une marge finale de 12 %, l'autre de 15 %. Le premier compte un investissement lourd et permanent, l'autre une usine et c'est tout. Le premier garde la dette, l'autre la rembourse. **Ventes, rentabilité, investissement, financement** : quatre boutons. Lisez les hypothèses avant la conclusion. Toujours.
+Peut-être aucun. Le premier suppose une marge de 12 %, le second de 15. Le premier pense qu'il faudra construire d'autres usines, le second qu'une seule suffira. Les différences viennent presque toujours de quatre endroits : les **ventes**, les **marges**, les **investissements** et le **financement**. Lisez donc les hypothèses avant la conclusion.
 
-### Le verdict sur Merisier
+### L'avis sur Merisier
 
-Vous retournez devant le comité. Une seule page.
+Voici la page que vous remettez au comité.
 
-> **Ateliers Merisier — conserver, ne pas acheter à ce prix.** Cours : 24 €. Valeur estimée : 16 à 25 €.
+> **Ateliers Merisier : conserver, ne pas acheter à ce prix.** Cours : 24 euros. Valeur estimée : entre 16 et 25 euros.
 >
-> *Pour* : pouvoir de prix réel, ROIC supérieur au coût du capital, marché du cargo en forte croissance.
+> *Points forts.* L'entreprise peut augmenter ses prix sans perdre de clients. Son capital rapporte plus qu'il ne coûte. Le marché du vélo cargo grandit vite.
 >
-> *Contre* : le ROE de 23 % doit beaucoup à la dette ; le flux disponible des actionnaires vient de l'emprunt ; les stocks montent plus vite que les ventes ; il faut un mois pour sortir de la position.
+> *Points faibles.* Une bonne partie du rendement de 23 % des capitaux propres vient de la dette. Les dividendes de cette année ont été financés par l'emprunt. Les stocks augmentent plus vite que les ventes. Il faudrait près d'un mois pour revendre notre position.
 >
-> *Nous achèterions sous 19 €, ou après deux trimestres prouvant la marge du vélo cargo.*
+> *Nous achèterions en dessous de 19 euros, ou après deux trimestres montrant que le vélo cargo est rentable.*
 >
-> *Nous aurions tort si le vélo cargo atteignait dès 2027 la marge des autres modèles.*
+> *Nous aurions tort si le vélo cargo atteignait dès 2027 la même marge que les autres modèles.*
 
-Octave lit deux fois. « Ce n'était donc pas *donné*. » Un silence. « Bon travail. »
+Vous pouvez justifier chacune de ces phrases et dire dans quel chapitre vous l'avez apprise. Au début du livre, la moitié de ces mots n'avaient aucun sens pour vous.
 
-Relisez cette page. Au chapitre 1, vous n'auriez pas compris une ligne sur deux.
+Remarquez aussi ce que dit cet avis. Merisier est une bonne entreprise. Cela ne suffit pas pour que son action soit un bon achat : il faut encore que le prix soit raisonnable.
 
 ### À l'examen
 
 {{drill:ch055}}
 
+Il reste un nombre que nous avons utilisé partout sans vraiment le discuter : les 9,5 % exigés par les actionnaires. S'il était faux, toutes nos valeurs le seraient aussi.
+
 ::: summary
-- Stratégies : coûts bas, différenciation, niche.
-- Ventes = volume × prix × mix. *Pricing power* : la marge tient quand les coûts montent.
-- **DOL** = %Δ EBIT ÷ %Δ ventes. Total = opérationnel × financier.
-- Rapport : recommandation et thèse d'abord, plusieurs méthodes, une fourchette, les risques.
-- *Sell side* : public, avis par titre. *Buy side* : interne, décision de portefeuille.
-- Des valeurs différentes viennent des hypothèses : ventes, marges, investissement, financement.
+- Stratégies : domination par les coûts, différenciation, niche.
+- Ventes = volume × prix × mix. Un **pouvoir de fixation des prix** se reconnaît à une marge qui tient quand les coûts montent.
+- **DOL** = variation de l'EBIT en % ÷ variation des ventes en %. Effet total = levier opérationnel × levier financier.
+- Rapport d'analyse : la recommandation d'abord, puis la thèse, plusieurs méthodes, une fourchette, les risques.
+- *Sell side* : rapports publics. *Buy side* : décisions internes de portefeuille.
+- Des valeurs différentes viennent des hypothèses sur les ventes, les marges, les investissements et le financement.
 :::

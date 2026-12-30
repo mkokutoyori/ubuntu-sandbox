@@ -1,104 +1,83 @@
 # Partie 6 : Les actions {.part}
 
 ::: part-intro
-Octave est chez lui. Une action, c'est un morceau d'entreprise, avec un vote et une part des bénéfices. Combien vaut-elle ? Il existe au moins quatre façons de répondre, et elles ne donnent jamais le même nombre. Cette partie vous les apprend toutes, puis vous demande de trancher sur Merisier. C'est ici que tout ce que vous avez appris commence à servir.
+Le livre s'est ouvert sur une question : faut-il acheter l'action Merisier à 24 euros ? Nous avons maintenant de quoi y répondre. Nous savons actualiser une somme future, lire des comptes et juger un investissement. Cette partie assemble ces outils. Elle présente plusieurs façons d'estimer la valeur d'une action et les applique toutes à Merisier. Elles ne donneront pas le même résultat, et comprendre pourquoi est la partie la plus instructive. Cette matière représente 11 à 14 % de l'examen.
 :::
 
-## Un morceau d'entreprise
+## Ce que l'on possède quand on possède une action
 
-Acheter une action Merisier à 24 euros, c'est devenir propriétaire d'un dix-millionième de l'entreprise. Un dix-millionième des vélos, des machines, des dettes et des rêves.
+Vous achetez une action Merisier. Vous avez 24 euros de moins et une ligne de plus sur votre compte. Qu'avez-vous obtenu, exactement ? Un prêt vous donnerait un contrat, avec des dates et des montants. Ici, personne ne vous promet rien.
 
-### Ce que l'on achète vraiment
+Avant de chercher combien vaut une action, il faut savoir ce qu'elle donne. Toutes n'accordent d'ailleurs pas les mêmes droits. Ce chapitre fait l'inventaire.
 
-Une **action ordinaire** (*common share*) donne :
+### L'action ordinaire
 
-- une part de **ce qui reste** (*residual claim*), en dividendes ou à la liquidation ;
-- un **vote** ;
-- une **responsabilité limitée** à la mise ;
-- aucune échéance, aucune promesse.
+Une **action ordinaire** (*common share*) donne trois choses.
 
-Une **action de préférence** (*preference share*, *preferred stock*) est un hybride. Elle passe **avant** les ordinaires pour le dividende et la liquidation, et reçoit un dividende fixe. En général, elle ne vote pas. Entre la dette et l'action, un pied dans chaque camp.
+D'abord, une part de **ce qui reste**. Merisier paie ses salariés, ses fournisseurs, sa banque et l'État. Le reste appartient aux actionnaires. Ce reste peut être très grand ou nul, et personne ne le garantit. En cas de faillite, ils passent les derniers.
 
-| Variante | Particularité |
-|----------|---------------|
-| **cumulative** | un dividende non versé reste dû |
-| **participative** (*participating*) | elle touche en plus une part des bons résultats |
-| **convertible** | échangeable contre des actions ordinaires |
-| **rachetable** (*callable*, *putable*) | par l'entreprise, ou à la demande du porteur |
+Ensuite, un **vote** à l'assemblée générale (chapitre 41).
 
-Une action ordinaire aussi peut être *callable* (l'entreprise peut la racheter à un prix fixé : bon pour elle) ou *putable* (le porteur peut la revendre : bon pour lui, donc plus chère).
+Enfin, une protection : la responsabilité limitée. Vous pouvez perdre vos 24 euros, jamais davantage.
 
-::: question
-Si une action de préférence cumulative n'est pas payée pendant deux ans, que se passe-t-il ?
-:::
+### L'action de préférence
 
-Rien d'immédiat : ce n'est pas un défaut, contrairement à un intérêt impayé. Mais l'entreprise ne pourra verser **aucun** dividende ordinaire avant d'avoir rattrapé les deux années.
+Certains investisseurs voudraient un revenu plus régulier, et se passeraient volontiers du vote. Pour eux, une entreprise peut créer des **actions de préférence** (*preference share*, ou *preferred stock*). Elles donnent droit à un dividende fixe, par exemple 4 euros par an, versé **avant** celui des actions ordinaires. En cas de faillite, elles sont servies avant les ordinaires, mais après les prêteurs. En général, elles ne votent pas. Elles se situent donc à mi-chemin entre un prêt et une action.
 
-### Risque et rendement
+Que se passe-t-il si l'entreprise ne peut pas verser le dividende une année ? Ce n'est pas une faute : contrairement à des intérêts, il n'est pas obligatoire. Mais deux cas existent. Si l'action est **non cumulative**, l'année est perdue. Si elle est **cumulative**, le montant reste dû. Imaginons un dividende de 4 euros non versé pendant deux ans. La troisième année, l'entreprise doit payer 4 + 4 + 4 = 12 euros à ces actionnaires avant de donner le moindre centime aux ordinaires.
 
-Du moins au plus risqué : dette garantie, dette ordinaire, préférence, ordinaire. Le rendement attendu suit le même ordre. Au sein des actions de préférence, la plus risquée est celle qui est *callable* et **non cumulative** ; la moins risquée, celle qui est *putable* et **cumulative**.
+D'autres clauses peuvent s'ajouter. Pour chacune, demandez-vous **qui a le droit de choisir**.
 
-### Cotée ou non cotée
+- **Rachetable par l'entreprise** (*callable*) : l'entreprise peut la racheter à un prix fixé. Elle le fera quand cela l'arrange. C'est mauvais pour vous.
+- **Revendable à l'entreprise** (*putable*) : vous pouvez l'obliger à la racheter à un prix fixé. C'est bon pour vous.
+- **Convertible** : vous pouvez l'échanger contre des actions ordinaires. C'est bon pour vous.
+- **Participative** (*participating*) : vous touchez un supplément si les bénéfices sont élevés. C'est bon pour vous.
 
-| | Actions **cotées** | **Capital-investissement** (*private equity*) |
-|---|---|---|
-| Prix | visible à chaque seconde | estimé, quelques fois par an |
-| Liquidité | forte | faible, des années |
-| Information | publique | réservée |
-| Contrôle | dilué | concentré, donc influent |
-| Horizon | court, sous pression | long |
-| Coût de fonctionnement | conformité, communication | plus léger |
-
-Trois familles dans le non-coté : le **capital-risque** (*venture capital*), les **rachats** (*buyouts*), et les investissements privés dans une société cotée (*private investment in public equity*, PIPE). Nous y reviendrons au chapitre 81.
-
-### Acheter étranger
-
-Un Français qui veut des actions indonésiennes peut aller sur place, avec une autre monnaie, d'autres horaires et d'autres lois. Ou acheter un **certificat de dépôt** (*depository receipt*) : une banque garde les vraies actions, et émet des certificats échangeables ici.
-
-- **ADR** (*American depository receipt*) : coté aux États-Unis, en dollars ;
-- **GDR** (*global*) : coté hors du pays d'origine et hors des États-Unis ;
-- **parrainé** (*sponsored*) : l'entreprise participe, et vous gardez en général le vote ; **non parrainé** : c'est la **banque** qui vote.
-
-::: warning
-Un certificat en dollars ne protège pas du change. Si la monnaie du pays d'origine chute, le prix du certificat chute avec elle.
-:::
-
-Le rendement d'une action étrangère a donc trois sources : le cours, le dividende et la **monnaie**. Si l'action gagne 10 % et que sa monnaie perd 8 % : 1,10 × 0,92 − 1 = **{{= (1.1*0.92-1)*100 ; 1}} %**.
+Une clause qui vous avantage se paie : l'action coûte plus cher, donc son rendement est plus faible. Une clause qui vous désavantage est compensée par un rendement plus élevé. L'action de préférence la plus risquée est donc celle que l'entreprise peut racheter et qui n'est pas cumulative. Les actions ordinaires peuvent aussi comporter ces droits de rachat ou de revente, mais c'est rare.
 
 ### Une action, une voix ?
 
-Pas toujours. Beaucoup d'entreprises ont **plusieurs classes** d'actions (*dual-class*). Classe A : une voix. Classe B, réservée aux fondateurs : dix voix. Le **droit économique** (dividendes) est alors séparé du **droit de vote** (contrôle).
+Nous avons vu que les actions des sœurs Merisier donnent deux voix chacune. Ce n'est pas un cas isolé. Beaucoup d'entreprises ont **deux classes d'actions** (*dual-class*).
 
-Exemple. 80 millions d'actions A à une voix, 20 millions d'actions B à dix voix. Les fondateurs ont toutes les B : 20 % de l'argent, et 200 ÷ 280 = **{{= 200/280*100 ; 1}} %** des votes.
+Prenons un exemple plus marqué. Une société a 80 millions d'actions A à une voix, et 20 millions d'actions B à dix voix, toutes détenues par les fondateurs. Ils possèdent 20 % de l'entreprise, donc touchent 20 % des dividendes. Mais ils ont 200 millions de voix sur 280, soit **{{= 200/280*100 ; 1}} % des votes**.
 
-Pour : une vision de long terme, à l'abri des modes. Contre : des dirigeants que personne ne peut renvoyer. Le marché paie souvent un peu moins cher les actions sans voix.
+Certains approuvent : les fondateurs peuvent penser à long terme sans craindre d'être renvoyés au premier mauvais trimestre. D'autres s'inquiètent : personne ne pourra jamais les renvoyer, même s'ils se trompent. Les actions qui votent peu se vendent souvent un peu moins cher. Les habitudes varient beaucoup d'un pays à l'autre, tout comme la protection accordée aux petits actionnaires.
 
-Les pays aussi diffèrent : priorité à la propriété dispersée ici, aux familles ailleurs, à l'État encore ailleurs ; protection forte ou faible des minoritaires.
+### Qui vote réellement ?
 
-### Comment vote-t-on, en pratique ?
+Une infirmière cotise à une caisse de retraite. La caisse confie son argent à une société de gestion, qui achète des actions Merisier. Qui vote à l'assemblée ? Le droit appartient à la caisse, le **propriétaire final** (*asset owner*, au pluriel *asset owners*). Elle le délègue souvent à la société de gestion, qui doit voter dans l'intérêt de l'infirmière et de ses collègues. Comme celle-ci détient des milliers d'actions différentes, elle s'appuie sur des **agences de conseil en vote** (*proxy advisors*), qui étudient chaque résolution et recommandent un choix.
 
-1. l'entreprise fixe une **date d'enregistrement** : qui est actionnaire ce jour-là pourra voter ;
-2. elle envoie l'ordre du jour et les résolutions ;
-3. on vote sur place, ou **par procuration** ;
-4. on compte.
+En pratique, l'entreprise fixe une **date d'enregistrement**. Ceux qui sont actionnaires ce jour-là pourront voter, sur place ou par procuration. Voter fait partie du travail d'un gérant : c'est un droit qui appartient à ses clients, et le code d'éthique de la partie 11 le rappelle.
 
-Qui joue quel rôle ?
+### Des actions que l'on ne trouve pas en Bourse
 
-- la **direction** et le **conseil** proposent, et recommandent ;
-- les **propriétaires finaux** (*asset owners*), par exemple une caisse de retraite, ont le droit de vote… qu'ils confient souvent à
-- leurs **gérants** (*asset managers*), qui votent dans l'intérêt de leurs clients ;
-- lesquels écoutent les **agences de conseil en vote** (*proxy advisors*), qui analysent des milliers d'assemblées et recommandent.
+Toutes les entreprises ne sont pas cotées. On peut aussi investir dans celles qui ne le sont pas : c'est le **capital-investissement** (*private equity*). On y distingue le **capital-risque** (*venture capital*), qui finance de jeunes entreprises ; les **rachats** d'entreprises établies (*buyouts*) ; et les achats négociés directement avec une société cotée (*private investment in public equity*, PIPE). Le chapitre 81 leur est consacré.
 
-Un vote est un actif. Le négliger, c'est gaspiller le bien d'un client. Jeanne insiste : « c'est même dans le code d'éthique ».
+La différence est surtout pratique. Une action cotée a un prix affiché à chaque seconde et se vend en un instant. Une part d'entreprise non cotée est évaluée quelques fois par an et peut rester invendable pendant des années. En contrepartie, l'investisseur possède souvent une grande part de l'entreprise, connaît mieux ses comptes et peut influencer ses décisions, sans subir la pression des résultats trimestriels.
+
+### Acheter une action étrangère
+
+Camille voudrait acheter une action indonésienne. Il lui faudrait un compte à Jakarta, des roupies et une bonne connaissance des règles locales. Il existe plus simple : un **certificat de dépôt** (*depository receipt*). Une banque achète les vraies actions, les garde dans ses coffres, et vend des certificats qui les représentent, dans une Bourse plus accessible. Un certificat coté aux États-Unis s'appelle un **ADR** (*American depository receipt*). Un certificat coté hors des États-Unis et hors du pays d'origine s'appelle un **GDR** (*global depository receipt*).
+
+Si l'entreprise participe au programme, il est **parrainé** (*sponsored*), et vous gardez en général le droit de vote. Sinon, il est **non parrainé** et c'est la banque qui vote.
+
+::: warning
+Un certificat affiché en dollars reste exposé à la roupie. Les vraies actions sont en roupies : si la roupie s'effondre, le certificat baisse, même si l'entreprise va très bien.
+:::
+
+Le gain dépend donc à la fois de l'action et de la monnaie. Une action étrangère gagne 10 %, mais sa monnaie perd 8 % par rapport à l'euro. On multiplie les deux effets, comme au chapitre 4 : 1,10 × 0,92 − 1 = **{{= (1.1*0.92-1)*100 ; 1}} %**. Le gain a disparu avec le change.
 
 ### À l'examen
 
 {{drill:ch047}}
 
+Nous savons ce que donne une action. Voyons maintenant comment elle naît et comment elle passe de main en main.
+
 ::: summary
-- Ordinaire : ce qui reste + vote. Préférence : dividende fixe, passe avant, rarement un vote.
-- **Cumulative** : les arriérés passent avant tout dividende ordinaire. *Putable* : bon pour le porteur. *Callable* : bon pour l'entreprise.
-- Certificats de dépôt : parrainé → vous votez ; non parrainé → la banque vote. Le risque de change reste.
-- Classes multiples : argent et votes séparés.
-- Vote : propriétaire → gérant → agence de conseil.
+- Action **ordinaire** : ce qui reste après tous les autres, un vote, une perte limitée à la mise.
+- Action de **préférence** : dividende fixe versé avant les ordinaires, rarement un vote. **Cumulative** : les dividendes manqués restent dus.
+- *Callable* : l'entreprise peut racheter, c'est à son avantage. *Putable*, convertible, participative : à l'avantage de l'investisseur.
+- Classes d'actions multiples : la part des votes diffère de la part des bénéfices.
+- Certificat de dépôt : parrainé, l'investisseur vote ; non parrainé, la banque vote. Le risque de change demeure.
+- Actions non cotées : peu liquides, évaluées rarement, mais plus d'influence.
 :::

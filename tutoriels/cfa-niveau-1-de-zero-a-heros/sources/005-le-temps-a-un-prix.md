@@ -109,7 +109,7 @@ Cette formule porte le nom de l'économiste Myron **Gordon** ; on parle aussi de
 Diviser le dividende qui vient d'être versé : 2 ÷ 0,05 = 40 euros. C'est faux, car ce dividende est déjà parti dans la poche de l'ancien propriétaire. L'acheteur touchera d'abord le **suivant**, D~1~ = 2 × 1,04. Dans un énoncé, repérez si l'on vous donne le dividende « qui vient d'être payé » ou « attendu l'an prochain ».
 :::
 
-**Hypothèse 3 : une croissance rapide d'abord, plus calme ensuite.** C'est souvent plus réaliste. Merisier verse aujourd'hui un dividende de 1 euro. On pense qu'il augmentera de 20 % par an pendant deux ans, grâce au vélo cargo, puis de 4 % par an. On exige toujours 9 %. Procédons par étapes.
+**Hypothèse 3 : une croissance rapide d'abord, plus calme ensuite.** C'est souvent plus réaliste. Une jeune entreprise vient de verser un dividende de 1 euro. On pense qu'il augmentera de 20 % par an pendant deux ans, grâce à un nouveau produit, puis de 4 % par an. On exige toujours 9 %. Procédons par étapes.
 
 {{let d1 = 1.2}}
 {{let d2 = 1.44}}

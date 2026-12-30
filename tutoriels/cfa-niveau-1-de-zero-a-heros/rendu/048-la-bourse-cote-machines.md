@@ -1,76 +1,79 @@
-## La bourse, côté machines
+## Émettre et échanger des actions
 
-Le chapitre 2 vous a montré un carnet d'ordres. Il est temps de visiter toute la salle des serveurs.
+Merisier est entrée en Bourse il y a quelques années. Avant ce jour, ses actions n'avaient pas de prix public. Comment a-t-on décidé du premier ? Et aujourd'hui, si un fonds veut en acheter pour 2 millions d'euros, peut-il simplement passer un ordre ?
 
-### Vendre des actions neuves : le primaire
+Le chapitre 2 a montré comment deux personnes échangent une action grâce au carnet d'ordres. Ce chapitre reprend le sujet là où nous l'avions laissé, avec les problèmes de ceux qui manipulent de grandes quantités : vendre des millions d'actions d'un coup, acheter sans faire monter le prix, ou acheter avec de l'argent emprunté.
 
-- **Introduction** (*IPO*) : la première fois. Une ou plusieurs banques, les **chefs de file**, fixent le prix en interrogeant les gros investisseurs (*book building*).
-  - **garantie** (*underwritten*) : la banque achète tout et revend. Elle porte le risque ;
-  - **au mieux** (*best efforts*) : elle fait ce qu'elle peut.
-- **Émission complémentaire** (*seasoned*, ou *secondary offering*) : l'entreprise déjà cotée revient.
-- **Droits de souscription** (*rights issue*) : on propose d'abord aux actionnaires actuels, avec une remise, pour qu'ils ne soient pas dilués.
-- **Placement privé** (*private placement*) : à quelques investisseurs qualifiés, moins de formalités.
-- **Émission préenregistrée** (*shelf registration*) : on s'enregistre une fois, puis on vend par morceaux, au bon moment.
+### Vendre des actions nouvelles
 
-Un prix d'introduction trop bas fait bondir le cours le premier jour. Les journaux applaudissent. Les fondateurs, eux, ont vendu trop bon marché.
+La toute première vente au public s'appelle l'**introduction en Bourse** (IPO, chapitre 40). L'entreprise s'adresse à une banque. Pour fixer le prix, la banque appelle de gros investisseurs et leur demande combien d'actions ils prendraient, et à quel prix. En rassemblant les réponses, elle construit un livre d'ordres (*book building*) et choisit un prix.
 
-### Échanger : le secondaire
+Et si les actions ne se vendent pas ? Deux contrats sont possibles. Si l'émission est **garantie** (*underwritten*), la banque achète toutes les actions elle-même, puis les revend. C'est elle qui prend le risque. Si elle est faite **au mieux** (*best efforts*), la banque vend ce qu'elle peut, et l'entreprise supporte le risque.
 
-| Lieu | Principe |
-|------|----------|
-| **Bourse** (*exchange*) | un carnet public, des règles, une surveillance |
-| **Hors bourse** (*off-exchange*) | plateformes alternatives, *dark pools*, ordres exécutés par le courtier lui-même (*internalization*) |
-| **Gré à gré** (*over-the-counter*, OTC) | des négociants affichent leurs prix ; petites sociétés, obligations |
-
-Un ***dark pool*** ne montre pas les ordres avant exécution. Pourquoi s'y cacher ? Parce qu'un fonds qui vend 5 millions d'actions ne veut pas crier son intention. L'inconvénient : si trop d'échanges s'y cachent, le prix public perd de l'information.
-
-Trois mécaniques :
-
-- marché **dirigé par les ordres** (*order-driven*) : des règles apparient acheteurs et vendeurs ;
-- marché **dirigé par les prix** (*quote-driven*) : un négociant s'engage à acheter et à vendre ;
-- marché **de courtage** (*brokered*) : un courtier cherche une contrepartie, pour un gros bloc ou un immeuble.
-
-Un ordre a trois instructions : **exécution** (à quel prix ?), **validité** (jusqu'à quand ?), **règlement** (comment ?). L'ordre **stop** (*stop order*) se déclenche quand le prix atteint un seuil : on s'en sert pour limiter une perte, mais il s'exécute au prix du moment, parfois bien pire que prévu.
-
-Un bon marché est **complet**, **liquide** (peu coûteux), et **efficient** en information.
-
-### Acheter à crédit, vendre à découvert
-
-**Sur marge** (*margin*). Vous achetez 1 000 actions à 40 euros. Vous mettez 50 %, soit 20 000 ; le courtier prête 20 000. Le cours passe à 46 : gain de 6 000 sur 20 000, soit **30 %**, pour une hausse de 15 %. Levier de 2.
-
-La **marge de maintien** (*maintenance margin*) est de 30 %. À quel cours le courtier rappelle-t-il ? Quand votre part ne vaut plus que 30 % du total :
-
-$$ \frac{P - 20}{P} = 0{,}30 \quad\Rightarrow\quad P = \frac{20}{0{,}70} $$
-
-soit **28,57 euros**. En dessous : **appel de marge** (*margin call*). Versez, ou l'on vend pour vous.
-
-### Combien de temps pour sortir ?
-
-La liquidité se mesure.
-
-- **Actions en circulation** (*shares outstanding*) : émises, moins celles que l'entreprise a rachetées.
-- **Flottant** (*free float*) : en circulation, moins les blocs figés.
-- **Volume quotidien moyen** (*average daily volume*, ADV).
-- **Fourchette** : (vente − achat) ÷ milieu.
-
-Merisier : 10 millions d'actions, dont 3,5 millions aux deux sœurs. Flottant : **6,5 millions**, soit 65 %. Volumes des cinq derniers jours : 18 000, 22 000, 15 000, 30 000, 25 000. ADV : **22 000**.
-
-Octave veut 2 millions d'euros d'actions, soit 83 333 titres. Sans dépasser 20 % du volume, pour ne pas faire bouger le prix : 83 333 ÷ 4 400 = **19 jours de bourse**. Un mois pour entrer. Et un mois pour sortir, si tout va bien. Quand tout va mal, l'acheteur d'en face disparaît.
-
-::: remember
-Jours pour liquider = position ÷ (ADV × part maximale du volume). Une position trop grosse pour son marché est un **risque**, même si l'entreprise est excellente.
+::: info
+Le jour de l'introduction, le cours bondit parfois de 40 %. Les journaux parlent de succès. Mais l'entreprise vient de vendre 20 euros des actions que l'on était prêt à payer 28. Cet argent est allé aux premiers acheteurs, pas à elle.
 :::
 
-### Les indices d'actions
+Une fois cotée, elle peut revenir chercher de l'argent. Il existe plusieurs procédés.
 
-Vous savez déjà les pondérer (chapitre 6). Voici leurs familles :
+- L'**émission complémentaire** (*seasoned* offering) : elle vend de nouvelles actions au public. On parle aussi de *secondary offering*, surtout quand ce sont de gros actionnaires qui vendent les leurs.
+- L'émission avec **droits de souscription** (*rights issue*) : elle propose d'abord les nouvelles actions à ses actionnaires, avec une réduction. Ceux qui participent gardent la même part de l'entreprise.
+- Le **placement privé** (*private placement*) : elle vend directement à quelques investisseurs professionnels, avec moins de formalités.
+- L'**émission préenregistrée** (*shelf registration*) : elle prépare tous les documents une fois, puis vend par morceaux quand le moment lui convient.
 
-- **de marché** (*broad market*) : plus de 90 % de la valeur d'un pays ;
-- **multi-marchés** : développés, émergents, monde ;
-- **sectoriels** ;
-- **de style** : taille (petites, moyennes, grandes), **valeur** (*value*) ou **croissance** (*growth*).
+### Les différents lieux d'échange
 
-Les indices de style changent souvent de membres : une action *value* qui monte beaucoup finit par devenir *growth*. Ils demandent donc plus de rotation.
+Une fois émises, les actions circulent entre investisseurs. Le lieu le plus connu est la **Bourse** (*exchange*), où tout le monde voit les ordres. Mais il en existe d'autres.
+
+Imaginez un fonds qui veut vendre 5 millions d'actions. S'il l'affiche, tous ceux qui voient l'ordre comprennent que le prix va baisser et vendent avant lui. Il préfère donc une plateforme qui n'affiche rien avant que l'échange soit conclu, appelée ***dark pool***. C'est pratique pour lui. Si tout le monde faisait de même, le prix affiché en Bourse ne voudrait plus dire grand-chose.
+
+Pour des titres peu échangés, comme beaucoup d'obligations et de petites entreprises, il n'y a pas de carnet public. On appelle un négociant, qui annonce un prix. C'est le marché de **gré à gré** (*over-the-counter*, OTC).
+
+Derrière ces lieux, on trouve trois mécanismes. Dans un marché **dirigé par les ordres** (*order-driven*), des règles automatiques associent acheteurs et vendeurs : c'est le carnet du chapitre 2. Dans un marché **dirigé par les prix** (*quote-driven*), des négociants affichent leurs prix et s'engagent à acheter et à vendre. Dans un marché **de courtage** (*brokered*), un intermédiaire cherche un acheteur au cas par cas, comme pour un immeuble.
+
+### Limiter une perte : l'ordre stop
+
+Nous connaissons l'ordre au marché et l'ordre à cours limité. Il en existe un troisième. Vous possédez une action à 24 euros et ne voulez pas perdre trop. Vous donnez l'instruction : « si le cours descend à 20 euros, vendez ». C'est un **ordre stop** (*stop order*).
+
+Attention, il ne garantit pas 20 euros. Quand le seuil est touché, il devient un ordre au marché et s'exécute au prix du moment. Si une mauvaise nouvelle tombe pendant la nuit et que le cours ouvre à 16 euros, vous vendez à 16 euros.
+
+Un ordre contient donc toujours trois sortes d'instructions : à quel prix l'**exécuter**, jusqu'à quand il est **valable**, et comment il sera **réglé**.
+
+### Acheter avec de l'argent emprunté
+
+Vous avez 20 000 euros et vous voulez acheter pour 40 000 euros d'actions. Votre courtier peut prêter le reste. On dit que vous achetez **sur marge** (*margin*) : la **marge initiale** est la part que vous apportez, ici 50 %.
+
+Vous achetez 1 000 actions à 40 euros. Le cours monte à 46 euros, soit +15 %. Vous gagnez 6 000 euros sur vos 20 000, soit **+30 %** (sans compter les intérêts). C'est l'effet de levier du chapitre 4 : le vôtre est de 1 ÷ 0,50 = 2.
+
+Le courtier, lui, s'inquiète quand le cours baisse. Vos actions garantissent son prêt. Il exige que votre part ne descende jamais sous un certain pourcentage de leur valeur, par exemple 30 %. C'est la **marge de maintien** (*maintenance margin*). À quel cours cette limite est-elle atteinte ?
+
+Il a prêté 20 euros par action. Si le cours est P, votre part est P − 20. On cherche P tel que cette part fasse 30 % de P :
+
+$$ \frac{P - 20}{P} = 0{,}30 \quad\Rightarrow\quad P = \frac{20}{1 - 0{,}30} $$
+
+Cela donne **28,57 euros**. En dessous, le courtier vous demande de verser de l'argent : c'est l'**appel de marge** (*margin call*). Si vous ne pouvez pas, il vend vos actions, souvent au pire moment.
+
+::: remember
+Cours de l'appel de marge = somme empruntée par action ÷ (1 − marge de maintien).
+:::
+
+### Combien de temps faut-il pour acheter, ou pour sortir ?
+
+Revenons au fonds qui veut 2 millions d'euros d'actions Merisier. À 24 euros, cela fait 83 333 actions. Y en a-t-il assez à vendre ?
+
+Merisier a 10 millions d'**actions en circulation** (*shares outstanding*), c'est-à-dire émises et non rachetées par elle. Les sœurs en gardent 3,5 millions, qu'elles ne vendront pas. Il reste un **flottant** de 6,5 millions. Mais ce qui compte vraiment, c'est ce qui s'échange chaque jour. Sur les cinq derniers jours : 18 000, 22 000, 15 000, 30 000 et 25 000 actions. La moyenne est de **22 000** : c'est le **volume quotidien moyen** (*average daily volume*, ADV).
+
+S'il achetait tout en un jour, il ferait exploser le prix. Il se fixe donc une limite : pas plus de 20 % du volume, soit 4 400 actions par jour. Il lui faudra 83 333 ÷ 4 400 = **19 jours de Bourse**. Presque un mois.
+
+::: remember
+Nombre de jours = quantité ÷ (volume quotidien moyen × part maximale). Le même calcul vaut pour la **sortie**. Si une mauvaise nouvelle survient, il faudra près d'un mois pour vendre, et peut-être plus, car les acheteurs disparaissent quand on a le plus besoin d'eux. C'est un vrai risque, même pour une excellente entreprise.
+:::
+
+### Suivre des familles d'actions : les indices
+
+Au chapitre 6, nous avons appris à construire un indice. Il en existe pour tous les besoins. Un indice **de marché** (*broad market*) couvre plus de 90 % de la valeur des actions d'un pays. D'autres réunissent plusieurs pays, ou un seul **secteur**.
+
+Les indices **de style** regroupent des actions qui se ressemblent aux yeux des investisseurs : petites ou grandes entreprises, actions de **croissance** (*growth*), chères parce que l'on attend beaucoup d'elles, ou actions **décotées** (*value*), bon marché par rapport à leurs bénéfices ou à leur bilan. Ces derniers changent souvent de composition : une action décotée dont le cours double n'est plus décotée, et doit quitter l'indice.
 
 ### À l'examen
 
@@ -120,9 +123,10 @@ Les indices de style changent souvent de membres : une action *value* qui monte 
 :::
 
 ::: summary
-- Primaire : IPO, complémentaire, droits de souscription, placement privé. Garantie : la banque porte le risque.
-- Secondaire : bourse, hors bourse (*dark pool*), gré à gré.
-- Levier = 1 ÷ marge initiale. Prix d'appel = emprunt par action ÷ (1 − marge de maintien).
-- Flottant = en circulation − blocs. Jours pour liquider = position ÷ (ADV × part).
-- Indices de style : forte rotation.
+- Marché **primaire** : introduction, émission complémentaire, droits de souscription, placement privé, émission préenregistrée. Émission **garantie** : la banque porte le risque. **Au mieux** : l'entreprise.
+- Marché **secondaire** : Bourse, *dark pool* (ordres cachés), gré à gré (négociants).
+- Ordre stop : se déclenche à un seuil, s'exécute au prix du moment.
+- Levier = 1 ÷ marge initiale. Appel de marge à : emprunt par action ÷ (1 − marge de maintien).
+- Jours pour vendre = quantité ÷ (volume moyen × part maximale).
+- Indices de style : composition instable.
 :::

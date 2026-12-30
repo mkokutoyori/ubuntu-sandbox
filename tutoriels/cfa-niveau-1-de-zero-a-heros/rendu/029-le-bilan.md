@@ -37,7 +37,7 @@ Il n'y en a pas. Le bilan additionne surtout ce que les choses ont **coûté**. 
 
 Deux rapports donnent une première idée. Le premier compare les emprunts aux capitaux propres : 80 ÷ 69 = **1,16** (*debt-to-equity*). Pour 1 euro apporté par les propriétaires, les prêteurs en ont apporté 1,16.
 
-Le second compare tous les actifs aux capitaux propres : 170 ÷ 69 = **2,46**. C'est le **levier financier** (*financial leverage*). On se souvient du chapitre 2, où acheter avec de l'argent emprunté amplifiait les gains et les pertes : c'est la même idée. Un prêteur commencera à regarder Merisier de près.
+Le second compare tous les actifs aux capitaux propres : 170 ÷ 69 = **2,46**. C'est le **levier financier** (*financial leverage*). On se souvient du chapitre 4, où acheter avec de l'argent emprunté amplifiait les gains et les pertes : c'est la même idée. Un prêteur commencera à regarder Merisier de près.
 
 On peut aussi exprimer chaque ligne en pourcentage du **total des actifs**, comme on l'avait fait avec les ventes pour le compte de résultat.
 
