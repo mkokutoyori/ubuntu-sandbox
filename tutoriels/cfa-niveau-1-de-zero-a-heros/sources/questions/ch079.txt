@@ -6,7 +6,7 @@ Quel mode de rémunération du gérant protège le mieux les investisseurs ?
 
 # L1
 Un fonds gagne 30 sur 200. Le seuil dur est de 10 %, la commission de performance de 20 %. Combien touche le gérant ?
-+ 2 | 20 % × (30 − 20).
++ 2 | Avec un seuil dur, la commission porte seulement sur le gain qui dépasse 10 % de 200 : 20 % × (30 − 20).
 - 6 | On a pris 20 % de tout le gain, comme avec un seuil souple.
 - 4 | On a pris 20 % du seuil au lieu de l'excédent.
 

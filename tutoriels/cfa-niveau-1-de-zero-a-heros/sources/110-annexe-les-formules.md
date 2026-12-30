@@ -1,6 +1,26 @@
 ## Annexe A : les formules, et deux jeux de normes
 
-L'examen ne fournit **aucun** formulaire. Recopiez cette annexe à la main une fois par semaine. Au bout de six, elle sera inutile, et c'est le but.
+Le jour de l'examen, vous n'aurez aucun formulaire. Il faut donc connaître les formules du programme, et cette annexe les réunit dans l'ordre des chapitres.
+
+Ne l'apprenez pas par cœur avant d'avoir lu les chapitres : une formule que l'on ne comprend pas s'oublie en quelques jours. Quand une partie est terminée, cachez la colonne de droite, écrivez chaque formule de mémoire, puis comparez. Si l'une d'elles ne vous dit plus rien, retournez au chapitre qui l'explique. L'annexe D vous aidera à le retrouver.
+
+Les mêmes lettres reviennent partout. Voici leur sens.
+
+| Lettre | Ce qu'elle désigne |
+|:---:|---|
+| r, y | un taux de rendement ou d'intérêt ; r~f~ est le taux sans risque, r~m~ ou R~m~ le rendement du marché |
+| t, T, n | un temps ou un nombre de périodes ; dans (1 − t), t est le taux d'impôt |
+| Σ | la somme de tous les termes |
+| σ, s | l'écart type d'une population, ou d'un échantillon |
+| μ, μ~0~ | une moyenne, ou la valeur supposée par l'hypothèse nulle |
+| ρ | une corrélation |
+| w | un poids, c'est-à-dire la part d'un placement dans l'ensemble |
+| Δ | une variation |
+| P, V | un prix, une valeur ; l'indice 0 désigne aujourd'hui, 1 la période suivante |
+| D | un dividende, une dette ou une duration, selon le sujet |
+| g | un taux de croissance |
+| S, X, F | le prix du sous-jacent, le prix d'exercice, le prix à terme |
+| c, p | le prix d'un *call*, le prix d'un *put* |
 
 ### Méthodes quantitatives
 
@@ -136,7 +156,7 @@ L'examen ne fournit **aucun** formulaire. Recopiez cette annexe à la main une f
 
 ### IFRS contre US GAAP
 
-Les différences tombent souvent, parce qu'elles font de très bonnes questions.
+Ces deux systèmes comptables ont été présentés au chapitre 26. L'examen demande souvent ce qui change quand on passe de l'un à l'autre. Le tableau réunit les différences expliquées dans la partie sur les états financiers.
 
 | Sujet | IFRS | US GAAP |
 |-------|------|---------|

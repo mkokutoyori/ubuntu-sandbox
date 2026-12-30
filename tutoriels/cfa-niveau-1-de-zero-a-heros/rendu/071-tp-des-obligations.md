@@ -1,6 +1,8 @@
-## TP : le bureau de Salomé
+## TP : les obligations
 
-**Vingt questions**, **30 minutes**. Gardez la calculatrice à portée de main : presque la moitié en demande. Avant chaque calcul, estimez le **signe** et l'**ordre de grandeur**. Un taux monte ? Le prix descend. Dix ans de duration ? Dix pour cent par point.
+Voici **vingt questions**, à faire en **30 minutes**. Gardez la calculatrice à portée de main : presque la moitié des questions en demandent une.
+
+Un conseil avant de calculer : estimez d'abord le résultat. Si le taux monte, le prix doit baisser. Si la duration est de 10 et que le taux bouge de 1 point, le prix doit bouger d'environ 10 %. Cette estimation d'une seconde évite la plupart des erreurs de signe et de virgule.
 
 ::: exam-question
 **Question 1.** Quel document décrit les droits des porteurs et les promesses de l'emprunteur ?
@@ -193,7 +195,7 @@
 :::
 
 ::: exam-answer
-**Question 5, réponse A** *(O5)*. N = 12, I/Y = 3, PMT = 2,5, FV = 100.
+**Question 5, réponse A** *(O5)*. Avec deux coupons par an, on double le nombre de périodes et on divise les taux par deux : N = 12, I/Y = 3, PMT = 2,5, FV = 100, puis PV.
 
 **B** : On a inversé coupon et rendement.\
 **C** : On a compté des coupons annuels.
@@ -207,42 +209,42 @@
 :::
 
 ::: exam-answer
-**Question 7, réponse C** *(O6)*. 5 ÷ 92.
+**Question 7, réponse C** *(O6)*. Le rendement courant compare seulement le coupon annuel au prix payé : 5 ÷ 92.
 
 **A** : On a ajouté la décote de 8 au coupon.\
 **B** : C'est le taux du coupon.
 :::
 
 ::: exam-answer
-**Question 8, réponse A** *(O6)*. (0,80 ÷ 99,20) × 365 ÷ 60.
+**Question 8, réponse A** *(O6)*. Le gain est de 0,80 pour 99,20 investis pendant 60 jours. On l'étend à 365 jours, sans composer : (0,80 ÷ 99,20) × 365 ÷ 60.
 
 **B** : C'est le taux d'escompte sur 360 jours.\
 **C** : C'est le gain sur 60 jours, sans annualisation.
 :::
 
 ::: exam-answer
-**Question 9, réponse B** *(O7)*. 5,8 − 3,9.
+**Question 9, réponse B** *(O7)*. Le G-spread compare à l'obligation d'État de même durée : 5,8 − 3,9 = 1,9 point.
 
 **A** : C'est l'I-spread, mesuré contre le swap.\
 **C** : C'est l'écart entre le swap et l'État.
 :::
 
 ::: exam-answer
-**Question 10, réponse A** *(O8)*. 1,036² ÷ 1,03 − 1.
+**Question 10, réponse A** *(O8)*. Placer deux ans à 3,6 % doit donner autant que placer un an à 3,0 % puis un an au taux cherché : 1,036² ÷ 1,03 − 1.
 
 **B** : La moyenne des deux taux n'est pas le taux du second placement.\
 **C** : C'est le taux moyen sur deux ans.
 :::
 
 ::: exam-answer
-**Question 11, réponse A** *(O9)*. 7,35 ÷ 1,05 = 7,00 ; × 0,40.
+**Question 11, réponse A** *(O9)*. On passe d'abord à la duration modifiée, 7,35 ÷ 1,05 = 7,00. On la multiplie ensuite par la hausse : 7,00 × 0,40 %.
 
 **B** : On a utilisé la duration de Macaulay au lieu de la duration modifiée.\
 **C** : C'est l'effet d'une hausse de 1 %.
 :::
 
 ::: exam-answer
-**Question 12, réponse A** *(O9)*. 0,6 × 3 + 0,4 × 9.
+**Question 12, réponse A** *(O9)*. La duration d'un portefeuille est la moyenne pondérée des durations : 0,6 × 3 + 0,4 × 9.
 
 **B** : On a pris la moyenne simple.\
 **C** : On a inversé les poids.
@@ -256,14 +258,14 @@
 :::
 
 ::: exam-answer
-**Question 14, réponse C** *(O10)*. 4 % × 45 %.
+**Question 14, réponse C** *(O10)*. On perd ce qui n'est pas récupéré, soit 45 %, dans 4 % des cas : 4 % × 45 % = 1,80 %. La marge de 1,50 % ne suffit pas.
 
 **A** : On a multiplié par le recouvrement, et une perte supérieure à la marge ne serait pas compensée.\
 **B** : La perte se calcule en multipliant, pas en soustrayant.
 :::
 
 ::: exam-answer
-**Question 15, réponse A** *(O10)*. Les défauts attendus augmentent.
+**Question 15, réponse A** *(O10)*. Les investisseurs attendent plus de défauts et demandent donc plus de rendement, surtout aux emprunteurs fragiles.
 
 **B** : C'est le signe d'une phase d'expansion.\
 **C** : Les titres d'État servent au contraire de référence.
@@ -291,23 +293,25 @@
 :::
 
 ::: exam-answer
-**Question 19, réponse B** *(O13)*. 1 − 0,99¹².
+**Question 19, réponse B** *(O13)*. Si 1 % rembourse chaque mois, il reste 0,99¹² du capital au bout d'un an. On a donc remboursé 1 − 0,99¹².
 
 **A** : On a multiplié par 12 sans tenir compte de la baisse du capital restant.\
 **C** : On a composé une hausse au lieu d'une diminution.
 :::
 
 ::: exam-answer
-**Question 20, réponse B** *(O13)*. Elle encaisse son capital plus tôt.
+**Question 20, réponse B** *(O13)*. Elle ne reçoit que du capital, acheté bien en dessous de sa valeur. Plus il revient vite, plus son rendement est élevé.
 
 **A** : Les crédits remboursés ne versent plus d'intérêts.\
 **C** : Il est remboursé à 100 plus vite, ce qui fait perdre la prime payée.
 :::
 
-### Combien ?
+### Que faire de votre score ?
 
 | Score | Ce que cela veut dire |
 |:-----:|-----------------------|
-| 16 à 20 | Salomé vous laisse les clés du bureau. |
-| 12 à 15 | Bien. Refaites les tables des chapitres 63 et 65 sans regarder. |
-| 0 à 11 | Reprenez le chapitre 61 lentement. Tout le reste en découle. |
+| 16 à 20 | Très bien. Vous pouvez continuer. |
+| 12 à 15 | C'est solide. Refaites les tableaux des chapitres 63 et 64 sans regarder. |
+| 0 à 11 | Reprenez lentement le chapitre 61. Tout le reste en découle. |
+
+Actions et obligations ont un point commun : on paie aujourd'hui pour les posséder. La partie suivante présente des contrats qui n'obligent à rien acheter, et dont la valeur dépend pourtant du prix d'autre chose.

@@ -18,6 +18,6 @@ L'année qui **suit** une grosse dépréciation, toutes choses égales par aille
 
 # C7
 La valeur brute des machines est de 600, l'amortissement cumulé de 360, la charge annuelle de 60. Quelle est la durée de vie restante moyenne ?
-+ 4 ans | (600 − 360) ÷ 60.
++ 4 ans | On divise la valeur qui reste à amortir par l'amortissement d'une année : (600 − 360) ÷ 60.
 - 6 ans | C'est l'âge moyen : 360 ÷ 60.
 - 10 ans | C'est la durée totale : 600 ÷ 60.

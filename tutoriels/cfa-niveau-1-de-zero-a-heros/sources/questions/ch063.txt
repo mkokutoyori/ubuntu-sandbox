@@ -1,12 +1,12 @@
 # O8
 Les taux au comptant à 1 et 2 ans sont de 3 % et 4 %. Quel est le prix d'une obligation de 2 ans au coupon annuel de 6 % ?
-+ {{= 6/1.03+106/1.04**2 ; 3}} | 6 ÷ 1,03 + 106 ÷ 1,04².
++ {{= 6/1.03+106/1.04**2 ; 3}} | Chaque flux est actualisé au taux de sa propre date : 6 ÷ 1,03 + 106 ÷ 1,04².
 - {{= 6/1.04+106/1.04**2 ; 3}} | On a actualisé les deux flux au taux de 2 ans.
 - {{= 106/1.04**2 ; 3}} | On a oublié le premier coupon.
 
 # O8
 Le taux au comptant est de 4 % à 3 ans et de 5 % à 5 ans. Quel est le taux à terme 3y2y ?
-+ {{= (sqrt(1.05**5/1.04**3)-1)*100 ; 2}} % | (1,05⁵ ÷ 1,04³)^1/2^ − 1.
++ {{= (sqrt(1.05**5/1.04**3)-1)*100 ; 2}} % | On compare un placement de cinq ans à un placement de trois ans, puis on ramène l'écart à une année : (1,05⁵ ÷ 1,04³)^1/2^ − 1.
 - {{= (1.05**5/1.04**3-1)*100 ; 2}} % | C'est le rendement de deux ans : il faut l'annualiser.
 - {{= 5.5 ; 2}} % | Une moyenne simple ne respecte pas l'égalité des deux stratégies.
 

@@ -1,6 +1,6 @@
 # A10
 Les ventes d'une entreprise baissent de 5 %, et son EBIT de 20 %. Quel est son degré de levier opérationnel ?
-+ 4,0 | 20 ÷ 5 : une forte part de coûts fixes.
++ 4,0 | On divise la variation de l'EBIT par celle des ventes : 20 ÷ 5. Un tel levier révèle beaucoup de coûts fixes.
 - 0,25 | Le rapport est inversé.
 - 15,0 | On a soustrait au lieu de diviser.
 

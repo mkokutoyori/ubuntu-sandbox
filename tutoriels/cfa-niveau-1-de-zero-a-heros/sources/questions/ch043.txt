@@ -1,6 +1,6 @@
 # F5
 Un projet coûte 500 et rapporte 150, 200 et 280. Le coût du capital est de 10 %. Quelle est sa NPV ?
-+ {{= npv(0.1,[-500,150,200,280]) ; 1}} | −500 + 150 ÷ 1,10 + 200 ÷ 1,10² + 280 ÷ 1,10³.
++ {{= npv(0.1,[-500,150,200,280]) ; 1}} | On actualise chaque flux selon sa date, puis on retire la dépense : −500 + 150 ÷ 1,10 + 200 ÷ 1,10² + 280 ÷ 1,10³.
 - {{= 130 ; 1}} | C'est la somme des flux, sans actualisation.
 - {{= npv(0.1,[0,-500,150,200,280]) ; 1}} | La dépense initiale a lieu aujourd'hui : on ne l'actualise pas.
 

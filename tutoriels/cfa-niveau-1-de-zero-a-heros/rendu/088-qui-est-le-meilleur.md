@@ -1,63 +1,73 @@
-## Qui est le meilleur ?
+## Comparer deux gérants
 
-Fin d'année. Octave a fait 12 %. Salomé, 7 %. Octave commande déjà le champagne. Nadia lève un doigt : « Avec quel risque ? »
+Fin d'année. Le fonds A a gagné 12 %. Le fonds B a gagné 7 %. Le marché a fait 8 %. Le gérant du fonds A demande une prime. La mérite-t-il ?
+
+Nadia pose la question que vous poseriez maintenant, vous aussi : avec quel risque ?
 
 | | Rendement | Écart type | Bêta |
 |---|:---:|:---:|:---:|
-| **Octave** | 12 % | 24 % | 1,5 |
-| **Salomé** | 7 % | 9 % | 0,6 |
+| **Fonds A** | 12 % | 24 % | 1,5 |
+| **Fonds B** | 7 % | 9 % | 0,6 |
 | **Marché** | 8 % | 14 % | 1,0 |
-| Sans risque | 3 % | 0 | 0 |
+| Sans risque | 3 % | 0 % | 0 |
 
-### Quatre arbitres
+Le fonds A a pris beaucoup plus de risques. Il faut donc une mesure qui en tienne compte. Il en existe quatre, et elles ne désigneront pas toutes le même gagnant.
 
-**1. Sharpe** : rendement excédentaire par unité de risque **total**.
+### Le ratio de Sharpe
+
+Vous le connaissez. On prend ce que le fonds a gagné **de plus** que le placement sans risque, et l'on divise par son risque total.
 
 $$ S = \frac{R_p - R_f}{\sigma_p} $$
 
-Octave 0,375. Salomé **0,444**. Marché 0,357.
+- Fonds A : (12 − 3) ÷ 24 = 0,375.
+- Fonds B : (7 − 3) ÷ 9 = **0,444**.
+- Marché : (8 − 3) ÷ 14 = 0,357.
 
-Lisez-le comme un prix au kilo : pour chaque point de risque supporté, Salomé a obtenu 0,44 point de rendement, Octave 0,38 seulement. Il a gagné plus parce qu'il a **pris** beaucoup plus, pas parce qu'il a mieux acheté.
+Pour chaque point de risque, B a rapporté 0,44 point et A seulement 0,38. A a gagné plus parce qu'il a **pris** plus de risque, pas parce qu'il l'a mieux employé.
 
-Limite : il ne veut rien dire en lui-même (0,44, c'est bien ?), et il devient absurde quand le rendement excédentaire est négatif : plus de risque l'« améliore ».
+Ce ratio a deux défauts. D'abord, 0,44 ne parle à personne. Est-ce beaucoup ? Ensuite, il devient trompeur quand le fonds a fait moins bien que le placement sans risque : dans ce cas, plus il est risqué, plus le ratio paraît bon.
 
-**2. M²** (Modigliani et Modigliani) : le même classement, mais en **pour cent**. Si l'on ramenait le portefeuille au **même risque** que le marché, combien rapporterait-il ?
+### M² : le même classement, en pour cent
+
+Pour comparer équitablement, imaginons que l'on ramène chaque fonds au **même risque** que le marché, 14 %.
+
+*Le fonds B est trop calme* : 9 %. On emprunte à 3 % pour en acheter davantage, 14 ÷ 9 = 1,556 fois plus. Le rendement devient 1,556 × 7 − 0,556 × 3 = **9,22 %**.
+
+*Le fonds A est trop agité* : 24 %. On n'en garde que 14 ÷ 24 = 58 %, et l'on place le reste à 3 %. Le rendement devient **8,25 %**.
+
+À risque égal, B rapporte donc 9,22 %, A 8,25 %, et le marché 8 %. Cette fois, tout le monde comprend. La mesure s'appelle **M²** (« M-carré »), d'après ses auteurs, Franco et Leah Modigliani. On la calcule directement :
 
 $$ M^2 = S_p \times \sigma_m + R_f $$
 
-Octave : 0,375 × 14 + 3 = **8,25 %**. Salomé : 0,444 × 14 + 3 = **9,22 %**. Contre 8 % pour le marché. L'écart (*M² alpha*) vaut 0,25 et 1,22 point.
+Le classement est toujours le même que celui de Sharpe.
 
-L'opération n'a rien d'abstrait. Salomé a un risque de 9, le marché de 14. Elle multiplie donc son portefeuille par 14 ÷ 9 = 1,56, en empruntant à 3 % les 56 % qui manquent. Rendement : 1,556 × 7 − 0,556 × 3 = 9,22 %. Octave fait l'inverse : il ne garde que 14 ÷ 24 = 58 % de son portefeuille, et laisse le reste à 3 %. À risque égal, on peut enfin comparer les rendements.
+### Treynor : ne compter que le risque récompensé
 
-**3. Treynor** : rendement excédentaire par unité de risque **systématique**.
+Supposons que le fonds A ne soit qu'une petite partie d'un grand portefeuille. Une bonne part de son risque disparaîtra alors par diversification. Il ne serait pas juste de la lui reprocher. On divise donc par le **bêta** au lieu de l'écart type. C'est le **ratio de Treynor** :
 
 $$ T = \frac{R_p - R_f}{\beta_p} $$
 
-Octave 6,00. Salomé **6,67**. Marché 5,00.
+- Fonds A : 9 ÷ 1,5 = 6,00.
+- Fonds B : 4 ÷ 0,6 = **6,67**.
+- Marché : 5 ÷ 1 = 5,00.
 
-**4. Alpha de Jensen** : combien au-dessus de ce que **méritait** son bêta ?
+Les deux font mieux que le marché, et B reste devant.
+
+### L'alpha de Jensen : combien au-dessus de la droite ?
+
+La dernière mesure utilise la SML du chapitre précédent. Compte tenu de son bêta, quel rendement le fonds **devait-il** donner ? Et combien a-t-il donné en plus ? Cette différence est l'**alpha de Jensen** :
 
 $$ \alpha_p = R_p - [R_f + \beta_p (R_m - R_f)] $$
 
-Octave : 12 − (3 + 7,5) = **1,50 %**. Salomé : 7 − (3 + 3) = **1,00 %**.
+- Fonds A : on attendait 3 + 1,5 × 5 = 10,5. Il a fait 12. Alpha : **1,5 %**.
+- Fonds B : on attendait 3 + 0,6 × 5 = 6. Il a fait 7. Alpha : **1,0 %**.
 
-### Et le gagnant est…
+Cette fois, c'est A qui gagne ! Pourquoi ? Parce que l'alpha dépend de la taille du pari. Si B empruntait pour doubler son portefeuille, son alpha doublerait, sans que son gérant soit devenu meilleur. Rapporté au bêta, B a produit 1 ÷ 0,6 = 1,67 par unité de risque et A 1,5 ÷ 1,5 = 1.
 
-Sharpe, M², Treynor : **Salomé**. Jensen : **Octave**. L'arbitre dépend de la question.
-
-::: remember
-**Le portefeuille est toute la fortune du client ?** Le risque total compte : **Sharpe, M²**.
-**Il n'est qu'un morceau d'un ensemble bien diversifié ?** Seul le systématique compte : **Treynor, alpha**.
-:::
-
-L'alpha de Jensen a une unité agréable, mais il ignore le levier : doublez le portefeuille à crédit, l'alpha double. Treynor, non. C'est le cas ici : l'alpha d'Octave est de 1,5 pour un bêta de 1,5, soit 1 par unité de bêta ; celui de Salomé est de 1 pour 0,6, soit 1,67. Par unité de risque systématique, elle fait mieux.
-
-Octave est mauvais perdant : « Mon Treynor bat celui du marché, et mon Sharpe à peine ! » Exact, et la différence a un nom : le risque **spécifique**, celui qui n'est pas payé. Avec un bêta de 1,5, le marché n'explique que 1,5 × 14 = 21 de ses 24 points de risque. S'il gardait les mêmes idées, mais réparties sur cinquante titres au lieu de douze, il s'approcherait de ces 21 points, et son Sharpe monterait à 9 ÷ 21 = 0,43. Mieux, mais encore un peu derrière Salomé. Il soupire, et note l'idée.
-
-### Sept lignes
+Le programme rassemble les résultats.
 
 ```python
-fonds = {"Octave": (12, 24, 1.5), "Salomé": (7, 9, 0.6), "Marché": (8, 14, 1.0)}
+fonds = {"Fonds A": (12, 24, 1.5), "Fonds B": (7, 9, 0.6), "Marché": (8, 14, 1.0)}
 rf, rm, sm = 3, 8, 14
 print("            Sharpe     M²   Treynor   alpha")
 for nom, (r, s, b) in fonds.items():
@@ -67,16 +77,27 @@ for nom, (r, s, b) in fonds.items():
 
 ```text
             Sharpe     M²   Treynor   alpha
-Octave       0.375   8.25      6.00    1.50
-Salomé       0.444   9.22      6.67    1.00
+Fonds A      0.375   8.25      6.00    1.50
+Fonds B      0.444   9.22      6.67    1.00
 Marché       0.357   8.00      5.00    0.00
 ```
 
-### Ce que les ratios ne voient pas
+### Quelle mesure choisir ?
 
-- Ils regardent le **passé**.
-- Ils supposent que l'écart type dit tout. Un vendeur d'options gagne un peu chaque mois, puis perd tout : son Sharpe est magnifique jusqu'à la veille.
-- Un an ne prouve rien. Pour qu'un alpha de 1 % se distingue du hasard, il faut souvent **des décennies** (chapitre 12).
+Posez-vous une question : ce fonds représente-t-il **toute** la fortune du client ?
+
+- **Oui.** Le client supporte tout le risque du fonds. On utilise le risque **total** : Sharpe ou M².
+- **Non**, il n'est qu'une partie d'un ensemble bien diversifié. Seul le risque **systématique** compte : Treynor ou alpha.
+
+### Ce que ces mesures ne disent pas
+
+Elles regardent le **passé**. Rien n'assure que le gérant recommencera.
+
+Elles supposent que l'écart type décrit bien le risque. Un fonds qui vend des options encaisse une petite prime chaque mois et perd énormément une fois tous les dix ans. Son ratio de Sharpe est magnifique, jusqu'à ce jour-là.
+
+Enfin, une seule année ne prouve rien. Pour distinguer un alpha de 1 % de la simple chance, il faut souvent des dizaines d'années de données (chapitre 12).
+
+Nadia n'accordera donc pas la prime cette année. Elle demandera d'abord dix ans de résultats.
 
 ### À l'examen
 
@@ -105,14 +126,14 @@ Marché       0.357   8.00      5.00    0.00
 :::
 
 ::: exam-answer
-**Question 1, réponse C** *(P3)*. (14 − 4) ÷ 20 × 16 + 4.
+**Question 1, réponse C** *(P3)*. On ramène le fonds au risque du marché : (14 − 4) ÷ 20 donne 0,5 par unité de risque, puis 0,5 × 16 + 4.
 
 **A** : On a inversé les deux écarts types.\
 **B** : On a oublié d'ajouter le taux sans risque.
 :::
 
 ::: exam-answer
-**Question 2, réponse A** *(P3)*. 9 − (2 + 0,8 × 8).
+**Question 2, réponse A** *(P3)*. Le CAPM exigeait 2 + 0,8 × (10 − 2) = 8,4 %. L'alpha est la différence avec les 9 % obtenus.
 
 **B** : C'est le rendement excédentaire, sans retirer la part due au bêta.\
 **C** : On a comparé au marché sans tenir compte du bêta.
@@ -125,10 +146,12 @@ Marché       0.357   8.00      5.00    0.00
 **C** : Il suppose que le risque spécifique est diversifié ailleurs.
 :::
 
+Nous savons mesurer le travail d'un gérant. Mais en quoi consiste ce travail, et pour qui l'accomplit-il ?
+
 ::: summary
-- **Sharpe** = (R~p~ − R~f~) ÷ σ. **Treynor** = (R~p~ − R~f~) ÷ β.
-- **M²** = Sharpe × σ~m~ + R~f~ : même classement que Sharpe, en %.
-- **Alpha de Jensen** = R~p~ − CAPM.
-- Portefeuille unique : Sharpe, M². Morceau d'un tout diversifié : Treynor, alpha.
-- σ : risque total. β : risque systématique.
+- **Sharpe** = (R~p~ − R~f~) ÷ σ~p~. **M²** = Sharpe × σ~m~ + R~f~ : même classement, en pour cent.
+- **Treynor** = (R~p~ − R~f~) ÷ β~p~. **Alpha de Jensen** = R~p~ − [R~f~ + β~p~(R~m~ − R~f~)].
+- Le fonds est toute la fortune : risque total, Sharpe et M². Une partie d'un ensemble diversifié : Treynor et alpha.
+- L'alpha augmente avec le levier ; Treynor non.
+- Ces mesures portent sur le passé, et un an ne prouve rien.
 :::

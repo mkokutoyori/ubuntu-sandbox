@@ -1,8 +1,8 @@
-## TP : le journal du matin
+## TP : s'entraîner sur l'économie
 
-Un bon exercice pour cette partie se fait sans livre. Ouvrez un journal économique, prenez **un** titre, et déroulez la chaîne : si ceci, alors cela, donc Merisier… Faites-le chaque matin pendant une semaine.
+L'économie se retient mal sous forme de liste. Elle se retient bien sous forme d'histoires où une chose en entraîne une autre. Voici un exercice qui vaut toutes les fiches : prenez un titre dans un journal économique, par exemple « La banque centrale relève ses taux », et racontez la suite à voix haute. Les taux montent, donc le crédit coûte plus cher, donc les ménages achètent moins de vélos, donc le bénéfice de Merisier baisse. Faites-le chaque matin pendant une semaine.
 
-En attendant, **douze questions**, en **18 minutes**.
+En attendant, voici **douze questions**, à faire en **18 minutes**. Les règles sont celles du premier TP : une vraie calculatrice, pas plus de deux minutes de blocage, et aucune correction avant la fin.
 
 ::: exam-question
 **Question 1.** Une entreprise a des coûts fixes de 90 000 euros, vend son produit 80 euros et supporte un coût variable unitaire de 50 euros. Quel est son seuil de rentabilité ?
@@ -103,7 +103,7 @@ En attendant, **douze questions**, en **18 minutes**.
 ### Correction
 
 ::: exam-answer
-**Question 1, réponse A** *(M1)*. 90 000 ÷ (80 − 50).
+**Question 1, réponse A** *(M1)*. Chaque unité vendue laisse 80 − 50 = 30 euros pour payer les coûts fixes : 90 000 ÷ 30.
 
 **B** : On a divisé par le prix, sans retirer le coût variable.\
 **C** : On a divisé par le coût variable.
@@ -124,7 +124,7 @@ En attendant, **douze questions**, en **18 minutes**.
 :::
 
 ::: exam-answer
-**Question 4, réponse B** *(M2)*. Il évolue avec l'activité elle-même.
+**Question 4, réponse B** *(M2)*. Quand l'activité augmente, les revenus augmentent au même moment. Cette série n'annonce rien, elle accompagne.
 
 **A** : Elles précèdent la production : l'indicateur est avancé.\
 **C** : Il réagit après l'activité : l'indicateur est retardé.
@@ -173,7 +173,7 @@ En attendant, **douze questions**, en **18 minutes**.
 :::
 
 ::: exam-answer
-**Question 11, réponse B** *(M7)*. X − M = (S − I) + (T − G) : −40 = 0 + 200 − G.
+**Question 11, réponse B** *(M7)*. On utilise l'égalité X − M = (S − I) + (T − G). Le secteur privé est à l'équilibre, donc −40 = 0 + 200 − G.
 
 **A** : Un budget équilibré donnerait ici un commerce équilibré.\
 **C** : Le signe est inversé : ce serait le cas d'un excédent commercial de 40.
@@ -186,10 +186,12 @@ En attendant, **douze questions**, en **18 minutes**.
 **B** : La livre aurait alors une prime à terme.
 :::
 
-### Combien ?
+### Que faire de votre score ?
 
 | Score | Ce que cela veut dire |
 |:-----:|-----------------------|
-| 10 à 12 | Vous pouvez commenter le journal télévisé. |
-| 7 à 9 | Solide. Revoyez surtout les changes. |
-| 0 à 6 | Redessinez les chaînes de causes des chapitres 20 et 21, à la main. |
+| 10 à 12 | Vous pouvez expliquer l'actualité économique à un ami. Continuez. |
+| 7 à 9 | C'est solide. Refaites les calculs du chapitre 24. |
+| 0 à 6 | Relisez les chapitres 20 et 21, et refaites de mémoire les enchaînements de causes. |
+
+Vous connaissez maintenant l'environnement dans lequel vit une entreprise. La partie suivante ouvre ses comptes.

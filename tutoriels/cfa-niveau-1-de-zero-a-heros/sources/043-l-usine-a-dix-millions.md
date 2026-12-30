@@ -1,45 +1,55 @@
-## L'usine à dix millions
+## Faut-il construire l'usine ? Choisir un investissement
 
-Voici le dossier. Une usine de vélos cargos : 10 millions d'euros aujourd'hui, puis des flux après impôt de 2,0, 3,0, 3,5, 3,5 et 3,0 pendant cinq ans. Coût du capital : 9 %. On y va ?
+Le dossier tient sur une page. L'usine de vélos cargos coûte 10 millions d'euros, à payer aujourd'hui. Elle devrait rapporter, impôts déduits, 2 millions la première année, puis 3,0, 3,5, 3,5 et 3,0 millions. Ensuite, le modèle sera dépassé. Total : 15 millions. On dépense 10, on reçoit 15. Faut-il signer ?
 
-### Quatre raisons d'investir
+Vous savez depuis le chapitre 5 que l'on ne peut pas additionner ainsi des sommes reçues à des dates différentes. Vous avez donc déjà l'essentiel de la réponse. Il reste à en faire une règle de décision, à comprendre ses limites et à apprendre ce qu'il faut compter ou non dans le calcul.
 
-- **Continuer** (*going concern*) : remplacer une machine usée. Peu risqué.
-- **Obéir** (*regulatory, compliance*) : mettre une cheminée aux normes. Souvent rentable en rien, obligatoire quand même.
-- **Grandir** (*expansion*) : l'usine cargo. Plus incertain.
-- **Explorer** (*new lines of business*) : un pari hors du métier.
+### La valeur actuelle nette
 
-### Créer de la valeur : la VAN
+Ceux qui financent l'usine attendent 9 % par an, compte tenu du risque. (Nous verrons au chapitre suivant d'où vient ce taux.) Ramenons chaque somme à aujourd'hui en la divisant par 1,09 autant de fois qu'il y a d'années à attendre.
 
-La **valeur actuelle nette** (*net present value*, NPV) : la somme de tous les flux, ramenés à aujourd'hui.
+{{let uf = [-10,2,3,3.5,3.5,3]}}
+
+| Année | Somme | Valeur aujourd'hui |
+|:---:|:---:|:---:|
+| 0 | −10,0 | −10,00 |
+| 1 | 2,0 | {{= 2/1.09 ; 2}} |
+| 2 | 3,0 | {{= 3/1.09**2 ; 2}} |
+| 3 | 3,5 | {{= 3.5/1.09**3 ; 2}} |
+| 4 | 3,5 | {{= 3.5/1.09**4 ; 2}} |
+| 5 | 3,0 | {{= 3/1.09**5 ; 2}} |
+| **Total** | | **{{= npv(0.09,uf) ; 2}}** |
+
+Le total est la **valeur actuelle nette** du projet (*net present value*, NPV). La formule résume ce tableau :
 
 $$ NPV = \sum_{t=0}^{n} \frac{CF_t}{(1+r)^t} $$
 
-{{let uf = [-10,2,3,3.5,3.5,3]}}
-Avec la feuille `CF` : **{{= npv(0.09,uf) ; 2}} M€**. Positive. Cela veut dire : après avoir remboursé l'investissement **et** payé 9 % à ceux qui l'ont financé, il reste {{= npv(0.09,uf) ; 2}} million pour les actionnaires. Avec 10 millions d'actions, la valeur monte en théorie de {{= npv(0.09,uf)/10*100 ; 0}} centimes par action le jour de l'annonce.
+CF~t~ (*cash flow*) est la somme reçue ou payée l'année t, r est le taux exigé, n la dernière année. Avec votre calculatrice, la feuille `CF` donne le même résultat.
+
+Que veut dire ce {{= npv(0.09,uf) ; 2}} million ? Imaginez que l'usine rembourse les 10 millions et verse 9 % par an à ceux qui les ont apportés. Après tout cela, il reste encore l'équivalent de {{= npv(0.09,uf) ; 2}} million d'aujourd'hui. C'est ce dont les actionnaires s'enrichissent. Divisé par 10 millions d'actions, cela fait environ {{= npv(0.09,uf)/10*100 ; 0}} centimes par action.
 
 ::: remember
-NPV > 0 : on y va. NPV < 0 : on refuse. C'est la règle de référence, celle qui l'emporte en cas de conflit.
+NPV positive : on accepte. NPV négative : on refuse. C'est la règle de référence de toute la finance d'entreprise.
 :::
 
-### Le taux qui annule tout : le TRI
+### Le taux de rendement interne, et ses pièges
 
-Le **taux de rendement interne** (*internal rate of return*, IRR) est le taux pour lequel la NPV vaut zéro. `IRR` `CPT` : **{{= irr(uf)*100 ; 2}} %**. Supérieur à 9 : on y va aussi.
+Une autre façon de présenter les choses consiste à demander : quel taux l'usine rapporte-t-elle ? Nous avons vu au chapitre 5 que c'est le taux qui rend la valeur actuelle nette égale à zéro, le **taux de rendement interne** (IRR). La calculatrice donne **{{= irr(uf)*100 ; 2}} %**. C'est plus que les 9 % exigés. On accepte.
 
-Pour un projet classique (une dépense, puis des recettes), les deux règles sont toujours d'accord. Mais le TRI a trois défauts.
+Pour un projet ordinaire, une dépense au départ puis des recettes, les deux règles donnent toujours la même réponse. Beaucoup de dirigeants préfèrent même l'IRR, car un pourcentage se comprend tout de suite. Mais il peut induire en erreur dans trois cas.
 
-**1. Il se moque de la taille.** Deux projets, un seul possible (*mutually exclusive*) :
+**Quand il faut choisir entre deux projets.** Merisier n'a qu'un terrain. Elle peut y installer un petit atelier ou une grande usine, pas les deux. On dit que les projets sont **mutuellement exclusifs** (*mutually exclusive*).
 
 | | Aujourd'hui | Dans un an | IRR | NPV à 9 % |
 |---|:---:|:---:|:---:|:---:|
-| Petit | −1 | 1,4 | **40 %** | {{= npv(0.09,[-1,1.4]) ; 2}} |
-| Grand | −10 | 12 | 20 % | **{{= npv(0.09,[-10,12]) ; 2}}** |
+| Petit atelier | −1 | 1,4 | **40 %** | {{= npv(0.09,[-1,1.4]) ; 2}} |
+| Grande usine | −10 | 12 | 20 % | **{{= npv(0.09,[-10,12]) ; 2}}** |
 
-Le petit a le plus beau **taux** ; le grand rend plus **riche**. On choisit le grand. On ne paie pas ses salariés avec des pourcentages.
+L'atelier a le meilleur taux. L'usine rend plus riche : elle crée un million, contre 0,28. Que préférez-vous : gagner 40 % sur un euro, ou 20 % sur mille ? On choisit la **NPV** la plus élevée.
 
-**2. Il suppose que les flux se replacent au TRI.** 40 % l'an prochain aussi ? La NPV suppose un replacement au coût du capital, bien plus réaliste.
+**Quand on oublie ce que devient l'argent reçu.** L'IRR suppose que chaque somme encaissée est aussitôt replacée au même taux. Pour l'atelier, il faudrait retrouver un placement à 40 %. La NPV suppose un replacement au taux exigé, 9 %, ce qui est bien plus raisonnable.
 
-**3. Il peut y en avoir plusieurs, ou aucun**, quand les flux changent de signe plusieurs fois. Une mine qu'il faut dépolluer à la fin : −10, +25, −15,4.
+**Quand les flux changent plusieurs fois de signe.** Une mine coûte 10, rapporte 25 l'année suivante, puis il faut dépenser 15,4 pour remettre le site en état. Cherchons son IRR.
 
 ```python
 flux = [-10, 25, -15.4]
@@ -50,71 +60,80 @@ for r in (0.0, 0.10, 0.20, 0.30, 0.40, 0.50):
 
 {{output}}
 
-La NPV s'annule à 10 % **et** à 40 %. Lequel croire ? Aucun. Prenez la NPV.
+La NPV est nulle à 10 % **et** à 40 %. Il y a donc deux taux de rendement interne, et aucun n'a de sens. À 9 %, la NPV, elle, donne une réponse claire.
 
-### L'entreprise entière : le ROIC
+### Que faut-il mettre dans le calcul ?
 
-NPV et IRR jugent **un projet**. De l'extérieur, l'analyste ne voit pas les projets, seulement les comptes. Il calcule le **rendement du capital investi** (*return on invested capital*, ROIC) :
+Le calcul est facile. Choisir les bons montants l'est moins. Une seule question permet de trancher à chaque fois : **cette somme change-t-elle si l'on fait le projet ?**
+
+*L'étude de marché.* Merisier a déjà payé 200 000 euros pour savoir si le vélo cargo plairait. Que l'on construise ou non, cet argent est parti. On ne le compte **pas**. Une dépense passée et irrécupérable s'appelle un **coût irrécupérable** (*sunk cost*, au pluriel *sunk costs*).
+
+::: error
+« Nous avons déjà dépensé 3 millions dans ce logiciel, nous ne pouvons plus reculer. » Vous avez sûrement déjà entendu cette phrase. Les 3 millions sont perdus dans tous les cas. La seule question est de savoir si ce qu'il reste à dépenser rapportera davantage.
+:::
+
+*Le terrain.* Merisier le possède déjà, donc il paraît gratuit. Mais elle pourrait le louer 40 000 euros par an. En construisant, elle y renonce. C'est un coût d'opportunité (chapitre 4), et on le **compte**.
+
+*Les ventes perdues.* Certains clients achèteront un vélo cargo **à la place** d'un vélo de ville Merisier. Ces ventes perdues doivent être déduites. On parle de **cannibalisation** (*cannibalization*). Plus généralement, tous les effets du projet sur le reste de l'entreprise, bons ou mauvais, comptent. On les appelle des **externalités** (*externalities*).
+
+*Les intérêts de l'emprunt.* On ne les déduit **pas**. Le taux de 9 % représente déjà ce que réclament ceux qui apportent l'argent. Les retirer aussi des flux reviendrait à les compter deux fois.
+
+*Le bénéfice comptable.* On ne l'utilise pas directement. On prend l'**argent** réellement reçu et payé, après impôt.
+
+### Et vu de l'extérieur ?
+
+Un investisseur ne connaît pas les projets de Merisier un par un. Il n'a que les comptes. Peut-il savoir si, dans l'ensemble, elle investit bien ? Oui, avec le **rendement du capital investi** (*return on invested capital*, ROIC). Il rapporte ce que gagne l'activité, après impôt, à tout l'argent apporté par les prêteurs et les actionnaires.
 
 $$ ROIC = \frac{EBIT \times (1 - t)}{\text{capital investi moyen}} $$
 
 {{let nopat = b.ebit*0.75}}
-Capital investi : dettes financières + capitaux propres. Pour Merisier, de {{= a.debt+a.equity ; 0}} à {{= b.debt+b.equity ; 0}}, soit {{= 140.5 ; 1}} en moyenne. EBIT après impôt : {{= nopat ; 2}}. ROIC = **{{= nopat/140.5*100 ; 1}} %**.
+Le résultat opérationnel est de {{= b.ebit ; 0}} millions. Après 25 % d'impôt, il reste {{= nopat ; 2}}. Le capital investi, emprunts plus capitaux propres, est passé de {{= a.debt+a.equity ; 0}} à {{= b.debt+b.equity ; 0}} millions, soit {{= 140.5 ; 1}} en moyenne. Le ROIC est de **{{= nopat/140.5*100 ; 1}} %**.
 
-Si le ROIC dépasse le **coût du capital**, l'entreprise crée de la valeur en grandissant. S'il est en dessous, chaque vélo de plus l'appauvrit, même si le bénéfice monte. Nous comparerons au chapitre suivant.
+Si ce nombre est plus grand que ce que réclament ceux qui ont apporté l'argent, l'entreprise crée de la valeur en grandissant. S'il est plus petit, elle en détruit, même si son bénéfice augmente. Nous ferons la comparaison au chapitre suivant.
 
-### Bien compter les flux
+### Pourquoi investit-on, et comment s'y prend-on ?
 
-- des **flux** après impôt, pas des bénéfices ;
-- seulement les flux **supplémentaires** (*incremental*) : avec le projet, moins sans le projet ;
-- les **coûts irrécupérables** (*sunk costs*) **ne comptent pas** : l'étude à 200 000 euros déjà payée est perdue, quoi qu'on décide ;
-- les **effets de bord** (*externalities*) comptent : si le vélo cargo vole des ventes au vélo de ville (*cannibalization*), on les déduit ;
-- le **coût d'opportunité** du terrain que l'on possède déjà compte ;
-- les intérêts ne se déduisent **pas** : ils sont déjà dans le taux d'actualisation.
+Tous les projets n'ont pas le même but. Certains servent à **continuer** l'activité (*going concern*), comme remplacer une machine usée. D'autres sont **obligatoires**, comme mettre une cheminée aux normes : ils ne rapportent rien, mais on n'a pas le choix. D'autres servent à **s'agrandir**, comme notre usine. D'autres enfin sont des paris dans un métier **nouveau**. Le risque augmente de la première catégorie à la dernière.
 
-::: error
-« On a déjà dépensé 3 millions dans ce logiciel, on ne peut plus reculer. » Vous avez entendu cette phrase. Les 3 millions sont partis dans les deux cas. La seule question : les flux **à partir d'aujourd'hui** valent-ils plus que ce qu'il reste à payer ?
-:::
+Une entreprise sérieuse suit toujours les mêmes étapes : rassembler des idées, les analyser, choisir en fonction du budget total, puis **vérifier après coup** si les prévisions étaient justes (*post-audit*). Cette dernière étape est souvent oubliée. C'est pourtant ainsi que l'on apprend.
 
-### Répartir le capital : les étapes et les pièges
+Les erreurs les plus fréquentes sont faciles à reconnaître : reconduire le budget de l'an dernier par habitude ; se croire dispensé de rentabilité parce que l'argent vient des bénéfices et non de la banque ; n'étudier qu'une seule solution ; laisser passer sans examen le projet préféré du patron ; rechercher la hausse du bénéfice par action de l'année plutôt que la NPV ; appliquer le même taux à un projet sûr et à un projet risqué ; mélanger des flux qui tiennent compte de l'inflation avec un taux qui l'ignore.
 
-Étapes : trouver des idées, les analyser, bâtir le budget d'ensemble, puis **vérifier après coup** (*post-audit*).
+### Le droit de changer d'avis a une valeur
 
-Pièges classiques :
+Le calcul suppose que l'on décide aujourd'hui et que l'on n'y touche plus pendant cinq ans. En réalité, on s'adapte. Si le vélo cargo est un triomphe, Merisier ajoutera une ligne de production. S'il est un échec, elle vendra l'usine. Cette liberté limite les pertes et augmente les gains. Elle a donc une valeur, et on l'appelle une **option réelle** (*real option*, au pluriel *real options*), par ressemblance avec l'option financière du chapitre 7 : le droit, sans l'obligation, de faire quelque chose.
 
-- l'**inertie** : le même budget que l'an dernier, plus 3 % ;
-- traiter l'argent interne comme **gratuit**, et l'argent emprunté comme précieux ;
-- ne pas chercher d'**autre solution** ;
-- le projet **chouchou** du patron, exempté d'analyse ;
-- viser l'**EPS** à court terme plutôt que la NPV ;
-- oublier l'**inflation**, ou mélanger flux nominaux et taux réel ;
-- appliquer le **même** taux à des projets de risques différents.
+Merisier peut disposer de quatre libertés de ce genre :
 
-### Le droit de changer d'avis : les options réelles
+- **attendre.** Si elle peut acheter le terrain et construire l'an prochain, elle saura d'ici là si les clients aiment son prototype. C'est l'option de **calendrier** (*timing*) ;
+- **changer la taille.** Elle ajoute une ligne en cas de succès, ferme l'usine en cas d'échec. C'est l'option de **taille** (*sizing*) ;
+- **changer la façon de faire.** Elle peut augmenter ses prix ou faire travailler une seconde équipe quand la demande est forte. C'est l'option de **flexibilité** ;
+- **ne lancer le projet que si un prix monte.** Ce cas concerne surtout les mines : un gisement ne vaut rien au cours actuel du métal, mais il deviendra rentable si le cours double. Tout le projet est une option. On parle d'option **fondamentale** (*fundamental*).
 
-L'analyse NPV suppose que l'on décide une fois pour toutes. Dans la vie, on s'adapte. Ces libertés ont une valeur : ce sont des **options réelles** (*real options*).
+Combien vaut une telle liberté ? Prenons un exemple, avec des montants déjà ramenés à aujourd'hui. Merisier peut ouvrir un petit atelier d'essai à Lyon. Pris seul, il fait perdre 1 million : sa NPV est de −1. Le calcul ordinaire dit donc non.
 
-| Option | La liberté de… | Chez Merisier |
-|--------|---------------|---------------|
-| **de calendrier** (*timing*) | attendre | lancer après la subvention |
-| **de taille** (*sizing*) | **agrandir** ou **abandonner** | ajouter une ligne, ou revendre l'usine |
-| **de flexibilité** | changer de prix, d'horaires, de matière première | passer à deux équipes |
-| **fondamentale** | n'exister que si un prix monte | un gisement de lithium |
+Mais l'atelier apprend quelque chose. Il y a une chance sur deux que le vélo plaise. Dans ce cas, Merisier construira une grande usine dont la NPV est de +6. Il y a une chance sur deux qu'il ne plaise pas. Construire l'usine ferait alors perdre 5, mais elle n'y est pas obligée : elle s'arrête, et cette suite lui rapporte 0.
 
-Une option n'est jamais obligatoire, donc sa valeur n'est jamais négative :
+La liberté de choisir vaut donc 0,5 × 6 + 0,5 × 0 = **{{= 3 ; 0}} millions**. L'ensemble vaut −1 + 3 = **+{{= 2 ; 0}} millions**. Il faut ouvrir l'atelier.
+
+Si Merisier avait dû s'engager dès le départ à construire l'usine, le calcul serait −1 + 0,5 × 6 − 0,5 × 5 = {{= -0.5 ; 1}} million. Ce n'est donc pas l'usine qui rend le projet intéressant : c'est le droit de **ne pas** la construire.
+
+On écrit en général :
 
 $$ NPV_{\text{totale}} = NPV + \text{valeur des options} - \text{coût des options} $$
 
-Un projet légèrement négatif peut devenir intéressant grâce à une option d'agrandissement. C'est le principe du **prototype** : on perd un peu pour acheter le droit de faire grand.
+Comme on n'est jamais obligé de se servir d'une option, sa valeur ne peut pas être négative. Un informaticien reconnaîtra le prototype : on accepte de perdre un peu pour acheter le droit de faire grand ensuite.
 
 ### À l'examen
 
 {{drill:ch043}}
 
+L'usine vaut la peine d'être construite, **si** 9 % est le bon taux. À 15 %, elle ferait perdre de l'argent. Tout repose donc sur ce nombre, et il est temps de le calculer.
+
 ::: summary
-- **NPV** > 0 : accepter. En cas de conflit entre projets exclusifs, la NPV décide.
-- **IRR** : le taux qui annule la NPV. Défauts : taille ignorée, replacement irréaliste, plusieurs solutions.
-- **ROIC** = EBIT(1 − t) ÷ capital investi moyen, à comparer au coût du capital.
-- Flux après impôt, supplémentaires ; pas de coûts irrécupérables, pas d'intérêts.
-- Options réelles : calendrier, taille, flexibilité, fondamentale. Elles **ajoutent** de la valeur.
+- **NPV** : somme des flux actualisés. Positive : on accepte. Entre deux projets exclusifs : la plus élevée.
+- **IRR** : taux qui annule la NPV. Il ignore la taille, suppose un replacement au même taux et peut avoir plusieurs valeurs.
+- On compte seulement ce qui **change** avec le projet : coût d'opportunité et cannibalisation oui ; coûts irrécupérables et intérêts non.
+- **ROIC** = EBIT × (1 − t) ÷ capital investi moyen, à comparer au coût du capital.
+- Options réelles : calendrier, taille, flexibilité, fondamentale. Leur valeur n'est jamais négative.
 :::

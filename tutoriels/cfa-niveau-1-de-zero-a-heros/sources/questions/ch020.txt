@@ -6,7 +6,7 @@ Le déficit corrigé du cycle passe de 2 % à 4 % du PIB. Comment qualifier la p
 
 # M3
 La propension marginale à consommer est de 0,75 et le taux d'imposition de 20 %. Quel est le multiplicateur budgétaire ?
-+ {{= 1/(1-0.6) ; 2}} | 1 ÷ (1 − 0,75 × 0,80).
++ {{= 1/(1-0.6) ; 2}} | À chaque tour, les ménages dépensent 0,75 × 0,80 = 0,60 de ce qu'ils reçoivent : 1 ÷ (1 − 0,60).
 - {{= 4 ; 2}} | On a oublié les impôts : 1 ÷ (1 − 0,75).
 - {{= 1/(1-0.15) ; 2}} | On a multiplié par le taux d'imposition au lieu de sa partie restante.
 

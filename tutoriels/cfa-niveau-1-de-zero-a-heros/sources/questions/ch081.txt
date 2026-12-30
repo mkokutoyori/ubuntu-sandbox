@@ -6,7 +6,7 @@ Quelle entreprise convient le mieux à un rachat avec levier ?
 
 # L3
 Un fonds achète une entreprise 300, dont 200 de dette. Quatre ans après, elle vaut 380 et la dette est de 140. Quel est le MOIC ?
-+ 2,40 | (380 − 140) ÷ 100.
++ 2,40 | On compare ce que vaut la part du fonds à ce qu'il a apporté, soit 300 − 200 = 100 : (380 − 140) ÷ 100.
 - 1,27 | C'est la hausse de l'entreprise, sans le levier.
 - 3,80 | On a oublié la dette restante.
 

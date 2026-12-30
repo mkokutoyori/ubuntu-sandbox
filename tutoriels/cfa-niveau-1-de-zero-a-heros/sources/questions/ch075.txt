@@ -6,7 +6,7 @@ Un payeur fixe dans un swap constate une baisse générale des taux. Que devient
 
 # D5
 Les facteurs d'actualisation à 1 et 2 ans sont de 0,970 et 0,930. Quel est le taux d'un swap annuel de 2 ans ?
-+ {{= 0.07/1.9*100 ; 2}} % | (1 − 0,930) ÷ (0,970 + 0,930).
++ {{= 0.07/1.9*100 ; 2}} % | On cherche le coupon qui donnerait un prix de 100 : (1 − 0,930) ÷ (0,970 + 0,930).
 - {{= (1/0.93-1)*100 ; 2}} % | C'est le rendement total sur deux ans.
 - {{= 0.07/0.97*100 ; 2}} % | Il faut diviser par la somme des deux facteurs, pas par le premier seul.
 

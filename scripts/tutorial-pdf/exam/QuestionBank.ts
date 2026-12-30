@@ -36,8 +36,9 @@ function parseQuestion(written: string, bank: string, language: NumberLanguage, 
       rationale: renderFormulas(option[3], scope, 'fr'),
     };
   });
-  if (stem === '' || options.length < FEWEST_OPTIONS || options.length > OPTION_LETTERS.length || options.filter((option) => option.correct).length !== 1) {
-    throw new Error(`${bank}: "${stem.slice(0, 60)}" needs a stem, three or four options and one right answer`);
+  const right = options.filter((option) => option.correct).length;
+  if (stem === '' || options.length < FEWEST_OPTIONS || options.length > OPTION_LETTERS.length || right === 0 || right === options.length) {
+    throw new Error(`${bank}: "${stem.slice(0, 60)}" needs a stem, three or four options, a right answer and a wrong one`);
   }
   if (new Set(options.map((option) => option.text)).size !== options.length) {
     throw new Error(`${bank}: two options of "${stem.slice(0, 60)}" read the same`);
@@ -68,20 +69,27 @@ function shuffled<T>(items: readonly T[], random: () => number): T[] {
   return result;
 }
 
+export function hasSeveralAnswers(question: ExamQuestion): boolean {
+  return question.options.filter((option) => option.correct).length > 1;
+}
+
 export function withBalancedLetters(questions: readonly ExamQuestion[], seed: string): ExamQuestion[] {
   const random = seededRandom(seed);
   const letters = questions[0].options.length;
-  const firstLetter = questions.length < letters ? Math.floor(seededRandom(`${seed}:first`)() * letters) : 0;
-  const positions = shuffled(questions.map((_, index) => (firstLetter + index) % letters), random);
-  return questions.map((question, index) => {
+  const single = questions.filter((question) => !hasSeveralAnswers(question));
+  const firstLetter = single.length < letters ? Math.floor(seededRandom(`${seed}:first`)() * letters) : 0;
+  const positions = shuffled(single.map((_, index) => (firstLetter + index) % letters), random);
+  return questions.map((question) => {
+    if (hasSeveralAnswers(question)) return { ...question, options: shuffled(question.options, random) };
+    const position = positions[single.indexOf(question)];
     const wrong = shuffled(question.options.filter((option) => !option.correct), random);
     const right = question.options.filter((option) => option.correct);
-    return { ...question, options: [...wrong.slice(0, positions[index]), ...right, ...wrong.slice(positions[index])] };
+    return { ...question, options: [...wrong.slice(0, position), ...right, ...wrong.slice(position)] };
   });
 }
 
-export function correctLetter(question: ExamQuestion): OptionLetter {
-  return OPTION_LETTERS[question.options.findIndex((option) => option.correct)];
+export function correctLetters(question: ExamQuestion): readonly OptionLetter[] {
+  return OPTION_LETTERS.filter((_, index) => question.options[index]?.correct);
 }
 
 export function inMixedOrder(questions: readonly ExamQuestion[], seed: string): ExamQuestion[] {

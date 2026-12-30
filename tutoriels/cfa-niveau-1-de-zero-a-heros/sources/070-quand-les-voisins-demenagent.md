@@ -1,74 +1,97 @@
-## Quand les voisins déménagent
+## Les titres adossés à des crédits immobiliers
 
-Vous avez financé, avec mille autres investisseurs, les crédits immobiliers d'un quartier. Tout le monde paie. Puis les taux baissent. En six mois, la moitié du quartier **rembourse par anticipation** pour réemprunter moins cher. Vous récupérez votre argent… juste au moment où il ne rapporte plus rien. Bienvenue dans le risque le plus agaçant de la finance.
+Vous avez acheté un titre remboursé par les crédits immobiliers de mille familles, à 5 %. Tout le monde paie. Un an plus tard, les banques prêtent à 3 %. En quelques mois, la moitié des familles renégocie : elles empruntent à 3 % et remboursent leur ancien crédit d'un coup. Vous récupérez votre argent, en entier. Et vous êtes mécontent, car vous ne pouvez plus le placer qu'à 3 %.
 
-### Le crédit immobilier
+Aucun défaut, aucune perte, et pourtant une mauvaise affaire. Ce risque est la particularité des titres immobiliers. Commençons par les crédits eux-mêmes.
 
-- **Taux** : fixe, ou révisable.
-- **LTV** (*loan-to-value*) = prêt ÷ valeur du bien. 240 000 pour 300 000 : **{{= 80 ; 0}} %**. Plus il est bas, plus le prêteur est tranquille.
-- **DTI** (*debt-to-income*) = mensualités de dettes ÷ revenu mensuel brut.
-- **Prime** : bon dossier. ***Subprime*** : mauvais dossier, LTV et DTI élevés.
-- **Agency** : garanti par un organisme public ou parapublic. **Non-agency** : pas de garantie.
-- **Recours** (*recourse*) : si la vente du bien ne suffit pas, le prêteur peut-il poursuivre l'emprunteur ? Sans recours, celui-ci peut être tenté de rendre les clés quand la maison vaut moins que le prêt.
+### Lire un crédit immobilier
 
-### Un canal direct : le *pass-through*
+Une famille achète une maison de 300 000 euros en empruntant 240 000. Le prêteur calcule deux rapports.
 
-Un **titre hypothécaire** (*mortgage-backed security*, MBS) de base, le ***pass-through***, transmet aux porteurs, au **prorata**, tout ce que paient les emprunteurs : intérêts, principal, **remboursements anticipés**, moins les frais de gestion.
+Le premier compare le prêt à la valeur du bien : 240 ÷ 300 = **{{= 80 ; 0}} %**. C'est le ***loan-to-value*** (LTV). S'il faut vendre la maison, il restera donc une marge de 20 %. Plus la LTV est basse, plus le prêteur est tranquille.
 
-- **WAC** : moyenne pondérée des taux des crédits. Le taux servi aux porteurs (*pass-through rate*) est inférieur, à cause des frais.
-- **WAM** : moyenne pondérée des durées restantes.
-- **SMM** (*single monthly mortality*) : la part du capital remboursée par anticipation **ce mois-ci**.
-- **CPR** (*conditional prepayment rate*) : la même, sur un an.
+Le second compare les mensualités de **toutes** les dettes au revenu mensuel de la famille. C'est le ***debt-to-income*** (DTI). Plus il est bas, plus la famille paiera facilement.
+
+Un bon dossier donne un crédit dit *prime*. Un dossier fragile, avec des rapports élevés, donne un crédit *subprime*. Dans certains pays, des organismes publics garantissent une partie de ces crédits ; aux États-Unis, on les appelle *agency*. Les autres sont *non-agency*.
+
+Enfin, que se passe-t-il si la vente de la maison ne suffit pas ? Si le prêt est **avec recours** (*recourse*), le prêteur peut réclamer le reste à la famille. S'il est sans recours, non. Dans ce cas, une famille dont la maison ne vaut plus que 180 000 euros pour une dette de 230 000 peut être tentée de rendre les clés.
+
+### Le titre le plus simple
+
+Un **titre hypothécaire** (*mortgage-backed security*, MBS) rassemble de nombreux crédits de ce genre. Dans sa forme la plus simple, le ***pass-through***, tout ce que paient les familles est transmis aux porteurs, chacun selon sa part : les intérêts, le capital, et les remboursements anticipés. On retire seulement des frais de gestion.
+
+Pour savoir à quelle vitesse l'argent revient, on mesure la part du capital remboursée **par anticipation** en un mois. C'est le ***single monthly mortality*** (SMM). Exprimée sur un an, elle s'appelle le ***conditional prepayment rate*** (CPR).
+
+Comment passer de l'une à l'autre ? Si 0,5 % disparaît chaque mois, il reste 99,5 % après un mois, 0,995² après deux, et 0,995¹² après un an. La part disparue est donc :
 
 $$ CPR = 1 - (1 - SMM)^{12} $$
 
-SMM de 0,5 % : CPR de **{{= (1-0.995**12)*100 ; 1}} %**. Une convention du métier, le **PSA**, décrit une montée progressive : 0,2 % de CPR le premier mois, +0,2 % chaque mois jusqu'à **6 %** au trentième, puis stable. C'est « 100 PSA ». « 200 PSA » : deux fois plus vite.
+1 − 0,995¹² = **{{= (1-0.995**12)*100 ; 1}} %**.
 
-### Les deux visages du même risque
+Une convention américaine décrit une évolution type. Une famille qui vient d'emménager ne déménage pas tout de suite. On suppose donc un CPR de 0,2 % le premier mois, 0,4 % le deuxième, et ainsi de suite jusqu'à **6 %** le trentième mois, puis stable. Ce rythme s'appelle **100 PSA**. Deux fois plus vite, c'est 200 PSA.
 
-| Les taux… | Les gens… | Le titre… | Pour vous |
-|-----------|-----------|-----------|-----------|
-| **baissent** | remboursent plus tôt | **raccourcit** : risque de **contraction** | vous replacez à bas prix |
-| **montent** | gardent leur crédit | **s'allonge** : risque d'**extension** | vous êtes coincé à un vieux taux |
+Un titre rassemble mille crédits différents. Comment le décrire en deux nombres ? On fait des moyennes, en donnant plus de poids aux gros crédits. Prenons seulement deux crédits : 200 000 euros à 4 %, sur 240 mois encore, et 100 000 euros à 7 %, sur 330 mois.
 
-Perdant des deux côtés. Un MBS se comporte comme une obligation *callable*, avec mille émetteurs : convexité **négative**. En échange : une marge plus élevée.
+- Taux moyen : (200 × 4 + 100 × 7) ÷ 300 = **{{= (200*4+100*7)/300 ; 0}} %**. C'est le **WAC** (*weighted average coupon*).
+- Durée restante moyenne : (200 × 240 + 100 × 330) ÷ 300 = **{{= (200*240+100*330)/300 ; 0}} mois**. C'est la **WAM** (*weighted average maturity*).
 
-### Trancher le temps : les CMO
+Le premier vous dit si les familles auront envie de renégocier : si le WAC est de 5 % et que les banques prêtent à 3 %, attendez-vous à des remboursements rapides.
 
-La titrisation du chapitre 69 découpait le **crédit**. Une **CMO** (*collateralized mortgage obligation*) découpe le **calendrier** : c'est le *time tranching*.
+### Perdre dans les deux sens
 
-**Tranches séquentielles** (*sequential pay*). Tout le principal va d'abord à A. Quand A est remboursée, à B, puis à C. A est protégée de l'**extension**, C de la **contraction**. Le risque total ne disparaît pas : il est réparti entre ceux qui le supportent le mieux.
+**Les taux baissent.** Les familles remboursent plus tôt. Votre titre se raccourcit, et vous devez replacer votre argent à un taux faible. C'est le risque de **contraction**.
 
-**Tranches PAC et support**. La tranche **PAC** (*planned amortization class*) a un calendrier garanti tant que les remboursements restent dans une fourchette (*collar*), par exemple entre 100 et 250 PSA. Les tranches **support** (*companion*) absorbent tout le reste :
+**Les taux montent.** Les familles gardent précieusement leur ancien crédit. Votre titre s'allonge. Vous êtes coincé avec un vieux taux, alors que vous aimeriez profiter des nouveaux. C'est le risque d'**extension**.
 
-- trop de remboursements : le support les prend, et raccourcit ;
-- trop peu : le support attend, et s'allonge.
+Dans les deux cas, la situation tourne à votre désavantage. Vous reconnaissez l'obligation rachetable du chapitre 66 : les familles ont, comme l'émetteur, le droit de rembourser quand cela les arrange. La convexité est donc **négative** quand les taux sont bas. En échange, le rendement est plus élevé.
 
-La PAC est calme parce que le support ne l'est pas. Le support exige donc un rendement bien supérieur. Vous diriez : l'un a la qualité de service garantie, l'autre le « au mieux ».
+### Répartir le risque de calendrier
 
-**Autres découpes** : ***Z-tranche*** (elle ne reçoit rien au début, ses intérêts s'ajoutent à son capital), **IO** (*interest-only*) et **PO** (*principal-only*). La PO adore les remboursements rapides ; l'IO les déteste, puisque des crédits remboursés ne versent plus d'intérêts. Une IO est l'un des rares titres dont le prix peut **monter** avec les taux.
+Peut-on en débarrasser au moins une partie des investisseurs ? Au chapitre précédent, on répartissait les **pertes** entre des tranches. On peut répartir le **calendrier** de la même façon. Le titre ainsi obtenu s'appelle une **CMO** (*collateralized mortgage obligation*).
 
-**Taux variables** (*floater*, *inverse floater*) : ensemble, ils refont un taux fixe.
+**Les tranches séquentielles** (*sequential pay*). Tout le capital remboursé va d'abord à la tranche A. Quand A est entièrement payée, on passe à B, puis à C. Un investisseur qui craint d'attendre trop longtemps choisit A : elle est protégée de l'**extension**. Un investisseur qui craint d'être remboursé trop tôt choisit C : elle est protégée de la **contraction**.
+
+**Les tranches à calendrier garanti.** Certains investisseurs veulent des dates presque sûres. On leur propose une tranche **PAC** (*planned amortization class*), qui suit un calendrier annoncé tant que les remboursements restent dans une certaine fourchette, par exemple entre 100 et 250 PSA. Mais les remboursements réels ne suivent aucun calendrier. Quelqu'un doit donc encaisser les écarts. C'est le rôle de la tranche **support** (*companion*). Si les familles remboursent beaucoup, elle reçoit le surplus. Si elles remboursent peu, elle attend. La première est calme parce que la seconde ne l'est pas, et la seconde demande un rendement bien plus élevé.
+
+D'autres découpages existent. Chacun répond au besoin d'un investisseur particulier.
+
+**« Je n'ai besoin de rien avant dix ans. »** On lui propose une **Z-tranche**. Elle ne verse rien pendant longtemps ; ses intérêts s'ajoutent à son capital, et tout arrive à la fin.
+
+**« Je crois que les familles vont rembourser très vite. »** On peut séparer ce que paient les familles en deux titres. L'un reçoit tout le capital (*principal-only*, PO), l'autre tous les intérêts (*interest-only*, IO). Prenons 100 euros de crédits. Le PO, acheté 70 euros, en rendra 100. Plus il les rend tôt, mieux c'est : son porteur aime les remboursements rapides. L'IO reçoit des intérêts tant que les crédits existent. Une famille qui rembourse ne lui verse plus rien : son porteur redoute les remboursements rapides.
+
+L'IO a donc un comportement étonnant. Quand les taux montent, les familles gardent leur crédit et l'IO reçoit des intérêts plus longtemps. C'est l'un des rares titres à taux fixe dont le prix peut monter avec les taux.
+
+**« Je veux un taux variable. »** Mais les familles paient un taux fixe, 5 % par exemple. On crée alors deux titres de même taille. Le premier verse le MRR + 1 %, le second 9 % − MRR. Si le MRR est de 3 %, ils versent 4 % et 6 % ; s'il est de 5 %, ils versent 6 % et 4 %. La moyenne est toujours de 5 %. Le premier est un *floater*, le second un *inverse floater* : il baisse quand les taux montent.
+
+::: remember
+Aucun de ces découpages ne fait disparaître le risque. Ils le donnent à celui qui accepte de le porter, contre un meilleur rendement.
+:::
 
 ### Les bureaux et les centres commerciaux
 
-Un **CMBS** (*commercial mortgage-backed security*) repose sur quelques gros crédits : bureaux, hôtels, entrepôts.
+Un **CMBS** (*commercial mortgage-backed security*) rassemble des prêts qui financent des immeubles d'entreprise. Il n'y a plus mille familles, mais une vingtaine de gros prêts. Le départ d'un seul locataire important peut donc tout déséquilibrer.
 
-- on regarde le **bien**, pas la personne : le prêt est souvent sans recours ;
-- **DSCR** = revenu net d'exploitation ÷ service de la dette. Un immeuble rapporte 5,0 M€ de loyers, moins 1,4 de charges (hors amortissement et intérêts) ; dette de 2,7 par an : 3,6 ÷ 2,7 = **{{= 3.6/2.7 ; 2}}** ;
-- **LTV**, encore ;
-- **protection contre le remboursement anticipé** (*call protection*) : interdiction pendant une période (*lockout*), pénalités (*prepayment penalty*, *yield maintenance*), ou remplacement du gage par des titres d'État (*defeasance*) ;
-- **risque de ballon** (*balloon risk*) : l'essentiel du capital est dû à la fin. Si l'emprunteur ne trouve pas à se refinancer, le prêt est prolongé. C'est, là aussi, un risque d'**extension** ;
-- **concentration** : vingt prêts, pas dix mille. Un locataire qui part, et tout tremble.
+On ne regarde pas le salaire d'une personne, mais ce que rapporte **l'immeuble**. Prenons-en un qui encaisse 5,0 millions de loyers et paie 1,4 million de charges d'exploitation. Son revenu net est de 3,6 millions. Il doit 2,7 millions par an à la banque. Son ratio de couverture, le DSCR du chapitre 68, est de 3,6 ÷ 2,7 = **{{= 3.6/2.7 ; 2}}**. On calcule aussi sa LTV.
+
+Et si les taux baissent, le propriétaire de l'immeuble remboursera-t-il plus tôt, comme une famille ? Beaucoup plus rarement, car le contrat protège l'investisseur. Cette protection s'appelle *call protection*, et elle prend quatre formes :
+
+- le contrat **interdit** de rembourser pendant quelques années (*lockout*) ;
+- il l'autorise, contre une **pénalité** (*prepayment penalty*) ;
+- cette pénalité est calculée pour compenser exactement les intérêts que l'investisseur perd (*yield maintenance*) ;
+- l'emprunteur récupère son immeuble, mais il doit le **remplacer** par des titres d'État qui verseront les mêmes sommes aux mêmes dates (*defeasance*). L'investisseur continue donc à recevoir ce qui était prévu.
+
+En revanche, un autre risque apparaît. Ces prêts ne remboursent qu'une petite partie du capital en chemin. Le reste, énorme, est dû à la fin. Pour le payer, l'emprunteur compte réemprunter. Si les banques refusent, il ne peut pas rembourser à la date prévue, et l'on prolonge le prêt. C'est le **risque de ballon** (*balloon risk*), une autre forme du risque d'extension.
 
 ### À l'examen
 
 {{drill:ch070}}
 
 ::: summary
-- LTV = prêt ÷ valeur. DTI = dettes ÷ revenus. DSCR = revenu net ÷ service de la dette.
-- Taux en baisse → **contraction**. Taux en hausse → **extension**. Convexité négative.
-- CPR = 1 − (1 − SMM)^12^. 100 PSA : jusqu'à 6 % au 30ᵉ mois.
-- **Séquentielle** : A protégée de l'extension, la dernière de la contraction.
-- **PAC** calme, **support** agité. CMBS : ballon, *call protection*, concentration.
+- LTV = prêt ÷ valeur du bien. DTI = mensualités ÷ revenu. DSCR = revenu net ÷ service de la dette.
+- *Pass-through* : chacun reçoit sa part de tout ce que paient les emprunteurs.
+- Taux en baisse → remboursements anticipés → **contraction**. Taux en hausse → **extension**.
+- CPR = 1 − (1 − SMM)^12^. 100 PSA : hausse régulière jusqu'à 6 % au trentième mois.
+- **Séquentielles** : A protégée de l'extension, la dernière protégée de la contraction.
+- **PAC** : calendrier stable grâce à la tranche **support**, qui absorbe les écarts.
+- CMBS : peu de prêts, protection contre le remboursement anticipé, risque de ballon.
 :::

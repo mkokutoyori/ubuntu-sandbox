@@ -1,79 +1,82 @@
-## Les dettes qui ne disent pas leur nom
+## Locations, retraites et actions données aux salariés
 
-Salomé pose une question simple : « combien doit Merisier ? » Théo répond 80 millions, les deux lignes « dette » du bilan. « Et les machines qu'ils louent ? Et la retraite promise aux salariés ? » Une promesse de payer reste une dette, même quand elle porte un autre nom.
+Un prêteur demande à Merisier : « combien devez-vous ? » On lui répond 80 millions, le total des emprunts du bilan. Il insiste : « Et les machines que vous louez pour quatre ans ? Et les pensions promises à vos salariés ? » Rien de tout cela ne s'appelle « emprunt ». Pourtant, l'entreprise s'est engagée à payer, et elle ne pourra pas y échapper.
 
-### Louer, c'est emprunter
+Ce chapitre examine trois engagements moins visibles que les emprunts : les locations, les retraites et la rémunération en actions. Pour chacun, nous nous demanderons ce que l'entreprise a réellement promis, puis comment les comptes le montrent.
 
-Un **contrat de location** (*lease*) donne le droit d'utiliser un bien contre des paiements. Le **preneur** (*lessee*) utilise, le **bailleur** (*lessor*) possède.
+### Louer pendant quatre ans, c'est presque emprunter
 
-Merisier loue une machine 100 000 euros par an pendant 4 ans, payables en fin d'année. Son taux d'emprunt est de 6 %. S'engager à payer quatre fois 100 000, c'est devoir la valeur actuelle : **346,5** milliers d'euros.
+Merisier a besoin d'une machine. Elle signe un contrat de **location** (*lease*) : elle paiera 100 000 euros à la fin de chaque année pendant quatre ans, sans pouvoir annuler. Celui qui utilise le bien s'appelle le **preneur** (*lessee*), celui qui le possède le **bailleur** (*lessor*).
 
-En **IFRS**, le preneur inscrit donc, le premier jour :
+Comparez avec un achat à crédit. Dans les deux cas, elle dispose de la machine pendant quatre ans et doit verser une somme fixe chaque année. Pour un prêteur, la situation est la même. Les normes en ont tiré la conséquence : la location doit figurer au bilan.
 
-- à l'actif, un **droit d'utilisation** (*right-of-use asset*) de 346,5 ;
+Pour quel montant ? Quatre paiements futurs de 100 000 euros ne valent pas 400 000 euros aujourd'hui. On les actualise au taux auquel Merisier pourrait emprunter, 6 %. On obtient **346,5 milliers d'euros**. Le premier jour, le preneur inscrit donc deux choses, en IFRS :
+
+- à l'actif, un **droit d'utilisation** (*right-of-use asset*) de 346,5 : il a le droit de se servir de la machine ;
 - au passif, une **dette de location** (*lease liability*) de 346,5.
 
-Puis, chaque année :
+Que se passe-t-il ensuite ? Deux choses, chaque année. Le droit d'utilisation s'use : on l'amortit, 346,5 ÷ 4 = 86,6 par an. Et la dette produit des intérêts : la première année, 6 % de 346,5 = 20,8. Le paiement de 100 couvre d'abord ces intérêts ; le reste rembourse la dette. Elle passe à 346,5 + 20,8 − 100 = 267,3.
 
-| Année | Dette au début | Intérêts (6 %) | Paiement | Dette à la fin | Amortissement | Charge totale |
+| Année | Dette au début | Intérêts | Paiement | Dette à la fin | Amortissement | Charge de l'année |
 |:---:|:---:|:---:|:---:|:---:|:---:|:---:|
 | 1 | 346,5 | 20,8 | 100 | 267,3 | 86,6 | 107,4 |
 | 2 | 267,3 | 16,0 | 100 | 183,3 | 86,6 | 102,7 |
 | 3 | 183,3 | 11,0 | 100 | 94,3 | 86,6 | 97,6 |
 | 4 | 94,3 | 5,7 | 100 | 0,0 | 86,6 | 92,3 |
 
-La charge est plus forte au début, plus faible à la fin. Le total est de 400, bien sûr.
+La charge de l'année est la somme des intérêts et de l'amortissement. Elle diminue avec le temps, parce que la dette, donc les intérêts, diminue. Sur quatre ans, elle fait bien 400 au total.
 
-Exceptions : les contrats de douze mois au plus, et les petits objets (un ordinateur), restent de simples charges si l'entreprise le choisit.
+L'entreprise peut éviter ce traitement pour les locations de douze mois au plus et pour les petits objets, comme un ordinateur. Le loyer est alors une simple charge.
 
-**US GAAP, côté preneur : deux familles.**
+### La même location, vue par les normes américaines
 
-- Location-**financement** (*finance lease*) : comme en IFRS.
-- Location **simple** (*operating lease*) : actif et dette au bilan aussi, mais **une seule charge constante** au résultat, 100 par an, toute en exploitation.
+Les US GAAP demandent eux aussi d'inscrire la location au bilan, mais ils distinguent deux familles.
 
-Une location est du **financement** si elle transfère l'essentiel des avantages et des risques : le bien devient à nous à la fin ; une option d'achat est presque sûre d'être exercée ; la durée couvre la plus grande partie de la vie du bien ; la valeur actuelle des loyers fait presque toute sa valeur ; ou le bien est si particulier qu'il ne sert qu'à nous.
+Si la location ressemble vraiment à un achat, c'est une **location-financement** (*finance lease*), traitée comme en IFRS. C'est le cas quand le bien appartient au preneur à la fin, quand une option d'achat sera presque sûrement utilisée, quand la location dure presque toute la vie du bien, quand les loyers actualisés représentent presque tout son prix, ou quand le bien est si particulier que personne d'autre ne s'en servirait.
 
-**Côté bailleur**, les deux référentiels distinguent les deux familles. En financement, il retire le bien de son bilan et inscrit une créance. En location simple, il garde le bien, l'amortit et compte des loyers.
+Sinon, c'est une **location simple** (*operating lease*). L'actif et la dette sont au bilan, mais le compte de résultat ne montre qu'**un seul loyer, constant** : ici, 100 par an.
 
 ::: remember
-Avec la même location, l'entreprise IFRS affiche un **EBITDA** plus élevé que l'américaine en location simple : son loyer s'est transformé en amortissement et en intérêts, tous deux **sous** l'EBITDA. Et son CFO paraît plus haut, car le remboursement du principal va en financement.
+Cela fausse les comparaisons. En IFRS, le loyer a disparu et a été remplacé par un amortissement et des intérêts, qui sont tous les deux retirés **après** l'EBITDA. L'entreprise IFRS affiche donc un EBITDA plus élevé que l'américaine pour la même machine. Son flux d'exploitation paraît aussi plus élevé, car la partie du paiement qui rembourse la dette est classée en financement.
 :::
+
+Et le bailleur ? Les deux normes le font choisir entre les deux familles. En location-financement, c'est comme s'il avait vendu à crédit : le bien quitte son bilan, une créance le remplace. En location simple, il garde le bien, continue de l'amortir et encaisse des loyers.
 
 ### Promettre une retraite
 
-**À cotisations définies** (*defined contribution*, DC). L'entreprise verse chaque année une somme convenue, puis c'est fini. Si les marchés chutent, c'est le salarié qui en souffre. Comptabilité : une charge égale au versement. Aucune dette.
+Une entreprise peut aider ses salariés à préparer leur retraite de deux façons. Elles se ressemblent de loin, mais elles ne promettent pas la même chose.
 
-**À prestations définies** (*defined benefit*, DB). L'entreprise **promet** une rente. Si les marchés chutent, ou si les retraités vivent plus longtemps, c'est elle qui paie. Comptabilité : au bilan, la **différence** entre l'engagement actualisé et les actifs mis de côté.
+**Verser une somme convenue.** Chaque année, l'entreprise place par exemple 5 % du salaire sur un compte au nom du salarié. À la retraite, il aura ce que ses placements auront rapporté. C'est un régime **à cotisations définies** (*defined contribution*). Une fois la somme versée, l'entreprise ne doit plus rien. Si la Bourse s'effondre, c'est le **salarié** qui en subit les conséquences. Dans les comptes : une charge égale au versement, et aucune dette.
 
-Engagement de 90, actifs du régime de 70 : dette nette de **20**. Une petite baisse du taux d'actualisation, et l'engagement gonfle. Une vieille entreprise industrielle peut devoir plus à ses retraités qu'à ses banques.
+**Promettre une pension.** L'entreprise promet, par exemple, la moitié du dernier salaire jusqu'à la fin de la vie. C'est un régime **à prestations définies** (*defined benefit*). Elle met de l'argent de côté dans un fonds. Mais si ce fonds rapporte moins que prévu, ou si les retraités vivent plus longtemps, c'est l'**entreprise** qui doit compléter.
 
-| Variation de l'année (IFRS) | Va où ? |
-|---|---|
-| Coût des droits acquis cette année (*service cost*) | résultat |
-| Intérêt net sur la dette nette | résultat |
-| Écarts entre prévu et réel (*remeasurements*) | **OCI**, pour toujours |
+Que montre le bilan dans ce second cas ? On calcule la valeur actuelle de toutes les pensions promises, disons 90 millions, et on la compare à l'argent mis de côté, 70 millions. Il manque 20 millions : c'est une dette, et elle figure au bilan. Elle est très sensible au taux utilisé pour actualiser, car ces pensions seront versées pendant des dizaines d'années. Une petite baisse du taux la fait gonfler. Chez certaines vieilles entreprises industrielles, elle dépasse les emprunts bancaires.
 
-En US GAAP, les droits passés et les écarts passent aussi par l'OCI, mais ils reviennent peu à peu au résultat.
+Chaque année, cette dette change pour trois raisons, que les IFRS rangent ainsi :
 
-### Payer avec des actions
+- les salariés ont travaillé un an de plus et acquis de nouveaux droits (*service cost*) : dans le **résultat** ;
+- la dette a produit des intérêts : dans le **résultat** ;
+- la réalité n'a pas été conforme aux prévisions, par exemple parce que les placements ont baissé (*remeasurements*, réévaluations) : dans l'**OCI**, définitivement.
 
-Pour garder ses ingénieurs, Merisier leur donne des **actions** ou des **options** (*stock-based compensation*). Aucun euro ne sort. Est-ce gratuit ? Non : les actionnaires actuels cèdent un morceau de l'entreprise.
+En US GAAP, les écarts passent aussi par l'OCI, mais ils sont ensuite réintégrés petit à petit dans le résultat.
 
-- On mesure la **juste valeur à la date d'attribution** (*grant date*). Une action : son prix. Une option : un modèle.
-- On répartit cette charge sur la **période d'acquisition** des droits (*vesting period*), le temps que le salarié doit rester.
-- En face : une hausse des capitaux propres. Rien ne bouge en trésorerie.
+### Payer ses salariés avec des actions
 
-Exemple : 60 000 options, de juste valeur 5 euros, acquises en 3 ans. Charge annuelle : 300 000 ÷ 3 = **100 000 euros**.
+Pour attirer une ingénieure sans augmenter son salaire, Merisier lui donne des actions ou des options. Aucun argent ne sort. Est-ce gratuit ? Pas pour les actionnaires : ils cèdent une partie de l'entreprise. Les normes imposent donc de compter une charge pour cette **rémunération en actions** (*stock-based compensation*).
+
+On évalue ce que l'on a donné le jour de l'**attribution** (*grant date*) : le prix de l'action s'il s'agit d'actions, ou un modèle de calcul s'il s'agit d'options. En général, la salariée ne les reçoit vraiment que si elle reste quelques années : c'est la **période d'acquisition** des droits (*vesting period*). On répartit donc la charge sur cette période.
+
+Exemple. Merisier attribue 60 000 options valant 5 euros chacune, soit 300 000 euros, à condition de rester trois ans. La charge est de 300 000 ÷ 3 = **100 000 euros par an**. Les capitaux propres augmentent du même montant, et la trésorerie ne bouge pas.
 
 ::: warning
-Des entreprises de technologie publient un bénéfice « ajusté », hors rémunération en actions. C'est comme annoncer ses dépenses sans compter la carte de crédit. La **dilution** (chapitre 28) est la vraie facture.
+Beaucoup d'entreprises de technologie publient un bénéfice « ajusté » qui oublie cette charge, sous prétexte qu'elle ne coûte pas d'argent. Mais les nouvelles actions diluent les anciens actionnaires (chapitre 28). Le coût est réel, il est seulement payé autrement.
 :::
 
-Comparez les hypothèses données dans les notes : durée des options, **volatilité** supposée. Une volatilité plus basse donne une option moins chère, donc une charge plus faible.
+L'évaluation des options dépend d'hypothèses, comme l'ampleur prévue des variations du cours, la **volatilité**. Une entreprise qui la sous-estime réduit sa charge. Les notes donnent ces hypothèses.
 
-### Recompter la dette
+### Recompter la dette de Merisier
 
-Idriss reprend la calculette. Dettes financières : 80. Les notes révèlent aussi un déficit de retraite de 4. (Des comptes complets l'afficheraient au bilan ; notre version simplifiée ne lui a pas donné de ligne.) Elles citent enfin quelques locations de moins d'un an, que les normes dispensent d'inscrire et dont le montant est négligeable. « 80 plus 4, je compte 84 », dit-il. Salomé note. Elle appelle cela « la dette ajustée », et c'est la seule qu'elle regarde.
+Revenons à la question du prêteur. L'analyste reprend les notes. Les emprunts sont de 80 millions. Il découvre un déficit de retraite de 4 millions. (Dans des comptes réels, il aurait sa propre ligne au bilan ; nos comptes simplifiés ne la montrent pas.) Il reste quelques locations de moins d'un an, d'un montant négligeable. Il retient donc 80 + 4 = **84 millions** de **dette ajustée**. C'est ce total, et non le premier, que regarde un prêteur attentif.
 
 ### À l'examen
 
@@ -122,10 +125,12 @@ Idriss reprend la calculette. Dettes financières : 80. Les notes révèlent aus
 **C** : Les normes imposent une charge dès l'attribution, étalée ensuite.
 :::
 
+Il existe un dernier créancier, que toutes les entreprises ont en commun : l'État. Et ce que Merisier lui doit cette année n'est pas toujours ce qu'indique son compte de résultat.
+
 ::: summary
-- **Preneur IFRS** : actif et dette au bilan, amortissement + intérêts, charge plus lourde au début.
-- **Preneur US GAAP** : financement (idem) ou location simple (charge constante).
-- **Bailleur** : financement (créance) ou location simple (garde le bien).
-- Retraite **DC** : une charge, aucune dette ; risque pour le salarié. **DB** : dette nette = engagement − actifs ; risque pour l'entreprise.
-- Rémunération en actions : juste valeur à l'attribution, répartie sur la période d'acquisition ; pas de sortie d'argent, mais une dilution.
+- **Preneur, IFRS** : actif et dette au bilan ; charge = amortissement + intérêts, plus forte au début.
+- **Preneur, US GAAP** : location-financement (comme en IFRS) ou location simple (bilan aussi, mais loyer constant).
+- **Bailleur** : location-financement (une créance remplace le bien) ou location simple (il garde le bien).
+- À **cotisations** définies : aucune dette, le risque est pour le salarié. À **prestations** définies : dette = pensions promises − argent mis de côté, le risque est pour l'entreprise.
+- Rémunération en actions : valeur au jour de l'attribution, répartie sur la période d'acquisition ; pas de sortie d'argent, mais une dilution.
 :::

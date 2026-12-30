@@ -1,48 +1,39 @@
-## Actualiser l'avenir
+## La valeur par les flux futurs
 
-Une action vaut la somme de ce qu'elle rapportera, ramenée à aujourd'hui. Vous connaissez déjà les formules (chapitre 6). Il reste à décider **quoi** actualiser, à **quel taux**, et jusqu'à **quand**.
+Merisier vient de verser un dividende de 0,60 euro. Ce dividende devrait augmenter vite pendant quelques années, puis plus lentement. Nous savons depuis le chapitre 5 comment transformer une telle prévision en une valeur. Il suffit donc d'appliquer la formule et de comparer le résultat à 24 euros.
 
-### Quatre flux possibles
+Le calcul est en effet simple. Ce qui l'est moins, c'est de choisir ce que l'on actualise, à quel taux, et avec quelle croissance. Ce chapitre s'intéresse à ces choix, et montre qu'un seul d'entre eux peut déplacer la valeur de dix euros.
 
-| Modèle | On actualise | Au taux | On obtient |
-|--------|--------------|:---:|-----------|
-| **Dividendes** (*DDM*) | les dividendes | r~e~ | la valeur des **actions** |
-| **FCFE** | ce qui **pourrait** être versé aux actionnaires | r~e~ | la valeur des **actions** |
-| **FCFF** | ce qui revient à **tous** les financeurs | **WACC** | la valeur de l'**entreprise** ; on retire la dette nette |
-| **Bénéfice résiduel** | bénéfice − r~e~ × capitaux propres | r~e~ | à ajouter à la valeur **comptable** |
+### Quelle croissance supposer ?
 
-::: warning
-Le flux et le taux doivent parler du **même** groupe. Actualiser un FCFF au coût des actions, c'est ajouter des euros et des dollars. Cette erreur de type compile sans broncher, dans un tableur comme à l'examen.
-:::
-
-**Quand utiliser quoi ?** Dividendes : une entreprise mûre, qui distribue régulièrement. FCFE : quand les dividendes ne reflètent pas sa capacité. FCFF : quand la dette est lourde ou va beaucoup changer. Bénéfice résiduel : pas de dividende, ou des flux négatifs pour longtemps.
-
-### Croissance constante, et ses limites
-
-$$ V_0 = \frac{D_1}{r - g} $$
-
-Quel g ? Une entreprise grandit avec ce qu'elle garde, multiplié par ce qu'elle en fait :
+Merisier garde 60 % de son bénéfice et l'investit. Si chaque euro investi rapporte 23 centimes par an, comme le suggère son ROE du chapitre 37, son bénéfice va augmenter. De combien ? Pour 100 euros de capitaux propres, elle gagne 23 euros, en garde 60 %, soit 14 euros. L'année suivante, elle travaille avec 114 euros au lieu de 100 : +14 %. En général :
 
 $$ g = b \times ROE $$
 
-b est le **taux de rétention**. C'est la **croissance soutenable** (*sustainable growth*). Merisier : 0,60 × 23,3 % = **{{= 0.6*15/64.5*100 ; 1}} %**. Pour toujours ? Impossible : c'est même supérieur à r, et la formule s'effondre. Merisier est en phase de croissance ; elle finira par ralentir.
+g est la croissance et b le taux de rétention, la part du bénéfice que l'on garde. C'est la **croissance soutenable** (*sustainable growth*), celle que l'entreprise peut atteindre sans émettre d'actions ni s'endetter davantage en proportion. Pour Merisier : 0,60 × 23,3 % = **{{= 0.6*15/64.5*100 ; 1}} %**.
 
-**Défauts du modèle** : g doit être **inférieur** à r ; le résultat explose quand r et g se rapprochent ; il ne convient ni aux entreprises sans dividende, ni aux cycliques, ni aux jeunes.
+Peut-elle grandir de 14 % par an éternellement ? Non : en quelques siècles, elle serait plus grosse que l'économie mondiale. Merisier traverse une phase de croissance rapide, qui se calmera.
 
-| r − g | Valeur pour D~1~ = 1 |
+### Pourquoi la formule de Gordon ne suffit pas
+
+Rappelons-la : valeur = prochain dividende ÷ (r − g), avec r le rendement exigé. Elle suppose une croissance constante, et exige que g soit plus petit que r. Avec g = 14 % et r = 9,5 %, elle n'a aucun sens. Elle ne convient pas non plus à une entreprise qui ne verse pas de dividende, ni à une entreprise cyclique.
+
+Elle a aussi un défaut plus sournois. Voici ce qu'elle donne pour un prochain dividende de 1 euro, selon l'écart entre r et g.
+
+| r − g | Valeur |
 |:---:|:---:|
 | 6 % | {{= 1/0.06 ; 1}} |
 | 5 % | {{= 1/0.05 ; 1}} |
 | 4 % | {{= 1/0.04 ; 1}} |
 | 3 % | {{= 1/0.03 ; 1}} |
 
-Un petit point de différence, et la valeur change d'un tiers. Deux analystes honnêtes peuvent donc être en total désaccord.
+Entre 4 % et 3 %, un seul point d'écart, la valeur augmente d'un tiers. Or personne ne connaît g à un point près. Deux analystes compétents et honnêtes peuvent donc être en complet désaccord.
 
-### Plusieurs étapes
+### Un modèle en deux étapes pour Merisier
 
-On prévoit année par année pendant la croissance rapide, puis on ajoute une **valeur terminale**. Deux étapes : rapide, puis stable. Trois étapes : rapide, transition, stable.
+Reprenons la méthode du chapitre 5. Supposons que le dividende augmente de 12 % par an pendant cinq ans, puis de 4 % par an. Le rendement exigé est de 9,5 %.
 
-Merisier : dividende de 0,60 ; +12 % par an pendant 5 ans ; puis +4 % ; r~e~ de 9,5 %.
+On calcule les cinq dividendes, on les actualise. À la fin de la cinquième année, la croissance devient constante : Gordon donne la **valeur terminale**, que l'on actualise aussi. Le programme fait le calcul, puis essaie d'autres hypothèses.
 
 ```python
 def valeur(d0=0.60, rapide=0.12, annees=5, stable=0.04, r=0.095):
@@ -61,37 +52,68 @@ for stable in (0.03, 0.04, 0.05):
 
 {{output}}
 
-Seize euros environ, contre 24 à l'écran. Aïe. Octave proteste : « ton modèle suppose qu'ils ne distribueront jamais plus de 40 % ! » Il a raison : une entreprise mûre distribue davantage. Avec 70 % de distribution une fois la croissance calmée, la valeur terminale grossit d'autant.
+Seize euros environ. L'action en coûte 24. Faut-il en conclure qu'elle est beaucoup trop chère ?
+
+Vérifions d'abord nos hypothèses. Nous avons supposé que Merisier distribuera **toujours** 40 % de son bénéfice. Mais elle garde 60 % aujourd'hui parce qu'elle construit des usines. Quand elle ne grandira plus que de 4 % par an, elle n'aura plus besoin d'autant d'argent. Elle distribuera davantage, disons 70 %.
 
 {{let e5 = 1.5*1.12**5}}
 {{let tv = e5*1.04*0.7/0.055}}
 {{let pvd = [1,2,3,4,5].reduce((s,t)=>s+0.6*1.12**t/1.095**t,0)}}
-Refaisons-le. Bénéfice de l'année 5 : 1,50 × 1,12⁵ = {{= e5 ; 2}}. Dividende de l'année 6 : {{= e5 ; 2}} × 1,04 × 0,70 = {{= e5*1.04*0.7 ; 2}}. Valeur terminale : ÷ 0,055 = {{= tv ; 2}}. Ramenée à aujourd'hui, plus les cinq dividendes : **{{= pvd+tv/1.095**5 ; 1}} euros**. Presque le cours. Une seule hypothèse, dix euros d'écart. Ce n'est pas un défaut du modèle : c'est le modèle qui vous montre **où regarder**.
+Refaisons la fin du calcul.
 
-### Le bénéfice résiduel
+- Bénéfice par action de l'année 5 : 1,50 × 1,12⁵ = {{= e5 ; 2}} euros.
+- Dividende de l'année 6 : {{= e5 ; 2}} × 1,04 × 0,70 = {{= e5*1.04*0.7 ; 2}} euros.
+- Valeur terminale : {{= e5*1.04*0.7 ; 2}} ÷ (0,095 − 0,04) = {{= tv ; 2}} euros, dans cinq ans.
+- Ramenée à aujourd'hui, et augmentée des cinq premiers dividendes : **{{= pvd+tv/1.095**5 ; 1}} euros**.
 
-Capitaux propres au départ : 6,90 euros par action. Les actionnaires exigent 9,5 %, soit {{= 6.9*0.095 ; 2}}. Si le bénéfice attendu est de 1,65, le bénéfice résiduel est de **{{= 1.65-6.9*0.095 ; 2}} euro**. Valeur = 6,90 + la somme actualisée de tous ces excédents. Le poids de la valeur terminale y est bien plus faible : une partie de la valeur est déjà là, au bilan.
-
-### Actions de préférence
-
-Un dividende fixe, sans fin : V = D ÷ r. Dividende de 5 euros, exigence de 8 % : **{{= 62.5 ; 2}} euros**.
-
-Si elle a une date de remboursement, c'est une obligation : on actualise les dividendes et la valeur de remboursement. Dividende de 5, remboursement à 100 dans 6 ans, 8 % : **{{= 5*annuity(0.08,6)+100/1.08**6 ; 2}}**.
-
-Les clauses modifient la valeur : *callable* (l'entreprise peut racheter) la **réduit** ; *putable* et *convertible* l'**augmentent**.
+Nous voilà presque au prix du marché. Une seule hypothèse modifiée, et la valeur a gagné neuf euros.
 
 ::: remember
-Une option donnée à **vous** ajoute de la valeur. Une option donnée à **l'autre** en retire. Cette règle vaut pour les actions de préférence, les obligations et les crédits immobiliers.
+Le modèle ne donne pas « la » valeur. Il montre quelle hypothèse compte le plus. Ici, tout dépend de ce que Merisier distribuera quand elle aura fini de grandir. C'est donc la question à étudier en priorité.
 :::
+
+### Dividendes, ou argent disponible ?
+
+Beaucoup d'entreprises versent très peu de dividendes alors qu'elles pourraient en verser. D'autres en versent qu'elles ne devraient pas. Le dividende n'est donc pas toujours un bon reflet de ce que l'entreprise rapporte. On peut le remplacer par les flux disponibles du chapitre 31.
+
+Deux possibilités, et il faut faire attention à un point : le flux et le taux doivent concerner **les mêmes personnes**.
+
+- Le **FCFE** est ce qui pourrait être versé aux seuls **actionnaires**. On l'actualise au taux qu'exigent les actionnaires, r~e~. On obtient directement la valeur des **actions**.
+- Le **FCFF** est disponible pour les prêteurs **et** les actionnaires. On l'actualise à leur taux moyen, le **WACC** (chapitre 44). On obtient la valeur de l'**entreprise entière**. Pour avoir celle des actions, on retire la dette nette, c'est-à-dire les emprunts moins la trésorerie.
+
+Exemple. Une entreprise aura un FCFF de 30 millions l'an prochain, en croissance de 3 % par an. Son WACC est de 9 %, sa dette nette de 100 millions. L'entreprise vaut 30 ÷ (0,09 − 0,03) = 500 millions. Les actions valent 500 − 100 = **400 millions**.
+
+::: warning
+Actualiser un FCFF avec le taux des actionnaires est une erreur classique. Rien ne la signale : le calcul donne un résultat, il est seulement faux.
+:::
+
+On choisit les dividendes pour une entreprise installée qui distribue régulièrement ; le FCFE quand ses dividendes ne reflètent pas ce qu'elle pourrait verser ; le FCFF quand elle est très endettée ou que sa dette va beaucoup changer. C'est ce dernier que nous utiliserons au chapitre 53.
+
+### Partir du bilan : le bénéfice résiduel
+
+La méthode du bénéfice résiduel, présentée au chapitre précédent, s'applique aussi action par action. Les capitaux propres de Merisier représentent 69 ÷ 10 = 6,90 euros par action. À 9,5 %, les actionnaires exigent {{= 6.9*0.095 ; 2}} euro par an. Si l'on attend un bénéfice de 1,65 euro l'an prochain, l'excédent est de **{{= 1.65-6.9*0.095 ; 2}} euro**. La valeur de l'action est de 6,90 euros plus tous ces excédents futurs, actualisés.
+
+Son avantage : une partie de la valeur, les 6,90 euros, est déjà là. On dépend moins d'une valeur terminale incertaine. On l'emploie pour des entreprises qui ne versent pas de dividende ou dont les flux seront longtemps négatifs.
+
+### Les actions de préférence
+
+C'est le cas le plus simple. Une action de préférence verse toujours la même somme, sans fin. C'est une rente perpétuelle : dividende ÷ taux. Avec 5 euros de dividende et un taux exigé de 8 % : 5 ÷ 0,08 = **{{= 62.5 ; 2}} euros**.
+
+Si elle doit être remboursée 100 euros dans six ans, on actualise les six dividendes et le remboursement : **{{= 5*annuity(0.08,6)+100/1.08**6 ; 2}} euros**.
+
+Il faut ensuite tenir compte des clauses du chapitre 47. Un droit qui **vous** appartient (convertir, revendre à l'entreprise) augmente la valeur. Un droit qui appartient à **l'entreprise** (racheter) la diminue. Cette règle servira de nouveau pour les obligations.
 
 ### À l'examen
 
 {{drill:ch051}}
 
+Actualiser l'avenir nous a donné une valeur comprise entre 16 et 26 euros selon les hypothèses. C'est vague. Essayons une approche différente : regarder à quel prix se vendent les entreprises semblables.
+
 ::: summary
-- FCFF ↔ WACC → entreprise. FCFE et dividendes ↔ r~e~ → actions.
-- g soutenable = rétention × ROE. Il faut g < r.
-- Plusieurs étapes : flux un par un + valeur terminale actualisée depuis **la fin** de la phase rapide.
-- Très sensible à r − g : la valeur terminale pèse souvent plus des trois quarts.
-- Préférence perpétuelle : D ÷ r. *Callable* : moins chère ; *putable*, convertible : plus chère.
+- Croissance soutenable : g = taux de rétention × ROE.
+- Gordon exige g < r et une croissance stable. Il est très sensible à l'écart r − g.
+- Plusieurs étapes : les flux année par année, puis une valeur terminale, le tout actualisé.
+- Dividendes et **FCFE** au taux des actionnaires → valeur des actions. **FCFF** au **WACC** → valeur de l'entreprise, dont on retire la dette nette.
+- Bénéfice résiduel : valeur comptable + excédents futurs actualisés.
+- Action de préférence perpétuelle : D ÷ r. Un droit pour l'investisseur augmente la valeur, un droit pour l'émetteur la réduit.
 :::

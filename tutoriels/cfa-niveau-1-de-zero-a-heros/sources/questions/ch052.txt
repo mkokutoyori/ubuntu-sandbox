@@ -1,6 +1,6 @@
 # A7
 La médiane des EV/EBITDA d'un secteur est de 9. Une entreprise a un EBITDA de 50, une dette de 120, une trésorerie de 20 et 25 millions d'actions. Que vaut une action ?
-+ 14 | (9 × 50 − 120 + 20) ÷ 25.
++ 14 | Le multiple donne la valeur d'entreprise, 9 × 50 = 450. On retire la dette, on ajoute la trésorerie, puis on divise : (450 − 120 + 20) ÷ 25.
 - 18 | On a oublié de retirer la dette nette.
 - 12,4 | On a ajouté la trésorerie à la dette au lieu de l'en retirer.
 

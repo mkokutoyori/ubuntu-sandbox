@@ -1,40 +1,47 @@
-## Ne pas mettre tous ses œufs dans le même panier
+## Mélanger les placements : la diversification
 
-Tout le monde connaît le proverbe. En 1952, un étudiant nommé Harry Markowitz l'a mis en équations. Il y a gagné le prix Nobel. Vous allez voir que la formule tient sur une ligne, et qu'elle contient le seul repas presque gratuit de la finance.
+« Ne mettez pas tous vos œufs dans le même panier. » Tout le monde connaît ce conseil, et tout le monde sent qu'il est bon. Mais combien de paniers faut-il ? Lesquels choisir ? Et que gagne-t-on exactement ? En 1952, Harry Markowitz, alors étudiant, a répondu avec des formules, ce qui lui a valu plus tard un prix Nobel. Il s'appuie sur deux outils que vous connaissez déjà : l'écart type, qui mesure le risque, et la corrélation, qui dit si deux placements bougent ensemble.
 
-### Rendement et risque d'un portefeuille
+L'ensemble des placements d'une personne s'appelle son **portefeuille**. Nous allons calculer son rendement, puis son risque, et découvrir que le second réserve une surprise.
 
-Deux actifs :
+### Un exemple qui montre l'essentiel
 
-| | Rendement attendu | Écart type |
-|---|:---:|:---:|
-| Actions | 9 % | 18 % |
-| Obligations | 4 % | 6 % |
+Imaginez une île où il pleut un an sur deux. Un marchand de parapluies gagne 20 % les années de pluie et perd 10 % les années de soleil. Un marchand de glaces fait exactement l'inverse. Chacun, pris seul, est un placement risqué.
 
-La corrélation est de 0,20. Camille met 60 % en actions, 40 % en obligations.
+Mettez la moitié de votre argent chez chacun. Une année de pluie, vous gagnez la moitié de 20 % et perdez la moitié de 10 % : +5 %. Une année de soleil, le même calcul donne +5 %. Vous gagnez 5 % **à tous les coups**. En mélangeant deux placements risqués, vous avez obtenu un placement sans aucun risque, et le rendement moyen n'a pas baissé : chacun rapportait 5 % en moyenne.
 
-**Le rendement** est une moyenne pondérée : 0,6 × 9 + 0,4 × 4 = **{{= 7 ; 0}} %**.
+Dans la réalité, deux entreprises ne s'opposent jamais aussi parfaitement. Mais tant qu'elles ne bougent pas exactement ensemble, une partie des mauvaises surprises de l'une est compensée par l'autre. C'est la **diversification**.
 
-**Le risque, non.**
+### Le rendement et le risque d'un mélange
+
+Prenons maintenant un cas réaliste. Camille met 60 % de son argent dans des actions et 40 % dans des obligations. Les actions rapportent 9 % en moyenne avec un écart type de 18 %. Les obligations rapportent 4 % avec un écart type de 6 %. Leur corrélation est de 0,20.
+
+Le rendement attendu est une simple moyenne pondérée (chapitre 3) : 0,6 × 9 + 0,4 × 4 = **{{= 7 ; 0}} %**.
+
+Peut-on faire la même chose avec le risque ? La moyenne pondérée des écarts types serait 0,6 × 18 + 0,4 × 6 = {{= 0.6*18+0.4*6 ; 1}} %. Mais l'exemple de l'île nous a prévenus : le mélange doit être **moins** risqué que cela. La bonne formule porte sur la variance :
 
 $$ \sigma_p^2 = w_1^2\sigma_1^2 + w_2^2\sigma_2^2 + 2\,w_1 w_2\,\rho_{12}\,\sigma_1\sigma_2 $$
+
+w~1~ et w~2~ sont les parts de chaque placement, σ~1~ et σ~2~ leurs écarts types, ρ~12~ leur corrélation. Les deux premiers termes sont le risque apporté par chacun. Le troisième dépend de la corrélation : il est grand quand les deux bougent ensemble, nul quand il n'y a pas de lien, et négatif quand ils s'opposent. C'est dans ce terme que se cache toute la diversification.
 
 {{let t1 = (0.6*18)**2}}
 {{let t2 = (0.4*6)**2}}
 {{let t3 = 2*0.6*0.4*0.2*18*6}}
-- premier terme : (0,6 × 18)² = {{= t1 ; 2}} ;
-- deuxième terme : (0,4 × 6)² = {{= t2 ; 2}} ;
+Calculons les trois termes :
+
+- actions : (0,6 × 18)² = {{= t1 ; 2}} ;
+- obligations : (0,4 × 6)² = {{= t2 ; 2}} ;
 - terme croisé : 2 × 0,6 × 0,4 × 0,20 × 18 × 6 = {{= t3 ; 2}}.
 
-Total {{= t1+t2+t3 ; 2}}, racine : **{{= sqrt(t1+t2+t3) ; 2}} %**. La moyenne pondérée des écarts types serait de {{= 0.6*18+0.4*6 ; 1}} %. L'écart est l'effet de la **diversification**.
+La somme est {{= t1+t2+t3 ; 2}}, et sa racine **{{= sqrt(t1+t2+t3) ; 2}} %**. C'est bien moins que {{= 0.6*18+0.4*6 ; 1}} %. Le rendement est resté une moyenne, mais une partie du risque a disparu, et Camille n'a rien payé pour cela.
 
 ::: remember
-Le rendement d'un portefeuille est une moyenne. Son risque est **inférieur** à la moyenne, dès que la corrélation est inférieure à 1.
+Le rendement d'un portefeuille est la moyenne pondérée des rendements. Son risque est **inférieur** à la moyenne pondérée des risques, dès que la corrélation est inférieure à 1.
 :::
 
-Et l'on n'a rien payé pour cela.
+### Tout dépend de la corrélation
 
-### La corrélation, le bouton magique
+Refaisons le même calcul en changeant seulement la corrélation.
 
 | Corrélation | Risque du portefeuille 60/40 |
 |:---:|:---:|
@@ -44,9 +51,15 @@ Et l'on n'a rien payé pour cela.
 | −0,5 | {{= sqrt(t1+t2-0.6*0.4*18*6) ; 2}} % |
 | −1 | {{= sqrt(t1+t2-2*0.6*0.4*18*6) ; 2}} % |
 
-À +1, aucun gain. À −1, avec les bons poids, on peut même **annuler** le risque. Dans la vraie vie, les corrélations entre actions sont positives, et elles montent pendant les crises. Le parapluie fuit quand il pleut très fort.
+Avec une corrélation de +1, on retrouve la moyenne pondérée : aucun gain. Plus la corrélation baisse, plus le risque diminue. À −1, on pourrait même l'annuler complètement en choisissant bien les proportions, comme sur l'île.
 
-Avec trois actifs, la formule a trois carrés et trois termes croisés. Avec n actifs, n(n − 1)/2 corrélations à estimer : pour 100 actifs, {{= 100*99/2 ; 0}}. Une double boucle sur une matrice, voilà tout.
+Voilà la réponse à la question « quels paniers choisir ? » : ceux dont la corrélation est faible. Dix banques du même pays forment dix paniers posés sur la même table.
+
+::: warning
+Les corrélations ne sont pas fixes. Pendant les crises, les gens vendent tout en même temps, et des placements habituellement indépendants baissent ensemble. La diversification protège donc moins au moment où l'on en a le plus besoin.
+:::
+
+Avec trois placements, la formule contient trois termes de risque et trois termes croisés, un par paire. Avec 100, il y a 100 × 99 ÷ 2 = {{= 100*99/2 ; 0}} paires. Un petit programme s'en charge en parcourant toutes les combinaisons.
 
 ```python
 poids = [0.5, 0.3, 0.2]
@@ -59,57 +72,94 @@ print("écart type :", round(variance ** 0.5 * 100, 2), "%")
 
 {{output}}
 
-### Le portefeuille de variance minimale et la frontière efficiente
+### Tous les mélanges possibles sur un dessin
 
-Faisons varier les poids de 0 à 100 %, et plaçons chaque portefeuille sur un graphique : le risque en abscisse, le rendement en ordonnée.
+Pourquoi 60/40 et pas 30/70 ? Essayons toutes les proportions, de 0 à 100 % d'actions. Pour chacune, nous plaçons un point : son risque vers la droite, son rendement vers le haut. L'ensemble des points forme la courbe bleue.
 
-<figure><img src="figures/frontiere-efficiente.svg" alt="La frontière efficiente, le portefeuille de variance minimale et la droite de marché"/><figcaption>Une courbe couchée, son point le plus à gauche, et la droite qui la touche</figcaption></figure>
+<figure><img src="figures/frontiere-efficiente.svg" alt="La frontière efficiente, le portefeuille de variance minimale et la droite de marché"/><figcaption>Chaque point de la courbe bleue est un mélange d'actions et d'obligations. La droite verte sera expliquée un peu plus loin.</figcaption></figure>
 
 {{let wmin = (36-0.2*108)/(324+36-2*0.2*108)}}
-Le point le plus à gauche est le **portefeuille de variance minimale** (*global minimum-variance portfolio*). Avec deux actifs, son poids en actions est :
+Partons du point « obligations », en bas, et ajoutons un peu d'actions. La courbe monte, ce qui est attendu. Mais elle part aussi vers la **gauche** : le risque diminue. En ajoutant une petite dose d'un placement risqué à un placement prudent, on obtient quelque chose de plus sûr que le placement prudent seul.
+
+Le point le plus à gauche est celui du risque le plus faible possible. On l'appelle le **portefeuille de variance minimale** (*global minimum-variance portfolio*). Avec deux placements, la part du premier y est :
 
 $$ w_1 = \frac{\sigma_2^2 - \rho\sigma_1\sigma_2}{\sigma_1^2 + \sigma_2^2 - 2\rho\sigma_1\sigma_2} $$
 
-soit (36 − 21,6) ÷ (324 + 36 − 43,2) = **{{= wmin*100 ; 1}} %**. Risque : {{= sqrt((wmin*18)**2+((1-wmin)*6)**2+2*wmin*(1-wmin)*0.2*108) ; 2}} %. C'est **moins** que les obligations seules (6 %) : ajouter un peu d'actif risqué a **réduit** le risque. Octave est ravi ; pour une fois, il a raison.
+Avec nos nombres : (36 − 21,6) ÷ (324 + 36 − 43,2) = **{{= wmin*100 ; 1}} % d'actions**. Son risque est de {{= sqrt((wmin*18)**2+((1-wmin)*6)**2+2*wmin*(1-wmin)*0.2*108) ; 2}} %, contre 6 % pour les obligations seules.
 
-Tout ce qui est en dessous de ce point est absurde : pour le même risque, un portefeuille au-dessus rapporte plus. La moitié supérieure s'appelle la **frontière efficiente** (*efficient frontier*). C'est un front de Pareto : on ne peut plus améliorer un critère sans dégrader l'autre.
+Regardez maintenant la partie de la courbe située **en dessous** de ce point. Pour chaque mélange de cette partie, il en existe un autre juste au-dessus, avec le même risque et un meilleur rendement. Personne n'a de raison de choisir le premier. La partie supérieure de la courbe, celle où l'on ne peut plus gagner en rendement sans accepter plus de risque, s'appelle la **frontière efficiente** (*efficient frontier*).
 
-### Ajouter un actif sans risque
+### Ajouter un placement sans risque
 
-Ajoutons un placement sans risque à 3 %. Son écart type est nul. En le mélangeant à un portefeuille risqué P, la formule se simplifie : σ = w × σ~P~. On obtient une **droite**.
+{{let sp = sqrt(t1+t2+t3)}}
+Le mélange 60/40 de Camille a un risque de {{= sp ; 1}} %. C'est trop pour elle. Que peut-elle faire ? Elle pourrait changer les proportions d'actions et d'obligations. Mais il existe plus simple : garder ce mélange, et n'y placer qu'**une partie** de son argent. Le reste va sur un placement sans risque à 3 %, par exemple un prêt à court terme à un État solide.
+
+Essayons plusieurs doses. Le placement sans risque a un écart type nul, donc le risque total est simplement la part mise dans le mélange, multipliée par {{= sp ; 1}} %.
+
+| Part dans le mélange 60/40 | Rendement attendu | Risque |
+|:---:|:---:|:---:|
+| 0 % | 3,0 % | 0,0 % |
+| 50 % | {{= 0.5*3+0.5*7 ; 1}} % | {{= 0.5*sp ; 1}} % |
+| 100 % | {{= 7 ; 1}} % | {{= sp ; 1}} % |
+| 130 %, en empruntant 30 % | {{= -0.3*3+1.3*7 ; 1}} % | {{= 1.3*sp ; 1}} % |
+
+À chaque point de risque accepté correspond toujours la même quantité de rendement en plus : (7 − 3) ÷ {{= sp ; 1}} = **{{= 4/sp ; 2}}**. Placés sur un dessin, ces mélanges forment donc une **droite**, qui part de 3 %. On l'appelle la **droite d'allocation du capital** (*capital allocation line*, CAL) :
 
 $$ E(R) = R_f + \frac{E(R_P) - R_f}{\sigma_P}\,\sigma $$
 
-C'est la **droite d'allocation du capital** (*capital allocation line*, CAL). Sa pente est le **ratio de Sharpe** : le rendement gagné par unité de risque.
+R~f~ est le taux sans risque, P le portefeuille risqué que l'on dose, et σ le risque que l'on accepte. La fraction est le nombre que nous venons de calculer. Elle dit combien on est payé pour chaque point de risque, et s'appelle le **ratio de Sharpe**.
 
-Parmi toutes les droites partant de 3 %, la meilleure est la plus raide : celle qui **touche** la frontière. Si tous les investisseurs voient les mêmes chiffres, tous veulent ce même point : c'est le **portefeuille de marché**. La droite s'appelle alors la **droite de marché des capitaux** (*capital market line*, CML).
+::: question
+Le mélange 60/40 est-il le meilleur portefeuille à doser ainsi ?
+:::
 
-### À chacun son point sur la droite
+Comparons-le avec un portefeuille contenant uniquement des actions : 9 % de rendement et 18 % de risque. Son ratio de Sharpe est (9 − 3) ÷ 18 = **{{= 6/18 ; 2}}**, un peu moins que {{= 4/sp ; 2}}. Pour un même risque final, Camille gagne donc davantage en dosant le 60/40. Le meilleur portefeuille risqué est celui dont le ratio de Sharpe est le plus **élevé**, c'est-à-dire celui dont la droite est la plus raide. Sur le dessin précédent, on fait pivoter la droite vers le haut jusqu'à ce qu'elle ne touche plus la courbe bleue qu'en un seul point. C'est la droite verte.
 
-Reste à choisir où se placer. Cela dépend de la personne, c'est-à-dire de son **aversion au risque** (*risk aversion*), notée A. On la résume par une fonction d'**utilité** :
+Faisons un pas de plus. Si tous les investisseurs avaient les mêmes informations, tous feraient ce calcul et tous voudraient ce même portefeuille. Or chaque action existante appartient bien à quelqu'un. Ce portefeuille contiendrait donc toutes les actions et tous les titres existants : on l'appelle le **portefeuille de marché**. Et la droite qui passe par lui, la plus raide de toutes, s'appelle la **droite de marché des capitaux** (*capital market line*, CML). La CML est donc une CAL particulière, celle du portefeuille de marché.
+
+### À chacun sa dose de risque
+
+Si tout le monde choisit le même portefeuille risqué, un jeune célibataire et une retraitée doivent-ils investir de la même façon ? Non. Ils choisissent leur **place sur la droite**. La retraitée mettra peut-être 30 % dans le portefeuille risqué et 70 % dans le placement sûr. Le jeune en mettra 100 %, ou même 130 % en empruntant.
+
+::: remember
+La **séparation en deux fonds** (*two-fund separation*) : en théorie, tous les investisseurs détiennent le même portefeuille risqué. Seule change la **proportion** entre ce portefeuille et le placement sans risque.
+:::
+
+Reste à choisir la proportion. Comment traduire « je suis prudente » en un nombre ? Les économistes ont eu une idée simple : partir du rendement, qui fait plaisir, et retirer une **pénalité** pour le risque, plus lourde pour une personne prudente.
 
 $$ U = E(R) - \frac{1}{2} A \sigma^2 $$
 
-(avec des rendements en décimales). Le rendement plaît, le risque déplaît. A > 0 : averse. A = 0 : neutre. A < 0 : joueur.
+Le résultat U s'appelle l'**utilité** : c'est la satisfaction que procure le portefeuille. A est l'**aversion au risque** (*risk aversion*) de la personne. Plus il est grand, plus elle craint le risque. Les rendements s'écrivent en décimales (7 % s'écrit 0,07).
 
-{{let ua1 = 0.07-0.5*2*(t1+t2+t3)/10000}}
-{{let ua2 = 0.07-0.5*8*(t1+t2+t3)/10000}}
-Pour le portefeuille 60/40 : une personne tranquille (A = 2) en tire une utilité de {{= ua1 ; 4}}. Une personne inquiète (A = 8), {{= ua2 ; 4}}. La seconde préfère un placement sûr à 3 % (utilité de 0,0300) ; pas la première. **Même portefeuille, deux bonnes décisions différentes.**
+{{let vp = (t1+t2+t3)/10000}}
+{{let ua1 = 0.07-0.5*2*vp}}
+{{let ua2 = 0.07-0.5*8*vp}}
+Prenons la retraitée, très prudente, avec A = 8, et le jeune, peu inquiet, avec A = 2. Calculons leur satisfaction pour plusieurs doses du portefeuille 60/40.
 
-Les courbes d'égale utilité s'appellent **courbes d'indifférence**. Le point où l'une d'elles touche la CAL est le **portefeuille optimal** de cette personne.
+| Part dans le 60/40 | Retraitée (A = 8) | Jeune (A = 2) |
+|:---:|:---:|:---:|
+| 0 % | 0,0300 | 0,0300 |
+| 25 % | {{= 0.03+0.04*0.25-4*vp*0.0625 ; 4}} | {{= 0.03+0.04*0.25-vp*0.0625 ; 4}} |
+| 38 % | **{{= 0.03+0.04*0.38-4*vp*0.1444 ; 4}}** | {{= 0.03+0.04*0.38-vp*0.1444 ; 4}} |
+| 50 % | {{= 0.03+0.04*0.5-4*vp*0.25 ; 4}} | {{= 0.03+0.04*0.5-vp*0.25 ; 4}} |
+| 100 % | {{= ua2 ; 4}} | **{{= ua1 ; 4}}** |
 
-::: remember
-La séparation en deux fonds (*two-fund separation*) : **tout le monde** choisit le même portefeuille risqué ; seule la **dose** change. Le timide en met 30 %. L'audacieux emprunte pour en mettre 130 %.
-:::
+La satisfaction de la retraitée monte, atteint un maximum vers 38 %, puis redescend : au-delà, le rendement supplémentaire ne compense plus son inquiétude. Tout mettre dans le 60/40 lui conviendrait même moins que le placement sûr. Celle du jeune augmente encore à 100 %. Aucun des deux n'a tort : ils n'ont pas les mêmes goûts. La dose qui donne à une personne la plus grande satisfaction forme son **portefeuille optimal**.
+
+Les économistes en font un dessin. Ils relient par une ligne toutes les combinaisons de risque et de rendement qui donnent à une personne la **même** satisfaction : c'est une **courbe d'indifférence**. Pour la retraitée, un rendement de 3 % sans risque vaut autant que {{= (0.03+4*vp*0.25)*100 ; 1}} % avec un risque de {{= 0.5*sp ; 1}} %. Le portefeuille optimal est l'endroit où la plus haute de ces courbes touche la droite d'allocation du capital.
+
+A est positif chez presque tout le monde. Il serait nul pour quelqu'un que le risque laisse indifférent, et négatif pour un joueur qui le recherche.
 
 ### À l'examen
 
 {{drill:ch013}}
 
+Avec ces formules, nous connaissons le rendement et le risque d'un portefeuille sur une période. Mais Camille prépare sa retraite dans vingt ans, avec des versements chaque année. Aucune formule simple ne lui dira si elle risque de manquer d'argent. Il faut une autre méthode : faire vivre l'avenir à l'ordinateur, des milliers de fois.
+
 ::: summary
-- Rendement : moyenne pondérée. Risque : deux carrés **et** un terme croisé avec la corrélation.
-- Moins la corrélation est forte, plus la diversification paie. À +1, elle ne paie rien.
-- **Variance minimale** : le point le plus à gauche. **Frontière efficiente** : la partie au-dessus.
-- **CAL** : mélange avec l'actif sans risque, pente = ratio de Sharpe. **CML** : la CAL qui passe par le portefeuille de marché.
-- Utilité : E(R) − ½Aσ². Même portefeuille risqué pour tous, dose différente.
+- Rendement d'un portefeuille : moyenne pondérée. Variance : les deux termes de risque **plus** un terme croisé qui dépend de la corrélation.
+- Plus la corrélation est faible, plus la **diversification** réduit le risque. À +1, elle n'apporte rien.
+- **Variance minimale** : le point le plus à gauche. **Frontière efficiente** : la partie de la courbe au-dessus de lui.
+- **CAL** : mélanges avec le placement sans risque ; sa pente est le **ratio de Sharpe**. **CML** : la CAL qui passe par le portefeuille de marché.
+- Utilité = rendement − ½ × A × variance. Tous choisissent le même portefeuille risqué, dans des proportions différentes.
 :::

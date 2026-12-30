@@ -1,29 +1,29 @@
-## Du tableur à la valeur
+## Un modèle complet pour Merisier
 
-Au chapitre 38, vous avez projeté les comptes. Au chapitre 51, vous avez actualisé des flux donnés. Branchons la sortie du premier sur l'entrée du second. Vous connaissez ce geste : c'est un *pipeline*.
+Nous avons trois morceaux qui n'ont encore jamais été réunis. Au chapitre 38, nous avons prévu les comptes à partir des ventes. Au chapitre 44, nous avons calculé ce que coûte l'argent de Merisier. Au chapitre 51, nous avons vu que l'on pouvait actualiser les flux disponibles pour obtenir la valeur d'une entreprise.
 
-### Pourquoi passer par les comptes ?
+En les branchant l'un sur l'autre, on obtient un modèle complet : des hypothèses entrent, une valeur par action sort. C'est ce que font les analystes professionnels. Nous allons construire le nôtre, puis nous passerons plus de temps encore à nous en méfier.
 
-On pourrait se contenter de dire « le bénéfice croîtra de 10 % ». Mais un modèle complet oblige à être **cohérent** : si les ventes montent, il faut des stocks, des machines, donc de l'argent, donc de la dette, donc des intérêts. Le modèle révèle ce que l'intuition oublie.
+### Pourquoi se donner cette peine ?
 
-Il sert à trois choses : estimer une **valeur**, tester des **scénarios**, et comprendre ce que le **prix** suppose déjà.
+On pourrait se contenter de dire : « le bénéfice augmentera de 10 % par an ». Mais une prévision aussi courte cache des oublis. Pour vendre plus de vélos, il faut plus de stocks et de nouvelles machines. Il faut donc de l'argent, peut-être un emprunt, donc des intérêts. Un modèle complet oblige à être **cohérent**. Il permet aussi de comparer plusieurs scénarios.
 
-### Adapter le modèle à l'entreprise
+Ce que l'on détaille dépend du métier. Pour un distributeur, on part du nombre de magasins et des ventes au mètre carré. Pour un abonnement, du nombre d'abonnés et des départs. Pour un producteur de cuivre, des volumes et du prix mondial, avec un bénéfice moyen sur un cycle. Pour une banque, des prêts, de la marge d'intérêt et des pertes ; on l'évalue plutôt par le bénéfice résiduel. Pour Merisier, ce sont les volumes, les prix et le coût des moteurs.
 
-| Entreprise | Ce qui la fait vivre | Le bon modèle |
-|------------|----------------------|---------------|
-| Distributeur | magasins × ventes par m² | ventes comparables, ouvertures |
-| Banque | encours × marge d'intérêt − pertes | bénéfice résiduel, P/B |
-| Logiciel par abonnement | abonnés × prix − départs | cohortes, FCFF tardif, P/S |
-| Matières premières | volumes × prix mondial | bénéfice normalisé sur un cycle |
-| Service public | base d'actifs × rendement autorisé | dividendes |
-| Merisier | volumes × prix × mix | FCFF, puis multiples pour contrôler |
+Inutile de tout modéliser. Un tableau de trois cents lignes n'est pas plus exact ; il est seulement plus difficile à vérifier.
 
-Le degré de **détail** est un choix de conception. Un modèle à 300 lignes n'est pas plus juste ; il est plus long à déboguer. On détaille ce qui **compte** : ici, les volumes de vélos cargos et le coût des moteurs.
+### Les hypothèses et le calcul
 
-### Le modèle de Merisier, en entier
+Voici ce que nous supposons, et pourquoi.
 
-Hypothèses : ventes +10, +10, +8, +6, +5 % ; marge opérationnelle de 12,5 %, puis 13 % ; impôt de 25 % ; investissements de 24, puis 21 à 22 ; fonds de roulement à 17 % des ventes ; croissance finale de 2,5 % ; WACC de 8,25 %.
+- **Ventes** : +10 % pendant deux ans grâce au vélo cargo, puis +8, +6 et +5 %.
+- **Marge opérationnelle** : 12,5 % comme aujourd'hui, puis 13 %.
+- **Achats de machines** : 24 millions la première année avec l'usine, puis 21 ou 22.
+- **Stocks et créances, moins fournisseurs** : 17 % des ventes, donc chaque euro de ventes en plus immobilise 17 centimes.
+- **Après cinq ans** : croissance de 2,5 % par an, sans fin.
+- **Taux** : le WACC de 8,25 % du chapitre 44.
+
+Pour chaque année, le flux disponible (FCFF) se calcule ainsi : résultat opérationnel après impôt, plus l'amortissement, moins les achats de machines, moins l'argent absorbé par les stocks et les créances.
 
 ```python
 wacc, finale = 0.0825, 0.025
@@ -62,31 +62,33 @@ moins dette nette 70 : 20.8 euros par action
 si le capex retombait à 16 : 29.4 euros
 ```
 
-Regardez la dernière ligne. Il suffit de supposer que Merisier grandira en investissant beaucoup moins, et l'action paraît soudain très bon marché. C'est l'erreur la plus répandue des modèles : une croissance **gratuite**.
+Lisons les résultats. Les cinq premières années apportent peu, parce que Merisier investit beaucoup. Presque toute la valeur vient de la valeur terminale. L'entreprise entière vaut la somme des deux. On retire la dette nette de 70 millions et l'on divise par 10 millions d'actions : environ 21 euros.
 
-### Interroger le résultat
+Regardez maintenant la dernière ligne. Nous avons seulement supposé que les achats de machines retombent à 16 millions. L'action vaut soudain près de neuf euros de plus ! Mais cette hypothèse est-elle honnête ? Elle dit que les ventes vont augmenter autant avec beaucoup moins de machines. C'est l'erreur la plus répandue dans les modèles : une croissance qui ne coûte rien.
 
-**1. La valeur terminale est-elle raisonnable ?** Elle représente l'essentiel. Vérifions-la autrement : divisée par l'EBITDA de l'année 5, quel multiple donne-t-elle ? S'il est de 20 alors que les voisins sont à 8, il y a un bogue. Ici, l'EBITDA de l'année 5 est d'environ 53, et la valeur terminale, avant actualisation, d'environ 339 : un multiple de 6,4. C'est un peu moins que les voisins, donc plutôt prudent.
+### Interroger son propre modèle
 
-**2. Que croit le marché ?** On garde le modèle, on cherche la croissance qui redonne 24 euros. C'est le **modèle inversé** (*reverse DCF*). Si le prix exige 10 % de croissance pendant quinze ans, la discussion devient concrète : « qui y croit ? ».
+Un programme qui s'exécute sans erreur n'est pas forcément juste. Il faut le tester. Trois questions suffisent souvent à repérer un problème.
 
-**3. À quoi le résultat est-il sensible ?** Un point de marge en moins, toutes les années, retire près de 8 % à l'EBIT. Et le WACC ? On fait bouger **une** hypothèse à la fois (analyse de **sensibilité**), puis plusieurs ensemble (analyse de **scénarios**).
+**La valeur terminale est-elle plausible ?** Vérifions-la avec les multiples du chapitre 52. À la fin de la cinquième année, avant actualisation, elle est d'environ 339 millions. L'EBITDA de cette année-là est d'environ 53 millions. Le rapport est de 339 ÷ 53 = 6,4. Les voisines de Merisier se vendent aujourd'hui 8 fois leur EBITDA. Notre valeur terminale est donc plutôt prudente. Si nous avions trouvé 20, il aurait fallu chercher l'erreur.
+
+**Que croit le marché ?** On peut faire fonctionner le modèle à l'envers : quelle croissance faut-il supposer pour retomber sur 24 euros ? C'est le **modèle inversé** (*reverse DCF*, pour *discounted cash flow*). Si la réponse est « 10 % par an pendant quinze ans », la discussion devient concrète : y croyez-vous ?
+
+**Quelle hypothèse compte le plus ?** On en modifie **une seule**, en laissant les autres fixes, et l'on regarde l'effet : c'est l'**analyse de sensibilité**. Par exemple, un point de marge en moins retire environ 8 % au résultat opérationnel de chaque année. On peut aussi en modifier plusieurs à la fois de façon cohérente, comme « récession : moins de ventes, marges plus faibles » : c'est l'**analyse de scénarios**.
 
 ::: remember
-Une valorisation se présente avec une **fourchette** et ses hypothèses clés. « Entre 16 et 25 euros, selon la marge du vélo cargo » informe. « 20,83 euros » fait semblant.
+Une valorisation se présente avec une **fourchette** et ses hypothèses principales. « Entre 16 et 25 euros, selon la marge du vélo cargo » aide à décider. « 20,83 euros » donne une fausse impression de précision.
 :::
 
-### Le contrôle qualité
+### Une liste de contrôle
 
-Avant de croire un modèle, le vôtre ou celui d'un autre :
+Avant de croire un modèle, le vôtre ou celui d'un autre, vérifiez cinq points.
 
-- le bilan projeté **s'équilibre**-t-il chaque année ?
-- la croissance finale est-elle **inférieure** à celle de l'économie nominale ?
-- le ROIC futur reste-t-il plausible, ou s'envole-t-il à 60 % ?
-- le capex final permet-il **vraiment** la croissance finale ? Croître éternellement sans investir est une faute classique ;
-- les marges dépassent-elles tout ce que le secteur a jamais connu ?
-
-Ce sont des tests unitaires. Écrivez-les une fois, exécutez-les toujours.
+1. Le bilan prévu s'équilibre-t-il chaque année ?
+2. La croissance finale est-elle inférieure à celle de l'économie du pays, inflation comprise ?
+3. Les achats de machines de la dernière année suffisent-ils à permettre cette croissance ?
+4. Les marges prévues ont-elles déjà existé dans ce métier ?
+5. Le rendement du capital investi reste-t-il raisonnable, ou s'envole-t-il à 60 % ?
 
 ### À l'examen
 
@@ -135,11 +137,13 @@ Ce sont des tests unitaires. Écrivez-les une fois, exécutez-les toujours.
 **B** : C'est une analyse de scénarios.
 :::
 
+Notre modèle repose sur une série d'hypothèses : ventes, marges, investissements. Nous les avons posées un peu vite. D'où viennent-elles ? De l'étude du secteur et de l'entreprise, à laquelle les deux prochains chapitres sont consacrés.
+
 ::: summary
-- Un modèle complet force la **cohérence** entre ventes, capital et financement.
-- On choisit le modèle selon ce qui fait vivre l'entreprise.
-- FCFF projetés + valeur terminale, au WACC, − dette nette, ÷ actions.
-- *Reverse DCF* : quelle hypothèse le prix contient-il ?
-- **Sensibilité** : une variable. **Scénario** : plusieurs. On donne une fourchette.
-- Croissance finale sous celle de l'économie, capex final cohérent.
+- Un modèle complet relie ventes, machines, stocks et financement, et oblige à la **cohérence**.
+- Valeur par action = (FCFF actualisés au WACC + valeur terminale actualisée − dette nette) ÷ nombre d'actions.
+- La valeur terminale pèse l'essentiel : on la contrôle avec un multiple.
+- **Modèle inversé** : trouver l'hypothèse contenue dans le prix.
+- **Sensibilité** : une hypothèse à la fois. **Scénario** : plusieurs ensemble.
+- Croissance finale inférieure à celle de l'économie, avec des investissements suffisants.
 :::

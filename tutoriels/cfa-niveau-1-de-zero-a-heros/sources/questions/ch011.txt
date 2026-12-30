@@ -1,6 +1,6 @@
 # Q5
 Un échantillon de 64 fonds a un rendement moyen de 6 % et un écart type de 16 %. Quel est l'intervalle de confiance à 95 % de la moyenne, avec la loi normale ?
-+ {{= 6-1.96*2 ; 2}} % à {{= 6+1.96*2 ; 2}} % | L'erreur standard est de 16 ÷ 8 = 2 % ; 6 ± 1,96 × 2.
++ {{= 6-1.96*2 ; 2}} % à {{= 6+1.96*2 ; 2}} % | L'erreur standard est de 16 ÷ √64 = 2 %. L'intervalle s'étend de 1,96 erreur standard de chaque côté : 6 ± 1,96 × 2.
 - {{= 6-1.96*16 ; 2}} % à {{= 6+1.96*16 ; 2}} % | On a utilisé l'écart type des fonds, sans le diviser par √64.
 - {{= 6-1.65*2 ; 2}} % à {{= 6+1.65*2 ; 2}} % | Le facteur 1,65 donne un intervalle à 90 %.
 

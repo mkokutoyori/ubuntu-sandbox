@@ -1,17 +1,17 @@
 # Q1
 Un placement passe de 250 à 400 en six ans. Quel est son taux de croissance annuel composé ?
-+ {{= ((400/250)**(1/6)-1)*100 ; 2}} % | (400 ÷ 250)^1/6^ − 1.
++ {{= ((400/250)**(1/6)-1)*100 ; 2}} % | On cherche le taux qui, appliqué six fois, multiplie 250 par 1,6 : (400 ÷ 250)^1/6^ − 1.
 - {{= 60/6 ; 2}} % | C'est la hausse totale divisée par six : les intérêts composés sont oubliés.
 - {{= ln(1.6)/6*100 ; 2}} % | C'est le taux en composition continue, ln(1,6) ÷ 6.
 
 # Q1
 Vous versez 2 000 euros à la fin de chaque année pendant 15 ans, à 5 %. Combien avez-vous à la fin ?
-+ {{= 2000*(1.05**15-1)/0.05 ; 0}} | N = 15, I/Y = 5, PV = 0, PMT = −2 000, puis FV.
++ {{= 2000*(1.05**15-1)/0.05 ; 0}} | On cherche la valeur future de versements réguliers : N = 15, I/Y = 5, PV = 0, PMT = −2 000, puis FV.
 - {{= 2000*annuity(0.05,15) ; 0}} | C'est la valeur **aujourd'hui** de ces versements, pas leur valeur finale.
 - {{= 30000*1.05 ; 0}} | Les versements ne sont pas tous placés un an.
 
 # Q1
 Une action gagne 20 % la première année et perd 20 % la seconde. Quel est le rendement total sur deux ans ?
-+ {{= (1.2*0.8-1)*100 ; 0}} % | 1,20 × 0,80 = 0,96.
++ {{= (1.2*0.8-1)*100 ; 0}} % | On multiplie les facteurs : 1,20 × 0,80 = 0,96. La baisse de 20 % porte sur une somme plus grande que la hausse.
 - {{= 0 ; 0}} % | Les rendements ordinaires se multiplient, ils ne s'additionnent pas.
 - {{= (1.2*1.2-1)*100 ; 0}} % | Cela correspond à deux hausses de 20 %.

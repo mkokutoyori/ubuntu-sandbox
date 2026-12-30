@@ -1,18 +1,18 @@
 # O9
 Une obligation a une duration modifiée de 8,0 et une convexité de 90. Son rendement baisse de 1 %. Quelle est la variation approximative de son prix ?
-+ {{= 8+0.45 ; 2}} % | 8,0 × 0,01 + ½ × 90 × 0,01² = 0,08 + 0,0045.
++ {{= 8+0.45 ; 2}} % | La duration donne l'essentiel de la hausse et la convexité ajoute une correction : 8,0 × 0,01 + ½ × 90 × 0,01² = 0,08 + 0,0045.
 - {{= 8-0.45 ; 2}} % | Le terme de convexité s'ajoute toujours.
 - {{= 8+0.9 ; 2}} % | On a oublié le facteur ½.
 
 # O9
 Une obligation cote 98,00. Si son rendement monte de 25 points de base, elle vaut 96,60 ; s'il baisse d'autant, 99,44. Quelle est sa duration modifiée approximative ?
-+ {{= (99.44-96.6)/(2*0.0025*98) ; 2}} | (99,44 − 96,60) ÷ (2 × 0,0025 × 98).
++ {{= (99.44-96.6)/(2*0.0025*98) ; 2}} | On compare les deux prix, puis on divise par deux fois la variation du taux et par le prix de départ : (99,44 − 96,60) ÷ (2 × 0,0025 × 98).
 - {{= (99.44-96.6)/(0.0025*98) ; 2}} | On a oublié de diviser par 2.
 - {{= (99.44-96.6)/(2*0.0025*100) ; 2}} | On a divisé par le nominal au lieu du prix.
 
 # O9
 Un portefeuille de 25 millions a une duration modifiée de 6,4. Que vaut son PVBP ?
-+ 16 000 | 25 000 000 × 6,4 × 0,0001.
++ 16 000 | C'est la variation de valeur pour un point de base, soit 0,0001 : 25 000 000 × 6,4 × 0,0001.
 - 1 600 000 | C'est l'effet d'un choc de 1 %.
 - 160 000 | On a pris un choc de dix points de base.
 

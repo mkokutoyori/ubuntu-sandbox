@@ -1,0 +1,13 @@
+# A7
+A cardholder pays USD 40,000 toward a credit card balance of USD 3,000, then asks for the difference by cashier's check. What is the main concern?
++ The refund gives illicit funds a clean origin. | Le chèque de la banque devient l'explication ; c'est de l'empilement.
+- The customer may not understand how the billing cycle works. | Une erreur est possible, mais pas à cette échelle, et elle n'est pas le principal souci.
+- The bank will lose interest income on the unpaid balance. | C'est une question commerciale, pas un risque de criminalité.
+- The overpayment proves that the customer committed card fraud. | Rien n'est prouvé : c'est un signal, pas une preuve.
+
+# A7
+An online store selling mugs processes card payments for an undisclosed site that sells illegal medicines. What is this called?
++ Transaction laundering | Un commerçant de façade encaisse pour une activité cachée.
+- Account takeover of the merchant by an outside attacker | Le commerçant est ici complice, pas victime.
+- Merchant onboarding under simplified due diligence | C'est une façon d'entrer en relation, pas un montage.
+- Friendly fraud committed by the store's own customers | C'est la contestation abusive d'un achat réel.

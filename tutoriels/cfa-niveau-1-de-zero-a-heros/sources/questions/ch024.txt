@@ -1,12 +1,12 @@
 # M8
 USD/EUR vaut 1,08 et CHF/USD vaut 0,90. Combien vaut CHF/EUR ?
-+ {{= 1.08*0.9 ; 4}} | Les dollars se simplifient : 0,90 × 1,08.
++ {{= 1.08*0.9 ; 4}} | Un euro vaut 1,08 dollar et un dollar vaut 0,90 franc. On multiplie, et les dollars se simplifient : 1,08 × 0,90.
 - {{= 1.08/0.9 ; 4}} | La division ne simplifie pas les dollars.
 - {{= 0.9/1.08 ; 4}} | Il faudrait diviser par des dollars par euro inversés : les unités ne correspondent pas.
 
 # M8
 Le cours CAD/USD est de 1,3500. Les points de terme à six mois sont de −45. Quel est le cours à terme ?
-+ {{= 1.3455 ; 4}} | 1,3500 − 45 ÷ 10 000.
++ {{= 1.3455 ; 4}} | Un point de terme vaut un dix-millième. On l'ajoute avec son signe : 1,3500 − 45 ÷ 10 000.
 - {{= 1.3545 ; 4}} | Les points sont négatifs : ils se retranchent.
 - {{= 0.9 ; 4}} | On a divisé les points par 100, comme pour le yen.
 

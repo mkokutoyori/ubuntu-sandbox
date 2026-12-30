@@ -1,5 +1,7 @@
 ## La correction du second examen
 
+Comme la première fois, commencez par les grilles, puis comptez vos points par matière.
+
 ### Les grilles
 
 **Première séance**
@@ -32,6 +34,8 @@
 
 ### Votre score par matière
 
+Première séance, puis seconde séance :
+
 | Section | Questions | Votre score |
 |:-:|---|:-:|
 | **C** | 5, 8, 14, 19, 20, 22, 23, 28, 36, 37, 38, 40, 41, 43, 44, 50, 52, 60, 65, 70, 79, 80 | … / 22 |
@@ -48,7 +52,9 @@
 | **O** | 4, 11, 13, 16, 17, 20, 22, 28, 29, 33, 35, 42, 43, 51, 52, 53, 59, 65, 72, 81, 85, 87 | … / 22 |
 | **P** | 9, 10, 14, 18, 24, 26, 27, 37, 38, 40, 45, 57, 60, 61, 68, 69, 76, 84, 89 | … / 19 |
 
-Reprenez le papier où vous aviez noté vos pronostics. Où vous êtes-vous trompé, et dans quel sens ? Si vous aviez surestimé une matière, c'est **celle-là** qu'il faut revoir, avant même la plus faible : vous ne l'auriez pas travaillée.
+Reprenez la feuille où vous aviez noté vos prévisions. Dans quelles matières vous êtes-vous trompé, et dans quel sens ? Si vous aviez surestimé une matière, révisez-la en premier. Vous vous croyiez assez bon pour ne pas y revenir, et vous l'auriez donc oubliée.
+
+Les repères de score sont ceux du chapitre 106 : à partir de 135 bonnes réponses sur 180, vous abordez l'examen dans de bonnes conditions.
 
 ### Les explications : première séance
 
@@ -60,14 +66,14 @@ Reprenez le papier où vous aviez noté vos pronostics. Où vous êtes-vous trom
 :::
 
 ::: exam-answer
-**Question 2, answer C** *(Q3)*. 12 ÷ 8 = 1,5 contre 6 ÷ 5 = 1,2.
+**Question 2, answer C** *(Q3)*. Le coefficient de variation donne le risque par point de rendement : 12 ÷ 8 = 1,5 pour A, contre 6 ÷ 5 = 1,2 pour B.
 
 **A** : Les deux coefficients diffèrent.\
 **B** : Son coefficient est plus faible.
 :::
 
 ::: exam-answer
-**Question 3, answer B** *(Q8)*. 0,90 ÷ 0,30 = 3, supérieur à 2,05.
+**Question 3, answer B** *(Q8)*. La statistique t est 0,90 ÷ 0,30 = 3. Elle dépasse la valeur critique de 2,05 : on rejette l'idée d'une pente nulle.
 
 **A** : Ce test compare la pente à zéro.\
 **C** : La statistique dépasse le seuil critique.
@@ -81,14 +87,14 @@ Reprenez le papier où vous aviez noté vos pronostics. Où vous êtes-vous trom
 :::
 
 ::: exam-answer
-**Question 5, answer B** *(C9)*. Sa dette fiscale future diminue.
+**Question 5, answer B** *(C9)*. L'impôt à payer plus tard sera calculé à un taux plus bas. La dette diminue, ce qui crée un gain.
 
 **A** : Ce serait le cas avec un actif d'impôt différé.\
 **C** : L'impôt différé est réévalué au nouveau taux.
 :::
 
 ::: exam-answer
-**Question 6, answer C** *(E3)*. Il ne dépend pas de la conclusion.
+**Question 6, answer C** *(E3)*. Le prix fixé d'avance ne dépend pas de la conclusion. L'analyste n'a donc aucun intérêt à être trop favorable.
 
 **A** : Il pousse à un rapport positif.\
 **B** : Ils prennent de la valeur si le rapport est favorable.
@@ -109,7 +115,7 @@ Reprenez le papier où vous aviez noté vos pronostics. Où vous êtes-vous trom
 :::
 
 ::: exam-answer
-**Question 9, answer C** *(Q3)*. L'excès de kurtosis est positif.
+**Question 9, answer C** *(Q3)*. Des queues épaisses signifient un excès de kurtosis positif : la série est leptokurtique.
 
 **A** : Ses queues seraient plus minces.\
 **B** : Ses queues seraient celles d'une loi normale.
@@ -130,7 +136,7 @@ Reprenez le papier où vous aviez noté vos pronostics. Où vous êtes-vous trom
 :::
 
 ::: exam-answer
-**Question 12, answer C** *(Q1)*. 5 + (1 ÷ 1) × (5 − 3).
+**Question 12, answer C** *(Q1)*. Pour 1 de fonds propres, il y a 1 de dette. Chaque unité empruntée rapporte 5 − 3 = 2 de plus : 5 + (1 ÷ 1) × (5 − 3).
 
 **A** : On a fait la moyenne des deux taux.\
 **B** : On a oublié les intérêts.
@@ -144,7 +150,7 @@ Reprenez le papier où vous aviez noté vos pronostics. Où vous êtes-vous trom
 :::
 
 ::: exam-answer
-**Question 14, answer A** *(C4)*. 30 + 8.
+**Question 14, answer A** *(C4)*. Le gain est la différence entre le prix de vente et la valeur comptable. Le prix est donc 30 + 8.
 
 **B** : On a retranché le gain.\
 **C** : C'est le gain seul.
@@ -172,7 +178,7 @@ Reprenez le papier où vous aviez noté vos pronostics. Où vous êtes-vous trom
 :::
 
 ::: exam-answer
-**Question 18, answer B** *(M8)*. Il faut plus de dollars pour un franc : 1,21 ÷ 1,10 − 1.
+**Question 18, answer B** *(M8)*. Il faut maintenant plus de dollars pour acheter un franc : le franc s'est apprécié de 1,21 ÷ 1,10 − 1.
 
 **A** : C'est le mouvement du dollar face au franc.\
 **C** : La monnaie de base, le franc, vaut davantage.
@@ -186,14 +192,14 @@ Reprenez le papier où vous aviez noté vos pronostics. Où vous êtes-vous trom
 :::
 
 ::: exam-answer
-**Question 20, answer B** *(C2)*. (12 + 20 × 5 % × 0,60) ÷ (6 + 1).
+**Question 20, answer B** *(C2)*. Si les obligations étaient converties, les intérêts après impôt, 20 × 5 % × 0,60 = 0,6, seraient économisés, et il y aurait 7 millions d'actions : (12 + 0,6) ÷ 7.
 
 **A** : C'est le bénéfice de base.\
 **C** : Les intérêts économisés n'ont pas été rajoutés.
 :::
 
 ::: exam-answer
-**Question 21, answer A** *(Q7)*. On ne suppose aucune loi.
+**Question 21, answer A** *(Q7)*. Le bootstrap tire au hasard dans les données observées et remet chaque valeur tirée. Il ne suppose aucune loi.
 
 **B** : C'est plutôt la simulation de Monte-Carlo.\
 **C** : C'est la méthode du *jackknife*.
@@ -228,14 +234,14 @@ Reprenez le papier où vous aviez noté vos pronostics. Où vous êtes-vous trom
 :::
 
 ::: exam-answer
-**Question 26, answer A** *(F7)*. Le gratuit attire, le payant rapporte.
+**Question 26, answer A** *(F7)*. La version gratuite attire beaucoup d'utilisateurs, et une petite partie paie pour les fonctions avancées.
 
 **B** : Le prix changerait selon la demande.\
 **C** : On vend un appareil peu cher et des recharges chères.
 :::
 
 ::: exam-answer
-**Question 27, answer C** *(Q1)*. ln(212 ÷ 200).
+**Question 27, answer C** *(Q1)*. Le rendement continu est le logarithme du rapport des valeurs : ln(212 ÷ 200).
 
 **A** : On a pris l'exponentielle au lieu du logarithme.\
 **B** : C'est le rendement simple.
@@ -291,14 +297,14 @@ Reprenez le papier où vous aviez noté vos pronostics. Où vous êtes-vous trom
 :::
 
 ::: exam-answer
-**Question 35, answer A** *(Q9)*. On fait lire du texte à la machine.
+**Question 35, answer A** *(Q9)*. La machine doit comprendre des textes écrits : c'est le traitement du langage naturel.
 
 **B** : Il s'agit de gestion automatisée de portefeuilles.\
 **C** : C'est un registre partagé.
 :::
 
 ::: exam-answer
-**Question 36, answer A** *(C2)*. 100 ÷ 400 × 500.
+**Question 36, answer A** *(C2)*. Un quart des coûts prévus est dépensé, 100 ÷ 400. On inscrit donc un quart du prix : 0,25 × 500.
 
 **B** : Le contrat n'est pas terminé.\
 **C** : C'est le montant des coûts.
@@ -312,7 +318,7 @@ Reprenez le papier où vous aviez noté vos pronostics. Où vous êtes-vous trom
 :::
 
 ::: exam-answer
-**Question 38, answer A** *(C6)*. 80 + 15.
+**Question 38, answer A** *(C6)*. La réserve LIFO est l'écart entre les deux méthodes. On l'ajoute au stock LIFO : 80 + 15.
 
 **B** : C'est la valeur en LIFO.\
 **C** : La réserve a été retranchée.
@@ -326,7 +332,7 @@ Reprenez le papier où vous aviez noté vos pronostics. Où vous êtes-vous trom
 :::
 
 ::: exam-answer
-**Question 40, answer A** *(C6)*. Les IFRS le permettent, pas les US GAAP.
+**Question 40, answer A** *(C6)*. Les US GAAP interdisent cette reprise. Les IFRS l'autorisent, jusqu'au coût d'origine.
 
 **B** : Aucun référentiel ne le prévoit.\
 **C** : C'est la règle des IFRS.
@@ -354,7 +360,7 @@ Reprenez le papier où vous aviez noté vos pronostics. Où vous êtes-vous trom
 :::
 
 ::: exam-answer
-**Question 44, answer B** *(C11)*. 90 ÷ 30.
+**Question 44, answer B** *(C11)*. On divise le résultat d'exploitation par les intérêts, avant impôts : 90 ÷ 30.
 
 **A** : On a pris le bénéfice net.\
 **C** : On a pris le bénéfice avant impôt.
@@ -375,7 +381,7 @@ Reprenez le papier où vous aviez noté vos pronostics. Où vous êtes-vous trom
 :::
 
 ::: exam-answer
-**Question 47, answer C** *(F5)*. C'est le taux qui annule la VAN.
+**Question 47, answer C** *(F5)*. Le TRI est le taux qui annule la VAN : 100 = 60 ÷ (1 + r) + 60 ÷ (1 + r)². La calculatrice le trouve.
 
 **A** : C'est le gain total rapporté à la mise.\
 **B** : On a divisé ce gain par deux ans.
@@ -389,21 +395,21 @@ Reprenez le papier où vous aviez noté vos pronostics. Où vous êtes-vous trom
 :::
 
 ::: exam-answer
-**Question 49, answer B** *(Q1)*. Il paie la difficulté de revendre.
+**Question 49, answer B** *(Q1)*. Elle rémunère celui qui risque de devoir revendre vite, à un mauvais prix.
 
 **A** : Elle paie le risque de non-paiement.\
 **C** : Elle paie la sensibilité plus grande des titres longs.
 :::
 
 ::: exam-answer
-**Question 50, answer A** *(C11)*. Les clients paient plus vite.
+**Question 50, answer A** *(C11)*. Une rotation plus élevée signifie que les clients paient plus vite.
 
 **B** : Le ratio monte quand les ventes montent.\
 **C** : Un encaissement rapide indique plutôt le contraire.
 :::
 
 ::: exam-answer
-**Question 51, answer B** *(Q4)*. Un prix ne descend pas sous zéro.
+**Question 51, answer B** *(Q4)*. Un prix ne descend pas sous zéro, et la loi log-normale non plus. La loi normale, elle, autorise des valeurs négatives.
 
 **A** : Elle est étirée vers la droite.\
 **C** : Ce n'est pas une de ses propriétés.
@@ -431,7 +437,7 @@ Reprenez le papier où vous aviez noté vos pronostics. Où vous êtes-vous trom
 :::
 
 ::: exam-answer
-**Question 55, answer B** *(M3)*. 1 ÷ (1 − 0,80 × (1 − 0,25)).
+**Question 55, answer B** *(M3)*. À chaque tour, 0,80 × (1 − 0,25) = 0,60 est de nouveau dépensé. Le multiplicateur est 1 ÷ (1 − 0,60).
 
 **A** : On a utilisé le taux d'impôt au lieu de son complément.\
 **C** : On a oublié l'impôt.
@@ -445,7 +451,7 @@ Reprenez le papier où vous aviez noté vos pronostics. Où vous êtes-vous trom
 :::
 
 ::: exam-answer
-**Question 57, answer C** *(F5)*. Son ROIC de 12 % dépasse le coût du capital.
+**Question 57, answer C** *(F5)*. Le rendement du capital investi, 30 ÷ 250 = 12 %, dépasse le coût du capital de 9 %.
 
 **A** : L'écart de trois points est positif.\
 **B** : Il faudrait un ROIC inférieur à 9 %.
@@ -466,7 +472,7 @@ Reprenez le papier où vous aviez noté vos pronostics. Où vous êtes-vous trom
 :::
 
 ::: exam-answer
-**Question 60, answer B** *(C12)*. L'opinion d'origine pèse trop.
+**Question 60, answer B** *(C12)*. L'analyste donne trop de poids à son ancienne opinion et la révise trop lentement.
 
 **A** : Rien n'indique que l'analyste croit contrôler l'événement.\
 **C** : Elle partirait de statistiques générales.
@@ -487,7 +493,7 @@ Reprenez le papier où vous aviez noté vos pronostics. Où vous êtes-vous trom
 :::
 
 ::: exam-answer
-**Question 63, answer B** *(Q8)*. 1,2 + 0,8 × 5.
+**Question 63, answer B** *(Q8)*. On remplace le rendement du marché par 5 dans l'équation : 1,2 + 0,8 × 5.
 
 **A** : L'ordonnée à l'origine a été oubliée.\
 **C** : On a interverti la pente et la constante.
@@ -501,14 +507,14 @@ Reprenez le papier où vous aviez noté vos pronostics. Où vous êtes-vous trom
 :::
 
 ::: exam-answer
-**Question 65, answer B** *(C8)*. Elle n'a pas d'autre obligation.
+**Question 65, answer B** *(C8)*. L'employeur doit seulement verser la cotisation promise. Le risque de placement est porté par le salarié.
 
 **A** : Il profite aux salariés.\
 **C** : C'est le plan à prestations définies.
 :::
 
 ::: exam-answer
-**Question 66, answer C** *(Q2)*. 200 000 divisé par le facteur d'annuité.
+**Question 66, answer C** *(Q2)*. La valeur actuelle des 20 versements doit être égale au prêt. On divise 200 000 par le facteur d'annuité, [1 − 1,05^−20^] ÷ 0,05.
 
 **A** : On n'a divisé que le capital.\
 **B** : On a ajouté l'intérêt de la première année à un vingtième du capital.
@@ -543,56 +549,56 @@ Reprenez le papier où vous aviez noté vos pronostics. Où vous êtes-vous trom
 :::
 
 ::: exam-answer
-**Question 71, answer A** *(Q6)*. 0,012 ÷ (0,15 × 0,20).
+**Question 71, answer A** *(Q6)*. La corrélation est la covariance divisée par le produit des écarts types : 0,012 ÷ (0,15 × 0,20).
 
 **B** : On a divisé par le seul écart type du premier actif.\
 **C** : On a divisé par le seul écart type du second actif.
 :::
 
 ::: exam-answer
-**Question 72, answer C** *(Q1)*. 1,07 ÷ 1,03 − 1.
+**Question 72, answer C** *(Q1)*. On divise les facteurs, on ne soustrait pas les taux : 1,07 ÷ 1,03 − 1.
 
 **A** : On a calculé 4 % × 1,03 au lieu de diviser.\
 **B** : On a ajouté l'inflation au lieu de l'enlever.
 :::
 
 ::: exam-answer
-**Question 73, answer C** *(F4)*. L'argent entre plus tard.
+**Question 73, answer C** *(F4)*. Un frein (*drag*) retarde les entrées d'argent. À l'inverse, une ponction (*pull*) accélère les sorties.
 
 **A** : C'est une traction : l'argent sort plus vite.\
 **B** : L'argent sort ou manque plus tôt : c'est une traction.
 :::
 
 ::: exam-answer
-**Question 74, answer C** *(Q1)*. C'est la moyenne harmonique.
+**Question 74, answer C** *(Q1)*. Avec le même montant, on achète plus d'actions quand le prix est bas. Le coût moyen est la moyenne harmonique : 3 ÷ (1/10 + 1/20 + 1/25).
 
 **A** : C'est la moyenne géométrique.\
 **B** : C'est la moyenne arithmétique des prix.
 :::
 
 ::: exam-answer
-**Question 75, answer A** *(M7)*. On ne peut pas avoir les trois à la fois.
+**Question 75, answer A** *(M7)*. On ne peut pas avoir à la fois un change fixe, des capitaux libres et une politique monétaire indépendante. Il faut renoncer à l'un des trois.
 
 **B** : Le budget reste national.\
 **C** : Le change fixe la facilite plutôt.
 :::
 
 ::: exam-answer
-**Question 76, answer B** *(Q5)*. (6 − 5) ÷ (4 ÷ √36).
+**Question 76, answer B** *(Q5)*. On divise l'écart observé par l'erreur standard, 4 ÷ √36 = 0,667 : (6 − 5) ÷ 0,667.
 
 **A** : On a divisé par l'écart type sur n.\
 **C** : On a oublié de diviser par la racine de n.
 :::
 
 ::: exam-answer
-**Question 77, answer C** *(Q5)*. Chaque sous-groupe est représenté.
+**Question 77, answer C** *(Q5)*. On découpe la population en groupes, puis on tire dans chacun. Aucun groupe ne peut ainsi être oublié.
 
 **A** : On prendrait les données les plus faciles d'accès.\
 **B** : On tirerait des groupes entiers.
 :::
 
 ::: exam-answer
-**Question 78, answer C** *(F5)*. C'est un coût irrécupérable.
+**Question 78, answer C** *(F5)*. L'argent est dépensé, que l'on accepte ou non le projet. Un coût irrécupérable ne doit pas influencer la décision.
 
 **A** : C'est un effet de cannibalisation, à inclure.\
 **B** : C'est un coût d'opportunité, à inclure.
@@ -620,7 +626,7 @@ Reprenez le papier où vous aviez noté vos pronostics. Où vous êtes-vous trom
 :::
 
 ::: exam-answer
-**Question 82, answer B** *(Q2)*. 100 ÷ 1,045^8^.
+**Question 82, answer B** *(Q2)*. Il n'y a qu'un flux, dans huit ans. On l'actualise : 100 ÷ 1,045^8^.
 
 **A** : On a retiré huit fois 4,5 sans composer.\
 **C** : On a actualisé sur un an seulement.
@@ -662,7 +668,7 @@ Reprenez le papier où vous aviez noté vos pronostics. Où vous êtes-vous trom
 :::
 
 ::: exam-answer
-**Question 88, answer B** *(F2)*. Il ne profite pas des gros gains.
+**Question 88, answer B** *(F2)*. Le prêteur ne reçoit jamais plus que les intérêts promis. Il supporte les pertes sans profiter des gros gains.
 
 **A** : Il rend sa créance moins sûre.\
 **C** : Ils font sortir l'argent qui le protège.
@@ -685,7 +691,7 @@ Reprenez le papier où vous aviez noté vos pronostics. Où vous êtes-vous trom
 ### Les explications : seconde séance
 
 ::: exam-answer
-**Question 1, answer C** *(L7)*. Son prix dépend surtout de la demande.
+**Question 1, answer C** *(L7)*. Il ne verse ni dividende ni intérêt. On ne peut donc pas l'évaluer en actualisant des flux.
 
 **A** : Aucune banque centrale ne le garantit.\
 **B** : Il n'en paie aucun.
@@ -755,14 +761,14 @@ Reprenez le papier où vous aviez noté vos pronostics. Où vous êtes-vous trom
 :::
 
 ::: exam-answer
-**Question 11, answer C** *(O9)*. 5 000 000 × 6 × 0,0001.
+**Question 11, answer C** *(O9)*. Pour un point de base, soit 0,0001, la valeur change de 5 000 000 × 6 × 0,0001.
 
 **A** : On a calculé pour dix points de base.\
 **B** : On a calculé pour un point de pourcentage.
 :::
 
 ::: exam-answer
-**Question 12, answer B** *(L4)*. 600 000 ÷ 0,05.
+**Question 12, answer B** *(L4)*. Le taux de capitalisation relie le revenu net à la valeur : 600 000 ÷ 0,05.
 
 **A** : On a multiplié par le taux au lieu de diviser.\
 **C** : On a multiplié par cinq.
@@ -776,7 +782,7 @@ Reprenez le papier où vous aviez noté vos pronostics. Où vous êtes-vous trom
 :::
 
 ::: exam-answer
-**Question 14, answer C** *(P7)*. C'est un risque non financier.
+**Question 14, answer C** *(P7)*. La formule elle-même est en cause. Ce risque fait partie des risques non financiers.
 
 **A** : Il apparaît au moment d'échanger titres et argent.\
 **B** : Il vient des prix.
@@ -797,14 +803,14 @@ Reprenez le papier où vous aviez noté vos pronostics. Où vous êtes-vous trom
 :::
 
 ::: exam-answer
-**Question 17, answer B** *(O9)*. C'est l'effet de la convexité.
+**Question 17, answer B** *(O9)*. La courbe qui relie le prix au rendement est convexe : une baisse des taux fait gagner plus que ne fait perdre une hausse de même taille.
 
 **A** : Ce serait vrai d'une droite.\
 **C** : La courbure joue dans l'autre sens.
 :::
 
 ::: exam-answer
-**Question 18, answer A** *(P6)*. On réécrit ses souvenirs après coup.
+**Question 18, answer A** *(P6)*. Sa mémoire a réécrit le passé. C'est le biais de rétrospection.
 
 **B** : On resterait attaché à un nombre.\
 **C** : On ne changerait rien par confort.
@@ -818,7 +824,7 @@ Reprenez le papier où vous aviez noté vos pronostics. Où vous êtes-vous trom
 :::
 
 ::: exam-answer
-**Question 20, answer B** *(O5)*. (100 ÷ 82)^1/5^ − 1.
+**Question 20, answer B** *(O5)*. On cherche le taux qui transforme 82 en 100 en cinq ans : (100 ÷ 82)^1/5^ − 1.
 
 **A** : On a ignoré la composition.\
 **C** : On a divisé la décote par cinq.
@@ -860,7 +866,7 @@ Reprenez le papier où vous aviez noté vos pronostics. Où vous êtes-vous trom
 :::
 
 ::: exam-answer
-**Question 26, answer A** *(P2)*. 0,6 × 1 + 0,3 × 1,5 + 0,1 × 0.
+**Question 26, answer A** *(P2)*. On pondère les bêtas. Celui du marché est 1 et celui de l'actif sans risque est 0 : 0,6 × 1 + 0,3 × 1,5 + 0,1 × 0.
 
 **B** : On a pris la moyenne simple des deux actifs risqués.\
 **C** : On a donné un bêta de 1 à l'actif sans risque.
@@ -881,14 +887,14 @@ Reprenez le papier où vous aviez noté vos pronostics. Où vous êtes-vous trom
 :::
 
 ::: exam-answer
-**Question 29, answer C** *(O9)*. (100,50 − 95,60) ÷ (2 × 98 × 0,005).
+**Question 29, answer C** *(O9)*. On compare les deux prix, puis on divise par deux fois la variation du taux et par le prix de départ : (100,50 − 95,60) ÷ (2 × 98 × 0,005).
 
 **A** : On a oublié le facteur 2.\
 **B** : On n'a regardé que la baisse des taux.
 :::
 
 ::: exam-answer
-**Question 30, answer A** *(A6)*. (1,50 + 40) ÷ 1,09.
+**Question 30, answer A** *(A6)*. Le dividende et le prix de revente arrivent tous les deux dans un an. On les actualise ensemble : (1,50 + 40) ÷ 1,09.
 
 **B** : Le dividende n'a pas été actualisé.\
 **C** : Les flux n'ont pas été actualisés.
@@ -902,14 +908,14 @@ Reprenez le papier où vous aviez noté vos pronostics. Où vous êtes-vous trom
 :::
 
 ::: exam-answer
-**Question 32, answer C** *(L1)*. On paie deux niveaux de gérants.
+**Question 32, answer C** *(L1)*. L'investisseur paie les frais du fonds de fonds et ceux des fonds choisis.
 
 **A** : Il y en a deux niveaux.\
 **B** : Ce serait un avantage.
 :::
 
 ::: exam-answer
-**Question 33, answer B** *(O6)*. 5,40 − 4,15 = 1,25 point.
+**Question 33, answer B** *(O6)*. Le G-spread compare au rendement de l'obligation d'État de même échéance : 5,40 − 4,15 = 1,25 point, soit 125 points de base.
 
 **A** : On a additionné les rendements.\
 **C** : Un point de pourcentage vaut cent points de base.
@@ -958,21 +964,21 @@ Reprenez le papier où vous aviez noté vos pronostics. Où vous êtes-vous trom
 :::
 
 ::: exam-answer
-**Question 40, answer B** *(P4)*. On surveille et l'on corrige.
+**Question 40, answer B** *(P4)*. On surveille le portefeuille et on corrige les écarts : c'est l'étape de vérification.
 
 **A** : Elle appartient à l'exécution.\
 **C** : On y rédige la politique d'investissement.
 :::
 
 ::: exam-answer
-**Question 41, answer B** *(A6)*. 4,50 ÷ 0,075.
+**Question 41, answer B** *(A6)*. Un dividende fixe et sans fin est une rente perpétuelle : 4,50 ÷ 0,075.
 
 **A** : On a multiplié par 7,5.\
 **C** : Un dividende immédiat a été ajouté.
 :::
 
 ::: exam-answer
-**Question 42, answer C** *(O13)*. 160 ÷ 200.
+**Question 42, answer C** *(O13)*. Le ratio LTV est le prêt divisé par la valeur du logement : 160 ÷ 200.
 
 **A** : Le rapport est inversé.\
 **B** : C'est l'apport de l'acheteur.
@@ -993,7 +999,7 @@ Reprenez le papier où vous aviez noté vos pronostics. Où vous êtes-vous trom
 :::
 
 ::: exam-answer
-**Question 45, answer C** *(P5)*. On écarte un secteur.
+**Question 45, answer C** *(P5)*. On écarte tout un secteur : c'est l'exclusion.
 
 **A** : On cherche un effet mesurable.\
 **B** : On garde les meilleurs de chaque secteur.
@@ -1007,7 +1013,7 @@ Reprenez le papier où vous aviez noté vos pronostics. Où vous êtes-vous trom
 :::
 
 ::: exam-answer
-**Question 47, answer B** *(A3)*. (2 000 − 500) ÷ 15 000.
+**Question 47, answer B** *(A3)*. X vaut 10 000 et Y vaut 5 000. X gagne 2 000 et Y perd 500 : 1 500 ÷ 15 000.
 
 **A** : C'est le rendement pondéré par les prix.\
 **C** : C'est le rendement à poids égaux.
@@ -1063,7 +1069,7 @@ Reprenez le papier où vous aviez noté vos pronostics. Où vous êtes-vous trom
 :::
 
 ::: exam-answer
-**Question 55, answer A** *(D6)*. C'est une assurance, qui coûte une prime.
+**Question 55, answer A** *(D6)*. Le put fonctionne comme une assurance : il limite la perte si l'action baisse. La prime est le prix de cette protection.
 
 **B** : La perte est bornée par le put.\
 **C** : Il faudrait aussi vendre un call.
@@ -1091,14 +1097,14 @@ Reprenez le papier où vous aviez noté vos pronostics. Où vous êtes-vous trom
 :::
 
 ::: exam-answer
-**Question 59, answer A** *(O7)*. 100 × (1 − 0,04 × 90 ÷ 360).
+**Question 59, answer A** *(O7)*. Un taux d'escompte se calcule sur la valeur nominale : 100 × (1 − 0,04 × 90 ÷ 360).
 
 **B** : On a appliqué le taux annuel entier.\
 **C** : On a traité la décote comme un taux de rendement.
 :::
 
 ::: exam-answer
-**Question 60, answer A** *(P1)*. 0,70 × 16 ; l'actif sans risque ne varie pas.
+**Question 60, answer A** *(P1)*. L'actif sans risque ne varie pas. Seule la part risquée compte : 0,70 × 16.
 
 **B** : C'est le rendement attendu.\
 **C** : On a ignoré la part sans risque.
@@ -1112,14 +1118,14 @@ Reprenez le papier où vous aviez noté vos pronostics. Où vous êtes-vous trom
 :::
 
 ::: exam-answer
-**Question 62, answer A** *(D5)*. Il n'est pas échangé.
+**Question 62, answer A** *(D5)*. Les deux parties n'échangent pas cette somme. Elle sert seulement à calculer les intérêts.
 
 **B** : C'est le cas de certains swaps de devises.\
 **C** : Seule la différence d'intérêts circule.
 :::
 
 ::: exam-answer
-**Question 63, answer A** *(A7)*. 14 × 2,20.
+**Question 63, answer A** *(A7)*. On applique le multiple du groupe au bénéfice attendu : 14 × 2,20.
 
 **B** : On a ajouté les deux nombres.\
 **C** : On a divisé au lieu de multiplier.
@@ -1140,14 +1146,14 @@ Reprenez le papier où vous aviez noté vos pronostics. Où vous êtes-vous trom
 :::
 
 ::: exam-answer
-**Question 66, answer B** *(D6)*. 45 − 3.
+**Question 66, answer B** *(D6)*. L'acheteur gagne 45 moins le prix de l'actif. Il doit récupérer sa prime de 3, donc le seuil est 45 − 3.
 
 **A** : La prime n'a pas été prise en compte.\
 **C** : C'est le point mort d'un call.
 :::
 
 ::: exam-answer
-**Question 67, answer C** *(L2)*. 20 % de la part au-dessus de 8 %.
+**Question 67, answer C** *(L2)*. Avec un seuil dur, la commission porte seulement sur la partie au-dessus de 8 % : 20 % × (12 − 8).
 
 **A** : C'est la commission avec un seuil souple et rattrapage complet.\
 **B** : On a pris 20 % du seuil.
@@ -1175,7 +1181,7 @@ Reprenez le papier où vous aviez noté vos pronostics. Où vous êtes-vous trom
 :::
 
 ::: exam-answer
-**Question 71, answer C** *(A9)*. On baisse le prix pour remplir l'usine.
+**Question 71, answer C** *(A9)*. Quand les coûts fixes sont élevés, chacun baisse ses prix pour faire tourner son usine. Si les produits sont identiques, le client choisit le moins cher.
 
 **A** : La rareté soutient les prix.\
 **B** : Ils protègent les prix.
@@ -1217,7 +1223,7 @@ Reprenez le papier où vous aviez noté vos pronostics. Où vous êtes-vous trom
 :::
 
 ::: exam-answer
-**Question 77, answer C** *(L6)*. 130 − 50.
+**Question 77, answer C** *(L6)*. L'exposition nette est la différence entre les positions acheteuses et vendeuses : 130 − 50. Leur somme, 180 %, est l'exposition brute.
 
 **A** : C'est l'exposition brute.\
 **B** : On a divisé la position longue par deux.
@@ -1231,7 +1237,7 @@ Reprenez le papier où vous aviez noté vos pronostics. Où vous êtes-vous trom
 :::
 
 ::: exam-answer
-**Question 79, answer B** *(A12)*. Attendu moins exigé.
+**Question 79, answer B** *(A12)*. L'alpha attendu est le rendement attendu moins le rendement exigé : 9 − 10,5. Il est négatif, l'action est donc surévaluée.
 
 **A** : On a additionné les deux rendements.\
 **C** : Le signe est inversé.
@@ -1252,14 +1258,14 @@ Reprenez le papier où vous aviez noté vos pronostics. Où vous êtes-vous trom
 :::
 
 ::: exam-answer
-**Question 82, answer C** *(D3)*. Le prix à terme est choisi pour cela.
+**Question 82, answer C** *(D3)*. Le prix à terme est choisi pour qu'aucune des deux parties ne soit avantagée le jour de la signature.
 
 **A** : Rien n'est payé au départ.\
 **B** : Le prix et la valeur sont deux choses différentes.
 :::
 
 ::: exam-answer
-**Question 83, answer C** *(D7)*. c = p + S − X ÷ (1 + r) : on emprunte.
+**Question 83, answer C** *(D7)*. On isole le call dans la parité : c = p + S − X ÷ (1 + r). Le signe moins indique que l'on emprunte.
 
 **A** : Il annulerait le put acheté.\
 **B** : Le signe de l'obligation est inversé.
@@ -1287,14 +1293,14 @@ Reprenez le papier où vous aviez noté vos pronostics. Où vous êtes-vous trom
 :::
 
 ::: exam-answer
-**Question 87, answer B** *(O3)*. Ils s'échangent moins souvent.
+**Question 87, answer B** *(O3)*. Les obligations d'entreprises s'échangent moins souvent. Les teneurs de marché demandent donc un écart plus large entre achat et vente.
 
 **A** : Il existe, mais il est moins actif.\
 **C** : Le risque de crédit se paie.
 :::
 
 ::: exam-answer
-**Question 88, answer B** *(D3)*. 105 − 100 ÷ 1,02.
+**Question 88, answer B** *(D3)*. On compare le prix actuel de l'action à la valeur actuelle des 100 à payer dans six mois : 105 − 100 ÷ 1,02.
 
 **A** : On a actualisé la différence entière.\
 **C** : Le prix à terme n'a pas été actualisé.
@@ -1314,18 +1320,21 @@ Reprenez le papier où vous aviez noté vos pronostics. Où vous êtes-vous trom
 **C** : Le taux est fixé d'avance.
 :::
 
-### Lundi, neuf heures dix
+### Retour à la réunion du lundi
 
-La salle de réunion de Cormoran. Le vidéoprojecteur ne marche pas. Personne ne vous demande de le réparer.
+Vous vous souvenez de l'avant-propos. Un gérant voulait investir deux millions d'euros dans les Ateliers Merisier, et Nadia vous demandait votre avis. Vous n'aviez rien pu répondre.
 
-Octave est debout, bien sûr. « Une nouvelle idée. Une société de batteries, en Suède. Le bénéfice a doublé ! »
+Imaginons que la scène recommence, avec une autre entreprise. Le gérant est enthousiaste : « Une société de batteries. Le bénéfice a doublé en un an, et l'action est bon marché ! »
 
-Nadia ne répond pas. Elle se tourne vers vous.
+Nadia se tourne vers vous. Cette fois, vous savez quoi demander.
 
-Vous avez déjà le rapport annuel ouvert, page des flux de trésorerie. Vous relevez la tête. « Le bénéfice a doublé. L'argent encaissé, non. On regarde pourquoi ? »
+- Le bénéfice a doublé, mais l'**argent encaissé** a-t-il suivi ? Il suffit d'ouvrir le tableau des flux (chapitre 30).
+- « Bon marché » par rapport à quoi ? On compare le prix aux flux futurs et à des sociétés semblables (chapitres 51 et 52).
+- Combien de **dettes** porte l'entreprise, et peut-elle les rembourser (chapitres 37 et 68) ?
+- Quel **risque** ajoute-t-elle au portefeuille que nous avons déjà (chapitres 13 et 87) ?
+- Convient-elle au **client** dont nous plaçons l'argent (chapitre 90) ?
+- Et le gérant possède-t-il lui-même cette action (chapitre 101) ?
 
-Octave se rassied, et prend un stylo.
+Vous aviez commencé ce livre sans savoir ce qu'est une obligation. Vous savez maintenant lire des comptes, donner un prix à des sommes futures, mesurer un risque et discuter une promesse trop belle. Il vous reste à le montrer le jour de l'examen.
 
-Vous aviez commencé ce livre sans savoir ce qu'est une obligation. Vous savez maintenant lire des comptes, donner un prix à l'avenir, mesurer un risque, et dire **non** à quelqu'un qui promet dix-huit pour cent. L'examen n'est plus qu'une formalité administrative. Une formalité **difficile**, d'accord.
-
-Bonne chance. Et n'oubliez pas votre passeport.
+Bonne chance. Et vérifiez votre passeport.

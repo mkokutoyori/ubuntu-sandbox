@@ -1,15 +1,15 @@
 ## Annexe D : le programme, module par module
 
-Chaque question porte un code, comme *(O9)*. Le voici déchiffré, avec le titre anglais du ou des modules officiels de 2027 et le chapitre à relire. La numérotation est propre à ce livre.
+Chaque question du livre porte un code, comme *(O9)*. Il indique le sujet qu'elle vérifie. Quand vous vous trompez, cherchez ce code dans les tables qui suivent : vous y trouverez le chapitre à relire, et le titre anglais du ou des modules correspondants dans le programme officiel de 2027. Cette numérotation est propre à ce livre ; vous ne la verrez pas à l'examen.
 
-Servez-vous de ces tables comme d'une liste de tests : on coche **Vu** après la lecture, **Sûr** quand les questions passent deux fois de suite, à une semaine d'écart.
+Ces tables peuvent aussi vous servir de tableau de bord. Cochez **Vu** quand vous avez lu le chapitre. Cochez **Sûr** quand vous avez réussi ses questions deux fois, à une semaine d'écart. À la fin, les cases vides vous diront où revenir.
 
 ### Méthodes quantitatives
 
 | Code | Sujet | Module officiel | Chapitre | Vu | Sûr |
 |:---:|---|---|:---:|:---:|:---:|
-| Q1 | Rendements : définitions, types, comparaison | *Returns of Financial Assets and Instruments ; Types of Financial Returns ; Benchmarking Returns* | 3, 4, 5 | ☐ | ☐ |
-| Q2 | Valeur du temps | *The Time Value of Money in Finance* | 6, 7 | ☐ | ☐ |
+| Q1 | Rendements : définitions, types, comparaison | *Returns of Financial Assets and Instruments ; Types of Financial Returns ; Benchmarking Returns* | 3, 4, 6 | ☐ | ☐ |
+| Q2 | Valeur du temps | *The Time Value of Money in Finance* | 5, 7 | ☐ | ☐ |
 | Q3 | Statistiques des rendements | *Statistical Characteristics of Asset Returns* | 8, 9 | ☐ | ☐ |
 | Q4 | Probabilités et lois | *Statistical Distributions for Financial Asset Prices and Returns* | 9, 10 | ☐ | ☐ |
 | Q5 | Estimation et tests | *Estimation and Hypothesis Testing* | 11, 12 | ☐ | ☐ |
@@ -65,7 +65,7 @@ Servez-vous de ces tables comme d'une liste de tests : on coche **Vu** après la
 |:---:|---|---|:---:|:---:|:---:|
 | A1 | Titres de capital | *Equity Instrument Features* | 47 | ☐ | ☐ |
 | A2 | Classes et votes | *Equity Jurisdictions, Classes, and the Voting Process* | 47 | ☐ | ☐ |
-| A3 | Émission, négociation, indices | *Equity Issuance and Trading* | 2, 5, 48 | ☐ | ☐ |
+| A3 | Émission, négociation, indices | *Equity Issuance and Trading* | 2, 6, 48 | ☐ | ☐ |
 | A4 | Sources de rendement | *Sources of Equity Returns* | 49 | ☐ | ☐ |
 | A5 | Prix et valeur | *Introduction to Equity Valuation* | 50 | ☐ | ☐ |
 | A6 | DCF et croissance | *Discounted Cash Flow (DCF) and Growth Models* | 51 | ☐ | ☐ |

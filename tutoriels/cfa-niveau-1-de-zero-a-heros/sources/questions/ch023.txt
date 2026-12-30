@@ -1,12 +1,12 @@
 # M7
 Le cours CHF/GBP passe de 1,10 à 1,20. De combien le franc suisse (CHF) a-t-il varié par rapport à la livre ?
-+ {{= (1.1/1.2-1)*100 ; 2}} % | On inverse : (1 ÷ 1,20) ÷ (1 ÷ 1,10) − 1.
++ {{= (1.1/1.2-1)*100 ; 2}} % | Le cours donne le prix d'une livre en francs. On l'inverse pour obtenir le prix du franc : (1 ÷ 1,20) ÷ (1 ÷ 1,10) − 1.
 - {{= (1.2/1.1-1)*100 ; 2}} % | C'est la hausse de la livre, la devise de base.
 - {{= -(1.2/1.1-1)*100 ; 2}} % | On ne peut pas simplement changer le signe : la base du calcul change aussi.
 
 # M7
 Le cours nominal, en devise nationale par devise étrangère, monte de 5 %. L'inflation est de 8 % dans le pays, de 3 % à l'étranger. Que devient le cours réel ?
-+ Il varie de {{= (1.05*1.03/1.08-1)*100 ; 2}} %. | 1,05 × 1,03 ÷ 1,08 − 1 : l'inflation nationale a tout absorbé.
++ Il varie de {{= (1.05*1.03/1.08-1)*100 ; 2}} %. | On corrige le cours par les prix des deux pays : 1,05 × 1,03 ÷ 1,08 − 1. L'inflation nationale a presque tout absorbé.
 - Il varie de {{= (1.05*1.08/1.03-1)*100 ; 2}} %. | Les deux indices de prix sont inversés.
 - Il varie de {{= 5 ; 2}} %. | C'est la variation nominale, sans tenir compte des prix.
 

@@ -1,97 +1,110 @@
-## User, déprécier, céder : la vie d'une machine
+## Les machines : amortir, déprécier, vendre
 
-Merisier achète un robot de soudure 1 000 000 euros. Il servira huit ans. Le compter en charge le premier jour serait absurde ; ne jamais le compter le serait aussi. On répartit.
+Merisier achète un robot de soudure à un million d'euros. Il servira huit ans. Si l'on comptait toute la dépense la première année, l'entreprise paraîtrait en perte cette année-là, puis artificiellement riche pendant sept ans. Il vaut mieux répartir le coût sur toute la durée d'utilisation. C'est l'amortissement, que nous avons croisé au chapitre 27.
 
-### Trois façons d'user
+Mais comment répartir ? Que faire si, au bout de trois ans, le robot devient démodé ? Et que se passe-t-il quand on le vend ? Suivons la vie de cette machine, du premier au dernier jour.
 
-Coût de 1 000 000, valeur résiduelle de 200 000, durée de 8 ans.
+### Répartir le coût : trois méthodes
 
-**Linéaire** (*straight-line*) : (1 000 000 − 200 000) ÷ 8 = **100 000** par an.
+Le robot coûte 1 000 000 euros. On pense le revendre 200 000 euros dans huit ans : c'est sa **valeur résiduelle**. L'usure à répartir est donc de 800 000 euros.
 
-**Dégressif** (*accelerated*, par exemple *double-declining balance*) : 2 ÷ 8 = 25 % de la valeur comptable **restante**, sans retirer la valeur résiduelle au départ. Année 1 : **250 000**. Année 2 : 25 % × 750 000 = **187 500**. On s'arrête à la valeur résiduelle.
+**La méthode linéaire** (*straight-line*) répartit cette somme également : 800 000 ÷ 8 = **100 000 euros par an**.
 
-**Selon l'usage** (*units of production*) : 1 600 000 soudures prévues. 300 000 la première année : 800 000 × 300 000 ÷ 1 600 000 = **150 000**.
+**La méthode dégressive** (*accelerated*) part du constat qu'une machine perd beaucoup de valeur au début, comme une voiture neuve. La variante la plus courante à l'examen est le **dégressif double** (*double-declining balance*). En linéaire, on retire 1/8 par an ; ici, on applique le double, 2/8 = 25 %, à la valeur qui **reste**.
 
-| Au début de la vie | Linéaire | Dégressif |
-|---|:---:|:---:|
-| Charge | plus faible | plus forte |
-| Bénéfice | plus haut | plus bas |
-| Actif au bilan | plus haut | plus bas |
-| Total sur toute la vie | identique | identique |
+- Année 1 : 25 % de 1 000 000 = **250 000**. Il reste 750 000.
+- Année 2 : 25 % de 750 000 = **187 500**. Il reste 562 500.
+
+On ne retire pas la valeur résiduelle au départ. Elle sert seulement de plancher : on s'arrête quand on l'atteint.
+
+**La méthode selon l'usage** (*units of production*) compte le travail réellement fourni. On prévoit 1 600 000 soudures en tout. Si le robot en fait 300 000 la première année, il a fourni 300 000 ÷ 1 600 000 de son travail, et la charge est de 800 000 × 300 000 ÷ 1 600 000 = **{{= 800000*300000/1600000 ; 0}} euros**.
+
+Au bout de huit ans, le total est toujours de 800 000 euros. Seul le rythme change. Avec le dégressif, le bénéfice est plus bas au début et plus haut à la fin.
 
 ::: remember
-Deux boutons discrets : **allonger la durée** et **gonfler la valeur résiduelle**. Les deux augmentent le bénéfice d'aujourd'hui, sans fabriquer un vélo de plus. Lisez les notes et comparez aux concurrents.
+L'entreprise choisit la durée et la valeur résiduelle. Si elle prévoit dix ans au lieu de huit, l'amortissement annuel diminue et le bénéfice augmente, sans qu'elle ait fabriqué un vélo de plus. C'est pourquoi un analyste compare toujours ces hypothèses avec celles des concurrents. Elles figurent dans les notes.
 :::
 
-**Par composants.** Les IFRS demandent d'amortir séparément les grosses pièces d'un actif : le moteur d'un avion, puis sa cabine.
+Un détail des IFRS : quand un bien est composé de grosses pièces qui n'ont pas la même durée de vie, comme le moteur et la cabine d'un avion, on les amortit séparément.
 
-### Deux façons de garder l'actif au bilan
+### Quelle valeur laisser au bilan ?
 
-- **Le modèle du coût** (*cost model*) : coût − amortissements − dépréciations. Partout.
-- **Le modèle de réévaluation** (*revaluation model*) : juste valeur. IFRS **seulement**.
+Au bout de deux ans, avec la méthode linéaire, le robot figure au bilan pour 800 000 euros : son coût moins l'amortissement déjà compté. C'est sa **valeur comptable** (*carrying amount*). Cette façon de faire s'appelle le **modèle du coût** (*cost model*).
 
-En réévaluation, une hausse va dans l'OCI (*revaluation surplus*), sauf si elle efface une perte passée par le résultat. Une baisse va au résultat, sauf si elle efface une hausse passée par l'OCI. Actifs et capitaux propres montent, amortissements aussi.
+Les IFRS autorisent une autre possibilité, interdite par les US GAAP : le **modèle de réévaluation** (*revaluation model*). On met régulièrement le bien à sa valeur de marché. C'est utile pour un terrain acheté il y a quarante ans, dont le coût n'a plus aucun sens.
 
-### Le choc : la dépréciation
+Où faut-il inscrire le gain ou la perte ? Suivons un terrain acheté 100.
 
-Le robot vieillit normalement : c'est l'amortissement. Puis un concurrent sort un robot deux fois meilleur. Celui-ci ne rapportera plus jamais ce que dit le bilan. Il faut l'avouer : c'est la **dépréciation** (*impairment*).
+**Il vaut maintenant 130.** L'entreprise a 30 de plus, mais elle ne les a pas gagnés en travaillant, et elle ne les a pas encaissés. On n'augmente donc pas le bénéfice : les 30 vont dans l'**OCI**, la rubrique d'attente du chapitre 29.
+
+**L'année suivante, il ne vaut plus que 90.** La baisse est de 40. Les 30 premiers ne font qu'annuler la hausse d'avant : on les reprend dans l'OCI, qui revient à zéro. Les 10 qui restent sont une vraie perte par rapport au prix d'achat : ils vont dans le **résultat**.
+
+**Puis il remonte à 95.** Cette hausse de 5 annule une partie de la perte comptée dans le résultat. Elle retourne donc dans le **résultat**.
+
+La règle tient en une phrase : une hausse va en OCI et une baisse en résultat, sauf quand elles effacent un mouvement précédent ; dans ce cas, elles repartent de là où il avait été inscrit.
+
+L'analyste s'en souvient quand il compare deux entreprises : celle qui a réévalué ses terrains affiche plus de capitaux propres, donc un endettement en apparence plus faible, sans avoir un euro de plus sur son compte.
+
+### Quand la machine vaut soudain moins que prévu
+
+Trois ans plus tard, un concurrent met en vente un robot deux fois plus rapide. Celui de Merisier fonctionne encore, mais il ne rapportera jamais ce que l'on espérait. L'usure normale ne suffit plus à décrire la situation. Il faut réduire sa valeur d'un coup : c'est la **dépréciation** (*impairment*).
+
+De combien ? Supposons que le robot figure au bilan pour 500 (en milliers d'euros). Merisier a deux possibilités : le vendre ou le garder.
 
 {{let vu = 120*annuity(0.08,4)}}
+- Si elle le **vend**, elle en tire 380, frais de vente déduits.
+- Si elle le **garde**, il lui rapportera 120 par an pendant quatre ans. Actualisés à 8 %, comme au chapitre 5, ces montants valent {{= vu ; 1}} aujourd'hui. On appelle cela la **valeur d'utilité** (*value in use*).
 
-**En IFRS**, on compare la valeur comptable à la **valeur recouvrable** (*recoverable amount*) : la **plus grande** de
+Un propriétaire raisonnable choisit la meilleure des deux solutions : garder. Le robot vaut donc pour elle {{= vu ; 1}}. C'est sa **valeur recouvrable** (*recoverable amount*), la **plus grande** des deux. La perte à compter est de 500 − {{= vu ; 1}} = **{{= 500-vu ; 1}}**.
 
-- la juste valeur moins les coûts de vente : ce que j'obtiens si je **vends** ;
-- la valeur d'utilité (*value in use*) : ce que j'obtiens, actualisé, si je le **garde**.
+Voilà la règle des IFRS. Celle des **US GAAP** comporte deux étapes. On additionne d'abord les montants futurs, **sans** les actualiser : 4 × 120 = 480. Comme 480 est inférieur à 500, il y a une perte. On ramène alors le bien à sa juste valeur.
 
-Exemple (milliers d'euros). Valeur comptable 500. Prix de vente net : 380. Flux futurs : 120 par an pendant 4 ans, à 8 % : {{= vu ; 1}}. Recouvrable : {{= vu ; 1}}. Perte : **{{= 500-vu ; 1}}**.
+Cette première étape est plus indulgente. Imaginons que le robot rapporte 130 par an. La somme fait 520, plus que 500 : les US GAAP ne comptent aucune perte. Pourtant, une fois actualisés, ces montants ne valent que {{= 130*annuity(0.08,4) ; 1}}, et les IFRS imposent une dépréciation si la vente ne rapporte pas davantage.
 
-**En US GAAP**, deux étapes : si la valeur comptable dépasse la somme des flux **non actualisés** (ici 480 < 500 : oui), alors on descend à la **juste valeur**.
+Si la situation s'améliore ensuite, les IFRS permettent de **revenir** sur une dépréciation, sauf pour le goodwill. Les US GAAP ne le permettent pas pour les biens que l'on garde.
 
-Conséquence curieuse : avec des flux de 130 par an, leur somme serait de 520. Les US GAAP ne déprécieraient **pas**, alors que les IFRS le feraient : actualisés à 8 %, ces flux ne valent que {{= 130*annuity(0.08,4) ; 1}}.
+::: question
+Une dépréciation est-elle une mauvaise nouvelle pour les années suivantes ?
+:::
 
-**Revenir en arrière ?** IFRS : oui, si la situation s'améliore, sauf pour le *goodwill*. US GAAP : non, pour les actifs que l'on garde.
+C'est l'aveu d'un échec, mais les ratios des années **suivantes** s'améliorent. La valeur du robot étant plus faible, l'amortissement diminue et le bénéfice augmente. Comme il y a moins d'actifs pour les mêmes ventes, l'entreprise paraît aussi plus efficace. Et la trésorerie, elle, n'a pas bougé d'un centime. Il faut s'en souvenir quand on compare deux années.
 
-**Sur les ratios**, l'année de la perte : bénéfice en baisse, actifs et capitaux propres aussi, endettement relatif en hausse. **Les années suivantes** : moins d'amortissement, donc de meilleures marges ; et une base d'actifs plus petite, donc une rotation et un rendement plus beaux. L'argent, lui, ne bouge pas.
+### Se séparer de la machine
 
-### Dire adieu
+Un jour, Merisier vend le robot. Il figure au bilan pour 400 et elle en obtient 450. Elle compte un gain de **50** dans le résultat. Dans le tableau des flux, les 450 reçus vont dans l'investissement (chapitre 30).
 
-**Vendre.** Gain = prix de vente − valeur comptable. Vendu 450 alors qu'il valait 400 au bilan : gain de **50**. Et le CFI reçoit 450.
+Si elle l'abandonne, elle perd sa valeur comptable. Si elle l'échange, on fait comme si elle l'avait vendu à sa juste valeur.
 
-**Abandonner** : perte égale à la valeur comptable. **Échanger** : comme une vente à la juste valeur.
+Dès qu'un bien est officiellement **destiné à être vendu** (*held for sale*), on cesse de l'amortir. On l'évalue au plus bas de sa valeur comptable et de ce que l'on obtiendra, frais déduits.
 
-Un actif **destiné à être vendu** (*held for sale*) n'est plus amorti, et s'évalue au plus bas de sa valeur comptable et de sa juste valeur moins les coûts de vente.
+### Deviner l'âge d'une usine
 
-### Lire l'âge d'une usine
+Un concurrent de Merisier a d'aussi bons résultats, avec des machines presque hors d'usage. Il devra bientôt tout remplacer, ce qui coûtera très cher. Comment s'en apercevoir sans visiter l'usine ? Avec les notes, on peut estimer trois durées.
 
-Avec deux chiffres des notes, on devine l'état du parc :
+- **Âge moyen** des machines ≈ amortissement déjà cumulé ÷ amortissement d'une année.
+- **Durée de vie restante** ≈ valeur comptable ÷ amortissement d'une année.
+- **Durée totale** ≈ coût d'origine ÷ amortissement d'une année.
 
-- **âge moyen** ≈ amortissement cumulé ÷ charge annuelle ;
-- **durée totale** ≈ valeur brute ÷ charge annuelle ;
-- **durée restante** ≈ valeur nette ÷ charge annuelle.
+Pour Merisier, il reste {{= b.equipment ; 0}} ÷ {{= b.depreciation ; 0}} = **{{= b.equipment/b.depreciation ; 1}} ans**. L'équipement est récent. De plus, elle a acheté pour {{= cf.capex ; 0}} millions de machines alors que l'usure de l'année n'était que de {{= b.depreciation ; 0}} : elle fait plus que remplacer, elle s'agrandit.
 
-Pour Merisier : valeur nette de {{= b.equipment ; 0}} ÷ {{= b.depreciation ; 0}} = **{{= b.equipment/b.depreciation ; 1}} ans** restants. L'usine est jeune. Comparez avec un concurrent dont il reste deux ans : bientôt, il devra tout racheter.
+### Construire ou acheter ses actifs incorporels
 
-Comparez aussi **capex** et amortissement : {{= cf.capex ; 0}} contre {{= b.depreciation ; 0}}. Merisier fait plus que remplacer : elle s'agrandit.
+Une dernière comparaison piège beaucoup de monde. Deux éditeurs vendent des logiciels équivalents. L'un a écrit le sien, l'autre l'a acheté.
 
-### Les trois familles d'incorporels, une dernière fois
-
-| | Acheté seul | Développé en interne | Acquis avec une entreprise |
-|---|---|---|---|
-| Au bilan | coût d'achat | rarement (développement, IFRS) | juste valeur + goodwill |
-| CFO des premières années | plus haut | plus bas : tout passe en charge | plus haut |
-| Comparaison | — | paraît moins rentable et moins riche | paraît plus riche |
-
-Avant de comparer deux entreprises de logiciels, demandez toujours : « vous avez construit, ou acheté ? »
+Celui qui l'a **écrit** a presque tout passé en charge (chapitre 29). Son bénéfice et son flux d'exploitation ont souffert pendant ces années, et son bilan ne montre presque rien. Celui qui l'a **acheté** a un actif au bilan, l'amortit doucement, et la dépense a été classée en investissement. S'il a acheté l'entreprise entière, il affiche en plus un goodwill. Il paraît donc plus riche et, au début, plus rentable. Avant de comparer deux entreprises de ce type, demandez toujours laquelle a construit et laquelle a acheté.
 
 ### À l'examen
 
 {{drill:ch033}}
 
+Nous avons supposé que Merisier achète ses machines. Et si elle les louait ? À première vue, il n'y aurait plus ni actif ni dette. Nous allons voir que ce n'est plus aussi simple.
+
 ::: summary
-- Linéaire : (coût − résiduelle) ÷ durée. Dégressif double : 2 ÷ durée × valeur **restante**.
-- Durée plus longue ou résiduelle plus haute → bénéfice plus haut aujourd'hui.
-- Réévaluation : IFRS seulement ; hausses en OCI.
-- Dépréciation **IFRS** : valeur comptable contre max(vente nette, valeur d'utilité). **US GAAP** : test sur flux non actualisés, puis juste valeur. Reprise : IFRS seulement, jamais le goodwill.
-- Après une dépréciation, les ratios futurs **s'embellissent**.
-- Âge = amortissement cumulé ÷ charge ; durée restante = net ÷ charge.
+- Linéaire : (coût − valeur résiduelle) ÷ durée. Dégressif double : (2 ÷ durée) × valeur **restante**. Selon l'usage : au prorata du travail fourni.
+- Durée plus longue ou valeur résiduelle plus élevée : bénéfice plus haut aujourd'hui.
+- Réévaluation : IFRS seulement ; les hausses vont en OCI.
+- Dépréciation **IFRS** : jusqu'à la plus grande de (prix de vente net, valeur d'utilité). **US GAAP** : d'abord comparer à la somme non actualisée, puis ramener à la juste valeur.
+- Reprise d'une dépréciation : possible en IFRS (sauf goodwill), pas en US GAAP pour les biens conservés.
+- Après une dépréciation, les ratios des années suivantes s'améliorent.
+- Âge = amortissement cumulé ÷ charge annuelle. Durée restante = valeur comptable ÷ charge annuelle.
 :::

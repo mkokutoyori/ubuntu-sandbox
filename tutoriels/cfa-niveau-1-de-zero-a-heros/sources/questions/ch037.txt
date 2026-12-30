@@ -1,12 +1,12 @@
 # C11
 Une entreprise a une marge nette de 5 %, une rotation des actifs de 1,6 et un levier financier de 2,5. Quel est son ROE ?
-+ 20 % | 5 % × 1,6 × 2,5.
++ 20 % | C'est l'identité de DuPont : marge × rotation × levier, soit 5 % × 1,6 × 2,5.
 - 8 % | C'est le ROA : on a oublié le levier.
 - 12,5 % | On a oublié la rotation des actifs.
 
 # C11
 Les jours de stock sont de 60, le délai client de 45, le délai fournisseur de 40. Quel est le cycle de conversion de trésorerie ?
-+ 65 jours | 60 + 45 − 40.
++ 65 jours | On additionne les jours de stock et de crédit aux clients, puis on retire le délai des fournisseurs : 60 + 45 − 40.
 - 145 jours | Le délai fournisseur est un financement gratuit : il se retranche.
 - 55 jours | Les signes du délai client et du délai fournisseur sont inversés : 60 − 45 + 40.
 

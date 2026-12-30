@@ -1,83 +1,93 @@
-## À quoi cela sert ?
+## Usages et prix d'un contrat à terme
 
-Un marteau peut planter un clou ou casser une vitre. Le marteau n'y est pour rien.
+Le négociant a accepté de vendre à Merisier son aluminium de juin à 2 400 euros. D'où vient ce prix ? Est-ce sa prévision pour le mois de juin ? On pourrait le croire. Ce chapitre montre que non, et c'est l'idée la plus importante de la partie.
 
-### Les bons usages
+Mais voyons d'abord pourquoi tant de gens signent ces contrats, et quels ennuis ils y trouvent.
 
-**Se couvrir** (*hedge*). Merisier fixe le prix de l'aluminium, et ne s'occupe plus que de vélos.
+### Trois bonnes raisons
 
-**Investir autrement.** Octave veut être exposé aux actions mondiales dès ce matin ? Un *future* sur indice, en une minute. Il achètera les actions tranquillement ensuite. Avantages : peu d'argent immobilisé, faible coût, liquidité, facilité à prendre une position **courte**.
+**Se protéger.** C'est le cas de Merisier : elle fixe un prix et se consacre à ses vélos. On dit qu'elle se **couvre** (*to hedge*).
 
-**S'informer.** Le prix des options révèle la **volatilité** que le marché attend. Les *futures* sur taux révèlent ce qu'il pense de la banque centrale.
+**Investir plus simplement.** Un gérant reçoit ce matin 50 millions à placer en actions mondiales. Acheter mille actions lui prendra des semaines. En attendant, il signe un seul contrat sur un indice et suit immédiatement le marché, en déposant peu d'argent. Il pourrait aussi, tout aussi facilement, parier sur une baisse.
 
-### Les risques
+**S'informer.** Les prix de ces contrats reflètent ce que pensent des milliers de participants. Le prix des options indique, par exemple, à quel point ils s'attendent à des secousses.
 
-- **levier** : une petite erreur devient une grosse perte ;
-- **transparence** : certains produits sont incompréhensibles, parfois exprès ;
-- **risque de base** (*basis risk*) : la couverture ne suit pas **exactement** ce que l'on couvre. Merisier utilise un alliage ; le contrat porte sur l'aluminium pur ;
-- **liquidité** : les appels de marge exigent de l'argent **tout de suite**, même si l'on gagnera plus tard ;
-- **contrepartie** ;
-- **déstabilisation** : beaucoup de levier, chez beaucoup de monde, en même temps.
+### Les ennuis possibles
 
-### Qui s'en sert ?
+**Le levier.** On dépose 5 000 euros et l'on contrôle un contrat de 180 000. Une petite variation du prix efface donc toute la mise.
 
-| Les **émetteurs** (entreprises) | Les **investisseurs** |
-|---------------------------------|------------------------|
-| couvrir un prix, un taux, une monnaie | modifier l'exposition d'un portefeuille |
-| préfèrent l'**OTC**, sur mesure | préfèrent souvent la **bourse**, liquide |
-| cherchent la **comptabilité de couverture** | cherchent rendement et risque |
+**Une protection imparfaite.** Merisier utilise un alliage. Le contrat porte sur de l'aluminium pur. Leurs prix se ressemblent, sans être identiques. L'écart entre les deux s'appelle le **risque de base** (*basis risk*).
 
-La **comptabilité de couverture** (*hedge accounting*) fait apparaître au même moment le gain du dérivé et la perte de ce qu'il couvre. Sans elle, le résultat ferait des bonds artificiels.
+**Le manque d'argent au mauvais moment.** Certains contrats demandent des versements tout de suite quand le prix évolue contre vous, même si vous êtes sûr de gagner à la fin.
 
-- **Couverture de juste valeur** (*fair value hedge*) : la **valeur** d'un actif ou d'une dette. Exemple : transformer un emprunt fixe en variable.
-- **Couverture de flux** (*cash flow hedge*) : des **flux** futurs incertains. Exemple : transformer un emprunt variable en fixe.
-- **Couverture d'investissement net** (*net investment hedge*) : la valeur d'une filiale étrangère.
+**La défaillance de l'autre partie**, vue au chapitre précédent.
 
-### Le prix sans arbitrage
+**La contagion.** Quand beaucoup de gens utilisent beaucoup de levier dans le même sens, la panique d'un seul peut les entraîner tous.
 
-Revenez au chapitre 7. Deux façons d'obtenir **la même chose** doivent coûter **pareil**. Appliquons.
+### Et dans les comptes ?
 
-Je veux une action Merisier dans un an. Elle coûte 24, ne verse rien (pour simplifier), et le taux sans risque est de 3 %.
+La protection de Merisier crée une bizarrerie. En mars, l'aluminium baisse. Le contrat perd de la valeur, et cette perte apparaît dans les comptes. Mais l'économie qu'elle fera sur ses autres achats n'apparaîtra que plus tard. Le bénéfice fait alors des bonds sans raison.
 
-- **Façon 1** : j'emprunte 24, j'achète l'action, je la garde. Dans un an, je dois 24 × 1,03 = 24,72.
-- **Façon 2** : je signe un *forward*.
+La **comptabilité de couverture** (*hedge accounting*) règle ce problème : elle permet d'enregistrer les deux effets en même temps. On distingue trois cas, selon ce que l'on protège.
 
-Même résultat, donc même coût :
+- **On protège une valeur.** Merisier a emprunté à taux fixe. Si les taux bougent, la valeur de sa dette change. Elle transforme donc son taux fixe en taux variable. C'est une couverture de **juste valeur** (*fair value hedge*).
+- **On protège des paiements futurs.** Merisier a emprunté à taux variable et ne sait pas combien elle paiera l'an prochain. Elle transforme ce taux en taux fixe. Fixer d'avance le prix de l'aluminium répond au même besoin. C'est une couverture de **flux de trésorerie** (*cash flow hedge*).
+- **On protège une filiale étrangère.** Merisier possède une société au Japon, dont la valeur en euros varie avec le yen. C'est une couverture d'**investissement net** (*net investment hedge*).
+
+Demandez-vous donc ce qui est incertain : la valeur de ce que l'on a déjà, ou la somme que l'on paiera ?
+
+### D'où vient le prix à terme ?
+
+Prenons un exemple plus simple que l'aluminium. Je veux posséder une action dans un an. Elle vaut 24 euros aujourd'hui et ne versera aucun dividende. On peut emprunter ou placer de l'argent sans risque à 3 %. Quel prix devrait-on me proposer pour l'acheter dans un an ?
+
+Il existe deux façons d'arriver au même résultat.
+
+**Façon 1.** J'emprunte 24 euros, j'achète l'action tout de suite, je la range. Dans un an, je rembourse 24 × 1,03 = 24,72 euros. J'ai l'action, et elle m'a coûté 24,72.
+
+**Façon 2.** Je signe un contrat à terme. Dans un an, je paie le prix convenu et je reçois l'action.
+
+Dans les deux cas, je ne sors rien de ma poche aujourd'hui et je possède l'action dans un an. Les deux doivent donc coûter la même chose. Le prix à terme est de **24,72 euros** :
 
 $$ F_0(T) = S_0 (1 + r)^T $$
 
-Le prix à terme est **24,72**. Rien d'autre n'est possible.
+S~0~ est le prix d'aujourd'hui, r le taux sans risque, T la durée en années.
 
 ::: question
-Et si le forward se négocie à 26 ?
+Et si quelqu'un me propose 26 ?
 :::
 
-J'emprunte 24, j'achète l'action, et je vends le forward. Dans un an, je livre l'action contre 26, je rembourse 24,72. Gain : **1,28**, sans risque et sans mise. Tout le monde fait pareil, et le prix redescend. S'il est à 23, on fait l'inverse : vendre l'action, placer l'argent, acheter le forward.
+Vous devriez être ravi, mais comme **vendeur**. Aujourd'hui, empruntez 24 euros, achetez l'action, et signez pour la vendre à 26 dans un an. Un an plus tard, livrez l'action, encaissez 26, remboursez 24,72. Il vous reste **1,28 euro**, sans avoir rien mis et sans avoir pris le moindre risque. D'autres vont faire pareil, et le prix va redescendre.
 
-Cette fabrication d'un actif à partir d'autres s'appelle la **réplication** (*replication*) :
+À 23 euros, on ferait l'inverse : vendre l'action à découvert, placer l'argent, et signer pour la racheter.
 
-- action + forward vendu = placement sans risque ;
-- forward acheté + placement sans risque = action.
+Relisez la formule. L'opinion de qui que ce soit sur le cours futur n'y apparaît **pas**. Le prix à terme n'est **pas une prévision**. C'est le prix d'aujourd'hui, augmenté de ce que coûte l'attente.
 
-Notez ce qui est **absent** de la formule : l'avis de qui que ce soit sur le cours futur. Le prix à terme n'est **pas une prévision**. On actualise au taux **sans risque**, parce que la position complète est sans risque.
+La technique utilisée, reproduire un contrat avec d'autres opérations, s'appelle la **réplication** (*replication*). Elle marche dans tous les sens. Par exemple, posséder l'action et s'être engagé à la vendre à prix fixe, c'est avoir un résultat certain : c'est donc un placement sans risque.
 
-### Le coût de portage
+### Quand la garder rapporte, ou coûte
 
-Et si garder le sous-jacent rapporte quelque chose, ou coûte quelque chose ?
+L'action ne versait rien. Que se passe-t-il si elle verse un dividende ?
 
-- **Avantages** : dividendes, coupons, et le **rendement de commodité** (*convenience yield*), le confort d'avoir du pétrole **dans la cuve** le jour d'une pénurie.
-- **Coûts** : stockage, assurance.
+Dans la façon 1, je possède l'action pendant l'année, donc je touche le dividende. Dans la façon 2, non. Pour que les deux restent équivalentes, le prix à terme doit être **plus bas**.
+
+Et pour l'aluminium ? Dans la façon 1, il faut louer un entrepôt et une assurance. Dans la façon 2, c'est le négociant qui s'en charge. Le prix à terme doit donc être **plus élevé**.
 
 $$ F_0(T) = \big[S_0 - PV(\text{avantages}) + PV(\text{coûts})\big](1 + r)^T $$
 
-Merisier verse 0,60 dans six mois : PV = 0,60 ÷ 1,03^0,5^ = 0,591. F~0~ = (24 − 0,591) × 1,03 = **24,11**. Logique : celui qui attend ne touche pas le dividende, donc il paie moins.
+PV désigne la valeur actuelle. Appliquons-le à l'action Merisier, qui verse 0,60 euro dans six mois. Valeur actuelle : 0,60 ÷ 1,03^0,5^ = 0,591. Prix à terme : (24 − 0,591) × 1,03 = **24,11 euros**.
 
-En temps continu (indices, monnaies) : $F_0 = S_0\,e^{(r + c - i)T}$, avec c les coûts et i les avantages.
+Il existe un avantage plus subtil. Une raffinerie qui a du pétrole dans ses cuves peut continuer à tourner pendant une pénurie. Ce confort a une valeur, que l'on appelle le **rendement de commodité** (*convenience yield*). Il abaisse le prix à terme, comme un dividende.
 
-- **Report** (*contango*) : prix à terme **au-dessus** du comptant ;
-- **déport** (*backwardation*) : **en dessous**. Le signe d'une pénurie immédiate : le rendement de commodité est fort.
+Pour un indice ou une monnaie, les avantages arrivent en continu. On utilise alors la composition continue du chapitre 4 :
 
-**Pour une monnaie**, l'« avantage » est l'intérêt étranger. C'est la parité couverte du chapitre 24. Tout se tient.
+$$ F_0 = S_0\,e^{(r + c - i)T} $$
+
+c représente les coûts et i les avantages, exprimés en taux annuels. Pour une monnaie étrangère, l'avantage est l'intérêt que l'on touche en la plaçant : on retrouve le change à terme des chapitres 7 et 24.
+
+Selon ce qui l'emporte, le prix à terme est au-dessus ou au-dessous du prix d'aujourd'hui.
+
+- Au-dessus : on parle de **report** (*contango*).
+- Au-dessous : on parle de **déport** (*backwardation*). Pour une matière première, c'est souvent le signe d'une pénurie : on paie cher pour l'avoir tout de suite.
 
 ### À l'examen
 
@@ -106,14 +116,14 @@ En temps continu (indices, monnaies) : $F_0 = S_0\,e^{(r + c - i)T}$, avec c les
 :::
 
 ::: exam-answer
-**Question 1, réponse C** *(D2)*. Le prix sans arbitrage est de 80 × 1,04^0,5^, soit 81,58.
+**Question 1, réponse C** *(D2)*. Le prix sans arbitrage est de 80 × 1,04^0,5^, soit 81,58. Le forward à 83 est trop cher : on le vend, et on achète l'action.
 
 **A** : Ce serait la bonne opération si le forward était trop bas.\
 **B** : Il est trop cher de plus d'un euro.
 :::
 
 ::: exam-answer
-**Question 2, réponse B** *(D2)*. (70 + 3) × 1,05.
+**Question 2, réponse B** *(D2)*. Il faut financer l'achat et le stockage pendant un an : (70 + 3) × 1,05.
 
 **A** : On a oublié le stockage.\
 **C** : Les coûts s'ajoutent, ce sont les avantages qui se retranchent.
@@ -126,10 +136,13 @@ En temps continu (indices, monnaies) : $F_0 = S_0\,e^{(r + c - i)T}$, avec c les
 **C** : Elle protège la valeur d'un actif ou d'une dette à taux fixe.
 :::
 
+Le prix est fixé à la signature. Mais que vaut le contrat trois mois plus tard, quand l'action a monté ?
+
 ::: summary
-- Usages : couvrir, s'exposer vite, s'informer. Risques : levier, base, liquidité, contrepartie.
-- Couverture de **juste valeur** (fixe → variable) ; de **flux** (variable → fixe).
-- **F~0~ = S~0~(1 + r)^T^**, moins les avantages, plus les coûts.
-- Forward trop cher : acheter au comptant, vendre à terme. Trop bas : l'inverse.
-- Le prix à terme n'est pas une prévision. *Contango* : F > S. *Backwardation* : F < S.
+- Usages : se couvrir, investir vite, s'informer. Risques : levier, **base**, liquidité, contrepartie.
+- Couverture de **juste valeur** : fixe → variable. De **flux** : variable → fixe. D'**investissement net** : filiale étrangère.
+- Prix à terme : F~0~ = S~0~(1 + r)^T^. On retire la valeur actuelle des avantages, on ajoute celle des coûts.
+- Trop cher : acheter au comptant à crédit et vendre à terme. Trop bas : l'inverse.
+- Le prix à terme n'est **pas** une prévision.
+- *Contango* : à terme > comptant. *Backwardation* : à terme < comptant.
 :::

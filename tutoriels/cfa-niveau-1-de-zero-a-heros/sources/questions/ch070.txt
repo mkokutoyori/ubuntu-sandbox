@@ -1,6 +1,6 @@
 # O13
 Les taux montent. Que se passe-t-il pour le porteur d'un titre hypothécaire *pass-through* ?
-+ Les remboursements anticipés ralentissent, et le titre s'allonge. | C'est le risque d'extension.
++ Les remboursements anticipés ralentissent, et le titre s'allonge. | Les emprunteurs gardent leur ancien prêt, moins cher que les nouveaux. L'argent revient plus tard : c'est le risque d'extension.
 - Les remboursements anticipés accélèrent, et le titre se raccourcit. | Cela arrive quand les taux baissent.
 - Rien : ses flux sont fixés d'avance. | Ils dépendent du comportement des emprunteurs.
 
@@ -12,7 +12,7 @@ Dans une CMO séquentielle à trois tranches, laquelle est la mieux protégée c
 
 # O13
 Un immeuble dégage un revenu net d'exploitation de 9 M€. Le service annuel de la dette est de 6 M€, le prêt de 80 M€ et la valeur du bien de 125 M€. Que valent le DSCR et la LTV ?
-+ 1,50 et 64 % | 9 ÷ 6, et 80 ÷ 125.
++ 1,50 et 64 % | Le DSCR compare le revenu net à ce qu'il faut rembourser dans l'année, 9 ÷ 6. La LTV compare le prêt à la valeur du bien, 80 ÷ 125.
 - 0,67 et 64 % | Le DSCR est inversé.
 - 1,50 et 156 % | La LTV est inversée.
 

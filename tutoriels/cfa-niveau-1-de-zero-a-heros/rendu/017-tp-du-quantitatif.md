@@ -1,15 +1,15 @@
-## TP : la salle de sport du quantitatif
+## TP : s'entraîner sur les méthodes quantitatives
 
-Vous êtes prêt pour un premier vrai combat. **Seize questions**, sans indication de chapitre. Réglez un minuteur sur **24 minutes** : 90 secondes chacune, comme le jour J.
+Vous avez répondu jusqu'ici à quelques questions à la fin de chaque chapitre. C'était utile, mais un peu facile : vous saviez toujours de quoi elles parlaient. À l'examen, rien ne vous l'indiquera. Reconnaître le sujet d'une question fait partie du travail.
 
-Règles du TP, valables pour tous les suivants :
+Voici donc **seize questions** mélangées, sur toute la partie. Réglez un minuteur sur **24 minutes**, ce qui fait 90 secondes par question. Trois règles, valables aussi pour les TP suivants :
 
-1. calculatrice réelle, pas celle du téléphone ;
-2. si vous êtes bloqué après deux minutes, cochez au hasard, notez le numéro, avancez ;
-3. ne regardez **aucune** correction avant la fin.
+1. utilisez votre vraie calculatrice, pas celle du téléphone ;
+2. si vous êtes bloqué au bout de deux minutes, cochez une réponse au hasard, notez le numéro de la question et avancez ;
+3. ne regardez aucune correction avant d'avoir fini.
 
 ::: info
-Certaines valeurs de table sont données dans les énoncés, comme à l'examen. Les 1,65, 1,96 et 2,58 sont à savoir.
+Certaines valeurs de table sont données dans les énoncés, comme à l'examen. Les facteurs 1,65, 1,96 et 2,58 de la loi normale sont à savoir.
 :::
 
 ::: exam-question
@@ -142,15 +142,17 @@ Certaines valeurs de table sont données dans les énoncés, comme à l'examen. 
 
 ### Correction
 
+Lisez aussi l'explication des questions que vous avez réussies. Il arrive que l'on trouve la bonne réponse avec un mauvais raisonnement.
+
 ::: exam-answer
-**Question 1, réponse A** *(Q1)*. (76 − 80 + 5) ÷ 80.
+**Question 1, réponse A** *(Q1)*. On ajoute le dividende à la variation du prix, puis on divise par le prix de départ : (76 − 80 + 5) ÷ 80.
 
 **B** : On divise par le prix de départ, pas par le prix de fin.\
 **C** : On a oublié le dividende.
 :::
 
 ::: exam-answer
-**Question 2, réponse C** *(Q1)*. 1,015^365/60^ − 1.
+**Question 2, réponse C** *(Q1)*. On compose ce gain autant de fois qu'il y a de périodes de 60 jours dans l'année : 1,015^365/60^ − 1.
 
 **A** : L'exposant est inversé : on a réduit la durée au lieu de l'allonger.\
 **B** : On a multiplié au lieu de composer.
@@ -164,28 +166,28 @@ Certaines valeurs de table sont données dans les énoncés, comme à l'examen. 
 :::
 
 ::: exam-answer
-**Question 4, réponse B** *(Q2)*. N = 12, I/Y = 4, PMT = 10 000, FV = 0, puis PV.
+**Question 4, réponse B** *(Q2)*. On cherche la valeur actuelle de 12 versements égaux : N = 12, I/Y = 4, PMT = 10 000, FV = 0, puis PV.
 
 **A** : C'est la valeur finale des versements, pas leur valeur actuelle.\
 **C** : Ce montant correspond à des retraits en **début** d'année.
 :::
 
 ::: exam-answer
-**Question 5, réponse C** *(Q2)*. 2 ÷ 1,10 + 62,50 ÷ 1,10².
+**Question 5, réponse C** *(Q2)*. La seconde année apporte le dividende et le prix, soit 62,50. On actualise chaque somme selon sa date : 2 ÷ 1,10 + 62,50 ÷ 1,10².
 
 **A** : On a oublié les deux dividendes.\
 **B** : On a actualisé le premier dividende sur deux ans.
 :::
 
 ::: exam-answer
-**Question 6, réponse B** *(Q2)*. 0,50 ÷ (0,10 − 0,06).
+**Question 6, réponse B** *(Q2)*. On divise la part distribuée par l'écart entre le rendement exigé et la croissance : 0,50 ÷ (0,10 − 0,06).
 
 **A** : On a oublié la croissance.\
 **C** : Ce serait le PER sur le bénéfice déjà réalisé.
 :::
 
 ::: exam-answer
-**Question 7, réponse A** *(Q3)*. On divise la somme des carrés, 84, par n − 1 = 4.
+**Question 7, réponse A** *(Q3)*. La moyenne est 8 et la somme des carrés des écarts, 84. Pour un échantillon, on divise par n − 1 = 4, puis on prend la racine.
 
 **B** : C'est la variance : il reste à prendre la racine.\
 **C** : On a divisé par n, comme pour une population entière.
@@ -199,21 +201,21 @@ Certaines valeurs de table sont données dans les énoncés, comme à l'examen. 
 :::
 
 ::: exam-answer
-**Question 9, réponse A** *(Q4)*. 0,30 × (−6) + 0,70 × 4.
+**Question 9, réponse A** *(Q4)*. On pondère chaque rendement par sa probabilité : 0,30 × (−6) + 0,70 × 4.
 
 **B** : Les probabilités sont inversées.\
 **C** : C'est la moyenne simple des deux scénarios.
 :::
 
 ::: exam-answer
-**Question 10, réponse A** *(Q4)*. z = (0 − 7) ÷ 14 = −0,50.
+**Question 10, réponse A** *(Q4)*. Perdre, c'est tomber sous 0, soit un demi-écart type sous la moyenne : z = (0 − 7) ÷ 14 = −0,50. La table donne la probabilité.
 
 **B** : C'est la probabilité de tomber entre 0 % et la moyenne.\
 **C** : C'est la probabilité d'un gain.
 :::
 
 ::: exam-answer
-**Question 11, réponse C** *(Q5)*. 20 ÷ √100.
+**Question 11, réponse C** *(Q5)*. On divise l'écart type par la racine du nombre d'observations : 20 ÷ √100.
 
 **A** : On a divisé par n au lieu de sa racine.\
 **B** : C'est l'écart type des observations, pas celui de leur moyenne.
@@ -227,7 +229,7 @@ Certaines valeurs de table sont données dans les énoncés, comme à l'examen. 
 :::
 
 ::: exam-answer
-**Question 13, réponse A** *(Q6)*. Racine de 10² + 10².
+**Question 13, réponse A** *(Q6)*. Sans corrélation, seuls les termes de chaque actif restent. Chacun vaut (0,5 × 20)² = 10² : √(10² + 10²).
 
 **B** : On ne peut pas simplement diviser le risque par deux : ce sont les variances qui s'additionnent.\
 **C** : Il faudrait une corrélation de 1.
@@ -241,7 +243,7 @@ Certaines valeurs de table sont données dans les énoncés, comme à l'examen. 
 :::
 
 ::: exam-answer
-**Question 15, réponse B** *(Q8)*. (0,85 − 1) ÷ 0,10 ; la valeur absolue est inférieure à 2.
+**Question 15, réponse B** *(Q8)*. On teste l'écart avec 1, et non avec 0 : (0,85 − 1) ÷ 0,10. Sa valeur absolue est inférieure à 2.
 
 **A** : Une estimation différente de 1 peut l'être par simple hasard.\
 **C** : Ce calcul teste un bêta nul, ce qui n'est pas la question.
@@ -254,13 +256,13 @@ Certaines valeurs de table sont données dans les énoncés, comme à l'examen. 
 **B** : C'est une manière de partager une base de données.
 :::
 
-### Combien ?
+### Que faire de votre score ?
 
 | Score | Ce que cela veut dire |
 |:-----:|-----------------------|
-| 13 à 16 | Excellent. Passez à l'économie. |
-| 10 à 12 | Bien. Reprenez les chapitres des erreurs. |
-| 7 à 9 | Normal pour un premier passage. Refaites ce TP dans une semaine. |
-| 0 à 6 | Relisez les chapitres 4, 6 et 11 : ils portent les autres. |
+| 13 à 16 | Les bases sont solides. Passez à l'économie. |
+| 10 à 12 | C'est bien. Relisez les chapitres de vos erreurs. |
+| 7 à 9 | C'est normal pour un premier passage. Refaites ce TP dans une semaine. |
+| 0 à 6 | Relisez les chapitres 4, 5 et 11 avant de continuer : les autres s'appuient sur eux. |
 
-Pour chaque erreur, écrivez **une ligne** dans un carnet : le piège, avec vos mots. Ce carnet sera votre meilleur livre de révision, le mois de l'examen.
+Pour chaque erreur, écrivez une ligne dans un carnet : quel était le piège, avec vos propres mots. Ce carnet deviendra votre meilleur outil de révision le mois de l'examen.

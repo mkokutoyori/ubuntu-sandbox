@@ -1,12 +1,12 @@
 # D1
 Un agriculteur vend un forward sur 500 tonnes de blé à 210. À l'échéance, le blé vaut 195. Quel est son gain sur le contrat ?
-+ 7 500 | 500 × (210 − 195).
++ 7 500 | Il vend à 210 ce qui ne vaut plus que 195. Il gagne donc 15 par tonne : 500 × (210 − 195).
 - −7 500 | C'est le résultat de l'acheteur.
 - 105 000 | C'est la valeur totale de la vente, pas le gain du contrat.
 
 # D1
 Un investisseur vend un put de prix d'exercice 40 pour 3. À l'échéance, l'action vaut 33. Quel est son profit ?
-+ −4 | 3 − (40 − 33).
++ −4 | Il a reçu 3, mais doit acheter à 40 une action qui vaut 33 : 3 − (40 − 33).
 - −7 | On a oublié la prime reçue.
 - 4 | C'est le profit de l'acheteur.
 
@@ -36,13 +36,13 @@ Le prix à terme du cuivre est inférieur à son prix comptant. Quelle explicati
 
 # D3
 Que vaut un forward à l'instant de sa signature, au prix sans arbitrage ?
-+ Zéro pour les deux parties | Le prix à terme est choisi pour cela.
++ Zéro pour les deux parties | Le prix à terme est choisi pour qu'aucune des deux parties ne soit avantagée au départ.
 - Le prix à terme actualisé pour l'acheteur | C'est la valeur de ce qu'il devra payer, pas celle du contrat.
 - Un montant positif pour le vendeur | Personne n'accepterait alors d'acheter sans compensation.
 
 # D4
 Un trader achète un *future* sur 50 onces à 1 900. Le lendemain, le prix est de 1 912. Que se passe-t-il ?
-+ Son compte est crédité de 600. | 50 × 12, réglés le soir même.
++ Son compte est crédité de 600. | Le prix a monté de 12 par once. Le gain est réglé le soir même : 50 × 12.
 - Il recevra 600 à l'échéance. | C'est le fonctionnement d'un forward.
 - Son compte est débité de 600. | L'acheteur gagne quand le prix monte.
 
@@ -72,12 +72,12 @@ Une action vaut 30, un put 2,50, un call 3,00, tous deux de prix d'exercice 30, 
 
 # D7
 Un investisseur possède une action et achète un put sur cette action. Quelle position équivalente a-t-il ?
-+ Un call et un placement sans risque | C'est la parité : S + p = c + PV(X).
++ Un call et un placement sans risque | C'est la parité call-put : S + p = c + PV(X). Les deux positions donnent le même résultat dans tous les cas.
 - Un call vendu et un emprunt | Les signes sont opposés.
 - Un forward acheté | Un forward ne limite pas les pertes.
 
 # D8
 Une action à 50 vaudra 60 ou 45. Quel est le ratio de couverture d'un call de prix d'exercice 54 ?
-+ 0,40 | (6 − 0) ÷ (60 − 45).
++ 0,40 | On compare la variation du call à celle de l'action. Le call vaudra 60 − 54 = 6 ou 0 : (6 − 0) ÷ (60 − 45).
 - 0,60 | On a pris la valeur 9 du mauvais côté.
 - 2,50 | Le rapport est inversé.

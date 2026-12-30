@@ -1,20 +1,26 @@
-## TP : le comité d'investissement
+## TP : décider de l'usine
 
-Le dossier de l'usine revient devant vous. Avant les questions, faites l'exercice complet, sur une feuille.
+Le comité se réunit et le dossier de l'usine est sur la table. Avant les questions d'examen, faites l'exercice complet, avec votre calculatrice et une feuille.
 
-**Le dossier.** Investissement de 10 M€. Flux après impôt : 2,0 ; 3,0 ; 3,5 ; 3,5 ; 3,0. Taux de 9 %.
+**Le dossier.** Investissement de 10 millions d'euros aujourd'hui. Flux après impôt : 2,0 ; 3,0 ; 3,5 ; 3,5 ; 3,0. Taux exigé : 9 %.
 
-1. Recalculez la NPV et l'IRR, à la calculatrice.
-2. Que devient la NPV si les flux arrivent tous **un an plus tard** ?
-3. Que devient-elle si chaque flux est inférieur de 10 % ?
-4. L'entreprise a déjà payé 0,4 M€ d'études. Que faut-il en faire ?
-5. Si la demande explose, une deuxième ligne pourra être ajoutée. Comment en tenir compte ?
+1. Recalculez la NPV et l'IRR.
+2. Le chantier prend du retard et tous les flux arrivent **un an plus tard**. Que devient la NPV ?
+3. Les ventes déçoivent et chaque flux est inférieur de 10 % aux prévisions. Que devient-elle ?
+4. L'entreprise a déjà payé 0,4 million d'études. Où faut-il les mettre ?
+5. Si la demande dépasse les prévisions, on pourra ajouter une seconde ligne de production. Comment en tenir compte ?
 
-::: info
-**Réponses.** (1) 1,49 M€ et 14,22 %. (2) 0,54 M€ : un an de retard emporte presque les deux tiers de la valeur. (3) 0,34 M€. (4) Rien : c'est un coût irrécupérable. (5) C'est une option de taille : elle ajoute une valeur positive.
-:::
+Cherchez avant de lire la suite.
 
-Regardez les réponses 2 et 3. Dix pour cent d'erreur sur les flux, et il ne reste presque rien. Un an de retard, et la valeur fond des deux tiers. Nadia signerait-elle ? Oui, dit-elle, « mais je veux un point d'étape à six mois, avec le droit d'arrêter ». Elle vient d'acheter une option d'abandon.
+**Réponses.**
+
+1. La NPV est de 1,49 million et l'IRR de 14,22 %.
+2. Elle tombe à 0,54 million. Un an de retard fait disparaître presque les deux tiers de la valeur, alors que l'on reçoit exactement les mêmes sommes.
+3. Elle tombe à 0,34 million. Le projet est à peine rentable.
+4. Nulle part. L'argent est dépensé quoi que l'on décide : c'est un coût irrécupérable.
+5. C'est une option réelle de taille. Elle ajoute une valeur positive à la NPV.
+
+Que faut-il décider ? Le projet crée de la valeur, mais il est fragile : 10 % d'erreur sur les prévisions, et il ne reste presque rien. Nadia, qui dirige le comité, propose une solution raisonnable : accepter, avec un point d'étape au bout de six mois et le droit d'arrêter. Elle vient d'ajouter au projet une option d'abandon.
 
 ### Douze questions, dix-huit minutes
 
@@ -124,7 +130,7 @@ Regardez les réponses 2 et 3. Dix pour cent d'erreur sur les flux, et il ne res
 :::
 
 ::: exam-answer
-**Question 2, réponse B** *(F1)*. Aucune action nouvelle n'est vendue.
+**Question 2, réponse B** *(F1)*. Les actionnaires actuels vendent directement en Bourse. Aucune action nouvelle n'est créée.
 
 **A** : Il fait sortir une entreprise de la bourse.\
 **C** : Elle sert justement à lever des fonds.
@@ -145,28 +151,28 @@ Regardez les réponses 2 et 3. Dix pour cent d'erreur sur les flux, et il ne res
 :::
 
 ::: exam-answer
-**Question 5, réponse B** *(F4)*. 20 + 5 − 45 : ses fournisseurs le financent.
+**Question 5, réponse B** *(F4)*. On additionne les jours de stock et de crédit aux clients, puis on retire le délai des fournisseurs : 20 + 5 − 45. Ses fournisseurs financent donc son activité.
 
 **A** : Les signes des stocks et des fournisseurs sont inversés : 45 − 20 + 5.\
 **C** : Le délai fournisseur se retranche.
 :::
 
 ::: exam-answer
-**Question 6, réponse C** *(F4)*. Les entrées d'argent ralentissent.
+**Question 6, réponse C** *(F4)*. Un frein ralentit les entrées d'argent. Une ponction (*pull*) accélère les sorties.
 
 **A** : Les sorties d'argent s'accélèrent.\
 **B** : C'est un moyen exceptionnel de trouver de l'argent.
 :::
 
 ::: exam-answer
-**Question 7, réponse B** *(F5)*. N = 3, PV = −1 000, PMT = 400, FV = 0, puis I/Y.
+**Question 7, réponse B** *(F5)*. L'IRR est le taux qui rend la NPV nulle. À la calculatrice : N = 3, PV = −1 000, PMT = 400, FV = 0, puis I/Y.
 
 **A** : C'est le premier flux divisé par la mise.\
 **C** : C'est le gain total rapporté à la mise, sans tenir compte du temps.
 :::
 
 ::: exam-answer
-**Question 8, réponse C** *(F5)*. 90 × 0,70 ÷ 700, sous le coût du capital.
+**Question 8, réponse C** *(F5)*. Le ROIC divise le résultat d'exploitation après impôt par le capital : 90 × 0,70 ÷ 700. Il est inférieur au coût de 10 %.
 
 **A** : Un bénéfice peut être insuffisant pour rémunérer le capital.\
 **B** : On a oublié l'impôt.
@@ -180,22 +186,24 @@ Regardez les réponses 2 et 3. Dix pour cent d'erreur sur les flux, et il ne res
 :::
 
 ::: exam-answer
-**Question 10, réponse C** *(F6)*. 800 + 0,25 × 300.
+**Question 10, réponse C** *(F6)*. Les intérêts réduisent l'impôt. L'économie vaut le taux d'impôt multiplié par la dette : 800 + 0,25 × 300.
 
 **A** : La dette remplace des actions, elle ne s'ajoute pas à la valeur.\
 **B** : C'est le résultat sans impôt.
 :::
 
 ::: exam-answer
-**Question 11, réponse A** *(F6)*. 10 + (10 − 6) × 0,5.
+**Question 11, réponse A** *(F6)*. Avec la dette, les actionnaires portent plus de risque et demandent davantage : 10 + (10 − 6) × 0,5.
 
 **B** : Ce serait le cas sans dette.\
 **C** : Le risque des actionnaires augmente avec la dette : la prime s'ajoute.
 :::
 
 ::: exam-answer
-**Question 12, réponse B** *(F7)*. Le prix suit la demande en temps réel.
+**Question 12, réponse B** *(F7)*. Le prix suit la demande en temps réel, à la hausse comme à la baisse.
 
 **A** : Il dépendrait du volume acheté ou de la version choisie.\
 **C** : Il est bas au lancement, pour gagner des parts de marché.
 :::
+
+Vous avez vu comment une entreprise est dirigée, financée et développée. Il est temps de changer de place et de redevenir l'acheteur. À 24 euros, l'action Merisier est-elle une bonne affaire ? C'est la question de la partie suivante, et celle qui a ouvert ce livre.

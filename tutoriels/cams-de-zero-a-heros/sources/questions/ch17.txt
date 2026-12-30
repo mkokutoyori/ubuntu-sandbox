@@ -1,0 +1,13 @@
+# B2
+Which body is an association of global banks that publishes guidance such as a correspondent banking due diligence questionnaire?
++ The Wolfsberg Group | Une association privée de grandes banques, auteur du CBDDQ.
+- The Basel Committee on Banking Supervision | Il réunit des superviseurs, pas des banques.
+- The Egmont Group of Financial Intelligence Units | Il réunit des cellules de renseignement financier.
+- The International Monetary Fund | C'est une institution d'États, qui prête et évalue.
+
+# B2
+An FIU needs information held by an FIU abroad. Which network is designed for this exchange?
++ The Egmont Group's secure channel | Egmont relie les cellules de renseignement entre elles.
+- The Wolfsberg Group's public library | Ce sont des guides pour les banques.
+- The Swift messaging network used by banks | Swift transporte des messages de paiement.
+- The Basel Committee's supervisory colleges | Ils réunissent des superviseurs bancaires.

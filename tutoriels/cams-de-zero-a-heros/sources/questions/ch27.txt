@@ -1,0 +1,13 @@
+# C4
+A wealthy customer explains that a USD 2 million deposit came by wire from her account at another reputable bank. What does this establish?
++ The immediate source of the funds, but not the source of wealth | On connaît le robinet, pas la façon dont la baignoire s'est remplie.
+- Both the source of funds and the source of wealth, with no gaps | La provenance du virement ne dit rien de l'origine de la fortune.
+- That the other bank has assumed all due diligence obligations | Chaque banque garde ses propres obligations.
+- That the customer cannot be a politically exposed person | Aucun rapport avec une fonction publique.
+
+# C4
+Under FATF Recommendation 12, how do requirements for foreign and domestic PEPs differ?
++ Foreign PEPs always require enhanced measures; domestic PEPs do so when risk is higher. | Le caractère automatique ne vaut que pour les PPE étrangères.
+- Domestic PEPs always require enhanced measures; foreign PEPs are exempt. | C'est inversé, et nul n'est exempté.
+- Both must be refused unless the central bank approves the relationship. | Aucune interdiction ni autorisation de ce type.
+- Neither requires any measure once the person has publicly declared assets. | Une déclaration de patrimoine aide, elle ne dispense de rien.

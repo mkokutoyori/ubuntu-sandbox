@@ -1,76 +1,103 @@
-## Norme I : se tenir droit
+## Norme I : honnêteté et compétence
 
-Cinq sous-parties, et l'idée la plus simple : ne pas mentir, ne pas se laisser acheter, savoir ce que l'on fait.
+La première norme s'appelle **professionnalisme** (*Professionalism*). Elle contient cinq règles. Pour chacune, nous partirons d'une situation, nous énoncerons la règle, puis nous regarderons les cas qui font hésiter. Les cinq chapitres suivants suivront la même organisation.
 
 ### I(A) Connaître la loi
 
-**La règle.** Connaître et respecter les lois et règlements qui s'appliquent à son activité, **y compris** le Code et les normes. En cas de conflit, suivre le plus **strict**. Ne pas participer sciemment à une violation, et s'en **dissocier**.
+Une gérante travaille dans un pays où aucune loi n'oblige à révéler les commissions reçues sur un produit. Elle en reçoit une et n'en dit rien à son client. La loi le permet. Est-ce une violation ?
 
-| La loi locale… | On suit… |
-|----------------|----------|
-| est plus stricte que le Code | la **loi** |
-| est moins stricte, ou n'existe pas | le **Code** |
+Oui. Les normes de CFA Institute exigent cette révélation, comme nous le verrons au chapitre 101. Quand la loi locale et le Code diffèrent, on suit toujours **la règle la plus stricte**.
 
-**Se dissocier.** Vous découvrez qu'un collègue triche. Il faut : lui en parler ou avertir le supérieur et la conformité ; si rien ne change, retirer son nom, demander une autre affectation, et parfois **démissionner**. Ne rien faire, c'est participer.
+| Si la loi locale est… | on suit… |
+|-----------------------|----------|
+| plus stricte que le Code | la loi |
+| moins stricte, ou muette | le Code |
 
-Dénoncer à l'extérieur n'est pas exigé par le Code, sauf si la **loi** le demande.
+La règle I(A) demande donc de connaître et de respecter les lois liées à son métier, ainsi que le Code et les normes. Elle ajoute une seconde obligation : ne pas participer **sciemment** à la faute d'un autre.
 
-> **Cas.** Au pays de Karim, rien n'oblige à révéler les commissions reçues. Il en reçoit une et ne dit rien : la loi le permet. **Violation.** Le Code est plus strict, il l'emporte.
+**Que faire si un collègue triche ?** Se taire et continuer à travailler sur le même dossier, c'est participer. Il faut s'en séparer, en anglais *dissociate*. On procède par étapes :
+
+1. on en parle à son supérieur ou au service de **conformité** (*compliance*), chargé dans une société de faire respecter les règles ;
+2. si rien ne change, on retire son nom du document ou on demande une autre affectation ;
+3. en dernier recours, on démissionne.
+
+::: question
+**Faut-il aussi prévenir la police ou le régulateur ?**
+
+Le Code ne l'exige pas. Mais la loi de votre pays peut l'exiger, et vous devez alors la suivre. Il est prudent de demander conseil à la conformité ou à un avocat.
+:::
 
 ### I(B) Indépendance et objectivité
 
-**La règle.** Garder un jugement libre. Ni offrir, ni solliciter, ni accepter un cadeau qui pourrait raisonnablement le compromettre.
+Un analyste étudie une société minière. Elle l'invite à visiter une mine et paie trois jours de golf dans un hôtel de luxe. Écrira-t-il ensuite librement que l'action est trop chère ?
 
-- petits cadeaux, repas de travail : acceptables ;
-- voyage de luxe payé par l'entreprise analysée : **non**. On paie son transport et son hôtel, quand c'est possible ;
-- cadeau d'un **client** content : il ne cherche pas à acheter un avis ; on le **déclare** à l'employeur (voir aussi IV(B)) ;
-- pression de la banque d'affaires de la maison : « sois gentil avec ce client ». Non. Mieux vaut placer la société sur une **liste restreinte**, sans avis ;
-- **analyse payée par l'émetteur** (*issuer-paid research*) : possible, avec un forfait fixé **d'avance**, indépendant de la conclusion, et **révélé**.
+La règle I(B) demande de garder un jugement **indépendant et objectif**. Elle interdit d'offrir, de demander ou d'accepter un avantage dont on peut raisonnablement penser qu'il fausserait ce jugement. Il n'est pas nécessaire de prouver que l'analyste a été influencé.
 
-> **Cas.** Octave visite une mine isolée. L'entreprise fournit un petit avion, seul moyen d'y aller, à tous les analystes. Hôtel simple. **Conforme.** Le même, avec trois jours de golf : violation.
+Tout dépend donc de la nature de l'avantage et de celui qui l'offre.
+
+**Un repas de travail ou un petit cadeau** ne pose pas de problème.
+
+**Un voyage payé par la société étudiée** est à éviter. L'employeur de l'analyste devrait payer son transport et son hôtel. Il existe une exception raisonnable : la mine est perdue dans le désert, aucun avion commercial n'y va, et la société transporte tous les analystes dans son petit appareil. S'il n'y a ni golf ni luxe, c'est conforme.
+
+**Un cadeau d'un client satisfait** est différent. Le client remercie pour un travail fait ; il ne cherche pas à acheter une opinion. On peut l'accepter, mais il faut le **déclarer** à son employeur, si possible avant.
+
+**La pression peut aussi venir de l'intérieur.** La banque de l'analyste espère vendre un service à Merisier, et l'on demande à l'analyste d'être « gentil ». Il doit refuser. Si la société ne veut pas publier un avis négatif sur un gros client, elle peut placer le titre sur une **liste restreinte** (*restricted list*) : on publie alors les faits, sans recommandation.
+
+**Et si l'entreprise paie elle-même son étude ?** De petites sociétés ne sont suivies par aucun analyste, et paient pour en obtenir une. C'est la **recherche payée par l'émetteur** (*issuer-paid research*). Elle est permise à deux conditions : le prix est fixé d'avance et ne dépend pas de la conclusion, et le rapport indique clairement qui a payé.
 
 ### I(C) Présentation trompeuse
 
-**La règle.** Ne pas présenter **sciemment** les choses de manière fausse : analyses, recommandations, performances, diplômes, services.
+Une brochure promet : « notre fonds d'obligations d'entreprises garantit 5 % par an ». Or une entreprise peut faire faillite, et rien ne garantit ce résultat. L'auteur ment à ses lecteurs.
 
-- « rendement garanti » sur un placement qui ne l'est pas ;
-- **plagiat** : reprendre une idée, un tableau, un modèle **sans citer**. On peut utiliser sans citer les faits publiés par des sources statistiques reconnues. Un rapport écrit par **l'équipe** appartient à l'employeur, qui peut continuer à le publier après le départ de son auteur ;
-- choisir un indice de référence **flatteur**.
+La règle I(C) interdit de présenter **sciemment** les choses de façon fausse. Elle couvre les analyses, les recommandations, les performances, les services offerts et ses propres diplômes. Choisir un indice de référence facile à battre pour paraître bon relève de la même faute.
 
-Vous connaissez la règle : on respecte la licence, on cite la source. Y compris pour un modèle trouvé en ligne, ou un texte produit par une machine : vous en répondez.
+Elle couvre aussi le **plagiat** (*plagiarism*) : utiliser le travail d'un autre comme s'il était le sien. Prenons un analyste qui trouve un beau graphique chez un concurrent. Il le redessine aux couleurs de sa société, sans rien dire. C'est une violation. Redessiner ne remplace pas une citation. Écrire « selon une étude récente » ne suffit pas non plus, puisque le lecteur ne sait pas laquelle.
 
-> **Cas.** Théo trouve un excellent graphique dans le rapport d'un concurrent, le redessine aux couleurs de Cormoran, et n'en dit rien. **Violation.** Redessiner n'est pas citer.
+Deux cas sont permis :
+
+- on peut reprendre sans citer des faits publiés par des organismes statistiques reconnus ;
+- un rapport écrit par une équipe appartient à la société. Elle peut continuer à le publier après le départ de l'un des auteurs.
+
+La règle s'applique de la même façon à un modèle trouvé en ligne ou à un texte produit par un outil d'intelligence artificielle. Vous citez la source, et vous répondez de ce que vous publiez.
 
 ### I(D) Inconduite
 
-**La règle.** Pas de malhonnêteté, de fraude ou de tromperie **professionnelle**, ni d'acte qui nuise à sa réputation, son intégrité ou sa compétence professionnelles.
+Trois personnes ont un problème de conduite. Laquelle viole la règle ?
 
-- mentir sur ses notes de frais : violation ;
-- boire à midi, puis passer des ordres : violation ;
-- une arrestation lors d'une manifestation pacifique, par conviction : en général **pas** une violation. La norme ne juge ni la vie privée ni les opinions.
+- La première gonfle ses notes de frais.
+- La deuxième boit au déjeuner, puis passe des ordres pour ses clients.
+- La troisième est arrêtée pendant une manifestation pacifique.
+
+La règle I(D) interdit la malhonnêteté, la fraude et la tromperie dans la vie **professionnelle**, ainsi que tout acte qui met en doute l'intégrité ou la compétence professionnelles. La première est malhonnête et la deuxième ne peut pas faire correctement son travail : toutes les deux commettent une violation. La troisième, en général, n'en commet pas. Son arrestation ne dit rien de son honnêteté ni de sa compétence.
+
+Cette règle ne sert pas à juger la vie privée ou les opinions des gens.
 
 ### I(E) Compétence
 
-**La règle, nouvelle.** Agir avec la compétence nécessaire à ses responsabilités, et la **maintenir**.
+On propose à une spécialiste des actions de gérer un portefeuille d'options. Elle n'en a jamais géré. Elle accepte sans le dire, et compte apprendre en travaillant.
 
-- une **perte** ne prouve pas l'incompétence. Un bon analyste se trompe aussi ;
-- un diplôme ne la prouve pas non plus : on peut être excellent en actions et ignorant en immobilier ;
-- quand le poste change, il faut apprendre. Aucune formation précise n'est imposée.
+La règle I(E), ajoutée en 2024, demande d'avoir la **compétence** nécessaire à ses responsabilités, et de la **maintenir**. Cette personne la viole. Elle aurait pu dire la vérité à son employeur, suivre une formation et travailler d'abord sous le contrôle d'un collègue expérimenté. C'eût été conforme.
 
-> **Cas.** On confie à Salomé un portefeuille d'options. Elle n'en a jamais géré. Elle accepte sans rien dire, « pour apprendre sur le tas ». **Violation.** Elle aurait pu le signaler, se former, et se faire encadrer en attendant.
+Deux erreurs sont fréquentes à propos de cette règle.
 
-### Bonnes pratiques
+**« Il a perdu 15 %, il est donc incompétent. »** Non. Un très bon gérant perd aussi de l'argent quand le marché chute. On juge ses connaissances et son travail, pas le résultat.
 
-Une politique écrite, une limite de valeur pour les cadeaux, l'accès à la conformité, des voyages payés par l'employeur, des sources archivées, une veille réglementaire.
+**« Il a un diplôme, il est donc compétent. »** Pas forcément. La compétence dépend de la tâche, et elle s'use si l'on ne se forme plus. La norme n'impose toutefois aucune formation particulière.
+
+### Ce qu'une société peut mettre en place
+
+L'examen demande parfois quelle mesure aiderait à éviter ces fautes. Les plus courantes sont une politique écrite, un montant maximal pour les cadeaux, des voyages payés par l'employeur, un accès facile à la conformité, la conservation des sources citées et un suivi des changements de la loi.
 
 ### À l'examen
 
 {{drill:ch096}}
 
+Cette norme demandait de ne pas mentir. La suivante traite d'une situation plus étrange : que faire quand on connaît une vérité que les autres ignorent ?
+
 ::: summary
-- **I(A)** : le plus **strict** entre loi et Code. Se dissocier. Pas d'obligation de dénoncer dehors, sauf loi.
-- **I(B)** : cadeaux modestes oui, luxe non. Cadeau de client : déclarer.
-- **I(C)** : pas de garantie, pas de **plagiat**, citer.
-- **I(D)** : malhonnêteté professionnelle, pas opinions.
-- **I(E)** : savoir faire son travail, et continuer à apprendre. Une perte n'est pas une preuve.
+- **I(A)** : entre la loi et le Code, suivre la règle la **plus stricte**. Se séparer de toute faute connue. Le Code n'oblige pas à dénoncer à l'extérieur.
+- **I(B)** : refuser les avantages qui peuvent fausser le jugement. Petits cadeaux permis ; cadeau d'un client à déclarer ; recherche payée par l'émetteur permise si le prix est fixe et révélé.
+- **I(C)** : ne rien garantir à tort, ne pas **plagier**, citer précisément ses sources.
+- **I(D)** : vise la malhonnêteté et ce qui touche à la compétence professionnelle, pas les opinions.
+- **I(E)** : avoir la **compétence** nécessaire et l'entretenir. Une perte ne prouve pas l'incompétence.
 :::

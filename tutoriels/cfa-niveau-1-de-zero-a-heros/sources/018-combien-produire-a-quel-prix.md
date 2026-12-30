@@ -1,114 +1,153 @@
 # Partie 3 : L'économie {.part}
 
 ::: part-intro
-Vous savez mesurer un rendement. Mais d'où vient-il ? Une entreprise vend des vélos, à des clients qui ont plus ou moins d'argent, dans un pays dont la banque centrale vient de monter ses taux, avec des pièces achetées en dollars. L'économie, c'est l'infrastructure sur laquelle tourne toute la finance. Quand elle ralentit, tout ralentit. Cette partie contient peu de calculs et beaucoup de chaînes de causes à effets : « si ceci, alors cela ». Dessinez-les, elles se retiennent mieux.
+Vous savez mesurer ce qu'un placement rapporte. Mais d'où vient cet argent ? D'une entreprise qui vend des vélos à des clients. Si ces clients perdent leur emploi, si le crédit devient cher ou si le dollar monte, l'entreprise en souffre, même quand elle travaille bien. L'économie étudie ces liens. Cette partie contient peu de calculs et beaucoup d'enchaînements de la forme « si ceci arrive, alors cela suit ». Pour chacun, nous prendrons le temps de comprendre pourquoi. Cette matière représente 6 à 9 % de l'examen.
 :::
 
-## Combien produire, à quel prix ?
+## L'entreprise : combien produire, et à quel prix
 
-« Merisier n'a qu'à produire plus ! » propose Théo. L'usine tourne pourtant à moitié vide au mois de janvier, et personne ne s'affole. Pourquoi ? Pour répondre, il faut distinguer deux sortes de coûts.
+Pour estimer ce que vaut l'action Merisier, il faudra un jour prévoir son bénéfice. Et un bénéfice dépend de deux décisions que l'entreprise prend tout le temps : combien de vélos fabriquer, et à quel prix les vendre. À première vue, la réponse est simple : le plus possible, le plus cher possible. Mais plus le prix est élevé, moins on vend. Et fabriquer davantage finit par coûter plus cher.
 
-### Fixes et variables
+Ce chapitre montre comment une entreprise trouve le bon équilibre, puis pourquoi certaines gagnent beaucoup d'argent pendant des années alors que d'autres, qui travaillent tout autant, en gagnent à peine.
 
-- Les **coûts fixes** (*fixed costs*) ne dépendent pas de la production : le loyer de l'usine, un serveur réservé à l'année.
-- Les **coûts variables** (*variable costs*) grandissent avec elle : l'acier, la peinture, la facture d'un service payé à la requête.
+### Deux sortes de coûts
 
-La question n'est pas « combien coûte un vélo ? », mais « combien coûte **un vélo de plus** ? ». C'est le **coût marginal** (*marginal cost*, MC). En face, le **revenu marginal** (*marginal revenue*, MR) : ce que rapporte une vente de plus.
+Prenons un petit atelier qui vend ses vélos 500 euros. Chaque mois, il paie 60 000 euros de loyer, d'assurances et de salaires permanents, qu'il fabrique mille vélos ou aucun. Ce sont ses **coûts fixes** (*fixed costs*). Pour chaque vélo, il dépense en plus 350 euros d'acier, de pièces et de peinture. Ce sont ses **coûts variables** (*variable costs*) : ils augmentent avec la production.
+
+Combien doit-il en vendre pour ne pas perdre d'argent ? Chaque vélo vendu 500 euros lui laisse 500 − 350 = 150 euros une fois les pièces payées. Ces 150 euros servent à payer le loyer. Il en faut 60 000 ÷ 150 = **{{= 60000/150 ; 0}} vélos** par mois. Ce niveau s'appelle le **seuil de rentabilité** (*breakeven*). En dessous, l'atelier perd de l'argent ; au-dessus, il en gagne.
+
+### Faut-il fermer pendant les mauvais mois ?
+
+En janvier, l'atelier ne vend que 200 vélos. Il gagne 200 × 150 = 30 000 euros et doit payer 60 000 euros de coûts fixes. Il perd donc 30 000 euros. Le patron se demande s'il ne ferait pas mieux de fermer en janvier.
+
+Que se passe-t-il s'il ferme ? Il ne vend rien, mais le loyer reste dû : il perd 60 000 euros. En restant ouvert, il perd **moins**. Tant que chaque vélo rapporte plus que ses pièces, il aide à payer le loyer.
+
+Et si le prix du vélo tombait à 300 euros ? Chaque vélo coûterait 350 euros de pièces et ferait perdre 50 euros. Plus l'atelier produirait, plus il perdrait. Il vaudrait mieux arrêter tout de suite.
+
+Sur la durée, le raisonnement change. Un bail se résilie, un atelier se vend. À long terme, plus aucun coût n'est vraiment fixe, et l'entreprise doit tous les couvrir. Celle qui ne gagne que de quoi payer ses pièces et une partie de son loyer finira par fermer définitivement.
+
+Pour écrire cela proprement, on calcule des coûts **moyens**, c'est-à-dire par vélo. Le coût variable moyen est de 350 euros. Le **coût total moyen** (*average total cost*) ajoute la part de loyer supportée par chaque vélo : pour 400 vélos, 60 000 ÷ 400 = 150, donc 500 euros en tout.
 
 ::: remember
-Une entreprise maximise son profit en produisant jusqu'à ce que **MR = MC**. Tant que le vélo suivant rapporte plus qu'il ne coûte, on le fabrique. Cette règle vaut pour **toutes** les structures de marché.
+- Si le prix dépasse le coût total moyen, l'entreprise continue.
+- Si le prix est compris entre le coût variable moyen et le coût total moyen, elle produit **à court terme**, à perte, mais elle quitte le marché **à long terme**.
+- Si le prix est inférieur au coût variable moyen, elle **arrête tout de suite** (*shutdown*).
 :::
 
-### Trois seuils
+### Un vélo de plus ?
 
-Un atelier vend chaque vélo 500 euros. Coûts fixes : 60 000 euros par mois. Coût variable : 350 euros par vélo.
+L'atelier gagne maintenant de l'argent. Doit-il produire davantage ? La bonne question n'est pas « combien coûte un vélo en moyenne ? » mais « combien coûte **un vélo de plus** ? ». Ce coût s'appelle le **coût marginal** (*marginal cost*, MC). Au début, il est stable. Mais quand l'atelier tourne à plein régime, il faut payer des heures supplémentaires et les machines tombent en panne : chaque vélo supplémentaire coûte plus cher que le précédent.
 
-Le **seuil de rentabilité** (*breakeven*) : 60 000 ÷ (500 − 350) = **{{= 60000/150 ; 0}} vélos**. À ce niveau, le prix égale le coût total moyen (*average total cost*, ATC).
+De l'autre côté, un vélo de plus rapporte quelque chose, le **revenu marginal** (*marginal revenue*, MR).
 
-En janvier, il n'en vend que 200. Perte : 200 × 150 − 60 000 = {{= 200*150-60000 ; 0}} euros. Faut-il fermer ce mois-là ? S'il ferme, il paie quand même les 60 000. Il perd donc **moins** en restant ouvert : chaque vélo apporte 150 euros pour éponger le loyer.
+Le raisonnement tient alors en une phrase. Si le prochain vélo rapporte 500 euros et en coûte 420, il faut le fabriquer. S'il en coûte 510, il ne faut pas. On s'arrête donc au moment où les deux deviennent égaux.
 
-| Situation | À court terme | À long terme |
-|-----------|---------------|--------------|
-| prix ≥ coût total moyen | on produit | on reste |
-| prix entre coût variable moyen et coût total moyen | on produit, à perte | on **sort** |
-| prix < coût variable moyen | on **arrête** (*shutdown*) | on sort |
-
-À court terme, les coûts fixes sont déjà dépensés : ils ne comptent plus. À long terme, plus rien n'est fixe : le bail se résilie.
+::: remember
+Le profit est maximal quand la production est telle que **MR = MC** : le dernier vélo rapporte exactement ce qu'il coûte. Cette règle est valable pour toutes les entreprises, quel que soit leur marché.
+:::
 
 ::: info
-Pour un économiste, le coût comprend aussi le **coût d'opportunité** du capital des propriétaires. Un « profit économique nul » n'est donc pas une catastrophe : les propriétaires gagnent exactement ce qu'ils gagneraient ailleurs. C'est le **profit normal**.
+Quand un économiste parle de coût, il compte aussi ce que les propriétaires auraient pu gagner en plaçant leur argent ailleurs, c'est-à-dire leur coût d'opportunité (chapitre 4). Si cet argent aurait rapporté 10 % ailleurs et que l'atelier rapporte 10 %, l'économiste dit que le **profit économique** est nul. Le comptable, lui, voit un bénéfice. « Profit économique nul » ne veut donc pas dire que l'entreprise va mal, mais que ses propriétaires gagnent autant qu'ailleurs, ni plus ni moins. Ce niveau s'appelle le **profit normal**.
 :::
 
-### Grandir : bénédiction puis malédiction
+### L'effet de la taille
 
-Quand l'usine double, le coût moyen baisse souvent : achats en gros, machines spécialisées, équipes expertes. Ce sont les **économies d'échelle** (*economies of scale*). Puis, un jour, il remonte : trop de chefs, trop de réunions, des usines qui se concurrencent. Ce sont les **déséconomies d'échelle**. Quiconque a vu une équipe de développement passer de 5 à 80 personnes a compris.
+Merisier envisage de doubler son usine. En général, produire plus fait baisser le coût de chaque vélo : on achète l'acier par wagons entiers, on peut s'offrir une machine spécialisée, chacun se perfectionne dans une tâche. Ces avantages de la grande taille s'appellent des **économies d'échelle** (*economies of scale*).
 
-Le creux de cette courbe en U est la **taille efficace minimale** (*minimum efficient scale*). À long terme, sur un marché très concurrentiel, les entreprises y sont poussées par la force des choses.
+Mais cela ne dure pas toujours. Quand une entreprise devient énorme, il faut des chefs pour coordonner les chefs, les décisions traînent et l'information se perd. Le coût par vélo se met à remonter. On parle de **déséconomies d'échelle**. Si vous avez vu une équipe de développement passer de 5 à 80 personnes, vous savez que l'on ne livre pas seize fois plus vite.
 
-### Quatre mondes
+Entre les deux se trouve la taille pour laquelle le coût moyen est le plus bas, la **taille efficace minimale** (*minimum efficient scale*). Quand la concurrence est forte, les entreprises trop petites ou trop grandes finissent par disparaître, faute de pouvoir vendre au même prix que les autres.
+
+### Qui décide du prix ? Quatre situations
+
+Nous avons supposé que l'atelier vend 500 euros. Mais est-ce lui qui choisit ce prix ? Cela dépend de ses concurrents. Les économistes distinguent quatre situations.
+
+**La concurrence parfaite** (*perfect competition*). Un agriculteur vend du blé. Des milliers d'autres vendent exactement le même. S'il demande un centime de plus que le prix du marché, personne ne lui en achète. S'il demande moins, il perd de l'argent pour rien. Il **subit** le prix. Pour lui, une tonne de plus rapporte toujours le prix du marché : le revenu marginal est égal au prix. Et si les agriculteurs gagnent bien leur vie, d'autres s'installent, l'offre augmente et le prix baisse, jusqu'à ce que le profit économique soit nul.
+
+**Le monopole** (*monopoly*). À l'opposé, une seule entreprise vend le produit, et rien ne peut le remplacer. C'est le cas du réseau d'eau d'une ville. Personne ne peut entrer sur le marché, parce qu'un obstacle l'en empêche : un brevet, une licence accordée par l'État, une ressource unique, ou un investissement de départ si énorme qu'il serait absurde de le faire deux fois (on parle alors de **monopole naturel**).
+
+Le monopole choisit son prix, mais pas librement : plus il est cher, moins il vend. Il y a un détail important. Pour vendre une unité de plus, il doit baisser le prix, et il le baisse pour **tous** ses clients. Ce que rapporte l'unité supplémentaire est donc inférieur à son prix.
+
+{{let qm = (200-40)/(2*2)}}
+Prenons un exemple chiffré. Les clients achètent selon la relation P = 200 − 2Q, où P est le prix et Q la quantité : à 200 euros, on ne vend rien ; à 100 euros, on vend 50 unités. Chaque unité coûte 40 euros à produire.
+
+La recette est le prix multiplié par la quantité : (200 − 2Q) × Q = 200Q − 2Q². Le revenu marginal est la variation de cette recette quand Q augmente un peu. Pour une demande en ligne droite, il existe une astuce : le revenu marginal a la même formule que le prix, avec une pente **deux fois plus forte**. Ici, MR = 200 − 4Q.
+
+On applique la règle MR = MC : 200 − 4Q = 40, donc Q = **{{= qm ; 0}} unités**. À quel prix les clients achètent-ils {{= qm ; 0}} unités ? P = 200 − 2 × {{= qm ; 0}} = **{{= 200-2*qm ; 0}} euros**.
+
+<figure><img src="figures/monopole.svg" alt="Demande, revenu marginal et coût marginal d'un monopole"/><figcaption>Le croisement de MR et de MC donne la quantité, 40. On remonte ensuite jusqu'à la demande pour lire le prix, 120.</figcaption></figure>
+
+Avec de nombreux concurrents, le prix serait descendu jusqu'au coût, 40 euros, et l'on aurait vendu 80 unités. Le monopole vend donc deux fois moins, trois fois plus cher.
+
+::: warning
+L'erreur fréquente consiste à s'arrêter à MR = MC et à répondre « 40 euros ». Cette égalité donne la **quantité**. Le prix se lit ensuite sur la demande des clients.
+:::
+
+**La concurrence monopolistique** (*monopolistic competition*). Le nom réunit les deux précédents, et c'est voulu. Pensez aux restaurants. Ils sont nombreux, mais aucun n'est identique à un autre. Si votre préféré augmente ses prix de 5 %, vous y retournez quand même. Merisier est dans ce cas : ses vélos ont un style et une marque, et certains clients n'en voudraient pas d'autres. Il peut donc choisir son prix, dans une certaine limite. S'il gagne beaucoup, des imitateurs arrivent et lui prennent des clients. À long terme, son profit économique tend vers zéro, sauf s'il réussit à rester différent. C'est ce qui explique les dépenses incessantes de publicité et de nouveautés.
+
+**L'oligopole** (*oligopoly*). Quelques entreprises se partagent le marché, comme les constructeurs d'avions de ligne. Chacune sait que ses décisions feront réagir les autres, et doit en tenir compte.
 
 | | Concurrence parfaite | Concurrence monopolistique | Oligopole | Monopole |
 |---|---|---|---|---|
-| Vendeurs | très nombreux | nombreux | **quelques-uns** | **un seul** |
-| Produit | identique | **différencié** | identique ou différencié | sans substitut proche |
-| Entrée | libre | facile | difficile | bloquée |
-| Pouvoir sur le prix | aucun | un peu | variable | fort |
-| Exemple | le blé | les restaurants | les avions de ligne | un réseau d'eau |
+| Vendeurs | très nombreux | nombreux | quelques-uns | un seul |
+| Produit | identique | différent d'un vendeur à l'autre | identique ou différent | sans remplaçant |
+| Entrée de nouveaux | libre | facile | difficile | bloquée |
+| Contrôle du prix | aucun | un peu | variable | fort |
 | Profit économique à long terme | nul | nul | possible | possible |
 
-**Concurrence parfaite** (*perfect competition*). L'agriculteur subit le prix : sa demande est horizontale. Pour lui, prix = revenu marginal. Il produit là où prix = MC.
+### Quand chacun surveille l'autre
 
-**Monopole** (*monopoly*). Pour vendre un vélo de plus, il doit baisser le prix de **tous** les vélos. Le revenu marginal est donc sous le prix. Il produit là où MR = MC, puis fait payer le maximum que les clients acceptent. Prix plus haut, quantité plus basse. Ses barrières : un brevet, une licence, une ressource, un **effet de réseau**, ou des coûts fixes si énormes qu'un seul suffit (**monopole naturel**).
+Regardons de plus près l'oligopole. Deux fabricants dominent un marché. Chacun choisit un prix haut ou un prix bas, sans connaître le choix de l'autre. Voici ce qu'ils gagnent, en millions ; dans chaque case, le premier nombre est pour A, le second pour B.
 
-{{let qm = (200-40)/(2*2)}}
-Exemple : la demande est P = 200 − 2Q, et le coût marginal est constant, à 40. Le revenu est 200Q − 2Q², donc MR = 200 − 4Q. En égalant à 40 : Q = **{{= qm ; 0}}**. Le prix : 200 − 2 × {{= qm ; 0}} = **{{= 200-2*qm ; 0}}**. En concurrence parfaite, le prix serait de 40 et la quantité de {{= 80 ; 0}}.
+| | B choisit un prix haut | B choisit un prix bas |
+|---|:---:|:---:|
+| **A choisit un prix haut** | 50 ; 50 | 10 ; 70 |
+| **A choisit un prix bas** | 70 ; 10 | 25 ; 25 |
 
-::: warning
-Le piège : s'arrêter à MR = MC et donner ce coût comme prix. MR = MC donne la **quantité**. Le prix se lit ensuite sur la courbe de **demande**.
+Mettez-vous à la place de A. Si B choisit un prix haut, A gagne 50 en l'imitant, mais 70 en étant moins cher : le prix bas est préférable. Si B choisit un prix bas, A gagne 10 avec un prix haut et 25 avec un prix bas : le prix bas est encore préférable. Quoi que fasse B, A choisit donc le prix bas. B fait exactement le même raisonnement. Ils finissent à 25 chacun, alors qu'ils auraient pu avoir 50.
+
+Une fois dans cette case, aucun n'a intérêt à changer **seul** : celui qui remonterait son prix tomberait à 10. Une situation dont personne n'a intérêt à s'écarter seul s'appelle un **équilibre de Nash**, du nom du mathématicien John Nash.
+
+::: question
+Pourquoi ne se mettent-ils pas d'accord pour garder un prix haut ?
 :::
 
-**Concurrence monopolistique** (*monopolistic competition*). Merisier vend un vélo **un peu** différent : son style, sa marque. Il a un petit monopole sur ses fans. À court terme, il peut gagner beaucoup. Mais des imitateurs arrivent, et le profit économique tend vers zéro. D'où des dépenses sans fin de publicité et d'innovation, pour rester différent.
+Ils en ont très envie. Un tel accord s'appelle une **entente** (*collusion*). Mais il est interdit dans la plupart des pays, puisqu'il se fait aux dépens des clients. Et même sans interdiction, il est fragile : chacun est tenté de tricher pour passer de 50 à 70. Il tient mieux quand les entreprises sont peu nombreuses, vendent des produits semblables et peuvent se surveiller facilement.
 
-**Oligopole** (*oligopoly*). Peu d'acteurs : chacun surveille les autres. C'est un **jeu**.
+Tout dépend donc de ce que chacun imagine que l'autre va faire. Les économistes ont étudié trois autres façons de l'imaginer.
 
-### Se surveiller : la théorie des jeux
+**« Si je bouge, comment réagiront-ils ? »** Vous vendez 1 000 vélos à 500 euros et encaissez 500 000 euros. Si vous montez seul à 550 euros, personne ne vous suit : vos clients partent en face, vous n'en vendez plus que 700 et encaissez 385 000 euros. Si vous descendez à 450 euros, tous vos concurrents vous suivent aussitôt : vous ne gagnez que 50 ventes et encaissez 472 500 euros. Dans les deux sens, vous y perdez. Vous ne touchez donc plus à votre prix. C'est la **demande coudée** (*kinked demand*), qui explique pourquoi les prix bougent peu sur certains marchés.
 
-Deux fabricants dominent un marché. Chacun choisit un prix haut ou bas.
+**« Combien va-t-il produire ? »** Deux sources d'eau minérale se partagent un marché, et leur production ne coûte rien. Le prix est de 120 moins la quantité totale mise en vente. Si chacune choisit sa quantité **en même temps**, sans connaître celle de l'autre, elles arrivent à 40 chacune. Le prix est de 120 − 80 = 40, et chacune gagne 1 600. Aucune n'a intérêt à changer seule : c'est encore un équilibre de Nash. Ce modèle est celui de **Cournot**.
 
-| Profits (A ; B) | B : prix haut | B : prix bas |
-|---|:---:|:---:|
-| **A : prix haut** | 50 ; 50 | 10 ; 70 |
-| **A : prix bas** | 70 ; 10 | 25 ; 25 |
+**« Et si je décide la première ? »** L'une des deux, plus puissante, annonce qu'elle produira 60. L'autre ne peut plus que s'adapter : le mieux pour elle est de produire 30. Le prix tombe à 120 − 90 = 30. La première gagne 60 × 30 = 1 800, la seconde 30 × 30 = 900. Parler en premier rapporte. C'est le modèle de **Stackelberg**.
 
-Mettez-vous à la place de A. Si B est haut, le bas rapporte 70 contre 50. Si B est bas, le bas rapporte 25 contre 10. **Dans tous les cas**, A baisse. B raisonne pareil. Ils finissent à 25 ; 25, alors que 50 ; 50 était possible. Cette situation, où personne ne gagne à changer **seul**, est un **équilibre de Nash**.
+À l'examen, on ne vous demandera pas de refaire ces calculs, mais de reconnaître la situation : un prix que personne n'ose bouger, des décisions simultanées, ou une entreprise dominante qui décide avant les autres.
 
-S'entendre (*collusion*) serait plus rentable. C'est aussi illégal presque partout, et fragile : la tentation de tricher est permanente. L'entente tient mieux quand les acteurs sont peu nombreux, leurs produits semblables, leurs commandes petites et fréquentes, et leur riposte rapide.
+### Mesurer la concentration d'un marché
 
-Deux autres modèles à reconnaître :
+Avant d'autoriser deux entreprises à fusionner, un État veut savoir si le marché ne risque pas de tomber entre trop peu de mains. Il lui faut une mesure.
 
-- la **demande coudée** (*kinked demand*) : si je baisse, on me suit ; si je monte, on ne me suit pas. Les prix restent donc collés ;
-- **Stackelberg** : un **meneur** choisit le premier, les autres s'adaptent. Le premier arrivé a l'avantage. **Cournot** : tous choisissent leur quantité en même temps.
+La première est le **ratio de concentration** : on additionne les parts de marché des plus grosses. Si quatre entreprises détiennent 40, 30, 20 et 10 % du marché, les trois premières en ont 90 %.
 
-### Mesurer la concentration
-
-- Le **ratio de concentration** : la somme des parts de marché des N plus gros.
-- L'**indice de Herfindahl-Hirschman** (HHI) : la somme des **carrés** des parts.
-
-Quatre entreprises : 40 %, 30 %, 20 %, 10 %. Ratio des trois premières : 90 %. HHI : 0,16 + 0,09 + 0,04 + 0,01 = **{{= 0.3 ; 2}}** (ou 3 000, en élevant les pourcentages au carré). Si les deux premières fusionnent : 0,49 + 0,04 + 0,01 = **{{= 0.54 ; 2}}**. Le ratio des trois premières ne monte qu'à 100 % ; le HHI, lui, crie.
+Mais supposons que les deux premières fusionnent. Les trois plus grosses ont maintenant 70, 20 et 10 %, soit 100 %. Le ratio passe seulement de 90 à 100, alors que le marché vient d'être bouleversé. Il faut une mesure plus sensible aux géants. L'**indice de Herfindahl-Hirschman** (HHI) additionne les **carrés** des parts, ce qui donne plus d'importance aux grandes. Avant : 0,16 + 0,09 + 0,04 + 0,01 = **{{= 0.3 ; 2}}**. Après : 0,49 + 0,04 + 0,01 = **{{= 0.54 ; 2}}**. Le changement se voit nettement. (On le trouve aussi calculé avec des pourcentages : 3 000 et 5 400.)
 
 ::: error
-« HHI élevé, donc profits élevés. » Les deux mesures ignorent les **barrières à l'entrée**. Si n'importe qui peut entrer demain, même un quasi-monopole doit rester sage.
+« Le marché est très concentré, donc les entreprises y gagnent beaucoup d'argent. » Pas forcément. Aucune des deux mesures ne dit s'il est facile d'**entrer** sur ce marché. Si un nouveau concurrent peut s'installer demain, même une entreprise presque seule doit garder des prix raisonnables.
 :::
 
 ### À l'examen
 
 {{drill:ch018}}
 
+Nous avons regardé une entreprise et ses concurrents. Mais certaines années, toutes les entreprises d'un pays vont mal en même temps, les bonnes comme les mauvaises. C'est ce que nous allons étudier maintenant.
+
 ::: summary
-- Profit maximal : **MR = MC**, partout. En concurrence parfaite, prix = MR.
-- Court terme : on produit tant que prix ≥ **coût variable moyen**. Long terme : tant que prix ≥ **coût total moyen**.
-- Économies d'échelle : le coût moyen baisse avec la taille. Déséconomies : il remonte.
-- Monopole : quantité avec MR = MC, prix sur la **demande**.
-- Concurrence monopolistique : différencié, profit économique nul à long terme. Oligopole : interdépendance, équilibre de Nash.
-- HHI = somme des carrés. Aucune mesure ne voit les barrières à l'entrée.
+- Coûts **fixes** : dus même sans production. Coûts **variables** : proportionnels à la production.
+- À court terme, on produit tant que le prix couvre le **coût variable moyen**. À long terme, il doit couvrir le **coût total moyen**.
+- Profit maximal : **MR = MC**.
+- Économies d'échelle : le coût moyen baisse avec la taille ; déséconomies : il remonte.
+- Concurrence parfaite : prix subi. Monopole : quantité donnée par MR = MC, prix lu sur la **demande**.
+- Concurrence monopolistique : produits différents, profit économique nul à long terme. Oligopole : chacun anticipe les autres ; équilibre de Nash.
+- HHI = somme des carrés des parts de marché. Il ne dit rien des barrières à l'entrée.
 :::

@@ -6,7 +6,7 @@ Dans une société en commandite, qui répond des dettes sur l'ensemble de ses b
 
 # F1
 Une entreprise gagne 200 avant impôt. L'impôt sur les sociétés est de 30 %, celui sur les dividendes de 20 %. Elle distribue tout. Quel est le taux d'imposition total ?
-+ 44 % | 1 − 0,70 × 0,80.
++ 44 % | Il reste 70 % après le premier impôt, puis 80 % de cette somme après le second : 1 − 0,70 × 0,80.
 - 50 % | Les deux taux ne s'additionnent pas : le second porte sur ce qui reste.
 - 30 % | On a oublié l'impôt de l'actionnaire.
 

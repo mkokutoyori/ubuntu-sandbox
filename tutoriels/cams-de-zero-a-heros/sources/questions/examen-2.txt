@@ -1,0 +1,839 @@
+# A1
+A trafficker buys a hotel through a company and later draws a salary as its manager. Which stage does the salary represent?
++ Integration | L'argent revient sous la forme d'un revenu légitime.
+- Placement | L'argent est entré depuis longtemps.
+- Layering | Le but n'est plus de brouiller, mais de profiter.
+- Structuring | Aucun montant n'est fractionné.
+
+# A1
+Funds stolen by hacking a company's online banking are wired through ten accounts. Which classic stage is absent?
++ Placement of cash | L'argent était déjà électronique.
+- Layering through accounts | Les dix comptes en sont l'illustration.
+- A predicate offence | Le piratage en est une.
+- Any use of the banking system | Tout se passe dans les banques.
+
+# A1
+Which TWO statements about self-laundering are correct? (Choose two.)
++ It means laundering the proceeds of one's own crime. | C'est la définition.
++ Many countries punish it as a separate offence. | Le blanchiment s'ajoute au premier crime.
+- It means laundering money without any predicate offence. | Il faut toujours une infraction d'origine.
+- It applies only to employees of financial institutions. | N'importe quel auteur est concerné.
+
+# A1
+A bank's name appears in a laundering scandal, and corporate customers begin to leave. Which risk has materialized first?
++ Reputational risk | La confiance s'en va avant même l'amende.
+- Concentration risk | Il tient à l'excès d'exposition à un même groupe.
+- Interest rate risk | Il vient des mouvements de taux.
+- Settlement risk | Il vient du défaut d'une partie au règlement.
+
+# A2
+Which pattern is most consistent with the financing of a small terrorist cell?
++ Modest transfers, prepaid cards, travel purchases, and unpaid loans | Petits montants et réunion d'indices de comportement.
+- A single transfer of USD 40 million between two central banks | Ce n'est pas l'échelle.
+- Regular pension payments spent at a neighborhood supermarket | Vie courante.
+- Annual dividends paid by a listed company to its shareholders | Opération normale.
+
+# A2
+UN Security Council Resolution 1267 and its successors are best known for:
++ listing persons and entities whose assets must be frozen. | Des listes tenues par un comité des sanctions.
+- creating the Financial Action Task Force. | Le GAFI vient du G7, en 1989.
+- setting the USD 10,000 cash reporting threshold. | C'est une règle américaine.
+- defining corruption of foreign public officials. | C'est la convention de l'OCDE.
+
+# A2
+A trading company refuses to sign an end-use certificate for machine tools with possible military applications. What should its bank conclude?
++ The refusal is a red flag that needs escalation. | Un client honnête n'a guère de raison de refuser.
+- The refusal is normal, as certificates are only decorative. | Ils engagent celui qui signe.
+- The refusal proves that the company is building a bomb. | C'est un signal, pas une preuve.
+- The refusal matters to customs but never to the bank. | La banque finance l'opération.
+
+# A2
+Why should banks avoid closing the accounts of all humanitarian organizations working near conflict zones?
++ It pushes funds into less transparent channels and harms aid. | L'exclusion en bloc crée le risque qu'on voulait éviter.
+- It would raise the interest rate paid on their deposits. | Sans rapport.
+- It is allowed only for organizations with religious names. | Critère discriminatoire.
+- It would require prior approval by the Egmont Group. | Egmont n'autorise rien.
+
+# A3
+A new customer has a real social security number, a different person's name, and no credit history. After a year of perfect behavior, all limits are used and the customer vanishes. This is:
++ synthetic identity fraud. | Une identité composite, cultivée puis exploitée.
+- account takeover fraud. | Il faudrait le vol du compte d'un client réel.
+- business email compromise. | Aucun courriel de fournisseur.
+- trade-based laundering. | Aucune marchandise.
+
+# A3
+A minister's brother-in-law, with no known business, receives large "marketing fees" from a mining company. The most likely predicate offence is:
++ corruption through an associate. | L'argent passe par un proche pour cacher le vrai destinataire.
+- illegal fishing in protected waters. | Aucun lien.
+- counterfeiting of luxury goods. | Aucun lien.
+- ransomware against the mining company. | Une rançon ne s'appelle pas « marketing ».
+
+# A3
+What separates tax avoidance from tax evasion?
++ Evasion relies on illegal concealment or false statements. | L'optimisation utilise la loi ; la fraude la viole.
+- Avoidance is a crime, while evasion is encouraged by law. | C'est l'inverse.
+- Evasion concerns companies only, never natural persons. | Les particuliers aussi.
+- There is no difference in the FATF's designated offences. | Le GAFI vise les infractions fiscales, pas l'optimisation.
+
+# A3
+Shipping documents describe "used clothing", yet the weight, route, and permits point to protected timber. What is suspected?
++ Environmental crime hidden by a false description | Le document ment sur la marchandise.
+- Romance fraud involving a clothing retailer | Aucune relation affective.
+- Payroll fraud with ghost employees | Aucun salaire.
+- Insider trading in timber futures | Aucun titre.
+
+# A3
+Which TWO signs suggest an elderly customer is being exploited by a scammer? (Choose two.)
++ She is on the phone with someone who tells her what to answer. | L'escroc dirige l'opération à distance.
++ She suddenly sends her savings to a new crypto platform. | Rupture nette avec ses habitudes.
+- She withdraws the same amount of cash every Friday. | Habitude stable.
+- She asks for a larger font on her account statements. | Demande bien compréhensible.
+
+# A3
+The FATF's October 2026 work on "scam compounds" highlights a link between fraud and which other crime?
++ Human trafficking for forced criminality | Des victimes sont contraintes d'escroquer.
+- Illegal excavation of dinosaur bones | Sans rapport.
+- Piracy of films and television series | Ce n'est pas le lien étudié.
+- Doping in professional sports | Aucun rapport avec les centres d'escroquerie.
+
+# A4
+Which request should most concern a payments officer?
++ "Please remove the vessel's name and resend the transfer." | Effacer une information, c'est vouloir passer le filtre.
+- "Please send me a confirmation when the transfer is done." | Demande banale.
+- "Please use the exchange rate published this morning." | Demande commerciale.
+- "Please debit my euro account instead of my dollar account." | Choix ordinaire.
+
+# A4
+How do sanctions obligations differ from the risk-based approach used in AML?
++ A prohibited transaction is prohibited whatever its size. | La règle ne se négocie pas, seuls les moyens de contrôle s'adaptent.
+- Sanctions apply only above a value of USD 10,000. | Aucun seuil général.
+- Sanctions apply only to customers rated high risk. | Elles s'appliquent à tous.
+- Sanctions are optional for well-managed banks. | Elles sont obligatoires.
+
+# A5
+A teller notices bundles of worn EUR 10 notes, a nervous customer, and questions about reporting limits. What should she do?
++ Stay calm and file an internal referral | Ne rien révéler, transmettre à la conformité.
+- Tell the customer how to stay under the reporting limit | Ce serait l'aider à frauder.
+- Accuse the customer in front of the other customers | Dangereux et contre-productif.
+- Take photographs and publish them to warn other banks | Violation du secret.
+
+# A5
+Which TWO features are typical of a money mule account? (Choose two.)
++ Rapid outgoing transfers after incoming funds from strangers | L'argent ne fait que passer.
++ Access from a device already seen on other suspicious accounts | Un même opérateur derrière plusieurs mules.
+- Monthly rent, groceries, and a stable salary over many years | Une vie normale.
+- A mortgage repaid on schedule for the past fifteen years | Rien de suspect.
+
+# A5
+A restaurant deposits the same amount every day, including the days on which it is closed. What does this indicate?
++ The deposits do not reflect real sales. | Un commerce fermé n'encaisse rien.
+- The restaurant has an excellent pricing policy. | Même un bon prix varie avec l'affluence.
+- The bank's calendar contains an error in its dates. | Hypothèse à vérifier, mais pas la plus probable.
+- The customers pay in advance for future meals. | Pas chaque jour, au même montant.
+
+# A6
+What is the definition of a shell bank?
++ A bank with no physical presence and no regulated group affiliation | Ni bureau, ni superviseur de groupe.
+- A bank that finances oil exploration and seaside resorts | Le mot prête à confusion.
+- A bank with fewer than ten branches in its home country | Petite ne veut pas dire fictive.
+- A bank whose shares are not listed on a stock exchange | Beaucoup de banques ne sont pas cotées.
+
+# A6
+Volumes from a small island respondent bank grow tenfold in three months. What should the correspondent do first?
++ Ask for an explanation and review the activity | Comprendre avant de décider.
+- Close the relationship the same day without any contact | Trop rapide, sauf soupçon établi.
+- Congratulate the respondent and raise its limits | La croissance n'est pas une explication.
+- Report the respondent's entire country to the UN | Ce n'est pas le canal.
+
+# A6
+A private banker says: "I have known him for 20 years, no need for documents." What is the best answer?
++ Trust does not replace documented evidence. | La relation informe, le document prouve.
+- Twenty years is the period required to waive all checks. | Aucun texte ne le prévoit.
+- The banker may sign the documents for the client. | Ce serait un faux.
+- The client should be moved to simplified due diligence. | L'ancienneté ne démontre pas un risque faible.
+
+# A7
+Which TWO features raise the risk of a mobile money service? (Choose two.)
++ Accounts opened remotely with weak identity checks | Fausses identités en série.
++ Cash accepted by many loosely supervised agents | L'entrée des espèces échappe au contrôle.
+- Low limits on the value and number of transfers | C'est une mesure d'atténuation.
+- Every transfer recorded with date, time, and phone | La trace aide l'enquête.
+
+# A7
+An incoming wire has no originator name. What should the beneficiary's bank do?
++ Follow risk-based procedures to obtain it, or reject or suspend | Exécuter, rejeter ou suspendre : la décision suit une procédure.
+- Credit the account and invent a name to complete the field | Ce serait un faux.
+- Send the funds to the bank's own charity foundation | Aucun droit de le faire.
+- Ignore the gap, because only the sending bank has duties | La recommandation 16 lui en donne aussi.
+
+# A7
+What is the risk in serving a third-party payment processor?
++ The bank may not see the merchants behind it. | Même problème que la correspondance imbriquée.
+- The processor pays higher fees than other customers. | Ce n'est pas un risque de criminalité.
+- The processor handles only payments in physical cash. | Il traite surtout des paiements électroniques.
+- The bank must hire the employees of the processor. | Aucune obligation.
+
+# A8
+Which client behavior in a brokerage account is most suspicious?
++ Large deposits followed by withdrawals, with almost no trading | Le compte sert de couloir.
+- Regular monthly purchases of a diversified index fund | Épargne classique.
+- A question about the tax treatment of capital gains | Légitime.
+- A sale of shares to finance the purchase of a home | Motif courant et vérifiable.
+
+# A8
+At the latest, when should a life insurer verify the identity of a policy's beneficiary?
++ At the time of payout | Au plus tard au versement, avant de payer.
+- Ten years after payout | L'argent serait loin.
+- Only if the beneficiary complains | Aucun rapport.
+- Never, as only the policyholder matters | Le bénéficiaire reçoit les fonds.
+
+# A9
+An importer pays USD 20,000 for equipment worth USD 200,000. Which way does value move?
++ Toward the importer | Il reçoit bien plus que ce qu'il paie.
+- Toward the exporter | Ce serait une surfacturation.
+- Toward the shipping company | Elle n'est pas partie à la fraude ici.
+- Toward the customs authority | Elle perçoit moins de droits, au contraire.
+
+# A9
+Which TWO are red flags in trade finance? (Choose two.)
++ A bakery imports 5,000 smartphones. | Aucun lien avec l'activité.
++ The letter of credit is amended repeatedly without clear reasons. | Des changements répétés cachent souvent un ajustement de façade.
+- The invoice, packing list, and bill of lading all agree. | C'est ce qu'on attend.
+- The goods follow the shortest route between two ports. | Itinéraire logique.
+
+# A9
+A consulting firm pays EUR 250,000 to a foreign company for a "strategic study" that nobody can produce. Why is this hard to detect?
++ Services leave no physical goods to inspect or weigh. | Aucun conteneur ne contredit la facture.
+- Services are exempt from every AML obligation. | Les paiements restent surveillés.
+- Services are always paid through letters of credit. | C'est rarement le cas.
+- Services can be invoiced only between governments. | C'est faux.
+
+# A10
+Which TWO features may indicate misuse of a legal entity? (Choose two.)
++ Nominee directors who know nothing about the business | Des prête-noms.
++ Several ownership layers without any commercial reason | La complexité inutile sert à cacher.
+- A website that lists the products and the opening hours | Transparence ordinaire.
+- Annual accounts filed on time with the national registry | Conduite normale.
+
+# A10
+Why do FATF Recommendations 22 and 23 cover lawyers and accountants?
++ They can open doors to companies and property. | Ce sont les gardiens de la porte.
+- They are all presumed to be members of organized crime groups. | Aucune présomption de ce type.
+- They are required to share every client secret with the public. | Le secret professionnel demeure, avec ses limites.
+- They supervise the financial intelligence unit of their country. | Ils n'ont pas ce rôle.
+
+# A11
+A villa is sold three times in five months among related companies, at rising prices. What is the likely purpose?
++ To create a false value and justify the movement of funds | Le prix monte sur le papier, l'argent circule.
+- To reduce the maintenance cost of the villa each time | Vendre ne répare pas un toit.
+- To help the neighbors obtain a better mortgage rate | Sans rapport.
+- To meet a legal duty to resell property every quarter | Cette obligation n'existe pas.
+
+# A11
+Is hawala illegal?
++ It depends on local law, including licensing requirements. | Interdit ici, permis ailleurs avec une licence.
+- Yes, the FATF has banned it in every country of the world. | Le GAFI demande une licence ou un enregistrement.
+- No, it is exempt from regulation wherever it operates. | Il entre dans les services de transfert de valeurs.
+- Yes, except when it is used by a licensed casino. | Exception inventée.
+
+# A12
+Which activity would most likely make a business a virtual asset service provider?
++ Exchanging crypto-assets for customers in return for a fee | Activité professionnelle, pour autrui.
+- Holding bitcoin in one's own wallet as a private saver | On agit pour soi-même.
+- Writing newspaper articles about blockchain technology | Informer n'est pas prester.
+- Selling computer screens to several mining companies | Vente de matériel.
+
+# A12
+A crypto exchange customer's deposits come from a wallet linked to ransomware two hops away. What is the most appropriate reading?
++ Indirect exposure that calls for further analysis | Un indice, à peser avec le reste.
+- Direct proof that the customer carried out the attack | Les fonds ont pu changer de mains.
+- A technical error that can be ignored in every case | On ne l'écarte pas sans regarder.
+- A legal ground to confiscate the exchange itself | Aucun fondement.
+
+# B1
+Which TWO topics are covered by FATF Recommendation 10? (Choose two.)
++ Identifying the customer and the beneficial owner | Le cœur de la vigilance.
++ Conducting ongoing due diligence | La vigilance se poursuit pendant toute la relation.
+- Fixing the minimum capital of commercial banks | C'est Bâle.
+- Setting the prison sentence for money launderers | C'est la loi nationale.
+
+# B1
+How does the FATF influence countries without passing laws itself?
++ Through standards, peer evaluations, and public listing | Normes, évaluations et pression publique.
+- Through military intervention in weak jurisdictions | Il n'a aucun moyen militaire.
+- Through direct supervision of all commercial banks | C'est la mission des superviseurs nationaux.
+- Through control of the world's payment networks | Il n'en contrôle aucun.
+
+# B1
+What replaced the word "commensurate" in the FATF's February 2025 change to Recommendation 1, and why?
++ "Proportionate", to favor simplified measures when risk is lower | L'objectif était l'inclusion financière.
+- "Maximum", to require the strictest measures for all customers | C'est l'inverse de l'intention.
+- "Voluntary", to make the standards optional for small banks | Les normes demeurent.
+- "Identical", to impose the same controls in every country | L'approche par les risques refuse l'uniformité.
+
+# B1
+A bank reads that a country has just left the FATF grey list. What should it do?
++ Update its country risk assessment, considering all sources | La sortie est une information parmi d'autres ; la liste de l'UE peut différer.
+- Rate every customer from that country as low risk immediately | Une sortie ne vaut pas brevet de vertu.
+- Destroy the enhanced due diligence files that it had collected | La conservation continue.
+- Wait for the country to apply for membership of the Wolfsberg Group | Wolfsberg réunit des banques.
+
+# B2
+Which body brings together the FIUs of 186 jurisdictions?
++ The Egmont Group | Chiffre annoncé par le groupe fin 2026.
+- The Basel Committee | Il réunit des superviseurs bancaires.
+- The Wolfsberg Group | Il réunit une douzaine de banques.
+- The G7 | Il réunit des gouvernements.
+
+# B2
+A Wolfsberg Group paper recommends a practice that local law does not require. What is its status?
++ Industry guidance that the bank may choose to follow | Une bonne pratique, sans force de loi.
+- A binding treaty that overrides the country's own law | Une association privée ne signe pas de traité.
+- A supervisory order that is backed by financial penalties | Wolfsberg n'est pas un superviseur.
+- A draft that becomes law automatically after two years | Rien ne le prévoit.
+
+# B2
+Which TWO bodies are made up of governments or public authorities? (Choose two.)
++ The Financial Action Task Force | Organisme intergouvernemental.
++ The Basel Committee on Banking Supervision | Banques centrales et superviseurs.
+- The Wolfsberg Group | Des banques privées.
+- ACAMS | Une association professionnelle.
+
+# B3
+What is AMLA's planned role regarding most EU banks that it does not supervise directly?
++ Coordinating and overseeing the national supervisors | Supervision indirecte, pour harmoniser les pratiques.
+- Replacing their boards of directors every five years | Elle ne nomme pas les conseils.
+- Insuring their deposits up to EUR 100,000 | C'est la garantie des dépôts.
+- Setting the interest rates that they may charge | C'est l'affaire de la banque et du marché.
+
+# B3
+In the UK, a bank suspects that a payment involves criminal property and wants protection before executing it. What can it request?
++ A money laundering defence from the FIU | Le « DAML » : un consentement préalable.
+- A letter of credit issued by the central bank | C'est un instrument commercial.
+- An exemption from the FATF secretariat | Le GAFI n'en délivre pas.
+- A deferred prosecution agreement in advance | Il suit des faits, il ne les précède pas.
+
+# B3
+Why was the 2018 EU criminal law directive on money laundering important?
++ It harmonized the definition of the offence. | Une base commune, avec 22 catégories.
+- It abolished national criminal courts for financial crime. | Les tribunaux nationaux demeurent.
+- It created the euro cash limit that applies since 2018. | Le plafond vient du règlement de 2024.
+- It transferred all prosecutions to the European Commission. | La Commission ne poursuit pas.
+
+# B4
+Which US authority administers economic sanctions programs?
++ OFAC | Le bureau du Trésor chargé des sanctions.
+- FinCEN | La CRF, qui reçoit les déclarations.
+- The FFIEC | Il coordonne les superviseurs bancaires.
+- The SEC | Elle surveille les marchés de titres.
+
+# B4
+A traveler enters the United States with USD 18,000 in cash. What applies?
++ A report of international transportation of currency | Au-delà de 10 000 dollars, on déclare ; transporter n'est pas interdit.
+- An automatic confiscation of the full amount | On risque la saisie si l'on ne déclare pas.
+- A ban, since no one may carry more than USD 10,000 | Aucun plafond : une obligation de déclarer.
+- Nothing, because the rule covers only bank customers | La règle vise toute personne.
+
+# B4
+Which TWO statements about Section 314 of the USA PATRIOT Act are correct? (Choose two.)
++ 314(a) requests from FinCEN must be searched. | Obligatoire.
++ 314(b) sharing between institutions is voluntary. | Avec protection, sous conditions.
+- 314(a) allows banks to exchange marketing data. | Rien à voir.
+- 314(b) requires banks to notify the customer. | Ce serait l'alerter.
+
+# B4
+Why can a payment in US dollars between two non-US companies fall under US jurisdiction?
++ It often clears through a bank in the United States. | Le passage par New York crée le lien.
+- The dollar bill carries the portrait of a US president. | Amusant, mais non.
+- All companies in the world are US persons by default. | La notion est définie et limitée.
+- The FATF has assigned all dollar cases to US courts. | Il n'attribue aucune compétence.
+
+# B5
+Which TWO persons are "US persons" for OFAC purposes? (Choose two.)
++ A US citizen working in Singapore | La citoyenneté suit la personne.
++ The London branch of a US bank | Une succursale étrangère d'une société américaine en fait partie.
+- A French company with no US link, trading in euros | Aucun rattachement.
+- A Brazilian tourist who once visited Miami | Une visite passée ne suffit pas.
+
+# B5
+A blocked person owns 50% of Company A, and Company A owns 50% of Company B. Under OFAC's approach, Company B is:
++ blocked, because A is blocked and owns 50% of B. | On avance société par société, sans multiplier.
+- not blocked, because 50% of 50% is only 25%. | C'est le calcul du bénéficiaire effectif, pas celui de l'OFAC.
+- not blocked, unless B itself appears on the SDN List. | La règle vise aussi les sociétés non listées.
+- blocked only if B makes payments in US dollars. | La devise n'est pas le critère de la règle.
+
+# B5
+What is the function of an OFAC specific license?
++ It authorizes a particular transaction upon application. | Accordée au cas par cas.
+- It allows everyone to ignore a sanctions program. | Même une licence générale a des conditions.
+- It proves that a customer has never been sanctioned. | Ce n'est pas un certificat.
+- It is required to open any bank account in dollars. | Aucune licence n'est nécessaire pour cela.
+
+# B6
+The board receives an annual AML report that says only "all is well". What should it do?
++ Ask for data on risks, backlogs, and findings | Surveiller suppose des informations utiles.
+- Approve the report, since the AML officer is an expert | L'expertise ne remplace pas la surveillance.
+- Review and decide on each individual alert itself | Ce n'est pas le rôle du Conseil.
+- Dismiss the AML officer before the next meeting | Il faut d'abord demander des explications.
+
+# B6
+What best protects employees who report misconduct internally?
++ A confidential channel and a firm ban on retaliation | Parler doit être possible et sans danger.
+- A rule that reports must first go to the person accused | Personne ne parlerait.
+- A public list of whistleblowers on the bank's intranet | L'exposition serait totale.
+- A fee charged for each report, to deter false claims | Elle découragerait tout le monde.
+
+# B7
+Two banks not covered by any information-sharing law want to exchange names of suspicious customers by e-mail. What is the main problem?
++ They lack a legal basis and may breach secrecy. | Le partage a besoin d'un cadre.
+- E-mail attachments are limited to 25 megabytes. | Détail technique.
+- Two banks can never share any information at all. | Des cadres existent, comme 314(b).
+- The customers would receive the e-mail in copy. | Rien ne l'indique.
+
+# B7
+What is the main benefit of a public-private partnership such as the UK's JMLIT?
++ Banks learn what investigators need. | Le retour d'information change la qualité des déclarations.
+- Banks obtain police powers to arrest their customers. | Non.
+- Banks are released from their duty to file reports. | L'obligation demeure.
+- Banks can publish investigative findings in the press. | Le secret demeure.
+
+# C1
+A bank rates product, geography, and channel but leaves customer type out of its model. What is wrong?
++ A basic risk factor is missing. | Client, produit, géographie, canal : les quatre comptent.
+- Nothing, because three factors are the legal maximum. | Aucun maximum.
+- The model should use only the customer's age. | L'âge seul ne dit presque rien.
+- The model should be secret from the bank's board. | Le Conseil doit au contraire le connaître.
+
+# C1
+After controls, a product's residual risk remains above the board's appetite. Which TWO options are appropriate? (Choose two.)
++ Strengthen the controls. | On réduit ce qui reste.
++ Restrict or stop the product. | On réduit l'exposition.
+- Relabel the residual risk as low. | Changer le mot ne change pas la chose.
+- Remove the product from the assessment. | On cesserait de le voir, pas de le subir.
+
+# C1
+Which business is generally rated higher risk for its use of cash?
++ A privately owned car wash | Forte recette en espèces, difficile à vérifier.
+- A national water utility | Paiements surtout électroniques.
+- A public university | Peu d'espèces, forte transparence.
+- A listed software company | Pas d'espèces, comptes audités.
+
+# C1
+An analyst manually lowers a customer's risk score. What is required?
++ A documented, approved reason | Une dérogation se justifie et se contrôle.
+- The customer's agreement in writing | Le client n'a pas à le savoir.
+- Nothing, because analysts are professionals | Toute dérogation laisse une trace.
+- A payment to the model's vendor | Sans rapport.
+
+# C2
+Who should approve a bank's AML policy?
++ The board of directors | C'est lui qui répond du programme.
+- The head of advertising | Hors de sa compétence.
+- The largest depositor | Aucun rôle dans la gouvernance.
+- The software vendor | Il fournit un outil.
+
+# C2
+A group operates in a country whose rules are weaker than the group's own. Which standard should the local branch apply?
++ The group's stricter standard, as far as local law permits | La plus exigeante l'emporte ; sinon, on informe le superviseur du groupe.
+- The weaker local rules, in order to stay competitive | Le groupe perdrait sa cohérence.
+- No rules, until the two countries have reached an agreement | Il faut toujours une règle.
+- A new standard chosen by the branch's best customers | Les clients ne fixent pas les règles.
+
+# C2
+Which TWO facts suggest that an AML program is under-resourced? (Choose two.)
++ Alerts wait 120 days before anyone reads them. | L'arriéré est le meilleur indicateur.
++ The AML officer's deputy post has been vacant for a year. | Un poste clé reste vide.
+- The team completed all its reviews on schedule. | Signe de moyens suffisants.
+- The board receives a clear report each quarter. | Signe de bonne gouvernance.
+
+# C3
+A bank opens an account and plans to verify identity "at some point next year". Is this acceptable?
++ No, verification belongs to onboarding. | Une courte tolérance existe, à faible risque et vite régularisée.
+- Yes, verification is optional once the account is active. | Elle est obligatoire.
+- Yes, provided that the customer has a pleasant manner. | L'amabilité ne prouve rien.
+- No, because verification must be done by the police. | C'est la banque qui vérifie.
+
+# C3
+Which TWO situations require customer due diligence under FATF standards? (Choose two.)
++ Establishing a business relationship | Le cas de base.
++ Doubts about previously obtained identification data | On vérifie de nouveau.
+- Printing a statement for an existing customer | Service courant.
+- Repairing the automated teller machine | Aucun client en cause.
+
+# C3
+A company customer says that it "does business". What should the officer ask?
++ What it sells, to whom, where, and in what volumes | Une activité attendue précise permet de voir les écarts.
+- Whether it would like a corporate credit card first | La vente attendra.
+- Whether its competitors are customers of the bank | Ce n'est pas le sujet, et c'est confidentiel.
+- Nothing more, because the statement is quite clear | Elle ne dit rien.
+
+# C3
+Which condition applies when relying on a third party for due diligence?
++ The bank can obtain the underlying documents on request. | Condition de la recommandation 17.
+- The third party accepts all of the bank's liability. | La responsabilité ne se transfère pas.
+- The third party must be the customer's own relative. | L'indépendance serait nulle.
+- The bank promises never to check the information. | Ce serait l'inverse d'une maîtrise du risque.
+
+# C4
+A customer's source of wealth is stated as "inheritance". Which document gives the best support?
++ A probate or estate settlement record | Pièce indépendante et précise.
+- A photograph of the family at the seaside | Touchant, sans valeur probante.
+- A note written by the customer that morning | Simple déclaration.
+- A screenshot of a social media biography | L'intéressé l'écrit lui-même.
+
+# C4
+A former foreign president left office three years ago but remains leader of the ruling party. What is the best approach?
++ Continue enhanced measures, because influence and risk remain | Le risque compte plus que la date.
+- End all measures, because the official term has expired | L'influence demeure.
+- Apply simplified due diligence, as a sign of courtesy | La courtoisie n'est pas un critère.
+- Close the account, because PEPs may never be customers | Aucune interdiction.
+
+# C4
+Which TWO measures are part of enhanced due diligence? (Choose two.)
++ Corroborating the source of wealth with evidence | Une preuve, pas une affirmation.
++ More frequent review of the relationship | Un suivi plus serré.
+- Waiving the identification of beneficial owners | C'est l'inverse.
+- Letting the relationship manager approve alone | La direction doit approuver.
+
+# C4
+Adverse media about a customer comes from one anonymous blog. How should it be treated?
++ As a lead that needs corroboration | On évalue la source avant d'en tirer une conclusion.
+- As conclusive evidence of the customer's guilt | Un blog n'est pas un jugement.
+- As a reason to delete the customer's whole file | On garde trace de l'examen.
+- As confidential data to be sent to the customer | On ne lui communique pas ces recherches.
+
+# C5
+Leo owns 100% of P. P owns 50% of Q. Q owns 60% of the customer. What is Leo's indirect ownership?
++ 30% | 100 % × 50 % × 60 %.
+- 60% | On oublie que P n'a que la moitié de Q.
+- 50% | C'est la part de P dans Q.
+- 110% | On n'additionne pas le long d'une chaîne.
+
+# C5
+A customer's ownership chart shows that A owns B, B owns C, and C owns A. What should the analyst do?
++ Ask for the reason and look for whoever controls the loop | Une boucle cache souvent quelqu'un.
+- Record A, B, and C as three beneficial owners | Des sociétés ne sont pas des personnes physiques.
+- Approve it, because the total reaches 100 percent | Le total ne désigne personne.
+- Remove one company from the chart to simplify it | On ne retouche pas la réalité.
+
+# C5
+Which is a sign of control by means other than ownership?
++ The power to appoint most directors | Celui qui nomme décide.
+- The habit of visiting the office every Monday | Une visite n'est pas un pouvoir.
+- The purchase of goods sold by the company | C'est un client.
+- The ownership of a car of the same brand | Anecdotique.
+
+# C6
+What is the weakness of purely periodic reviews?
++ Important changes may go unnoticed between two dates. | Trois ans, c'est long.
+- They are prohibited by the FATF for low-risk customers. | Aucune interdiction.
+- They require more staff than continuous monitoring always does. | Rien ne le démontre dans tous les cas.
+- They can be used only for customers who are companies. | Ils valent pour tous.
+
+# C6
+Police ask, by phone, that a bank keep a suspect's account open. What should the bank request?
++ A written request from an authorized officer | Une trace, et un auteur identifié.
+- A cash deposit to cover the bank's potential losses | Déplacé.
+- The suspect's consent to the continued surveillance | Ce serait le prévenir.
+- A guarantee that the suspect will be convicted | Personne ne peut la donner.
+
+# C6
+A legal hold is issued for a customer under investigation. What does it mean for records older than five years?
++ They must be kept until the hold is lifted. | La consigne suspend la destruction normale.
+- They must be destroyed at once to save space. | C'est l'inverse.
+- They must be returned to the customer by mail. | Sûrement pas.
+- They must be published in the annual report. | Ces pièces sont confidentielles.
+
+# C7
+Why should directors receive AML training?
++ They approve and oversee the program. | On ne surveille pas ce qu'on ne comprend pas.
+- They open most of the bank's customer accounts. | Ce n'est pas leur tâche.
+- They must review each suspicious transaction. | C'est le travail de la conformité.
+- They are exempt from all other legal duties. | Au contraire.
+
+# C7
+A teller who made an internal referral asks what happened. What may the AML officer say?
++ "Thank you, your referral was useful; please continue." | Encourager sans rien révéler.
+- "We filed a report on Tuesday; tell your colleagues." | Divulgation interdite.
+- "The customer will be arrested tomorrow at noon." | Révéler une arrestation à venir serait encore plus grave.
+- "Please call the customer and let him know." | Ce serait le prévenir.
+
+# C8
+Which TWO are true about safe harbor for SAR filing? (Choose two.)
++ It protects reports made in good faith. | La bonne foi est la condition.
++ It applies even if the suspicion proves unfounded. | On déclare un soupçon, pas une certitude.
+- It protects staff who tell the customer about a report. | Prévenir le client reste une infraction.
+- It covers statements made to a journalist about the case. | Ce n'est pas le bon canal.
+
+# C8
+What is the main difference between a CTR and a SAR?
++ A CTR depends on an amount; a SAR depends on suspicion. | Seuil d'un côté, jugement de l'autre.
+- A CTR accuses the customer; a SAR is purely statistical. | Le CTR n'accuse personne.
+- A CTR is confidential; a SAR is sent to the customer. | Le SAR ne lui est jamais communiqué.
+- A CTR is filed by police; a SAR is filed by the courts. | Les institutions déposent les deux.
+
+# C8
+The head of sales asks the AML officer not to file on a major client. What should the officer do?
++ Decide on the facts and record the pressure | Le commercial n'a pas de veto.
+- Accept, because the client brings significant revenue | Le chiffre d'affaires n'est pas un critère.
+- Let the head of sales write the narrative himself | Conflit d'intérêts.
+- Ask the client whether he would object to a report | Ce serait le prévenir.
+
+# C9
+Which TWO weaknesses would quality control most likely find in alert handling? (Choose two.)
++ Identical closing comments copied into many alerts | Signe d'un traitement sans analyse.
++ No explanation of why the activity was considered normal | La décision n'est pas défendable.
+- Clear notes on the documents that were reviewed | C'est une bonne pratique.
+- A second reviewer's signature on complex cases | Un second regard est une bonne pratique.
+
+# C9
+How should a SAR narrative begin?
++ With a short summary of who, what, and how much | Si on ne lit que trois lignes, qu'elles suffisent.
+- With a complete history of the bank since it was founded | Hors sujet.
+- With a complaint about the analyst's heavy workload | La CRF n'y peut rien.
+- With the full text of the anti-money laundering law | Le lecteur la connaît.
+
+# C10
+A civil litigant's subpoena asks for "any SAR filed on the plaintiff". What should the bank do?
++ Decline to confirm any SAR and notify the authority | L'existence même est confidentielle.
+- Produce the SAR, because every subpoena overrides secrecy | Pas dans un procès civil.
+- Confirm that a SAR exists but keep its content secret | Confirmer, c'est déjà révéler.
+- Ask the plaintiff which version of the SAR he prefers | Ce serait révéler la déclaration.
+
+# C10
+What does non-conviction based forfeiture allow?
++ Action against an asset without a conviction | Utile si le coupable est mort ou en fuite.
+- Prison sentences without any appearance before a judge | Il s'agit de biens, pas de liberté.
+- Forfeiture of the bank's license after a customer's error | Sans rapport.
+- Automatic transfer of all frozen funds to the bank | La banque n'en profite pas.
+
+# C11
+What should a remediation project address first?
++ The highest-risk customers and the root cause | Le plus dangereux, et ce qui a permis le défaut.
+- The customers whose names begin with the letter A | L'ordre alphabétique ignore le risque.
+- The files that are easiest to complete quickly | Les chiffres seraient beaux, le risque intact.
+- The complaints about the color of the new forms | Anecdotique.
+
+# C11
+Audit finds that the bank's fastest-growing product was never included in monitoring. Whom should it inform?
++ The board or its audit committee, with a rating and deadline | Constat grave : il remonte au Conseil.
+- Only the developer who wrote the monitoring program | Il ne décide pas des priorités.
+- The product's customers, in a personalized letter | Ils n'ont pas à connaître la faille.
+- Nobody, until the regulator discovers it separately | Le silence aggraverait tout.
+
+# C12
+Which TWO clauses are most important when outsourcing screening? (Choose two.)
++ A right for the bank to audit the vendor | Vérifier suppose un droit.
++ Service levels and data protection duties | Qualité attendue et sécurité.
+- A ban on asking the vendor questions | Absurde.
+- A transfer of regulatory responsibility to the vendor | Impossible.
+
+# C12
+Before acquiring a small bank, what should the buyer examine?
++ The quality of its files, controls, and history | On achète aussi les fautes.
+- Only the price, because the files can be reviewed in ten years | Trop tard.
+- Only the appearance of the branches and the furniture | Sans intérêt pour le risque.
+- Nothing, because liability disappears once the deal is signed | Elle suit souvent l'acquéreur.
+
+# D1
+Two systems store the same customer as "Müller" and "Mueller". What process can recognize one person?
++ Entity resolution | Rapprocher des fiches qui désignent la même entité.
+- Load balancing | Répartition de charge entre serveurs.
+- Threshold tuning | Réglage des alertes.
+- Penetration testing | Test de sécurité.
+
+# D1
+Which TWO actions improve data quality lastingly? (Choose two.)
++ Assigning an owner to each critical data element | Quelqu'un en répond.
++ Controlling entries at the point of capture | Prévenir coûte moins que nettoyer.
+- Letting each branch invent its own country codes | L'incohérence garantie.
+- Hiding error reports from the business teams | Elles ne corrigeraient rien.
+
+# D1
+A migration to a new core banking system drops the "purpose of payment" field. What is the consequence for monitoring?
++ Scenarios and analysts lose a key piece of context. | Le motif aide à distinguer le normal de l'étrange.
+- Payments become impossible in foreign currencies. | Aucun rapport.
+- Customers no longer need to be identified at all. | L'obligation demeure.
+- Monitoring becomes more accurate with fewer fields. | Moins d'information n'aide pas.
+
+# D2
+A filter stops every payment that mentions "Cuba Street, Wellington". What is the best improvement?
++ Use structured addresses and tested exceptions. | On distingue une rue d'un pays, avec une exception contrôlée.
+- Remove Cuba from the list of countries to be screened. | On manquerait les vrais cas.
+- Ask the city of Wellington to rename the street. | Peu réaliste.
+- Stop screening addresses in all incoming payments. | On perdrait une information utile.
+
+# D2
+Which TWO data elements should be screened for a corporate customer? (Choose two.)
++ Its beneficial owners | Une société non listée peut appartenir à une personne listée.
++ Its directors | Ils agissent en son nom.
+- Its favorite suppliers of coffee | Sans intérêt en l'absence d'autre élément.
+- Its annual number of holidays | Sans rapport.
+
+# D2
+What distinguishes screening from transaction monitoring?
++ Screening asks who is involved; monitoring asks what is happening. | Identité d'un côté, comportement de l'autre.
+- Screening is manual; monitoring is always done on paper. | Les deux sont outillés.
+- Screening is for companies; monitoring is for individuals. | Les deux valent pour tous.
+- Screening happens yearly; monitoring happens every decade. | Fréquences fantaisistes.
+
+# D2
+An analyst confirms a true match with a designated person. What comes next?
++ Freeze as required and report to the competent authority | Sans délai, puis on déclare.
+- Whitelist the customer so that the alert does not return | Ce serait enterrer un vrai cas.
+- Ask the customer to use a different spelling of the name | Ce serait organiser le contournement.
+- Wait for the annual review to discuss the matter | Le gel n'attend pas.
+
+# D3
+Alert volumes suddenly fall to zero for one product. What should be checked first?
++ Whether the data feed is still working | Un silence total vient souvent d'une panne.
+- Whether criminals have all retired at the same time | Peu probable.
+- Whether the product deserves a marketing award | Prématuré.
+- Whether the analysts can take an early holiday | Pas encore.
+
+# D3
+Out of 1,000 alerts, 960 are closed as normal. What is the false positive rate?
++ 96% | 960 sur 1 000.
+- 4% | C'est la part d'alertes utiles.
+- 40% | Le nombre d'alertes utiles est 40, pas le taux.
+- 0% | Il y a bien des faux positifs.
+
+# D3
+Which TWO inputs help build a good monitoring scenario? (Choose two.)
++ Typologies published by the FIU | On traduit en règle ce que font les criminels.
++ The bank's own risk assessment | Les scénarios doivent couvrir ses risques.
+- The horoscope of the bank's main customers | Aucun pouvoir prédictif.
+- The number of parking spaces at head office | Sans rapport.
+
+# D3
+A bank uses the same cash threshold for students and supermarkets. What is the likely result?
++ Useless alerts for shops, missed cases for students | Un seuil unique convient mal à tous.
+- Perfect detection, because all customers are treated equally | Égalité n'est pas pertinence.
+- Fewer alerts for supermarkets than for students each day | C'est l'inverse.
+- A breach of the FATF's ban on using any thresholds | Aucune interdiction.
+
+# D3
+Which source of suspicion can technology NOT fully replace?
++ Observations by staff who meet customers | Nora voit ce qu'aucun relevé n'enregistre.
+- Totals of deposits calculated over seven days | La machine le fait mieux.
+- Comparison of names with a list of 20,000 entries | La machine compare sans se lasser.
+- Detection of logins from a new device | Un signal technique, que la machine voit seule.
+
+# D3
+What does "FRAML" refer to?
++ Closer integration of fraud and AML teams and tools | Mêmes données, mêmes réseaux, regards réunis.
+- A French regulation on anti-money laundering training | Aucun texte de ce nom.
+- A programming language for writing monitoring rules | Le sigle prête à confusion.
+- A type of framed certificate given to analysts | Joli, mais non.
+
+# D4
+Which TWO links between accounts are most informative? (Choose two.)
++ The same device used to access all of them | Lien rare et technique.
++ The same private phone number in all the profiles | Un numéro personnel se partage peu.
+- The same country of residence | Des millions de personnes.
+- The same currency of account | Tous les clients du pays la partagent.
+
+# D4
+An investigator finds a photograph on a public profile that shows two suspects together. What should she do?
++ Save it with its source and date | Une image se conserve et se recoupe.
+- Send a friend request to learn more about them | Contact direct : interdit et risqué.
+- Post a comment asking how they know each other | Elle les préviendrait.
+- Conclude that both committed the same crime | Une photo n'est pas une preuve de crime.
+
+# D4
+Why might a blockchain analytics label be wrong?
++ It rests on inference and the vendor's own methods. | Une attribution est une probabilité.
+- Blockchain records are rewritten each night. | Ils ne le sont pas.
+- Labels are chosen by the wallet's owner. | Ils viennent de l'analyste du fournisseur.
+- Wallet addresses change every few seconds. | Une adresse ne change pas.
+
+# D5
+What is the best response to a high rate of deepfake attacks in remote onboarding?
++ Stronger liveness checks, device signals, and human review of doubts | Plusieurs barrières de nature différente.
+- Acceptance of any video longer than ten seconds | La durée ne prouve rien.
+- Removal of the identity document from the process | On perdrait une preuve.
+- Use of the same password for all new customers | Désastreux.
+
+# D5
+A reusable digital identity confirms a customer's name and age. What must the bank still do? (Choose two.)
++ Understand the purpose of the relationship | L'identité ne dit pas pourquoi.
++ Monitor the account over time | La vigilance continue.
+- Print the digital identity on parchment | Inutile.
+- Verify the customer's handwriting | Sans objet ici.
+
+# D6
+Before replacing its old system with a new model, a bank runs both in parallel. Why?
++ To compare what each detects and misses | On mesure surtout ce que le nouveau ne voit plus.
+- To double the number of alerts permanently | Le parallèle est temporaire.
+- To avoid having to document the change | La documentation reste nécessaire.
+- To let the two vendors compete on price | Ce n'est pas l'objet du test.
+
+# D6
+A model gives higher risk scores to one neighborhood without a justified reason. What should the bank do?
++ Test for bias and correct the variables involved | Un raccourci injuste doit être trouvé et retiré.
+- Accept it, because algorithms are neutral by nature | Ils reproduisent leurs données.
+- Close all the accounts in that neighborhood | Exclusion en bloc, injustifiée.
+- Hide the result from the model validation team | Elle existe pour cela.
+
+# D6
+Which question to a technology vendor matters most for regulatory purposes?
++ "Can we explain and audit the results?" | La banque devra en répondre.
+- "Can we choose the color of the dashboard?" | Confort.
+- "Can the tool be installed before Friday?" | La hâte n'est pas un critère.
+- "Can the tool replace the board of directors?" | Non.
+
+# D6
+Performance of a model has declined since customers moved to instant payments. What is this called, and what is needed?
++ Model drift; recalibration or retraining after review | Le monde a changé, le modèle doit suivre.
+- Tipping off; disciplinary action against the vendor | Le terme concerne la divulgation d'un soupçon.
+- Data lineage; deletion of all historical payments | La traçabilité n'est pas une baisse de performance.
+- Structuring; a report to the financial intelligence unit | Le terme vise le fractionnement.
+
+# B1
+What is a FATF-style regional body?
++ A regional group that applies and evaluates FATF standards | Neuf groupes prolongent le GAFI dans leur région.
+- A private association of banks that sells compliance software | Ce sont des organismes publics.
+- A court that judges money laundering cases across borders | Aucun rôle judiciaire.
+- A department of the World Bank that finances new airports | Aucun rapport.
+
+# B3
+Under EU rules, which TWO are "obliged entities"? (Choose two.)
++ Crypto-asset service providers | Pleinement visés par le règlement de 2024.
++ Real estate agents | Visés depuis longtemps.
+- Primary schools | Hors du champ.
+- Private individuals selling a used bicycle | Un particulier n'est pas assujetti.
+
+# B6
+Which arrangement best protects the independence of the AML officer?
++ Direct access to the board and authority to escalate | L'indépendance se mesure à la possibilité d'être entendu en haut.
+- A bonus calculated from the revenue of high-risk clients | Conflit d'intérêts immédiat.
+- A reporting line that goes only through the head of sales | Le commercial pourrait filtrer.
+- A second job as the manager of the largest branch office | Il surveillerait son propre travail.
+
+# C1
+What should happen when testing shows that most reported customers had been rated low risk?
++ The risk model should be reviewed and recalibrated. | Le modèle ne voit pas ce qu'il devrait voir.
+- The reports should be withdrawn, since the ratings are correct. | On ne retire pas un soupçon pour sauver un modèle.
+- The customers should be praised for remaining at low risk. | L'inverse serait plus prudent.
+- The test should be repeated until it gives a better result. | Ce serait truquer le contrôle.
+
+# C10
+Officers with a warrant want a folder of letters between the bank and its lawyers. What should staff do?
++ Point out the privilege and call counsel at once | On signale le privilège sans faire obstacle.
+- Hide the folder in a car until the officers have left the building | Ce serait une obstruction.
+- Destroy the letters, because they are legally privileged documents | Détruire serait un crime.
+- Read the letters aloud, so that everyone knows what they contain | Le privilège pourrait être perdu.
+
+# D2
+How should the effectiveness of a name-screening threshold be demonstrated?
++ With documented tests on real and altered names | Une preuve, pas une impression.
+- With a letter from the vendor that praises its own product | Le vendeur n'est pas indépendant.
+- With the number of years since the threshold was last changed | L'ancienneté n'est pas une preuve.
+- With a comparison of the colors used on the alert screens | Sans intérêt.
+
+# D4
+A graph links a customer to a fraud suspect because both rent offices in a tower with 900 tenants. How strong is this link?
++ Weak, as the address is shared by many | Un lien n'a de valeur que s'il est rare.
+- Conclusive, because an address can never be a coincidence | Neuf cents locataires disent le contraire.
+- Strong enough to close the customer's account immediately | Disproportionné.
+- Irrelevant by nature, as addresses are never used in analysis | Elles le sont, avec discernement.

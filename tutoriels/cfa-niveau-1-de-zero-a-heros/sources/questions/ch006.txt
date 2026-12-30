@@ -1,17 +1,17 @@
-# Q2
-Une action vient de verser un dividende de 3,00 euros. Il doit croître de 5 % par an, et le rendement exigé est de 11 %. Que vaut-elle ?
-+ {{= 3.15/0.06 ; 2}} | D~1~ = 3,15, divisé par 11 % − 5 %.
-- {{= 3/0.06 ; 2}} | On a utilisé le dividende déjà versé au lieu du prochain.
-- {{= 3.15/0.11 ; 2}} | On a oublié de retirer la croissance au dénominateur.
+# Q1
+Un gérant reçoit de ses clients un gros versement juste avant une forte baisse du marché. Quelle affirmation est juste ?
++ Son rendement pondéré par l'argent est inférieur à celui pondéré par le temps. | La mauvaise période pèse plus lourd, car plus d'argent y était exposé.
+- Les deux mesures sont égales, car les titres détenus sont les mêmes. | Elles ne sont égales que sans flux, ou si les rendements sont constants.
+- Son rendement pondéré par le temps baisse à cause de ce versement. | Le TWR ignore la taille et la date des versements.
 
-# Q2
-Une rente perpétuelle verse 60 euros par an, le premier versement ayant lieu dans 5 ans. Le taux est de 6 %. Que vaut-elle aujourd'hui ?
-+ {{= 1000/1.06**4 ; 2}} | 60 ÷ 0,06 = 1 000 à l'année 4, puis quatre ans d'actualisation.
-- {{= 1000/1.06**5 ; 2}} | La formule donne la valeur une période avant le premier flux : l'année 4, pas l'année 5.
-- {{= 1000 ; 2}} | Ce serait juste si le premier versement tombait dans un an.
+# Q1
+Deux actions composent un indice pondéré par les prix : A passe de 50 à 60, B de 10 à 8. A a 100 titres, B en a 1 000. Quel est le rendement de l'indice ?
++ {{= (68/60-1)*100 ; 1}} % | On compare la somme des prix avant et après : (60 + 8) ÷ (50 + 10) − 1. Le nombre de titres n'intervient pas.
+- {{= 0 ; 1}} % | C'est la moyenne de +20 % et de −20 %, donc l'indice équipondéré.
+- {{= ((6000+8000)/(5000+10000)-1)*100 ; 1}} % | C'est le rendement pondéré par la capitalisation.
 
-# Q2
-Une action se vend 48 euros. Le prochain dividende sera de 1,92 euro, et les investisseurs exigent 9 %. Quelle croissance perpétuelle le prix suppose-t-il ?
-+ {{= 9-4 ; 1}} % | g = 9 % − 1,92 ÷ 48.
-- {{= 4 ; 1}} % | C'est le rendement du dividende, pas la croissance.
-- {{= 13 ; 1}} % | On ajoute le rendement du dividende au lieu de le retrancher.
+# Q1
+Quel type d'indice exige le plus de rééquilibrages ?
++ Équipondéré | Les poids s'écartent de l'égalité dès que les prix bougent.
+- Pondéré par la capitalisation | Les poids suivent les prix d'eux-mêmes.
+- Pondéré par les prix | Les poids y suivent aussi les prix, sans intervention.

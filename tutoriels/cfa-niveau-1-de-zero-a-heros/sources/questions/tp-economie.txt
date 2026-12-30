@@ -1,6 +1,6 @@
 # M1
 Une entreprise a des coûts fixes de 90 000 euros, vend son produit 80 euros et supporte un coût variable unitaire de 50 euros. Quel est son seuil de rentabilité ?
-+ 3 000 unités | 90 000 ÷ (80 − 50).
++ 3 000 unités | Chaque unité vendue laisse 80 − 50 = 30 euros pour payer les coûts fixes : 90 000 ÷ 30.
 - 1 125 unités | On a divisé par le prix, sans retirer le coût variable.
 - 1 800 unités | On a divisé par le coût variable.
 
@@ -18,7 +18,7 @@ Pendant quelle phase le chômage est-il en général au plus bas, et l'inflation
 
 # M2
 Quelle série est un indicateur coïncident ?
-+ Le revenu réel des ménages | Il évolue avec l'activité elle-même.
++ Le revenu réel des ménages | Quand l'activité augmente, les revenus augmentent au même moment. Cette série n'annonce rien, elle accompagne.
 - Les nouvelles commandes de biens d'équipement | Elles précèdent la production : l'indicateur est avancé.
 - Le coût unitaire du travail | Il réagit après l'activité : l'indicateur est retardé.
 
@@ -60,7 +60,7 @@ Un pays importateur instaure un quota et distribue gratuitement les licences aux
 
 # M7
 Un pays a un déficit commercial de 40, une épargne privée égale à l'investissement privé, et des recettes publiques de 200. Quelles sont ses dépenses publiques ?
-+ 240 | X − M = (S − I) + (T − G) : −40 = 0 + 200 − G.
++ 240 | On utilise l'égalité X − M = (S − I) + (T − G). Le secteur privé est à l'équilibre, donc −40 = 0 + 200 − G.
 - 160 | Le signe est inversé : ce serait le cas d'un excédent commercial de 40.
 - 200 | Un budget équilibré donnerait ici un commerce équilibré.
 

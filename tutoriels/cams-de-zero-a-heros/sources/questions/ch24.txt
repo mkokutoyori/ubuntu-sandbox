@@ -1,0 +1,13 @@
+# C1
+A bank finds that its new instant-payment product has high inherent risk. Its controls are tested and judged strong. What should it determine next?
++ Whether the residual risk fits its risk appetite | C'est la comparaison finale : ce qui reste, face à ce que le Conseil accepte.
+- Whether the inherent risk can be recorded as low from now on | Les contrôles ne changent pas le risque inhérent, seulement ce qu'il en reste.
+- Whether customers would prefer a product with fewer controls | La préférence commerciale n'est pas la question.
+- Whether the product can be excluded from the risk assessment | Un produit à risque doit justement y figurer.
+
+# C1
+Which TWO events should prompt an update of an enterprise-wide risk assessment? (Choose two.)
++ The bank acquires a payment company in another region. | Nouveaux clients, nouveaux produits, nouvelle géographie.
++ The bank launches accounts opened entirely online. | Le canal de distribution change.
+- A teller goes on annual leave for two weeks in August. | Cela n'affecte pas l'exposition générale.
+- The bank repaints the façade of its head office. | Sans effet sur le risque.

@@ -1,10 +1,10 @@
 ## Second examen blanc, première séance
 
-Quatre-vingt-dix **nouvelles** questions. Aucune ne vient du premier examen ni des chapitres.
+Voici 90 **nouvelles** questions. Aucune ne vient du premier examen ni des chapitres. Faites-les au moins trois semaines après le premier examen, quand vous aurez travaillé vos points faibles.
 
-Avant de commencer, écrivez sur un papier le score que vous **pensez** obtenir dans chaque matière. Vous comparerez à la fin. Savoir ce que l'on sait est une compétence à part, et l'excès de confiance est au programme (chapitre 91).
+Un petit exercice avant de commencer. Pour chacune des dix matières, écrivez sur une feuille le pourcentage de bonnes réponses que vous **pensez** obtenir. Vous le comparerez au résultat. Nous avons vu au chapitre 91 que l'excès de confiance est très répandu : il touche aussi les candidats, et leur fait négliger des matières qu'ils croient connaître.
 
-**135 minutes.** Mêmes règles, mêmes conventions.
+Vous avez **135 minutes**. Les règles sont celles du premier examen.
 
 ### The questions
 
