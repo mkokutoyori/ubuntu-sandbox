@@ -4,10 +4,13 @@
  * Measured on 67019a8a9 at the Import of the lab 04-fin-partie-4 of the Cisco book, a frozen moment: the six IOS devices wrote `%SYS-5-RESTART` and the
  * state of their interfaces after the lines of the lab, and sent them to the collector, 407 syslog frames of 2962 at that opening plus the ARP, the ESP
  * and the unreachables they cause, 11 % of its duration. A Linux machine already waited for its saved logs (`awaitSavedFiles`) and Windows already told
- * the two openings apart (`restoreLogs`); IOS, VRP and FortiOS now do.
+ * the two openings apart (`restoreLogs`); IOS, VRP and FortiOS now do. The counters of `show logging`, and the number an IOS device writes at the head of
+ * what it sends, go on from the save; a file that does not carry them is counted from its lines, which is what the book on syslog prints (11, then
+ * `<189>19:`).
  *
- * On 67019a8a9 five cases of eight fall: the datagrams sent at the opening, and the logs of the four devices. The three others pass on both sides: the
- * witness of the lab, the next message, written and sent once the topology is open, and the opening where time has passed, which is a boot and says so.
+ * On 67019a8a9 six cases of nine fall: the datagrams sent at the opening, the logs of the four devices, and the file without counters. The three others
+ * pass on both sides: the witness of the lab, the next message, written and sent once the topology is open, and the opening where time has passed, which
+ * is a boot and says so.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { __setDefaultScheduler, VirtualTimeScheduler } from '@/events/Scheduler';
@@ -16,6 +19,8 @@ import type { DeviceType, EthernetFrame, IPv4Packet, UDPPacket } from '@/network
 import type { Equipment } from '@/network/equipment/Equipment';
 import { Cable } from '@/network/hardware/Cable';
 import { buildConnection, type Connection } from '@/store/networkStore';
+import type { SavedLogBuffer } from '@/network/devices/inspection/config/LoggingConfig';
+import { deflatedBytes, unpackedJson } from '@/store/packedJson';
 import { exportTopology, importTopology, type TopologyExport } from '@/store/topologySerializer';
 import { restoreProductionDefaults } from '../../support/productionDefaults';
 
@@ -48,7 +53,8 @@ async function type(device: Typed, lines: readonly string[]): Promise<string> {
   return answer;
 }
 
-const logOf = async (name: string, device: Typed): Promise<string[]> => (await type(device, LOG_OF[name])).split('\n').filter((line) => DATED.test(line));
+const answerOf = (name: string, device: Typed): Promise<string> => type(device, LOG_OF[name]);
+const logOf = async (name: string, device: Typed): Promise<string[]> => (await answerOf(name, device)).split('\n').filter((line) => DATED.test(line));
 
 describe('network devices saved, then reopened', () => {
   let clock: VirtualTimeScheduler;
@@ -113,8 +119,19 @@ describe('network devices saved, then reopened', () => {
 
   it.each(Object.keys(TYPED))('finds the log of %s as it was saved', async (name) => {
     const topology = saved('frozen');
-    const before = await logOf(name, mine.get(name)!);
-    expect(await logOf(name, (await reopened(topology)).get(name)!)).toEqual(before);
+    const before = await answerOf(name, mine.get(name)!);
+    expect(await answerOf(name, (await reopened(topology)).get(name)!)).toBe(before);
+  });
+
+  it('counts the lines of a file that carries no counter', async () => {
+    const topology = saved('frozen');
+    const router = topology.devices.find(({ name }) => name === 'R1')!;
+    const { buffer } = unpackedJson<{ buffer: SavedLogBuffer }>(router.logs!);
+    router.logs = deflatedBytes(new TextEncoder().encode(JSON.stringify({ buffer: { lines: buffer.lines, sequence: buffer.sequence } })));
+    const total = buffer.lines.length;
+    const answer = await answerOf('R1', (await reopened(topology)).get('R1')!);
+    expect(answer).toContain(`Buffer logging:  level debugging, ${total} messages logged`);
+    expect(answer).toContain(`Trap logging: level informational, ${total} message lines logged`);
   });
 
   it('writes and sends the next message once it is open', async () => {
