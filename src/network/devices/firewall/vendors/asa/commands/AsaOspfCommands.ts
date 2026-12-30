@@ -14,6 +14,7 @@ import { AsaOspfViews } from './AsaOspfViews';
 const MAX_PROCESSES = 2;
 const LONGEST_SIMPLE_KEY = 8;
 const LONGEST_DIGEST_KEY = 16;
+export const NUMBERED_SOURCES: readonly string[] = ['ospf', 'eigrp', 'bgp'];
 const DISTANCES = ['intra-area', 'inter-area', 'external'] as const;
 
 export interface AsaRoutingShell {
@@ -130,7 +131,7 @@ export class AsaOspfCommands implements AsaOspfHost {
   ospfRedistribute(source: string, args: AsaArgs, present: boolean): string {
     const process = this.process();
     const instance = args['source-pid'];
-    if ((source === 'ospf' || source === 'eigrp') && instance === undefined) return ASA_INCOMPLETE;
+    if (NUMBERED_SOURCES.includes(source) && instance === undefined) return ASA_INCOMPLETE;
     if (source === 'ospf' && Number(instance) === process.pid) return ASA_INVALID_INPUT;
     const key = instance === undefined ? source : `${source} ${instance}`;
     const match = matchesTyped(args);

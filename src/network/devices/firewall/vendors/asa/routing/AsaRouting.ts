@@ -1,12 +1,14 @@
 import { inSameSubnet } from '@/network/core/ip';
 import type { AsaFirewall } from '../AsaFirewall';
 import { areaKey, ospfConfigurationOf, ospfInterfaceLines, ospfRouterLines, type AsaNamedPort, type AsaOspfProcess } from './AsaOspfState';
-import { EIGRP_DEFAULTS, RIP_DEFAULTS } from '../../../routing/DynamicRoutingTypes';
+import { BGP_DEFAULTS, EIGRP_DEFAULTS, RIP_DEFAULTS } from '../../../routing/DynamicRoutingTypes';
 import { eigrpConfigurationOf, eigrpInterfaceLines, eigrpRouterLines, MICROSECONDS_PER_DELAY_UNIT } from './AsaEigrpState';
 import { ripConfigurationOf, ripInterfaceLines, ripRouterLines } from './AsaRipState';
+import { bgpConfigurationOf, bgpRouterLines } from './AsaBgpState';
+import type { AsaRunningRouters } from './redistributedSource';
 import { AsaRoutingState } from './AsaRoutingState';
 
-const ROUTER_PROTOCOLS = ['ospf', 'eigrp', 'rip'] as const;
+const ROUTER_PROTOCOLS = ['ospf', 'eigrp', 'rip', 'bgp'] as const;
 type AsaRouterProtocol = typeof ROUTER_PROTOCOLS[number];
 
 export class AsaRouting {
@@ -23,7 +25,7 @@ export class AsaRouting {
 
   applyOspf(process: AsaOspfProcess): string {
     const ports = this.ports().map((named) => ({ ...named, area: this.areaOf(process, named.port) }));
-    return this.fw.getRouting().applyOspf(ospfConfigurationOf(process, ports, this.state.ospfInterfaces, (source, instance) => this.redistributable(source, instance)), process.pid) ?? '';
+    return this.fw.getRouting().applyOspf(ospfConfigurationOf(process, ports, this.state.ospfInterfaces, this.running()), process.pid) ?? '';
   }
 
   private areaOf(process: AsaOspfProcess, port: string): string | undefined {
@@ -39,17 +41,23 @@ export class AsaRouting {
 
   applyEigrp(): void {
     const process = this.state.eigrp;
-    this.fw.getRouting().applyEigrp(process === undefined ? EIGRP_DEFAULTS : eigrpConfigurationOf(process, this.ports(), this.state.eigrpInterfaces));
+    this.fw.getRouting().applyEigrp(process === undefined ? EIGRP_DEFAULTS : eigrpConfigurationOf(process, this.ports(), this.state.eigrpInterfaces, this.running()));
   }
 
   applyRip(): void {
     const process = this.state.rip;
     this.fw.getRouting().applyRip(process === undefined ? RIP_DEFAULTS
-      : ripConfigurationOf(process, this.ports(), this.state.ripInterfaces, (source, instance) => this.redistributable(source, instance)));
+      : ripConfigurationOf(process, this.ports(), this.state.ripInterfaces, this.running()));
   }
 
-  private redistributable(source: string, instance: number): boolean {
-    return source !== 'eigrp' || this.runs(source, instance);
+  applyBgp(): void {
+    const process = this.state.bgp;
+    this.fw.getRouting().applyBgp(process === undefined ? BGP_DEFAULTS : bgpConfigurationOf(process, this.running()));
+  }
+
+  private running(): AsaRunningRouters {
+    const { eigrp, bgp } = this.state;
+    return { eigrp: eigrp?.asn, bgp: bgp?.asn, keepsInternalBgp: bgp?.redistributesInternal === false };
   }
 
   setDelay(port: string, tensOfMicroseconds: number | undefined): void {
@@ -62,11 +70,12 @@ export class AsaRouting {
     for (const process of this.state.ospf.values()) this.applyOspf(process);
     if (this.state.eigrp !== undefined) this.applyEigrp();
     if (this.state.rip !== undefined) this.applyRip();
+    if (this.state.bgp !== undefined) this.applyBgp();
   }
 
   owns(protocol: string, instance: number | undefined, route: { readonly network: string; readonly mask: string }): boolean {
     if (instance === undefined) return true;
-    if (protocol !== 'ospf') return protocol === 'eigrp' && this.runs('eigrp', instance);
+    if (protocol !== 'ospf') return (protocol === 'eigrp' || protocol === 'bgp') && this.runs(protocol, instance);
     return this.state.ospf.has(instance) && this.fw.getRouting().ospfProcess(instance).learnedRoutes()
       .some((learned) => learned.network === route.network && learned.mask === route.mask);
   }
@@ -76,6 +85,7 @@ export class AsaRouting {
       ...[...this.state.ospf.values()].flatMap(ospfRouterLines),
       ...(this.state.eigrp === undefined ? [] : eigrpRouterLines(this.state.eigrp)),
       ...(this.state.rip === undefined ? [] : ripRouterLines(this.state.rip)),
+      ...(this.state.bgp === undefined ? [] : bgpRouterLines(this.state.bgp)),
     ];
   }
 
@@ -107,7 +117,7 @@ export class AsaRouting {
 
   private runs(protocol: AsaRouterProtocol, instance: number): boolean {
     if (protocol === 'rip') return false;
-    return protocol === 'ospf' ? this.state.ospf.has(instance) : this.state.eigrp?.asn === instance;
+    return protocol === 'ospf' ? this.state.ospf.has(instance) : this.state[protocol]?.asn === instance;
   }
 
   private clearProtocol(protocol: AsaRouterProtocol, instance?: number): boolean {
@@ -117,7 +127,8 @@ export class AsaRouting {
     }
     this.state[protocol] = undefined;
     if (protocol === 'eigrp') this.applyEigrp();
-    else this.applyRip();
+    else if (protocol === 'rip') this.applyRip();
+    else this.applyBgp();
     this.refresh();
     return true;
   }

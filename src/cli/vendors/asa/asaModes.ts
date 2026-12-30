@@ -18,6 +18,8 @@ export const ASA_MODES: ModeHierarchy = Object.freeze({
   'config-router-ospf': { parent: 'config' },
   'config-router-eigrp': { parent: 'config' },
   'config-router-rip': { parent: 'config' },
+  'config-router-bgp': { parent: 'config' },
+  'config-router-bgp-af': { parent: 'config-router-bgp' },
 });
 
 export const ASA_PROMPTS: PromptMap = Object.freeze({
@@ -37,6 +39,8 @@ export const ASA_PROMPTS: PromptMap = Object.freeze({
   'config-router-ospf': '{host}(config-router)#',
   'config-router-eigrp': '{host}(config-router)#',
   'config-router-rip': '{host}(config-router)#',
+  'config-router-bgp': '{host}(config-router)#',
+  'config-router-bgp-af': '{host}(config-router-af)#',
 });
 
 export const ASA_TOP_LEVEL = 'exec';

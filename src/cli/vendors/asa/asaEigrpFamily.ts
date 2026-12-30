@@ -94,6 +94,7 @@ export function asaEigrpFamily(host: () => AsaEigrpHost): CommandSpec[] {
     redistribution('connected', [], 'Connected', [METRIC]),
     redistribution('static', [], 'Static routes', [METRIC]),
     redistribution('rip', [], 'Routing Information Protocol (RIP)', [METRIC]),
+    redistribution('bgp', [number('source-pid', 'Autonomous system number', [1, 4294967295])], 'Border Gateway Protocol (BGP)', [METRIC]),
     redistribution('ospf', [number('source-pid', 'Process ID', [1, 65535])], 'Open Shortest Path First (OSPF)', [...OSPF_ROUTE_MATCH, METRIC]),
     timing('hello-interval', 'helloSec', 'Seconds between hello transmissions'),
     timing('hold-time', 'holdSec', 'Seconds before neighbor is considered down'),

@@ -68,9 +68,11 @@ export class AsaRoutingLab {
   }
 }
 
+const SETTLING_SECONDS = 60;
+
 export const PERMIT_ICMP: readonly string[] = ['access-list OUT extended permit icmp any any', 'access-group OUT in interface outside'];
 
-export async function asaBesideRouter(asaLines: readonly string[], routerLines: readonly string[], outside: readonly string[] = []) {
+export async function asaBesideRouter(asaLines: readonly string[], routerLines: readonly string[], outside: readonly string[] = [], settling = SETTLING_SECONDS) {
   const lab = new AsaRoutingLab();
   const fw = await lab.asa('ASA1', { 0: ['inside', '192.168.1.1'], 1: ['outside', '10.0.0.1', ...outside] }, ...asaLines);
   const router = await lab.router('R1', { 'GigabitEthernet0/0': '10.0.0.2', 'GigabitEthernet0/1': '172.16.0.1' }, ...routerLines);
@@ -79,7 +81,7 @@ export async function asaBesideRouter(asaLines: readonly string[], routerLines: 
   lab.cable(pc, 'eth0', fw, 'GigabitEthernet0/0');
   const wan = lab.cable(fw, 'GigabitEthernet0/1', router, 'GigabitEthernet0/0');
   lab.cable(server, 'eth0', router, 'GigabitEthernet0/1');
-  await lab.pass(60);
+  await lab.pass(settling);
   return { lab, fw, router, pc, server, wan };
 }
 
@@ -88,7 +90,7 @@ export interface AsaSide {
   readonly outside?: readonly string[];
 }
 
-export async function asaBesideAsa(first: AsaSide, second: AsaSide) {
+export async function asaBesideAsa(first: AsaSide, second: AsaSide, settling = SETTLING_SECONDS) {
   const lab = new AsaRoutingLab();
   const left = await lab.asa('ASA1', { 0: ['inside', '192.168.1.1'], 1: ['outside', '10.0.0.1', ...first.outside ?? []] }, ...first.routing);
   const right = await lab.asa('ASA2', { 0: ['inside', '192.168.2.1'], 1: ['outside', '10.0.0.2', ...second.outside ?? []] }, ...second.routing);
@@ -96,7 +98,7 @@ export async function asaBesideAsa(first: AsaSide, second: AsaSide) {
   lab.cable(pc1, 'eth0', left, 'GigabitEthernet0/0');
   lab.cable(pc2, 'eth0', right, 'GigabitEthernet0/0');
   lab.cable(left, 'GigabitEthernet0/1', right, 'GigabitEthernet0/1');
-  await lab.pass(60);
+  await lab.pass(settling);
   return { lab, left, right, pc1, pc2 };
 }
 

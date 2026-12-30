@@ -126,8 +126,13 @@ export class FirewallRouting {
       selectedRoutes: deps.selectedRoutes,
       replaceRoutes: (routes) => {
         deps.replaceRoutes('bgp', routes.map((route) => ({ ...route, source: 'bgp' as const })));
+        this.redistributeAfterChangeOf('bgp');
       },
-      removeRoutes: () => { deps.removeRoutes('bgp'); },
+      routesOfProcess: (processId) => this.ospfRoutesOf(processId),
+      removeRoutes: () => {
+        deps.removeRoutes('bgp');
+        this.redistributeAfterChangeOf('bgp');
+      },
       listen: deps.listenBgp,
       prefixLists: () => this.prefixLists,
       routePolicies: () => this.routePolicies,

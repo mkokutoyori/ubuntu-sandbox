@@ -2,10 +2,13 @@ import type { RIPVersions } from '../../../rip/RIPEngine';
 import type { RedistributedSource } from './redistribution';
 import { EIGRP_EXTERNAL_AD, EIGRP_INTERNAL_AD, type EigrpDefaultRouteExchange, type EigrpSeedMetric } from '../../../eigrp/EIGRPEngine';
 
-export interface DynamicNetwork {
-  readonly id: string;
+export interface RoutedPrefix {
   readonly prefix: string;
   readonly mask: string;
+}
+
+export interface DynamicNetwork extends RoutedPrefix {
+  readonly id: string;
   readonly area: string;
 }
 
@@ -41,7 +44,7 @@ export interface RipDatabaseRow {
 export interface RipConfiguration {
   readonly enabled: boolean;
   readonly version: 1 | 2;
-  readonly networks: readonly DynamicNetwork[];
+  readonly networks: readonly RoutedPrefix[];
   readonly passiveInterfaces: readonly string[];
   readonly defaultInformationOriginate: boolean;
   readonly interfaces: readonly RipInterfaceSettings[];
@@ -312,6 +315,8 @@ export interface BgpNeighbour {
   readonly prefixListOut?: string;
   readonly routeMapIn?: string;
   readonly routeMapOut?: string;
+  readonly activated?: boolean;
+  readonly minHoldTimeSec?: number;
 }
 
 export interface AsPathListPatch {
@@ -365,8 +370,14 @@ export interface BgpConfiguration {
   readonly routerId: string;
   readonly neighbours: readonly BgpNeighbour[];
   readonly fastExternalFailover: boolean;
-  readonly networks: readonly BgpNetwork[];
-  readonly redistribute: readonly { readonly source: string; readonly routeMap?: string }[];
+  readonly networks: readonly (RoutedPrefix & Partial<Pick<BgpNetwork, 'importCheck'>>)[];
+  readonly redistribute: readonly BgpSourceRedistribution[];
+  readonly originatesDefault?: boolean;
+  readonly distance?: { readonly external: number; readonly internal: number };
+}
+
+export interface BgpSourceRedistribution extends RedistributedSource {
+  readonly metric?: number;
 }
 
 export const BGP_DEFAULTS: BgpConfiguration = Object.freeze({

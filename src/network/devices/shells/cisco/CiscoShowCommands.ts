@@ -38,7 +38,7 @@ import { privilegeConfigLines } from '../cli/CliAuthorization';
 import { getPrivilegeRules } from '../../router/security/CiscoPrivilegeStore';
 import type { Port } from '../../../hardware/Port';
 import type { TunnelDownReason, TunnelEncapsulation } from '../../router/tunnel/TunnelInterfaces';
-import { IPAddress, SubnetMask, RIP_METRIC_INFINITY } from '../../../core/types';
+import { RIP_METRIC_INFINITY } from '../../../core/types';
 import { runningConfigACL, runningConfigInterfaceACL,
   runningConfigIPv6ACL,
 } from './CiscoAclCommands';

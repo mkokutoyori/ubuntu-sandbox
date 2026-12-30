@@ -51,7 +51,9 @@ export type AsaMode = 'exec' | 'privileged' | 'config' | 'config-if' | 'config-s
   | 'config-service-object' | 'config-service-group' | 'config-protocol-group' | 'config-icmp-group' | 'config-time-range'
   | 'config-router-ospf'
   | 'config-router-eigrp'
-  | 'config-router-rip';
+  | 'config-router-rip'
+  | 'config-router-bgp'
+  | 'config-router-bgp-af';
 
 function parseTracerFlow(args: string[]): SimulatedFlow | undefined {
   const protocol = args[0];

@@ -7,11 +7,10 @@ import { ripDatabaseText } from '../../../../shells/cisco/CiscoRipDatabaseView';
 import type { AsaFirewall } from '../AsaFirewall';
 import { ASA_INCOMPLETE, ASA_INVALID_INPUT } from '../AsaMessages';
 import { AsaRipProcess, type AsaRipInterface, type AsaRipRedistribution } from '../routing/AsaRipState';
-import { changeRoutedNetwork } from './AsaEigrpCommands';
-import { matchesTyped, setPassive, type AsaRoutingShell } from './AsaOspfCommands';
+import { changeRedistribution, changeRoutedNetwork } from './AsaEigrpCommands';
+import { matchesTyped, NUMBERED_SOURCES, setPassive, type AsaRoutingShell } from './AsaOspfCommands';
 
 const LONGEST_KEY = 16;
-const NUMBERED_SOURCES = ['ospf', 'eigrp'];
 
 const versionOf = (typed: string): RIPVersion => (typed === '1' ? 1 : 2);
 
@@ -77,21 +76,10 @@ export class AsaRipCommands implements AsaRipHost {
     const { redistribute } = this.process();
     const instance = args['source-pid'];
     if (NUMBERED_SOURCES.includes(source) && instance === undefined) return ASA_INCOMPLETE;
-    const key = instance === undefined ? source : `${source} ${instance}`;
-    const match = matchesTyped(args);
     const metric = args.metric === undefined ? undefined : metricTyped(args.metric);
     if (metric === null) return ASA_INVALID_INPUT;
-    const held = redistribute.get(key);
-    if (!present && held === undefined) return ASA_INVALID_INPUT;
-    if (!present && match === undefined && metric === undefined) {
-      redistribute.delete(key);
-      return this.settle();
-    }
-    const entry = held ?? {};
-    if (match !== undefined) entry.match = present ? match : undefined;
-    if (metric !== undefined) entry.metric = present ? metric : undefined;
-    redistribute.set(key, entry);
-    return this.settle();
+    return changeRedistribution(redistribute, instance === undefined ? source : `${source} ${instance}`, present, { match: matchesTyped(args), metric })
+      ? this.settle() : ASA_INVALID_INPUT;
   }
 
   private changeInterface(change: (settings: AsaRipInterface) => void): string {

@@ -4,8 +4,9 @@ import { classfulMask, isValidIPv4, networkAddress } from '@/network/core/ip';
 import type { AsaFirewall } from '../AsaFirewall';
 import { ASA_INCOMPLETE, ASA_INVALID_INPUT } from '../AsaMessages';
 import { AsaEigrpProcess, type AsaEigrpInterface, type AsaEigrpMetric, type AsaRoutedNetwork } from '../routing/AsaEigrpState';
+import type { AsaOspfRouteMatch } from '../routing/AsaOspfState';
 import { AsaEigrpViews } from './AsaEigrpViews';
-import { matchesTyped, setPassive, type AsaRoutingShell } from './AsaOspfCommands';
+import { matchesTyped, NUMBERED_SOURCES, setPassive, type AsaRoutingShell } from './AsaOspfCommands';
 
 const LONGEST_KEY = 16;
 const NOT_A_ROUTER_ID = ['0.0.0.0', '255.255.255.255'];
@@ -22,6 +23,23 @@ export function changeRoutedNetwork(networks: AsaRoutedNetwork[], network: strin
   if (at < 0 && !present) return false;
   if (at >= 0) networks.splice(at, 1);
   if (present) networks.push(entry);
+  return true;
+}
+
+export function changeRedistribution<Metric>(
+  held: Map<string, { match?: readonly AsaOspfRouteMatch[]; metric?: Metric }>, key: string, present: boolean,
+  { match, metric }: { readonly match: readonly AsaOspfRouteMatch[] | undefined; readonly metric: Metric | undefined },
+): boolean {
+  const known = held.get(key);
+  if (!present && known === undefined) return false;
+  if (!present && match === undefined && metric === undefined) {
+    held.delete(key);
+    return true;
+  }
+  held.set(key, {
+    match: match === undefined ? known?.match : present ? match : undefined,
+    metric: metric === undefined ? known?.metric : present ? metric : undefined,
+  });
   return true;
 }
 
@@ -104,21 +122,9 @@ export class AsaEigrpCommands implements AsaEigrpHost {
   eigrpRedistribute(source: string, args: AsaArgs, present: boolean): string {
     const { redistribute } = this.process();
     const instance = args['source-pid'];
-    if (source === 'ospf' && instance === undefined) return ASA_INCOMPLETE;
-    const key = instance === undefined ? source : `${source} ${instance}`;
-    const match = matchesTyped(args);
-    const metric = metricTyped(args);
-    const held = redistribute.get(key);
-    if (!present && held === undefined) return ASA_INVALID_INPUT;
-    if (!present && match === undefined && metric === undefined) {
-      redistribute.delete(key);
-      return this.settle();
-    }
-    const entry = held ?? {};
-    if (match !== undefined) entry.match = present ? match : undefined;
-    if (metric !== undefined) entry.metric = present ? metric : undefined;
-    redistribute.set(key, entry);
-    return this.settle();
+    if (NUMBERED_SOURCES.includes(source) && instance === undefined) return ASA_INCOMPLETE;
+    return changeRedistribution(redistribute, instance === undefined ? source : `${source} ${instance}`, present, { match: matchesTyped(args), metric: metricTyped(args) })
+      ? this.settle() : ASA_INVALID_INPUT;
   }
 
   private changeInterface(asn: number, change: (settings: AsaEigrpInterface) => void): string {

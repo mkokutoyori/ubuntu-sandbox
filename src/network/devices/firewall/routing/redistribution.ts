@@ -22,9 +22,9 @@ export interface RedistributionDeps {
 }
 
 export function redistributableRoutes(entry: RedistributedSource, deps: RedistributionDeps): readonly RedistributableRoute[] {
+  const matches = (route: { readonly routeType?: string }): boolean => entry.match === undefined || entry.match.some((type) => type === route.routeType);
   if (entry.source !== 'ospf' || entry.processId === undefined) {
-    return deps.selectedRoutes().filter((route) => routeOrigin(route) === entry.source);
+    return deps.selectedRoutes().filter((route) => routeOrigin(route) === entry.source && matches(route));
   }
-  return deps.routesOfProcess(entry.processId)
-    .filter((route) => entry.match === undefined || entry.match.some((type) => type === route.routeType));
+  return deps.routesOfProcess(entry.processId).filter(matches);
 }

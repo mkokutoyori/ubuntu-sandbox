@@ -1,7 +1,8 @@
 import type { RIPVersion } from '../../../../../rip/RIPEngine';
 import type { RipConfiguration } from '../../../routing/DynamicRoutingTypes';
 import { routedNetworkLine, type AsaRoutedNetwork } from './AsaEigrpState';
-import { matchWords, passiveLines, passivePorts, routeTypesMatched, type AsaNamedPort, type AsaOspfMatchable } from './AsaOspfState';
+import { matchWords, passiveLines, passivePorts, type AsaNamedPort, type AsaOspfMatchable } from './AsaOspfState';
+import { redistributedSource, type AsaRunningRouters } from './redistributedSource';
 
 const LEAST_METRIC = 1;
 const SENT_BY_DEFAULT: readonly RIPVersion[] = [1];
@@ -31,7 +32,7 @@ export interface AsaRipInterface {
 
 export function ripConfigurationOf(
   process: AsaRipProcess, ports: readonly AsaNamedPort[], settings: ReadonlyMap<string, AsaRipInterface>,
-  runs: (source: string, instance: number) => boolean,
+  running: AsaRunningRouters,
 ): RipConfiguration {
   const typed = process.version === undefined ? undefined : [process.version];
   return {
@@ -51,16 +52,11 @@ export function ripConfigurationOf(
         ...(held?.key === undefined ? {} : { authMode: held.mode ?? 'text', authKey: held.key }),
       };
     }),
-    redistribute: [...process.redistribute].flatMap(([from, entry]) => {
-      const [source, instance] = from.split(' ');
-      if (instance !== undefined && !runs(source, Number(instance))) return [];
-      return [{
-        source,
-        metric: typeof entry.metric === 'number' ? Math.max(entry.metric, LEAST_METRIC) : LEAST_METRIC,
-        keepsMetric: entry.metric === 'transparent',
-        ...(source === 'ospf' ? { processId: Number(instance), match: routeTypesMatched(entry) } : {}),
-      }];
-    }),
+    redistribute: [...process.redistribute].flatMap(([from, entry]) => redistributedSource(from, entry, running).map((source) => ({
+      ...source,
+      metric: typeof entry.metric === 'number' ? Math.max(entry.metric, LEAST_METRIC) : LEAST_METRIC,
+      keepsMetric: entry.metric === 'transparent',
+    }))),
   };
 }
 

@@ -2,6 +2,7 @@ import { OSPF_DEFAULTS, type OspfConfiguration, type OspfInterfaceSettings } fro
 import {
   areasEqual, OSPF_DEFAULT_DEAD_INTERVAL, OSPF_DEFAULT_HELLO_INTERVAL, OSPF_DEFAULT_RETRANSMIT_INTERVAL, OSPF_DEFAULT_TRANSMIT_DELAY,
 } from '../../../../../ospf/types';
+import { redistributedSource, type AsaRunningRouters } from './redistributedSource';
 
 export const ASA_OSPF_DEFAULT_COST = 10;
 export const ASA_OSPF_DEFAULT_SPF = Object.freeze({ delaySec: 5, holdSec: 10 });
@@ -138,7 +139,7 @@ export function areaKey(process: AsaOspfProcess, area: string): string {
 
 export function ospfConfigurationOf(
   process: AsaOspfProcess, ports: readonly AsaNamedPort[], settings: ReadonlyMap<string, AsaOspfInterface>,
-  runs: (source: string, instance: number) => boolean,
+  running: AsaRunningRouters,
 ): OspfConfiguration {
   return {
     ...OSPF_DEFAULTS,
@@ -159,14 +160,10 @@ export function ospfConfigurationOf(
     defaultRoute: { metric: process.defaultRoute?.metric ?? ASA_OSPF_DEFAULT_ORIGINATED_METRIC, metricType: process.defaultRoute?.metricType ?? 2 },
     defaultMetric: ASA_OSPF_REDISTRIBUTED_METRIC,
     distance: { intraArea: process.distance['intra-area'], interArea: process.distance['inter-area'], external: process.distance.external },
-    redistribute: [...process.redistribute].flatMap(([from, entry]) => {
-      const [source, instance] = from.split(' ');
-      return !runs(source, Number(instance)) ? [] : [{
-        source, metric: entry.metric ?? ASA_OSPF_REDISTRIBUTED_METRIC, metricType: entry.metricType ?? 2, tag: entry.tag,
-        classfulOnly: entry.subnets !== true,
-        ...(source === 'ospf' ? { processId: Number(instance), match: routeTypesMatched(entry) } : {}),
-      }];
-    }),
+    redistribute: [...process.redistribute].flatMap(([from, entry]) => redistributedSource(from, entry, running).map((source) => ({
+      ...source, metric: entry.metric ?? ASA_OSPF_REDISTRIBUTED_METRIC, metricType: entry.metricType ?? 2, tag: entry.tag,
+      classfulOnly: entry.subnets !== true,
+    }))),
   };
 }
 

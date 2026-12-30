@@ -1,5 +1,6 @@
 import { EIGRP_DEFAULTS, type EigrpConfiguration } from '../../../routing/DynamicRoutingTypes';
-import { matchWords, passiveLines, passivePorts, routeTypesMatched, type AsaNamedPort, type AsaOspfMatchable } from './AsaOspfState';
+import { matchWords, passiveLines, passivePorts, type AsaNamedPort, type AsaOspfMatchable } from './AsaOspfState';
+import { redistributedSource, type AsaRunningRouters } from './redistributedSource';
 
 export const MICROSECONDS_PER_DELAY_UNIT = 10;
 
@@ -50,7 +51,7 @@ export type AsaEigrpInterfaces = ReadonlyMap<string, ReadonlyMap<number, AsaEigr
 const seedOf = (metric: AsaEigrpMetric | undefined) => (metric === undefined ? undefined
   : { bandwidthKbps: metric.bandwidth, delayUsec: metric.delay * MICROSECONDS_PER_DELAY_UNIT });
 
-export function eigrpConfigurationOf(process: AsaEigrpProcess, ports: readonly AsaNamedPort[], settings: AsaEigrpInterfaces): EigrpConfiguration {
+export function eigrpConfigurationOf(process: AsaEigrpProcess, ports: readonly AsaNamedPort[], settings: AsaEigrpInterfaces, running: AsaRunningRouters): EigrpConfiguration {
   return {
     enabled: true,
     asn: process.asn,
@@ -61,10 +62,8 @@ export function eigrpConfigurationOf(process: AsaEigrpProcess, ports: readonly A
     distance: process.distance ?? EIGRP_DEFAULTS.distance,
     defaultInformation: { accepts: !process.refusedDefaults.has('in'), advertises: !process.refusedDefaults.has('out') },
     defaultMetric: seedOf(process.defaultMetric),
-    redistribute: [...process.redistribute].map(([from, entry]) => {
-      const [source, instance] = from.split(' ');
-      return { source, metric: seedOf(entry.metric), ...(source === 'ospf' ? { processId: Number(instance), match: routeTypesMatched(entry) } : {}) };
-    }),
+    redistribute: [...process.redistribute].flatMap(([from, entry]) =>
+      redistributedSource(from, entry, running).map((source) => ({ ...source, metric: seedOf(entry.metric) }))),
     interfaces: ports.map(({ port }) => {
       const held = settings.get(port)?.get(process.asn);
       return {

@@ -119,6 +119,7 @@ export function asaOspfFamily(host: () => AsaOspfHost): CommandSpec[] {
     redistribution('static', [], 'Static routes', REDISTRIBUTION),
     redistribution('rip', [], 'Routing Information Protocol (RIP)', REDISTRIBUTION),
     redistribution('eigrp', [number('source-pid', 'Autonomous system number', [1, 65535])], 'Enhanced Interior Gateway Routing Protocol (EIGRP)', REDISTRIBUTION),
+    redistribution('bgp', [number('source-pid', 'Autonomous system number', [1, 4294967295])], 'Border Gateway Protocol (BGP)', REDISTRIBUTION),
     redistribution('ospf', [number('source-pid', 'Process ID', [1, 65535])], 'Open Shortest Path First (OSPF)', [...OSPF_ROUTE_MATCH, ...REDISTRIBUTION]),
     router('area-authentication', ['area', AREA, 'authentication'], 'Enable authentication',
       (args) => host().ospfAreaAuthentication(args.area!, args['message-digest'] !== undefined, true),
