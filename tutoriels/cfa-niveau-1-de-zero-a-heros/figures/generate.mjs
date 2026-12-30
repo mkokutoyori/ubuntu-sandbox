@@ -112,6 +112,32 @@ const figures = {
     ],
     marks: [{ x: Math.sqrt(0.6 / 0.0255), label: 'structure optimale' }],
   }),
+  'prix-rendement': curves({
+    width: 620, height: 260, x: [0, 14], y: [50, 180], xLabel: 'rendement (%)', yLabel: 'prix',
+    lines: [
+      { points: line(0.4, 13.5, 120, (rate) => 6 * (1 - (1 + rate / 100) ** -10) / (rate / 100) + 100 * (1 + rate / 100) ** -10), color: INK.blue, label: { x: 2.4, y: 146, text: 'prix réel' } },
+      { points: line(1.2, 11, 1, (rate) => 100 - 7.36 * (rate - 6)), color: INK.orange, dashed: true, label: { x: 6.4, y: 66, text: 'droite de la duration' } },
+    ],
+    marks: [{ x: 6, label: 'coupon = rendement : prix de 100' }],
+  }),
+  'trois-courbes': curves({
+    width: 620, height: 240, x: [0, 10], y: [1, 7], xLabel: 'échéance (années)', yLabel: 'taux (%)',
+    lines: [
+      { points: line(0.5, 9.6, 80, (years) => 2 + 0.5 * years - 0.022 * years ** 2 + (0.5 - 0.044 * years) * years), color: INK.orange, label: { x: 4.4, y: 6.3, text: 'à terme' } },
+      { points: line(0.5, 9.6, 80, (years) => 2 + 0.5 * years - 0.022 * years ** 2), color: INK.blue, label: { x: 8.3, y: 5.15, text: 'comptant' } },
+      { points: line(0.5, 9.6, 80, (years) => 2 + 0.5 * years - 0.022 * years ** 2 - 0.055 * years), color: INK.green, dashed: true, label: { x: 8.3, y: 3.6, text: 'au pair' } },
+    ],
+    marks: [],
+  }),
+  'callable-putable': curves({
+    width: 620, height: 260, x: [0, 12], y: [62, 150], xLabel: 'taux (%)', yLabel: 'prix',
+    lines: [
+      { points: line(0.8, 11.5, 100, (rate) => 6 * (1 - (1 + rate / 100) ** -10) / (rate / 100) + 100 * (1 + rate / 100) ** -10), color: INK.grey, label: { x: 3.4, y: 134, text: 'sans option' } },
+      { points: line(0.8, 11.5, 100, (rate) => { const plain = 6 * (1 - (1 + rate / 100) ** -10) / (rate / 100) + 100 * (1 + rate / 100) ** -10; return plain - 3 * Math.log(1 + Math.exp((plain - 103) / 3)); }), color: INK.orange, label: { x: 1.0, y: 108, text: 'callable' } },
+      { points: line(0.8, 11.5, 100, (rate) => { const plain = 6 * (1 - (1 + rate / 100) ** -10) / (rate / 100) + 100 * (1 + rate / 100) ** -10; return plain + 3 * Math.log(1 + Math.exp((97 - plain) / 3)); }), color: INK.green, label: { x: 9.4, y: 102, text: 'putable' } },
+    ],
+    marks: [],
+  }),
 };
 
 for (const [name, svg] of Object.entries(figures)) writeFileSync(join(here, `${name}.svg`), svg);

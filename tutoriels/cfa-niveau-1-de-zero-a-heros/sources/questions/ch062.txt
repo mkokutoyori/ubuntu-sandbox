@@ -1,0 +1,23 @@
+# O6
+Un rendement est de 8 % avec composition semestrielle. Quel est l'équivalent avec composition trimestrielle ?
++ {{= 4*(sqrt(1.04)-1)*100 ; 2}} % | 4 × (1,04^1/2^ − 1).
+- {{= (1.04**2-1)*100 ; 2}} % | C'est l'équivalent annuel.
+- {{= 8 ; 2}} % | Le taux annoncé change avec la fréquence de composition.
+
+# O6
+Un bon à 180 jours, au taux d'escompte de 4 % sur 360 jours, a un nominal de 1 000. Quel est son prix ?
++ 980,00 | 1 000 × (1 − 0,04 × 180/360).
+- {{= 1000/1.02 ; 2}} | C'est la formule de l'intérêt ajouté.
+- 960,00 | On a compté une année entière.
+
+# O7
+Une obligation à taux variable a une marge affichée de 80 points de base. Sa marge requise passe à 120. Que devient son prix à la prochaine révision ?
++ Il passe sous le pair. | Le coupon ne rémunère plus assez le risque de crédit.
+- Il reste au pair. | Le coupon s'ajuste au taux de référence, pas à la marge requise.
+- Il passe au-dessus du pair. | Il faudrait que la marge requise soit inférieure à l'affichée.
+
+# O7
+Une obligation *callable* a un Z-spread de 180 points de base, et son option vaut 50. Quel est son OAS ?
++ 130 | L'option de l'émetteur se retranche de la marge.
+- 230 | On ajouterait la valeur d'une option détenue par le porteur.
+- 180 | On n'a pas retiré l'effet de l'option.

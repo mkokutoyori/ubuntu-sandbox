@@ -1,0 +1,17 @@
+# O11
+Quel facteur renforce le plus la qualité de crédit d'un État ?
++ Emprunter dans sa propre monnaie, qui sert de réserve au monde | La demande de titres est forte, et il ne peut manquer de sa propre monnaie.
+- Détenir une dette surtout libellée en devises | Il peut alors manquer de ces devises.
+- Avoir déjà fait défaut et repris ses paiements | L'historique de défaut affaiblit la confiance.
+
+# O11
+Une entreprise liquidée vaut 200. Elle doit 120 de dette garantie, dont le gage vaut 150, et 160 de dette non garantie. Que récupèrent les créanciers non garantis ?
++ 50 % | 200 − 120 = 80 pour 160 de créances.
+- 31 % | Les 30 de surplus du gage reviennent aussi aux autres créanciers.
+- 0 % | La dette garantie est payée en entier et il reste 80.
+
+# O11
+Entre 2025 et 2026, la dette ÷ EBITDA d'une entreprise passe de 2,5 à 4,0 et l'EBIT ÷ intérêts de 6,0 à 3,2. Que conclure ?
++ Son crédit s'est détérioré. | Plus de levier et moins de couverture.
+- Son crédit s'est amélioré. | Il faudrait un levier en baisse et une couverture en hausse.
+- Les deux ratios se contredisent. | Ils disent la même chose : la dette pèse davantage.

@@ -21,7 +21,7 @@ Et, dès qu'on s'en sert pour décider, sa **véracité** (*veracity*) : peut-on
 Compter les voitures sur les parkings de Merisier avant la publication du chiffre d'affaires : voilà l'idée.
 
 ::: warning
-Une donnée alternative peut être illégale à collecter, contenir des informations personnelles, ou constituer une **information privilégiée**. Techniquement accessible ne veut pas dire permis. Jeanne passera vous voir (chapitre 96).
+Une donnée alternative peut être illégale à collecter, contenir des informations personnelles, ou constituer une **information privilégiée**. Techniquement accessible ne veut pas dire permis. Jeanne passera vous voir (chapitre 97).
 :::
 
 ### Apprendre : supervisé, non supervisé, profond
@@ -61,7 +61,7 @@ L'**IA générative**, et ses grands modèles de langage, produit du texte et du
 - Le **conseil automatisé** (*robo-advisor*) : un questionnaire, une allocation, un rééquilibrage automatique, à faible coût. Certains sont entièrement automatiques, d'autres assistés par un humain.
 - Le **négoce algorithmique** (*algorithmic trading*) : découper un gros ordre pour ne pas bousculer le carnet, arbitrer, tenir un marché.
 - L'**analyse de risque** : des milliers de scénarios, en continu.
-- Les **registres distribués** (*distributed ledger*) : nous y reviendrons au chapitre 83.
+- Les **registres distribués** (*distributed ledger*) : nous y reviendrons au chapitre 84.
 
 ### La chaîne de traitement
 

@@ -1,0 +1,23 @@
+# O9
+Quelle mesure convient le mieux au risque de taux d'une obligation *callable* ?
++ La duration effective | Ses flux dépendent des taux, il faut déplacer la courbe et réévaluer.
+- La duration modifiée | Elle suppose des flux fixes.
+- La duration de Macaulay | Elle aussi suppose des dates de paiement connues.
+
+# O9
+Les taux baissent fortement. Quelle convexité une obligation *callable* présente-t-elle alors ?
++ Négative | Son prix bute sur le prix de rachat.
+- Positive et plus forte que celle d'une obligation simple | Elle ne profite justement pas de la hausse des prix.
+- Nulle, comme une obligation à taux variable | Le plafonnement crée une vraie courbure vers le bas.
+
+# O9
+Un portefeuille a des durations par taux clé de 0,8 à 2 ans, 1,5 à 5 ans et 4,0 à 10 ans. Le taux à 2 ans monte de 0,50 %, celui à 10 ans baisse de 0,20 %. Quelle est la variation approximative ?
++ +0,40 % | −0,8 × 0,50 + 4,0 × 0,20.
+- −1,20 % | Une baisse du taux à 10 ans fait gagner, elle ne fait pas perdre.
+- −1,89 % | On a appliqué la moyenne des chocs à la duration totale de 6,3.
+
+# O9
+Pourquoi la duration empirique d'une obligation *high yield* est-elle souvent plus faible que sa duration analytique ?
++ Les marges de crédit montent souvent quand les taux d'État baissent. | Les deux effets se compensent en partie.
+- Les obligations *high yield* n'ont pas de coupon. | Elles en ont, en général élevés.
+- La duration analytique tient compte du risque de crédit. | Elle ne considère que l'effet des taux.

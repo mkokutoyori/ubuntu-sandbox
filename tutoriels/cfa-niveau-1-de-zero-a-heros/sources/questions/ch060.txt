@@ -1,0 +1,23 @@
+# O3
+Une banque met en pension des titres de 50 millions, avec une décote de 4 % et un taux de 5 %, pendant 30 jours (base 360). Combien paie-t-elle au rachat ?
++ {{= 48*(1+0.05*30/360) ; 3}} millions | 50 × 0,96 = 48, puis × (1 + 5 % × 30/360).
+- {{= 50*(1+0.05*30/360) ; 3}} millions | On a oublié la décote.
+- {{= 48*(1+0.05) ; 3}} millions | On a compté une année entière d'intérêts.
+
+# O3
+Laquelle est la plus basse note *investment grade* ?
++ BBB− | Un cran plus bas, BB+, commence le *high yield*.
+- BB+ | C'est la plus haute note *high yield*.
+- A− | Elle est trois crans au-dessus de la limite.
+
+# O4
+Une ville emprunte pour un pont, et ne remboursera qu'avec les péages. De quel type d'obligation s'agit-il ?
++ *Revenue bond* | Le remboursement dépend du projet financé.
+- *General obligation bond* | Elle s'appuierait sur tous les impôts de la ville.
+- Obligation supranationale | Elle est émise par une institution regroupant plusieurs États.
+
+# O4
+Dans une adjudication à prix unique, à quel rendement achète un investisseur qui a fait une offre non compétitive ?
++ Au rendement de la dernière offre retenue | Tous les acheteurs paient le même prix.
+- Au rendement le plus bas proposé | Ce serait le prix le plus cher de la vente.
+- Au rendement qu'il a indiqué | Une offre non compétitive n'indique aucun rendement.
