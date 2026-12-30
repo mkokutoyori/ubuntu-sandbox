@@ -9,7 +9,7 @@ import { asaConfigurationFamily, type AsaConfigurationHost } from './asaConfigur
 import { asaAdministrationFamily, type AsaAdministrationHost } from './asaAdministrationFamily';
 import { isArgumentSpec } from '../../ArgumentTypes';
 import { asaInterfaceFamily, type AsaInterfaceHost } from './asaInterfaceFamily';
-import { asaOspfFamily, type AsaOspfHost } from './asaOspfFamily';
+import { asaRoutingFamily, type AsaRoutingHosts } from './asaRoutingFamily';
 import { asaShowFamily, type AsaShowHost } from './asaShowFamily';
 import { asaNetworkFamily, type AsaNetworkHost } from './asaNetworkFamily';
 import { padToWidth } from '@/network/devices/shells/cli/TextTable';
@@ -36,7 +36,7 @@ export interface AsaSocleHosts {
   readonly interfaces: () => AsaInterfaceHost;
   readonly administration: () => AsaAdministrationHost;
   readonly configuration: () => AsaConfigurationHost;
-  readonly ospf: () => AsaOspfHost;
+  readonly routing: () => AsaRoutingHosts;
 }
 
 export type AsaRunResult =
@@ -64,7 +64,7 @@ export class AsaSocle {
     for (const spec of asaAdministrationFamily(hosts.administration)) this.table.declare(spec);
     for (const spec of asaInterfaceFamily(hosts.interfaces)) this.table.declare(spec);
     for (const spec of asaConfigurationFamily(hosts.configuration)) this.table.declare(spec);
-    for (const spec of asaOspfFamily(hosts.ospf)) this.table.declare(spec);
+    for (const spec of asaRoutingFamily(hosts.routing)) this.table.declare(spec);
   }
 
   private session(mode: string): CliSession {

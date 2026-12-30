@@ -130,7 +130,7 @@ export class AsaOspfCommands implements AsaOspfHost {
   ospfRedistribute(source: string, args: AsaArgs, present: boolean): string {
     const process = this.process();
     const instance = args['source-pid'];
-    if (source === 'ospf' && instance === undefined) return ASA_INCOMPLETE;
+    if ((source === 'ospf' || source === 'eigrp') && instance === undefined) return ASA_INCOMPLETE;
     if (source === 'ospf' && Number(instance) === process.pid) return ASA_INVALID_INPUT;
     const key = instance === undefined ? source : `${source} ${instance}`;
     const match = matchesTyped(args);

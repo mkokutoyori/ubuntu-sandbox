@@ -244,10 +244,12 @@ export class AsaFirewall extends Firewall {
   addRoute(nameif: string, network: string, mask: string, gateway: string, metric: number): void {
     const port = this.getZoneTable().interfacesOf(nameif)[0];
     this.getVdom().routes.addStatic(network, mask, gateway, { iface: port, distance: metric });
+    this.routing.refresh();
   }
 
   removeRoute(network: string, mask: string, gateway: string): void {
     this.getVdom().routes.removeStatic(network, mask, gateway);
+    this.routing.refresh();
   }
 
   nameif(iface: string, zoneName: string, securityLevel: number): void {

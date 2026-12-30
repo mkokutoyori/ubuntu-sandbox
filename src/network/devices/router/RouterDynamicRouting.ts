@@ -255,7 +255,7 @@ export class RouterDynamicRouting {
         type: rr.protocol as 'eigrp' | 'bgp',
         ad: rr.learnedBy === undefined ? rr.adminDistance : this.ctx.bgpPreference?.(rr.learnedBy) ?? rr.adminDistance,
         metric: rr.metric,
-        routeType: rr.learnedBy,
+        routeType: rr.learnedBy ?? (rr.external === true ? 'external' : undefined),
       };
       return { ...route, installedAt: carriedInstallTime(previous, route) ?? this.ctx.getMonotonicClockMs() };
     };

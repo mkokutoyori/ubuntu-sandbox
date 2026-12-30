@@ -213,6 +213,10 @@ function renderedLines(entry: RenderedRoute, codeWidth: number, withLength: bool
   return [`${head} ${first}`, ...alternates.map((reach) => `${indent}${reach}`)];
 }
 
+function externalEigrpCode(route: { readonly type: string; readonly routeType?: string }, candidateDefault: boolean): string | undefined {
+  return route.type === 'eigrp' && route.routeType === 'external' ? `D${candidateDefault ? '*' : ' '}EX` : undefined;
+}
+
 function routeCode(type: string): string {
   switch (type) {
     case 'connected': return 'C';
@@ -336,7 +340,7 @@ export function renderIpRouteTable(
       ? `is possibly down,\n         routing via ${r.nextHop}, ${r.iface}`
       : reachOf(r, host.nowMs?.());
     const candidateDefault = r.type === 'default' || (networkInt === 0 && prefixLength === 0);
-    const code = codeOverride?.(r)
+    const code = codeOverride?.(r) ?? externalEigrpCode(r, candidateDefault)
       ?? (candidateDefault ? `${routeCode(r.type === 'default' ? 'static' : r.type)}*` : routeCode(r.type));
     const key = `${networkInt}/${prefixLength}`;
     const held = byPrefix.get(key);

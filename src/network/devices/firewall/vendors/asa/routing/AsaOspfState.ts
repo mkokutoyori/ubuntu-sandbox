@@ -138,6 +138,7 @@ export function areaKey(process: AsaOspfProcess, area: string): string {
 
 export function ospfConfigurationOf(
   process: AsaOspfProcess, ports: readonly AsaNamedPort[], settings: ReadonlyMap<string, AsaOspfInterface>,
+  runs: (source: string, instance: number) => boolean,
 ): OspfConfiguration {
   return {
     ...OSPF_DEFAULTS,
@@ -158,13 +159,13 @@ export function ospfConfigurationOf(
     defaultRoute: { metric: process.defaultRoute?.metric ?? ASA_OSPF_DEFAULT_ORIGINATED_METRIC, metricType: process.defaultRoute?.metricType ?? 2 },
     defaultMetric: ASA_OSPF_REDISTRIBUTED_METRIC,
     distance: { intraArea: process.distance['intra-area'], interArea: process.distance['inter-area'], external: process.distance.external },
-    redistribute: [...process.redistribute].map(([from, entry]) => {
+    redistribute: [...process.redistribute].flatMap(([from, entry]) => {
       const [source, instance] = from.split(' ');
-      return {
+      return !runs(source, Number(instance)) ? [] : [{
         source, metric: entry.metric ?? ASA_OSPF_REDISTRIBUTED_METRIC, metricType: entry.metricType ?? 2, tag: entry.tag,
         classfulOnly: entry.subnets !== true,
         ...(source === 'ospf' ? { processId: Number(instance), match: routeTypesMatched(entry) } : {}),
-      };
+      }];
     }),
   };
 }

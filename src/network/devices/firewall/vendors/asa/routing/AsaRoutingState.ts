@@ -1,6 +1,10 @@
+import type { AsaEigrpInterface, AsaEigrpProcess } from './AsaEigrpState';
 import type { AsaOspfInterface, AsaOspfProcess } from './AsaOspfState';
 
 export class AsaRoutingState {
   readonly ospf = new Map<number, AsaOspfProcess>();
   readonly ospfInterfaces = new Map<string, AsaOspfInterface>();
+  eigrp?: AsaEigrpProcess;
+  readonly eigrpInterfaces = new Map<string, Map<number, AsaEigrpInterface>>();
+  readonly delays = new Map<string, number>();
 }

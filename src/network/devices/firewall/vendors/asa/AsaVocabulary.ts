@@ -20,6 +20,7 @@ export const ASA_VOCABULARY: Readonly<Record<AsaMode, readonly string[]>> = Obje
   'config-protocol-group': Object.freeze(['end', 'exit', 'logout', 'quit']),
   'config-icmp-group': Object.freeze(['end', 'exit', 'logout', 'quit']),
   'config-router-ospf': Object.freeze(['end', 'exit', 'logout', 'quit']),
+  'config-router-eigrp': Object.freeze(['end', 'exit', 'logout', 'quit']),
   'config-time-range': Object.freeze(['end', 'exit', 'logout', 'quit']),
   'config-dns-server-group': Object.freeze(['end', 'exit', 'logout', 'quit']),
 });

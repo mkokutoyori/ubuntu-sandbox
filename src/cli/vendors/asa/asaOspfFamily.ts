@@ -117,6 +117,8 @@ export function asaOspfFamily(host: () => AsaOspfHost): CommandSpec[] {
       [{ keyword: 'always', description: 'Always advertise default route' }, METRIC, METRIC_TYPE]),
     redistribution('connected', [], 'Connected', REDISTRIBUTION),
     redistribution('static', [], 'Static routes', REDISTRIBUTION),
+    redistribution('rip', [], 'Routing Information Protocol (RIP)', REDISTRIBUTION),
+    redistribution('eigrp', [number('source-pid', 'Autonomous system number', [1, 65535])], 'Enhanced Interior Gateway Routing Protocol (EIGRP)', REDISTRIBUTION),
     redistribution('ospf', [number('source-pid', 'Process ID', [1, 65535])], 'Open Shortest Path First (OSPF)', [...OSPF_ROUTE_MATCH, ...REDISTRIBUTION]),
     router('area-authentication', ['area', AREA, 'authentication'], 'Enable authentication',
       (args) => host().ospfAreaAuthentication(args.area!, args['message-digest'] !== undefined, true),

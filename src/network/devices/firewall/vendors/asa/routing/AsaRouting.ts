@@ -1,7 +1,12 @@
 import { inSameSubnet } from '@/network/core/ip';
 import type { AsaFirewall } from '../AsaFirewall';
 import { areaKey, ospfConfigurationOf, ospfInterfaceLines, ospfRouterLines, type AsaNamedPort, type AsaOspfProcess } from './AsaOspfState';
+import { EIGRP_DEFAULTS } from '../../../routing/DynamicRoutingTypes';
+import { eigrpConfigurationOf, eigrpInterfaceLines, eigrpRouterLines, MICROSECONDS_PER_DELAY_UNIT } from './AsaEigrpState';
 import { AsaRoutingState } from './AsaRoutingState';
+
+const ROUTER_PROTOCOLS = ['ospf', 'eigrp'] as const;
+type AsaRouterProtocol = typeof ROUTER_PROTOCOLS[number];
 
 export class AsaRouting {
   readonly state = new AsaRoutingState();
@@ -17,7 +22,7 @@ export class AsaRouting {
 
   applyOspf(process: AsaOspfProcess): string {
     const ports = this.ports().map((named) => ({ ...named, area: this.areaOf(process, named.port) }));
-    return this.fw.getRouting().applyOspf(ospfConfigurationOf(process, ports, this.state.ospfInterfaces), process.pid) ?? '';
+    return this.fw.getRouting().applyOspf(ospfConfigurationOf(process, ports, this.state.ospfInterfaces, (source, instance) => source !== 'eigrp' || this.runs(source, instance)), process.pid) ?? '';
   }
 
   private areaOf(process: AsaOspfProcess, port: string): string | undefined {
@@ -31,37 +36,72 @@ export class AsaRouting {
     this.fw.getRouting().removeOspf(pid);
   }
 
+  applyEigrp(): void {
+    const process = this.state.eigrp;
+    this.fw.getRouting().applyEigrp(process === undefined ? EIGRP_DEFAULTS : eigrpConfigurationOf(process, this.ports(), this.state.eigrpInterfaces));
+  }
+
+  setDelay(port: string, tensOfMicroseconds: number | undefined): void {
+    if (tensOfMicroseconds === undefined) this.state.delays.delete(port);
+    else this.state.delays.set(port, tensOfMicroseconds);
+    this.fw.getPort(port)?.setDelayUs(tensOfMicroseconds === undefined ? null : tensOfMicroseconds * MICROSECONDS_PER_DELAY_UNIT);
+  }
+
   refresh(): void {
     for (const process of this.state.ospf.values()) this.applyOspf(process);
+    if (this.state.eigrp !== undefined) this.applyEigrp();
   }
 
   owns(protocol: string, instance: number | undefined, route: { readonly network: string; readonly mask: string }): boolean {
     if (instance === undefined) return true;
-    return protocol === 'ospf' && this.state.ospf.has(instance) && this.fw.getRouting().ospfProcess(instance).learnedRoutes()
+    if (protocol !== 'ospf') return protocol === 'eigrp' && this.runs('eigrp', instance);
+    return this.state.ospf.has(instance) && this.fw.getRouting().ospfProcess(instance).learnedRoutes()
       .some((learned) => learned.network === route.network && learned.mask === route.mask);
   }
 
   routerLines(): string[] {
-    return [...this.state.ospf.values()].flatMap(ospfRouterLines);
+    return [
+      ...[...this.state.ospf.values()].flatMap(ospfRouterLines),
+      ...(this.state.eigrp === undefined ? [] : eigrpRouterLines(this.state.eigrp)),
+    ];
   }
 
   interfaceLines(port: string): string[] {
-    return ospfInterfaceLines(this.state.ospfInterfaces.get(port));
+    const delay = this.state.delays.get(port);
+    return [
+      ...(delay === undefined ? [] : [` delay ${delay}`]),
+      ...ospfInterfaceLines(this.state.ospfInterfaces.get(port)),
+      ...eigrpInterfaceLines(this.state.eigrpInterfaces.get(port)),
+    ];
   }
 
   forgetInterfaces(): void {
     this.state.ospfInterfaces.clear();
+    this.state.eigrpInterfaces.clear();
+    for (const port of [...this.state.delays.keys()]) this.setDelay(port, undefined);
     this.refresh();
   }
 
   clear(protocol?: string, instance?: string): boolean {
-    if (instance !== undefined) {
-      if (protocol !== 'ospf' || !this.state.ospf.has(Number(instance))) return false;
-      this.removeOspf(Number(instance));
+    if (protocol === undefined) return ROUTER_PROTOCOLS.every((each) => this.clearProtocol(each));
+    const known = ROUTER_PROTOCOLS.find((each) => each === protocol);
+    if (known === undefined) return false;
+    if (instance === undefined) return this.clearProtocol(known);
+    return this.runs(known, Number(instance)) && this.clearProtocol(known, Number(instance));
+  }
+
+  private runs(protocol: AsaRouterProtocol, instance: number): boolean {
+    return protocol === 'ospf' ? this.state.ospf.has(instance) : this.state.eigrp?.asn === instance;
+  }
+
+  private clearProtocol(protocol: AsaRouterProtocol, instance?: number): boolean {
+    if (protocol === 'ospf') {
+      for (const pid of instance === undefined ? [...this.state.ospf.keys()] : [instance]) this.removeOspf(pid);
       return true;
     }
-    if (protocol !== undefined && protocol !== 'ospf') return false;
-    for (const pid of [...this.state.ospf.keys()]) this.removeOspf(pid);
+    this.state.eigrp = undefined;
+    this.applyEigrp();
+    this.refresh();
     return true;
   }
 }

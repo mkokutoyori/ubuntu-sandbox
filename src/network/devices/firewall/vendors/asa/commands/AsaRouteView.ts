@@ -45,7 +45,8 @@ interface Line {
 function codeOf(route: FirewallRoute): string {
   if (route.protocol === 'ospf') return asaOspfRouteCode(route.routeType, route.mask === '0.0.0.0');
   const letter = { bgp: 'B', eigrp: 'D', rip: 'R' }[route.protocol ?? ''] ?? 'S';
-  return route.mask === '0.0.0.0' ? `${letter}*` : letter;
+  const marked = route.mask === '0.0.0.0' ? `${letter}*` : letter;
+  return route.protocol === 'eigrp' && route.routeType === 'external' ? `${marked === letter ? `${letter} ` : marked}EX` : marked;
 }
 
 function connectedLines(fw: AsaFirewall): Line[] {

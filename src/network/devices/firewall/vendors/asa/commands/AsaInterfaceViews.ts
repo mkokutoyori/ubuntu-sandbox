@@ -54,7 +54,7 @@ export class AsaInterfaceViews {
     const usable = nameif !== undefined && sub?.vid !== null;
     return [
       `Interface ${name} "${nameif ?? ''}", is ${status}, line protocol is ${protocol}`,
-      `  Hardware is net_virtio, BW ${port.getSpeed()} Mbps, DLY 10 usec`,
+      `  Hardware is net_virtio, BW ${port.getSpeed()} Mbps, DLY ${port.getDelayUs()} usec`,
       ...(sub === undefined ? this.negotiation(port) : [`\tVLAN identifier ${sub.vid ?? 'none'}`]),
       ...(info?.description ? [`\tDescription: ${info.description}`] : []),
       ...(usable ? [] : [sub === undefined ? '\tAvailable but not configured via nameif' : '\tAvailable but not configured with VLAN or via nameif']),

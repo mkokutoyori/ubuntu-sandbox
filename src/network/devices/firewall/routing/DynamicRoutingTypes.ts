@@ -1,3 +1,5 @@
+import { EIGRP_EXTERNAL_AD, EIGRP_INTERNAL_AD, type EigrpDefaultRouteExchange, type EigrpSeedMetric } from '../../../eigrp/EIGRPEngine';
+
 export interface DynamicNetwork {
   readonly id: string;
   readonly prefix: string;
@@ -41,6 +43,35 @@ export interface RipConfiguration {
   readonly defaultInformationOriginate: boolean;
   readonly interfaces: readonly RipInterfaceSettings[];
   readonly redistribute: readonly { readonly source: string; readonly metric: number; readonly routeMap?: string }[];
+}
+
+export interface EigrpRedistribution {
+  readonly source: string;
+  readonly processId?: number;
+  readonly match?: readonly string[];
+  readonly metric?: EigrpSeedMetric;
+}
+
+export interface EigrpInterfaceSettings {
+  readonly name: string;
+  readonly helloSec?: number;
+  readonly holdSec?: number;
+  readonly splitHorizon: boolean;
+  readonly authentication?: { readonly key?: { readonly id: number; readonly key: string } };
+}
+
+export interface EigrpConfiguration {
+  readonly enabled: boolean;
+  readonly asn: number;
+  readonly routerId?: string;
+  readonly networks: ReadonlyArray<Pick<DynamicNetwork, 'prefix' | 'mask'>>;
+  readonly passiveInterfaces: readonly string[];
+  readonly autoSummary: boolean;
+  readonly distance: { readonly internal: number; readonly external: number };
+  readonly defaultInformation: EigrpDefaultRouteExchange;
+  readonly defaultMetric?: EigrpSeedMetric;
+  readonly redistribute: readonly EigrpRedistribution[];
+  readonly interfaces: readonly EigrpInterfaceSettings[];
 }
 
 export interface OspfInterfaceSettings {
@@ -336,6 +367,18 @@ export const BGP_DEFAULTS: BgpConfiguration = Object.freeze({
   fastExternalFailover: true,
   networks: Object.freeze([]),
   redistribute: Object.freeze([]),
+});
+
+export const EIGRP_DEFAULTS: EigrpConfiguration = Object.freeze({
+  enabled: false,
+  asn: 0,
+  networks: Object.freeze([]),
+  passiveInterfaces: Object.freeze([]),
+  autoSummary: false,
+  distance: Object.freeze({ internal: EIGRP_INTERNAL_AD, external: EIGRP_EXTERNAL_AD }),
+  defaultInformation: Object.freeze({ accepts: true, advertises: true }),
+  redistribute: Object.freeze([]),
+  interfaces: Object.freeze([]),
 });
 
 export const RIP_DEFAULTS: RipConfiguration = Object.freeze({

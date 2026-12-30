@@ -1,11 +1,12 @@
 import {
-  IP_PROTO_OSPF,
+  IP_PROTO_EIGRP, IP_PROTO_OSPF,
   type EthernetFrame, type IPv4Packet, MACAddress, type IPAddress,
 } from '../../../core/types';
 import type { IEventBus } from '../../../../events/EventBus';
 import type { ConnectedRoute, InterfaceTable } from '../l3/InterfaceTable';
 import type { Port } from '../../../hardware/Port';
 import type { RouteTable } from '../l3/RouteTable';
+import { isEigrpPacket } from '../../../eigrp/packets';
 import type { TcpSocket, TcpStack } from '../../../tcp/TcpStack';
 import { FirewallRouting, ripPacketOf, type FirewallRoutingDeps, type RoutingPortFacts } from './FirewallRouting';
 
@@ -85,6 +86,11 @@ export function deliverToRoutingProtocol(
     return true;
   }
 
+  if (packet.protocol === IP_PROTO_EIGRP) {
+    if (isEigrpPacket(packet.payload)) routing.receiveEigrp(portName, packet.sourceIP, packet.destinationIP, packet.payload);
+    return true;
+  }
+
   const rip = ripPacketOf(packet);
   if (!rip) return false;
 
@@ -104,6 +110,7 @@ export function routingPortFacts(
     if ((!port && !loopback) || !iface.ip || !iface.mask) continue;
     facts.push({
       name: iface.name, ip: iface.ip, mask: iface.mask, mac: port?.getMAC() ?? LOOPBACK_MAC, loopback,
+      bandwidthKbps: port?.getEffectiveBandwidthKbps(), delayUsec: port?.getDelayUs(),
       up: loopback ? interfaces.isUp(iface.name) : forwards(iface.name),
     });
   }

@@ -23,9 +23,11 @@ import type { IEventBus } from '../../../../events/EventBus';
 import type { TcpSocket, TcpStack } from '../../../tcp/TcpStack';
 import {
   RIP_DEFAULTS,
-  type BgpConfiguration, type OspfConfiguration, type Ospf6Configuration, type RipConfiguration, type RouteMapPatch, type AsPathListPatch, type CommunityListPatch, type KeyChainPatch,
+  type BgpConfiguration, type EigrpConfiguration, type OspfConfiguration, type Ospf6Configuration, type RipConfiguration, type RouteMapPatch, type AsPathListPatch, type CommunityListPatch, type KeyChainPatch,
 } from './DynamicRoutingTypes';
 import { FirewallBgp } from './FirewallBgp';
+import { FirewallEigrp } from './FirewallEigrp';
+import type { EigrpPacket } from '../../../eigrp/packets';
 import { FirewallOspf, highestAddress } from './FirewallOspf';
 import { FirewallOspf6, type FirewallOspf6Deps } from './FirewallOspf6';
 import type { FirewallRoute } from '../l3/RouteTable';
@@ -37,6 +39,8 @@ export interface RoutingPortFacts {
   readonly mac: MACAddress;
   readonly loopback: boolean;
   readonly up: boolean;
+  readonly bandwidthKbps?: number;
+  readonly delayUsec?: number;
 }
 
 export interface FirewallRoutingDeps {
@@ -71,7 +75,7 @@ function withinLifetime(lifetime: KeyLifetime | undefined, now: number): boolean
   return lifetime === undefined || (lifetime.fromMs <= now && now < lifetime.untilMs);
 }
 
-export type RoutingSource = 'rip' | 'ospf' | 'bgp';
+export type RoutingSource = 'rip' | 'ospf' | 'bgp' | 'eigrp';
 
 export interface LearnedRoute {
   readonly network: string;
@@ -98,6 +102,7 @@ interface RipRibRoute {
 export class FirewallRouting {
   private readonly bgpService: FirewallBgp;
   private readonly ospf6Service: FirewallOspf6;
+  private readonly eigrpService: FirewallEigrp;
   private rip: RIPEngine | null = null;
   private readonly accessLists = new AccessListStore();
   private readonly prefixLists = new IpPrefixListStore();
@@ -127,6 +132,18 @@ export class FirewallRouting {
       asPathLists: () => this.asPathLists,
       communityLists: () => this.communityLists,
     });
+    this.eigrpService = new FirewallEigrp({
+      deviceId: deps.deviceId,
+      bus: deps.bus,
+      ports: deps.ports,
+      sendFrame: deps.sendFrame,
+      sendArpAware: deps.sendArpAware,
+      selectedRoutes: deps.selectedRoutes,
+      routesOfProcess: (processId) => this.ospfRoutesOf(processId),
+      replaceRoutes: (routes) => { deps.replaceRoutes('eigrp', routes); },
+      removeRoutes: () => { deps.removeRoutes('eigrp'); },
+      routesChanged: () => { this.redistributeAfterChangeOf('eigrp'); },
+    });
     this.ospf6Service = new FirewallOspf6({
       deviceId: deps.deviceId,
       bus: deps.bus,
@@ -147,6 +164,19 @@ export class FirewallRouting {
   }
 
   getBgp(): FirewallBgp { return this.bgpService; }
+
+  applyEigrp(config: EigrpConfiguration): string | undefined { return this.eigrpService.apply(config); }
+
+  getEigrp(): FirewallEigrp { return this.eigrpService; }
+
+  private ospfRoutesOf(processId: number): readonly LearnedRoute[] { return this.ospfProcesses.get(processId)?.learnedRoutes() ?? []; }
+
+  private redistributeAfterChangeOf(source: RoutingSource): void {
+    for (const process of this.ospfProcesses.values()) {
+      if (process.redistributesFrom(source)) process.refreshRedistribution();
+    }
+    if (this.eigrpService.redistributesFrom(source)) this.eigrpService.converge();
+  }
 
   applyRip(config: RipConfiguration): string | undefined {
     this.ripConfig = config;
@@ -204,12 +234,13 @@ export class FirewallRouting {
       processId, deviceId, bus, ports, selectedRoutes, sendFrame, resolvedMac, ensureBfdSession,
       routeMapPermits: (name, network, mask) => this.routeMapPermits(name, network, mask),
       inboundFilterPermits: (name, network, mask) => this.inboundFilterPermits(name, network, mask),
-      routesOfProcess: (other) => this.ospfProcesses.get(other)?.learnedRoutes() ?? [],
+      routesOfProcess: (other) => this.ospfRoutesOf(other),
       routesChanged: () => {
         this.installOspfRoutes();
         for (const process of this.ospfProcesses.values()) {
           if (process.redistributesFromProcess(processId)) process.refreshRedistribution();
         }
+        if (this.eigrpService.redistributesFrom('ospf')) this.eigrpService.converge();
       },
     });
     this.ospfProcesses.set(processId, created);
@@ -359,6 +390,7 @@ export class FirewallRouting {
     this.stopRip();
     for (const process of this.ospfProcesses.values()) process.stop();
     this.ospf6Service.stop();
+    this.eigrpService.stop();
     this.bgpService.powerLost();
   }
 
@@ -366,6 +398,7 @@ export class FirewallRouting {
     this.applyRip(this.ripConfig);
     for (const process of this.ospfProcesses.values()) process.boot();
     this.ospf6Service.boot();
+    this.eigrpService.boot();
     this.bgpService.boot();
   }
 
@@ -377,6 +410,10 @@ export class FirewallRouting {
 
   receiveRip(iface: string, source: IPAddress, packet: RIPPacket): void {
     if (this.deps.runsDaemons()) this.rip?.processPacket(iface, source, packet);
+  }
+
+  receiveEigrp(iface: string, source: IPAddress, destination: IPAddress, packet: EigrpPacket): void {
+    if (this.deps.runsDaemons()) this.eigrpService.receive(iface, source, destination, packet);
   }
 
   receiveOspf(iface: string, source: string, packet: OSPFPacket): void {
@@ -399,6 +436,7 @@ export class FirewallRouting {
   linkChanged(iface: string, up: boolean): void {
     this.ospf6Service.refreshInterfaces();
     for (const process of this.ospfProcesses.values()) process.linkChanged(iface, up);
+    this.eigrpService.linkChanged(iface, up);
     this.refreshOspfRedistribution();
   }
 

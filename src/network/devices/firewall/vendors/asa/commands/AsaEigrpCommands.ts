@@ -1,0 +1,186 @@
+import type { AsaArgs } from '@/cli/vendors/asa/asaCommandSpec';
+import type { AsaEigrpHost, AsaEigrpNumber, AsaEigrpTopologySelection } from '@/cli/vendors/asa/asaEigrpFamily';
+import { classfulMask, isValidIPv4, networkAddress } from '@/network/core/ip';
+import type { AsaFirewall } from '../AsaFirewall';
+import { ASA_INCOMPLETE, ASA_INVALID_INPUT } from '../AsaMessages';
+import { AsaEigrpProcess, type AsaEigrpInterface, type AsaEigrpMetric, type AsaRoutedNetwork } from '../routing/AsaEigrpState';
+import { AsaEigrpViews } from './AsaEigrpViews';
+import { matchesTyped, setPassive, type AsaRoutingShell } from './AsaOspfCommands';
+
+const LONGEST_KEY = 16;
+const NOT_A_ROUTER_ID = ['0.0.0.0', '255.255.255.255'];
+
+function metricTyped(args: AsaArgs): AsaEigrpMetric | undefined {
+  if (args.bandwidth === undefined) return undefined;
+  return { bandwidth: Number(args.bandwidth), delay: Number(args.delay), reliability: Number(args.reliability), load: Number(args.load), mtu: Number(args.mtu) };
+}
+
+export function changeRoutedNetwork(networks: AsaRoutedNetwork[], network: string, typedMask: string | undefined, present: boolean): boolean {
+  const mask = typedMask ?? classfulMask(network);
+  const entry: AsaRoutedNetwork = { network: networkAddress(network, mask), mask, maskTyped: typedMask !== undefined };
+  const at = networks.findIndex((held) => held.network === entry.network && held.mask === entry.mask);
+  if (at < 0 && !present) return false;
+  if (at >= 0) networks.splice(at, 1);
+  if (present) networks.push(entry);
+  return true;
+}
+
+export class AsaEigrpCommands implements AsaEigrpHost {
+  private readonly views: AsaEigrpViews;
+
+  constructor(private readonly fw: AsaFirewall, private readonly shell: AsaRoutingShell) {
+    this.views = new AsaEigrpViews(fw);
+  }
+
+  private process(): AsaEigrpProcess {
+    const process = this.fw.dynamicRouting().state.eigrp;
+    if (process === undefined) throw new Error('no eigrp process');
+    return process;
+  }
+
+  private settle(): string {
+    this.fw.dynamicRouting().applyEigrp();
+    return '';
+  }
+
+  routerEigrp(asn: number, present: boolean): string {
+    if (Number.isNaN(asn)) return ASA_INCOMPLETE;
+    const { state } = this.fw.dynamicRouting();
+    if (state.eigrp !== undefined && state.eigrp.asn !== asn) return ASA_INVALID_INPUT;
+    if (!present) {
+      if (state.eigrp === undefined) return ASA_INVALID_INPUT;
+      this.fw.dynamicRouting().clear('eigrp');
+      return '';
+    }
+    state.eigrp ??= new AsaEigrpProcess(asn);
+    this.shell.enter('config-router-eigrp');
+    this.fw.dynamicRouting().refresh();
+    return '';
+  }
+
+  eigrpNetwork(network: string, mask: string | undefined, present: boolean): string {
+    if (network === '') return ASA_INCOMPLETE;
+    return changeRoutedNetwork(this.process().networks, network, mask, present) ? this.settle() : ASA_INVALID_INPUT;
+  }
+
+  eigrpRouterId(id: string | undefined): string {
+    if (id !== undefined && NOT_A_ROUTER_ID.includes(id)) return ASA_INVALID_INPUT;
+    this.process().routerId = id;
+    return this.settle();
+  }
+
+  eigrpPassive(nameif: string, passive: boolean): string {
+    if (nameif === '') return ASA_INCOMPLETE;
+    return setPassive(this.fw, this.process(), nameif, passive) ? this.settle() : ASA_INVALID_INPUT;
+  }
+
+  eigrpAutoSummary(on: boolean): string {
+    this.process().autoSummary = on;
+    return this.settle();
+  }
+
+  eigrpLogging(on: boolean): string {
+    this.process().logsNeighbors = on;
+    return '';
+  }
+
+  eigrpDefaultMetric(args: AsaArgs | undefined): string {
+    this.process().defaultMetric = args === undefined ? undefined : metricTyped(args);
+    return this.settle();
+  }
+
+  eigrpDistance(internal: number | undefined, external: number | undefined): string {
+    this.process().distance = internal === undefined || external === undefined ? undefined : { internal, external };
+    return this.settle();
+  }
+
+  eigrpDefaultInformation(direction: 'in' | 'out', allowed: boolean): string {
+    const { refusedDefaults } = this.process();
+    if (allowed) refusedDefaults.delete(direction);
+    else refusedDefaults.add(direction);
+    return this.settle();
+  }
+
+  eigrpRedistribute(source: string, args: AsaArgs, present: boolean): string {
+    const { redistribute } = this.process();
+    const instance = args['source-pid'];
+    if (source === 'ospf' && instance === undefined) return ASA_INCOMPLETE;
+    const key = instance === undefined ? source : `${source} ${instance}`;
+    const match = matchesTyped(args);
+    const metric = metricTyped(args);
+    const held = redistribute.get(key);
+    if (!present && held === undefined) return ASA_INVALID_INPUT;
+    if (!present && match === undefined && metric === undefined) {
+      redistribute.delete(key);
+      return this.settle();
+    }
+    const entry = held ?? {};
+    if (match !== undefined) entry.match = present ? match : undefined;
+    if (metric !== undefined) entry.metric = present ? metric : undefined;
+    redistribute.set(key, entry);
+    return this.settle();
+  }
+
+  private changeInterface(asn: number, change: (settings: AsaEigrpInterface) => void): string {
+    if (Number.isNaN(asn)) return ASA_INCOMPLETE;
+    const { eigrpInterfaces } = this.fw.dynamicRouting().state;
+    const port = this.shell.selectedPort();
+    const processes = eigrpInterfaces.get(port) ?? new Map<number, AsaEigrpInterface>();
+    const settings = processes.get(asn) ?? {};
+    change(settings);
+    processes.set(asn, settings);
+    eigrpInterfaces.set(port, processes);
+    return this.settle();
+  }
+
+  eigrpInterfaceNumber(setting: AsaEigrpNumber, asn: number, seconds: number | undefined): string {
+    return this.changeInterface(asn, (settings) => { settings[setting] = seconds; });
+  }
+
+  eigrpSplitHorizon(asn: number, on: boolean): string {
+    return this.changeInterface(asn, (settings) => { settings.splitHorizon = on ? undefined : false; });
+  }
+
+  eigrpAuthenticationMode(asn: number, on: boolean): string {
+    return this.changeInterface(asn, (settings) => { settings.digests = on ? true : undefined; });
+  }
+
+  eigrpAuthenticationKey(asn: number, key: string | undefined, id: number | undefined): string {
+    if (key !== undefined && key.length > LONGEST_KEY) return ASA_INVALID_INPUT;
+    return this.changeInterface(asn, (settings) => { settings.key = key === undefined || id === undefined ? undefined : { id, key }; });
+  }
+
+  interfaceDelay(tensOfMicroseconds: number | undefined): string {
+    this.fw.dynamicRouting().setDelay(this.shell.selectedPort(), tensOfMicroseconds);
+    return this.settle();
+  }
+
+  private runs(asn: number | undefined): boolean {
+    const process = this.fw.dynamicRouting().state.eigrp;
+    return process !== undefined && (asn === undefined || asn === process.asn);
+  }
+
+  private onInterface(nameif: string | undefined, render: (port: string | undefined) => string): string {
+    const port = nameif === undefined ? undefined : this.fw.nameifHolder(nameif);
+    return nameif !== undefined && port === undefined ? ASA_INVALID_INPUT : render(port);
+  }
+
+  showEigrpNeighbors(asn: number | undefined, nameif: string | undefined): string {
+    return this.onInterface(nameif, (port) => (this.runs(asn) ? this.views.neighbors(port) : ''));
+  }
+
+  showEigrpInterfaces(asn: number | undefined, nameif: string | undefined): string {
+    return this.onInterface(nameif, (port) => (this.runs(asn) ? this.views.interfaces(port) : ''));
+  }
+
+  showEigrpTopology(asn: number | undefined, selection: AsaEigrpTopologySelection): string {
+    return this.runs(asn) ? this.views.topology(selection) : '';
+  }
+
+  clearEigrpNeighbors(asn: number | undefined, selector: string | undefined): string {
+    const port = selector === undefined ? undefined : this.fw.nameifHolder(selector);
+    if (selector !== undefined && port === undefined && !isValidIPv4(selector)) return ASA_INVALID_INPUT;
+    if (this.runs(asn)) this.fw.getRouting().getEigrp().clearNeighbors((neighbor) => selector === undefined || neighbor.ip === selector || neighbor.iface === port);
+    return '';
+  }
+}

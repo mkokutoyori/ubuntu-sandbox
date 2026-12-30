@@ -4,7 +4,7 @@ import {
 } from './ospfRestart';
 import type {
   OspfConfiguration, OspfDatabaseFacts, OspfInterfaceFacts, OspfInterfaceSettings, OspfLsaFacts,
-  OspfNeighborFacts, OspfRedistribution, OspfStatusAreaFacts, OspfStatusFacts,
+  OspfNeighborFacts, OspfStatusAreaFacts, OspfStatusFacts,
 } from './DynamicRoutingTypes';
 import { OSPF_DEFAULTS } from './DynamicRoutingTypes';
 import { ETHERTYPE_IPV4, IPAddress, IP_PROTO_OSPF, MACAddress, createIPv4Packet } from '../../../core/types';
@@ -17,12 +17,10 @@ import {
   areasEqual, type ExternalLSA, type LSA, type OSPFAreaType, type OSPFNetworkType, type OSPFPacket, type OSPFRouteEntry,
   type RouterLSA, type SummaryLSA,
 } from '../../../ospf/types';
-import type { FirewallRoute } from '../l3/RouteTable';
+import { redistributableRoutes, routeOrigin } from './redistribution';
 import type { FirewallRoutingDeps, LearnedRoute } from './FirewallRouting';
 
 const OSPF_DISTANCE = 110;
-
-const routeOrigin = (route: FirewallRoute): string => (route.kind === 'connected' ? 'connected' : route.protocol ?? 'static');
 
 const isDefaultRoute = (route: { readonly network: string; readonly mask: string }): boolean =>
   route.network === '0.0.0.0' && route.mask === '0.0.0.0';
@@ -185,6 +183,10 @@ export class FirewallOspf {
     return distance?.external ?? OSPF_DISTANCE;
   }
 
+  redistributesFrom(source: string): boolean {
+    return this.engine !== null && this.config.redistribute.some((entry) => entry.source === source);
+  }
+
   redistributesFromProcess(processId: number): boolean {
     return this.engine !== null && this.config.redistribute.some((entry) => entry.source === 'ospf' && entry.processId === processId);
   }
@@ -194,8 +196,9 @@ export class FirewallOspf {
     if (this.engine === null || (redistribute.length === 0 && defaultInformation === 'disable' && !this.redistributes)) return;
     this.redistributes = redistribute.length > 0 || defaultInformation !== 'disable';
 
-    const held = this.deps.selectedRoutes().filter((route) => routeOrigin(route) !== 'ospf');
-    const chosen: RedistributedRoute[] = redistribute.flatMap((entry) => this.candidatesOf(entry, held)
+    const chosen: RedistributedRoute[] = redistribute
+      .filter((entry) => entry.source !== 'ospf' || (entry.processId !== undefined && entry.processId !== this.deps.processId))
+      .flatMap((entry) => redistributableRoutes(entry, this.deps)
       .filter((route) => !isDefaultRoute(route) && (entry.classfulOnly !== true || classfulMask(route.network) === route.mask))
       .filter((route) => entry.routeMap === undefined || this.deps.routeMapPermits(entry.routeMap, route.network, route.mask))
       .map((route) => ({
@@ -210,13 +213,6 @@ export class FirewallOspf {
 
   private knowsDefaultRoute(): boolean {
     return this.deps.selectedRoutes().some((route) => isDefaultRoute(route) && routeOrigin(route) !== 'ospf');
-  }
-
-  private candidatesOf(entry: OspfRedistribution, held: readonly FirewallRoute[]): ReadonlyArray<{ readonly network: string; readonly mask: string }> {
-    if (entry.source !== 'ospf') return held.filter((route) => routeOrigin(route) === entry.source);
-    if (entry.processId === undefined || entry.processId === this.deps.processId) return [];
-    return this.deps.routesOfProcess(entry.processId)
-      .filter((route) => entry.match === undefined || entry.match.some((type) => type === route.routeType));
   }
 
   linkChanged(iface: string, up: boolean): void {
@@ -477,7 +473,7 @@ function engineNetworkType(type: string): OSPFNetworkType {
   return 'broadcast';
 }
 
-function wildcardOf(mask: string): string {
+export function wildcardOf(mask: string): string {
   return mask.split('.')
     .map(octet => String(255 - Number.parseInt(octet, 10)))
     .join('.');
