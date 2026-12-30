@@ -4,6 +4,14 @@ Avec des *calls* et des *puts*, on fabrique à peu près toutes les formes de ga
 
 ### Une option et une action
 
+Une action vaut 100. Deux femmes en possèdent une.
+
+**Anne a peur.** Elle paie 4 pour un *put* à 95. Si l'action tombe à 60, elle la vend quand même 95. Elle ne perdra jamais plus de 5 + 4 = 9, et garde toute la hausse.
+
+**Claire s'ennuie.** Elle pense que l'action ne bougera pas. Elle **vend** un *call* à 110 et encaisse 3. Si l'action reste à 100, elle a gagné 3. Si elle monte à 140, elle doit la céder à 110 : elle gagne 13, et regarde passer le reste. Si elle tombe à 60, ses 3 euros la consolent mal.
+
+L'opération d'Anne est un *protective put*, celle de Claire un *covered call* :
+
 | Stratégie | Recette | Pourquoi ? |
 |-----------|---------|------------|
 | ***covered call*** | action + **vente** d'un *call* | encaisser une prime, en renonçant à la hausse |
@@ -18,11 +26,11 @@ La parité nous dit à quoi elles ressemblent : le *covered call* a le profil d'
 {{let cost = 7-3}}
 *Call* 100 à 7, *call* 110 à 3. Coût : 4. Gain maximal : (110 − 100) − 4 = **{{= 10-cost ; 0}}**. Perte maximale : 4. Seuil de rentabilité : 100 + 4 = **{{= 100+cost ; 0}}**.
 
-**Écart baissier** (*bear spread*) : acheter un *put* K~2~, vendre un *put* K~1~ plus bas.
+**Écart baissier** (*bear spread*) : l'image inverse. On achète un *put* K~2~, on vend un *put* K~1~ plus bas. On parie sur une baisse modérée.
 
-**Papillon** (*butterfly*) : acheter K~1~ et K~3~, vendre **deux** K~2~ au milieu. On parie que **rien** ne bougera.
+**Papillon** (*butterfly*) : acheter K~1~ et K~3~, vendre **deux** K~2~ au milieu. On parie que **rien** ne bougera. Un exemple complet vous attend plus loin.
 
-**Écart calendaire** (*calendar spread*) : vendre une option courte, acheter la même, plus longue.
+**Écart calendaire** (*calendar spread*) : on vend une option à un mois, on achète la même à trois mois. Si le prix reste calme pendant un mois, la première expire sans valeur, et la seconde vaut encore quelque chose.
 
 **Boîte** (*box spread*) : un écart haussier de *calls* et un écart baissier de *puts*, avec les mêmes prix d'exercice. Le gain est **toujours** K~2~ − K~1~, quoi qu'il arrive. Son prix doit donc être (K~2~ − K~1~)e^−rT^. C'est un prêt déguisé, et un test d'arbitrage.
 
@@ -43,6 +51,12 @@ Avant une annonce importante, Lucas achète un straddle : « ça bougera forcém
 ### Les options exotiques
 
 Les options simples s'appellent *vanilla*. Comme la glace. Les autres sont **exotiques** : un client voulait autre chose, une banque l'a fabriqué.
+
+Trois demandes de clients, pour se faire une idée.
+
+- Verrières achète du cuivre chaque semaine. Le prix d'un jour précis ne l'intéresse pas : c'est la **moyenne** de l'année qui compte. On lui vend une option **asiatique**. Comme une moyenne bouge moins qu'un prix, elle coûte moins cher.
+- Un importateur veut un *call* moins cher. « D'accord, dit la banque, mais si le prix touche 80, même un instant, votre option disparaît. » C'est une option **à barrière**. Elle est moins chère, car elle peut mourir en route.
+- Un investisseur est furieux : il vend toujours trop tôt. On lui vend le droit de recevoir le **meilleur** prix de l'année, choisi après coup. C'est un ***lookback***. Un tel cadeau coûte très cher.
 
 | Option | Particularité | Effet sur le prix |
 |--------|---------------|-------------------|

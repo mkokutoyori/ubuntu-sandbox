@@ -146,7 +146,7 @@ Une position a une DV01 de 24 000 euros. Un contrat à terme a une DV01 de 75 eu
 + Vendre {{= 320 ; 0}} contrats. | 24 000 ÷ 75 ; le vendeur d'un futures sur obligation gagne quand les taux montent.
 - Acheter {{= 320 ; 0}} contrats. | Cela doublerait l'exposition aux taux.
 - Vendre {{= 32 ; 0}} contrats. | Une erreur de facteur dix : 32 contrats ne couvrent que 2 400 euros.
-- Acheter {{= 1800 ; 0}} contrats. | On divise les deux DV01, on ne les multiplie pas.
+- Acheter {{= 1800000 ; 0}} contrats. | On divise les deux DV01, on ne les multiplie pas.
 
 # V12
 Un gérant peut choisir entre un *bullet* à 10 ans et un *barbell* de 2 et 30 ans, de même valeur et de même duration. Les taux font un grand mouvement parallèle. Quel portefeuille s'en sort le mieux ?

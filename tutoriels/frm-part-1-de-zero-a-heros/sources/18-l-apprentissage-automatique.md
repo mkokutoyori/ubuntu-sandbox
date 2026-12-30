@@ -30,11 +30,20 @@ Quand les données manquent, la **validation croisée** à *k* blocs (*k-fold cr
 
 ### Punir la complexité : la régularisation
 
-On ajoute à l'erreur une **pénalité** sur la taille des coefficients.
+Un modèle dispose de trente variables pour prévoir un défaut. Laissé libre, il donnera un coefficient à chacune, même à la couleur des chaussettes, pour coller à chaque détail du passé. On lui impose donc un budget : chaque coefficient coûte, d'autant plus qu'il est grand. C'est la **régularisation** (*regularization*). Il existe deux tarifs.
 
-- **Ridge** (L2) pénalise la somme des **carrés** : les coefficients rétrécissent, sans atteindre zéro.
-- **LASSO** (L1) pénalise la somme des **valeurs absolues** : certains coefficients tombent à **exactement zéro**. Il choisit donc les variables.
-- **Elastic net** mélange les deux.
+- **On fait payer le carré du coefficient.** Un coefficient de 0,1 ne coûte que 0,01 : inutile de le supprimer. Tous **rétrécissent**, aucun ne disparaît. C'est la régression **ridge** (L2).
+- **On fait payer sa valeur absolue.** Un coefficient de 0,1 coûte 0,1. S'il n'apporte presque rien, autant l'enlever : il tombe à **exactement zéro**. La couleur des chaussettes sort du modèle. C'est le **LASSO** (L1). Il choisit donc les variables.
+
+L'**elastic net** applique un peu des deux tarifs.
+
+### Trois modèles vus de près
+
+**Résumer : l'analyse en composantes principales.** Vous suivez dix taux d'intérêt, de trois mois à trente ans. Ils montent et descendent presque ensemble. Pourquoi garder dix nombres ? On en fabrique un premier, « le niveau général des taux », qui explique l'essentiel. Un deuxième, « l'écart entre longs et courts », explique une bonne partie du reste. Deux ou trois facteurs **sans corrélation entre eux** remplacent dix taux. C'est l'**analyse en composantes principales** (*principal component analysis*, **PCA**).
+
+**Voter : la forêt aléatoire.** Un seul arbre de décision se trompe facilement. On en fait pousser cinq cents, chacun sur une partie différente des données et des variables. Un client arrive : 410 arbres disent « il paiera », 90 disent « non ». On suit la majorité. C'est la **forêt aléatoire** (*random forest*).
+
+**Corriger : le *boosting*.** On fait pousser un petit arbre. Puis un deuxième, qui s'occupe surtout des clients que le premier a mal jugés. Puis un troisième, qui s'occupe des erreurs restantes… Les arbres ne votent pas côte à côte : ils travaillent à la chaîne.
 
 ### La galerie des modèles
 
@@ -120,7 +129,14 @@ Valeur estimée 10, gain observé 16, α = 0,25 : la nouvelle valeur est 10 + 0,
 
 ### Lire des textes
 
-Le **traitement du langage** (*natural language processing*, NLP) transforme des mots en nombres : on découpe le texte, on retire les mots vides (*stop words*), on ramène chaque mot à sa racine (*stemming*), puis on compte. Une banque s'en sert pour lire mille réclamations, ou le ton d'un communiqué. La prudence s'impose : « le risque n'est **pas** faible » contient le mot « faible ».
+Une cliente écrit : « Les frais du virement ont été **facturés** deux fois. » Une autre : « Vous me **facturez** des frais ! » Un ordinateur voit deux textes différents. Le **traitement du langage** (*natural language processing*, **NLP**) les rapproche en quatre temps :
+
+1. on **découpe** le texte en mots (*tokenization*) ;
+2. on retire les mots vides, *les*, *du*, *ont*, *me* (*stop words*) ;
+3. on ramène chaque mot à sa racine : *facturés* et *facturez* deviennent *factur* (*stemming*) ;
+4. on **compte**. Les deux messages contiennent *frais* et *factur* : ils parlent de la même chose.
+
+Une banque trie ainsi mille réclamations, ou mesure le ton d'un communiqué. La prudence s'impose : « le risque n'est **pas** faible » contient le mot « faible ».
 
 ### Faire entrer des mots dans une formule
 

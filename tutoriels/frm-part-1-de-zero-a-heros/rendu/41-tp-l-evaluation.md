@@ -192,7 +192,7 @@ Taux continus sauf indication contraire. Seuils utiles : 1,645 (95 %), 1,96 (97,
 **A.** Vendre 320 contrats.\
 **B.** Acheter 320 contrats.\
 **C.** Vendre 32 contrats.\
-**D.** Acheter 1 800 contrats.
+**D.** Acheter 1 800 000 contrats.
 :::
 
 ::: exam-question

@@ -4,12 +4,18 @@ Malik gagne en moyenne 10 000 euros par jour. Bravo. Mais gagne-t-il 10 000 **to
 
 ### Variables aléatoires
 
-Une **variable aléatoire** (*random variable*) est un nombre que le hasard choisit.
+Une **variable aléatoire** (*random variable*) est un nombre que le hasard choisit. Il y en a deux sortes.
 
-- **Discrète** : des valeurs séparées (le nombre de défauts). Sa **fonction de masse** (*PMF*) donne la probabilité de chaque valeur.
-- **Continue** : toutes les valeurs d'un intervalle (un rendement). Sa **densité** (*PDF*) se lit par des **surfaces** : la probabilité d'un point précis est nulle.
+**On peut compter les valeurs.** Trois prêts, et l'on note combien feront défaut : 0, 1, 2 ou 3. La variable est **discrète**. Il suffit d'écrire la probabilité de chaque valeur : 86 % pour 0, 13 % pour 1, et presque rien au-delà. Cette liste est la **fonction de masse** (*probability mass function*, *PMF*).
 
-Dans les deux cas, la **fonction de répartition** (*CDF*) donne P(X ≤ x). Et la **fonction quantile** fait l'inverse : quelle valeur n'est dépassée qu'une fois sur cent ? La valeur en risque, star de la partie 5, n'est rien d'autre qu'un quantile.
+**On ne peut pas les compter.** Quelle est la probabilité qu'un rendement soit **exactement** de 2,3741… % ? Zéro : il y a une infinité de valeurs voisines. La variable est **continue**. On demande plutôt la probabilité d'être **entre** 2 % et 3 %. Sur un dessin, c'est la surface comprise sous une courbe, la **densité** (*probability density function*, *PDF*).
+
+Dans les deux cas, deux questions reviennent, et l'une est le contraire de l'autre :
+
+- « Quelle est la probabilité de gagner **au plus** 2 % ? » C'est la **fonction de répartition** (*cumulative distribution function*, *CDF*), P(X ≤ x). On donne un résultat, elle rend une probabilité.
+- « Quel résultat n'est pas atteint cinq fois sur cent ? » C'est la **fonction quantile** (*quantile function*). On donne une probabilité, elle rend un résultat.
+
+La valeur en risque, star de la partie 5, n'est rien d'autre qu'un quantile.
 
 ### Quatre moments
 
@@ -28,8 +34,13 @@ $$ E(a + bX) = a + b\,E(X) \qquad \text{Var}(a + bX) = b^2\,\text{Var}(X) $$
 
 Ajouter une constante déplace, sans disperser. Multiplier par 2 multiplie la variance par **4**.
 
-- Asymétrie **négative** : la longue queue est du côté des pertes. C'est le profil des vendeurs d'assurance : de petits gains, et parfois un désastre.
-- *Kurtosis* **supérieure à 3** : loi **leptokurtique** (*leptokurtic*), aux **queues épaisses** (*fat tails*). L'**excès** de kurtosis (*excess kurtosis*) est la kurtosis moins 3. Les rendements financiers sont presque toujours dans ce cas.
+Les deux derniers moments demandent un exemple.
+
+**L'asymétrie.** Une assureuse gagne 1 chaque année, pendant dix-neuf ans. La vingtième, un ouragan lui coûte 15. Les bonnes années se ressemblent toutes ; la mauvaise est très loin. La courbe des résultats a une longue **queue** du côté des pertes : l'asymétrie est **négative**. Un joueur de loterie vit l'inverse : une petite perte chaque semaine, un gros lot un jour. La sienne est **positive**.
+
+**L'aplatissement.** Deux actions ont la même volatilité. La première bouge d'environ 1 % presque chaque jour. La seconde ne bouge presque jamais… puis fait un saut de 8 %. Même dispersion moyenne, mais la seconde a des extrêmes bien plus fréquents : ses **queues sont épaisses** (*fat tails*), et sa kurtosis est plus élevée.
+
+La loi normale sert d'étalon, avec une kurtosis de 3. Au-dessus, on dit la loi **leptokurtique** (*leptokurtic*). L'**excès** de kurtosis (*excess kurtosis*) est la kurtosis moins 3. Les rendements financiers en ont presque toujours un.
 
 ::: warning
 Lisez bien : *kurtosis of 5* et *excess kurtosis of 2* décrivent la **même** loi.
@@ -43,17 +54,28 @@ Lisez bien : *kurtosis of 5* et *excess kurtosis of 2* décrivent la **même** l
 
 $$ P(X=k) = \binom{n}{k}\,p^k(1-p)^{n-k} \qquad E(X)=np \qquad \text{Var}(X)=np(1-p) $$
 
-Dix prêts, chacun avec 5 % de risque de défaut. Probabilité d'**exactement** un défaut : 10 × 0,05 × 0,95⁹ = **{{= binomialMass(10,1,0.05)*100 ; 1}} %**. D'**au moins** un défaut : 1 − 0,95¹⁰ = **{{= (1-0.95**10)*100 ; 1}} %**.
+Dix prêts, chacun avec 5 % de risque de défaut. Quelle est la probabilité d'**exactement** un défaut ?
+
+- Commençons par une seule histoire : le prêt n° 1 fait défaut, les neuf autres tiennent. Sa probabilité est de 0,05 × 0,95⁹.
+- Mais le défaut pouvait tomber sur le n° 2, le n° 3… Il y a **dix** histoires semblables.
+- Total : 10 × 0,05 × 0,95⁹ = **{{= binomialMass(10,1,0.05)*100 ; 1}} %**.
+
+La parenthèse de la formule, « k parmi n », compte ces histoires. Pour un défaut parmi dix, il y en a 10 ; pour deux défauts, 10 × 9 ÷ 2 = 45.
+
+Et **au moins** un défaut ? Le contraire est « aucun », qui vaut 0,95¹⁰. Il reste 1 − 0,95¹⁰ = **{{= (1-0.95**10)*100 ; 1}} %**. D'**au moins** un défaut : 1 − 0,95¹⁰ = **{{= (1-0.95**10)*100 ; 1}} %**.
 
 ::: remember
 **« Au moins un »** se calcule toujours par le contraire : 1 − P(aucun).
 :::
 
-**Poisson** : le nombre d'événements rares dans une période, quand on ne connaît que leur rythme moyen λ. Les pannes, les fraudes, les réclamations.
+**Poisson** : cette fois, on ne sait pas combien il y a d'essais. Une agence subit en moyenne 3 incidents par an, voilà tout ce que l'on connaît. Ce rythme moyen se note λ, « lambda ». La loi convient aux événements rares : les pannes, les fraudes, les réclamations.
 
 $$ P(X=k) = \frac{\lambda^k e^{-\lambda}}{k!} \qquad E(X)=\text{Var}(X)=\lambda $$
 
-Une agence subit 3 incidents par an en moyenne. Probabilité de n'en avoir aucun : e^−3^ = **{{= poissonMass(3,0)*100 ; 1}} %**. D'en avoir exactement deux : **{{= poissonMass(3,2)*100 ; 1}} %**. Et sur un trimestre, λ vaut 3 ÷ 4 = 0,75 : le rythme se met à l'échelle du temps.
+Le point d'exclamation est une **factorielle** : 2! = 2 × 1 = 2, 3! = 3 × 2 × 1 = 6, et 0! vaut 1. Pour notre agence :
+
+- aucun incident : 3⁰ × e^−3^ ÷ 1 = **{{= poissonMass(3,0)*100 ; 1}} %** ;
+- exactement deux : 3² × e^−3^ ÷ 2 = **{{= poissonMass(3,2)*100 ; 1}} %**. Et sur un trimestre, λ vaut 3 ÷ 4 = 0,75 : le rythme se met à l'échelle du temps.
 
 ### La loi normale
 
@@ -61,7 +83,9 @@ La vedette. Une cloche symétrique, décrite par sa moyenne et son écart type s
 
 <figure><img src="figures/loi-normale.svg" alt="La loi normale et ses quantiles"/><figcaption>5 % de la surface se trouve à gauche de −1,645 écart type</figcaption></figure>
 
-On ramène tout à la loi **centrée réduite** (*standard normal*), en comptant en écarts types :
+Une règle grossière aide à l'imaginer : environ deux résultats sur trois tombent à moins d'un écart type de la moyenne, et 95 sur 100 à moins de deux.
+
+Chaque activité a sa moyenne et son écart type. Pour n'avoir qu'une table à consulter, on compte en **nombre d'écarts types** à partir de la moyenne. C'est la loi **centrée réduite** (*standard normal*), de moyenne 0 et d'écart type 1 :
 
 $$ Z = \frac{X-\mu}{\sigma} $$
 
@@ -74,7 +98,7 @@ Quatre nombres à savoir **par cœur**, car il n'y a ni table ni formulaire gara
 | 1 % dans **une** queue | {{= z(0.99) ; 3}} |
 | 1 % dans **deux** queues | {{= z(0.995) ; 3}} |
 
-Un rendement annuel suit une loi normale de moyenne 8 % et d'écart type 20 %. Probabilité de perdre de l'argent ? Z = (0 − 8) ÷ 20 = −0,4, et N(−0,4) = **{{= N(-0.4)*100 ; 1}} %**. Une année sur trois, tout de même.
+Un rendement annuel suit une loi normale de moyenne 8 % et d'écart type 20 %. Probabilité de perdre de l'argent ? Zéro se trouve à (0 − 8) ÷ 20 = −0,4 : moins de la moitié d'un écart type sous la moyenne. La table du chapitre 49 donne la part des résultats situés en dessous, que l'on note N(−0,4) = **{{= N(-0.4)*100 ; 1}} %**. Une année sur trois, tout de même.
 
 Et la **somme** de deux variables normales indépendantes est encore normale. Les moyennes s'ajoutent, et les **variances** aussi. Jamais les écarts types !
 
@@ -90,7 +114,13 @@ Et la **somme** de deux variables normales indépendantes est encore normale. Le
 | **uniforme** | tout est également probable | fabriquer les autres lois par simulation |
 | **bêta** | valeurs entre 0 et 1 | les taux de recouvrement |
 
-La loi de **Student** a un paramètre, les **degrés de liberté** (*degrees of freedom*). Plus ils sont nombreux, plus elle ressemble à la normale. Avec peu de données, il faut donc un seuil **plus grand** que 1,96.
+La loi de **Student** sert quand on a peu de données. Vous ne connaissez pas le vrai écart type, vous l'avez estimé sur dix observations, et vous vous trompez peut-être. Elle ajoute donc de la prudence : des queues plus épaisses, et un seuil **plus grand** que 1,96. Sa prudence dépend d'un nombre, les **degrés de liberté** (*degrees of freedom*).
+
+::: question
+Des degrés de liberté ?
+:::
+
+Trois nombres ont une moyenne de 10. J'en choisis deux librement, 8 et 9. Le troisième n'a plus le choix : c'est 13. Trois données, une moyenne imposée, **deux** libertés. Plus il en reste, plus la loi de Student ressemble à la normale.
 
 L'**exponentielle** est **sans mémoire** (*memoryless*) : si une ampoule suit cette loi, avoir déjà brûlé mille heures ne la rapproche pas de la fin. P(T > t) = e^−λt^.
 

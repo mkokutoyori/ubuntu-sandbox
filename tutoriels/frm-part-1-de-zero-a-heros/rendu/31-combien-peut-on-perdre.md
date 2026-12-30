@@ -10,7 +10,7 @@ Tous les soirs, à 16 h 15, Solange Prévost voulait un seul chiffre. Pas un rap
 
 ### La VaR
 
-La **VaR** (*value at risk*) à 95 % sur un jour est la perte qui ne sera dépassée qu'**un jour sur vingt**.
+Imaginez cent journées passées, rangées de la pire à la meilleure. Les cinq pires ont coûté 2,8, 2,1, 1,6, 1,2 et 1 million ; toutes les autres, moins. On peut donc dire : « 95 jours sur 100, nous perdons moins d'un million. » Ce million est la **VaR** (*value at risk*) à 95 % sur un jour : la perte qui ne sera dépassée qu'environ **un jour sur vingt**.
 
 ::: remember
 VaR 95 % à 1 jour = 1 million : **« dans 95 % des cas, nous perdrons moins d'un million demain »**. Ou, plus honnête : « un jour sur vingt, nous perdrons **plus** ».
@@ -24,7 +24,7 @@ Si les gains suivent une loi normale de moyenne μ et d'écart type σ :
 
 $$ VaR = z_\alpha\,\sigma - \mu $$
 
-avec z = 1,645 à 95 % et 2,326 à 99 %. Sur un jour, on néglige souvent μ.
+Le *z* est le nombre d'écarts types à compter depuis la moyenne (chapitre 12) : 1,645 à 95 % et 2,326 à 99 %. On retire μ, car un gain moyen amortit la perte. Sur un jour, il est minuscule, et on le néglige souvent.
 
 Les 50 millions de Malik ont une volatilité quotidienne de 0,52 %, soit 260 000 euros. VaR 99 % à un jour : 2,326 × 260 000 = **604 850 euros**. Pour quelqu'un qui n'avait « aucun risque »…
 
@@ -48,9 +48,11 @@ Certains manuels prennent la sixième, puisque cinq pertes doivent la dépasser.
 | **historique** | queues épaisses incluses, facile à expliquer | le passé, rien que le passé |
 | **Monte-Carlo** | n'importe quelle loi, n'importe quel produit | lente ; dépend du modèle |
 
-Pour un portefeuille avec des **options**, l'approximation linéaire ne suffit plus. On ajoute la courbure :
+Et avec des **options** ? Quand l'action monte de 1, une option monte par exemple de 0,60. Si l'action monte de 10, on attend donc 6. En réalité, l'option gagne plutôt 7, car elle réagit de plus en plus fort en montant. Une règle de trois ne suffit plus : il faut une correction.
 
 $$ \Delta P \approx \delta\,\Delta S + \tfrac{1}{2}\,\gamma\,(\Delta S)^2 $$
+
+Ici, Δ devant une lettre signifie « variation de ». Le nombre δ (**delta**) est le 0,60 de départ. Le nombre γ (**gamma**) dit de combien ce 0,60 augmente quand l'action monte de 1. S'il vaut 0,02 : 0,60 × 10 + ½ × 0,02 × 100 = 6 + 1 = **7**. Le chapitre 40 leur est consacré.
 
 ### Ce que la VaR ne dit pas
 
@@ -62,16 +64,16 @@ D'où l'***expected shortfall*** (**ES**, ou *conditional VaR*) : la perte **moy
 
 $$ ES = \sigma\,\frac{n(z_\alpha)}{1-\alpha} - \mu $$
 
-À 97,5 %, l'ES vaut 2,338 σ. C'est presque la VaR à 99 % (2,326 σ), et ce n'est pas un hasard : le Comité de Bâle a remplacé l'une par l'autre pour le risque de marché.
+Le *n* minuscule est la **hauteur** de la cloche au point z, alors que le grand N mesure la surface à sa gauche. À 97,5 %, l'ES vaut 2,338 σ. C'est presque la VaR à 99 % (2,326 σ), et ce n'est pas un hasard : le Comité de Bâle a remplacé l'une par l'autre pour le risque de marché.
 
 ### Une bonne mesure de risque
 
 Une mesure est **cohérente** (*coherent*) si elle respecte quatre règles :
 
-1. **monotonie** (*monotonicity*) : qui gagne toujours plus est moins risqué ;
-2. **invariance par translation** (*translation invariance*) : ajouter 100 euros de liquidités baisse le risque de 100 ;
-3. **homogénéité** (*homogeneity*) : doubler la position double le risque ;
-4. **sous-additivité** (*subadditivity*) : réunir deux portefeuilles n'**augmente** pas le risque total.
+1. **Monotonie** (*monotonicity*). Le portefeuille d'Anne rapporte toujours au moins autant que celui de Bruno, dans tous les cas. Le sien ne peut pas être déclaré plus risqué.
+2. **Invariance par translation** (*translation invariance*). On ajoute 100 euros de liquidités dans le coffre : le risque baisse de 100, exactement.
+3. **Homogénéité** (*homogeneity*). On double la position : le risque double.
+4. **Sous-additivité** (*subadditivity*). On réunit deux portefeuilles : le risque total ne peut pas dépasser la somme des deux. Se diversifier ne doit jamais faire paraître plus dangereux.
 
 L'**ES** est cohérente. La **VaR** ne l'est pas : elle peut violer la **quatrième** règle.
 

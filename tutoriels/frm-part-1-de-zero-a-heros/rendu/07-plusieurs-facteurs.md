@@ -16,11 +16,22 @@ Exemple. Une action a un rendement attendu de 9 %, un bêta de 1,2 sur la croiss
 
 ### Pourquoi « arbitrage » ?
 
-Un **arbitrage** est un gain **sans risque et sans mise**. Si deux portefeuilles bien diversifiés ont exactement les mêmes sensibilités et des rendements espérés différents, on achète le meilleur, on vend l'autre, et l'on encaisse la différence en dormant. Tout le monde s'y précipite, et l'écart disparaît. À l'équilibre, le rendement espéré doit donc être :
+Le même livre se vend 10 euros à gauche de la rue et 12 euros à droite. Vous achetez à gauche, vous revendez à droite, et vous gagnez 2 euros sans rien risquer. Vous recommencez, vos voisins aussi. À force d'achats, le prix monte à gauche ; à force de ventes, il baisse à droite. Bientôt, il n'y a plus rien à gagner. Un tel gain, **sans risque et sans mise**, s'appelle un **arbitrage** (*arbitrage*).
+
+En finance, on peut même vendre ce que l'on ne possède pas. On emprunte un titre, on le vend, puis on le rachète plus tard pour le rendre. C'est la **vente à découvert** (*short sale*) : on y gagne si le prix baisse.
+
+Deux portefeuilles qui réagissent exactement de la même façon à tous les facteurs sont, comme les deux livres, la même marchandise. S'ils promettent des rendements différents, on achète le meilleur et l'on vend l'autre à découvert, jusqu'à ce que l'écart disparaisse. Le rendement attendu ne peut donc dépendre que des **sensibilités**.
+
+Revenons à notre action, et à ses 9 %. D'où viennent-ils ?
+
+- Un placement sans risque rapporte 3 %.
+- Le marché paie 4 % par unité de sensibilité à la croissance : 1,2 × 4 = 4,8 %.
+- Pour les taux, le tarif est de −1,5 %. Il est négatif, parce qu'un actif qui **gagne** quand les taux montent protège son propriétaire, qui accepte alors d'être moins payé. Notre action, elle, y perd : −0,8 × −1,5 = +1,2 %.
+- Total : 3 + 4,8 + 1,2 = **9 %**.
+
+Ces tarifs, 4 % et −1,5 %, sont les **primes de risque** (*risk premiums*) des facteurs, notées λ, « lambda ». La formule dit la même chose :
 
 $$ E(R_i) = R_f + \sum_{k} \beta_{ik}\,\lambda_k $$
-
-où λ~k~ est la **prime de risque** du facteur *k* : ce que le marché paie pour une unité de sensibilité.
 
 | | MEDAF | APT |
 |---|---|---|
@@ -32,14 +43,25 @@ Le MEDAF peut se voir comme un cas particulier de l'APT, avec un seul facteur.
 
 ### Les facteurs de Fama et French
 
-En étudiant des décennies de cours, Eugene Fama et Kenneth French ont remarqué deux choses que le MEDAF n'explique pas : les **petites** entreprises et les entreprises **bon marché** rapportent, en moyenne, plus que prévu. D'où leur modèle à **trois facteurs** :
+Quels facteurs choisir ? Eugene Fama et Kenneth French ont étudié des décennies de cours de bourse. Ils y ont vu deux choses que le MEDAF n'explique pas.
+
+**Les petites entreprises rapportent souvent plus que les grandes.** Supposons que les petites aient gagné 9 % cette année, et les grandes 6 %. La différence, 3 %, est le facteur **SMB** (*small minus big*, « petites moins grandes »).
+
+**Les entreprises bon marché rapportent souvent plus que les chères.** Une vieille usine possède pour 100 de machines et de bâtiments, d'après ses comptes. La bourse ne l'estime que 80. Le rapport 100 ÷ 80 est élevé : elle est bon marché, c'est une valeur *value*. Une jeune société de logiciels ne possède presque rien, 10, et la bourse l'estime 100, car elle parie sur son avenir. Le rapport est faible : c'est une valeur de **croissance** (*growth*). Si les premières ont gagné 10 % et les secondes 6 %, le facteur **HML** (*high minus low*, « rapport élevé moins rapport faible ») vaut 4 %.
+
+D'où leur modèle à **trois facteurs** :
 
 $$ E(R_i) = R_f + \beta_{M}\,(R_M-R_f) + \beta_{s}\,SMB + \beta_{v}\,HML $$
 
-- **SMB** (*small minus big*) : le rendement des petites entreprises, moins celui des grandes ;
-- **HML** (*high minus low*) : le rendement des entreprises au ratio valeur comptable ÷ valeur de marché **élevé** (les valeurs *value*), moins celles à ratio faible (*growth*).
+Chaque bêta dit combien l'action réagit à ces différences.
 
-On y a ajouté depuis l'**élan** (*momentum*, WML : les gagnants d'hier moins les perdants, modèle de **Carhart**), puis la **rentabilité** (RMW, *robust minus weak*) et l'**investissement** (CMA, *conservative minus aggressive*), dans le modèle à **cinq facteurs** de Fama et French.
+D'autres facteurs ont suivi, construits de la même façon, par une différence :
+
+- l'**élan** (*momentum*, **WML**) : les actions qui viennent de monter, moins celles qui viennent de baisser. Ajouté aux trois premiers, il donne le modèle de **Carhart** ;
+- la **rentabilité** (**RMW**, *robust minus weak*) : les entreprises très bénéficiaires, moins les autres ;
+- l'**investissement** (**CMA**, *conservative minus aggressive*) : celles qui dépensent peu pour s'agrandir, moins celles qui dépensent beaucoup.
+
+Fama et French ont ajouté les deux derniers à leurs trois facteurs : c'est leur modèle à **cinq facteurs**.
 
 Calcul type : taux sans risque 2 %, prime de marché 5 %, SMB 3 %, HML 4 %, bêtas de 1,1, 0,4 et −0,3. Le rendement attendu vaut 2 + 1,1 × 5 + 0,4 × 3 − 0,3 × 4 = **7,5 %**.
 

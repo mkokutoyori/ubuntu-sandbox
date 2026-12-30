@@ -6,11 +6,15 @@ De combien baisse un fonds quand le marché perd 1 % ? On pourrait demander au g
 
 $$ Y_i = \alpha + \beta X_i + \varepsilon_i $$
 
-- **Y** : la variable **expliquée** (*dependent*), le rendement du fonds ;
-- **X** : la variable **explicative** (*independent, explanatory*), le rendement du marché ;
-- **α** : l'**ordonnée à l'origine** (*intercept*), la valeur de Y quand X = 0 ;
-- **β** : la **pente** (*slope*), de combien bouge Y quand X augmente de 1 ;
-- **ε** : l'**erreur**, tout ce que X n'explique pas.
+Un taxi demande 3 euros au départ, puis 2 euros par kilomètre. Le prix d'une course est donc 3 + 2 × la distance. En réalité, un embouteillage ou un pourboire ajoutent quelques centimes imprévus. Toute la régression est là :
+
+- le **prix** est ce que l'on veut expliquer : la variable **expliquée** Y (*dependent variable*) ;
+- la **distance** sert à l'expliquer : la variable **explicative** X (*independent, explanatory variable*) ;
+- les **3 euros** sont payés même pour zéro kilomètre : c'est α, l'**ordonnée à l'origine** (*intercept*) ;
+- les **2 euros** sont ce qu'ajoute un kilomètre de plus : c'est β, la **pente** (*slope*) ;
+- l'**embouteillage** est ε, l'**erreur** (*error*), tout ce que la distance n'explique pas.
+
+Pour nous, Y sera le rendement du fonds et X celui du marché. Personne ne nous donne le tarif : il faut le deviner à partir des courses passées.
 
 <figure><img src="figures/regression.svg" alt="Un nuage de points et sa droite de régression"/><figcaption>La droite qui rend la somme des carrés des écarts la plus petite possible</figcaption></figure>
 
@@ -24,17 +28,17 @@ Tiens, cette pente… C'est exactement le **bêta** du MEDAF. Il n'y a pas de ha
 
 ### La droite est-elle bonne ? Le R²
 
-On découpe la dispersion de Y en deux morceaux :
+Sans rien savoir du marché, vous prédiriez le rendement moyen du fonds, chaque mois. Vous vous tromperiez, et la somme de vos erreurs au carré vaudrait, disons, 100. Avec la droite, vous vous trompez encore, mais moins : 30. La droite a donc supprimé 70 % de votre ignorance. Ce **70 %** est le **R²**.
 
 $$ TSS = ESS + RSS $$
 
-- **TSS** (*total sum of squares*) : toute la dispersion ;
-- **ESS** (*explained*) : la part expliquée par la droite ;
-- **RSS** (*residual*) : ce qui reste.
+- **TSS** (*total sum of squares*) : les 100, toute la dispersion ;
+- **ESS** (*explained sum of squares*) : les 70, la part expliquée par la droite ;
+- **RSS** (*residual sum of squares*) : les 30 qui restent.
 
 $$ R^2 = \frac{ESS}{TSS} = 1 - \frac{RSS}{TSS} $$
 
-Un R² de 0,70 signifie que 70 % des variations de Y s'expliquent par X. Avec **une seule** variable explicative, R² est le **carré de la corrélation**. Un fonds dont la corrélation au marché est 0,9 a un R² de 0,81.
+Avec **une seule** variable explicative, R² est le **carré de la corrélation**. Un fonds dont la corrélation au marché est 0,9 a un R² de 0,81.
 
 ### Tester la pente
 
@@ -66,7 +70,19 @@ $$ F = \frac{(RSS_R - RSS_U)/q}{RSS_U/(n-k-1)} $$
 
 ### Quand la régression ment
 
-Les moindres carrés sont le meilleur choix **sous conditions**. Voici les maladies classiques, et leurs remèdes :
+Une régression peut donner de beaux chiffres, et se tromper. Voici cinq façons d'y arriver.
+
+**On a oublié quelqu'un.** Inès explique les salaires par l'âge, et trouve que chaque année rapporte 900 euros. Elle a oublié l'expérience, qui augmente avec l'âge. L'âge a reçu tout le mérite, y compris celui de l'expérience : son coefficient est trop grand, il est **biaisé**. C'est la **variable omise** (*omitted variable*). Si la variable oubliée n'avait aucun lien avec l'âge, il n'y aurait pas de biais.
+
+**La précision change en route.** On explique les dépenses de vacances par le revenu. Les ménages modestes dépensent tous à peu près la même somme ; chez les riches, il y a l'avare et le prodigue. Les erreurs sont petites à gauche du graphique, énormes à droite. C'est l'**hétéroscédasticité** (*heteroskedasticity*). La pente reste juste en moyenne, mais l'erreur type annoncée est fausse, et les tests avec elle.
+
+**Deux explications se ressemblent trop.** On explique le prix d'un appartement par sa surface en mètres carrés **et** par son nombre de pièces. Les deux grandissent ensemble. Le modèle prédit très bien, mais il ne sait pas à laquelle attribuer le mérite : aucune ne paraît significative. C'est la **multicolinéarité** (*multicollinearity*).
+
+**L'erreur d'hier annonce celle d'aujourd'hui.** Le modèle s'est trompé vers le haut en mars, en avril, en mai… Les erreurs ne sont plus indépendantes : c'est l'**autocorrélation** des résidus (*autocorrelation*).
+
+**Un point fait la loi.** Quarante-neuf fonds ordinaires, et un fonds qui a gagné 300 %. La droite se tord pour s'approcher de lui. C'est une **valeur aberrante** (*outlier*).
+
+Le tableau les range, avec leurs remèdes :
 
 | Maladie | Symptôme | Conséquence | Remède |
 |---------|----------|-------------|--------|

@@ -54,13 +54,19 @@ Les taux **montent** : plus personne ne rembourse, et vous restez coincé longte
 
 <figure><img src="figures/convexite-negative.svg" alt="Prix d'un MBS et d'une obligation ordinaire selon le taux"/><figcaption>L'investisseur a vendu une option à l'emprunteur : il perd des deux côtés</figcaption></figure>
 
-C'est la **convexité négative** (*negative convexity*). En échange, le MBS offre un rendement supérieur. L'**écart ajusté de l'option** (*option-adjusted spread*, **OAS**) mesure ce qu'il reste de ce supplément **après** avoir retiré la valeur de cette option.
+C'est la **convexité négative** (*negative convexity*).
+
+En échange, le MBS offre un rendement supérieur. Un MBS rapporte 1,5 % de plus que l'État. Belle affaire ? Pas si vite : l'emprunteur a le droit de partir quand cela l'arrange, et ce droit, que vous lui avez vendu, vaut 1,1 % par an. Il ne vous reste vraiment que **0,4 %**. Ce reste est l'**écart ajusté de l'option** (*option-adjusted spread*, **OAS**).
 
 ### Découper autrement
 
-- **CMO** (*collateralized mortgage obligation*) : des tranches servies **l'une après l'autre**. La première reçoit tout le capital, puis la deuxième… La première craint la contraction, la dernière l'extension.
-- **PAC** (*planned amortization class*) : une tranche au calendrier protégé. Une tranche **support** absorbe les surprises à sa place.
-- **IO** et **PO** : l'une reçoit seulement les **intérêts** (*interest-only*), l'autre seulement le **capital** (*principal-only*).
+Une assureuse veut récupérer son argent dans vingt ans, un trésorier dans deux. Un *pass-through* ne convient ni à l'une ni à l'autre. On redécoupe donc le même panier.
+
+**L'un après l'autre.** Un panier de 100 est partagé en deux tranches, A (40) et B (60). Ce mois-ci, les emprunteurs remboursent 5 de capital. Tout va à A ; B ne reçoit que ses intérêts. Quand A est entièrement remboursée, B commence. Le trésorier achète A, l'assureuse B. C'est un **CMO** (*collateralized mortgage obligation*). La première tranche craint la contraction, la dernière l'extension.
+
+**Le protégé et son garde du corps.** Une tranche **PAC** (*planned amortization class*) a un calendrier : 1 par mois. S'il arrive 3, la tranche **support** absorbe les 2 de trop. S'il n'arrive que 1, la PAC est servie, et le support attend.
+
+**D'un côté les intérêts, de l'autre le capital.** L'**IO** (*interest-only*) reçoit seulement les intérêts de tous les prêts, le **PO** (*principal-only*) seulement le capital.
 
 ::: question
 Que devient l'IO quand les taux baissent ?

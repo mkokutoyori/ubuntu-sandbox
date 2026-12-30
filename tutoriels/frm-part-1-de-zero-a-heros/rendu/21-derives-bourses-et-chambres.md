@@ -4,6 +4,13 @@ Un **produit dérivé** (*derivative*) est un contrat dont la valeur dépend d'a
 
 ### Les quatre grandes familles
 
+Verrières aura besoin de cuivre dans six mois, et craint que son prix ne monte.
+
+- Elle signe avec son fournisseur : « j'achète à 80, dans six mois ». C'est un ***forward***.
+- Elle fait la même chose en bourse, avec un contrat identique pour tout le monde : ce sont des **futures**.
+- Elle paie 3 pour pouvoir acheter à 80, **si elle le veut** : c'est une **option**.
+- Elle achète du cuivre chaque mois pendant cinq ans. Elle convient avec une banque de payer chaque mois 80, et de recevoir chaque mois le prix du marché : c'est un **swap**.
+
 | Contrat | Ce qu'on signe | Obligation ? |
 |---------|----------------|--------------|
 | ***forward*** | acheter ou vendre plus tard, à un prix fixé aujourd'hui, de gré à gré | les **deux** |
@@ -66,8 +73,9 @@ Il est **concentré**. Les CCP réduisent le risque de contrepartie et rendent l
 
 Pour les contrats de gré à gré non compensés, les deux parties se protègent par un **contrat-cadre ISDA** et son annexe de garanties (*credit support annex*, **CSA**) : compensation bilatérale, échange quotidien de garanties. Depuis la crise, les grands acteurs doivent s'échanger une marge **de variation** et une marge **initiale**, même sans chambre.
 
-- **Marge de variation** (*variation margin*) : elle règle la variation de valeur d'**hier**.
-- **Marge initiale** : elle couvre ce qui pourrait se passer **pendant** que l'on remplace le défaillant.
+Pourquoi deux marges ? Tamarin et une autre banque ont signé un swap. Hier, il a pris 2 millions de valeur en faveur de Tamarin : l'autre banque lui remet 2 millions. C'est la **marge de variation** (*variation margin*), qui règle le passé.
+
+Ce matin, l'autre banque fait faillite. Il faut dix jours à Tamarin pour trouver un remplaçant, et pendant ces dix jours le swap peut encore bouger de 3 millions. Le dépôt prévu pour cela est la **marge initiale**. Elle ne règle rien : elle attend le pire.
 
 ### Trois façons de vivre la même année
 

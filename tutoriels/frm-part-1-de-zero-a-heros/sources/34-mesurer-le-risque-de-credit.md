@@ -13,7 +13,7 @@ Un prêt de 1 million, PD de 2 %, LGD de 60 % : perte attendue de {{= 12000 ; 0}
 
 ### Un portefeuille
 
-Pour *n* prêts identiques, dont les défauts ont une corrélation ρ :
+Mille prêts, est-ce mille fois plus dangereux qu'un seul ? Si les malheurs tombent au hasard, non : une mauvaise année ici, une bonne là, et tout se compense. Mais si les mille emprunteurs travaillent pour la même usine, ils tomberont ensemble. La corrélation ρ des défauts mesure cette différence. Pour *n* prêts identiques :
 
 $$ \sigma_P = \sigma\,\sqrt{n + n(n-1)\,\rho} $$
 
@@ -28,13 +28,17 @@ Une toute petite corrélation multiplie le risque par sept. Et ajouter mille pr�
 
 ### Vasicek : un seul coupable, l'économie
 
-Comment modéliser cette dépendance ? Le modèle **à un facteur** (*one-factor Gaussian copula*, **Vasicek**) imagine que chaque entreprise a une « santé » :
+Pourquoi des entreprises qui ne se connaissent pas font-elles défaut la même année ? Parce qu'elles vivent dans la même économie. Un restaurant peut fermer à cause de son cuisinier : c'est son affaire à lui. Il peut aussi fermer parce qu'une récession vide toutes les tables de la ville.
+
+Le modèle **à un facteur** (*one-factor Gaussian copula*, **Vasicek**) écrit exactement cela. Chaque entreprise a une « santé », faite de deux morceaux :
 
 $$ U_i = \sqrt{\rho}\,F + \sqrt{1-\rho}\,Z_i $$
 
 - *F* : l'état de l'**économie**, commun à tous ;
 - *Z~i~* : la chance **propre** à chacune ;
-- l'entreprise fait défaut si sa santé tombe sous N^−1^(PD).
+- ρ : la part de l'économie dans le mélange. À zéro, chacun vit sa vie ; à 1, tous vivent la même.
+
+L'entreprise fait défaut si sa santé tombe trop bas. Où placer la limite ? Là où elle sera franchie avec la bonne probabilité. Pour une PD de 2 %, la table de la loi normale donne −2,054 : deux cas sur cent tombent en dessous. Cette lecture de la table à l'envers se note N^−1^(PD).
 
 **Sachant** *F*, les défauts sont indépendants : c'est l'indépendance conditionnelle du chapitre 11. Il suffit alors d'imaginer une économie **catastrophique**, celle d'une année sur mille, pour obtenir le **pire taux de défaut** (*worst-case default rate*, WCDR) :
 
@@ -55,9 +59,9 @@ La perte attendue se paie par la marge ; le capital couvre **ce qui dépasse**. 
 
 ### Les autres familles
 
-- **CreditMetrics** : ne compte pas seulement les défauts, mais aussi les **changements de note**, qui font baisser les prix. On simule des transitions corrélées.
-- **Merton** (modèles **structurels**) : les actions d'une entreprise sont un ***call*** sur ses actifs, dont le prix d'exercice est la dette. Si les actifs valent moins que la dette, les actionnaires partent. La **distance au défaut** compte combien d'écarts types nous séparent de ce point.
-- Modèles **à intensité** (*reduced-form*) : le défaut est une surprise qui arrive au rythme λ, déduit des écarts de crédit. À peu près :
+- **« Je n'attends pas le défaut pour perdre. »** Une obligation passe de A à BB : elle est toujours payée, mais ne vaut plus que 91. Le modèle **CreditMetrics** compte aussi ces **changements de note**. Il en simule des milliers, corrélés entre eux.
+- **« Regardez ce que l'entreprise possède. »** Ses actifs valent 100, sa dette 70. S'il restait 60 d'actifs, les actionnaires partiraient en laissant les clés. Leurs actions sont donc un ***call*** sur les actifs, dont le prix d'exercice est la dette. C'est l'idée de **Merton**, à la base des modèles **structurels** (*structural models*). La **distance au défaut** compte combien d'écarts types nous séparent de ce point.
+- **« Je ne sais pas pourquoi elle tombera, mais le marché sait à quel rythme. »** Dans les modèles **à intensité** (*reduced-form models*), le défaut est une surprise qui arrive au rythme λ. On le lit dans l'écart de crédit. Si un prêt rapporte 1,8 % de plus que l'État, et que l'on perd 60 % en cas de défaut, il faut environ 3 défauts pour 100 prêts par an pour manger ce supplément. À peu près :
 
 $$ \lambda \approx \frac{\text{écart de crédit}}{1 - \text{taux de recouvrement}} $$
 
@@ -67,7 +71,7 @@ Ces probabilités tirées des **prix** sont dites **risque-neutre**. Elles sont 
 
 ### Répartir le risque
 
-Combien de capital revient à **chaque** prêt ? La règle d'**Euler** : on mesure de combien le risque total augmente quand on augmente un peu la position, puis on multiplie par sa taille. La somme des contributions redonne exactement le total. On parle de **contribution au risque**, et elle est toujours inférieure ou égale au risque de la position prise seule.
+Un portefeuille réclame 100 de capital. Combien revient à **chaque** prêt ? Les parts doivent faire 100, ni plus ni moins. Voici le raisonnement d'**Euler** : on augmente un prêt de 1 % et l'on regarde de combien monte le risque total. Un prêt qui ressemble à tous les autres le fait monter beaucoup ; un prêt très différent, presque pas. On multiplie cet effet par la taille du prêt, et l'on obtient sa **contribution au risque**. La somme des contributions redonne exactement le total, et chacune est inférieure ou égale au risque du prêt pris seul.
 
 Les limites de ces modèles : les PD changent avec le cycle, la LGD **monte** quand les défauts montent (les garanties ne valent plus rien quand tout le monde vend), et les corrélations se mesurent très mal.
 

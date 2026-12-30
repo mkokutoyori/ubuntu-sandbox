@@ -4,6 +4,16 @@ Inès Varga a punaisé au-dessus de son bureau une liste de noms : *Barings, LTC
 
 Le programme demande de connaître une dizaine de désastres financiers. Pas les dates au jour près : la **leçon** de chacun. Une question d'examen vous racontera l'histoire sans donner le nom, et vous demandera ce qui a cloché.
 
+### Trois mots avant de commencer
+
+Ces histoires emploient des produits que nous étudierons plus tard. Voici ce qu'il faut en savoir aujourd'hui.
+
+**Le contrat à terme de bourse** (*futures*). Vous vous engagez aujourd'hui à acheter du pétrole à 20 dollars dans un mois. Le prix tombe à 19 ? Vous perdez 1 dollar par baril, et la bourse ne vous fait pas crédit : elle réclame ce dollar **le soir même**. C'est l'**appel de marge** (*margin call*). Qui ne paie pas voit sa position fermée d'office.
+
+***Le put***. Il ressemble à une assurance contre la baisse. L'indice est à 100. Vous vendez à quelqu'un le droit de vous le revendre à 90, et vous encaissez 1 tout de suite. Si l'indice reste au-dessus de 90, vous gardez 1. S'il tombe à 60, vous devez l'acheter 90 : vous perdez 30. On gagne donc un peu, presque toujours, et parfois énormément d'argent s'envole. Un tel *put*, dont le prix de 90 est loin sous le cours, est dit « en dehors de la monnaie » (*out of the money*).
+
+**Le levier.** Nous l'avons vu au chapitre 3 : avec 25 d'actifs pour 1 de capital, il suffit de perdre 4 % des actifs pour ne plus rien avoir.
+
 ### Les taux et la durée : les caisses d'épargne américaines
 
 Dans les années 1970 et 1980, les *savings and loans* américaines empruntaient à **court terme** (les dépôts) pour prêter à **long terme et à taux fixe** (des maisons, sur trente ans). Tout allait bien, tant que les taux courts restaient bas. Puis ils ont grimpé au-dessus de 10 %. Elles payaient leurs dépôts plus cher que ce que rapportaient leurs prêts. Entre 1986 et 1995, plus d'un millier d'entre elles ont disparu.
@@ -26,7 +36,7 @@ Le pétrole baisse. Les contrats à terme perdent, et ces pertes se paient **tou
 
 ### Le modèle avait tort : LTCM
 
-**Long-Term Capital Management** (1998) comptait deux prix Nobel. Sa stratégie : repérer de minuscules écarts de prix entre des titres presque identiques, et parier qu'ils se refermeraient. Des gains minuscules, donc un **levier** énorme : plus de 25 dollars d'actifs pour 1 dollar de capital (28 à la fin de 1997), sans compter les dérivés.
+**Long-Term Capital Management** (1998) comptait deux prix Nobel. Sa stratégie : repérer de minuscules écarts de prix entre des titres presque identiques, et parier qu'ils se refermeraient. Un exemple : deux obligations du même État, presque jumelles, se vendent 100 et 101. On achète la première, on vend l'autre à découvert, et l'on attend que l'écart de 1 disparaisse. C'est un pari de **convergence** (*convergence trade*). Le gain est minuscule, il faut donc un **levier** énorme : plus de 25 dollars d'actifs pour 1 dollar de capital (28 à la fin de 1997), sans compter les dérivés.
 
 En août 1998, la Russie fait défaut. Partout, les investisseurs fuient vers la sécurité. Les écarts, au lieu de se refermer, s'ouvrent. **Tous**, en même temps, dans tous les pays. LTCM, trop gros, ne peut pas vendre sans faire bouger les prix contre lui. La Réserve fédérale de New York organise un sauvetage : quatorze banques et courtiers apportent environ 3,6 milliards de dollars. L'argent est privé, pas public.
 
@@ -34,7 +44,7 @@ En août 1998, la Russie fait défaut. Partout, les investisseurs fuient vers la
 
 ### Le vendeur de parapluies : Niederhoffer
 
-**Victor Niederhoffer** gérait un fonds réputé. En 1997, déjà affaibli par des paris perdus en Thaïlande, il vend de grandes quantités de *puts* sur l'indice S&P 500, très en dehors de la monnaie. Il encaisse de petites primes. L'indice ne devrait pas perdre 5 % en un jour, n'est-ce pas ?
+**Victor Niederhoffer** gérait un fonds réputé. En 1997, déjà affaibli par des paris perdus en Thaïlande, il vend de grandes quantités de *puts* sur l'indice S&P 500, très en dehors de la monnaie. Il encaisse de petites primes. Chaque *put* est une petite assurance qu'il vend contre un krach. L'indice ne devrait pas perdre 5 % en un jour, n'est-ce pas ?
 
 Le 27 octobre 1997, il en perd presque 7. Le prix des options s'envole, le courtier réclame une marge que le fonds n'a pas, et liquide tout. Le fonds est effacé en une journée. Quelques semaines plus tard, le marché était remonté, et ces *puts* ont expiré sans valeur. Trop tard.
 
@@ -100,18 +110,18 @@ Presque toutes ces histoires contiennent les trois mêmes ingrédients : du **le
 
 L'examen ne vous donnera pas le nom. Il vous donnera ceci :
 
-| Si vous lisez… | Pensez à… |
-|----------------|-----------|
-| *stack-and-roll*, *long-term fixed-price contracts* | Metallgesellschaft |
-| *convergence trades*, *flight to quality* | LTCM |
-| *reverse repos*, *municipal treasurer* | Orange County |
-| *account 88888*, *front and back office* | Barings |
-| *naked out-of-the-money puts*, *margin call after a one-day crash* | Niederhoffer |
-| *VaR model changed*, *synthetic credit portfolio* | London Whale |
-| *fictitious offsetting trades* | Société Générale |
-| *wholesale funding dried up*, *depositors queued* | Northern Rock |
-| *special purpose entities*, *off-balance-sheet debt* | Enron |
-| *emissions*, *defeat device* | Volkswagen |
+| Si vous lisez… | C'est-à-dire… | Pensez à… |
+|----------------|---------------|-----------|
+| *stack-and-roll*, *long-term fixed-price contracts* | couverture courte sans cesse renouvelée, contrats longs à prix fixe | Metallgesellschaft |
+| *convergence trades*, *flight to quality* | parier qu'un écart se referme ; fuite vers les titres les plus sûrs | LTCM |
+| *reverse repos*, *municipal treasurer* | emprunts gagés sur des titres, trésorier d'une collectivité | Orange County |
+| *account 88888*, *front and back office* | un compte secret, un seul homme aux deux postes | Barings |
+| *naked out-of-the-money puts*, *margin call after a one-day crash* | *puts* vendus sans couverture, appel de marge après un krach | Niederhoffer |
+| *VaR model changed*, *synthetic credit portfolio* | modèle modifié, portefeuille de dérivés de crédit | London Whale |
+| *fictitious offsetting trades* | fausses opérations qui semblent compenser les vraies | Société Générale |
+| *wholesale funding dried up*, *depositors queued* | les prêteurs professionnels partent, puis les déposants | Northern Rock |
+| *special purpose entities*, *off-balance-sheet debt* | sociétés-écrans, dettes hors du bilan | Enron |
+| *emissions*, *defeat device* | un logiciel qui triche au test de pollution | Volkswagen |
 
 ::: warning
 Pour Metallgesellschaft, la mauvaise réponse préférée est « elle spéculait sans se couvrir ». Non : elle se couvrait. C'est la **trésorerie** qui a manqué.

@@ -40,7 +40,7 @@ $$ f = (F_0 - K)\,e^{-rT} \qquad \text{(position longue)} $$
 
 ### *Forward* contre futures
 
-Si les taux sont constants, les deux prix sont égaux. Sinon, le règlement quotidien crée un petit écart. Si l'actif monte en même temps que les taux, celui qui détient des futures reçoit ses gains quand ils se placent bien : le futures vaut un peu **plus** que le *forward*. Avec une corrélation négative, c'est l'inverse.
+Si les taux sont constants, les deux prix sont égaux. Sinon, un petit écart apparaît, et voici pourquoi. Avec un futures, le gain du jour tombe le soir même. Supposons que l'actif monte justement les jours où les taux montent. Vos gains arrivent quand l'argent se place bien, et vos pertes quand il s'emprunte à bon marché. C'est un avantage, et il se paie : le futures vaut un peu **plus** que le *forward*. Avec une corrélation négative, c'est l'inverse.
 
 ### Les changes
 
@@ -58,7 +58,11 @@ La devise au taux **le plus élevé** est à terme **moins chère**. Sinon, il s
 
 Les professionnels cotent souvent le terme en **points**, à ajouter au comptant : 1,1214 − 1,1000 = 214 points.
 
-La parité **non couverte** (*uncovered*) va plus loin : elle suppose que le comptant futur **sera** en moyenne ce prix à terme. Celle-là n'est pas un arbitrage ; elle se vérifie mal. Quant à la **parité de pouvoir d'achat** (*purchasing power parity*), elle relie les changes à long terme aux écarts d'**inflation** : la monnaie du pays le plus inflationniste se déprécie. Enfin, taux **nominal** et taux **réel** sont liés par (1 + nominal) = (1 + réel)(1 + inflation).
+Deux autres « parités » circulent, et elles n'ont pas la même force.
+
+**La parité non couverte** (*uncovered interest rate parity*) va plus loin : elle suppose que, dans un an, le cours **sera** en moyenne ce prix à terme. Ici, personne ne peut gagner sans risque si c'est faux. Ce n'est donc qu'une hypothèse, et elle se vérifie mal.
+
+**La parité de pouvoir d'achat** (*purchasing power parity*) part d'un panier de courses. Il coûte 100 euros en France et 110 dollars aux États-Unis : un euro devrait valoir environ 1,10 dollar. L'an prochain, l'inflation américaine porte le panier à 121 dollars, et rien ne bouge en France : l'euro devrait valoir 1,21. À long terme, la monnaie du pays le plus inflationniste se déprécie.
 
 ### Trois risques de change
 

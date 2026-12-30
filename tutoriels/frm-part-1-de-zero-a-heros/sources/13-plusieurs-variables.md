@@ -24,7 +24,7 @@ X et Y sont **indépendants** seulement si **chaque** case est le produit de ses
 
 $$ \text{Cov}(X,Y) = E(XY) - E(X)E(Y) \qquad \rho = \frac{\text{Cov}(X,Y)}{\sigma_X\,\sigma_Y} $$
 
-La **covariance** dit si les deux variables bougent dans le même sens. Son défaut : son unité est incompréhensible. La **corrélation** la ramène entre −1 et +1.
+Ce sont les deux mesures du chapitre 6, avec le glacier et la vendeuse de parapluies. La première formule donne exactement le même résultat que « la moyenne des produits des écarts », en moins de calculs : on fait la moyenne des produits, E(XY), puis on retire le produit des moyennes. Le glacier et sa voisine : E(XY) = (20 × (−4) + (−4) × 20) ÷ 2 = −80, moins 8 × 8 = 64, soit **−144**. Le même nombre.
 
 Pour une somme pondérée :
 
@@ -92,8 +92,8 @@ Vous venez de faire une régression sans le savoir. Le mot viendra au chapitre 1
 
 La covariance décrit les jours ordinaires. Pour les extrêmes, il existe des moments **croisés** d'ordre supérieur :
 
-- la **coasymétrie** (*coskewness*) : quand l'un est très agité, l'autre a-t-il tendance à baisser ?
-- la **cokurtosis** : ont-ils leurs journées folles **le même jour** ?
+- **Quand le marché s'affole, mon fonds a-t-il tendance à baisser ?** Un fonds peut monter et descendre tranquillement les jours calmes, et perdre à chaque grande secousse. C'est ce que voit la **coasymétrie** (*coskewness*).
+- **Les journées folles tombent-elles en même temps ?** Deux actions peuvent faire chacune un saut de 8 % par an. Le même jour, c'est un désastre pour qui possède les deux ; à six mois d'écart, c'est supportable. C'est ce que voit la **cokurtosis** (*cokurtosis*).
 
 Deux actifs peuvent avoir une corrélation modeste et s'effondrer ensemble. Demandez à LTCM.
 
