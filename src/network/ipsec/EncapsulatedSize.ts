@@ -40,6 +40,12 @@ function outerBytes(encapsulation: Encapsulation): number {
   return IPV4_HEADER + (encapsulation.natT && encapsulation.hasESP ? UDP_HEADER : 0) + authentication;
 }
 
+export function encapsulationOverhead(encapsulation: Encapsulation): { readonly headers: number; readonly largest: number } {
+  const { iv, block } = cipherShape(encapsulation.keys.espEncAlgorithm);
+  const outer = outerBytes(encapsulation);
+  return { headers: outer + ESP_HEADER + iv, largest: outer + espFixedBytes(encapsulation.keys) + block + ESP_TRAILER };
+}
+
 export function encapsulatedLength(innerLength: number, encapsulation: Encapsulation): number {
   const carried = encapsulation.transport ? innerLength - IPV4_HEADER : innerLength;
   if (!encapsulation.hasESP) return outerBytes(encapsulation) + carried;

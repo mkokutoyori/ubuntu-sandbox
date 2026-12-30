@@ -1,6 +1,6 @@
 ## Actualiser l'avenir
 
-Une action vaut la somme de ce qu'elle rapportera, ramenée à aujourd'hui. Vous connaissez déjà les formules (chapitre 6). Il reste à décider **quoi** actualiser, à **quel taux**, et jusqu'à **quand**.
+Une action vaut la somme de ce qu'elle rapportera, ramenée à aujourd'hui. Vous connaissez déjà les formules (chapitre 5). Il reste à décider **quoi** actualiser, à **quel taux**, et jusqu'à **quand**.
 
 ### Quatre flux possibles
 

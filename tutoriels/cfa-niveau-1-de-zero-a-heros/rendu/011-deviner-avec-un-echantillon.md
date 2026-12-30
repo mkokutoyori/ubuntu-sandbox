@@ -1,34 +1,46 @@
-## Deviner le tout avec un morceau
+## Estimer à partir d'un échantillon
 
-Vous voulez connaître le rendement moyen de 4 000 fonds. Les interroger tous prendrait des mois. Vous en tirez 36. Que peut-on dire des 4 000 à partir de 36 ? Beaucoup, à condition de dire aussi **de combien on peut se tromper**.
+Il existe 4 000 fonds d'actions sur le marché, et vous voulez connaître leur rendement moyen. Les examiner tous prendrait des mois. Vous en choisissez 36 et vous trouvez 7 %. Que pouvez-vous dire des 4 000 ? Certainement pas « leur moyenne est exactement 7 % » : avec 36 autres fonds, vous auriez trouvé 6,2 ou 8,1. Mais vous n'êtes pas non plus dans le noir complet.
 
-### Bien tirer son échantillon
+La question de ce chapitre est donc : **de combien peut-on se tromper** quand on juge un ensemble d'après un morceau ? On appelle **population** l'ensemble complet (les 4 000 fonds) et **échantillon** le morceau étudié (les 36). Il faut d'abord choisir ce morceau correctement, puis mesurer l'erreur possible.
 
-- **Aléatoire simple** (*simple random*) : chaque fonds a la même chance.
-- **Stratifié** (*stratified random*) : on fait des groupes homogènes (petits, moyens, gros), puis on tire dans chacun, en proportion. Plus précis à taille égale. Les fonds qui copient un indice obligataire de 10 000 titres font exactement cela.
-- **En grappes** (*cluster*) : on tire des groupes entiers (cinq villes), puis on interroge tout le monde ou une partie dans ces groupes. Moins cher, moins précis.
-- **De convenance** (*convenience*) : ceux que l'on a sous la main.
-- **De jugement** (*judgmental*) : ceux que l'expert choisit.
+### Choisir l'échantillon
 
-Les trois premières méthodes sont **probabilistes** : on peut calculer l'erreur. Pas les deux dernières.
+Une cuillère de soupe suffit pour savoir si toute la marmite est salée, à condition d'avoir remué. Tout l'art de l'échantillonnage consiste à remuer. Il y a trois bonnes façons de le faire.
+
+La plus simple est le tirage **aléatoire simple** (*simple random*) : on met les 4 000 noms dans un chapeau et on en tire 36. Chaque fonds a la même chance d'être choisi.
+
+Mais le hasard peut mal faire les choses : on pourrait tomber sur 30 petits fonds et 6 gros. Si l'on sait que la taille compte, on sépare d'abord les fonds en groupes (petits, moyens, gros), puis on tire dans **chaque** groupe, en respectant leur importance. C'est le tirage **stratifié** (*stratified random*). Il est plus précis pour le même nombre de fonds. Un gérant qui veut recopier un indice de 10 000 obligations en achetant seulement 500 d'entre elles procède ainsi.
+
+Enfin, si les fonds sont dispersés dans cent villes et qu'il faut se déplacer, on tire au hasard cinq villes et l'on étudie les fonds qui s'y trouvent. C'est le tirage **en grappes** (*cluster*). Il coûte moins cher, mais il est moins précis, car les fonds d'une même ville peuvent se ressembler.
+
+::: question
+Quelle est la différence entre stratifié et en grappes ? Dans les deux cas, on fait des groupes.
+:::
+
+En stratifié, on prend **quelques membres de tous les groupes**. En grappes, on prend **quelques groupes** et l'on ignore complètement les autres.
+
+Ces trois méthodes reposent sur le hasard, ce qui permettra de calculer l'erreur. Deux autres n'en dépendent pas : prendre ceux que l'on a sous la main (échantillon de **convenance**, *convenience*) ou laisser un expert choisir (échantillon de **jugement**, *judgmental*). Elles sont rapides, mais on ne peut pas savoir de combien elles se trompent.
+
+### Quand la liste elle-même est fausse
+
+On peut tirer parfaitement au hasard dans une mauvaise liste. Trois défauts reviennent sans cesse en finance.
+
+Le premier : votre liste contient les fonds qui existent **aujourd'hui**. Mais les fonds qui ont fait de très mauvais résultats ont fermé, et ils n'y sont plus. Vous n'étudiez que les survivants, et leur moyenne est trop belle. C'est le **biais du survivant** (*survivorship bias*).
+
+Le deuxième : pour tester une stratégie sur le passé, vous l'imaginez achetant une action le 1ᵉʳ janvier parce que le bénéfice de l'année précédente était excellent. Or ce bénéfice n'a été publié qu'en mars. En janvier, personne ne le connaissait. C'est le biais d'**anticipation** (*look-ahead bias*).
+
+Le troisième : vous essayez 200 stratégies et vous présentez la meilleure. Avec autant d'essais, il est normal que quelques-unes aient eu de bons résultats par pur hasard. C'est la **fouille de données** (*data snooping*).
 
 ::: warning
-Le tirage peut être parfait et la liste fausse. Trois biais à reconnaître :
-
-- le **biais du survivant** (*survivorship bias*) : la liste ne contient que les fonds encore vivants. Les ratés ont disparu, la moyenne est trop belle ;
-- l'**anticipation** (*look-ahead bias*) : on utilise une donnée qui n'était pas encore publiée à la date étudiée ;
-- la **fouille de données** (*data snooping*) : on essaie 200 stratégies, on ne montre que la meilleure. Au seuil de 5 %, dix d'entre elles « marchent » par hasard.
+Aucun calcul ne répare ces trois défauts. Avant d'admirer un résultat, demandez : qui manque dans cette liste ? savait-on cela à l'époque ? combien d'idées ont été essayées ?
 :::
 
-### Le théorème central limite
+### Un résultat étonnant : le théorème central limite
 
-Voici le résultat le plus utile des statistiques.
+L'échantillon est bien tiré. Combien sa moyenne peut-elle s'éloigner de la vraie ?
 
-::: remember
-**Théorème central limite** (*central limit theorem*) : prenez une population de n'importe quelle forme, de moyenne μ et de variance σ² finie. La **moyenne** d'un échantillon de taille n assez grande (n ≥ 30 en pratique) suit à peu près une loi **normale**, de moyenne μ et de variance σ²/n.
-:::
-
-De n'importe quelle forme. C'est presque de la magie ; vérifions-la avec un dé truqué, très asymétrique.
+Faisons une expérience. Prenons un dé truqué dont cinq faces portent un 1 et la sixième un 10. Sa moyenne est (5 × 1 + 10) ÷ 6 = 2,5. Les résultats possibles, 1 ou 10, ne ressemblent pas du tout à une cloche. Lançons ce dé 36 fois et notons la **moyenne** des 36 lancers. Puis recommençons 5 000 fois, et regardons comment ces 5 000 moyennes se répartissent.
 
 ```python
 import random
@@ -45,57 +57,70 @@ print("centre :", round(m, 2), "| écart type :", round(s, 2), "| à moins de 1,
 centre : 2.51 | écart type : 0.57 | à moins de 1,96 s : 0.9562
 ```
 
-Près de 95 % à moins de 1,96 écart type : la cloche est là, sortie d'un dé qui n'a rien d'une cloche.
+Les moyennes se regroupent autour de 2,5, la vraie valeur. Et environ 95 % d'entre elles se trouvent à moins de 1,96 écart type : c'est la signature de la loi normale, vue au chapitre précédent. Le dé n'a rien d'une cloche, mais la moyenne de 36 lancers en suit une.
+
+Ce n'est pas une coïncidence. C'est le **théorème central limite** (*central limit theorem*).
+
+::: remember
+Quelle que soit la forme de la population, pourvu que sa variance soit finie, la **moyenne** d'un échantillon assez grand suit à peu près une loi **normale**, centrée sur la vraie moyenne. En pratique, 30 observations suffisent en général.
+:::
+
+C'est une excellente nouvelle. Nous ne savons presque jamais comment une population est répartie. Grâce à ce théorème, nous pouvons quand même utiliser la loi normale pour raisonner sur sa moyenne.
 
 ### L'erreur standard
 
-L'écart type de la moyenne d'échantillon s'appelle l'**erreur standard** (*standard error*) :
+Il reste à connaître la largeur de cette cloche. Deux choses l'influencent. Si les fonds sont très différents les uns des autres, la moyenne de 36 d'entre eux variera beaucoup selon le tirage. Et plus on prend de fonds, plus les hasards se compensent. La formule combine les deux :
 
-$$ \sigma_{\bar X} = \frac{\sigma}{\sqrt n} \qquad\text{ou, si } \sigma \text{ est inconnu,}\qquad s_{\bar X} = \frac{s}{\sqrt n} $$
+$$ s_{\bar X} = \frac{s}{\sqrt n} $$
 
-Vos 36 fonds rapportent 7 % en moyenne, avec un écart type de 12 %. Erreur standard : 12 ÷ 6 = **2 %**.
+s est l'écart type mesuré dans l'échantillon, n sa taille, et s~X̄~ l'écart type **de la moyenne**. On l'appelle l'**erreur standard** (*standard error*).
 
-- 12 % : la dispersion **des fonds** entre eux ;
-- 2 % : l'incertitude sur **la moyenne**.
+Vos 36 fonds ont un rendement moyen de 7 % et un écart type de 12 %. L'erreur standard est 12 ÷ √36 = 12 ÷ 6 = **2 %**. Si vous recommenciez avec 36 autres fonds, la moyenne changerait typiquement d'environ 2 points.
 
 ::: error
-Confondre les deux. Ajouter des données ne réduit pas la dispersion des fonds. Cela réduit seulement votre ignorance de leur moyenne. Et la racine est cruelle : pour diviser l'erreur par 2, il faut **4 fois** plus de données.
+Confondre les 12 % et les 2 %. Les 12 % disent à quel point les fonds diffèrent **entre eux**. Les 2 % disent à quel point **la moyenne** est incertaine. Étudier plus de fonds réduit le second nombre. Le premier ne change pas : les fonds restent aussi différents qu'avant.
 :::
+
+La racine carrée a une conséquence pratique. Pour diviser l'erreur par 2, il ne suffit pas de doubler l'échantillon : il en faut **quatre fois** plus. La précision coûte de plus en plus cher.
 
 ### L'intervalle de confiance
 
-On ne donne pas un point, mais une fourchette (*confidence interval*) :
+Au lieu d'annoncer « 7 % », il est plus honnête de donner une fourchette. Nous savons que, dans 95 % des cas, la moyenne d'un échantillon tombe à moins de 1,96 erreur standard de la vraie valeur. Dans l'autre sens, la vraie valeur se trouve donc le plus souvent à moins de 1,96 erreur standard de notre moyenne : 7 ± 1,96 × 2, soit de **3,08 %** à **10,92 %**. C'est un **intervalle de confiance** (*confidence interval*) à 95 %.
 
 $$ \bar X \pm (\text{facteur}) \times \frac{s}{\sqrt n} $$
 
-À 95 %, avec une loi normale : 7 ± 1,96 × 2, soit de **3,08 %** à **10,92 %**.
+Le facteur dépend de la confiance voulue : 1,65 pour 90 %, 1,96 pour 95 %, 2,58 pour 99 %. Plus on veut être sûr, plus la fourchette est large. On peut être certain à 100 % en annonçant « entre moins l'infini et plus l'infini », mais cela n'apprend rien à personne.
 
-Plus on veut être sûr, plus l'intervalle s'élargit. « Je suis certain à 100 % que le rendement est entre −100 % et +∞ » est vrai, et inutile.
+::: question
+Ai-je le droit de dire : « il y a 95 % de chances que la vraie moyenne soit entre 3,08 et 10,92 » ?
+:::
 
-**Normale ou Student ?** Si l'on connaît le vrai σ, z. Si on l'estime avec s, ce qui est presque toujours le cas, **t** avec n − 1 degrés de liberté. Avec un grand échantillon, les deux se confondent.
+On l'entend souvent, mais ce n'est pas tout à fait exact. La vraie moyenne est un nombre fixe, que nous ignorons. C'est l'intervalle qui change d'un échantillon à l'autre. La formulation correcte est : « si je refaisais ce travail un grand nombre de fois, 95 % des intervalles obtenus contiendraient la vraie moyenne ».
 
-Avec 16 fonds seulement, 15 degrés de liberté, le facteur passe de 1,96 à **2,131** : 7 ± 2,131 × 12 ÷ 4, soit de 0,61 % à 13,39 %. On ne peut même plus exclure une moyenne presque nulle.
+### Quand on a peu de données : la loi de Student
 
-| Population | σ | n petit | n ≥ 30 |
+Il y a un point que nous avons passé sous silence. La formule utilise s, l'écart type de l'échantillon, faute de connaître celui de la population. Quand l'échantillon est petit, s peut être assez faux lui-même. Il faut donc élargir la fourchette par prudence.
+
+C'est le rôle de la loi **t de Student**, présentée au chapitre 10. On remplace 1,96 par un facteur un peu plus grand, lu dans la table avec n − 1 degrés de liberté.
+
+Avec 16 fonds, on a 15 degrés de liberté et le facteur est **2,131**. L'erreur standard est maintenant 12 ÷ √16 = 3 %. L'intervalle devient 7 ± 2,131 × 3, soit de 0,61 % à 13,39 %. Il est si large que l'on ne peut presque rien conclure, et c'est une information en soi.
+
+Quel facteur choisir ? Le raisonnement est le suivant. Si le véritable écart type σ est connu, on prend le facteur de la loi normale, z. S'il est estimé, ce qui est presque toujours le cas, on prend t. Avec un grand échantillon, les deux sont si proches que z est accepté. Enfin, si l'échantillon est petit **et** que la population n'est pas normale, aucune des deux méthodes n'est valable, puisque le théorème central limite ne joue pas encore.
+
+| Population | Écart type σ | Petit échantillon | n ≥ 30 |
 |------------|---|:---:|:---:|
 | normale | connu | z | z |
 | normale | inconnu | t | t (z acceptable) |
-| non normale | connu | rien | z |
-| non normale | inconnu | rien | t (z acceptable) |
+| non normale | connu | aucune méthode | z |
+| non normale | inconnu | aucune méthode | t (z acceptable) |
 
-::: question
-« Il y a 95 % de chances que la vraie moyenne soit dans mon intervalle. » C'est correct ?
-:::
+### Quand il n'y a pas de formule : retirer dans l'échantillon
 
-Presque. La vraie moyenne ne bouge pas ; c'est l'intervalle qui change à chaque tirage. La phrase rigoureuse : « si je refaisais ce travail de nombreuses fois, 95 % de mes intervalles contiendraient la vraie moyenne ».
+L'erreur standard d'une moyenne a une formule. Mais celle d'une **médiane** ? Il n'y en a pas de simple. On peut alors laisser l'ordinateur faire l'expérience.
 
-### Tirer dans l'échantillon lui-même
+L'idée est de traiter l'échantillon comme s'il était la population. On y pioche 36 fonds au hasard, en remettant chaque fonds dans le chapeau après l'avoir tiré, de sorte que certains sortent deux fois et d'autres pas du tout. On calcule la médiane. On recommence 5 000 fois. L'écart type de ces 5 000 médianes donne une bonne idée de l'erreur standard. Cette méthode s'appelle le **bootstrap**, d'une expression anglaise qui évoque le fait de se soulever en tirant sur ses propres bottes.
 
-Et si l'on veut l'erreur standard d'une **médiane** ? Pas de formule simple. L'informaticien a une réponse : la force brute.
-
-Le **bootstrap** : on tire **avec remise** n valeurs dans l'échantillon, on calcule la médiane, on recommence 5 000 fois. L'écart type de ces 5 000 médianes est l'erreur standard cherchée.
-
-Son cousin, le **jackknife** : on retire une observation à la fois, on recalcule, n fois en tout. Pas de hasard, donc toujours le même résultat.
+Une méthode voisine, le **jackknife**, retire une observation à la fois : on calcule la médiane sans le premier fonds, puis sans le deuxième, et ainsi de suite. Il n'y a aucun tirage au hasard, donc on obtient toujours le même résultat.
 
 ### À l'examen
 
@@ -144,11 +169,14 @@ Son cousin, le **jackknife** : on retire une observation à la fois, on recalcul
 **C** : Rien n'indique que l'on utilise des données indisponibles à l'époque.
 :::
 
+Nous savons dire « 7 %, à 4 points près ». Il reste à en tirer une décision. Si un gérant affirme battre le marché, comment savoir si les données lui donnent raison ou s'il a simplement eu de la chance ?
+
 ::: summary
-- Stratifié : un peu de chaque groupe. En grappes : quelques groupes entiers.
-- Biais : survivant, anticipation, fouille de données.
-- **Central limite** : la moyenne d'un grand échantillon est presque normale, quelle que soit la population.
-- **Erreur standard** = s ÷ √n. Quatre fois plus de données, deux fois moins d'erreur.
-- Intervalle : moyenne ± facteur × erreur standard. σ inconnu → **t**, n − 1 degrés.
-- Bootstrap : retirer avec remise. Jackknife : en enlever une à la fois.
+- Stratifié : quelques membres de **tous** les groupes. En grappes : **quelques** groupes seulement.
+- Biais à reconnaître : survivant, anticipation, fouille de données.
+- **Théorème central limite** : la moyenne d'un grand échantillon est à peu près normale, quelle que soit la population.
+- **Erreur standard** = s ÷ √n. Quatre fois plus de données pour deux fois moins d'erreur.
+- Intervalle de confiance : moyenne ± facteur × erreur standard.
+- Écart type estimé : loi **t**, avec n − 1 degrés de liberté.
+- **Bootstrap** : tirages avec remise dans l'échantillon. **Jackknife** : on retire une observation à la fois.
 :::

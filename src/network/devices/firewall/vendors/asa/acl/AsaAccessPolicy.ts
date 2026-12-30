@@ -2,10 +2,10 @@ import { isTimeRangeActive, timeRangeBodyLines, type TimeRange } from '../../../
 import type { ObjectStore } from '../../../model/ObjectStore';
 import type { ScheduleStore } from '../../../model/ScheduleObject';
 import type { AsaAddress } from './AsaAddress';
-import { renderEntry, type AsaAclEntry } from './AsaAccessEntry';
+import { renderEntry, type AsaAclEntry, type AsaExtendedEntry } from './AsaAccessEntry';
 import type { SecurityRule } from '../../../model/SecurityRule';
 import type { TreatedFlow } from '../../../session/FlowTreatment';
-import { AsaAccessLists } from './AsaAccessLists';
+import { AsaAccessLists, renderBinding } from './AsaAccessLists';
 import { AsaObjectCatalog } from './AsaObjectCatalog';
 import { AsaPolicyCompiler, type PolicyCompilerTarget } from './AsaPolicyCompiler';
 
@@ -38,10 +38,20 @@ export class AsaAccessPolicy {
     return this.deps.firstMatch(this.compiler.rulesOfClassList(name, addressesOnly), flow)?.action === 'allow';
   }
 
+  matcherOf(entries: readonly AsaExtendedEntry[]): (flow: TreatedFlow) => boolean {
+    const rules = this.compiler.rulesFor(entries);
+    return (flow) => this.deps.firstMatch(rules, flow)?.action === 'allow';
+  }
+
   entryMatching(name: string, flow: TreatedFlow): string | undefined {
     const rule = this.deps.firstMatch(this.compiler.rulesOfClassList(name, false), flow);
     const entry = rule && this.compiler.entryOf(rule, name);
     return entry === undefined ? undefined : renderEntry(entry).replace(/^extended /, '');
+  }
+
+  linesBehind(ruleId: string | undefined): readonly string[] | undefined {
+    const origin = ruleId === undefined ? undefined : this.compiler.origin(ruleId);
+    return origin === undefined ? undefined : [renderBinding(origin.binding), `access-list ${origin.binding.acl} ${renderEntry(origin.entry)}`];
   }
 
   referentsOf(name: string): readonly string[] {

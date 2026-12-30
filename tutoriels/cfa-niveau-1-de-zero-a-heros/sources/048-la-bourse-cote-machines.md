@@ -64,7 +64,7 @@ Jours pour liquider = position ÷ (ADV × part maximale du volume). Une position
 
 ### Les indices d'actions
 
-Vous savez déjà les pondérer (chapitre 5). Voici leurs familles :
+Vous savez déjà les pondérer (chapitre 6). Voici leurs familles :
 
 - **de marché** (*broad market*) : plus de 90 % de la valeur d'un pays ;
 - **multi-marchés** : développés, émergents, monde ;

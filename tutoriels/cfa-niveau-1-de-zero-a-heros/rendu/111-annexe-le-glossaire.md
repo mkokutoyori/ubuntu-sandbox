@@ -8,14 +8,14 @@ L'examen est en anglais. Chaque ligne renvoie au **premier** chapitre où la not
 |---|---|:---:|---|---|:---:|
 | *ability* | capacité | 90 | *aggressive* | approche agressive | 36 |
 | *absolute advantage* | avantage absolu | 22 | *algorithmic trading* | négoce algorithmique | 16 |
-| *absolute priority* | priorité absolue | 68 | *alternative* | hypothèse alternative | 12 |
+| *absolute priority* | priorité absolue | 68 | *alternative hypothesis* | hypothèse alternative | 12 |
 | *accelerated* | amortissement dégressif | 33 | *alternative data* | données alternatives | 16 |
 | *accounting profit* | bénéfice comptable | 35 | *alternative investments* | investissements alternatifs | 2 |
 | *accrual basis* | comptabilité d'engagement | 26 | *amortised cost* | coût amorti | 29 |
 | *accruals* | ajustements d'engagement | 26 | *anchoring* | ancrage | 91 |
 | *accrued expense* | charge à payer | 26 | *annual general meeting* | assemblée générale | 41 |
-| *accrued interest* | intérêts courus | 61 | *annuity* | annuité | 6 |
-| *active ownership* | engagement actif | 90 | *annuity due* | annuité de début de période | 6 |
+| *accrued interest* | intérêts courus | 61 | *annuity* | annuité | 5 |
+| *active ownership* | engagement actif | 90 | *annuity due* | annuité de début de période | 5 |
 | *activist shareholders* | actionnaires activistes | 41 | *ANOVA* | analyse de la variance | 15 |
 | *add-on rate* | intérêt ajouté | 62 | *antidilutive* | antidilutif | 28 |
 | *adverse* | opinion défavorable | 26 | *appraisal* | expertise | 82 |
@@ -47,7 +47,7 @@ L'examen est en anglais. Chaque ligne renvoie au **premier** chapitre où la not
 | *base currency* | monnaie de base | 23 | *bond equivalent yield* | rendement équivalent obligataire | 62 |
 | *basis risk* | risque de base | 73 | *bond indenture* | contrat d'émission | 58 |
 | *belief perseverance* | persistance des croyances | 91 | *book building* | construction du carnet d'ordres | 48 |
-| *benchmark* | référence | 5 | *book value* | valeur comptable | 50 |
+| *benchmark* | référence | 6 | *book value* | valeur comptable | 50 |
 | *best efforts* | placement au mieux | 48 | *bottom-up* | approche ascendante | 38 |
 
 | Anglais | Français | Ch. | Anglais | Français | Ch. |
@@ -106,7 +106,7 @@ L'examen est en anglais. Chaque ligne renvoie au **premier** chapitre où la not
 | *confidence interval* | intervalle de confiance | 11 | *convexity bias* | biais de convexité | 74 |
 | *conservatism* | conservatisme | 91 | *core-satellite* | cœur-satellites | 90 |
 | *conservative* | approche prudente | 36 | *corporation* | société de capitaux | 40 |
-| *constant growth* | croissance constante (Gordon) | 6 | *cost-based* | prix fondé sur les coûts | 45 |
+| *constant growth* | croissance constante (Gordon) | 5 | *cost-based* | prix fondé sur les coûts | 45 |
 | *constant-yield price trajectory* | trajectoire à rendement constant | 61 | *cost leadership* | domination par les coûts | 55 |
 | *contango* | report | 73 | *cost model* | modèle du coût | 33 |
 | *contingent claim* | droit conditionnel | 72 | *cost of sales* | coût des ventes | 27 |
@@ -138,10 +138,10 @@ L'examen est en anglais. Chaque ligne renvoie au **premier** chapitre où la not
 | *days of inventory on hand* | jours de stock | 32 | *deferred tax* | impôt différé | 35 |
 | *deadweight loss* | perte sèche | 22 | *DeFi* | finance décentralisée | 84 |
 | *deal-by-deal* | commission affaire par affaire | 79 | *defined benefit* | régime à prestations définies | 34 |
-| *dealers* | teneurs de marché | 2 | *defined contribution* | régime à cotisations définies | 34 |
+| *dealer* | teneurs de marché | 2 | *defined contribution* | régime à cotisations définies | 34 |
 | *debt coverage* | couverture de la dette | 31 | *deflation* | déflation | 21 |
 | *debt service coverage ratio* | ratio de couverture du service de la dette | 68 | *degrees of freedom* | degrés de liberté | 10 |
-| *debt-to-equity* | dette sur capitaux propres | 29 | *dependent* | variable expliquée | 15 |
+| *debt-to-equity* | dette sur capitaux propres | 29 | *dependent variable* | variable dépendante, expliquée | 15 |
 | *debt-to-income* | dette sur revenu (DTI) | 70 | *depository receipt* | certificat de dépôt | 47 |
 | *deep learning* | apprentissage profond | 16 | *depreciation* | amortissement | 27 |
 | *defeasance* | mise à l'abri de la dette | 70 | *derivatives* | produits dérivés | 2 |
@@ -160,18 +160,18 @@ L'examen est en anglais. Chaque ligne renvoie au **premier** chapitre où la not
 | *discount* | décote | 61 | *downside deviation* | semi-déviation cible | 8 |
 | *discount margin* | marge requise | 62 | *drags* | freins à la liquidité | 42 |
 | *discounted cash flow* | actualisation des flux | 50 | *drawdown* | appel de fonds | 79 |
-| *discounting* | actualisation | 6 | *dry powder* | capital engagé non investi | 79 |
+| *discounting* | actualisation | 5 | *dry powder* | capital engagé non investi | 79 |
 | *disposition effect* | effet de disposition | 91 | *dual-class* | actions à droits de vote inégaux | 47 |
 
 | Anglais | Français | Ch. | Anglais | Français | Ch. |
 |---|---|:---:|---|---|:---:|
-| *dummy* | variable indicatrice | 15 | | | |
+| *dummy variable* | variable indicatrice | 15 | | | |
 
 ### E à F
 
 | Anglais | Français | Ch. | Anglais | Français | Ch. |
 |---|---|:---:|---|---|:---:|
-| *early stage* | premier stade | 81 | *equity* | capitaux propres, actions | 26 |
+| *early stage* | premier stade | 81 | *equity* | capitaux propres, actions | 2 |
 | *earnings management* | pilotage des résultats | 36 | *equity hedge* | stratégies sur actions | 84 |
 | *earnings quality* | qualité des résultats | 36 | *equity risk premium* | prime de risque des actions | 56 |
 | *earnings yield* | rendement bénéficiaire | 49 | *equity swap* | swap d'actions | 75 |
@@ -184,14 +184,14 @@ L'examen est en anglais. Chaque ligne renvoie au **premier** chapitre où la not
 | *endowment* | dotation (et biais de dotation) | 89 | *excess spread* | excédent de marge | 69 |
 | *enterprise risk management* | gestion globale des risques | 92 | *exchange* | bourse | 48 |
 | *enterprise value* | valeur d'entreprise | 50 | *exchange rate targeting* | ciblage du taux de change | 21 |
-| *equal weighting* | pondération égale | 5 | *exchange-traded* | négocié en bourse | 72 |
+| *equal weighting* | pondération égale | 6 | *exchange-traded* | négocié en bourse | 72 |
 
 | Anglais | Français | Ch. | Anglais | Français | Ch. |
 |---|---|:---:|---|---|:---:|
 | *execution* | exécution | 89 | *feedback* | suivi et correction | 89 |
 | *exercise value* | valeur d'exercice | 76 | *fiduciary call* | call fiduciaire | 77 |
 | *exogenous* | risque exogène | 22 | *finance lease* | location-financement | 34 |
-| *expected* | attendu | 4 | *financial leverage* | levier financier | 29 |
+| *expected return* | rendement espéré | 4 | *financial leverage* | levier financier | 29 |
 | *expected shortfall* | VaR conditionnelle | 92 | *firewall* | cloison, muraille de Chine | 97 |
 | *expected value* | espérance | 9 | *first in, first out* | premier entré, premier sorti (FIFO) | 32 |
 | *expiration* | échéance | 72 | *first lien* | garantie de premier rang | 68 |
@@ -209,13 +209,13 @@ L'examen est en anglais. Chaque ligne renvoie au **premier** chapitre où la not
 | *floater* | obligation à taux variable | 70 | *forward rate agreement* | contrat sur taux futur (FRA) | 74 |
 | *floating* | taux variable | 58 | *foundation* | fondation | 89 |
 | *floating-rate note* | obligation à taux variable | 59 | *framing* | cadrage | 91 |
-| *focus* | stratégie de niche | 55 | *free float* | flottant | 5 |
+| *focus* | stratégie de niche | 55 | *free float* | flottant | 6 |
 | *footnotes* | notes annexes | 26 | *free trade area* | zone de libre-échange | 22 |
 | *forecasted fundamentals* | fondamentaux prévus | 52 | *front-running* | passer avant l'ordre d'un client | 101 |
 | *foreign* | obligation étrangère | 59 | *full price* | prix plein | 61 |
 | *foreign exchange* | marché des changes | 23 | *fully amortizing* | entièrement amortissable | 59 |
 | *forward* | contrat à terme de gré à gré | 23 | *fund investing* | investissement par un fonds | 79 |
-| *forward commitment* | engagement ferme | 72 | *fundamental weighting* | pondération fondamentale | 5 |
+| *forward commitment* | engagement ferme | 72 | *fundamental weighting* | pondération fondamentale | 6 |
 | *forward discount* | décote à terme | 24 | *funds* | fonds | 2 |
 | *forward premium* | prime à terme | 24 | *FX swap* | swap de change | 23 |
 
@@ -241,7 +241,7 @@ L'examen est en anglais. Chaque ligne renvoie au **premier** chapitre où la not
 | Anglais | Français | Ch. | Anglais | Français | Ch. |
 |---|---|:---:|---|---|:---:|
 | *hurdle rate* | seuil de rendement | 79 | *independently floating* | flottement libre | 23 |
-| *hypothesis test* | test d'hypothèse | 12 | *index* | indice | 5 |
+| *hypothesis test* | test d'hypothèse | 12 | *index* | indice | 6 |
 | *idiosyncratic risk* | risque spécifique | 56 | *index-linked* | indexé | 59 |
 | *if-converted method* | méthode de la conversion supposée | 28 | *indicator* | variable indicatrice | 15 |
 | *illusion of control* | illusion de contrôle | 91 | *indifference curve* | courbe d'indifférence | 86 |
@@ -253,7 +253,7 @@ L'examen est en anglais. Chaque ligne renvoie au **premier** chapitre où la not
 | *incentive fee* | commission de performance | 79 | *intangibles* | immobilisations incorporelles | 29 |
 | *income tax expense* | charge d'impôt | 35 | *intercept* | ordonnée à l'origine | 15 |
 | *income yield* | rendement du revenu | 4 | *interest coverage* | couverture des intérêts | 37 |
-| *independent* | variable explicative | 15 | *interest-only* | tranche d'intérêts (IO) | 70 |
+| *independent variable* | variable indépendante, explicative | 15 | *interest-only* | tranche d'intérêts (IO) | 70 |
 
 | Anglais | Français | Ch. | Anglais | Français | Ch. |
 |---|---|:---:|---|---|:---:|
@@ -297,7 +297,7 @@ L'examen est en anglais. Chaque ligne renvoie au **premier** chapitre où la not
 | Anglais | Français | Ch. | Anglais | Français | Ch. |
 |---|---|:---:|---|---|:---:|
 | *Macaulay duration* | duration de Macaulay | 64 | *market impact* | effet d'un ordre sur le prix | 2 |
-| *machine learning* | apprentissage automatique | 16 | *market makers* | teneurs de marché | 2 |
+| *machine learning* | apprentissage automatique | 16 | *market maker* | teneurs de marché | 2 |
 | *maintenance margin* | marge de maintien | 48 | *market model* | modèle de marché | 56 |
 | *managed float* | flottement géré | 23 | *market order* | ordre au marché | 2 |
 | *management commentary* | commentaire de la direction | 26 | *market portfolio* | portefeuille de marché | 87 |
@@ -308,7 +308,7 @@ L'examen est en anglais. Chaque ligne renvoie au **premier** chapitre où la not
 | *marginal cost* | coût marginal | 18 | *matching* | rattachement des charges aux produits | 27 |
 | *marginal revenue* | revenu marginal | 18 | *material* | important, significatif | 40 |
 | *mark-to-market* | réévaluation au prix de marché | 74 | *mean* | moyenne | 8 |
-| *market-capitalization weighting* | pondération par la capitalisation | 5 | *mean absolute deviation* | écart absolu moyen | 8 |
+| *market-capitalization weighting* | pondération par la capitalisation | 6 | *mean absolute deviation* | écart absolu moyen | 8 |
 | *market efficiency* | efficience des marchés | 2 | *median* | médiane | 8 |
 
 | Anglais | Français | Ch. | Anglais | Français | Ch. |
@@ -325,7 +325,7 @@ L'examen est en anglais. Chaque ligne renvoie au **premier** chapitre où la not
 | *money duration* | duration en monnaie | 65 | *negative covenants* | clauses négatives | 58 |
 | *money market* | marché monétaire | 2 | *negative screening* | exclusion | 90 |
 | *money multiplier* | multiplicateur monétaire | 21 | *net asset value* | valeur liquidative | 89 |
-| *money-weighted rate of return* | rendement pondéré par l'argent | 5 | *net income* | résultat net | 27 |
+| *money-weighted rate of return* | rendement pondéré par l'argent | 6 | *net income* | résultat net | 27 |
 | *monopolistic competition* | concurrence monopolistique | 18 | *net investment hedge* | couverture d'investissement net | 73 |
 
 | Anglais | Français | Ch. | Anglais | Français | Ch. |
@@ -338,7 +338,7 @@ L'examen est en anglais. Chaque ligne renvoie au **premier** chapitre où la not
 | *no-arbitrage condition* | absence d'arbitrage | 7 | *notice period* | préavis | 80 |
 | *no-load* | sans droits d'entrée | 89 | *notional* | notionnel | 72 |
 | *nominating* | comité des nominations | 41 | *nowcasting* | estimation en temps réel | 19 |
-| *non-controlling interests* | intérêts minoritaires | 29 | *null* | hypothèse nulle | 12 |
+| *non-controlling interests* | intérêts minoritaires | 29 | *null hypothesis* | hypothèse nulle | 12 |
 | *non-diversifiable* | non diversifiable | 87 | | | |
 
 ### O
@@ -367,7 +367,7 @@ L'examen est en anglais. Chaque ligne renvoie au **premier** chapitre où la not
 | *pari passu* | au prorata, à rang égal | 68 | *periodicity* | périodicité | 62 |
 | *partial duration* | duration partielle | 66 | *permissioned* | registre avec permission | 84 |
 | *participating* | action de préférence participative | 47 | *permissionless* | registre sans permission | 84 |
-| *payables* | dettes fournisseurs | 29 | *perpetuity* | rente perpétuelle | 6 |
+| *payables* | dettes fournisseurs | 29 | *perpetuity* | rente perpétuelle | 5 |
 | *payables turnover* | rotation des fournisseurs | 37 | *physical delivery* | livraison | 72 |
 | *payment-in-kind* | paiement en nature | 59 | *planned amortization class* | tranche à remboursement planifié (PAC) | 70 |
 | *payoff* | valeur à l'échéance | 72 | *planning* | planification | 89 |
@@ -378,16 +378,16 @@ L'examen est en anglais. Chaque ligne renvoie au **premier** chapitre où la not
 | Anglais | Français | Ch. | Anglais | Français | Ch. |
 |---|---|:---:|---|---|:---:|
 | *posterior probability* | probabilité a posteriori | 9 | *price return* | rendement en prix | 49 |
-| *PP&E* | immobilisations corporelles | 29 | *price return index* | indice de prix | 5 |
+| *PP&E* | immobilisations corporelles | 29 | *price return index* | indice de prix | 6 |
 | *pre-seed* | capital de pré-amorçage | 81 | *price value of a basis point* | valeur d'un point de base | 65 |
-| *preclearance* | autorisation préalable | 101 | *price weighting* | pondération par les prix | 5 |
+| *preclearance* | autorisation préalable | 101 | *price weighting* | pondération par les prix | 6 |
 | *prediction interval* | intervalle de prévision | 15 | *pricing power* | pouvoir de fixation des prix | 55 |
 | *preference share* | action de préférence | 47 | *primary market* | marché primaire | 2 |
 | *preferred return* | rendement prioritaire | 79 | *primary sources* | sources primaires | 42 |
 | *premium* | prime | 61 | *principal* | capital, montant prêté | 41 |
 | *prepaid expense* | charge constatée d'avance | 26 | *principal-only* | tranche de capital (PO) | 70 |
 | *prepayment penalty* | pénalité de remboursement anticipé | 70 | *prior probability* | probabilité a priori | 9 |
-| *present value* | valeur actuelle | 50 | *private* | société non cotée | 40 |
+| *present value* | valeur actuelle | 3 | *private* | société non cotée | 40 |
 | *pretax* | résultat avant impôt | 27 | *private capital* | capital privé | 79 |
 | *price currency* | monnaie de cotation | 23 | *private debt* | dette privée | 81 |
 | *price discrimination* | discrimination par les prix | 45 | *private equity* | capital-investissement | 47 |
@@ -417,13 +417,13 @@ L'examen est en anglais. Chaque ligne renvoie au **premier** chapitre où la not
 | *real assets* | actifs réels | 79 | *regret aversion* | aversion au regret | 91 |
 | *real estate investment trust* | société foncière cotée (REIT) | 82 | *relative value* | valeur relative | 84 |
 | *real options* | options réelles | 43 | *remeasurements* | réévaluations | 34 |
-| *rebalancing* | rééquilibrage | 5 | *replication* | réplication | 73 |
+| *rebalancing* | rééquilibrage | 6 | *replication* | réplication | 73 |
 | *recapitalization* | recapitalisation | 81 | *repo* | mise en pension | 60 |
 | *receivable* | créance client | 26 | *reporting quality* | qualité du reporting | 36 |
 | *receivables* | créances clients | 29 | *representativeness* | représentativité | 38 |
 | *receivables turnover* | rotation des créances | 37 | *repurchase agreement* | mise en pension | 60 |
 | *recognition* | reconnaissance | 20 | *required margin* | marge requise | 62 |
-| *reconstitution* | reconstitution d'un indice | 5 | *required rate of return* | rendement exigé | 4 |
+| *reconstitution* | reconstitution d'un indice | 6 | *required rate of return* | rendement exigé | 4 |
 | *recourse* | recours | 70 | *reshoring* | relocalisation | 22 |
 
 | Anglais | Français | Ch. | Anglais | Français | Ch. |
@@ -456,7 +456,7 @@ L'examen est en anglais. Chaque ligne renvoie au **premier** chapitre où la not
 | *sales* | chiffre d'affaires | 27 | *seed* | capital d'amorçage | 81 |
 | *sales-based pro forma model* | modèle fondé sur les ventes | 38 | *self-control* | maîtrise de soi (manque de) | 91 |
 | *same-store sales* | ventes à magasins comparables | 37 | *self-insurance* | acceptation du risque | 92 |
-| *seasoned* | émission complémentaire | 48 | *sell side* | côté vendeur | 23 |
+| *seasoned* | émission complémentaire | 48 | *sell side* | côté vendeur | 2 |
 | *second lien* | garantie de second rang | 68 | *senior unsecured* | dette senior non garantie | 68 |
 | *secondary market* | marché secondaire | 2 | *sentiment analysis* | analyse de sentiment | 16 |
 | *secondary offering* | émission complémentaire | 48 | *separately managed account* | compte séparé | 84 |
@@ -515,14 +515,14 @@ L'examen est en anglais. Chaque ligne renvoie au **premier** chapitre où la not
 | *take-or-pay* | contrat d'achat garanti | 82 | *timberland* | forêt | 83 |
 | *target capital structure* | structure du capital cible | 44 | *time value* | valeur temps | 76 |
 | *target semideviation* | semi-déviation cible | 8 | *time value decay* | érosion de la valeur temps | 76 |
-| *target zone* | bande de fluctuation | 23 | *time-weighted rate of return* | rendement pondéré par le temps | 5 |
+| *target zone* | bande de fluctuation | 23 | *time-weighted rate of return* | rendement pondéré par le temps | 6 |
 | *tariff* | droit de douane | 22 | *timing* | option de calendrier | 43 |
 | *tax base* | base fiscale | 35 | *top-down* | approche descendante | 38 |
 | *taxable income* | bénéfice imposable | 35 | *total asset turnover* | rotation des actifs | 37 |
 | *taxes payable* | impôt exigible | 35 | *total probability rule for expected value* | règle de l'espérance totale | 9 |
 | *tender offer* | offre à prix fixé | 49 | *total return* | rendement total | 49 |
-| *tenor* | durée restante | 58 | *total return index* | indice de rendement total | 5 |
-| *terminal value* | valeur terminale | 6 | *trade sale* | vente à un industriel | 81 |
+| *tenor* | durée restante | 58 | *total return index* | indice de rendement total | 6 |
+| *terminal value* | valeur terminale | 5 | *trade sale* | vente à un industriel | 81 |
 | *thematic* | risque ou placement thématique | 22 | *trailing* | historique (sur douze mois passés) | 52 |
 
 | Anglais | Français | Ch. | Anglais | Français | Ch. |
@@ -557,8 +557,8 @@ L'examen est en anglais. Chaque ligne renvoie au **premier** chapitre où la not
 | *weighted average* | moyenne pondérée | 3 | *yield curve* | courbe des taux | 58 |
 | *weighted average cost* | coût moyen pondéré (stocks) | 32 | *yield maintenance* | maintien du rendement | 70 |
 | *weighted average cost of capital* | coût moyen pondéré du capital | 44 | *yield-to-call* | rendement au rachat | 62 |
-| *whistleblowing* | lancer l'alerte | 99 | *yield-to-maturity* | rendement à l'échéance | 6 |
-| *whole-of-fund* | commission sur le fonds entier | 79 | *zero-coupon bond* | zéro-coupon | 6 |
+| *whistleblowing* | lancer l'alerte | 99 | *yield-to-maturity* | rendement à l'échéance | 5 |
+| *whole-of-fund* | commission sur le fonds entier | 79 | *zero-coupon bond* | zéro-coupon | 5 |
 | *willingness* | volonté | 90 | *zero rate* | taux au comptant | 63 |
 | *winsorized mean* | moyenne winsorisée | 4 | *zero-volatility* | écart à volatilité nulle (Z-spread) | 62 |
 | *World Bank* | Banque mondiale | 22 | | | |

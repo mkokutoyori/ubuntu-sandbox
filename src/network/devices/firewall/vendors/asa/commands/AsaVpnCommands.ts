@@ -1,0 +1,573 @@
+import type { AsaVpnHost } from '@/cli/vendors/asa/asaVpnFamily';
+import { isValidIPv4 } from '@/network/core/ip';
+import type { AsaFirewall } from '../AsaFirewall';
+import { ASA_INCOMPLETE, ASA_INVALID_INPUT } from '../AsaMessages';
+import { WordCursor } from '../acl/WordCursor';
+import {
+  BUILT_IN_TUNNEL_GROUPS, DEFAULT_GROUP_POLICY, DEFAULT_KEEPALIVE,
+  type AsaCryptoMapEntry, type AsaGroupPolicy, type AsaIkev1Policy, type AsaIkev2Policy, type AsaIpsecChoices, type AsaIpsecProfile, type AsaIpsecProposal,
+  type AsaMinutes, type AsaTunnelGroup, type AsaTunnelInterface, type AsaVpnConfiguration, type IkeVersion, type SecurityAssociationLimits,
+} from '../vpn/AsaVpnConfiguration';
+import type { AsaModeControl } from './AsaAccessCommands';
+import { AsaVpnViews } from './AsaVpnViews';
+
+const POLICY_CEILING = 65535;
+const CHOICES_CEILING = 11;
+const PEERS_CEILING = 10;
+const NAME_CEILING = 64;
+const KEY_CEILING = 128;
+const FOREVER = 2147483647;
+const MINUTES_CEILING = 35791394;
+const TUNNEL_PROTOCOLS = ['ikev1', 'ikev2', 'l2tp-ipsec', 'ssl-client'];
+const IKEV1_CIPHERS = ['aes', 'aes-192', 'aes-256'];
+const IKEV1_GROUPS = [14, 15, 16];
+const IKE_GROUPS = [14, 15, 16, 19, 20, 21, 31];
+const IKEV2_CHOICES: Readonly<Record<'encryption' | 'integrity' | 'prf', readonly string[]>> = {
+  encryption: ['aes', 'aes-192', 'aes-256', 'aes-gcm', 'aes-gcm-192', 'aes-gcm-256'],
+  integrity: ['sha', 'sha256', 'sha384', 'sha512', 'null'], prf: ['sha', 'sha256', 'sha384', 'sha512'],
+};
+const PROPOSAL_CHOICES: Readonly<Record<'encryption' | 'integrity', readonly string[]>> = {
+  encryption: ['aes', 'aes-192', 'aes-256', 'aes-gcm', 'aes-gcm-192', 'aes-gcm-256', 'null'], integrity: ['sha-1', 'sha-256', 'sha-384', 'sha-512', 'null'],
+};
+const ESP_CIPHERS = ['esp-aes', 'esp-aes-192', 'esp-aes-256', 'esp-null'];
+const ESP_HASHES = ['esp-sha-hmac', 'esp-none'];
+const TUNNEL_GROUP_TYPES = ['ipsec-l2l', 'remote-access'];
+
+const freshIkev1Policy = (): AsaIkev1Policy => ({ authentication: 'pre-share', encryption: 'aes', hash: 'sha', group: 14, lifetime: 86400 });
+const freshIkev2Policy = (): AsaIkev2Policy => ({ encryption: ['aes'], integrity: ['sha'], group: [14], prf: ['sha'], lifetime: 86400 });
+
+const among = (values: readonly string[]) => (word: string): string | undefined => (values.includes(word) ? word : undefined);
+
+const wholeWithin = (least: number, most: number) => (word: string): number | undefined => (
+  /^\d{1,10}$/.test(word) && Number(word) >= least && Number(word) <= most ? Number(word) : undefined);
+
+const groupTyped = (word: string): number | undefined => {
+  const group = Number(/^group(\d+)$/.exec(word)?.[1]);
+  return IKE_GROUPS.includes(group) ? group : undefined;
+};
+
+export class AsaVpnCommands implements AsaVpnHost {
+  readonly views: AsaVpnViews;
+  private ikev1Policy?: AsaIkev1Policy;
+  private ikev2Policy?: AsaIkev2Policy;
+  private proposal?: AsaIpsecProposal;
+  private profile?: AsaIpsecProfile;
+  private tunnelGroup?: AsaTunnelGroup;
+  private groupPolicy?: { readonly name: string; readonly attributes: AsaGroupPolicy };
+  private tunnel?: AsaTunnelInterface;
+
+  constructor(private readonly fw: AsaFirewall, private readonly modes: AsaModeControl) { this.views = new AsaVpnViews(fw); }
+
+  private get configuration(): AsaVpnConfiguration { return this.fw.siteToSite().configuration; }
+
+  private settled(): string { this.fw.siteToSite().apply(); return ''; }
+
+  forgetSelection(): void {
+    this.ikev1Policy = this.ikev2Policy = this.proposal = this.profile = this.tunnelGroup = this.groupPolicy = this.tunnel = undefined;
+  }
+
+  private open(mode: string): string { this.modes.enter(mode); return ''; }
+
+  ikePolicy(version: IkeVersion, text: string, present: boolean): string {
+    const words = WordCursor.of(text);
+    const priority = words.require(wholeWithin(1, POLICY_CEILING));
+    words.finish();
+    const policies: Map<number, unknown> = version === 1 ? this.configuration.ikev1Policies : this.configuration.ikev2Policies;
+    if (!present) return policies.delete(priority) ? this.settled() : ASA_INVALID_INPUT;
+    this.forgetSelection();
+    if (!policies.has(priority)) policies.set(priority, version === 1 ? freshIkev1Policy() : freshIkev2Policy());
+    if (version === 1) this.ikev1Policy = this.configuration.ikev1Policies.get(priority);
+    else this.ikev2Policy = this.configuration.ikev2Policies.get(priority);
+    this.settled();
+    return this.open(version === 1 ? 'config-ikev1-policy' : 'config-ikev2-policy');
+  }
+
+  ikev1Setting(setting: keyof AsaIkev1Policy, text: string | undefined): string {
+    const policy = this.ikev1Policy!;
+    if (text === undefined) { Object.assign(policy, { [setting]: freshIkev1Policy()[setting] }); return this.settled(); }
+    const words = WordCursor.of(text);
+    if (setting === 'authentication') policy.authentication = words.require((word) => (word === 'pre-share' || word === 'rsa-sig' ? word : undefined));
+    else if (setting === 'encryption') policy.encryption = words.require(among(IKEV1_CIPHERS));
+    else if (setting === 'hash') policy.hash = words.require(among(['sha']));
+    else if (setting === 'group') policy.group = words.require((word) => (IKEV1_GROUPS.includes(Number(word)) ? Number(word) : undefined));
+    else policy.lifetime = words.require(wholeWithin(120, FOREVER));
+    words.finish();
+    return this.settled();
+  }
+
+  ikev2Setting(setting: keyof AsaIkev2Policy, text: string | undefined): string {
+    const policy = this.ikev2Policy!;
+    if (text === undefined) { Object.assign(policy, { [setting]: freshIkev2Policy()[setting] }); return this.settled(); }
+    const words = WordCursor.of(text);
+    if (setting === 'lifetime') {
+      words.accept('seconds');
+      policy.lifetime = words.require(wholeWithin(120, FOREVER));
+    } else if (setting === 'group') policy.group = this.several(words, (word) => (IKE_GROUPS.includes(Number(word)) ? Number(word) : undefined));
+    else policy[setting] = this.several(words, among(IKEV2_CHOICES[setting]));
+    words.finish();
+    return this.settled();
+  }
+
+  private several<T>(words: WordCursor, read: (word: string) => T | undefined): T[] {
+    const chosen: T[] = [];
+    do chosen.push(words.require(read)); while (!words.done());
+    return [...new Set(chosen)];
+  }
+
+  enableIke(version: IkeVersion, nameif: string, present: boolean): string {
+    const enabled = this.configuration.enabled[version];
+    if (present && this.fw.portNamed(nameif) === undefined) return ASA_INVALID_INPUT;
+    if (present) enabled.add(nameif);
+    else if (!enabled.delete(nameif)) return ASA_INVALID_INPUT;
+    return this.settled();
+  }
+
+  refuseAggressive(refused: boolean): string { this.configuration.aggressiveRefused = refused; return this.settled(); }
+
+  isakmpIdentity(text: string | undefined): string {
+    const words = WordCursor.of(text ?? 'auto');
+    const kind = words.require((word) => (word === 'auto' || word === 'address' || word === 'hostname' || word === 'key-id' ? word : undefined));
+    this.configuration.identity = kind === 'key-id' ? { kind, value: words.take() } : { kind };
+    words.finish();
+    return this.settled();
+  }
+
+  transformSet(text: string, present: boolean): string {
+    const { transformSets } = this.configuration;
+    const words = WordCursor.of(text);
+    const name = words.require((word) => (word.length <= NAME_CEILING ? word : undefined));
+    const known = transformSets.get(name);
+    if (!present) {
+      if (known === undefined) return ASA_INVALID_INPUT;
+      if (words.accept('mode')) { words.expect('transport'); words.finish(); known.transport = false; return this.settled(); }
+      transformSets.delete(name);
+      return this.settled();
+    }
+    if (words.accept('mode')) {
+      words.expect('transport');
+      words.finish();
+      if (known === undefined) return ASA_INVALID_INPUT;
+      known.transport = true;
+      return this.settled();
+    }
+    const encryption = words.require(among(ESP_CIPHERS));
+    const authentication = words.done() ? 'esp-none' : words.require(among(ESP_HASHES));
+    words.finish();
+    transformSets.set(name, { encryption, authentication, transport: known?.transport ?? false });
+    return this.settled();
+  }
+
+  openProposal(name: string): string {
+    if (name.length > NAME_CEILING) return ASA_INVALID_INPUT;
+    this.forgetSelection();
+    this.proposal = this.configuration.proposals.get(name) ?? { encryption: ['aes'], integrity: ['sha-1'] };
+    this.configuration.proposals.set(name, this.proposal);
+    this.settled();
+    return this.open('config-ipsec-proposal');
+  }
+
+  removeProposal(name: string): string { return this.configuration.proposals.delete(name) ? this.settled() : ASA_INVALID_INPUT; }
+
+  protocolEsp(text: string): string {
+    const words = WordCursor.of(text);
+    words.expect('esp');
+    const what = words.require((word) => (word === 'encryption' || word === 'integrity' ? word : undefined));
+    this.proposal![what] = this.several(words, among(PROPOSAL_CHOICES[what]));
+    return this.settled();
+  }
+
+  openProfile(name: string): string {
+    if (name.length > NAME_CEILING) return ASA_INVALID_INPUT;
+    this.forgetSelection();
+    this.profile = this.configuration.profiles.get(name) ?? { ikev1Sets: [], ikev2Proposals: [], responderOnly: false };
+    this.configuration.profiles.set(name, this.profile);
+    this.settled();
+    return this.open('config-ipsec-profile');
+  }
+
+  removeProfile(name: string): string {
+    return !this.configuration.profileInUse(name) && this.configuration.profiles.delete(name) ? this.settled() : ASA_INVALID_INPUT;
+  }
+
+  profileSetting(text: string, present: boolean): string {
+    const words = WordCursor.of(text);
+    this.choose(words, this.profile!, present);
+    words.finish();
+    return this.settled();
+  }
+
+  responderOnly(only: boolean): string { this.profile!.responderOnly = only; return this.settled(); }
+
+  private choose(words: WordCursor, choices: AsaIpsecChoices, present: boolean): void {
+    const { transformSets, proposals } = this.configuration;
+    if (words.accept('ikev1')) {
+      words.expect('transform-set');
+      choices.ikev1Sets = this.chosenNames(words, choices.ikev1Sets, transformSets, present);
+    } else if (words.accept('ikev2')) {
+      words.expect('ipsec-proposal');
+      choices.ikev2Proposals = this.chosenNames(words, choices.ikev2Proposals, proposals, present);
+    } else if (words.accept('pfs')) {
+      const group = words.done() ? 14 : words.require(groupTyped);
+      choices.pfsGroup = present ? group : undefined;
+    } else {
+      words.expect('security-association');
+      this.limits(words, choices, present);
+    }
+  }
+
+  private chosenNames(words: WordCursor, held: readonly string[], known: ReadonlyMap<string, unknown>, present: boolean): string[] {
+    if (!present && words.done()) return [];
+    const typed = this.several(words, (word) => (!present || known.has(word) ? word : undefined));
+    if (!present) return held.filter((name) => !typed.includes(name));
+    const chosen = [...new Set([...held, ...typed])];
+    return chosen.length > CHOICES_CEILING ? words.refuse() : chosen;
+  }
+
+  private limits(words: WordCursor, limits: SecurityAssociationLimits, present: boolean): void {
+    words.expect('lifetime');
+    if (!present && words.done()) { limits.seconds = limits.kilobytes = undefined; return; }
+    do {
+      const unit = words.require((word) => (word === 'seconds' || word === 'kilobytes' ? word : undefined));
+      const read = unit === 'seconds' ? wholeWithin(120, 214783647) : (word: string) => (word === 'unlimited' ? word : wholeWithin(10, FOREVER)(word));
+      const value = !present && words.done() ? undefined : words.require<number | 'unlimited'>(read);
+      Object.assign(limits, { [unit]: present ? value : undefined });
+    } while (!words.done());
+  }
+
+  globalLimits(text: string, present: boolean): string {
+    this.limits(WordCursor.of(text), this.configuration.limits, present);
+    return this.settled();
+  }
+
+  cryptoMap(text: string, present: boolean): string {
+    const { maps, applied } = this.configuration;
+    const words = WordCursor.of(text);
+    const name = words.require((word) => (word.length <= NAME_CEILING ? word : undefined));
+    const map = maps.get(name);
+    if (words.accept('interface')) {
+      const nameif = words.take();
+      words.finish();
+      if (map === undefined || this.fw.portNamed(nameif) === undefined) return ASA_INVALID_INPUT;
+      if (present) applied.set(nameif, name);
+      else if (applied.get(nameif) === name) applied.delete(nameif);
+      else return ASA_INVALID_INPUT;
+      return this.settled();
+    }
+    if (!present && words.done()) return this.withdrawMap(name);
+    const sequence = words.require(wholeWithin(1, POLICY_CEILING));
+    const held = map?.get(sequence);
+    if (!present) {
+      if (held === undefined) return ASA_INVALID_INPUT;
+      if (words.done()) map!.delete(sequence);
+      else this.entrySetting(words, held, false);
+      if (map!.size === 0) return this.withdrawMap(name);
+      return this.settled();
+    }
+    const entry: AsaCryptoMapEntry = held ?? { ikev1Sets: [], ikev2Proposals: [], peers: [], connectionType: 'bidirectional' };
+    this.entrySetting(words, entry, true);
+    words.finish();
+    maps.set(name, (map ?? new Map<number, AsaCryptoMapEntry>()).set(sequence, entry));
+    return this.settled();
+  }
+
+  private withdrawMap(name: string): string {
+    if (!this.configuration.maps.delete(name)) return ASA_INVALID_INPUT;
+    for (const [nameif, applied] of this.configuration.applied) if (applied === name) this.configuration.applied.delete(nameif);
+    return this.settled();
+  }
+
+  private entrySetting(words: WordCursor, entry: AsaCryptoMapEntry, present: boolean): void {
+    if (words.accept('match')) {
+      words.expect('address');
+      const acl = !present && words.done() ? undefined : words.take();
+      entry.acl = present ? acl : undefined;
+      return;
+    }
+    words.expect('set');
+    if (words.accept('peer')) this.peers(words, entry, present);
+    else if (words.accept('connection-type')) {
+      const type = !present && words.done() ? undefined
+        : words.require((word) => (word === 'answer-only' || word === 'bidirectional' || word === 'originate-only' ? word : undefined));
+      entry.connectionType = present && type !== undefined ? type : 'bidirectional';
+    } else if (words.accept('reverse-route')) {
+      const dynamic = words.accept('dynamic');
+      entry.reverseRoute = !present ? undefined : dynamic ? 'dynamic' : 'static';
+    } else if (words.peek() === 'ikev1' && words.after(1) === 'phase1-mode') {
+      words.take();
+      words.take();
+      const aggressive = words.done() && !present ? false : words.require(among(['main', 'aggressive'])) === 'aggressive';
+      const group = aggressive && !words.done() ? words.require(groupTyped) : 'default';
+      entry.aggressiveGroup = present && aggressive ? group : undefined;
+    } else this.choose(words, entry, present);
+  }
+
+  private peers(words: WordCursor, entry: AsaCryptoMapEntry, present: boolean): void {
+    if (!present && words.done()) { entry.peers = []; return; }
+    const typed = this.several(words, (word) => (/^[\d.]+$/.test(word) && !isValidIPv4(word) ? undefined : word));
+    const wanted = present ? [...new Set([...entry.peers, ...typed])] : entry.peers.filter((peer) => !typed.includes(peer));
+    if (wanted.length > PEERS_CEILING) words.refuse();
+    entry.peers = wanted;
+  }
+
+  tunnelGroupLine(name: string, text: string | undefined, present: boolean): string {
+    const { tunnelGroups } = this.configuration;
+    const words = WordCursor.of(text);
+    const known = tunnelGroups.get(name);
+    if (!present) {
+      if (known === undefined || (name in BUILT_IN_TUNNEL_GROUPS && words.done())) return ASA_INVALID_INPUT;
+      if (words.done() || words.accept('type')) tunnelGroups.delete(name);
+      else if (words.accept('general-attributes')) known.policy = undefined;
+      else { words.expect('ipsec-attributes'); known.ikev1Key = known.localKey = known.remoteKey = known.keepalive = undefined; }
+      return this.settled();
+    }
+    if (words.accept('type')) {
+      const type = words.require(among(TUNNEL_GROUP_TYPES));
+      words.finish();
+      if (name.length > NAME_CEILING || (known !== undefined && known.type !== type)) return ASA_INVALID_INPUT;
+      if (known === undefined) tunnelGroups.set(name, { type });
+      return this.settled();
+    }
+    const section = words.require(among(['general-attributes', 'ipsec-attributes']));
+    words.finish();
+    if (known === undefined) return ASA_INVALID_INPUT;
+    this.forgetSelection();
+    this.tunnelGroup = known;
+    return this.open(section === 'general-attributes' ? 'config-tunnel-general' : 'config-tunnel-ipsec');
+  }
+
+  defaultGroupPolicy(name: string | undefined): string {
+    if (name !== undefined && !this.configuration.groupPolicies.has(name)) return ASA_INVALID_INPUT;
+    this.tunnelGroup!.policy = name;
+    return this.settled();
+  }
+
+  preSharedKey(side: 'ikev1Key' | 'localKey' | 'remoteKey', key: string | undefined): string {
+    if (key !== undefined && key.length > KEY_CEILING) return ASA_INVALID_INPUT;
+    this.tunnelGroup![side] = key;
+    return this.settled();
+  }
+
+  keepalive(text: string | undefined): string {
+    if (text === undefined) { this.tunnelGroup!.keepalive = undefined; return this.settled(); }
+    const words = WordCursor.of(text);
+    const chosen = { ...DEFAULT_KEEPALIVE };
+    if (words.accept('disable')) chosen.disabled = true;
+    else if (words.accept('threshold')) chosen.threshold = words.require<number | 'infinite'>((word) => (word === 'infinite' ? word : wholeWithin(10, 3600)(word)));
+    if (words.accept('retry')) chosen.retry = words.require(wholeWithin(2, 10));
+    words.finish();
+    if (chosen.threshold === DEFAULT_KEEPALIVE.threshold && chosen.retry === DEFAULT_KEEPALIVE.retry && !chosen.disabled) this.tunnelGroup!.keepalive = undefined;
+    else this.tunnelGroup!.keepalive = chosen;
+    return this.settled();
+  }
+
+  groupPolicyLine(name: string, text: string | undefined, present: boolean): string {
+    const { groupPolicies, tunnelGroups } = this.configuration;
+    const words = WordCursor.of(text);
+    if (!present) {
+      const used = [...tunnelGroups.values()].some(({ policy }) => policy === name);
+      if (words.accept('attributes') && groupPolicies.has(name)) { groupPolicies.set(name, {}); return this.settled(); }
+      return name !== DEFAULT_GROUP_POLICY && !used && groupPolicies.delete(name) ? this.settled() : ASA_INVALID_INPUT;
+    }
+    if (words.accept('internal')) {
+      const origin = words.accept('from') ? words.require((word) => groupPolicies.get(word)) : {};
+      words.finish();
+      if (!groupPolicies.has(name)) groupPolicies.set(name, { ...origin });
+      return this.settled();
+    }
+    words.expect('attributes');
+    words.finish();
+    const attributes = groupPolicies.get(name);
+    if (attributes === undefined) return ASA_INVALID_INPUT;
+    this.forgetSelection();
+    this.groupPolicy = { name, attributes };
+    return this.open('config-group-policy');
+  }
+
+  vpnFilter(text: string | undefined): string {
+    const words = WordCursor.of(text);
+    if (text === undefined) this.groupPolicy!.attributes.filter = undefined;
+    else if (words.accept('none')) this.groupPolicy!.attributes.filter = null;
+    else {
+      words.expect('value');
+      this.groupPolicy!.attributes.filter = words.take();
+    }
+    words.finish();
+    return this.settled();
+  }
+
+  vpnMinutes(which: 'idleMinutes' | 'sessionMinutes', text: string | undefined): string {
+    const words = WordCursor.of(text);
+    this.groupPolicy!.attributes[which] = text === undefined ? undefined
+      : words.require<AsaMinutes>((word) => (word === 'none' ? word : wholeWithin(1, MINUTES_CEILING)(word)));
+    words.finish();
+    return this.settled();
+  }
+
+  tunnelProtocols(text: string | undefined): string {
+    const typed = text === undefined ? undefined : this.several(WordCursor.of(text), among(TUNNEL_PROTOCOLS));
+    this.groupPolicy!.attributes.protocols = typed === undefined ? undefined : TUNNEL_PROTOCOLS.filter((protocol) => typed.includes(protocol));
+    return this.settled();
+  }
+
+  permitTunnelled(permits: boolean): string { this.configuration.permitsTunnelled = permits; return this.settled(); }
+
+  openTunnel(name: string): void {
+    const { tunnels } = this.configuration;
+    this.forgetSelection();
+    this.tunnel = tunnels.get(name) ?? { modeSet: false, shutdown: false };
+    if (tunnels.has(name)) return;
+    tunnels.set(name, this.tunnel);
+    this.settled();
+  }
+
+  removeTunnel(name: string): boolean {
+    if (!this.configuration.tunnels.delete(name)) return false;
+    this.settled();
+    return true;
+  }
+
+  shutdownTunnel(down: boolean): string { this.tunnel!.shutdown = down; return this.settled(); }
+
+  tunnelSetting(text: string, present: boolean): string {
+    if (this.tunnel === undefined) return ASA_INVALID_INPUT;
+    const { tunnel } = this;
+    const words = WordCursor.of(text);
+    const what = words.require(among(['source', 'destination', 'mode', 'protection']));
+    const value = (...lead: readonly string[]): string | undefined => {
+      if (!present && words.done()) return undefined;
+      for (const word of lead) words.expect(word);
+      return present || !words.done() ? words.take() : undefined;
+    };
+    if (what === 'source') {
+      const nameif = value('interface');
+      if (present && this.fw.portNamed(nameif!) === undefined) return ASA_INVALID_INPUT;
+      tunnel.source = present ? nameif : undefined;
+    } else if (what === 'destination') {
+      const target = value();
+      if (present && /^[\d.]+$/.test(target!) && !isValidIPv4(target!)) return ASA_INVALID_INPUT;
+      tunnel.destination = present ? target : undefined;
+    } else if (what === 'mode') {
+      if (value('ipsec') !== 'ipv4' && present) return ASA_INVALID_INPUT;
+      tunnel.modeSet = present;
+    } else {
+      const profile = value('ipsec', 'profile');
+      tunnel.profile = present ? profile : undefined;
+    }
+    words.finish();
+    return this.settled();
+  }
+
+  clearConfiguration(section: string, name: string | undefined): string {
+    const { configuration } = this;
+    if (section === 'tunnel-group' || section === 'group-policy') {
+      const held: Map<string, unknown> = section === 'tunnel-group' ? configuration.tunnelGroups : configuration.groupPolicies;
+      if (name !== undefined && !held.has(name)) return ASA_INVALID_INPUT;
+      for (const each of name === undefined ? [...held.keys()] : [name]) {
+        if (each in BUILT_IN_TUNNEL_GROUPS && section === 'tunnel-group') configuration.tunnelGroups.set(each, { type: BUILT_IN_TUNNEL_GROUPS[each] });
+        else if (each === DEFAULT_GROUP_POLICY) configuration.groupPolicies.set(each, {});
+        else held.delete(each);
+      }
+      return this.settled();
+    }
+    if (section === 'sysopt') { configuration.permitsTunnelled = true; return this.settled(); }
+    const emptied: Readonly<Record<string, () => void>> = {
+      map: () => { configuration.maps.clear(); configuration.applied.clear(); },
+      ikev1: () => { configuration.ikev1Policies.clear(); configuration.enabled[1].clear(); configuration.aggressiveRefused = false; },
+      ikev2: () => { configuration.ikev2Policies.clear(); configuration.enabled[2].clear(); },
+      isakmp: () => { emptied.ikev1(); emptied.ikev2(); configuration.identity = { kind: 'auto' }; },
+      ipsec: () => {
+        configuration.transformSets.clear();
+        configuration.proposals.clear();
+        for (const each of [...configuration.profiles.keys()]) if (!configuration.profileInUse(each)) configuration.profiles.delete(each);
+        configuration.limits.seconds = configuration.limits.kilobytes = undefined;
+      },
+    };
+    if (name !== undefined && !(name in emptied)) return ASA_INVALID_INPUT;
+    for (const each of name === undefined ? ['map', 'isakmp', 'ipsec'] : [name]) emptied[each]();
+    return this.settled();
+  }
+
+  clearAll(): void {
+    for (const section of ['crypto', 'tunnel-group', 'group-policy', 'sysopt']) this.clearConfiguration(section, undefined);
+  }
+
+  clearIke(version: IkeVersion | undefined, text: string | undefined): string {
+    const engine = this.fw.getIpsecEngine();
+    const words = WordCursor.of(text);
+    if (!words.done()) words.expect('sa');
+    const peer = words.done() ? undefined : words.require((word) => (isValidIPv4(word) ? word : undefined));
+    words.finish();
+    for (const { remoteAddress } of engine.ikeSecurityAssociations(version)) {
+      if (peer === undefined || remoteAddress === peer) engine.clearSAsForPeer(remoteAddress);
+    }
+    return '';
+  }
+
+  clearIpsec(text: string | undefined): string {
+    const engine = this.fw.getIpsecEngine();
+    const words = WordCursor.of(text);
+    const what = words.done() ? undefined : words.require((word) => (word === 'counters' || word === 'entry' || word === 'map' || word === 'peer' ? word : undefined));
+    if (what === undefined) { engine.clearIPSecSAs(); return ''; }
+    if (what === 'counters') { words.finish(); engine.clearSACounters(); return ''; }
+    const subject = words.take();
+    if (what === 'entry') {
+      words.expect('esp');
+      const spi = words.require((word) => (/^(0x)?[0-9a-f]{1,8}$/i.test(word) ? parseInt(word, 16) : undefined));
+      words.finish();
+      if (!engine.getIPSecSAs(subject).some(({ spiIn }) => spiIn === spi)) return ASA_INVALID_INPUT;
+      engine.clearIPSecSAs(subject);
+      return '';
+    }
+    words.finish();
+    const views = engine.ipsecSecurityAssociations().filter(({ sa, policyName }) => (what === 'peer' ? sa.peerIP : policyName) === subject);
+    for (const peer of new Set(views.map(({ sa }) => sa.peerIP))) engine.clearIPSecSAs(peer);
+    return '';
+  }
+
+  logoff(text: string): string {
+    const words = WordCursor.of(text);
+    const sessions = this.fw.vpnSessions().all();
+    const what = words.require(among(['all', 'index', 'ipaddress', 'l2l', 'protocol', 'tunnel-group']));
+    const value = what === 'all' || what === 'l2l' ? '' : words.take();
+    words.accept('noconfirm');
+    words.finish();
+    const leaving = sessions.filter((session) => {
+      if (what === 'index') return String(session.index) === value;
+      if (what === 'ipaddress') return session.peer === value;
+      if (what === 'tunnel-group') return session.group === value;
+      if (what === 'protocol') return value === `ikev${session.ike.version}`;
+      return true;
+    });
+    for (const { peer } of leaving) this.fw.getIpsecEngine().clearSAsForPeer(peer);
+    return '';
+  }
+
+  showIke(version: IkeVersion | undefined, detail: boolean): string { return this.views.ike(version, detail); }
+
+  showIpsec(text: string | undefined): string {
+    const words = WordCursor.of(text);
+    const what = words.done() || words.peek() === 'detail' ? undefined : words.require(among(['entry', 'identity', 'map', 'peer']));
+    const subject = what === 'map' || what === 'peer' ? words.take() : undefined;
+    const detail = words.accept('detail');
+    words.finish();
+    return this.views.ipsec({ what: what as 'entry' | 'identity' | 'map' | 'peer' | undefined, subject, detail });
+  }
+
+  showSessions(text: string | undefined): string {
+    const words = WordCursor.of(text);
+    if (words.done() || words.peek() === 'summary') { words.accept('summary'); words.finish(); return this.views.summary(); }
+    let detail = false;
+    let subject: string | undefined;
+    let index: string | undefined;
+    let filter: { readonly by: string; readonly value: string } | undefined;
+    while (!words.done()) {
+      if (words.accept('detail')) detail = true;
+      else if (words.accept('l2l')) subject = 'l2l';
+      else if (words.accept('index')) index = words.take();
+      else if (words.accept('filter')) filter = { by: words.require(among(['ipaddress', 'name', 'tunnel-group'])), value: words.take() };
+      else { words.take(); words.refuse(); }
+    }
+    if (subject === undefined && index === undefined) return ASA_INCOMPLETE;
+    return this.views.sessions({ detail, index, filter });
+  }
+}

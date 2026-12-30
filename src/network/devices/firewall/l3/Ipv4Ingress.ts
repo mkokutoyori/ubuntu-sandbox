@@ -1,15 +1,22 @@
 import { IP_PROTO_GRE } from '../../../gre/types';
 import { espInUdp } from '../../../ipsec/EspInUdp';
 import { IP_PROTO_ESP, type EthernetFrame, type IPv4Packet } from '../../../core/types';
+import type { TunnelArrival } from '../vpn/IpsecDataPlane';
 import { getPacketDstPort } from '../../../nat/rewrite';
 import type { VdomContext } from '../vdom/VdomRegistry';
 import type { CaptivePortalRedirect } from '../auth/CaptivePortalRedirect';
 import { claimedByControlPlane, type L3Services } from './L3ServiceWiring';
 import { icmpErrorFlowKey, flowKeyFromPacket } from '../session/FlowKey';
 
+export interface Decapsulation {
+  readonly tunnel: string;
+  readonly inner: IPv4Packet;
+  readonly arrival?: TunnelArrival;
+}
+
 export type IngressDecision =
   | { kind: 'consumed' }
-  | { kind: 'decapsulated'; tunnel: string; inner: IPv4Packet }
+  | { kind: 'decapsulated'; tunnel: string; inner: IPv4Packet; arrival?: TunnelArrival }
   | { kind: 'local' }
   | { kind: 'transit' };
 
@@ -17,7 +24,7 @@ export interface Ipv4IngressHost {
   readonly l3: L3Services;
   readonly captivePortal: CaptivePortalRedirect;
   ownsAddress(vdom: VdomContext, address: string): boolean;
-  decapsulate(vdom: VdomContext, packet: IPv4Packet): { tunnel: string; inner: IPv4Packet } | null;
+  decapsulate(vdom: VdomContext, packet: IPv4Packet): Decapsulation | null;
   hasSession(vdom: VdomContext, packet: IPv4Packet): boolean;
   destinedToSelf(vdom: VdomContext, packet: IPv4Packet): boolean;
   destinationIsTranslated(iface: string, packet: IPv4Packet): boolean;
@@ -28,7 +35,7 @@ export interface IngressWiring {
   readonly captivePortal: CaptivePortalRedirect;
   readonly interfaces: { owningInterface(address: string, among?: (iface: string) => boolean): string | undefined };
   vdomOf(iface: string): VdomContext;
-  decapsulate(vdom: VdomContext, packet: IPv4Packet): { tunnel: string; inner: IPv4Packet } | null;
+  decapsulate(vdom: VdomContext, packet: IPv4Packet): Decapsulation | null;
 }
 
 export function ingressHostOf(wiring: IngressWiring): Ipv4IngressHost {
@@ -89,7 +96,7 @@ export function classifyIpv4(
     const opened = host.decapsulate(vdom, packet);
     return opened === null
       ? { kind: 'consumed' }
-      : { kind: 'decapsulated', tunnel: opened.tunnel, inner: opened.inner };
+      : { kind: 'decapsulated', ...opened };
   }
 
   if (!host.hasSession(vdom, packet)

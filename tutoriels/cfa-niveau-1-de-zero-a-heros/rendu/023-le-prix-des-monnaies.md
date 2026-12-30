@@ -1,94 +1,90 @@
-## Le prix des monnaies
+## Les taux de change : le prix d'une monnaie
 
-Merisier achète ses cadres en dollars et vend ses vélos en euros. Entre la commande et la facture, le dollar a pris 6 %. Le bénéfice du modèle « Randonneur » vient de disparaître, sans que l'usine ait commis la moindre erreur.
+Merisier commande des cadres à un fournisseur qui veut être payé en dollars : 110 000 dollars, dans trois mois. Aujourd'hui, un euro s'échange contre 1,10 dollar, donc la facture représente 100 000 euros. Trois mois plus tard, un euro ne vaut plus que 1,03 dollar. Pour obtenir 110 000 dollars, il faut maintenant 106 796 euros. La facture a augmenté de presque 7 % alors que le prix des cadres, lui, n'a pas bougé.
 
-### Le plus grand marché du monde
+Une entreprise peut donc voir disparaître son bénéfice à cause d'un nombre qu'elle ne contrôle pas. Ce chapitre explique comment lire ce nombre, comment mesurer ses variations, ce qui le fait bouger, et ce que les États essaient d'en faire.
 
-Le **marché des changes** (*foreign exchange*, FX) fonctionne jour et nuit, sans lieu central. On y vient pour payer, pour voyager, pour investir, pour se **couvrir** (*hedge*), ou pour **spéculer**.
+### Le marché des changes
 
-- Au **comptant** (*spot*) : échange immédiat, en pratique sous deux jours ouvrés.
-- À **terme** (*forward*) : prix fixé aujourd'hui, échange plus tard.
-- Le **swap de change** (*FX swap*) : on fait les deux à la fois, un aller au comptant et un retour à terme. C'est l'instrument le plus échangé.
+Le prix d'une monnaie exprimé dans une autre s'appelle un **taux de change**, ou un cours. Il se forme sur le **marché des changes** (*foreign exchange*, abrégé FX), le plus grand marché du monde. Il n'a pas de bâtiment : ce sont surtout des banques reliées par des réseaux, jour et nuit.
 
-D'un côté, les grandes banques (*sell side*). De l'autre, les entreprises, les fonds, les banques centrales, les touristes.
+On y vient pour payer un achat, pour investir à l'étranger, pour se protéger d'une variation (on dit **se couvrir**, *hedge*), ou pour parier sur une variation (on dit **spéculer**).
 
-### Lire un cours sans se tromper
+Trois sortes d'opérations y sont courantes. L'échange immédiat se fait **au comptant** (*spot*) ; en pratique, l'argent arrive deux jours plus tard. On peut aussi fixer aujourd'hui le cours d'un échange qui aura lieu dans trois mois : c'est une opération **à terme** (*forward*), que nous avons découverte au chapitre 7. Enfin, le **swap de change** (*FX swap*) combine les deux : on échange des euros contre des dollars aujourd'hui, et l'on convient en même temps du cours auquel on fera l'échange inverse plus tard. C'est une façon d'emprunter une monnaie en prêtant l'autre.
 
-Le programme écrit **A/B = 1,10** et lit : « il faut 1,10 unité de **A** pour **une** unité de **B** ».
+### Lire un cours
 
-- B est la devise de **base** (*base currency*) : celle dont on a une unité ;
-- A est la devise de **prix** (*price currency*).
+Voici une source inépuisable d'erreurs : un cours peut s'écrire dans les deux sens. « 1,10 dollar par euro » et « 0,91 euro par dollar » disent la même chose.
 
-USD/EUR = 1,10 : un euro coûte 1,10 dollar. Lisez comme en physique : des dollars **par** euro.
+Le programme du CFA écrit USD/EUR = 1,10. (USD est le code du dollar américain, EUR celui de l'euro, GBP celui de la livre, JPY celui du yen, CHF celui du franc suisse.) Lisez la barre comme le mot « par » : 1,10 dollar **par** euro.
+
+La monnaie du bas, dont on prend une unité, s'appelle la monnaie de **base** (*base currency*). La monnaie du haut, dans laquelle on exprime le prix, s'appelle la monnaie de **prix** (*price currency*). C'est comme le prix des pommes : 2 euros **par** kilo ; le kilo est la base, l'euro donne le prix.
 
 ::: warning
-Sur les écrans des professionnels, la même chose s'écrit « EUR/USD » ou « EURUSD ». À l'examen, fiez-vous à la convention de l'énoncé, et surtout à la phrase « tant de … par … ».
+Les professionnels écrivent souvent « EUR/USD = 1,10 » pour dire la même chose, dans l'ordre inverse. À l'examen, fiez-vous à la convention de l'énoncé, et surtout à la phrase « tant de … par … » quand elle est donnée.
 :::
 
-### Monter de combien ?
+### De combien une monnaie a-t-elle monté ?
 
-USD/EUR passe de 1,10 à 1,21. L'euro s'est **apprécié** : (1,21 ÷ 1,10) − 1 = **+10 %**.
+USD/EUR passe de 1,10 à 1,21. Il faut maintenant plus de dollars pour obtenir un euro : l'euro s'est **apprécié**. De combien ? 1,21 ÷ 1,10 − 1 = **+10 %**. Le calcul est direct, parce que le cours donne justement le prix de l'euro.
 
-Et le dollar ? Il ne s'est **pas** déprécié de 10 %. Retournez les cours : 1 ÷ 1,10 = 0,9091 euro par dollar, puis 1 ÷ 1,21 = 0,8264. Variation : **−9,09 %**.
+Et le dollar, de combien s'est-il **déprécié** ? On voudrait répondre 10 %. Vérifions. Avant, un dollar valait 1 ÷ 1,10 = 0,9091 euro. Maintenant, il vaut 1 ÷ 1,21 = 0,8264 euro. La variation est de 0,8264 ÷ 0,9091 − 1 = **−9,09 %**. Ce n'est pas la même chose. Vous reconnaissez le phénomène du chapitre 4 : une hausse de 25 % est effacée par une baisse de 20 %.
 
 ::: remember
-Le cours mesure la devise de **base**. Pour connaître la variation de l'autre, on **inverse** d'abord. Comme +25 % et −20 % : ce sont les deux faces du même mouvement.
+Un cours donne le prix de la monnaie de **base**. Pour connaître la variation de l'**autre** monnaie, on retourne d'abord les deux cours (1 divisé par le cours), puis on calcule.
 :::
 
-### Le cours réel
+### Ce que l'on peut vraiment acheter : le cours réel
 
-Un cours **nominal** dit combien de dollars pour un euro. Le cours **réel** dit combien de **choses** on peut acheter.
+Une Européenne prépare un voyage aux États-Unis. En un an, l'euro a pris 10 % face au dollar : chaque euro lui donne 10 % de dollars en plus. Son voyage sera-t-il 10 % moins cher ? Pas si les prix américains ont augmenté entre-temps.
+
+Le taux de change ordinaire est dit **nominal**. Le taux de change **réel** tient compte des prix dans les deux pays :
 
 $$ \text{réel}_{A/B} = \text{nominal}_{A/B} \times \frac{CPI_B}{CPI_A} $$
 
-CPI est l'indice des prix à la consommation. Sur un an, l'euro prend 10 % face au dollar, les prix montent de 2 % en Europe et de 6 % aux États-Unis. Le cours réel varie de 1,10 × 1,02 ÷ 1,06 − 1 = **5,8 %**. Pour une Européenne en voyage à New York, la vie n'est devenue que 5,5 % moins chère, et non 9 % : l'inflation américaine a mangé une partie du gain.
+CPI (*consumer price index*) est l'indice des prix à la consommation d'un pays : il mesure le coût d'un panier de courses type. Avec A pour les États-Unis et B pour l'Europe, supposons que les prix aient monté de 6 % là-bas et de 2 % ici. Le cours réel varie de 1,10 × 1,02 ÷ 1,06 − 1 = **5,8 %**. L'euro a donc gagné environ 6 % de pouvoir d'achat, et non 10. Le reste a été mangé par la hausse des prix américains.
 
-La **parité des pouvoirs d'achat** (*purchasing power parity*, PPP) dit qu'à long terme, le cours réel devrait rester stable : la monnaie du pays à forte inflation se déprécie. À court terme, elle prévoit très mal.
+Une théorie en découle. Si les prix montent plus vite dans un pays, sa monnaie devrait perdre de la valeur dans la même proportion, de sorte que le même panier coûte à peu près la même chose partout. C'est la **parité des pouvoirs d'achat** (*purchasing power parity*, PPP). Elle se vérifie assez bien sur dix ou vingt ans, et très mal sur quelques mois.
 
-### Les régimes de change
+### Laisser flotter, ou fixer ?
 
-Du plus rigide au plus souple :
+Certains pays laissent le marché décider de la valeur de leur monnaie. D'autres veulent la fixer, pour que leurs entreprises sachent à quoi s'attendre. Entre les deux, il existe toute une échelle. La voici du plus rigide au plus souple.
 
-1. pas de monnaie propre : le pays **utilise** le dollar, ou partage une monnaie ;
-2. la **caisse d'émission** (*currency board*) : chaque billet est garanti par des devises en réserve ;
-3. la **parité fixe** (*fixed peg*) ;
-4. la **bande** (*target zone*) : une parité avec une marge ;
-5. la parité **glissante** (*crawling peg*) : ajustée par petits pas ;
-6. le flottement **géré** (*managed float*) ;
-7. le flottement **libre** (*independently floating*).
+1. Le pays n'a pas de monnaie à lui : il utilise celle d'un autre ou une monnaie partagée.
+2. La **caisse d'émission** (*currency board*) : pour chaque billet émis, le pays détient la quantité correspondante de monnaie étrangère. Il peut donc toujours tenir sa promesse d'échange.
+3. La **parité fixe** (*fixed peg*) : le pays annonce un cours et intervient pour le maintenir.
+4. La **bande de fluctuation** (*target zone*) : un cours, avec une marge autorisée autour.
+5. La **parité glissante** (*crawling peg*) : un cours que l'on ajuste régulièrement par petits pas.
+6. Le **flottement géré** (*managed float*) : le marché décide, mais la banque centrale intervient parfois.
+7. Le **flottement libre** (*independently floating*) : le marché décide seul.
 
-Un pays ne peut pas avoir en même temps un **change fixe**, une **libre circulation des capitaux** et une **politique monétaire indépendante**. Il faut en choisir deux. Cela vous rappelle-t-il quelque chose ? C'est le théorème CAP des économistes.
+Pourquoi ne pas tous choisir un cours fixe, si rassurant ? Nous l'avons vu au chapitre 21 : il oblige à copier les taux d'intérêt de l'autre pays. Plus généralement, trois choses sont désirables : un change **fixe**, des capitaux qui circulent **librement**, et une politique monétaire **indépendante**. Un pays ne peut en avoir que **deux** à la fois. S'il fixe son change et choisit ses taux librement, les capitaux partiront vers les taux plus élevés, sauf s'il ferme ses frontières aux mouvements de capitaux.
 
-### Le change et la balance commerciale
+### Une monnaie faible aide-t-elle à exporter ?
 
-La monnaie baisse. Nos vélos deviennent moins chers pour l'étranger, le déficit commercial devrait donc se réduire. Pas forcément !
+Un pays importe plus qu'il n'exporte : il a un **déficit commercial**. Son gouvernement a une idée : faire baisser la valeur de la monnaie. Les vélos du pays deviendront moins chers pour les étrangers, qui en achèteront plus, et les produits importés deviendront plus chers, donc on en achètera moins. Le déficit devrait se réduire.
 
-**L'approche par les élasticités.** Il faut que les quantités réagissent assez. C'est la condition de **Marshall-Lerner** :
+Cela fonctionne seulement si les quantités réagissent assez. Prenons le pétrole importé. Même s'il devient 20 % plus cher, il faut continuer à en acheter, et la facture augmente. Pour un sac de luxe, au contraire, la quantité change beaucoup. La sensibilité des quantités au prix s'appelle l'**élasticité**. La condition précise, dite de **Marshall-Lerner**, est la suivante :
 
 $$ \omega_X \varepsilon_X + \omega_M(\varepsilon_M - 1) > 0 $$
 
-ω~X~ et ω~M~ sont les parts des exportations et des importations dans le commerce total ; ε, les élasticités. Avec des échanges équilibrés, elle se réduit à ε~X~ + ε~M~ > 1. Les biens de luxe et ceux qui ont des substituts réagissent beaucoup ; le pétrole, très peu.
+ω~X~ et ω~M~ sont les parts des exportations et des importations dans le commerce total. ε~X~ et ε~M~ sont leurs élasticités, c'est-à-dire le pourcentage de variation des quantités pour 1 % de variation du prix. Quand les importations et les exportations sont à peu près égales, la condition devient simplement ε~X~ + ε~M~ > 1 : au total, les quantités doivent réagir suffisamment.
 
-Et il faut du temps. Les contrats sont déjà signés : au début, on importe autant, mais plus cher. Le déficit **s'aggrave** d'abord, puis s'améliore. Sur un graphique, cela dessine un **J** : c'est la **courbe en J** (*J-curve*).
+Il faut aussi de la patience. Au moment où la monnaie baisse, les contrats sont déjà signés : on importe les mêmes quantités, mais plus cher. Le déficit commence donc par **s'aggraver**. Quelques mois plus tard, les acheteurs s'adaptent et il se réduit. La courbe descend d'abord, puis remonte, en dessinant un J : c'est la **courbe en J** (*J-curve*).
 
-**L'approche par l'absorption.** Un déficit veut dire que le pays dépense plus qu'il ne produit. Pour qu'il se réduise, la dévaluation doit augmenter la production **par rapport** à la dépense. Si tout le monde travaille déjà, elle ne crée que de l'inflation.
+<figure><img src="figures/courbe-en-j.svg" alt="La balance commerciale après une dépréciation"/><figcaption>Après la baisse de la monnaie, le solde commercial commence par se dégrader avant de s'améliorer.</figcaption></figure>
 
-L'identité à connaître :
+Il y a une autre façon de regarder le problème, dite de l'**absorption**. Un pays qui importe plus qu'il n'exporte consomme, au total, plus qu'il ne produit. Pour réduire le déficit, il faut qu'il produise plus ou qu'il dépense moins. Si toutes les usines tournent déjà à plein, une monnaie plus faible ne peut pas faire augmenter la production : elle ne fera que monter les prix.
+
+Cette idée se résume par une égalité toujours vraie :
 
 $$ X - M = (S - I) + (T - G) $$
 
-Un déficit commercial est toujours financé par une épargne insuffisante, privée ou publique, donc par des capitaux étrangers. Commerce et capitaux sont les deux colonnes d'une même écriture.
+À gauche, le solde commercial. À droite, S − I est l'épargne privée moins l'investissement, et T − G les impôts moins les dépenses de l'État. Autrement dit, si les ménages, les entreprises et l'État dépensent ensemble plus que leurs revenus, le pays achète forcément à l'étranger plus qu'il n'y vend, et la différence est financée par de l'argent étranger. Un déficit commercial et une entrée de capitaux sont les deux faces de la même chose.
 
-### Bloquer les capitaux
+### Empêcher l'argent de sortir
 
-Un pays peut restreindre les entrées ou les sorties de capitaux (*capital restrictions*) pour :
-
-- éviter une fuite pendant une crise ;
-- garder des taux bas tout en tenant un change fixe ;
-- protéger des secteurs jugés stratégiques ;
-- calmer des entrées brutales qui gonflent les prix des actifs.
-
-Cela marche un temps. Le prix à payer : des contournements, une administration lourde, et des investisseurs qui s'en souviennent.
+Lors d'une crise, tout le monde veut quitter une monnaie en même temps, ce qui précipite sa chute. Un pays peut alors limiter les mouvements de capitaux. Il le fait aussi pour garder des taux bas tout en maintenant un change fixe, pour protéger certains secteurs, ou pour calmer un afflux d'argent étranger qui fait flamber les prix. Ces mesures soulagent pendant un temps. Ensuite, on apprend à les contourner, et les investisseurs étrangers hésitent à revenir.
 
 ### À l'examen
 
@@ -137,11 +133,13 @@ Cela marche un temps. Le prix à payer : des contournements, une administration 
 **C** : Une épargne plus forte réduirait le déficit, elle ne l'aggraverait pas.
 :::
 
+Vous savez lire un cours et expliquer ses mouvements. Il reste deux calculs pratiques, que l'examen demande presque à chaque session : obtenir un cours à partir de deux autres, et calculer un cours à terme.
+
 ::: summary
-- A/B : unités de **A** (prix) pour une unité de **B** (base). Le cours mesure la **base**.
-- Pour la variation de l'autre devise, on **inverse** les cours.
-- Réel = nominal × CPI~base~ ÷ CPI~prix~.
-- On ne peut avoir à la fois change fixe, capitaux libres et politique monétaire indépendante.
-- Dépréciation et déficit : condition de **Marshall-Lerner**, et **courbe en J**.
+- A/B se lit « A **par** B » : unités de A (prix) pour une unité de B (base). Le cours mesure la monnaie de **base**.
+- Pour la variation de l'autre monnaie, on **retourne** d'abord les cours.
+- Cours réel = nominal × CPI de la base ÷ CPI du prix.
+- Impossible d'avoir à la fois change fixe, capitaux libres et politique monétaire indépendante.
+- Une dépréciation réduit le déficit si les quantités réagissent assez (**Marshall-Lerner**), et après un délai (**courbe en J**).
 - X − M = (S − I) + (T − G).
 :::

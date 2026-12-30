@@ -29,18 +29,18 @@ function decoded(message: Uint8Array): DnsMessage | undefined {
   }
 }
 
-export function refusesDnsMessage(
+export function dnsMessageFault(
   settings: DnsInspectionSettings, message: Uint8Array, advertised: AdvertisedDnsLengths, direction: FlowDirection,
-): boolean {
+): 'dns-malformed' | 'dns-too-long' | undefined {
   const parsed = decoded(message);
-  if (parsed === undefined && settings.enforcesProtocol) return true;
+  if (parsed === undefined && settings.enforcesProtocol) return 'dns-malformed';
   const receiver = direction === 's2c' ? 'client' : 'server';
   const own = parsed === undefined ? undefined : findOpt(parsed)?.data.udpPayloadSize;
   if (own !== undefined) advertised[direction === 's2c' ? 'server' : 'client'] = own;
 
   const directed = receiver === 'client' ? settings.clientMaximum : settings.serverMaximum;
   const limit = directed === 'auto' ? advertised[receiver] ?? settings.maximum : directed ?? settings.maximum;
-  return limit !== undefined && message.length > limit;
+  return limit !== undefined && message.length > limit ? 'dns-too-long' : undefined;
 }
 
 export function translateDnsAddresses(message: Uint8Array, translate: (address: string) => string | undefined): Uint8Array | undefined {

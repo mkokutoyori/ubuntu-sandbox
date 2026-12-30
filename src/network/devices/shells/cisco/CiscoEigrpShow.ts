@@ -1,4 +1,5 @@
 import { renderTable, FIXED_TABLE, padToWidth } from '../cli/TextTable';
+import { SubnetMask } from '../../../core/types';
 import { formatIosElapsed } from './iosElapsed';
 import type { EIGRPEngine } from '../../../eigrp/EIGRPEngine';
 import type { EigrpStubTlv } from '../../../eigrp/packets';
@@ -37,18 +38,18 @@ function placeAt(labels: ReadonlyArray<readonly [number, string]>): string {
 
 const NEIGHBOR_UNITS_ROW = placeAt([[51, '(sec)'], [65, '(ms)'], [76, 'Cnt'], [80, 'Num']]);
 
-function neighborRows(e: EIGRPEngine): NeighborRow[] {
+export function eigrpNeighborRows(e: EIGRPEngine): NeighborRow[] {
   const views = e.getNeighbors();
   const details = new Map(e.getNeighborDetails().map((d) => [`${d.ip}%${d.iface}`, d]));
   return views.map((v, i) => ({
     h: i,
     address: v.address,
     iface: v.iface,
-    hold: details.get(`${v.address}%${v.iface}`)?.holdTimeSec ?? 15,
+    hold: details.get(`${v.address}%${v.iface}`)?.holdRemainingSec ?? 0,
     uptimeSec: v.uptimeSec,
     srtt: 1,
     rto: 100,
-    seq: i + 1,
+    seq: details.get(`${v.address}%${v.iface}`)?.lastSequence ?? 0,
   }));
 }
 
@@ -57,7 +58,7 @@ function neighborHeader(asn: number): string[] {
 }
 
 export function showIpEigrpNeighbors(e: EIGRPEngine): string {
-  const rows = neighborRows(e);
+  const rows = eigrpNeighborRows(e);
   const table = renderTable(rows, NEIGHBOR_COLUMNS, FIXED_TABLE);
   return [
     ...neighborHeader(e.getConfig().asn),
@@ -76,7 +77,7 @@ function stubTlvOptions(s: EigrpStubTlv): string {
 }
 
 export function showIpEigrpNeighborsDetail(e: EIGRPEngine): string {
-  const rows = neighborRows(e);
+  const rows = eigrpNeighborRows(e);
   const details = new Map(e.getNeighborDetails().map((d) => [`${d.ip}%${d.iface}`, d]));
   const table = renderTable(rows, NEIGHBOR_COLUMNS, FIXED_TABLE);
   const out = [
@@ -179,30 +180,46 @@ export function showIpEigrpTopology(e: EIGRPEngine, allLinks = false): string {
   const lines = [
     `EIGRP-IPv4 Topology Table for AS(${c.asn})/ID(${e.effectiveRouterId()})`,
     ...TOPOLOGY_CODES,
+    ...eigrpTopologyLines(e, {
+      allLinks, indent: ' '.repeat(8), prefix: (network, mask) => `${network}/${mask.toCIDR()}`, nameOf: (iface) => iface,
+    }),
   ];
+  return lines.join('\n');
+}
+
+export interface EigrpTopologyLayout {
+  readonly allLinks: boolean;
+  readonly indent: string;
+  readonly prefix: (network: string, mask: SubnetMask) => string;
+  readonly nameOf: (iface: string) => string;
+}
+
+export function eigrpTopologyLines(e: EIGRPEngine, { allLinks, indent, prefix: written, nameOf }: EigrpTopologyLayout): string[] {
+  const lines: string[] = [];
+  const via = (path: { nextHop: unknown; metric: number; rd: number; iface: string }): string =>
+    `${indent}via ${path.nextHop} (${path.metric}/${path.rd}), ${nameOf(path.iface)}`;
   for (const pre of e.originatedPrefixes()) {
     const fd = connectedMetric(pre.bandwidthKbps, pre.delayUsec);
-    lines.push(`P ${pre.network}/${pre.mask.toCIDR()}, 1 successors, FD is ${fd}`);
+    lines.push(`P ${written(String(pre.network), pre.mask)}, 1 successors, FD is ${fd}`);
     lines.push(pre.external
-      ? '        via Redistributed'
-      : `        via Connected, ${pre.iface ?? ''}`.trimEnd());
+      ? `${indent}via Redistributed`
+      : `${indent}via Connected, ${nameOf(pre.iface ?? '')}`.trimEnd());
   }
   for (const [prefix, entry] of e.getTopologyTable()) {
     const total = 1 + entry.feasibleSuccessors.length;
-    lines.push(`P ${prefix}, ${total} successors, FD is ${entry.fd}`);
-    lines.push(`        via ${entry.successorNextHop} (${entry.fd}/`
-      + `${entry.successorRd}), ${entry.successorIface}`);
+    const [network, length] = prefix.split('/');
+    lines.push(`P ${written(network, SubnetMask.fromCIDR(Number(length)))}, ${total} successors, FD is ${entry.fd}`);
+    lines.push(via({ nextHop: entry.successorNextHop, metric: entry.fd, rd: entry.successorRd, iface: entry.successorIface }));
     for (const fs of entry.feasibleSuccessors) {
-      lines.push(`        via ${fs.nextHop} (${fs.metric}/${fs.rd}), ${fs.iface}`);
+      lines.push(via(fs));
     }
     if (allLinks) {
       for (const other of entry.rejectedPaths) {
-        lines.push(`        via ${other.nextHop} (${other.metric}/${other.rd}), `
-          + `${other.iface}`);
+        lines.push(via(other));
       }
     }
   }
-  return lines.join('\n');
+  return lines;
 }
 
 function connectedMetric(bwKbps = 0, delayUsec = 0): number {

@@ -45,6 +45,13 @@ const WEIGHTS_GRID = range(0, 1, 200);
 const tangent = WEIGHTS_GRID.map(mixture).reduce((best, point) => (sharpe(point) > sharpe(best) ? point : best));
 const minimumVariance = WEIGHTS_GRID.map(mixture).reduce((best, point) => (point[0] < best[0] ? point : best));
 
+const REGRESSION_POINTS = [[2, 3], [-3, -5], [5, 6], [1, 2], [-1, 0], [4, 4], [6, 9], [-2, -3]];
+const averageOf = (values) => values.reduce((sum, value) => sum + value, 0) / values.length;
+const centre = [0, 1].map((axis) => averageOf(REGRESSION_POINTS.map((point) => point[axis])));
+const slope = REGRESSION_POINTS.reduce((sum, [x, y]) => sum + (x - centre[0]) * (y - centre[1]), 0)
+  / REGRESSION_POINTS.reduce((sum, [x]) => sum + (x - centre[0]) ** 2, 0);
+const REGRESSION = { slope, intercept: centre[1] - slope * centre[0] };
+
 const figures = {
   'poids-des-matieres': boxes({
     width: 640, height: 330,
@@ -146,6 +153,28 @@ const figures = {
       { points: line(15, 34.5, 78, (stock) => Math.max(0, 25 - stock) - 2), color: INK.orange, label: { x: 17.6, y: 7.4, text: 'achat de put' } },
     ],
     marks: [{ x: 25, label: 'prix d’exercice' }],
+  }),
+  'regression': curves({
+    width: 620, height: 270, x: [-4, 7], y: [-7, 11], xLabel: 'rendement du marché (%)', yLabel: 'rendement de Merisier (%)', zeroLine: true,
+    lines: [{ points: line(-3.8, 6.7, 1, (market) => REGRESSION.intercept + REGRESSION.slope * market), color: INK.blue, label: { x: 1.9, y: 7.2, text: 'droite de régression' } }],
+    dots: REGRESSION_POINTS.map(([x, y]) => ({ x, y, label: '' })),
+    xTicks: [[-2, '−2'], [0, '0'], [2, '2'], [4, '4'], [6, '6']], yTicks: [[-5, '−5'], [0, '0'], [5, '5'], [10, '10']],
+  }),
+  'monopole': curves({
+    width: 620, height: 270, x: [0, 105], y: [0, 215], xLabel: 'quantité', yLabel: 'prix (euros)',
+    lines: [
+      { points: line(0, 100, 1, (quantity) => 200 - 2 * quantity), color: INK.blue, label: { x: 66, y: 82, text: 'demande' } },
+      { points: line(0, 50, 1, (quantity) => 200 - 4 * quantity), color: INK.orange, label: { x: 4, y: 82, text: 'revenu marginal (MR)' } },
+      { points: line(0, 100, 1, () => 40), color: INK.green, label: { x: 82, y: 48, text: 'coût marginal (MC)' } },
+      { points: [[0, 120], [40, 120], [40, 0]], color: INK.grey, dashed: true },
+    ],
+    dots: [{ x: 40, y: 40, label: 'MR = MC', dx: 8, dy: -8 }, { x: 40, y: 120, label: 'prix du monopole : 120', dx: 9, dy: -4 }],
+    xTicks: [[40, '40'], [80, '80'], [100, '100']], yTicks: [[40, '40'], [120, '120'], [200, '200']],
+  }),
+  'courbe-en-j': curves({
+    width: 620, height: 220, x: [0, 10], y: [-6, 6], xLabel: 'temps', yLabel: 'solde commercial', zeroLine: true,
+    lines: [{ points: [...line(0, 1.5, 1, () => -2), ...line(1.5, 9.6, 100, (t) => -2 - 2.6 * Math.sin(Math.min(1, (t - 1.5) / 6) * Math.PI) ** 2 + 6 * Math.min(1, Math.max(0, (t - 1.5) / 6.5)) ** 3)], color: INK.blue }],
+    marks: [{ x: 1.5, label: 'la monnaie baisse' }],
   }),
   'diversification': curves({
     width: 620, height: 240, x: [0, 52], y: [0, 45], xLabel: 'nombre d’actions', yLabel: 'risque (%)',

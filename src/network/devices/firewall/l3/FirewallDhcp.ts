@@ -9,7 +9,7 @@ import { DHCPClient } from '../../../dhcp/DHCPClient';
 import { WireDhcpChannel } from '../../../dhcp/DhcpServerChannel';
 import { dhcpClientFrame } from '../../../dhcp/DhcpClientFrame';
 import { dhcpLinkDestination, dhcpServerReplyFrame } from '../../../dhcp/DhcpServerReplyFrame';
-import type { DhcpUnicastTarget } from '../../../dhcp/types';
+import type { DHCPClientLease, DHCPClientState, DhcpUnicastTarget } from '../../../dhcp/types';
 import { DHCPPacket, DHCP_WIRE_BYTES } from '../../../dhcp/DHCPPacket';
 import { buildDhcpServerReply, dhcpReplyRoute, type DhcpReplyRoute } from '../../../dhcp/DhcpServerExchange';
 import type { IEventBus } from '../../../../events/EventBus';
@@ -85,6 +85,7 @@ export interface DhcpClientSettings {
 const DEFAULT_CLIENT_SETTINGS: DhcpClientSettings = { gateway: true, distance: 5, dnsServerOverride: true };
 const POOL_USAGE_TRAP_PERCENT = 90;
 const UNLIMITED_LEASE = 0;
+const ROUTER_OPTION = 3;
 const NTP_SERVERS_OPTION = 42;
 const WIFI_CONTROLLER_OPTION = 138;
 
@@ -100,6 +101,8 @@ export function dhcpServerId(scope: DhcpScope): number | null {
 export class FirewallDhcp {
   private readonly relays = new Map<string, readonly string[]>();
   private readonly relayOptionInterfaces = new Set<string>();
+  private readonly relayGateways = new Set<string>();
+  private readonly relayedCounts = new Map<string, number>();
   private relayingFrom: string | null = null;
   private readonly registeredNames = new Map<string, { fqdn: string; scope: DhcpScope }>();
 
@@ -464,6 +467,31 @@ export class FirewallDhcp {
     return undefined;
   }
 
+  clientLease(iface: string): DHCPClientLease | null { return this.client.getState(iface).lease; }
+
+  clientState(iface: string): DHCPClientState { return this.client.getState(iface).state; }
+
+  setRelayGateway(iface: string, on: boolean): void {
+    if (on) this.relayGateways.add(iface);
+    else this.relayGateways.delete(iface);
+  }
+
+  relayedMessages(): ReadonlyMap<string, number> { return this.relayedCounts; }
+
+  clearRelayedMessages(): void { this.relayedCounts.clear(); }
+
+  private countRelayed(packet: DHCPPacket): void {
+    const type = packet.getMessageType() ?? (packet.op === 1 ? 'BOOTREQUEST' : 'BOOTREPLY');
+    this.relayedCounts.set(type, (this.relayedCounts.get(type) ?? 0) + 1);
+  }
+
+  private deliverRelayed(iface: string, reply: DHCPPacket, route: DhcpReplyRoute): void {
+    const gateway = this.relayGateways.has(iface) ? this.deps.interfaceAddress(iface)?.ip : undefined;
+    if (gateway !== undefined) reply.setOption(ROUTER_OPTION, gateway);
+    this.countRelayed(reply);
+    this.deliver(iface, reply, route, reply.chaddr);
+  }
+
   setRelay(iface: string, servers: readonly string[] | null): void {
     if (servers && servers.length > 0) this.relays.set(iface, [...servers]);
     else this.relays.delete(iface);
@@ -484,7 +512,7 @@ export class FirewallDhcp {
       },
       interfaceOwning: (address) => this.deps.interfaceOwning?.(address) ?? null,
       sendToServer: (server, packet) => this.deps.sendToServer?.(server, packet) ?? false,
-      deliverReply: (iface, reply, route) => { this.deliver(iface, reply, route, reply.chaddr); },
+      deliverReply: (iface, reply, route) => { this.deliverRelayed(iface, reply, route); },
       relayInformationOption: () => this.relayingFrom !== null && this.relayOptionInterfaces.has(this.relayingFrom),
       countForward: () => undefined,
       countReply: () => undefined,
@@ -505,6 +533,7 @@ export class FirewallDhcp {
     const relayServers = this.relays.get(iface);
     if (relayServers) {
       this.relayingFrom = iface;
+      this.countRelayed(request);
       relayDhcpRequest(this.relayHost(), iface, request, relayServers);
       this.relayingFrom = null;
       return true;

@@ -1,107 +1,90 @@
 # Partie 1 : Premiers pas {.part}
 
 ::: part-intro
-Avant de coder, on lit le cahier des charges, et l'on installe son environnement. Cette courte partie fait exactement cela : le cahier des charges, c'est l'examen ; l'environnement, c'est une carte du monde de la finance et une calculatrice que vos doigts connaîtront bientôt par cœur.
+Cette courte partie prépare le terrain. Vous saurez d'abord ce que l'on attend de vous le jour de l'examen, car cela change la façon de travailler. Vous découvrirez ensuite à quoi sert la finance et qui y fait quoi : c'est la carte dont vous aurez besoin pendant tout le livre. Enfin, vous prendrez en main la calculatrice, avec les trois outils de mathématiques qui reviendront partout.
 :::
 
-## L'examen en face
+## L'examen : ce qui vous attend
 
-### Trois niveaux, un titre
+Avant d'apprendre quoi que ce soit, il est utile de savoir comment vous serez interrogé. Un examen où l'on rédige pendant six heures ne se prépare pas comme un examen où l'on coche des cases en une minute et demie. Ce chapitre décrit donc l'épreuve, puis en tire une façon de travailler.
 
-Le CFA est une suite de **trois examens**, à passer dans l'ordre.
+### Qu'est-ce que le CFA ?
 
-| Niveau | Ce qu'on vous demande | Forme |
-|--------|-----------------------|-------|
-| **I** | connaître et comprendre les outils | questions à choix multiples indépendantes |
-| **II** | analyser une situation | études de cas, puis questions à choix multiples |
-| **III** | décider pour un client | études de cas, réponses rédigées et choix multiples |
+Quand une société confie de l'argent à un analyste, elle veut être sûre qu'il connaît son métier. Or « analyste financier » n'est pas un titre protégé partout : n'importe qui peut l'écrire sur sa carte de visite. Le CFA Institute, une association professionnelle internationale, délivre donc depuis les années 1960 un titre qui prouve un niveau de connaissances. Ce titre est reconnu par les employeurs dans le monde entier, ce qui explique son succès.
 
-Le titre lui-même demande en plus **4 000 heures** d'expérience professionnelle liée à l'investissement, sur au moins **trois ans**, et l'adhésion au CFA Institute. Cette expérience peut s'acquérir avant, pendant ou après les examens. Développer un outil qui sert directement aux décisions d'investissement peut compter : c'est à vous de le démontrer. Mais une chose à la fois.
+Pour l'obtenir, on passe trois examens, dans l'ordre. Le **niveau I**, celui de ce livre, vérifie que l'on connaît et que l'on comprend les outils de base. Le **niveau II** demande de les utiliser sur des cas détaillés. Le **niveau III** demande de prendre des décisions pour un client, avec une partie des réponses à rédiger soi-même.
 
-### La fiche d'identité du niveau I
+Réussir les trois examens ne suffit pas encore. Il faut aussi justifier de **4 000 heures** d'expérience professionnelle liée à l'investissement, réparties sur au moins trois ans, et adhérer à l'association. Cette expérience peut être acquise avant, pendant ou après les examens. Écrire un logiciel qui sert directement à prendre des décisions d'investissement peut compter, à condition de savoir expliquer ce lien dans son dossier.
 
-| | |
-|---|---|
-| Questions | **180**, à choix multiples, **trois** propositions (A, B, C) |
-| Durée | deux séances de **135 minutes**, 90 questions chacune |
-| Langue | anglais |
-| Sessions | en général février, mai, août et novembre |
-| Mauvaise réponse | **aucune pénalité** |
-| Formulaire | aucun : les formules sont à connaître |
-| Calculatrice | deux familles de modèles autorisées, et rien d'autre |
-| Résultat | réussi ou échoué, en 5 à 9 semaines |
+### À quoi ressemble l'épreuve
 
-Faisons la division. 135 minutes pour 90 questions : **90 secondes** par question.
+L'examen du niveau I compte **180 questions**. Chacune propose trois réponses, A, B et C, dont une seule est juste. Les questions sont en anglais et indépendantes les unes des autres : rater la première n'empêche pas de réussir la deuxième.
 
-C'est court. Une question de définition se règle en vingt secondes. Un calcul en quatre étapes en demande cent vingt. Les questions faciles **paient** donc le temps des difficiles.
+L'épreuve est coupée en deux séances de 135 minutes, avec 90 questions dans chacune. Faisons la division : 135 minutes pour 90 questions, cela laisse **90 secondes par question** en moyenne.
+
+C'est peu, et cela a une conséquence sur votre préparation. Une question qui demande simplement si vous connaissez une définition prend vingt secondes à celui qui la connaît. Un calcul en quatre étapes en prend cent vingt. Le temps gagné sur les questions faciles sert donc à payer les difficiles. Autrement dit, il ne suffit pas de savoir retrouver une réponse : il faut la retrouver vite, et cela s'obtient en s'exerçant.
+
+Deux autres règles comptent beaucoup.
+
+D'abord, **aucun formulaire n'est fourni**. Vous devrez connaître les formules. C'est l'une des raisons pour lesquelles ce livre insiste tant sur leur sens : une formule que l'on comprend se retient, ou se reconstruit.
+
+Ensuite, **une mauvaise réponse n'enlève pas de point**. Une case vide et une réponse fausse valent toutes les deux zéro. Il faut donc toujours répondre, même quand on ne sait pas. Avec trois propositions, une réponse au hasard a une chance sur trois d'être juste ; si vous réussissez à éliminer une proposition absurde, elle en a une sur deux.
 
 ::: remember
-**90 secondes par question.** Pas de pénalité : on répond **toujours**, même au hasard. Avec trois propositions, une réponse au hasard a une chance sur trois. En éliminant une proposition absurde, une sur deux.
+**180 questions, trois propositions, 90 secondes chacune.** Il n'y a pas de pénalité : on ne laisse jamais une réponse vide.
 :::
 
 ### Ce qui sera testé
 
-<figure><img src="figures/poids-des-matieres.svg" alt="Le poids des dix matières"/><figcaption>Les dix matières du niveau I en 2027 (milieu des fourchettes officielles)</figcaption></figure>
+Les questions se répartissent entre dix matières. Le CFA Institute publie pour chacune une fourchette, par exemple « entre 11 et 14 % des questions ». Le graphique suivant montre le milieu de ces fourchettes.
 
-Les deux séances n'ont pas le même contenu :
+<figure><img src="figures/poids-des-matieres.svg" alt="Le poids des dix matières"/><figcaption>La part de chaque matière au niveau I en 2027. La barre s'arrête au milieu de la fourchette officielle.</figcaption></figure>
 
-- **première séance** : éthique, méthodes quantitatives, économie, états financiers, finance d'entreprise ;
-- **seconde séance** : actions, obligations, dérivés, investissements alternatifs, construction de portefeuille.
+Regardez la longueur des barres : aucune ne domine les autres, puisque même la plus lourde ne dépasse pas 15 %. On ne peut donc pas réussir grâce à un seul sujet que l'on connaîtrait à fond. Une personne excellente en statistiques qui ferait l'impasse sur la comptabilité partirait avec un gros handicap. Le but est de n'avoir aucun trou, plutôt que d'être brillant quelque part.
 
-Aucune matière ne dépasse 15 %. On ne réussit donc pas grâce à **une** spécialité : on réussit en n'ayant pas de trou. Un informaticien brillant en statistiques et muet en comptabilité échoue.
+La première séance porte sur l'éthique, les méthodes quantitatives, l'économie, les états financiers et la finance d'entreprise. La seconde porte sur les actions, les obligations, les dérivés, les investissements alternatifs et la construction de portefeuille. Les noms de ces matières ne vous disent peut-être pas grand-chose pour l'instant ; le chapitre suivant commencera à leur donner un sens.
 
 ::: question
-Quelle note faut-il obtenir ?
+Quelle note faut-il obtenir pour réussir ?
 :::
 
-Le CFA Institute ne la donne pas. Le seuil (*minimum passing score*, MPS) est fixé par ses responsables, puis **ajusté** à la difficulté de chaque épreuve, pour qu'une session difficile ne pénalise personne. Avec votre résultat, vous recevez un score global à comparer à ce seuil, et votre niveau dans chaque matière. Sur dix ans, le taux moyen de réussite au niveau I est de **41 %**. À l'entraînement, beaucoup de candidats visent 70 % pour avoir de la marge. C'est un repère de bon sens, pas une règle officielle.
+Le CFA Institute ne le dit pas. Il fixe un seuil de réussite (*minimum passing score*, abrégé MPS), puis l'ajuste à la difficulté de chaque épreuve, pour que les candidats d'une session difficile ne soient pas désavantagés. Vous apprendrez si vous avez réussi, votre score par rapport à ce seuil, et votre niveau dans chaque matière, mais pas le nombre exact de bonnes réponses qu'il fallait. Sur les dix dernières années, environ **41 %** des candidats au niveau I ont réussi.
+
+Dans la pratique, beaucoup de candidats se fixent un objectif de 70 % de bonnes réponses à l'entraînement, pour garder une marge. C'est un repère de bon sens, pas une règle officielle.
 
 ### S'inscrire
 
-Il faut d'abord remplir les **conditions d'inscription** du programme : en résumé, des études supérieures terminées ou bien avancées, **ou** assez d'expérience professionnelle, et un **passeport** valide. Les conditions exactes et les dates changent : vérifiez-les sur la page officielle avant de payer.
+Pour s'inscrire, il faut remplir les conditions du programme : en résumé, avoir terminé des études supérieures ou en être proche, **ou bien** avoir assez d'expérience professionnelle. Il faut aussi un passeport valide, qui servira de pièce d'identité. Les conditions exactes et les dates évoluent. Vérifiez-les sur le site officiel avant de payer.
 
-Quelques règles à connaître :
+L'examen est proposé en général quatre fois par an : en février, mai, août et novembre. On peut le passer deux fois par an au maximum, et deux tentatives doivent être séparées d'au moins six mois environ. Le prix commence à **1 140 dollars** si l'on s'inscrit tôt, et il augmente ensuite. Enfin, l'inscription ne réserve pas de place : il faut ensuite choisir une date et un centre d'examen. Beaucoup de candidats l'oublient et se retrouvent avec un centre éloigné.
 
-- l'examen coûte **à partir de 1 140 dollars** au tarif anticipé. S'inscrire tôt est le placement le plus sûr de ce livre ;
-- des frais d'entrée dans le programme peuvent s'ajouter la première fois ;
-- on peut se présenter **deux fois par an au plus**, et pas à deux sessions qui se suivent de moins de six mois ;
-- s'inscrire ne suffit pas : il faut ensuite **réserver** une date et un centre d'examen.
-
-### Le module pratique : une bonne nouvelle pour vous
-
-Depuis quelques années, il faut aussi terminer un **module pratique** (*Practical Skills Module*, PSM) à chaque niveau. Sans lui, votre résultat est **annulé**, même si l'examen est réussi.
-
-Parmi les sujets proposés au niveau I figurent les bases de la programmation en **Python**. Un informaticien y verra peut-être une promenade. Ne la remettez pas à la veille des résultats pour autant.
+Il existe aussi une étape moins connue, le **module pratique** (*Practical Skills Module*). C'est un cours en ligne, à terminer à chaque niveau en plus de l'examen. S'il n'est pas terminé au moment où les résultats sont publiés, le résultat est annulé, même si l'examen est réussi. L'un des sujets proposés au niveau I est l'initiation à la programmation en Python : ce choix vous fera sans doute gagner du temps. Terminez-le bien avant l'examen, et vous n'y penserez plus.
 
 ### Le jour de l'examen
 
-- Un **passeport** international, original, en cours de validité et lisible par machine. Votre nom doit être **exactement** le même que sur votre compte, deuxième prénom compris. Sinon, c'est la porte, et les frais sont perdus.
-- Votre **calculatrice**. On ne vous en prêtera pas.
-- Éventuellement de l'eau, dans une bouteille transparente et sans étiquette.
+L'examen se passe sur ordinateur, dans un centre surveillé. Trois objets méritent votre attention.
 
-Pas de montre, pas de téléphone, pas de brouillon personnel : on vous en fournit. Arrivez trente minutes en avance.
+Le **passeport**, d'abord. Il doit être en cours de validité, et le nom qu'il porte doit être exactement celui de votre compte candidat, deuxième prénom compris. En cas de différence, on ne vous laisse pas entrer et les frais ne sont pas remboursés. Vérifiez ce point le jour de votre inscription.
 
-Les calculatrices autorisées sont la Texas Instruments **BA II Plus** (et *Professional*) et la Hewlett Packard **12C** (et ses variantes). Achetez la vôtre cette semaine, et n'utilisez plus qu'elle. Dans ce livre, je décris les gestes de la BA II Plus, la plus répandue.
+La **calculatrice**, ensuite. On ne vous en prêtera pas, et seules deux familles sont acceptées : la Texas Instruments **BA II Plus** (et sa version *Professional*) et la Hewlett Packard **12C**. Ce livre décrit les touches de la BA II Plus, la plus répandue. Achetez la vôtre dès maintenant et utilisez-la pour tous les calculs : le chapitre 3 vous montrera comment.
 
-### Combien de travail ?
+Le **brouillon**, enfin : il est fourni sur place. Montre, téléphone et papiers personnels restent dehors. Prévoyez d'arriver une demi-heure en avance.
 
-Les candidats qui réussissent déclarent **plus de 300 heures** en moyenne. Vous partez sans bases en finance : comptez un peu plus, disons 350.
+Les résultats arrivent quelques semaines plus tard, en général entre cinq et neuf.
 
-| Rythme | Durée |
-|--------|-------|
-| 8 heures par semaine | environ dix mois |
-| 12 heures par semaine | environ sept mois |
-| 20 heures par semaine | quatre à cinq mois |
+### Combien de temps faut-il travailler ?
 
-Réservez les **six dernières semaines** aux révisions et aux examens blancs. C'est la phase de tests, et vous savez ce qui arrive aux projets qui la suppriment.
+Les candidats qui réussissent déclarent avoir travaillé **plus de 300 heures** en moyenne. Puisque vous partez de zéro, comptez-en plutôt 350. Ce nombre fait peur ; répartissons-le. À 8 heures par semaine, il faut environ dix mois. À 12 heures, environ sept mois. À 20 heures, quatre à cinq mois.
+
+Dans ce total, gardez les **six dernières semaines** pour les révisions et les examens blancs. C'est la période où l'on découvre ce que l'on croyait savoir. Si vous la supprimez parce que la lecture a pris du retard, vous découvrirez ces lacunes le jour de l'épreuve.
 
 ::: error
-« Je lis tout d'abord, je ferai des exercices ensuite. » On oublie la moitié de ce qu'on a seulement lu. Faites les questions **à chaque chapitre**, et refaites une semaine plus tard celles que vous avez ratées.
+« Je lis d'abord tout le livre, et je ferai les exercices à la fin. » Cette méthode semble logique, mais on oublie très vite ce que l'on a seulement lu. Répondez aux questions à la fin de **chaque** chapitre, puis refaites une semaine plus tard celles que vous avez ratées. C'est l'effort de se souvenir, plus que la relecture, qui installe les connaissances.
 :::
 
-### À l'examen
+### À vous de jouer
 
-Les questions de fin de chapitre ont trois propositions, comme le jour J. Cachez la suite, choisissez, puis lisez **toutes** les explications.
+Voici vos premières questions. Elles ont trois propositions, comme le jour de l'examen. Cachez la suite de la page, choisissez une réponse, puis lisez **toutes** les explications : celles des mauvaises réponses vous apprennent à reconnaître les pièges.
 
 ::: exam-question
 **Question 1.** Il vous reste deux minutes et cinq questions sans réponse dans la première séance. Que faire ?
@@ -133,11 +116,13 @@ Les questions de fin de chapitre ont trois propositions, comme le jour J. Cachez
 **C** : Aucune admission sous réserve n'est prévue.
 :::
 
+Vous connaissez maintenant la règle du jeu. Il reste une question plus importante : à quoi sert tout ce que l'on va vous demander d'apprendre ? C'est l'objet du chapitre suivant.
+
 ::: summary
-- **180 questions** en deux séances de 135 minutes : **90 secondes** chacune, trois propositions, aucune pénalité.
-- Dix matières, aucune au-dessus de 15 % : pas de spécialité qui sauve, pas de matière à sauter.
-- En 2027, le quantitatif monte (11–14 %) et l'éthique baisse (10–15 %).
-- Le **module pratique** est obligatoire pour recevoir son résultat.
-- Le jour J : passeport au nom exact, et calculatrice BA II Plus ou HP 12C.
-- Prévoyez plus de 300 heures, dont six semaines de révisions.
+- L'examen compte **180 questions** à trois propositions, en deux séances de 135 minutes, soit 90 secondes par question.
+- Une mauvaise réponse ne coûte rien : on répond toujours.
+- Aucune des dix matières ne dépasse 15 % : on réussit en n'ayant pas de trou.
+- Les formules ne sont pas fournies, et seules la BA II Plus et la HP 12C sont autorisées.
+- Le **module pratique** doit être terminé avant la publication des résultats.
+- Prévoyez environ 350 heures de travail, dont six semaines de révisions.
 :::

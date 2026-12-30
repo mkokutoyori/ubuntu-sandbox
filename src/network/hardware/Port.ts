@@ -220,7 +220,7 @@ export class Port {
    * configured, not a value that follows from the speed it already saved.
    */
   hasExplicitDelayUs(): boolean { return this.delayUs !== null && this.delayUs !== this.inherent.delayUs; }
-  setDelayUs(v: number): void { this.delayUs = v; }
+  setDelayUs(v: number | null): void { this.delayUs = v ?? this.inherent.delayUs; }
   /** Effective bandwidth (kbps): explicit `bandwidth` or the link speed. */
   getEffectiveBandwidthKbps(): number {
     return this.bandwidthKbps > 0

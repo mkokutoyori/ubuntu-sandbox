@@ -1,6 +1,6 @@
-## Décrire des données
+## Décrire des données : le centre, la dispersion, la forme
 
-Octave propose deux fonds. Tous les deux ont rapporté 6 % par an en moyenne. « C'est pareil », dit Théo. Voyons leurs dix dernières années avant de signer.
+Camille hésite entre deux fonds. Tous les deux ont rapporté 6 % par an en moyenne sur dix ans. Le conseiller lui dit qu'ils se valent. Avant de le croire, regardons leurs résultats année par année.
 
 
 | Année | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 |
@@ -8,35 +8,43 @@ Octave propose deux fonds. Tous les deux ont rapporté 6 % par an en moyenne. «
 | Fonds A (%) | 5 | 7 | 6 | 4 | 8 | 6 | 7 | 5 | 6 | 6 |
 | Fonds B (%) | 22 | −15 | 18 | 9 | −20 | 31 | 12 | −8 | 16 | −5 |
 
-La moyenne est la même. Le sommeil, non.
+Le fonds A avance tranquillement. Le fonds B a perdu 20 % une année et gagné 31 % la suivante. Si Camille a besoin de son argent à la fin de la cinquième année, ce n'est pas du tout la même histoire. La moyenne cache cette différence.
 
-### Où est le centre ?
+Ce chapitre donne les outils pour résumer une série de nombres sans en perdre l'essentiel. On cherchera successivement son centre, sa dispersion et sa forme. À la fin, on regardera si deux séries bougent ensemble.
 
-- La **moyenne** (*mean*) utilise toutes les valeurs, donc aussi les aberrantes.
-- La **médiane** (*median*) est la valeur du milieu, une fois les données **triées**. Pour B : −20, −15, −8, −5, 9, 12, 16, 18, 22, 31. Avec dix valeurs, on prend la moyenne des 5ᵉ et 6ᵉ : **10,5 %**.
-- Le **mode** (*mode*) est la valeur la plus fréquente. Pour A : 6.
+### Le centre
 
-La médiane se moque des extrêmes. Si l'année à 31 % avait fait 310 %, elle n'aurait pas bougé.
+La **moyenne** (*mean*) additionne toutes les valeurs et divise par leur nombre. Elle vaut 6 % pour les deux fonds. Son défaut est d'être sensible aux valeurs exceptionnelles. Dans un village de dix habitants, il suffit qu'un milliardaire emménage pour que le revenu moyen devienne énorme, sans que personne ne soit plus riche.
 
-### Les quantiles
+La **médiane** (*median*) résiste mieux. On range les valeurs dans l'ordre et l'on prend celle du milieu. Pour le fonds B, l'ordre est : −20, −15, −8, −5, 9, 12, 16, 18, 22, 31. Avec dix valeurs, il n'y en a pas une seule au milieu, mais deux, 9 et 12. On prend leur moyenne : **10,5 %**. Si l'année à 31 % avait rapporté 310 %, la médiane n'aurait pas changé.
 
-Un **quantile** découpe les données triées : **quartiles** (4 parts), **quintiles** (5), **déciles** (10), **percentiles** (100). Le programme utilise cette position :
+Le **mode** (*mode*) est la valeur la plus fréquente. Pour le fonds A, c'est 6 %, qui apparaît quatre fois.
+
+### Se situer dans la série
+
+La médiane coupe la série en deux moitiés. On peut la couper en plus de morceaux. En quatre parts, on obtient des **quartiles** ; en cinq, des **quintiles** ; en dix, des **déciles** ; en cent, des **percentiles**. Le terme général est **quantile**. Dire qu'un fonds est « dans le premier décile » de sa catégorie veut dire qu'il fait partie des 10 % situés à cette extrémité du classement.
+
+Pour trouver un percentile, on calcule d'abord sa place dans la liste rangée :
 
 $$ L_y = (n+1)\,\frac{y}{100} $$
 
-Premier quartile de B : L~25~ = 11 × 0,25 = **2,75**. Entre la 2ᵉ valeur (−15) et la 3ᵉ (−8), aux trois quarts du chemin : −15 + 0,75 × 7 = **−9,75 %**.
+n est le nombre de valeurs, y le percentile cherché, et L~y~ la position. Cherchons le premier quartile du fonds B, c'est-à-dire le 25ᵉ percentile : L = 11 × 0,25 = 2,75. La position 2,75 n'existe pas ; elle se trouve entre la deuxième valeur (−15) et la troisième (−8), aux trois quarts du chemin. L'écart entre les deux est de 7, donc on trouve −15 + 0,75 × 7 = **−9,75 %**. Un quart des années a été pire que cela.
 
-Troisième quartile : L~75~ = 8,25, soit 18 + 0,25 × (22 − 18) = **19 %**. L'**écart interquartile** (*interquartile range*) vaut 19 − (−9,75) = 28,75. Un graphique en **boîte à moustaches** (*box and whisker plot*) dessine exactement ces nombres.
+Le troisième quartile se calcule de même : L = 11 × 0,75 = 8,25, donc 18 + 0,25 × (22 − 18) = **19 %**. L'écart entre les deux quartiles, ici 28,75 points, s'appelle l'**écart interquartile** (*interquartile range*). Il contient la moitié centrale des résultats. Le dessin appelé **boîte à moustaches** (*box and whisker plot*) représente exactement cela : une boîte du premier au troisième quartile, un trait à la médiane, et des lignes jusqu'aux valeurs extrêmes.
 
-### Mesurer la dispersion
+### La dispersion
 
-L'**étendue** (*range*) : maximum moins minimum. Pour B, 51 points. Deux valeurs seulement décident de tout.
+Venons-en à ce qui distingue nos deux fonds : l'un bouge peu, l'autre beaucoup. Comment le dire avec un nombre ?
 
-L'**écart absolu moyen** (*mean absolute deviation*, MAD) : la distance moyenne au centre.
+L'idée la plus simple est l'**étendue** (*range*), le maximum moins le minimum. Le fonds A va de 4 à 8 : 4 points. Le fonds B va de −20 à 31 : 51 points. C'est rapide, mais seules deux années comptent, et l'on ignore les huit autres.
 
-La **variance** et l'**écart type** (*variance*, *standard deviation*) : on élève les distances au carré, on fait la moyenne, puis on prend la racine.
+Deuxième idée : pour chaque année, mesurer la distance à la moyenne, puis faire la moyenne de ces distances. Pour B, la première année est à 22 − 6 = 16 points de la moyenne, la deuxième à 21, et ainsi de suite. On obtient l'**écart absolu moyen** (*mean absolute deviation*, MAD). « Absolu » veut dire que l'on ignore le signe : sans cela, les écarts positifs et négatifs s'annuleraient et l'on trouverait toujours zéro.
+
+Troisième idée, de loin la plus utilisée : au lieu d'ignorer le signe, on met les écarts **au carré**. Un carré est toujours positif. De plus, les grands écarts pèsent davantage, puisque le carré de 20 est cent fois celui de 2. La moyenne des carrés s'appelle la **variance** (*variance*). Comme elle est exprimée en « pour cent au carré », ce qui ne parle à personne, on en prend la racine pour revenir à des pour cent : c'est l'**écart type** (*standard deviation*).
 
 $$ s^2 = \frac{\sum (X_i - \bar X)^2}{n-1} \qquad s = \sqrt{s^2} $$
+
+X~i~ est chaque valeur, X̄ (« X barre ») la moyenne, n le nombre de valeurs, s² la variance et s l'écart type. La formule se lit : « pour chaque valeur, je calcule la distance à la moyenne, je la mets au carré, j'additionne, je divise par n − 1, et je prends la racine ».
 
 ```python
 B = [22, -15, 18, 9, -20, 31, 12, -8, 16, -5]
@@ -50,70 +58,77 @@ print("moyenne", m, "| MAD", round(sum(abs(x - m) for x in B) / n, 2),
 moyenne 6.0 | MAD 14.4 | variance 289.3 | écart type 17.01
 ```
 
-Pour A, l'écart type est de 1,15 %. Pour B, de 17,01 %. **Voilà** la différence entre les deux fonds. En finance, l'écart type d'un rendement s'appelle la **volatilité**.
+Le fonds A a un écart type de 1,15 %, le fonds B de 17,01 %. On peut lire ces nombres comme une distance typique : une année ordinaire du fonds A tombe à environ un point de sa moyenne, une année ordinaire du fonds B à environ dix-sept points. La différence que nous sentions à l'œil a maintenant une mesure. En finance, l'écart type d'un rendement s'appelle la **volatilité**, et c'est la mesure de risque la plus courante.
 
 ::: question
-Pourquoi diviser par n − 1 ?
+Pourquoi diviser par n − 1 et non par n ?
 :::
 
-Parce que vous ne connaissez pas la vraie moyenne : vous l'avez estimée avec les mêmes données. Les points sont donc, par construction, un peu trop proches de **leur** moyenne. Diviser par n − 1 corrige ce biais. Si vous avez toute la **population**, divisez par n. Si vous avez un **échantillon**, par n − 1. À l'examen, c'est presque toujours l'échantillon.
+Parce que nous ne connaissons pas la vraie moyenne du fonds, celle que l'on obtiendrait en observant une infinité d'années. Nous l'avons calculée avec nos dix valeurs, et elle se trouve forcément au milieu d'**elles**. Les distances mesurées sont donc un peu trop petites. Diviser par un nombre légèrement plus petit corrige ce défaut. Quand on dispose de **toutes** les données possibles (la **population**), on divise par n. Quand on n'a qu'une partie (un **échantillon**), on divise par n − 1. En finance, on a presque toujours un échantillon.
 
-Sur la BA II Plus : `2nd` `DATA`, entrez les valeurs, puis `2nd` `STAT`. `Sx` est l'écart type de l'échantillon, `σx` celui de la population.
+Sur la BA II Plus : `2nd` `DATA` pour entrer les valeurs, puis `2nd` `STAT` pour lire les résultats. `Sx` est l'écart type d'un échantillon, `σx` celui d'une population.
 
-### Ne compter que le mauvais côté
+### Ne compter que les mauvaises surprises
 
-Une bonne surprise est-elle un risque ? Pas pour Camille. La **semi-déviation cible** (*target semideviation*, *downside deviation*) ne garde que les années **sous** un objectif.
+L'écart type traite de la même façon une année à +31 % et une année à −20 %. Or Camille ne se plaindra jamais d'avoir gagné 31 %. Si l'on veut mesurer ce qu'elle craint, il faut ne garder que les années inférieures à un seuil choisi, sa **cible**.
 
-$$ s_{cible} = \sqrt{\frac{\sum_{X_i \le c}(X_i - c)^2}{n-1}} $$
+$$ s_{\text{cible}} = \sqrt{\frac{\sum_{X_i \le c}(X_i - c)^2}{n-1}} $$
 
-Pour B, avec un objectif de 0 % : les années −15, −20, −8 et −5 comptent. (225 + 400 + 64 + 25) ÷ 9 = 79,33, racine : **8,91 %**.
+c est la cible. Sous le signe somme, « X~i~ ≤ c » précise que l'on n'additionne que les années qui n'ont pas atteint la cible. Prenons une cible de 0 % pour le fonds B : elle ne veut pas perdre d'argent. Quatre années sont concernées, −15, −20, −8 et −5. Les carrés font 225 + 400 + 64 + 25 = 714. On divise par 9 et l'on prend la racine : **8,91 %**. Cette mesure s'appelle la **semi-déviation cible** (*target semideviation*, ou *downside deviation*).
 
 ::: warning
-Le numérateur ne garde que les mauvaises années, mais le dénominateur reste **n − 1** avec **toutes** les années. C'est le piège classique.
+On n'additionne que quatre années, mais on divise bien par 9, c'est-à-dire par le nombre **total** d'années moins un. Les bonnes années comptent pour zéro : elles ne disparaissent pas. C'est le piège habituel des questions sur ce sujet.
 :::
 
-### Comparer des choux et des carottes
+### Comparer des placements de niveaux différents
 
-Le **coefficient de variation** (*coefficient of variation*) rapporte la dispersion à la moyenne :
+Un écart type de 5 % est-il élevé ? Pour un placement qui rapporte 20 % en moyenne, non. Pour un placement qui en rapporte 2, oui. Il est donc utile de rapporter la dispersion à la moyenne :
 
 $$ CV = \frac{s}{\bar X} $$
 
-A : 1,15 ÷ 6 = **0,19**. B : 17,01 ÷ 6 = **2,83**. Pour chaque point de rendement, B fait subir quinze fois plus de risque. Comme il n'a pas d'unité, on peut comparer des séries très différentes.
+C'est le **coefficient de variation** (*coefficient of variation*). Il répond à la question « combien de risque dois-je supporter pour chaque point de rendement ? ». Fonds A : 1,15 ÷ 6 = **0,19**. Fonds B : 17,01 ÷ 6 = **2,83**. Pour le même rendement moyen, B fait supporter quinze fois plus de risque. Le conseiller avait tort : les deux fonds ne se valent pas.
 
-### La forme : asymétrie et queues épaisses
+### La forme : de quel côté sont les surprises ?
 
-L'**asymétrie** (*skewness*) dit de quel côté traîne la queue.
+Deux placements peuvent avoir la même moyenne et le même écart type, et rester très différents. Comparons deux activités.
 
-- **Positive** : beaucoup de petites pertes, quelques gains énormes. Un billet de loterie. Alors mode < médiane < moyenne.
-- **Négative** : beaucoup de petits gains, et parfois une catastrophe. Une assurance que l'on vend. Alors moyenne < médiane < mode.
+La première est l'achat d'un billet de loterie chaque semaine. Presque toujours, on perd un peu. Très rarement, on gagne beaucoup. La seconde consiste à assurer des maisons contre l'incendie. Presque toujours, on encaisse un peu d'argent. Très rarement, on doit payer une fortune.
 
-L'**aplatissement** (*kurtosis*) mesure l'épaisseur des queues. La loi normale a un kurtosis de **3**. On parle donc d'**excès** de kurtosis (*excess kurtosis*) :
+Si l'on trace le nombre de fois où chaque résultat se produit, on obtient dans les deux cas une bosse avec une longue traînée d'un côté, que l'on appelle une **queue**. Pour la loterie, la queue est à droite, du côté des gains : l'**asymétrie** (*skewness*) est **positive**. Pour l'assurance, elle est à gauche, du côté des pertes : l'asymétrie est **négative**.
 
-| Excès | Nom | Queues |
-|:-----:|-----|--------|
-| > 0 | leptokurtique (*fat-tailed*) | épaisses : les extrêmes sont plus fréquents |
-| = 0 | mésokurtique | celles de la loi normale |
-| < 0 | platykurtique (*thin-tailed*) | fines |
+L'asymétrie déplace la moyenne par rapport à la médiane, puisque la moyenne est attirée par les valeurs extrêmes. Asymétrie négative : la moyenne est tirée vers le bas, donc moyenne < médiane < mode. Asymétrie positive : mode < médiane < moyenne. Pour retrouver l'ordre, souvenez-vous que la moyenne est toujours du côté de la queue.
+
+La seconde caractéristique est l'**aplatissement** (*kurtosis*). Il mesure l'épaisseur des queues, c'est-à-dire la fréquence des résultats extrêmes. Le point de comparaison est la courbe en cloche, ou loi normale, que nous étudierons au chapitre 10 ; son kurtosis vaut 3. On parle donc de l'**excès de kurtosis** (*excess kurtosis*), le kurtosis moins 3.
+
+- Excès positif : queues **épaisses** (*fat-tailed*), les extrêmes sont plus fréquents qu'avec une cloche. Le mot savant est *leptokurtique*.
+- Excès nul : les mêmes queues que la cloche (*mésokurtique*).
+- Excès négatif : queues **fines** (*thin-tailed*), les extrêmes sont plus rares (*platykurtique*).
 
 ::: remember
-Les rendements des actions ont souvent une asymétrie **négative** et un excès de kurtosis **positif** : plus de catastrophes que la loi normale n'en prévoit. Un modèle qui l'oublie sous-estime le pire.
+Les rendements des actions ont en général une asymétrie **négative** et un excès de kurtosis **positif**. En clair : les effondrements sont plus fréquents que ne le prévoit une courbe en cloche. Un modèle qui l'oublie sous-estime le danger.
 :::
 
-### Deux séries à la fois
+### Deux séries bougent-elles ensemble ?
 
-La **covariance** dit si deux séries bougent ensemble ; son unité est incompréhensible. La **corrélation** la ramène entre −1 et +1.
+Jusqu'ici, nous avons regardé une série à la fois. Mais Camille possédera plusieurs placements, et une nouvelle question se pose : quand l'un baisse, l'autre baisse-t-il aussi ? Si oui, ils la mettront en difficulté le même jour.
+
+Prenons cinq mois. L'ensemble du marché fait 4, −2, 7, 1 et 5 %. L'action Merisier fait 6, −5, 9, 2 et 3 %. Les deux moyennes valent 3 %. Pour chaque mois, regardons les deux écarts à la moyenne.
+
+Le premier mois, le marché est 1 point au-dessus de sa moyenne et Merisier 3 points au-dessus de la sienne. Le produit est 1 × 3 = 3, positif. Le deuxième mois, ils sont tous les deux en dessous : (−5) × (−8) = 40, positif aussi, puisque moins par moins donne plus. Si l'un était au-dessus et l'autre en dessous, le produit serait négatif. En additionnant ces produits et en divisant par n − 1, on obtient la **covariance** (*covariance*) : positive si les deux séries vont en général dans le même sens, négative si elles s'opposent. Ici, elle vaut 17,25.
+
+Est-ce beaucoup ? Impossible à dire, car cette valeur dépend de l'ampleur des mouvements. On la divise donc par les deux écarts types, ce qui donne la **corrélation** (*correlation*), toujours comprise entre −1 et +1.
 
 $$ \rho_{XY} = \frac{Cov(X,Y)}{s_X\, s_Y} $$
 
-Le marché fait 4, −2, 7, 1 et 5 %. Merisier fait 6, −5, 9, 2 et 3 %. Covariance : 17,25. Écarts types : 3,54 et 5,24. Corrélation : 17,25 ÷ (3,54 × 5,24) = **0,93**. Très liés.
+Ici : 17,25 ÷ (3,54 × 5,24) = **0,93**. La lettre grecque ρ se lit « rô ». À +1, les deux séries sont parfaitement alignées : connaître l'une permet de calculer l'autre. À −1 aussi, mais en sens contraire. À 0, il n'y a pas de tendance commune. Avec 0,93, Merisier suit le marché de très près.
 
-- **+1** : une droite montante parfaite. **−1** : une droite descendante parfaite. **0** : aucun lien **linéaire**.
+La corrélation est commode, mais il y a trois façons de mal l'interpréter.
 
-Trois mises en garde :
+Elle ne voit que les relations **en ligne droite**. Si Y est exactement le carré de X, Y dépend entièrement de X, et pourtant la corrélation peut être nulle.
 
-- la corrélation ne voit que les **droites**. Si Y = X², elle peut être nulle alors que Y dépend totalement de X ;
-- une seule valeur aberrante peut la fabriquer ou la détruire ;
-- **corrélation n'est pas causalité**. Les ventes de glaces et les noyades montent ensemble : c'est l'été. On parle de corrélation **fallacieuse** (*spurious*).
+Elle est sensible aux valeurs exceptionnelles : un seul point très éloigné peut la créer ou l'effacer.
+
+Enfin, elle ne dit rien des **causes**. Les ventes de glaces et le nombre de noyades augmentent ensemble. Les glaces ne noient personne : c'est l'été qui provoque les deux. On parle alors de corrélation **fallacieuse** (*spurious*).
 
 ### À l'examen
 
@@ -177,11 +192,13 @@ Trois mises en garde :
 **C** : L'indépendance entraîne une corrélation nulle, mais pas l'inverse.
 :::
 
+Nous savons décrire ce qui s'est déjà passé. Mais on investit pour l'avenir, et l'avenir n'a pas encore de données. Le chapitre suivant montre comment raisonner proprement sur ce qui n'est pas encore arrivé.
+
 ::: summary
-- La médiane résiste aux extrêmes, la moyenne non. Position d'un quantile : (n + 1) × y ÷ 100.
-- Échantillon : on divise par **n − 1**. L'écart type d'un rendement est sa **volatilité**.
-- **Semi-déviation cible** : seulement les écarts sous la cible, mais toujours n − 1 au total.
-- **CV** = écart type ÷ moyenne : le risque par unité de rendement.
-- Asymétrie négative et queues épaisses : le profil habituel des actions.
-- Corrélation : entre −1 et +1, **linéaire** seulement, et jamais une preuve de causalité.
+- La médiane résiste aux valeurs extrêmes ; la moyenne, non. Position d'un percentile : (n + 1) × y ÷ 100.
+- L'**écart type** mesure la distance typique à la moyenne. Échantillon : on divise par **n − 1**. Pour un rendement, on l'appelle **volatilité**.
+- **Semi-déviation cible** : seuls les écarts sous la cible comptent, mais on divise par n − 1 au total.
+- **Coefficient de variation** = écart type ÷ moyenne : le risque par point de rendement.
+- Asymétrie négative : moyenne < médiane < mode. Excès de kurtosis positif : extrêmes plus fréquents. Les actions ont souvent les deux.
+- La corrélation va de −1 à +1, ne voit que les relations **linéaires** et ne prouve jamais une cause.
 :::

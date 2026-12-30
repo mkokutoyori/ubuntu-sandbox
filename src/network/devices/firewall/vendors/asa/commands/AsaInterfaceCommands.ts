@@ -1,12 +1,15 @@
 import type { AsaInterfaceHost } from '@/cli/vendors/asa/asaInterfaceFamily';
-import { classfulMask, isValidIPv4, isValidSubnetMask, networkAddress } from '@/network/core/ip';
+import { classfulMask, inSameSubnet, isValidIPv4, isValidSubnetMask, networkAddress } from '@/network/core/ip';
 import { MACAddress } from '../../../../../core/types';
+import { CliInvalidInput } from '../../../../shells/cli/CliDiagnostic';
+import type { AsaDhcpCommands } from './AsaDhcpCommands';
+import type { AsaVpnCommands } from './AsaVpnCommands';
 import type { AsaFirewall } from '../AsaFirewall';
 import { asaDefaultSecurityLevel } from '../AsaProfile';
 import { ASA_INCOMPLETE, ASA_INVALID_INPUT, asaSecurityLevelNotice } from '../AsaMessages';
 import { WordCursor } from '../acl/WordCursor';
 import { AsaInterfaceViews } from './AsaInterfaceViews';
-import { renderAsaRoutes } from './AsaRouteView';
+import { isAsaRouteProtocol, NUMBERED_ROUTE_PROTOCOLS, renderAsaRoutes } from './AsaRouteView';
 import { linesNaming } from './InterfaceNameReferences';
 
 const MAX_NAME = 48;
@@ -24,21 +27,33 @@ export class AsaInterfaceCommands implements AsaInterfaceHost {
   private selected?: string;
   readonly views: AsaInterfaceViews;
 
-  constructor(private readonly fw: AsaFirewall, private readonly shell: AsaInterfaceSelection) {
+  constructor(private readonly fw: AsaFirewall, private readonly shell: AsaInterfaceSelection, private readonly siteToSite: AsaVpnCommands,
+    private readonly dhcp: AsaDhcpCommands) {
     this.views = new AsaInterfaceViews(fw);
   }
 
   forgetSelection(): void { this.selected = undefined; }
 
-  private current(): string {
-    if (this.selected === undefined || this.fw.getPort(this.selected) === undefined) throw new Error('no interface selected');
+  selectedPort(): string {
+    if (this.selected === undefined || this.fw.getInterfaceTable().get(this.selected) === undefined) throw new Error('no interface selected');
     return this.selected;
+  }
+
+  selectedRoutedPort(): string {
+    const name = this.selectedPort();
+    if (this.fw.tunnelInterface(name)) throw new CliInvalidInput();
+    return name;
   }
 
   selectInterface(text: string): string {
     const name = this.fw.interfaceTyped(text);
     if (name === undefined) return ASA_INVALID_INPUT;
     const sub = SUBINTERFACE.exec(name);
+    if (sub === null) this.siteToSite.forgetSelection();
+    if (this.fw.tunnelInterface(name)) {
+      if (this.fw.getInterfaceTable().get(name) === undefined) this.fw.configureInterface(name, { up: false });
+      this.siteToSite.openTunnel(name);
+    }
     if (sub !== null && this.fw.getPort(name) === undefined) {
       if (Number(sub[2]) < 1 || Number(sub[2]) > MAX_SUBINTERFACE) return ASA_INVALID_INPUT;
       this.fw.declareVlanInterface(name, sub[1], null);
@@ -51,15 +66,28 @@ export class AsaInterfaceCommands implements AsaInterfaceHost {
 
   removeInterface(text: string): string {
     const name = this.fw.interfaceTyped(text);
+    if (name !== undefined && this.fw.tunnelInterface(name)) return this.removeTunnel(name);
     if (name === undefined || this.fw.getVlanInterface(name) === undefined) return ASA_INVALID_INPUT;
     this.withdrawName(name);
+    this.fw.failover().forgetAddress(name);
     this.fw.removeVlanInterface(name);
     if (this.selected === name) this.selected = undefined;
     return '';
   }
 
+  private removeTunnel(name: string): string {
+    if (this.fw.getInterfaceTable().get(name) === undefined) return ASA_INVALID_INPUT;
+    this.withdrawName(name);
+    this.siteToSite.removeTunnel(name);
+    this.fw.failover().forgetAddress(name);
+    this.fw.getInterfaceTable().remove(name);
+    this.fw.runningState().addressMethods.delete(name);
+    if (this.selected === name) this.selected = undefined;
+    return '';
+  }
+
   nameif(name: string | undefined): string {
-    const iface = this.current();
+    const iface = this.selectedPort();
     if (name === undefined) { this.withdrawName(iface); return ''; }
     if (name.length > MAX_NAME || this.fw.getVlanInterface(iface)?.vid === null) return ASA_INVALID_INPUT;
     const holder = this.fw.nameifHolder(name);
@@ -88,7 +116,7 @@ export class AsaInterfaceCommands implements AsaInterfaceHost {
   }
 
   securityLevel(level: string | undefined): string {
-    const iface = this.current();
+    const iface = this.selectedPort();
     const name = this.fw.getZoneTable().zoneOf(iface);
     if (name === undefined) return level === undefined ? '' : ASA_INVALID_INPUT;
     if (level === undefined) { this.fw.setSecurityLevel(iface, asaDefaultSecurityLevel(name.toLowerCase())); return ''; }
@@ -97,24 +125,39 @@ export class AsaInterfaceCommands implements AsaInterfaceHost {
   }
 
   ipAddress(text: string | undefined): string {
-    const iface = this.current();
+    const iface = this.selectedPort();
+    if (text !== undefined && /^\s*dhcp\b/.test(text)) return this.addressFromDhcp(iface, WordCursor.of(text));
+    this.fw.dhcpService().stopClient(iface);
     if (text === undefined) {
-      this.fw.configureInterface(iface, { ip: '0.0.0.0', mask: '0.0.0.0' });
+      this.fw.failover().setAddress(iface, undefined);
       this.fw.runningState().addressMethods.delete(iface);
       return '';
     }
     const words = WordCursor.of(text);
     const address = words.require((word) => (isValidIPv4(word) ? word : undefined));
     const mask = words.done() ? classfulMask(address) : words.require((word) => (isValidSubnetMask(word) ? word : undefined));
+    const standby = words.accept('standby') ? words.require((word) => (isValidIPv4(word) && word !== address && inSameSubnet(word, address, mask) ? word : undefined)) : undefined;
     words.finish();
     if (networkAddress(address, mask) === address && mask !== '255.255.255.255' && mask !== '255.255.255.254') return ASA_INVALID_INPUT;
-    this.fw.configureInterface(iface, { ip: address, mask });
+    this.fw.failover().setAddress(iface, { active: address, mask, standby });
     this.fw.runningState().addressMethods.set(iface, this.fw.isReplaying() ? 'CONFIG' : 'manual');
     return '';
   }
 
+  private addressFromDhcp(iface: string, words: WordCursor): string {
+    words.expect('dhcp');
+    const takesRoute = words.accept('setroute');
+    words.finish();
+    const nameif = this.fw.getZoneTable().zoneOf(iface);
+    if (this.fw.tunnelInterface(iface) || (nameif !== undefined && this.fw.dhcpService().isRelayServerSide(nameif))) return ASA_INVALID_INPUT;
+    this.fw.failover().forgetAddress(iface);
+    this.fw.runningState().addressMethods.set(iface, 'DHCP');
+    this.fw.dhcpService().startClient(iface, takesRoute);
+    return '';
+  }
+
   vlan(id: string | undefined): string {
-    const iface = this.current();
+    const iface = this.selectedPort();
     const { parent } = this.fw.getVlanInterface(iface)!;
     if (id === undefined) { this.fw.declareVlanInterface(iface, parent, null); return ''; }
     const vid = Number(id);
@@ -127,17 +170,21 @@ export class AsaInterfaceCommands implements AsaInterfaceHost {
 
   describe(text: string | undefined): string {
     if (text !== undefined && text.length > 200) return ASA_INVALID_INPUT;
-    this.fw.configureInterface(this.current(), { description: text ?? '' });
+    this.fw.configureInterface(this.selectedPort(), { description: text ?? '' });
     return '';
   }
 
   shutdown(down: boolean): string {
-    this.fw.setInterfaceUp(this.current(), !down);
+    const iface = this.selectedPort();
+    if (this.fw.tunnelInterface(iface)) return this.siteToSite.shutdownTunnel(down);
+    this.fw.setInterfaceUp(iface, !down);
+    if (!down) this.fw.dhcpService().askForLease(iface);
     return '';
   }
 
   speed(value: string | undefined): string {
-    const port = this.fw.getPort(this.current())!;
+    const port = this.fw.getPort(this.selectedPort());
+    if (port === undefined) return ASA_INVALID_INPUT;
     const speed = Number(value);
     if (value === undefined || value === 'auto') { port.setAutoNegotiation(true); this.fw.runningState().forcedSpeeds.delete(port.getName()); return ''; }
     if (!SPEED_CHOICES.includes(speed)) return ASA_INVALID_INPUT;
@@ -148,7 +195,8 @@ export class AsaInterfaceCommands implements AsaInterfaceHost {
   }
 
   duplex(value: string | undefined): string {
-    const port = this.fw.getPort(this.current())!;
+    const port = this.fw.getPort(this.selectedPort());
+    if (port === undefined) return ASA_INVALID_INPUT;
     if (value !== 'full' && value !== 'half') {
       this.fw.runningState().forcedDuplexes.delete(port.getName());
       if (!this.fw.runningState().forcedSpeeds.has(port.getName())) port.setAutoNegotiation(true);
@@ -161,7 +209,8 @@ export class AsaInterfaceCommands implements AsaInterfaceHost {
   }
 
   managementOnly(reserved: boolean): string {
-    this.fw.setManagementOnly(this.current(), reserved);
+    if (this.fw.tunnelInterface(this.selectedPort())) return ASA_INVALID_INPUT;
+    this.fw.setManagementOnly(this.selectedPort(), reserved);
     return '';
   }
 
@@ -197,7 +246,7 @@ export class AsaInterfaceCommands implements AsaInterfaceHost {
   private portsAsked(text: string | undefined): readonly string[] | undefined {
     if (text === undefined || text.trim() === '') return this.fw.interfaceNames();
     const name = this.fw.nameifHolder(text.trim()) ?? this.fw.interfaceTyped(text);
-    return name === undefined || this.fw.getPort(name) === undefined ? undefined : [name];
+    return name === undefined || this.fw.getInterfaceTable().get(name) === undefined ? undefined : [name];
   }
 
   showInterface(text: string | undefined): string {
@@ -211,12 +260,21 @@ export class AsaInterfaceCommands implements AsaInterfaceHost {
   }
 
   showIpAddress(text: string | undefined): string {
-    const ports = this.portsAsked(text);
-    return ports === undefined ? ASA_INVALID_INPUT : this.views.addresses(ports);
+    const [, asked, detail] = /^(.*?)\s+dhcp(?:\s+(\S+))?\s*$/.exec(text ?? '') ?? [];
+    const ports = this.portsAsked(asked ?? text);
+    if (ports === undefined) return ASA_INVALID_INPUT;
+    if (asked === undefined) return this.views.addresses(ports);
+    if (detail === undefined) return ASA_INCOMPLETE;
+    return detail === 'lease' ? this.dhcp.showLease(ports[0]) : ASA_INVALID_INPUT;
   }
 
   showRoute(text: string | undefined): string {
     const asked = text?.trim();
+    const [protocol, instance, ...extra] = (asked ?? '').split(/\s+/);
+    if (isAsaRouteProtocol(protocol) && this.fw.nameifHolder(protocol) === undefined) {
+      if (extra.length > 0 || (instance !== undefined && (!/^\d+$/.test(instance) || !NUMBERED_ROUTE_PROTOCOLS.includes(protocol)))) return ASA_INVALID_INPUT;
+      return renderAsaRoutes(this.fw, { protocol, instance: instance === undefined ? undefined : Number(instance) });
+    }
     const iface = asked === undefined || asked === '' ? undefined : this.fw.nameifHolder(asked);
     if (asked && iface === undefined && !isValidIPv4(asked.split(/\s+/)[0])) return ASA_INVALID_INPUT;
     return renderAsaRoutes(this.fw, iface === undefined ? { destination: asked || undefined } : { iface });

@@ -1,6 +1,6 @@
 import type { FirewallRoute } from '../l3/RouteTable';
 import type { IPv6RouteEntry } from '../../router/IPv6DataPlane';
-import type { SessionTable } from '../session/SessionTable';
+import type { SessionTable, SessionTranslation } from '../session/SessionTable';
 
 export type HaMode = 'standalone' | 'a-a' | 'a-p';
 
@@ -114,6 +114,8 @@ export interface HaSyncedSession {
   readonly egressInterface: string;
   readonly timeoutSec: number;
   readonly policyId?: string;
+  readonly replyKey?: string;
+  readonly translation?: SessionTranslation;
 }
 
 export interface VdomSessions {

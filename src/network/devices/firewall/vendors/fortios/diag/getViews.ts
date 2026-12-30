@@ -1,3 +1,4 @@
+import { bgpPathColumns, bgpPathTail, type BgpPathCells } from '../../../../shells/cli/bgpPathColumns';
 import { IPAddress } from '@/network/core/types';
 import { fortiFirmwareVersion } from '../FortiFirmware';
 import { ospfRouteCode } from '@/network/ospf/routeCodes';
@@ -628,15 +629,6 @@ export function renderDhcp6Leases(
   return lines.join('\n');
 }
 
-const BGP_ORIGIN_LETTER: Readonly<Record<string, string>> = { igp: 'i', egp: 'e', incomplete: '?' };
-
-function naturalMask(network: string, prefixLength: number): boolean {
-  const first = Number(network.split('.')[0]);
-  return network === '0.0.0.0'
-    || (first < 128 && prefixLength === 8)
-    || (first >= 128 && first < 192 && prefixLength === 16)
-    || (first >= 192 && first < 224 && prefixLength === 24);
-}
 
 const BGP_LEGEND: readonly string[] = [
   'Status codes: s suppressed, d damped, h history, * valid, > best, i - internal,',
@@ -646,27 +638,15 @@ const BGP_LEGEND: readonly string[] = [
   '   Network          Next Hop            Metric LocPrf Weight RouteTag Path',
 ];
 
-interface BgpListedPath {
+interface BgpListedPath extends BgpPathCells {
   readonly network: string;
   readonly prefixLength: number;
-  readonly nextHop: string;
-  readonly med?: number;
-  readonly localPref?: number;
-  readonly weight: number;
-  readonly asPath: readonly number[];
-  readonly origin: string;
-  readonly best: boolean;
-  readonly internal: boolean;
 }
 
 function bgpPathLine(path: BgpListedPath, above: BgpListedPath | undefined): string {
   const samePrefixAbove = above?.network === path.network && above.prefixLength === path.prefixLength;
   const prefix = samePrefixAbove ? '' : `${path.network}/${path.prefixLength}`;
-  const lead = prefix.length > 16 ? `${prefix}\n${' '.repeat(20)}` : prefix.padEnd(17);
-  const right = (value: number | undefined, width: number): string => (value === undefined ? '' : String(value)).padStart(width);
-  const asPath = path.asPath.map(as => `${as} `).join('');
-  return `*${path.best ? '>' : ' '}${path.internal ? 'i' : ' '}${lead}${path.nextHop.padEnd(16)}${right(path.med, 10)}`
-    + `${right(path.localPref, 7)}${right(path.weight, 7)}${right(0, 9)} ${asPath}${BGP_ORIGIN_LETTER[path.origin] ?? '?'} <-/${path.best ? '1' : '-'}>`;
+  return `${bgpPathColumns(prefix, path)}${padToWidth('0', 9, 'right')} ${bgpPathTail(path)} <-/${path.best ? '1' : '-'}>`;
 }
 
 export function renderBgpPaths(routerId: string, tableVersion: number, paths: readonly BgpListedPath[]): string {

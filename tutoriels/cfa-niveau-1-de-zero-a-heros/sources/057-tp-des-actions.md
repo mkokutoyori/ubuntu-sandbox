@@ -14,4 +14,4 @@
 |:-----:|-----------------------|
 | 13 à 16 | Octave vous propose son fauteuil. |
 | 10 à 12 | Bien. Refaites les chapitres 51 et 52 à la calculatrice. |
-| 0 à 9 | Reprenez le chapitre 6 d'abord : tout part de là. |
+| 0 à 9 | Reprenez le chapitre 5 d'abord : tout part de là. |

@@ -139,29 +139,26 @@ describe('show conn — la table se remplit de VRAI trafic', () => {
   });
 
   it('`O` dit qu\'il est SORTI des donnees', async () => {
-    const { shell, inside } = await buildLab();
-    await pingOnSimulatedClock(inside, 'ping -c 1 203.0.113.10');
+    const { shell, inside, outside } = await buildLab();
+    await runOn(outside, ['nc -lk 7000 &']);
+    await runOn(inside, ['echo ping | nc 203.0.113.10 7000 &']);
 
-    expect(/flags \S*O/.test(run(shell, 'show conn'))).toBe(true);
+    expect(run(shell, 'show conn')).toMatch(/bytes 5, flags UO$/);
   });
 
   it('`I` dit qu\'il en est ENTRE — la reponse est revenue', async () => {
-    const { shell, inside } = await buildLab();
-    run(shell, 'configure terminal', 'access-list RETOUR extended permit icmp any any', 'access-group RETOUR in interface outside', 'end');
-    await pingOnSimulatedClock(inside, 'ping -c 1 203.0.113.10');
+    const { shell, inside, outside } = await buildLab();
+    await runOn(outside, ['echo pong | nc -lk 7001 &']);
+    await runOn(inside, ['nc 203.0.113.10 7001 &']);
 
-    expect(/flags \S*I/.test(run(shell, 'show conn'))).toBe(true);
+    expect(run(shell, 'show conn')).toMatch(/bytes 5, flags UI$/);
   });
 
-  it('un flux dont personne ne repond ne porte pas `I` — le temoin', async () => {
+  it('un flux dont personne ne repond attend son SYN — le temoin', async () => {
     const { shell, inside } = await buildLab();
+    await runOn(inside, ['nc 203.0.113.99 7001 &']);
 
-    await pingOnSimulatedClock(inside, 'ping -c 1 203.0.113.99');
-    const out = run(shell, 'show conn');
-
-    expect(out).toContain('1 in use');
-    expect(/flags \S*I/.test(out)).toBe(false);
-    expect(/flags \S*O/.test(out)).toBe(true);
+    expect(run(shell, 'show conn')).toMatch(/^1 in use[^]*bytes 0, flags saA$/);
   });
 
   it('`show conn count` rend le compte sans les lignes', async () => {

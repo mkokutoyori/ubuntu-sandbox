@@ -397,6 +397,10 @@ export class SyslogAgent {
     this.compter(s, severity, tag, message);
   }
 
+  isConnected(ip: string): boolean { return this.liens.get(ip)?.socket?.state === 'established'; }
+
+  isCut(ip: string): boolean { return this.liens.get(ip)?.enPanne === true; }
+
   openConnection(ip: string): void {
     const s = this.config.servers.get(ip);
     if (!s || s.transport !== 'tcp' || !this.host.openTcpStream) return;

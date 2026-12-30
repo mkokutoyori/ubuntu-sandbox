@@ -1,4 +1,5 @@
 import type { Port } from '../../../hardware/Port';
+import { datagramOfIpv6 } from '../session/FlowProgress';
 import {
   IP_PROTO_ICMPV6,
   type EthernetFrame, type ICMPv6Type, IPv6Address, type IPv6Packet, type UDPPacket,
@@ -171,7 +172,7 @@ export class FirewallIpv6 {
   private returnPermitted(egress: string, packet: IPv6Packet): boolean {
     const sessions = this.deps.sessions(egress);
     const found = sessions.lookup(flowKeyFromIpv6Packet(packet));
-    return found === undefined || this.carry(sessions, found, tcpFlagsOf(packet), IPV6_HEADER_LENGTH + packet.payloadLength);
+    return found === undefined || this.carry(sessions, found, packet);
   }
 
   private transitPermitted(
@@ -192,7 +193,7 @@ export class FirewallIpv6 {
     const bytes = IPV6_HEADER_LENGTH + packet.payloadLength;
 
     const found = sessions.lookup(key);
-    if (found) return this.carry(sessions, found, flags, bytes) ? { session: found.session } : null;
+    if (found) return this.carry(sessions, found, packet) ? { session: found.session } : null;
 
     const decision = this.deps.transitDecision(probe);
     if (isDenyAction(decision.action)) {
@@ -210,20 +211,25 @@ export class FirewallIpv6 {
     });
     session.tcpMachine = machine;
     sessions.recordTraffic(session, 'c2s', bytes);
+    session.progress.observe('c2s', datagramOfIpv6(packet));
     this.deps.onSessionOpened?.(session, decision.rule);
     return { session, rule: decision.rule };
   }
 
-  private carry(sessions: SessionTable, found: SessionLookup, flags: ObservedTcpFlags | undefined, bytes: number): boolean {
+  private carry(sessions: SessionTable, found: SessionLookup, packet: IPv6Packet): boolean {
     const { session, direction } = found;
+    const flags = tcpFlagsOf(packet);
+    const bytes = IPV6_HEADER_LENGTH + packet.payloadLength;
     const machine = session.tcpMachine;
     if (flags === undefined || machine === undefined) {
       sessions.recordTraffic(session, direction, bytes);
+      session.progress.observe(direction, datagramOfIpv6(packet));
       return true;
     }
     if (!machine.onPacket(flags, direction).accepted) return false;
     session.tcpState = machine.state;
     sessions.recordTraffic(session, direction, bytes);
+    session.progress.observe(direction, datagramOfIpv6(packet));
     if (machine.state === 'closed' && machine.timeoutSec === 0) sessions.close(session, flags.rst ? 'tcp-rst' : 'tcp-fin');
     else sessions.setTimeout(session, machine.timeoutSec);
     return true;
