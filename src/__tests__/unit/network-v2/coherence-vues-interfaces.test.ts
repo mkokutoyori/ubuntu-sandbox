@@ -1277,10 +1277,14 @@ describe('Cisco — les vues IPv6 s\'accordent avec les vues IPv4 sur l\'état',
 describe('Linux — les adresses IPv6 sont les mêmes dans les vues qui les portent', () => {
   it('`ip -6 addr` et `ip addr` décrivent la même interface', async () => {
     const pc = linuxConfigure();
+    expect(await vue(pc as unknown as Cli, 'ip -6 addr show eth0')).toBe('');
+    await suite(pc as unknown as Cli, ['echo admin | sudo -S ip -6 addr add 2001:db8::10/64 dev eth0']);
     const v6 = await vue(pc as unknown as Cli, 'ip -6 addr show eth0');
     const v4 = await vue(pc as unknown as Cli, 'ip addr show eth0');
-    expect(v6).toContain('eth0');
-    expect(v4).toContain('eth0');
+    for (const view of [v6, v4]) {
+      expect(view).toContain('eth0');
+      expect(view).toContain('inet6 2001:db8::10/64 scope global');
+    }
     const mtuV6 = /mtu (\d+)/.exec(v6)?.[1];
     const mtuV4 = /mtu (\d+)/.exec(v4)?.[1];
     expect(mtuV6).toBe(mtuV4);
