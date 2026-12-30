@@ -37,7 +37,8 @@ const passphraseKeys = new Map<string, Uint8Array>();
 
 function digestOfRepeated(secret: Uint8Array, hash: HashAlgorithm): Uint8Array {
   const expanded = new Uint8Array(EXPANDED_PASSPHRASE_LENGTH);
-  for (let index = 0; index < expanded.length; index++) expanded[index] = secret[index % secret.length];
+  expanded.set(secret.subarray(0, expanded.length));
+  for (let filled = secret.length; filled > 0 && filled < expanded.length; filled *= 2) expanded.copyWithin(filled, 0, filled);
   return hash.digest(expanded);
 }
 
