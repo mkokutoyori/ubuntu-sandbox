@@ -1,3 +1,4 @@
+import { AsaBanners } from './AsaBanners';
 import type { AsaNatRule } from './nat/AsaNatRules';
 
 export type AsaManagementService = 'ssh' | 'telnet';
@@ -31,12 +32,18 @@ export interface AsaDnsServerGroup {
   domain: string;
 }
 
+export const ASA_ACCOUNT_SERVICE_TYPES = ['admin', 'nas-prompt', 'remote-access'] as const;
+export type AsaAccountServiceType = typeof ASA_ACCOUNT_SERVICE_TYPES[number];
+
 export interface AsaAccount {
   readonly name: string;
   readonly secret: string | null;
   readonly nopassword: boolean;
   readonly privilege: number;
+  readonly serviceType?: AsaAccountServiceType;
 }
+
+export interface AsaAaaMethod { readonly group?: string; readonly local: boolean }
 
 export const ASA_CONSOLES = ['serial', 'enable', 'telnet', 'ssh', 'http'] as const;
 export type AsaConsole = typeof ASA_CONSOLES[number];
@@ -59,6 +66,7 @@ export class AsaRunningState {
   readonly natRules = new Map<string, AsaNatRule>();
   readonly natInstalledAt = new Map<string, number>();
   mostXlates = 0;
+  readonly banners = new AsaBanners();
   promptWords: readonly string[] = [];
   manualRuleCounter = 0;
   readonly managementSources: AsaManagementSource[] = [];
@@ -68,8 +76,10 @@ export class AsaRunningState {
   sshKeyExchangeGroup: string | null = null;
   sshEncryptionCustom: string[] = [];
   sshIntegrityCustom: string[] = [];
-  readonly authentication = new Set<AsaConsole>();
-  commandAuthorization = false;
+  readonly authentication = new Map<AsaConsole, AsaAaaMethod>();
+  readonly accounting = new Map<AsaConsole, string>();
+  commandAccounting: { readonly group: string; readonly privilege: number } | null = null;
+  commandAuthorization: AsaAaaMethod | null = null;
   execAuthorization: { readonly source: 'LOCAL' | 'authentication-server'; readonly autoEnable: boolean } | null = null;
   maxFailedLogins: number | null = null;
   readonly commandPrivileges: AsaCommandPrivilege[] = [];

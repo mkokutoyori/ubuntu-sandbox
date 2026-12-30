@@ -6,6 +6,8 @@ export interface InterfaceNameReference {
 const NAME_POSITION: Readonly<Record<string, (words: readonly string[]) => number>> = {
   route: () => 1,
   mtu: () => 1,
+  ntp: (words) => (words[1] === 'server' ? words.indexOf('source') + 1 || -1 : -1),
+  'aaa-server': (words) => (words[3] === 'host' ? 2 : -1),
   arp: () => 1,
   'access-group': (words) => words.indexOf('interface') + 1,
   'service-policy': (words) => (words[2] === 'interface' ? 3 : -1),

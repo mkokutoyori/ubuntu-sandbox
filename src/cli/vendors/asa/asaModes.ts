@@ -31,6 +31,9 @@ export const ASA_MODES: ModeHierarchy = Object.freeze({
   'config-tunnel-general': { parent: 'config' },
   'config-tunnel-ipsec': { parent: 'config' },
   'config-group-policy': { parent: 'config' },
+  'config-aaa-server-group': { parent: 'config' },
+  'config-aaa-server-host': { parent: 'config' },
+  'config-username': { parent: 'config' },
 });
 
 export const ASA_PROMPTS: PromptMap = Object.freeze({
@@ -63,6 +66,9 @@ export const ASA_PROMPTS: PromptMap = Object.freeze({
   'config-tunnel-general': '{host}(config-tunnel-general)#',
   'config-tunnel-ipsec': '{host}(config-tunnel-ipsec)#',
   'config-group-policy': '{host}(config-group-policy)#',
+  'config-aaa-server-group': '{host}(config-aaa-server-group)#',
+  'config-aaa-server-host': '{host}(config-aaa-server-host)#',
+  'config-username': '{host}(config-username)#',
 });
 
 export const ASA_TOP_LEVEL = 'exec';

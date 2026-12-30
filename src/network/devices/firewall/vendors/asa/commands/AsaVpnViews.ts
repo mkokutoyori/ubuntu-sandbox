@@ -12,8 +12,6 @@ import type { IkeVersion } from '../vpn/AsaVpnConfiguration';
 const NO_IPSEC_SA = 'There are no ipsec sas';
 const RULE = '-'.repeat(75);
 const PADDED = 39;
-const DAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
-const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 
 const hex = (value: number): string => (value >>> 0).toString(16).toUpperCase().padStart(8, '0');
 
@@ -234,7 +232,7 @@ export class AsaVpnViews {
       pair(['Encryption', summed(cipherLabel(ike.encryption), children.map(({ sa }) => cipherLabel(espCipher(sa))))]),
       pair(['Hashing', summed(hashLabel(ike.integrity), children.map(({ sa }) => hashLabel(espHash(sa))))]),
       pair(['Bytes Tx', total((sa) => sa.bytesEncaps)], ['Bytes Rx', total((sa) => sa.bytesDecaps)]),
-      pair(['Login Time', loginTime(session.startedMs)]), pair(['Duration', duration(now - session.startedMs)]),
+      pair(['Login Time', this.fw.deviceClock().weekdayStamp(session.startedMs)]), pair(['Duration', duration(now - session.startedMs)]),
       ...(detail ? ['', `${ikeKind} Tunnels: 1`, ...(children.length === 0 ? [] : [`${childKind} Tunnels: ${children.length}`]), '', ...this.ikeTunnel(session), ...this.childTunnels(session, childKind)] : []),
     ];
   }
@@ -280,11 +278,6 @@ function covers(address: { readonly kind: string; readonly address?: string; rea
   if (address.kind === 'host') return address.address === end.address;
   if (address.kind === 'subnet') return address.network === end.address && address.mask === end.mask;
   return address.kind === 'range' || end.mask === '0.0.0.0';
-}
-
-function loginTime(startedMs: number): string {
-  const at = new Date(startedMs);
-  return `${at.toISOString().slice(11, 19)} UTC ${DAYS[at.getUTCDay()]} ${MONTHS[at.getUTCMonth()]} ${at.getUTCDate()} ${at.getUTCFullYear()}`;
 }
 
 function duration(milliseconds: number): string {

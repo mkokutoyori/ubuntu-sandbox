@@ -2,7 +2,7 @@ import { logFactsOf } from '../../logging/logFacts';
 import type { PacketContext } from '../../pipeline/PacketContext';
 import { AsaDropCounters } from './asp/AsaDropCounters';
 import { AsaCaptures } from './capture/AsaCaptures';
-import type { DeviceType, EthernetFrame } from '../../../../core/types';
+import { IP_PROTO_ICMP, IP_PROTO_UDP, type DeviceType, type EthernetFrame, type ICMPPacket, type IPv4Packet } from '../../../../core/types';
 import type { SshKeyAlgorithm } from '../../../../protocols/ssh/SshHostKey';
 import { Firewall, type FirewallOptions, type ReplayRejection } from '../../Firewall';
 import type { FirewallNatEngine, FirewallNatEngineDeps } from '../../nat/FirewallNatEngine';
@@ -27,6 +27,13 @@ import { defaultLevelOf } from './logging/AsaSyslogMessages';
 import { LOGGING_SEVERITIES, type Severity } from '../../../inspection/config/LoggingConfig';
 import type { SyslogFacilityName } from '../../../../syslog/types';
 import { syslogSeverityOf } from '../../../../syslog/loggingProjection';
+import type { AdminAccessKind, AdminLoginFacts } from '../../mgmt/FirewallCliServer';
+import { AdministratorAccess } from './aaa/AdministratorAccess';
+import { AsaAaaServers, type AccountedSession } from './aaa/AsaAaaServers';
+import type { NtpAgent } from '../../../../ntp/NtpAgent';
+import { NTP_DEFAULTS } from '../../mgmt/FirewallNtp';
+import type { AsaBannerKind } from './AsaBanners';
+import { AsaDeviceClock } from './time/AsaDeviceClock';
 import { AsaDhcp } from './dhcp/AsaDhcp';
 import { AsaFailover } from './failover/AsaFailover';
 import { serialNumberOf } from '../../ha/FirewallHa';
@@ -42,6 +49,7 @@ const portsLeftUp = (lines: readonly string[]): readonly string[] => lines.flatM
 
 const asaVirtualSerial = (name: string): string => `9A${serialNumberOf(name).slice(-9)}`;
 
+const PORT_UNREACHABLE = 3;
 const DEFAULT_MESSAGE_LEVEL = 6;
 const BY_ACCESS_RULES: ReadonlySet<string> = new Set(['policy-deny', 'implicit-deny', 'security-level']);
 const UNPROTECTED_SERVICES = ['ping'];
@@ -110,7 +118,7 @@ export class AsaFirewall extends Firewall {
   ) {
     super(deviceType, name, x, y, { ...options, profile: ASA_PROFILE });
     this.getLoggingConfig().attachTo({
-      utcMs: () => this.getSystemClockMs(), localMs: () => this.localNow(), hostname: () => this.getName(),
+      utcMs: () => this.getSystemClockMs(), localMs: () => this.localNow(), zoneName: () => this.clock.zoneName(this.now()), hostname: () => this.getName(),
       addressOf: (nameif) => { const port = this.portNamed(nameif); return port === undefined ? undefined : this.getInterfaceTable().get(port)?.ip; },
       isStandby: () => !this.failover().isActive(),
       send: (host, severity, line) => this.sendSyslog(host, severity, line),
@@ -119,7 +127,8 @@ export class AsaFirewall extends Firewall {
     this.applySshAlgorithms();
     this.setAdminSecretMatcher(matchesAsaPassword);
     this.setAdminLockout(0, 0);
-    this.setTimezone('Etc/UTC');
+    this.getNtp().apply({ ...NTP_DEFAULTS, servers: [], serverMode: false });
+    this.getNtpAgent().setReglagesDiscipline({ seuilPaniqueMs: 0 });
     for (const port of this.getPorts()) this.closeManagement(port.getName());
     this.factoryName = name;
     this.treatFlowsWith((flow) => this.policies.treat(flow));
@@ -134,6 +143,56 @@ export class AsaFirewall extends Firewall {
       this.vpn.followSecurityAssociations();
     });
     this.getBus().subscribe('ipsec.sa.deleted', (event) => { if (mine(event)) this.vpn.followSecurityAssociations(); });
+  }
+
+  private readonly aaaGroups = new AsaAaaServers({
+    now: () => this.now(), radius: () => this.radius, accounting: () => this.radiusAccounting, tacacs: () => this.tacacs,
+    addressOf: (host) => this.addressOfHost(host), reaches: (address, nameif) => this.egressInterfaceOf(address) === this.portNamed(nameif),
+    sourceToward: (address) => this.localAddressToward(address) ?? '', fallsBackToLocal: ({ tag }) => this.administrators().fallsBackToLocal(tag),
+    marked: ({ tag, protocol }, server, state) => {
+      this.logNumbered(state === 'FAILED' ? '113022' : '113023', `AAA Marking ${protocol.toUpperCase()} server ${server} in aaa-server group ${tag} as ${state}`);
+    },
+  });
+  private readonly administratorAccess = new AdministratorAccess(this);
+  private readonly accountedSessions = new Map<string, AccountedSession>();
+
+  aaaServers(): AsaAaaServers { return this.aaaGroups; }
+
+  administrators(): AdministratorAccess { return this.administratorAccess; }
+
+  protected override knowsAdministrator(user: string): boolean {
+    return super.knowsAdministrator(user) || this.state.authentication.get('ssh')?.group !== undefined;
+  }
+
+  protected override reportsClosedPort(packet: IPv4Packet): boolean {
+    const error = packet.payload as ICMPPacket | undefined;
+    if (packet.protocol !== IP_PROTO_ICMP || error?.icmpType !== 'destination-unreachable' || error.code !== PORT_UNREACHABLE) return false;
+    const refused = error.originalPacket;
+    if (refused?.protocol !== IP_PROTO_UDP || (refused.payload as { payload?: { type?: string } }).payload?.type !== 'radius') return false;
+    this.aaaGroups.portUnreachable(refused.destinationIP.toString());
+    return true;
+  }
+
+  protected override logAdminAccess(kind: AdminAccessKind, { username, transport, local, remote }: AdminLoginFacts): void {
+    if (transport !== 'ssh' && transport !== 'telnet') return;
+    const key = `${transport}|${username}|${remote.ip}|${remote.port}`;
+    if (kind === 'logout') {
+      this.administrators().closed(transport, this.accountedSessions.get(key));
+      this.accountedSessions.delete(key);
+      return;
+    }
+    const port = this.getInterfaceTable().names().find((name) => this.getInterfaceTable().get(name)?.ip === local.ip);
+    const where = `from ${remote.ip}/${remote.port} to ${(port === undefined ? undefined : this.getZoneTable().zoneOf(port)) ?? ''}:${local.ip}/${transport}`;
+    if (kind === 'login-failed') {
+      const shown = this.administrators().shown(username);
+      this.logNumbered('611102', `User authentication failed: IP = ${remote.ip}, Uname: ${shown}`);
+      this.logNumbered('605004', `Login denied ${where} for user "${shown}"`);
+      return;
+    }
+    this.logNumbered('611101', `User authentication succeeded: IP, ${remote.ip}: Uname: ${username}`);
+    this.logNumbered('605005', `Login permitted ${where} for user "${username}"`);
+    const session = this.administrators().opened(transport, username, remote.ip);
+    if (session !== undefined) this.accountedSessions.set(key, session);
   }
 
   private readonly dhcpConfiguration = new AsaDhcp(this);
@@ -277,7 +336,9 @@ export class AsaFirewall extends Firewall {
   override logFirewallEvent(event: FirewallLogEvent, facts: FirewallLogFacts): void {
     if (!this.failover().isActive()) return;
     if (event !== 'policy-deny') { super.logFirewallEvent(event, facts); return; }
-    if (facts.reason === 'no-session-non-syn') {
+    if (facts.reason === 'no-route') {
+      this.logNumbered('110002', `Failed to locate egress interface for ${facts.protocol.toLowerCase()} from ${facts.ingressZone}:${facts.sourceIP}/${facts.sourcePort} to ${facts.destinationIP}/${facts.destinationPort}`);
+    } else if (facts.reason === 'no-session-non-syn') {
       this.logNumbered('106015', `Deny TCP (no connection) from ${facts.sourceIP}/${facts.sourcePort} to ${facts.destinationIP}/${facts.destinationPort} flags ${facts.tcpFlags ?? ''}  on interface ${facts.ingressZone}`);
     } else if (BY_ACCESS_RULES.has(facts.reason ?? '')) super.logFirewallEvent(this.refusedByLevels(facts) ? 'inbound-connection-denied' : event, facts);
   }
@@ -490,12 +551,36 @@ export class AsaFirewall extends Firewall {
       telnetCredentialPrompts: { username: 'Username: ', password: 'Password: ' },
       telnetAttempts: Number.POSITIVE_INFINITY,
       passwordAdmitted: (transport) => (transport === 'ssh' || transport === 'telnet') && state.authentication.has(transport),
+      signIn: (transport, user, password, source) => this.administrators().authenticate(transport, user, password, source).then((admission) => admission?.enters === true),
       linePasswordMatches: (typed) => state.loginPassword !== null && matchesAsaPassword(state.loginPassword, typed),
-      greeting: (user) => [...(user === '' ? [] : [`User ${user} logged in to ${this.getName()}`]), 'Type help or \'?\' for a list of available commands.'].join('\n'),
+      preLogin: () => this.bannerLines('motd', 'login'),
+      greeting: (user, transport) => [
+        ...(transport === 'ssh' ? this.bannerLines('motd') : []), ...(user === '' ? [] : [`User ${user} logged in to ${this.getName()}`]),
+        'Type help or \'?\' for a list of available commands.', ...this.bannerLines('exec'),
+      ].join('\n'),
     };
   }
 
   runningState(): AsaRunningState { return this.state; }
+
+  bannerLines(...kinds: AsaBannerKind[]): string[] {
+    return this.state.banners.shown(kinds, this.getName(), this.state.dnsGroups.get(ASA_DEFAULT_DNS_GROUP)?.domain ?? '');
+  }
+
+  private readonly clock = new AsaDeviceClock();
+
+  deviceClock(): AsaDeviceClock { return this.clock; }
+
+  override localTimeOf(at: number): number { return this.clock?.localMs(at) ?? super.localTimeOf(at); }
+
+  override localClock(): { localMs: number; offsetMin: number } {
+    const at = this.now();
+    return { localMs: this.clock.localMs(at), offsetMin: this.clock.offsetMin(at) };
+  }
+
+  override setLocalClock(localMs: number): void { this._setSystemClock(this.clock.utcMs(localMs)); }
+
+  getNtpAgent(): NtpAgent { return this.getNtp().getAgent(); }
 
   applySshAlgorithms(): void {
     const kex = this.state.sshKeyExchangeGroup === null ? null : ASA_KEY_EXCHANGE_GROUPS[this.state.sshKeyExchangeGroup];

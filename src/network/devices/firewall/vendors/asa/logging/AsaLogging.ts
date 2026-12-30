@@ -5,6 +5,7 @@ import { belongsToClass, classOf, levelOf } from './AsaSyslogMessages';
 export interface AsaLoggingHost {
   utcMs(): number;
   localMs(): number;
+  zoneName(): string;
   hostname(): string;
   addressOf(nameif: string): string | undefined;
   isStandby(): boolean;
@@ -89,8 +90,8 @@ export class AsaLogging extends LoggingConfig {
   }
 
   private emblemLine(id: string, level: number, text: string, stamp: TimestampFormat | undefined): string {
-    const { month, day, time } = dateParts(this.machine!.utcMs());
-    const when = stamp === undefined ? '' : `${stamp === 'rfc5424' ? this.stamped(stamp) : `${month} ${day} ${time} UTC`}: `;
+    const { month, day, time } = dateParts(this.machine!.localMs());
+    const when = stamp === undefined ? '' : `${stamp === 'rfc5424' ? this.stamped(stamp) : `${month} ${day} ${time} ${this.machine!.zoneName()}`}: `;
     const family = classOf(id);
     return `:${when}%ASA-${family === undefined ? '' : `${family}-`}${level}-${id}: ${text}`;
   }

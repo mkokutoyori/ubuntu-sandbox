@@ -10,6 +10,8 @@ import type { AsaAccessCommands } from './AsaAccessCommands';
 import type { AsaNatCommands } from './AsaNatCommands';
 import type { AsaServicePolicyCommands } from './AsaServicePolicyCommands';
 import type { AsaFailoverCommands } from './AsaFailoverCommands';
+import type { AsaTimeCommands } from './AsaTimeCommands';
+import type { AsaAaaCommands } from './AsaAaaCommands';
 import type { AsaLoggingCommands } from './AsaLoggingCommands';
 import type { AsaVpnCommands } from './AsaVpnCommands';
 import { maskAsaSecrets } from '../vpn/AsaVpnConfiguration';
@@ -29,6 +31,8 @@ export class AsaConfiguration implements AsaConfigurationHost {
     private readonly siteToSite: AsaVpnCommands,
     private readonly failover: AsaFailoverCommands,
     private readonly logging: AsaLoggingCommands,
+    private readonly aaa: AsaAaaCommands,
+    private readonly time: AsaTimeCommands,
     private readonly replay: (lines: readonly string[]) => void,
   ) {}
 
@@ -72,6 +76,8 @@ export class AsaConfiguration implements AsaConfigurationHost {
       'names', ...[...state.names].map(([name, address]) => `name ${address} ${name}`),
       '!', ...this.interfaceLines(),
       ...policy.timeRangeLines(),
+      ...state.banners.lines(),
+      ...fw.deviceClock().lines(),
       ...this.dnsLines(),
       ...(fw.sameSecurityTrafficEnabled('inter-interface') ? ['same-security-traffic permit inter-interface'] : []),
       ...(fw.sameSecurityTrafficEnabled('intra-interface') ? ['same-security-traffic permit intra-interface'] : []),
@@ -93,12 +99,15 @@ export class AsaConfiguration implements AsaConfigurationHost {
       ...fw.dynamicRouting().routerLines(),
       ...state.routeLines.map((route) => `route ${route.nameif} ${route.network} ${route.mask} ${route.gateway} ${route.metric}`),
       ...fw.servicePolicies().timeouts.lines(),
+      ...this.aaa.lines(),
       ...administration.late,
+      ...this.aaa.accountingLines(),
       ...vpn.sysoptLines(),
       ...vpn.cryptoLines(),
       ...this.managementLines(),
       ...fw.dhcpService().serverLines(),
       ...fw.dhcpService().relayLines(),
+      ...this.time.ntpLines(),
       ...vpn.groupPolicyLines(),
       ...this.administration.accountLines(),
       ...vpn.tunnelGroupLines(),
@@ -212,6 +221,7 @@ export class AsaConfiguration implements AsaConfigurationHost {
     if (NAMED_SECTIONS.includes(section)) return this.access.clearConfiguration(section, name) ? '' : ASA_INVALID_INPUT;
     if (SERVICE_POLICY_SECTIONS.includes(section)) return this.servicePolicies.clearConfiguration(section, name);
     if (VPN_SECTIONS.includes(section)) return this.siteToSite.clearConfiguration(section, name);
+    if (section === 'aaa-server') return this.aaa.clearConfiguration(name);
     if (name !== undefined) return ASA_INVALID_INPUT;
     this.clearSection(section);
     return '';
@@ -232,7 +242,8 @@ export class AsaConfiguration implements AsaConfigurationHost {
       if (NAMED_SECTIONS.includes(section)) this.access.clearConfiguration(section, undefined);
       else this.clearSection(section);
     }
-    for (const section of ['dhcprelay', 'dhcpd', 'ssh', 'telnet', 'dns', 'logging', 'mtu', 'arp', 'aaa', 'username', 'passwd', 'privilege', 'same-security-traffic']) this.clearSection(section);
+    for (const section of ['banner', 'clock', 'ntp', 'dhcprelay', 'dhcpd', 'ssh', 'telnet', 'dns', 'logging', 'mtu', 'arp', 'aaa', 'username', 'passwd', 'privilege', 'same-security-traffic']) this.clearSection(section);
+    this.aaa.clearConfiguration(undefined);
     this.clearInterfaces(replicated);
     this.clearSection('name');
     this.fw.runningState().enablePasswords.clear();
@@ -251,6 +262,9 @@ export class AsaConfiguration implements AsaConfigurationHost {
     if (section === 'nat') { this.translations.clearConfiguration(); return; }
     if (section === 'dns') { state.dnsGroups.clear(); state.dnsLookupInterfaces.clear(); this.fw.applyDnsConfiguration(); return; }
     if (section === 'logging') { this.logging.clearConfiguration(); return; }
+    if (section === 'banner') { state.banners.clear(); return; }
+    if (section === 'clock') { this.time.clearClock(); return; }
+    if (section === 'ntp') { this.time.clearNtp(); return; }
     if (section === 'interface') { this.clearInterfaces(); return; }
     this.replay(this.section([section]).map((line) => `no ${line.trim()}`));
   }

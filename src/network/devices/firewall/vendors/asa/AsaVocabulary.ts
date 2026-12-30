@@ -37,6 +37,9 @@ export const ASA_VOCABULARY: Readonly<Record<AsaMode, readonly string[]>> = Obje
   'config-tunnel-general': Object.freeze(['end', 'exit', 'logout', 'quit']),
   'config-tunnel-ipsec': Object.freeze(['end', 'exit', 'logout', 'quit']),
   'config-group-policy': Object.freeze(['end', 'exit', 'logout', 'quit']),
+  'config-aaa-server-group': Object.freeze(['end', 'exit', 'logout', 'quit']),
+  'config-aaa-server-host': Object.freeze(['end', 'exit', 'logout', 'quit']),
+  'config-username': Object.freeze(['end', 'exit', 'logout', 'quit']),
 });
 
 export const ASA_COMMAND_HELP: Readonly<Record<string, string>> = Object.freeze({

@@ -16,6 +16,8 @@ import { asaConnectionFamily, type AsaConnectionHost } from './asaConnectionFami
 import { asaTroubleshootingFamily, type AsaTroubleshootingHost } from './asaTroubleshootingFamily';
 import { asaDhcpFamily, type AsaDhcpHost } from './asaDhcpFamily';
 import { asaFailoverFamily, type AsaFailoverHost } from './asaFailoverFamily';
+import { asaAaaFamily, type AsaAaaHost } from './asaAaaFamily';
+import { asaTimeFamily, type AsaBannerHost, type AsaTimeHost } from './asaTimeFamily';
 import { asaLoggingFamily, type AsaLoggingHostCommands, type AsaTerminalHost } from './asaLoggingFamily';
 import { asaVpnFamily, type AsaVpnHost } from './asaVpnFamily';
 import { asaShowFamily, type AsaShowHost } from './asaShowFamily';
@@ -51,6 +53,9 @@ export interface AsaSocleHosts {
   readonly troubleshooting: () => AsaTroubleshootingHost;
   readonly dhcp: () => AsaDhcpHost;
   readonly failover: () => AsaFailoverHost;
+  readonly aaa: () => AsaAaaHost;
+  readonly time: () => AsaTimeHost;
+  readonly banners: () => AsaBannerHost;
   readonly logging: () => AsaLoggingHostCommands;
   readonly terminal: () => AsaTerminalHost;
   readonly siteToSite: () => AsaVpnHost;
@@ -86,6 +91,8 @@ export class AsaSocle {
     for (const spec of asaTroubleshootingFamily(hosts.troubleshooting)) this.table.declare(spec);
     for (const spec of asaDhcpFamily(hosts.dhcp)) this.table.declare(spec);
     for (const spec of asaFailoverFamily(hosts.failover)) this.table.declare(spec);
+    for (const spec of asaAaaFamily(hosts.aaa)) this.table.declare(spec);
+    for (const spec of asaTimeFamily(hosts.time, hosts.banners)) this.table.declare(spec);
     for (const spec of asaLoggingFamily(hosts.logging, hosts.terminal)) this.table.declare(spec);
     for (const spec of asaVpnFamily(hosts.siteToSite)) this.table.declare(spec);
     for (const spec of asaConfigurationFamily(hosts.configuration)) this.table.declare(spec);
@@ -140,9 +147,9 @@ export class AsaSocle {
     }
   }
 
-  suggestions(input: string, mode: string, trigger: CompletionTrigger): HelpLine[] {
+  suggestions(input: string, mode: string, trigger: CompletionTrigger, withPlaces = false): HelpLine[] {
     return complete(this.table, input, this.session(mode), trigger).suggestions
-      .filter(suggestion => !suggestion.isArgument)
+      .filter(suggestion => withPlaces || !suggestion.isArgument)
       .map(suggestion => ({
         keyword: suggestion.value,
         description: suggestion.description,

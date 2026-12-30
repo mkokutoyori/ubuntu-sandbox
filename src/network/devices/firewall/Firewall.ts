@@ -183,6 +183,7 @@ import { isBgpFsmState } from '../../snmp/Bgp4MibNotifications';
 import type { IPv6RouteEntry, Ipv6Counters } from '../router/IPv6DataPlane';
 import type { RadiusClientAgent, RadiusRoundOutcome } from '../../radius/RadiusClientAgent';
 import { FORTINET_GROUP_NAME, FORTINET_VENDOR_ID, textVsaValues } from '../../radius/dictionary';
+import type { RadiusAccountingClient } from '../../radius/RadiusAccountingClient';
 import type { TacacsClientAgent } from '../../tacacs/TacacsClientAgent';
 import type { IdentityTable } from './identity/IdentityTable';
 import type { RemoteServer, UserDirectory } from './identity/UserDirectory';
@@ -627,8 +628,9 @@ export class Firewall extends Equipment {
   private readonly haService: FirewallHa;
   private readonly ipsec: IPSecEngine;
   private readonly hostsTable = new RouterHostsTable();
-  private readonly radius: RadiusClientAgent;
-  private readonly tacacs: TacacsClientAgent;
+  protected readonly radius: RadiusClientAgent;
+  protected readonly radiusAccounting: RadiusAccountingClient;
+  protected readonly tacacs: TacacsClientAgent;
   private readonly traces = new TraceRing();
   private sessionObserver?: (session: FirewallSession, reason: SessionCloseReason) => void;
   private trafficLogger?: TrafficLogger;
@@ -907,6 +909,7 @@ export class Firewall extends Equipment {
       }
     });
     this.radius = agents.radius;
+    this.radiusAccounting = agents.radiusAccounting;
     this.tacacs = agents.tacacs;
 
     this.management = new ManagementPlane(this.access, now);
@@ -969,7 +972,7 @@ export class Firewall extends Equipment {
       adminAcceptsPublicKey: (user, material, source) =>
         this.management.acceptsPublicKey(user, material, source),
       adminReaches: (user, localAddress) => this.adminReaches(user, localAddress),
-      knownAdmin: (user) => this.access.getAdmin(user) !== undefined,
+      knownAdmin: (user) => this.knowsAdministrator(user),
       refuseManagementSource: (source) => this.management.refusesSource(source),
       managementIdleTimeoutMs: (user) => this.management.idleTimeoutMs(user),
       sshIdentification: () => this.managementSshIdentification(),
@@ -2502,7 +2505,7 @@ export class Firewall extends Equipment {
     return last;
   }
 
-  private async addressOfHost(name: string): Promise<string | null> {
+  protected async addressOfHost(name: string): Promise<string | null> {
     if (isValidIPv4(name)) return name;
     await this.awaitHostName(name);
     return this.resolveHostName(name);
@@ -3415,11 +3418,19 @@ export class Firewall extends Equipment {
     return undefined;
   }
 
+  protected reportsClosedPort(_packet: IPv4Packet): boolean { return false; }
+
+  protected knowsAdministrator(user: string): boolean { return this.access.getAdmin(user) !== undefined; }
+
   private answeredByRadius(packet: IPv4Packet): boolean {
     if (packet.protocol !== IP_PROTO_UDP) return false;
     const udp = packet.payload as UDPPacket | undefined;
     const reply = udp?.payload as { type?: string; code?: string } | undefined;
     if (udp?.type !== 'udp' || reply?.type !== 'radius') return false;
+    if (reply.code === 'accounting-response') {
+      this.radiusAccounting.handleUdp('', packet.sourceIP, udp);
+      return true;
+    }
     if (reply.code !== 'access-accept' && reply.code !== 'access-reject' && reply.code !== 'access-challenge') return false;
     this.radius.handleUdp('', packet.sourceIP, udp);
     return true;
@@ -4850,7 +4861,7 @@ export class Firewall extends Equipment {
       ikeDatagram: (p) => ikeDatagram(p),
       msOfDay: () => millisecondsSinceUtcMidnight(this.getSystemClockMs()),
       handleIke: (iface, p, d) => { this.ipsec.handleIkeUdp(iface, p, d as never); },
-      observedBySdwan: (p) => this.answeredByRadius(p) || this.dnsClient.observe(p) || this.ddns.observe(p)
+      observedBySdwan: (p) => this.reportsClosedPort(p) || this.answeredByRadius(p) || this.dnsClient.observe(p) || this.ddns.observe(p)
         || this.traceroute.observe(p) || this.ping.observeReply(p)
         || this.sdwan.observeReply(p) || this.linkMonitors.observeReply(p) || this.deliverToUdpSocket(p),
       answeredByDnsServer: (iface, p) => {

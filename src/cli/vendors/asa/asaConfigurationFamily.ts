@@ -15,9 +15,12 @@ const words = (text: string | undefined): readonly string[] => (text ?? '').trim
 
 export const ASA_CONFIGURATION_SECTIONS: readonly EnumValue[] = Object.freeze([
   { keyword: 'aaa', description: 'Show aaa configuration information' },
+  { keyword: 'aaa-server', description: 'Show AAA server configuration' },
   { keyword: 'access-group', description: 'Show access group information' },
   { keyword: 'access-list', description: 'Show access control elements' },
   { keyword: 'arp', description: 'Show static ARP entries' },
+  { keyword: 'banner', description: 'Show login/session banners' },
+  { keyword: 'clock', description: 'Show time zone and summer time configuration' },
   { keyword: 'crypto', description: 'Show IPsec and IKE configuration' },
   { keyword: 'dhcpd', description: 'Show DHCP server configuration' },
   { keyword: 'dhcprelay', description: 'Show DHCP relay configuration' },
@@ -31,6 +34,7 @@ export const ASA_CONFIGURATION_SECTIONS: readonly EnumValue[] = Object.freeze([
   { keyword: 'mtu', description: 'Show MTU configuration' },
   { keyword: 'name', description: 'Show name to IP address mappings' },
   { keyword: 'nat', description: 'Show NAT configuration' },
+  { keyword: 'ntp', description: 'Show NTP configuration' },
   { keyword: 'object', description: 'Show objects' },
   { keyword: 'object-group', description: 'Show object groups' },
   { keyword: 'privilege', description: 'Show command privilege levels' },
@@ -52,10 +56,14 @@ export const ASA_CONFIGURATION_SECTIONS: readonly EnumValue[] = Object.freeze([
 
 const CLEARABLE: readonly EnumValue[] = Object.freeze([
   { keyword: 'aaa', description: 'Clear AAA configuration' },
+  { keyword: 'aaa-server', description: 'Clear AAA server configuration' },
   { keyword: 'access-group', description: 'Clear access group configuration' },
   { keyword: 'access-list', description: 'Clear access control elements' },
   { keyword: 'all', description: 'Clear all configuration' },
   { keyword: 'arp', description: 'Clear static ARP entries' },
+  { keyword: 'banner', description: 'Clear login/session banners' },
+  { keyword: 'clock', description: 'Clear time zone and summer time configuration' },
+  { keyword: 'ntp', description: 'Clear NTP configuration' },
   { keyword: 'crypto', description: 'Clear IPsec and IKE configuration' },
   { keyword: 'dhcpd', description: 'Clear DHCP server configuration' },
   { keyword: 'dhcprelay', description: 'Clear DHCP relay configuration' },

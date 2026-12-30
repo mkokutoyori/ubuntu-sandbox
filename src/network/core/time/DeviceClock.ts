@@ -68,7 +68,7 @@ function recurringBoundMs(tokens: readonly string[], year: number): number | nul
   return Date.UTC(year, month, day) + minutesOfDay(tokens[3]) * 60_000;
 }
 
-function datedBoundMs(tokens: readonly string[]): number | null {
+export function datedBoundMs(tokens: readonly string[]): number | null {
   if (tokens.length !== 4) return null;
   const leadingMonth = monthIndex(tokens[0]);
   const month = leadingMonth >= 0 ? leadingMonth : monthIndex(tokens[1]);
@@ -137,9 +137,9 @@ export function clockReadingAt(
   if (!summer) return standard;
 
   const year = partsAtOffset(standardOffset, atMs).year;
-  const startMs = boundMs(summer.kind, summer.start, year, US_DEFAULT_START);
-  const endMs = boundMs(summer.kind, summer.end, year, US_DEFAULT_END);
-  if (startMs === null || endMs === null) return standard;
+  const bounds = summerBoundsAt(config, year);
+  if (bounds === null) return standard;
+  const { startMs, endMs } = bounds;
 
   const summerMs = standard.localMs + summer.offsetMin * 60_000;
   if (!withinWindow(startMs, endMs, standard.localMs, summerMs)) return standard;
@@ -150,6 +150,14 @@ export function clockReadingAt(
     offsetMin: standardOffset + summer.offsetMin,
     inSummer: true,
   };
+}
+
+export function summerBoundsAt(config: DeviceClockConfig, year: number): { readonly startMs: number; readonly endMs: number } | null {
+  const summer = summerTimeOf(config);
+  if (summer === null) return null;
+  const startMs = boundMs(summer.kind, summer.start, year, US_DEFAULT_START);
+  const endMs = boundMs(summer.kind, summer.end, year, US_DEFAULT_END);
+  return startMs === null || endMs === null ? null : { startMs, endMs };
 }
 
 export class DeviceClockStore {
