@@ -72,7 +72,7 @@ import { runAulast } from './audit/tools/AulastTool';
 import { runAulastlog } from './audit/tools/AulastlogTool';
 import { auditLoginHost, auditToolHost } from './audit/tools/LinuxAuditToolHost';
 
-import { VirtualFileSystem, type INode } from './VirtualFileSystem';
+import { LAST_CONSOLE, VirtualFileSystem, type INode } from './VirtualFileSystem';
 import { firstConfiguredIp } from '@/network/protocols/ssh/sessionLiveness';
 import type { ITerminalIO } from '@/network/protocols/ssh/session/TerminalSshInteractionHandler';
 import { EquipmentRegistry } from '@/network/equipment/EquipmentRegistry';
@@ -540,7 +540,7 @@ import { setOomScoreAdjust, oomScoreOf } from './process/tools/SchedulingCalls';
 import type { ProcessToolHost, ToolOutcome } from './process/tools/ProcessTool';
 import { runStty, type SttyErrno, type SttyHost } from './tty/Stty';
 import { runTput } from './tty/Tput';
-import { CONSOLE_TERMINAL, FIRST_PSEUDO_TERMINAL, TtyDevice } from './tty/TtyDevice';
+import { CONSOLE_DEVICE, CONSOLE_TERMINAL, FIRST_PSEUDO_TERMINAL, TtyDevice } from './tty/TtyDevice';
 import { DEFAULT_WINDOW_SIZE, type LinuxShellSession, type WindowSize } from './shell/LinuxShellSession';
 import { NameServiceSwitch } from './nss/NameServiceSwitch';
 import type { INssSource } from './nss/INssSource';
@@ -1752,6 +1752,7 @@ export class LinuxCommandExecutor {
     this.userMgr = new LinuxUserManager(this.vfs);
     this.userMgr.setClock(this.wallNow);
     this.exposeDisks();
+    this.giveConsolesToTheirGroup();
     // Project the lastlog registry onto the canonical /var/log/lastlog file
     // so the filesystem view stays coherent with the in-memory registry.
     this.lastlog.bindUidResolver((user) => this.userMgr.getUser(user)?.uid);
@@ -2050,6 +2051,7 @@ export class LinuxCommandExecutor {
     const user = this.isServer ? 'root' : 'user';
     const uid = this.isServer ? 0 : 1000;
     const parentPid = this.isServer ? this.logInAtTheConsole(uid) : INIT_PID;
+    if (!this.isServer) this.vfs.chown(CONSOLE_DEVICE, uid);
     const shell = this.processMgr.spawn({
       command: this.isServer ? '-bash' : 'bash',
       comm: 'bash',
@@ -2105,8 +2107,8 @@ export class LinuxCommandExecutor {
   private giveConsoleTo(uid: number): void {
     const definitions = this.vfs.readFile('/etc/login.defs');
     const group = this.userMgr.resolveGid(loginDefsValue(definitions, 'TTYGROUP') ?? 'tty');
-    this.vfs.chown(`/dev/${CONSOLE_TERMINAL}`, uid, group);
-    this.vfs.chmod(`/dev/${CONSOLE_TERMINAL}`, Number.parseInt(loginDefsValue(definitions, 'TTYPERM') ?? '0600', 8));
+    this.vfs.chown(CONSOLE_DEVICE, uid, group);
+    this.vfs.chmod(CONSOLE_DEVICE, Number.parseInt(loginDefsValue(definitions, 'TTYPERM') ?? '0600', 8));
   }
 
   private powerSupply: PowerSupply | null = null;
@@ -9272,6 +9274,14 @@ export class LinuxCommandExecutor {
     for (const name of this.hardware.storage.flatMap((disk) => [disk.name, ...disk.partitions.map((partition) => partition.name)])) {
       const number = blockDeviceNumber(name);
       if (number !== null) this.vfs.createDevice(`/dev/${name}`, 'blockdev', number.major, number.minor, 0o660, 0, diskGid);
+    }
+  }
+
+  private giveConsolesToTheirGroup(): void {
+    const group = this.userMgr.resolveGid('tty');
+    for (let console = 0; console <= LAST_CONSOLE; console++) {
+      this.vfs.chown(`/dev/tty${console}`, 0, group);
+      this.vfs.chmod(`/dev/tty${console}`, 0o620);
     }
   }
 
