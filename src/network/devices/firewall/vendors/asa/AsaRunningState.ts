@@ -1,3 +1,5 @@
+import type { AsaNatRule } from './nat/AsaNatRules';
+
 export type AsaManagementService = 'ssh' | 'telnet';
 
 export interface AsaManagementSource {
@@ -54,8 +56,9 @@ export class AsaRunningState {
   readonly routeLines: AsaRouteLine[] = [];
   readonly dnsLookupInterfaces = new Set<string>();
   readonly dnsGroups = new Map<string, AsaDnsServerGroup>();
-  readonly objectNatLines = new Map<string, string>();
-  readonly manualNatLines = new Map<string, string>();
+  readonly natRules = new Map<string, AsaNatRule>();
+  readonly natInstalledAt = new Map<string, number>();
+  mostXlates = 0;
   readonly loggingHostInterfaces = new Map<string, string>();
   manualRuleCounter = 0;
   readonly managementSources: AsaManagementSource[] = [];

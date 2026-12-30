@@ -73,6 +73,13 @@ export function rewriteDestIP(pkt: IPv4Packet, newDst: string, newDstPort?: numb
   return result;
 }
 
+export function replaceL4Payload(pkt: IPv4Packet, l4: UDPPacket | TcpSegment, growth: number): IPv4Packet {
+  const result: IPv4Packet = { ...pkt, payload: l4, totalLength: pkt.totalLength + growth, headerChecksum: 0 };
+  recomputeL4Checksum(result);
+  result.headerChecksum = computeIPv4Checksum(result);
+  return result;
+}
+
 export function getPacketSrcPort(pkt: IPv4Packet): number {
   const payload = pkt.payload as (UDPPacket | TcpSegment);
   if (payload && (payload.type === 'udp' || payload.type === 'tcp')) return payload.sourcePort;

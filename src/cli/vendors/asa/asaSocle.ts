@@ -11,6 +11,7 @@ import { isArgumentSpec } from '../../ArgumentTypes';
 import { asaInterfaceFamily, type AsaInterfaceHost } from './asaInterfaceFamily';
 import { asaRoutingFamily, type AsaRoutingHosts } from './asaRoutingFamily';
 import { asaServicePolicyFamily, type AsaServicePolicyHost } from './asaServicePolicyFamily';
+import { asaNatFamily, type AsaNatHost } from './asaNatFamily';
 import { asaShowFamily, type AsaShowHost } from './asaShowFamily';
 import { asaNetworkFamily, type AsaNetworkHost } from './asaNetworkFamily';
 import { padToWidth } from '@/network/devices/shells/cli/TextTable';
@@ -39,6 +40,7 @@ export interface AsaSocleHosts {
   readonly configuration: () => AsaConfigurationHost;
   readonly routing: () => AsaRoutingHosts;
   readonly servicePolicies: () => AsaServicePolicyHost;
+  readonly translations: () => AsaNatHost;
 }
 
 export type AsaRunResult =
@@ -66,6 +68,7 @@ export class AsaSocle {
     for (const spec of asaAdministrationFamily(hosts.administration)) this.table.declare(spec);
     for (const spec of asaInterfaceFamily(hosts.interfaces)) this.table.declare(spec);
     for (const spec of asaServicePolicyFamily(hosts.servicePolicies)) this.table.declare(spec);
+    for (const spec of asaNatFamily(hosts.translations)) this.table.declare(spec);
     for (const spec of asaConfigurationFamily(hosts.configuration)) this.table.declare(spec);
     for (const spec of asaRoutingFamily(hosts.routing)) this.table.declare(spec);
   }

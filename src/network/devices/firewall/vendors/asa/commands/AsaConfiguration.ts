@@ -2,11 +2,12 @@ import { bytesToHex, utf8ToBytes } from '@/crypto/encoding';
 import { md5 } from '@/crypto/hash';
 import type { AsaConfigurationHost } from '@/cli/vendors/asa/asaConfigurationFamily';
 import type { AsaFirewall } from '../AsaFirewall';
-import { ASA_PROFILE } from '../AsaProfile';
+import { ASA_NAT_SECTIONS, ASA_PROFILE } from '../AsaProfile';
 import { ASA_INCOMPLETE, ASA_INVALID_INPUT } from '../AsaMessages';
 import type { AsaAdministration } from './AsaAdministration';
 import { interfacesBootShutdown } from '@/network/devices/inspection/InterfaceStatusView';
 import type { AsaAccessCommands } from './AsaAccessCommands';
+import type { AsaNatCommands } from './AsaNatCommands';
 import type { AsaServicePolicyCommands } from './AsaServicePolicyCommands';
 
 const NAMED_SECTIONS = ['access-group', 'access-list', 'object', 'object-group', 'time-range'];
@@ -17,7 +18,8 @@ export class AsaConfiguration implements AsaConfigurationHost {
   constructor(
     private readonly fw: AsaFirewall, private readonly access: AsaAccessCommands,
     private readonly administration: AsaAdministration,
-    private readonly servicePolicies: AsaServicePolicyCommands, private readonly replay: (lines: readonly string[]) => void,
+    private readonly servicePolicies: AsaServicePolicyCommands, private readonly translations: AsaNatCommands,
+    private readonly replay: (lines: readonly string[]) => void,
   ) {}
 
   showConfiguration(which: 'running' | 'startup', section: readonly string[]): string {
@@ -48,8 +50,7 @@ export class AsaConfiguration implements AsaConfigurationHost {
     const state = fw.runningState();
     const policy = fw.accessPolicy();
     const administration = this.administration.lines();
-    const natLines = [...state.manualNatLines.values()];
-    const after = (line: string): boolean => line.split(' ')[2] === 'after-auto';
+    const objectNat = this.translations.configurationLines(ASA_NAT_SECTIONS.auto);
     const lines = [
       `hostname ${fw.getName()}`,
       ...administration.early,
@@ -66,11 +67,11 @@ export class AsaConfiguration implements AsaConfigurationHost {
       ...this.loggingLines(),
       ...this.namedInterfaceLines(),
       ...[...state.staticArps].map(([where, mac]) => `arp ${where} ${mac}`),
-      ...natLines.filter((line) => !after(line)),
+      ...this.translations.configurationLines(ASA_NAT_SECTIONS.manual),
       '!',
-      ...[...state.objectNatLines].flatMap(([name, line]) => [`object network ${name}`, ` ${line}`]),
-      ...(state.objectNatLines.size > 0 ? ['!'] : []),
-      ...natLines.filter(after),
+      ...objectNat,
+      ...(objectNat.length > 0 ? ['!'] : []),
+      ...this.translations.configurationLines(ASA_NAT_SECTIONS.autoAfter),
       ...policy.lists.bindingLines(),
       ...fw.dynamicRouting().routerLines(),
       ...state.routeLines.map((route) => `route ${route.nameif} ${route.network} ${route.mask} ${route.gateway} ${route.metric}`),
@@ -213,12 +214,7 @@ export class AsaConfiguration implements AsaConfigurationHost {
       for (const route of state.routeLines.splice(0)) this.fw.removeRoute(route.network, route.mask, route.gateway);
       return;
     }
-    if (section === 'nat') {
-      for (const id of [...state.manualNatLines.keys(), ...state.objectNatLines.keys()]) this.fw.getNatPolicy().remove(id);
-      state.manualNatLines.clear();
-      state.objectNatLines.clear();
-      return;
-    }
+    if (section === 'nat') { this.translations.clearConfiguration(); return; }
     if (section === 'dns') { state.dnsGroups.clear(); state.dnsLookupInterfaces.clear(); this.fw.applyDnsConfiguration(); return; }
     if (section === 'interface') { this.clearInterfaces(); return; }
     this.replay(this.section([section]).map((line) => `no ${line.trim()}`));

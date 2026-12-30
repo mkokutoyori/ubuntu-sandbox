@@ -15,11 +15,11 @@
  */
 import type { TcpSegment } from '../../../tcp/types';
 import type { IPv4Packet, } from '@/network/core/types';
-import { IP_PROTO_TCP, computeIPv4Checksum } from '@/network/core/types';
+import { IP_PROTO_TCP } from '@/network/core/types';
 import {
   decodePortArgument, encodePortArgument, parseEprtArgument, encodeEprtArgument, decodeEpsvReplyArgument,
 } from '@/network/ftp/DataChannel';
-import { recomputeL4Checksum } from '@/network/nat/rewrite';
+import { replaceL4Payload } from '@/network/nat/rewrite';
 import type { NATEngine } from '../NATEngine';
 
 const FTP_CONTROL_PORT = 21;
@@ -37,16 +37,6 @@ const PORT_COMMAND_RE = /^PORT ([\d,]+)\r\n/i;
 const EPRT_COMMAND_RE = /^EPRT (\S+)\r\n/i;
 const PASV_REPLY_RE = /^227 [^(]*\(([\d,]+)\)/i;
 const EPSV_REPLY_RE = /^229 [^(]*(\([^)]*\))/i;
-
-function withPayload(pkt: IPv4Packet, tcp: TcpSegment, text: string): IPv4Packet {
-  const delta = text.length - (tcp.payload as string).length;
-  const result: IPv4Packet = {
-    ...pkt, totalLength: pkt.totalLength + delta, headerChecksum: 0, payload: { ...tcp, payload: text },
-  };
-  recomputeL4Checksum(result);
-  result.headerChecksum = computeIPv4Checksum(result);
-  return result;
-}
 
 export function inspectAndRewriteFtpAlg(pkt: IPv4Packet, natEngine: NATEngine, announcedIP: string): IPv4Packet {
   if (!natEngine.isAlgEnabled('ftp')) return pkt;
@@ -106,7 +96,7 @@ export function inspectAndRewriteFtpAlg(pkt: IPv4Packet, natEngine: NATEngine, a
 
   const rewrittenText = text.split(/(?<=\r\n)/).map(rewriteLine).join('');
   if (rewrittenText === text) return pkt;
-  const out = withPayload(pkt, tcp, rewrittenText);
+  const out = replaceL4Payload(pkt, { ...tcp, payload: rewrittenText }, rewrittenText.length - text.length);
   natEngine.noteAlgRewrite(pkt, text.length, rewrittenText.length);
   return out;
 }

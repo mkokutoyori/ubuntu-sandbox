@@ -109,7 +109,7 @@ import { ObjectStore } from './model/ObjectStore';
 import { PolicyStore } from './model/PolicyStore';
 import { SessionTable } from './session/SessionTable';
 import { NatPolicyStore } from './nat/NatPolicyStore';
-import { FirewallNatEngine, clearVdomTranslations } from './nat/FirewallNatEngine';
+import { FirewallNatEngine, type FirewallNatEngineDeps, clearVdomTranslations } from './nat/FirewallNatEngine';
 import { IpPoolAllocator, type IpPool } from './nat/IpPool';
 import { PolicyRouteTable } from './l3/PolicyRouteTable';
 import type { SessionTtlTable } from './session/SessionTtlTable';
@@ -693,6 +693,7 @@ export class Firewall extends Equipment {
     this.syslog = new SyslogAgent(this, () => this.getBus());
     this.syslogCollectors = new SyslogCollectorTable(() => this.syslog, () => this.now(), (name) => this.resolveHostName(name));
     this.vdoms = new VdomRegistry({
+      natEngine: (engineDeps) => this.createNatEngine(engineDeps),
       now,
       monotonicNow: () => this.getMonotonicClockMs(),
       onRoutesChanged: (vdom, source) => {
@@ -3007,6 +3008,8 @@ export class Firewall extends Equipment {
   }
 
   getNatPolicy(vdom?: string): NatPolicyStore { return this.getVdom(vdom).natPolicy; }
+  protected createNatEngine(deps: FirewallNatEngineDeps): FirewallNatEngine { return new FirewallNatEngine(deps); }
+
   getNatEngine(vdom?: string): FirewallNatEngine { return this.getVdom(vdom).nat; }
   getIpPools(vdom?: string): IpPoolAllocator { return this.getVdom(vdom).pools; }
   getPolicyRoutes(vdom?: string): PolicyRouteTable { return this.getVdom(vdom).policyRoutes; }
@@ -3205,7 +3208,8 @@ export class Firewall extends Equipment {
   }
 
   proxyArpAnswers(address: string, iface: string): boolean {
-    return this.proxyArp.answers(address, iface);
+    return this.proxyArp.answers(address, iface)
+      || this.vdoms.contextOfInterface(iface).nat.publishes(address, this.getZoneTable().zoneOf(iface) ?? iface);
   }
 
   proxyArpAddresses(): readonly ProxyArpEntry[] {

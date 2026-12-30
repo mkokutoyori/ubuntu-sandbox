@@ -24,6 +24,7 @@ export type VerdictReason =
   | 'oversize-blocked'
   | 'nat-port-exhausted'
   | 'nat-no-rule'
+  | 'nat-reverse-path'
   | 'profile-block'
   | 'utm-virus'
   | 'utm-url'
@@ -86,6 +87,7 @@ export interface PacketContext {
   matchedPolicy?: SecurityRule;
   destinationTranslated?: boolean;
   destinationNatRuleId?: string;
+  natEgressPort?: string;
   translatedToIpv6?: { readonly address: IPv6Address; readonly port: number };
   policyRouteId?: string;
   policyRouteGateway?: string;

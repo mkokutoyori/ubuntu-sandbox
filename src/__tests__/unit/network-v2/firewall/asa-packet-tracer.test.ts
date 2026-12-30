@@ -147,13 +147,8 @@ describe('packet-tracer — il LIT le moteur, il ne recite pas', () => {
   });
 
   it('le NAT configure apparait en phase NAT', () => {
-    const { fw, shell } = lab();
-    fw.getNatPolicy().append({
-      id: 'N1',
-      fromZone: ['inside'], toZone: ['outside'],
-      type: 'dynamic-pat',
-      sourceTranslation: { kind: 'dynamic-ip-and-port', translatedAddress: ['203.0.113.1'] },
-    });
+    const { shell } = lab();
+    run(shell, 'object network LAN', 'subnet 192.168.1.0 255.255.255.0', 'nat (inside,outside) dynamic interface', 'end');
 
     const out = run(shell, TRACE);
 

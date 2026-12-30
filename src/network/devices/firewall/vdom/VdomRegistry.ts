@@ -11,7 +11,7 @@ import { PolicyStore } from '../model/PolicyStore';
 import { NatPolicyStore } from '../nat/NatPolicyStore';
 import { IpPoolAllocator } from '../nat/IpPool';
 import type { RealServerPool } from '../nat/RealServerPool';
-import { FirewallNatEngine } from '../nat/FirewallNatEngine';
+import type { FirewallNatEngine, FirewallNatEngineDeps } from '../nat/FirewallNatEngine';
 import { RouteTable } from '../l3/RouteTable';
 import { PolicyRouteTable } from '../l3/PolicyRouteTable';
 import { SessionTtlTable } from '../session/SessionTtlTable';
@@ -93,6 +93,7 @@ export interface VdomContext {
 export const ROOT_VDOM = 'root';
 
 export interface VdomRegistryDeps {
+  natEngine: (deps: FirewallNatEngineDeps) => FirewallNatEngine;
   readonly now: () => number;
   readonly monotonicNow: () => number;
   readonly onRoutesChanged?: (vdom: string, source: string | undefined) => void;
@@ -263,6 +264,7 @@ export class VdomRegistry {
       onCreated: () => deps.onSessionCountChanged?.(sessions.count(), true),
       onClosed: (session, reason) => {
         expectedFlows.forgetChildrenOf(session.id);
+        if (session.translation !== undefined) nat.sessionEnded(session.translation);
         deps.onSessionClosed(name, session, reason);
         deps.onSessionCountChanged?.(sessions.count(), false);
       },
@@ -291,7 +293,7 @@ export class VdomRegistry {
       now: deps.now,
     });
 
-    const nat = new FirewallNatEngine({
+    const nat = deps.natEngine({
       objects,
       policy: natPolicy,
       pools,

@@ -87,7 +87,7 @@ function echoSequence(packet: IPv4Packet): number | undefined {
   return icmp?.type === 'icmp' && (icmp.icmpType === 'echo-request' || icmp.icmpType === 'echo-reply') ? icmp.sequence : undefined;
 }
 
-function dnsBytes(packet: IPv4Packet): Uint8Array | undefined {
+export function dnsBytes(packet: IPv4Packet): Uint8Array | undefined {
   const udp = packet.payload as UDPPacket | null | undefined;
   return packet.protocol === IP_PROTO_UDP && udp?.type === 'udp' && udp.payload instanceof Uint8Array ? udp.payload : undefined;
 }

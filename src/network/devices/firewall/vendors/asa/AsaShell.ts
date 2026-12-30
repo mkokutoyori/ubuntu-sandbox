@@ -13,11 +13,12 @@ import { AsaAccessCommands } from './commands/AsaAccessCommands';
 import { AsaInterfaceCommands } from './commands/AsaInterfaceCommands';
 import { AsaRoutingCommands } from './commands/AsaRoutingCommands';
 import { AsaServicePolicyCommands } from './commands/AsaServicePolicyCommands';
+import { AsaNatCommands } from './commands/AsaNatCommands';
 import { asaClock } from './AsaClock';
 import { AsaAdministration } from './commands/AsaAdministration';
 import { AsaSession } from './commands/AsaSession';
 import { AsaConfiguration } from './commands/AsaConfiguration';
-import { ASA_NAT_SECTIONS, ASA_PROFILE } from './AsaProfile';
+import { ASA_PROFILE } from './AsaProfile';
 
 const UNKNOWN_HOST_MESSAGE = '% Unrecognized host or address, or protocol not running.';
 const ASA_MANAGEMENT_SERVICES = ['ping', 'ssh', 'telnet', 'http', 'https', 'snmp'] as const;
@@ -90,8 +91,6 @@ function numericFlow(
   return { protocol, sourceIP, destinationIP, sourcePort: first, destinationPort: second };
 }
 
-const XLATE_FLAGS = 'Flags: D - DNS, i - dynamic, r - portmap, s - static, I - identity';
-
 function protocolName(protocol: number): string {
   if (protocol === IP_PROTO_TCP) return 'TCP';
   if (protocol === IP_PROTO_UDP) return 'UDP';
@@ -126,101 +125,6 @@ const ASA_PROTOCOL_NUMBERS: Readonly<Record<string, number>> = {
   tcp: IP_PROTO_TCP, udp: IP_PROTO_UDP, icmp: IP_PROTO_ICMP,
 };
 
-function xlateLine(
-  session: FirewallSession, now: number, zoneName: (iface: string) => string,
-): string {
-  const translation = session.translation!;
-  const kind = session.natRuleId === undefined ? 'i' : 'ri';
-  return `NAT from ${zoneName(session.ingressInterface)}:${translation.originalSource}`
-    + `/${translation.originalSourcePort}`
-    + ` to ${zoneName(session.egressInterface)}:${translation.translatedSource}`
-    + `/${translation.translatedSourcePort}`
-    + ` flags ${kind} idle ${idleClock(now - session.lastSeenAt)}`
-    + ` timeout ${idleClock(session.timeoutSec * 1000)}`;
-}
-
-function natSectionTitle(section: number): string {
-  if (section === ASA_NAT_SECTIONS.manual) return 'Manual NAT Policies (Section 1)';
-  if (section === ASA_NAT_SECTIONS.auto) return 'Auto NAT Policies (Section 2)';
-  return 'Manual NAT Policies (Section 3)';
-}
-
-interface ManualNatSpec {
-  readonly fromZone: string;
-  readonly toZone: string;
-  readonly afterAuto: boolean;
-  readonly sourceStatic: boolean;
-  readonly realSource: string;
-  readonly mappedSource?: string;
-  readonly mappedDestination?: string;
-  readonly realDestination?: string;
-}
-
-function parseInterfacePair(word: string | undefined): [string, string] | undefined {
-  if (word === undefined || !word.startsWith('(') || !word.endsWith(')')) return undefined;
-  const zones = word.slice(1, -1).split(',');
-  if (zones.length !== 2 || !zones[0] || !zones[1]) return undefined;
-  return [zones[0], zones[1]];
-}
-
-function parseManualNat(tokens: string[]): ManualNatSpec | undefined {
-  const pair = parseInterfacePair(tokens[1]);
-  if (!pair) return undefined;
-
-  let index = 2;
-  const afterAuto = tokens[index] === 'after-auto';
-  if (afterAuto) index++;
-
-  if (tokens[index] !== 'source') return undefined;
-  const sourceKind = tokens[index + 1];
-  if (sourceKind !== 'static' && sourceKind !== 'dynamic') return undefined;
-
-  const realSource = tokens[index + 2];
-  const mappedSource = tokens[index + 3];
-  if (realSource === undefined || mappedSource === undefined) return undefined;
-  index += 4;
-
-  let mappedDestination: string | undefined;
-  let realDestination: string | undefined;
-  if (tokens[index] === 'destination') {
-    if (tokens[index + 1] !== 'static') return undefined;
-    mappedDestination = tokens[index + 2];
-    realDestination = tokens[index + 3];
-    if (mappedDestination === undefined || realDestination === undefined) return undefined;
-  }
-
-  return {
-    fromZone: pair[0], toZone: pair[1], afterAuto,
-    sourceStatic: sourceKind === 'static',
-    realSource,
-    mappedSource: mappedSource === 'interface' ? undefined : mappedSource,
-    mappedDestination, realDestination,
-  };
-}
-
-interface ObjectNatSpec {
-  readonly fromZone: string;
-  readonly toZone: string;
-  readonly static: boolean;
-  readonly translated?: string;
-}
-
-function parseObjectNat(tokens: string[]): ObjectNatSpec | undefined {
-  const [, pair, kind, target] = tokens;
-  const zones = parseInterfacePair(pair);
-  if (!zones) return undefined;
-  if (kind !== 'static' && kind !== 'dynamic') return undefined;
-
-  if (kind === 'static' && target === undefined) return undefined;
-  if (kind === 'dynamic' && target === undefined) return undefined;
-
-  return {
-    fromZone: zones[0], toZone: zones[1],
-    static: kind === 'static',
-    translated: target === 'interface' ? undefined : target,
-  };
-}
-
 function isContiguousMask(mask: string): boolean {
   const parsed = IPAddress.tryParse(mask);
   if (parsed === null) return false;
@@ -246,6 +150,7 @@ export class AsaShell implements AsaShowHost, AsaNetworkHost {
   private readonly interfaces: AsaInterfaceCommands;
   private readonly routing: AsaRoutingCommands;
   private readonly servicePolicies: AsaServicePolicyCommands;
+  private readonly translations: AsaNatCommands;
 
   constructor(private readonly fw: AsaFirewall) {
     this.state = fw.runningState();
@@ -258,7 +163,8 @@ export class AsaShell implements AsaShowHost, AsaNetworkHost {
       for (const line of lines) shell.execute(line);
     };
     this.servicePolicies = new AsaServicePolicyCommands(fw, { enter: (mode) => { this.mode = mode as AsaMode; } });
-    this.configuration = new AsaConfiguration(fw, this.access, this.administration, this.servicePolicies, replay);
+    this.translations = new AsaNatCommands(fw, () => this.access.selectedNetworkObject());
+    this.configuration = new AsaConfiguration(fw, this.access, this.administration, this.servicePolicies, this.translations, replay);
     this.interfaces = new AsaInterfaceCommands(fw, {
       enter: (mode) => { this.mode = mode; },
       configurationLines: () => this.configuration.lines(),
@@ -294,7 +200,7 @@ export class AsaShell implements AsaShowHost, AsaNetworkHost {
       this.socleInstance = new AsaSocle(() => this.fw.getName(), this.device, {
         show: () => this, access: () => this.access, interfaces: () => this.interfaces, administration: () => this.administration, configuration: () => this.configuration,
         routing: () => this.routing,
-        servicePolicies: () => this.servicePolicies,
+        servicePolicies: () => this.servicePolicies, translations: () => this.translations,
       }, (mode) => { this.mode = mode as AsaMode; });
     }
     return this.socleInstance;
@@ -312,9 +218,7 @@ export class AsaShell implements AsaShowHost, AsaNetworkHost {
       nameif: () => this.showNameif(),
       conn: () => this.showConn(true),
       'conn-count': () => this.showConn(false),
-      xlate: () => this.showXlate(),
       version: () => this.showVersion(),
-      nat: () => this.showNat(),
       logging: () => this.fw.getLoggingConfig().render(),
     };
     return vues[view]();
@@ -432,7 +336,6 @@ export class AsaShell implements AsaShowHost, AsaNetworkHost {
   private configFamilyCommand(tokens: string[], negated: boolean): string {
     switch (this.mode) {
       case 'config': return this.configCommand(tokens, negated);
-      case 'config-object': return this.objectCommand(tokens);
       default: return ASA_INVALID_INPUT;
     }
   }
@@ -647,7 +550,6 @@ export class AsaShell implements AsaShowHost, AsaNetworkHost {
     const [head, ...rest] = tokens;
 
     if (head === 'logging') return this.loggingCommand(tokens.slice(1), negated);
-    if (head === 'nat') return this.manualNat(tokens);
     if (head === 'same-security-traffic') return this.sameSecurityTraffic(rest, negated);
     if (head === 'hostname') { this.fw.setName(rest[0]); return ''; }
     if (head === 'ssh' || head === 'telnet') return this.managementAccess(head, rest, negated);
@@ -751,89 +653,6 @@ export class AsaShell implements AsaShowHost, AsaNetworkHost {
     return '';
   }
 
-  private objectCommand(tokens: string[]): string {
-    const name = this.access.selectedNetworkObject();
-    if (!name || tokens[0] !== 'nat') return ASA_INVALID_INPUT;
-    return this.objectNat(name, tokens);
-  }
-
-  private manualNat(tokens: string[]): string {
-    if (this.negatedLine) {
-      const text = tokens.join(' ');
-      const id = [...this.state.manualNatLines].find(([, line]) => line === text)?.[0];
-      if (id === undefined) return ASA_INVALID_INPUT;
-      this.state.manualNatLines.delete(id);
-      this.fw.getNatPolicy().remove(id);
-      return '';
-    }
-    const spec = parseManualNat(tokens);
-    if (!spec) return ASA_INVALID_INPUT;
-
-    if (!this.interfaceNamed(spec.fromZone) || !this.interfaceNamed(spec.toZone)) {
-      return ASA_INVALID_INPUT;
-    }
-
-    this.state.manualRuleCounter++;
-    const id = `manual#${this.state.manualRuleCounter}`;
-    this.state.manualNatLines.set(id, tokens.join(' '));
-
-    this.fw.getNatPolicy().append({
-      id,
-      section: spec.afterAuto ? ASA_NAT_SECTIONS.autoAfter : ASA_NAT_SECTIONS.manual,
-      type: spec.sourceStatic ? 'static' : 'dynamic-pat',
-      fromZone: [spec.fromZone],
-      toZone: [spec.toZone],
-      originalSource: [spec.realSource],
-      originalDestination: spec.mappedDestination === undefined
-        ? undefined
-        : [spec.mappedDestination],
-      bidirectional: spec.sourceStatic,
-      sourceTranslation: spec.mappedSource === undefined
-        ? { kind: 'interface-address' }
-        : {
-          kind: spec.sourceStatic ? 'static-ip' : 'dynamic-ip-and-port',
-          translatedAddress: [spec.mappedSource],
-        },
-      destinationTranslation: spec.realDestination === undefined
-        ? undefined
-        : { kind: 'static-ip', translatedAddress: spec.realDestination },
-    });
-    return '';
-  }
-
-  private objectNat(objectName: string, tokens: string[]): string {
-    if (this.negatedLine) {
-      this.state.objectNatLines.delete(objectName);
-      return this.fw.getNatPolicy().remove(objectName) ? '' : ASA_INVALID_INPUT;
-    }
-
-    const spec = parseObjectNat(tokens);
-    if (!spec) return ASA_INVALID_INPUT;
-
-    const fromPort = this.interfaceNamed(spec.fromZone);
-    const toPort = this.interfaceNamed(spec.toZone);
-    if (!fromPort || !toPort) return ASA_INVALID_INPUT;
-
-    this.fw.getNatPolicy().remove(objectName);
-    this.state.objectNatLines.set(objectName, tokens.join(' '));
-    this.fw.getNatPolicy().append({
-      id: objectName,
-      section: ASA_NAT_SECTIONS.auto,
-      type: spec.static ? 'static' : 'dynamic-pat',
-      fromZone: [spec.fromZone],
-      toZone: [spec.toZone],
-      originalSource: [objectName],
-      bidirectional: spec.static,
-      sourceTranslation: spec.translated === undefined
-        ? { kind: 'interface-address' }
-        : {
-          kind: spec.static ? 'static-ip' : 'dynamic-ip-and-port',
-          translatedAddress: [spec.translated],
-        },
-    });
-    return '';
-  }
-
   private sameSecurityTraffic(rest: string[], negated: boolean): string {
     if (rest[0] !== 'permit') return ASA_INVALID_INPUT;
     if (rest[1] !== 'inter-interface' && rest[1] !== 'intra-interface') return ASA_INVALID_INPUT;
@@ -881,17 +700,6 @@ export class AsaShell implements AsaShowHost, AsaNetworkHost {
       .join('\n');
   }
 
-  private showXlate(): string {
-    const translated = this.fw.getSessionTable().view()
-      .find(session => session.translation !== undefined);
-    const header = `${translated.length} in use, ${translated.length} most used`;
-    if (translated.length === 0) return header;
-
-    const now = this.fw.now();
-    return [header, XLATE_FLAGS,
-      ...translated.map(session => xlateLine(session, now, this.zoneName.bind(this)))].join('\n');
-  }
-
   private connectionFilter(words: readonly string[]): ((session: FirewallSession) => boolean) | null {
     const tests: Array<(session: FirewallSession) => boolean> = [];
     for (let at = 0; at < words.length; at++) {
@@ -913,29 +721,6 @@ export class AsaShell implements AsaShowHost, AsaNetworkHost {
     return session => tests.every(test => test(session));
   }
 
-  private translationFilter(words: readonly string[]): ((session: FirewallSession) => boolean) | null {
-    const tests: Array<(session: FirewallSession) => boolean> = [];
-    for (let at = 0; at < words.length; at += 2) {
-      const keyword = words[at].toLowerCase();
-      const value = words[at + 1];
-      if (value === undefined) return null;
-      if (keyword === 'global' && isValidIPv4(value)) {
-        tests.push(session => session.translation?.translatedSource === value);
-      } else if (keyword === 'local' && isValidIPv4(value)) {
-        tests.push(session => session.translation?.originalSource === value);
-      } else if (keyword === 'gport' && /^\d{1,5}$/.test(value)) {
-        tests.push(session => session.translation?.translatedSourcePort === Number(value));
-      } else if (keyword === 'lport' && /^\d{1,5}$/.test(value)) {
-        tests.push(session => session.translation?.originalSourcePort === Number(value));
-      } else if (keyword === 'interface' && this.interfaceNamed(value)) {
-        tests.push(session => session.ingressZone === value || session.egressZone === value);
-      } else {
-        return null;
-      }
-    }
-    return session => tests.every(test => test(session));
-  }
-
   private clearCommand(rest: string[]): string {
     if (rest[0] === 'conn') {
       const matches = this.connectionFilter(rest.slice(1));
@@ -943,19 +728,9 @@ export class AsaShell implements AsaShowHost, AsaNetworkHost {
       this.fw.getSessionTable().clearMatching(matches);
       return '';
     }
-    if (rest[0] === 'xlate') {
-      const matches = this.translationFilter(rest.slice(1));
-      if (matches === null) return ASA_INVALID_INPUT;
-      this.fw.clearTranslations(matches);
-      return '';
-    }
     if (rest[0] === 'logging' && rest[1] === 'buffer') {
       if (rest.length > 2) return ASA_INVALID_INPUT;
       this.fw.getLoggingConfig().clearBuffer();
-      return '';
-    }
-    if (rest[0] === 'nat' && rest[1] === 'counters') {
-      this.fw.getNatPolicy().resetCounters();
       return '';
     }
     return ASA_INVALID_INPUT;
@@ -992,26 +767,5 @@ export class AsaShell implements AsaShowHost, AsaNetworkHost {
       '',
       `${this.fw.getName()} up 0 days 0 hours`,
     ].join('\n');
-  }
-
-  private showNat(): string {
-    const lines: string[] = [];
-    let heading: number | undefined;
-    let index = 0;
-
-    for (const rule of this.fw.getNatPolicy().ordered()) {
-      if (rule.section !== heading) {
-        heading = rule.section;
-        index = 0;
-        lines.push(`${natSectionTitle(rule.section)}:`);
-      }
-      index++;
-      lines.push(`${index} (${rule.fromZone[0]}) to (${rule.toZone[0]})`
-        + ` source ${rule.type === 'static' ? 'static' : 'dynamic'} ${rule.originalSource[0]}`
-        + ` ${rule.sourceTranslation?.translatedAddress?.[0] ?? 'interface'}`);
-      lines.push(`    translate_hits = ${rule.hitCount}, untranslate_hits = 0`);
-    }
-
-    return lines.length === 0 ? 'There are no NAT policies' : lines.join('\n');
   }
 }
