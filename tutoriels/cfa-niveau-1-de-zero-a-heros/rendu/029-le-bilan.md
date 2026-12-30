@@ -43,7 +43,7 @@ Durée de vie **finie** : on l'amortit. Durée **indéfinie** : pas d'amortissem
 
 ### Le goodwill, prix de ce qui dépasse
 
-Merisier rachète un petit fabricant, Lucane, pour 40 M€. Ses actifs identifiables valent 45 à leur juste valeur, ses dettes 20. L'actif net vaut donc 25. Pourquoi avoir payé 40 ?
+Imaginons que Merisier rachète un petit sellier, Taillefer, pour 40 M€. Ses actifs identifiables valent 45 à leur juste valeur, ses dettes 20. L'actif net vaut donc 25. Pourquoi avoir payé 40 ?
 
 $$ \text{goodwill} = \text{prix payé} - \text{juste valeur de l'actif net} = 40 - 25 $$
 

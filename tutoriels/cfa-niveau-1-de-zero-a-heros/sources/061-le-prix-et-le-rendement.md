@@ -8,6 +8,19 @@ Obligation : nominal 100, coupon annuel de 6 %, 5 ans. (On cote en pourcentage d
 
 `N` 5, `I/Y` 7, `PMT` 6, `FV` 100, `CPT` `PV` : **{{= bond({face:100,coupon:0.06,yield:0.07,years:5}) ; 3}}**.
 
+Refaisons-le à la main, une fois, pour voir ce que la touche `CPT` cache :
+
+| Année | Flux | Divisé par | Valeur aujourd'hui |
+|:---:|:---:|:---:|:---:|
+| 1 | 6 | 1,07 | {{= 6/1.07 ; 3}} |
+| 2 | 6 | 1,07² | {{= 6/1.07**2 ; 3}} |
+| 3 | 6 | 1,07³ | {{= 6/1.07**3 ; 3}} |
+| 4 | 6 | 1,07⁴ | {{= 6/1.07**4 ; 3}} |
+| 5 | 106 | 1,07⁵ | {{= 106/1.07**5 ; 3}} |
+| | | **Total** | **{{= bond({face:100,coupon:0.06,yield:0.07,years:5}) ; 3}}** |
+
+Près de 80 % de la valeur vient de la dernière ligne. Retenez-le : c'est elle qui rend les obligations longues si nerveuses.
+
 | Le marché exige… | Prix | On dit |
 |:---:|:---:|--------|
 | 5 % | {{= bond({face:100,coupon:0.06,yield:0.05,years:5}) ; 3}} | au-dessus du pair (*premium*) |
@@ -22,12 +35,24 @@ Logique : si votre obligation verse 6 % quand les nouvelles en versent 7, person
 Le YTM n'est ce que vous gagnerez que si **trois** conditions sont réunies : vous gardez jusqu'à l'échéance, l'émetteur paie tout, et vous **replacez** chaque coupon au même taux. La troisième n'est presque jamais vraie.
 :::
 
+Mesurons cette troisième condition. Vous achetez l'obligation {{= bond({face:100,coupon:0.06,yield:0.07,years:5}) ; 2}}, pour un YTM de 7 %, mais vous ne replacez vos coupons qu'à 3 %. Au bout de cinq ans, les coupons et leurs intérêts valent 6 × (1,03⁵ − 1) ÷ 0,03 = {{= 6*(1.03**5-1)/0.03 ; 2}}. Avec le nominal, vous avez {{= 100+6*(1.03**5-1)/0.03 ; 2}}. Votre rendement réel est de **{{= (((100+6*(1.03**5-1)/0.03)/bond({face:100,coupon:0.06,yield:0.07,years:5}))**0.2-1)*100 ; 2}} %** par an, pas 7. Personne n'a fait défaut, et il manque pourtant près d'un demi-point.
+
 ### Quatre lois, à savoir par cœur
 
 1. **Relation inverse** : le rendement monte, le prix baisse.
 2. **Effet du coupon** : à échéance égale, un **petit** coupon rend l'obligation **plus** sensible.
 3. **Effet de l'échéance** : à coupon égal, une échéance **longue** la rend plus sensible (presque toujours).
 4. **Convexité** : pour un même choc, le prix monte **plus** quand le taux baisse qu'il ne baisse quand le taux monte.
+
+Vérifions les trois dernières avec des nombres. Le rendement est partout de 6 %, puis il bouge d'un point :
+
+| Obligation | Taux à 5 % | Taux à 7 % |
+|------------|:---:|:---:|
+| 5 ans, coupon 6 % | +{{= bond({face:100,coupon:0.06,yield:0.05,years:5})-100 ; 2}} % | {{= bond({face:100,coupon:0.06,yield:0.07,years:5})-100 ; 2}} % |
+| 5 ans, coupon 2 % | +{{= (bond({face:100,coupon:0.02,yield:0.05,years:5})/bond({face:100,coupon:0.02,yield:0.06,years:5})-1)*100 ; 2}} % | {{= (bond({face:100,coupon:0.02,yield:0.07,years:5})/bond({face:100,coupon:0.02,yield:0.06,years:5})-1)*100 ; 2}} % |
+| 20 ans, coupon 6 % | +{{= bond({face:100,coupon:0.06,yield:0.05,years:20})-100 ; 2}} % | {{= bond({face:100,coupon:0.06,yield:0.07,years:20})-100 ; 2}} % |
+
+La deuxième ligne bouge plus que la première (effet du coupon). La troisième, bien davantage (effet de l'échéance). Et sur chaque ligne, le gain dépasse la perte (convexité).
 
 <figure><img src="figures/prix-rendement.svg" alt="Le prix d'une obligation selon son rendement"/><figcaption>La courbe descend, et elle est bombée : toute la suite de la partie se lit sur ce dessin</figcaption></figure>
 

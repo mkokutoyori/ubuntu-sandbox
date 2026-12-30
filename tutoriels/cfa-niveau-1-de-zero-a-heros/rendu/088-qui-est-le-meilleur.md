@@ -5,7 +5,7 @@ Fin d'année. Octave a fait 12 %. Salomé, 7 %. Octave commande déjà le champa
 | | Rendement | Écart type | Bêta |
 |---|:---:|:---:|:---:|
 | **Octave** | 12 % | 24 % | 1,5 |
-| **Salomé** | 7 % | 8 % | 0,6 |
+| **Salomé** | 7 % | 9 % | 0,6 |
 | **Marché** | 8 % | 14 % | 1,0 |
 | Sans risque | 3 % | 0 | 0 |
 
@@ -15,15 +15,19 @@ Fin d'année. Octave a fait 12 %. Salomé, 7 %. Octave commande déjà le champa
 
 $$ S = \frac{R_p - R_f}{\sigma_p} $$
 
-Octave 0,375. Salomé **0,500**. Marché 0,357.
+Octave 0,375. Salomé **0,444**. Marché 0,357.
 
-Limite : il ne veut rien dire en lui-même (0,5, c'est bien ?), et il devient absurde quand le rendement excédentaire est négatif : plus de risque l'« améliore ».
+Lisez-le comme un prix au kilo : pour chaque point de risque supporté, Salomé a obtenu 0,44 point de rendement, Octave 0,38 seulement. Il a gagné plus parce qu'il a **pris** beaucoup plus, pas parce qu'il a mieux acheté.
+
+Limite : il ne veut rien dire en lui-même (0,44, c'est bien ?), et il devient absurde quand le rendement excédentaire est négatif : plus de risque l'« améliore ».
 
 **2. M²** (Modigliani et Modigliani) : le même classement, mais en **pour cent**. Si l'on ramenait le portefeuille au **même risque** que le marché, combien rapporterait-il ?
 
 $$ M^2 = S_p \times \sigma_m + R_f $$
 
-Octave : 0,375 × 14 + 3 = **8,25 %**. Salomé : 0,5 × 14 + 3 = **10,00 %**. Contre 8 % pour le marché. L'écart (*M² alpha*) vaut 0,25 et 2,00 point.
+Octave : 0,375 × 14 + 3 = **8,25 %**. Salomé : 0,444 × 14 + 3 = **9,22 %**. Contre 8 % pour le marché. L'écart (*M² alpha*) vaut 0,25 et 1,22 point.
+
+L'opération n'a rien d'abstrait. Salomé a un risque de 9, le marché de 14. Elle multiplie donc son portefeuille par 14 ÷ 9 = 1,56, en empruntant à 3 % les 56 % qui manquent. Rendement : 1,556 × 7 − 0,556 × 3 = 9,22 %. Octave fait l'inverse : il ne garde que 14 ÷ 24 = 58 % de son portefeuille, et laisse le reste à 3 %. À risque égal, on peut enfin comparer les rendements.
 
 **3. Treynor** : rendement excédentaire par unité de risque **systématique**.
 
@@ -46,14 +50,14 @@ Sharpe, M², Treynor : **Salomé**. Jensen : **Octave**. L'arbitre dépend de la
 **Il n'est qu'un morceau d'un ensemble bien diversifié ?** Seul le systématique compte : **Treynor, alpha**.
 :::
 
-L'alpha de Jensen a une unité agréable, mais il ignore le levier : doublez le portefeuille à crédit, l'alpha double. Treynor, non.
+L'alpha de Jensen a une unité agréable, mais il ignore le levier : doublez le portefeuille à crédit, l'alpha double. Treynor, non. C'est le cas ici : l'alpha d'Octave est de 1,5 pour un bêta de 1,5, soit 1 par unité de bêta ; celui de Salomé est de 1 pour 0,6, soit 1,67. Par unité de risque systématique, elle fait mieux.
 
-Octave est mauvais perdant : « On a presque le même Treynor ! » Exact. Presque tout son écart vient du risque **spécifique**, celui qui n'est pas payé. Avec les mêmes idées et cinquante titres au lieu de douze, il gagnerait partout. Il soupire, et note l'idée.
+Octave est mauvais perdant : « Mon Treynor bat celui du marché, et mon Sharpe à peine ! » Exact, et la différence a un nom : le risque **spécifique**, celui qui n'est pas payé. Avec un bêta de 1,5, le marché n'explique que 1,5 × 14 = 21 de ses 24 points de risque. S'il gardait les mêmes idées, mais réparties sur cinquante titres au lieu de douze, il s'approcherait de ces 21 points, et son Sharpe monterait à 9 ÷ 21 = 0,43. Mieux, mais encore un peu derrière Salomé. Il soupire, et note l'idée.
 
 ### Sept lignes
 
 ```python
-fonds = {"Octave": (12, 24, 1.5), "Salomé": (7, 8, 0.6), "Marché": (8, 14, 1.0)}
+fonds = {"Octave": (12, 24, 1.5), "Salomé": (7, 9, 0.6), "Marché": (8, 14, 1.0)}
 rf, rm, sm = 3, 8, 14
 print("            Sharpe     M²   Treynor   alpha")
 for nom, (r, s, b) in fonds.items():
@@ -64,7 +68,7 @@ for nom, (r, s, b) in fonds.items():
 ```text
             Sharpe     M²   Treynor   alpha
 Octave       0.375   8.25      6.00    1.50
-Salomé       0.500  10.00      6.67    1.00
+Salomé       0.444   9.22      6.67    1.00
 Marché       0.357   8.00      5.00    0.00
 ```
 

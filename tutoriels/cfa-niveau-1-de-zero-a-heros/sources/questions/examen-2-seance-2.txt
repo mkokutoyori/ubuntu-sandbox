@@ -336,7 +336,7 @@ All else equal, a higher exercise price means that:
 {{let ch = ph*10/1.03}}
 A share at 40 will be worth 50 or 32 in one year. The risk-free rate is 3%. A one-year call with an exercise price of 40 is worth closest to:
 + {{= ch ; 2}} | Probabilité neutre de 0,51, gain de 10, actualisé à 3 %.
-- {{= 5 ; 2}} | On a pris une chance sur deux, sans actualiser.
+- {{= 5/1.03 ; 2}} | On a pris une chance sur deux au lieu de la probabilité neutre.
 - {{= ph*10 ; 2}} | On a oublié d'actualiser.
 
 # L1

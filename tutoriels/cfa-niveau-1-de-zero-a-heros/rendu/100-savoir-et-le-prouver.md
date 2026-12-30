@@ -15,6 +15,16 @@ La profondeur dépend du **contexte** : conseiller un bon du Trésor ne demande 
 
 > **Cas.** Une rumeur court, un article anonyme annonce une fusion. Octave recommande l'achat dans l'heure. **Violation.** Même s'il gagne : un bon résultat ne répare pas une mauvaise méthode.
 
+Comment reconnaître une base raisonnable ? Posez-vous les questions d'une bonne revue de code, avant de publier :
+
+1. D'où viennent les données, et sont-elles à jour ?
+2. Quelles hypothèses portent le résultat ? Que devient-il si la principale est fausse ?
+3. Le modèle a-t-il été essayé sur une période qui n'a pas servi à le construire ?
+4. Ai-je cherché ce qui me donnerait **tort** ?
+5. Un collègue pourrait-il refaire mon calcul avec mon dossier ?
+
+> **Cas.** Idriss reçoit l'étude d'un cabinet réputé sur le vélo cargo. Il vérifie la date, la méthode d'enquête et la taille de l'échantillon, compare deux chiffres avec une source publique, puis cite l'étude dans son rapport. **Conforme.** S'il s'était contenté de la réputation du cabinet, il aurait manqué à la norme, même avec les mêmes chiffres.
+
 ### V(B) Communiquer avec les clients
 
 **La règle**, en cinq points :
@@ -26,6 +36,17 @@ La profondeur dépend du **contexte** : conseiller un bon du Trésor ne demande 
 5. distinguer **fait** et **opinion**.
 
 « Le chiffre d'affaires a augmenté de 11 % » : fait. « Il doublera d'ici cinq ans » : opinion. Une prévision est **toujours** une opinion, même avec trois décimales.
+
+La frontière se joue souvent à un verbe près :
+
+| À éviter | Correct |
+|----------|---------|
+| « Merisier vendra pour 220 M€ en 2027. » | « Nous **prévoyons** 220 M€ de ventes en 2027, si le marché croît de 10 %. » |
+| « Le titre est sous-évalué. » | « **Selon notre modèle**, le titre est sous-évalué. » |
+| « Ce fonds est peu risqué. » | « Ce fonds a varié de 9 % par an ; il peut perdre davantage, et son principal risque est la hausse des taux. » |
+| « Notre algorithme choisit les titres. » | « Notre modèle classe les titres selon trois facteurs ; une analyste valide chaque achat. » |
+
+La colonne de droite est plus longue. Elle donne au client de quoi juger, et à vous de quoi vous défendre.
 
 Un rapport court est permis, si l'on indique que l'analyse complète est disponible. Et le média n'y change rien : un message de 280 caractères reste une communication.
 
@@ -39,6 +60,8 @@ Un rapport court est permis, si l'on indique que l'analyse complète est disponi
 - sur papier ou numérique, peu importe ;
 - combien de temps ? Ce que demandent le **régulateur** ou l'**employeur**. À défaut, CFA Institute recommande **sept ans** au moins ;
 - les archives appartiennent à l'**employeur**. Changer de maison oblige à **refaire** le dossier, à partir de sources publiques ou avec son accord.
+
+> **Cas.** Théo quitte la maison et emporte le tableur de Merisier « puisque c'est lui qui l'a fait ». **Violation** : le fichier appartient à son employeur. Il peut en revanche reconstruire un modèle chez le suivant, avec les comptes publiés et ce qu'il a appris.
 
 Un analyste qui ne peut pas reproduire son résultat n'a pas de résultat. Vous versionnez déjà votre code : versionnez aussi vos **hypothèses** et vos **données**.
 

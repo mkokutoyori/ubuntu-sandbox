@@ -40,6 +40,15 @@ Les coûts de détention jouent dans l'autre sens : + pour le call, − pour le 
 La **volatilité** est l'amie de tous les acheteurs d'options. C'est le seul endroit de la finance où l'incertitude **vaut** de l'argent. Le propriétaire d'un parapluie se moque de savoir s'il pleuvra beaucoup ou peu ; il aime seulement que le temps soit incertain.
 :::
 
+Une expérience suffit à s'en convaincre. L'action vaut 24, votre call a un prix d'exercice de 24. Comparons deux mondes, où la hausse et la baisse sont aussi probables l'une que l'autre :
+
+| | Cours final | Call | Put | Gain moyen de chacun |
+|---|:---:|:---:|:---:|:---:|
+| **Monde calme** | 23 ou 25 | 0 ou 1 | 1 ou 0 | 0,50 |
+| **Monde agité** | 14 ou 34 | 0 ou 10 | 10 ou 0 | 5,00 |
+
+Le cours moyen est de 24 dans les deux mondes : l'actionnaire, en moyenne, n'y gagne rien. L'option, elle, rapporte dix fois plus dans le second. La raison tient en un mot : `max(0, …)`. La fonction coupe les mauvais résultats à zéro et laisse courir les bons. Plus on écarte les résultats, plus ce qui reste est gros.
+
 Une exception classique : un put **européen** très dans la monnaie peut perdre de la valeur avec le temps. Il faut attendre pour toucher X, et cette attente coûte.
 
 ### Les bornes
@@ -54,6 +63,13 @@ Sans aucun modèle, l'arbitrage dit déjà :
 Personne ne paie un droit d'acheter plus cher que la chose elle-même.
 
 Exemple : S = 24, X = 22, un an, 3 %. Minimum du call : 24 − {{= 22/1.03 ; 2}} = **{{= 24-22/1.03 ; 2}}**. S'il se vend 2, on l'achète, on vend l'action à découvert, on place les 22 qui restent. Au pire, on gagne quand même.
+
+Déroulons l'opération, car l'examen en demande la logique. Aujourd'hui : on vend l'action à découvert (+24), on achète le call (−2), on place les 22 à 3 %. Dans un an, on possède {{= 22*1.03 ; 2}}, et il faut rendre l'action.
+
+- Si elle vaut **plus** de 22, on exerce le call : on l'achète 22, on la rend, il reste {{= 22*1.03-22 ; 2}}.
+- Si elle vaut **moins**, disons 15, on laisse le call et on l'achète en bourse : il reste {{= 22*1.03-15 ; 2}}.
+
+Aucun cas perdant, aucune mise : un prix de 2 est donc impossible.
 
 **L'américaine** vaut toujours **au moins** autant que l'européenne : elle offre plus de liberté. Pour un call sur une action **sans dividende**, la différence est nulle : exercer avant l'heure, c'est jeter la valeur temps. Mieux vaut la revendre. Pour un put, ou un call avant un gros dividende, exercer tôt peut avoir du sens.
 

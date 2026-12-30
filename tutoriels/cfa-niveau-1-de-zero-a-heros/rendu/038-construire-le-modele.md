@@ -67,7 +67,7 @@ central    ventes   220 | EBIT 27.5 | net 16.5 | CFO 24.1 | à financer  2.9
 optimiste  ventes   230 | EBIT 31.5 | net 19.5 | CFO 25.4 | à financer  1.6
 ```
 
-Trois scénarios, trois avenirs. Dans le scénario prudent, trois points de croissance et deux points de coût suffisent à faire fondre le bénéfice. C'est l'**effet de levier opérationnel** : quand les coûts fixes sont lourds, un petit choc sur les ventes en fait un gros sur le bénéfice.
+Trois scénarios, trois avenirs. Dans le scénario prudent, sept points de croissance en moins et deux points de coût en plus suffisent à faire fondre le bénéfice. Les deux chocs n'ont pas le même poids. Deux points de coût, sur 206 de ventes, retirent environ 4 à l'EBIT, d'un seul coup. Le recul des ventes agit autrement : la plupart des coûts baissent avec elles, mais l'amortissement et les intérêts, eux, ne bougent pas. C'est l'**effet de levier** des coûts fixes : plus ils sont lourds, plus un petit choc sur les ventes en fait un gros sur le bénéfice.
 
 ::: remember
 Un modèle ne donne pas **la** réponse. Il dit à quelle hypothèse la réponse est **sensible**. C'est elle qu'il faut aller vérifier sur le terrain.

@@ -40,6 +40,15 @@ Les **administrateurs indépendants** n'ont aucun lien important avec l'entrepri
 
 **Côté salariés, clients, État** : le droit du travail, les syndicats, les contrats, la réglementation, la presse et les réseaux sociaux.
 
+### Le vote cumulatif, calcul en main
+
+Une société a 1 000 actions et 5 sièges à pourvoir. Un groupe minoritaire en possède 200.
+
+- **Vote classique** : chaque siège se joue séparément. Le groupe a 200 voix contre 800, cinq fois de suite. Il perd cinq fois.
+- **Vote cumulatif** : il dispose de 200 × 5 = 1 000 voix, et les pose toutes sur **une** candidate. La majorité a 800 × 5 = 4 000 voix. Pour remporter les cinq sièges, elle devrait donner plus de 1 000 voix à chacun de ses cinq candidats, donc plus de 5 000 en tout. Elle ne les a pas.
+
+La minorité obtient un siège. Un seul, mais quelqu'un lit désormais les dossiers du conseil et pose des questions.
+
 ### Quand personne ne surveille
 
 Risques d'une mauvaise gouvernance :
@@ -60,7 +69,7 @@ Que regarde un analyste, concrètement ?
 - Les **transactions** avec des proches.
 - La composition de l'actionnariat : investisseurs de long terme, ou de passage ?
 
-Chez Merisier, les sœurs détiennent 35 % des actions et 51 % des votes, grâce à des actions à deux voix. Le conseil a deux indépendants sur sept. Jeanne Albarède entoure ce chiffre en rouge.
+Chez Merisier, les sœurs détiennent 35 % des actions, mais les leurs portent deux voix. Sur 10 millions d'actions, cela fait 3,5 × 2 = 7 millions de voix pour elles et 6,5 pour tous les autres : elles ont 7 ÷ 13,5 = **52 %** des votes. Un tiers du risque, tout le pouvoir. Le conseil a deux indépendants sur sept. Jeanne Albarède entoure ce chiffre en rouge.
 
 ### À l'examen
 

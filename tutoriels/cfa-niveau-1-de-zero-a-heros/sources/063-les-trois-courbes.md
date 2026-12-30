@@ -38,6 +38,8 @@ Idée : placer 3 ans d'un coup doit rapporter autant que placer 2 ans, puis 1 an
 
 $$ (1 + z_3)^3 = (1 + z_2)^2 \times (1 + f_{2,1}) $$
 
+Avec 100 euros, cela se voit mieux. Placés trois ans à 4 %, ils deviennent {{= 100*1.04**3 ; 2}}. Placés deux ans à 3 %, ils deviennent {{= 100*1.03**2 ; 2}}, et il reste un an à courir. Pour finir à égalité, cette dernière année doit multiplier {{= 100*1.03**2 ; 2}} par {{= 1.04**3/1.03**2 ; 4}}. Elle doit donc rapporter {{= (1.04**3/1.03**2-1)*100 ; 2}} %. Voilà le taux à terme : ni une opinion ni une prévision, juste le nombre qui ferme l'égalité.
+
 {{let f11 = (1.03**2/1.02-1)*100}}
 {{let f21 = (1.04**3/1.03**2-1)*100}}
 - 1y1y = 1,03² ÷ 1,02 − 1 = **{{= f11 ; 3}} %**
@@ -50,6 +52,8 @@ Le taux à terme prédit-il l'avenir ?
 :::
 
 Non. C'est un **point mort** : le taux futur à partir duquel les deux stratégies se valent. Si vous pensez que le taux à un an, dans deux ans, sera **inférieur** à {{= f21 ; 2}} %, placez tout de suite pour trois ans.
+
+Et s'il cote autre chose ? Supposons qu'une banque accepte de vous prêter à 5 % seulement, dans deux ans, pour un an. Vous placez 100 euros pour trois ans, et vous les empruntez pour deux ans. Dans deux ans, vous devez {{= 100*1.03**2 ; 2}} : la banque vous les prête comme promis, et vous lui devrez {{= 100*1.03**2*1.05 ; 2}} un an plus tard. Or votre placement vous rendra {{= 100*1.04**3 ; 2}}. Il vous reste {{= 100*1.04**3-100*1.03**2*1.05 ; 2}} euro, sans mise et sans risque. Comme tout le monde ferait de même, le taux de 5 % ne tiendrait pas une journée.
 
 <figure><img src="figures/trois-courbes.svg" alt="Courbes au comptant, au pair et à terme"/><figcaption>Quand la courbe monte, le taux à terme est au-dessus du comptant, et le pair juste en dessous</figcaption></figure>
 

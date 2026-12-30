@@ -1,6 +1,6 @@
 ## Forwards et futures, de près
 
-Le contrat est signé, le prix à terme est de 24,72. Un mois passe. L'action a bondi. Combien vaut mon contrat ?
+Le contrat est signé, le prix à terme est de 24,72. Neuf mois passent. L'action a bondi. Combien vaut mon contrat ?
 
 ### Prix et valeur : deux choses
 
@@ -13,7 +13,7 @@ Le contrat est signé, le prix à terme est de 24,72. Un mois passe. L'action a 
 | **En cours** | V~t~ = S~t~ − F~0~ ÷ (1 + r)^T−t^ |
 | **Échéance** | V~T~ = S~T~ − F~0~ |
 
-En cours, on compare ce que vaut l'action et ce que vaut la promesse de payer F~0~. Trois mois restants, S = 27 :
+En cours, on compare ce que vaut l'action et ce que vaut la promesse de payer F~0~. Il reste trois mois, et S = 27 :
 
 V = 27 − 24,72 ÷ 1,03^0,25^ = **2,46**. Pour le vendeur : −2,46.
 

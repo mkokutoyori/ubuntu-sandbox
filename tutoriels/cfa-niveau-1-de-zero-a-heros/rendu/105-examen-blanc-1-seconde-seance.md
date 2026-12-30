@@ -183,9 +183,9 @@ Vous avez fait une pause ? Une vraie ? Bien.
 :::
 
 ::: exam-question
-**Question 23.** An infrastructure project that already exists and produces cash flow is described as:
+**Question 23.** An investor buys an existing airport from a government in order to expand and modernize it. This investment is best described as:
 
-**A.** offshore.\
+**A.** secondary stage.\
 **B.** greenfield.\
 **C.** brownfield.
 :::
@@ -249,7 +249,7 @@ Vous avez fait une pause ? Une vraie ? Bien.
 ::: exam-question
 **Question 31.** A bond clause that requires the issuer to keep its debt below 3 times EBITDA is:
 
-**A.** an affirmative or maintenance covenant.\
+**A.** a maintenance covenant.\
 **B.** a sinking fund.\
 **C.** a call provision that benefits the issuer.
 :::

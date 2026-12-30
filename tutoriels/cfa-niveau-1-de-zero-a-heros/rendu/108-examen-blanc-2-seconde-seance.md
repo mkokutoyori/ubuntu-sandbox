@@ -151,7 +151,7 @@ Dernière séance. **90 questions, 135 minutes.** Question 30 à 45 minutes, 60 
 ::: exam-question
 **Question 19.** A share at 40 will be worth 50 or 32 in one year. The risk-free rate is 3%. A one-year call with an exercise price of 40 is worth closest to:
 
-**A.** 5.00\
+**A.** 4.85\
 **B.** 5.11\
 **C.** 4.96
 :::

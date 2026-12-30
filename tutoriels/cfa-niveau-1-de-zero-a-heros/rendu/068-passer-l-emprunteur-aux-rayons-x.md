@@ -36,10 +36,11 @@ Une monnaie de réserve est un super-pouvoir : on emprunte dans sa propre monnai
 | | EBITDA ÷ intérêts | 7,0 | haut |
 | Trop endettée ? | dette ÷ EBITDA | 2,3 | **bas** |
 | | dette ÷ capital total | 54 % | **bas** |
-| Rembourse avec ses flux ? | CFO avant variation du BFR ÷ dette (*RCF, FFO to debt*) | 31 % | haut |
+| Rembourse avec ses flux ? | CFO avant variation du BFR ÷ dette (*FFO to debt*) | 31 % | haut |
+| | le même, dividendes déduits ÷ dette (*RCF to debt*) | 24 % | haut |
 | | FCF après dividendes ÷ dette | négatif | haut |
 
-(Résultat net 15 + amortissement 10 = 25 de flux avant variation du fonds de roulement.)
+(Résultat net 15 + amortissement 10 = 25 de flux avant variation du fonds de roulement ; moins 6 de dividendes, il reste 19.)
 
 Le dernier : 21 − 21 − 6 = **−6**. Merisier verse des dividendes qu'elle ne gagne pas en argent liquide. Pour un prêteur, c'est une alarme jaune. Une fois l'usine terminée, il faudra que cela change.
 

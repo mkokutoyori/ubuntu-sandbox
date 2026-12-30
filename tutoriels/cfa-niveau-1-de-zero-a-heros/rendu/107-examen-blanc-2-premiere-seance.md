@@ -9,11 +9,11 @@ Avant de commencer, écrivez sur un papier le score que vous **pensez** obtenir 
 ### The questions
 
 ::: exam-question
-**Question 1.** A sudden sanction that blocks a country's exports is best classified as:
+**Question 1.** An unexpected invasion that blocks a country's exports is best classified as:
 
-**A.** a thematic risk evolving over decades.\
-**B.** a credit spread risk.\
-**C.** an event or exogenous geopolitical risk.
+**A.** a thematic geopolitical risk.\
+**B.** a geopolitical event risk.\
+**C.** an exogenous geopolitical risk.
 :::
 
 ::: exam-question
@@ -573,7 +573,7 @@ Avant de commencer, écrivez sur un papier le score que vous **pensez** obtenir 
 
 **A.** 0.40\
 **B.** 0.08\
-**C.** 0.60
+**C.** 0.06
 :::
 
 ::: exam-question

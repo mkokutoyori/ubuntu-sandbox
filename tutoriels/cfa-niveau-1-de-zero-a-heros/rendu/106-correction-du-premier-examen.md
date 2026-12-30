@@ -856,10 +856,10 @@ Elles sont en français. Le code entre parenthèses renvoie à l'annexe D, qui v
 :::
 
 ::: exam-answer
-**Question 23, answer C** *(L4)*. Il est déjà construit et exploité.
+**Question 23, answer C** *(L4)*. L'actif existe déjà, mais il faut encore y investir.
 
-**A** : Ce terme n'indique pas le stade du projet.\
-**B** : Il reste à construire.
+**A** : L'actif fonctionnerait déjà sans travaux à prévoir.\
+**B** : Il resterait à construire entièrement.
 :::
 
 ::: exam-answer
@@ -912,7 +912,7 @@ Elles sont en français. Le code entre parenthèses renvoie à l'annexe D, qui v
 :::
 
 ::: exam-answer
-**Question 31, answer A** *(O1)*. L'émetteur doit respecter un ratio en permanence.
+**Question 31, answer A** *(O1)*. L'émetteur doit respecter le ratio en permanence, et pas seulement quand il emprunte.
 
 **B** : Il organise un remboursement progressif.\
 **C** : Elle permet le remboursement anticipé.
@@ -947,7 +947,7 @@ Elles sont en français. Le code entre parenthèses renvoie à l'annexe D, qui v
 :::
 
 ::: exam-answer
-**Question 36, answer A** *(O12)*. Elle est remboursée en premier, les suivantes attendent.
+**Question 36, answer A** *(O13)*. Elle est remboursée en premier, les suivantes attendent.
 
 **B** : Ce serait une structure sans tranches de durée.\
 **C** : Elle reçoit le capital en dernier.

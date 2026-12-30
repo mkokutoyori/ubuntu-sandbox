@@ -133,7 +133,7 @@ In the Fama–French three-factor model, SMB represents the return premium of:
 
 # O1
 A bond clause that requires the issuer to keep its debt below 3 times EBITDA is:
-+ an affirmative or maintenance covenant. | L'émetteur doit respecter un ratio en permanence.
++ a maintenance covenant. | L'émetteur doit respecter le ratio en permanence, et pas seulement quand il emprunte.
 - a call provision that benefits the issuer. | Elle permet le remboursement anticipé.
 - a sinking fund. | Il organise un remboursement progressif.
 
@@ -390,10 +390,10 @@ Compared with direct ownership of property, shares of a publicly traded REIT off
 - a guaranteed rental income. | Les loyers varient.
 
 # L4
-An infrastructure project that already exists and produces cash flow is described as:
-+ brownfield. | Il est déjà construit et exploité.
-- greenfield. | Il reste à construire.
-- offshore. | Ce terme n'indique pas le stade du projet.
+An investor buys an existing airport from a government in order to expand and modernize it. This investment is best described as:
++ brownfield. | L'actif existe déjà, mais il faut encore y investir.
+- greenfield. | Il resterait à construire entièrement.
+- secondary stage. | L'actif fonctionnerait déjà sans travaux à prévoir.
 
 # L5
 When the futures price of a commodity is below its spot price, the market is in:
@@ -534,7 +534,7 @@ Buying insurance is an example of risk:
 - avoidance. | On renoncerait à l'activité.
 - shifting with derivatives. | On changerait la distribution des résultats avec un contrat financier.
 
-# O12
+# O13
 In a collateralized mortgage obligation with sequential tranches, the first principal payments go to:
 + the shortest tranche. | Elle est remboursée en premier, les suivantes attendent.
 - the longest tranche. | Elle reçoit le capital en dernier.

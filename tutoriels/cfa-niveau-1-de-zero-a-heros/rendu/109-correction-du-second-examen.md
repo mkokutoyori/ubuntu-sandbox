@@ -53,10 +53,10 @@ Reprenez le papier où vous aviez noté vos pronostics. Où vous êtes-vous trom
 ### Les explications : première séance
 
 ::: exam-answer
-**Question 1, answer C** *(M5)*. Il est ponctuel ou imprévu, et vient de la politique.
+**Question 1, answer C** *(M5)*. Personne ne l'avait inscrit au calendrier : c'est la surprise totale.
 
-**A** : L'exemple est soudain.\
-**B** : C'est un effet possible, pas la cause.
+**A** : Il évoluerait lentement, sur des années.\
+**B** : Sa date serait connue d'avance, comme celle d'une élection.
 :::
 
 ::: exam-answer
@@ -546,7 +546,7 @@ Reprenez le papier où vous aviez noté vos pronostics. Où vous êtes-vous trom
 **Question 71, answer A** *(Q6)*. 0,012 ÷ (0,15 × 0,20).
 
 **B** : On a divisé par le seul écart type du premier actif.\
-**C** : On a divisé par un autre produit.
+**C** : On a divisé par le seul écart type du second actif.
 :::
 
 ::: exam-answer
@@ -813,7 +813,7 @@ Reprenez le papier où vous aviez noté vos pronostics. Où vous êtes-vous trom
 ::: exam-answer
 **Question 19, answer C** *(D8)*. Probabilité neutre de 0,51, gain de 10, actualisé à 3 %.
 
-**A** : On a pris une chance sur deux, sans actualiser.\
+**A** : On a pris une chance sur deux au lieu de la probabilité neutre.\
 **B** : On a oublié d'actualiser.
 :::
 

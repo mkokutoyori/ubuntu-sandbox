@@ -80,7 +80,7 @@ $$ E(R_i) = R_f + \beta_i\,[E(R_m) - R_f] $$
 
 Tout actif à son juste prix est **sur** la SML. Au-dessus : il rapporte **plus** que nécessaire, il est **sous-évalué**, on achète. En dessous : surévalué.
 
-Rouvière : β = 0,9. Vous attendez 9 %. Exigé, avec R~f~ = 3 et une prime de 5 : 3 + 4,5 = 7,5. Votre prévision est au-dessus : **acheter**, si vous y croyez.
+Lucane : β = 0,9. Vous attendez 9 %. Exigé, avec R~f~ = 3 et une prime de 5 : 3 + 4,5 = 7,5. Votre prévision est au-dessus : **acheter**, si vous y croyez.
 
 ::: warning
 « Au-dessus de la droite » = **sous**-évalué. Rendement haut = prix bas. L'examen adore ce croisement.

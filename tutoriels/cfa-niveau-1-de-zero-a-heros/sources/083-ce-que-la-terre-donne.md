@@ -12,6 +12,8 @@ Une forêt a un avantage qu'aucune action ne possède : si les prix sont bas, on
 
 Trois sources de rendement pour une forêt : la **croissance** des arbres, le **prix** du bois, le prix de la **terre**.
 
+Le deuxième mot du tableau, « entrepôt », est plus profond qu'il n'en a l'air. Un industriel qui ne vend pas son stock paie un hangar et regarde sa marchandise vieillir. Le forestier qui ne vend pas laisse ses arbres debout, et ils grossissent de quelques pour cent par an. En vieillissant, ils changent même de catégorie : un tronc fin fait de la pâte à papier, un gros fait des poutres, qui se vendent plus cher. Attendre rapporte. C'est une **option réelle**, comme au chapitre 43.
+
 Une récolte, elle, n'attend pas : quand c'est mûr, c'est mûr. Le blé a donc moins de souplesse que le chêne.
 
 **Pour** : revenu peu lié aux actions, protection contre l'inflation, stockage de carbone. **Contre** : météo, maladies, illiquidité, réglementation, prix mondiaux.
@@ -25,10 +27,16 @@ On n'achète donc pas des barils pour son salon. On passe par des **futures**, d
 Le rendement d'un *future* roulé de mois en mois a trois morceaux :
 
 1. la variation du prix **comptant** (*spot return*) ;
-2. le rendement de **report** (*roll yield*) : positif en **déport** (*backwardation*), négatif en **report** (*contango*) ;
+2. le **rendement de roulement** (*roll yield*) : positif en **déport** (*backwardation*), négatif en **report** (*contango*) ;
 3. les intérêts sur la **garantie** (*collateral yield*).
 
 Le deuxième, pas à pas. Pétrole comptant à 70. En *contango*, le contrat d'un mois vaut 72. Un mois plus tard, comptant toujours à 70 : votre contrat acheté 72 converge vers 70. Perte de 2, soit {{= -200/72 ; 1}} %, alors que le pétrole n'a **pas bougé**. Répétez douze fois.
+
+L'inverse existe. En *backwardation*, le contrat d'un mois ne vaut que 68, car tout le monde veut du pétrole **maintenant**. Un mois plus tard, comptant toujours à 70, votre contrat acheté 68 converge vers 70 : gain de 2, soit +{{= 200/68 ; 1}} %. Là encore, le pétrole n'a pas bougé.
+
+Pourquoi « rouler » ? Parce qu'un *future* expire. Pour rester exposé sans recevoir mille barils devant sa porte, on vend le contrat qui se termine et l'on achète le suivant, chaque mois. C'est ce remplacement qui coûte ou qui rapporte, selon la pente de la courbe.
+
+Et le troisième morceau ? Un *future* ne demande qu'un dépôt de garantie. Un fonds de 100 millions prend donc des contrats pour 100 millions, et garde presque tout son argent en bons du Trésor. À 3 %, ils rapportent 3 millions. Si le comptant gagne 4 % et que le roulement coûte 5 %, le fonds finit à 4 − 5 + 3 = **+2 %** : il n'a pas gagné ce que le pétrole a gagné.
 
 ::: warning
 « Le pétrole a pris 20 % et mon fonds de pétrole a perdu de l'argent ! » Le gérant n'a rien volé. C'est le *roll yield* négatif d'un marché en *contango*.

@@ -234,7 +234,7 @@ Reducing the significance level from 5% to 1%, with the same sample size, will m
 # Q6
 The covariance of two assets is 0.012, and their standard deviations are 15% and 20%. Their correlation is closest to:
 + {{= 0.4 ; 2}} | 0,012 ÷ (0,15 × 0,20).
-- {{= 0.6 ; 2}} | On a divisé par un autre produit.
+- {{= 0.06 ; 2}} | On a divisé par le seul écart type du second actif.
 - {{= 0.08 ; 2}} | On a divisé par le seul écart type du premier actif.
 
 # Q7
@@ -317,10 +317,10 @@ A country has a comparative advantage in a good if it produces the good at a:
 - higher price than its trading partner. | Un prix élevé n'est pas un avantage.
 
 # M5
-A sudden sanction that blocks a country's exports is best classified as:
-+ an event or exogenous geopolitical risk. | Il est ponctuel ou imprévu, et vient de la politique.
-- a thematic risk evolving over decades. | L'exemple est soudain.
-- a credit spread risk. | C'est un effet possible, pas la cause.
+An unexpected invasion that blocks a country's exports is best classified as:
++ an exogenous geopolitical risk. | Personne ne l'avait inscrit au calendrier : c'est la surprise totale.
+- a thematic geopolitical risk. | Il évoluerait lentement, sur des années.
+- a geopolitical event risk. | Sa date serait connue d'avance, comme celle d'une élection.
 
 # M7
 A country fixes its currency to the dollar and allows free capital movements. It gives up:

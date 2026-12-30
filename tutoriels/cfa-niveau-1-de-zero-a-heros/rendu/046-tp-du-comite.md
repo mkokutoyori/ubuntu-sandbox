@@ -147,7 +147,7 @@ Regardez les réponses 2 et 3. Dix pour cent d'erreur sur les flux, et il ne res
 ::: exam-answer
 **Question 5, réponse B** *(F4)*. 20 + 5 − 45 : ses fournisseurs le financent.
 
-**A** : On a oublié d'ajouter les stocks et inversé le délai client.\
+**A** : Les signes des stocks et des fournisseurs sont inversés : 45 − 20 + 5.\
 **C** : Le délai fournisseur se retranche.
 :::
 

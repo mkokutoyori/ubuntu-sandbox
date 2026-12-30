@@ -36,6 +36,13 @@ $$ \text{valeur} = \frac{NOI}{\text{taux de capitalisation}} $$
 
 NOI : loyers moins charges, avant intérêts, impôts et amortissement. Un immeuble au NOI de 1,2 M€, avec un *cap rate* de 6 % : **20,0 M€**. Si le marché exige 7 % : **17,1 M€**. Un point de plus, 14 % de moins. Vous retrouvez la perpétuité du chapitre 6.
 
+Ajoutons un crédit, comme presque tout le monde. L'immeuble de 20 M€ est payé avec 12 de dette à 5 % et 8 de capital.
+
+- **Revenu** : 1,2 − 12 × 5 % = 0,6. Rapporté à 8, cela fait 7,5 %, mieux que les 6 % de l'immeuble. Le levier aide, car l'immeuble rapporte plus que la dette ne coûte.
+- **Chute** : le *cap rate* passe à 7 %, l'immeuble vaut 17,14. La dette, elle, vaut toujours 12. Il reste 5,14 de capital : **−36 %**.
+
+Les loyers n'ont pas changé, aucun locataire n'est parti, et plus d'un tiers de la mise a disparu. Une hausse des taux suffit.
+
 **Pourquoi en acheter ?** Un revenu régulier (surtout pour le *core*), une protection partielle contre l'**inflation** (les loyers suivent), une diversification. **Contre** : dette importante, illiquidité, entretien, réglementation, et la réalité des crises.
 
 ### Les infrastructures
@@ -58,6 +65,8 @@ Un **partenariat public-privé** (*public-private partnership*, PPP) confie cons
 | **Neuf** (*greenfield*) : à construire | fort | fort, sur la revente |
 | **Existant** (*brownfield*) : à agrandir, à privatiser | moyen | moyen |
 | **En régime** (*secondary stage*) : fonctionne déjà | **faible** | revenus immédiats |
+
+La différence entre les modes de paiement mérite un exemple. Un pont est prévu pour 20 000 voitures par jour ; il n'en passe que 12 000. Avec un contrat de **disponibilité**, l'exploitant touche la somme convenue, et l'État regrette son étude de trafic. Avec un **péage**, l'exploitant perd 40 % de ses recettes, alors que ses coûts et sa dette ne bougent pas. Le béton est le même, le placement n'a rien à voir. Avant de regarder un pont, lisez donc son contrat.
 
 Une fois en service, l'infrastructure ressemble à une obligation longue, indexée sur l'inflation. Fonds de pension et assureurs l'adorent : ils ont, eux aussi, des promesses à trente ans. Principaux dangers : dépassement de budget, dette, changement de loi. Un gouvernement qui gèle les péages, et le calcul s'effondre.
 

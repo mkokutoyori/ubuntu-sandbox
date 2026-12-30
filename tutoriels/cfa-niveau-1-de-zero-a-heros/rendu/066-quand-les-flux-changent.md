@@ -37,11 +37,15 @@ Exemple. Une *callable* vaut 101,06. La courbe monte de 25 pb : 99,05. Elle bais
 
 Si la courbe monte de 1 % : −7,60 + ½ × (−285) × 0,01² × 100 = **−9,02 %**. Ici, la convexité **aggrave** la perte.
 
+Et si elle baisse de 1 % ? +7,60 + ½ × (−285) × 0,01² × 100 = **+6,17 %**. Mettez les deux résultats côte à côte : pour un même mouvement, on perd 9,02 et l'on gagne seulement 6,17. Une obligation simple ferait l'inverse. Voilà ce que veut dire « convexité négative », sans formule : les surprises vous coûtent plus qu'elles ne vous rapportent.
+
 ### Et si la courbe se tord ?
 
 Une courbe peut monter d'un bloc (**parallèle**), se **redresser** (*steepen*), s'**aplatir** (*flatten*) ou se **bomber** (*butterfly*).
 
 La **duration par taux clé** (*key rate duration*, *partial duration*) mesure la sensibilité à **un seul point** de la courbe, les autres restant fixes. Leur somme donne la duration effective. Un profil, au lieu d'une moyenne.
+
+Si vous avez déjà calculé un gradient, vous êtes chez vous. La duration effective est la dérivée du prix quand **toutes** les variables avancent ensemble ; les durations par taux clé sont les dérivées **partielles**, une par échéance. Pour estimer l'effet d'une déformation, on multiplie chaque duration par la variation de **son** taux, on change le signe, et l'on additionne.
 
 | Portefeuille | 2 ans | 5 ans | 10 ans | 30 ans | Total |
 |--------------|:---:|:---:|:---:|:---:|:---:|
@@ -49,6 +53,13 @@ La **duration par taux clé** (*key rate duration*, *partial duration*) mesure l
 | **Haltères** (*barbell*) | 1,2 | 0 | 0 | 5,3 | 6,5 |
 
 Même duration. Si le taux à 30 ans monte seul de 0,5 % : le premier ne perd rien ; le second perd 5,3 × 0,5 = **2,65 %**. La moyenne cachait tout.
+
+Un cas plus réaliste : la courbe se **redresse**. Le taux à 2 ans baisse de 0,3 %, celui à 10 ans monte de 0,1 %, celui à 30 ans de 0,4 %.
+
+- Concentré : −6,0 × 0,1 = **−0,60 %**.
+- Haltères : −1,2 × (−0,3) − 5,3 × 0,4 = 0,36 − 2,12 = **−1,76 %**.
+
+Le petit gain sur le court terme ne compense pas la perte sur le long.
 
 ### Ce que disent les données
 
@@ -110,7 +121,7 @@ La leçon dépasse la finance : un modèle dérivé d'une seule cause se trompe 
 **Question 3, réponse C** *(O9)*. −0,8 × 0,50 + 4,0 × 0,20.
 
 **A** : Une baisse du taux à 10 ans fait gagner, elle ne fait pas perdre.\
-**B** : On a appliqué la moyenne des chocs à la duration totale de 6,3.
+**B** : On a appliqué la somme des deux chocs, 0,30 %, à la duration totale de 6,3.
 :::
 
 ::: exam-answer
