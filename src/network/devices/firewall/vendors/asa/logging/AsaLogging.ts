@@ -6,6 +6,7 @@ export interface AsaLoggingHost {
   utcMs(): number;
   localMs(): number;
   zoneName(): string;
+  trap(level: number, id: string, text: string): void;
   hostname(): string;
   addressOf(nameif: string): string | undefined;
   isStandby(): boolean;
@@ -67,7 +68,7 @@ export class AsaLogging extends LoggingConfig {
     if (reaches('monitor')) this.fanMonitor(local);
     if (reaches('buffered')) this.keep({ ts: this.machine!.utcMs(), severity, tag: 'asa', text, mnemonic: id, rendu: local });
     if (reaches('asdm')) this.keepForAsdm(local);
-    reaches('history');
+    if (reaches('history')) this.machine!.trap(level, id, text);
     reaches('mail');
     if (this.settings.hosts.length > 0 && reaches('trap')) for (const host of this.settings.hosts) this.transmit(host, id, level, text);
   }

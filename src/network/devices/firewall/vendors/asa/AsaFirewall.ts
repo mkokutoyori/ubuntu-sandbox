@@ -32,8 +32,12 @@ import { AdministratorAccess } from './aaa/AdministratorAccess';
 import { AsaAaaServers, type AccountedSession } from './aaa/AsaAaaServers';
 import type { NtpAgent } from '../../../../ntp/NtpAgent';
 import { NTP_DEFAULTS } from '../../mgmt/FirewallNtp';
+import type { LocalInVerdict } from '../../policy/LocalInPolicy';
 import type { AsaBannerKind } from './AsaBanners';
 import { AsaDeviceClock } from './time/AsaDeviceClock';
+import type { FirewallSnmpIdentity } from '../../mgmt/FirewallSnmp';
+import { AsaSnmp } from './snmp/AsaSnmp';
+import { asaSnmpIdentity } from './snmp/AsaSnmpObjects';
 import { AsaDhcp } from './dhcp/AsaDhcp';
 import { AsaFailover } from './failover/AsaFailover';
 import { serialNumberOf } from '../../ha/FirewallHa';
@@ -50,6 +54,7 @@ const portsLeftUp = (lines: readonly string[]): readonly string[] => lines.flatM
 const asaVirtualSerial = (name: string): string => `9A${serialNumberOf(name).slice(-9)}`;
 
 const PORT_UNREACHABLE = 3;
+const IKE_LIFETIME_SEC = 86400;
 const DEFAULT_MESSAGE_LEVEL = 6;
 const BY_ACCESS_RULES: ReadonlySet<string> = new Set(['policy-deny', 'implicit-deny', 'security-level']);
 const UNPROTECTED_SERVICES = ['ping'];
@@ -118,7 +123,7 @@ export class AsaFirewall extends Firewall {
   ) {
     super(deviceType, name, x, y, { ...options, profile: ASA_PROFILE });
     this.getLoggingConfig().attachTo({
-      utcMs: () => this.getSystemClockMs(), localMs: () => this.localNow(), zoneName: () => this.clock.zoneName(this.now()), hostname: () => this.getName(),
+      utcMs: () => this.getSystemClockMs(), localMs: () => this.localNow(), zoneName: () => this.clock.zoneName(this.now()), trap: (level, id, text) => { this.snmpServer.messageLogged(level, id, text); }, hostname: () => this.getName(),
       addressOf: (nameif) => { const port = this.portNamed(nameif); return port === undefined ? undefined : this.getInterfaceTable().get(port)?.ip; },
       isStandby: () => !this.failover().isActive(),
       send: (host, severity, line) => this.sendSyslog(host, severity, line),
@@ -134,9 +139,18 @@ export class AsaFirewall extends Firewall {
     this.treatFlowsWith((flow) => this.policies.treat(flow));
     this.protectTrafficWith(this.vpn);
     this.dhcpConfiguration.watch();
+    this.snmpServer.watch();
     const mine = (event: { payload: { deviceId: string } }): boolean => event.payload.deviceId === this.id;
-    this.getBus().subscribe('ipsec.ike.sa-installed', (event) => { if (mine(event)) this.tunnelSessions.opened(event.payload.peerIp, event.payload.version); });
-    this.getBus().subscribe('ipsec.ike.sa-deleted', (event) => { if (mine(event)) this.tunnelSessions.closed(event.payload.peerIp, event.payload.reason); });
+    this.getBus().subscribe('ipsec.ike.sa-installed', (event) => {
+      if (!mine(event)) return;
+      this.tunnelSessions.opened(event.payload.peerIp, event.payload.version);
+      this.reportTunnel(event.payload.peerIp, true);
+    });
+    this.getBus().subscribe('ipsec.ike.sa-deleted', (event) => {
+      if (!mine(event)) return;
+      this.reportTunnel(event.payload.peerIp, false);
+      this.tunnelSessions.closed(event.payload.peerIp, event.payload.reason);
+    });
     this.getBus().subscribe('ipsec.sa.installed', (event) => {
       if (!mine(event)) return;
       this.tunnelSessions.protects(event.payload.peerIp);
@@ -520,6 +534,7 @@ export class AsaFirewall extends Firewall {
     this.failover().settings.reset();
     this.restoreStartup();
     this.failover().release();
+    this.snmpServer.started();
   }
 
   override powerOff(): void {
@@ -579,6 +594,69 @@ export class AsaFirewall extends Firewall {
   }
 
   override setLocalClock(localMs: number): void { this._setSystemClock(this.clock.utcMs(localMs)); }
+
+  override localInVerdict(iface: string, packet: IPv4Packet): LocalInVerdict {
+    return this.state.icmp.admits(this.getZoneTable().zoneOf(iface), packet) ? super.localInVerdict(iface, packet) : 'deny';
+  }
+
+  private configured?: { readonly user: string; readonly at: number };
+
+  noteConfigured(user: string): void { this.configured = { user, at: this.getSystemClockMs() }; }
+
+  lastConfigured(): { readonly user: string; readonly at: number } | undefined { return this.configured; }
+
+  administrativeSessions(transport: 'ssh' | 'telnet') {
+    return this.getAdminSessions().list().filter((session) => session.transport === transport).map((session, id) => ({ ...session, id }));
+  }
+
+  endAdministrativeSession(transport: 'ssh' | 'telnet', id: number): boolean {
+    const session = this.administrativeSessions(transport).find((each) => each.id === id);
+    const socket = this.managementSockets().find(({ remoteIp, remotePort }) => remoteIp === session?.remote.ip && remotePort === session?.remote.port);
+    if (session === undefined || socket === undefined) return false;
+    socket.close();
+    this.logAdminAccess('logout', session);
+    this.getAdminSessions().close(session.index);
+    return true;
+  }
+
+  private readonly tunnelsReported = new Map<string, { readonly index: number; readonly sinceMs: number }>();
+
+  private reportTunnel(remote: string, up: boolean): void {
+    const known = this.tunnelsReported.get(remote);
+    if (!up && known === undefined) return;
+    const session = known ?? { index: this.tunnelsReported.size + 1, sinceMs: this.now() };
+    if (up) this.tunnelsReported.set(remote, session);
+    else this.tunnelsReported.delete(remote);
+    this.snmpServer.tunnelChanged({ up, index: session.index, local: this.localAddressToward(remote) ?? '0.0.0.0', remote, seconds: up ? IKE_LIFETIME_SEC : Math.floor((this.now() - session.sinceMs) / 1000) });
+  }
+
+  private readonly snmpServer = new AsaSnmp(this);
+
+  snmpSettings(): AsaSnmp { return this.snmpServer; }
+
+  protected override snmpIdentity(): FirewallSnmpIdentity {
+    return asaSnmpIdentity({
+      engineId: () => this.snmpServer.engineId(), cpuPercent: () => this.getSystemLoad().cpuUsagePercent(), memory: () => this.getSystemLoad().memory(),
+      connections: () => ({ now: this.getSessionTable().view().all().length, most: this.getSessionTable().mostUsed }),
+      sendsLinkTrap: (up) => this.snmpServer.basicTraps.has(up ? 'linkup' : 'linkdown'),
+    });
+  }
+
+  protected override interfaceDescription(name: string): string {
+    const nameif = this.getZoneTable().zoneOf(name);
+    return nameif === undefined ? name : `Adaptive Security Appliance '${nameif}' interface`;
+  }
+
+  protected override servesSnmpTo(iface: string, packet: IPv4Packet): boolean {
+    return this.snmpServer.serves(this.getZoneTable().zoneOf(iface), packet.sourceIP.toString());
+  }
+
+  refreshSnmpAccess(nameifs: ReadonlySet<string>): void {
+    for (const name of this.getInterfaceTable().names()) {
+      const others = this.allowedAccessOn(name).filter((service) => service !== 'snmp');
+      this.setAllowedAccess(name, nameifs.has(this.getZoneTable().zoneOf(name) ?? '') ? [...others, 'snmp'] : others);
+    }
+  }
 
   getNtpAgent(): NtpAgent { return this.getNtp().getAgent(); }
 

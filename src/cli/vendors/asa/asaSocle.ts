@@ -18,6 +18,8 @@ import { asaDhcpFamily, type AsaDhcpHost } from './asaDhcpFamily';
 import { asaFailoverFamily, type AsaFailoverHost } from './asaFailoverFamily';
 import { asaAaaFamily, type AsaAaaHost } from './asaAaaFamily';
 import { asaTimeFamily, type AsaBannerHost, type AsaTimeHost } from './asaTimeFamily';
+import { asaSnmpFamily, type AsaSnmpHostCommands } from './asaSnmpFamily';
+import { asaSystemFamily, type AsaPagerHost, type AsaSystemHost } from './asaSystemFamily';
 import { asaLoggingFamily, type AsaLoggingHostCommands, type AsaTerminalHost } from './asaLoggingFamily';
 import { asaVpnFamily, type AsaVpnHost } from './asaVpnFamily';
 import { asaShowFamily, type AsaShowHost } from './asaShowFamily';
@@ -56,6 +58,9 @@ export interface AsaSocleHosts {
   readonly aaa: () => AsaAaaHost;
   readonly time: () => AsaTimeHost;
   readonly banners: () => AsaBannerHost;
+  readonly snmp: () => AsaSnmpHostCommands;
+  readonly system: () => AsaSystemHost;
+  readonly pager: () => AsaPagerHost;
   readonly logging: () => AsaLoggingHostCommands;
   readonly terminal: () => AsaTerminalHost;
   readonly siteToSite: () => AsaVpnHost;
@@ -93,6 +98,8 @@ export class AsaSocle {
     for (const spec of asaFailoverFamily(hosts.failover)) this.table.declare(spec);
     for (const spec of asaAaaFamily(hosts.aaa)) this.table.declare(spec);
     for (const spec of asaTimeFamily(hosts.time, hosts.banners)) this.table.declare(spec);
+    for (const spec of asaSnmpFamily(hosts.snmp)) this.table.declare(spec);
+    for (const spec of asaSystemFamily(hosts.system, hosts.pager)) this.table.declare(spec);
     for (const spec of asaLoggingFamily(hosts.logging, hosts.terminal)) this.table.declare(spec);
     for (const spec of asaVpnFamily(hosts.siteToSite)) this.table.declare(spec);
     for (const spec of asaConfigurationFamily(hosts.configuration)) this.table.declare(spec);

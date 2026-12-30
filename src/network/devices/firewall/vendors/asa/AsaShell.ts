@@ -17,11 +17,13 @@ import { AsaTroubleshootingCommands } from './commands/AsaTroubleshootingCommand
 import { AsaDhcpCommands } from './commands/AsaDhcpCommands';
 import { AsaFailoverCommands } from './commands/AsaFailoverCommands';
 import { AsaAaaCommands } from './commands/AsaAaaCommands';
+import { AsaSystemCommands } from './commands/AsaSystemCommands';
+import { AsaSnmpCommands } from './commands/AsaSnmpCommands';
 import { AsaTimeCommands } from './commands/AsaTimeCommands';
 import { AsaLoggingCommands } from './commands/AsaLoggingCommands';
 import { AsaVpnCommands } from './commands/AsaVpnCommands';
 import { AsaAdministration } from './commands/AsaAdministration';
-import type { AsaCommandForm } from './AsaRunningState';
+import { ASA_DEFAULT_PAGE, ASA_DEFAULT_WIDTH, type AsaCommandForm } from './AsaRunningState';
 import { ASA_BANNERS } from './AsaBanners';
 import { AsaSession } from './commands/AsaSession';
 import { AsaConfiguration } from './commands/AsaConfiguration';
@@ -53,6 +55,7 @@ import {
   ASA_MODES, ASA_PROMPTS, ASA_TOP_LEVEL, ASA_EXEC_LEVEL,
 } from '@/cli/vendors/asa/asaModes';
 import type { AsaShowHost, AsaShowView } from '@/cli/vendors/asa/asaShowFamily';
+import type { AsaPagerHost } from '@/cli/vendors/asa/asaSystemFamily';
 import type { AsaBannerHost } from '@/cli/vendors/asa/asaTimeFamily';
 import type { AsaTerminalHost } from '@/cli/vendors/asa/asaLoggingFamily';
 import type { AsaNetworkHost } from '@/cli/vendors/asa/asaNetworkFamily';
@@ -72,8 +75,9 @@ export type AsaMode = 'exec' | 'privileged' | 'config' | 'config-if' | 'config-s
 
 const TYPED_SECRETS = [
   /\b(password|passwd|pre-shared-key|(?:failover|authentication) key|authentication-key(?: \d+ (?:md5|sha1|sha256|sha512|cmac))?|md5)(?: [078])? \S+/,
-  /^(key)(?: [08])? \S+/, /^(snmp-server community)(?: [08])? \S+/, /^(aaa-server \S+ (?:\(\S+\) )?host \S+) (?!timeout )\S+/,
+  /^(key)(?: [08])? \S+/, /^(snmp-server community)(?: [08])? \S+/, /^(snmp-server host .* community)(?: [08])? \S+/, /^(snmp-server user .* auth \S+) \S+(?= |$)/, /^(snmp-server user .* priv aes \d+) \S+/, /^(aaa-server \S+ (?:\(\S+\) )?host \S+) (?!timeout )\S+/,
 ];
+const LONGEST_HISTORY = 20;
 const REFUSED = /^(ERROR|%)/;
 const OWN_COMMAND = /^(no )?fail\w* lan u/;
 const REPLICATED_EXEC = ['write memory', 'copy running-config startup-config'];
@@ -87,7 +91,7 @@ function isContiguousMask(mask: string): boolean {
   return ((inverted + 1) & inverted) === 0;
 }
 
-export class AsaShell implements AsaShowHost, AsaNetworkHost, AsaTerminalHost, AsaBannerHost {
+export class AsaShell implements AsaShowHost, AsaNetworkHost, AsaTerminalHost, AsaBannerHost, AsaPagerHost {
   private readonly fsm = new CLIStateMachine<AsaMode>(
     'exec', ASA_MODES, ASA_TOP_LEVEL as AsaMode, ASA_EXEC_LEVEL as AsaMode,
   );
@@ -114,6 +118,11 @@ export class AsaShell implements AsaShowHost, AsaNetworkHost, AsaTerminalHost, A
   private readonly aaa: AsaAaaCommands;
   private attended = true;
   private readonly time: AsaTimeCommands;
+  private readonly snmp: AsaSnmpCommands;
+  private readonly system: AsaSystemCommands;
+  private readonly typed: string[] = [];
+  private pageLength?: number;
+  private configuresHere = false;
   private monitoring = false;
   private readonly enteredBy = new Map<AsaMode, string>();
   private currentLine = '';
@@ -142,8 +151,10 @@ export class AsaShell implements AsaShowHost, AsaNetworkHost, AsaTerminalHost, A
     this.failover = new AsaFailoverCommands(fw);
     this.logging = new AsaLoggingCommands(fw);
     this.time = new AsaTimeCommands(fw);
+    this.snmp = new AsaSnmpCommands(fw);
+    this.system = new AsaSystemCommands(fw, () => this.typed);
     this.siteToSite = new AsaVpnCommands(fw, { enter: (mode) => { this.mode = mode as AsaMode; } });
-    this.configuration = new AsaConfiguration(fw, this.access, this.administration, this.servicePolicies, this.translations, this.siteToSite, this.failover, this.logging, this.aaa, this.time, replay);
+    this.configuration = new AsaConfiguration(fw, this.access, this.administration, this.servicePolicies, this.translations, this.siteToSite, this.failover, this.logging, this.aaa, this.time, this.snmp, replay);
     this.interfaces = new AsaInterfaceCommands(fw, {
       enter: (mode) => { this.mode = mode; },
       configurationLines: () => this.configuration.lines(),
@@ -198,7 +209,7 @@ export class AsaShell implements AsaShowHost, AsaNetworkHost, AsaTerminalHost, A
     if (!this.socleInstance) {
       this.socleInstance = new AsaSocle(() => this.fw.getName(), this.device, {
         show: () => this, access: () => this.access, interfaces: () => this.interfaces, administration: () => this.administration, configuration: () => this.configuration,
-        routing: () => this.routing, siteToSite: () => this.siteToSite, dhcp: () => this.dhcp, failover: () => this.failover, aaa: () => this.aaa, time: () => this.time, banners: () => this, logging: () => this.logging, terminal: () => this,
+        routing: () => this.routing, siteToSite: () => this.siteToSite, dhcp: () => this.dhcp, failover: () => this.failover, aaa: () => this.aaa, time: () => this.time, banners: () => this, snmp: () => this.snmp, system: () => this.system, pager: () => this, logging: () => this.logging, terminal: () => this,
         servicePolicies: () => this.servicePolicies, translations: () => this.translations,
         connections: () => this.connections, troubleshooting: () => this.troubleshooting,
       }, (mode) => { this.mode = mode as AsaMode; });
@@ -216,7 +227,6 @@ export class AsaShell implements AsaShowHost, AsaNetworkHost, AsaTerminalHost, A
   showView(view: AsaShowView): string {
     const vues: Record<AsaShowView, () => string> = {
       nameif: () => this.showNameif(),
-      version: () => this.showVersion(),
     };
     return vues[view]();
   }
@@ -272,6 +282,7 @@ export class AsaShell implements AsaShowHost, AsaNetworkHost, AsaTerminalHost, A
       return this.help(line.slice(0, -1)).join('\n') || ASA_INVALID_INPUT;
     }
 
+    if (this.attended) this.remember(line);
     const asksServer = this.attended && this.state.commandAuthorization?.group !== undefined;
     if (!asksServer && !this.authorized(line)) return ASA_UNAUTHORIZED;
 
@@ -287,6 +298,11 @@ export class AsaShell implements AsaShowHost, AsaNetworkHost, AsaTerminalHost, A
     return '';
   }
 
+  private remember(line: string): void {
+    this.typed.push(line);
+    if (this.typed.length > LONGEST_HISTORY) this.typed.shift();
+  }
+
   private serverAuthorizes(line: string): Promise<boolean> {
     return this.fw.administrators().commandAllowed(this.session.username, this.shownLine(line), () => this.authorized(line));
   }
@@ -298,6 +314,7 @@ export class AsaShell implements AsaShowHost, AsaNetworkHost, AsaTerminalHost, A
     const configures = !this.silent && failover.settings.enabled && this.configures(line);
     this.currentLine = line;
     const user = this.session.username;
+    this.configuresHere = !this.silent && this.mode.startsWith('config') && this.configures(line);
     const output = run();
     if (!this.silent && !failover.isReceiving() && !this.fw.isReplaying() && !REFUSED.test(output)) this.recordCommand(user, line);
     if (!configures || REFUSED.test(output)) return output;
@@ -312,6 +329,7 @@ export class AsaShell implements AsaShowHost, AsaNetworkHost, AsaTerminalHost, A
     if (head.kind === 'unique' && head.keyword === 'show') this.fw.logNumbered('111009', `User '${user}' executed cmd: ${shown}`);
     else {
       this.fw.logNumbered('111008', `User '${user}' executed the '${shown}' command.`);
+      if (this.configuresHere) this.fw.noteConfigured(user);
       if (this.attended) this.fw.administrators().commandTyped(user, shown, this.requirementOf(line, (form, command) => this.session.requiredLevel(form, command)));
     }
   }
@@ -323,6 +341,20 @@ export class AsaShell implements AsaShowHost, AsaNetworkHost, AsaTerminalHost, A
     if (text === undefined) return this.state.banners.remove(target) ? '' : ASA_INVALID_INPUT;
     return this.state.banners.append(target, text) ? '' : ASA_INVALID_INPUT;
   }
+
+  pageLines(): number { return this.pageLength ?? this.state.pagerLines; }
+
+  sessionPager(lines: string): string { this.pageLength = Number(lines); return ''; }
+
+  defaultPager(lines: string | undefined): string {
+    this.state.pagerLines = lines === undefined ? ASA_DEFAULT_PAGE : Number(lines);
+    this.pageLength = undefined;
+    return '';
+  }
+
+  showPager(): string { return this.pageLines() === 0 ? 'no pager' : `pager lines ${this.pageLines()}`; }
+
+  terminalWidth(columns: string | undefined): string { this.state.terminalWidth = columns === undefined ? ASA_DEFAULT_WIDTH : Number(columns); return ''; }
 
   showMessagesHere(on: boolean): string {
     this.monitoring = on;
@@ -763,11 +795,4 @@ export class AsaShell implements AsaShowHost, AsaNetworkHost, AsaTerminalHost, A
     return lines.join('\n');
   }
 
-  private showVersion(): string {
-    return [
-      `Cisco Adaptive Security Appliance Software Version ${ASA_PROFILE.defaultVersion}`,
-      '',
-      `${this.fw.getName()} up 0 days 0 hours`,
-    ].join('\n');
-  }
 }

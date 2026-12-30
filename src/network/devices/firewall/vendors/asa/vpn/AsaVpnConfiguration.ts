@@ -94,9 +94,10 @@ const DEFAULT_POLICY_ATTRIBUTES: ResolvedGroupPolicy = Object.freeze({
 
 const SECRET = /^( key | ikev[12] (?:(?:local|remote)-authentication )?pre-shared-key |failover (?:key|ipsec pre-shared-key) )\S.*$/gm;
 
+const SNMP_COMMUNITY = /^(snmp-server (?:host .* )?community )\S+/gm;
 const NTP_KEY = /^(ntp authentication-key \d+ \S+ )\S+$/gm;
 
-export function maskAsaSecrets(text: string): string { return text.replace(SECRET, '$1*****').replace(NTP_KEY, '$1*****'); }
+export function maskAsaSecrets(text: string): string { return text.replace(SECRET, '$1*****').replace(NTP_KEY, '$1*****').replace(SNMP_COMMUNITY, '$1*****'); }
 
 const listed = (word: string, values: readonly (string | number)[]): string[] => (values.length === 0 ? [] : [` ${word} ${values.join(' ')}`]);
 

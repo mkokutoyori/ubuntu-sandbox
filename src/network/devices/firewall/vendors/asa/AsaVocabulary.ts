@@ -5,7 +5,6 @@ export const ASA_VOCABULARY: Readonly<Record<AsaMode, readonly string[]>> = Obje
   privileged: Object.freeze([
     'clear', 'configure terminal', 'disable', 'enable', 'exit', 'login', 'logout', 'quit',
     'show nameif',
-    'show version',
   ]),
   config: Object.freeze([
     'crypto key generate', 'end', 'exit', 'logout', 'quit', 'hostname',
@@ -58,5 +57,4 @@ export const ASA_COMMAND_HELP: Readonly<Record<string, string>> = Object.freeze(
   ssh: 'Permit SSH from a network on an interface, or set its options',
   telnet: 'Permit Telnet from a network on an interface, or set its timeout',
   'show nameif': 'Display interface names and security levels',
-  'show version': 'Display software version',
 });

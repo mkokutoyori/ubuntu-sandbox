@@ -1,3 +1,4 @@
+import { AsaIcmpRules } from './AsaIcmpRules';
 import { AsaBanners } from './AsaBanners';
 import type { AsaNatRule } from './nat/AsaNatRules';
 
@@ -57,6 +58,8 @@ export interface AsaCommandPrivilege {
   readonly command: string;
 }
 
+export const ASA_DEFAULT_PAGE = 24;
+export const ASA_DEFAULT_WIDTH = 80;
 export const ASA_DEFAULT_DNS_GROUP = 'DefaultDNS';
 
 export class AsaRunningState {
@@ -67,6 +70,11 @@ export class AsaRunningState {
   readonly natInstalledAt = new Map<string, number>();
   mostXlates = 0;
   readonly banners = new AsaBanners();
+  readonly icmp = new AsaIcmpRules();
+  managementAccess: string | null = null;
+  pagerLines = ASA_DEFAULT_PAGE;
+  terminalWidth = ASA_DEFAULT_WIDTH;
+  savedChecksum?: string;
   promptWords: readonly string[] = [];
   manualRuleCounter = 0;
   readonly managementSources: AsaManagementSource[] = [];

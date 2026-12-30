@@ -991,6 +991,7 @@ export class Firewall extends Equipment {
             .find(name => this.interfaces.get(name)?.ip === session.local.ip) ?? '',
           local: session.local,
           remote: session.remote,
+          ...(session.algorithms === undefined ? {} : { algorithms: session.algorithms }),
           vdom: this.getAccessMatrix().getAdmin(session.username)?.vdoms[0] ?? this.managementVdom(),
         });
       },
@@ -3418,6 +3419,8 @@ export class Firewall extends Equipment {
     return undefined;
   }
 
+  protected servesSnmpTo(_iface: string, _packet: IPv4Packet): boolean { return true; }
+
   protected reportsClosedPort(_packet: IPv4Packet): boolean { return false; }
 
   protected knowsAdministrator(user: string): boolean { return this.access.getAdmin(user) !== undefined; }
@@ -4873,7 +4876,7 @@ export class Firewall extends Equipment {
       answeredByBfd: (iface, p) => this.answeredByBfd(iface, p),
       answeredByVxlan: (iface, p) => this.answeredByVxlan(iface, p),
       snmpListens: (p) => this.snmpService?.listensOn(p) ?? false,
-      allowsSnmp: (iface, p) => this.allowsAccess(this.servingInterface(iface, p), 'snmp'),
+      allowsSnmp: (iface, p) => this.allowsAccess(this.servingInterface(iface, p), 'snmp') && this.servesSnmpTo(this.servingInterface(iface, p), p),
       handleSnmp: (iface, p) => { this.snmpService?.handleUdp(iface, p); },
       handleTcp: (iface, p) => { this.tcp.handleIp(iface, p.sourceIP, p); },
       admitsTcp: (iface, p) => this.admitsExplicitProxy(this.servingInterface(iface, p), p)

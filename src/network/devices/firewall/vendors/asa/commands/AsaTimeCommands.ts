@@ -1,8 +1,7 @@
 import type { AsaTimeHost } from '@/cli/vendors/asa/asaTimeFamily';
 import { isValidIPv4 } from '@/network/core/ip';
-import { showNtpAssociations, showNtpAssociationsDetail, showNtpStatus } from '@/network/devices/shells/cisco/CiscoCommonShow';
+import { showNtpAssociations, showNtpAssociationsDetail, showNtpStatus, type ShowStateDevice } from '@/network/devices/shells/cisco/CiscoCommonShow';
 import { parseSummerTimeRule } from '@/network/devices/shells/cisco/clockSummerTime';
-import type { ShowStateDevice } from '@/network/devices/shells/cli/showState';
 import type { AsaFirewall } from '../AsaFirewall';
 import { ASA_INVALID_INPUT } from '../AsaMessages';
 import { WordCursor } from '../acl/WordCursor';

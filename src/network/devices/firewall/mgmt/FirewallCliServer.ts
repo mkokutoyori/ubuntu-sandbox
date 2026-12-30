@@ -1,3 +1,4 @@
+import type { NegotiatedAlgorithms } from '../../../protocols/ssh/transport/SshKexInit';
 import type { TcpStack } from '../../../tcp/TcpStack';
 import { AdditionalRsaHostKey } from '../../../protocols/ssh/server/SshdRsaHostKey';
 import type { AdminEndpoint, AdminTransport } from './AdminSessionTable';
@@ -24,6 +25,7 @@ export interface AdminLoginFacts {
   readonly transport: AdminTransport;
   readonly local: AdminEndpoint;
   readonly remote: AdminEndpoint;
+  readonly algorithms?: NegotiatedAlgorithms;
 }
 import type { TcpStream } from '../../../tcp/types';
 import type { AuthMethodType, ISshAuthContext } from '../../../protocols/ssh/auth/ISshAuthMethod';
@@ -253,8 +255,8 @@ class FirewallSshServerContext implements ISshServerContext {
   getMotd(client: { user: string }): string { return this.deps.dialect().greeting(client.user, 'ssh'); }
   getLastLogin(): string | null { return null; }
 
-  recordLogin(user: string, _fromIp: string): void {
-    this.deps.onLogin({ username: user, transport: 'ssh', ...this.peer });
+  recordLogin(user: string, _fromIp: string, algorithms?: NegotiatedAlgorithms | null): void {
+    this.deps.onLogin({ username: user, transport: 'ssh', ...this.peer, ...(algorithms ? { algorithms } : {}) });
   }
 
   recordLogout(user: string): void {
@@ -303,6 +305,7 @@ class FirewallSshServerContext implements ISshServerContext {
 class FirewallTelnetServerContext implements ITelnetServerContext {
   private cli: ManagementCli | null = null;
   private user: string | undefined;
+  private open = false;
   private disclaimer = new BannerAcceptance([]);
 
   constructor(
@@ -365,11 +368,11 @@ class FirewallTelnetServerContext implements ITelnetServerContext {
       execute: (raw: string) => {
         if (disclaimer.awaiting()) {
           ended = disclaimer.answer(raw) === 'refused';
-          if (ended) this.deps.onLogout(username ?? '');
+          if (ended) this.loggedOut(username ?? '');
           return '';
         }
         ended = closesSession(raw, cli);
-        if (ended) this.deps.onLogout(username ?? '');
+        if (ended) this.loggedOut(username ?? '');
         const output = dialogue.execute(raw);
         return typeof output === 'string' ? renderedLine(output) : output.then(renderedLine);
       },
@@ -381,12 +384,22 @@ class FirewallTelnetServerContext implements ITelnetServerContext {
 
   openSession(username: string, _fromIp: string): TelnetSessionHandle | null {
     this.user = username;
+    this.open = true;
     this.deps.onLogin({ username, transport: 'telnet', ...this.peer });
     const line = this.nextLine();
     return { id: line, line };
   }
 
-  closeSession(): void { this.cli = null; }
+  closeSession(): void {
+    this.cli = null;
+    this.loggedOut(this.user ?? '');
+  }
+
+  private loggedOut(user: string): void {
+    if (!this.open) return;
+    this.open = false;
+    this.deps.onLogout(user);
+  }
 
   idleTimeoutMs(): number | null { return this.deps.idleTimeoutMs(this.user); }
 }
