@@ -384,7 +384,7 @@ L'examen est en anglais. Chaque ligne renvoie au **premier** chapitre où la not
 | *prediction interval* | intervalle de prévision | 15 | *pricing power* | pouvoir de fixation des prix | 55 |
 | *preference share* | action de préférence | 47 | *primary market* | marché primaire | 2 |
 | *preferred return* | rendement prioritaire | 79 | *primary sources* | sources primaires | 42 |
-| *premium* | prime | 61 | *principal* | capital, montant prêté | 41 |
+| *premium* | prime | 72 | *principal* | capital, montant prêté | 41 |
 | *prepaid expense* | charge constatée d'avance | 26 | *principal-only* | tranche de capital (PO) | 70 |
 | *prepayment penalty* | pénalité de remboursement anticipé | 70 | *prior probability* | probabilité a priori | 9 |
 | *present value* | valeur actuelle | 3 | *private* | société non cotée | 40 |
@@ -398,7 +398,7 @@ L'examen est en anglais. Chaque ligne renvoie au **premier** chapitre où la not
 | *private placement* | placement privé | 48 | *pulls* | ponctions de liquidité | 42 |
 | *probability of default* | probabilité de défaut | 67 | *pump and dump* | gonfler puis vendre | 97 |
 | *processing errors* | erreurs de traitement | 91 | *purchasing power parity* | parité des pouvoirs d'achat | 23 |
-| *proof of stake* | preuve d'enjeu | 84 | *put* | option de vente | 76 |
+| *proof of stake* | preuve d'enjeu | 84 | *put* | option de vente | 72 |
 | *proof of work* | preuve de travail | 84 | *put-call forward parity* | parité call-put à terme | 77 |
 | *protective put* | put protecteur | 77 | *putable* | remboursable au gré du porteur | 47 |
 | *provisions* | provisions | 29 | *qualified* | opinion avec réserve | 26 |

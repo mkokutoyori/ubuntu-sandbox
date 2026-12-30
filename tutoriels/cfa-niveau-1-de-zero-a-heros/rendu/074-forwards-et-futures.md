@@ -1,70 +1,79 @@
-## Forwards et futures, de près
+## Forwards et futures
 
-Le contrat est signé, le prix à terme est de 24,72. Neuf mois passent. L'action a bondi. Combien vaut mon contrat ?
+Vous avez signé, il y a neuf mois, pour acheter une action à 24,72 euros. Il reste trois mois. Entre-temps, l'action est montée à 27 euros. Vous êtes content. Combien ce contrat vaut-il exactement ? Si vous vouliez le céder aujourd'hui, quelle somme demanderiez-vous ?
 
-### Prix et valeur : deux choses
+Ce chapitre calcule cette valeur, applique la même idée aux taux d'intérêt, puis explique pourquoi les Bourses préfèrent régler les comptes tous les soirs.
 
-- Le **prix** F~0~ : écrit dans le contrat. Il ne change plus.
-- La **valeur** V : ce que l'on gagnerait en s'en débarrassant maintenant. Elle change tout le temps.
+### Le prix ne bouge plus, la valeur oui
 
-| Moment | Valeur pour l'acheteur |
-|--------|-------------------------|
-| **Signature** | **0** : personne ne paie rien |
-| **En cours** | V~t~ = S~t~ − F~0~ ÷ (1 + r)^T−t^ |
-| **Échéance** | V~T~ = S~T~ − F~0~ |
+Il y a deux mots à ne pas confondre. Le **prix** du contrat, 24,72, est écrit dessus. Il ne changera plus. La **valeur** du contrat est ce que l'on gagnerait en s'en séparant maintenant.
 
-En cours, on compare ce que vaut l'action et ce que vaut la promesse de payer F~0~. Il reste trois mois, et S = 27 :
+**Le jour de la signature**, la valeur est nulle. Le prix a été choisi pour cela : aucun des deux n'a d'avantage.
 
-V = 27 − 24,72 ÷ 1,03^0,25^ = **2,46**. Pour le vendeur : −2,46.
+**À l'échéance**, elle est de S~T~ − F~0~, comme nous l'avons vu.
 
-(Si le sous-jacent verse encore des dividendes d'ici là, on les retire de S~t~.)
+**Entre les deux**, on compare deux choses. D'un côté, ce que vous allez recevoir : une action, qui vaut 27 aujourd'hui. De l'autre, ce que vous allez payer : 24,72 euros, mais dans trois mois seulement. Il faut donc ramener cette somme à aujourd'hui.
 
-### Forwards sur taux
+$$ V_t = S_t - \frac{F_0}{(1 + r)^{T-t}} $$
 
-Un **FRA** (*forward rate agreement*) fixe aujourd'hui le taux d'un emprunt futur. Son prix est le **taux à terme** du chapitre 63.
+T − t est le temps qui reste.
 
-Zéro-coupon : 3 % à 1 an, 4 % à 2 ans. Taux d'un prêt d'un an, dans un an : 1,04² ÷ 1,03 − 1 = **5,01 %**.
+Avec un taux de 3 % et un quart d'année : 27 − 24,72 ÷ 1,03^0,25^ = 27 − 24,54 = **2,46 euros**. Celui qui vous a vendu le contrat a perdu la même somme. Si l'action doit encore verser un dividende d'ici là, on le retire de 27, puisque vous ne le toucherez pas.
 
-- L'**acheteur** du FRA (il paie le fixe) gagne quand les taux **montent** : il protège un futur **emprunteur**.
-- Le vendeur gagne quand ils baissent : il protège un futur **prêteur**.
+### Fixer un taux d'intérêt à l'avance
 
-Règlement : on paie la différence, sur le notionnel, **actualisée**, car elle tombe au **début** de la période et non à la fin. Taux fixé de 5,01 %, taux réel de 6 %, 10 millions, un an : (0,06 − 0,0501) × 10 000 000 ÷ 1,06 = **93 396 euros** pour l'acheteur.
+Une entreprise sait qu'elle empruntera 10 millions dans un an, pour un an. Elle craint que les taux montent. Elle peut signer un contrat à terme dont le sous-jacent est un taux : un **accord de taux futur** (*forward rate agreement*, FRA).
 
-### Le future, ou le forward qui se règle chaque soir
+Quel taux lui proposera-t-on ? Vous l'avez déjà calculé au chapitre 63 : c'est le **taux à terme**. Si les taux au comptant sont de 3 % à un an et 4 % à deux ans, le taux est de 1,04² ÷ 1,03 − 1 = **5,01 %**.
 
-Vous achetez un *future* : 100 onces d'or à 1 800. **Marge initiale** (*initial margin*) : 5 000 dollars. **Marge de maintien** (*maintenance margin*) : 4 000. Ce n'est pas un acompte : c'est un **dépôt de garantie**.
+L'entreprise **achète** le FRA : elle s'engage à payer ce taux fixe et à recevoir le taux du marché. Un an plus tard, le taux du marché est de 6 %. Elle emprunte donc à 6 %, ce qui est cher. Mais son contrat lui verse la différence, et son coût total revient à 5,01 %.
 
-| Jour | Prix | Gain du jour | Solde avant appel | Appel | Solde |
+Combien reçoit-elle ? L'écart de taux est de 6 − 5,01 = 0,99 %. Sur 10 millions, cela fait 99 000 euros. Ces intérêts seraient dus à la **fin** de l'année d'emprunt. Or le contrat les règle au **début**. On les actualise donc d'un an, au taux du marché : 99 000 ÷ 1,06 = **93 396 euros**.
+
+::: remember
+L'acheteur d'un FRA gagne si les taux **montent** : le contrat convient à un futur **emprunteur**. Le vendeur gagne s'ils **baissent** : il convient à un futur **prêteur**.
+:::
+
+### Régler les comptes chaque soir
+
+Avec un *forward*, tout se paie à la fin. Si l'autre partie doit alors 2 millions, sera-t-elle encore là ? Pour réduire ce danger, les Bourses ont une solution : ne jamais laisser une dette s'accumuler. On règle les gains et les pertes **chaque soir**. C'est le principe du *future*. L'opération s'appelle le **règlement quotidien** (*daily settlement*, ou *mark-to-market*).
+
+Voyons-la en action. Vous achetez un *future* sur 100 onces d'or à 1 800 dollars. Le courtier vous demande un dépôt de garantie de 5 000 dollars, la **marge initiale** (*initial margin*). Il exige que ce dépôt ne descende jamais sous 4 000, la **marge de maintien**.
+
+- **Jour 1.** L'or passe à 1 793. Vous perdez 7 × 100 = 700. On les prélève : il reste 4 300. C'est au-dessus de 4 000, rien à faire.
+- **Jour 2.** L'or passe à 1 788. Vous perdez encore 500 : il reste 3 800. C'est trop peu. Le courtier vous demande de remonter à **5 000**. Vous versez 1 200.
+- **Jour 3.** L'or passe à 1 799. Vous gagnez 1 100 : le dépôt monte à 6 100.
+
+| Jour | Prix | Gain du jour | Dépôt avant appel | Vous versez | Dépôt |
 |:---:|:---:|:---:|:---:|:---:|:---:|
 | 0 | 1 800 | | | | 5 000 |
 | 1 | 1 793 | −700 | 4 300 | | 4 300 |
-| 2 | 1 788 | −500 | 3 800 | **1 200** | 5 000 |
+| 2 | 1 788 | −500 | 3 800 | 1 200 | 5 000 |
 | 3 | 1 799 | +1 100 | 6 100 | | 6 100 |
 
-Sous 4 000, on remonte jusqu'à **5 000** (la marge **initiale**, pas celle de maintien). Total : 6 100 − 5 000 − 1 200 = −100 dollars, soit 100 × (1 799 − 1 800). Le compte est bon.
+Vérifions : vous avez versé 6 200 au total et votre dépôt est de 6 100. Vous avez perdu 100 dollars, soit 1 dollar par once. C'est exact.
 
-Ce règlement quotidien (*mark-to-market*, *daily settlement*) remet la **valeur** du contrat à **zéro** chaque soir. C'est la grande différence avec le forward, dont le gain s'accumule jusqu'à la fin.
+::: error
+Quand le dépôt passe sous la marge de maintien, il faut revenir à la marge **initiale**, pas seulement à la marge de maintien. C'est différent pour un achat d'actions à crédit (chapitre 48).
+:::
 
-| | Forward | Future |
-|---|---|---|
-| Lieu | OTC | bourse |
-| Conditions | sur mesure | standard |
-| Règlement | à la fin | **chaque jour** |
-| Risque de contrepartie | oui | presque nul |
-| Valeur en cours | s'accumule | revient à zéro chaque soir |
+Puisque tout est réglé chaque soir, la **valeur** d'un *future* revient chaque soir à **zéro**. Celle d'un *forward*, au contraire, s'accumule jusqu'à la fin.
 
-Un *future* sur taux court se cote **100 − taux**. À 97,50, il promet 2,50 %. Si le taux monte, le prix **baisse**. Valeur du point de base d'un contrat de 1 million sur 3 mois : 1 000 000 × 0,0001 × 90/360 = **25** dollars.
+### Le *future* sur taux d'intérêt
 
-### Leurs prix diffèrent-ils ?
+Il a une façon particulière d'afficher son prix : **100 moins le taux**. Un prix de 97,50 signifie un taux de 2,50 %. Si le taux monte, le prix baisse, comme pour une obligation.
 
-Si les taux sont constants, ou sans lien avec le prix du *future*, **non**. Sinon, un peu :
+Combien gagne-t-on par point de base ? Pour un contrat d'un million sur trois mois : 1 000 000 × 0,0001 × 90/360 = **25 dollars**.
 
-- prix du *future* et taux **montent ensemble** : l'acheteur reçoit ses gains quand les taux sont hauts, et les replace bien. Le *future* vaut **plus** cher que le forward ;
-- ils vont en sens **contraires** : il vaut **moins**.
+### Un forward et un future ont-ils le même prix ?
 
-Pour les taux d'intérêt s'ajoute le **biais de convexité** (*convexity bias*) : le *future* gagne 25 dollars par point de base, toujours ; le forward, actualisé, gagne un peu plus quand les taux baissent qu'il ne perd quand ils montent. L'écart grandit avec la durée.
+À peu près. Une petite différence vient de l'argent reçu ou versé chaque soir, que l'on peut placer ou qu'il faut emprunter.
 
-En pratique, la **compensation centrale** des contrats OTC, avec ses marges quotidiennes, rapproche de plus en plus les deux mondes.
+Supposons que le prix du sous-jacent et les taux d'intérêt montent souvent **ensemble**. L'acheteur du *future* reçoit de l'argent quand les taux sont élevés : il le place bien. Il en verse quand ils sont bas : cela lui coûte peu. C'est un avantage, donc le *future* se paie un peu **plus cher** que le *forward*. S'ils vont en sens contraires, il vaut un peu moins. S'il n'y a aucun lien, les prix sont les mêmes.
+
+Pour les taux d'intérêt s'ajoute un détail. Le *future* rapporte toujours 25 dollars par point de base. Le gain du *forward* est actualisé, donc il est un peu plus grand quand les taux baissent et un peu plus petit quand ils montent. On retrouve la convexité du chapitre 65, d'où le nom de **biais de convexité** (*convexity bias*). Il augmente avec la durée.
+
+Dans la pratique, les contrats de gré à gré passent de plus en plus par une compensation centrale, avec des versements quotidiens. Les deux mondes se rapprochent.
 
 ### À l'examen
 
@@ -128,10 +137,12 @@ En pratique, la **compensation centrale** des contrats OTC, avec ses marges quot
 **C** : Son prix baisse quand les taux montent.
 :::
 
+Un FRA fixe le taux d'**une** période. Mais Merisier paie des intérêts variables tous les ans jusqu'à la fin de son emprunt. Il lui faut quelque chose de plus long.
+
 ::: summary
-- Forward : valeur 0 à la signature ; V~t~ = S~t~ − PV(F~0~) ; S~T~ − F~0~ à la fin.
-- **FRA** : l'acheteur gagne si les taux montent. Prix = taux à terme.
-- Future : réglé chaque jour. Sous la marge de maintien, on remonte à la marge **initiale**.
-- Future > forward si prix et taux montent ensemble.
-- Taux court : cote = 100 − taux ; BPV = notionnel × 0,0001 × période.
+- **Prix** : fixé à la signature. **Valeur** : 0 au départ ; S~t~ − F~0~ ÷ (1 + r)^T−t^ ensuite ; S~T~ − F~0~ à la fin.
+- **FRA** : contrat à terme sur un taux. L'acheteur gagne si les taux montent. Le règlement est actualisé.
+- *Future* : réglé chaque soir. Sous la marge de maintien, on remonte à la marge **initiale**.
+- *Future* > *forward* si le sous-jacent et les taux évoluent dans le même sens.
+- *Future* sur taux : prix = 100 − taux. Un point de base = notionnel × 0,0001 × durée.
 :::
