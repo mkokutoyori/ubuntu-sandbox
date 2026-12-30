@@ -27,6 +27,12 @@ export interface AsaMulticastHost {
   showGroupMap(group: string | undefined): string;
   showTopology(group: string | undefined): string;
   showBsr(): string;
+  acceptRegister(kind: 'list' | 'route-map' | undefined, name: string | undefined): string;
+  showPimTraffic(): string;
+  clearPimTraffic(): string;
+  showPimTunnel(): string;
+  showRangeList(address: string | undefined): string;
+  showForwarding(group: string | undefined): string;
 }
 
 const NAMEIF = word('nameif', 'Interface name', true);
@@ -78,6 +84,14 @@ export function asaMulticastFamily(host: () => AsaMulticastHost): CommandSpec[] 
     show(['pim', 'neighbor', NAMEIF], 'Display the PIM neighbors', ({ nameif }) => host().showPimNeighbors(nameif)),
     show(['pim', 'group-map', GROUP], 'Display the rendezvous point of each group', (args) => host().showGroupMap(args.group)),
     show(['pim', 'topology', GROUP], 'Display the PIM topology table', (args) => host().showTopology(args.group)),
+    asaSpec('pim-accept-register-list', ['pim', 'accept-register', 'list', word('acl', 'Extended access list of the sources and groups accepted')], 'Filter the register messages', ['config'], ({ acl }) => host().acceptRegister('list', acl), () => host().acceptRegister(undefined, undefined)),
+    asaSpec('pim-accept-register-map', ['pim', 'accept-register', 'route-map', word('map', 'Route map name')], 'Filter the register messages', ['config'], ({ map }) => host().acceptRegister('route-map', map), () => host().acceptRegister(undefined, undefined)),
+    { ...asaSpec('pim-accept-register', ['pim', 'accept-register'], 'Filter the register messages', ['config'], () => '', () => host().acceptRegister(undefined, undefined)), existsOnlyNegated: true } as CommandSpec,
+    show(['pim', 'traffic'], 'Display the PIM counters', () => host().showPimTraffic()),
+    asaSpec('clear-pim-counters', ['clear', 'pim', 'counters'], 'Clear the PIM counters', ASA_ENABLED_MODES, () => host().clearPimTraffic()),
+    show(['pim', 'tunnel'], 'Display the register tunnels', () => host().showPimTunnel()),
+    show(['pim', 'range-list', address('address', 'Rendezvous point address', true)], 'Display the group ranges', (args) => host().showRangeList(args.address)),
+    show(['mfib', GROUP], 'Display the multicast forwarding entries', (args) => host().showForwarding(args.group)),
     show(['pim', 'bsr-router'], 'Display the bootstrap router', () => host().showBsr()),
   ];
 }

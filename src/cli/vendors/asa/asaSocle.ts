@@ -1,3 +1,4 @@
+import { withShowSpelled } from './asaAbbreviation';
 import { CommandTable } from '../../CommandTable';
 import { newSession, type CliSession } from '../../CliSession';
 import { parseCommand } from '../../CommandParser';
@@ -150,20 +151,20 @@ export class AsaSocle {
   }
 
   keywordsOf(line: string, mode: string): readonly string[] | undefined {
-    const parsed = parseCommand(this.table, line, this.session(mode));
+    const parsed = parseCommand(this.table, withShowSpelled(line), this.session(mode));
     if (parsed.status !== 'ok') return undefined;
     const section = parsed.args.section;
     return [...parsed.spec.path.filter((step): step is string => !isArgumentSpec(step)), ...(section === undefined ? [] : [section.split(/\s+/)[0]])];
   }
 
   configures(line: string, mode: string): boolean | undefined {
-    const parsed = parseCommand(this.table, line, this.session(mode));
+    const parsed = parseCommand(this.table, withShowSpelled(line), this.session(mode));
     return parsed.status === 'ok' ? !parsed.spec.modes.includes(ASA_EXEC_LEVEL) : undefined;
   }
 
   run(line: string, mode: string): AsaRunResult {
     const session = this.session(mode);
-    const parsed = parseCommand(this.table, line, session);
+    const parsed = parseCommand(this.table, withShowSpelled(line), session);
     if (parsed.status === 'ambiguous') return { status: 'ambiguous', token: parsed.token };
     if (parsed.status === 'incomplete') return REFUSED.incomplete;
     if (parsed.status === 'invalid') return parsed.position > 0 ? REFUSED.invalid : REFUSED.unknown;
@@ -188,7 +189,7 @@ export class AsaSocle {
   }
 
   suggestions(input: string, mode: string, trigger: CompletionTrigger, withPlaces = false): HelpLine[] {
-    return complete(this.table, input, this.session(mode), trigger).suggestions
+    return complete(this.table, /\s/.test(input.trimStart()) ? withShowSpelled(input) : input, this.session(mode), trigger).suggestions
       .filter(suggestion => withPlaces || !suggestion.isArgument)
       .map(suggestion => ({
         keyword: suggestion.value,
@@ -257,7 +258,7 @@ export function mergeHelpLines(
 export function wordwiseMatches(
   input: string, lines: readonly string[],
 ): string[] {
-  const typed = input.trimStart().split(/\s+/).filter(Boolean);
+  const typed = withShowSpelled(input).trimStart().split(/\s+/).filter(Boolean);
   const surMotPartiel = !input.endsWith(' ') && typed.length > 0;
   const complets = surMotPartiel ? typed.slice(0, -1) : typed;
   const partiel = surMotPartiel ? typed[typed.length - 1].toLowerCase() : '';
@@ -276,7 +277,7 @@ export function wordwiseMatches(
 export function uniqueWordCompletion(
   input: string, lines: readonly string[],
 ): string | null {
-  const typed = input.trimStart().split(/\s+/).filter(Boolean);
+  const typed = withShowSpelled(input).trimStart().split(/\s+/).filter(Boolean);
   const surMotPartiel = !input.endsWith(' ') && typed.length > 0;
   const rang = surMotPartiel ? typed.length - 1 : typed.length;
 
@@ -309,7 +310,7 @@ export function uniqueWordCompletion(
 export function wordwiseCandidates(
   input: string, lines: readonly string[],
 ): string[] {
-  const typed = input.trimStart().split(/\s+/).filter(Boolean);
+  const typed = withShowSpelled(input).trimStart().split(/\s+/).filter(Boolean);
   const surMotPartiel = !input.endsWith(' ') && typed.length > 0;
   const rang = surMotPartiel ? typed.length - 1 : typed.length;
 

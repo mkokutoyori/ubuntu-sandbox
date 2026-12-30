@@ -1,6 +1,8 @@
 import { ipv4ToBytes, u16, u32 } from '@/network/core/WireBytes';
 import { internetChecksum } from '@/network/layers/transport/L4Checksum';
-import type { PimBootstrapBody, PimCandidateRpBody, PimHelloOption, PimJoinPruneBody, PimMessageType, PimPacket } from './types';
+import type { IPv4Packet } from '@/network/core/types';
+import { IP_PROTO_PIM as PIM_PROTOCOL } from './types';
+import type { PimBootstrapBody, PimCandidateRpBody, PimHelloOption, PimJoinPruneBody, PimMessageType, PimPacket, PimRegisterBody } from './types';
 
 const VERSION_SHIFT = 4;
 const HEADER_BYTES = 4;
@@ -10,10 +12,14 @@ const ENCODING_NATIVE = 0;
 const HOST_MASK_BITS = 32;
 const SOURCE_FLAG_SPARSE = 0x04;
 const SOURCE_FLAGS_RP_TREE = 0x07;
+const SOURCE_FLAGS_SHARED_TREE = 0x05;
+const NULL_REGISTER = 0x40000000;
+const REGISTER_CHECKED_BYTES = 8;
+const DUMMY_HEADER_BYTES = 20;
 const OVERRIDE_INTERVAL_MS = 2500;
 const REFRESH_CAPABILITY_VERSION = 1;
 
-const MESSAGE_TYPES: Readonly<Record<PimMessageType, number>> = { hello: 0, 'join-prune': 3, bootstrap: 4, 'candidate-rp-advertisement': 8 };
+const MESSAGE_TYPES: Readonly<Record<PimMessageType, number>> = { hello: 0, register: 1, 'register-stop': 2, 'join-prune': 3, bootstrap: 4, 'candidate-rp-advertisement': 8 };
 const OPTION_CODES: Readonly<Record<PimHelloOption['type'], number>> = {
   holdtime: 1, 'lan-prune-delay': 2, 'dr-priority': 19, 'generation-id': 20, 'state-refresh': 21, 'address-list': 24,
 };
@@ -48,7 +54,7 @@ function joinPrune(body: PimJoinPruneBody): number[] {
   const groups = body.groups.flatMap((group) => {
     const rpTree = group.rpAddress === undefined ? [] : [encodedSource(group.rpAddress, SOURCE_FLAGS_RP_TREE)];
     const joined = [...(group.joinStarG ? rpTree : []), ...group.joinedSources.map((source) => encodedSource(source, SOURCE_FLAG_SPARSE))];
-    const pruned = [...(group.pruneStarG ? rpTree : []), ...group.prunedSources.map((source) => encodedSource(source, SOURCE_FLAG_SPARSE))];
+    const pruned = [...(group.pruneStarG ? rpTree : []), ...(group.prunedOnSharedTree ?? []).map((source) => encodedSource(source, SOURCE_FLAGS_SHARED_TREE)), ...group.prunedSources.map((source) => encodedSource(source, SOURCE_FLAG_SPARSE))];
     return [...encodedGroup(group.groupAddress), ...u16(joined.length), ...u16(pruned.length), ...joined.flat(), ...pruned.flat()];
   });
   return [...encodedUnicast(body.upstreamNeighborIp), 0, body.groups.length, ...u16(body.holdtimeSec), ...groups];
@@ -69,16 +75,33 @@ function candidateRp(body: PimCandidateRpBody): number[] {
   ];
 }
 
-function body(packet: PimPacket): number[] {
+export type InnerPacketBytes = (packet: IPv4Packet) => number[];
+
+function dummyHeader({ source, group }: PimRegisterBody): number[] {
+  const bytes = [0x45, 0, ...u16(DUMMY_HEADER_BYTES), 0, 0, 0, 0, 0, PIM_PROTOCOL, 0, 0, ...ipv4ToBytes(source), ...ipv4ToBytes(group)];
+  const checksum = internetChecksum(bytes);
+  bytes[10] = checksum >>> 8;
+  bytes[11] = checksum & 0xff;
+  return bytes;
+}
+
+function register(body: PimRegisterBody, inner: InnerPacketBytes | undefined): number[] {
+  if (body.isNull || body.packet === undefined) return [...u32(NULL_REGISTER), ...dummyHeader(body)];
+  return [...u32(0), ...(inner?.(body.packet) ?? new Array<number>(body.packet.totalLength).fill(0))];
+}
+
+function body(packet: PimPacket, inner: InnerPacketBytes | undefined): number[] {
+  if (packet.messageType === 'register') return packet.register === undefined ? [] : register(packet.register, inner);
+  if (packet.messageType === 'register-stop') return packet.registerStop === undefined ? [] : [...encodedGroup(packet.registerStop.group), ...encodedUnicast(packet.registerStop.source)];
   if (packet.messageType === 'hello') return packet.options.flatMap(helloOption);
   if (packet.messageType === 'join-prune') return packet.joinPrune === undefined ? [] : joinPrune(packet.joinPrune);
   if (packet.messageType === 'bootstrap') return packet.bootstrap === undefined ? [] : bootstrap(packet.bootstrap);
   return packet.candidateRp === undefined ? [] : candidateRp(packet.candidateRp);
 }
 
-export function pimPayloadBytes(packet: PimPacket): number[] {
-  const bytes = [(packet.version << VERSION_SHIFT) | MESSAGE_TYPES[packet.messageType], 0, 0, 0, ...body(packet)];
-  const checksum = internetChecksum(bytes);
+export function pimPayloadBytes(packet: PimPacket, inner?: InnerPacketBytes): number[] {
+  const bytes = [(packet.version << VERSION_SHIFT) | MESSAGE_TYPES[packet.messageType], 0, 0, 0, ...body(packet, inner)];
+  const checksum = internetChecksum(packet.messageType === 'register' ? bytes.slice(0, REGISTER_CHECKED_BYTES) : bytes);
   bytes[CHECKSUM_OFFSET] = checksum >>> 8;
   bytes[CHECKSUM_OFFSET + 1] = checksum & 0xff;
   return bytes;

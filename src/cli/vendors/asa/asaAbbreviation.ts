@@ -38,3 +38,5 @@ export function expandsTo(
   const match = resolveAbbreviation(typed, vocabulary);
   return match.kind === 'unique' && match.keyword === keyword;
 }
+
+export function withShowSpelled(line: string): string { return line.replace(/^(\s*)sh(?=\s|$)/i, '$1show'); }
