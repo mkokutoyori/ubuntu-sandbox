@@ -18,6 +18,7 @@ export interface IpsecHost {
   _ipsecLocalEnd?(address: string, preferred?: string): import('./Ikev2LocalEnd').Ikev2LocalEnd;
   _ipsecInterfaceDown(iface: string): boolean;
   _ipsecEgressInterfaceFor(peerIp: string): string | undefined;
+  _ikeServes?(iface: string, version: 1 | 2): boolean;
   _ipsecInterfaceMtu(iface: string): number | undefined;
   _ikeRsaProvider(): IkeRsaProvider | null;
   _secretVault?(): import('../core/secrets/SecretVault').SecretVault | undefined;

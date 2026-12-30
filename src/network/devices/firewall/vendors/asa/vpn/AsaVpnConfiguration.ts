@@ -1,0 +1,262 @@
+export type IkeVersion = 1 | 2;
+
+export interface SecurityAssociationLimits {
+  seconds?: number;
+  kilobytes?: number | 'unlimited';
+}
+
+export interface AsaIkev1Policy {
+  authentication: 'pre-share' | 'rsa-sig';
+  encryption: string;
+  hash: string;
+  group: number;
+  lifetime: number;
+}
+
+export interface AsaIkev2Policy {
+  encryption: string[];
+  integrity: string[];
+  group: number[];
+  prf: string[];
+  lifetime: number;
+}
+
+export interface AsaTransformSet { encryption: string; authentication: string; transport: boolean }
+
+export interface AsaIpsecProposal { encryption: string[]; integrity: string[] }
+
+export interface AsaIpsecChoices extends SecurityAssociationLimits {
+  ikev1Sets: string[];
+  ikev2Proposals: string[];
+  pfsGroup?: number;
+}
+
+export interface AsaIpsecProfile extends AsaIpsecChoices { responderOnly: boolean }
+
+export type AsaConnectionType = 'answer-only' | 'bidirectional' | 'originate-only';
+
+export interface AsaCryptoMapEntry extends AsaIpsecChoices {
+  acl?: string;
+  peers: string[];
+  connectionType: AsaConnectionType;
+  aggressiveGroup?: number | 'default';
+  reverseRoute?: 'static' | 'dynamic';
+}
+
+export interface AsaKeepalive { disabled: boolean; threshold: number | 'infinite'; retry: number }
+
+export interface AsaTunnelGroup {
+  readonly type: string;
+  policy?: string;
+  ikev1Key?: string;
+  localKey?: string;
+  remoteKey?: string;
+  keepalive?: AsaKeepalive;
+}
+
+export type AsaMinutes = number | 'none';
+
+export interface AsaGroupPolicy {
+  filter?: string | null;
+  idleMinutes?: AsaMinutes;
+  sessionMinutes?: AsaMinutes;
+  protocols?: readonly string[];
+}
+
+export interface AsaTunnelInterface {
+  source?: string;
+  destination?: string;
+  modeSet: boolean;
+  shutdown: boolean;
+  profile?: string;
+}
+
+export type AsaIsakmpIdentity = { readonly kind: 'auto' | 'address' | 'hostname' } | { readonly kind: 'key-id'; readonly value: string };
+
+export interface ResolvedGroupPolicy {
+  readonly filter: string | null;
+  readonly idleMinutes: AsaMinutes;
+  readonly sessionMinutes: AsaMinutes;
+  readonly protocols: readonly string[];
+}
+
+export const DEFAULT_L2L_GROUP = 'DefaultL2LGroup';
+export const BUILT_IN_TUNNEL_GROUPS: Readonly<Record<string, string>> = Object.freeze({
+  [DEFAULT_L2L_GROUP]: 'ipsec-l2l', DefaultRAGroup: 'remote-access', DefaultWEBVPNGroup: 'webvpn',
+});
+export const DEFAULT_GROUP_POLICY = 'DfltGrpPolicy';
+export const DEFAULT_IPSEC_LIMITS = Object.freeze({ seconds: 28800, kilobytes: 4608000 });
+export const DEFAULT_KEEPALIVE: Readonly<AsaKeepalive> = Object.freeze({ disabled: false, threshold: 10, retry: 2 });
+
+const DEFAULT_POLICY_ATTRIBUTES: ResolvedGroupPolicy = Object.freeze({
+  filter: null, idleMinutes: 30, sessionMinutes: 'none', protocols: Object.freeze(['ikev1', 'ikev2']),
+});
+
+const SECRET = /^( ikev[12] (?:(?:local|remote)-authentication )?pre-shared-key |failover (?:key|ipsec pre-shared-key) )\S.*$/gm;
+
+export function maskAsaSecrets(text: string): string { return text.replace(SECRET, '$1*****'); }
+
+const listed = (word: string, values: readonly (string | number)[]): string[] => (values.length === 0 ? [] : [` ${word} ${values.join(' ')}`]);
+
+function limitWords({ seconds, kilobytes }: SecurityAssociationLimits): string[] {
+  return [...(seconds === undefined ? [] : [`lifetime seconds ${seconds}`]), ...(kilobytes === undefined ? [] : [`lifetime kilobytes ${kilobytes}`])];
+}
+
+const forwardSecrecyWords = ({ pfsGroup }: AsaIpsecChoices): string[] => (pfsGroup === undefined ? [] : [`set pfs group${pfsGroup}`]);
+
+const protectionWords = ({ ikev1Sets, ikev2Proposals }: AsaIpsecChoices): string[] => [
+  ...(ikev1Sets.length === 0 ? [] : [`set ikev1 transform-set ${ikev1Sets.join(' ')}`]),
+  ...(ikev2Proposals.length === 0 ? [] : [`set ikev2 ipsec-proposal ${ikev2Proposals.join(' ')}`]),
+];
+
+const profileWords = (profile: AsaIpsecProfile): string[] => [
+  ...protectionWords(profile), ...forwardSecrecyWords(profile), ...limitWords(profile).map((words) => `set security-association ${words}`),
+  ...(profile.responderOnly ? ['responder-only'] : []),
+];
+
+export class AsaVpnConfiguration {
+  readonly ikev1Policies = new Map<number, AsaIkev1Policy>();
+  readonly ikev2Policies = new Map<number, AsaIkev2Policy>();
+  readonly enabled: Readonly<Record<IkeVersion, Set<string>>> = { 1: new Set(), 2: new Set() };
+  readonly transformSets = new Map<string, AsaTransformSet>();
+  readonly proposals = new Map<string, AsaIpsecProposal>();
+  readonly profiles = new Map<string, AsaIpsecProfile>();
+  readonly limits: SecurityAssociationLimits = {};
+  readonly maps = new Map<string, Map<number, AsaCryptoMapEntry>>();
+  readonly applied = new Map<string, string>();
+  readonly tunnelGroups = new Map<string, AsaTunnelGroup>(Object.entries(BUILT_IN_TUNNEL_GROUPS).map(([name, type]) => [name, { type }]));
+  readonly groupPolicies = new Map<string, AsaGroupPolicy>([[DEFAULT_GROUP_POLICY, {}]]);
+  readonly tunnels = new Map<string, AsaTunnelInterface>();
+  identity: AsaIsakmpIdentity = { kind: 'auto' };
+  aggressiveRefused = false;
+  permitsTunnelled = true;
+
+  groupServing(peer: string): AsaTunnelGroup {
+    const own = this.tunnelGroups.get(peer);
+    return own?.type === 'ipsec-l2l' ? own : this.tunnelGroups.get(DEFAULT_L2L_GROUP)!;
+  }
+
+  groupNameServing(peer: string): string {
+    return this.tunnelGroups.get(peer)?.type === 'ipsec-l2l' ? peer : DEFAULT_L2L_GROUP;
+  }
+
+  policyServing(peer: string): ResolvedGroupPolicy {
+    const inherited = { ...DEFAULT_POLICY_ATTRIBUTES, ...this.groupPolicies.get(DEFAULT_GROUP_POLICY) };
+    const own = this.groupPolicies.get(this.groupServing(peer).policy ?? DEFAULT_GROUP_POLICY) ?? {};
+    return { ...inherited, ...own };
+  }
+
+  accessListsUsed(): readonly string[] {
+    const filters = [...this.groupPolicies.values()].flatMap(({ filter }) => filter ?? []);
+    return [...new Set([...this.cryptoAccessLists(), ...filters])];
+  }
+
+  cryptoAccessLists(): readonly string[] {
+    return [...new Set([...this.maps.values()].flatMap((map) => [...map.values()].flatMap(({ acl }) => acl ?? [])))];
+  }
+
+  entriesOf(map: string): readonly (readonly [number, AsaCryptoMapEntry])[] {
+    return [...this.maps.get(map) ?? []].sort(([left], [right]) => left - right);
+  }
+
+  profileInUse(name: string): boolean { return [...this.tunnels.values()].some(({ profile }) => profile === name); }
+
+  tunnelLines(name: string): string[] {
+    const tunnel = this.tunnels.get(name);
+    if (tunnel === undefined) return [];
+    return [
+      ...(tunnel.source === undefined ? [] : [` tunnel source interface ${tunnel.source}`]),
+      ...(tunnel.destination === undefined ? [] : [` tunnel destination ${tunnel.destination}`]),
+      ...(tunnel.modeSet ? [' tunnel mode ipsec ipv4'] : []),
+      ...(tunnel.profile === undefined ? [] : [` tunnel protection ipsec profile ${tunnel.profile}`]),
+    ];
+  }
+
+  sysoptLines(): string[] { return this.permitsTunnelled ? [] : ['no sysopt connection permit-vpn']; }
+
+  cryptoLines(): string[] {
+    return [
+      ...[...this.transformSets].flatMap(([name, set]) => [
+        `crypto ipsec ikev1 transform-set ${name} ${set.encryption} ${set.authentication} `,
+        ...(set.transport ? [`crypto ipsec ikev1 transform-set ${name} mode transport`] : []),
+      ]),
+      ...[...this.proposals].flatMap(([name, proposal]) => [
+        `crypto ipsec ikev2 ipsec-proposal ${name}`,
+        ...listed('protocol esp encryption', proposal.encryption), ...listed('protocol esp integrity', proposal.integrity),
+      ]),
+      ...[...this.profiles].flatMap(([name, profile]) => [
+        `crypto ipsec profile ${name}`, ...profileWords(profile).map((line) => ` ${line}`),
+      ]),
+      ...limitWords(this.limits).map((words) => `crypto ipsec security-association ${words}`),
+      ...[...this.maps.keys()].flatMap((map) => this.mapLines(map)),
+      ...this.identityLines(),
+      ...[...this.ikev2Policies].sort(([left], [right]) => left - right).flatMap(([index, policy]) => [
+        `crypto ikev2 policy ${index}`, ...listed('encryption', policy.encryption), ...listed('integrity', policy.integrity),
+        ...listed('group', policy.group), ...listed('prf', policy.prf), ` lifetime seconds ${policy.lifetime}`,
+      ]),
+      ...[...this.enabled[2]].map((nameif) => `crypto ikev2 enable ${nameif}`),
+      ...(this.aggressiveRefused ? ['crypto ikev1 am-disable'] : []),
+      ...[...this.enabled[1]].map((nameif) => `crypto ikev1 enable ${nameif}`),
+      ...[...this.ikev1Policies].sort(([left], [right]) => left - right).flatMap(([priority, policy]) => [
+        `crypto ikev1 policy ${priority}`, ` authentication ${policy.authentication}`, ` encryption ${policy.encryption}`,
+        ` hash ${policy.hash}`, ` group ${policy.group}`, ` lifetime ${policy.lifetime}`,
+      ]),
+    ];
+  }
+
+  mapLines(map: string): string[] {
+    const applied = [...this.applied].filter(([, name]) => name === map).map(([nameif]) => `crypto map ${map} interface ${nameif}`);
+    return [...this.entriesOf(map).flatMap(([sequence, entry]) => this.entryWords(entry).map((words) => `crypto map ${map} ${sequence} ${words}`)), ...applied];
+  }
+
+  private entryWords(entry: AsaCryptoMapEntry): string[] {
+    const { aggressiveGroup } = entry;
+    return [
+      ...(entry.acl === undefined ? [] : [`match address ${entry.acl}`]),
+      ...forwardSecrecyWords(entry),
+      ...(entry.connectionType === 'bidirectional' ? [] : [`set connection-type ${entry.connectionType}`]),
+      ...(entry.peers.length === 0 ? [] : [`set peer ${entry.peers.join(' ')} `]),
+      ...(aggressiveGroup === undefined ? [] : [`set ikev1 phase1-mode aggressive${aggressiveGroup === 'default' ? '' : ` group${aggressiveGroup}`}`]),
+      ...protectionWords(entry),
+      ...limitWords(entry).map((words) => `set security-association ${words}`),
+      ...(entry.reverseRoute === undefined ? [] : [`set reverse-route${entry.reverseRoute === 'dynamic' ? ' dynamic' : ''}`]),
+    ];
+  }
+
+  private identityLines(): string[] {
+    if (this.identity.kind === 'auto') return [];
+    return [`crypto isakmp identity ${this.identity.kind}${this.identity.kind === 'key-id' ? ` ${this.identity.value}` : ''}`];
+  }
+
+  groupPolicyLines(): string[] {
+    return [...this.groupPolicies].flatMap(([name, policy]) => {
+      const minutes = (word: string, value: AsaMinutes | undefined): string[] => (value === undefined ? [] : [` ${word} ${value}`]);
+      const attributes = [
+        ...minutes('vpn-idle-timeout', policy.idleMinutes), ...minutes('vpn-session-timeout', policy.sessionMinutes),
+        ...(policy.filter === undefined ? [] : [` vpn-filter ${policy.filter === null ? 'none' : `value ${policy.filter}`}`]),
+        ...(policy.protocols === undefined ? [] : [` vpn-tunnel-protocol ${policy.protocols.join(' ')} `]),
+      ];
+      return [
+        ...(name === DEFAULT_GROUP_POLICY ? [] : [`group-policy ${name} internal`]),
+        ...(attributes.length === 0 ? [] : [`group-policy ${name} attributes`, ...attributes]),
+      ];
+    });
+  }
+
+  tunnelGroupLines(): string[] {
+    return [...this.tunnelGroups].flatMap(([name, group]) => {
+      const { keepalive } = group;
+      const ipsec = [
+        ...(group.ikev1Key === undefined ? [] : [` ikev1 pre-shared-key ${group.ikev1Key}`]),
+        ...(keepalive === undefined ? [] : [` isakmp keepalive ${keepalive.disabled ? 'disable' : `threshold ${keepalive.threshold} retry ${keepalive.retry}`}`]),
+        ...(group.remoteKey === undefined ? [] : [` ikev2 remote-authentication pre-shared-key ${group.remoteKey}`]),
+        ...(group.localKey === undefined ? [] : [` ikev2 local-authentication pre-shared-key ${group.localKey}`]),
+      ];
+      return [
+        ...(name in BUILT_IN_TUNNEL_GROUPS ? [] : [`tunnel-group ${name} type ${group.type}`]),
+        ...(group.policy === undefined ? [] : [`tunnel-group ${name} general-attributes`, ` default-group-policy ${group.policy}`]),
+        ...(ipsec.length === 0 ? [] : [`tunnel-group ${name} ipsec-attributes`, ...ipsec]),
+      ];
+    });
+  }
+}

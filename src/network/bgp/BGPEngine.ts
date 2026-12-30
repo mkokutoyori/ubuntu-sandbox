@@ -74,6 +74,7 @@ export interface BgpNeighborCfg {
   mayBeOffLink?: boolean;
   holdTimeSec?: number;
   keepaliveSec?: number;
+  minHoldTimeSec?: number;
   keepsReceived?: boolean;
   vpnv4?: boolean;
   vpls?: boolean;
@@ -103,8 +104,11 @@ interface FlapState {
   timer: symbol | null;
 }
 
+export const BGP_REDISTRIBUTED_SOURCES = ['connected', 'static', 'rip', 'ospf', 'eigrp'] as const;
+
 export interface BgpRedistribution {
-  source: 'connected' | 'static';
+  source: typeof BGP_REDISTRIBUTED_SOURCES[number];
+  med?: number;
   accepts?: (network: string, prefixLength: number) => boolean;
 }
 
@@ -176,6 +180,22 @@ export interface BgpPathRow {
   readonly peerIp: string;
   readonly peerRouterId: string;
   readonly best: boolean;
+}
+
+export interface BgpTableActivity {
+  readonly prefixesAdded: number;
+  readonly prefixesRemoved: number;
+  readonly pathsAdded: number;
+  readonly pathsRemoved: number;
+}
+
+function replaceHeld(held: Set<string>, listed: readonly string[]): { readonly added: number; readonly removed: number } {
+  const present = new Set(listed);
+  const added = [...present].filter((key) => !held.has(key));
+  const removed = [...held].filter((key) => !present.has(key));
+  for (const key of removed) held.delete(key);
+  for (const key of added) held.add(key);
+  return { added: added.length, removed: removed.length };
 }
 
 const MAX_PROPAGATION_ROUNDS = 64;
@@ -383,9 +403,9 @@ export class BGPEngine extends AbstractRoutingProtocolEngine<BGPConfig> {
     return this.getRouterId();
   }
 
-  originatedPrefixes(): Array<{ network: IPAddress; mask: SubnetMask; origin: BgpOrigin }> {
+  originatedPrefixes(): Array<{ network: IPAddress; mask: SubnetMask; origin: BgpOrigin; med?: number }> {
     const conn = this.deviceCtx.connectedNetworks();
-    const out: Array<{ network: IPAddress; mask: SubnetMask; origin: BgpOrigin }> = [];
+    const out: ReturnType<BGPEngine['originatedPrefixes']> = [];
     const held = [...conn, ...(this.deviceCtx.ribRoutes?.() ?? []).filter(route => route.type !== 'bgp')];
     const isHeld = (statement: BgpNetworkStmt): boolean => held.some(route =>
       String(route.network) === statement.network && String(route.mask) === statement.mask);
@@ -397,11 +417,11 @@ export class BGPEngine extends AbstractRoutingProtocolEngine<BGPConfig> {
     for (const redistribution of this.config.redistribute) {
       const candidates = redistribution.source === 'connected'
         ? conn.map((c) => ({ network: c.network, mask: c.mask }))
-        : (this.deviceCtx.ribRoutes?.() ?? []).filter((route) => route.type === 'static');
+        : (this.deviceCtx.ribRoutes?.() ?? []).filter((route) => route.type === redistribution.source);
       for (const candidate of candidates) {
         const length = candidate.mask.toCIDR();
         if (redistribution.accepts?.(String(candidate.network), length) === false) continue;
-        out.push({ network: new IPAddress(String(candidate.network)), mask: new SubnetMask(String(candidate.mask)), origin: 'incomplete' });
+        out.push({ network: new IPAddress(String(candidate.network)), mask: new SubnetMask(String(candidate.mask)), origin: 'incomplete', med: redistribution.med });
       }
     }
     return out;
@@ -601,6 +621,7 @@ export class BGPEngine extends AbstractRoutingProtocolEngine<BGPConfig> {
         expectedPeerAsn: cfg?.remoteAs,
         holdTimeSec: cfg?.holdTimeSec,
         keepaliveSec: cfg?.keepaliveSec,
+        minHoldTimeSec: cfg?.minHoldTimeSec,
         ...(this.config.gracefulRestart ? { gracefulRestartSec: this.config.gracefulRestart.restartTimeSec } : {}),
         ...(cfg?.vpnv4 || cfg?.vpls || cfg?.evpn ? { capabilities: this.capabilitiesFor(cfg) } : {}),
       }, {
@@ -912,6 +933,24 @@ export class BGPEngine extends AbstractRoutingProtocolEngine<BGPConfig> {
     return this.peers.get(peerIp)?.tableVersionSent ?? 0;
   }
 
+  private readonly heldPrefixes = new Set<string>();
+  private readonly heldPaths = new Set<string>();
+  private readonly activity = { prefixesAdded: 0, prefixesRemoved: 0, pathsAdded: 0, pathsRemoved: 0 };
+
+  tableActivity(): Readonly<BgpTableActivity> {
+    this.countActivity(this.refreshTableVersion());
+    return this.activity;
+  }
+
+  private countActivity(table: readonly BgpRibEntry[]): void {
+    const prefixes = replaceHeld(this.heldPrefixes, table.map((entry) => `${entry.network}/${entry.mask}`));
+    const paths = replaceHeld(this.heldPaths, this.everyPath().map(pathIdentity));
+    this.activity.prefixesAdded += prefixes.added;
+    this.activity.prefixesRemoved += prefixes.removed;
+    this.activity.pathsAdded += paths.added;
+    this.activity.pathsRemoved += paths.removed;
+  }
+
   private refreshTableVersion(): BgpRibEntry[] {
     const table = this.computeLocRib();
     const serial = table
@@ -921,6 +960,7 @@ export class BGPEngine extends AbstractRoutingProtocolEngine<BGPConfig> {
     if (serial !== this.lastTableSerial) {
       this.lastTableSerial = serial;
       this.tableVersion += 1;
+      this.countActivity(table);
     }
     return table;
   }
@@ -930,7 +970,7 @@ export class BGPEngine extends AbstractRoutingProtocolEngine<BGPConfig> {
       network: pre.network, mask: pre.mask, asPath: [], communities: [],
       source: 'originated', nextHop: null, iface: '',
       weight: BGP_WEIGHT_LOCAL, localPref: this.config.defaultLocalPref,
-      origin: pre.origin, med: 0,
+      origin: pre.origin, med: pre.med ?? 0,
       peerRouterId: this.routerId(), peerIp: '0.0.0.0',
     }));
     const learned = [...this.peers.values()].filter(ps => ps.session.isEstablished())

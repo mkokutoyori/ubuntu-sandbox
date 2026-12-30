@@ -37,6 +37,7 @@ import type { DosPolicyStore } from '../../dos/DosPolicyStore';
 import type { DosFinding, DosSensor } from '../../dos/DosSensor';
 import { icmpErrorFlowKey, flowKeyFromPacket, reverseFlowKey, type FlowKey } from '../../session/FlowKey';
 import type { AssembledStream } from '../../inspection/StreamAssembler';
+import { datagramOfIpv4 } from '../../session/FlowProgress';
 import type { FirewallSession, SessionTable, SessionTranslation } from '../../session/SessionTable';
 import type { PolicyProbe } from '../../policy/PolicyProbe';
 import type { FlowDirection } from '../../session/TcpStateMachine';
@@ -47,8 +48,9 @@ import { translateDnsAddresses } from '../../inspection/DnsInspection';
 import { tftpExpectedTransfer } from '../../session/TftpSessionHelper';
 import type { ExpectedFlow, ExpectedFlowTable } from '../../session/ExpectedFlowTable';
 import {
-  admitConnection, dnsBytes, inspectionRefuses, inspects, needsReturnPermission, settleExchange, type FlowTreatment, type FlowTreatmentReader,
+  admitConnection, dnsBytes, faultFoundByInspection, inspects, needsReturnPermission, settleExchange, type FlowTreatment, type FlowTreatmentReader, type TreatedFlow,
 } from '../../session/FlowTreatment';
+import type { TunnelArrival } from '../../vpn/IpsecDataPlane';
 import {
   TcpStateMachine,
   type ObservedTcpFlags, type TcpTimeouts,
@@ -110,6 +112,9 @@ export interface FirewallServices {
   policyKeyedBy?: 'zone' | 'interface';
   hasEgressPolicy?: (iface: string) => boolean;
   isManagementOnly?(iface: string): boolean;
+  refusesHairpin?(iface: string): boolean;
+  bypassesInterfaceRules?(arrival: TunnelArrival): boolean;
+  tunnelFilterRefuses?(context: PacketContext, flow: TreatedFlow): boolean;
   bridgedWith?: (ingress: string, egress: string) => boolean;
   intraSwitchPolicy?: (ingress: string) => IntraSwitchPolicy | undefined;
   macLookup?: (destination: MACAddress, ingress: string) => string | undefined;
@@ -276,6 +281,7 @@ export function createCoreStages(services: FirewallServices): PipelineStage[] {
     tcpMssStage(),
     diffservStage(),
     shaperStage(services),
+    vpnFilterStage(services),
     sessionInstallStage(services),
   ];
 }
@@ -729,6 +735,10 @@ function returnRefusal(
   return deny(context, 'session-lookup', implicit ? 'implicit-deny' : 'policy-deny', implicit ? undefined : refused.rule.id);
 }
 
+function bypassesRules(services: FirewallServices, context: PacketContext): boolean {
+  return context.arrival !== undefined && services.bypassesInterfaceRules?.(context.arrival) === true;
+}
+
 function treatedFlowOf(context: PacketContext, services: FirewallServices, packet: IPv4Packet) {
   const source = policySource(context, packet, services);
   const destination = policyDestination(context, packet, services);
@@ -810,11 +820,19 @@ function sessionLookupStage(services: FirewallServices): PipelineStage {
           ruling.implicit === true ? undefined : ruling.id);
       }
 
-      if (needsReturnPermission(found.session, found.direction)) {
+      if (context.simulated) {
+        translateForSession(services, context, found.session, found.direction);
+        context.trace.push({ stage: 'session-lookup', verdict: 'fastpath', detail: String(found.session.id) });
+        context.verdict = Object.freeze({ action: 'accept' as const, reason: 'policy-deny' as VerdictReason, stage: 'session-lookup' });
+        return { kind: 'accept', payload: context };
+      }
+
+      if (needsReturnPermission(found.session, found.direction) && !bypassesRules(services, context)) {
         const refused = returnRefusal(services, context, found.session, packet);
         if (refused) return refused;
       }
-      if (inspectionRefuses(found.session, found.direction, packet)) return deny(context, 'session-lookup', 'inspection-failed');
+      context.inspectionFault = faultFoundByInspection(found.session, found.direction, packet);
+      if (context.inspectionFault !== undefined) return deny(context, 'session-lookup', 'inspection-failed');
 
       const flags = tcpFlagsOf(packet);
       const machine = found.session.tcpMachine;
@@ -829,6 +847,7 @@ function sessionLookupStage(services: FirewallServices): PipelineStage {
           carryRewrittenPayload(context, found.session, found.direction, undefined);
           const expiredOnClose = transitTtl(services, context, 'session-lookup');
           if (expiredOnClose) return expiredOnClose;
+          found.session.progress.observe(found.direction, datagramOfIpv4(packet));
           vdom(services, context).sessions.close(found.session, flags.rst ? 'tcp-rst' : 'tcp-fin');
           context.trace.push({ stage: 'session-lookup', verdict: 'closed' });
           context.verdict = Object.freeze({
@@ -840,7 +859,7 @@ function sessionLookupStage(services: FirewallServices): PipelineStage {
       }
 
       vdom(services, context).sessions.recordTraffic(found.session, found.direction, packet.totalLength);
-      trackTcpSequence(vdom(services, context).sessions, found.session, found.direction, packet);
+      trackProgress(vdom(services, context).sessions, found.session, found.direction, packet);
 
       if (found.session.utmBlockedReason !== undefined) {
         services.onBlockedSessionPacket?.(context);
@@ -1281,6 +1300,14 @@ function policyLookupStage(services: FirewallServices): PipelineStage {
         return Continue();
       }
 
+      if (context.ingressPort === context.egressPort && services.refusesHairpin?.(context.ingressPort) === true) {
+        return deny(context, 'policy-lookup', 'same-security-intra-interface');
+      }
+      if (bypassesRules(services, context)) {
+        context.matchedPolicy = vdom(services, context).evaluator.implicitRule();
+        return proceed(context, 'policy-lookup', 'vpn-bypass');
+      }
+
       const decision = vdom(services, context).evaluator.evaluate(
         vdom(services, context).policy.ordered(),
         policyProbe(services, context, packet),
@@ -1331,6 +1358,7 @@ function egressPolicyStage(services: FirewallServices): PipelineStage {
       if (!packet || !store || context.egressPort === undefined || services.hasEgressPolicy?.(context.egressPort) !== true) {
         return proceed(context, 'egress-policy', 'unbound');
       }
+      if (bypassesRules(services, context)) return proceed(context, 'egress-policy', 'vpn-bypass');
       const decision = vdom(services, context).evaluator.evaluateExplicit(
         store.ordered(), policyProbe(services, context, packet), packet.totalLength);
       if (decision === null) return deny(context, 'egress-policy', 'implicit-deny');
@@ -1344,9 +1372,10 @@ function egressPolicyStage(services: FirewallServices): PipelineStage {
   };
 }
 
-function trackTcpSequence(
+function trackProgress(
   sessions: SessionTable, session: FirewallSession, direction: FlowDirection, packet: IPv4Packet,
 ): void {
+  session.progress.observe(direction, datagramOfIpv4(packet));
   const segment = packet.payload as TcpSegment | undefined;
   if (packet.protocol !== IP_PROTO_TCP || segment?.type !== 'tcp') return;
   const consumed = segmentPayloadSize(segment) + (segment.flags.syn ? 1 : 0) + (segment.flags.fin ? 1 : 0);
@@ -1479,6 +1508,18 @@ function tcpMssStage(): PipelineStage {
   };
 }
 
+function vpnFilterStage(services: FirewallServices): PipelineStage {
+  return {
+    name: 'vpn-filter',
+    apply(context) {
+      const packet = ipv4(context);
+      if (!packet || !context.isFirstPacket) return proceed(context, 'vpn-filter', 'unfiltered');
+      return services.tunnelFilterRefuses?.(context, treatedFlowOf(context, services, packet)) === true
+        ? deny(context, 'vpn-filter', 'vpn-filter-deny') : proceed(context, 'vpn-filter', 'through');
+    },
+  };
+}
+
 function sessionInstallStage(services: FirewallServices): PipelineStage {
   return {
     name: 'session-install',
@@ -1497,7 +1538,6 @@ function sessionInstallStage(services: FirewallServices): PipelineStage {
 
       const treatment = services.treatmentFor?.(treatedFlowOf(context, services, packet));
       const admission = admitConnection(vdom(services, context).sessions, treatment?.limits, flowKeyFromPacket(originalIpv4(context) ?? packet));
-      if (admission === 'refuse') return deny(context, 'session-install', 'connection-limit');
       if (admission === 'intercept') {
         context.interceptMss = treatment?.limits?.interceptMss;
         context.installOnHandshake = () => {
@@ -1509,8 +1549,13 @@ function sessionInstallStage(services: FirewallServices): PipelineStage {
         };
         return proceed(context, 'session-install', 'intercept');
       }
+      if (admission !== 'admit') {
+        context.limitExceeded = admission;
+        return deny(context, 'session-install', 'connection-limit');
+      }
       const session = installSession(services, context, packet, treatment);
-      if (inspectionRefuses(session, 'c2s', packet)) {
+      context.inspectionFault = faultFoundByInspection(session, 'c2s', packet);
+      if (context.inspectionFault !== undefined) {
         vdom(services, context).sessions.close(session, 'policy-change');
         return deny(context, 'session-install', 'inspection-failed');
       }
@@ -1569,7 +1614,7 @@ function installSession(
   }
 
   vdom(services, context).sessions.recordTraffic(session, 'c2s', packet.totalLength);
-  trackTcpSequence(vdom(services, context).sessions, session, 'c2s', arrived);
+  trackProgress(vdom(services, context).sessions, session, 'c2s', arrived);
   context.session = session;
   context.sessionDirection = 'c2s';
   observeSessionHelpers(services, context, session, 'c2s', arrived);

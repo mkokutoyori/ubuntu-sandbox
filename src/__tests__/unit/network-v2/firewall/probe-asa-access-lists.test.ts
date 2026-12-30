@@ -25,11 +25,17 @@ const BASE = [
   'interface GigabitEthernet0/1', 'nameif outside', 'security-level 0', 'ip address 203.0.113.1 255.255.255.0', 'exit',
 ];
 
-async function lab(...lines: string[]): Promise<AsaFirewall> {
+const NEIGHBOURS = [
+  'arp outside 203.0.113.9 0050.56b0.0009', ...[5, 6, 20, 40].map((host) => `arp inside 10.0.0.${host} 0050.56b0.00${host.toString().padStart(2, '0')}`),
+];
+
+async function configured(lines: readonly string[]): Promise<AsaFirewall> {
   const fw = new AsaFirewall('firewall-cisco', 'ASA1', 0, 0);
   for (const line of [...BASE, ...lines]) await fw.executeCommand(line);
   return fw;
 }
+
+const lab = (...lines: string[]): Promise<AsaFirewall> => configured([...NEIGHBOURS, ...lines]);
 
 async function verdict(fw: AsaFirewall, packet: string): Promise<string> {
   const out = await fw.executeCommand(`packet-tracer input ${packet}`);
@@ -236,8 +242,8 @@ describe('a saved ASA comes back', () => {
   });
 
   it('a reopened topology keeps the list, which still decides on real frames', async () => {
-    const fw = await lab('access-list A extended permit icmp any any echo', 'access-group A in interface outside',
-      'access-list B extended permit icmp any any', 'access-group B in interface inside');
+    const fw = await configured(['access-list A extended permit icmp any any echo', 'access-group A in interface outside',
+      'access-list B extended permit icmp any any', 'access-group B in interface inside']);
     const inside = new LinuxPC('linux-pc', 'IN', 0, 0);
     const outside = new LinuxPC('linux-pc', 'EXT', 0, 0);
     await inside.executeCommand('sudo ip addr add 10.0.0.5/24 dev eth0; sudo ip route add default via 10.0.0.1');

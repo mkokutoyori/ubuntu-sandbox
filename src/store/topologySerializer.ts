@@ -75,7 +75,6 @@ import { isContentDeferred, packedTextOf } from '@/network/core/DeferredContent'
 import type { DHCPClientLease } from '@/network/dhcp/types';
 import { followSavedAccountNumbers } from './linuxAccountNumbers';
 import { bondOptionLines } from '@/network/devices/linux/net/LinuxBonding';
-import { serialNumberOf } from '@/network/devices/firewall/ha/FirewallHa';
 import { USERSPACE_READY_MS } from '@/network/devices/linux/power/BootImage';
 import { OPENSSH_CAPABILITIES, installOpenSsh, openSshInstalled, removeOpenSsh } from '@/network/devices/windows/openSshCapabilities';
 import {
@@ -1618,7 +1617,7 @@ function captureDevice(device: Equipment, twin: Equipment, capture: Capture): To
     const snoop = device._getSnoopingBindings().filter((b) => b.type !== 'static');
     if (snoop.length > 0) entry.dhcpSnoopingBindings = snoop.map((b) => ({ ...b }));
   }
-  if (belongsTo('Firewall', device) && device.serialNumber() !== serialNumberOf(entry.name)) entry.serialNumber = device.serialNumber();
+  if (belongsTo('Firewall', device) && device.serialNumber() !== device.factorySerialOf(entry.name)) entry.serialNumber = device.serialNumber();
   if (belongsTo('Firewall', device) && belongsTo('Firewall', twin)) {
     const text = device.getRunningConfig();
     if (text && !sameText(text, twin.getRunningConfig())) entry.runningConfigText = text;

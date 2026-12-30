@@ -18,7 +18,7 @@ import { formatIosElapsed } from './iosElapsed';
 import { CliIncomplete, CliInvalidInput } from '../cli/CliDiagnostic';
 import type { OSPFEngine } from '../../../ospf/OSPFEngine';
 import type { MaximumMetric } from '../../../ospf/LinkStateEngine';
-import { isAreaId, isBackboneAreaId, type LSAHeader, type OSPFAreaType, type OSPFNeighborState, type OSPFNetworkType } from '../../../ospf/types';
+import { isAreaId, isBackboneAreaId, type LSAHeader, type OSPFAreaType } from '../../../ospf/types';
 import { boundedInteger, INTERFACE_NAME } from '@/cli/ArgumentTypes';
 import { refuseUnknownSelector } from './showSelectors';
 import { showIpv6Ospf, showIpv6OspfDatabase, showIpv6OspfInterface, showIpv6OspfNeighbor } from './CiscoOspfv3Views';
@@ -50,6 +50,9 @@ import { MODES_INTERFACE } from './CiscoConfigCommands';
 import { toutesLesSuites } from './ciscoContinuations';
 import { padToWidth } from '@/network/devices/shells/cli/TextTable';
 import { showIpOspfDatabase, type OspfDatabaseSection } from './CiscoOspfDatabaseViews';
+import {
+  ospfIfStateAbbr, ospfNeighborLine, ospfNeighborRole, ospfNeighborStateColumn, ospfNeighborStateLabel,
+} from './ciscoOspfNeighborColumns';
 import { showIpv6Route, showIpv6RouteEntry, showIpv6RouteSummary, type Ipv6RouteSource } from './CiscoIpv6RouteViews';
 
 const OSPF_DATABASE_SECTIONS: ReadonlyArray<readonly [OspfDatabaseSection, string]> = [
@@ -2066,35 +2069,6 @@ function showIpOspf(router: Router): string {
   return lines.join('\n');
 }
 
-const NEIGHBOR_STATE_LABELS: Readonly<Record<OSPFNeighborState, string>> = {
-  Down: 'DOWN',
-  Attempt: 'ATTEMPT',
-  Init: 'INIT',
-  TwoWay: '2WAY',
-  ExStart: 'EXSTART',
-  Exchange: 'EXCHANGE',
-  Loading: 'LOADING',
-  Full: 'FULL',
-};
-
-export function ospfNeighborStateLabel(state: OSPFNeighborState): string {
-  return NEIGHBOR_STATE_LABELS[state];
-}
-
-export function ospfNeighborRole(networkType: OSPFNetworkType, isDesignatedRouter: boolean, isBackup: boolean): string {
-  if (networkType !== 'broadcast' && networkType !== 'nbma') return '-';
-  if (isDesignatedRouter) return 'DR';
-  return isBackup ? 'BDR' : 'DROTHER';
-}
-
-export function ospfNeighborStateColumn(state: OSPFNeighborState, role: string): string {
-  return `${ospfNeighborStateLabel(state)}/${role === '-' ? '  -' : role}`;
-}
-
-export function ospfNeighborLine(routerId: string, priority: number, stateColumn: string, deadTime: string, thirdColumn: string, iface: string): string {
-  return `${padToWidth(routerId, 16)}${String(priority).padStart(3)}   ${padToWidth(stateColumn, 16)}${padToWidth(deadTime, 12)}${padToWidth(thirdColumn, 16)}${iface}`;
-}
-
 export function showIpOspfNeighbor(router: Router): string {
   const ospf = router._getOSPFEngineInternal();
   if (!ospf) return '';
@@ -2296,19 +2270,6 @@ function showIpOspfInterfaceBrief(router: Router): string {
   }
 
   return lines.join('\n');
-}
-
-function ospfIfStateAbbr(state: string): string {
-  switch (state) {
-    case 'DR': return 'DR';
-    case 'Backup': return 'BDR';
-    case 'DROther': return 'DROTH';
-    case 'PointToPoint': return 'P2P';
-    case 'Waiting': return 'WAIT';
-    case 'Loopback': return 'LOOP';
-    case 'Down': return 'DOWN';
-    default: return state.toUpperCase();
-  }
 }
 
 function showIpOspfNeighborDetail(router: Router): string {

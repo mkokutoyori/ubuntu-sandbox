@@ -15,6 +15,7 @@ export interface TranslationSlot {
   readonly mappedPort: number;
   readonly extendedTo?: string;
   readonly idleSec: number;
+  readonly createdAt: number;
   holders: number;
   lastUsedAt: number;
 }
@@ -38,13 +39,19 @@ export interface SlotRequest {
 
 const HIGHEST_PORT = 65535;
 
+export interface SlotWatcher {
+  created(slot: TranslationSlot): void;
+  idle(slot: TranslationSlot): void;
+  dropped(slot: TranslationSlot): void;
+}
+
 export class TranslationSlots {
   private readonly byReal = new Map<string, TranslationSlot>();
   private readonly takenPorts = new Map<string, Set<number>>();
   private readonly nextAddress = new Map<string, number>();
   private peak = 0;
 
-  constructor(private readonly now: () => number) {}
+  constructor(private readonly now: () => number, private readonly watcher?: SlotWatcher) {}
 
   get mostUsed(): number { return this.peak; }
 
@@ -67,7 +74,7 @@ export class TranslationSlots {
     const taken = new Set([...this.byReal.values()].filter((slot) => slot.kind === 'address').map((slot) => slot.mappedAddress));
     for (let index = 0; index < pool.size; index++) {
       const mappedAddress = pool.at(index)!;
-      if (!taken.has(mappedAddress)) return this.keep({ ...request, key, kind: 'address', mappedAddress, mappedPort: request.realPort, holders: 0, lastUsedAt: this.now() }, simulated);
+      if (!taken.has(mappedAddress)) return this.keep({ ...request, key, kind: 'address', mappedAddress, mappedPort: request.realPort, createdAt: this.now(), holders: 0, lastUsedAt: this.now() }, simulated);
     }
     return undefined;
   }
@@ -81,7 +88,7 @@ export class TranslationSlots {
       const mappedPort = this.freePort(this.takenPorts.get(portScope(mappedAddress, request.protocol, plan.extendedTo)), request.realPort, plan.lowest);
       if (mappedPort === undefined) continue;
       if (!simulated && plan.roundRobin) this.nextAddress.set(request.ruleId, plan.pool.indexOf(mappedAddress)! + 1);
-      return this.keep({ ...request, key, kind: 'port', mappedAddress, mappedPort, extendedTo: plan.extendedTo, holders: 0, lastUsedAt: this.now() }, simulated);
+      return this.keep({ ...request, key, kind: 'port', mappedAddress, mappedPort, extendedTo: plan.extendedTo, createdAt: this.now(), holders: 0, lastUsedAt: this.now() }, simulated);
     }
     return undefined;
   }
@@ -110,7 +117,12 @@ export class TranslationSlots {
       this.takenPorts.set(scope, taken);
     }
     this.peak = Math.max(this.peak, this.byReal.size);
+    this.watcher?.created(slot);
     return slot;
+  }
+
+  adopt(slot: TranslationSlot): void {
+    if (!this.byReal.has(slot.key)) this.keep({ ...slot, holders: 0, lastUsedAt: this.now() }, false);
   }
 
   hold(key: string): void {
@@ -125,11 +137,13 @@ export class TranslationSlots {
     if (slot === undefined) return;
     slot.holders = Math.max(0, slot.holders - 1);
     slot.lastUsedAt = this.now();
+    if (slot.holders === 0) this.watcher?.idle(slot);
   }
 
   drop(slot: TranslationSlot): void {
-    this.byReal.delete(slot.key);
+    if (!this.byReal.delete(slot.key)) return;
     if (slot.kind === 'port') this.takenPorts.get(portScope(slot.mappedAddress, slot.protocol, slot.extendedTo))?.delete(slot.mappedPort);
+    this.watcher?.dropped(slot);
   }
 
   private expire(): void {

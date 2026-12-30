@@ -97,6 +97,13 @@ function digestedElement(element: AccessElement, entry: AsaExtendedEntry): strin
   });
 }
 
+export function renderBinding(binding: AccessBinding): string {
+  if (binding.nameif === undefined) return `access-group ${binding.acl} global`;
+  const direction = binding.direction === 'out' ? 'out' : 'in';
+  const suffix = binding.direction === 'control-plane' ? ' control-plane' : binding.perUserOverride ? ' per-user-override' : '';
+  return `access-group ${binding.acl} ${direction} interface ${binding.nameif}${suffix}`;
+}
+
 export class AsaAccessLists {
   private readonly lists = new Map<string, AsaAccessList>();
   readonly bindings: AccessBinding[] = [];
@@ -192,14 +199,7 @@ export class AsaAccessLists {
     return [...this.lists.values()].flatMap((list) => list.entries.map(({ entry }) => `access-list ${list.name} ${renderEntry(entry)}`));
   }
 
-  bindingLines(): string[] {
-    return this.bindings.map((binding) => {
-      if (binding.nameif === undefined) return `access-group ${binding.acl} global`;
-      const direction = binding.direction === 'out' ? 'out' : 'in';
-      const suffix = binding.direction === 'control-plane' ? ' control-plane' : binding.perUserOverride ? ' per-user-override' : '';
-      return `access-group ${binding.acl} ${direction} interface ${binding.nameif}${suffix}`;
-    });
-  }
+  bindingLines(): string[] { return this.bindings.map(renderBinding); }
 
   elementCount(name?: string): number {
     return [...this.lists.values()].filter((list) => name === undefined || list.name === name)
