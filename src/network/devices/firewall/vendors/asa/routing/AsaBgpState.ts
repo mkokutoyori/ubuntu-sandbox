@@ -1,6 +1,6 @@
 import { BGP_DEFAULTS, type BgpConfiguration } from '../../../routing/DynamicRoutingTypes';
 import type { AsaRoutedNetwork } from './AsaEigrpState';
-import { matchWords, type AsaOspfMatchable } from './AsaOspfState';
+import { matchWords, routeMapWords, type AsaOspfMatchable } from './AsaOspfState';
 import { redistributedSource, type AsaRunningRouters } from './redistributedSource';
 
 export interface AsaBgpTimers {
@@ -9,6 +9,8 @@ export interface AsaBgpTimers {
   readonly minHoldSec?: number;
 }
 
+export type AsaBgpFilter = 'prefix-list' | 'route-map';
+
 export interface AsaBgpNeighbor {
   readonly remoteAs: number;
   activated: boolean;
@@ -16,6 +18,7 @@ export interface AsaBgpNeighbor {
   shutdown?: true;
   weight?: number;
   timers?: AsaBgpTimers;
+  readonly filters: Partial<Record<`${AsaBgpFilter} ${'in' | 'out'}`, string>>;
 }
 
 export interface AsaBgpRedistribution extends AsaOspfMatchable {
@@ -61,6 +64,8 @@ export function bgpConfigurationOf(process: AsaBgpProcess, running: AsaRunningRo
       return {
         ip, remoteAs: neighbor.remoteAs, activated: neighbor.activated, weight: neighbor.weight, shutdown: neighbor.shutdown === true, description: neighbor.description,
         keepaliveSec: timers?.keepaliveSec, holdTimeSec: timers?.holdSec, minHoldTimeSec: timers?.minHoldSec,
+        prefixListIn: neighbor.filters['prefix-list in'], prefixListOut: neighbor.filters['prefix-list out'],
+        routeMapIn: neighbor.filters['route-map in'], routeMapOut: neighbor.filters['route-map out'],
       };
     }),
     redistribute: [...process.redistribute].flatMap(([from, entry]) =>
@@ -79,6 +84,7 @@ function neighborLines([ip, neighbor]: readonly [string, AsaBgpNeighbor]): strin
     ...(neighbor.timers === undefined ? [] : [`${lead} timers ${timerWords(neighbor.timers)}`]),
     neighbor.activated ? `${lead} activate` : `  no neighbor ${ip} activate`,
     ...(neighbor.weight === undefined ? [] : [`${lead} weight ${neighbor.weight}`]),
+    ...Object.entries(neighbor.filters).map(([key, name]) => `${lead} ${key.split(' ')[0]} ${name} ${key.split(' ')[1]}`),
   ];
 }
 
@@ -88,7 +94,7 @@ function addressFamilyLines(process: AsaBgpProcess): string[] {
     ' address-family ipv4 unicast',
     ...[...process.neighbors].flatMap(neighborLines),
     ...process.networks.map(({ network, mask, maskTyped }) => `  network ${network}${maskTyped ? ` mask ${mask}` : ''}`),
-    ...[...process.redistribute].map(([from, entry]) => [`  redistribute ${from}`, ...matchWords(entry), ...(entry.metric === undefined ? [] : [`metric ${entry.metric}`])].join(' ')),
+    ...[...process.redistribute].map(([from, entry]) => [`  redistribute ${from}`, ...matchWords(entry), ...(entry.metric === undefined ? [] : [`metric ${entry.metric}`]), ...routeMapWords(entry)].join(' ')),
     ...(process.originatesDefault ? ['  default-information originate'] : []),
     ...(process.redistributesInternal ? [] : ['  no bgp redistribute-internal']),
     ...(distance === undefined ? [] : [`  distance bgp ${distance.external} ${distance.internal} ${distance.local}`]),

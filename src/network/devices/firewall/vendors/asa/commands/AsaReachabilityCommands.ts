@@ -192,7 +192,7 @@ export class AsaReachabilityCommands implements AsaReachabilityHost {
       const users = this.fw.runningState().routeLines.filter((line) => line.track === track.id);
       return [
         `Track ${track.id}`, `  Response Time Reporter ${slaId} reachability`, `  Reachability is ${this.reachability.tracks.isUp(track.id) ? 'Up' : 'Down'}`,
-        `  ${changeCount} change${changeCount === 1 ? '' : 's'}, last change ${formatUptime(lastChangeMs === null ? this.fw.getUptimeMs() : this.fw.getScheduler().now() - lastChangeMs)}`,
+        `  ${changeCount} change${changeCount === 1 ? '' : 's'}, last change ${formatUptime(lastChangeMs === null ? this.fw.getUptimeMs() : this.fw.scheduler().now() - lastChangeMs)}`,
         ...(code == null ? [] : [`  Latest operation return code: ${RETURN_CODE_LABEL[code]}`]),
         ...(state === 'up' && this.engine.getOperation(slaId ?? 0)?.lastRttMs != null ? [`  Latest RTT (millisecs) ${Math.round(this.engine.getOperation(slaId ?? 0)!.lastRttMs!)}`] : []),
         ...(users.length === 0 ? [] : ['  Tracked by:', '    STATIC-IP-ROUTING 0']),

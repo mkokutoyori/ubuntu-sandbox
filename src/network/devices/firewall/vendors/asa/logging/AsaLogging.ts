@@ -10,6 +10,7 @@ export interface AsaLoggingHost {
   hostname(): string;
   addressOf(nameif: string): string | undefined;
   isStandby(): boolean;
+  saveBuffer(): void;
   send(host: AsaLogHost, severity: Severity, line: string): boolean;
 }
 
@@ -127,12 +128,20 @@ export class AsaLogging extends LoggingConfig {
 
   private keep(line: SavedLogLine): void {
     this.sequence++;
+    const full = this.settings.wrapsToFlash && this.size() + line.rendu.length + 1 > this.settings.bufferBytes;
+    if (full && this.sequence - this.lines.length > this.savedThrough) this.machine?.saveBuffer();
     this.lines.push(line);
     this.fitBuffer();
   }
 
+  private savedThrough = 0;
+
+  markSaved(): void { this.savedThrough = this.sequence; }
+
+  private size(): number { return this.lines.reduce((total, { rendu }) => total + rendu.length + 1, 0); }
+
   fitBuffer(): void {
-    let size = this.lines.reduce((total, { rendu }) => total + rendu.length + 1, 0);
+    let size = this.size();
     while (size > this.settings.bufferBytes && this.lines.length > 0) size -= this.lines.shift()!.rendu.length + 1;
   }
 

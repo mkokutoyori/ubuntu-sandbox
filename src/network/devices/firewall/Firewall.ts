@@ -383,6 +383,8 @@ const ZERO_MAC = new MACAddress([0, 0, 0, 0, 0, 0]);
 
 const UNLIMITED_LOGIN_SECONDS = 2 ** 31;
 
+export interface FirewallFile { readonly name: string; readonly content?: string; readonly modifiedMs: number; readonly directory?: boolean }
+
 export class Firewall extends Equipment {
   private readonly packetSizes = new Map<number, number>();
   private readonly logDisk = new LogDisk();
@@ -701,6 +703,7 @@ export class Firewall extends Equipment {
     this.syslogCollectors = new SyslogCollectorTable(() => this.syslog, () => this.now(), (name) => this.resolveHostName(name));
     this.vdoms = new VdomRegistry({
       natEngine: (engineDeps) => this.createNatEngine(engineDeps),
+      policyRoutes: () => this.createPolicyRoutes(),
       now,
       monotonicNow: () => this.getMonotonicClockMs(),
       onRoutesChanged: (vdom, source) => {
@@ -2905,6 +2908,10 @@ export class Firewall extends Equipment {
 
   savedConfiguration(): string | null { return null; }
 
+  flashFiles(): readonly FirewallFile[] { return []; }
+
+  restoreFlashFiles(_files: readonly FirewallFile[]): void { return; }
+
   keepSavedConfiguration(_text: string): void { return; }
 
   getRunningConfig(): string { return this.managementRunningConfig(); }
@@ -3078,6 +3085,8 @@ export class Firewall extends Equipment {
   }
 
   getNatPolicy(vdom?: string): NatPolicyStore { return this.getVdom(vdom).natPolicy; }
+  protected createPolicyRoutes(): PolicyRouteTable | undefined { return undefined; }
+
   protected createNatEngine(deps: FirewallNatEngineDeps): FirewallNatEngine { return new FirewallNatEngine(deps); }
 
   getNatEngine(vdom?: string): FirewallNatEngine { return this.getVdom(vdom).nat; }

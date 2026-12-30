@@ -2,6 +2,7 @@ import type { AsaArgs } from '@/cli/vendors/asa/asaCommandSpec';
 import type { AsaBgpHost, AsaBgpNeighborSetting, AsaBgpSwitch } from '@/cli/vendors/asa/asaBgpFamily';
 import { isValidIPv4 } from '@/network/core/ip';
 import { showBgpNotActive } from '../../../../shells/cisco/CiscoShowCommands';
+import type { AsaBgpFilter } from '../routing/AsaBgpState';
 import type { AsaFirewall } from '../AsaFirewall';
 import { ASA_INCOMPLETE, ASA_INVALID_INPUT } from '../AsaMessages';
 import { AsaBgpProcess, type AsaBgpNeighbor, type AsaBgpTimers } from '../routing/AsaBgpState';
@@ -111,7 +112,7 @@ export class AsaBgpCommands implements AsaBgpHost {
       neighbors.delete(ip);
       return this.settle();
     }
-    neighbors.set(ip, held === undefined ? { remoteAs, activated: true } : { ...held, remoteAs });
+    neighbors.set(ip, held === undefined ? { remoteAs, activated: true, filters: {} } : { ...held, remoteAs });
     return this.settle();
   }
 
@@ -133,7 +134,12 @@ export class AsaBgpCommands implements AsaBgpHost {
       case 'shutdown': neighbor.shutdown = present ? true : undefined; return;
       case 'description': neighbor.description = present ? args.text : undefined; return;
       case 'weight': neighbor.weight = present ? Number(args.weight) : undefined; return;
-      case 'timers': neighbor.timers = timers;
+      case 'timers': neighbor.timers = timers; return;
+      default: {
+        const key = `${setting} ${args.direction}` as const as `${AsaBgpFilter} ${'in' | 'out'}`;
+        if (present) neighbor.filters[key] = args.name;
+        else delete neighbor.filters[key];
+      }
     }
   }
 
@@ -147,7 +153,7 @@ export class AsaBgpCommands implements AsaBgpHost {
     const instance = args['source-pid'];
     if (NUMBERED_SOURCES.includes(source) && instance === undefined) return ASA_INCOMPLETE;
     return changeRedistribution(redistribute, instance === undefined ? source : `${source} ${instance}`, present, {
-      match: matchesTyped(args), metric: args.metric === undefined ? undefined : Number(args.metric),
+      match: matchesTyped(args), metric: args.metric === undefined ? undefined : Number(args.metric), routeMap: args['route-map'],
     }) ? this.settle() : ASA_INVALID_INPUT;
   }
 

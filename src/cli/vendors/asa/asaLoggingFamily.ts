@@ -1,12 +1,13 @@
 import type { EnumValue } from '../../ArgumentTypes';
 import type { CommandSpec } from '../../CommandTable';
-import { asaSpec, rest } from './asaCommandSpec';
+import { asaSpec, rest, word } from './asaCommandSpec';
 import { ASA_ENABLED_MODES } from './asaModes';
 
 export interface AsaLoggingHostCommands {
   logging(text: string, present: boolean): string;
   showLogging(text: string | undefined): string;
   clearLogging(text: string): string;
+  saveLog(file: string | undefined): string;
 }
 
 export interface AsaTerminalHost {
@@ -25,6 +26,9 @@ const SETTINGS: readonly EnumValue[] = [
   { keyword: 'emblem', description: 'Enable logging EMBLEM format logging' },
   { keyword: 'enable', description: 'Enable logging to all configured output locations' },
   { keyword: 'facility', description: 'Specify the syslog facility, the default is 20' },
+  { keyword: 'flash-bufferwrap', description: 'Save the log buffer to flash every time it wraps' },
+  { keyword: 'flash-maximum-allocation', description: 'Maximum flash space for log data, in kilobytes' },
+  { keyword: 'flash-minimum-free', description: 'Minimum free flash space, in kilobytes' },
   { keyword: 'flow-export-syslogs', description: 'Enable or disable all syslogs that are redundant with NetFlow' },
   { keyword: 'hide', description: 'Hide usernames in syslog messages' },
   { keyword: 'history', description: 'Set the SNMP message level or list for sending syslog traps' },
@@ -57,6 +61,7 @@ const CLEARABLE: readonly EnumValue[] = [
 
 export function asaLoggingFamily(host: () => AsaLoggingHostCommands, terminal: () => AsaTerminalHost): CommandSpec[] {
   return [
+    asaSpec('logging-savelog', ['logging', 'savelog', word('file', 'Name of the file', true)], 'Save the log buffer to flash memory', ASA_ENABLED_MODES, ({ file }) => host().saveLog(file)),
     { ...asaSpec('logging', ['logging', rest('text', 'Logging setting', SETTINGS)], 'Configure logging', ['config'],
       ({ text }) => host().logging(text ?? '', true), ({ text }) => host().logging(text ?? '', false)), undoOmitsArguments: false } as CommandSpec,
     asaSpec('show-logging', ['show', 'logging', rest('text', 'Which logging information to show', VIEWS, true)], 'Show syslog messages and settings',

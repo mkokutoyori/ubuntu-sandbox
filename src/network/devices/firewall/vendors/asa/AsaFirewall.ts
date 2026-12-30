@@ -1,3 +1,5 @@
+import type { TreatedFlow } from '../../session/FlowTreatment';
+import type { IScheduler } from '@/events/Scheduler';
 import { logFactsOf } from '../../logging/logFacts';
 import type { PacketContext } from '../../pipeline/PacketContext';
 import { AsaDropCounters } from './asp/AsaDropCounters';
@@ -18,6 +20,13 @@ import { AsaVpnSessions } from './vpn/AsaVpnSessions';
 import { ASA_PROFILE } from './AsaProfile';
 import { matchesAsaPassword } from './commands/AsaAdministration';
 import type { ManagementDialect } from '../../mgmt/FirewallCliServer';
+import type { PolicyRouteTable } from '../../l3/PolicyRouteTable';
+import { AsaPolicyRoutes } from './routing/AsaPolicyRoutes';
+import { fileTextByteLength } from '@/crypto/encoding';
+import type { FirewallFile } from '../../Firewall';
+import { AsaFlash, DIRECTORY_BYTES } from './files/AsaFlash';
+import { AsaNetflow, type AsaFlowEvent } from './netflow/AsaNetflow';
+import { AsaEventManager } from './commands/AsaEventCommands';
 import { AsaReachability } from './reachability/AsaReachability';
 import { AsaShell } from './AsaShell';
 import type { FirewallLogEvent, FirewallLogFacts } from '../../logging/SyslogCatalog';
@@ -79,7 +88,7 @@ export class AsaFirewall extends Firewall {
       return port === undefined ? undefined : this.getInterfaceTable().get(port)?.ip;
     },
     classLists: () => [
-      ...(this.policies?.accessListsUsed() ?? []), ...(this.packetCaptures?.accessListsUsed() ?? []), ...(this.vpn?.configuration.accessListsUsed() ?? []),
+      ...(this.policies?.accessListsUsed() ?? []), ...(this.packetCaptures?.accessListsUsed() ?? []), ...(this.vpn?.configuration.accessListsUsed() ?? []), ...(this.routing?.routeMaps.accessListsUsed() ?? []),
     ],
     firstMatch: (rules, flow) => this.getVdom().evaluator.evaluateExplicit(rules, { ingressZone: '', egressZone: '', ...flow })?.rule,
     applyBindings: ({ ingress, egress, everywhere }) => {
@@ -127,6 +136,7 @@ export class AsaFirewall extends Firewall {
       utcMs: () => this.getSystemClockMs(), localMs: () => this.localNow(), zoneName: () => this.clock.zoneName(this.now()), trap: (level, id, text) => { this.snmpServer.messageLogged(level, id, text); }, hostname: () => this.getName(),
       addressOf: (nameif) => { const port = this.portNamed(nameif); return port === undefined ? undefined : this.getInterfaceTable().get(port)?.ip; },
       isStandby: () => !this.failover().isActive(),
+      saveBuffer: () => { this.saveLogBuffer(undefined); },
       send: (host, severity, line) => this.sendSyslog(host, severity, line),
     });
     this.setTrafficLogger(this.trafficLog);
@@ -230,6 +240,62 @@ export class AsaFirewall extends Firewall {
   override factorySerialOf(name: string): string { return asaVirtualSerial(name); }
 
   private reachabilityService?: AsaReachability;
+  private flashStore?: AsaFlash;
+
+  scheduler(): IScheduler { return this.getScheduler(); }
+
+  private events?: AsaEventManager;
+
+  flash(): AsaFlash { return (this.flashStore ??= new AsaFlash(() => this.now(), () => this.clock.offsetMin(this.now()))); }
+
+  storeFile(path: string, content: string): boolean {
+    const { files } = this.flash();
+    if (!this.flash().holds(path) || fileTextByteLength(content) > files.freeBytes()) return false;
+    files.write(path, content);
+    return true;
+  }
+
+  saveLogBuffer(typed: string | undefined): boolean {
+    const logging = this.getLoggingConfig();
+    const { files } = this.flash();
+    const { flashAllocationKb, flashReserveKb } = logging.settings;
+    const name = typed ?? `LOG-${new Date(this.localNow()).toISOString().slice(0, 19).replace('T', '-').replace(/:/g, '')}.TXT`;
+    const text = `${logging.bufferedLines().join('\n')}\n`;
+    const size = fileTextByteLength(text);
+    const saved = (): readonly { readonly name: string; readonly size: number }[] => files.list().filter((file) => this.savedLogs.has(file.name)).sort((a, b) => a.modified.getTime() - b.modified.getTime());
+    const fits = (): boolean => files.freeBytes() - size >= flashReserveKb * 1024 && saved().reduce((sum, file) => sum + file.size, 0) + size <= flashAllocationKb * 1024;
+    while (!fits() && saved().length > 0) files.remove(saved()[0].name);
+    if (!fits() || !this.storeFile(name, text)) return false;
+    this.savedLogs.add(name);
+    logging.markSaved();
+    return true;
+  }
+
+  private readonly savedLogs = new Set<string>();
+
+  private netflowExport?: AsaNetflow;
+
+  netflow(): AsaNetflow { return (this.netflowExport ??= new AsaNetflow(this)); }
+
+  flowExportsFor(flow: TreatedFlow, event: AsaFlowEvent): readonly string[] { return this.policies.flowExportsFor(flow, event); }
+
+  eventManager(): AsaEventManager { return (this.events ??= new AsaEventManager(this)); }
+
+  async runUnattended(command: string): Promise<string> {
+    const shell = new AsaShell(this);
+    shell.openAtConfiguration();
+    const output = shell.execute(command);
+    return (await shell.takePendingAsync()) ?? output;
+  }
+
+  override flashFiles(): readonly FirewallFile[] {
+    return (this.flashStore?.files.list() ?? []).flatMap(({ name, content, modified, directory }) => (content === undefined && directory !== true ? [] : [{ name, content, modifiedMs: modified.getTime(), ...(directory === true ? { directory: true } : {}) }]));
+  }
+
+  override restoreFlashFiles(files: readonly FirewallFile[]): void {
+    this.flash().files.restore(files.map(({ name, content, modifiedMs, directory }) => ({ name, content, directory, size: directory === true ? DIRECTORY_BYTES : fileTextByteLength(content ?? ''), modified: new Date(modifiedMs) })));
+  }
+
 
   every(milliseconds: number, run: () => void): () => void {
     const scheduler = this.getScheduler();
@@ -307,7 +373,10 @@ export class AsaFirewall extends Firewall {
 
   override getLoggingConfig(): AsaLogging { return super.getLoggingConfig() as AsaLogging; }
 
-  logNumbered(id: string, text: string): void { this.logMessage(id, LOGGING_SEVERITIES[defaultLevelOf(id) ?? DEFAULT_MESSAGE_LEVEL], text); }
+  logNumbered(id: string, text: string): void {
+    this.logMessage(id, LOGGING_SEVERITIES[defaultLevelOf(id) ?? DEFAULT_MESSAGE_LEVEL], text);
+    if (this.getLoggingConfig().enabled) this.events?.engine.noteMessage(Number(id));
+  }
 
   override syncSyslogAgent(): void {
     const { enabled, settings } = this.getLoggingConfig();
@@ -382,6 +451,10 @@ export class AsaFirewall extends Firewall {
     const reason = this.drops.count(context);
     if (reason !== undefined && frame !== undefined) this.packetCaptures.dropped(context.ingressPort, frame, reason);
   }
+
+  protected override createPolicyRoutes(): PolicyRouteTable { return new AsaPolicyRoutes(this); }
+
+  policyRoutes(): AsaPolicyRoutes { return this.getPolicyRoutes() as AsaPolicyRoutes; }
 
   protected override createNatEngine(deps: FirewallNatEngineDeps): FirewallNatEngine {
     return new TwiceNatEngine({

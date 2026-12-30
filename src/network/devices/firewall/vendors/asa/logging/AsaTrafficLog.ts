@@ -1,4 +1,5 @@
-import { IP_PROTO_ICMP, IP_PROTO_ICMPV6, IP_PROTO_TCP, IP_PROTO_UDP } from '../../../../../core/types';
+import type { PacketContext } from '../../../pipeline/PacketContext';
+import { IPAddress, type IPv4Packet, IP_PROTO_ICMP, IP_PROTO_ICMPV6, IP_PROTO_TCP, IP_PROTO_UDP } from '../../../../../core/types';
 import type { TranslationSlot } from '../../../nat/TranslationSlots';
 import type { FirewallSession, SessionCloseReason } from '../../../session/SessionTable';
 import type { TrafficLogger } from '../../../Firewall';
@@ -25,6 +26,7 @@ export class AsaTrafficLog implements TrafficLogger {
   constructor(private readonly fw: AsaFirewall) { this.connections = new AsaConnections(fw); }
 
   onSessionOpened(session: FirewallSession): void {
+    this.fw.netflow().created(session);
     const connection = this.connections.of(session);
     const way = connection.inbound ? 'inbound' : 'outbound';
     const icmp = this.icmpWords(session, connection);
@@ -38,6 +40,7 @@ export class AsaTrafficLog implements TrafficLogger {
 
   onSessionClosed(session: FirewallSession, reason: SessionCloseReason): void {
     const connection = this.connections.of(session);
+    this.fw.netflow().torn(session, reason, connection.inbound);
     const icmp = this.icmpWords(session, connection);
     if (icmp !== undefined) { this.fw.logNumbered(ICMP_MESSAGES.torn, `Teardown ICMP connection for ${icmp}`); return; }
     const messages = PORTED_MESSAGES[session.c2s.protocol];
@@ -48,7 +51,9 @@ export class AsaTrafficLog implements TrafficLogger {
       `Teardown ${xlateProtocolName(protocol)} connection ${session.id} for ${socket(outer)} to ${socket(inner)} duration ${asaClock(upMs / 1000)} bytes ${bytes}${why}`);
   }
 
-  onDenied(): void { return; }
+  onDenied({ packet, ingressPort, egressPort, verdict }: PacketContext): void {
+    if ('sourceIP' in packet && packet.sourceIP instanceof IPAddress) this.fw.netflow().denied(packet as IPv4Packet, ingressPort, egressPort, verdict?.stage ?? '', verdict?.ruleId);
+  }
 
   private icmpWords({ c2s }: FirewallSession, { inbound, outer, inner }: AsaConnection): string | undefined {
     if (c2s.protocol !== IP_PROTO_ICMP && c2s.protocol !== IP_PROTO_ICMPV6) return undefined;

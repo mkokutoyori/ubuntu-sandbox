@@ -9,6 +9,7 @@ export interface IpPrefixEntry {
   prefixLength: number;
   lessEqual?: number;
   greaterEqual?: number;
+  hitCount?: number;
 }
 
 export class IpPrefixList {
@@ -47,7 +48,10 @@ export class IpPrefixList {
 
   evaluate(network: string, prefixLength: number): PrefixAction | null {
     for (const e of this.list()) {
-      if (this.matches(e, network, prefixLength)) return e.action;
+      if (this.matches(e, network, prefixLength)) {
+        e.hitCount = (e.hitCount ?? 0) + 1;
+        return e.action;
+      }
     }
     return null;
   }

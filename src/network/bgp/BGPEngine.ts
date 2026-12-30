@@ -110,6 +110,7 @@ export interface BgpRedistribution {
   source: typeof BGP_REDISTRIBUTED_SOURCES[number];
   med?: number;
   accepts?: (network: string, prefixLength: number) => boolean;
+  medOf?: (network: string, mask: string) => number | undefined;
 }
 
 export interface BGPConfig {
@@ -421,7 +422,7 @@ export class BGPEngine extends AbstractRoutingProtocolEngine<BGPConfig> {
       for (const candidate of candidates) {
         const length = candidate.mask.toCIDR();
         if (redistribution.accepts?.(String(candidate.network), length) === false) continue;
-        out.push({ network: new IPAddress(String(candidate.network)), mask: new SubnetMask(String(candidate.mask)), origin: 'incomplete', med: redistribution.med });
+        out.push({ network: new IPAddress(String(candidate.network)), mask: new SubnetMask(String(candidate.mask)), origin: 'incomplete', med: redistribution.medOf === undefined ? redistribution.med : redistribution.medOf(String(candidate.network), String(candidate.mask)) });
       }
     }
     return out;

@@ -17,7 +17,7 @@ import {
   areasEqual, type ExternalLSA, type LSA, type OSPFAreaType, type OSPFNetworkType, type OSPFPacket, type OSPFRouteEntry,
   type RouterLSA, type SummaryLSA,
 } from '../../../ospf/types';
-import { redistributableRoutes, routeOrigin } from './redistribution';
+import { redistributableRoutes, routeOrigin, type RouteMapJudge } from './redistribution';
 import type { FirewallRoutingDeps, LearnedRoute } from './FirewallRouting';
 
 const OSPF_DISTANCE = 110;
@@ -34,7 +34,7 @@ function authTypeOf(mode: string | undefined): number {
 export interface FirewallOspfDeps extends Pick<FirewallRoutingDeps,
   'deviceId' | 'bus' | 'ports' | 'selectedRoutes' | 'sendFrame' | 'resolvedMac' | 'ensureBfdSession'> {
   readonly processId: number;
-  readonly routeMapPermits: (name: string, network: string, mask: string) => boolean;
+  readonly judgeRoute: RouteMapJudge;
   readonly inboundFilterPermits: (name: string, network: string, mask: string) => boolean;
   readonly routesOfProcess: (processId: number) => readonly LearnedRoute[];
   readonly routesChanged: () => void;
@@ -200,11 +200,15 @@ export class FirewallOspf {
       .filter((entry) => entry.source !== 'ospf' || (entry.processId !== undefined && entry.processId !== this.deps.processId))
       .flatMap((entry) => redistributableRoutes(entry, this.deps)
       .filter((route) => !isDefaultRoute(route) && (entry.classfulOnly !== true || classfulMask(route.network) === route.mask))
-      .filter((route) => entry.routeMap === undefined || this.deps.routeMapPermits(entry.routeMap, route.network, route.mask))
-      .map((route) => ({
-        network: route.network, mask: route.mask, metric: entry.metric || defaultMetric, metricType: entry.metricType,
-        ...(entry.tag === undefined ? {} : { tag: entry.tag }),
-      })));
+      .flatMap((route) => {
+        const applied = entry.routeMap === undefined ? {} : this.deps.judgeRoute(entry.routeMap, route);
+        if (applied === null) return [];
+        const metricType: 1 | 2 = applied.metricType === undefined ? entry.metricType : applied.metricType === 'type-1' ? 1 : 2;
+        return [{
+          network: route.network, mask: route.mask, metric: applied.cost ?? (entry.metric || defaultMetric), metricType,
+          ...(entry.tag === undefined ? {} : { tag: entry.tag }),
+        }];
+      }));
     if (defaultInformation === 'always' || (defaultInformation === 'enable' && this.knowsDefaultRoute())) {
       chosen.push({ network: '0.0.0.0', mask: '0.0.0.0', metric: defaultRoute?.metric ?? defaultMetric, metricType: defaultRoute?.metricType ?? 2 });
     }

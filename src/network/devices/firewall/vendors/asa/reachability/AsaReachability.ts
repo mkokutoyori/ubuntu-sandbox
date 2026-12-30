@@ -16,11 +16,11 @@ export class AsaReachability {
   readonly schedules = new Map<number, string>();
 
   constructor(private readonly fw: AsaFirewall) {
-    this.operations = new IpSlaEngine(this.probeHost(), () => fw.getBus(), () => fw.getScheduler());
+    this.operations = new IpSlaEngine(this.probeHost(), () => fw.getBus(), () => fw.scheduler());
     this.tracks = new TrackService({
       id: fw.id, getHostname: () => fw.getHostname(), isInterfaceLineUp: () => false, isInterfaceRoutingUp: () => false,
       hasRoute: () => false, routeMetric: () => null, epochMs: () => fw.getSystemClockMs(), log: () => undefined,
-    }, () => this.operations, () => fw.getBus(), () => fw.getScheduler());
+    }, () => this.operations, () => fw.getBus(), () => fw.scheduler());
   }
 
   watch(): void {
@@ -51,13 +51,20 @@ export class AsaReachability {
     return true;
   }
 
+  nextHopThrough(port: string, destination: IPAddress): string | undefined {
+    const info = this.fw.getInterfaceTable().get(port);
+    const nameif = this.fw.getZoneTable().zoneOf(port);
+    if (!info?.ip || !info.mask || nameif === undefined) return undefined;
+    if (covers({ nameif, network: info.ip, mask: info.mask, gateway: '', metric: 0 }, destination)) return destination.toString();
+    return this.fw.runningState().routeLines.filter((line) => line.nameif === nameif && covers(line, destination))
+      .sort((a, b) => new IPAddress(b.mask).toUint32() - new IPAddress(a.mask).toUint32())[0]?.gateway
+      ?? this.fw.getRouteTable().resolveNextHopVia(destination.toString(), port)?.nextHop;
+  }
+
   private egress(destination: IPAddress, port: string | null): IpSlaEgress | null {
     const info = port === null ? undefined : this.fw.getInterfaceTable().get(port);
     if (port === null || !info?.ip || !info.mask || !this.fw.interfaceForwards(port)) return null;
-    const nameif = this.fw.getZoneTable().zoneOf(port);
-    const onLink = covers({ nameif: nameif ?? '', network: info.ip, mask: info.mask, gateway: '', metric: 0 }, destination);
-    const gateway = onLink ? destination.toString() : this.fw.runningState().routeLines.filter((line) => line.nameif === nameif && covers(line, destination))
-      .sort((a, b) => new IPAddress(b.mask).toUint32() - new IPAddress(a.mask).toUint32())[0]?.gateway;
+    const gateway = this.nextHopThrough(port, destination);
     return gateway === undefined ? null : { iface: port, sourceIp: new IPAddress(info.ip), nextHop: new IPAddress(gateway) };
   }
 

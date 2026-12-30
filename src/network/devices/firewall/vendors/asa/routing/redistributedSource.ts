@@ -8,6 +8,10 @@ export interface AsaRunningRouters {
 }
 
 export function redistributedSource(from: string, entry: AsaOspfMatchable, running: AsaRunningRouters): readonly RedistributedSource[] {
+  return sourcesNamed(from, entry, running).map((source) => (entry.routeMap === undefined ? source : { ...source, routeMap: entry.routeMap }));
+}
+
+function sourcesNamed(from: string, entry: AsaOspfMatchable, running: AsaRunningRouters): readonly RedistributedSource[] {
   const [source, instance] = from.split(' ');
   switch (source) {
     case 'ospf': return [{ source, processId: Number(instance), match: routeTypesMatched(entry) }];

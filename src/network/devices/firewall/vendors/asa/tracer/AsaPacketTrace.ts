@@ -61,8 +61,11 @@ export class AsaPacketTrace {
     const translated = this.ruleAt(result, 'nat-source');
     if (stage === 'tcp-state-check' || !reached('nat-destination')) return;
 
+    const steered = this.steering(result);
     if (untranslated !== undefined) this.phases.push(this.untranslation(result, untranslated));
-    else if (reached('route-lookup')) this.phases.push(this.routing(result, stage === 'route-lookup'));
+    if (steered !== undefined) this.phases.push(steered);
+    if (stage === 'policy-route') return;
+    if (untranslated === undefined && steered === undefined && reached('route-lookup')) this.phases.push(this.routing(result, stage === 'route-lookup'));
     if (stage === 'route-lookup') return;
     if (reached(ADMITTED_STAGE)) this.access(result, stage);
     if (stage !== undefined && !['nat-source', 'session-install'].includes(stage)) return;
@@ -76,6 +79,18 @@ export class AsaPacketTrace {
     if (stage !== undefined) return;
     this.phases.push(this.creation());
     this.adjacency(result);
+  }
+
+  private steering(result: SimulationResult): TracePhase | undefined {
+    const [name, sequence] = (result.trace.find((entry) => entry.stage === 'policy-route')?.detail ?? '').split(':');
+    const { routeMaps } = this.fw.dynamicRouting();
+    const clause = routeMaps.clauses(name)?.find((each) => each.sequence === Number(sequence));
+    if (clause === undefined || (result.steeredGateway === undefined && result.verdict?.stage !== 'policy-route')) return undefined;
+    return {
+      type: 'PBR-LOOKUP', subtype: 'policy-route', refused: result.steeredGateway === undefined,
+      config: [`route-map ${name} ${clause.action} ${sequence}`, ...routeMaps.matchLines(clause).map((line) => ` match ${line}`), ...routeMaps.setLines(clause).map((line) => ` set ${line}`)],
+      information: [`Matched route-map ${name}, sequence ${sequence}, ${clause.action}`, ...(result.steeredGateway === undefined || result.egressPort === undefined ? [] : [this.foundHop({ address: result.steeredGateway, port: result.egressPort, connected: false })])],
+    };
   }
 
   private ruleAt(result: SimulationResult, stage: string): AsaNatRule | undefined {
@@ -93,6 +108,7 @@ export class AsaPacketTrace {
   }
 
   private nextHop(result: SimulationResult): NextHop | undefined {
+    if (result.steeredGateway !== undefined && result.egressPort !== undefined) return { address: result.steeredGateway, port: result.egressPort, connected: false };
     const resolved = this.fw.getRouteTable().resolveNextHop(result.translatedDestinationIP);
     if (result.egressPort === undefined) return resolved === undefined ? undefined : { address: resolved.nextHop, port: resolved.iface, connected: resolved.route.nextHop === undefined };
     if (resolved?.iface === result.egressPort) return { address: resolved.nextHop, port: result.egressPort, connected: resolved.route.nextHop === undefined };

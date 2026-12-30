@@ -6,6 +6,7 @@ import { eigrpConfigurationOf, eigrpInterfaceLines, eigrpRouterLines, MICROSECON
 import { ripConfigurationOf, ripInterfaceLines, ripRouterLines } from './AsaRipState';
 import { bgpConfigurationOf, bgpRouterLines } from './AsaBgpState';
 import type { AsaRunningRouters } from './redistributedSource';
+import { AsaRouteMaps } from './AsaRouteMaps';
 import { AsaRoutingState } from './AsaRoutingState';
 
 const ROUTER_PROTOCOLS = ['ospf', 'eigrp', 'rip', 'bgp'] as const;
@@ -14,7 +15,21 @@ type AsaRouterProtocol = typeof ROUTER_PROTOCOLS[number];
 export class AsaRouting {
   readonly state = new AsaRoutingState();
 
-  constructor(private readonly fw: AsaFirewall) {}
+  readonly prefixDescriptions = new Map<string, string>();
+  readonly routeMaps: AsaRouteMaps;
+
+  constructor(private readonly fw: AsaFirewall) {
+    this.routeMaps = new AsaRouteMaps({
+      addressPasses: (acl, address, mask) => fw.accessPolicy().admitsRoute(acl, address, mask),
+      prefixLists: () => fw.getRouting().getPrefixLists(), nameOf: (port) => fw.getZoneTable().zoneOf(port),
+    });
+  }
+
+  policiesChanged(): void {
+    this.fw.accessPolicy().refresh();
+    this.routeMaps.install(this.fw.getRouting().getRoutePolicies());
+    this.refresh();
+  }
 
   ports(): readonly AsaNamedPort[] {
     return this.fw.interfaceNames().flatMap((port) => {

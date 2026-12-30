@@ -76,22 +76,6 @@ export class AsaSystemCommands implements AsaSystemHost {
 
   commandHistory(): string { return this.history().map((line) => `  ${line}`).join('\n'); }
 
-  addresses(text: string | undefined): string {
-    const wanted = text === undefined ? undefined : this.fw.nameifHolder(text.trim()) ?? this.fw.interfaceTyped(text);
-    if (text !== undefined && wanted === undefined) return ASA_INVALID_INPUT;
-    const rows = (current: boolean): string[] => this.fw.interfaceNames().flatMap((name) => {
-      if (wanted !== undefined && name !== wanted) return [];
-      const info = this.fw.getInterfaceTable().get(name);
-      const nameif = this.fw.getZoneTable().zoneOf(name);
-      if (nameif === undefined || !info?.ip || !info.mask) return [];
-      const ip = current ? info.ip : this.fw.failover().addressOf(name)?.active ?? info.ip;
-      const method = this.state.addressMethods.get(name) ?? 'manual';
-      return [`${padToWidth(name, 25)}${padToWidth(nameif, 23)}${padToWidth(ip, 16)}${padToWidth(info.mask, 16)}${method}`.trimEnd()];
-    });
-    const header = `${padToWidth('Interface', 25)}${padToWidth('Name', 23)}${padToWidth('IP address', 16)}${padToWidth('Subnet mask', 16)}Method`;
-    return ['System IP Addresses:', header, ...rows(false), 'Current IP Addresses:', header, ...rows(true)].join('\n');
-  }
-
   telnetSessions(address: string | undefined): string {
     if (address !== undefined && !isValidIPv4(address)) return ASA_INVALID_INPUT;
     return this.fw.administrativeSessions('telnet').filter(({ remote }) => address === undefined || remote.ip === address).map(({ id, remote }) => `\t${id}: ${remote.ip}`).join('\n');

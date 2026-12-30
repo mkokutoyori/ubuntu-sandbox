@@ -11,7 +11,6 @@ export interface AsaSystemHost {
   hostname(qualified: boolean): string;
   checksum(): string;
   commandHistory(): string;
-  addresses(text: string | undefined): string;
   telnetSessions(address: string | undefined): string;
   kill(id: string): string;
   sshSessions(address: string | undefined): string;
@@ -43,7 +42,6 @@ export function asaSystemFamily(host: () => AsaSystemHost, pager: () => AsaPager
     asaSpec('show-history', ['show', 'history'], 'Display the session command history', ASA_ALL_MODES, () => host().commandHistory()),
     asaSpec('show-firewall', ['show', 'firewall'], 'Display the firewall mode', ASA_ENABLED_MODES, () => 'Firewall mode: Router'),
     asaSpec('show-mode', ['show', 'mode'], 'Display the security context mode', ASA_ENABLED_MODES, () => 'Security context mode: single'),
-    asaSpec('show-ip-address', ['show', 'ip', 'address', rest('text', 'Interface', [], true)], 'Display the interface IP addresses', ASA_ENABLED_MODES, ({ text }) => host().addresses(text)),
     asaSpec('who', ['who', word('address', 'IP address of the client', true)], 'Display the active Telnet sessions', ASA_ENABLED_MODES, ({ address }) => host().telnetSessions(address)),
     asaSpec('kill', ['kill', number('id', 'Telnet session ID', [0, 65535])], 'Terminate a Telnet session', ASA_ENABLED_MODES, ({ id }) => host().kill(id ?? '')),
     asaSpec('show-ssh-sessions', ['show', 'ssh', 'sessions', word('address', 'IP address of the client', true)], 'Display the active SSH sessions', ASA_ENABLED_MODES, ({ address }) => host().sshSessions(address)),
