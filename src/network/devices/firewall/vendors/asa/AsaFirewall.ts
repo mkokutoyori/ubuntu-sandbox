@@ -27,6 +27,7 @@ import type { FirewallFile } from '../../Firewall';
 import { AsaFlash, DIRECTORY_BYTES } from './files/AsaFlash';
 import { AsaNetflow, type AsaFlowEvent } from './netflow/AsaNetflow';
 import { AsaEventManager } from './commands/AsaEventCommands';
+import { AsaIpv6 } from './ipv6/AsaIpv6';
 import { AsaReachability } from './reachability/AsaReachability';
 import { AsaShell } from './AsaShell';
 import type { FirewallLogEvent, FirewallLogFacts } from '../../logging/SyslogCatalog';
@@ -42,7 +43,7 @@ import { AdministratorAccess } from './aaa/AdministratorAccess';
 import { AsaAaaServers, type AccountedSession } from './aaa/AsaAaaServers';
 import type { NtpAgent } from '../../../../ntp/NtpAgent';
 import { NTP_DEFAULTS } from '../../mgmt/FirewallNtp';
-import type { LocalInVerdict } from '../../policy/LocalInPolicy';
+import type { LocalInTraffic, LocalInVerdict } from '../../policy/LocalInPolicy';
 import type { AsaBannerKind } from './AsaBanners';
 import { AsaDeviceClock } from './time/AsaDeviceClock';
 import type { FirewallSnmpIdentity } from '../../mgmt/FirewallSnmp';
@@ -674,6 +675,14 @@ export class AsaFirewall extends Firewall {
   override localInVerdict(iface: string, packet: IPv4Packet): LocalInVerdict {
     return this.state.icmp.admits(this.getZoneTable().zoneOf(iface), packet) ? super.localInVerdict(iface, packet) : 'deny';
   }
+
+  override localInVerdict6(iface: string, traffic: LocalInTraffic): LocalInVerdict {
+    return this.ipv6State?.admits(this.getZoneTable().zoneOf(iface), traffic) === false ? 'deny' : super.localInVerdict6(iface, traffic);
+  }
+
+  private ipv6State?: AsaIpv6;
+
+  ipv6Settings(): AsaIpv6 { return (this.ipv6State ??= new AsaIpv6(this)); }
 
   private configured?: { readonly user: string; readonly at: number };
 

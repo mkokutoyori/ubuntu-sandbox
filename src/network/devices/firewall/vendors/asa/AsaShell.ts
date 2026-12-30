@@ -6,7 +6,7 @@ import {
 } from './AsaRunningState';
 import type { AsaFirewall } from './AsaFirewall';
 import { IPAddress } from '../../../../core/types';
-import { isValidIPv4 } from '@/network/core/ip';
+import { isValidIPv4, isValidIPv6 } from '@/network/core/ip';
 import { AsaAccessCommands } from './commands/AsaAccessCommands';
 import { AsaInterfaceCommands } from './commands/AsaInterfaceCommands';
 import { AsaRoutingCommands } from './commands/AsaRoutingCommands';
@@ -19,6 +19,7 @@ import { AsaFailoverCommands } from './commands/AsaFailoverCommands';
 import { AsaAaaCommands } from './commands/AsaAaaCommands';
 import { AsaSystemCommands } from './commands/AsaSystemCommands';
 import { AsaFlowExportCommands } from './commands/AsaFlowExportCommands';
+import { AsaIpv6Commands } from './commands/AsaIpv6Commands';
 import { AsaFileCommands } from './commands/AsaFileCommands';
 import { AsaEventCommands } from './commands/AsaEventCommands';
 import { AsaRouteMapCommands } from './commands/AsaRouteMapCommands';
@@ -128,6 +129,7 @@ export class AsaShell implements AsaShowHost, AsaNetworkHost, AsaTerminalHost, A
   private readonly reachability: AsaReachabilityCommands;
   private readonly routeMaps: AsaRouteMapCommands;
   private readonly files: AsaFileCommands;
+  private readonly ipv6: AsaIpv6Commands;
   private readonly flowExport: AsaFlowExportCommands;
   private readonly events: AsaEventCommands;
   private readonly typed: string[] = [];
@@ -165,12 +167,13 @@ export class AsaShell implements AsaShowHost, AsaNetworkHost, AsaTerminalHost, A
     this.system = new AsaSystemCommands(fw, () => this.typed);
     this.reachability = new AsaReachabilityCommands(fw, (mode) => { this.mode = mode as AsaMode; });
     this.siteToSite = new AsaVpnCommands(fw, { enter: (mode) => { this.mode = mode as AsaMode; } });
-    this.configuration = new AsaConfiguration(fw, this.access, this.administration, this.servicePolicies, this.translations, this.siteToSite, this.failover, this.logging, this.aaa, this.time, this.snmp, this.reachability, () => this.routeMaps, () => this.events, () => this.flowExport, replay);
+    this.configuration = new AsaConfiguration(fw, this.access, this.administration, this.servicePolicies, this.translations, this.siteToSite, this.failover, this.logging, this.aaa, this.time, this.snmp, this.reachability, () => this.routeMaps, () => this.events, () => this.flowExport, () => this.ipv6, replay);
     this.interfaces = new AsaInterfaceCommands(fw, {
       enter: (mode) => { this.mode = mode; },
       configurationLines: () => this.configuration.lines(),
       replay,
     }, this.siteToSite, this.dhcp);
+    this.ipv6 = new AsaIpv6Commands(fw, () => this.interfaces.selectedRoutedPort());
     this.files = new AsaFileCommands(fw, {
       later: (run) => { this.pendingAsync = run; return ''; }, runningText: () => this.configuration.showConfiguration('running-in-clear', []), writeMemory: () => this.configuration.writeMemory(), mergeStartup: () => this.configuration.mergeStartup(),
       captureText: (name) => this.troubleshooting.showCapture(name),
@@ -227,7 +230,7 @@ export class AsaShell implements AsaShowHost, AsaNetworkHost, AsaTerminalHost, A
     if (!this.socleInstance) {
       this.socleInstance = new AsaSocle(() => this.fw.getName(), this.device, {
         show: () => this, access: () => this.access, interfaces: () => this.interfaces, administration: () => this.administration, configuration: () => this.configuration,
-        routing: () => this.routing, siteToSite: () => this.siteToSite, dhcp: () => this.dhcp, failover: () => this.failover, aaa: () => this.aaa, time: () => this.time, banners: () => this, snmp: () => this.snmp, system: () => this.system, reachability: () => this.reachability, routeMaps: () => this.routeMaps, files: () => this.files, flowExport: () => this.flowExport, events: () => this.events, pager: () => this, logging: () => this.logging, terminal: () => this,
+        routing: () => this.routing, siteToSite: () => this.siteToSite, dhcp: () => this.dhcp, failover: () => this.failover, aaa: () => this.aaa, time: () => this.time, banners: () => this, snmp: () => this.snmp, system: () => this.system, reachability: () => this.reachability, routeMaps: () => this.routeMaps, files: () => this.files, ipv6: () => this.ipv6, flowExport: () => this.flowExport, events: () => this.events, pager: () => this, logging: () => this.logging, terminal: () => this,
         servicePolicies: () => this.servicePolicies, translations: () => this.translations,
         connections: () => this.connections, troubleshooting: () => this.troubleshooting,
       }, (mode) => { this.mode = mode as AsaMode; });
@@ -589,7 +592,7 @@ export class AsaShell implements AsaShowHost, AsaNetworkHost, AsaTerminalHost, A
   }
 
   private icmpPing(target: string, repeat: number, timeout: number): string {
-    const run = this.fw.beginPing(target);
+    const run = isValidIPv6(target) ? this.fw.getPing6().begin(target) : this.fw.beginPing(target);
     if ('refusal' in run) return UNKNOWN_HOST_MESSAGE;
     const rows: CiscoPingRow[] = [];
     for (let sequence = 0; sequence < repeat; sequence++) {

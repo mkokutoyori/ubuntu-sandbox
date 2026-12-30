@@ -13,6 +13,7 @@ import type { AsaNatCommands } from './AsaNatCommands';
 import type { AsaServicePolicyCommands } from './AsaServicePolicyCommands';
 import type { AsaFailoverCommands } from './AsaFailoverCommands';
 import type { AsaFlowExportCommands } from './AsaFlowExportCommands';
+import type { AsaIpv6Commands } from './AsaIpv6Commands';
 import type { AsaEventCommands } from './AsaEventCommands';
 import type { AsaRouteMapCommands } from './AsaRouteMapCommands';
 import type { AsaReachabilityCommands } from './AsaReachabilityCommands';
@@ -45,6 +46,7 @@ export class AsaConfiguration implements AsaConfigurationHost {
     private readonly routeMaps: () => AsaRouteMapCommands,
     private readonly events: () => AsaEventCommands,
     private readonly flowExport: () => AsaFlowExportCommands,
+    private readonly ipv6: () => AsaIpv6Commands,
     private readonly replay: (lines: readonly string[]) => void,
   ) {}
 
@@ -116,6 +118,7 @@ export class AsaConfiguration implements AsaConfigurationHost {
       ...this.routeMaps().routeMapLines(),
       ...fw.dynamicRouting().routerLines(),
       ...state.routeLines.map((route) => `route ${route.nameif} ${route.network} ${route.mask} ${route.gateway} ${route.metric}${route.track === undefined ? '' : ` track ${route.track}`}`),
+      ...this.ipv6().lines(),
       ...fw.servicePolicies().timeouts.lines(),
       ...this.aaa.lines(),
       ...administration.late,
@@ -166,6 +169,7 @@ export class AsaConfiguration implements AsaConfigurationHost {
           : info?.ip && info.mask ? ` ip address ${info.ip} ${info.mask}` : ' no ip address',
         ...this.fw.dynamicRouting().interfaceLines(name),
         ...this.routeMaps().interfaceLines(name),
+        ...this.ipv6().interfaceLines(name),
         ...this.fw.siteToSite().configuration.tunnelLines(name),
         '!',
       ];
@@ -265,6 +269,7 @@ export class AsaConfiguration implements AsaConfigurationHost {
     this.failover.clearConfiguration('prompt');
     this.fw.dynamicRouting().clear();
     this.events().clear();
+    this.fw.ipv6Settings().clear();
     this.flowExport().clear();
     this.fw.policyRoutes().bindings.clear();
     this.fw.policyRoutes().costs.clear();

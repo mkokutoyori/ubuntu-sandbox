@@ -4257,9 +4257,14 @@ export class Firewall extends Equipment {
 
   private ipv6Decision(probe: PolicyProbe): PolicyDecision {
     const vdom = this.vdoms.contextOfInterface(probe.ingressInterface || probe.egressInterface);
-    const asked = { ...probe, centralNat: vdom.settings.centralNat === true };
+    const zoneOf = (iface: string): string => vdom.zones.zoneOf(iface) ?? '';
+    const asked = {
+      ...probe, centralNat: vdom.settings.centralNat === true,
+      ingressZone: probe.ingressZone || zoneOf(probe.ingressInterface), egressZone: probe.egressZone || zoneOf(probe.egressInterface),
+    };
     const ingress = vdom.evaluator.evaluate(vdom.policy.ordered(), asked);
     const denied: PolicyDecision = { ...ingress, rule: vdom.evaluator.implicitRule(), action: 'deny', implicit: true };
+    if (this.profile.implicitPolicy === 'security-level' && probe.ingressInterface === probe.egressInterface && !this.sameSecurityIntra) return denied;
     if (this.isManagementOnly(probe.ingressInterface) || this.isManagementOnly(probe.egressInterface)) return denied;
     if (!this.egressPolicyInterfaces.has(probe.egressInterface) || isDenyAction(ingress.action)) return ingress;
     return vdom.evaluator.evaluateExplicit(vdom.egressPolicy.ordered(), asked) ?? denied;

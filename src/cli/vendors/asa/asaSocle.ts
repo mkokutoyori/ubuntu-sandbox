@@ -20,6 +20,7 @@ import { asaAaaFamily, type AsaAaaHost } from './asaAaaFamily';
 import { asaTimeFamily, type AsaBannerHost, type AsaTimeHost } from './asaTimeFamily';
 import { asaSnmpFamily, type AsaSnmpHostCommands } from './asaSnmpFamily';
 import { asaFlowExportFamily, type AsaFlowExportHost } from './asaFlowExportFamily';
+import { asaIpv6Family, type AsaIpv6Host } from './asaIpv6Family';
 import { asaFileFamily, type AsaFileHost } from './asaFileFamily';
 import { asaEventFamily, type AsaEventHost } from './asaEventFamily';
 import { asaRouteMapFamily, type AsaRouteMapHost } from './asaRouteMapFamily';
@@ -68,6 +69,7 @@ export interface AsaSocleHosts {
   readonly reachability: () => AsaReachabilityHost;
   readonly routeMaps: () => AsaRouteMapHost;
   readonly files: () => AsaFileHost;
+  readonly ipv6: () => AsaIpv6Host;
   readonly flowExport: () => AsaFlowExportHost;
   readonly events: () => AsaEventHost;
   readonly pager: () => AsaPagerHost;
@@ -110,6 +112,7 @@ export class AsaSocle {
     for (const spec of asaTimeFamily(hosts.time, hosts.banners)) this.table.declare(spec);
     for (const spec of asaSnmpFamily(hosts.snmp)) this.table.declare(spec);
     for (const spec of asaFlowExportFamily(hosts.flowExport)) this.table.declare(spec);
+    for (const spec of asaIpv6Family(hosts.ipv6)) this.table.declare(spec);
     for (const spec of asaFileFamily(hosts.files)) this.table.declare(spec);
     for (const spec of asaEventFamily(hosts.events)) this.table.declare(spec);
     for (const spec of asaRouteMapFamily(hosts.routeMaps)) this.table.declare(spec);

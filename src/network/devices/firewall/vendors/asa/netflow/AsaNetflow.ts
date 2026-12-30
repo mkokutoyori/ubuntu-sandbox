@@ -76,7 +76,7 @@ export class AsaNetflow {
   }
 
   created(session: FirewallSession): void {
-    if (this.collectors.length === 0) return;
+    if (this.collectors.length === 0 || session.c2s.sourceIP.includes(':')) return;
     const flow: FollowedFlow = { announced: false, forward: 0, reverse: 0 };
     this.flows.set(session.id, flow);
     const announce = (): void => {
