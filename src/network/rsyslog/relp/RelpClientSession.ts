@@ -20,7 +20,7 @@ interface UnackedFrame {
 export interface RelpClientOptions {
   readonly windowSize: number;
   readonly timeoutSeconds: number;
-  connect(): StreamConnection | { readonly code: RelpCode };
+  connect(): StreamConnection | { readonly code: RelpCode } | 'wait';
   nowSeconds(): number;
   onError(object: string | null, message: string): void;
   onGenericError(message: string): void;
@@ -47,6 +47,7 @@ export class RelpClientSession {
   connect(): RelpProgress {
     if (!this.opening) {
       const failure = this.startOpening();
+      if (failure === 'wait') return 'wait';
       if (failure !== RELP_RET.OK) return this.openingFailed(failure);
     }
     const answered = this.waitFor('open-answered', this.options.timeoutSeconds);
@@ -88,7 +89,7 @@ export class RelpClientSession {
     return this.state === 'broken';
   }
 
-  private startOpening(): RelpCode {
+  private startOpening(): RelpProgress {
     this.connection?.close();
     this.connection = null;
     this.inbox = [];
@@ -99,6 +100,7 @@ export class RelpClientSession {
       maxDataSize: RELP_DEFAULT_MAX_DATA_SIZE, oversize: 'client', reportOversize: (message) => this.options.onGenericError(message),
     });
     const connection = this.options.connect();
+    if (connection === 'wait') return 'wait';
     if ('code' in connection) return connection.code;
     this.connection = connection;
     connection.onData((bytes) => { if (this.connection === connection) this.inbox.push(bytes); });

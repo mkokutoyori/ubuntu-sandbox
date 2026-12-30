@@ -7,8 +7,9 @@ import { emptyTlsExtras, readTlsExtras, resolveStreamTls, type StreamTlsExtras, 
 import { PLAIN_TRANSPORT_FAQ, warnInsecureDefault } from '../engine/InsecureDefault';
 import { RS_RET } from '../engine/Log';
 import type { StatsObject } from '../engine/Statistics';
+import { StreamOpening } from '../engine/StreamOpening';
 import type {
-  ActionArguments, ActionModuleInstance, ActionOutcome, ActionWorker, TransactionalActionWorker, DirectiveRegistration, ModuleContext, ModuleRateLimiter,
+  ActionArguments, ActionModuleInstance, ActionOutcome, ActionProgress, ActionWorker, TransactionalActionWorker, DirectiveRegistration, ModuleContext, ModuleRateLimiter,
   OutputModule, SelectorParse, TemplateRequest,
 } from '../engine/Modules';
 import { zlibCompress } from '../Zlib';
@@ -184,8 +185,30 @@ function buildFrame(payload: Uint8Array, settings: ForwardSettings): Uint8Array 
   return framed;
 }
 
+interface TargetDial {
+  readonly addresses: readonly string[];
+  readonly port: PortNumber;
+  readonly startedAtMs: number;
+  readonly opening: StreamOpening;
+  attempted: number;
+  lastError: Errno;
+}
+
+interface TargetSend {
+  retried: boolean;
+  resendsPrevious: boolean;
+}
+
+interface HeldEntry {
+  readonly index: number;
+  readonly attempt: number;
+  readonly target: ForwardTarget;
+}
+
 class ForwardTarget {
   connection: StreamConnection | null = null;
+  dial: TargetDial | null = null;
+  send: TargetSend | null = null;
   connected = false;
   addresses: string[] = [];
   socket = 0;
@@ -205,6 +228,7 @@ class OmfwdWorker implements TransactionalActionWorker {
   private actualTarget = 0;
   private transmissions = 0;
   private pendingPause = 0;
+  private held: HeldEntry | null = null;
   private readonly workerId: number;
 
   constructor(private readonly settings: ForwardSettings, private readonly context: ModuleContext, private readonly sent: { bytes: number }) {
@@ -259,6 +283,8 @@ class OmfwdWorker implements TransactionalActionWorker {
   private destroyTarget(target: ForwardTarget, rebind: boolean): void {
     target.connection?.close();
     target.connection = null;
+    target.dial?.opening.abandon();
+    target.dial = null;
     target.addresses = [];
     target.socket = 0;
     target.resumeAtSeconds = rebind ? 0 : this.nowSeconds() + this.settings.poolResumeInterval;
@@ -298,24 +324,22 @@ class OmfwdWorker implements TransactionalActionWorker {
     return 'suspended';
   }
 
-  private connectTcp(target: ForwardTarget): boolean {
-    if (target.connection !== null) return true;
-    const settings = this.settings;
-    const network = this.context.host.network;
+  private startDial(target: ForwardTarget): TargetDial | null {
     const resolution = this.resolveHost(target.name);
     const port = this.servicePort(target, false);
     if ('error' in resolution || port === null) {
       const reason = 'error' in resolution ? resolution.error : 'Servname not supported for ai_socktype';
       this.context.runtime.error(`cannot resolve hostname '${target.name}': ${reason}`, RS_RET.IO_ERROR);
-      this.destroyTarget(target, false);
-      return false;
+      return null;
     }
-    const clock = this.context.host.clock;
-    const startedAt = clock.monotonicMs();
-    let lastError: Errno = 'ECONNREFUSED';
-    let connection: StreamConnection | null = null;
-    for (const address of resolution.addresses) {
-      const attempt = network.connectStream(address, port.value, {
+    const nowMs = (): number => this.context.host.clock.monotonicMs();
+    return { addresses: resolution.addresses, port, startedAtMs: nowMs(), opening: new StreamOpening(nowMs), attempted: 0, lastError: 'ECONNREFUSED' };
+  }
+
+  private advanceDial(target: ForwardTarget, dial: TargetDial): StreamConnection | null | 'wait' {
+    const settings = this.settings;
+    for (; dial.attempted < dial.addresses.length; dial.attempted++) {
+      const attempt = dial.opening.advance(() => this.context.host.network.connectStream(dial.addresses[dial.attempted], dial.port.value, {
         device: settings.device ?? undefined,
         networkNamespace: settings.networkNamespace ?? undefined,
         tls: settings.resolvedTls === null ? undefined : { ...settings.resolvedTls, connectHost: target.name },
@@ -323,31 +347,41 @@ class OmfwdWorker implements TransactionalActionWorker {
         keepAlive: settings.keepAlive.enabled
           ? { probes: settings.keepAlive.probes, timeSeconds: settings.keepAlive.timeSeconds, intervalSeconds: settings.keepAlive.intervalSeconds }
           : undefined,
-      });
-      if ('errno' in attempt) {
-        lastError = attempt.errno;
-        continue;
-      }
-      connection = attempt;
-      break;
+      }));
+      if (attempt === 'wait' || !('errno' in attempt)) return attempt;
+      dial.lastError = attempt.errno;
     }
+    return null;
+  }
+
+  private connectTcp(target: ForwardTarget): 'ok' | 'failed' | 'wait' {
+    if (target.connection !== null) return 'ok';
+    const dial = target.dial ?? this.startDial(target);
+    if (dial === null) {
+      this.destroyTarget(target, false);
+      return 'failed';
+    }
+    target.dial = dial;
+    const connection = this.advanceDial(target, dial);
+    if (connection === 'wait') return 'wait';
+    target.dial = null;
     if (connection === null) {
-      const elapsedMs = Math.max(0, clock.monotonicMs() - startedAt);
+      const elapsedMs = Math.max(0, this.context.host.clock.monotonicMs() - dial.startedAtMs);
       const seconds = Math.floor(elapsedMs / 1000);
       const hundredths = Math.floor((elapsedMs % 1000) / 10);
       this.context.runtime.error(
-        `cannot connect to ${target.name}:${target.port} (took ${seconds}.${String(hundredths).padStart(2, '0')} seconds)`, RS_RET.IO_ERROR, lastError,
+        `cannot connect to ${target.name}:${target.port} (took ${seconds}.${String(hundredths).padStart(2, '0')} seconds)`, RS_RET.IO_ERROR, dial.lastError,
       );
       this.destroyTarget(target, false);
-      return false;
+      return 'failed';
     }
     target.connection = connection;
     target.connects++;
     this.debug(`omfwd: [wrkr ${this.workerId}] TCPSendInitTarget established connection to ${target.name}:${target.port}`);
-    return true;
+    return 'ok';
   }
 
-  private resumeTarget(target: ForwardTarget): 'ok' | 'suspended' {
+  private resumeTarget(target: ForwardTarget): 'ok' | 'suspended' | 'wait' {
     if (target.connected) return 'ok';
     if (target.resumeAtSeconds > 0 && this.activeCount() > 0 && this.nowSeconds() < target.resumeAtSeconds) return 'suspended';
     const settings = this.settings;
@@ -372,19 +406,22 @@ class OmfwdWorker implements TransactionalActionWorker {
       target.connected = true;
       return 'ok';
     }
-    if (!this.connectTcp(target)) return 'suspended';
+    const opened = this.connectTcp(target);
+    if (opened !== 'ok') return opened === 'wait' ? 'wait' : 'suspended';
     target.connected = true;
     return 'ok';
   }
 
-  private poolResume(): 'ok' | 'suspended' {
+  private poolResume(): 'ok' | 'suspended' | 'wait' {
     let anyOk = false;
     for (const target of this.targets) {
       if (target.connected) {
         if (this.checkConnection(target) === 'ok') anyOk = true;
-      } else if (this.resumeTarget(target) === 'ok') {
-        anyOk = true;
+        continue;
       }
+      const resumed = this.resumeTarget(target);
+      if (resumed === 'wait') return 'wait';
+      if (resumed === 'ok') anyOk = true;
     }
     return anyOk ? 'ok' : 'suspended';
   }
@@ -471,28 +508,35 @@ class OmfwdWorker implements TransactionalActionWorker {
     return 'ok';
   }
 
-  private sendTcp(target: ForwardTarget, payload: Uint8Array): 'ok' | 'suspended' | 'failed' {
-    const frame = buildFrame(payload, this.settings);
-    let retried = false;
+  private sendTcp(target: ForwardTarget, payload: Uint8Array): 'ok' | 'suspended' | 'failed' | 'wait' {
+    const send = target.send ?? { retried: false, resendsPrevious: false };
+    target.send = send;
+    const outcome = this.advanceSend(target, send, buildFrame(payload, this.settings));
+    if (outcome !== 'wait') target.send = null;
+    return outcome;
+  }
+
+  private advanceSend(target: ForwardTarget, send: TargetSend, frame: Uint8Array): 'ok' | 'suspended' | 'failed' | 'wait' {
     for (;;) {
-      if (!this.connectTcp(target)) return 'failed';
+      const opened = this.connectTcp(target);
+      if (opened !== 'ok') return opened;
+      if (send.resendsPrevious && target.previousFrame !== null) {
+        send.resendsPrevious = false;
+        if (this.writeFrame(target, target.previousFrame) !== 'ok') return 'failed';
+      }
       const outcome = this.writeFrame(target, frame);
       if (outcome === 'ok') {
         if (this.settings.resendLastOnReconnect) target.previousFrame = frame.slice();
         return 'ok';
       }
-      if (retried) return outcome;
-      retried = true;
+      if (send.retried) return outcome;
+      send.retried = true;
+      send.resendsPrevious = true;
       this.destroyTarget(target, false);
-      if (target.previousFrame !== null) {
-        if (!this.connectTcp(target)) return 'failed';
-        const resent = this.writeFrame(target, target.previousFrame);
-        if (resent !== 'ok') return 'failed';
-      }
     }
   }
 
-  private processMessage(target: ForwardTarget, text: string): 'ok' | 'suspended' {
+  private processMessage(target: ForwardTarget, text: string): 'ok' | 'suspended' | 'wait' {
     const settings = this.settings;
     const maxLine = this.context.settings.parser.maxLine;
     let payload = encodeText(text);
@@ -511,6 +555,7 @@ class OmfwdWorker implements TransactionalActionWorker {
       outcome = this.sendUdp(payload);
     } else {
       const sent = this.sendTcp(target, payload);
+      if (sent === 'wait') return 'wait';
       if (sent === 'ok') {
         outcome = 'ok';
       } else {
@@ -523,8 +568,9 @@ class OmfwdWorker implements TransactionalActionWorker {
     return outcome;
   }
 
-  beginTransaction(): ActionOutcome {
-    if (this.poolResume() === 'ok') return 'ok';
+  beginTransaction(): ActionProgress {
+    const resumed = this.poolResume();
+    if (resumed !== 'suspended') return resumed;
     this.context.runtime.log(
       LOG_WARNING, RS_RET.SUSPENDED,
       `omfwd: [wrkr ${this.workerId}/${this.threadIdentifier}] no working target servers in pool available, suspending action (state: beginTx)`,
@@ -532,26 +578,45 @@ class OmfwdWorker implements TransactionalActionWorker {
     return 'suspended';
   }
 
-  commitTransaction(batch: readonly ActionArguments[]): ActionOutcome {
-    const settings = this.settings;
-    let outcome: ActionOutcome = 'ok';
-    if (settings.rebindInterval > 0 && this.transmissions++ >= settings.rebindInterval) {
+  private rebindIfDue(): void {
+    const { rebindInterval } = this.settings;
+    if (rebindInterval <= 0 || this.targets.some((target) => target.dial !== null)) return;
+    if (this.transmissions++ >= rebindInterval) {
       this.transmissions = 0;
       for (const target of this.targets) this.destroyTarget(target, true);
       this.context.runtime.log(LOG_WARNING, RS_RET.PARAM_ERROR, 'omfwd: dropped connections due to configured rebind interval');
     }
-    if (this.poolResume() === 'suspended') {
-      outcome = 'suspended';
-    } else {
+  }
+
+  commitTransaction(batch: readonly ActionArguments[]): ActionProgress {
+    const settings = this.settings;
+    const held = this.held;
+    this.held = null;
+    let outcome: ActionOutcome = 'ok';
+    if (held === null) {
+      this.rebindIfDue();
+      const resumed = this.poolResume();
+      if (resumed === 'wait') return 'wait';
+      if (resumed === 'suspended') outcome = 'suspended';
+    }
+    if (outcome === 'ok') {
       this.countActiveTargets();
       const source = `${settings.protocol}:[${settings.targets[0]}]:${settings.ports[0]}`;
-      for (const entry of batch) {
-        if (settings.rateLimiter !== null && !settings.rateLimiter.admit(source)) continue;
-        const text = entry.strings[0] ?? '';
+      for (let index = held?.index ?? 0; index < batch.length; index++) {
+        const continued = held !== null && held.index === index ? held : null;
+        if (continued === null && settings.rateLimiter !== null && !settings.rateLimiter.admit(source)) continue;
+        const text = batch[index].strings[0] ?? '';
         let delivered = false;
-        for (let attempt = 0; !delivered && attempt < this.targets.length; attempt++) {
-          const target = this.targets[this.actualTarget++ % this.targets.length];
-          if (target.connected && this.processMessage(target, text) === 'ok') delivered = true;
+        for (let attempt = continued?.attempt ?? 0; !delivered && attempt < this.targets.length; attempt++) {
+          const resumes = continued !== null && continued.attempt === attempt;
+          const target = resumes ? continued.target : this.targets[this.actualTarget++ % this.targets.length];
+          if (!resumes && !target.connected) continue;
+          const sent = this.processMessage(target, text);
+          if (sent === 'wait') {
+            this.held = { index, attempt, target };
+            return 'wait';
+          }
+          if (sent === 'ok') delivered = true;
         }
         if (!delivered) {
           this.context.runtime.log(
@@ -573,8 +638,9 @@ class OmfwdWorker implements TransactionalActionWorker {
     return outcome;
   }
 
-  tryResume(): ActionOutcome {
+  tryResume(): ActionProgress {
     const outcome = this.poolResume();
+    if (outcome === 'wait') return 'wait';
     const active = this.countActiveTargets();
     this.debug(`omfwd: [wrkr ${this.workerId}/${this.threadIdentifier}] tryResume was called by rsyslog core: active targets: ${active}, overall return state ${outcome === 'ok' ? 0 : RS_RET.SUSPENDED}`);
     return outcome;

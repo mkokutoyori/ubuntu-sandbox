@@ -111,6 +111,13 @@ export interface StreamConnection {
   onClose(handler: () => void): void;
 }
 
+export type StreamAttempt = StreamConnection | { readonly errno: Errno };
+
+export interface PendingStream {
+  poll(): StreamAttempt | null;
+  abandon(): void;
+}
+
 export type Resolution = { readonly addresses: string[] } | { readonly error: string };
 
 export interface SrvRecord {
@@ -174,7 +181,7 @@ export interface RsyslogNetwork {
   service(name: string, protocol: 'tcp' | 'udp'): number | null;
   resolveSrv(name: string): SrvRecord[] | { readonly error: string };
   sendDatagram(address: string, port: number, payload: Uint8Array, options?: DatagramOptions): Errno | null;
-  connectStream(address: string, port: number, options?: StreamOptions): StreamConnection | { readonly errno: Errno };
+  connectStream(address: string, port: number, options?: StreamOptions): StreamAttempt | PendingStream;
   listenDatagram(port: number, address: string | null, options: ListenOptions, onDatagram: (datagram: Datagram) => void): ListenOutcome;
   listenStream(port: number, address: string | null, options: ListenOptions, onAccept: (connection: StreamConnection) => void): ListenOutcome;
   streamListenerOwner?(port: number): { readonly pid: number; readonly comm: string | null } | null;
