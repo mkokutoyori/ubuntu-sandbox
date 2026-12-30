@@ -49,7 +49,7 @@ Du moins au plus risqué : dette garantie, dette ordinaire, préférence, ordina
 | Horizon | court, sous pression | long |
 | Coût de fonctionnement | conformité, communication | plus léger |
 
-Trois familles dans le non-coté : le **capital-risque** (*venture capital*), les **rachats** (*buyouts*), et les investissements privés dans une société cotée (*private investment in public equity*, PIPE). Nous y reviendrons au chapitre 80.
+Trois familles dans le non-coté : le **capital-risque** (*venture capital*), les **rachats** (*buyouts*), et les investissements privés dans une société cotée (*private investment in public equity*, PIPE). Nous y reviendrons au chapitre 81.
 
 ### Acheter étranger
 

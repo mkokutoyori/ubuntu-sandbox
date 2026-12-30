@@ -138,6 +138,15 @@ const figures = {
     ],
     marks: [],
   }),
+  'profits-options': curves({
+    width: 620, height: 260, x: [15, 35], y: [-5, 9], xLabel: 'cours à l’échéance', yLabel: 'profit',
+    lines: [
+      { points: line(15, 34.5, 1, () => 0), color: INK.grey, dashed: true },
+      { points: line(15, 34.5, 78, (stock) => Math.max(0, stock - 25) - 1.5), color: INK.blue, label: { x: 29.6, y: 6.2, text: 'achat de call' } },
+      { points: line(15, 34.5, 78, (stock) => Math.max(0, 25 - stock) - 2), color: INK.orange, label: { x: 17.6, y: 7.4, text: 'achat de put' } },
+    ],
+    marks: [{ x: 25, label: 'prix d’exercice' }],
+  }),
 };
 
 for (const [name, svg] of Object.entries(figures)) writeFileSync(join(here, `${name}.svg`), svg);

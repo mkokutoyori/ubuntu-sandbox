@@ -1,0 +1,83 @@
+# L1
+Quelle caractéristique est commune à la plupart des placements alternatifs ?
++ Une faible liquidité | On ne peut pas en sortir vite sans décote.
+- Des frais plus bas que ceux d'un fonds indiciel | Ils sont en général bien plus élevés.
+- Des prix de marché publiés chaque jour | Beaucoup sont estimés, quelques fois par an.
+
+# L1
+Un fonds de capital privé prend 2 % de frais de gestion. Sur quelle base sont-ils calculés au début de sa vie ?
++ Le capital engagé | On paie même sur l'argent qui n'a pas encore été appelé.
+- La valeur de marché quotidienne | Un tel fonds n'en a pas.
+- Les gains réalisés | C'est la base de la commission de performance.
+
+# L1
+Un fonds gagne 20 sur 100. Seuil souple de 8 %, 20 % de performance, rattrapage complet. Combien reçoit le gérant ?
++ 4,0 | Le rattrapage lui donne 20 % de tout le gain.
+- 2,4 | C'est le résultat avec un seuil dur.
+- 1,6 | On a pris 20 % du seuil.
+
+# L2
+Deux fonds affichent un MOIC de 1,8. Le premier l'a atteint en 4 ans, le second en 9. Que dire ?
++ Le premier a l'IRR le plus élevé. | Le MOIC ignore le temps, l'IRR en tient compte.
+- Ils ont la même performance. | Il faut tenir compte de la durée.
+- Le second a l'IRR le plus élevé. | La même multiplication en plus de temps donne un taux plus faible.
+
+# L2
+Pourquoi le rendement d'un jeune fonds de capital privé est-il souvent négatif ?
++ Les frais courent avant que les premières ventes aient lieu. | C'est le début de la courbe en J.
+- Les entreprises achetées font toujours faillite d'abord. | Les bons fonds passent aussi par cette phase.
+- Il verse d'abord la commission de performance. | Elle ne vient qu'avec les gains.
+
+# L2
+Un hedge fund passe de 50 à 58 M€. Frais : 2 % de la valeur finale ; 20 % de performance, après frais de gestion et au-delà d'un seuil dur de 5 %. Quel est le rendement net ?
++ {{= (8-1.16-(8-1.16-2.5)*0.2)/50*100 ; 2}} % | Gestion 1,16 ; performance 20 % × (8 − 1,16 − 2,5) = 0,87.
+- {{= (8-1.16-(8-1.16)*0.2)/50*100 ; 2}} % | On a oublié le seuil.
+- {{= (8-1.16-1.6)/50*100 ; 2}} % | On a oublié le seuil et calculé la performance avant les frais de gestion.
+
+# L3
+À quelle étape une entreprise en capital-risque a-t-elle un produit en test et presque pas de ventes ?
++ L'amorçage (*seed*) | Elle finance le développement et l'étude du marché.
+- L'expansion (*later stage*) | Les ventes y croissent déjà vite.
+- La mezzanine | Elle précède une entrée en bourse.
+
+# L3
+Un fonds achète à 35 % de leur valeur les obligations d'une entreprise en faillite, pour participer à sa réorganisation. Quelle est sa stratégie ?
++ La dette en détresse | Il espère que la restructuration vaudra plus que le prix payé.
+- Le prêt direct | Il prête à des entreprises en activité, sans intermédiaire.
+- L'unitranche | C'est un prêt unique qui mélange dette senior et junior.
+
+# L4
+Quelle stratégie immobilière tire l'essentiel de son rendement des loyers ?
++ *Core* | Des immeubles bien placés, déjà loués.
+- *Opportunistic* | Elle vise surtout une forte plus-value à la revente.
+- *Value-add* | Elle combine loyers et valorisation après travaux.
+
+# L4
+L'État paie une entreprise privée tant que l'hôpital qu'elle a construit reste ouvert et entretenu, quel que soit le nombre de patients. De quel paiement s'agit-il ?
++ Un paiement de disponibilité | Le risque de fréquentation reste à l'État.
+- Un paiement à l'usage | Il dépendrait du nombre de patients.
+- Un *carried interest* | C'est la part du gérant dans les gains d'un fonds.
+
+# L5
+Un contrat à terme sur le cuivre est acheté 8 800 alors que le comptant vaut 9 000. À l'échéance, le comptant n'a pas bougé. Quel est le résultat ?
++ Un gain de 200, dû au déport | Le contrat converge vers le comptant : *roll yield* positif.
+- Une perte de 200, due au report | Le marché n'est pas en *contango*.
+- Zéro, puisque le cuivre n'a pas bougé | Le prix à terme, lui, a rejoint le comptant.
+
+# L6
+Un hedge fund demande 90 jours de préavis et limite les retraits à 15 % du fonds par trimestre. Comment s'appelle cette limite ?
++ Un *gate* | Il plafonne les sorties pour éviter des ventes forcées.
+- Un *lockup* | Il interdit toute sortie pendant une période initiale.
+- Un *clawback* | Il oblige le gérant à rendre une prime trop perçue.
+
+# L6
+Une analyse montre que le rendement d'un hedge fund s'explique à 95 % par celui d'un indice d'actions. Que conclure ?
++ L'investisseur paie surtout du bêta, disponible à bas prix. | La part de talent est faible.
+- Le gérant a produit un alpha important. | L'alpha est ce qui reste une fois le marché retiré.
+- Le fonds diversifie très bien un portefeuille d'actions. | Il en suit presque les mouvements.
+
+# L7
+Quel jeton cherche à garder une valeur constante face à une monnaie officielle ?
++ Un *stablecoin* | Il s'adosse à une réserve, dont la qualité est le risque principal.
+- Un NFT | Il représente un objet unique, sans prix stable.
+- Un jeton de gouvernance | Il donne un vote, son prix flotte.

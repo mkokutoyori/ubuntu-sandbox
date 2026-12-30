@@ -1,0 +1,17 @@
+# L4
+Un immeuble perçoit 900 000 euros de loyers et supporte 300 000 euros de charges d'exploitation et 200 000 euros d'intérêts. Le taux de capitalisation est de 5 %. Que vaut-il ?
++ 12 M€ | (900 000 − 300 000) ÷ 5 % : les intérêts n'entrent pas dans le NOI.
+- 8 M€ | On a retiré les intérêts.
+- 18 M€ | On a oublié les charges.
+
+# L4
+Quel investissement en infrastructure présente le plus de risque ?
++ La construction d'une nouvelle autoroute à péage | C'est un projet *greenfield*, exposé au chantier et au trafic.
+- Un réseau d'eau en service depuis vingt ans | C'est un actif en régime, aux revenus connus.
+- L'agrandissement d'un aéroport rentable | C'est un projet *brownfield*, au risque intermédiaire.
+
+# L4
+Quel est l'avantage principal d'un REIT sur la propriété directe d'un immeuble ?
++ La liquidité et la divisibilité | On en achète ou vend une petite part en bourse, à tout moment.
+- Une corrélation nulle avec les actions | Coté, il suit davantage le marché des actions qu'un immeuble détenu en direct.
+- Un contrôle total sur la gestion | C'est l'avantage du propriétaire direct.
