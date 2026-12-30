@@ -10,10 +10,15 @@
  * frames in one cascade. The entry already ages (`arp timeout`, 4 hours by
  * default), and even the address of a permanent entry was asked for again.
  *
- * Discriminated against 67019a8a9: 4 cases of 7 fall there (the two counts, the
- * permanent entry, the entry that expired). Pass either way: the ping that
- * crosses (witness of the lab), the address that nobody holds and the VLAN that
- * loses its last port (non-regression of the unreachable).
+ * The switch also learns the address of every ARP it sees, in any VLAN, so an
+ * entry is only read for the VLAN it was learned on: a host of VLAN 10 that
+ * claimed an address of VLAN 20 already took what the switch itself sent there.
+ *
+ * Discriminated against 67019a8a9: 5 cases of 9 fall there (the two counts, the
+ * permanent entry, the entry that expired, the claim read by the switch). Pass
+ * either way: the ping that crosses (witness of the lab), the address that
+ * nobody holds, the VLAN that loses its last port, and the claim that does not
+ * divert what is routed (non-regression of a table that was never read).
  */
 import { describe, it, expect, beforeEach } from 'vitest';
 import { CiscoSwitch } from '@/network/devices/CiscoSwitch';
@@ -21,7 +26,7 @@ import { HuaweiSwitch } from '@/network/devices/HuaweiSwitch';
 import type { Switch } from '@/network/devices/Switch';
 import { LinuxPC } from '@/network/devices/LinuxPC';
 import { Cable } from '@/network/hardware/Cable';
-import { ETHERTYPE_ARP, type ARPPacket, type EthernetFrame } from '@/network/core/types';
+import { ETHERTYPE_ARP, IPAddress, MACAddress, type ARPPacket, type EthernetFrame } from '@/network/core/types';
 import { VirtualTimeScheduler, __setDefaultScheduler } from '@/events/Scheduler';
 import { pingOnSimulatedClock } from '../../support/fastPing';
 
@@ -79,6 +84,15 @@ function requestsReceivedBy(host: LinuxPC, target: string): () => number {
   return () => count;
 }
 
+function claimFromInside({ sw, inside }: Lab, address: string): void {
+  const senderMAC = inside.getPorts()[0].getMAC();
+  const claim: ARPPacket = {
+    type: 'arp', operation: 'request', senderMAC, senderIP: new IPAddress(address),
+    targetMAC: MACAddress.broadcast(), targetIP: new IPAddress(address),
+  };
+  sw.getPort('FastEthernet0/1')!.receiveFrame({ srcMAC: senderMAC, dstMAC: MACAddress.broadcast(), etherType: ETHERTYPE_ARP, payload: claim });
+}
+
 describe('a routed packet reads the ARP table of the switch', () => {
   it('witness: the ping crosses the switch', async () => {
     const { inside } = await catalyst();
@@ -109,6 +123,18 @@ describe('a routed packet reads the ARP table of the switch', () => {
     const requests = requestsReceivedBy(server, '10.0.20.2');
     expect(await pingOnSimulatedClock(inside, 'ping -c 3 10.0.20.2')).toContain(' 0% packet loss');
     expect(requests()).toBe(1);
+  });
+
+  it('an address claimed in another VLAN does not divert what is routed', async () => {
+    const lab = await catalyst();
+    claimFromInside(lab, '10.0.20.2');
+    expect(await pingOnSimulatedClock(lab.inside, 'ping -c 2 10.0.20.2')).toContain(' 0% packet loss');
+  });
+
+  it('nor what the switch itself sends', async () => {
+    const lab = await catalyst();
+    claimFromInside(lab, '10.0.20.2');
+    expect(await clock.advanceUntilSettled(lab.sw.executeCommand('ping 10.0.20.2'))).toMatch(/Success rate is (?:80|100) percent/);
   });
 
   it('an address nobody holds is still answered by an unreachable', async () => {
