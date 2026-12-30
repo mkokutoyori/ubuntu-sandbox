@@ -1,0 +1,13 @@
+# C12
+When should a bank assess the financial crime risk of a new product?
++ Before launch, with controls ready on day one | C'est le sens de la recommandation 15.
+- After six months, once enough data have been collected | Trop tard : le risque court dès le premier client.
+- Only if a regulator asks for the assessment in writing | L'obligation existe sans demande.
+- During the first audit cycle that follows the launch | L'audit vérifie, il ne remplace pas l'évaluation préalable.
+
+# C12
+A bank outsources alert review to a vendor, which misses a major scheme. Who answers to the regulator?
++ The bank, because it retains responsibility | L'activité est confiée, pas l'obligation.
+- The vendor, because the contract transfers all liability | Un contrat ne déplace pas l'obligation légale.
+- Nobody, because the bank acted in good faith | La bonne foi atténue, elle n'efface pas.
+- The vendor's software supplier, as the root cause | La chaîne technique ne change pas le responsable.

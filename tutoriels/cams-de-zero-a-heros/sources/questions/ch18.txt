@@ -1,0 +1,13 @@
+# B3
+Why did the European Union place its main AML rules in a regulation instead of another directive?
++ A regulation applies directly and reduces national differences. | Aucune transposition : le même texte partout.
+- A regulation is optional, so member states accept it more easily. | Il est au contraire obligatoire dans tous ses éléments.
+- A directive cannot impose any duty on banks, even indirectly. | Transposée, elle en impose bel et bien.
+- A regulation applies only to institutions supervised by the central bank. | Il vise l'ensemble des assujettis.
+
+# B3
+Under Regulation (EU) 2024/1624, a natural person holds exactly 25% of a company's shares. From July 2027, this person:
++ is a beneficial owner through ownership interest. | Le seuil devient « 25 % ou plus ».
+- is never a beneficial owner, because the test is more than 25 percent. | C'était l'ancienne formule des directives.
+- is a beneficial owner only if the company is listed on an exchange. | La cotation tend plutôt à alléger les obligations.
+- must sell part of the holding before the regulation applies. | Aucune obligation de vendre.

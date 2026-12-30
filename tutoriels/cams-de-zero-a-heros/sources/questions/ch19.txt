@@ -1,0 +1,13 @@
+# B4
+A US bank wants to share information about a suspected fraud ring with another US bank. Which provision offers a safe harbor for this voluntary exchange?
++ Section 314(b) of the USA PATRIOT Act | Échange volontaire entre institutions, avec protection si les conditions sont remplies.
+- Section 314(a) of the USA PATRIOT Act | C'est la demande obligatoire venue des autorités.
+- Section 311 of the USA PATRIOT Act | Elle organise les mesures spéciales.
+- The Foreign Corrupt Practices Act | Elle vise la corruption d'agents publics étrangers.
+
+# B4
+A US bank customer makes two cash deposits of USD 6,000 at different branches on the same business day. What applies?
++ One CTR, because same-day cash transactions are aggregated | Total : 12 000 dollars, au-dessus de 10 000.
+- No report, because each deposit is below the threshold | Les opérations du même jour se cumulent.
+- One SAR, because any two deposits are suspicious | Le CTR répond à un seuil ; le SAR, à un soupçon.
+- Two CTRs, one for each deposit made by the customer | On déclare le total, pas chaque morceau.

@@ -1,0 +1,13 @@
+# A6
+A correspondent bank discovers that three small foreign banks have been sending payments through its respondent's account without having been disclosed. What is this called?
++ Nested correspondent banking | Des banques en aval utilisent l'accès de la cliente, à l'insu de la correspondante.
+- A payable-through account opened for retail customers | Là, ce sont les clients de la banque cliente qui utilisent directement le compte.
+- A concentration account used for internal settlement | C'est un compte interne de regroupement.
+- Reliance on third parties for customer due diligence | Il s'agit de déléguer la vigilance, pas de partager un accès.
+
+# A6
+Which TWO steps does FATF Recommendation 13 require before a cross-border correspondent relationship starts? (Choose two.)
++ Senior management approval | L'accord de la direction est explicitement demandé.
++ An assessment of the respondent's AML/CFT controls | La qualité des contrôles de la cliente est au cœur de la décision.
+- Full due diligence on every customer of the respondent | Le GAFI a précisé que ce n'est pas exigé de façon générale.
+- A guarantee from the respondent's central bank covering losses | Aucune garantie de ce type n'est prévue.

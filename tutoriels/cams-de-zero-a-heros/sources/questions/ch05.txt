@@ -1,0 +1,13 @@
+# A3
+Six workers' salaries are paid into six accounts that share one phone number. Each payday, one man withdraws all the money. None of the accounts shows rent or groceries. What do these facts suggest most strongly?
++ Human trafficking for forced labor | Contrôle des comptes par un tiers et absence de vie courante : l'empreinte de l'exploitation.
+- A payroll system that has been configured to save on banking fees | Une économie de frais n'explique pas les retraits complets par un seul homme.
+- Trade-based laundering through over-invoiced imports | Aucun échange de marchandises.
+- A romance scam in which each worker is a separate victim | Une victime de fraude sentimentale envoie elle-même l'argent, à un inconnu.
+
+# A3
+How does the UK Bribery Act differ from the US Foreign Corrupt Practices Act?
++ It also covers bribery between private parties. | Le FCPA vise la corruption d'agents publics étrangers.
+- It applies only to bribes paid in cash inside the United Kingdom. | Sa portée est au contraire largement extraterritoriale.
+- It contains a broad exception for small facilitation payments. | Il n'en contient aucune ; c'est le FCPA qui a une exception étroite.
+- It was adopted before the American act and inspired its drafting. | Le FCPA date de 1977, le Bribery Act de 2010.

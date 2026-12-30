@@ -1,0 +1,13 @@
+# C6
+A low-risk customer is due for review in three years. Today the bank learns that the company has a new majority shareholder based abroad. What should the bank do?
++ Review the customer now because of a trigger event | Un changement de propriétaire n'attend pas le calendrier.
+- Wait for the scheduled review, since the rating is low | La note repose sur des informations désormais fausses.
+- Close the account, because ownership may not change | Une société a le droit de changer d'actionnaires.
+- File a suspicion report automatically for any change | Le changement appelle une revue, pas un soupçon automatique.
+
+# C6
+Law enforcement asks a bank to keep a suspicious account open. Which response is best?
++ Request it in writing, assess the risk, and document the decision | La demande écrite protège la banque, qui reste maîtresse de sa décision.
+- Comply at once on the basis of the officer's phone call | Un appel ne laisse aucune trace opposable.
+- Refuse in every case, because the account must be closed | Aucune règle générale n'impose la fermeture.
+- Ask the customer whether he agrees to keep the account open | Ce serait le prévenir.

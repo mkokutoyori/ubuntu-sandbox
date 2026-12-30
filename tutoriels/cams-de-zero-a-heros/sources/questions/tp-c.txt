@@ -1,0 +1,139 @@
+# C1
+Which TWO are standard risk factors in a customer risk rating? (Choose two.)
++ Geography | Pays de résidence, d'activité, de contrepartie.
++ Products and services used | Ce que le client peut faire avec l'outil.
+- The customer's hairstyle | Aucun rapport avec le risque.
+- The branch's electricity bill | Un coût interne ne dit rien du client.
+
+# C1
+A model rates 99.8% of customers as low risk, including several foreign PEPs. What does this suggest?
++ The model needs review: it does not separate risks. | Des PPE étrangères notées faibles violent une règle de base.
+- The bank has an exceptionally honest group of customers. | Le modèle ne le démontre pas ; il ne distingue rien.
+- The compliance team can be reduced in size next year. | Conclure cela d'un modèle défaillant serait dangereux.
+- The foreign PEPs should be told about their favorable rating. | La note ne se communique pas ainsi, et elle est fausse.
+
+# C1
+What is residual risk?
++ The risk that remains after controls are applied | On le compare à l'appétit pour le risque.
+- The risk that exists before any control is applied | C'est le risque inhérent.
+- The risk that a customer transfers to an insurer | C'est un transfert de risque.
+- The risk that the bank has decided to ignore | Un risque accepté doit être connu et approuvé.
+
+# C2
+Which document should state that no account is opened without identification, and be approved by the board?
++ The AML policy | La politique fixe le principe.
+- A teller's checklist | C'est un outil de procédure.
+- The marketing plan | Il ne porte pas les règles de conformité.
+- An IT incident ticket | Il décrit une panne.
+
+# C2
+The AML officer resigns, and the post stays vacant for eight months. What is the main problem?
++ A core pillar of the program is missing. | Sans responsable désigné, le programme est défaillant.
+- The bank must stop all operations until a hire is made. | Un intérim désigné suffit, à condition d'exister vraiment.
+- The internal auditor must take the role permanently. | Il perdrait son indépendance.
+- Customers must be informed of the vacancy by letter. | Aucune règle de ce type.
+
+# C3
+What is the difference between identification and verification?
++ Identification collects data; verification checks them against reliable sources. | Déclarer, puis contrôler.
+- Identification is for individuals; verification is for companies. | Les deux gestes valent pour tous.
+- Identification is optional; verification is always mandatory. | On ne peut pas vérifier ce qu'on n'a pas recueilli.
+- Identification is done by the FIU; verification is done by the bank. | La banque fait les deux.
+
+# C3
+When is simplified due diligence NOT permitted?
++ When there is a suspicion of money laundering | Le soupçon l'emporte sur tout allègement.
+- When the product has a low monthly limit | C'est plutôt un argument en sa faveur.
+- When the customer is a domestic public authority | Souvent considérée à faible risque.
+- When the assessed risk has been documented as low | C'est la condition même de son emploi.
+
+# C3
+A bank relies on a regulated broker's identification of a customer, and the file turns out to be false. Who is responsible for the bank's compliance?
++ The bank | La recommandation 17 laisse la responsabilité finale à celui qui s'appuie sur le tiers.
+- The broker alone | Il répond de ses propres obligations, pas de celles de la banque.
+- The FATF | Il ne garantit aucun dossier.
+- The customer | Il répond de sa fraude, pas de la conformité de la banque.
+
+# C4
+A former finance minister says his fortune comes from "business". What is the best next step?
++ Obtain documents that support the source of wealth. | Une affirmation générale ne suffit pas.
+- Accept the answer, because questions could offend him. | La gêne n'est pas un critère.
+- Reject him, because no former minister may hold an account. | Aucune interdiction de ce genre.
+- Ask his relationship manager to vouch for him orally. | Le commercial n'est ni une preuve ni indépendant.
+
+# C4
+Who must approve a business relationship with a foreign PEP under FATF standards?
++ Senior management | L'accord de la direction est requis.
+- The customer's home-country embassy | Sans rôle dans la décision.
+- The bank's external auditor | Il perdrait son indépendance.
+- The national police | Aucun agrément policier n'est prévu.
+
+# C4
+An adverse media search returns an article about a man with the customer's name. What should the analyst do first?
++ Confirm whether it is the same person. | Homonymie d'abord, gravité ensuite.
+- File a suspicion report and attach the article. | On ne déclare pas un homonyme.
+- Close the account before the press learns of it. | Trop vite, et sans fondement.
+- Delete the article from the customer's file. | On conserve la trace, avec la conclusion.
+
+# C5
+Tom owns 50% of X and 20% of the customer directly. X owns 30% of the customer. What is Tom's total ownership of the customer?
++ 35% | 20 % en direct, plus la moitié de 30 %, soit 15 %.
+- 50% | On ne peut pas ajouter 20 et 30 sans tenir compte de sa part dans X.
+- 20% | Il manque la part indirecte.
+- 100% | Aucun calcul n'y mène.
+
+# C5
+No natural person holds 25% of a customer, and a careful search finds nobody who controls it by other means. Whom does the bank record?
++ The senior managing official | Dernier recours, après une recherche documentée.
+- The largest corporate shareholder | Une personne morale n'est pas bénéficiaire effectif.
+- Nobody, and the field is left empty | La relation exige toujours une personne.
+- The lawyer who created the company | Sans propriété ni contrôle, il n'est pas concerné.
+
+# C6
+A dormant account suddenly receives ten incoming transfers and is emptied the same day. What is the best response?
++ Review the activity and verify who is operating the account. | Réactivation brutale : compte de mule ou usurpation possible.
+- Ignore it, because the account holder was verified years ago. | L'identité de celui qui agit aujourd'hui est la question.
+- Send the holder a letter describing the suspicion in detail. | C'est prévenir le client, ou l'usurpateur.
+- Lower the risk rating to reflect the renewed activity. | C'est l'inverse qui se justifie.
+
+# C7
+Why do banks require employees in sensitive posts to take uninterrupted leave?
++ Schemes often surface when their author is away. | Une fraude demande une présence constante.
+- Rested employees open a larger number of accounts. | Ce n'est pas la raison du contrôle.
+- The FATF sets a minimum of two weeks for all staff. | Le GAFI ne fixe pas de durée de congés.
+- Absence allows managers to delete old alerts quietly. | Ce serait une faute.
+
+# C8
+A customer abandons a transfer as soon as the teller asks for the purpose. Nothing was executed. Can this be reported?
++ Yes, attempted transactions can be reported. | La recommandation 20 couvre les tentatives.
+- No, a report requires a completed transaction. | C'est faux dans les normes du GAFI.
+- No, a report requires a loss suffered by the bank. | Aucune perte n'est nécessaire.
+- Yes, but only with the written consent of the customer. | Ce serait le prévenir.
+
+# C8
+What does "defensive filing" mean, and why is it a problem?
++ Reporting without real suspicion, which buries useful reports in noise | La CRF y perd du temps, et le signal utile disparaît.
+- Reporting with a lawyer present, which delays the investigation | Ce n'est pas le sens de l'expression.
+- Refusing to report, which exposes the bank to criminal charges | C'est l'inverse.
+- Reporting only military customers, which is discriminatory | Rien à voir avec la défense nationale.
+
+# C9
+Which TWO elements belong in a SAR narrative? (Choose two.)
++ A clear statement of why the activity is suspicious | C'est le cœur de la déclaration.
++ Dates, amounts, and account numbers | Des faits exacts et exploitables.
+- The analyst's opinion of the customer's character | Un jugement moral n'aide personne.
+- A legal conclusion that the customer is guilty | C'est au tribunal de le dire.
+
+# C10
+A foreign prosecutor writes directly to a bank asking for a customer's records. What should the bank generally do?
++ Refer the request to the formal legal assistance channel | Les demandes étrangères passent par les autorités du pays.
+- Send the records at once in the spirit of cooperation | Cela pourrait violer le secret et la loi locale.
+- Forward the letter to the customer and ask for permission | Ce serait l'alerter.
+- Throw the letter away, because foreign law never matters | On répond par la bonne voie.
+
+# C11
+For the third year in a row, audit reports the same weakness. What does this suggest most strongly?
++ Management is not correcting known problems. | La répétition accuse la direction plus que le contrôle.
+- The auditors lack imagination and should be replaced. | Le constat reste vrai, donc utile.
+- The weakness is minor, since nothing has happened yet. | L'absence d'incident connu ne prouve rien.
+- The finding can now be treated as an accepted practice. | L'habitude ne vaut pas acceptation du risque.
