@@ -1,12 +1,14 @@
 import { GrammarCompleter, scanWords, type GrammarCompletion, type GrammarContext } from '@/terminal/completion';
 import { SqlCompletionEngine } from '@/terminal/completion/sql/engine';
 import type { CompletionItem, SqlMetadata } from '@/terminal/completion/sql/types';
+import { PUBLIC_OWNER } from '@/database/oracle/naming/SynonymResolution';
 import { SQLPLUS_COMMAND_TEMPLATES, SQLPLUS_SQL_TEMPLATES } from './SqlPlusGrammar';
 
 export interface SqlPlusCompletionSources {
   currentSchema(): string;
   schemas(): readonly string[];
   relations(schema: string): readonly string[];
+  synonyms(schema: string): readonly string[];
   tables(schema: string): readonly string[];
   views(schema: string): readonly string[];
   dictionaryViews(): readonly string[];
@@ -94,7 +96,8 @@ export class SqlPlusCompleter {
       table: (context) => this.relationNames(context.typing, (schema) => this.sources.tables(schema), false),
       view: (context) => this.relationNames(context.typing, (schema) => this.sources.views(schema), false),
       object: (context) => this.relationNames(context.typing, (schema) => this.sources.relations(schema), true),
-      synonym: (context) => this.relationNames(context.typing, (schema) => this.sources.relations(schema), false),
+      synonym: (context) => (context.words.some((word) => word.toUpperCase() === PUBLIC_OWNER)
+        ? [...this.sources.synonyms(PUBLIC_OWNER)] : this.relationNames(context.typing, (schema) => this.sources.synonyms(schema), false)),
       index: () => [],
       sequence: (context) => this.relationNames(context.typing, (schema) => this.sources.sequences(schema), false),
       user: () => this.sources.users(),
@@ -186,7 +189,7 @@ export class SqlPlusCompleter {
     }
     return unique([
       ...namesOf(this.sources.currentSchema()),
-      ...(withDictionary ? ['DUAL'] : []),
+      ...(withDictionary ? [...namesOf(PUBLIC_OWNER), 'DUAL'] : []),
       ...(typing === '' ? [] : this.sources.dictionaryViews()),
       ...(withDictionary && typing !== '' ? this.sources.schemas().map((schema) => `${schema}.`) : []),
     ]);

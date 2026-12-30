@@ -16,7 +16,7 @@ export interface SynonymResolutionOptions {
   publicFallback: boolean;
 }
 
-const PUBLIC_OWNER = 'PUBLIC';
+export const PUBLIC_OWNER = 'PUBLIC';
 const MAX_CHAIN = 16;
 
 export function followSynonyms(
