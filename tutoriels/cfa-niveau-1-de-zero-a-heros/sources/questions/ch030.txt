@@ -1,0 +1,23 @@
+# C4
+Le résultat net est de 50, l'amortissement de 12, le gain sur une cession de 4. Les créances baissent de 6, les stocks montent de 9, les fournisseurs baissent de 2. Quel est le flux d'exploitation ?
++ 53 | 50 + 12 − 4 + 6 − 9 − 2.
+- 61 | Le gain de cession doit être retiré, pas ajouté.
+- 41 | La baisse des créances libère de l'argent : elle s'ajoute.
+
+# C4
+Le coût des ventes est de 300. Les stocks baissent de 15, les dettes fournisseurs montent de 10. Combien a-t-on payé aux fournisseurs ?
++ 275 | 300 − 15 − 10.
+- 305 | Une baisse des stocks réduit les achats ; elle se retranche.
+- 295 | Une hausse des dettes fournisseurs signifie que l'on a payé moins.
+
+# C4
+Les immobilisations nettes passent de 400 à 460. L'amortissement est de 50. Une machine de valeur comptable 20 a été vendue. Combien d'achats ?
++ 130 | 460 − 400 + 50 + 20.
+- 110 | On a oublié la machine vendue.
+- 60 | C'est la seule variation nette, sans l'amortissement ni la vente.
+
+# C4
+Une entreprise qui suit les US GAAP verse des dividendes et des intérêts. Où les classe-t-elle ?
++ Dividendes en financement, intérêts en exploitation | La règle américaine ne laisse pas de choix.
+- Les deux en financement | C'est une possibilité des IFRS, pas des US GAAP.
+- Les deux en exploitation | Les dividendes versés rémunèrent les actionnaires : ils vont en financement.
