@@ -6,7 +6,7 @@ La question est moins naïve qu'il n'y paraît. Les mêmes 100 000 euros ne se g
 
 ### Penser à l'ensemble
 
-L'idée de départ est celle du chapitre 13 : on ne juge jamais un titre seul, mais son effet sur l'ensemble. On peut mesurer le bénéfice de la diversification avec un rapport simple, le **ratio de diversification** : le risque d'un portefeuille à parts égales, divisé par le risque moyen de ses titres. S'il est de 0,6, le mélange a supprimé 40 % du risque. Plus il est bas, mieux c'est.
+L'idée de départ est celle du chapitre 13 : on ne juge jamais un titre seul, mais son effet sur l'ensemble. Encore faut-il savoir si le mélange apporte vraiment quelque chose. Prenons dix actions, dont l'écart type est de 25 % en moyenne. On met la même somme dans chacune et l'on calcule l'écart type du portefeuille : 15 %. Le rapport des deux, 15 ÷ 25 = 0,6, est le **ratio de diversification**. Il signifie que le mélange a supprimé 40 % du risque. Si l'on avait trouvé 0,95, les dix actions se ressembleraient trop, et il faudrait chercher ailleurs.
 
 N'oublions pas la limite : pendant les crises, tout tend à baisser ensemble. La diversification réduit les pertes, elle ne les empêche pas.
 
@@ -57,13 +57,15 @@ Dans beaucoup de pays, les entreprises sont passées du premier au second. On co
 
 Avec 100 000 euros, Camille ne peut pas acheter elle-même cinq cents actions dans de bonnes conditions. Mais mille personnes comme elle le peuvent ensemble. C'est le principe du **fonds commun de placement** (*mutual fund*). Chacun reçoit des parts.
 
-Combien vaut une part ? On additionne ce que possède le fonds, on retire ses dettes, on divise par le nombre de parts. C'est la **valeur liquidative** (*net asset value*, NAV).
+Combien vaut une part ? Un fonds possède pour 52 millions de titres, doit 2 millions et compte 5 millions de parts. Chaque part vaut donc (52 − 2) ÷ 5 = **10 euros**. C'est la **valeur liquidative** (*net asset value*, NAV).
 
-Dans un fonds **ouvert** (*open-end*), on peut entrer ou sortir chaque jour à cette valeur. Le fonds crée ou supprime des parts. Il doit donc garder un peu d'argent disponible pour les départs.
+Camille voudra un jour revendre ses parts. À qui ? Deux réponses existent.
 
-Dans un fonds **fermé** (*closed-end*), le nombre de parts est fixe. Pour en acheter, il faut trouver un vendeur en Bourse. Le prix dépend de l'offre et de la demande : il peut être au-dessus ou **en dessous** de la valeur liquidative.
+Elle peut les rendre au fonds, qui lui verse 10 euros par part. Le fonds est **ouvert** (*open-end*) : il crée des parts quand quelqu'un entre et en supprime quand quelqu'un sort. Il doit donc garder un peu d'argent disponible pour les départs.
 
-Certains fonds prennent des **droits d'entrée** (*load*), d'autres non (*no-load*).
+Dans l'autre cas, le nombre de parts est fixe, et elle doit trouver un acheteur en Bourse. Le fonds est **fermé** (*closed-end*). Si peu de gens en veulent, elle vendra peut-être 9 euros une part qui en vaut 10. Le prix peut être au-dessus ou **en dessous** de la valeur liquidative. En contrepartie, le gérant n'est jamais obligé de vendre pour rembourser quelqu'un.
+
+Regardez enfin les frais. Avec un **droit d'entrée** (*load*) de 3 %, 1 000 euros versés n'en placent que 970. D'autres fonds n'en prennent pas (*no-load*).
 
 Il existe une forme plus récente, le **fonds négocié en Bourse** (*exchange-traded fund*, ETF). On l'achète comme une action, à tout moment de la journée. La plupart suivent un indice et coûtent peu cher. Pourquoi son prix reste-t-il proche de la valeur de ce qu'il contient ? Grâce à l'arbitrage. Si l'ETF devient trop cher, de gros intermédiaires achètent les titres qu'il contient, les échangent contre des parts neuves, et les revendent. Le prix redescend.
 

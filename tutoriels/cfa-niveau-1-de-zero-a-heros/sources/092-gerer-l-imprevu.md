@@ -40,15 +40,17 @@ Son intérêt principal est d'obliger à choisir. Si l'équipe 1 veut 2 millions
 
 ### Le cadre complet
 
-Nous pouvons maintenant ranger les étapes. Un dispositif complet, le **cadre de gestion des risques** (*risk management framework*), réunit sept éléments :
+Suivons maintenant un risque précis, l'aluminium, du conseil d'administration jusqu'à l'atelier. Nous rencontrerons les sept éléments d'un **cadre de gestion des risques** (*risk management framework*).
 
-1. la **gouvernance** : le conseil fixe la direction et la tolérance ;
-2. l'**identification et la mesure** : quels risques avons-nous, et de quelle taille ?
-3. l'**infrastructure** : les données, les programmes et les personnes nécessaires pour mesurer ;
-4. les **politiques et procédures** : les règles écrites de tous les jours ;
-5. la **surveillance et l'ajustement** : comparer le risque pris au risque voulu, et corriger ;
-6. la **communication** : informer vite, à tous les niveaux ;
-7. l'**analyse stratégique** : quels risques nous rapportent vraiment quelque chose ?
+1. Le conseil décide que Merisier ne doit pas perdre plus d'un million par an à cause des métaux. C'est la **gouvernance**.
+2. Une analyste calcule qu'une hausse de 20 % du métal coûterait 1,8 million. C'est l'**identification et la mesure**.
+3. Pour ce calcul, il lui faut les prix du jour, la liste des commandes et un programme. C'est l'**infrastructure**.
+4. Une règle écrite dit qui a le droit de signer un contrat de protection, et pour quel montant. Ce sont les **politiques et procédures**.
+5. Chaque mois, on compare la perte possible à la limite d'un million. On la dépasse, donc on signe un contrat de plus. C'est la **surveillance et l'ajustement**.
+6. Le directeur de l'atelier et le conseil reçoivent le résultat, y compris quand il est mauvais. C'est la **communication**.
+7. Une fois par an, on se demande si ce risque valait la peine d'être gardé. Merisier gagne sa vie avec ses vélos, pas avec l'aluminium. C'est l'**analyse stratégique**.
+
+S'il manque un seul de ces éléments, les autres servent peu. Un calcul excellent que personne ne lit ne protège pas l'entreprise.
 
 Passons au deuxième élément : quels risques peut-on rencontrer ?
 
@@ -92,12 +94,14 @@ Un seul choc a déclenché quatre risques. Additionner des risques mesurés sép
 
 Vous disposez déjà de plusieurs mesures. L'**écart type** mesure la dispersion des rendements d'un placement. Le **bêta** mesure la sensibilité d'une action au marché. La **duration** mesure la sensibilité d'une obligation aux taux.
 
-Pour les options, le chapitre 76 a montré que leur prix dépend de plusieurs choses à la fois. Chacune a sa mesure de sensibilité, désignée par une lettre grecque ou un nom qui y ressemble :
+Pour les options, le chapitre 76 a montré que leur prix dépend de plusieurs choses à la fois. Il faut donc plusieurs mesures. Prenons une option qui coûte 3 euros, et changeons une seule chose à la fois.
 
-- le **delta** : de combien le prix de l'option change-t-il quand l'actif sous-jacent bouge de 1 € ?
-- le **gamma** : de combien le delta lui-même change-t-il quand l'actif bouge ?
-- le **vega** : quel est l'effet d'un changement de volatilité ?
-- le **rho** : quel est l'effet d'un changement de taux d'intérêt ?
+- L'action monte de 1 euro, et l'option passe à 3,60. Le **delta** est de 0,60. Celui qui possède 100 options gagne donc 60 euros quand l'action monte de 1 euro.
+- L'action a monté, et le delta vaut maintenant 0,65 au lieu de 0,60. Il a changé de 0,05 : c'est le **gamma**. Plus il est grand, plus il faut recalculer souvent.
+- La volatilité augmente de 1 point, et l'option gagne 0,08 euro. C'est le **vega**.
+- Les taux montent de 1 point, et l'option gagne 0,10 euro. C'est le **rho**.
+
+Ces noms viennent de l'alphabet grec, sauf « vega ». Pour l'examen, il suffit de savoir quelle variation chacun mesure.
 
 Ces nombres ont un défaut : on ne peut pas les additionner. Un bêta de 1,2 et une duration de 7 ne font pas un total. Or le conseil pose une question simple : « combien pouvons-nous perdre ? ». Il fallait une mesure en euros.
 

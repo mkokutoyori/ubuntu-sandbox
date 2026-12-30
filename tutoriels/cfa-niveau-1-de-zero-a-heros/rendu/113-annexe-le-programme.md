@@ -1,8 +1,8 @@
 ## Annexe D : le programme, module par module
 
-Chaque question porte un code, comme *(O9)*. Le voici déchiffré, avec le titre anglais du ou des modules officiels de 2027 et le chapitre à relire. La numérotation est propre à ce livre.
+Chaque question du livre porte un code, comme *(O9)*. Il indique le sujet qu'elle vérifie. Quand vous vous trompez, cherchez ce code dans les tables qui suivent : vous y trouverez le chapitre à relire, et le titre anglais du ou des modules correspondants dans le programme officiel de 2027. Cette numérotation est propre à ce livre ; vous ne la verrez pas à l'examen.
 
-Servez-vous de ces tables comme d'une liste de tests : on coche **Vu** après la lecture, **Sûr** quand les questions passent deux fois de suite, à une semaine d'écart.
+Ces tables peuvent aussi vous servir de tableau de bord. Cochez **Vu** quand vous avez lu le chapitre. Cochez **Sûr** quand vous avez réussi ses questions deux fois, à une semaine d'écart. À la fin, les cases vides vous diront où revenir.
 
 ### Méthodes quantitatives
 
