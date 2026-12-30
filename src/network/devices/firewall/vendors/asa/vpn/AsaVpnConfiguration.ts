@@ -41,6 +41,7 @@ export interface AsaCryptoMapEntry extends AsaIpsecChoices {
   connectionType: AsaConnectionType;
   aggressiveGroup?: number | 'default';
   reverseRoute?: 'static' | 'dynamic';
+  dynamicMap?: string;
 }
 
 export interface AsaKeepalive { disabled: boolean; threshold: number | 'infinite'; retry: number }
@@ -117,6 +118,8 @@ const profileWords = (profile: AsaIpsecProfile): string[] => [
   ...(profile.responderOnly ? ['responder-only'] : []),
 ];
 
+const inOrder = (map: ReadonlyMap<number, AsaCryptoMapEntry> | undefined): readonly (readonly [number, AsaCryptoMapEntry])[] => [...map ?? []].sort(([left], [right]) => left - right);
+
 export class AsaVpnConfiguration {
   readonly ikev1Policies = new Map<number, AsaIkev1Policy>();
   readonly ikev2Policies = new Map<number, AsaIkev2Policy>();
@@ -126,6 +129,7 @@ export class AsaVpnConfiguration {
   readonly profiles = new Map<string, AsaIpsecProfile>();
   readonly limits: SecurityAssociationLimits = {};
   readonly maps = new Map<string, Map<number, AsaCryptoMapEntry>>();
+  readonly dynamicMaps = new Map<string, Map<number, AsaCryptoMapEntry>>();
   readonly applied = new Map<string, string>();
   readonly tunnelGroups = new Map<string, AsaTunnelGroup>(Object.entries(BUILT_IN_TUNNEL_GROUPS).map(([name, type]) => [name, { type }]));
   readonly groupPolicies = new Map<string, AsaGroupPolicy>([[DEFAULT_GROUP_POLICY, {}]]);
@@ -155,11 +159,11 @@ export class AsaVpnConfiguration {
   }
 
   cryptoAccessLists(): readonly string[] {
-    return [...new Set([...this.maps.values()].flatMap((map) => [...map.values()].flatMap(({ acl }) => acl ?? [])))];
+    return [...new Set([...this.maps.values(), ...this.dynamicMaps.values()].flatMap((map) => [...map.values()].flatMap(({ acl }) => acl ?? [])))];
   }
 
   entriesOf(map: string): readonly (readonly [number, AsaCryptoMapEntry])[] {
-    return [...this.maps.get(map) ?? []].sort(([left], [right]) => left - right);
+    return inOrder(this.maps.get(map));
   }
 
   profileInUse(name: string): boolean { return [...this.tunnels.values()].some(({ profile }) => profile === name); }
@@ -191,6 +195,7 @@ export class AsaVpnConfiguration {
         `crypto ipsec profile ${name}`, ...profileWords(profile).map((line) => ` ${line}`),
       ]),
       ...limitWords(this.limits).map((words) => `crypto ipsec security-association ${words}`),
+      ...[...this.dynamicMaps.keys()].flatMap((map) => this.dynamicMapLines(map)),
       ...[...this.maps.keys()].flatMap((map) => this.mapLines(map)),
       ...this.identityLines(),
       ...[...this.ikev2Policies].sort(([left], [right]) => left - right).flatMap(([index, policy]) => [
@@ -207,6 +212,10 @@ export class AsaVpnConfiguration {
     ];
   }
 
+  dynamicMapLines(map: string): string[] {
+    return inOrder(this.dynamicMaps.get(map)).flatMap(([sequence, entry]) => this.entryWords(entry).map((words) => `crypto dynamic-map ${map} ${sequence} ${words}`));
+  }
+
   mapLines(map: string): string[] {
     const applied = [...this.applied].filter(([, name]) => name === map).map(([nameif]) => `crypto map ${map} interface ${nameif}`);
     return [...this.entriesOf(map).flatMap(([sequence, entry]) => this.entryWords(entry).map((words) => `crypto map ${map} ${sequence} ${words}`)), ...applied];
@@ -214,6 +223,7 @@ export class AsaVpnConfiguration {
 
   private entryWords(entry: AsaCryptoMapEntry): string[] {
     const { aggressiveGroup } = entry;
+    if (entry.dynamicMap !== undefined) return [`ipsec-isakmp dynamic ${entry.dynamicMap}`];
     return [
       ...(entry.acl === undefined ? [] : [`match address ${entry.acl}`]),
       ...forwardSecrecyWords(entry),

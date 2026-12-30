@@ -21,6 +21,7 @@ export interface AsaVpnHost {
   responderOnly(only: boolean): string;
   globalLimits(text: string, present: boolean): string;
   cryptoMap(text: string, present: boolean): string;
+  dynamicMap(text: string, present: boolean): string;
   tunnelGroupLine(name: string, text: string | undefined, present: boolean): string;
   defaultGroupPolicy(name: string | undefined): string;
   preSharedKey(side: 'ikev1Key' | 'localKey' | 'remoteKey', key: string | undefined): string;
@@ -143,6 +144,8 @@ export function asaVpnFamily(host: () => AsaVpnHost): CommandSpec[] {
       () => host().responderOnly(true), () => host().responderOnly(false)),
     spec('ipsec-lifetime', ['crypto', 'ipsec', 'security-association', rest('lifetime', 'Security association lifetime', keywords([['lifetime', 'Security association lifetime']]))],
       'Set security association parameters', ['config'], (args) => host().globalLimits(args.lifetime ?? '', true), (args) => host().globalLimits(args.lifetime ?? '', false)),
+    spec('crypto-dynamic-map', ['crypto', 'dynamic-map', rest('map', 'Dynamic crypto map name, sequence and settings')], 'Configure a dynamic crypto map', ['config'],
+      (args) => host().dynamicMap(args.map ?? '', true), (args) => host().dynamicMap(args.map ?? '', false)),
     spec('crypto-map', ['crypto', 'map', rest('map', 'Crypto map name, sequence and settings')], 'Configure a crypto map', ['config'],
       (args) => host().cryptoMap(args.map ?? '', true), (args) => host().cryptoMap(args.map ?? '', false)),
 

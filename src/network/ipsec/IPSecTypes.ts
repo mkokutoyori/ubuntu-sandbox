@@ -164,7 +164,8 @@ export interface ISAKMPProfile {
   vrf?: string;
 }
 
-export interface DynamicCryptoMapEntry {
+export interface DynamicCryptoMapEntry extends Partial<Pick<CryptoMapEntry,
+  'versionTransformSets' | 'localIdentity' | 'liveness' | 'idleTimeSeconds' | 'sessionTimeSeconds' | 'peers'>> {
   seq: number;
   identityName?: string;
   transformSets: string[];
