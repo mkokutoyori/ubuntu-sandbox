@@ -4858,6 +4858,8 @@ export class Firewall extends Equipment {
       accepted, this.trafficLogger, this.now());
   }
 
+  protected answeredByPlatform(_packet: IPv4Packet): boolean { return false; }
+
   private deliverLocally(portName: string, packet: IPv4Packet): void {
     if (this.dosVerdict4(portName, packet) === 'block') return;
     deliverLocally({
@@ -4865,7 +4867,7 @@ export class Firewall extends Equipment {
       msOfDay: () => millisecondsSinceUtcMidnight(this.getSystemClockMs()),
       handleIke: (iface, p, d) => { this.ipsec.handleIkeUdp(iface, p, d as never); },
       observedBySdwan: (p) => this.reportsClosedPort(p) || this.answeredByRadius(p) || this.dnsClient.observe(p) || this.ddns.observe(p)
-        || this.traceroute.observe(p) || this.ping.observeReply(p)
+        || this.traceroute.observe(p) || this.answeredByPlatform(p) || this.ping.observeReply(p)
         || this.sdwan.observeReply(p) || this.linkMonitors.observeReply(p) || this.deliverToUdpSocket(p),
       answeredByDnsServer: (iface, p) => {
         if (p.protocol !== IP_PROTO_UDP) return false;

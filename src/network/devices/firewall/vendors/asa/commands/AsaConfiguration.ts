@@ -12,6 +12,7 @@ import type { AsaAccessCommands } from './AsaAccessCommands';
 import type { AsaNatCommands } from './AsaNatCommands';
 import type { AsaServicePolicyCommands } from './AsaServicePolicyCommands';
 import type { AsaFailoverCommands } from './AsaFailoverCommands';
+import type { AsaReachabilityCommands } from './AsaReachabilityCommands';
 import type { AsaSnmpCommands } from './AsaSnmpCommands';
 import type { AsaTimeCommands } from './AsaTimeCommands';
 import type { AsaAaaCommands } from './AsaAaaCommands';
@@ -37,6 +38,7 @@ export class AsaConfiguration implements AsaConfigurationHost {
     private readonly aaa: AsaAaaCommands,
     private readonly time: AsaTimeCommands,
     private readonly snmp: AsaSnmpCommands,
+    private readonly reachability: AsaReachabilityCommands,
     private readonly replay: (lines: readonly string[]) => void,
   ) {}
 
@@ -104,14 +106,16 @@ export class AsaConfiguration implements AsaConfigurationHost {
       ...this.translations.configurationLines(ASA_NAT_SECTIONS.autoAfter),
       ...policy.lists.bindingLines(),
       ...fw.dynamicRouting().routerLines(),
-      ...state.routeLines.map((route) => `route ${route.nameif} ${route.network} ${route.mask} ${route.gateway} ${route.metric}`),
+      ...state.routeLines.map((route) => `route ${route.nameif} ${route.network} ${route.mask} ${route.gateway} ${route.metric}${route.track === undefined ? '' : ` track ${route.track}`}`),
       ...fw.servicePolicies().timeouts.lines(),
       ...this.aaa.lines(),
       ...administration.late,
       ...this.aaa.accountingLines(),
       ...this.snmp.lines(),
       ...vpn.sysoptLines(),
+      ...this.reachability.slaLines(),
       ...vpn.cryptoLines(),
+      ...this.reachability.trackLines(),
       ...this.managementLines(),
       ...(state.managementAccess === null ? [] : [`management-access ${state.managementAccess}`]),
       ...fw.dhcpService().serverLines(),
@@ -232,7 +236,8 @@ export class AsaConfiguration implements AsaConfigurationHost {
     if (SERVICE_POLICY_SECTIONS.includes(section)) return this.servicePolicies.clearConfiguration(section, name);
     if (VPN_SECTIONS.includes(section)) return this.siteToSite.clearConfiguration(section, name);
     if (section === 'aaa-server') return this.aaa.clearConfiguration(name);
-    if (name !== undefined) return ASA_INVALID_INPUT;
+    if (section === 'sla' && name !== 'monitor') return name === undefined ? ASA_INCOMPLETE : ASA_INVALID_INPUT;
+    if (name !== undefined && section !== 'sla') return ASA_INVALID_INPUT;
     this.clearSection(section);
     return '';
   }
@@ -252,7 +257,7 @@ export class AsaConfiguration implements AsaConfigurationHost {
       if (NAMED_SECTIONS.includes(section)) this.access.clearConfiguration(section, undefined);
       else this.clearSection(section);
     }
-    for (const section of ['icmp', 'management-access', 'pager', 'terminal', 'snmp-server', 'banner', 'clock', 'ntp', 'dhcprelay', 'dhcpd', 'ssh', 'telnet', 'dns', 'logging', 'mtu', 'arp', 'aaa', 'username', 'passwd', 'privilege', 'same-security-traffic']) this.clearSection(section);
+    for (const section of ['track', 'sla', 'icmp', 'management-access', 'pager', 'terminal', 'snmp-server', 'banner', 'clock', 'ntp', 'dhcprelay', 'dhcpd', 'ssh', 'telnet', 'dns', 'logging', 'mtu', 'arp', 'aaa', 'username', 'passwd', 'privilege', 'same-security-traffic']) this.clearSection(section);
     this.aaa.clearConfiguration(undefined);
     this.clearInterfaces(replicated);
     this.clearSection('name');
@@ -273,6 +278,7 @@ export class AsaConfiguration implements AsaConfigurationHost {
     if (section === 'dns') { state.dnsGroups.clear(); state.dnsLookupInterfaces.clear(); this.fw.applyDnsConfiguration(); return; }
     if (section === 'logging') { this.logging.clearConfiguration(); return; }
     if (section === 'snmp-server') { this.snmp.clearConfiguration(); return; }
+    if (section === 'track' || section === 'sla') { this.reachability.clear(section); return; }
     if (section === 'icmp') { state.icmp.clear(); return; }
     if (section === 'management-access') { state.managementAccess = null; return; }
     if (section === 'pager') { state.pagerLines = ASA_DEFAULT_PAGE; return; }

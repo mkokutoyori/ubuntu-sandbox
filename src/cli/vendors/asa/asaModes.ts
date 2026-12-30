@@ -34,6 +34,8 @@ export const ASA_MODES: ModeHierarchy = Object.freeze({
   'config-aaa-server-group': { parent: 'config' },
   'config-aaa-server-host': { parent: 'config' },
   'config-username': { parent: 'config' },
+  'config-sla-monitor': { parent: 'config' },
+  'config-sla-monitor-echo': { parent: 'config' },
 });
 
 export const ASA_PROMPTS: PromptMap = Object.freeze({
@@ -69,6 +71,8 @@ export const ASA_PROMPTS: PromptMap = Object.freeze({
   'config-aaa-server-group': '{host}(config-aaa-server-group)#',
   'config-aaa-server-host': '{host}(config-aaa-server-host)#',
   'config-username': '{host}(config-username)#',
+  'config-sla-monitor': '{host}(config-sla-monitor)#',
+  'config-sla-monitor-echo': '{host}(config-sla-monitor-echo)#',
 });
 
 export const ASA_TOP_LEVEL = 'exec';

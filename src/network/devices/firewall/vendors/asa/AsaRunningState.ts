@@ -26,6 +26,7 @@ export interface AsaRouteLine {
   readonly mask: string;
   readonly gateway: string;
   readonly metric: number;
+  readonly track?: number;
 }
 
 export interface AsaDnsServerGroup {

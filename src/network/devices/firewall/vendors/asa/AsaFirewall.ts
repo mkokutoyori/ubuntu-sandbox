@@ -18,6 +18,7 @@ import { AsaVpnSessions } from './vpn/AsaVpnSessions';
 import { ASA_PROFILE } from './AsaProfile';
 import { matchesAsaPassword } from './commands/AsaAdministration';
 import type { ManagementDialect } from '../../mgmt/FirewallCliServer';
+import { AsaReachability } from './reachability/AsaReachability';
 import { AsaShell } from './AsaShell';
 import type { FirewallLogEvent, FirewallLogFacts } from '../../logging/SyslogCatalog';
 import { AsaLogging, SYSLOG_FACILITIES } from './logging/AsaLogging';
@@ -227,6 +228,8 @@ export class AsaFirewall extends Firewall {
   override proxyArpAnswers(address: string, iface: string): boolean { return this.failover().isActive() && super.proxyArpAnswers(address, iface); }
 
   override factorySerialOf(name: string): string { return asaVirtualSerial(name); }
+
+  private reachabilityService?: AsaReachability;
 
   every(milliseconds: number, run: () => void): () => void {
     const scheduler = this.getScheduler();
@@ -741,6 +744,24 @@ export class AsaFirewall extends Firewall {
       return nameif !== undefined && this.state.dnsLookupInterfaces.has(nameif);
     });
     this.getDnsClient().applySettings({ primary: reachable[0] ?? '', secondary: reachable[1] ?? '', domain: group?.domain ?? '' });
+  }
+
+  trackChanged(track: number, up: boolean): void {
+    for (const line of this.state.routeLines.filter((each) => each.track === track)) {
+      this.getVdom().routes.removeStatic(line.network, line.mask, line.gateway);
+      if (up) this.addRoute(line.nameif, line.network, line.mask, line.gateway, line.metric);
+    }
+    this.routing.refresh();
+  }
+
+  protected override answeredByPlatform(packet: IPv4Packet): boolean { return this.reachabilityService?.observe(packet) ?? false; }
+
+  reachability(): AsaReachability {
+    if (this.reachabilityService === undefined) {
+      this.reachabilityService = new AsaReachability(this);
+      this.reachabilityService.watch();
+    }
+    return this.reachabilityService;
   }
 
   addRoute(nameif: string, network: string, mask: string, gateway: string, metric: number): void {

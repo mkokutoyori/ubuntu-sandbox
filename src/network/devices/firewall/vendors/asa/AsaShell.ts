@@ -18,6 +18,7 @@ import { AsaDhcpCommands } from './commands/AsaDhcpCommands';
 import { AsaFailoverCommands } from './commands/AsaFailoverCommands';
 import { AsaAaaCommands } from './commands/AsaAaaCommands';
 import { AsaSystemCommands } from './commands/AsaSystemCommands';
+import { AsaReachabilityCommands } from './commands/AsaReachabilityCommands';
 import { AsaSnmpCommands } from './commands/AsaSnmpCommands';
 import { AsaTimeCommands } from './commands/AsaTimeCommands';
 import { AsaLoggingCommands } from './commands/AsaLoggingCommands';
@@ -71,7 +72,7 @@ export type AsaMode = 'exec' | 'privileged' | 'config' | 'config-if' | 'config-s
   | 'config-router-bgp-af'
   | 'config-cmap' | 'config-pmap' | 'config-pmap-c' | 'config-pmap-p'
   | 'config-ikev1-policy' | 'config-ikev2-policy' | 'config-ipsec-proposal' | 'config-ipsec-profile' | 'config-tunnel-general' | 'config-tunnel-ipsec' | 'config-group-policy'
-  | 'config-aaa-server-group' | 'config-aaa-server-host' | 'config-username';
+  | 'config-aaa-server-group' | 'config-aaa-server-host' | 'config-username' | 'config-sla-monitor' | 'config-sla-monitor-echo';
 
 const TYPED_SECRETS = [
   /\b(password|passwd|pre-shared-key|(?:failover|authentication) key|authentication-key(?: \d+ (?:md5|sha1|sha256|sha512|cmac))?|md5)(?: [078])? \S+/,
@@ -120,6 +121,7 @@ export class AsaShell implements AsaShowHost, AsaNetworkHost, AsaTerminalHost, A
   private readonly time: AsaTimeCommands;
   private readonly snmp: AsaSnmpCommands;
   private readonly system: AsaSystemCommands;
+  private readonly reachability: AsaReachabilityCommands;
   private readonly typed: string[] = [];
   private pageLength?: number;
   private configuresHere = false;
@@ -153,8 +155,9 @@ export class AsaShell implements AsaShowHost, AsaNetworkHost, AsaTerminalHost, A
     this.time = new AsaTimeCommands(fw);
     this.snmp = new AsaSnmpCommands(fw);
     this.system = new AsaSystemCommands(fw, () => this.typed);
+    this.reachability = new AsaReachabilityCommands(fw, (mode) => { this.mode = mode as AsaMode; });
     this.siteToSite = new AsaVpnCommands(fw, { enter: (mode) => { this.mode = mode as AsaMode; } });
-    this.configuration = new AsaConfiguration(fw, this.access, this.administration, this.servicePolicies, this.translations, this.siteToSite, this.failover, this.logging, this.aaa, this.time, this.snmp, replay);
+    this.configuration = new AsaConfiguration(fw, this.access, this.administration, this.servicePolicies, this.translations, this.siteToSite, this.failover, this.logging, this.aaa, this.time, this.snmp, this.reachability, replay);
     this.interfaces = new AsaInterfaceCommands(fw, {
       enter: (mode) => { this.mode = mode; },
       configurationLines: () => this.configuration.lines(),
@@ -209,7 +212,7 @@ export class AsaShell implements AsaShowHost, AsaNetworkHost, AsaTerminalHost, A
     if (!this.socleInstance) {
       this.socleInstance = new AsaSocle(() => this.fw.getName(), this.device, {
         show: () => this, access: () => this.access, interfaces: () => this.interfaces, administration: () => this.administration, configuration: () => this.configuration,
-        routing: () => this.routing, siteToSite: () => this.siteToSite, dhcp: () => this.dhcp, failover: () => this.failover, aaa: () => this.aaa, time: () => this.time, banners: () => this, snmp: () => this.snmp, system: () => this.system, pager: () => this, logging: () => this.logging, terminal: () => this,
+        routing: () => this.routing, siteToSite: () => this.siteToSite, dhcp: () => this.dhcp, failover: () => this.failover, aaa: () => this.aaa, time: () => this.time, banners: () => this, snmp: () => this.snmp, system: () => this.system, reachability: () => this.reachability, pager: () => this, logging: () => this.logging, terminal: () => this,
         servicePolicies: () => this.servicePolicies, translations: () => this.translations,
         connections: () => this.connections, troubleshooting: () => this.troubleshooting,
       }, (mode) => { this.mode = mode as AsaMode; });
@@ -615,12 +618,15 @@ export class AsaShell implements AsaShowHost, AsaNetworkHost, AsaTerminalHost, A
   }
 
   route(words: readonly string[]): string {
-    const [nameif, network, mask, gateway, metricWord] = words;
+    const [nameif, network, mask, gateway, ...options] = words;
     if (gateway === undefined) return '% Incomplete command.';
-    const metric = metricWord === undefined ? 1 : Number(metricWord);
+    const metric = options.length === 0 || options[0] === 'track' ? 1 : Number(options.shift());
+    const track = options[0] === 'track' && /^\d{1,3}$/.test(options[1] ?? '') && Number(options[1]) >= 1 && Number(options[1]) <= 500 ? Number(options[1]) : undefined;
+    if (options.length !== (track === undefined ? 0 : 2)) return ASA_INVALID_INPUT;
     if (!this.nameifs().includes(nameif) || !isValidIPv4(network) || !isValidIPv4(mask) || !isValidIPv4(gateway) || !Number.isInteger(metric) || metric < 1 || metric > 255) return ASA_INVALID_INPUT;
-    this.fw.addRoute(nameif, network, mask, gateway, metric);
-    this.state.routeLines.push({ nameif, network, mask, gateway, metric });
+    if (this.state.routeLines.some((line) => line.nameif === nameif && line.network === network && line.mask === mask && line.gateway === gateway)) this.removeRoute(words);
+    this.state.routeLines.push({ nameif, network, mask, gateway, metric, track });
+    if (this.fw.reachability().holds(track)) this.fw.addRoute(nameif, network, mask, gateway, metric);
     return '';
   }
 
