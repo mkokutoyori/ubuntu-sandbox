@@ -96,12 +96,12 @@ describe('a saved journal is reopened as bytes', () => {
   });
 
   it('writes the runs of zeros the same way from a text and from bytes', async () => {
-    const { bytesWithoutNulRuns, nulRunsOf, withNulRuns, withoutNulRuns } = await import('@/network/core/nulRuns');
+    const { bytesWithNulRuns, bytesWithoutNulRuns, withNulRuns, withoutNulRuns } = await import('@/network/core/nulRuns');
     const samples = [[], [0], [65], [0, 0, 0, 0, 0, 0, 0, 0, 0], [65, 0, 0, 0xc3, 0xa9, 0, 0xff, 0xfe, 0, 0, 0, 0, 0, 0x31, 0x3b], [...Array(4_099).fill(0), 7, ...Array(13).fill(0)]];
     for (const sample of samples) {
       const bytes = Uint8Array.from(sample);
       const text = bytesToFileText(bytes);
-      expect(nulRunsOf(bytes)).toEqual(withNulRuns(text));
+      expect({ text: bytesToFileText(bytesWithNulRuns(bytes)), bytes: bytes.length }).toEqual(withNulRuns(text));
       const expanded = bytesWithoutNulRuns(fileTextToBytes(withNulRuns(text).text));
       expect(expanded.length).toBe(bytes.length);
       expect(expanded.read()).toEqual(bytes);

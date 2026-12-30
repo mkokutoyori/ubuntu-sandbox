@@ -7507,7 +7507,7 @@ export abstract class CiscoShellBase<TDevice extends CiscoDevice> {
     // revient au trie qui le declare pour lui-meme.
     const absorbe = glouton && typed.length > canonical.length;
 
-    for (const path of this.getActiveTrie().enumerateCommandPaths()) {
+    for (const path of this.getActiveTrie().enumerateCommandPaths(typed[0])) {
       const words = path.toLowerCase().split(' ');
       if (CiscoShellBase.sameKeywords(words, canonical)) continue;
       if (CiscoShellBase.motAmbiguAUnRang(typed, words, canonical)) return false;

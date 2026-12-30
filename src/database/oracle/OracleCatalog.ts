@@ -2207,6 +2207,7 @@ export class OracleCatalog extends BaseCatalog {
     // Use the instance's runtime startedAt as the creation timestamp so
     // it matches V$INSTANCE.STARTUP_TIME on a real database.
     const builtinCreated = this.instance.createdAt;
+    const builtinTimestamp = ts(builtinCreated);
     const described = [...this.mergedCatalogViews().keys()];
     let nextSuppliedId = FIRST_SUPPLIED_ID;
     const firstIds = new Map(described.map((name, index) => [name, FIRST_DESCRIBED_VIEW_ID + index]));
@@ -2215,7 +2216,7 @@ export class OracleCatalog extends BaseCatalog {
         owner, name, subobject: null,
         objectId: allocId(objectId), dataObjectId: null,
         type, created: builtinCreated, lastDdl: builtinCreated,
-        timestamp: ts(builtinCreated), status: 'VALID',
+        timestamp: builtinTimestamp, status: 'VALID',
         temporary: 'N', generated: 'N', secondary: 'N',
         namespace: 1, oracleMaintained: 'Y', editionable: false,
       });

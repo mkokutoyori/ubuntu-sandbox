@@ -15,6 +15,7 @@ export interface PackageAccounts {
 const NOLOGIN = '/usr/sbin/nologin';
 const FIRST_SYSTEM_ID = 100;
 const NOGROUP_GID = 65534;
+export const ADM_GID = 4;
 
 export const SERVER_IMAGE_PASSWD = [
   'systemd-network:x:100:102:systemd Network Management,,,:/run/systemd:/usr/sbin/nologin',

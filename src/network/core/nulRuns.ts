@@ -1,5 +1,5 @@
 import { bytesOnDemand, type BytesOnDemand } from './DeferredContent';
-import { bytesToFileText, fileTextByteLength } from '@/crypto/encoding/index';
+import { fileTextByteLength } from '@/crypto/encoding/index';
 
 const WORD = 4;
 const RUN_END = 0x3b;
@@ -66,10 +66,6 @@ export function bytesWithNulRuns(content: Uint8Array): Uint8Array {
     i = end;
   }
   return out.slice(0, at);
-}
-
-export function nulRunsOf(content: Uint8Array): NulRuns {
-  return { text: bytesToFileText(bytesWithNulRuns(content)), bytes: content.length };
 }
 
 export function withoutNulRuns(written: string): NulRuns {
