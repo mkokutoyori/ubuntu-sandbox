@@ -7589,3 +7589,11 @@ Texts kept without an official capture: `ERROR: % class-map X is being used`, `E
 Network Address Translation: IPv4 is complete (object NAT, twice NAT with ranges, PAT pools, services, `dns`, FTP in the payload). Refused by the parser because nothing evaluates them: any IPv6 object in a rule (NAT66, NAT64, NAT46: the FortiGate translator exists, its ASA configuration does not),
 `net-to-net`, `ipv6`, `flat` and `block-allocation`, and a destination object of type `fqdn`.
 Texts kept without an official capture: the `show xlate` line of a static port translation (built like the dynamic PAT line, `flags sr`), and the refusals that follow `ERROR:` for a rule the documentation forbids without printing the message (`static interface` without a service, `interface` with an `any` interface, a dynamic rule onto a subnet).
+
+### [linux] Une machine neuve n'a pas encore passe `systemd-tmpfiles` de son premier boot
+
+**Mesure** : sur un `linux-pc` ou un `linux-server` pose sur le canevas, `systemd-tmpfiles --create --remove --boot` cree encore une vingtaine de chemins qu'un vrai Ubuntu 22.04 demarre a deja : `/tmp/.X11-unix` et ses quatre voisins,
+`/var/{lib,log,cache}/private`, `/var/lib/dbus/machine-id`, `/var/lib/systemd/{pstore,coredump}`, `/run/{shm,lvm,sudo,log,sendsigs.omit.d}`, `/run/systemd/{ask-password,seats,machines,shutdown}`, `/run/utmp` en 0664. Une machine redemarree
+ou rouverte les a : `ls /var/log` y montre `private` en plus.
+**Pourquoi ce n'est pas ferme** : le passage doit etre fait une fois dans l'image partagee, pas a chaque pose de machine (regle 15), et il change ce que listent `ls`, `find` et `aide` sur toute machine neuve : un lot a part, avec sa propre
+recherche de tests. Attention a `/run/nologin`, que `systemd-user-sessions` retire a la fin du boot.
