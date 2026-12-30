@@ -8,7 +8,7 @@ Une entreprise commence avec 10 unités à 5, puis achète 20 unités à 6 et 10
 Les prix d'achat augmentent. Par rapport au LIFO, une entreprise au FIFO présente :
 + un flux d'exploitation plus faible. | Son bénéfice plus élevé entraîne plus d'impôt, seule différence d'argent.
 - un stock plus faible. | Le stock FIFO contient les coûts les plus récents, donc les plus élevés.
-- une rotation des stocks plus élevée. | Un coût des ventes plus bas et un stock plus haut donnent une rotation plus faible.
+- un coût des ventes plus élevé. | Les unités vendues sont les plus anciennes, donc les moins chères : le coût des ventes est plus faible.
 
 # C6
 Un stock a coûté 70. Son prix de vente estimé est de 75, avec 12 de frais pour l'achever et le vendre. Sous IFRS, à combien figure-t-il au bilan ?

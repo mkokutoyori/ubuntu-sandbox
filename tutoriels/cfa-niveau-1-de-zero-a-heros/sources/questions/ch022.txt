@@ -11,7 +11,7 @@ Un pays n'arrive plus à payer ses importations, faute de devises. Vers quelle o
 - L'Organisation mondiale du commerce | Elle s'occupe des règles du commerce et des litiges.
 
 # M5
-Quelle restriction laisse la rente aux producteurs étrangers ?
+Quelle mesure laisse aux producteurs étrangers le gain dû à la hausse du prix ?
 + Une restriction volontaire d'exportation | Ils vendent moins, mais plus cher, et gardent la différence.
 - Un droit de douane | La différence de prix va à l'État importateur.
 - Une subvention à l'exportation | Elle aide les producteurs du pays qui la verse.

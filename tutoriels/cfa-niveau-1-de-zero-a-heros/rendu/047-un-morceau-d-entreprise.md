@@ -92,7 +92,7 @@ Le gain dépend donc à la fois de l'action et de la monnaie. Une action étrang
 
 **A.** L'entreprise émettrice\
 **B.** L'investisseur\
-**C.** La banque dépositaire
+**C.** La banque qui a émis les certificats
 :::
 
 ::: exam-answer
@@ -103,7 +103,7 @@ Le gain dépend donc à la fois de l'action et de la monnaie. Une action étrang
 :::
 
 ::: exam-answer
-**Question 2, réponse A** *(A1)*. Les deux années d'arriérés, plus l'année en cours.
+**Question 2, réponse A** *(A1)*. On verse les deux années en retard, plus l'année en cours.
 
 **B** : Ce serait le cas d'une action non cumulative.\
 **C** : On a oublié le dividende de l'année en cours.

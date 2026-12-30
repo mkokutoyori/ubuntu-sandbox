@@ -10,7 +10,7 @@ Un *hedge fund* se définit surtout par la **liberté** de son gérant. Il peut 
 
 On les range en familles, selon ce sur quoi ils parient.
 
-**Les actions** (*equity hedge*). C'est notre exemple : acheter celles que l'on croit bonnes, vendre celles que l'on croit mauvaises (*long/short*). Certains équilibrent parfaitement les deux côtés pour ne plus dépendre du marché (*market neutral*).
+**Les actions** (*equity hedge*). C'est notre exemple : acheter celles que l'on croit bonnes, vendre celles que l'on croit mauvaises (*long/short*). Certains équilibrent parfaitement les deux côtés pour ne plus dépendre du marché (*market neutral*). Prenons un fonds de 100 qui achète pour 120 d'actions et en vend à découvert pour 40. Son **exposition nette** (*net exposure*) est de 120 − 40 = 80 : si toutes les actions montent de 10 %, il gagne environ 8. Son **exposition brute** (*gross exposure*) est de 120 + 40 = 160 : c'est la taille totale de ses paris.
 
 **Les événements** (*event-driven*). Une société A annonce qu'elle rachètera les actions de B à 50 euros. L'action B monte aussitôt, mais à 47 seulement. Pourquoi pas 50 ? Parce que l'opération pourrait échouer. Le fonds achète B à 47. Si tout se passe bien, il gagne 3. Si elle échoue, B retombe à 35. Quand le paiement se fait en actions de A, il vend aussi A à découvert. C'est l'**arbitrage de fusion** (*merger arbitrage*). D'autres rachètent des entreprises en détresse, ou deviennent des actionnaires activistes (chapitre 41).
 

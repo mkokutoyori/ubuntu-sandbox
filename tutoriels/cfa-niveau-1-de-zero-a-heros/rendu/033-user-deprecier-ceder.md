@@ -114,7 +114,7 @@ Celui qui l'a **écrit** a presque tout passé en charge (chapitre 29). Son bén
 **Question 3.** L'année qui **suit** une grosse dépréciation, toutes choses égales par ailleurs, on observe :
 
 **A.** un flux d'exploitation plus faible.\
-**B.** une rotation des actifs plus élevée.\
+**B.** plus de ventes par euro d'actifs.\
 **C.** un bénéfice net plus faible.
 :::
 
@@ -141,7 +141,7 @@ Celui qui l'a **écrit** a presque tout passé en charge (chapitre 29). Son bén
 :::
 
 ::: exam-answer
-**Question 3, réponse B** *(C7)*. Les ventes sont inchangées, et la base d'actifs est plus petite.
+**Question 3, réponse B** *(C7)*. Les ventes sont inchangées, et l'entreprise a moins d'actifs à son bilan : elle paraît plus efficace.
 
 **A** : Une dépréciation ne change pas l'argent encaissé.\
 **C** : L'amortissement étant plus petit, le bénéfice est plus élevé.

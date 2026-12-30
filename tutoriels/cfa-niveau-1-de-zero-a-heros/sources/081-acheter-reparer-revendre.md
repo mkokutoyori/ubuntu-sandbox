@@ -43,7 +43,7 @@ Entre les deux, le **capital de croissance** (*growth equity*, ou *minority equi
 
 Un fonds ne garde pas ses entreprises. Il doit rendre l'argent au bout d'une dizaine d'années. Il a plusieurs sorties possibles.
 
-- **La vente à un industriel** (*trade sale*). Un fabricant de carton rachète la fabrique d'emballages. Il supprimera des services en double et peut donc payer un prix élevé.
+- **La vente à un industriel** (*trade sale*). Un fabricant de carton rachète la fabrique d'emballages. Il supprimera des services en double et peut donc payer un prix élevé. Ces économies dues au rapprochement s'appellent des **synergies** (*synergies*).
 - **L'introduction en Bourse.** Le prix peut être bon, mais l'opération est longue, chère et dépend de l'humeur du marché. On peut aussi fusionner avec une SPAC (chapitre 40).
 - **La vente à un autre fonds** (*secondary sale*).
 - **La recapitalisation** (*recapitalization*). L'entreprise emprunte et verse un gros dividende au fonds. Celui-ci récupère une partie de son argent, mais reste propriétaire.

@@ -142,7 +142,7 @@ Enfin, on imagine quelques scénarios et l'on choisit à l'avance les signes qui
 :::
 
 ::: exam-question
-**Question 3.** Quelle restriction laisse la rente aux producteurs étrangers ?
+**Question 3.** Quelle mesure laisse aux producteurs étrangers le gain dû à la hausse du prix ?
 
 **A.** Une restriction volontaire d'exportation\
 **B.** Une subvention à l'exportation\

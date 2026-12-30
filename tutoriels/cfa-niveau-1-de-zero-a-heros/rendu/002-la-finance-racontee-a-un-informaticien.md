@@ -95,7 +95,7 @@ Vous voulez maintenant acheter. Vous pouvez donner deux sortes d'instructions.
 
 La première dit : « j'achète tout de suite, au meilleur prix disponible ». C'est un **ordre au marché** (*market order*). Vous êtes sûr d'acheter, mais vous ne savez pas exactement à quel prix.
 
-La seconde dit : « j'achète, mais pas au-dessus de 24 euros ». C'est un **ordre à cours limité** (*limit order*). Vous êtes sûr du prix, mais pas d'acheter : si personne n'accepte de vendre à 24 euros, votre ordre attend dans la liste.
+La seconde dit : « j'achète, mais pas au-dessus de 24 euros ». C'est un **ordre à cours limité** (*limit order*). Vous êtes sûr du prix, mais pas d'acheter : si personne n'accepte de vendre à 24 euros, votre ordre attend dans la liste. La bourse sert d'abord ceux qui proposent le meilleur prix ; à prix égal, elle sert le premier arrivé.
 
 Pourquoi le prix d'un ordre au marché est-il incertain ? Prenons un achat de 400 actions avec le carnet ci-dessus. Le premier vendeur n'en a que 150, à 24,02. On les prend. Le deuxième en a 300 à 24,05 : il en fournit 250 et le compte est bon. Vous avez payé 150 × 24,02 + 250 × 24,05 = 9 615,50 euros, soit 24,0388 euros par action en moyenne. Voici le même calcul sous forme de programme.
 
@@ -118,7 +118,7 @@ prix moyen : 24.0388
 En achetant beaucoup d'un coup, vous avez vidé la première ligne et fait monter le prix contre vous. Cet effet s'appelle l'**impact sur le marché** (*market impact*). Pour un particulier, il est négligeable. Pour un fonds qui achète des millions d'actions, il coûte souvent plus cher que les commissions, et l'on étale les achats sur plusieurs jours pour le limiter.
 
 ::: info
-Celui qui achète une action espère que son prix montera. On dit qu'il est **long**. On peut aussi parier sur une baisse : on emprunte une action à quelqu'un, on la vend aussitôt 24 euros, on attend, puis on la rachète pour la rendre. Si le prix est tombé à 20 euros, on a gagné 4 euros. C'est la **vente à découvert** (*short selling*), et l'on dit alors qu'on est **short**. Elle est dangereuse : si le prix monte à 60 euros, il faut racheter à 60. La perte n'a pas de limite, puisqu'un prix peut monter sans limite.
+Celui qui achète une action espère que son prix montera. On dit qu'il est **long**. On peut aussi parier sur une baisse : on emprunte une action à quelqu'un, on la vend aussitôt 24 euros, on attend, puis on la rachète pour la rendre. Si le prix est tombé à 20 euros, on a gagné 4 euros. C'est la **vente à découvert** (*short selling*), et l'on dit alors qu'on est **short**. Elle est dangereuse : si le prix monte à 60 euros, il faut racheter à 60. La perte n'a pas de limite, puisqu'un prix peut monter sans limite. Et si l'entreprise verse un dividende entre-temps, vous devez le payer à celui qui vous a prêté l'action.
 :::
 
 ### Ce que l'on peut acheter d'autre

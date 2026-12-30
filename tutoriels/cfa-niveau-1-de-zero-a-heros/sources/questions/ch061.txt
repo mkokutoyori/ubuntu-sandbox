@@ -7,7 +7,7 @@ Une obligation de 8 ans verse un coupon annuel de 4 %. Son rendement est de 5 %.
 # O5
 Une obligation à 10 ans, au coupon annuel de 8 %, cote 110. Quel est son rendement à l'échéance ?
 + {{= irr([-110,8,8,8,8,8,8,8,8,8,108])*100 ; 2}} % | On cherche le taux qui égalise le prix et les flux : PV = −110, PMT = 8, FV = 100, N = 10, puis I/Y. Le prix dépasse 100, donc le rendement est sous le coupon.
-- {{= 800/110 ; 2}} % | C'est le rendement courant : il oublie la perte de 10 à l'échéance.
+- {{= 800/110 ; 2}} % | On a seulement divisé le coupon par le prix, en oubliant la perte de 10 à l'échéance.
 - {{= 8 ; 2}} % | C'est le taux du coupon.
 
 # O5

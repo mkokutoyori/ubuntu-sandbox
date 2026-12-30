@@ -81,6 +81,8 @@ Si l'on compare simplement les deux moyennes, on trouve t = 0,36. C'est très pe
 
 Ce second calcul est le test sur **observations appariées** (*paired comparison*). On l'utilise dès que les deux séries concernent les mêmes mois ou les mêmes entreprises. Si les deux groupes n'ont aucun lien, il ne reste que le premier calcul.
 
+Si les deux séries n'ont aucun lien, par exemple deux groupes d'entreprises différentes, on reste au premier calcul. Quand on pense que les deux groupes ont la même variance sans la connaître, on l'estime en réunissant leurs données. Cela s'appelle une **variance commune** (*pooled variance*).
+
 **Une variance.** Un gérant promet un écart type de 3 % par mois au plus. Sur 25 mois, on observe 4 %. A-t-il pris trop de risque, ou a-t-il manqué de chance ? La distance se mesure avec la loi du khi-deux :
 
 $$ \chi^2 = \frac{(n-1)\,s^2}{\sigma_0^2} $$

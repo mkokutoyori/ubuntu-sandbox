@@ -54,7 +54,7 @@ Une élection dont la date est fixée depuis des années représente quel type d
 
 # M6
 Un pays importateur instaure un quota et distribue gratuitement les licences aux entreprises étrangères. Par rapport à un droit de douane équivalent, son bien-être :
-+ est plus faible, car il perd la recette. | La rente du quota part à l'étranger au lieu d'aller à l'État.
++ est plus faible, car il perd la recette. | Le gain dû à la hausse du prix part à l'étranger au lieu d'aller à l'État.
 - est identique, car le prix intérieur est le même. | Le prix est le même, mais la recette ne va pas au même endroit.
 - est plus élevé, car il n'y a pas de perte sèche. | La perte sèche existe dans les deux cas.
 

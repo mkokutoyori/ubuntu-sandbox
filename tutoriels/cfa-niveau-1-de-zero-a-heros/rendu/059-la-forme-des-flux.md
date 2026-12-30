@@ -48,7 +48,7 @@ Une dernière solution consiste à servir les prêteurs l'un après l'autre : to
 
 **Et si les taux montent ?** Le coupon de 6 % de Camille paraîtra faible. Pour l'éviter, le coupon peut suivre le marché. Une **obligation à taux variable** (*floating-rate note*, FRN) verse un **taux de référence du marché** (*market reference rate*, MRR), augmenté d'une marge fixe. Si le MRR est de 3 % et la marge de 1,5 %, le coupon annuel est de 4,5 %. Il est recalculé à chaque période, par exemple tous les trimestres.
 
-**Et si l'inflation s'envole ?** Une obligation **indexée** (*index-linked bond*, ou *linker*) suit les prix. Dans la forme la plus répandue, c'est le **nominal** qui augmente. Nominal de 1 000, coupon de 2 %, inflation de 5 % : le nominal passe à 1 050 et le coupon à 2 % × 1 050 = **21 euros**. L'inflation est donc compensée sur les coupons et sur le remboursement final. Il existe une autre forme où seul le coupon augmente.
+**Et si l'inflation s'envole ?** Une obligation **indexée** (*index-linked bond*, ou *linker*) suit les prix. Dans la forme la plus répandue, c'est le **nominal** qui augmente. Nominal de 1 000, coupon de 2 %, inflation de 5 % : le nominal passe à 1 050 et le coupon à 2 % × 1 050 = **21 euros**. L'inflation est donc compensée sur les coupons et sur le remboursement final. C'est l'obligation **à capital indexé** (*capital-indexed bond*). Il existe une autre forme où seul le coupon augmente : l'obligation **à intérêts indexés** (*interest-indexed bond*).
 
 **Et si l'emprunteur devient plus fragile ?** Le contrat peut prévoir une hausse du coupon si sa note de crédit baisse (*credit-linked*). Plus simplement, un coupon **progressif** (*step-up*) augmente à des dates fixées d'avance.
 

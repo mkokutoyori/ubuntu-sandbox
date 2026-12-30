@@ -100,7 +100,7 @@ L'asymétrie déplace la moyenne par rapport à la médiane, puisque la moyenne 
 
 La seconde caractéristique est l'**aplatissement** (*kurtosis*). Il mesure l'épaisseur des queues, c'est-à-dire la fréquence des résultats extrêmes. Le point de comparaison est la courbe en cloche, ou loi normale, que nous étudierons au chapitre 10 ; son kurtosis vaut 3. On parle donc de l'**excès de kurtosis** (*excess kurtosis*), le kurtosis moins 3.
 
-À quoi sert ce nombre ? Prenons deux fonds qui ont la même moyenne et le même écart type. Le premier suit la courbe en cloche : il ne perd plus de 10 % en un mois que très rarement, une fois en plusieurs siècles par exemple. Le second le fait tous les cinq ans. Le reste du temps, il est plus calme que le premier, si bien que l'écart type ne montre aucune différence. L'excès de kurtosis, lui, la montre.
+À quoi sert ce nombre ? Prenons deux fonds qui ont la même moyenne et le même écart type. Le premier suit la courbe en cloche : il ne perd plus de 10 % en un mois que très rarement, une fois en plusieurs siècles par exemple. Le second le fait tous les cinq ans. Le reste du temps, il est plus calme que le premier, si bien que l'écart type ne montre aucune différence. L'excès de kurtosis, lui, la montre. Le second a des queues épaisses : on le dit **leptokurtique** (*leptokurtic*). Un fonds dont les queues seraient plus minces que celles de la courbe en cloche serait **platykurtique** (*platykurtic*). Celui qui la suit exactement est **mésokurtique** (*mesokurtic*).
 
 - Le second fonds a un excès **positif**. Ses queues sont **épaisses** (*fat-tailed*) : les résultats extrêmes sont plus fréquents qu'avec une cloche. Le mot savant est *leptokurtique*.
 - Le premier a un excès **nul**, puisqu'il suit la cloche. On dit *mésokurtique*.
@@ -130,7 +130,7 @@ Ici : {{= sampleCovariance(mx,my) ; 2}} ÷ ({{= deviation(mx) ; 2}} × {{= devia
 
 La corrélation est commode, mais il y a trois façons de mal l'interpréter.
 
-Elle ne voit que les relations **en ligne droite**. Si Y est exactement le carré de X, Y dépend entièrement de X, et pourtant la corrélation peut être nulle.
+Elle ne voit que les relations **en ligne droite**. Si Y est exactement le carré de X, Y dépend entièrement de X, et pourtant la corrélation peut être nulle. Une corrélation nulle ne prouve donc pas que deux variables sont **indépendantes**, c'est-à-dire sans aucun lien.
 
 Elle est sensible aux valeurs exceptionnelles : un seul point très éloigné peut la créer ou l'effacer.
 
